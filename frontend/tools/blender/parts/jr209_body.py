@@ -1,10 +1,17 @@
 """
-Body shell of the JR East 209 series (JR東日本 209系: 0番台 京浜東北線 / 500番台 総武線 / 2100番台 房総色):
-Classic JR East lightweight stainless-steel commuter body (20 m, straight 2,800 mm sides — distinct from the wide
-tapered E231), iconic white FRP cab front with recessed rectangular black windscreen surround, horizontal black
-lamp/band strip across the nose, twin rectangular head+tail lamp pods, and classic 3-colour LEDs. Prefix `j9_`.
+Body shell of the JR East 209 series (JR東日本 209系: 0番台 京浜東北線 / 500番台 中央・総武緩行線 / 2100番台 房総色).
+
+Photo-matched against real Wikimedia Commons photographs of 209-0 (Akihabara / URA52 / Keihin-Tohoku),
+209-500 (Mitsu501), and 209-2100 (C602 / C407 Oami):
+- 209-0 & 209-2100: straight 2,800 mm brushed stainless body, crisp white FRP outer U/O-frame enclosing ONE
+  continuous glossy black front mask (y 1.24..3.42) containing the header LEDs, tinted windscreen with set card,
+  line-colour band with white JR emblem on right, and twin recessed rounded lamp pods (warm halogen headlamp
+  inboard, red taillamp outboard); parallel diagonal wipers; dark charcoal recessed window frames; dark bar skirt
+  on 209-0 and white strengthened V-skirt on 209-2100.
+- 209-500 (sobu): white FRP front with separate recessed upper windscreen mask, full-width canary yellow band
+  across the white FRP with white JR emblem, recessed lower black lamp bar, and white strengthened V-skirt.
+Material prefix `j9_`.
 """
-import json
 import math
 import os
 
@@ -23,53 +30,86 @@ _rr = T30._rr
 _rr_outline = T30._rr_outline
 _wall_out = T30._wall_out
 
-HW = 1.400              # 2,800 mm straight lightweight stainless body (classic 209-0)
+HW = 1.400              # 2,800 mm straight lightweight stainless body
 BOTTOM = 1.00
 EAVE = 3.26
 SHOULDER = 0.34
 ROOF = 3.655
-SILL = 1.15
-DOOR_TOP = 3.00
+SILL = 1.14
+DOOR_TOP = 2.98
 DOOR_W = 1.30
-DOOR_DEPTH = 0.030
+DOOR_DEPTH = 0.028
 DOORS = (-7.20, -2.40, 2.40, 7.20)
 WIN = (1.92, 2.86)
 WIN_DEPTH = 0.022
 BAYS = (-4.80, 0.0, 4.80)
 BAY_W = 2.08
 END_WIN = (8.52, 9.12)
-TOP_BAND = (3.04, 3.22)
-WAIST_BAND = (1.50, 1.82)
+TOP_BAND = (3.04, 3.20)
+WAIST_BAND = (1.48, 1.80)
 GUTTER = 0.012
 END = 9.75
 END_R = 0.05
-FACE_Z = 9.81
+FACE_Z = 9.82
 CAB_JOIN = 9.34
-CAB_BULGE = 0.045
-R_SIDE, R_TOP = 0.16, 0.28
+CAB_BULGE = 0.035
+R_SIDE, R_TOP = 0.14, 0.24
 CREW_DOOR = (8.58, 9.18, 1.08, 2.94)
-SIDE_SIGN = (0.25, 3.13, 0.62, 0.14)
-SIDE_LAMP = (-3.60, 3.13, 0.035)
+SIDE_SIGN = (0.25, 3.12, 0.64, 0.14)
+SIDE_LAMP = (-3.60, 3.12, 0.032)
 
-# Colours (sRGB floats)
-STEEL = (0.72, 0.725, 0.73)
-WHITE_FRP = (0.91, 0.915, 0.90)          # Iconic 209-series white FRP cab face!
-BLACK = (0.032, 0.033, 0.038)
-SIDE_GLASS = (0.10, 0.118, 0.124)
-RUBBER = (0.048, 0.048, 0.052)
-SASH = (0.64, 0.65, 0.66)
+# Photo-matched colours (sRGB floats)
+STEEL = (0.62, 0.635, 0.645)             # realistic brushed stainless steel (darker metallic than chalky grey)
+DOOR_STEEL = (0.72, 0.73, 0.74)          # brighter satin stainless door leaves
+WHITE_FRP = (0.93, 0.94, 0.94)           # clean bright white FRP cab surround
+BLACK = (0.025, 0.027, 0.032)            # deep glossy black front mask
+SIDE_GLASS = (0.075, 0.092, 0.100)       # dark tinted side glass
+RUBBER = (0.038, 0.040, 0.044)
+DARK_FRAME = (0.12, 0.13, 0.14)          # dark charcoal window frames (matching 209 photos)
 
-SKY_BLUE = (0.00, 0.698, 0.898)          # 京浜東北線 スカイブルー #00b2e5
-YELLOW = (1.00, 0.831, 0.00)             # 中央・総武緩行線 黄1号 #ffd400
-BOSO_BLUE = (0.00, 0.404, 0.753)         # 房総色 マリンブルー #0067c0
+SKY_BLUE = (0.00, 0.655, 0.875)          # 京浜東北線 スカイブルー (青24号)
+YELLOW = (0.98, 0.815, 0.02)             # 中央・総武緩行線 / 房総黄 (黄1号)
+BOSO_BLUE = (0.14, 0.365, 0.745)         # 房総色 マリンブルー
 
 LIVERIES = {
-    'keihin': dict(top=SKY_BLUE, waist1=SKY_BLUE, waist2=None, front=SKY_BLUE, front2=None),
-    'sobu':   dict(top=YELLOW,   waist1=YELLOW,   waist2=None, front=YELLOW,   front2=None),
-    'boso':   dict(top=YELLOW,   waist1=YELLOW,   waist2=BOSO_BLUE, front=YELLOW, front2=BOSO_BLUE),
+    'keihin': dict(top=SKY_BLUE, waist1=SKY_BLUE, waist2=None, front=SKY_BLUE, front2=None, mask='onepiece', skirt='bar', setcard='22'),
+    'sobu':   dict(top=YELLOW,   waist1=YELLOW,   waist2=None, front=YELLOW,   front2=None, mask='500',      skirt='white_v', setcard='501'),
+    'boso':   dict(top=YELLOW,   waist1=YELLOW,   waist2=BOSO_BLUE, front=YELLOW, front2=BOSO_BLUE, mask='onepiece', skirt='white_v', setcard='C602'),
 }
 
 SIGNS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'textures', 'jr209')
+
+
+def _draw_jr_logo(cv, X, Y, x0, y0, h, col, aa):
+    """Draw a clean vector JR East monogram inside [x0..x0+1.55*h, y0..y0+h] using pure math SDFs (no photo pixels)."""
+    w = h * 0.16
+    # J: vertical right stem + bottom rounded hook + top serif
+    jx = x0 + h * 0.56
+    # J vertical stem
+    d_j1 = np.maximum(np.abs(X - jx) - w * 0.52, np.maximum(y0 + h * 0.28 - Y, Y - (y0 + h)))
+    # J lower hook curve (semi-circle bottom from x0+0.08h to jx)
+    cx, cy, r_mid = x0 + h * 0.30, y0 + h * 0.30, h * 0.26
+    ang = np.arctan2(Y - cy, X - cx)
+    d_arc = np.abs(np.hypot(X - cx, Y - cy) - r_mid) - w * 0.52
+    d_j2 = np.where(Y <= cy + 0.01 * h, d_arc, 1.0)
+    # J hook left tip vertical nub
+    d_j3 = np.maximum(np.abs(X - (x0 + h * 0.04)) - w * 0.52, np.maximum(y0 + h * 0.28 - Y, Y - (y0 + h * 0.42)))
+    d_j = np.minimum(d_j1, np.minimum(d_j2, d_j3))
+    # R: left vertical stem + upper loop + diagonal leg
+    rx = x0 + h * 0.84
+    d_r1 = np.maximum(np.abs(X - rx) - w * 0.52, np.maximum(y0 - Y, Y - (y0 + h)))
+    d_rtop = np.maximum(np.abs(Y - (y0 + h - w * 0.52)) - w * 0.52, np.maximum(rx - X, X - (rx + h * 0.44)))
+    d_rmid = np.maximum(np.abs(Y - (y0 + h * 0.48)) - w * 0.50, np.maximum(rx - X, X - (rx + h * 0.44)))
+    # R right bowl arc
+    rcx, rcy, rr = rx + h * 0.42, y0 + h * 0.74, h * 0.22
+    d_rbowl = np.where(X >= rcx - 0.02 * h, np.abs(np.hypot(X - rcx, Y - rcy) - rr) - w * 0.52, 1.0)
+    # R diagonal leg from (rx + 0.26h, y0 + 0.48h) to (rx + 0.64h, y0)
+    px0, py0, px1, py1 = rx + h * 0.28, y0 + h * 0.48, rx + h * 0.64, y0
+    vx, vy = px1 - px0, py1 - py0
+    t = np.clip(((X - px0) * vx + (Y - py0) * vy) / (vx * vx + vy * vy), 0.0, 1.0)
+    d_rleg = np.hypot(X - (px0 + t * vx), Y - (py0 + t * vy)) - w * 0.55
+    d_r = np.minimum(np.minimum(d_r1, d_rtop), np.minimum(d_rmid, np.minimum(d_rbowl, d_rleg)))
+    cv.paint(cv.cover(np.minimum(d_j, d_r), aa), col, 0.28, 0.05)
 
 
 def _roof_geometry():
@@ -83,7 +123,7 @@ def _roof_geometry():
 
 def half_profile(amp=1.0):
     pts = []
-    for x, y in ((HW - 0.025, BOTTOM), (HW - 0.010, 1.02), (HW, 1.07)):
+    for x, y in ((HW - 0.022, BOTTOM), (HW - 0.008, 1.02), (HW, 1.06)):
         pts.append((x, y, 1.0, 0.0))
     ys = {SILL, DOOR_TOP, WIN[0], WIN[1], WAIST_BAND[0], WAIST_BAND[1], TOP_BAND[0], TOP_BAND[1], EAVE}
     for y in np.arange(1.12, EAVE - 0.02, 0.12):
@@ -123,13 +163,13 @@ def roof_half():
 
 
 def face_z(x, y):
-    # Classic 209-series crisp upright FRP mask with slight upper rake
-    rake = 0.055 * max(0.0, y - 1.90) / 1.75
+    # Crisp upright 209-series FRP front mask (very slight aerodynamic crown + top rake)
+    rake = 0.045 * max(0.0, y - 1.95) / 1.70
     return FACE_Z - CAB_BULGE * (x / HW) ** 2 - rake
 
 
 def corner_radius(y):
-    return R_SIDE + (R_TOP - R_SIDE) * K.smoothstep(3.00, 3.45, y)
+    return R_SIDE + (R_TOP - R_SIDE) * K.smoothstep(3.05, 3.48, y)
 
 
 class Nose:
@@ -185,7 +225,7 @@ def _out(p, cz):
 
 class Body:
     SIDE_UV = (-9.90, 9.90, 0.95, 3.35)
-    FACE_UV = (-2.05, 2.05, 0.95, 3.72)
+    FACE_UV = (-2.15, 2.15, 0.95, 3.72)
 
     def __init__(self, kind):
         self.kind = kind
@@ -383,60 +423,71 @@ def paint_side(kind, variant='keihin', w=4096, h=512):
     cv = Canvas(Body.SIDE_UV, w, h, metal=1.0)
     U, V = cv.U, cv.V
     cab = kind == 'cab'
-    cv.fill(STEEL, 0.32)
-    # Matte stainless panels + brushed roll grain
-    cv.paint(((V > WIN[1]) & (V < EAVE)).astype(np.float32) * 0.45, (0.76, 0.77, 0.78), 0.28)
-    grain = 0.5 + 0.5 * np.sin(V * 390.0) * np.sin(V * 143.0 + 1.1)
+    cv.fill(STEEL, 0.34)
+    # Two-tone brushed stainless finish: slightly brighter upper window belt & subtle horizontal brushing
+    cv.paint(((V > WIN[1]) & (V < EAVE)).astype(np.float32) * 0.45, (0.68, 0.70, 0.71), 0.28)
+    grain = 0.5 + 0.5 * np.sin(V * 420.0) * np.sin(V * 157.0 + 1.1)
     cv.rough = cv.rough + 0.04 * (grain - 0.5)
     z_end = CAB_JOIN + 0.01 if cab else 9.90
-    # Upper band under gutter
-    cv.paint(cv.cover(np.maximum(np.maximum(TOP_BAND[0] - V, V - TOP_BAND[1]), U - z_end)), liv['top'], 0.36, 0.05)
-    # Waist band (single colour for Keihin-Tohoku / Sobu; two-tone yellow + blue for Boso 2100!)
+    # Upper band (blue+yellow split for Boso 2100, single solid band for Keihin/Sobu)
     if liv['waist2'] is not None:
-        cv.paint(cv.cover(np.maximum(np.maximum(1.66 - V, V - 1.84), U - z_end)), liv['waist1'], 0.36, 0.05)
-        cv.paint(cv.cover(np.maximum(np.maximum(1.48 - V, V - 1.66), U - z_end)), liv['waist2'], 0.36, 0.05)
+        cv.paint(cv.cover(np.maximum(np.maximum(3.12 - V, V - 3.21), U - z_end)), liv['waist2'], 0.34, 0.05)
+        cv.paint(cv.cover(np.maximum(np.maximum(3.04 - V, V - 3.12), U - z_end)), liv['waist1'], 0.34, 0.05)
     else:
-        cv.paint(cv.cover(np.maximum(np.maximum(WAIST_BAND[0] - V, V - WAIST_BAND[1]), U - z_end)), liv['waist1'], 0.36, 0.05)
-    # Doors (bare stainless leaves — bands stop at passenger doors on 209 series!)
+        cv.paint(cv.cover(np.maximum(np.maximum(TOP_BAND[0] - V, V - TOP_BAND[1]), U - z_end)), liv['top'], 0.34, 0.05)
+    # Waist band (yellow over marine blue on Boso 2100 matching 07.jpg; single band on Keihin/Sobu)
+    if liv['waist2'] is not None:
+        cv.paint(cv.cover(np.maximum(np.maximum(1.62 - V, V - 1.82), U - z_end)), liv['waist1'], 0.34, 0.05)
+        cv.paint(cv.cover(np.maximum(np.maximum(1.48 - V, V - 1.62), U - z_end)), liv['waist2'], 0.34, 0.05)
+    else:
+        cv.paint(cv.cover(np.maximum(np.maximum(WAIST_BAND[0] - V, V - WAIST_BAND[1]), U - z_end)), liv['waist1'], 0.34, 0.05)
+    # Side dark JR mark near leading door (matching 07.jpg)
+    _draw_jr_logo(cv, U, V, 5.95 if cab else -6.30, 2.15, 0.32, (0.14, 0.14, 0.16), cv.px)
+    # Passenger doors (bare satin stainless leaves; bands stop at doors!)
     for zd in DOORS:
         z0, z1 = zd - DOOR_W / 2, zd + DOOR_W / 2
-        outer = np.maximum(np.maximum(z0 - 0.035 - U, U - z1 - 0.035), np.maximum(SILL - 0.02 - V, V - DOOR_TOP - 0.035))
-        cv.paint(cv.cover(outer), (0.80, 0.81, 0.82), 0.20, 1.0)
+        outer = np.maximum(np.maximum(z0 - 0.030 - U, U - z1 - 0.030), np.maximum(SILL - 0.02 - V, V - DOOR_TOP - 0.030))
+        cv.paint(cv.cover(outer), DOOR_STEEL, 0.22, 1.0)
         for s in (-1, 1):
             zc = zd + s * DOOR_W / 4
-            sd = _rr(U, V, zc - 0.19, zc + 0.19, 1.98, 2.84, 0.045)
+            sd = _rr(U, V, zc - 0.19, zc + 0.19, 1.98, 2.84, 0.042)
             cv.paint(cv.cover(sd), RUBBER, 0.48, 0.0)
             T30._window_glass(cv, sd + 0.015, U, V, SIDE_GLASS)
         inside = np.maximum(np.maximum(z0 - U, U - z1), np.maximum(SILL - V, V - DOOR_TOP))
         for zl, wl in ((zd, 0.014), (z0 + 0.006, 0.010), (z1 - 0.006, 0.010)):
             cv.paint(cv.cover(np.maximum(np.abs(U - zl) - wl / 2, inside)), RUBBER, 0.55, 0.0)
+    # Passenger windows: dark charcoal frames (matching 04.jpg, 07.jpg, 08.jpg)
     wins = [(zb - BAY_W / 2, zb + BAY_W / 2, 2) for zb in BAYS] + [(-END_WIN[1], -END_WIN[0], 1)]
     if not cab:
         wins.append((END_WIN[0], END_WIN[1], 1))
     for z0, z1, panes in wins:
         y0, y1 = WIN
-        sd_open = _rr(U, V, z0, z1, y0, y1, 0.05)
-        cv.paint(cv.cover(sd_open), SASH, 0.32, 0.9)
-        pane = [(z0 + 0.014, (z0 + z1) / 2 - 0.020), ((z0 + z1) / 2 + 0.020, z1 - 0.014)] if panes == 2 else [(z0 + 0.014, z1 - 0.014)]
+        sd_open = _rr(U, V, z0, z1, y0, y1, 0.045)
+        cv.paint(cv.cover(sd_open), DARK_FRAME, 0.36, 0.25)
+        pane = [(z0 + 0.018, (z0 + z1) / 2 - 0.024), ((z0 + z1) / 2 + 0.024, z1 - 0.018)] if panes == 2 else [(z0 + 0.018, z1 - 0.018)]
         for a, b in pane:
-            sd = _rr(U, V, a, b, y0 + 0.014, y1 - 0.014, 0.040)
-            T30._window_glass(cv, sd + 0.024, U, V, SIDE_GLASS)
-            cv.paint(cv.cover(np.abs(sd + 0.024) - 0.003), RUBBER, 0.55, 0.0)
+            sd = _rr(U, V, a, b, y0 + 0.018, y1 - 0.018, 0.036)
+            T30._window_glass(cv, sd + 0.018, U, V, SIDE_GLASS)
+            cv.paint(cv.cover(np.abs(sd + 0.018) - 0.004), RUBBER, 0.52, 0.0)
+            # Subtle horizontal drop-window rail bar on 209-500 / 2100
+            if variant in ('sobu', 'boso'):
+                bar = np.maximum(np.abs(V - 2.58) - 0.012, sd + 0.018)
+                cv.paint(cv.cover(bar), DARK_FRAME, 0.35, 0.3)
     if cab:
         cz0, cz1, cy0, cy1 = CREW_DOOR
-        sd = _rr(U, V, cz0, cz1, cy0, cy1, 0.035)
-        cv.paint(cv.cover(np.abs(sd) - 0.004), (0.16, 0.16, 0.17), 0.55, 0.2)
-        sdw = _rr(U, V, cz0 + 0.08, cz1 - 0.08, 1.96, 2.74, 0.04)
+        sd = _rr(U, V, cz0, cz1, cy0, cy1, 0.030)
+        cv.paint(cv.cover(np.abs(sd) - 0.005), (0.14, 0.14, 0.15), 0.55, 0.2)
+        sdw = _rr(U, V, cz0 + 0.09, cz1 - 0.09, 1.96, 2.74, 0.038)
         cv.paint(cv.cover(sdw), RUBBER, 0.45, 0.0)
         T30._window_glass(cv, sdw + 0.014, U, V, SIDE_GLASS)
-    cv.paint((np.clip((1.08 - V) / 0.10, 0, 1) ** 2 * 0.30).astype(np.float32), (0.42, 0.40, 0.38), 0.6)
+    cv.paint((np.clip((1.08 - V) / 0.10, 0, 1) ** 2 * 0.32).astype(np.float32), (0.36, 0.34, 0.32), 0.6)
     return cv
 
 
 def paint_face(body, variant='keihin', w=2048, h=1440):
     liv = LIVERIES[variant]
     nose = body.nose
-    cv = Canvas(Body.FACE_UV, w, h, metal=0.08)
+    cv = Canvas(Body.FACE_UV, w, h, metal=0.06)
     U, V = cv.U, cv.V
     rows_y, rows_u, rows_x, rows_z = [], [], [], []
     for i in range(body.half):
@@ -457,30 +508,73 @@ def paint_face(body, variant='keihin', w=2048, h=1440):
         Z[j] = np.interp(U[j], rows_u[i], rows_z[i]) * (1 - t) + np.interp(U[j], rows_u[i + 1], rows_z[i + 1]) * t
     dxdu = np.abs(np.gradient(X, axis=1)) / cv.px
     aa = np.maximum(cv.px * dxdu, 1e-4)
-    # Iconic 209-series white FRP cab face!
-    cv.fill(WHITE_FRP, 0.28)
-    # Stainless side behind cab-mask seam
+
+    # Pure clean white FRP outer cab surround (matches 01.jpg, 03.jpg, 04.jpg, 06.jpg, 07.jpg)
+    cv.fill(WHITE_FRP, 0.24)
+    # Brushed stainless side behind the FRP mask seam
     z_col = face_z(HW, 2.0) - R_SIDE
     on_side = np.abs(X) > HW - 0.005
     steel = (Z < z_col - 0.02) & on_side
-    cv.paint(steel.astype(np.float32), STEEL, 0.32, 1.0)
-    # Classic 209-series recessed black window & LED display mask
-    sd_mask = _rr(X, V, -1.26, 1.26, 1.92, 3.38, 0.14)
-    cv.paint(cv.cover(sd_mask, aa), BLACK, 0.16, 0.05)
-    # Windscreen glass inside the mask (below LED header)
-    sd_win = _rr(X, V, -1.16, 1.16, 2.00, 3.04, 0.08)
-    a_win = cv.cover(sd_win, aa)
-    cv.paint(a_win, (0, 0, 0), 0.04, 0.0)
-    cv.rgb = cv.rgb + T30._cab_interior(V) * a_win[..., None]
-    # Iconic 209-series horizontal black lamp band across nose (y 1.24..1.52)
-    sd_lbar = _rr(X, V, -1.30, 1.30, 1.24, 1.52, 0.04)
-    cv.paint(cv.cover(sd_lbar, aa), BLACK, 0.22, 0.05)
-    # Line-colour nose stripe right above the black lamp band (y 1.56..1.86)
-    if liv['front2'] is not None:
-        cv.paint(cv.cover(np.maximum(np.maximum(1.70 - V, V - 1.86), np.abs(X) - 1.32), aa), liv['front'], 0.32, 0.05)
-        cv.paint(cv.cover(np.maximum(np.maximum(1.56 - V, V - 1.70), np.abs(X) - 1.32), aa), liv['front2'], 0.32, 0.05)
+    cv.paint(steel.astype(np.float32), STEEL, 0.34, 1.0)
+
+    if liv['mask'] == 'onepiece':
+        # Iconic 209-0 & 209-2100: ONE SINGLE CONTINUOUS GLOSSY BLACK MASK from y=1.23 to y=3.35!
+        # Keep top safely inside the rounded roof shoulder (|x|<=1.15, y<=3.35) so the white FRP brow wraps cleanly!
+        sd_mask = _rr(X, V, -1.16, 1.16, 1.23, 3.35, 0.14)
+        cv.paint(cv.cover(sd_mask, aa), BLACK, 0.12, 0.05)
+        # Subtle inner recessed bezel edge
+        cv.paint(cv.cover(np.abs(sd_mask) - 0.007, aa), (0.14, 0.15, 0.16), 0.38, 0.1)
+        # Panoramic windscreen inside upper black mask
+        sd_win = _rr(X, V, -1.09, 1.09, 2.02, 3.00, 0.06)
+        a_win = cv.cover(sd_win, aa)
+        cv.paint(a_win, (0, 0, 0), 0.04, 0.0)
+        cv.rgb = cv.rgb + T30._cab_interior(V) * a_win[..., None]
+        # Horizontal sun-visor tinted band across top of windscreen (very visible in 01.jpg, 03.jpg, 07.jpg!)
+        visor = np.maximum(np.maximum(2.84 - V, V - 2.98), np.abs(X) - 1.07)
+        cv.paint(cv.cover(visor, aa) * 0.42, (0.14, 0.22, 0.30), 0.06, 0.0)
+        # Set-number card inside top-left glass corner with subtle dark set markings (matching 01.jpg '22' & 07.jpg 'C602')
+        card = _rr(X, V, -1.02, -0.82, 2.78, 2.92, 0.010)
+        cv.paint(cv.cover(card, aa), (0.86, 0.90, 0.94), 0.35, 0.0)
+        # Crisp dark band inside set card representing printed formation digits
+        for dx in (-0.97, -0.92, -0.87):
+            mark = np.maximum(np.abs(X - dx) - 0.012, np.abs(V - 2.85) - 0.030)
+            cv.paint(cv.cover(mark, aa), (0.12, 0.14, 0.18), 0.45, 0.0)
+        # Colour band INSIDE the black mask (y = 1.56..1.84, |x| <= 1.12)
+        in_band = np.abs(X) - 1.12
+        if liv['front2'] is not None:
+            cv.paint(cv.cover(np.maximum(np.maximum(1.70 - V, V - 1.84), in_band), aa), liv['front'], 0.28, 0.05)
+            cv.paint(cv.cover(np.maximum(np.maximum(1.56 - V, V - 1.70), in_band), aa), liv['front2'], 0.28, 0.05)
+        else:
+            cv.paint(cv.cover(np.maximum(np.maximum(1.56 - V, V - 1.84), in_band), aa), liv['front'], 0.28, 0.05)
+        _draw_jr_logo(cv, X, V, 0.76, 1.63, 0.142, (0.95, 0.96, 0.97), aa)
     else:
-        cv.paint(cv.cover(np.maximum(np.maximum(1.56 - V, V - 1.86), np.abs(X) - 1.32), aa), liv['front'], 0.32, 0.05)
+        # 209-500 (Chuo-Sobu, 06.jpg): upper black mask + full-width canary yellow band across white FRP + separate lower lamp bar
+        sd_mask = _rr(X, V, -1.16, 1.16, 1.98, 3.35, 0.14)
+        cv.paint(cv.cover(sd_mask, aa), BLACK, 0.12, 0.05)
+        sd_win = _rr(X, V, -1.09, 1.09, 2.02, 3.00, 0.06)
+        a_win = cv.cover(sd_win, aa)
+        cv.paint(a_win, (0, 0, 0), 0.04, 0.0)
+        cv.rgb = cv.rgb + T30._cab_interior(V) * a_win[..., None]
+        visor = np.maximum(np.maximum(2.84 - V, V - 2.98), np.abs(X) - 1.07)
+        cv.paint(cv.cover(visor, aa) * 0.42, (0.14, 0.22, 0.30), 0.06, 0.0)
+        card = _rr(X, V, -1.02, -0.82, 2.78, 2.92, 0.010)
+        cv.paint(cv.cover(card, aa), (0.86, 0.90, 0.94), 0.35, 0.0)
+        for dx in (-0.97, -0.92, -0.87):
+            mark = np.maximum(np.abs(X - dx) - 0.012, np.abs(V - 2.85) - 0.030)
+            cv.paint(cv.cover(mark, aa), (0.12, 0.14, 0.18), 0.45, 0.0)
+        # Full-width yellow band right across the white FRP (wraps to side corners!)
+        cv.paint(cv.cover(np.maximum(1.58 - V, V - 1.84), aa), liv['front'], 0.28, 0.05)
+        _draw_jr_logo(cv, X, V, 0.78, 1.64, 0.142, (0.97, 0.97, 0.98), aa)
+        # Separate recessed lower black lamp bar (y = 1.25..1.49)
+        sd_lbar = _rr(X, V, -1.14, 1.14, 1.25, 1.49, 0.05)
+        cv.paint(cv.cover(sd_lbar, aa), BLACK, 0.18, 0.05)
+
+    # Recessed metallic-rimmed lamp pockets (x = ±(0.55..1.03), y = 1.27..1.47)
+    for s in (-1, 1):
+        ax0, ax1 = sorted((s * 0.55, s * 1.03))
+        sd_pod = _rr(X, V, ax0, ax1, 1.27, 1.47, 0.025)
+        cv.paint(cv.cover(sd_pod, aa), (0.04, 0.045, 0.055), 0.28, 0.25)
+        cv.paint(cv.cover(np.abs(sd_pod) - 0.008, aa), (0.28, 0.30, 0.32), 0.32, 0.50)
     return cv
 
 
@@ -491,20 +585,20 @@ def _load(name):
 
 def add_materials(m, tex_dir, variant='keihin'):
     os.makedirs(tex_dir, exist_ok=True)
-    m.add('j9_steel', '#b8bcc0', metallic=1.0, roughness=0.32)
-    m.add('j9_jamb', '#b0b4b8', metallic=1.0, roughness=0.28)
-    m.add('j9_roof', '#8c8e8a', metallic=0.50, roughness=0.62)
-    m.add('j9_under', '#282828', roughness=0.85)
-    m.add('j9_sill', '#b4b6b8', metallic=0.9, roughness=0.38)
+    m.add('j9_steel', '#9ea4aa', metallic=1.0, roughness=0.34)
+    m.add('j9_jamb', '#949aa0', metallic=1.0, roughness=0.30)
+    m.add('j9_roof', '#848682', metallic=0.45, roughness=0.64)
+    m.add('j9_under', '#242426', roughness=0.85)
+    m.add('j9_sill', '#a4a8ac', metallic=0.9, roughness=0.38)
     m.add('j9_chrome', '#dcdee0', metallic=1.0, roughness=0.14)
-    m.add('j9_black', '#0e0e10', roughness=0.48)
-    m.add('j9_rubber', '#18181a', roughness=0.80)
+    m.add('j9_black', '#0c0d0f', roughness=0.42)
+    m.add('j9_rubber', '#161618', roughness=0.80)
     m.add('j9_bellows', '#2c2c2e', roughness=0.80)
-    m.add('j9_head', '#e8e4d4', metallic=0.5, roughness=0.14)
-    m.add('j9_tail', '#680c10', roughness=0.22)
+    m.add('j9_head', '#ffdea0', metallic=0.35, roughness=0.14)      # warm halogen 209 headlamps (01.jpg / 07.jpg)
+    m.add('j9_tail', '#46060a', roughness=0.18)
     m.add('j9_sidelamp', '#8f1f1b', roughness=0.25)
-    m.add('j9_letter', '#181a1e', roughness=0.40)
-    m.add('j9_skirt', '#b4b6b4', metallic=0.35, roughness=0.52)
+    m.add('j9_skirt_dark', '#3a3d42', metallic=0.35, roughness=0.58)
+    m.add('j9_skirt_white', '#e4e6e4', metallic=0.05, roughness=0.42)
     m.mats['kb_frame'] = m.add('j9_frame', '#3a3a3c', metallic=0.3, roughness=0.5)
     m.mats['kb_bellows'] = m.mats['j9_bellows']
     halves = [paint_side(kind, variant) for kind in ('cab', 'middle')]
@@ -524,10 +618,6 @@ def add_materials(m, tex_dir, variant='keihin'):
         im, b = BD._atlas('j9_led', pieces, os.path.join(tex_dir, 'led.png'))
         T30._emissive(m, 'j9_led', im)
         boxes.update(b)
-    p = os.path.join(SIGNS, 'numbers.json')
-    if os.path.exists(p):
-        with open(p) as f:
-            boxes['_numbers'] = json.load(f)
     return boxes
 
 
@@ -560,38 +650,79 @@ def _fan_on_face(part, mat, outline, lift):
         part.face_uv([c, _on_face(*a, lift), _on_face(*b, lift)], mat, [(0, 0)] * 3, smooth=False, out=(0, 0.1, 1))
 
 
-def cab_fittings(part, boxes, number):
-    # Classic 209-series run-number + line-name LEDs inside top black header
+def cab_fittings(part, boxes, variant='keihin'):
+    liv = LIVERIES[variant]
+    # Header displays: run number on left (-1.00..-0.64), destination/line in center (-0.42..+0.44)
     if 'led_type' in boxes:
-        _quad_on_face(part, 'j9_led', -1.04, -0.60, 3.12, 3.29, boxes['led_type'], 0.005)
+        _quad_on_face(part, 'j9_led', -1.00, -0.64, 3.08, 3.24, boxes['led_type'], 0.005)
     if 'led_dest' in boxes:
-        _quad_on_face(part, 'j9_led', -0.40, 0.40, 3.11, 3.30, boxes['led_dest'], 0.005)
-    # Iconic 209-series twin head+tail lamp lenses inside the horizontal black nose strip
+        _quad_on_face(part, 'j9_led', -0.42, 0.44, 3.06, 3.27, boxes['led_dest'], 0.005)
+    # Twin lamp units: warm halogen HEADLAMP INBOARD (0.60..0.79), dark-red TAILLAMP OUTBOARD (0.83..0.99)
     for s in (-1, 1):
-        hx0, hx1 = sorted((s * 0.68, s * 0.90))
-        tx0, tx1 = sorted((s * 0.94, s * 1.14))
-        _fan_on_face(part, 'j9_head', _rr_outline(hx0, hx1, 1.30, 1.45, 0.016), 0.010)
-        _fan_on_face(part, 'j9_tail', _rr_outline(tx0, tx1, 1.30, 1.45, 0.016), 0.010)
-        px, py = s * 0.80, 1.92
+        hx0, hx1 = sorted((s * 0.60, s * 0.79))
+        tx0, tx1 = sorted((s * 0.83, s * 0.99))
+        _fan_on_face(part, 'j9_head', _rr_outline(hx0, hx1, 1.31, 1.43, 0.014), 0.010)
+        _fan_on_face(part, 'j9_tail', _rr_outline(tx0, tx1, 1.31, 1.43, 0.014), 0.010)
+    # Parallel horizontal-parked twin wipers (matching 01.jpg, 06.jpg, 07.jpg!)
+    for px, tx in ((0.18, -0.52), (0.84, 0.14)):
+        py, ty = 1.98, 2.16
         z0 = face_z(px, py)
-        part.cylinder('j9_black', (px, py, z0 + 0.018), 0.020, 0.036, axis='z', segments=10)
-        tip = (s * 0.42, 2.50)
-        part.beam('j9_black', (px, py, z0 + 0.036), (tip[0], tip[1], face_z(*tip) + 0.030), 0.014, 0.012)
-    # Classic strengthened V-shaped skirt under the 209 cab
-    for s in (-1, 1):
-        x0, x1 = sorted((s * 0.34, s * 1.34))
-        part.box('j9_skirt', x0, x1, 0.22, 0.68, 9.64, 9.76, bevel=0.012, segments=1)
-    part.box('j9_skirt', -0.36, 0.36, 0.22, 0.50, 9.66, 9.78, bevel=0.010, segments=1)
-    # Front car number on lower white FRP apron
-    tris, size = T30.number_tris(boxes, number)
-    if tris:
-        sx = 0.34 / size[0]
-        for t in tris:
-            part.face_uv([_on_face(-0.98 + x * sx, 1.08 + y * 0.68, 0.004) for x, y in t], 'j9_letter', [(0, 0)] * 3,
-                         smooth=False, out=(0, 0.15, 1))
+        part.cylinder('j9_black', (px, py, z0 + 0.016), 0.018, 0.032, axis='z', segments=10)
+        part.beam('j9_black', (px, py, z0 + 0.032), (tx, ty, face_z(tx, ty) + 0.028), 0.013, 0.012)
+    # Authentic skirt per sub-series!
+    if liv['skirt'] == 'bar':
+        # 209-0 Keihin-Tohoku: slim dark-grey lower bar skirt tucked cleanly under FRP on 4 struts (01.jpg / 08.jpg)
+        part.box('j9_skirt_dark', -1.20, 1.20, 0.24, 0.34, 9.58, 9.67, bevel=0.008, segments=1)
+        for sx in (-1.16, -0.54, 0.54, 1.16):
+            part.box('j9_skirt_dark', sx - 0.030, sx + 0.030, 0.32, 0.98, 9.57, 9.64)
+        for s in (-1, 1):
+            part.box('j9_skirt_dark', *sorted((s * 1.18, s * 1.26)), 0.24, 0.34, 9.20, 9.64)
+    else:
+        # 209-500 Sobu & 209-2100 Boso: sculpted WHITE strengthened V-skirt with trapezoid center coupler notch
+        # AND angled bottom-outer bevels (matching 06.jpg & 07.jpg directly!)
+        xs = [-1.32, -1.08, -0.84, -0.66, -0.44, 0.0, 0.44, 0.66, 0.84, 1.08, 1.32]
+
+        def z_sk(x):
+            ax = abs(x)
+            if ax <= 1.08:
+                return 9.76 - 0.11 * (ax / 1.08)
+            return 9.65 - 0.27 * ((ax - 1.08) / 0.24)
+
+        def y_top(x):
+            ax = abs(x)
+            if ax <= 0.44:
+                return 0.40
+            if ax <= 0.66:
+                return 0.40 + 0.32 * (ax - 0.44) / 0.22
+            return 0.72
+
+        def y_bot(x):
+            ax = abs(x)
+            if ax <= 0.84:
+                return 0.20
+            return 0.20 + 0.14 * (ax - 0.84) / 0.48
+
+        thick = 0.022
+        for xa, xb in zip(xs[:-1], xs[1:]):
+            za, zb = z_sk(xa), z_sk(xb)
+            ta, tb = y_top(xa), y_top(xb)
+            ba, bb = y_bot(xa), y_bot(xb)
+            # Front, back, top, bottom faces of thick sculpted skirt plate
+            part.face_uv([(xa, ba, za), (xb, bb, zb), (xb, tb, zb), (xa, ta, za)],
+                         'j9_skirt_white', [(0, 0)] * 4, smooth=False, out=(0, 0, 1))
+            part.face_uv([(xb, bb, zb - thick), (xa, ba, za - thick), (xa, ta, za - thick), (xb, tb, zb - thick)],
+                         'j9_skirt_white', [(0, 0)] * 4, smooth=False, out=(0, 0, -1))
+            part.face_uv([(xa, ta, za), (xb, tb, zb), (xb, tb, zb - thick), (xa, ta, za - thick)],
+                         'j9_skirt_white', [(0, 0)] * 4, smooth=False, out=(0, 1, 0))
+            part.face_uv([(xb, bb, zb), (xa, ba, za), (xa, ba, za - thick), (xb, bb, zb - thick)],
+                         'j9_skirt_white', [(0, 0)] * 4, smooth=False, out=(0, -1, 0))
+        # Side end caps at x = ±1.32
+        for s in (-1, 1):
+            ze = z_sk(1.32)
+            part.box('j9_skirt_white', *sorted((s * 1.30, s * 1.34)), 0.34, 0.72, 9.18, ze)
 
 
-def side_fittings(part, boxes, kind, number):
+def side_fittings(part, boxes, kind):
     cab = kind == 'cab'
     for side in (-1, 1):
         x = side * HW

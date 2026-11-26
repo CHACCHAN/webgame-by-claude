@@ -1,11 +1,7 @@
 """
 JR East 209 series (JR東日本 209系: 0番台 京浜東北線 / 500番台 中央・総武緩行線 / 2100番台 房総色),
-three cars as the game shows them (クハ209 + モハ209 + クハ208), built from numbers and
-our own painted textures (no outside model, no photo pixels).
-
-Run with Blender 5.x:
-  blender --background --factory-startup --python tools/blender/jr209.py -- --out <file.glb>
-      [--variant sobu|boso] [--render <dir> [--views hero,head,...] [--samples N] [--size WxH]]
+three cars as the game shows them (クハ209 + モハ209 + クハ208), photo-matched against Wikimedia Commons
+photographs and built from numbers and our own painted textures (no outside model, no photo pixels).
 """
 import math
 import os
@@ -44,16 +40,10 @@ BOGIE_Z = 6.90
 COUPLER_FACE = 10.02
 PANTOGRAPH = (-7.40, -1)
 
-NUMS = {
-    'keihin': ('209-1', '209-1', '208-1'),
-    'sobu':   ('209-501', '209-501', '208-501'),
-    'boso':   ('209-2101', '209-2101', '208-2101'),
-}[VARIANT]
-
 CARS = (
-    ('car0', 'cab', 0.0, False, NUMS[0]),
-    ('car1', 'middle', -CAR_LENGTH, False, NUMS[1]),
-    ('car2', 'cab', -2 * CAR_LENGTH, True, NUMS[2]),
+    ('car0', 'cab', 0.0, False),
+    ('car1', 'middle', -CAR_LENGTH, False),
+    ('car2', 'cab', -2 * CAR_LENGTH, True),
 )
 
 
@@ -71,7 +61,7 @@ GEAR_MERGE = {
     'ec_silver': 'j9_chrome', 'eu_hw': 'j9_chrome',
     'eu_fin': 'j9_steel',
     'eb_tread': 'j9_steel',
-    'ec_white': 'j9_skirt',
+    'ec_white': 'j9_skirt_white',
     'ec_rust': 'eb_rubber',
 }
 
@@ -89,7 +79,7 @@ def tris(part):
     return sum(len(f.verts) - 2 for f in part.bm.faces)
 
 
-def build_car(m, boxes, name, kind, z_offset, flip, number):
+def build_car(m, boxes, name, kind, z_offset, flip):
     cab = kind == 'cab'
     root = K.car_empty(name, z_offset)
     if flip:
@@ -98,8 +88,8 @@ def build_car(m, boxes, name, kind, z_offset, flip, number):
     body = BD.UVPart(f'{name}_body')
     BD.build(body, kind)
     if cab:
-        BD.cab_fittings(body, boxes, number)
-    BD.side_fittings(body, boxes, kind, number)
+        BD.cab_fittings(body, boxes, VARIANT)
+    BD.side_fittings(body, boxes, kind)
     count['body'] = tris(body)
 
     gear = K.Part(f'{name}_gear')
@@ -147,7 +137,6 @@ VIEWS_T = {
     'head': ((0.0, 2.3, 27.0), (0.0, 2.0, 9.8), 105),
     'front34': ((-5.6, 2.0, 16.5), (0.0, 1.9, 7.0), 40),
     'side': ((-15.0, 1.8, -1.0), (0.0, 1.9, -1.0), 30),
-    'rear34': ((-5.5, 2.6, -66.0), (0.0, 1.9, -44.0), 50),
 }
 
 

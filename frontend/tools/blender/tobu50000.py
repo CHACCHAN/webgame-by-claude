@@ -1,11 +1,6 @@
 """
 Tobu 50000 series (東武50000系: 50000型 東上線 / 50050型 伊勢崎線 / 50090型 TJライナー),
-three cars as the game shows them (クハ51001 + モハ52001 + クハ50001), built from numbers and
-our own painted textures (no outside model, no photo pixels).
-
-Run with Blender 5.x:
-  blender --background --factory-startup --python tools/blender/tobu50000.py -- --out <file.glb>
-      [--variant isesaki|tj] [--render <dir> [--views hero,head,...] [--samples N] [--size WxH]]
+photo-matched against Wikimedia Commons photographs and built with our centralized modern Tobu roof unit.
 """
 import math
 import os
@@ -20,7 +15,9 @@ import train_kit as K  # noqa: E402
 import tobu50000_body as BD  # noqa: E402
 import tobu30000_bogie as BG  # noqa: E402
 import tobu30000_coupler as CP  # noqa: E402
-import tobu30000_roof as RF  # noqa: E402
+import coupler_n1000 as CN  # noqa: E402
+import roof_n1000 as RN  # noqa: E402
+import tobu_modern_roof as RF  # noqa: E402
 import tobu30000_underfloor as UF  # noqa: E402
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
@@ -41,12 +38,12 @@ assert VARIANT in ('tojo', 'isesaki', 'tj'), VARIANT
 
 CAR_LENGTH = 20.0
 BOGIE_Z = 6.90
-COUPLER_FACE = 10.12
+COUPLER_FACE = 10.06
 
 NUMS = {
-    'tojo':    ('51001', '52001', '50001'),
+    'tojo':    ('51007', '52007', '50007'),
     'isesaki': ('51051', '52051', '50051'),
-    'tj':      ('51091', '52091', '50091'),
+    'tj':      ('50092', '52092', '51092'),
 }[VARIANT]
 
 CARS = (
@@ -65,11 +62,11 @@ def materials(tex_dir):
 
 
 GEAR_MERGE = {
-    'tc_dark': 't5_black', 'tu_dark': 't5_black', 'tr_dark': 't5_black', 'cp_dark': 't5_black', 'rf_dark': 't5_black',
+    'tc_dark': 't5_black', 'tu_dark': 't5_black', 'tmr_dark': 't5_black', 'cp_dark': 't5_black', 'rf_dark': 't5_black',
     'cp_rubber': 't5_rubber', 'tg_rubber': 't5_rubber',
-    'tc_steel': 'tg_dark', 'tu_steel': 'tg_dark', 'tr_metal': 'tg_dark', 'cp_grime': 'tg_dark',
-    'cp_worn': 't5_chrome', 'tu_hw': 't5_chrome', 'cp_steel': 'tc_skirt',
-    'tu_lid': 'tu_body', 'tc_box': 'tu_light', 'tg_shoe': 'tc_red', 'rf_ac': 'tr_ac',
+    'tc_steel': 'tg_dark', 'tu_steel': 'tg_dark', 'tmr_metal': 'tg_dark', 'cp_grime': 'tg_dark',
+    'cp_worn': 't5_chrome', 'tu_hw': 't5_chrome', 'cp_steel': 't5_skirt', 'tc_skirt': 't5_skirt',
+    'tu_lid': 'tu_body', 'tc_box': 'tu_light', 'tg_shoe': 'tc_red', 'rf_ac': 'tmr_ac',
     'tb_steel': 't5_alum',
 }
 
@@ -87,6 +84,30 @@ def tris(part):
     return sum(len(f.verts) - 2 for f in part.bm.faces)
 
 
+def tobu50000_skirt(part, z_face):
+    """Photo-matched Tobu 50000 skirt (51007.jpg, 51051F.JPG, 50090 TJ-Liner.jpg):
+    sleek low swept grey bottom beam (y=0.22..0.38) with angled corner wings, two slim vertical inner struts
+    flanking the Shibata coupler, and recessed under-nose equipment boxes + red box on left."""
+    mm = RN._Mesh(part)
+    # Full-width lower skirt bar (y=0.22..0.38, neatly tucked beneath the silver front lip)
+    RN.box(mm, 't5_skirt', -1.04, 1.04, 0.22, 0.37, 9.60, 9.72)
+    for s in (-1, 1):
+        # Sleek angled side corner wings (NOT solid tall corner blocks!)
+        CP._panel(mm, 't5_skirt', (s * 1.02, 9.72), (s * 1.30, 9.48), 0.23, 0.58, t=0.018)
+        CP._panel(mm, 't5_skirt', (s * 1.30, 9.48), (s * 1.30, 9.08), 0.28, 0.62, t=0.016)
+        # Vertical outer corner stay + inner post flanking coupler opening
+        RN.box(mm, 't5_skirt', *sorted((s * 1.18, s * 1.26)), 0.56, 0.96, 9.46, 9.54)
+        RN.box(mm, 't5_skirt', *sorted((s * 0.44, s * 0.54)), 0.34, 0.96, 9.58, 9.68)
+    # Coupler carrier bar & recessed equipment behind openings (grey box + red box on left matching 51051F.JPG!)
+    RN.box(mm, 't5_skirt', -0.48, 0.48, 0.64, 0.74, 9.54, 9.64)
+    RN.box(mm, 'tu_light', -0.98, -0.62, 0.42, 0.72, 9.36, 9.58)
+    RN.box(mm, 'tc_red', -0.94, -0.78, 0.76, 0.90, 9.44, 9.60)
+    RN.box(mm, 'tg_dark', 0.62, 0.98, 0.44, 0.78, 9.34, 9.56)
+    RN.box(mm, 't5_black', -1.26, 1.26, 0.38, 0.98, 9.02, 9.18)
+    CN._head(part, z_face, 0.88, 0.10)
+    CN._draft_gear(part, z_face, 0.88)
+
+
 def build_car(m, boxes, name, kind, z_offset, flip, number):
     cab = kind == 'cab'
     root = K.car_empty(name, z_offset)
@@ -96,13 +117,13 @@ def build_car(m, boxes, name, kind, z_offset, flip, number):
     body = BD.UVPart(f'{name}_body')
     BD.build(body, kind)
     if cab:
-        BD.cab_fittings(body, boxes, number)
+        BD.cab_fittings(body, boxes, number, VARIANT)
     BD.side_fittings(body, boxes, kind, number)
     count['body'] = tris(body)
 
     gear = K.Part(f'{name}_gear')
     n = tris(gear)
-    RF.roof(gear, kind, nose=-1 if flip else 1)
+    RF.roof(gear, kind, style='50000')
     count['roof'] = tris(gear) - n
     n = tris(gear)
     UF.underfloor(gear, kind)
@@ -113,7 +134,7 @@ def build_car(m, boxes, name, kind, z_offset, flip, number):
     count['bogies'] = tris(gear) - n
     n = tris(gear)
     if cab:
-        CP.front(gear, COUPLER_FACE)
+        tobu50000_skirt(gear, COUPLER_FACE)
     if name != 'car2':
         CP.intercar_coupler(gear, -CAR_LENGTH / 2)
     count['couplers+skirt'] = tris(gear) - n
@@ -131,7 +152,6 @@ VIEWS_T = {
     'head': ((0.0, 2.3, 27.0), (0.0, 2.0, 9.8), 105),
     'front34': ((-5.6, 2.0, 16.5), (0.0, 1.9, 7.0), 40),
     'side': ((-15.0, 1.8, -1.0), (0.0, 1.9, -1.0), 30),
-    'rear34': ((-5.5, 2.6, -66.0), (0.0, 1.9, -44.0), 50),
 }
 
 

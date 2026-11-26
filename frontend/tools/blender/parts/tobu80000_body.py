@@ -1,8 +1,15 @@
 """
-Body shell of the Tobu 80000 series (東武80000系, 2025 Tobu Urban Park Line / Noda Line):
-Kinki Sharyo smooth aluminum body (20 m, 2,770 mm wide), Future Blue (#0072bc) & Bright Green (#6cc24a)
-dynamic livery, sharp futuristic 3D sculpted aerodynamic nose with angled black mask, slim LED eyebrow
-headlamps, and full-colour LEDs. Follows tobu30000_body.py & body_n1000.py architecture. Material prefix `t8_`.
+Body shell of the Tobu 80000 series (東武80000系, 2025 東武アーバンパークライン / TOBU URBAN PARK LINE).
+
+Photo-matched against Wikimedia Commons photographs (81502, 81501, 81505, 85501/85502/85503 head-on lineup):
+- Kinki Sharyo smooth satin aluminum 20 m × 2,770 mm body with ZERO waist stripes: ONLY the upper roof cantrail
+  Future Blue (#0062d6) over thin Bright Lime-Green (#6cc420) band, with silver-bezel side LED embedded inside it.
+- Faceted 3D aerodynamic nose: sharp vertical Future Blue side pillars tapering slightly toward roof, sleek rounded
+  Future Blue roof brow, asymmetric 2-pane black windscreen (left emergency exit door + right wide driver pane with
+  single diagonal wiper), HIGH-MOUNTED top-visor LED headlamps (outer) & red taillamps (inner) flanking the centered
+  destination LED, crisp 'TOBU URBAN PARK LINE' + '81501' on the black apron, and the signature asymmetric Future Blue
+  + Bright Lime-Green diagonal wedges above bright metallic silver lower nose & recessed horizontal silver bumper beam.
+Material prefix `t8_`.
 """
 import json
 import math
@@ -22,10 +29,9 @@ UVPart = BD.UVPart
 Canvas = T30.Canvas
 _rr = T30._rr
 _rr_outline = T30._rr_outline
-_wall_out = T30._wall_out
 
 HW = 1.385
-BOTTOM = 0.98
+BOTTOM = 0.96
 EAVE = 3.34
 SHOULDER = 0.30
 ROOF = 3.68
@@ -34,29 +40,31 @@ DOOR_TOP = 2.98
 DOOR_W = 1.30
 DOOR_DEPTH = 0.026
 DOORS = (-7.23, -2.41, 2.41, 7.23)
-WIN = (1.92, 2.94)
+WIN = (1.94, 2.90)
 WIN_DEPTH = 0.020
 BAYS = (-4.82, 0.0, 4.82)
-BAY_W = 2.12
+BAY_W = 2.08
 END_WIN = (8.55, 9.15)
 END = 9.75
 END_R = 0.06
-FACE_Z = 9.94           # 80000 series deeper sculpted futuristic nose!
-CAB_JOIN = 9.25
-R_SIDE, R_TOP = 0.22, 0.34
-CREW_DOOR = (8.60, 9.20, 1.09, 2.89)
-SIDE_SIGN = (0.0, 3.16, 0.96, 0.16)
-SIDE_LAMP = (-3.60, 3.16, 0.035)
+FACE_Z = 9.96           # forward-jutting chin peak near y = 1.44
+CAB_JOIN = 9.20
+R_SIDE, R_TOP = 0.15, 0.28
+CREW_DOOR = (8.58, 9.16, 1.09, 2.89)
+SIDE_SIGN = (0.0, 3.16, 0.96, 0.15)
+SIDE_LAMP = (-3.60, 3.16, 0.032)
 
-# Tobu Urban Park Line 80000 colours (sRGB floats)
-ALUM = (0.85, 0.865, 0.885)
-FBLUE = (0.00, 0.447, 0.737)             # Future Blue #0072bc
-BGREEN = (0.424, 0.761, 0.290)           # Bright Green #6cc24a
-NAVY = (0.055, 0.115, 0.24)
-BLACK = (0.032, 0.035, 0.042)
-SIDE_GLASS = (0.092, 0.110, 0.128)
-RUBBER = (0.042, 0.044, 0.050)
-SASH = (0.16, 0.18, 0.20)
+# Photo-matched 80000 series colours (sRGB floats, sampled from 81502 & 85501/02/03 sunlit photos)
+ALUM = (0.68, 0.70, 0.72)               # realistic satin brushed aluminum side skin
+DOOR_ALUM = (0.76, 0.78, 0.80)          # slightly brighter brushed door leaves
+SILVER_NOSE = (0.84, 0.86, 0.88)        # bright metallic silver-white lower nose & bevel cheeks
+BUMPER_SILVER = (0.72, 0.74, 0.77)      # horizontal metallic silver bumper bar
+FBLUE = (0.00, 0.39, 0.85)              # Tobu Urban Park Line Future Blue (#0063d9)
+BGREEN = (0.43, 0.77, 0.13)             # Tobu Urban Park Line Bright Lime-Green (#6ec421)
+BLACK = (0.025, 0.028, 0.034)           # deep glossy black front windscreen/apron mask
+SIDE_GLASS = (0.080, 0.098, 0.112)
+RUBBER = (0.040, 0.042, 0.048)
+SASH = (0.14, 0.15, 0.17)
 
 SIGNS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'textures', 'tobu80000')
 
@@ -76,12 +84,18 @@ def roof_half():
 
 
 def face_z(x, y):
-    """2025 Tobu 80000 sharp 3D sculpted streamlined nose: pronounced center ridge + raked windscreen + faceted chin"""
+    """Photo-matched Tobu 80000 3D faceted aerodynamic nose (81502.jpg, 85501/02/03.jpg):
+    - Gentle aerodynamic horizontal curve across the windscreen & lower nose
+    - Raked upper windscreen leaning smoothly back ~18 cm toward the rounded Future Blue roof brow
+    - Crisp forward-jutting chin peak near y = 1.44, angling cleanly back to the silver bumper beam (y = 0.96..1.14)"""
     nx = abs(x) / HW
-    bulge = 0.22 * (nx ** 1.65)
-    # sleek raked upper windscreen & subtle lower apron tuck
-    rake = 0.16 * max(0.0, y - 1.85) / 1.85 + 0.07 * max(0.0, 1.55 - y) / 0.57
-    return FACE_Z - bulge - rake
+    bulge = 0.13 * (nx ** 1.85)
+    # Upper windscreen rake above y = 1.80
+    rake_up = 0.17 * max(0.0, y - 1.75) / 1.90
+    # Slight forward chin jut at y = 1.44, stepping back below y = 1.44 down to bumper
+    chin = 0.035 * max(0.0, 1.0 - abs(y - 1.44) / 0.34)
+    lower_tuck = 0.11 * max(0.0, (1.42 - y) / 0.46)
+    return FACE_Z - bulge - rake_up + chin - lower_tuck
 
 
 def corner_radius(y):
@@ -140,7 +154,7 @@ def _out(p, cz):
 
 
 class Body(T50.Body):
-    FACE_UV = (-2.35, 2.35, 0.95, 3.72)
+    FACE_UV = (-2.35, 2.35, 0.94, 3.72)
 
     def __init__(self, kind):
         self.kind = kind
@@ -258,7 +272,7 @@ class Body(T50.Body):
                 pts = [ca[k], cb[k], cb[k + 1], ca[k + 1]]
                 cy = sum(p[1] for p in pts) / 4
                 c = Vector([sum(p[j] for p in pts) / 4 for j in range(3)])
-                if k == 0 and cy > EAVE + 0.03:
+                if k == 0 and cy > EAVE + 0.08:
                     part.face_uv(pts, 't8_roof', [(0, 0)] * 4, out=c - out_c)
                     continue
                 uvs = [(u_col[i][k], pts[0][1]), (u_col[i + 1][k], pts[1][1]), (u_col[i + 1][k + 1], pts[2][1]), (u_col[i][k + 1], pts[3][1])]
@@ -304,33 +318,31 @@ class Body(T50.Body):
 
 
 def paint_side(kind, w=4096, h=512):
-    cv = Canvas(Body.SIDE_UV, w, h, metal=0.82)
+    """Photo-matched Tobu 80000 side (81502.jpg, 81505.jpg, 85501/02/03.jpg):
+    100% clean satin brushed aluminum below y=3.00 — ZERO waist stripes, ZERO door bars!
+    ONLY the Future Blue + thin Bright Lime-Green roof cantrail band + vertical blue/green cab front corner!"""
+    cv = Canvas(Body.SIDE_UV, w, h, metal=0.86)
     U, V = cv.U, cv.V
     cab = kind == 'cab'
-    cv.fill(ALUM, 0.25)
+    cv.fill(ALUM, 0.28)
+    grain = 0.5 + 0.5 * np.sin(V * 360.0) * np.sin(V * 140.0 + 0.7)
+    cv.rough = cv.rough + 0.03 * (grain - 0.5)
     z_end = CAB_JOIN + 0.01 if cab else 9.90
-    # Urban Park Line Future Blue roof cantrail + dynamic Bright Green lower accent line
-    cv.paint(cv.cover(np.maximum(np.maximum(3.04 - V, V - 3.30), U - z_end)), FBLUE, 0.26, 0.12)
-    cv.paint(cv.cover(np.maximum(np.maximum(2.96 - V, V - 3.04), U - z_end)), BGREEN, 0.28, 0.08)
-    # Waist bands: crisp Future Blue + Bright Green twin stripe (2025 80000 style)
-    cv.paint(cv.cover(np.maximum(np.maximum(1.66 - V, V - 1.82), U - z_end)), FBLUE, 0.26, 0.12)
-    cv.paint(cv.cover(np.maximum(np.maximum(1.56 - V, V - 1.66), U - z_end)), BGREEN, 0.28, 0.08)
-    # Sleek Future Blue cab side slash rising toward the nose
+    # ONLY the roof-edge band: Future Blue (3.11..3.34) directly over thin Bright Lime-Green (3.01..3.11)!
+    cv.paint(cv.cover(np.maximum(np.maximum(3.11 - V, V - 3.34), U - z_end)), FBLUE, 0.24, 0.12)
+    cv.paint(cv.cover(np.maximum(np.maximum(3.01 - V, V - 3.11), U - z_end)), BGREEN, 0.26, 0.08)
+    # Subtle slim vertical green + blue accent on the very front edge of cab crew door (visible in 81502.jpg!)
     if cab:
-        slope = 1.66 + np.clip((U - 7.8) / 1.45, 0.0, 1.0) * 1.45
-        sd_slash = np.maximum(np.maximum(8.35 - U, U - z_end), np.maximum(1.02 - V, V - slope))
-        cv.paint(cv.cover(sd_slash), FBLUE, 0.26, 0.12)
+        cv.paint(cv.cover(np.maximum(np.maximum(9.15 - U, U - z_end), np.maximum(1.12 - V, V - 3.01))), FBLUE, 0.24, 0.12)
+        cv.paint(cv.cover(np.maximum(np.maximum(9.10 - U, U - 9.15), np.maximum(1.12 - V, V - 3.01))), BGREEN, 0.26, 0.08)
+    # Bare brushed aluminum passenger doors
     for zd in DOORS:
         z0, z1 = zd - DOOR_W / 2, zd + DOOR_W / 2
-        # Bright Green & Future Blue vertical door-side accent bars (Urban Park Line hallmark)
-        for sx, col in ((-1, FBLUE), (1, BGREEN)):
-            bz = zd + sx * (DOOR_W / 2 + 0.06)
-            cv.paint(cv.cover(np.maximum(np.abs(U - bz) - 0.042, np.maximum(1.16 - V, V - 2.96))), col, 0.28, 0.10)
         outer = np.maximum(np.maximum(z0 - 0.028 - U, U - z1 - 0.028), np.maximum(SILL - 0.02 - V, V - DOOR_TOP - 0.028))
-        cv.paint(cv.cover(outer), (0.88, 0.89, 0.90), 0.18, 0.92)
+        cv.paint(cv.cover(outer), DOOR_ALUM, 0.20, 0.92)
         for s in (-1, 1):
             zc = zd + s * DOOR_W / 4
-            sd = _rr(U, V, zc - 0.19, zc + 0.19, 1.98, 2.86, 0.05)
+            sd = _rr(U, V, zc - 0.19, zc + 0.19, 1.98, 2.86, 0.048)
             cv.paint(cv.cover(sd), RUBBER, 0.45, 0.0)
             T30._window_glass(cv, sd + 0.015, U, V, SIDE_GLASS)
         inside = np.maximum(np.maximum(z0 - U, U - z1), np.maximum(SILL - V, V - DOOR_TOP))
@@ -341,25 +353,31 @@ def paint_side(kind, w=4096, h=512):
         wins.append((END_WIN[0], END_WIN[1], 1))
     for z0, z1, panes in wins:
         y0, y1 = WIN
-        sd_open = _rr(U, V, z0, z1, y0, y1, 0.055)
+        sd_open = _rr(U, V, z0, z1, y0, y1, 0.050)
         cv.paint(cv.cover(sd_open), SASH, 0.34, 0.30)
-        pane = [(z0 + 0.015, (z0 + z1) / 2 - 0.018), ((z0 + z1) / 2 + 0.018, z1 - 0.015)] if panes == 2 else [(z0 + 0.015, z1 - 0.015)]
+        pane = [(z0 + 0.016, (z0 + z1) / 2 - 0.018), ((z0 + z1) / 2 + 0.018, z1 - 0.016)] if panes == 2 else [(z0 + 0.016, z1 - 0.016)]
         for a, b in pane:
-            sd = _rr(U, V, a, b, y0 + 0.015, y1 - 0.015, 0.042)
-            T30._window_glass(cv, sd + 0.022, U, V, SIDE_GLASS)
-            cv.paint(cv.cover(np.abs(sd + 0.022) - 0.003), RUBBER, 0.55, 0.0)
+            sd = _rr(U, V, a, b, y0 + 0.016, y1 - 0.016, 0.040)
+            T30._window_glass(cv, sd + 0.020, U, V, SIDE_GLASS)
+            cv.paint(cv.cover(np.abs(sd + 0.020) - 0.003), RUBBER, 0.55, 0.0)
     if cab:
         cz0, cz1, cy0, cy1 = CREW_DOOR
-        sd = _rr(U, V, cz0, cz1, cy0, cy1, 0.035)
+        sd = _rr(U, V, cz0, cz1, cy0, cy1, 0.032)
         cv.paint(cv.cover(np.abs(sd) - 0.004), (0.14, 0.14, 0.15), 0.55, 0.2)
-        sdw = _rr(U, V, cz0 + 0.08, cz1 - 0.08, 1.96, 2.74, 0.045)
+        sdw = _rr(U, V, cz0 + 0.08, cz1 - 0.08, 1.96, 2.74, 0.042)
         cv.paint(cv.cover(sdw), RUBBER, 0.45, 0.0)
         T30._window_glass(cv, sdw + 0.014, U, V, SIDE_GLASS)
-    cv.paint((np.clip((1.08 - V) / 0.10, 0, 1) ** 2 * 0.25).astype(np.float32), (0.40, 0.40, 0.42), 0.6)
+    cv.paint((np.clip((1.08 - V) / 0.10, 0, 1) ** 2 * 0.22).astype(np.float32), (0.38, 0.38, 0.40), 0.6)
     return cv
 
 
 def paint_face(body, w=2048, h=1440):
+    """Photo-matched Tobu 80000 face (85501/85502/85503 head-on & 81502 3/4):
+    - Future Blue outer frame + rounded roof brow + cab side wrap
+    - Trapezoidal black upper mask with asymmetric 2-pane windscreen (left emergency door + right wide driver pane)
+      and top visor strip for high-mounted LED headlamps + red taillamps + centered LED
+    - Signature asymmetric Future Blue (left->center) + Bright Lime-Green (center->right) diagonal wedges
+      over bright satin metallic silver-white lower nose & horizontal silver bumper beam with dark coupler notch."""
     nose = body.nose
     cv = Canvas(Body.FACE_UV, w, h, metal=0.14)
     U, V = cv.U, cv.V
@@ -382,23 +400,108 @@ def paint_face(body, w=2048, h=1440):
         Z[j] = np.interp(U[j], rows_u[i], rows_z[i]) * (1 - t) + np.interp(U[j], rows_u[i + 1], rows_z[i + 1]) * t
     dxdu = np.abs(np.gradient(X, axis=1)) / cv.px
     aa = np.maximum(cv.px * dxdu, 1e-4)
-    # 2025 Tobu 80000: crisp Future Blue sculpted shell with Bright Green V-accent & deep black mask
-    cv.fill(FBLUE, 0.24)
-    # Bright Green chevron stripe wrapping beneath the black glass mask
-    v_y = 1.56 + 0.18 * np.abs(X) / HW
-    sd_green = np.abs(V - v_y) - 0.055
-    cv.paint(cv.cover(sd_green, aa), BGREEN, 0.26, 0.08)
-    # Sleek tapered black mask
-    sd_mask = _rr(X, V, -1.20, 1.20, 1.72, 3.44, 0.16)
-    cv.paint(cv.cover(sd_mask, aa), BLACK, 0.10, 0.05)
-    # Wide raked panoramic windscreen
-    sd_win = _rr(X, V, -1.12, 1.12, 1.98, 3.10, 0.11)
-    a_win = cv.cover(sd_win, aa)
-    cv.paint(a_win, (0, 0, 0), 0.03, 0.0)
-    cv.rgb = cv.rgb + T30._cab_interior(V) * a_win[..., None]
-    # Dark navy lower chin grille/apron
-    sd_chin = _rr(X, V, -1.18, 1.18, 1.04, 1.44, 0.06)
-    cv.paint(cv.cover(sd_chin, aa), NAVY, 0.26, 0.15)
+
+    # 1. Base Future Blue outer shell (side pillars + roof brow + cab side wrap!)
+    cv.fill(FBLUE, 0.22)
+    # Brushed metallic silver lower bumper strip across bottom (y = 0.96..1.14) wrapping around corners
+    cv.paint(cv.cover(V - 1.14, aa), BUMPER_SILVER, 0.28, 0.65)
+    # Dark central coupler cutout in the silver bumper beam (|x| <= 0.44, y <= 1.14)
+    sd_notch = np.maximum(np.abs(X) - 0.44, V - 1.14)
+    cv.paint(cv.cover(sd_notch, aa), (0.04, 0.045, 0.052), 0.65, 0.1)
+
+    # 2. Inner face width tapers gently upward (wider bottom, sleek tapered top — look at 85501/02/03!)
+    # Outer blue pillars narrow sharply toward bottom outer corners by silver triangular bevel facets!
+    # Left & right bevel edges of the inner face:
+    # Above y=1.54: half-width tapers from 1.18 at y=1.54 to 1.07 at y=3.36
+    # Below y=1.54: silver lower nose expands OUTWARD to ±1.32 at y=1.14 (creating the faceted silver cheek bevels!)
+    w_upper = 1.16 - 0.09 * np.clip((V - 1.56) / 1.80, 0.0, 1.0)
+    w_silver = 1.16 + 0.17 * np.clip((1.62 - V) / 0.48, 0.0, 1.0)
+    # Only paint inner front silver on the front-facing cheek (not wrapping past z = 9.48 on sides!)
+    front_zone = 9.42 - Z
+
+    # 3. Bright metallic silver-white lower nose (y = 1.14..1.66 inside w_silver, expanding cleanly into bottom corners)
+    sd_silver = np.maximum(np.maximum(np.abs(X) - w_silver, np.maximum(1.14 - V, V - 1.66)), front_zone)
+    cv.paint(cv.cover(sd_silver, aa), SILVER_NOSE, 0.22, 0.55)
+    # Thin crisp metallic shadow crease along y = 1.14 bumper step
+    cv.paint(cv.cover(np.maximum(np.abs(V - 1.145) - 0.008, np.abs(X) - 1.34), aa), (0.20, 0.22, 0.25), 0.5, 0.2)
+
+    # 4. SIGNATURE ASYMMETRIC FUTURE BLUE + BRIGHT LIME-GREEN LOWER WEDGES (traced directly from 85501/02/03.jpg!):
+    # Shallow V-bottom of black apron:
+    #   Left half  (X <= +0.02): y_black_bot = 1.46 - 0.14 * (X - 0.02) / 1.16  -> (-1.14, 1.60) to (+0.02, 1.46)
+    #   Right half (X >  +0.02): y_black_bot = 1.46 + 0.16 * (X - 0.02) / 1.14  -> (+0.02, 1.46) to (+1.16, 1.62)
+    y_blk_bot = np.where(X <= 0.02, 1.46 - 0.14 * (X - 0.02) / 1.16, 1.46 + 0.16 * (X - 0.02) / 1.14)
+
+    # Future Blue wedge (viewer's LEFT -> CENTER-RIGHT):
+    # Top edge = y_blk_bot; bottom edge slopes down-right from (-1.16, 1.60) -> (-0.50, 1.38) then flat at 1.38 to (+0.48, 1.38)
+    y_blue_bot = np.where(X <= -0.50, 1.38 - 0.22 * (X + 0.50) / 0.66, 1.38)
+    sd_blue_wedge = np.maximum(
+        np.maximum(y_blue_bot - V, V - y_blk_bot),
+        np.maximum(-1.18 - X, X - 0.52),
+    )
+    # Taper blue wedge right-end cleanly along diagonal up to (+0.52, 1.38) -> (+0.02, 1.46)
+    y_blue_right = 1.46 - 0.16 * (X - 0.02) / 0.50
+    sd_blue_wedge = np.maximum(sd_blue_wedge, V - y_blue_right)
+    cv.paint(cv.cover(sd_blue_wedge, aa), FBLUE, 0.22, 0.12)
+
+    # Bright Lime-Green wedge (CENTER -> VIEWER'S RIGHT):
+    # Sharp upward-sweeping lime-green triangle from (+0.02, 1.46) -> (+0.50, 1.37) -> (+1.16, 1.62)!
+    y_green_bot = np.where(X <= 0.50, 1.46 - 0.09 * (X - 0.02) / 0.48, 1.37 + 0.25 * (X - 0.50) / 0.66)
+    sd_green_wedge = np.maximum(
+        np.maximum(y_green_bot - V, V - y_blk_bot),
+        np.maximum(0.02 - X, X - 1.18),
+    )
+    cv.paint(cv.cover(sd_green_wedge, aa), BGREEN, 0.24, 0.08)
+
+    # 5. Glossy Black Upper Mask (from y_blk_bot up to y = 3.35, inside tapered w_upper!)
+    sd_mask = np.maximum(np.maximum(np.abs(X) - w_upper, y_blk_bot - V), V - 3.35)
+    # Softly round top-left and top-right corners of black mask
+    top_corner = _rr(X, V, -1.07, 1.07, 1.20, 3.35, 0.12)
+    sd_mask = np.where(V > 3.12, np.maximum(sd_mask, top_corner), sd_mask)
+    cv.paint(cv.cover(sd_mask, aa), BLACK, 0.09, 0.05)
+
+    # 6. Asymmetric 2-Pane Windscreen (81502 & 85501/02/03 photos!):
+    # Left narrow emergency exit door glass (-1.04..-0.54, y=1.96..3.04)
+    sd_win_l = _rr(X, V, -1.04, -0.54, 1.96, 3.04, 0.045)
+    # Right wide driver panoramic glass (-0.44..+1.04, y=1.98..3.04)
+    sd_win_r = _rr(X, V, -0.44, 1.04, 1.98, 3.04, 0.045)
+    for sdw in (sd_win_l, sd_win_r):
+        a_win = cv.cover(sdw, aa)
+        cv.paint(a_win, (0, 0, 0), 0.03, 0.0)
+        cv.rgb = cv.rgb + T30._cab_interior(V) * a_win[..., None]
+        # Subtle thin grey metallic glass bezel
+        cv.paint(cv.cover(np.abs(sdw) - 0.005, aa), (0.14, 0.15, 0.17), 0.35, 0.25)
+
+    # Crisp dark vertical emergency exit door seam running straight down through the silver nose (x = -0.495)!
+    sd_seam = np.maximum(np.abs(X + 0.495) - 0.005, np.maximum(1.14 - V, V - 3.08))
+    cv.paint(cv.cover(sd_seam, aa), (0.12, 0.13, 0.15), 0.50, 0.1)
+
+    # 7. High-mounted top-visor dark lamp housings flanking the center LED (y = 3.16..3.31)
+    for s in (-1, 1):
+        lx0, lx1 = sorted((s * 0.64, s * 1.04))
+        sd_lp = _rr(X, V, lx0, lx1, 3.16, 3.31, 0.020)
+        cv.paint(cv.cover(sd_lp, aa), (0.04, 0.045, 0.055), 0.22, 0.2)
+        cv.paint(cv.cover(np.abs(sd_lp) - 0.005, aa), (0.24, 0.26, 0.30), 0.30, 0.45)
+
+    # Subtle silver metallic highlight line along top visor divider (y = 3.09)
+    cv.paint(cv.cover(np.maximum(np.abs(V - 3.095) - 0.004, np.abs(X) - 1.06), aa), (0.26, 0.28, 0.32), 0.35, 0.4)
+
+    # Seamlessly composite crisp transparent-RGBA 'TOBU URBAN PARK LINE' wordmark directly onto glossy black apron!
+    bp = os.path.join(SIGNS, 'brand_front.png')
+    if os.path.exists(bp):
+        bim = bpy.data.images.load(bp)
+        bw, bh = bim.size[0], bim.size[1]
+        arr = np.array(bim.pixels[:], dtype=np.float32).reshape(bh, bw, 4)
+        bpy.data.images.remove(bim)
+        # Map x in [-1.02, -0.14], y in [1.66, 1.77] into brand RGBA array (bottom-to-top matches Blender pixels!)
+        bx0, bx1, by0, by1 = -1.02, -0.14, 1.66, 1.77
+        m_in = (X >= bx0) & (X <= bx1) & (V >= by0) & (V <= by1)
+        if np.any(m_in):
+            ix = np.clip(((X[m_in] - bx0) / (bx1 - bx0) * (bw - 1)).astype(np.int32), 0, bw - 1)
+            iy = np.clip(((V[m_in] - by0) / (by1 - by0) * (bh - 1)).astype(np.int32), 0, bh - 1)
+            rgba = arr[iy, ix]
+            al = rgba[:, 3:4]
+            cv.rgb[m_in] = cv.rgb[m_in] * (1.0 - al) + rgba[:, :3] * al
+            cv.rough[m_in] = cv.rough[m_in] * (1.0 - al[:, 0]) + 0.25 * al[:, 0]
     return cv
 
 
@@ -409,20 +512,21 @@ def _load(name):
 
 def add_materials(m, tex_dir):
     os.makedirs(tex_dir, exist_ok=True)
-    m.add('t8_alum', '#dadfe4', metallic=0.88, roughness=0.26)
-    m.add('t8_jamb', '#c4c9ce', metallic=0.85, roughness=0.28)
-    m.add('t8_roof', '#8c9094', metallic=0.45, roughness=0.60)
-    m.add('t8_under', '#24262a', roughness=0.85)
-    m.add('t8_sill', '#b4b8bc', metallic=0.9, roughness=0.36)
-    m.add('t8_chrome', '#e0e4e8', metallic=1.0, roughness=0.12)
-    m.add('t8_black', '#0c0d10', roughness=0.42)
+    m.add('t8_alum', '#adb3b8', metallic=0.86, roughness=0.28)
+    m.add('t8_jamb', '#9ea4aa', metallic=0.84, roughness=0.30)
+    m.add('t8_roof', '#8c9096', metallic=0.45, roughness=0.58)
+    m.add('t8_under', '#222428', roughness=0.85)
+    m.add('t8_sill', '#a8aeb4', metallic=0.9, roughness=0.36)
+    m.add('t8_chrome', '#dcdfe2', metallic=1.0, roughness=0.14)
+    m.add('t8_black', '#0b0c0f', roughness=0.42)
     m.add('t8_rubber', '#18191c', roughness=0.78)
-    m.add('t8_plate', '#a9aba9', metallic=0.2, roughness=0.6)
-    m.add('t8_bellows', '#2c2c2e', roughness=0.8)
-    m.add('t8_head', '#f0f6ff', metallic=0.4, roughness=0.10)
-    m.add('t8_tail', '#700a10', roughness=0.20)
+    m.add('t8_plate', '#a4a8ac', metallic=0.25, roughness=0.58)
+    m.add('t8_bellows', '#2c2c2e', roughness=0.80)
+    m.add('t8_skirt', '#b2b8be', metallic=0.30, roughness=0.44)      # smooth light-silver-grey 80000 wedge skirt
+    m.add('t8_head', '#f2f7ff', metallic=0.35, roughness=0.10)      # cool-white high-mounted LED headlamps
+    m.add('t8_tail', '#68080c', roughness=0.18)                     # high-mounted red LED taillamps (85503 photo)
     m.add('t8_sidelamp', '#8f1f1b', roughness=0.25)
-    m.add('t8_letter', '#f2f6ff', roughness=0.35)
+    m.add('t8_letter', '#f2f6ff', roughness=0.32)
     m.mats['kb_frame'] = m.add('t8_frame', '#3a3a3c', metallic=0.3, roughness=0.5)
     m.mats['kb_bellows'] = m.mats['t8_bellows']
     halves = [paint_side(kind) for kind in ('cab', 'middle')]
@@ -436,7 +540,7 @@ def add_materials(m, tex_dir):
     img, mr = cv.image('t8_face', os.path.join(tex_dir, 'face.png'))
     m.mats['t8_face'] = BD.textured_material('t8_face', img, mr)
     boxes = {}
-    pieces = [(k, _load(k + '.png')) for k in ('led_type', 'led_dest', 'led_side')]
+    pieces = [(k, _load(k + '.png')) for k in ('led_front', 'led_side')]
     if all(im is not None for _, im in pieces):
         im, b = BD._atlas('t8_led', pieces, os.path.join(tex_dir, 'led.png'))
         T30._emissive(m, 't8_led', im)
@@ -478,28 +582,27 @@ def _fan_on_face(part, mat, outline, lift):
 
 
 def cab_fittings(part, boxes, number):
-    if 'led_type' in boxes:
-        _quad_on_face(part, 't8_led', -0.98, -0.44, 3.16, 3.33, boxes['led_type'], 0.005)
-    if 'led_dest' in boxes:
-        _quad_on_face(part, 't8_led', -0.36, 0.40, 3.15, 3.34, boxes['led_dest'], 0.005)
-    # Slim futuristic LED eyebrow headlamps & lower corner tail lamps (mirror-symmetric)
+    # Centered unified top full-colour LED ('急行 アーバンパークライン') between the high-mounted lamps
+    if 'led_front' in boxes:
+        _quad_on_face(part, 't8_led', -0.56, 0.56, 3.15, 3.32, boxes['led_front'], 0.006)
+    # HIGH-MOUNTED top-visor LED headlamps (outer ±0.86..1.02) & red taillamps (inner ±0.66..0.82) — ZERO lower lamps!
     for s in (-1, 1):
-        ax0, ax1 = sorted((s * 0.61, s * 1.13))
-        _fan_on_face(part, 't8_black', _rr_outline(ax0, ax1, 1.32, 1.50, 0.02), 0.006)
-        hx0, hx1 = sorted((s * 0.64, s * 0.90))
-        tx0, tx1 = sorted((s * 0.93, s * 1.10))
-        _fan_on_face(part, 't8_head', _rr_outline(hx0, hx1, 1.35, 1.46, 0.015), 0.012)
-        _fan_on_face(part, 't8_tail', _rr_outline(tx0, tx1, 1.35, 1.46, 0.012), 0.012)
-        px, py = s * 0.78, 1.88
-        z0 = face_z(px, py)
-        part.cylinder('t8_black', (px, py, z0 + 0.018), 0.020, 0.036, axis='z', segments=10)
-        tip = (s * 0.40, 2.48)
-        part.beam('t8_black', (px, py, z0 + 0.036), (tip[0], tip[1], face_z(*tip) + 0.030), 0.014, 0.012)
+        hx0, hx1 = sorted((s * 0.86, s * 1.02))
+        tx0, tx1 = sorted((s * 0.66, s * 0.82))
+        _fan_on_face(part, 't8_head', _rr_outline(hx0, hx1, 3.18, 3.29, 0.016), 0.012)
+        _fan_on_face(part, 't8_tail', _rr_outline(tx0, tx1, 3.18, 3.29, 0.016), 0.012)
+    # Single diagonal wiper parked on lower-right of the driver windscreen (matching 81502 & 85501/02/03!)
+    px, py = 0.44, 1.91
+    tx, ty = 0.96, 2.46
+    z0 = face_z(px, py)
+    part.cylinder('t8_black', (px, py, z0 + 0.016), 0.018, 0.032, axis='z', segments=10)
+    part.beam('t8_black', (px, py, z0 + 0.032), (tx, ty, face_z(tx, ty) + 0.028), 0.014, 0.012)
+    # White car number ('81501' / '85501') on viewer's RIGHT of the black apron (matching 81502 & 85501/02/03!)
     tris, size = T30.number_tris(boxes, number)
     if tris:
-        sx = 0.34 / size[0]
+        sx = 0.36 / size[0]
         for t in tris:
-            part.face_uv([_on_face(-0.96 + x * sx, 1.76 + y * 0.72, 0.006) for x, y in t], 't8_letter', [(0, 0)] * 3,
+            part.face_uv([_on_face(0.64 + x * sx, 1.66 + y * 0.72, 0.006) for x, y in t], 't8_letter', [(0, 0)] * 3,
                          smooth=False, out=(0, 0.15, 1))
 
 
@@ -510,8 +613,9 @@ def side_fittings(part, boxes, kind, number):
         zc, yc, w, h = SIDE_SIGN
         if 'led_side' in boxes:
             u0, v0, u1, v1 = boxes['led_side']
-            part.box('t8_black', *sorted((x - side * 0.004, x + side * 0.010)), yc - h / 2 - 0.02, yc + h / 2 + 0.02,
-                     zc - w / 2 - 0.025, zc + w / 2 + 0.025, bevel=0.005, segments=1)
+            # Sleek silver bezel embedded right inside the Future Blue + Bright Green upper band (matching 05.jpg!)
+            part.box('t8_alum', *sorted((x - side * 0.004, x + side * 0.010)), yc - h / 2 - 0.022, yc + h / 2 + 0.022,
+                     zc - w / 2 - 0.028, zc + w / 2 + 0.028, bevel=0.005, segments=1)
             xs = x + side * 0.0115
             for i in range(4):
                 za, zb = zc - w / 2 + w * i / 4, zc - w / 2 + w * (i + 1) / 4

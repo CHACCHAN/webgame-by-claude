@@ -1,8 +1,17 @@
 """
-Body shell of the Tobu 90000 series (東武90000系, 2026 Tobu Tojo Line "Watashibune" / Takasebune riverboat):
-Hitachi A-train smooth aluminum body (20 m, 2,770 mm wide), unmistakable REVERSE-SLANT (逆スラント) upturned
-riverboat prow nose curving upward from the lower skirt toward the projecting windscreen brow, deep Indigo (藍色)
-and river-azure flowing accents, sleek horizontal LED headlamps, and full-colour LEDs. Material prefix `t9_`.
+Body shell of the Tobu 90000 series (東武90000系, 2026 東上線「わたし舟」/ Takasebune riverboat).
+
+Photo-matched against Wikimedia Commons photographs (90001.jpg, 91003.jpg close-up & sunlit 3/4):
+- Thick sculpted PEARL-WHITE (#eaedf0) outer C-frame shell with subtle reverse-slant (逆スラント) boat-hull
+  curve sweeping ~20 cm backward toward the bottom, wrapping cleanly back along the cab front cheek.
+- Glossy BLACK 3-pane upper half (left narrow glass, center-left emergency exit door with full-height vertical
+  seams, right wide driver windscreen with right-offset full-colour LED + single diagonal wiper) topped by the
+  signature 4-CLUSTER MULTI-DOT LED BROW LIGHTBAR (white inner headlamps + red outer taillamps — ZERO lower lamps!).
+- SOLID DEEP ROYAL BLUE (#0c1a78) lower half with razor-thin silver sill trim & white '91003' on upper-left —
+  ZERO extra waves or stripes! Matte grey horizontal bumper strip below.
+- 100% CLEAN BARE SATIN SILVER ALUMINUM SIDES (ZERO horizontal side stripes!) with EXTRA-TALL FULL-LENGTH
+  PASSENGER DOOR WINDOWS (y=1.46..2.88) accented by crisp deep Royal Blue inner door-glass borders!
+Material prefix `t9_`.
 """
 import json
 import math
@@ -33,29 +42,31 @@ DOOR_TOP = 2.98
 DOOR_W = 1.30
 DOOR_DEPTH = 0.026
 DOORS = (-7.23, -2.41, 2.41, 7.23)
-WIN = (1.92, 2.94)
+WIN = (1.94, 2.90)
 WIN_DEPTH = 0.020
 BAYS = (-4.82, 0.0, 4.82)
-BAY_W = 2.12
+BAY_W = 2.08
 END_WIN = (8.55, 9.15)
 END = 9.75
 END_R = 0.06
-FACE_Z = 9.96           # projecting upper brow of the reverse-slant Takasebune prow!
-CAB_JOIN = 9.18
-R_SIDE, R_TOP = 0.24, 0.34
-CREW_DOOR = (8.54, 9.14, 1.09, 2.89)
-SIDE_SIGN = (0.0, 3.16, 0.96, 0.16)
-SIDE_LAMP = (-3.60, 3.16, 0.035)
+FACE_Z = 9.94           # projecting upper brow of the reverse-slant Takasebune prow!
+CAB_JOIN = 9.16
+R_SIDE, R_TOP = 0.16, 0.24
+CREW_DOOR = (8.54, 9.12, 1.09, 2.89)
+SIDE_SIGN = (0.0, 3.12, 0.84, 0.15)
+SIDE_LAMP = (-3.60, 3.12, 0.032)
 
-# Tobu 90000 "Watashibune" colours (sRGB floats)
-ALUM = (0.855, 0.865, 0.875)             # warm pearl-silver aluminum
-INDIGO = (0.095, 0.185, 0.385)           # Kawagoe / Shingashi river deep Indigo (藍色)
-RIVER = (0.220, 0.545, 0.775)            # river-flow azure blue accent
-WOOD = (0.52, 0.38, 0.24)                # subtle warm cedar/boat-timber accent line
-BLACK = (0.030, 0.033, 0.040)
-SIDE_GLASS = (0.092, 0.108, 0.122)
-RUBBER = (0.042, 0.044, 0.050)
-SASH = (0.16, 0.18, 0.20)
+# Photo-matched 90000 "Watashibune" colours (sRGB floats, sampled from 90001.jpg & 91003.jpg)
+ALUM = (0.76, 0.78, 0.80)               # ultra-clean satin light silver aluminum body
+DOOR_ALUM = (0.82, 0.84, 0.86)          # clean satin door leaves
+PEARL_WHITE = (0.91, 0.92, 0.935)       # thick pearl-white outer nose cowl & boat-prow skirt fins
+ROYAL_BLUE = (0.045, 0.095, 0.48)       # deep solid Tobu 90000 Royal/Indigo Blue (#0c187a)
+DOOR_BLUE = (0.075, 0.145, 0.56)        # crisp royal-blue inner border inside extra-tall passenger door windows
+BUMPER_GREY = (0.44, 0.46, 0.49)        # matte medium-grey horizontal bumper strip beneath royal blue
+BLACK = (0.022, 0.025, 0.030)
+SIDE_GLASS = (0.078, 0.092, 0.106)
+RUBBER = (0.038, 0.040, 0.046)
+SASH = (0.14, 0.15, 0.17)
 
 SIGNS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'textures', 'tobu90000')
 
@@ -75,14 +86,14 @@ def roof_half():
 
 
 def face_z(x, y):
-    """Signature 2026 Tobu 90000 REVERSE-SLANT (逆スラント) Takasebune riverboat prow:
-    lower hull sweeps gracefully backward underneath like a wooden boat bow while the upper brow projects forward!"""
+    """Photo-matched Tobu 90000 REVERSE-SLANT (逆スラント) Takasebune prow (91003.jpg):
+    subtle, graceful ~20 cm reverse slant projecting forward near y = 3.05..3.35 and sweeping
+    cleanly backward down to y = 0.98 like a wooden riverboat hull — crisp and realistic, never exaggerated!"""
     nx = abs(x) / HW
-    bulge = 0.18 * (nx ** 1.8)
-    # Reverse slant: peaks forward near y = 2.95..3.20, sweeps cleanly back toward the bottom (y = 0.98)
-    t_low = max(0.0, (2.85 - y) / 1.87)
-    boat_sweep = 0.30 * (t_low ** 1.45)
-    top_tuck = 0.08 * max(0.0, (y - 3.22) / 0.46) ** 1.5
+    bulge = 0.085 * (nx ** 1.9)
+    t_low = max(0.0, (3.10 - y) / 2.12)
+    boat_sweep = 0.21 * (t_low ** 1.35)
+    top_tuck = 0.045 * max(0.0, (y - 3.36) / 0.34) ** 1.5
     return FACE_Z - bulge - boat_sweep - top_tuck
 
 
@@ -260,7 +271,7 @@ class Body(T50.Body):
                 pts = [ca[k], cb[k], cb[k + 1], ca[k + 1]]
                 cy = sum(p[1] for p in pts) / 4
                 c = Vector([sum(p[j] for p in pts) / 4 for j in range(3)])
-                if k == 0 and cy > EAVE + 0.03:
+                if k == 0 and cy > EAVE + 0.14:
                     part.face_uv(pts, 't9_roof', [(0, 0)] * 4, out=c - out_c)
                     continue
                 uvs = [(u_col[i][k], pts[0][1]), (u_col[i + 1][k], pts[1][1]), (u_col[i + 1][k + 1], pts[2][1]), (u_col[i][k + 1], pts[3][1])]
@@ -275,7 +286,7 @@ class Body(T50.Body):
                 else:
                     pts = [ra[k], ra[k + 1], rb[0]]
                     uvs = [(ua[k], ra[k][1]), (ua[k + 1], ra[k + 1][1]), (0.0, rb[0][1])]
-                part.face_uv(pts, 't9_face', [self.face_uv(u, v) for u, v in uvs], out=(0, 0.05, 1))
+                part.face_uv(pts, 't9_face', [self.face_uv(u, v) for u, v in uvs], out=(0, -0.05, 1))
         bottom = nose.full_row(0)
         c = (0.0, BOTTOM, CAB_JOIN)
         prev = bottom[0]
@@ -297,7 +308,7 @@ class Body(T50.Body):
         part.face_uv([(x0, y1, z0), (x0, y1, z1), (x1, y1, z1), (x1, y1, z0)], jamb, [(0, 0)] * 4, smooth=False, out=(0, -1, 0))
         part.face_uv([(x0, y0, z0), (x0, y0, z1), (x1, y0, z1), (x1, y0, z0)], 't9_sill' if kind == 'door' else jamb, [(0, 0)] * 4,
                      smooth=False, out=(0, 1, 0))
-        yl = sorted(set([y0, y1] + [y for y in (1.55, 1.85, 2.0, 2.88) if y0 < y < y1]))
+        yl = sorted(set([y0, y1] + [y for y in (1.46, 1.85, 2.0, 2.88) if y0 < y < y1]))
         zl = [z0, (z0 + z1) / 2, z1] if kind == 'door' else [z0, z1]
         for ya, yb in zip(yl[:-1], yl[1:]):
             for za, zb in zip(zl[:-1], zl[1:]):
@@ -306,61 +317,74 @@ class Body(T50.Body):
 
 
 def paint_side(kind, w=4096, h=512):
-    cv = Canvas(Body.SIDE_UV, w, h, metal=0.80)
+    """Photo-matched Tobu 90000 side (90001.jpg, 91003.jpg):
+    - 100% CLEAN BARE SATIN SILVER ALUMINUM — ZERO horizontal side stripes!
+    - Signature EXTRA-TALL FULL-LENGTH PASSENGER DOOR WINDOWS (y=1.46..2.88) framed with crisp
+      deep Royal Blue inner door-glass border accents!
+    - Pearl-white front cab corner strip matching the nose cowl."""
+    cv = Canvas(Body.SIDE_UV, w, h, metal=0.84)
     U, V = cv.U, cv.V
     cab = kind == 'cab'
-    cv.fill(ALUM, 0.25)
-    z_end = CAB_JOIN + 0.01 if cab else 9.90
-    # Flowing Kawagoe Indigo cantrail + river-azure wave pinstripe
-    cv.paint(cv.cover(np.maximum(np.maximum(3.04 - V, V - 3.30), U - z_end)), INDIGO, 0.26, 0.14)
-    cv.paint(cv.cover(np.maximum(np.maximum(2.97 - V, V - 3.04), U - z_end)), RIVER, 0.26, 0.10)
-    # Gentle sinusoidal river-flow waist stripe ("わたし舟" motif)
-    wave = 0.032 * np.sin(U * 0.65)
-    cv.paint(cv.cover(np.maximum(np.maximum(1.56 + wave - V, V - (1.76 + wave)), U - z_end)), INDIGO, 0.26, 0.14)
-    cv.paint(cv.cover(np.maximum(np.maximum(1.76 + wave - V, V - (1.83 + wave)), U - z_end)), RIVER, 0.26, 0.10)
-    cv.paint(cv.cover(np.maximum(np.maximum(1.52 + wave - V, V - (1.56 + wave)), U - z_end)), WOOD, 0.34, 0.06)
-    # Deep indigo prow flank curving upward toward the reverse-slant nose
+    cv.fill(ALUM, 0.26)
+    grain = 0.5 + 0.5 * np.sin(V * 360.0) * np.sin(V * 135.0 + 0.5)
+    cv.rough = cv.rough + 0.025 * (grain - 0.5)
+    # Pearl-white wrap at very front of cab crew-door area (matching 91003.jpg!)
     if cab:
-        hull_top = 1.65 + np.clip((U - 8.1) / 1.1, 0.0, 1.0) * 1.45
-        cv.paint(cv.cover(np.maximum(np.maximum(8.30 - U, U - z_end), np.maximum(1.00 - V, V - hull_top))), INDIGO, 0.26, 0.14)
+        cv.paint(cv.cover(8.98 - U), PEARL_WHITE, 0.24, 0.08)
+    # Passenger doors: EXTRA-TALL full-length windows (y=1.46..2.88) + Royal Blue inner glass border accents!
     for zd in DOORS:
         z0, z1 = zd - DOOR_W / 2, zd + DOOR_W / 2
         outer = np.maximum(np.maximum(z0 - 0.028 - U, U - z1 - 0.028), np.maximum(SILL - 0.02 - V, V - DOOR_TOP - 0.028))
-        cv.paint(cv.cover(outer), (0.88, 0.89, 0.90), 0.18, 0.90)
+        cv.paint(cv.cover(outer), DOOR_ALUM, 0.18, 0.90)
         for s in (-1, 1):
             zc = zd + s * DOOR_W / 4
-            sd = _rr(U, V, zc - 0.19, zc + 0.19, 1.98, 2.86, 0.05)
+            # Tall signature Tobu 90000 door window reaching down to y = 1.46!
+            sd = _rr(U, V, zc - 0.195, zc + 0.195, 1.46, 2.86, 0.042)
+            # Crisp deep Royal Blue vertical door-glass surround accent (visible along every door in 91003.jpg!)
+            cv.paint(cv.cover(sd - 0.026), DOOR_BLUE, 0.24, 0.12)
             cv.paint(cv.cover(sd), RUBBER, 0.45, 0.0)
             T30._window_glass(cv, sd + 0.015, U, V, SIDE_GLASS)
         inside = np.maximum(np.maximum(z0 - U, U - z1), np.maximum(SILL - V, V - DOOR_TOP))
         for zl, wl in ((zd, 0.014), (z0 + 0.006, 0.010), (z1 - 0.006, 0.010)):
             cv.paint(cv.cover(np.maximum(np.abs(U - zl) - wl / 2, inside)), RUBBER, 0.55, 0.0)
+    # Clean passenger windows (dark frames, bare aluminum surround)
     wins = [(zb - BAY_W / 2, zb + BAY_W / 2, 2) for zb in BAYS] + [(-END_WIN[1], -END_WIN[0], 1)]
     if not cab:
         wins.append((END_WIN[0], END_WIN[1], 1))
     for z0, z1, panes in wins:
         y0, y1 = WIN
-        sd_open = _rr(U, V, z0, z1, y0, y1, 0.055)
+        sd_open = _rr(U, V, z0, z1, y0, y1, 0.045)
         cv.paint(cv.cover(sd_open), SASH, 0.34, 0.30)
-        pane = [(z0 + 0.015, (z0 + z1) / 2 - 0.018), ((z0 + z1) / 2 + 0.018, z1 - 0.015)] if panes == 2 else [(z0 + 0.015, z1 - 0.015)]
+        pane = [(z0 + 0.016, (z0 + z1) / 2 - 0.018), ((z0 + z1) / 2 + 0.018, z1 - 0.016)] if panes == 2 else [(z0 + 0.016, z1 - 0.016)]
         for a, b in pane:
-            sd = _rr(U, V, a, b, y0 + 0.015, y1 - 0.015, 0.042)
-            T30._window_glass(cv, sd + 0.022, U, V, SIDE_GLASS)
-            cv.paint(cv.cover(np.abs(sd + 0.022) - 0.003), RUBBER, 0.55, 0.0)
+            sd = _rr(U, V, a, b, y0 + 0.016, y1 - 0.016, 0.036)
+            T30._window_glass(cv, sd + 0.020, U, V, SIDE_GLASS)
+            cv.paint(cv.cover(np.abs(sd + 0.020) - 0.003), RUBBER, 0.55, 0.0)
     if cab:
         cz0, cz1, cy0, cy1 = CREW_DOOR
-        sd = _rr(U, V, cz0, cz1, cy0, cy1, 0.035)
-        cv.paint(cv.cover(np.abs(sd) - 0.004), (0.14, 0.14, 0.15), 0.55, 0.2)
-        sdw = _rr(U, V, cz0 + 0.08, cz1 - 0.08, 1.96, 2.74, 0.045)
+        sd = _rr(U, V, cz0, cz1, cy0, cy1, 0.030)
+        cv.paint(cv.cover(np.abs(sd) - 0.005), (0.14, 0.14, 0.15), 0.55, 0.2)
+        sdw = _rr(U, V, cz0 + 0.08, cz1 - 0.08, 1.94, 2.76, 0.038)
         cv.paint(cv.cover(sdw), RUBBER, 0.45, 0.0)
         T30._window_glass(cv, sdw + 0.014, U, V, SIDE_GLASS)
-    cv.paint((np.clip((1.08 - V) / 0.10, 0, 1) ** 2 * 0.25).astype(np.float32), (0.38, 0.38, 0.40), 0.6)
+        # Small crisp bright-orange side badge/number near cab door (visible in 91003.jpg!)
+        badge = _rr(U, V, 8.15, 8.38, 2.66, 2.75, 0.008)
+        cv.paint(cv.cover(badge), (0.94, 0.36, 0.14), 0.30, 0.05)
+    cv.paint((np.clip((1.08 - V) / 0.10, 0, 1) ** 2 * 0.18).astype(np.float32), (0.40, 0.40, 0.42), 0.6)
     return cv
 
 
 def paint_face(body, w=2048, h=1440):
+    """Photo-matched Tobu 90000 front face (90001.jpg, 91003.jpg):
+    - Thick PEARL-WHITE outer C-frame (left, right, roof brow) wrapping back onto the cab cheeks
+    - Glossy BLACK upper half (y=1.94..3.42, |x|<=1.16) with 3 distinct window panes:
+        left narrow pane, center-left emergency exit door, right wide driver windscreen
+      + top-mounted 4-cluster multi-dot LED brow lightbar (white inner headlamps + red outer taillamps)
+    - Razor-thin metallic silver horizontal trim line at y=1.94
+    - SOLID DEEP ROYAL BLUE (#0c187a) lower half (y=1.10..1.94, |x|<=1.16) — ZERO extra stripes or lower lamps!
+    - Matte medium-grey horizontal bumper strip (y=0.98..1.10)."""
     nose = body.nose
-    cv = Canvas(Body.FACE_UV, w, h, metal=0.14)
+    cv = Canvas(Body.FACE_UV, w, h, metal=0.10)
     U, V = cv.U, cv.V
     rows_y, rows_u, rows_x, rows_z = [], [], [], []
     for i in range(body.half):
@@ -381,20 +405,74 @@ def paint_face(body, w=2048, h=1440):
         Z[j] = np.interp(U[j], rows_u[i], rows_z[i]) * (1 - t) + np.interp(U[j], rows_u[i + 1], rows_z[i + 1]) * t
     dxdu = np.abs(np.gradient(X, axis=1)) / cv.px
     aa = np.maximum(cv.px * dxdu, 1e-4)
-    # Deep Indigo riverboat prow shell with warm pearl-silver upper shoulders & flowing azure accent
-    cv.fill(INDIGO, 0.24)
-    # Curved river-azure water-line stripe sweeping up across the boat prow
-    bow_y = 1.66 + 0.14 * (X / HW) ** 2
-    cv.paint(cv.cover(np.abs(V - bow_y) - 0.045, aa), RIVER, 0.24, 0.10)
-    cv.paint(cv.cover(np.abs(V - (bow_y - 0.065)) - 0.018, aa), WOOD, 0.34, 0.06)
-    # Glossy panoramic dark mask
-    sd_mask = _rr(X, V, -1.22, 1.22, 1.78, 3.44, 0.16)
-    cv.paint(cv.cover(sd_mask, aa), BLACK, 0.09, 0.05)
-    # Sweeping panoramic windscreen
-    sd_win = _rr(X, V, -1.14, 1.14, 2.00, 3.12, 0.12)
-    a_win = cv.cover(sd_win, aa)
-    cv.paint(a_win, (0, 0, 0), 0.03, 0.0)
-    cv.rgb = cv.rgb + T30._cab_interior(V) * a_win[..., None]
+
+    # 1. Thick PEARL-WHITE outer C-frame & cab side cheek cowl
+    cv.fill(PEARL_WHITE, 0.22)
+
+    # 2. Inner rectangular-with-rounded-top face cutout (|x| <= 1.15, tapering slightly near bottom to 1.17)
+    w_in = 1.155
+    front_only = 9.48 - Z
+
+    # Matte medium-grey horizontal lower bumper bar (y = 0.98..1.11, |x| <= 1.24)
+    sd_bumper = np.maximum(np.maximum(np.abs(X) - 1.24, V - 1.11), front_only)
+    cv.paint(cv.cover(sd_bumper, aa), BUMPER_GREY, 0.42, 0.20)
+    # Dark coupler pocket recess at bottom center of bumper
+    sd_cp = np.maximum(np.abs(X) - 0.36, V - 1.05)
+    cv.paint(cv.cover(sd_cp, aa), (0.06, 0.065, 0.075), 0.70, 0.1)
+
+    # 3. SOLID DEEP ROYAL BLUE lower half (y = 1.11..1.94, |x| <= 1.155) — ZERO stripes, ZERO lower lamps!
+    sd_blue = np.maximum(np.maximum(np.abs(X) - w_in, np.maximum(1.11 - V, V - 1.94)), front_only)
+    cv.paint(cv.cover(sd_blue, aa), ROYAL_BLUE, 0.16, 0.14)
+
+    # 4. Glossy BLACK upper half (y = 1.94..3.41, |x| <= 1.155, cleanly rounded top corners inside white brow!)
+    sd_black = np.maximum(_rr(X, V, -w_in, w_in, 1.94, 3.41, 0.14), front_only)
+    # Square off bottom corners of black mask where it meets royal blue at y = 1.94
+    sd_black_bot = np.maximum(np.maximum(np.abs(X) - w_in, np.maximum(1.94 - V, V - 2.25)), front_only)
+    sd_black = np.minimum(sd_black, sd_black_bot)
+    cv.paint(cv.cover(sd_black, aa), BLACK, 0.08, 0.05)
+
+    # Razor-thin silver-white horizontal trim line at y = 1.94 between black upper half and royal blue lower half!
+    sd_trim = np.maximum(np.abs(V - 1.94) - 0.009, np.abs(X) - w_in)
+    cv.paint(cv.cover(sd_trim, aa), (0.82, 0.84, 0.88), 0.25, 0.55)
+
+    # 5. THREE DISTINCT WINDOW PANES inside the black upper half (matching 90001.jpg & 91003.jpg!):
+    #   Pane 1 (viewer's left narrow pane):       x = -1.11..-0.67, y = 1.98..3.25
+    #   Pane 2 (center-left emergency exit door): x = -0.59..-0.02, y = 1.98..3.25
+    #   Pane 3 (viewer's right wide driver pane): x = +0.06..+1.11, y = 1.98..2.94
+    panes = (
+        (-1.11, -0.67, 1.98, 3.24, 0.030),
+        (-0.59, -0.02, 1.98, 3.24, 0.030),
+        (0.06, 1.11, 1.98, 2.94, 0.035),
+    )
+    for x0, x1, y0, y1, r in panes:
+        sdw = _rr(X, V, x0, x1, y0, y1, r)
+        a_win = cv.cover(sdw, aa)
+        cv.paint(a_win, (0, 0, 0), 0.03, 0.0)
+        cv.rgb = cv.rgb + T30._cab_interior(V) * a_win[..., None]
+        # Crisp thin dark-metallic frame around each window pane
+        cv.paint(cv.cover(np.abs(sdw) - 0.006, aa), (0.15, 0.16, 0.18), 0.35, 0.25)
+
+    # Vertical emergency exit door seams running STRAIGHT DOWN through the Royal Blue lower half (x = -0.63 and x = +0.02)!
+    for sx in (-0.63, 0.02):
+        sd_seam = np.maximum(np.abs(X - sx) - 0.006, np.maximum(1.11 - V, V - 3.28))
+        cv.paint(cv.cover(sd_seam, aa), (0.03, 0.04, 0.14), 0.45, 0.10)
+
+    # 6. Top-mounted 4-CLUSTER MULTI-DOT LED BROW LIGHTBAR housing & unlit dot accents (y = 3.31..3.40):
+    # Subtle silver-rimmed visor strip along y = 3.31..3.40
+    for gx0, gx1 in ((-1.04, -0.74), (-0.58, -0.04), (0.06, 0.60), (0.74, 1.04)):
+        sd_pod = _rr(X, V, gx0, gx1, 3.315, 3.395, 0.014)
+        cv.paint(cv.cover(sd_pod, aa), (0.04, 0.045, 0.055), 0.20, 0.25)
+        cv.paint(cv.cover(np.abs(sd_pod) - 0.004, aa), (0.28, 0.30, 0.34), 0.28, 0.55)
+    # Paint subtle individual unlit outer LED dots inside the inner headlamp bars (matching 91003.jpg's 6 unlit + 4 lit dots!)
+    for dot_x in (-0.54, -0.49, -0.44, -0.39, -0.34, 0.36, 0.41, 0.46, 0.51, 0.56):
+        sd_dot = np.hypot(X - dot_x, V - 3.355) - 0.015
+        cv.paint(cv.cover(sd_dot, aa), (0.36, 0.40, 0.44), 0.18, 0.45)
+
+    # Subtle recessed step-bar brackets under right windscreen on royal blue (visible in 91003.jpg!)
+    for hx in (0.24, 0.56, 0.88):
+        sd_step = _rr(X, V, hx - 0.10, hx + 0.10, 1.66, 1.695, 0.006)
+        cv.paint(cv.cover(sd_step, aa), (0.02, 0.04, 0.22), 0.30, 0.2)
+
     return cv
 
 
@@ -405,20 +483,22 @@ def _load(name):
 
 def add_materials(m, tex_dir):
     os.makedirs(tex_dir, exist_ok=True)
-    m.add('t9_alum', '#dadde0', metallic=0.88, roughness=0.26)
-    m.add('t9_jamb', '#c4c8cc', metallic=0.85, roughness=0.28)
-    m.add('t9_roof', '#8c8f92', metallic=0.45, roughness=0.60)
-    m.add('t9_under', '#24262a', roughness=0.85)
-    m.add('t9_sill', '#b4b8bc', metallic=0.9, roughness=0.36)
+    m.add('t9_alum', '#c2c7cc', metallic=0.84, roughness=0.26)
+    m.add('t9_jamb', '#b4b9be', metallic=0.82, roughness=0.28)
+    m.add('t9_roof', '#c4c7cc', metallic=0.35, roughness=0.52)       # clean light pearl-silver roof (91003.jpg)
+    m.add('t9_white', '#eaedf0', metallic=0.06, roughness=0.24)      # pure pearl-white boat-prow skirt fins!
+    m.add('t9_under', '#222428', roughness=0.85)
+    m.add('t9_sill', '#b4b8bc', metallic=0.90, roughness=0.36)
     m.add('t9_chrome', '#e0e4e8', metallic=1.0, roughness=0.12)
     m.add('t9_black', '#0c0d10', roughness=0.42)
     m.add('t9_rubber', '#18191c', roughness=0.78)
     m.add('t9_plate', '#a9aba9', metallic=0.2, roughness=0.6)
-    m.add('t9_bellows', '#2c2c2e', roughness=0.8)
-    m.add('t9_head', '#f2f7ff', metallic=0.4, roughness=0.10)
-    m.add('t9_tail', '#720a10', roughness=0.20)
+    m.add('t9_bellows', '#2c2c2e', roughness=0.80)
+    m.add('t9_skirt_bar', '#54585e', metallic=0.35, roughness=0.50)  # dark-grey horizontal center bar between white fins
+    m.add('t9_head', '#f4f9ff', metallic=0.30, roughness=0.08)       # bright crisp white top-brow LED lightbars
+    m.add('t9_tail', '#6c080e', roughness=0.18)                      # outer top-brow red LED taillamp clusters
     m.add('t9_sidelamp', '#8f1f1b', roughness=0.25)
-    m.add('t9_letter', '#eef4ff', roughness=0.35)
+    m.add('t9_letter', '#eef4ff', roughness=0.32)
     m.mats['kb_frame'] = m.add('t9_frame', '#3a3a3c', metallic=0.3, roughness=0.5)
     m.mats['kb_bellows'] = m.mats['t9_bellows']
     halves = [paint_side(kind) for kind in ('cab', 'middle')]
@@ -432,7 +512,7 @@ def add_materials(m, tex_dir):
     img, mr = cv.image('t9_face', os.path.join(tex_dir, 'face.png'))
     m.mats['t9_face'] = BD.textured_material('t9_face', img, mr)
     boxes = {}
-    pieces = [(k, _load(k + '.png')) for k in ('led_type', 'led_dest', 'led_side')]
+    pieces = [(k, _load(k + '.png')) for k in ('led_front', 'led_side')]
     if all(im is not None for _, im in pieces):
         im, b = BD._atlas('t9_led', pieces, os.path.join(tex_dir, 'led.png'))
         T30._emissive(m, 't9_led', im)
@@ -474,28 +554,29 @@ def _fan_on_face(part, mat, outline, lift):
 
 
 def cab_fittings(part, boxes, number):
-    if 'led_type' in boxes:
-        _quad_on_face(part, 't9_led', -0.98, -0.44, 3.17, 3.34, boxes['led_type'], 0.005)
-    if 'led_dest' in boxes:
-        _quad_on_face(part, 't9_led', -0.36, 0.40, 3.16, 3.35, boxes['led_dest'], 0.005)
-    # Recessed horizontal LED head + tail lamp pods set into the sleek prow waist
+    # Right-windscreen unified full-colour LED ('急行 東上線') directly above the right driver pane (91003.jpg!)
+    if 'led_front' in boxes:
+        _quad_on_face(part, 't9_led', 0.12, 1.04, 2.98, 3.21, boxes['led_front'], 0.006)
+    # SIGNATURE TOP-MOUNTED 4-CLUSTER MULTI-DOT LED LIGHTBAR (y = 3.33..3.38 — ZERO lower lamps!):
+    # Inner white LED headlamp clusters (4 bright LED dots per side right near center, matching 90001.jpg & 91003.jpg!)
     for s in (-1, 1):
-        ax0, ax1 = sorted((s * 0.62, s * 1.12))
-        _fan_on_face(part, 't9_black', _rr_outline(ax0, ax1, 1.38, 1.54, 0.02), 0.006)
-        hx0, hx1 = sorted((s * 0.66, s * 0.90))
-        tx0, tx1 = sorted((s * 0.93, s * 1.09))
-        _fan_on_face(part, 't9_head', _rr_outline(hx0, hx1, 1.40, 1.51, 0.014), 0.012)
-        _fan_on_face(part, 't9_tail', _rr_outline(tx0, tx1, 1.40, 1.51, 0.012), 0.012)
-        px, py = s * 0.78, 1.92
-        z0 = face_z(px, py)
-        part.cylinder('t9_black', (px, py, z0 + 0.018), 0.020, 0.036, axis='z', segments=10)
-        tip = (s * 0.40, 2.52)
-        part.beam('t9_black', (px, py, z0 + 0.036), (tip[0], tip[1], face_z(*tip) + 0.030), 0.014, 0.012)
+        hx0, hx1 = sorted((s * 0.08, s * 0.30))
+        _fan_on_face(part, 't9_head', _rr_outline(hx0, hx1, 3.33, 3.385, 0.012), 0.012)
+        # Outer red LED taillamp clusters (x = ±0.76..1.02)
+        tx0, tx1 = sorted((s * 0.76, s * 1.02))
+        _fan_on_face(part, 't9_tail', _rr_outline(tx0, tx1, 3.33, 3.385, 0.012), 0.012)
+    # Single diagonal wiper parked on lower-right of right windscreen (matching 91003.jpg!)
+    px, py = 0.88, 1.88
+    tx, ty = 0.38, 2.34
+    z0 = face_z(px, py)
+    part.cylinder('t9_black', (px, py, z0 + 0.016), 0.018, 0.032, axis='z', segments=10)
+    part.beam('t9_black', (px, py, z0 + 0.032), (tx, ty, face_z(tx, ty) + 0.028), 0.014, 0.012)
+    # Crisp white car number ('91003' / '90003') at upper-left of deep Royal Blue lower half (90001.jpg & 91003.jpg!)
     tris, size = T30.number_tris(boxes, number)
     if tris:
         sx = 0.34 / size[0]
         for t in tris:
-            part.face_uv([_on_face(-0.96 + x * sx, 1.80 + y * 0.72, 0.006) for x, y in t], 't9_letter', [(0, 0)] * 3,
+            part.face_uv([_on_face(-1.08 + x * sx, 1.78 + y * 0.68, 0.006) for x, y in t], 't9_letter', [(0, 0)] * 3,
                          smooth=False, out=(0, -0.05, 1))
 
 
@@ -506,8 +587,8 @@ def side_fittings(part, boxes, kind, number):
         zc, yc, w, h = SIDE_SIGN
         if 'led_side' in boxes:
             u0, v0, u1, v1 = boxes['led_side']
-            part.box('t9_black', *sorted((x - side * 0.004, x + side * 0.010)), yc - h / 2 - 0.02, yc + h / 2 + 0.02,
-                     zc - w / 2 - 0.025, zc + w / 2 + 0.025, bevel=0.005, segments=1)
+            part.box('t9_black', *sorted((x - side * 0.004, x + side * 0.010)), yc - h / 2 - 0.018, yc + h / 2 + 0.018,
+                     zc - w / 2 - 0.022, zc + w / 2 + 0.022, bevel=0.005, segments=1)
             xs = x + side * 0.0115
             for i in range(4):
                 za, zb = zc - w / 2 + w * i / 4, zc - w / 2 + w * (i + 1) / 4

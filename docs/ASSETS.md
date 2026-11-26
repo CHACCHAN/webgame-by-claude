@@ -343,7 +343,7 @@ logos (JR mark, KEIKYU logotype, the Hayabusa and H5 logos) are drawn by our scr
 | 京急新1000形 (`keikyu1000`) | 京急本線 (`keikyu1000.glb`) |
 | 東武30000系 (`tobu30000`) | 東上線 (`tobu30000.glb`), 伊勢崎線 1996–2011 (`tobu30000-isesaki.glb`: 3-colour LED of that era) |
 | 東武50000系 (`tobu50000`) | 50000型 東上線 (`tobu50000.glb`), 50050型 伊勢崎線 (`tobu50000-isesaki.glb`), 50090型 TJライナー (`tobu50000-tj.glb`) |
-| 東武80000系 (`tobu80000`) | 東武アーバンパークライン / 野田線 (`tobu80000.glb`: 2025年新型) |
+| 東武80000系 (`tobu80000`) | 東武アーバンパークライン (`tobu80000.glb`: 2025年新型) |
 | 東武90000系 (`tobu90000`) | 東上線「わたし舟」 (`tobu90000.glb`: 2026年新型・逆スラント前面) |
 | E5系 はやぶさ (`e5`) | 東北新幹線 (`e5.glb`: 26.5 m end cars, `TrainInfo.consist`), 北海道新幹線 H5系 (`e5-h5.glb`) |
 | L0系 超電導リニア (`l0`) | JR東海 (`l0.glb`: 28 m end cars and a 24.3 m middle car on shared bogies, `TrainInfo.consist`; fitted to Commons photos listed in `tools/blender/fitdata/l0/ref/list.json`; 2026-11-26 recessed flush underbody bogies) |
