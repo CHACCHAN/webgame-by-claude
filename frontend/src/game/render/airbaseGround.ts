@@ -66,8 +66,10 @@ export function desertMaterial(marks: LakeMarks, far: boolean): MeshStandardNode
   const line = (d: Float, half: number) => F(smoothstep(aa.add(half), float(half).sub(aa), d));
   const between = (x: Float, lo: number, hi: number) => F(smoothstep(float(lo).sub(aa), float(lo).add(aa), x).mul(smoothstep(float(hi).add(aa), float(hi).sub(aa), x)));
 
-  // ---- the desert floor
-  let desert = V3(mix(vec3(0.25, 0.19, 0.12), vec3(0.33, 0.265, 0.175), n1.mul(1.15)).mul(n2.mul(0.24).add(0.88)));
+  // ---- the desert floor (richer Mojave alluvial washes & desert mesa sedimentary strata)
+  const wash = F(smoothstep(0.46, 0.56, abs(fbm(at.div(420) as Vec2, 3, 2.1).sub(0.5))));
+  let desert = V3(mix(vec3(0.27, 0.20, 0.125), vec3(0.36, 0.285, 0.185), n1.mul(1.15)).mul(n2.mul(0.24).add(0.88)));
+  desert = V3(mix(desert, vec3(0.22, 0.165, 0.108), float(1).sub(wash).mul(0.32)));
   let graded: Float = float(0);
   if (!far) {
     const surf = attribute('surf', 'vec4') as unknown as Vec4;
@@ -80,18 +82,20 @@ export function desertMaterial(marks: LakeMarks, far: boolean): MeshStandardNode
     const cell = floor(g) as unknown as Vec2;
     const centre = cell.add(0.5).add(vec2(hash2(cell.add(3.1) as Vec2), hash2(cell.add(7.7) as Vec2)).sub(0.5).mul(0.55));
     const d = F(g.sub(centre).length().mul(4.6));
-    const has = step(0.6, hash2(cell));
-    const size = hash2(cell.add(1.3) as Vec2).mul(0.5).add(0.55);
-    const seen = F(smoothstep(280, 110, dist));
+    const has = step(0.56, hash2(cell));
+    const size = hash2(cell.add(1.3) as Vec2).mul(0.55).add(0.55);
+    const seen = F(smoothstep(320, 110, dist));
     const open = F(float(1).sub(graded));
     const bush = F(has.mul(smoothstep(size, size.mul(0.55), d)).mul(open).mul(seen));
-    desert = V3(mix(desert, vec3(0.085, 0.095, 0.06), bush.mul(0.8)));
+    desert = V3(mix(desert, vec3(0.085, 0.105, 0.058), bush.mul(0.84)));
     desert = V3(desert.mul(mix(float(1), float(0.88), open.mul(float(1).sub(seen)))));
-    desert = V3(mix(desert, vec3(0.3, 0.245, 0.17).mul(n2.mul(0.16).add(0.92)), graded.mul(0.75)));
+    desert = V3(mix(desert, vec3(0.31, 0.255, 0.178).mul(n2.mul(0.16).add(0.92)), graded.mul(0.75)));
   } else desert = V3(desert.mul(0.88));
-  // the ranges on the horizon: bare rock where the land is steep
+  // the ranges on the horizon: bare layered sedimentary sandstone strata where the land rises
   const rock = F(smoothstep(0.03, 0.22, float(1).sub(N.y)));
-  desert = V3(mix(desert, vec3(0.19, 0.155, 0.125).mul(n1.mul(0.7).add(0.65)), rock));
+  const strata = F(sin(P.y.mul(0.28).add(n1.mul(3.5))).mul(0.5).add(0.5));
+  const rockCol = V3(mix(vec3(0.18, 0.145, 0.115), vec3(0.28, 0.215, 0.155), strata).mul(n1.mul(0.55).add(0.7)));
+  desert = V3(mix(desert, rockCol, rock));
 
   // ---- the playa
   let playa = V3(mix(vec3(0.47, 0.42, 0.335), vec3(0.56, 0.51, 0.42), n1.mul(1.15)).mul(n2.mul(0.08).add(0.96)));
@@ -110,11 +114,16 @@ export function desertMaterial(marks: LakeMarks, far: boolean): MeshStandardNode
       const u = F(P.x.sub(r.x).mul(r.dx).add(P.z.sub(r.z).mul(r.dz)));
       const v = F(P.x.sub(r.x).mul(r.dz).sub(P.z.sub(r.z).mul(r.dx)));
       const on = between(u, r.from, r.to);
-      oil = F(max(oil, line(F(abs(abs(v).sub(r.half))), 1.1).mul(on)));
+      // 8 ft dark oil edge stripes + crisp dashed lakebed centreline + distance tick chevrons every 300 m!
+      oil = F(max(oil, line(F(abs(abs(v).sub(r.half))), 1.25).mul(on)));
+      const clDash = F(step(fract(u.div(80)), 0.45));
+      oil = F(max(oil, line(F(abs(v)), 0.65).mul(clDash).mul(on)));
+      const tick300 = F(line(F(abs(fract(u.div(300).add(0.5)).sub(0.5)).mul(300)), 1.0).mul(between(F(abs(v)), r.half - 7, r.half)));
+      oil = F(max(oil, tick300.mul(on)));
       // a bar across each end
-      for (const end of [r.from, r.to]) oil = F(max(oil, line(F(abs(u.sub(end))), 1.4).mul(step(abs(v), r.half))));
+      for (const end of [r.from, r.to]) oil = F(max(oil, line(F(abs(u.sub(end))), 1.6).mul(step(abs(v), r.half))));
       // tyres have rolled the clay smooth and a shade darker between the lines
-      playa = V3(playa.mul(float(1).sub(on.mul(smoothstep(r.half, r.half * 0.5, abs(v))).mul(0.06))));
+      playa = V3(playa.mul(float(1).sub(on.mul(smoothstep(r.half, r.half * 0.5, abs(v))).mul(0.07))));
     }
     // the compass rose: two rings, a tick every 10°, longer rays every 30° and 45°, the four points from near the middle
     const c = marks.rose, R = c.radius;

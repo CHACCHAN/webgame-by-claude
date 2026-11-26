@@ -116,11 +116,13 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture): Mesh
   const joint = F(max(smoothstep(aL.add(0.035), aL.mul(0.3), jl).mul(clamp(float(0.05).div(aL), 0, 1)), smoothstep(aA.add(0.035), aA.mul(0.3), ja).mul(clamp(float(0.05).div(aA), 0, 1))));
   let concrete = V3(vec3(0.33, 0.325, 0.31).mul(tone).mul(n1.mul(0.16).add(0.92)).mul(fine.mul(0.1).add(0.95)));
   concrete = V3(mix(concrete, vec3(0.035, 0.034, 0.033), joint.mul(0.85)));
-  // stains: oil and hydraulic fluid on the apron, grey streaks of weather everywhere
-  concrete = V3(concrete.mul(float(1).sub(smoothstep(0.62, 0.9, n2.mul(0.6).add(n1.mul(0.4))).mul(isApron).mul(0.3))));
-  const asphalt = V3(vec3(0.062, 0.062, 0.066).mul(n1.mul(0.3).add(0.85)).mul(fine.mul(0.3).add(0.85)));
+  // stains: oil and hydraulic fluid on the apron, weathered joint edges & concrete aggregate variation
+  concrete = V3(concrete.mul(float(1).sub(smoothstep(0.62, 0.9, n2.mul(0.6).add(n1.mul(0.4))).mul(isApron).mul(0.32))));
+  const jointWear = F(max(smoothstep(0.42, 0.04, jl), smoothstep(0.42, 0.04, ja)).mul(n2.mul(0.45).add(0.25)));
+  concrete = V3(concrete.mul(float(1).sub(jointWear.mul(0.14))));
+  const asphalt = V3(vec3(0.068, 0.069, 0.075).mul(n1.mul(0.3).add(0.85)).mul(fine.mul(0.28).add(0.86)));
   let col = V3(mix(concrete, asphalt, isTaxi));
-  let rough = F(mix(float(0.9), float(0.86), isTaxi));
+  let rough = F(mix(float(0.9), float(0.85), isTaxi));
 
   // ---- the runway
   const L = marks.runwayLength;
@@ -154,42 +156,53 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture): Mesh
   const inBlock = F(step(p, NUM_W / 2 - 0.2).mul(step(NUM_AT + 0.2, fromEnd)).mul(step(fromEnd, NUM_AT + NUM_H - 0.2)));
   white = F(max(white, mix(numFar, numNear, step(along, L / 2)).mul(inBlock)));
   white = F(white.mul(isRunway));
+  // BAK-12 arresting gear yellow edge discs painted on the runway concrete (a ≈ 460 m & L - 460 m)
+  const bakDist = F(min(abs(along.sub(460)), abs(along.sub(L - 460))));
+  const bakDisc = F(smoothstep(2.4, 2.1, vec2(bakDist, inside.sub(4.2)).length()).mul(isRunway));
 
   // ---- the taxiway
-  let yellow: Float = float(0);
-  yellow = F(max(yellow, across(p, -1, 0.16)));
-  yellow = F(max(yellow, max(across(inside, 0.35, 0.5), across(inside, 0.65, 0.8))));
-  // holding position: two solid lines, then two dashed ones on the runway's side
+  let yellow: Float = bakDisc;
+  let redPaint: Float = float(0);
+  const taxiYellow = F(max(across(p, -1, 0.18), max(across(inside, 0.35, 0.52), across(inside, 0.65, 0.82))));
+  // holding position: two solid lines, then two dashed ones on the runway's side + red FAA surface-painted mandatory hold box!
   const h = F(along.sub(marks.hold));
   const solid = F(max(lengthwise(h, 0, 0.3), lengthwise(h, 0.6, 0.9)));
   const dashed = F(max(lengthwise(h, 1.2, 1.5), lengthwise(h, 1.8, 2.1)).mul(step(fract(lat.div(1.8)), 0.5)));
-  yellow = F(max(yellow, max(solid, dashed).mul(step(0.9, inside))));
-  yellow = F(yellow.mul(isTaxi));
+  const holdBox = F(lengthwise(h, -7.2, -1.0).mul(across(p, -1, 6.2)));
+  const holdBorder = F(holdBox.mul(max(max(lengthwise(h, -7.2, -6.7), lengthwise(h, -1.5, -1.0)), across(p, 5.7, 6.2))));
+  redPaint = F(max(redPaint, holdBox.mul(float(1).sub(holdBorder)).mul(isTaxi)));
+  white = F(max(white, holdBorder.mul(isTaxi)));
+  yellow = F(max(yellow, max(taxiYellow, max(solid, dashed).mul(step(0.9, inside))).mul(isTaxi)));
 
   // ---- the apron
   const dl = F(lat.sub(marks.lane));
-  let lane = across(F(abs(dl)), -1, 0.16);
+  let lane = across(F(abs(dl)), -1, 0.18);
   // the lead-off to the taxiway: a quarter circle from the lane, then straight to the apron's edge
   const cA = F(along.sub(marks.leadOff)), cL = F(dl.sub(marks.turn));
   const onArc = F(step(cA, 0).mul(step(cL, 0)));
   const arcD = F(abs(vec2(cA, cL).length().sub(marks.turn)));
   const aBoth = F(max(aL, aA));
-  lane = F(max(lane, smoothstep(aBoth.add(0.16), float(0.16).sub(aBoth), arcD).mul(onArc)));
-  lane = F(max(lane, lengthwise(F(abs(cA.add(marks.turn))), -1, 0.16).mul(step(0, cL))));
-  // the parking spots' lead-ins
+  lane = F(max(lane, smoothstep(aBoth.add(0.18), float(0.18).sub(aBoth), arcD).mul(onArc)));
+  lane = F(max(lane, lengthwise(F(abs(cA.add(marks.turn))), -1, 0.18).mul(step(0, cL))));
+  // the parking spots' lead-ins + cross nose-wheel stop bars + red safety clearance boundary line along the flight line!
   const spot = F(abs(fract(along.div(marks.spots.every)).sub(0.5)).mul(marks.spots.every));
-  lane = F(max(lane, lengthwise(spot, -1, 0.13).mul(across(dl, -marks.spots.depth, 0))));
+  lane = F(max(lane, lengthwise(spot, -1, 0.15).mul(across(dl, -marks.spots.depth, 0))));
+  lane = F(max(lane, lengthwise(spot, -1, 4.2).mul(across(dl, -78.6, -77.6))));
+  // Red flight-line restricted-area safety stripe with crisp white border separating the taxi lane from the parked fighters
+  redPaint = F(max(redPaint, across(dl, -50.2, -49.1).mul(isApron)));
+  white = F(max(white, max(across(dl, -50.5, -50.2), across(dl, -49.1, -48.8)).mul(isApron)));
   yellow = F(max(yellow, lane.mul(isApron)));
-  // the start line: two white bars across the lane
+  // the start line: two crisp white bars across the lane + red/white starting box tick accents
   const st = F(along.sub(marks.start));
   white = F(max(white, max(lengthwise(st, -0.9, -0.3), lengthwise(st, 0.3, 0.9)).mul(across(F(abs(dl)), -1, 55)).mul(isApron)));
 
   // paint: worn by the weather and by tyres
   const worn = F(n2.mul(0.22).add(0.8).mul(float(1).sub(rubber.mul(0.75))));
-  col = V3(mix(col, vec3(0.72, 0.72, 0.68), white.mul(worn)));
-  col = V3(mix(col, vec3(0.7, 0.5, 0.045), yellow.mul(worn)));
-  const paint = F(max(white, yellow));
-  rough = F(mix(rough, float(0.62), paint));
+  col = V3(mix(col, vec3(0.75, 0.75, 0.71), white.mul(worn)));
+  col = V3(mix(col, vec3(0.74, 0.53, 0.045), yellow.mul(worn)));
+  col = V3(mix(col, vec3(0.54, 0.09, 0.07), redPaint.mul(worn)));
+  const paint = F(max(max(white, yellow), redPaint));
+  rough = F(mix(rough, float(0.58), paint));
 
   // ---- rain: dark and glossy, water standing in the slabs' hollows
   const puddle = F(smoothstep(0.6, 0.72, n1.mul(0.55).add(n2.mul(0.45))).mul(wet));
