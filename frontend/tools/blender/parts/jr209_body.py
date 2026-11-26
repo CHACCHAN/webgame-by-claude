@@ -1,15 +1,15 @@
 """
-Body shell of the JR East 209 series (JR東日本 209系: 0番台 京浜東北線 / 500番台 中央・総武緩行線 / 2100番台 房総色).
+Body shell of the JR East 209 series (JR東日本 209系: 2100番台 房総色 / 2200番台 南武線).
 
-Photo-matched against real Wikimedia Commons photographs of 209-0 (Akihabara / URA52 / Keihin-Tohoku),
-209-500 (Mitsu501), and 209-2100 (C602 / C407 Oami):
-- 209-0 & 209-2100: straight 2,800 mm brushed stainless body, crisp white FRP outer U/O-frame enclosing ONE
-  continuous glossy black front mask (y 1.24..3.42) containing the header LEDs, tinted windscreen with set card,
-  line-colour band with white JR emblem on right, and twin recessed rounded lamp pods (warm halogen headlamp
-  inboard, red taillamp outboard); parallel diagonal wipers; dark charcoal recessed window frames; dark bar skirt
-  on 209-0 and white strengthened V-skirt on 209-2100.
-- 209-500 (sobu): white FRP front with separate recessed upper windscreen mask, full-width canary yellow band
-  across the white FRP with white JR emblem, recessed lower black lamp bar, and white strengthened V-skirt.
+Photo-matched against real Wikimedia Commons photographs of 209-2100 (C602 / Kisarazu C439) and
+209-2200 (Naha52 Shitte):
+- Straight 2,800 mm brushed stainless body, crisp white FRP outer perimeter frame enclosing ONE continuous
+  glossy black front mask (y 1.23..3.35) with header displays, tinted windscreen + sun visor + set card,
+  line-colour bands + official-proportion white JR mark (using e235_body.jr_mark_sd), warm halogen inboard
+  headlamps & dark-red outboard taillamps, parallel wipers, and sculpted strengthened V-skirt (white on
+  2100番台 Boso, dark grey on 2200番台 Nambu).
+- Side JR mark is placed via properly-oriented per-side decal quads (following e231_body.py's SIDE_ATLAS /
+  DECAL_UV pattern) so 'JR' reads left-to-right on BOTH left (+x) and right (-x) sides of every car!
 Material prefix `j9_`.
 """
 import math
@@ -23,12 +23,12 @@ from mathutils import Vector
 import train_kit as K
 import body_n1000 as BD
 import tobu30000_body as T30
+import e235_body as E235
 
 UVPart = BD.UVPart
 Canvas = T30.Canvas
 _rr = T30._rr
 _rr_outline = T30._rr_outline
-_wall_out = T30._wall_out
 
 HW = 1.400              # 2,800 mm straight lightweight stainless body
 BOTTOM = 1.00
@@ -59,57 +59,47 @@ SIDE_SIGN = (0.25, 3.12, 0.64, 0.14)
 SIDE_LAMP = (-3.60, 3.12, 0.032)
 
 # Photo-matched colours (sRGB floats)
-STEEL = (0.62, 0.635, 0.645)             # realistic brushed stainless steel (darker metallic than chalky grey)
-DOOR_STEEL = (0.72, 0.73, 0.74)          # brighter satin stainless door leaves
-WHITE_FRP = (0.93, 0.94, 0.94)           # clean bright white FRP cab surround
-BLACK = (0.025, 0.027, 0.032)            # deep glossy black front mask
-SIDE_GLASS = (0.075, 0.092, 0.100)       # dark tinted side glass
+STEEL = (0.68, 0.695, 0.705)            # clean realistic brushed stainless steel
+DOOR_STEEL = (0.76, 0.77, 0.78)         # brighter satin stainless door leaves
+WHITE_FRP = (0.93, 0.94, 0.94)          # clean bright white FRP cab surround
+BLACK = (0.025, 0.027, 0.032)           # deep glossy black front mask
+SIDE_GLASS = (0.075, 0.092, 0.100)
 RUBBER = (0.038, 0.040, 0.044)
-DARK_FRAME = (0.12, 0.13, 0.14)          # dark charcoal window frames (matching 209 photos)
+DARK_FRAME = (0.12, 0.13, 0.14)
 
-SKY_BLUE = (0.00, 0.655, 0.875)          # 京浜東北線 スカイブルー (青24号)
-YELLOW = (0.98, 0.815, 0.02)             # 中央・総武緩行線 / 房総黄 (黄1号)
-BOSO_BLUE = (0.14, 0.365, 0.745)         # 房総色 マリンブルー
+YELLOW = (0.98, 0.815, 0.02)            # 房総黄 / 南武黄
+BOSO_BLUE = (0.14, 0.365, 0.745)        # 房総色 マリンブルー
+NAMBU_ORANGE = (0.95, 0.40, 0.12)       # 南武線 オレンジ
+NAMBU_BROWN = (0.44, 0.21, 0.11)        # 南武線 ぶどう色2号
 
 LIVERIES = {
-    'keihin': dict(top=SKY_BLUE, waist1=SKY_BLUE, waist2=None, front=SKY_BLUE, front2=None, mask='onepiece', skirt='bar', setcard='22'),
-    'sobu':   dict(top=YELLOW,   waist1=YELLOW,   waist2=None, front=YELLOW,   front2=None, mask='500',      skirt='white_v', setcard='501'),
-    'boso':   dict(top=YELLOW,   waist1=YELLOW,   waist2=BOSO_BLUE, front=YELLOW, front2=BOSO_BLUE, mask='onepiece', skirt='white_v', setcard='C602'),
+    'boso': dict(
+        top=((3.12, 3.21, BOSO_BLUE), (3.04, 3.12, YELLOW)),
+        waist=((1.62, 1.82, YELLOW), (1.48, 1.62, BOSO_BLUE)),
+        front=((1.70, 1.84, YELLOW), (1.56, 1.70, BOSO_BLUE)),
+        skirt_mat='j9_skirt_white',
+    ),
+    'nambu': dict(
+        top=((3.04, 3.20, YELLOW),),
+        waist=((1.63, 1.81, YELLOW), (1.55, 1.63, NAMBU_ORANGE), (1.48, 1.55, NAMBU_BROWN)),
+        front=((1.70, 1.84, YELLOW), (1.62, 1.70, NAMBU_ORANGE), (1.56, 1.62, NAMBU_BROWN)),
+        skirt_mat='j9_skirt_dark',
+    ),
 }
 
 SIGNS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'textures', 'jr209')
 
+SIDE_ATLAS = {}   # kind -> (v_off, v_scale) in side.png
+JR_DECAL = {}     # kind -> ((u0, u1, v0, v1), (z0, z1, y0, y1))
 
-def _draw_jr_logo(cv, X, Y, x0, y0, h, col, aa):
-    """Draw a clean vector JR East monogram inside [x0..x0+1.55*h, y0..y0+h] using pure math SDFs (no photo pixels)."""
-    w = h * 0.16
-    # J: vertical right stem + bottom rounded hook + top serif
-    jx = x0 + h * 0.56
-    # J vertical stem
-    d_j1 = np.maximum(np.abs(X - jx) - w * 0.52, np.maximum(y0 + h * 0.28 - Y, Y - (y0 + h)))
-    # J lower hook curve (semi-circle bottom from x0+0.08h to jx)
-    cx, cy, r_mid = x0 + h * 0.30, y0 + h * 0.30, h * 0.26
-    ang = np.arctan2(Y - cy, X - cx)
-    d_arc = np.abs(np.hypot(X - cx, Y - cy) - r_mid) - w * 0.52
-    d_j2 = np.where(Y <= cy + 0.01 * h, d_arc, 1.0)
-    # J hook left tip vertical nub
-    d_j3 = np.maximum(np.abs(X - (x0 + h * 0.04)) - w * 0.52, np.maximum(y0 + h * 0.28 - Y, Y - (y0 + h * 0.42)))
-    d_j = np.minimum(d_j1, np.minimum(d_j2, d_j3))
-    # R: left vertical stem + upper loop + diagonal leg
-    rx = x0 + h * 0.84
-    d_r1 = np.maximum(np.abs(X - rx) - w * 0.52, np.maximum(y0 - Y, Y - (y0 + h)))
-    d_rtop = np.maximum(np.abs(Y - (y0 + h - w * 0.52)) - w * 0.52, np.maximum(rx - X, X - (rx + h * 0.44)))
-    d_rmid = np.maximum(np.abs(Y - (y0 + h * 0.48)) - w * 0.50, np.maximum(rx - X, X - (rx + h * 0.44)))
-    # R right bowl arc
-    rcx, rcy, rr = rx + h * 0.42, y0 + h * 0.74, h * 0.22
-    d_rbowl = np.where(X >= rcx - 0.02 * h, np.abs(np.hypot(X - rcx, Y - rcy) - rr) - w * 0.52, 1.0)
-    # R diagonal leg from (rx + 0.26h, y0 + 0.48h) to (rx + 0.64h, y0)
-    px0, py0, px1, py1 = rx + h * 0.28, y0 + h * 0.48, rx + h * 0.64, y0
-    vx, vy = px1 - px0, py1 - py0
-    t = np.clip(((X - px0) * vx + (Y - py0) * vy) / (vx * vx + vy * vy), 0.0, 1.0)
-    d_rleg = np.hypot(X - (px0 + t * vx), Y - (py0 + t * vy)) - w * 0.55
-    d_r = np.minimum(np.minimum(d_r1, d_rtop), np.minimum(d_rmid, np.minimum(d_rbowl, d_rleg)))
-    cv.paint(cv.cover(np.minimum(d_j, d_r), aa), col, 0.28, 0.05)
+
+def _paint_jr_mark(cv, X, Y, x0, y0, h, col, aa, rough=0.30, metal=0.05):
+    """Draw official-proportion JR mark using Claude's e235_body.jr_mark_sd (pure math SDF, no photo pixels)."""
+    gx = (X - x0) / h
+    gy = (Y - y0) / h
+    near = (gx > -0.2) & (gx < 1.85) & (gy > -0.2) & (gy < 1.2)
+    sd = np.where(near, E235.jr_mark_sd(np.where(near, gx, 0.0), np.where(near, gy, 0.0)) * h, 1.0)
+    cv.paint(cv.cover(sd, aa), col, rough, metal)
 
 
 def _roof_geometry():
@@ -163,7 +153,6 @@ def roof_half():
 
 
 def face_z(x, y):
-    # Crisp upright 209-series FRP front mask (very slight aerodynamic crown + top rake)
     rake = 0.045 * max(0.0, y - 1.95) / 1.70
     return FACE_Z - CAB_BULGE * (x / HW) ** 2 - rake
 
@@ -248,7 +237,8 @@ class Body:
 
     def side_uv(self, z, y):
         u0, u1, v0, v1 = self.SIDE_UV
-        return ((z - u0) / (u1 - u0), ((y - v0) / (v1 - v0) + (0.0 if self.cab else 1.0)) / 2)
+        off, sc = SIDE_ATLAS[self.kind]
+        return ((z - u0) / (u1 - u0), off + sc * (y - v0) / (v1 - v0))
 
     def face_uv(self, u, y):
         u0, u1, v0, v1 = self.FACE_UV
@@ -418,36 +408,27 @@ class Body:
                 part.face_uv(pts, self.side_mat, [self.side_uv(p[2], p[1]) for p in pts], smooth=False, out=(side, 0, 0))
 
 
-def paint_side(kind, variant='keihin', w=4096, h=512):
+def paint_side(kind, variant='boso', w=4096, h=512):
+    """Side texture WITHOUT directional text (the JR mark is applied via per-side oriented decal quads so it
+    reads left-to-right on BOTH sides of every car!)."""
     liv = LIVERIES[variant]
-    cv = Canvas(Body.SIDE_UV, w, h, metal=1.0)
+    cv = Canvas(Body.SIDE_UV, w, h, metal=0.90)
     U, V = cv.U, cv.V
     cab = kind == 'cab'
-    cv.fill(STEEL, 0.34)
-    # Two-tone brushed stainless finish: slightly brighter upper window belt & subtle horizontal brushing
-    cv.paint(((V > WIN[1]) & (V < EAVE)).astype(np.float32) * 0.45, (0.68, 0.70, 0.71), 0.28)
+    cv.fill(STEEL, 0.32)
+    cv.paint(((V > WIN[1]) & (V < EAVE)).astype(np.float32) * 0.45, (0.74, 0.755, 0.765), 0.26)
     grain = 0.5 + 0.5 * np.sin(V * 420.0) * np.sin(V * 157.0 + 1.1)
     cv.rough = cv.rough + 0.04 * (grain - 0.5)
     z_end = CAB_JOIN + 0.01 if cab else 9.90
-    # Upper band (blue+yellow split for Boso 2100, single solid band for Keihin/Sobu)
-    if liv['waist2'] is not None:
-        cv.paint(cv.cover(np.maximum(np.maximum(3.12 - V, V - 3.21), U - z_end)), liv['waist2'], 0.34, 0.05)
-        cv.paint(cv.cover(np.maximum(np.maximum(3.04 - V, V - 3.12), U - z_end)), liv['waist1'], 0.34, 0.05)
-    else:
-        cv.paint(cv.cover(np.maximum(np.maximum(TOP_BAND[0] - V, V - TOP_BAND[1]), U - z_end)), liv['top'], 0.34, 0.05)
-    # Waist band (yellow over marine blue on Boso 2100 matching 07.jpg; single band on Keihin/Sobu)
-    if liv['waist2'] is not None:
-        cv.paint(cv.cover(np.maximum(np.maximum(1.62 - V, V - 1.82), U - z_end)), liv['waist1'], 0.34, 0.05)
-        cv.paint(cv.cover(np.maximum(np.maximum(1.48 - V, V - 1.62), U - z_end)), liv['waist2'], 0.34, 0.05)
-    else:
-        cv.paint(cv.cover(np.maximum(np.maximum(WAIST_BAND[0] - V, V - WAIST_BAND[1]), U - z_end)), liv['waist1'], 0.34, 0.05)
-    # Side dark JR mark near leading door (matching 07.jpg)
-    _draw_jr_logo(cv, U, V, 5.95 if cab else -6.30, 2.15, 0.32, (0.14, 0.14, 0.16), cv.px)
+    for y0, y1, col in liv['top']:
+        cv.paint(cv.cover(np.maximum(np.maximum(y0 - V, V - y1), U - z_end)), col, 0.30, 0.04)
+    for y0, y1, col in liv['waist']:
+        cv.paint(cv.cover(np.maximum(np.maximum(y0 - V, V - y1), U - z_end)), col, 0.30, 0.04)
     # Passenger doors (bare satin stainless leaves; bands stop at doors!)
     for zd in DOORS:
         z0, z1 = zd - DOOR_W / 2, zd + DOOR_W / 2
         outer = np.maximum(np.maximum(z0 - 0.030 - U, U - z1 - 0.030), np.maximum(SILL - 0.02 - V, V - DOOR_TOP - 0.030))
-        cv.paint(cv.cover(outer), DOOR_STEEL, 0.22, 1.0)
+        cv.paint(cv.cover(outer), DOOR_STEEL, 0.22, 0.92)
         for s in (-1, 1):
             zc = zd + s * DOOR_W / 4
             sd = _rr(U, V, zc - 0.19, zc + 0.19, 1.98, 2.84, 0.042)
@@ -456,7 +437,6 @@ def paint_side(kind, variant='keihin', w=4096, h=512):
         inside = np.maximum(np.maximum(z0 - U, U - z1), np.maximum(SILL - V, V - DOOR_TOP))
         for zl, wl in ((zd, 0.014), (z0 + 0.006, 0.010), (z1 - 0.006, 0.010)):
             cv.paint(cv.cover(np.maximum(np.abs(U - zl) - wl / 2, inside)), RUBBER, 0.55, 0.0)
-    # Passenger windows: dark charcoal frames (matching 04.jpg, 07.jpg, 08.jpg)
     wins = [(zb - BAY_W / 2, zb + BAY_W / 2, 2) for zb in BAYS] + [(-END_WIN[1], -END_WIN[0], 1)]
     if not cab:
         wins.append((END_WIN[0], END_WIN[1], 1))
@@ -469,10 +449,8 @@ def paint_side(kind, variant='keihin', w=4096, h=512):
             sd = _rr(U, V, a, b, y0 + 0.018, y1 - 0.018, 0.036)
             T30._window_glass(cv, sd + 0.018, U, V, SIDE_GLASS)
             cv.paint(cv.cover(np.abs(sd + 0.018) - 0.004), RUBBER, 0.52, 0.0)
-            # Subtle horizontal drop-window rail bar on 209-500 / 2100
-            if variant in ('sobu', 'boso'):
-                bar = np.maximum(np.abs(V - 2.58) - 0.012, sd + 0.018)
-                cv.paint(cv.cover(bar), DARK_FRAME, 0.35, 0.3)
+            bar = np.maximum(np.abs(V - 2.58) - 0.012, sd + 0.018)
+            cv.paint(cv.cover(bar), DARK_FRAME, 0.35, 0.3)
     if cab:
         cz0, cz1, cy0, cy1 = CREW_DOOR
         sd = _rr(U, V, cz0, cz1, cy0, cy1, 0.030)
@@ -480,11 +458,31 @@ def paint_side(kind, variant='keihin', w=4096, h=512):
         sdw = _rr(U, V, cz0 + 0.09, cz1 - 0.09, 1.96, 2.74, 0.038)
         cv.paint(cv.cover(sdw), RUBBER, 0.45, 0.0)
         T30._window_glass(cv, sdw + 0.014, U, V, SIDE_GLASS)
-    cv.paint((np.clip((1.08 - V) / 0.10, 0, 1) ** 2 * 0.32).astype(np.float32), (0.36, 0.34, 0.32), 0.6)
+    cv.paint((np.clip((1.08 - V) / 0.10, 0, 1) ** 2 * 0.28).astype(np.float32), (0.36, 0.34, 0.32), 0.6)
     return cv
 
 
-def paint_face(body, variant='keihin', w=2048, h=1440):
+def _jr_decal_block(cv, zc, y0, hgt):
+    """Extract the underlying stainless side patch and paint official-proportion JR mark on it (e231_body pattern)."""
+    wid = 1.62 * hgt
+    z0 = zc - wid / 2
+    pad = 0.03
+    us, vs = cv.U[0], cv.V[:, 0]
+    cols = np.where((us >= z0 - pad) & (us <= z0 + wid + pad))[0]
+    rows = np.where((vs >= y0 - pad) & (vs <= y0 + hgt + pad))[0]
+    sl = (slice(rows[0], rows[-1] + 1), slice(cols[0], cols[-1] + 1))
+    sub = Canvas((us[cols[0]], us[cols[-1]], vs[rows[0]], vs[rows[-1]]), len(cols), len(rows))
+    sub.U, sub.V = cv.U[sl], cv.V[sl]
+    sub.rgb = cv.rgb[sl].copy()
+    sub.rough = cv.rough[sl].copy()
+    sub.metal = cv.metal[sl].copy()
+    _paint_jr_mark(sub, sub.U, sub.V, z0, y0, hgt, (0.20, 0.21, 0.23), cv.px, rough=0.40, metal=0.10)
+    du, dv = us[1] - us[0], vs[1] - vs[0]
+    extent = (us[cols[0]] - du / 2, us[cols[-1]] + du / 2, vs[rows[0]] - dv / 2, vs[rows[-1]] + dv / 2)
+    return sub.rgb, sub.rough, sub.metal, extent
+
+
+def paint_face(body, variant='boso', w=2048, h=1440):
     liv = LIVERIES[variant]
     nose = body.nose
     cv = Canvas(Body.FACE_UV, w, h, metal=0.06)
@@ -509,65 +507,35 @@ def paint_face(body, variant='keihin', w=2048, h=1440):
     dxdu = np.abs(np.gradient(X, axis=1)) / cv.px
     aa = np.maximum(cv.px * dxdu, 1e-4)
 
-    # Pure clean white FRP outer cab surround (matches 01.jpg, 03.jpg, 04.jpg, 06.jpg, 07.jpg)
     cv.fill(WHITE_FRP, 0.24)
-    # Brushed stainless side behind the FRP mask seam
     z_col = face_z(HW, 2.0) - R_SIDE
     on_side = np.abs(X) > HW - 0.005
     steel = (Z < z_col - 0.02) & on_side
-    cv.paint(steel.astype(np.float32), STEEL, 0.34, 1.0)
+    cv.paint(steel.astype(np.float32), STEEL, 0.32, 0.90)
 
-    if liv['mask'] == 'onepiece':
-        # Iconic 209-0 & 209-2100: ONE SINGLE CONTINUOUS GLOSSY BLACK MASK from y=1.23 to y=3.35!
-        # Keep top safely inside the rounded roof shoulder (|x|<=1.15, y<=3.35) so the white FRP brow wraps cleanly!
-        sd_mask = _rr(X, V, -1.16, 1.16, 1.23, 3.35, 0.14)
-        cv.paint(cv.cover(sd_mask, aa), BLACK, 0.12, 0.05)
-        # Subtle inner recessed bezel edge
-        cv.paint(cv.cover(np.abs(sd_mask) - 0.007, aa), (0.14, 0.15, 0.16), 0.38, 0.1)
-        # Panoramic windscreen inside upper black mask
-        sd_win = _rr(X, V, -1.09, 1.09, 2.02, 3.00, 0.06)
-        a_win = cv.cover(sd_win, aa)
-        cv.paint(a_win, (0, 0, 0), 0.04, 0.0)
-        cv.rgb = cv.rgb + T30._cab_interior(V) * a_win[..., None]
-        # Horizontal sun-visor tinted band across top of windscreen (very visible in 01.jpg, 03.jpg, 07.jpg!)
-        visor = np.maximum(np.maximum(2.84 - V, V - 2.98), np.abs(X) - 1.07)
-        cv.paint(cv.cover(visor, aa) * 0.42, (0.14, 0.22, 0.30), 0.06, 0.0)
-        # Set-number card inside top-left glass corner with subtle dark set markings (matching 01.jpg '22' & 07.jpg 'C602')
-        card = _rr(X, V, -1.02, -0.82, 2.78, 2.92, 0.010)
-        cv.paint(cv.cover(card, aa), (0.86, 0.90, 0.94), 0.35, 0.0)
-        # Crisp dark band inside set card representing printed formation digits
-        for dx in (-0.97, -0.92, -0.87):
-            mark = np.maximum(np.abs(X - dx) - 0.012, np.abs(V - 2.85) - 0.030)
-            cv.paint(cv.cover(mark, aa), (0.12, 0.14, 0.18), 0.45, 0.0)
-        # Colour band INSIDE the black mask (y = 1.56..1.84, |x| <= 1.12)
-        in_band = np.abs(X) - 1.12
-        if liv['front2'] is not None:
-            cv.paint(cv.cover(np.maximum(np.maximum(1.70 - V, V - 1.84), in_band), aa), liv['front'], 0.28, 0.05)
-            cv.paint(cv.cover(np.maximum(np.maximum(1.56 - V, V - 1.70), in_band), aa), liv['front2'], 0.28, 0.05)
-        else:
-            cv.paint(cv.cover(np.maximum(np.maximum(1.56 - V, V - 1.84), in_band), aa), liv['front'], 0.28, 0.05)
-        _draw_jr_logo(cv, X, V, 0.76, 1.63, 0.142, (0.95, 0.96, 0.97), aa)
-    else:
-        # 209-500 (Chuo-Sobu, 06.jpg): upper black mask + full-width canary yellow band across white FRP + separate lower lamp bar
-        sd_mask = _rr(X, V, -1.16, 1.16, 1.98, 3.35, 0.14)
-        cv.paint(cv.cover(sd_mask, aa), BLACK, 0.12, 0.05)
-        sd_win = _rr(X, V, -1.09, 1.09, 2.02, 3.00, 0.06)
-        a_win = cv.cover(sd_win, aa)
-        cv.paint(a_win, (0, 0, 0), 0.04, 0.0)
-        cv.rgb = cv.rgb + T30._cab_interior(V) * a_win[..., None]
-        visor = np.maximum(np.maximum(2.84 - V, V - 2.98), np.abs(X) - 1.07)
-        cv.paint(cv.cover(visor, aa) * 0.42, (0.14, 0.22, 0.30), 0.06, 0.0)
-        card = _rr(X, V, -1.02, -0.82, 2.78, 2.92, 0.010)
-        cv.paint(cv.cover(card, aa), (0.86, 0.90, 0.94), 0.35, 0.0)
-        for dx in (-0.97, -0.92, -0.87):
-            mark = np.maximum(np.abs(X - dx) - 0.012, np.abs(V - 2.85) - 0.030)
-            cv.paint(cv.cover(mark, aa), (0.12, 0.14, 0.18), 0.45, 0.0)
-        # Full-width yellow band right across the white FRP (wraps to side corners!)
-        cv.paint(cv.cover(np.maximum(1.58 - V, V - 1.84), aa), liv['front'], 0.28, 0.05)
-        _draw_jr_logo(cv, X, V, 0.78, 1.64, 0.142, (0.97, 0.97, 0.98), aa)
-        # Separate recessed lower black lamp bar (y = 1.25..1.49)
-        sd_lbar = _rr(X, V, -1.14, 1.14, 1.25, 1.49, 0.05)
-        cv.paint(cv.cover(sd_lbar, aa), BLACK, 0.18, 0.05)
+    # ONE SINGLE CONTINUOUS GLOSSY BLACK MASK inside crisp white FRP outer perimeter!
+    sd_mask = _rr(X, V, -1.16, 1.16, 1.23, 3.35, 0.14)
+    cv.paint(cv.cover(sd_mask, aa), BLACK, 0.12, 0.05)
+    cv.paint(cv.cover(np.abs(sd_mask) - 0.007, aa), (0.14, 0.15, 0.16), 0.38, 0.1)
+
+    sd_win = _rr(X, V, -1.09, 1.09, 2.02, 3.00, 0.06)
+    a_win = cv.cover(sd_win, aa)
+    cv.paint(a_win, (0, 0, 0), 0.04, 0.0)
+    cv.rgb = cv.rgb + T30._cab_interior(V) * a_win[..., None]
+    visor = np.maximum(np.maximum(2.84 - V, V - 2.98), np.abs(X) - 1.07)
+    cv.paint(cv.cover(visor, aa) * 0.42, (0.14, 0.22, 0.30), 0.06, 0.0)
+    card = _rr(X, V, -1.02, -0.82, 2.78, 2.92, 0.010)
+    cv.paint(cv.cover(card, aa), (0.86, 0.90, 0.94), 0.35, 0.0)
+    for dx in (-0.97, -0.92, -0.87):
+        mark = np.maximum(np.abs(X - dx) - 0.012, np.abs(V - 2.85) - 0.030)
+        cv.paint(cv.cover(mark, aa), (0.12, 0.14, 0.18), 0.45, 0.0)
+
+    # Line colour band INSIDE the black mask (y = 1.56..1.84, |x| <= 1.12)
+    in_band = np.abs(X) - 1.12
+    for y0, y1, col in liv['front']:
+        cv.paint(cv.cover(np.maximum(np.maximum(y0 - V, V - y1), in_band), aa), col, 0.28, 0.04)
+    # Official-proportion white JR mark on right side of the colour band
+    _paint_jr_mark(cv, X, V, 0.78, 1.63, 0.140, (0.95, 0.96, 0.97), aa)
 
     # Recessed metallic-rimmed lamp pockets (x = ±(0.55..1.03), y = 1.27..1.47)
     for s in (-1, 1):
@@ -583,36 +551,63 @@ def _load(name):
     return bpy.data.images.load(path) if os.path.exists(path) else None
 
 
-def add_materials(m, tex_dir, variant='keihin'):
+def add_materials(m, tex_dir, variant='boso'):
     os.makedirs(tex_dir, exist_ok=True)
-    m.add('j9_steel', '#9ea4aa', metallic=1.0, roughness=0.34)
-    m.add('j9_jamb', '#949aa0', metallic=1.0, roughness=0.30)
+    m.add('j9_steel', '#adb3b8', metallic=0.90, roughness=0.32)
+    m.add('j9_jamb', '#a0a6ac', metallic=0.88, roughness=0.30)
     m.add('j9_roof', '#848682', metallic=0.45, roughness=0.64)
     m.add('j9_under', '#242426', roughness=0.85)
-    m.add('j9_sill', '#a4a8ac', metallic=0.9, roughness=0.38)
+    m.add('j9_sill', '#a8acb0', metallic=0.9, roughness=0.38)
     m.add('j9_chrome', '#dcdee0', metallic=1.0, roughness=0.14)
     m.add('j9_black', '#0c0d0f', roughness=0.42)
     m.add('j9_rubber', '#161618', roughness=0.80)
     m.add('j9_bellows', '#2c2c2e', roughness=0.80)
-    m.add('j9_head', '#ffdea0', metallic=0.35, roughness=0.14)      # warm halogen 209 headlamps (01.jpg / 07.jpg)
+    m.add('j9_head', '#ffdea0', metallic=0.35, roughness=0.14)
     m.add('j9_tail', '#46060a', roughness=0.18)
     m.add('j9_sidelamp', '#8f1f1b', roughness=0.25)
-    m.add('j9_skirt_dark', '#3a3d42', metallic=0.35, roughness=0.58)
+    m.add('j9_skirt_dark', '#464a50', metallic=0.35, roughness=0.52)
     m.add('j9_skirt_white', '#e4e6e4', metallic=0.05, roughness=0.42)
     m.mats['kb_frame'] = m.add('j9_frame', '#3a3a3c', metallic=0.3, roughness=0.5)
     m.mats['kb_bellows'] = m.mats['j9_bellows']
-    halves = [paint_side(kind, variant) for kind in ('cab', 'middle')]
-    cv = Canvas(Body.SIDE_UV, halves[0].w, 2 * halves[0].h)
-    cv.rgb = np.concatenate([c.rgb for c in halves], axis=0)
-    cv.rough = np.concatenate([c.rough for c in halves], axis=0)
-    cv.metal = np.concatenate([c.metal for c in halves], axis=0)
+
+    # Build side atlas: [cab (512), middle (512), decal strip (128)] so side JR decals read left-to-right on BOTH sides!
+    sides = {k: paint_side(k, variant) for k in ('cab', 'middle')}
+    W, hs = sides['cab'].w, sides['cab'].h
+    blocks = {
+        'cab': _jr_decal_block(sides['cab'], 6.18, 2.20, 0.28),
+        'middle': _jr_decal_block(sides['middle'], -6.18, 2.20, 0.28),
+    }
+    sh = max(96, max(b[0].shape[0] for b in blocks.values()) + 8)
+    H = 2 * hs + sh
+    strip_rgb = np.zeros((sh, W, 3), np.float32)
+    strip_rough = np.full((sh, W), 0.34, np.float32)
+    strip_metal = np.full((sh, W), 0.90, np.float32)
+    JR_DECAL.clear()
+    c0 = 16
+    for kind in ('cab', 'middle'):
+        rgb, rough, metal, ext = blocks[kind]
+        rh, rw = rgb.shape[:2]
+        strip_rgb[:rh, c0:c0 + rw] = rgb
+        strip_rough[:rh, c0:c0 + rw] = rough
+        strip_metal[:rh, c0:c0 + rw] = metal
+        JR_DECAL[kind] = ((c0 / W, (c0 + rw) / W, 2 * hs / H, (2 * hs + rh) / H), ext)
+        c0 += rw + 32
+    SIDE_ATLAS['cab'] = (0.0, hs / H)
+    SIDE_ATLAS['middle'] = (hs / H, hs / H)
+
+    cv = Canvas(Body.SIDE_UV, W, H)
+    cv.rgb = np.concatenate([sides['cab'].rgb, sides['middle'].rgb, strip_rgb], axis=0)
+    cv.rough = np.concatenate([sides['cab'].rough, sides['middle'].rough, strip_rough], axis=0)
+    cv.metal = np.concatenate([sides['cab'].metal, sides['middle'].metal, strip_metal], axis=0)
     img, mr = cv.image('j9_side', os.path.join(tex_dir, 'side.png'))
     m.mats['j9_side'] = BD.textured_material('j9_side', img, mr)
+
     cv = paint_face(Body('cab'), variant)
     img, mr = cv.image('j9_face', os.path.join(tex_dir, 'face.png'))
     m.mats['j9_face'] = BD.textured_material('j9_face', img, mr)
+
     boxes = {}
-    suf = '' if variant == 'keihin' else '_' + variant
+    suf = '' if variant == 'boso' else '_' + variant
     pieces = [(k, _load(k + suf + '.png')) for k in ('led_type', 'led_dest', 'led_side')]
     if all(im is not None for _, im in pieces):
         im, b = BD._atlas('j9_led', pieces, os.path.join(tex_dir, 'led.png'))
@@ -650,80 +645,71 @@ def _fan_on_face(part, mat, outline, lift):
         part.face_uv([c, _on_face(*a, lift), _on_face(*b, lift)], mat, [(0, 0)] * 3, smooth=False, out=(0, 0.1, 1))
 
 
-def cab_fittings(part, boxes, variant='keihin'):
+def cab_fittings(part, boxes, variant='boso'):
     liv = LIVERIES[variant]
-    # Header displays: run number on left (-1.00..-0.64), destination/line in center (-0.42..+0.44)
     if 'led_type' in boxes:
         _quad_on_face(part, 'j9_led', -1.00, -0.64, 3.08, 3.24, boxes['led_type'], 0.005)
     if 'led_dest' in boxes:
         _quad_on_face(part, 'j9_led', -0.42, 0.44, 3.06, 3.27, boxes['led_dest'], 0.005)
-    # Twin lamp units: warm halogen HEADLAMP INBOARD (0.60..0.79), dark-red TAILLAMP OUTBOARD (0.83..0.99)
     for s in (-1, 1):
         hx0, hx1 = sorted((s * 0.60, s * 0.79))
         tx0, tx1 = sorted((s * 0.83, s * 0.99))
         _fan_on_face(part, 'j9_head', _rr_outline(hx0, hx1, 1.31, 1.43, 0.014), 0.010)
         _fan_on_face(part, 'j9_tail', _rr_outline(tx0, tx1, 1.31, 1.43, 0.014), 0.010)
-    # Parallel horizontal-parked twin wipers (matching 01.jpg, 06.jpg, 07.jpg!)
     for px, tx in ((0.18, -0.52), (0.84, 0.14)):
         py, ty = 1.98, 2.16
         z0 = face_z(px, py)
         part.cylinder('j9_black', (px, py, z0 + 0.016), 0.018, 0.032, axis='z', segments=10)
         part.beam('j9_black', (px, py, z0 + 0.032), (tx, ty, face_z(tx, ty) + 0.028), 0.013, 0.012)
-    # Authentic skirt per sub-series!
-    if liv['skirt'] == 'bar':
-        # 209-0 Keihin-Tohoku: slim dark-grey lower bar skirt tucked cleanly under FRP on 4 struts (01.jpg / 08.jpg)
-        part.box('j9_skirt_dark', -1.20, 1.20, 0.24, 0.34, 9.58, 9.67, bevel=0.008, segments=1)
-        for sx in (-1.16, -0.54, 0.54, 1.16):
-            part.box('j9_skirt_dark', sx - 0.030, sx + 0.030, 0.32, 0.98, 9.57, 9.64)
-        for s in (-1, 1):
-            part.box('j9_skirt_dark', *sorted((s * 1.18, s * 1.26)), 0.24, 0.34, 9.20, 9.64)
-    else:
-        # 209-500 Sobu & 209-2100 Boso: sculpted WHITE strengthened V-skirt with trapezoid center coupler notch
-        # AND angled bottom-outer bevels (matching 06.jpg & 07.jpg directly!)
-        xs = [-1.32, -1.08, -0.84, -0.66, -0.44, 0.0, 0.44, 0.66, 0.84, 1.08, 1.32]
 
-        def z_sk(x):
-            ax = abs(x)
-            if ax <= 1.08:
-                return 9.76 - 0.11 * (ax / 1.08)
-            return 9.65 - 0.27 * ((ax - 1.08) / 0.24)
+    # Sculpted strengthened V-skirt with trapezoid center coupler notch & angled outer bottom bevels
+    sk_mat = liv['skirt_mat']
+    xs = [-1.32, -1.08, -0.84, -0.66, -0.44, 0.0, 0.44, 0.66, 0.84, 1.08, 1.32]
 
-        def y_top(x):
-            ax = abs(x)
-            if ax <= 0.44:
-                return 0.40
-            if ax <= 0.66:
-                return 0.40 + 0.32 * (ax - 0.44) / 0.22
-            return 0.72
+    def z_sk(x):
+        ax = abs(x)
+        if ax <= 1.08:
+            return 9.76 - 0.11 * (ax / 1.08)
+        return 9.65 - 0.27 * ((ax - 1.08) / 0.24)
 
-        def y_bot(x):
-            ax = abs(x)
-            if ax <= 0.84:
-                return 0.20
-            return 0.20 + 0.14 * (ax - 0.84) / 0.48
+    def y_top(x):
+        ax = abs(x)
+        if ax <= 0.44:
+            return 0.40
+        if ax <= 0.66:
+            return 0.40 + 0.32 * (ax - 0.44) / 0.22
+        return 0.72
 
-        thick = 0.022
-        for xa, xb in zip(xs[:-1], xs[1:]):
-            za, zb = z_sk(xa), z_sk(xb)
-            ta, tb = y_top(xa), y_top(xb)
-            ba, bb = y_bot(xa), y_bot(xb)
-            # Front, back, top, bottom faces of thick sculpted skirt plate
-            part.face_uv([(xa, ba, za), (xb, bb, zb), (xb, tb, zb), (xa, ta, za)],
-                         'j9_skirt_white', [(0, 0)] * 4, smooth=False, out=(0, 0, 1))
-            part.face_uv([(xb, bb, zb - thick), (xa, ba, za - thick), (xa, ta, za - thick), (xb, tb, zb - thick)],
-                         'j9_skirt_white', [(0, 0)] * 4, smooth=False, out=(0, 0, -1))
-            part.face_uv([(xa, ta, za), (xb, tb, zb), (xb, tb, zb - thick), (xa, ta, za - thick)],
-                         'j9_skirt_white', [(0, 0)] * 4, smooth=False, out=(0, 1, 0))
-            part.face_uv([(xb, bb, zb), (xa, ba, za), (xa, ba, za - thick), (xb, bb, zb - thick)],
-                         'j9_skirt_white', [(0, 0)] * 4, smooth=False, out=(0, -1, 0))
-        # Side end caps at x = ±1.32
-        for s in (-1, 1):
-            ze = z_sk(1.32)
-            part.box('j9_skirt_white', *sorted((s * 1.30, s * 1.34)), 0.34, 0.72, 9.18, ze)
+    def y_bot(x):
+        ax = abs(x)
+        if ax <= 0.84:
+            return 0.20
+        return 0.20 + 0.14 * (ax - 0.84) / 0.48
+
+    thick = 0.022
+    for xa, xb in zip(xs[:-1], xs[1:]):
+        za, zb = z_sk(xa), z_sk(xb)
+        ta, tb = y_top(xa), y_top(xb)
+        ba, bb = y_bot(xa), y_bot(xb)
+        part.face_uv([(xa, ba, za), (xb, bb, zb), (xb, tb, zb), (xa, ta, za)], sk_mat, [(0, 0)] * 4, smooth=False, out=(0, 0, 1))
+        part.face_uv([(xb, bb, zb - thick), (xa, ba, za - thick), (xa, ta, za - thick), (xb, tb, zb - thick)], sk_mat, [(0, 0)] * 4, smooth=False, out=(0, 0, -1))
+        part.face_uv([(xa, ta, za), (xb, tb, zb), (xb, tb, zb - thick), (xa, ta, za - thick)], sk_mat, [(0, 0)] * 4, smooth=False, out=(0, 1, 0))
+        part.face_uv([(xb, bb, zb), (xa, ba, za), (xa, ba, za - thick), (xb, bb, zb - thick)], sk_mat, [(0, 0)] * 4, smooth=False, out=(0, -1, 0))
+    for s in (-1, 1):
+        part.box(sk_mat, *sorted((s * 1.30, s * 1.34)), 0.34, 0.72, 9.18, z_sk(1.32))
 
 
 def side_fittings(part, boxes, kind):
     cab = kind == 'cab'
+    # Properly oriented per-side JR decal quads (3 mm off body; on +x side u runs reversed so 'JR' reads left-to-right on BOTH sides!)
+    if kind in JR_DECAL:
+        (u0, u1, v0, v1), (z0, z1, y0, y1) = JR_DECAL[kind]
+        for side in (-1, 1):
+            x = side * (HW + 0.003)
+            pts = [(x, y0, z0), (x, y0, z1), (x, y1, z1), (x, y1, z0)]
+            ua, ub = (u0, u1) if side < 0 else (u1, u0)
+            uvs = [(ua, v0), (ub, v0), (ub, v1), (ua, v1)]
+            part.face_uv(pts, 'j9_side', uvs, smooth=False, out=(side, 0, 0))
     for side in (-1, 1):
         x = side * HW
         zc, yc, w, h = SIDE_SIGN

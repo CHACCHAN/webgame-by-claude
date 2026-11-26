@@ -337,8 +337,9 @@ logos (JR mark, KEIKYU logotype, the Hayabusa and H5 logos) are drawn by our scr
 
 | Train | Lines (model files) |
 |---|---|
-| JR東日本 209系 (`jr209`) | 京浜東北線 0番台 (`jr209.glb`), 中央・総武緩行線 500番台 (`jr209-sobu.glb`), 房総色 2100番台 (`jr209-boso.glb`) |
+| JR東日本 209系 (`jr209`) | 房総色 2100番台 (`jr209.glb`), 南武線 2200番台 (`jr209-nambu.glb`) |
 | E231系 (`e231`) | 武蔵野線 (`e231.glb`), 中央・総武緩行線 (`e231-sobu.glb`), 常磐線快速 (`e231-joban.glb`), 地下鉄東西線直通 800番台 (`e231-tozai.glb`), 上野東京ライン 近郊型1000番台 (`e231-kinkou.glb`) |
+| E233系 (`e233`) | 中央線快速 0番台 (`e233.glb`), 京浜東北線 1000番台 (`e233-keihin.glb`), 京葉線 5000番台 (`e233-keiyo.glb`), 埼京線 7000番台 (`e233-saikyo.glb`) |
 | E235系 (`e235`) | 山手線 (`e235.glb`), 横須賀・総武快速線 E235系1000番台 (`e235-sobu.glb`), 総武線各駅停車 (`e235-chuosobu.glb`) |
 | 京急新1000形 (`keikyu1000`) | 京急本線 (`keikyu1000.glb`) |
 | 東武30000系 (`tobu30000`) | 東上線 (`tobu30000.glb`), 伊勢崎線 1996–2011 (`tobu30000-isesaki.glb`: 3-colour LED of that era) |

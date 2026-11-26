@@ -2873,6 +2873,21 @@ Rebuilt all 4 newly added train series (8 GLBs) by side-by-side photographic com
 - **Verified**: `tsc -b`, `vitest` 322/322 passed (35 files), `npm run build`, side-by-side visual inspection of Cycles renders vs real photographs for all 4 trains (including every variant & side profile), and regenerated thumbnails (`jr209`, `tobu50000`, `tobu80000`, `tobu90000`) via SwiftShader (`thumbs.cjs` `SOFTWARE=1`).
 - **Not verified**: Real-GPU WebGPU `gpu-errors.cjs` / hardware-rendered thumbnails (`/dev/dri` remains absent until a ≥3 min Proxmox cold shutdown).
 
+## v3.2.0 (2026-11-26): JR 209 side-JR fix & Boso/Nambu lineup, new JR East E233 (4 lines), Tobu 50000 door-adjacent orange-block overhaul, E231/E235 audit
+
+Addresses owner visual review and adds JR East E233 series (32 playable vehicles total), strictly following existing train & VVVF conventions:
+- **JR東日本 209系 (`jr209.glb`, `jr209-nambu.glb`)**:
+  - Fixed mirrored `JR` emblem (`ЯႱ`) on the `+x` side by switching side `JR` markings to dedicated per-side UV-flipped decal quads (`SIDE_ATLAS` / `JR_DECAL` + `e235_body.jr_mark_sd`), visually verified on BOTH `-x` and `+x` sides.
+  - Removed overlapping Keihin-Tohoku & Chuo-Sobu liveries (deleting `jr209-sobu.glb`, `jr209-boso.glb`, and obsolete LED textures); set **房総色（2100番台・IGBT更新車）** as default (`jr209.glb`) and added **南武線（2200番台・三菱3レベルGTO「墜落インバータ」搭載）** (`jr209-nambu.glb`).
+- **NEW JR東日本 E233系 (`e233{,-keihin,-keiyo,-saikyo}.glb`)**:
+  - Created `tools/blender/e233.py`, `e233_textures.py`, `parts/e233_body.py` (reusing `e231_bogie`/`e231_roof`/`e231_underfloor`/`e231_coupler` and existing `JRE_E233_1000_MITSUBISHI` VVVF pattern exported as `E233_MITSUBISHI`).
+  - Photo-matched against Wikimedia Commons photos across 4 Tokyo lines: **0番台 中央線快速** (pure white front center + orange outer cheeks), **1000番台 京浜東北線** (sky blue front center), **5000番台 京葉線** (wine red front center), and **7000番台 埼京線** (emerald green front center), featuring wide 2,950 mm curved-belly body, tapered white FRP pillars, glossy dark roof brow, high-mounted HID headlamps & red LED taillamps (`trains.ts` `lamps`), continuous waist band across passenger doors, `EAST JAPAN RAILWAY COMPANY JR`, white-black-white strengthened V-skirt, and per-side properly-oriented white `JR` decals verified on both `-x` and `+x` sides.
+- **東武50000系 (`tobu50000{,-isesaki,-tj}.glb`)**:
+  - Pixel-measured overhaul against real 51007 / 51002 / 57054 / 51094 photos: authentic **door-adjacent Shuttle Orange blocks** (wide block between crew door & Door 1, double-width 0.66 m car-number block hugging Door 1, vertical blocks flanking Doors 2 & 3, double-width 0.66 m `—TOBU` block hugging Door 4; matching 57054 layout on middle car), per-side UV-flipped white car-number & `—TOBU` decals verified left-to-right on BOTH sides, brighter satin Hitachi A-train aluminum body, thinner sharp ~9 cm silver front perimeter frame, chrome-rimmed lamp pods with circular projector headlamps, curved-corner U-shaped grey skirt, curved-shoulder brushed-stainless roof AC (`tobu_modern_roof.py`), and TJ Liner Royal Blue waist stripe at exact window-sill height (`y=1.72..1.84`).
+- **Audit of existing E231 & E235 series**: Verified both code (`e231_body.py`, `e231_800_body.py`, `e231_kinkou_body.py`, `e235_body.py`) and left/right side renders of `e231.glb` and `e235.glb`; all markings and proportions are properly oriented on both sides with zero defects.
+- **Verified**: `tsc -b`, frontend `vitest` 323/323 passed (35 files), `npm run build` (`index-CHecVW9v.js`), `vehicleStats.json` regenerated (`32` vehicles), backend PHPUnit (verified after deploy rebuild), side-by-side Cycles renders vs real photos + both-sides close-ups for JR 209, Tobu 50000, E233, E231, E235, and regenerated SwiftShader thumbnails (`jr209`, `e233`, `tobu50000`).
+- **Not verified**: Real-GPU WebGPU `gpu-errors.cjs` / hardware-rendered thumbnails (`/dev/dri` remains absent until a ≥3 min Proxmox cold shutdown).
+
 
 
 

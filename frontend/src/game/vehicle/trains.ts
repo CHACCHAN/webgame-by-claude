@@ -4,6 +4,7 @@ import {
   E231_KINKOU_HITACHI,
   E231_MITSUBISHI,
   E231_MUSASHINO_MITSUBISHI,
+  E233_MITSUBISHI,
   E235_MITSUBISHI_SIC,
   E5_ESTIMATE,
   JR209_BOSO_IGBT,
@@ -21,7 +22,7 @@ import {
  * design top speed, emergency brake rate, gear ratio, wheel size); only the front bogie is simulated (a short heavy
  * vehicle), the three cars follow its path like rails (render/TrainModel.ts).
  */
-export type TrainId = 'jr209' | 'e231' | 'e235' | 'keikyu1000' | 'tobu30000' | 'tobu50000' | 'tobu80000' | 'tobu90000' | 'e5' | 'l0';
+export type TrainId = 'jr209' | 'e231' | 'e233' | 'e235' | 'keikyu1000' | 'tobu30000' | 'tobu50000' | 'tobu80000' | 'tobu90000' | 'e5' | 'l0';
 
 /** Sound of the traction equipment (audio/TrainSound.ts). */
 export type MotorKind = 'sic' | 'igbt3' | 'igbt' | 'gto' | 'chopper' | 'resistor' | 'lsm';
@@ -183,19 +184,18 @@ export const trainTailZ = (t: Pick<TrainInfo, 'carLength' | 'bogies' | 'consist'
  */
 export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: string; description: string; model: { title: string; author: string; url: string; license: string; own?: boolean } }> = {
   jr209: {
-    name: '209系', series: '209系0番台（京浜東北線）', operator: 'JR東日本', tagline: '「墜落インバータ」で知られるJR新系列電車の原点',
-    description: '1993年に京浜東北線へ投入されたJR東日本・新系列通勤電車の原点。軽量ステンレス車体と白いFRP前面、そして三菱3レベルGTO-VVVFの独特な音色で愛された。カラーで京浜東北線（0番台）、中央・総武緩行線（500番台）、房総色（2100番台・IGBT更新車）を選べる。',
+    name: '209系', series: '209系2100番台（房総各線）', operator: 'JR東日本', tagline: '房総各線と南武線で活躍するJR新系列電車の原点',
+    description: 'JR東日本・新系列通勤電車の原点となった軽量ステンレス車体と白いFRP前面。カラーで房総各線の2100番台（IGBT機器更新車）と、「墜落インバータ」で知られる三菱3レベルGTO-VVVF搭載の南武線2200番台を選べる。',
     accel: 2.5, vmax: 110, brake: [4.2, 4.5],
     // クハ209 24.4 t + モハ209 27.7 t + クハ208 24.4 t (ja.wikipedia JR東日本209系電車)
-    mass: 76.5, motor: 'MT68 95kW×4（かご形三相誘導電動機）', control: 'GTO-VVVFインバータ（3レベル・三菱電機 SC41A・1C4M）', sound: 'gto',
+    mass: 76.5, motor: 'MT68 95kW×4（かご形三相誘導電動機）', control: 'IGBT-VVVFインバータ（2レベル・三菱電機 SC89・機器更新車）', sound: 'igbt',
     gearRatio: 7.07, wheel: 0.86, body: 'stainless', width: 2.8, carLength: 20, bogies: 13.8, front: 'e231',
     liveries: [
-      { name: '京浜東北線', band: '#00b2e5' },
-      { name: '中央・総武緩行線', band: '#ffd400', variant: 'sobu', series: '209系500番台（中央・総武緩行線）', control: 'GTO-VVVFインバータ（3レベル・三菱電機 SC41C・1C4M）', vvvf: JR209_MITSUBISHI_GTO },
-      { name: '房総色（2100番台）', band: '#ffd400', band2: '#0067c0', swatch: '#0067c0', variant: 'boso', series: '209系2100番台（房総各線）', control: 'IGBT-VVVFインバータ（2レベル・三菱電機 SC89・機器更新車）', vvvf: JR209_BOSO_IGBT },
+      { name: '房総色（2100番台）', band: '#ffd400', band2: '#0067c0', swatch: '#0067c0' },
+      { name: '南武線（2200番台）', band: '#ffd400', band2: '#f26622', swatch: '#f26622', variant: 'nambu', series: '209系2200番台（南武線）', control: 'GTO-VVVFインバータ（3レベル・三菱電機 SC41A・1C4M）', vvvf: JR209_MITSUBISHI_GTO },
     ],
     lamps: { head: { x: 0.695, y: 1.37, w: 0.19, h: 0.12 }, tail: { x: 0.91, y: 1.37, w: 0.16, h: 0.12 }, windows: [1.92, 2.86], windowLum: 0.06 },
-    vvvf: JR209_MITSUBISHI_GTO,
+    vvvf: JR209_BOSO_IGBT,
     model: { title: 'JR東日本209系', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
   e231: {
@@ -227,6 +227,23 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
     // the in-train sound calculated from the inverter's control pattern (vehicle/vvvf.ts, audio/vvvf)
     vvvf: E231_MUSASHINO_MITSUBISHI,
     model: { title: 'E231系0番台', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
+  },
+  e233: {
+    name: 'E233系', series: 'E233系0番台（中央線快速）', operator: 'JR東日本', tagline: '中央線快速・京浜東北線・京葉線・埼京線の主力通勤車',
+    description: '2006年に中央線快速から投入されたJR東日本・首都圏の主力通勤電車。拡幅ステンレス車体に上部配置のHID前照灯・LED尾灯と三菱2レベルIGBT-VVVFを備える。カラーで中央線快速（0番台）、京浜東北線（1000番台）、京葉線（5000番台）、埼京線（7000番台）を選べる。',
+    accel: 3.0, vmax: 120, brake: [4.2, 5.0],
+    // クハE233 28.9 t + モハE233 33.7 t + クハE232 28.9 t (ja.wikipedia JR東日本E233系電車)
+    mass: 91.5, massEstimated: true, motor: 'MT75 140kW×4（かご形三相誘導電動機）', control: 'IGBT-VVVFインバータ（2レベル・三菱電機 SC85・1C4M）', sound: 'igbt',
+    gearRatio: 7.07, wheel: 0.86, body: 'stainless', width: 2.95, carLength: 20, bogies: 13.8, front: 'e231',
+    liveries: [
+      { name: '中央線快速（0番台）', band: '#eb5c01' },
+      { name: '京浜東北線（1000番台）', band: '#00b2e5', variant: 'keihin', series: 'E233系1000番台（京浜東北線）' },
+      { name: '京葉線（5000番台）', band: '#d81c42', variant: 'keiyo', series: 'E233系5000番台（京葉線）' },
+      { name: '埼京線（7000番台）', band: '#009944', variant: 'saikyo', series: 'E233系7000番台（埼京線）' },
+    ],
+    lamps: { head: { x: 0.94, y: 3.32, w: 0.16, h: 0.10 }, tail: { x: 0.745, y: 3.32, w: 0.15, h: 0.10 }, windows: [1.93, 2.86], windowLum: 0.06 },
+    vvvf: E233_MITSUBISHI,
+    model: { title: 'JR東日本E233系', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
   e235: {
     name: 'E235系', series: 'E235系0番台（山手線）', operator: 'JR東日本', tagline: '山手線・横須賀・総武快速線・総武線各駅停車',
@@ -302,7 +319,7 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
       { name: '50050型（伊勢崎線）', band: '#f26522', swatch: '#e85a1c', variant: 'isesaki', series: '50050型（伊勢崎線・半蔵門線直通）' },
       { name: '50090型（TJライナー）', band: '#f26522', band2: '#1c47a3', swatch: '#1c47a3', variant: 'tj', series: '50090型（東上線 TJライナー）' },
     ],
-    lamps: { head: { x: 0.79, y: 1.345, w: 0.16, h: 0.11 }, tail: { x: 0.995, y: 1.345, w: 0.15, h: 0.11 }, windows: [1.90, 2.92], windowLum: 0.06 },
+    lamps: { head: { x: 0.80, y: 1.335, w: 0.14, h: 0.11, round: true }, tail: { x: 1.02, y: 1.335, w: 0.16, h: 0.11 }, windows: [1.90, 2.92], windowLum: 0.06 },
     vvvf: TOBU50000_HITACHI,
     model: { title: '東武50000系', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
@@ -386,7 +403,7 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
   },
 };
 
-export const TRAIN_ORDER: TrainId[] = ['jr209', 'e231', 'e235', 'keikyu1000', 'tobu30000', 'tobu50000', 'tobu80000', 'tobu90000', 'e5', 'l0'];
+export const TRAIN_ORDER: TrainId[] = ['jr209', 'e231', 'e233', 'e235', 'keikyu1000', 'tobu30000', 'tobu50000', 'tobu80000', 'tobu90000', 'e5', 'l0'];
 
 /** Simulated mass of the front bogie vehicle (kg): forces are scaled to give the real accelerations. */
 const PHYS_MASS = 4200;

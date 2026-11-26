@@ -29,13 +29,14 @@ const { execFileSync } = require('child_process');
 const KINDS = {
   trains: {
     dir: 'tools/blender', out: 'public/models/trains', palette: false, joinNamed: true, textureSize: 4096, big: { led: 4096 },
-    ids: ['e231', 'e235', 'keikyu1000', 'tobu30000', 'tobu50000', 'tobu80000', 'tobu90000', 'jr209', 'e5', 'l0'],
+    ids: ['jr209', 'e231', 'e233', 'e235', 'keikyu1000', 'tobu30000', 'tobu50000', 'tobu80000', 'tobu90000', 'e5', 'l0'],
     variants: {
+      jr209: ['nambu'],
       e231: ['sobu', 'joban', 'tozai', 'kinkou'],
+      e233: ['keihin', 'keiyo', 'saikyo'],
       e235: ['sobu', 'chuosobu'],
       tobu30000: ['isesaki'],
       tobu50000: ['isesaki', 'tj'],
-      jr209: ['sobu', 'boso'],
       e5: ['h5'],
     },
   },

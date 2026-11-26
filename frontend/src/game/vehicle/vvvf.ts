@@ -62,6 +62,18 @@ export const E231_MUSASHINO_MITSUBISHI: TrainVvvf = {
 };
 
 /**
+ * JR East E233 series (0 / 1000 / 5000 / 7000番台): Mitsubishi 2-level IGBT (SC85), constant ~750 Hz asynchronous →
+ * 3 → 1 pulse. Gear 99:14 (7.07), MT75 140 kW 4-pole.
+ */
+export const E233_MITSUBISHI: TrainVvvf = {
+  pattern: 'JRE_E233_1000_MITSUBISHI',
+  gear: [14, 99],
+  polePairs: 2,
+  slip: 2,
+  source: 'E233系 三菱2レベルIGBT（YAML-Files JRE_E233_1000_MITSUBISHI）',
+};
+
+/**
  * JR East E231 suburban type (1000番台 and others: Tokaido, Utsunomiya, Takasaki Lines): Hitachi 2-level IGBT (SC59A),
  * gear 7.07 (99:14) as on the commuter type, MT73 4-pole (ja.wikipedia JR東日本E231系電車, 近郊タイプ).
  */

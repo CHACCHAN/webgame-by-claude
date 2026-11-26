@@ -44,28 +44,53 @@ def _tris(part):
 
 
 def _central_ac_flat(mm, zc=0.0):
-    """Tobu 50000 centralized flat stainless AC unit (Tobu57054-Side.jpg): 4.9 m long, low bevelled box + top grilles."""
-    hw, half_l, top = 0.96, 2.45, 4.02
+    """Photo-matched Tobu 50000 centralized stainless Hitachi AC unit (Tobu 51002 & Tobu57054-Side.jpg):
+    4.6 m long curved-shoulder low-profile brushed-stainless casing with twin horizontal rows of fine side
+    ventilation slits and recessed louvered top fan decks."""
+    hw, half_l, top = 0.96, 2.32, 4.00
     yb = roof_y(hw) - 0.02
-    ys = top - 0.09
-    # Main stainless casing + chamfered upper deck
-    RN.box(mm, AC, -hw, hw, yb, ys, zc - half_l, zc + half_l)
-    RN.box(mm, AC, -(hw - 0.09), hw - 0.09, ys, top, zc - (half_l - 0.14), zc + (half_l - 0.14))
-    # End sloped caps
-    for s in (-1, 1):
-        za, zb = sorted((zc + s * (half_l - 0.14), zc + s * (half_l + 0.04)))
-        RN.box(mm, METAL, -(hw - 0.12), hw - 0.12, yb + 0.06, ys - 0.02, za, zb)
-    # Recessed dark fan grilles on top (two long louvered bays matching Tobu57054-Side.jpg)
-    for zg in (-1.10, 1.10):
-        RN.box(mm, DARK, -0.68, 0.68, top - 0.005, top + 0.012, zc + zg - 0.72, zc + zg + 0.72)
+    ys = yb + 0.19
+    rise = top - ys
+
+    def section(z, sw=1.0, sh=1.0):
+        pts = []
+        w = hw * sw
+        hs = yb + (ys - yb) * sh
+        hr = rise * sh
+        for k in range(9):
+            t = -1.0 + 2.0 * k / 8
+            x = t * w
+            y = hs + hr * max(0.0, 1.0 - abs(t) ** 3.2) ** 0.5
+            pts.append((x, y, z))
+        pts.append((w, yb, z))
+        pts.append((-w, yb, z))
+        return pts
+
+    stations = [
+        (zc - half_l - 0.16, 0.88, 0.45),
+        (zc - half_l + 0.04, 1.00, 1.00),
+        (zc + half_l - 0.04, 1.00, 1.00),
+        (zc + half_l + 0.16, 0.88, 0.45),
+    ]
+    rings = [section(z, sw, sh) for z, sw, sh in stations]
+    for ra, rb in zip(rings[:-1], rings[1:]):
+        n = len(ra)
+        for i in range(n):
+            j = (i + 1) % n
+            mm.face([mm.v(ra[i]), mm.v(ra[j]), mm.v(rb[j]), mm.v(rb[i])], AC, ref=(0.0, yb + 0.04, 0.5 * (ra[0][2] + rb[0][2])))
+    for r in (rings[0], rings[-1]):
+        mm.face([mm.v(p) for p in r], METAL, ref=(0.0, yb + 0.08, zc))
+    # Top twin louvered fan grilles
+    for zg in (-1.05, 1.05):
+        RN.box(mm, DARK, -0.62, 0.62, top - 0.012, top + 0.010, zc + zg - 0.68, zc + zg + 0.68)
         for k in range(7):
-            zz = zc + zg - 0.60 + k * 0.20
-            RN.box(mm, AC, -0.66, 0.66, top + 0.006, top + 0.016, zz - 0.018, zz + 0.018)
-    # Side intake mesh panels
+            zz = zc + zg - 0.56 + k * 0.186
+            RN.box(mm, AC, -0.60, 0.60, top + 0.004, top + 0.014, zz - 0.016, zz + 0.016)
+    # Fine horizontal side louvre ventilation panels (very visible in 51002.jpg & 57054-Side.jpg!)
     for sx in (-1, 1):
-        xx0, xx1 = sorted((sx * hw, sx * (hw + 0.008)))
-        for zg in (-1.35, 0.0, 1.35):
-            RN.box(mm, DARK, xx0, xx1, yb + 0.08, ys - 0.04, zc + zg - 0.45, zc + zg + 0.45)
+        xx0, xx1 = sorted((sx * (hw - 0.01), sx * (hw + 0.008)))
+        for zg in (-1.45, -0.50, 0.50, 1.45):
+            RN.box(mm, DARK, xx0, xx1, yb + 0.07, ys - 0.02, zc + zg - 0.34, zc + zg + 0.34)
 
 
 def _central_ac_aero(mm, zc=0.0):

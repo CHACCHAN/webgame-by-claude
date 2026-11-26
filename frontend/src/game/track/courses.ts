@@ -229,6 +229,7 @@ export const TRAIN_MEDALS: Record<CourseId, Record<TrainId, { gold: number; silv
   'oboro-downhill': {
     jr209: { gold: 155_000, silver: 166_000, bronze: 180_000 },
     e231: { gold: 151_500, silver: 162_000, bronze: 175_500 },
+    e233: { gold: 148_000, silver: 158_500, bronze: 171_500 },
     e235: { gold: 148_500, silver: 159_000, bronze: 172_500 },
     keikyu1000: { gold: 145_500, silver: 155_500, bronze: 169_000 },
     tobu30000: { gold: 152_500, silver: 163_000, bronze: 177_000 },
@@ -241,6 +242,7 @@ export const TRAIN_MEDALS: Record<CourseId, Record<TrainId, { gold: number; silv
   'kirifuri-lakeside': {
     jr209: { gold: 129_500, silver: 138_500, bronze: 150_000 },
     e231: { gold: 126_500, silver: 135_500, bronze: 146_500 },
+    e233: { gold: 122_000, silver: 130_500, bronze: 141_500 },
     e235: { gold: 122_500, silver: 131_000, bronze: 142_000 },
     keikyu1000: { gold: 121_000, silver: 129_500, bronze: 140_500 },
     tobu30000: { gold: 123_500, silver: 132_000, bronze: 143_500 },
@@ -253,6 +255,7 @@ export const TRAIN_MEDALS: Record<CourseId, Record<TrainId, { gold: number; silv
   'tenrou-skyline': {
     jr209: { gold: 130_500, silver: 139_500, bronze: 151_500 },
     e231: { gold: 127_000, silver: 136_000, bronze: 147_500 },
+    e233: { gold: 122_000, silver: 130_500, bronze: 141_500 },
     e235: { gold: 122_500, silver: 131_000, bronze: 142_000 },
     keikyu1000: { gold: 118_500, silver: 127_000, bronze: 137_500 },
     tobu30000: { gold: 117_500, silver: 125_500, bronze: 136_500 },
@@ -268,6 +271,7 @@ export const TRAIN_MEDALS: Record<CourseId, Record<TrainId, { gold: number; silv
   autobahn: {
     jr209: { gold: 284_000, silver: 304_000, bronze: 329_500 },
     e231: { gold: 262_000, silver: 280_500, bronze: 304_000 },
+    e233: { gold: 257_500, silver: 276_000, bronze: 299_000 },
     e235: { gold: 257_500, silver: 276_000, bronze: 299_000 },
     keikyu1000: { gold: 240_000, silver: 257_000, bronze: 278_500 },
     tobu30000: { gold: 255_000, silver: 273_000, bronze: 296_000 },
@@ -282,6 +286,7 @@ export const TRAIN_MEDALS: Record<CourseId, Record<TrainId, { gold: number; silv
   edwards: {
     jr209: { gold: 445_000, silver: 476_000, bronze: 516_000 },
     e231: { gold: 436_500, silver: 467_000, bronze: 506_000 },
+    e233: { gold: 431_000, silver: 461_000, bronze: 500_000 },
     e235: { gold: 431_000, silver: 461_000, bronze: 500_000 },
     keikyu1000: { gold: 406_000, silver: 434_500, bronze: 471_000 },
     tobu30000: { gold: 425_000, silver: 454_500, bronze: 493_000 },

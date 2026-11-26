@@ -32,8 +32,8 @@ VIEWS = opt('--views', opt('--view', 'hero'))
 SAMPLES = int(opt('--samples', '32'))
 SIZE = tuple(int(v) for v in opt('--size', '1280x720').split('x'))
 TEX = opt('--tex')
-VARIANT = opt('--variant', 'keihin')
-assert VARIANT in ('keihin', 'sobu', 'boso'), VARIANT
+VARIANT = opt('--variant', 'boso')
+assert VARIANT in ('boso', 'nambu'), VARIANT
 
 CAR_LENGTH = 20.0
 BOGIE_Z = 6.90

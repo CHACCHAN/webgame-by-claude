@@ -90,6 +90,7 @@ $cars = [
     // joke entries: three-car trains (frontend vehicle/trains.ts)
     'jr209' => ['name' => '209系'],
     'e231' => ['name' => 'E231系'],
+    'e233' => ['name' => 'E233系'],
     'e235' => ['name' => 'E235系'],
     'keikyu1000' => ['name' => '京急新1000形'],
     'tobu30000' => ['name' => '東武30000系'],
@@ -109,7 +110,7 @@ $cars = [
 ];
 
 return [
-    'version' => env('GAME_VERSION', '3.1.1'),
+    'version' => env('GAME_VERSION', '3.2.0'),
 
     'release' => $release,
     'catalog' => ['tracks' => $tracks, 'cars' => $cars],

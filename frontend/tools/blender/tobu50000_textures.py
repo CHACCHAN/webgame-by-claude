@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""Signage textures for the Tobu 50000 series Blender model (tools/blender/tobu50000.py).
+"""Signage & side-decal textures for the Tobu 50000 series Blender model (tools/blender/tobu50000.py).
 
-Photo-matched against Tobu-Series50000 51007.jpg, TOBURAILWAY SERIES50050 51051F.JPG,
-and Tobu Railway 50090 TJ-Liner.jpg (Noto Sans CJK JP, SIL OFL 1.1).
-Variants:
-  tojo    (default) 50000型 東上線: 急行 東上線 / TOJO LINE
-  isesaki 50050型 伊勢崎線: 急行 伊勢崎線 / ISESAKI LINE
-  tj      50090型 TJライナー: TJライナー 東上線 / TJ LINER
+Photo-matched against Tobu-Series50000 51001/51002/51007/50001, 51051F/Tobu57054-Side, and 50090 TJ-Liner 51094/51095.
+Generates LEDs, vector car numbers, AND crisp side orange-panel white car-number & '—TOBU' mark overlays.
 """
 import json
 import os
 import sys
+
+from PIL import Image, ImageDraw, ImageFont
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,8 +26,6 @@ NUMBERS = ('51007', '52007', '50007', '51051', '52051', '50051', '50092', '52092
 
 
 def _text_jp(m, text, x_m, y_m, cw_m, ch_m, pitch_m, colour):
-    """Render CJK/katakana text without stretching prolonged-sound mark 'ー' into a square."""
-    from PIL import Image
     dx, dy, S = m.cols / m.w_m, m.rows / m.h_m, m.S
     for k, c in enumerate(text):
         xk = x_m + k * pitch_m
@@ -45,7 +41,6 @@ def _text_jp(m, text, x_m, y_m, cw_m, ch_m, pitch_m, colour):
 def led_type(kind='tojo'):
     m = KT.Matrix(0.54, 0.17, 160, 48)
     if kind == 'tj':
-        # Real 50090 TJ Liner uses glowing bright cyan-blue 'TJライナー' on black background (Tobu Railway 50090 TJ-Liner.jpg)
         m.text_cjk('ＴＪ', 0.015, 0.018, 0.084, 0.095, 0.086, CYAN)
         _text_jp(m, 'ライナー', 0.195, 0.028, 0.064, 0.082, 0.072, CYAN)
         m.text_fit('TJ LINER', 0.13, 0.126, 0.28, 0.028, WHITE)
@@ -98,6 +93,35 @@ def led_side(kind='tojo'):
     return m
 
 
+def _font(size):
+    for cand in (
+        '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc',
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+        '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+    ):
+        if os.path.exists(cand):
+            return ImageFont.truetype(cand, size)
+    return ImageFont.load_default()
+
+
+def _side_orange_panel(text, path, is_tobu=False):
+    """Crisp Shuttle-Orange side panel decal with white car number or '—TOBU' mark (51002.jpg / 51095.jpg)."""
+    w, h = 256, 384
+    im = Image.new('RGB', (w, h), (255, 118, 12))
+    dr = ImageDraw.Draw(im)
+    if is_tobu:
+        # Crisp white '—TOBU' emblem near upper-middle of rear-end orange panel (51002.jpg / 51095.jpg)
+        dr.line((22, 92, 76, 92), fill=(246, 248, 252), width=6)
+        dr.text((84, 68), 'TOBU', fill=(246, 248, 252), font=_font(44))
+    else:
+        # White car number near top of wide front-door orange panel (51002.jpg / 51007.jpg / 57054-Side.jpg)
+        dr.text((28, 26), text, fill=(246, 248, 252), font=_font(60))
+        # Subtle Tobu corporate round crest below number
+        dr.ellipse((106, 114, 150, 158), outline=(246, 248, 252), width=5)
+        dr.ellipse((116, 124, 140, 148), fill=(246, 248, 252))
+    im.save(path, optimize=True)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for variant, suf in (('tojo', ''), ('isesaki', '_isesaki'), ('tj', '_tj')):
@@ -106,6 +130,9 @@ def main():
             for on, tail in ((True, '.png'), (False, '_off.png')):
                 im = m.render(on, ppm)
                 im.save(os.path.join(OUT, f'{name}{suf}{tail}'), optimize=True)
+    for num in ('51007', '52007', '51051', '52051', '50092', '52092'):
+        _side_orange_panel(num, os.path.join(OUT, f'side_num_{num}.png'))
+    _side_orange_panel('TOBU', os.path.join(OUT, 'side_tobu.png'), is_tobu=True)
     res = {}
     for n in NUMBERS:
         cont, size = T30.number_contours(n)

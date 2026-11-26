@@ -84,25 +84,48 @@ def tris(part):
     return sum(len(f.verts) - 2 for f in part.bm.faces)
 
 
+def _face_out(part, pts, mat, out, smooth=False):
+    from mathutils import Vector
+    f = part.face(pts, mat, smooth=smooth)
+    f.normal_update()
+    if Vector(K.G(f.normal)).dot(Vector(out)) < 0:
+        f.normal_flip()
+    return f
+
+
 def tobu50000_skirt(part, z_face):
-    """Photo-matched Tobu 50000 skirt (51007.jpg, 51051F.JPG, 50090 TJ-Liner.jpg):
-    sleek low swept grey bottom beam (y=0.22..0.38) with angled corner wings, two slim vertical inner struts
-    flanking the Shibata coupler, and recessed under-nose equipment boxes + red box on left."""
+    """Photo-matched Tobu 50000 curved U-shaped integrated grey skirt (51001/50001/51007/51051/51094):
+    smooth curved-corner lower beam (y=0.22..0.40) wrapping cleanly under the aluminum nose corners,
+    slanted corner skirts, twin slim vertical inner struts flanking the Shibata coupler, and recessed
+    under-nose equipment boxes ('連結器格納箱' grey box + red box on left)."""
     mm = RN._Mesh(part)
-    # Full-width lower skirt bar (y=0.22..0.38, neatly tucked beneath the silver front lip)
-    RN.box(mm, 't5_skirt', -1.04, 1.04, 0.22, 0.37, 9.60, 9.72)
+    # Smooth multi-segment curved bottom U-skirt beam wrapping cleanly around both corners!
+    stations = (
+        (-1.33, 9.18, 0.28, 0.56),
+        (-1.30, 9.48, 0.24, 0.52),
+        (-1.16, 9.64, 0.22, 0.44),
+        (-0.96, 9.72, 0.22, 0.38),
+        (0.0,   9.74, 0.22, 0.37),
+        (0.96,  9.72, 0.22, 0.38),
+        (1.16,  9.64, 0.22, 0.44),
+        (1.30,  9.48, 0.24, 0.52),
+        (1.33,  9.18, 0.28, 0.56),
+    )
+    thick = 0.022
+    for (x0, z0, b0, t0), (x1, z1, b1, t1) in zip(stations[:-1], stations[1:]):
+        _face_out(part, [(x0, b0, z0), (x1, b1, z1), (x1, t1, z1), (x0, t0, z0)], 't5_skirt', (0, 0, 1), smooth=True)
+        _face_out(part, [(x1, b1, z1 - thick), (x0, b0, z0 - thick), (x0, t0, z0 - thick), (x1, t1, z1 - thick)], 't5_skirt', (0, 0, -1), smooth=True)
+        _face_out(part, [(x0, t0, z0), (x1, t1, z1), (x1, t1, z1 - thick), (x0, t0, z0 - thick)], 't5_skirt', (0, 1, 0))
+        _face_out(part, [(x1, b1, z1), (x0, b0, z0), (x0, b0, z0 - thick), (x1, b1, z1 - thick)], 't5_skirt', (0, -1, 0))
     for s in (-1, 1):
-        # Sleek angled side corner wings (NOT solid tall corner blocks!)
-        CP._panel(mm, 't5_skirt', (s * 1.02, 9.72), (s * 1.30, 9.48), 0.23, 0.58, t=0.018)
-        CP._panel(mm, 't5_skirt', (s * 1.30, 9.48), (s * 1.30, 9.08), 0.28, 0.62, t=0.016)
-        # Vertical outer corner stay + inner post flanking coupler opening
-        RN.box(mm, 't5_skirt', *sorted((s * 1.18, s * 1.26)), 0.56, 0.96, 9.46, 9.54)
-        RN.box(mm, 't5_skirt', *sorted((s * 0.44, s * 0.54)), 0.34, 0.96, 9.58, 9.68)
-    # Coupler carrier bar & recessed equipment behind openings (grey box + red box on left matching 51051F.JPG!)
+        # Vertical outer corner cheek plate & inner coupler-bay post
+        RN.box(mm, 't5_skirt', *sorted((s * 1.18, s * 1.28)), 0.44, 0.96, 9.46, 9.56)
+        RN.box(mm, 't5_skirt', *sorted((s * 0.44, s * 0.54)), 0.35, 0.96, 9.58, 9.69)
+    # Coupler carrier bar & recessed equipment behind openings (grey '連結器格納箱' box + red box on left!)
     RN.box(mm, 't5_skirt', -0.48, 0.48, 0.64, 0.74, 9.54, 9.64)
-    RN.box(mm, 'tu_light', -0.98, -0.62, 0.42, 0.72, 9.36, 9.58)
-    RN.box(mm, 'tc_red', -0.94, -0.78, 0.76, 0.90, 9.44, 9.60)
-    RN.box(mm, 'tg_dark', 0.62, 0.98, 0.44, 0.78, 9.34, 9.56)
+    RN.box(mm, 'tu_light', -1.00, -0.60, 0.42, 0.74, 9.38, 9.60)
+    RN.box(mm, 'tc_red', -0.96, -0.78, 0.77, 0.91, 9.46, 9.62)
+    RN.box(mm, 'tg_dark', 0.60, 1.00, 0.44, 0.78, 9.36, 9.58)
     RN.box(mm, 't5_black', -1.26, 1.26, 0.38, 0.98, 9.02, 9.18)
     CN._head(part, z_face, 0.88, 0.10)
     CN._draft_gear(part, z_face, 0.88)

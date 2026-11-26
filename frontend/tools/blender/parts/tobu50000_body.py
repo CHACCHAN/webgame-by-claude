@@ -1,21 +1,25 @@
 """
 Body shell of the Tobu 50000 series (東武50000系: 50000型 東上線 / 50050型 伊勢崎線 / 50090型 TJライナー).
 
-Photo-matched against Wikimedia Commons photographs:
-  - Tobu-Series50000 51007.jpg & 51001.jpg (Tojo Line)
-  - TOBURAILWAY SERIES50050 51051F.JPG & Tobu57054-Side.jpg (Isesaki Line, pure side profile)
-  - Tobu Railway 50090 TJ-Liner.jpg & 51095 TJ Liner 4 Kawagoe Station 20160331.JPG (TJ Liner)
-Key real-world visual features reproduced accurately:
-  1. Outer front perimeter is a crisp BARE SILVER ALUMINUM frame wrapping all 4 edges around the recessed
-     black-upper / Shuttle-Orange-lower face (NOT an all-orange nose!).
-  2. Upper half: glossy black asymmetric 2-pane windscreen with left-of-center emergency exit door pillar
-     (x = -1.20..-0.54) and right-offset destination LEDs + parallel wipers.
-  3. Lower half: solid Shuttle Orange (#ff7600) with TWO SEPARATE rounded black lamp pods (NO center black bar!),
-     central coupler recess arch, and black car number on upper-left of the orange panel (on 50090 TJ Liner:
-     Royal Blue band + white pinstripe at top of orange panel with WHITE car number inside the blue band!).
-  4. Sides (Tobu57054-Side.jpg): clean bare brushed aluminum from bottom to roof with ZERO horizontal orange
-     roof stripe — ONLY vertical Shuttle Orange blocks flanking each side of every passenger window! On 50090 TJ
-     Liner, adds the signature thin Royal Blue waist pinstripe below the windows (stopping at doors).
+Forensically photo-matched against Wikimedia Commons photographs:
+  - Tobu 51001, 51002 Kawagoeshi, 50001 Shiki, 51007 (Tojo Line 50000型)
+  - 51051F, Tobu57054-Side.jpg (Isesaki Line 50050型, exact pixel-measured pure side)
+  - 50090 TJ-Liner 50092, 51094, 51095 platform close-up (50090型 TJライナー)
+Key real-world details reproduced with pixel-measured fidelity:
+  1. Bright clean satin Hitachi A-train aluminum body (metallic=0.58, stays bright silver day & night!).
+  2. Thin, sharp bare silver aluminum front perimeter lip (~9 cm, R_SIDE=0.095, R_TOP=0.175) framing the bold
+     black asymmetric 2-pane windscreen + vivid Shuttle Orange lower half (on 50090 TJ: Royal Blue + satin
+     silver-white band at top of orange with white '50092' & glowing cyan 'TJライナー' LED).
+  3. Two separate chrome-rimmed rounded-rectangle black lamp pods enclosing circular HID/LED projector headlamps
+     inside parabolic reflector bowls (inboard) + smoked red taillamps (outboard).
+  4. Exact photo-measured side vertical Shuttle Orange blocks (ZERO horizontal roof stripe!):
+     - Cab car: wide orange block between crew door & Door 1 (7.96..8.56), FULL 0.66 m WIDE orange number panel
+       hugging Door 1 (5.88..6.54, with white car number reading left-to-right on BOTH sides!), crisp 0.34 m
+       vertical orange blocks flanking Doors 2 & 3, and FULL 0.66 m WIDE '—TOBU' orange panel hugging Door 4
+       (-6.54..-5.88) + rear-end block (-8.48..-8.14).
+     - Middle car (Tobu57054-Side.jpg): 0.34 m vertical orange blocks flanking Doors 1-3 + FULL 0.66 m WIDE
+       number panel hugging Door 4 (+5.88..+6.54) + front-end block (+8.14..+8.48).
+     - 50090 TJ Liner: Royal Blue waist stripe at exact photo height y = 1.72..1.84 directly beneath windows!
 Material prefix `t5_`.
 """
 import json
@@ -35,45 +39,44 @@ UVPart = BD.UVPart
 Canvas = T30.Canvas
 _rr = T30._rr
 _rr_outline = T30._rr_outline
-_wall_out = T30._wall_out
 
 HW = 1.385              # 2,770 mm Hitachi A-train smooth aluminum body
 BOTTOM = 0.98
 EAVE = 3.34
-SHOULDER = 0.30
+SHOULDER = 0.28
 ROOF = 3.68
 SILL = 1.13
 DOOR_TOP = 2.98
 DOOR_W = 1.30
 DOOR_DEPTH = 0.026
-DOORS = (-7.23, -2.41, 2.41, 7.23)
+DOORS = (-7.25, -2.42, 2.42, 7.25)
 WIN = (1.90, 2.92)
 WIN_DEPTH = 0.020
-BAYS = (-4.82, 0.0, 4.82)
-BAY_W = 2.04
-END_WIN = (8.55, 9.15)
-TJ_STRIPE = (1.54, 1.66)
+BAYS = (-4.835, 0.0, 4.835)
+BAY_W = 1.98
+END_WIN = (8.55, 9.18)
+TJ_STRIPE = (1.72, 1.84)    # exact photo height directly beneath windows & orange blocks (51094 / 51095)!
 GUTTER = 0.010
 END = 9.75
 END_R = 0.06
 FACE_Z = 9.84
 CAB_JOIN = 9.36
-CAB_BULGE = 0.065
-R_SIDE, R_TOP = 0.14, 0.26
-CREW_DOOR = (8.68, 9.26, 1.08, 2.90)
+CAB_BULGE = 0.055
+R_SIDE, R_TOP = 0.095, 0.175  # sharp thin silver aluminum perimeter bezel (51001/51007/51051/51094)
+CREW_DOOR = (8.64, 9.22, 1.08, 2.90)
 SIDE_SIGN = (0.0, 3.12, 0.84, 0.16)
 SIDE_LAMP = (-1.10, 3.12, 0.032)
 
-# Photo-matched colours (sRGB floats)
-ALUMINIUM = (0.78, 0.795, 0.81)          # Hitachi A-train satin silver aluminum (Tobu57054-Side.jpg)
-DOOR_ALUM = (0.84, 0.85, 0.86)           # slightly brighter smooth aluminum door leaves
-ORANGE = (1.00, 0.44, 0.02)              # vivid Tobu 50000 Shuttle Orange (51007.jpg / 51051F.JPG / Tobu57054-Side.jpg)
-TJ_BLUE = (0.16, 0.17, 0.50)             # 50090 TJ Liner deep Royal Blue-Violet (50090 TJ-Liner.jpg)
-WHITE = (0.93, 0.94, 0.95)
-BLACK = (0.028, 0.030, 0.035)
-SIDE_GLASS = (0.085, 0.100, 0.112)
-RUBBER = (0.042, 0.044, 0.048)
-SASH = (0.12, 0.13, 0.14)                # dark window frame (Tobu57054-Side.jpg)
+# Photo-matched bright clean satin Hitachi A-train colours (sRGB floats)
+ALUMINIUM = (0.86, 0.875, 0.89)          # bright satin silver aluminum (51002 / 57054-Side)
+DOOR_ALUM = (0.90, 0.91, 0.92)           # clean brushed aluminum door leaves
+ORANGE = (1.00, 0.47, 0.035)             # vivid Tobu 50000 Shuttle Orange (non-metallic vinyl film!)
+TJ_BLUE = (0.16, 0.18, 0.54)             # 50090 TJ Liner deep Royal Blue-Indigo (51094 / 51095)
+TJ_SILVER = (0.86, 0.875, 0.895)         # 50090 front light silver-white stripe below blue (51094.jpg)
+BLACK = (0.024, 0.026, 0.032)
+SIDE_GLASS = (0.082, 0.096, 0.108)
+RUBBER = (0.038, 0.040, 0.046)
+SASH = (0.11, 0.12, 0.135)
 
 SIGNS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'textures', 'tobu50000')
 
@@ -88,7 +91,6 @@ def _roof_geometry():
 
 
 def half_profile(amp=1.0):
-    """Smooth flush Hitachi A-train aluminum half profile."""
     pts = []
     for x, y in ((HW - 0.028, BOTTOM), (HW - 0.010, 1.005), (HW - 0.002, 1.035), (HW, 1.07)):
         pts.append((x, y, 1.0, 0.0))
@@ -130,12 +132,11 @@ def roof_half():
 
 
 def face_z(x, y):
-    # Crisp upright Hitachi A-train 50000 front with very gentle vertical & horizontal crown
-    return FACE_Z - CAB_BULGE * (x / HW) ** 2 - 0.035 * max(0.0, y - 2.0) / 1.65
+    return FACE_Z - CAB_BULGE * (x / HW) ** 2 - 0.030 * max(0.0, y - 2.0) / 1.65
 
 
 def corner_radius(y):
-    return R_SIDE + (R_TOP - R_SIDE) * K.smoothstep(3.05, 3.50, y)
+    return R_SIDE + (R_TOP - R_SIDE) * K.smoothstep(3.08, 3.52, y)
 
 
 class Nose:
@@ -387,46 +388,64 @@ class Body:
 
 
 def paint_side(kind, variant='tojo', w=4096, h=512):
-    """Exact Tobu57054-Side.jpg & 50090 TJ-Liner side:
-    CLEAN bare brushed aluminum from floor to roof (NO horizontal orange roof stripe!), with ONLY
-    vertical Shuttle Orange blocks flanking each side of every passenger window (exact window height).
-    On TJ Liner (50090), adds the signature thin Royal Blue waist pinstripe below the windows."""
-    cv = Canvas(Body.SIDE_UV, w, h, metal=0.82)
+    """Exact pixel-measured Tobu 50000 / 50050 / 50090 side livery (51002.jpg, 50001.jpg, 57054-Side.jpg, 51094/51095.jpg):
+    - Bright clean satin aluminum skin (metallic=0.58, bright silver day & night!)
+    - Cab car: wide orange block between crew door & Door 1 (7.96..8.56), FULL 0.66 m WIDE orange panel hugging
+      Door 1 (5.88..6.54, carrying white car number decal!), 0.34 m vertical orange blocks flanking Doors 2 & 3,
+      FULL 0.66 m WIDE orange '—TOBU' panel hugging Door 4 (-6.54..-5.88), and rear-end block (-8.48..-8.14).
+    - Middle car: 0.34 m vertical orange blocks flanking Doors 1-3 + FULL 0.66 m WIDE orange number panel hugging
+      Door 4 (+5.88..+6.54) + front-end block (+8.14..+8.48).
+    - 50090 TJ Liner: crisp Royal Blue waist stripe at y = 1.72..1.84 directly beneath windows & orange blocks."""
+    cv = Canvas(Body.SIDE_UV, w, h, metal=0.58)
     U, V = cv.U, cv.V
     cab = kind == 'cab'
     cv.fill(ALUMINIUM, 0.28)
     grain = 0.5 + 0.5 * np.sin(V * 280.0) * np.sin(V * 97.0 + 0.6)
-    cv.rough = cv.rough + 0.03 * (grain - 0.5)
+    cv.rough = cv.rough + 0.025 * (grain - 0.5)
     z_end = CAB_JOIN + 0.01 if cab else 9.90
 
-    # Signature Tobu 50000 VERTICAL SHUTTLE ORANGE BLOCKS beside every passenger window (exact Tobu57054-Side.jpg!)
-    # Each block spans exact window height (WIN[0]..WIN[1]) between the window edge and door edge!
     y0, y1 = WIN
-    blocks = []
-    for zb in BAYS:
-        blocks.append((zb - BAY_W / 2 - 0.30, zb - BAY_W / 2 - 0.04))
-        blocks.append((zb + BAY_W / 2 + 0.04, zb + BAY_W / 2 + 0.30))
-    # Rear end window orange block on inner side
-    blocks.append((-END_WIN[0] + 0.04, -END_WIN[0] + 0.30))
-    # Front-most end orange block (clean uniform width matching Tobu57054-Side.jpg!)
     if cab:
-        blocks.append((DOORS[3] + DOOR_W / 2 + 0.14, CREW_DOOR[0] - 0.12))
+        blocks = [
+            # Rear end behind Door 4 (-8.48..-8.14)
+            (-8.48, -8.14),
+            # WIDE rear door '—TOBU' orange block hugging Door 4 (-6.54..-5.88, matching 51002.jpg & 51095.jpg!)
+            (-6.54, -5.88),
+            # Flanking Door 3 (-2.42) & Door 2 (+2.42) — exact pixel-measured 0.34 m vertical Shuttle Orange blocks
+            (-3.76, -3.42),
+            (-1.41, -1.07),
+            (1.07, 1.41),
+            (3.42, 3.76),
+            # FULL WIDE front-door car-number orange block hugging Door 1 (+5.88..+6.54, matching 51001/51002/50001/51007/51094!)
+            (5.88, 6.54),
+            # WIDE front orange block between Door 1 and Crew Door (+7.96..+8.56, matching 51002/50001/51007/51094!)
+            (7.96, 8.56),
+        ]
     else:
-        blocks.append((END_WIN[0] - 0.30, END_WIN[0] - 0.04))
-
+        blocks = [
+            (-8.48, -8.14),
+            (-6.22, -5.88),
+            (-3.76, -3.42),
+            (-1.41, -1.07),
+            (1.07, 1.41),
+            (3.42, 3.76),
+            # FULL WIDE number block hugging Door 4 (+5.88..+6.54, exact Tobu57054-Side.jpg Orange #7!)
+            (5.88, 6.54),
+            (8.14, 8.48),
+        ]
     for za, zb in blocks:
         blk = np.maximum(np.maximum(za - U, U - zb), np.maximum(y0 - V, V - y1))
-        cv.paint(cv.cover(blk), ORANGE, 0.24, 0.02)
+        cv.paint(cv.cover(blk), ORANGE, 0.22, 0.0)
 
-    # 50090 TJ Liner: continuous thin Royal Blue waist pinstripe below windows (stopping at doors, 01.jpg & 07.jpg!)
+    # 50090 TJ Liner: continuous Royal Blue waist pinstripe directly beneath windows (y=1.72..1.84, stopping at doors!)
     if variant == 'tj':
-        cv.paint(cv.cover(np.maximum(np.maximum(TJ_STRIPE[0] - V, V - TJ_STRIPE[1]), U - z_end)), TJ_BLUE, 0.30, 0.06)
+        cv.paint(cv.cover(np.maximum(np.maximum(TJ_STRIPE[0] - V, V - TJ_STRIPE[1]), U - z_end)), TJ_BLUE, 0.26, 0.04)
 
-    # Smooth bare aluminum doors (cleanly interrupting TJ stripe)
+    # Bare satin aluminum passenger doors (cleanly interrupting TJ stripe)
     for zd in DOORS:
         z0, z1 = zd - DOOR_W / 2, zd + DOOR_W / 2
         outer = np.maximum(np.maximum(z0 - 0.028 - U, U - z1 - 0.028), np.maximum(SILL - 0.02 - V, V - DOOR_TOP - 0.028))
-        cv.paint(cv.cover(outer), DOOR_ALUM, 0.20, 0.88)
+        cv.paint(cv.cover(outer), DOOR_ALUM, 0.20, 0.64)
         for s in (-1, 1):
             zc = zd + s * DOOR_W / 4
             sd = _rr(U, V, zc - 0.19, zc + 0.19, 1.96, 2.86, 0.045)
@@ -436,41 +455,40 @@ def paint_side(kind, variant='tojo', w=4096, h=512):
         for zl, wl in ((zd, 0.014), (z0 + 0.006, 0.010), (z1 - 0.006, 0.010)):
             cv.paint(cv.cover(np.maximum(np.abs(U - zl) - wl / 2, inside)), RUBBER, 0.55, 0.0)
 
-    # Passenger windows with dark anodized frames + thin lower horizontal sash bar (Tobu57054-Side.jpg!)
+    # Passenger windows with dark anodized frames & realistic horizontal sash bar (Tobu57054-Side.jpg / 51002.jpg)
     wins = [(zb - BAY_W / 2, zb + BAY_W / 2, 2) for zb in BAYS] + [(-END_WIN[1], -END_WIN[0], 1)]
     if not cab:
         wins.append((END_WIN[0], END_WIN[1], 1))
     for z0, z1, panes in wins:
-        sd_open = _rr(U, V, z0, z1, y0, y1, 0.048)
+        sd_open = _rr(U, V, z0, z1, y0, y1, 0.045)
         cv.paint(cv.cover(sd_open), SASH, 0.34, 0.25)
         pane = [(z0 + 0.015, (z0 + z1) / 2 - 0.016), ((z0 + z1) / 2 + 0.016, z1 - 0.015)] if panes == 2 else [(z0 + 0.015, z1 - 0.015)]
         for a, b in pane:
             sd = _rr(U, V, a, b, y0 + 0.015, y1 - 0.015, 0.036)
             T30._window_glass(cv, sd + 0.018, U, V, SIDE_GLASS)
             cv.paint(cv.cover(np.abs(sd + 0.018) - 0.003), RUBBER, 0.52, 0.0)
-            bar = np.maximum(np.abs(V - 2.60) - 0.012, sd + 0.018)
+            bar = np.maximum(np.abs(V - 2.60) - 0.011, sd + 0.018)
             cv.paint(cv.cover(bar), SASH, 0.36, 0.25)
 
-    # Crew door (bare aluminum, clean seam, matching 51007.jpg & 51051F.JPG!)
+    # Crew door (recessed stainless frame + tall narrow window matching 51002.jpg!)
     if cab:
         cz0, cz1, cy0, cy1 = CREW_DOOR
-        sd = _rr(U, V, cz0, cz1, cy0, cy1, 0.030)
-        cv.paint(cv.cover(np.abs(sd) - 0.005), (0.18, 0.19, 0.20), 0.52, 0.2)
-        sdw = _rr(U, V, cz0 + 0.08, cz1 - 0.08, 1.94, 2.78, 0.038)
+        sd = _rr(U, V, cz0, cz1, cy0, cy1, 0.028)
+        cv.paint(cv.cover(np.abs(sd) - 0.006), (0.16, 0.17, 0.18), 0.50, 0.2)
+        sdw = _rr(U, V, cz0 + 0.09, cz1 - 0.09, 1.94, 2.78, 0.036)
         cv.paint(cv.cover(sdw), RUBBER, 0.45, 0.0)
         T30._window_glass(cv, sdw + 0.014, U, V, SIDE_GLASS)
 
-    cv.paint((np.clip((1.06 - V) / 0.10, 0, 1) ** 2 * 0.26).astype(np.float32), (0.38, 0.38, 0.38), 0.6)
+    cv.paint((np.clip((1.06 - V) / 0.10, 0, 1) ** 2 * 0.20).astype(np.float32), (0.42, 0.42, 0.44), 0.6)
     return cv
 
 
 def paint_face(body, variant='tojo', w=2048, h=1440):
-    """Exact Tobu 50000 / 50050 / 50090 front face (51007.jpg, 51051F.JPG, 50090 TJ-Liner.jpg):
-    Bare silver aluminum outer perimeter frame wrapping ALL 4 edges around the recessed black upper half
-    (asymmetric left emergency door + right wide windscreen) and solid Shuttle Orange lower half with two
-    separate rounded-rectangle black lamp pods (and on 50090 TJ: royal-blue + white stripes across upper waist)."""
+    """Photo-exact Tobu 50000 / 50050 / 50090 front face (50001.jpg, 51001.jpg, 51007.jpg, 51051F.JPG, 51094.jpg):
+    Thin sharp bare silver aluminum perimeter frame (~9 cm) wrapping all 4 sides around bold glossy black
+    asymmetric 2-pane windscreen & vivid Shuttle Orange lower nose with chrome-rimmed twin black lamp pods."""
     nose = body.nose
-    cv = Canvas(Body.FACE_UV, w, h, metal=0.72)
+    cv = Canvas(Body.FACE_UV, w, h, metal=0.56)
     U, V = cv.U, cv.V
     rows_y, rows_u, rows_x, rows_z = [], [], [], []
     for i in range(body.half):
@@ -492,52 +510,58 @@ def paint_face(body, variant='tojo', w=2048, h=1440):
     dxdu = np.abs(np.gradient(X, axis=1)) / cv.px
     aa = np.maximum(cv.px * dxdu, 1e-4)
 
-    # Outer shell & front perimeter frame is BARE SATIN SILVER ALUMINUM (not orange!)
+    # Bright satin bare aluminum outer perimeter frame (wraps all 4 sides cleanly!)
     cv.fill(ALUMINIUM, 0.26)
 
-    # Recessed front panel boundary inside the silver aluminum perimeter lip (with central coupler step-up arch!)
-    # Keep top safely inside y <= 3.36 and |x| <= 1.19 so the bare silver aluminum arch wraps cleanly all around!
+    # Bold wide recessed inner face leaving a crisp ~9 cm bare silver outer border (matches 50001/51007/51094!)
+    # Stay strictly on front plane (Z > 9.54) so top corners never bleed onto curved roof shoulder!
     bot_y = 1.07 + 0.10 * (1.0 - np.clip((np.abs(X) - 0.36) / 0.10, 0.0, 1.0))
-    sd_inner = _rr(X, V, -1.19, 1.19, 1.07, 3.36, 0.15)
+    sd_inner = np.maximum(_rr(X, V, -1.255, 1.255, 1.07, 3.44, 0.16), 9.56 - Z)
     sd_inner = np.maximum(sd_inner, bot_y - V)
 
-    # Lower half inside frame (y <= 1.88): SOLID BRIGHT SHUTTLE ORANGE!
-    sd_lower = np.maximum(sd_inner, V - 1.88)
-    cv.paint(cv.cover(sd_lower, aa), ORANGE, 0.22, 0.02)
+    # Lower half (y <= 1.89): VIVID SHUTTLE ORANGE (non-metallic!)
+    sd_lower = np.maximum(sd_inner, V - 1.89)
+    cv.paint(cv.cover(sd_lower, aa), ORANGE, 0.20, 0.0)
 
-    # Upper half inside frame (y >= 1.88): SOLID GLOSSY BLACK!
-    sd_upper = np.maximum(sd_inner, 1.88 - V)
-    cv.paint(cv.cover(sd_upper, aa), BLACK, 0.10, 0.05)
+    # Upper half (y >= 1.89): DEEP GLOSSY BLACK
+    sd_upper = np.maximum(sd_inner, 1.89 - V)
+    cv.paint(cv.cover(sd_upper, aa), BLACK, 0.09, 0.04)
 
-    # Crisp dark bevel border between silver outer rim and recessed black/orange face
-    cv.paint(cv.cover(np.abs(sd_inner) - 0.008, aa), (0.14, 0.15, 0.16), 0.35, 0.35)
+    # Crisp metallic-silver dark bevel rim around inner recessed face
+    cv.paint(cv.cover(np.abs(sd_inner) - 0.008, aa), (0.12, 0.13, 0.15), 0.32, 0.35)
 
-    # 50090 TJ Liner: Royal Blue band (y = 1.74..1.88) + White stripe (y = 1.65..1.74) at top of orange panel!
+    # 50090 TJ Liner: Royal Blue band (1.77..1.89) + light satin silver-white band (1.67..1.77) matching 51094.jpg!
     if variant == 'tj':
-        cv.paint(cv.cover(np.maximum(sd_inner, np.maximum(1.74 - V, V - 1.88)), aa), TJ_BLUE, 0.26, 0.04)
-        cv.paint(cv.cover(np.maximum(sd_inner, np.maximum(1.65 - V, V - 1.74)), aa), WHITE, 0.26, 0.04)
+        cv.paint(cv.cover(np.maximum(sd_inner, np.maximum(1.77 - V, V - 1.89)), aa), TJ_BLUE, 0.24, 0.04)
+        cv.paint(cv.cover(np.maximum(sd_inner, np.maximum(1.67 - V, V - 1.77)), aa), TJ_SILVER, 0.24, 0.25)
 
-    # Asymmetric 2-pane black windscreen with left-of-center emergency exit door (51007.jpg, 51051F.JPG, 50090 TJ-Liner.jpg!)
-    # Left narrow emergency door window: x = -1.13..-0.62, y = 2.02..3.25
-    sd_wleft = _rr(X, V, -1.13, -0.62, 2.02, 3.25, 0.06)
+    # Asymmetric 2-pane black windscreen (left narrow emergency door + right wide driver pane)
+    sd_wleft = _rr(X, V, -1.19, -0.64, 2.02, 3.31, 0.055)
     a_wl = cv.cover(sd_wleft, aa)
-    cv.paint(a_wl, (0, 0, 0), 0.04, 0.0)
+    cv.paint(a_wl, (0, 0, 0), 0.03, 0.0)
     cv.rgb = cv.rgb + T30._cab_interior(V) * a_wl[..., None]
-    # Right wide driver windscreen: x = -0.49..+1.13, y = 2.02..3.00 (LED header sits right above it!)
-    sd_wright = _rr(X, V, -0.49, 1.13, 2.02, 3.00, 0.05)
-    a_wr = cv.cover(sd_wright, aa)
-    cv.paint(a_wr, (0, 0, 0), 0.04, 0.0)
-    cv.rgb = cv.rgb + T30._cab_interior(V) * a_wr[..., None]
-    # Emergency door subtle vertical seam line running down through the orange panel (x = -0.56)
-    em_seam = np.maximum(np.abs(X + 0.56) - 0.005, np.maximum(sd_inner, V - 3.32))
-    cv.paint(cv.cover(em_seam, aa), (0.16, 0.14, 0.12), 0.45, 0.1)
+    cv.paint(cv.cover(np.abs(sd_wleft) - 0.006, aa), (0.16, 0.17, 0.19), 0.35, 0.30)
 
-    # TWO SEPARATE rounded-rectangle recessed black lamp pods embedded directly in the orange panel (NO center black bar!)
+    sd_wright = _rr(X, V, -0.50, 1.19, 2.02, 3.04, 0.05)
+    a_wr = cv.cover(sd_wright, aa)
+    cv.paint(a_wr, (0, 0, 0), 0.03, 0.0)
+    cv.rgb = cv.rgb + T30._cab_interior(V) * a_wr[..., None]
+    cv.paint(cv.cover(np.abs(sd_wright) - 0.006, aa), (0.16, 0.17, 0.19), 0.35, 0.30)
+
+    # Crisp dark emergency door vertical seam running straight down through orange panel (x = -0.575)
+    em_seam = np.maximum(np.abs(X + 0.575) - 0.005, np.maximum(sd_inner, V - 3.38))
+    cv.paint(cv.cover(em_seam, aa), (0.14, 0.12, 0.10), 0.45, 0.1)
+
+    # TWO SEPARATE chrome-rimmed rounded-rectangle black lamp pods (51001/51007/51051/51094!)
     for s in (-1, 1):
-        ax0, ax1 = sorted((s * 0.66, s * 1.13))
-        sd_pod = _rr(X, V, ax0, ax1, 1.21, 1.48, 0.045)
-        cv.paint(cv.cover(sd_pod, aa), BLACK, 0.14, 0.08)
-        cv.paint(cv.cover(np.abs(sd_pod) - 0.008, aa), (0.28, 0.29, 0.31), 0.32, 0.45)
+        ax0, ax1 = sorted((s * 0.65, s * 1.18))
+        sd_pod = _rr(X, V, ax0, ax1, 1.19, 1.47, 0.045)
+        cv.paint(cv.cover(sd_pod, aa), BLACK, 0.12, 0.08)
+        # Bright metallic chrome outer bezel around each black lamp housing!
+        cv.paint(cv.cover(np.abs(sd_pod) - 0.010, aa), (0.52, 0.54, 0.58), 0.22, 0.75)
+        # Subtle dark-chrome circular reflector bowl surrounding the inboard HID/LED projector headlamp
+        sd_bowl = np.hypot(X - s * 0.80, V - 1.335) - 0.088
+        cv.paint(cv.cover(np.abs(sd_bowl) - 0.008, aa), (0.38, 0.40, 0.44), 0.20, 0.70)
 
     return cv
 
@@ -549,24 +573,24 @@ def _load(name):
 
 def add_materials(m, tex_dir, variant='tojo'):
     os.makedirs(tex_dir, exist_ok=True)
-    m.add('t5_alum', '#c8ccd0', metallic=0.88, roughness=0.28)
-    m.add('t5_jamb', '#bcc0c4', metallic=0.88, roughness=0.28)
-    m.add('t5_roof', '#8c8f92', metallic=0.45, roughness=0.60)
+    m.add('t5_alum', '#d8dce0', metallic=0.58, roughness=0.28)
+    m.add('t5_jamb', '#c4c8cc', metallic=0.60, roughness=0.28)
+    m.add('t5_roof', '#9a9ea2', metallic=0.40, roughness=0.56)
     m.add('t5_under', '#242426', roughness=0.85)
-    m.add('t5_sill', '#b0b4b8', metallic=0.9, roughness=0.38)
-    m.add('t5_chrome', '#dcdee0', metallic=1.0, roughness=0.14)
-    m.add('t5_black', '#0e0e10', roughness=0.45)
-    m.add('t5_rubber', '#18181a', roughness=0.8)
-    m.add('t5_plate', '#a9aba9', metallic=0.2, roughness=0.6)
-    m.add('t5_bellows', '#2c2c2e', roughness=0.8)
-    m.add('t5_head', '#fff4dc', metallic=0.4, roughness=0.10)
+    m.add('t5_sill', '#b8bcc0', metallic=0.75, roughness=0.34)
+    m.add('t5_chrome', '#e2e5e8', metallic=1.0, roughness=0.12)
+    m.add('t5_black', '#0c0d0f', roughness=0.42)
+    m.add('t5_rubber', '#18181a', roughness=0.80)
+    m.add('t5_plate', '#b0b4b8', metallic=0.25, roughness=0.56)
+    m.add('t5_bellows', '#2c2c2e', roughness=0.80)
+    m.add('t5_head', '#fff8e8', metallic=0.30, roughness=0.08)
     m.add('t5_tail', '#54080c', roughness=0.18)
-    m.add('t5_sidelamp', '#8f1f1b', roughness=0.25)
-    # Black car number on orange panel (50000 / 50050), white car number on royal-blue band (50090 TJ Liner)!
-    m.add('t5_letter', '#f2f4f8' if variant == 'tj' else '#141518', roughness=0.35)
-    m.add('t5_skirt', '#82868a', metallic=0.35, roughness=0.52)
+    m.add('t5_sidelamp', '#b01818', roughness=0.22)
+    m.add('t5_letter', '#f2f4f8' if variant == 'tj' else '#141518', roughness=0.32)
+    m.add('t5_skirt', '#7e8388', metallic=0.28, roughness=0.48)
     m.mats['kb_frame'] = m.add('t5_frame', '#3a3a3c', metallic=0.3, roughness=0.5)
     m.mats['kb_bellows'] = m.mats['t5_bellows']
+
     halves = [paint_side(kind, variant) for kind in ('cab', 'middle')]
     cv = Canvas(Body.SIDE_UV, halves[0].w, 2 * halves[0].h)
     cv.rgb = np.concatenate([c.rgb for c in halves], axis=0)
@@ -574,9 +598,11 @@ def add_materials(m, tex_dir, variant='tojo'):
     cv.metal = np.concatenate([c.metal for c in halves], axis=0)
     img, mr = cv.image('t5_side', os.path.join(tex_dir, 'side.png'))
     m.mats['t5_side'] = BD.textured_material('t5_side', img, mr)
+
     cv = paint_face(Body('cab'), variant)
     img, mr = cv.image('t5_face', os.path.join(tex_dir, 'face.png'))
     m.mats['t5_face'] = BD.textured_material('t5_face', img, mr)
+
     boxes = {}
     suf = '' if variant == 'tojo' else '_' + variant
     pieces = [(k, _load(k + suf + '.png')) for k in ('led_type', 'led_dest', 'led_side')]
@@ -584,6 +610,28 @@ def add_materials(m, tex_dir, variant='tojo'):
         im, b = BD._atlas('t5_led', pieces, os.path.join(tex_dir, 'led.png'))
         T30._emissive(m, 't5_led', im)
         boxes.update(b)
+
+    # Non-emissive crisp side orange-panel decals (car number & '—TOBU' mark, reading left-to-right on BOTH sides!)
+    num_cab, num_mid = {
+        'tojo': ('51007', '52007'),
+        'isesaki': ('51051', '52051'),
+        'tj': ('50092', '52092'),
+    }[variant]
+    d_pieces = [(k, _load(f)) for k, f in (('num_cab', f'side_num_{num_cab}.png'), ('num_mid', f'side_num_{num_mid}.png'), ('tobu', 'side_tobu.png'))]
+    if all(im is not None for _, im in d_pieces):
+        dim, db = BD._atlas('t5_decal', d_pieces, os.path.join(tex_dir, 'decal.png'))
+        mat = bpy.data.materials.new('t5_decal')
+        mat.use_nodes = True
+        nt = mat.node_tree
+        bsdf = nt.nodes['Principled BSDF']
+        bsdf.inputs['Roughness'].default_value = 0.22
+        bsdf.inputs['Metallic'].default_value = 0.0
+        tex = nt.nodes.new('ShaderNodeTexImage')
+        tex.image = dim
+        nt.links.new(tex.outputs['Color'], bsdf.inputs['Base Color'])
+        m.mats['t5_decal'] = mat
+        boxes.update(db)
+
     p = os.path.join(SIGNS, 'numbers.json')
     if os.path.exists(p):
         with open(p) as f:
@@ -621,35 +669,53 @@ def _fan_on_face(part, mat, outline, lift):
 
 
 def cab_fittings(part, boxes, number, variant='tojo'):
-    # Destination LEDs inside upper right windscreen header (matching 51007.jpg, 51051F.JPG, 50090 TJ-Liner.jpg!)
     if 'led_type' in boxes:
-        _quad_on_face(part, 't5_led', -0.42, 0.12, 3.05, 3.25, boxes['led_type'], 0.005)
+        _quad_on_face(part, 't5_led', -0.44, 0.12, 3.09, 3.30, boxes['led_type'], 0.005)
     if 'led_dest' in boxes:
-        _quad_on_face(part, 't5_led', 0.16, 0.94, 3.04, 3.26, boxes['led_dest'], 0.005)
-    # Twin separate lamp lenses inside the two rounded-rectangle black pods (sleek projector headlamp + ruby taillamp)
+        _quad_on_face(part, 't5_led', 0.16, 0.98, 3.08, 3.31, boxes['led_dest'], 0.005)
+    # Compact round/oval HID/LED projector headlamp (inboard) + smoked red taillamp (outboard) inside each dark pod
     for s in (-1, 1):
-        hx0, hx1 = sorted((s * 0.71, s * 0.87))
-        tx0, tx1 = sorted((s * 0.92, s * 1.07))
-        _fan_on_face(part, 't5_head', _rr_outline(hx0, hx1, 1.29, 1.40, 0.028), 0.010)
-        _fan_on_face(part, 't5_tail', _rr_outline(tx0, tx1, 1.29, 1.40, 0.022), 0.010)
-    # Parallel horizontal wipers resting at bottom of right windscreen (matching 51007.jpg / 51051F.JPG!)
-    for px, tx in ((0.18, -0.44), (0.86, 0.24)):
+        hx0, hx1 = sorted((s * 0.73, s * 0.87))
+        tx0, tx1 = sorted((s * 0.94, s * 1.10))
+        _fan_on_face(part, 't5_head', _rr_outline(hx0, hx1, 1.28, 1.39, 0.045), 0.010)
+        _fan_on_face(part, 't5_tail', _rr_outline(tx0, tx1, 1.28, 1.39, 0.024), 0.010)
+    # Parallel horizontal wipers resting on lower windscreen sill
+    for px, tx in ((0.18, -0.46), (0.88, 0.24)):
         py, ty = 1.98, 2.13
         z0 = face_z(px, py)
         part.cylinder('t5_black', (px, py, z0 + 0.016), 0.018, 0.032, axis='z', segments=10)
         part.beam('t5_black', (px, py, z0 + 0.032), (tx, ty, face_z(tx, ty) + 0.026), 0.013, 0.012)
-    # Front car number: black on upper-left of orange panel (50000/50050), white on royal-blue band (50090 TJ)!
+    # Front car number: black on upper-left of orange panel (50000/50050), white inside royal-blue band (50090 TJ)!
     tris, size = T30.number_tris(boxes, number)
     if tris:
-        sx = 0.35 / size[0]
-        ny = 1.765 if variant == 'tj' else 1.71
+        sx = 0.36 / size[0]
+        ny = 1.785 if variant == 'tj' else 1.72
         for t in tris:
-            part.face_uv([_on_face(-1.08 + x * sx, ny + y * 0.68, 0.005) for x, y in t], 't5_letter', [(0, 0)] * 3,
+            part.face_uv([_on_face(-1.14 + x * sx, ny + y * 0.68, 0.005) for x, y in t], 't5_letter', [(0, 0)] * 3,
                          smooth=False, out=(0, 0.15, 1))
 
 
 def side_fittings(part, boxes, kind, number):
     cab = kind == 'cab'
+    # Crisp white car-number & '—TOBU' decals over the wide door-adjacent orange blocks (oriented left-to-right on BOTH sides!)
+    decals = []
+    if cab:
+        if 'num_cab' in boxes:
+            decals.append(('num_cab', 5.88, 6.54, WIN[0], WIN[1]))
+        if 'tobu' in boxes:
+            decals.append(('tobu', -6.54, -5.88, WIN[0], WIN[1]))
+    else:
+        if 'num_mid' in boxes:
+            decals.append(('num_mid', 5.88, 6.54, WIN[0], WIN[1]))
+    for key, z0, z1, y0, y1 in decals:
+        u0, v0, u1, v1 = boxes[key]
+        for side in (-1, 1):
+            x = side * (HW + 0.0025)
+            pts = [(x, y0, z0), (x, y0, z1), (x, y1, z1), (x, y1, z0)]
+            ua, ub = (u0, u1) if side < 0 else (u1, u0)
+            uvs = [(ua, v0), (ub, v0), (ub, v1), (ua, v1)]
+            part.face_uv(pts, 't5_decal', uvs, smooth=False, out=(side, 0, 0))
+
     for side in (-1, 1):
         x = side * HW
         zc, yc, w, h = SIDE_SIGN
@@ -674,5 +740,7 @@ def side_fittings(part, boxes, kind, number):
         cz0, cz1, cy0, cy1 = CREW_DOOR
         for side in (-1, 1):
             x = side * HW
-            part.cylinder('t5_chrome', (x + side * 0.042, 1.90, cz0 - 0.07), 0.011, 1.25, axis='y', segments=10)
+            # Twin vertical chrome crew-door grab rails (very visible on 51002.jpg!)
+            part.cylinder('t5_chrome', (x + side * 0.042, 1.90, cz0 - 0.06), 0.011, 1.25, axis='y', segments=10)
+            part.cylinder('t5_chrome', (x + side * 0.042, 1.90, cz1 + 0.05), 0.011, 1.25, axis='y', segments=10)
             part.box('t5_sill', *sorted((x - side * 0.09, x + side * 0.025)), 0.70, 0.74, cz0 + 0.06, cz1 - 0.06, bevel=0.005, segments=1)
