@@ -262,7 +262,89 @@ def rot_matrix(axis, ang):
                      [z * x * (1 - c) - y * s, z * y * (1 - c) + x * s, c + z * z * (1 - c)]])
 
 
-# ---------------------------------------------------------------- materials
+# ---------------------------------------------------------------- materials & PBR helpers
+
+LIVE_MATERIALS = {'paint', 'accent', 'glass', 'headlight', 'taillight'}
+
+
+def srgb_f(h):
+    h = h.lstrip('#')
+    return tuple(int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+
+
+def new_image(name, arr, colour=True):
+    """pack an (h, w, 3) float32 numpy array (row 0 = bottom, 0..1) into a Blender image"""
+    h, w = arr.shape[:2]
+    rgba = np.ones((h, w, 4), np.float32)
+    rgba[..., :3] = np.clip(arr, 0.0, 1.0)
+    old = bpy.data.images.get(name)
+    if old is not None:
+        bpy.data.images.remove(old)
+    img = bpy.data.images.new(name, w, h, alpha=False)
+    if not colour:
+        img.colorspace_settings.name = 'Non-Color'
+    img.pixels.foreach_set(rgba.ravel())
+    img.pack()
+    return img
+
+
+def tile_noise(h, w, cu, cv, seed=1):
+    """tileable smooth value noise (h, w) in 0..1"""
+    rng = np.random.default_rng(seed)
+    g = rng.random((cv, cu), dtype=np.float32)
+    u = (np.arange(w) + 0.5) / w * cu
+    v = (np.arange(h) + 0.5) / h * cv
+    iu, fu = np.floor(u).astype(int) % cu, u % 1.0
+    iv, fv = np.floor(v).astype(int) % cv, v % 1.0
+    fu = fu * fu * (3 - 2 * fu)
+    fv = fv * fv * (3 - 2 * fv)
+    a = g[iv][:, iu]
+    b = g[iv][:, (iu + 1) % cu]
+    c = g[(iv + 1) % cv][:, iu]
+    d = g[(iv + 1) % cv][:, (iu + 1) % cu]
+    return (a * (1 - fu) + b * fu) * (1 - fv)[:, None] + (c * (1 - fu) + d * fu) * fv[:, None]
+
+
+def normal_from_height(hm, du, dv, wrap_u=True, wrap_v=True):
+    """tangent-space normal map (OpenGL +Y up) from height field in metres"""
+    hu = (np.roll(hm, -1, 1) - np.roll(hm, 1, 1)) / (2.0 * du)
+    if not wrap_u:
+        hu[:, 0] = hu[:, 1]
+        hu[:, -1] = hu[:, -2]
+    hv = (np.roll(hm, -1, 0) - np.roll(hm, 1, 0)) / (2.0 * dv)
+    if not wrap_v:
+        hv[0, :] = hv[1, :]
+        hv[-1, :] = hv[-2, :]
+    n = np.stack([-hu, -hv, np.ones_like(hm, np.float32)], axis=-1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    return (n * 0.5 + 0.5).astype(np.float32)
+
+
+def _wire_vertex_ao(nt, p, base_socket):
+    """multiply vertex colour `Col` (baked sky occlusion) into Principled Base Color"""
+    col = nt.nodes.new('ShaderNodeVertexColor')
+    col.layer_name = 'Col'
+    mix = nt.nodes.new('ShaderNodeMix')
+    mix.data_type = 'RGBA'
+    mix.blend_type = 'MULTIPLY'
+    mix.inputs['Factor'].default_value = 1.0
+    if base_socket is not None:
+        nt.links.new(base_socket, mix.inputs[6])
+    else:
+        mix.inputs[6].default_value = tuple(p.inputs['Base Color'].default_value)
+    nt.links.new(col.outputs['Color'], mix.inputs[7])
+    nt.links.new(mix.outputs[2], p.inputs['Base Color'])
+
+
+def _gltf_ao_node(nt):
+    grp = bpy.data.node_groups.get('glTF Material Output')
+    if grp is None:
+        grp = bpy.data.node_groups.new('glTF Material Output', 'ShaderNodeTree')
+        grp.interface.new_socket('Occlusion', in_out='INPUT', socket_type='NodeSocketFloat')
+    gn = nt.nodes.new('ShaderNodeGroup')
+    gn.node_tree = grp
+    return gn
+
 
 class Materials:
     """Principled materials by name (exported as glTF PBR; no transmission, no alpha)"""
@@ -270,30 +352,348 @@ class Materials:
     def __init__(self):
         self.mats = {}
 
-    def add(self, name, colour, metallic=0.0, roughness=0.5, emissive=None, strength=0.0, coat=0.0, image=None):
+    def add(self, name, colour, metallic=0.0, roughness=0.5, emissive=None, strength=0.0, coat=0.0,
+            coat_rough=0.06, image=None, orm=None, normal=None, normal_strength=1.0, vertex_ao=None):
+        old = bpy.data.materials.get(name)
+        if old is not None:
+            bpy.data.materials.remove(old)
         m = bpy.data.materials.new(name)
         m.use_nodes = True
-        p = m.node_tree.nodes.get('Principled BSDF')
+        nt = m.node_tree
+        p = nt.nodes.get('Principled BSDF')
         p.inputs['Base Color'].default_value = srgb(colour)
         p.inputs['Metallic'].default_value = metallic
         p.inputs['Roughness'].default_value = roughness
         if coat:
             p.inputs['Coat Weight'].default_value = coat
-            p.inputs['Coat Roughness'].default_value = 0.06
+            p.inputs['Coat Roughness'].default_value = coat_rough
         if emissive:
             p.inputs['Emission Color'].default_value = srgb(emissive)
             p.inputs['Emission Strength'].default_value = strength
+        use_ao = (name not in LIVE_MATERIALS and name != 'visor' and not emissive) if vertex_ao is None else vertex_ao
+        base_out = None
         if image is not None:
-            nt = m.node_tree
             t = nt.nodes.new('ShaderNodeTexImage')
             t.image = image
-            nt.links.new(t.outputs['Color'], p.inputs['Base Color'])
+            base_out = t.outputs['Color']
+        if use_ao:
+            _wire_vertex_ao(nt, p, base_out)
+        elif base_out is not None:
+            nt.links.new(base_out, p.inputs['Base Color'])
+        if orm is not None:
+            to = nt.nodes.new('ShaderNodeTexImage')
+            to.image = orm
+            sep = nt.nodes.new('ShaderNodeSeparateColor')
+            nt.links.new(to.outputs['Color'], sep.inputs['Color'])
+            nt.links.new(sep.outputs['Green'], p.inputs['Roughness'])
+            nt.links.new(sep.outputs['Blue'], p.inputs['Metallic'])
+            gn = _gltf_ao_node(nt)
+            nt.links.new(sep.outputs['Red'], gn.inputs[0])
+        if normal is not None:
+            tn = nt.nodes.new('ShaderNodeTexImage')
+            tn.image = normal
+            nm = nt.nodes.new('ShaderNodeNormalMap')
+            nm.inputs['Strength'].default_value = normal_strength
+            nt.links.new(tn.outputs['Color'], nm.inputs['Color'])
+            nt.links.new(nm.outputs['Normal'], p.inputs['Normal'])
         m.diffuse_color = srgb(colour)
         self.mats[name] = m
         return m
 
     def __getitem__(self, k):
         return self.mats[k]
+
+
+# ---------------------------------------------------------------- procedural PBR maps for bikes
+
+def pbr_carbon(n=512, seed=11):
+    """fine 3K twill carbon fibre weave (base, orm, normal) under a glossy clear coat"""
+    v, u = np.mgrid[0:n, 0:n].astype(np.float32) / n
+    cells = 64.0
+    cu = (u * cells) % 4.0
+    cv = (v * cells) % 4.0
+    diag = (np.floor(cu) + np.floor(cv)) % 4.0
+    warp = (diag < 2.0).astype(np.float32)
+    fu = cu % 1.0
+    fv = cv % 1.0
+    arch_u = np.sin(np.pi * fu)
+    arch_v = np.sin(np.pi * fv)
+    h = warp * (0.65 * arch_u + 0.25 * np.sin(np.pi * ((cu % 2.0) / 2.0))) + \
+        (1.0 - warp) * (0.65 * arch_v + 0.25 * np.sin(np.pi * ((cv % 2.0) / 2.0)))
+    h = h * 0.00010
+    nrm = normal_from_height(h, 0.08 / n, 0.08 / n)
+    tone = 0.048 + 0.036 * warp + 0.018 * (h / 0.00011)
+    base = np.stack([tone * 0.98, tone * 1.0, tone * 1.04], axis=-1)
+    ao = np.clip(0.84 + 0.16 * (h / 0.00011), 0.72, 1.0)
+    rough = np.clip(0.14 + 0.06 * (1.0 - warp), 0.10, 0.24)
+    metal = np.full_like(rough, 0.15)
+    orm = np.stack([ao, rough, metal], axis=-1)
+    return new_image('bike_carbon_base', base), new_image('bike_carbon_orm', orm, False), new_image('bike_carbon_nrm', nrm, False)
+
+
+def pbr_leather(name='leather', colour='#1a1b1f', perforated=False, n=512, seed=17, matte=False):
+    """realistic satin-matte cowhide racing leather (optional micro-perforations or matte stretch Kevlar)"""
+    n1 = tile_noise(n, n, 96, 96, seed)
+    n2 = tile_noise(n, n, 240, 240, seed + 1)
+    n3 = tile_noise(n, n, 14, 14, seed + 2)
+    pebble = (0.48 * n1 + 0.36 * n2 + 0.16 * n3)
+    hm = pebble * (0.00018 if matte else 0.00015)
+    perf = np.zeros((n, n), np.float32)
+    if perforated:
+        v, u = np.mgrid[0:n, 0:n].astype(np.float32) / n
+        sp = 64.0
+        fu = (u * sp) % 1.0 - 0.5
+        fv = (v * sp + 0.5 * (np.floor(u * sp) % 2.0)) % 1.0 - 0.5
+        d = np.hypot(fu, fv)
+        perf = np.clip((0.23 - d) / 0.06, 0.0, 1.0)
+        hm -= perf * 0.00038
+    nrm = normal_from_height(hm, 0.14 / n, 0.14 / n)
+    c = np.array(srgb_f(colour), np.float32)
+    var = 0.90 + 0.16 * pebble
+    base = np.clip(c[None, None, :] * var[..., None] * (1.0 - 0.70 * perf[..., None]), 0.01, 1.0)
+    ao = np.clip(0.90 + 0.10 * pebble - 0.48 * perf, 0.32, 1.0)
+    base_r = 0.80 if matte else 0.62
+    rough = np.clip(base_r + 0.12 * (1.0 - pebble) + 0.20 * perf, 0.48, 0.96)
+    metal = np.zeros_like(rough)
+    orm = np.stack([ao, rough, metal], axis=-1)
+    return new_image(f'{name}_base', base), new_image(f'{name}_orm', orm, False), new_image(f'{name}_nrm', nrm, False)
+
+
+def pbr_helmet_livery(base_col='#e8e8e5', accent_col='#cc1e24', trim_col='#16181e', w=1024, h=512):
+    """high-res smooth equirectangular MotoGP helmet racing graphics (zero polygon stair-stepping).
+    UV convention: u = (az + pi) / (2*pi) where u=0.5 is front (+f), u=0/1 is rear (-f);
+    v = (el + pi/2) / pi where v=1 is crown top, v=0.5 is equator, v=0 is bottom."""
+    V, U = np.mgrid[0:h, 0:w].astype(np.float32)
+    U = (U + 0.5) / w
+    V = (V + 0.5) / h
+    az = (U - 0.5) * 2.0 * math.pi          # -pi..+pi, 0 = front
+    el = (V - 0.5) * math.pi                # -pi/2..+pi/2
+    aaz = np.abs(az)
+
+    c_base = np.array(srgb_f(base_col), np.float32)
+    c_acc = np.array(srgb_f(accent_col), np.float32)
+    c_trim = np.array(srgb_f(trim_col), np.float32)
+    c_carb = np.array([0.045, 0.048, 0.055], np.float32)
+
+    img = np.empty((h, w, 3), np.float32)
+    img[:] = c_base
+    rough = np.full((h, w), 0.09, np.float32)
+    metal = np.full((h, w), 0.18, np.float32)
+
+    def blend_mask(mask, col, r=None, mt=None):
+        m = np.clip(mask, 0.0, 1.0)
+        img[:] = img * (1.0 - m[..., None]) + col[None, None, :] * m[..., None]
+        if r is not None:
+            rough[:] = rough * (1.0 - m) + r * m
+        if mt is not None:
+            metal[:] = metal * (1.0 - m) + mt * m
+
+    # subtle 3K carbon weave texture for jaw & upper-rear aero zones
+    cu = (U * 140.0) % 4.0
+    cv = (V * 70.0) % 4.0
+    weave = (((np.floor(cu) + np.floor(cv)) % 4.0) < 2.0).astype(np.float32)
+    carb_tex = c_carb[None, None, :] * (0.82 + 0.36 * weave[..., None])
+
+    # 1. Dynamic upper temple-to-rear sweeping aero swoosh (smooth Bezier-like curve in (aaz, el))
+    t_s = np.clip((aaz - math.radians(52)) / math.radians(128), 0.0, 1.0)
+    el_mid = math.radians(25) - math.radians(10) * (t_s ** 1.35) + math.radians(7) * np.sin(math.pi * t_s)
+    hw = math.radians(10.5) * (1.0 - 0.42 * (t_s ** 1.6)) * np.clip((aaz - math.radians(50)) / math.radians(18), 0.0, 1.0)
+    d1 = np.abs(el - el_mid)
+    swoosh = np.clip((hw - d1) / math.radians(1.1), 0.0, 1.0)
+    pin1 = np.clip((hw + math.radians(2.2) - d1) / math.radians(0.8), 0.0, 1.0) * (1.0 - swoosh)
+    blend_mask(pin1, c_trim, r=0.14, mt=0.20)
+    blend_mask(swoosh, c_acc, r=0.11, mt=0.35)
+
+    # 2. Lower jaw-to-nape aerodynamic speed slash
+    t_j = np.clip((aaz - math.radians(38)) / math.radians(142), 0.0, 1.0)
+    el_jaw = -math.radians(26) + math.radians(14) * (t_j ** 1.2)
+    hw_j = math.radians(7.0) * (1.0 - 0.35 * t_j) * np.clip((aaz - math.radians(36)) / math.radians(16), 0.0, 1.0)
+    d2 = np.abs(el - el_jaw)
+    jaw_band = np.clip((hw_j - d2) / math.radians(1.0), 0.0, 1.0)
+    jaw_pin = np.clip((hw_j + math.radians(1.8) - d2) / math.radians(0.8), 0.0, 1.0) * (1.0 - jaw_band)
+    blend_mask(jaw_pin, c_trim, r=0.14, mt=0.20)
+    blend_mask(jaw_band, c_acc, r=0.11, mt=0.35)
+
+    # 3. Crown central twin racing crest + carbon spine strip running front-to-back over top
+    in_crown = np.clip((el - math.radians(40)) / math.radians(4.0), 0.0, 1.0)
+    # lateral angular distance from symmetry plane on crown
+    lat_c = np.cos(el) * np.sin(aaz)
+    c_strip = np.clip((0.18 - lat_c) / 0.014, 0.0, 1.0) * in_crown
+    c_side = np.clip((0.26 - lat_c) / 0.012, 0.0, 1.0) * (1.0 - np.clip((0.205 - lat_c) / 0.010, 0.0, 1.0)) * in_crown
+    img[:] = img * (1.0 - c_strip[..., None]) + carb_tex * c_strip[..., None]
+    rough[:] = rough * (1.0 - c_strip) + 0.14 * c_strip
+    blend_mask(c_side, c_acc, r=0.11, mt=0.35)
+
+    # 4. Sleek carbon lower chin/jaw spoiler zone & lower rubber trim band
+    chin_m = np.clip((-math.radians(38) - el) / math.radians(2.0), 0.0, 1.0) * np.clip((math.radians(52) - aaz) / math.radians(6.0), 0.0, 1.0)
+    img[:] = img * (1.0 - chin_m[..., None]) + carb_tex * chin_m[..., None]
+    rough[:] = rough * (1.0 - chin_m) + 0.18 * chin_m
+    bot_trim = np.clip((-math.radians(56) - el) / math.radians(1.5), 0.0, 1.0)
+    blend_mask(bot_trim, np.array([0.025, 0.026, 0.030], np.float32), r=0.72, mt=0.0)
+
+    # 5. Subtle brow racing accent bar just above the eyeport
+    brow = np.clip((math.radians(48) - aaz) / math.radians(4.0), 0.0, 1.0) * \
+           np.clip((el - math.radians(26)) / math.radians(1.0), 0.0, 1.0) * \
+           np.clip((math.radians(33) - el) / math.radians(1.0), 0.0, 1.0)
+    blend_mask(brow, c_acc, r=0.11, mt=0.35)
+
+    ao = np.ones((h, w), np.float32)
+    orm = np.stack([ao, rough, metal], axis=-1)
+    return new_image('rider_helm_base', img), new_image('rider_helm_orm', orm, False)
+
+
+def pbr_metal(name, colour, roughness=0.30, metallic=1.0, style='cast', n=512, seed=23):
+    """fine satin cast aluminium or ultra-fine brushed stainless/alloy"""
+    if style == 'brushed':
+        streak = tile_noise(n, n, 32, 320, seed) * 0.65 + tile_noise(n, n, 64, 420, seed + 1) * 0.35
+        hm = streak * 0.000022
+        var = 0.965 + 0.07 * streak
+        rv = roughness + (streak - 0.5) * 0.055
+    else:
+        grain = tile_noise(n, n, 180, 180, seed) * 0.65 + tile_noise(n, n, 360, 360, seed + 1) * 0.35
+        macro = tile_noise(n, n, 24, 24, seed + 2)
+        hm = (grain * 0.75 + macro * 0.25) * 0.000045
+        var = 0.94 + 0.10 * (grain * 0.5 + macro * 0.5)
+        rv = roughness + (0.5 - grain) * 0.08
+    nrm = normal_from_height(hm, 0.12 / n, 0.12 / n)
+    c = np.array(srgb_f(colour), np.float32)
+    base = np.clip(c[None, None, :] * var[..., None], 0.01, 1.0)
+    ao = np.clip(0.95 + 0.05 * (hm / max(1e-6, hm.max())), 0.85, 1.0)
+    orm = np.stack([ao, np.clip(rv, 0.05, 0.95), np.full_like(rv, metallic)], axis=-1)
+    return new_image(f'{name}_base', base), new_image(f'{name}_orm', orm, False), new_image(f'{name}_nrm', nrm, False)
+
+
+def pbr_radiator(n=512):
+    """aluminium radiator fin core: fine horizontal louver fins + vertical coolant tubes"""
+    v, u = np.mgrid[0:n, 0:n].astype(np.float32) / n
+    tubes = np.clip((np.abs(((u * 14.0) % 1.0) - 0.5) - 0.36) / 0.05, 0.0, 1.0)
+    fins = 0.5 + 0.5 * np.sin(v * np.pi * 160.0)
+    hm = (tubes * 0.8 + (1.0 - tubes) * fins * 0.45) * 0.0012
+    nrm = normal_from_height(hm, 0.18 / n, 0.18 / n)
+    val = 0.09 + 0.16 * tubes + 0.09 * (1.0 - tubes) * fins
+    base = np.stack([val * 0.96, val * 0.98, val * 1.02], axis=-1)
+    ao = np.clip(0.32 + 0.68 * (tubes * 0.9 + (1.0 - tubes) * fins * 0.65), 0.25, 1.0)
+    rough = np.clip(0.52 - 0.15 * tubes, 0.25, 0.85)
+    metal = np.full_like(rough, 0.85)
+    orm = np.stack([ao, rough, metal], axis=-1)
+    return new_image('bike_rad_base', base), new_image('bike_rad_orm', orm, False), new_image('bike_rad_nrm', nrm, False)
+
+
+def pbr_mesh(n=512):
+    """dark honeycomb intake grille mesh (base, orm, normal)"""
+    v, u = np.mgrid[0:n, 0:n].astype(np.float32) / n
+    sx, sy = 22.0, 22.0 * 0.866
+    gx = (u * sx) % 1.0 - 0.5
+    gy = (v * sy) % 1.0 - 0.5
+    gx2 = ((u * sx + 0.5) % 1.0) - 0.5
+    gy2 = ((v * sy + 0.5) % 1.0) - 0.5
+    d1 = np.maximum(np.abs(gx), np.abs(gx) * 0.5 + np.abs(gy) * 0.866)
+    d2 = np.maximum(np.abs(gx2), np.abs(gx2) * 0.5 + np.abs(gy2) * 0.866)
+    d = np.minimum(d1, d2)
+    wire = np.clip((d - 0.34) / 0.06, 0.0, 1.0)
+    hm = wire * 0.0018
+    nrm = normal_from_height(hm, 0.08 / n, 0.08 / n)
+    val = 0.025 + 0.17 * wire
+    base = np.stack([val, val, val * 1.03], axis=-1)
+    ao = np.clip(0.18 + 0.82 * wire, 0.18, 1.0)
+    rough = np.clip(0.65 - 0.30 * wire, 0.28, 0.85)
+    metal = np.clip(0.1 + 0.75 * wire, 0.0, 0.9)
+    orm = np.stack([ao, rough, metal], axis=-1)
+    return new_image('bike_mesh_base', base), new_image('bike_mesh_orm', orm, False), new_image('bike_mesh_nrm', nrm, False)
+
+
+def pbr_sport_tyre(w=1024, h=512, seed=31):
+    """motorcycle sport tyre PBR set: v=0..0.22 left sidewall, 0.22..0.78 curved tread crown, 0.78..1.0 right sidewall"""
+    V, U = np.mgrid[0:h, 0:w].astype(np.float32)
+    U = (U + 0.5) / w
+    V = (V + 0.5) / h
+    in_tread = (V > 0.22) & (V < 0.78)
+    t = np.clip((V - 0.22) / 0.56, 0.0, 1.0) - 0.5     # -0.5 left shoulder .. +0.5 right shoulder
+    at = np.abs(t)
+    hm = np.zeros((h, w), np.float32)
+    # swept sport-tyre water grooves (alternating long & short swept slashes off the centre line)
+    cut = np.zeros((h, w), np.float32)
+    for k, (u_off, t0, t1, slant, gw) in enumerate((
+            (0.00, 0.04, 0.42, 0.36, 0.024),
+            (0.50, 0.04, 0.42, 0.36, 0.024),
+            (0.25, 0.14, 0.44, 0.26, 0.018),
+            (0.75, 0.14, 0.44, 0.26, 0.018))):
+        sgn = 1.0 if k % 2 == 0 else -1.0
+        st = t * sgn
+        ph = (U * 6.0 + u_off - st * slant * 3.0) % 1.0
+        d = np.minimum(ph, 1.0 - ph)
+        in_span = in_tread & (st > t0) & (st < t1)
+        taper = np.clip(np.minimum((st - t0) / 0.04, (t1 - st) / 0.04), 0.0, 1.0)
+        g = np.clip((gw * taper - d) / 0.006, 0.0, 1.0) * in_span
+        cut = np.maximum(cut, g * 0.0045)
+    hm -= cut
+    # sidewall mould ribs, bead lip & radial serrations
+    for v0, wd, hh in ((0.03, 0.008, 0.0006), (0.06, 0.006, 0.0005), (0.18, 0.007, 0.0005), (0.205, 0.005, 0.0004)):
+        for vv in (v0, 1.0 - v0):
+            hm += np.clip((wd - np.abs(V - vv)) / 0.003, 0.0, 1.0) * hh
+    ser = (((U * 180.0) % 1.0) < 0.5) & (((V > 0.14) & (V < 0.175)) | ((V > 0.825) & (V < 0.86)))
+    hm += ser.astype(np.float32) * 0.00025
+    grain = tile_noise(h, w, 160, 80, seed)
+    hm += grain * 0.00012
+    nrm = normal_from_height(hm, 0.32 / w, 0.26 / h, wrap_u=True, wrap_v=False)
+    # colour: darker clean sidewalls, slightly scrubbed greyer centre tread, dusty groove bottoms
+    dust = tile_noise(h, w, 16, 8, seed + 1)
+    base = np.empty((h, w, 3), np.float32)
+    base[:] = srgb_f('#161618')
+    scrub = in_tread.astype(np.float32) * np.clip(1.0 - (at / 0.44) ** 2, 0.0, 1.0) * (1.0 - np.clip(cut / 0.002, 0.0, 1.0))
+    base += (scrub * 0.038 + grain * 0.008)[..., None]
+    low = np.clip(cut / 0.004, 0.0, 1.0)
+    base = base * (1.0 - 0.55 * low[..., None]) + np.array(srgb_f('#2c2722'), np.float32) * (low * 0.22)[..., None]
+    rough = np.where(in_tread, 0.84 + 0.08 * scrub, 0.72 + 0.06 * dust).astype(np.float32)
+    rough = np.clip(rough + low * 0.12, 0.55, 0.98)
+    ao = np.clip(1.0 - 0.65 * low, 0.30, 1.0)
+    orm = np.stack([ao, rough, np.zeros_like(rough)], axis=-1)
+    return new_image('bike_tyre_base', base), new_image('bike_tyre_orm', orm, False), new_image('bike_tyre_nrm', nrm, False)
+
+
+def add_common_pbr(m):
+    """add shared realistic PBR textures & rider materials to a bike's Materials registry"""
+    cb, co, cn = pbr_carbon()
+    m.add('carbon', '#18191c', metallic=0.15, roughness=0.18, coat=1.0, coat_rough=0.04, image=cb, orm=co, normal=cn, normal_strength=0.28)
+    tb, to, tn = pbr_sport_tyre()
+    m.add('tire', '#161618', metallic=0.0, roughness=0.85, image=tb, orm=to, normal=tn, normal_strength=1.0)
+    rb, ro, rn = pbr_radiator()
+    m.add('radiator', '#232426', metallic=0.85, roughness=0.5, image=rb, orm=ro, normal=rn, normal_strength=0.9)
+    mb, mo, mn = pbr_mesh()
+    m.add('mesh', '#1a1b1e', metallic=0.5, roughness=0.5, image=mb, orm=mo, normal=mn, normal_strength=0.9)
+    sb, so, sn = pbr_leather('seat_leather', '#141416', perforated=False, seed=41)
+    m.add('seat', '#141416', roughness=0.62, image=sb, orm=so, normal=sn, normal_strength=0.38)
+    gb, go, gn = pbr_leather('grip_rubber', '#121214', perforated=True, seed=43)
+    m.add('grip', '#121214', roughness=0.82, image=gb, orm=go, normal=gn, normal_strength=0.55)
+    m.add('rider_carbon', '#16171a', metallic=0.15, roughness=0.20, coat=0.9, image=cb, orm=co, normal=cn, normal_strength=0.25)
+    m.add('rider_titanium', '#787e88', metallic=0.95, roughness=0.28)
+    stb, sto, stn = pbr_leather('r_stretch', '#121317', perforated=False, seed=47, matte=True)
+    m.add('rider_stretch', '#121317', roughness=0.84, image=stb, orm=sto, normal=stn, normal_strength=0.45)
+    m.add('rider_glove', '#141518', roughness=0.66, image=sb, orm=so, normal=sn, normal_strength=0.38)
+    m.add('rider_boot', '#16171b', roughness=0.48, coat=0.25, image=sb, orm=so, normal=sn, normal_strength=0.32)
+    m.add('rider_slider', '#26282e', roughness=0.44, coat=0.18)
+    m.add('visor', '#070b14', metallic=0.48, roughness=0.025, coat=1.0, coat_rough=0.018, vertex_ao=False)
+    m.add('visor_trim', '#0e0f12', roughness=0.72)
+    m.add('shock_spring', '#d8a418', metallic=0.25, roughness=0.22, coat=0.8)
+    m.add('shock_body', '#b8943a', metallic=1.0, roughness=0.22)
+    m.add('brake_line', '#7e8288', metallic=0.9, roughness=0.35)
+    m.add('brake_pad', '#1d1c1b', roughness=0.9)
+    m.add('fluid', '#d8c474', roughness=0.18, coat=0.6)
+    m.add('reflector_red', '#b81016', metallic=0.25, roughness=0.15, coat=0.9)
+    m.add('kill_red', '#cc1818', roughness=0.35)
+
+
+def set_rider_pbr(m, suit='#191b20', trim='#d8d8d4', helmet='#e8e8e5', helmet2='#262a34'):
+    """replace rider suit/trim/helmet materials with matte-satin grained/perforated cowhide + UV MotoGP helmet"""
+    b1, o1, n1 = pbr_leather('r_suit', suit, perforated=False, seed=51)
+    b2, o2, n2 = pbr_leather('r_perf', suit, perforated=True, seed=53)
+    b3, o3, n3 = pbr_leather('r_trim', trim, perforated=False, seed=55)
+    hb, ho = pbr_helmet_livery(helmet, helmet2, '#14161c')
+    m.add('rider_suit', suit, roughness=0.66, image=b1, orm=o1, normal=n1, normal_strength=0.42)
+    m.add('rider_perf', suit, roughness=0.70, image=b2, orm=o2, normal=n2, normal_strength=0.58)
+    m.add('rider_trim', trim, roughness=0.62, image=b3, orm=o3, normal=n3, normal_strength=0.36)
+    m.add('rider_helmet', helmet, metallic=0.20, roughness=0.09, coat=1.0, coat_rough=0.025, image=hb, orm=ho)
+    m.add('rider_helmet2', helmet2, metallic=0.35, roughness=0.12, coat=1.0, coat_rough=0.03)
 
 
 # ---------------------------------------------------------------- mesh parts
@@ -821,3 +1221,245 @@ def lamp_report(root):
         res[k] = ([round((a + b) / 2, 3) for a, b in zip(lo, hi)], [round(b - a, 3) for a, b in zip(lo, hi)])
         print('LAMP', k, 'centre', res[k][0], 'size', res[k][1])
     return res
+
+
+# ---------------------------------------------------------------- auto-UV, live/AO split & sky-occlusion bake
+
+def auto_uv_box(obj, scale=5.0):
+    """assign box-projected UVs (metres × scale) to any face whose UVs are all still (0, 0)"""
+    me = obj.data
+    if not me.uv_layers:
+        me.uv_layers.new(name='UVMap')
+    uv = me.uv_layers.active.data
+    M = obj.matrix_world
+    R = M.to_3x3()
+    for poly in me.polygons:
+        has_uv = False
+        for li in poly.loop_indices:
+            u, v = uv[li].uv
+            if abs(u) > 1e-6 or abs(v) > 1e-6:
+                has_uv = True
+                break
+        if has_uv:
+            continue
+        n = (R @ poly.normal).normalized()
+        ax, ay, az = abs(n.x), abs(n.y), abs(n.z)
+        for li in poly.loop_indices:
+            co = M @ me.vertices[me.loops[li].vertex_index].co
+            if ax >= ay and ax >= az:
+                uv[li].uv = (co.y * scale, co.z * scale)
+            elif ay >= ax and ay >= az:
+                uv[li].uv = (co.x * scale, co.z * scale)
+            else:
+                uv[li].uv = (co.x * scale, co.y * scale)
+
+
+def _hemisphere(n):
+    out = []
+    g = (1 + 5 ** 0.5) / 2
+    for i in range(n):
+        r = math.sqrt((i + 0.5) / n)
+        a = 2 * math.pi * i / g
+        out.append(Vector((r * math.cos(a), r * math.sin(a), math.sqrt(max(0.0, 1 - r * r)))))
+    return out
+
+
+def _occluders(objects, skip=('glass', 'visor'), ground=None):
+    verts, polys = [], []
+    for o in objects:
+        me = o.data
+        names = [m.name if m else '' for m in me.materials]
+        M = o.matrix_world
+        base = len(verts)
+        verts.extend(M @ v.co for v in me.vertices)
+        for p in me.polygons:
+            if p.material_index < len(names) and names[p.material_index] in skip:
+                continue
+            polys.append([base + i for i in p.vertices])
+    if ground is not None:
+        base = len(verts)
+        verts.extend(Vector(c) for c in ((-12, -12, ground), (12, -12, ground), (12, 12, ground), (-12, 12, ground)))
+        polys.append([base, base + 1, base + 2, base + 3])
+    return BVHTree.FromPolygons(verts, polys, all_triangles=False)
+
+
+def _ancestors(o):
+    out = []
+    p = o.parent
+    while p is not None:
+        out.append(p)
+        p = p.parent
+    return out
+
+
+def _wheel_root(o):
+    for a in [o] + _ancestors(o):
+        if a.name in ('wheel_f', 'wheel_r', 'spin_f', 'spin_r'):
+            return a.parent if a.name.startswith('spin_') and a.parent else a
+    return None
+
+
+def _uses_vertex_ao(mat):
+    if mat is None or not mat.use_nodes:
+        return False
+    return any(n.type == 'VERTEX_COLOR' for n in mat.node_tree.nodes)
+
+
+def _prune_materials(me):
+    """drop unused material slots while preserving every polygon's material assignment
+    (NOTE: me.materials.clear() resets polygon material_index to 0 in Blender, so remap AFTER clear!)"""
+    used = {p.material_index for p in me.polygons}
+    if len(used) < len(me.materials):
+        remap, kept = {}, []
+        for idx, mat in enumerate(me.materials):
+            if idx in used:
+                remap[idx] = len(kept)
+                kept.append(mat)
+        new_idx = [remap[p.material_index] for p in me.polygons]
+        me.materials.clear()
+        for mat in kept:
+            me.materials.append(mat)
+        me.polygons.foreach_set('material_index', new_idx)
+
+
+def _split_live_materials(root):
+    """ensure no mesh mixes non-AO materials (LIVE_MATERIALS, visor, emissives) with AO-baked materials,
+    so non-AO primitives never receive an unused COLOR_0 vertex attribute and AO meshes get clean AO"""
+    bpy.context.view_layer.update()
+    for o in [x for x in root.children_recursive if x.type == 'MESH']:
+        me = o.data
+        mats = list(me.materials)
+        is_no_ao = [not _uses_vertex_ao(m) for m in mats]
+        has_no_ao = any(is_no_ao)
+        has_ao = any(not flag for flag in is_no_ao)
+        if not (has_no_ao and has_ao):
+            _prune_materials(me)
+            continue
+        no_ao_bm = bmesh.new()
+        ao_bm = bmesh.new()
+        src = bmesh.new()
+        src.from_mesh(me)
+        suv = src.loops.layers.uv.active
+        for dst, want_no_ao in ((no_ao_bm, True), (ao_bm, False)):
+            duv = dst.loops.layers.uv.new('UVMap')
+            vmap = {}
+            for f in src.faces:
+                flag = is_no_ao[f.material_index] if f.material_index < len(is_no_ao) else True
+                if flag != want_no_ao:
+                    continue
+                vs = []
+                for v in f.verts:
+                    if v not in vmap:
+                        vmap[v] = dst.verts.new(v.co)
+                    vs.append(vmap[v])
+                try:
+                    nf = dst.faces.new(vs)
+                except ValueError:
+                    continue
+                nf.material_index = f.material_index
+                nf.smooth = f.smooth
+                if suv is not None:
+                    for l0, l1 in zip(f.loops, nf.loops):
+                        l1[duv].uv = l0[suv].uv
+            for e in src.edges:
+                if not e.smooth and e.verts[0] in vmap and e.verts[1] in vmap:
+                    ne = dst.edges.get((vmap[e.verts[0]], vmap[e.verts[1]]))
+                    if ne is not None:
+                        ne.smooth = False
+        src.free()
+        if len(ao_bm.faces) == 0 or len(no_ao_bm.faces) == 0:
+            no_ao_bm.free()
+            ao_bm.free()
+            _prune_materials(me)
+            continue
+        # keep primary faces on `o`; for `rider`, keep AO suit on `rider` and parent visor under `rider`
+        if o.name == 'rider':
+            ao_bm.to_mesh(me)
+            ao_bm.free()
+            me.update()
+            me2 = bpy.data.meshes.new(o.name + '_visor')
+            no_ao_bm.to_mesh(me2)
+            no_ao_bm.free()
+            for mat in mats:
+                me2.materials.append(mat)
+            o2 = bpy.data.objects.new(o.name + '_visor', me2)
+            bpy.context.scene.collection.objects.link(o2)
+            o2.parent = o
+        else:
+            no_ao_bm.to_mesh(me)
+            no_ao_bm.free()
+            me.update()
+            me2 = bpy.data.meshes.new(o.name + '_det')
+            ao_bm.to_mesh(me2)
+            ao_bm.free()
+            for mat in mats:
+                me2.materials.append(mat)
+            o2 = bpy.data.objects.new(o.name + '_det', me2)
+            bpy.context.scene.collection.objects.link(o2)
+            o2.parent = o.parent
+            o2.matrix_parent_inverse = o.matrix_parent_inverse.copy()
+            o2.matrix_basis = o.matrix_basis.copy()
+        _prune_materials(me)
+        _prune_materials(me2)
+    bpy.context.view_layer.update()
+
+
+def finalize_bike(root, rays=20, reach=0.45, floor=0.28, power=0.82):
+    """split non-AO vs AO meshes, assign clean box UVs where missing, and bake ray-traced sky-occlusion AO
+    into vertex colour `Col` on every mesh whose materials read `Col`"""
+    _split_live_materials(root)
+    meshes = [o for o in root.children_recursive if o.type == 'MESH']
+    for o in meshes:
+        auto_uv_box(o, scale=5.0)
+    # exclude thin inner fairing backings from occluders so outer panels never self-occlude dark
+    occ_meshes = [o for o in meshes if not o.name.endswith('_inner')]
+    everything = _occluders(occ_meshes, ground=0.0)
+    wheels_bvh = {}
+    dirs = _hemisphere(rays)
+    for o in meshes:
+        mats_o = [m for m in o.data.materials if m is not None]
+        if not mats_o or not all(_uses_vertex_ao(m) for m in mats_o):
+            continue
+        wr = _wheel_root(o)
+        if wr is not None:
+            far, low = 0.28, 0.30
+            if wr.name not in wheels_bvh:
+                wheels_bvh[wr.name] = _occluders([m for m in meshes if m is wr or wr in _ancestors(m)])
+            bvh = wheels_bvh[wr.name]
+        else:
+            far, low = reach, floor
+            bvh = everything
+        me = o.data
+        M = o.matrix_world
+        R = M.to_3x3()
+        cols = np.ones((len(me.loops), 4), np.float32)
+        cache = {}
+        normals = me.corner_normals
+        for li, loop in enumerate(me.loops):
+            nrm = normals[li].vector
+            key = (loop.vertex_index, round(nrm.x, 2), round(nrm.y, 2), round(nrm.z, 2))
+            c = cache.get(key)
+            if c is None:
+                n = (R @ nrm).normalized()
+                c = 0.0
+                for side in (1.0, -1.0):
+                    m_ = n * side
+                    p = M @ me.vertices[loop.vertex_index].co + m_ * 0.005
+                    t = m_.orthogonal().normalized()
+                    b = m_.cross(t)
+                    hit = 0.0
+                    for d in dirs:
+                        w_ = t * d.x + b * d.y + m_ * d.z
+                        loc, _, _, dist = bvh.ray_cast(p, w_, far)
+                        if loc is not None:
+                            hit += 1.0 - 0.6 * dist / far
+                    c = max(c, max(0.0, 1.0 - hit / rays))
+                    if c > 0.15:
+                        break
+                c = cache[key] = low + (1.0 - low) * (c ** power)
+            cols[li, :3] = c
+        attr = me.color_attributes.get('Col') or me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
+        attr.data.foreach_set('color', cols.ravel())
+        me.color_attributes.active_color = attr
+        me.color_attributes.render_color_index = me.color_attributes.find('Col')
+        me.update()

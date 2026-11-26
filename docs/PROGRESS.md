@@ -2788,6 +2788,34 @@ Two player-reported bugs fixed:
     `verified-cars-step-19.jpg` Su-47 and `verified-tank-pause.jpg`); `gpu-errors.cjs` 0 errors; `tank-check.cjs`
     (`TANK=type10`) 0 errors, 0 failed steps (`{"locked":false,"paused":true,"gunHidden":true}`).
 
+## v2.9.0 (2026-11-26): Full-realism vehicle remodel Phase 1 — Motorcycles (NSR250R SE / Ninja H2 / GSX1300R Hayabusa + MotoGP rider)
+
+First category of the owner-requested ultra-realism remodel across all 27 vehicles (PC high-quality priority):
+- **Shared bike kit & PBR (`tools/blender/bikes/{bike_kit,bike_parts,bike_textures,rider}.py`, `blender-models.cjs`)**:
+  - Raised `bikes.textureSize` to `2048` px; added procedural PBR maps (3K twill carbon, matte-satin & perforated cowhide
+    leather, matte Kevlar stretch, sport tyre tread/sidewall, cast & brushed alloys, radiator fins, grille mesh) and
+    ray-traced sky-occlusion vertex AO (`Col`) split cleanly away from `LIVE_MATERIALS` / `visor` / emissives so live
+    swapped materials never carry `COLOR_0`.
+  - Upgraded mechanical geometry: 64-seg UV-mapped sport tyres, sculpted spoked rims + valve stems + axle nuts, 72-seg
+    drilled floating discs with 3D hollow bobbins & bolts, 4-pot/6-pot/radial calipers + braided lines, 3D roller-link
+    drive chains + toothed sprockets, helical coiled rear shocks with piggyback reservoirs, race clip-on controls & fluid
+    reservoirs, knurled rear-set pegs + pedals, fairing fastener bolts, aerodynamic mirrors, UV-mapped 2048 px gauges
+    (`dash.png`), discs (`disc.png` + `disc_nrm.png`), lamps and fictional `朧` licence plates (`plate.png`).
+  - Renamed fixed factory livery panels from `accent` to `livery_red` / `livery_green` / `livery_silver` so runtime
+    `LIVE_MATERIALS` (`bikes.ts` `accent: '#16181c'`) no longer overwrites NSR250R tricolour red stripes/fender,
+    Hayabusa Sonic Silver panels or Ninja H2 green stripes to black.
+  - Re-sculpted the MotoGP rider (`rider.py`): natural tucked riding posture, matte-satin cowhide PBR with real 3D ribbed
+    accordion leather flex bellows (lumbar back, rear shoulders, elbows, knees, boot instep & Achilles), sculpted aero
+    speed hump with flush vent louvers, dual-layer carbon + brushed titanium shoulder/elbow sliders, ergonomic teardrop
+    knee pucks on velcro backing, multi-layer race boots (shin armour, calf strap, titanium ankle pivot & toe slider),
+    articulated gauntlet gloves, and a 64×36 equirectangular UV-mapped full-face racing helmet (smooth livery with zero
+    polygon stair-stepping, 3D eyeport rubber seal, wrap-around glossy dark iridium visor, lock tab, temple ratchet plates,
+    tear-off posts & chin/brow/crown/rear vents).
+- **GLB stats**: `nsr250r.glb` 129,487 tris (2.70 MB), `ninjah2.glb` 128,864 tris (2.9 MB), `hayabusa.glb` 133,484 tris (2.76 MB).
+  Thumbnails regenerated (`public/img/vehicles/{nsr250r,ninjah2,hayabusa}.webp`).
+- **Verified**: `tsc -b`, `vitest` 318/318 passed (35 files), `npm run build`, WebGPU + WebGL2 `paint-drawn.cjs` (0 errors)
+  & `gpu-errors.cjs` ×3 (0 errors), visual inspection of dawn/night + race screenshots.
+
 
 
 

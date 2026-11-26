@@ -396,13 +396,19 @@ model used before (CK / xcellf, CC BY 4.0) was removed. 2026-11-18: the back und
 nota, tergites, wing roots), the hind wings' venation, bristles on cerci, tarsi and the supra-anal plate; all from
 numbers and painted by the script, no outside mesh, texture or image.
 
-### Motorcycle models (own, Blender; 2026-11-10)
-Honda NSR250R (MC21), Kawasaki Ninja H2 and Suzuki GSX1300R 隼 (first generation), each with its rider:
-`frontend/tools/blender/bikes/<id>.py` + shared `bike_parts.py` / `bike_logos.py` / `bike_textures.py` (lamp lenses and
-disc rings drawn by the script, no photo pixels) → `node tools/blender-models.cjs bikes` →
-`frontend/public/models/bikes/<id>.glb` (contract in `render/BikeModel.ts`). Fitted to Wikimedia Commons photos, used
-for measuring only; the photos' credits are in `tools/blender/bikes/fitdata/<id>/photos.json`, the fit tools in
-`fitdata/tools/`. The makers' logos and the Hayabusa kanji are our own block shapes (owner's choice on logos).
+### Motorcycle models (own, Blender; 2026-11-10, rebuilt 2026-11-26)
+Honda NSR250R (MC21), Kawasaki Ninja H2 and Suzuki GSX1300R 隼 (first generation), each with its MotoGP-detail rider:
+`frontend/tools/blender/bikes/<id>.py` + shared `bike_kit.py` / `bike_parts.py` / `bike_logos.py` / `bike_textures.py` /
+`rider.py` (lamp lenses, drilled discs + normal maps, gauges and fictional `朧` licence plates drawn by the script, no
+photo pixels) → `node tools/blender-models.cjs bikes` (2048 px WebP + meshopt) → `frontend/public/models/bikes/<id>.glb`
+(contract in `render/BikeModel.ts`). Rebuilt 2026-11-26 for PC ultra-detail: `nsr250r.glb` (129 k tris, 2.70 MB),
+`ninjah2.glb` (129 k tris, 2.9 MB), `hayabusa.glb` (133 k tris, 2.76 MB) with procedural PBR maps (3K carbon, matte-satin
+& perforated cowhide leather, sport tyre tread, cast/brushed alloy, radiator/mesh), ray-traced sky-occlusion vertex AO
+on non-live parts, fixed factory liveries (`livery_red` / `livery_green` / `livery_silver`), 3D roller chains, toothed
+sprockets, coiled shocks, multi-piston calipers, braided lines, fairing fasteners and a sculpted 64×36 UV-mapped helmet
++ 3D ribbed accordion leather MotoGP rider. Fitted to Wikimedia Commons photos, used for measuring only; the photos'
+credits are in `tools/blender/bikes/fitdata/<id>/photos.json`, the fit tools in `fitdata/tools/`. The makers' logos and
+the Hayabusa kanji are our own block shapes (owner's choice on logos).
 
 ### Music: Suno Pro (batch 3)
 All music was remade by the owner with Suno (Pro plan, which grants commercial use of songs made while subscribed)

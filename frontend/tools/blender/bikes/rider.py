@@ -1,15 +1,18 @@
 """
-The rider for the motorcycles of TOUGE NOCTURNE: a generic adult (about 1.75 m) in one-piece leathers with a speed hump,
-gloves, boots and a full-face helmet with a dark visor. Our own design (no brand, nobody's likeness).
-
-Parametric: `build(part, pose)` puts the rider into a Part, posed by the bike's contact points (game frame, metres):
-  pose = {'hip': (0, y, z)            the H-point: hip joints' midpoint, just above the seat,
-          'grips': ((x, y, z), ...)   left, right grip centres,
-          'pegs': ((x, y, z), ...)    left, right footpeg tips (the ball of the boot rests on them),
-          'reach': 0.46               shoulder-to-grip distance wanted (elbows bent),
-          'head_up': 0.0              extra head lift (rad), 'look': 0.0 helmet pitch (rad, + = chin down),
-          'knee_out': 0.05            how far the knees sit outside the tank line}
-Materials: rider_suit, rider_trim (panels), rider_glove, rider_boot, rider_helmet, rider_helmet2, visor, rider_slider.
+MotoGP-grade sculpted motorcycle racer for TOUGE NOCTURNE:
+- Natural athletic riding tuck with realistic anatomical proportions (~1.74 m)
+- Matte-satin cowhide one-piece racing leathers with perforated chest/thigh ventilation panels, real 3D ribbed
+  leather accordion stretch bellows (lumbar back, rear shoulders, elbows, knees, boot instep & Achilles), central
+  zipper track + YKK slider + collar throat snap, sculpted MotoGP aerodynamic speed hump with recessed vent louvers,
+  and flush dual-layer carbon + brushed titanium shoulder & elbow sliders + ergonomic teardrop knee pucks
+- Detailed gauntlet racing gloves with dual velcro straps, carbon knuckle shell, finger armour & articulated curled
+  fingers gripping the bars
+- Multi-layer MotoGP racing boots with TPU shin guard, calf ratchet strap, ribbed flex zones, moulded heel counter,
+  articulated ankle torsion brace with titanium pivot bolt, lugged sole & bolted titanium toe slider
+- 64x36 equirectangular UV-mapped MotoGP full-face helmet (razor-sharp graphic livery, zero polygon stair-stepping),
+  sculpted chin/brow/crown vents, flush twin-channel rear crown diffuser, dark balaclava neck gaiter, 3D rubber
+  eyeport perimeter seal, wrap-around glossy dark iridium-smoke visor, visor lock tab, temple ratchet plates &
+  metallic tear-off posts.
 """
 import math
 
@@ -17,23 +20,22 @@ import numpy as np
 
 import bike_kit as K
 
-# body measures (m)
-SPINE = 0.53        # hip joints' midpoint → shoulder joints' midpoint
-HIP_W = 0.095       # half the distance between the hip joints
-SHO_W = 0.185       # half the distance between the shoulder joints
-UPPER_ARM = 0.30
-FOREARM = 0.27      # elbow → grip centre (wrist + half a fist)
-THIGH = 0.45
-SHIN = 0.45
-NECK = 0.055
+# realistic adult MotoGP rider proportions (~1.74 m)
+SPINE = 0.505
+HIP_W = 0.088
+SHO_W = 0.172
+UPPER_ARM = 0.292
+FOREARM = 0.265
+THIGH = 0.435
+SHIN = 0.432
+NECK = 0.050
 
 
 def ik2(a, t, l1, l2, pole):
-    """the middle joint of a two-bone chain from a to t, bending towards pole (a direction)"""
     a, t = np.array(a, float), np.array(t, float)
     d = t - a
-    L = np.linalg.norm(d)
-    L = min(L, (l1 + l2) * 0.995)
+    L = float(np.linalg.norm(d))
+    L = min(L, (l1 + l2) * 0.992)
     u = K.unit(d)
     t = a + u * L
     x = (l1 * l1 - l2 * l2 + L * L) / (2 * L)
@@ -43,47 +45,144 @@ def ik2(a, t, l1, l2, pole):
     return a + u * x + p * h, t
 
 
-def sphere(part, mat, c, r, seg=12, rings=8, scale=(1, 1, 1)):
+def _anatomical_chain(part, pts, radii_x, radii_y, mat, seg=24, mats=None, cap0=True, cap1=True,
+                      rib_span=None, rib_dir=(0, 1, 0), rib_count=5, rib_amp=0.0045):
+    """continuous multi-station elliptical loft along a smooth Catmull-Rom path with optional 3D leather accordion
+    ribs or subtle anatomical muscle cross-section shaping"""
+    path = K.catmull(pts, max(22, (len(pts) - 1) * 7))
+    P, T, N, Bn = K.frame_along(path)
+    m = len(P)
+    fx = K.Pchip([(i / (len(radii_x) - 1), v) for i, v in enumerate(radii_x)])
+    fy = K.Pchip([(i / (len(radii_y) - 1), v) for i, v in enumerate(radii_y)])
+    rd = K.unit(rib_dir)
+    rings = []
+    for i in range(m):
+        s = i / (m - 1)
+        rx, ry = fx(s), fy(s)
+        ring = []
+        for k in range(seg):
+            a = 2 * math.pi * k / seg
+            d_vec = Bn[i] * math.cos(a) * rx + N[i] * math.sin(a) * ry
+            if rib_span is not None and rib_span[0] <= s <= rib_span[1]:
+                u_n = K.unit(d_vec)
+                align = max(0.0, float(u_n @ rd))
+                if align > 0.25:
+                    u_s = (s - rib_span[0]) / max(1e-6, rib_span[1] - rib_span[0])
+                    env = math.sin(math.pi * u_s) ** 0.65 * K.smoothstep(0.25, 0.72, align)
+                    pleat = 0.5 + 0.5 * math.sin(u_s * rib_count * 2.0 * math.pi)
+                    d_vec = d_vec + u_n * (rib_amp * env * pleat)
+            ring.append(tuple(P[i] + d_vec))
+        rings.append(ring)
+    return part.loft(rings, mat, closed=True, cap0=cap0, cap1=cap1, smooth=True, mats=mats)
+
+
+def _accordion_patch(part, centre, axis_rib, axis_w, out_n, length, width, ribs=6, depth=0.0048, curve_w=0.012,
+                     mat='rider_stretch'):
+    """real 3D sculpted leather accordion flex bellows curving flush over a joint (lumbar, shoulder, knee, elbow, boot)"""
+    c = np.array(centre, float)
+    ar = K.unit(axis_rib)
+    aw = K.unit(axis_w - ar * float(np.array(axis_w) @ ar))
+    on = K.unit(out_n)
+    if float(np.cross(aw, ar) @ on) < 0:
+        aw = -aw
+    nu = ribs * 4 + 1
+    nv = 9
     rows = []
-    for j in range(rings + 1):
-        th = math.pi * j / rings
+    for iu in range(nu):
+        u = iu / (nu - 1)
+        su = (u - 0.5) * length
+        # smooth rounded rib pleat profile + tapered start/end into suit leather
+        env_u = K.smoothstep(0.0, 0.12, u) * (1.0 - K.smoothstep(0.88, 1.0, u))
+        pleat = 0.5 - 0.5 * math.cos(u * ribs * 2.0 * math.pi)
         row = []
-        for i in range(seg):
-            ph = 2 * math.pi * i / seg
-            row.append((c[0] + r * scale[0] * math.sin(th) * math.cos(ph), c[1] - r * scale[1] * math.cos(th),
-                        c[2] + r * scale[2] * math.sin(th) * math.sin(ph)))
+        for iv in range(nv):
+            v = iv / (nv - 1)
+            sv = (v - 0.5) * width
+            env_v = math.sin(math.pi * v) ** 0.55
+            arch = -curve_w * ((2.0 * v - 1.0) ** 2)
+            lift = (0.0015 + depth * pleat) * env_u * env_v
+            pt = c + ar * su + aw * sv + on * (arch + lift)
+            row.append(tuple(pt))
         rows.append(row)
-    part.loft(rows, mat, closed=True, flip=True)
+    faces, _ = part.grid(rows, mat, smooth=True)
+    # orient outward along +on
+    acc = sum(np.array(K.G(fc.normal)) @ on for fc in faces)
+    if acc < 0:
+        for fc in faces:
+            fc.normal_flip()
+    return faces
 
 
-def limb(part, a, b, ra, rb, mat, seg=12, n=5, mats=None, bulge=0.0, ref=None):
-    """a tapered tube from a to b (radii ra → rb), with a little muscle bulge in the middle"""
-    a, b = np.array(a, float), np.array(b, float)
-    path, rad = [], []
-    for k in range(n):
-        s = k / (n - 1)
-        path.append(a + (b - a) * s)
-        rad.append(K.lerp(ra, rb, s) * (1 + bulge * math.sin(math.pi * s)))
-    part.tube(path, rad, mat, seg=seg, cap0=False, cap1=False, twist_ref=ref, mats=mats)
+def _curved_armour_pad(part, centre, axis_l, axis_w, out_n, length, width, thick, curve_l=0.014, curve_w=0.016,
+                       mat='rider_carbon', seg=16):
+    """sleek flush double-curved MotoGP armour shell hugging the underlying muscle/joint surface"""
+    c = np.array(centre, float)
+    al = K.unit(axis_l)
+    on = K.unit(out_n - al * float(np.array(out_n) @ al))
+    aw = K.unit(np.cross(on, al))
+    if float(aw @ np.array(axis_w)) < 0:
+        aw = -aw
+        al = -al
+    # 5 stations along length, super-elliptical cross section with flat-curved underside
+    rings = []
+    for sl, rw, rh in ((-0.50, 0.24, 0.001), (-0.30, 0.45, 0.78), (0.0, 0.50, 1.00),
+                       (0.30, 0.44, 0.76), (0.50, 0.22, 0.001)):
+        dl = sl * length
+        drop_l = -curve_l * (2.0 * sl) ** 2
+        ring = []
+        for ki in range(seg):
+            a = 2 * math.pi * ki / seg
+            ca, sa = math.cos(a), math.sin(a)
+            dw = ca * rw * width
+            drop_w = -curve_w * (ca ** 2)
+            ho = (thick * rh * (sa ** 0.85)) if sa >= 0 else (-0.004 * abs(sa))
+            ring.append(tuple(c + al * dl + aw * dw + on * (drop_l + drop_w + ho)))
+        rings.append(ring)
+    faces = part.loft(rings, mat, closed=True, cap0=True, cap1=True, smooth=True)
+    acc = sum(np.array(K.G(fc.normal)) @ (np.array(K.G(fc.calc_center_median())) - c) for fc in faces)
+    if acc < 0:
+        for fc in faces:
+            fc.normal_flip()
+    return faces
 
 
 def torso(part, hip, sho, up_hint):
-    """the torso as a loft along a bowed spine from the seat to the neck, with the speed hump on the back"""
+    """anatomical MotoGP one-piece racing leather torso: pectoral plates, tapered waist, latissimus V-taper,
+    built-in deltoid shoulder flares, sculpted aero speed hump with recessed vent louvers, real 3D ribbed lumbar
+    accordion bellows, central zipper + collar velcro tab & waist kidney belt"""
     H, S = np.array(hip, float), np.array(sho, float)
     ax = K.unit(S - H)
-    back = K.unit(np.cross(np.array([1.0, 0, 0]), ax))        # perpendicular to the spine, towards the back/up
+    back = K.unit(np.cross(np.array([1.0, 0, 0]), ax))
     if back @ np.array(up_hint) < 0:
         back = -back
-    L = np.linalg.norm(S - H)
-    # spine control: bowed towards the back (a rounded crouch)
-    C = (H + S) / 2 + back * 0.045
-    # sections: s along the spine (0 = seat, 1 = neck base), half-width, half-depth (front, back), centre shift (back)
-    sec = [(-0.10, 0.155, 0.125, 0.110, -0.01), (0.0, 0.180, 0.130, 0.125, 0.0), (0.18, 0.165, 0.120, 0.105, 0.0),
-           (0.40, 0.160, 0.120, 0.110, 0.0), (0.62, 0.182, 0.130, 0.125, 0.0), (0.82, 0.212, 0.125, 0.120, 0.0),
-           (0.95, 0.218, 0.105, 0.110, -0.01), (1.04, 0.170, 0.080, 0.095, -0.015), (1.12, 0.080, 0.060, 0.080, -0.01)]
-    seg = 24
+    L = float(np.linalg.norm(S - H))
+    # pronounced athletic MotoGP crouch bow
+    C = (H + S) * 0.5 + back * 0.068
+    # dense longitudinal stations for crisp ribcage, waist, lumbar pleats, glutes & deltoid flare
+    sec = [
+        (-0.15, 0.128, 0.098, 0.098, -0.016),
+        (-0.07, 0.162, 0.114, 0.120, -0.005),
+        (0.02,  0.166, 0.116, 0.118,  0.000),
+        (0.11,  0.158, 0.110, 0.108,  0.002),
+        (0.19,  0.150, 0.106, 0.104,  0.003),
+        (0.28,  0.146, 0.106, 0.104,  0.003),
+        (0.37,  0.150, 0.110, 0.108,  0.002),
+        (0.46,  0.160, 0.116, 0.112,  0.000),
+        (0.55,  0.174, 0.122, 0.116, -0.002),
+        (0.64,  0.188, 0.124, 0.118, -0.003),
+        (0.73,  0.200, 0.122, 0.118, -0.004),
+        (0.82,  0.210, 0.118, 0.116, -0.006),
+        (0.90,  0.208, 0.108, 0.112, -0.008),
+        (0.97,  0.182, 0.092, 0.100, -0.011),
+        (1.03,  0.136, 0.074, 0.084, -0.013),
+        (1.09,  0.092, 0.062, 0.072, -0.013),
+        (1.15,  0.068, 0.054, 0.062, -0.012),
+    ]
+    seg = 48
     rings = []
-    for s, hw, df, db, sh in [(s, *rest) for s, *rest in sec]:
+    ss = [row[0] for row in sec]
+    pts_mid, bks = [], []
+    for s, hw, df, db, sh in sec:
         t = min(1.0, max(0.0, s))
         p = (1 - t) ** 2 * H + 2 * t * (1 - t) * C + t * t * S
         if s < 0:
@@ -94,167 +193,511 @@ def torso(part, hip, sho, up_hint):
         bk = K.unit(np.cross(np.array([1.0, 0, 0]), tan))
         if bk @ back < 0:
             bk = -bk
+        pts_mid.append(p)
+        bks.append(bk)
         ring = []
         for i in range(seg):
             a = 2 * math.pi * i / seg
             cx, cy = math.cos(a), math.sin(a)            # cx: lateral, cy: + back / - front
-            e = 2.6                                       # superellipse exponent (boxy torso)
+            e = 2.55
             fx = math.copysign(abs(cx) ** (2 / e), cx)
             fy = math.copysign(abs(cy) ** (2 / e), cy)
             d = db if cy > 0 else df
-            # the speed hump: a ridge on the back between the shoulder blades and the neck
+            # sculpted MotoGP aerodynamic speed hump with crisp tapered bevel
             hump = 0.0
             if cy > 0:
-                hump = 0.055 * K.smoothstep(0.55, 0.9, s) * (1 - K.smoothstep(1.02, 1.12, s)) * max(0.0, cy) ** 3 * \
-                    math.exp(-(cx / 0.45) ** 2)
-            q = p + np.array([1.0, 0, 0]) * fx * hw + bk * (fy * d + sh + hump)
+                h_lon = K.smoothstep(0.42, 0.78, s) * (1.0 - K.smoothstep(0.98, 1.11, s))
+                h_lat = math.exp(-(abs(cx) / 0.36) ** 2.6)
+                hump = 0.062 * h_lon * (max(0.0, cy) ** 2.4) * h_lat
+            # sculpted gluteal contour at lower seat area
+            glute = 0.014 * max(0.0, cy) ** 2 * K.smoothstep(-0.14, -0.02, s) * (1.0 - K.smoothstep(0.06, 0.16, s)) * \
+                (1.0 - 0.55 * math.exp(-(cx / 0.16) ** 2))
+            # anatomical spine channel below hump
+            spine_dip = -0.009 * max(0.0, cy) ** 4 * math.exp(-(cx / 0.16) ** 2) * (1.0 - K.smoothstep(0.40, 0.52, s))
+            # subtle pectoral & ribcage volume on chest
+            chest = 0.013 * max(0.0, -cy) ** 2 * K.smoothstep(0.52, 0.78, s) * (1.0 - K.smoothstep(0.88, 0.99, s)) * \
+                (1.0 - 0.38 * math.exp(-(cx / 0.20) ** 2))
+            # smooth shoulder/deltoid lateral fullness blending into arms
+            delt_x = 0.014 * (abs(cx) ** 2.5) * K.smoothstep(0.68, 0.84, s) * (1.0 - K.smoothstep(0.92, 1.02, s))
+            q = p + np.array([1.0, 0, 0]) * (fx * (hw + delt_x)) + bk * (fy * d + sh + hump + glute + spine_dip - chest)
             ring.append(tuple(q))
         rings.append(ring)
-    # trim panels down the flanks (i = 0 and 12 are the sides; 6 is the back, 18 the chest)
-    mats = lambda i, j: 'rider_trim' if (2 <= j <= 6 and (i in (23, 0) or i in (11, 12))) else 'rider_suit'
+
+    def mats(i, j):
+        s = 0.5 * (ss[j] + ss[j + 1])
+        a = 2 * math.pi * (i + 0.5) / seg
+        cx, cy = math.cos(a), math.sin(a)
+        # central chest zipper strip
+        if cy < -0.95 and 0.12 < s < 1.06:
+            return 'visor_trim'
+        # perforated leather chest ventilation panels
+        if cy < -0.32 and 0.44 < s < 0.88 and 0.10 < abs(cx) < 0.70:
+            return 'rider_perf'
+        # sleek tapered speed hump accent chevron stripes
+        if cy > 0.74 and 0.54 < s < 0.96:
+            sw = 0.24 - 0.06 * (s - 0.54)
+            if sw - 0.08 < abs(cx) < sw:
+                return 'rider_trim'
+        # lateral torso racing trim swoosh (clean diagonal band along ribs)
+        if abs(cx) > 0.88 and 0.30 < s < 0.80:
+            return 'rider_trim'
+        # stretch Kevlar underarm & inner-hip flex zones
+        if abs(cx) > 0.82 and (0.82 < s < 0.96 or 0.08 < s < 0.24):
+            return 'rider_stretch'
+        # lumbar lower-back perforated/stretch surround
+        if cy > 0.48 and 0.11 < s < 0.34 and abs(cx) < 0.72:
+            return 'rider_stretch'
+        return 'rider_suit'
+
     part.loft(rings, 'rider_suit', closed=True, cap0=True, cap1=False, mats=mats)
+
+    # real 3D 7-rib accordion leather stretch bellows across the lower lumbar back
+    s_lum = 0.22
+    p_lum = (1 - s_lum) ** 2 * H + 2 * s_lum * (1 - s_lum) * C + s_lum * s_lum * S
+    t_lum = K.unit(2 * (1 - s_lum) * (C - H) + 2 * s_lum * (S - C))
+    bk_lum = K.unit(np.cross(np.array([1.0, 0, 0]), t_lum))
+    if bk_lum @ back < 0:
+        bk_lum = -bk_lum
+    _accordion_patch(part, p_lum + bk_lum * 0.105, t_lum, (1, 0, 0), bk_lum,
+                     length=0.115, width=0.225, ribs=7, depth=0.0052, curve_w=0.036, mat='rider_stretch')
+
+    # flush dark aero exhaust vent louvers recessed cleanly into upper & lower MotoGP speed hump
+    for s_v, db_v, sh_v, w_v, h_v in ((0.90, 0.112, -0.008, 0.052, 0.014), (0.64, 0.118, -0.003, 0.044, 0.014)):
+        p_v = (1 - s_v) ** 2 * H + 2 * s_v * (1 - s_v) * C + s_v * s_v * S
+        t_v = K.unit(2 * (1 - s_v) * (C - H) + 2 * s_v * (S - C))
+        bk_v = K.unit(np.cross(np.array([1.0, 0, 0]), t_v))
+        if bk_v @ back < 0:
+            bk_v = -bk_v
+        hv = 0.062 * K.smoothstep(0.42, 0.78, s_v) * (1.0 - K.smoothstep(0.98, 1.11, s_v))
+        part.obox('visor_trim', tuple(p_v + bk_v * (db_v + sh_v + hv - 0.002)), (w_v, h_v, 0.008),
+                  axes=((1, 0, 0), tuple(t_v), tuple(bk_v)), bevel=0.0025)
+
+    # central 3D metallic zipper slider & race comfort collar with velcro throat tab
+    col_p = S + ax * (0.115 * L) - back * 0.011
+    part.cylinder('rider_stretch', tuple(col_p - ax * 0.014), tuple(col_p + ax * 0.022), 0.070, seg=28, cap=False)
+    part.cylinder('rider_trim', tuple(col_p - ax * 0.018), tuple(col_p + ax * 0.006), 0.074, seg=28, cap=False)
+    # front velcro collar snap tab
+    part.obox('rider_trim', tuple(col_p - back * 0.072), (0.052, 0.022, 0.012),
+              axes=((1, 0, 0), tuple(ax), tuple(back)), bevel=0.004)
+    part.cylinder('chrome', tuple(col_p - back * 0.076 + np.array([0.016, 0, 0])),
+                  tuple(col_p - back * 0.080 + np.array([0.016, 0, 0])), 0.0045, seg=10)
 
 
 def helmet(part, centre, fwd, up, scale=1.0):
-    """full-face helmet: a shaped shell with the chin bar, the visor over the eye port, a small spoiler"""
+    """64x36 UV-mapped MotoGP full-face racing helmet (Shoei X-Fifteen / AGV Pista GP RR proportions):
+    razor-sharp equirectangular livery (zero polygon stair-stepping), sculpted cheek channels & chin aero spoiler,
+    flush twin-channel rear crown diffuser (no protruding ducktail), 3D rubber eyeport perimeter seal, wrap-around
+    glossy iridium-smoke visor, visor lock tab, temple ratchet plates, metallic tear-off posts, chin/brow/crown vents
+    & dark balaclava neck roll."""
     f = K.unit(fwd)
     u = K.unit(up - f * (np.array(up) @ f))
     l = np.cross(u, f)
     c = np.array(centre, float)
-    seg, rings = 28, 16
-    R = (0.135 * scale, 0.150 * scale, 0.160 * scale)    # half width, half height, half length
-    rows = []
-    mat_rows = []
-    for j in range(rings + 1):
-        th = math.pi * j / rings          # 0 = top
-        el = math.pi / 2 - th             # elevation
-        row, mrow = [], []
-        for i in range(seg):
-            az = 2 * math.pi * i / seg - math.pi    # 0 = forward
-            dl = math.cos(el) * math.sin(az)
-            df = math.cos(el) * math.cos(az)
-            du = math.sin(el)
-            pf, pl, pu = df * R[2], dl * R[0], du * R[1]
-            # the bottom is open and pulled in (neck roll), the back drops lower than the chin
-            if du < -0.35:
-                k = K.smoothstep(-0.35, -1.0, du)
-                pl *= 1 - 0.30 * k
-                pf *= 1 - 0.25 * k
-            # chin bar: the front lower part pushed forward and down
-            if df > 0 and du < 0.1:
-                k = K.smoothstep(0.1, -0.6, du) * df ** 1.5
-                pf += 0.035 * scale * k
-                pu -= 0.02 * scale * k
-            # flatter sides
-            pl *= 1 - 0.06 * abs(math.sin(az)) ** 4
-            # the eye port: visor material, a bit proud of the shell
-            port = df > 0.0 and abs(az) < math.radians(74) and \
-                math.radians(-20) < el < math.radians(26 - 14 * (abs(az) / math.radians(74)) ** 2)
-            vis = 0.0
-            if port:
-                vis = 0.006 * scale
-            p = c + f * pf + l * pl + u * pu
-            n = K.unit(f * df / R[2] + l * dl / R[0] + u * du / R[1])
-            row.append(tuple(p + n * vis))
-            mrow.append(port)
-        rows.append(row)
-        mat_rows.append(mrow)
+    seg, rings = 64, 34
+    # realistic compact MotoGP shell proportions
+    R = (0.118 * scale, 0.132 * scale, 0.156 * scale)
 
-    def mats(i, j):
-        if mat_rows[j][i] and mat_rows[j + 1][i] and mat_rows[j][(i + 1) % seg] and mat_rows[j + 1][(i + 1) % seg]:
-            return 'visor'
-        # a graphic band round the shell
-        el = math.pi / 2 - math.pi * (j + 0.5) / rings
-        az = 2 * math.pi * (i + 0.5) / seg - math.pi
-        if math.radians(18) < el < math.radians(40) and abs(az) > math.radians(105):
-            return 'rider_helmet2'
-        return 'rider_helmet'
-    part.loft(rows[:-1], 'rider_helmet', closed=True, flip=True, mats=mats)
+    def shell_pt(el, az):
+        dl = math.cos(el) * math.sin(az)
+        df = math.cos(el) * math.cos(az)
+        du = math.sin(el)
+        pf, pl, pu = df * R[2], dl * R[0], du * R[1]
+        # lower neck roll taper + sculpted cheek pad indentation along lower jaw
+        if du < -0.32:
+            k = K.smoothstep(-0.32, -1.0, du)
+            pl *= 1.0 - 0.30 * k
+            pf *= 1.0 - 0.22 * k
+        # sculpted aero chin bar pushing cleanly forward & subtly pointed
+        if df > 0.0 and du < 0.05:
+            k = K.smoothstep(0.05, -0.58, du) * (df ** 1.45)
+            pf += 0.048 * scale * k
+            pu -= 0.020 * scale * k
+            pl *= 1.0 - 0.14 * k
+        # subtle integrated MotoGP twin-channel rear crown aero profile (smooth, flush — zero ducktail!)
+        if df < 0.0 and -0.15 < du < 0.68:
+            kb = ((-df) ** 1.9) * K.smoothstep(-0.15, 0.28, du) * (1.0 - K.smoothstep(0.46, 0.72, du))
+            # subtle twin-ridge longitudinal aero wake on upper rear
+            lat_a = abs(math.sin(az))
+            ridge = 1.0 + 0.28 * math.exp(-((lat_a - 0.26) / 0.14) ** 2) - 0.16 * math.exp(-(lat_a / 0.14) ** 2)
+            pf -= 0.024 * scale * kb * ridge
+        # sleek side aero cheek crease
+        pl *= 1.0 - 0.07 * (abs(math.sin(az)) ** 3.5)
+        # recessed eyeport cavity behind the separate 3D wrap-around visor
+        az_max = math.radians(75)
+        el_top = math.radians(23.5 - 11.0 * (min(1.0, abs(az) / az_max) ** 2))
+        el_bot = math.radians(-17.5 + 6.0 * (min(1.0, abs(az) / az_max) ** 2))
+        in_port = df > 0.0 and abs(az) < az_max and el_bot < el < el_top
+        p = c + f * pf + l * pl + u * pu
+        n = K.unit(f * df / R[2] + l * dl / R[0] + u * du / R[1])
+        if in_port:
+            p = p - n * (0.006 * scale)
+        return p, n, in_port
+
+    # open-seam 64x34 spherical grid so UV u runs cleanly 0.0 -> 1.0 with zero seam wrap artifact!
+    rows = []
+    uvs = []
+    port_rows = []
+    for j in range(rings + 1):
+        th = math.pi * (0.018 + 0.935 * j / rings)
+        el = math.pi / 2 - th
+        v_uv = (el + math.pi / 2) / math.pi
+        row, urow, prow = [], [], []
+        for i in range(seg + 1):
+            u_uv = i / seg
+            az = (u_uv - 0.5) * 2.0 * math.pi
+            p, _, in_p = shell_pt(el, az)
+            row.append(tuple(p))
+            urow.append((u_uv, v_uv))
+            prow.append(in_p)
+        rows.append(row)
+        uvs.append(urow)
+        port_rows.append(prow)
+
+    faces, vs = part.grid(rows, 'rider_helmet', smooth=True)
+    # orient shell normals outward (away from centre c)
+    acc = sum(np.array(K.G(fc.normal)) @ (np.array(K.G(fc.calc_center_median())) - c) for fc in faces)
+    if acc < 0:
+        for fc in faces:
+            fc.normal_flip()
+    # assign razor-sharp equirectangular UVs + dark recessed eyeport backing material
+    v_to_ij = {}
+    for j in range(rings + 1):
+        for i in range(seg + 1):
+            v_to_ij[vs[j][i]] = (i, j)
+    for fc in faces:
+        ij = [v_to_ij[v] for v in fc.verts]
+        if all(port_rows[jj][ii] for ii, jj in ij):
+            fc.material_index = part.slot('visor_trim')
+        for lp in fc.loops:
+            ii, jj = v_to_ij[lp.vert]
+            lp[part.uv].uv = uvs[jj][ii]
+
+    # cap top crown & dark lower neck-roll base opening (with clean pole UVs)
+    top_ring = [vs[0][i] for i in range(seg)]
+    bot_ring = [vs[rings][i] for i in range(seg)]
+    f_top = part.cap(top_ring, 'rider_helmet', flip=True)
+    for fc in (f_top if isinstance(f_top, list) else ([f_top] if f_top else [])):
+        for lp in fc.loops:
+            lp[part.uv].uv = (0.5, 0.995)
+    part.cap(bot_ring, 'visor_trim', flip=False)
+
+    # separate smooth curved wrap-around 3D dark iridium-smoke visor
+    v_rows = []
+    nv, nu = 12, 32
+    az_lim = math.radians(76)
+    for j in range(nv + 1):
+        tv = j / nv
+        row = []
+        for i in range(nu + 1):
+            tu = (i / nu) * 2.0 - 1.0
+            az = tu * az_lim
+            el_top = math.radians(24.0 - 11.2 * (tu * tu))
+            el_bot = math.radians(-18.0 + 6.2 * (tu * tu))
+            el = K.lerp(el_bot, el_top, tv)
+            p, n, _ = shell_pt(el, az)
+            row.append(tuple(p + n * (0.0095 * scale)))
+        v_rows.append(row)
+    vfaces, _ = part.grid(v_rows, 'visor', smooth=True)
+    acc = sum(np.array(K.G(fc.normal)) @ f for fc in vfaces)
+    if acc < 0:
+        for fc in vfaces:
+            fc.normal_flip()
+
+    # 3D rubber eyeport perimeter beading framing top & bottom of visor cleanly
+    top_bead, bot_bead = [], []
+    for i in range(25):
+        tu = (i / 24) * 2.0 - 1.0
+        az = tu * az_lim
+        el_t = math.radians(24.6 - 11.2 * (tu * tu))
+        el_b = math.radians(-18.6 + 6.2 * (tu * tu))
+        pt, nt, _ = shell_pt(el_t, az)
+        pb, nb, _ = shell_pt(el_b, az)
+        top_bead.append(tuple(pt + nt * (0.0038 * scale)))
+        bot_bead.append(tuple(pb + nb * (0.0038 * scale)))
+    part.tube(top_bead, 0.0032 * scale, 'visor_trim', seg=8, cap0=True, cap1=True)
+    part.tube(bot_bead, 0.0032 * scale, 'visor_trim', seg=8, cap0=True, cap1=True)
+
+    # 3D center visor lock tab at bottom-center of shield
+    vl, vn, _ = shell_pt(math.radians(-17.8), 0.0)
+    part.obox('visor_trim', tuple(vl + vn * (0.010 * scale)), (0.018 * scale, 0.009 * scale, 0.006 * scale),
+              axes=(tuple(l), tuple(u), tuple(f)), bevel=0.002)
+
+    # flush temple visor ratchet base-plates, pivot screws & metallic tear-off pins
+    for sgn in (1, -1):
+        piv, pn, _ = shell_pt(math.radians(4.5), sgn * math.radians(80))
+        part.cylinder('visor_trim', tuple(piv - pn * 0.003), tuple(piv + pn * 0.0065), 0.019 * scale, seg=18)
+        part.cylinder('rider_carbon', tuple(piv + pn * 0.0055), tuple(piv + pn * 0.0085), 0.013 * scale, seg=16)
+        part.cylinder('chrome', tuple(piv + pn * 0.0080), tuple(piv + pn * 0.0098), 0.0038 * scale, seg=10)
+        # tear-off post on visor
+        tp, tn, _ = shell_pt(math.radians(5.5), sgn * math.radians(54))
+        part.cylinder('chrome', tuple(tp + tn * 0.0085), tuple(tp + tn * 0.013), 0.0028 * scale, seg=8)
+
+    # sculpted chin intake vent scoop with recessed mesh grille
+    cv, cn, _ = shell_pt(math.radians(-30), 0.0)
+    part.obox('visor_trim', tuple(cv + cn * (0.002 * scale)), (0.048 * scale, 0.018 * scale, 0.012 * scale),
+              axes=(tuple(l), tuple(u), tuple(f)), bevel=0.004, seg=2)
+    part.obox('mesh', tuple(cv + cn * (0.0065 * scale)), (0.036 * scale, 0.010 * scale, 0.004 * scale),
+              axes=(tuple(l), tuple(u), tuple(f)), bevel=0.001)
+    # lower aero chin wind spoiler lip
+    cl, cln, _ = shell_pt(math.radians(-46), 0.0)
+    part.obox('rider_carbon', tuple(cl + cln * (0.002 * scale)), (0.072 * scale, 0.009 * scale, 0.014 * scale),
+              axes=(tuple(l), tuple(u), tuple(f)), bevel=0.003)
+
+    # twin forehead brow intake vents & dual top-crown intake scoops
+    for sgn in (-1, 1):
+        bv, bn, _ = shell_pt(math.radians(36), sgn * math.radians(20))
+        part.obox('visor_trim', tuple(bv + bn * (0.0015 * scale)), (0.022 * scale, 0.008 * scale, 0.024 * scale),
+                  axes=(tuple(l), tuple(u), tuple(f)), bevel=0.003)
+        kv, kn, _ = shell_pt(math.radians(60), sgn * math.radians(32))
+        part.obox('visor_trim', tuple(kv + kn * (0.0015 * scale)), (0.020 * scale, 0.008 * scale, 0.032 * scale),
+                  axes=(tuple(l), tuple(u), tuple(f)), bevel=0.003)
+        # flush twin rear crown exhaust extractor vents (tucked cleanly into shell, zero float)
+        ev, en, _ = shell_pt(math.radians(22), sgn * math.radians(154))
+        part.obox('visor_trim', tuple(ev - en * (0.002 * scale)), (0.022 * scale, 0.008 * scale, 0.016 * scale),
+                  axes=(tuple(l), tuple(u), tuple(f)), bevel=0.0025)
+
+    # lower rubber neck-roll gasket rim around bottom edge of helmet
+    nr_pts = []
+    for i in range(32):
+        az = 2 * math.pi * i / 32 - math.pi
+        pnr, nnr, _ = shell_pt(math.radians(-62), az)
+        nr_pts.append(tuple(pnr + nnr * (0.002 * scale)))
+    nr_pts.append(nr_pts[0])
+    part.tube(nr_pts, 0.0065 * scale, 'visor_trim', seg=8, cap0=False, cap1=False)
 
 
 def glove(part, grip, bar_out, fwd, up):
-    """a fist round the grip: knuckles forward-up, thumb under"""
+    """MotoGP gauntlet racing glove: overlapping cuff with dual velcro wrist straps, perforated backhand,
+    sculpted dual-piece carbon knuckle shell, finger-knuckle armour & articulated curled fingers gripping the bar"""
     g = np.array(grip, float)
     o = K.unit(bar_out)
     u = K.unit(up - o * (np.array(up) @ o))
     f = np.cross(o, u)
     if f @ np.array(fwd) < 0:
         f = -f
-    part.obox('rider_glove', tuple(g + u * 0.012 - f * 0.005), (0.10, 0.085, 0.10), axes=(o, u, f), bevel=0.028, seg=3)
-    # knuckle guard
-    part.obox('rider_trim', tuple(g + u * 0.035 + f * 0.035), (0.075, 0.03, 0.04), axes=(o, u, f), bevel=0.01)
+    # sculpted palm & backhand wrap
+    part.obox('rider_glove', tuple(g + u * 0.014 - f * 0.010), (0.086, 0.052, 0.082), axes=(o, u, f), bevel=0.019, seg=3)
+    # perforated leather backhand insert
+    part.obox('rider_perf', tuple(g + u * 0.033 - f * 0.016), (0.066, 0.012, 0.044), axes=(o, u, f), bevel=0.005, seg=2)
+    # sculpted carbon knuckle armour shell + outer titanium palm slider accent
+    part.obox('rider_carbon', tuple(g + u * 0.036 + f * 0.022), (0.078, 0.018, 0.030), axes=(o, u, f), bevel=0.007, seg=3)
+    part.obox('rider_titanium', tuple(g + u * 0.041 + f * 0.022), (0.058, 0.007, 0.016), axes=(o, u, f), bevel=0.003, seg=2)
+    # 4 articulated curled fingers with realistic 3-phalanx curve & knuckle armour caps
+    for k in range(4):
+        foff = (-0.029 + 0.0195 * k)
+        # outer 2 fingers (index/middle on brake/clutch side) reach slightly further forward
+        reach_f = 0.007 if k >= 2 else 0.0
+        fp0 = g + o * foff + u * 0.026 + f * 0.025
+        fp1 = g + o * foff + u * 0.020 + f * (0.047 + reach_f)
+        fp2 = g + o * foff - u * 0.010 + f * (0.045 + reach_f * 0.6)
+        fp3 = g + o * foff - u * 0.022 + f * 0.017
+        part.tube([tuple(fp0), tuple(fp1), tuple(fp2), tuple(fp3)], [0.0102, 0.0094, 0.0088, 0.0078],
+                  'rider_glove', seg=10, cap0=True, cap1=True)
+        # tiny carbon finger-knuckle armour bridge
+        part.obox('rider_carbon', tuple(fp1 + u * 0.005 - f * 0.006), (0.014, 0.007, 0.013),
+                  axes=(o, u, f), bevel=0.003)
+    # articulated thumb wrapping cleanly underneath inboard
+    th0 = g - o * 0.036 + u * 0.008 - f * 0.015
+    th1 = g - o * 0.042 - u * 0.014 + f * 0.008
+    th2 = g - o * 0.019 - u * 0.024 + f * 0.018
+    part.tube([tuple(th0), tuple(th1), tuple(th2)], [0.012, 0.0105, 0.0088], 'rider_glove', seg=10)
 
 
 def boot(part, ankle, ball, out):
-    """boot: heel at the ankle's back, sole along ankle → ball, a toe slider"""
+    """multi-layer MotoGP racing boot (Alpinestars Supertech R / Dainese style): contoured vamp & tapered toe box,
+    ribbed front instep & rear Achilles accordion bellows, moulded heel counter, external articulated ankle torsion
+    brace with brushed titanium pivot bolt, lugged sole with arch step & bolted titanium toe slider"""
     A, Bp = np.array(ankle, float), np.array(ball, float)
     f = K.unit(Bp - A)
-    f[1] *= 0.5
+    f[1] *= 0.42
     f = K.unit(f)
-    o = np.array([math.copysign(1.0, out), 0, 0])
-    u = K.unit(np.cross(f, o) * math.copysign(1.0, out) * -1)
+    sgn = math.copysign(1.0, out)
+    o = np.array([sgn, 0.0, 0.0])
+    u = K.unit(np.cross(f, o) * (-sgn))
     if u[1] < 0:
         u = -u
-    c = A + (Bp - A) * 0.55 + u * -0.005
-    part.obox('rider_boot', tuple(c), (0.10, 0.095, 0.27), axes=(o, u, f), bevel=0.035, seg=3)
-    part.obox('rider_slider', tuple(Bp + f * 0.04 + o * 0.045 - u * 0.02), (0.02, 0.04, 0.07), axes=(o, u, f), bevel=0.008)
+    # sculpted main foot/vamp loft from heel to sleek tapered toe
+    pts = [
+        A - f * 0.056 + u * 0.006,
+        A + f * 0.012 + u * 0.010,
+        A + f * 0.095 + u * 0.002,
+        Bp + f * 0.044 - u * 0.005,
+        Bp + f * 0.094 - u * 0.012,
+    ]
+    _anatomical_chain(part, pts, [0.040, 0.046, 0.047, 0.044, 0.026], [0.040, 0.047, 0.043, 0.030, 0.017],
+                      'rider_boot', seg=20)
+    # ribbed front instep flex bellows + rear Achilles flex bellows
+    _accordion_patch(part, A + f * 0.052 + u * 0.044, f + u * 0.55, o, u + f * 0.45,
+                     length=0.058, width=0.068, ribs=4, depth=0.0036, curve_w=0.014, mat='rider_stretch')
+    _accordion_patch(part, A - f * 0.044 + u * 0.055, u, o, -f,
+                     length=0.056, width=0.054, ribs=4, depth=0.0034, curve_w=0.012, mat='rider_stretch')
+    # moulded TPU heel counter with lateral rib
+    part.obox('rider_slider', tuple(A - f * 0.045 + u * 0.008), (0.086, 0.066, 0.048), axes=(o, u, f), bevel=0.016, seg=3)
+    # lugged racing sole + arch heel stop
+    part.obox('visor_trim', tuple((A + Bp) * 0.5 + f * 0.016 - u * 0.036), (0.090, 0.017, 0.244),
+              axes=(o, u, f), bevel=0.005, seg=2)
+    part.obox('visor_trim', tuple(A - f * 0.012 - u * 0.040), (0.082, 0.014, 0.072), axes=(o, u, f), bevel=0.004)
+    # articulated external ankle torsion brace + brushed titanium pivot bolt
+    part.obox('rider_carbon', tuple(A + o * 0.043 + u * 0.024 - f * 0.008), (0.010, 0.062, 0.036),
+              axes=(o, u, f), bevel=0.004, seg=2)
+    part.cylinder('rider_titanium', tuple(A + o * 0.045 + u * 0.016 - f * 0.008),
+                  tuple(A + o * 0.052 + u * 0.016 - f * 0.008), 0.0095, seg=14)
+    # bolted brushed titanium toe slider on outside front of boot
+    part.obox('rider_titanium', tuple(Bp + f * 0.052 + o * 0.041 - u * 0.017), (0.012, 0.020, 0.054),
+              axes=(o, u, f), bevel=0.005, seg=2)
+    for dz in (-0.014, 0.014):
+        part.cylinder('chrome', tuple(Bp + f * (0.052 + dz) + o * 0.045 - u * 0.017),
+                      tuple(Bp + f * (0.052 + dz) + o * 0.049 - u * 0.017), 0.0024, seg=8)
 
 
 def build(part, pose):
     H = np.array(pose['hip'], float)
     grips = [np.array(g, float) for g in pose['grips']]
     pegs = [np.array(p, float) for p in pose['pegs']]
-    reach = pose.get('reach', 0.46)
-    gm = (grips[0] + grips[1]) / 2
-    # torso lean: the shoulder line where the arms reach the grips with the wanted bend
+    reach = pose.get('reach', 0.45) - 0.032
     best = None
-    for k in range(91):
-        th = math.radians(5 + k)
+    for k in range(95):
+        th = math.radians(15 + k)
         S = H + np.array([0, math.cos(th), math.sin(th)]) * SPINE
-        d = np.linalg.norm(S + np.array([SHO_W, -0.02, 0]) - grips[0])
+        d = float(np.linalg.norm(S + np.array([SHO_W, -0.02, 0]) - grips[0]))
         if best is None or abs(d - reach) < best[0]:
             best = (abs(d - reach), th, S)
     th, S = best[1], best[2]
-    S = S + np.array([0, pose.get('sho_dy', 0.0), 0])
-    up_hint = np.array([0, math.sin(th), -math.cos(th)])          # the back's outward normal
-    torso(part, H, S, np.array([0, 1.0, -0.4]))
-    shoulders = [S + np.array([SHO_W, -0.02, 0]), S + np.array([-SHO_W, -0.02, 0])]
-    # arms: elbows out and down
+    # slightly deeper, more natural athletic forward tuck
+    S = S + np.array([0, pose.get('sho_dy', -0.042), 0.020])
+    torso(part, H, S, np.array([0, 1.0, -0.45]))
+    shoulders = [S + np.array([SHO_W, -0.016, 0.006]), S + np.array([-SHO_W, -0.016, 0.006])]
+
+    # seamless sculpted arms (blended deltoid → bicep/tricep → elbow → muscular forearm → gauntlet)
     for sgn, sh, g in ((1, shoulders[0], grips[0]), (-1, shoulders[1], grips[1])):
-        el, wr = ik2(sh, g, UPPER_ARM, FOREARM, (sgn * 0.8, -0.6, -0.2))
-        sphere(part, 'rider_suit', sh, 0.080, scale=(1, 0.95, 1.05))
-        limb(part, sh, el, 0.064, 0.052, 'rider_suit', bulge=0.10, mats=lambda i, j: 'rider_trim' if i in (2, 3) else 'rider_suit')
-        sphere(part, 'rider_suit', el, 0.052)
-        wrist = g - K.unit(g - el) * 0.06
-        limb(part, el, wrist, 0.053, 0.040, 'rider_suit', bulge=0.10)
-        # gauntlet cuff
-        limb(part, wrist - K.unit(g - el) * 0.07, wrist + K.unit(g - el) * 0.01, 0.045, 0.046, 'rider_glove', n=2)
+        el, wr = ik2(sh, g, UPPER_ARM, FOREARM, (sgn * 0.62, -0.82, -0.22))
+        wrist = g - K.unit(g - el) * 0.056
+        # extend proximal point deeper into torso deltoid pocket so shoulder flows organically with zero step!
+        arm_pts = [
+            sh - np.array([sgn * 0.055, -0.010, -0.010]),
+            sh + np.array([sgn * 0.005, 0.006, 0.004]),
+            sh + (el - sh) * 0.34,
+            sh + (el - sh) * 0.72,
+            el,
+            el + (wrist - el) * 0.28,
+            el + (wrist - el) * 0.66,
+            wrist,
+        ]
+        _anatomical_chain(
+            part, arm_pts,
+            [0.082, 0.072, 0.062, 0.054, 0.048, 0.052, 0.044, 0.036],
+            [0.084, 0.075, 0.065, 0.056, 0.050, 0.053, 0.045, 0.037],
+            'rider_suit', seg=22,
+            mats=lambda i, j: 'rider_stretch' if (8 <= j <= 30 and 12 <= i <= 18) else
+                              ('rider_trim' if (12 <= j <= 38 and i in (2, 3)) else 'rider_suit'),
+        )
+        # real 3D 5-rib rear shoulder / armhole leather accordion stretch gusset
+        uarm = K.unit(el - sh)
+        s_out = K.unit(np.array([sgn * 0.90, 0.36, 0.04]))
+        s_back = K.unit(np.array([sgn * 0.35, 0.55, -0.75]))
+        _accordion_patch(part, sh - np.array([sgn * 0.012, -0.012, 0.056]),
+                         np.array([sgn * 0.85, -0.25, -0.45]), np.array([0, 0.85, 0.52]), s_back,
+                         length=0.078, width=0.085, ribs=5, depth=0.0042, curve_w=0.016, mat='rider_stretch')
+        # flush dual-layer MotoGP shoulder slider (carbon shell + brushed titanium impact plate proudly visible!)
+        s_fwd = K.unit(np.cross(s_out, uarm))
+        sh_c = sh + uarm * 0.028 + s_out * 0.070
+        _curved_armour_pad(part, sh_c, uarm, s_fwd, s_out, length=0.092, width=0.070, thick=0.012,
+                           curve_l=0.015, curve_w=0.018, mat='rider_carbon', seg=16)
+        _curved_armour_pad(part, sh_c + s_out * 0.007, uarm, s_fwd, s_out, length=0.056, width=0.044, thick=0.006,
+                           curve_l=0.008, curve_w=0.010, mat='rider_titanium', seg=14)
+
+        # real 3D 4-rib elbow accordion flex bellows just above outer elbow
+        farm = K.unit(wrist - el)
+        el_out = K.unit(np.array([sgn * 0.72, -0.58, -0.38]))
+        _accordion_patch(part, el - uarm * 0.048 + el_out * 0.050, uarm, np.cross(uarm, el_out), el_out,
+                         length=0.058, width=0.068, ribs=4, depth=0.0042, curve_w=0.015, mat='rider_stretch')
+        # flush dual-layer MotoGP elbow slider (carbon backing + brushed titanium puck cleanly visible!)
+        el_dir = K.unit(farm - uarm)
+        el_c = el + el_out * 0.048
+        _curved_armour_pad(part, el_c, el_dir, np.cross(el_out, el_dir), el_out, length=0.074, width=0.054, thick=0.011,
+                           curve_l=0.012, curve_w=0.013, mat='rider_carbon', seg=14)
+        _curved_armour_pad(part, el_c + el_out * 0.006, el_dir, np.cross(el_out, el_dir), el_out, length=0.044,
+                           width=0.032, thick=0.006, curve_l=0.006, curve_w=0.006, mat='rider_titanium', seg=12)
+
+        # gauntlet cuff with dual velcro wrist & forearm cinch straps
+        cuff_dir = K.unit(wrist - el)
+        part.tube([tuple(wrist - cuff_dir * 0.092), tuple(wrist - cuff_dir * 0.032), tuple(wrist + cuff_dir * 0.012)],
+                  [0.050, 0.045, 0.041], 'rider_glove', seg=18)
+        part.cylinder('rider_trim', tuple(wrist - cuff_dir * 0.072), tuple(wrist - cuff_dir * 0.056), 0.0515, seg=18, cap=False)
+        part.cylinder('visor_trim', tuple(wrist - cuff_dir * 0.036), tuple(wrist - cuff_dir * 0.020), 0.0465, seg=18, cap=False)
         glove(part, g, (sgn, 0, 0), (0, 0, 1), (0, 1, 0))
-    # legs: knees forward, against the tank (a little outside it)
+
+    # seamless sculpted legs (blended hip → muscular thigh → ribbed knee → calf → multi-layer racing boot)
     for sgn, peg in ((1, pegs[0]), (-1, pegs[1])):
-        hipj = H + np.array([sgn * HIP_W, -0.01, 0.02])
-        ankle = peg + np.array([sgn * 0.005, 0.075, -0.12])
-        knee, ankle = ik2(hipj, ankle, THIGH, SHIN, (sgn * pose.get('knee_out', 0.35), 0.55, 1.0))
-        sphere(part, 'rider_suit', hipj, 0.11, scale=(0.9, 1, 1.15))
-        limb(part, hipj, knee, 0.102, 0.068, 'rider_suit', bulge=0.07)
-        sphere(part, 'rider_suit', knee, 0.066)
-        # knee slider on the outside of the knee
-        kout = knee + np.array([sgn * 0.058, -0.01, 0.0])
-        part.obox('rider_slider', tuple(kout), (0.022, 0.075, 0.10), axes=((1, 0, 0), K.unit(knee - ankle), K.unit(np.cross((1, 0, 0), K.unit(knee - ankle)) * -1)), bevel=0.01)
-        mid = knee + (ankle - knee) * 0.42
-        limb(part, knee, mid, 0.062, 0.054, 'rider_suit', n=3)
-        limb(part, mid - (ankle - knee) * 0.03, ankle, 0.056, 0.052, 'rider_boot', n=3)
-        sphere(part, 'rider_boot', ankle, 0.052)
-        ball = peg + np.array([0, 0.012, 0.02])
+        hipj = H + np.array([sgn * HIP_W, -0.010, 0.022])
+        ankle = peg + np.array([sgn * 0.006, 0.072, -0.115])
+        knee, ankle = ik2(hipj, ankle, THIGH, SHIN, (sgn * pose.get('knee_out', 0.28), 0.52, 1.0))
+        # extend proximal hip point slightly deeper into pelvis so hip blends seamlessly!
+        leg_pts = [
+            hipj - np.array([sgn * 0.042, -0.006, 0.012]),
+            hipj + (knee - hipj) * 0.22,
+            hipj + (knee - hipj) * 0.56,
+            hipj + (knee - hipj) * 0.84,
+            knee,
+            knee + (ankle - knee) * 0.30,
+            knee + (ankle - knee) * 0.66,
+            ankle,
+        ]
+        _anatomical_chain(
+            part, leg_pts,
+            [0.104, 0.096, 0.084, 0.068, 0.058, 0.062, 0.053, 0.046],
+            [0.112, 0.102, 0.088, 0.071, 0.062, 0.064, 0.055, 0.048],
+            'rider_suit', seg=24,
+            mats=lambda i, j: 'rider_boot' if j >= 28 else
+                              ('rider_perf' if (6 <= j <= 19 and 15 <= i <= 21) else 'rider_suit'),
+        )
+        # real 3D 5-rib leather accordion stretch panel right above the kneecap!
+        th_d = K.unit(knee - hipj)
+        sh_d = K.unit(ankle - knee)
+        kn_up = K.unit(np.array([sgn * 0.24, 0.72, 0.65]))
+        kn_lat = K.unit(np.cross(th_d, kn_up))
+        _accordion_patch(part, knee - th_d * 0.072 + kn_up * 0.064, th_d, kn_lat, kn_up,
+                         length=0.076, width=0.104, ribs=5, depth=0.0052, curve_w=0.024, mat='rider_stretch')
+
+        # multi-layer TPU shin armour plate with recessed vent slots + upper calf ratchet buckle strap
+        shin_fwd = K.unit(np.cross(np.array([1.0, 0, 0]), sh_d))
+        if shin_fwd[2] < 0:
+            shin_fwd = -shin_fwd
+        sh_mid = knee + (ankle - knee) * 0.56
+        _curved_armour_pad(part, sh_mid + shin_fwd * 0.046, -sh_d, (1, 0, 0), shin_fwd,
+                           length=0.205, width=0.088, thick=0.013, curve_l=0.008, curve_w=0.024, mat='rider_boot', seg=16)
+        # recessed shin armour vent slots + upper calf closure strap
+        part.obox('visor_trim', tuple(sh_mid + shin_fwd * 0.056 - sh_d * 0.025), (0.044, 0.022, 0.006),
+                  axes=((1, 0, 0), tuple(-sh_d), tuple(shin_fwd)), bevel=0.002)
+        c_strap = knee + (ankle - knee) * 0.34
+        part.cylinder('rider_trim', tuple(c_strap - sh_d * 0.012), tuple(c_strap + sh_d * 0.012), 0.064, seg=20, cap=False)
+        part.obox('rider_titanium', tuple(c_strap + np.array([sgn * 0.058, 0, 0])), (0.012, 0.022, 0.032),
+                  axes=((sgn, 0, 0), tuple(-sh_d), tuple(shin_fwd)), bevel=0.003)
+
+        # ergonomic MotoGP teardrop knee slider on matte velcro backing pad
+        k_axis = K.unit(knee - ankle)
+        k_out = K.unit(np.array([sgn * 0.94, -0.14, 0.28]))
+        k_fwd = K.unit(np.cross(k_out, k_axis))
+        if k_fwd[2] < 0:
+            k_fwd = -k_fwd
+        k_axis = K.unit(np.cross(k_fwd, k_out))
+        kout = knee + k_out * 0.050 - k_axis * 0.028 + k_fwd * 0.008
+        _curved_armour_pad(part, kout - k_out * 0.003, k_axis, k_fwd, k_out, length=0.118, width=0.072, thick=0.006,
+                           curve_l=0.014, curve_w=0.016, mat='rider_stretch', seg=16)
+        _curved_armour_pad(part, kout + k_out * 0.003, k_axis, k_fwd, k_out, length=0.098, width=0.058, thick=0.012,
+                           curve_l=0.012, curve_w=0.014, mat='rider_slider', seg=16)
+
+        ball = peg + np.array([0, 0.012, 0.018])
         boot(part, ankle, ball, sgn)
-    # neck and head
-    nb = S + K.unit(S - H) * 0.05 + np.array([0, 0.0, 0.0])
+
+    # dark balaclava neck gaiter & sculpted forward-looking MotoGP helmet (tucked down behind screen)
+    nb = S + K.unit(S - H) * 0.050 + np.array([0.0, 0.008, 0.014])
     look_up = pose.get('head_up', 0.0)
-    ndir = K.unit(np.array([0, math.cos(th * 0.35 - look_up), math.sin(th * 0.35 - look_up)]))
-    hc = nb + ndir * (NECK + 0.085)
-    limb(part, nb - ndir * 0.04, nb + ndir * NECK, 0.060, 0.058, 'rider_suit', n=3)
-    pitch = pose.get('look', 0.12)
+    ndir = K.unit(np.array([0, math.cos(th * 0.44 - look_up), math.sin(th * 0.44 - look_up)]))
+    hc = nb + ndir * (NECK + 0.068)
+    part.tube([tuple(nb - ndir * 0.032), tuple(nb + ndir * (NECK + 0.012))], [0.056, 0.050], 'rider_stretch', seg=20)
+    pitch = pose.get('look', 0.05)
     fwd = np.array([0, -math.sin(pitch), math.cos(pitch)])
     upv = np.array([0, math.cos(pitch), math.sin(pitch)])
-    helmet(part, hc + fwd * 0.02, fwd, upv)
+    helmet(part, hc + fwd * 0.026, fwd, upv, scale=0.95)
     return {'shoulder': S, 'lean_deg': math.degrees(th), 'head': hc}
