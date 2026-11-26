@@ -1,0 +1,100 @@
+# Tobu 80000 series (2025 Tobu Urban Park Line): Mitsubishi full-SiC 2-level VVVF (MAP-204-15V369, 1C1M)
+# driving TM24 250 kW synchronous reluctance motors (SynTRACS, slip = 0).
+# An ESTIMATE in VVVF-Simulator's format: Mitsubishi full-SiC ~1250 Hz narrow-random asynchronous ->
+# smooth rise to 1450 Hz -> 3-step over-modulated 27-pulse synchronous (never 1-pulse), pure electric brake.
+Level: 2
+JerkSetting:
+  Braking:
+    On: { FrequencyChangeRate: 120, MaxControlFrequency: 64 }
+    Off: { FrequencyChangeRate: 60, MaxControlFrequency: 64 }
+  Accelerating:
+    On: { FrequencyChangeRate: 120, MaxControlFrequency: 54 }
+    Off: { FrequencyChangeRate: 60, MaxControlFrequency: 54 }
+MinimumFrequency:
+  Accelerating: -1
+  Braking: -1
+x-free: &free { EnableFreeRunOn: true, StuckFreeRunOn: true, EnableFreeRunOff: true, StuckFreeRunOff: true, EnableNormal: true }
+x-linear-free: &linearFree
+  PowerOn: { Mode: Linear, StartFrequency: 0, StartAmplitude: 0, EndFrequency: -1, EndAmplitude: -1 }
+  PowerOff: { Mode: Linear, StartFrequency: 0, StartAmplitude: 0, EndFrequency: -1, EndAmplitude: -1 }
+x-random: &random
+  Range: { Mode: Const, Constant: 75 }
+  Interval: { Mode: Const, Constant: 0.0002 }
+AcceleratePattern:
+- ControlFrequencyFrom: 88
+  <<: *free
+  PulseMode: { PulseType: SYNC, PulseCount: 27 }
+  Amplitude:
+    Default: { Mode: Linear, StartFrequency: 88, StartAmplitude: 2.2, EndFrequency: 89, EndAmplitude: 2.2 }
+    <<: *linearFree
+- ControlFrequencyFrom: 66
+  <<: *free
+  PulseMode: { PulseType: SYNC, PulseCount: 27 }
+  Amplitude:
+    Default: { Mode: Linear, StartFrequency: 66, StartAmplitude: 1.5, EndFrequency: 67, EndAmplitude: 1.5 }
+    <<: *linearFree
+- ControlFrequencyFrom: 54
+  <<: *free
+  PulseMode: { PulseType: SYNC, PulseCount: 27 }
+  Amplitude:
+    Default: { Mode: Linear, StartFrequency: 54, StartAmplitude: 1.2, EndFrequency: 55, EndAmplitude: 1.2 }
+    <<: *linearFree
+- ControlFrequencyFrom: 44
+  <<: *free
+  PulseMode: { PulseType: ASYNC }
+  Amplitude:
+    Default: { Mode: Linear, StartFrequency: 0, StartAmplitude: 0.03, EndFrequency: 54, EndAmplitude: 1.2 }
+    <<: *linearFree
+  AsyncModulationData:
+    RandomData: *random
+    CarrierWaveData:
+      Mode: Moving
+      MovingValue: { Type: Proportional, Start: 44, StartValue: 1250, End: 54, EndValue: 1458 }
+- ControlFrequencyFrom: 0
+  <<: *free
+  PulseMode: { PulseType: ASYNC }
+  Amplitude:
+    Default: { Mode: Linear, StartFrequency: 0, StartAmplitude: 0.03, EndFrequency: 54, EndAmplitude: 1.2 }
+    <<: *linearFree
+  AsyncModulationData:
+    RandomData: *random
+    CarrierWaveData: { Mode: Const, Constant: 1250 }
+BrakingPattern:
+- ControlFrequencyFrom: 102
+  <<: *free
+  PulseMode: { PulseType: SYNC, PulseCount: 27 }
+  Amplitude:
+    Default: { Mode: Linear, StartFrequency: 102, StartAmplitude: 2.2, EndFrequency: 103, EndAmplitude: 2.2 }
+    <<: *linearFree
+- ControlFrequencyFrom: 78
+  <<: *free
+  PulseMode: { PulseType: SYNC, PulseCount: 27 }
+  Amplitude:
+    Default: { Mode: Linear, StartFrequency: 78, StartAmplitude: 1.5, EndFrequency: 79, EndAmplitude: 1.5 }
+    <<: *linearFree
+- ControlFrequencyFrom: 64
+  <<: *free
+  PulseMode: { PulseType: SYNC, PulseCount: 27 }
+  Amplitude:
+    Default: { Mode: Linear, StartFrequency: 64, StartAmplitude: 1.2, EndFrequency: 65, EndAmplitude: 1.2 }
+    <<: *linearFree
+- ControlFrequencyFrom: 54
+  <<: *free
+  PulseMode: { PulseType: ASYNC }
+  Amplitude:
+    Default: { Mode: Linear, StartFrequency: 0, StartAmplitude: 0.03, EndFrequency: 64, EndAmplitude: 1.2 }
+    <<: *linearFree
+  AsyncModulationData:
+    RandomData: *random
+    CarrierWaveData:
+      Mode: Moving
+      MovingValue: { Type: Proportional, Start: 54, StartValue: 1250, End: 64, EndValue: 1458 }
+- ControlFrequencyFrom: 0
+  <<: *free
+  PulseMode: { PulseType: ASYNC }
+  Amplitude:
+    Default: { Mode: Linear, StartFrequency: 0, StartAmplitude: 0.03, EndFrequency: 64, EndAmplitude: 1.2 }
+    <<: *linearFree
+  AsyncModulationData:
+    RandomData: *random
+    CarrierWaveData: { Mode: Const, Constant: 1250 }

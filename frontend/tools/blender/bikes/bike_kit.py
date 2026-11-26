@@ -753,22 +753,26 @@ class Part:
         ring = list(ring_verts)
         if flip:
             ring.reverse()
+        out = []
         if centre is None:
             try:
                 f = self.bm.faces.new(ring)
                 f.material_index = self.slot(mat)
                 f.smooth = smooth
+                out.append(f)
             except ValueError:
                 pass
-            return
+            return out
         c = self.bm.verts.new(B(*centre))
         for i in range(len(ring)):
             try:
                 f = self.bm.faces.new([ring[i], ring[(i + 1) % len(ring)], c])
                 f.material_index = self.slot(mat)
                 f.smooth = smooth
+                out.append(f)
             except ValueError:
                 pass
+        return out
 
     def loft(self, rings, mat, closed=True, cap0=False, cap1=False, smooth=True, mats=None, flip=False, cap_centre=True):
         """surface through rings (lists of game points of equal length); closed = each ring is a loop"""
@@ -776,7 +780,7 @@ class Part:
         for capk, j in ((cap0, 0), (cap1, len(rings) - 1)):
             if capk:
                 ctr = tuple(np.mean(np.array(rings[j]), axis=0)) if cap_centre else None
-                self.cap(vs[j], capk if isinstance(capk, str) else mat, flip=(j == 0) != flip, centre=ctr)
+                faces.extend(self.cap(vs[j], capk if isinstance(capk, str) else mat, flip=(j == 0) != flip, centre=ctr))
         return faces
 
     def tube(self, path, radius, mat, seg=12, cap0=True, cap1=True, smooth=True, ry=None, twist_ref=None, mats=None):
@@ -797,7 +801,7 @@ class Part:
                 t = 2 * math.pi * k / seg
                 ring.append(tuple(P[i] + Bn[i] * math.cos(t) * rx[i] + N[i] * math.sin(t) * rys[i]))
             rings.append(ring)
-        return self.loft(rings, mat, closed=True, cap0=cap0, cap1=cap1, smooth=smooth, mats=mats)
+        return self.loft(rings, mat, closed=True, cap0=cap0, cap1=cap1, smooth=smooth, mats=mats, flip=True)
 
     def revolve(self, mat, profile, centre, axis=(1, 0, 0), seg=32, smooth=True, cap0=False, cap1=False, mat_of=None,
                 phase=0.0, arc=None):

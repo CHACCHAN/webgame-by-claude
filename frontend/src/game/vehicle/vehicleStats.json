@@ -141,6 +141,13 @@
    "massKg": 25670,
    "powerKw": 130150
   },
+  "jr209": {
+   "zeroTo100": 75.51,
+   "topSpeed": 110,
+   "lateralG": 0.61,
+   "massKg": 76500,
+   "powerKw": 734
+  },
   "e231": {
    "zeroTo100": 74.53,
    "topSpeed": 120,
@@ -168,6 +175,27 @@
    "lateralG": 0.69,
    "massKg": 97500,
    "powerKw": 1227
+  },
+  "tobu50000": {
+   "zeroTo100": 53,
+   "topSpeed": 120,
+   "lateralG": 0.69,
+   "massKg": 91500,
+   "powerKw": 1153
+  },
+  "tobu80000": {
+   "zeroTo100": 86.3,
+   "topSpeed": 120,
+   "lateralG": 0.59,
+   "massKg": 88500,
+   "powerKw": 762
+  },
+  "tobu90000": {
+   "zeroTo100": 53,
+   "topSpeed": 120,
+   "lateralG": 0.69,
+   "massKg": 90000,
+   "powerKw": 1134
   },
   "e5": {
    "zeroTo100": 60.43,

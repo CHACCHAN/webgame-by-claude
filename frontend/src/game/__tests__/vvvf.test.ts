@@ -134,7 +134,7 @@ describe("the game's VVVF engine (audio/vvvf/engine.ts)", () => {
         if (!v) continue;
         expect(pattern(v.pattern).AcceleratePattern.length).toBeGreaterThan(0);
         expect(v.gear[1] / v.gear[0]).toBeCloseTo(t.gearRatio, 2);
-        expect(v.slip > 0).toBe(!t.motor.includes('永久磁石'));
+        expect(v.slip > 0).toBe(!t.motor.includes('永久磁石') && !t.motor.includes('同期'));
       }
     }
   });

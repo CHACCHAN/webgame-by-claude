@@ -337,12 +337,16 @@ logos (JR mark, KEIKYU logotype, the Hayabusa and H5 logos) are drawn by our scr
 
 | Train | Lines (model files) |
 |---|---|
+| JR東日本 209系 (`jr209`) | 京浜東北線 0番台 (`jr209.glb`), 中央・総武緩行線 500番台 (`jr209-sobu.glb`), 房総色 2100番台 (`jr209-boso.glb`) |
 | E231系 (`e231`) | 武蔵野線 (`e231.glb`), 中央・総武緩行線 (`e231-sobu.glb`), 常磐線快速 (`e231-joban.glb`), 地下鉄東西線直通 800番台 (`e231-tozai.glb`), 上野東京ライン 近郊型1000番台 (`e231-kinkou.glb`) |
 | E235系 (`e235`) | 山手線 (`e235.glb`), 横須賀・総武快速線 E235系1000番台 (`e235-sobu.glb`), 総武線各駅停車 (`e235-chuosobu.glb`) |
 | 京急新1000形 (`keikyu1000`) | 京急本線 (`keikyu1000.glb`) |
 | 東武30000系 (`tobu30000`) | 東上線 (`tobu30000.glb`), 伊勢崎線 1996–2011 (`tobu30000-isesaki.glb`: 3-colour LED of that era) |
+| 東武50000系 (`tobu50000`) | 50000型 東上線 (`tobu50000.glb`), 50050型 伊勢崎線 (`tobu50000-isesaki.glb`), 50090型 TJライナー (`tobu50000-tj.glb`) |
+| 東武80000系 (`tobu80000`) | 東武アーバンパークライン / 野田線 (`tobu80000.glb`: 2025年新型) |
+| 東武90000系 (`tobu90000`) | 東上線「わたし舟」 (`tobu90000.glb`: 2026年新型・逆スラント前面) |
 | E5系 はやぶさ (`e5`) | 東北新幹線 (`e5.glb`: 26.5 m end cars, `TrainInfo.consist`), 北海道新幹線 H5系 (`e5-h5.glb`) |
-| L0系 超電導リニア (`l0`) | JR東海 (`l0.glb`: 28 m end cars and a 24.3 m middle car on shared bogies, `TrainInfo.consist`; fitted to Commons photos listed in `tools/blender/fitdata/l0/ref/list.json`) |
+| L0系 超電導リニア (`l0`) | JR東海 (`l0.glb`: 28 m end cars and a 24.3 m middle car on shared bogies, `TrainInfo.consist`; fitted to Commons photos listed in `tools/blender/fitdata/l0/ref/list.json`; 2026-11-26 recessed flush underbody bogies) |
 
 Train performance figures (vehicle/trains.ts) are from Japanese Wikipedia; masses marked as estimates in the game
 where no per-car figure is published.
@@ -366,12 +370,16 @@ tables (`Vvvf/SwitchAngle/*.bin`, solved by the simulator's authors; copied unch
 
 | Train | Pattern | Source |
 |---|---|---|
+| JR東日本 209系 (0/500番台: Mitsubishi 3-level GTO; 2100番台房総色: renewed Mitsubishi 2-level IGBT) | `JRE_209_MITSUBISHI_GTO` (ours) / `JRE_E233_1000_MITSUBISHI` | estimate from public facts (3-level GTO ~360→440 Hz async → 15→9→5→3→1P); 2100番台 stands in with `JRE_E233_1000_MITSUBISHI` |
 | E231 武蔵野線 (renewed Mitsubishi 2-level IGBT) | `JRE_E233_1000_MITSUBISHI` | VvvfGeeks / YAML-Files (https://github.com/VvvfGeeks/YAML-Files, fans' recreations, "not exactly the same as the original"; no licence file, used with credit and link, non-commercial) |
 | E231 総武線各駅停車, 常磐線, 東西線直通 (3-level IGBT) | `JRE_E231_MITSUBISHI` | VvvfGeeks / YAML-Files |
 | E231 上野東京ライン (近郊型, Hitachi 2-level IGBT) | `JRE_E231_HITACHI` | VvvfGeeks / YAML-Files |
 | 京急新1000 | `N1000_SIEMENS_GTO` (the "ドレミファインバータ": asynchronous carrier in steps 175…400 Hz, then CHM 15 … 3, sync) | VvvfGeeks / YAML-Files |
 | E235 | `E235_ESTIMATE` (ours) | an estimate in the simulator's format from public facts (full-SiC 2-level, asynchronous ~1200 Hz then 27 pulses; ja.wikipedia, VVVF名鑑) |
 | 東武30000 | `TOBU30000_ESTIMATE` (ours) | an estimate from public facts (Hitachi 3-level IGBT) |
+| 東武50000 | `TOBU50000_HITACHI_IGBT` (ours) | an estimate from public facts (Hitachi 2-level IGBT VFI-HR1420F) |
+| 東武80000 | `TOBU80000_MITSUBISHI_SIC` (ours) | an estimate from public facts (Mitsubishi full-SiC MAP-204-15V369 + SynTRACS synchronous motor, `slip: 0`) |
+| 東武90000 | `TOBU90000_HITACHI_SIC` (ours) | an estimate from public facts (Hitachi full-SiC VFI-HR4420G) |
 | E5 | `N700_ESTIMATE` (ours) | an estimate from public facts (3-level IGBT, ~1.5 kHz switching, ~25 s asynchronous after a start: Nagoya Univ. OCW lecture, Wikipedia) |
 
 The other YAML files in `frontend/tools/vvvf/` (JRE_E231 kept as a port test reference, JRW_207, JRW_223, Meitetsu

@@ -263,76 +263,169 @@ export class TankSynth {
 }
 
 /**
- * A tank gun's shot as heard beside the vehicle (mono, `seconds` long at `rate`): the blast's crack, the boom
- * under it, the rush of the gas, and the roll that comes back from the hills. `calibre` (mm): a 105 sits a little
- * higher and shorter than a 125.
+ * A tank gun's shot as heard beside the vehicle (mono, `seconds` long at `rate`):
+ *   - Friedlander supersonic muzzle shockwave N-wave (instantaneous overpressure + negative rarefaction phase);
+ *   - crisp high-frequency supersonic dart crack & propellant snap;
+ *   - chest-crushing nonlinear sub-bass propellant blast & expanding fireball gas rush;
+ *   - heavy metallic gun-cradle recoil slam, hydraulic buffer thud & faint breech/stub-case clink;
+ *   - smooth mountain-pass rolling thunder reflections progressively darkened by distance.
+ * `calibre` (mm): a 105 sits higher and crisper than a 120 or 125.
  */
 export function gunShot(rate: number, calibre: number, seed = 1, seconds = 2.6) {
   const n = Math.round(rate * seconds);
+  const dry = new Float32Array(n);
   const out = new Float32Array(n);
   const noise = new Noise(seed);
   const k = 120 / calibre;
-  const body = new Svf(), tail = new Svf(), crack = new Svf();
-  crack.set(2600 * k, 0.5, rate);
-  tail.set(170 * k, 0.6, rate);
-  // the hills' answers: a few later, duller copies of the boom
-  const echoes = [0.31, 0.47, 0.74, 1.1].map((t, i) => ({ at: Math.round((t + 0.05 * noise.next()) * rate), g: 0.2 / (1 + i * 0.7) }));
+  const body = new Svf(), tail = new Svf(), crack = new Svf(), subNoise = new Svf(), mech = new Svf();
+  crack.set(3100 * k, 0.55, rate);
+  tail.set(145 * k, 0.65, rate);
+  subNoise.set(72 * k, 0.85, rate);
+  mech.set(520, 2.2, rate);
+
   let ph = 0;
+  let ph2 = 0;
+  // metallic breech / recoil modes (Hz, decay s, amp)
+  const breechModes: [number, number, number][] = [
+    [168, 0.095, 0.22],
+    [435, 0.065, 0.14],
+    [985, 0.048, 0.09],
+    [1740, 0.036, 0.06],
+    [2890, 0.024, 0.04],
+  ];
+  const tRecoil = 0.058;
+  const tCase = 0.34;
+
   for (let i = 0; i < n; i++) {
     const t = i / rate;
     const w = noise.next();
-    // the pressure front: there at once, gone in a few milliseconds
+    const w2 = noise.next();
+
+    // 1. Friedlander supersonic muzzle shockwave N-wave: steep rise + positive shock + negative rarefaction
+    const tauN = 0.0085 / k;
+    const friedlander = t < 0.08 ? (1 - t / tauN) * Math.exp(-t / (tauN * 1.15)) * Math.min(1, t / 0.00018) : 0;
+
+    // 2. Supersonic blast crack & high-pressure propellant tear (0–28 ms)
     crack.run(w);
-    const front = (crack.hp * 0.9 + w * 0.5) * Math.exp(-t / 0.012) * Math.min(1, t / 0.0004);
-    // the boom: a low tone falling as the gas spreads
-    ph += ((38 + 60 * Math.exp(-t / 0.06)) * k) / rate;
-    const boom = Math.sin(ph * TAU) * Math.exp(-t / 0.22) * Math.min(1, t / 0.002);
-    // the gas rushing out: noise that closes down
-    body.set((180 + 2400 * Math.exp(-t / 0.07)) * k, 0.7, rate);
+    const snap = (crack.hp * 1.15 + w * 0.55) * Math.exp(-t / (0.011 / k)) * Math.min(1, t / 0.00022);
+
+    // 3. Nonlinear chest-shaking sub-bass propellant blast (no clean sine beep: saturated dual-sweep + sub turbulence)
+    ph += ((31 + 58 * Math.exp(-t / (0.048 / k))) * k) / rate;
+    ph2 += ((54 + 92 * Math.exp(-t / (0.025 / k))) * k) / rate;
+    subNoise.run(w2);
+    const blastTone = Math.tanh((Math.sin(ph * TAU) * 1.35 + Math.sin(ph2 * TAU) * 0.45) * 1.4) * Math.exp(-t / (0.21 / k)) * Math.min(1, t / 0.0014);
+    const blastTurb = subNoise.lp * 2.1 * Math.exp(-t / (0.29 / k)) * Math.min(1, t / 0.003);
+
+    // 4. Expanding fireball & muzzle-brake gas rush sweeping down from 3.6 kHz to 140 Hz
+    if ((i & 7) === 0) body.set((140 + 3450 * Math.exp(-t / (0.058 / k))) * k, 0.68, rate);
     body.run(w);
-    const rush = body.lp * 1.3 * Math.exp(-t / 0.3);
-    tail.run(noise.next());
-    const roll = tail.lp * 1.1 * Math.exp(-t / 0.75) * Math.min(1, t / 0.08);
-    out[i] = front * 1.4 + boom * 1.1 + rush + roll;
+    const rush = (body.lp * 1.15 + body.bp * 0.55) * Math.exp(-t / (0.28 / k)) * Math.min(1, t / 0.0006);
+
+    // 5. Low atmospheric roll from the expanding pressure dome
+    tail.run(w2);
+    const roll = tail.lp * 1.35 * Math.exp(-t / 0.72) * Math.min(1, t / 0.055);
+
+    // 6. Heavy turret recoil slam (t ≈ 58 ms) + faint ejected stub-case metallic clink (t ≈ 340 ms)
+    let hardware = 0;
+    if (t >= tRecoil && t < tRecoil + 0.35) {
+      const tr = t - tRecoil;
+      mech.run(w * Math.exp(-tr / 0.018));
+      hardware += mech.bp * 0.85;
+      for (const [f, tau, g] of breechModes) hardware += Math.sin(TAU * f * tr) * Math.exp(-tr / tau) * g;
+    }
+    if (t >= tCase && t < tCase + 0.22) {
+      const tc = t - tCase;
+      hardware += (Math.sin(TAU * 1420 * tc) * 0.04 + Math.sin(TAU * 2380 * tc) * 0.032 + Math.sin(TAU * 3640 * tc) * 0.02) * Math.exp(-tc / 0.045) * Math.min(1, tc / 0.0008);
+    }
+
+    dry[i] = friedlander * 1.35 + snap * 1.35 + blastTone * 1.05 + blastTurb + rush + roll + hardware;
   }
-  for (const e of echoes) for (let i = n - 1; i >= e.at; i--) out[i] += out[i - e.at] * e.g;
-  // (duller: an echo has lost its top)
-  let lp = 0;
-  for (let i = Math.round(0.25 * rate); i < n; i++) {
-    lp += (out[i] - lp) * 0.2;
-    out[i] = lp;
+
+  // Smooth mountain-pass / valley rolling thunder reflections (each tap individually low-pass damped — zero step artifact!)
+  out.set(dry);
+  const taps: [number, number, number][] = [
+    [0.19, 0.28, 1200],
+    [0.33, 0.24, 780],
+    [0.51, 0.19, 520],
+    [0.74, 0.15, 360],
+    [1.02, 0.11, 250],
+    [1.36, 0.08, 180],
+    [1.76, 0.055, 135],
+  ];
+  for (const [sec, gain, cutHz] of taps) {
+    const at = Math.round((sec + 0.025 * noise.next()) * rate);
+    const a = 1 - Math.exp((-TAU * cutHz) / rate);
+    let lp1 = 0, lp2 = 0;
+    for (let i = 0; i + at < n; i++) {
+      lp1 += (dry[i] - lp1) * a;
+      lp2 += (lp1 - lp2) * a;
+      out[i + at] += lp2 * gain;
+    }
   }
-  const end = Math.round(0.3 * rate);
+
+  const end = Math.round(0.32 * rate);
   for (let i = 0; i < n; i++) {
     const fade = i > n - end ? (n - i) / end : 1;
-    out[i] = Math.tanh(out[i] * 1.5) * 0.8 * fade;
+    out[i] = Math.tanh(out[i] * 1.45) * 0.84 * fade;
   }
   return out;
 }
 
 /**
- * A shell's end as heard near it (mono): on the ground a thud and the earth thrown up; on a vehicle (`metal`) the
- * crack of the strike and the plate ringing. (These rounds are darts: nothing explodes.)
+ * A shell's end as heard near it (mono): on the ground a supersonic dart snap, deep earth thud and granular
+ * gravel/stone debris scatter; on a vehicle (`metal`) a brutal hypervelocity armor-plate strike with inharmonic
+ * steel ring and ricochet zing. (These rounds are APFSDS darts: kinetic impact, not HE.)
  */
 export function shellBurst(rate: number, metal: boolean, seed = 2, seconds = 1.2) {
   const n = Math.round(rate * seconds);
   const out = new Float32Array(n);
   const noise = new Noise(seed);
-  const dirt = new Svf(), snap = new Svf();
-  dirt.set(metal ? 900 : 420, 0.6, rate);
-  snap.set(3200, 0.6, rate);
-  const partials = metal ? [[470, 0.3, 1], [1130, 0.22, 0.8], [1870, 0.15, 0.6], [2950, 0.1, 0.45], [4100, 0.06, 0.3]] : [];
-  let ph = 0;
+  const dirt = new Svf(), snap = new Svf(), debris = new Svf();
+  dirt.set(metal ? 1150 : 340, 0.65, rate);
+  snap.set(metal ? 4200 : 2800, 0.65, rate);
+  debris.set(metal ? 2600 : 1450, 1.3, rate);
+  const partials: [number, number, number][] = metal
+    ? [
+        [390, 0.36, 0.95],
+        [742, 0.28, 0.85],
+        [1195, 0.22, 0.72],
+        [1890, 0.16, 0.58],
+        [2960, 0.11, 0.42],
+        [4320, 0.065, 0.28],
+      ]
+    : [];
+  let ph = 0, zing = 0;
+  let gritEnv = 0;
   for (let i = 0; i < n; i++) {
     const t = i / rate;
     const w = noise.next();
+    const w2 = noise.next();
     snap.run(w);
-    dirt.run(noise.next());
-    ph += (45 + 70 * Math.exp(-t / 0.04)) / rate;
-    let x = snap.hp * Math.exp(-t / 0.006) * (metal ? 1.3 : 0.7) + Math.sin(ph * TAU) * Math.exp(-t / 0.16) * (metal ? 0.6 : 1) + dirt.lp * Math.exp(-t / (metal ? 0.12 : 0.35)) * 1.2;
-    for (const [f, tau, g] of partials) x += Math.sin(TAU * f * t) * Math.exp(-t / tau) * g * 0.35;
-    const fade = i > n - 2000 ? (n - i) / 2000 : 1;
-    out[i] = Math.tanh(x * 1.2) * 0.7 * fade * Math.min(1, t / 0.0003);
+    dirt.run(w2);
+    ph += (38 + 82 * Math.exp(-t / 0.032)) / rate;
+    // granular stone/dirt scatter or metallic spall pings after impact
+    if (t > 0.025 && t < (metal ? 0.25 : 0.62) && noise.next() > (metal ? 0.996 : 0.992)) {
+      gritEnv += (0.35 + 0.65 * Math.abs(w)) * Math.exp(-t / (metal ? 0.14 : 0.32));
+    }
+    gritEnv *= 1 - 140 / rate;
+    debris.run(w * gritEnv);
+
+    let x =
+      (snap.hp * 1.1 + w * 0.45) * Math.exp(-t / (metal ? 0.0045 : 0.008)) * (metal ? 1.45 : 0.85) +
+      Math.tanh(Math.sin(ph * TAU) * 1.4) * Math.exp(-t / (metal ? 0.11 : 0.17)) * (metal ? 0.65 : 1.15) +
+      dirt.lp * Math.exp(-t / (metal ? 0.09 : 0.32)) * (metal ? 0.9 : 1.35) +
+      debris.bp * (metal ? 0.45 : 0.75);
+
+    if (metal) {
+      // slight downward pitch bend right on strike + high-Q inharmonic armor modes + brief ricochet zing
+      const bend = 1 + 0.035 * Math.exp(-t / 0.015);
+      for (const [f, tau, g] of partials) x += Math.sin(TAU * f * bend * t) * Math.exp(-t / tau) * g * 0.36;
+      zing += (3200 - 1100 * Math.min(1, t / 0.22)) / rate;
+      x += Math.sin(zing * TAU) * Math.exp(-t / 0.085) * 0.14;
+    }
+
+    const fade = i > n - 2400 ? (n - i) / 2400 : 1;
+    out[i] = Math.tanh(x * 1.25) * 0.76 * fade * Math.min(1, t / 0.00025);
   }
   return out;
 }

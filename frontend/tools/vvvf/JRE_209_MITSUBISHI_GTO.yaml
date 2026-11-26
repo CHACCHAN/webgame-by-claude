@@ -1,0 +1,102 @@
+# JR East 209 series (0 / 500番台): Mitsubishi 3-level GTO-VVVF (SC41A / SC41C), 1C4M, MT68 95 kW 4-pole.
+# An ESTIMATE in VVVF-Simulator's format capturing the iconic 1990s JR East 209 Mitsubishi GTO voice
+# (deep ~360 -> 430 Hz asynchronous GTO growl -> stepped synchronous 15 -> 9 -> 5 -> 3 -> 1 pulse, and the
+# distinctive descending brake transition nicknamed "墜落インバータ").
+Level: 3
+JerkSetting:
+  Braking:
+    On: { FrequencyChangeRate: 70, MaxControlFrequency: 66 }
+    Off: { FrequencyChangeRate: 60, MaxControlFrequency: 66 }
+  Accelerating:
+    On: { FrequencyChangeRate: 65, MaxControlFrequency: 60 }
+    Off: { FrequencyChangeRate: 60, MaxControlFrequency: 60 }
+MinimumFrequency:
+  Accelerating: -1
+  Braking: -1
+x-free-async: &freeAsync { EnableFreeRunOn: true, StuckFreeRunOn: true, EnableFreeRunOff: true, StuckFreeRunOff: true, EnableNormal: true }
+x-free-sync: &freeSync { EnableFreeRunOn: true, StuckFreeRunOn: true, EnableFreeRunOff: true, StuckFreeRunOff: true, EnableNormal: true }
+x-linear-free: &linearFree
+  PowerOn: { Mode: Linear, StartFrequency: 0, StartAmplitude: 0, EndFrequency: -1, EndAmplitude: -1 }
+  PowerOff: { Mode: Linear, StartFrequency: 0, StartAmplitude: 0, EndFrequency: -1, EndAmplitude: -1 }
+x-async-amp: &asyncAmp
+  Default: { Mode: Linear, StartFrequency: 0, StartAmplitude: 0.06, EndFrequency: 58, EndAmplitude: 1.0 }
+  <<: *linearFree
+x-brake-amp: &brakeAmp
+  Default: { Mode: Linear, StartFrequency: 0, StartAmplitude: 0.06, EndFrequency: 64, EndAmplitude: 1.0 }
+  <<: *linearFree
+AcceleratePattern:
+- ControlFrequencyFrom: 58
+  <<: *freeSync
+  PulseMode: { PulseType: SYNC, PulseCount: 1, Alternative: Alt1 }
+  Amplitude:
+    Default: { Mode: Linear, StartFrequency: 58, StartAmplitude: 0.72, EndFrequency: 64, EndAmplitude: 1.0 }
+    <<: *linearFree
+- ControlFrequencyFrom: 48
+  <<: *freeSync
+  PulseMode: { PulseType: SYNC, PulseCount: 3, Alternative: Default }
+  Amplitude: *asyncAmp
+- ControlFrequencyFrom: 38
+  <<: *freeSync
+  PulseMode: { PulseType: SYNC, PulseCount: 5, Alternative: Default }
+  Amplitude: *asyncAmp
+- ControlFrequencyFrom: 28
+  <<: *freeSync
+  PulseMode: { PulseType: SYNC, PulseCount: 9, Alternative: Default }
+  Amplitude: *asyncAmp
+- ControlFrequencyFrom: 20
+  <<: *freeSync
+  PulseMode: { PulseType: SYNC, PulseCount: 15, Alternative: Default }
+  Amplitude: *asyncAmp
+- ControlFrequencyFrom: 8
+  <<: *freeAsync
+  PulseMode: { PulseType: ASYNC, PulseData: { Dipolar: { Mode: Const, Constant: -1 } } }
+  Amplitude: *asyncAmp
+  AsyncModulationData:
+    CarrierWaveData:
+      Mode: Moving
+      MovingValue: { Type: Proportional, Start: 8, StartValue: 360, End: 20, EndValue: 440 }
+- ControlFrequencyFrom: 0
+  <<: *freeAsync
+  PulseMode: { PulseType: ASYNC, PulseData: { Dipolar: { Mode: Const, Constant: 1 } } }
+  Amplitude: *asyncAmp
+  AsyncModulationData:
+    CarrierWaveData: { Mode: Const, Constant: 360 }
+BrakingPattern:
+- ControlFrequencyFrom: 64
+  <<: *freeSync
+  PulseMode: { PulseType: SYNC, PulseCount: 1, Alternative: Alt1 }
+  Amplitude:
+    Default: { Mode: Linear, StartFrequency: 64, StartAmplitude: 0.72, EndFrequency: 70, EndAmplitude: 1.0 }
+    <<: *linearFree
+- ControlFrequencyFrom: 53
+  <<: *freeSync
+  PulseMode: { PulseType: SYNC, PulseCount: 3, Alternative: Default }
+  Amplitude: *brakeAmp
+- ControlFrequencyFrom: 42
+  <<: *freeSync
+  PulseMode: { PulseType: SYNC, PulseCount: 5, Alternative: Default }
+  Amplitude: *brakeAmp
+- ControlFrequencyFrom: 31
+  <<: *freeSync
+  PulseMode: { PulseType: SYNC, PulseCount: 9, Alternative: Default }
+  Amplitude: *brakeAmp
+- ControlFrequencyFrom: 22
+  <<: *freeSync
+  PulseMode: { PulseType: SYNC, PulseCount: 15, Alternative: Default }
+  Amplitude: *brakeAmp
+- ControlFrequencyFrom: 9
+  <<: *freeAsync
+  PulseMode: { PulseType: ASYNC, PulseData: { Dipolar: { Mode: Const, Constant: -1 } } }
+  Amplitude: *brakeAmp
+  AsyncModulationData:
+    CarrierWaveData:
+      Mode: Moving
+      MovingValue: { Type: Proportional, Start: 9, StartValue: 330, End: 22, EndValue: 430 }
+- ControlFrequencyFrom: 0
+  <<: *freeAsync
+  PulseMode: { PulseType: ASYNC, PulseData: { Dipolar: { Mode: Const, Constant: 1 } } }
+  Amplitude: *brakeAmp
+  AsyncModulationData:
+    CarrierWaveData:
+      Mode: Moving
+      MovingValue: { Type: Proportional, Start: 0, StartValue: 240, End: 9, EndValue: 330 }

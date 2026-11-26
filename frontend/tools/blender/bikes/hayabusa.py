@@ -401,7 +401,7 @@ def seat_tail(m):
     P.closed_loft(seat, zs, lambda z: P.superellipse(0.0, PS_TOP(z) - 0.04, 0.115, 0.04, 0.03, 2.6, 4.0, n=32), n=32, mat='seat')
     tail = K.Part('tail')
     zs = list(np.linspace(-0.24, TAIL_END, 44))
-    P.closed_loft(tail, zs, tail_section, n=42, mat='paint', cap1=False)
+    P.closed_loft(tail, zs, tail_section, n=42, mat='paint', cap1=True)
     # sculpted teardrop Hayabusa taillight
     lamp = K.Part('taillamp')
     zs = list(np.linspace(TAIL_END + 0.006, LAMP_TIP, 9))

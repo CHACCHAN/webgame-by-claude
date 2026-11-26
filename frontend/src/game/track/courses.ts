@@ -227,26 +227,38 @@ export const DEFAULT_COURSE: CourseId = 'oboro-downhill';
  */
 export const TRAIN_MEDALS: Record<CourseId, Record<TrainId, { gold: number; silver: number; bronze: number }>> = {
   'oboro-downhill': {
+    jr209: { gold: 155_000, silver: 166_000, bronze: 180_000 },
     e231: { gold: 151_500, silver: 162_000, bronze: 175_500 },
     e235: { gold: 148_500, silver: 159_000, bronze: 172_500 },
     keikyu1000: { gold: 145_500, silver: 155_500, bronze: 169_000 },
     tobu30000: { gold: 152_500, silver: 163_000, bronze: 177_000 },
+    tobu50000: { gold: 152_500, silver: 163_000, bronze: 177_000 },
+    tobu80000: { gold: 156_000, silver: 167_000, bronze: 181_000 },
+    tobu90000: { gold: 151_000, silver: 162_000, bronze: 176_000 },
     e5: { gold: 158_500, silver: 169_500, bronze: 184_000 },
     l0: { gold: 148_000, silver: 158_500, bronze: 171_500 },
   },
   'kirifuri-lakeside': {
+    jr209: { gold: 129_500, silver: 138_500, bronze: 150_000 },
     e231: { gold: 126_500, silver: 135_500, bronze: 146_500 },
     e235: { gold: 122_500, silver: 131_000, bronze: 142_000 },
     keikyu1000: { gold: 121_000, silver: 129_500, bronze: 140_500 },
     tobu30000: { gold: 123_500, silver: 132_000, bronze: 143_500 },
+    tobu50000: { gold: 123_500, silver: 132_000, bronze: 143_000 },
+    tobu80000: { gold: 127_500, silver: 136_000, bronze: 148_000 },
+    tobu90000: { gold: 123_000, silver: 131_500, bronze: 142_000 },
     e5: { gold: 129_000, silver: 138_000, bronze: 149_500 },
     l0: { gold: 121_000, silver: 129_500, bronze: 140_500 },
   },
   'tenrou-skyline': {
+    jr209: { gold: 130_500, silver: 139_500, bronze: 151_500 },
     e231: { gold: 127_000, silver: 136_000, bronze: 147_500 },
     e235: { gold: 122_500, silver: 131_000, bronze: 142_000 },
     keikyu1000: { gold: 118_500, silver: 127_000, bronze: 137_500 },
     tobu30000: { gold: 117_500, silver: 125_500, bronze: 136_500 },
+    tobu50000: { gold: 117_500, silver: 125_000, bronze: 136_000 },
+    tobu80000: { gold: 124_000, silver: 132_500, bronze: 144_000 },
+    tobu90000: { gold: 117_000, silver: 125_000, bronze: 136_000 },
     e5: { gold: 128_500, silver: 137_500, bronze: 149_000 },
     l0: { gold: 114_500, silver: 122_500, bronze: 133_000 },
   },
@@ -254,20 +266,28 @@ export const TRAIN_MEDALS: Record<CourseId, Record<TrainId, { gold: number; silv
   // getaway is a share of the time here; the AI drives the course flat out without a fault, so a flying lap would
   // put gold out of reach). The E5 reaches 305 km/h before the finish.
   autobahn: {
+    jr209: { gold: 284_000, silver: 304_000, bronze: 329_500 },
     e231: { gold: 262_000, silver: 280_500, bronze: 304_000 },
     e235: { gold: 257_500, silver: 276_000, bronze: 299_000 },
     keikyu1000: { gold: 240_000, silver: 257_000, bronze: 278_500 },
     tobu30000: { gold: 255_000, silver: 273_000, bronze: 296_000 },
+    tobu50000: { gold: 255_000, silver: 273_000, bronze: 296_000 },
+    tobu80000: { gold: 265_000, silver: 283_500, bronze: 307_500 },
+    tobu90000: { gold: 255_000, silver: 273_000, bronze: 296_000 },
     e5: { gold: 174_000, silver: 186_500, bronze: 202_000 },
     l0: { gold: 130_000, silver: 139_000, bronze: 151_000 },
   },
   // Edwards (2026-11-12; `LIMIT=700`: the commuter trains need seven minutes): the E235, the Tobu, the Keikyu, the
   // E5 and the L0 each ran off a quarter turn of the taxiway once and were put back (a train does not take 51 m)
   edwards: {
+    jr209: { gold: 445_000, silver: 476_000, bronze: 516_000 },
     e231: { gold: 436_500, silver: 467_000, bronze: 506_000 },
     e235: { gold: 431_000, silver: 461_000, bronze: 500_000 },
     keikyu1000: { gold: 406_000, silver: 434_500, bronze: 471_000 },
     tobu30000: { gold: 425_000, silver: 454_500, bronze: 493_000 },
+    tobu50000: { gold: 425_000, silver: 454_500, bronze: 493_000 },
+    tobu80000: { gold: 441_000, silver: 472_000, bronze: 511_500 },
+    tobu90000: { gold: 425_000, silver: 454_500, bronze: 493_000 },
     e5: { gold: 331_000, silver: 354_500, bronze: 384_000 },
     l0: { gold: 265_000, silver: 283_500, bronze: 307_500 },
   },

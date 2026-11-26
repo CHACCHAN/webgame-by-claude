@@ -4,18 +4,20 @@
  *
  * Heard from behind and a little above, where the game's camera is. Per engine, each with its own noise and a
  * fraction of a percent apart in speed so that the two beat:
- *   - the fan's whine: its blade-passing tone (and the octave) following the low-pressure spool, which runs from
- *     about a fifth of its speed at idle; a fainter, higher tone of the compressor. They carry the sound at idle and
- *     on the taxiway and are drowned by the exhaust at power;
- *   - "buzz-saw" tones of the shaft's orders once the fan's tips are supersonic (above ~80 % fan speed);
+ *   - the fan's whine: its blade-passing tone (and 2nd/3rd harmonics) following the low-pressure spool, which runs
+ *     from about a fifth of its speed at idle; a fainter, higher compressor tone and a hollow intake-duct resonance.
+ *     They carry the sound at idle and on the taxiway and are drowned by the exhaust at power;
+ *   - "buzz-saw" tones of the shaft's orders once the fan's tips are supersonic (above ~78 % fan speed);
  *   - the core's hiss (high-passed noise);
- *   - the exhaust: mixing noise around the Strouhal peak of the jet (150–260 Hz dry), a rumble below 70 Hz and the
- *     shear layer's tearing around 900 Hz, all growing steeply with the thrust and stirred by a slow turbulence;
- *   - the afterburner: more of the low roar, a thump as it lights, and crackle (short, one-sided bursts as from
- *     the shock-like waves of a supersonic exhaust).
+ *   - the exhaust: deep sub-bass plume rumble (40–65 Hz), mixing roar around the Strouhal peak of the jet
+ *     (150–260 Hz dry), ragged shear-layer tearing (750–1400 Hz), and broadband shock-associated noise (BBSAN,
+ *     2.0–3.4 kHz at high nozzle pressure ratios), stirred by two-timescale turbulence (slow plume billow + fast rip);
+ *   - the afterburner: heavier sub-bass & core roar, an explosive ignition boom/gas-bloom as it lights, and
+ *     supersonic crackle (asymmetric steep positive shock N-waves with slight rarefaction undershoot — strongly
+ *     positive skewness only in afterburner).
  * `distance` (m from the listener: the take-off after the finish) takes level and treble away.
- * Estimates throughout: blade counts and speeds are those of an engine of the F100's class, the levels are set by
- * ear against the measurements `tools/jet-wav.ts` prints (idle ≈ −33, military ≈ −23, afterburner ≈ −17 dBFS RMS).
+ * Estimates throughout: blade counts and speeds are those of an engine of the F100's class, the levels are set
+ * against the measurements `tools/jet-wav.ts` prints (idle ≈ −33, military ≈ −23, afterburner ≈ −17 dBFS RMS).
  */
 export interface JetSoundParams {
   /** thrust at idle and at military power as shares of the thrust in full afterburner */
@@ -31,7 +33,7 @@ export interface JetSoundParams {
 export const JET_SOUND: JetSoundParams = { idle: 0.04, dry: 0.62, fan: 4600, compressor: 9300, peak: 250 };
 
 /** overall level: full afterburner at the camera ≈ −17 dBFS RMS */
-const MASTER = 0.5;
+const MASTER = 0.48;
 
 class Noise {
   private s: number;
@@ -45,7 +47,7 @@ class Noise {
     x ^= x >>> 17;
     x ^= x << 5;
     this.s = x >>> 0;
-    return (this.s / 2147483648) - 1;
+    return this.s / 2147483648 - 1;
   }
 }
 
@@ -81,8 +83,8 @@ class Svf {
 
 const TAU = Math.PI * 2;
 /** the buzz-saw's shaft orders and their (fixed, uneven) strengths */
-const SAW_ORDER = [7, 9, 10, 12, 13];
-const SAW_GAIN = [0.9, 0.6, 1, 0.5, 0.75];
+const SAW_ORDER = [7, 9, 10, 12, 13, 15];
+const SAW_GAIN = [0.9, 0.65, 1.0, 0.55, 0.78, 0.42];
 /** a sine by table (phases are kept in turns): `Math.sin` per tone and sample cost a tenth of a core */
 const TABLE = 4096;
 const SIN = new Float32Array(TABLE);
@@ -99,25 +101,33 @@ class Engine {
   private pShaft = 0;
   private wander = 0;
   private flutter = 0;
-  private turb = 0;
-  private burst = 0;
-  private thump = 0;
-  private pThump = 0;
+  private turbSlow = 0;
+  private turbFast = 0;
+  private shockPos = 0;
+  private shockNeg = 0;
+  private boomEnv = 0;
+  private boomPhase = 0;
+  private boomGas = 0;
   private lit = false;
   private tick = 0;
+  private duct = new Svf();
   private hiss = new Svf();
   private roar = new Svf();
   private rumble = new Svf();
   private tear = new Svf();
+  private bbsan = new Svf();
   private crack = new Svf();
+  private boomFilt = new Svf();
   // per block
   private gFan = 0;
   private gComp = 0;
+  private gDuct = 0;
   private gSaw = 0;
   private gHiss = 0;
   private gRoar = 0;
   private gRumble = 0;
   private gTear = 0;
+  private gBbsan = 0;
   private gCrack = 0;
   private fFan = 0;
   private fComp = 0;
@@ -126,8 +136,9 @@ class Engine {
 
   constructor(private p: JetSoundParams, private rate: number, seed: number, side: number) {
     this.noise = new Noise(seed);
-    this.detune = 1 + side * 0.0035;
+    this.detune = 1 + side * 0.0042;
     this.pFan = Math.abs(this.noise.next());
+    this.boomFilt.set(220, 0.7, rate);
   }
 
   /** once per block: spool 0 = idle … 1 = military power, afterburner 0…1 */
@@ -140,26 +151,34 @@ class Engine {
     this.fFan = (p.fan * n1) / rate;
     this.fComp = (p.compressor * n2) / rate;
     this.fShaft = ((p.fan / 30) * n1) / rate;
-    // the whine: there from idle, loudest in the middle of the range, under the exhaust at power
-    this.gFan = 0.085 * (0.55 + 0.9 * n1) * (1 - 0.82 * spool) * (1 - 0.5 * ab);
-    this.gComp = 0.02 * (0.6 + 0.4 * spool) * (1 - 0.6 * ab);
-    this.gSaw = 0.035 * smooth(0.78, 0.97, n1) * (1 - 0.4 * ab);
-    this.gHiss = 0.06 + 0.12 * spool * spool;
-    this.gRoar = 0.12 + 5.5 * Math.pow(thrust, 1.5);
-    this.gRumble = 6 * thrust * thrust * (0.6 + 0.8 * ab);
-    this.gTear = 1.5 * Math.pow(thrust, 1.3);
-    this.gCrack = 0.55 * ab;
-    this.crackRate = (220 * ab * ab) / rate;
-    this.hiss.set(3200 + 2600 * spool, 0.7, rate);
-    // a hotter, faster jet at power: the peak moves up dry, and down again with the afterburner's wide plume
-    this.roar.set((p.peak * (0.55 + 0.45 * spool) * (1 - 0.35 * ab)) * this.detune, 0.6, rate);
-    this.rumble.set(70 - 15 * ab, 0.7, rate);
-    this.tear.set(900 * (0.7 + 0.3 * spool), 0.5, rate);
-    this.crack.set(2400, 0.8, rate);
+    // the whine + metallic intake duct resonance: crisp from idle, buried under the exhaust at military/AB
+    this.gFan = 0.095 * (0.55 + 0.9 * n1) * (1 - 0.84 * spool) * (1 - 0.55 * ab);
+    this.gComp = 0.024 * (0.6 + 0.4 * spool) * (1 - 0.65 * ab);
+    this.gDuct = 0.045 * (1 - 0.75 * spool) * (1 - 0.6 * ab);
+    this.gSaw = 0.042 * smooth(0.76, 0.96, n1) * (1 - 0.42 * ab);
+    this.gHiss = 0.055 + 0.12 * spool * spool;
+    this.gRoar = 0.14 + 4.3 * Math.pow(thrust, 1.5);
+    this.gRumble = 4.6 * thrust * thrust * (0.65 + 0.85 * ab);
+    this.gTear = 1.35 * Math.pow(thrust, 1.35) * (1 + 0.2 * ab);
+    // broadband shock-associated noise (BBSAN): rises once the exhaust goes supersonic (high dry & afterburner)
+    this.gBbsan = 0.36 * smooth(0.48, 0.95, thrust) * (0.6 + 0.65 * ab);
+    this.gCrack = 0.72 * ab;
+    this.crackRate = (210 * ab * ab) / rate;
+
+    this.duct.set((1450 + 850 * spool) * this.detune, 4.2, rate);
+    this.hiss.set(3400 + 2800 * spool, 0.7, rate);
+    // hotter, wider supersonic plume in AB pushes the Strouhal roar peak deeper while BBSAN screams above 2 kHz
+    this.roar.set(p.peak * (0.54 + 0.46 * spool) * (1 - 0.34 * ab) * this.detune, 0.62, rate);
+    this.rumble.set(66 - 18 * ab, 0.75, rate);
+    this.tear.set((840 + 480 * spool) * (1 - 0.14 * ab), 0.52, rate);
+    this.bbsan.set((2200 + 1100 * spool) * (1 - 0.12 * ab) * this.detune, 1.15, rate);
+    this.crack.set(2900, 0.75, rate);
+
     if (ab > 0.08 && !this.lit) {
       this.lit = true;
-      this.thump = 1;
-      this.pThump = 0;
+      this.boomEnv = 1;
+      this.boomGas = 1;
+      this.boomPhase = 0;
     } else if (ab < 0.02) this.lit = false;
   }
 
@@ -167,21 +186,28 @@ class Engine {
   run() {
     const n = this.noise, rate = this.rate;
     const w = n.next();
-    // slow walks: the tones' wander (≈30 Hz), their flutter and the exhaust's turbulence (≈8 Hz)
+    // multi-timescale turbulence: slow billowing plume (≈4.5 Hz) + fast tearing eddy flutter (≈28 Hz)
     if (++this.tick >= SLOW) {
       this.tick = 0;
-      this.wander += (w - this.wander) * ((190 * SLOW) / rate);
-      this.flutter += (n.next() - this.flutter) * ((60 * SLOW) / rate);
-      this.turb += (n.next() - this.turb) * ((50 * SLOW) / rate);
+      this.wander += (w - this.wander) * ((180 * SLOW) / rate);
+      this.flutter += (n.next() - this.flutter) * ((65 * SLOW) / rate);
+      this.turbSlow += (n.next() - this.turbSlow) * ((28 * SLOW) / rate);
+      this.turbFast += (n.next() - this.turbFast) * ((175 * SLOW) / rate);
     }
-    const bend = 1 + this.wander * 0.006;
+    const bend = 1 + this.wander * 0.0055;
     this.pFan += this.fFan * bend;
     this.pComp += this.fComp * bend;
     this.pShaft += this.fShaft;
     if (this.pFan > 1) this.pFan -= 1;
     if (this.pComp > 1) this.pComp -= 1;
     if (this.pShaft > 4096) this.pShaft -= 4096;
-    let out = (sin(this.pFan) + 0.35 * sin(2 * this.pFan)) * this.gFan * (1 + this.flutter * 1.2) + sin(this.pComp) * this.gComp;
+
+    const fanWave = sin(this.pFan) + 0.36 * sin(2 * this.pFan) + 0.14 * sin(3 * this.pFan);
+    let out = fanWave * this.gFan * (1 + this.flutter * 1.1) + sin(this.pComp) * this.gComp;
+    if (this.gDuct > 1e-4) {
+      this.duct.run(w);
+      out += this.duct.bp * this.gDuct * (1 + 0.6 * this.flutter);
+    }
     if (this.gSaw > 1e-4) {
       let saw = 0;
       for (let k = 0; k < SAW_ORDER.length; k++) saw += sin(this.pShaft * SAW_ORDER[k]) * SAW_GAIN[k];
@@ -189,23 +215,44 @@ class Engine {
     }
     this.hiss.run(w);
     out += this.hiss.hp * this.gHiss;
-    const stir = 1 + this.turb * 1.6;
+
+    // turbulent jet mixing & supersonic shear layer
+    const billow = 1 + this.turbSlow * 1.45;
+    const rip = 1 + this.turbFast * 1.25;
     const x = n.next();
     this.roar.run(x);
     this.rumble.run(x);
     this.tear.run(w);
-    out += (this.roar.bp * this.gRoar + this.rumble.lp * this.gRumble + this.tear.bp * this.gTear) * stir;
-    if (this.gCrack > 1e-4) {
-      // crackle: short one-sided bursts at random moments, with the grain of band-passed noise
-      if (x * 0.5 + 0.5 < this.crackRate) this.burst += 0.4 + w * w;
-      this.burst *= 1 - 420 / rate;
-      this.crack.run(w);
-      out += this.burst * (0.8 + this.crack.bp * 1.4) * this.gCrack;
+    out += (this.roar.bp * this.gRoar + this.rumble.lp * this.gRumble) * billow + this.tear.bp * this.gTear * rip;
+
+    if (this.gBbsan > 1e-4) {
+      this.bbsan.run(n.next());
+      out += this.bbsan.bp * this.gBbsan * (0.75 + 0.55 * rip);
     }
-    if (this.thump > 1e-3) {
-      this.pThump += 52 / rate;
-      out += sin(this.pThump) * this.thump * 0.35;
-      this.thump *= 1 - 5.5 / rate;
+
+    if (this.gCrack > 1e-4) {
+      // authentic supersonic crackle: steep positive shock spikes with slower rarefaction recovery (skewness > 0.35)
+      if (x * 0.5 + 0.5 < this.crackRate) {
+        const amp = 0.65 + 1.35 * w * w;
+        this.shockPos += amp;
+        this.shockNeg += amp * 0.36;
+      }
+      this.shockPos *= 1 - 920 / rate;
+      this.shockNeg *= 1 - 220 / rate;
+      this.crack.run(w);
+      const nWave = this.shockPos - this.shockNeg * 0.48;
+      out += (nWave * 1.15 + this.shockPos * this.crack.bp * 0.55) * this.gCrack;
+    }
+
+    if (this.boomEnv > 1e-3 || this.boomGas > 1e-3) {
+      // afterburner light-off "WHUMP": downward-sweeping pressure wave + turbulent combustion gas bloom
+      const fBoom = 34 + 48 * this.boomEnv;
+      this.boomPhase += fBoom / rate;
+      if (this.boomPhase > 1) this.boomPhase -= 1;
+      this.boomFilt.run(x);
+      out += Math.tanh(sin(this.boomPhase) * 1.4) * this.boomEnv * 0.34 + this.boomFilt.lp * this.boomGas * 0.65;
+      this.boomEnv *= 1 - 6.8 / rate;
+      this.boomGas *= 1 - 3.6 / rate;
     }
     return out;
   }
@@ -259,13 +306,13 @@ export class JetSynth {
     for (let i = 0; i < n; i++) {
       const l = a.run(), r = b.run();
       // the left engine a little to the left, the right one to the right
-      this.lpL += ((l * 0.62 + r * 0.38) * gain - this.lpL) * cut;
-      this.lpR += ((r * 0.62 + l * 0.38) * gain - this.lpR) * cut;
+      this.lpL += ((l * 0.64 + r * 0.36) * gain - this.lpL) * cut;
+      this.lpR += ((r * 0.64 + l * 0.36) * gain - this.lpR) * cut;
       // (no standing offset from the one-sided crackle)
       this.dcL += (this.lpL - this.dcL) * (20 / rate);
       this.dcR += (this.lpR - this.dcR) * (20 / rate);
-      L[i] = this.lpL - this.dcL;
-      if (R !== L) R[i] = this.lpR - this.dcR;
+      L[i] = Math.tanh((this.lpL - this.dcL) * 1.15) / 1.15;
+      if (R !== L) R[i] = Math.tanh((this.lpR - this.dcR) * 1.15) / 1.15;
     }
   }
 }

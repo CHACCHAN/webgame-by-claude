@@ -1,13 +1,27 @@
 import type { CarSpec } from './carSpecs';
 import type { TrainRunning } from '../audio/running';
-import { E231_KINKOU_HITACHI, E231_MITSUBISHI, E231_MUSASHINO_MITSUBISHI, E235_MITSUBISHI_SIC, E5_ESTIMATE, KEIKYU_N1000_GTO, TOBU30000_HITACHI, type TrainVvvf } from './vvvf';
+import {
+  E231_KINKOU_HITACHI,
+  E231_MITSUBISHI,
+  E231_MUSASHINO_MITSUBISHI,
+  E235_MITSUBISHI_SIC,
+  E5_ESTIMATE,
+  JR209_BOSO_IGBT,
+  JR209_MITSUBISHI_GTO,
+  KEIKYU_N1000_GTO,
+  TOBU30000_HITACHI,
+  TOBU50000_HITACHI,
+  TOBU80000_SIC,
+  TOBU90000_SIC,
+  type TrainVvvf,
+} from './vvvf';
 
 /**
  * Joke entries: three-car trains driven on the pass. The performance is the real train's (starting acceleration,
  * design top speed, emergency brake rate, gear ratio, wheel size); only the front bogie is simulated (a short heavy
  * vehicle), the three cars follow its path like rails (render/TrainModel.ts).
  */
-export type TrainId = 'e231' | 'e235' | 'keikyu1000' | 'tobu30000' | 'e5' | 'l0';
+export type TrainId = 'jr209' | 'e231' | 'e235' | 'keikyu1000' | 'tobu30000' | 'tobu50000' | 'tobu80000' | 'tobu90000' | 'e5' | 'l0';
 
 /** Sound of the traction equipment (audio/TrainSound.ts). */
 export type MotorKind = 'sic' | 'igbt3' | 'igbt' | 'gto' | 'chopper' | 'resistor' | 'lsm';
@@ -168,6 +182,22 @@ export const trainTailZ = (t: Pick<TrainInfo, 'carLength' | 'bogies' | 'consist'
  * speed, brake rates, motors, control, gear ratio, car length; masses as marked.
  */
 export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: string; description: string; model: { title: string; author: string; url: string; license: string; own?: boolean } }> = {
+  jr209: {
+    name: '209系', series: '209系0番台（京浜東北線）', operator: 'JR東日本', tagline: '「墜落インバータ」で知られるJR新系列電車の原点',
+    description: '1993年に京浜東北線へ投入されたJR東日本・新系列通勤電車の原点。軽量ステンレス車体と白いFRP前面、そして三菱3レベルGTO-VVVFの独特な音色で愛された。カラーで京浜東北線（0番台）、中央・総武緩行線（500番台）、房総色（2100番台・IGBT更新車）を選べる。',
+    accel: 2.5, vmax: 110, brake: [4.2, 4.5],
+    // クハ209 24.4 t + モハ209 27.7 t + クハ208 24.4 t (ja.wikipedia JR東日本209系電車)
+    mass: 76.5, motor: 'MT68 95kW×4（かご形三相誘導電動機）', control: 'GTO-VVVFインバータ（3レベル・三菱電機 SC41A・1C4M）', sound: 'gto',
+    gearRatio: 7.07, wheel: 0.86, body: 'stainless', width: 2.8, carLength: 20, bogies: 13.8, front: 'e231',
+    liveries: [
+      { name: '京浜東北線', band: '#00b2e5' },
+      { name: '中央・総武緩行線', band: '#ffd400', variant: 'sobu', series: '209系500番台（中央・総武緩行線）', control: 'GTO-VVVFインバータ（3レベル・三菱電機 SC41C・1C4M）', vvvf: JR209_MITSUBISHI_GTO },
+      { name: '房総色（2100番台）', band: '#ffd400', band2: '#0067c0', swatch: '#0067c0', variant: 'boso', series: '209系2100番台（房総各線）', control: 'IGBT-VVVFインバータ（2レベル・三菱電機 SC89・機器更新車）', vvvf: JR209_BOSO_IGBT },
+    ],
+    lamps: { head: { x: 0.79, y: 1.375, w: 0.22, h: 0.15 }, tail: { x: 1.04, y: 1.375, w: 0.2, h: 0.15 }, windows: [1.92, 2.86], windowLum: 0.06 },
+    vvvf: JR209_MITSUBISHI_GTO,
+    model: { title: 'JR東日本209系', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
+  },
   e231: {
     name: 'E231系', series: 'E231系0番台（武蔵野線）', operator: 'JR東日本', tagline: '武蔵野線・総武線・常磐線・東西線直通・上野東京ライン',
     description: 'JR東日本の通勤形の標準になったE231系。武蔵野線の車は機器更新でVVVFが三菱の2レベルIGBTに。カラーで武蔵野線・総武線各駅停車・常磐線快速、車体の細い800番台（地下鉄東西線直通）、湘南色の近郊タイプ（上野東京ライン）を選べる。',
@@ -260,6 +290,44 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
     vvvf: TOBU30000_HITACHI,
     model: { title: '東武30000系', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
+  tobu50000: {
+    name: '東武50000系', series: '50000型（東上線）', operator: '東武鉄道', tagline: 'シャトルオレンジが映える日立A-trainアルミ車',
+    description: '2005年に東上線へ登場した東武初のアルミダブルスキン車体（日立A-train）。鮮やかなシャトルオレンジの前面と軽快な日立2レベルIGBTインバータが特徴。カラーで50000型（東上線）、50050型（伊勢崎線・半蔵門線直通）、青い帯の50090型（TJライナー）を選べる。',
+    accel: 3.3, vmax: 120, brake: [3.5, 4.5],
+    // クハ51000 ~28.5 t + モハ52000 ~34.5 t + クハ50000 ~28.5 t (estimated from 10-car weight)
+    mass: 91.5, massEstimated: true, motor: 'TM-03 165kW×4（かご形三相誘導電動機）', control: 'IGBT-VVVFインバータ（2レベル・日立製作所 VFI-HR1420F・1C4M）', sound: 'igbt',
+    gearRatio: 6.53, wheel: 0.86, body: 'aluminium', width: 2.77, carLength: 20, bogies: 13.8, front: 'tobu50000',
+    liveries: [
+      { name: '50000型（東上線）', band: '#f26522' },
+      { name: '50050型（伊勢崎線）', band: '#f26522', swatch: '#e85a1c', variant: 'isesaki', series: '50050型（伊勢崎線・半蔵門線直通）' },
+      { name: '50090型（TJライナー）', band: '#f26522', band2: '#1c47a3', swatch: '#1c47a3', variant: 'tj', series: '50090型（東上線 TJライナー）' },
+    ],
+    lamps: { head: { x: 0.77, y: 1.4, w: 0.22, h: 0.12 }, tail: { x: 1.0, y: 1.4, w: 0.18, h: 0.12 }, windows: [1.92, 2.94], windowLum: 0.06 },
+    vvvf: TOBU50000_HITACHI,
+    model: { title: '東武50000系', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
+  },
+  tobu80000: {
+    name: '東武80000系', series: '80000系（東武アーバンパークライン）', operator: '東武鉄道', tagline: '2025年デビュー・SynTRACS＋フルSiC搭載の野田線新型',
+    description: '2025年3月に東武アーバンパークライン（野田線）で営業運転を開始した近畿車輛製の新型通勤車。フューチャーブルーとブライトグリーンの立体的な先頭形状に、三菱フルSiC-VVVFと同期リラクタンスモータ（SynTRACS）を組み合わせる。',
+    accel: 2.23, vmax: 120, brake: [3.7, 4.5],
+    mass: 88.5, massEstimated: true, motor: 'TM24 250kW×4（三相同期リラクタンスモータ SynTRACS）', control: 'フルSiC-VVVFインバータ（2レベル・三菱電機 MAP-204-15V369・1C1M）', sound: 'sic',
+    gearRatio: 6.53, wheel: 0.86, body: 'aluminium', width: 2.77, carLength: 20, bogies: 13.8, front: 'tobu60000',
+    liveries: [{ name: '東武アーバンパークライン', band: '#0072bc', band2: '#6cc24a' }],
+    lamps: { head: { x: 0.77, y: 1.405, w: 0.26, h: 0.11 }, tail: { x: 1.015, y: 1.405, w: 0.17, h: 0.11 }, windows: [1.92, 2.94], windowLum: 0.06 },
+    vvvf: TOBU80000_SIC,
+    model: { title: '東武80000系', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
+  },
+  tobu90000: {
+    name: '東武90000系', series: '90000系（東上線・わたし舟）', operator: '東武鉄道', tagline: '高瀬舟モチーフの逆スラント前面・2026年東上線新型',
+    description: '2026年9月に東上線でデビューした日立製作所製の新型車両。川越・新河岸川の舟運「高瀬舟」をモチーフにした印象的な逆スラント前面と藍色の流線カラー、日立フルSiC-VVVFを備える。',
+    accel: 3.3, vmax: 120, brake: [3.7, 4.5],
+    mass: 90.0, massEstimated: true, motor: 'TM-25 215kW×4（全閉外扇式かご形三相誘導電動機）', control: 'フルSiC-VVVFインバータ（2レベル・日立製作所 VFI-HR4420G）', sound: 'sic',
+    gearRatio: 6.53, wheel: 0.86, body: 'aluminium', width: 2.77, carLength: 20, bogies: 13.8, front: 'tobu50000',
+    liveries: [{ name: '東上線（わたし舟・藍色）', band: '#182f62', band2: '#388bc6' }],
+    lamps: { head: { x: 0.78, y: 1.455, w: 0.24, h: 0.11 }, tail: { x: 1.01, y: 1.455, w: 0.16, h: 0.11 }, windows: [1.92, 2.94], windowLum: 0.06 },
+    vvvf: TOBU90000_SIC,
+    model: { title: '東武90000系', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
+  },
   e5: {
     name: '新幹線E5系', series: 'E5系（はやぶさ）', operator: 'JR東日本', tagline: '最高速度320km/h・東北／北海道新幹線',
     description: '東北新幹線の主力。15mの長いノーズで営業最高速度320km/h。常盤グリーンと飛雲ホワイトの車体にはやてピンクの帯（北海道新幹線のH5系は彩香パープル）。下り坂の峠ではブレーキの効きが心配。',
@@ -318,7 +386,7 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
   },
 };
 
-export const TRAIN_ORDER: TrainId[] = ['e231', 'e235', 'keikyu1000', 'tobu30000', 'e5', 'l0'];
+export const TRAIN_ORDER: TrainId[] = ['jr209', 'e231', 'e235', 'keikyu1000', 'tobu30000', 'tobu50000', 'tobu80000', 'tobu90000', 'e5', 'l0'];
 
 /** Simulated mass of the front bogie vehicle (kg): forces are scaled to give the real accelerations. */
 const PHYS_MASS = 4200;

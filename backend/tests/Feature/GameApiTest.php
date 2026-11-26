@@ -41,7 +41,7 @@ class GameApiTest extends TestCase
             ->assertJsonPath('tracks.3.id', 'autobahn')
             ->assertJsonPath('tracks.4.id', 'edwards')
             // 9 cars, 3 motorcycles, 3 fighters, 5 tanks, the 6 trains and the cockroach (joke entries)
-            ->assertJsonCount(27, 'cars');
+            ->assertJsonCount(31, 'cars');
     }
 
     public function test_player_registration_and_profile(): void
@@ -195,7 +195,7 @@ class GameApiTest extends TestCase
     {
         $this->edwards(true);
         $token = $this->register();
-        $this->getJson('/api/content')->assertOk()->assertJsonPath('tracks.4.id', 'edwards')->assertJsonCount(27, 'cars');
+        $this->getJson('/api/content')->assertOk()->assertJsonPath('tracks.4.id', 'edwards')->assertJsonCount(31, 'cars');
 
         $edwards = ['track_id' => 'edwards', 'car_id' => 'f15j'];
         $this->withToken($token)->postJson('/api/runs', $this->runPayload(188_000, $edwards))->assertCreated();

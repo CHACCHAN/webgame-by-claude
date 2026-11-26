@@ -2835,6 +2835,29 @@ Completes the owner-requested ultra-realism remodel across **all 27 vehicles** (
 - **Verified**: `tsc -b`, `vitest` 318/318 passed (35 files), `npm run build`, WebGPU + WebGL2 `paint-drawn.cjs` (all 9 cars + roach, 0 errors), `gpu-errors.cjs` ×4 (WebGPU cars/trains/tanks/roach, WebGPU Edwards + `parked.glb`, WebGPU remaining models, WebGL2 — all 0 errors), `tank-check.cjs` (`type10` & `type16` — 0 errors, 0 failed steps), visual inspection of WebGPU renders across all 5 categories, race screenshots, and the 27-thumbnail sheet.
 - **Not verified**: Audio by ear; physical mobile phone hardware; live browser session after deploy.
 
+## v3.1.0 (2026-11-26): Bike/L0 visual bugfixes, 4 new trains (東武50000/80000/90000系・JR209系), fighter/tank/VVVF audio realism upgrades
+
+Addresses owner reports and feature requests while strictly following the project's existing train/audio/VVVF architecture:
+- **Motorcycle rear transparency fix (`hayabusa`, `nsr250r`, `ninjah2`)**:
+  - Root cause: `bike_parts.py` `_orient()` called `bm.normal_update()` at the end instead of the start, leaving newly created loft/body faces with zero normals (so inverted outer `paint`/`glass`/`taillight` faces were culled transparent under `FrontSide` `LIVE_MATERIALS`); `Part.loft()` omitted cap faces; `Part.tube()` and `beam_path()` wound inward; `hayabusa.py` had `cap1=False` on `tail`.
+  - Fixed in `tools/blender/bikes/{bike_kit,bike_parts,hayabusa}.py`; rebuilt all 3 bike GLBs 1-by-1; verified mathematically (all outer normals strictly positive outward) and visually via Cycles renders (`rear34`, `rearlow`, `front34`).
+- **L0 Maglev undercarriage "下駄" fix (`l0.glb`)**:
+  - Root cause: `tools/blender/parts/l0_under.py` placed `MAGNET = (1.16, 1.47, 0.20, 0.92)` and side guide wheels protruding past the lower hull tuck.
+  - Replaced with recessed flush bogie cryostats (`CRYO = (0.72, 1.06, 0.26, 0.46)`), compact tucked support tyres (`TYRE_R = 0.21`), and smooth continuous underbelly; rebuilt `l0.glb` and verified visually (`front34`, `side`, `low`).
+- **4 new 3-car trains (8 new GLBs, 31 vehicles total)**:
+  - **JR東日本 209系 (`jr209`)**: `jr209.py` + `parts/jr209_body.py` + `jr209_textures.py` → `jr209.glb` (0番台 京浜東北線), `jr209-sobu.glb` (500番台 中央・総武緩行線), `jr209-boso.glb` (2100番台 房総色). Classic straight 2,800 mm lightweight stainless body + white FRP cab face + Mitsubishi 3-level GTO-VVVF (`JRE_209_MITSUBISHI_GTO`) / 2100番台 Mitsubishi 2-level IGBT (`JRE_E233_1000_MITSUBISHI`).
+  - **東武50000系 (`tobu50000`)**: `tobu50000.py` + `parts/tobu50000_body.py` + `tobu50000_textures.py` → `tobu50000.glb` (50000型 東上線), `tobu50000-isesaki.glb` (50050型 伊勢崎線), `tobu50000-tj.glb` (50090型 TJライナー). Hitachi A-train smooth aluminum body + Shuttle Orange nose + Hitachi 2-level IGBT (`TOBU50000_HITACHI_IGBT`).
+  - **東武80000系 (`tobu80000`)**: `tobu80000.py` + `parts/tobu80000_body.py` + `tobu80000_textures.py` → `tobu80000.glb` (2025年 東武アーバンパークライン新型). Sculpted Future Blue + Bright Green nose, flush skirt, Mitsubishi full-SiC (`TOBU80000_MITSUBISHI_SIC`) + SynTRACS synchronous reluctance motor (`slip: 0`).
+  - **東武90000系 (`tobu90000`)**: `tobu90000.py` + `parts/tobu90000_body.py` + `tobu90000_textures.py` → `tobu90000.glb` (2026年 東上線新型「わたし舟」). Reverse-slant (`逆スラント`) Takasebune riverboat prow, Kawagoe Indigo + river-azure/timber accents, swept-back dark skirt, Hitachi full-SiC (`TOBU90000_HITACHI_SIC`).
+  - Registered across `trains.ts`, `vvvf.ts`, `courses.ts`, `vehicleStats.json` (`tools/vehicle-stats.ts`), `backend/config/game.php`, `backend/resources/desk/knowledge.md`, `backend/tests/Feature/GameApiTest.php`, and `vvvf.test.ts` (allowing `slip === 0` for synchronous motors `同期`).
+- **Audio realism upgrades (keeping existing AudioWorklet & VVVF-Simulator architecture)**:
+  - **Fighter jet (`src/game/audio/jet.ts`)**: Added 3rd fan harmonic, hollow intake-duct cavity resonance, two-timescale exhaust turbulence (slow plume billow + fast shear-layer rip), supersonic BBSAN (2.2–3.3 kHz), asymmetric shock-front N-wave crackle (`skew = 0.32` in AB vs `0.00` dry), and downward-sweeping pressure + combustion gas-bloom afterburner ignition boom. Measured with `tools/jet-wav.ts`: `idle -33.3`, `military -24.6`, `afterburner -17.1 dBFS`, `×53–91 real time`.
+  - **Tank cannon & impact (`src/game/audio/tank.ts`)**: Upgraded `gunShot()` with Friedlander supersonic muzzle shockwave N-wave, nonlinear dual-sweep + sub-turbulence propellant blast, sweeping fireball gas rush, metallic breech/recoil slam + stub-case clink, and 7 progressively low-pass-damped valley thunder reflections (removing the 0.25 s filter step). Upgraded `shellBurst()` with granular stone/dirt debris scatter and hypervelocity armor-plate strike modes + ricochet zing. Measured with `tools/tank-wav.ts` (`gun-120 -14.8 dBFS`, `crest 13.3 dB`, `to -40 dB in 2.34 s`, zero NaNs).
+  - **VVVF inverters**: Added 4 YAML patterns (`JRE_209_MITSUBISHI_GTO`, `TOBU50000_HITACHI_IGBT`, `TOBU80000_MITSUBISHI_SIC`, `TOBU90000_HITACHI_SIC`) compiled via `tools/vvvf-patterns.ts` and measured across full power/coast/brake runs via `tools/vvvf-train-wav.ts` (`--eq -15`, clean levels, zero clipping).
+- **Verified**: `tsc -b` (0 errors), frontend `vitest` 322/322 passed (35 files), backend PHPUnit 80/80 passed (1035 assertions), `npm run build`, `tools/jet-wav.ts`, `tools/tank-wav.ts`, `tools/vvvf-train-wav.ts` ×4, visual inspection of Blender Cycles renders for all fixed & new models, and SwiftShader thumbnails (`thumbs.cjs` `SOFTWARE=1`).
+- **Not verified**: Real-GPU WebGPU `gpu-errors.cjs` / `paint-drawn.cjs` / hardware-rendered thumbnails (`/dev/dri` was absent after the VM reboot — requires Proxmox cold shutdown ≥3 min to reset Navi 10); audio by ear; physical mobile phone hardware.
+
+
 
 
 

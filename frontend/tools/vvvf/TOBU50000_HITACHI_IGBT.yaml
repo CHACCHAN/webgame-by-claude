@@ -1,0 +1,94 @@
+# Tobu 50000 series (50000 / 50050 / 50090): Hitachi 2-level IGBT VFI-HR1420F (1C4M), TM-03 165 kW 4-pole.
+# An ESTIMATE in VVVF-Simulator's format following the characteristic Hitachi 2-level IGBT voice of the
+# Tobu 50000 family (clean ~980 Hz start -> slight mid dip -> soaring sweep up to ~1700 Hz -> 3-pulse -> 1-pulse).
+Level: 2
+JerkSetting:
+  Braking:
+    On: { FrequencyChangeRate: 60, MaxControlFrequency: 72 }
+    Off: { FrequencyChangeRate: 70, MaxControlFrequency: 72 }
+  Accelerating:
+    On: { FrequencyChangeRate: 55, MaxControlFrequency: 65 }
+    Off: { FrequencyChangeRate: 70, MaxControlFrequency: 65 }
+MinimumFrequency:
+  Accelerating: -1
+  Braking: -1
+x-free: &free { EnableFreeRunOn: true, StuckFreeRunOn: true, EnableFreeRunOff: true, StuckFreeRunOff: true, EnableNormal: true }
+x-linear-free: &linearFree
+  PowerOn: { Mode: Linear, StartFrequency: 0, StartAmplitude: 0, EndFrequency: -1, EndAmplitude: -1 }
+  PowerOff: { Mode: Linear, StartFrequency: 0, StartAmplitude: 0, EndFrequency: -1, EndAmplitude: -1 }
+x-acc-amp: &accAmp
+  Default: { Mode: Linear, StartFrequency: 0, StartAmplitude: 0.04, EndFrequency: 62, EndAmplitude: 1.25 }
+  <<: *linearFree
+x-brk-amp: &brkAmp
+  Default: { Mode: Linear, StartFrequency: 0, StartAmplitude: 0.04, EndFrequency: 70, EndAmplitude: 1.25 }
+  <<: *linearFree
+AcceleratePattern:
+- ControlFrequencyFrom: 65
+  <<: *free
+  PulseMode: { PulseType: SYNC, PulseCount: 1 }
+  Amplitude:
+    Default: { Mode: Linear, StartFrequency: 0, StartAmplitude: 0, EndFrequency: 65, EndAmplitude: 1.0 }
+    <<: *linearFree
+- ControlFrequencyFrom: 58
+  <<: *free
+  PulseMode: { PulseType: SYNC, PulseCount: 3, Alternative: Alt1 }
+  Amplitude:
+    Default: { Mode: Linear, StartFrequency: 58, StartAmplitude: 0.72, EndFrequency: 65, EndAmplitude: 1.0 }
+    <<: *linearFree
+- ControlFrequencyFrom: 46
+  <<: *free
+  PulseMode: { PulseType: ASYNC }
+  Amplitude: *accAmp
+  AsyncModulationData:
+    CarrierWaveData:
+      Mode: Moving
+      MovingValue: { Type: Proportional, Start: 46, StartValue: 780, End: 58, EndValue: 1680 }
+- ControlFrequencyFrom: 22
+  <<: *free
+  PulseMode: { PulseType: ASYNC }
+  Amplitude: *accAmp
+  AsyncModulationData:
+    CarrierWaveData:
+      Mode: Moving
+      MovingValue: { Type: Proportional, Start: 22, StartValue: 980, End: 46, EndValue: 780 }
+- ControlFrequencyFrom: 0
+  <<: *free
+  PulseMode: { PulseType: ASYNC }
+  Amplitude: *accAmp
+  AsyncModulationData:
+    CarrierWaveData: { Mode: Const, Constant: 980 }
+BrakingPattern:
+- ControlFrequencyFrom: 72
+  <<: *free
+  PulseMode: { PulseType: SYNC, PulseCount: 1 }
+  Amplitude:
+    Default: { Mode: Linear, StartFrequency: 0, StartAmplitude: 0, EndFrequency: 72, EndAmplitude: 1.0 }
+    <<: *linearFree
+- ControlFrequencyFrom: 64
+  <<: *free
+  PulseMode: { PulseType: SYNC, PulseCount: 3, Alternative: Alt1 }
+  Amplitude:
+    Default: { Mode: Linear, StartFrequency: 64, StartAmplitude: 0.72, EndFrequency: 72, EndAmplitude: 1.0 }
+    <<: *linearFree
+- ControlFrequencyFrom: 50
+  <<: *free
+  PulseMode: { PulseType: ASYNC }
+  Amplitude: *brkAmp
+  AsyncModulationData:
+    CarrierWaveData:
+      Mode: Moving
+      MovingValue: { Type: Proportional, Start: 50, StartValue: 780, End: 64, EndValue: 1680 }
+- ControlFrequencyFrom: 24
+  <<: *free
+  PulseMode: { PulseType: ASYNC }
+  Amplitude: *brkAmp
+  AsyncModulationData:
+    CarrierWaveData:
+      Mode: Moving
+      MovingValue: { Type: Proportional, Start: 24, StartValue: 980, End: 50, EndValue: 780 }
+- ControlFrequencyFrom: 0
+  <<: *free
+  PulseMode: { PulseType: ASYNC }
+  Amplitude: *brkAmp
+  AsyncModulationData:
+    CarrierWaveData: { Mode: Const, Constant: 980 }

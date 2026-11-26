@@ -105,6 +105,65 @@ export const TOBU30000_HITACHI: TrainVvvf = {
 };
 
 /**
+ * Tobu 50000 series (50000 / 50050 / 50090 TJ Liner): Hitachi 2-level IGBT VFI-HR1420F (1C4M), TM-03 165 kW 4-pole,
+ * gear 98:15 (6.53).
+ */
+export const TOBU50000_HITACHI: TrainVvvf = {
+  pattern: 'TOBU50000_HITACHI_IGBT',
+  gear: [15, 98],
+  polePairs: 2,
+  slip: 2,
+  source: '東武50000系 日立2レベルIGBT（VFI-HR1420F）は公開情報からの推定（非同期→3P→1P）',
+};
+
+/**
+ * Tobu 80000 series (2025 Tobu Urban Park Line): Mitsubishi full-SiC 2-level VVVF MAP-204-15V369 (1C1M) driving
+ * TM24 250 kW synchronous reluctance motors (SynTRACS, zero slip). Gear 98:15 (6.53, estimated).
+ */
+export const TOBU80000_SIC: TrainVvvf = {
+  pattern: 'TOBU80000_MITSUBISHI_SIC',
+  gear: [15, 98],
+  polePairs: 2,
+  slip: 0,
+  source: '東武80000系 三菱フルSiC（MAP-204-15V369＋SynTRACS同期リラクタンスモータ）は公開情報からの推定（非同期1250Hz→27P）',
+};
+
+/**
+ * Tobu 90000 series (2026 Tobu Tojo Line "Watashibune"): Hitachi full-SiC 2-level VVVF VFI-HR4420G driving
+ * TM-25 215 kW totally-enclosed 4-pole induction motors. Gear 98:15 (6.53, estimated).
+ */
+export const TOBU90000_SIC: TrainVvvf = {
+  pattern: 'TOBU90000_HITACHI_SIC',
+  gear: [15, 98],
+  polePairs: 2,
+  slip: 2,
+  source: '東武90000系 日立フルSiC（VFI-HR4420G）は公開情報からの推定（非同期1450→1950Hz→同期9P→3P→1P）',
+};
+
+/**
+ * JR East 209 series (0 / 500番台): Mitsubishi 3-level GTO-VVVF (SC41A / SC41C), MT68 95 kW 4-pole, gear 99:14 (7.07).
+ */
+export const JR209_MITSUBISHI_GTO: TrainVvvf = {
+  pattern: 'JRE_209_MITSUBISHI_GTO',
+  gear: [14, 99],
+  polePairs: 2,
+  slip: 2,
+  source: 'JR東日本209系 三菱3レベルGTO（SC41A/C）は公開情報からの推定（非同期360→440Hz→同期15P→9P→5P→3P→1P）',
+};
+
+/**
+ * JR East 209-2100 series (Boso Line renewal): renewed Mitsubishi 2-level IGBT (SC89), represented by the closely
+ * related JR East Mitsubishi 2-level IGBT pattern (JRE_E233_1000_MITSUBISHI). Gear 99:14 (7.07).
+ */
+export const JR209_BOSO_IGBT: TrainVvvf = {
+  pattern: 'JRE_E233_1000_MITSUBISHI',
+  gear: [14, 99],
+  polePairs: 2,
+  slip: 2,
+  source: 'JR東日本209系2100番台 機器更新車（三菱2レベルIGBT SC89）はE233系1000番台 三菱IGBTで代用',
+};
+
+/**
  * JR East E5 (Hayabusa): 3-level IGBT PWM converter + 3-level IGBT inverter (CI18; Mitsubishi, Toshiba and Hitachi
  * build it), 3300 V 1200 A elements, MT207 300 kW. No pattern has been published: our N700 estimate (3-level IGBT,
  * ~1.5 kHz asynchronous → 3 → 1 pulse) with the E5's gear 82:31 (2.645); 4-pole motor assumed.

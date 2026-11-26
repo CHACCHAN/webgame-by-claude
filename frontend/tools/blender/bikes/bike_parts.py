@@ -451,6 +451,7 @@ def hull(part, zs, section, n_half=24, mat='paint', outline=None, sharp_rows=Non
 
 
 def _orient(part, faces, outward, sel):
+    part.bm.normal_update()
     acc = 0.0
     for f in faces:
         if f.is_valid and sel(f):
@@ -460,7 +461,7 @@ def _orient(part, faces, outward, sel):
         for f in faces:
             if f.is_valid:
                 f.normal_flip()
-    part.bm.normal_update()
+        part.bm.normal_update()
 
 
 def clip_outline(part, faces, outline):
@@ -725,7 +726,7 @@ def beam_path(part, path, w, h, mat, up=(0, 1, 0), r=0.25, n=None, mats=None):
         corners = [(ws[i] / 2, hs[i] / 2), (-ws[i] / 2, hs[i] / 2), (-ws[i] / 2, -hs[i] / 2), (ws[i] / 2, -hs[i] / 2)]
         poly = K.round_poly(corners, rr, seg=3)
         rings.append([tuple(P[i] + sd * a + u * b) for a, b in poly])
-    faces = part.loft(rings, mat, closed=True, cap0=True, cap1=True, mats=mats)
+    faces = part.loft(rings, mat, closed=True, cap0=True, cap1=True, mats=mats, flip=True)
     return faces
 
 

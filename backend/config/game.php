@@ -88,10 +88,14 @@ $cars = [
     'm1a2' => ['name' => 'M1A2 SEPv3', 'release' => 'tanks'],
     't14' => ['name' => 'T-14 アルマータ', 'release' => 'tanks'],
     // joke entries: three-car trains (frontend vehicle/trains.ts)
+    'jr209' => ['name' => '209系'],
     'e231' => ['name' => 'E231系'],
     'e235' => ['name' => 'E235系'],
     'keikyu1000' => ['name' => '京急新1000形'],
     'tobu30000' => ['name' => '東武30000系'],
+    'tobu50000' => ['name' => '東武50000系'],
+    'tobu80000' => ['name' => '東武80000系'],
+    'tobu90000' => ['name' => '東武90000系'],
     'e5' => ['name' => '新幹線E5系'],
     'l0' => ['name' => 'L0系'],
     // joke entry: the giant cockroach (frontend vehicle/roach.ts), the quickest on the mountain passes
@@ -105,7 +109,7 @@ $cars = [
 ];
 
 return [
-    'version' => env('GAME_VERSION', '3.0.0'),
+    'version' => env('GAME_VERSION', '3.1.0'),
 
     'release' => $release,
     'catalog' => ['tracks' => $tracks, 'cars' => $cars],
