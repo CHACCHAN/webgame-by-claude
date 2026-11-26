@@ -22,6 +22,8 @@ export class BugSound {
   private flutter: AudioBufferSourceNode;
   private flutterGain: GainNode;
   private droneGain: GainNode;
+  private flightLevel = 0;
+  private distGain = 1;
 
   constructor(ctx: BaseAudioContext, noise: AudioBuffer, destination: AudioNode) {
     this.ctx = ctx;
@@ -107,17 +109,24 @@ export class BugSound {
   flight(level: number) {
     const t = this.ctx.currentTime;
     const l = Math.max(0, Math.min(1, level));
-    this.flutterGain.gain.setTargetAtTime(l * 0.42, t, 0.04);
-    this.droneGain.gain.setTargetAtTime(l * 0.07, t, 0.04);
+    this.flightLevel = l;
+    this.flutterGain.gain.setTargetAtTime(l * 0.48, t, 0.04);
+    this.droneGain.gain.setTargetAtTime(l * 0.09, t, 0.04);
+  }
+
+  /** attenuation with distance from the listener (m; 0 = player on the ground, growing during Edwards take-off) */
+  distance(m: number) {
+    this.distGain = m > 0 ? 1 / (1 + (m / 55) ** 1.45) : 1;
   }
 
   update(rpm: number, throttle: number, _boost: number, volume: number, redline: number) {
     const t = this.ctx.currentTime;
-    const speed = Math.min(1.1, Math.abs(rpm) / redline);
-    this.out.gain.setTargetAtTime(volume, t, 0.05);
-    // footfalls: 12 per buffer second at rate 1; up to ~70 a second (a rattle), pitched up with it
+    const speed = Math.min(1.1, Math.abs(rpm) / (redline || 1));
+    this.out.gain.setTargetAtTime(volume * this.distGain, t, 0.05);
+    // footfalls: 12 per buffer second at rate 1; up to ~70 a second (a rattle), fading out when flying in mid-air
+    const grounded = 1 - this.flightLevel;
     this.ticks.playbackRate.setTargetAtTime(Math.max(0.05, Math.min(6, speed * 14)), t, 0.05);
-    this.tickGain.gain.setTargetAtTime(Math.min(1, speed * 25) * (0.18 + 0.12 * throttle), t, 0.05);
+    this.tickGain.gain.setTargetAtTime(Math.min(1, speed * 25) * (0.18 + 0.12 * throttle) * grounded, t, 0.05);
     // the buzz comes in from ~60 km/h
     const f = 90 + speed * 260;
     this.buzz.frequency.setTargetAtTime(f, t, 0.05);

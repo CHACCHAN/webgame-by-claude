@@ -259,7 +259,9 @@ export function buildRoach(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
       last.copy(p);
       // a respawn or a jump of the anchor: no step
       if (Math.abs(d) > 20) return;
-      const cycles = Math.max(-MAX_CYCLES * dt, Math.min(MAX_CYCLES * dt, d / info.stride));
+      // in flight, legs ease off from full ground scuttling to gentle dangling motion
+      const legScale = 1 - 0.85 * flight.opened;
+      const cycles = Math.max(-MAX_CYCLES * dt, Math.min(MAX_CYCLES * dt, (d * legScale) / info.stride));
       phase = (((phase + cycles) % 1) + 1) % 1;
       mixer.setTime(phase * duration);
     },

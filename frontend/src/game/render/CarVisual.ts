@@ -52,6 +52,8 @@ export interface CarPose {
   reversing?: boolean;
   /** a fighter's engines (the flames), when no simulation is behind the pose */
   engines?: { spool: number; afterburner: number };
+  /** a creature airborne in a remote pose (Edwards take-off: opens & beats the wings) */
+  airborne?: boolean;
 }
 
 /**
@@ -315,7 +317,7 @@ export class CarVisual {
   /** Per-frame animation (pop-up lamps take ~0.6 s; a train's cars follow the leading bogie; a creature's legs run). */
   private tick(dt: number) {
     this.rig.train?.update(this.rig.root, dt);
-    this.rig.creature?.update(this.root, dt, this.live?.airborne);
+    this.rig.creature?.update(this.root, dt, this.live ? this.live.airborne : this.poseAirborne);
     this.rig.bike?.update(this.root, dt, this.live ?? undefined);
     this.rig.tank?.update(this.root, dt);
     this.rig.jet?.update(this.root, dt, this.live ?? this.engines);
@@ -387,10 +389,13 @@ export class CarVisual {
     return this.rig.creature?.flight ?? 0;
   }
 
+  private poseAirborne = false;
+
   /** Update from a ghost pose. */
   syncFromPose(p: CarPose, dt: number) {
     this.live = null;
     this.engines = p.engines ?? null;
+    this.poseAirborne = !!p.airborne;
     this.root.position.copy(p.position);
     this.root.quaternion.copy(p.quaternion);
     if (p.wheelRotations) this.rig.wheels.forEach((w, i) => (w.spin.rotation.x = p.wheelRotations![i]));

@@ -298,8 +298,12 @@ export class VehicleSim {
       this.speed = this.forwardSpeed = this.velocity.length();
       this.slipAngle = this.yawRate = this.driftAmount = this.liftShare = 0;
       this.airborne = true;
-      this.rpm = jetRpm(this.spool, this.afterburner);
-      if (spec.jet) this.thrust = jetThrust(spec.jet.engines, this.spool, this.afterburner, this.speed / EDWARDS_AIR.sound);
+      if (spec.jet) {
+        this.rpm = jetRpm(this.spool, this.afterburner);
+        this.thrust = jetThrust(spec.jet.engines, this.spool, this.afterburner, this.speed / EDWARDS_AIR.sound);
+      } else {
+        this.rpm = Math.min(spec.engine.redline, (this.speed / spec.wheelRadius) * spec.finalDrive * (60 / (2 * Math.PI)));
+      }
       for (const w of this.wheels) w.angularVelocity *= Math.exp(-dt * 0.8), (w.rotation += w.angularVelocity * dt);
       return;
     }

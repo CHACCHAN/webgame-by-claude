@@ -2888,6 +2888,17 @@ Addresses owner visual review and adds JR East E233 series (32 playable vehicles
 - **Verified**: `tsc -b`, frontend `vitest` 323/323 passed (35 files), `npm run build` (`index-CHecVW9v.js`), `vehicleStats.json` regenerated (`32` vehicles), backend PHPUnit (verified after deploy rebuild), side-by-side Cycles renders vs real photos + both-sides close-ups for JR 209, Tobu 50000, E233, E231, E235, and regenerated SwiftShader thumbnails (`jr209`, `e233`, `tobu50000`).
 - **Not verified**: Real-GPU WebGPU `gpu-errors.cjs` / hardware-rendered thumbnails (`/dev/dri` remains absent until a ≥3 min Proxmox cold shutdown).
 
+## v3.2.1 (2026-11-26): Edwards AFB giant cockroach post-finish takeoff
+
+Implements automatic post-finish takeoff for the giant cockroach (`roach`) on **Edwards AFB (`edwards`)**, strictly following the existing fighter `Departure` / `VehicleSim.carry` / `RoachModel` wing-flight / `BugSound` / online `NetState.dep` architecture:
+- **`race/Departure.ts`**: Extended `Departure` with `rotationSpeed` and `stepCreature(dt)` — smooth nose-up rotation (`18°/s` to `14°`), wing deployment (`airborne = true`), steep `26°` insect climb with subtle organic flight sway (`±5°` bank), smooth convergence from crossing speed (`45..340 m/s`) to brisk wing-powered climb, climbing >600 m until `gone` (`18 s`). Fighters (`spec.jet`) unchanged.
+- **`Game.ts` & `vehicle/VehicleSim.ts`**: Added `departs(spec)` (`!!spec.jet || (!!spec.creature && this.course.id === 'edwards')`) for both player & rival; kept realistic non-jet `rpm` during `carried` flight; tuned `departureCamera` framing (`side = 16`, `half = 8.2`, `-0.40` vertical offset) so the spreading & flapping giant cockroach climbs crisply in the clear sky above the finish results card.
+- **`audio/BugSound.ts` & `render/RoachModel.ts`**: Added `distance(m)` attenuation to `BugSound` (fading giant wing flutter & drone naturally as it climbs away), faded out ground footfall ticks when airborne (`*(1 - flightLevel)`), and eased leg scuttling in mid-air (`*(1 - 0.85 * flight.opened)`).
+- **`render/CarVisual.ts` & `net/RemoteRacers.ts`**: Passed remote `airborne: _pose.depart >= 1` into `CarPose` and hid departing remote creatures at `_pose.depart >= 3` so online peers also see the cockroach spread its wings and fly off.
+- **Tests & Docs**: Added Edwards cockroach takeoff & `VehicleSim.carry` handover unit tests in `edwards.test.ts`; updated `backend/resources/desk/knowledge.md` (8,818 bytes < 10 kB limit).
+- **Verified**: `tsc -b && vite build`, frontend `vitest` 324/324 passed (35 files), backend PHPUnit 80/80 passed, and in-game Playwright verification on Edwards AFB (`0` console/page errors, visual confirmation of wings opening & climbing cleanly above the `FINISH` card).
+- **Not verified**: Real-GPU WebGPU `gpu-errors.cjs` (`/dev/dri` absent until ≥3 min Proxmox cold shutdown); audio by ear.
+
 
 
 

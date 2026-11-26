@@ -142,11 +142,13 @@ export class RemoteRacers {
       car.fx = { speed: _pose.speed / this.timeScale, th: _pose.throttle, rp: _pose.rpm };
       car.wheelSpin += (_pose.speed / CAR_SPECS[car.peer.carId].wheelRadius) * (wallMs / 1000);
       const jet = car.visual.rig.jet;
+      const creature = car.visual.rig.creature;
       car.visual.syncFromPose({
         position: _pose.position, quaternion: _pose.quaternion, steer: _pose.steer,
         wheelRotations: [car.wheelSpin, car.wheelSpin, car.wheelSpin, car.wheelSpin],
         // (a fighter's flames: its engines as the packet's engine speed tells them)
         engines: jet ? enginesAt(_pose.rpm * car.visual.spec.engine.redline) : undefined,
+        airborne: creature ? _pose.depart >= 1 : undefined,
       }, dt);
       car.visual.setBrakeLights(_pose.brake);
       // (a tank's turret and gun as its packets have them: the others see it aim)
@@ -157,6 +159,8 @@ export class RemoteRacers {
         car.gear = _pose.depart >= 2 ? Math.min(1, car.gear + (wallMs / 1000) / GEAR_TIME) : 0;
         jet.setGear(car.gear);
         jet.setPitch(_pose.depart === 1 ? 0.3 : _pose.depart ? 0.05 : 0);
+        car.visual.root.visible = _pose.depart < 3;
+      } else if (creature) {
         car.visual.root.visible = _pose.depart < 3;
       }
     }

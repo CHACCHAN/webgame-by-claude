@@ -5,7 +5,7 @@ import type { TerrainData } from './track/terrain';
 import { buildTerrainParallel, terrainStats } from './track/terrainJob';
 import { PhysicsWorld, PHYSICS_DT, initRapier } from './vehicle/PhysicsWorld';
 import { VehicleSim, emptyInput, type AssistLevel, type VehicleInput } from './vehicle/VehicleSim';
-import { CAR_ORDER, CAR_SPECS, VEHICLE_ORDER, type CarId } from './vehicle/carSpecs';
+import { CAR_ORDER, CAR_SPECS, VEHICLE_ORDER, type CarId, type CarSpec } from './vehicle/carSpecs';
 import { RacingLine } from './ai/RacingLine';
 import { AIDriver, AI_PROFILES, type AILevel } from './ai/AIDriver';
 import type { VoiceId } from './audio/speech/text';
@@ -1673,12 +1673,17 @@ export class Game {
     c.impulse = 0;
   }
 
+  /** Vehicles that leave by air after the finish line (fighters, and the giant cockroach on Edwards AFB). */
+  private departs(spec: CarSpec) {
+    return !!spec.jet || (!!spec.creature && this.course.id === 'edwards');
+  }
+
   /** AI inputs, evaluated every physics step. */
   private driveAI(phase: GamePhase) {
     const dt = PHYSICS_DT;
     const pl = this.player;
     if (pl && (phase === 'racing' || phase === 'finished')) {
-      if (pl.finished && pl.sim.spec.jet) this.depart(pl, dt);
+      if (pl.finished && this.departs(pl.sim.spec)) this.depart(pl, dt);
       else if (pl.finished) this.autopilot(pl, dt);
       else if (this.autoDrive) this.autoDriver(pl, dt);
     }
@@ -1691,7 +1696,7 @@ export class Game {
         continue;
       }
       if (pl && r === this.rival) r.ai.opponent = { s: pl.proj.s, lateral: pl.proj.lateral, speed: pl.sim.forwardSpeed };
-      if (r.finished && r.sim.spec.jet) {
+      if (r.finished && this.departs(r.sim.spec)) {
         this.depart(r, dt);
         continue;
       }
@@ -1723,10 +1728,11 @@ export class Game {
   private depart(r: Racer, dt: number) {
     const d = (r.departure ??= new Departure(r.sim.spec));
     const sim = r.sim;
+    const engines = sim.spec.jet ? { spool: 1, afterburner: 1 } : { spool: 0, afterburner: 0 };
     if (d.stage === 'gone') return;
     if (d.stage !== 'roll') {
       d.step(dt);
-      sim.carry(d.position, d.quaternion, { spool: 1, afterburner: 1 });
+      sim.carry(d.position, d.quaternion, engines);
       return;
     }
     d.step(dt);
@@ -1744,12 +1750,13 @@ export class Game {
     const straight = Math.abs(wrapAngle(heading - this.track.headingAt(r.proj.s))) < 0.035 && Math.abs(sim.yawRate) < 0.03 && Math.abs(sim.slipAngle) < 0.035;
     // (the lake goes on past the end of the course: whoever is not straight by then goes as it is)
     const room = this.track.length - 200 - r.proj.s;
-    if ((sim.forwardSpeed >= sim.spec.jet!.vr && straight && d.t > 0.8) || room < 0) {
+    const wait = sim.spec.creature ? 0.45 : 0.8;
+    if ((sim.forwardSpeed >= d.rotationSpeed && straight && d.t > wait) || room < 0) {
       d.rotate(sim.position, heading, sim.speed);
       // (this step's travel at once: handed over where it stands, the body stood still for a step, its velocity
       // read zero, and that went to the other players as a hit: they saw the aircraft stop for a packet and jump on)
       d.step(dt);
-      sim.carry(d.position, d.quaternion, { spool: 1, afterburner: 1 });
+      sim.carry(d.position, d.quaternion, engines);
     }
   }
 
@@ -2233,9 +2240,9 @@ export class Game {
         if (this.rival) {
           const re = this.audio.engine('rival', this.rival.sim.spec);
           const d = this.rival.sim.position.distanceTo(this.camera.position);
-          // (a fighter's engines carry their own fall-off with the distance, far beyond a car's 140 m)
+          // (fighters and departing creatures carry their own fall-off with the distance)
           if ('distance' in re) re.distance(d);
-          if ('distance' in re) re.update(this.rival.sim.rpm, 0, 0, this.rival.departure?.stage === 'gone' ? 0 : 0.8, 0);
+          if ('distance' in re) re.update(this.rival.sim.rpm, this.rival.input.throttle, this.rival.sim.boost, this.rival.departure?.stage === 'gone' ? 0 : 0.8, this.rival.sim.spec.engine.redline);
           else re.update(this.rival.sim.rpm, this.rival.input.throttle, this.rival.sim.boost, clamp(1 - d / 140, 0, 1) * 0.8, this.rival.sim.spec.engine.redline);
           if ('flight' in re) re.flight(this.rival.visual.flight);
         }
@@ -2366,22 +2373,26 @@ export class Game {
     const d = r.departure!;
     const cam = this.camera;
     const at = r.visual.root.position;
+    const creature = !!r.sim.spec.creature;
     if (!this.departEye) {
-      const f = r.sim.forward, ahead = clamp(d.speed * 3, 240, 800);
-      const eye = (this.departEye = new THREE.Vector3(at.x + f.x * ahead - f.z * 42, 0, at.z + f.z * ahead + f.x * 42));
+      const f = r.sim.forward;
+      const ahead = creature ? clamp(d.speed * 1.6, 85, 360) : clamp(d.speed * 3, 240, 800);
+      const side = creature ? 16 : 42;
+      const eye = (this.departEye = new THREE.Vector3(at.x + f.x * ahead - f.z * side, 0, at.z + f.z * ahead + f.x * side));
       eye.y = this.terrain.heightAt(eye.x, eye.z) + 1.8;
       this.departAim.copy(at);
     }
     this.departAim.lerp(at, 1 - Math.exp(-dt * 30));
     cam.position.copy(this.departEye);
-    cam.lookAt(this.departAim.x, this.departAim.y + 1.5, this.departAim.z);
+    cam.lookAt(this.departAim.x, this.departAim.y + (creature ? 0.6 : 1.5), this.departAim.z);
     // the results card stands in the middle of the screen: the aircraft climbs through the free upper part of the
     // picture, a seventh of its height from the top (the card's title begins at three tenths). An online battle's
     // results stand in the upper half (an eighth to under a half): there it climbs through the lower part, seven
     // tenths down, the sky all around it
-    cam.rotateX(((this.config?.online ? 0.2 : -0.36) * cam.fov * Math.PI) / 180);
-    // a long lens as it goes away: the aircraft keeps about a fifth of the picture's width for the first 2.5 km
-    const fov = clamp((2 * Math.atan(20 / Math.max(cam.position.distanceTo(at), 1)) * 180) / Math.PI, 0.9, 58);
+    cam.rotateX(((this.config?.online ? 0.2 : creature ? -0.40 : -0.36) * cam.fov * Math.PI) / 180);
+    // a long lens as it goes away: keeps the aircraft (or giant cockroach) a clear subject as it climbs
+    const half = creature ? 8.2 : 20;
+    const fov = clamp((2 * Math.atan(half / Math.max(cam.position.distanceTo(at), 1)) * 180) / Math.PI, 0.9, 58);
     cam.fov = damp(cam.fov, fov, 3.5, dt);
     cam.updateProjectionMatrix();
   }

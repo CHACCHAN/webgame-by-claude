@@ -377,6 +377,55 @@ describe('the take-off after the finish', () => {
     expect(log.find((x) => x.stage === 'climb')!.t).toBeLessThan(0.6);
   });
 
+  it('the giant cockroach also takes off after the Edwards finish, climbs away cleanly and opens its wings', () => {
+    for (const startSpeed of [50, 340]) {
+      const { d, log } = fly('roach', startSpeed);
+      expect(d.stage).toBe('gone');
+      const off = log.find((x) => x.stage === 'climb')!;
+      expect(off.t).toBeGreaterThan(0.3);
+      expect(off.t).toBeLessThan(1.5);
+      let last = 0;
+      for (const x of log) {
+        expect(x.h).toBeGreaterThanOrEqual(last - 1e-9);
+        expect(x.pitch).toBeLessThan(Math.PI / 4);
+        expect(Number.isFinite(x.speed)).toBe(true);
+        last = x.h;
+      }
+      expect(last).toBeGreaterThan(600);
+      const f = new Vector3(0, 0, 1).applyQuaternion(d.quaternion);
+      expect(f.y).toBeGreaterThan(0.3);
+    }
+    // handover from VehicleSim keeps velocity continuous, marks airborne (so wings open & beat) and keeps non-jet rpm
+    const physics = new PhysicsWorld(track);
+    const at = track.zone.indexOf('runway') + 800;
+    const sim = new VehicleSim(physics, CAR_SPECS.roach, track.pointAt(at), track.headingAt(at));
+    sim.reset(track.pointAt(at), track.headingAt(at), 180);
+    const input = emptyInput();
+    input.throttle = 1;
+    for (let k = 0; k < 20; k++) {
+      sim.input = input;
+      sim.preStep(PHYSICS_DT);
+      physics.step();
+      sim.postStep(PHYSICS_DT);
+    }
+    const before = sim.velocity.length();
+    const d = new Departure(CAR_SPECS.roach);
+    d.rotate(sim.position, Math.atan2(sim.forward.x, sim.forward.z), sim.speed);
+    d.step(PHYSICS_DT);
+    sim.carry(d.position, d.quaternion, { spool: 0, afterburner: 0 });
+    for (let k = 0; k < 120; k++) {
+      sim.preStep(PHYSICS_DT);
+      physics.step();
+      sim.postStep(PHYSICS_DT);
+      d.step(PHYSICS_DT);
+      sim.carry(d.position, d.quaternion, { spool: 0, afterburner: 0 });
+    }
+    physics.dispose();
+    expect(sim.airborne).toBe(true);
+    expect(sim.speed).toBeGreaterThan(before * 0.7);
+    expect(sim.rpm).toBeGreaterThan(10_000);
+  });
+
   it('is told to the other players: nobody can touch it, the gear goes up on their screens too', () => {
     const st: NetState = { seq: 7, t: 1000, age: 4, p: [1, 2, 3], q: [0, 0, 0, 1], vel: [0, 0, 0], acc: [0, 0, 0], w: [0, 0, 0], st: 0, s: 12_000, br: 1, ep: 3, th: 1, rp: 0.99 };
     expect(decodeState(encodeState(st))!.dep).toBeUndefined();
