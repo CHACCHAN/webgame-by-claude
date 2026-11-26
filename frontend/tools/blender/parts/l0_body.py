@@ -87,20 +87,20 @@ VK = _vk()
 
 
 def nose_steps():
-    """the nose's stations (distance from the tip): fine where the sections change quickly"""
+    """the nose's stations (distance from the tip): dense smooth aero loft for mirror reflections"""
     ds = []
-    d = S.NOSE_LEN - 0.25
+    d = S.NOSE_LEN - 0.15
     while d > 2.4:
         ds.append(d)
-        d -= 0.25 if d > 6.0 else 0.15
-    ds += list(np.geomspace(2.4, 0.004, 34))
+        d -= 0.14 if d > 6.0 else 0.09
+    ds += list(np.geomspace(2.4, 0.003, 48))
     return ds
 
 
 class Shell:
     def __init__(self, kind):
         self.kind = kind
-        self.R = S.rings(kind, step=1.0, nose_steps=nose_steps() if kind == 'end' else None)
+        self.R = S.rings(kind, step=0.5, nose_steps=nose_steps() if kind == 'end' else None)
         self.bvh = None
 
     def uv(self, z, j):

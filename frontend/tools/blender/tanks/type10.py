@@ -704,7 +704,7 @@ def _contract(root,objects,rg,full):
         if not np.allclose(K.G(node.location),p,atol=1e-5): raise ValueError(f'{node.name}: pivot mismatch')
     if not np.allclose(np.array(gun.matrix_basis.to_3x3()),np.eye(3),atol=1e-6,rtol=0.):
         raise ValueError('gun must have an unrotated, unscaled trunnion frame at rest')
-    stations=[(z,700) for z,r in rg.road]+[(rg.sprocket[0],1400),(rg.idler[0],800)]+[(z,250) for z,_,_ in rg.rollers]
+    stations=[(z,1600) for z,r in rg.road]+[(rg.sprocket[0],1800),(rg.idler[0],1600)]+[(z,700) for z,_,_ in rg.rollers]
     for side in ('l','r'):
         belt=nodes[f'band_{side}']
         if J.tris_of(belt)>6000 or belt.parent!=body or [m.name for m in belt.data.materials]!=['track_'+side]:
@@ -744,10 +744,10 @@ def main():
                     drop_seams=T['skirt']['seams'][:len(drops['bottom'])+1],
                     drop_bottom=drops['bottom'],drop_top=drops['upper'],
                     cheek_anchor=(cx,turret['crease_y'][0],cz),bore_y=T['trunnion'][0])
-        K.paint_tank(objects,mats,scheme,2048,wd,density=lambda ob,zone: .70 if ob.name.startswith('disc_') else 1.,
+        K.paint_tank(objects,mats,scheme,4096,wd,density=lambda ob,zone: .70 if ob.name.startswith('disc_') else 1.,
                      marks=marks)
     _contract(root,objects,rg,full); total,_=K.report(root)
-    if total>60000: raise ValueError(f'{total} triangles exceeds 60k')
+    if total>120000: raise ValueError(f'{total} triangles exceeds 120k')
     K.export(root,args.out); print('GLB',args.out)
     renderdir=args.render or (args.sheet.parent/'type10-views' if args.sheet else None)
     if renderdir:

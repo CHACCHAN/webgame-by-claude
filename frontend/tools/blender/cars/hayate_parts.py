@@ -224,8 +224,9 @@ def build_all(body, root, M, count, ffd=True):
 
     # one material for everything the game does not swap (per moving part), and the sky's share baked into it
     trim = CC.Atlas('trim')
-    rim = CC.Atlas('rim', size=512, fill=('#c3c6ca', 0.36, 0.6))
-    rim.region('disc', CC.disc_image(), 0.38, 0.85)
+    rim = CC.Atlas('rim', size=2048, fill=('#c3c6ca', 0.36, 0.6))
+    disc_rgb, disc_orm, disc_nrm = CC.disc_maps()
+    rim.region('disc', disc_rgb, 0.34, 0.92, orm=disc_orm, normal=disc_nrm)
     made = CC.consolidate(root, trim, rim)
     tyres = [o for o in root.children_recursive if o.type == 'MESH' and any(m and m.name == 'tire' for m in o.data.materials)]
     CC.bake_ao(root, made + tyres)

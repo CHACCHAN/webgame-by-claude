@@ -36,7 +36,7 @@ def sat(x): return np.clip(x,0,1)
 
 
 def sheets():
-    brow=Sheet(-1.18,1.18,1.12,1.50,ppm=260)
+    brow=Sheet(-1.18,1.18,1.12,1.50,ppm=520)
     brow.text('00-0000',(-.58,1.34),.114,lin('#ecebd9'),weight=.135)
     pts=[]
     for a in np.linspace(0,math.tau,90,endpoint=False):
@@ -44,7 +44,7 @@ def sheets():
         pts.append((.55+r*math.sin(a),1.32+r*.86*math.cos(a)))
     brow.stroke(pts,.012,lin('#ecebd9'),closed=True)
     for s in (-1,1): brow.groove([(s*1.15,1.458),(s*.89,1.159)],width=.016)
-    rear=Sheet(-.48,.48,1.0,1.27,ppm=320)
+    rear=Sheet(-.48,.48,1.0,1.27,ppm=640)
     rear.text('00-0000',(0,1.114),.073,lin('#d7d8c9'),direction=-1,weight=.14)
     return brow,rear
 
@@ -173,10 +173,10 @@ def shade(R,ppm,size):
             bolts(rgb,h,k,d,.012)
         k=zone('door')&(nz<-.85)
         if k.any():
-            _,ink,alpha,_=rear.sample(x[k]+.19,y[k]); rgb[k]=rgb[k]*(1-alpha[:,None])+ink
+            _,_,_,ink,alpha,_=rear.sample(x[k]+.19,y[k]); rgb[k]=rgb[k]*(1-alpha[:,None])+ink
         k=zone('plate')&(z>3.49)&(nz>.35)
         if k.any():
-            seam,ink,a,_=brow.sample(x[k],y[k]); rgb[k]=rgb[k]*(1-.48*seam[:,None])*(1-a[:,None])+ink; h[k]-=.003*seam
+            seam,_,_,ink,a,_=brow.sample(x[k],y[k]); rgb[k]=rgb[k]*(1-.48*seam[:,None])*(1-a[:,None])+ink; h[k]-=.003*seam
         k=zone('brake')&(np.abs(nz)<.5)
         if k.any():
             a=np.arctan2(y[k]-TRUN[1],x[k])/math.tau; dist=z[k]-TRUN[2]-3.484
@@ -217,14 +217,36 @@ def shade(R,ppm,size):
             sipe=lug*smooth((.050-abs(phase-.36))/.033)*smooth((r-.50)/.03)
             h[k]-=.0022*sipe; rgb[k]*=(1-.12*sipe[:,None])
         grain=np.sin(73*z+13*x+31*y)*np.sin(67*x-41*y+37*z)
+        mill_wave=np.sin(14*x+9.5*z+6*y)*np.sin(11.5*z-13*x+7.5*y)
+        rha=np.sin(127*x-89*z+73*y)*np.sin(113*y+97*z-61*x)
+        # Subtle lower-hull road mud splatter on fixed armor & lower chassis (excluding spinning master wheel).
+        splat=smooth((.48+.30*np.sin(21*z+15*y)*np.sin(17*x-19*z)+.22*grain-.28)/.52)
+        mud=sat((.88-y)/.68)*.16*splat
+        mud[zone('tyre','tread','disc_b','disc_g','nut','optic','headlight','taillight','amber','clear')]=0
+        # Subtle engine-deck exhaust soot streaks on forward-right engine grilles (Type 16 engine is forward-right).
+        soot_zone=zone('plate','grille')&(ny>.70)&(x>.08)&(z>1.25)&(z<3.15)
+        if soot_zone.any():
+            streak=.5+.5*np.sin(16*x[soot_zone]+2*np.sin(3*z[soot_zone]))*np.cos(2.2*z[soot_zone]+5*x[soot_zone])
+            soot=smooth((2.65-z[soot_zone])/1.15)*streak*.24
+            rgb[soot_zone]*=(1-soot)[:,None]
+            rough[soot_zone]=sat(rough[soot_zone]+.08*soot)
         rgb=rgb*(1-dust[:,None])+lin(DUST)*dust[:,None]
-        rgb*=1+.032*grain[:,None]; h+=.00022*grain
-        panel=zone('cheek','bustle')|(zone('plate')&(ny>.75))
-        grit=np.sin(117*x+69*y-91*z)*np.sin(83*x-111*y+53*z)
-        rough[panel]+=.037*grit[panel]; h[panel]+=.00065*grit[panel]
-        k=zone('optic'); rough[k]=.22; metal[k]=.33
+        rgb=rgb*(1-mud[:,None])+lin(DUST)*.55*mud[:,None]
+        rgb*=1+.030*grain[:,None]+.012*rha[:,None]
+        h+=.00022*grain+.00020*mill_wave+.00010*rha+.00042*mud*(.5+.5*rha)
+        rough[cam]=sat(rough[cam]+.028*mill_wave[cam]+.020*rha[cam]+.15*mud[cam])
+        panel=zone('cheek','bustle')|(zone('plate')&(ny>.75)&(y>1.25))
+        grit=np.sin(149*x+113*y-127*z)*np.sin(131*x-157*y+107*z)
+        antislip=zone('plate')&(ny>.78)&(y>1.35)
+        rough[panel]=sat(rough[panel]+.045*grit[panel])
+        h[panel]+=.00060*grit[panel]
+        if antislip.any():
+            rough[antislip]=sat(rough[antislip]+.14)
+            h[antislip]+=.00038*grit[antislip]
+            rgb[antislip]*=.945
+        k=zone('optic'); rough[k]=.10; metal[k]=.30
         rgb[k]*=(1.18+.23*np.sin(55*y[k]))[:,None]
-        k=zone('headlight','taillight','amber','clear'); rough[k]=.24; metal[k]=.11
+        k=zone('headlight','taillight','amber','clear'); rough[k]=.22; metal[k]=.11
         if k.any():
             # Moulded lens fluting catches the light without transmission.
             ribs=.5+.5*np.cos(890*x[k]+233*y[k]); rgb[k]*=(.85+.21*ribs[:,None]); h[k]+=.0013*ribs
@@ -250,14 +272,18 @@ def paint(all_objects,size,workdir):
     os.makedirs(workdir,exist_ok=True)
     ppm=JA.unwrap(objs,density=density,angle=60,margin=.00095)
     tris=JA.triangles(objs)
-    small=JA.raster(tris,max(32,size//8),pad=2)
-    ao=JA.occlusion(JA.triangles(all_objects),small,reach=.78,rays=12,floor=None)
+    small=JA.raster(tris,min(640,max(64,size//4)),pad=3)
+    ao=JA.occlusion(JA.triangles(all_objects),small,reach=1.0,rays=28,floor=0.0)
     del small
-    R=JA.raster(tris,size,pad=5)
+    ao=JA.blur(JA.resize(ao,size),1)
+    R=JA.raster(tris,size,pad=6 if size>=4096 else 5)
     arrays=shade(R,ppm,size)
-    arrays['orm'][...,0]=.38+.62*JA.resize(ao,size)
-    # The wheel is free to spin: suppress directional shadows on the master.
-    k=R['obj']==objs.index(bpy.data.objects['tyre_1l']); arrays['orm'][...,0][k]=.92+.08*arrays['orm'][...,0][k]
+    crevice_ao=np.clip(np.power(np.clip(ao,0.,1.),1.20),.14,1.)
+    # The wheel is free to spin: suppress directional shadows on the master before tinting base/AO.
+    k=R['obj']==objs.index(bpy.data.objects['tyre_1l'])
+    crevice_ao[k]=.92+.08*crevice_ao[k]
+    arrays['orm'][...,0]=.28+.72*crevice_ao
+    arrays['base']*=(.82+.18*crevice_ao)[...,None]
     files={key:JA.save(arr,os.path.join(workdir,key+'.png'),key in ('base','emit')) for key,arr in arrays.items()}
     armor=JA.material('armor',files)
     keep=('headlight','taillight')

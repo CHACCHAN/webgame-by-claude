@@ -51,7 +51,7 @@ SAMPLES = int(opt('--samples', '48'))
 SIZE = tuple(int(v) for v in opt('--size', '1600x900').split('x'))
 GEAR = float(opt('--gear', '0'))
 PILOT = '--no-pilot' not in argv
-ATLAS = int(opt('--atlas', '2048'))
+ATLAS = int(opt('--atlas', '4096'))
 
 # the numerals on the nose and the mark on the fins: patches a hand above the skin, each side reading its own way
 NOSE_MARK = {'d': (4.75, 5.95), 'y': (2.04, 2.59)}
@@ -271,7 +271,24 @@ def build():
                                                          (P.MAIN_STOWED[0] * sx, P.MAIN_STOWED[1], P.MAIN_STOWED[2]))
     bpy.context.view_layer.update()
     meshes = [o for o in root.children_recursive if o.type == 'MESH']
-    CC.bake_ao(root, meshes, reach=1.3, rays=16, floor=0.34, power=0.85, wheel=(0.5, 0.4))
+    CC.bake_ao(root, meshes, reach=1.4, rays=32, floor=0.34, power=0.85, wheel=(0.5, 0.4))
+    # keep glass and lamp faces pure white in `Col` so JetModel.ts dropWhiteColours() always drops their vertex colors
+    white_mats = {'glass', 'navlight_all', 'taxilight'}
+    for o in meshes:
+        me = o.data
+        attr = me.color_attributes.get('Col')
+        if attr is None:
+            continue
+        names = [m.name if m else '' for m in me.materials]
+        if not any(n in white_mats for n in names):
+            continue
+        cols = np.empty(len(me.loops) * 4, np.float32)
+        attr.data.foreach_get('color', cols)
+        cols = cols.reshape(-1, 4)
+        for poly in me.polygons:
+            if poly.material_index < len(names) and names[poly.material_index] in white_mats:
+                cols[list(poly.loop_indices)] = 1.0
+        attr.data.foreach_set('color', cols.ravel())
     return root, parts, nodes, folds, atlas, mats
 
 

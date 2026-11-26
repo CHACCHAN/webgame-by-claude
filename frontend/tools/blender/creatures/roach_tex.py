@@ -152,28 +152,34 @@ def paint_tegmen(U, V, shape):
     anal = ridge(phi_a, 0.55, 0.03) * clavus
     main = main * (1 - clavus) + anal
     fine = fine * (1 - clavus)
-    # crossveins: a faint net across the lines
-    cross = ridge(phi_c * 0.0 + (a - aR) * np.sin(th1) + b * np.cos(th1), 0.14, 0.012) * (0.35 + 0.65 * (n2 > 0.45))
-    vR = np.exp(-((a - aR) / 0.07) ** 2) * (1 - ss(0.85, 1.0, ell))
-    furrow = np.exp(-((t - t_cf) * W / 0.05) ** 2) * (t_cf > 0.02)
+    # crossveins: a crisp reticulate net across the longitudinal veins + micro-punctate chitin texture
+    cross = ridge(phi_c * 0.0 + (a - aR) * np.sin(th1) + b * np.cos(th1), 0.14, 0.011) * (0.40 + 0.60 * (n2 > 0.42))
+    n3 = fbm(sig * 18.0, z * 18.0, seed + 13)
+    chitin_pits = ss(0.64, 0.78, n3) * (1.0 - 0.7 * np.clip(main + fine, 0.0, 1.0))
+    vR = np.exp(-((a - aR) / 0.065) ** 2) * (1 - ss(0.85, 1.0, ell))
+    furrow = np.exp(-((t - t_cf) * W / 0.048) ** 2) * (t_cf > 0.02)
     edge = np.minimum(np.abs(sig - s_in), np.abs(sig - s_out))
-    rim = np.exp(-(edge / 0.12) ** 2)
-    h = (0.016 * main + 0.006 * fine + 0.002 * cross + 0.022 * vR - 0.02 * furrow + 0.018 * rim
-         + 0.012 * (n1 - 0.5))
-    # colour: dark over the overlap and the middle, chestnut, orange costal field, pale amber apex
-    dark = (0.22, 0.1, 0.06)
-    mid = (0.36, 0.15, 0.07)
-    cost = (0.62, 0.3, 0.1)
-    apex = (0.83, 0.55, 0.25)
+    rim = np.exp(-(edge / 0.11) ** 2)
+    h = (0.024 * main + 0.010 * fine + 0.0045 * cross + 0.032 * vR - 0.028 * furrow + 0.024 * rim
+         - 0.0075 * chitin_pits + 0.010 * (n1 - 0.5) + 0.003 * (n2 - 0.5))
+    # colour: oily dark-chestnut over the overlap and basal vault, rich translucent amber costal margin & apex
+    dark = (0.19, 0.082, 0.045)
+    mid = (0.35, 0.142, 0.062)
+    cost = (0.68, 0.33, 0.105)
+    apex = (0.86, 0.56, 0.23)
     if shape.side > 0:
-        col = mix(dark, mid, ss(0.25, 0.8, t))
+        col = mix(dark, mid, ss(0.24, 0.78, t))
     else:
-        col = mix(mid, (0.48, 0.2, 0.08), ss(0.3, 0.8, t))
-    col = mix(col, cost, ss(0.8, 0.97, t))
-    col = mix(col, apex, ss(0.7, 0.98, ell) * (0.55 + 0.45 * np.clip(t, 0, 1)))
-    col = mix(col, (0.18, 0.08, 0.06), ss(0.12, 0.0, ell) * 0.6)
-    col = col * (0.93 + 0.12 * n1)[..., None] * (0.97 + 0.14 * main + 0.05 * fine)[..., None]
-    rough = 0.30 + 0.04 * (n2 - 0.5) + 0.04 * ss(0.75, 1.0, ell) + 0.03 * main
+        col = mix(mid, (0.49, 0.20, 0.075), ss(0.28, 0.80, t))
+    col = mix(col, cost, ss(0.78, 0.96, t))
+    col = mix(col, apex, ss(0.68, 0.98, ell) * (0.55 + 0.45 * np.clip(t, 0, 1)))
+    col = mix(col, (0.15, 0.062, 0.042), ss(0.14, 0.0, ell) * 0.65)
+    # subtle warm amber translucency glow between veins & dark sclerotised claval furrow
+    vein_trough = np.clip(0.85 * vR + 0.55 * main + 0.35 * fine, 0.0, 1.0)
+    col = mix(col, (0.24, 0.095, 0.042), furrow * 0.55)
+    col = col * (0.93 + 0.13 * n1)[..., None] * (0.96 + 0.16 * main + 0.06 * fine + 0.03 * cross)[..., None]
+    col = col * (1.0 - 0.12 * chitin_pits)[..., None]
+    rough = 0.21 + 0.045 * (n2 - 0.5) + 0.04 * ss(0.75, 1.0, ell) + 0.045 * vein_trough + 0.07 * chitin_pits
     return col, h, rough
 
 
@@ -313,15 +319,18 @@ def paint_pronotum(U, V):
     rb = ss(0.95 + 0.25 * (n1 - 0.5), 0.55, rear_d) * ss(P['zc'] + 0.2, P['zc'] - 1.2, z)
     col = mix(col, (0.30, 0.15, 0.07), ss(0.0, 0.5, rb) * 0.7)
     col = mix(col, (0.13, 0.07, 0.045), ss(0.4, 0.9, rb))
-    # mottling in the pale centre behind the lobes
+    # mottling in the pale centre behind the lobes + warm translucent amber edge glow
     col = col * (0.92 + 0.14 * n2)[..., None]
-    col = mix(col, (0.62, 0.38, 0.18), (n3 > 0.62) * inner * (1 - lob) * 0.35)
+    col = mix(col, (0.64, 0.38, 0.16), (n3 > 0.62) * inner * (1 - lob) * 0.35)
     # a fine darker rim
-    col = mix(col, (0.62, 0.38, 0.18), np.exp(-(dist / 0.07) ** 2) * 0.6)
-    pits = ss(0.66, 0.74, n3) * 0.5 + ss(0.55, 0.8, fbm(x * 30, z * 30, 43)) * 0.5
-    h = (0.015 * ss(0.0, 1.2, dist) - 0.012 * pits + 0.01 * (n1 - 0.5) + 0.02 * np.exp(-((dist - 0.12) / 0.08) ** 2)
-         - 0.012 * np.exp(-(x / 0.2) ** 2) * ss(-7.5, -5.5, z) * ss(-2.5, -4.0, z))
-    rough = 0.34 + 0.04 * (n2 - 0.5) + 0.04 * (1 - inner)
+    col = mix(col, (0.58, 0.34, 0.15), np.exp(-(dist / 0.07) ** 2) * 0.65)
+    fine_pits = ss(0.60, 0.78, fbm(x * 32, z * 32, 43))
+    pits = ss(0.65, 0.75, n3) * 0.50 + fine_pits * 0.50
+    col = col * (1.0 - 0.10 * pits)[..., None]
+    h = (0.018 * ss(0.0, 1.2, dist) - 0.018 * pits + 0.010 * (n1 - 0.5) + 0.004 * (n2 - 0.5)
+         + 0.026 * np.exp(-((dist - 0.12) / 0.075) ** 2)
+         - 0.016 * np.exp(-(x / 0.19) ** 2) * ss(-7.5, -5.5, z) * ss(-2.5, -4.0, z))
+    rough = 0.22 + 0.045 * (n2 - 0.5) + 0.04 * (1 - inner) + 0.07 * pits
     return col, h, rough
 
 
@@ -348,11 +357,11 @@ def paint_head(U, V):
         col = mix(col, (0.7, 0.55, 0.36), ss(0.22, 0.12, d) * 0.8)
     col = col * (0.92 + 0.14 * n1)[..., None]
     # frontoclypeal suture and the epicranial suture (Y on the vertex)
-    suture = np.exp(-((t - 0.74) / 0.008) ** 2) * ss(0.0, 0.5, face)
-    ep = np.exp(-((th - math.pi) / 0.03) ** 2) * ss(0.25, 0.1, t)
-    pits = ss(0.6, 0.8, n2)
-    h = -0.02 * suture - 0.015 * ep - 0.006 * pits + 0.008 * (n1 - 0.5)
-    rough = 0.36 + 0.06 * (n1 - 0.5) + 0.06 * ss(0.85, 0.95, t)
+    suture = np.exp(-((t - 0.74) / 0.007) ** 2) * ss(0.0, 0.5, face)
+    ep = np.exp(-((th - math.pi) / 0.026) ** 2) * ss(0.25, 0.1, t)
+    pits = ss(0.60, 0.80, n2)
+    h = -0.028 * suture - 0.022 * ep - 0.009 * pits + 0.008 * (n1 - 0.5)
+    rough = 0.24 + 0.055 * (n1 - 0.5) + 0.06 * ss(0.85, 0.95, t) + 0.06 * pits
     return col, h, rough
 
 
@@ -360,20 +369,25 @@ def paint_eye(U, V, size_mm):
     w_mm, h_mm = size_mm
     x = U * w_mm
     y = V * h_mm
-    # hexagonal facets ~ 40 µm
-    p = 0.042
-    q = p * math.sqrt(3) / 2
-    row = np.round(y / q)
-    xs = x + (row % 2) * p / 2
-    fx = xs - np.round(xs / p) * p
-    fy = y - row * q
-    d = np.hypot(fx, fy) / (p / 2)
-    dome = np.clip(1 - d * d, 0, 1)
+    # True Voronoi hexagonal ommatidia lattice (~55 µm pitch, sharp at 2048 px without aliasing)
+    p = 0.055
+    q = p * math.sqrt(3.0)
+    # Two staggered rectangular sub-lattices (even rows & odd rows) -> exact nearest hexagon centre
+    ax = np.round(x / p) * p
+    ay = np.round(y / q) * q
+    da = (x - ax) ** 2 + (y - ay) ** 2
+    bx = (np.round(x / p - 0.5) + 0.5) * p
+    by = (np.round(y / q - 0.5) + 0.5) * q
+    db = (x - bx) ** 2 + (y - by) ** 2
+    d2 = np.minimum(da, db)
+    r_norm = np.sqrt(d2) / (p * 0.5)
+    dome = np.clip(1.0 - r_norm * r_norm, 0.0, 1.0)
+    groove = ss(0.78, 1.05, r_norm)
     n1 = fbm(U * 6, V * 6, 61)
-    col = full(U.shape, (0.075, 0.045, 0.032))
-    col = col * (0.85 + 0.3 * n1)[..., None] * (0.92 + 0.08 * dome)[..., None]
-    h = 0.004 * dome
-    rough = np.full(U.shape, 0.24, np.float32)
+    col = full(U.shape, (0.068, 0.040, 0.028))
+    col = col * (0.85 + 0.30 * n1)[..., None] * (0.86 + 0.18 * dome - 0.25 * groove)[..., None]
+    h = 0.011 * (dome ** 0.85) - 0.0025 * groove
+    rough = (0.11 + 0.16 * groove + 0.03 * (n1 - 0.5)).astype(np.float32)
     return col, h, rough
 
 
@@ -425,9 +439,9 @@ def paint_abdomen(U, V):
         ring = np.maximum(ring, ss(1.0, 0.75, d) * (k < len(edges) - 2))
     col = mix(col, (0.4, 0.2, 0.1), ring * 0.8)
     col = mix(col, (0.06, 0.03, 0.025), spir)
-    h = (0.03 * ss(0.0, 0.9, s) - 0.025 * ss(0.06, 0.0, s) + 0.004 * (n2 - 0.5) + 0.006 * np.sin(s * 40) * (s < 0.2)
-         + 0.012 * folds * pleura + 0.015 * ring - 0.03 * spir)
-    rough = 0.38 + 0.12 * ss(0.12, 0.0, s) + 0.04 * (n1 - 0.5) + 0.14 * pleura
+    h = (0.034 * ss(0.0, 0.9, s) - 0.028 * ss(0.06, 0.0, s) + 0.005 * (n2 - 0.5) + 0.007 * np.sin(s * 40) * (s < 0.2)
+         + 0.014 * folds * pleura + 0.018 * ring - 0.034 * spir)
+    rough = 0.28 + 0.14 * ss(0.12, 0.0, s) + 0.04 * (n1 - 0.5) + 0.22 * pleura
     return col, h, rough
 
 
@@ -660,22 +674,22 @@ def paint_leg(U, V, k, seg):
     hair = ss(0.6, 0.75, fbm(U * circ * 16, V * length * 2.6, seed + 5)) * ss(0.35, 0.6, fbm(U * circ * 5, V * length * 5, seed + 7))
     hair = hair * {'coxa': 0.5, 'femur': 0.6}.get(seg, 1.0)
     col = mix(col, (0.86, 0.66, 0.4), hair * 0.3)
-    h = (0.006 * carina ** 4 - 0.008 * pits + 0.004 * (n1 - 0.5) - 0.02 * (ss(0.04, 0.0, V) + ss(0.96, 1.0, V))
-         + 0.007 * hair)
-    rough = 0.4 + 0.06 * (n1 - 0.5) + 0.05 * pits + 0.05 * hair
+    h = (0.009 * carina ** 4 - 0.012 * pits + 0.0045 * (n1 - 0.5) + 0.0025 * (n2 - 0.5)
+         - 0.024 * (ss(0.04, 0.0, V) + ss(0.96, 1.0, V)) + 0.009 * hair)
+    rough = 0.26 + 0.055 * (n1 - 0.5) + 0.065 * pits + 0.06 * hair
     return col, h, rough
 
 
 def paint_spine(U, V):
     n1 = fbm(U * 6, V * 20, 301)
-    col = mix((0.3, 0.13, 0.06), (0.07, 0.035, 0.025), ss(0.0, 0.55, V)) * (0.9 + 0.2 * n1)[..., None]
-    h = 0.002 * (n1 - 0.5)
-    return col, h, np.full(U.shape, 0.34, np.float32)
+    col = mix((0.30, 0.125, 0.055), (0.065, 0.032, 0.022), ss(0.0, 0.55, V)) * (0.9 + 0.2 * n1)[..., None]
+    h = 0.003 * (n1 - 0.5)
+    return col, h, np.full(U.shape, 0.20, np.float32)
 
 
 def paint_claw(U, V):
-    col = mix((0.3, 0.13, 0.06), (0.07, 0.035, 0.025), ss(0.0, 0.8, V))
-    return col, np.zeros(U.shape, np.float32), np.full(U.shape, 0.3, np.float32)
+    col = mix((0.30, 0.125, 0.055), (0.065, 0.032, 0.022), ss(0.0, 0.8, V))
+    return col, np.zeros(U.shape, np.float32), np.full(U.shape, 0.18, np.float32)
 
 
 def paint_pad(U, V):
@@ -746,6 +760,14 @@ class Atlas:
         return col, nrm, rough
 
 
+# Waxy epicuticular chitin clearcoat presets (glTF KHR_materials_clearcoat)
+CHITIN_COAT = {
+    'roach_shell': (0.95, 0.05, 1.56, 0.62),  # pronotum & tegmina wings: oily glassy-wax carapace
+    'roach_legs':  (0.85, 0.07, 1.54, 0.58),  # glossy sclerotised femur, tibia, spines & claws
+    'roach_body':  (0.55, 0.08, 1.52, 0.55),  # sternites, tergites, hindwings & appendages
+}
+
+
 def material(name, col, nrm, mr):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -766,7 +788,15 @@ def material(name, col, nrm, mr):
     nt.links.new(t3.outputs['Color'], nm.inputs['Color'])
     nt.links.new(nm.outputs['Normal'], p.inputs['Normal'])
     p.inputs['Metallic'].default_value = 0.0
-    p.inputs['Specular IOR Level'].default_value = 0.5
+    coat_w, coat_r, coat_ior, spec_lvl = CHITIN_COAT.get(name, (0.5, 0.08, 1.5, 0.5))
+    if 'Specular IOR Level' in p.inputs:
+        p.inputs['Specular IOR Level'].default_value = spec_lvl
+    if 'Coat Weight' in p.inputs:
+        p.inputs['Coat Weight'].default_value = coat_w
+    if 'Coat Roughness' in p.inputs:
+        p.inputs['Coat Roughness'].default_value = coat_r
+    if 'Coat IOR' in p.inputs:
+        p.inputs['Coat IOR'].default_value = coat_ior
     m.use_backface_culling = True
     return m
 

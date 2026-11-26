@@ -38,7 +38,7 @@ def build():
         old=obj.data; obj.data=temp.data; bpy.data.objects.remove(temp,do_unlink=True)
         bpy.data.meshes.remove(old); obj.data.name=obj.name
         n=J.tris_of(obj)
-        if n>{'road':1300,'idler':1400,'sprocket':1800,'roller':500}[kind]:
+        if n>{'road':2000,'idler':2000,'sprocket':2400,'roller':800}[kind]:
             raise ValueError(f'{obj.name} ({kind}): {n} triangles')
         if kind=='road' and abs(max(abs(x+v.co.x) for v in obj.data.vertices)-st['hub_x'])>1e-4:
             raise ValueError(f'{obj.name}: outer cap station mismatch')
@@ -120,11 +120,11 @@ def main():
     if args.stage=='full':
         wd=args.out.resolve().parent/'tex-m1a2'
         T.paint_tracks(mats,rg,wd,metal_tint='#6a5a43')
-        T.paint_tank(objects,mats,SCHEME,2048,wd,
+        T.paint_tank(objects,mats,SCHEME,4096,wd,
                      density=lambda ob,zone: .72 if ob.name.startswith('disc_') else 1.,marks=marks)
         _contract(root,objects,True)
     total,_=T.report(root)
-    if total>80000: raise ValueError(f'{total} triangles exceeds the round-2 80k budget')
+    if total>120000: raise ValueError(f'{total} triangles exceeds the 120k budget')
     T.export(root,args.out); print('GLB',args.out,'raw_bytes',args.out.stat().st_size)
     renderdir=args.render or (args.sheet.parent/'m1a2-views' if args.sheet else None)
     if renderdir:

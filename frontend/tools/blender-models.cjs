@@ -28,11 +28,11 @@ const { execFileSync } = require('child_process');
 // rotor, a car's exhaust found by its mesh name)
 const KINDS = {
   trains: {
-    dir: 'tools/blender', out: 'public/models/trains', palette: true, joinNamed: true, textureSize: 2048, big: { led: 4096 },
+    dir: 'tools/blender', out: 'public/models/trains', palette: false, joinNamed: true, textureSize: 4096, big: { led: 4096 },
     ids: ['e231', 'e235', 'keikyu1000', 'tobu30000', 'e5', 'l0'],
     variants: { e231: ['sobu', 'joban', 'tozai', 'kinkou'], e235: ['sobu', 'chuosobu'], tobu30000: ['isesaki'], e5: ['h5'] },
   },
-  cars: { dir: 'tools/blender/cars', out: 'public/models/cars', palette: false, textureSize: 1024, big: {}, ids: ['hayate', 'raijin', 'shiden', 'supra', 'r34', 's15', 'cybertruck', 'u9', 'su7'] },
+  cars: { dir: 'tools/blender/cars', out: 'public/models/cars', palette: false, textureSize: 2048, big: {}, ids: ['hayate', 'raijin', 'shiden', 'supra', 'r34', 's15', 'cybertruck', 'u9', 'su7'] },
   // the motorcycles: nodes steer / spin_f / spin_r stay apart (render/BikeModel.ts turns and spins them)
   bikes: { dir: 'tools/blender/bikes', out: 'public/models/bikes', palette: false, textureSize: 2048, big: {}, ids: ['nsr250r', 'ninjah2', 'hayabusa'] },
   // (a prop's script bakes each of its textures at the size it should have, 2048 px at most: tools/blender/props/prop_bake.py)
@@ -50,13 +50,13 @@ const KINDS = {
     ids: ['guardrail', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence'],
   },
   // the fighters (render/JetModel.ts: named nodes for gear, nozzles and moving surfaces stay apart; one atlas each)
-  jets: { dir: 'tools/blender/jets', out: 'public/models/jets', palette: false, textureSize: 2048, big: {}, ids: ['f15j', 'f15c', 'su47'], variants: { f15j: ['dj'], f15c: ['d'] } },
+  jets: { dir: 'tools/blender/jets', out: 'public/models/jets', palette: false, textureSize: 4096, big: {}, ids: ['f15j', 'f15c', 'su47'], variants: { f15j: ['dj'], f15c: ['d'] } },
   // the tanks (render/TankModel.ts: body / turret / gun / roll_* nodes stay apart; one atlas `armor` each, the tracks'
   // own small texture under track_l / track_r; tools/blender/tanks/tank_kit.py)
   // (uniqueNames: materials of different names stay apart: track_l and track_r are the same material twice, and the game
   // tells the two tracks apart by name)
-  tanks: { dir: 'tools/blender/tanks', out: 'public/models/tanks', palette: false, textureSize: 2048, big: {}, uniqueNames: true, ids: ['type10', 'type16', 'leopard2a5', 'm1a2', 't14'] },
-  creatures: { dir: 'tools/blender/creatures', out: 'public/models/roach', palette: false, textureSize: 1024, big: {}, resample: true, ids: ['roach'] },
+  tanks: { dir: 'tools/blender/tanks', out: 'public/models/tanks', palette: false, textureSize: 4096, big: {}, uniqueNames: true, ids: ['type10', 'type16', 'leopard2a5', 'm1a2', 't14'] },
+  creatures: { dir: 'tools/blender/creatures', out: 'public/models/roach', palette: false, textureSize: 2048, big: {}, resample: true, ids: ['roach'] },
   // trees, bushes, undergrowth, rocks (tools/blender/nature/nature_kit.py): the script writes the geometry (every level
   // of detail a node) and its textures as PNG files next to it, which `textures` puts into the materials by name
   // (`<id>_<file>.png`; the normal maps carry a mask in their alpha, which Blender's exporter would drop). `lite`:

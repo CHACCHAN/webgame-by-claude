@@ -53,6 +53,7 @@ def _save(workdir, prefix, base, orm, normal):
 def _plate_edges(tris, paint_id):
     """Open or folded edges of painted facets, never a triangulation diagonal.
     Use geometric rather than vertex IDs: parts can have unwelded vertices.
+    Distinguish convex outer corners (edge wear/bevel) from concave crevices.
     """
     points, _, _, zones, objects, _ = tris
     edges = {}
@@ -64,27 +65,47 @@ def _plate_edges(tris, paint_id):
             continue
         n /= length
         verts = [tuple(v) for v in points[i].round(5)]
-        for a, b in zip(verts, verts[1:] + verts[:1]):
-            key = (objects[i], *sorted((a, b)))
+        pts = (a, b, c)
+        for j in range(3):
+            va, vb, vc = verts[j], verts[(j + 1) % 3], verts[(j + 2) % 3]
+            pa, pc = pts[j], pts[(j + 2) % 3]
+            key = (objects[i], *sorted((va, vb)))
             if key not in edges:
-                edges[key] = (n, True)
+                edges[key] = (n, pa, pc, 'open')
             else:
-                first, _ = edges[key]
-                edges[key] = (first, abs(first @ n) < 0.90)
-    return [(a, b, 'edge', 0.018, -0.004, ob) for (ob, a, b), (_, sharp) in edges.items() if sharp]
+                first_n, first_a, _, _ = edges[key]
+                if abs(first_n @ n) < 0.90:
+                    # If the neighbour's opposite vertex lies behind our face plane, the fold is convex.
+                    kind = 'edge' if float((pc - first_a) @ first_n) < -1e-5 else 'crevice'
+                    edges[key] = (first_n, first_a, pc, kind)
+                else:
+                    edges[key] = (first_n, first_a, pc, 'smooth')
+    out = []
+    for (ob, a, b), (_, _, _, kind) in edges.items():
+        if kind == 'edge':
+            out.append((a, b, 'edge', 0.017, -0.0042, ob))
+        elif kind == 'crevice':
+            out.append((a, b, 'crevice', 0.022, -0.0026, ob))
+        elif kind == 'open':
+            out.append((a, b, 'open', 0.015, -0.0032, ob))
+    return out
 
 
-def _relief(pos, obj, paint, features):
+def _relief(pos, nrm, obj, paint, features):
     """Sample nearby edge/mark segments, in spatial bins rather than testing
     every texel on the hull for every bolt. Padded texels get the same profile.
+    Returns (height, ink, chip, crevice, bolt_wear).
     """
     edge = np.zeros(len(pos), np.float32)
     detail = np.zeros_like(edge)
     ink = np.zeros_like(edge)
+    chip = np.zeros_like(edge)
+    crevice = np.zeros_like(edge)
+    bolt_wear = np.zeros_like(edge)
     ids = np.flatnonzero(paint)
     if not len(ids) or not features:
-        return edge, ink
-    cell = 0.35
+        return edge, ink, chip, crevice, bolt_wear
+    cell = 0.22
     ijk = np.floor(pos[ids] / cell).astype(np.int32)
     lo = ijk.min(0)
     hi = ijk.max(0)
@@ -96,28 +117,62 @@ def _relief(pos, obj, paint, features):
     buckets = dict(zip(bins, np.split(ids, starts[1:])))
     for a, b, kind, r, h, oi in features:
         a, b = np.asarray(a, np.float32), np.asarray(b, np.float32)
-        if r <= 0 or kind not in ('bolt', 'seam', 'edge'):
+        if r <= 0 or kind not in ('bolt', 'seam', 'edge', 'crevice', 'open'):
             raise ValueError(f'invalid relief feature: {kind}, radius={r}')
         d = b - a
-        d2 = max(d @ d, 1e-12)
-        low = np.maximum(lo, np.floor((np.minimum(a, b) - r) / cell).astype(int))
-        high = np.minimum(hi, np.floor((np.maximum(a, b) + r) / cell).astype(int))
+        d2 = max(float(d @ d), 1e-12)
+        seg_len = float(np.sqrt(d2))
+        reach = r * (1.35 if kind == 'bolt' else 1.0)
+        low = np.maximum(lo, np.floor((np.minimum(a, b) - reach) / cell).astype(int))
+        high = np.minimum(hi, np.floor((np.maximum(a, b) + reach) / cell).astype(int))
         for key in product(*(range(i, j + 1) for i, j in zip(low - lo, high - lo))):
             ix = buckets.get(np.ravel_multi_index(key, dims))
             if ix is None:
                 continue
             if oi is not None:
                 ix = ix[obj[ix] == oi]
+                if not len(ix):
+                    continue
             q = pos[ix] - a
-            along = np.clip(np.einsum('ij,j->i', q, d) / d2, 0, 1)
-            t = np.linalg.norm(q - along[:, None] * d, axis=1) / r
+            along = np.clip(np.einsum('ij,j->i', q, d) / d2, 0.0, 1.0)
+            off = q - along[:, None] * d
+            t = np.linalg.norm(off, axis=1) / r
             if kind == 'edge':
-                edge[ix] = np.minimum(edge[ix], h * np.maximum(1 - t, 0)**2)
+                m = np.maximum(1.0 - t, 0.0)
+                edge[ix] = np.minimum(edge[ix], h * m * m)
+                chip[ix] = np.maximum(chip[ix], m * m)
+            elif kind == 'crevice':
+                m = np.maximum(1.0 - t, 0.0)
+                edge[ix] = np.minimum(edge[ix], h * m * m)
+                crevice[ix] = np.maximum(crevice[ix], m * m)
+            elif kind == 'open':
+                m = np.maximum(1.0 - t, 0.0)
+                edge[ix] = np.minimum(edge[ix], h * m * m)
+                crevice[ix] = np.maximum(crevice[ix], 0.45 * m * m)
+            elif kind == 'seam':
+                # Rippled TIG/MIG weld bead (~16mm puddle pitch) + subtle heat-affected toe shadow.
+                profile = 1.0 - _step(0.0, 1.0, t)
+                ripple = 0.80 + 0.20 * np.sin(along * (seg_len * (2.0 * np.pi / 0.016)))
+                toe = np.exp(-((t - 0.92) / 0.24) ** 2)
+                detail[ix] += h * 1.25 * profile * ripple - 0.0007 * toe
+                ink[ix] = np.maximum(ink[ix], 0.14 * profile + 0.18 * toe)
             else:
-                profile = 1 - _step(0.58 if kind == 'bolt' else 0.0, 1, t)
-                detail[ix] += h * profile
-                ink[ix] = np.maximum(ink[ix], 0.16 * profile if kind == 'seam' else 0.13 * 4 * profile * (1 - profile))
-    return edge + detail, ink
+                # Hexagonal bolt head inside a recessed circular washer groove.
+                nn = nrm[ix]
+                ref = np.where(np.abs(nn[:, 1:2]) < 0.9, np.array([[0.0, 1.0, 0.0]], np.float32),
+                               np.array([[1.0, 0.0, 0.0]], np.float32))
+                tu = np.cross(ref, nn)
+                tu /= np.maximum(np.linalg.norm(tu, axis=1, keepdims=True), 1e-6)
+                tv = np.cross(nn, tu)
+                ang = np.arctan2(np.einsum('ij,ij->i', off, tv), np.einsum('ij,ij->i', off, tu))
+                # Six-sided hex radius modulation: crisp flat-topped bolt head + recessed washer seat.
+                hex_t = t * (0.93 + 0.095 * np.cos(6.0 * ang))
+                head = 1.0 - _step(0.68, 0.94, hex_t)
+                washer = np.exp(-((t - 1.06) / 0.16) ** 2)
+                detail[ix] += h * 1.25 * head - 0.0014 * washer
+                ink[ix] = np.maximum(ink[ix], 0.28 * washer + 0.10 * 4.0 * head * (1.0 - head))
+                bolt_wear[ix] = np.maximum(bolt_wear[ix], head * _step(0.45, 0.82, hex_t))
+    return edge + detail, ink, chip, crevice, bolt_wear
 
 
 # Rest-pose samples, not UV islands: neighbouring plates meet at the same
@@ -308,7 +363,9 @@ def _zone_style(mat, colour):
 def _hull_maps(tris, raster, ao, sc, names, marks, ppm, labels=(), styles=None, markings=()):
     fill = raster['fill']
     pos = raster['pos'][fill]
+    nrm = raster['nrm'][fill]
     x, y, z = pos.T
+    nx, ny, nz = nrm.T
     zone = raster['zone'][fill]
     zones = tris[-1]
 
@@ -325,6 +382,8 @@ def _hull_maps(tris, raster, ao, sc, names, marks, ppm, labels=(), styles=None, 
     pid = zone_id('tank_paint')
     painted = zone == pid
     type10 = sc.get('pattern', 'legacy') == 'type10'
+    mod_only = (not type10 and sc.get('base', '').lower() == '#ffffff'
+                and sc.get('green', '').lower() == '#ffffff' and sc.get('brown', '').lower() == '#ffffff')
     if type10:
         drop_id=zone_id('camo_drop'); drops=zone==drop_id
         base = _type10(pos,obj,painted|drops,sc,tris,(pid,drop_id),labels)
@@ -337,17 +396,24 @@ def _hull_maps(tris, raster, ao, sc, names, marks, ppm, labels=(), styles=None, 
         olive = _rgb(sc['base'])
         base = _mix(olive, _rgb(sc['green']), 1 - _step(-0.10, 0.02, wave))
         base = _mix(base, _rgb(sc['brown']), _step(-0.015, 0.115, wave))
-    rough = np.full(len(x), 0.75, np.float32)
-    metal = np.zeros_like(rough)
+    rough = np.full(len(x), 0.74, np.float32)
+    metal = np.full(len(x), 0.06, np.float32)
     for key, (colour, r, m) in PLAIN.items():
         take = zone == zone_id(key)
         base[take], rough[take], metal[take] = _rgb(colour), r, m
 
+    glass_mask = zone == zone_id('glass_dark')
+    steel_mask = zone == zone_id('steel')
+    rubber_mask = zone == zone_id('rubber')
+    recess_mask = zone == zone_id('recess')
+    # Anti-reflective crisp optical glass coating.
+    rough[glass_mask] = 0.08
+    metal[glass_mask] = 0.28
+
     if type10:
-        rubber = zone == zone_id('rubber')
         discs = [i for i, n in enumerate(labels) if n.startswith('disc_')]
-        base[rubber] = _rgb('#34372F')
-        base[rubber & np.isin(obj, discs)] = _rgb('#2C2E29')
+        base[rubber_mask] = _rgb('#34372F')
+        base[rubber_mask & np.isin(obj, discs)] = _rgb('#2C2E29')
     for key, (rgb, r, m) in (styles or {}).items():
         take = zone == zone_id(key)
         if not (type10 and key=='camo_drop'):
@@ -360,7 +426,37 @@ def _hull_maps(tris, raster, ao, sc, names, marks, ppm, labels=(), styles=None, 
         if kind not in ('bolt', 'seam'):
             raise ValueError(f'unknown mark kind: {kind}')
         features.append((mark['a'], mark['b'], kind, mark['radius'], mark['height'], None))
-    height, ink = _relief(pos, obj, painted, features)
+    height, ink, chip_edge, crevice, bolt_wear = _relief(pos, nrm, obj, painted, features)
+
+    # Multi-scale Rolled Homogeneous Armor (RHA) / cast steel micro-texture in world metres.
+    mill_wave = (np.sin(14.0*x + 9.5*z + 6.0*y) * np.sin(11.5*z - 13.0*x + 7.5*y))
+    rha_grain = (np.sin(67.0*x + 41.0*z - 29.0*y) * np.sin(59.0*z - 53.0*x + 37.0*y)
+                 + 0.55 * np.sin(127.0*x - 89.0*z + 73.0*y) * np.sin(113.0*y + 97.0*z - 61.0*x))
+    fine_grit = np.sin(157.0*x + 131.0*z - 109.0*y) * np.sin(149.0*z - 137.0*x + 123.0*y)
+    # Apply subtle rolled-steel waviness and fine cast grain to painted armor & bare steel.
+    armor_or_steel = painted | steel_mask
+    height[armor_or_steel] += (0.00024 * mill_wave[armor_or_steel]
+                               + 0.00013 * rha_grain[armor_or_steel]
+                               + 0.00007 * fine_grit[armor_or_steel])
+    rough[painted] += 0.032 * mill_wave[painted] + 0.022 * rha_grain[painted]
+    rough[steel_mask] = np.clip(rough[steel_mask] + 0.08 * rha_grain[steel_mask] - 0.06, 0.30, 0.68)
+    metal[steel_mask] = np.clip(metal[steel_mask] + 0.05, 0.0, 0.94)
+    # Subtle micro-pebble grain on rubber tyres, skirts and mantlet boots.
+    height[rubber_mask] += 0.00016 * fine_grit[rubber_mask]
+    rough[rubber_mask] = np.clip(rough[rubber_mask] + 0.03 * rha_grain[rubber_mask], 0.84, 0.96)
+
+    # Anti-slip / non-skid CARC deck grit coating on upper horizontal hull & turret roof walkways.
+    disc_objs = [i for i, n in enumerate(labels) if n.startswith('disc_')]
+    is_disc = np.isin(obj, disc_objs) if disc_objs else np.zeros(len(obj), bool)
+    deck_zone = painted & (~is_disc) & (ny > 0.78) & (y > 1.05) & (chip_edge < 0.25) & (crevice < 0.35)
+    if np.any(deck_zone):
+        grit_patch = _step(-0.20, 0.30, np.sin(3.4*x[deck_zone] + 1.2*z[deck_zone]) * np.cos(2.7*z[deck_zone] - 1.5*x[deck_zone]) + 0.45)
+        antislip = grit_patch * (0.65 + 0.35 * np.abs(fine_grit[deck_zone]))
+        height[deck_zone] += 0.00046 * fine_grit[deck_zone] * grit_patch
+        rough[deck_zone] = np.clip(rough[deck_zone] + 0.18 * grit_patch, 0.0, 0.96)
+        metal[deck_zone] *= (1.0 - 0.75 * grit_patch)
+        base[deck_zone] *= (1.0 - 0.065 * antislip)[:, None]
+
     if type10 or 'rack_mesh' in (styles or {}):
         rack = zone == zone_id('rack_mesh')
         # A continuous horizontal coordinate around axis-aligned rack corners.
@@ -374,21 +470,74 @@ def _hull_maps(tris, raster, ao, sc, names, marks, ppm, labels=(), styles=None, 
         base[rack] *= (0.32 + 0.95*wire)[:, None]
         height[rack] += 0.003*wire
     _stencils(base, pos, obj, labels, painted, markings)
+
+    visibility = ao[fill]
+    # Deeper sky-occlusion / crevice AO so turret rings, vision blocks, sponsons & wheel dishes pop.
+    crevice_ao = np.clip(np.power(np.clip(visibility, 0.0, 1.0), 1.22) * (1.0 - 0.32 * crevice) * (1.0 - 0.35 * ink), 0.10, 1.0)
+
+    # Subtle edge-wear metallic chipping on exposed convex armor corners & hatches + bolt crowns.
+    wear_noise = (0.52 + 0.32 * np.sin(23.0*x + 17.0*z - 19.0*y)
+                  + 0.24 * np.sin(49.0*z - 43.0*x + 31.0*y)
+                  + 0.18 * rha_grain)
+    exposed_chip = np.clip(chip_edge * _step(0.42, 0.80, wear_noise) * _step(0.35, 0.75, visibility), 0.0, 1.0)
+    metal_chip = np.maximum(exposed_chip * 0.85, bolt_wear * 0.70)
+    chip_sel = painted & (metal_chip > 0.01)
+    if np.any(chip_sel):
+        w_chip = metal_chip[chip_sel]
+        if mod_only:
+            base[chip_sel] *= (1.0 + 0.18 * w_chip)[:, None]
+        else:
+            bare_steel = _rgb('#83867f')
+            base[chip_sel] = _mix(base[chip_sel], bare_steel, 0.72 * w_chip)
+        rough[chip_sel] = rough[chip_sel] * (1.0 - 0.52 * w_chip) + 0.34 * (0.52 * w_chip)
+        metal[chip_sel] = np.clip(metal[chip_sel] + 0.68 * w_chip, 0.0, 0.86)
+
+    # Engine-deck exhaust soot, oil grime streaks & subtle muzzle blast carbon.
     cloud = np.sin(5.3*x + 2.6*z) * np.sin(4.1*y - 3.5*z + np.sin(5*x))
-    dirt = np.clip(sc['dust_strength'] * (1 - _step(0.26, 1.65, y)) * (0.8 + 0.2*cloud), 0, 1)
-    dirt[zone == zone_id('glass_dark')] = 0
+    streak = 0.5 + 0.5 * np.sin(13.5*x + 1.8*np.sin(2.4*z)) * np.cos(1.7*z + 7.0*x)
+    rear_deck = (~glass_mask) & (~is_disc) & (z < -1.35) & (y > 1.05) & (np.abs(x) < 1.55)
+    if np.any(rear_deck):
+        deck_weight = _step(-1.35, -2.55, z[rear_deck]) * (0.45 + 0.55 * np.clip(ny[rear_deck], 0.0, 1.0)
+                                                            + 0.65 * np.clip(-nz[rear_deck], 0.0, 1.0))
+        soot = np.clip(deck_weight * (0.35 + 0.65 * streak[rear_deck]) * (0.55 + 0.45 * (1.0 - visibility[rear_deck])), 0.0, 1.0)
+        base[rear_deck] *= (1.0 - 0.30 * soot)[:, None]
+        rough[rear_deck] = np.clip(rough[rear_deck] + 0.08 * soot, 0.0, 0.96)
+    gun_objs = [i for i, n in enumerate(labels) if n == 'gun_shell']
+    if gun_objs:
+        gun_sel = np.isin(obj, gun_objs) & (~glass_mask)
+        if np.any(gun_sel):
+            mz = float(z[gun_sel].max())
+            blast = _step(mz - 0.50, mz - 0.02, z[gun_sel]) * (0.75 + 0.25 * streak[gun_sel])
+            base[gun_sel] *= (1.0 - 0.34 * blast)[:, None]
+            rough[gun_sel] = np.clip(rough[gun_sel] + 0.10 * blast, 0.0, 0.96)
+
+    # Road dust rising from lower hull + dried mud splatter along lower skirts/running gear.
+    dust_str = float(sc['dust_strength'])
+    ledge_dust = 0.18 * np.clip(ny, 0.0, 1.0) * (1.0 - _step(0.60, 2.35, y))
+    crevice_dust = 0.22 * (1.0 - visibility) * (1.0 - _step(0.40, 2.10, y))
+    dirt = np.clip(dust_str * ((1.0 - _step(0.24, 1.72, y)) * (0.78 + 0.22 * cloud) + ledge_dust + crevice_dust), 0.0, 1.0)
+    splatter = _step(0.20, 0.78, 0.5 + 0.35 * cloud + 0.25 * np.sin(29.0*z + 19.0*y) * np.sin(23.0*x - 17.0*z))
+    mud = np.clip(dust_str * 1.35 * (1.0 - _step(0.18, 0.80, y)) * splatter, 0.0, 0.85)
+    dirt[glass_mask] = 0.0
+    mud[glass_mask] = 0.0
     if type10 and np.any(drops):
         # Keep mudflaps, tyres and the stowage bag out of the skirt treatment.
         seams=np.asarray(sc.get('drop_seams',(1.,-1.))); feet=np.asarray(sc.get('drop_bottom',(.30,)))
         panel=np.clip(np.searchsorted(-seams[1:],-z[drops]),0,len(feet)-1)
         low,high=sc.get('drop_dirt',(.10,.30)); top=sc.get('drop_top',.765)
         dirt[drops]=low+(high-low)*(1-_step(feet[panel],top,y[drops]))
-    visibility = ao[fill]
-    base = _mix(base, _rgb(sc['dust']), dirt)
-    base *= ((1 + 0.035*cloud) * (1 - ink) * (0.86 + 0.14*visibility))[:, None]
-    weathered_rough=rough+(0.95-rough)*dirt
+        mud[drops] *= 0.55
+
+    dust_col = _rgb(sc['dust'])
+    mud_col = dust_col * 0.54
+    base = _mix(base, dust_col, dirt)
+    base = _mix(base, mud_col, mud * 0.72)
+    height += 0.00048 * mud * (0.5 + 0.5 * fine_grit)
+    base *= ((1.0 + 0.032*cloud + 0.014*rha_grain) * (1.0 - ink) * (1.0 - 0.16*crevice) * (0.78 + 0.22*crevice_ao))[:, None]
+    total_grime = np.clip(dirt + mud * 0.75, 0.0, 1.0)
+    weathered_rough = np.clip(rough + (0.95 - rough) * total_grime, 0.06, 0.97)
     if type10: weathered_rough[drops]=rough[drops]
-    orm = np.column_stack([visibility, weathered_rough, metal*(1 - dirt)])
+    orm = np.column_stack([crevice_ao, weathered_rough, np.clip(metal * (1.0 - total_grime), 0.0, 1.0)])
 
     def sheet(a, background):
         out = np.full(fill.shape + a.shape[1:], background, np.float32)
@@ -460,13 +609,13 @@ def paint_tank(objects, mats, scheme, size, workdir, density=None, marks=None, *
     ppm = JA.unwrap(body, density=density, angle=52.0)
     try:
         tris = JA.triangles(body, skip=keep)
-        # Sample AO on a cheap atlas, but cast against the complete vehicle,
+        # Sample AO on an intermediate atlas, casting against the complete vehicle,
         # including the belts. Floor is ground level in this coordinate frame.
-        low = JA.raster(tris, max(1, min(512, size // 4)), pad=3)
-        ao = JA.occlusion(JA.triangles(objects), low, reach=1.1, rays=16, floor=0.0)
+        low = JA.raster(tris, max(1, min(640, size // 4)), pad=3)
+        ao = JA.occlusion(JA.triangles(objects), low, reach=1.25, rays=28, floor=0.0)
         del low
         ao = JA.blur(JA.resize(ao, size), 1)
-        raster = JA.raster(tris, size)
+        raster = JA.raster(tris, size, pad=8 if size >= 4096 else 6)
         maps = _hull_maps(tris, raster, ao, sc, names, marks or (), ppm,
                           [ob.name for ob in body], styles, markings or ())
         files = _save(workdir, 'tank_', *maps)
@@ -492,7 +641,7 @@ def _track_maps(rg, tile_links, metal_tint='#58554d'):
     width, pitch = rg.track_width, rg.pitch
     if width <= 0 or pitch <= 0 or not 0 <= rg.pad_share <= 1 or rg.horns not in (1, 2) or rg.horn_width <= 0:
         raise ValueError('invalid track dimensions')
-    size = 512
+    size = 1024
     v, u = (np.indices((size, size), dtype=np.float32) + 0.5) / size
     # x across the shoe, y along one link, both measured from its centre.
     x = (u - 0.5) * width
@@ -504,32 +653,52 @@ def _track_maps(rg, tile_links, metal_tint='#58554d'):
         return 1 - _step(-aa, aa, signed_distance)
 
     body = inside(np.maximum(ax - 0.476*width, ay - 0.438*pitch))
-    # End connectors bridge the gap *between* links at the two margins.
-    lug = inside(np.maximum(abs(ax - 0.42*width) - 0.048*width, 0.29*pitch - ay))
-    pin = inside(np.hypot(ax - 0.42*width, pitch/2 - ay) - 0.09*pitch)
-    # Rounded pad corners; the unpadded shoulders show the steel casting.
+    # Cast steel grouser bars at fore/aft edges of each track shoe + recessed weight pockets.
+    grouser = body * _step(0.30*pitch, 0.36*pitch, ay) * inside(ax - 0.44*width)
+    pocket = body * inside(np.maximum(abs(ax - 0.39*width) - 0.036*width, ay - 0.22*pitch))
+    # End connectors bridge the gap *between* links at the two margins, with hex retaining bolts.
+    lug = inside(np.maximum(abs(ax - 0.42*width) - 0.050*width, 0.285*pitch - ay))
+    pin_dx, pin_dy = ax - 0.42*width, pitch/2 - ay
+    pin_r = np.hypot(pin_dx, pin_dy)
+    pin_ang = np.arctan2(pin_dy, pin_dx)
+    pin = inside(pin_r - 0.095*pitch)
+    hex_bolt = inside(pin_r * (0.93 + 0.09 * np.cos(6.0 * pin_ang)) - 0.056*pitch)
+    # Rounded rubber track pad with chamfered edge and transverse traction sipes.
     r = min(0.10*pitch, rg.pad_share*pitch*.18)
     px, py = ax - 0.33*width + r, ay - rg.pad_share*pitch/2 + r
     pad_dist = np.hypot(np.maximum(px, 0), np.maximum(py, 0)) + np.minimum(np.maximum(px, py), 0) - r
     pad = inside(pad_dist) * body if rg.pad_share else np.zeros_like(body)
-    # Horn-root dirt on the centre line or two flanking lines. Broken up in V
-    # with integer-frequency fields so the final link meets the first one.
+    pad_bevel = np.clip(-pad_dist / max(0.018*width, aa*2.0), 0.0, 1.0) * pad
+    # Crisp rubber pad sipes (dual centre groove + lateral chevron traction cuts) + perimeter recess.
+    sipe_c = np.exp(-((ax / (0.018*width)) ** 2)) * inside(ay - 0.30*rg.pad_share*pitch)
+    sipe_t = np.exp(-(((abs(ay) - 0.14*rg.pad_share*pitch) / (0.020*pitch)) ** 2)) * inside(ax - 0.28*width)
+    sipes = np.clip(sipe_c + sipe_t, 0.0, 1.0) * pad_bevel
+    pad_rim = np.exp(-((pad_dist / (0.014*width)) ** 2)) * body
+    # Horn-root dirt + link-gap mud accumulation (integer V frequencies for seamless scrolling).
     horn_x = 0 if rg.horns == 1 else width * 0.442
-    dirt = np.exp(-((ax - horn_x) / (rg.horn_width*0.70))**2) * _step(0.18*pitch, 0.46*pitch, ay)
+    dirt = np.exp(-((ax - horn_x) / (rg.horn_width*0.72))**2) * _step(0.16*pitch, 0.46*pitch, ay)
+    gap_mud = (1.0 - body) * 0.55 + 0.45 * pad_rim + 0.40 * pocket
     tau = 2*np.pi
     grain = np.sin(tau*(83*u + 47*v)) * np.sin(tau*(19*u - 31*v))
+    fine = np.sin(tau*(173*u - 127*v)) * np.sin(tau*(139*u + 151*v))
     mottling = np.sin(tau*(7*u + 3*v) + 0.8*np.sin(tau*5*v))
-    wear = body * _step(0.32*pitch, 0.425*pitch, ay) * (0.67 + 0.28*mottling)
+    # Bright polished metal wear on grouser tips, end connector edges, and guide contact track.
+    wear = np.clip((grouser * 0.85 + body * _step(0.34*pitch, 0.43*pitch, ay) * 0.65)
+                   * (0.65 + 0.30*mottling) + 0.60 * hex_bolt, 0.0, 1.0)
     steel = np.maximum(body, lug)
-    base = _mix(_rgb('#292825'), _rgb(metal_tint), steel)
-    base = _mix(base, _rgb('#9b9991'), np.maximum(wear, pin))
-    base = _mix(base, _rgb('#343533'), pad)
-    base = _mix(base, _rgb('#746550'), dirt * (1 - pad) * 0.64)
-    base *= (1 + 0.06*grain + 0.045*mottling)[..., None]
-    orm = np.stack([0.54 + 0.46*np.maximum(steel, pad),
-                    0.82 - 0.24*steel - 0.16*wear + 0.31*pad + 0.06*dirt,
-                    steel * (0.77 + 0.19*wear) * (1 - pad) * (1 - 0.7*dirt)], axis=2)
-    height = 0.006*body + 0.008*lug + 0.002*pin + 0.012*pad + 0.00025*grain
+    dirt_all = np.clip((dirt + 0.52 * gap_mud) * (0.75 + 0.25 * mottling), 0.0, 1.0)
+    base = _mix(_rgb('#23221f'), _rgb(metal_tint), steel)
+    base = _mix(base, _rgb('#a3a198'), np.maximum(wear, pin * 0.85))
+    base = _mix(base, _rgb('#2f302e'), pad)
+    base = _mix(base, _rgb('#1d1e1c'), sipes * 0.65)
+    base = _mix(base, _rgb('#6d5e49'), dirt_all * (1.0 - 0.85*pad_bevel) * 0.68)
+    base *= (1.0 + 0.055*grain + 0.030*fine + 0.042*mottling)[..., None]
+    ao_t = np.clip(0.46 + 0.54*np.maximum(steel, pad) - 0.28*sipes - 0.22*pocket - 0.18*pad_rim, 0.20, 1.0)
+    rough_t = np.clip(0.84 - 0.24*steel - 0.22*wear + 0.26*pad - 0.06*pad_bevel + 0.10*sipes + 0.10*dirt_all + 0.04*fine, 0.24, 0.97)
+    metal_t = np.clip(steel * (0.78 + 0.18*wear) * (1.0 - pad) * (1.0 - 0.78*dirt_all), 0.0, 0.96)
+    orm = np.stack([ao_t, rough_t, metal_t], axis=2)
+    height = (0.0060*body + 0.0028*grouser - 0.0024*pocket + 0.0085*lug + 0.0022*pin + 0.0032*hex_bolt
+              + 0.0125*pad_bevel - 0.0024*sipes - 0.0014*pad_rim + 0.00024*grain + 0.00014*fine)
     # One texel is not square in metres. Wrapped central differences keep
     # both tangent slopes continuous when the runtime scrolls V past 1.
     dx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * size / (2*width)
@@ -563,7 +732,7 @@ def _wire_track(mat, files, occlusion_group):
 
 
 def paint_tracks(mats, rg, workdir, tile_links=8, *, metal_tint='#58554d'):
-    """Wire the same three 512px images into both existing track materials.
+    """Wire the same three 1024px images into both existing track materials.
     U spans track_width, V spans pitch * tile_links metres (= runtime trackV).
     pad_share is the rubber fraction of each pitch; widths and pitch in metres.
     metal_tint is the cast shoe's sRGB hex colour (use '#59564C' for Type10);

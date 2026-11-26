@@ -22,10 +22,10 @@ def disc(kind, sign, rg, style):
         lip=r-rg.tyre_depth; dish=face-rg.dish_depth
         profile=[(.21*r,cap),(.28*r,face),(.39*r,dish),(.77*lip,dish),(.96*lip,face),
                  (lip,face),(r,face-style['shoulder']), (r,face-tyre), (lip,gap),(.23*r,gap)]
-        p=[lathe(profile,24,['tank_paint','tank_paint','tank_paint','tank_paint','steel',
+        p=[lathe(profile,36,['tank_paint','tank_paint','tank_paint','tank_paint','steel',
                                                'rubber','rubber','rubber','tank_paint'])]
         p.append(lathe([(.24*r,-gap),(lip,-gap),(r,-face+tyre),(r,-face+style['shoulder']),
-                        (lip,-face),(.35*r,-face+rg.dish_depth)],16,
+                        (lip,-face),(.35*r,-face+rg.dish_depth)],24,
                        ['tank_paint','rubber','rubber','rubber','tank_paint']))
         for i in range(rg.hub_bolts if road else 6):
             t=math.tau*i/(rg.hub_bolts if road else 6)
@@ -34,11 +34,11 @@ def disc(kind, sign, rg, style):
         return T.combine(kind,p)
     if kind=='roller':
         _,_,r,w=rg.rollers[0]; gap=rg.horn_width/2+style['guide_clearance']
-        return T.combine(kind,[lathe([(.45*r,b),(r,b),(r,a),(.45*r,a)],12,['steel','rubber','steel'])
+        return T.combine(kind,[lathe([(.45*r,b),(r,b),(r,a),(.45*r,a)],24,['steel','rubber','steel'])
                                for a,b in ((gap,w/2),(-w/2,-gap))])
     _,_,r,n,w=rg.sprocket
     p=[lathe([(.26*r,w/2),(.37*r,.47*w),(.68*r,.30*w),(.80*r,.36*w),
-              (.80*r,-.36*w),(.37*r,-.30*w),(.26*r,-w/2)],22,
+              (.80*r,-.36*w),(.37*r,-.30*w),(.26*r,-w/2)],32,
              ['steel','tank_paint','tank_paint','steel','tank_paint','steel'])]
     # Two annular tooth rings, no radially overlapping full cylinders.
     for side in (-1,1):
@@ -63,7 +63,7 @@ def boxes(spec):
     return [T.cbox(*row) for row in spec]
 
 
-def turned(centre, axis, profile, mat=T.PAINT, seg=24, bands=None):
+def turned(centre, axis, profile, mat=T.PAINT, seg=32, bands=None):
     """Profile runs from the high axial station to the low one (radius, offset)."""
     p = T.Part('turning')
     p.revolve(mat, profile, centre, axis=axis, seg=seg, cap0=True, cap1=True,
@@ -155,11 +155,11 @@ def skirt(spec, outer, marks):
 
 
 def guarded_lamp(spec):
-    p = [turned((x,y,z),(0,0,1),prof,seg=20,bands=zones)
+    p = [turned((x,y,z),(0,0,1),prof,seg=28,bands=zones)
          for (x,y,z),prof,zones in spec['lamps']]
     # Front lens is its own shallow disc; no emissive material on the bezel.
     for centre, profile in spec['lenses']:
-        p.append(turned(centre,(0,0,1),profile,'headlight',20))
+        p.append(turned(centre,(0,0,1),profile,'headlight',28))
     p.extend(boxes(spec['feet']))
     p.extend(rail(path,spec['bar']) for path in spec['guards'])
     return pair(T.placed(T.combine('front lamps',p),spec['centre']))

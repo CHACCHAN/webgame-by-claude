@@ -75,10 +75,10 @@ def _maps(tris,raster,ao,names,marks,ppm):
     # exactly once. Neutral white, no kit colour or dust: its output for a
     # painted texel is then the scalar wear/relief/light modulation.
     sc=dict(A.DEFAULT_SCHEME,base='#ffffff',green='#ffffff',brown='#ffffff',dust_strength=0.)
-    base,orm,normal=A._hull_maps(tris,raster,ao,sc,{},marks,ppm)
+    base,orm,normal=A._hull_maps(tris,raster,ao,sc,{},marks,ppm,labels=names)
     fill=raster['fill']; zone=raster['zone']; pid=tris[-1].index('tank_paint'); gid=tris[-1].index('glass_dark')
     rng=np.random.default_rng(295); grids=rng.random((3,32,32,32),dtype=np.float32)
-    wheel=np.array([name.startswith('disc_') for name in names]); dust=A._rgb(DUST)
+    wheel=np.array([name.startswith('disc_') for name in names]); dust=A._rgb(DUST); mud_col=dust*.54; steel=A._rgb('#83867f')
     for row in range(0,len(fill),96):
         sl=slice(row,row+96); valid=fill[sl]; zz=zone[sl][valid]; p=raster['pos'][sl][valid]; oid=raster['obj'][sl][valid]
         if not len(p): continue
@@ -98,19 +98,27 @@ def _maps(tris,raster,ao,names,marks,ppm):
             brown[wheel[ids]]=0; black[wheel[ids]]=0
             om[painted,1]+=(.89-om[painted,1])*black
             col=A._mix(A._rgb(GREEN),A._rgb(BROWN),brown); col=A._mix(col,A._rgb(BLACK),black)
-            _stencils(col,q,norm,ids,names); rgb[painted]*=col
-        dirt=.078*(1-A._step(.19,1.54,p[:,1]))*(.7+.3*_field(p*2.39,grids[2])); dirt[zz==gid]=0
-        base[sl][valid]=A._mix(rgb,dust,dirt); om[:,1]+=(.95-om[:,1])*dirt; om[:,2]*=1-dirt; orm[sl][valid]=om
+            _stencils(col,q,norm,ids,names)
+            # Blend chipped convex armor edges & bolt crowns toward bare worn steel.
+            chip_w=np.clip((om[painted,2]-.08)/.55,0.,1.)
+            col=A._mix(col,steel,.75*chip_w)
+            rgb[painted]*=col
+        field_d=_field(p*2.39,grids[2])
+        dirt=.090*(1-A._step(.19,1.58,p[:,1]))*(.7+.3*field_d); dirt[zz==gid]=0
+        mud=.115*(1-A._step(.18,.76,p[:,1]))*A._step(.35,.78,field_d); mud[zz==gid]=0
+        rgb=A._mix(rgb,dust,dirt); rgb=A._mix(rgb,mud_col,mud*.72)
+        grime=np.clip(dirt+mud*.75,0.,1.)
+        base[sl][valid]=rgb; om[:,1]=np.clip(om[:,1]+(.95-om[:,1])*grime,.06,.97); om[:,2]*=1-grime; orm[sl][valid]=om
     return base,orm,normal
 
 
-def paint(objects,mats,workdir,marks,size=2048):
+def paint(objects,mats,workdir,marks,size=4096):
     body=[o for o in objects if not o.name.startswith('band_')]; names=[o.name for o in body]
     bpy.context.view_layer.update()
     ppm=JA.unwrap(body,density=lambda o,zone:.67 if o.name.startswith('disc_') else 1.,angle=52.)
-    tris=JA.triangles(body,skip=A.KEEP); low=JA.raster(tris,min(512,size//4),pad=3)
-    ao=JA.occlusion(JA.triangles(objects),low,reach=1.1,rays=16,floor=0.); del low
-    ao=JA.blur(JA.resize(ao,size),1); raster=JA.raster(tris,size)
+    tris=JA.triangles(body,skip=A.KEEP); low=JA.raster(tris,min(640,size//4),pad=3)
+    ao=JA.occlusion(JA.triangles(objects),low,reach=1.25,rays=28,floor=0.); del low
+    ao=JA.blur(JA.resize(ao,size),1); raster=JA.raster(tris,size,pad=8 if size>=4096 else 6)
     files=A._save(workdir,'leo_',*_maps(tris,raster,ao,names,marks,ppm))
     sizes={k:Path(im.filepath_raw).stat().st_size for k,im in files.items()}
     print('ATLAS_PNG_BYTES',*(f'{k}={v}' for k,v in sizes.items()),f'total={sum(sizes.values())}')

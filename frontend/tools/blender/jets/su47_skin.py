@@ -37,11 +37,11 @@ class Atlas:
     """one square texture: sheets packed on shelves (tallest first) at the largest scale that fits; swatch cells
     in a strip along the top"""
 
-    def __init__(self, size=2048, pad=3, cell=12, swatch_rows=2):
+    def __init__(self, size=4096, pad=None, cell=None, swatch_rows=2):
         self.n = size
-        self.pad = pad
-        self.cell = cell
-        self.swatch_h = cell * swatch_rows
+        self.pad = max(3, round(size / 680)) if pad is None else pad
+        self.cell = max(12, round(size / 170)) if cell is None else cell
+        self.swatch_h = self.cell * swatch_rows
         self.sheets = {}
         self.swatches = {}
         self.scale = None
@@ -87,7 +87,7 @@ class Atlas:
         return out
 
     def pack(self):
-        lo, hi = 5.0, 600.0
+        lo, hi = 5.0, 1200.0
         best = None
         for _ in range(40):
             mid = (lo + hi) / 2

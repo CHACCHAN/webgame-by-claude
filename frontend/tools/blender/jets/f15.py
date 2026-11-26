@@ -4,7 +4,7 @@ f15_shape.py (stations measured on photos with solved cameras and checked agains
 surface one atlas painted by f15_paint.py (camouflage, panel lines, stencils, invented numbers; no unit's emblem).
 
   blender --background --factory-startup --python f15.py -- --id f15c [--variant d] --out f15c.glb
-          [--stage shape] [--dump tris.npz] [--render dir] [--views a,b] [--size 2048]
+          [--stage shape] [--dump tris.npz] [--render dir] [--views a,b] [--size 4096]
 
 Contract (render/JetModel.ts): node `body`; `gear_nose` (hinge) → `steer_nose` (the nose wheel turns with it);
 `gear_l` / `gear_r` (hinge) → `spin_l` / `spin_r`; `nozzles` (both, one mesh); `stab` (both tailplanes on their
@@ -37,7 +37,7 @@ ZONES = {
     'fin': ('#8a949c', 0.0, 0.55), 'metal': ('#7b7168', 0.8, 0.42), 'frame': ('#5d656c', 0.0, 0.5), 'tub': ('#3a3d40', 0.0, 0.8),
     'coaming': ('#17191b', 0.0, 0.85), 'panel': ('#222527', 0.0, 0.7), 'seat': ('#2c2f31', 0.0, 0.7), 'cushion': ('#4b5340', 0.0, 0.9),
     'handle': ('#d8b21c', 0.0, 0.6), 'suit': ('#59614a', 0.0, 0.9), 'harness': ('#8e8f86', 0.0, 0.8), 'glove': ('#3f4034', 0.0, 0.8),
-    'helmet': ('#c9ccca', 0.0, 0.35), 'visor': ('#15171a', 0.3, 0.12), 'mask': ('#3a3d3a', 0.0, 0.7), 'steel': ('#9a9c9c', 0.9, 0.35),
+    'helmet': ('#c9ccca', 0.0, 0.35), 'visor': ('#15171a', 0.3, 0.12), 'mask': ('#3a3d3a', 0.0, 0.7), 'hud': ('#1d3f2e', 0.35, 0.08), 'steel': ('#9a9c9c', 0.9, 0.35),
     'nozzle': ('#5a5550', 0.85, 0.45), 'nozzle_in': ('#2a2826', 0.6, 0.6), 'strut': ('#e6e7e4', 0.0, 0.45), 'chrome': ('#d0d2d2', 1.0, 0.15),
     'door': ('#e6e7e4', 0.0, 0.5), 'tyre': ('#161718', 0.0, 0.85), 'hub': ('#dfe0dd', 0.0, 0.5), 'brake': ('#4a4c4e', 0.7, 0.5),
 }
@@ -132,7 +132,7 @@ def main(default_id="f15c"):
     ap.add_argument('--dump', default='')
     ap.add_argument('--render', default='')
     ap.add_argument('--views', default='')
-    ap.add_argument('--size', type=int, default=2048)
+    ap.add_argument('--size', type=int, default=4096)
     ap.add_argument('--quick', action='store_true', help='workbench renders instead of Cycles')
     a = ap.parse_args(argv)
     variant = '' if a.variant in ('', 'base') else a.variant

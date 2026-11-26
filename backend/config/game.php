@@ -105,7 +105,7 @@ $cars = [
 ];
 
 return [
-    'version' => env('GAME_VERSION', '2.9.0'),
+    'version' => env('GAME_VERSION', '3.0.0'),
 
     'release' => $release,
     'catalog' => ['tracks' => $tracks, 'cars' => $cars],

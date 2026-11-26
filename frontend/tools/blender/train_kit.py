@@ -16,6 +16,7 @@ import math
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
@@ -350,8 +351,301 @@ def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
+def _tile_noise(h, w, cu, cv, seed=1):
+    rng = np.random.default_rng(seed)
+    g = rng.random((cv, cu), np.float32)
+    u = (np.arange(w) + 0.5) / w * cu
+    v = (np.arange(h) + 0.5) / h * cv
+    iu, fu = np.floor(u).astype(int) % cu, u % 1.0
+    iv, fv = np.floor(v).astype(int) % cv, v % 1.0
+    iu1, iv1 = (iu + 1) % cu, (iv + 1) % cv
+    fu, fv = fu * fu * (3 - 2 * fu), fv * fv * (3 - 2 * fv)
+    a = g[iv][:, iu] * (1 - fu) + g[iv][:, iu1] * fu
+    b = g[iv1][:, iu] * (1 - fu) + g[iv1][:, iu1] * fu
+    return (a * (1 - fv)[:, None] + b * fv[:, None]).astype(np.float32)
+
+
+def _make_nrm_image(name, hm, scale=0.004):
+    h, w = hm.shape
+    gx = (np.roll(hm, -1, axis=1) - np.roll(hm, 1, axis=1)) / (2.0 * scale)
+    gy = (np.roll(hm, -1, axis=0) - np.roll(hm, 1, axis=0)) / (2.0 * scale)
+    n = np.stack([-gx, -gy, np.ones_like(hm)], axis=-1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    rgba = np.ones((h, w, 4), np.float32)
+    rgba[..., :3] = np.clip(n * 0.5 + 0.5, 0.0, 1.0)
+    img = bpy.data.images.new(name, w, h, alpha=False)
+    img.colorspace_settings.name = 'Non-Color'
+    img.pixels.foreach_set(rgba.ravel())
+    img.pack()
+    return img
+
+
+def _shared_gear_normals():
+    """three compact shared 512px normal maps for railway cast/painted steel, brushed metal & rubber"""
+    n = 512
+    hm_cast = (_tile_noise(n, n, 96, 96, 11) * 0.55 + _tile_noise(n, n, 240, 240, 12) * 0.30 +
+               _tile_noise(n, n, 18, 18, 13) * 0.15) * 0.00055
+    hm_brushed = (_tile_noise(n, n, 20, 220, 21) * 0.70 + _tile_noise(n, n, 48, 320, 22) * 0.30) * 0.00024
+    hm_rubber = (_tile_noise(n, n, 140, 140, 31) * 0.60 + _tile_noise(n, n, 28, 28, 32) * 0.40) * 0.00075
+    return {
+        'cast': _make_nrm_image('tr_nrm_cast', hm_cast, 0.0035),
+        'brushed': _make_nrm_image('tr_nrm_brushed', hm_brushed, 0.0035),
+        'rubber': _make_nrm_image('tr_nrm_rubber', hm_rubber, 0.0035),
+    }
+
+
+def _is_emissive_or_lamp(mat):
+    if mat is None:
+        return True
+    low = mat.name.lower()
+    if any(k in low for k in ('led', 'lamp', 'tail', 'sidelamp', 'sign', 'logo', 'number', 'glass', 'lens')):
+        return True
+    if mat.use_nodes:
+        p = mat.node_tree.nodes.get('Principled BSDF')
+        if p is not None and p.inputs['Emission Strength'].default_value > 0.01:
+            return True
+    return False
+
+
+def _wire_train_ao(mat):
+    """multiply vertex colour `Col` into Base Color of a train material (idempotent)"""
+    if not mat.use_nodes:
+        return
+    nt = mat.node_tree
+    if any(n.type == 'VERTEX_COLOR' for n in nt.nodes):
+        return
+    p = nt.nodes.get('Principled BSDF')
+    if p is None:
+        return
+    col = nt.nodes.new('ShaderNodeVertexColor')
+    col.layer_name = 'Col'
+    mix = nt.nodes.new('ShaderNodeMix')
+    mix.data_type = 'RGBA'
+    mix.blend_type = 'MULTIPLY'
+    mix.inputs['Factor'].default_value = 1.0
+    bc = p.inputs['Base Color']
+    if bc.is_linked:
+        src = bc.links[0].from_socket
+        nt.links.remove(bc.links[0])
+        nt.links.new(src, mix.inputs[6])
+    else:
+        mix.inputs[6].default_value = tuple(bc.default_value)
+    nt.links.new(col.outputs['Color'], mix.inputs[7])
+    nt.links.new(mix.outputs[2], bc)
+
+
+def _auto_uv_box(obj, scale=1.8):
+    """box-project UVs onto any polygon whose UVs are still all (0, 0), leaving textured body faces untouched"""
+    me = obj.data
+    if not me.uv_layers:
+        me.uv_layers.new(name='UVMap')
+    uv = me.uv_layers.active.data
+    M = obj.matrix_world
+    R = M.to_3x3()
+    for poly in me.polygons:
+        has_uv = False
+        for li in poly.loop_indices:
+            u, v = uv[li].uv
+            if abs(u) > 1e-6 or abs(v) > 1e-6:
+                has_uv = True
+                break
+        if has_uv:
+            continue
+        n = (R @ poly.normal).normalized()
+        ax, ay, az = abs(n.x), abs(n.y), abs(n.z)
+        for li in poly.loop_indices:
+            co = M @ me.vertices[me.loops[li].vertex_index].co
+            if ax >= ay and ax >= az:
+                uv[li].uv = (co.y * scale, co.z * scale)
+            elif ay >= ax and ay >= az:
+                uv[li].uv = (co.x * scale, co.z * scale)
+            else:
+                uv[li].uv = (co.x * scale, co.y * scale)
+
+
+def _prune_materials(me):
+    used = {p.material_index for p in me.polygons}
+    if len(used) < len(me.materials):
+        remap, kept = {}, []
+        for idx, mat in enumerate(me.materials):
+            if idx in used:
+                remap[idx] = len(kept)
+                kept.append(mat)
+        new_idx = [remap[p.material_index] for p in me.polygons]
+        me.materials.clear()
+        for mat in kept:
+            me.materials.append(mat)
+        me.polygons.foreach_set('material_index', new_idx)
+
+
+def _hemisphere(n=14):
+    out = []
+    g = (1 + 5 ** 0.5) / 2
+    for i in range(n):
+        r = math.sqrt((i + 0.5) / n)
+        a = 2 * math.pi * i / g
+        out.append(Vector((r * math.cos(a), r * math.sin(a), math.sqrt(max(0.0, 1 - r * r)))))
+    return out
+
+
+def finalize_train(roots, rays=14):
+    """upgrade every train GLB before export:
+    1. add shared procedural PBR normal relief to solid industrial gear/bogie/roof/underfloor materials;
+    2. split emissive/lamp/sign materials away from AO-baked meshes so lamps & LEDs never receive COLOR_0;
+    3. bake fast ray-traced sky-occlusion vertex AO (`Col`) across all 3 cars + ground plane y=0."""
+    bpy.context.view_layer.update()
+    all_meshes = [o for r in roots for o in r.children_recursive if o.type == 'MESH']
+    if not all_meshes:
+        return
+    nrms = _shared_gear_normals()
+    # 1. Enhance solid non-emissive materials with tactile industrial PBR normals + subtle coat where appropriate
+    seen_mats = set()
+    for o in all_meshes:
+        for mat in o.data.materials:
+            if mat is None or mat in seen_mats:
+                continue
+            seen_mats.add(mat)
+            if _is_emissive_or_lamp(mat):
+                continue
+            if mat.use_nodes:
+                nt = mat.node_tree
+                p = nt.nodes.get('Principled BSDF')
+                if p is not None and not p.inputs['Normal'].is_linked and not p.inputs['Base Color'].is_linked:
+                    low = mat.name.lower()
+                    met = p.inputs['Metallic'].default_value
+                    rgh = p.inputs['Roughness'].default_value
+                    kind = 'rubber' if ('rubber' in low or 'bellows' in low or 'hood' in low or rgh >= 0.78) else (
+                           'brushed' if met >= 0.65 else 'cast')
+                    tn = nt.nodes.new('ShaderNodeTexImage')
+                    tn.image = nrms[kind]
+                    nm = nt.nodes.new('ShaderNodeNormalMap')
+                    nm.inputs['Strength'].default_value = 0.35 if kind == 'brushed' else 0.45
+                    nt.links.new(tn.outputs['Color'], nm.inputs['Color'])
+                    nt.links.new(nm.outputs['Normal'], p.inputs['Normal'])
+            _wire_train_ao(mat)
+
+    # 2. Split emissive/lamp/sign faces out of AO meshes so emissives never receive COLOR_0
+    for o in list(all_meshes):
+        me = o.data
+        mats = list(me.materials)
+        flags = [_is_emissive_or_lamp(m) for m in mats]
+        if not (any(flags) and any(not f for f in flags)):
+            _prune_materials(me)
+            continue
+        em_bm, ao_bm, src = bmesh.new(), bmesh.new(), bmesh.new()
+        src.from_mesh(me)
+        suv = src.loops.layers.uv.active
+        for dst, want_em in ((em_bm, True), (ao_bm, False)):
+            duv = dst.loops.layers.uv.new('UVMap')
+            vmap = {}
+            for f in src.faces:
+                fl = flags[f.material_index] if f.material_index < len(flags) else True
+                if fl != want_em:
+                    continue
+                vs = []
+                for v in f.verts:
+                    if v not in vmap:
+                        vmap[v] = dst.verts.new(v.co)
+                    vs.append(vmap[v])
+                try:
+                    nf = dst.faces.new(vs)
+                except ValueError:
+                    continue
+                nf.material_index = f.material_index
+                nf.smooth = f.smooth
+                if suv is not None:
+                    for l0, l1 in zip(f.loops, nf.loops):
+                        l1[duv].uv = l0[suv].uv
+            for e in src.edges:
+                if not e.smooth and e.verts[0] in vmap and e.verts[1] in vmap:
+                    ne = dst.edges.get((vmap[e.verts[0]], vmap[e.verts[1]]))
+                    if ne is not None:
+                        ne.smooth = False
+        src.free()
+        if len(em_bm.faces) == 0 or len(ao_bm.faces) == 0:
+            em_bm.free()
+            ao_bm.free()
+            _prune_materials(me)
+            continue
+        ao_bm.to_mesh(me)
+        ao_bm.free()
+        me.update()
+        me2 = bpy.data.meshes.new(o.name + '_em')
+        em_bm.to_mesh(me2)
+        em_bm.free()
+        for mat in mats:
+            me2.materials.append(mat)
+        o2 = bpy.data.objects.new(o.name + '_em', me2)
+        bpy.context.scene.collection.objects.link(o2)
+        o2.parent = o.parent
+        o2.matrix_parent_inverse = o.matrix_parent_inverse.copy()
+        o2.matrix_basis = o.matrix_basis.copy()
+        _prune_materials(me)
+        _prune_materials(me2)
+    bpy.context.view_layer.update()
+
+    all_meshes = [o for r in roots for o in r.children_recursive if o.type == 'MESH']
+    for o in all_meshes:
+        _auto_uv_box(o, scale=1.8)
+
+    # 3. Combined 3-car + rail-plane BVH for authentic bogie, underfloor, gangway & door-recess sky occlusion
+    verts, polys = [], []
+    for o in all_meshes:
+        me = o.data
+        M = o.matrix_world
+        base = len(verts)
+        verts.extend(M @ v.co for v in me.vertices)
+        for p in me.polygons:
+            polys.append([base + i for i in p.vertices])
+    # ground / ballast plane at game y = 0 (Blender z = 0)
+    base = len(verts)
+    verts.extend(Vector(c) for c in ((-30, -120, 0), (30, -120, 0), (30, 120, 0), (-30, 120, 0)))
+    polys.append([base, base + 1, base + 2, base + 3])
+    bvh = BVHTree.FromPolygons(verts, polys, all_triangles=False)
+    dirs = _hemisphere(rays)
+
+    for o in all_meshes:
+        mats_o = [m for m in o.data.materials if m is not None]
+        if not mats_o or any(_is_emissive_or_lamp(m) for m in mats_o):
+            continue
+        is_body = o.name.endswith('_body')
+        # body shells get gentle crevice occlusion (floor 0.60 so exterior sides never falsely trip night window glow);
+        # bogies / underfloor / roof gear get deep mechanical contrast (floor 0.28)
+        far, low, power = (1.6, 0.60, 0.65) if is_body else (2.4, 0.28, 0.85)
+        me = o.data
+        M = o.matrix_world
+        R = M.to_3x3()
+        cols = np.ones((len(me.loops), 4), np.float32)
+        cache = {}
+        normals = me.corner_normals
+        for li, loop in enumerate(me.loops):
+            nrm = normals[li].vector
+            key = (loop.vertex_index, round(nrm.x, 1), round(nrm.y, 1), round(nrm.z, 1))
+            c = cache.get(key)
+            if c is None:
+                n = (R @ nrm).normalized()
+                p = M @ me.vertices[loop.vertex_index].co + n * 0.015
+                t = n.orthogonal().normalized()
+                b = n.cross(t)
+                hit = 0.0
+                for d in dirs:
+                    w_ = t * d.x + b * d.y + n * d.z
+                    loc, _, _, dist = bvh.ray_cast(p, w_, far)
+                    if loc is not None:
+                        hit += 1.0 - 0.55 * dist / far
+                c = max(0.0, 1.0 - hit / rays)
+                c = cache[key] = low + (1.0 - low) * (c ** power)
+            cols[li, :3] = c
+        attr = me.color_attributes.get('Col') or me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
+        attr.data.foreach_set('color', cols.ravel())
+        me.color_attributes.active_color = attr
+        me.color_attributes.render_color_index = me.color_attributes.find('Col')
+        me.update()
+
+
 def export_glb(path, roots):
-    """the cars (empties car0..car2 with their parts) to a GLB, +Y up"""
+    """finalize (PBR normals + sky-occlusion AO) and export the cars (empties car0..car2) to a GLB, +Y up"""
+    finalize_train(roots)
     bpy.ops.object.select_all(action='DESELECT')
     for r in roots:
         r.select_set(True)

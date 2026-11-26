@@ -85,8 +85,8 @@ ASSEMBLY, PAINT, EXPORT AND CHECKS
   paint_tank(objects,mats,scheme,size,workdir,density=None,marks=None) bakes
   one armor atlas in rest space. scheme keys base,green,brown,dust are sRGB
   hex strings; scale is in metres, seed an integer, dust_strength a fraction.
-  size is atlas pixels (2048 delivery); density(obj,zone) is relative UV size.
-  paint_tracks(mats,rg,workdir,tile_links=8) wires three shared 512px PNGs.
+  size is atlas pixels (4096 delivery); density(obj,zone) is relative UV size.
+  paint_tracks(mats,rg,workdir,tile_links=8) wires three shared 1024px PNGs.
   dump(objects,path) saves f15-compatible NPZ P,O,Z,names,zones before paint.
   export(root,path) exports only the model as GLB. report(root) prints TRIS,
   MATERIALS, TRACKV for tracks, and DIMS measured at rest (gun tip on bore
@@ -367,17 +367,18 @@ def _ring_strip(p,a,b,mat,smooth):
 
 
 def _rolling_disc(p,r,w,x,outer,bolts,seg,tyre_width=None,tyre_depth=None,dish_depth=None,carrier=False):
-    # Spend circumference on the silhouette, not the small concentric hub
-    # rings. Keep both faces of each disc, including the inboard bolt heads.
+    # Smooth circular silhouette and concentric hub/dish rings; keep both faces of each disc.
     tread=min(.90*w,tyre_width if tyre_width is not None else .72*w)
     inner=r-(tyre_depth if tyre_depth is not None else .12*r)
     inset=min(.32*w,dish_depth if dish_depth is not None else .18*w)
     seat=.45*w-inset
     if carrier:
-        profile=[(.56*inner,seat,6),(inner,.49*w,6),(r,.5*tread,seg)]
+        hub=max(8,min(seg,12)); rim=max(10,min(seg,16))
+        profile=[(.56*inner,seat,hub),(inner,.49*w,rim),(r,.5*tread,seg)]
         zones=['tank_paint',outer]
     else:
-        profile=[(.22*inner,.50*w,8),(.32*inner,seat,8),(.88*inner,seat,8),
+        hub=max(12,min(seg,seg//2)); dish=max(16,min(seg,(seg*3)//4))
+        profile=[(.22*inner,.50*w,hub),(.32*inner,seat,hub),(.88*inner,seat,dish),
                  (inner,.49*w,seg),(r,.5*tread,seg)]
         zones=['steel','tank_paint','steel',outer]
     rows=[_axial_ring(x-a,rr,n) for rr,a,n in profile]
@@ -399,7 +400,7 @@ def _rolling_disc(p,r,w,x,outer,bolts,seg,tyre_width=None,tyre_depth=None,dish_d
 
 def road_wheel(radius,width,tyre_width=None,tyre_depth=None,dish_depth=None,hub_bolts=8,*,seg=None):
     p=Part('road_disc')
-    seg=max(8,min(20,(700-184-24*hub_bolts)//16)) if seg is None else max(8,int(seg))
+    seg=36 if seg is None else max(8,int(seg))
     for sign in (-1,1):
         _rolling_disc(p,radius,.41*width,sign*.295*width,'rubber',hub_bolts,seg,tyre_width,tyre_depth,dish_depth)
     return p
@@ -409,7 +410,7 @@ def sprocket(radius,width,teeth,*,seg=None):
     if not isinstance(teeth,int) or teeth < 3:
         raise ValueError('teeth must be an integer >= 3')
     p = Part('drive_disc')
-    _rolling_disc(p,.84*radius,.86*width,0.,'steel',8,20 if seg is None else max(8,int(seg)))
+    _rolling_disc(p,.84*radius,.86*width,0.,'steel',8,32 if seg is None else max(8,int(seg)))
     for sign in (-1,1):
         # Keep the four-corner tooth silhouette, but only one bore vertex
         # per tooth. Back and front annuli have opposite winding.
@@ -431,22 +432,22 @@ def sprocket(radius,width,teeth,*,seg=None):
 def idler(radius,width,*,seg=None):
     p = Part('idler_disc')
     for sign in (-1,1):
-        _rolling_disc(p,radius,.41*width,sign*.295*width,'steel',6,28 if seg is None else max(8,int(seg)))
+        _rolling_disc(p,radius,.41*width,sign*.295*width,'steel',6,36 if seg is None else max(8,int(seg)))
     return p
 
 
 def return_roller(radius,width,*,seg=None):
     p = Part('carrier_disc')
     for sign in (-1,1):
-        _rolling_disc(p,radius,.4*width,sign*.30*width,'rubber',3,10 if seg is None else max(8,int(seg)),carrier=True)
+        _rolling_disc(p,radius,.4*width,sign*.30*width,'rubber',3,24 if seg is None else max(8,int(seg)),carrier=True)
     return p
 
 
-def tyre_wheel(radius,width,rim_radius=None,hub_bolts=10):
+def tyre_wheel(radius,width,rim_radius=None,hub_bolts=10,*,seg=48):
     p = Part('tyre_disc')
     rim=radius*.59 if rim_radius is None else rim_radius
     if not 0 < rim < radius: raise ValueError('require 0 < rim_radius < radius')
-    _dish(p,radius,width,0.,'rubber',hub_bolts,40,tyre_depth=radius-rim)
+    _dish(p,radius,width,0.,'rubber',hub_bolts,max(12,int(seg)),tyre_depth=radius-rim)
     return p
 
 
@@ -574,7 +575,7 @@ def _basis(n):
     return u, np.cross(w, u), w
 
 
-def _turned(p, base, axis, profile, mat=PAINT, seg=24, caps=True, mat_of=None):
+def _turned(p, base, axis, profile, mat=PAINT, seg=32, caps=True, mat_of=None):
     """Outward-wound turned shell. Profile in (axial distance, radius), back to front."""
     u, v, w = _basis(axis)
     base = np.asarray(base, dtype=float)
@@ -632,7 +633,7 @@ def cbox(centre, size, chamfer=0., mat=PAINT):
     return p
 
 
-def _rail(part,path,radius,mat,seg=8):
+def _rail(part,path,radius,mat,seg=10):
     # N,Bn,T is a right-handed parallel-transport frame. Use that order
     # round the section (CCW looking back down the path), including caps.
     points,_,normal,binormal=_jet.frame_along(path)
@@ -671,8 +672,8 @@ def smoke_dischargers(n, centre, direction=(.7,.65,.3), spacing=.11, radius=.038
     u,_,w=_basis(direction); p=Part('discharger bank')
     for i in range(n):
         c=np.asarray(centre)+u*((i-(n-1)/2)*spacing)
-        _turned(p,c,w,[(0,radius),(.88*length,radius),(.89*length,1.09*radius),(length,1.09*radius)],seg=12)
-        _turned(p,c+w*length,w,[(0,.87*radius),(.002,.87*radius)],mat='recess',seg=12)
+        _turned(p,c,w,[(0,radius),(.88*length,radius),(.89*length,1.09*radius),(length,1.09*radius)],seg=24)
+        _turned(p,c+w*length,w,[(0,.87*radius),(.002,.87*radius)],mat='recess',seg=24)
     return p
 
 
@@ -729,7 +730,7 @@ def grille(centre,size=(.7,.045,.55),louvres=9):
 
 def antenna_mount(centre,radius=.055,height=.11):
     """Stepped antenna foot, vertical, with origin at its bottom."""
-    p=Part('antenna mount'); _turned(p,centre,(0,1,0),[(0,radius),(.25*height,radius),(.28*height,.54*radius),(height,.36*radius)],seg=16)
+    p=Part('antenna mount'); _turned(p,centre,(0,1,0),[(0,radius),(.25*height,radius),(.28*height,.54*radius),(height,.36*radius)],seg=24)
     return p
 
 
@@ -758,18 +759,18 @@ def gun_barrel(calibre,length,sleeve_segments=4,muzzle_ref=True,evacuator=None):
     # Continuous shell with a recessed dark bore; no decal or cap forward of z=length.
     prof=[(0,2.15*r),(.16*length,2*r),(.79*length,1.40*r),(.966*length,1.29*r),
           (.969*length,1.43*r),(length,1.43*r),(length,r),(length-min(.12,length*.12),r)]
-    _turned(p,(0,0,0),zaxis,prof,seg=32,caps=False,mat_of=lambda j: 'recess' if j==6 else ('steel' if j>=3 else PAINT))
+    _turned(p,(0,0,0),zaxis,prof,seg=40,caps=False,mat_of=lambda j: 'recess' if j==6 else ('steel' if j>=3 else PAINT))
     bore=length-min(.12,length*.12)
-    _turned(p,(0,0,0),zaxis,[(bore-.001,r),(bore,r)],'recess',32)
+    _turned(p,(0,0,0),zaxis,[(bore-.001,r),(bore,r)],'recess',40)
     for k in range(sleeve_segments):
         za=(.15+.63*k/sleeve_segments)*length; zb=(.15+.63*(k+1)/sleeve_segments)*length
         rad=r*(2.28-.45*k/sleeve_segments); gap=min(.009,(zb-za)*.07)
         _turned(p,(0,0,0),zaxis,[(za,rad*.95),(za+gap,rad),(zb-3*gap,rad),(zb-2.8*gap,1.07*rad),
-                                 (zb-gap,1.07*rad),(zb-.8*gap,rad*.94)],seg=24,mat_of=lambda j: 'steel' if j==3 else PAINT)
+                                 (zb-gap,1.07*rad),(zb-.8*gap,rad*.94)],seg=36,mat_of=lambda j: 'steel' if j==3 else PAINT)
     if evacuator is not None:
         a,b,rr=evacuator
         if not 0<=a<b<=length or rr<=r: raise ValueError('invalid evacuator envelope')
-        _turned(p,(0,0,0),zaxis,[(a,.77*rr),(a+.12*(b-a),rr),(b-.12*(b-a),rr),(b,.77*rr)],seg=28)
+        _turned(p,(0,0,0),zaxis,[(a,.77*rr),(a+.12*(b-a),rr),(b-.12*(b-a),rr),(b,.77*rr)],seg=36)
     if muzzle_ref:
         p.box(PAINT,-.85*r,.85*r,1.25*r,2.83*r,.907*length,.956*length,bevel=.005,seg=1,smooth=False)
         p.box('glass_dark',-.52*r,.52*r,1.82*r,2.46*r,.955*length,.957*length)
@@ -783,26 +784,26 @@ def mantlet(centre=(0,0,0),size=(.72,.40,.40)):
 
 def coax_port(centre,radius=.036,normal=(0,0,1)):
     """Opaque inset and raised rim on a plate; not a cut through the mesh."""
-    p=Part('coax port'); _turned(p,centre,normal,[(0,radius),(.014,radius),(.014,.72*radius),(.005,.72*radius)],seg=16,
+    p=Part('coax port'); _turned(p,centre,normal,[(0,radius),(.014,radius),(.014,.72*radius),(.005,.72*radius)],seg=24,
                                  caps=False,mat_of=lambda j: 'recess' if j==2 else 'steel')
-    _turned(p,centre,normal,[(.003,.72*radius),(.005,.72*radius)],mat='recess',seg=16)
+    _turned(p,centre,normal,[(.003,.72*radius),(.005,.72*radius)],mat='recess',seg=24)
     return p
 
 
 def commander_sight(centre,height=.34,radius=.14):
     """Panoramic sight pedestal and glazed head; centre at turret roof, points forward."""
     c=np.asarray(centre); p=Part('sight')
-    _turned(p,c,(0,1,0),[(0,radius),(.12*height,radius),(.14*height,.68*radius),(.6*height,.68*radius)],seg=20)
+    _turned(p,c,(0,1,0),[(0,radius),(.12*height,radius),(.14*height,.68*radius),(.6*height,.68*radius)],seg=32)
     return combine('commander sight',[p,periscope(c+(0,.77*height,0),(radius*1.9,.46*height,radius*1.6))])
 
 
 def rws_mg(centre,scale=1.):
     """Stylised exterior silhouette of a pedestal MG with receiver, box and cradle; centre at base."""
-    p=Part('pintle'); _turned(p,(0,0,0),(0,1,0),[(0,.14),(.05,.14),(.07,.09),(.24,.09)],seg=16)
+    p=Part('pintle'); _turned(p,(0,0,0),(0,1,0),[(0,.14),(.05,.14),(.07,.09),(.24,.09)],seg=24)
     for x in (-.125,.125): p.box(PAINT,x-.018,x+.018,.21,.39,-.12,.10,bevel=.009,seg=1)
     p.box('steel',-.082,.082,.30,.44,-.31,.18,bevel=.012,seg=1)
     p.box(PAINT,.14,.33,.23,.43,-.22,.04,bevel=.013,seg=1)
-    _turned(p,(0,.38,.18),(0,0,1),[(0,.047),(.22,.042),(.23,.025),(.72,.021)],mat='steel',seg=12)
+    _turned(p,(0,.38,.18),(0,0,1),[(0,.047),(.22,.042),(.23,.025),(.72,.021)],mat='steel',seg=20)
     p.transform(np.diag([scale,scale,scale,1.])); return placed(p,centre)
 
 

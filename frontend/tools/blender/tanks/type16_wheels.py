@@ -16,7 +16,7 @@ def wheel_mesh(mats):
     # A shoe is only .021-.024 m above the local crown, including the shoulder.
     half=[(.303,.131),(.330,.164),(.406,.185),(.466,.180),(.499,.171),(.530,.115),(.5375,.049)]
     profile=[(r,-x) for r,x in half]+list(reversed(half))+[(half[0][0],-half[0][1])]
-    p.revolve('tyre',profile,(0,0,0),seg=36)
+    p.revolve('tyre',profile,(0,0,0),seg=48)
     pitch=math.tau/TREAD_COUNT
     for i in range(TREAD_COUNT):
         # Axial edges, casing radius and outer radius at each edge, phase,
@@ -38,7 +38,7 @@ def wheel_mesh(mats):
     for s,zone in ((1,'disc_g'),(-1,'disc_b')):
         prof=[(0,.085),(.309,.115),(.310,.161),(.289,.161),(.257,.098),
               (.146,.102),(.139,.152),(.118,.179),(0,.179)]
-        p.revolve(zone,[(r,s*x) for r,x in prof],(0,0,0),seg=32)
+        p.revolve(zone,[(r,s*x) for r,x in prof],(0,0,0),seg=40)
         for i in range(20):
             a=i*math.tau/20
             y,z=.20*math.cos(a),.20*math.sin(a)

@@ -73,7 +73,7 @@ def unwrap(objects, density=None, angle=66.0, margin=0.0025):
             w = density(ob, names[poly.material_index]) if density else 1.0
             area += poly.area * w * w
     ppm = math.sqrt(used / max(area, 1e-9))
-    print(f'ATLAS {used * 100:.0f} % in use, {2048 * ppm:.0f} px/m at 2048 px, {len(objects)} objects, {shift} islands')
+    print(f'ATLAS {used * 100:.0f} % in use, {4096 * ppm:.0f} px/m at 4096 px, {len(objects)} objects, {shift} islands')
     return ppm
 
 
@@ -130,7 +130,7 @@ def triangles(objects, skip=()):
     return np.concatenate(P), np.concatenate(N), np.concatenate(U), np.concatenate(Z), np.concatenate(O), zones
 
 
-def raster(tris, size, pad=6):
+def raster(tris, size, pad=8):
     """
     The atlas' texels: {'pos', 'nrm', 'zone', 'obj', 'cover' (drawn by a face), 'fill' (cover or within `pad` texels of
     it: those carry their nearest covered neighbour's values, so the texture has no seams when it is filtered)}.
@@ -166,8 +166,8 @@ def raster(tris, size, pad=6):
         zone[y0 + yy, x0 + xx] = Z[t]
         obj[y0 + yy, x0 + xx] = O[t]
     cover = zone >= 0
-    # nearest covered neighbour, a ring of texels at a time
-    src = np.where(cover, np.arange(size * size).reshape(size, size), -1)
+    # nearest covered neighbour, a ring of texels at a time (int32 saves half the RAM at 4096)
+    src = np.where(cover, np.arange(size * size, dtype=np.int32).reshape(size, size), np.int32(-1))
     for _ in range(pad):
         todo = src < 0
         if not todo.any():
@@ -203,7 +203,7 @@ def _hemisphere(n):
     return np.array(out)
 
 
-def occlusion(tris, R, reach=1.6, rays=20, floor=0.0):
+def occlusion(tris, R, reach=1.6, rays=32, floor=0.0):
     """share of the sky a texel sees (1 = open), by ray casts against the triangles; `floor`: the ground's height or None"""
     P = tris[0]
     verts = [tuple(v) for v in P.reshape(-1, 3)]
@@ -213,26 +213,36 @@ def occlusion(tris, R, reach=1.6, rays=20, floor=0.0):
         verts += [(-40, floor, -40), (40, floor, -40), (40, floor, 40), (-40, floor, 40)]
         polys += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
     tree = BVHTree.FromPolygons(verts, polys, all_triangles=True)
-    H = _hemisphere(rays)
+    H_list = [tuple(float(v) for v in row) for row in _hemisphere(rays)]
     size = R['size']
     ao = np.ones((size, size), np.float32)
     ys, xs = np.nonzero(R['fill'])
-    pos, nrm = R['pos'], R['nrm']
+    if not len(ys):
+        return ao
+    n_arr = R['nrm'][ys, xs].astype(np.float64)
+    p_arr = R['pos'][ys, xs].astype(np.float64) + n_arr * 0.006
+    ref = np.where(np.abs(n_arr[:, 1:2]) < 0.9, np.array([0.0, 1.0, 0.0]), np.array([1.0, 0.0, 0.0]))
+    t_arr = np.cross(n_arr, ref)
+    t_arr /= np.maximum(np.linalg.norm(t_arr, axis=1, keepdims=True), 1e-9)
+    b_arr = np.cross(n_arr, t_arr)
     from mathutils import Vector
-    for y, x in zip(ys, xs):
-        n = nrm[y, x].astype(np.float64)
-        p = pos[y, x].astype(np.float64) + n * 0.006
-        t = np.cross(n, (0.0, 1.0, 0.0) if abs(n[1]) < 0.9 else (1.0, 0.0, 0.0))
-        t /= max(np.linalg.norm(t), 1e-9)
-        b = np.cross(n, t)
-        D = H[:, :1] * t + H[:, 1:2] * b + H[:, 2:3] * n
-        o = Vector(p)
+    ray_cast = tree.ray_cast
+    inv_reach = 1.0 / reach
+    inv_rays = 1.0 / rays
+    vals = np.empty(len(ys), np.float32)
+    for idx in range(len(ys)):
+        px, py, pz = p_arr[idx]
+        nx, ny, nz = n_arr[idx]
+        tx, ty, tz = t_arr[idx]
+        bx, by, bz = b_arr[idx]
+        o = Vector((px, py, pz))
         occ = 0.0
-        for d in D:
-            hit = tree.ray_cast(o, Vector(d), reach)
+        for hx, hy, hz in H_list:
+            hit = ray_cast(o, Vector((hx * tx + hy * bx + hz * nx, hx * ty + hy * by + hz * ny, hx * tz + hy * bz + hz * nz)), reach)
             if hit[0] is not None:
-                occ += (1.0 - hit[3] / reach) ** 1.5
-        ao[y, x] = 1.0 - occ / rays
+                occ += (1.0 - hit[3] * inv_reach) ** 1.5
+        vals[idx] = 1.0 - occ * inv_rays
+    ao[ys, xs] = vals
     return ao
 
 

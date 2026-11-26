@@ -2816,6 +2816,25 @@ First category of the owner-requested ultra-realism remodel across all 27 vehicl
 - **Verified**: `tsc -b`, `vitest` 318/318 passed (35 files), `npm run build`, WebGPU + WebGL2 `paint-drawn.cjs` (0 errors)
   & `gpu-errors.cjs` ×3 (0 errors), visual inspection of dawn/night + race screenshots.
 
+## v3.0.0 (2026-11-26): Full-realism vehicle remodel Phases 2–5 — All remaining 24 vehicles (Trains, Cars, Fighters, Tanks, Cockroach)
+
+Completes the owner-requested ultra-realism remodel across **all 27 vehicles** (37 vehicle GLBs + `parked.glb`, PC high-quality priority; built strictly 1 Blender process at a time):
+- **Phase 2 — Trains (6 series, all 14 GLBs)**:
+  - Raised `trains` pipeline to 4096 px WebP (`palette: false`); added `finalize_train()` in `train_kit.py` (shared cast/brushed/rubber PBR normals, emissive/lamp split, combined 3-car + rail-plane ray-traced sky-occlusion vertex AO with 0.60 floor preserving `TrainModel.ts` `lightWindows()` night saloon glow); upgraded `body_n1000.py` `textured_material()` to auto-synthesize tangent-space normal maps from albedo+MR + urethane clearcoat; doubled L0 maglev longitudinal loft smoothness (`l0_body.py`: 60k → 91k tris).
+  - Built all 14 GLBs: `e231{,-sobu,-joban,-tozai,-kinkou}.glb` (~2.5 MB, 119k tris), `e235{,-sobu,-chuosobu}.glb` (~2.6–2.7 MB, 122k tris), `keikyu1000.glb` (2.8 MB, 145k tris), `tobu30000{,-isesaki}.glb` (2.7–2.8 MB, 147k tris), `e5{,-h5}.glb` (1.3 MB, 127k tris), `l0.glb` (604 KB, 91k tris).
+- **Phase 3 — Cars (all 9 GLBs)**:
+  - Raised `cars.textureSize` to `2048` px; upgraded `car_common.py` + all 9 car scripts with 2048 px `trim`/`rim` atlases + synthesized tangent-space normal maps, 64-seg tyres with 2048×1024 embossed `NOCTURNE` sidewalls, 56-seg cross-drilled & slotted floating brake discs (28 3D cooling vanes, 10 bobbins, hex lug studs, 1024×256 normal maps) + multi-piston calipers, 3D helical coilovers, finned diffs, sculpted cabin furniture, and 32-ray sky AO.
+  - Built all 9 GLBs: `hayate` (84k tris, 1.6 MB), `raijin` (97k, 1.6 MB), `shiden` (106k, 1.5 MB), `supra` (123k, 1.8 MB), `r34` (118k, 1.9 MB), `s15` (92k, 1.5 MB), `cybertruck` (69k, 1.1 MB), `u9` (106k, 1.6 MB), `su7` (104k, 1.7 MB).
+- **Phase 4 — Fighters (all 5 GLBs + `parked.glb`)**:
+  - Raised `jets.textureSize` to `4096` px; upgraded `jet_atlas.py`, `f15*.py`, `su47*.py` with 4096×4096 airframe atlases, 32-ray AO, Camloc/Dzus rivets, intake bleed holes, radome lightning diverters, stressed-skin oil-canning normals, M61A1 gun soot plume, titanium heat-bluing, 60–80-seg scalloped turkey-feather nozzles + flameholders, HUD combiner glass, detailed ejection seats/pilots, grooved tyres, fixed `beacon` emissive `strength=1.0`, and Su-47 white-`Col` glass/lamp guard.
+  - Built `f15j.glb` (47k tris, 2.5 MB), `f15j-dj.glb` (51k, 2.6 MB), `f15c.glb` (46k, 2.4 MB), `f15c-d.glb` (51k, 2.6 MB), `su47.glb` (53k, 1.3 MB), and regenerated `parked.glb` (1.4 MB) via `npx tsx tools/parked-jets.ts`.
+- **Phase 5 — Tanks (all 5 GLBs) & Cockroach (1 GLB)**:
+  - Raised `tanks.textureSize` to `4096` px; upgraded `tank_atlas.py`, `tank_kit.py`, and all 5 tank builders with 4096×4096 armor atlases, 1024 px track PBR, rippled TIG/MIG weld beads, 6-sided hex bolts, RHA micro-grain + anti-slip CARC deck grit, convex edge-wear chipping, exhaust/muzzle soot, 28-ray AO, and `seg=32–48` wheels/barrels (`type10` 49k tris / 4.3 MB, `type16` 59k / 2.9 MB, `leopard2a5` 63k / 4.4 MB, `m1a2` 65k / 4.7 MB, `t14` 54k / 4.2 MB).
+  - Raised `creatures.textureSize` to `2048` px; upgraded `roach.py` & `roach_tex.py` with 2048 px maps, waxy-chitin clearcoat (`Coat Weight 0.55–0.95`), sharper wing venation & micro-punctation, and Voronoi hexagonal ommatidia eye normal relief (`roach.glb` 46k tris, 3.6 MB).
+- **Thumbnails**: Regenerated all 24 vehicle thumbnails (`public/img/vehicles/*.webp`, including Edwards fighter thumbnails) and inspected the 27-vehicle contact sheet.
+- **Verified**: `tsc -b`, `vitest` 318/318 passed (35 files), `npm run build`, WebGPU + WebGL2 `paint-drawn.cjs` (all 9 cars + roach, 0 errors), `gpu-errors.cjs` ×4 (WebGPU cars/trains/tanks/roach, WebGPU Edwards + `parked.glb`, WebGPU remaining models, WebGL2 — all 0 errors), `tank-check.cjs` (`type10` & `type16` — 0 errors, 0 failed steps), visual inspection of WebGPU renders across all 5 categories, race screenshots, and the 27-thumbnail sheet.
+- **Not verified**: Audio by ear; physical mobile phone hardware; live browser session after deploy.
+
 
 
 

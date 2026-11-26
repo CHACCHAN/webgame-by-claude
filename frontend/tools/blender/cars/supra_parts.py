@@ -785,8 +785,9 @@ def finish(root, body, mats, count):
     count['underbody'] = ub.tris()
     CC.build(ub, body, mats.mats)
     trim = CC.Atlas('trim')
-    rim_atlas = CC.Atlas('rim', size=512, fill=('#8a8c8f', 0.32, 0.85))
-    rim_atlas.region('disc', CC.disc_image(), 0.38, 0.85)
+    rim_atlas = CC.Atlas('rim', size=2048, fill=('#8a8c8f', 0.32, 0.85))
+    disc_rgb, disc_orm, disc_nrm = CC.disc_maps()
+    rim_atlas.region('disc', disc_rgb, 0.34, 0.92, orm=disc_orm, normal=disc_nrm)
     made = CC.consolidate(root, trim, rim_atlas, own=('tire', 'plate'))
     tyres = [o for o in root.children_recursive
              if o.type == 'MESH' and any(mm and mm.name == 'tire' for mm in o.data.materials)]

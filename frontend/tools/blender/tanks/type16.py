@@ -32,11 +32,11 @@ def geometry_check(objs,path):
     cl=classes[owner]
     nose=pos[cl==2,:,2].max()
     if abs(nose-S.TRUN[2]-4.15)>1e-4: raise ValueError(f'Gun subtree ends at {nose}, expected 4.64')
-    if len(pos)>90000: raise ValueError(f'Triangle budget exceeded: {len(pos)}')
+    if len(pos)>120000: raise ValueError(f'Triangle budget exceeded: {len(pos)}')
     wheels=[o for o in objs if o.parent.name.startswith('spin_')]
     if len(wheels)!=8 or len({o.data.as_pointer() for o in wheels})!=1: raise ValueError('Expected eight linked wheels')
     per_wheel=int(np.count_nonzero(owner==objs.index(wheels[0])))
-    if per_wheel>4000: raise ValueError(f'Wheel master exceeds 4000 triangles: {per_wheel}')
+    if per_wheel>6000: raise ValueError(f'Wheel master exceeds 6000 triangles: {per_wheel}')
     def pivot(node,xyz):
         if not np.allclose(K.G(node.matrix_world.translation),xyz,atol=1e-5,rtol=0):
             raise ValueError('Wrong pivot position: '+node.name)
@@ -64,7 +64,7 @@ def main():
     ap.add_argument('--views',default='',help='comma-separated check view names')
     ap.add_argument('--sheet',metavar='FILE',help='shared tank contact sheet (default for all views: contact.jpg)')
     ap.add_argument('--quick',action='store_true',help='use Workbench for check renders')
-    ap.add_argument('--size',type=int,default=2048,help='square atlas size in pixels')
+    ap.add_argument('--size',type=int,default=4096,help='square atlas size in pixels')
     a=ap.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
     if a.sheet and not a.render: ap.error('--sheet requires --render')
     if a.size<64: ap.error('--size must be at least 64')

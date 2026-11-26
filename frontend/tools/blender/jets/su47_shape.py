@@ -262,7 +262,7 @@ def tip_stations(x0, x1, fn, r, extra=()):
 def wing_skins(atlas):
     xs = [1.9, 2.0, 2.12, 2.26, 2.42, 2.58, 2.74, 2.9, 3.06, 3.25, 3.48, 3.7, 3.95, 4.4, 5.0, 5.6, 6.3, 6.9, 7.5, WING_TIP - WING_TIP_R]
     st = tip_stations(1.9, WING_TIP, wing_station, WING_TIP_R, xs)
-    return panel_skins(atlas, 'wing', st, 22, 4.2, lambda s: ((s, WING_Y), (0.0, 1.0, 0.0)))
+    return panel_skins(atlas, 'wing', st, 26, 4.2, lambda s: ((s, WING_Y), (0.0, 1.0, 0.0)))
 
 
 # the canards on the intakes' shoulders: 47° at the leading edge, a straight trailing edge (derived)
@@ -291,7 +291,7 @@ def moving_skins(atlas, name, p, n=5):
     fn = trapezoid_station(p)
     xs = [p['root'] + (p['tip'] - p['r'] - p['root']) * k / n for k in range(n + 1)]
     st = tip_stations(p['root'], p['tip'], fn, p['r'], xs)
-    return panel_skins(atlas, name, st, 14, 2.2, lambda s: ((s, p['y']), (0.0, 1.0, 0.0)), cap_root=True)
+    return panel_skins(atlas, name, st, 18, 2.2, lambda s: ((s, p['y']), (0.0, 1.0, 0.0)), cap_root=True)
 
 
 # the fins: the Su-27's shape (40° at the leading edge, the top cut down towards the rear) on the booms, canted out
@@ -325,7 +325,7 @@ def fin_skins(atlas):
     b = fin_span()
     ss = [-FIN['below'], 0.0, 0.5, 1.1, 1.7, 2.3, 2.8, b - FIN['cut'], b - FIN['cut'] * 0.5, b]
     st = [(s, *fin_station(s)) for s in ss]
-    skins = panel_skins(atlas, 'fin', st, 14, 2.7, fin_frame, one_sheet=True, u_of=lambda s: s + FIN['below'])
+    skins = panel_skins(atlas, 'fin', st, 18, 2.7, fin_frame, one_sheet=True, u_of=lambda s: s + FIN['below'])
     # the top closes with a thin rib
     a, c = skins[0], skins[1]
     skins.append(S.Skin('fin_top', a.sheet, [a.rows[-1], c.rows[-1]], [a.uv[-1], a.uv[-1]], mirror=True, out=(0.0, 1.0, 0.0)))
@@ -518,8 +518,8 @@ def boom_skin(atlas, side):
     for d in ds:
         a = prof(d)
         ring = []
-        for k in range(20):
-            t = math.pi + 2 * math.pi * k / 20          # the seam on the inboard side
+        for k in range(28):
+            t = math.pi + 2 * math.pi * k / 28          # the seam on the inboard side
             c, s = math.cos(t), math.sin(t)
             ring.append((BOOM_X + a * math.copysign(abs(c) ** 0.9, c), BOOM_Y + 0.88 * a * math.copysign(abs(s) ** 0.9, s), Z(d)))
         rows.append(ring + [ring[0]])
@@ -531,7 +531,7 @@ def boom_skin(atlas, side):
 # The D-30F11's long afterburner nozzle, drawn closed down (military power): the outer flaps narrowing to the exit,
 # inside them the divergent flaps, the throat and the dark of the jet pipe.
 
-NOZZLE_OUT = [(0.745, 0.0), (0.74, 0.07), (0.722, 0.10), (0.70, 0.5), (0.65, 0.92), (0.60, 1.25)]
+NOZZLE_OUT = [(0.745, 0.0), (0.74, 0.07), (0.722, 0.10), (0.712, 0.28), (0.70, 0.5), (0.675, 0.72), (0.65, 0.92), (0.625, 1.09), (0.60, 1.25)]
 NOZZLE_IN = [(0.60, 1.25), (0.575, 1.24), (0.555, 0.9), (0.50, 0.45), (0.55, 0.1), (0.62, -0.25), (0.0, -0.25)]
 NOZZLE_EXIT = NC_END + 1.25
 NOZZLE_Y = NC_Y + 0.12                    # = NC_YC(NC_END)
@@ -540,21 +540,29 @@ NOZZLE_Y = NC_Y + 0.12                    # = NC_YC(NC_END)
 def nozzle_skins(atlas):
     out = atlas.sheet('nozzle_out', (1.3, 2.4))
     inn = atlas.sheet('nozzle_in', (2.0, 2.4), density=0.6)
-    M = 48
+    M = 80  # exact multiple of 20 turkey-feather petals (4 segments per petal)
 
-    def rows_of(profile):
+    def rows_of(profile, scallop=0.0, inner_lip=False):
         rows, us = [], []
         s = 0.0
         for k, (r, a) in enumerate(profile):
             if k:
                 s += math.hypot(r - profile[k - 1][0], a - profile[k - 1][1])
-            ring = [(NC_X + r * math.cos(2 * math.pi * i / M), NOZZLE_Y + r * math.sin(2 * math.pi * i / M), Z(NC_END + a)) for i in range(M)]
+            sc_here = 0.0055 if (inner_lip and k == 0) else scallop
+            amp = sc_here * smoothstep(0.08, 0.22, a) if r > 0.1 else 0.0
+            ring = []
+            for i in range(M):
+                # valleys recessed inward so outer radius & exit bounds stay exact
+                phase = (i % 4) / 4.0
+                valley = 1.0 if phase == 0.0 else (0.18 if phase in (0.25, 0.75) else 0.0)
+                rr = r - amp * valley
+                ring.append((NC_X + rr * math.cos(2 * math.pi * i / M), NOZZLE_Y + rr * math.sin(2 * math.pi * i / M), Z(NC_END + a)))
             rows.append(ring + [ring[0]])
             us.append(s)
         return rows, us
 
-    ro, uo = rows_of(NOZZLE_OUT)
-    ri, ui = rows_of(NOZZLE_IN)
+    ro, uo = rows_of(NOZZLE_OUT, scallop=0.0055)
+    ri, ui = rows_of(NOZZLE_IN, scallop=0.0020, inner_lip=True)
     uvo = [[(u, 2.4 * i / M) for i in range(M + 1)] for u in uo]
     uvi = [[(u, 2.4 * i / M) for i in range(M + 1)] for u in ui]
     return [S.Skin('nozzle_out', out, ro, uvo), S.Skin('nozzle_in', inn, ri, uvi, out='in')]

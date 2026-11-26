@@ -79,7 +79,7 @@ S = dict(
                    stub_z=(-1.10,-.94),stub_y=3.26,stub_r=.025),
     gunner=((- .66,2.815,.46),(.37,.20,.34)),
     decoy=dict(centre=(.94,2.72,.20),normal=(.23,0,1),size=(.32,.22,.30),
-               grid=(4,3),spacing=(.066,.061),radius=.026,lip=.004,bevel=.012,segments=12),
+               grid=(4,3),spacing=(.066,.061),radius=.026,lip=.004,bevel=.012,segments=20),
     mast=dict(c=(.634,2.73,0.),socket=(.05,.085),stem_r=.0225,height=.58,
               head_r=.035,head_h=.24,count=3,gap=.006),
     whip=dict(c=(.83,2.716,-2.05),socket=(.05,.08),height=.50,r=.008),
@@ -88,7 +88,7 @@ S = dict(
              tube=dict(stations=((.34,.235),(.40,.235),(1.50,.235),(1.80,.225),(2.10,.220),
                                  (2.40,.210),(2.70,.210),(3.00,.200),(4.40,.200),(4.45,.200),
                                  (4.45,.215),(4.85,.215)),face_d=.190,bore_d=.125,recess=.12,
-                       bands=(1.62,2.30,2.95,3.60),band_length=.035,lift=.008,sides=32)),
+                       bands=(1.62,2.30,2.95,3.60),band_length=.035,lift=.008,sides=40)),
 )
 
 def gear_spec():

@@ -53,7 +53,7 @@ def parse():
                                     'e.g. folded:0:0,open:1:0,up:1:0.25,down:1:0.75; with --sheet <file> one picture of them all')
     ap.add_argument('--sheet')
     ap.add_argument('--gait', action='store_true', help='render 8 frames of the cycle (top and side)')
-    ap.add_argument('--tex', default='2048,2048,2048,1024', help='shell, body, legs, roughness atlas sizes')
+    ap.add_argument('--tex', default='2048,2048,2048,2048', help='shell, body, legs, roughness atlas sizes')
     ap.add_argument('--image-format', default='WEBP')
     ap.add_argument('--no-export', action='store_true')
     ap.add_argument('--check', action='store_true', help='re-import the GLB and check it (after the renders)')

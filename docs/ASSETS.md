@@ -86,15 +86,15 @@ owner puts the zips into `~/Downloads` (2026-11-02).
 
 | Game id | Model | Author | Source | Licence | Status |
 |---|---|---|---|---|---|
-| `shiden` | Mazda RX-7 FD3S (late Type RS) | **own** (Blender, `tools/blender/cars/shiden*.py`) | — | own | **in game** since 2026-11-08 (57 k tris, 0.33 MB); rebuilt 2026-11-12 with `car_common.py` (71 k tris, 0.54 MB, 9 materials: tyres, brakes, underside, two atlases, baked sky share); fitted to 10 Commons photos (measuring only, `fitdata/shiden/ref/list.json`) Round two 2026-11-18: the cabin's furniture from the shared kit (77 k tris, 0.58 MB); shape untouched, precision gate: nothing worse. |
-| `s15` | Nissan Silvia S15 spec-R | **own** (Blender, `tools/blender/cars/s15*.py`) | — | own | **in game** since 2026-11-10 (48 k tris, 0.29 MB); rebuilt 2026-11-18 with `car_common.py` (64 k tris, 0.52 MB, 8 materials: profiled tyres, vented discs with four-pot calipers ahead of the front axle, cabin furniture, underside with the silencer across the tail, two atlases, baked sky share; the shape is unchanged); fitted to 7 Commons photos (measuring only, `fitdata/s15/ref/list.json`) |
-| `raijin` | Subaru Impreza WRX STI (GDB-C, 2004) | **own** (Blender, `tools/blender/cars/raijin*.py`) | — | own | **in game** since 2026-11-10 (49 k tris, 0.44 MB); rebuilt 2026-11-18 with `car_common.py` (67 k tris, 0.57 MB, 9 materials: profiled tyres, vented discs and gold four-pot calipers, cabin furniture, underside with the silencer across the tail, two atlases, baked sky share; arch lips 4.5 mm proud instead of 10, their saw-toothed inner edge mended; the shape is otherwise unchanged); fitted to 5 of the 20 listed Commons photos (measuring only, `fitdata/raijin/ref/list.json`) |
-| `r34` | Nissan Skyline GT-R (BNR34, V-spec look) | **own** (Blender, `tools/blender/cars/r34*.py`) | — | own | **in game** since 2026-11-10 (57 k tris, 0.56 MB); rebuilt 2026-11-12 with `car_common.py` (75 k tris, 0.80 MB, 9 materials: tyres, brakes, underside, two atlases, baked sky share); fitted to 6 of the 39 listed Commons photos (measuring only, `fitdata/r34/ref/list.json`) Round two 2026-11-18: tail panel 6 cm further back, rear wing swelling out of the door, bonnet table, arch lips (width over them 1,786 mm), cabin (87 k tris, 0.91 MB); the rear silencer across the car behind the axle and the tank ahead of it (it hung under the diffuser); precision gate: nothing worse, tail-lamp anchor 23 mm further back. |
-| `cybertruck` | Tesla Cybertruck (Cyberbeast) | **own** (Blender, `tools/blender/cars/cybertruck*.py`) | — | own | **in game** since 2026-11-10 (39 k tris, 0.27 MB); rebuilt 2026-11-18 with `car_common.py` (48 k tris, 0.37 MB, 7 materials: the body narrowed to the catalogue's 2,027 mm, which every photo's outline confirms; discs and calipers from the kit, cabin furniture, an electric car's underside, two atlases, baked sky share); fitted to 6 of the 10 listed Commons photos (measuring only, `fitdata/cybertruck/ref/list.json`) |
-| `u9` | Yangwang U9 Xtreme | **own** (Blender, `tools/blender/cars/u9*.py`) | — | own | built 2026-11-18 with `car_common.py` (78 k tris, 0.62 MB, 9 materials: profiled tyres 275/35 and 325/30 R21, vented discs, red four-pot calipers, a cabin for two, an electric car's underside, two atlases, baked sky share; the wing's width and end plates measured on the photo from behind); **goes into the game when the owner has seen its sheet** (until then the procedural body); fitted to 7 of the 9 listed Commons photos (measuring only, `fitdata/u9/ref/list.json`) |
-| `su7` | Xiaomi SU7 Max (2024) | **own** (Blender, `tools/blender/cars/su7*.py`) | — | own | built 2026-11-18 with `car_common.py` (76 k tris, 0.64 MB, 8 materials: 21-inch wheels with profiled tyres 245/35 and 265/35, vented discs, yellow four-pot calipers, a cabin for five with the wide centre screen, the lidar's pod over the windscreen, the spoiler retracted, an electric car's underside, two atlases, baked sky share; our own drawing of the marks); **goes into the game when the owner has seen its sheet** (until then the procedural body); fitted to 8 of the 14 listed Commons photos (measuring only, `fitdata/su7/ref/list.json`) |
-| `supra` | Toyota Supra RZ (JZA80, late, factory wing) | **own** (Blender, `tools/blender/cars/supra*.py`) | — | own | **in game** since 2026-11-10 (73 k tris, 0.47 MB); rebuilt 2026-11-18 with `car_common.py` (93 k tris, 0.73 MB, 8 materials: profiled tyres, vented discs and four-pot calipers, cabin furniture, underside with the silencer across the tail, two atlases, baked sky share; the shape is unchanged); fitted to 7 Commons photos (measuring only, `fitdata/supra/photos.json`) |
-| `hayate` | Toyota Sprinter Trueno AE86 GT-APEX (late) | **own** (Blender, `tools/blender/cars/hayate*.py`) | — | own | **in game** since 2026-11-07 (42 k tris, 0.27 MB); rebuilt 2026-11-12 with `car_common.py` (51 k tris, 0.51 MB, 10 materials: tyres, brakes, underside, two atlases, baked sky share, sill steps, wiper, antenna, plate and reverse lamps); fitted to 6 Commons photos (measuring only, `fitdata/hayate/ref/list.json`) Round two 2026-11-18: front bumper face 46 mm lower (measured against the traced lamps), arch lips inside 1,625 mm, aerial stub, cabin (57 k tris, 0.56 MB); precision gate: nothing worse, traced-lens IoU 0.23 -> 0.39. |
+| `shiden` | Mazda RX-7 FD3S (late Type RS) | **own** (Blender, `tools/blender/cars/shiden*.py`) | — | own | **in game** since 2026-11-08; rebuilt 2026-11-26 for PC ultra-detail (106 k tris, 1.5 MB, 2048 px `trim`/`rim` atlases + synthesized tangent-space normals, 64-seg tyres with 2048×1024 embossed sidewalls, 56-seg cross-drilled & slotted floating discs with 3D cooling vanes/bobbins/lug studs, multi-piston calipers, 3D coilovers & cabin furniture, 32-ray sky AO); fitted to 10 Commons photos (`fitdata/shiden/ref/list.json`) |
+| `s15` | Nissan Silvia S15 spec-R | **own** (Blender, `tools/blender/cars/s15*.py`) | — | own | **in game** since 2026-11-10; rebuilt 2026-11-26 for PC ultra-detail (92 k tris, 1.5 MB, 2048 px PBR atlases + synthesized normals, 64-seg tyres, 56-seg cross-drilled floating discs & calipers, 3D coilovers/underside/cabin, 32-ray AO); fitted to 7 Commons photos (`fitdata/s15/ref/list.json`) |
+| `raijin` | Subaru Impreza WRX STI (GDB-C, 2004) | **own** (Blender, `tools/blender/cars/raijin*.py`) | — | own | **in game** since 2026-11-10; rebuilt 2026-11-26 for PC ultra-detail (97 k tris, 1.6 MB, 2048 px PBR atlases + normals, 64-seg tyres, 56-seg cross-drilled floating discs & gold calipers, 3D coilovers/underside/cabin, 32-ray AO); fitted to 5 of 20 Commons photos (`fitdata/raijin/ref/list.json`) |
+| `r34` | Nissan Skyline GT-R (BNR34, V-spec look) | **own** (Blender, `tools/blender/cars/r34*.py`) | — | own | **in game** since 2026-11-10; rebuilt 2026-11-26 for PC ultra-detail (118 k tris, 1.9 MB, 2048 px PBR atlases + normals, 64-seg embossed `NOCTURNE` tyres, 56-seg cross-drilled & slotted floating discs & gold calipers, hex lug studs, honeycomb grilles, 3D coilovers/underside/cabin, 32-ray AO); fitted to 6 of 39 Commons photos (`fitdata/r34/ref/list.json`) |
+| `cybertruck` | Tesla Cybertruck (Cyberbeast) | **own** (Blender, `tools/blender/cars/cybertruck*.py`) | — | own | **in game** since 2026-11-10; rebuilt 2026-11-26 for PC ultra-detail (69 k tris, 1.1 MB, 2048 px PBR atlases + normals, 64-seg off-road tyres, 56-seg floating discs & calipers, sculpted EV cabin & underside, 32-ray AO); fitted to 6 of 10 Commons photos (`fitdata/cybertruck/ref/list.json`) |
+| `u9` | Yangwang U9 Xtreme | **own** (Blender, `tools/blender/cars/u9*.py`) | — | own | **in game**; rebuilt 2026-11-26 for PC ultra-detail (106 k tris, 1.6 MB, 2048 px PBR atlases + normals, 64-seg 275/35 & 325/30 R21 tyres, 56-seg cross-drilled floating discs & red calipers, sculpted 2-seat EV cabin & underside, 32-ray AO); fitted to 7 of 9 Commons photos (`fitdata/u9/ref/list.json`) |
+| `su7` | Xiaomi SU7 Max (2024) | **own** (Blender, `tools/blender/cars/su7*.py`) | — | own | **in game**; rebuilt 2026-11-26 for PC ultra-detail (104 k tris, 1.7 MB, 2048 px PBR atlases + normals, 64-seg 21-inch tyres, 56-seg cross-drilled floating discs & yellow calipers, sculpted 5-seat EV cabin with centre screen & roof lidar pod, 32-ray AO); fitted to 8 of 14 Commons photos (`fitdata/su7/ref/list.json`) |
+| `supra` | Toyota Supra RZ (JZA80, late, factory wing) | **own** (Blender, `tools/blender/cars/supra*.py`) | — | own | **in game** since 2026-11-10; rebuilt 2026-11-26 for PC ultra-detail (123 k tris, 1.8 MB, 2048 px PBR atlases + normals, 64-seg tyres, 56-seg cross-drilled floating discs & calipers, 3D coilovers/underside/cabin, 32-ray AO); fitted to 7 Commons photos (`fitdata/supra/photos.json`) |
+| `hayate` | Toyota Sprinter Trueno AE86 GT-APEX (late) | **own** (Blender, `tools/blender/cars/hayate*.py`) | — | own | **in game** since 2026-11-07; rebuilt 2026-11-26 for PC ultra-detail (84 k tris, 1.6 MB, 2048 px PBR atlases + normals, 64-seg tyres, 56-seg cross-drilled floating discs & calipers, 3D coilovers/underside/cabin, 32-ray AO); fitted to 6 Commons photos (`fitdata/hayate/ref/list.json`) |
 
 Notes on the replaced Sketchfab models (none is in the game any more):
 
@@ -160,11 +160,11 @@ Blender models are made and the owner has seen their sheets). Course art `img/co
 picture of our own build (the F-15J lifting off the lakebed at dawn, WebGPU, 1600×900 WebP q86; taken again with the
 real model on 2026-11-19: the take-off stepped by hand, frame 18 of `CAR=f15j SPEED=75 EVERY=20 RAISE=0.25`). Thumbnails `img/vehicles/{f15j,f15c,su47}.webp`: `COURSE=edwards node tools/thumbs.cjs`.
 The fighters' sound is synthesised (`audio/jet.ts`), no recordings.
-The F-15 (2026-11-18: `models/jets/f15j.glb`, `f15j-dj.glb`, `f15c.glb`, `f15c-d.glb`; 12 draw calls, 28–31 k
-triangles, 0.9 MB each) is our own Blender model, one airframe for the four: `tools/blender/jets/f15.py` (assembly,
+The F-15 (2026-11-18, rebuilt 2026-11-26 for PC ultra-detail: `models/jets/f15j.glb` 47 k tris / 2.5 MB, `f15j-dj.glb` 51 k / 2.6 MB, `f15c.glb` 46 k / 2.4 MB, `f15c-d.glb` 51 k / 2.6 MB) is our own Blender model, one airframe for the four: `tools/blender/jets/f15.py` (assembly,
 `--id`, `--variant`), `f15_shape.py` (the geometry: stations in metres aft of the nose), `f15_paint.py` +
-`jet_atlas.py` (everything on its surface, painted by the script into one 2048 px atlas: camouflage, panel lines,
-stencils, markings, the steady lamps as an emissive map), `f15_scene.py` (check renders). Built with
+`jet_atlas.py` (everything on its surface, painted by the script into one 4096 px atlas: camouflage, panel lines,
+Camloc/Dzus rivets, intake bleed holes, radome lightning diverters, stressed-skin oil-canning normals, M61A1 gun soot,
+titanium heat-bluing, stencils, markings, steady lamps as an emissive map, 32-ray AO, 60-seg scalloped nozzles, HUD & ACES II details), `f15_scene.py` (check renders). Built with
 `BLENDER=<bin> node tools/blender-models.cjs jets`. The shape follows the published dimensions (19.43 m long, 13.05 m
 span, 5.63 m high, tailplane span 8.61 m, wheel track 2.75 m, wheelbase 5.42 m) and three photographs from Wikimedia
 Commons that were measured only and are not in the repository (side, head-on, planform from below; their authors and
@@ -172,22 +172,24 @@ licences in `tools/blender/jets/fitdata/f15c/ref/list.json`, the solved cameras 
 markings are drawn by the script in its own stroke letters: national insignia (hinomaru; star and bar), invented
 numbers (62-8999 / 999 and 62-8100 / 100; TG 96-500 and 96-510), an invented fin band "NOCTURNE" and the game's own
 fin badge (a moon over a pass); no unit's emblem is copied. The pilot, the seats and the cockpit are part of the
-model. The aircraft parked on the airfield (2026-11-19, `models/jets/parked.glb`, 1.0 MB) are baked from the F-15C, F-15J
+model. The aircraft parked on the airfield (rebuilt 2026-11-26, `models/jets/parked.glb`, 1.4 MB) are baked from the F-15C, F-15J
 and Su-47 models by `npx tsx tools/parked-jets.ts` (simplified to 2 cm, the atlases at a quarter of their size side by
 side; run it again after any change of those three files: a vitest compares their stamps); quality low keeps the
 procedural stand-ins.
 
-The **Su-47** (`models/jets/su47.glb`, 2026-11-18) is our own model: `frontend/tools/blender/jets/su47.py` + `su47_shape.py`
+The **Su-47** (`models/jets/su47.glb`, 2026-11-18, rebuilt 2026-11-26 for PC ultra-detail) is our own model: `frontend/tools/blender/jets/su47.py` + `su47_shape.py`
 (the airframe in numbers), `su47_skin.py` (skins, the atlas), `su47_paint.py` (the textures), `su47_parts.py` (gear,
 cockpit, pilot, fittings), `su47_scene.py` (check renders); built by `BLENDER=<bin> node tools/blender-models.cjs jets su47`.
 No outside model, no traced drawing and no photo fit: there were no reference pictures in the repository, so it is
 built from the published dimensions (22.6 m long, 16.7 m span, 6.4 m high, 56 m² of wing) and the layout as it is
 known; sweeps, sections and the tail's proportions are our own estimates. Its three textures (base colour, occlusion /
-roughness / metalness, normal: one 2048 px atlas for the whole aircraft, panel lines, hatches, rivets and the numerals
-painted with numpy) are generated by the script. The markings are invented (a white chevron and "01"; no national
-insignia). 37,932 triangles, 12 draw calls, 0.6 MB.
+roughness / metalness, normal: one 4096 px atlas for the whole aircraft, panel lines, hatches, rivets, oil-canning,
+titanium heat-bluing and numerals painted with numpy) are generated by the script, with 32-ray AO and 80-seg scalloped
+nozzles. The markings are invented (a white chevron and "01"; no national insignia). 53,108 triangles, 15 draw calls, 1.3 MB.
 
-### Tank models (own, Blender; open since 2026-11-20, v2.8.0, after the owner saw the five sheets)
+### Tank models (own, Blender; open since 2026-11-20 v2.8.0, rebuilt 2026-11-26 v3.0.0 for PC ultra-detail)
+
+Rebuilt 2026-11-26 across all 5 vehicles with 4096×4096 armor atlases, 1024 px track PBR (chamfered pads, sipes, grousers, hex bolts, mud/dust), TIG/MIG rippled weld beads, 6-sided hex bolts, RHA micro-grain + anti-slip CARC deck grit, convex edge-wear chipping, exhaust/muzzle soot, 28-ray sky AO, and higher-segment wheels/sprockets/barrels (`type10.glb` 49 k tris / 4.3 MB, `type16.glb` 59 k / 2.9 MB, `leopard2a5.glb` 63 k / 4.4 MB, `m1a2.glb` 65 k / 4.7 MB, `t14.glb` 54 k / 4.2 MB).
 
 The **10式戦車** (`models/tanks/type10.glb`, 2026-11-19) is our own model on the shared tank kit: `frontend/tools/blender/tanks/tank_kit.py`
 (running gear: road wheels, sprocket, idler, return rollers, the track as one band along its path with UV V = distance;
@@ -320,8 +322,8 @@ browser. Prompts follow `docs/ASSET_REQUESTS.md`'s common style; an existing por
 | `img/courses/autobahn.webp` | ChatGPT, 2026-11-11 (style reference: `courses/tenrou`) | 1536×1024 PNG → WebP q84 | アウトバーン course card, loading screen |
 | `img/rivals/autobahn-{rookie,ace,legend}.webp` | ChatGPT, 2026-11-11 (style reference: `kirifuri-ace`) | 1024×1536 PNG with alpha → 768×1152 WebP (q85, alpha q90, alpha stretched 254 → 255) | アウトバーン rival cards (早瀬 ユリア, 神崎 ルカ, ファルケ), battle HUD |
 
-### Train models (joke entries; own, Blender)
-Every train is our own model since 2026-11-04 (the Sketchfab trains — E231 by own.guest, 銀座線1000 by
+### Train models (joke entries; own, Blender; rebuilt 2026-11-26 v3.0.0)
+Rebuilt 2026-11-26 across all 14 GLBs with 4096 px WebP textures (`palette: false`), auto-synthesized tangent-space normal maps & urethane clearcoat on body panels (`body_n1000.py`), shared industrial PBR normals + combined 3-car & rail-plane ray-traced sky-occlusion vertex AO (`train_kit.py` `finalize_train()`, 0.60 floor preserving night saloon window glow), and doubled L0 maglev nose/body loft smoothness (`l0_body.py`: 91 k tris). Every train is our own model since 2026-11-04 (the Sketchfab trains — E231 by own.guest, 銀座線1000 by
 ditovirnantio, N700 by Layo, 117 and 京成3300 — and their import tool were removed). Built from numbers by Python
 scripts in Blender 5.2 LTS (headless): one assembly script per train (`frontend/tools/blender/<id>.py`) with its part
 modules (`tools/blender/parts/<id>_*.py`: body, bogies, roof gear, underfloor, couplers), shared helpers
@@ -388,13 +390,15 @@ player's browser downloads it only after they said yes.
 | The steps that run it (`game/audio/speech/speech.worker.ts`, `text.ts`) | written after the publisher's browser example (`web/helper.js`, repository `supertone-oss-archive/supertonic`) | MIT (the sample code) | not a copy: the same normalisation, tags and order of the four graphs |
 | `onnxruntime-web` 1.31.1 (the runtime, with its WebAssembly part in the build) | Microsoft, npm | MIT | |
 
-### Cockroach model (joke entry; own, Blender)
+### Cockroach model (joke entry; own, Blender; rebuilt 2026-11-26 v3.0.0)
 Our own model since 2026-11-04 (`frontend/tools/blender/creatures/roach.py`: body, legs and antennae from numbers,
 skinned, with a scuttle cycle; the texture painted by the script) built by `node tools/blender-models.cjs creatures`
-into `frontend/public/models/roach/roach.glb`; scaled and tinted at runtime (`render/RoachModel.ts`). The Sketchfab
+into `frontend/public/models/roach/roach.glb` (46 k tris, 3.6 MB); scaled and tinted at runtime (`render/RoachModel.ts`). The Sketchfab
 model used before (CK / xcellf, CC BY 4.0) was removed. 2026-11-18: the back under the wings (`roach_dorsum.py`:
 nota, tergites, wing roots), the hind wings' venation, bristles on cerci, tarsi and the supra-anal plate; all from
-numbers and painted by the script, no outside mesh, texture or image.
+numbers and painted by the script, no outside mesh, texture or image. 2026-11-26: upgraded to 2048 px PBR maps with
+waxy-chitin clearcoat (`Coat Weight 0.55–0.95`), sharper wing venation & micro-punctation, and Voronoi hexagonal
+ommatidia eye normal relief.
 
 ### Motorcycle models (own, Blender; 2026-11-10, rebuilt 2026-11-26)
 Honda NSR250R (MC21), Kawasaki Ninja H2 and Suzuki GSX1300R 隼 (first generation), each with its MotoGP-detail rider:

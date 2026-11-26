@@ -170,16 +170,60 @@ class Canvas:
                 self.dots(p0, p1, fasteners)
 
     def louvres(self, u0, v0, u1, v1, n, along='u'):
-        """a vent: n dark slats in a frame"""
-        self.rect(u0, v0, u1, v1, 0.01)
+        """a vent: n dark slats in a frame with real negative height relief for normal map shadows"""
+        self.rect(u0, v0, u1, v1, 0.009)
         for k in range(n):
             t = (k + 0.5) / n
             if along == 'u':
                 u = u0 + (u1 - u0) * t
-                self.fill('#050506', 0.9, 0.0, self.box(u - 0.012, v0 + 0.02, u + 0.012, v1 - 0.02))
+                slat = self.box(u - 0.012, v0 + 0.02, u + 0.012, v1 - 0.02)
             else:
                 v = v0 + (v1 - v0) * t
-                self.fill('#050506', 0.9, 0.0, self.box(u0 + 0.02, v - 0.012, u1 - 0.02, v + 0.012))
+                slat = self.box(u0 + 0.02, v - 0.012, u1 - 0.02, v + 0.012)
+            self.fill('#050506', 0.92, 0.0, slat)
+            self.height -= 0.0042 * slat
+
+    def bleed_holes(self, u0, v0, u1, v1, nu, nv, radius=0.0055):
+        """perforated boundary-layer bleed matrix near intake splitters & avionics vents"""
+        pad = radius + 2.0 / self.s
+        x0 = max(0, int(math.floor((u0 - pad) * self.s)))
+        x1 = min(self.w, int(math.ceil((u1 + pad) * self.s)) + 1)
+        y0 = max(0, int(math.floor((v0 - pad) * self.s)))
+        y1 = min(self.h, int(math.ceil((v1 + pad) * self.s)) + 1)
+        if x1 <= x0 or y1 <= y0:
+            return
+        U, V = self.U[y0:y1, x0:x1], self.V[y0:y1, x0:x1]
+        du = (u1 - u0) / max(1, nu - 1) if nu > 1 else 1.0
+        dv = (v1 - v0) / max(1, nv - 1) if nv > 1 else 1.0
+        ku = np.clip(np.round((U - u0) / du), 0, nu - 1)
+        kv = np.clip(np.round((V - v0) / dv), 0, nv - 1)
+        d = np.hypot(U - (u0 + ku * du), V - (v0 + kv * dv))
+        cov = np.clip((radius - d) * self.s + 0.5, 0, 1)
+        np.maximum(self.dot[y0:y1, x0:x1], cov, out=self.dot[y0:y1, x0:x1])
+        self.height[y0:y1, x0:x1] -= 0.0022 * cov
+
+    def streak(self, u0, v0, length, width, colour='#111215', rough_delta=0.14, alpha=0.40, axis='u', sign=1.0):
+        """soft tapered aft-flowing hydraulic / oil / soot trail"""
+        ex, ey = (sign, 0.0) if axis == 'u' else (0.0, sign)
+        u1, v1 = u0 + ex * length, v0 + ey * length
+        pad = width * 1.4
+        x0 = max(0, int(math.floor((min(u0, u1) - pad) * self.s)))
+        x1 = min(self.w, int(math.ceil((max(u0, u1) + pad) * self.s)) + 1)
+        y0 = max(0, int(math.floor((min(v0, v1) - pad) * self.s)))
+        y1 = min(self.h, int(math.ceil((max(v0, v1) + pad) * self.s)) + 1)
+        if x1 <= x0 or y1 <= y0:
+            return
+        U, V = self.U[y0:y1, x0:x1], self.V[y0:y1, x0:x1]
+        s = (U - u0) * ex + (V - v0) * ey
+        t = s / max(length, 1e-6)
+        perp = np.abs(-(U - u0) * ey + (V - v0) * ex)
+        w = width * (0.40 + 0.80 * np.clip(t, 0, 1))
+        along = np.clip(t / 0.06, 0, 1) * np.clip(1.0 - t, 0, 1) ** 1.55
+        across = np.exp(-0.5 * (perp / np.maximum(w * 0.45, 1e-5)) ** 2)
+        m = np.clip(along * across * alpha, 0, 1).astype(np.float32)
+        c = lin(colour) if isinstance(colour, str) else np.array(colour, np.float32)
+        self.base[y0:y1, x0:x1] += (c - self.base[y0:y1, x0:x1]) * m[..., None]
+        self.rough[y0:y1, x0:x1] += rough_delta * m
 
     def cells(self, us, vs, amount=0.07, gloss=0.05):
         """one tone and gloss per panel of a grid of breaks: neighbouring panels are never quite alike"""
@@ -189,46 +233,49 @@ class Canvas:
                 g = self.rng.uniform(-1, 1)
                 self.tone(self.box(us[i], vs[j], us[i + 1], vs[j + 1]), 1 + amount * k, gloss * g)
 
-    def grid(self, us, vs, width=0.012, rivets=0.0, u_range=None, v_range=None):
+    def grid(self, us, vs, width=0.010, rivets=0.0, u_range=None, v_range=None):
         """frames at `us` and longerons at `vs` (metres)"""
         u0, u1 = u_range or (0.0, self.size[0])
         v0, v1 = v_range or (0.0, self.size[1])
         for u in us:
             self.line((u, v0), (u, v1), width)
             if rivets:
-                self.dots((u + 0.03, v0), (u + 0.03, v1), rivets)
+                self.dots((u + 0.028, v0), (u + 0.028, v1), rivets, radius=0.0045)
         for v in vs:
             self.line((u0, v), (u1, v), width)
             if rivets:
-                self.dots((u0, v + 0.03), (u1, v + 0.03), rivets)
+                self.dots((u0, v + 0.028), (u1, v + 0.028), rivets, radius=0.0045)
 
     # ---- the finish
     def weather(self, streak='u', amount=1.0):
-        """what use leaves: cloudy changes of gloss, streaks along the airflow, a little dust in the colour"""
+        """what use leaves: cloudy changes of gloss, streaks along the airflow, oil-canning micro-relief"""
         h, w = self.h, self.w
         mu, mv = max(2, int(self.size[0] / 0.9)), max(2, int(self.size[1] / 0.9))
         cloud = value_noise(h, w, mu, mv, self.rng) - 0.5
-        fine = value_noise(h, w, max(2, int(self.size[0] / 0.12)), max(2, int(self.size[1] / 0.12)), self.rng) - 0.5
+        fine = value_noise(h, w, max(2, int(self.size[0] / 0.10)), max(2, int(self.size[1] / 0.10)), self.rng) - 0.5
         if streak == 'u':
-            st = value_noise(h, w, max(2, int(self.size[0] / 1.6)), max(2, int(self.size[1] / 0.035)), self.rng) - 0.5
+            st = value_noise(h, w, max(2, int(self.size[0] / 1.6)), max(2, int(self.size[1] / 0.032)), self.rng) - 0.5
         else:
-            st = value_noise(h, w, max(2, int(self.size[0] / 0.035)), max(2, int(self.size[1] / 1.6)), self.rng) - 0.5
+            st = value_noise(h, w, max(2, int(self.size[0] / 0.032)), max(2, int(self.size[1] / 1.6)), self.rng) - 0.5
         paint = 1 - self.metal
-        self.rough += amount * (0.16 * cloud + 0.05 * fine + 0.10 * st)
-        self.base *= (1 + amount * (0.22 * cloud + 0.10 * fine + 0.16 * st) * (0.4 + 0.6 * paint))[..., None]
+        self.rough += amount * (0.17 * cloud + 0.06 * fine + 0.11 * st)
+        self.base *= (1 + amount * (0.24 * cloud + 0.10 * fine + 0.18 * st) * (0.4 + 0.6 * paint))[..., None]
+        # subtle stressed-skin oil-canning undulation for realistic grazing reflections on black skin
+        self.height += amount * 0.00024 * cloud
 
     def finish(self):
         """seams and fasteners into colour, gloss and relief; returns (sRGB base, ORM, heights in metres)"""
         seam, dot = self.seam, self.dot
-        # paint worn thin beside a seam: a lighter, duller rim two or three pixels wide
-        rim = np.clip(box_blur(seam, 2) * 1.6 - seam, 0, 1)
-        self.base += (np.array([0.05, 0.052, 0.056], np.float32) - self.base) * (0.5 * rim)[..., None] * (self.base.mean(-1, keepdims=True) < 0.2)
-        self.rough += 0.10 * rim
-        self.base *= (1 - 0.72 * seam)[..., None]
-        self.rough += 0.3 * seam
-        self.base *= (1 - 0.45 * dot)[..., None]
-        self.rough += 0.12 * dot
-        self.height -= 0.0016 * seam + 0.0005 * dot
+        # paint worn thin beside a seam: a crisp lighter, duller rim scaled cleanly to atlas resolution
+        rim_r = max(2, min(4, round(self.s / 70)))
+        rim = np.clip(box_blur(seam, rim_r) * 1.65 - seam, 0, 1)
+        self.base += (np.array([0.055, 0.058, 0.063], np.float32) - self.base) * (0.52 * rim)[..., None] * (self.base.mean(-1, keepdims=True) < 0.2)
+        self.rough += 0.11 * rim
+        self.base *= (1 - 0.75 * seam)[..., None]
+        self.rough += 0.32 * seam
+        self.base *= (1 - 0.48 * dot)[..., None]
+        self.rough += 0.14 * dot
+        self.height -= 0.0022 * seam + 0.00085 * dot
         orm = np.stack([np.ones_like(self.rough), np.clip(self.rough, 0.04, 1), np.clip(self.metal, 0, 1)], -1).astype(np.float32)
         return to_srgb(self.base), orm, self.height
 
@@ -264,21 +311,31 @@ def paint_forebody(c):
     for f in longs:
         c.line((U(SH.RADOME), f * H), (L, f * H))
         c.dots((U(SH.RADOME), f * H + 0.03), (L, f * H + 0.03), 0.05)
-    c.line((U(SH.RADOME), 0), (U(SH.RADOME), H), 0.02)
-    c.line((U(SH.RADOME) - 0.05, 0), (U(SH.RADOME) - 0.05, H), 0.008)
-    for f in (0.1, 0.3, 0.5, 0.7, 0.9):
-        c.fill('#6b6d70', 0.5, 0.6, c.box(U(1.0), f * H - 0.006, U(2.6), f * H + 0.006))
-    # avionics bay doors on the nose's sides, the nose gear's well and its doors underneath
+    c.line((U(SH.RADOME), 0), (U(SH.RADOME), H), 0.018)
+    c.line((U(SH.RADOME) - 0.05, 0), (U(SH.RADOME) - 0.05, H), 0.007)
+    c.dots((U(SH.RADOME) + 0.032, 0.04), (U(SH.RADOME) + 0.032, H - 0.04), 0.055, radius=0.0045)
+    # 6 raised conductive lightning-diverter / static-discharge strips along the dielectric radome
+    for f in (0.1, 0.26, 0.42, 0.58, 0.74, 0.9):
+        strip_m = c.box(U(1.0), f * H - 0.006, U(3.25), f * H + 0.006)
+        c.fill('#75787d', 0.42, 0.72, strip_m)
+        c.height += 0.00075 * strip_m
+    # avionics bay doors on the nose's sides, pitot/AoA mounting plates, nose gear well & aft hydraulic streaks
     c.hatch(U(3.45), 0.39 * H, U(4.15), 0.61 * H)
     c.hatch(U(3.45), 0.20 * H, U(4.15), 0.345 * H)
     c.hatch(U(6.1), 0.22 * H, U(6.85), 0.34 * H)
     c.hatch(U(7.1), 0.40 * H, U(7.5), 0.60 * H, r=0.05)
+    c.streak(U(4.15), 0.24 * H, 0.85, 0.07, '#121417', rough_delta=0.14, alpha=0.42)
+    c.streak(U(4.15), 0.42 * H, 0.72, 0.06, '#14161a', rough_delta=0.12, alpha=0.35)
+    c.streak(U(6.85), 0.26 * H, 0.95, 0.08, '#111215', rough_delta=0.15, alpha=0.40)
+    # avionics bleed vent perforations ahead of canopy sill
+    c.bleed_holes(U(4.35), 0.24 * H, U(4.72), 0.34 * H, 8, 5, radius=0.005)
     # (the forward doors shut again behind the leg: a seam and its hinge line; open only at the leg)
     c.rect(U(3.75), -0.1, U(4.42), 0.125 * H, 0.014)
     c.dots((U(3.8), 0.14 * H), (U(4.4), 0.14 * H), 0.07)
     well = c.box(U(4.46), 0.0, U(5.5), 0.115 * H, soft=0.008)
     c.fill('#0a0a0b', 0.85, 0.0, well)
     c.rect(U(4.46), -0.1, U(5.5), 0.115 * H, 0.014)
+    c.streak(U(5.5), 0.06 * H, 1.35, 0.14, '#0d0e10', rough_delta=0.16, alpha=0.45)
     # static ports, a drain, the ejection seat's warning triangle under the sill (red, white edged)
     for d, f in ((4.55, 0.46), (4.62, 0.46), (4.55, 0.43)):
         c.dots((U(d), f * H), (U(d), f * H), 1.0, 0.012)
@@ -323,39 +380,48 @@ def paint_deck_top(c):
     # the strake's edge member beside the cockpit
     pts = [(U(d), chine(d) - 0.07) for d in np.linspace(5.9, 8.3, 14)]
     c.path(pts)
-    # the auxiliary intakes' doors on the back, behind the canopy: louvred, side by side
-    c.louvres(U(10.55), 0.5, U(11.45), 0.82, 9, along='u')
-    c.louvres(U(10.55), 0.88, U(11.45), 1.2, 9, along='u')
-    # engine bay hatches
+    # the auxiliary intakes' doors on the back, behind the canopy: louvred, side by side, with aft airflow streaks
+    c.louvres(U(10.55), 0.5, U(11.45), 0.82, 10, along='u')
+    c.louvres(U(10.55), 0.88, U(11.45), 1.2, 10, along='u')
+    c.streak(U(11.46), 0.66, 1.35, 0.22, '#131417', rough_delta=0.14, alpha=0.38)
+    c.streak(U(11.46), 1.04, 1.35, 0.22, '#131417', rough_delta=0.14, alpha=0.38)
+    # engine bay hatches & subtle hydraulic/oil trail lines
     c.hatch(U(12.55), 0.5, U(13.2), 1.15)
     c.hatch(U(13.45), 0.9, U(15.0), 1.56, r=0.04)
     c.hatch(U(15.25), 0.9, U(16.8), 1.56, r=0.04)
     c.hatch(U(14.3), 0.06, U(15.9), 0.4)
     c.hatch(U(11.8), 1.66, U(12.3), 1.84, fasteners=0.05)
+    c.streak(U(15.02), 1.22, 1.10, 0.14, '#101214', rough_delta=0.15, alpha=0.40)
+    c.streak(U(16.82), 1.22, 0.95, 0.14, '#101214', rough_delta=0.15, alpha=0.40)
     # refuelling and filler caps
     for d, v in ((12.0, 0.2), (16.4, 0.2)):
         c.rect(U(d) - 0.07, v - 0.07, U(d) + 0.07, v + 0.07, 0.01, r=0.065)
-    # bare heat-resisting metal round the engines' ends
-    hot = c.band(U(17.6), L, 'u', soft=0.01) * c.band(0.5, 1.94, 'v', soft=0.01)
+    # bare heat-resisting titanium panels round the engines' ends
+    hot = c.band(U(17.6), L, 'u', soft=0.008) * c.band(0.5, 1.94, 'v', soft=0.008)
     metal_finish(c, hot, U(17.6), L)
     c.weather()
 
 
 def metal_finish(c, mask, u0, u1):
-    """bare titanium / steel: grey, straw and blue where it gets hot (towards u1), dull soot at the end"""
+    """bare titanium / steel: brushed alloy → gold-straw → bronze-violet → temper-blue → carbon soot at lip"""
     t = np.clip((c.U - u0) / max(1e-6, u1 - u0), 0, 1)
-    col = lin(METAL)[None, None, :] * np.ones_like(c.base)
-    straw, blue, soot = lin('#6f5a3c'), lin('#3f4458'), lin('#26231f')
-    w1 = np.exp(-((t - 0.45) / 0.16) ** 2)[..., None]
-    w2 = np.exp(-((t - 0.72) / 0.12) ** 2)[..., None]
-    w3 = np.clip((t - 0.82) / 0.18, 0, 1)[..., None]
-    col = col + (straw - col) * 0.55 * w1
-    col = col + (blue - col) * 0.5 * w2
-    col = col + (soot - col) * 0.75 * w3
+    grain = value_noise(c.h, c.w, max(2, int(c.size[0] / 0.8)), max(2, int(c.size[1] / 0.018)), c.rng) - 0.5
+    blotch = value_noise(c.h, c.w, max(2, int(c.size[0] / 0.35)), max(2, int(c.size[1] / 0.28)), c.rng) - 0.5
+    tp = np.clip(t + 0.09 * blotch, 0, 1)
+    col = lin(METAL)[None, None, :] * (1.0 + 0.26 * grain[..., None])
+    straw, violet, blue, soot = lin('#8d6e3f'), lin('#5a4668'), lin('#36496e'), lin('#1d1a18')
+    w1 = np.exp(-((tp - 0.36) / 0.15) ** 2)[..., None]
+    w2 = np.exp(-((tp - 0.58) / 0.12) ** 2)[..., None]
+    w3 = np.exp(-((tp - 0.74) / 0.12) ** 2)[..., None]
+    w4 = np.clip((tp - 0.80) / 0.20, 0, 1)[..., None]
+    col = col + (straw - col) * (0.58 * w1)
+    col = col + (violet - col) * (0.48 * w2)
+    col = col + (blue - col) * (0.54 * w3)
+    col = col + (soot - col) * (0.76 * w4)
     m = np.clip(mask, 0, 1)
     c.base += (col - c.base) * m[..., None]
-    c.rough += (0.36 + 0.3 * w3[..., 0] - c.rough) * m
-    c.metal += (1.0 - 0.5 * w3[..., 0] - c.metal) * m
+    c.rough += (0.29 + 0.14 * grain + 0.34 * w4[..., 0] - c.rough) * m
+    c.metal += (0.94 - 0.48 * w4[..., 0] - c.metal) * m
 
 
 def paint_deck_bottom(c):
@@ -395,23 +461,30 @@ def paint_nacelle(c):
     for v in longs:
         c.line((U(9.0), v), (L, v))
         c.dots((U(9.0), v + 0.03), (L, v + 0.03), 0.05)
-    # the louvres under the intake trunk (the engine's extra air on the ground)
+    # boundary-layer bleed perforations on the intake splitter lip cheeks
+    c.bleed_holes(U(8.42), 0.12 * H, U(8.86), 0.24 * H, 10, 8, radius=0.0055)
+    c.bleed_holes(U(8.42), 0.76 * H, U(8.86), 0.88 * H, 10, 8, radius=0.0055)
+    # the louvres under the intake trunk (the engine's extra air on the ground) + aft grime streaks
     for k in range(3):
         v0 = keel - 0.33 + k * 0.24
-        c.louvres(U(9.35), v0, U(10.05), v0 + 0.18, 8, along='u')
+        c.louvres(U(9.35), v0, U(10.05), v0 + 0.18, 9, along='u')
+        c.streak(U(10.06), v0 + 0.09, 1.15, 0.14, '#111215', rough_delta=0.14, alpha=0.40)
     # the main gear's well in the trunk's outer lower quarter: two doors closed over it, the leg's opening
-    c.hatch(U(9.95), 0.29 * H, U(11.05), 0.455 * H, fasteners=0.0, width=0.016, r=0.03)
-    c.line((U(9.95), 0.37 * H), (U(11.05), 0.37 * H), 0.014)
+    c.hatch(U(9.95), 0.29 * H, U(11.05), 0.455 * H, fasteners=0.0, width=0.015, r=0.03)
+    c.line((U(9.95), 0.37 * H), (U(11.05), 0.37 * H), 0.013)
     c.fill('#09090a', 0.85, 0.0, c.box(U(11.08), 0.285 * H, U(11.62), 0.40 * H, soft=0.01))
-    c.rect(U(11.08), 0.285 * H, U(11.62), 0.40 * H, 0.016, r=0.03)
+    c.rect(U(11.08), 0.285 * H, U(11.62), 0.40 * H, 0.015, r=0.03)
+    c.streak(U(11.62), 0.34 * H, 1.65, 0.20, '#0d0e10', rough_delta=0.16, alpha=0.46)
     # engine doors underneath, the accessory hatches on the side
     c.hatch(U(13.3), 0.40 * H, U(15.1), 0.60 * H, r=0.05)
     c.hatch(U(15.3), 0.40 * H, U(17.0), 0.60 * H, r=0.05)
     c.hatch(U(12.3), 0.19 * H, U(13.0), 0.31 * H)
     c.hatch(U(14.2), 0.20 * H, U(14.8), 0.30 * H)
+    c.streak(U(15.12), 0.50 * H, 1.35, 0.18, '#0f1012', rough_delta=0.15, alpha=0.42)
+    c.streak(U(14.82), 0.25 * H, 1.05, 0.10, '#121316', rough_delta=0.14, alpha=0.36)
     for d in (12.6, 14.6, 16.4):
         c.rect(U(d) - 0.05, keel + 0.34, U(d) + 0.05, keel + 0.44, 0.01, r=0.045)
-    # bare metal over the afterburner
+    # bare titanium over the afterburner
     hot = c.band(U(17.35), L, 'u', soft=0.008)
     metal_finish(c, hot, U(17.35), L + 0.9)
     c.weather()
@@ -453,20 +526,27 @@ def paint_wing(c, upper):
         c.line((X(x), F(0.80)), (X(x), H), 0.016)
     for x in (3.1, 5.5, 8.05):
         c.line((X(x), 0), (X(x), F(0.14)), 0.014)
-    # actuator fairings' hatches on the lower side, the stores stations
+    # actuator fairings' hatches on the lower side, stores stations & aft hydraulic grease streaks
     if not upper:
         for x in (3.5, 4.7, 5.9, 7.0):
             c.hatch(X(x) - 0.09, F(0.36), X(x) + 0.09, F(0.52), fasteners=0.045)
+            c.streak(X(x), F(0.52), F(0.24), 0.09, '#101114', rough_delta=0.14, alpha=0.40, axis='v', sign=1.0)
         for x in (4.4, 6.6):
             c.hatch(X(x) - 0.1, F(0.6), X(x) + 0.1, F(0.73), fasteners=0.045)
+            c.streak(X(x), F(0.74), F(0.22), 0.10, '#0f1012', rough_delta=0.15, alpha=0.42, axis='v', sign=1.0)
     else:
         c.hatch(X(2.25), F(0.36), X(2.55), F(0.5))
         c.hatch(X(4.3), F(0.58), X(4.6), F(0.7), fasteners=0.045)
         c.hatch(X(6.5), F(0.58), X(6.8), F(0.7), fasteners=0.045)
-    # the white leading edge of the forward-swept panel
+        for x in (4.45, 6.65):
+            c.streak(X(x), F(0.71), F(0.22), 0.08, '#131518', rough_delta=0.13, alpha=0.35, axis='v', sign=1.0)
+    # the white leading edge of the forward-swept panel + subtle leading-edge paint erosion along the transition
     white = c.band(0, F(0.036), 'v', soft=0.004) * c.band(X(3.0), L, 'u', soft=0.05)
     c.weather(streak='v')
     c.fill(WHITE, 0.45, 0.0, white)
+    wear_n = value_noise(c.h, c.w, max(2, int(L / 0.08)), max(2, int(H / 0.08)), c.rng)
+    wear_edge = c.band(F(0.034), F(0.058), 'v', soft=0.005) * np.clip((wear_n - 0.56) * 3.2, 0, 1)
+    c.fill('#7c8188', 0.38, 0.45, wear_edge * 0.45)
     c.line((X(3.0), F(0.036)), (L, F(0.036)), 0.008)
 
 
@@ -534,19 +614,24 @@ def paint_boom(c, side):
 
 def paint_nozzle_out(c):
     L, H = c.size
-    c.fill(METAL, 0.36, 1.0)
+    c.fill(METAL, 0.34, 0.95)
     metal_finish(c, np.ones_like(c.rough), -0.9, L)
     n = 20
     for k in range(n):
         v = (k + 0.5) / n * H
-        c.line((0.11, v), (L, v), 0.014)
-        # every flap's stiffening rib
-        c.dots((0.14, v + H / n / 2), (L - 0.05, v + H / n / 2), 0.09, 0.005)
-    c.line((0.085, 0), (0.085, H), 0.02)
-    c.line((0.55, 0), (0.55, H), 0.01)
-    st = value_noise(c.h, c.w, 3, 60, c.rng) - 0.5
-    c.base *= (1 + 0.3 * st)[..., None]
-    c.rough += 0.12 * st
+        c.line((0.10, v), (L, v), 0.013)
+        # secondary seal feather edge + raised stiffening rib along each turkey-feather petal
+        v_mid = v + H / n / 2
+        c.line((0.12, v + H / n * 0.24), (L, v + H / n * 0.24), 0.005)
+        rib = c.box(0.14, v_mid - 0.007, L - 0.04, v_mid + 0.007)
+        c.height += 0.0014 * rib
+        c.dots((0.14, v_mid), (L - 0.05, v_mid), 0.08, 0.0048)
+    c.line((0.085, 0), (0.085, H), 0.018)
+    c.line((0.55, 0), (0.55, H), 0.009)
+    st = value_noise(c.h, c.w, 4, 80, c.rng) - 0.5
+    c.base *= (1 + 0.32 * st)[..., None]
+    c.rough += 0.14 * st
+    c.height -= 0.0024 * c.seam
 
 
 def paint_nozzle_in(c):
@@ -557,9 +642,12 @@ def paint_nozzle_in(c):
     n = 20
     for k in range(n):
         v = (k + 0.5) / n * H
-        c.line((0.0, v), (0.95, v), 0.014)
-    st = value_noise(c.h, c.w, 3, 40, c.rng) - 0.5
-    c.base *= (1 + 0.3 * st)[..., None]
+        c.line((0.0, v), (0.95, v), 0.013)
+    for u in np.linspace(0.08, 0.92, 10):
+        c.line((u, 0.0), (u, H), 0.006)
+    st = value_noise(c.h, c.w, 4, 56, c.rng) - 0.5
+    c.base *= (1 + 0.32 * st)[..., None]
+    c.height -= 0.0018 * c.seam
 
 
 def paint_tub(c):
@@ -598,13 +686,24 @@ def paint_panel(c):
     screen(cx - 0.085, 0.2, cx + 0.085, 0.42)
     screen(cx - 0.29, 0.22, cx - 0.13, 0.42)
     screen(cx + 0.13, 0.22, cx + 0.29, 0.42)
+    # subtle etched radar/horizon glass symbology inside the MFD screens
+    sym = np.zeros_like(c.dot)
+    c._stamp(sym, (cx - 0.055, 0.31), (cx + 0.055, 0.31), 0.003)
+    c._stamp(sym, (cx, 0.24), (cx, 0.38), 0.0025)
+    c._stamp(sym, (cx - 0.25, 0.32), (cx - 0.17, 0.32), 0.0025)
+    c._stamp(sym, (cx + 0.17, 0.32), (cx + 0.25, 0.32), 0.0025)
+    c.fill('#1c4d32', 0.15, 0.0, sym)
     for k, du in enumerate((-0.24, -0.14, 0.14, 0.24)):
         r = 0.034
         d = np.hypot(c.U - (cx + du), c.V - 0.52)
         c.fill('#050505', 0.3, 0.0, np.clip((r - d) * c.s + 0.5, 0, 1))
         c.fill('#8a8c8a', 0.5, 0.2, np.clip((0.004 - np.abs(d - r)) * c.s + 0.5, 0, 1))
+        for tk in range(8):
+            ta = tk * math.pi / 4
+            c._stamp(c.dot, (cx + du + 0.022 * math.cos(ta), 0.52 + 0.022 * math.sin(ta)),
+                     (cx + du + 0.029 * math.cos(ta), 0.52 + 0.029 * math.sin(ta)), 0.0022)
         a = 0.6 + k * 1.1
-        c._stamp(c.dot, (cx + du, 0.52), (cx + du + 0.026 * math.cos(a), 0.52 + 0.026 * math.sin(a)), 0.004)
+        c._stamp(c.dot, (cx + du, 0.52), (cx + du + 0.026 * math.cos(a), 0.52 + 0.026 * math.sin(a)), 0.0038)
     c.fill('#d8d8d0', 0.5, 0.0, c.dot)
     c.dot[:] = 0
     # key rows under the displays, the warning panel on top

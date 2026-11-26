@@ -710,6 +710,84 @@ def paint_face(body, path, band_img=None, lamp_imgs=None, w=2048, h=1440):
 # ---------------------------------------------------------------- materials
 
 
+def _box_blur2d(a, r=2):
+    """fast separable 2D box blur (edge-padded) for seam/groove relief extraction"""
+    if r <= 0:
+        return a
+    k = 2 * r + 1
+    p = np.pad(a, ((0, 0), (r, r)), mode='edge')
+    c = np.cumsum(np.pad(p, ((0, 0), (1, 0))), axis=1)
+    a = (c[:, k:] - c[:, :-k]) / k
+    p = np.pad(a, ((r, r), (0, 0)), mode='edge')
+    c = np.cumsum(np.pad(p, ((1, 0), (0, 0))), axis=0)
+    return ((c[k:, :] - c[:-k, :]) / k).astype(np.float32)
+
+
+def _synth_body_normal(name, img, mr):
+    """derive a crisp tangent-space normal map from a train body's painted albedo + MR map:
+    recessed glass panes, crisp panel seams / door gaps / louvre grooves, horizontal brushed stainless grain
+    and subtle painted urethane micro-relief"""
+    w, h = img.size
+    if w < 16 or h < 16 or img is mr:
+        return None
+    # work at max 2048px for normal map so memory & build time stay lean while edges remain razor-sharp
+    rgb = np.empty(w * h * 4, np.float32)
+    img.pixels.foreach_get(rgb)
+    rgb = rgb.reshape(h, w, 4)[..., :3]
+    mw, mh = mr.size
+    if mw == w and mh == h:
+        mra = np.empty(w * h * 4, np.float32)
+        mr.pixels.foreach_get(mra)
+        mra = mra.reshape(h, w, 4)
+        rough = mra[..., 1]
+        metal = mra[..., 2]
+    else:
+        rough = np.full((h, w), 0.35, np.float32)
+        metal = np.zeros((h, w), np.float32)
+
+    # downsample 2x if > 2048 so normal map generation is super fast & anti-aliased
+    while w > 2048 or h > 2048:
+        h2, w2 = h // 2, w // 2
+        rgb = rgb[:h2 * 2, :w2 * 2].reshape(h2, 2, w2, 2, 3).mean(axis=(1, 3))
+        rough = rough[:h2 * 2, :w2 * 2].reshape(h2, 2, w2, 2).mean(axis=(1, 3))
+        metal = metal[:h2 * 2, :w2 * 2].reshape(h2, 2, w2, 2).mean(axis=(1, 3))
+        h, w = h2, w2
+
+    luma = 0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]
+    # 1. Recessed windows (smooth dark glass sits ~2 mm inside outer metal/FRP panel)
+    is_glass = np.clip((0.10 - rough) / 0.04, 0.0, 1.0) * np.clip((0.26 - luma) / 0.10, 0.0, 1.0)
+    hm = -0.0022 * _box_blur2d(is_glass, 1)
+    # 2. Narrow dark panel seams, door split lines, gaskets & louvre slots (negative local contrast)
+    lo_blur = _box_blur2d(luma, 3)
+    seam = np.clip((lo_blur - luma - 0.04) / 0.22, 0.0, 1.0) * (1.0 - is_glass)
+    hm -= 0.0014 * seam
+    # 3. Horizontal brushed stainless grain (for bare stainless steel zones) + subtle paint micro-grain
+    rng = np.random.default_rng(abs(hash(name)) % (2 ** 31))
+    streak = rng.random((h, max(16, w // 16)), np.float32)
+    # upsample horizontally so streaks run smoothly along the car length
+    streak = np.repeat(streak, max(1, w // streak.shape[1] + 1), axis=1)[:, :w]
+    streak = _box_blur2d(streak, 1)
+    is_steel = np.clip((metal - 0.45) / 0.35, 0.0, 1.0) * (1.0 - is_glass)
+    hm += (streak - 0.5) * 0.00022 * is_steel
+
+    # Sobel tangent-space normal (OpenGL +Y up)
+    scale = 0.0028
+    gx = (np.roll(hm, -1, axis=1) - np.roll(hm, 1, axis=1)) / (2.0 * scale)
+    gy = (np.roll(hm, -1, axis=0) - np.roll(hm, 1, axis=0)) / (2.0 * scale)
+    gx[:, 0] = gx[:, -1] = 0.0
+    gy[0, :] = gy[-1, :] = 0.0
+    n = np.stack([-gx, -gy, np.ones_like(hm)], axis=-1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    n = (n * 0.5 + 0.5).astype(np.float32)
+    rgba = np.ones((h, w, 4), np.float32)
+    rgba[..., :3] = np.clip(n, 0.0, 1.0)
+    nimg = bpy.data.images.new(name + '_nrm', w, h, alpha=False)
+    nimg.colorspace_settings.name = 'Non-Color'
+    nimg.pixels.foreach_set(rgba.ravel())
+    nimg.pack()
+    return nimg
+
+
 def textured_material(name, img, mr):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -726,7 +804,24 @@ def textured_material(name, img, mr):
     nt.links.new(t2.outputs['Color'], sep.inputs['Color'])
     nt.links.new(sep.outputs['Green'], p.inputs['Roughness'])
     nt.links.new(sep.outputs['Blue'], p.inputs['Metallic'])
-    p.inputs['Specular IOR Level'].default_value = 0.5
+    p.inputs['Specular IOR Level'].default_value = 0.55
+    # add realistic railway urethane clearcoat & synthesized panel-seam / brushed-stainless normal map
+    low_n = name.lower()
+    if 'led' not in low_n and 'lamp' not in low_n and 'tail' not in low_n:
+        if low_n.startswith(('e5_', 'l0_', 'kb_')):
+            p.inputs['Coat Weight'].default_value = 0.80
+            p.inputs['Coat Roughness'].default_value = 0.038
+        elif 'skirt' not in low_n:
+            p.inputs['Coat Weight'].default_value = 0.42
+            p.inputs['Coat Roughness'].default_value = 0.06
+        nimg = _synth_body_normal(name, img, mr)
+        if nimg is not None:
+            tn = nt.nodes.new('ShaderNodeTexImage')
+            tn.image = nimg
+            nm = nt.nodes.new('ShaderNodeNormalMap')
+            nm.inputs['Strength'].default_value = 0.55
+            nt.links.new(tn.outputs['Color'], nm.inputs['Color'])
+            nt.links.new(nm.outputs['Normal'], p.inputs['Normal'])
     return m
 
 
