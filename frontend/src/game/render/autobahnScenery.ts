@@ -25,6 +25,7 @@ import {
   type SceneryResult,
 } from './TrackScenery';
 import { AutobahnTraffic } from './autobahnTraffic';
+import { buildAutobahnStructures } from './autobahnStructures';
 import { cutout } from './instancing';
 import { groundMaterial, type GroundLook } from './terrainMaterial';
 import { roadMaterial as roadSurface } from './roadMaterial';
@@ -881,6 +882,10 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   roadMaterial.userData.lampBeam = 1;
   terrainMat.userData.lampBeam = 7 / 17;
 
+  const abStruct = buildAutobahnStructures(track, terrain, lamps, nightEmissive, { E, MEDIAN, OUT, e0, shadows });
+  group.add(abStruct.group);
+  keepOut.push(...abStruct.keepOut);
+
   // ---------------------------------------------------------------- trees, bushes, turbines
   const inForest = (s: number) => inRanges(s, forests);
   const clear = (x: number, z: number) => !keepOut.some((k) => (x - k.x) ** 2 + (z - k.z) ** 2 < k.r * k.r);
@@ -947,6 +952,7 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
       updateTreeLods(trees, cameraPos, view);
       updateTreeLods(clutter, cameraPos, view);
       turbines.update(time);
+      abStruct.update(time);
       traffic.update(time, cameraPos);
     },
   };

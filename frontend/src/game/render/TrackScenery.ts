@@ -20,13 +20,14 @@ import { roadMaterial as roadSurface } from './roadMaterial';
 import { findCorners } from '../track/corners';
 import { placeProp, prop, type PropModel } from './props';
 import { beaconPulse, buildBeacons } from './beacons';
-import type { CourseStyle } from '../track/courses';
+import type { CourseId, CourseStyle } from '../track/courses';
 import { ChunkedLods, cutout } from './instancing';
 import { Forest, vegetationFrame, type VegetationQuality } from './vegetation';
 import { shadeScene, type ShadeCaster, type ShadeField, type ShadeScene } from './farShade';
 import { cityWeight, COVER_SETS, loadedSpecies, plantCover, plantTrees, townWeight, TREE_SETS, UNDER_SETS, viewLimiter } from './vegetationPlanting';
 import { buildAutobahnScenery } from './autobahnScenery';
 import { buildAirbaseScenery } from './airbaseScenery';
+import { buildTougeStructures } from './tougeStructures';
 import { layBridges, layRoadside, layRocksheds, Roadside } from './roadside';
 
 export interface Lamp {
@@ -75,6 +76,8 @@ export interface SceneryQuality {
   surfaceDetail?: number;
   /** 'autobahn' / 'airbase': the motorway's or the airfield's own scenery (render/autobahnScenery.ts, airbaseScenery.ts) instead of the mountain road's */
   style?: CourseStyle;
+  /** optional course identifier so scenery builders can place course-authentic landmarks */
+  courseId?: CourseId;
   /** the course's name for the pass name board at the summit (Japanese, Latin letters) */
   board?: { name: string; roman: string };
 }
@@ -143,10 +146,17 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
   roadMaterial.userData.lampBeam = 1;
   terrainMat.userData.lampBeam = 13 / 17;
 
-  // ------------------------------------------------------------- signs
+  // ------------------------------------------------------------- signs & touge architectural structures
   buildSigns(track, terrain, sides, group, quality.board);
   nightEmissive.push(...nightEmissiveSigns);
   const keepOut = buildLandmarks(track, terrain, sides, group, lamps);
+  const tougeStruct = buildTougeStructures(track, terrain, sides, lamps, nightEmissive, {
+    courseId: quality.courseId,
+    board: quality.board,
+    shadows: quality.shadows,
+  });
+  group.add(tougeStruct.group);
+  keepOut.push(...tougeStruct.keepOut);
 
   // ------------------------------------------------------------- trees
   // (what the pass is known for stays in sight: the sea and the town below, the lake)
@@ -170,6 +180,7 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
       updateTreeLods(trees, cameraPos, view);
       updateTreeLods(clutter, cameraPos, view);
       turbines.update(time);
+      tougeStruct.update(time);
       roadsideUpdate?.(cameraPos);
     },
   };
@@ -832,23 +843,12 @@ function buildSigns(track: Track, terrain: TerrainData, sides: ReturnType<typeof
     vendingSpot.on = true;
   }
 
-  // start & finish gantries
-  for (const [s, mat] of [[track.startS, mats.start], [track.finishS, mats.finish]] as const) {
+  // start & finish road lines & shoulder cones (overhead steel space-frame gantries are built by tougeStructures.ts)
+  for (const s of [track.startS, track.finishS]) {
     const i = Math.round(s);
     const hw = track.width[i] / 2 + SHOULDER + 0.6;
     const yaw = track.heading[i];
-    for (const side of [-1, 1]) {
-      track.pointAt(i, side * hw, p);
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.25, 6, 0.25), postMat);
-      leg.position.set(p.x, p.y + 3, p.z);
-      leg.rotation.y = yaw;
-      group.add(leg);
-    }
     track.pointAt(i, 0, p);
-    const banner = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, 1.2, 0.12), [postMat, postMat, postMat, postMat, mat, mat]);
-    banner.position.set(p.x, p.y + 5.6, p.z);
-    banner.rotation.y = yaw + Math.PI;
-    group.add(banner);
     // painted line across the road
     const lineMat = new THREE.MeshBasicMaterial({ color: '#f0f0f0' });
     const line = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2 - 1.2, 0.4), lineMat);
