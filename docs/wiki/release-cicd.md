@@ -58,8 +58,18 @@ CI/CD（GHCR イメージタグ・Helm チャートの `version` / `appVersion` 
 
 ---
 
-## 4. GitHub Actions ワークフロー（`.github/workflows/release.yml`）
+## 4. GitHub Actions ワークフロー
 
+### CI（`.github/workflows/ci.yml`）
+定義ファイル: [.github/workflows/ci.yml](../../.github/workflows/ci.yml)
+
+- **トリガー**: `push`（全ブランチ）・`pull_request`（`main`）・手動 `workflow_dispatch`
+- **ジョブ（並列実行）**:
+  1. **`frontend`**: Node 24 で `npm ci` → `npx tsc -b` → `npx vitest run` → `npm run build`
+  2. **`backend`**: PHP 8.3 で `composer install` → `php artisan test`（SQLite in-memory）
+  3. **`helm`**: `helm lint`＆`helm template`（既定 `values.yaml` および `values.example.yaml`）
+
+### Release（`.github/workflows/release.yml`）
 定義ファイル: [.github/workflows/release.yml](../../.github/workflows/release.yml)
 
 ### トリガー
