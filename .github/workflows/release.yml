@@ -14,7 +14,7 @@ jobs:
     name: Frontend typecheck & tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -30,7 +30,7 @@ jobs:
     name: Backend PHPUnit tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
@@ -50,16 +50,20 @@ jobs:
     needs: [test-frontend, test-backend]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Resolve version from frontend/package.json and GHCR owner
-        id: meta
+        id: pkg
         run: |
           OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           VERSION=$(node -p "require('./frontend/package.json').version")
           if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$'; then
             echo "Invalid SemVer version in frontend/package.json: $VERSION" >&2
             exit 1
+          fi
+          IS_LATEST="true"
+          if [ "${{ github.event.release.prerelease }}" = "true" ] || echo "$VERSION" | grep -q '-'; then
+            IS_LATEST="false"
           fi
           if [ "${{ github.event_name }}" = "release" ]; then
             TAG_VER="${{ github.event.release.tag_name }}"
@@ -70,6 +74,7 @@ jobs:
           fi
           echo "owner=${OWNER}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "is_latest=${IS_LATEST}" >> "$GITHUB_OUTPUT"
           echo "image=ghcr.io/${OWNER}/touge-nocturne" >> "$GITHUB_OUTPUT"
           echo "chart_oci=oci://ghcr.io/${OWNER}/charts" >> "$GITHUB_OUTPUT"
 
@@ -83,20 +88,28 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Generate Docker image metadata & OCI labels
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.pkg.outputs.image }}
+          tags: |
+            type=raw,value=${{ steps.pkg.outputs.version }}
+            type=raw,value=latest,enable=${{ steps.pkg.outputs.is_latest }}
+          labels: |
+            org.opencontainers.image.version=${{ steps.pkg.outputs.version }}
+
       - name: Build and push modular-monolith image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: Dockerfile
+          platforms: linux/amd64
           push: true
-          tags: |
-            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
-            ${{ steps.meta.outputs.image }}:latest
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
 
       - name: Install Helm
         uses: azure/setup-helm@v4
@@ -105,9 +118,9 @@ jobs:
         env:
           HELM_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          IMAGE="${{ steps.meta.outputs.image }}"
-          VERSION="${{ steps.meta.outputs.version }}"
-          CHART_OCI="${{ steps.meta.outputs.chart_oci }}"
+          IMAGE="${{ steps.pkg.outputs.image }}"
+          VERSION="${{ steps.pkg.outputs.version }}"
+          CHART_OCI="${{ steps.pkg.outputs.chart_oci }}"
 
           # Automatically pin GHCR repository and package.json version tag in the packaged chart
           sed -i "s|^  repository: .*|  repository: ${IMAGE}|" helm/values.yaml
@@ -125,14 +138,14 @@ jobs:
         run: |
           {
             echo "### Published to GHCR (from \`frontend/package.json\`)"
-            echo "- **Version**: \`${{ steps.meta.outputs.version }}\`"
-            echo "- **Image**: \`${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}\`"
-            echo "- **Helm Chart**: \`${{ steps.meta.outputs.chart_oci }}/touge-nocturne:${{ steps.meta.outputs.version }}\`"
+            echo "- **Version**: \`${{ steps.pkg.outputs.version }}\` (latest tag: \`${{ steps.pkg.outputs.is_latest }}\`)"
+            echo "- **Image**: \`${{ steps.pkg.outputs.image }}:${{ steps.pkg.outputs.version }}\`"
+            echo "- **Helm Chart**: \`${{ steps.pkg.outputs.chart_oci }}/touge-nocturne:${{ steps.pkg.outputs.version }}\`"
             echo ""
             echo "### Deploy / Upgrade via Helm (Ansible)"
             echo '```bash'
-            echo "helm upgrade --install touge-nocturne ${{ steps.meta.outputs.chart_oci }}/touge-nocturne \\"
-            echo "  --version ${{ steps.meta.outputs.version }} \\"
+            echo "helm upgrade --install touge-nocturne ${{ steps.pkg.outputs.chart_oci }}/touge-nocturne \\"
+            echo "  --version ${{ steps.pkg.outputs.version }} \\"
             echo "  --namespace touge --create-namespace \\"
             echo "  -f values-prod.yaml"
             echo '```'
