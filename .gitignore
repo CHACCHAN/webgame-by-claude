@@ -10,3 +10,5 @@ dist/
 /docker/certs/*.pem
 **/tools/scratch/
 __pycache__/
+*.tsbuildinfo
+/.devcontainer/data/

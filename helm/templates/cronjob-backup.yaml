@@ -1,0 +1,76 @@
+{{- if .Values.backup.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "touge.fullname" . }}-backup
+  labels:
+    {{- include "touge.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: {{ .Values.backup.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.backup.failedJobsHistoryLimit }}
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            {{- include "touge.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: OnFailure
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if and .Values.backup.includeDesk .Values.persistence.desk.enabled }}
+          # Co-locate with the app Pod so ReadWriteOnce desk PVC mounts cleanly on multi-node k3s
+          affinity:
+            podAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  podAffinityTerm:
+                    labelSelector:
+                      matchLabels:
+                        {{- include "touge.selectorLabels" . | nindent 24 }}
+                        app.kubernetes.io/component: app
+                    topologyKey: kubernetes.io/hostname
+          {{- end }}
+          containers:
+            - name: backup
+              image: {{ include "touge.image" . }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              command: ["/usr/local/bin/backup-once.sh"]
+              env:
+                - name: PGHOST
+                  value: {{ include "touge.dbHost" . | quote }}
+                - name: PGPORT
+                  value: {{ include "touge.dbPort" . | quote }}
+                - name: PGDATABASE
+                  value: {{ include "touge.dbName" . | quote }}
+                - name: PGUSER
+                  value: {{ include "touge.dbUser" . | quote }}
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "touge.secretName" . }}
+                      key: DB_PASSWORD
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+                {{- if and .Values.backup.includeDesk .Values.persistence.desk.enabled }}
+                - name: desk
+                  mountPath: /desk
+                  readOnly: true
+                {{- end }}
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: {{ include "touge.fullname" . }}-backups
+            {{- if and .Values.backup.includeDesk .Values.persistence.desk.enabled }}
+            - name: desk
+              persistentVolumeClaim:
+                claimName: {{ include "touge.fullname" . }}-desk
+            {{- end }}
+{{- end }}

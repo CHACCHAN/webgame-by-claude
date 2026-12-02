@@ -1,0 +1,64 @@
+name: touge-nocturne-dev
+
+services:
+  workspace:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        RENDER_GID: "${RENDER_GID:-990}"
+    volumes:
+      - ..:/webgame-by-claude:cached
+    # Expose Vite dev server directly on host IP (default 5174 avoids collision with other local :5173 apps;
+    # override via DEV_VITE_PORT=5173 if free). Vite proxies /api -> :8000 and /app -> :8080 internally.
+    ports:
+      - "${DEV_VITE_PORT:-5174}:5173"
+    # Bind the host GPU devices (AMD Radeon RX 5700 XT on ubuntu-dev):
+    # - /dev/dri: DRM/KMS + render nodes (Vulkan/RADV, WebGPU, OpenGL/Mesa, Blender EEVEE)
+    # - /dev/kfd: AMD KFD compute device (ROCm/HIP compute)
+    devices:
+      - /dev/dri:/dev/dri
+      - /dev/kfd:/dev/kfd
+    # Grant access to host video (44) and render (990 on ubuntu-dev) device nodes
+    group_add:
+      - video
+      - "${RENDER_GID:-990}"
+    # Headless Chrome (WebGPU/Playwright) and Blender need generous /dev/shm
+    shm_size: "2gb"
+    # Required for AMD KFD and Chrome's user-namespace sandbox inside Docker
+    security_opt:
+      - seccomp:unconfined
+      - apparmor:unconfined
+    environment:
+      # Laravel dev DB points at this compose stack's isolated PostgreSQL (never production)
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: touge
+      DB_USERNAME: touge
+      DB_PASSWORD: touge
+      # Keep Vite dev/preview isolated from any host :8080 stack; Vite proxies /api -> :8000 and /app -> :8080
+      API_PROXY: http://127.0.0.1:8000
+      REVERB_PROXY: http://127.0.0.1:8080
+      BLENDER: /usr/local/bin/blender
+      CHROME: /usr/bin/google-chrome
+      PW_MODULE: /opt/pw/node_modules/playwright-core
+    command: sleep infinity
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: touge
+      POSTGRES_USER: touge
+      POSTGRES_PASSWORD: touge
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U touge -d touge"]
+      interval: 3s
+      timeout: 3s
+      retries: 30

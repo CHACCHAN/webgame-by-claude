@@ -1,0 +1,83 @@
+# Production values template for Ansible / `helm upgrade --install`
+# Copy this file into your infra repository (e.g. values-prod.yaml) and fill in your environment values.
+# NEVER commit real API keys, tokens, passwords, or private hostnames into this game repository.
+
+# If your GHCR package is private, create a docker-registry Secret and reference it here.
+imagePullSecrets: []
+#  - name: ghcr-pull-secret
+
+# Trusted CIDR for CF-Connecting-IP restoration (default matches k3s Pod CIDR where cloudflared runs)
+realIpFrom: "10.42.0.0/16"
+
+app:
+  env: production
+  debug: false
+  # Public URL served through cluster cloudflared (used for Authentik callbacks & links)
+  url: "https://touge.example.com"
+  runMigrations: true
+  startReverb: true
+  reverbAppId: "touge"
+  llmTauntModels: "sarashina3-mini,deepseek-v4.1-flash@low"
+  llmDecideModels: "sarashina3-mini,deepseek-v4.1-flash@low"
+  llmDeskModels: "deepseek-v4.1-flash,gemini-3.8-flash"
+  llmDeskEffort: "high"
+  deskEnabled: true
+  deskReportsPerHour: 6
+  aboutCreator: ""
+  aboutCreatorNote: ""
+  aboutLinks: ""
+
+# Recommended: manage secrets via Ansible / SealedSecrets / ExternalSecrets and reference the Secret name.
+# Leave existingSecret empty only if injecting secrets.* dynamically from Ansible Vault at deploy time.
+secrets:
+  existingSecret: "touge-nocturne-secrets"
+
+persistence:
+  # Leave empty to use k3s default StorageClass (e.g. local-path)
+  storageClass: ""
+  tts:
+    enabled: true
+    fetchOnStartup: true
+    size: 1Gi
+  desk:
+    enabled: true
+    size: 1Gi
+  keys:
+    enabled: true
+    size: 100Mi
+
+# Option A (default): bundled PostgreSQL 16 StatefulSet inside this release
+postgresql:
+  enabled: true
+  database: touge
+  username: touge
+  persistence:
+    size: 5Gi
+
+# Option B: external / shared PostgreSQL on the k3s cluster
+# postgresql:
+#   enabled: false
+# externalDatabase:
+#   host: "postgres.db.svc.cluster.local"
+#   port: 5432
+#   database: touge
+#   username: touge
+
+# Daily pg_dump + AI desk backup CronJob (04:00 UTC = 13:00 JST)
+backup:
+  enabled: true
+  schedule: "0 4 * * *"
+  includeDesk: true
+  persistence:
+    size: 5Gi
+
+# Cluster cloudflared routes directly to http://touge-nocturne.<namespace>.svc.cluster.local:80
+ingress:
+  enabled: false
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    memory: 2Gi

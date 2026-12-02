@@ -1,0 +1,44 @@
+{
+  "name": "TOUGE NOCTURNE Dev",
+  "dockerComposeFile": "compose.yaml",
+  "service": "workspace",
+  "runServices": ["workspace", "db"],
+  "workspaceFolder": "/webgame-by-claude",
+  "shutdownAction": "stopCompose",
+  "remoteUser": "vscode",
+  "updateRemoteUserUID": true,
+  "features": {
+    "ghcr.io/chacchan/devcontainer-features/my-assets:latest": {}
+  },
+  "forwardPorts": [5173, 4173, 8000, 8080],
+  "portsAttributes": {
+    "5173": { "label": "Frontend (Vite dev)" },
+    "4173": { "label": "Frontend (Vite preview)" },
+    "8000": { "label": "Backend API (Laravel)" },
+    "8080": { "label": "Reverb WebSocket" }
+  },
+  "postCreateCommand": "bash .devcontainer/postCreateCommand.sh",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "bmewburn.vscode-intelephense-client",
+        "ms-python.python",
+        "eamodio.gitlens",
+        "usernamehw.errorlens",
+        "editorconfig.editorconfig",
+        "yzhang.markdown-all-in-one",
+        "bierner.markdown-mermaid",
+        "anthropic.claude-code"
+      ],
+      "settings": {
+        "files.watcherExclude": {
+          "**/node_modules/**": true,
+          "**/vendor/**": true,
+          "**/.claude/**": true,
+          "**/.devcontainer/data/**": true,
+          "**/frontend/public/models/**": true
+        }
+      }
+    }
+  }
+}

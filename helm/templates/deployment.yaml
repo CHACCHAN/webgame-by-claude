@@ -1,0 +1,182 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "touge.fullname" . }}
+  labels:
+    {{- include "touge.labels" . | nindent 4 }}
+    app.kubernetes.io/component: app
+spec:
+  # Single replica: Laravel Reverb holds online room state in memory, and PVCs are ReadWriteOnce
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "touge.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: app
+  template:
+    metadata:
+      labels:
+        {{- include "touge.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: app
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if and .Values.persistence.tts.enabled .Values.persistence.tts.fetchOnStartup }}
+      initContainers:
+        - name: tts-fetch
+          image: {{ include "touge.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/usr/local/bin/tts-fetch.sh"]
+          env:
+            - name: TTS_SOURCE
+              value: {{ .Values.persistence.tts.source | quote }}
+          volumeMounts:
+            - name: tts
+              mountPath: /tts
+      {{- end }}
+      containers:
+        - name: touge
+          image: {{ include "touge.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+          env:
+            - name: REAL_IP_FROM
+              value: {{ .Values.realIpFrom | quote }}
+            - name: APP_NAME
+              value: "Touge Nocturne"
+            - name: APP_ENV
+              value: {{ .Values.app.env | quote }}
+            - name: APP_DEBUG
+              value: {{ .Values.app.debug | quote }}
+            - name: APP_URL
+              value: {{ .Values.app.url | quote }}
+            - name: LOG_CHANNEL
+              value: "stderr"
+            - name: DB_CONNECTION
+              value: "pgsql"
+            - name: DB_HOST
+              value: {{ include "touge.dbHost" . | quote }}
+            - name: DB_PORT
+              value: {{ include "touge.dbPort" . | quote }}
+            - name: DB_DATABASE
+              value: {{ include "touge.dbName" . | quote }}
+            - name: DB_USERNAME
+              value: {{ include "touge.dbUser" . | quote }}
+            - name: CACHE_STORE
+              value: "database"
+            - name: SESSION_DRIVER
+              value: "array"
+            - name: QUEUE_CONNECTION
+              value: "sync"
+            - name: RUN_MIGRATIONS
+              value: {{ .Values.app.runMigrations | quote }}
+            - name: BROADCAST_CONNECTION
+              value: "reverb"
+            - name: START_REVERB
+              value: {{ .Values.app.startReverb | quote }}
+            - name: REVERB_APP_ID
+              value: {{ .Values.app.reverbAppId | quote }}
+            - name: REVERB_HOST
+              value: "127.0.0.1"
+            - name: REVERB_PORT
+              value: "8080"
+            - name: REVERB_SCHEME
+              value: "http"
+            - name: REVERB_SERVER_HOST
+              value: "127.0.0.1"
+            - name: REVERB_SERVER_PORT
+              value: "8080"
+            - name: LLM_TAUNT_MODELS
+              value: {{ .Values.app.llmTauntModels | quote }}
+            - name: LLM_DECIDE_MODELS
+              value: {{ .Values.app.llmDecideModels | quote }}
+            - name: LLM_DESK_MODELS
+              value: {{ .Values.app.llmDeskModels | quote }}
+            - name: LLM_DESK_EFFORT
+              value: {{ .Values.app.llmDeskEffort | quote }}
+            - name: DESK_ENABLED
+              value: {{ .Values.app.deskEnabled | quote }}
+            - name: DESK_REPORTS_PER_HOUR
+              value: {{ .Values.app.deskReportsPerHour | quote }}
+            - name: ABOUT_CREATOR
+              value: {{ .Values.app.aboutCreator | quote }}
+            - name: ABOUT_CREATOR_NOTE
+              value: {{ .Values.app.aboutCreatorNote | quote }}
+            - name: ABOUT_LINKS
+              value: {{ .Values.app.aboutLinks | quote }}
+          envFrom:
+            - secretRef:
+                name: {{ include "touge.secretName" . }}
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 4
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 4
+            failureThreshold: 3
+          volumeMounts:
+            {{- if .Values.persistence.tts.enabled }}
+            - name: tts
+              mountPath: /usr/share/nginx/html/tts
+              readOnly: true
+            {{- end }}
+            {{- if .Values.persistence.desk.enabled }}
+            - name: desk
+              mountPath: /var/www/backend/storage/app/desk
+            {{- end }}
+            {{- if .Values.persistence.keys.enabled }}
+            - name: keys
+              mountPath: /var/lib/touge
+            {{- end }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        {{- if .Values.persistence.tts.enabled }}
+        - name: tts
+          persistentVolumeClaim:
+            claimName: {{ include "touge.fullname" . }}-tts
+        {{- end }}
+        {{- if .Values.persistence.desk.enabled }}
+        - name: desk
+          persistentVolumeClaim:
+            claimName: {{ include "touge.fullname" . }}-desk
+        {{- end }}
+        {{- if .Values.persistence.keys.enabled }}
+        - name: keys
+          persistentVolumeClaim:
+            claimName: {{ include "touge.fullname" . }}-keys
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

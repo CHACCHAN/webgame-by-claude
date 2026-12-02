@@ -1,0 +1,126 @@
+# Default values for touge-nocturne (k3s modular monolith).
+# cloudflared is intentionally omitted (managed separately on the k3s cluster).
+
+image:
+  # Automatically set to ghcr.io/<owner>/touge-nocturne during GitHub Release packaging.
+  repository: ghcr.io/owner/touge-nocturne
+  # Overrides image tag; defaults to Chart.appVersion when empty.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+service:
+  type: ClusterIP
+  port: 80
+
+# Optional Ingress (disabled by default; point cluster cloudflared at http://<release>-touge-nocturne:80)
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: touge.example.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+# Trusted CIDR for CF-Connecting-IP restoration in nginx (k3s default Pod CIDR: 10.42.0.0/16)
+realIpFrom: "10.42.0.0/16"
+
+app:
+  env: production
+  debug: false
+  url: "http://localhost"
+  runMigrations: true
+  startReverb: true
+  reverbAppId: "touge"
+  llmTauntModels: "sarashina3-mini,deepseek-v4.1-flash@low"
+  llmDecideModels: "sarashina3-mini,deepseek-v4.1-flash@low"
+  llmDeskModels: "deepseek-v4.1-flash,gemini-3.8-flash"
+  llmDeskEffort: "high"
+  deskEnabled: true
+  deskReportsPerHour: 6
+  aboutCreator: ""
+  aboutCreatorNote: ""
+  aboutLinks: ""
+
+# Secret values. Prefer `existingSecret` (managed via Ansible/SealedSecrets/ExternalSecrets)
+# or pass these via Ansible helm values at deploy time (never commit real secrets to Git).
+secrets:
+  existingSecret: ""
+  appKey: ""
+  reverbAppKey: ""
+  reverbAppSecret: ""
+  dbPassword: "touge"
+  llmApiUrl: ""
+  llmApiKey: ""
+  authentikBaseUrl: ""
+  authentikClientId: ""
+  authentikClientSecret: ""
+  authentikRedirectUri: ""
+
+persistence:
+  storageClass: ""
+  # Supertonic 3 rival voice model (~400 MB), fetched once via initContainer
+  tts:
+    enabled: true
+    fetchOnStartup: true
+    source: ""
+    size: 1Gi
+  # AI desk reports (storage/app/desk)
+  desk:
+    enabled: true
+    size: 1Gi
+  # Fallback key storage if appKey/reverbAppKey are not provided via Secret
+  keys:
+    enabled: true
+    size: 100Mi
+
+# Bundled PostgreSQL 16 StatefulSet (set enabled: false to use an external cluster DB)
+postgresql:
+  enabled: true
+  image: postgres:16-alpine
+  database: touge
+  username: touge
+  persistence:
+    size: 5Gi
+    storageClass: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+
+# Used only when postgresql.enabled is false
+externalDatabase:
+  host: ""
+  port: 5432
+  database: touge
+  username: touge
+
+# Daily CronJob backing up PostgreSQL (pg_dump) and AI desk reports (31-day rolling)
+backup:
+  enabled: true
+  schedule: "0 4 * * *"
+  includeDesk: true
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  persistence:
+    size: 5Gi
+    storageClass: ""
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    memory: 2Gi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

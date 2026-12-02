@@ -6,3 +6,10 @@ backend/storage/logs/*
 backend/database/*.sqlite
 e2e
 .git
+.github
+.devcontainer
+.claude
+.happier
+helm
+docs/spec
+.env

@@ -1,0 +1,168 @@
+# 本番デプロイ・運用ガイド（k3s / Helm / Ansible）
+
+[← Wiki ホームへ戻る](../README.md)
+
+---
+
+## 1. k3s 上で稼働するリソース一覧
+
+チャート配置先: [helm/](../../helm/)（チャート名: `touge-nocturne`）
+`cloudflared` はチャートに含めず、**k3s クラスタに別途デプロイされている `cloudflared`** から本チャートの Service（`:80`）へルーティングします。
+
+| リソース種別 | 名前（例: リリース名 `touge-nocturne`） | 役割 | ON/OFF 切替 |
+|---|---|---|---|
+| `Deployment` | `touge-nocturne` | モジュラモノリス本体（nginx + PHP-FPM + Reverb、`replicas: 1` / `Recreate`、`tts-fetch` initContainer 付き） | 常時有効 |
+| `Service` | `touge-nocturne` | ClusterIP `:80`（クラスタ内 `cloudflared` の転送先） | 常時有効 |
+| `StatefulSet` + `Service` | `touge-nocturne-db` | PostgreSQL 16（PVC `pgdata` 自動作成） | `postgresql.enabled` |
+| `CronJob` | `touge-nocturne-backup` | 日次 `pg_dump` ＋ AI 窓口レポート退避（31 日ローテーション） | `backup.enabled` |
+| `PersistentVolumeClaim` | `*-tts`, `*-desk`, `*-keys`, `*-backups` | 音声モデル・AI 窓口ログ・フォールバック鍵・バックアップ保存 | 各 `enabled` |
+| `Secret` | `touge-nocturne-secret` | アプリ・DB・Reverb・LLM・Authentik 秘密情報 | `secrets.existingSecret` 指定時は生成スキップ |
+| `Ingress` | `touge-nocturne` | 任意の Ingress（既定無効） | `ingress.enabled` |
+
+---
+
+## 2. 主要な `values.yaml` 設定項目
+
+全項目の既定値は [helm/values.yaml](../../helm/values.yaml) を参照してください。
+
+### 基本・ネットワーク
+| キー | 既定値 | 説明 |
+|---|---|---|
+| `image.repository` | `ghcr.io/<owner>/touge-nocturne` | GitHub Release 時に自動設定される GHCR イメージ |
+| `image.tag` | `""`（`Chart.appVersion`） | 明示指定しない限りチャート版と一致 |
+| `imagePullSecrets` | `[]` | GHCR が private の場合にプル用 Secret 名を指定 |
+| `realIpFrom` | `"10.42.0.0/16"` | `CF-Connecting-IP` を信頼する送信元 CIDR（k3s 既定 Pod CIDR） |
+| `app.url` | `"http://localhost"` | 本番公開 URL（Authentik コールバックやリンク生成に使用） |
+
+### データベース・バックアップ・永続化
+| キー | 既定値 | 説明 |
+|---|---|---|
+| `postgresql.enabled` | `true` | `false` にするとチャート内 DB を作らず `externalDatabase.*` へ接続 |
+| `externalDatabase.host` | `""` | 外部 PostgreSQL のホスト名（`postgresql.enabled: false` 時） |
+| `persistence.tts.fetchOnStartup` | `true` | initContainer で Supertonic 3 音声モデル（約 400 MB）を自動取得 |
+| `backup.enabled` / `backup.schedule` | `true` / `"0 4 * * *"` | 日次バックアップ CronJob の有効化と UTC スケジュール |
+
+### 秘密情報（`secrets.*`）
+
+> **厳守**: 実トークン・API キー・パスワード・公開ホスト名は Git リポジトリにコミットしないでください。インフラプロジェクト側の Ansible Vault や Kubernetes `Secret` から注入します。
+
+Ansible 等で既存の Kubernetes `Secret` を作る場合は `secrets.existingSecret: "<secret-name>"` を指定し、以下のキーを含めます：
+
+| Secret キー | 用途 | 必須／任意 |
+|---|---|---|
+| `DB_PASSWORD` | PostgreSQL パスワード | 必須 |
+| `APP_KEY` | Laravel 暗号鍵（`base64:...`） | 推奨（空なら `keys` PVC に自動生成） |
+| `REVERB_APP_KEY` / `REVERB_APP_SECRET` | Reverb WebSocket 鍵 | 推奨（固定すると再デプロイ後も部屋が再接続） |
+| `LLM_API_URL` / `LLM_API_KEY` | ライバル LLM・AI 窓口ゲートウェイ | 任意（空なら内蔵セリフ／レポート送信のみ） |
+| `AUTHENTIK_BASE_URL` / `AUTHENTIK_CLIENT_ID` / `AUTHENTIK_CLIENT_SECRET` / `AUTHENTIK_REDIRECT_URI` | Authentik OIDC ログイン | 任意（空なら全員ゲスト動作） |
+
+---
+
+## 3. Ansible / 手動でのデプロイ＆アップグレード手順
+
+インフラプロジェクトの Ansible（`kubernetes.core.helm` モジュール、または CLI）から GHCR の OCI チャートを直接指定してデプロイします。
+
+### 初回デプロイ / バージョンアップ（`helm upgrade --install`）
+
+```bash
+# private パッケージの場合のみ事前に GHCR ログイン
+# echo "$GHCR_TOKEN" | helm registry login ghcr.io --username <github-user> --password-stdin
+
+helm upgrade --install touge-nocturne oci://ghcr.io/<owner>/charts/touge-nocturne \
+  --version 3.4.0 \
+  --namespace touge --create-namespace \
+  -f values-prod.yaml
+```
+
+### k3s 側 `cloudflared` の転送先設定
+
+クラスタ上の `cloudflared` の ingress ルール（または Cloudflare Dashboard の Public Hostname）で、対象ホストの Service URL を以下に向けます：
+
+```text
+http://touge-nocturne.touge.svc.cluster.local:80
+```
+
+### デプロイ後の動作確認チェックリスト
+
+```bash
+# 1. ロールアウト完了確認
+kubectl -n touge rollout status deploy/touge-nocturne
+
+# 2. ヘルス・バージョン・車種数・ランキング疎通確認（クラスタ内から）
+kubectl -n touge exec deploy/touge-nocturne -- curl -sf http://127.0.0.1/api/health
+kubectl -n touge exec deploy/touge-nocturne -- curl -sf http://127.0.0.1/api/content | head -c 300
+kubectl -n touge exec deploy/touge-nocturne -- curl -sf -o /dev/null -w "%{http_code}\n" http://127.0.0.1/api/tracks/oboro-downhill/leaderboard
+
+# 3. LLM ゲートウェイ疎通確認（設定している場合）
+kubectl -n touge exec deploy/touge-nocturne -- php /var/www/backend/artisan llm:check
+```
+
+公開側ブラウザでも、新バンドルの読み込み・走行・オンライン部屋作成・（設定時）Authentik ログインを確認します。
+
+---
+
+## 4. 旧 `docker-compose.yml` 環境からの移行手順
+
+1. **現行本番のダンプ取得（旧ホスト側）**
+   ```bash
+   docker exec touge-nocturne-db-1 pg_dump -U touge -d touge --no-owner --clean --if-exists | gzip > touge-migrate.sql.gz
+   docker exec touge-nocturne-app-1 tar -czf - -C /var/www/backend/storage/app/desk . > desk-migrate.tar.gz
+   ```
+2. **k3s 側へ Helm で初回デプロイ**（先に `touge-nocturne-db` と PVC を立ち上げる）
+3. **アプリを一時停止し、DB と AI 窓口データをリストア**
+   ```bash
+   kubectl -n touge scale deploy/touge-nocturne --replicas=0
+   gzip -dc touge-migrate.sql.gz | kubectl -n touge exec -i sts/touge-nocturne-db -- psql -U touge -d touge -v ON_ERROR_STOP=1 -q
+   kubectl -n touge scale deploy/touge-nocturne --replicas=1
+   kubectl -n touge rollout status deploy/touge-nocturne
+   cat desk-migrate.tar.gz | kubectl -n touge exec -i deploy/touge-nocturne -- tar -xzf - -C /var/www/backend/storage/app/desk
+   ```
+4. **Cloudflare Tunnel の向き先を k3s 側の `cloudflared` / Service へ切替**
+5. **動作確認完了後**、旧 `ubuntu-dev` の `docker compose down` とルート `docker-compose.yml` の廃止を実施
+
+---
+
+## 5. 日次バックアップとリストア運用
+
+### 手動で即時バックアップを実行する
+
+```bash
+kubectl -n touge create job --from=cronjob/touge-nocturne-backup manual-backup-$(date +%Y%m%d%H%M)
+kubectl -n touge logs job/manual-backup-<timestamp>
+```
+
+### バックアップ一覧確認・リストア
+
+```bash
+# バックアップ PVC 内のファイル確認（一時確認または CronJob 経由）
+# 復元手順（アプリを一時停止 → SQL 流し込み → アプリ再開）
+kubectl -n touge scale deploy/touge-nocturne --replicas=0
+# （バックアップファイル touge-dayNN.sql.gz を手元または Pod から psql へ投入）
+gzip -dc touge-dayNN.sql.gz | kubectl -n touge exec -i sts/touge-nocturne-db -- psql -U touge -d touge -v ON_ERROR_STOP=1 -q
+kubectl -n touge scale deploy/touge-nocturne --replicas=1
+```
+
+### AI 窓口レポートの閲覧
+
+```bash
+kubectl -n touge exec deploy/touge-nocturne -- php /var/www/backend/artisan desk:reports
+```
+
+---
+
+## 6. トラブルシューティング
+
+| 症状 | 確認ポイント |
+|---|---|
+| オンライン対戦が繋がらない／再デプロイ後に切れる | `REVERB_APP_KEY` / `REVERB_APP_SECRET` が Secret に固定されているか、`replicas: 1` になっているか、`kubectl logs deploy/touge-nocturne` で Reverb のログを確認。 |
+| ライバルの音声が鳴らずテキストのみになる | `tts-fetch` initContainer のログ（`kubectl -n touge logs deploy/touge-nocturne -c tts-fetch`）を確認。`/tts/supertonic-3/onnx/tts.json` が 200 で返れば正常。 |
+| レート制限で全プレイヤーが同一 IP 扱いになる | `realIpFrom` が k3s の `cloudflared` Pod の IP レンジ（既定 `10.42.0.0/16`）をカバーしているか確認。 |
+| `ImagePullBackOff` になる | GHCR のパッケージ可視性（public / private）および `imagePullSecrets` の設定を確認。 |
+
+---
+
+## 7. 関連ページ
+
+- [システム構成・モジュラモノリス設計](./architecture.md)
+- [リリース手順と CI/CD（GitHub Actions → GHCR）](./release-cicd.md)
+- [開発環境（DevContainer・GPU・ホスト IP プレイ）](./devcontainer.md)

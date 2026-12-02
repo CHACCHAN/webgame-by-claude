@@ -1,0 +1,8 @@
+TOUGE NOCTURNE (朧峠) has been deployed to Kubernetes!
+
+Service endpoint (point cluster cloudflared here):
+  http://{{ include "touge.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}
+
+Verify after rollout:
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "touge.fullname" . }}
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "touge.fullname" . }} -- php /var/www/backend/artisan llm:check

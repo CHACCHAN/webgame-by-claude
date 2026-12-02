@@ -1,71 +1,84 @@
 # TOUGE NOCTURNE ― 朧峠
 
-夜の峠を駆け下りる、ブラウザ向け 3D ダウンヒルレースゲーム。
-港町を見下ろす「朧峠」、月を映すカルデラ湖へ下る「霧降湖」、風車の稜線を駆ける「天狼スカイライン」の
-3 つの架空の峠で、タイムアタック・AI ライバルとのバトル・ゴーストバトル、最大 5 人のオンライン対戦が遊べます。
-オンラインランキング・ゴーストデータ・対戦ルームは Laravel + PostgreSQL のバックエンドが管理します。
+ブラウザ向け 3D ダウンヒルレースゲーム（Three.js WebGPU / WebGL 2 + Rapier 物理 + Laravel 13 + Reverb オンライン対戦）。
 
-## 起動方法
+- **5 コース**: 朧峠・霧降湖・天狼スカイライン・アウトバーン・エドワーズ空軍基地
+- **32 車種（すべて Blender 自作モデル）**: 峠スポーツカー・EV・バイク・鉄道（VVVF 合成音付き）・戦闘機・戦車（主砲照準／砲撃対応）・ゴキブリ
+- **ゲームモード**: タイムアタック・AI ライバル戦（LLM 挑発／判断＋音声合成）・ゴーストバトル・最大 5 人オンライン対戦
 
-必要なもの: Docker（Compose v2 以降）
+> 詳細な技術・運用ドキュメントは **[ドキュメント Wiki（docs/README.md）](./docs/README.md)** を参照してください。
+
+---
+
+## ドキュメント案内
+
+| 目的 | リンク |
+|---|---|
+| ドキュメント Wiki トップ | [docs/README.md](./docs/README.md) |
+| システム構成・モジュラモノリス設計 | [docs/wiki/architecture.md](./docs/wiki/architecture.md) |
+| 開発環境（DevContainer・GPU・ホスト IP プレイ） | [docs/wiki/devcontainer.md](./docs/wiki/devcontainer.md) |
+| 3D モデル制作（Blender）と実 GPU 検証 | [docs/wiki/blender-and-gpu.md](./docs/wiki/blender-and-gpu.md) |
+| 本番 Helm チャート説明書（k3s / Ansible 用） | [helm/README.md](./helm/README.md) / [helm/values.example.yaml](./helm/values.example.yaml) |
+| 本番運用・障害対応ランブック（k3s） | [docs/wiki/operations-runbook.md](./docs/wiki/operations-runbook.md) |
+| リリース手順と CI/CD（GitHub Actions → GHCR） | [docs/wiki/release-cicd.md](./docs/wiki/release-cicd.md) |
+
+---
+
+## 開発の始め方（DevContainer ＋ ホスト IP プレイ）
+
+`.devcontainer/` に Debian 13 ベースの開発環境（Node 24 / PHP 8.4 / Blender 5.2.3 LTS / AMD GPU パススルー / Google Chrome + Playwright / PostgreSQL 16）を用意しています。
+
+1. VS Code でリポジトリを開き、`Dev Containers: Reopen in Container` を実行します。
+2. コンテナ内で API・Reverb・Vite を起動します：
 
 ```bash
-docker compose up --build
+# Laravel API
+cd /webgame-by-claude/backend
+php artisan migrate --force && php artisan db:seed --force
+php artisan serve --host=127.0.0.1 --port=8000
+
+# Laravel Reverb（オンライン対戦を使う場合・別ターミナル）
+cd /webgame-by-claude/backend
+php artisan reverb:start --host=127.0.0.1 --port=8080
+
+# Vite 開発サーバー（別ターミナル）
+cd /webgame-by-claude/frontend
+npm run dev
 ```
 
-ブラウザで http://localhost:8080 を開いてください（初回ビルドは数分かかります）。
-データベースのマイグレーションと初期データ（CPU ライバルの記録とゴースト）は起動時に自動で適用されます。
+3. ブラウザから `http://<ホストIP>:5174`（`DEV_VITE_PORT` で変更可）を開いてプレイできます。
+   - GPU パススルーや WebGPU（Secure Context）の注意点は [docs/wiki/devcontainer.md](./docs/wiki/devcontainer.md) を参照してください。
 
-| 用途 | コマンド |
-|---|---|
-| 停止 | `docker compose down`（記録を消すなら `-v`） |
-| 開発（Vite HMR） | `docker compose --profile dev up` → http://localhost:5173 |
-| バックエンドのテスト | `docker compose --profile test run --rm backend-test` |
-| E2E テスト（スタック起動中に） | `docker compose --profile test run --rm e2e` |
+---
 
-ポートやパスワードを変える場合は `.env.example` を `.env` にコピーして編集してください。
-TLS を検査するプロキシの内側でビルドする場合は、そのプロキシの CA 証明書を `docker/certs/*.crt` に置いてください。
+## 本番デプロイ（k3s + Helm + GHCR OCI）
+
+本番環境は **1 Pod 1 コンテナのモジュラモノリス**（[Dockerfile](./Dockerfile)）を k3s へ Helm（[helm/](./helm/)）でデプロイします。
+GitHub Release 公開時に GitHub Actions（[.github/workflows/release.yml](./.github/workflows/release.yml)）がテスト・イメージ Push・Helm チャート OCI Push を自動実行します。
+
+```bash
+helm upgrade --install touge-nocturne oci://ghcr.io/<owner>/charts/touge-nocturne \
+  --version <X.Y.Z> \
+  --namespace touge --create-namespace \
+  -f values-prod.yaml
+```
+
+- 外部公開はクラスタに別途配備された `cloudflared` から `http://touge-nocturne.<namespace>.svc.cluster.local:80` へ接続します。
+- Ansible での導入手順・Secret テンプレート・障害対応は [helm/README.md](./helm/README.md) と [docs/wiki/operations-runbook.md](./docs/wiki/operations-runbook.md) を参照してください。
+
+---
 
 ## オンライン対戦（最大 5 人）
 
-1. メインメニューの「ONLINE BATTLE」で走り屋ネームと車を選びます。
-2. 1 人がコースを選んで「ルームを作成」し、表示された 4 文字のルームコードを友達に伝えます。
-3. ほかの人は同じ画面でコードを入力して「参加」します（最大 5 人）。
-4. 参加した人は車を選んで「準備完了」を押します。全員が準備完了になるとホストが「レース開始」を押せます。サーバーが決めた同じ時刻に全員のシグナルが青になります。
-5. ゴールした順にタイムが並び、ホストは「もう一度走る」で同じメンバーと再戦できます。
+1. メインメニューの「ONLINE BATTLE」で走り屋ネームと車両を選びます。
+2. ホストがコースを選んで「ルームを作成」し、4 文字のルームコードを共有します。
+3. 参加者はコードを入力して参加し、車両を選んで「準備完了」を押します。全員準備完了でホストがレース開始できます。
+4. ゴール後は「もう一度走る」または「コースを変えて走る」で連続対戦できます。
 
-- 車同士には当たり判定があります（AI ライバル戦も同じ）。ぶつけ合い・幅寄せでの押し合いができ、接触すると衝撃音とカメラの揺れが出ます。
-  ほかのプレイヤーの車は、通信で届いた位置へ向かって走る「代役の車体」として自分の画面の物理世界にいるため、
-  押せば押し返され、少しずれてもすぐ元の走行ラインに戻ります（相手の画面では相手自身の車が正です）。
-  コース復帰の直後や大きくワープした車は 1.5 秒ほど半透明扱い（すり抜け）になり、重なったまま弾き飛ばされることはありません。
-- 通信は Laravel Reverb（WebSocket、Pusher プロトコル）。Reverb は `app` コンテナ内で起動し、nginx が `/app/` を中継します。
-  鍵はコンテナ起動ごとに自動生成され、リポジトリには含まれません。WebSocket が使えない場合もロビーと結果はポーリングで同期します。
-- 同じネットワークの別の PC からは `http://<起動した PC の IP>:8080` で参加できます。インターネット越しに遊ぶには、
-  下の Cloudflare Tunnel を使います。
+- 車同士には当たり判定があり、接触時は衝撃音とカメラ揺れが発生します（コース復帰直後・ワープ時は 1.5 秒間半透明すり抜け）。
+- 通信は Laravel Reverb（WebSocket / `/app/` 経由）。WebSocket が使えない環境でもロビーと結果はポーリングで同期します。
 
-## 外部公開（Cloudflare Tunnel）
-
-ポート開放なしで、Cloudflare で管理している自分のドメインから公開できます。
-
-1. Cloudflare ダッシュボード（Networking → Tunnels）でトンネルを作成し、Docker 用コマンドに含まれるトークンをコピーする。
-2. 同じトンネルに Published application のルートを追加する（例: `touge.example.com`）。サービス URL は `http://web:80`。
-3. `.env` にトークンと公開 URL を書く（`.env` は Git の管理外です。トークンはコミットしないでください）。
-
-   ```bash
-   COMPOSE_PROFILES=tunnel
-   CLOUDFLARE_TUNNEL_TOKEN=<トークン>
-   APP_URL=https://touge.example.com
-   ```
-
-4. 起動する。`COMPOSE_PROFILES=tunnel` により `cloudflared` も一緒に起動します。
-
-   ```bash
-   docker compose up -d --build
-   ```
-
-`--profile dev` や `--profile test` を付けた起動では `cloudflared` は起動しません。
-
-TLS は Cloudflare が終端し、オンライン対戦の WebSocket も同じホスト名の `wss://` で通ります。
+---
 
 ## 操作方法
 
@@ -75,38 +88,41 @@ TLS は Cloudflare が終端し、オンライン対戦の WebSocket も同じ�
 | ステアリング | A / D（← / →） | 左スティック |
 | サイドブレーキ | Space | B / RB |
 | シフト（MT 時） | E / Q | Y / LB |
+| 戦車 砲塔旋回 / 照準器 / 射撃 | マウス / 右クリック / 左クリック | 右スティック / L1 / R1 |
 | カメラ切替 | C | 十字キー↑ |
 | コース復帰 | R | Back |
 | ポーズ | Esc / P | Start |
 
+---
+
 ## 構成
 
-- `frontend/` — React 19 + TypeScript + three.js / React Three Fiber + Rapier 物理（Vite）
-- `backend/` — PHP 8.3 / Laravel 13 API（プレイヤー、走行記録、ランキング、ゴースト、対戦ルーム）+ Laravel Reverb（WebSocket）
-- `docker/` — PHP-FPM と nginx の Dockerfile
+- `frontend/` — Vite 8 + React 19 + TypeScript 7 + Three.js 0.186（`WebGPURenderer` / TSL / WebGL 2 自動フォールバック）+ Rapier 物理 + WebAudio / VVVF 合成
+- `backend/` — PHP 8.3+ / Laravel 13 API（プレイヤー・記録・ランキング・ゴースト・対戦ルーム・Authentik OIDC・LLM 中継・AI 窓口）+ Laravel Reverb
+- `Dockerfile` & `docker/monolith/` — 本番モジュラモノリス統合イメージ（nginx + Vite ビルド + PHP-FPM + Reverb + TTS 取得 + 日次バックアップ）
+- `helm/` — k3s 本番用 Helm チャート＆説明書
+- `.devcontainer/` — Debian 13 DevContainer（GPU パススルー・Blender 5.2・Chrome + Playwright・PostgreSQL）
+- `.github/workflows/` — Release 連動 GHCR イメージ & Helm OCI 自動公開 CI/CD
 - `e2e/` — Playwright E2E テスト
-- `docs/` — 設計（PLAN）、進捗（PROGRESS）、素材台帳（ASSETS）
+- `docs/` — プロジェクト Wiki・設計・素材台帳
 
-## 開発者向けツール（`frontend/` で実行）
+---
+
+## 開発者向けコマンド（`frontend/` で実行）
 
 | コマンド | 内容 |
 |---|---|
-| `npm test` | ユニットテスト（コース形状・ゴーストの圧縮・車両挙動・AI の完走） |
-| `npm run sim` | AI ドライバーで全車種・全難易度をヘッドレス走行させ、タイムと事故を集計 |
-| `npx tsx tools/sim-duel.ts [車:難易度] [車:難易度]` | 当たり判定ありで AI 2 台を同じコースで競わせ、接触回数・最大衝撃・完走を確認（`COURSE=` でコース指定） |
-| `npm run handling` | 加速・制動・旋回・ドリフト保持などの操縦性テスト |
-| `npm run seed:bots` | CPU ドライバーの記録とゴーストを生成（Laravel のシーダーが読み込む） |
+| `npm run typecheck` / `npm test` | TypeScript 型チェック・Vitest 単体テスト |
+| `npm run sim` | AI ドライバーで全車種・全難易度をヘッドレス走行させて計測 |
+| `npx tsx tools/sim-duel.ts [車:難易度] [車:難易度]` | AI 2 台の当たり判定付き対戦検証（`COURSE=` でコース指定） |
+| `npx tsx tools/handling-feel.ts [車種]` | 加速・制動・ドリフト・壁接触の操縦性計測 |
+| `npm run seed:bots` | CPU ライバルの記録とゴーストを再生成 |
 
-デバッグ用 URL パラメータ：`?autodrive=1`（AI が自車を運転）、`?timescale=4`（時間を加速）。
+デバッグ用 URL パラメータ: `?autodrive=1`（AI 自動運転）、`?timescale=4`（時間加速）、`?webgl=1`（WebGL 2 強制）。
 
-## 動作環境・性能について
-
-PC の Chrome / Edge / Firefox の最新版を対象とし、1080p・60fps を目標にしています。
-開発に使ったクラウド VM には GPU がないため、実 GPU でのフレームレートは開発時点では計測できていません。
-重い場合は「設定 → グラフィック品質 / 解像度スケール」を下げてください。
+---
 
 ## ライセンス・クレジット
 
-コース・車両・地形・効果音は本プロジェクトのオリジナル（プロシージャル生成）です。路面・地面・岩・コンクリートの
-写真テクスチャは ambientCG（CC0）、BGM・ライバル肖像・キービジュアル・ロード動画はオーナー様が生成 AI で制作したものです。
-使用フォントやライブラリのライセンスは [docs/ASSETS.md](docs/ASSETS.md) を参照してください。
+コース・車両・3D モデル・地形・効果音は本プロジェクトの自作です。
+路面・地面・岩等の写真テクスチャは ambientCG（CC0）、VVVF 合成は VVVF-Simulator の移植（非商用利用規約準拠）、ライバル音声は Supertonic 3（OpenRAIL-M）、フォントやライブラリの詳細ライセンスは [docs/ASSETS.md](./docs/ASSETS.md) を参照してください。
