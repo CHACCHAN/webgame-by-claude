@@ -963,7 +963,3 @@ function makePlateTexture(id: CarId) {
   return t;
 }
 
-/** Ground offset of the body origin: the visual model has y = 0 at the ground. */
-export function carVisualOffset(rideHeight: number) {
-  return -rideHeight;
-}

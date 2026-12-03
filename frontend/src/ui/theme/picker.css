@@ -42,6 +42,16 @@ span.vp-key { display: none; }
 .vp-tile.on { --edge: var(--line-hot); --fill: rgb(var(--c-ink-2) / 0.9); }
 .vp-thumb { aspect-ratio: 16 / 9; background: rgb(var(--c-ink)); }
 .vp-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* the vehicle highlighted is still being got ready in the 3D garage (`Game.garageLoading`): its tile says so, after a
+   moment (a vehicle that is ready at once shows nothing); transform / opacity only, so it moves while a compile holds
+   the main thread */
+.vp-thumb { position: relative; }
+.vp-loading .vp-tile.on .vp-thumb::before { content: '読み込み中'; position: absolute; inset: 0; display: grid; place-items: center;
+  font-family: var(--font-display); font-stretch: var(--w-cond); font-weight: 700; font-size: var(--fs-s); letter-spacing: 0.12em; color: var(--cyan);
+  background: rgb(var(--c-void) / 0.55); animation: kf-fade var(--t-fast) linear 0.12s both; }
+.vp-loading .vp-tile.on .vp-thumb::after { content: ''; position: absolute; left: 0; bottom: 0; width: 40%; height: 3px; background: rgb(var(--c-cyan) / 0.9);
+  animation: vp-scan 0.9s var(--e-out) 0.12s infinite both; animation-play-state: var(--kf-idle); }
+@keyframes vp-scan { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 /* no picture (yet): the kind's name on a plain tile */
 .vp-thumb-none { width: 100%; height: 100%; display: grid; place-items: center; color: var(--muted); font-weight: 700; letter-spacing: 0.2em;
   background: repeating-linear-gradient(135deg, rgb(var(--c-steel) / 0.1) 0 8px, rgb(var(--c-steel) / 0) 8px 16px); }

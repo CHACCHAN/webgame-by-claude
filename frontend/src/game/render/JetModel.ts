@@ -123,8 +123,6 @@ function likeTheCars(scene: THREE.Object3D) {
   });
 }
 
-export const jetModelReady = (key: string) => templates.has(key);
-
 export interface JetRig {
   /** per frame: nose wheel steering and wheel spin from the sim's stand-ins, engines, the beacon */
   update(anchor: THREE.Object3D, dt: number, live?: { spool: number; afterburner: number } | null): void;

@@ -23,7 +23,7 @@
  * more: a check that the chain agrees with the figures above, not figures to tune by), and they are of the build
  * that was served: `--fresh` after a change of the rain.
  * Needs `vite preview` of a build (`URL`, default http://127.0.0.1:4193/) and Chrome on the GPU:
- *   ~/.local/opt/quality/gpurun.sh URL=… npx tsx tools/rain-mix.ts <outDir>
+ *   URL=… npx tsx tools/rain-mix.ts <outDir>
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

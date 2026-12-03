@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { gameHolder } from '../GameCanvas';
 import { useApp } from '../../store/app';
 import { useMenuInput } from '../useMenuInput';
-import { CAR_SPECS, singleRatio, vehiclesFor, type CarId } from '../../game/vehicle/carSpecs';
+import { CAR_SPECS, gearChoice, vehiclesFor, type CarId } from '../../game/vehicle/carSpecs';
 import { traitsOf } from '../../game/vehicle/kinds';
 import { COURSES, COURSE_ORDER, type CourseId } from '../../game/track/courses';
 import { currentCourseId, useSettings } from '../../store/settings';
@@ -23,7 +23,7 @@ import type { TimeOfDay } from '../../game/render/Environment';
 
 const MAX_PLAYERS = 5;
 
-/** AT / MT: each player's own choice (the course and conditions are the room's); trains and the cockroach have one ratio. */
+/** AT / MT: each player's own choice (the course and conditions are the room's); none with one ratio or in a tank. */
 function GearboxPicker({ carId, disabled }: { carId: CarId; disabled?: boolean }) {
   const autoShift = useSettings((s) => s.autoShift);
   const pick = (auto: boolean) => {
@@ -33,8 +33,9 @@ function GearboxPicker({ carId, disabled }: { carId: CarId; disabled?: boolean }
     useSettings.getState().set({ autoShift: auto });
     if (gameHolder.game) gameHolder.game.autoShift = auto;
   };
-  if (singleRatio(CAR_SPECS[carId])) {
-    return <div className="ol-gearbox-none">{traitsOf(CAR_SPECS[carId]).noun}は変速なし（AT/MT の選択はありません）</div>;
+  if (!gearChoice(CAR_SPECS[carId])) {
+    const spec = CAR_SPECS[carId];
+    return <div className="ol-gearbox-none">{traitsOf(spec).noun}は{spec.tank ? '自動で変速します' : '変速なし'}（AT/MT の選択はありません）</div>;
   }
   return (
     <div className="ol-cars ol-gearbox">

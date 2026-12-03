@@ -85,7 +85,7 @@ npm run dev
 
 4. ブラウザから **`http://<ホストIP>:5174`** を開いてプレイできます。
    - Vite が `/api` → `API_PROXY`（`127.0.0.1:8000`）、`/app` → `REVERB_PROXY`（`127.0.0.1:8080`）へ自動プロキシするため、**公開ポートはこの 1 つだけ**で API・オンライン対戦まで完結します。
-   - 既定のホストポート `5174` は、ホスト上の他コンテナの `:5173` や現行本番の `:8080` との衝突を避けるためのものです。`:5173` が空いていれば `DEV_VITE_PORT=5173` で変更できます。
+   - 既定のホストポート `5174` は、ホスト上の他コンテナの `:5173` との衝突を避けるためのものです。`:5173` が空いていれば `DEV_VITE_PORT=5173` で変更できます。
 
 > **WebGPU の注意点（Secure Context）**:
 > ブラウザ仕様上、`navigator.gpu`（WebGPU）は `https://` または `http://localhost` でのみ有効です。`http://<ホストIP>:5174` の平文 HTTP では自動的に **WebGL 2** へフォールバックして動作します。ホスト IP 経由でも WebGPU を有効にしたい場合は、Chrome の `chrome://flags/#unsafely-treat-insecure-origin-as-secure` に `http://<ホストIP>:5174` を追加するか、VS Code ポートフォワード経由の `http://localhost:5173` を利用してください。

@@ -1,10 +1,10 @@
 // Fixed-viewpoint screenshots of the built game on the host GPU: the same frames every time, to compare the look of
-// two builds (docs/FABLE_PLAN.md Phase A).
+// two builds.
 //   node tools/shots.cjs <label> [outDir]
 // Opens every course × time of day, starts a time attack with the HUD hidden, puts the car at fixed points of the
 // course (start, the tightest hairpin, fractions of the lap, the finish), lets the frame settle and saves a JPEG per
-// point (the game is stepped by hand, so the frame does not depend on the frame rate); then a contact sheet per course (WebP, PIL on the host python) into <outDir>/sheets.
-// Output: <outDir> (default ~/.local/opt/quality/<label>): <course>/<tod>/<nn>-<name>.jpg, sheets/<course>.webp,
+// point (the game is stepped by hand, so the frame does not depend on the frame rate); then a contact sheet per course (WebP; a Python with PIL: PYTHON, else python3 or /usr/bin/python3) into <outDir>/sheets.
+// Output: <outDir> (default <tmp>/touge-shots/<label>): <course>/<tod>/<nn>-<name>.jpg, sheets/<course>.webp,
 // index.json (renderer, backend, viewpoints, page errors).
 // Env: URL (default http://localhost:4173/), CHROME, W / H / DPR (1920×1080 at 1), QUALITY (ultra), CAR (r34),
 // COURSES / TOD (comma lists), CAMERA (chase | near | bumper), WEBGPU=1 (adds the WebGPU launch flags),
@@ -22,7 +22,7 @@ if (!label) {
   console.error('usage: node tools/shots.cjs <label> [outDir]');
   process.exit(1);
 }
-const OUT = process.argv[3] || path.join(os.homedir(), '.local/opt/quality', label);
+const OUT = process.argv[3] || path.join(os.tmpdir(), 'touge-shots', label);
 const URL_ = process.env.URL || 'http://localhost:4173/';
 const W = +(process.env.W || 1920), H = +(process.env.H || 1080), DPR = +(process.env.DPR || 1);
 const QUALITY = process.env.QUALITY || 'ultra';
@@ -191,7 +191,9 @@ for course, runs in by.items():
     sheet.save(os.path.join(out, 'sheets', course + '.webp'), quality=82)
     print('sheet', course, sheet.size)
 `;
-  console.log(execFileSync('python3', ['-c', py, OUT], { encoding: 'utf8' }));
+  // the first Python that has PIL (the devcontainer's python3 on the PATH has none; /usr/bin/python3 has)
+  const python = process.env.PYTHON || ['python3', '/usr/bin/python3'].find((p) => { try { execFileSync(p, ['-c', 'import PIL']); return true; } catch { return false; } }) || 'python3';
+  console.log(execFileSync(python, ['-c', py, OUT], { encoding: 'utf8' }));
   console.log(`saved to ${OUT}`);
 }
 

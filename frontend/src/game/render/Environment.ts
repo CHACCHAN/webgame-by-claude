@@ -518,7 +518,9 @@ function buildCityLights(terrain: TerrainData) {
       for (let i = 0; i < 18; i++) {
         const x = -1500 + r() * 5000, z = coast(x) + 300 + r() * 2500;
         push(x, 4, z, warm, 3.2);
-        push(x + 8, 6, z, red, 2.4, 2);
+        // a side light, steady as ships' navigation lights are: red on the port side, green on the starboard
+        // (from the shore a ship shows one of the two; the red used to blink like a beacon)
+        push(x + 8, 6, z, i % 2 ? red : new THREE.Color('#38e07a'), 2.4);
       }
     }
   }

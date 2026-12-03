@@ -12,7 +12,6 @@
 // COURSE (oboro-downhill; the fighters stand on no road: `COURSE=edwards node tools/thumbs.cjs f15j f15c su47`, on a
 // build that has the course: `VITE_EDWARDS=1 npm run build` until its release),
 // RAW=<dir> (also keeps the full frames as PNG), SOFTWARE=1 (SwiftShader instead of the GPU: slow, for a check only).
-// On the owner's PC the GPU needs the render group: ~/.local/opt/quality/gpurun.sh URL=… node tools/thumbs.cjs
 const { chromium } = require(process.env.PW_MODULE || 'playwright');
 const fs = require('fs');
 const path = require('path');

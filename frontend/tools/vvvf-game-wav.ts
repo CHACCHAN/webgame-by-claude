@@ -32,7 +32,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const { chromium } = require(process.env.PW_MODULE ?? 'playwright-core');
   const browser = await chromium.launch({
     executablePath: process.env.CHROME ?? '/usr/bin/google-chrome',
-    // the host GPU (as tools/perf-gpu.cjs): with software WebGL the title scene starves the main thread, which
+    // the host GPU (as tools/perf-frame.cjs): with software WebGL the title scene starves the main thread, which
     // has to answer every suspend of the offline render
     args: ['--autoplay-policy=no-user-gesture-required', '--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-features=Vulkan'],
   });

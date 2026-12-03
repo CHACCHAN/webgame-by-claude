@@ -101,28 +101,7 @@ kubectl -n touge exec deploy/touge-nocturne -- php /var/www/backend/artisan llm:
 
 ---
 
-## 4. 旧 `docker-compose.yml` 環境からの移行手順
-
-1. **現行本番のダンプ取得（旧ホスト側）**
-   ```bash
-   docker exec touge-nocturne-db-1 pg_dump -U touge -d touge --no-owner --clean --if-exists | gzip > touge-migrate.sql.gz
-   docker exec touge-nocturne-app-1 tar -czf - -C /var/www/backend/storage/app/desk . > desk-migrate.tar.gz
-   ```
-2. **k3s 側へ Helm で初回デプロイ**（先に `touge-nocturne-db` と PVC を立ち上げる）
-3. **アプリを一時停止し、DB と AI 窓口データをリストア**
-   ```bash
-   kubectl -n touge scale deploy/touge-nocturne --replicas=0
-   gzip -dc touge-migrate.sql.gz | kubectl -n touge exec -i sts/touge-nocturne-db -- psql -U touge -d touge -v ON_ERROR_STOP=1 -q
-   kubectl -n touge scale deploy/touge-nocturne --replicas=1
-   kubectl -n touge rollout status deploy/touge-nocturne
-   cat desk-migrate.tar.gz | kubectl -n touge exec -i deploy/touge-nocturne -- tar -xzf - -C /var/www/backend/storage/app/desk
-   ```
-4. **Cloudflare Tunnel の向き先を k3s 側の `cloudflared` / Service へ切替**
-5. **動作確認完了後**、旧 `ubuntu-dev` の `docker compose down` とルート `docker-compose.yml` の廃止を実施
-
----
-
-## 5. 日次バックアップとリストア運用
+## 4. 日次バックアップとリストア運用
 
 ### 手動で即時バックアップを実行する
 
@@ -150,7 +129,7 @@ kubectl -n touge exec deploy/touge-nocturne -- php /var/www/backend/artisan desk
 
 ---
 
-## 6. トラブルシューティング
+## 5. トラブルシューティング
 
 | 症状 | 確認ポイント |
 |---|---|
@@ -161,7 +140,7 @@ kubectl -n touge exec deploy/touge-nocturne -- php /var/www/backend/artisan desk
 
 ---
 
-## 7. 関連ページ
+## 6. 関連ページ
 
 - [システム構成・モジュラモノリス設計](./architecture.md)
 - [リリース手順と CI/CD（GitHub Actions → GHCR）](./release-cicd.md)

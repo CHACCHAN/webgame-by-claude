@@ -10,7 +10,7 @@ import { COURSES } from '../../game/track/courses';
 import { currentCourseId } from '../../store/settings';
 import { fullscreenSupported, toggleFullscreen, useFullscreen } from '../fullscreen';
 import { CONTROL_ROWS, Portrait, TANK_ROWS } from '../screens/Menus';
-import { CAR_SPECS } from '../../game/vehicle/carSpecs';
+import { CAR_SPECS, gearChoice } from '../../game/vehicle/carSpecs';
 import type { Game, HudState } from '../../game/Game';
 import { leaveRoom } from '../../store/online';
 import { SLOT_COLORS } from '../../game/net/RemoteRacers';
@@ -157,6 +157,8 @@ export function Hud() {
   const showFps = useSettings((s) => s.showFps);
   const guideOn = useSettings((s) => s.controlsGuide !== false);
   const autoShift = useSettings((s) => s.autoShift);
+  // the race's vehicle (read at each render, as the guide's rows were)
+  const spec = CAR_SPECS[gameHolder.game?.currentConfig?.carId ?? 'hayate'];
   const refs = {
     root: useRef<HTMLDivElement>(null),
     time: useRef<HTMLDivElement>(null),
@@ -546,9 +548,9 @@ export function Hud() {
       </div>
       {guideOn && (
         <div className="start-guide" ref={refs.guide}>
-          {(CAR_SPECS[gameHolder.game?.currentConfig?.carId ?? 'hayate']?.tank
+          {(spec?.tank
             ? [...TANK_ROWS, ...CONTROL_ROWS.filter(([a]) => ['ステアリング', 'コースに復帰', 'ポーズ'].includes(a))]
-            : CONTROL_ROWS.filter(([a]) => !a.includes('MT時') || !autoShift)
+            : CONTROL_ROWS.filter(([a]) => !a.includes('MT時') || (!autoShift && !!spec && gearChoice(spec)))
           ).map(([action, key, padKey]) => (
             <div key={action}>
               <kbd className="k-key">{key}</kbd>

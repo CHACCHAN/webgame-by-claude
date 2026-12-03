@@ -36,14 +36,20 @@ export interface PaveMarks {
 /** numbers block on the runway (m): its width, its length, and where it begins behind the threshold */
 const NUM_W = 22, NUM_H = 44, NUM_AT = 62;
 
+/** the surface-painted holding position sign in the hold box (m): its box across and along, as `pavementMaterial` paints it */
+const HOLD_W = 12.4, HOLD_L = 6.2, HOLD_FROM = -7.2;
+/** the share of the mask's height the hold sign's strip takes (at the bottom; the designations are above it) */
+const HOLD_V = 0.2;
+
 /**
  * The runway's designations as a mask: left half "04" over "R", right half "22" over "L" (the letter nearer the
- * threshold), drawn as strokes (no font: the page's may not be there yet).
+ * threshold), drawn as strokes (no font: the page's may not be there yet). Below them a strip with the taxiway's
+ * surface-painted holding position sign, "04R-22L" in one line.
  */
 export function runwayNumbers(near: [string, string], far: [string, string]): THREE.Texture {
   const c = document.createElement('canvas');
   c.width = 512;
-  c.height = 512;
+  c.height = 640;
   const g = c.getContext('2d')!;
   g.fillStyle = '#000';
   g.fillRect(0, 0, 512, 512);
@@ -59,6 +65,7 @@ export function runwayNumbers(near: [string, string], far: [string, string]): TH
     '4': [[[2.3, -0.2], [2.3, 5], [0, 1.5], [3.2, 1.5]]],
     R: [[[0, -0.2], [0, 5], [2.3, 5], [3, 4.4], [3, 3.2], [2.3, 2.6], [0, 2.6]], [[1.3, 2.6], [3, -0.2]]],
     L: [[[0, 5.2], [0, 0], [3.2, 0]]],
+    '-': [[[0.3, 2.5], [2.7, 2.5]]],
   };
   const glyph = (ch: string, block: number, x0: number, y0: number, w: number, h: number) => {
     for (const path of GLYPHS[ch] ?? []) {
@@ -76,6 +83,25 @@ export function runwayNumbers(near: [string, string], far: [string, string]): TH
     glyph(num[1], block, 13.4, 24, 5.4, 17);
     glyph(letter, block, 8.3, 2.5, 5.4, 17);
   });
+  // the hold sign, in metres of the box (x across from its left edge, y along from its near edge), 3.6 m characters
+  const kh = 512 / HOLD_W, kv = (640 * HOLD_V) / HOLD_L;
+  g.setTransform(kh, 0, 0, -kv, 0, 640);
+  g.lineWidth = 0.32;
+  const text = `${near[0]}${near[1]}-${far[0]}${far[1]}`;
+  const cw = 1.2, pitch = 1.6, ch = 3.6;
+  const x0 = (HOLD_W - (text.length - 1) * pitch - cw) / 2, y0 = (HOLD_L - ch) / 2;
+  [...text].forEach((chr, k) => {
+    for (const path of GLYPHS[chr] ?? []) {
+      g.beginPath();
+      path.forEach(([px, py], n) => {
+        const X = x0 + k * pitch + (px / 3) * cw, Y = y0 + (py / 5) * ch;
+        if (n) g.lineTo(X, Y);
+        else g.moveTo(X, Y);
+      });
+      g.stroke();
+    }
+  });
+  g.setTransform(1, 0, 0, 1, 0, 0);
   const t = new THREE.CanvasTexture(c);
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -151,14 +177,16 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture): Mesh
     white = F(max(white, group.mul(lengthwise(fromEnd, s0, s0 + 22.9))));
   }
   // the designations, each read from its own end
-  const numNear = (texture(numbers, vec2(lat.add(NUM_W / 2).div(NUM_W).mul(0.5), along.sub(NUM_AT).div(NUM_H))) as unknown as Vec4).r;
-  const numFar = (texture(numbers, vec2(lat.negate().add(NUM_W / 2).div(NUM_W).mul(0.5).add(0.5), float(L).sub(along).sub(NUM_AT).div(NUM_H))) as unknown as Vec4).r;
+  const numNear = (texture(numbers, vec2(lat.add(NUM_W / 2).div(NUM_W).mul(0.5), along.sub(NUM_AT).div(NUM_H).mul(1 - HOLD_V).add(HOLD_V))) as unknown as Vec4).r;
+  const numFar = (texture(numbers, vec2(lat.negate().add(NUM_W / 2).div(NUM_W).mul(0.5).add(0.5), float(L).sub(along).sub(NUM_AT).div(NUM_H).mul(1 - HOLD_V).add(HOLD_V))) as unknown as Vec4).r;
   const inBlock = F(step(p, NUM_W / 2 - 0.2).mul(step(NUM_AT + 0.2, fromEnd)).mul(step(fromEnd, NUM_AT + NUM_H - 0.2)));
   white = F(max(white, mix(numFar, numNear, step(along, L / 2)).mul(inBlock)));
   white = F(white.mul(isRunway));
-  // BAK-12 arresting gear yellow edge discs painted on the runway concrete (a ≈ 460 m & L - 460 m)
+  // BAK-12 arresting gear (a ≈ 460 m & L - 460 m): the cable's marking, yellow discs 10 ft across, 30 ft apart, across the
+  // runway's whole width (FAA AC 150/5340-1)
   const bakDist = F(min(abs(along.sub(460)), abs(along.sub(L - 460))));
-  const bakDisc = F(smoothstep(2.4, 2.1, vec2(bakDist, inside.sub(4.2)).length()).mul(isRunway));
+  const bakLat = F(fract(lat.div(9.144).add(0.5)).sub(0.5).mul(9.144));
+  const bakDisc = F(smoothstep(1.6, 1.45, vec2(bakDist, bakLat).length()).mul(step(1.6, inside)).mul(isRunway));
 
   // ---- the taxiway
   let yellow: Float = bakDisc;
@@ -168,10 +196,12 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture): Mesh
   const h = F(along.sub(marks.hold));
   const solid = F(max(lengthwise(h, 0, 0.3), lengthwise(h, 0.6, 0.9)));
   const dashed = F(max(lengthwise(h, 1.2, 1.5), lengthwise(h, 1.8, 2.1)).mul(step(fract(lat.div(1.8)), 0.5)));
-  const holdBox = F(lengthwise(h, -7.2, -1.0).mul(across(p, -1, 6.2)));
-  const holdBorder = F(holdBox.mul(max(max(lengthwise(h, -7.2, -6.7), lengthwise(h, -1.5, -1.0)), across(p, 5.7, 6.2))));
-  redPaint = F(max(redPaint, holdBox.mul(float(1).sub(holdBorder)).mul(isTaxi)));
-  white = F(max(white, holdBorder.mul(isTaxi)));
+  const holdBox = F(lengthwise(h, HOLD_FROM, HOLD_FROM + HOLD_L).mul(across(p, -1, HOLD_W / 2)));
+  const holdBorder = F(holdBox.mul(max(max(lengthwise(h, HOLD_FROM, HOLD_FROM + 0.5), lengthwise(h, HOLD_FROM + HOLD_L - 0.5, HOLD_FROM + HOLD_L)), across(p, HOLD_W / 2 - 0.5, HOLD_W / 2))));
+  // the runway's designation in white inside the red box, read from the taxiway (the strip under the designations)
+  const holdText = F((texture(numbers, vec2(lat.add(HOLD_W / 2).div(HOLD_W), h.sub(HOLD_FROM).div(HOLD_L).mul(HOLD_V))) as unknown as Vec4).r.mul(holdBox));
+  redPaint = F(max(redPaint, holdBox.mul(float(1).sub(holdBorder)).mul(float(1).sub(holdText)).mul(isTaxi)));
+  white = F(max(white, max(holdBorder, holdText).mul(isTaxi)));
   yellow = F(max(yellow, max(taxiYellow, max(solid, dashed).mul(step(0.9, inside))).mul(isTaxi)));
 
   // ---- the apron

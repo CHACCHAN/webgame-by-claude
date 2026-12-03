@@ -1,7 +1,7 @@
 // Frame cost of the built game on the host GPU, whatever the renderer's backend (WebGPU or WebGL 2): headless Google
 // Chrome running uncapped (no vsync), a rival race driven by the autopilot, and per frame the interval between
 // animation frames (the whole cost: main thread and GPU) and the main-thread time of the frame's callbacks.
-// tools/perf-gpu.cjs splits the GPU time by pass but needs the old WebGLRenderer's timer queries.
+// tools/perf-pass.cjs splits the GPU time by pass (WebGPU).
 //   node tools/perf-frame.cjs [out.json]
 // Env: URL (default http://localhost:4173/; `before@http://…:4174/,after@http://…:4173/` runs every case once per
 // build and round, alternating: the GPU picks its own clock, so only paired runs compare), ROUNDS (2), DURATION (30 s),

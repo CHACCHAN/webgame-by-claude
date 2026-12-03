@@ -3,7 +3,7 @@ import { useApp, type Screen } from '../store/app';
 import { currentCourseId, useSettings } from '../store/settings';
 import { dismissRoomNotice, useOnline } from '../store/online';
 import { COURSES } from '../game/track/courses';
-import { CAR_SPECS } from '../game/vehicle/carSpecs';
+import { CAR_SPECS, gearChoice } from '../game/vehicle/carSpecs';
 import { fullscreenSupported, toggleFullscreen, useFullscreen } from './fullscreen';
 import { Notice, PadKey } from './kit';
 import { dismissNotice, useAccount } from '../store/account';
@@ -56,7 +56,7 @@ function useTrail(): Crumb[] {
     { screen: 'conditions', en: 'CONDITIONS', name: '時間帯・天候', chosen: TOD_JP[tod] },
     ...(mode === 'ghost' ? [{ screen: 'leaderboard' as Screen, en: 'GHOST', name: 'ゴースト', chosen: ghostChoice?.label ?? '' }] : []),
     { screen: 'garage', en: 'MACHINE', name: '車両', chosen: CAR_SPECS[carId].name },
-    { screen: 'transmission', en: 'GEARBOX', name: '変速', chosen: autoShift ? 'AT' : 'MT' },
+    ...(gearChoice(CAR_SPECS[carId]) ? [{ screen: 'transmission' as Screen, en: 'GEARBOX', name: '変速', chosen: autoShift ? 'AT' : 'MT' }] : []),
     ...(mode === 'rival' ? [{ screen: 'rivals' as Screen, en: 'RIVAL', name: 'ライバル', chosen: '' }] : []),
   ];
   const at = steps.findIndex((s) => s.screen === flowScreen);

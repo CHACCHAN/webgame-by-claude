@@ -15,7 +15,7 @@ import * as THREE from 'three';
  */
 
 /** the types that stand on the apron: the order is each one's slot in the shared atlas */
-export const PARKED_TYPES = ['f15c', 'f15j', 'su47'] as const;
+export const PARKED_TYPES = ['f15c'] as const;
 /** the baked file, in public/models/jets/ */
 export const PARKED_FILE = 'parked.glb';
 

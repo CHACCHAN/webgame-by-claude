@@ -4,15 +4,24 @@
 # course it has covered; the course select's grains follow it), and writes the film's stamp into
 # src/ui/screens/courseFilms.json (the page fetches the three files with it: fixed names are cached for a day).
 #   tools/course-clip-encode.sh <frames dir of the course> <course id> [crf=34] [width=1280] [height=720]
-# ffmpeg runs in a container (FFMPEG_IMAGE, default touge-tools-ffmpeg:latest: any image with ffmpeg + libx264);
-# the still and the track need Python with PIL.
+# ffmpeg (with libx264) is the devcontainer's own; FFMPEG_IMAGE=<image> runs it in a container instead. The still and
+# the track need Python with PIL (PYTHON, else the first of python3 / /usr/bin/python3 that has it).
 set -e
 RAW=$(realpath "$1"); ID=$2; CRF=${3:-34}; W=${4:-1280}; H=${5:-720}
 OUT=$(realpath "$(dirname "$0")/../public/video/courses")
 mkdir -p "$OUT"
-docker run --rm -u "$(id -u):$(id -g)" -v "$RAW":/in:ro -v "$OUT":/out "${FFMPEG_IMAGE:-touge-tools-ffmpeg:latest}" ffmpeg -hide_banner -loglevel error -y \
-  -framerate 30 -i /in/f%05d.jpg -vf "scale=$W:$H:flags=lanczos" -c:v libx264 -preset slower -crf "$CRF" -pix_fmt yuv420p -g 45 -movflags +faststart -an "/out/$ID.mp4"
-python3 - "$RAW" "$OUT" "$ID" <<'PY'
+# encode <frames dir> <films dir>: the arguments as ffmpeg sees them (the container's /in and /out, or the real dirs)
+encode() { echo -hide_banner -loglevel error -y -framerate 30 -i "$1/f%05d.jpg" -vf "scale=$W:$H:flags=lanczos" -c:v libx264 \
+  -preset slower -crf "$CRF" -pix_fmt yuv420p -g 45 -movflags +faststart -an "$2/$ID.mp4"; }
+if [ -z "$FFMPEG_IMAGE" ] && command -v ffmpeg > /dev/null; then
+  # shellcheck disable=SC2046
+  ffmpeg $(encode "$RAW" "$OUT")
+else
+  # shellcheck disable=SC2046
+  docker run --rm -u "$(id -u):$(id -g)" -v "$RAW":/in:ro -v "$OUT":/out "${FFMPEG_IMAGE:-touge-tools-ffmpeg:latest}" ffmpeg $(encode /in /out)
+fi
+PY=${PYTHON:-$(for p in python3 /usr/bin/python3; do "$p" -c 'import PIL' 2> /dev/null && echo "$p" && break; done)}
+"$PY" - "$RAW" "$OUT" "$ID" <<'PY'
 import json, sys
 from PIL import Image
 raw, out, cid = sys.argv[1:4]
@@ -27,7 +36,7 @@ Image.open(f'{raw}/f00000.jpg').resize((960, 540), Image.LANCZOS).save(f'{out}/{
 print(cid, 'pictures', len(tr), '=', round(len(tr) / t['fps'], 1), 's')
 PY
 # the film's stamp: the page asks for the three files with it, so a film recorded again is not served from a cache
-python3 - "$OUT" "$ID" "$(dirname "$0")/../src/ui/screens/courseFilms.json" <<'PY'
+"$PY" - "$OUT" "$ID" "$(dirname "$0")/../src/ui/screens/courseFilms.json" <<'PY'
 import hashlib, json, os, sys
 out, cid, path = sys.argv[1:4]
 films = json.load(open(path)) if os.path.exists(path) else {}

@@ -18,8 +18,6 @@ export interface Grade {
   highlights: THREE.ColorRepresentation;
 }
 
-export const NO_GRADE: Grade = { contrast: 1, saturation: 1, shadows: '#000000', highlights: '#000000' };
-
 const contrast = uniform(1), saturation = uniform(1);
 const shadows = uniform(new THREE.Color(0, 0, 0)), highlights = uniform(new THREE.Color(0, 0, 0));
 

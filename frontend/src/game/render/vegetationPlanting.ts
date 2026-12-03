@@ -62,8 +62,8 @@ export const TREE_SETS: Record<CourseStyle, string[]> = {
 
 /** bushes and rocks beside the road (`buildClutter`), by the course's style */
 export const COVER_SETS: Record<CourseStyle, string[]> = { touge: ['yabu', 'sasa', 'iwa'], autobahn: ['yabu'], airbase: [] };
-/** what grows on the ground near the road */
-export const UNDER_SETS: Record<CourseStyle, string[]> = { touge: ['kusa', 'susuki', 'shida', 'sasa'], autobahn: ['kusa', 'susuki'], airbase: [] };
+/** what grows on the ground near the road (ススキ is East Asian: not on a German verge, 12-03) */
+export const UNDER_SETS: Record<CourseStyle, string[]> = { touge: ['kusa', 'susuki', 'shida', 'sasa'], autobahn: ['kusa'], airbase: [] };
 
 /** the model files a course of this style needs (`undergrowth`: the quality has any) */
 export function vegetationFiles(style: CourseStyle, undergrowth = true) {
@@ -632,11 +632,11 @@ export function plantCover(
         // the verge: grass, and tall grass in patches and right behind the rail
         at(14, 0, 5, 1, (g, d) => {
           const tall = g.steep < 0.6 && noise2(g.x / 23 + 40, g.z / 23) > (d < 1.2 ? 0.0 : 0.35);
-          return tall && r() < 0.55 ? 'susuki' : 'kusa';
+          return tall && r() < 0.55 && touge ? 'susuki' : 'kusa';
         });
         // further in: thinner, with ferns and bamboo grass where the forest begins
         at(7, 5, 17, 1.3, (g) => {
-          if (!touge) return noise2(g.x / 30, g.z / 30 + 9) > 0.1 ? 'kusa' : r() < 0.2 ? 'susuki' : null;
+          if (!touge) return noise2(g.x / 30, g.z / 30 + 9) > 0.1 ? 'kusa' : null;
           const k = r();
           const thicket = noise2(g.x / 55 + 3, g.z / 55 - 8) > 0.15;
           return thicket && k < 0.5 ? 'sasa' : k < 0.45 ? 'kusa' : k < 0.85 ? 'shida' : 'sasa';

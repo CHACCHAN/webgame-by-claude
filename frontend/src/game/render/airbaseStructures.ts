@@ -7,15 +7,21 @@ import type { ShadeCaster } from './farShade';
 import { LED, SODIUM, type Lamp, type SceneryQuality } from './TrackScenery';
 
 /**
- * Rich architectural landmarks, flight-test infrastructure, GSE, airfield signage and Mojave desert props for
- * Edwards AFB (`render/airbaseScenery.ts`). Every static piece is merged into a small fixed set of vertex-coloured
- * or atlas-textured meshes so draw calls stay tiny on both WebGPU and WebGL 2.
+ * The buildings, flight-line equipment, airfield signs and lights and the desert's scrub of Edwards AFB
+ * (`render/airbaseScenery.ts`). Every static piece is merged into a small fixed set of vertex-coloured or
+ * atlas-textured meshes so draw calls stay tiny on both WebGPU and WebGL 2.
  *
- * All placements respect strict lateral safety margins outside the driving corridors:
+ * Placements, outside the driving corridors:
  * - Apron: hangars behind `b1 + 8`, parked GSE / sunshades in the parked-jet bay (`b >= lane + 58`, clear of `gridWidth = 80`)
  * - Taxiways: signs / lights at `|lat| >= 14.5 m` (paved half-width 11.5 m), facilities >= 65 m clear
- * - Runway 04R/22L: distance-remaining boards / PAPI / lights at `|lat| >= 53 m` (paved half-width 45.72 m), huts >= 62 m
- * - Lakebed Runway 36: marker cones at `|lat| = 51 m`, finish timing towers & command trailers at `|lat| >= 64 m`
+ * - Runway 04R/22L: distance remaining signs 18 m and PAPI 15 m from the edge (FAA), arresting gear huts at 19 m
+ * - Lakebed Runway 36: the finish's four floodlight masts only (the game's marker), at `|lat| = HALF + 14`
+ *
+ * Realism first (owner 12-03): nothing but frangible aids within 305 m of the runway's centre line (UFC 3-260-01), no
+ * showpieces or event props. Taken out that day: the solar farm, boulders and Joshua trees inside the clear area, the
+ * jersey barriers walling the ramp off, the tower's name banner and the rotating radar on its roof, a pole line without
+ * wires, the segmented circles (fields without a tower), parked trucks' flashing lights; before that the blast
+ * deflectors, hush house, radomes, relay tower, the shuttle gantry, the lakebed's cones and the finish's timing towers.
  */
 
 export interface AirbaseLight {
@@ -74,8 +80,8 @@ function colored(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation): T
  * - Rows 0–3 (16 cells): Runway Distance Remaining signs `14` down to `1` + `04R` + `22L`
  * - Row 4: Mandatory hold-short (`04R-22L`), Taxiway (`A`, `B`, `C`)
  * - Row 5: Hangar numbers (`1200`, `1400`, `1600`, `1800`)
- * - Row 6: Hangar numbers (`1820`, `1870`), `EDWARDS AFB · 412TH TEST WING`, `NASA ARMSTRONG`
- * - Row 7: `FLIGHT TEST CENTER`, `ARFF STATION 1`, `CAUTION JET BLAST`, `ROGERS DRY LAKE`
+ * - Row 6: Hangar numbers (`1820`, `1870`)
+ * - Row 7: `ARFF STATION 1`, `CAUTION JET BLAST`, `CONTROL`
  */
 const ATLAS_COLS = 4, ATLAS_ROWS = 8;
 type SignCell = [number, number];
@@ -130,28 +136,20 @@ function buildSignAtlas(): { map: THREE.CanvasTexture; emissive: THREE.CanvasTex
     const num = String(14 - i);
     cell(i % 4, Math.floor(i / 4), '#111316', '#f4f6f8', num, { font: '800 84px "Saira", sans-serif', border: '#2e3238', glow: 0.9 });
   }
-  cell(2, 3, '#b81d18', '#ffffff', '04R', { font: '800 72px "Saira", sans-serif', border: '#ffffff', glow: 0.85 });
-  cell(3, 3, '#b81d18', '#ffffff', '22L', { font: '800 72px "Saira", sans-serif', border: '#ffffff', glow: 0.85 });
 
   // Row 4: Mandatory hold-short & taxiway guidance signs (FAA backlit)
   cell(0, 4, '#b81d18', '#ffffff', '04R-22L', { font: '800 54px "Saira", sans-serif', border: '#ffffff', glow: 0.92 });
   cell(1, 4, '#141619', '#f2b818', 'A', { font: '800 84px "Saira", sans-serif', border: '#f2b818', glow: 0.88 });
-  cell(2, 4, '#e5a910', '#121417', '← A  04R →', { font: '800 40px "Saira", sans-serif', border: '#121417', glow: 0.88 });
+  // a direction sign: each destination with its own arrow, and on the side its arrow points to
+  cell(2, 4, '#e5a910', '#121417', '← A    04R →', { font: '800 40px "Saira", sans-serif', border: '#121417', glow: 0.88 });
   cell(3, 4, '#e5a910', '#121417', 'RAMP ↑', { font: '800 48px "Saira", sans-serif', border: '#121417', glow: 0.85 });
 
-  // Rows 5..6: Hangar boards & Edwards / NASA banners
+  // Rows 5..6: Hangar boards
   const hangars = ['1200', '1400', '1600', '1800', '1820', '1870'];
   hangars.forEach((n, idx) => {
-    cell(idx % 4, 5 + Math.floor(idx / 4), '#223147', '#f0f3f7', n, { font: '800 68px "Saira", sans-serif', border: '#d9a42a', glow: 0.25, sub: 'FLIGHT TEST' });
+    cell(idx % 4, 5 + Math.floor(idx / 4), '#223147', '#f0f3f7', n, { font: '800 68px "Saira", sans-serif', border: '#d9a42a', glow: 0.25 });
   });
-  cell(2, 6, '#1a2a42', '#f2f5f9', 'EDWARDS AFB', { font: '800 34px "Saira", sans-serif', border: '#d8a42b', glow: 0.45, sub: '412TH TEST WING' });
-  cell(3, 6, '#103b7a', '#ffffff', 'NASA', { font: '900 56px "Saira", sans-serif', border: '#d92929', glow: 0.35, sub: 'ARMSTRONG FRC' });
-
-  // Row 7: Facilities & finish banners
-  cell(0, 7, '#1d2229', '#f2f4f8', 'FINISH', { font: '800 56px "Saira", sans-serif', border: '#e5a910', glow: 0.92, sub: 'ROGERS DRY LAKE' });
   cell(1, 7, '#8f1b16', '#ffffff', 'FIRE · ARFF', { font: '800 40px "Saira", sans-serif', border: '#f2c12e', glow: 0.45, sub: 'STATION 1' });
-  cell(2, 7, '#d99a14', '#141618', 'JET BLAST', { font: '800 44px "Saira", sans-serif', border: '#141618', glow: 0.25, sub: 'KEEP CLEAR' });
-  cell(3, 7, '#1e2736', '#e8eef5', 'CONTROL', { font: '800 44px "Saira", sans-serif', border: '#6ea8dc', glow: 0.4, sub: 'EDWARDS TOWER' });
 
   const mk = (canvas: HTMLCanvasElement, srgb: boolean) => {
     const t = new THREE.CanvasTexture(canvas);
@@ -181,7 +179,7 @@ function signQuad(w: number, h: number, [col, row]: SignCell, facing: '+x' | '-x
 }
 
 export function buildAirbaseStructures(env: StructureEnv): StructureResult {
-  const { track, quality, place, ground, heading, lane, iRunway, iLake, strips, fin, finDir, lamps, lights, roofLamps, mastLamps, casters } = env;
+  const { track, quality, place, ground, heading, lane, iRunway, strips, fin, finDir, lamps, lights, roofLamps, mastLamps, casters } = env;
   const group = new THREE.Group();
   group.name = 'airbase-structures';
   const fld = EDWARDS_FIELD, route = EDWARDS_ROUTE, f = edwardsFrame();
@@ -358,14 +356,9 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
       put(metal, new THREE.BoxGeometry(4.2, 2.2, 3.8), '#8a8f96', a + hz, hangarB + 16, HH + 7.2);
     }
 
-    // Crisp Hangar Number Fascia Sign (`1200` .. `1870`) on steel backing board + `EDWARDS AFB · 412TH TEST WING` on center hangars!
+    // Hangar number fascia sign (`1200` .. `1870`) on a steel backing board
     put(metal, new THREE.BoxGeometry(0.45, 5.4, 12.0), '#1d2634', a, hangarB - HD / 2 - 0.65, HH + 2.6);
     putSign(11.5, 5.0, hangarCells[k], '-x', a, hangarB - HD / 2 - 0.92, HH + 2.6);
-    if (k === 2 || k === 3) {
-      put(metal, new THREE.BoxGeometry(0.35, 3.4, 24.4), '#172233', a, hangarB - HD / 2 - 0.55, HH - 1.5);
-      putSign(24, 3.2, [2, 6], '-x', a, hangarB - HD / 2 - 0.78, HH - 1.5);
-    }
-
     casters.push({ x: place(a, hangarB).x, z: place(a, hangarB).z, r: HW / 2, top: place(a, hangarB).y + HH + 9 });
     for (const s of [-1, 1]) roofLamps.push(at(a + (s * HW) / 2, hangarB - HD / 2, HH + 2.2));
   }
@@ -388,8 +381,6 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   }
   // External glazed stairwell elevator shaft on the back/side
   put(glass, new THREE.BoxGeometry(2.8, TOWER - 4, 3.2), '#8ad4c0', towerA + 5.2, towerB + 1.5, (TOWER - 4) / 2);
-  // Tower identification banner
-  putSign(8.2, 3.6, [3, 7], '-x', towerA, towerB - 4.45, TOWER - 6.5);
   // Sub-cab equipment gallery & cantilevered observation catwalk with steel handrail ring
   put(solid, new THREE.CylinderGeometry(8.8, 6.8, 3.8, 8), '#6b7078', towerA, towerB, TOWER - 1.5);
   put(metal, new THREE.CylinderGeometry(10.2, 10.0, 0.55, 8), '#464b54', towerA, towerB, TOWER + 0.5);
@@ -408,31 +399,6 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   put(solid, new THREE.SphereGeometry(2.1, 14, 10), '#ebedf0', towerA - 2.6, towerB + 2.2, TOWER + 10.2);
   put(metal, new THREE.CylinderGeometry(0.14, 0.24, 9.5, 8), '#c5cad0', towerA + 2.8, towerB, TOWER + 14.0);
   put(metal, new THREE.BoxGeometry(3.2, 0.14, 0.14), '#c5cad0', towerA + 2.8, towerB, TOWER + 16.5);
-  // Animated rotating ASR-9 surveillance radar dish on top of the control tower!
-  const radarNodes: THREE.Object3D[] = [];
-  const makeRadar = (a: number, b: number, up: number, scale = 1.0) => {
-    const pivot = new THREE.Group();
-    pivot.position.copy(place(a, b, up));
-    const ped = new THREE.Mesh(colored(new THREE.CylinderGeometry(0.35 * scale, 0.5 * scale, 1.6 * scale, 8), '#7a8088'), undefined);
-    ped.position.y = 0.8 * scale;
-    const dish = new THREE.Mesh(
-      colored(new THREE.BoxGeometry(4.8 * scale, 1.55 * scale, 0.45 * scale), '#e6e8ec'),
-      undefined,
-    );
-    dish.position.y = 2.0 * scale;
-    const stripe = new THREE.Mesh(
-      colored(new THREE.BoxGeometry(4.86 * scale, 0.32 * scale, 0.48 * scale), '#c93026'),
-      undefined,
-    );
-    stripe.position.y = 2.0 * scale;
-    const feed = new THREE.Mesh(colored(new THREE.BoxGeometry(0.35 * scale, 0.35 * scale, 1.4 * scale), '#3a3f46'), undefined);
-    feed.position.set(0, 2.0 * scale, 0.85 * scale);
-    pivot.add(ped, dish, stripe, feed);
-    radarNodes.push(pivot);
-    return pivot;
-  };
-  const towerRadar = makeRadar(towerA, towerB, TOWER + 9.5, 1.15);
-
   casters.push({ x: place(towerA, towerB).x, z: place(towerA, towerB).z, r: 9, top: place(towerA, towerB).y + TOWER + 10 });
   mastLamps.push(at(towerA + 2.8, towerB, TOWER + 18.8));
   // Military airport beacon: double white flash + green flash
@@ -444,18 +410,11 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   // 3. FLIGHT-LINE SUNSHADES, JET BLAST DEFLECTORS & GROUND SUPPORT EQUIPMENT (GSE)
   // ============================================================================================
   // Parked jets stand at a = apron.a0 + 33 + k * 66 (k = 0..9 except 4), b = lane + 78.
-  // Place open-bay steel fighter sunshades over 3 of the spots + GSE clusters + blast deflectors safely behind/beside!
+  // Open-bay steel fighter sunshades over 3 of the spots + GSE beside the jets
   for (let k = 0; k < 10; k++) {
     if (k === 4) continue;
     const ja = fld.apron.a0 + 33 + k * 66;
     const jb = lane + 78;
-    // Steel Jet Blast Deflector (angled louvered shield) behind each parked jet!
-    put(metal, new THREE.BoxGeometry(0.45, 3.6, 15.0).rotateZ(0.42), '#525861', ja, jb + 17.5, 1.55);
-    put(solid, new THREE.BoxGeometry(0.55, 0.45, 15.0).rotateZ(0.42), '#d99a14', ja, jb + 17.1, 2.95);
-    for (const dz of [-5.5, 0, 5.5]) {
-      put(metal, new THREE.BoxGeometry(2.6, 0.22, 0.25).rotateZ(-0.55), '#3c4048', ja + dz, jb + 18.6, 1.35);
-    }
-
     // Fighter Sunshade Canopy over spots 0, 1, 2 (iconic Mojave desert flight-line fighter shelters!)
     if (k <= 2) {
       const sw = 24, sd = 26, sh = 8.4;
@@ -496,11 +455,6 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     put(solid, new THREE.CylinderGeometry(1.38, 1.38, 1.2, 14).rotateX(Math.PI / 2), '#d62822', fa, fb + 1.8, 2.1, fyaw);
     put(solid, new THREE.BoxGeometry(2.6, 0.9, 10.5), '#2d3138', fa, fb + 1.2, 0.65, fyaw);
   }
-  // Flightline perimeter concrete Jersey barriers & steel security fence posts along the apron's outer runway-facing edge
-  for (let a = fld.apron.a0 + 180; a < fld.apron.a1 - 15; a += 18) {
-    put(solid, new THREE.BoxGeometry(0.65, 1.05, 8.5), '#a29e96', a, fld.apron.b0 - 8, 0.52);
-    put(solid, new THREE.BoxGeometry(0.7, 0.22, 2.2), '#d99a14', a, fld.apron.b0 - 8, 0.98);
-  }
   // USAF Flagpole plaza & Checkered Follow-Me Truck beside the Base Operations / Control Tower entry
   const fpA = fld.apron.a0 + 395, fpB = fld.apron.b1 + 1;
   put(metal, new THREE.CylinderGeometry(0.12, 0.22, 22, 8), '#dcdfe4', fpA, fpB, 11);
@@ -509,7 +463,6 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   put(solid, new THREE.BoxGeometry(0.14, 0.45, 4.4), '#eef0f4', fpA + 2.2, fpB, 19.8);
   put(solid, new THREE.BoxGeometry(5.2, 1.9, 2.3), '#e6a814', fld.apron.a0 + 365, lane + 62, 1.15, 0.4);
   put(glass, new THREE.BoxGeometry(2.6, 0.85, 2.1), '#1f2e38', fld.apron.a0 + 365, lane + 62, 2.25, 0.4);
-  lights.push({ ...place(fld.apron.a0 + 365, lane + 62, 2.9), color: AMBER, size: 2.0, anim: 2.1 });
 
   // ============================================================================================
   // 4. SUPPORT CAMPUS, FUEL FARM, ARFF FIRE STATION & SOLAR POWER ARRAY
@@ -547,7 +500,6 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     put(solid, new THREE.BoxGeometry(9.8, 3.1, 3.2), '#c4df22', arffA + offset, arffB - 24, 1.9);
     put(glass, new THREE.BoxGeometry(1.6, 1.3, 2.8), '#1c2832', arffA + offset, arffB - 28.4, 2.5);
     put(solid, new THREE.BoxGeometry(9.2, 0.85, 3.0), '#24272d', arffA + offset, arffB - 24, 0.55);
-    lights.push({ ...place(arffA + offset, arffB - 27, 3.7), color: RED, size: 2.2, anim: 2.0 + (offset > 0 ? 0.5 : 0) });
   }
   casters.push({ x: place(arffA, arffB).x, z: place(arffA, arffB).z, r: 24, top: place(arffA, arffB).y + 17 });
 
@@ -567,35 +519,23 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   put(solid, new THREE.BoxGeometry(9, 4.2, 12), '#8d887e', fuelA, fuelB - 38, 2.1);
   casters.push({ x: place(fuelA, fuelB).x, z: place(fuelA, fuelB).z, r: 36, top: place(fuelA, fuelB).y + 15 });
 
-  // Edwards AFB Desert Solar PV Power Farm (tilted dark-blue photovoltaic arrays glinting in the desert!)
-  const solarA = 1650, solarB = -230;
-  for (let row = 0; row < 5; row++) {
-    for (let col = 0; col < 6; col++) {
-      const sa = solarA + col * 38;
-      const sb = solarB - row * 24;
-      put(metal, new THREE.BoxGeometry(11.0, 0.25, 32.0).rotateZ(-0.34), '#172d54', sa, sb, 2.6);
-      for (const dz of [-11, 0, 11]) {
-        put(metal, new THREE.BoxGeometry(0.35, 2.4, 0.35), '#8a9099', sa + dz, sb, 1.2);
-      }
-    }
-  }
-
   // ============================================================================================
-  // 5. RUNWAY 04R/22L PRECISION LANDMARKS (Distance Signs 14..1, PAPI, BAK-12, RSU, Hush House, Stealth Hangar, Radomes)
+  // 5. RUNWAY 04R/22L PRECISION LANDMARKS (Distance Signs 14..1, PAPI, BAK-12, RSU, ALS, ILS)
   // ============================================================================================
-  // 5a. Illuminated Runway Distance Remaining Signs (14 down to 1, every 1,000 ft = 304.8 m, BOTH sides at b = ±53.5 m!)
+  // 5a. Runway distance remaining signs every 1,000 ft (304.8 m) on both sides, 18 m from the pavement's edge (FAA AC
+  // 150/5340-18: 50–75 ft), on frangible legs. The face towards 04R's traffic counts down 14…1, the back counts for 22L.
   for (let i = 0; i < 14; i++) {
     const a = (i + 1) * 304.8;
     if (a > L - 250) continue;
-    const cell: SignCell = [i % 4, Math.floor(i / 4)];
+    const front: SignCell = [i % 4, Math.floor(i / 4)];
+    const back: SignCell = [(13 - i) % 4, Math.floor((13 - i) / 4)];
     for (const s of [-1, 1]) {
-      const b = s * (HALF + 8.5);
-      // Bold high-visibility black backlit aluminum cabinet + steel breakaway posts
-      put(metal, new THREE.BoxGeometry(3.6, 3.0, 0.42), '#15181d', a, b, 2.1);
-      put(metal, new THREE.BoxGeometry(0.18, 0.9, 0.18), '#8b9098', a, b - 1.1, 0.45);
-      put(metal, new THREE.BoxGeometry(0.18, 0.9, 0.18), '#8b9098', a, b + 1.1, 0.45);
-      putSign(3.35, 2.75, cell, '-z', a - 0.24, b, 2.1);
-      putSign(3.35, 2.75, cell, '+z', a + 0.24, b, 2.1);
+      const b = s * (HALF + 18);
+      put(metal, new THREE.BoxGeometry(2.2, 1.8, 0.36), '#15181d', a, b, 1.35);
+      put(metal, new THREE.BoxGeometry(0.14, 0.5, 0.14), '#8b9098', a, b - 0.8, 0.25);
+      put(metal, new THREE.BoxGeometry(0.14, 0.5, 0.14), '#8b9098', a, b + 0.8, 0.25);
+      putSign(2.0, 1.64, front, '-z', a - 0.2, b, 1.35);
+      putSign(2.0, 1.64, back, '+z', a + 0.2, b, 1.35);
     }
   }
 
@@ -618,66 +558,15 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   put(solid, new THREE.BoxGeometry(14, 3.6, 1.2), '#8c8880', rsuA + 42, rsuB + 12, 1.8);
   put(solid, new THREE.BoxGeometry(9.2, 3.0, 3.1), '#c4df22', rsuA + 24, rsuB - 14, 1.85, -0.3);
   put(glass, new THREE.BoxGeometry(1.5, 1.2, 2.6), '#1d2b35', rsuA + 28, rsuB - 15.2, 2.4, -0.3);
-  lights.push({ ...place(rsuA + 24, rsuB - 14, 3.6), color: RED, size: 2.4, anim: 2.2 });
   addLatticeMast(rsuA - 18, rsuB + 8, 11.5, LED, iRunway - 80, false);
 
-  // 5a-3. High-Speed Military Flight Test Complexes lining BOTH sides of the 4.6 km Runway 04R!
-  // (1) Jet Engine Hush House / Acoustic Test Cell Facility (a = 960 m, south-east b = -135 m)
-  const hhA = 960, hhB = -135;
-  put(solid, new THREE.BoxGeometry(36, 11, 52), '#7f7b72', hhA, hhB, 5.5);
-  put(metal, new THREE.BoxGeometry(37, 1.6, 53), '#2b3c54', hhA, hhB, 11.2);
-  // Twin giant angled acoustic jet-exhaust silencer stacks with red/white warning collars!
-  for (const dz of [-12, 12]) {
-    put(metal, new THREE.CylinderGeometry(3.2, 4.0, 18, 12), '#5c626c', hhA + dz, hhB - 24, 9.0);
-    put(solid, new THREE.CylinderGeometry(3.35, 3.45, 2.4, 12), '#d23226', hhA + dz, hhB - 24, 15.2);
-    put(solid, new THREE.CylinderGeometry(3.35, 3.45, 2.2, 12), '#eef0f4', hhA + dz, hhB - 24, 12.8);
-    roofLamps.push(at(hhA + dz, hhB - 24, 18.4));
-  }
-  put(lit, new THREE.BoxGeometry(0.4, 2.0, 32), '#ffe0a8', hhA, hhB + 18.2, 6.2);
-  casters.push({ x: place(hhA, hhB).x, z: place(hhA, hhB).z, r: 28, top: place(hhA, hhB).y + 18 });
-
-  // (2) Birk Flight Test / Modern Stealth Test Hangar Complex (a = 1880 m, north-west b = +155 m)
-  const bhA = 1880, bhB = 155;
-  put(solid, new THREE.BoxGeometry(54, 18, 86), '#525760', bhA, bhB, 9.0);
-  put(metal, new THREE.BoxGeometry(58, 2.4, 90), '#2d333c', bhA, bhB, 18.8);
-  put(metal, new THREE.BoxGeometry(0.8, 14, 66), '#343942', bhA, bhB - 27.3, 7.0);
-  put(lit, new THREE.BoxGeometry(0.4, 2.0, 62), '#dceeff', bhA, bhB - 27.6, 15.4);
-  putSign(18, 4.0, [2, 6], '-x', bhA, bhB - 27.9, 17.8);
-  addLatticeMast(bhA - 42, bhB - 36, 13.0, LED, iRunway + 1840, false);
-  addLatticeMast(bhA + 42, bhB - 36, 13.0, LED, iRunway + 1920, false);
-  roofLamps.push(at(bhA - 38, bhB, 20.5));
-  roofLamps.push(at(bhA + 38, bhB, 20.5));
-  casters.push({ x: place(bhA, bhB).x, z: place(bhA, bhB).z, r: 44, top: place(bhA, bhB).y + 20 });
-
-  // (3) Microwave Telemetry Relay Lattice Tower beside the mid-runway Radome & Tracking Dish complex (a = 2590, b = -148)
-  const mtA = 2590, mtB = -148, mtH = 34;
-  for (const dx of [-1.8, 1.8]) {
-    for (const dz of [-1.8, 1.8]) {
-      put(metal, new THREE.BoxGeometry(0.32, mtH, 0.32), '#d03428', mtA + dz, mtB + dx, mtH / 2);
-    }
-  }
-  for (let y = 5; y <= mtH; y += 5.5) {
-    put(metal, new THREE.BoxGeometry(3.8, 0.35, 3.8), y % 11 < 5 ? '#eef0f4' : '#d03428', mtA, mtB, y);
-  }
-  // Dual white microwave horn drums atop the relay tower
-  put(metal, new THREE.CylinderGeometry(1.5, 1.5, 1.0, 12).rotateZ(Math.PI / 2), '#eceff2', mtA, mtB + 2.4, mtH - 4.0);
-  put(metal, new THREE.CylinderGeometry(1.2, 1.2, 0.9, 12).rotateX(Math.PI / 2), '#eceff2', mtA + 2.4, mtB, mtH - 8.0);
-  mastLamps.push(at(mtA, mtB, mtH + 0.8));
-
-  // (4) Taxiway Western Utility Power Pole Line marching beside the desert boundary (gives crisp speed & depth cues!)
-  for (let a = 120; a < fld.apron.a0 - 40; a += 110) {
-    const pb = fld.taxiway + 72;
-    put(solid, new THREE.CylinderGeometry(0.18, 0.26, 11.5, 6), '#6b553f', a, pb, 5.75);
-    put(solid, new THREE.BoxGeometry(4.2, 0.22, 0.24), '#6b553f', a, pb, 10.6);
-  }
-
-  // 5b. 4-Unit PAPI (Precision Approach Path Indicator) beside 04R Aiming Point (a = 325 m, left side b = +56..+72 m)
+  // 5b. 4-unit PAPI beside 04R's aiming point, on the left: the inner unit 15 m from the edge, 9 m apart. Seen from
+  // a vehicle on the runway (far below the glide path) all four show red.
   for (let k = 0; k < 4; k++) {
-    const pb = HALF + 11 + k * 4.6;
+    const pb = HALF + 15 + k * 9;
     put(metal, new THREE.BoxGeometry(1.4, 0.55, 0.9), '#d49a16', 325, pb, 0.65);
     put(metal, new THREE.BoxGeometry(0.18, 0.4, 0.18), '#7a8088', 325, pb, 0.2);
-    // 2 inner white + 2 outer red = on-glide-slope!
-    lights.push({ ...place(324.4, pb, 0.72), color: k < 2 ? WHITE : RED, size: 3.1, anim: 0 });
+    lights.push({ ...place(324.4, pb, 0.72), color: RED, size: 3.1, anim: 0 });
   }
 
   // 5c. BAK-12 Aircraft Arresting Gear Huts near both ends of Runway 04R/22L (a = 460 m & L - 460 m, b = ±64 m)
@@ -691,8 +580,8 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     }
   }
 
-  // 5d. Physical ALS Approach Lighting System Steel Truss Towers behind Threshold 04R (a = -30.5..-915 m)
-  for (let a = -30.5; a > -915; a -= 60.96) {
+  // 5d. The approach lights' stands behind threshold 04R: one under every light bar (every 100 ft, a = -30.5..-915 m)
+  for (let a = -30.5; a > -915; a -= 30.48) {
     const h = 1.6 + Math.min(3.5, Math.abs(a) * 0.003);
     put(metal, new THREE.BoxGeometry(7.2, 0.18, 0.24), '#c8ccd2', a, 0, h);
     for (const db of [-2.4, 2.4]) {
@@ -706,37 +595,10 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   put(metal, new THREE.CylinderGeometry(0.32, 0.32, 2.5, 8), '#f0f2f5', 310, -135, 4.5);
   mastLamps.push(at(310, -135, 14.8));
 
-  // 5e. Mid-Runway Flight-Test Optical Tracking & Geodesic Radome Complex (classic Edwards signature along 04R!)
-  const radomeSites: [number, number, number][] = [
-    [1450, -165, 9.5],
-    [2550, -185, 12.0],
-    [3450, 175, 10.5],
-    [3920, -170, 8.5],
-  ];
-  for (const [ra, rb, radH] of radomeSites) {
-    // Octagonal concrete telemetry tower + geodesic white golf-ball radome
-    put(solid, new THREE.CylinderGeometry(4.6, 5.4, radH, 8), '#9b968a', ra, rb, radH / 2);
-    put(metal, new THREE.CylinderGeometry(5.6, 5.4, 0.45, 8), '#4a5058', ra, rb, radH + 0.2);
-    put(solid, new THREE.SphereGeometry(5.2, 16, 12), '#eef0f4', ra, rb, radH + 3.8);
-    // Support equipment shelter beside each radome
-    put(solid, new THREE.BoxGeometry(10, 3.8, 14), '#8a867d', ra + 14, rb, 1.9);
-    put(lit, new THREE.BoxGeometry(0.3, 1.1, 6.0), '#ffe2b0', ra + 14, rb + (rb < 0 ? 5.15 : -5.15), 2.3);
-    roofLamps.push(at(ra, rb, radH + 9.2));
-    casters.push({ x: place(ra, rb).x, z: place(ra, rb).z, r: 8, top: place(ra, rb).y + radH + 9 });
-  }
-  // Large parabolic flight-test telemetry tracking dish beside mid-runway (a = 2480, b = -180)
-  put(solid, new THREE.CylinderGeometry(2.6, 3.6, 7.0, 10), '#8f8b82', 2480, -180, 3.5);
-  put(metal, new THREE.CylinderGeometry(7.8, 1.4, 2.8, 18).rotateZ(0.85), '#ebedf0', 2480, -180, 10.2);
-  put(metal, new THREE.CylinderGeometry(0.25, 0.25, 6.5, 6).rotateZ(0.85), '#40454c', 2480, -177, 12.8);
-
-  // 5f. Animated Orange & White Windsocks in Segmented Circles (at 04R threshold & lakebed finish)
+  // 5f. Windsocks (lit, with the red light on top) at 04R's threshold and at the lakebed finish. (The segmented circles
+  // around them went on 12-03: those belong to fields without a tower.)
   const windsocks: THREE.Object3D[] = [];
   const addWindsock = (a: number, b: number) => {
-    // White segmented circle panels on desert floor
-    for (let i = 0; i < 12; i++) {
-      const ang = (i / 12) * Math.PI * 2;
-      put(solid, new THREE.BoxGeometry(1.1, 0.14, 3.2).rotateY(ang).translate(Math.cos(ang) * 9.5, 0.08, Math.sin(ang) * 9.5), '#e4e6e8', a, b, 0);
-    }
     put(metal, new THREE.CylinderGeometry(0.11, 0.15, 7.5, 8), '#d4d8dc', a, b, 3.75);
     const pivot = new THREE.Group();
     pivot.position.copy(place(a, b, 7.4));
@@ -794,46 +656,24 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   }
 
   // ============================================================================================
-  // 6. NASA ARMSTRONG FLIGHT RESEARCH CENTER & ICONIC SPACE SHUTTLE MATE-DEMATE GANTRY (MDD)
+  // 6. NASA FLIGHT RESEARCH HANGARS
   // ============================================================================================
-  // Prominent NASA Armstrong Flight Research Center & iconic 36 m Space Shuttle Mate-Demate Device (MDD) along the north-west
-  // shore of Rogers Dry Lake (a = 4150..4480, b = +240..+460 — dramatic silhouette dead ahead as you blast off Runway 04R!)
-  for (const [na, nb, nw, idx] of [[4360, 340, 114, 0], [4490, 440, 88, 1], [4240, 420, 66, 2]] as const) {
+  // Research hangars on the north-west shore of Rogers Dry Lake (a = 4150..4480, b = +240..+460). Removed on 12-03 (owner:
+  // too much decoration, the airfield should look real): the shuttle mate-demate gantry (dismantled in 2014), the backlit
+  // organisation boards, the radomes / tracking dish / relay tower / hush house / test hangar within 135–185 m of the runway
+  // (inside its clear zone), the blast deflectors behind every parked jet, the lakebed's cones and the finish's timing towers,
+  // trailers and trucks.
+  for (const [na, nb, nw] of [[4360, 340, 114], [4490, 440, 88], [4240, 420, 66]] as const) {
     put(solid, new THREE.BoxGeometry(68, 22, nw), '#d4d6d9', na, nb, 11);
     put(solid, new THREE.BoxGeometry(69, 2.8, nw + 1.2), '#14448c', na, nb, 20.8);
     put(metal, new THREE.CylinderGeometry(34.4, 34.4, nw + 1.4, 18, 1).rotateX(Math.PI / 2).scale(1, 0.22, 1), '#5d636d', na, nb, 22);
     put(metal, new THREE.BoxGeometry(0.8, 17, nw * 0.8), '#434a54', na, nb - 34.2, 8.5);
     put(lit, new THREE.BoxGeometry(0.4, 2.2, nw * 0.72), '#e8f4ff', na, nb - 34.5, 17.5);
-    if (idx === 0) {
-      put(metal, new THREE.BoxGeometry(0.4, 7.6, 23), '#10346d', na, nb - 34.8, 18.6);
-      putSign(22, 7.2, [3, 6], '-x', na, nb - 35.1, 18.6);
-    }
     casters.push({ x: place(na, nb).x, z: place(na, nb).z, r: nw / 2, top: place(na, nb).y + 29 });
     roofLamps.push(at(na, nb, 31));
   }
-  // ICONIC SPACE SHUTTLE MATE-DEMATE DEVICE (MDD) — monumental 36 m twin-tower steel truss hoist gantry on the NASA lakebed ramp!
-  const mddA = 4190, mddB = 225, mddH = 36;
-  for (const side of [-1, 1]) {
-    const tb = mddB + side * 20;
-    for (const dx of [-3.6, 3.6]) {
-      for (const dz of [-3.6, 3.6]) {
-        put(metal, new THREE.BoxGeometry(0.72, mddH, 0.72), '#cfd4da', mddA + dz, tb + dx, mddH / 2);
-      }
-    }
-    for (let y = 5; y <= mddH; y += 6.2) {
-      put(metal, new THREE.BoxGeometry(7.8, 0.62, 7.8), y > 26 ? '#d9481e' : '#8d949e', mddA, tb, y);
-    }
-    mastLamps.push(at(mddA, tb, mddH + 1.2));
-  }
-  // Massive overhead Shuttle hoist bridge girder spanning 48 m between twin towers!
-  put(metal, new THREE.BoxGeometry(48, 4.0, 8.8), '#e2e6eb', mddA, mddB, mddH - 2.4);
-  put(solid, new THREE.BoxGeometry(48.6, 1.0, 9.2), '#d9481e', mddA, mddB, mddH - 0.1);
-  put(metal, new THREE.BoxGeometry(11, 2.4, 6.6), '#e2a814', mddA, mddB, mddH - 5.2);
-  addLatticeMast(mddA - 36, mddB - 32, 14.0, LED, iLake - 150, false);
-  casters.push({ x: place(mddA, mddB).x, z: place(mddA, mddB).z, r: 26, top: place(mddA, mddB).y + mddH });
-
   // ============================================================================================
-  // 7. APRON FLOODLIGHT LATTICE MASTS & ROGERS DRY LAKEBED FINISH TIMING / TELEMETRY COMPLEX
+  // 7. APRON & LAKEBED FINISH FLOODLIGHT LATTICE MASTS
   // ============================================================================================
   // Replace plain sticks with full steel lattice floodlight masts along the apron!
   for (let a = fld.apron.a0 + 20; a < fld.apron.a1; a += 83) {
@@ -842,22 +682,12 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     addLatticeMast(a + 41, fld.apron.b0 - 4, 12.5, SODIUM, s);
   }
 
-  // Rogers Dry Lakebed Runway 36 high-visibility orange/white edge marker cones/barrels (every 85 m at ±51 m for rich speed cues!)
-  for (let i = iLake + 40; i < track.count - 30; i += 85) {
-    for (const s of [-1, 1]) {
-      const p = track.pointAt(i, s * (HALF + 5.2));
-      putWorld(solid, new THREE.ConeGeometry(0.95, 1.85, 8), '#ec5a16', p.x, p.z, 0.92, 0);
-      putWorld(solid, new THREE.CylinderGeometry(0.58, 0.72, 0.45, 8), '#f0f2f5', p.x, p.z, 1.05, 0);
-    }
-  }
-
-  // Monumental Lakebed Finish Timing & Flight-Test Telemetry Complex (safely at ±64..82 m outside HALF = 45.72 m!)
+  // Floodlight masts at the lakebed finish (lamps of the lamp field)
   const finA = f.of(fin.x, fin.z);
   const sideA = f.of(fin.x + finDir.dz, fin.z - finDir.dx);
   const fwdA = f.of(fin.x + finDir.dx, fin.z + finDir.dz);
   const side = [sideA[0] - finA[0], sideA[1] - finA[1]];
   const fwd = [fwdA[0] - finA[0], fwdA[1] - finA[1]];
-  const finHdg = Math.atan2(finDir.dx, finDir.dz);
 
   // 4 lattice floodlight towers flanking the chequered lakebed finish band
   for (const k of [-1, 1]) {
@@ -868,50 +698,12 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     }
   }
 
-  // Twin Elevated Steel-Truss Flight-Test Timing Towers + Illuminated `FINISH · ROGERS DRY LAKE` Boards (at ±66 m!)
-  for (const k of [-1, 1]) {
-    const tx = fin.x + finDir.dz * k * (HALF + 21);
-    const tz = fin.z - finDir.dx * k * (HALF + 21);
-    // Steel truss stilts + elevated observation timing booth
-    for (const ox of [-2.4, 2.4]) {
-      for (const oz of [-2.4, 2.4]) {
-        putWorld(metal, new THREE.BoxGeometry(0.32, 9.5, 0.32).translate(ox, 4.75, oz), '#8a9099', tx, tz, 0, finHdg);
-      }
-    }
-    putWorld(metal, new THREE.BoxGeometry(6.8, 0.45, 6.8), '#4d535c', tx, tz, 9.5, finHdg);
-    putWorld(solid, new THREE.BoxGeometry(5.8, 3.6, 5.8), '#d6d9de', tx, tz, 11.5, finHdg);
-    putWorld(glass, new THREE.BoxGeometry(6.0, 1.7, 6.0), '#8fe8d0', tx, tz, 11.8, finHdg);
-    // Red/white checkered aviation roof cap
-    putWorld(solid, new THREE.BoxGeometry(6.4, 0.65, 6.4), '#d22d24', tx, tz, 13.6, finHdg);
-    // Backlit `FINISH · ROGERS DRY LAKE` board facing oncoming racers!
-    putSignWorld(12.5, 4.6, [0, 7], '-z', tx - finDir.dx * 3.15, tz - finDir.dz * 3.15, 7.2, finHdg);
-    mastLamps.push(new THREE.Vector3(tx, ground(tx, tz) + 15.2, tz));
-    // Mobile NASA / USAF Telemetry Command Trailer + Standby Rescue Fire Truck parked safely at ±82..94 m
-    const vx = fin.x + finDir.dz * k * (HALF + 35) - finDir.dx * 10;
-    const vz = fin.z - finDir.dx * k * (HALF + 35) - finDir.dz * 10;
-    putWorld(solid, new THREE.BoxGeometry(3.4, 3.2, 11.5), k < 0 ? '#e8ecf2' : '#cfd3c8', vx, vz, 2.1, finHdg);
-    putWorld(solid, new THREE.BoxGeometry(3.5, 0.65, 11.6), k < 0 ? '#164a96' : '#d69c18', vx, vz, 2.2, finHdg);
-    putWorld(solid, new THREE.BoxGeometry(3.1, 0.75, 10.8), '#262930', vx, vz, 0.48, finHdg);
-    // Roof telemetry dish & whip mast on command van
-    putWorld(metal, new THREE.CylinderGeometry(1.4, 0.3, 0.7, 12).rotateX(0.55), '#eceff2', vx, vz, 4.4, finHdg);
-    putWorld(metal, new THREE.CylinderGeometry(0.08, 0.12, 5.2, 6), '#c0c5cc', vx - finDir.dx * 3.5, vz - finDir.dz * 3.5, 6.2, finHdg);
-    lights.push({ x: vx - finDir.dx * 3.5, y: ground(vx, vz) + 9.0, z: vz - finDir.dz * 3.5, color: RED, size: 1.9, anim: 2.0 + (k > 0 ? 0.5 : 0) });
-    // Standby lime-yellow Lakebed Crash/Recovery Truck parked behind the command van!
-    const rx = fin.x + finDir.dz * k * (HALF + 44) + finDir.dx * 14;
-    const rz = fin.z - finDir.dx * k * (HALF + 44) + finDir.dz * 14;
-    putWorld(solid, new THREE.BoxGeometry(3.2, 3.1, 9.6), '#c4df22', rx, rz, 1.9, finHdg + k * 0.25);
-    putWorld(solid, new THREE.BoxGeometry(3.0, 0.85, 9.0), '#24272d', rx, rz, 0.55, finHdg + k * 0.25);
-    lights.push({ x: rx, y: ground(rx, rz) + 3.7, z: rz, color: AMBER, size: 2.2, anim: 2.3 + (k > 0 ? 0.4 : 0) });
-  }
-  const finRadar = makeRadar(finA[0] + side[0] * (HALF + 21), finA[1] + side[1] * (HALF + 21), 13.9, 0.85);
-
   // ============================================================================================
-  // 8. 3D MOJAVE DESERT JOSHUA TREES, CREOSOTE SCRUB & WEATHERED BOULDERS (outside airfield & playa)
+  // 8. MOJAVE SCRUB beyond the runway's clear area (UFC 3-260-01: nothing but frangible aids within 1,000 ft = 305 m
+  // of the centre line): creosote, and Joshua trees from 400 m. No boulders: the field lies on an alluvial flat (until
+  // 12-03 trees and 1.4–5 m sandstone blocks stood from 86 m on, inside the clear area).
   // ============================================================================================
-  // Scatter authentic Mojave desert flora & sandstone boulders along the desert margins visible from the taxiway & runway!
-  // Strictly kept: a < runway.length - 120 (off Rogers Dry Lake!), well clear of apron, taxiway, and runway!
   const floraCount = detail > 0 ? 280 : 140;
-  const rockCount = detail > 0 ? 150 : 75;
   const nearCourse = (a: number, b: number) => {
     // Keep completely off runway (±75 m), apron, taxiway corridor, solar farm, fuel farm, test buildings, and dry lakebed
     if (a > L - 140 || a < -250) return true;
@@ -919,12 +711,8 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     if (a > fld.apron.a0 - 90 && a < fld.apron.a1 + 90 && b > fld.apron.b0 - 80 && b < fld.apron.b1 + 290) return true;
     if (Math.abs(b - fld.taxiway) < 55 && a > -120 && a < fld.apron.a0 + 100) return true;
     if (a > -120 && a < 210 && b > -20 && b < fld.taxiway + 60) return true;
-    if (a > solarA - 30 && a < solarA + 250 && b < solarB + 30 && b > solarB - 140) return true;
     if (Math.hypot(a - fuelA, b - fuelB) < 75) return true;
     if (Math.hypot(a - arffA, b - arffB) < 60) return true;
-    if (Math.hypot(a - hhA, b - hhB) < 60) return true;
-    if (Math.hypot(a - bhA, b - bhB) < 70) return true;
-    if (Math.hypot(a - mddA, b - mddB) < 90) return true;
     if (a > 4100 && b > 140 && b < 550) return true;
     return false;
   };
@@ -932,9 +720,9 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   for (let i = 0; i < floraCount; i++) {
     const a = -180 + r() * (L - 50);
     const sideSign = r() < 0.5 ? -1 : 1;
-    const b = sideSign * (86 + r() * 340);
+    const b = sideSign * (305 + r() * 260);
     if (nearCourse(a, b)) continue;
-    const isJoshua = r() < 0.42;
+    const isJoshua = r() < 0.42 && Math.abs(b) > 400;
     if (isJoshua) {
       // Mojave Joshua Tree (Yucca brevifolia): gnarled bark trunk + 2–3 upturned branches + spiky dark-olive yucca crowns
       const th = 3.2 + r() * 3.4;
@@ -956,16 +744,6 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
       const shade = 0.85 + r() * 0.3;
       put(foliage, new THREE.DodecahedronGeometry(rad, 0).scale(1.25, 0.62, 1.15), new THREE.Color(0.24 * shade, 0.29 * shade, 0.17 * shade), a, b, rad * 0.32, r() * 6);
     }
-  }
-
-  for (let i = 0; i < rockCount; i++) {
-    const a = -200 + r() * (L - 30);
-    const sideSign = r() < 0.5 ? -1 : 1;
-    const b = sideSign * (90 + r() * 380);
-    if (nearCourse(a, b)) continue;
-    const sx = 1.4 + r() * 3.8, sy = 0.7 + r() * 2.0, sz = 1.4 + r() * 3.6;
-    const rockTone = 0.42 + r() * 0.14;
-    put(solid, new THREE.DodecahedronGeometry(1, 0).scale(sx, sy, sz), new THREE.Color(rockTone * 1.15, rockTone * 0.95, rockTone * 0.74), a, b, sy * 0.38, r() * 6);
   }
 
   // ============================================================================================
@@ -1014,17 +792,6 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     group.add(mesh);
   }
 
-  // Assign shared metal material to animated radars & solid material to windsocks
-  for (const rn of radarNodes) {
-    rn.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) {
-        m.material = metalMat;
-        m.castShadow = shadows;
-      }
-    });
-    group.add(rn);
-  }
   for (const ws of windsocks) {
     ws.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -1040,8 +807,6 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     group,
     nightEmissive,
     update(time: number) {
-      towerRadar.rotation.y = time * 1.15;
-      finRadar.rotation.y = -time * 0.9;
       windsocks.forEach((ws, idx) => {
         ws.rotation.y = heading + 0.55 + Math.sin(time * 1.3 + idx * 1.9) * 0.14;
         ws.rotation.z = Math.sin(time * 3.4 + idx * 2.1) * 0.05;

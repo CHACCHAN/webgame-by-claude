@@ -12,4 +12,3 @@ export function noteInput(d: InputDevice) {
   document.documentElement.dataset.input = d;
 }
 
-export const inputDevice = () => device;

@@ -504,8 +504,15 @@ export const VEHICLE_ORDER: CarId[] = [...CAR_ORDER, ...BIKE_ORDER, ...(RELEASED
 /** what a player may drive on a course (the fighters only at Edwards) */
 export const vehiclesFor = (courseId: string): CarId[] => VEHICLE_ORDER.filter((id) => !CAR_SPECS[id].jet || CAR_SPECS[id].jet!.courses.includes(courseId));
 
-/** one fixed ratio (trains, the cockroach, electric cars): no AT/MT choice */
+/** one fixed ratio (trains, the cockroach, electric cars, the fighters, the 10式's HMT) */
 export const singleRatio = (spec: CarSpec) => spec.gears.length === 1;
+
+/**
+ * Whether the player picks AT or MT: not with one ratio, and not in a tank. Every tank here shifts by itself as the
+ * real one does (owner 12-03: AT/MT in a tank is odd): the Leopard 2's Renk HSWL 354 and the M1's Allison X1100-3B
+ * are automatics, the T-14's gearbox is robotised, the 16式's automatic (`tanks.ts` `figures.transmission`).
+ */
+export const gearChoice = (spec: CarSpec) => !singleRatio(spec) && !spec.tank;
 
 export function torqueAt(spec: CarSpec, rpm: number): number {
   const t = spec.engine.torque;

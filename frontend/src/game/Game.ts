@@ -5,7 +5,7 @@ import type { TerrainData } from './track/terrain';
 import { buildTerrainParallel, terrainStats } from './track/terrainJob';
 import { PhysicsWorld, PHYSICS_DT, initRapier } from './vehicle/PhysicsWorld';
 import { VehicleSim, emptyInput, type AssistLevel, type VehicleInput } from './vehicle/VehicleSim';
-import { CAR_ORDER, CAR_SPECS, VEHICLE_ORDER, type CarId, type CarSpec } from './vehicle/carSpecs';
+import { CAR_ORDER, CAR_SPECS, gearChoice, VEHICLE_ORDER, type CarId, type CarSpec } from './vehicle/carSpecs';
 import { RacingLine } from './ai/RacingLine';
 import { AIDriver, AI_PROFILES, type AILevel } from './ai/AIDriver';
 import type { VoiceId } from './audio/speech/text';
@@ -59,8 +59,8 @@ import { Departure } from './race/Departure';
 import { jetForLivery } from './vehicle/jets';
 import { jetModelKey } from './render/JetModel';
 import type { TrackProjection } from './track/Track';
-import { loadTrainModel, loadTrainVariants, trainModelReady, trainNose } from './render/TrainModel';
-import { specForLivery, trainLivery, trainModelKey, TRAIN_ORDER } from './vehicle/trains';
+import { loadTrainModel, loadTrainVariants, trainFaceZ, trainModelReady, trainNose } from './render/TrainModel';
+import { specForLivery, trainCars, trainLivery, trainModelKey, TRAIN_ORDER } from './vehicle/trains';
 
 /** A built course: everything `buildWorld` makes. */
 interface World {
@@ -942,6 +942,16 @@ export class Game {
     this.garageTurn();
   }
 
+  /**
+   * The garage is still getting the vehicle last asked for ready (model, textures, shaders): what stands there is
+   * the one before. The car select shows it on the highlighted tile, so a click is seen at once (owner 12-03: after
+   * a click the old vehicle stayed with nothing to say the new one was coming).
+   */
+  get garageLoading(): boolean {
+    const want = this.garageNext ?? this.garageBuild;
+    return !!want && want.ask === this.asked;
+  }
+
   /** Builds the vehicle last asked for when nothing else is being built for the garage, its model is there and its time has come. */
   private garageTurn() {
     clearTimeout(this.garageTimer);
@@ -1227,8 +1237,11 @@ export class Game {
     // a train: the high chase, and its first race starts in the cab view
     const train = !!CAR_SPECS[cfg.carId].train;
     const t = CAR_SPECS[cfg.carId].train;
-    // the cab view sits just behind the nose of the leading car
-    this.chase.profile = t ? { ...TRAIN_CAMERA, front: { ...TRAIN_CAMERA.front, ahead: trainNose(t) - 0.35 } } : CAR_SPECS[cfg.carId].bike ? BIKE_CAMERA : CAR_SPECS[cfg.carId].jet ? JET_CAMERA : CAR_SPECS[cfg.carId].tank ? TANK_CAMERA : CAR_CAMERA;
+    // the cab view sits just behind the nose of the leading car, and never behind its face at the eye's height (the
+    // model's: `trainFaceZ`; the leading bogie, where the sim is, stands half the bogie spacing ahead of the car's origin)
+    const face = t ? trainFaceZ(cfg.carId, TRAIN_CAMERA.front.up) : null;
+    const cab = t ? Math.max(trainNose(t) - 0.35, face === null ? -Infinity : face - trainCars(t)[0].bogies / 2 + 0.1) : 0;
+    this.chase.profile = t ? { ...TRAIN_CAMERA, front: { ...TRAIN_CAMERA.front, ahead: cab } } : CAR_SPECS[cfg.carId].bike ? BIKE_CAMERA : CAR_SPECS[cfg.carId].jet ? JET_CAMERA : CAR_SPECS[cfg.carId].tank ? TANK_CAMERA : CAR_CAMERA;
     if (train !== this.cameraForTrain) this.chase.mode = train ? 'bumper' : 'chase';
     this.cameraForTrain = train;
     if (cfg.online) {
@@ -1248,7 +1261,8 @@ export class Game {
       this.netAcc.set(0, 0, 0);
       this.netVel.set(0, 0, 0);
     }
-    this.player.sim.autoShift = this.autoShift;
+    // a stored MT never reaches a vehicle without the choice (a tank shifts by itself)
+    this.player.sim.autoShift = this.autoShift || !gearChoice(this.player.sim.spec);
     if (cfg.mode === 'rival' && cfg.rivalLevel) {
       const rival = this.course.rivals[cfg.rivalLevel];
       this.rival = this.createRacer(rival.car, gridS, -apart, { ai: cfg.rivalLevel, headlights: true, color: rival.color, rival: true });

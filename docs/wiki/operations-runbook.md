@@ -5,7 +5,7 @@
 本番 k3s クラスタへの初回構築・通常アップデート・日常運用・障害対応・秘密鍵ローテーションを、そのまま手順書として使える形でまとめています。
 
 - チャートのパラメータ・Ansible 記述例: [helm/README.md](../../helm/README.md) / [helm/values.example.yaml](../../helm/values.example.yaml)
-- 移行手順（旧 `docker-compose.yml` → k3s）: [本番デプロイ・運用ガイド](./deploy-k3s-helm.md)
+- 構成と values の説明: [本番デプロイ・運用ガイド](./deploy-k3s-helm.md)
 
 ---
 

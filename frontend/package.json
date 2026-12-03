@@ -1,7 +1,7 @@
 {
   "name": "touge-nocturne",
   "private": true,
-  "version": "3.4.0",
+  "version": "3.4.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "sim": "tsx tools/sim-run.ts",
-    "handling": "tsx tools/handling-test.ts",
+    "handling": "tsx tools/handling-feel.ts",
     "seed:bots": "tsx tools/gen-bot-ghosts.ts"
   },
   "devDependencies": {

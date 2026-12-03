@@ -189,9 +189,9 @@ export const COURSES: Record<CourseId, CourseInfo> = {
       // the ace and the legend come in fighters. Their AI needs 208 s / 189 s (tools/sim-run.ts): slow on the taxiway,
       // out of sight on the runway. A sports car's legend lap is 227–232 s, the Ninja H2's 168 s, the U9's 128 s: with
       // most cars it is a race into the first turn and a long look at two afterburners
-      rookie: { name: 'ノーラ・ヘイズ', voice: 'F4', title: 'ROOKIE / 整備班の新人', car: 'cybertruck', color: '#c8ccd0', portrait: '', description: 'フライトラインの整備班に来たばかり。夜勤明けに、牽引車がわりのトラックで滑走路を走るのが楽しみ。' },
-      ace: { name: 'デイル・マッケンジー', voice: 'M2', title: 'LOCAL ACE / 412試験航空団のテストパイロット', car: 'f15c', color: '#7f8890', portrait: '', description: 'EDのテイルコードを背負うイーグル乗り。この滑走路の継ぎ目の数まで知っている。' },
-      legend: { name: 'ベールクト', voice: 'M3', title: 'LEGEND / 乾湖に現れる黒い前進翼', car: 'su47', color: '#3b4049', portrait: '', description: '記録にない夜、湖面にだけ現れるという黒い機体。誰が乗っているのか、基地の誰も知らない。' },
+      rookie: { name: 'ノーラ・ヘイズ', voice: 'F4', title: 'ROOKIE / 整備班の新人', car: 'cybertruck', color: '#c8ccd0', portrait: '/img/rivals/edwards-rookie.webp', description: 'フライトラインの整備班に来たばかり。夜勤明けに、牽引車がわりのトラックで滑走路を走るのが楽しみ。' },
+      ace: { name: 'デイル・マッケンジー', voice: 'M2', title: 'LOCAL ACE / 412試験航空団のテストパイロット', car: 'f15c', color: '#7f8890', portrait: '/img/rivals/edwards-ace.webp', description: 'EDのテイルコードを背負うイーグル乗り。この滑走路の継ぎ目の数まで知っている。' },
+      legend: { name: 'ベールクト', voice: 'M3', title: 'LEGEND / 乾湖に現れる黒い前進翼', car: 'su47', color: '#3b4049', portrait: '/img/rivals/edwards-legend.webp', description: '記録にない夜、湖面にだけ現れるという黒い機体。誰が乗っているのか、基地の誰も知らない。' },
     },
     // mostly flat out, like the autobahn: the legend AI's time +1.5 % (clean runs), silver +7 %, bronze +17 %
     // (EDWARDS=1 COURSE=edwards npx tsx tools/sim-run.ts <cars> legend, 2026-11-12)
@@ -207,7 +207,7 @@ export const COURSES: Record<CourseId, CourseInfo> = {
       s15: { gold: 252_000, silver: 265_500, bronze: 290_500 },
     },
     // (no track of its own: the motorway's, the other flat-out course)
-    music: 'bgm_race_autobahn',
+    music: 'bgm_race_edwards',
     art: '/img/courses/edwards.webp',
   },
 };

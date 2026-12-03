@@ -49,14 +49,37 @@ export function loadTrainModel(key: string): Promise<void> {
   return p;
 }
 
-/** The trains' base models (at start-up). */
-export async function loadTrainModels(ids: TrainId[]) {
-  await Promise.all(ids.map((id) => loadTrainModel(id)));
-}
-
 /** The line variants' models (in the background after start-up, or when a livery is picked). */
 export async function loadTrainVariants(ids: TrainId[]) {
   await Promise.all(ids.flatMap((id) => TRAIN_INFO[id].liveries.filter((l) => l.variant).map((l) => loadTrainModel(trainModelKey(id, l)))));
+}
+
+const faces = new Map<string, number>();
+/**
+ * The leading car's face at a height of `up` m, in m ahead of the car's origin (the midpoint between its bogies), from
+ * the model (rays from ahead, the frontmost hit); null while the model is not there. The cab view's eye stands just
+ * ahead of it: an eye behind the face saw through it only where the camera's near plane (0.25 m) cut it away, and the
+ * 90000's face, 0.26 m ahead of the eye, filled the picture (owner 12-03).
+ */
+export function trainFaceZ(key: string, up: number): number | null {
+  const car0 = models.get(key)?.[0];
+  if (!car0) return null;
+  let z = faces.get(`${key}@${up}`);
+  if (z === undefined) {
+    car0.updateWorldMatrix(true, true);
+    const toLocal = car0.matrixWorld.clone().invert();
+    const ray = new THREE.Raycaster(), o = new THREE.Vector3(), d = new THREE.Vector3(0, 0, -1).transformDirection(car0.matrixWorld);
+    z = NaN;
+    for (const x of [-0.4, 0, 0.4]) {
+      for (const dy of [-0.15, 0, 0.15]) {
+        ray.set(o.set(x, up + dy, 80).applyMatrix4(car0.matrixWorld), d);
+        const hit = ray.intersectObject(car0, true)[0];
+        if (hit) z = Math.max(Number.isNaN(z) ? -Infinity : z, hit.point.applyMatrix4(toLocal).z);
+      }
+    }
+    faces.set(`${key}@${up}`, z);
+  }
+  return Number.isNaN(z) ? null : z;
 }
 
 /** Whether the model drawn for a livery is there (else the base model stands in until it is). */
@@ -276,34 +299,58 @@ function materials(t: TrainInfo, liv: Livery) {
 /** brightness of the lit side windows at night */
 const WINDOW_GLOW = 1.5;
 
-/** the lit windows' shared controls: the glow's level, and the band (y from, y to, the luminance up to which a texel is window) */
+/** the lit windows' controls of one train: the glow's level, and the band (y from, y to, the luminance up to which a texel is window) */
 interface WindowGlow {
-  glow: { value: number };
-  band: ReturnType<typeof windowBand>;
+  glow: number;
+  band: THREE.Vector3;
 }
-const windowBand = (from: number, to: number, lum: number) => uniform(new THREE.Vector3(from, to, lum));
-
-/**
- * A copy of a model car's material with the night interior light: texels that are dark, face sideways and lie in
- * the window band glow (the models bake their windows into textures or plain dark colours, so there is no glass part
- * to light). `toCar`: the mesh's transform into the car's frame (meshopt quantization leaves a scale on every mesh).
- */
-function lightWindows(src: THREE.Material, w: WindowGlow & { glow: Float }, toCar: THREE.Matrix4): THREE.Material {
-  const physical = (src as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial === true;
-  if (!physical && !(src as THREE.MeshStandardMaterial).isMeshStandardMaterial) return src.clone();
-  const mat = physical ? new MeshPhysicalNodeMaterial() : new MeshStandardNodeMaterial();
-  // the plain material's values, maps included (its own copy(), not the node material's: `src` has no node slots)
-  (physical ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial).prototype.copy.call(mat, src);
-  const carPos = varying(uniform(toCar).mul(vec4(positionGeometry, 1)).xyz) as unknown as Vec3;
-  const carNrm = varying(uniform(new THREE.Matrix3().getNormalMatrix(toCar)).mul(normalGeometry)) as unknown as Vec3;
-  const band = w.band as unknown as Vec3;
+/** what a mesh of a model car tells the shared window nodes (`userData.trainWindows`) */
+interface WindowPart {
+  train: WindowGlow;
+  /** the mesh's transform into the car's frame (meshopt quantization leaves a scale on every mesh), and its normal matrix */
+  toCar: THREE.Matrix4;
+  toCarN: THREE.Matrix3;
+}
+type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+const partOf = (object: THREE.Object3D | null) => object?.userData.trainWindows as WindowPart | undefined;
+const NO_MATRIX4 = new THREE.Matrix4(), NO_MATRIX3 = new THREE.Matrix3(), NO_BAND = new THREE.Vector3();
+// ONE set of nodes for every train and every showing, the values read from the mesh drawn: a node per material
+// (a uniform per train, per mesh) gave every train a shader of its own at every showing, built again each time it
+// came into the garage (2.2–3.1 s for an E231 or an E5, 12-03; CLAUDE.md: per-vehicle values in a TSL node)
+const uToCar: N = (uniform(new THREE.Matrix4()) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => partOf(object)?.toCar ?? NO_MATRIX4);
+const uToCarN: N = (uniform(new THREE.Matrix3()) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => partOf(object)?.toCarN ?? NO_MATRIX3);
+const uGlow: N = (uniform(0) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => partOf(object)?.train.glow ?? 0);
+const uBand: N = (uniform(new THREE.Vector3()) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => partOf(object)?.train.band ?? NO_BAND);
+let windowGlowNode: N = null;
+/** the interior light's emissive (built once, on first use): texels that are dark, face sideways and lie in the window band */
+function windowEmissive(): N {
+  if (windowGlowNode) return windowGlowNode;
+  const carPos = varying((uToCar as N).mul(vec4(positionGeometry, 1)).xyz) as unknown as Vec3;
+  const carNrm = varying((uToCarN as N).mul(normalGeometry)) as unknown as Vec3;
+  const band = uBand as unknown as Vec3;
   // the surface colour (map × colour)
   const lum = dot((materialColor as unknown as Vec3).rgb, vec3(0.2126, 0.7152, 0.0722));
   const win = smoothstep(band.z.mul(0.3), band.z, lum).oneMinus()
     .mul(smoothstep(0.6, 0.85, abs(normalize(carNrm).x)))
     .mul(smoothstep(band.x.sub(0.02), band.x.add(0.04), carPos.y))
     .mul(smoothstep(band.y.sub(0.04), band.y.add(0.02), carPos.y).oneMinus());
-  mat.emissiveNode = (materialEmissive as unknown as Vec3).add(vec3(1, 0.93, 0.8).mul(w.glow).mul(win));
+  windowGlowNode = (materialEmissive as unknown as Vec3).add(vec3(1, 0.93, 0.8).mul(uGlow as Float).mul(win));
+  return windowGlowNode;
+}
+
+/**
+ * A copy of a model car's material with the night interior light: texels that are dark, face sideways and lie in
+ * the window band glow (the models bake their windows into textures or plain dark colours, so there is no glass part
+ * to light). The values are the mesh's (`part`, put on its `userData`), the nodes shared by all.
+ */
+function lightWindows(src: THREE.Material, mesh: THREE.Mesh, part: WindowPart): THREE.Material {
+  const physical = (src as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial === true;
+  if (!physical && !(src as THREE.MeshStandardMaterial).isMeshStandardMaterial) return src.clone();
+  const mat = physical ? new MeshPhysicalNodeMaterial() : new MeshStandardNodeMaterial();
+  // the plain material's values, maps included (its own copy(), not the node material's: `src` has no node slots)
+  (physical ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial).prototype.copy.call(mat, src);
+  mesh.userData.trainWindows = part;
+  mat.emissiveNode = windowEmissive();
   return mat as unknown as THREE.Material;
 }
 
@@ -372,7 +419,7 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
   // the lights of the model drawn: the line's own when its cab differs, unless the base model stands in for it
   const lamps = (models.has(trainModelKey(spec.id, liv)) && liv.lamps) || t.lamps;
   // window band (y from, to) and the luminance up to which a texel there is window
-  const windows = { glow: uniform(0), band: windowBand(lamps?.windows?.[0] ?? 0, lamps?.windows?.[1] ?? 0, lamps?.windowLum ?? 0.1) };
+  const windows: WindowGlow = { glow: 0, band: new THREE.Vector3(lamps?.windows?.[0] ?? 0, lamps?.windows?.[1] ?? 0, lamps?.windowLum ?? 0.1) };
   for (let k = 0; k < TRAIN.cars; k++) {
     const car = new THREE.Group();
     car.matrixAutoUpdate = false;
@@ -385,7 +432,8 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
         const m = o as THREE.Mesh;
         if (!m.isMesh) return;
         const own = m.material as THREE.Material;
-        m.material = lamps ? lightWindows(own, windows, m.matrixWorld.clone()) : own.clone();
+        const toCar = m.matrixWorld.clone();
+        m.material = lamps ? lightWindows(own, m, { train: windows, toCar, toCarN: new THREE.Matrix3().getNormalMatrix(toCar) }) : own.clone();
         m.castShadow = true;
         m.receiveShadow = true;
       });
@@ -454,7 +502,7 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
       if (t.body === 'painted') m.body.color.set(liv.body ?? '#f2f1ea');
     },
     setInterior(level) {
-      windows.glow.value = level * WINDOW_GLOW;
+      windows.glow = level * WINDOW_GLOW;
     },
   };
 

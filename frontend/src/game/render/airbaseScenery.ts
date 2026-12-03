@@ -194,7 +194,8 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
   const spots = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].filter((k) => k !== 4).map((k) => {
     // on its spot's lead-in line, nose to the taxi lane
     const p = place(fld.apron.a0 + 33 + k * 66, lane + 78, 0);
-    return { position: p, heading: HEADING - Math.PI / 2, id: (['f15c', 'f15c', 'f15j', 'su47'] as const)[k % 4] };
+    // the 412th Test Wing's own type: an F-15J (JASDF) or the one Su-47 ever built would not stand here (12-03)
+    return { position: p, heading: HEADING - Math.PI / 2, id: 'f15c' as const };
   });
   const modelled = quality.surfaceDetail ? spots.filter((s) => parkedModelReady(s.id)) : [];
   const fromModels = parkedFromModels(modelled.map((s) => ({ ...s, position: s.position.clone().setY(plane(s.position.x, s.position.z) + LIFT_SLAB) })));

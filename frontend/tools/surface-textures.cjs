@@ -2,16 +2,15 @@
 // ambientCG (CC0, docs/ASSETS.md) repacked for the terrain material, and our own tiles computed here from numbers
 // (the block wall, the sprayed concrete's lumps, the road's cracks, the fence's wire mesh, the macro noise).
 //   node tools/surface-textures.cjs [photo|own|all]
-// ACG=<dir> holds the unpacked ambientCG 1K-JPG sets, one folder per asset id (default ~/.local/opt/wt/terrain/acg;
+// ACG=<dir> holds the unpacked ambientCG 1K-JPG sets, one folder per asset id (required;
 // download: https://ambientcg.com/get?file=<id>_1K-JPG.zip). Deterministic: the same inputs give the same files.
 // Per layer: <name>_c.webp = colour (sRGB) with the height in alpha (the material blends layers by it),
 // <name>_n.webp = tangent-space normal (OpenGL: green up). Sizes 1024 (high, ultra) and 512 (medium).
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const sharp = require('sharp');
 
-const ACG = process.env.ACG || path.join(os.homedir(), '.local/opt/wt/terrain/acg');
+const ACG = process.env.ACG;
 const OUT = path.join(__dirname, '..', 'public', 'textures', 'terrain');
 const SIZES = [1024, 512];
 /** the height in a colour texture's alpha runs from this value to 255 (the material maps it back: HEIGHT_FLOOR in render/surfaceTextures.ts) */
@@ -75,6 +74,7 @@ async function writeNormal(name, size, rgb) {
 }
 
 async function photo() {
+  if (!ACG) throw new Error('ACG=<dir of the unpacked ambientCG sets> is needed for the photo layers');
   for (const [name, def] of Object.entries(PHOTO)) {
     const base = path.join(ACG, def.id, `${def.id}_1K-JPG_`);
     for (const size of SIZES) {

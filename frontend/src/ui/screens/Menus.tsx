@@ -4,7 +4,7 @@ import { enterFullscreen } from '../fullscreen';
 import { gameHolder } from '../GameCanvas';
 import { useApp } from '../../store/app';
 import { useMenuInput, hoverSelect } from '../useMenuInput';
-import { CAR_SPECS, singleRatio } from '../../game/vehicle/carSpecs';
+import { CAR_SPECS, gearChoice } from '../../game/vehicle/carSpecs';
 import type { AILevel } from '../../game/ai/AIDriver';
 import { COURSES, COURSE_ORDER, type CourseId } from '../../game/track/courses';
 import FILMS from './courseFilms.json';
@@ -231,7 +231,7 @@ export function RivalsScreen() {
     if (a === 'left' || a === 'up') { setI((x) => (x + 2) % 3); sfx.move(); }
     if (a === 'right' || a === 'down') { setI((x) => (x + 1) % 3); sfx.move(); }
     if (a === 'confirm') start();
-    if (a === 'back') { sfx.back(); go(singleRatio(CAR_SPECS[useApp.getState().carId]) ? 'garage' : 'transmission'); }
+    if (a === 'back') { sfx.back(); go(gearChoice(CAR_SPECS[useApp.getState().carId]) ? 'transmission' : 'garage'); }
   }, !offer);
   return (
     <div className="screen rivals">
@@ -641,7 +641,3 @@ export function ControlsScreen() {
   );
 }
 
-export function useLocalBestLabel() {
-  const lb = loadLocalBest(currentCourseId());
-  return lb ? `${formatTime(lb.timeMs)} (${CAR_SPECS[lb.carId].name})` : null;
-}

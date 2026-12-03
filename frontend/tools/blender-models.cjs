@@ -28,7 +28,8 @@ const { execFileSync } = require('child_process');
 // rotor, a car's exhaust found by its mesh name)
 const KINDS = {
   trains: {
-    dir: 'tools/blender', out: 'public/models/trains', palette: false, joinNamed: true, textureSize: 4096, big: { led: 4096 },
+    // (a car side's strip may be 4096 × ~1100 px, a square atlas 2048 at most: owner 11-10 / 12-03, video memory)
+    dir: 'tools/blender', out: 'public/models/trains', palette: false, joinNamed: true, textureSize: 4096, sizes: { e5: 2048, l0: 2048 }, big: { led: 4096 },
     ids: ['jr209', 'e231', 'e233', 'e235', 'keikyu1000', 'tobu30000', 'tobu50000', 'tobu80000', 'tobu90000', 'e5', 'l0'],
     variants: {
       jr209: ['nambu'],
@@ -58,12 +59,12 @@ const KINDS = {
     ids: ['guardrail', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence'],
   },
   // the fighters (render/JetModel.ts: named nodes for gear, nozzles and moving surfaces stay apart; one atlas each)
-  jets: { dir: 'tools/blender/jets', out: 'public/models/jets', palette: false, textureSize: 4096, big: {}, ids: ['f15j', 'f15c', 'su47'], variants: { f15j: ['dj'], f15c: ['d'] } },
+  jets: { dir: 'tools/blender/jets', out: 'public/models/jets', palette: false, textureSize: 2048, big: {}, ids: ['f15j', 'f15c', 'su47'], variants: { f15j: ['dj'], f15c: ['d'] } },
   // the tanks (render/TankModel.ts: body / turret / gun / roll_* nodes stay apart; one atlas `armor` each, the tracks'
   // own small texture under track_l / track_r; tools/blender/tanks/tank_kit.py)
   // (uniqueNames: materials of different names stay apart: track_l and track_r are the same material twice, and the game
   // tells the two tracks apart by name)
-  tanks: { dir: 'tools/blender/tanks', out: 'public/models/tanks', palette: false, textureSize: 4096, big: {}, uniqueNames: true, ids: ['type10', 'type16', 'leopard2a5', 'm1a2', 't14'] },
+  tanks: { dir: 'tools/blender/tanks', out: 'public/models/tanks', palette: false, textureSize: 2048, big: {}, uniqueNames: true, ids: ['type10', 'type16', 'leopard2a5', 'm1a2', 't14'] },
   creatures: { dir: 'tools/blender/creatures', out: 'public/models/roach', palette: false, textureSize: 2048, big: {}, resample: true, ids: ['roach'] },
   // trees, bushes, undergrowth, rocks (tools/blender/nature/nature_kit.py): the script writes the geometry (every level
   // of detail a node) and its textures as PNG files next to it, which `textures` puts into the materials by name

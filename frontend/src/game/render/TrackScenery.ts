@@ -147,10 +147,10 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
   terrainMat.userData.lampBeam = 13 / 17;
 
   // ------------------------------------------------------------- signs & touge architectural structures
-  buildSigns(track, terrain, sides, group, quality.board);
+  buildSigns(track, terrain, sides, group, quality.board, quality.courseId);
   nightEmissive.push(...nightEmissiveSigns);
-  const keepOut = buildLandmarks(track, terrain, sides, group, lamps);
-  const tougeStruct = buildTougeStructures(track, terrain, sides, lamps, nightEmissive, {
+  const keepOut = buildLandmarks(track, terrain, sides, group, lamps, quality.courseId);
+  const tougeStruct = buildTougeStructures(track, terrain, sides, nightEmissive, {
     courseId: quality.courseId,
     board: quality.board,
     shadows: quality.shadows,
@@ -722,15 +722,16 @@ function lampHead(model: PropModel) {
 }
 
 /**
- * Curve mirrors (カーブミラー): one on the inside of each bend tighter than 30 m, at its sharpest point, the glass
- * (+Z of the model) turned to the road. (A per-sample curvature peak test put one every metre along
- * constant-radius arcs: ~200 per course, a fence of orange poles and 600 draw calls.)
+ * Curve mirrors (カーブミラー): one on the outside of each bend tighter than 30 m (道路反射鏡設置指針: from there it
+ * shows what the inside hides; they stood on the inside until 12-03), at its sharpest point, the glass (+Z of the
+ * model) turned to the road. (A per-sample curvature peak test put one every metre along constant-radius arcs: ~200
+ * per course, a fence of orange poles and 600 draw calls.)
  */
 export function curveMirrorSpots(track: Track) {
   return findCorners(track, 30)
     .filter((c) => c.apex >= 30 && c.apex < track.count - 30)
     .map((c) => {
-      const lateral = -c.dir * (track.width[c.apex] / 2 + SHOULDER + 0.8);
+      const lateral = c.dir * (track.width[c.apex] / 2 + SHOULDER + 0.8);
       // +lateral is the road's right: a mirror there looks left (heading + π/2), one on the left looks right
       // (every mirror used to get heading + π/2, so those on the left turned their back to the road)
       return { i: c.apex, lateral, yaw: track.heading[c.apex] + (lateral > 0 ? Math.PI / 2 : -Math.PI / 2) };
@@ -741,7 +742,12 @@ const nightEmissiveSigns: THREE.MeshStandardMaterial[] = [];
 /** where the vending machine's glow belongs on the course built last (the light itself: `LightRig.vending`); `on` = there is one */
 export const vendingSpot = { position: new THREE.Vector3(), on: false };
 
-function buildSigns(track: Track, terrain: TerrainData, sides: ReturnType<typeof classifySides>, group: THREE.Group, board?: { name: string; roman: string }) {
+/** what the summit's name board says where the course's name is not the pass' (Kirifuri's course is the lake's) */
+const PASS_BOARD: Partial<Record<CourseId, { name: string; roman: string }>> = {
+  'kirifuri-lakeside': { name: '霧降峠', roman: 'Kirifuri Pass' },
+};
+
+function buildSigns(track: Track, terrain: TerrainData, sides: ReturnType<typeof classifySides>, group: THREE.Group, board?: { name: string; roman: string }, courseId?: CourseId) {
   // module-level list: only this course's materials (it used to keep every earlier course's)
   nightEmissiveSigns.length = 0;
   vendingSpot.on = false;
@@ -749,14 +755,11 @@ function buildSigns(track: Track, terrain: TerrainData, sides: ReturnType<typeof
   const mats = {
     chevronL: new THREE.MeshStandardMaterial({ map: makeSignTexture('chevronL'), roughness: 0.35, emissive: '#ffffff', emissiveIntensity: 0.06 }),
     chevronR: new THREE.MeshStandardMaterial({ map: makeSignTexture('chevronR'), roughness: 0.35, emissive: '#ffffff', emissiveIntensity: 0.06 }),
-    hairpin: cutout(new THREE.MeshStandardMaterial({ map: makeSignTexture('hairpin'), roughness: 0.35, transparent: true, alphaTest: 0.5 })),
+    bendL: cutout(new THREE.MeshStandardMaterial({ map: makeSignTexture('bendL'), roughness: 0.35, transparent: true, alphaTest: 0.5 })),
+    bendR: cutout(new THREE.MeshStandardMaterial({ map: makeSignTexture('bendR'), roughness: 0.35, transparent: true, alphaTest: 0.5 })),
     speed: cutout(new THREE.MeshStandardMaterial({ map: makeSignTexture('speed40'), roughness: 0.35, transparent: true, alphaTest: 0.5 })),
-    kanban: new THREE.MeshStandardMaterial({ map: makeSignTexture('kanban', board && { ...board, altitude: Math.round(track.pointAt(18).y) }), roughness: 0.5 }),
-    start: new THREE.MeshStandardMaterial({ map: makeSignTexture('start'), roughness: 0.5, emissive: '#ffffff', emissiveMap: null, emissiveIntensity: 0.15 }),
-    finish: new THREE.MeshStandardMaterial({ map: makeSignTexture('finish'), roughness: 0.5, emissive: '#ffffff', emissiveIntensity: 0.15 }),
+    kanban: new THREE.MeshStandardMaterial({ map: makeSignTexture('kanban', board && { ...board, ...(courseId && PASS_BOARD[courseId]), altitude: Math.round(track.pointAt(18).y) }), roughness: 0.5 }),
   };
-  mats.start.emissiveMap = mats.start.map;
-  mats.finish.emissiveMap = mats.finish.map;
   const p = new THREE.Vector3();
   const signAt = (i: number, side: number, mat: THREE.Material, size = 0.9, height = 1.6, facing = 0) => {
     i = clamp(Math.round(i), 0, track.count - 1);
@@ -771,14 +774,21 @@ function buildSigns(track: Track, terrain: TerrainData, sides: ReturnType<typeof
     group.add(plate);
   };
 
-  // one sign group per tight bend: chevrons along the outside, warning and speed signs before the entry
+  // one sign group per tight bend: chevrons along the outside, the bend's warning sign (道路標識令 202
+  // 右（左）方屈曲あり, the arrow turned the bend's way) before the entry on the left, as Japanese signs stand. (Until
+  // 12-03 a U-turn pictogram that is no Japanese sign stood on the bend's inside, and a 40 before every bend under 30 m.)
   for (const c of findCorners(track, 40)) {
     if (c.start < 30 || c.end > track.count - 30) continue;
     const outside = c.dir;
     const n = clamp(Math.round((c.end - c.start) / 10), 2, 7);
     for (let m = 0; m < n; m++) signAt(lerp(c.start, c.end, (m + 0.5) / n), outside, c.dir > 0 ? mats.chevronL : mats.chevronR, 0.75, 0.9, outside * 0.5);
-    signAt(c.start - 45, -outside, mats.hairpin, 0.8, 1.8);
-    if (c.minRadius < 30) signAt(c.start - 65, -outside, mats.speed, 0.7, 1.8);
+    signAt(c.start - 45, -1, c.dir > 0 ? mats.bendL : mats.bendR, 0.8, 1.8);
+  }
+  // the limit where the section begins and once again half-way, on the left
+  for (const s0 of [track.startS + 60, (track.startS + track.finishS) / 2]) {
+    let i = Math.round(s0);
+    while (i < track.finishS - 40 && (track.zone[i] === 'rockshed' || track.zone[i] === 'bridge' || Math.abs(track.curvature[i]) > 1 / 60)) i += 5;
+    signAt(i, -1, mats.speed, 0.7, 1.8);
   }
   // pass name board at the summit
   signAt(18, sides.right.valley[18] ? -1 : 1, mats.kanban, 1.6, 1.4);
@@ -843,7 +853,7 @@ function buildSigns(track: Track, terrain: TerrainData, sides: ReturnType<typeof
     vendingSpot.on = true;
   }
 
-  // start & finish road lines & shoulder cones (overhead steel space-frame gantries are built by tougeStructures.ts)
+  // start & finish lines on the road (their gates are tougeStructures.ts'; the cones on the shoulders went on 12-03)
   for (const s of [track.startS, track.finishS]) {
     const i = Math.round(s);
     const hw = track.width[i] / 2 + SHOULDER + 0.6;
@@ -856,18 +866,6 @@ function buildSigns(track: Track, terrain: TerrainData, sides: ReturnType<typeof
     line.rotation.z = -yaw;
     line.position.set(p.x, p.y + 0.03, p.z);
     group.add(line);
-    // traffic cones along both shoulders
-    const coneModel = prop('cone');
-    if (coneModel) {
-      const cones: THREE.Matrix4[] = [];
-      for (const side of [-1, 1])
-        for (const ds of [-7, -4.5, 4.5, 7]) {
-          const k = clamp(Math.round(s + ds), 0, track.count - 1);
-          track.pointAt(k, side * (track.width[k] / 2 + SHOULDER * 0.55), p);
-          cones.push(new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ds * 1.7), new THREE.Vector3(1, 1, 1)));
-        }
-      group.add(placeProp(coneModel, cones, { castShadow: true, name: 'cones' }).group);
-    }
   }
 
   // curve mirrors (カーブミラー)
@@ -1412,10 +1410,12 @@ function roadsideSpot(
 }
 
 /**
- * Roadside landmarks from the scenery models: a small shrine (torii between two stone lanterns) in the first
- * half of the course and a bus shelter in the second. Returns keep-out circles for the roadside clutter.
+ * Roadside landmarks from the scenery models: a small shrine (torii between two stone lanterns, the hokora up two
+ * steps behind it) in the first half of the course and a bus shelter in the second. Oboro's only: the models carry
+ * its names (朧神社, 朧峠入口; tools/blender/props/paint.py), which stood on every pass until 12-03. Returns keep-out
+ * circles for the roadside clutter.
  */
-function buildLandmarks(track: Track, terrain: TerrainData, sides: ReturnType<typeof classifySides>, group: THREE.Group, lamps: Lamp[]) {
+function buildLandmarks(track: Track, terrain: TerrainData, sides: ReturnType<typeof classifySides>, group: THREE.Group, lamps: Lamp[], courseId?: CourseId) {
   const keepOut: { x: number; z: number; r: number }[] = [];
   const avoid = [...lamps.map((l) => l.position), ...curveMirrorSpots(track).map((m) => track.pointAt(m.i, m.lateral))];
   const UP = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
@@ -1440,6 +1440,7 @@ function buildLandmarks(track: Track, terrain: TerrainData, sides: ReturnType<ty
     return (x: number, z: number, yaw = 0) =>
       new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z).applyQuaternion(q).add(at), q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(UP, yaw)), one);
   };
+  if (courseId && courseId !== 'oboro-downhill') return keepOut;
   const torii = prop('torii'), lantern = prop('stoneLantern'), shelter = prop('busStop');
   if (torii) {
     const spot = roadsideSpot(track, terrain, sides, { range: [Math.round(track.startS + 100), Math.round(track.count * 0.55)], halfWidth: 3, depth: 4, gap: 0.8, avoid, tol: 1.2 });
@@ -1447,8 +1448,9 @@ function buildLandmarks(track: Track, terrain: TerrainData, sides: ReturnType<ty
       const at = frame(spot, 0.8, 2.4);
       group.add(placeProp(torii, [at(0, -0.6)], { castShadow: true, name: 'torii' }).group);
       if (lantern) group.add(placeProp(lantern, [at(-2.1, 1.2), at(2.1, 1.2)], { castShadow: true, name: 'stone-lanterns' }).group);
-      const c = new THREE.Vector3().setFromMatrixPosition(at(0, 0));
-      keepOut.push({ x: c.x, z: c.z, r: 5 });
+      group.add(hokora(at, terrain));
+      const c = new THREE.Vector3().setFromMatrixPosition(at(0, -2));
+      keepOut.push({ x: c.x, z: c.z, r: 6 });
       avoid.push(c);
     }
   }
@@ -1463,4 +1465,52 @@ function buildLandmarks(track: Track, terrain: TerrainData, sides: ReturnType<ty
     }
   }
   return keepOut;
+}
+
+/**
+ * What the torii leads to (it stood before nothing until 12-03): a small wooden shrine (祠) on a stone plinth 3.6 m
+ * behind it, two stone steps up to it. `at(x, z)` is the torii's frame (+Z towards the road).
+ */
+function hokora(at: (x: number, z: number, yaw?: number) => THREE.Matrix4, terrain: TerrainData) {
+  const parts: THREE.BufferGeometry[] = [];
+  const centre = new THREE.Vector3().setFromMatrixPosition(at(0, -3.6));
+  const ground = terrain.heightAt(centre.x, centre.z);
+  const base = new THREE.Vector3().setFromMatrixPosition(at(0, 0)).y;
+  const put = (geo: THREE.BufferGeometry, color: string, x: number, y: number, z: number) => {
+    const m = at(x, z);
+    m.elements[13] = ground + y;
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    g.applyMatrix4(m);
+    const c = new THREE.Color(color), n = g.getAttribute('position').count, a = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) c.toArray(a, k * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    g.deleteAttribute('uv');
+    parts.push(g);
+  };
+  // plinth and steps reach down to the torii's ground when the hokora stands higher
+  const top = 0.5, drop = Math.max(top + 0.3, ground - base + top + 0.3);
+  put(new THREE.BoxGeometry(1.7, drop, 1.5), '#9a968c', 0, top - drop / 2, -3.7);
+  for (const [t, z] of [[0.17, -2.6], [0.34, -2.86]]) {
+    const h = t + drop - top;
+    put(new THREE.BoxGeometry(1.2, h, 0.28), '#a19d93', 0, t - h / 2, z);
+  }
+  // the shrine: weathered wood, a lattice door, the roof's two slopes in oxidised copper over a ridge
+  put(new THREE.BoxGeometry(1.1, 0.95, 0.95), '#7a5a3c', 0, top + 0.475, -3.75);
+  put(new THREE.BoxGeometry(0.7, 0.62, 0.04), '#3a2a1a', 0, top + 0.47, -3.26);
+  put(new THREE.BoxGeometry(1.3, 0.08, 1.15), '#5c4430', 0, top + 0.99, -3.75);
+  const roof = (side: number) => {
+    const g = new THREE.BoxGeometry(0.86, 0.06, 1.45);
+    g.translate(side * 0.4, 0, 0);
+    g.rotateZ(side * -0.55);
+    return g;
+  };
+  put(roof(1), '#4f6e60', 0, top + 1.28, -3.75);
+  put(roof(-1), '#4f6e60', 0, top + 1.28, -3.75);
+  put(new THREE.BoxGeometry(0.1, 0.1, 1.5), '#3e574c', 0, top + 1.29, -3.75);
+  const mesh = new THREE.Mesh(mergeGeometries(parts, false)!, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+  mesh.material.userData.lampBeam = 1;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.name = 'hokora';
+  return mesh;
 }

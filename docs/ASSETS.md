@@ -10,7 +10,7 @@ still blocked, so Poly Haven files cannot be fetched. Every photo texture has a 
 
 | Asset | Where | Source / method | Licence | Notes |
 |---|---|---|---|---|
-| Car bodies, procedural fallback | `src/game/render/CarModel.ts` | Procedural lofted cross-sections | Project | Used until / if the Sketchfab models below are missing |
+| Car bodies, procedural fallback | `src/game/render/CarModel.ts` | Procedural lofted cross-sections | Project | Used only when a model file below is missing |
 | Wheels, tyres, brakes | `CarModel.ts` | Lathe/extrude geometry | Project | |
 | Number plates | `CarModel.ts` | Canvas-drawn, fictional "朧" region | Project | |
 | Terrain heightfields | `src/game/track/terrain.ts` | Noise + road-driven interpolation | Project | |
@@ -18,11 +18,11 @@ still blocked, so Poly Haven files cannot be fetched. Every photo texture has a 
 | Asphalt, concrete, lattice, ground textures (fallback) | `src/game/render/textures.ts` | Canvas noise generators | Project | Used when a photo texture below is missing |
 | Road signs (chevrons, hairpin, speed, pass board) | `textures.ts` | Canvas-drawn, generic Japanese road-sign style | Project | Generic symbols only |
 | Trees, bushes, rocks | `TrackScenery.ts` | Instanced procedural meshes | Project | |
-| Sky, moon, stars, clouds, sea of clouds | `Environment.ts` | GLSL shaders | Project | |
-| City lights, traffic, ferris wheel | `Environment.ts` | Points shader | Project | |
+| Sky, moon, stars, clouds, sea of clouds | `Environment.ts` | TSL node materials | Project | |
+| City lights, traffic, ferris wheel | `Environment.ts` | Instanced sprites (`fx/SpritePool.ts`) | Project | |
 | Engine / tyre / wind / UI sounds, menu pad | `src/game/audio/AudioEngine.ts` | WebAudio synthesis | Project | No samples |
 | Fonts: Saira (variable), Zen Kaku Gothic New, Shippori Mincho | npm `@fontsource/*` | Google Fonts via Fontsource | SIL OFL 1.1 | Bundled, unmodified |
-| Libraries | `frontend/package.json`, `backend/composer.json` | three.js (MIT), React (MIT), R3F (MIT), postprocessing (Zlib), Rapier (Apache-2.0), zustand (MIT), pusher-js (MIT), Laravel (MIT), Laravel Reverb (MIT) | See packages | |
+| Libraries | `frontend/package.json`, `backend/composer.json` | three.js (MIT), React (MIT), Rapier (Apache-2.0), zustand (MIT), pusher-js (MIT), Laravel (MIT), Laravel Reverb (MIT) | See packages | |
 | Upscaler (WebGPU): FSR 3's upscaling | npm `@pmndrs/upscaler` 0.5.0 (exact version in `frontend/package.json`), used by `frontend/src/game/render/sceneUpscale.ts` | https://github.com/pmndrs/upscaler, by Dennis Smolek (Poimandres): the FSR 2 / 3 temporal upscaling pass graph and FSR 1's EASU / RCAS as raw WGSL compute passes for three.js' `WebGPURenderer`. No frame generation (the package leaves it out: browsers give no frame pacing). An independent implementation, not AMD's SDK: its EASU / RCAS shaders are ports of AMD's `ffx_fsr1.h`, the temporal path follows FidelityFX Super Resolution 2 / 3's architecture | MIT: © 2026 Dennis Smolek; the shaders derived from FidelityFX Super Resolution © 2021-2023 Advanced Micro Devices, Inc., MIT (both notices in `frontend/node_modules/@pmndrs/upscaler/LICENSE`) | Code dependency, unmodified; added 2026-11-12 at the owner's request. "FSR" and "FidelityFX" are AMD's names |
 | Upscaler (WebGL 2 backend): FSR 1 | three.js `examples/jsm/tsl/display/FSR1Node.js` (`fsr1()`), unmodified | Part of three.js (EASU + RCAS after AMD's FidelityFX FSR 1) | MIT (three.js authors; AMD's FSR 1 is MIT) | |
 
@@ -148,22 +148,17 @@ Sans / Serif CJK fonts (invented names and numbers, no brands). No third-party g
 The roadside's modules (2026-11-11; `frontend/tools/blender/roadside/<id>.py` → `node tools/blender-models.cjs roadside`
 → `frontend/public/models/roadside/*.glb`, laid along the road by `render/roadside.ts`): guardrail span (W-beam, splice,
 post), its end terminal, delineator, gutter grating, rockfall fence bay. Own geometry, no textures; dimensions from the
-published standard sections (used for measuring only). In v3.4.0 (2026-11-27), `render/tougeStructures.ts` adds procedural
-architectural scenery & 1024×1024 backlit Japanese sign/LED atlases across the three mountain courses (`oboro-downhill`,
-`kirifuri-lakeside`, `tenrou-skyline`: steel space-frame start/finish gantries, sequential animated LED hairpin chevrons,
-cantilevered Japanese route & LED info boards, rockshed zebra portals/plaques/luminaires, cobalt & crimson steel arch
-bridges, utility poles, Oboro bay-view observation pavilion & rest house, Kirifuri floating lake torii/boat pier/onsen
-ryokan, and Tenrou toll plaza/astronomical observatory dome/microwave relay tower/animated windsock; all merged into
-~6 static draw calls, zero external fetches).
-The AUTOBAHN course (2026-11-06; enriched 2026-11-27 in v3.4.0 with `render/autobahnStructures.ts`) adds a sign gantry,
-an emergency phone, a village house, a farmhouse and a church, plus procedural German motorway landmarks & a 1024×1024
-backlit LED/sign atlas (24h Raststätte & Tankstelle service area with fuel canopy/22 m price totem/bistro/parked trucks,
-3 overhead LED VBA/VMS gantries, 300/200/100 m exit countdown beacons, twin 34 m cable-stayed viaduct pylons, lit
-overpasses with 4.5 m clearance boards, high-voltage lattice pylons, and a German Fernmeldeturm broadcast tower; 6 static
-merged draw calls). Its sign atlas `textures/autobahn_signs.webp` is painted procedurally by `tools/blender/props/paint_autobahn.py` (invented
+published standard sections (used for measuring only). `render/tougeStructures.ts` (v3.4.0, cut down to what such a road
+really has in v3.4.1, 2026-12-03) adds, procedurally with a 1024×1024 canvas sign atlas: the start/finish gates, the
+summit's vending shelter, one LED road information board, the rock sheds' name plates (扁額) and pier boards, the
+bridges' posts (親柱) with name plates in kanji and kana, Tenrou's crosswind sock; zero external fetches. Oboro's
+roadside shrine has a small procedural hokora behind its torii (`TrackScenery.ts`).
+The AUTOBAHN course (2026-11-06) adds a sign gantry, an emergency phone, a village house, a farmhouse and a church;
+`render/autobahnStructures.ts` (v3.4.0, cut down in v3.4.1) adds the start/finish gantries' floodlights and the exit's
+countdown posts (StVO Zeichen 450, canvas-drawn). Its sign atlas `textures/autobahn_signs.webp` is painted procedurally by `tools/blender/props/paint_autobahn.py` (invented
 place names, no real road signs copied). Its noise-wall, anti-glare and fence textures are generated in code
 (`render/autobahnTextures.ts`). Course art `img/courses/autobahn.webp`: generated (see "Generated by Claude" below; an in-game screenshot until 2026-11-11).
-The EDWARDS AFB course (2026-11-12; stage scenery overhauled 2026-11-26 in v3.3.0) has no external scenery files of its own: its desert ground, concrete/asphalt pavements, airfield markings, buildings, procedural 1024×1024 backlit sign atlas, landmarks (flight-line hangars, 44 m ATC control tower with rotating ASR-9 radar, flightline sunshades/JBDs/GSE, ARFF fire station, JP-8 fuel & solar PV farms, RSU & Wig-Wag hold-short lights, PAPI, BAK-12 arresting gear, ALS trusses, ILS glide slope, Jet Engine Hush House, Birk Stealth Hangar, geodesic telemetry radomes/dish/relay tower, animated windsocks, NASA Armstrong FRC & 36 m Space Shuttle Mate-Demate Device gantry, Rogers Dry Lakebed timing/telemetry finish complex, and 3D Mojave Joshua trees/scrub/boulders) and lights are all built procedurally in code (`render/airbaseGround.ts`, `airbasePavement.ts`, `airbaseScenery.ts`, `airbaseStructures.ts`), and so are the three fighters' stand-in models (`render/JetModel.ts`: procedural fallback). Course art `img/courses/edwards.webp`: an in-game
+The EDWARDS AFB course (2026-11-12; stage scenery overhauled 2026-11-26 in v3.3.0) has no external scenery files of its own: its desert ground, concrete/asphalt pavements, airfield markings, buildings, procedural 1024×1024 backlit sign atlas, landmarks (flight-line hangars, the ATC tower and base operations, flightline sunshades and GSE, ARFF fire station, JP-8 fuel farm, RSU & Wig-Wag hold-short lights, PAPI, BAK-12 arresting gear, approach light stands, ILS glide slope, windsocks, NASA research hangars, the lakebed finish's floodlight masts, Mojave scrub and Joshua trees beyond the runway's clear area; showpieces inside the clear area were taken out on 2026-12-03) and lights are all built procedurally in code (`render/airbaseGround.ts`, `airbasePavement.ts`, `airbaseScenery.ts`, `airbaseStructures.ts`), and so are the three fighters' stand-in models (`render/JetModel.ts`: procedural fallback). Course art `img/courses/edwards.webp`: an in-game
 picture of our own build (the F-15J lifting off the lakebed at dawn, WebGPU, 1600×900 WebP q86; taken again with the
 real model on 2026-11-19: the take-off stepped by hand, frame 18 of `CAR=f15j SPEED=75 EVERY=20 RAISE=0.25`). Thumbnails `img/vehicles/{f15j,f15c,su47}.webp`: `COURSE=edwards node tools/thumbs.cjs`.
 The fighters' sound is synthesised (`audio/jet.ts`), no recordings.
@@ -311,6 +306,9 @@ for commercial use.
 | `img/rivals/kirifuri-legend.webp` | ChatGPT (batch 2, re-sent) | same processing | 霧降湖 rival card (霧姫), battle HUD |
 | `img/courses/kirifuri.webp` | ChatGPT (batch 2, re-sent) | 1672×941 PNG → 1600×900 WebP q84 | 霧降湖 course card, loading screen |
 | `img/courses/tenrou.webp` | ChatGPT (batch 2) | 1536×1024 WebP q84 | 天狼 course card, loading screen |
+| `img/rivals/edwards-{rookie,ace,legend}.webp` | the owner's image generator (batch 4, 2026-12-03; prompts in `ASSET_REQUESTS.md` 第 4 弾) | 1024×1536 WebP with alpha → 768×1152 WebP (q85, alpha q90, alpha stretched 254 → 255) | エドワーズ rival cards (ノーラ・ヘイズ, デイル・マッケンジー, ベールクト), battle HUD |
+| `audio/bgm_race_edwards.mp3` | the owner (batch 4, 2026-12-03; prompt in `ASSET_REQUESTS.md` 第 4 弾) | MP3 192 kbps 44.1 kHz → gain −2.2 dB to −15.4 LUFS (true peak −2.4 dBFS), MP3 160 kbps CBR 48 kHz; 174 s, measured 150 bpm; loop 39.45–141.99 s (64 bars, likeness 0.64, crossfade 2 s, `tools/music-loop.cjs`) | エドワーズ time attack / online, night (the autobahn's track until then) |
+| `audio/bgm_race_autobahn.mp3` | the owner (batch 4, 2026-12-03, a remake of the Gemini track of 11-11; prompt in `ASSET_REQUESTS.md` 第 4 弾) | MP3 192 kbps 44.1 kHz → gain −2.1 dB to −15.4 LUFS (true peak −2.3 dBFS), MP3 160 kbps CBR 48 kHz; 172 s, measured 150 bpm; loop 63.9–140.8 s (48 bars, likeness 0.79) | アウトバーン time attack / online, night |
 
 ### Films of a run for the course select (own footage, 2026-11-12)
 `frontend/public/video/courses/<course id>.mp4` (+ `.jpg` still, `.json` track of the car's progress): the game
@@ -325,7 +323,7 @@ browser. Prompts follow `docs/ASSET_REQUESTS.md`'s common style; an existing por
 
 | File (`frontend/public/`) | Source | Processing | Used in |
 |---|---|---|---|
-| `audio/bgm_race_autobahn.mp3` | Gemini (3.8 Flash, 音楽を作成, instrumental), 2026-11-11: "Instrumental hard trance / uptempo hardcore techno, 175 BPM, minor key …" | MP4 (AAC 44.1 kHz) → gain −2.3 dB to −15.4 LUFS, MP3 160 kbps 48 kHz; 150 s, measured 168 bpm; loop 59.05–133.31 s (52 bars, `tools/music-loop.cjs`) | アウトバーン time attack / online, night (tenrou's track until then). **Not heard by anyone yet when it went in**: the owner listens |
+| ~~`audio/bgm_race_autobahn.mp3`~~ | Gemini (3.8 Flash, 2026-11-11) | replaced on 2026-12-03 by the owner's remake (above, batch 4) | – |
 | `img/courses/autobahn.webp` | ChatGPT, 2026-11-11 (style reference: `courses/tenrou`) | 1536×1024 PNG → WebP q84 | アウトバーン course card, loading screen |
 | `img/rivals/autobahn-{rookie,ace,legend}.webp` | ChatGPT, 2026-11-11 (style reference: `kirifuri-ace`) | 1024×1536 PNG with alpha → 768×1152 WebP (q85, alpha q90, alpha stretched 254 → 255) | アウトバーン rival cards (早瀬 ユリア, 神崎 ルカ, ファルケ), battle HUD |
 
@@ -397,7 +395,7 @@ Credits also in the settings screen.
 
 ### The rivals' voice: a speech model (2026-11-11, owner's request)
 Not in the repository and not in the build: fetched once per server into the `tts` volume
-(`docker compose --profile tts run --rm tts-fetch`, `docker/tts/fetch.sh`) and served at `/tts/supertonic-3/`; a
+(the chart's initContainer `tts-fetch`, `docker/tts/fetch.sh`) and served at `/tts/supertonic-3/`; a
 player's browser downloads it only after they said yes.
 
 | What | Source | Licence | Notes |
@@ -462,4 +460,4 @@ It is used only as a background illustration; replacing it with a more clearly f
 before any public release.
 
 ## Still requested
-Sound effects (Suno Sounds, WAV): generated, waiting for download (see HANDOVER §3).
+Nothing at the moment (requests and their prompts: `docs/ASSET_REQUESTS.md`).

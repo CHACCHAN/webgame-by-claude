@@ -176,3 +176,78 @@ In the style of 90s arcade racing games. No vocals.
 2. BGM のループ位置の設定（`AudioEngine.ts` の MUSIC 表）
 3. 出典（サービス名・生成日）と加工内容を `docs/ASSETS.md` に記録
 4. 動作確認（E2E テストを含む）
+
+---
+
+## 第 4 弾：エドワーズのライバル肖像 ×3 と BGM の見直し（2026-12-03 依頼）
+
+**状況（2026-12-03）**：肖像 3 枚と BGM 2 曲（エドワーズ新曲・アウトバーン作り直し）を受け取り、組み込み済み（`docs/ASSETS.md`）。
+依頼時の状況：エドワーズ空軍基地のライバル 3 人は肖像が無く、シルエットで出ている。
+BGM はエドワーズ専用の曲が無く、アウトバーンの曲（Gemini 製、誰も聴かずに入れた曲）を流用している。
+
+### 1. ライバル肖像 ×3（画像生成）
+- 形式：PNG、**背景透過**、縦長 1024×1536（2:3）。こちらで 768×1152 の WebP に縮めて `public/img/rivals/edwards-<rookie|ace|legend>.webp` に置く。
+- 絵柄合わせ：既存の肖像を 1 枚添付して「この絵柄に合わせて」と伝えてから、共通スタイルを送る。
+  エドワーズの 3 人に近いのは `public/img/rivals/autobahn-rookie.webp`（ジャケットの質感、背後の光の筋）。
+- 実在の部隊章・国旗・階級章・名札・機体のマーキングは描かせない（下の文に入れてある）。
+
+**共通スタイル（最初に送る）**
+```
+I will ask for three more character portraits for the same original Japanese street-racing game.
+Keep exactly the same art style as the attached portrait: semi-realistic anime illustration,
+upper body, three-quarter view, sharp clean linework, painterly shading, dark muted palette.
+This time the setting is a remote desert air base and a dry lake bed before dawn: cool blue
+night rim light, warm orange floodlight key light, faint streaks of runway lights or engine glow
+behind the figure. Transparent background, PNG, portrait 1024x1536. No text, no logos, no unit
+patches, no flags, no rank insignia, no name tapes, no aircraft markings. The characters must be
+original and must not resemble any existing anime, manga or game character.
+```
+
+**エドワーズ ROOKIE：ノーラ・ヘイズ（edwards_rookie.png）**
+```
+Character: Nora Hayes, 22-year-old woman who has just joined an aircraft maintenance crew on the
+flight line. Coming off a night shift, a little tired but grinning with excitement. Messy
+strawberry-blonde hair in a loose bun, light freckles, a smudge of grease on one cheek. A plain
+tan work coverall with the top half unzipped and the sleeves tied around her waist over a grey
+t-shirt, hearing-protection earmuffs around her neck, a reflective safety vest slung over one
+shoulder, holding a flashlight in one hand and a key fob in the other. Transparent background.
+```
+
+**エドワーズ LOCAL ACE：デイル・マッケンジー（edwards_ace.png）**
+```
+Character: Dale McKenzie, 38-year-old test pilot who knows every seam of the runway. Calm,
+weathered face with a quiet, confident half-smile, short sandy hair, light stubble, crow's feet
+from squinting into the desert sun. A plain sage-green flight suit with no patches, a flight
+helmet held under one arm with its visor reflecting a line of orange runway lights, aviator
+sunglasses hooked on the collar. Relaxed but alert posture, like a man who has nothing to prove.
+Transparent background.
+```
+
+**エドワーズ LEGEND：ベールクト（edwards_legend.png）**
+```
+Character: "Berkut", a legendary unknown pilot said to appear only on unrecorded nights over a
+dry lake bed in a black forward-swept-wing jet. Nobody has seen the face: a dark gunmetal flight
+helmet with a fully mirrored black visor reflecting a pale dawn horizon over the lake bed, an
+oxygen mask unclipped and hanging at one side, a charcoal-black flight suit with no markings,
+dark gloves. Tall, still and silent. A thin trail of desert dust and heat shimmer sweeps behind
+the figure in the shape of a forward-swept wing, with a single small red navigation light glowing
+in it. Cold, eerie, overwhelming presence. Transparent background.
+```
+
+### 2. BGM（Suno、Custom モード、Instrumental オン）
+- これまでの曲と同じく Suno で。Style と Exclude Styles に下を貼る。2 分 30 秒以上（ループ点はこちらで測る。イントロ・フェードがあってもよい）。
+- **Exclude Styles（全曲共通）**：`vocals, voice, choir, spoken word, rap, lyrics, vocal chops, lo-fi, acoustic`
+- ファイル名どおりに置けば差し替わる（`public/audio/<名前>.mp3`）。新しい名前の曲は鳴らす場面の配線をこちらで行う。
+
+**エドワーズのレース（新曲、bgm_race_edwards）** ── 今はアウトバーンの曲を流用している
+```
+hard trance, uptempo hardcore, 170 BPM, minor key, distorted kick, rolling offbeat bass, huge wide supersaw lead, jet engine whoosh risers, deep sub booms on the drops, cinematic brass stabs, vast open desert night, heroic and relentless, instrumental
+```
+
+**アウトバーンのレース（作り直し、bgm_race_autobahn）** ── 今の曲は Gemini 製で、ほかの 11 曲と作りが違う
+```
+frenchcore-influenced hard trance, 175 BPM, minor key with a euphoric hook, pumping distorted kick, motorik sixteenth-note synth arpeggios, sleek cold German electronic sound, long open builds, night motorway at full speed, instrumental
+```
+
+ほかの曲（メニュー・ガレージ・各コース・雨・夜明け・ライバル・ゴースト・結果・オンライン）は、どれを作り直したいかを決めてから文を書く
+（こちらは音を聴けない。音量はどの曲も −15.4 LUFS にそろっている）。

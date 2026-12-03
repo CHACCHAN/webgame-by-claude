@@ -50,7 +50,7 @@ function startGame(host: RenderHost) {
     window.__game = game;
     if (params.get('export') === '1') {
       const w = window as unknown as Record<string, unknown>;
-      // dev hook for tools/vvvf-game-wav.cjs: a vehicle's sound as the game drives it, rendered offline. `plan`: one
+      // dev hook for tools/vvvf-game-wav.ts: a vehicle's sound as the game drives it, rendered offline. `plan`: one
       // [seconds, km/h, throttle, brake] per update (the game calls update once per frame); returns float32 as base64
       w.__renderTrainSound = async (id: CarId, plan: [number, number, number, number][], rate = 48000) => {
         const [{ AudioEngine }, { CAR_SPECS }] = await Promise.all([import('../game/audio/AudioEngine'), import('../game/vehicle/carSpecs')]);

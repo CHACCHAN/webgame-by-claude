@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { gameHolder } from '../GameCanvas';
 import { useApp } from '../../store/app';
 import { useSettings } from '../../store/settings';
-import { CAR_SPECS, singleRatio } from '../../game/vehicle/carSpecs';
+import { CAR_SPECS, gearChoice } from '../../game/vehicle/carSpecs';
 
 type Held = { left: boolean; right: boolean; gas: boolean; brake: boolean; side: boolean };
 
@@ -14,7 +14,7 @@ type Held = { left: boolean; right: boolean; gas: boolean; brake: boolean; side:
 export function TouchControls() {
   const autoShift = useSettings((s) => s.autoShift);
   const carId = gameHolder.game?.currentConfig?.carId;
-  const shift = !autoShift && !!carId && !singleRatio(CAR_SPECS[carId]);
+  const shift = !autoShift && !!carId && gearChoice(CAR_SPECS[carId]);
   // a tank: the right half of the screen aims its gun (a finger's drag), two buttons over the steering pad fire
   // it and take the gunner's sight up or down (a switch: a held button would cost the thumb that steers)
   const tank = !!carId && !!CAR_SPECS[carId].tank;

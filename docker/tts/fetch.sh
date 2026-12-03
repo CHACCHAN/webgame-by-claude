@@ -1,7 +1,7 @@
 #!/bin/sh
 # The rivals' voice: the speech model (Supertonic 3, Supertone Inc., OpenRAIL-M) fetched from its publisher into
-# the `tts` volume, which nginx serves at /tts/. Run once per server:
-#   docker compose --profile tts run --rm tts-fetch
+# the `tts` volume, which nginx serves at /tts/. The chart runs it as the initContainer `tts-fetch` (helm/values.yaml
+# `tts`; it writes to /tts/supertonic-3).
 # Every file is pinned to one revision and checked against its SHA-256; a file that is already there and right is
 # left alone, so a second run only checks. Without this step the stack has no model and the game shows the rivals'
 # lines as text only. The model is not in the repository (≈ 400 MB) and is never changed here: the files are the

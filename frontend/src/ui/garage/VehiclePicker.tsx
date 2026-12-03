@@ -136,6 +136,22 @@ export function VehiclePicker({ title, titleEn, vehicles, initial, initialColor 
     };
   }, [view3d]);
 
+  // while the vehicle asked for is being got ready, the highlighted tile says so (a class on the root, set from the
+  // game's state each frame: no React state per frame)
+  useEffect(() => {
+    const el = root.current;
+    let raf = 0, was = false;
+    const tick = () => {
+      const now = !!gameHolder.game?.garageLoading;
+      if (now !== was) el?.classList.toggle('vp-loading', (was = now));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      el?.classList.remove('vp-loading');
+    };
+  }, []);
   const grid = useRef<HTMLDivElement>(null);
   useEffect(() => {
     grid.current?.querySelector('.vp-tile.on')?.scrollIntoView({ block: 'nearest' });

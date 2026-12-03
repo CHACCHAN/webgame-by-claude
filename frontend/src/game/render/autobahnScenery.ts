@@ -882,7 +882,7 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   roadMaterial.userData.lampBeam = 1;
   terrainMat.userData.lampBeam = 7 / 17;
 
-  const abStruct = buildAutobahnStructures(track, terrain, lamps, nightEmissive, { E, MEDIAN, OUT, e0, shadows });
+  const abStruct = buildAutobahnStructures(track, nightEmissive, { E, e0, shadows });
   group.add(abStruct.group);
   keepOut.push(...abStruct.keepOut);
 

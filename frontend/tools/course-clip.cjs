@@ -5,8 +5,9 @@
 // km/h); `tools/course-clip-encode.sh` makes the film, its still and its track from them.
 //   URL=http://127.0.0.1:4173/ OUT=<frames dir> COURSE=oboro-downhill [TOD=night] [CAR=hayate] [QUALITY=ultra]
 //     [W=960 H=540 DPR=1.5] [MAX=frames] node tools/course-clip.cjs
-// Needs the GPU (as tools/perf-frame.cjs: Chrome, PW_MODULE) and a `vite preview` with the API cut off. The films
-// in the game: oboro-downhill night, kirifuri-lakeside dawn, tenrou-skyline night, autobahn dawn, all in the hayate.
+// Needs the GPU (as tools/perf-frame.cjs: Chrome, PW_MODULE) and a `vite preview` with the API cut off. Drawn with
+// WebGPU as players see it (WEBGL=1: the WebGL 2 backend). The films in the game: oboro-downhill night,
+// kirifuri-lakeside dawn, tenrou-skyline night, autobahn dawn, edwards dawn, all in the hayate.
 // After a change of a course's design or of the look of the game: record and encode again.
 const fs = require('fs');
 const path = require('path');
@@ -16,7 +17,9 @@ const W = +(process.env.W || 854), H = +(process.env.H || 480), DPR = +(process.
 const OUT = path.join(process.env.OUT, COURSE);
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-features=Vulkan'] });
+  const args = ['--ignore-gpu-blocklist', '--use-angle=vulkan', process.env.WEBGL ? '--enable-features=Vulkan' : '--enable-features=Vulkan,WebGPU'];
+  if (!process.env.WEBGL) args.push('--enable-unsafe-webgpu');
+  const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args });
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: DPR });
   await ctx.route('**/api/**', (r) => r.abort());
   const page = await ctx.newPage();

@@ -23,10 +23,6 @@ export function roadsidePart(id: RoadsideId) {
   return parts.get(id) ?? null;
 }
 
-export function roadsideLoaded() {
-  return IDS.every((id) => parts.has(id));
-}
-
 /** Float copies of position / normal / uv (the optimiser quantises them) in the module's frame. */
 function plain(mesh: THREE.Mesh) {
   const geo = mesh.geometry;

@@ -57,8 +57,6 @@ export function loadTankModel(id: string): Promise<void> {
   return p;
 }
 
-export const tankModelReady = (id: string) => templates.has(id);
-
 export interface TankRig {
   readonly turret: THREE.Object3D;
   readonly gun: THREE.Object3D;

@@ -1,6 +1,7 @@
 # Progress log
 
-Newest first. "Verified" means actually executed in this environment; anything else is marked as unverified.
+Sessions up to 9 (11-10) are newest first; from there on every entry is added at the END (newest last). "Verified"
+means actually executed in this environment; anything else is marked as unverified.
 
 ## Session 9 (2026-11-10) — Fable phase: WebGPU renderer (plan B1), online ready button and five players (F1, F5)
 
@@ -2933,7 +2934,84 @@ Elevated the architectural realism, road infrastructure, lighting atmosphere, an
 - **Verified**: `tsc -b && vite build`, frontend `vitest` 324/324 passed (35 files, including all `vegetationPlanting.test.ts` view/clearance invariants), backend PHPUnit 80/80 passed, and multi-viewpoint BEFORE vs AFTER in-game Playwright visual inspection across ALL 4 courses (`0` console/page errors), including a follow-up visual polish pass fixing gantry truss-bar overlap, pier sign posts, floating torii angle, hillside terrace elevations, observatory drum height, and Autobahn header typography margins.
 - **Not verified**: Real-GPU WebGPU `gpu-errors.cjs` & frame-time measurement (`/dev/dri` absent until ≥3 min Proxmox cold shutdown).
 
+## 2026-12-02: development container, k3s production, wiki (no app version change)
+
+Moved off the old host setup (the compose stack on `ubuntu-dev`):
+- `.devcontainer/` (Debian 13): PHP 8.4 + Composer, Node 24, Blender 5.2.3, Mesa RADV (the RX 5700 XT through
+  `/dev/dri`), Google Chrome + `playwright-core` (`/opt/pw`), Python with PIL / cv2, ffmpeg, a PostgreSQL 16 sidecar
+  (data bound into `.devcontainer/data/`), Vite published on the host's :5174 with `/api` and `/app` proxied.
+- Production: one image (root `Dockerfile`, `docker/monolith/`: nginx + PHP-FPM + Reverb), the helm chart `helm/`
+  (PostgreSQL, daily backup CronJob, Secret or an existing one, optional Ingress; cloudflared stays in the cluster),
+  `.github/workflows/release.yml` (a GitHub Release → tests → image and chart into GHCR), `ci.yml` on every push.
+  `docker-compose.yml`, `docker/php`, `docker/web`, `docker/backup` and `.env.example` were removed (31a418d).
+- `docs/README.md` + `docs/wiki/` (architecture, devcontainer, Blender and GPU, deploy, operations, release).
+- Verified then: image build and a start against an isolated PostgreSQL (`/`, `/api/health`, `/api/content`, Reverb),
+  `helm lint` / `template` / `package`. The production cutover to k3s was done by the owner afterwards.
 
 
+## v3.4.1 (2026-12-03): faster car select, Esc in fullscreen, Edwards rivals' portraits and BGM, 2048² textures, the 90000's cab, scenery held to real places
 
-
+The owner's list of 12-03 (car select slow, Esc leaves fullscreen, maps over-decorated, rival portraits, BGM, other
+problems), then "a fuel station from nowhere, a torii in the sea: strictly check what does not exist in such a place"
+and "the 90000's cab view is inside the train".
+- **Car select**: a train in the garage built its window shaders per car (a node per material). The window nodes
+  are shared now (`TrainModel.ts`), the picker shows a loading mark while a vehicle is built (`VehiclePicker`
+  `vp-loading`, `Game.garageLoading`). Garage on the GPU: the e231 was shown 2490–3841 ms after the key, now
+  61 ms (cached) / 761 ms (first).
+- **Esc in fullscreen**: `ui/fullscreen.ts` asks for Keyboard Lock on Esc while fullscreen (Chrome family), so Esc
+  reaches the game's pause/back instead of leaving fullscreen. **Not verified in a real browser** (headless Chrome
+  has no real fullscreen).
+- **Edwards rivals**: portraits `img/rivals/edwards-{rookie,ace,legend}.webp` (the owner's images) in `courses.ts`;
+  BGM `bgm_race_edwards.mp3` (new) and `bgm_race_autobahn.mp3` (replaced) with loop points in `AudioEngine`.
+  **The seams not heard by ear.**
+- **Textures at most 2048² for a square atlas** (owner: RTX 3060): jets, tanks, the E5 and the L0 rebuilt
+  (`blender-models.cjs` `textureSize` / `sizes`); the trains' 4096 × ~1100 side strips stay (about 2048²'s pixels).
+  Video memory of every vehicle's textures: base models 5.7 → 3.8 GB, with every livery 8.3 → 5.6 GB.
+- **90000's cab view**: the eye (`trainNose` − 0.35) stood inside the 90000's sloped face at the eye's height.
+  `TrainModel.trainFaceZ` measures the model's face at that height and `Game` keeps the eye at it (counting the
+  leading bogie's place ahead of the car's origin).
+- **No AT/MT in a tank** (owner: "AT/MT in a tank is odd"): every tank here shifts by itself as the real one does
+  (Renk HSWL 354, Allison X1100-3B, the T-14's robotised box, the 16式's automatic; the 10式's HMT already had one
+  ratio). `carSpecs.ts` `gearChoice(spec)` decides the AT/MT screen, the online room's gearbox row, the trail, the
+  touch shift buttons and the guide's MT rows; `Game` gives the sim AT whatever is stored where there is no choice
+  (a test in `tanks.test.ts`). The trail no longer shows a 変速 step for a vehicle without the choice.
+- **Scenery held to real places** (each structure file's header lists what went and why; CLAUDE.md / HANDOVER §2
+  have the rule; the race's start / finish gates and the lakebed's lanterns stay as the game's markers):
+  - Passes (`tougeStructures.ts`, `TrackScenery.ts`): out went the gates' start lights and kerbs, the LED
+    sequential chevrons and crash barrels, the blue route sign, the caution LED board, the arch bridges (ローゼ橋),
+    the utility pole lines, Oboro's lookout deck and tea house, Kirifuri's lake torii, pier and ryokan, Tenrou's
+    toll plaza, observatory and relay tower, the rockshed beacons, cat's-eyes and lintel zebra, the cones.
+    Kept and corrected: one 道路情報板 per course (no flashers), the rockshed's name plate on its entry portal only
+    (unlit, length from the built shed), bridge name plates on the entry 親柱 (kanji left, kana right, unlit),
+    Tenrou's windsock (red / white, unlit). Curve mirrors stand on the outside of the bend (道路反射鏡設置指針; the
+    test checks), the bend warning is 右/左方屈曲あり (a curved arrow, not the U-turn) on the left 45 m before, speed
+    40 only twice a course, on the left. The roadside shrine and bus shelter stand only on Oboro (their models
+    carry its names) and the torii leads to a small hokora (祠) on a stone plinth; Kirifuri's pass board says
+    霧降峠 / Kirifuri Pass.
+  - Autobahn (`autobahnStructures.ts`, `vegetationPlanting.ts`): out went the cable-stayed pylons, the TV tower,
+    the power pylons, the service area with its fuel station and lorries (no slip roads), the VMS gantries, the
+    overpasses' lamp posts and boards, the lit band on the noise wall, the gantries' start lights and tricolour
+    banners; the exit countdown posts are StVO Z. 450 (blue / white bars, no figures); no susuki (Japanese
+    pampas grass) on a German verge.
+  - Edwards (`airbaseStructures.ts`, `airbasePavement.ts`, `airbaseScenery.ts`, `parkedJets.ts`): out went the
+    solar farm, boulders, utility poles, jersey barriers, segmented circles, the tower banner and radar, the parked
+    vehicles' flashing lights; distance remaining signs 18 m from the edge, PAPI 15 m + 9 m spacing all red from
+    the runway, approach stands every 30.48 m, scrub from 305 m and Joshua trees from 400 m off the centre line
+    (UFC 3-260-01), BAK-12 discs across the full width, the hold position marking carries 04R-22L. The parked
+    aircraft are all F-15C (the 412th Test Wing's type; `parked.glb` 1.38 → 0.57 MB).
+  - Ships' side lights are steady red / green, not flashing.
+  - Props' labels (`paint.py`): no course names on a vending machine, lamp tag or mirror tag (峠の天然水, 県道,
+    No. 0127); street_light, curve_mirror, vending_machine rebuilt.
+- **Cleanup**: `docs/RESUME.md`, `FABLE_PLAN.md`, `PLAN.md` and `tools/handling-test.ts` removed; HANDOVER rewritten;
+  wiki, AGENTS.md, tools' headers and paths brought to the devcontainer (no `~/.local/opt`, ffmpeg local, PIL found
+  by itself); dead exports removed (`carVisualOffset`, `NO_GRADE`, `roadsideLoaded`, `inputDevice`, `screenDepth`,
+  `useLocalBestLabel`); the E2E default address is the preview's :4173.
+- **Verified**: `tsc -b`, `vite build`, vitest (325), PHPUnit (80); pictures on the GPU of every course from above
+  and close up, before and after; `gpu-errors.cjs` 0 errors / warnings on WebGPU three times (Oboro) and once on each other course,
+  on WebGL 2 on Oboro and Edwards; the course select films recorded again with the new scenery (WebGPU, no
+  page errors; Oboro night 14.3 MB, Kirifuri dawn 12.6, Tenrou night 8.2, autobahn dawn 23.7, Edwards dawn 9.1; two
+  frames of each looked at); the tank flow on the GPU with MT stored (Leopard 2A5 in a rival battle goes from the
+  garage to the rivals and the trail has no 変速, Esc goes back to the garage; the AE86 still goes to AT/MT; the M1A2
+  in a time attack runs with the sim on AT and shifts 1 → 4 by itself; no page errors).
+- **Not verified**: Esc in a real fullscreen browser, the BGM seams by ear, tank sound / a real gamepad / a real
+  phone (as before).

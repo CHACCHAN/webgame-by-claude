@@ -2,5 +2,5 @@ apiVersion: v2
 name: touge-nocturne
 description: TOUGE NOCTURNE (朧峠) - 3D browser downhill touge racing game (modular monolith for k3s)
 type: application
-version: 3.4.0
-appVersion: "3.4.0"
+version: 3.4.1
+appVersion: "3.4.1"

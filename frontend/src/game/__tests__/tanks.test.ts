@@ -10,7 +10,7 @@ import { medalFor } from '../race/medals';
 import { ALL_COURSES, TANK_MEDALS } from '../track/courses';
 import { GROUP_CAR, GROUP_GROUND, GROUP_PROXY, PHYSICS_DT, RAPIER, groups, initRapier, type PhysicsWorld } from '../vehicle/PhysicsWorld';
 import { VehicleSim, emptyInput } from '../vehicle/VehicleSim';
-import { CAR_SPECS } from '../vehicle/carSpecs';
+import { CAR_SPECS, gearChoice } from '../vehicle/carSpecs';
 import { TANK_ORDER, TANK_SPECS } from '../vehicle/tanks';
 import { RIVAL, SHELL_LIFE, SHELL_REACH, Shells, newShell, spent, stepShell, type Impact, type ShellWorld } from '../weapons/ballistics';
 import { Gunnery, type GunneryHost } from '../weapons/Gunnery';
@@ -28,6 +28,14 @@ beforeAll(async () => {
 });
 
 describe('the tanks\' figures', () => {
+  it('a tank shifts by itself: the player is never asked AT or MT (owner 12-03)', () => {
+    for (const id of TANK_ORDER) expect(gearChoice(TANK_SPECS[id]), id).toBe(false);
+    // the choice stays where it was: a car and a bike with gears have it, a train has one ratio
+    expect(gearChoice(CAR_SPECS.hayate)).toBe(true);
+    expect(gearChoice(CAR_SPECS.nsr250r)).toBe(true);
+    expect(gearChoice(CAR_SPECS.e231)).toBe(false);
+  });
+
   it('every tank has a gun whose figures hang together', () => {
     expect(TANK_ORDER).toEqual(['type10', 'type16', 'leopard2a5', 'm1a2', 't14']);
     for (const id of TANK_ORDER) {

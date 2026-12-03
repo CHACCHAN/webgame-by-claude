@@ -29,7 +29,6 @@ export default defineConfig({
         manualChunks(id: string) {
           if (id.includes('node_modules/three/')) return 'three';
           if (id.includes('@dimforge/rapier3d')) return 'rapier';
-          if (id.includes('postprocessing') || id.includes('@react-three')) return 'r3f';
           return undefined;
         },
       },

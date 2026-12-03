@@ -36,6 +36,25 @@ export function toggleFullscreen() {
   void (d.exitFullscreen?.() ?? d.webkitExitFullscreen?.());
 }
 
+type KeyboardLock = { lock?: (codes?: string[]) => Promise<void>; unlock?: () => void };
+
+/**
+ * While the page is fullscreen it keeps Esc for itself (Keyboard Lock, Chromium browsers on a computer): a press is
+ * the game's pause or back, holding it leaves fullscreen (the browser says so when fullscreen begins). Without it
+ * every pause and every way back left fullscreen too (owner 12-03). Elsewhere (Firefox, Safari) Esc stays the
+ * browser's: P pauses and Backspace goes back there.
+ */
+function keepEsc() {
+  const keyboard = (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard;
+  if (!keyboard?.lock) return;
+  if (isFullscreen()) void keyboard.lock(['Escape']).catch(() => {});
+  else keyboard.unlock?.();
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('fullscreenchange', keepEsc);
+  document.addEventListener('webkitfullscreenchange', keepEsc);
+}
+
 /** Whether the page is fullscreen now (also after leaving it with Esc or the system back gesture). */
 export function useFullscreen() {
   const [on, setOn] = useState(isFullscreen);

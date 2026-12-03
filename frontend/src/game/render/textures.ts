@@ -332,7 +332,7 @@ export function makeSmokeTexture(): THREE.Texture {
 
 /** Simple sign face textures drawn on a canvas. */
 /** `board`: what the pass name board says (the course's name, its name in Latin letters, the height of the road there) */
-export function makeSignTexture(kind: 'chevronL' | 'chevronR' | 'hairpin' | 'speed40' | 'start' | 'finish' | 'kanban', board?: { name: string; roman: string; altitude: number }): THREE.Texture {
+export function makeSignTexture(kind: 'chevronL' | 'chevronR' | 'bendL' | 'bendR' | 'speed40' | 'kanban', board?: { name: string; roman: string; altitude: number }): THREE.Texture {
   const [c, g] = canvas(256, 256);
   if (kind === 'chevronL' || kind === 'chevronR') {
     g.fillStyle = '#f2c21a';
@@ -358,7 +358,8 @@ export function makeSignTexture(kind: 'chevronL' | 'chevronR' | 'hairpin' | 'spe
       }
       g.fill();
     }
-  } else if (kind === 'hairpin') {
+  } else if (kind === 'bendL' || kind === 'bendR') {
+    // 道路標識令 202 右（左）方屈曲あり: a yellow diamond, black rim, an arrow that goes up and curves round to the side
     g.fillStyle = '#f2c21a';
     g.save();
     g.translate(128, 128);
@@ -368,20 +369,28 @@ export function makeSignTexture(kind: 'chevronL' | 'chevronR' | 'hairpin' | 'spe
     g.lineWidth = 8;
     g.strokeRect(-80, -80, 160, 160);
     g.restore();
+    g.save();
+    if (kind === 'bendL') {
+      g.translate(256, 0);
+      g.scale(-1, 1);
+    }
     g.strokeStyle = '#111';
-    g.lineWidth = 16;
+    g.lineWidth = 18;
+    g.lineCap = 'butt';
     g.beginPath();
-    g.moveTo(100, 190);
-    g.lineTo(100, 110);
-    g.arc(128, 110, 28, Math.PI, 0);
-    g.lineTo(156, 170);
+    g.moveTo(108, 200);
+    g.lineTo(108, 128);
+    g.arc(150, 128, 42, Math.PI, Math.PI * 1.5);
+    g.lineTo(158, 86);
     g.stroke();
     g.fillStyle = '#111';
     g.beginPath();
-    g.moveTo(140, 165);
-    g.lineTo(172, 165);
-    g.lineTo(156, 195);
+    g.moveTo(156, 62);
+    g.lineTo(192, 86);
+    g.lineTo(156, 110);
+    g.closePath();
     g.fill();
+    g.restore();
   } else if (kind === 'speed40') {
     g.fillStyle = '#fff';
     g.beginPath();
@@ -413,21 +422,9 @@ export function makeSignTexture(kind: 'chevronL' | 'chevronR' | 'hairpin' | 'spe
       g.fillText(text, 128, y);
     };
     line(board?.name ?? '朧峠', 64, 100);
-    line((board?.roman ?? 'OBORO PASS').toUpperCase(), 30, 150);
+    // the roman name as Japanese road signs write it: capital initials ("Oboro Pass"), not all capitals
+    line((board?.roman ?? 'Oboro Pass').toLowerCase().replace(/(^|\s)\p{L}/gu, (m) => m.toUpperCase()), 30, 150);
     line(`標高 ${board?.altitude ?? 452}m`, 30, 200);
-  } else {
-    g.fillStyle = kind === 'start' ? '#101418' : '#101418';
-    g.fillRect(0, 0, 256, 256);
-    const sq = 32;
-    for (let y = 0; y < 2; y++)
-      for (let x = 0; x < 8; x++) {
-        g.fillStyle = (x + y) % 2 ? '#fff' : '#111';
-        g.fillRect(x * sq, 190 + y * sq - 30, sq, sq);
-      }
-    g.fillStyle = '#fff';
-    g.font = 'bold 84px sans-serif';
-    g.textAlign = 'center';
-    g.fillText(kind === 'start' ? 'START' : 'GOAL', 128, 120);
   }
   return finish(c, true, false);
 }

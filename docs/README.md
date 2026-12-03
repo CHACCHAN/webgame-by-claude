@@ -2,7 +2,7 @@
 
 ブラウザ向け 3D ダウンヒルレースゲーム **TOUGE NOCTURNE（朧峠）** の開発・3D モデル制作・テスト・リリース・k3s 本番運用をまとめた Wiki です。
 
-> **現行バージョン**: `v3.4.0`（コース 5 種・車両 32 種・最大 5 人オンライン対戦）
+> **現行バージョン**: `v3.4.1`（コース 5 種・車両 32 種・最大 5 人オンライン対戦）
 
 ---
 
@@ -14,7 +14,7 @@
 | **開発** | DevContainer で開発を始める・ホスト IP で直接遊ぶ | [開発環境（DevContainer・GPU・ホスト IP プレイ）](./wiki/devcontainer.md) |
 | **制作・検証** | Blender で 3D モデルを作る・実 GPU で描画検証する | [3D モデル制作（Blender）と実 GPU 検証](./wiki/blender-and-gpu.md) |
 | **本番導入** | Helm チャートの設定・Ansible 記述例・values 雛形を見る | [helm/README.md](../helm/README.md) / [helm/values.example.yaml](../helm/values.example.yaml) |
-| **本番移行** | k3s へ本番構築する・旧 `docker-compose.yml` から移行する | [本番デプロイ・運用ガイド（k3s / Helm / Ansible）](./wiki/deploy-k3s-helm.md) |
+| **本番構築** | k3s へ本番構築する | [本番デプロイ・運用ガイド（k3s / Helm / Ansible）](./wiki/deploy-k3s-helm.md) |
 | **本番運用** | 初回チェックリスト・日常 `kubectl`・障害対応・DB 復元 | [本番運用・障害対応ランブック（k3s）](./wiki/operations-runbook.md) |
 | **リリース** | 版を上げて GitHub Release → GHCR / Helm OCI へ公開する | [リリース手順と CI/CD（GitHub Actions → GHCR）](./wiki/release-cicd.md) |
 
@@ -25,7 +25,7 @@
 - **コース（5 種）**
   - `oboro-downhill`（朧峠）: 港町を見下ろすダウンヒル峠
   - `kirifuri-lakeside`（霧降湖）: カルデラ湖へ下る峠
-  - `tenrou-skyline`（天狼スカイライン）: 稜線と天文台・料金所を駆ける高速峠
+  - `tenrou-skyline`（天狼スカイライン）: 海を望む稜線を駆ける高速峠
   - `autobahn`（アウトバーン）: 高速・緩カーブ主体のドイツ高速道路
   - `edwards`（エドワーズ空軍基地）: 滑走路＆乾湖の超高速コース（戦闘機・ゴキブリ離陸対応）
 - **車両（32 種・すべて自作 Blender モデル）**
@@ -62,18 +62,16 @@
 
 | ファイル | 内容 |
 |---|---|
+| [docs/HANDOVER.md](./HANDOVER.md) | 引き継ぎ書: 現在の状態・オーナーの決まりごと・確認待ち・確かめ方 |
 | [docs/ASSETS.md](./ASSETS.md) | 自作モデル一覧・素材出典・クレジット・ライセンス台帳 |
-| [docs/PLAN.md](./PLAN.md) | 初期設計・ゲームシステム計画 |
-| [docs/FABLE_PLAN.md](./FABLE_PLAN.md) | WebGPU・AAA 画質化・UI 刷新・オンライン機能強化の計画 |
+| [docs/ASSET_REQUESTS.md](./ASSET_REQUESTS.md) | オーナーに渡した素材（画像・音楽）の依頼プロンプト |
 | [docs/TANK_FIGURES.md](./TANK_FIGURES.md) | 戦車 5 両の諸元照合メモ |
 
 <details>
-<summary>開発履歴アーカイブ（版ごとの変更ログ・詳細作業ログ）</summary>
+<summary>開発履歴（詳細作業ログ）</summary>
 
 | ファイル | 内容 |
 |---|---|
-| [docs/HANDOVER.md](./HANDOVER.md) | 版ごとの変更サマリー・仕様決定記録 |
-| [docs/PROGRESS.md](./PROGRESS.md) | 機能ごとの詳細実装・検証ログ |
-| [docs/RESUME.md](./RESUME.md) | 作業経過メモ |
+| [docs/PROGRESS.md](./PROGRESS.md) | 機能ごとの詳細実装・検証ログ（新しいものが末尾） |
 
 </details>

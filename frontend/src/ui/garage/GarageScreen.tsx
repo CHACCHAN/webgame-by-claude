@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { gameHolder } from '../GameCanvas';
 import { useApp } from '../../store/app';
 import { currentCourseId } from '../../store/settings';
-import { CAR_SPECS, singleRatio, vehiclesFor, type CarId } from '../../game/vehicle/carSpecs';
+import { CAR_SPECS, gearChoice, vehiclesFor, type CarId } from '../../game/vehicle/carSpecs';
 import { loadCarBests } from '../../api/client';
 import { MEDAL_LABEL, medalFor, nextTarget } from '../../game/race/medals';
 import { formatTime } from '../format';
@@ -44,8 +44,8 @@ export function GarageScreen() {
   }, []);
   const confirm = (id: CarId, color: string | null) => {
     set({ carId: id, carColor: color });
-    // a train or the cockroach has a single ratio: no AT/MT choice
-    if (!singleRatio(CAR_SPECS[id])) go('transmission');
+    // no AT/MT choice with a single ratio (a train, the cockroach…) or in a tank (it shifts by itself)
+    if (gearChoice(CAR_SPECS[id])) go('transmission');
     else if (mode === 'rival') go('rivals');
     else void startRaceFromState();
   };
