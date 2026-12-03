@@ -6,7 +6,7 @@ precision gate of a tank's fit; numbers and overlays, nothing changes).
   <fit dir>   fitdata/<id>: fit/ba.json (cameras, each photo's turret traverse psi and gun elevation theta) and
               masks/<photo>.png (white = the tank, black = not, grey 128 = not judged; made by mask.py, the ends
               outlined by hand)
-  PHOTOS      the photographs (not in the repository; default ~/.local/opt/carfit/tanks/<id>/ref)
+  PHOTOS      the photographs (not in the repository; default $FIT_HOME/tanks/<id>/ref, FIT_HOME ~/fit)
   AXIS        "tz,gy,gz" of the MODEL (traverse axis z, trunnion height and z at 0°): the photo's psi / theta turn the
               model's turret / gun about these (default: read from the npz's `axis` if there, else ba.json's)
   SHIFT       "dy,dz": the model moved by this before judging (the photos' frame has its origin only from guesses: the
@@ -53,7 +53,7 @@ def main():
     names = [str(n) for n in Z['names']]
     ba = json.load(open(fit + '/fit/ba.json'))
     tid = os.path.basename(fit)
-    photos_dir = os.environ.get('PHOTOS', os.path.expanduser(f'~/.local/opt/carfit/tanks/{tid}/ref'))
+    photos_dir = os.environ.get('PHOTOS', os.path.join(os.environ.get('FIT_HOME', os.path.expanduser('~/fit')), 'tanks', tid, 'ref'))
     if 'AXIS' in os.environ:
         tz, gy, gz = (float(v) for v in os.environ['AXIS'].split(','))
     elif 'axis' in Z.files:

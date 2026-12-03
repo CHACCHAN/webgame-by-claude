@@ -12,7 +12,7 @@ by colour, and every part of the outline that the fit leans on is outlined by ha
                "hand": [[[x0, y0, x1, y1], [[u, v], …]], …],   inside the box the tank is what the polygon holds,
                                                       the rest of the box is not tank (all judged)
                "cut": [[[u, v], …], …]}}              polygons that are certainly not tank (sky between gun and roof…)
-Photos: PHOTOS (default ~/.local/opt/carfit/tanks/<id>/ref). Writes masks/<photo>.png and masks/<photo>_chk.jpg
+Photos: PHOTOS (default $FIT_HOME/tanks/<id>/ref, FIT_HOME ~/fit). Writes masks/<photo>.png and masks/<photo>_chk.jpg
 (the mask's outline green, unjudged dimmed, the hand boxes blue).
 """
 import json
@@ -33,7 +33,7 @@ def main():
     npz, fit = sys.argv[1], sys.argv[2].rstrip('/')
     only = sys.argv[3].split(',') if len(sys.argv) > 3 else None
     tid = os.path.basename(fit)
-    photos_dir = os.environ.get('PHOTOS', os.path.expanduser(f'~/.local/opt/carfit/tanks/{tid}/ref'))
+    photos_dir = os.environ.get('PHOTOS', os.path.join(os.environ.get('FIT_HOME', os.path.expanduser('~/fit')), 'tanks', tid, 'ref'))
     Z = np.load(npz, allow_pickle=True)
     P = Z['P'].astype(np.float64)
     names = [str(n) for n in Z['names']]

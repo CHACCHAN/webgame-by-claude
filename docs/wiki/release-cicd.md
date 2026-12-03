@@ -53,7 +53,7 @@ CI/CD（GHCR イメージタグ・Helm チャートの `version` / `appVersion` 
 4. **Helm チャート変更時**
    - `helm lint helm/` および `helm template touge-nocturne helm/` でエラーがないことを確認。
 5. **コミット時の禁止事項**
-   - `git add -A` は使わない（`docs/spec/`, `.claude/`, `.env`, `frontend/tsconfig.tsbuildinfo` を追跡しない）。
+   - `git add -A` は使わない（`.claude/`, `.env`, `frontend/tsconfig.tsbuildinfo` を追跡しない）。
    - `.env` の鍵・トークン・公開ホスト名・メンバー名をコード・コミット・ドキュメントに書かない。
 
 ---

@@ -425,7 +425,7 @@ photo pixels) → `node tools/blender-models.cjs bikes` (2048 px WebP + meshopt)
 on non-live parts, fixed factory liveries (`livery_red` / `livery_green` / `livery_silver`), 3D roller chains, toothed
 sprockets, coiled shocks, multi-piston calipers, braided lines, fairing fasteners and a sculpted 64×36 UV-mapped helmet
 + 3D ribbed accordion leather MotoGP rider. Fitted to Wikimedia Commons photos, used for measuring only; the photos'
-credits are in `tools/blender/bikes/fitdata/<id>/photos.json`, the fit tools in `fitdata/tools/`. The makers' logos and
+credits are in `tools/blender/bikes/fitdata/<id>/photos.json` (the fit tools were removed on 2026-12-04: git history). The makers' logos and
 the Hayabusa kanji are our own block shapes (owner's choice on logos).
 
 ### Music: Suno Pro (batch 3)

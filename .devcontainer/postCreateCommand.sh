@@ -12,7 +12,7 @@ if [ ! -d "${WORKSPACE_DIR}/frontend/node_modules" ]; then
   npm --prefix "${WORKSPACE_DIR}/frontend" ci --no-audit --no-fund
 fi
 
-# Install backend dependencies if not already present (never touch root .env)
+# Install backend dependencies if not already present
 if [ ! -d "${WORKSPACE_DIR}/backend/vendor" ]; then
   echo "[postCreate] Installing backend composer dependencies..."
   composer --working-dir="${WORKSPACE_DIR}/backend" install --no-interaction --prefer-dist

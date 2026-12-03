@@ -25,7 +25,7 @@
 | Blender | `5.2.3 LTS`（`/opt/blender`, `BLENDER=/usr/local/bin/blender`） | 自作 3D モデル生成・Cycles PBR ベイク・GLB 出力 |
 | AMD GPU ドライバ | Mesa `25.0.7`（`mesa-vulkan-drivers` RADV / OpenGL / `vulkan-tools`） | 実 GPU での WebGPU / WebGL 2 描画・計測 |
 | Google Chrome + Playwright | Chrome Stable（`/usr/bin/google-chrome`）+ `playwright-core@1.63.0`（`/opt/pw`） | `gpu-errors.cjs` / `shots.cjs` / `perf-frame.cjs` 等 |
-| Python 3 + フォント | `PIL` / `cv2` / `numpy` + Noto Sans CJK（Regular/Medium/Bold/Black）/ DejaVu / Liberation | 鉄道 LED・車体デカール・看板テクスチャ生成・carfit |
+| Python 3 + フォント | `PIL` / `cv2` / `numpy` + Noto Sans CJK（Regular/Medium/Bold/Black）/ DejaVu / Liberation | 鉄道 LED・車体デカール・看板テクスチャ生成・写真合わせ（`fitdata/tools`、`/usr/bin/python3`） |
 | その他 | `postgresql-client`, `ffmpeg`, `jq`, `ripgrep`, `git` | DB 操作・コース動画エンコード・日常開発 |
 
 ---
@@ -65,7 +65,7 @@ security_opt:
 2. 初回起動時に [.devcontainer/postCreateCommand.sh](../../.devcontainer/postCreateCommand.sh) が自動で以下を行います：
    - `git safe.directory` に `/webgame-by-claude` を登録
    - 未導入なら `frontend/node_modules`（`npm ci`）および `backend/vendor`（`composer install`）をインストール
-   - 各ツールバージョンと `/dev/dri`・`/dev/kfd` の状態を表示（ルート `.env` は一切触りません）
+   - 各ツールバージョンと `/dev/dri`・`/dev/kfd` の状態を表示
 3. コンテナ内でバックエンド・Reverb・フロントエンドを起動します：
 
 ```bash

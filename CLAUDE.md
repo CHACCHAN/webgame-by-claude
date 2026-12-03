@@ -274,9 +274,11 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   only after the owner has seen its sheet; never label a third-party model 自作.
   A photo mask grown from the model's own outline (GrabCut seeded by the silhouette) agrees with the model's
   mistakes, and a "not judged" box over an end of the car takes that end out of the fit: outline the car's ends in
-  the side photos by hand (`fitdata/su7/tools/endmask.py`) before trusting a camera (the SU7's tail band tip was
-  13-20 cm off). `gate.py` keeps its own copy of each mask (`gate/<id>/masks/<n>_shell.png`): remove it after a
-  mask has changed. A lamp or band that runs round a corner is laid out by bearing round a vertical axis
+  the side photos by hand before trusting a camera (the SU7's tail band tip was 13-20 cm off). A gate that keeps its
+  own copy of each mask must be cleared after a mask has changed. The cars' and bikes' own fit tools and
+  `tools/carfit` were removed on 12-04 (their photos and work folders were gone; git history has them); the measured
+  data the builds read stays in `fitdata/`, and a new fit starts from the tanks' `fitdata/tools` (photos under
+  `$FIT_HOME`, default `~/fit`; `/usr/bin/python3` has numpy / cv2 / PIL). A lamp or band that runs round a corner is laid out by bearing round a vertical axis
   (`su7_details.Wrap`). Check that cabin parts hung from the header are under the glass (the SU7's mirror stalk
   stood 6 cm through the windscreen; only the picture saw it).
 - Never empty a texture slot of a material that has been drawn (`map = null` on a shadow caster): three.js 0.186

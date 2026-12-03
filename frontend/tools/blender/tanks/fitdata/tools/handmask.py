@@ -9,7 +9,7 @@ overruled by hand-outlined parts; all of it from `<fit dir>/handmask.json`:
                "ign": [[x0, y0, x1, y1], …],        boxes not judged (people in front, another tank, the ground line)
                "ignpoly": [[[u, v], …], …],         polygons not judged
                "hand": [[[x0, y0, x1, y1], [[u, v], …]], …]}}   inside the box the tank is the polygon, the rest not
-Photos: PHOTOS (default ~/.local/opt/carfit/tanks/<id>/ref). Also writes CHK/<photo>_chk.jpg (default <photos>/../chk,
+Photos: PHOTOS (default $FIT_HOME/tanks/<id>/ref, FIT_HOME ~/fit). Also writes CHK/<photo>_chk.jpg (default <photos>/../chk,
 never in the repository: it is the photo; outline green,
 unjudged dimmed, hand boxes blue). Masks made this way do not lean on the model, so the gate can judge it.
 """
@@ -33,7 +33,7 @@ def main():
     fit = sys.argv[1].rstrip('/')
     only = sys.argv[2].split(',') if len(sys.argv) > 2 else None
     tid = os.path.basename(fit)
-    photos_dir = os.environ.get('PHOTOS', os.path.expanduser(f'~/.local/opt/carfit/tanks/{tid}/ref'))
+    photos_dir = os.environ.get('PHOTOS', os.path.join(os.environ.get('FIT_HOME', os.path.expanduser('~/fit')), 'tanks', tid, 'ref'))
     cfg = json.load(open(fit + '/handmask.json'))
     os.makedirs(fit + '/masks', exist_ok=True)
     chk_dir = os.environ.get('CHK', os.path.join(os.path.dirname(photos_dir.rstrip('/')), 'chk'))

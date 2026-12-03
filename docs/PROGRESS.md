@@ -3015,3 +3015,25 @@ and "the 90000's cab view is inside the train".
   in a time attack runs with the sim on AT and shifts 1 → 4 by itself; no page errors).
 - **Not verified**: Esc in a real fullscreen browser, the BGM seams by ear, tank sound / a real gamepad / a real
   phone (as before).
+
+## 2026-12-04: the owner's answers on old files (no app version change)
+
+The owner's answers to HANDOVER §3: the spec "is not needed, delete it"; the root `.env` "yes" (delete); the photo fit
+scripts "delete them if they are not used; and Blender works in the container now, doesn't it?"; E2E in CI "wait a
+little".
+- `docs/spec/` (the LaTeX spec, 21 files, 8.5 MB) removed.
+- The root `.env` removed (untracked; from the compose days, read by nothing: no code, chart, workflow or devcontainer
+  script refers to it; there is no `backend/.env` either, so development runs without the gateway and Authentik).
+  Not checkable from here: that the cluster's Secret holds the values (no kubectl in the container).
+- Photo fit tools: Blender does work in the container (the models were rebuilt with it on 12-03); what the old tools
+  lacked were the photos and the work folder (`~/.local/opt/carfit/…`: photos, masks, a Python package dir) that
+  stayed on the old host. Removed: the cars' per-model `fitdata/<id>/tools` (9 cars), the bikes' `fitdata/tools` and
+  `render_all.sh`, `tools/carfit/` (225 files). Kept: every measured data file the builds read (`ffd.json`, `fit/`,
+  traces, lamps, `ref/list.json` / `photos.json` with the photos' credits), the L0's tools (`l0.py` imports
+  `cam.py` for its photo views), the jets' and the tanks' tools (the current method). The tanks' tools take the
+  photos from `PHOTOS` or `$FIT_HOME/tanks/<id>/ref` (`FIT_HOME` default `~/fit`) instead of the old host's path.
+- Verified: the tanks' camera solver runs in the container (`/usr/bin/python3 tools/ba.py type10/annot.json …`: the
+  committed `fit/ba.json` again, 30 points, difference 0.0 m); the SU7 and the NSR250R rebuilt in the container after
+  the removal have the same meshes, vertex and index counts, bounds, materials and textures as the committed models
+  and as a build of the commit before (the GLB bytes differ between any two builds: encoding noise, not the shape);
+  no code under `frontend/tools` names `~/.local/opt` any more. A stale git worktree entry of the old host was pruned.
