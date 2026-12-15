@@ -115,6 +115,8 @@ export interface TrainInfo {
   /** cars of unequal length (a Shinkansen's long-nosed end cars), in running order: see `trainCars` */
   consist?: TrainCar[];
   front: FrontStyle;
+  /** what the head lamps burn when not a filament in a sealed beam (the light's colour: `kinds.ts` `LampKind`) */
+  lamp?: CarSpec['lamp'];
   liveries: Livery[];
   /**
    * Lights of the model (car-local, measured on head-on renders): head lamps on the leading cab, tail lamps on the
@@ -230,6 +232,7 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
   },
   e233: {
     name: 'E233系', series: 'E233系0番台（中央線快速）', operator: 'JR東日本', tagline: '中央線快速・京浜東北線・京葉線・埼京線の主力通勤車',
+    lamp: 'hid',
     description: '2006年に中央線快速から投入されたJR東日本・首都圏の主力通勤電車。拡幅ステンレス車体に上部配置のHID前照灯・LED尾灯と三菱2レベルIGBT-VVVFを備える。カラーで中央線快速（0番台）、京浜東北線（1000番台）、京葉線（5000番台）、埼京線（7000番台）を選べる。',
     accel: 3.0, vmax: 120, brake: [4.2, 5.0],
     // クハE233 28.9 t + モハE233 33.7 t + クハE232 28.9 t (ja.wikipedia JR東日本E233系電車)
@@ -247,6 +250,7 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
   },
   e235: {
     name: 'E235系', series: 'E235系0番台（山手線）', operator: 'JR東日本', tagline: '山手線・横須賀・総武快速線・総武線各駅停車',
+    lamp: 'led',
     description: '山手線の現役車両。SiC素子のVVVFで高速域も1パルスにせず27パルスで走る。カラーでウグイス色の山手線、スカ色の横須賀・総武快速線（1000番台）、2026年に移った黄色の総武線各駅停車を選べる。',
     // accel 3.0, design top 120, service brake 4.2; emergency 4.5 estimated (as E231 / E233)
     accel: 3.0, vmax: 120, brake: [4.2, 4.5],
@@ -287,6 +291,7 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
   },
   tobu30000: {
     name: '東武30000系', series: '30000系', operator: '東武鉄道', tagline: '半蔵門線直通のために生まれた',
+    lamp: 'led',
     description: '半蔵門線への直通用に1996年に登場したステンレス車で、日立の3レベルIGBTインバータ。伊勢崎線から直通運転をこなし、今は東上線を走る。カラーでどちらも選べる。',
     // accel 3.3 (2.5 coupled with the 10000s), design top 120, service 3.5, emergency 4.5
     accel: 3.3, vmax: 120, brake: [3.5, 4.5],
@@ -309,6 +314,7 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
   },
   tobu50000: {
     name: '東武50000系', series: '50000型（東上線）', operator: '東武鉄道', tagline: 'シャトルオレンジが映える日立A-trainアルミ車',
+    lamp: 'hid',
     description: '2005年に東上線へ登場した東武初のアルミダブルスキン車体（日立A-train）。鮮やかなシャトルオレンジの前面と軽快な日立2レベルIGBTインバータが特徴。カラーで50000型（東上線）、50050型（伊勢崎線・半蔵門線直通）、青い帯の50090型（TJライナー）を選べる。',
     accel: 3.3, vmax: 120, brake: [3.5, 4.5],
     // クハ51000 ~28.5 t + モハ52000 ~34.5 t + クハ50000 ~28.5 t (estimated from 10-car weight)
@@ -325,6 +331,7 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
   },
   tobu80000: {
     name: '東武80000系', series: '80000系（東武アーバンパークライン）', operator: '東武鉄道', tagline: '2025年デビュー・SynTRACS＋フルSiC搭載のアーバンパークライン新型',
+    lamp: 'led',
     description: '2025年3月に東武アーバンパークラインで営業運転を開始した近畿車輛製の新型通勤車。フューチャーブルーとブライトグリーンの立体的な先頭形状に上部配置のLED前照灯・尾灯、三菱フルSiC-VVVFと同期リラクタンスモータ（SynTRACS）を組み合わせる。',
     accel: 2.23, vmax: 120, brake: [3.7, 4.5],
     mass: 88.5, massEstimated: true, motor: 'TM24 250kW×4（三相同期リラクタンスモータ SynTRACS）', control: 'フルSiC-VVVFインバータ（2レベル・三菱電機 MAP-204-15V369・1C1M）', sound: 'sic',
@@ -336,6 +343,7 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
   },
   tobu90000: {
     name: '東武90000系', series: '90000系（東上線・わたし舟）', operator: '東武鉄道', tagline: '高瀬舟モチーフの逆スラント前面・2026年東上線新型',
+    lamp: 'led',
     description: '2026年9月に東上線でデビューした日立製作所製の新型車両。川越・新河岸川の舟運「高瀬舟」をモチーフにしたパールホワイト枠＋深いロイヤルブルーの逆スラント前面、上部多灯LED前照灯、白い船首スカートと日立フルSiC-VVVFを備える。',
     accel: 3.3, vmax: 120, brake: [3.7, 4.5],
     mass: 90.0, massEstimated: true, motor: 'TM-25 215kW×4（全閉外扇式かご形三相誘導電動機）', control: 'フルSiC-VVVFインバータ（2レベル・日立製作所 VFI-HR4420G）', sound: 'sic',
@@ -347,6 +355,7 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
   },
   e5: {
     name: '新幹線E5系', series: 'E5系（はやぶさ）', operator: 'JR東日本', tagline: '最高速度320km/h・東北／北海道新幹線',
+    lamp: 'hid',
     description: '東北新幹線の主力。15mの長いノーズで営業最高速度320km/h。常盤グリーンと飛雲ホワイトの車体にはやてピンクの帯（北海道新幹線のH5系は彩香パープル）。下り坂の峠ではブレーキの効きが心配。',
     // max 320 (balancing speed 360 on +3 ‰); accel 1.71. The rated 9,600 kW over 453.5 t at 1.71 km/h/s puts the end
     // of constant torque near 140–150 km/h (estimated)
@@ -378,6 +387,7 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
   },
   l0: {
     name: 'L0系', series: 'L0系（超電導リニア）', operator: 'JR東海', tagline: '超電導リニア・営業最高速度500km/h',
+    lamp: 'led',
     description: 'リニア中央新幹線のためのJR東海の超電導リニア。時速150kmを超えると車輪をしまって約10cm浮き上がり、地上のコイルに引っ張られて時速500kmで走る（2015年に有人走行で時速603kmの世界記録）。浮いてしまえば音は風だけ。峠の下りで500km/hから止まれるかは別の話。',
     // 500 km/h (commercial; the 2015 record 603); the published run-up is 0 → 500 km/h in about 13.4 km (an average of
     // ~2.6 km/h/s): the guideway's LSM pulls with a near-constant thrust, the drag (∝ v²) takes a little off at the top
@@ -487,6 +497,7 @@ export function trainSpec(id: TrainId): CarSpec {
     // a train's tail lamps are its only red light at night: brighter than a car's position lamps
     tailLampGain: 1.6,
     model: t.model,
+    ...(t.lamp ? { lamp: t.lamp } : {}),
     train: t,
   };
 }

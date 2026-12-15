@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DirectionalLightNode, SpotLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
-import { BRDF_GGX, clearcoatNormalView, clearcoatRoughness, float, max, renderGroup, uniform, vec3 } from 'three/tsl';
+import { BRDF_GGX, clearcoatNormalView, clearcoatRoughness, float, lightTargetDirection, max, mix, normalView, positionViewDirection, renderGroup, uniform, vec3 } from 'three/tsl';
+import { beamBackNode, mainBeamNode } from './beamPattern';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -26,9 +27,23 @@ export class KeyLight extends THREE.DirectionalLight {
   coat: CoatGlint = { size: 0.08, gain: 1 };
 }
 
-/** a car's headlights, or the light from above in the garage */
+/**
+ * A car's headlights, or the light from above in the garage: a spot light whose cone can carry a headlamp's
+ * distribution (`beamPattern.ts`). These are plain numbers read at every render, never another node: the three
+ * lights are part of the fixed set the shaders are built for (`LightRig`).
+ */
 export class BeamLight extends THREE.SpotLight {
   coat: CoatGlint = { size: 0.12, gain: 0.6 };
+  /** how much of the cone is a vehicle's main beam: 0 = the plain cone (the garage's light), 1 = the beam */
+  pattern = 0;
+  /** the vehicle's up (world, unit): the pattern pitches and rolls with the body, not with the world */
+  readonly bodyUp = new THREE.Vector3(0, 1, 0);
+  /**
+   * How far out (m) the light falls off as from one point: nearer, a pair of lamps is two beams side by side that
+   * have not yet run into one (their hot spots meet where the lamps' distance apart is the hot spot's width), and
+   * the light on a thing is 1 / (d² + `near`²) of the pair's candela. 0 = a point (three.js' own fall-off).
+   */
+  near = 0;
 }
 
 interface Direct {
@@ -75,13 +90,55 @@ class KeyLightNode extends DirectionalLightNode {
   }
 }
 
+const _fwd = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
+/** the lamps' frame in view space: `across` (the vehicle's left) or `up`, both square to the light's axis */
+function beamAxis(light: BeamLight, which: 'across' | 'up') {
+  return (uniform(new THREE.Vector3()) as N).setGroup(renderGroup).onRenderUpdate(({ camera }: { camera: THREE.Camera }, self: { value: THREE.Vector3 }) => {
+    _fwd.setFromMatrixPosition(light.target.matrixWorld).sub(_a.setFromMatrixPosition(light.matrixWorld)).normalize();
+    // (+X is the vehicle's left: up × forward)
+    _a.crossVectors(light.bodyUp, _fwd);
+    if (_a.lengthSq() < 1e-8) _a.set(1, 0, 0);
+    _a.normalize();
+    if (which === 'up') _a.copy(_b.crossVectors(_fwd, _a));
+    self.value.copy(_a).transformDirection(camera.matrixWorldInverse);
+  });
+}
+const beams = new WeakMap<object, { pattern: N; near: N; across: N; up: N }>();
+
 class BeamLightNode extends SpotLightNode {
   static get type() {
     return 'BeamLightNode';
   }
   private seen: Direct | null = null;
+  /**
+   * three.js' spot light (cone × fall-off with the distance), and inside the cone the headlamps' distribution
+   * (`mainBeamNode`) by as much as the light says (`BeamLight.pattern`): per light only uniforms. A rough ground
+   * (`userData.beamBack`, set before the shader is built) gets what its grain throws back towards the lamps
+   * (`beamBackNode`).
+   */
   override setupDirect(builder: NodeBuilder) {
-    return (this.seen = (super.setupDirect as (b: NodeBuilder) => Direct)(builder)) as never;
+    const light = this.light as unknown as BeamLight;
+    const self = this as unknown as { colorNode: N; cutoffDistanceNode: N; decayExponentNode: N; getLightVector(b: NodeBuilder): N; getSpotAttenuation(b: NodeBuilder, c: N): N };
+    let u = beams.get(light);
+    if (!u) {
+      const value = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
+      beams.set(light, (u = { pattern: value(() => light.pattern), near: value(() => light.near), across: beamAxis(light, 'across'), up: beamAxis(light, 'up') }));
+    }
+    const toLight: N = self.getLightVector(builder);
+    const lightDirection: N = toLight.normalize();
+    // (the axis as three.js has it: from the target back to the light, as `lightDirection` runs)
+    const axis: N = lightTargetDirection(light);
+    const along: N = lightDirection.dot(axis);
+    const cone: N = self.getSpotAttenuation(builder, along);
+    const beam: N = mix(float(1), mainBeamNode(lightDirection.dot(u.across).negate(), lightDirection.dot(u.up).negate(), along), u.pattern);
+    // three.js' fall-off and cut-off (`getDistanceAttenuation`), with the lamps' own size in it
+    const d: N = toLight.length();
+    const fall: N = d.pow(self.decayExponentNode).add(u.near.mul(u.near)).max(0.01).reciprocal();
+    const window: N = self.cutoffDistanceNode.greaterThan(0).select(d.div(self.cutoffDistanceNode.max(1e-3)).pow4().oneMinus().clamp().pow2(), float(1));
+    let lightColor: N = self.colorNode.mul(cone).mul(beam).mul(fall).mul(window);
+    const back = Number((builder.material.userData as { beamBack?: number }).beamBack ?? 0);
+    if (back > 0) lightColor = lightColor.mul(beamBackNode((normalView as N).dot(lightDirection), (positionViewDirection as N).dot(lightDirection), float(back).mul(u.pattern)));
+    return (this.seen = { lightColor, lightDirection }) as never;
   }
   override setup(builder: NodeBuilder) {
     softGlint(builder, this.light as unknown as BeamLight, () => super.setup(builder), () => this.seen);

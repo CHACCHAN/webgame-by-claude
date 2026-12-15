@@ -3,17 +3,27 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { abs, clamp as clampNode, dot, normalView, positionViewDirection, pow, uniform, uv, vec3, vec4 } from 'three/tsl';
 import type { CarSpec } from '../vehicle/carSpecs';
 import { trainNoseZ } from '../vehicle/trains';
-import { traitsOf } from '../vehicle/kinds';
+import { lampColorOf, traitsOf } from '../vehicle/kinds';
 import type { VehicleSim } from '../vehicle/VehicleSim';
 import { buildCar, paintFinish, type CarRig } from './CarModel';
 import { clamp, damp } from '../util/math';
 import { beamCones, type VolumeSpot } from './volumetricLights';
-import { HEADLIGHT } from './LightRig';
+import { HEADLIGHT, type BeamLamps } from './LightRig';
+import { BEAM } from './beamPattern';
 
-const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _aim = new THREE.Vector3();
+const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _aim = new THREE.Vector3(), _up = new THREE.Vector3();
 const AXIS_Y = new THREE.Vector3(0, 1, 0), AXIS_X = new THREE.Vector3(1, 0, 0);
 /** the materials of a car model's parts that throw shadows */
 const SHADOW_PARTS = /^(paint|accent|trim|glass|tire|rim|airframe|armor|track_l|track_r)$/;
+/** a vehicle with one headlamp (the motorcycles) against a pair's level (`HEADLIGHT.intensity`) */
+const SINGLE_LAMP = 0.55;
+/** how far out a single headlamp's beam has formed (m): a lens a hand wide against the hot spot's height */
+const LENS_NEAR = 2;
+/**
+ * The share of the beam that lamps under `LIGHTS_ON` throw (daytime: running lights). The game's light levels are a
+ * night's: next to the dawn's sun a full beam lit the road before the car brighter than the sun did.
+ */
+const DAY_BEAM = 0.2;
 /** headlight level from which pop-up lamps open and position lamps count as "on" (below: daytime) */
 const LIGHTS_ON = 0.75;
 /** pop-up pod: width, height, depth (m); hinge angle closed / open (rad, + = folded into the bonnet) */
@@ -76,7 +86,11 @@ export class CarVisual {
   /** the lamps themselves, in the frame of what they hang on: where the glow in the haze starts (a cone each) */
   private lampSources: THREE.Vector3[] = [];
   private lampParent: THREE.Object3D | null = null;
-  private beamIntensity = 0;
+  /** the lamps' level (1 = night, `setHeadlights`), their light's colour and `BeamLight.near` */
+  private beamLevel = 0;
+  private readonly lampColor = new THREE.Color(HEADLIGHT.color);
+  private lampNear = LENS_NEAR;
+  private lampShare = 1;
   private beams: THREE.Mesh[] = [];
   private bodyPitch = 0;
   private bodyRoll = 0;
@@ -151,11 +165,21 @@ export class CarVisual {
       const origin = (this.lampOrigin = new THREE.Object3D());
       const aim = (this.lampAim = new THREE.Object3D());
       origin.position.set(0, height, front);
-      aim.position.set(0, -0.4, front + 30);
+      // aimed at the road `BEAM.meet` ahead, as a main beam is: just under the horizontal from a car's lamps, lower
+      // from lamps that sit higher (it was at a point 0.4 m under the road 30 m ahead: 2° down from a car's lamps,
+      // 7° from a train's roof, where the hot spot would light nothing but the road before the cab)
+      aim.position.set(0, 0, front + BEAM.meet);
       lamps.add(origin, aim);
       // (two lamps close together glow as one: a Shinkansen's pair on the cab roof)
       const spread = sources.length ? Math.max(...sources.map((v) => v.x)) - Math.min(...sources.map((v) => v.x)) : 0;
       this.lampSources = spread >= 0.5 ? sources.map((v) => v.clone()) : [new THREE.Vector3(0, height, lens)];
+      // Two lamps are two beams side by side: straight ahead of the vehicle their hot spots have run into one only
+      // where the lamps' distance apart is small against the hot spot's width (`BeamLight.near`; a single lamp
+      // has its lens' size instead: no real lamp is a point)
+      this.lampNear = Math.max(LENS_NEAR, spread / 2 / BEAM.hotAcross);
+      this.lampColor.set(lampColorOf(spec));
+      // (one lamp is half a pair)
+      this.lampShare = sources.length === 1 ? SINGLE_LAMP : 1;
       // volumetric-ish beam cones
       const beamMat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
       beamMat.colorNode = beamColourNode();
@@ -204,36 +228,44 @@ export class CarVisual {
     // (this also brings the lamps' parent up to date)
     this.lampOrigin.getWorldPosition(_p);
     this.lampAim!.getWorldPosition(_aim).sub(_p).normalize();
+    _up.setFromMatrixColumn(this.lampParent.matrixWorld, 1).normalize();
     const n = Math.min(this.lampSources.length, pool.length - at);
     for (let k = 0; k < n; k++) {
       const out = pool[at + k];
       out.position.copy(this.lampSources[k]).applyMatrix4(this.lampParent.matrixWorld);
       out.direction.copy(_aim);
-      out.color.set(HEADLIGHT.color);
+      out.up.copy(_up);
+      out.color.copy(this.lampColor);
       // (together they are the one real light)
       out.intensity = intensity / this.lampSources.length;
-      out.angle = HEADLIGHT.angle;
-      out.penumbra = HEADLIGHT.penumbra;
+      out.angle = HEADLIGHT.haze.angle;
+      out.penumbra = HEADLIGHT.haze.penumbra;
+      out.pattern = 1;
     }
     return n;
   }
 
   /** The headlights as a real light, for one of the game's pooled spots (`LightRig.beams`): 0 when dark or absent. */
-  headlight(position: THREE.Vector3, target: THREE.Vector3): number {
+  headlight(position: THREE.Vector3, target: THREE.Vector3, lamps: BeamLamps): number {
     const intensity = this.beamNow();
-    if (!this.lampOrigin || !(intensity > 0) || !this.root.visible) return 0;
+    if (!this.lampOrigin || !this.lampParent || !(intensity > 0) || !this.root.visible) return 0;
     this.lampOrigin.getWorldPosition(position);
     this.lampAim!.getWorldPosition(target);
+    lamps.color.copy(this.lampColor);
+    lamps.bodyUp.setFromMatrixColumn(this.lampParent.matrixWorld, 1).normalize();
+    lamps.near = this.lampNear;
     return intensity;
   }
 
   /** the headlights' strength now: a fighter's taxi lamp goes out with its gear (only the spot's intensity changes) */
   private beamNow() {
-    return this.rig.jet ? this.beamIntensity * this.rig.jet.taxiLamp() : this.beamIntensity;
+    const level = this.lampOrigin ? HEADLIGHT.intensity * this.lampShare * this.beamLevel : 0;
+    return this.rig.jet ? level * this.rig.jet.taxiLamp() : level;
   }
 
   private applyBeams(level: number) {
-    this.beamIntensity = this.lampOrigin ? HEADLIGHT.intensity * level : 0;
+    // by day the lamps are running lights: they are seen, they do not light the road as a beam does
+    this.beamLevel = level >= LIGHTS_ON ? level : level * DAY_BEAM;
     for (const b of this.beams) {
       b.userData.beamLevel = 0.05 * level;
       b.visible = level > 0.05;

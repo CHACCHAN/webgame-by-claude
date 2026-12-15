@@ -23,7 +23,8 @@ import { dawnSun } from './track/landforms';
 import { keyShadowNode } from './render/keyShadow';
 import { LAMP_BEAM, LAMP_CANDELA } from './render/lampField';
 import { registerLampField } from './render/lampFieldNode';
-import { LightRig } from './render/LightRig';
+import { HEADLIGHT, LightRig } from './render/LightRig';
+import { BEAM } from './render/beamPattern';
 import { lampStreak, lampsAround, mirrorLamps, showSurroundings } from './render/carSurface';
 import { registerRigLights } from './render/coatGlint';
 import { ensureVehicleModels, onModelWait, preloadVehicleModels, vehicleModelReady } from './render/vehicleModels';
@@ -252,6 +253,10 @@ export class Game {
   readonly root = new THREE.Group();
   /** how the street lamps' highlights in the cars' clear coats are drawn (render/carSurface.ts; uniforms: probes may try values) */
   readonly lampStreak = lampStreak;
+  /** the headlights' level, reach and cone, their distribution, their glow in the haze: live, for a probe */
+  readonly headlight = HEADLIGHT;
+  readonly beam = BEAM;
+  readonly haze = volume;
   track!: Track;
   terrain!: TerrainData;
   physics!: PhysicsWorld;

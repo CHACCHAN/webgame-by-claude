@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Node, TextureNode } from 'three/webgpu';
 import { Fn, atan, dot, float, int, max, min, screenCoordinate, select, smoothstep, tan, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { scaledTexture, screenView, surfaceBlur, toScreenSpace } from './screenSpace';
+import { mainBeamNode } from './beamPattern';
 
 /**
  * The lights' glow in the air: what the haze (or the rain) between the eye and the scene scatters towards the eye
@@ -9,7 +10,8 @@ import { scaledTexture, screenView, surfaceBlur, toScreenSpace } from './screenS
  * - a street lamp shines equally over its lower half-space, as far as a radius: the light gathered along the view
  *   ray is a closed form (the integral of 1/d² − 1/R² along a line), no steps;
  * - a headlight is a cone: a few steps along the part of the ray that is inside it, placed where the light is (equal
- *   angles seen from the lamp), turned per pixel in the five-pixel pattern the blur cancels.
+ *   angles seen from the lamp), turned per pixel in the five-pixel pattern the blur cancels; inside the cone the
+ *   light is the headlamps' distribution (`beamPattern.ts`), as on the surfaces: a flat beam, not a ball.
  * No shadows in the air (a tree does not cut a shaft), but the scene cuts the ray: a lamp's glow ends at the wall
  * behind it and does not shine through the car in front of it, which the old sprites and beam cones could not do.
  */
@@ -27,8 +29,15 @@ const LAMP_SPREAD = 1.5;
 const LAMP_GAIN = 0.4;
 /** steps along the view ray per headlight cone */
 const STEPS = 6;
-/** how far a headlight's glow reaches (m), and its light in the air against the SpotLight's on surfaces */
-const SPOT_REACH = 50, SPOT_GAIN = 0.32;
+/**
+ * How far a headlight's glow reaches (m), and its light in the air against the SpotLight's on surfaces. The gain
+ * was 0.32 for a round cone of 260 units, which stood before the car as "a white ball of fog" (the critics of
+ * 12-15, at dawn and on the motorway). The main beam (`LightRig` `HEADLIGHT`) is 25 times that in its brightest
+ * direction and a thin flat sheet of light: at 0.04 the sheet shows in rain, seen from the side, and the road
+ * ahead is not veiled in the chase view (at 0.15 and up it is: pictures of 12-16).
+ */
+const SPOT_REACH = 50;
+export const SPOT_GAIN = 0.04;
 /** the size of a headlamp for the light in the air (m): softens the cone's tip */
 const SPOT_SIZE = 1.6;
 /** the ray is not followed further than this (m): the sky has no depth */
@@ -46,6 +55,9 @@ export interface VolumeSpot {
   /** half angle of the cone (rad) and the share of it that is the soft edge, as the SpotLight's */
   angle: number;
   penumbra: number;
+  /** the lamp's up (world, unit) and how much of the cone is a main beam (`BeamLight.pattern`: 0 = a plain cone) */
+  up: THREE.Vector3;
+  pattern: number;
 }
 
 /** What glows: set by the game (the course's lamps once, the cones every frame). */
@@ -56,22 +68,25 @@ export const volume = {
   /** the lamps' intensity (0 by day) */
   lampIntensity: 0,
   spots: [] as VolumeSpot[],
+  /** the cones' light in the air against their light on surfaces (a probe can change it) */
+  spotGain: SPOT_GAIN,
 };
 
 /** the cars' old beam cones (see-through meshes) show only where this pass does not run: 1 or 0, set by the RenderHost */
 export const beamCones = uniform(1);
 
 /** an empty cone, for a pool */
-export const volumeSpot = (): VolumeSpot => ({ position: new THREE.Vector3(), direction: new THREE.Vector3(0, 0, 1), color: new THREE.Color(), intensity: 0, angle: 0.5, penumbra: 0.5 });
+export const volumeSpot = (): VolumeSpot => ({ position: new THREE.Vector3(), direction: new THREE.Vector3(0, 0, 1), color: new THREE.Color(), intensity: 0, angle: 0.5, penumbra: 0.5, up: new THREE.Vector3(0, 1, 0), pattern: 0 });
 
 const vec4s = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
-// lamps: position (screen space) + weight, colour; cones: position + intensity, axis + cosine of the half angle, colour + cosine of the inner cone
+// lamps: position (screen space) + weight, colour; cones: position + intensity, axis + cosine of the half angle,
+// colour + cosine of the inner cone, the lamp's left + how much of a main beam it is, the lamp's up
 const lampAt = vec4s(LAMPS), lampColour = vec4s(LAMPS);
-const spotAt = vec4s(SPOTS), spotAxis = vec4s(SPOTS), spotColour = vec4s(SPOTS);
+const spotAt = vec4s(SPOTS), spotAxis = vec4s(SPOTS), spotColour = vec4s(SPOTS), spotLeft = vec4s(SPOTS), spotUp = vec4s(SPOTS);
 const down = new THREE.Vector3();
 const uDensity = uniform(0);
 
-const _v = new THREE.Vector3();
+const _v = new THREE.Vector3(), _left = new THREE.Vector3();
 const _near: { d: number; i: number }[] = [];
 
 /** The lights as the camera sees them this frame, into the shader's uniforms. Call once per frame, the camera final. */
@@ -108,10 +123,19 @@ export function updateVolume(camera: THREE.PerspectiveCamera) {
       continue;
     }
     toScreenSpace(_v.copy(s.position).applyMatrix4(view));
-    spotAt[k].set(_v.x, _v.y, _v.z, s.intensity * SPOT_GAIN);
+    spotAt[k].set(_v.x, _v.y, _v.z, s.intensity * volume.spotGain);
     toScreenSpace(_v.copy(s.direction).transformDirection(view));
     spotAxis[k].set(_v.x, _v.y, _v.z, Math.cos(s.angle));
     spotColour[k].set(s.color.r, s.color.g, s.color.b, Math.cos(s.angle * (1 - s.penumbra)));
+    // the lamps' frame, square to the axis (as `coatGlint.ts` `beamAxis` has it for the light on surfaces)
+    _left.crossVectors(s.up, s.direction);
+    if (_left.lengthSq() < 1e-8) _left.set(1, 0, 0);
+    _left.normalize();
+    _v.crossVectors(s.direction, _left);
+    toScreenSpace(_v.transformDirection(view));
+    spotUp[k].set(_v.x, _v.y, _v.z, 0);
+    toScreenSpace(_left.transformDirection(view));
+    spotLeft[k].set(_left.x, _left.y, _left.z, s.pattern);
   }
 }
 
@@ -120,6 +144,7 @@ export function volumetricLights(depth: TextureNode, camera: THREE.PerspectiveCa
   const view = screenView(depth, camera);
   const uLampAt = uniformArray(lampAt), uLampColour = uniformArray(lampColour);
   const uSpotAt = uniformArray(spotAt), uSpotAxis = uniformArray(spotAxis), uSpotColour = uniformArray(spotColour);
+  const uSpotLeft = uniformArray(spotLeft), uSpotUp = uniformArray(spotUp);
   const uDown = uniform(down);
   /** how much of the light going along `to` (unit) is scattered towards the eye, which looks along `ray` (isotropic = 1) */
   const phase = (to: Node<'vec3'>, ray: Node<'vec3'>): Node<'float'> => {
@@ -158,6 +183,8 @@ export function volumetricLights(depth: TextureNode, camera: THREE.PerspectiveCa
       const S = (uSpotAt.element(k) as unknown as Node<'vec4'>).toVar();
       const axis = (uSpotAxis.element(k) as unknown as Node<'vec4'>).toVar();
       const colour = (uSpotColour.element(k) as unknown as Node<'vec4'>).toVar();
+      const left = (uSpotLeft.element(k) as unknown as Node<'vec4'>).toVar();
+      const up = (uSpotUp.element(k) as unknown as Node<'vec4'>).toVar();
       const b = dot(S.xyz, ray).toVar();
       const h = dot(S.xyz, S.xyz).sub(b.mul(b)).max(0.01).sqrt().toVar();
       // The part of the ray that is inside the cone (a quadratic in the distance along it), in front of the scene
@@ -188,7 +215,9 @@ export function volumetricLights(depth: TextureNode, camera: THREE.PerspectiveCa
         const to = ray.mul(t).sub(S.xyz).toVar();
         const far = dot(to, to).toVar();
         const dir = to.mul(far.max(1e-4).inverseSqrt()).toVar();
-        const cone = smoothstep(axis.w, colour.w, dot(dir, axis.xyz));
+        const on = dot(dir, axis.xyz).toVar();
+        const beam = (mainBeamNode(dot(dir, left.xyz), dot(dir, up.xyz), on) as Node<'float'>).sub(1).mul(left.w).add(1);
+        const cone = smoothstep(axis.w, colour.w, on).mul(beam);
         const reach = far.div(SPOT_REACH * SPOT_REACH).oneMinus().saturate();
         lit.addAssign(cone.mul(reach.mul(reach)).mul(phase(dir, ray)));
       }

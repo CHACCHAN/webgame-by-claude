@@ -3037,3 +3037,34 @@ little".
   the removal have the same meshes, vertex and index counts, bounds, materials and textures as the committed models
   and as a build of the commit before (the GLB bytes differ between any two builds: encoding noise, not the shape);
   no code under `frontend/tools` names `~/.local/opt` any more. A stale git worktree entry of the old host was pruned.
+
+## 2026-12-16: quality wave 1, foundation step 1: headlights that light the road (branch `quality-1`, no version yet)
+
+`docs/QUALITY_PLAN.md` §2 no. 4: "a round halo around the nose, nothing lit ahead", one lamp colour for every vehicle.
+- **Main beam** (`render/beamPattern.ts`, `coatGlint.ts` `BeamLightNode`): hot spot (1/e at 7° × 2.8°) + flood
+  (25 %, 1/e at 21°, ending between +0.5° and +8°, fading downwards) + 1.5 % stray, in the lamps' own frame; no
+  texture, no light added (the three spots, per light uniforms only). No dipped cut-off (the owner's decision).
+- **Fall-off** decay 2 (was 1.4), reach 200 m (was 140), level 6500 (was 260), `near` from the lamps' distance
+  apart (a car 4.9 m), cone 0.72 rad with the shadow map on its middle 70 % (about the old map's angle).
+- **The road returns light towards the lamps** (`beamBackNode`, `userData.beamBack`: asphalt 0.25, verges 0.35,
+  the desert 0.2; 40 % of it left when wet): with Lambert alone the road 20 m ahead got 3 % of a wall's light, so
+  either the road stayed black or walls and the car ahead burnt out. Road 15–25 m ahead now between a street
+  lamp's pool at 5 m and at 10 m from its foot (a vitest holds it).
+- **Lamps by data**: `CarSpec.lamp` / `KindTraits.lamp` → halogen `#ffd2a0`, HID `#fff1dc` (the old colour), LED
+  `#eaf0ff`; GDB and R34 HID, the three EVs / H2 / E235 / 80000 / 90000 / 30000 / L0 LED, E233 / 50000 / E5 HID,
+  the rest halogen; one lamp 55 % of a pair; aimed at the road 40 m ahead (was 0.4 m under the road at 30 m: 7°
+  down from a train's roof); by day 20 % of the beam (dawn: the patch before the car was brighter than the sun's light).
+- **Haze**: the cones carry the same pattern (a flat sheet), `SPOT_GAIN` 0.32 → 0.04, cone 0.4 rad.
+- Verified on the GPU (WebGPU, ultra, r34; pictures paired with v3.4.1 on the same frames): night on Tenrou, Oboro,
+  autobahn, Edwards (chase and near), 120 km/h on Tenrou and Oboro, rain and dawn on all four (dawn differs only
+  before the car), a rival 4 m ahead and behind (blue and white car), garage unchanged, supra / r34 / su7 colours,
+  NSR, E235, 10式, F-15J; back-scatter, coat gain, haze gain and pattern each at 0 and at an extreme;
+  `gpu-errors.cjs` 0 errors / warnings on WebGPU and `?webgl=1`; tsc; vitest 329 (4 new).
+- **Not measured**: performance (the GPU was shared). Expected: scene pass +0.05–0.1 ms at 1080p (two exp and a
+  few dots per spot per lit pixel), haze pass about the same (per step), CPU unchanged apart from the shadow
+  map's far plane at 200 m instead of 140.
+- **Open**: thumbnails not retaken (the garage picture did not change); course films and course art show the old
+  beam; a train's roof lamps light the road before the cab only faintly; the R_L figures behind `beamBack` are
+  from memory, not from a looked-up source; the night's balance (moon 1.5, sky 1.15) is the next step: at 80–100 m
+  the road in the beam gets 0.2–0.3 of a unit, under today's moon (0.75) it only adds to it.
+

@@ -30,6 +30,7 @@ import { cutout } from './instancing';
 import { groundMaterial, type GroundLook } from './terrainMaterial';
 import { roadMaterial as roadSurface } from './roadMaterial';
 import { concreteMaterial } from './structureMaterials';
+import { GROUND_BACK } from './beamPattern';
 
 /*
  * AUTOBAHN scenery (CourseInfo.style 'autobahn'): a German motorway at night, all procedural or our own models.
@@ -881,6 +882,9 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   // (`render/lampField.ts`; the verges stay dimmer than the road: a row of LED lamps lit the ground like snow)
   roadMaterial.userData.lampBeam = 1;
   terrainMat.userData.lampBeam = 7 / 17;
+  // what their grain returns of a headlamp's skimming light (`render/beamPattern.ts` `beamBackNode`)
+  roadMaterial.userData.beamBack = GROUND_BACK.asphalt;
+  terrainMat.userData.beamBack = GROUND_BACK.verge;
 
   const abStruct = buildAutobahnStructures(track, nightEmissive, { E, e0, shadows });
   group.add(abStruct.group);

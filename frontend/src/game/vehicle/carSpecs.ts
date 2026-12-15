@@ -6,6 +6,7 @@ import { BIKE_ORDER, BIKE_SPECS, type BikeId, type BikeInfo } from './bikes';
 import { TANK_ORDER, TANK_SPECS, type TankId, type TankInfo } from './tanks';
 import { JET_ORDER, JET_SPECS, type JetId, type JetInfo } from './jets';
 import { RELEASED } from '../release';
+import type { LampKind } from './kinds';
 
 export type CarId = 'hayate' | 'raijin' | 'shiden' | 'supra' | 'r34' | 's15' | 'cybertruck' | 'u9' | 'su7' | BikeId | TankId | JetId | TrainId | 'roach';
 /** the real cars (AI, bots, medals per course, procedural fallback bodies) */
@@ -73,6 +74,8 @@ export interface CarSpec {
    * x = pod centre off the centre line, z = lid centre behind the front of the body (m)
    */
   popUpLamps?: { x: number; z: number };
+  /** the headlamps of the real vehicle when they are not its kind's (`vehicle/kinds.ts` `LampKind`: the light's colour) */
+  lamp?: LampKind;
   /** tail lamp glow multiplier for models whose lens texture is dark (the lens glows through it) */
   tailLampGain?: number;
   /**
@@ -184,6 +187,7 @@ const CARS: Record<RoadCarId, CarSpec> = {
     // the stock single tip, rear left
     exhaust: [0.456, 0.296, -2.3],
     // our own model (tools/blender/cars/raijin*.py, fitted to photos; GDB-C 2004 with the factory wing)
+    lamp: 'hid',
     model: { title: 'インプレッサ WRX STI (GDB)', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
   shiden: {
@@ -296,6 +300,7 @@ const CARS: Record<RoadCarId, CarSpec> = {
     stats: { power: 10, grip: 9, drift: 4, weight: 4 },
     colors: { body: '#2f4fa6', accent: '#111111' },
     // our own model (tools/blender/cars/r34*.py, fitted to photos; V-spec look, the tailpipe is its `exhaust` part)
+    lamp: 'hid',
     model: { title: 'スカイライン GT-R (BNR34)', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
   s15: {
@@ -382,6 +387,7 @@ const CARS: Record<RoadCarId, CarSpec> = {
     bareMetal: { colors: ['#b9bdc0'], roughness: 0.3 },
     // the light bar's lens texture is smoked dark, as on the unlit truck: the lamps glow through it
     tailLampGain: 12,
+    lamp: 'led',
     model: { title: 'Cybertruck（Cyberbeast）', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
   u9: {
@@ -427,6 +433,7 @@ const CARS: Record<RoadCarId, CarSpec> = {
     driftiness: 0.3,
     stats: { power: 10, grip: 9, drift: 4, weight: 4 },
     colors: { body: '#1b1d22', accent: '#c9d400' },
+    lamp: 'led',
     model: { title: '仰望 U9 Xtreme', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
   su7: {
@@ -478,6 +485,7 @@ const CARS: Record<RoadCarId, CarSpec> = {
     stats: { power: 10, grip: 8, drift: 4, weight: 3 },
     colors: { body: '#35b6cf', accent: '#e2b100' },
     // our own model (tools/blender/cars/su7*.py, fitted to photos)
+    lamp: 'led',
     model: { title: 'Xiaomi SU7 Max', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
 };

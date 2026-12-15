@@ -154,6 +154,22 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   second fog or PMREM target; change intensity / colour / position (a car's headlights are `CarVisual.headlight()`
   → the rig's three spots via `Game.updateBeams`; the vending machine's light is `vendingSpot`). Measure frame gaps
   over 40 ms per action on the GPU.
+  Headlights (12-16, quality wave 1): the three pooled spots are `BeamLight`s whose node (`coatGlint.ts`
+  `BeamLightNode.setupDirect`) puts a main beam inside three.js' cone: `render/beamPattern.ts` (`mainBeamNode`: ONE
+  function for every light and for the haze's cones; hot spot ±10° × ±4°, flood to ±30°, little above; no dipped
+  cut-off yet: the seam is in its header), in the lamps' own frame (`BeamLight.bodyUp`: it rolls and pitches with
+  the body), falling with the square of the distance (`near`: a pair of lamps is not one point). Per light only
+  plain numbers read through uniforms (`pattern` 0 = the garage's plain cone, `near`, `bodyUp`, `coat.gain`, the
+  shadow map's `focus`): `LightRig.beams` sets them each frame; never give a spot a `colorNode` or `map`. Levels
+  are `HEADLIGHT` (`LightRig.ts`; a quarter of what a real pair has against the street lamps: the picture has one
+  exposure), a vehicle's lamps come from data (`CarSpec.lamp` / `KindTraits.lamp` → `LAMP_COLOR`, one lamp =
+  `SINGLE_LAMP`, aimed at the road `BEAM.meet` ahead, by day `DAY_BEAM`). **A road is seen in headlights because its
+  grain throws light back** (`beamBackNode`, `userData.beamBack` on road / ground materials, set before the shader
+  is built, less when wet): without it a matt road returns 2 % of what a wall does and no lamp strength lights it;
+  a new ground material needs the flag, markings / signs that return by design are the next step's (same factor,
+  per pixel). The haze's cones take the same pattern (`VolumeSpot.up` / `pattern`, `SPOT_GAIN`). Live for a probe:
+  `game.headlight`, `game.beam`, `game.haze`. Check with a rival 5 m ahead and behind, an unlit stretch at speed,
+  dawn (the patch before the car must stay faint), rain, the garage (unchanged), both backends.
   Light that does not end near the camera (11-12, v2.1.1): the street lamps are ONE light of that fixed set,
   `LightRig.lamps` (`render/lampField.ts`, its node `lampFieldNode.ts`): per course a grid (cell ≥ 8 m, at most 4
   lamps a cell, 255 a course) + a table, so every lamp lights whatever stands near it at any distance. The pool

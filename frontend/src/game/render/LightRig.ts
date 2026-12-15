@@ -5,8 +5,26 @@ import { FarShade } from './farShade';
 import { LampField } from './lampField';
 import { LightAtlas } from './lightAtlas';
 
-/** a car's headlights as a real light (the pooled spots take these values when they are a car's) */
-export const HEADLIGHT = { color: '#fff1dc', intensity: 260, distance: 140, angle: 0.48, penumbra: 0.55, decay: 1.4 };
+/**
+ * A vehicle's headlights as a real light (the pooled spots take these values when they are a vehicle's): a pair of
+ * main beams (`beamPattern.ts` says where the light goes inside the cone).
+ *  - `intensity`: the pair's brightest direction, in the units of the street lamps' candela (`lampField.ts`); a
+ *    vehicle's own level is a share of it (`CarVisual`). It falls off with the square of the distance (`decay` 2;
+ *    it was 1.4, which lit the far field too much and the near field too little) and ends at `distance`
+ *    (three.js' window: 88 % left at 100 m; the shadow map's far plane is there too).
+ *  - `angle` / `penumbra`: the cone the pattern lies in (the flood is ±30° wide). `shadow`: the share of that
+ *    angle the first spot's shadow map covers (three.js' `focus`): the middle, about what the old cone's map
+ *    covered at the same 1024 px; the flood's outer part, a twentieth of the hot spot and less, throws none.
+ *  - `color`: a lamp that says nothing of its own (`vehicle/kinds.ts` `LAMP_COLOR` gives a vehicle's).
+ *  - `coat`: how much of the light's highlight a clear coat shows (`coatGlint.ts`): the car ahead stands in the
+ *    hot spot at a few metres.
+ *  - `haze`: the cone of it that glows in the air (`volumetricLights.ts`): what lies outside is too faint there to
+ *    be seen, and the pass takes its few steps inside this cone only.
+ * A probe can change these on a running game (`game.headlight`).
+ */
+export const HEADLIGHT = { color: '#fff1dc', intensity: 6500, distance: 200, angle: 0.72, penumbra: 0.35, decay: 2, shadow: 0.7, coat: 0.12, haze: { angle: 0.4, penumbra: 0.5 } };
+/** the garage's and the waiting room's light from above in a clear coat (`coatGlint.ts`) */
+const SHOWROOM_COAT = 0.6;
 
 /**
  * The sun's / moon's shadow map: half the side of the square it covers (m), by the map's size. A texel stays under
@@ -20,10 +38,21 @@ const SHADOW_AHEAD = 0.55;
 const KEY_DISTANCE = 250;
 
 const _f = new THREE.Vector3();
+const _lamps: BeamLamps = { color: new THREE.Color(), bodyUp: new THREE.Vector3(0, 1, 0), near: 0 };
 
-/** Something with headlights: fills where the light starts and what it is aimed at (world), returns its intensity (0 = dark). */
+/** what a vehicle says of its lamps besides where they are: the light's colour, the body's up (world, unit), `BeamLight.near` */
+export interface BeamLamps {
+  color: THREE.Color;
+  bodyUp: THREE.Vector3;
+  near: number;
+}
+
+/**
+ * Something with headlights: fills where the light starts and what it is aimed at (world) and, if it knows them,
+ * `lamps` (given as a lamp of `HEADLIGHT.color` on a level body); returns its intensity (0 = dark).
+ */
 export interface BeamSource {
-  headlight(position: THREE.Vector3, target: THREE.Vector3): number;
+  headlight(position: THREE.Vector3, target: THREE.Vector3, lamps: BeamLamps): number;
 }
 
 /**
@@ -86,7 +115,7 @@ export class LightRig {
       spot.castShadow = i === 0 && q.headlightShadows;
       spot.shadow.mapSize.set(1024, 1024);
       spot.shadow.camera.near = 0.5;
-      spot.shadow.camera.far = 140;
+      spot.shadow.camera.far = HEADLIGHT.distance;
       spot.shadow.bias = -0.0006;
       this.spots.push(spot);
       this.group.add(spot, spot.target);
@@ -128,14 +157,30 @@ export class LightRig {
    * throws shadows, unless the showroom has it).
    */
   beams(sources: readonly (BeamSource | null | undefined)[]) {
-    let k = this.showroomOn ? 1 : 0;
+    let k = 0;
+    if (this.showroomOn) {
+      // (a plain cone, a point: three.js' spot light as the garage sets it)
+      const light = this.spots[k++];
+      light.pattern = 0;
+      light.near = 0;
+      light.coat.gain = SHOWROOM_COAT;
+      light.shadow.focus = 1;
+    }
     for (const src of sources) {
       if (k >= this.spots.length) break;
       if (!src) continue;
       const spot = this.spots[k];
-      const intensity = src.headlight(spot.position, spot.target.position);
+      _lamps.color.set(HEADLIGHT.color);
+      _lamps.bodyUp.set(0, 1, 0);
+      _lamps.near = 0;
+      const intensity = src.headlight(spot.position, spot.target.position, _lamps);
       if (!(intensity > 0)) continue;
-      spot.color.set(HEADLIGHT.color);
+      spot.color.copy(_lamps.color);
+      spot.bodyUp.copy(_lamps.bodyUp);
+      spot.near = _lamps.near;
+      spot.pattern = 1;
+      spot.coat.gain = HEADLIGHT.coat;
+      spot.shadow.focus = HEADLIGHT.shadow;
       spot.intensity = intensity;
       spot.distance = HEADLIGHT.distance;
       spot.angle = HEADLIGHT.angle;

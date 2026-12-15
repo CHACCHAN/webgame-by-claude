@@ -26,6 +26,7 @@ import { Forest, vegetationFrame, type VegetationQuality } from './vegetation';
 import { shadeScene, type ShadeCaster, type ShadeField, type ShadeScene } from './farShade';
 import { cityWeight, COVER_SETS, loadedSpecies, plantCover, plantTrees, townWeight, TREE_SETS, UNDER_SETS, viewLimiter } from './vegetationPlanting';
 import { buildAutobahnScenery } from './autobahnScenery';
+import { GROUND_BACK } from './beamPattern';
 import { buildAirbaseScenery } from './airbaseScenery';
 import { buildTougeStructures } from './tougeStructures';
 import { layBridges, layRoadside, layRocksheds, Roadside } from './roadside';
@@ -145,6 +146,9 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
   // (what the two baked light maps gave, 17 and 13)
   roadMaterial.userData.lampBeam = 1;
   terrainMat.userData.lampBeam = 13 / 17;
+  // what their grain returns of a headlamp's skimming light (`render/beamPattern.ts` `beamBackNode`)
+  roadMaterial.userData.beamBack = GROUND_BACK.asphalt;
+  terrainMat.userData.beamBack = GROUND_BACK.verge;
 
   // ------------------------------------------------------------- signs & touge architectural structures
   buildSigns(track, terrain, sides, group, quality.board, quality.courseId);

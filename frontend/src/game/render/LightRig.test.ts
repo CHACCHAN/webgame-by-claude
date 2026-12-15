@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { HEADLIGHT, LightRig, type BeamSource } from './LightRig';
+import type { BeamLight } from './coatGlint';
 import { gpuBytes } from './gpuBytes';
 
 const car = (x: number, intensity = HEADLIGHT.intensity): BeamSource => ({
@@ -55,6 +56,33 @@ describe('the light rig', () => {
     expect(s[0].angle).toBe(0.85);
     expect(s.map((x) => x.position.x).slice(1)).toEqual([1, 2]);
     expect(s[0].castShadow).toBe(false);
+  });
+  it("gives a vehicle's spot its lamps (colour, frame, size) and the main beam, the showroom's a plain cone", () => {
+    const rig = new LightRig({ shadows: true, shadowMapSize: 1024, headlightShadows: true });
+    const s = spots(rig) as BeamLight[];
+    const halogen: BeamSource = {
+      headlight(position, target, lamps) {
+        position.set(0, 0.65, 0);
+        target.set(0, 0, 40);
+        lamps.color.set('#ffd2a0');
+        lamps.bodyUp.set(0.6, 0.8, 0);
+        lamps.near = 4.9;
+        return HEADLIGHT.intensity;
+      },
+    };
+    rig.beams([halogen, car(2)]);
+    expect(s[0].color.getHexString()).toBe('ffd2a0');
+    expect(s[0].bodyUp.toArray()).toEqual([0.6, 0.8, 0]);
+    expect([s[0].near, s[0].pattern, s[0].decay, s[0].coat.gain, s[0].shadow.focus]).toEqual([4.9, 1, 2, HEADLIGHT.coat, HEADLIGHT.shadow]);
+    // (a source that says nothing of its lamps: the common colour, a level body, a point)
+    expect(s[1].color.getHexString()).toBe(new THREE.Color(HEADLIGHT.color).getHexString());
+    expect([s[1].bodyUp.y, s[1].near, s[1].pattern]).toEqual([1, 0, 1]);
+    // the garage takes the first spot: three.js' own cone and fall-off, the coat's highlight as it was
+    rig.showroomOn = true;
+    rig.showroom.intensity = 70;
+    rig.beams([halogen]);
+    expect([s[0].pattern, s[0].near, s[0].coat.gain, s[0].shadow.focus]).toEqual([0, 0, 0.6, 1]);
+    expect([s[1].pattern, s[1].near]).toEqual([1, 4.9]);
   });
 });
 

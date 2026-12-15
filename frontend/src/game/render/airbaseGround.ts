@@ -3,6 +3,7 @@ import { abs, atan, attribute, cameraPosition, clamp, float, floor, fract, max, 
 import { EDWARDS_FIELD, edwardsFrame } from '../track/courseDesign';
 import { fbm, hash2, vnoise, type Float, type Vec2, type Vec3, type Vec4 } from './tslNoise';
 import { wetness } from './weather';
+import { GROUND_BACK } from './beamPattern';
 
 /**
  * The ground of the Edwards course in one material, drawn from the place alone (no photo layers: the same at
@@ -159,6 +160,7 @@ export function desertMaterial(marks: LakeMarks, far: boolean): MeshStandardNode
   mat.roughnessNode = clamp(mix(mix(dry, dry.mul(0.62), wet), float(0.07), film), 0.05, 1);
   // (the pools under the apron's lamps reach onto the ground beside it)
   mat.userData.lampBeam = 0.6;
+  mat.userData.beamBack = GROUND_BACK.desert;
   void graded;
   void min;
   return mat;
