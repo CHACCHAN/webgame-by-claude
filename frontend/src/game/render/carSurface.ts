@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshPhysicalNodeMaterial, TempNode, type NodeBuilder } from 'three/webgpu';
 import { Fn, cameraViewMatrix, clamp, context, clearcoatNormalView, clearcoatRoughness, cross, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
-import type { Preset } from './Environment';
+import { LAND, groundLight, type Preset } from './Environment';
 import { LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type FieldLamp, type LampField } from './lampField';
 import { lampPool } from './lampFieldNode';
 import { wetness } from './weather';
@@ -39,8 +39,6 @@ const LAMP_FACE = 0.3;
 const NEAR = 8, NEAR_REACH = 180;
 /** asphalt: what it gives back of the light on it (albedo / π), dry and wet */
 const ROAD_DRY = 0.1 / Math.PI, ROAD_WET = 0.055 / Math.PI;
-/** land beside the road, seen far off */
-const LAND = 0.12 / Math.PI;
 
 /** the sky and the land's light as the mirror image needs them (`showSurroundings`) */
 const sky: { [k in 'zenith' | 'horizon' | 'keyDir' | 'keyGlow' | 'cityDir' | 'cityGlow' | 'cloud' | 'ground' | 'land']: N } = {
@@ -74,9 +72,7 @@ export function showSurroundings(p: Preset, sun: boolean, city: { dir: readonly 
   // (the dome's clouds are wisps under a clear sky and a closed cover under an overcast one)
   _c.set(p.cloudColor).multiplyScalar(0.75);
   sky.cloud.value.set(_c.r, _c.g, _c.b, p.clouds * (0.3 + 0.6 * p.overcast));
-  sky.ground.value.set(p.hemiSky).multiplyScalar(p.hemiIntensity);
-  // (the sun or moon on level ground; some of the ground a car mirrors lies in a shadow)
-  sky.ground.value.add(_c.set(p.keyColor).multiplyScalar(p.keyIntensity * Math.max(p.keyDir.y, 0) * 0.7));
+  groundLight(p, sky.ground.value);
   sky.land.value.copy(sky.ground.value).multiplyScalar(LAND * 0.8).add(_c.set(p.fog).multiplyScalar(0.2));
 }
 

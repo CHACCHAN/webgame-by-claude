@@ -44,8 +44,36 @@ export interface Preset {
   rain: number;
   /** moon/sun disc visibility */
   disc: number;
+  /**
+   * 0 a clear sky … 1 closed cloud. Under closed cloud nothing throws a shadow: the key light's shadow map is
+   * neither drawn nor read (`render/keyShadow.ts` `keyMap`), and what the moon gives is part of the sky's light
+   * (the preset says so itself: `keyIntensity` 0, the hemisphere's raised).
+   */
   overcast: number;
+  /**
+   * 1: a night. `keyIntensity` and `hemiIntensity` are then what the moon and the night sky gave up to v3.4.1
+   * (`NIGHT.level` 1), and the land gets `NIGHT.level` of them.
+   */
+  night: number;
 }
+
+/**
+ * How bright the land is by night (the presets with `night`): the share of v3.4.1's moon and sky light that is left.
+ *
+ * At 1 the moon (1.5) and the sky (1.15) put about 0.4 units on level ground against some 17 under a street lamp.
+ * That is no more than a full moon's share, but this picture's tone curve keeps six stops under the lamps well in
+ * sight, as a long exposure would: every hill, tree and roof was seen in blue, foliage pale as frost, "day for
+ * night" (the critics of 12-15, on every course). A camera exposed for sodium lamps gives the land outside the
+ * pools as near-black shapes against a slightly lighter sky. So the level is chosen on pictures, not by photometry:
+ * at 0.25 the land is a dark shape that still has its form, the sky's light on it is about what the dome as drawn
+ * sends (rain: the same; clear: twice that), and the headlights are what the road is read by. The sky dome keeps
+ * its own brightness (it is the lighter ground the land is read against), the fog its colour (far land fades
+ * into that sky).
+ *
+ * One number, live for a probe: `game.nightLevel = 0.5` applies it at once (`Game.nightLevel`). The owner decides
+ * the final level (docs/QUALITY_PLAN.md §6).
+ */
+export const NIGHT = { level: 0.25 };
 
 export const PRESETS: Record<TimeOfDay, Preset> = {
   night: {
@@ -74,6 +102,7 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     rain: 0,
     disc: 1,
     overcast: 0,
+    night: 1,
   },
   rain: {
     zenith: '#05080d',
@@ -81,14 +110,20 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     glow: '#ff9a50',
     cityGlow: 0.85,
     fog: '#121a26',
-    fogDensity: 0.0011,
+    // (0.0011 until v3.4.1: land 780 m away kept half its contrast, in rain. Now a third is left at 500 m and nothing
+    // at 1 km. Still not the air of the glow pass, whose `haze` read as an extinction would end the view at 500 m:
+    // one function for both is the fog model's, docs/QUALITY_PLAN.md wave 2.)
+    fogDensity: 0.0022,
     haze: 0.008,
     keyColor: '#8fa3c8',
-    keyIntensity: 0.5,
+    // The moon is behind closed cloud: no light with a direction, no shadow, no image of it in the wet road. What
+    // it gave level ground as a light of 0.5 (it was that until v3.4.1, with a sharp shadow) comes from the whole
+    // sky instead: the hemisphere was 0.95 and gives level ground as much as the two gave together.
+    keyIntensity: 0,
     keyDir: new THREE.Vector3(0.38, 0.5, 0.78).normalize(),
     hemiSky: '#37465f',
     hemiGround: '#121519',
-    hemiIntensity: 0.95,
+    hemiIntensity: 2.4,
     stars: 0,
     exposure: 1.2,
     grade: { contrast: 1.3, saturation: 1.08, shadows: '#00040a', highlights: '#080400' },
@@ -101,6 +136,7 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     rain: 1,
     disc: 0,
     overcast: 1,
+    night: 1,
   },
   dawn: {
     zenith: '#2f5c96',
@@ -128,8 +164,28 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     rain: 0,
     disc: 1,
     overcast: 0,
+    night: 0,
   },
 };
+
+/** A copy of a preset with the moon's and the sky's light at the night's level (a day's preset: as it is). */
+export function atNightLevel(preset: Preset, level = NIGHT.level): Preset {
+  const share = 1 + (level - 1) * preset.night;
+  return { ...preset, keyIntensity: preset.keyIntensity * share, hemiIntensity: preset.hemiIntensity * share };
+}
+
+/** land beside the road, seen from afar: what it gives back of the light on it (albedo / π) */
+export const LAND = 0.12 / Math.PI;
+const _key = new THREE.Color();
+/**
+ * The light on level ground from the sky and the sun or moon (irradiance), for what stands in for the ground in a
+ * mirror image (the reflection environment here, the cars' glass and coat in `carSurface.ts`): one number for both.
+ */
+export function groundLight(p: Preset, out: THREE.Color) {
+  out.set(p.hemiSky).multiplyScalar(p.hemiIntensity);
+  // (the sun or moon on level ground; some of the ground a car mirrors lies in a shadow)
+  return out.add(_key.set(p.keyColor).multiplyScalar(p.keyIntensity * Math.max(p.keyDir.y, 0) * 0.7));
+}
 
 const NO_AHEAD = new THREE.Vector3();
 
@@ -209,6 +265,12 @@ export interface EnvironmentRig {
   update(time: number, focus: THREE.Vector3, ahead?: THREE.Vector3): void;
   /** draws the reflection environment of the time of day last applied into the game's one target, and returns it */
   buildEnvMap(renderer: GameRenderer): THREE.Texture;
+  /**
+   * How much of the ring of warm panels the reflection environment carries while the lamps are on: 0, and 1 only
+   * where the cars have nothing but that map to show a lamp in (`plainCars`, quality low). Live for a probe (apply
+   * the time of day again).
+   */
+  lampRing: number;
   /** frees what the reflection environment was drawn from */
   dispose(): void;
   /**
@@ -220,7 +282,8 @@ export interface EnvironmentRig {
   holdParts(on: boolean): void;
 }
 
-export function buildEnvironment(terrain: TerrainData, lights: LightRig): EnvironmentRig {
+/** `plainCars`: the cars' paint and glass mirror the reflection environment only (quality low; else `carSurface.ts` shows them the real lamps) */
+export function buildEnvironment(terrain: TerrainData, lights: LightRig, opts: { plainCars?: boolean } = {}): EnvironmentRig {
   const group = new THREE.Group();
   group.name = 'environment';
 
@@ -323,8 +386,10 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig): Enviro
     sea,
     cloudSea,
     preset: PRESETS.night,
+    lampRing: opts.plainCars ? 1 : 0,
     apply(tod, scene, renderer) {
-      const p = { ...PRESETS[tod] };
+      // (whoever reads the preset afterwards reads the night's own level: the cars' mirror images, the reflection environment)
+      const p = atNightLevel(PRESETS[tod]);
       p.keyDir = new THREE.Vector3(...(tod === 'dawn' ? dawnSun(lf) : lf.moonDir)).normalize();
       rig.preset = p;
       skyUniforms.uZenith.value.set(p.zenith);
@@ -366,8 +431,14 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig): Enviro
       lights.aimKey(focus, ahead, rig.preset.keyDir);
     },
     buildEnvMap(renderer) {
-      // environment for reflections: the sky plus a ring of warm lights, drawn into the game's one target (the
-      // texture stays the same object: a new one would have every material's shader built again)
+      // Environment for reflections: the sky over level ground, drawn into the game's one target (the texture stays
+      // the same object: a new one would have every material's shader built again).
+      // Up to v3.4.1 it also carried a ring of 14 warm panels standing in for roadside lamps, on every stretch,
+      // lamps or none: more orange light than the whole night sky gives, orange patches in every wet road and
+      // puddle, and by day 14 dim brown rectangles in every coat. The real lamps reach glossy things by themselves
+      // now (the lamp field's highlight on every material, their images in the cars' coat and glass), so the ring
+      // is left to the quality whose cars have nothing else (`lampRing`), and to the hours the lamps are lit.
+      // (Nothing stands in for it: a wet road mirrors a lamp as far as the lamp field reaches, `LAMP_REACH`.)
       if (!envScene) {
         const scene = new THREE.Scene();
         const skyClone = new THREE.Mesh(sky.geometry, sky.material);
@@ -391,10 +462,12 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig): Enviro
         envScene = { scene, lampMat, groundMat };
       }
       // (a landform without the ring leaves its panels out: drawn black they would stand dark against the sky)
-      const ring = terrain.landform.lampRing ?? 1;
-      envScene.lampMat.color.set('#ffb070').multiplyScalar((4 * rig.preset.lampsOn + 0.2) * ring);
+      const ring = rig.preset.lampsOn < 0.2 ? 0 : (terrain.landform.lampRing ?? 1) * rig.lampRing * rig.preset.lampsOn;
+      envScene.lampMat.color.set('#ffb070').multiplyScalar(4.2 * ring);
       envScene.lampMat.visible = ring > 0;
-      envScene.groundMat.color.set(rig.preset.hemiGround);
+      // the ground is what level land sends back of the sky's and the sun's or moon's light (it was a colour picked
+      // by hand, `hemiGround`: lit by nothing, and brighter than the night's land once the night is dark)
+      groundLight(rig.preset, envScene.groundMat.color).multiplyScalar(LAND);
       lights.pmrem ??= new PMREMGenerator(renderer);
       lights.envTarget = lights.pmrem.fromScene(envScene.scene, 0.02, 1, 12000, lights.envTarget ? { renderTarget: lights.envTarget } : {});
       return lights.envTarget.texture;

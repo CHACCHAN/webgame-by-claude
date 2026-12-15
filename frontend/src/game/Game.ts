@@ -11,7 +11,7 @@ import { AIDriver, AI_PROFILES, type AILevel } from './ai/AIDriver';
 import type { VoiceId } from './audio/speech/text';
 import { RivalMind, cornerAhead, type Horn, type Moment, type RivalBrain, type Situation } from './ai/RivalMind';
 import { buildScenery, vendingSpot, type SceneryResult } from './render/TrackScenery';
-import { buildEnvironment, PRESETS, type EnvironmentRig, type TimeOfDay } from './render/Environment';
+import { buildEnvironment, NIGHT, PRESETS, type EnvironmentRig, type TimeOfDay } from './render/Environment';
 import { CarVisual } from './render/CarVisual';
 import { clearing } from './render/instancing';
 import { loadVegetation, SHADOW_LAYER, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
@@ -20,7 +20,7 @@ import { VOLUME_SPOTS, volume, volumeSpot } from './render/volumetricLights';
 import { gpuBytes } from './render/gpuBytes';
 import { bakeShade } from './render/farShade';
 import { dawnSun } from './track/landforms';
-import { keyShadowNode } from './render/keyShadow';
+import { keyShadow, keyShadowNode } from './render/keyShadow';
 import { LAMP_BEAM, LAMP_CANDELA } from './render/lampField';
 import { registerLampField } from './render/lampFieldNode';
 import { HEADLIGHT, LightRig } from './render/LightRig';
@@ -257,6 +257,19 @@ export class Game {
   readonly headlight = HEADLIGHT;
   readonly beam = BEAM;
   readonly haze = volume;
+  /** whether the sun's / moon's shadow map is read (`render/keyShadow.ts`; the time of day sets it): live, for a probe */
+  readonly keyShadow = keyShadow;
+  /**
+   * How bright the land is by night and in rain: the share of v3.4.1's moon and sky light (`render/Environment.ts`
+   * `NIGHT`). Setting it applies it to the time of day that is shown: live, for a probe and for the owner's choice.
+   */
+  get nightLevel() {
+    return NIGHT.level;
+  }
+  set nightLevel(level: number) {
+    NIGHT.level = Math.max(0, level);
+    if (this.env) this.applyTimeOfDay(this.timeOfDay);
+  }
   track!: Track;
   terrain!: TerrainData;
   physics!: PhysicsWorld;
@@ -640,7 +653,7 @@ export class Game {
       this.scenery.shadeScene = null;
     }
     await this.yieldFrame(0.75, '夜景を灯しています');
-    this.env = buildEnvironment(this.terrain, this.lights);
+    this.env = buildEnvironment(this.terrain, this.lights, { plainCars: !this.quality.surfaceDetail });
     this.dryMaterials = {};
     this.vending = vendingSpot.on ? vendingSpot.position.clone() : null;
     this.showWorld();
@@ -760,8 +773,9 @@ export class Game {
     const envMap = this.env.buildEnvMap(this.renderer);
     this.scene.environment = envMap;
     showSurroundings(this.env.preset, tod === 'dawn', { dir: this.terrain.landform.cityGlowDir, glow: this.terrain.landform.cityGlow ?? 1 });
-    // (the moon's light here is far brighter than the moon: its highlight in a clear coat is next to nothing)
-    this.lights.key.coat.gain = tod === 'dawn' ? 1 : 0.04;
+    // (the moon's light was far brighter than the moon up to v3.4.1 and its highlight in a clear coat next to nothing,
+    // 0.04 of it: the highlight stays what it was, whatever the night's level)
+    this.lights.key.coat.gain = tod === 'dawn' ? 1 : Math.min(1, 0.04 / Math.max(NIGHT.level, 0.04));
     this.scene.background = null;
     // the lamps' light (by day they are off: what is left of them is their glass and the pools under them, faint),
     // and their glow in the haze, as bright
@@ -769,6 +783,13 @@ export class Game {
     volume.lamps = this.scenery.lamps;
     volume.lampIntensity = LAMP_CANDELA * this.env.preset.lampsOn;
     this.lights.farShade.show(this.scenery.shades?.[tod === 'dawn' ? 'sun' : 'moon'] ?? null);
+    // Under closed cloud nothing throws a sharp shadow: the sun's / moon's shadow map is not read (first) and not
+    // drawn (then); back under a clear sky it is drawn before it is read again.
+    const clear = 1 - this.env.preset.overcast;
+    const keyMap = this.lights.key.shadow;
+    keyShadow.map = clear;
+    if (clear > 0 && !keyMap.autoUpdate) keyMap.needsUpdate = true;
+    keyMap.autoUpdate = clear > 0;
     volume.density = this.env.preset.haze;
     const lamps = this.env.preset.lampsOn;
     this.lights.lamps.beam = LAMP_BEAM * lamps;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { FIELD_LAMPS, LAMP_REACH, LampField, lampAt, layoutLamps, type FieldLamp } from './lampField';
+import { FIELD_LAMPS, LAMP_CUT, LAMP_LIGHT_DROP, LAMP_REACH, LampField, lampAt, lampCut, layoutLamps, type FieldLamp } from './lampField';
 import { CELLS_ROW, FIELD_SIZE, LightAtlas, SHADE_SIZE, TABLE_ROW } from './lightAtlas';
 
 const SODIUM = new THREE.Color(1, 0.6, 0.3), LED = new THREE.Color(0.8, 0.9, 1);
@@ -86,5 +86,21 @@ describe('the lamps\' field', () => {
     expect(atlas.data.slice(0, CELLS_ROW * SHADE_SIZE * 4).some((v) => v > 0)).toBe(false);
     field.show([]);
     expect(atlas.data.slice(CELLS_ROW * SHADE_SIZE * 4, (CELLS_ROW + FIELD_SIZE) * SHADE_SIZE * 4).some((v) => v > 0)).toBe(false);
+  });
+
+  it('shines down: whole on the road and the wall beside it, next to nothing above the lamp\'s horizontal', () => {
+    // a lamp head 7.4 m over the road (the mountain courses'), its light LAMP_LIGHT_DROP under it
+    const h = 7.4 - LAMP_LIGHT_DROP;
+    const below = (out: number, y: number) => (h - y) / Math.hypot(out, h - y);
+    // the road under it and 20 m along, a car's roof, the foot of a wall 5 m to the side
+    for (const [out, y] of [[0, 0], [20, 0], [3, 1.4], [5, 0.5]]) expect(lampCut(below(out, y))).toBe(1);
+    // the road where the next lamp's pool begins is still lit, less
+    expect(lampCut(below(40, 0))).toBeGreaterThan(0.3);
+    // a crown, a pole top or a shed's ceiling above the head get what the road sends back up, and no more
+    for (const [out, y] of [[4, h], [4, 9], [0.5, 7.4], [12, 14]]) expect(lampCut(below(out, y))).toBe(LAMP_CUT.spill);
+    expect(LAMP_CUT.spill).toBeLessThan(0.1);
+    // (a bare bulb, as it was: the same to all sides)
+    expect(lampCut(-1, 1)).toBe(1);
+    expect(new LampField(new LightAtlas()).spill).toBe(LAMP_CUT.spill);
   });
 });

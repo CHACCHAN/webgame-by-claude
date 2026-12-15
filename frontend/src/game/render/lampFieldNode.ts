@@ -1,14 +1,15 @@
 import { AnalyticLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
 import { cameraViewMatrix, clamp, float, floor, getDistanceAttenuation, int, ivec2, max, min, mix, normalWorld, positionWorld, renderGroup, smoothstep, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { BEAM_SHAPE, FIELD_LAMPS, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, LampField } from './lampField';
+import { BEAM_SHAPE, FIELD_LAMPS, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, LampField } from './lampField';
 import { CELLS_ROW, FIELD_SIZE, TABLE_ROW } from './lightAtlas';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /**
  * The shader side of `LampField`: the pixel's cell of the grid names up to four lamps, and each of them lights it
- *  - to all sides as a point light does (the same fall-off and cut-off as three.js' own, through the material's
- *    lighting model: diffuse, the wet road's shine, a car's paint under its coat), from a little under the fixture;
+ *  - downwards and to the sides as a point light with a reflector over it does (the same fall-off and cut-off as
+ *    three.js' own, through the material's lighting model: diffuse, the wet road's shine, a car's paint under its
+ *    coat), from a little under the fixture; above the lamp's own horizontal next to nothing (`LAMP_CUT`);
  *  - downwards with its pool, on the materials that ask for it (`userData.lampBeam`): light on the surface, no
  *    shine, not on what lies far below the lamp (the road under a bridge: a lamp throws no shadow here).
  * A cell that lists fewer has "no lamp" in the rest (black), so there is no branch.
@@ -20,6 +21,7 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
 
   private field: FieldUniforms;
   private beam: N;
+  private spill: N;
 
   constructor(light: LampField | null = null) {
     super(light);
@@ -27,6 +29,7 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     this.field = fieldUniforms(l);
     // (read from the light at every render: `LampField.beam` is a plain number)
     this.beam = uniform(0).setGroup(renderGroup).onRenderUpdate(() => l.beam);
+    this.spill = uniform(0).setGroup(renderGroup).onRenderUpdate(() => l.spill);
   }
 
   override setup(builder: NodeBuilder): undefined {
@@ -45,11 +48,14 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     for (const { fixture, tint } of cellLamps(this.light!, P, this.field)) {
       const up: N = fixture.sub(P).toVar();
       const to: N = up.sub(vec3(0, LAMP_LIGHT_DROP, 0));
-      const fade: N = getDistanceAttenuation({ lightDistance: to.length(), cutoffDistance: float(LAMP_REACH), decayExponent: float(LAMP_DECAY) } as never);
+      const far: N = to.length().toVar();
+      const fade: N = getDistanceAttenuation({ lightDistance: far, cutoffDistance: float(LAMP_REACH), decayExponent: float(LAMP_DECAY) } as never);
+      // (how far below the lamp's horizontal the pixel lies, as a sine)
+      const cut: N = mix(this.spill, 1, smoothstep(0, LAMP_CUT.sine, to.y.div(far.max(1e-3))));
       if (coat) model.clearcoat = false;
       lightsNode.setupDirectLight(builder, this, {
         lightDirection: (cameraViewMatrix as N).mul(vec4(to, 0)).xyz.normalize(),
-        lightColor: colour.mul(tint).mul(fade),
+        lightColor: colour.mul(tint).mul(fade.mul(cut)),
       });
       if (coat) model.clearcoat = true;
       if (pool > 0) context.irradiance.addAssign(lampPool(up, normalWorld, tint).mul(this.beam.mul(pool)));

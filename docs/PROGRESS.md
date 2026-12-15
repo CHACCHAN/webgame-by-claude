@@ -3068,3 +3068,56 @@ little".
   from memory, not from a looked-up source; the night's balance (moon 1.5, sky 1.15) is the next step: at 80–100 m
   the road in the beam gets 0.2–0.3 of a unit, under today's moon (0.75) it only adds to it.
 
+## 2026-12-16: quality wave 1, foundation step 2: the night's light balance (branch `quality-1`, no version yet)
+
+`docs/QUALITY_PLAN.md` §2 no. 1, 3, 7: "day for night", lamps that light upwards, a moon under rain cloud, orange
+reflections where no lamp stands.
+- **Night level** (`render/Environment.ts` `NIGHT.level` 0.25, `atNightLevel`, `Preset.night`): the moon (1.5)
+  and the night sky (1.15) on the land at a quarter of v3.4.1's, at night and in rain; the sky dome, the fog's
+  colour and the exposure untouched. `game.nightLevel = x` applies a level at once. The moon's coat highlight keeps
+  its absolute level (`key.coat.gain` 0.04 / level). Pictures at 1 / 0.5 / 0.25 / 0.1 for the owner (three
+  viewpoints + 120 km/h, night and rain): **the owner decides the number** (plan §6).
+- **Street lamps shine down** (`lampField.ts` `LAMP_CUT`, `LampField.spill`, `LampFieldNode`): one smoothstep on
+  the sine under the lamp's horizontal (whole from 14.5° down), 4 % above it (the lit road's bounce). No texture,
+  no light added. Shed ceilings, crowns over the heads, pole tops and the upper part of walls go dark; road, wall
+  foot, cars stay.
+- **Reflection environment** (`buildEnvMap`): the ring of 14 warm panels only at quality low and only with the
+  lamps lit (it was on every course by night and, at 20 %, by day); the ground plane is `groundLight` × `LAND`
+  (what level land returns of the preset's light) instead of the hand-picked `hemiGround`. `carSurface.ts` uses
+  the same function.
+- **Rain is overcast**: `PRESETS.rain` key 0 (was 0.5 from the moon's direction, with a sharp shadow and a
+  highlight in the wet road), hemisphere 2.4 (was 0.95: level ground gets what the two gave); the key's shadow
+  map is not read (`keyShadow.map`, one shared uniform on `inMap`, the baked shade stays in the formula) and not
+  drawn (`shadow.autoUpdate` off; `needsUpdate` on the way back). Fog 0.0011 → 0.0022 (30 % of the land's
+  contrast left at 500 m, none at 1 km). Tried and taken out again: a switch for the far trees' slope and ridge
+  shade of the moon (in their albedo). At level 0.25, 1 and 6 the pictures with and without it did not differ:
+  the hemisphere hardly lights trees, the forest in rain is black at any level. It is still in the albedo under
+  cloud, for whoever lights the forest from the sky.
+- Verified on the GPU (WebGPU, ultra, r34; same viewpoints as v3.4.1's baseline): all five courses at night, rain
+  and dawn; dawn against step 1's set per 120 px cell: no cell differs by more than 2 grey levels except exhaust
+  puffs, a car a few cm off and the autobahn's traffic (mean −0.1 … −0.4: the panels and the old ground colour
+  are gone from the coats); lamp spill 1 / 0.04 / 0 on a hairpin, in Oboro's rock shed (chase and looking up), on
+  Kirifuri's lamp row; ring 0 / 1 and old / new ground at night under lamps, unlit, in rain, at dawn (near
+  camera); rain with the old key + map, with the map unread, with fog 0.0011 / 0.0016 / 0.0022 / 0.003; 120
+  and 160 km/h on unlit stretches of Tenrou, Kirifuri and the autobahn at three levels, night and rain; the
+  garage (night, rain) and quality low / medium against v3.4.1; night → rain → night → dawn → rain → night on one
+  page (shadows back, first and last night equal, no console message); `gpu-errors.cjs` 0 on WebGPU, `?webgl=1`
+  and with rain stored; tsc; vitest 334 (5 new: `Environment.test.ts`, the lamp cut in `lampField.test.ts`).
+- **What this takes from the wet road**: it mirrored the ring (orange sheen and puddle patches between lamps) and
+  the moon (a white streak beside the car). Both are gone and nothing replaces them: between lamps a wet road now
+  shows the sky's grey sheen only, and a lamp's own streak ends 42 m from the lamp (`LAMP_REACH`). In rain the
+  headlights hardly show on the asphalt (`BEAM.backWet` 0.4 on a road already darkened), so between lamps the
+  road is read by rails, the lamp ahead and faint lines: darker than the dry night. The wet-road and the
+  retroreflection stages are what gives that back.
+- **Not measured**: performance. Expected: lamp cut +1 smoothstep, 1 division and a mix per listed lamp per lit
+  pixel (four a pixel: well under 0.05 ms); in rain the key's shadow pass and its scene walk are gone (the
+  audit's guess: 0.3–0.8 ms GPU, 30–60 draws; not counted); the environment draws 14 meshes fewer at a change of
+  time of day; nothing else per frame.
+- **Open**: the owner's level; thumbnails (the garage's car is a little darker on its shadow side), course films
+  and course art show the old night; medium quality in rain has no shade under a car away from the headlights
+  (no ambient occlusion there, and the key's shadow is gone by design); Kirifuri's bamboo grass and the far
+  shore's tree band are still pale against the dark land at 0.25; Edwards' lakebed stays a readable blue-grey
+  under the moon (pale ground: right, but the largest "day for night" remainder); the town's lights ignore the
+  rain's fog; the sky still glows where the hidden moon stands (the dome's drawing: a later stage); the dead
+  `envMapIntensity` assignments are still in the code.
+

@@ -170,6 +170,25 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   per pixel). The haze's cones take the same pattern (`VolumeSpot.up` / `pattern`, `SPOT_GAIN`). Live for a probe:
   `game.headlight`, `game.beam`, `game.haze`. Check with a rival 5 m ahead and behind, an unlit stretch at speed,
   dawn (the patch before the car must stay faint), rain, the garage (unchanged), both backends.
+  The night's balance (12-16, quality wave 1): **by night the street lamps and the headlights are the light of the
+  picture**; the land outside their pools is a dark shape against a slightly lighter sky. The moon's and the night
+  sky's light on the land is `NIGHT.level` (`render/Environment.ts`, 0.25: the share of v3.4.1's key 1.5 / sky
+  1.15, on every preset with `night: 1` through `atNightLevel`; the owner decides the number), live as
+  `game.nightLevel = x` (applies the time of day again). The sky dome and the fog's colour are not scaled (far land
+  fades into that sky). Never light the night by raising the key or the hemisphere in a preset: what must be seen
+  is lit by a lamp, a headlight or its own retroreflection. A street lamp is a cut-off luminaire
+  (`lampField.ts` `LAMP_CUT`, in `LampFieldNode`): whole from 14.5° under its horizontal, `spill` (0.04: what the
+  lit road sends back up) at the horizontal and above, so crowns, pole tops and shed ceilings over the lamp heads
+  stay dark; `game.lights.lamps.spill = 1` is the old bare bulb, for a pair. Under closed cloud (`Preset.overcast`
+  1: rain) there is no light with a direction: `keyIntensity` 0, the moon's share in the hemisphere, the key's
+  shadow map neither read (`keyShadow.map`, a shared uniform on `inMap` in `render/keyShadow.ts`; `game.keyShadow`)
+  nor drawn (`shadow.autoUpdate`; read off first, `needsUpdate` when it comes back: `Game.applyTimeOfDay`). The
+  hemisphere hardly lights the forest (in rain it is black at any level), so the far trees' slope and ridge shade
+  of the moon, still in their albedo under cloud, does not show: whoever lights trees from the sky must switch it
+  by `overcast`. At medium (shadows, no ambient occlusion) a car in rain has no shade under it away from the
+  headlights. Check a change of any of
+  this on all five courses at night and rain (`shots.cjs`), an unlit stretch at `MOVING=120`, a rock shed (Oboro
+  s 2300: road and walls lit, ceiling dim), the garage, and dawn pair by pair (it must not move).
   Light that does not end near the camera (11-12, v2.1.1): the street lamps are ONE light of that fixed set,
   `LightRig.lamps` (`render/lampField.ts`, its node `lampFieldNode.ts`): per course a grid (cell ≥ 8 m, at most 4
   lamps a cell, 255 a course) + a table, so every lamp lights whatever stands near it at any distance. The pool
@@ -768,9 +787,16 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   aircraft below the results card). Results come at once, the take-off plays behind them. Online: `NetState.dep`
   (2 bits), `TrackPose.depart`; a peer's proxy body is ghosted (not solid) during it, gear and flames from the
   packet (`enginesAt(rpm)`), hidden once gone. `tools/net-replay.ts depart=1` checks it.
-- The reflection environment (`Environment.buildEnvMap`) carries a ring of warm panels standing in for roadside
-  lamps; a mirror-smooth surface (roughness under ~0.1: a film of water, a puddle) shows them as orange patches that
-  move with the camera. A landform without lamps all round sets `lampRing: 0` (the Mojave; v2.6.7).
+- The reflection environment (`Environment.buildEnvMap`) is the sky over level ground (the ground's colour is what
+  land sends back of the preset's sky and sun / moon: `groundLight` × `LAND`, the number the cars' mirror images
+  use too). Its ring of 14 warm panels standing in for roadside lamps (orange patches in every puddle and coat,
+  lamps or none; dim brown rectangles by day) is drawn only at quality low (`EnvironmentRig.lampRing`: the cars'
+  plain paint has no other image of a lamp there) and only while the lamps are lit; a landform without lamps all
+  round still sets `lampRing: 0` (the Mojave; v2.6.7). **Nothing stands in for the ring** (12-16): a wet road or a
+  puddle mirrors a lamp only through the lamp field's highlight, which ends `LAMP_REACH` 42 m from the lamp; the
+  long streaks of far lamps are the wet-road stage's to add as real images, not as a fake in this map.
+  `envMapIntensity` is dead in this renderer (three.js reads it only with `material.envMap`): every material
+  gets the environment at 1.
 - Ambient occlusion (`render/ambientOcclusion.ts`, 11-12): every point is taken at the middle of a depth texel
   (`middle()`): a depth read between texels and put on another view ray stood up to a pixel over or under its
   surface and gave even bands across open ground (4.5–8.5 % of the light, 18–34 rows apart, on every course).
