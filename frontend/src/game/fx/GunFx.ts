@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { mix, smoothstep, texture, uniform, uv, vec3, vec4 } from 'three/tsl';
+import { mix, smoothstep, texture, uv, vec3, vec4 } from 'three/tsl';
 import { makeSmokeTexture } from '../render/textures';
 import { makeSpritePool, type SpritePool } from './SpritePool';
+import { litPuff, particleLook } from './particleLight';
 import type { Shell } from '../weapons/ballistics';
 
 const MAX_SMOKE = 320;
@@ -43,12 +44,13 @@ export class GunFx {
   private smoke: Pool;
   private fire: Pool;
   private tracers: SpritePool;
-  private color = uniform(new THREE.Color('#8f8f8a'));
+  /** the light on the smoke and dust (`particleLight.ts`), set by `Game.applyTimeOfDay`; flash, tracer and sparks burn */
+  readonly look = particleLook();
 
   constructor() {
     const map = makeSmokeTexture();
     this.smoke = makePool(MAX_SMOKE, false);
-    this.smoke.sprites.material.colorNode = vec4(this.color, texture(map, uv()).a.mul(this.smoke.sprites.nodes.alpha));
+    this.smoke.sprites.material.colorNode = vec4(litPuff(this.look, this.smoke.sprites.nodes.pos, this.smoke.sprites.nodes.alpha), texture(map, uv()).a.mul(this.smoke.sprites.nodes.alpha));
     this.fire = makePool(MAX_FIRE, true);
     {
       const t = texture(map, uv()).a;
@@ -68,11 +70,6 @@ export class GunFx {
     this.fire.sprites.object.renderOrder = 6;
     this.tracers.object.renderOrder = 6;
     this.group.add(this.smoke.sprites.object, this.fire.sprites.object, this.tracers.object);
-  }
-
-  /** the smoke takes the light of the time of day, as the tyre smoke does */
-  setColor(c: THREE.ColorRepresentation) {
-    this.color.value.set(c);
   }
 
   /**

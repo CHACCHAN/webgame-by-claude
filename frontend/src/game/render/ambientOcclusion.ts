@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Node, TextureNode } from 'three/webgpu';
-import { Fn, cos, cross, dot, float, int, mat2, normalize, screenCoordinate, select, sin, uv, vec2 } from 'three/tsl';
+import { Fn, cos, cross, dot, float, int, mat2, normalize, screenCoordinate, select, sin, uniform, uv, vec2 } from 'three/tsl';
 import { scaledTexture, screenView, surfaceBlur } from './screenSpace';
 
 /**
@@ -19,9 +19,12 @@ export interface OcclusionOptions {
   maxScreen: number;
   /** taps per pixel */
   samples: number;
-  /** how dark full occlusion is */
-  strength: number;
+  /** how dark full occlusion is (a number, or a uniform to change it live) */
+  strength: number | Node<'float'>;
 }
+
+/** how dark the game's full occlusion is (`RenderHost`'s; live: `game.occlusion`) */
+export const occlusionStrength = uniform(1.6);
 
 /** the cosine below which a tap does not count: a flat surface must not occlude itself through the depth's rounding */
 const BIAS = 0.12;
@@ -75,7 +78,7 @@ export function ambientOcclusion(depth: TextureNode, camera: THREE.PerspectiveCa
       dir.assign(next.mul(dir));
     }
     // (the sky is open)
-    return select(depth.sample(at).r.greaterThanEqual(1), 1, closed.mul(o.strength / o.samples).oneMinus().saturate());
+    return select(depth.sample(at).r.greaterThanEqual(1), 1, closed.mul(o.strength).mul(1 / o.samples).oneMinus().saturate());
   })();
 
   const noisy = scaledTexture(raw, o.scale, 'occlusion');

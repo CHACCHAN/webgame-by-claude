@@ -38,6 +38,12 @@ const DIP_RATE = 8;
  * night's: next to the dawn's sun a full beam lit the road before the car brighter than the sun did.
  */
 const DAY_BEAM = 0.2;
+/**
+ * A pair of tail lamps' light on what is behind the vehicle (spray, smoke, rain: `fx/particleLight.ts`), in the
+ * units of the headlights' (`HEADLIGHT.intensity`, about a twentieth of real candela): position lamps of ~10 cd,
+ * stop lamps of ~80. Only the particles take it; nothing in the scene is lit by a tail lamp.
+ */
+export const TAIL_LAMP = { lit: 0.5, brake: 4 };
 /** headlight level from which pop-up lamps open and position lamps count as "on" (below: daytime) */
 const LIGHTS_ON = 0.75;
 /** pop-up pod: width, height, depth (m); hinge angle closed / open (rad, + = folded into the bonnet) */
@@ -126,6 +132,7 @@ export class CarVisual implements ShadeBody {
   private lightLevel = 0;
   /** tail lamp glow when not braking (position lamps at night) */
   private tailBase = 0.9;
+  private braking = false;
   /** the live sim this visual follows (a bike's wheelie / stoppie), if any */
   private live: VehicleSim | null = null;
   private engines: { spool: number; afterburner: number } | null = null;
@@ -281,8 +288,29 @@ export class CarVisual implements ShadeBody {
       out.penumbra = HEADLIGHT.haze.penumbra;
       out.pattern = 1;
       out.dip = this.dipped;
+      out.near = this.lampNear;
     }
     return n;
+  }
+
+  /**
+   * The tail lamps as a light on the spray, smoke and rain behind the vehicle (`fx/particleLight.ts`; no light of the
+   * scene): where they are (the middle of the pair, world) and which way they shine (world, unit). Returns their
+   * level: `TAIL_LAMP.brake` while braking, `lit` with the lamps on at night, 0 by day or without tail lamps (a
+   * train's and a fighter's are not where `anchors` says).
+   */
+  tailLamps(position: THREE.Vector3, back: THREE.Vector3): number {
+    const tails = this.rig.anchors.taillights;
+    if (!tails.length || this.rig.train || this.rig.jet || !this.root.visible || this.ghostMaterials.length) return 0;
+    const level = this.braking ? TAIL_LAMP.brake : this.lightLevel >= LIGHTS_ON ? TAIL_LAMP.lit : 0;
+    if (!level) return 0;
+    position.set(0, 0, 0);
+    for (const t of tails) position.add(t);
+    // (anchors are in the frame of the model's root, which sits in the vehicle's root)
+    position.divideScalar(tails.length).add(this.rig.root.position).applyQuaternion(this.root.quaternion).add(this.root.position);
+    back.set(0, 0, -1).applyQuaternion(this.root.quaternion);
+    // (not `tailLampGain`: that makes up for a dark lens texture in the glow, up to 12×; the lamps behind it are alike)
+    return level;
   }
 
   /** The headlights as a real light, for one of the game's pooled spots (`LightRig.beams`): 0 when dark or absent. */
@@ -497,6 +525,7 @@ export class CarVisual implements ShadeBody {
   }
 
   setBrakeLights(on: boolean) {
+    this.braking = on;
     this.rig.materials.taillight.emissiveIntensity = (on ? 9 : this.tailBase) * (this.spec.tailLampGain ?? 1);
   }
 
@@ -504,7 +533,7 @@ export class CarVisual implements ShadeBody {
    * The tail lamps (world), where they shine (back, world, unit) and their colour × level as drawn now: for their
    * images in a wet road (`wetRoad.ts`). Not a train's (its tail lamps are three cars back, in that car's frame).
    */
-  tailLamps(add: (position: THREE.Vector3, back: THREE.Vector3, color: THREE.Color) => void) {
+  tailImages(add: (position: THREE.Vector3, back: THREE.Vector3, color: THREE.Color) => void) {
     if (!this.root.visible || this.rig.train) return;
     const mat = this.rig.materials.taillight;
     if (!(mat.emissiveIntensity > 0)) return;
@@ -581,5 +610,5 @@ function shadeBoxes(root: THREE.Object3D, rig: CarRig, spec: CarSpec, rideHeight
 /** the cars' boxes as measured, in their roots' frames, by model and ride height (`shadeBoxes`) */
 const CAR_BOXES = new Map<string, { center: THREE.Vector3; half: THREE.Vector3 }[]>();
 
-/** (`CarVisual.tailLamps`) */
+/** (`CarVisual.tailImages`) */
 const _back = new THREE.Vector3(), _tail = new THREE.Color();

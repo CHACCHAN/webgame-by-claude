@@ -49,7 +49,7 @@ describe('the lamps seen in a wet road', () => {
         b.dip = 1;
         return 1;
       },
-      tailLamps(add) {
+      tailImages(add) {
         add(new THREE.Vector3(0.7, 0.9, 30 - 2 * heading), new THREE.Vector3(0, 0, -heading), new THREE.Color(3.4, 0.1, 0.05));
       },
     });
@@ -72,7 +72,7 @@ describe('the lamps seen in a wet road', () => {
   it('keeps to its slots', () => {
     const many: LampCarrier[] = Array.from({ length: 20 }, (_, k) => ({
       beamsInto: () => 0,
-      tailLamps(add) {
+      tailImages(add) {
         add(new THREE.Vector3(1, 0.9, 10 + k * 5), new THREE.Vector3(0, 0, -1), new THREE.Color(3, 0.1, 0.05));
         add(new THREE.Vector3(-1, 0.9, 10 + k * 5), new THREE.Vector3(0, 0, -1), new THREE.Color(3, 0.1, 0.05));
       },

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { attribute, texture, uniform, uv, vec4 } from 'three/tsl';
+import { attribute, texture, uv, vec4 } from 'three/tsl';
 import { makeSmokeTexture } from '../render/textures';
 import type { Float } from '../render/tslNoise';
 import { makeSpritePool, type SpritePool } from './SpritePool';
+import { litPuff, particleLook } from './particleLight';
 
 const MAX_SMOKE = 700;
 
@@ -18,7 +19,8 @@ export class TireSmoke {
   private size: Float32Array;
   private alpha: Float32Array;
   private cursor = 0;
-  private color = uniform(new THREE.Color('#9aa3ad'));
+  /** the light on it (`particleLight.ts`: the time of day's, the lamps', the headlights'), set by `Game.applyTimeOfDay` */
+  readonly look = particleLook();
   density = 1;
 
   constructor() {
@@ -26,13 +28,9 @@ export class TireSmoke {
     this.pos = pool.pos;
     this.size = pool.size;
     this.alpha = pool.alpha;
-    pool.material.colorNode = vec4(this.color, texture(makeSmokeTexture(), uv()).a.mul(pool.nodes.alpha));
+    pool.material.colorNode = vec4(litPuff(this.look, pool.nodes.pos, pool.nodes.alpha), texture(makeSmokeTexture(), uv()).a.mul(pool.nodes.alpha));
     this.points = pool.object;
     this.points.renderOrder = 5;
-  }
-
-  setColor(c: THREE.ColorRepresentation) {
-    this.color.value.set(c);
   }
 
   emit(p: THREE.Vector3, v: THREE.Vector3, intensity: number) {

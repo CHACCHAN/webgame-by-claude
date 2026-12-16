@@ -42,8 +42,8 @@ export const SPOT_GAIN = 0.04;
 const SPOT_SIZE = 1.6;
 /** the ray is not followed further than this (m): the sky has no depth */
 const FAR = 400;
-/** how much more the haze scatters forward than sideways (Henyey–Greenstein g) */
-const FORWARD = 0.45;
+/** how much more the haze scatters forward than sideways (Henyey–Greenstein g; the lit rain and smoke take it too) */
+export const FORWARD = 0.45;
 
 export interface VolumeSpot {
   /** world position and direction (unit) of the cone */
@@ -59,6 +59,8 @@ export interface VolumeSpot {
   up: THREE.Vector3;
   pattern: number;
   dip: number;
+  /** how far out (m) the pair falls off as from one point (`BeamLight.near`): the lit rain and smoke take it (`fx/particleLight.ts`) */
+  near: number;
 }
 
 /** What glows: set by the game (the course's lamps once, the cones every frame). */
@@ -77,7 +79,7 @@ export const volume = {
 export const beamCones = uniform(1);
 
 /** an empty cone, for a pool */
-export const volumeSpot = (): VolumeSpot => ({ position: new THREE.Vector3(), direction: new THREE.Vector3(0, 0, 1), color: new THREE.Color(), intensity: 0, angle: 0.5, penumbra: 0.5, up: new THREE.Vector3(0, 1, 0), pattern: 0, dip: 0 });
+export const volumeSpot = (): VolumeSpot => ({ position: new THREE.Vector3(), direction: new THREE.Vector3(0, 0, 1), color: new THREE.Color(), intensity: 0, angle: 0.5, penumbra: 0.5, up: new THREE.Vector3(0, 1, 0), pattern: 0, dip: 0, near: 0 });
 
 const vec4s = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
 // lamps: position (screen space) + weight, colour; cones: position + intensity, axis + cosine of the half angle,

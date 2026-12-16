@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { MeshPhysicalNodeMaterial, TempNode, type NodeBuilder } from 'three/webgpu';
-import { Fn, cameraViewMatrix, clamp, context, clearcoatNormalView, clearcoatRoughness, cross, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
+import { Fn, cameraViewMatrix, context, clearcoatNormalView, clearcoatRoughness, cross, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import { LAND, groundLight, type Preset } from './Environment';
 import { LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type FieldLamp, type LampField } from './lampField';
 import { lampPool } from './lampFieldNode';
 import { wetness } from './weather';
+import { skyRadiance } from './sky';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -40,16 +41,8 @@ const NEAR = 8, NEAR_REACH = 180;
 /** asphalt: what it gives back of the light on it (albedo / π), dry and wet */
 const ROAD_DRY = 0.1 / Math.PI, ROAD_WET = 0.055 / Math.PI;
 
-/** the sky and the land's light as the mirror image needs them (`showSurroundings`) */
-const sky: { [k in 'zenith' | 'horizon' | 'keyDir' | 'keyGlow' | 'cityDir' | 'cityGlow' | 'cloud' | 'ground' | 'land']: N } = {
-  zenith: uniform(new THREE.Color(0, 0, 0)),
-  horizon: uniform(new THREE.Color(0, 0, 0)),
-  keyDir: uniform(new THREE.Vector3(0, 1, 0)),
-  keyGlow: uniform(new THREE.Color(0, 0, 0)),
-  cityDir: uniform(new THREE.Vector3(1, 0, 0)),
-  cityGlow: uniform(new THREE.Color(0, 0, 0)),
-  /** the cloud cover's colour and how much of the sky it hides */
-  cloud: uniform(new THREE.Vector4(0, 0, 0, 0)),
+/** the land's light as the mirror image needs it (`showSurroundings`; the sky is `render/sky.ts`'s, the dome's own) */
+const sky: { [k in 'ground' | 'land']: N } = {
   /** light on level ground from the sky and the sun or moon (irradiance) */
   ground: uniform(new THREE.Color(0, 0, 0)),
   /** far land in the haze, as it looks */
@@ -59,19 +52,10 @@ const sky: { [k in 'zenith' | 'horizon' | 'keyDir' | 'keyGlow' | 'cityDir' | 'ci
 const _c = new THREE.Color();
 
 /**
- * The time of day's sky and light for the mirror images (`Game.applyTimeOfDay`, with the course's own sun or moon
- * in the preset). `city`: where the town's glow stands on the horizon and how strong it is there.
+ * The time of day's light on the land for the mirror images (`Game.applyTimeOfDay`, with the course's own sun or moon
+ * in the preset).
  */
-export function showSurroundings(p: Preset, sun: boolean, city: { dir: readonly [number, number, number]; glow: number }) {
-  sky.zenith.value.set(p.zenith);
-  sky.horizon.value.set(p.horizon);
-  sky.keyDir.value.copy(p.keyDir);
-  sky.keyGlow.value.set(p.keyColor).multiplyScalar(sun ? 1 : 0.15);
-  sky.cityDir.value.set(...city.dir).normalize();
-  sky.cityGlow.value.set(p.glow).multiplyScalar(p.cityGlow * city.glow);
-  // (the dome's clouds are wisps under a clear sky and a closed cover under an overcast one)
-  _c.set(p.cloudColor).multiplyScalar(0.75);
-  sky.cloud.value.set(_c.r, _c.g, _c.b, p.clouds * (0.3 + 0.6 * p.overcast));
+export function showSurroundings(p: Preset) {
   groundLight(p, sky.ground.value);
   sky.land.value.copy(sky.ground.value).multiplyScalar(LAND * 0.8).add(_c.set(p.fog).multiplyScalar(0.2));
 }
@@ -312,14 +296,8 @@ class SurroundingsNode extends TempNode {
     // the half width of a mirror image's blur, as an angle (GGX: the lobe of the mirror direction is twice the normals')
     const blur: N = rough.mul(rough).mul(2).toVar();
 
-    // ---- the sky, as `Environment.skyMaterial` draws it
-    const h: N = D.y;
-    const col: N = mix(sky.horizon, sky.zenith, pow(clamp(h, 0, 1), 0.42)).toVar();
-    const flat: N = normalize(vec3(D.x, 0, D.z).add(1e-5));
-    col.addAssign(sky.cityGlow.mul(pow(max(dot(flat, sky.cityDir), 0), 2.5)).mul(exp(max(h.add(0.02), 0).mul(-10))));
-    const kd: N = max(dot(D, sky.keyDir), 0).toVar();
-    col.addAssign(sky.keyGlow.mul(pow(kd, 8).mul(0.25).add(pow(kd, 64).mul(0.5))));
-    col.assign(mix(col, sky.cloud.rgb, sky.cloud.a.mul(smoothstep(0, 0.18, h))));
+    // ---- the sky, as the dome draws it (without its disc, stars and the clouds' pattern)
+    const col: N = vec3(skyRadiance(D, false)).toVar();
 
     // ---- the road under the car, and the land beyond it
     const n: N = groundPlane.xyz;

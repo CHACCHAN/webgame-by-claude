@@ -236,7 +236,7 @@ export interface LampCarrier {
   /** the headlamps' cones (world), as the haze takes them */
   beamsInto(pool: VolumeSpot[], at: number): number;
   /** the tail lamps (world), where they shine (back, unit) and their colour × level as drawn */
-  tailLamps(add: (position: THREE.Vector3, back: THREE.Vector3, color: THREE.Color) => void): void;
+  tailImages(add: (position: THREE.Vector3, back: THREE.Vector3, color: THREE.Color) => void): void;
 }
 /** other lamps that move along the road (the motorway's traffic): `head` true for a headlamp */
 export type MovingLamps = (eye: THREE.Vector3, reach: number, add: (head: boolean, position: THREE.Vector3, facing: THREE.Vector3, color: THREE.Color, gain: number) => void) => void;
@@ -378,7 +378,7 @@ export function filmEmitters(view: FilmView, wet: number, lamps: readonly FieldL
     return c;
   };
   for (const car of cars) {
-    car.tailLamps((at, back, color) => {
+    car.tailImages((at, back, color) => {
       const c = take(false, at, back);
       if (!c) return;
       const lum = Math.max(color.r, color.g, color.b);
