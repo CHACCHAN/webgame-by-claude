@@ -87,6 +87,15 @@ const wet = uniform(0).setGroup(renderGroup);
  * green lamp.
  */
 const night = uniform(0).setGroup(renderGroup);
+/**
+ * How far the normal the far levels are lit by (`InstanceNodes.canopy`) leans from their hillside's towards the viewer:
+ * 1 = 45 degrees on level ground, what is seen of a crown from the side (its upper front quarter); 0 = the hillside's
+ * own normal (up to 12-16). With the hillside's normal a forest seen against the moon or a low sun was lit as if the
+ * light came from behind the viewer: the far levels took more of it than the near trees, whose sides facing the
+ * viewer are in their own shade (Kirifuri's lakeside band stood pale, "frosted", against the dark land). Live for a
+ * probe: `game.canopyFace.value`.
+ */
+export const canopyFace = uniform(1).setGroup(renderGroup);
 const byNight = (c: N): N => (mix(c, vec3((c as N).dot(vec3(0.3, 0.55, 0.15))), (night as N).mul(0.5)) as N).mul(mix(1, 0.6, night));
 const WIND = new THREE.Vector2(0.86, 0.51);
 
@@ -397,6 +406,12 @@ interface InstanceNodes {
   turn: (v: N) => N;
   /** the ground's normal under the plant */
   ground: N;
+  /**
+   * What is seen of a crown from afar, as one normal: the upper quarter of it that faces the viewer, on its hillside
+   * (`canopyFace`). The far levels are lit by this instead of their own round shapes (a field of dots, see the
+   * impostors).
+   */
+  canopy: N;
   /** 0 inside the garage's clearing … 1 */
   open: N;
   tint: N;
@@ -426,13 +441,17 @@ function instanceNodes(): InstanceNodes {
   const turn = (v: N): N => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
   const girth: N = B.x.mul(B.y);
   const dist: N = foot.sub(viewer).length();
+  const ground: N = vec3(slope.x, float(1).sub(slope.dot(slope)).max(0.05).sqrt(), slope.y);
+  const toViewer: N = viewer.xz.sub(foot.xz);
+  const facing: N = toViewer.div(max(toViewer.length(), 0.001));
   return {
     foot,
     dist,
     lod: dist.mul(floor(B.w.div(8)).mul(SMALL_STEP).add(1)),
     turn,
     place: (v: N) => v.mul(vec3(girth, B.x, girth)),
-    ground: vec3(slope.x, float(1).sub(slope.dot(slope)).max(0.05).sqrt(), slope.y),
+    ground,
+    canopy: ground.add(vec3(facing.x, 0, facing.y).mul(canopyFace)).normalize(),
     open: smoothstep((clearing as N).z.sub(3), (clearing as N).z, foot.xz.sub((clearing as N).xy).length()),
     tint: fract(B.z),
     seed: fract(B.w),
@@ -556,8 +575,8 @@ function plantNodes(span: Span) {
   // the sun in this picture: there the light through the leaves and the wet shine are taken back (a whole forest
   // glowed against a low sun, and glittered under the moon in the rain)
   const lit: N = varying(vec2(I.shade(false), smoothstep(50, 110, I.dist)));
-  // the hillside's normal as the camera sees it, and how much of it the far trees take (as the impostors do)
-  const ground: N = varying(vec4((cameraViewMatrix as N).mul(vec4(I.ground, 0)).xyz, smoothstep(70, 190, I.lod).mul(0.4)));
+  // the canopy's normal (`InstanceNodes.canopy`) as the camera sees it, and how much of it the far trees take (as the impostors do)
+  const ground: N = varying(vec4((cameraViewMatrix as N).mul(vec4(I.canopy, 0)).xyz, smoothstep(70, 190, I.lod).mul(0.4)));
   return { I, veg, position, mask, tex, shade: lit.x, far: lit.y, ground };
 }
 
@@ -751,9 +770,10 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
   const basis: N = varying(vec4(right.x, right.z, dir.x, dir.y));
   const n: N = normals ? (texture(kin.impN, coord) as N).rgb.mul(2).sub(1) : vec3(0, 0, 1);
   const own: N = vec3(basis.x.mul(n.x).add(basis.z.mul(n.z)), n.y, basis.y.mul(n.x).add(basis.w.mul(n.z)));
-  // (far away a tree is lit as its hillside is: with its own round shape every tree of a sunlit slope had a bright
-  // side and a dark one, a few pixels each, and the slope was a field of dots instead of a canopy)
-  const flat: N = varying(vec4(I.ground, smoothstep(S.x.sub(S.y), S.x.add(140), I.lod).mul(0.45).add(0.4)));
+  // (far away a tree is lit as its hillside's canopy is, from the side the viewer sees (`InstanceNodes.canopy`): with
+  // its own round shape every tree of a sunlit slope had a bright side and a dark one, a few pixels each, and the
+  // slope was a field of dots instead of a canopy)
+  const flat: N = varying(vec4(I.canopy, smoothstep(S.x.sub(S.y), S.x.add(140), I.lod).mul(0.45).add(0.4)));
   const world: N = mix(own, flat.xyz, flat.w);
   mat.normalNode = (cameraViewMatrix as N).mul(vec4(world, 0)).xyz.normalize();
   // (a tree this far away is out of the lamps' and the headlights' reach)
@@ -896,8 +916,8 @@ function tall(geo: THREE.BufferGeometry) {
   return Math.max(0.01, geo.boundingBox!.max.y);
 }
 /**
- * The nearest level's place in the drawing order: before everything else in the scene (see the file's header) but
- * the sky, which is at -10 and does not test the depth (it would paint over the forest).
+ * The nearest level's place in the drawing order: before everything else in the scene (see the file's header). (The
+ * sky is drawn after every opaque thing, behind what the depth already holds: `Environment.skyMaterial`.)
  */
 const FIRST = -8;
 /** most instances a mesh of each level holds (lod0, lod1, lod2, shadow) */

@@ -12,9 +12,10 @@ import type { VoiceId } from './audio/speech/text';
 import { RivalMind, cornerAhead, type Horn, type Moment, type RivalBrain, type Situation } from './ai/RivalMind';
 import { buildScenery, vendingSpot, type SceneryResult } from './render/TrackScenery';
 import { buildEnvironment, NIGHT, PRESETS, type EnvironmentRig, type TimeOfDay } from './render/Environment';
+import { SKY, SKY_LOOK } from './render/sky';
 import { CarVisual } from './render/CarVisual';
 import { clearing } from './render/instancing';
-import { loadVegetation, SHADOW_LAYER, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
+import { canopyFace, loadVegetation, SHADOW_LAYER, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
 import { vegetationFiles } from './render/vegetationPlanting';
 import { VOLUME_SPOTS, volume, volumeSpot } from './render/volumetricLights';
 import { gpuBytes } from './render/gpuBytes';
@@ -265,6 +266,12 @@ export class Game {
   readonly headlight = HEADLIGHT;
   readonly beam = BEAM;
   readonly haze = volume;
+  /** the sky's looks that are the owner's to choose (`render/sky.ts` `SKY_LOOK`: the sun's and moon's size): live, for a probe */
+  readonly sky = SKY_LOOK;
+  /** the sky's uniforms (`render/sky.ts` `SKY`, set by the time of day and the camera): for a probe to read or try */
+  readonly skyUniforms = SKY;
+  /** how far the far trees' light leans towards the side the viewer sees (`render/vegetation.ts` `canopyFace`): live, for a probe */
+  readonly canopyFace = canopyFace;
   /** whether the sun's / moon's shadow map is read (`render/keyShadow.ts`; the time of day sets it): live, for a probe */
   readonly keyShadow = keyShadow;
   /**
@@ -780,7 +787,7 @@ export class Game {
     this.env.apply(tod, this.scene, this.renderer);
     const envMap = this.env.buildEnvMap(this.renderer);
     this.scene.environment = envMap;
-    showSurroundings(this.env.preset, tod === 'dawn', { dir: this.terrain.landform.cityGlowDir, glow: this.terrain.landform.cityGlow ?? 1 });
+    showSurroundings(this.env.preset);
     // (the moon's light was far brighter than the moon up to v3.4.1 and its highlight in a clear coat next to nothing,
     // 0.04 of it: the highlight stays what it was, whatever the night's level)
     this.lights.key.coat.gain = tod === 'dawn' ? 1 : Math.min(1, 0.04 / Math.max(NIGHT.level, 0.04));
