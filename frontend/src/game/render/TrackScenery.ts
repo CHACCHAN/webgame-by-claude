@@ -27,6 +27,7 @@ import { shadeScene, type ShadeCaster, type ShadeField, type ShadeScene } from '
 import { cityWeight, COVER_SETS, loadedSpecies, plantCover, plantTrees, townWeight, TREE_SETS, UNDER_SETS, viewLimiter } from './vegetationPlanting';
 import { buildAutobahnScenery } from './autobahnScenery';
 import { GROUND_BACK } from './beamPattern';
+import { receiveVehicleShade, type ShadeBody } from './vehicleShade';
 import { buildAirbaseScenery } from './airbaseScenery';
 import { buildTougeStructures } from './tougeStructures';
 import { layBridges, layRoadside, layRocksheds, Roadside } from './roadside';
@@ -57,6 +58,8 @@ export interface SceneryResult {
   shadeScene?: ShadeScene | null;
   /** the baked shade under the moon and under the morning sun (`Game.buildWorld`) */
   shades?: { moon: ShadeField; sun: ShadeField };
+  /** vehicles of the scenery's own near the camera (the autobahn's traffic), for the vehicles' shade (`render/vehicleShade.ts`): kept up to date by `update` */
+  shadeBodies?: readonly ShadeBody[];
   /** `view`: the camera of the picture, when it is one that looks from `cameraPos` (the forest then draws what it sees) */
   update(time: number, cameraPos: THREE.Vector3, view?: THREE.Camera): void;
 }
@@ -149,6 +152,8 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
   // what their grain returns of a headlamp's skimming light (`render/beamPattern.ts` `beamBackNode`)
   roadMaterial.userData.beamBack = GROUND_BACK.asphalt;
   terrainMat.userData.beamBack = GROUND_BACK.verge;
+  // the vehicles' shade under the lamps, in the headlights and from the sky (`render/vehicleShade.ts`; not the plain materials of `low`)
+  if (detail) for (const m of [roadMaterial, terrainMat]) receiveVehicleShade(m);
 
   // ------------------------------------------------------------- signs & touge architectural structures
   buildSigns(track, terrain, sides, group, quality.board, quality.courseId);

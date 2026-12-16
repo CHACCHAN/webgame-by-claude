@@ -3,13 +3,14 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { abs, clamp as clampNode, dot, normalView, positionViewDirection, pow, uniform, uv, vec3, vec4 } from 'three/tsl';
 import type { CarSpec } from '../vehicle/carSpecs';
 import { trainCars, trainNoseZ } from '../vehicle/trains';
-import { lampColorOf, traitsOf } from '../vehicle/kinds';
+import { kindOf, lampColorOf, traitsOf } from '../vehicle/kinds';
 import type { VehicleSim } from '../vehicle/VehicleSim';
 import { buildCar, paintFinish, type CarRig } from './CarModel';
 import { clamp, damp } from '../util/math';
 import { beamCones, type VolumeSpot } from './volumetricLights';
 import { HEADLIGHT, type BeamLamps } from './LightRig';
 import { BEAM } from './beamPattern';
+import { measureBox, measureCar, type ShadeBody, type ShadeBox } from './vehicleShade';
 
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _aim = new THREE.Vector3(), _up = new THREE.Vector3();
 const AXIS_Y = new THREE.Vector3(0, 1, 0), AXIS_X = new THREE.Vector3(1, 0, 0);
@@ -79,7 +80,7 @@ export interface CarPose {
  * Renderable car: procedural model + headlight spotlights + beam cones.
  * The visual pose is interpolated between physics steps.
  */
-export class CarVisual {
+export class CarVisual implements ShadeBody {
   readonly rig: CarRig;
   readonly root: THREE.Group;
   readonly spec: CarSpec;
@@ -124,6 +125,21 @@ export class CarVisual {
   /** the live sim this visual follows (a bike's wheelie / stoppie), if any */
   private live: VehicleSim | null = null;
   private engines: { spool: number; afterburner: number } | null = null;
+  /**
+   * What the vehicle's shade on the ground is worked out from (`render/vehicleShade.ts`), measured on the model the
+   * first time the shade lists the vehicle (never in the garage: a car's vertices are read once, ~1 ms).
+   */
+  get shade(): readonly ShadeBox[] {
+    if (this.shadeBoxes) return this.shadeBoxes;
+    const boxes = shadeBoxes(this.root, this.rig, this.spec, this.rideHeight);
+    // (nothing to measure yet: asked again next time)
+    if (boxes.length) this.shadeBoxes = boxes;
+    return boxes;
+  }
+  private shadeBoxes: ShadeBox[] | null = null;
+  /** the slots of the shade's list this vehicle has this frame (`shadeBodies`; −1: none) */
+  shadeSlot = -1;
+  shadeSlots = 0;
 
   constructor(spec: CarSpec, opts: { headlights: boolean; shadows: boolean; ghost?: boolean; bodyColor?: string; rideHeight: number }) {
     this.spec = spec;
@@ -150,7 +166,11 @@ export class CarVisual {
       m.receiveShadow = !opts.ghost;
     }
 
-    if (opts.ghost) this.makeGhost();
+    if (opts.ghost) {
+      this.makeGhost();
+      // (a ghost is see-through: it throws no shade)
+      this.shadeBoxes = [];
+    }
     if (this.rig.popUps && !opts.ghost) this.useModelPods(this.rig.popUps);
     else if (spec.popUpLamps && this.rig.fromModel && !opts.ghost) this.buildPods(spec.popUpLamps);
 
@@ -271,6 +291,7 @@ export class CarVisual {
     lamps.bodyUp.setFromMatrixColumn(this.lampParent.matrixWorld, 1).normalize();
     lamps.near = this.lampNear;
     lamps.dip = this.dipped;
+    lamps.own?.set(this.shadeSlot, this.shadeSlots);
     return intensity;
   }
 
@@ -489,4 +510,34 @@ export class CarVisual {
     void AXIS_X;
     void AXIS_Y;
   }
+}
+
+/**
+ * The boxes a vehicle's shade on the ground is worked out from (`render/vehicleShade.ts`), in the frames that move
+ * with it: a car as its body and its roof (`measureCar`); a tank as its hull and its turret; a creature round its
+ * model in the root's frame; a motorcycle with its rider in the frame that leans; a train one per car, under its
+ * pantographs; a fighter its fuselage (the collision box's section on the model's length) and its wings as a slab of
+ * their area round the main gear, a little under the fuselage's top.
+ */
+function shadeBoxes(root: THREE.Object3D, rig: CarRig, spec: CarSpec, rideHeight: number): ShadeBox[] {
+  const out: (ShadeBox | null)[] = [];
+  if (rig.train) for (const car of rig.train.cars) out.push(measureBox(car, car, { top: 4 }));
+  else if (rig.bike && rig.lampParent) out.push(measureBox(rig.lampParent));
+  else if (spec.jet) {
+    const all = measureBox(root);
+    if (all) {
+      const ground = -rideHeight, belly = ground + (spec.clearance ?? 0.16), h = spec.size.height;
+      out.push({ node: root, center: new THREE.Vector3(0, belly + h / 2, all.center.z), half: new THREE.Vector3(spec.size.width / 2, h / 2, all.half.z) });
+      const w = spec.jet.wing, chord = w.area / w.span;
+      out.push({ node: root, center: new THREE.Vector3(0, belly + h * 0.7, -spec.wheelbase / 2), half: new THREE.Vector3(w.span / 2, 0.15, chord * 0.6) });
+    }
+  } else if (rig.tank && spec.tank) {
+    const d = spec.tank.dims, turret = rig.tank.turret;
+    // the hull up to the turret ring; the turret in its own frame (it turns) up to a hand over its roof: hatches and
+    // sights, not its masts and aerials; the gun left out (a box round a barrel 5 m ahead throws a hull's shadow there)
+    out.push(measureBox(root, root, { skip: (o) => o === turret, top: -rideHeight + d.ringY }));
+    out.push(measureBox(turret, turret, { skip: (o) => o.name === 'gun', top: d.turret[2] + 0.25 }));
+  } else if (kindOf(spec) === 'car') out.push(...(measureCar(root) ?? [measureBox(root)]));
+  else out.push(measureBox(root));
+  return out.filter((b): b is ShadeBox => !!b);
 }

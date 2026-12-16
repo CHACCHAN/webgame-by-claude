@@ -31,6 +31,7 @@ import { groundMaterial, type GroundLook } from './terrainMaterial';
 import { roadMaterial as roadSurface } from './roadMaterial';
 import { concreteMaterial } from './structureMaterials';
 import { GROUND_BACK } from './beamPattern';
+import { receiveVehicleShade } from './vehicleShade';
 
 /*
  * AUTOBAHN scenery (CourseInfo.style 'autobahn'): a German motorway at night, all procedural or our own models.
@@ -885,6 +886,8 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   // what their grain returns of a headlamp's skimming light (`render/beamPattern.ts` `beamBackNode`)
   roadMaterial.userData.beamBack = GROUND_BACK.asphalt;
   terrainMat.userData.beamBack = GROUND_BACK.verge;
+  // the vehicles' shade (`render/vehicleShade.ts`; not the plain materials of `low`)
+  if (detail) for (const m of [roadMaterial, terrainMat]) receiveVehicleShade(m);
 
   const abStruct = buildAutobahnStructures(track, nightEmissive, { E, e0, shadows });
   group.add(abStruct.group);
@@ -951,6 +954,7 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
     terrainMaterial: terrainMat,
     covers: new Float32Array(covers),
     shadeScene: shadows ? shadeScene(terrain, (trees.userData.casters as ShadeCaster[] | undefined) ?? [], covers) : null,
+    shadeBodies: traffic.near,
     update(time, cameraPos, view) {
       vegetationFrame(time, cameraPos);
       updateTreeLods(trees, cameraPos, view);

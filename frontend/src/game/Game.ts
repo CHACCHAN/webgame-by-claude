@@ -26,6 +26,7 @@ import { registerLampField } from './render/lampFieldNode';
 import { HEADLIGHT, LightRig } from './render/LightRig';
 import { BEAM } from './render/beamPattern';
 import { lampStreak, lampsAround, mirrorLamps, showSurroundings } from './render/carSurface';
+import { VEHICLE_SHADE, shadeBodies, type ShadeBody } from './render/vehicleShade';
 import { registerRigLights } from './render/coatGlint';
 import { ensureVehicleModels, onModelWait, preloadVehicleModels, vehicleModelReady } from './render/vehicleModels';
 import { loadTrafficModels } from './render/trafficModels';
@@ -265,6 +266,8 @@ export class Game {
   readonly headlight = HEADLIGHT;
   readonly beam = BEAM;
   readonly haze = volume;
+  /** the vehicles' shade on the ground (`render/vehicleShade.ts`: under the lamps, in others' headlights, from the sky): live, for a probe */
+  readonly vehicleShade = VEHICLE_SHADE;
   /** whether the sun's / moon's shadow map is read (`render/keyShadow.ts`; the time of day sets it): live, for a probe */
   readonly keyShadow = keyShadow;
   /**
@@ -1572,7 +1575,27 @@ export class Game {
     lampsAround(this.camera.position);
     this.rain.update(this.time, this.camera.position, this.player?.sim.velocity ?? _zero);
     this.scenery.update(this.time, this.camera.position, this.camera);
+    this.updateShade();
     this.updateBeams(dt);
+  }
+
+  private shadeList: ShadeBody[] = [];
+  /**
+   * The vehicles whose shade the ground shows (`render/vehicleShade.ts`): the racers, the title's car, the replay's,
+   * the online members', the autobahn's traffic. Not a ghost (it is not solid), and nothing in the garage or the
+   * waiting room (their look is their own). Before `updateBeams`: a spot learns there which boxes are its own
+   * vehicle's. After the scenery's update (the traffic's places).
+   */
+  private updateShade() {
+    const list = this.shadeList;
+    list.length = 0;
+    if (this.phase !== 'garage') {
+      for (const r of this.racers()) list.push(r.visual);
+      if (this.replay) for (const c of this.replay.cars) list.push(c.visual);
+      this.remotes?.forEachExhaust((visual) => void list.push(visual));
+      if (this.scenery?.shadeBodies) list.push(...this.scenery.shadeBodies);
+    }
+    shadeBodies(this.camera.position, list);
   }
 
   private beamPool = Array.from({ length: VOLUME_SPOTS }, volumeSpot);

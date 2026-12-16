@@ -38,14 +38,16 @@ const SHADOW_AHEAD = 0.55;
 const KEY_DISTANCE = 250;
 
 const _f = new THREE.Vector3();
-const _lamps: BeamLamps = { color: new THREE.Color(), bodyUp: new THREE.Vector3(0, 1, 0), near: 0, dip: 0 };
+const _lamps: BeamLamps = { color: new THREE.Color(), bodyUp: new THREE.Vector3(0, 1, 0), near: 0, dip: 0, own: new THREE.Vector2(-1, 0) };
 
-/** what a vehicle says of its lamps besides where they are: the light's colour, the body's up (world, unit), `BeamLight.near`, `BeamLight.dip` */
+/** what a vehicle says of its lamps besides where they are: the light's colour, the body's up (world, unit), `BeamLight.near`, `BeamLight.dip`, `BeamLight.own` */
 export interface BeamLamps {
   color: THREE.Color;
   bodyUp: THREE.Vector3;
   near: number;
   dip: number;
+  /** (optional for a caller that does not care whose lamps these are) */
+  own?: THREE.Vector2;
 }
 
 /**
@@ -165,6 +167,7 @@ export class LightRig {
       light.pattern = 0;
       light.dip = 0;
       light.near = 0;
+      light.own.set(-1, 0);
       light.coat.gain = SHOWROOM_COAT;
       light.shadow.focus = 1;
     }
@@ -176,12 +179,14 @@ export class LightRig {
       _lamps.bodyUp.set(0, 1, 0);
       _lamps.near = 0;
       _lamps.dip = 0;
+      _lamps.own!.set(-1, 0);
       const intensity = src.headlight(spot.position, spot.target.position, _lamps);
       if (!(intensity > 0)) continue;
       spot.color.copy(_lamps.color);
       spot.bodyUp.copy(_lamps.bodyUp);
       spot.near = _lamps.near;
       spot.dip = _lamps.dip;
+      spot.own.copy(_lamps.own!);
       spot.pattern = 1;
       spot.coat.gain = HEADLIGHT.coat;
       spot.shadow.focus = HEADLIGHT.shadow;

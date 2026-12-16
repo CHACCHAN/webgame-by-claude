@@ -7,6 +7,7 @@ import type { Track } from '../track/Track';
 import { clamp, rng, smoothstep } from '../util/math';
 import { CAR_ORDER, CAR_SPECS } from '../vehicle/carSpecs';
 import { TRAFFIC_PARTS, trafficModel, type TrafficModel } from './trafficModels';
+import { measureCar, VEHICLE_SHADE, type ShadeBody, type ShadeBox } from './vehicleShade';
 
 /**
  * The autobahn's background traffic (no physics, nobody to hit): the game's own cars coming the other way on the
@@ -104,6 +105,38 @@ interface CarKind {
   meshes: THREE.InstancedMesh[];
   paint: THREE.InstancedMesh | null;
   used: number;
+  /** its body and roof as the vehicles' shade has them (`vehicleShade.ts`), in the car's frame on the road */
+  shade: { center: THREE.Vector3; half: THREE.Vector3 }[];
+}
+
+/**
+ * A car of the traffic as the vehicles' shade sees it (`render/vehicleShade.ts`): a frame that is set each frame
+ * (never in the scene) and the car's two boxes in it.
+ */
+class TrafficShade implements ShadeBody {
+  readonly root = new THREE.Object3D();
+  shade: ShadeBox[] = [];
+  shadeSlot = -1;
+  shadeSlots = 0;
+  constructor() {
+    this.root.matrixAutoUpdate = false;
+  }
+  /** the car's frame (`matrix`) and its kind's boxes */
+  place(matrix: THREE.Matrix4, boxes: CarKind['shade']) {
+    this.root.matrix.copy(matrix);
+    this.root.matrixWorldNeedsUpdate = true; // (three.js renews `matrixWorld` only when told, with `matrixAutoUpdate` off)
+    this.root.position.setFromMatrixPosition(matrix);
+    if (this.shade.length !== boxes.length || this.shade[0]?.half !== boxes[0]?.half) this.shade = boxes.map((b) => ({ node: this.root, center: b.center, half: b.half }));
+  }
+}
+
+/** a car's two boxes from its size alone (a kind without a model): the nine cars' roofs are ~3/4 as wide as the body, ~2/5 as long, a tenth of the length behind the middle */
+function sizeBoxes(id: string): CarKind['shade'] {
+  const { width: w, height: h, length: l } = CAR_SPECS[id as keyof typeof CAR_SPECS].size;
+  return [
+    { center: new THREE.Vector3(0, 0.3 * h, 0), half: new THREE.Vector3(w / 2, 0.3 * h, l / 2) },
+    { center: new THREE.Vector3(0, 0.8 * h, -0.1 * l), half: new THREE.Vector3(0.37 * w, 0.2 * h, 0.2 * l) },
+  ];
 }
 
 export class AutobahnTraffic {
@@ -123,6 +156,9 @@ export class AutobahnTraffic {
   // (the lamps sit just outside the bodies: inside a box the body hides them)
   private hint = -1;
   private last = -1;
+  /** the cars near the camera, for the vehicles' shade (`render/vehicleShade.ts`): set by `update` */
+  readonly near: TrafficShade[] = [];
+  private readonly shades: TrafficShade[] = [];
 
   /**
    * `oncomingLanes` / `ourLanes`: lane centres (lateral offsets, + = right of the centreline) of the opposite
@@ -220,7 +256,11 @@ export class AutobahnTraffic {
         : [instanced(bodyGeometry(false), mats.paint, n, `traffic-${id}-box`)];
       const paint = model ? meshes.find((m) => m.material === mats.paint) ?? null : meshes[0];
       if (paint) paint.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 3), 3).setUsage(THREE.DynamicDrawUsage);
-      this.kinds.push({ meshes, paint, used: 0 });
+      // (measured once on the simplified model, as a racing car is on its own)
+      const parts = new THREE.Group();
+      if (model) for (const p of TRAFFIC_PARTS) if (model.parts[p]) parts.add(new THREE.Mesh(model.parts[p]));
+      const shade = (model && measureCar(parts)) || sizeBoxes(id);
+      this.kinds.push({ meshes, paint, used: 0, shade });
     });
     this.trucks = instanced(bodyGeometry(true), bodyMat, this.vehicles.filter((v) => v.truck).length, 'traffic-lorries');
     this.group.add(this.points);
@@ -257,6 +297,7 @@ export class AutobahnTraffic {
     const m = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
     let iTruck = 0;
     for (const k of this.kinds) k.used = 0;
+    this.near.length = 0;
     this.vehicles.forEach((v, n) => {
       v.s += v.dir * v.speed * dt;
       const d = v.s - cs;
@@ -300,6 +341,11 @@ export class AutobahnTraffic {
         const slot = kind.used++;
         for (const mesh of kind.meshes) mesh.setMatrixAt(slot, m);
         kind.paint?.setColorAt(slot, v.color);
+        if (p.distanceToSquared(camera) < VEHICLE_SHADE.far * VEHICLE_SHADE.far) {
+          const shade = (this.shades[this.near.length] ??= new TrafficShade());
+          shade.place(m, kind.shade);
+          this.near.push(shade);
+        }
       }
     });
     for (const attr of this.dynamic) attr.needsUpdate = true;

@@ -1,7 +1,8 @@
 import { AnalyticLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
-import { cameraViewMatrix, clamp, float, floor, getDistanceAttenuation, int, ivec2, max, min, mix, normalWorld, positionWorld, renderGroup, smoothstep, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { If, ambientOcclusion, cameraViewMatrix, clamp, float, floor, getDistanceAttenuation, int, ivec2, max, min, mix, normalWorld, positionWorld, renderGroup, smoothstep, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { BEAM_SHAPE, FIELD_LAMPS, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, LampField } from './lampField';
 import { CELLS_ROW, FIELD_SIZE, TABLE_ROW } from './lightAtlas';
+import { lampShade, takesVehicleShade } from './vehicleShade';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -11,8 +12,17 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  *    three.js' own, through the material's lighting model: diffuse, the wet road's shine, a car's paint under its
  *    coat), from a little under the fixture; above the lamp's own horizontal next to nothing (`LAMP_CUT`);
  *  - downwards with its pool, on the materials that ask for it (`userData.lampBeam`): light on the surface, no
- *    shine, not on what lies far below the lamp (the road under a bridge: a lamp throws no shadow here).
- * A cell that lists fewer has "no lamp" in the rest (black), so there is no branch.
+ *    shine, not on what lies far below the lamp (the road under a bridge: a lamp throws no shadow of the deck).
+ * A cell that lists fewer has "no lamp" in the rest (black). A cell that lists none (most of the picture: the
+ * hillsides, the long unlit stretches, every pixel by day away from the lamps) skips all of it: the lamps' first
+ * slot is filled first (`layoutLamps`), so one test of it says so. Everything a lamp does to the pixel is inside
+ * that test's callback, which three.js runs when the stack is built: a statement or a switch of the lighting model
+ * outside it would land elsewhere or be undone before it.
+ * On a ground that shows the vehicles' shade (`vehicleShade.ts`): each lamp's light and pool are cut where a
+ * vehicle stands between the pixel and the lamp's head. The pool goes into three.js' `irradiance` (as it always
+ * did: it is lit by the ground's colour and loses what the gloss reflects, as light from around does), divided by
+ * the ground's `aoNode` (the vehicles' shade from the sky, never under `SKY_LEAST`): three.js multiplies the sum by
+ * it afterwards, and a lamp's pool beside a car is not darkened by the car's share of the sky, only by its shadow.
  */
 export class LampFieldNode extends AnalyticLightNode<LampField> {
   static get type() {
@@ -35,7 +45,8 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
   override setup(builder: NodeBuilder): undefined {
     const P: N = positionWorld;
     const colour: N = (this as unknown as { colorNode: N }).colorNode;
-    const userData = builder.material.userData as { lampBeam?: number; lampImage?: boolean };
+    const material = builder.material;
+    const userData = material.userData as { lampBeam?: number; lampImage?: boolean };
     const pool = Number(userData.lampBeam ?? 0);
     const context = builder.context as unknown as { irradiance: N; lightingModel: { clearcoat?: boolean } };
     const lightsNode = (builder as unknown as { lightsNode: { setupDirectLight(b: NodeBuilder, n: unknown, d: unknown): void } }).lightsNode;
@@ -45,21 +56,34 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     // light's nodes are made, so it is off just for this light.)
     const model = context.lightingModel;
     const coat = userData.lampImage === true && model.clearcoat === true;
-    for (const { fixture, tint } of cellLamps(this.light!, P, this.field)) {
-      const up: N = fixture.sub(P).toVar();
-      const to: N = up.sub(vec3(0, LAMP_LIGHT_DROP, 0));
-      const far: N = to.length().toVar();
-      const fade: N = getDistanceAttenuation({ lightDistance: far, cutoffDistance: float(LAMP_REACH), decayExponent: float(LAMP_DECAY) } as never);
-      // (how far below the lamp's horizontal the pixel lies, as a sine)
-      const cut: N = mix(this.spill, 1, smoothstep(0, LAMP_CUT.sine, to.y.div(far.max(1e-3))));
-      if (coat) model.clearcoat = false;
-      lightsNode.setupDirectLight(builder, this, {
-        lightDirection: (cameraViewMatrix as N).mul(vec4(to, 0)).xyz.normalize(),
-        lightColor: colour.mul(tint).mul(fade.mul(cut)),
+    // the vehicles' shade (`vehicleShade.ts`: a ground with the pool and the sky's shade as its `aoNode`)
+    const shaded = pool > 0 && takesVehicleShade(material);
+    const ids = cellIds(this.light!, P, this.field);
+    If(ids.x.greaterThan(1), () => {
+      const lamps = cellLamps(this.light!, ids, this.field);
+      const seen: N = shaded ? lampShade(P, lamps.map((l) => l.fixture)) : null;
+      lamps.forEach(({ fixture, tint }, k) => {
+        const up: N = fixture.sub(P).toVar();
+        const to: N = up.sub(vec3(0, LAMP_LIGHT_DROP, 0));
+        const far: N = to.length().toVar();
+        const fade: N = getDistanceAttenuation({ lightDistance: far, cutoffDistance: float(LAMP_REACH), decayExponent: float(LAMP_DECAY) } as never);
+        // (how far below the lamp's horizontal the pixel lies, as a sine)
+        const cut: N = mix(this.spill, 1, smoothstep(0, LAMP_CUT.sine, to.y.div(far.max(1e-3))));
+        const through: N = seen ? seen[('xyzw' as const)[k]] : null;
+        if (coat) model.clearcoat = false;
+        lightsNode.setupDirectLight(builder, this, {
+          lightDirection: (cameraViewMatrix as N).mul(vec4(to, 0)).xyz.normalize(),
+          lightColor: colour.mul(tint).mul(through ? fade.mul(cut).mul(through) : fade.mul(cut)),
+        });
+        if (coat) model.clearcoat = true;
+        if (pool > 0) {
+          const light: N = lampPool(up, normalWorld, tint).mul(this.beam.mul(pool));
+          // (the pool is the lamp's own light, not light from around: the occlusion three.js lays on the sum of
+          // `irradiance` afterwards, the vehicles' shade from the sky, is taken out of it again)
+          context.irradiance.addAssign(through ? light.mul(through).div(ambientOcclusion) : light);
+        }
       });
-      if (coat) model.clearcoat = true;
-      if (pool > 0) context.irradiance.addAssign(lampPool(up, normalWorld, tint).mul(this.beam.mul(pool)));
-    }
+    });
   }
 }
 
@@ -80,18 +104,22 @@ export function fieldUniforms(l: LampField): FieldUniforms {
   };
 }
 
+/** the lamps' indices (+ 1, 0 = none; and 0.5 added) that the cell of the place `P` (world) lists: the first slot is filled first */
+export function cellIds(light: LampField, P: N, u: FieldUniforms): N {
+  const { frame } = u;
+  const cell: N = ivec2(clamp(floor(P.xz.sub(frame.xy).mul(frame.z)) as N, 0, FIELD_SIZE - 1) as N).add(ivec2(0, CELLS_ROW));
+  return (textureLoad(light.atlas.texture, cell) as N).mul(255).add(0.5).toVar();
+}
+
 /**
- * The lamps that reach the place `P` (world): its cell of the grid names up to four, the table says where each
- * fixture hangs and which of the two colours it has. A cell that lists fewer has "no lamp" in the rest (`tint`
- * black), so nothing branches.
+ * The lamps a cell names (`ids`: `cellIds`): the table says where each fixture hangs and which of the two colours
+ * it has. A cell that lists fewer has "no lamp" in the rest (`tint` black), so nothing branches.
  */
-export function cellLamps(light: LampField, P: N, u: FieldUniforms): { fixture: N; tint: N }[] {
+export function cellLamps(light: LampField, ids: N, u: FieldUniforms): { fixture: N; tint: N }[] {
   const atlas = light.atlas.texture;
   const { frame, scale } = u;
   // two bytes of a texel as one number (0 … 65535)
   const WORD: N = vec2(255 * 256, 255);
-  const cell: N = ivec2(clamp(floor(P.xz.sub(frame.xy).mul(frame.z)) as N, 0, FIELD_SIZE - 1) as N).add(ivec2(0, CELLS_ROW));
-  const ids: N = (textureLoad(atlas, cell) as N).mul(255).add(0.5).toVar();
   const out: { fixture: N; tint: N }[] = [];
   for (let k = 0; k < FIELD_LAMPS; k++) {
     const id: N = int(ids[('xyzw' as const)[k]]);

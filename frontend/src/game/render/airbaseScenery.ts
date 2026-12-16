@@ -11,6 +11,7 @@ import { addSlab, addStrip, PAVE_APRON, PAVE_RUNWAY, PAVE_TAXI, pavementGeometry
 import { buildAirbaseStructures, type AirbaseLight } from './airbaseStructures';
 import { shadeScene, type ShadeCaster } from './farShade';
 import { makeGlowTexture } from './textures';
+import { receiveVehicleShade } from './vehicleShade';
 import { beaconPulse, buildBeacons } from './beacons';
 import { parkedJets } from './JetModel';
 import { parkedFromModels, parkedModelReady } from './parkedJets';
@@ -134,6 +135,8 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
     },
     runwayNumbers(['04', 'R'], ['22', 'L']),
   ) as unknown as THREE.MeshStandardMaterial;
+  // the vehicles' shade under the masts, in the headlights and from the sky (`render/vehicleShade.ts`; not at `low`)
+  if (quality.surfaceDetail) for (const m of [roadMaterial, terrainMat]) receiveVehicleShade(m);
   const pavement = new THREE.Mesh(pavementGeometry(out), roadMaterial);
   pavement.receiveShadow = true;
   pavement.name = 'road';

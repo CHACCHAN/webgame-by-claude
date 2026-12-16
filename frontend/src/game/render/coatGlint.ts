@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { DirectionalLightNode, PhysicalLightingModel, SpotLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
-import { BRDF_GGX, BRDF_Lambert, clearcoatNormalView, clearcoatRoughness, diffuseContribution, float, lightTargetDirection, max, mix, normalView, positionViewDirection, renderGroup, uniform, vec3 } from 'three/tsl';
+import { BRDF_GGX, BRDF_Lambert, clearcoatNormalView, clearcoatRoughness, diffuseContribution, float, lightPosition, lightTargetDirection, max, mix, normalView, positionViewDirection, positionWorld, renderGroup, uniform, vec3 } from 'three/tsl';
 import { beamBackNode, beamBackOf, mainBeamNode } from './beamPattern';
+import { beamShade, takesVehicleShade } from './vehicleShade';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -46,6 +47,12 @@ export class BeamLight extends THREE.SpotLight {
    * the light on a thing is 1 / (d² + `near`²) of the pair's candela. 0 = a point (three.js' own fall-off).
    */
   near = 0;
+  /**
+   * The vehicle whose lamps these are, as slots of the vehicles' shade (`vehicleShade.ts`: the first and how many):
+   * a ground in this light is shaded by every other vehicle that stands between it and the lamps, never by this
+   * one. Only a spot without a shadow map does that (the map has the vehicles already).
+   */
+  readonly own = new THREE.Vector2(-1, 0);
 }
 
 interface Direct {
@@ -105,7 +112,7 @@ function beamAxis(light: BeamLight, which: 'across' | 'up') {
     self.value.copy(_a).transformDirection(camera.matrixWorldInverse);
   });
 }
-const beams = new WeakMap<object, { pattern: N; dip: N; near: N; across: N; up: N }>();
+const beams = new WeakMap<object, { pattern: N; dip: N; near: N; across: N; up: N; own: N }>();
 
 class BeamLightNode extends SpotLightNode {
   static get type() {
@@ -126,7 +133,8 @@ class BeamLightNode extends SpotLightNode {
     let u = beams.get(light);
     if (!u) {
       const value = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
-      beams.set(light, (u = { pattern: value(() => light.pattern), dip: value(() => light.dip), near: value(() => light.near), across: beamAxis(light, 'across'), up: beamAxis(light, 'up') }));
+      const own: N = (uniform(new THREE.Vector2()) as N).setGroup(renderGroup).onRenderUpdate((_: unknown, self: { value: THREE.Vector2 }) => self.value.copy(light.own));
+      beams.set(light, (u = { pattern: value(() => light.pattern), dip: value(() => light.dip), near: value(() => light.near), across: beamAxis(light, 'across'), up: beamAxis(light, 'up'), own }));
     }
     const toLight: N = self.getLightVector(builder);
     const lightDirection: N = toLight.normalize();
@@ -139,7 +147,9 @@ class BeamLightNode extends SpotLightNode {
     const d: N = toLight.length();
     const fall: N = d.pow(self.decayExponentNode).add(u.near.mul(u.near)).max(0.01).reciprocal();
     const window: N = self.cutoffDistanceNode.greaterThan(0).select(d.div(self.cutoffDistanceNode.max(1e-3)).pow4().oneMinus().clamp().pow2(), float(1));
-    const lightColor: N = self.colorNode.mul(cone).mul(beam).mul(fall).mul(window);
+    let lightColor: N = self.colorNode.mul(cone).mul(beam).mul(fall).mul(window);
+    // a ground in the light of another vehicle's lamps: the vehicles between them throw their shadow (`vehicleShade.ts`)
+    if (!light.castShadow && takesVehicleShade(builder.material)) lightColor = lightColor.mul(beamShade(positionWorld, lightPosition(light), u.own, cone.mul(window)));
     const share = beamBackOf(builder.material);
     this.back = share ? beamBackNode((normalView as N).dot(lightDirection), (positionViewDirection as N).dot(lightDirection), share.mul(u.pattern)) : null;
     return (this.seen = { lightColor, lightDirection }) as never;
