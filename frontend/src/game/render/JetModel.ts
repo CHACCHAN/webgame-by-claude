@@ -193,10 +193,8 @@ export function buildJet(spec: CarSpec, opts: { bodyColor?: string; procedural?:
     mats = adoptMaterials(model, spec, opts.bodyColor);
   } else {
     // (the stand-in has no cockpit under its canopy: the dark glass, whatever the model's glass lets through)
+    // (its paint is a fighter's low-gloss one: `KindTraits.finish`)
     mats = createCarMaterials({ ...spec, glassOpacity: STANDIN_GLASS }, opts.bodyColor);
-    mats.paint.clearcoat = 0.2;
-    mats.paint.roughness = 0.55;
-    mats.paint.metalness = 0.1;
     model = proceduralJet(spec, mats);
   }
   root.add(model);

@@ -88,10 +88,8 @@ export function buildTank(spec: CarSpec, opts: { bodyColor?: string; procedural?
     model.userData = { ...model.userData, tankTemplate: tpl };
     mats = adoptMaterials(model, spec, opts.bodyColor);
   } else {
+    // (a tank's paint is matte: `KindTraits.finish`)
     mats = createCarMaterials(spec, opts.bodyColor);
-    mats.paint.clearcoat = 0;
-    mats.paint.roughness = 0.85;
-    mats.paint.metalness = 0;
     model = proceduralTank(spec, mats);
   }
   root.add(model);
