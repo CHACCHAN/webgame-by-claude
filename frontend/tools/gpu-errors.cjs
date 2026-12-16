@@ -29,12 +29,15 @@ const COURSE = process.env.COURSE;
   const page = await ctx.newPage();
   let step = 'boot';
   const seen = {};
+  // (not GPU errors: listed apart, never the exit code; the terrain workers' fallback runs on a loaded machine)
+  const notes = {};
   page.on('console', (m) => {
     if (m.type() !== 'error' && m.type() !== 'warning') return;
     const t = `${step}: ${m.text().slice(0, 160).replace(/\s+/g, ' ')}`;
     // the aborted /api calls; the GL driver's performance notes (WebGL 2 backend on ANGLE/Vulkan)
     if (/net::ERR_FAILED|Failed to load resource|GL Driver Message \(OpenGL, Performance/.test(t)) return;
-    seen[t] = (seen[t] || 0) + 1;
+    const list = /\[terrain\] built on the main thread instead/.test(t) ? notes : seen;
+    list[t] = (list[t] || 0) + 1;
   });
   page.on('pageerror', (e) => (seen[`${step}: PAGE ERROR ${e.message.slice(0, 200)}`] = 1));
   const settings = { quality: 'high', timeOfDay: 'night', masterVolume: 0, ...(COURSE ? { courseId: COURSE } : {}), ...JSON.parse(process.env.SET || '{}') };
@@ -52,7 +55,15 @@ const COURSE = process.env.COURSE;
     await page.evaluate(fn, arg);
     await page.waitForTimeout(wait);
   };
-  const shot = async (name) => OUT && page.screenshot({ path: `${OUT}/${name}.jpg`, quality: 80, type: 'jpeg' });
+  // a race started: on the road once the countdown is over, however long the machine took (it waited a fixed 9 s,
+  // which a loaded machine did not always reach), then as long as before after the green light
+  const race = async (name, fn, arg) => {
+    step = name;
+    await page.evaluate(fn, arg);
+    await page.waitForFunction(() => window.__game.phase === 'racing', null, { timeout: 180000 });
+    await page.waitForTimeout(5000);
+  };
+  const shot = async (name) => OUT && page.screenshot({ path: `${OUT}/${name}.jpg`, quality: 80, type: 'jpeg', timeout: 120000 });
   // the race camera is with the car (it once stayed at the garage while the car drove off: nothing errors then)
   const followed = async () => {
     const d = await page.evaluate(() => window.__game.camera.position.distanceTo(window.__game.player.sim.position));
@@ -60,18 +71,18 @@ const COURSE = process.env.COURSE;
   };
   const last = VEHICLES[VEHICLES.length - 1];
   for (const id of VEHICLES) await run(`garage ${id}`, (c) => window.__game.showGarage(c), id);
-  await run(`race ${last}`, (c) => window.__game.startRace({ mode: 'time_attack', carId: c }), last, 9000);
+  await race(`race ${last}`, (c) => window.__game.startRace({ mode: 'time_attack', carId: c }), last);
   await followed();
   await shot('race');
-  await run('restart', () => window.__game.restart(), null, 6000);
+  await race('restart', () => window.__game.restart(), null);
   await run('other course', () => window.__game.switchCourse('autobahn'), null, 30000);
   await run(`garage ${last} (other course)`, (c) => window.__game.showGarage(c), last);
-  await run('rival race', () => window.__game.startRace({ mode: 'rival', carId: 'shiden', rivalLevel: 'legend' }), null, 9000);
+  await race('rival race', () => window.__game.startRace({ mode: 'rival', carId: 'shiden', rivalLevel: 'legend' }), null);
   await followed();
   await shot('rival');
   await run('first course again', (c) => window.__game.switchCourse(c), COURSE || 'oboro-downhill', 30000);
   if (COURSE) {
-    await run('rival race (first course)', (c) => window.__game.startRace({ mode: 'rival', carId: c, rivalLevel: 'legend' }), last, 9000);
+    await race('rival race (first course)', (c) => window.__game.startRace({ mode: 'rival', carId: c, rivalLevel: 'legend' }), last);
     await followed();
     await shot('rival-first');
   }
@@ -80,6 +91,7 @@ const COURSE = process.env.COURSE;
   const lines = Object.entries(seen);
   console.log(`${backend}, drawn ${drawn}: ${lines.length} distinct errors / warnings`);
   for (const [t, c] of lines.slice(0, 30)) console.log(`${c}× ${t}`);
+  for (const [t, c] of Object.entries(notes)) console.log(`(not counted) ${c}× ${t}`);
   await browser.close();
   process.exit(lines.length ? 1 : 0);
 })().catch((e) => {

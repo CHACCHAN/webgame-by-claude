@@ -113,6 +113,24 @@ describe('vehicle shade', () => {
     expect(r(measureCar(coarse)![1].half)).toEqual([0.7, 0.27, 1.1]);
   });
 
+  it("measures a car once per model, whatever its ride height (the race's copies measure for the race's cars)", async () => {
+    const { CarVisual } = await import('./CarVisual');
+    // (the race's copy in `prepareRace` stands at ride height 0, the race's car at its sim's)
+    const copy = new CarVisual(CAR_SPECS.s15, { headlights: false, shadows: false, rideHeight: 0 });
+    const boxes = copy.shade;
+    const raced = new CarVisual(CAR_SPECS.s15, { headlights: false, shadows: false, rideHeight: 0.42 });
+    const fresh = measureCar(raced.root)!;
+    expect(raced.shade.length).toBe(boxes.length);
+    raced.shade.forEach((b, i) => {
+      expect(b.center.y).toBeCloseTo(boxes[i].center.y - 0.42, 6);
+      expect(b.center.z).toBeCloseTo(boxes[i].center.z, 6);
+      expect(b.half.toArray()).toEqual(boxes[i].half.toArray());
+      // the same as measured on the raced car itself
+      expect(b.center.y).toBeCloseTo(fresh[i].center.y, 5);
+      expect(b.half.y).toBeCloseTo(fresh[i].half.y, 5);
+    });
+  });
+
   it('brings a body newly listed in over a moment, and lists no ghost', async () => {
     const { CarVisual } = await import('./CarVisual');
     const car = new CarVisual(CAR_SPECS.r34, { headlights: false, shadows: false, rideHeight: 0.3 });

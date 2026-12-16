@@ -539,6 +539,12 @@ export class Game {
    * once the object is not wanted any more (the compile is then not started, or stopped after the part it is at).
    */
   compileObject: ((object: THREE.Object3D, stale?: () => boolean) => Promise<unknown>) | null = null;
+  /**
+   * The last `prepareRace`: how long the race waited for it (ms, models and compile), and whether it started
+   * without its compile (`late`: `RACE_COMPILE_WAIT` reached; the race's frames then build what was not made).
+   * Null while one is under way. For tools (`race-builds`, `gpu-errors`).
+   */
+  raceCompile: { ms: number; late: boolean } | null = null;
   private cornerIdx = 0;
   private warnedCorner = -1;
   /** debug/testing: let an AI drive the player car and speed up simulated time */
@@ -652,13 +658,16 @@ export class Game {
    * (a fighter's at Edwards, a tank's, a pop-up lamp's lid: those once found the title car's, until the cars' shadows
    * went to hulls of another vertex layout, 12-16). A vehicle that stands in the scene is skipped (the garage's was
    * compiled there, shadows included; a retry's were drawn in the race before). A tank's gun effects (`fx/GunFx.ts`,
-   * made once by the first race with a gun and kept: `setUpGuns`) are made and built here too. Counted 12-16, shaders
+   * one for the session: `newGunFx`) are made and built here too. Counted 12-16, shaders
    * built by the race's frames before → after: Edwards F-15J against the Su-47 4 → 0, a tank against the pop-up FD
    * 3 → 0, a ghost battle 5–7 → 0 (`startRace` alone, as the tools call it: 2 and 4, the hulls' shadow shaders).
    */
   async prepareRace(cfg: RaceConfig) {
+    const t0 = performance.now();
+    this.raceCompile = null;
     await ensureVehicleModels(this.raceVehicles(cfg));
     const compile = this.compileObject;
+    this.raceCompile = { ms: performance.now() - t0, late: false };
     if (!compile || cfg.online) return;
     const copies: CarVisual[] = [];
     // (a vehicle standing in the scene has been drawn, its shadows too: the garage's, the last race's for a retry)
@@ -666,7 +675,12 @@ export class Game {
     const racer = (carId: CarId, color?: string) => {
       if ([...standing, ...copies].some((v) => v && v.spec.id === carId && v.color === color)) return;
       const spec = jetForLivery(specForLivery(CAR_SPECS[carId], color), color);
-      copies.push(new CarVisual(spec, { headlights: true, shadows: this.quality.shadows, rideHeight: 0, bodyColor: color }));
+      const copy = new CarVisual(spec, { headlights: true, shadows: this.quality.shadows, rideHeight: 0, bodyColor: color });
+      // (its lamps as `createRacer` lights them: a lamp's material at 0 or not is another shader)
+      copy.setHeadlights(this.env.preset.lampsOn > 0.5 ? 1 : 0.6);
+      // (a car's shade boxes, measured at rest, kept for the race's frames: `CarVisual.shade`)
+      if (kindOf(spec) === 'car') void copy.shade;
+      copies.push(copy);
     };
     racer(cfg.carId, cfg.color);
     if (cfg.mode === 'rival' && cfg.rivalLevel) {
@@ -678,33 +692,65 @@ export class Game {
       const spec = CAR_SPECS[cfg.ghost.carId];
       copies.push(new CarVisual(spec, { headlights: false, shadows: false, ghost: true, rideHeight: 0.16 + spec.size.height / 2 }));
     }
-    // (the guns come only with a tank of the player's own: `setUpGuns`)
-    const fx = !this.gunFx && CAR_SPECS[cfg.carId].tank ? new GunFx() : null;
+    // (the guns come only with a tank of the player's own: `setUpGuns`; made here once for the session)
+    const fx = CAR_SPECS[cfg.carId].tank ? this.newGunFx() : null;
     if (!copies.length && !fx) return;
     // (one compile for all of them; not in the scene, taken as in view as a whole, with what a vehicle shows only
     // at times: a fighter's plumes, folded pop-up pods. A compile leaves out what is hidden)
     const group = new THREE.Group();
+    const later: THREE.Mesh[] = [];
     for (const v of copies) {
       v.root.traverse((o) => (o.visible = true));
       group.add(v.root);
+      later.push(...v.laterStates());
     }
+    if (later.length) group.add(...later);
     if (fx) group.add(fx.group);
     // (the copies are freed once the compile has settled, never before: `retire`)
     const settled = compile(group)
       .catch(() => undefined)
       .then(() => {
         for (const v of copies) v.dispose();
-        // (kept hidden in the scene until a race with a gun shows it; one made meanwhile by `setUpGuns` stays)
-        if (fx && !this.gunFx) {
-          fx.group.visible = false;
-          this.gunFx = fx;
-          this.root.add(fx.group);
-        } else if (fx) fx.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+        for (const m of later) (m.material as THREE.Material).dispose();
+        if (fx) this.gunFxBuilt(fx, group);
       });
     // (a compile that never answers costs the countdown its hitch, as before, not the race)
     let late: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([settled, new Promise<void>((resolve) => (late = setTimeout(resolve, RACE_COMPILE_WAIT)))]);
+    const inTime = await Promise.race([settled.then(() => true), new Promise<boolean>((resolve) => (late = setTimeout(() => resolve(false), RACE_COMPILE_WAIT)))]);
     clearTimeout(late);
+    this.raceCompile = { ms: performance.now() - t0, late: !inTime };
+  }
+
+  /**
+   * The tank guns' effects (`fx/GunFx.ts`) are ONE for the session: made the first time a race or a waiting room
+   * may need them (`prepareRace`, `showLobby`), their shaders built by a compile out of the scene, then kept in the
+   * scene, hidden outside a race with a gun. `setUpGuns` takes them into the scene even while that compile is still
+   * out (a race that did not wait for it: `RACE_COMPILE_WAIT`), and makes them only when nothing did (a tool that
+   * calls `startRace` directly). Never free their geometry: every `THREE.Sprite` shares ONE (three.js' module-level
+   * `InterleavedBuffer`), and freeing it took the tyre smoke, exhaust, spray and the guns' sprites with it for the
+   * session on WebGL 2 (a second GunFx made by a race that outlasted the wait was freed so, 12-16).
+   * Returns the new one to compile, or null when there is one already.
+   */
+  private newGunFx(): GunFx | null {
+    if (this.gunFx) return null;
+    return (this.gunFx = new GunFx());
+  }
+
+  /** After the compile of a new GunFx in `group`: into the scene, hidden, unless `setUpGuns` has taken it meanwhile. */
+  private gunFxBuilt(fx: GunFx, group: THREE.Object3D) {
+    if (fx.group.parent !== group) return;
+    fx.group.visible = false;
+    this.root.add(fx.group);
+  }
+
+  /** Builds the guns' effects ahead of a race that will have them (the waiting room, a seat holding a tank). */
+  private prepareGunFx() {
+    const fx = this.newGunFx();
+    if (!fx) return;
+    const group = new THREE.Group().add(fx.group);
+    const compile = this.compileObject;
+    if (!compile) this.gunFxBuilt(fx, group);
+    else void compile(group).catch(() => undefined).then(() => this.gunFxBuilt(fx, group));
   }
 
   /**
@@ -1031,7 +1077,8 @@ export class Game {
     this.chase?.leaveSight();
     if (this.gunFx) {
       this.gunFx.clear();
-      this.gunFx.group.visible = false;
+      // (not while its compile is out: a compile leaves out what is hidden)
+      if (this.gunFx.group.parent === this.root) this.gunFx.group.visible = false;
     }
     this.remotes?.clear();
     this.hud.online = null;
@@ -1328,6 +1375,7 @@ export class Game {
       this.root.add(this.lobby.group);
     }
     this.lobby.set(entries);
+    if (entries.some((e) => CAR_SPECS[e.carId]?.tank)) this.prepareGunFx();
     const view = this.lobbyView;
     const { s, scale, radius } = this.lobby.frame(view.focus, view.ends[0], view.ends[1]);
     view.scale = scale;
@@ -1511,10 +1559,9 @@ export class Game {
       for (const p of cfg.online.peers) g.peer(p.id, CAR_SPECS[p.carId], this.remotes.proxyOf(p.id));
       this.net.onEvent = (from, data) => this.gunEvent(from, data);
     }
-    if (!this.gunFx) {
-      this.gunFx = new GunFx();
-      this.root.add(this.gunFx.group);
-    }
+    // (the one `prepareRace` or the waiting room made, its compile settled or not: `newGunFx`)
+    this.gunFx ??= new GunFx();
+    if (this.gunFx.group.parent !== this.root) this.root.add(this.gunFx.group);
     this.lightPuffs();
     this.gunFx.group.visible = true;
     const c = g.control;
