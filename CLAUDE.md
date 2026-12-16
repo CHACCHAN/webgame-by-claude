@@ -186,8 +186,9 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   at speed, dawn (the patch before the car must stay faint), rain, the garage (unchanged), both backends.
   The night's balance (12-16, quality wave 1): **by night the street lamps and the headlights are the light of the
   picture**; the land outside their pools is a dark shape against a slightly lighter sky. The moon's and the night
-  sky's light on the land is `NIGHT.level` (`render/Environment.ts`, 0.25: the share of v3.4.1's key 1.5 / sky
-  1.15, on every preset with `night: 1` through `atNightLevel`; the owner decides the number), live as
+  sky's light on the land is `NIGHT.level` (`render/Environment.ts`, 0.5: the share of v3.4.1's key 1.5 / sky
+  1.15, on every preset with `night: 1` through `atNightLevel`; the owner chose it on 12-16: change it only on
+  the owner's word), live as
   `game.nightLevel = x` (applies the time of day again). The sky dome and the fog's colour are not scaled (far land
   fades into that sky). Never light the night by raising the key or the hemisphere in a preset: what must be seen
   is lit by a lamp, a headlight or its own retroreflection. A street lamp is a cut-off luminaire

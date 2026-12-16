@@ -3178,3 +3178,13 @@ A photographic and a driveability review of the two steps above (both: ship afte
 - **Not checked**: other vehicles than the r34 (a bike's single lamp now has the same near field), trains and
   fighters following or followed, online rooms, the upscaler, quality low / medium in pictures, the garage in a
   picture (its light is `pattern` 0: untouched by the code).
+
+## 2026-12-16: the owner's night level (branch `quality-1`, no version yet)
+
+- The owner chose **`NIGHT.level` 0.5** from the strip at 1 / 0.5 / 0.25 / 0.1 (`render/Environment.ts`; the
+  foundation's proposal was 0.25). The moon and the night sky now light the land at half of v3.4.1's; the rest of
+  the foundation is unchanged. CLAUDE.md and the plan say it is the owner's number.
+- Measured before the change (foundation at 0.25 against v3.4.1, paired, Oboro, ultra, 1080p, GPU time per pass):
+  night 6.70 → 6.91 ms (scene pass 5.04 → 5.15, the haze 0.33 → 0.47 since the beam pattern entered its cone
+  loop); rain 6.67 → 6.75 ms (the moon's 4096² shadow map no longer drawn, −0.36; scene +0.26, haze +0.17). The
+  level itself costs nothing (uniform values).

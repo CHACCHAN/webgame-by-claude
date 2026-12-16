@@ -21,18 +21,18 @@ describe('the night\'s light', () => {
     expect(atNightLevel(PRESETS.night)).not.toBe(PRESETS.night);
   });
 
-  it('leaves the street lamps the light of the picture: level ground outside their pools gets under a hundredth of the road under a lamp', () => {
+  it('leaves the street lamps the light of the picture: level ground outside their pools gets under a fiftieth of the road under a lamp (the owner\'s level, 12-16)', () => {
     const c = new THREE.Color();
     // (the road under a lamp gets `LAMP_BEAM` units from its pool alone)
     const night = luma(groundLight(moonUp(atNightLevel(PRESETS.night)), c));
     const rain = luma(groundLight(moonUp(atNightLevel(PRESETS.rain)), c));
-    expect(night).toBeLessThan(LAMP_BEAM / 100);
+    expect(night).toBeLessThan(LAMP_BEAM / 50);
     expect(night).toBeGreaterThan(LAMP_BEAM / 1000);
     // under cloud it is darker than under the moon, and not black
     expect(rain).toBeLessThan(night);
     expect(rain).toBeGreaterThan(night / 10);
     // v3.4.1's level was above that
-    expect(luma(groundLight(moonUp(atNightLevel(PRESETS.night, 1)), c))).toBeGreaterThan(LAMP_BEAM / 100);
+    expect(luma(groundLight(moonUp(atNightLevel(PRESETS.night, 1)), c))).toBeGreaterThan(LAMP_BEAM / 50);
   });
 
   it('has no light with a direction under closed cloud', () => {
