@@ -16,6 +16,8 @@ import { SKY, SKY_LOOK } from './render/sky';
 import { CarVisual } from './render/CarVisual';
 import { clearing } from './render/instancing';
 import { canopyFace, loadVegetation, SHADOW_LAYER, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
+import { BLOOM, LENS } from './render/lens';
+import { occlusionStrength } from './render/ambientOcclusion';
 import { vegetationFiles } from './render/vegetationPlanting';
 import { VOLUME_SPOTS, volume, volumeSpot } from './render/volumetricLights';
 import { gpuBytes } from './render/gpuBytes';
@@ -272,6 +274,12 @@ export class Game {
   readonly skyUniforms = SKY;
   /** how far the far trees' light leans towards the side the viewer sees (`render/vegetation.ts` `canopyFace`): live, for a probe */
   readonly canopyFace = canopyFace;
+  /** what the camera leaves on the picture (`render/lens.ts` `LENS`: lateral colour, vignette, grain, dither): live, for a probe */
+  readonly lens = LENS;
+  /** the bloom's uniforms (`render/lens.ts` `BLOOM`): live, for a probe */
+  readonly bloom = BLOOM;
+  /** how dark full ambient occlusion is (`render/ambientOcclusion.ts`): live, for a probe */
+  readonly occlusion = occlusionStrength;
   /** whether the sun's / moon's shadow map is read (`render/keyShadow.ts`; the time of day sets it): live, for a probe */
   readonly keyShadow = keyShadow;
   /**
