@@ -60,7 +60,7 @@ export class ExhaustFX {
   constructor() {
     const map = makeSmokeTexture();
     this.puffs = makePool(MAX_PUFFS, false);
-    this.puffs.sprites.material.colorNode = vec4(litPuff(this.look, this.puffs.sprites.nodes.pos), texture(map, uv()).a.mul(this.puffs.sprites.nodes.alpha));
+    this.puffs.sprites.material.colorNode = vec4(litPuff(this.look, this.puffs.sprites.nodes.pos, this.puffs.sprites.nodes.alpha), texture(map, uv()).a.mul(this.puffs.sprites.nodes.alpha));
     this.flames = makePool(MAX_FLAMES, true);
     {
       const t = texture(map, uv()).a;

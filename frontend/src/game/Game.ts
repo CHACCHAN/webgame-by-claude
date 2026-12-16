@@ -242,11 +242,13 @@ const _beamFwd = new THREE.Vector3(), _beamTo = new THREE.Vector3();
 /**
  * What the puffs are made of (`fx/particleLight.ts` `puffLook`): by night their share of the light on them (linear
  * albedo: tyre smoke and the rain's spray off the tyres share a pool, a gun's smoke and dust; exhaust is thin and
- * grey), by day the colour they had (the dawn sun's light on them, set on pictures).
+ * grey: its sprites are drawn as opaque as a puff of smoke, and what is seen of the gas is a little soot and water, so
+ * its share is lower (0.55 until 12-16: a car's idle plume under a street lamp stood as a pink-orange blob brighter
+ * than the lit road around it)), by day the colour they had (the dawn sun's light on them, set on pictures).
  */
 const PUFFS = {
   smoke: { albedo: 0.75, day: '#d9d4cf' },
-  exhaust: { albedo: 0.55, day: '#c4c1bd' },
+  exhaust: { albedo: 0.3, day: '#c4c1bd' },
   gun: { albedo: 0.5, day: '#cfc9c2' },
 };
 /**
@@ -569,6 +571,7 @@ export class Game {
     await Promise.all([ensureVehicleModels([ATTRACT_CAR]), loadSurfaceTextures(this.quality.surfaceDetail ?? 0), loadProps(), this.quality.surfaceDetail ? loadRoadsideModels() : null]);
     this.root.add(this.smoke.points, this.skids.mesh, this.rain.mesh, this.exhaust.group);
     this.exhaust.density = this.quality.treeDensity < 0.6 ? 0.6 : 1;
+    this.rain.setShare(this.quality.surfaceDetail ? 1 : 0.5);
     this.remotes = new RemoteRacers(this.root, (id) => this.rideHeightOf(id), false, this.net);
     // the lights: all of them now, none later (the street lamps are one of them, whatever the course)
     registerLampField(this.renderer);

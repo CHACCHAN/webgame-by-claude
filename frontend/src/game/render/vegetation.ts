@@ -88,14 +88,23 @@ const wet = uniform(0).setGroup(renderGroup);
  */
 const night = uniform(0).setGroup(renderGroup);
 /**
- * How far the normal the far levels are lit by (`InstanceNodes.canopy`) leans from their hillside's towards the viewer:
- * 1 = 45 degrees on level ground, what is seen of a crown from the side (its upper front quarter); 0 = the hillside's
- * own normal (up to 12-16). With the hillside's normal a forest seen against the moon or a low sun was lit as if the
- * light came from behind the viewer: the far levels took more of it than the near trees, whose sides facing the
- * viewer are in their own shade (Kirifuri's lakeside band stood pale, "frosted", against the dark land). Live for a
- * probe: `game.canopyFace.value`.
+ * How far the normal the far levels are lit by (`InstanceNodes.canopy`) leans from their hillside's towards the viewer
+ * when the sun or the moon stands behind the crowns: 1 = 45 degrees on level ground with the light straight behind,
+ * what is seen of a crown from the side (its upper front quarter); 0 = the hillside's own normal (up to 12-16). The
+ * lean goes with how far the light is behind (none with it beside or behind the viewer): a crown lit from the side
+ * shows the viewer its lit half, one lit from behind its shaded side. With the hillside's normal alone a forest seen
+ * against the moon or a low sun was lit as if the light came from behind the viewer: Kirifuri's lakeside band stood
+ * pale, "frosted", against the dark land. Leaning whatever the light (the first version of 12-16), a sunlit slope's
+ * forest at dawn went nearly black next to the sunlit grass on the same slope (Tenrou).
+ *
+ * 0.35, chosen on pictures (12-16, the light 146-157 degrees round from the viewer, i.e. behind the trees, in all
+ * three): Tenrou's dawn slope (sun 9 degrees up) has its forest 2.3 times darker than the grass beside it (linear;
+ * 1.2 at 0, 3.6 at 1), crowns with their tops still lit; Kirifuri's moonlit lakeside band, the "frosted" one, has a
+ * median of 10 of 255 (31 at 0, 3 at 1): a dark shape, not a pale band. A crown lit from straight behind is darker
+ * still in a photograph, but its leaves pass the light through at the rims, which one normal cannot draw. Live for
+ * a probe: `game.canopyFace.value`.
  */
-export const canopyFace = uniform(1).setGroup(renderGroup);
+export const canopyFace = uniform(0.35).setGroup(renderGroup);
 const byNight = (c: N): N => (mix(c, vec3((c as N).dot(vec3(0.3, 0.55, 0.15))), (night as N).mul(0.5)) as N).mul(mix(1, 0.6, night));
 const WIND = new THREE.Vector2(0.86, 0.51);
 
@@ -444,6 +453,9 @@ function instanceNodes(): InstanceNodes {
   const ground: N = vec3(slope.x, float(1).sub(slope.dot(slope)).max(0.05).sqrt(), slope.y);
   const toViewer: N = viewer.xz.sub(foot.xz);
   const facing: N = toViewer.div(max(toViewer.length(), 0.001));
+  // (how far the sun or the moon stands behind the crowns, seen from the viewer: 0 beside or behind the viewer … 1)
+  const keyFlat: N = (keyDir as N).xz;
+  const behind: N = max(keyFlat.dot(facing).div(max(keyFlat.length(), 0.001)).negate(), 0);
   return {
     foot,
     dist,
@@ -451,7 +463,7 @@ function instanceNodes(): InstanceNodes {
     turn,
     place: (v: N) => v.mul(vec3(girth, B.x, girth)),
     ground,
-    canopy: ground.add(vec3(facing.x, 0, facing.y).mul(canopyFace)).normalize(),
+    canopy: ground.add(vec3(facing.x, 0, facing.y).mul(canopyFace.mul(behind))).normalize(),
     open: smoothstep((clearing as N).z.sub(3), (clearing as N).z, foot.xz.sub((clearing as N).xy).length()),
     tint: fract(B.z),
     seed: fract(B.w),

@@ -50,7 +50,7 @@ export class GunFx {
   constructor() {
     const map = makeSmokeTexture();
     this.smoke = makePool(MAX_SMOKE, false);
-    this.smoke.sprites.material.colorNode = vec4(litPuff(this.look, this.smoke.sprites.nodes.pos), texture(map, uv()).a.mul(this.smoke.sprites.nodes.alpha));
+    this.smoke.sprites.material.colorNode = vec4(litPuff(this.look, this.smoke.sprites.nodes.pos, this.smoke.sprites.nodes.alpha), texture(map, uv()).a.mul(this.smoke.sprites.nodes.alpha));
     this.fire = makePool(MAX_FIRE, true);
     {
       const t = texture(map, uv()).a;
