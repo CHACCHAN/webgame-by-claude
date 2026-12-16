@@ -39,11 +39,15 @@ const DIP_RATE = 8;
  */
 const DAY_BEAM = 0.2;
 /**
- * A pair of tail lamps' light on what is behind the vehicle (spray, smoke, rain: `fx/particleLight.ts`), in the
- * units of the headlights' (`HEADLIGHT.intensity`, about a twentieth of real candela): position lamps of ~10 cd,
- * stop lamps of ~80. Only the particles take it; nothing in the scene is lit by a tail lamp.
+ * A pair of tail lamps' light on what is behind the vehicle (spray, smoke, rain: `fx/particleLight.ts`) in the street
+ * lamps' units, which are about real candela (`lampField.ts`: the road under a lamp gets about the 20 lx a real one
+ * does): position lamps of ~10 cd, stop lamps of ~80. Only the particles take it; nothing in the scene is lit by a
+ * tail lamp. Until 12-17 they were in the headlights' units (`HEADLIGHT.intensity`, about a twentieth of real
+ * candela, held down so that one exposure holds the hot spot and the lamps' pools): 0.5 / 4 gave a puff 2 m behind
+ * the bumper a fiftieth of a street lamp's light, and the spray behind a car on an unlit road was not seen at all,
+ * not even red. Live for a probe: `game.tailLamp`.
  */
-export const TAIL_LAMP = { lit: 0.5, brake: 4 };
+export const TAIL_LAMP = { lit: 10, brake: 80 };
 /** headlight level from which pop-up lamps open and position lamps count as "on" (below: daytime) */
 const LIGHTS_ON = 0.75;
 /** pop-up pod: width, height, depth (m); hinge angle closed / open (rad, + = folded into the bonnet) */
