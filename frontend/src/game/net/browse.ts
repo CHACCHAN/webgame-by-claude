@@ -158,7 +158,7 @@ export interface LobbyEntry {
   id: number;
   slot: number;
   carId: CarId;
-  /** its paint (none: the seat's colour) */
+  /** its paint (none: the vehicle's default) */
   livery?: string;
   /** not their confirmed vehicle and paint: the ones they are looking at in the picker (選択中) */
   browsing: boolean;

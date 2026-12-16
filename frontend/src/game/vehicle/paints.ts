@@ -14,15 +14,25 @@ import { JET_ORDER, JET_SPECS, type JetId } from './jets';
 export const COLORS: Record<CarId, string[]> = {
   // trains: one swatch per line it runs on (its paint and displays)
   ...(Object.fromEntries(TRAIN_ORDER.map((id) => [id, TRAIN_INFO[id].liveries.map(liverySwatch)])) as Record<TrainId, string[]>),
-  hayate: ['#e8e6e1', '#b3121c', '#1b1d22', '#2f6db5', '#e0b400'],
-  raijin: ['#d9dbde', '#1d4fa8', '#0c0c0e', '#8f1218', '#5e6b3a'],
-  shiden: ['#f5c400', '#c8102e', '#f2f2f0', '#121214', '#3a7d44'],
-  supra: ['#eeeeee', '#d8481c', '#c40d1e', '#121214', '#1f5fb5'],
+  // Every car swatch is a colour its maker offered for that model and generation (owner 12-17: 実在の色のもののみで):
+  // names, codes and sources in `PAINT_NAME` and `PAINT_FINISH` below; the first is the car's most typical colour and
+  // equals its `CarSpec.colors.body`
+  // AE86 Trueno GT-APEX (late): its three two-tones, by the upper colour (the model draws the lower body itself)
+  hayate: ['#e8e6e1', '#b3121c', '#1b1d22'],
+  // GDB-C (2002-11 – 2003-09 catalogue; the tear-drop face): its four colours
+  raijin: ['#1d4fa8', '#efefec', '#d9dbde', '#16130f'],
+  // FD3S late (1999 –)
+  shiden: ['#f5c400', '#c8102e', '#f2f2f0', '#121214', '#1c3f91', '#bcbfc2'],
+  // JZA80 RZ late (Japan, 1997-08 – 2002-07)
+  supra: ['#eeeeee', '#c40d1e', '#121214', '#9ea2a6', '#1f5fb5', '#f2c514'],
+  // BNR34 (1999 – 2002)
   r34: ['#2f4fa6', '#e9e9ea', '#121214', '#8a8f96', '#4a2a63'],
-  s15: ['#f5cf30', '#e9e9ea', '#121214', '#b3121c', '#2f6db5'],
-  // bare stainless, then wraps
+  // S15 spec-R (1999 – 2002)
+  s15: ['#f5cf30', '#efede6', '#121214', '#b3121c', '#2f6db5', '#b6babf'],
+  // bare stainless, then Tesla's own colour wraps for it (paint protection film, Tesla Shop 2024)
   cybertruck: ['#b9bdc0', '#232427', '#e6e6e4', '#4b5a3a', '#7d1d1d'],
-  u9: ['#1b1d22', '#e8e9ea', '#1f5bd6', '#c9d400', '#8c1c22'],
+  // the U9's colours (Yangwang; the Xtreme came in red with the black kit)
+  u9: ['#9e1a2a', '#c6c8ca', '#8a8cad', '#0e5a3a'],
   // the nine launch colours (2024): Aqua Blue, Mineral Gray, Verdant Green, Radiant Purple, Basalt Gray, Meteor Blue,
   // Lava Orange, Pearl White, Diamond Black (swatches judged from photos)
   su7: ['#35b6cf', '#c9cbc4', '#8a9072', '#8c7f93', '#4a4d52', '#8fa5c4', '#e8521c', '#eeeeea', '#101114'],
@@ -47,65 +57,151 @@ export function offeredPaint(carId: CarId, color: string | null | undefined): st
   return COLORS[carId]?.find((c) => c.toLowerCase() === want);
 }
 
+/** a part of a model that a paint scheme colours besides the body: its colour, and its finish if it is a paint */
+export interface PartPaint {
+  color: string;
+  finish?: Finish;
+}
+
 /** a paint's finish, and for a pearl the colour of its platelets' sheen */
 export interface PaintFinish {
   finish: Finish;
   pearl?: string;
+  /**
+   * the body's colour when the swatch only marks the scheme (a motorcycle's livery named after its stripes: the body
+   * stays white): drawn instead of the swatch
+   */
+  base?: string;
+  /**
+   * the model's other parts in this scheme, by material name (`paintParts`, render/CarModel.ts): a two-tone's lower
+   * body (`accent`), a livery's stripes, the wheels; a part not named keeps the model's own colour
+   */
+  parts?: Record<string, string | PartPaint>;
 }
 
-const pearl = (sheen: string): PaintFinish => ({ finish: 'pearl', pearl: sheen });
+const pearl = (sheen: string, more: Omit<PaintFinish, 'finish' | 'pearl'> = {}): PaintFinish => ({ finish: 'pearl', pearl: sheen, ...more });
 
 /**
- * How each swatch of a vehicle is made (as that vehicle really had it, 12-16), by the real colour it
- * stands for: what the maker calls the colour (メタリック, マイカ, パール; a name without one of them is a solid),
- * else what our own model's script gave its default paint (tools/blender/cars, bikes). Swatches of a colour the car
- * was never sold in, or whose maker's name we could not find, are marked (not confirmed): the plain solid for
- * whites, reds, yellows and blacks of the 80s and 90s, metallic for the rest (the owner's sheet decides).
- * A swatch not listed here (a train's line, a creature's colouring) and a procedural stand-in take the kind's
- * (`KindTraits.finish`); a `CarSpec.bareMetal` swatch is the metal itself.
+ * How each swatch of a car or motorcycle is made, by the real colour it stands for (owner 12-17: only colours the
+ * maker offered for that model and generation; 12-16: the finish as the car really had it): what the maker calls
+ * the colour decides (メタリック / マイカ / パール, 金属漆 / 珠光; a name without one of them is a solid), or the maker's
+ * own description of the paint where the name says nothing; marked (not confirmed) where neither could be found.
+ * The real names, codes and sources: `PAINT_NAME` and the comments here. A swatch not listed (a train's line, a
+ * creature's colouring, a tank's or fighter's scheme) and a procedural stand-in take the kind's (`KindTraits.finish`);
+ * a `CarSpec.bareMetal` swatch is the metal itself.
  */
 export const PAINT_FINISH: Partial<Record<CarId, Record<string, Finish | PaintFinish>>> = {
-  // AE86 Trueno (late): white and the black of the high-tech two-tone are Toyota solids (the model's paint: no
-  // metal); red solid; blue and yellow not confirmed
-  hayate: { '#e8e6e1': 'solid', '#b3121c': 'solid', '#1b1d22': 'solid', '#2f6db5': 'metallic', '#e0b400': 'solid' },
-  // GDB: Premium Silver Metallic, WR Blue Mica, Obsidian Black Pearl; the red and the olive not confirmed
-  raijin: { '#d9dbde': 'metallic', '#1d4fa8': pearl('#6f8fe0'), '#0c0c0e': pearl('#3a4560'), '#8f1218': 'solid', '#5e6b3a': 'metallic' },
-  // FD3S (late): Sunburst Yellow (HZ, the late FD's only factory yellow; no マイカ in its name: a solid), Vintage Red,
-  // Pure White, Brilliant Black solids; Sparkle Green Metallic
-  shiden: { '#f5c400': 'solid', '#c8102e': 'solid', '#f2f2f0': 'solid', '#121214': 'solid', '#3a7d44': 'metallic' },
-  // JZA80: Super White II, Super Red, Black 202 solids; Royal Sapphire Pearl (8L5, also listed as Blue Pearl
-  // Metallic): a pearl with a bluish sheen; the orange is no factory colour (not confirmed)
-  supra: { '#eeeeee': 'solid', '#d8481c': 'solid', '#c40d1e': 'solid', '#121214': 'solid', '#1f5fb5': pearl('#6f8fe0') },
-  // BNR34: Bayside Blue (TV2) metallic, White (QM1) solid, Black Pearl (GV1), Sonic / Athlete Silver metallic,
-  // Midnight Purple II (LV4) pearl
+  // AE86 Sprinter Trueno GT-APEX (late, 1985-05 –): its catalogue's three two-tones (Toyota codes, aeu86.org's
+  // tables): ハイテックツートン 2T7 = White 041 over Black 202, ハイフラッシュツートン 2T6 = Red 3E6 over Black 202,
+  // ハイソニックトーニング 2X1 = Black Metallic 204 over Medium Grey Metallic (159: aeu86's reading, not confirmed by
+  // Toyota); the model's lower body is `accent` (the spec's black)
+  hayate: { '#e8e6e1': 'solid', '#b3121c': 'solid', '#1b1d22': { finish: 'metallic', parts: { accent: { color: '#6b6e72', finish: 'metallic' } } } },
+  // GDB-C/D WRX STI: WR Blue Mica 02C, Pure White 51E (solid), Premium Silver Metallic 01G, Black Topaz Mica 18L
+  // (a black with a warm mica)
+  raijin: { '#1d4fa8': pearl('#6f8fe0'), '#efefec': 'solid', '#d9dbde': 'metallic', '#16130f': pearl('#7a6446') },
+  // FD3S late: Sunburst Yellow HZ (no マイカ in its name: a solid; the late FD's yellow), Vintage Red NU, Pure White A3D
+  // (Chaste White PT on the 1999 cars), Brilliant Black A3F solids; Innocent Blue Mica 20P; Highlight Silver Metallic
+  // 18G (Sunlight Silver Metallic 22V from 2000-10)
+  shiden: { '#f5c400': 'solid', '#c8102e': 'solid', '#f2f2f0': 'solid', '#121214': 'solid', '#1c3f91': pearl('#5c7ad8'), '#bcbfc2': 'metallic' },
+  // JZA80 RZ (Toyota's catalogue, 1997-08 – 2002-07): Super White II 040, Super Red IV 3L2 (V 3P0 from 2001-09),
+  // Black 202, Super Bright Yellow solids; Silver Metallic Graphite (1B9) metallic; Blue Mica Metallic (8L5, sold
+  // abroad as Royal Sapphire Pearl: the code not confirmed) a mica with a bluish sheen
+  supra: { '#eeeeee': 'solid', '#c40d1e': 'solid', '#121214': 'solid', '#9ea2a6': 'metallic', '#1f5fb5': pearl('#6f8fe0'), '#f2c514': 'solid' },
+  // BNR34: Bayside Blue (TV2) metallic, White (QM1) solid, Black Pearl (GV1), Athlete Silver (KV2) metallic, Midnight
+  // Purple II (LV4) pearl
   r34: { '#2f4fa6': 'metallic', '#e9e9ea': 'solid', '#121214': pearl('#3b4a78'), '#8a8f96': 'metallic', '#4a2a63': pearl('#5d5fb8') },
-  // S15: Lightning Yellow (EV1), White, Super Black (KH3), Super Red / Active Red solids; Brilliant Blue (TV3) metallic
-  s15: { '#f5cf30': 'solid', '#e9e9ea': 'solid', '#121214': 'solid', '#b3121c': 'solid', '#2f6db5': 'metallic' },
-  // the stainless is bare metal (`bareMetal`); the rest are wraps: vinyl film, satin
+  // S15 spec-R: Lightning Yellow (EV1) solid, Pearl White 3-coat (QX1), Super Black (KH3), Super Red (Active Red from
+  // 2000-10) solids; Brilliant Blue Titanium Pearl Metallic; Sparkling Silver Metallic
+  s15: { '#f5cf30': 'solid', '#efede6': pearl('#f4ecdc'), '#121214': 'solid', '#b3121c': 'solid', '#2f6db5': pearl('#7fa6e6'), '#b6babf': 'metallic' },
+  // the stainless is bare metal (`bareMetal`); the rest are Tesla's coloured paint-protection films for it: Satin
+  // Stealth Black, Satin Ceramic White, Tactical Green (its finish not named: satin as the others), Satin Crimson Red
   cybertruck: { '#232427': 'satin', '#e6e6e4': 'satin', '#4b5a3a': 'satin', '#7d1d1d': 'satin' },
-  // U9: names not found (not confirmed): the model's paint is a metallic
-  u9: { '#1b1d22': 'metallic', '#e8e9ea': 'metallic', '#1f5bd6': 'metallic', '#c9d400': 'metallic', '#8c1c22': 'metallic' },
-  // SU7 launch colours: Basalt Gray metallic and Pearl White pearl (Xiaomi's own words); Mineral Gray and Verdant
-  // Green are flat solids; the others metallic (not confirmed)
+  // U9: 赤霞丹朱 (Crimson Clouds and Vermilion), 月曜银, 阿盖尔紫 (Yangwang's three, 2024 –) metallic (not confirmed:
+  // the names say nothing, the photos show flakes); 极境森林 (2025-12, the U9's colour in honour of the Xtreme's
+  // Nürburgring record) a mica pearl in four coats, deep green to emerald
+  u9: { '#9e1a2a': 'metallic', '#c6c8ca': 'metallic', '#8a8cad': 'metallic', '#0e5a3a': pearl('#3fbf7a') },
+  // SU7 launch colours, as Xiaomi names and describes them (2024): 橄榄绿 Verdant Green, 熔岩橙 Lava Orange, 寒武岩灰
+  // Basalt Gray, 霞光紫 Radiant Purple, 钻石黑 Diamond Black are 金属漆 (metallic; the green with a green pearl);
+  // 雅灰 Mineral Gray is made with aluminium flakes (Xiaomi's paint note) though its name says nothing: metallic;
+  // 流星蓝 Meteor Blue is pearl mica flakes of four sizes; 珍珠白 Pearl White a pearl; 海湾蓝 Aqua Blue a pigment
+  // without flakes: solid
   su7: {
-    '#35b6cf': 'metallic',
-    '#c9cbc4': 'solid',
-    '#8a9072': 'solid',
+    '#35b6cf': 'solid',
+    '#c9cbc4': 'metallic',
+    '#8a9072': 'metallic',
     '#8c7f93': 'metallic',
     '#4a4d52': 'metallic',
-    '#8fa5c4': 'metallic',
+    '#8fa5c4': pearl('#d6e2f4'),
     '#e8521c': 'metallic',
     '#eeeeea': pearl('#f6ecdc'),
     '#101114': 'metallic',
   },
-  // NSR250R: the tricolour's white, Fighting Red, black solids (the model's paint: no metal); テラブルー (Terra Blue, on
-  // Ross White from 1987: no メタリック in its name) a solid
-  nsr250r: { '#e9eaec': 'solid', '#1c4fa0': 'solid', '#c8161d': 'solid', '#141518': 'solid' },
-  // Ninja H2: the mirror coat is `bareMetal`; Metallic Spark Black; Lime Green solid
-  ninjah2: { '#121316': 'metallic', '#5fb820': 'solid' },
-  // Hayabusa: Candy Antares Gold (a tinted clear over metal), Pearl Suzuki Deep Blue, Glass Sparkle Black (glass
-  // flake), Pearl Sonic Silver
-  hayabusa: { '#b8873a': 'metallic', '#1e2f6b': pearl('#4a68c0'), '#141414': 'metallic', '#b9bcc0': pearl('#e8e4da') },
+  // NSR250R (MC21, 1990; Honda's catalogue as webオートバイ shows it): ロスホワイト×ファイティングレッド (white wheels),
+  // ロスホワイト×テラブルー (the same graphics in blue, the panel by the NSR mark yellow, white wheels; the swatch is
+  // its blue, the body white), パッションレッド×ブラック (from 1990-04: red with the graphics in black, red wheels);
+  // the model's graphics are `livery_red` and `accent2`, its wheels `rim` (red as modelled)
+  nsr250r: {
+    '#e9eaec': { finish: 'solid', parts: { rim: '#e4e5e3' } },
+    '#1c4fa0': { finish: 'solid', base: '#e9eaec', parts: { livery_red: '#1c4fa0', accent2: '#f2a71a', rim: '#e4e5e3' } },
+    '#c8161d': { finish: 'solid', parts: { livery_red: '#141518', accent2: '#3a3c40' } },
+  },
+  // Ninja H2: the mirror coat is `bareMetal` (Mirror Coated Spark Black, its only colour)
+  // Hayabusa (first, 1999 –; the upper colour over the model's lower `livery_silver`): Metallic Light Copper Brown /
+  // Metallic Ecru Silver (1999), Candy Antares Red / Candy Saturn Black (1999), Candy Saturn Black / Metallic Light
+  // Charcoal (1999-2000), Pearl Suzuki Deep Blue / Metallic Sonic Silver (2000-03); candy = a tinted clear over metal
+  hayabusa: {
+    '#b9845f': 'metallic',
+    '#8e0f1a': { finish: 'metallic', parts: { livery_silver: '#151518' } },
+    '#141417': { finish: 'metallic', parts: { livery_silver: '#55585d' } },
+    '#1e2f6b': pearl('#4a68c0'),
+  },
+};
+
+/**
+ * What each car swatch is called by its maker (in the car select, as a motorcycle's livery: `BikeInfo.liveries`),
+ * with its paint code where one was found.
+ */
+export const PAINT_NAME: Partial<Record<CarId, Record<string, string>>> = {
+  hayate: { '#e8e6e1': 'ハイテックツートン（2T7）', '#b3121c': 'ハイフラッシュツートン（2T6）', '#1b1d22': 'ハイソニックトーニング（2X1）' },
+  raijin: { '#1d4fa8': 'WRブルー・マイカ（02C）', '#efefec': 'ピュアホワイト（51E）', '#d9dbde': 'プレミアムシルバー・メタリック（01G）', '#16130f': 'ブラックトパーズ・マイカ（18L）' },
+  shiden: {
+    '#f5c400': 'サンバーストイエロー（HZ）',
+    '#c8102e': 'ヴィンテージレッド（NU）',
+    '#f2f2f0': 'ピュアホワイト（A3D）',
+    '#121214': 'ブリリアントブラック（A3F）',
+    '#1c3f91': 'イノセントブルーマイカ（20P）',
+    '#bcbfc2': 'ハイライトシルバーメタリック（18G）',
+  },
+  supra: {
+    '#eeeeee': 'スーパーホワイトⅡ（040）',
+    '#c40d1e': 'スーパーレッドⅣ（3L2）',
+    '#121214': 'ブラック（202）',
+    '#9ea2a6': 'シルバーメタリックグラファイト',
+    '#1f5fb5': 'ブルーマイカメタリック',
+    '#f2c514': 'スーパーブライトイエロー',
+  },
+  r34: { '#2f4fa6': 'ベイサイドブルー（TV2）', '#e9e9ea': 'ホワイト（QM1）', '#121214': 'ブラックパール（GV1）', '#8a8f96': 'アスリートシルバー（KV2）', '#4a2a63': 'ミッドナイトパープルⅡ（LV4）' },
+  s15: {
+    '#f5cf30': 'ライトニングイエロー（EV1）',
+    '#efede6': 'パールホワイト（QX1）',
+    '#121214': 'スーパーブラック（KH3）',
+    '#b3121c': 'スーパーレッド',
+    '#2f6db5': 'ブリリアントブルーチタンパールメタリック',
+    '#b6babf': 'スパークリングシルバーメタリック',
+  },
+  cybertruck: { '#b9bdc0': 'ステンレス無塗装', '#232427': 'Satin Stealth Black（ラップ）', '#e6e6e4': 'Satin Ceramic White（ラップ）', '#4b5a3a': 'Tactical Green（ラップ）', '#7d1d1d': 'Satin Crimson Red（ラップ）' },
+  u9: { '#9e1a2a': '赤霞丹朱', '#c6c8ca': '月曜银', '#8a8cad': '阿盖尔紫', '#0e5a3a': '极境森林' },
+  su7: {
+    '#35b6cf': '海湾蓝（Aqua Blue）',
+    '#c9cbc4': '雅灰（Mineral Gray）',
+    '#8a9072': '橄榄绿（Verdant Green）',
+    '#8c7f93': '霞光紫（Radiant Purple）',
+    '#4a4d52': '寒武岩灰（Basalt Gray）',
+    '#8fa5c4': '流星蓝（Meteor Blue）',
+    '#e8521c': '熔岩橙（Lava Orange）',
+    '#eeeeea': '珍珠白（Pearl White）',
+    '#101114': '钻石黑（Diamond Black）',
+  },
 };
 
 /** The finish a vehicle's paint has in this swatch (`PAINT_FINISH`, else its kind's). */

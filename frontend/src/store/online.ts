@@ -42,7 +42,7 @@ interface OnlineState {
   player: StoredPlayer | null;
   room: RoomState | null;
   carId: CarId;
-  /** the paint picked for it (null: none, the seat's colour) */
+  /** the paint picked for it (null: none, the vehicle's default) */
   carColor: string | null;
   realtime: 'off' | 'connecting' | 'live' | 'failed';
   error: string | null;
@@ -138,7 +138,7 @@ export function registerName(name: string) {
   });
 }
 
-/** The entry's vehicle and its paint (null: none picked, the seat's colour). */
+/** The entry's vehicle and its paint (null: none picked, the vehicle's default). */
 export function chooseCar(carId: CarId, color: string | null = null) {
   st().set({ carId, carColor: color });
   const room = st().room;
@@ -522,7 +522,7 @@ function beginRace(room: RoomState) {
   startedRace = room.race_no;
   if (game.timeOfDay !== room.time_of_day) game.applyTimeOfDay(room.time_of_day);
   const startAt = performance.now() + (room.start_at_ms - (Date.now() + clockOffset));
-  // (every vehicle in the paint its member picked: the game draws it if the vehicle offers it, else the seat's colour)
+  // (every vehicle in the paint its member picked: the game draws it if the vehicle offers it, else the vehicle's default)
   const peers = room.players.filter((p) => p.id !== me.id).map((p) => ({ id: p.id, name: p.name, carId: p.car_id, slot: p.slot, color: p.color ?? null }));
   game.initAudio();
   game.onlineSelfId = me.id;

@@ -71,7 +71,7 @@ describe('parseBrowse (anything may come off the wire)', () => {
   it('takes a known vehicle, a swatch colour, and the end message', () => {
     expect(parseBrowse({ car: 'ninjah2' })).toEqual({ car: 'ninjah2' });
     expect(parseBrowse({ car: 'e231', livery: '#00B2E5' })).toEqual({ car: 'e231', livery: '#00b2e5' });
-    expect(parseBrowse({ car: 'supra', livery: '#d8481c' })).toEqual({ car: 'supra', livery: '#d8481c' });
+    expect(parseBrowse({ car: 'supra', livery: '#f2c514' })).toEqual({ car: 'supra', livery: '#f2c514' });
     expect(parseBrowse({ car: null })).toBeNull();
   });
   it('drops what it does not know', () => {
@@ -194,8 +194,8 @@ describe('lobbyEntries (the line-up of a room)', () => {
       { id: 11, slot: 1, carId: 'supra', browsing: false },
       { id: 12, slot: 3, carId: 'e231', browsing: false },
     ]);
-    b.receive(10, { car: 'hayate', livery: '#2f6db5' });
-    expect(at(lobbyEntries(painted, b, 12, null), 10)).toEqual({ id: 10, slot: 0, carId: 'hayate', livery: '#2f6db5', browsing: true });
+    b.receive(10, { car: 'hayate', livery: '#1b1d22' });
+    expect(at(lobbyEntries(painted, b, 12, null), 10)).toEqual({ id: 10, slot: 0, carId: 'hayate', livery: '#1b1d22', browsing: true });
     b.receive(10, { car: 'hayate', livery: '#b3121c' });
     expect(at(lobbyEntries(painted, b, 12, null), 10)).toEqual({ id: 10, slot: 0, carId: 'hayate', livery: '#b3121c', browsing: false });
     // looking at one's vehicle without its paint (none confirmed: the first swatch shown) is a choice in the making

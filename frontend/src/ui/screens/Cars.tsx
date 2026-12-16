@@ -11,17 +11,17 @@ import { traitsOf } from '../../game/vehicle/kinds';
 import { peakPowerKw } from '../../game/vehicle/stats';
 
 /** Body colours offered for each vehicle (first = default): kept with the engine, which clamps online paints. */
-import { COLORS } from '../../game/vehicle/paints';
+import { COLORS, PAINT_NAME } from '../../game/vehicle/paints';
 export { COLORS };
 
-/** Name of a train's line or of the cockroach's species for a swatch (null for a car's plain paint). */
+/** Name of a swatch: a train's line, the cockroach's species, a livery, a car's paint as its maker calls it (else null). */
 export function liveryName(id: CarId, color: string): string | null {
   const spec = CAR_SPECS[id];
   if (spec.train) return trainLivery(spec.train, color).name;
   if (spec.creature) return spec.creature.liveries.find((l) => l.swatch === color)?.name ?? null;
   if (spec.bike) return spec.bike.liveries.find((l) => l.swatch === color)?.name ?? null;
   if (spec.jet) return spec.jet.liveries.find((l) => l.swatch === color)?.name ?? null;
-  return null;
+  return PAINT_NAME[id]?.[color] ?? null;
 }
 
 /** Peak power from the torque curve (linear between the points, up to the redline). */

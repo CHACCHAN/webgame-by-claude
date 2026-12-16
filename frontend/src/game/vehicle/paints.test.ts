@@ -1,29 +1,65 @@
 import { describe, expect, it } from 'vitest';
 import { CAR_SPECS, VEHICLE_ORDER } from './carSpecs';
 import { kindOf } from './kinds';
-import { COLORS, offeredPaint, PAINT_FINISH, paintFinishOf } from './paints';
-import { paintFor, SLOT_COLORS } from '../net/RemoteRacers';
+import { COLORS, offeredPaint, PAINT_FINISH, PAINT_NAME, paintFinishOf } from './paints';
+import { paintFor } from '../net/RemoteRacers';
+import { COURSES } from '../track/courses';
+
+const HEX = /^#[0-9a-f]{6}$/;
 
 describe('paints', () => {
   it('every vehicle offers at least one paint, each as the server keeps it (#rrggbb, lower case)', () => {
     for (const id of VEHICLE_ORDER) {
       expect(COLORS[id]?.length, id).toBeGreaterThan(0);
       // (the server lowers a paint's case: a swatch written otherwise would never be found again)
-      for (const c of COLORS[id]) expect(c, id).toMatch(/^#[0-9a-f]{6}$/);
+      for (const c of COLORS[id]) expect(c, id).toMatch(HEX);
     }
   });
 
   it("takes only a paint the vehicle offers", () => {
-    expect(offeredPaint('supra', '#D8481C')).toBe('#d8481c');
+    expect(offeredPaint('supra', '#F2C514')).toBe('#f2c514');
     expect(offeredPaint('supra', '#00b2e5')).toBeUndefined();
     expect(offeredPaint('supra', null)).toBeUndefined();
     expect(offeredPaint('supra', 'red')).toBeUndefined();
   });
 
-  it("online: the member's paint, else the seat's colour", () => {
-    expect(paintFor('supra', '#d8481c', 3)).toBe('#d8481c');
-    expect(paintFor('supra', null, 3)).toBe(SLOT_COLORS[3]);
-    expect(paintFor('supra', '#00b2e5', 6)).toBe(SLOT_COLORS[1]);
+  it("online: the member's paint, else the vehicle's default (a real colour, never the seat's mark)", () => {
+    expect(paintFor('supra', '#f2c514')).toBe('#f2c514');
+    expect(paintFor('supra', null)).toBe(COLORS.supra[0]);
+    expect(paintFor('supra', '#00b2e5')).toBe(COLORS.supra[0]);
+    expect(paintFor('type10', null)).toBe(CAR_SPECS.type10.colors.body);
+    expect(paintFor('e231', undefined)).toBe(COLORS.e231[0]);
+  });
+
+  it("a car's or motorcycle's default is its first swatch, and every car swatch has its maker's name", () => {
+    for (const id of VEHICLE_ORDER) {
+      const spec = CAR_SPECS[id];
+      const kind = kindOf(spec);
+      if (kind !== 'car' && kind !== 'bike') continue;
+      expect(spec.colors.body, id).toBe(COLORS[id][0]);
+      if (kind === 'bike') continue;
+      const names = PAINT_NAME[id] ?? {};
+      for (const c of COLORS[id]) expect(names[c], `${id} ${c}`).toBeTruthy();
+      for (const c of Object.keys(names)) expect(COLORS[id], `${id} ${c}`).toContain(c);
+    }
+  });
+
+  it('every rival drives a colour its vehicle offers', () => {
+    for (const course of Object.values(COURSES)) for (const r of Object.values(course.rivals)) expect(offeredPaint(r.car, r.color), `${r.name} ${r.car}`).toBe(r.color);
+  });
+
+  it("a scheme's body and parts are colours as the server keeps them", () => {
+    for (const [id, table] of Object.entries(PAINT_FINISH)) {
+      for (const [swatch, f] of Object.entries(table ?? {})) {
+        if (typeof f === 'string') continue;
+        if (f.base) expect(f.base, `${id} ${swatch}`).toMatch(HEX);
+        for (const [part, p] of Object.entries(f.parts ?? {})) {
+          expect(typeof p === 'string' ? p : p.color, `${id} ${swatch} ${part}`).toMatch(HEX);
+          // (the body's own material is the swatch's: never a part)
+          expect(part, `${id} ${swatch}`).not.toBe('paint');
+        }
+      }
+    }
   });
 
   it('names the finish of every car and motorcycle paint: one it offers, not its bare metal', () => {
@@ -33,7 +69,7 @@ describe('paints', () => {
       for (const [swatch, f] of Object.entries(table)) {
         expect(COLORS[id], `${id} ${swatch}`).toContain(swatch);
         expect(spec.bareMetal?.colors ?? [], `${id} ${swatch}`).not.toContain(swatch);
-        if (typeof f !== 'string') expect(f.pearl, `${id} ${swatch}`).toMatch(/^#[0-9a-f]{6}$/);
+        if (typeof f !== 'string' && f.finish === 'pearl') expect(f.pearl, `${id} ${swatch}`).toMatch(HEX);
       }
       const kind = kindOf(spec);
       if (kind !== 'car' && kind !== 'bike') continue;

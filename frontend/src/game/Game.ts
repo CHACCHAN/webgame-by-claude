@@ -67,6 +67,7 @@ import { GhostPlayer, GhostRecorder, type GhostData } from './race/Ghost';
 import { clamp, damp, lerp, smoothstep, wrapAngle } from './util/math';
 import { Departure } from './race/Departure';
 import { jetForLivery } from './vehicle/jets';
+import { offeredPaint } from './vehicle/paints';
 import { jetModelKey } from './render/JetModel';
 import type { TrackProjection } from './track/Track';
 import { loadTrainModel, loadTrainVariants, trainFaceZ, trainModelReady, trainNose } from './render/TrainModel';
@@ -134,6 +135,9 @@ export interface RaceResult {
   rivalTimeMs?: number;
   rivalCarId?: CarId;
   rivalGhost?: GhostData;
+  /** the paints the two raced in (the replay draws them so; none = the vehicle's default) */
+  color?: string;
+  rivalColor?: string;
   ghost: GhostData;
   topSpeedKmh: number;
   driftScore: number;
@@ -1440,9 +1444,9 @@ export class Game {
     const lane = spot ? spot.lateral : apart;
     this.player = this.createRacer(cfg.carId, gridS, lane, {
       headlights: true,
-      // the colour picked in the car select; online the member's paint as the room has it, the seat's colour without
-      // one (the seat's colour stays their mark in the tags and the HUD)
-      color: cfg.online ? paintFor(cfg.carId, cfg.color, cfg.online.slot) : cfg.color,
+      // the colour picked in the car select; online the member's paint as the room has it, the vehicle's default
+      // without one (the seat's colour is their mark in the tags and the HUD, never a paint)
+      color: cfg.online ? paintFor(cfg.carId, cfg.color) : cfg.color,
     });
     // a train: the high chase, and its first race starts in the cab view
     const train = !!CAR_SPECS[cfg.carId].train;
@@ -2352,6 +2356,8 @@ export class Game {
       ghost: this.recorder.data(),
       rivalCarId: this.rival?.sim.spec.id,
       rivalGhost: this.rival ? this.rivalRecorder.data() : undefined,
+      color: this.player?.visual.color,
+      rivalColor: this.rival?.visual.color,
       topSpeedKmh: Math.round(this.topSpeed),
       driftScore: this.hud.driftScore,
     };
@@ -2624,15 +2630,17 @@ export class Game {
   /** Cinematic replay of a finished race from the recorded ghost data. */
   startReplay(result: RaceResult) {
     this.clearRace();
-    const entries: [CarId, GhostData][] = [[result.carId, result.ghost]];
-    if (result.rivalGhost && result.rivalCarId) entries.push([result.rivalCarId, result.rivalGhost]);
-    const cars = entries.map(([carId, data], i) => {
-      const spec = CAR_SPECS[carId];
+    const entries: [CarId, GhostData, string | undefined][] = [[result.carId, result.ghost, result.color]];
+    if (result.rivalGhost && result.rivalCarId) entries.push([result.rivalCarId, result.rivalGhost, result.rivalColor]);
+    const cars = entries.map(([carId, data, raced]) => {
+      // (in the paints they raced in: a colour the vehicle offers, else its default)
+      const color = offeredPaint(carId, raced);
+      const spec = jetForLivery(specForLivery(CAR_SPECS[carId], color), color);
       const visual = new CarVisual(spec, {
         headlights: true,
         shadows: this.quality.shadows,
         rideHeight: 0.16 + spec.size.height / 2,
-        bodyColor: i === 1 ? '#e9e9ea' : undefined,
+        bodyColor: color,
       });
       visual.setHeadlights(this.env.preset.lampsOn > 0.5 ? 1 : 0.6);
       this.root.add(visual.root);

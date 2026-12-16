@@ -143,7 +143,7 @@ export interface RoomMember {
   id: number;
   name: string;
   car_id: CarId;
-  /** the paint they picked for it (#rrggbb; null or missing: none, the seat's colour) */
+  /** the paint they picked for it (#rrggbb; null or missing: none, the vehicle's default) */
   color?: string | null;
   slot: number;
   /** their game has loaded the room's course (reported by the game itself) */

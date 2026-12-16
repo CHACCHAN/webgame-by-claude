@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { CarId, CarSpec, RoadCarId } from '../vehicle/carSpecs';
 import { glassMaterial, onCarsGround, paintMaterial } from './carSurface';
 import type { Finish } from '../vehicle/kinds';
-import { paintFinishOf } from '../vehicle/paints';
+import { COLORS, paintFinishOf } from '../vehicle/paints';
 import { CAR_MOVED, type HullSource } from './shadowHull';
 
 /**
@@ -208,8 +208,76 @@ export function paintFinish(mat: THREE.MeshPhysicalMaterial, spec: CarSpec, colo
     return;
   }
   const f = paintFinishOf(spec, color);
+  // (a livery's swatch can be the colour of its stripes, not of the body: `PaintFinish.base`)
+  if (f.base) mat.color.set(f.base);
   applyRecipe(mat, FINISH[f.finish], f.pearl);
   if (f.finish === 'metallic') mat.roughness = flakeRoughness(mat.roughness, mat.color);
+}
+
+/** a part a vehicle's paint schemes recolour: its materials in one rig, and how the model had them */
+interface SchemePart {
+  mats: THREE.MeshStandardMaterial[];
+  color: THREE.Color;
+  /** a paint material's own numbers and sheen (the two-tone's `accent`), put back when a scheme without a finish for it comes */
+  recipe?: Recipe;
+  sheen?: THREE.Color;
+}
+const schemeParts = new WeakMap<THREE.Object3D, Map<string, SchemePart>>();
+
+/** the material names any of the vehicle's swatches recolours besides the body (`PaintFinish.parts`) */
+export function schemePartNames(spec: CarSpec): Set<string> {
+  const names = new Set<string>();
+  for (const c of COLORS[spec.id] ?? []) for (const name of Object.keys(paintFinishOf(spec, c).parts ?? {})) names.add(name);
+  return names;
+}
+
+/**
+ * The model's other parts in the paint scheme of this swatch (`PaintFinish.parts`: a two-tone's lower body, a
+ * livery's stripes, the wheels): the named ones in the scheme's colour (and finish), the others back as the model
+ * has them. Colours and the finish's numbers only (every recipe value non-zero): no shader is built for it.
+ */
+export function paintParts(root: THREE.Object3D, spec: CarSpec, color: string) {
+  let parts = schemeParts.get(root);
+  if (!parts) {
+    parts = new Map();
+    const names = schemePartNames(spec);
+    if (names.size) {
+      root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        for (const mat of (Array.isArray(m.material) ? m.material : [m.material]) as THREE.MeshStandardMaterial[]) {
+          if (!names.has(mat.name) || !mat.color) continue;
+          let p = parts!.get(mat.name);
+          if (!p) {
+            const phys = mat as THREE.MeshPhysicalMaterial;
+            p = { mats: [], color: mat.color.clone() };
+            if (phys.isMeshPhysicalMaterial) {
+              p.recipe = { metalness: phys.metalness, roughness: phys.roughness, clearcoat: phys.clearcoat, clearcoatRoughness: phys.clearcoatRoughness, ior: phys.ior, specularIntensity: phys.specularIntensity };
+              p.sheen = phys.specularColor.clone();
+            }
+            parts!.set(mat.name, p);
+          }
+          if (!p.mats.includes(mat)) p.mats.push(mat);
+        }
+      });
+    }
+    schemeParts.set(root, parts);
+  }
+  if (!parts.size) return;
+  const want = paintFinishOf(spec, color).parts ?? {};
+  for (const [name, p] of parts) {
+    const w = want[name];
+    const finish = typeof w === 'object' ? w.finish : undefined;
+    for (const mat of p.mats) {
+      if (w) mat.color.set(typeof w === 'string' ? w : w.color);
+      else mat.color.copy(p.color);
+      const phys = mat as THREE.MeshPhysicalMaterial;
+      if (!phys.isMeshPhysicalMaterial || !p.recipe) continue;
+      if (finish) applyRecipe(phys, FINISH[finish]);
+      else applyRecipe(phys, p.recipe, p.sheen);
+      if (finish === 'metallic') phys.roughness = flakeRoughness(phys.roughness, phys.color);
+    }
+  }
 }
 
 export function createCarMaterials(spec: CarSpec, bodyColor = spec.colors.body): CarMaterials {
@@ -570,6 +638,8 @@ export function buildCar(spec: CarSpec, opts: { bodyColor?: string; procedural?:
   const rig = buildVehicle(spec, opts);
   // (what its paint and glass mirror of the road lies under this root)
   onCarsGround(rig.root);
+  // the scheme's other parts: a two-tone's lower body, a livery's stripes and wheels
+  if (!spec.train && !spec.creature) paintParts(rig.root, spec, opts.bodyColor ?? spec.colors.body);
   return rig;
 }
 
