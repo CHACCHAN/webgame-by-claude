@@ -33,6 +33,16 @@ export interface Preset extends SkyPreset {
   hemiSky: string;
   hemiGround: string;
   hemiIntensity: number;
+  /**
+   * How much of `hemiSky` / `hemiGround` × `hemiIntensity` the hemisphere light itself gives (0 … 1). Every lit
+   * material already takes the sky's light from the reflection environment (three.js adds the PMREM's irradiance
+   * to the diffuse sum: the dome as `render/sky.ts` draws it, over the land's light below the horizon), so the
+   * hemisphere light on top of it counts the sky twice. 0: the environment alone lights from the sky (dawn, 12-17:
+   * with lane B's dome, blue away from the sun, the double count turned sunlit pavement blue-lavender). The nights
+   * keep 1: their level (`NIGHT.level`) and grade were chosen by the owner on pictures with both. The preset's
+   * values still say what the sky gives (particles, the far land in mirrors, the forest's first pass).
+   */
+  hemiLight: number;
   stars: number;
   exposure: number;
   /** the look over the tone-mapped picture (render/grade.ts) */
@@ -100,6 +110,7 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     hemiSky: '#3c5584',
     hemiGround: '#141820',
     hemiIntensity: 1.15,
+    hemiLight: 1,
     stars: 1,
     exposure: 1.15,
     // (contrast 1.32 until 12-16: at the night level 0.5 its toe put 57 % of an unlit Oboro frame at or under 12 of
@@ -144,6 +155,7 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     hemiSky: '#37465f',
     hemiGround: '#121519',
     hemiIntensity: 2.4,
+    hemiLight: 1,
     stars: 0,
     exposure: 1.2,
     // (contrast 1.3 until 12-16: with the land at the night's level the curve's toe put 36–71 % of an unlit frame
@@ -176,11 +188,18 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     fogDensity: 0.00032,
     haze: 0.003,
     keyColor: '#ffbf80',
-    keyIntensity: 2.6,
+    // (2.6 until 12-17, set against a sky counted twice: the hemisphere light over the environment's irradiance,
+    // and a dome orange all round. With the sky's light counted once (`hemiLight` 0) the sun gave level ground half
+    // the sky's light: a sunlit apron was 1.1× its shade. Under a clear sky 9 degrees up the sun gives level ground
+    // about as much as the whole sky or more, so sunlit asphalt and concrete are warm and their shade is blue. At 3.9
+    // Edwards' sunlit apron (shots.cjs 00) is (89,85,99), B - R +10, against +8 before wave 1 and +25 with the sky
+    // counted twice under the new dome; the sunlit road of the passes is warmer than before, its shade stays blue.)
+    keyIntensity: 3.9,
     keyDir: new THREE.Vector3(...DAWN_SUN).normalize(),
     hemiSky: '#9cb6d6',
     hemiGround: '#3d3427',
     hemiIntensity: 0.9,
+    hemiLight: 0,
     stars: 0,
     exposure: 0.95,
     grade: { contrast: 1.25, saturation: 1.1, shadows: '#000308', highlights: '#0a0600' },
@@ -374,7 +393,9 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig): Enviro
       key.intensity = p.keyIntensity;
       hemi.color.set(p.hemiSky);
       hemi.groundColor.set(p.hemiGround);
-      hemi.intensity = p.hemiIntensity;
+      hemi.intensity = p.hemiIntensity * p.hemiLight;
+      // (what the sky gives, whether the light carries it or not: the forest's first pass is coloured by it)
+      hemi.userData.sky = p.hemiIntensity;
       fog.color.set(p.fog);
       skirtMat.color.set(p.fog);
       fog.density = p.fogDensity;

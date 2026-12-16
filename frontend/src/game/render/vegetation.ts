@@ -157,8 +157,10 @@ let farLights: THREE.Light[] | null = null;
 const skyColor = new THREE.Color(0.02, 0.02, 0.02);
 const skyLight = (uniform(skyColor).setGroup(renderGroup) as N).onFrameUpdate(() => {
   const sky = farLights?.[1];
-  // (a surface under a hemisphere light gets its colour × intensity / π at most: a crown's inside about half of that)
-  return sky ? skyColor.copy(sky.color).multiplyScalar(sky.intensity * 0.16) : skyColor;
+  // (a surface under a hemisphere light gets its colour × intensity / π at most: a crown's inside about half of that.
+  // The sky's own level, `userData.sky`: at dawn the light itself is off and the environment lights from the sky,
+  // `Preset.hemiLight`; the lit pass takes that, this flat colour stands in for it where the depths differ)
+  return sky ? skyColor.copy(sky.color).multiplyScalar(((sky.userData.sky as number | undefined) ?? sky.intensity) * 0.16) : skyColor;
 });
 /** where the sun / moon stands (the direction towards it), for the shade of a hillside that faces away from it */
 const keyAt = new THREE.Vector3(0, 1, 0);
