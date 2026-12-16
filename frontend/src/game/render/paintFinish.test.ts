@@ -1,31 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import type * as THREE from 'three';
-import type { NodeMaterial } from 'three/webgpu';
 import { CAR_SPECS, VEHICLE_ORDER } from '../vehicle/carSpecs';
 import { COLORS } from '../vehicle/paints';
 import { createCarMaterials, FINISH, paintFinish } from './CarModel';
 
-/** a material's part of a shader's key as three.js spells it (`RenderObject.getMaterialCacheKey`: a number as zero or not) */
-function key(m: THREE.Material) {
-  const keys = Object.keys(m);
-  for (let p = Object.getPrototypeOf(m); p; p = Object.getPrototypeOf(p)) {
-    const d = Object.getOwnPropertyDescriptors(p);
-    for (const k in d) if (typeof d[k].get === 'function') keys.push(k);
-  }
-  let out = (m as NodeMaterial).customProgramCacheKey();
-  for (const k of keys) {
-    if (/^(is[A-Z]|_)|^(visible|version|uuid|name|opacity|userData)$/.test(k)) continue;
-    const v = (m as unknown as Record<string, unknown>)[k];
-    const s = v !== null && typeof v === 'number' ? (k === 'side' ? String(v) : v !== 0 ? '1' : '0') : v !== null && typeof v === 'object' ? '{}' : String(v);
-    out += `${k}:${s},`;
-  }
-  return out;
+/**
+ * A material's part of a shader's key, by three.js' own `RenderObject.getMaterialCacheKey` (a number counts as zero
+ * or not; on WebGPU), for an object without geometry: what a change of paint can change. (Imported from three's
+ * sources at run time: the package's types do not declare that module.)
+ */
+async function keyOf() {
+  const at = 'three/src/renderers/common/RenderObject.js';
+  const { default: RenderObject } = await import(/* @vite-ignore */ at);
+  const own = RenderObject.prototype.getMaterialCacheKey as (this: unknown) => number;
+  return (m: THREE.Material) => own.call({ object: { receiveShadow: true }, material: m, renderer: { backend: { isWebGPUBackend: true } }, clippingContextCacheKey: '', context: { id: 0 } });
 }
 
 describe('paint finishes', () => {
-  it('are numbers on one shader: every swatch of every vehicle, a change of swatch, bare metal and the two-tone', () => {
+  it('are numbers on one shader: every swatch of every vehicle, a change of swatch, bare metal and the two-tone', async () => {
+    const key = await keyOf();
     for (const r of Object.values(FINISH)) for (const v of Object.values(r)) expect(v).toBeGreaterThan(0);
-    const keys = new Set<string>();
+    const keys = new Set<number>();
     for (const id of VEHICLE_ORDER) {
       const spec = CAR_SPECS[id];
       for (const c of COLORS[id]) {
@@ -40,5 +35,10 @@ describe('paint finishes', () => {
       }
     }
     expect([...keys]).toHaveLength(1);
+    // (the key does tell a number at zero from one that is not: a clear coat of 0 would be another shader)
+    const bare = createCarMaterials(CAR_SPECS[VEHICLE_ORDER[0]]).paint as THREE.MeshPhysicalMaterial;
+    const before = key(bare);
+    bare.clearcoat = 0;
+    expect(key(bare)).not.toBe(before);
   });
 });

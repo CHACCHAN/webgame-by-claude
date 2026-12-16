@@ -95,6 +95,53 @@ function positionsIn(src: THREE.BufferGeometry, matrix: THREE.Matrix4) {
   return geo;
 }
 
+/**
+ * `geo` (positions and an index) with each position kept once: corners that the parts' own vertices repeat (for
+ * their normals and texture seams, which a shadow does not need) and that the merge brought together, to the bit,
+ * so that the triangles stay exactly where they were. A car's hulls held about twice the vertices they need, a
+ * train's more (22 MB over fifteen vehicles, 12-16).
+ */
+export function weld(geo: THREE.BufferGeometry) {
+  const pos = geo.attributes.position.array as Float32Array;
+  const bits = new Uint32Array(pos.buffer, pos.byteOffset, pos.length);
+  const n = pos.length / 3;
+  let size = 1;
+  while (size < n * 2) size <<= 1;
+  // open addressing over the positions' bits: slot → new vertex + 1
+  const table = new Int32Array(size);
+  const kept = new Float32Array(pos.length);
+  const keptBits = new Uint32Array(kept.buffer);
+  const remap = new Uint32Array(n);
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    const x = bits[3 * i], y = bits[3 * i + 1], z = bits[3 * i + 2];
+    let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & (size - 1);
+    for (;;) {
+      const at = table[h] - 1;
+      if (at < 0) {
+        table[h] = count + 1;
+        keptBits[3 * count] = x;
+        keptBits[3 * count + 1] = y;
+        keptBits[3 * count + 2] = z;
+        remap[i] = count++;
+        break;
+      }
+      if (keptBits[3 * at] === x && keptBits[3 * at + 1] === y && keptBits[3 * at + 2] === z) {
+        remap[i] = at;
+        break;
+      }
+      h = (h + 1) & (size - 1);
+    }
+  }
+  const index = geo.index!.array;
+  const out = count > 65535 ? new Uint32Array(index.length) : new Uint16Array(index.length);
+  for (let i = 0; i < index.length; i++) out[i] = remap[index[i]];
+  const welded = new THREE.BufferGeometry();
+  welded.setAttribute('position', new THREE.BufferAttribute(kept.slice(0, 3 * count), 3));
+  welded.setIndex(new THREE.BufferAttribute(out, 1));
+  return welded;
+}
+
 type Caster = THREE.Material & {
   allowOverride?: boolean;
   transmission?: number;
@@ -165,7 +212,8 @@ function hullsFor(source: HullSource) {
     let hull = made.get(g.key);
     if (hull === undefined) {
       toPivot.copy(g.pivot.matrixWorld).invert();
-      const geometry = mergeGeometries(g.meshes.map((m) => positionsIn(m.geometry, new THREE.Matrix4().multiplyMatrices(toPivot, m.matrixWorld))), false);
+      const merged = mergeGeometries(g.meshes.map((m) => positionsIn(m.geometry, new THREE.Matrix4().multiplyMatrices(toPivot, m.matrixWorld))), false);
+      const geometry = merged ? weld(merged) : null;
       if (geometry) {
         // (culled by its sphere like any mesh; its box is empty, so that a box taken over the vehicle (the waiting
         // room's name tags) stays the parts' own)

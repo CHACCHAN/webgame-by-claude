@@ -46,6 +46,8 @@ export interface SpritePool {
   readonly size: Float32Array;
   readonly alpha: Float32Array;
   readonly nodes: { pos: Vec3; size: Float; alpha: Float };
+  /** the three arrays as the GPU gets them (what `mark` sends: `fx/marked.test.ts` checks every writer) */
+  readonly attributes: readonly THREE.InstancedBufferAttribute[];
   mark(i: number): void;
   commit(): void;
 }
@@ -68,6 +70,7 @@ export function makeSpritePool(n: number, opts: { additive?: boolean; fog?: bool
   object.frustumCulled = false;
   return {
     object, material, pos, size, alpha, nodes,
+    attributes: attrs,
     mark(i) {
       for (const a of attrs) markChanged(a, i * a.itemSize, a.itemSize);
     },

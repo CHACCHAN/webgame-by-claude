@@ -249,6 +249,8 @@ const DIP = { on: 45, off: 60, beside: 2, across: 0.27 };
 const VOICE_WAIT = 700;
 /** the garage shows a vehicle once its shaders are compiled, or this long (ms) after it was asked for if that never comes back */
 const GARAGE_COMPILE_WAIT = 4000;
+/** a race starts once the shaders of its vehicles are made (`prepareRace`), or this long (ms) after if that never comes back */
+const RACE_COMPILE_WAIT = 6000;
 /** a garage request this soon (ms) after the one before it is part of a run (a key held down or tapped fast) … */
 const GARAGE_RUN = 150;
 /** … and its vehicle is built once no other has been asked for this long (ms; a held key repeats every 30–40 ms) */
@@ -584,9 +586,70 @@ export class Game {
     return ids;
   }
 
-  /** Resolves when everything a race needs is there (the menus wait on it before `startRace`). */
-  prepareRace(cfg: RaceConfig) {
-    return ensureVehicleModels(this.raceVehicles(cfg));
+  /**
+   * Resolves when everything a race needs is there (the menus wait on it before `startRace`; a tool that calls
+   * `startRace` directly skips it): the vehicles' models, and the shaders, textures and shadow shaders of the
+   * vehicles that will race, made before the race as the garage makes a vehicle's (`compileObject` on copies built
+   * as `startRace` builds them, freed once that compile has settled; waited for `RACE_COMPILE_WAIT` at most). Each
+   * frame of the race then finds them made.
+   * The rival and the ghost are shown nowhere before their race: without this the countdown's first frame built
+   * their own materials and uploaded their textures, and their first frames in a shadow map built the shadow shaders
+   * (a fighter's at Edwards, a tank's, a pop-up lamp's lid: those once found the title car's, until the cars' shadows
+   * went to hulls of another vertex layout, 12-16). A vehicle that stands in the scene is skipped (the garage's was
+   * compiled there, shadows included; a retry's were drawn in the race before). A tank's gun effects (`fx/GunFx.ts`,
+   * made once by the first race with a gun and kept: `setUpGuns`) are made and built here too. Counted 12-16, shaders
+   * built by the race's frames before → after: Edwards F-15J against the Su-47 4 → 0, a tank against the pop-up FD
+   * 3 → 0, a ghost battle 5–7 → 0 (`startRace` alone, as the tools call it: 2 and 4, the hulls' shadow shaders).
+   */
+  async prepareRace(cfg: RaceConfig) {
+    await ensureVehicleModels(this.raceVehicles(cfg));
+    const compile = this.compileObject;
+    if (!compile || cfg.online) return;
+    const copies: CarVisual[] = [];
+    // (a vehicle standing in the scene has been drawn, its shadows too: the garage's, the last race's for a retry)
+    const standing = [this.garageCar, this.player?.visual, this.rival?.visual];
+    const racer = (carId: CarId, color?: string) => {
+      if ([...standing, ...copies].some((v) => v && v.spec.id === carId && v.color === color)) return;
+      const spec = jetForLivery(specForLivery(CAR_SPECS[carId], color), color);
+      copies.push(new CarVisual(spec, { headlights: true, shadows: this.quality.shadows, rideHeight: 0, bodyColor: color }));
+    };
+    racer(cfg.carId, cfg.color);
+    if (cfg.mode === 'rival' && cfg.rivalLevel) {
+      const rival = this.course.rivals[cfg.rivalLevel];
+      racer(rival.car, rival.color);
+    }
+    // (the ghost as `startRace` makes it: see-through materials of its own)
+    if (cfg.ghost && (cfg.mode === 'ghost' || this.showGhost) && this.ghost?.visual.spec.id !== cfg.ghost.carId) {
+      const spec = CAR_SPECS[cfg.ghost.carId];
+      copies.push(new CarVisual(spec, { headlights: false, shadows: false, ghost: true, rideHeight: 0.16 + spec.size.height / 2 }));
+    }
+    // (the guns come only with a tank of the player's own: `setUpGuns`)
+    const fx = !this.gunFx && CAR_SPECS[cfg.carId].tank ? new GunFx() : null;
+    if (!copies.length && !fx) return;
+    // (one compile for all of them; not in the scene, taken as in view as a whole, with what a vehicle shows only
+    // at times: a fighter's plumes, folded pop-up pods. A compile leaves out what is hidden)
+    const group = new THREE.Group();
+    for (const v of copies) {
+      v.root.traverse((o) => (o.visible = true));
+      group.add(v.root);
+    }
+    if (fx) group.add(fx.group);
+    // (the copies are freed once the compile has settled, never before: `retire`)
+    const settled = compile(group)
+      .catch(() => undefined)
+      .then(() => {
+        for (const v of copies) v.dispose();
+        // (kept hidden in the scene until a race with a gun shows it; one made meanwhile by `setUpGuns` stays)
+        if (fx && !this.gunFx) {
+          fx.group.visible = false;
+          this.gunFx = fx;
+          this.root.add(fx.group);
+        } else if (fx) fx.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+      });
+    // (a compile that never answers costs the countdown its hitch, as before, not the race)
+    let late: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([settled, new Promise<void>((resolve) => (late = setTimeout(resolve, RACE_COMPILE_WAIT)))]);
+    clearTimeout(late);
   }
 
   /**
@@ -659,7 +722,8 @@ export class Game {
     });
     for (const o of empty) o.removeFromParent();
     // road, roadside and land in their places in the drawing order (`render/drawOrder.ts`)
-    orderScenery(this.scenery.group);
+    const placed = orderScenery(this.scenery.group);
+    if (!placed.road || !placed.land) console.warn(`drawing order: ${courseId} has ${placed.road} road and ${placed.land} land meshes in their places (their names, drawOrder.ts)`);
     // the shade beyond the shadow map, for the moon of this course and for the morning sun
     const shading = this.scenery.shadeScene;
     if (shading) {

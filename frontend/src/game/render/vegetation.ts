@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FOREST } from './drawOrder';
+import { DRAW_ORDER, FOREST } from './drawOrder';
 import type { FarShade } from './farShade';
 import { bakedShade } from './keyShadow';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -1067,7 +1067,8 @@ export class Forest {
         pre.frustumCulled = false;
         pre.userData.kin = this.kins[si];
         pre.name = `${sp.model.id}-impostors-first`;
-        pre.renderOrder = FIRST + 2.9;
+        // (before the road and the land it stands in front of; lit after the nearer levels: `drawOrder.ts`)
+        pre.renderOrder = DRAW_ORDER.impostorsFirst;
         this.group.add(pre, mesh);
         this.impostorMeshes.push({ mesh, count: n });
       });

@@ -287,6 +287,8 @@ class SurroundingsNode extends TempNode {
     const B: N = cross(N, T).toVar();
     const coat: N = rough.mul(rough);
     const col: N = vec3(0).toVar();
+    // (the brightest single lamp's streak, per channel)
+    const top: N = vec3(0).toVar();
     const lobe = (H: N, at: N, ab: N): N => {
       const ht: N = dot(H, T).div(at), hb: N = dot(H, B).div(ab), hn: N = dot(H, N);
       const q: N = ht.mul(ht).add(hb.mul(hb)).add(hn.mul(hn));
@@ -309,10 +311,16 @@ class SurroundingsNode extends TempNode {
       const x: N = light.mul(min(D.mul(facing).div(NdotV.mul(4)), 1e4)).mul(gain);
       // (up to this lamp's ceiling softly: c · (1 − e^(−x / c)))
       const c: N = cap.mul(min(reach.mul(reach).div(d2), 1)).max(1e-6);
-      col.addAssign(exp(x.div(c).negate()).oneMinus().mul(c));
+      const y: N = exp(x.div(c).negate()).oneMinus().mul(c).toVar();
+      col.addAssign(y);
+      top.assign(max(top, y));
     }
-    // (two lamps' streaks that cross stop at the one ceiling)
-    return min(col, cap);
+    // Where streaks cross, the brightest stays as it is and the others fill what is left up to `cap`, softly
+    // (head · (1 − e^(−rest / head))): the sum never passes `cap`, one lamp's streak is never changed, and two
+    // near ones that meet show no flat top (a hard `min(sum, cap)` per channel did, and turned an orange and a
+    // white streak's hue where they met, 12-16)
+    const head: N = cap.sub(top).max(1e-6);
+    return top.add(exp(col.sub(top).div(head).negate()).oneMinus().mul(head));
   }
 
   /** what is seen from the pixel in the direction `D` (world), blurred as a surface of roughness `rough` does */

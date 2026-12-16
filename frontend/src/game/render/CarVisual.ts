@@ -195,7 +195,10 @@ export class CarVisual {
       // (one lamp is half a pair)
       this.lampShare = sources.length === 1 ? SINGLE_LAMP : 1;
       // volumetric-ish beam cones
-      const beamMat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+      // (both faces in one pass: added light does not depend on the order, and three.js draws a see-through
+      // two-sided material in two passes, back then front, whose shaders a compile does not build: it builds the
+      // one-pass shader, so the first frame that showed the cones built two more, 12-16)
+      const beamMat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, forceSinglePass: true });
       beamMat.colorNode = beamColourNode();
       for (const hl of sources) {
         const cone = new THREE.Mesh(new THREE.ConeGeometry(3.2, 22, 24, 1, true), beamMat);

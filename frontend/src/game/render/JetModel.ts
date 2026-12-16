@@ -175,7 +175,8 @@ function flameColourNode(): N {
 }
 
 function flameMaterial() {
-  const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+  // (one pass for both faces, as the beam cones: `CarVisual`)
+  const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, forceSinglePass: true });
   material.colorNode = flameColourNode();
   return material;
 }

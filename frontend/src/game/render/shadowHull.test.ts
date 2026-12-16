@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { addShadowHulls, CAR_MOVED, CASTER_LAYER, namedModel, throwsShadow } from './shadowHull';
+import { addShadowHulls, CAR_MOVED, CASTER_LAYER, namedModel, throwsShadow, weld } from './shadowHull';
 import { markChanged } from '../fx/SpritePool';
 
 const mat = (name: string, extra: THREE.MeshStandardMaterialParameters = {}) => Object.assign(new THREE.MeshStandardMaterial(extra), { name });
@@ -105,6 +105,24 @@ describe('shadow hulls', () => {
     for (const side of [THREE.FrontSide, THREE.DoubleSide]) expect(shadowTriangles(clone, side)).toEqual(shadowTriangles(before, side));
     // a box over the vehicle stays the parts' own
     expect(new THREE.Box3().setFromObject(clone).equals(new THREE.Box3().setFromObject(before))).toBe(true);
+    // each corner kept once (a box's 24 vertices are its 8 corners)
+    const body = hulls.find((h) => h.parent!.name === 'body')!;
+    const pos = body.geometry.attributes.position;
+    const corners = new Set(Array.from({ length: pos.count }, (_, i) => `${pos.getX(i)},${pos.getY(i)},${pos.getZ(i)}`));
+    expect(corners.size).toBe(pos.count);
+    expect(pos.count).toBe(16);
+  });
+
+  it('weld only positions that are the same to the bit, and keep every triangle', () => {
+    const geo = new THREE.BufferGeometry();
+    // two triangles sharing an edge, given as six vertices; a seventh a hair off a shared one; -0 against 0
+    const p = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 1 + 1e-6, 1, 0, -0, 0, 0, 0, 0, 0]);
+    geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    geo.setIndex([0, 1, 2, 3, 5, 4, 6, 8, 7]);
+    const w = weld(geo);
+    expect(w.attributes.position.count).toBe(6);
+    const tri = (g: THREE.BufferGeometry) => Array.from(g.index!.array, (i) => Array.from(g.attributes.position.array.slice(3 * i, 3 * i + 3)).join(',')).join(' ');
+    expect(tri(w)).toBe(tri(geo));
   });
 
   it('take nothing from a part that throws no shadow, and are made once per model', () => {

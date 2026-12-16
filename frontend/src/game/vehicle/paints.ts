@@ -70,8 +70,8 @@ export const PAINT_FINISH: Partial<Record<CarId, Record<string, Finish | PaintFi
   hayate: { '#e8e6e1': 'solid', '#b3121c': 'solid', '#1b1d22': 'solid', '#2f6db5': 'metallic', '#e0b400': 'solid' },
   // GDB: Premium Silver Metallic, WR Blue Mica, Obsidian Black Pearl; the red and the olive not confirmed
   raijin: { '#d9dbde': 'metallic', '#1d4fa8': pearl('#6f8fe0'), '#0c0c0e': pearl('#3a4560'), '#8f1218': 'solid', '#5e6b3a': 'metallic' },
-  // FD3S (late): the model's yellow is a solid (no metal); Vintage Red, Pure White, Brilliant Black solids; Sparkle
-  // Green Metallic
+  // FD3S (late): the model's yellow is a solid (no metal), but which factory yellow it stands for is not confirmed
+  // (a マイカ would make it a pearl); Vintage Red, Pure White, Brilliant Black solids; Sparkle Green Metallic
   shiden: { '#f5c400': 'solid', '#c8102e': 'solid', '#f2f2f0': 'solid', '#121214': 'solid', '#3a7d44': 'metallic' },
   // JZA80: Super White II, Super Red, Black 202 solids; the blue not confirmed (Royal Sapphire Blue Pearl or a
   // metallic); the orange is no factory colour (not confirmed)
