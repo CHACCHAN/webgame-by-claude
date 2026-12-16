@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Fn, exp, float, min, mix, renderGroup, smoothstep, uniform } from 'three/tsl';
+import { Fn, exp, float, max, min, mix, renderGroup, smoothstep, step, uniform } from 'three/tsl';
 import type { Material } from 'three';
 import { wetness } from './weather';
 
@@ -21,13 +21,32 @@ const deg = (d: number) => Math.tan((d * Math.PI) / 180);
  *
  * Dipped (`dip` 0…1, `BeamLight.dip`: a vehicle dips while another is in its beam, `Game.updateBeams`; nobody
  * follows on main beam, and a car 7 m ahead in the hot spot was a white slab with a halo over a quarter of the
- * picture, the reviews of 12-16): the same pattern lowered by `dipDrop` and cut above `dipCut` to `dipAbove` of
- * itself, at `dipLevel` of the main beam's level (`CarVisual`). The cut is a level line: the kerb side's kink (by
- * the sign of `x`, +x = the vehicle's left) and whether a vehicle alone on the road drives dipped are the owner's
- * (`docs/QUALITY_PLAN.md` §6). The glow in the haze (`volumetricLights.ts`) is cut by the same function.
+ * picture, the reviews of 12-16; alone on the road it stays on main beam): the same pattern lowered by `dipDrop`
+ * and cut above `dipCut` to `dipAbove` of itself, at `dipLevel` of the main beam's level (`CarVisual`). The cut is
+ * a passing beam's (the owner's choice of 12-17, "路肩が上がる切れのかたちで"):
+ *  - level on the side of the oncoming traffic (UN R112 §6.2.1–6.2.2.1: a straight horizontal part, aimed 1 % =
+ *    0.57° under the horizontal; FMVSS 108 S10.18.9.1.1: a US lamp's cut-off on the left at 0.4° down). Here its
+ *    middle lies 0.4° over the axis, 0.53° under the horizontal from a car's lamps;
+ *  - from an elbow on the lamps' axis (R112 §6.2.2.2: within ±0.5° of V-V) it rises towards the kerb at 15°
+ *    (`kinkSlope`; UN R31 §8.2.1: the kerb side's cut-off under the line rising 15° from HV, or under 45° up to
+ *    0.57° above the horizontal and level from there), to `kinkTop` over the level part: about 1° above the
+ *    horizontal from a car's lamps, 5.6° to the side, under the glare zone III of R112 (its kerb-side edge 1.5°–2°
+ *    up from 1.5° out, as read from its table of corners) and the US lower beam's limits there (0.5U 1R–3R at most
+ *    2 700 cd, 1.5U at most 1 400 cd, against a hot spot of 15 000 and more). So the verge, its delineators and
+ *    the signs on the kerb side are lit further ahead than the oncoming lane, whose drivers' eyes (R112's B50L:
+ *    0.57° up, 3.43° to their side, at most 350 cd) stay over the cut;
+ *  - its hot spot lies a little towards the kerb (`dipAside`; R112's 75R, 50R are minima at 1.15°–1.72° to the
+ *    kerb side, 50L, 75L maxima at 3.43° to the other).
+ * Which side the kerb is follows the course's country, not the vehicle (`CourseInfo.keeps` → `kerb`, set by
+ * `Game.showWorld`; +x is the vehicle's left: Japan's passes drive on the left, the autobahn and Edwards on the
+ * right), and how much of it a vehicle's lamps have is its kind's (`KindTraits.kink`, per light: `BeamLight.kink`):
+ * a car's, a tank's and the cockroach's; not a motorcycle's (R113's symmetrical passing beam, made for two-wheelers
+ * that lean: a horizontal cut-off), a train's (railway lamps dim, they have no traffic side) or a fighter's taxi
+ * lamp (no road traffic rule: it dips level, as before). The glow in the haze (`volumetricLights.ts`), the lit
+ * particles (`fx/particleLight.ts`) and a wet road's images of the lamps (`wetRoad.ts`) take the same function.
  *
  * The numbers are uniforms, so that a probe can change them on a running game (`game.beam`; `meet` is read when a
- * vehicle is built).
+ * vehicle is built; `kink` 0 is v3.5.0's level cut, for a pair).
  */
 export const BEAM = {
   /** how far ahead of the lamps the hot spot's middle meets a level road (m): 0.9° under the horizontal from a car's lamps, 4.7° from a train's roof */
@@ -51,6 +70,19 @@ export const BEAM = {
   /** dipped: what is left above the cut-off (signs are still read in it), and the dipped lamps' level against the main beam's */
   dipAbove: 0.04,
   dipLevel: 0.5,
+  /**
+   * dipped: the side the kerb is on, which the course's country gives (`CourseInfo.keeps`, set by `Game.showWorld`):
+   * +1 = traffic keeps left, the kerb and the cut-off's rise on the vehicle's left (+x); −1 = keeps right
+   */
+  kerb: 1 as number,
+  /** dipped: how much of the kerb side's rise and the hot spot's shift there is (1; 0 = the level cut of v3.5.0, for a probe's pair) */
+  kink: 1,
+  /** dipped: the kerb side's cut-off rises from the elbow by this much per unit across (tan 15°: the passing beam's 15° line) */
+  kinkSlope: Math.tan((15 * Math.PI) / 180),
+  /** dipped: and ends this far over the level part (tangent: 1° above the horizontal from a car's lamps, 5.6° out to the side) */
+  kinkTop: deg(1.5),
+  /** dipped: the hot spot lies this far towards the kerb (tangent) */
+  dipAside: deg(1.5),
   /** what a rough ground throws back towards the lamps: a share of each material's own `userData.beamBack` (`beamBackNode`) */
   back: 1,
   /** how much of that is left on a wet ground: the film of water fills the grain (a wet road at night is dark in one's own lamps) */
@@ -66,41 +98,61 @@ export const BEAM = {
 };
 
 /**
- * The pattern in numbers (what the shader works out): `x`, `y` = tangents across and up from the axis; `dip` 0 = the
- * main beam … 1 = dipped (the lamps' level is not in it: `BEAM.dipLevel`).
+ * The pattern in numbers (what the shader works out): `x`, `y` = tangents across (+ = the vehicle's left) and up from
+ * the axis; `dip` 0 = the main beam … 1 = dipped (the lamps' level is not in it: `BEAM.dipLevel`); `kink`: how much of
+ * the kerb side's rise these lamps have (`KindTraits.kink`: 0 = a level cut, 1 = a passing beam's).
  */
-export function mainBeam(x: number, y: number, b = BEAM, dip = 0): number {
+export function mainBeam(x: number, y: number, b = BEAM, dip = 0, kink = 0): number {
+  // which way the kerb lies, times how much of its rise there is (0: a level cut)
+  const kerb = b.kerb * b.kink * kink;
+  const xs = x - kerb * b.dipAside * dip;
   const low = y + b.dipDrop * dip;
-  const hot = Math.exp(-((x / b.hotAcross) ** 2) - (low / b.hotHigh) ** 2);
+  const hot = Math.exp(-((xs / b.hotAcross) ** 2) - (low / b.hotHigh) ** 2);
   const top = 1 - THREE.MathUtils.smoothstep(low, b.floodTop[0], b.floodTop[1]);
-  const flood = b.flood * Math.exp(-((x / b.floodAcross) ** 2) + Math.min(low, 0) / b.floodDown) * top;
-  const cut = 1 - (1 - b.dipAbove) * THREE.MathUtils.smoothstep(y, b.dipCut[0], b.dipCut[1]) * dip;
+  const flood = b.flood * Math.exp(-((xs / b.floodAcross) ** 2) + Math.min(low, 0) / b.floodDown) * top;
+  const rise = Math.min(Math.max(kerb * x, 0) * b.kinkSlope, Math.abs(kerb) * b.kinkTop);
+  const cut = 1 - (1 - b.dipAbove) * THREE.MathUtils.smoothstep(y - rise, b.dipCut[0], b.dipCut[1]) * dip;
   return (hot + flood) * cut + b.stray;
 }
 
-const shape = new THREE.Vector4(), skirt = new THREE.Vector4(), dipped = new THREE.Vector4();
+const shape = new THREE.Vector4(), skirt = new THREE.Vector4(), dipped = new THREE.Vector4(), kinked = new THREE.Vector4();
 const uShape: N = uniform(shape).setGroup(renderGroup).onRenderUpdate(() => shape.set(1 / BEAM.hotAcross, 1 / BEAM.hotHigh, 1 / BEAM.floodAcross, 1 / BEAM.floodDown));
 const uSkirt: N = uniform(skirt).setGroup(renderGroup).onRenderUpdate(() => skirt.set(BEAM.flood, BEAM.floodTop[0], BEAM.floodTop[1], BEAM.stray));
 const uDip: N = uniform(dipped).setGroup(renderGroup).onRenderUpdate(() => dipped.set(BEAM.dipDrop, BEAM.dipCut[0], BEAM.dipCut[1], 1 - BEAM.dipAbove));
+/** the kerb's side (× `kink`), the rise's slope and top, the hot spot's shift: ONE uniform for every light, whatever the course */
+const uKink: N = uniform(kinked).setGroup(renderGroup).onRenderUpdate(() => kinked.set(BEAM.kerb * BEAM.kink, BEAM.kinkSlope, BEAM.kinkTop, BEAM.dipAside));
 
 /**
- * The same in a shader: one function for every light that is a vehicle's (`BeamLightNode`, the haze's cones).
- * `across`, `up`, `along`: the direction from the lamps in their frame, not normalised (only the ratios count);
- * `dip`: 0 = the main beam … 1 = dipped.
+ * The same in a shader: one function for every light that is a vehicle's (`BeamLightNode`, the haze's cones, the lit
+ * particles, a wet road's images). `across`, `up`, `along`: the direction from the lamps in their frame (`across` =
+ * the vehicle's left), not normalised (only the ratios count); `dip`: 0 = the main beam … 1 = dipped; `kink`: the
+ * lamps' share of the kerb side's rise (`KindTraits.kink`).
  */
-export const mainBeamNode: (across: N, up: N, along: N, dip: N) => N = Fn(([across, up, along, dip]: N[]) => {
+export const mainBeamNode: (across: N, up: N, along: N, dip: N, kink: N) => N = Fn(([across, up, along, dip, kink]: N[]) => {
   // (behind the lamps there is no tangent: the cone has ended long before)
   const inv: N = float(1).div(along.max(0.05));
   const x: N = across.mul(inv), y: N = up.mul(inv);
+  const kerb: N = uKink.x.mul(kink);
+  const xs: N = x.sub(kerb.mul(uKink.w).mul(dip));
   const low: N = y.add(uDip.x.mul(dip));
-  const hx: N = x.mul(uShape.x), hy: N = low.mul(uShape.y), fx: N = x.mul(uShape.z);
+  const hx: N = xs.mul(uShape.x), hy: N = low.mul(uShape.y), fx: N = xs.mul(uShape.z);
   const hot: N = exp(hx.mul(hx).add(hy.mul(hy)).negate());
   const top: N = smoothstep(uSkirt.y, uSkirt.z, low).oneMinus();
   const flood: N = exp(min(low, 0).mul(uShape.w).sub(fx.mul(fx))).mul(top).mul(uSkirt.x);
-  const cut: N = smoothstep(uDip.y, uDip.z, y).mul(uDip.w).mul(dip).oneMinus();
+  const rise: N = min(max(kerb.mul(x), 0).mul(uKink.y), kerb.abs().mul(uKink.z));
+  const cut: N = smoothstep(uDip.y, uDip.z, y.sub(rise)).mul(uDip.w).mul(dip).oneMinus();
   return hot.add(flood).mul(cut).add(uSkirt.w);
 }) as N;
 
+/**
+ * A light's dip and kink as one number, where a light's row has one slot for both (the haze's cones, a wet road's
+ * images): `kink` is a kind's, 0 or 1 (`KindTraits.kink`), `dip` 0…1. `dipKinkNode` takes them apart in the shader.
+ */
+export const packDip = (dip: number, kink: number) => dip + (kink > 0.5 ? 2 : 0);
+export const dipKinkNode = (packed: N): { dip: N; kink: N } => {
+  const kink: N = step(1.5, packed);
+  return { dip: packed.sub(kink.mul(2)), kink };
+};
 
 /**
  * `userData.beamBack` of the grounds (see `beamBackNode`): the share of square-on light a surface returns towards

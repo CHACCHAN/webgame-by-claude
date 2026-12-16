@@ -118,6 +118,8 @@ export class CarVisual implements ShadeBody {
   private readonly lampColor = new THREE.Color(HEADLIGHT.color);
   private lampNear = NEAR_FIELD;
   private lampShare = 1;
+  /** whether the dipped cut-off rises towards the kerb: the kind's (`KindTraits.kink`) */
+  private readonly lampKink: number;
   /** dipped (`Game.updateBeams` says when): asked for, and how far the lamps have followed (0 = main beam … 1) */
   private dipAsked = false;
   private dipped = 0;
@@ -164,6 +166,7 @@ export class CarVisual implements ShadeBody {
     this.spec = spec;
     this.color = opts.bodyColor;
     this.rideHeight = opts.rideHeight;
+    this.lampKink = traitsOf(spec).kink;
     this.rig = buildCar(spec, { bodyColor: opts.bodyColor });
     this.root = new THREE.Group();
     this.root.add(this.rig.root);
@@ -308,6 +311,7 @@ export class CarVisual implements ShadeBody {
       out.penumbra = HEADLIGHT.haze.penumbra;
       out.pattern = 1;
       out.dip = this.dipped;
+      out.kink = this.lampKink;
       out.near = this.lampNear;
     }
     return n;
@@ -343,6 +347,7 @@ export class CarVisual implements ShadeBody {
     lamps.bodyUp.setFromMatrixColumn(this.lampParent.matrixWorld, 1).normalize();
     lamps.near = this.lampNear;
     lamps.dip = this.dipped;
+    lamps.kink = this.lampKink;
     lamps.own?.set(this.shadeSlot, this.shadeSlots);
     return intensity;
   }

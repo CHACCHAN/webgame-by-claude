@@ -68,22 +68,23 @@ describe('the light rig', () => {
         lamps.bodyUp.set(0.6, 0.8, 0);
         lamps.near = 4.9;
         lamps.dip = 0.5;
+        lamps.kink = 1;
         return HEADLIGHT.intensity;
       },
     };
     rig.beams([halogen, car(2)]);
     expect(s[0].color.getHexString()).toBe('ffd2a0');
     expect(s[0].bodyUp.toArray()).toEqual([0.6, 0.8, 0]);
-    expect([s[0].near, s[0].pattern, s[0].dip, s[0].decay, s[0].coat.gain, s[0].shadow.focus]).toEqual([4.9, 1, 0.5, 2, HEADLIGHT.coat, HEADLIGHT.shadow]);
+    expect([s[0].near, s[0].pattern, s[0].dip, s[0].kink, s[0].decay, s[0].coat.gain, s[0].shadow.focus]).toEqual([4.9, 1, 0.5, 1, 2, HEADLIGHT.coat, HEADLIGHT.shadow]);
     // (a source that says nothing of its lamps: the common colour, a level body, a point)
     expect(s[1].color.getHexString()).toBe(new THREE.Color(HEADLIGHT.color).getHexString());
-    expect([s[1].bodyUp.y, s[1].near, s[1].pattern, s[1].dip]).toEqual([1, 0, 1, 0]);
+    expect([s[1].bodyUp.y, s[1].near, s[1].pattern, s[1].dip, s[1].kink]).toEqual([1, 0, 1, 0, 0]);
     // the garage takes the first spot: three.js' own cone and fall-off, the coat's highlight as it was
     rig.showroomOn = true;
     rig.showroom.intensity = 70;
     rig.beams([halogen]);
-    expect([s[0].pattern, s[0].dip, s[0].near, s[0].coat.gain, s[0].shadow.focus]).toEqual([0, 0, 0, 0.6, 1]);
-    expect([s[1].pattern, s[1].dip, s[1].near]).toEqual([1, 0.5, 4.9]);
+    expect([s[0].pattern, s[0].dip, s[0].kink, s[0].near, s[0].coat.gain, s[0].shadow.focus]).toEqual([0, 0, 0, 0, 0.6, 1]);
+    expect([s[1].pattern, s[1].dip, s[1].kink, s[1].near]).toEqual([1, 0.5, 1, 4.9]);
   });
 });
 

@@ -848,6 +848,8 @@ export class Game {
   /** The course in `this.track` … `this.env` goes into the scene, under the time of day that is set. */
   private showWorld() {
     this.root.add(this.scenery.group, this.env.group);
+    // the dipped beams' cut-off rises towards the kerb of the course's country (one uniform: no shader changes)
+    BEAM.kerb = this.course.keeps === 'right' ? -1 : 1;
     this.rain.setCovers(this.scenery.covers);
     this.lights.lamps.show(this.scenery.lamps);
     if (this.vending) this.lights.vending.position.copy(this.vending);

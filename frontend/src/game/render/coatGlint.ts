@@ -41,6 +41,8 @@ export class BeamLight extends THREE.SpotLight {
   pattern = 0;
   /** how far the beam is dipped: 0 = main beam … 1 = dipped (`beamPattern.ts`; the level is the vehicle's: its intensity) */
   dip = 0;
+  /** how much of the kerb side's rise the dipped cut-off has: the vehicle's kind's (`KindTraits.kink`; the side is the course's, `BEAM.kerb`) */
+  kink = 0;
   /** the vehicle's up (world, unit): the pattern pitches and rolls with the body, not with the world */
   readonly bodyUp = new THREE.Vector3(0, 1, 0);
   /**
@@ -144,7 +146,7 @@ function beamEye(light: BeamLight) {
     else self.value.set(0, 0, 0);
   });
 }
-const beams = new WeakMap<object, { pattern: N; dip: N; near: N; across: N; up: N; own: N; eye: N }>();
+const beams = new WeakMap<object, { pattern: N; dip: N; kink: N; near: N; across: N; up: N; own: N; eye: N }>();
 
 class BeamLightNode extends SpotLightNode {
   static get type() {
@@ -157,7 +159,7 @@ class BeamLightNode extends SpotLightNode {
   private retro: { kind: RetroKind; light: N } | null = null;
   /**
    * three.js' spot light (cone × fall-off with the distance), and inside the cone the headlamps' distribution
-   * (`mainBeamNode`) by as much as the light says (`BeamLight.pattern`, `dip`): per light only uniforms. A rough
+   * (`mainBeamNode`) by as much as the light says (`BeamLight.pattern`, `dip`, `kink`): per light only uniforms. A rough
    * ground (`beamBackOf`: `userData.beamBack` or a share per pixel, set before the shader is built) gets what its
    * grain throws back towards the lamps as matt light (`setup`).
    */
@@ -168,7 +170,7 @@ class BeamLightNode extends SpotLightNode {
     if (!u) {
       const value = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
       const own: N = (uniform(new THREE.Vector2()) as N).setGroup(renderGroup).onRenderUpdate((_: unknown, self: { value: THREE.Vector2 }) => self.value.copy(light.own));
-      beams.set(light, (u = { pattern: value(() => light.pattern), dip: value(() => light.dip), near: value(() => light.near), across: beamAxis(light, 'across'), up: beamAxis(light, 'up'), own, eye: beamEye(light) }));
+      beams.set(light, (u = { pattern: value(() => light.pattern), dip: value(() => light.dip), kink: value(() => light.kink), near: value(() => light.near), across: beamAxis(light, 'across'), up: beamAxis(light, 'up'), own, eye: beamEye(light) }));
     }
     const toLight: N = self.getLightVector(builder);
     const lightDirection: N = toLight.normalize();
@@ -176,7 +178,7 @@ class BeamLightNode extends SpotLightNode {
     const axis: N = lightTargetDirection(light);
     const along: N = lightDirection.dot(axis);
     const cone: N = self.getSpotAttenuation(builder, along);
-    const beam: N = mix(float(1), mainBeamNode(lightDirection.dot(u.across).negate(), lightDirection.dot(u.up).negate(), along, u.dip), u.pattern);
+    const beam: N = mix(float(1), mainBeamNode(lightDirection.dot(u.across).negate(), lightDirection.dot(u.up).negate(), along, u.dip, u.kink), u.pattern);
     // three.js' fall-off and cut-off (`getDistanceAttenuation`), with the lamps' own size in it
     const d: N = toLight.length();
     const fall: N = d.pow(self.decayExponentNode).add(u.near.mul(u.near)).max(0.01).reciprocal();
