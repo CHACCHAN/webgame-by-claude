@@ -4,7 +4,7 @@ import type { TerrainData } from '../track/terrain';
 import { SHOULDER, type classifySides } from '../track/roadGeometry';
 import { clamp, lerp, smoothstep } from '../util/math';
 import { roadsidePart, type RoadsideId, type RoadsidePart } from './roadsideModels';
-import { concreteMaterial, metalMaterial, netMaterial, reflectorMaterial, METAL } from './structureMaterials';
+import { concreteMaterial, lensMaterial, metalMaterial, netMaterial, METAL } from './structureMaterials';
 
 /**
  * What is built along the mountain road, for the layered look (quality medium and up; the low setting keeps
@@ -42,11 +42,30 @@ export class Shape {
   readonly idx: number[] = [];
   private readonly tint: number[] | null;
   private readonly pbr: number[] | null;
+  /** a lens' middle and size per vertex (`lensMaterial`) */
+  private readonly lensAt: number[] | null;
+  private readonly lensSize: number[] | null;
   private paint: readonly number[] = METAL.galvanised;
+  private readonly lensNow = [0, 0, 0, 0.1, 0.1];
+  private lensAxis: THREE.Vector3 | null = null;
 
-  constructor(kind: 'plain' | 'metal' | 'tint' = 'plain') {
+  constructor(kind: 'plain' | 'metal' | 'tint' | 'lens' = 'plain') {
     this.tint = kind === 'plain' ? null : [];
     this.pbr = kind === 'metal' ? [] : null;
+    this.lensAt = kind === 'lens' ? [] : null;
+    this.lensSize = kind === 'lens' ? [] : null;
+  }
+
+  /**
+   * The lens the next vertices belong to: its middle and its width and height (m), and the way its faces look
+   * (either way along `axis`): their normals are set to it, because a lens returns light by the cube corners behind
+   * its flat face, not by the rounding of a model's rim (the delineator's lens is a dome whose normals stand 50° off
+   * the road: its return to a car ahead of it was a tenth).
+   */
+  lens(at: THREE.Vector3, w: number, h: number, axis: THREE.Vector3 | null = null) {
+    this.lensNow.splice(0, 5, at.x, at.y, at.z, w, h);
+    this.lensAxis = axis ? (this.lensAxis ?? new THREE.Vector3()).copy(axis).normalize() : null;
+    return this;
   }
 
   /** what the next vertices are made of: a name of `METAL`, or a colour */
@@ -61,10 +80,17 @@ export class Shape {
 
   vertex(p: THREE.Vector3, n: THREE.Vector3, u = 0, v = 0) {
     this.pos.push(p.x, p.y, p.z);
-    this.nor.push(n.x, n.y, n.z);
+    const axis = this.lensAt ? this.lensAxis : null;
+    if (axis) {
+      const k = Math.sign(n.dot(axis)) || 1;
+      this.nor.push(axis.x * k, axis.y * k, axis.z * k);
+    } else this.nor.push(n.x, n.y, n.z);
     this.uv.push(u, v);
     this.tint?.push(this.paint[0], this.paint[1], this.paint[2]);
     this.pbr?.push(this.paint[3], this.paint[4]);
+    const l = this.lensNow;
+    this.lensAt?.push(l[0], l[1], l[2]);
+    this.lensSize?.push(l[3], l[4]);
     return this.count - 1;
   }
 
@@ -95,6 +121,8 @@ export class Shape {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     if (this.tint) g.setAttribute('tint', new THREE.Float32BufferAttribute(this.tint, 3));
     if (this.pbr) g.setAttribute('pbr', new THREE.Float32BufferAttribute(this.pbr, 2));
+    if (this.lensAt) g.setAttribute('lensAt', new THREE.Float32BufferAttribute(this.lensAt, 3));
+    if (this.lensSize) g.setAttribute('lensSize', new THREE.Float32BufferAttribute(this.lensSize, 2));
     g.setIndex(this.idx);
     return g;
   }
@@ -161,7 +189,7 @@ export class Roadside {
   readonly block = new Shape();
   readonly shotcrete = new Shape();
   readonly net = new Shape();
-  readonly reflector = new Shape('tint');
+  readonly reflector = new Shape('lens');
   /** steel of the structures (bridge railings): one mesh for the course */
   readonly steelwork = new Shape('metal');
   private readonly ground = new GroundShape();
@@ -323,6 +351,7 @@ export class Roadside {
   // ------------------------------------------------------------------ meshes
   finish(group: THREE.Group) {
     const { shadows, detail } = this.opts;
+    // (nothing here glows by itself any more: the delineators' lenses return the headlights, `lensMaterial`)
     const nightEmissive: THREE.MeshStandardMaterial[] = [];
     const add = (shape: { geometry(): THREE.BufferGeometry | null }, mat: THREE.Material, name: string, cast = false) => {
       const geo = shape.geometry();
@@ -340,8 +369,7 @@ export class Roadside {
     add(this.shotcrete, concreteMaterial('shotcrete'), 'roadside-shotcrete');
     add(this.ground, this.opts.ground, 'roadside-verge');
     add(this.net, netMaterial(), 'roadside-net');
-    const refl = reflectorMaterial();
-    if (add(this.reflector, refl, 'roadside-reflector')) nightEmissive.push(refl as unknown as THREE.MeshStandardMaterial);
+    add(this.reflector, lensMaterial(), 'roadside-reflector');
     const metal = metalMaterial();
     add(this.steelwork, metal, 'roadside-steelwork', true);
     const lods: { near: THREE.Mesh | null; far: THREE.Mesh | null; centre: THREE.Vector3; radius: number }[] = [];
@@ -395,8 +423,12 @@ export function layRoadside(rs: Roadside, sides: Sides) {
     return rs.steel(s).near;
   };
 
+  // 視線誘導標: a 10 cm lens on each face, white on the road's left, orange on its right (the centre line's side)
   const delineator = (s: number, side: number, out: number) => {
     const tint = side > 0 ? AMBER : WHITE;
+    // (the model's lenses are 0.985 m above its foot, on its axis)
+    const h = rs.track.headingAt(s);
+    rs.reflector.lens(rs.at(s, side, out, 0.985, t), 0.1, 0.1, r.set(Math.sin(h), 0, Math.cos(h)));
     if (parts.delineator) rs.bake(parts.delineator, steelSink(s, tint), s, side, 1, out);
     else {
       // no model: the lens alone

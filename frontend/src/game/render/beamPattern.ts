@@ -58,6 +58,11 @@ export const BEAM = {
   /** the painted lines' own share (glass beads in the paint: `GROUND_BACK`'s header), and what is left of it under a film of water */
   line: 1,
   lineWet: 0.6,
+  /**
+   * An airfield's paint (`airbasePavement.ts`): runway numbers, bars and edge lines a metre and more across, white
+   * of 0.75. With the concrete's share (0.7) a threshold bar in the hot spot burnt out. Its own, like the lines'.
+   */
+  paint: 0.3,
 };
 
 /**
@@ -112,11 +117,14 @@ export const GROUND_BACK = { asphalt: 0.7, verge: 0.85, desert: 0.5 };
 
 const back = new THREE.Vector4();
 const uBack: N = uniform(back).setGroup(renderGroup).onRenderUpdate(() => back.set(BEAM.back, BEAM.backWet, BEAM.line, BEAM.lineWet));
+const uPaint: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => BEAM.paint);
 
 /** a ground's share as the weather leaves it: less under a film of water */
 export const groundBack = (share: number): N => float(share).mul(uBack.x).mul(mix(float(1), uBack.y, wetness));
 /** the painted lines' share (one node for every road) */
 export const lineBack: N = uBack.x.mul(uBack.z).mul(mix(float(1), uBack.w, wetness));
+/** an airfield's paint's share: a ground's, at `BEAM.paint` */
+export const paintBack: N = uPaint.mul(uBack.x).mul(mix(float(1), uBack.y, wetness));
 
 const perPixel = new WeakMap<Material, N>();
 /**

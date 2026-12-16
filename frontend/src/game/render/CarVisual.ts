@@ -23,10 +23,13 @@ const SINGLE_LAMP = 0.55;
  * car's pair (where the two hot spots have run into one) and 2 m for a single lens; with that, whatever stood in
  * the hot spot within 20 m (the rail at a hairpin, a wall, the car ahead) got four times a street lamp's pool and
  * was a white slab with a halo, as it is in a photograph on main beam. The picture has one exposure, set for the
- * street lamps: the near field is held down instead (the reviews of 12-16; at 12 m the road has 40 % of the
- * optics' light at 10 m, 70 % at 20 m, 90 % at 40 m, which also takes the blob off the road before the nose).
+ * street lamps: the near field is held down instead (the reviews of 12-16, which also takes the blob off the road
+ * before the nose). 12 m still left the galvanised rail a hairpin puts 6 m before the nose burnt out under the street
+ * lamps' light (tenrou / kirifuri night 02-hairpin: 290 / 150 px at 250 of 255 and more, v3.4.1 had 69 / 58); at
+ * 15 m it is 44 / 30, and the road has 38 % of the optics' light at 10 m, 68 % at 20 m, 89 % at 40 m (12 m: 51 %,
+ * 78 %, 93 %).
  */
-const NEAR_FIELD = 12;
+const NEAR_FIELD = 15;
 /** how fast the lamps go from main beam to dipped and back (1/s: most of the way in 0.3 s) */
 const DIP_RATE = 8;
 /**

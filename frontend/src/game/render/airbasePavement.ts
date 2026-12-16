@@ -5,7 +5,7 @@ import type { Slab } from '../track/courseDesign';
 import type { Track } from '../track/Track';
 import { hash2, vnoise, type Float, type Vec2, type Vec3, type Vec4 } from './tslNoise';
 import { wetness } from './weather';
-import { GROUND_BACK } from './beamPattern';
+import { GROUND_BACK, beamBackPerPixel, groundBack, paintBack } from './beamPattern';
 
 /**
  * The pavements of an airfield in one material and one mesh: the taxiways (asphalt, a strip along the course), the
@@ -122,7 +122,6 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture): Mesh
   mat.polygonOffsetFactor = -2;
   mat.polygonOffsetUnits = -4;
   mat.userData.lampBeam = 1;
-  mat.userData.beamBack = GROUND_BACK.asphalt;
   const pv = attribute('pv', 'vec4') as unknown as Vec4;
   const lat = pv.x as Float, along = pv.y as Float, kind = pv.z as Float, half = pv.w as Float;
   const at = (positionWorld as unknown as Vec3).xz as unknown as Vec2;
@@ -242,6 +241,9 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture): Mesh
   col = V3(mix(col, col.mul(0.75), puddle));
   mat.colorNode = vec4(col, 1);
   mat.roughnessNode = clamp(mix(mix(rough, rough.mul(0.35), wet), float(0.04), puddle), 0.04, 1);
+  // what comes back towards a vehicle's own lamps (`beamPattern.ts`): the slabs' grain, the paint's own share
+  // (`BEAM.paint`), nothing from standing water
+  beamBackPerPixel(mat, mix(groundBack(GROUND_BACK.asphalt), paintBack, paint).mul(float(1).sub(puddle)));
   return mat;
 }
 

@@ -45,7 +45,7 @@ describe("the headlights' distribution", () => {
   it("lights the road 15–25 m ahead as a street lamp's pool does, and falls with the square of the distance", () => {
     // what the road returns towards a camera near the lamps: the light square to the beam × (its cosine + the grain's
     // share), from a car's lamps (`near`: `CarVisual`'s NEAR_FIELD)
-    const road = (d: number, h = 0.65, near = 12) => {
+    const road = (d: number, h = 0.65, near = 15) => {
       const y = (h / BEAM.meet - h / d) / (1 + (h / BEAM.meet) * (h / d));
       const e = (HEADLIGHT.intensity * mainBeam(0, y)) / (d * d + near * near);
       const cos = h / Math.hypot(h, d);

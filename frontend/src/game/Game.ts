@@ -25,6 +25,7 @@ import { LAMP_BEAM, LAMP_CANDELA } from './render/lampField';
 import { registerLampField } from './render/lampFieldNode';
 import { HEADLIGHT, LightRig } from './render/LightRig';
 import { BEAM } from './render/beamPattern';
+import { RETRO, RETRO_DAY } from './render/retroreflect';
 import { lampStreak, lampsAround, mirrorLamps, showSurroundings } from './render/carSurface';
 import { VEHICLE_SHADE, shadeBodies, type ShadeBody } from './render/vehicleShade';
 import { registerRigLights } from './render/coatGlint';
@@ -268,6 +269,8 @@ export class Game {
   readonly haze = volume;
   /** the vehicles' shade on the ground (`render/vehicleShade.ts`: under the lamps, in others' headlights, from the sky): live, for a probe */
   readonly vehicleShade = VEHICLE_SHADE;
+  /** what sign sheeting and delineator lenses send back to a vehicle's lamps (`render/retroreflect.ts`): live, for a probe */
+  readonly retro = RETRO;
   /** whether the sun's / moon's shadow map is read (`render/keyShadow.ts`; the time of day sets it): live, for a probe */
   readonly keyShadow = keyShadow;
   /**
@@ -803,6 +806,9 @@ export class Game {
     keyMap.autoUpdate = clear > 0;
     volume.density = this.env.preset.haze;
     const lamps = this.env.preset.lampsOn;
+    // by day the vehicles' lamps are running lights (`setHeadlights` below 0.75): a reflector's return in them is
+    // a few per cent of its daylit face, not the night's
+    RETRO.level = lamps > 0.5 ? 1 : RETRO_DAY;
     this.lights.lamps.beam = LAMP_BEAM * lamps;
     for (const m of this.scenery.nightEmissive) {
       m.userData.baseIntensity ??= m.emissiveIntensity;
@@ -2275,6 +2281,8 @@ export class Game {
     if (!sighted) this.chase.leaveSight();
 
     // ---- camera
+    // (the race camera stands for the driver: retroreflectors show what they return to the driver's eye)
+    this.lights.driverView = null;
     if (this.phase === 'attract' && this.attractCar) this.cinematicCamera(dt, this.attractCar.visual.root, this.attractCar.proj.s);
     else if (this.phase === 'replay' && this.replay) this.updateReplay(dt);
     else if (this.phase === 'garage' && (this.garageCar || this.lobby)) this.garageCamera(dt);
@@ -2282,6 +2290,7 @@ export class Game {
     else if (this.player) {
       const sim = this.player.sim;
       const v = this.player.visual.root;
+      this.lights.driverView = this.player.visual;
       this.chase.update(dt, {
         position: v.position,
         quaternion: v.quaternion,
@@ -2298,6 +2307,7 @@ export class Game {
     // chain above it cut the race camera off, and the car drove away from a camera left at the garage)
     if (this.phase !== 'garage') clearing.value.z = -10;
     if (this.spy) {
+      this.lights.driverView = null;
       this.camera.position.copy(this.spy.from);
       this.camera.lookAt(this.spy.at);
     }

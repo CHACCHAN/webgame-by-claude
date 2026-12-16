@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { DirectionalLightNode, PhysicalLightingModel, SpotLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
-import { BRDF_GGX, BRDF_Lambert, clearcoatNormalView, clearcoatRoughness, diffuseContribution, float, lightPosition, lightTargetDirection, max, mix, normalView, positionViewDirection, positionWorld, renderGroup, uniform, vec3 } from 'three/tsl';
+import { BRDF_GGX, BRDF_Lambert, clearcoatNormalView, clearcoatRoughness, diffuseContribution, float, lightPosition, lightTargetDirection, max, mix, normalView, positionView, positionViewDirection, positionWorld, renderGroup, uniform, vec3 } from 'three/tsl';
 import { beamBackNode, beamBackOf, mainBeamNode } from './beamPattern';
+import { retroCap, retroFactor, retroOf, type RetroKind } from './retroreflect';
 import { beamShade, takesVehicleShade } from './vehicleShade';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -53,6 +54,14 @@ export class BeamLight extends THREE.SpotLight {
    * one. Only a spot without a shadow map does that (the map has the vehicles already).
    */
   readonly own = new THREE.Vector2(-1, 0);
+  /**
+   * Who sees what retroreflectors send back of this light (`retroreflect.ts`): 0 = the camera, 1 = the vehicle's
+   * driver, whose eye is `eye` (world). The chase camera stands for the driver of the vehicle it follows: from where
+   * it hangs, 3–5° off the lamps, a delineator returns next to nothing, to the driver it is the brightest thing on
+   * the road.
+   */
+  fromEye = 0;
+  readonly eye = new THREE.Vector3();
 }
 
 interface Direct {
@@ -112,7 +121,14 @@ function beamAxis(light: BeamLight, which: 'across' | 'up') {
     self.value.copy(_a).transformDirection(camera.matrixWorldInverse);
   });
 }
-const beams = new WeakMap<object, { pattern: N; dip: N; near: N; across: N; up: N; own: N }>();
+/** where a retroreflector's return is seen from, in view space: the driver's eye, or the camera (the origin) */
+function beamEye(light: BeamLight) {
+  return (uniform(new THREE.Vector3()) as N).setGroup(renderGroup).onRenderUpdate(({ camera }: { camera: THREE.Camera }, self: { value: THREE.Vector3 }) => {
+    if (light.fromEye > 0) self.value.copy(light.eye).applyMatrix4(camera.matrixWorldInverse);
+    else self.value.set(0, 0, 0);
+  });
+}
+const beams = new WeakMap<object, { pattern: N; dip: N; near: N; across: N; up: N; own: N; eye: N }>();
 
 class BeamLightNode extends SpotLightNode {
   static get type() {
@@ -121,6 +137,8 @@ class BeamLightNode extends SpotLightNode {
   private seen: Direct | null = null;
   /** the cosine a ground gets besides its own (`beamBackNode`), for the material being built; null = none */
   private back: N | null = null;
+  /** what a retroreflector sends back towards the eye (`retroreflect.ts`): its kind, and the light it is worked out from (unshadowed, × gain × lobe × entrance); null = none */
+  private retro: { kind: RetroKind; light: N } | null = null;
   /**
    * three.js' spot light (cone × fall-off with the distance), and inside the cone the headlamps' distribution
    * (`mainBeamNode`) by as much as the light says (`BeamLight.pattern`, `dip`): per light only uniforms. A rough
@@ -134,7 +152,7 @@ class BeamLightNode extends SpotLightNode {
     if (!u) {
       const value = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
       const own: N = (uniform(new THREE.Vector2()) as N).setGroup(renderGroup).onRenderUpdate((_: unknown, self: { value: THREE.Vector2 }) => self.value.copy(light.own));
-      beams.set(light, (u = { pattern: value(() => light.pattern), dip: value(() => light.dip), near: value(() => light.near), across: beamAxis(light, 'across'), up: beamAxis(light, 'up'), own }));
+      beams.set(light, (u = { pattern: value(() => light.pattern), dip: value(() => light.dip), near: value(() => light.near), across: beamAxis(light, 'across'), up: beamAxis(light, 'up'), own, eye: beamEye(light) }));
     }
     const toLight: N = self.getLightVector(builder);
     const lightDirection: N = toLight.normalize();
@@ -147,20 +165,39 @@ class BeamLightNode extends SpotLightNode {
     const d: N = toLight.length();
     const fall: N = d.pow(self.decayExponentNode).add(u.near.mul(u.near)).max(0.01).reciprocal();
     const window: N = self.cutoffDistanceNode.greaterThan(0).select(d.div(self.cutoffDistanceNode.max(1e-3)).pow4().oneMinus().clamp().pow2(), float(1));
-    let lightColor: N = self.colorNode.mul(cone).mul(beam).mul(fall).mul(window);
+    const reach: N = cone.mul(beam).mul(fall).mul(window);
+    let lightColor: N = self.colorNode.mul(reach);
     // a ground in the light of another vehicle's lamps: the vehicles between them throw their shadow (`vehicleShade.ts`)
     if (!light.castShadow && takesVehicleShade(builder.material)) lightColor = lightColor.mul(beamShade(positionWorld, lightPosition(light), u.own, cone.mul(window)));
     const share = beamBackOf(builder.material);
     this.back = share ? beamBackNode((normalView as N).dot(lightDirection), (positionViewDirection as N).dot(lightDirection), share.mul(u.pattern)) : null;
+    // sheeting and lenses send it back to the lamps (a vehicle's: not the garage's plain cone)
+    const retro = retroOf(builder.material);
+    this.retro = null;
+    if (retro) {
+      const toEye: N = (u.eye as N).sub(positionView).normalize();
+      const factor: N = retroFactor(retro.kind, lightDirection, toEye, normalView).mul(u.pattern);
+      // The light without its shadow: whatever stands between the lamps and a reflector stands between it and the
+      // eye beside them too, and a lens a few millimetres proud of its housing lies in that housing's shadow at the
+      // map's resolution.
+      const open: N = (self as unknown as { baseColorNode: N | null }).baseColorNode ?? self.colorNode;
+      this.retro = { kind: retro.kind, light: open.mul(reach).mul(retro.share ? factor.mul(retro.share) : factor) };
+    }
     return (this.seen = { lightColor, lightDirection }) as never;
   }
   override setup(builder: NodeBuilder) {
     this.back = null;
+    this.retro = null;
     softGlint(builder, this.light as unknown as BeamLight, () => super.setup(builder), () => this.seen);
     // the grain's return: matt light on top of what the surface's own cosine gave (the gloss lobe is not raised)
     const context = builder.context as unknown as { lightingModel: unknown; reflectedLight: { directDiffuse: N } };
-    if (this.back && this.seen && context.lightingModel instanceof PhysicalLightingModel)
-      context.reflectedLight.directDiffuse.addAssign(this.seen.lightColor.mul(this.back).mul((BRDF_Lambert as N)({ diffuseColor: diffuseContribution })));
+    if (!this.seen || !(context.lightingModel instanceof PhysicalLightingModel)) return undefined as never;
+    const matt: N = this.seen.lightColor.mul((BRDF_Lambert as N)({ diffuseColor: diffuseContribution }));
+    if (this.back) context.reflectedLight.directDiffuse.addAssign(matt.mul(this.back));
+    // a retroreflector's return: the light it is worked out from held under its cap, so that the black on a sign stays black
+    // (set by `setupDirect` inside `super.setup`: not null whatever the narrowing says)
+    const retro = this.retro as { kind: RetroKind; light: N } | null;
+    if (retro) context.reflectedLight.directDiffuse.addAssign(retroCap(retro.kind, retro.light).mul((BRDF_Lambert as N)({ diffuseColor: diffuseContribution })));
     return undefined as never;
   }
 }

@@ -5,6 +5,8 @@ import type { TerrainData } from '../track/terrain';
 import { SHOULDER, type classifySides } from '../track/roadGeometry';
 import { clamp, lerp, rng } from '../util/math';
 import type { CourseId } from '../track/courses';
+import { step, uv } from 'three/tsl';
+import { retroreflective } from './retroreflect';
 
 type Sides = ReturnType<typeof classifySides>;
 
@@ -155,28 +157,27 @@ function buildTougeSignAtlas(courseId: CourseId, track: Track, board?: { name: s
     }
   }
 
-  // yellow & black hazard stripes on the rock shed's piers (ゼブラ板)
+  // yellow & black hazard stripes on the rock shed's piers (ゼブラ板): retroreflective sheeting, not lit (its share
+  // of `signMat` in `buildTougeStructures`, `retroreflect.ts`; until 12-16 the emissive map gave it a glow of its own)
   {
     const [x, y, w, h] = RECTS.zebra;
-    for (const [ctx, isEm] of [[g, false], [eg, true]] as const) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(x, y, w, h);
-      ctx.clip();
-      ctx.fillStyle = isEm ? '#8a6b08' : '#f2c118';
-      ctx.fillRect(x, y, w, h);
-      ctx.fillStyle = '#141518';
-      for (let sx = -h; sx < w + h; sx += 64) {
-        ctx.beginPath();
-        ctx.moveTo(x + sx, y + h);
-        ctx.lineTo(x + sx + 32, y + h);
-        ctx.lineTo(x + sx + 32 + h, y);
-        ctx.lineTo(x + sx + h, y);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.restore();
+    g.save();
+    g.beginPath();
+    g.rect(x, y, w, h);
+    g.clip();
+    g.fillStyle = '#f2c118';
+    g.fillRect(x, y, w, h);
+    g.fillStyle = '#141518';
+    for (let sx = -h; sx < w + h; sx += 64) {
+      g.beginPath();
+      g.moveTo(x + sx, y + h);
+      g.lineTo(x + sx + 32, y + h);
+      g.lineTo(x + sx + 32 + h, y);
+      g.lineTo(x + sx + h, y);
+      g.closePath();
+      g.fill();
     }
+    g.restore();
   }
 
   // bridge post plates (親柱): the name in kanji on the left post, in kana on the right, written top to bottom
@@ -544,6 +545,11 @@ export function buildTougeStructures(
     metalness: 0.05,
   });
   for (const m of [solidMat, metalMat]) m.userData.lampBeam = 1;
+  // the hazard boards' part of the atlas is sheeting (the banners and the LED board glow, the plates are cast)
+  // (a texel's margin round the rect: the boards' own uv lie on its edges)
+  const [zx, zy, zw, zh] = RECTS.zebra.map((v, k) => (k < 2 ? v - 1 : v + 2) / 1024);
+  const at = uv();
+  retroreflective(signMat, 'sheet', step(zx, at.x).mul(step(at.x, zx + zw)).mul(step(1 - zy - zh, at.y)).mul(step(at.y, 1 - zy)));
   nightEmissive.push(coolMat, signMat);
 
   addMerged(solid, solidMat, 'touge-structures-solid', true);

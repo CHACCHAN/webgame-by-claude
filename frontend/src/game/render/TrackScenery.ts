@@ -28,6 +28,7 @@ import { cityWeight, COVER_SETS, loadedSpecies, plantCover, plantTrees, townWeig
 import { buildAutobahnScenery } from './autobahnScenery';
 import { GROUND_BACK } from './beamPattern';
 import { receiveVehicleShade, type ShadeBody } from './vehicleShade';
+import { retroreflective } from './retroreflect';
 import { buildAirbaseScenery } from './airbaseScenery';
 import { buildTougeStructures } from './tougeStructures';
 import { layBridges, layRoadside, layRocksheds, Roadside } from './roadside';
@@ -195,6 +196,9 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
   };
 }
 
+/** the plain delineators' lens colours (linear: the lens material's, `structureMaterials.ts` `lensMaterial`) */
+const LENS_ORANGE = new THREE.Color().setRGB(0.5, 0.21, 0.02), LENS_WHITE = new THREE.Color().setRGB(0.45, 0.45, 0.42);
+
 /** the low setting's roadside: ribbons for the rails, kerbs and walls, the rock sheds and bridges as plain slabs */
 function plainRoadside(
   track: Track,
@@ -221,7 +225,7 @@ function plainRoadside(
   const curbGeos: THREE.BufferGeometry[] = [];
   const wallGeos: THREE.BufferGeometry[] = [];
   const posts: THREE.Matrix4[] = [];
-  const reflectors: THREE.Matrix4[] = [];
+  const reflectors: { m: THREE.Matrix4; right: boolean }[] = [];
   const p = new THREE.Vector3();
   const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(1, 1, 1);
   const skipRanges = [...track.zoneRanges('rockshed')];
@@ -247,7 +251,7 @@ function plainRoadside(
           if (k % 20 === 0) {
             track.pointAt(k, lat - sideSign * 0.12, p);
             tmpM.compose(p.clone().setY(p.y + 0.95), tmpQ, tmpS);
-            reflectors.push(tmpM.clone());
+            reflectors.push({ m: tmpM.clone(), right: sideSign > 0 });
           }
         }
       } else {
@@ -280,10 +284,14 @@ function plainRoadside(
   posts.forEach((m, i) => postMesh.setMatrixAt(i, m));
   postMesh.castShadow = quality.shadows;
   group.add(postMesh);
-  const reflMat = new THREE.MeshStandardMaterial({ color: '#ff9a20', emissive: '#ff8a10', emissiveIntensity: 0.4, roughness: 0.3 });
-  nightEmissive.push(reflMat);
+  // the delineators' lenses on the rail: they return the headlights (`retroreflect.ts`), white on the road's left,
+  // orange on its right
+  const reflMat = retroreflective(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 }), 'lens');
   const reflMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 10).rotateX(Math.PI / 2), reflMat, reflectors.length);
-  reflectors.forEach((m, i) => reflMesh.setMatrixAt(i, m));
+  reflectors.forEach(({ m, right }, i) => {
+    reflMesh.setMatrixAt(i, m);
+    reflMesh.setColorAt(i, right ? LENS_ORANGE : LENS_WHITE);
+  });
   group.add(reflMesh);
 
   buildRockshed(track, sides, group, concreteMat, lamps, nightEmissive, covers);
@@ -761,12 +769,15 @@ function buildSigns(track: Track, terrain: TerrainData, sides: ReturnType<typeof
   nightEmissiveSigns.length = 0;
   vendingSpot.on = false;
   const postMat = new THREE.MeshStandardMaterial({ color: '#9aa0a6', metalness: 0.6, roughness: 0.4 });
+  // The faces are retroreflective sheeting (`retroreflect.ts`): they send a vehicle's headlights back to it, and
+  // nothing glows by itself (the chevrons had a fixed glow by day and night until 12-16, the others nothing).
+  const sheet = <M extends THREE.Material>(m: M) => retroreflective(m, 'sheet');
   const mats = {
-    chevronL: new THREE.MeshStandardMaterial({ map: makeSignTexture('chevronL'), roughness: 0.35, emissive: '#ffffff', emissiveIntensity: 0.06 }),
-    chevronR: new THREE.MeshStandardMaterial({ map: makeSignTexture('chevronR'), roughness: 0.35, emissive: '#ffffff', emissiveIntensity: 0.06 }),
-    bendL: cutout(new THREE.MeshStandardMaterial({ map: makeSignTexture('bendL'), roughness: 0.35, transparent: true, alphaTest: 0.5 })),
-    bendR: cutout(new THREE.MeshStandardMaterial({ map: makeSignTexture('bendR'), roughness: 0.35, transparent: true, alphaTest: 0.5 })),
-    speed: cutout(new THREE.MeshStandardMaterial({ map: makeSignTexture('speed40'), roughness: 0.35, transparent: true, alphaTest: 0.5 })),
+    chevronL: sheet(new THREE.MeshStandardMaterial({ map: makeSignTexture('chevronL'), roughness: 0.35 })),
+    chevronR: sheet(new THREE.MeshStandardMaterial({ map: makeSignTexture('chevronR'), roughness: 0.35 })),
+    bendL: sheet(cutout(new THREE.MeshStandardMaterial({ map: makeSignTexture('bendL'), roughness: 0.35, transparent: true, alphaTest: 0.5 }))),
+    bendR: sheet(cutout(new THREE.MeshStandardMaterial({ map: makeSignTexture('bendR'), roughness: 0.35, transparent: true, alphaTest: 0.5 }))),
+    speed: sheet(cutout(new THREE.MeshStandardMaterial({ map: makeSignTexture('speed40'), roughness: 0.35, transparent: true, alphaTest: 0.5 }))),
     kanban: new THREE.MeshStandardMaterial({ map: makeSignTexture('kanban', board && { ...board, ...(courseId && PASS_BOARD[courseId]), altitude: Math.round(track.pointAt(18).y) }), roughness: 0.5 }),
   };
   const p = new THREE.Vector3();
