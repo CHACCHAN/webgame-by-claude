@@ -45,9 +45,12 @@ const DAY_BEAM = 0.2;
  * tail lamp. Until 12-17 they were in the headlights' units (`HEADLIGHT.intensity`, about a twentieth of real
  * candela, held down so that one exposure holds the hot spot and the lamps' pools): 0.5 / 4 gave a puff 2 m behind
  * the bumper a fiftieth of a street lamp's light, and the spray behind a car on an unlit road was not seen at all,
- * not even red. Live for a probe: `game.tailLamp`.
+ * not even red. 10 / 80 (12-17, fix-1) then stood as dense red blobs behind the car at 120 km/h, braking as a red
+ * cloud over the lower third of the picture; 5 / 40 (the low end of ECE R7's position and stop lamps, the ratio
+ * kept) reads as a red mist that thickens under the brakes (strip at 10 / 5 / 3 and 80 / 40 / 25 on the same rain
+ * frames, Oboro s 1934 unlit and s 1086 under a lamp). Live for a probe: `game.tailLamp`.
  */
-export const TAIL_LAMP = { lit: 10, brake: 80 };
+export const TAIL_LAMP = { lit: 5, brake: 40 };
 /** headlight level from which pop-up lamps open and position lamps count as "on" (below: daytime) */
 const LIGHTS_ON = 0.75;
 /** pop-up pod: width, height, depth (m); hinge angle closed / open (rad, + = folded into the bonnet) */
