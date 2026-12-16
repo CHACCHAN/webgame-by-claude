@@ -38,14 +38,18 @@ const SHADOW_AHEAD = 0.55;
 const KEY_DISTANCE = 250;
 
 const _f = new THREE.Vector3();
-const _lamps: BeamLamps = { color: new THREE.Color(), bodyUp: new THREE.Vector3(0, 1, 0), near: 0, dip: 0 };
+/** a driver's eye against the lamps (m): above them and behind them (`BeamLight.eye`, `LightRig.driverView`) */
+const DRIVER_EYE = { up: 0.55, back: 2 };
+const _lamps: BeamLamps = { color: new THREE.Color(), bodyUp: new THREE.Vector3(0, 1, 0), near: 0, dip: 0, own: new THREE.Vector2(-1, 0) };
 
-/** what a vehicle says of its lamps besides where they are: the light's colour, the body's up (world, unit), `BeamLight.near`, `BeamLight.dip` */
+/** what a vehicle says of its lamps besides where they are: the light's colour, the body's up (world, unit), `BeamLight.near`, `BeamLight.dip`, `BeamLight.own` */
 export interface BeamLamps {
   color: THREE.Color;
   bodyUp: THREE.Vector3;
   near: number;
   dip: number;
+  /** (optional for a caller that does not care whose lamps these are) */
+  own?: THREE.Vector2;
 }
 
 /**
@@ -87,6 +91,11 @@ export class LightRig {
   private readonly spots: BeamLight[] = [];
   /** the first spot is the garage's light from above (set its values on `showroom`), not a car's headlights */
   showroomOn = false;
+  /**
+   * The vehicle the camera stands for (the race camera following it): what retroreflectors return of its lamps is
+   * shown as its driver sees it (`BeamLight.fromEye`). null: as the camera sees it (the title, the replay, a probe).
+   */
+  driverView: BeamSource | null = null;
   /** the shade beyond the shadow map, and of the land (the course's baked field: `Game.applyTimeOfDay` shows it) */
   readonly farShade = new FarShade(this.atlas);
   /** where the key light's shadow map lies: its middle, its two axes, half its side (the shader fades it out at the edge) */
@@ -165,6 +174,8 @@ export class LightRig {
       light.pattern = 0;
       light.dip = 0;
       light.near = 0;
+      light.own.set(-1, 0);
+      light.fromEye = 0;
       light.coat.gain = SHOWROOM_COAT;
       light.shadow.focus = 1;
     }
@@ -176,12 +187,17 @@ export class LightRig {
       _lamps.bodyUp.set(0, 1, 0);
       _lamps.near = 0;
       _lamps.dip = 0;
+      _lamps.own!.set(-1, 0);
       const intensity = src.headlight(spot.position, spot.target.position, _lamps);
       if (!(intensity > 0)) continue;
       spot.color.copy(_lamps.color);
       spot.bodyUp.copy(_lamps.bodyUp);
       spot.near = _lamps.near;
       spot.dip = _lamps.dip;
+      spot.own.copy(_lamps.own!);
+      spot.fromEye = src === this.driverView ? 1 : 0;
+      _f.subVectors(spot.target.position, spot.position).normalize();
+      spot.eye.copy(spot.position).addScaledVector(spot.bodyUp, DRIVER_EYE.up).addScaledVector(_f, -DRIVER_EYE.back);
       spot.pattern = 1;
       spot.coat.gain = HEADLIGHT.coat;
       spot.shadow.focus = HEADLIGHT.shadow;

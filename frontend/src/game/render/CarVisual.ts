@@ -3,13 +3,15 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { abs, clamp as clampNode, dot, normalView, positionViewDirection, pow, uniform, uv, vec3, vec4 } from 'three/tsl';
 import type { CarSpec } from '../vehicle/carSpecs';
 import { trainCars, trainNoseZ } from '../vehicle/trains';
-import { lampColorOf, traitsOf } from '../vehicle/kinds';
+import { kindOf, lampColorOf, traitsOf } from '../vehicle/kinds';
 import type { VehicleSim } from '../vehicle/VehicleSim';
 import { buildCar, paintFinish, type CarRig } from './CarModel';
 import { clamp, damp } from '../util/math';
 import { beamCones, type VolumeSpot } from './volumetricLights';
 import { HEADLIGHT, type BeamLamps } from './LightRig';
 import { BEAM } from './beamPattern';
+import { measureBox, measureCar, type ShadeBody, type ShadeBox } from './vehicleShade';
+import { ROACH_BODY } from './RoachModel';
 
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _aim = new THREE.Vector3(), _up = new THREE.Vector3();
 const AXIS_Y = new THREE.Vector3(0, 1, 0), AXIS_X = new THREE.Vector3(1, 0, 0);
@@ -22,10 +24,13 @@ const SINGLE_LAMP = 0.55;
  * car's pair (where the two hot spots have run into one) and 2 m for a single lens; with that, whatever stood in
  * the hot spot within 20 m (the rail at a hairpin, a wall, the car ahead) got four times a street lamp's pool and
  * was a white slab with a halo, as it is in a photograph on main beam. The picture has one exposure, set for the
- * street lamps: the near field is held down instead (the reviews of 12-16; at 12 m the road has 40 % of the
- * optics' light at 10 m, 70 % at 20 m, 90 % at 40 m, which also takes the blob off the road before the nose).
+ * street lamps: the near field is held down instead (the reviews of 12-16, which also takes the blob off the road
+ * before the nose). 12 m still left the galvanised rail a hairpin puts 6 m before the nose burnt out under the street
+ * lamps' light (tenrou / kirifuri night 02-hairpin: 290 / 150 px at 250 of 255 and more, v3.4.1 had 69 / 58); at
+ * 15 m it is 44 / 30, and the road has 38 % of the optics' light at 10 m, 68 % at 20 m, 89 % at 40 m (12 m: 51 %,
+ * 78 %, 93 %).
  */
-const NEAR_FIELD = 12;
+const NEAR_FIELD = 15;
 /** how fast the lamps go from main beam to dipped and back (1/s: most of the way in 0.3 s) */
 const DIP_RATE = 8;
 /**
@@ -79,7 +84,7 @@ export interface CarPose {
  * Renderable car: procedural model + headlight spotlights + beam cones.
  * The visual pose is interpolated between physics steps.
  */
-export class CarVisual {
+export class CarVisual implements ShadeBody {
   readonly rig: CarRig;
   readonly root: THREE.Group;
   readonly spec: CarSpec;
@@ -124,6 +129,21 @@ export class CarVisual {
   /** the live sim this visual follows (a bike's wheelie / stoppie), if any */
   private live: VehicleSim | null = null;
   private engines: { spool: number; afterburner: number } | null = null;
+  /**
+   * What the vehicle's shade on the ground is worked out from (`render/vehicleShade.ts`), measured on the model the
+   * first time the shade lists the vehicle (never in the garage: a car's vertices are read once, ~1 ms).
+   */
+  get shade(): readonly ShadeBox[] {
+    if (this.shadeBoxes) return this.shadeBoxes;
+    const boxes = shadeBoxes(this.root, this.rig, this.spec, this.rideHeight);
+    // (nothing to measure yet: asked again next time)
+    if (boxes.length) this.shadeBoxes = boxes;
+    return boxes;
+  }
+  private shadeBoxes: ShadeBox[] | null = null;
+  /** the slots of the shade's list this vehicle has this frame (`shadeBodies`; −1: none) */
+  shadeSlot = -1;
+  shadeSlots = 0;
 
   constructor(spec: CarSpec, opts: { headlights: boolean; shadows: boolean; ghost?: boolean; bodyColor?: string; rideHeight: number }) {
     this.spec = spec;
@@ -150,7 +170,11 @@ export class CarVisual {
       m.receiveShadow = !opts.ghost;
     }
 
-    if (opts.ghost) this.makeGhost();
+    if (opts.ghost) {
+      this.makeGhost();
+      // (a ghost is see-through: it throws no shade)
+      this.shadeBoxes = [];
+    }
     if (this.rig.popUps && !opts.ghost) this.useModelPods(this.rig.popUps);
     else if (spec.popUpLamps && this.rig.fromModel && !opts.ghost) this.buildPods(spec.popUpLamps);
 
@@ -271,6 +295,7 @@ export class CarVisual {
     lamps.bodyUp.setFromMatrixColumn(this.lampParent.matrixWorld, 1).normalize();
     lamps.near = this.lampNear;
     lamps.dip = this.dipped;
+    lamps.own?.set(this.shadeSlot, this.shadeSlots);
     return intensity;
   }
 
@@ -475,6 +500,20 @@ export class CarVisual {
     this.rig.materials.taillight.emissiveIntensity = (on ? 9 : this.tailBase) * (this.spec.tailLampGain ?? 1);
   }
 
+  /**
+   * The tail lamps (world), where they shine (back, world, unit) and their colour × level as drawn now: for their
+   * images in a wet road (`wetRoad.ts`). Not a train's (its tail lamps are three cars back, in that car's frame).
+   */
+  tailLamps(add: (position: THREE.Vector3, back: THREE.Vector3, color: THREE.Color) => void) {
+    if (!this.root.visible || this.rig.train) return;
+    const mat = this.rig.materials.taillight;
+    if (!(mat.emissiveIntensity > 0)) return;
+    this.root.updateWorldMatrix(true, false);
+    _tail.copy(mat.emissive).multiplyScalar(mat.emissiveIntensity);
+    _back.set(0, 0, -1).transformDirection(this.root.matrixWorld);
+    for (const a of this.rig.anchors.taillights) add(_p.copy(a).applyMatrix4(this.root.matrixWorld), _back, _tail);
+  }
+
   dispose() {
     this.root.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -490,3 +529,57 @@ export class CarVisual {
     void AXIS_Y;
   }
 }
+
+/**
+ * The boxes a vehicle's shade on the ground is worked out from (`render/vehicleShade.ts`), in the frames that move
+ * with it: a car as its body and its roof (`measureCar`); a tank as its hull and its turret; a creature its body (from
+ * its eyes back, `ROACH_BODY`) in the root's frame; a motorcycle with its rider in the frame that leans; a train one per car, under its
+ * pantographs; a fighter its fuselage (the collision box's section on the model's length) and its wings as a slab of
+ * their area round the main gear, a little under the fuselage's top.
+ */
+function shadeBoxes(root: THREE.Object3D, rig: CarRig, spec: CarSpec, rideHeight: number): ShadeBox[] {
+  const out: (ShadeBox | null)[] = [];
+  if (rig.train) for (const car of rig.train.cars) out.push(measureBox(car, car, { top: 4 }));
+  else if (rig.bike && rig.lampParent) out.push(measureBox(rig.lampParent));
+  else if (spec.jet) {
+    const all = measureBox(root);
+    if (all) {
+      const ground = -rideHeight, belly = ground + (spec.clearance ?? 0.16), h = spec.size.height;
+      out.push({ node: root, center: new THREE.Vector3(0, belly + h / 2, all.center.z), half: new THREE.Vector3(spec.size.width / 2, h / 2, all.half.z) });
+      const w = spec.jet.wing, chord = w.area / w.span;
+      out.push({ node: root, center: new THREE.Vector3(0, belly + h * 0.7, -spec.wheelbase / 2), half: new THREE.Vector3(w.span / 2, 0.15, chord * 0.6) });
+    }
+  } else if (rig.tank && spec.tank) {
+    const d = spec.tank.dims, turret = rig.tank.turret;
+    // the hull up to the turret ring; the turret in its own frame (it turns) up to a hand over its roof: hatches and
+    // sights, not its masts and aerials; the gun left out (a box round a barrel 5 m ahead throws a hull's shadow there)
+    out.push(measureBox(root, root, { skip: (o) => o === turret, top: -rideHeight + d.ringY }));
+    out.push(measureBox(turret, turret, { skip: (o) => o.name === 'gun', top: d.turret[2] + 0.25 }));
+  } else if (kindOf(spec) === 'car') {
+    // (a car's every vertex is read: once per model and ride height, not for every car shown, ~150 000 for the R34)
+    const key = `${spec.id}|${rig.fromModel ? 'model' : 'plain'}|${rideHeight}`;
+    let boxes = CAR_BOXES.get(key);
+    if (!boxes) {
+      boxes = (measureCar(root) ?? [measureBox(root)]).filter((b): b is ShadeBox => !!b).map(({ center, half }) => ({ center, half }));
+      if (boxes.length) CAR_BOXES.set(key, boxes);
+    }
+    for (const { center, half } of boxes) out.push({ node: root, center: center.clone(), half: half.clone() });
+  } else if (spec.creature) {
+    // the body, from the head (its eyes are the lamps) back to the wing tips, as high as `size`: not the legs
+    // spread round it and the feelers ahead (a box round all of it, 5.4 × 6.8 m, threw a slab three times the body's
+    // width under a lamp, reaching a metre and a half ahead of the head); legs that thin throw next to nothing
+    const eye = rig.anchors.headlights[0];
+    if (eye) {
+      const { length, width, belly } = ROACH_BODY, h = spec.size.height;
+      const head = rig.root.position.z + eye.z;
+      out.push({ node: root, center: new THREE.Vector3(0, -rideHeight + belly + h / 2, head - length / 2), half: new THREE.Vector3(width / 2, h / 2, length / 2) });
+    }
+  } else out.push(measureBox(root));
+  return out.filter((b): b is ShadeBox => !!b);
+}
+
+/** the cars' boxes as measured, in their roots' frames, by model and ride height (`shadeBoxes`) */
+const CAR_BOXES = new Map<string, { center: THREE.Vector3; half: THREE.Vector3 }[]>();
+
+/** (`CarVisual.tailLamps`) */
+const _back = new THREE.Vector3(), _tail = new THREE.Color();

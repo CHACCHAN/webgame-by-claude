@@ -94,6 +94,8 @@ export interface TrainRig {
   setLivery(color: string): void;
   /** interior lights behind the side windows (0 = off, 1 = night) */
   setInterior(level: number): void;
+  /** the three cars (each placed in the world by `update`: their matrix is their place) */
+  readonly cars: readonly THREE.Object3D[];
 }
 
 const _d = new THREE.Vector3(), _e = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3();
@@ -504,6 +506,7 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
     setInterior(level) {
       windows.glow = level * WINDOW_GLOW;
     },
+    cars,
   };
 
   // headlights on the leading car (its own frame: the nose at trainNoseZ), so in a bend they turn with the body;
