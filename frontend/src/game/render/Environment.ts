@@ -83,7 +83,9 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     cityGlow: 0.55,
     fog: '#101d33',
     fogDensity: 0.00038,
-    haze: 0.005,
+    // (0.005 until 12-16: with the land at a quarter every lamp carried an orange cone of fog that hid the hills
+    // behind it; at 0.002 a clear night's lamp keeps a small halo. The rain keeps its cones.)
+    haze: 0.002,
     keyColor: '#a9bfff',
     keyIntensity: 1.5,
     keyDir: new THREE.Vector3(0.38, 0.5, 0.78).normalize(),
@@ -108,7 +110,8 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     zenith: '#05080d',
     horizon: '#1a2230',
     glow: '#ff9a50',
-    cityGlow: 0.85,
+    // (0.85 until 12-16: a dusk sky's orange band at the horizon, over land that has no light with a direction)
+    cityGlow: 0.45,
     fog: '#121a26',
     // (0.0011 until v3.4.1: land 780 m away kept half its contrast, in rain. Now a third is left at 500 m and nothing
     // at 1 km. Still not the air of the glow pass, whose `haze` read as an extinction would end the view at 500 m:
@@ -126,7 +129,9 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     hemiIntensity: 2.4,
     stars: 0,
     exposure: 1.2,
-    grade: { contrast: 1.3, saturation: 1.08, shadows: '#00040a', highlights: '#080400' },
+    // (contrast 1.3 until 12-16: with the land at the night's level the curve's toe put 36–71 % of an unlit frame
+    // at or under 12 of 255; a softer toe keeps the shapes that are in the picture above what a display separates)
+    grade: { contrast: 1.15, saturation: 1.08, shadows: '#00040a', highlights: '#080400' },
     lampsOn: 1,
     cityLights: 0.8,
     sea: '#050b12',

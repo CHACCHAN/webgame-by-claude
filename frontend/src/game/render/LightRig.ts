@@ -38,13 +38,14 @@ const SHADOW_AHEAD = 0.55;
 const KEY_DISTANCE = 250;
 
 const _f = new THREE.Vector3();
-const _lamps: BeamLamps = { color: new THREE.Color(), bodyUp: new THREE.Vector3(0, 1, 0), near: 0 };
+const _lamps: BeamLamps = { color: new THREE.Color(), bodyUp: new THREE.Vector3(0, 1, 0), near: 0, dip: 0 };
 
-/** what a vehicle says of its lamps besides where they are: the light's colour, the body's up (world, unit), `BeamLight.near` */
+/** what a vehicle says of its lamps besides where they are: the light's colour, the body's up (world, unit), `BeamLight.near`, `BeamLight.dip` */
 export interface BeamLamps {
   color: THREE.Color;
   bodyUp: THREE.Vector3;
   near: number;
+  dip: number;
 }
 
 /**
@@ -162,6 +163,7 @@ export class LightRig {
       // (a plain cone, a point: three.js' spot light as the garage sets it)
       const light = this.spots[k++];
       light.pattern = 0;
+      light.dip = 0;
       light.near = 0;
       light.coat.gain = SHOWROOM_COAT;
       light.shadow.focus = 1;
@@ -173,11 +175,13 @@ export class LightRig {
       _lamps.color.set(HEADLIGHT.color);
       _lamps.bodyUp.set(0, 1, 0);
       _lamps.near = 0;
+      _lamps.dip = 0;
       const intensity = src.headlight(spot.position, spot.target.position, _lamps);
       if (!(intensity > 0)) continue;
       spot.color.copy(_lamps.color);
       spot.bodyUp.copy(_lamps.bodyUp);
       spot.near = _lamps.near;
+      spot.dip = _lamps.dip;
       spot.pattern = 1;
       spot.coat.gain = HEADLIGHT.coat;
       spot.shadow.focus = HEADLIGHT.shadow;

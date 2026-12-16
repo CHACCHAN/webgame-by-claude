@@ -20,13 +20,32 @@ describe("the headlights' distribution", () => {
     expect(mainBeam(tan(30), tan(-2)) / peak).toBeGreaterThan(0.02);
     expect(mainBeam(0, tan(9)) / peak).toBeLessThan(0.02);
     expect(mainBeam(tan(30), tan(9))).toBeCloseTo(BEAM.stray, 6);
-    // no cut-off (a dipped beam is the owner's decision): half the hot spot is above the axis
+    // no cut-off on main beam: half the hot spot is above the axis
     expect(mainBeam(0, tan(1)) / peak).toBeGreaterThan(0.8);
   });
 
-  it("lights the road 15–25 m ahead as a street lamp's pool edge does, and falls with the square of the distance", () => {
-    // what the road returns towards a camera near the lamps: the light square to the beam × (its cosine + the grain's share)
-    const road = (d: number, h = 0.65, near = 4.9) => {
+  it('dips: cut off just above the axis, the hot spot lower, weaker lamps', () => {
+    const peak = mainBeam(0, 0);
+    const dipped = (x: number, y: number) => (BEAM.dipLevel * mainBeam(x, y, BEAM, 1)) / peak;
+    // above the cut-off (a car's axis lies 0.9° under the horizontal): what is left for signs, nothing for the car ahead's boot and window
+    expect(dipped(0, tan(1))).toBeLessThan(0.05);
+    expect(dipped(0, tan(3))).toBeLessThan(0.03);
+    // under it the road keeps its light: 40 % of the main beam's and more from 10 to 30 m ahead (1.9°–0.3° under the axis)
+    for (const down of [-1.9, -1, -0.3]) {
+      expect(dipped(0, tan(down))).toBeGreaterThan(0.4 * (mainBeam(0, tan(down)) / peak));
+      expect(dipped(0, tan(down))).toBeLessThan(mainBeam(0, tan(down)) / peak);
+    }
+    // half-way is between the two, and no dip is the main beam
+    const half = mainBeam(0, tan(1), BEAM, 0.5);
+    expect(half).toBeLessThan(mainBeam(0, tan(1)));
+    expect(half).toBeGreaterThan(mainBeam(0, tan(1), BEAM, 1));
+    expect(mainBeam(0.1, -0.02, BEAM, 0)).toBe(mainBeam(0.1, -0.02));
+  });
+
+  it("lights the road 15–25 m ahead as a street lamp's pool does, and falls with the square of the distance", () => {
+    // what the road returns towards a camera near the lamps: the light square to the beam × (its cosine + the grain's
+    // share), from a car's lamps (`near`: `CarVisual`'s NEAR_FIELD)
+    const road = (d: number, h = 0.65, near = 12) => {
       const y = (h / BEAM.meet - h / d) / (1 + (h / BEAM.meet) * (h / d));
       const e = (HEADLIGHT.intensity * mainBeam(0, y)) / (d * d + near * near);
       const cos = h / Math.hypot(h, d);
@@ -39,14 +58,19 @@ describe("the headlights' distribution", () => {
       return (LAMP_BEAM * cos * cos * cos * BEAM_SHAPE) / (d2 + 4) + (LAMP_CANDELA / to ** LAMP_DECAY) * ((up - LAMP_LIGHT_DROP) / to);
     };
     expect(HEADLIGHT.decay).toBe(2);
+    // (as the pool between 3 m and 10 m from the lamp's foot)
     for (const d of [15, 20, 25]) {
       expect(road(d)).toBeGreaterThan(lamp(10));
-      expect(road(d)).toBeLessThan(lamp(5));
+      expect(road(d)).toBeLessThan(lamp(3));
     }
     // nearer than that it does not burn out (under the lamp itself the pool is 14–20), and it reaches 100 m
     expect(Math.max(...[3, 5, 8, 10, 12].map((d) => road(d)))).toBeLessThan(lamp(0));
     expect(road(100) / road(50)).toBeGreaterThan(0.2);
     expect(HEADLIGHT.distance).toBeGreaterThanOrEqual(200);
+    // a wet road gives less back, the painted lines more than the asphalt, wet or dry
+    expect(BEAM.backWet).toBeLessThan(1);
+    expect(BEAM.line).toBeGreaterThan(GROUND_BACK.asphalt);
+    expect(BEAM.line * BEAM.lineWet).toBeGreaterThan(GROUND_BACK.asphalt * BEAM.backWet);
   });
 });
 

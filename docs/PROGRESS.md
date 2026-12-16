@@ -3121,3 +3121,60 @@ reflections where no lamp stands.
   rain's fog; the sky still glows where the hidden moon stands (the dome's drawing: a later stage); the dead
   `envMapIntensity` assignments are still in the code.
 
+
+## 2026-12-16: quality wave 1, foundation step 3: the two reviews of steps 1–2 applied (branch `quality-1`, no version yet)
+
+A photographic and a driveability review of the two steps above (both: ship after fixes). What they found and what was done:
+- **Whatever stood in the hot spot within 20 m was a white slab** (a white rival 7 m ahead in the bumper camera:
+  14,676 clipped pixels and a halo over a quarter of the frame; the rail at the hairpins; a wall).
+  - **A vehicle dips while another is in its beam** (`Game.updateBeams` `DIP`: a tail end within 45 m ahead,
+    until 60 m; `CarVisual.dip`, eased in ~0.3 s; `BeamLight.dip` → `mainBeamNode`'s fourth argument, the haze's
+    cones too): the pattern lowered by 1°, cut off level 0.1–0.7° above the axis to 4 %, the lamps at half
+    (`BEAM.dipDrop` / `dipCut` / `dipAbove` / `dipLevel`). Same frames, white rival (Tenrou's ace), clipped pixels
+    HEAD → main beam held → dipped: bumper camera 7 m 14,676 → 4,014 → 1,828 (the bumper's strip; boot, glass and
+    tail lamps keep their form), 20 m 790 → 501 → 5; chase camera 7 m 869 → 55 → 1. Level 0.35 left the road too
+    dark to follow by, 0.6 and 0.8 burnt the bumper: 0.5. The rival behind dips too (the player's tail).
+  - **The near field is held down** (`CarVisual` `NEAR_FIELD` 12 m, was 4.9 m by the lamps' distance apart; 2 m
+    for one lamp): clipped pixels at the hairpins Kirifuri 24 → 0, Tenrou 68 → 1, Kirifuri rain 29 → 0; the blob
+    on the road before the nose is gone.
+- **Rain on unlit stretches read as driving with the lights off**, and `backWet` did nothing (0.4 and 1 hardly
+  differed). Cause, measured on one frame (road ahead of the roof, of 255): lamps off 10, return off 40, HEAD 49:
+  the return was a factor on the light itself and so mostly lifted the rough gloss lobe, which is gone when the
+  road is wet; and most of the pool seen in rain is the beam's glow in the air.
+  - **The grain's return is matt light only** (`BeamLightNode.setup` adds it to the diffuse sum;
+    `beamBackNode` gives the extra cosine). `GROUND_BACK` set again by the picture: asphalt 0.25 → 0.7, verge
+    0.35 → 0.85, desert 0.2 → 0.5 (the dry road 20–40 m ahead a little under HEAD's, far above v3.4.1's; equal
+    to HEAD's would be 1.0). `BEAM.backWet` 0.4 → 0.7 (the wet colour already pays for the film).
+  - **The painted lines return per pixel** (`beamBackPerPixel`: the road's share is a node, asphalt / lines /
+    nothing from standing water; `BEAM.line` 1, `lineWet` 0.6; the autobahn's lines from its atlas' lightness).
+    Same frame in rain: 49 → 63 (return off 40, ×100: 226); dry 129 → 117. At 120 km/h in rain the centre line
+    and lane dashes 15–60 m ahead are brighter than v3.4.1's on Kirifuri start / half, Tenrou start, autobahn
+    half (looked at pair by pair, not measured per line); the edge line beside the car, outside the beam, is
+    dimmer than under v3.4.1's moon. Puddles stand as dark shapes in the pool.
+    **At 200 km/h in rain the stretch between lamps is still darker than v3.4.1's** (the middle of the frame, six
+    viewpoints, share at or under 12 of 255: v3.4.1 13–20 %, HEAD 28–48 %, now 20–39 %; the lines in the beam
+    read about as in v3.4.1, the road beside and behind the car and the rail do not): the review's point is
+    answered in part only, the rest is the delineators' and reflectors' step.
+  - `PRESETS.rain.grade.contrast` 1.3 → 1.15, `cityGlow` 0.85 → 0.45 (same-frame pairs). Share of an unlit rain
+    frame at or under 12 of 255 (the reviewer's measure), HEAD → now: Oboro 71 → 67, Kirifuri 55 → 45, Tenrou
+    40 → 36, autobahn 54 → 53, Edwards 35 → 29. **Still dark**: a wet road is, in its own lamps. What reads a
+    rain night are delineators, signs and lit spray: next in the wave (plan reordered), no rain picture to the
+    owner before.
+- Small ones: clear-night haze 0.005 → 0.002 (the reviewer's same-frame probe); tyre smoke, spray and exhaust at
+  √level of their colour by night (`puffs`); CLAUDE.md's headlight check now names the white rival and the distances.
+- **Refuted**: a share for walls and rails (`structure` 0.2) raised a wall 12 m ahead by 0.3 of 255, at 1.0 by 3:
+  the flood has a twentieth of the hot spot there; taken out again.
+- **Left**: the night's toe (owner's sheet: no picture made yet), pale foliage against the moon, the rain's lit
+  clouds, plate lamp and tail-lamp spill, lamp shadows, the LED lamps' clipped streak in the wet (their stages);
+  the headlight shadow's reach of 200 m (to be measured, not done: the GPU was shared); the halogen colour.
+- Verified on the GPU (WebGPU, ultra, r34): all five courses night / rain / dawn on the baseline's viewpoints
+  (dawn against HEAD: mean within 0.15 of 255, largest 120 px cell 7: smoke), near camera at night, 120 and
+  200 km/h on Kirifuri, Tenrou and the autobahn (night, rain; the rain ones against v3.4.1 and HEAD), rival 5 / 7 / 10 / 20 m ahead and 9 m behind in
+  bumper and chase cameras, rain rival; 0 page errors and console lines in all runs; `gpu-errors.cjs` 0 on WebGPU
+  and `?webgl=1` (camera with the car, beam and road return drawn on both); tsc; vitest 335 (1 new).
+- **Not measured**: performance. Expected: per beam light and lit ground pixel a smoothstep and a few products more
+  (the dip), one Lambert term added instead of one factor; the road's share is a mix of values it already has;
+  nothing per frame on the CPU beyond a loop over at most 6 × 6 vehicles.
+- **Not checked**: other vehicles than the r34 (a bike's single lamp now has the same near field), trains and
+  fighters following or followed, online rooms, the upscaler, quality low / medium in pictures, the garage in a
+  picture (its light is `pattern` 0: untouched by the code).

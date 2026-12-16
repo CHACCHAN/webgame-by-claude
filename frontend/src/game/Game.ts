@@ -234,6 +234,14 @@ const _tip = new THREE.Vector3(), _back = new THREE.Vector3();
 /** tyre grip on a wet road (rain) as a share of the dry grip */
 export const WET_GRIP = 0.8;
 const _zero = new THREE.Vector3();
+const _beamFwd = new THREE.Vector3(), _beamTo = new THREE.Vector3();
+const _puff = new THREE.Color();
+/**
+ * When a vehicle dips its lamps (`updateBeams`): another one's tail end is nearer than `on` m ahead of it (and
+ * until it is `off` m away), no further beside its axis than `beside` m + `across` of the way there (the hot spot
+ * and half a lane: a car round the next bend is not in the beam).
+ */
+const DIP = { on: 45, off: 60, beside: 2, across: 0.27 };
 /** car states go out this often (s): every other frame of a 60 Hz screen, so the peers get them evenly spaced */
 /** how long a rival's line waits for its voice before it is shown without it, ms */
 const VOICE_WAIT = 700;
@@ -797,9 +805,13 @@ export class Game {
       m.userData.baseIntensity ??= m.emissiveIntensity;
       m.emissiveIntensity = (m.userData.baseIntensity as number) * lamps;
     }
-    this.smoke.setColor(tod === 'dawn' ? '#d9d4cf' : tod === 'rain' ? '#9aa6b4' : '#7d8794');
+    // Tyre smoke, spray and exhaust are drawn in a colour of their own, lit by nothing: against the darker night
+    // they stood as glowing balls (the reviews of 12-16). Until they take the scene's light (the wave's rain
+    // item) they go half the way with the night's level: right away from lamps, a little dark under one.
+    const puffs = 1 + (Math.sqrt(Math.min(1, NIGHT.level)) - 1) * this.env.preset.night;
+    this.smoke.setColor(_puff.set(tod === 'dawn' ? '#d9d4cf' : tod === 'rain' ? '#9aa6b4' : '#7d8794').multiplyScalar(puffs));
     this.gunFx?.setColor(this.gunSmoke());
-    this.exhaust.setColor(tod === 'dawn' ? '#c4c1bd' : tod === 'rain' ? '#9aa3ad' : '#a3a0a6');
+    this.exhaust.setColor(_puff.set(tod === 'dawn' ? '#c4c1bd' : tod === 'rain' ? '#9aa3ad' : '#a3a0a6').multiplyScalar(puffs));
     // wet roads: glossy, darker asphalt and slicker terrain; less tyre grip
     const wet = this.env.preset.rain;
     wetness.value = wet;
@@ -1560,7 +1572,7 @@ export class Game {
     lampsAround(this.camera.position);
     this.rain.update(this.time, this.camera.position, this.player?.sim.velocity ?? _zero);
     this.scenery.update(this.time, this.camera.position, this.camera);
-    this.updateBeams();
+    this.updateBeams(dt);
   }
 
   private beamPool = Array.from({ length: VOLUME_SPOTS }, volumeSpot);
@@ -1569,7 +1581,7 @@ export class Game {
    * The cars with their headlights on, the one the camera is with first and the others by their distance from it:
    * the first few light the road (the pooled spots), their cones glow in the haze.
    */
-  private updateBeams() {
+  private updateBeams(dt: number) {
     const cars = this.beamCars;
     cars.length = 0;
     const first = this.phase === 'garage' ? this.garageCar : (this.player?.visual ?? this.attractCar?.visual ?? this.replay?.cars[0]?.visual);
@@ -1579,6 +1591,30 @@ export class Game {
     const cam = this.camera.position;
     if (cars.length > 1) cars.sort((a, b) => a.root.position.distanceToSquared(cam) - b.root.position.distanceToSquared(cam));
     if (first) cars.unshift(first);
+    // A vehicle dips its lamps while another is in its beam, as a driver does (nobody follows on main beam: the
+    // car ahead stood in the hot spot as a white slab, the reviews of 12-16). Ghosts are not in this list: nobody
+    // dips for one.
+    for (const a of cars) {
+      const reach = a.dipping ? DIP.off : DIP.on;
+      let on = false;
+      if (this.phase !== 'garage') {
+        _beamFwd.set(0, 0, 1).applyQuaternion(a.root.quaternion);
+        for (const b of cars) {
+          if (b === a || !b.root.visible) continue;
+          _beamTo.subVectors(b.root.position, a.root.position);
+          const along = _beamTo.dot(_beamFwd);
+          // (the other's tail end: a train's origin is three cars ahead of it)
+          const ahead = along - b.tail;
+          if (along < 1 || ahead > reach) continue;
+          const beside = Math.sqrt(Math.max(0, _beamTo.lengthSq() - along * along));
+          if (beside < DIP.beside + Math.max(0, ahead) * DIP.across) {
+            on = true;
+            break;
+          }
+        }
+      }
+      a.dip(on, dt);
+    }
     this.lights.beams(cars);
     const spots = volume.spots;
     spots.length = 0;

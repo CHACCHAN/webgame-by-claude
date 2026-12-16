@@ -4,6 +4,7 @@ import { abs, attribute, clamp, exp, float, floor, fract, fwidth, max, min, mix,
 import { layerTexture } from './surfaceTextures';
 import { hash2, type Float, type Vec2, type Vec3, type Vec4 } from './tslNoise';
 import { wetness } from './weather';
+import { GROUND_BACK, beamBackPerPixel, groundBack, lineBack } from './beamPattern';
 
 /**
  * The road's surface in one material (one draw call): scanned asphalt, and on it what years of traffic and road
@@ -51,11 +52,11 @@ export function roadMaterial(look: RoadLook, detail: 1 | 2 | 3): MeshStandardNod
 
   // ---- asphalt
   const tile = at.div(2.7) as Vec2;
-  let col: Vec3;
+  let col: Vec3, atlasCol: Vec3 | null = null;
   if (touge) col = (texture(layerTexture('asphalt_albedo'), tile) as unknown as Vec4).rgb.mul(0.93) as unknown as Vec3;
   else {
     const m = look.markings as { atlas: THREE.Texture; scale: [number, number] };
-    col = (texture(m.atlas, (uv() as unknown as Vec2).mul(vec2(m.scale[0], m.scale[1]))) as unknown as Vec4).rgb as unknown as Vec3;
+    col = atlasCol = (texture(m.atlas, (uv() as unknown as Vec2).mul(vec2(m.scale[0], m.scale[1]))) as unknown as Vec4).rgb as unknown as Vec3;
   }
   let rough = touge ? (clamp((texture(layerTexture('asphalt_rough'), tile) as unknown as Vec4).r, 0.45, 1) as Float) : (float(0.8) as Float);
   col = col.mul(mA.r.mul(0.2).add(0.9)) as unknown as Vec3;
@@ -170,6 +171,12 @@ export function roadMaterial(look: RoadLook, detail: 1 | 2 | 3): MeshStandardNod
 
   mat.colorNode = vec4(col, 1);
   mat.roughnessNode = clamp(rough, 0.03, 1);
+
+  // ---- what comes back towards a vehicle's own lamps (`render/beamPattern.ts`): the asphalt's grain, far more from
+  // the painted lines (the beads in the paint), nothing from standing water. (The autobahn's lines are in its atlas:
+  // whatever is as light as paint there.)
+  const beads = touge ? paint : (smoothstep(0.2, 0.42, (atlasCol as Vec3).g).mul(float(1).sub(grit)) as Float);
+  beamBackPerPixel(mat, mix(groundBack(GROUND_BACK.asphalt), lineBack, beads).mul(float(1).sub(puddle)));
 
   // ---- the surface's small shape: the aggregate, flattened by paint, tar and water
   const bump = float(1).sub(max(max(paint.mul(0.6), tar.mul(0.8)), puddle)).mul(mix(float(1), float(0.55), wet)).mul(mix(float(1), float(0.7), fresh)) as Float;

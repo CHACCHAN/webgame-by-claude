@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { abs, clamp as clampNode, dot, normalView, positionViewDirection, pow, uniform, uv, vec3, vec4 } from 'three/tsl';
 import type { CarSpec } from '../vehicle/carSpecs';
-import { trainNoseZ } from '../vehicle/trains';
+import { trainCars, trainNoseZ } from '../vehicle/trains';
 import { lampColorOf, traitsOf } from '../vehicle/kinds';
 import type { VehicleSim } from '../vehicle/VehicleSim';
 import { buildCar, paintFinish, type CarRig } from './CarModel';
@@ -17,8 +17,17 @@ const AXIS_Y = new THREE.Vector3(0, 1, 0), AXIS_X = new THREE.Vector3(1, 0, 0);
 const SHADOW_PARTS = /^(paint|accent|trim|glass|tire|rim|airframe|armor|track_l|track_r)$/;
 /** a vehicle with one headlamp (the motorcycles) against a pair's level (`HEADLIGHT.intensity`) */
 const SINGLE_LAMP = 0.55;
-/** how far out a single headlamp's beam has formed (m): a lens a hand wide against the hot spot's height */
-const LENS_NEAR = 2;
+/**
+ * How far out (m) a vehicle's lamps count as one point at the least (`BeamLight.near`). Optics would say 5 m for a
+ * car's pair (where the two hot spots have run into one) and 2 m for a single lens; with that, whatever stood in
+ * the hot spot within 20 m (the rail at a hairpin, a wall, the car ahead) got four times a street lamp's pool and
+ * was a white slab with a halo, as it is in a photograph on main beam. The picture has one exposure, set for the
+ * street lamps: the near field is held down instead (the reviews of 12-16; at 12 m the road has 40 % of the
+ * optics' light at 10 m, 70 % at 20 m, 90 % at 40 m, which also takes the blob off the road before the nose).
+ */
+const NEAR_FIELD = 12;
+/** how fast the lamps go from main beam to dipped and back (1/s: most of the way in 0.3 s) */
+const DIP_RATE = 8;
 /**
  * The share of the beam that lamps under `LIGHTS_ON` throw (daytime: running lights). The game's light levels are a
  * night's: next to the dawn's sun a full beam lit the road before the car brighter than the sun did.
@@ -89,8 +98,13 @@ export class CarVisual {
   /** the lamps' level (1 = night, `setHeadlights`), their light's colour and `BeamLight.near` */
   private beamLevel = 0;
   private readonly lampColor = new THREE.Color(HEADLIGHT.color);
-  private lampNear = LENS_NEAR;
+  private lampNear = NEAR_FIELD;
   private lampShare = 1;
+  /** dipped (`Game.updateBeams` says when): asked for, and how far the lamps have followed (0 = main beam … 1) */
+  private dipAsked = false;
+  private dipped = 0;
+  /** how far behind its origin the vehicle ends (m): a train's origin is its leading bogie, three cars ahead of its tail */
+  readonly tail: number;
   private beams: THREE.Mesh[] = [];
   private bodyPitch = 0;
   private bodyRoll = 0;
@@ -119,6 +133,7 @@ export class CarVisual {
     this.root = new THREE.Group();
     this.root.add(this.rig.root);
     this.rig.root.position.y = -opts.rideHeight;
+    this.tail = spec.train ? trainCars(spec.train).reduce((sum, c) => sum + c.length, 0) - trainNoseZ(spec.train) : 2;
 
     const meshes: THREE.Mesh[] = [];
     this.rig.root.traverse((o) => {
@@ -174,9 +189,9 @@ export class CarVisual {
       const spread = sources.length ? Math.max(...sources.map((v) => v.x)) - Math.min(...sources.map((v) => v.x)) : 0;
       this.lampSources = spread >= 0.5 ? sources.map((v) => v.clone()) : [new THREE.Vector3(0, height, lens)];
       // Two lamps are two beams side by side: straight ahead of the vehicle their hot spots have run into one only
-      // where the lamps' distance apart is small against the hot spot's width (`BeamLight.near`; a single lamp
-      // has its lens' size instead: no real lamp is a point)
-      this.lampNear = Math.max(LENS_NEAR, spread / 2 / BEAM.hotAcross);
+      // where the lamps' distance apart is small against the hot spot's width (`BeamLight.near`: 5 m for a car,
+      // more for lamps far apart), and never nearer than the picture's exposure bears
+      this.lampNear = Math.max(NEAR_FIELD, spread / 2 / BEAM.hotAcross);
       this.lampColor.set(lampColorOf(spec));
       // (one lamp is half a pair)
       this.lampShare = sources.length === 1 ? SINGLE_LAMP : 1;
@@ -241,6 +256,7 @@ export class CarVisual {
       out.angle = HEADLIGHT.haze.angle;
       out.penumbra = HEADLIGHT.haze.penumbra;
       out.pattern = 1;
+      out.dip = this.dipped;
     }
     return n;
   }
@@ -254,12 +270,29 @@ export class CarVisual {
     lamps.color.copy(this.lampColor);
     lamps.bodyUp.setFromMatrixColumn(this.lampParent.matrixWorld, 1).normalize();
     lamps.near = this.lampNear;
+    lamps.dip = this.dipped;
     return intensity;
   }
 
-  /** the headlights' strength now: a fighter's taxi lamp goes out with its gear (only the spot's intensity changes) */
+  /**
+   * Per frame: whether another vehicle is in this one's beam. The lamps follow in a moment (`DIP_RATE`), to the
+   * dipped pattern and its level (`beamPattern.ts`).
+   */
+  dip(on: boolean, dt: number) {
+    this.dipAsked = on;
+    this.dipped = damp(this.dipped, on ? 1 : 0, DIP_RATE, dt);
+    if (Math.abs(this.dipped - (on ? 1 : 0)) < 0.01) this.dipped = on ? 1 : 0;
+  }
+  get dipping() {
+    return this.dipAsked;
+  }
+
+  /**
+   * the headlights' strength now: dipped lamps are weaker, a fighter's taxi lamp goes out with its gear (only the
+   * spot's intensity changes)
+   */
   private beamNow() {
-    const level = this.lampOrigin ? HEADLIGHT.intensity * this.lampShare * this.beamLevel : 0;
+    const level = this.lampOrigin ? HEADLIGHT.intensity * this.lampShare * this.beamLevel * (1 + (BEAM.dipLevel - 1) * this.dipped) : 0;
     return this.rig.jet ? level * this.rig.jet.taxiLamp() : level;
   }
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { DirectionalLightNode, SpotLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
-import { BRDF_GGX, clearcoatNormalView, clearcoatRoughness, float, lightTargetDirection, max, mix, normalView, positionViewDirection, renderGroup, uniform, vec3 } from 'three/tsl';
-import { beamBackNode, mainBeamNode } from './beamPattern';
+import { DirectionalLightNode, PhysicalLightingModel, SpotLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
+import { BRDF_GGX, BRDF_Lambert, clearcoatNormalView, clearcoatRoughness, diffuseContribution, float, lightTargetDirection, max, mix, normalView, positionViewDirection, renderGroup, uniform, vec3 } from 'three/tsl';
+import { beamBackNode, beamBackOf, mainBeamNode } from './beamPattern';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -36,6 +36,8 @@ export class BeamLight extends THREE.SpotLight {
   coat: CoatGlint = { size: 0.12, gain: 0.6 };
   /** how much of the cone is a vehicle's main beam: 0 = the plain cone (the garage's light), 1 = the beam */
   pattern = 0;
+  /** how far the beam is dipped: 0 = main beam … 1 = dipped (`beamPattern.ts`; the level is the vehicle's: its intensity) */
+  dip = 0;
   /** the vehicle's up (world, unit): the pattern pitches and rolls with the body, not with the world */
   readonly bodyUp = new THREE.Vector3(0, 1, 0);
   /**
@@ -103,18 +105,20 @@ function beamAxis(light: BeamLight, which: 'across' | 'up') {
     self.value.copy(_a).transformDirection(camera.matrixWorldInverse);
   });
 }
-const beams = new WeakMap<object, { pattern: N; near: N; across: N; up: N }>();
+const beams = new WeakMap<object, { pattern: N; dip: N; near: N; across: N; up: N }>();
 
 class BeamLightNode extends SpotLightNode {
   static get type() {
     return 'BeamLightNode';
   }
   private seen: Direct | null = null;
+  /** the cosine a ground gets besides its own (`beamBackNode`), for the material being built; null = none */
+  private back: N | null = null;
   /**
    * three.js' spot light (cone × fall-off with the distance), and inside the cone the headlamps' distribution
-   * (`mainBeamNode`) by as much as the light says (`BeamLight.pattern`): per light only uniforms. A rough ground
-   * (`userData.beamBack`, set before the shader is built) gets what its grain throws back towards the lamps
-   * (`beamBackNode`).
+   * (`mainBeamNode`) by as much as the light says (`BeamLight.pattern`, `dip`): per light only uniforms. A rough
+   * ground (`beamBackOf`: `userData.beamBack` or a share per pixel, set before the shader is built) gets what its
+   * grain throws back towards the lamps as matt light (`setup`).
    */
   override setupDirect(builder: NodeBuilder) {
     const light = this.light as unknown as BeamLight;
@@ -122,7 +126,7 @@ class BeamLightNode extends SpotLightNode {
     let u = beams.get(light);
     if (!u) {
       const value = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
-      beams.set(light, (u = { pattern: value(() => light.pattern), near: value(() => light.near), across: beamAxis(light, 'across'), up: beamAxis(light, 'up') }));
+      beams.set(light, (u = { pattern: value(() => light.pattern), dip: value(() => light.dip), near: value(() => light.near), across: beamAxis(light, 'across'), up: beamAxis(light, 'up') }));
     }
     const toLight: N = self.getLightVector(builder);
     const lightDirection: N = toLight.normalize();
@@ -130,18 +134,23 @@ class BeamLightNode extends SpotLightNode {
     const axis: N = lightTargetDirection(light);
     const along: N = lightDirection.dot(axis);
     const cone: N = self.getSpotAttenuation(builder, along);
-    const beam: N = mix(float(1), mainBeamNode(lightDirection.dot(u.across).negate(), lightDirection.dot(u.up).negate(), along), u.pattern);
+    const beam: N = mix(float(1), mainBeamNode(lightDirection.dot(u.across).negate(), lightDirection.dot(u.up).negate(), along, u.dip), u.pattern);
     // three.js' fall-off and cut-off (`getDistanceAttenuation`), with the lamps' own size in it
     const d: N = toLight.length();
     const fall: N = d.pow(self.decayExponentNode).add(u.near.mul(u.near)).max(0.01).reciprocal();
     const window: N = self.cutoffDistanceNode.greaterThan(0).select(d.div(self.cutoffDistanceNode.max(1e-3)).pow4().oneMinus().clamp().pow2(), float(1));
-    let lightColor: N = self.colorNode.mul(cone).mul(beam).mul(fall).mul(window);
-    const back = Number((builder.material.userData as { beamBack?: number }).beamBack ?? 0);
-    if (back > 0) lightColor = lightColor.mul(beamBackNode((normalView as N).dot(lightDirection), (positionViewDirection as N).dot(lightDirection), float(back).mul(u.pattern)));
+    const lightColor: N = self.colorNode.mul(cone).mul(beam).mul(fall).mul(window);
+    const share = beamBackOf(builder.material);
+    this.back = share ? beamBackNode((normalView as N).dot(lightDirection), (positionViewDirection as N).dot(lightDirection), share.mul(u.pattern)) : null;
     return (this.seen = { lightColor, lightDirection }) as never;
   }
   override setup(builder: NodeBuilder) {
+    this.back = null;
     softGlint(builder, this.light as unknown as BeamLight, () => super.setup(builder), () => this.seen);
+    // the grain's return: matt light on top of what the surface's own cosine gave (the gloss lobe is not raised)
+    const context = builder.context as unknown as { lightingModel: unknown; reflectedLight: { directDiffuse: N } };
+    if (this.back && this.seen && context.lightingModel instanceof PhysicalLightingModel)
+      context.reflectedLight.directDiffuse.addAssign(this.seen.lightColor.mul(this.back).mul((BRDF_Lambert as N)({ diffuseColor: diffuseContribution })));
     return undefined as never;
   }
 }

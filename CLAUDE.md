@@ -155,21 +155,35 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   → the rig's three spots via `Game.updateBeams`; the vending machine's light is `vendingSpot`). Measure frame gaps
   over 40 ms per action on the GPU.
   Headlights (12-16, quality wave 1): the three pooled spots are `BeamLight`s whose node (`coatGlint.ts`
-  `BeamLightNode.setupDirect`) puts a main beam inside three.js' cone: `render/beamPattern.ts` (`mainBeamNode`: ONE
-  function for every light and for the haze's cones; hot spot ±10° × ±4°, flood to ±30°, little above; no dipped
-  cut-off yet: the seam is in its header), in the lamps' own frame (`BeamLight.bodyUp`: it rolls and pitches with
-  the body), falling with the square of the distance (`near`: a pair of lamps is not one point). Per light only
-  plain numbers read through uniforms (`pattern` 0 = the garage's plain cone, `near`, `bodyUp`, `coat.gain`, the
-  shadow map's `focus`): `LightRig.beams` sets them each frame; never give a spot a `colorNode` or `map`. Levels
-  are `HEADLIGHT` (`LightRig.ts`; a quarter of what a real pair has against the street lamps: the picture has one
-  exposure), a vehicle's lamps come from data (`CarSpec.lamp` / `KindTraits.lamp` → `LAMP_COLOR`, one lamp =
-  `SINGLE_LAMP`, aimed at the road `BEAM.meet` ahead, by day `DAY_BEAM`). **A road is seen in headlights because its
-  grain throws light back** (`beamBackNode`, `userData.beamBack` on road / ground materials, set before the shader
-  is built, less when wet): without it a matt road returns 2 % of what a wall does and no lamp strength lights it;
-  a new ground material needs the flag, markings / signs that return by design are the next step's (same factor,
-  per pixel). The haze's cones take the same pattern (`VolumeSpot.up` / `pattern`, `SPOT_GAIN`). Live for a probe:
-  `game.headlight`, `game.beam`, `game.haze`. Check with a rival 5 m ahead and behind, an unlit stretch at speed,
-  dawn (the patch before the car must stay faint), rain, the garage (unchanged), both backends.
+  `BeamLightNode.setupDirect`) puts a headlamp's distribution inside three.js' cone: `render/beamPattern.ts`
+  (`mainBeamNode`: ONE function for every light and for the haze's cones; main beam: hot spot ±10° × ±4°, flood to
+  ±30°, little above; dipped: the same lowered by `dipDrop`, cut off level just above the axis to `dipAbove`, at
+  `dipLevel` of the lamps' level), in the lamps' own frame (`BeamLight.bodyUp`: it rolls and pitches with the
+  body), falling with the square of the distance. **A vehicle dips while another is in its beam** (`Game.updateBeams`
+  `DIP`: a tail end within 45 m ahead, until it is 60 m away; `CarVisual.dip`, eased; ghosts and the garage never):
+  on main beam the car ahead was a white slab with a halo over a quarter of the picture. Whether a vehicle alone
+  dips, and the kerb side's kink, are the owner's (QUALITY_PLAN §6). The near field is held down
+  (`CarVisual` `NEAR_FIELD` 12 m → `BeamLight.near`: optics say 5 m for a pair; at that a rail or wall in the hot
+  spot within 20 m got four times a street lamp's pool: the picture has one exposure). Per light only plain numbers
+  read through uniforms (`pattern` 0 = the garage's plain cone, `dip`, `near`, `bodyUp`, `coat.gain`, the shadow
+  map's `focus`): `LightRig.beams` sets them each frame; never give a spot a `colorNode` or `map`. Levels are
+  `HEADLIGHT` (`LightRig.ts`; a quarter of what a real pair has against the street lamps), a vehicle's lamps come
+  from data (`CarSpec.lamp` / `KindTraits.lamp` → `LAMP_COLOR`, one lamp = `SINGLE_LAMP`, aimed at the road
+  `BEAM.meet` ahead, by day `DAY_BEAM`). **A road is seen in headlights because its grain throws light back**
+  (`beamBackNode`; a material's share: `userData.beamBack` = `GROUND_BACK`, or a node per pixel through
+  `beamBackPerPixel`, as the road's: asphalt, the painted lines' beads `BEAM.line`, nothing from standing water;
+  set before the shader is built): without it a matt road returns 2 % of what a wall does and no lamp strength
+  lights it. **The return is matt light only**, added to the diffuse sum in `BeamLightNode.setup`: as a factor on
+  the light (the first version) it raised the gloss lobe too, half the dry road's return, which went with the
+  roughness as soon as the road was wet whatever `backWet` said. Wet: `BEAM.backWet` / `lineWet` of the share (a
+  wet road is dark in one's own lamps; the lines and, next, delineators and signs carry the rain: the same seam,
+  a share per pixel). A share is not in a material's cache key: never give two materials that would share a
+  shader different ones. A new ground material needs its share. The haze's cones take the same pattern
+  (`VolumeSpot.up` / `pattern` / `dip`, `SPOT_GAIN`): in rain most of the pool seen before a car is this glow in
+  the air, not the road. Live for a probe: `game.headlight`, `game.beam`, `game.haze`; main beam held:
+  `visual.dip = function () { this.dipAsked = false; this.dipped = 0; }`. Check with a white rival (Tenrou's
+  `ace`) 5, 7, 10 and 20 m ahead and one behind in the bumper and chase cameras, a hairpin's rail, an unlit stretch
+  at speed, dawn (the patch before the car must stay faint), rain, the garage (unchanged), both backends.
   The night's balance (12-16, quality wave 1): **by night the street lamps and the headlights are the light of the
   picture**; the land outside their pools is a dark shape against a slightly lighter sky. The moon's and the night
   sky's light on the land is `NIGHT.level` (`render/Environment.ts`, 0.25: the share of v3.4.1's key 1.5 / sky
@@ -186,7 +200,10 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   hemisphere hardly lights the forest (in rain it is black at any level), so the far trees' slope and ridge shade
   of the moon, still in their albedo under cloud, does not show: whoever lights trees from the sky must switch it
   by `overcast`. At medium (shadows, no ambient occlusion) a car in rain has no shade under it away from the
-  headlights. Check a change of any of
+  headlights. The glow in the air on a clear night is `PRESETS.night.haze` 0.002 (0.005 hid the hills behind every
+  lamp once the land was dark; the rain keeps 0.008), the rain's grade has a soft toe (`contrast` 1.15: at 1.3 an
+  unlit frame was 36–71 % under 12 of 255), and tyre smoke, spray and exhaust (drawn unlit) go half the way with
+  the night's level (`Game.applyTimeOfDay` `puffs`) until they take the scene's light. Check a change of any of
   this on all five courses at night and rain (`shots.cjs`), an unlit stretch at `MOVING=120`, a rock shed (Oboro
   s 2300: road and walls lit, ceiling dim), the garage, and dawn pair by pair (it must not move).
   Light that does not end near the camera (11-12, v2.1.1): the street lamps are ONE light of that fixed set,
