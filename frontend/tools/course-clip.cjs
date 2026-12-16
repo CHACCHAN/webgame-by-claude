@@ -35,6 +35,9 @@ const OUT = path.join(process.env.OUT, COURSE);
     g.startRace({ mode: 'time_attack', carId: car });
     g.countdownT = 0.01;
     g.chase.mode = 'chase';
+    // the sensor's grain is new in every picture and the encoder spends its bits on it (render/lens.ts); the film
+    // keeps the static dither
+    g.lens.grain.value = 0;
   }, [CAR]);
   await page.waitForFunction(() => window.__game.phase === 'racing', null, { timeout: 180000 });
   await page.evaluate(() => {

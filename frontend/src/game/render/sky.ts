@@ -37,8 +37,8 @@ export const REAL_DISC = ((0.53 / 2) * Math.PI) / 180;
 
 /**
  * What is the owner's to choose, live for a probe (`game.sky`): `disc`, the size of the sun's and the moon's discs as
- * a multiple of the real one (1 = real; 2.5 between; 6.5 the size they had up to v3.4.1). 2.5 until the owner has
- * chosen (12-16): the chase camera sees 60 degrees from top to bottom, so a real moon is 9 px of a 1080-line screen and
+ * a multiple of the real one (1 = real; 2.5 between; 6.5 the size they had up to v3.4.1). 2.5 is the owner's choice
+ * (12-16, from a strip at 1 / 2.5 / 6.5): the chase camera sees 60 degrees from top to bottom, so a real moon is 9 px of a 1080-line screen and
  * reads as a bright star; at 2.5 it is the share of the frame a photograph with a normal lens (27 degrees) gives it.
  */
 export const SKY_LOOK = { disc: 2.5 };
