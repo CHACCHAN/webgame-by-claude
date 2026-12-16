@@ -40,10 +40,15 @@ const deg = (d: number) => Math.tan((d * Math.PI) / 180);
  * Which side the kerb is follows the course's country, not the vehicle (`CourseInfo.keeps` → `kerb`, set by
  * `Game.showWorld`; +x is the vehicle's left: Japan's passes drive on the left, the autobahn and Edwards on the
  * right), and how much of it a vehicle's lamps have is its kind's (`KindTraits.kink`, per light: `BeamLight.kink`):
- * a car's, a tank's and the cockroach's; not a motorcycle's (R113's symmetrical passing beam, made for two-wheelers
- * that lean: a horizontal cut-off), a train's (railway lamps dim, they have no traffic side) or a fighter's taxi
- * lamp (no road traffic rule: it dips level, as before). The glow in the haze (`volumetricLights.ts`), the lit
- * particles (`fx/particleLight.ts`) and a wet road's images of the lamps (`wetRoad.ts`) take the same function.
+ * a car's, a tank's and the cockroach's; not a motorcycle's (a choice, not the rule: R113's symmetrical passing
+ * beam is made for two-wheelers, but they may also carry asymmetrical ones, R72's HS1 lamps or R112's under R53; a
+ * kink leans into the oncoming lane as the bike does), a train's (railway lamps dim, they have no traffic side) or a
+ * fighter's taxi lamp (no road traffic rule: it dips level, as before). The glow in the haze
+ * (`volumetricLights.ts`), the lit particles (`fx/particleLight.ts`) and a wet road's images of the lamps
+ * (`wetRoad.ts`) take the same function. The sign of `across` counts now (the main beam is symmetric in it, the
+ * dipped cut is not): every caller makes the vehicle's left as up × forward in the lamps' frame (`BeamLightNode`'s
+ * `beamAxis`, the haze's cones, the lit particles, a wet road's `cross(up, axis)`); a new caller must too, or its
+ * cut rises on the oncoming side. `tools/beam-twin.cjs` checks this node against `mainBeam` on the GPU.
  *
  * The numbers are uniforms, so that a probe can change them on a running game (`game.beam`; `meet` is read when a
  * vehicle is built; `kink` 0 is v3.5.0's level cut, for a pair).

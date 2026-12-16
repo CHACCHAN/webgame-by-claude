@@ -4,7 +4,7 @@ import { HEADLIGHT } from './LightRig';
 import { LAMP_BEAM, BEAM_SHAPE, LAMP_CANDELA, LAMP_DECAY, LAMP_LIGHT_DROP } from './lampField';
 import { CAR_SPECS, VEHICLE_ORDER } from '../vehicle/carSpecs';
 import { KIND_TRAITS, LAMP_COLOR, lampColorOf } from '../vehicle/kinds';
-import { COURSES, COURSE_ORDER } from '../track/courses';
+import { COURSES } from '../track/courses';
 
 const tan = (deg: number) => Math.tan((deg * Math.PI) / 180);
 
@@ -98,7 +98,9 @@ describe("the headlights' distribution", () => {
   it("kinks for the road vehicles, by the course's country", () => {
     expect([KIND_TRAITS.car.kink, KIND_TRAITS.tank.kink, KIND_TRAITS.creature.kink]).toEqual([1, 1, 1]);
     expect([KIND_TRAITS.bike.kink, KIND_TRAITS.train.kink, KIND_TRAITS.jet.kink]).toEqual([0, 0, 0]);
-    for (const id of COURSE_ORDER) expect(COURSES[id].keeps, id).toBe(COURSES[id].style === 'touge' ? 'left' : 'right');
+    // (by the country each course lies in: Japan keeps left, Germany and the United States right)
+    const keeps = Object.fromEntries(Object.entries(COURSES).map(([id, c]) => [id, c.keeps]));
+    expect(keeps).toEqual({ 'oboro-downhill': 'left', 'kirifuri-lakeside': 'left', 'tenrou-skyline': 'left', autobahn: 'right', edwards: 'right' });
   });
 
   it("lights the road 15–25 m ahead as a street lamp's pool does, and falls with the square of the distance", () => {

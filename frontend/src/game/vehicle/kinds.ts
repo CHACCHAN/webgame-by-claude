@@ -69,8 +69,9 @@ export interface KindTraits {
 
 export const KIND_TRAITS: Record<VehicleKind, KindTraits> = {
   car: { label: '車', badge: null, noun: 'この車', exhaust: true, lampHeight: 0.75, lamp: 'halogen', finish: 'metallic', kink: 1, garage: { scale: 1, yaw: 0.35, focusBack: 0, lightHeight: 7, light: 70, middle: 0.65, span: 5.2 } },
-  // a bike is framed closer (a third of a car's length) and lit lower; its dipped beam is cut level (UN R113's
-  // symmetrical passing beam, made for two-wheelers: a kink would lean into the oncoming lane with the bike)
+  // a bike is framed closer (a third of a car's length) and lit lower; its dipped beam is cut level: our choice of
+  // 12-17, not the rule (bikes may carry R113's symmetrical passing beam, but also asymmetrical ones, UN R72's HS1
+  // lamps or R112's under R53, with the 15° kerb side; a kink leans into the oncoming lane as the bike does): the owner's
   bike: { label: 'バイク', badge: null, noun: 'このバイク', exhaust: true, lampHeight: 0.45, lamp: 'halogen', finish: 'solid', kink: 0, garage: { scale: 0.62, yaw: 0.55, focusBack: 0, lightHeight: 5, light: 45, middle: 0.95, span: 3.2 } },
   // a train stands straight along the road and is framed on its leading car (the root is its front bogie); the light
   // sits higher (right above its roof it burnt a white patch into it); railway lamps dim level, they have no kerb side

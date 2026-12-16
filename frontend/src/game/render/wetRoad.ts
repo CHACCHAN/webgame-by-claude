@@ -6,6 +6,7 @@ import { LAMP_CANDELA, LAMP_CUT, type FieldLamp } from './lampField';
 import { HEADLIGHT } from './LightRig';
 import type { VolumeSpot } from './volumetricLights';
 import { volumeSpot } from './volumetricLights';
+import { KIND_TRAITS } from '../vehicle/kinds';
 import { wetness } from './weather';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -415,8 +416,8 @@ export function filmEmitters(view: FilmView, wet: number, lamps: readonly FieldL
       c.up.set(0, 1, 0);
       c.face = WET_ROAD.headFace;
       c.light = 0.5 * HEADLIGHT.intensity * BEAM.dipLevel * gain * WET_ROAD.heads;
-      // (cars: their cut-off rises towards the kerb)
-      c.dip = packDip(1, 1);
+      // (the traffic is cars: their kind's cut-off, `KindTraits.kink`)
+      c.dip = packDip(1, KIND_TRAITS.car.kink);
     } else {
       c.face = WET_ROAD.tailFace;
       c.light = (WET_ROAD.tailLight * c.lum * WET_ROAD.tails) / TAIL_DRAWN;
