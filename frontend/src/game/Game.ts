@@ -13,7 +13,7 @@ import { RivalMind, cornerAhead, type Horn, type Moment, type RivalBrain, type S
 import { buildScenery, vendingSpot, type SceneryResult } from './render/TrackScenery';
 import { buildEnvironment, NIGHT, PRESETS, type EnvironmentRig, type TimeOfDay } from './render/Environment';
 import { SKY, SKY_LOOK } from './render/sky';
-import { CarVisual } from './render/CarVisual';
+import { CarVisual, TAIL_LAMP } from './render/CarVisual';
 import { clearing } from './render/instancing';
 import { canopyFace, loadVegetation, SHADOW_LAYER, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
 import { BLOOM, LENS } from './render/lens';
@@ -257,6 +257,14 @@ const PUFFS = {
   gun: { albedo: 0.5, day: '#cfc9c2' },
 };
 /**
+ * The rain's spray off the rear tyres (`emitTyreFx`; tyre smoke's pool, only in rain, so only by night): puffs per
+ * second per wheel at 45 m/s per unit of rain (`rate`, a whole number of them a frame and the rest by chance) and
+ * how opaque each starts (`intensity`: `TireSmoke.emit`). Since the spray takes the light of its place
+ * (`fx/particleLight.ts`), only the part near a lamp or the car's own tail lamps is seen: 14 a second at 0.45 (until
+ * 12-17) stood there as a row of separate discs; more and thinner puffs make it a mist.
+ */
+const SPRAY = { rate: 35, intensity: 0.25 };
+/**
  * When a vehicle dips its lamps (`updateBeams`): another one's tail end is nearer than `on` m ahead of it (and
  * until it is `off` m away), no further beside its axis than `beside` m + `across` of the way there (the hot spot
  * and half a lane: a car round the next bend is not in the beam).
@@ -293,6 +301,8 @@ export class Game {
   readonly retro = RETRO;
   /** what the rain, spray, smoke and exhaust take of the light (`fx/particleLight.ts`): live, for a probe (the time of day's part on `applyTimeOfDay`) */
   readonly particleLight = PARTICLE_LIGHT;
+  /** the tail lamps' light on the spray and smoke behind a vehicle (`render/CarVisual.ts` `TAIL_LAMP`): live, for a probe */
+  readonly tailLamp = TAIL_LAMP;
   /** the sky's looks that are the owner's to choose (`render/sky.ts` `SKY_LOOK`: the sun's and moon's size): live, for a probe */
   readonly sky = SKY_LOOK;
   /** the sky's uniforms (`render/sky.ts` `SKY`, set by the time of day and the camera): for a probe to read or try */
@@ -2550,8 +2560,8 @@ export class Game {
     const wet = this.env.preset.rain;
     sim.wheels.forEach((w, i) => {
       const id = (isPlayer ? 0 : 4) + i;
-      if (wet > 0 && w.grounded && !w.front && sim.speed > 9 && Math.random() < wet * (sim.speed / 45) * 14 * dt) {
-        this.smoke.emit(w.contactPoint, sim.velocity, 0.45);
+      if (wet > 0 && w.grounded && !w.front && sim.speed > 9) {
+        for (let k = Math.floor(wet * (sim.speed / 45) * SPRAY.rate * dt + Math.random()); k > 0; k--) this.smoke.emit(w.contactPoint, sim.velocity, SPRAY.intensity);
       }
       if (!w.grounded || w.skid < 0.25) {
         this.skids.break(id);

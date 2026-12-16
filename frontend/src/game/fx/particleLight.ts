@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Fn, If, cameraPosition, dot, float, getDistanceAttenuation, max, min, mix, renderGroup, smoothstep, uniform, uniformArray, varying, vec3 } from 'three/tsl';
+import { Fn, If, cameraPosition, cameraWorldMatrix, dot, float, getDistanceAttenuation, max, min, mix, positionGeometry, renderGroup, smoothstep, uniform, uniformArray, varying, vec3, vec4 } from 'three/tsl';
 import { mainBeamNode } from '../render/beamPattern';
 import { HEADLIGHT } from '../render/LightRig';
 import { BEAM_SHAPE, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type LampField } from '../render/lampField';
@@ -31,8 +31,9 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  * in one's own headlights glint, as on every dashcam film of a wet night.
  * Nothing that burns is lit here: a muzzle flash, a tracer, backfire flames, sparks keep their own light.
  *
- * Worked out per vertex (a sprite's four corners at its centre, a streak's two ends), not per pixel: a puff is soft
- * and small against what lights it. Per vertex: up to four lamps, the cones and tail lamps that are lit (an empty
+ * Worked out per vertex (a sprite's four corners each half way out to the corner, `corner`; a streak's two ends), not
+ * per pixel: a puff is soft against what lights it, and the four corners give it the gradient of a light near it (the
+ * tail lamps: at the centre alone, a puff 5 m across was one flat colour). Per vertex: up to four lamps, the cones and tail lamps that are lit (an empty
  * slot is skipped by a branch every vertex takes alike), nothing for a dead sprite, an unseen streak or by day (the
  * time of day's colour alone); 28 000 rain vertices a frame at most, none of it per pixel. No light is added to the
  * scene, no texture besides the light atlas the lamp field already reads, no draw call.
@@ -244,16 +245,33 @@ export const puffForward: N = (uniform(0) as N).setGroup(renderGroup).onRenderUp
 export const rainForward: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => PARTICLE_LIGHT.rainForward);
 
 /**
+ * Where a sprite's corner takes its light: half way from its centre `P` to the corner (world; `size`: the sprite's
+ * size in metres, its material's `scaleNode`), in the camera's plane as `SpriteNodeMaterial` lays the quad. A soft
+ * puff is mostly its middle: the light at half way, interpolated over the quad, is a gradient through that middle.
+ */
+const corner = (P: N, size: N): N => {
+  const q: N = positionGeometry.xy.mul(size).mul(0.5);
+  const right: N = cameraWorldMatrix.mul(vec4(1, 0, 0, 0)).xyz, up: N = cameraWorldMatrix.mul(vec4(0, 1, 0, 0)).xyz;
+  return P.add(right.mul(q.x)).add(up.mul(q.y));
+};
+
+/**
  * A puff's colour at `P` (world, the sprite's centre): the time of day's light and what the lamps and headlights
  * give, worked out at the vertices; `alive` (the sprite's alpha): a dead sprite's light is not worked out, nor any by
- * day (`direct` 0).
+ * day (`direct` 0). With `size` (the sprite's size in metres) each corner takes the light of its own place
+ * (`corner`): taken at the centre, a puff 5 m across near the tail lamps was one flat colour, and the spray behind a
+ * car stood as a row of round red discs (12-17).
  */
-export const litPuff = (look: ParticleLook, P: N, alive: N): N =>
+export const litPuff = (look: ParticleLook, P: N, alive: N, size?: N): N =>
   varying(
     Fn(() => {
+      // (the corner outside the branch: the sprite's own size and quad nodes are shared with its position, and a
+      // shared node is set where it is first built; built inside the branch, by day the quad had size 0 and no puff
+      // was drawn at all)
+      const at: N = (size ? corner(P, size) : P).toVar();
       const lit: N = vec3(0).toVar();
       If(look.direct.x.greaterThan(0).and(alive.greaterThan(0)), () => {
-        lit.assign(particleLight(P, puffForward));
+        lit.assign(particleLight(at, puffForward));
       });
       return look.ambient.add(look.direct.mul(lit));
     })(),

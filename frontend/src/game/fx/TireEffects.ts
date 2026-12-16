@@ -28,7 +28,7 @@ export class TireSmoke {
     this.pos = pool.pos;
     this.size = pool.size;
     this.alpha = pool.alpha;
-    pool.material.colorNode = vec4(litPuff(this.look, pool.nodes.pos, pool.nodes.alpha), texture(makeSmokeTexture(), uv()).a.mul(pool.nodes.alpha));
+    pool.material.colorNode = vec4(litPuff(this.look, pool.nodes.pos, pool.nodes.alpha, pool.material.scaleNode), texture(makeSmokeTexture(), uv()).a.mul(pool.nodes.alpha));
     this.points = pool.object;
     this.points.renderOrder = 5;
   }

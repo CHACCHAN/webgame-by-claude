@@ -120,9 +120,11 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
   rain: {
     zenith: '#05080d',
     horizon: '#1a2230',
-    glow: '#c09078',
+    // (the towns' light as low cloud over them shows it: the sodium and warm-white lamps of a coast town, orange. It
+    // was '#c09078' at 0.25 until 12-17: over the fog's blue a plum sky, darker than the clear night's over the town)
+    glow: '#cc8a50',
     // (0.85 until 12-16: a dusk sky's orange band at the horizon, over land that has no light with a direction)
-    cityGlow: 0.25,
+    cityGlow: 0.42,
     // (the air a town lights is seen higher through rain; the rain between dims a far town's, on the air and on the
     // cloud base over it alike)
     glowHeight: 600,
