@@ -25,7 +25,7 @@ import { LAMP_BEAM, LAMP_CANDELA } from './render/lampField';
 import { registerLampField } from './render/lampFieldNode';
 import { HEADLIGHT, LightRig } from './render/LightRig';
 import { BEAM } from './render/beamPattern';
-import { RETRO, RETRO_DAY } from './render/retroreflect';
+import { RETRO, retroLevel } from './render/retroreflect';
 import { lampStreak, lampsAround, mirrorLamps, showSurroundings } from './render/carSurface';
 import { VEHICLE_SHADE, shadeBodies, type ShadeBody } from './render/vehicleShade';
 import { registerRigLights } from './render/coatGlint';
@@ -815,7 +815,7 @@ export class Game {
     const lamps = this.env.preset.lampsOn;
     // by day the vehicles' lamps are running lights (`setHeadlights` below 0.75): a reflector's return in them is
     // a few per cent of its daylit face, not the night's
-    RETRO.level = lamps > 0.5 ? 1 : RETRO_DAY;
+    RETRO.level = retroLevel(lamps);
     this.lights.lamps.beam = LAMP_BEAM * lamps;
     for (const m of this.scenery.nightEmissive) {
       m.userData.baseIntensity ??= m.emissiveIntensity;
@@ -1587,7 +1587,7 @@ export class Game {
     lampsAround(this.camera.position);
     this.rain.update(this.time, this.camera.position, this.player?.sim.velocity ?? _zero);
     this.scenery.update(this.time, this.camera.position, this.camera);
-    this.updateShade();
+    this.updateShade(Math.min(dtRaw, 0.1));
     this.updateBeams(dt);
     this.updateFilm();
   }
@@ -1601,7 +1601,7 @@ export class Game {
    * waiting room (their look is their own). Before `updateBeams`: a spot learns there which boxes are its own
    * vehicle's. After the scenery's update (the traffic's places).
    */
-  private updateShade() {
+  private updateShade(dt: number) {
     const drawn = this.drawnVehicles;
     drawn.length = 0;
     if (this.phase !== 'garage') {
@@ -1613,7 +1613,7 @@ export class Game {
     list.length = 0;
     list.push(...drawn);
     if (this.phase !== 'garage' && this.scenery?.shadeBodies) list.push(...this.scenery.shadeBodies);
-    shadeBodies(this.camera.position, list);
+    shadeBodies(this.camera.position, list, dt);
   }
 
   private beamPool = Array.from({ length: VOLUME_SPOTS }, volumeSpot);

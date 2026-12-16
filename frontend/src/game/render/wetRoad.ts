@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { MeshPhysicalNodeMaterial } from 'three/webgpu';
-import { BRDF_GGX, F_Schlick, If, Loop, cameraViewMatrix, clearcoatNormalView, clearcoatRoughness, cross, float, int, max, mix, positionViewDirection, positionWorld, renderGroup, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
+import { BRDF_GGX, F_Schlick, If, Loop, cameraViewMatrix, clearcoat, clearcoatNormalView, clearcoatRoughness, cross, float, int, max, mix, positionViewDirection, positionWorld, renderGroup, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import { BEAM, mainBeamNode } from './beamPattern';
 import { LAMP_CANDELA, LAMP_CUT, type FieldLamp } from './lampField';
 import { HEADLIGHT } from './LightRig';
@@ -49,6 +49,11 @@ export const WET_ROAD = {
    */
   thin: 0.12,
   pool: 0.06,
+  /**
+   * a factor on the drops' crests on standing water (`waterFilm`'s `rings`, slopes: `roadMaterial` `RING_SLOPE`).
+   * (A crest's roughness instead of its slope, tried on 12-16, did not show at all.)
+   */
+  ripple: 1,
   /**
    * what is left of the asphalt's own reflection under the film: stone against water (F0 ≈ 0.004, and no rise at
    * flat angles, which the water's refraction never reaches) instead of stone against air. Without it the dry
@@ -117,6 +122,7 @@ interface Shared {
   thin: N;
   pool: N;
   under: N;
+  ripple: N;
 }
 let shared: Shared | null = null;
 function u(): Shared {
@@ -135,6 +141,7 @@ function u(): Shared {
       thin: value(() => WET_ROAD.thin),
       pool: value(() => WET_ROAD.pool),
       under: value(() => WET_ROAD.under),
+      ripple: value(() => WET_ROAD.ripple),
     };
   }
   return shared;
@@ -144,7 +151,7 @@ function u(): Shared {
  * What the film is on a ground, from the ground's own numbers: `puddle` (0…1: water standing flat), `where` (0…1:
  * the share of the ground that holds water at all; default all), `tops` (0…1:
  * the stones' tops, where a thin film breaks; null for a smooth ground), `bumps` (the ground's normal map as
- * (x, y) in −1…1 that a thin film follows; null: the film lies flat) and `rings` (an (x, y) of the drops' rings
+ * (x, y) in −1…1 that a thin film follows; null: the film lies flat) and `rings` (the slope (x, y) of the drops' crests
  * on standing water, or null). Sets the material's coat, its roughness and normal; marks it `userData.film`.
  * `normal(xy)` makes a normal node of an (x, y) as the material's own normal map does.
  */
@@ -158,10 +165,11 @@ export function waterFilm(mat: MeshPhysicalNodeMaterial, film: { puddle: N; wher
   mat.clearcoatNode = coat;
   // (the asphalt's own reflection: against water where the film covers it)
   mat.specularIntensityNode = float(1).sub(coat.mul(float(1).sub(s.under)));
+  const rings: N = film.rings ?? null;
   mat.clearcoatRoughnessNode = mix(s.thin, s.pool, puddle);
-  if (film.normal && (film.bumps || film.rings)) {
+  if (film.normal && (film.bumps || rings)) {
     let xy: N = film.bumps ? film.bumps.mul(s.follow).mul(float(1).sub(puddle)) : null;
-    if (film.rings) xy = xy ? xy.add(film.rings) : film.rings;
+    if (rings) xy = xy ? xy.add(rings.mul(s.ripple)) : rings.mul(s.ripple);
     mat.clearcoatNormalNode = film.normal(xy);
   }
   mat.userData.film = true;
@@ -178,7 +186,8 @@ export function isFilm(material: THREE.Material, model: { clearcoat?: boolean })
  */
 export function filmImages(model: { clearcoatSpecularDirect: N }) {
   const s = u();
-  If((wetness as N).greaterThan(0), () => {
+  // (and only where the film covers anything: the playa's sheets, not the sand round them)
+  If((wetness as N).greaterThan(0).and((clearcoat as N).greaterThan(0)), () => {
     const P: N = positionWorld;
     const nV: N = clearcoatNormalView;
     const dotNV: N = nV.dot(positionViewDirection).clamp();

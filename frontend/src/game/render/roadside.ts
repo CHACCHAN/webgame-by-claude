@@ -600,6 +600,11 @@ export function layRoadside(rs: Roadside, sides: Sides) {
 }
 
 // ---------------------------------------------------------------------------------------------- structures
+/** where the rock sheds' roofs stand over the road: from and to (m along the course; `layRocksheds`, the road's rain) */
+export function roofSpans(track: Track): [number, number][] {
+  return track.zoneRanges('rockshed').map(([a0, b0]) => [a0 + 20, b0 - 10] as [number, number]).filter(([a, b]) => b - a >= 8);
+}
+
 /**
  * The rock sheds (洞門): a roof slab from the mountain's wall to a row of columns on the valley side, cross beams
  * under it, a low wall between the columns. Returns where its ceiling lights hang (track sample and position) and
@@ -610,9 +615,7 @@ export function layRocksheds(rs: Roadside, sides: Sides, covers: number[]) {
   const roofH = 5.6;
   const lights: { s: number; position: THREE.Vector3 }[] = [];
   const p = new THREE.Vector3();
-  for (const [a0, b0] of track.zoneRanges('rockshed')) {
-    const a = a0 + 20, b = b0 - 10;
-    if (b - a < 8) continue;
+  for (const [a, b] of roofSpans(track)) {
     const mid = Math.round((a + b) / 2);
     const mountain = sides.right.valley[mid] ? -1 : 1;
     // the slab's valley edge, measured from the mountain side's barrier line

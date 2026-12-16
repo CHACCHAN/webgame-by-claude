@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
   Fn, abs, attribute, cameraProjectionMatrix, clamp, float, fract, fwidth, max, min, mix, modelViewMatrix, normalMap, positionLocal, positionPrevious, positionWorld,
-  smoothstep, texture, uv, varying, vec2, vec3, vec4,
+  screenSize, smoothstep, texture, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { retroreflective } from './retroreflect';
 import { layerTexture, type LayerName } from './surfaceTextures';
@@ -122,7 +122,7 @@ export function metalMaterial(): MeshStandardNodeMaterial {
   return mat;
 }
 
-/** the smallest a lens is drawn (pixels of a 1080-line screen, across and up): `lensMaterial` */
+/** the smallest a lens is drawn (pixels of the picture as drawn, across and up): `lensMaterial` */
 export const LENS_PX = 2;
 
 /**
@@ -133,21 +133,27 @@ export const LENS_PX = 2;
  * A lens is 6–10 cm across: beyond some 50 m it is smaller than a pixel, and a point of light that small is drawn in
  * one frame and missed in the next (a chain of delineators twinkled at speed). So each lens is drawn at least
  * `LENS_PX` across and up, grown about its own middle, and its colour is divided by what it grew: a pixel gets the
- * light the lens would have given it, steadily (the bloom does the rest, as a camera's lens does).
+ * light the lens would have given it, steadily (the bloom does the rest, as a camera's lens does). The pixels are
+ * those of the target the scene is drawn into (`screenSize`): fewer than the screen's under the upscaler, at quality
+ * low (a phone's 480 lines) and when the dynamic resolution steps down (counted on a 1080-line screen, a lens was
+ * under one drawn pixel there and twinkled again).
  *
  * The geometry says per vertex: `tint` (the lens' colour), `lensAt` (its middle, in the mesh's frame, whose y is
  * up) and `lensSize` (its width and height, m). One material, one mesh a course.
  */
 export function lensMaterial(): MeshStandardNodeMaterial {
-  const mat = new MeshStandardNodeMaterial({ roughness: 0.3, metalness: 0, side: THREE.DoubleSide });
+  // (front faces only: a lens sends light back only towards the way it faces. Drawn on both sides, the Leitpfosten of
+  // the median, which face the other carriageway, lit up as white points in the player's lamps, and the back of each
+  // lens, grown to `LENS_PX`, stood past its post)
+  const mat = new MeshStandardNodeMaterial({ roughness: 0.3, metalness: 0 });
   mat.name = 'reflector-lens';
   const tint = attribute('tint', 'vec3') as unknown as Vec3;
   const at = attribute('lensAt', 'vec3') as unknown as Vec3;
   const size = attribute('lensSize', 'vec2') as unknown as Vec2;
-  // what one pixel of a 1080-line screen spans at the lens' distance (m)
+  // what one drawn pixel spans at the lens' distance (m)
   const depth = (modelViewMatrix.mul(vec4(at, 1)) as unknown as Vec4).z.negate().max(0.1) as Float;
   const projY = (cameraProjectionMatrix as unknown as Float[][])[1][1];
-  const pixel = depth.mul(2 / 1080).div(projY) as Float;
+  const pixel = depth.mul(2).div((screenSize as unknown as Vec2).y.max(1)).div(projY) as Float;
   const grow = max(vec2(1, 1), vec2(pixel, pixel).mul(LENS_PX).div(size)) as Vec2;
   const spread = (p: Vec3) => {
     const o = p.sub(at) as Vec3;
@@ -166,7 +172,7 @@ export function lensMaterial(): MeshStandardNodeMaterial {
 const _u = new THREE.Vector3(), _r = new THREE.Vector3(), _v = new THREE.Vector3();
 /**
  * Flat lenses for `lensMaterial` gathered into one mesh: each faces `facing` (unit, horizontal or not), counter-
- * clockwise seen from there (the material is double-sided: the winding says which way its normal points).
+ * clockwise seen from there (the material draws front faces only: a lens is seen from `facing`'s side alone).
  */
 export class LensShapes {
   private readonly pos: number[] = [];

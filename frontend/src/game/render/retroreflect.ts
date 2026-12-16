@@ -30,18 +30,21 @@ const deg = (d: number) => (d * Math.PI) / 180;
  * out from under a level (its brightest channel; the return is that × the surface's colour / π, linear, before
  * exposure): a sign at a few metres is a bright sign, not a white slab with a halo, red stays red, and the black on a
  * sign stays black however strong the return (capped after the colour, the chevrons of a sign 50 m ahead were gone).
- * A white sign face comes to about 1.5 at most (2.9 is white under the tone mapping, the bloom starts at 0.85), a
- * lens to about 7 where it covers its pixels: a point that glows.
+ * A white sign face comes to about 0.75 at most (2.9 is white under the tone mapping, the bloom starts at 0.85), a
+ * lens to about 7 where it covers its pixels: a point that glows. (The sheeting's cap was 6 first: a blue gantry
+ * sign in main beam 150 m ahead was a pale sky blue, (67, 139, 193) of 255, with its white legend hardly lighter,
+ * because the tone mapping greys whatever is that bright; at 3 the blue is the sign's own, (34, 100, 158), and the
+ * legend stands out white: autobahn 0.3 by night, 12-16.)
  *
  * A material says what it is with `retroreflective(material, kind, share?)` (before its shader is built; the kind
- * goes into the shader's key, the share node does not: never give two materials that would otherwise share a
- * shader different shares). Only the vehicles' lamps (`BeamLight`, `pattern` 1) are returned: a street lamp's
+ * and the share node, by its id, go into the shader's key: two materials with shares of their own never share a
+ * shader, give them one share node where they should). Only the vehicles' lamps (`BeamLight`, `pattern` 1) are returned: a street lamp's
  * return goes back up to the lamp head, the garage's light from above to the ceiling. Live for a probe:
  * `game.retro`.
  */
 export const RETRO = {
   /** sign sheeting: the return in the brightest direction as a multiple of a matt surface of the same colour lit square on, the lobe's `width`, the `cap` */
-  sheet: { gain: 6000, width: deg(0.7), cap: 6 },
+  sheet: { gain: 6000, width: deg(0.7), cap: 3 },
   /** a delineator's lens (cube corners): a narrower, stronger lobe; a point far ahead, so it may glow */
   lens: { gain: 30000, width: deg(0.6), cap: 100 },
   /** × every gain: 1 while the vehicles' lamps are lit, `RETRO_DAY` while they are running lights (`Game.applyTimeOfDay`) */
@@ -58,6 +61,9 @@ export const RETRO = {
  * 19 at 1e-2, 7 at 3e-3, 3 at 1e-3; kirifuri's delineators at 26–40 m (0.5) 38, 7, 3, under 2.
  */
 export const RETRO_DAY = 1e-3;
+
+/** `RETRO.level` for a time of day's `lampsOn` (`Game.applyTimeOfDay`): full while the vehicles' lamps are lit, else `RETRO_DAY` */
+export const retroLevel = (lampsOn: number) => (lampsOn > 0.5 ? 1 : RETRO_DAY);
 
 export type RetroKind = 'sheet' | 'lens';
 
@@ -76,7 +82,7 @@ export function retroreflective<M extends Material>(material: M, kind: RetroKind
   registry.set(material, { kind, share });
   material.userData.retro = kind;
   const key = material.customProgramCacheKey.bind(material);
-  material.customProgramCacheKey = () => `${key()}|retro:${kind}${share ? ':own' : ''}`;
+  material.customProgramCacheKey = () => `${key()}|retro:${kind}${share ? `:own${share.id}` : ''}`;
   return material;
 }
 

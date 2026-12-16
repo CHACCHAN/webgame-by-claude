@@ -30,9 +30,10 @@ import { GROUND_BACK } from './beamPattern';
 import { receiveVehicleShade, type ShadeBody } from './vehicleShade';
 import type { MovingLamps } from './wetRoad';
 import { retroreflective } from './retroreflect';
+import { LensShapes, lensMaterial } from './structureMaterials';
 import { buildAirbaseScenery } from './airbaseScenery';
 import { buildTougeStructures } from './tougeStructures';
-import { layBridges, layRoadside, layRocksheds, Roadside } from './roadside';
+import { layBridges, layRoadside, layRocksheds, roofSpans, Roadside } from './roadside';
 
 export interface Lamp {
   position: THREE.Vector3;
@@ -105,7 +106,7 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
   const detail = surfaceDetailOf(quality);
 
   // ------------------------------------------------------------------ road
-  const roadMaterial = detail ? (roadSurface({ markings: 'touge' }, detail) as unknown as THREE.MeshStandardMaterial) : plainRoadMaterial(surfaceImage, surfaceTexture);
+  const roadMaterial = detail ? (roadSurface({ markings: 'touge', roofs: roofSpans(track) }, detail) as unknown as THREE.MeshStandardMaterial) : plainRoadMaterial(surfaceImage, surfaceTexture);
   const road = new THREE.Mesh(buildRoadGeometry(track), roadMaterial);
   road.receiveShadow = true;
   road.name = 'road';
@@ -199,8 +200,8 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
   };
 }
 
-/** the plain delineators' lens colours (linear: the lens material's, `structureMaterials.ts` `lensMaterial`) */
-const LENS_ORANGE = new THREE.Color().setRGB(0.5, 0.21, 0.02), LENS_WHITE = new THREE.Color().setRGB(0.45, 0.45, 0.42);
+/** the plain delineators' lens colours (as `roadside.ts`' lenses: `structureMaterials.ts` `lensMaterial`) */
+const LENS_ORANGE = [1, 0.42, 0.04] as const, LENS_WHITE = [0.9, 0.9, 0.84] as const;
 
 /** the low setting's roadside: ribbons for the rails, kerbs and walls, the rock sheds and bridges as plain slabs */
 function plainRoadside(
@@ -287,15 +288,18 @@ function plainRoadside(
   posts.forEach((m, i) => postMesh.setMatrixAt(i, m));
   postMesh.castShadow = quality.shadows;
   group.add(postMesh);
-  // the delineators' lenses on the rail: they return the headlights (`retroreflect.ts`), white on the road's left,
-  // orange on its right
-  const reflMat = retroreflective(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 }), 'lens');
-  const reflMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 10).rotateX(Math.PI / 2), reflMat, reflectors.length);
-  reflectors.forEach(({ m, right }, i) => {
-    reflMesh.setMatrixAt(i, m);
-    reflMesh.setColorAt(i, right ? LENS_ORANGE : LENS_WHITE);
-  });
-  group.add(reflMesh);
+  // the delineators' lenses on the rail, one on each face: they return the headlights (`retroreflect.ts`), white on
+  // the road's left, orange on its right; drawn at least `LENS_PX` across as the other paths' are (at 10 cm on a
+  // phone's 480 lines a lens is under a pixel from 20 m on, and twinkled)
+  const lenses = new LensShapes();
+  const ahead = new THREE.Vector3();
+  for (const { m, right } of reflectors) {
+    p.setFromMatrixPosition(m);
+    ahead.set(0, 0, 1).transformDirection(m);
+    for (const k of [1, -1]) lenses.disc(p.clone().addScaledVector(ahead, 0.01 * k), ahead.clone().multiplyScalar(k), 0.05, right ? LENS_ORANGE : LENS_WHITE, 10);
+  }
+  const reflMesh = lenses.mesh(lensMaterial(), 'roadside-reflector');
+  if (reflMesh) group.add(reflMesh);
 
   buildRockshed(track, sides, group, concreteMat, lamps, nightEmissive, covers);
   buildBridge(track, terrain, group, concreteMat, steel, lamps);

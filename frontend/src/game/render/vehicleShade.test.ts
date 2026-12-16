@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { SHADE_BODIES, clearance, measureBox, measureCar, shadeBodies, shadeCount, skyShade, type ShadeBody } from './vehicleShade';
+import { SHADE_BODIES, SHADE_FADE, clearance, measureBox, measureCar, shadeBodies, shadeCount, shadeWeight, skyShade, type ShadeBody } from './vehicleShade';
+import { CAR_SPECS } from '../vehicle/carSpecs';
 
 /** the least over the segment of the box's distance as it grows (each side pushed out alike), by brute force */
 function brute(o: THREE.Vector3, d: THREE.Vector3, h: THREE.Vector3) {
@@ -110,5 +111,68 @@ describe('vehicle shade', () => {
     const coarse = new THREE.Group();
     coarse.add(new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.8, 4.5).translate(0, 0.4, 0)), new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.56, 2.2).translate(0, 1.08, 0)));
     expect(r(measureCar(coarse)![1].half)).toEqual([0.7, 0.27, 1.1]);
+  });
+
+  it('brings a body newly listed in over a moment, and lists no ghost', async () => {
+    const { CarVisual } = await import('./CarVisual');
+    const car = new CarVisual(CAR_SPECS.r34, { headlights: false, shadows: false, rideHeight: 0.3 });
+    const ghost = new CarVisual(CAR_SPECS.r34, { headlights: false, shadows: false, ghost: true, rideHeight: 0.3 });
+    car.root.position.set(4, 0, 0);
+    ghost.root.position.set(2, 0, 0);
+    // (the procedural model: a body and a roof)
+    expect(car.shade.length).toBe(2);
+    expect(ghost.shade.length).toBe(0);
+    const eye = new THREE.Vector3();
+    const seen: number[] = [];
+    for (let k = 0; k < 4; k++) {
+      shadeBodies(eye, [ghost, car], 0.1);
+      seen.push(shadeWeight(0));
+    }
+    expect(shadeCount()).toBe(2);
+    expect(ghost.shadeSlot).toBe(-1);
+    expect(seen.map((w) => +w.toFixed(2))).toEqual([0.1 / SHADE_FADE, 0.2 / SHADE_FADE, 0.3 / SHADE_FADE, 0.4 / SHADE_FADE].map((w) => +Math.min(1, w).toFixed(2)));
+    // left out for a frame (hidden), it comes in again from nothing; without a frame time, at once
+    car.root.visible = false;
+    shadeBodies(eye, [car], 0.1);
+    car.root.visible = true;
+    shadeBodies(eye, [car], 0.1);
+    expect(shadeWeight(0)).toBeCloseTo(0.1 / SHADE_FADE, 5);
+    shadeBodies(eye, [car]);
+    expect(shadeWeight(0)).toBe(1);
+  });
+
+  it('shades the cockroach by its body, from its eyes back, not by its legs and feelers', async () => {
+    const { CarVisual } = await import('./CarVisual');
+    const { ROACH_BODY } = await import('./RoachModel');
+    const roach = new CarVisual(CAR_SPECS.roach, { headlights: false, shadows: false, rideHeight: 0.44 });
+    const [box] = roach.shade;
+    const eye = roach.rig.anchors.headlights[0];
+    expect(roach.shade.length).toBe(1);
+    expect(box.center.z).toBeCloseTo(eye.z - ROACH_BODY.length / 2, 5);
+    expect(box.half.toArray().map((v) => +v.toFixed(3))).toEqual([ROACH_BODY.width / 2, CAR_SPECS.roach.size.height / 2, ROACH_BODY.length / 2]);
+    // standing on the road: the belly a hand over it, under the root (the sim's body rides 0.44 m up)
+    expect(box.center.y - box.half.y).toBeCloseTo(-0.44 + ROACH_BODY.belly, 5);
+  });
+
+  it('measures a skinned part where it stands now, not where the last frame drew it', () => {
+    // a tank's running gear or the cockroach: a skinned mesh with its bones under the vehicle's root
+    const root = new THREE.Group();
+    const bone = new THREE.Bone();
+    const geometry = new THREE.BoxGeometry(3.4, 1, 7.4).translate(0, 0.5, 0);
+    const n = geometry.getAttribute('position').count;
+    geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Array(n * 4).fill(0), 4));
+    geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Array.from({ length: n * 4 }, (_, i) => (i % 4 ? 0 : 1)), 4));
+    const mesh = new THREE.SkinnedMesh(geometry);
+    mesh.add(bone);
+    root.add(mesh);
+    root.updateMatrixWorld(true);
+    mesh.bind(new THREE.Skeleton([bone]));
+    // drawn in the garage (the renderer renews the matrices), then put on the start grid 300 m away
+    root.position.set(-120, 30, 250);
+    root.rotation.y = 2.1;
+    const box = measureBox(root)!;
+    const r = (v: THREE.Vector3) => v.toArray().map((x) => +x.toFixed(2) + 0);
+    expect(r(box.half)).toEqual([1.7, 0.5, 3.7]);
+    expect(r(box.center)).toEqual([0, 0.5, 0]);
   });
 });

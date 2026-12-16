@@ -29,7 +29,15 @@ export interface RoadLook {
   lanes?: number[];
   /** brightness of the asphalt (default 1) */
   brightness?: number;
+  /** stretches under a roof (m along: a rock shed's, `roadside.ts` `roofSpans`): dry in rain but for their mouths */
+  roofs?: [number, number][];
 }
+
+/** how far (m) into a roofed stretch the rain still wets the road (blown in at its mouths) */
+const ROOF_MOUTH = 8;
+
+/** the steepest a drop's crest stands on standing water (its slope at the crest's flank, as a tangent) */
+export const RING_SLOPE = 0.13;
 
 export function roadMaterial(look: RoadLook, detail: 1 | 2 | 3): MeshPhysicalNodeMaterial {
   const mat = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 1 });
@@ -40,7 +48,14 @@ export function roadMaterial(look: RoadLook, detail: 1 | 2 | 3): MeshPhysicalNod
   const at = vec2(lat, s) as Vec2;
   /** metres inside the barrier line (negative: the skirt under the verge) */
   const inside = hw.sub(abs(lat)) as Float;
-  const wet = wetness as unknown as Float;
+  // (under a roof the road stays dry in rain, but for the mouths: the rock shed at Oboro s 2300 was a pool full of
+  // its ceiling lamps' images, 12-16)
+  let rained: Float | null = null;
+  for (const [a, b] of look.roofs ?? []) {
+    const under = smoothstep(a, a + ROOF_MOUTH, s).mul(smoothstep(b, b - ROOF_MOUTH, s)) as Float;
+    rained = (rained ?? float(1)).mul(float(1).sub(under)) as Float;
+  }
+  const wet = (rained ? (wetness as unknown as Float).mul(rained) : wetness) as unknown as Float;
   const touge = look.markings === 'touge';
 
   const marks = texture(layerTexture('roadmarks'), at.div(8)) as unknown as Vec4;
@@ -194,22 +209,35 @@ export function roadMaterial(look: RoadLook, detail: 1 | 2 | 3): MeshPhysicalNod
   // ---- the film of water: thin over the stones, following them a little, flat in the puddles, where the drops ring
   let rings: Vec2 | null = null;
   if (detail >= 2) {
-    // two layers of drops a cell each (0.3 m and 0.47 m, offset), each on its own clock; a ring grows to 10 cm and
-    // fades, and is gone where a pixel spans more than its waves
+    // A drop on standing water: one low crest running out from where it fell, widening and dying away, in two layers
+    // of cells (0.3 m and 0.47 m, offset), each drop on its own clock, size (4–9 cm out), width and strength. Its
+    // slope is a few degrees: it breaks a lamp's image in the water up a little, it draws no line. (Until 12-16 a
+    // drop was one sharp wave of 4 cm sloping 19°: in every lamp's image it drew a crisp ring 10–25 px across, the
+    // same in every cell, like stamped letters.) The crest is filtered for the pixel (`blur`: its width at least
+    // what a pixel spans, the slope lower as it widens), so it never gets thinner than two pixels: it fades into a
+    // faint swell with the distance instead of flickering under the upscaler and at speed.
+    const pixel = max(fwidth(lat), fwidth(s)) as Float;
     const ring = (cellSize: number, rate: number, shift: number) => {
       const g = at.div(cellSize).add(shift) as Vec2;
       const id = floor(g) as Vec2;
-      const centre = vec2(hash2(id.add(1.7)), hash2(id.add(4.1))).mul(0.6).add(0.2) as Vec2;
-      const off = fract(g).sub(centre).mul(cellSize) as Vec2;
+      const f = fract(g) as Vec2;
+      const centre = vec2(hash2(id.add(1.7)), hash2(id.add(4.1))).mul(0.4).add(0.3) as Vec2;
+      const off = f.sub(centre).mul(cellSize) as Vec2;
       const r = off.length() as Float;
       const t = fract(time.mul(rate).add(hash2(id).mul(7))) as Float;
-      const front = r.sub(t.mul(0.1)) as Float;
-      const wave = sin(front.mul(150)).mul(smoothstep(0.02, 0.0, abs(front))).mul(float(1).sub(t)) as Float;
-      return off.div(r.add(1e-3)).mul(wave) as Vec2;
+      const size = hash2(id.add(9.3)) as Float;
+      const front = r.sub(t.mul(size.mul(0.05).add(0.04))) as Float;
+      const width = t.mul(0.012).add(0.008) as Float;
+      const blur = width.mul(width).add(pixel.mul(pixel)) as Float;
+      // (the slope of a smooth bump round the front, as wide as `blur` says, and as much lower)
+      const slope = front.negate().mul(exp(front.mul(front).div(blur).mul(-0.5))).mul(width.mul(width)).div(blur.mul(blur.sqrt())) as Float;
+      // (and nothing at the cell's edge, where the next cell's drop takes over)
+      const edge = min(min(f.x, f.y), min(float(1).sub(f.x), float(1).sub(f.y))).mul(cellSize) as Float;
+      const strength = float(1).sub(t).pow(2).mul(size.mul(0.5).add(0.5)).mul(smoothstep(0, 0.03, edge)) as Float;
+      return off.div(r.add(1e-3)).mul(slope.mul(strength)) as Vec2;
     };
-    const fine = smoothstep(0.03, 0.008, fwidth(s)) as Float;
-    rings = ring(0.3, 1.3, 0).add(ring(0.47, 0.9, 0.37)).mul(puddle).mul(fine).mul(0.35) as Vec2;
+    rings = ring(0.3, 1.3, 0).add(ring(0.47, 0.9, 0.37)).mul(puddle).mul(RING_SLOPE).mul(smoothstep(0.08, 0.04, pixel)) as Vec2;
   }
-  waterFilm(mat, { puddle, tops, bumps: grain, rings, normal: asNormal });
+  waterFilm(mat, { puddle, where: rained, tops, bumps: grain, rings, normal: asNormal });
   return mat;
 }

@@ -84,15 +84,24 @@ let used = 0;
 const _m = new THREE.Matrix4(), _c = new THREE.Vector3(), _a = new THREE.Vector3();
 const _order: { body: ShadeBody; d: number }[] = [];
 
-/** how many boxes are listed this frame (for probes and tests) */
+/** how many boxes are listed this frame, and the weight of box `k` (for probes and tests) */
 export const shadeCount = () => used;
+export const shadeWeight = (k: number) => rows[k * 4 + 3].w;
+
+/** how long (s) a body's shade takes to come in, when it is listed anew or its weight would jump up */
+export const SHADE_FADE = 0.4;
+/** each listed body's weight, and the call it was listed in (a body missing from a call starts again from 0) */
+const weights = new WeakMap<ShadeBody, { weight: number; call: number }>();
+let call = 0;
 
 /**
  * Per frame: the vehicles whose shade the ground shows, nearest to `eye` first, until the list is full. The list
- * ends where the first body that did not fit (or `far`) begins, and a body counts for nothing there: none pops in
- * or out. Hidden roots are left out.
+ * ends where the first body that did not fit (or `far`) begins, and a body counts for nothing there: bodies that
+ * trade places at the end do so at the same distance, so none pops in or out. What can still jump (a body
+ * appearing, teleported or taken out of the list without passing that end: the edge moves) only comes in over
+ * `SHADE_FADE` from the weight it had (`dt`: the frame's real time; without it, at once). Hidden roots are left out.
  */
-export function shadeBodies(eye: THREE.Vector3, bodies: readonly ShadeBody[]) {
+export function shadeBodies(eye: THREE.Vector3, bodies: readonly ShadeBody[], dt = Infinity) {
   _order.length = 0;
   for (const body of bodies) {
     body.shadeSlot = -1;
@@ -113,9 +122,13 @@ export function shadeBodies(eye: THREE.Vector3, bodies: readonly ShadeBody[]) {
     slot += body.shade.length;
   }
   used = 0;
+  call++;
   for (const { body, d } of _order) {
     if (body.shadeSlot < 0) continue;
-    const weight = 1 - THREE.MathUtils.smoothstep(d, edge * 0.8, edge);
+    const target = 1 - THREE.MathUtils.smoothstep(d, edge * 0.8, edge);
+    const was = weights.get(body);
+    const weight = Math.min(target, (was && was.call === call - 1 ? was.weight : 0) + dt / SHADE_FADE);
+    weights.set(body, { weight, call });
     for (const box of body.shade) {
       box.node.updateWorldMatrix(true, false);
       writeBox(used++, box, box.node.matrixWorld, weight);
@@ -266,7 +279,8 @@ export function lampShade(P: N, heads: N[]): N {
       const far: N = o.length();
       const one = (head: N): N => {
         const D: N = head.sub(P);
-        const soft: N = s.edge.add(s.face.mul(far).div(D.length().max(1e-3)));
+        // (never quite 0: a smoothstep with equal edges is undefined, and `edge` / `face` 0 are a probe's values)
+        const soft: N = s.edge.add(s.face.mul(far).div(D.length().max(1e-3))).max(1e-3);
         return smoothstep(soft.negate(), soft, clearanceNode(o, b.along(D), b.half));
       };
       seen.mulAssign(mix(vec4(1), vec4(one(heads[0]), one(heads[1]), one(heads[2]), one(heads[3])), b.weight));
@@ -296,7 +310,7 @@ export function beamShade(P: N, L: N, own: N, lit: N): N {
         const q: N = o.add(d.mul(t));
         const reach: N = b.half.length().add(0.5);
         If(q.dot(q).lessThan(reach.mul(reach)), () => {
-          const soft: N = s.edge.add(s.headFace.mul(o.length()).div(D.length().max(1e-3)));
+          const soft: N = s.edge.add(s.headFace.mul(o.length()).div(D.length().max(1e-3))).max(1e-3);
           seen.mulAssign(mix(float(1), smoothstep(soft.negate(), soft, clearanceNode(o, d, b.half)), b.weight));
         });
       });
@@ -373,8 +387,16 @@ export function measureBox(frame: THREE.Object3D, of: THREE.Object3D = frame, op
     if (mesh.isMesh && mesh.geometry?.getAttribute('position')) {
       let bb: THREE.Box3 | null;
       if (mesh.isSkinnedMesh) {
-        (mesh as unknown as THREE.SkinnedMesh).computeBoundingBox();
-        bb = (mesh as unknown as THREE.SkinnedMesh).boundingBox;
+        // (three.js poses a skinned vertex in the world and takes it back into the mesh's frame through
+        // `bindMatrixInverse`, which only the mesh's own `updateMatrixWorld` renews, never `updateWorldMatrix`: kept
+        // from the last frame drawn, it put a tank's running gear and the cockroach as far off as the vehicle had
+        // moved since then, from the garage to the start grid: a hull's box 39 m wide, 17.9 m to the side, the
+        // cockroach's 430 m over it)
+        const skinned = mesh as unknown as THREE.SkinnedMesh;
+        for (const bone of skinned.skeleton.bones) bone.updateWorldMatrix(true, false);
+        if (skinned.bindMode === THREE.AttachedBindMode) skinned.bindMatrixInverse.copy(skinned.matrixWorld).invert();
+        skinned.computeBoundingBox();
+        bb = skinned.boundingBox;
       } else {
         if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
         bb = mesh.geometry.boundingBox;

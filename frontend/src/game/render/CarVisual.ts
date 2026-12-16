@@ -11,6 +11,7 @@ import { beamCones, type VolumeSpot } from './volumetricLights';
 import { HEADLIGHT, type BeamLamps } from './LightRig';
 import { BEAM } from './beamPattern';
 import { measureBox, measureCar, type ShadeBody, type ShadeBox } from './vehicleShade';
+import { ROACH_BODY } from './RoachModel';
 
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _aim = new THREE.Vector3(), _up = new THREE.Vector3();
 const AXIS_Y = new THREE.Vector3(0, 1, 0), AXIS_X = new THREE.Vector3(1, 0, 0);
@@ -531,8 +532,8 @@ export class CarVisual implements ShadeBody {
 
 /**
  * The boxes a vehicle's shade on the ground is worked out from (`render/vehicleShade.ts`), in the frames that move
- * with it: a car as its body and its roof (`measureCar`); a tank as its hull and its turret; a creature round its
- * model in the root's frame; a motorcycle with its rider in the frame that leans; a train one per car, under its
+ * with it: a car as its body and its roof (`measureCar`); a tank as its hull and its turret; a creature its body (from
+ * its eyes back, `ROACH_BODY`) in the root's frame; a motorcycle with its rider in the frame that leans; a train one per car, under its
  * pantographs; a fighter its fuselage (the collision box's section on the model's length) and its wings as a slab of
  * their area round the main gear, a little under the fuselage's top.
  */
@@ -554,10 +555,31 @@ function shadeBoxes(root: THREE.Object3D, rig: CarRig, spec: CarSpec, rideHeight
     // sights, not its masts and aerials; the gun left out (a box round a barrel 5 m ahead throws a hull's shadow there)
     out.push(measureBox(root, root, { skip: (o) => o === turret, top: -rideHeight + d.ringY }));
     out.push(measureBox(turret, turret, { skip: (o) => o.name === 'gun', top: d.turret[2] + 0.25 }));
-  } else if (kindOf(spec) === 'car') out.push(...(measureCar(root) ?? [measureBox(root)]));
-  else out.push(measureBox(root));
+  } else if (kindOf(spec) === 'car') {
+    // (a car's every vertex is read: once per model and ride height, not for every car shown, ~150 000 for the R34)
+    const key = `${spec.id}|${rig.fromModel ? 'model' : 'plain'}|${rideHeight}`;
+    let boxes = CAR_BOXES.get(key);
+    if (!boxes) {
+      boxes = (measureCar(root) ?? [measureBox(root)]).filter((b): b is ShadeBox => !!b).map(({ center, half }) => ({ center, half }));
+      if (boxes.length) CAR_BOXES.set(key, boxes);
+    }
+    for (const { center, half } of boxes) out.push({ node: root, center: center.clone(), half: half.clone() });
+  } else if (spec.creature) {
+    // the body, from the head (its eyes are the lamps) back to the wing tips, as high as `size`: not the legs
+    // spread round it and the feelers ahead (a box round all of it, 5.4 × 6.8 m, threw a slab three times the body's
+    // width under a lamp, reaching a metre and a half ahead of the head); legs that thin throw next to nothing
+    const eye = rig.anchors.headlights[0];
+    if (eye) {
+      const { length, width, belly } = ROACH_BODY, h = spec.size.height;
+      const head = rig.root.position.z + eye.z;
+      out.push({ node: root, center: new THREE.Vector3(0, -rideHeight + belly + h / 2, head - length / 2), half: new THREE.Vector3(width / 2, h / 2, length / 2) });
+    }
+  } else out.push(measureBox(root));
   return out.filter((b): b is ShadeBox => !!b);
 }
+
+/** the cars' boxes as measured, in their roots' frames, by model and ride height (`shadeBoxes`) */
+const CAR_BOXES = new Map<string, { center: THREE.Vector3; half: THREE.Vector3 }[]>();
 
 /** (`CarVisual.tailLamps`) */
 const _back = new THREE.Vector3(), _tail = new THREE.Color();

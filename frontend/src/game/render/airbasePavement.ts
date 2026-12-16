@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MeshPhysicalNodeMaterial } from 'three/webgpu';
+import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import { abs, attribute, clamp, float, floor, fract, fwidth, max, min, mix, positionWorld, smoothstep, step, texture, vec2, vec3, vec4 } from 'three/tsl';
 import type { Slab } from '../track/courseDesign';
 import type { Track } from '../track/Track';
@@ -114,8 +114,9 @@ export function runwayNumbers(near: [string, string], far: [string, string]): TH
 const F = (n: unknown) => n as Float;
 const V3 = (n: unknown) => n as Vec3;
 
-export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture): MeshPhysicalNodeMaterial {
-  const mat = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 1 });
+/** `film`: the water as a film of its own (`wetRoad.ts`), at quality medium and up; else the wet look of before (`desertMaterial`) */
+export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film = true): MeshStandardNodeMaterial {
+  const mat = film ? new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 1 }) : new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = 'pavement';
   // (the pavement lies a hand's breadth over the ground it is laid on: it wins where the two are too close to tell)
   mat.polygonOffset = true;
@@ -238,10 +239,12 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture): Mesh
   // ---- rain: dark under a film of water (`wetRoad.ts`), which stands in the slabs' hollows
   const puddle = F(smoothstep(0.6, 0.72, n1.mul(0.55).add(n2.mul(0.45))).mul(wet));
   col = V3(col.mul(mix(float(1), mix(float(0.55), float(0.68), paint), wet)));
-  col = V3(mix(col, col.mul(0.85), puddle));
+  col = V3(mix(col, col.mul(film ? 0.85 : 0.75), puddle));
   mat.colorNode = vec4(col, 1);
-  mat.roughnessNode = clamp(rough, 0.04, 1);
-  waterFilm(mat, { puddle });
+  if (film) {
+    mat.roughnessNode = clamp(rough, 0.04, 1);
+    waterFilm(mat as MeshPhysicalNodeMaterial, { puddle });
+  } else mat.roughnessNode = clamp(mix(mix(rough, rough.mul(0.35), wet), float(0.04), puddle), 0.04, 1);
   // what comes back towards a vehicle's own lamps (`beamPattern.ts`): the slabs' grain, the paint's own share
   // (`BEAM.paint`), a third of it from standing water
   beamBackPerPixel(mat, mix(groundBack(GROUND_BACK.asphalt), paintBack, paint).mul(float(1).sub(puddle.mul(0.7))));

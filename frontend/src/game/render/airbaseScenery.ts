@@ -88,7 +88,8 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
     rose: { x: rose[0], z: rose[1], radius: fld.rose.radius, north: DECLINATION },
     finish: { x: fin.x, z: fin.z, dx: finDir.dx, dz: finDir.dz, half: HALF },
   };
-  const terrainMat = desertMaterial(marks, false) as unknown as THREE.MeshStandardMaterial;
+  // (the water as a film with the lamps' images in it at quality medium and up, near the camera: `wetRoad.ts`)
+  const terrainMat = desertMaterial(marks, false, !!quality.surfaceDetail) as unknown as THREE.MeshStandardMaterial;
   const nearTiles = tiles(gridGeometry(terrain.near, terrain, true, true), terrain.near.nx, terrain.near.nz, 12, 12, terrainMat, 'terrain-near');
   nearTiles.traverse((o) => (o.receiveShadow = true));
   group.add(nearTiles);
@@ -134,6 +135,7 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
       start: route.startA - track.startS - fld.apron.a0,
     },
     runwayNumbers(['04', 'R'], ['22', 'L']),
+    !!quality.surfaceDetail,
   ) as unknown as THREE.MeshStandardMaterial;
   // the vehicles' shade under the masts, in the headlights and from the sky (`render/vehicleShade.ts`; not at `low`)
   if (quality.surfaceDetail) for (const m of [roadMaterial, terrainMat]) receiveVehicleShade(m);

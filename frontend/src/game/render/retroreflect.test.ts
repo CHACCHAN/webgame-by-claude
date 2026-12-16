@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { RETRO, RETRO_DAY, retroOf, retroreflective } from './retroreflect';
+import { RETRO, RETRO_DAY, retroLevel, retroOf, retroreflective } from './retroreflect';
+import { PRESETS } from './Environment';
 import { LensShapes } from './structureMaterials';
 
 describe('retroreflectors', () => {
@@ -14,8 +15,13 @@ describe('retroreflectors', () => {
     expect(retroOf(sheet)?.kind).toBe('sheet');
     expect(retroOf(lens)?.kind).toBe('lens');
     // a share of its own (a sign atlas with sheeting in some places only) is another shader too
-    const own = retroreflective(new THREE.MeshStandardMaterial(), 'sheet', { isNode: true });
+    const share = { isNode: true, id: 101 };
+    const own = retroreflective(new THREE.MeshStandardMaterial(), 'sheet', share);
     expect(own.customProgramCacheKey()).not.toBe(sheet.customProgramCacheKey());
+    // and one share another's: the shader read the first one built, whatever the second said
+    const other = retroreflective(new THREE.MeshStandardMaterial(), 'sheet', { isNode: true, id: 102 });
+    expect(other.customProgramCacheKey()).not.toBe(own.customProgramCacheKey());
+    expect(retroreflective(new THREE.MeshStandardMaterial(), 'sheet', share).customProgramCacheKey()).toBe(own.customProgramCacheKey());
   });
 
   it('are stronger and narrower in a lens than in sheeting', () => {
@@ -30,6 +36,10 @@ describe('retroreflectors', () => {
     expect(RETRO_DAY).toBeGreaterThan(0);
     // (at 1e-2 a blue gantry sign 100 m ahead at dawn still moved 19 of 255, a real one a few per cent)
     expect(RETRO_DAY).toBeLessThanOrEqual(1e-3);
+    // full by night and in rain (the lamps are lit), the day's at dawn (running lights)
+    expect(retroLevel(PRESETS.night.lampsOn)).toBe(1);
+    expect(retroLevel(PRESETS.rain.lampsOn)).toBe(1);
+    expect(retroLevel(PRESETS.dawn.lampsOn)).toBe(RETRO_DAY);
   });
 
   it("lens shapes face the way they are given, with their middle and size on every vertex", () => {
