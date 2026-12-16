@@ -54,6 +54,7 @@ import { dirOf, dropAt, gunPose, sightEye, type GunInput } from './weapons/gun';
 import { TireSmoke, SkidMarks } from './fx/TireEffects';
 import { ExhaustFX, newExhaustState, type ExhaustState } from './fx/Exhaust';
 import { Rain } from './fx/Rain';
+import { PARTICLE_LIGHT, lightParticlesBy, puffLook, rainLook, updateParticleLight } from './fx/particleLight';
 import { AudioEngine } from './audio/AudioEngine';
 import { coverShare, rainBodyOf } from './audio/rain';
 import { kindOf } from './vehicle/kinds';
@@ -238,7 +239,16 @@ const _tip = new THREE.Vector3(), _back = new THREE.Vector3();
 export const WET_GRIP = 0.8;
 const _zero = new THREE.Vector3();
 const _beamFwd = new THREE.Vector3(), _beamTo = new THREE.Vector3();
-const _puff = new THREE.Color();
+/**
+ * What the puffs are made of (`fx/particleLight.ts` `puffLook`): by night their share of the light on them (linear
+ * albedo: tyre smoke and the rain's spray off the tyres share a pool, a gun's smoke and dust; exhaust is thin and
+ * grey), by day the colour they had (the dawn sun's light on them, set on pictures).
+ */
+const PUFFS = {
+  smoke: { albedo: 0.75, day: '#d9d4cf' },
+  exhaust: { albedo: 0.55, day: '#c4c1bd' },
+  gun: { albedo: 0.5, day: '#cfc9c2' },
+};
 /**
  * When a vehicle dips its lamps (`updateBeams`): another one's tail end is nearer than `on` m ahead of it (and
  * until it is `off` m away), no further beside its axis than `beside` m + `across` of the way there (the hot spot
@@ -268,6 +278,8 @@ export class Game {
   readonly headlight = HEADLIGHT;
   readonly beam = BEAM;
   readonly haze = volume;
+  /** what the rain, spray, smoke and exhaust take of the light (`fx/particleLight.ts`): live, for a probe (the time of day's part on `applyTimeOfDay`) */
+  readonly particleLight = PARTICLE_LIGHT;
   /** the sky's looks that are the owner's to choose (`render/sky.ts` `SKY_LOOK`: the sun's and moon's size): live, for a probe */
   readonly sky = SKY_LOOK;
   /** the sky's uniforms (`render/sky.ts` `SKY`, set by the time of day and the camera): for a probe to read or try */
@@ -562,6 +574,8 @@ export class Game {
     registerLampField(this.renderer);
     registerRigLights(this.renderer);
     this.lights = new LightRig(this.quality);
+    // (the rain, spray, smoke and exhaust take their light from the street lamps too: before any of their shaders)
+    lightParticlesBy(this.lights.lamps);
     // (a car's paint and glass show the lamps as a mirror does; the lowest quality keeps the plain environment map)
     if (this.quality.surfaceDetail) mirrorLamps(this.lights.lamps);
     // (the sun's / moon's shadow: the map near the camera, the course's baked shade beyond it)
@@ -676,7 +690,7 @@ export class Game {
       this.scenery.shadeScene = null;
     }
     await this.yieldFrame(0.75, '夜景を灯しています');
-    this.env = buildEnvironment(this.terrain, this.lights, { plainCars: !this.quality.surfaceDetail });
+    this.env = buildEnvironment(this.terrain, this.lights);
     this.dryMaterials = {};
     this.vending = vendingSpot.on ? vendingSpot.position.clone() : null;
     this.showWorld();
@@ -820,13 +834,10 @@ export class Game {
       m.userData.baseIntensity ??= m.emissiveIntensity;
       m.emissiveIntensity = (m.userData.baseIntensity as number) * lamps;
     }
-    // Tyre smoke, spray and exhaust are drawn in a colour of their own, lit by nothing: against the darker night
-    // they stood as glowing balls (the reviews of 12-16). Until they take the scene's light (the wave's rain
-    // item) they go half the way with the night's level: right away from lamps, a little dark under one.
-    const puffs = 1 + (Math.sqrt(Math.min(1, NIGHT.level)) - 1) * this.env.preset.night;
-    this.smoke.setColor(_puff.set(tod === 'dawn' ? '#d9d4cf' : tod === 'rain' ? '#9aa6b4' : '#7d8794').multiplyScalar(puffs));
-    this.gunFx?.setColor(this.gunSmoke());
-    this.exhaust.setColor(_puff.set(tod === 'dawn' ? '#c4c1bd' : tod === 'rain' ? '#9aa3ad' : '#a3a0a6').multiplyScalar(puffs));
+    // Tyre smoke, spray, exhaust, a gun's smoke and the rain take the light of where they are (the time of day's,
+    // the street lamps', the headlights': `fx/particleLight.ts`). Until 12-16 they were drawn in a colour of their
+    // own, lit by nothing, and in an unlit rain frame they were the brightest thing (the reviews of 12-16).
+    this.lightPuffs();
     // wet roads: glossy, darker asphalt and slicker terrain; less tyre grip
     const wet = this.env.preset.rain;
     wetness.value = wet;
@@ -1376,8 +1387,13 @@ export class Game {
   }
 
   // ------------------------------------------------------------- guns
-  private gunSmoke() {
-    return this.timeOfDay === 'dawn' ? '#cfc9c2' : this.timeOfDay === 'rain' ? '#8f99a5' : '#767e89';
+  /** the light of the time of day on the puffs and the rain (`fx/particleLight.ts`) */
+  private lightPuffs() {
+    const p = this.env.preset;
+    puffLook(this.smoke.look, p, PUFFS.smoke.albedo, PUFFS.smoke.day);
+    puffLook(this.exhaust.look, p, PUFFS.exhaust.albedo, PUFFS.exhaust.day);
+    if (this.gunFx) puffLook(this.gunFx.look, p, PUFFS.gun.albedo, PUFFS.gun.day);
+    rainLook(this.rain.look, p);
   }
 
   /**
@@ -1401,7 +1417,7 @@ export class Game {
       this.gunFx = new GunFx();
       this.root.add(this.gunFx.group);
     }
-    this.gunFx.setColor(this.gunSmoke());
+    this.lightPuffs();
     this.gunFx.group.visible = true;
     const c = g.control;
     this.gunIn.dYaw = this.gunIn.dPitch = 0;
@@ -1588,6 +1604,7 @@ export class Game {
     this.rain.update(this.time, this.camera.position, this.player?.sim.velocity ?? _zero);
     this.scenery.update(this.time, this.camera.position, this.camera);
     this.updateBeams(dt);
+    updateParticleLight(this.beamCars);
   }
 
   private beamPool = Array.from({ length: VOLUME_SPOTS }, volumeSpot);

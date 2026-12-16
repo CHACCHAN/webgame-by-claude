@@ -246,12 +246,6 @@ export interface EnvironmentRig {
   update(time: number, focus: THREE.Vector3, ahead?: THREE.Vector3): void;
   /** draws the reflection environment of the time of day last applied into the game's one target, and returns it */
   buildEnvMap(renderer: GameRenderer): THREE.Texture;
-  /**
-   * How much of the ring of warm panels the reflection environment carries while the lamps are on: 0, and 1 only
-   * where the cars have nothing but that map to show a lamp in (`plainCars`, quality low). Live for a probe (apply
-   * the time of day again).
-   */
-  lampRing: number;
   /** frees what the reflection environment was drawn from */
   dispose(): void;
   /**
@@ -263,13 +257,12 @@ export interface EnvironmentRig {
   holdParts(on: boolean): void;
 }
 
-/** `plainCars`: the cars' paint and glass mirror the reflection environment only (quality low; else `carSurface.ts` shows them the real lamps) */
-export function buildEnvironment(terrain: TerrainData, lights: LightRig, opts: { plainCars?: boolean } = {}): EnvironmentRig {
+export function buildEnvironment(terrain: TerrainData, lights: LightRig): EnvironmentRig {
   const group = new THREE.Group();
   group.name = 'environment';
 
   // what the reflection environment is drawn from (made when first needed, then kept)
-  let envScene: { scene: THREE.Scene; lampMat: THREE.MeshBasicMaterial; groundMat: THREE.MeshBasicMaterial } | null = null;
+  let envScene: { scene: THREE.Scene; groundMat: THREE.MeshBasicMaterial } | null = null;
 
   // ---- sky dome (after every opaque thing, before the see-through ones: `skyMaterial`)
   const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 48, 24), skyMaterial());
@@ -364,7 +357,6 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, opts: {
     sea,
     cloudSea,
     preset: PRESETS.night,
-    lampRing: opts.plainCars ? 1 : 0,
     apply(tod, scene, renderer) {
       // (whoever reads the preset afterwards reads the night's own level: the cars' mirror images, the reflection environment)
       const p = atNightLevel(PRESETS[tod]);
@@ -404,8 +396,9 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, opts: {
       // Up to v3.4.1 it also carried a ring of 14 warm panels standing in for roadside lamps, on every stretch,
       // lamps or none: more orange light than the whole night sky gives, orange patches in every wet road and
       // puddle, and by day 14 dim brown rectangles in every coat. The real lamps reach glossy things by themselves
-      // now (the lamp field's highlight on every material, their images in the cars' coat and glass), so the ring
-      // is left to the quality whose cars have nothing else (`lampRing`), and to the hours the lamps are lit.
+      // (the lamp field's highlight on every material, their images in the cars' coat and glass), so the ring went:
+      // first at medium and up, on 12-16 at quality low too (its plain cars keep the lamp field's highlight under a
+      // lamp; the ring had put orange patches on the wet road of every unlit stretch there).
       // (Nothing stands in for it: a wet road mirrors a lamp as far as the lamp field reaches, `LAMP_REACH`.)
       if (!envScene) {
         const scene = new THREE.Scene();
@@ -414,25 +407,12 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, opts: {
         // for that; its colour is by direction only)
         const skyClone = new THREE.Mesh(sky.geometry, sky.material);
         scene.add(skyClone);
-        const lampMat = new THREE.MeshBasicMaterial();
-        const r = rng(3);
-        for (let i = 0; i < 14; i++) {
-          const a = (i / 14) * Math.PI * 2 + r() * 0.3;
-          const m = new THREE.Mesh(new THREE.PlaneGeometry(30, 6), lampMat);
-          m.position.set(Math.cos(a) * 200, 60 + r() * 50, Math.sin(a) * 200);
-          m.lookAt(0, 0, 0);
-          scene.add(m);
-        }
         const groundMat = new THREE.MeshBasicMaterial();
         const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000).rotateX(-Math.PI / 2), groundMat);
         ground.position.y = -20;
         scene.add(ground);
-        envScene = { scene, lampMat, groundMat };
+        envScene = { scene, groundMat };
       }
-      // (a landform without the ring leaves its panels out: drawn black they would stand dark against the sky)
-      const ring = rig.preset.lampsOn < 0.2 ? 0 : (terrain.landform.lampRing ?? 1) * rig.lampRing * rig.preset.lampsOn;
-      envScene.lampMat.color.set('#ffb070').multiplyScalar(4.2 * ring);
-      envScene.lampMat.visible = ring > 0;
       // the ground is what level land sends back of the sky's and the sun's or moon's light (it was a colour picked
       // by hand, `hemiGround`: lit by nothing, and brighter than the night's land once the night is dark)
       groundLight(rig.preset, envScene.groundMat.color).multiplyScalar(LAND);
@@ -451,7 +431,6 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, opts: {
         // (the sky's own geometry and material go with the course's group)
         if (m.isMesh && m.geometry !== sky.geometry) m.geometry.dispose();
       });
-      envScene.lampMat.dispose();
       envScene.groundMat.dispose();
       envScene = null;
     },
