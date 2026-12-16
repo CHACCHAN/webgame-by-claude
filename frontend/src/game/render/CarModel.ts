@@ -149,7 +149,7 @@ export const NO_COAT = 1e-3;
  *    (pigment in resin, under a clear of nearly the same index); the clear coat is the mirror.
  *  - metallic: most of the colour comes back from the flakes, as a metal's does (metalness 0.75: the colour is the
  *    reflection's), spread by their tilt (roughness 0.4): bright where the light or sky stands in the mirror
- *    direction, dark side on, where the clear coat takes over.
+ *    direction, dark side on, where the clear coat takes over; light colours spread wider (`LIGHT_FLAKES`).
  *  - pearl: a pigment with mica platelets whose reflection has a colour of its own (`specularColor` = the sheen,
  *    a strong F0 through `ior` 2.2: F0 ≈ 0.14 × sheen) over the pigment's scatter.
  *  - satin and matte: no clear coat (a weight of `NO_COAT`), so neither the coat's lamp streaks nor the sun's or
@@ -160,11 +160,30 @@ export const FINISH: Record<Finish, Recipe> = {
   solid: { metalness: 0.02, roughness: 0.5, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 0.5 },
   metallic: { metalness: 0.75, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 1 },
   pearl: { metalness: 0.1, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.03, ior: 2.2, specularIntensity: 1 },
-  satin: { metalness: 0.02, roughness: 0.45, clearcoat: NO_COAT, clearcoatRoughness: 0.4, ior: 1.5, specularIntensity: 1 },
+  // (satin, 12-17: roughness 0.45 and specular 1 until then. A satin film's surface is rough and a share of what it
+  // reflects is scattered into the film, where a black pigment takes it: satin black sends back 4–5 % in all, not
+  // the 5.7 % of F0 0.04 over 1.7 % of black. A flat flank that has the low sun in its mirror direction still shows
+  // the sun's warm sheen over the whole panel, as a real one does: 10 % less of it than at 0.45 / 1)
+  satin: { metalness: 0.02, roughness: 0.55, clearcoat: NO_COAT, clearcoatRoughness: 0.4, ior: 1.5, specularIntensity: 0.7 },
   matte: { metalness: 0.02, roughness: 0.8, clearcoat: NO_COAT, clearcoatRoughness: 0.6, ior: 1.5, specularIntensity: 0.7 },
 };
 
 const WHITE = new THREE.Color(1, 1, 1);
+
+/**
+ * A metallic's flakes by how light its colour is (12-17). The flakes give the colour back as a metal does, so the
+ * flake lobe's peak goes with the colour's lightness: under the garage's key a light silver at the common 0.4 was a
+ * flat white patch over roof, C-pillar and rear quarter (luma ≥ 250 on 4 000–6 000 px of a 1600×900 frame, against
+ * ~550 before wave 1). A photograph exposed for the car clips the lamp's own small image in the clear coat, never
+ * the flakes' broad lobe; light silvers are made with fine flakes, spread wider. So the lobe widens from `from` to
+ * `to` (linear luminance of the colour) towards `roughness`: dark and mid colours keep the recipe's.
+ */
+export const LIGHT_FLAKES = { from: 0.05, to: 0.3, roughness: 0.55 };
+
+function flakeRoughness(base: number, color: THREE.Color) {
+  const l = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+  return base + (LIGHT_FLAKES.roughness - base) * THREE.MathUtils.smoothstep(l, LIGHT_FLAKES.from, LIGHT_FLAKES.to);
+}
 
 function applyRecipe(mat: THREE.MeshPhysicalMaterial, r: Recipe, sheen: THREE.Color | string = WHITE) {
   mat.metalness = r.metalness;
@@ -190,6 +209,7 @@ export function paintFinish(mat: THREE.MeshPhysicalMaterial, spec: CarSpec, colo
   }
   const f = paintFinishOf(spec, color);
   applyRecipe(mat, FINISH[f.finish], f.pearl);
+  if (f.finish === 'metallic') mat.roughness = flakeRoughness(mat.roughness, mat.color);
 }
 
 export function createCarMaterials(spec: CarSpec, bodyColor = spec.colors.body): CarMaterials {

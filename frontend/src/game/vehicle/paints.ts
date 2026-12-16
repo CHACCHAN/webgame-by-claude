@@ -70,12 +70,12 @@ export const PAINT_FINISH: Partial<Record<CarId, Record<string, Finish | PaintFi
   hayate: { '#e8e6e1': 'solid', '#b3121c': 'solid', '#1b1d22': 'solid', '#2f6db5': 'metallic', '#e0b400': 'solid' },
   // GDB: Premium Silver Metallic, WR Blue Mica, Obsidian Black Pearl; the red and the olive not confirmed
   raijin: { '#d9dbde': 'metallic', '#1d4fa8': pearl('#6f8fe0'), '#0c0c0e': pearl('#3a4560'), '#8f1218': 'solid', '#5e6b3a': 'metallic' },
-  // FD3S (late): the model's yellow is a solid (no metal), but which factory yellow it stands for is not confirmed
-  // (a マイカ would make it a pearl); Vintage Red, Pure White, Brilliant Black solids; Sparkle Green Metallic
+  // FD3S (late): Sunburst Yellow (HZ, the late FD's only factory yellow; no マイカ in its name: a solid), Vintage Red,
+  // Pure White, Brilliant Black solids; Sparkle Green Metallic
   shiden: { '#f5c400': 'solid', '#c8102e': 'solid', '#f2f2f0': 'solid', '#121214': 'solid', '#3a7d44': 'metallic' },
-  // JZA80: Super White II, Super Red, Black 202 solids; the blue not confirmed (Royal Sapphire Blue Pearl or a
-  // metallic); the orange is no factory colour (not confirmed)
-  supra: { '#eeeeee': 'solid', '#d8481c': 'solid', '#c40d1e': 'solid', '#121214': 'solid', '#1f5fb5': 'metallic' },
+  // JZA80: Super White II, Super Red, Black 202 solids; Royal Sapphire Pearl (8L5, also listed as Blue Pearl
+  // Metallic): a pearl with a bluish sheen; the orange is no factory colour (not confirmed)
+  supra: { '#eeeeee': 'solid', '#d8481c': 'solid', '#c40d1e': 'solid', '#121214': 'solid', '#1f5fb5': pearl('#6f8fe0') },
   // BNR34: Bayside Blue (TV2) metallic, White (QM1) solid, Black Pearl (GV1), Sonic / Athlete Silver metallic,
   // Midnight Purple II (LV4) pearl
   r34: { '#2f4fa6': 'metallic', '#e9e9ea': 'solid', '#121214': pearl('#3b4a78'), '#8a8f96': 'metallic', '#4a2a63': pearl('#5d5fb8') },
@@ -98,7 +98,8 @@ export const PAINT_FINISH: Partial<Record<CarId, Record<string, Finish | PaintFi
     '#eeeeea': pearl('#f6ecdc'),
     '#101114': 'metallic',
   },
-  // NSR250R: the tricolour's white, Fighting Red, black solids (the model's paint: no metal); Terra Blue not confirmed
+  // NSR250R: the tricolour's white, Fighting Red, black solids (the model's paint: no metal); テラブルー (Terra Blue, on
+  // Ross White from 1987: no メタリック in its name) a solid
   nsr250r: { '#e9eaec': 'solid', '#1c4fa0': 'solid', '#c8161d': 'solid', '#141518': 'solid' },
   // Ninja H2: the mirror coat is `bareMetal`; Metallic Spark Black; Lime Green solid
   ninjah2: { '#121316': 'metallic', '#5fb820': 'solid' },
