@@ -3188,3 +3188,9 @@ A photographic and a driveability review of the two steps above (both: ship afte
   night 6.70 → 6.91 ms (scene pass 5.04 → 5.15, the haze 0.33 → 0.47 since the beam pattern entered its cone
   loop); rain 6.67 → 6.75 ms (the moon's 4096² shadow map no longer drawn, −0.36; scene +0.26, haze +0.17). The
   level itself costs nothing (uniform values).
+- Later the same day the owner settled two more (QUALITY_PLAN §6), from strips taken on the lanes' builds at the
+  night level 0.5: **the night's toe `PRESETS.night.grade.contrast` 1.15** (strip 1.32 / 1.24 / 1.15; the rain's
+  value; at 1.15 Oboro's unlit early stretch has 41 % of its pixels at or under 12 of 255 instead of 57 %, the lit
+  finish's median moves 42 → 50) and **the sun's and moon's discs at 2.5× their real size** (strip ×1 / ×2.5 /
+  ×6.5 = v3.4.1; a real-size moon is ~9 px on a 1080-line screen under the chase camera's 60°). The contrast is on
+  `quality-1`; the disc size is lane B's sky (`SKY_LOOK.disc` 2.5) and comes with its merge.

@@ -202,8 +202,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   of the moon, still in their albedo under cloud, does not show: whoever lights trees from the sky must switch it
   by `overcast`. At medium (shadows, no ambient occlusion) a car in rain has no shade under it away from the
   headlights. The glow in the air on a clear night is `PRESETS.night.haze` 0.002 (0.005 hid the hills behind every
-  lamp once the land was dark; the rain keeps 0.008), the rain's grade has a soft toe (`contrast` 1.15: at 1.3 an
-  unlit frame was 36–71 % under 12 of 255), and tyre smoke, spray and exhaust (drawn unlit) go half the way with
+  lamp once the land was dark; the rain keeps 0.008), the night's and the rain's grades have a soft toe (`contrast` 1.15, the night's the
+  owner's choice of 12-16: at 1.3 an unlit frame was 36–71 % under 12 of 255), and tyre smoke, spray and exhaust (drawn unlit) go half the way with
   the night's level (`Game.applyTimeOfDay` `puffs`) until they take the scene's light. Check a change of any of
   this on all five courses at night and rain (`shots.cjs`), an unlit stretch at `MOVING=120`, a rock shed (Oboro
   s 2300: road and walls lit, ceiling dim), the garage, and dawn pair by pair (it must not move).

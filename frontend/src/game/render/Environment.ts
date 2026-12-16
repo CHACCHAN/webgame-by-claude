@@ -94,7 +94,10 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     hemiIntensity: 1.15,
     stars: 1,
     exposure: 1.15,
-    grade: { contrast: 1.32, saturation: 1.12, shadows: '#00030a', highlights: '#0a0500' },
+    // (contrast 1.32 until 12-16: at the night level 0.5 its toe put 57 % of an unlit Oboro frame at or under 12 of
+    // 255. The owner chose 1.15 on 12-16 from a strip at 1.32 / 1.24 / 1.15, the rain's own value: the land's shapes
+    // stay above what a display separates, the lit road hardly moves. The owner's: change it only on the owner's word.)
+    grade: { contrast: 1.15, saturation: 1.12, shadows: '#00030a', highlights: '#0a0500' },
     lampsOn: 1,
     cityLights: 1,
     sea: '#04101c',
