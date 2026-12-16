@@ -65,15 +65,15 @@ export interface Preset {
  * sight, as a long exposure would: every hill, tree and roof was seen in blue, foliage pale as frost, "day for
  * night" (the critics of 12-15, on every course). A camera exposed for sodium lamps gives the land outside the
  * pools as near-black shapes against a slightly lighter sky. So the level is chosen on pictures, not by photometry:
- * at 0.25 the land is a dark shape that still has its form, the sky's light on it is about what the dome as drawn
- * sends (rain: the same; clear: twice that), and the headlights are what the road is read by. The sky dome keeps
- * its own brightness (it is the lighter ground the land is read against), the fog its colour (far land fades
- * into that sky).
+ * the owner chose 0.5 on 12-16 from a strip at 1 / 0.5 / 0.25 / 0.1 (0.25 was the first proposal: the land a dark
+ * shape that still had its form; at 0.5 hills and trees keep more of it and the headlights still carry the road).
+ * The sky dome keeps its own brightness (it is the lighter ground the land is read against), the fog its colour
+ * (far land fades into that sky).
  *
- * One number, live for a probe: `game.nightLevel = 0.5` applies it at once (`Game.nightLevel`). The owner decides
- * the final level (docs/QUALITY_PLAN.md §6).
+ * One number, live for a probe: `game.nightLevel = 0.25` applies it at once (`Game.nightLevel`). The owner's
+ * (docs/QUALITY_PLAN.md §6): change it only on the owner's word.
  */
-export const NIGHT = { level: 0.25 };
+export const NIGHT = { level: 0.5 };
 
 export const PRESETS: Record<TimeOfDay, Preset> = {
   night: {
