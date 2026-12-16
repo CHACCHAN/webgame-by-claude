@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Node, TextureNode } from 'three/webgpu';
-import { Fn, atan, dot, float, int, max, min, screenCoordinate, select, smoothstep, tan, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, atan, dot, float, int, max, min, screenCoordinate, select, smoothstep, tan, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { scaledTexture, screenView, surfaceBlur, toScreenSpace } from './screenSpace';
 import { mainBeamNode } from './beamPattern';
 
@@ -161,70 +161,82 @@ export function volumetricLights(depth: TextureNode, camera: THREE.PerspectiveCa
     const end = view.distance(at).mul(along.length()).min(FAR).toVar();
     const glow = vec3(0).toVar();
 
+    // (the work is done only where it gives light: a slot without a lamp (w = 0) and a ray that misses a lamp's
+    // sphere add exactly nothing, and so are skipped: the same picture, 12-16)
     for (let k = 0; k < LAMPS; k++) {
       const L = (uLampAt.element(k) as unknown as Node<'vec4'>).toVar();
-      const b = dot(L.xyz, ray).toVar();
-      // the lamp's distance from the ray (not under a hand's width: looking straight at the lamp)
-      const h = dot(L.xyz, L.xyz).sub(b.mul(b)).max(0.09).sqrt().toVar();
-      // ∫ (1/d² − 1/R²) dt from the eye to the scene, inside the sphere of radius R about the lamp: the lamp lights
-      // the air about itself and no further (without an end, sixteen lamps' faint far light adds up to a glowing sky)
-      const reach = float(LAMP_RADIUS * LAMP_RADIUS).sub(h.mul(h)).max(0).sqrt().toVar();
-      const s0 = b.negate().clamp(reach.negate(), reach).toVar(), s1 = end.sub(b).clamp(reach.negate(), reach).toVar();
-      const gathered = atan(s1.div(h)).sub(atan(s0.div(h))).div(h).sub(s1.sub(s0).div(LAMP_RADIUS * LAMP_RADIUS)).max(0);
-      // where the ray passes the lamp nearest: is that under the lamp (it shines down), and how is it seen from there
-      const to = ray.mul(b.add(float(0).clamp(s0, s1))).sub(L.xyz).normalize().toVar();
-      // (brightest straight down, nothing sideways: a lamp head's pattern, and no hard edge at the lamp's height)
-      const under = dot(to, uDown).max(0).pow(LAMP_SPREAD);
-      glow.addAssign((uLampColour.element(k) as unknown as Node<'vec4'>).rgb.mul(gathered.mul(under).mul(phase(to, ray)).mul(L.w)));
+      If(L.w.greaterThan(0), () => {
+        const b = dot(L.xyz, ray).toVar();
+        // the lamp's distance from the ray (not under a hand's width: looking straight at the lamp)
+        const h = dot(L.xyz, L.xyz).sub(b.mul(b)).max(0.09).sqrt().toVar();
+        // ∫ (1/d² − 1/R²) dt from the eye to the scene, inside the sphere of radius R about the lamp: the lamp lights
+        // the air about itself and no further (without an end, sixteen lamps' faint far light adds up to a glowing sky)
+        const reach = float(LAMP_RADIUS * LAMP_RADIUS).sub(h.mul(h)).max(0).sqrt().toVar();
+        If(reach.greaterThan(0), () => {
+          const s0 = b.negate().clamp(reach.negate(), reach).toVar(), s1 = end.sub(b).clamp(reach.negate(), reach).toVar();
+          const gathered = atan(s1.div(h)).sub(atan(s0.div(h))).div(h).sub(s1.sub(s0).div(LAMP_RADIUS * LAMP_RADIUS)).max(0);
+          // where the ray passes the lamp nearest: is that under the lamp (it shines down), and how is it seen from there
+          const to = ray.mul(b.add(float(0).clamp(s0, s1))).sub(L.xyz).normalize().toVar();
+          // (brightest straight down, nothing sideways: a lamp head's pattern, and no hard edge at the lamp's height)
+          const under = dot(to, uDown).max(0).pow(LAMP_SPREAD);
+          glow.addAssign((uLampColour.element(k) as unknown as Node<'vec4'>).rgb.mul(gathered.mul(under).mul(phase(to, ray)).mul(L.w)));
+        });
+      });
     }
 
     // (the cones' steps turn with the pixel in a pattern that repeats every five both ways)
     const turn = screenCoordinate.x.floor().add(screenCoordinate.y.floor().mul(2)).mod(5).div(5);
     for (let k = 0; k < SPOTS; k++) {
       const S = (uSpotAt.element(k) as unknown as Node<'vec4'>).toVar();
-      const axis = (uSpotAxis.element(k) as unknown as Node<'vec4'>).toVar();
-      const colour = (uSpotColour.element(k) as unknown as Node<'vec4'>).toVar();
-      const left = (uSpotLeft.element(k) as unknown as Node<'vec4'>).toVar();
-      const up = (uSpotUp.element(k) as unknown as Node<'vec4'>).toVar();
-      const b = dot(S.xyz, ray).toVar();
-      const h = dot(S.xyz, S.xyz).sub(b.mul(b)).max(0.01).sqrt().toVar();
-      // The part of the ray that is inside the cone (a quadratic in the distance along it), in front of the scene
-      // and within the light's reach: the steps go there and nowhere else. Spread over the whole ray, a camera
-      // standing in a beam and looking at its lamp had one step or none in the light (it lies in a sixth of the
-      // angle seen from the lamp) and the pixels came out lit or unlit by chance: grains wherever the blur could
-      // not even them out (foliage, a net: the owner's "the top of the screen turns grainy in the light", 11-12).
-      const cos2 = axis.w.mul(axis.w).toVar();
-      const run = dot(ray, axis.xyz).toVar(), apex = dot(S.xyz, axis.xyz).toVar();
-      const qa = run.mul(run).sub(cos2).toVar();
-      const qb = cos2.mul(b).sub(run.mul(apex)).toVar();
-      const qc = apex.mul(apex).sub(cos2.mul(dot(S.xyz, S.xyz))).toVar();
-      const root = qb.mul(qb).sub(qa.mul(qc)).max(0).sqrt().toVar();
-      const inv = float(1).div(select(qa.abs().lessThan(1e-5), float(1e-5), qa)).toVar();
-      const r0 = qb.negate().sub(root).mul(inv).toVar(), r1 = qb.negate().add(root).mul(inv).toVar();
-      // (a ray across the cone is inside between the two; a ray that runs along it is inside from one of them on,
-      // on the side the light shines to)
-      const across = qa.lessThan(0), forward = run.greaterThan(0);
-      const enter = select(across, min(r0, r1), select(forward, max(r0, r1), float(-1e6)));
-      const leave = select(across, max(r0, r1), select(forward, float(1e6), min(r0, r1)));
-      const within = float(SPOT_REACH * SPOT_REACH).sub(h.mul(h)).max(0).sqrt().toVar();
-      const t0 = max(enter, max(b.sub(within), 0)).toVar(), t1 = min(leave, min(b.add(within), end)).toVar();
-      // steps at equal angles as seen from the lamp: where 1/d² is large there are many
-      const from = atan(t0.sub(b).div(h)).toVar(), span = atan(t1.sub(b).div(h)).sub(from).max(0).toVar();
-      const lit = float(0).toVar();
-      for (let i = 0; i < STEPS; i++) {
-        const t = b.add(h.mul(tan(from.add(span.mul(turn.add(i).div(STEPS))))));
-        const to = ray.mul(t).sub(S.xyz).toVar();
-        const far = dot(to, to).toVar();
-        const dir = to.mul(far.max(1e-4).inverseSqrt()).toVar();
-        const on = dot(dir, axis.xyz).toVar();
-        const beam = (mainBeamNode(dot(dir, left.xyz), dot(dir, up.xyz), on, up.w) as Node<'float'>).sub(1).mul(left.w).add(1);
-        const cone = smoothstep(axis.w, colour.w, on).mul(beam);
-        const reach = far.div(SPOT_REACH * SPOT_REACH).oneMinus().saturate();
-        lit.addAssign(cone.mul(reach.mul(reach)).mul(phase(dir, ray)));
-      }
-      // (1/(d² + a²) instead of 1/d²: a lamp is not a point, and a view ray grazing it must not turn white —
-      // the garage looks across a bike's beam from two metres)
-      glow.addAssign(colour.rgb.mul(lit.mul(span).div(h.mul(h).add(SPOT_SIZE * SPOT_SIZE).sqrt().mul(STEPS)).mul(S.w)));
+      // (a slot without a lamp (w = 0) and a ray that does not pass through the cone within its reach (span 0) add
+      // exactly nothing: the steps, and the beam's pattern in them, are worked out only for the pixels in a beam)
+      If(S.w.greaterThan(0), () => {
+        const axis = (uSpotAxis.element(k) as unknown as Node<'vec4'>).toVar();
+        const colour = (uSpotColour.element(k) as unknown as Node<'vec4'>).toVar();
+        const left = (uSpotLeft.element(k) as unknown as Node<'vec4'>).toVar();
+        const up = (uSpotUp.element(k) as unknown as Node<'vec4'>).toVar();
+        const b = dot(S.xyz, ray).toVar();
+        const h = dot(S.xyz, S.xyz).sub(b.mul(b)).max(0.01).sqrt().toVar();
+        // The part of the ray that is inside the cone (a quadratic in the distance along it), in front of the scene
+        // and within the light's reach: the steps go there and nowhere else. Spread over the whole ray, a camera
+        // standing in a beam and looking at its lamp had one step or none in the light (it lies in a sixth of the
+        // angle seen from the lamp) and the pixels came out lit or unlit by chance: grains wherever the blur could
+        // not even them out (foliage, a net: the owner's "the top of the screen turns grainy in the light", 11-12).
+        const cos2 = axis.w.mul(axis.w).toVar();
+        const run = dot(ray, axis.xyz).toVar(), apex = dot(S.xyz, axis.xyz).toVar();
+        const qa = run.mul(run).sub(cos2).toVar();
+        const qb = cos2.mul(b).sub(run.mul(apex)).toVar();
+        const qc = apex.mul(apex).sub(cos2.mul(dot(S.xyz, S.xyz))).toVar();
+        const root = qb.mul(qb).sub(qa.mul(qc)).max(0).sqrt().toVar();
+        const inv = float(1).div(select(qa.abs().lessThan(1e-5), float(1e-5), qa)).toVar();
+        const r0 = qb.negate().sub(root).mul(inv).toVar(), r1 = qb.negate().add(root).mul(inv).toVar();
+        // (a ray across the cone is inside between the two; a ray that runs along it is inside from one of them on,
+        // on the side the light shines to)
+        const across = qa.lessThan(0), forward = run.greaterThan(0);
+        const enter = select(across, min(r0, r1), select(forward, max(r0, r1), float(-1e6)));
+        const leave = select(across, max(r0, r1), select(forward, float(1e6), min(r0, r1)));
+        const within = float(SPOT_REACH * SPOT_REACH).sub(h.mul(h)).max(0).sqrt().toVar();
+        const t0 = max(enter, max(b.sub(within), 0)).toVar(), t1 = min(leave, min(b.add(within), end)).toVar();
+        // steps at equal angles as seen from the lamp: where 1/d² is large there are many
+        const from = atan(t0.sub(b).div(h)).toVar(), span = atan(t1.sub(b).div(h)).sub(from).max(0).toVar();
+        If(span.greaterThan(0), () => {
+          const lit = float(0).toVar();
+          for (let i = 0; i < STEPS; i++) {
+            const t = b.add(h.mul(tan(from.add(span.mul(turn.add(i).div(STEPS))))));
+            const to = ray.mul(t).sub(S.xyz).toVar();
+            const far = dot(to, to).toVar();
+            const dir = to.mul(far.max(1e-4).inverseSqrt()).toVar();
+            const on = dot(dir, axis.xyz).toVar();
+            const beam = (mainBeamNode(dot(dir, left.xyz), dot(dir, up.xyz), on, up.w) as Node<'float'>).sub(1).mul(left.w).add(1);
+            const cone = smoothstep(axis.w, colour.w, on).mul(beam);
+            const reach = far.div(SPOT_REACH * SPOT_REACH).oneMinus().saturate();
+            lit.addAssign(cone.mul(reach.mul(reach)).mul(phase(dir, ray)));
+          }
+          // (1/(d² + a²) instead of 1/d²: a lamp is not a point, and a view ray grazing it must not turn white —
+          // the garage looks across a bike's beam from two metres)
+          glow.addAssign(colour.rgb.mul(lit.mul(span).div(h.mul(h).add(SPOT_SIZE * SPOT_SIZE).sqrt().mul(STEPS)).mul(S.w)));
+        });
+      });
     }
     return vec4(glow.mul(uDensity), 1);
   })();

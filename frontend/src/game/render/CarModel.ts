@@ -8,6 +8,7 @@ import type { CarId, CarSpec, RoadCarId } from '../vehicle/carSpecs';
 import { glassMaterial, onCarsGround, paintMaterial } from './carSurface';
 import type { Finish } from '../vehicle/kinds';
 import { paintFinishOf } from '../vehicle/paints';
+import { CAR_MOVED, type HullSource } from './shadowHull';
 
 /**
  * Procedural car bodies. Each car is lofted from cross sections along its
@@ -262,7 +263,7 @@ export function rigFromTemplate(template: THREE.Object3D, spec: CarSpec, opts: {
     target.position.set(0, 0.3, 30);
     root.add(target);
   }
-  return { root, body, wheels, materials: fresh, headlightTargets: [target], anchors, fromModel: true, popUps: modelPopUps(root) };
+  return { root, body, wheels, materials: fresh, headlightTargets: [target], anchors, fromModel: true, popUps: modelPopUps(root), hullSources: [{ template, clone: root, moved: CAR_MOVED }] };
 }
 
 /**
@@ -541,6 +542,8 @@ export interface CarRig {
   tank?: TankRig;
   /** a fighter: nose wheel, engines, gear retraction (render/JetModel.ts) */
   jet?: JetRig;
+  /** the loaded models this rig is a clone of, whose shadows `CarVisual` gives to merged hulls (render/shadowHull.ts) */
+  hullSources?: HullSource[];
 }
 
 export function buildCar(spec: CarSpec, opts: { bodyColor?: string; procedural?: boolean } = {}): CarRig {

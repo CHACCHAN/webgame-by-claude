@@ -10,11 +10,11 @@ import { clamp, damp } from '../util/math';
 import { beamCones, type VolumeSpot } from './volumetricLights';
 import { HEADLIGHT, type BeamLamps } from './LightRig';
 import { BEAM } from './beamPattern';
+import { addShadowHulls, namedModel, throwsShadow } from './shadowHull';
+import { DRAW_ORDER } from './drawOrder';
 
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _aim = new THREE.Vector3(), _up = new THREE.Vector3();
 const AXIS_Y = new THREE.Vector3(0, 1, 0), AXIS_X = new THREE.Vector3(1, 0, 0);
-/** the materials of a car model's parts that throw shadows */
-const SHADOW_PARTS = /^(paint|accent|trim|glass|tire|rim|airframe|armor|track_l|track_r)$/;
 /** a vehicle with one headlamp (the motorcycles) against a pair's level (`HEADLIGHT.intensity`) */
 const SINGLE_LAMP = 0.55;
 /**
@@ -139,14 +139,13 @@ export class CarVisual {
     this.rig.root.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
     });
-    const named = (m: THREE.Mesh, test: (name: string) => boolean) => ([] as THREE.Material[]).concat(m.material).some((x) => test(x.name));
     // on our car models (their materials carry the contract's names) only the shell, the glass and the wheels throw
     // shadows: every caster is a draw call in every shadow map, and the lamps, the cabin and the brakes sit inside
     // (a fighter's model is one atlas, `airframe`, a tank's `armor` with its tracks: their lamps and the afterburner's
-    // plume throw none)
-    const sorted = meshes.some((m) => named(m, (n) => n === 'paint' || n === 'airframe' || n === 'armor'));
+    // plume throw none); the hulls take them over below
+    const sorted = namedModel(meshes);
     for (const m of meshes) {
-      m.castShadow = opts.shadows && !opts.ghost && (!sorted || named(m, (n) => SHADOW_PARTS.test(n)));
+      m.castShadow = opts.shadows && !opts.ghost && throwsShadow(m, sorted);
       m.receiveShadow = !opts.ghost;
     }
 
@@ -209,6 +208,16 @@ export class CarVisual {
         this.beams.push(cone);
       }
     }
+
+    if (opts.ghost) return;
+    // the shadows of the model's parts thrown by merged hulls, now that everything above has measured the parts
+    // (`shadowHull.ts`: the same triangles, a draw call per moving part and side in each map)
+    if (opts.shadows) for (const source of this.rig.hullSources ?? []) addShadowHulls(source);
+    // the vehicle is drawn before the road and the land it stands in front of (`drawOrder.ts`); not what is seen through
+    this.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && m.renderOrder === 0 && !([] as THREE.Material[]).concat(m.material).some((x) => x.transparent)) m.renderOrder = DRAW_ORDER.vehicle;
+    });
   }
 
   /**

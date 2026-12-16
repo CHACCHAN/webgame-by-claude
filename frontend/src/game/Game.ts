@@ -16,6 +16,8 @@ import { CarVisual } from './render/CarVisual';
 import { clearing } from './render/instancing';
 import { loadVegetation, SHADOW_LAYER, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
 import { vegetationFiles } from './render/vegetationPlanting';
+import { CASTER_LAYER } from './render/shadowHull';
+import { orderScenery } from './render/drawOrder';
 import { VOLUME_SPOTS, volume, volumeSpot } from './render/volumetricLights';
 import { gpuBytes } from './render/gpuBytes';
 import { bakeShade } from './render/farShade';
@@ -553,6 +555,8 @@ export class Game {
     if (this.quality.shadows) this.lights.key.shadow.shadowNode = keyShadowNode(this.lights.key, this.lights.farShade, this.lights.keyMap);
     // (the trees' shadow meshes are drawn into this light's shadow map only)
     this.lights.key.shadow.camera.layers.enable(SHADOW_LAYER);
+    // (the vehicles' shadow hulls: `render/shadowHull.ts`; the headlights' map sees them too, `LightRig`)
+    this.lights.key.shadow.camera.layers.enable(CASTER_LAYER);
     vegetationLights(this.lights.key, this.lights.hemi, this.quality.shadows ? this.lights.farShade : null);
     this.root.add(this.lights.group);
     this.scene.fog = this.lights.fog;
@@ -654,6 +658,8 @@ export class Game {
       if ((o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).instanceMatrix.count === 0) empty.push(o);
     });
     for (const o of empty) o.removeFromParent();
+    // road, roadside and land in their places in the drawing order (`render/drawOrder.ts`)
+    orderScenery(this.scenery.group);
     // the shade beyond the shadow map, for the moon of this course and for the morning sun
     const shading = this.scenery.shadeScene;
     if (shading) {

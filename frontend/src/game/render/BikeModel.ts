@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { CarSpec } from '../vehicle/carSpecs';
 import { adoptMaterials, createCarMaterials, modelAnchors, type CarMaterials, type CarRig } from './CarModel';
 import { damp, clamp, wrapAngle } from '../util/math';
+import { mergeRigidParts } from './mergeParts';
+import { BIKE_MOVED, type HullSource } from './shadowHull';
 
 /**
  * The motorcycles: our own models (public/models/bikes/<id>.glb, tools/blender/bikes/<id>.py) or a procedural
@@ -27,6 +29,9 @@ export async function loadBikeModels(ids: string[]) {
     todo.map(async (id) => {
       try {
         const gltf = await loader.loadAsync(`/models/bikes/${id}.glb`);
+        // (a part per material under each node the rig moves, as a car's: a bike came as 110–120 meshes, 12-16; its
+        // see-through parts as they come, so that they are sorted as before)
+        mergeRigidParts(gltf.scene, { seeThrough: false });
         templates.set(id, gltf.scene);
       } catch {
         // no model yet: the procedural stand-in
@@ -67,8 +72,10 @@ export function buildBike(spec: CarSpec, opts: { bodyColor?: string; procedural?
 
   let mats: CarMaterials;
   let steer: THREE.Object3D | null, wheelF: THREE.Object3D | null, wheelR: THREE.Object3D | null;
+  let hullSources: HullSource[] | undefined;
   if (tpl) {
     const scene = tpl.clone(true);
+    hullSources = [{ template: tpl, clone: scene, moved: BIKE_MOVED }];
     mats = adoptMaterials(scene, spec, opts.bodyColor);
     model.add(scene);
     steer = scene.getObjectByName('steer') ?? null;
@@ -135,7 +142,7 @@ export function buildBike(spec: CarSpec, opts: { bodyColor?: string; procedural?
   const target = new THREE.Object3D();
   target.position.set(0, 0.2, 30);
   lean.add(target);
-  return { root, body, wheels, materials: mats, headlightTargets: [target], anchors, fromModel: !!tpl, lampParent: lean, bike: rig };
+  return { root, body, wheels, materials: mats, headlightTargets: [target], anchors, fromModel: !!tpl, lampParent: lean, bike: rig, hullSources };
 }
 
 /** A stand-in bike from primitives (until the model is in place): wheels, fairing, tank, seat, exhaust and a rider. */

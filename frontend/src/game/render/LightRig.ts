@@ -4,6 +4,7 @@ import { BeamLight, KeyLight } from './coatGlint';
 import { FarShade } from './farShade';
 import { LampField } from './lampField';
 import { LightAtlas } from './lightAtlas';
+import { CASTER_LAYER } from './shadowHull';
 
 /**
  * A vehicle's headlights as a real light (the pooled spots take these values when they are a vehicle's): a pair of
@@ -117,6 +118,9 @@ export class LightRig {
       spot.shadow.mapSize.set(1024, 1024);
       spot.shadow.camera.near = 0.5;
       spot.shadow.camera.far = HEADLIGHT.distance;
+      // the picture's layer and the vehicles' shadow hulls (`shadowHull.ts`; with a layer of its own the map no
+      // longer takes the camera's, which is the picture's alone)
+      spot.shadow.camera.layers.enable(CASTER_LAYER);
       spot.shadow.bias = -0.0006;
       this.spots.push(spot);
       this.group.add(spot, spot.target);
