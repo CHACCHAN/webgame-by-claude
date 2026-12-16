@@ -11,20 +11,28 @@ import { AIDriver, AI_PROFILES, type AILevel } from './ai/AIDriver';
 import type { VoiceId } from './audio/speech/text';
 import { RivalMind, cornerAhead, type Horn, type Moment, type RivalBrain, type Situation } from './ai/RivalMind';
 import { buildScenery, vendingSpot, type SceneryResult } from './render/TrackScenery';
-import { buildEnvironment, PRESETS, type EnvironmentRig, type TimeOfDay } from './render/Environment';
-import { CarVisual } from './render/CarVisual';
+import { buildEnvironment, NIGHT, PRESETS, type EnvironmentRig, type TimeOfDay } from './render/Environment';
+import { SKY, SKY_LOOK } from './render/sky';
+import { CarVisual, TAIL_LAMP } from './render/CarVisual';
 import { clearing } from './render/instancing';
-import { loadVegetation, SHADOW_LAYER, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
+import { canopyFace, loadVegetation, SHADOW_LAYER, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
+import { BLOOM, LENS } from './render/lens';
+import { occlusionStrength } from './render/ambientOcclusion';
 import { vegetationFiles } from './render/vegetationPlanting';
+import { CASTER_LAYER } from './render/shadowHull';
+import { orderScenery } from './render/drawOrder';
 import { VOLUME_SPOTS, volume, volumeSpot } from './render/volumetricLights';
 import { gpuBytes } from './render/gpuBytes';
 import { bakeShade } from './render/farShade';
 import { dawnSun } from './track/landforms';
-import { keyShadowNode } from './render/keyShadow';
+import { keyShadow, keyShadowNode } from './render/keyShadow';
 import { LAMP_BEAM, LAMP_CANDELA } from './render/lampField';
 import { registerLampField } from './render/lampFieldNode';
-import { LightRig } from './render/LightRig';
+import { HEADLIGHT, LightRig } from './render/LightRig';
+import { BEAM } from './render/beamPattern';
+import { RETRO, retroLevel } from './render/retroreflect';
 import { lampStreak, lampsAround, mirrorLamps, showSurroundings } from './render/carSurface';
+import { VEHICLE_SHADE, shadeBodies, type ShadeBody } from './render/vehicleShade';
 import { registerRigLights } from './render/coatGlint';
 import { ensureVehicleModels, onModelWait, preloadVehicleModels, vehicleModelReady } from './render/vehicleModels';
 import { loadTrafficModels } from './render/trafficModels';
@@ -33,6 +41,7 @@ import { loadSurfaceTextures } from './render/surfaceTextures';
 import { loadProps } from './render/props';
 import { loadRoadsideModels } from './render/roadsideModels';
 import { wetness } from './render/weather';
+import { WET_ROAD, filmEmitters, filmList } from './render/wetRoad';
 import { findCorners, type Corner, type CornerKind } from './track/corners';
 import { paintFor, RemoteRacers, type Peer } from './net/RemoteRacers';
 import { NetLink, type LocalState } from './net/NetLink';
@@ -50,6 +59,7 @@ import { dirOf, dropAt, gunPose, sightEye, type GunInput } from './weapons/gun';
 import { TireSmoke, SkidMarks } from './fx/TireEffects';
 import { ExhaustFX, newExhaustState, type ExhaustState } from './fx/Exhaust';
 import { Rain } from './fx/Rain';
+import { PARTICLE_LIGHT, lightParticlesBy, puffLook, rainLook, updateParticleLight } from './fx/particleLight';
 import { AudioEngine } from './audio/AudioEngine';
 import { coverShare, rainBodyOf } from './audio/rain';
 import { kindOf } from './vehicle/kinds';
@@ -72,7 +82,7 @@ interface World {
   physics: PhysicsWorld;
   scenery: SceneryResult;
   env: EnvironmentRig;
-  dry: { road?: { roughness: number; color: THREE.Color; normal: number; env: number }; terrain?: number };
+  dry: { road?: { roughness: number; color: THREE.Color; normal: number }; terrain?: number };
   /** where the vending machine glows, if the course has one */
   vending: THREE.Vector3 | null;
   /** what it holds on the GPU, roughly (MB; counted when it is put aside) */
@@ -233,11 +243,40 @@ const _tip = new THREE.Vector3(), _back = new THREE.Vector3();
 /** tyre grip on a wet road (rain) as a share of the dry grip */
 export const WET_GRIP = 0.8;
 const _zero = new THREE.Vector3();
+const _beamFwd = new THREE.Vector3(), _beamTo = new THREE.Vector3();
+/**
+ * What the puffs are made of (`fx/particleLight.ts` `puffLook`): by night their share of the light on them (linear
+ * albedo: tyre smoke and the rain's spray off the tyres share a pool, a gun's smoke and dust; exhaust is thin and
+ * grey: its sprites are drawn as opaque as a puff of smoke, and what is seen of the gas is a little soot and water, so
+ * its share is lower (0.55 until 12-16: a car's idle plume under a street lamp stood as a pink-orange blob brighter
+ * than the lit road around it)), by day the colour they had (the dawn sun's light on them, set on pictures).
+ */
+const PUFFS = {
+  smoke: { albedo: 0.75, day: '#d9d4cf' },
+  exhaust: { albedo: 0.3, day: '#c4c1bd' },
+  gun: { albedo: 0.5, day: '#cfc9c2' },
+};
+/**
+ * The rain's spray off the rear tyres (`emitTyreFx`; tyre smoke's pool, only in rain, so only by night): puffs per
+ * second per wheel at 45 m/s per unit of rain (`rate`, a whole number of them a frame and the rest by chance) and
+ * how opaque each starts (`intensity`: `TireSmoke.emit`). Since the spray takes the light of its place
+ * (`fx/particleLight.ts`), only the part near a lamp or the car's own tail lamps is seen: 14 a second at 0.45 (until
+ * 12-17) stood there as a row of separate discs; more and thinner puffs make it a mist.
+ */
+const SPRAY = { rate: 35, intensity: 0.25 };
+/**
+ * When a vehicle dips its lamps (`updateBeams`): another one's tail end is nearer than `on` m ahead of it (and
+ * until it is `off` m away), no further beside its axis than `beside` m + `across` of the way there (the hot spot
+ * and half a lane: a car round the next bend is not in the beam).
+ */
+const DIP = { on: 45, off: 60, beside: 2, across: 0.27 };
 /** car states go out this often (s): every other frame of a 60 Hz screen, so the peers get them evenly spaced */
 /** how long a rival's line waits for its voice before it is shown without it, ms */
 const VOICE_WAIT = 700;
 /** the garage shows a vehicle once its shaders are compiled, or this long (ms) after it was asked for if that never comes back */
 const GARAGE_COMPILE_WAIT = 4000;
+/** a race starts once the shaders of its vehicles are made (`prepareRace`), or this long (ms) after if that never comes back */
+const RACE_COMPILE_WAIT = 6000;
 /** a garage request this soon (ms) after the one before it is part of a run (a key held down or tapped fast) … */
 const GARAGE_RUN = 150;
 /** … and its vehicle is built once no other has been asked for this long (ms; a held key repeats every 30–40 ms) */
@@ -252,6 +291,49 @@ export class Game {
   readonly root = new THREE.Group();
   /** how the street lamps' highlights in the cars' clear coats are drawn (render/carSurface.ts; uniforms: probes may try values) */
   readonly lampStreak = lampStreak;
+  /** the headlights' level, reach and cone, their distribution, their glow in the haze: live, for a probe */
+  readonly headlight = HEADLIGHT;
+  readonly beam = BEAM;
+  readonly haze = volume;
+  /** the vehicles' shade on the ground (`render/vehicleShade.ts`: under the lamps, in others' headlights, from the sky): live, for a probe */
+  readonly vehicleShade = VEHICLE_SHADE;
+  /** what sign sheeting and delineator lenses send back to a vehicle's lamps (`render/retroreflect.ts`): live, for a probe */
+  readonly retro = RETRO;
+  /** what the rain, spray, smoke and exhaust take of the light (`fx/particleLight.ts`): live, for a probe (the time of day's part on `applyTimeOfDay`) */
+  readonly particleLight = PARTICLE_LIGHT;
+  /** the tail lamps' light on the spray and smoke behind a vehicle (`render/CarVisual.ts` `TAIL_LAMP`): live, for a probe */
+  readonly tailLamp = TAIL_LAMP;
+  /** the sky's looks that are the owner's to choose (`render/sky.ts` `SKY_LOOK`: the sun's and moon's size): live, for a probe */
+  readonly sky = SKY_LOOK;
+  /** the sky's uniforms (`render/sky.ts` `SKY`, set by the time of day and the camera): for a probe to read or try */
+  readonly skyUniforms = SKY;
+  /** how far the far trees' light leans towards the side the viewer sees (`render/vegetation.ts` `canopyFace`): live, for a probe */
+  readonly canopyFace = canopyFace;
+  /** what the camera leaves on the picture (`render/lens.ts` `LENS`: lateral colour, vignette, grain, dither): live, for a probe */
+  readonly lens = LENS;
+  /** the bloom's uniforms (`render/lens.ts` `BLOOM`): live, for a probe */
+  readonly bloom = BLOOM;
+  /** how dark full ambient occlusion is (`render/ambientOcclusion.ts`): live, for a probe */
+  readonly occlusion = occlusionStrength;
+  /** whether the sun's / moon's shadow map is read (`render/keyShadow.ts`; the time of day sets it): live, for a probe */
+  readonly keyShadow = keyShadow;
+  /** the water on a wet road and the lamps seen in it (`render/wetRoad.ts`): live, for a probe */
+  readonly wetRoad = WET_ROAD;
+  /** the lamps whose images a wet road shows now (`render/wetRoad.ts`): for a probe */
+  get wetImages() {
+    return filmList();
+  }
+  /**
+   * How bright the land is by night and in rain: the share of v3.4.1's moon and sky light (`render/Environment.ts`
+   * `NIGHT`). Setting it applies it to the time of day that is shown: live, for a probe and for the owner's choice.
+   */
+  get nightLevel() {
+    return NIGHT.level;
+  }
+  set nightLevel(level: number) {
+    NIGHT.level = Math.max(0, level);
+    if (this.env) this.applyTimeOfDay(this.timeOfDay);
+  }
   track!: Track;
   terrain!: TerrainData;
   physics!: PhysicsWorld;
@@ -279,7 +361,7 @@ export class Game {
    */
   keepCourses = 3;
   keepBudget = 0;
-  private dryMaterials: { road?: { roughness: number; color: THREE.Color; normal: number; env: number }; terrain?: number } = {};
+  private dryMaterials: { road?: { roughness: number; color: THREE.Color; normal: number }; terrain?: number } = {};
 
   phase: GamePhase = 'loading';
   paused = false;
@@ -457,6 +539,12 @@ export class Game {
    * once the object is not wanted any more (the compile is then not started, or stopped after the part it is at).
    */
   compileObject: ((object: THREE.Object3D, stale?: () => boolean) => Promise<unknown>) | null = null;
+  /**
+   * The last `prepareRace`: how long the race waited for it (ms, models and compile), and whether it started
+   * without its compile (`late`: `RACE_COMPILE_WAIT` reached; the race's frames then build what was not made).
+   * Null while one is under way. For tools (`race-builds`, `gpu-errors`).
+   */
+  raceCompile: { ms: number; late: boolean } | null = null;
   private cornerIdx = 0;
   private warnedCorner = -1;
   /** debug/testing: let an AI drive the player car and speed up simulated time */
@@ -516,17 +604,22 @@ export class Game {
     await Promise.all([ensureVehicleModels([ATTRACT_CAR]), loadSurfaceTextures(this.quality.surfaceDetail ?? 0), loadProps(), this.quality.surfaceDetail ? loadRoadsideModels() : null]);
     this.root.add(this.smoke.points, this.skids.mesh, this.rain.mesh, this.exhaust.group);
     this.exhaust.density = this.quality.treeDensity < 0.6 ? 0.6 : 1;
+    this.rain.setShare(this.quality.surfaceDetail ? 1 : 0.5);
     this.remotes = new RemoteRacers(this.root, (id) => this.rideHeightOf(id), false, this.net);
     // the lights: all of them now, none later (the street lamps are one of them, whatever the course)
     registerLampField(this.renderer);
     registerRigLights(this.renderer);
     this.lights = new LightRig(this.quality);
+    // (the rain, spray, smoke and exhaust take their light from the street lamps too: before any of their shaders)
+    lightParticlesBy(this.lights.lamps);
     // (a car's paint and glass show the lamps as a mirror does; the lowest quality keeps the plain environment map)
     if (this.quality.surfaceDetail) mirrorLamps(this.lights.lamps);
     // (the sun's / moon's shadow: the map near the camera, the course's baked shade beyond it)
     if (this.quality.shadows) this.lights.key.shadow.shadowNode = keyShadowNode(this.lights.key, this.lights.farShade, this.lights.keyMap);
     // (the trees' shadow meshes are drawn into this light's shadow map only)
     this.lights.key.shadow.camera.layers.enable(SHADOW_LAYER);
+    // (the vehicles' shadow hulls: `render/shadowHull.ts`; the headlights' map sees them too, `LightRig`)
+    this.lights.key.shadow.camera.layers.enable(CASTER_LAYER);
     vegetationLights(this.lights.key, this.lights.hemi, this.quality.shadows ? this.lights.farShade : null);
     this.root.add(this.lights.group);
     this.scene.fog = this.lights.fog;
@@ -554,9 +647,110 @@ export class Game {
     return ids;
   }
 
-  /** Resolves when everything a race needs is there (the menus wait on it before `startRace`). */
-  prepareRace(cfg: RaceConfig) {
-    return ensureVehicleModels(this.raceVehicles(cfg));
+  /**
+   * Resolves when everything a race needs is there (the menus wait on it before `startRace`; a tool that calls
+   * `startRace` directly skips it): the vehicles' models, and the shaders, textures and shadow shaders of the
+   * vehicles that will race, made before the race as the garage makes a vehicle's (`compileObject` on copies built
+   * as `startRace` builds them, freed once that compile has settled; waited for `RACE_COMPILE_WAIT` at most). Each
+   * frame of the race then finds them made.
+   * The rival and the ghost are shown nowhere before their race: without this the countdown's first frame built
+   * their own materials and uploaded their textures, and their first frames in a shadow map built the shadow shaders
+   * (a fighter's at Edwards, a tank's, a pop-up lamp's lid: those once found the title car's, until the cars' shadows
+   * went to hulls of another vertex layout, 12-16). A vehicle that stands in the scene is skipped (the garage's was
+   * compiled there, shadows included; a retry's were drawn in the race before). A tank's gun effects (`fx/GunFx.ts`,
+   * one for the session: `newGunFx`) are made and built here too. Counted 12-16, shaders
+   * built by the race's frames before → after: Edwards F-15J against the Su-47 4 → 0, a tank against the pop-up FD
+   * 3 → 0, a ghost battle 5–7 → 0 (`startRace` alone, as the tools call it: 2 and 4, the hulls' shadow shaders).
+   */
+  async prepareRace(cfg: RaceConfig) {
+    const t0 = performance.now();
+    this.raceCompile = null;
+    await ensureVehicleModels(this.raceVehicles(cfg));
+    const compile = this.compileObject;
+    this.raceCompile = { ms: performance.now() - t0, late: false };
+    if (!compile || cfg.online) return;
+    const copies: CarVisual[] = [];
+    // (a vehicle standing in the scene has been drawn, its shadows too: the garage's, the last race's for a retry)
+    const standing = [this.garageCar, this.player?.visual, this.rival?.visual];
+    const racer = (carId: CarId, color?: string) => {
+      if ([...standing, ...copies].some((v) => v && v.spec.id === carId && v.color === color)) return;
+      const spec = jetForLivery(specForLivery(CAR_SPECS[carId], color), color);
+      const copy = new CarVisual(spec, { headlights: true, shadows: this.quality.shadows, rideHeight: 0, bodyColor: color });
+      // (its lamps as `createRacer` lights them: a lamp's material at 0 or not is another shader)
+      copy.setHeadlights(this.env.preset.lampsOn > 0.5 ? 1 : 0.6);
+      // (a car's shade boxes, measured at rest, kept for the race's frames: `CarVisual.shade`)
+      if (kindOf(spec) === 'car') void copy.shade;
+      copies.push(copy);
+    };
+    racer(cfg.carId, cfg.color);
+    if (cfg.mode === 'rival' && cfg.rivalLevel) {
+      const rival = this.course.rivals[cfg.rivalLevel];
+      racer(rival.car, rival.color);
+    }
+    // (the ghost as `startRace` makes it: see-through materials of its own)
+    if (cfg.ghost && (cfg.mode === 'ghost' || this.showGhost) && this.ghost?.visual.spec.id !== cfg.ghost.carId) {
+      const spec = CAR_SPECS[cfg.ghost.carId];
+      copies.push(new CarVisual(spec, { headlights: false, shadows: false, ghost: true, rideHeight: 0.16 + spec.size.height / 2 }));
+    }
+    // (the guns come only with a tank of the player's own: `setUpGuns`; made here once for the session)
+    const fx = CAR_SPECS[cfg.carId].tank ? this.newGunFx() : null;
+    if (!copies.length && !fx) return;
+    // (one compile for all of them; not in the scene, taken as in view as a whole, with what a vehicle shows only
+    // at times: a fighter's plumes, folded pop-up pods. A compile leaves out what is hidden)
+    const group = new THREE.Group();
+    const later: THREE.Mesh[] = [];
+    for (const v of copies) {
+      v.root.traverse((o) => (o.visible = true));
+      group.add(v.root);
+      later.push(...v.laterStates());
+    }
+    if (later.length) group.add(...later);
+    if (fx) group.add(fx.group);
+    // (the copies are freed once the compile has settled, never before: `retire`)
+    const settled = compile(group)
+      .catch(() => undefined)
+      .then(() => {
+        for (const v of copies) v.dispose();
+        for (const m of later) (m.material as THREE.Material).dispose();
+        if (fx) this.gunFxBuilt(fx, group);
+      });
+    // (a compile that never answers costs the countdown its hitch, as before, not the race)
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const inTime = await Promise.race([settled.then(() => true), new Promise<boolean>((resolve) => (late = setTimeout(() => resolve(false), RACE_COMPILE_WAIT)))]);
+    clearTimeout(late);
+    this.raceCompile = { ms: performance.now() - t0, late: !inTime };
+  }
+
+  /**
+   * The tank guns' effects (`fx/GunFx.ts`) are ONE for the session: made the first time a race or a waiting room
+   * may need them (`prepareRace`, `showLobby`), their shaders built by a compile out of the scene, then kept in the
+   * scene, hidden outside a race with a gun. `setUpGuns` takes them into the scene even while that compile is still
+   * out (a race that did not wait for it: `RACE_COMPILE_WAIT`), and makes them only when nothing did (a tool that
+   * calls `startRace` directly). Never free their geometry: every `THREE.Sprite` shares ONE (three.js' module-level
+   * `InterleavedBuffer`), and freeing it took the tyre smoke, exhaust, spray and the guns' sprites with it for the
+   * session on WebGL 2 (a second GunFx made by a race that outlasted the wait was freed so, 12-16).
+   * Returns the new one to compile, or null when there is one already.
+   */
+  private newGunFx(): GunFx | null {
+    if (this.gunFx) return null;
+    return (this.gunFx = new GunFx());
+  }
+
+  /** After the compile of a new GunFx in `group`: into the scene, hidden, unless `setUpGuns` has taken it meanwhile. */
+  private gunFxBuilt(fx: GunFx, group: THREE.Object3D) {
+    if (fx.group.parent !== group) return;
+    fx.group.visible = false;
+    this.root.add(fx.group);
+  }
+
+  /** Builds the guns' effects ahead of a race that will have them (the waiting room, a seat holding a tank). */
+  private prepareGunFx() {
+    const fx = this.newGunFx();
+    if (!fx) return;
+    const group = new THREE.Group().add(fx.group);
+    const compile = this.compileObject;
+    if (!compile) this.gunFxBuilt(fx, group);
+    else void compile(group).catch(() => undefined).then(() => this.gunFxBuilt(fx, group));
   }
 
   /**
@@ -628,6 +822,9 @@ export class Game {
       if ((o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).instanceMatrix.count === 0) empty.push(o);
     });
     for (const o of empty) o.removeFromParent();
+    // road, roadside and land in their places in the drawing order (`render/drawOrder.ts`)
+    const placed = orderScenery(this.scenery.group);
+    if (!placed.road || !placed.land) console.warn(`drawing order: ${courseId} has ${placed.road} road and ${placed.land} land meshes in their places (their names, drawOrder.ts)`);
     // the shade beyond the shadow map, for the moon of this course and for the morning sun
     const shading = this.scenery.shadeScene;
     if (shading) {
@@ -754,9 +951,10 @@ export class Game {
     this.env.apply(tod, this.scene, this.renderer);
     const envMap = this.env.buildEnvMap(this.renderer);
     this.scene.environment = envMap;
-    showSurroundings(this.env.preset, tod === 'dawn', { dir: this.terrain.landform.cityGlowDir, glow: this.terrain.landform.cityGlow ?? 1 });
-    // (the moon's light here is far brighter than the moon: its highlight in a clear coat is next to nothing)
-    this.lights.key.coat.gain = tod === 'dawn' ? 1 : 0.04;
+    showSurroundings(this.env.preset);
+    // (the moon's light was far brighter than the moon up to v3.4.1 and its highlight in a clear coat next to nothing,
+    // 0.04 of it: the highlight stays what it was, whatever the night's level)
+    this.lights.key.coat.gain = tod === 'dawn' ? 1 : Math.min(1, 0.04 / Math.max(NIGHT.level, 0.04));
     this.scene.background = null;
     // the lamps' light (by day they are off: what is left of them is their glass and the pools under them, faint),
     // and their glow in the haze, as bright
@@ -764,26 +962,36 @@ export class Game {
     volume.lamps = this.scenery.lamps;
     volume.lampIntensity = LAMP_CANDELA * this.env.preset.lampsOn;
     this.lights.farShade.show(this.scenery.shades?.[tod === 'dawn' ? 'sun' : 'moon'] ?? null);
+    // Under closed cloud nothing throws a sharp shadow: the sun's / moon's shadow map is not read (first) and not
+    // drawn (then); back under a clear sky it is drawn before it is read again.
+    const clear = 1 - this.env.preset.overcast;
+    const keyMap = this.lights.key.shadow;
+    keyShadow.map = clear;
+    if (clear > 0 && !keyMap.autoUpdate) keyMap.needsUpdate = true;
+    keyMap.autoUpdate = clear > 0;
     volume.density = this.env.preset.haze;
     const lamps = this.env.preset.lampsOn;
+    // by day the vehicles' lamps are running lights (`setHeadlights` below 0.75): a reflector's return in them is
+    // a few per cent of its daylit face, not the night's
+    RETRO.level = retroLevel(lamps);
     this.lights.lamps.beam = LAMP_BEAM * lamps;
     for (const m of this.scenery.nightEmissive) {
       m.userData.baseIntensity ??= m.emissiveIntensity;
       m.emissiveIntensity = (m.userData.baseIntensity as number) * lamps;
     }
-    this.smoke.setColor(tod === 'dawn' ? '#d9d4cf' : tod === 'rain' ? '#9aa6b4' : '#7d8794');
-    this.gunFx?.setColor(this.gunSmoke());
-    this.exhaust.setColor(tod === 'dawn' ? '#c4c1bd' : tod === 'rain' ? '#9aa3ad' : '#a3a0a6');
+    // Tyre smoke, spray, exhaust, a gun's smoke and the rain take the light of where they are (the time of day's,
+    // the street lamps', the headlights': `fx/particleLight.ts`). Until 12-16 they were drawn in a colour of their
+    // own, lit by nothing, and in an unlit rain frame they were the brightest thing (the reviews of 12-16).
+    this.lightPuffs();
     // wet roads: glossy, darker asphalt and slicker terrain; less tyre grip
     const wet = this.env.preset.rain;
     wetness.value = wet;
     const road = this.scenery.roadMaterial;
-    this.dryMaterials.road ??= { roughness: road.roughness, color: road.color.clone(), normal: road.normalScale.x, env: road.envMapIntensity };
+    this.dryMaterials.road ??= { roughness: road.roughness, color: road.color.clone(), normal: road.normalScale.x };
     const dry = this.dryMaterials.road;
     road.roughness = lerp(dry.roughness, 0.2, wet);
     road.color.copy(dry.color).multiplyScalar(lerp(1, 0.6, wet));
     road.normalScale.setScalar(lerp(dry.normal, 0.08, wet));
-    road.envMapIntensity = lerp(dry.env, 1.8, wet);
     const terrain = this.scenery.terrainMaterial;
     this.dryMaterials.terrain ??= terrain.roughness;
     terrain.roughness = lerp(this.dryMaterials.terrain, 0.62, wet);
@@ -869,7 +1077,8 @@ export class Game {
     this.chase?.leaveSight();
     if (this.gunFx) {
       this.gunFx.clear();
-      this.gunFx.group.visible = false;
+      // (not while its compile is out: a compile leaves out what is hidden)
+      if (this.gunFx.group.parent === this.root) this.gunFx.group.visible = false;
     }
     this.remotes?.clear();
     this.hud.online = null;
@@ -1166,6 +1375,7 @@ export class Game {
       this.root.add(this.lobby.group);
     }
     this.lobby.set(entries);
+    if (entries.some((e) => CAR_SPECS[e.carId]?.tank)) this.prepareGunFx();
     const view = this.lobbyView;
     const { s, scale, radius } = this.lobby.frame(view.focus, view.ends[0], view.ends[1]);
     view.scale = scale;
@@ -1323,8 +1533,13 @@ export class Game {
   }
 
   // ------------------------------------------------------------- guns
-  private gunSmoke() {
-    return this.timeOfDay === 'dawn' ? '#cfc9c2' : this.timeOfDay === 'rain' ? '#8f99a5' : '#767e89';
+  /** the light of the time of day on the puffs and the rain (`fx/particleLight.ts`) */
+  private lightPuffs() {
+    const p = this.env.preset;
+    puffLook(this.smoke.look, p, PUFFS.smoke.albedo, PUFFS.smoke.day);
+    puffLook(this.exhaust.look, p, PUFFS.exhaust.albedo, PUFFS.exhaust.day);
+    if (this.gunFx) puffLook(this.gunFx.look, p, PUFFS.gun.albedo, PUFFS.gun.day);
+    rainLook(this.rain.look, p);
   }
 
   /**
@@ -1344,11 +1559,10 @@ export class Game {
       for (const p of cfg.online.peers) g.peer(p.id, CAR_SPECS[p.carId], this.remotes.proxyOf(p.id));
       this.net.onEvent = (from, data) => this.gunEvent(from, data);
     }
-    if (!this.gunFx) {
-      this.gunFx = new GunFx();
-      this.root.add(this.gunFx.group);
-    }
-    this.gunFx.setColor(this.gunSmoke());
+    // (the one `prepareRace` or the waiting room made, its compile settled or not: `newGunFx`)
+    this.gunFx ??= new GunFx();
+    if (this.gunFx.group.parent !== this.root) this.root.add(this.gunFx.group);
+    this.lightPuffs();
     this.gunFx.group.visible = true;
     const c = g.control;
     this.gunIn.dYaw = this.gunIn.dPitch = 0;
@@ -1534,7 +1748,34 @@ export class Game {
     lampsAround(this.camera.position);
     this.rain.update(this.time, this.camera.position, this.player?.sim.velocity ?? _zero);
     this.scenery.update(this.time, this.camera.position, this.camera);
-    this.updateBeams();
+    this.updateShade(Math.min(dtRaw, 0.1));
+    this.updateBeams(dt);
+    this.updateFilm();
+    updateParticleLight(this.beamCars);
+  }
+
+  private shadeList: ShadeBody[] = [];
+  /** the vehicles drawn on the course now (`updateShade`): their shade on the ground, their lamps in a wet road */
+  private drawnVehicles: CarVisual[] = [];
+  /**
+   * The vehicles whose shade the ground shows (`render/vehicleShade.ts`): the racers, the title's car, the replay's,
+   * the online members', the autobahn's traffic. Not a ghost (it is not solid), and nothing in the garage or the
+   * waiting room (their look is their own). Before `updateBeams`: a spot learns there which boxes are its own
+   * vehicle's. After the scenery's update (the traffic's places).
+   */
+  private updateShade(dt: number) {
+    const drawn = this.drawnVehicles;
+    drawn.length = 0;
+    if (this.phase !== 'garage') {
+      for (const r of this.racers()) drawn.push(r.visual);
+      if (this.replay) for (const c of this.replay.cars) drawn.push(c.visual);
+      this.remotes?.forEachExhaust((visual) => void drawn.push(visual));
+    }
+    const list = this.shadeList;
+    list.length = 0;
+    list.push(...drawn);
+    if (this.phase !== 'garage' && this.scenery?.shadeBodies) list.push(...this.scenery.shadeBodies);
+    shadeBodies(this.camera.position, list, dt);
   }
 
   private beamPool = Array.from({ length: VOLUME_SPOTS }, volumeSpot);
@@ -1543,7 +1784,7 @@ export class Game {
    * The cars with their headlights on, the one the camera is with first and the others by their distance from it:
    * the first few light the road (the pooled spots), their cones glow in the haze.
    */
-  private updateBeams() {
+  private updateBeams(dt: number) {
     const cars = this.beamCars;
     cars.length = 0;
     const first = this.phase === 'garage' ? this.garageCar : (this.player?.visual ?? this.attractCar?.visual ?? this.replay?.cars[0]?.visual);
@@ -1553,6 +1794,30 @@ export class Game {
     const cam = this.camera.position;
     if (cars.length > 1) cars.sort((a, b) => a.root.position.distanceToSquared(cam) - b.root.position.distanceToSquared(cam));
     if (first) cars.unshift(first);
+    // A vehicle dips its lamps while another is in its beam, as a driver does (nobody follows on main beam: the
+    // car ahead stood in the hot spot as a white slab, the reviews of 12-16). Ghosts are not in this list: nobody
+    // dips for one.
+    for (const a of cars) {
+      const reach = a.dipping ? DIP.off : DIP.on;
+      let on = false;
+      if (this.phase !== 'garage') {
+        _beamFwd.set(0, 0, 1).applyQuaternion(a.root.quaternion);
+        for (const b of cars) {
+          if (b === a || !b.root.visible) continue;
+          _beamTo.subVectors(b.root.position, a.root.position);
+          const along = _beamTo.dot(_beamFwd);
+          // (the other's tail end: a train's origin is three cars ahead of it)
+          const ahead = along - b.tail;
+          if (along < 1 || ahead > reach) continue;
+          const beside = Math.sqrt(Math.max(0, _beamTo.lengthSq() - along * along));
+          if (beside < DIP.beside + Math.max(0, ahead) * DIP.across) {
+            on = true;
+            break;
+          }
+        }
+      }
+      a.dip(on, dt);
+    }
     this.lights.beams(cars);
     const spots = volume.spots;
     spots.length = 0;
@@ -1563,6 +1828,23 @@ export class Game {
       used += visual.beamsInto(this.beamPool, used);
     }
     for (let k = 0; k < used; k++) spots.push(this.beamPool[k]);
+  }
+
+  private filmView = { eye: new THREE.Vector3(), forward: new THREE.Vector3(), halfWidth: 1 };
+  /**
+   * The lamps whose images a wet road shows (`render/wetRoad.ts`): the street lamps ahead, and the lamps of the
+   * vehicles the shade lists (`drawnVehicles`: the racers, the title's car, the replay's, the online members') and of
+   * the motorway's traffic. Not a ghost's, no vehicle's in the garage or the waiting room. After `updateBeams` (the
+   * lamps' dip).
+   */
+  private updateFilm() {
+    const view = this.filmView, camera = this.camera;
+    view.eye.copy(camera.position);
+    camera.getWorldDirection(view.forward);
+    view.halfWidth = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect);
+    const terrain = this.terrain;
+    const course = this.phase !== 'garage';
+    filmEmitters(view, wetness.value, this.lights.lamps.shown, this.lights.lamps.intensity, (x, z) => terrain.heightAt(x, z), this.drawnVehicles, course ? this.scenery?.movingLamps : undefined);
   }
 
   private racers(): Racer[] {
@@ -2190,6 +2472,8 @@ export class Game {
     if (!sighted) this.chase.leaveSight();
 
     // ---- camera
+    // (the race camera stands for the driver: retroreflectors show what they return to the driver's eye)
+    this.lights.driverView = null;
     if (this.phase === 'attract' && this.attractCar) this.cinematicCamera(dt, this.attractCar.visual.root, this.attractCar.proj.s);
     else if (this.phase === 'replay' && this.replay) this.updateReplay(dt);
     else if (this.phase === 'garage' && (this.garageCar || this.lobby)) this.garageCamera(dt);
@@ -2197,6 +2481,7 @@ export class Game {
     else if (this.player) {
       const sim = this.player.sim;
       const v = this.player.visual.root;
+      this.lights.driverView = this.player.visual;
       this.chase.update(dt, {
         position: v.position,
         quaternion: v.quaternion,
@@ -2213,6 +2498,7 @@ export class Game {
     // chain above it cut the race camera off, and the car drove away from a camera left at the garage)
     if (this.phase !== 'garage') clearing.value.z = -10;
     if (this.spy) {
+      this.lights.driverView = null;
       this.camera.position.copy(this.spy.from);
       this.camera.lookAt(this.spy.at);
     }
@@ -2321,8 +2607,8 @@ export class Game {
     const wet = this.env.preset.rain;
     sim.wheels.forEach((w, i) => {
       const id = (isPlayer ? 0 : 4) + i;
-      if (wet > 0 && w.grounded && !w.front && sim.speed > 9 && Math.random() < wet * (sim.speed / 45) * 14 * dt) {
-        this.smoke.emit(w.contactPoint, sim.velocity, 0.45);
+      if (wet > 0 && w.grounded && !w.front && sim.speed > 9) {
+        for (let k = Math.floor(wet * (sim.speed / 45) * SPRAY.rate * dt + Math.random()); k > 0; k--) this.smoke.emit(w.contactPoint, sim.velocity, SPRAY.intensity);
       }
       if (!w.grounded || w.skid < 0.25) {
         this.skids.break(id);

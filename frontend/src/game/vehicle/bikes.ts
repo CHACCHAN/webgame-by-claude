@@ -56,6 +56,8 @@ interface BikeDef {
   model: NonNullable<CarSpec['model']>;
   /** metal swatches (`CarSpec.bareMetal`): the H2's mirror coat */
   bareMetal?: CarSpec['bareMetal'];
+  /** the headlamp when not a halogen bulb (`CarSpec.lamp`) */
+  lamp?: CarSpec['lamp'];
 }
 
 function bikeSpec(d: BikeDef): CarSpec {
@@ -98,6 +100,7 @@ function bikeSpec(d: BikeDef): CarSpec {
     colors: { body: d.bike.liveries[0].swatch, accent: '#16181c' },
     model: d.model,
     ...(d.bareMetal ? { bareMetal: d.bareMetal } : {}),
+    ...(d.lamp ? { lamp: d.lamp } : {}),
     bike: d.bike,
   };
 }
@@ -141,6 +144,7 @@ const BIKES: BikeDef[] = [
   },
   {
     id: 'ninjah2',
+    lamp: 'led',
     name: 'Ninja H2',
     tagline: 'スーパーチャージャー搭載のハイパーバイク',
     description: 'カワサキが自社製スーパーチャージャーを積んだ1000cc。231馬力の加速はウイリーとの戦いで、過給器の甲高い音とともに最高速は300km/hを大きく超える。',

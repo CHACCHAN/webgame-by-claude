@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { BlendMode, RenderPipeline, WebGPURenderer, type Node, type NodeBuilder, type TextureNode } from 'three/webgpu';
-import { Fn, convertToTexture, dot, float, fract, luminance, mrt, output, pass, renderOutput, sRGBTransferEOTF, sRGBTransferOETF, screenUV, sin, smoothstep, time, uniform, vec2, vec3, vec4, velocity } from 'three/tsl';
+import { Fn, convertToTexture, luminance, mrt, output, pass, renderOutput, screenUV, smoothstep, uniform, vec4, velocity } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
-import { ambientOcclusion } from './ambientOcclusion';
+import { ambientOcclusion, occlusionStrength } from './ambientOcclusion';
+import { BLOOM, finish, overThreshold, vignetted } from './lens';
 import { graded } from './grade';
 import { beamCones, updateVolume, volumetricLights } from './volumetricLights';
 import { compileAtPassDepth, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds } from './threeFixes';
@@ -75,14 +76,12 @@ const surfaceReactive = Fn((builder: NodeBuilder) => {
 /** an additive fragment's light (linear) × this = its share of the pixel */
 const ADDITIVE_REACTIVE = 6;
 
-/** the bloom: what is brighter than `threshold` (… + `smooth`: fully) glows, summed over five blur levels */
-const BLOOM = { strength: 0.3, radius: 0.6, threshold: 0.85, smooth: 0.25 };
-
 /**
  * The ambient occlusion (`ambientOcclusion`, at half the output's size) and above which light (linear) a pixel is
  * left alone: the occlusion is laid over the finished picture, and a lamp or a lit pool of road is not ambient light.
+ * `strength`: live (`game.occlusion`).
  */
-const AO = { scale: 0.5, radius: 1.4, maxScreen: 0.25, samples: 8, strength: 1.6, keepAbove: [1.2, 3.5] as const };
+const AO = { scale: 0.5, radius: 1.4, maxScreen: 0.25, samples: 8, strength: occlusionStrength, keepAbove: [1.2, 3.5] as const };
 
 /** the size of the lights' glow in the haze (`volumetricLights`), as a fraction of the output's per axis */
 const VOLUME_SCALE = 0.4;
@@ -102,8 +101,9 @@ const UPLOAD_SHARE = 4;
 
 /**
  * Owns the canvas' renderer, the scene, the camera and the post-processing chain, and drives the frame loop:
- * `frame(dt)` (the game's update) then the render. Post-processing: scene (HDR) → (the temporal upscaler) → bloom →
- * tone mapping (AgX), output colour space and the grade → SMAA (→ FSR 1) → chromatic aberration → vignette → grain.
+ * `frame(dt)` (the game's update) then the render. Post-processing: scene (HDR) → (the temporal upscaler) → ambient
+ * occlusion, the lights' glow in the haze, bloom, the lens's vignette → tone mapping (AgX), output colour space and the
+ * grade → SMAA (→ FSR 1) → the lens's lateral colour and grain, the dither (`render/lens.ts`).
  */
 export class RenderHost {
   readonly scene = new THREE.Scene();
@@ -287,17 +287,28 @@ export class RenderHost {
     // (the lights' glow in the haze lies over the scene, occluded or not)
     if (o.volumetric) lit = lit.add(vec4(volumetricLights(scenePass.getTextureNode('depth'), this.camera, VOLUME_SCALE).sample(screenUV).rgb, 0));
     if (o.bloom) {
+      // (fed the scene without the haze's glow: that is a soft glow already, and bloomed it would veil the night)
       const glow = bloom(hdr, BLOOM.strength, BLOOM.radius, BLOOM.threshold);
-      glow.smoothWidth.value = BLOOM.smooth;
+      glow.smoothWidth = BLOOM.smooth;
+      glow.highPassFn = overThreshold as unknown as typeof glow.highPassFn;
       lit = lit.add(glow);
     }
+    // (the lens as before: with the bloom, from quality medium up; low draws neither)
+    const lens = o.bloom;
+    if (lens) lit = vignetted(lit);
     let out: Node<'vec4'> = graded(renderOutput(lit));
+    // the finished picture as a texture, where one is made anyway: the lens's lateral colour reads it off the pixel
+    let picture: TextureNode | null = null;
     // (the temporal upscaler is the anti-aliasing, and sharpens by itself; FSR 1 wants an anti-aliased picture)
-    if (o.smaa && !temporal) out = smaa(out) as unknown as Node<'vec4'>;
+    // (each takes the one before as its texture: `convertToTexture` of an SMAA or FSR node is a copy of its result)
+    if (o.smaa && !temporal) out = picture = smaa(out).getTextureNode() as TextureNode;
     // (three.js' own node, as it is: EASU, then RCAS)
-    if (spatial) out = fsr1(out, this.sharpness) as unknown as Node<'vec4'>;
-    if (o.bloom) out = lens(out, o.extraFx);
-    pipeline.outputNode = out;
+    // (`getTextureNode` is the node's, not in its typings)
+    if (spatial) out = picture = (fsr1(out, this.sharpness) as unknown as { getTextureNode(): TextureNode }).getTextureNode();
+    // the lateral colour reads the picture at other places: on a path that made none, the picture is put together in a texture of its own
+    const fringe = lens && o.extraFx;
+    if (fringe && !picture) picture = convertToTexture(out) as TextureNode;
+    pipeline.outputNode = finish(out, { fringe: fringe ? picture : null, grain: lens && o.extraFx });
     this.pipeline = pipeline;
   }
 
@@ -605,32 +616,4 @@ function afterFrame() {
       setTimeout(resolve, 0);
     });
   });
-}
-
-/**
- * The lens: a little chromatic aberration towards the corners and film grain (`extra`), and a vignette. `input` is
- * the displayed (sRGB-encoded) picture; the vignette and the grain work on its linear values, as light would.
- */
-function lens(input: Node<'vec4'>, extra: boolean): Node<'vec4'> {
-  const tex = convertToTexture(input);
-  const vignette = uniform(vec2(0.28, 0.62));
-  return Fn(() => {
-    const uv = screenUV;
-    const centred = uv.sub(0.5);
-    let col = tex.sample(uv).rgb;
-    if (extra) {
-      // red and blue part ways from the centre outwards (nothing in the middle of the frame)
-      const shift = centred.mul(smoothstep(0.35, 0.75, centred.length())).mul(0.0035);
-      col = vec3(tex.sample(uv.add(shift)).r, col.g, tex.sample(uv.sub(shift)).b);
-    }
-    col = sRGBTransferEOTF(col) as unknown as Node<'vec3'>;
-    const d = centred.length();
-    col = col.mul(smoothstep(0.8, vignette.x.mul(0.799), d.mul(vignette.x.add(vignette.y))));
-    if (extra) {
-      const n = fract(sin(dot(uv.add(fract(time)), vec2(12.9898, 78.233))).mul(43758.5453));
-      // an overlay: grain shows in the mid-tones, not in the blacks
-      col = col.add(n.sub(0.5).mul(0.05).mul(col.mul(float(1).sub(col)).mul(4)));
-    }
-    return vec4(sRGBTransferOETF(col) as unknown as Node<'vec3'>, 1);
-  })();
 }

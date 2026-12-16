@@ -7,6 +7,7 @@ import type { CarSpec } from '../vehicle/carSpecs';
 import { TrainPath } from './TrainPath';
 import { liverySwatch, trainBogiePath, trainCars, trainModelKey, trainNoseZ, trainTailZ, TRAIN_INFO, type LampPair, type Livery, type TrainId, type TrainInfo } from '../vehicle/trains';
 import { createCarMaterials, type CarRig } from './CarModel';
+import type { HullSource } from './shadowHull';
 
 /**
  * Three-car commuter trains (joke entries). The simulated vehicle is the leading car's front bogie; the cars are
@@ -94,6 +95,8 @@ export interface TrainRig {
   setLivery(color: string): void;
   /** interior lights behind the side windows (0 = off, 1 = night) */
   setInterior(level: number): void;
+  /** the three cars (each placed in the world by `update`: their matrix is their place) */
+  readonly cars: readonly THREE.Object3D[];
 }
 
 const _d = new THREE.Vector3(), _e = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3();
@@ -341,15 +344,15 @@ function windowEmissive(): N {
 /**
  * A copy of a model car's material with the night interior light: texels that are dark, face sideways and lie in
  * the window band glow (the models bake their windows into textures or plain dark colours, so there is no glass part
- * to light). The values are the mesh's (`part`, put on its `userData`), the nodes shared by all.
+ * to light). The values are each mesh's (`WindowPart` on its `userData.trainWindows`), the nodes shared by all; so
+ * one copy serves every mesh of a train with that material (it was one per mesh: 78 for an E231, 12-16).
  */
-function lightWindows(src: THREE.Material, mesh: THREE.Mesh, part: WindowPart): THREE.Material {
+function lightWindows(src: THREE.Material): THREE.Material {
   const physical = (src as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial === true;
   if (!physical && !(src as THREE.MeshStandardMaterial).isMeshStandardMaterial) return src.clone();
   const mat = physical ? new MeshPhysicalNodeMaterial() : new MeshStandardNodeMaterial();
   // the plain material's values, maps included (its own copy(), not the node material's: `src` has no node slots)
   (physical ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial).prototype.copy.call(mat, src);
-  mesh.userData.trainWindows = part;
   mat.emissiveNode = windowEmissive();
   return mat as unknown as THREE.Material;
 }
@@ -420,20 +423,29 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
   const lamps = (models.has(trainModelKey(spec.id, liv)) && liv.lamps) || t.lamps;
   // window band (y from, to) and the luminance up to which a texel there is window
   const windows: WindowGlow = { glow: 0, band: new THREE.Vector3(lamps?.windows?.[0] ?? 0, lamps?.windows?.[1] ?? 0, lamps?.windowLum ?? 0.1) };
+  // the train's own copy of each of the model's materials (ghosts recolour them), one for all the meshes that have it
+  const copies = new Map<THREE.Material, THREE.Material>();
+  const hullSources: HullSource[] = [];
   for (let k = 0; k < TRAIN.cars; k++) {
     const car = new THREE.Group();
     car.matrixAutoUpdate = false;
     if (model) {
       // the model's car (shared geometry, own copies of the materials so ghosts can recolour them)
       const piece = model[k].clone(true);
+      hullSources.push({ template: model[k], clone: piece, moved: null });
       piece.position.set(0, 0, 0);
       piece.updateMatrixWorld(true);
       piece.traverse((o) => {
         const m = o as THREE.Mesh;
         if (!m.isMesh) return;
         const own = m.material as THREE.Material;
-        const toCar = m.matrixWorld.clone();
-        m.material = lamps ? lightWindows(own, m, { train: windows, toCar, toCarN: new THREE.Matrix3().getNormalMatrix(toCar) }) : own.clone();
+        let copy = copies.get(own);
+        if (!copy) copies.set(own, (copy = lamps ? lightWindows(own) : own.clone()));
+        m.material = copy;
+        if (lamps) {
+          const toCar = m.matrixWorld.clone();
+          m.userData.trainWindows = { train: windows, toCar, toCarN: new THREE.Matrix3().getNormalMatrix(toCar) } satisfies WindowPart;
+        }
         m.castShadow = true;
         m.receiveShadow = true;
       });
@@ -504,6 +516,7 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
     setInterior(level) {
       windows.glow = level * WINDOW_GLOW;
     },
+    cars,
   };
 
   // headlights on the leading car (its own frame: the nose at trainNoseZ), so in a bend they turn with the body;
@@ -520,6 +533,6 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
     if (head.length) anchors.headlights = head;
     anchors.taillights = fitLamps(cars[TRAIN.cars - 1], lamps.tail, -1, trainTailZ(t), carMats.taillight);
   }
-  return { root, body, wheels, materials: carMats, headlightTargets: [], anchors, train, lampParent: cars[0] };
+  return { root, body, wheels, materials: carMats, headlightTargets: [], anchors, train, lampParent: cars[0], hullSources };
 }
 

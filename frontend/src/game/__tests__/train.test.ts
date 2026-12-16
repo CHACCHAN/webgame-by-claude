@@ -71,7 +71,7 @@ describe('trains', () => {
       const fwd = new THREE.Vector3(0, 0, 1).transformDirection(car.matrixWorld).setY(0).normalize();
       const from = new THREE.Vector3(), to = new THREE.Vector3();
       visual.setHeadlights(1, true);
-      expect(visual.headlight(from, to)).toBeGreaterThan(0);
+      expect(visual.headlight(from, to, { color: new THREE.Color(), bodyUp: new THREE.Vector3(), near: 0, dip: 0 })).toBeGreaterThan(0);
       const beam = to.sub(from).setY(0).normalize();
       worst = Math.max(worst, fwd.angleTo(beam));
     }

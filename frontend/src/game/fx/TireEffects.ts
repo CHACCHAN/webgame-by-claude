@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { attribute, texture, uniform, uv, vec4 } from 'three/tsl';
+import { attribute, texture, uv, vec4 } from 'three/tsl';
 import { makeSmokeTexture } from '../render/textures';
 import type { Float } from '../render/tslNoise';
-import { makeSpritePool, type SpritePool } from './SpritePool';
+import { makeSpritePool, markChanged, type SpritePool } from './SpritePool';
+import { litPuff, particleLook } from './particleLight';
 
 const MAX_SMOKE = 700;
 
@@ -18,7 +19,8 @@ export class TireSmoke {
   private size: Float32Array;
   private alpha: Float32Array;
   private cursor = 0;
-  private color = uniform(new THREE.Color('#9aa3ad'));
+  /** the light on it (`particleLight.ts`: the time of day's, the lamps', the headlights'), set by `Game.applyTimeOfDay` */
+  readonly look = particleLook();
   density = 1;
 
   constructor() {
@@ -26,13 +28,9 @@ export class TireSmoke {
     this.pos = pool.pos;
     this.size = pool.size;
     this.alpha = pool.alpha;
-    pool.material.colorNode = vec4(this.color, texture(makeSmokeTexture(), uv()).a.mul(pool.nodes.alpha));
+    pool.material.colorNode = vec4(litPuff(this.look, pool.nodes.pos, pool.nodes.alpha, pool.material.scaleNode), texture(makeSmokeTexture(), uv()).a.mul(pool.nodes.alpha));
     this.points = pool.object;
     this.points.renderOrder = 5;
-  }
-
-  setColor(c: THREE.ColorRepresentation) {
-    this.color.value.set(c);
   }
 
   emit(p: THREE.Vector3, v: THREE.Vector3, intensity: number) {
@@ -48,12 +46,17 @@ export class TireSmoke {
     this.life[i] = this.maxLife[i];
     this.size[i] = 0.6;
     this.alpha[i] = 0.25 * intensity;
+    this.pool.mark(i);
   }
 
   update(dt: number) {
     for (let i = 0; i < MAX_SMOKE; i++) {
       if (this.life[i] <= 0) {
-        this.alpha[i] = 0;
+        // (only what changed goes up: a puff that has just gone out)
+        if (this.alpha[i] !== 0) {
+          this.alpha[i] = 0;
+          this.pool.mark(i);
+        }
         continue;
       }
       this.life[i] -= dt;
@@ -69,8 +72,8 @@ export class TireSmoke {
       this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
       this.size[i] = 0.6 + t * 4.8;
       this.alpha[i] = Math.min(this.alpha[i] + dt * 0.6, 0.55) * (1 - t) ** 1.3;
+      this.pool.mark(i);
     }
-    this.pool.commit();
   }
 
   clear() {
@@ -93,8 +96,9 @@ export class SkidMarks {
 
   constructor(wheels: number) {
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('alpha', new THREE.BufferAttribute(this.alphas, 1).setUsage(THREE.DynamicDrawUsage));
+    // (static, sent a segment at a time as it is laid: as dynamic buffers all 3000 went up every frame, 192 kB)
+    geo.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
+    geo.setAttribute('alpha', new THREE.BufferAttribute(this.alphas, 1));
     const idx = new Uint32Array(MAX_SEGMENTS * 6);
     for (let i = 0; i < MAX_SEGMENTS; i++) {
       const b = i * 4;
@@ -138,8 +142,8 @@ export class SkidMarks {
     this.last[w] = pt;
     this.lastSide[w].copy(side);
     const g = this.mesh.geometry;
-    g.attributes.position.needsUpdate = true;
-    g.attributes.alpha.needsUpdate = true;
+    markChanged(g.attributes.position as THREE.BufferAttribute, o, 12);
+    markChanged(g.attributes.alpha as THREE.BufferAttribute, i * 4, 4);
   }
 
   break(w: number) {
@@ -148,7 +152,7 @@ export class SkidMarks {
 
   clear() {
     this.alphas.fill(0);
-    this.mesh.geometry.attributes.alpha.needsUpdate = true;
+    markChanged(this.mesh.geometry.attributes.alpha as THREE.BufferAttribute, 0, this.alphas.length);
     this.last.fill(null);
   }
 }

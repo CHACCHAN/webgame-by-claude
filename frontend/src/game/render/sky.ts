@@ -1,0 +1,342 @@
+import * as THREE from 'three';
+import { If, clamp, dot, exp, float, floor, fract, fwidth, length, luminance, max, mix, normalize, pow, sin, smoothstep, step, uniform, uniformArray, vec2, vec3 } from 'three/tsl';
+import { fbm, hash3 } from './tslNoise';
+import type { CityDef } from '../track/landforms';
+
+type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/**
+ * The sky: one function of the direction (`skyRadiance`) for the dome (`Environment.skyMaterial`, with every
+ * detail), the reflection environment (the dome drawn into the PMREM) and the cars' glass (`carSurface.ts`, the
+ * broad light only), on ONE set of uniforms for the page's life (`SKY`): what the glass mirrors is the dome as drawn.
+ * The time of day sets them (`setSky`, from the preset and the course), the camera's place each frame (`aimSky`: the
+ * towns' glow stands over the towns, wherever the road has gone).
+ *
+ * What a sky of these hours has, and this one draws (12-16; the critics of 12-15 against photographs):
+ *  - By night a sky lit by the moon is a little brighter and bluer towards the horizon than overhead, never red: a
+ *    town's light on the air is a low, pale, dull warm dome over that town only (`towns`: per town, as wide as the
+ *    town is seen plus a little, as high as the air it lights is seen from here), and nothing elsewhere. Stars from
+ *    a power law (few bright, many faint), lost in that glow, near the moon and low in the haze; the moon is up on
+ *    every night course, so no milky way (the band's noise stood as vertical curtains on every course, too).
+ *    Thin clouds take the moon's light and the towns' from below; they have no light of their own.
+ *  - In rain the cloud is closed down to the horizon: no moon, no glow where it stands, no stars, no clear band
+ *    under the deck. The deck is lit from below where a town is, and is nearly black with a little grey elsewhere;
+ *    it is seen through the rain under it, as fogged as land at the same distance (`deckUp`, `fogDensity`), so
+ *    towards the horizon it is the murk the far ridges fade into. A town's light on the air lies in front of the
+ *    deck: the sky over a town brightens down to its horizon.
+ *  - At dawn the sky changes with the bearing as much as with the height: warm and bright towards the sun (most of
+ *    it the glare round the sun, `aureole`), a cooler blue opposite with the pink of the band above the earth's
+ *    shadow while the sun is low (`belt`, gone by 14 degrees up), the zenith between.
+ *  - The sun and the moon are discs of their real size (0.53 degrees across) times `SKY_LOOK.disc`, the owner's
+ *    choice (docs/QUALITY_PLAN.md §6); the sun's glare is drawn as glare round a small blown-out disc, not as a
+ *    bigger disc.
+ */
+
+/** the sun's and the moon's angular radius (rad): 0.53 degrees across */
+export const REAL_DISC = ((0.53 / 2) * Math.PI) / 180;
+
+/**
+ * What is the owner's to choose, live for a probe (`game.sky`): `disc`, the size of the sun's and the moon's discs as
+ * a multiple of the real one (1 = real; 2.5 between; 6.5 the size they had up to v3.4.1). 2.5 is the owner's choice
+ * (12-16, from a strip at 1 / 2.5 / 6.5): the chase camera sees 60 degrees from top to bottom, so a real moon is 9 px of a 1080-line screen and
+ * reads as a bright star; at 2.5 it is the share of the frame a photograph with a normal lens (27 degrees) gives it.
+ */
+export const SKY_LOOK = { disc: 2.5 };
+
+/** towns whose glow the sky shows (the landform with the most has five) */
+const TOWNS = 5;
+/** how much wider than the town itself its glow stands (rad) */
+const TOWN_SPREAD = 0.1;
+/**
+ * a town of this radius (m) or more lights the air up to the preset's `glowHeight`; a smaller one lower, in proportion
+ * (the light on the air over a lit patch falls off at a height of about the patch's size: a village's glow at the
+ * preset's full height stood as a column over the ridge at Kirifuri)
+ */
+const TOWN_FULL = 1000;
+/** the cloud base over a town, above the town (m): what its light shows on, when there is cloud */
+const DECK_HEIGHT = 600;
+
+const towns = Array.from({ length: TOWNS }, () => new THREE.Vector4(1, 0, 1, 0));
+const townsUp = Array.from({ length: TOWNS }, () => new THREE.Vector4(1, 0, 1, 0));
+const townsDeck = Array.from({ length: TOWNS }, () => new THREE.Vector4(0, 0, 1, 0));
+
+/** the sky's uniforms: one set, for every material that draws or mirrors the sky */
+export const SKY = {
+  zenith: uniform(new THREE.Color(0, 0, 0)),
+  /** the horizon towards the sun (all round when no sun is up) */
+  horizon: uniform(new THREE.Color(0, 0, 0)),
+  /** the horizon opposite the sun */
+  horizonAway: uniform(new THREE.Color(0, 0, 0)),
+  /** height (0 … 1, the direction's y) to the power of this: how fast the horizon's colour gives way to the zenith's */
+  curve: uniform(0.42),
+  /** the band above the earth's shadow opposite a low sun: colour × strength */
+  belt: uniform(new THREE.Color(0, 0, 0)),
+  /** towards the sun or the moon, and its glare's colour × strength (0 under closed cloud) */
+  keyDir: uniform(new THREE.Vector3(0, 1, 0)),
+  glare: uniform(new THREE.Color(0, 0, 0)),
+  /** two directions across the disc (the moon's maria are drawn in them) */
+  discU: uniform(new THREE.Vector3(1, 0, 0)),
+  discV: uniform(new THREE.Vector3(0, 0, 1)),
+  /** the disc's angular radius (rad), its colour × brightness (0: not seen), 1 for the sun, 0 for the moon */
+  discR: uniform(REAL_DISC),
+  disc: uniform(new THREE.Color(0, 0, 0)),
+  isSun: uniform(0),
+  /**
+   * The towns' light: its colour × strength. In the air per town (direction x, z, 1 / (1 - cos of its half width),
+   * peak) and (1 / its height, the depth it starts at, the cloud base's height over the eye); on the cloud base per
+   * town (x, z from the eye in metres, the town's radius, peak), fading over `reach` metres of air; `deck`: the cloud
+   * base's light over a town against the air's at that town's horizon (live for a probe: `game.skyUniforms.deck`).
+   */
+  glow: uniform(new THREE.Color(0, 0, 0)),
+  towns: uniformArray(towns),
+  townsUp: uniformArray(townsUp),
+  townsDeck: uniformArray(townsDeck),
+  reach: uniform(20000),
+  deck: uniform(0.5),
+  /** the clouds: how much of the sky (0 … 1), how closed (0 wisps … 1 a closed deck), their own colour, the key's light on them */
+  clouds: uniform(0),
+  overcast: uniform(0),
+  /**
+   * The closed deck's base over the eye (m) and the air's fog under it (`FogExp2`'s density, the scene's own): a deck
+   * is seen through as much rain as the land at that distance, so far off it is the fog's colour, as the far land is.
+   */
+  deckUp: uniform(DECK_HEIGHT),
+  fogDensity: uniform(0),
+  cloudColor: uniform(new THREE.Color(0, 0, 0)),
+  cloudLit: uniform(new THREE.Color(0, 0, 0)),
+  stars: uniform(0),
+  time: uniform(0),
+  /** below the horizon: distant land in the haze */
+  ground: uniform(new THREE.Color(0, 0, 0)),
+};
+
+/** what a time of day gives the sky (`Environment.Preset` has these, and more) */
+export interface SkyPreset {
+  zenith: string;
+  horizon: string;
+  horizonAway?: string;
+  skyCurve?: number;
+  belt?: string;
+  glow: string;
+  cityGlow: number;
+  /** how high (m) the air a town lights is seen to reach: its glow's height over the town */
+  glowHeight: number;
+  /** distance (m) over which a town's glow fades in the air between (the haze, the rain) */
+  glowReach: number;
+  fog: string;
+  fogDensity: number;
+  keyColor: string;
+  keyDir: THREE.Vector3;
+  stars: number;
+  clouds: number;
+  cloudColor: string;
+  disc: number;
+  overcast: number;
+}
+
+interface Town { x: number; y: number; z: number; rx: number; rz: number; angle: number; share: number; radius: number }
+let townList: Town[] = [];
+let townLook = { strength: 0, height: 800, reach: 20000 };
+
+const _white = new THREE.Color(1, 1, 1), _u = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+const deg = Math.PI / 180;
+
+/**
+ * The time of day's sky for the course: `heightAt` gives the towns their ground. `sun`: the key is the sun (dawn), else
+ * the moon.
+ */
+export function setSky(p: SkyPreset, sun: boolean, cities: readonly CityDef[], landGlow: number, heightAt: (x: number, z: number) => number) {
+  SKY.zenith.value.set(p.zenith);
+  SKY.horizon.value.set(p.horizon);
+  SKY.horizonAway.value.set(p.horizonAway ?? p.horizon);
+  SKY.curve.value = p.skyCurve ?? 0.42;
+  SKY.keyDir.value.copy(p.keyDir).normalize();
+  const clear = 1 - p.overcast;
+  // (the band above the earth's shadow is the sun's own colour scattered back low: strongest with the sun on the
+  // horizon, gone by 14 degrees up)
+  const up = Math.asin(THREE.MathUtils.clamp(p.keyDir.y, -1, 1));
+  SKY.belt.value.set(p.belt ?? '#000000').multiplyScalar(sun ? (1 - THREE.MathUtils.smoothstep(up, 2 * deg, 14 * deg)) * clear : 0);
+  // the glare round the sun, whiter than its light on the land (the moon's: its light, scattered faintly)
+  SKY.glare.value.set(p.keyColor);
+  if (sun) SKY.glare.value.lerp(_white, 0.45);
+  SKY.glare.value.multiplyScalar((sun ? 1 : 0.02) * clear * p.disc);
+  SKY.isSun.value = sun ? 1 : 0;
+  SKY.disc.value.set(sun ? '#fff1dc' : '#fff8ee').multiplyScalar((sun ? 40 : 2.6) * p.disc * clear);
+  _u.crossVectors(SKY.keyDir.value, _up);
+  if (_u.lengthSq() < 1e-6) _u.set(1, 0, 0);
+  SKY.discU.value.copy(_u.normalize());
+  SKY.discV.value.crossVectors(SKY.discU.value, SKY.keyDir.value).normalize();
+  SKY.glow.value.set(p.glow);
+  SKY.clouds.value = p.clouds;
+  SKY.overcast.value = p.overcast;
+  SKY.cloudColor.value.set(p.cloudColor);
+  // (moonlight on a thin cloud: the moon's colour, as faint as the moon's light on the land is to the eye)
+  SKY.cloudLit.value.set(p.keyColor).multiplyScalar((sun ? 0.5 : 0.035) * clear * p.disc);
+  SKY.stars.value = p.stars;
+  SKY.ground.value.set(p.fog);
+  SKY.fogDensity.value = p.fogDensity;
+  // the towns: each by its share of the lights (`density`), the brightest the landform's own strength
+  const most = Math.max(1e-6, ...cities.map((c) => c.density));
+  townList = cities.slice(0, TOWNS).map((c) => ({
+    x: c.x, y: heightAt(c.x, c.z), z: c.z, rx: c.rx, rz: c.rz, angle: c.angle, share: c.density / most, radius: Math.sqrt(c.rx * c.rz),
+  }));
+  townLook = { strength: p.cityGlow * landGlow, height: p.glowHeight, reach: p.glowReach };
+  SKY.reach.value = p.glowReach;
+}
+
+/**
+ * Per frame, from where the camera is (`eye`): each town's glow stands over that town, as wide as the town is seen
+ * from here (plus `TOWN_SPREAD`) and as high as the air above it (`glowHeight`, less over a small town: `TOWN_FULL`)
+ * is seen from here; it begins where the town lies under the horizon, and fades with the distance (`glowReach`). Also
+ * the disc's size (`SKY_LOOK`) and the clock (the stars' twinkle, the clouds' drift).
+ */
+export function aimSky(eye: THREE.Vector3, time?: number) {
+  if (time !== undefined) SKY.time.value = time;
+  SKY.discR.value = REAL_DISC * Math.max(0.05, SKY_LOOK.disc);
+  // (the closed deck's base: `DECK_HEIGHT` over the lowest town, or over the sea without towns; at least 150 m over the eye)
+  const base = townList.length ? Math.min(...townList.map((t) => t.y)) : 0;
+  SKY.deckUp.value = Math.max(base + DECK_HEIGHT - eye.y, 150);
+  for (let i = 0; i < TOWNS; i++) {
+    const t = townList[i];
+    if (!t || townLook.strength <= 0) {
+      towns[i].set(1, 0, 1, 0);
+      townsUp[i].set(1, 0, 1, 0);
+      townsDeck[i].set(0, 0, 1, 0);
+      continue;
+    }
+    const dx = t.x - eye.x, dz = t.z - eye.z;
+    const d = Math.max(Math.hypot(dx, dz), 1);
+    // the town's half width across the line of sight (its ellipse, turned by its street grid's angle)
+    const ux = -dz / d, uz = dx / d;
+    const ca = Math.cos(t.angle), sa = Math.sin(t.angle);
+    const half = Math.hypot(t.rx * (ux * ca + uz * sa), t.rz * (-ux * sa + uz * ca));
+    const wide = Math.min(Math.atan2(half, d) + TOWN_SPREAD, 3);
+    towns[i].set(dx / d, dz / d, 1 / (1 - Math.cos(wide)), townLook.strength * t.share * Math.exp(-d / townLook.reach));
+    // seen from above the town, its air begins under the horizon
+    const height = townLook.height * Math.min(1, t.radius / TOWN_FULL);
+    townsUp[i].set(d / height, Math.max(eye.y - t.y, 0) / d, Math.max(t.y + DECK_HEIGHT - eye.y, 150), 0);
+    // the cloud base over it: a patch of the town's size, wherever the eye sees it from, as bright as a lit disc of
+    // that size lights a ceiling `DECK_HEIGHT` over its middle (a village's light spreads thin before it gets there)
+    const r2 = t.radius * t.radius;
+    townsDeck[i].set(dx, dz, t.radius, townLook.strength * t.share * (r2 / (r2 + DECK_HEIGHT * DECK_HEIGHT)));
+  }
+}
+
+/** the luminance of the towns' light in the air in the direction `flat` (horizontal) at height `h`: a low dome over each */
+function townGlow(flat: N, h: N): N {
+  let sum: N = float(0);
+  for (let i = 0; i < TOWNS; i++) {
+    const a: N = (SKY.towns as N).element(i), b: N = (SKY.townsUp as N).element(i);
+    const across: N = exp(float(1).sub(dot(flat, vec3(a.x, 0, a.y))).mul(a.z).negate());
+    const up: N = exp(max(h.add(b.y), 0).mul(b.x).negate());
+    sum = sum.add(a.w.mul(across).mul(up));
+  }
+  return sum;
+}
+
+/**
+ * The luminance of the towns' light on the cloud base in the direction `d`: where the ray meets the base over each
+ * town (`townsUp.z` over the eye), full over the town and falling off beyond its edge as a lamp's light does on a
+ * ceiling `DECK_HEIGHT` up, dimmed by the air on the way (`reach`). (Up to 12-16 the deck took the air's dome
+ * stretched upwards: a narrow pillar of light over each town, in rain on every course; a first patch that fell off as
+ * 1 / distance² from the town's middle lit the whole deck over a town 2 km away.)
+ */
+function townDeck(d: N): N {
+  const rise: N = max(d.y, 0.02);
+  const h2 = float(DECK_HEIGHT * DECK_HEIGHT);
+  let sum: N = float(0);
+  for (let i = 0; i < TOWNS; i++) {
+    const a: N = (SKY.townsDeck as N).element(i), b: N = (SKY.townsUp as N).element(i);
+    const far: N = b.z.div(rise);
+    const beyond: N = max(length(d.xz.mul(far).sub(a.xy)).sub(a.z), 0);
+    const fall: N = h2.div(h2.add(beyond.mul(beyond)));
+    sum = sum.add(a.w.mul(fall.mul(fall)).mul(exp(far.div(SKY.reach).negate())));
+  }
+  return sum;
+}
+
+/**
+ * The sky's light in the direction `d` (world, unit). Call inside a `Fn`. `detail`: the disc, the stars and the
+ * clouds' pattern (the dome); without it (mirror images) the clouds are their mean cover.
+ */
+export function skyRadiance(d: N, detail: boolean): N {
+  const h: N = d.y;
+  const flat: N = normalize(vec3(d.x, 0, d.z).add(vec3(1e-5, 0, 0))).toVar();
+  const key: N = SKY.keyDir;
+  const keyFlat: N = normalize(vec3(key.x, 0, key.z).add(vec3(1e-5, 0, 0)));
+  // ---- the clear sky: by height, and at the horizon by the bearing from the sun
+  const toward: N = dot(flat, keyFlat).toVar();
+  const horizon: N = mix(SKY.horizonAway, SKY.horizon, smoothstep(-0.6, 1, toward));
+  const col: N = mix(horizon, SKY.zenith, pow(clamp(h, 0, 1), SKY.curve)).toVar();
+  col.assign(mix(col, horizon.mul(0.55), smoothstep(0, -0.25, h)));
+  // the band above the earth's shadow, opposite a low sun
+  const bh: N = h.sub(0.07).div(0.06);
+  col.addAssign(SKY.belt.mul(exp(bh.mul(bh).negate())).mul(smoothstep(0, -1, toward)));
+  // ---- the glare round the sun or the moon: broad in the haze, and as the solar aureole falls (as 1 / angle²) near it
+  const kd: N = max(dot(d, key), 0).toVar();
+  const off: N = length(d.sub(key)).toVar();
+  const core = float(0.03);
+  const glare: N = pow(kd, 6).mul(0.3).add(pow(kd, 48).mul(0.6)).add(core.mul(core).div(off.mul(off).add(core.mul(core))).mul(1.4));
+  col.addAssign(SKY.glare.mul(glare));
+  // ---- the towns' light on the air (added after the clouds: it is in front of them)
+  const towns: N = townGlow(flat, h).mul(smoothstep(-0.16, -0.02, h)).toVar();
+  const above: N = step(0, h);
+  if (detail) {
+    // ---- the disc: its size from `discR`, its edge one pixel wide
+    const edge: N = max(fwidth(off), 1e-5);
+    const disc: N = smoothstep(SKY.discR.add(edge.mul(0.5)), SKY.discR.sub(edge.mul(0.5)), off).mul(above).toVar();
+    If(disc.greaterThan(0), () => {
+      // the moon's maria, in the disc's own frame (they keep their place on it whatever its size)
+      const q: N = vec2(dot(d.sub(key), SKY.discU), dot(d.sub(key), SKY.discV)).div(SKY.discR);
+      const maria: N = smoothstep(0.42, 0.62, fbm(q.mul(1.3).add(vec2(3.1, 1.7)), 3, 2.1)).mul(0.32).mul(float(1).sub(SKY.isSun));
+      col.assign(mix(col, SKY.disc.mul(float(1).sub(maria)), disc));
+    });
+    // ---- stars: one in ~70 cells of a lattice on the dome, brightness from a power law; a star shows by how much it
+    // stands above the sky around it (the towns' glow and the moon's put out all but the brightest), less low in the haze
+    const sp: N = d.mul(200);
+    const px: N = length(fwidth(sp));
+    const cell: N = floor(sp);
+    const r: N = hash3(cell);
+    const bright: N = pow(hash3(cell.add(17.31)), 6).mul(step(0.986, r));
+    const sky: N = luminance(col.add(SKY.glow.mul(towns)));
+    const seen: N = max(bright.sub(sky.mul(9)).sub(0.05), 0).mul(smoothstep(0.02, 0.3, h));
+    const dotR: N = max(px.mul(0.7), 0.16);
+    const star: N = smoothstep(dotR, dotR.mul(0.25), length(fract(sp).sub(0.5)));
+    const tw: N = sin(SKY.time.mul(r.mul(5).add(2)).add(r.mul(90))).mul(float(0.12).mul(float(1).sub(smoothstep(0.05, 0.4, h)))).add(1);
+    col.addAssign(vec3(r.mul(60).fract().mul(0.25).add(0.75), 0.88, 1).mul(seen).mul(star).mul(tw).mul(2.2).mul(SKY.stars).mul(above));
+  }
+  // ---- clouds: their own colour, the key's light on them (bright near it), and the towns' from below
+  const lit: N = SKY.cloudLit.mul(pow(kd, 4).mul(1.5).add(0.5));
+  // (a town lights the cloud over it from below)
+  const fromBelow: N = SKY.glow.mul(townDeck(d)).mul(SKY.deck);
+  // (wisps under a clear sky thin out towards the horizon; a closed deck comes down to it)
+  const low: N = mix(smoothstep(0, 0.18, h), 1, SKY.overcast);
+  // (A closed deck is seen through the rain under it: the base `deckUp` over the eye is as far off along the ray as
+  // land at that distance, and as fogged (the scene's `FogExp2`). Overhead it is the deck; towards the horizon it is
+  // the fog's colour, as the far land under it is. Up to 12-16 the deck was drawn unfogged down to the horizon: a
+  // grey lid over the blue fogged ridges, and the town's patch on it ended in a hard edge a few degrees up.)
+  const far: N = SKY.deckUp.div(max(h, 0.002)).mul(SKY.fogDensity).min(10);
+  const through: N = mix(1, exp(far.mul(far).negate()), SKY.overcast);
+  if (detail) {
+    const cuv: N = d.xz.div(max(h, 0).add(0.12)).mul(1.4).add(vec2(SKY.time.mul(0.004), 0));
+    const n: N = fbm(cuv, 5, 2.03).toVar();
+    // (closed: all of it)
+    const c: N = mix(smoothstep(0.52, 0.85, n), 1, SKY.overcast);
+    // (a deck's base is uneven: more cloud in places, which sends back more of whatever lights it, its own light and
+    // a town's alike)
+    const thick: N = mix(1, n.mul(0.7).add(0.65), SKY.overcast);
+    const deck: N = SKY.cloudColor.add(fromBelow).mul(thick).add(lit);
+    col.assign(mix(col, mix(SKY.ground, deck, through), c.mul(SKY.clouds).mul(low)));
+  } else {
+    const cover: N = SKY.clouds.mul(SKY.overcast.mul(0.6).add(0.3));
+    const deck: N = SKY.cloudColor.mul(0.75).add(lit.mul(0.5)).add(fromBelow);
+    col.assign(mix(col, mix(SKY.ground, deck, through), cover.mul(low)));
+  }
+  // ---- the towns' light on the air between the eye and the clouds: brightest towards the horizon over a town, under
+  // a deck as under a clear sky (up to 12-16 the deck was laid over it: in rain a dark band stood over the town's
+  // horizon, under a lit ceiling)
+  col.addAssign(SKY.glow.mul(towns));
+  // ---- below the horizon the dome stands in for distant, hazy land (past the edge of the terrain)
+  col.assign(mix(col, SKY.ground, smoothstep(-0.004, -0.03, h)));
+  return col;
+}

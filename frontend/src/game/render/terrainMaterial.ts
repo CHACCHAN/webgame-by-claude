@@ -51,7 +51,6 @@ const over = (w: Float, base: Float, top: Float) => clamp(w.sub(0.5).mul(4.4).ad
 
 export function groundMaterial(look: GroundLook, detail: GroundDetail, far = false): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 });
-  mat.envMapIntensity = 0.3;
   mat.name = far ? 'ground-far' : 'ground';
   const P = positionWorld as unknown as Vec3;
   const N = normalize(normalWorldGeometry) as unknown as Vec3;

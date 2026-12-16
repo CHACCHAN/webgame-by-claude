@@ -44,9 +44,10 @@ export interface Landform {
   /** cut-off for trees (grassland above) */
   treeLine: number;
   cities: CityDef[];
-  /** horizontal direction of the strongest light pollution on the sky */
-  cityGlowDir: [number, number, number];
-  /** strength of that light pollution (1 = big harbour city) */
+  /**
+   * how strongly the brightest of `cities` lights the night sky over it (1 = a big harbour city); the glow stands over
+   * each town, by its `density` (`render/sky.ts`)
+   */
   cityGlow?: number;
   /** direction towards the moon at night (scenic placement per course) */
   moonDir: [number, number, number];
@@ -75,13 +76,6 @@ export interface Landform {
   follow?: number;
   /** the rough ground the road's cutting leaves beside it, as a share of the mountain roads' ±7 m (default 1) */
   roadsideRelief?: number;
-  /**
-   * the warm lamps the reflections carry all round (render/Environment.ts `buildEnvMap`; default 1): a stand-in for the
-   * lamps that line the passes' roads. 0 where the land is open and its few lamps stand far apart: their own light
-   * gives them their highlights, and on a mirror-smooth wet surface (the lakebed's film of water, the apron's puddles)
-   * the ring stood as orange patches that went with the camera
-   */
-  lampRing?: number;
   /** bridges are viaducts over valleys of the landform (the ground follows the valley down, as wide as the bridge) */
   viaducts?: boolean;
   features: {
@@ -117,7 +111,6 @@ export const BAY: Landform = {
   water: { x: 900, z: 7000, w: 26000, d: 16000 },
   treeLine: 2000,
   cities: [{ x: 900, z: 1650, rx: 2600, rz: 520, angle: 0.18, density: 1, downtown: 1 }],
-  cityGlowDir: [0.1, 0, 1],
   moonDir: [0.38, 0.5, 0.78],
   cloudLevel: 150,
   features: {
@@ -160,7 +153,6 @@ export const CALDERA: Landform = {
     { x: -180, z: 1180, rx: 260, rz: 200, angle: 0.5, density: 0.18, downtown: 0.25 },
     { x: 60, z: 380, rx: 180, rz: 120, angle: -0.4, density: 0.06, downtown: 0.1 },
   ],
-  cityGlowDir: [-0.4, 0, 0.9],
   cityGlow: 0.4,
   moonDir: [-0.45, 0.42, 0.79],
   dawnSun: KIRIFURI_SUN,
@@ -206,7 +198,6 @@ export const RIDGE: Landform = {
     // a big city on the plain far to the south, glowing on the horizon
     { x: 1200, z: 4200, rx: 2600, rz: 900, angle: 0.1, density: 1.1, downtown: 1 },
   ],
-  cityGlowDir: [0.15, 0, 1],
   cityGlow: 0.75,
   moonDir: [-0.3, 0.55, -0.78],
   cloudLevel: 430,
@@ -292,7 +283,6 @@ export const PLATEAU: Landform = {
     // a hamlet on the plateau
     { x: -2950, z: -1750, rx: 280, rz: 200, angle: -0.3, density: 0.04, downtown: 0 },
   ],
-  cityGlowDir: [0.85, 0, 0.25],
   cityGlow: 0.45,
   moonDir: [0.72, 0.45, 0.53],
   // dawn: mist lies in the river valley
@@ -343,7 +333,6 @@ export const MOJAVE: Landform = {
     // a town on the desert floor far to the south-west
     { x: ED.at(-7500, -3000)[0], z: ED.at(-7500, -3000)[1], rx: 2400, rz: 1200, angle: 0.2, density: 0.35, downtown: 0.1 },
   ],
-  cityGlowDir: [-0.75, 0, 0.66],
   cityGlow: 0.12,
   // the moon over the lake, ahead of the runway
   moonDir: [0.62, 0.5, -0.6],
@@ -355,8 +344,6 @@ export const MOJAVE: Landform = {
   hillside: 0,
   gullies: 0,
   roadsideRelief: 0,
-  // (no lamps around the lakebed: its film of water mirrored the reflections' ring as orange patches at night in rain)
-  lampRing: 0,
   follow: 0,
   features: { towers: [ED.at(600, 2400), ED.at(3900, 2600)] },
 };

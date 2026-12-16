@@ -29,6 +29,21 @@ export const LAMP_BEAM = 17, BEAM_SHAPE = 55;
  * rock-shed ceiling or a cutting made a blinding hot spot that flooded the screen with bloom.
  */
 export const LAMP_LIGHT_DROP = 0.9;
+/**
+ * A street lamp is a cut-off luminaire: its reflector throws the light down and to the sides, and next to nothing
+ * above its own horizontal. `sine`: the light is whole from this far below the horizontal (the sine of the angle:
+ * 0.25 = 14.5°, a cut-off head's 75° from straight down) and falls to `spill` at the horizontal and above it. `spill` is
+ * not the fixture's own stray light but what the lit road under it sends back up (a tenth to a fifth of the pool,
+ * seen from a ceiling over it under a third of the half-space): a rock shed's ceiling is dim, not black. As a bare
+ * bulb (`spill` 1, until v3.4.1) the lamps lit crowns to their tops, shed ceilings and pole tops as brightly as the road.
+ * `LampField.spill` is live for a probe.
+ */
+export const LAMP_CUT = { sine: 0.25, spill: 0.04 };
+/** the share of a lamp's light that goes where `below` is the sine of the angle under its horizontal (what the shader works out: for tests) */
+export function lampCut(below: number, spill = LAMP_CUT.spill) {
+  const t = Math.min(1, Math.max(0, below / LAMP_CUT.sine));
+  return spill + (1 - spill) * t * t * (3 - 2 * t);
+}
 /** lamps a cell can list */
 export const FIELD_LAMPS = 4;
 /** the smallest cell (m): a long course gets wider ones, so that the grid always covers it */
@@ -144,6 +159,8 @@ export class LampField extends THREE.Light {
   readonly isLampField = true;
   override readonly type = 'LampField';
   beam = 0;
+  /** the share of a lamp's light that goes above its horizontal (`LAMP_CUT`) */
+  spill = LAMP_CUT.spill;
   /** the grid's corner (x, z) and cells per metre */
   readonly frame = new THREE.Vector3(0, 0, 1 / CELL);
   /** what the table's numbers stand for: metres per unit of x / z, the lowest fixture's height, metres per unit of height */

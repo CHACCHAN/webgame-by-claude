@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  abs, attribute, cameraPosition, clamp, float, fract, fwidth, materialEmissive, max, min, mix, normalMap, normalize, normalWorldGeometry, positionView, positionWorld,
-  smoothstep, texture, uv, vec2, vec3, vec4,
+  Fn, abs, attribute, cameraProjectionMatrix, clamp, float, fract, fwidth, max, min, mix, modelViewMatrix, normalMap, positionLocal, positionPrevious, positionWorld,
+  screenSize, smoothstep, texture, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { retroreflective } from './retroreflect';
 import { layerTexture, type LayerName } from './surfaceTextures';
 import type { Float, Vec2, Vec3, Vec4 } from './tslNoise';
 import { wetness } from './weather';
@@ -18,8 +19,8 @@ import { wetness } from './weather';
  *    weep holes. Rain water runs down a face in streaks, the foot of a wall is green, everything darkens when wet.
  *  - metal: one material for every steel part; a vertex says what it is (`tint` = colour, `pbr` = metalness,
  *    roughness), so a whole stretch of roadside steel is one draw call.
- *  - reflector: the delineators' lenses throw the light back where it came from: bright when the camera's own
- *    lamps look at them, dark from the side.
+ *  - lens: the delineators' lenses throw a vehicle's headlights back to it (`retroreflect.ts`), drawn at least a
+ *    pixel or two wide.
  *  - net: the rockfall fence's wire mesh, cut out of a sheet by a mask (no blending).
  */
 export type ConcreteKind = 'cast' | 'formed' | 'shotcrete' | 'block';
@@ -37,7 +38,6 @@ export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolea
   // the pool under a street lamp falls on walls, kerbs and decks as on the road (`render/lampField.ts`)
   mat.userData.lampBeam = 1;
   mat.name = `concrete-${kind}`;
-  mat.envMapIntensity = 0.35;
   // (`uvScale`: for geometry whose uv is not in metres, the metres one unit of it stands for)
   const at = (opts.uvScale ? uv().mul(opts.uvScale) : uv()) as unknown as Vec2;
   const wet = wetness as unknown as Float;
@@ -122,28 +122,115 @@ export function metalMaterial(): MeshStandardNodeMaterial {
   return mat;
 }
 
+/** the smallest a lens is drawn (pixels of the picture as drawn, across and up): `lensMaterial` */
+export const LENS_PX = 2;
+
 /**
- * The delineators' lenses. Push the returned material onto the scenery's `nightEmissive`: its emissive intensity is
- * the lamps' state (the lenses answer headlights, which are on when the lamps are).
+ * The lenses of delineators (cube-corner reflectors): they send a vehicle's headlights back to it
+ * (`retroreflect.ts`), so they are bright to the driver whose lamps meet them and dark from anywhere else. Until
+ * 12-16 they glowed when the camera looked at them, whatever lamps there were.
+ *
+ * A lens is 6–10 cm across: beyond some 50 m it is smaller than a pixel, and a point of light that small is drawn in
+ * one frame and missed in the next (a chain of delineators twinkled at speed). So each lens is drawn at least
+ * `LENS_PX` across and up, grown about its own middle, and its colour is divided by what it grew: a pixel gets the
+ * light the lens would have given it, steadily (the bloom does the rest, as a camera's lens does). The pixels are
+ * those of the target the scene is drawn into (`screenSize`): fewer than the screen's under the upscaler, at quality
+ * low (a phone's 480 lines) and when the dynamic resolution steps down (counted on a 1080-line screen, a lens was
+ * under one drawn pixel there and twinkled again).
+ *
+ * The geometry says per vertex: `tint` (the lens' colour), `lensAt` (its middle, in the mesh's frame, whose y is
+ * up) and `lensSize` (its width and height, m). One material, one mesh a course.
  */
-export function reflectorMaterial(): MeshStandardNodeMaterial {
-  const mat = new MeshStandardNodeMaterial({ roughness: 0.25, metalness: 0, side: THREE.DoubleSide });
-  mat.name = 'roadside-reflector';
-  mat.emissive = new THREE.Color(1, 1, 1);
-  mat.emissiveIntensity = 1;
+export function lensMaterial(): MeshStandardNodeMaterial {
+  // (front faces only: a lens sends light back only towards the way it faces. Drawn on both sides, the Leitpfosten of
+  // the median, which face the other carriageway, lit up as white points in the player's lamps, and the back of each
+  // lens, grown to `LENS_PX`, stood past its post)
+  const mat = new MeshStandardNodeMaterial({ roughness: 0.3, metalness: 0 });
+  mat.name = 'reflector-lens';
   const tint = attribute('tint', 'vec3') as unknown as Vec3;
-  const P = positionWorld as unknown as Vec3;
-  const toEye = cameraPosition.sub(P) as unknown as Vec3;
-  const d = toEye.length() as Float;
-  const N = normalize(normalWorldGeometry) as unknown as Vec3;
-  // a lens returns light within some 25° of its axis, either face
-  const facing = smoothstep(0.25, 0.8, abs(N.dot(toEye.div(d)))) as Float;
-  // the car's lamps point where the camera looks: in their cone, fading with the square of the way there and back
-  const ahead = smoothstep(0.6, 0.92, (normalize(positionView) as unknown as Vec3).z.negate()) as Float;
-  const reach = float(1).div(d.div(55).mul(d.div(55)).add(1)) as Float;
-  mat.colorNode = vec4(tint.mul(0.5), 1);
-  mat.emissiveNode = (materialEmissive as unknown as Vec3).mul(tint).mul(facing.mul(ahead).mul(reach).mul(3.2).add(0.04));
-  return mat;
+  const at = attribute('lensAt', 'vec3') as unknown as Vec3;
+  const size = attribute('lensSize', 'vec2') as unknown as Vec2;
+  // what one drawn pixel spans at the lens' distance (m)
+  const depth = (modelViewMatrix.mul(vec4(at, 1)) as unknown as Vec4).z.negate().max(0.1) as Float;
+  const projY = (cameraProjectionMatrix as unknown as Float[][])[1][1];
+  const pixel = depth.mul(2).div((screenSize as unknown as Vec2).y.max(1)).div(projY) as Float;
+  const grow = max(vec2(1, 1), vec2(pixel, pixel).mul(LENS_PX).div(size)) as Vec2;
+  const spread = (p: Vec3) => {
+    const o = p.sub(at) as Vec3;
+    return at.add(vec3(o.x.mul(grow.x), o.y.mul(grow.y), o.z.mul(grow.x))) as Vec3;
+  };
+  mat.positionNode = Fn(() => {
+    // (the motion vectors' side: the lens a frame ago, grown as now)
+    (positionPrevious as unknown as { assign(v: unknown): void }).assign(spread(positionPrevious as unknown as Vec3));
+    return spread(positionLocal as unknown as Vec3);
+  })();
+  const thin = varying(float(1).div(grow.x.mul(grow.y))) as unknown as Float;
+  mat.colorNode = vec4(tint.mul(0.5).mul(thin), 1);
+  return retroreflective(mat, 'lens');
+}
+
+const _u = new THREE.Vector3(), _r = new THREE.Vector3(), _v = new THREE.Vector3();
+/**
+ * Flat lenses for `lensMaterial` gathered into one mesh: each faces `facing` (unit, horizontal or not), counter-
+ * clockwise seen from there (the material draws front faces only: a lens is seen from `facing`'s side alone).
+ */
+export class LensShapes {
+  private readonly pos: number[] = [];
+  private readonly nor: number[] = [];
+  private readonly tint: number[] = [];
+  private readonly at: number[] = [];
+  private readonly size: number[] = [];
+  private readonly idx: number[] = [];
+
+  private frame(facing: THREE.Vector3) {
+    // the viewer's right and up, for one who looks at the lens' face
+    _u.set(0, 1, 0);
+    _r.crossVectors(_v.copy(facing).negate(), _u);
+    if (_r.lengthSq() < 1e-8) _r.set(1, 0, 0);
+    _r.normalize();
+    _u.crossVectors(_r, _v).normalize();
+  }
+  private vertex(p: THREE.Vector3, facing: THREE.Vector3, centre: THREE.Vector3, w: number, h: number, tint: readonly number[]) {
+    this.pos.push(p.x, p.y, p.z);
+    this.nor.push(facing.x, facing.y, facing.z);
+    this.tint.push(tint[0], tint[1], tint[2]);
+    this.at.push(centre.x, centre.y, centre.z);
+    this.size.push(w, h);
+    return this.pos.length / 3 - 1;
+  }
+  /** an upright rectangle w × h (m) */
+  rect(centre: THREE.Vector3, facing: THREE.Vector3, w: number, h: number, tint: readonly number[]) {
+    this.frame(facing);
+    const r = _r.clone(), u = _u.clone(), p = new THREE.Vector3();
+    const k = this.pos.length / 3;
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.vertex(p.copy(centre).addScaledVector(r, (x * w) / 2).addScaledVector(u, (y * h) / 2), facing, centre, w, h, tint);
+    this.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+  /** a disc of radius `radius` (m) */
+  disc(centre: THREE.Vector3, facing: THREE.Vector3, radius: number, tint: readonly number[], sides = 12) {
+    this.frame(facing);
+    const r = _r.clone(), u = _u.clone(), p = new THREE.Vector3();
+    const c = this.vertex(centre, facing, centre, 2 * radius, 2 * radius, tint);
+    for (let k = 0; k < sides; k++) {
+      const a = (k / sides) * Math.PI * 2;
+      this.vertex(p.copy(centre).addScaledVector(r, Math.cos(a) * radius).addScaledVector(u, Math.sin(a) * radius), facing, centre, 2 * radius, 2 * radius, tint);
+    }
+    for (let k = 0; k < sides; k++) this.idx.push(c, c + 1 + k, c + 1 + ((k + 1) % sides));
+  }
+  /** the mesh (null when there is no lens: an empty mesh must not reach the scene) */
+  mesh(material: THREE.Material, name: string) {
+    if (!this.idx.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('tint', new THREE.Float32BufferAttribute(this.tint, 3));
+    g.setAttribute('lensAt', new THREE.Float32BufferAttribute(this.at, 3));
+    g.setAttribute('lensSize', new THREE.Float32BufferAttribute(this.size, 2));
+    g.setIndex(this.idx);
+    const m = new THREE.Mesh(g, material);
+    m.name = name;
+    return m;
+  }
 }
 
 /** the wire mesh of a rockfall fence: a sheet with uv in units of one texture tile (0.5 m) */

@@ -53,6 +53,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   runs cannot create players or submit runs. Stopping one started through npm: kill the node child too
   (`ps -eo pid,ppid,args`); the npm parent alone leaves the port serving. Never `pkill -f` a pattern contained in your
   own command line.
+- Tools that start a race (shots, gpu-errors, course-clip, tank-check) wait up to 180 s for it: a course's first
+  load on a busy machine took over a minute. gpu-errors lists the terrain workers' fallback as "(not counted)".
 - Before a release that touches rendering: `node tools/gpu-errors.cjs` on the build three times (GPU errors over the
   garage / race paths, and that the race camera is with the car) and look at one picture of a race: tests look at
   states, and a build whose camera stayed at the garage passed them all (11-11).
@@ -66,8 +68,13 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
 
 ## Gotchas
 - Rendering (`render/RenderHost.ts`, created by `ui/GameCanvas.tsx`; no react-three-fiber): `WebGPURenderer` + a TSL
-  `RenderPipeline` (scene → ambient occlusion → the lights' glow in the haze → bloom → tone mapping (AgX) + the time of
-  day's grade → SMAA → lens). Quality `low` draws a pixel budget (`LOW_PIXELS` = 0.5 MP in `store/settings.ts`,
+  `RenderPipeline` (scene → ambient occlusion → the lights' glow in the haze → bloom → vignette → tone mapping (AgX)
+  + the time of day's grade → SMAA or FSR 1 → `finish`; 12-16, `render/lens.ts`: the bloom's high pass is
+  `overThreshold`, only the light over the threshold glows (three.js' own step bloomed all of a pixel's light: lit
+  lines and rails glowed like neon); the vignette (0.35 stop) is laid on the linear light before tone mapping; SMAA /
+  FSR 1 hand on their own texture (`getTextureNode`), no full-size copy; `finish` = ~1 px of lateral colour, grain ∝
+  √light, then a static ±1 code-value dither at every quality on both backends; live `game.lens`, `game.bloom`,
+  `game.occlusion`). Quality `low` draws a pixel budget (`LOW_PIXELS` = 0.5 MP in `store/settings.ts`,
   `render/drawingRatio.ts`: between 0.75 CSS px and 0.75 × DPR, e.g. 1040×480 on an 844×390 DPR-3 phone) with automatic
   dynamic resolution (`DynamicResolution`: steps down in 3 rungs towards 0.75 CSS px when the 45-frame wall-clock
   median exceeds 18.5 ms, with hysteresis and a 2-failure rung lock; check with `tools/perf-res.cjs`). `?webgl=1` forces the WebGL 2 backend; without WebGPU, or when it fails while running
@@ -146,7 +153,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   all trees, instance data as geometry attributes); `alphaTest` on anything that throws a shadow (use `cutout()`, a
   mask node); every draw call (~30 µs, and once more per shadow map: `render/mergeParts.ts` merges a car model per
   material, `CarVisual` lets only shell / glass / wheels throw shadows, only the followed car's headlights throw
-  any); a `DynamicDrawUsage` attribute is uploaded every frame, changed or not. A material's nodes (`materialColor`…)
+  any; their shadows come from merged hulls, below); a `DynamicDrawUsage` attribute is uploaded every frame, changed
+  or not (particles and skid marks send marked ranges: below). A material's nodes (`materialColor`…)
   read the material being drawn, which in a shadow map is the shadow material: name the texture itself there.
   What makes the picture stand still (all materials rebuilt in one frame, 1–2.6 s): the shaders are built for the
   scene's set of lights (ids + `castShadow`, in scene order), the fog object and the environment texture object.
@@ -154,6 +162,68 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   second fog or PMREM target; change intensity / colour / position (a car's headlights are `CarVisual.headlight()`
   → the rig's three spots via `Game.updateBeams`; the vending machine's light is `vendingSpot`). Measure frame gaps
   over 40 ms per action on the GPU.
+  Headlights (12-16, quality wave 1): the three pooled spots are `BeamLight`s whose node (`coatGlint.ts`
+  `BeamLightNode.setupDirect`) puts a headlamp's distribution inside three.js' cone: `render/beamPattern.ts`
+  (`mainBeamNode`: ONE function for every light and for the haze's cones; main beam: hot spot ±10° × ±4°, flood to
+  ±30°, little above; dipped: the same lowered by `dipDrop`, cut off level just above the axis to `dipAbove`, at
+  `dipLevel` of the lamps' level), in the lamps' own frame (`BeamLight.bodyUp`: it rolls and pitches with the
+  body), falling with the square of the distance. **A vehicle dips while another is in its beam** (`Game.updateBeams`
+  `DIP`: a tail end within 45 m ahead, until it is 60 m away; `CarVisual.dip`, eased; ghosts and the garage never):
+  on main beam the car ahead was a white slab with a halo over a quarter of the picture. Whether a vehicle alone
+  dips, and the kerb side's kink, are the owner's (QUALITY_PLAN §6). The near field is held down
+  (`CarVisual` `NEAR_FIELD` 15 m → `BeamLight.near`: optics say 5 m for a pair; at that a rail or wall in the hot
+  spot within 20 m got four times a street lamp's pool, and at 12 m a galvanised rail in a hairpin still burnt
+  out: the picture has one exposure). Per light only plain numbers
+  read through uniforms (`pattern` 0 = the garage's plain cone, `dip`, `near`, `bodyUp`, `coat.gain`, the shadow
+  map's `focus`): `LightRig.beams` sets them each frame; never give a spot a `colorNode` or `map`. Levels are
+  `HEADLIGHT` (`LightRig.ts`; a quarter of what a real pair has against the street lamps), a vehicle's lamps come
+  from data (`CarSpec.lamp` / `KindTraits.lamp` → `LAMP_COLOR`, one lamp = `SINGLE_LAMP`, aimed at the road
+  `BEAM.meet` ahead, by day `DAY_BEAM`). **A road is seen in headlights because its grain throws light back**
+  (`beamBackNode`; a material's share: `userData.beamBack` = `GROUND_BACK`, or a node per pixel through
+  `beamBackPerPixel`, as the road's: asphalt, the painted lines' beads `BEAM.line`, nothing from standing water;
+  set before the shader is built): without it a matt road returns 2 % of what a wall does and no lamp strength
+  lights it. **The return is matt light only**, added to the diffuse sum in `BeamLightNode.setup`: as a factor on
+  the light (the first version) it raised the gloss lobe too, half the dry road's return, which went with the
+  roughness as soon as the road was wet whatever `backWet` said. Wet: `BEAM.backWet` / `lineWet` of the share (a
+  wet road is dark in one's own lamps; the lines, the delineators and the signs carry the rain: the lines through
+  this share per pixel, the others by retroreflection, below). A share is not in a material's cache key: never give two materials that would share a
+  shader different ones. A new ground material needs its share. The haze's cones take the same pattern
+  (`VolumeSpot.up` / `pattern` / `dip`, `SPOT_GAIN`): in rain most of the pool seen before a car is this glow in
+  the air, not the road. Live for a probe: `game.headlight`, `game.beam`, `game.haze`; main beam held:
+  `visual.dip = function () { this.dipAsked = false; this.dipped = 0; }`. Check with a white rival (Tenrou's
+  `ace`) 5, 7, 10 and 20 m ahead and one behind in the bumper and chase cameras, a hairpin's rail, an unlit stretch
+  at speed, dawn (the patch before the car must stay faint), rain, the garage (unchanged), both backends.
+  The night's balance (12-16, quality wave 1): **by night the street lamps and the headlights are the light of the
+  picture**; the land outside their pools is a dark shape against a slightly lighter sky. The moon's and the night
+  sky's light on the land is `NIGHT.level` (`render/Environment.ts`, 0.5: the share of v3.4.1's key 1.5 / sky
+  1.15, on every preset with `night: 1` through `atNightLevel`; the owner chose it on 12-16: change it only on
+  the owner's word), live as
+  `game.nightLevel = x` (applies the time of day again). The sky dome and the fog's colour are not scaled (far land
+  fades into that sky). **The sky's light reaches a lit material twice unless a preset says otherwise**: three.js
+  adds the reflection environment's irradiance (the dome) to every node material's diffuse light, and the
+  HemisphereLight adds its own. `Preset.hemiLight` is the hemisphere light's own share: dawn 0 (the sky counted once;
+  with both the dawn pavement went blue-lavender, 12-17), night and rain 1 (the owner's level and grades were chosen
+  with both: leave them); the preset's hemi values still describe the sky for the CPU (particles, `groundLight`, the
+  forest's first pass through `hemi.userData.sky`: read that, not `hemi.intensity`). The dawn key is 3.9 so that the
+  sun gives level ground about as much as the sky (sunlit pavement neutral to warm, shade blue): a new day preset
+  starts at `hemiLight` 0 with its key set against the sky (B−R of sunlit and shaded pavement in `shots.cjs`).
+  Never light the night by raising the key or the hemisphere in a preset: what must be seen
+  is lit by a lamp, a headlight or its own retroreflection. A street lamp is a cut-off luminaire
+  (`lampField.ts` `LAMP_CUT`, in `LampFieldNode`): whole from 14.5° under its horizontal, `spill` (0.04: what the
+  lit road sends back up) at the horizontal and above, so crowns, pole tops and shed ceilings over the lamp heads
+  stay dark; `game.lights.lamps.spill = 1` is the old bare bulb, for a pair. Under closed cloud (`Preset.overcast`
+  1: rain) there is no light with a direction: `keyIntensity` 0, the moon's share in the hemisphere, the key's
+  shadow map neither read (`keyShadow.map`, a shared uniform on `inMap` in `render/keyShadow.ts`; `game.keyShadow`)
+  nor drawn (`shadow.autoUpdate`; read off first, `needsUpdate` when it comes back: `Game.applyTimeOfDay`). The
+  hemisphere hardly lights the forest (in rain it is black at any level), so the far trees' slope and ridge shade
+  of the moon, still in their albedo under cloud, does not show: whoever lights trees from the sky must switch it
+  by `overcast`. A vehicle's shade under the lamps, in others' headlights and from the sky is
+  `render/vehicleShade.ts` (below), at medium too. The glow in the air on a clear night is `PRESETS.night.haze` 0.002 (0.005 hid the hills behind every
+  lamp once the land was dark; the rain keeps 0.008), the night's and the rain's grades have a soft toe (`contrast` 1.15, the night's the owner's choice of
+  12-16: at 1.3 an unlit frame was 36–71 % under 12 of 255), and rain, tyre smoke, spray and exhaust take the light
+  of their place (`fx/particleLight.ts`, below). Check a change of any of
+  this on all five courses at night and rain (`shots.cjs`), an unlit stretch at `MOVING=120`, a rock shed (Oboro
+  s 2300: road and walls lit, ceiling dim), the garage, and dawn pair by pair (it must not move).
   Light that does not end near the camera (11-12, v2.1.1): the street lamps are ONE light of that fixed set,
   `LightRig.lamps` (`render/lampField.ts`, its node `lampFieldNode.ts`): per course a grid (cell ≥ 8 m, at most 4
   lamps a cell, 255 a course) + a table, so every lamp lights whatever stands near it at any distance. The pool
@@ -752,9 +822,14 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   aircraft below the results card). Results come at once, the take-off plays behind them. Online: `NetState.dep`
   (2 bits), `TrackPose.depart`; a peer's proxy body is ghosted (not solid) during it, gear and flames from the
   packet (`enginesAt(rpm)`), hidden once gone. `tools/net-replay.ts depart=1` checks it.
-- The reflection environment (`Environment.buildEnvMap`) carries a ring of warm panels standing in for roadside
-  lamps; a mirror-smooth surface (roughness under ~0.1: a film of water, a puddle) shows them as orange patches that
-  move with the camera. A landform without lamps all round sets `lampRing: 0` (the Mojave; v2.6.7).
+- The reflection environment (`Environment.buildEnvMap`) is the sky over level ground (the ground's colour is what
+  land sends back of the preset's sky and sun / moon: `groundLight` × `LAND`, the number the cars' mirror images
+  use too) as `render/sky.ts` draws it (below). Its old ring of 14 warm panels standing in for roadside lamps is
+  gone at every quality (12-16; at quality low it put orange patches in the wet road of every unlit stretch):
+  **nothing stands in for a lamp in this map**; a wet road mirrors lamps only as its own images
+  (`render/wetRoad.ts`, below).
+  `envMapIntensity` is dead in this renderer (three.js reads it only with `material.envMap`): every material
+  gets the environment at 1.
 - Ambient occlusion (`render/ambientOcclusion.ts`, 11-12): every point is taken at the middle of a depth texel
   (`middle()`): a depth read between texels and put on another view ray stood up to a pixel over or under its
   surface and gave even bands across open ground (4.5–8.5 % of the light, 18–34 rows apart, on every course).
@@ -764,11 +839,13 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
 - Car paint, black trim and glass are made in `render/carSurface.ts` (v2.6.1, working as meant since v2.6.5); at
   quality low (`surfaceDetail` 0) they keep the plain environment map. Paint and trim (`paintMaterial`): the
   environment map plus the 8 street lamps nearest the camera (`lampsAround`, each frame in `Game.update`, ≤ 180 m)
-  as streaks along the vehicle's length in the clear coat (`lampStreaks`; `lampStreak` = widths, `gain`, `cap`,
+  as streaks along the vehicle's length in the clear coat (`lampStreaks`: each lamp stops at its own ceiling, `cap`
+  within `reach` 25 m and cap·(reach/d)² beyond, the brightest kept and the others filling up to `cap` softly: one
+  ceiling for the sum let a lamp 100 m ahead stand as a sharp line down a bonnet; `lampStreak` = widths, `gain`, `cap`,
   live on `game.lampStreak` for a probe: gain 2 / cap 2, the owner chose weaker than the first 8 / 15, which blazed
   a wet roof orange under the bloom); a material marked `userData.lampImage` gets no coat highlight from the lamp
-  field. Glass (`glassMaterial`, `userData.carGlass`): mirrors a worked-out picture of the surroundings (the sky as
-  the dome draws it, the road as a plane through the wheels, the lamps' pools), premultiplied,
+  field. Glass (`glassMaterial`, `userData.carGlass`): mirrors a worked-out picture of the surroundings (the sky
+  through the dome's own `skyRadiance`, the road as a plane through the wheels, the lamps' pools), premultiplied,
   `CarSpec.glassOpacity` see-through head-on (default 0.62; 0.88 where nothing presentable is under the glass: the
   fighters), fully mirrored at flat angles. **A car's cabin shows through its glass: a model's interior must be
   presentable.** `KeyLight` / `BeamLight` (`coatGlint.ts`) draw the sun's, moon's and headlights' coat highlights.
@@ -780,6 +857,109 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   switched off, on the same frame** (and when a strength is a uniform, with it at 0 and at 100×: the pictures must
   differ). A node made per material breaks shader sharing (three.js keys a shader by each node's id): share one
   node, as `paneOpacity` does (a glass shader was built for every car coming into the scene).
+- Quality wave 1, 「夜の光」 (12-16, v3.5.0; docs/QUALITY_PLAN.md). Each part's file header says more: read it first.
+  - **Vehicles' shade on the ground** (`render/vehicleShade.ts`; no light, map or texture). The street lamps have no
+    shadow map, so a vehicle is a few boxes (`CarVisual.shade`, measured once on its model: a car its body up to the
+    belt plus its roof, `measureCar`, cached by model at ride height 0 in `CAR_BOXES` and lowered by each visual's
+    own ride height; `prepareRace`'s copies measure them; a tank hull + turret; a train a
+    box per car; a fighter fuselage + wing slab; the cockroach its body from the eyes back, `ROACH_BODY`; the
+    autobahn's traffic `AutobahnTraffic.near`). `Game.updateShade` lists the `SHADE_BODIES` (16) nearest the camera
+    into ONE shared uniform array each frame, after the scenery's update and before `updateBeams`; a body newly listed
+    fades in over `SHADE_FADE` (pass the frame time). The lamp field cuts each lamp by `lampShade`, another vehicle's
+    headlights are cut by `beamShade` (never a vehicle's own: `BeamLight.own`), the sky by `vehicleSky` through the
+    ground's `aoNode` (another `aoNode` on those materials must be multiplied in; the lamp pool goes into irradiance
+    divided by the AO so it is not shaded twice). A ground takes it only through `receiveVehicleShade(material)`
+    before its shader is built (road and land at medium and up). **A skinned part is measured with its bones' world
+    matrices and `bindMatrixInverse` renewed first** (three.js renews them only in the SkinnedMesh's own
+    `updateMatrixWorld`: a tank once got a hull box 17.9 m to its side); measure the body, never a box round parts
+    that stick out (legs, a gun, a beam cone: the cones once measured as a 22 m car); the measurement skips shadow
+    hulls (`userData.shadowHull`). Nothing in the garage or the waiting room, never a ghost. Live `game.vehicleShade`
+    (`lamp` / `beam` / `sky` 0 for a pair).
+  - **Retroreflection** (`render/retroreflect.ts`): sign sheeting (`'sheet'`, cap 3: at 6 a blue gantry sign 150 m
+    ahead went sky blue) and delineator lenses (`'lens'`) return a vehicle's own headlights as a term of its
+    `BeamLight` (`coatGlint.ts`), seen from the followed car's driver's eye in a race (`LightRig.driverView`, set per
+    frame, null for the title, the replay and `lookFrom`). `retroreflective(material, kind, share?)` before the
+    shader is built; kind and share node are in the shader's key. By day × `RETRO_DAY` (`retroLevel(lampsOn)` in
+    `applyTimeOfDay`). Signs have no glow of their own. Lenses are `LensShapes` + `lensMaterial`, one mesh a course,
+    **front faces only** (both sides lit the median's posts from behind), at least `LENS_PX` 2 px of the picture as
+    drawn. Live `game.retro`.
+  - **The wet road** (`render/wetRoad.ts`): the water is the clear coat of a `MeshPhysicalNodeMaterial`
+    (`waterFilm`: cover, stones' tops, flat puddles, roughness `thin` / `pool`), the asphalt keeps its dry roughness
+    under it; the road and Edwards' near pavement and desert at medium and up (low and far tiles keep the plain wet
+    look: a Physical material works out its coat on every pixel, dry ones too, ~0.2–0.3 ms at 1080p). The lamps'
+    images (`filmImages`: up to 14 street lamps ahead to 400 m that the land does not hide, 10 vehicle lamps, from
+    `CarVisual.tailImages` and the beams) come from one uniform array that `Game.updateFilm` fills after
+    `updateBeams`; the lamp field and the beams draw no point highlight on a film: a new light source draws its image
+    here. No rain under a roof (`roofSpans(track)` → `RoadLook.roofs`, wet `ROOF_MOUTH` 8 m into each mouth). The
+    drops' rings are slopes on the film's normal, never narrower than a pixel (sharp rings printed circles in every
+    puddle). Live `game.wetRoad`, `game.wetImages`.
+  - **The sky is ONE function** (`render/sky.ts` `skyRadiance(d, detail)` on the `SKY` uniforms): the dome, the
+    reflection environment and the cars' glass. `setSky` per time of day, `aimSky(eye)` per frame. **The dome is
+    drawn after the opaque scene on the far plane** (z = w, depth test, no depth write, `renderOrder` 1): an opaque
+    material that writes no depth is painted over by the sky. Each town (`CityDef`) glows over itself (low and pale,
+    lower for a small town); rain is a closed deck (`overcast`) lit from below over a town (orange: `PRESETS.rain`
+    `glow` '#cc8a50', `cityGlow` 0.42; a dark plum before 12-17), seen through the rain
+    (`SkyPreset.fogDensity` = the preset's fog: a change of the rain's fog moves the deck too), the towns' air glow
+    laid after the clouds. Dawn changes with the bearing. `SKY_LOOK.disc` 2.5 (the sun's and moon's size × real) is
+    the owner's (12-16), live `game.sky.disc`; the reflections follow only when the time of day is applied again.
+    Check rain over a town on Oboro 02/05/06 (the luma rises to the horizon) and Kirifuri 03/04/05 (fogged ridge and
+    deck one level). The far forest's normal leans towards the viewer by `canopyFace` (0.35) × how far the key is
+    behind the crowns (`vegetation.ts`; live `game.canopyFace.value`): at 1 a back-lit dawn forest went 5× darker
+    than the grass, at 0 a forest against the moon stood pale.
+  - **Rain, smoke, spray, exhaust and a gun's smoke take the light of their place** per vertex
+    (`fx/particleLight.ts`): the time of day's (`Game.lightPuffs` → `puffLook` / `rainLook`, `PUFFS` albedos; by day
+    the old colours), the lamp field's (`lightParticlesBy(lights.lamps)` right after `new LightRig`, before any
+    particle shader is built), the haze's headlight cones, the nearest four vehicles' tail lamps
+    (`CarVisual.tailLamps`, `TAIL_LAMP` in the street lamps' units, about candela: lit 5 / brake 40; in the
+    headlights' units the spray on an unlit wet road was invisible, at 10 / 80 it stood as dense red blobs; live
+    `game.tailLamp`), each through Henyey–Greenstein at the haze's g; rain adds a back lobe (drops glint in one's
+    own beam). Puffs take their light at each sprite corner (`litPuff(look, P, alive, size)` with the pool's
+    `scaleNode`): **build any node a material shares with its own position (`scaleNode`, `positionGeometry`) outside
+    every `If`**, or it stays 0 where the branch is not taken (by day every puff had size 0, no error anywhere). The
+    rain's spray is `SPRAY` in Game.ts (35 a second per wheel at 45 m/s, opacity 0.25). `updateParticleLight(beamCars)` after `updateBeams`. Empty slots and dead puffs
+    are skipped (`If`): keep that, the rain is 28 000 vertices (half at low, `Rain.setShare`). What burns keeps its
+    own light. `hgPhase` / `rainPhase` are the TSL's plain-number twins: change both. Live `game.particleLight`.
+  - **Paint by finish** (`vehicle/kinds.ts` `Finish`: solid / metallic / pearl / satin / matte; per swatch in
+    `vehicle/paints.ts` `PAINT_FINISH`, named after the real colour: メタリック / マイカ / パール in the maker's name
+    decide, none = solid; unsure ones say "not confirmed"; else the kind's `KindTraits.finish`). Recipes `FINISH` in
+    `CarModel.ts` are numbers on the ONE paint shader, **every value non-zero** (three.js keys a shader on zero or
+    not; no coat = `NO_COAT` 1e-3); `paintFinish.test.ts` asks three's `getMaterialCacheKey`. A new car or bike
+    swatch needs its entry. Satin and matte have no coat: no lamp streaks, and no rain film yet. Satin is roughness
+    0.55 / specular 0.7; a metallic's roughness follows its colour's lightness (`LIGHT_FLAKES`: 0.4 dark → 0.55 from
+    linear luminance 0.3), so light silvers do not burn out under the garage's key.
+  - **Vehicles' shadows come from merged hulls** (`render/shadowHull.ts`): per moving node and side one
+    position-only mesh (welded) on `CASTER_LAYER` (2), the parts themselves throw none (`userData.inHull`). **A new
+    light that throws shadows enables `CASTER_LAYER` on its shadow camera**, or no vehicle throws a shadow into it.
+    Built once per model from the clone's own materials: a part must not change side or become see-through after
+    `CarVisual` made them.
+  - **No shader is built in a race**: `Game.prepareRace` (awaited by the menus before `startRace`) builds copies of
+    the race's vehicles not yet in the scene (player, rival, ghost; with a tank the gun's effects) and compiles them
+    through `compileObject` (textures, shaders, shadow stand-ins), freeing them once the compile settled, waiting
+    `RACE_COMPILE_WAIT` 6 s at most; online starts skip it. A new thing a race shows that nothing shows before goes
+    into that compile. A tool that calls `startRace` directly skips it (a few shadow / sprite shaders in the
+    countdown). Count with a hook on `renderer._nodes.getForRender` (new node states in `countdown` / `racing` = 0).
+    Additive two-sided materials (beam cones, plumes) are `forceSinglePass`: a compile does not build the two-pass
+    shaders. The copies are lit as `createRacer` lights them (`setHeadlights`: three.js keys a shader on whether
+    `emissiveIntensity` is 0) and `CarVisual.laterStates()` adds stand-ins for states a race reaches later (a pop-up
+    lamp's lens lit): a part whose material number goes between 0 and non-zero in a race needs one there.
+    `game.raceCompile = { ms, late }` says whether the last race started without its compile. The guns' effects are
+    ONE `GunFx` for the session (`Game.newGunFx`: made by `prepareRace`, or by the waiting room when a seat holds a
+    tank, `prepareGunFx`; `setUpGuns` takes it even while its compile runs). **Every `THREE.Sprite` shares one
+    geometry (three.js' module-level InterleavedBuffer): never dispose a sprite's geometry**, a pool frees only its
+    material (freed once after a late compile, smoke, spray, exhaust and the guns' sprites stopped drawing for the
+    session on WebGL 2; `threeFixes` rebuilds it on WebGPU only).
+  - **Particles and skid marks send marked ranges** (`fx/SpritePool.ts` `markChanged`, `pool.mark(i)` /
+    `commit()`), never `DynamicDrawUsage` (226 kB a frame). **A value written without a mark is never sent**: the
+    particle stands still without a word; `fx/marked.test.ts` drives every writer: a new writer goes in there.
+  - **A drawing order for opaque things** (`render/drawOrder.ts`; the biggest single saving of the wave, 3.6–5 ms at
+    4K): vehicles −9.6, the forest's first passes −9.5…−9.3, the impostors' depth pass −9.2, road and roadside −9,
+    land −8.9 / −8.8, the forest lit at equal depth −8…−5, the rest 0, the sky 1. Road, roadside and land get their
+    places by name (`road`, `roadside-*`, `terrain-near`, `terrain-far`, or their group's): a builder that names them
+    otherwise leaves them at 0 and `Game` warns on the console.
+  - The haze (`volumetricLights.ts`) skips a slot that is off and a ray that misses the sphere or cone (`If`): keep
+    the guards when the loop changes (the haze pass went 0.55 → 0.28 ms at 1080p).
+  - Bikes are merged per material under each moving node at load (`mergeRigidParts(scene, { seeThrough: false })`);
+    a train's window-lit material is one copy per source material (`TrainModel.lightWindows`).
 - Race timing/splits/AI run per physics step (`Game.raceStep`, `driveAI`); keep frame-time logic out of timing.
 - Tyre grip = course surface (`CourseInfo.surface.grip`) × weather (`WET_GRIP` in rain): `Game.roadGrip` → `VehicleSim.gripScale`
   (before `AIDriver.calibrate`). Headless tools take the course's grip. Changing a grip: re-check medals with the sim

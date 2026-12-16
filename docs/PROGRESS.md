@@ -3037,3 +3037,254 @@ little".
   the removal have the same meshes, vertex and index counts, bounds, materials and textures as the committed models
   and as a build of the commit before (the GLB bytes differ between any two builds: encoding noise, not the shape);
   no code under `frontend/tools` names `~/.local/opt` any more. A stale git worktree entry of the old host was pruned.
+
+## 2026-12-16: quality wave 1, foundation step 1: headlights that light the road (branch `quality-1`, no version yet)
+
+`docs/QUALITY_PLAN.md` §2 no. 4: "a round halo around the nose, nothing lit ahead", one lamp colour for every vehicle.
+- **Main beam** (`render/beamPattern.ts`, `coatGlint.ts` `BeamLightNode`): hot spot (1/e at 7° × 2.8°) + flood
+  (25 %, 1/e at 21°, ending between +0.5° and +8°, fading downwards) + 1.5 % stray, in the lamps' own frame; no
+  texture, no light added (the three spots, per light uniforms only). No dipped cut-off (the owner's decision).
+- **Fall-off** decay 2 (was 1.4), reach 200 m (was 140), level 6500 (was 260), `near` from the lamps' distance
+  apart (a car 4.9 m), cone 0.72 rad with the shadow map on its middle 70 % (about the old map's angle).
+- **The road returns light towards the lamps** (`beamBackNode`, `userData.beamBack`: asphalt 0.25, verges 0.35,
+  the desert 0.2; 40 % of it left when wet): with Lambert alone the road 20 m ahead got 3 % of a wall's light, so
+  either the road stayed black or walls and the car ahead burnt out. Road 15–25 m ahead now between a street
+  lamp's pool at 5 m and at 10 m from its foot (a vitest holds it).
+- **Lamps by data**: `CarSpec.lamp` / `KindTraits.lamp` → halogen `#ffd2a0`, HID `#fff1dc` (the old colour), LED
+  `#eaf0ff`; GDB and R34 HID, the three EVs / H2 / E235 / 80000 / 90000 / 30000 / L0 LED, E233 / 50000 / E5 HID,
+  the rest halogen; one lamp 55 % of a pair; aimed at the road 40 m ahead (was 0.4 m under the road at 30 m: 7°
+  down from a train's roof); by day 20 % of the beam (dawn: the patch before the car was brighter than the sun's light).
+- **Haze**: the cones carry the same pattern (a flat sheet), `SPOT_GAIN` 0.32 → 0.04, cone 0.4 rad.
+- Verified on the GPU (WebGPU, ultra, r34; pictures paired with v3.4.1 on the same frames): night on Tenrou, Oboro,
+  autobahn, Edwards (chase and near), 120 km/h on Tenrou and Oboro, rain and dawn on all four (dawn differs only
+  before the car), a rival 4 m ahead and behind (blue and white car), garage unchanged, supra / r34 / su7 colours,
+  NSR, E235, 10式, F-15J; back-scatter, coat gain, haze gain and pattern each at 0 and at an extreme;
+  `gpu-errors.cjs` 0 errors / warnings on WebGPU and `?webgl=1`; tsc; vitest 329 (4 new).
+- **Not measured**: performance (the GPU was shared). Expected: scene pass +0.05–0.1 ms at 1080p (two exp and a
+  few dots per spot per lit pixel), haze pass about the same (per step), CPU unchanged apart from the shadow
+  map's far plane at 200 m instead of 140.
+- **Open**: thumbnails not retaken (the garage picture did not change); course films and course art show the old
+  beam; a train's roof lamps light the road before the cab only faintly; the R_L figures behind `beamBack` are
+  from memory, not from a looked-up source; the night's balance (moon 1.5, sky 1.15) is the next step: at 80–100 m
+  the road in the beam gets 0.2–0.3 of a unit, under today's moon (0.75) it only adds to it.
+
+## 2026-12-16: quality wave 1, foundation step 2: the night's light balance (branch `quality-1`, no version yet)
+
+`docs/QUALITY_PLAN.md` §2 no. 1, 3, 7: "day for night", lamps that light upwards, a moon under rain cloud, orange
+reflections where no lamp stands.
+- **Night level** (`render/Environment.ts` `NIGHT.level` 0.25, `atNightLevel`, `Preset.night`): the moon (1.5)
+  and the night sky (1.15) on the land at a quarter of v3.4.1's, at night and in rain; the sky dome, the fog's
+  colour and the exposure untouched. `game.nightLevel = x` applies a level at once. The moon's coat highlight keeps
+  its absolute level (`key.coat.gain` 0.04 / level). Pictures at 1 / 0.5 / 0.25 / 0.1 for the owner (three
+  viewpoints + 120 km/h, night and rain): **the owner decides the number** (plan §6).
+- **Street lamps shine down** (`lampField.ts` `LAMP_CUT`, `LampField.spill`, `LampFieldNode`): one smoothstep on
+  the sine under the lamp's horizontal (whole from 14.5° down), 4 % above it (the lit road's bounce). No texture,
+  no light added. Shed ceilings, crowns over the heads, pole tops and the upper part of walls go dark; road, wall
+  foot, cars stay.
+- **Reflection environment** (`buildEnvMap`): the ring of 14 warm panels only at quality low and only with the
+  lamps lit (it was on every course by night and, at 20 %, by day); the ground plane is `groundLight` × `LAND`
+  (what level land returns of the preset's light) instead of the hand-picked `hemiGround`. `carSurface.ts` uses
+  the same function.
+- **Rain is overcast**: `PRESETS.rain` key 0 (was 0.5 from the moon's direction, with a sharp shadow and a
+  highlight in the wet road), hemisphere 2.4 (was 0.95: level ground gets what the two gave); the key's shadow
+  map is not read (`keyShadow.map`, one shared uniform on `inMap`, the baked shade stays in the formula) and not
+  drawn (`shadow.autoUpdate` off; `needsUpdate` on the way back). Fog 0.0011 → 0.0022 (30 % of the land's
+  contrast left at 500 m, none at 1 km). Tried and taken out again: a switch for the far trees' slope and ridge
+  shade of the moon (in their albedo). At level 0.25, 1 and 6 the pictures with and without it did not differ:
+  the hemisphere hardly lights trees, the forest in rain is black at any level. It is still in the albedo under
+  cloud, for whoever lights the forest from the sky.
+- Verified on the GPU (WebGPU, ultra, r34; same viewpoints as v3.4.1's baseline): all five courses at night, rain
+  and dawn; dawn against step 1's set per 120 px cell: no cell differs by more than 2 grey levels except exhaust
+  puffs, a car a few cm off and the autobahn's traffic (mean −0.1 … −0.4: the panels and the old ground colour
+  are gone from the coats); lamp spill 1 / 0.04 / 0 on a hairpin, in Oboro's rock shed (chase and looking up), on
+  Kirifuri's lamp row; ring 0 / 1 and old / new ground at night under lamps, unlit, in rain, at dawn (near
+  camera); rain with the old key + map, with the map unread, with fog 0.0011 / 0.0016 / 0.0022 / 0.003; 120
+  and 160 km/h on unlit stretches of Tenrou, Kirifuri and the autobahn at three levels, night and rain; the
+  garage (night, rain) and quality low / medium against v3.4.1; night → rain → night → dawn → rain → night on one
+  page (shadows back, first and last night equal, no console message); `gpu-errors.cjs` 0 on WebGPU, `?webgl=1`
+  and with rain stored; tsc; vitest 334 (5 new: `Environment.test.ts`, the lamp cut in `lampField.test.ts`).
+- **What this takes from the wet road**: it mirrored the ring (orange sheen and puddle patches between lamps) and
+  the moon (a white streak beside the car). Both are gone and nothing replaces them: between lamps a wet road now
+  shows the sky's grey sheen only, and a lamp's own streak ends 42 m from the lamp (`LAMP_REACH`). In rain the
+  headlights hardly show on the asphalt (`BEAM.backWet` 0.4 on a road already darkened), so between lamps the
+  road is read by rails, the lamp ahead and faint lines: darker than the dry night. The wet-road and the
+  retroreflection stages are what gives that back.
+- **Not measured**: performance. Expected: lamp cut +1 smoothstep, 1 division and a mix per listed lamp per lit
+  pixel (four a pixel: well under 0.05 ms); in rain the key's shadow pass and its scene walk are gone (the
+  audit's guess: 0.3–0.8 ms GPU, 30–60 draws; not counted); the environment draws 14 meshes fewer at a change of
+  time of day; nothing else per frame.
+- **Open**: the owner's level; thumbnails (the garage's car is a little darker on its shadow side), course films
+  and course art show the old night; medium quality in rain has no shade under a car away from the headlights
+  (no ambient occlusion there, and the key's shadow is gone by design); Kirifuri's bamboo grass and the far
+  shore's tree band are still pale against the dark land at 0.25; Edwards' lakebed stays a readable blue-grey
+  under the moon (pale ground: right, but the largest "day for night" remainder); the town's lights ignore the
+  rain's fog; the sky still glows where the hidden moon stands (the dome's drawing: a later stage); the dead
+  `envMapIntensity` assignments are still in the code.
+
+
+## 2026-12-16: quality wave 1, foundation step 3: the two reviews of steps 1–2 applied (branch `quality-1`, no version yet)
+
+A photographic and a driveability review of the two steps above (both: ship after fixes). What they found and what was done:
+- **Whatever stood in the hot spot within 20 m was a white slab** (a white rival 7 m ahead in the bumper camera:
+  14,676 clipped pixels and a halo over a quarter of the frame; the rail at the hairpins; a wall).
+  - **A vehicle dips while another is in its beam** (`Game.updateBeams` `DIP`: a tail end within 45 m ahead,
+    until 60 m; `CarVisual.dip`, eased in ~0.3 s; `BeamLight.dip` → `mainBeamNode`'s fourth argument, the haze's
+    cones too): the pattern lowered by 1°, cut off level 0.1–0.7° above the axis to 4 %, the lamps at half
+    (`BEAM.dipDrop` / `dipCut` / `dipAbove` / `dipLevel`). Same frames, white rival (Tenrou's ace), clipped pixels
+    HEAD → main beam held → dipped: bumper camera 7 m 14,676 → 4,014 → 1,828 (the bumper's strip; boot, glass and
+    tail lamps keep their form), 20 m 790 → 501 → 5; chase camera 7 m 869 → 55 → 1. Level 0.35 left the road too
+    dark to follow by, 0.6 and 0.8 burnt the bumper: 0.5. The rival behind dips too (the player's tail).
+  - **The near field is held down** (`CarVisual` `NEAR_FIELD` 12 m, was 4.9 m by the lamps' distance apart; 2 m
+    for one lamp): clipped pixels at the hairpins Kirifuri 24 → 0, Tenrou 68 → 1, Kirifuri rain 29 → 0; the blob
+    on the road before the nose is gone.
+- **Rain on unlit stretches read as driving with the lights off**, and `backWet` did nothing (0.4 and 1 hardly
+  differed). Cause, measured on one frame (road ahead of the roof, of 255): lamps off 10, return off 40, HEAD 49:
+  the return was a factor on the light itself and so mostly lifted the rough gloss lobe, which is gone when the
+  road is wet; and most of the pool seen in rain is the beam's glow in the air.
+  - **The grain's return is matt light only** (`BeamLightNode.setup` adds it to the diffuse sum;
+    `beamBackNode` gives the extra cosine). `GROUND_BACK` set again by the picture: asphalt 0.25 → 0.7, verge
+    0.35 → 0.85, desert 0.2 → 0.5 (the dry road 20–40 m ahead a little under HEAD's, far above v3.4.1's; equal
+    to HEAD's would be 1.0). `BEAM.backWet` 0.4 → 0.7 (the wet colour already pays for the film).
+  - **The painted lines return per pixel** (`beamBackPerPixel`: the road's share is a node, asphalt / lines /
+    nothing from standing water; `BEAM.line` 1, `lineWet` 0.6; the autobahn's lines from its atlas' lightness).
+    Same frame in rain: 49 → 63 (return off 40, ×100: 226); dry 129 → 117. At 120 km/h in rain the centre line
+    and lane dashes 15–60 m ahead are brighter than v3.4.1's on Kirifuri start / half, Tenrou start, autobahn
+    half (looked at pair by pair, not measured per line); the edge line beside the car, outside the beam, is
+    dimmer than under v3.4.1's moon. Puddles stand as dark shapes in the pool.
+    **At 200 km/h in rain the stretch between lamps is still darker than v3.4.1's** (the middle of the frame, six
+    viewpoints, share at or under 12 of 255: v3.4.1 13–20 %, HEAD 28–48 %, now 20–39 %; the lines in the beam
+    read about as in v3.4.1, the road beside and behind the car and the rail do not): the review's point is
+    answered in part only, the rest is the delineators' and reflectors' step.
+  - `PRESETS.rain.grade.contrast` 1.3 → 1.15, `cityGlow` 0.85 → 0.45 (same-frame pairs). Share of an unlit rain
+    frame at or under 12 of 255 (the reviewer's measure), HEAD → now: Oboro 71 → 67, Kirifuri 55 → 45, Tenrou
+    40 → 36, autobahn 54 → 53, Edwards 35 → 29. **Still dark**: a wet road is, in its own lamps. What reads a
+    rain night are delineators, signs and lit spray: next in the wave (plan reordered), no rain picture to the
+    owner before.
+- Small ones: clear-night haze 0.005 → 0.002 (the reviewer's same-frame probe); tyre smoke, spray and exhaust at
+  √level of their colour by night (`puffs`); CLAUDE.md's headlight check now names the white rival and the distances.
+- **Refuted**: a share for walls and rails (`structure` 0.2) raised a wall 12 m ahead by 0.3 of 255, at 1.0 by 3:
+  the flood has a twentieth of the hot spot there; taken out again.
+- **Left**: the night's toe (owner's sheet: no picture made yet), pale foliage against the moon, the rain's lit
+  clouds, plate lamp and tail-lamp spill, lamp shadows, the LED lamps' clipped streak in the wet (their stages);
+  the headlight shadow's reach of 200 m (to be measured, not done: the GPU was shared); the halogen colour.
+- Verified on the GPU (WebGPU, ultra, r34): all five courses night / rain / dawn on the baseline's viewpoints
+  (dawn against HEAD: mean within 0.15 of 255, largest 120 px cell 7: smoke), near camera at night, 120 and
+  200 km/h on Kirifuri, Tenrou and the autobahn (night, rain; the rain ones against v3.4.1 and HEAD), rival 5 / 7 / 10 / 20 m ahead and 9 m behind in
+  bumper and chase cameras, rain rival; 0 page errors and console lines in all runs; `gpu-errors.cjs` 0 on WebGPU
+  and `?webgl=1` (camera with the car, beam and road return drawn on both); tsc; vitest 335 (1 new).
+- **Not measured**: performance. Expected: per beam light and lit ground pixel a smoothstep and a few products more
+  (the dip), one Lambert term added instead of one factor; the road's share is a mix of values it already has;
+  nothing per frame on the CPU beyond a loop over at most 6 × 6 vehicles.
+- **Not checked**: other vehicles than the r34 (a bike's single lamp now has the same near field), trains and
+  fighters following or followed, online rooms, the upscaler, quality low / medium in pictures, the garage in a
+  picture (its light is `pattern` 0: untouched by the code).
+
+## 2026-12-16: the owner's night level (branch `quality-1`, no version yet)
+
+- The owner chose **`NIGHT.level` 0.5** from the strip at 1 / 0.5 / 0.25 / 0.1 (`render/Environment.ts`; the
+  foundation's proposal was 0.25). The moon and the night sky now light the land at half of v3.4.1's; the rest of
+  the foundation is unchanged. CLAUDE.md and the plan say it is the owner's number.
+- Measured before the change (foundation at 0.25 against v3.4.1, paired, Oboro, ultra, 1080p, GPU time per pass):
+  night 6.70 → 6.91 ms (scene pass 5.04 → 5.15, the haze 0.33 → 0.47 since the beam pattern entered its cone
+  loop); rain 6.67 → 6.75 ms (the moon's 4096² shadow map no longer drawn, −0.36; scene +0.26, haze +0.17). The
+  level itself costs nothing (uniform values).
+- Later the same day the owner settled two more (QUALITY_PLAN §6), from strips taken on the lanes' builds at the
+  night level 0.5: **the night's toe `PRESETS.night.grade.contrast` 1.15** (strip 1.32 / 1.24 / 1.15; the rain's
+  value; at 1.15 Oboro's unlit early stretch has 41 % of its pixels at or under 12 of 255 instead of 57 %, the lit
+  finish's median moves 42 → 50) and **the sun's and moon's discs at 2.5× their real size** (strip ×1 / ×2.5 /
+  ×6.5 = v3.4.1; a real-size moon is ~9 px on a 1080-line screen under the chase camera's 60°). The contrast is on
+  `quality-1`; the disc size is lane B's sky (`SKY_LOOK.disc` 2.5) and comes with its merge.
+
+## 2026-12-16/17: quality wave 1 「夜の光」, three lanes merged (branch `quality-1`, v3.5.0)
+
+Three lanes worked in separate worktrees on top of the foundation (each step, then two reviews, a photographer's
+and an engineer's, then a fix), merged on `quality-1` (393cafc, d1e91bb, 4d9b015), then reviewed and timed together.
+
+- **Lane A, the road's light** (df525bb, a536a0c, f05a2cb, ba1a0c5):
+  - Vehicles stand on the road: an analytic shade from up to 16 boxes (`render/vehicleShade.ts`) cuts each street
+    lamp, the other vehicles' headlights and the sky's light on road and land at medium and up. Skinned vehicles
+    are measured with their bones renewed (a tank's box once stood 17.9 m beside it), the cockroach by its body.
+  - Retroreflection (`render/retroreflect.ts`): sign sheeting (cap 3) and delineator lenses (front faces only, at
+    least 2 px) return a vehicle's own lamps, seen from the driver's eye; the signs' fixed night glow is gone; the
+    runway paint has its own share; `NEAR_FIELD` 12 → 15 m (a hairpin's galvanised rail no longer burns out).
+  - The wet road (`render/wetRoad.ts`): water as a clear-coat film over the dry-rough asphalt, the images of up to
+    14 street lamps ahead (to 400 m) and 10 vehicle lamps, no rain under the rock sheds' roofs, drop rings as soft
+    slopes. Clipped pixels over five courses: night 7027 → 4762, rain 12979 → 6378.
+- **Lane B, the sky and the finish** (9077269, 3d73646, 03d9714, 3e3b39b):
+  - One sky function for the dome, the reflections and the glass (`render/sky.ts`): no red band; each town's glow
+    over that town; rain a closed deck lit from below over the towns and seen through the rain; dawn by bearing;
+    the discs 2.5× real (the owner's); the dome drawn last on the far plane; the far forest's normal leans towards
+    the viewer only as far as the light is behind it (`canopyFace` 0.35).
+  - The lens (`render/lens.ts`): vignette 1.55 → 0.35 stop, lateral colour ~4.8 → ~1 px, grain ∝ √light, a dither
+    before 8 bits, bloom of the excess over the threshold only (poles, rails and lines no longer glow like neon),
+    one full-size copy fewer.
+  - Rain, spray, smoke, exhaust and gun smoke take the lamps', the headlight cones' and the tail lamps' light
+    (`fx/particleLight.ts`; rain glints in one's own beam); the reflection map's lamp ring is gone at low too.
+- **Lane C, vehicles and free performance** (30f420f, 3dab3e3, 91daac0):
+  - Paint by finish (solid / metallic / pearl / satin / matte, 58 swatches named after their real colours), one
+    shader for all; each lamp's streak in a clear coat has its own ceiling by distance.
+  - Shadows from merged hulls (key-map draw calls E231 105 → 34, R34 51 → 40), bikes merged (scene draw calls
+    342 → 314), particle uploads by changed ranges (226 → 10.5 kB a held frame), the haze skips what is off, a
+    drawing order (vehicles, forest depth, road, land, then the lit forest), and no shader built in a race on the
+    menus' path (`Game.prepareRace`: Edwards F-15J vs Su-47 4 → 0, Type 10 vs FD 3 → 0, ghost battle 5–7 → 0).
+- **Merge**: lane A's `CarVisual.tailLamps` (lamp images in a wet road) is `tailImages` (lane B has its own
+  `tailLamps`); the frame's order after the scenery is shade → beams → the film's images → the particles' light;
+  the shade measurement skips shadow hulls; the drawing order's table has the sky last.
+- **Timing** (paired, WebGPU, r34 against the ace rival, median GPU ms; M merged / B base 909dc5d / V v3.4.1):
+  - 1080p ultra: Oboro night 6.71 / 8.38 / 8.08, rain 6.75 / 7.68 / 8.22, dawn 6.39 / 7.84 / 7.29, Kirifuri night
+    6.46 / 7.64 / 7.51; Oboro night medium 3.82 / 4.93 / 5.43. 1080p carries ±15 % clock noise (the CPU was loaded
+    from outside the container during part of it).
+  - 4K (GPU-bound, the dependable numbers): Oboro night 16.11 / 21.95 / 20.30, rain 15.88 / 20.75 / 20.59,
+    Kirifuri night 17.82 / 22.33 / 21.33, autobahn night 14.61 / 18.72 / 17.62.
+  - Where it comes from: the drawing order (set back: +3.6…+5.0 ms at 4K), the haze's guards (2.06 → 0.92–1.07 ms
+    at 4K), the sky drawn only where it shows (1.36 → 0.22 ms), one copy fewer (−0.17 ms). Paid for: the vehicles'
+    shade 0.95–1.96 ms at 4K, the dry road's clear coat 0.70–1.21 ms, the wet film's images ~0.5 ms in rain, the
+    lens' finish +0.07–0.09 ms.
+  - Uncapped 1080p fps M / B / V: Oboro night 113 / 99 / 109, rain 119 / 105 / 109, Kirifuri 116 / 104 / 114;
+    the autobahn 94.5 / 91.9 / 101.6: its main thread is ~1 ms over v3.4.1 (per-render uniforms, already in the
+    base); all three hold 60 fps paced on this machine.
+- **Reviewed together** on the merged build (night and rain on all five courses, dawn, the garage, quality low,
+  WebGL 2, tanks, the engineering of the merge): three must-fixes and their should-fixes went to three fix groups.
+  - **F1, rain spray and the rain's sky** (b6e4add): on an unlit wet road at speed nothing showed behind the car,
+    because the tail lamps lit particles in the headlights' units. `TAIL_LAMP` is now in the street lamps' units
+    (about candela; the fix group's 10 / 80 stood as dense red blobs at 120 km/h and braking filled the lower third
+    with a red cloud: **5 / 40** after a same-frame strip at 10 / 5 / 3 and 80 / 40 / 25, fe7eb0e), puffs take
+    their light at each sprite corner (`litPuff(look, P, alive, size)`: built before the night's `If`, or by day
+    every puff has size 0 and is not drawn, with no error), the spray is `SPRAY` 35 a second per wheel at opacity
+    0.25. The rain deck over a town is orange (`glow` '#cc8a50', `cityGlow` 0.42) instead of a dark plum.
+  - **F2, the dawn's colour and the paint** (646d79f): the dawn pavement was blue-lavender (Edwards' apron B−R
+    +25): the sky reached every lit material twice (the environment's irradiance and the HemisphereLight) and the
+    sun 9° up gave level ground half the sky's light. `Preset.hemiLight` (dawn 0, night and rain 1: unchanged),
+    dawn key 2.6 → 3.9; the apron +10 (base +8), sunlit road on the passes warmer than before, shade blue. Satin
+    roughness 0.55 / specular 0.7; a light metallic's flakes spread wider (`LIGHT_FLAKES`: burnt pixels of the
+    silver Impreza at night in the garage 3958 → 1515). FD Sunburst Yellow and NSR テラブルー confirmed solid, the
+    Supra's Royal Sapphire a pearl.
+  - **F3, the race compile** (189f51e): on WebGL 2 a tank race whose compile outlasted `RACE_COMPILE_WAIT` freed
+    the geometry every `THREE.Sprite` shares (252 GL errors, no smoke, spray or gun sprites for the session). One
+    `GunFx` for the session (`prepareRace`, or the waiting room when a seat holds a tank), never a sprite's geometry
+    freed. `game.raceCompile = { ms, late }`; the compile's copies are lit as the race lights them and a lit pop-up
+    lens stand-in is compiled (the FD rival at night: 1 → 0 shaders built in the race); `CAR_BOXES` keyed by model
+    at ride height 0. shots / gpu-errors / course-clip / tank-check wait up to 180 s for the race.
+  - Checked by each group on its build: tsc, vitest 380, build, `gpu-errors.cjs` 0 on WebGPU and WebGL 2 (camera
+    with the car), F3 also `tank-check.cjs` on both backends and a compile held 9 s.
+- **Left** (in `QUALITY_PLAN.md`, wave 1's items): the far rain under lamp cones beyond 30 m; the rain's reactive
+  share for the upscaler from each streak's lit alpha; where a tail lamp's image lies in the wet road; Edwards'
+  night horizon; frame gaps while the garage builds a vehicle's hulls; the waiting room's shade; the grey-white
+  spray under a street lamp is only faint (the tail lamps rule near the car); the dry road's clear coat costs
+  0.7–1.2 ms at 4K; the Cybertruck's flat flank in the low sun's mirror lobe (satin). The owner's (§6): whether a
+  vehicle alone dips and the kerb side's kink, the clear night's haze 0.002, motion blur, the Kirifuri town, and
+  the paint colours no maker offered (AE86 blue / yellow, GDB red / olive, Supra orange, U9 black / white / blue /
+  lime, with real ones proposed).
+- **Not verified**: a real online tank race (no server here), the fighters with the new satin in a race, the paint
+  at night or in rain in a race, the title / replay cameras at dawn, quality medium and the upscaler in pictures
+  of the fixes, a phone. Performance of the fixes not timed apart (by construction: intensities and finish values
+  only, no shader added; the spray has ~2.5× the puffs).
+- **Release v3.5.0** (12-17, the owner's cap: wave 1 closes here, waves 2–5 next time): fix groups merged on
+  `quality-1` (e52aeeb, ce0da59, 3cd6ad7), the tail lamps 5 / 40 (fe7eb0e), CLAUDE.md for the wave and the fixes.
+  On the final build (WebGPU unless said): `gpu-errors.cjs` three times and once with `?webgl=1`, 0 distinct errors
+  or warnings each, the race and rival pictures with the camera at the car; tsc; vitest 381; backend tests 80.
+  The course select's five films recorded again on that build (`course-clip.cjs`, now with the sensor's grain off:
+  noise the encoder paid for; Oboro 12.5 MB, Kirifuri 14.5, Tenrou 7.2, the autobahn 27.2 (23.7 before), Edwards
+  10.6; 0 page errors in all five), and the car select's 32 thumbnails (`thumbs.cjs`; the fighters on Edwards; all
+  32 looked at on one sheet). Built again at 3.5.0: vitest 381, `gpu-errors.cjs` once more 0, the title shows v3.5,
+  the course select plays Oboro's new film with its new stamp (no page errors).

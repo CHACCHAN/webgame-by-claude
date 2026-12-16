@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { mix, smoothstep, texture, uniform, uv, vec3, vec4 } from 'three/tsl';
+import { mix, smoothstep, texture, uv, vec3, vec4 } from 'three/tsl';
 import { makeSmokeTexture } from '../render/textures';
 import { makeSpritePool, type SpritePool } from './SpritePool';
+import { litPuff, particleLook } from './particleLight';
 
 const MAX_PUFFS = 420;
 const MAX_FLAMES = 48;
@@ -52,13 +53,14 @@ export class ExhaustFX {
   readonly group = new THREE.Group();
   private puffs: Pool;
   private flames: Pool;
-  private color = uniform(new THREE.Color('#8a9099'));
+  /** the light on the puffs (`particleLight.ts`), set by `Game.applyTimeOfDay`; the flames burn: their own light */
+  readonly look = particleLook();
   density = 1;
 
   constructor() {
     const map = makeSmokeTexture();
     this.puffs = makePool(MAX_PUFFS, false);
-    this.puffs.sprites.material.colorNode = vec4(this.color, texture(map, uv()).a.mul(this.puffs.sprites.nodes.alpha));
+    this.puffs.sprites.material.colorNode = vec4(litPuff(this.look, this.puffs.sprites.nodes.pos, this.puffs.sprites.nodes.alpha, this.puffs.sprites.material.scaleNode), texture(map, uv()).a.mul(this.puffs.sprites.nodes.alpha));
     this.flames = makePool(MAX_FLAMES, true);
     {
       const t = texture(map, uv()).a;
@@ -69,10 +71,6 @@ export class ExhaustFX {
     this.puffs.sprites.object.renderOrder = 5;
     this.flames.sprites.object.renderOrder = 6;
     this.group.add(this.puffs.sprites.object, this.flames.sprites.object);
-  }
-
-  setColor(c: THREE.ColorRepresentation) {
-    this.color.value.set(c);
   }
 
   /**
@@ -123,6 +121,7 @@ export class ExhaustFX {
     pool.alpha[i] = alpha;
     pool.base[i] = alpha;
     pool.fresh[i] = 1;
+    pool.sprites.mark(i);
   }
 
   update(dt: number) {
@@ -134,7 +133,11 @@ export class ExhaustFX {
     const drag = Math.exp(-dt * dragK);
     for (let i = 0; i < pool.life.length; i++) {
       if (pool.life[i] <= 0) {
-        pool.alpha[i] = 0;
+        // (only what changed goes up: a puff that has just gone out)
+        if (pool.alpha[i] !== 0) {
+          pool.alpha[i] = 0;
+          pool.sprites.mark(i);
+        }
         continue;
       }
       if (pool.fresh[i]) pool.fresh[i] = 0;
@@ -148,8 +151,8 @@ export class ExhaustFX {
       const [size, alpha] = shape(t, pool.base[i]);
       pool.size[i] = size;
       pool.alpha[i] = alpha;
+      pool.sprites.mark(i);
     }
-    pool.sprites.commit();
   }
 
   clear() {

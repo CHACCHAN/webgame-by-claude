@@ -32,8 +32,11 @@ export async function loadRoachModel() {
 /** the model's wing bones: `wing_L` / `wing_R` carry the wing cases (tegmina), `hind_L` / `hind_R` the hind wings */
 const WING_BONE = /^(wing|hind)_[LR]$/;
 
-/** overall length the model is scaled to, antennae and hind legs included (m): the body (head to wing tips) is 3.4 m */
+/** overall length the model is scaled to, antennae and hind legs included (m): the body (head to wing tips) is `ROACH_BODY.length` */
 const LENGTH = 6.76;
+/** the body from its head to its wing tips, as measured on the model's top view (m): length, width across the wing
+ * cases, how high its belly is carried over the road (the vehicle's shade is cast by this: `CarVisual` `shadeBoxes`) */
+export const ROACH_BODY = { length: 3.4, width: 1.2, belly: 0.1 };
 /** most leg cycles per second (beyond it the gait would strobe at 60 fps) */
 const MAX_CYCLES = 9;
 

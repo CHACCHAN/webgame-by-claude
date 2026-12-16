@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { mix, smoothstep, texture, uniform, uv, vec3, vec4 } from 'three/tsl';
+import { mix, smoothstep, texture, uv, vec3, vec4 } from 'three/tsl';
 import { makeSmokeTexture } from '../render/textures';
 import { makeSpritePool, type SpritePool } from './SpritePool';
+import { litPuff, particleLook } from './particleLight';
 import type { Shell } from '../weapons/ballistics';
 
 const MAX_SMOKE = 320;
@@ -43,12 +44,13 @@ export class GunFx {
   private smoke: Pool;
   private fire: Pool;
   private tracers: SpritePool;
-  private color = uniform(new THREE.Color('#8f8f8a'));
+  /** the light on the smoke and dust (`particleLight.ts`), set by `Game.applyTimeOfDay`; flash, tracer and sparks burn */
+  readonly look = particleLook();
 
   constructor() {
     const map = makeSmokeTexture();
     this.smoke = makePool(MAX_SMOKE, false);
-    this.smoke.sprites.material.colorNode = vec4(this.color, texture(map, uv()).a.mul(this.smoke.sprites.nodes.alpha));
+    this.smoke.sprites.material.colorNode = vec4(litPuff(this.look, this.smoke.sprites.nodes.pos, this.smoke.sprites.nodes.alpha), texture(map, uv()).a.mul(this.smoke.sprites.nodes.alpha));
     this.fire = makePool(MAX_FIRE, true);
     {
       const t = texture(map, uv()).a;
@@ -68,11 +70,6 @@ export class GunFx {
     this.fire.sprites.object.renderOrder = 6;
     this.tracers.object.renderOrder = 6;
     this.group.add(this.smoke.sprites.object, this.fire.sprites.object, this.tracers.object);
-  }
-
-  /** the smoke takes the light of the time of day, as the tyre smoke does */
-  setColor(c: THREE.ColorRepresentation) {
-    this.color.value.set(c);
   }
 
   /**
@@ -131,6 +128,7 @@ export class GunFx {
     pool.fresh[i] = 1;
     pool.sprites.size[i] = from;
     pool.sprites.alpha[i] = alpha;
+    pool.sprites.mark(i);
   }
 
   /**
@@ -144,7 +142,10 @@ export class GunFx {
     for (let i = 0; i < MAX_TRACERS; i++) {
       const s = shells[i];
       if (!s) {
-        tr.alpha[i] = 0;
+        if (tr.alpha[i] !== 0) {
+          tr.alpha[i] = 0;
+          tr.mark(i);
+        }
         continue;
       }
       _p.lerpVectors(s.prev, s.p, alpha);
@@ -154,8 +155,8 @@ export class GunFx {
       // (the tracer lights a moment after the muzzle)
       tr.alpha[i] = s.flown > 12 ? 1 : 0;
       tr.size[i] = Math.max(0.5, _p.distanceTo(eye) * 0.006);
+      tr.mark(i);
     }
-    tr.commit();
   }
 
   private step(pool: Pool, dt: number, dragK: number, rise: number, fade: number) {
@@ -163,7 +164,11 @@ export class GunFx {
     const { pos, size, alpha } = pool.sprites;
     for (let i = 0; i < pool.life.length; i++) {
       if (pool.life[i] <= 0) {
-        alpha[i] = 0;
+        // (only what changed goes up: a puff that has just gone out)
+        if (alpha[i] !== 0) {
+          alpha[i] = 0;
+          pool.sprites.mark(i);
+        }
         continue;
       }
       if (pool.fresh[i]) pool.fresh[i] = 0;
@@ -179,8 +184,8 @@ export class GunFx {
       // quick to swell, slow to finish
       size[i] = pool.from[i] + (pool.to[i] - pool.from[i]) * (1 - (1 - t) * (1 - t));
       alpha[i] = pool.base[i] * Math.pow(1 - t, fade);
+      pool.sprites.mark(i);
     }
-    pool.sprites.commit();
   }
 
   clear() {

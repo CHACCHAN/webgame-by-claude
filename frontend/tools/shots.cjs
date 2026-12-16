@@ -101,7 +101,8 @@ async function main() {
         },
         [CAR, CAMERA],
       );
-      await page.waitForFunction(() => window.__game.phase === 'racing', null, { timeout: 30000 });
+      // (a loaded machine took longer than 30 s to the green light)
+      await page.waitForFunction(() => window.__game.phase === 'racing', null, { timeout: 180000 });
       const points = FRACTIONS.map(([name, f]) => [name, info.startS + f * (info.finishS - info.startS)]);
       if (info.hairpin !== null) points.splice(2, 0, ['hairpin', info.hairpin]);
       const dir = path.join(OUT, courseId, tod);

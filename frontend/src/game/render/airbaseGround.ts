@@ -1,8 +1,10 @@
-import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import { abs, atan, attribute, cameraPosition, clamp, float, floor, fract, max, min, mix, normalWorldGeometry, normalize, positionWorld, select, sin, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
 import { EDWARDS_FIELD, edwardsFrame } from '../track/courseDesign';
 import { fbm, hash2, vnoise, type Float, type Vec2, type Vec3, type Vec4 } from './tslNoise';
 import { wetness } from './weather';
+import { waterFilm } from './wetRoad';
+import { GROUND_BACK } from './beamPattern';
 
 /**
  * The ground of the Edwards course in one material, drawn from the place alone (no photo layers: the same at
@@ -44,9 +46,13 @@ function clayCells(p: Vec2): { edge: Float; cell: Float } {
   return { edge: F(f2.sub(f1)), cell: id };
 }
 
-export function desertMaterial(marks: LakeMarks, far: boolean): MeshStandardNodeMaterial {
-  const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 });
-  mat.envMapIntensity = 0.3;
+/**
+ * `film`: the water as a film of its own (`wetRoad.ts`: a clear coat, with the lamps' images in it), at quality medium
+ * and up near the camera; else (quality low, the far tiles) the wet look of before, gloss in the material's own
+ * roughness: a coat costs a second highlight per light on every pixel, wet or dry.
+ */
+export function desertMaterial(marks: LakeMarks, far: boolean, film = !far): MeshStandardNodeMaterial {
+  const mat = film ? new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 1 }) : new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = far ? 'desert-far' : 'desert';
   const P = positionWorld as unknown as Vec3;
   const at = P.xz as unknown as Vec2;
@@ -150,15 +156,19 @@ export function desertMaterial(marks: LakeMarks, far: boolean): MeshStandardNode
   }
 
   let col = V3(mix(desert, playa, lake));
-  // ---- rain: sand drinks it, the clay turns dark and a film of water stands on it
-  const film = F(wet.mul(lake).mul(smoothstep(0.3, 0.62, vnoise(at.div(37) as Vec2).mul(0.6).add(n2.mul(0.4)))));
+  // ---- rain: sand drinks it, the clay turns dark and a film of water stands on it (`wetRoad.ts`), in sheets
+  const sheet = F(wet.mul(lake).mul(smoothstep(0.3, 0.62, vnoise(at.div(37) as Vec2).mul(0.6).add(n2.mul(0.4)))));
   col = V3(col.mul(mix(float(1), mix(float(0.6), float(0.5), lake), wet)));
-  col = V3(mix(col, col.mul(0.72), film));
+  col = V3(mix(col, col.mul(film ? 0.85 : 0.72), sheet));
   mat.colorNode = vec4(col, 1);
   const dry = F(mix(mix(float(0.96), float(0.9), lake), float(0.6), oil));
-  mat.roughnessNode = clamp(mix(mix(dry, dry.mul(0.62), wet), float(0.07), film), 0.05, 1);
+  if (film) {
+    mat.roughnessNode = clamp(dry, 0.05, 1);
+    waterFilm(mat as MeshPhysicalNodeMaterial, { puddle: sheet, where: lake });
+  } else mat.roughnessNode = clamp(mix(mix(dry, dry.mul(0.62), wet), float(0.07), sheet), 0.05, 1);
   // (the pools under the apron's lamps reach onto the ground beside it)
   mat.userData.lampBeam = 0.6;
+  mat.userData.beamBack = GROUND_BACK.desert;
   void graded;
   void min;
   return mat;

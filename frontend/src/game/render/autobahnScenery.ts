@@ -29,7 +29,11 @@ import { buildAutobahnStructures } from './autobahnStructures';
 import { cutout } from './instancing';
 import { groundMaterial, type GroundLook } from './terrainMaterial';
 import { roadMaterial as roadSurface } from './roadMaterial';
-import { concreteMaterial } from './structureMaterials';
+import { concreteMaterial, LensShapes, lensMaterial } from './structureMaterials';
+import { GROUND_BACK } from './beamPattern';
+import { receiveVehicleShade } from './vehicleShade';
+import { retroreflective } from './retroreflect';
+import { step, uv } from 'three/tsl';
 
 /*
  * AUTOBAHN scenery (CourseInfo.style 'autobahn'): a German motorway at night, all procedural or our own models.
@@ -45,6 +49,8 @@ const MEDIAN = 2.6;
 /** the road's second uv set (no longer read: the lamps' pools were a light map on it): rows every LM_STEP samples */
 const LM_STEP = 4;
 const UP = new THREE.Vector3(0, 1, 0);
+/** the Leitpfosten's reflectors: white */
+const LEIT_WHITE = [0.92, 0.92, 0.88] as const;
 
 type Signs = Record<string, { x: number; y: number; w: number; h: number; w_m: number; h_m: number }>;
 const SIGNS = (SIGN_ATLAS as { size: number; signs: Signs }).signs;
@@ -332,9 +338,7 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   const concrete = detail
     ? (concreteMaterial('formed', { doubleSide: true, uvScale: 4 }) as unknown as THREE.MeshStandardMaterial)
     : new THREE.MeshStandardMaterial({ map: makeConcreteTexture(false, null), roughness: 0.9, side: THREE.DoubleSide });
-  const grass = new THREE.MeshStandardMaterial({ color: '#33452a', roughness: 0.97, side: THREE.DoubleSide, envMapIntensity: 0.3 });
-  const reflMat = new THREE.MeshStandardMaterial({ color: '#f4f1e8', emissive: '#fff1d0', emissiveIntensity: 0.55, roughness: 0.3 });
-  nightEmissive.push(reflMat);
+  const grass = new THREE.MeshStandardMaterial({ color: '#33452a', roughness: 0.97, side: THREE.DoubleSide });
 
   // ---------------------------------------------------------------- the interchange's slip road
   interface SlipRow { left: THREE.Vector3; r: THREE.Vector3; w: number; v: number; d: number }
@@ -449,18 +453,19 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   }
   group.add(chunked(new THREE.BoxGeometry(0.1, 1.0, 0.12), galvanised, posts, 'guardrail-posts', shadows));
 
-  // delineators: short ones on the guardrails, full posts where there is none; reflectors face the traffic
+  // Delineators (Leitpfosten, StVO Zeichen 620): short ones on the guardrails, full posts where there is none, every
+  // 50 m. Their reflectors face the traffic and return its headlights (`lensMaterial`): on the right of a
+  // carriageway one upright rectangle (40 × 180 mm), on the left two round ones (Ø 60 mm) one over the other, white.
   const shortPost = coloured([[new THREE.BoxGeometry(0.1, 0.5, 0.12).translate(0, 0.25, 0), '#f2f2ee'], [new THREE.BoxGeometry(0.106, 0.22, 0.126).translate(0, 0.36, 0), '#111111']]);
   const tallPost = coloured([[new THREE.BoxGeometry(0.12, 1.25, 0.14).translate(0, 0.62, 0), '#f2f2ee'], [new THREE.BoxGeometry(0.126, 0.25, 0.146).translate(0, 1.08, 0), '#111111']]);
   const delMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
   const shortList: { m: THREE.Matrix4; s: number }[] = [], tallList: { m: THREE.Matrix4; s: number }[] = [];
-  const reflectors: THREE.Matrix4[] = [];
-  const reflGeo = new THREE.PlaneGeometry(0.09, 0.15);
+  const lenses = new LensShapes();
   /**
    * a delineator at (s, lat); its reflector faces back down the road (ours) or up it (the opposite traffic's), or
-   * along `towards` (the slip road's)
+   * along `towards` (the slip road's); `left`: it stands on the left of the traffic it faces
    */
-  const delineator = (s: number, lat: number, tall: boolean, theirs = false, base?: THREE.Vector3, towards?: THREE.Vector3) => {
+  const delineator = (s: number, lat: number, tall: boolean, left: boolean, theirs = false, base?: THREE.Vector3, towards?: THREE.Vector3) => {
     const { f } = frame(s);
     const pos = base ?? at(s, lat, tall ? -0.45 : 0.78);
     const facing = towards ?? (theirs ? f : f.clone().negate());
@@ -468,31 +473,30 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
     (tall ? tallList : shortList).push({ m: new THREE.Matrix4().compose(pos, q, one), s });
     const rp = pos.clone().addScaledVector(facing, tall ? 0.075 : 0.065);
     rp.y += tall ? 1.08 : 0.36;
-    reflectors.push(new THREE.Matrix4().compose(rp, yawQ(Math.atan2(facing.x, facing.z)), one));
+    if (left) for (const dy of [-0.045, 0.045]) lenses.disc(rp.clone().setY(rp.y + dy), facing, 0.03, LEIT_WHITE);
+    else lenses.rect(rp, facing, 0.04, 0.18, LEIT_WHITE);
   };
   for (let s = 25; s < end; s += 50) {
-    if (inGap(s)) delineator(s, E + 1.0, true);
-    else delineator(s, E - 0.05, false);
-    delineator(s, -(E - 0.05), false);
-    delineator(s, -(E + MEDIAN) - 0.05, false, true);
-    delineator(s, OUT - 0.9, true, true);
+    if (inGap(s)) delineator(s, E + 1.0, true, false);
+    else delineator(s, E - 0.05, false, false);
+    delineator(s, -(E - 0.05), false, true);
+    delineator(s, -(E + MEDIAN) - 0.05, false, true, true);
+    delineator(s, OUT - 0.9, true, false, true);
   }
   for (const row of slip)
     if (row.d > 40 && row.d % 50 === 0) {
-      // facing back along the slip road (its forward is (r.z, 0, −r.x))
+      // facing back along the slip road (its forward is (r.z, 0, −r.x)); u −0.9 is its left
       const back = new THREE.Vector3(-row.r.z, 0, row.r.x);
       for (const u of [-0.9, row.w + 0.9]) {
         const b = slipLeft(row, u);
         b.y -= 0.45;
-        delineator(gore + row.d, 0, true, false, b, back);
+        delineator(gore + row.d, 0, true, u < 0, false, b, back);
       }
     }
   group.add(chunked(shortPost, delMat, shortList, 'delineators', false, 1200));
   group.add(chunked(tallPost, delMat, tallList, 'delineators-tall', false, 1200));
-  const reflMesh = new THREE.InstancedMesh(reflGeo, reflMat, reflectors.length);
-  reflectors.forEach((m, k) => reflMesh.setMatrixAt(k, m));
-  reflMesh.name = 'reflectors';
-  group.add(reflMesh);
+  const reflectors = lenses.mesh(lensMaterial(), 'reflectors');
+  if (reflectors) group.add(reflectors);
 
   // anti-glare slats on the median by the junction and the village
   const glareRanges: [number, number][] = [...(junction ? [[junction[0] - 300, junction[1] + 150] as [number, number]] : []), ...villages];
@@ -703,8 +707,12 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   }
   for (const [a] of bridges) groundSign('bridge', a - 70, E + 1.8, 1.3);
   if (atlas && signGeos.length) {
-    const signMat = cutout(new THREE.MeshStandardMaterial({ map: atlas, emissive: '#ffffff', emissiveMap: atlas, emissiveIntensity: 0.12, roughness: 0.45, alphaTest: 0.5 }));
-    nightEmissive.push(signMat);
+    // Retroreflective sheeting (`retroreflect.ts`), the grey backs not: until 12-16 a glow of their own by night
+    // (the atlas as emissive map) stood in for the headlights' return.
+    const signMat = cutout(new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.45, alphaTest: 0.5 }));
+    const b = SIGNS.back, at = uv();
+    const back = step(b.x / SIGN_SIZE, at.x).mul(step(at.x, (b.x + b.w) / SIGN_SIZE)).mul(step(1 - (b.y + b.h) / SIGN_SIZE, at.y)).mul(step(at.y, 1 - b.y / SIGN_SIZE));
+    retroreflective(signMat, 'sheet', back.oneMinus());
     const signs = new THREE.Mesh(mergeGeometries(signGeos), signMat);
     signs.name = 'signs';
     group.add(signs);
@@ -819,7 +827,6 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
         normalScale: new THREE.Vector2(0.55, 0.55),
         roughness: 0.8,
         metalness: 0,
-        envMapIntensity: 0.6,
       });
   const road = new THREE.Mesh(mergeGeometries(roadGeos), roadMaterial);
   road.receiveShadow = true;
@@ -864,7 +871,6 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
         normalScale: new THREE.Vector2(0.8, 0.8),
         roughness: 0.95,
         metalness: 0,
-        envMapIntensity: 0.3,
       });
   if (!detail) terrainMat.color.setScalar(0.72);
   const nearTiles = tiles(gridGeometry(terrain.near, terrain, true, !!detail), terrain.near.nx, terrain.near.nz, 16, 2, terrainMat, 'terrain-near');
@@ -881,6 +887,11 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   // (`render/lampField.ts`; the verges stay dimmer than the road: a row of LED lamps lit the ground like snow)
   roadMaterial.userData.lampBeam = 1;
   terrainMat.userData.lampBeam = 7 / 17;
+  // what their grain returns of a headlamp's skimming light (`render/beamPattern.ts` `beamBackNode`)
+  roadMaterial.userData.beamBack = GROUND_BACK.asphalt;
+  terrainMat.userData.beamBack = GROUND_BACK.verge;
+  // the vehicles' shade (`render/vehicleShade.ts`; not the plain materials of `low`)
+  if (detail) for (const m of [roadMaterial, terrainMat]) receiveVehicleShade(m);
 
   const abStruct = buildAutobahnStructures(track, nightEmissive, { E, e0, shadows });
   group.add(abStruct.group);
@@ -947,6 +958,8 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
     terrainMaterial: terrainMat,
     covers: new Float32Array(covers),
     shadeScene: shadows ? shadeScene(terrain, (trees.userData.casters as ShadeCaster[] | undefined) ?? [], covers) : null,
+    shadeBodies: traffic.near,
+    movingLamps: (eye, reach, add) => traffic.lampsNear(eye, reach, add),
     update(time, cameraPos, view) {
       vegetationFrame(time, cameraPos);
       updateTreeLods(trees, cameraPos, view);

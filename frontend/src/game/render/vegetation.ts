@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DRAW_ORDER, FOREST } from './drawOrder';
 import type { FarShade } from './farShade';
 import { bakedShade } from './keyShadow';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -27,9 +28,10 @@ import { clearing } from './instancing';
  *
  * What the forest costs is the pixels, not the triangles (measured on the RX 5700 XT: hiding the 2.4 million
  * triangles of the nearest level changed nothing, the trees behind them were shaded instead): cards over cards,
- * each pixel lit by every light of the scene. So the vegetation is drawn before everything else and from the
- * viewer outwards (`renderOrder` by level, the plants of a level nearest first, the impostors by their distance
- * from the road, where the viewer is), which lets the depth test throw the hidden layers away unshaded; the far
+ * each pixel lit by every light of the scene. So the vegetation is drawn before everything else (but the
+ * vehicles; the lit passes after the road and the land: `drawOrder.ts`) and from the viewer outwards (`renderOrder`
+ * by level, the plants of a level nearest first, the impostors by their distance from the road, where the viewer
+ * is), which lets the depth test throw the hidden layers away unshaded; the far
  * levels take no shadows, the impostors only the sun / moon and the sky; and only the plants that stand near the
  * road throw shadows (`Planted.casts`), the trees as a closed hull of their crown with holes from a noise (no
  * texture, one layer): a shadow map full of cutout cards cost 10 ms.
@@ -87,6 +89,24 @@ const wet = uniform(0).setGroup(renderGroup);
  * green lamp.
  */
 const night = uniform(0).setGroup(renderGroup);
+/**
+ * How far the normal the far levels are lit by (`InstanceNodes.canopy`) leans from their hillside's towards the viewer
+ * when the sun or the moon stands behind the crowns: 1 = 45 degrees on level ground with the light straight behind,
+ * what is seen of a crown from the side (its upper front quarter); 0 = the hillside's own normal (up to 12-16). The
+ * lean goes with how far the light is behind (none with it beside or behind the viewer): a crown lit from the side
+ * shows the viewer its lit half, one lit from behind its shaded side. With the hillside's normal alone a forest seen
+ * against the moon or a low sun was lit as if the light came from behind the viewer: Kirifuri's lakeside band stood
+ * pale, "frosted", against the dark land. Leaning whatever the light (the first version of 12-16), a sunlit slope's
+ * forest at dawn went nearly black next to the sunlit grass on the same slope (Tenrou).
+ *
+ * 0.35, chosen on pictures (12-16, the light 146-157 degrees round from the viewer, i.e. behind the trees, in all
+ * three): Tenrou's dawn slope (sun 9 degrees up) has its forest 2.3 times darker than the grass beside it (linear;
+ * 1.2 at 0, 3.6 at 1), crowns with their tops still lit; Kirifuri's moonlit lakeside band, the "frosted" one, has a
+ * median of 10 of 255 (31 at 0, 3 at 1): a dark shape, not a pale band. A crown lit from straight behind is darker
+ * still in a photograph, but its leaves pass the light through at the rims, which one normal cannot draw. Live for
+ * a probe: `game.canopyFace.value`.
+ */
+export const canopyFace = uniform(0.35).setGroup(renderGroup);
 const byNight = (c: N): N => (mix(c, vec3((c as N).dot(vec3(0.3, 0.55, 0.15))), (night as N).mul(0.5)) as N).mul(mix(1, 0.6, night));
 const WIND = new THREE.Vector2(0.86, 0.51);
 
@@ -137,8 +157,10 @@ let farLights: THREE.Light[] | null = null;
 const skyColor = new THREE.Color(0.02, 0.02, 0.02);
 const skyLight = (uniform(skyColor).setGroup(renderGroup) as N).onFrameUpdate(() => {
   const sky = farLights?.[1];
-  // (a surface under a hemisphere light gets its colour × intensity / π at most: a crown's inside about half of that)
-  return sky ? skyColor.copy(sky.color).multiplyScalar(sky.intensity * 0.16) : skyColor;
+  // (a surface under a hemisphere light gets its colour × intensity / π at most: a crown's inside about half of that.
+  // The sky's own level, `userData.sky`: at dawn the light itself is off and the environment lights from the sky,
+  // `Preset.hemiLight`; the lit pass takes that, this flat colour stands in for it where the depths differ)
+  return sky ? skyColor.copy(sky.color).multiplyScalar(((sky.userData.sky as number | undefined) ?? sky.intensity) * 0.16) : skyColor;
 });
 /** where the sun / moon stands (the direction towards it), for the shade of a hillside that faces away from it */
 const keyAt = new THREE.Vector3(0, 1, 0);
@@ -397,6 +419,12 @@ interface InstanceNodes {
   turn: (v: N) => N;
   /** the ground's normal under the plant */
   ground: N;
+  /**
+   * What is seen of a crown from afar, as one normal: the upper quarter of it that faces the viewer, on its hillside
+   * (`canopyFace`). The far levels are lit by this instead of their own round shapes (a field of dots, see the
+   * impostors).
+   */
+  canopy: N;
   /** 0 inside the garage's clearing … 1 */
   open: N;
   tint: N;
@@ -426,13 +454,20 @@ function instanceNodes(): InstanceNodes {
   const turn = (v: N): N => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
   const girth: N = B.x.mul(B.y);
   const dist: N = foot.sub(viewer).length();
+  const ground: N = vec3(slope.x, float(1).sub(slope.dot(slope)).max(0.05).sqrt(), slope.y);
+  const toViewer: N = viewer.xz.sub(foot.xz);
+  const facing: N = toViewer.div(max(toViewer.length(), 0.001));
+  // (how far the sun or the moon stands behind the crowns, seen from the viewer: 0 beside or behind the viewer … 1)
+  const keyFlat: N = (keyDir as N).xz;
+  const behind: N = max(keyFlat.dot(facing).div(max(keyFlat.length(), 0.001)).negate(), 0);
   return {
     foot,
     dist,
     lod: dist.mul(floor(B.w.div(8)).mul(SMALL_STEP).add(1)),
     turn,
     place: (v: N) => v.mul(vec3(girth, B.x, girth)),
-    ground: vec3(slope.x, float(1).sub(slope.dot(slope)).max(0.05).sqrt(), slope.y),
+    ground,
+    canopy: ground.add(vec3(facing.x, 0, facing.y).mul(canopyFace.mul(behind))).normalize(),
     open: smoothstep((clearing as N).z.sub(3), (clearing as N).z, foot.xz.sub((clearing as N).xy).length()),
     tint: fract(B.z),
     seed: fract(B.w),
@@ -556,8 +591,8 @@ function plantNodes(span: Span) {
   // the sun in this picture: there the light through the leaves and the wet shine are taken back (a whole forest
   // glowed against a low sun, and glittered under the moon in the rain)
   const lit: N = varying(vec2(I.shade(false), smoothstep(50, 110, I.dist)));
-  // the hillside's normal as the camera sees it, and how much of it the far trees take (as the impostors do)
-  const ground: N = varying(vec4((cameraViewMatrix as N).mul(vec4(I.ground, 0)).xyz, smoothstep(70, 190, I.lod).mul(0.4)));
+  // the canopy's normal (`InstanceNodes.canopy`) as the camera sees it, and how much of it the far trees take (as the impostors do)
+  const ground: N = varying(vec4((cameraViewMatrix as N).mul(vec4(I.canopy, 0)).xyz, smoothstep(70, 190, I.lod).mul(0.4)));
   return { I, veg, position, mask, tex, shade: lit.x, far: lit.y, ground };
 }
 
@@ -751,9 +786,10 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
   const basis: N = varying(vec4(right.x, right.z, dir.x, dir.y));
   const n: N = normals ? (texture(kin.impN, coord) as N).rgb.mul(2).sub(1) : vec3(0, 0, 1);
   const own: N = vec3(basis.x.mul(n.x).add(basis.z.mul(n.z)), n.y, basis.y.mul(n.x).add(basis.w.mul(n.z)));
-  // (far away a tree is lit as its hillside is: with its own round shape every tree of a sunlit slope had a bright
-  // side and a dark one, a few pixels each, and the slope was a field of dots instead of a canopy)
-  const flat: N = varying(vec4(I.ground, smoothstep(S.x.sub(S.y), S.x.add(140), I.lod).mul(0.45).add(0.4)));
+  // (far away a tree is lit as its hillside's canopy is, from the side the viewer sees (`InstanceNodes.canopy`): with
+  // its own round shape every tree of a sunlit slope had a bright side and a dark one, a few pixels each, and the
+  // slope was a field of dots instead of a canopy)
+  const flat: N = varying(vec4(I.canopy, smoothstep(S.x.sub(S.y), S.x.add(140), I.lod).mul(0.45).add(0.4)));
   const world: N = mix(own, flat.xyz, flat.w);
   mat.normalNode = (cameraViewMatrix as N).mul(vec4(world, 0)).xyz.normalize();
   // (a tree this far away is out of the lamps' and the headlights' reach)
@@ -896,10 +932,11 @@ function tall(geo: THREE.BufferGeometry) {
   return Math.max(0.01, geo.boundingBox!.max.y);
 }
 /**
- * The nearest level's place in the drawing order: before everything else in the scene (see the file's header) but
- * the sky, which is at -10 and does not test the depth (it would paint over the forest).
+ * The nearest level's place in the drawing order: its first passes before everything else in the scene (see the
+ * file's header) but the vehicles; the lit passes after the road and the land (`drawOrder.ts`). (The sky is drawn
+ * after every opaque thing, behind what the depth already holds: `Environment.skyMaterial`.)
  */
-const FIRST = -8;
+const FIRST = FOREST;
 /** most instances a mesh of each level holds (lod0, lod1, lod2, shadow) */
 const CAPACITY = [400, 1600, 6000, 3000];
 /** how far the viewer moves before a level's instances are picked again (lod0, lod1, lod2, shadow) */
@@ -1064,7 +1101,8 @@ export class Forest {
         pre.frustumCulled = false;
         pre.userData.kin = this.kins[si];
         pre.name = `${sp.model.id}-impostors-first`;
-        pre.renderOrder = FIRST + 2.9;
+        // (before the road and the land it stands in front of; lit after the nearer levels: `drawOrder.ts`)
+        pre.renderOrder = DRAW_ORDER.impostorsFirst;
         this.group.add(pre, mesh);
         this.impostorMeshes.push({ mesh, count: n });
       });

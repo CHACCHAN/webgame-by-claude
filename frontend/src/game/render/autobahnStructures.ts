@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Track } from '../track/Track';
 import { clamp } from '../util/math';
+import { retroreflective } from './retroreflect';
 
 export interface AutobahnStructuresResult {
   group: THREE.Group;
@@ -16,55 +17,47 @@ const RECTS = {
   barke1: [256, 0, 128, 512] as Rect,
 };
 
-/** Ankündigungsbaken (StVO Zeichen 450-52 / -51 / -50): white with three, two, one blue slanted bars, no figures */
+/**
+ * Ankündigungsbaken (StVO Zeichen 450-52 / -51 / -50): white with three, two, one blue slanted bars, no figures;
+ * retroreflective sheeting (`retroreflect.ts`: until 12-16 a grey glow by night stood in for the headlights' return)
+ */
 function buildBakenAtlas() {
   const S = 1024;
   const col = document.createElement('canvas');
   col.width = col.height = S;
   const g = col.getContext('2d')!;
-  const em = document.createElement('canvas');
-  em.width = em.height = S;
-  const eg = em.getContext('2d')!;
   g.fillStyle = '#14171c';
   g.fillRect(0, 0, S, S);
-  eg.fillStyle = '#000000';
-  eg.fillRect(0, 0, S, S);
   const drawBake = (rect: Rect, stripes: number) => {
     const [x, y, w, h] = rect;
-    // retroreflective sheeting: a little glow by night stands in for the headlights' return
-    for (const [ctx, isEm] of [[g, false], [eg, true]] as const) {
-      ctx.fillStyle = isEm ? '#3a3e44' : '#f2f4f7';
-      ctx.fillRect(x, y, w, h);
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(x, y, w, h);
-      ctx.clip();
-      ctx.fillStyle = isEm ? '#000000' : '#0e4898';
-      const band = h / 7;
-      for (let k = 0; k < stripes; k++) {
-        const y0 = y + h - band * (1.2 + k * 2);
-        ctx.beginPath();
-        ctx.moveTo(x, y0 + band * 0.9);
-        ctx.lineTo(x + w, y0 - band * 0.9);
-        ctx.lineTo(x + w, y0 + band * 0.1);
-        ctx.lineTo(x, y0 + band * 1.9);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.restore();
+    g.fillStyle = '#f2f4f7';
+    g.fillRect(x, y, w, h);
+    g.save();
+    g.beginPath();
+    g.rect(x, y, w, h);
+    g.clip();
+    g.fillStyle = '#0e4898';
+    const band = h / 7;
+    for (let k = 0; k < stripes; k++) {
+      const y0 = y + h - band * (1.2 + k * 2);
+      g.beginPath();
+      g.moveTo(x, y0 + band * 0.9);
+      g.lineTo(x + w, y0 - band * 0.9);
+      g.lineTo(x + w, y0 + band * 0.1);
+      g.lineTo(x, y0 + band * 1.9);
+      g.closePath();
+      g.fill();
     }
+    g.restore();
   };
   drawBake(RECTS.barke3, 3);
   drawBake(RECTS.barke2, 2);
   drawBake(RECTS.barke1, 1);
-  const mkTex = (c: HTMLCanvasElement) => {
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    t.needsUpdate = true;
-    return t;
-  };
-  return { map: mkTex(col), emissiveMap: mkTex(em) };
+  const t = new THREE.CanvasTexture(col);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return { map: t };
 }
 
 function toNonIndexedColored(raw: THREE.BufferGeometry, color: THREE.ColorRepresentation): THREE.BufferGeometry {
@@ -173,9 +166,9 @@ export function buildAutobahnStructures(
   };
   const metalMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.7 });
   const coolMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#d0ecff', emissiveIntensity: 2.4, roughness: 0.3 });
-  const signMat = new THREE.MeshStandardMaterial({ map: atlas.map, emissive: '#ffffff', emissiveMap: atlas.emissiveMap, emissiveIntensity: 1.2, roughness: 0.4, metalness: 0.05 });
+  const signMat = retroreflective(new THREE.MeshStandardMaterial({ map: atlas.map, roughness: 0.4, metalness: 0.05 }), 'sheet');
   metalMat.userData.lampBeam = 1;
-  nightEmissive.push(coolMat, signMat);
+  nightEmissive.push(coolMat);
   addMerged(metal, metalMat, 'autobahn-structures-metal', true);
   addMerged(litCool, coolMat, 'autobahn-structures-cool', false);
   addMerged(signs, signMat, 'autobahn-structures-signs', false);

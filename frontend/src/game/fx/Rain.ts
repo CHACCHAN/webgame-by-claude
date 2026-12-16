@@ -1,10 +1,18 @@
 import * as THREE from 'three';
 import { LineBasicNodeMaterial } from 'three/webgpu';
-import { attribute, float, fract, length, max, min, mod, normalize, positionGeometry, select, smoothstep, uniform, uniformArray, varying, vec3, vec4 } from 'three/tsl';
+import { Fn, If, attribute, float, fract, length, max, min, mod, normalize, positionGeometry, select, smoothstep, uniform, uniformArray, varying, vec3, vec4 } from 'three/tsl';
 import type { Float, Vec2, Vec3, Vec4 } from '../render/tslNoise';
+import { particleLook, rainForward, rainLight } from './particleLight';
 
-const DROPS = 7000;
-const BOX = new THREE.Vector3(70, 34, 70);
+/**
+ * Streaks, and the box round the camera they fall in (m), its middle this far above the eye. Lit by what lights them
+ * (`particleLight.ts`), a streak shows only where a lamp or a beam is, and a headlamp's beam is a sheet of light a
+ * metre or two thick: with 7000 drops in a box of 70 × 34 × 70 m (half of it under the ground) two or three were in
+ * it at a time. Twice the drops in a box two thirds as high, from under the road to well over the lamps' heads.
+ */
+const DROPS = 14000;
+const BOX = new THREE.Vector3(70, 22, 70);
+const BOX_LIFT = 4;
 /** roof quads (rock sheds) the shader checks, the nearest to the camera: 16 × 6 m covers the visible rain both ways */
 const MAX_COVERS = 16;
 /** re-pick the nearest roof quads after the camera has moved this far (m) */
@@ -23,6 +31,8 @@ export class Rain {
   private uCam = uniform(new THREE.Vector3());
   private uVel = uniform(new THREE.Vector3());
   private uIntensity = uniform(0);
+  /** the light on the drops (`particleLight.ts`: the sky's, the lamps', the headlights'), set by `Game.applyTimeOfDay` */
+  readonly look = particleLook();
   /**
    * the picked roof quads: corners a, b (x z, x z) and c, d, and the slab's height in x (unused slots lie
    * far below; a vec4 each: narrower elements of a uniform array are padded differently by the two backends) */
@@ -57,7 +67,7 @@ export class Rain {
     // the drop inside the box that follows the camera
     const p = vec3(
       mod(seed.x.mul(BOX.x).sub(uCam.x).add(uTime.mul(1.5)), BOX.x).sub(BOX.x / 2),
-      mod(seed.y.mul(BOX.y).sub(uTime.mul(speed)), BOX.y).sub(BOX.y / 2),
+      mod(seed.y.mul(BOX.y).sub(uTime.mul(speed)), BOX.y).sub(BOX.y / 2 - BOX_LIFT),
       mod(seed.z.mul(BOX.z).sub(uCam.z), BOX.z).sub(BOX.z / 2),
     );
     const head = uCam.add(p);
@@ -79,9 +89,26 @@ export class Rain {
     // streak direction: fall plus relative motion of the camera (driving into the rain)
     const dir = normalize(vec3(-1.5, speed.negate(), 0).sub(uVel.mul(0.6)));
     const mat = new LineBasicNodeMaterial({ transparent: true, depthWrite: false, fog: true, blending: THREE.AdditiveBlending });
-    mat.positionNode = head.sub(dir.mul(end).mul(length(uVel).mul(0.012).add(0.55)));
-    const alpha = varying(open.mul(smoothstep(10, 34, length(p.xz)).oneMinus()).mul(end.mul(0.7).oneMinus()));
-    mat.colorNode = vec4(uniform(new THREE.Color('#9fb2cc')).mul(alpha).mul(0.35).mul(this.uIntensity), 1);
+    const at = head.sub(dir.mul(end).mul(length(uVel).mul(0.012).add(0.55)));
+    mat.positionNode = at;
+    const seen = open.mul(smoothstep(10, 34, length(p.xz)).oneMinus());
+    const alpha = varying(seen.mul(end.mul(0.7).oneMinus()));
+    // A streak shows what lights the drops where it is, as a photograph shows rain: next to nothing of the sky,
+    // bright in a lamp's cone or looking into a car's lamps, faint along one's own beam (`particleLight.ts`). It
+    // was '#9fb2cc' × 0.35 everywhere until 12-16, a light of its own: the brightest thing in an unlit rain frame.
+    // (in a lamp's light a drop also glints back towards it: `rainLight`'s backward lobe. A streak that is not seen,
+    // under a roof or past the fade, is not lit: a quarter of the box lies beyond the fade's 34 m)
+    const { ambient, direct } = this.look;
+    const light = varying(
+      Fn(() => {
+        const lit = vec3(0).toVar();
+        If(seen.greaterThan(0), () => {
+          lit.assign(rainLight(at, rainForward));
+        });
+        return ambient.add(direct.mul(lit));
+      })(),
+    ) as unknown as Vec3;
+    mat.colorNode = vec4(light.mul(alpha).mul(this.uIntensity), 1);
     // (the upscaler's reactive mask, RenderHost `surfaceReactive`: a streak is somewhere else every frame, so even a
     // faint one is most of its pixel; by its light alone the far and the fading ones were averaged away, 0.6 of
     // native's streak pixels; at 4 they stood bolder than native and left a copy behind, 1.4-1.6 of them; at 2: 0.9-1.2)
@@ -121,6 +148,14 @@ export class Rain {
       this.coverB[k].set(c[o + 4], c[o + 5], c[o + 6], c[o + 7]);
       this.coverY[k].x = c[o + 8];
     }
+  }
+
+  /**
+   * The share of the drops drawn (quality low: half, the 7000 it had before 12-16; every streak works out its light
+   * per vertex, and a phone at low has the least to spare). The drops are in random order, so any share is spread alike.
+   */
+  setShare(share: number) {
+    this.mesh.geometry.setDrawRange(0, Math.round(DROPS * Math.min(1, Math.max(0, share))) * 2);
   }
 
   setIntensity(v: number) {

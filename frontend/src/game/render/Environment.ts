@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { DAWN_SUN, dawnSun } from '../track/landforms';
 import { MeshBasicNodeMaterial, PMREMGenerator, SpriteNodeMaterial } from 'three/webgpu';
 import {
-  Fn, abs, cameraProjectionMatrix, clamp, cos, dot, exp, float, floor, fract, instancedBufferAttribute, max, mix, mod, modelViewMatrix, normalize,
-  positionLocal, positionWorld, pow, select, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4,
+  Fn, abs, cameraProjectionMatrix, clamp, cos, exp, fract, instancedBufferAttribute, max, mix, mod, modelViewMatrix, normalize,
+  positionLocal, positionWorld, select, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { GameRenderer } from './RenderHost';
-import { fbm, hash3, vnoise, type Float, type Vec3 } from './tslNoise';
+import { fbm, type Float, type Vec3 } from './tslNoise';
+import { aimSky, setSky, skyRadiance, type SkyPreset } from './sky';
 import type { TerrainData } from '../track/terrain';
 import { rng } from '../util/math';
 import { setGrade, type Grade } from './grade';
@@ -15,9 +16,11 @@ import type { LightRig } from './LightRig';
 
 export type TimeOfDay = 'night' | 'rain' | 'dawn';
 
-export interface Preset {
+export interface Preset extends SkyPreset {
   zenith: string;
+  /** the horizon (at dawn: towards the sun; `horizonAway` opposite it, `belt` the band above the earth's shadow: `render/sky.ts`) */
   horizon: string;
+  /** a town's light on the air: its colour, and its strength over the course's brightest town (× the landform's `cityGlow`) */
   glow: string;
   cityGlow: number;
   fog: string;
@@ -30,6 +33,16 @@ export interface Preset {
   hemiSky: string;
   hemiGround: string;
   hemiIntensity: number;
+  /**
+   * How much of `hemiSky` / `hemiGround` × `hemiIntensity` the hemisphere light itself gives (0 … 1). Every lit
+   * material already takes the sky's light from the reflection environment (three.js adds the PMREM's irradiance
+   * to the diffuse sum: the dome as `render/sky.ts` draws it, over the land's light below the horizon), so the
+   * hemisphere light on top of it counts the sky twice. 0: the environment alone lights from the sky (dawn, 12-17:
+   * with lane B's dome, blue away from the sun, the double count turned sunlit pavement blue-lavender). The nights
+   * keep 1: their level (`NIGHT.level`) and grade were chosen by the owner on pictures with both. The preset's
+   * values still say what the sky gives (particles, the far land in mirrors, the forest's first pass).
+   */
+  hemiLight: number;
   stars: number;
   exposure: number;
   /** the look over the tone-mapped picture (render/grade.ts) */
@@ -44,27 +57,66 @@ export interface Preset {
   rain: number;
   /** moon/sun disc visibility */
   disc: number;
+  /**
+   * 0 a clear sky … 1 closed cloud. Under closed cloud nothing throws a shadow: the key light's shadow map is
+   * neither drawn nor read (`render/keyShadow.ts` `keyMap`), and what the moon gives is part of the sky's light
+   * (the preset says so itself: `keyIntensity` 0, the hemisphere's raised).
+   */
   overcast: number;
+  /**
+   * 1: a night. `keyIntensity` and `hemiIntensity` are then what the moon and the night sky gave up to v3.4.1
+   * (`NIGHT.level` 1), and the land gets `NIGHT.level` of them.
+   */
+  night: number;
 }
+
+/**
+ * How bright the land is by night (the presets with `night`): the share of v3.4.1's moon and sky light that is left.
+ *
+ * At 1 the moon (1.5) and the sky (1.15) put about 0.4 units on level ground against some 17 under a street lamp.
+ * That is no more than a full moon's share, but this picture's tone curve keeps six stops under the lamps well in
+ * sight, as a long exposure would: every hill, tree and roof was seen in blue, foliage pale as frost, "day for
+ * night" (the critics of 12-15, on every course). A camera exposed for sodium lamps gives the land outside the
+ * pools as near-black shapes against a slightly lighter sky. So the level is chosen on pictures, not by photometry:
+ * the owner chose 0.5 on 12-16 from a strip at 1 / 0.5 / 0.25 / 0.1 (0.25 was the first proposal: the land a dark
+ * shape that still had its form; at 0.5 hills and trees keep more of it and the headlights still carry the road).
+ * The sky dome keeps its own brightness (it is the lighter ground the land is read against), the fog its colour
+ * (far land fades into that sky).
+ *
+ * One number, live for a probe: `game.nightLevel = 0.25` applies it at once (`Game.nightLevel`). The owner's
+ * (docs/QUALITY_PLAN.md §6): change it only on the owner's word.
+ */
+export const NIGHT = { level: 0.5 };
 
 export const PRESETS: Record<TimeOfDay, Preset> = {
   night: {
     zenith: '#010309',
     horizon: '#0f1b30',
-    glow: '#ff8c42',
-    cityGlow: 0.55,
+    // (a saturated '#ff8c42' over 120 degrees of the horizon until 12-16: under the night's grade a red band, a sunset
+    // that stood in every direction; a town's glow on a photograph is a pale dull warm dome over that town)
+    glow: '#c8a088',
+    // (a town 2.5 km off: a few degrees of warm air over it, as faint as on a photograph exposed for the road's lamps)
+    cityGlow: 0.4,
+    glowHeight: 400,
+    glowReach: 25000,
     fog: '#101d33',
     fogDensity: 0.00038,
-    haze: 0.005,
+    // (0.005 until 12-16: with the land at a quarter every lamp carried an orange cone of fog that hid the hills
+    // behind it; at 0.002 a clear night's lamp keeps a small halo. The rain keeps its cones.)
+    haze: 0.002,
     keyColor: '#a9bfff',
     keyIntensity: 1.5,
     keyDir: new THREE.Vector3(0.38, 0.5, 0.78).normalize(),
     hemiSky: '#3c5584',
     hemiGround: '#141820',
     hemiIntensity: 1.15,
+    hemiLight: 1,
     stars: 1,
     exposure: 1.15,
-    grade: { contrast: 1.32, saturation: 1.12, shadows: '#00030a', highlights: '#0a0500' },
+    // (contrast 1.32 until 12-16: at the night level 0.5 its toe put 57 % of an unlit Oboro frame at or under 12 of
+    // 255. The owner chose 1.15 on 12-16 from a strip at 1.32 / 1.24 / 1.15, the rain's own value: the land's shapes
+    // stay above what a display separates, the lit road hardly moves. The owner's: change it only on the owner's word.)
+    grade: { contrast: 1.15, saturation: 1.12, shadows: '#00030a', highlights: '#0a0500' },
     lampsOn: 1,
     cityLights: 1,
     sea: '#04101c',
@@ -74,48 +126,80 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     rain: 0,
     disc: 1,
     overcast: 0,
+    night: 1,
   },
   rain: {
     zenith: '#05080d',
     horizon: '#1a2230',
-    glow: '#ff9a50',
-    cityGlow: 0.85,
+    // (the towns' light as low cloud over them shows it: the sodium and warm-white lamps of a coast town, orange. It
+    // was '#c09078' at 0.25 until 12-17: over the fog's blue a plum sky, darker than the clear night's over the town)
+    glow: '#cc8a50',
+    // (0.85 until 12-16: a dusk sky's orange band at the horizon, over land that has no light with a direction)
+    cityGlow: 0.42,
+    // (the air a town lights is seen higher through rain; the rain between dims a far town's, on the air and on the
+    // cloud base over it alike)
+    glowHeight: 600,
+    glowReach: 5000,
     fog: '#121a26',
-    fogDensity: 0.0011,
+    // (0.0011 until v3.4.1: land 780 m away kept half its contrast, in rain. Now a third is left at 500 m and nothing
+    // at 1 km. Still not the air of the glow pass, whose `haze` read as an extinction would end the view at 500 m:
+    // one function for both is the fog model's, docs/QUALITY_PLAN.md wave 2.)
+    fogDensity: 0.0022,
     haze: 0.008,
     keyColor: '#8fa3c8',
-    keyIntensity: 0.5,
+    // The moon is behind closed cloud: no light with a direction, no shadow, no image of it in the wet road. What
+    // it gave level ground as a light of 0.5 (it was that until v3.4.1, with a sharp shadow) comes from the whole
+    // sky instead: the hemisphere was 0.95 and gives level ground as much as the two gave together.
+    keyIntensity: 0,
     keyDir: new THREE.Vector3(0.38, 0.5, 0.78).normalize(),
     hemiSky: '#37465f',
     hemiGround: '#121519',
-    hemiIntensity: 0.95,
+    hemiIntensity: 2.4,
+    hemiLight: 1,
     stars: 0,
     exposure: 1.2,
-    grade: { contrast: 1.3, saturation: 1.08, shadows: '#00040a', highlights: '#080400' },
+    // (contrast 1.3 until 12-16: with the land at the night's level the curve's toe put 36–71 % of an unlit frame
+    // at or under 12 of 255; a softer toe keeps the shapes that are in the picture above what a display separates)
+    grade: { contrast: 1.15, saturation: 1.08, shadows: '#00040a', highlights: '#080400' },
     lampsOn: 1,
     cityLights: 0.8,
     sea: '#050b12',
     clouds: 1,
-    cloudColor: '#1c2433',
+    // (the deck's own light where no town lights it: '#1c2433' until 12-16 drew a navy sky brighter than the clear
+    // night's, now about the haze's own, a little greyer)
+    cloudColor: '#16191f',
     seaOfClouds: 0,
     rain: 1,
     disc: 0,
     overcast: 1,
+    night: 1,
   },
   dawn: {
-    zenith: '#2f5c96',
-    horizon: '#f4b37f',
+    zenith: '#3a68a4',
+    // (one '#f4b37f' all round until 12-16, mixed with the zenith's blue by height alone: a mauve sky in every direction)
+    horizon: '#f2c89a',
+    horizonAway: '#a9b4c6',
+    belt: '#d09ca0',
     glow: '#ffb27a',
     cityGlow: 0.0,
+    glowHeight: 700,
+    glowReach: 25000,
     fog: '#b7a7a6',
     fogDensity: 0.00032,
     haze: 0.003,
     keyColor: '#ffbf80',
-    keyIntensity: 2.6,
+    // (2.6 until 12-17, set against a sky counted twice: the hemisphere light over the environment's irradiance,
+    // and a dome orange all round. With the sky's light counted once (`hemiLight` 0) the sun gave level ground half
+    // the sky's light: a sunlit apron was 1.1× its shade. Under a clear sky 9 degrees up the sun gives level ground
+    // about as much as the whole sky or more, so sunlit asphalt and concrete are warm and their shade is blue. At 3.9
+    // Edwards' sunlit apron (shots.cjs 00) is (89,85,99), B - R +10, against +8 before wave 1 and +25 with the sky
+    // counted twice under the new dome; the sunlit road of the passes is warmer than before, its shade stays blue.)
+    keyIntensity: 3.9,
     keyDir: new THREE.Vector3(...DAWN_SUN).normalize(),
     hemiSky: '#9cb6d6',
     hemiGround: '#3d3427',
     hemiIntensity: 0.9,
+    hemiLight: 0,
     stars: 0,
     exposure: 0.95,
     grade: { contrast: 1.25, saturation: 1.1, shadows: '#000308', highlights: '#0a0600' },
@@ -123,80 +207,57 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     cityLights: 0.0,
     sea: '#3b5470',
     clouds: 0.5,
-    cloudColor: '#f6c8a8',
+    // (the clouds' bodies; the sun's light on them comes from the side towards it: `render/sky.ts`)
+    cloudColor: '#b9b6c2',
     seaOfClouds: 1,
     rain: 0,
     disc: 1,
     overcast: 0,
+    night: 0,
   },
 };
 
-const NO_AHEAD = new THREE.Vector3();
-
-/** a uniform the rig sets by `.value` */
-type U<T> = { value: T };
-interface SkyUniforms {
-  uZenith: U<THREE.Color>; uHorizon: U<THREE.Color>; uGlow: U<THREE.Color>; uCloudColor: U<THREE.Color>; uKeyDir: U<THREE.Vector3>;
-  uKeyColor: U<THREE.Color>; uCityDir: U<THREE.Vector3>; uGround: U<THREE.Color>;
-  uCityGlow: U<number>; uStars: U<number>; uTime: U<number>; uClouds: U<number>; uIsSun: U<number>; uDisc: U<number>; uOvercast: U<number>;
+/** A copy of a preset with the moon's and the sky's light at the night's level (a day's preset: as it is). */
+export function atNightLevel(preset: Preset, level = NIGHT.level): Preset {
+  const share = 1 + (level - 1) * preset.night;
+  return { ...preset, keyIntensity: preset.keyIntensity * share, hemiIntensity: preset.hemiIntensity * share };
 }
 
-/** The sky dome: gradient, the city's glow on the horizon, moon or sun, stars and the milky band, thin clouds. */
-function skyMaterial(cityDir: THREE.Vector3) {
-  const u = {
-    uZenith: uniform(new THREE.Color()), uHorizon: uniform(new THREE.Color()), uGlow: uniform(new THREE.Color()),
-    uCloudColor: uniform(new THREE.Color()), uKeyDir: uniform(new THREE.Vector3(0, 1, 0)), uKeyColor: uniform(new THREE.Color()),
-    uCityDir: uniform(cityDir), uGround: uniform(new THREE.Color()),
-    uCityGlow: uniform(1), uStars: uniform(1), uTime: uniform(0), uClouds: uniform(0.4), uIsSun: uniform(0), uDisc: uniform(1), uOvercast: uniform(0),
-  };
-  const colour = Fn(() => {
-    const d = normalize(positionLocal);
-    const h = d.y;
-    const col = mix(u.uHorizon, u.uZenith, pow(clamp(h, 0, 1), 0.42)).toVar();
-    col.assign(mix(col, u.uHorizon.mul(0.55), smoothstep(0, -0.25, h)));
-    // light pollution from the city below: strongest right at the horizon line, fading both upwards and below it
-    // (seen past the terrain edge)
-    const flatDir = normalize(vec3(d.x, 0, d.z).add(1e-5));
-    const cityA = max(dot(flatDir, u.uCityDir), 0);
-    col.addAssign(u.uGlow.mul(pow(cityA, 2.5)).mul(exp(max(h.add(0.02), 0).mul(-10))).mul(smoothstep(-0.16, -0.02, h)).mul(u.uCityGlow));
-    // key light glow (sun at dawn) and disc (moon/sun)
-    const kd = max(dot(d, u.uKeyDir), 0);
-    col.addAssign(u.uKeyColor.mul(pow(kd, 8).mul(0.25).add(pow(kd, 64).mul(0.5))).mul(u.uIsSun.mul(0.85).add(0.15)));
-    const disc = smoothstep(mix(0.99955, 0.9993, u.uIsSun), mix(0.9997, 0.9996, u.uIsSun), kd);
-    const discCol = mix(vec3(1, 0.97, 0.9).mul(2.6), vec3(1, 0.85, 0.6).mul(9), u.uIsSun);
-    // subtle craters on the moon
-    const crater = float(1).sub(u.uIsSun).mul(vnoise(d.xy.mul(900)).mul(0.25));
-    col.assign(mix(col, discCol.mul(float(1).sub(crater)), disc.mul(u.uDisc)));
-    // stars (above the horizon): one in ~70 cells of a 320-unit grid on the dome
-    const above = step(0, h);
-    const sp = d.mul(320);
-    const r = hash3(floor(sp));
-    const f = fract(sp).sub(0.5);
-    const tw = sin(u.uTime.mul(r.mul(6).add(1.5)).add(r.mul(100))).mul(0.35).add(0.65);
-    const star = smoothstep(0.25, 0, f.length()).mul(max(r.sub(0.985), 0).div(0.015));
-    col.addAssign(vec3(r.mul(0.2).add(0.8), 0.85, 1).mul(star).mul(tw).mul(1.6).mul(u.uStars).mul(smoothstep(0, 0.25, h)).mul(above));
-    // faint milky band
-    const bandDot = dot(d, normalize(vec3(0.35, 0.62, -0.7)));
-    const band = exp(bandDot.mul(bandDot).mul(-22));
-    col.addAssign(vec3(0.05, 0.055, 0.08).mul(band).mul(smoothstep(0.45, 0.8, fbm(d.xz.mul(6).add(d.y.mul(3)), 5, 2.03))).mul(u.uStars).mul(above));
-    // thin clouds
-    const cuv = d.xz.div(max(h, 0).add(0.12)).mul(1.4).add(vec2(u.uTime.mul(0.004), 0));
-    const c = smoothstep(u.uOvercast.mul(-0.45).add(0.52), u.uOvercast.mul(-0.3).add(0.85), fbm(cuv, 5, 2.03));
-    const lit = pow(kd, 4).mul(0.5).add(0.5);
-    col.assign(mix(col, u.uCloudColor.mul(lit), c.mul(u.uClouds).mul(smoothstep(0, 0.18, h)).mul(above)));
-    // below the horizon the dome stands in for distant, fogged ground (past the edge of the terrain)
-    col.assign(mix(col, u.uGround, smoothstep(-0.004, -0.03, h)));
-    return vec4(col, 1);
-  });
-  const mat = new MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false });
-  mat.colorNode = colour();
-  return { mat, uniforms: u as SkyUniforms };
+/** land beside the road, seen from afar: what it gives back of the light on it (albedo / π) */
+export const LAND = 0.12 / Math.PI;
+const _key = new THREE.Color();
+/**
+ * The light on level ground from the sky and the sun or moon (irradiance), for what stands in for the ground in a
+ * mirror image (the reflection environment here, the cars' glass and coat in `carSurface.ts`): one number for both.
+ */
+export function groundLight(p: Preset, out: THREE.Color) {
+  out.set(p.hemiSky).multiplyScalar(p.hemiIntensity);
+  // (the sun or moon on level ground; some of the ground a car mirrors lies in a shadow)
+  return out.add(_key.set(p.keyColor).multiplyScalar(p.keyIntensity * Math.max(p.keyDir.y, 0) * 0.7));
+}
+
+const NO_AHEAD = new THREE.Vector3();
+
+/**
+ * The sky dome: `render/sky.ts` draws it. It is drawn after every opaque thing, at the far plane, with the depth
+ * test: only what is left of the sky is shaded (it was drawn first, under everything, and so shaded for the whole
+ * picture). It writes no depth (the passes that read the depth take 1 as the sky) and leaves its motion vectors as
+ * before (the upscaler's velocity is worked out from the sphere's own vertices, not from this clip position).
+ */
+function skyMaterial() {
+  const mat = new MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false });
+  mat.colorNode = Fn(() => vec4(skyRadiance(normalize(positionLocal), true), 1))();
+  // (z = w: on the far plane whatever the dome's size and the camera's far; land beyond the dome's 9 km stays in front)
+  mat.vertexNode = Fn(() => {
+    const clip = cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(positionLocal, 1))).toVar();
+    return vec4(clip.xy, clip.w, clip.w);
+  })();
+  return mat;
 }
 
 export interface EnvironmentRig {
   group: THREE.Group;
   sky: THREE.Mesh;
-  skyUniforms: SkyUniforms;
   key: THREE.DirectionalLight;
   hemi: THREE.HemisphereLight;
   fog: THREE.FogExp2;
@@ -225,14 +286,12 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig): Enviro
   group.name = 'environment';
 
   // what the reflection environment is drawn from (made when first needed, then kept)
-  let envScene: { scene: THREE.Scene; lampMat: THREE.MeshBasicMaterial; groundMat: THREE.MeshBasicMaterial } | null = null;
+  let envScene: { scene: THREE.Scene; groundMat: THREE.MeshBasicMaterial } | null = null;
 
-  // ---- sky dome (drawn first and without depth: everything else covers it)
-  const skyParts = skyMaterial(new THREE.Vector3(...terrain.landform.cityGlowDir).normalize());
-  const skyUniforms = skyParts.uniforms;
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 48, 24), skyParts.mat);
+  // ---- sky dome (after every opaque thing, before the see-through ones: `skyMaterial`)
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 48, 24), skyMaterial());
   sky.frustumCulled = false;
-  sky.renderOrder = -10;
+  sky.renderOrder = 1;
   group.add(sky);
 
   // ---- lights and haze: the game's one set (render/LightRig.ts), given this course's values by `apply`
@@ -315,7 +374,6 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig): Enviro
   const rig: EnvironmentRig = {
     group,
     sky,
-    skyUniforms,
     key,
     hemi,
     fog,
@@ -324,29 +382,22 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig): Enviro
     cloudSea,
     preset: PRESETS.night,
     apply(tod, scene, renderer) {
-      const p = { ...PRESETS[tod] };
+      // (whoever reads the preset afterwards reads the night's own level: the cars' mirror images, the reflection environment)
+      const p = atNightLevel(PRESETS[tod]);
       p.keyDir = new THREE.Vector3(...(tod === 'dawn' ? dawnSun(lf) : lf.moonDir)).normalize();
       rig.preset = p;
-      skyUniforms.uZenith.value.set(p.zenith);
-      skyUniforms.uHorizon.value.set(p.horizon);
-      skyUniforms.uGlow.value.set(p.glow);
-      skyUniforms.uCityGlow.value = p.cityGlow * (lf.cityGlow ?? 1);
-      skyUniforms.uStars.value = p.stars;
-      skyUniforms.uClouds.value = p.clouds;
-      skyUniforms.uCloudColor.value.set(p.cloudColor);
-      skyUniforms.uKeyDir.value.copy(p.keyDir);
-      skyUniforms.uKeyColor.value.set(p.keyColor);
-      skyUniforms.uIsSun.value = tod === 'dawn' ? 1 : 0;
-      skyUniforms.uDisc.value = p.disc;
-      skyUniforms.uOvercast.value = p.overcast;
+      setSky(p, tod === 'dawn', lf.cities, lf.cityGlow ?? 1, (x, z) => terrain.heightAt(x, z));
+      // (the reflection environment is drawn from the dome as it stands from the camera now)
+      aimSky(sky.position);
       key.color.set(p.keyColor);
       key.intensity = p.keyIntensity;
       hemi.color.set(p.hemiSky);
       hemi.groundColor.set(p.hemiGround);
-      hemi.intensity = p.hemiIntensity;
+      hemi.intensity = p.hemiIntensity * p.hemiLight;
+      // (what the sky gives, whether the light carries it or not: the forest's first pass is coloured by it)
+      hemi.userData.sky = p.hemiIntensity;
       fog.color.set(p.fog);
       skirtMat.color.set(p.fog);
-      skyUniforms.uGround.value.set(p.fog);
       fog.density = p.fogDensity;
       scene.fog = fog;
       renderer.toneMappingExposure = p.exposure;
@@ -357,8 +408,8 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig): Enviro
       cloudSea.visible = p.seaOfClouds > 0;
     },
     update(time, focus, ahead = NO_AHEAD) {
-      skyUniforms.uTime.value = time;
       sky.position.copy(focus);
+      aimSky(focus, time);
       cityLights.uniforms.uTime.value = time;
       cloudU.uTime.value = time;
       seaNormal.offset.set(time * 0.002, time * 0.0013);
@@ -366,35 +417,31 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig): Enviro
       lights.aimKey(focus, ahead, rig.preset.keyDir);
     },
     buildEnvMap(renderer) {
-      // environment for reflections: the sky plus a ring of warm lights, drawn into the game's one target (the
-      // texture stays the same object: a new one would have every material's shader built again)
+      // Environment for reflections: the sky over level ground, drawn into the game's one target (the texture stays
+      // the same object: a new one would have every material's shader built again).
+      // Up to v3.4.1 it also carried a ring of 14 warm panels standing in for roadside lamps, on every stretch,
+      // lamps or none: more orange light than the whole night sky gives, orange patches in every wet road and
+      // puddle, and by day 14 dim brown rectangles in every coat. The real lamps reach glossy things by themselves
+      // (the lamp field's highlight on every material, their images in the cars' coat and glass), so the ring went:
+      // first at medium and up, on 12-16 at quality low too (its plain cars keep the lamp field's highlight under a
+      // lamp; the ring had put orange patches on the wet road of every unlit stretch there).
+      // (Nothing stands in for it: a wet road mirrors a lamp as far as the lamp field reaches, `LAMP_REACH`.)
       if (!envScene) {
         const scene = new THREE.Scene();
+        // (the dome's vertex node puts it on the far plane, so its size does not matter here: on the WebGL 2 backend the
+        // generator's camera keeps its own far plane, 2 km, and up to 12-16 the dome was drawn at a tenth of its size
+        // for that; its colour is by direction only)
         const skyClone = new THREE.Mesh(sky.geometry, sky.material);
-        // (a tenth of the dome's size: on the WebGL 2 backend the generator's camera keeps its own far plane, 2 km,
-        // whatever is asked, and the sky was cut out of the reflections there; the dome's colour is by direction only)
-        skyClone.scale.setScalar(0.1);
         scene.add(skyClone);
-        const lampMat = new THREE.MeshBasicMaterial();
-        const r = rng(3);
-        for (let i = 0; i < 14; i++) {
-          const a = (i / 14) * Math.PI * 2 + r() * 0.3;
-          const m = new THREE.Mesh(new THREE.PlaneGeometry(30, 6), lampMat);
-          m.position.set(Math.cos(a) * 200, 60 + r() * 50, Math.sin(a) * 200);
-          m.lookAt(0, 0, 0);
-          scene.add(m);
-        }
         const groundMat = new THREE.MeshBasicMaterial();
         const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000).rotateX(-Math.PI / 2), groundMat);
         ground.position.y = -20;
         scene.add(ground);
-        envScene = { scene, lampMat, groundMat };
+        envScene = { scene, groundMat };
       }
-      // (a landform without the ring leaves its panels out: drawn black they would stand dark against the sky)
-      const ring = terrain.landform.lampRing ?? 1;
-      envScene.lampMat.color.set('#ffb070').multiplyScalar((4 * rig.preset.lampsOn + 0.2) * ring);
-      envScene.lampMat.visible = ring > 0;
-      envScene.groundMat.color.set(rig.preset.hemiGround);
+      // the ground is what level land sends back of the sky's and the sun's or moon's light (it was a colour picked
+      // by hand, `hemiGround`: lit by nothing, and brighter than the night's land once the night is dark)
+      groundLight(rig.preset, envScene.groundMat.color).multiplyScalar(LAND);
       lights.pmrem ??= new PMREMGenerator(renderer);
       lights.envTarget = lights.pmrem.fromScene(envScene.scene, 0.02, 1, 12000, lights.envTarget ? { renderTarget: lights.envTarget } : {});
       return lights.envTarget.texture;
@@ -410,7 +457,6 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig): Enviro
         // (the sky's own geometry and material go with the course's group)
         if (m.isMesh && m.geometry !== sky.geometry) m.geometry.dispose();
       });
-      envScene.lampMat.dispose();
       envScene.groundMat.dispose();
       envScene = null;
     },

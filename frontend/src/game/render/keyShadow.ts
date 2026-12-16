@@ -17,6 +17,14 @@ export interface KeyMapFrame {
 const EDGE = 0.18;
 
 /**
+ * `map`: how much of the shadow map is read (1; 0 under closed cloud, `Preset.overcast`: nothing throws a sharp
+ * shadow then, the map is not drawn either, and what is left is the baked shade of land, roofs and trees, which is
+ * as soft as its cells are wide). Set it to 0 before the map stops being drawn (`Game.applyTimeOfDay`): the map
+ * then holds whatever it held.
+ */
+export const keyShadow = { map: 1 };
+
+/**
  * How much of the baked shade's light a point gets: x from the land alone, y from the land, the roofs and the trees
  * (`render/farShade.ts`). Four texels read and blended by hand: the land's height is 16 bits in two bytes, which no
  * sampler can blend.
@@ -47,6 +55,7 @@ export function keyShadowNode(light: THREE.DirectionalLight, shade: FarShade, ma
   const baked: N = bakedShade(shade, P).toVar();
   const rel: N = P.sub(uniform(map.at).setGroup(renderGroup));
   const off: N = max(abs(rel.dot(uniform(map.x).setGroup(renderGroup))), abs(rel.dot(uniform(map.y).setGroup(renderGroup)))).div(map.half);
-  const inMap: N = smoothstep(float(1), float(1 - EDGE), off);
+  const read: N = (uniform(1) as N).setGroup(renderGroup).onRenderUpdate(() => keyShadow.map);
+  const inMap: N = smoothstep(float(1), float(1 - EDGE), off).mul(read);
   return mix(baked.y, (shadow(light) as N).mul(baked.x), inMap);
 }

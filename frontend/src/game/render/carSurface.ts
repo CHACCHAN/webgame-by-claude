@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { MeshPhysicalNodeMaterial, TempNode, type NodeBuilder } from 'three/webgpu';
-import { Fn, cameraViewMatrix, clamp, context, clearcoatNormalView, clearcoatRoughness, cross, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
-import type { Preset } from './Environment';
+import { Fn, cameraViewMatrix, context, clearcoatNormalView, clearcoatRoughness, cross, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
+import { LAND, groundLight, type Preset } from './Environment';
 import { LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type FieldLamp, type LampField } from './lampField';
 import { lampPool } from './lampFieldNode';
 import { wetness } from './weather';
+import { skyRadiance } from './sky';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -39,19 +40,9 @@ const LAMP_FACE = 0.3;
 const NEAR = 8, NEAR_REACH = 180;
 /** asphalt: what it gives back of the light on it (albedo / π), dry and wet */
 const ROAD_DRY = 0.1 / Math.PI, ROAD_WET = 0.055 / Math.PI;
-/** land beside the road, seen far off */
-const LAND = 0.12 / Math.PI;
 
-/** the sky and the land's light as the mirror image needs them (`showSurroundings`) */
-const sky: { [k in 'zenith' | 'horizon' | 'keyDir' | 'keyGlow' | 'cityDir' | 'cityGlow' | 'cloud' | 'ground' | 'land']: N } = {
-  zenith: uniform(new THREE.Color(0, 0, 0)),
-  horizon: uniform(new THREE.Color(0, 0, 0)),
-  keyDir: uniform(new THREE.Vector3(0, 1, 0)),
-  keyGlow: uniform(new THREE.Color(0, 0, 0)),
-  cityDir: uniform(new THREE.Vector3(1, 0, 0)),
-  cityGlow: uniform(new THREE.Color(0, 0, 0)),
-  /** the cloud cover's colour and how much of the sky it hides */
-  cloud: uniform(new THREE.Vector4(0, 0, 0, 0)),
+/** the land's light as the mirror image needs it (`showSurroundings`; the sky is `render/sky.ts`'s, the dome's own) */
+const sky: { [k in 'ground' | 'land']: N } = {
   /** light on level ground from the sky and the sun or moon (irradiance) */
   ground: uniform(new THREE.Color(0, 0, 0)),
   /** far land in the haze, as it looks */
@@ -61,22 +52,11 @@ const sky: { [k in 'zenith' | 'horizon' | 'keyDir' | 'keyGlow' | 'cityDir' | 'ci
 const _c = new THREE.Color();
 
 /**
- * The time of day's sky and light for the mirror images (`Game.applyTimeOfDay`, with the course's own sun or moon
- * in the preset). `city`: where the town's glow stands on the horizon and how strong it is there.
+ * The time of day's light on the land for the mirror images (`Game.applyTimeOfDay`, with the course's own sun or moon
+ * in the preset).
  */
-export function showSurroundings(p: Preset, sun: boolean, city: { dir: readonly [number, number, number]; glow: number }) {
-  sky.zenith.value.set(p.zenith);
-  sky.horizon.value.set(p.horizon);
-  sky.keyDir.value.copy(p.keyDir);
-  sky.keyGlow.value.set(p.keyColor).multiplyScalar(sun ? 1 : 0.15);
-  sky.cityDir.value.set(...city.dir).normalize();
-  sky.cityGlow.value.set(p.glow).multiplyScalar(p.cityGlow * city.glow);
-  // (the dome's clouds are wisps under a clear sky and a closed cover under an overcast one)
-  _c.set(p.cloudColor).multiplyScalar(0.75);
-  sky.cloud.value.set(_c.r, _c.g, _c.b, p.clouds * (0.3 + 0.6 * p.overcast));
-  sky.ground.value.set(p.hemiSky).multiplyScalar(p.hemiIntensity);
-  // (the sun or moon on level ground; some of the ground a car mirrors lies in a shadow)
-  sky.ground.value.add(_c.set(p.keyColor).multiplyScalar(p.keyIntensity * Math.max(p.keyDir.y, 0) * 0.7));
+export function showSurroundings(p: Preset) {
+  groundLight(p, sky.ground.value);
   sky.land.value.copy(sky.ground.value).multiplyScalar(LAND * 0.8).add(_c.set(p.fog).multiplyScalar(0.2));
 }
 
@@ -130,7 +110,8 @@ const lengthAxis: N = (uniform(new THREE.Vector3(0, 0, 1)) as N).onObjectUpdate(
  * How a street lamp's highlight in a clear coat is drawn (`SurroundingsNode.lampStreaks`), as uniforms so that a probe
  * can try values on a running game: `along` / `across` the GGX widths (α) along the vehicle's length and across it
  * (at least; the coat's own and the lamp's size come on top), `glow` the share of a second lobe `wide` times as wide,
- * `gain` over the lamp's own light, `cap` where the highlight stops growing (softly: cap · (1 − e^(−x / cap))).
+ * `gain` over the lamp's own light, `cap` where the highlight stops growing (softly: cap · (1 − e^(−x / cap))), for
+ * a lamp within `reach` metres; a lamp further off stops at cap · (reach / d)², as its light falls (12-16).
  * Set by eye on the same frames from the chase camera at night and on a wet car under a lamp (11-18). A streak
  * spreads the lamp's image over far more of the panel than a mirror would, so at a gain of 1 it is a faint line;
  * but where the lobe's middle meets a lamp (a roof's edge at a flat angle, a flat roof at 160 km/h) it is many times
@@ -139,7 +120,7 @@ const lengthAxis: N = (uniform(new THREE.Vector3(0, 0, 1)) as N).onObjectUpdate(
  * the cap at 2 keeps a thin warm line on pillar and roof edge and never more than a mild bloom: a race's picture is
  * realism first.
  */
-export const lampStreak = { along: 0.4, across: 0.02, glow: 0.35, wide: 4, gain: 2, cap: 2 };
+export const lampStreak = { along: 0.4, across: 0.02, glow: 0.35, wide: 4, gain: 2, cap: 2, reach: 25 };
 
 // ---- the lamps near the camera: where each fixture hangs + how much of it counts (it comes in from nothing at the
 // edge of the list), and its colour
@@ -195,11 +176,11 @@ class Shared {
   readonly at: N = uniformArray(nearAt);
   readonly tint: N = uniformArray(nearTint);
   readonly pmrem = new WeakMap<THREE.Texture, N>();
-  readonly streak: { along: N; across: N; glow: N; wide: N; gain: N; cap: N };
+  readonly streak: { along: N; across: N; glow: N; wide: N; gain: N; cap: N; reach: N };
 
   constructor(lamps: LampField) {
     const u = (k: keyof typeof lampStreak): N => (uniform(lampStreak[k]) as N).setGroup(renderGroup).onRenderUpdate(() => lampStreak[k]);
-    this.streak = { along: u('along'), across: u('across'), glow: u('glow'), wide: u('wide'), gain: u('gain'), cap: u('cap') };
+    this.streak = { along: u('along'), across: u('across'), glow: u('glow'), wide: u('wide'), gain: u('gain'), cap: u('cap'), reach: u('reach') };
     const light = new THREE.Color();
     this.lampLight = (uniform(light) as N).setGroup(renderGroup).onRenderUpdate(() => light.copy(lamps.color).multiplyScalar(lamps.intensity));
     this.beam = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => lamps.beam);
@@ -273,10 +254,15 @@ class SurroundingsNode extends TempNode {
    * lobe instead: an anisotropic GGX, `lampStreak.along` wide along the length and as narrow across as the coat and
    * the lamp's size allow (the lamp's face widens it as a sphere light does, by its radius over twice its distance),
    * and a second, wider lobe for the glow round the lamp. A lamp's light reaches the panel by the inverse square; the
-   * coat's Fresnel is put on by three.js, as on any reflection of the surroundings.
+   * coat's Fresnel and weight are put on by three.js, as on any reflection of the surroundings (a paint without a
+   * clear coat, `FINISH` in CarModel.ts, shows none).
+   *
+   * Each lamp's streak stops growing at its own ceiling, `cap` within `reach` and falling with the square of the
+   * distance beyond. (The ceiling was one for the sum of all lamps: a lamp 100 m ahead, seen in a bonnet at a flat
+   * angle, came up against it as a near one did and stood as a sharp line down the bonnet, 12-16.)
    */
   private lampStreaks(rough: N): N {
-    const { along, across, glow, wide, gain, cap } = this.s.streak;
+    const { along, across, glow, wide, gain, cap, reach } = this.s.streak;
     const N: N = clearcoatNormalView;
     const V: N = positionViewDirection;
     const NdotV: N = max(dot(N, V), 0.05).toVar();
@@ -285,6 +271,8 @@ class SurroundingsNode extends TempNode {
     const B: N = cross(N, T).toVar();
     const coat: N = rough.mul(rough);
     const col: N = vec3(0).toVar();
+    // (the brightest single lamp's streak, per channel)
+    const top: N = vec3(0).toVar();
     const lobe = (H: N, at: N, ab: N): N => {
       const ht: N = dot(H, T).div(at), hb: N = dot(H, B).div(ab), hn: N = dot(H, N);
       const q: N = ht.mul(ht).add(hb.mul(hb)).add(hn.mul(hn));
@@ -304,10 +292,19 @@ class SurroundingsNode extends TempNode {
       // (a lamp below the panel's horizon gives nothing)
       const facing: N = smoothstep(0, 0.08, dot(N, L));
       const light: N = this.s.lampLight.mul(this.s.tint.element(k).rgb).mul(lamp.w.div(d2));
-      col.addAssign(light.mul(min(D.mul(facing).div(NdotV.mul(4)), 1e4)));
+      const x: N = light.mul(min(D.mul(facing).div(NdotV.mul(4)), 1e4)).mul(gain);
+      // (up to this lamp's ceiling softly: c · (1 − e^(−x / c)))
+      const c: N = cap.mul(min(reach.mul(reach).div(d2), 1)).max(1e-6);
+      const y: N = exp(x.div(c).negate()).oneMinus().mul(c).toVar();
+      col.addAssign(y);
+      top.assign(max(top, y));
     }
-    // (gained, then up to `cap` softly: cap · (1 − e^(−x / cap)))
-    return exp(col.mul(gain).div(cap).negate()).oneMinus().mul(cap);
+    // Where streaks cross, the brightest stays as it is and the others fill what is left up to `cap`, softly
+    // (head · (1 − e^(−rest / head))): the sum never passes `cap`, one lamp's streak is never changed, and two
+    // near ones that meet show no flat top (a hard `min(sum, cap)` per channel did, and turned an orange and a
+    // white streak's hue where they met, 12-16)
+    const head: N = cap.sub(top).max(1e-6);
+    return top.add(exp(col.sub(top).div(head).negate()).oneMinus().mul(head));
   }
 
   /** what is seen from the pixel in the direction `D` (world), blurred as a surface of roughness `rough` does */
@@ -316,14 +313,8 @@ class SurroundingsNode extends TempNode {
     // the half width of a mirror image's blur, as an angle (GGX: the lobe of the mirror direction is twice the normals')
     const blur: N = rough.mul(rough).mul(2).toVar();
 
-    // ---- the sky, as `Environment.skyMaterial` draws it
-    const h: N = D.y;
-    const col: N = mix(sky.horizon, sky.zenith, pow(clamp(h, 0, 1), 0.42)).toVar();
-    const flat: N = normalize(vec3(D.x, 0, D.z).add(1e-5));
-    col.addAssign(sky.cityGlow.mul(pow(max(dot(flat, sky.cityDir), 0), 2.5)).mul(exp(max(h.add(0.02), 0).mul(-10))));
-    const kd: N = max(dot(D, sky.keyDir), 0).toVar();
-    col.addAssign(sky.keyGlow.mul(pow(kd, 8).mul(0.25).add(pow(kd, 64).mul(0.5))));
-    col.assign(mix(col, sky.cloud.rgb, sky.cloud.a.mul(smoothstep(0, 0.18, h))));
+    // ---- the sky, as the dome draws it (without its disc, stars and the clouds' pattern)
+    const col: N = vec3(skyRadiance(D, false)).toVar();
 
     // ---- the road under the car, and the land beyond it
     const n: N = groundPlane.xyz;

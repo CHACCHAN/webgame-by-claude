@@ -26,9 +26,14 @@ import { Forest, vegetationFrame, type VegetationQuality } from './vegetation';
 import { shadeScene, type ShadeCaster, type ShadeField, type ShadeScene } from './farShade';
 import { cityWeight, COVER_SETS, loadedSpecies, plantCover, plantTrees, townWeight, TREE_SETS, UNDER_SETS, viewLimiter } from './vegetationPlanting';
 import { buildAutobahnScenery } from './autobahnScenery';
+import { GROUND_BACK } from './beamPattern';
+import { receiveVehicleShade, type ShadeBody } from './vehicleShade';
+import type { MovingLamps } from './wetRoad';
+import { retroreflective } from './retroreflect';
+import { LensShapes, lensMaterial } from './structureMaterials';
 import { buildAirbaseScenery } from './airbaseScenery';
 import { buildTougeStructures } from './tougeStructures';
-import { layBridges, layRoadside, layRocksheds, Roadside } from './roadside';
+import { layBridges, layRoadside, layRocksheds, roofSpans, Roadside } from './roadside';
 
 export interface Lamp {
   position: THREE.Vector3;
@@ -56,6 +61,10 @@ export interface SceneryResult {
   shadeScene?: ShadeScene | null;
   /** the baked shade under the moon and under the morning sun (`Game.buildWorld`) */
   shades?: { moon: ShadeField; sun: ShadeField };
+  /** vehicles of the scenery's own near the camera (the autobahn's traffic), for the vehicles' shade (`render/vehicleShade.ts`): kept up to date by `update` */
+  shadeBodies?: readonly ShadeBody[];
+  /** lamps of the scenery's own vehicles (the autobahn's traffic), for their images in the wet road (`render/wetRoad.ts`) */
+  movingLamps?: MovingLamps;
   /** `view`: the camera of the picture, when it is one that looks from `cameraPos` (the forest then draws what it sees) */
   update(time: number, cameraPos: THREE.Vector3, view?: THREE.Camera): void;
 }
@@ -97,7 +106,7 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
   const detail = surfaceDetailOf(quality);
 
   // ------------------------------------------------------------------ road
-  const roadMaterial = detail ? (roadSurface({ markings: 'touge' }, detail) as unknown as THREE.MeshStandardMaterial) : plainRoadMaterial(surfaceImage, surfaceTexture);
+  const roadMaterial = detail ? (roadSurface({ markings: 'touge', roofs: roofSpans(track) }, detail) as unknown as THREE.MeshStandardMaterial) : plainRoadMaterial(surfaceImage, surfaceTexture);
   const road = new THREE.Mesh(buildRoadGeometry(track), roadMaterial);
   road.receiveShadow = true;
   road.name = 'road';
@@ -145,6 +154,11 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
   // (what the two baked light maps gave, 17 and 13)
   roadMaterial.userData.lampBeam = 1;
   terrainMat.userData.lampBeam = 13 / 17;
+  // what their grain returns of a headlamp's skimming light (`render/beamPattern.ts` `beamBackNode`)
+  roadMaterial.userData.beamBack = GROUND_BACK.asphalt;
+  terrainMat.userData.beamBack = GROUND_BACK.verge;
+  // the vehicles' shade under the lamps, in the headlights and from the sky (`render/vehicleShade.ts`; not the plain materials of `low`)
+  if (detail) for (const m of [roadMaterial, terrainMat]) receiveVehicleShade(m);
 
   // ------------------------------------------------------------- signs & touge architectural structures
   buildSigns(track, terrain, sides, group, quality.board, quality.courseId);
@@ -186,6 +200,9 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
   };
 }
 
+/** the plain delineators' lens colours (as `roadside.ts`' lenses: `structureMaterials.ts` `lensMaterial`) */
+const LENS_ORANGE = [1, 0.42, 0.04] as const, LENS_WHITE = [0.9, 0.9, 0.84] as const;
+
 /** the low setting's roadside: ribbons for the rails, kerbs and walls, the rock sheds and bridges as plain slabs */
 function plainRoadside(
   track: Track,
@@ -212,7 +229,7 @@ function plainRoadside(
   const curbGeos: THREE.BufferGeometry[] = [];
   const wallGeos: THREE.BufferGeometry[] = [];
   const posts: THREE.Matrix4[] = [];
-  const reflectors: THREE.Matrix4[] = [];
+  const reflectors: { m: THREE.Matrix4; right: boolean }[] = [];
   const p = new THREE.Vector3();
   const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(1, 1, 1);
   const skipRanges = [...track.zoneRanges('rockshed')];
@@ -238,7 +255,7 @@ function plainRoadside(
           if (k % 20 === 0) {
             track.pointAt(k, lat - sideSign * 0.12, p);
             tmpM.compose(p.clone().setY(p.y + 0.95), tmpQ, tmpS);
-            reflectors.push(tmpM.clone());
+            reflectors.push({ m: tmpM.clone(), right: sideSign > 0 });
           }
         }
       } else {
@@ -271,11 +288,18 @@ function plainRoadside(
   posts.forEach((m, i) => postMesh.setMatrixAt(i, m));
   postMesh.castShadow = quality.shadows;
   group.add(postMesh);
-  const reflMat = new THREE.MeshStandardMaterial({ color: '#ff9a20', emissive: '#ff8a10', emissiveIntensity: 0.4, roughness: 0.3 });
-  nightEmissive.push(reflMat);
-  const reflMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 10).rotateX(Math.PI / 2), reflMat, reflectors.length);
-  reflectors.forEach((m, i) => reflMesh.setMatrixAt(i, m));
-  group.add(reflMesh);
+  // the delineators' lenses on the rail, one on each face: they return the headlights (`retroreflect.ts`), white on
+  // the road's left, orange on its right; drawn at least `LENS_PX` across as the other paths' are (at 10 cm on a
+  // phone's 480 lines a lens is under a pixel from 20 m on, and twinkled)
+  const lenses = new LensShapes();
+  const ahead = new THREE.Vector3();
+  for (const { m, right } of reflectors) {
+    p.setFromMatrixPosition(m);
+    ahead.set(0, 0, 1).transformDirection(m);
+    for (const k of [1, -1]) lenses.disc(p.clone().addScaledVector(ahead, 0.01 * k), ahead.clone().multiplyScalar(k), 0.05, right ? LENS_ORANGE : LENS_WHITE, 10);
+  }
+  const reflMesh = lenses.mesh(lensMaterial(), 'roadside-reflector');
+  if (reflMesh) group.add(reflMesh);
 
   buildRockshed(track, sides, group, concreteMat, lamps, nightEmissive, covers);
   buildBridge(track, terrain, group, concreteMat, steel, lamps);
@@ -299,7 +323,6 @@ function plainRoadMaterial(surfaceImage: (n: SurfaceName) => HTMLImageElement | 
     roughnessMap: asphaltR,
     roughness: asphaltR ? 1 : 0.78,
     metalness: 0.0,
-    envMapIntensity: 0.6,
   });
 }
 
@@ -312,7 +335,6 @@ export function plainTerrainMaterial(surfaceTexture: (n: SurfaceName, srgb: bool
     normalScale: new THREE.Vector2(0.8, 0.8),
     roughness: 0.95,
     metalness: 0,
-    envMapIntensity: 0.3,
   });
 }
 
@@ -752,12 +774,15 @@ function buildSigns(track: Track, terrain: TerrainData, sides: ReturnType<typeof
   nightEmissiveSigns.length = 0;
   vendingSpot.on = false;
   const postMat = new THREE.MeshStandardMaterial({ color: '#9aa0a6', metalness: 0.6, roughness: 0.4 });
+  // The faces are retroreflective sheeting (`retroreflect.ts`): they send a vehicle's headlights back to it, and
+  // nothing glows by itself (the chevrons had a fixed glow by day and night until 12-16, the others nothing).
+  const sheet = <M extends THREE.Material>(m: M) => retroreflective(m, 'sheet');
   const mats = {
-    chevronL: new THREE.MeshStandardMaterial({ map: makeSignTexture('chevronL'), roughness: 0.35, emissive: '#ffffff', emissiveIntensity: 0.06 }),
-    chevronR: new THREE.MeshStandardMaterial({ map: makeSignTexture('chevronR'), roughness: 0.35, emissive: '#ffffff', emissiveIntensity: 0.06 }),
-    bendL: cutout(new THREE.MeshStandardMaterial({ map: makeSignTexture('bendL'), roughness: 0.35, transparent: true, alphaTest: 0.5 })),
-    bendR: cutout(new THREE.MeshStandardMaterial({ map: makeSignTexture('bendR'), roughness: 0.35, transparent: true, alphaTest: 0.5 })),
-    speed: cutout(new THREE.MeshStandardMaterial({ map: makeSignTexture('speed40'), roughness: 0.35, transparent: true, alphaTest: 0.5 })),
+    chevronL: sheet(new THREE.MeshStandardMaterial({ map: makeSignTexture('chevronL'), roughness: 0.35 })),
+    chevronR: sheet(new THREE.MeshStandardMaterial({ map: makeSignTexture('chevronR'), roughness: 0.35 })),
+    bendL: sheet(cutout(new THREE.MeshStandardMaterial({ map: makeSignTexture('bendL'), roughness: 0.35, transparent: true, alphaTest: 0.5 }))),
+    bendR: sheet(cutout(new THREE.MeshStandardMaterial({ map: makeSignTexture('bendR'), roughness: 0.35, transparent: true, alphaTest: 0.5 }))),
+    speed: sheet(cutout(new THREE.MeshStandardMaterial({ map: makeSignTexture('speed40'), roughness: 0.35, transparent: true, alphaTest: 0.5 }))),
     kanban: new THREE.MeshStandardMaterial({ map: makeSignTexture('kanban', board && { ...board, ...(courseId && PASS_BOARD[courseId]), altitude: Math.round(track.pointAt(18).y) }), roughness: 0.5 }),
   };
   const p = new THREE.Vector3();
@@ -870,7 +895,7 @@ function buildSigns(track: Track, terrain: TerrainData, sides: ReturnType<typeof
 
   // curve mirrors (カーブミラー)
   const mirrorPole = new THREE.MeshStandardMaterial({ color: '#e46a1c', roughness: 0.5 });
-  const mirrorGlass = new THREE.MeshStandardMaterial({ color: '#c8d4dc', metalness: 1, roughness: 0.05, envMapIntensity: 1.5 });
+  const mirrorGlass = new THREE.MeshStandardMaterial({ color: '#c8d4dc', metalness: 1, roughness: 0.05 });
   const frameGeo = mergeGeometries([
     new THREE.CylinderGeometry(0.05, 0.05, 2.8, 8).translate(0, 1.4, 0),
     new THREE.TorusGeometry(0.4, 0.05, 8, 24).translate(0, 3.1, 0),
@@ -959,7 +984,6 @@ export function buildTrees(
     side: THREE.DoubleSide,
     roughness: 0.9,
     metalness: 0,
-    envMapIntensity: 0.2,
   });
   const r = rng(2024);
   const CHUNK = 320;
@@ -1217,7 +1241,7 @@ export function buildClutter(
   const r = rng(77);
   const bushGeo = lumpGeometry(11, 0.32, 'bush');
   const rockGeo = lumpGeometry(5, 0.22, 'rock');
-  const bushMat = new THREE.MeshStandardMaterial({ color: '#2c4422', vertexColors: true, roughness: 0.95, envMapIntensity: 0.2 });
+  const bushMat = new THREE.MeshStandardMaterial({ color: '#2c4422', vertexColors: true, roughness: 0.95 });
   const rockAlbedo = surfaceTexture('rock_albedo', true);
   const rockMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -1225,7 +1249,6 @@ export function buildClutter(
     map: rockAlbedo,
     normalMap: surfaceTexture('rock_normal', false),
     roughness: 0.88,
-    envMapIntensity: 0.4,
   });
   const bushes: THREE.Matrix4[] = [], rocks: THREE.Matrix4[] = [];
   const UP = new THREE.Vector3(0, 1, 0), normal = new THREE.Vector3(), tilt = new THREE.Quaternion();
