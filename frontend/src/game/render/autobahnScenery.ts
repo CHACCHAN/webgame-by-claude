@@ -338,7 +338,7 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   const concrete = detail
     ? (concreteMaterial('formed', { doubleSide: true, uvScale: 4 }) as unknown as THREE.MeshStandardMaterial)
     : new THREE.MeshStandardMaterial({ map: makeConcreteTexture(false, null), roughness: 0.9, side: THREE.DoubleSide });
-  const grass = new THREE.MeshStandardMaterial({ color: '#33452a', roughness: 0.97, side: THREE.DoubleSide, envMapIntensity: 0.3 });
+  const grass = new THREE.MeshStandardMaterial({ color: '#33452a', roughness: 0.97, side: THREE.DoubleSide });
 
   // ---------------------------------------------------------------- the interchange's slip road
   interface SlipRow { left: THREE.Vector3; r: THREE.Vector3; w: number; v: number; d: number }
@@ -827,7 +827,6 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
         normalScale: new THREE.Vector2(0.55, 0.55),
         roughness: 0.8,
         metalness: 0,
-        envMapIntensity: 0.6,
       });
   const road = new THREE.Mesh(mergeGeometries(roadGeos), roadMaterial);
   road.receiveShadow = true;
@@ -872,7 +871,6 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
         normalScale: new THREE.Vector2(0.8, 0.8),
         roughness: 0.95,
         metalness: 0,
-        envMapIntensity: 0.3,
       });
   if (!detail) terrainMat.color.setScalar(0.72);
   const nearTiles = tiles(gridGeometry(terrain.near, terrain, true, !!detail), terrain.near.nx, terrain.near.nz, 16, 2, terrainMat, 'terrain-near');
@@ -961,6 +959,7 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
     covers: new Float32Array(covers),
     shadeScene: shadows ? shadeScene(terrain, (trees.userData.casters as ShadeCaster[] | undefined) ?? [], covers) : null,
     shadeBodies: traffic.near,
+    movingLamps: (eye, reach, add) => traffic.lampsNear(eye, reach, add),
     update(time, cameraPos, view) {
       vegetationFrame(time, cameraPos);
       updateTreeLods(trees, cameraPos, view);

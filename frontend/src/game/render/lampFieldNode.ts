@@ -3,6 +3,7 @@ import { If, ambientOcclusion, cameraViewMatrix, clamp, float, floor, getDistanc
 import { BEAM_SHAPE, FIELD_LAMPS, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, LampField } from './lampField';
 import { CELLS_ROW, FIELD_SIZE, TABLE_ROW } from './lightAtlas';
 import { lampShade, takesVehicleShade } from './vehicleShade';
+import { filmImages, isFilm } from './wetRoad';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -54,8 +55,11 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     // glass, `carSurface.ts`) gets no clear-coat highlight from here: a point light's is one burning pixel in a
     // coat that smooth, there in one frame and gone in the next. (The lighting model reads the flag while the
     // light's nodes are made, so it is off just for this light.)
+    // A wet ground's film (`wetRoad.ts`) gets none either: its highlights of every lamp, near and far, and of the
+    // vehicles' lamps are drawn there, after the lamps of the cell.
     const model = context.lightingModel;
-    const coat = userData.lampImage === true && model.clearcoat === true;
+    const film = isFilm(material, model);
+    const coat = (userData.lampImage === true || film) && model.clearcoat === true;
     // the vehicles' shade (`vehicleShade.ts`: a ground with the pool and the sky's shade as its `aoNode`)
     const shaded = pool > 0 && takesVehicleShade(material);
     const ids = cellIds(this.light!, P, this.field);
@@ -84,6 +88,7 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
         }
       });
     });
+    if (film) filmImages(model as never);
   }
 }
 

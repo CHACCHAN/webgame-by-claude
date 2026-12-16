@@ -1,18 +1,20 @@
 import * as THREE from 'three';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { abs, attribute, clamp, exp, float, floor, fract, fwidth, max, min, mix, normalMap, sin, smoothstep, step, texture, time, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { MeshPhysicalNodeMaterial } from 'three/webgpu';
+import { abs, attribute, clamp, dot, exp, float, floor, fract, fwidth, max, min, mix, normalMap, sin, smoothstep, step, texture, time, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { layerTexture } from './surfaceTextures';
 import { hash2, type Float, type Vec2, type Vec3, type Vec4 } from './tslNoise';
 import { wetness } from './weather';
 import { GROUND_BACK, beamBackPerPixel, groundBack, lineBack } from './beamPattern';
+import { waterFilm } from './wetRoad';
 
 /**
  * The road's surface in one material (one draw call): scanned asphalt, and on it what years of traffic and road
  * works leave. Sections laid at different times with tar joints between them, cut-out repair patches, cracks (some
  * sealed with tar), wheel tracks polished by tyres with the oil line between them, grit creeping in from the edge,
  * manhole covers; the lines painted on top, worn where they are old and fresh where they were redone (the old line
- * still showing beside the new). In rain the asphalt darkens and shines, and water stands in the wheel tracks and
- * hollows, with the rings of the drops in it. Nothing here touches the geometry or the grip.
+ * still showing beside the new). In rain the asphalt darkens under a film of water (`wetRoad.ts`: the material's
+ * clear coat), thin over the stones and flat where it stands in the wheel tracks and hollows, with the rings of the
+ * drops in it; the asphalt under it keeps its grain. Nothing here touches the geometry or the grip.
  *
  * Geometry: `uv` (u across, v = metres along) and `road` = (metres from the centreline, + = right; half width of
  * the asphalt up to the barriers), from track/roadGeometry.ts.
@@ -29,9 +31,8 @@ export interface RoadLook {
   brightness?: number;
 }
 
-export function roadMaterial(look: RoadLook, detail: 1 | 2 | 3): MeshStandardNodeMaterial {
-  const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 });
-  mat.envMapIntensity = 0.6;
+export function roadMaterial(look: RoadLook, detail: 1 | 2 | 3): MeshPhysicalNodeMaterial {
+  const mat = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = 'road';
   const road = attribute('road', 'vec2') as unknown as Vec2;
   const lat = road.x as Float, hw = road.y as Float;
@@ -58,6 +59,8 @@ export function roadMaterial(look: RoadLook, detail: 1 | 2 | 3): MeshStandardNod
     const m = look.markings as { atlas: THREE.Texture; scale: [number, number] };
     col = atlasCol = (texture(m.atlas, (uv() as unknown as Vec2).mul(vec2(m.scale[0], m.scale[1]))) as unknown as Vec4).rgb as unknown as Vec3;
   }
+  /** the asphalt as scanned: its lighter grains are the stones */
+  const stones = col;
   let rough = touge ? (clamp((texture(layerTexture('asphalt_rough'), tile) as unknown as Vec4).r, 0.45, 1) as Float) : (float(0.8) as Float);
   col = col.mul(mA.r.mul(0.2).add(0.9)) as unknown as Vec3;
 
@@ -162,40 +165,51 @@ export function roadMaterial(look: RoadLook, detail: 1 | 2 | 3): MeshStandardNod
   if (look.brightness !== undefined && look.brightness !== 1) col = col.mul(look.brightness) as unknown as Vec3;
 
   // ---- rain
-  // water stands in the wheel tracks and in the road's hollows, never on the crown's fresh patches
+  // water stands in the wheel tracks and in the road's hollows, never on the crown's fresh patches; the asphalt
+  // under it darkens (the water fills its pores) and keeps its grain: the shine is the film's (`wetRoad.ts`)
   const hollow = mA.g.mul(0.62).add(mB.r.mul(0.38)).add(polish.mul(0.13)).sub(fresh.mul(0.08)).sub(grit.mul(0.3)) as Float;
   const puddle = smoothstep(0.585, 0.66, hollow).mul(wet).mul(float(1).sub(iron)) as Float;
+  // the stones' tops, where a thin film breaks: the lighter grains of the aggregate (as their share, also from afar)
+  const tops = clamp(dot(stones, vec3(0.2126, 0.7152, 0.0722)).sub(0.04).div(0.12), 0, 1).mul(float(1).sub(paint)) as Float;
   col = col.mul(mix(float(1), mix(float(0.5), float(0.62), paint), wet)) as unknown as Vec3;
-  col = mix(col, col.mul(0.72), puddle) as unknown as Vec3;
-  rough = mix(mix(rough, rough.mul(0.3).add(0.02), wet), float(0.03), puddle) as Float;
+  col = mix(col, col.mul(0.85), puddle) as unknown as Vec3;
 
   mat.colorNode = vec4(col, 1);
   mat.roughnessNode = clamp(rough, 0.03, 1);
 
   // ---- what comes back towards a vehicle's own lamps (`render/beamPattern.ts`): the asphalt's grain, far more from
-  // the painted lines (the beads in the paint), nothing from standing water. (The autobahn's lines are in its atlas:
+  // the painted lines (the beads in the paint), a third of it from standing water. (The autobahn's lines are in its atlas:
   // whatever is as light as paint there.)
   const beads = touge ? paint : (smoothstep(0.2, 0.42, (atlasCol as Vec3).g).mul(float(1).sub(grit)) as Float);
-  beamBackPerPixel(mat, mix(groundBack(GROUND_BACK.asphalt), lineBack, beads).mul(float(1).sub(puddle)));
+  beamBackPerPixel(mat, mix(groundBack(GROUND_BACK.asphalt), lineBack, beads).mul(float(1).sub(puddle.mul(0.7))));
 
-  // ---- the surface's small shape: the aggregate, flattened by paint, tar and water
-  const bump = float(1).sub(max(max(paint.mul(0.6), tar.mul(0.8)), puddle)).mul(mix(float(1), float(0.55), wet)).mul(mix(float(1), float(0.7), fresh)) as Float;
+  // ---- the surface's small shape: the aggregate, flattened by paint and tar (the water's own shape is the film's)
+  const bump = float(1).sub(max(paint.mul(0.6), tar.mul(0.8))).mul(mix(float(1), float(0.7), fresh)) as Float;
   const nt = (texture(layerTexture('asphalt_normal'), tile) as unknown as Vec4).xyz as unknown as Vec3;
-  let xy = nt.xy.mul(2).sub(1).mul(bump) as Vec2;
-  if (detail >= 2) {
-    // rings of the drops in the standing water: a drop per cell of 0.4 m, each on its own clock
-    const g = at.div(0.4) as Vec2;
-    const id = floor(g) as Vec2;
-    const centre = vec2(hash2(id.add(1.7)), hash2(id.add(4.1))).mul(0.5).add(0.25) as Vec2;
-    const off = fract(g).sub(centre) as Vec2;
-    const r = off.length() as Float;
-    const t = fract(time.mul(1.1).add(hash2(id).mul(7))) as Float;
-    const front = r.sub(t.mul(0.5)) as Float;
-    const ring = sin(front.mul(42)).mul(smoothstep(0.1, 0.0, abs(front))).mul(float(1).sub(t)) as Float;
-    xy = xy.add(off.div(r.add(1e-3)).mul(ring).mul(puddle).mul(0.45)) as Vec2;
-  }
+  const grain = nt.xy.mul(2).sub(1).mul(bump) as Vec2;
   // (as a normal map's colour again: the node below unpacks it and turns it into the road's frame)
-  const normal = normalMap(vec3(xy.mul(0.5).add(0.5), nt.z));
-  mat.normalNode = normal;
+  const asNormal = (xy: Vec2) => normalMap(vec3(xy.mul(0.5).add(0.5), nt.z));
+  mat.normalNode = asNormal(grain);
+
+  // ---- the film of water: thin over the stones, following them a little, flat in the puddles, where the drops ring
+  let rings: Vec2 | null = null;
+  if (detail >= 2) {
+    // two layers of drops a cell each (0.3 m and 0.47 m, offset), each on its own clock; a ring grows to 10 cm and
+    // fades, and is gone where a pixel spans more than its waves
+    const ring = (cellSize: number, rate: number, shift: number) => {
+      const g = at.div(cellSize).add(shift) as Vec2;
+      const id = floor(g) as Vec2;
+      const centre = vec2(hash2(id.add(1.7)), hash2(id.add(4.1))).mul(0.6).add(0.2) as Vec2;
+      const off = fract(g).sub(centre).mul(cellSize) as Vec2;
+      const r = off.length() as Float;
+      const t = fract(time.mul(rate).add(hash2(id).mul(7))) as Float;
+      const front = r.sub(t.mul(0.1)) as Float;
+      const wave = sin(front.mul(150)).mul(smoothstep(0.02, 0.0, abs(front))).mul(float(1).sub(t)) as Float;
+      return off.div(r.add(1e-3)).mul(wave) as Vec2;
+    };
+    const fine = smoothstep(0.03, 0.008, fwidth(s)) as Float;
+    rings = ring(0.3, 1.3, 0).add(ring(0.47, 0.9, 0.37)).mul(puddle).mul(fine).mul(0.35) as Vec2;
+  }
+  waterFilm(mat, { puddle, tops, bumps: grain, rings, normal: asNormal });
   return mat;
 }

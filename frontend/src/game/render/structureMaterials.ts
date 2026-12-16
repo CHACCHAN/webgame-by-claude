@@ -38,7 +38,6 @@ export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolea
   // the pool under a street lamp falls on walls, kerbs and decks as on the road (`render/lampField.ts`)
   mat.userData.lampBeam = 1;
   mat.name = `concrete-${kind}`;
-  mat.envMapIntensity = 0.35;
   // (`uvScale`: for geometry whose uv is not in metres, the metres one unit of it stands for)
   const at = (opts.uvScale ? uv().mul(opts.uvScale) : uv()) as unknown as Vec2;
   const wet = wetness as unknown as Float;

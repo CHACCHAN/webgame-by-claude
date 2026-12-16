@@ -28,6 +28,7 @@ import { cityWeight, COVER_SETS, loadedSpecies, plantCover, plantTrees, townWeig
 import { buildAutobahnScenery } from './autobahnScenery';
 import { GROUND_BACK } from './beamPattern';
 import { receiveVehicleShade, type ShadeBody } from './vehicleShade';
+import type { MovingLamps } from './wetRoad';
 import { retroreflective } from './retroreflect';
 import { buildAirbaseScenery } from './airbaseScenery';
 import { buildTougeStructures } from './tougeStructures';
@@ -61,6 +62,8 @@ export interface SceneryResult {
   shades?: { moon: ShadeField; sun: ShadeField };
   /** vehicles of the scenery's own near the camera (the autobahn's traffic), for the vehicles' shade (`render/vehicleShade.ts`): kept up to date by `update` */
   shadeBodies?: readonly ShadeBody[];
+  /** lamps of the scenery's own vehicles (the autobahn's traffic), for their images in the wet road (`render/wetRoad.ts`) */
+  movingLamps?: MovingLamps;
   /** `view`: the camera of the picture, when it is one that looks from `cameraPos` (the forest then draws what it sees) */
   update(time: number, cameraPos: THREE.Vector3, view?: THREE.Camera): void;
 }
@@ -316,7 +319,6 @@ function plainRoadMaterial(surfaceImage: (n: SurfaceName) => HTMLImageElement | 
     roughnessMap: asphaltR,
     roughness: asphaltR ? 1 : 0.78,
     metalness: 0.0,
-    envMapIntensity: 0.6,
   });
 }
 
@@ -329,7 +331,6 @@ export function plainTerrainMaterial(surfaceTexture: (n: SurfaceName, srgb: bool
     normalScale: new THREE.Vector2(0.8, 0.8),
     roughness: 0.95,
     metalness: 0,
-    envMapIntensity: 0.3,
   });
 }
 
@@ -890,7 +891,7 @@ function buildSigns(track: Track, terrain: TerrainData, sides: ReturnType<typeof
 
   // curve mirrors (カーブミラー)
   const mirrorPole = new THREE.MeshStandardMaterial({ color: '#e46a1c', roughness: 0.5 });
-  const mirrorGlass = new THREE.MeshStandardMaterial({ color: '#c8d4dc', metalness: 1, roughness: 0.05, envMapIntensity: 1.5 });
+  const mirrorGlass = new THREE.MeshStandardMaterial({ color: '#c8d4dc', metalness: 1, roughness: 0.05 });
   const frameGeo = mergeGeometries([
     new THREE.CylinderGeometry(0.05, 0.05, 2.8, 8).translate(0, 1.4, 0),
     new THREE.TorusGeometry(0.4, 0.05, 8, 24).translate(0, 3.1, 0),
@@ -979,7 +980,6 @@ export function buildTrees(
     side: THREE.DoubleSide,
     roughness: 0.9,
     metalness: 0,
-    envMapIntensity: 0.2,
   });
   const r = rng(2024);
   const CHUNK = 320;
@@ -1237,7 +1237,7 @@ export function buildClutter(
   const r = rng(77);
   const bushGeo = lumpGeometry(11, 0.32, 'bush');
   const rockGeo = lumpGeometry(5, 0.22, 'rock');
-  const bushMat = new THREE.MeshStandardMaterial({ color: '#2c4422', vertexColors: true, roughness: 0.95, envMapIntensity: 0.2 });
+  const bushMat = new THREE.MeshStandardMaterial({ color: '#2c4422', vertexColors: true, roughness: 0.95 });
   const rockAlbedo = surfaceTexture('rock_albedo', true);
   const rockMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -1245,7 +1245,6 @@ export function buildClutter(
     map: rockAlbedo,
     normalMap: surfaceTexture('rock_normal', false),
     roughness: 0.88,
-    envMapIntensity: 0.4,
   });
   const bushes: THREE.Matrix4[] = [], rocks: THREE.Matrix4[] = [];
   const UP = new THREE.Vector3(0, 1, 0), normal = new THREE.Vector3(), tilt = new THREE.Quaternion();

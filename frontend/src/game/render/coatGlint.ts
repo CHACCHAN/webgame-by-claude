@@ -4,6 +4,7 @@ import { BRDF_GGX, BRDF_Lambert, clearcoatNormalView, clearcoatRoughness, diffus
 import { beamBackNode, beamBackOf, mainBeamNode } from './beamPattern';
 import { retroCap, retroFactor, retroOf, type RetroKind } from './retroreflect';
 import { beamShade, takesVehicleShade } from './vehicleShade';
+import { isFilm } from './wetRoad';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -75,9 +76,24 @@ interface Model {
 
 const uniforms = new WeakMap<object, { size: N; gain: N }>();
 
-/** the light without its highlight in the coat (`plain`: three.js' own set-up, which leaves its direction and colour in `seen`), then ours */
-function softGlint(builder: NodeBuilder, light: { coat: CoatGlint }, plain: () => void, seen: () => Direct | null) {
+/**
+ * the light without its highlight in the coat (`plain`: three.js' own set-up, which leaves its direction and colour in `seen`), then ours.
+ * `film`: on a wet ground's film (`wetRoad.ts`) the highlight as three.js draws it, times what this gives (read after `plain`); without it the light's highlight there is three.js' own.
+ */
+function softGlint(builder: NodeBuilder, light: { coat: CoatGlint }, plain: () => void, seen: () => Direct | null, film?: () => N) {
   const model = (builder.context as unknown as { lightingModel: Model }).lightingModel;
+  if (film && isFilm(builder.material, model)) {
+    model.clearcoat = false;
+    plain();
+    model.clearcoat = true;
+    const direct = seen();
+    if (!direct) return;
+    const { lightDirection, lightColor } = direct;
+    const facing: N = (clearcoatNormalView as N).dot(lightDirection).clamp();
+    const lobe: N = (BRDF_GGX as N)({ lightDirection, f0: vec3(0.04), f90: float(1), roughness: clearcoatRoughness, normalView: clearcoatNormalView });
+    model.clearcoatSpecularDirect.addAssign(lightColor.mul(facing).mul(lobe).mul(film()));
+    return;
+  }
   if (builder.material.userData.lampImage !== true || model.clearcoat !== true) return plain();
   // (the lighting model reads the flag while the light's nodes are made: off for this light only)
   model.clearcoat = false;
@@ -188,7 +204,9 @@ class BeamLightNode extends SpotLightNode {
   override setup(builder: NodeBuilder) {
     this.back = null;
     this.retro = null;
-    softGlint(builder, this.light as unknown as BeamLight, () => super.setup(builder), () => this.seen);
+    // (in a wet road's film a vehicle's lamps are images of their own, `wetRoad.ts`: only the garage's plain cone keeps its highlight there)
+    const light = this.light as unknown as BeamLight;
+    softGlint(builder, light, () => super.setup(builder), () => this.seen, () => float(1).sub(beams.get(light)!.pattern));
     // the grain's return: matt light on top of what the surface's own cosine gave (the gloss lobe is not raised)
     const context = builder.context as unknown as { lightingModel: unknown; reflectedLight: { directDiffuse: N } };
     if (!this.seen || !(context.lightingModel instanceof PhysicalLightingModel)) return undefined as never;

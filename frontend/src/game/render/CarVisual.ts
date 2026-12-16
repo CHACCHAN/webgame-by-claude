@@ -499,6 +499,20 @@ export class CarVisual implements ShadeBody {
     this.rig.materials.taillight.emissiveIntensity = (on ? 9 : this.tailBase) * (this.spec.tailLampGain ?? 1);
   }
 
+  /**
+   * The tail lamps (world), where they shine (back, world, unit) and their colour × level as drawn now: for their
+   * images in a wet road (`wetRoad.ts`). Not a train's (its tail lamps are three cars back, in that car's frame).
+   */
+  tailLamps(add: (position: THREE.Vector3, back: THREE.Vector3, color: THREE.Color) => void) {
+    if (!this.root.visible || this.rig.train) return;
+    const mat = this.rig.materials.taillight;
+    if (!(mat.emissiveIntensity > 0)) return;
+    this.root.updateWorldMatrix(true, false);
+    _tail.copy(mat.emissive).multiplyScalar(mat.emissiveIntensity);
+    _back.set(0, 0, -1).transformDirection(this.root.matrixWorld);
+    for (const a of this.rig.anchors.taillights) add(_p.copy(a).applyMatrix4(this.root.matrixWorld), _back, _tail);
+  }
+
   dispose() {
     this.root.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -544,3 +558,6 @@ function shadeBoxes(root: THREE.Object3D, rig: CarRig, spec: CarSpec, rideHeight
   else out.push(measureBox(root));
   return out.filter((b): b is ShadeBox => !!b);
 }
+
+/** (`CarVisual.tailLamps`) */
+const _back = new THREE.Vector3(), _tail = new THREE.Color();

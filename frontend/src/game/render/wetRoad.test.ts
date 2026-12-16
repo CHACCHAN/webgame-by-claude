@@ -1,0 +1,85 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { FILM_LAMPS, FILM_VEHICLE_LAMPS, WET_ROAD, filmEmitters, filmList, inView, landClear, pickLamps, type FilmView, type LampCarrier } from './wetRoad';
+import type { VolumeSpot } from './volumetricLights';
+
+const flat = () => 0;
+const view = (): FilmView => ({ eye: new THREE.Vector3(0, 1.5, 0), forward: new THREE.Vector3(0, 0, 1), halfWidth: 0.6 });
+const lamp = (x: number, z: number, y = 7) => ({ position: new THREE.Vector3(x, y, z), color: new THREE.Color(1, 0.5, 0.1) });
+
+describe('the lamps seen in a wet road', () => {
+  it('looks for them in the view and its width only', () => {
+    const v = view();
+    expect(inView(v, 0, 100)).toBe(1);
+    expect(inView(v, 0, -100)).toBe(0);
+    expect(inView(v, 100, 0)).toBe(0);
+    // (just past the edge of the picture: faded, not cut)
+    const edge = inView(v, Math.sin(0.75) * 100, Math.cos(0.75) * 100);
+    expect(edge).toBeGreaterThan(0);
+    expect(edge).toBeLessThan(1);
+  });
+
+  it('takes the nearest, and the furthest it takes counts for nothing at the list end', () => {
+    const lamps = Array.from({ length: 40 }, (_, k) => lamp(k % 2 ? 4 : -4, 20 + k * 9));
+    const picked = pickLamps(view(), lamps, WET_ROAD.reach, flat);
+    expect(picked.length).toBe(FILM_LAMPS);
+    for (let k = 1; k < picked.length; k++) expect(picked[k].d).toBeGreaterThanOrEqual(picked[k - 1].d);
+    expect(picked[0].w).toBeCloseTo(1, 5);
+    // the next one out lies just beyond the last: the last one is nearly gone
+    expect(picked[picked.length - 1].w).toBeLessThan(0.2);
+  });
+
+  it('leaves out what the land hides', () => {
+    const ridge = (_x: number, z: number) => (z > 40 && z < 60 ? 30 : 0);
+    expect(landClear(new THREE.Vector3(0, 1.5, 0), new THREE.Vector3(0, 7, 100), flat)).toBe(1);
+    expect(landClear(new THREE.Vector3(0, 1.5, 0), new THREE.Vector3(0, 7, 100), ridge)).toBe(0);
+    const picked = pickLamps(view(), [lamp(0, 100)], WET_ROAD.reach, ridge);
+    expect(picked[0].w).toBe(0);
+  });
+
+  it('shows a tail lamp to a viewer behind the car and a headlamp to one in front, never the other way', () => {
+    const car = (heading: 1 | -1): LampCarrier => ({
+      beamsInto(pool: VolumeSpot[], at: number) {
+        const b = pool[at];
+        b.position.set(0.7, 0.7, 30 + 2 * heading);
+        b.direction.set(0, -0.02, heading).normalize();
+        b.up.set(0, 1, 0);
+        b.color.set(1, 1, 1);
+        b.intensity = 3000;
+        b.dip = 1;
+        return 1;
+      },
+      tailLamps(add) {
+        add(new THREE.Vector3(0.7, 0.9, 30 - 2 * heading), new THREE.Vector3(0, 0, -heading), new THREE.Color(3.4, 0.1, 0.05));
+      },
+    });
+    // driving away from the camera: its tail lamp only
+    filmEmitters(view(), 1, [], 0, flat, [car(1)]);
+    let list = filmList();
+    expect(list.lamps).toBe(0);
+    expect(list.tails).toBe(1);
+    expect(list.heads).toBe(1);
+    // coming towards it: its headlamp only
+    filmEmitters(view(), 1, [], 0, flat, [car(-1)]);
+    list = filmList();
+    expect(list.tails).toBe(0);
+    expect(list.heads).toBe(1);
+    // a dry road: nothing
+    filmEmitters(view(), 0, [lamp(0, 50)], 170, flat, [car(-1)]);
+    expect(filmList().heads).toBe(0);
+  });
+
+  it('keeps to its slots', () => {
+    const many: LampCarrier[] = Array.from({ length: 20 }, (_, k) => ({
+      beamsInto: () => 0,
+      tailLamps(add) {
+        add(new THREE.Vector3(1, 0.9, 10 + k * 5), new THREE.Vector3(0, 0, -1), new THREE.Color(3, 0.1, 0.05));
+        add(new THREE.Vector3(-1, 0.9, 10 + k * 5), new THREE.Vector3(0, 0, -1), new THREE.Color(3, 0.1, 0.05));
+      },
+    }));
+    filmEmitters(view(), 1, Array.from({ length: 30 }, (_, k) => lamp(5, 30 + 10 * k)), 170, flat, many);
+    const list = filmList();
+    expect(list.lamps).toBeLessThanOrEqual(FILM_LAMPS);
+    expect(list.heads - list.lamps).toBeLessThanOrEqual(FILM_VEHICLE_LAMPS);
+  });
+});

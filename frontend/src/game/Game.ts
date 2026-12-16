@@ -36,6 +36,7 @@ import { loadSurfaceTextures } from './render/surfaceTextures';
 import { loadProps } from './render/props';
 import { loadRoadsideModels } from './render/roadsideModels';
 import { wetness } from './render/weather';
+import { WET_ROAD, filmEmitters, filmList } from './render/wetRoad';
 import { findCorners, type Corner, type CornerKind } from './track/corners';
 import { paintFor, RemoteRacers, type Peer } from './net/RemoteRacers';
 import { NetLink, type LocalState } from './net/NetLink';
@@ -75,7 +76,7 @@ interface World {
   physics: PhysicsWorld;
   scenery: SceneryResult;
   env: EnvironmentRig;
-  dry: { road?: { roughness: number; color: THREE.Color; normal: number; env: number }; terrain?: number };
+  dry: { road?: { roughness: number; color: THREE.Color; normal: number }; terrain?: number };
   /** where the vending machine glows, if the course has one */
   vending: THREE.Vector3 | null;
   /** what it holds on the GPU, roughly (MB; counted when it is put aside) */
@@ -273,6 +274,12 @@ export class Game {
   readonly retro = RETRO;
   /** whether the sun's / moon's shadow map is read (`render/keyShadow.ts`; the time of day sets it): live, for a probe */
   readonly keyShadow = keyShadow;
+  /** the water on a wet road and the lamps seen in it (`render/wetRoad.ts`): live, for a probe */
+  readonly wetRoad = WET_ROAD;
+  /** the lamps whose images a wet road shows now (`render/wetRoad.ts`): for a probe */
+  get wetImages() {
+    return filmList();
+  }
   /**
    * How bright the land is by night and in rain: the share of v3.4.1's moon and sky light (`render/Environment.ts`
    * `NIGHT`). Setting it applies it to the time of day that is shown: live, for a probe and for the owner's choice.
@@ -311,7 +318,7 @@ export class Game {
    */
   keepCourses = 3;
   keepBudget = 0;
-  private dryMaterials: { road?: { roughness: number; color: THREE.Color; normal: number; env: number }; terrain?: number } = {};
+  private dryMaterials: { road?: { roughness: number; color: THREE.Color; normal: number }; terrain?: number } = {};
 
   phase: GamePhase = 'loading';
   paused = false;
@@ -825,12 +832,11 @@ export class Game {
     const wet = this.env.preset.rain;
     wetness.value = wet;
     const road = this.scenery.roadMaterial;
-    this.dryMaterials.road ??= { roughness: road.roughness, color: road.color.clone(), normal: road.normalScale.x, env: road.envMapIntensity };
+    this.dryMaterials.road ??= { roughness: road.roughness, color: road.color.clone(), normal: road.normalScale.x };
     const dry = this.dryMaterials.road;
     road.roughness = lerp(dry.roughness, 0.2, wet);
     road.color.copy(dry.color).multiplyScalar(lerp(1, 0.6, wet));
     road.normalScale.setScalar(lerp(dry.normal, 0.08, wet));
-    road.envMapIntensity = lerp(dry.env, 1.8, wet);
     const terrain = this.scenery.terrainMaterial;
     this.dryMaterials.terrain ??= terrain.roughness;
     terrain.roughness = lerp(this.dryMaterials.terrain, 0.62, wet);
@@ -1583,9 +1589,12 @@ export class Game {
     this.scenery.update(this.time, this.camera.position, this.camera);
     this.updateShade();
     this.updateBeams(dt);
+    this.updateFilm();
   }
 
   private shadeList: ShadeBody[] = [];
+  /** the vehicles drawn on the course now (`updateShade`): their shade on the ground, their lamps in a wet road */
+  private drawnVehicles: CarVisual[] = [];
   /**
    * The vehicles whose shade the ground shows (`render/vehicleShade.ts`): the racers, the title's car, the replay's,
    * the online members', the autobahn's traffic. Not a ghost (it is not solid), and nothing in the garage or the
@@ -1593,14 +1602,17 @@ export class Game {
    * vehicle's. After the scenery's update (the traffic's places).
    */
   private updateShade() {
+    const drawn = this.drawnVehicles;
+    drawn.length = 0;
+    if (this.phase !== 'garage') {
+      for (const r of this.racers()) drawn.push(r.visual);
+      if (this.replay) for (const c of this.replay.cars) drawn.push(c.visual);
+      this.remotes?.forEachExhaust((visual) => void drawn.push(visual));
+    }
     const list = this.shadeList;
     list.length = 0;
-    if (this.phase !== 'garage') {
-      for (const r of this.racers()) list.push(r.visual);
-      if (this.replay) for (const c of this.replay.cars) list.push(c.visual);
-      this.remotes?.forEachExhaust((visual) => void list.push(visual));
-      if (this.scenery?.shadeBodies) list.push(...this.scenery.shadeBodies);
-    }
+    list.push(...drawn);
+    if (this.phase !== 'garage' && this.scenery?.shadeBodies) list.push(...this.scenery.shadeBodies);
     shadeBodies(this.camera.position, list);
   }
 
@@ -1654,6 +1666,23 @@ export class Game {
       used += visual.beamsInto(this.beamPool, used);
     }
     for (let k = 0; k < used; k++) spots.push(this.beamPool[k]);
+  }
+
+  private filmView = { eye: new THREE.Vector3(), forward: new THREE.Vector3(), halfWidth: 1 };
+  /**
+   * The lamps whose images a wet road shows (`render/wetRoad.ts`): the street lamps ahead, and the lamps of the
+   * vehicles the shade lists (`drawnVehicles`: the racers, the title's car, the replay's, the online members') and of
+   * the motorway's traffic. Not a ghost's, no vehicle's in the garage or the waiting room. After `updateBeams` (the
+   * lamps' dip).
+   */
+  private updateFilm() {
+    const view = this.filmView, camera = this.camera;
+    view.eye.copy(camera.position);
+    camera.getWorldDirection(view.forward);
+    view.halfWidth = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect);
+    const terrain = this.terrain;
+    const course = this.phase !== 'garage';
+    filmEmitters(view, wetness.value, this.lights.lamps.shown, this.lights.lamps.intensity, (x, z) => terrain.heightAt(x, z), this.drawnVehicles, course ? this.scenery?.movingLamps : undefined);
   }
 
   private racers(): Racer[] {

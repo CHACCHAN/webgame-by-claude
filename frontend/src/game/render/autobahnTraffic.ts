@@ -47,6 +47,7 @@ const HEAD = new THREE.Color(1.0, 0.9, 0.74).multiplyScalar(3.2);
 const XENON = new THREE.Color(0.86, 0.92, 1.0).multiplyScalar(3.4);
 const TAIL = new THREE.Color(1.0, 0.06, 0.03).multiplyScalar(1.7);
 const AMBER = new THREE.Color(1.0, 0.45, 0.08).multiplyScalar(1.2);
+const _lamp = new THREE.Vector3(), _facing = new THREE.Vector3();
 
 function carLights(xenon: boolean): LightDef[] {
   const head = xenon ? XENON : HEAD;
@@ -235,7 +236,7 @@ export class AutobahnTraffic {
     const bodyMat = new THREE.MeshStandardMaterial({ color: '#16181b', roughness: 0.45, metalness: 0.4 });
     const side = THREE.DoubleSide;
     const mats = {
-      paint: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.5, roughness: 0.3, envMapIntensity: 1.2, side }),
+      paint: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.5, roughness: 0.3, side }),
       gloss: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.6, roughness: 0.26, side }),
       matte: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.65, side }),
       lamp: new THREE.MeshBasicMaterial({ vertexColors: true, side }),
@@ -284,6 +285,24 @@ export class AutobahnTraffic {
       v.speed = v.truck ? 22 + r() * 2 : [40, 33, 27][lane] + r() * 7;
     }
     v.s = s;
+  }
+
+  /**
+   * The lamps that shine along the road (heads and tails, not the markers) within `reach` m of `eye`: where, which
+   * way (unit), their colour as drawn and how far faded in. For their images in the wet road (`wetRoad.ts`).
+   */
+  lampsNear(eye: THREE.Vector3, reach: number, add: (head: boolean, position: THREE.Vector3, facing: THREE.Vector3, color: THREE.Color, gain: number) => void) {
+    const r2 = reach * reach;
+    this.lights.forEach((list, n) =>
+      list.forEach((l, k) => {
+        const o = n * LIGHTS + k;
+        const g = this.gain[o];
+        if (!(g > 0) || l.facing === 0 || l.color === AMBER) return;
+        _lamp.fromArray(this.pos, o * 3);
+        if (_lamp.distanceToSquared(eye) > r2) return;
+        add(l.facing > 0, _lamp, _facing.fromArray(this.facing, o * 3).normalize(), l.color, g);
+      }),
+    );
   }
 
   update(time: number, camera: THREE.Vector3) {
