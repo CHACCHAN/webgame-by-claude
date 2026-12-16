@@ -36,7 +36,7 @@ const OUT = path.join(process.env.OUT, COURSE);
     g.countdownT = 0.01;
     g.chase.mode = 'chase';
   }, [CAR]);
-  await page.waitForFunction(() => window.__game.phase === 'racing', null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__game.phase === 'racing', null, { timeout: 180000 });
   await page.evaluate(() => {
     const g = window.__game;
     const step = Object.getPrototypeOf(g).update.bind(g);

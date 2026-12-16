@@ -108,7 +108,7 @@ const TANKS = ['type10', 'type16', 'leopard2a5', 'm1a2', 't14'];
       },
       [TANK, time],
     );
-    await page.waitForFunction(() => window.__game.phase === 'racing', null, { timeout: process.env.SOFT ? 400000 : 60000 });
+    await page.waitForFunction(() => window.__game.phase === 'racing', null, { timeout: process.env.SOFT ? 400000 : 180000 });
   };
   /**
    * Lays the sight on the rival through the touch path until the gun is on it (true) or `ms` are over. `fire`: the

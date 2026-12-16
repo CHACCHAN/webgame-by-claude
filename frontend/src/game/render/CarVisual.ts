@@ -138,7 +138,8 @@ export class CarVisual implements ShadeBody {
   private engines: { spool: number; afterburner: number } | null = null;
   /**
    * What the vehicle's shade on the ground is worked out from (`render/vehicleShade.ts`), measured on the model the
-   * first time the shade lists the vehicle (never in the garage: a car's vertices are read once, ~1 ms).
+   * first time the shade lists the vehicle (never in the garage: a car's vertices are read once per model, ~1 ms,
+   * by `Game.prepareRace`'s copy before a race).
    */
   get shade(): readonly ShadeBox[] {
     if (this.shadeBoxes) return this.shadeBoxes;
@@ -431,6 +432,31 @@ export class CarVisual implements ShadeBody {
     this.applyBeams(lit);
   }
 
+  /**
+   * For a compile ahead of a race (`Game.prepareRace`, on a copy given the race's `setHeadlights`): stand-ins for
+   * the parts a race shows later in another shader than the copy shows them now. A pop-up lamp's lens is dark while
+   * its pods rise and lit once they are up, and three.js keys a shader by whether a number is 0
+   * (`emissiveIntensity`): without the lit one, a race frame at night built it (the FD rival). The stand-ins share
+   * the copy's geometry; their materials are the caller's to free once the compile has settled.
+   */
+  laterStates(): THREE.Mesh[] {
+    const lens = this.podLens;
+    if (!lens || this.podTarget < 1 || lens.emissiveIntensity > 0) return [];
+    let part: THREE.Mesh | null = null;
+    for (const h of this.pods) h.traverse((o) => {
+      if (!part && (o as THREE.Mesh).isMesh && (o as THREE.Mesh).material === lens) part = o as THREE.Mesh;
+    });
+    const from = part as THREE.Mesh | null;
+    if (!from) return [];
+    const lit = lens.clone();
+    lit.emissiveIntensity = 1;
+    const standIn = new THREE.Mesh(from.geometry, lit);
+    standIn.castShadow = from.castShadow;
+    standIn.receiveShadow = from.receiveShadow;
+    standIn.userData = { ...from.userData };
+    return [standIn];
+  }
+
   /** Re-place the parts that follow the pose (a train's cars) after moving the root by hand (garage). */
   refresh() {
     this.rig.train?.update(this.rig.root);
@@ -597,14 +623,15 @@ function shadeBoxes(root: THREE.Object3D, rig: CarRig, spec: CarSpec, rideHeight
     out.push(measureBox(root, root, { skip: (o) => o === turret, top: -rideHeight + d.ringY }));
     out.push(measureBox(turret, turret, { skip: (o) => o.name === 'gun', top: d.turret[2] + 0.25 }));
   } else if (kindOf(spec) === 'car') {
-    // (a car's every vertex is read: once per model and ride height, not for every car shown, ~150 000 for the R34)
-    const key = `${spec.id}|${rig.fromModel ? 'model' : 'plain'}|${rideHeight}`;
+    // (a car's every vertex is read: once per model, not for every car shown, ~150 000 for the R34; kept as at ride
+    // height 0 and lowered by the visual's own: the race's copies in `prepareRace` measure for the race's cars)
+    const key = `${spec.id}|${rig.fromModel ? 'model' : 'plain'}`;
     let boxes = CAR_BOXES.get(key);
     if (!boxes) {
-      boxes = (measureCar(root) ?? [measureBox(root)]).filter((b): b is ShadeBox => !!b).map(({ center, half }) => ({ center, half }));
+      boxes = (measureCar(root) ?? [measureBox(root)]).filter((b): b is ShadeBox => !!b).map(({ center, half }) => ({ center: center.clone().setY(center.y + rideHeight), half }));
       if (boxes.length) CAR_BOXES.set(key, boxes);
     }
-    for (const { center, half } of boxes) out.push({ node: root, center: center.clone(), half: half.clone() });
+    for (const { center, half } of boxes) out.push({ node: root, center: center.clone().setY(center.y - rideHeight), half: half.clone() });
   } else if (spec.creature) {
     // the body, from the head (its eyes are the lamps) back to the wing tips, as high as `size`: not the legs
     // spread round it and the feelers ahead (a box round all of it, 5.4 × 6.8 m, threw a slab three times the body's
@@ -619,7 +646,7 @@ function shadeBoxes(root: THREE.Object3D, rig: CarRig, spec: CarSpec, rideHeight
   return out.filter((b): b is ShadeBox => !!b);
 }
 
-/** the cars' boxes as measured, in their roots' frames, by model and ride height (`shadeBoxes`) */
+/** the cars' boxes as measured, by model, in their roots' frames at ride height 0 (`shadeBoxes`) */
 const CAR_BOXES = new Map<string, { center: THREE.Vector3; half: THREE.Vector3 }[]>();
 
 /** (`CarVisual.tailImages`) */
