@@ -110,7 +110,8 @@ const lengthAxis: N = (uniform(new THREE.Vector3(0, 0, 1)) as N).onObjectUpdate(
  * How a street lamp's highlight in a clear coat is drawn (`SurroundingsNode.lampStreaks`), as uniforms so that a probe
  * can try values on a running game: `along` / `across` the GGX widths (α) along the vehicle's length and across it
  * (at least; the coat's own and the lamp's size come on top), `glow` the share of a second lobe `wide` times as wide,
- * `gain` over the lamp's own light, `cap` where the highlight stops growing (softly: cap · (1 − e^(−x / cap))).
+ * `gain` over the lamp's own light, `cap` where the highlight stops growing (softly: cap · (1 − e^(−x / cap))), for
+ * a lamp within `reach` metres; a lamp further off stops at cap · (reach / d)², as its light falls (12-16).
  * Set by eye on the same frames from the chase camera at night and on a wet car under a lamp (11-18). A streak
  * spreads the lamp's image over far more of the panel than a mirror would, so at a gain of 1 it is a faint line;
  * but where the lobe's middle meets a lamp (a roof's edge at a flat angle, a flat roof at 160 km/h) it is many times
@@ -119,7 +120,7 @@ const lengthAxis: N = (uniform(new THREE.Vector3(0, 0, 1)) as N).onObjectUpdate(
  * the cap at 2 keeps a thin warm line on pillar and roof edge and never more than a mild bloom: a race's picture is
  * realism first.
  */
-export const lampStreak = { along: 0.4, across: 0.02, glow: 0.35, wide: 4, gain: 2, cap: 2 };
+export const lampStreak = { along: 0.4, across: 0.02, glow: 0.35, wide: 4, gain: 2, cap: 2, reach: 25 };
 
 // ---- the lamps near the camera: where each fixture hangs + how much of it counts (it comes in from nothing at the
 // edge of the list), and its colour
@@ -175,11 +176,11 @@ class Shared {
   readonly at: N = uniformArray(nearAt);
   readonly tint: N = uniformArray(nearTint);
   readonly pmrem = new WeakMap<THREE.Texture, N>();
-  readonly streak: { along: N; across: N; glow: N; wide: N; gain: N; cap: N };
+  readonly streak: { along: N; across: N; glow: N; wide: N; gain: N; cap: N; reach: N };
 
   constructor(lamps: LampField) {
     const u = (k: keyof typeof lampStreak): N => (uniform(lampStreak[k]) as N).setGroup(renderGroup).onRenderUpdate(() => lampStreak[k]);
-    this.streak = { along: u('along'), across: u('across'), glow: u('glow'), wide: u('wide'), gain: u('gain'), cap: u('cap') };
+    this.streak = { along: u('along'), across: u('across'), glow: u('glow'), wide: u('wide'), gain: u('gain'), cap: u('cap'), reach: u('reach') };
     const light = new THREE.Color();
     this.lampLight = (uniform(light) as N).setGroup(renderGroup).onRenderUpdate(() => light.copy(lamps.color).multiplyScalar(lamps.intensity));
     this.beam = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => lamps.beam);
@@ -253,10 +254,15 @@ class SurroundingsNode extends TempNode {
    * lobe instead: an anisotropic GGX, `lampStreak.along` wide along the length and as narrow across as the coat and
    * the lamp's size allow (the lamp's face widens it as a sphere light does, by its radius over twice its distance),
    * and a second, wider lobe for the glow round the lamp. A lamp's light reaches the panel by the inverse square; the
-   * coat's Fresnel is put on by three.js, as on any reflection of the surroundings.
+   * coat's Fresnel and weight are put on by three.js, as on any reflection of the surroundings (a paint without a
+   * clear coat, `FINISH` in CarModel.ts, shows none).
+   *
+   * Each lamp's streak stops growing at its own ceiling, `cap` within `reach` and falling with the square of the
+   * distance beyond. (The ceiling was one for the sum of all lamps: a lamp 100 m ahead, seen in a bonnet at a flat
+   * angle, came up against it as a near one did and stood as a sharp line down the bonnet, 12-16.)
    */
   private lampStreaks(rough: N): N {
-    const { along, across, glow, wide, gain, cap } = this.s.streak;
+    const { along, across, glow, wide, gain, cap, reach } = this.s.streak;
     const N: N = clearcoatNormalView;
     const V: N = positionViewDirection;
     const NdotV: N = max(dot(N, V), 0.05).toVar();
@@ -265,6 +271,8 @@ class SurroundingsNode extends TempNode {
     const B: N = cross(N, T).toVar();
     const coat: N = rough.mul(rough);
     const col: N = vec3(0).toVar();
+    // (the brightest single lamp's streak, per channel)
+    const top: N = vec3(0).toVar();
     const lobe = (H: N, at: N, ab: N): N => {
       const ht: N = dot(H, T).div(at), hb: N = dot(H, B).div(ab), hn: N = dot(H, N);
       const q: N = ht.mul(ht).add(hb.mul(hb)).add(hn.mul(hn));
@@ -284,10 +292,19 @@ class SurroundingsNode extends TempNode {
       // (a lamp below the panel's horizon gives nothing)
       const facing: N = smoothstep(0, 0.08, dot(N, L));
       const light: N = this.s.lampLight.mul(this.s.tint.element(k).rgb).mul(lamp.w.div(d2));
-      col.addAssign(light.mul(min(D.mul(facing).div(NdotV.mul(4)), 1e4)));
+      const x: N = light.mul(min(D.mul(facing).div(NdotV.mul(4)), 1e4)).mul(gain);
+      // (up to this lamp's ceiling softly: c · (1 − e^(−x / c)))
+      const c: N = cap.mul(min(reach.mul(reach).div(d2), 1)).max(1e-6);
+      const y: N = exp(x.div(c).negate()).oneMinus().mul(c).toVar();
+      col.addAssign(y);
+      top.assign(max(top, y));
     }
-    // (gained, then up to `cap` softly: cap · (1 − e^(−x / cap)))
-    return exp(col.mul(gain).div(cap).negate()).oneMinus().mul(cap);
+    // Where streaks cross, the brightest stays as it is and the others fill what is left up to `cap`, softly
+    // (head · (1 − e^(−rest / head))): the sum never passes `cap`, one lamp's streak is never changed, and two
+    // near ones that meet show no flat top (a hard `min(sum, cap)` per channel did, and turned an orange and a
+    // white streak's hue where they met, 12-16)
+    const head: N = cap.sub(top).max(1e-6);
+    return top.add(exp(col.sub(top).div(head).negate()).oneMinus().mul(head));
   }
 
   /** what is seen from the pixel in the direction `D` (world), blurred as a surface of roughness `rough` does */

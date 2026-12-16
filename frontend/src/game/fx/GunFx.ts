@@ -128,6 +128,7 @@ export class GunFx {
     pool.fresh[i] = 1;
     pool.sprites.size[i] = from;
     pool.sprites.alpha[i] = alpha;
+    pool.sprites.mark(i);
   }
 
   /**
@@ -141,7 +142,10 @@ export class GunFx {
     for (let i = 0; i < MAX_TRACERS; i++) {
       const s = shells[i];
       if (!s) {
-        tr.alpha[i] = 0;
+        if (tr.alpha[i] !== 0) {
+          tr.alpha[i] = 0;
+          tr.mark(i);
+        }
         continue;
       }
       _p.lerpVectors(s.prev, s.p, alpha);
@@ -151,8 +155,8 @@ export class GunFx {
       // (the tracer lights a moment after the muzzle)
       tr.alpha[i] = s.flown > 12 ? 1 : 0;
       tr.size[i] = Math.max(0.5, _p.distanceTo(eye) * 0.006);
+      tr.mark(i);
     }
-    tr.commit();
   }
 
   private step(pool: Pool, dt: number, dragK: number, rise: number, fade: number) {
@@ -160,7 +164,11 @@ export class GunFx {
     const { pos, size, alpha } = pool.sprites;
     for (let i = 0; i < pool.life.length; i++) {
       if (pool.life[i] <= 0) {
-        alpha[i] = 0;
+        // (only what changed goes up: a puff that has just gone out)
+        if (alpha[i] !== 0) {
+          alpha[i] = 0;
+          pool.sprites.mark(i);
+        }
         continue;
       }
       if (pool.fresh[i]) pool.fresh[i] = 0;
@@ -176,8 +184,8 @@ export class GunFx {
       // quick to swell, slow to finish
       size[i] = pool.from[i] + (pool.to[i] - pool.from[i]) * (1 - (1 - t) * (1 - t));
       alpha[i] = pool.base[i] * Math.pow(1 - t, fade);
+      pool.sprites.mark(i);
     }
-    pool.sprites.commit();
   }
 
   clear() {

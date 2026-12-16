@@ -366,7 +366,8 @@ const _inv = new THREE.Matrix4(), _part = new THREE.Box3(), _pm = new THREE.Matr
  * depth: the headlamps' beam cones, 22 m long, a lamp's halo), whatever is hidden.
  */
 function shadeless(o: THREE.Object3D) {
-  if (!o.visible) return true;
+  // (a shadow hull, `shadowHull.ts`, repeats the parts it stands for: they count once)
+  if (!o.visible || o.userData.shadowHull) return true;
   const material = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
   const first = Array.isArray(material) ? material[0] : material;
   return !!first && first.transparent && !first.depthWrite;

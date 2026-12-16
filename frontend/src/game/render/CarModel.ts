@@ -6,6 +6,9 @@ import { buildJet, type JetRig } from './JetModel';
 import * as THREE from 'three';
 import type { CarId, CarSpec, RoadCarId } from '../vehicle/carSpecs';
 import { glassMaterial, onCarsGround, paintMaterial } from './carSurface';
+import type { Finish } from '../vehicle/kinds';
+import { paintFinishOf } from '../vehicle/paints';
+import { CAR_MOVED, type HullSource } from './shadowHull';
 
 /**
  * Procedural car bodies. Each car is lofted from cross sections along its
@@ -123,38 +126,84 @@ export interface CarMaterials {
 /** how much of the cabin a car's glass hides, head-on, unless its spec says otherwise (`CarSpec.glassOpacity`) */
 export const GLASS_OPACITY = 0.62;
 
-/** the paint: metallic flake under a clear coat */
-const PAINT = { metalness: 0.45, roughness: 0.32, clearcoat: 1 };
+/** what a paint's finish sets on the paint material (all values non-zero: a number enters a shader's key as zero or not) */
+interface Recipe {
+  metalness: number;
+  roughness: number;
+  /** the clear coat's weight and roughness (three.js floors the roughness at 0.0525) */
+  clearcoat: number;
+  clearcoatRoughness: number;
+  /** the colour coat's own reflection, under the clear (F0 = ((ior − 1) / (ior + 1))² × intensity × `specularColor`) */
+  ior: number;
+  specularIntensity: number;
+}
+
+/** a clear coat that is not there: 0 would build the paint's shaders again (another key) at a change of swatch */
+export const NO_COAT = 1e-3;
 
 /**
- * Colour the body and give it its finish: paint under a clear coat, or for a bare-metal body's own swatch
- * (`CarSpec.bareMetal`) the metal itself, fully metallic and without a coat.
+ * The finishes (`Finish`, kinds.ts; which a swatch has: `paintFinishOf`). They are data, never a shader: every
+ * paint, wrap and bare metal is one paint shader with these as the material's numbers (counted: no shader built when
+ * a vehicle of another finish comes in). What tells them apart:
+ *  - solid: the colour is a pigment that scatters (metalness ~0); the colour coat's own gloss is weak and broad
+ *    (pigment in resin, under a clear of nearly the same index); the clear coat is the mirror.
+ *  - metallic: most of the colour comes back from the flakes, as a metal's does (metalness 0.75: the colour is the
+ *    reflection's), spread by their tilt (roughness 0.4): bright where the light or sky stands in the mirror
+ *    direction, dark side on, where the clear coat takes over.
+ *  - pearl: a pigment with mica platelets whose reflection has a colour of its own (`specularColor` = the sheen,
+ *    a strong F0 through `ior` 2.2: F0 ≈ 0.14 × sheen) over the pigment's scatter.
+ *  - satin and matte: no clear coat (a weight of `NO_COAT`), so neither the coat's lamp streaks nor the sun's or
+ *    headlights' coat highlight (`coatGlint.ts`), only the colour coat's own broad sheen.
+ * A clear coat's mirror image is the same over all three coated finishes (`carSurface.ts`).
+ */
+export const FINISH: Record<Finish, Recipe> = {
+  solid: { metalness: 0.02, roughness: 0.5, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 0.5 },
+  metallic: { metalness: 0.75, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 1 },
+  pearl: { metalness: 0.1, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.03, ior: 2.2, specularIntensity: 1 },
+  satin: { metalness: 0.02, roughness: 0.45, clearcoat: NO_COAT, clearcoatRoughness: 0.4, ior: 1.5, specularIntensity: 1 },
+  matte: { metalness: 0.02, roughness: 0.8, clearcoat: NO_COAT, clearcoatRoughness: 0.6, ior: 1.5, specularIntensity: 0.7 },
+};
+
+const WHITE = new THREE.Color(1, 1, 1);
+
+function applyRecipe(mat: THREE.MeshPhysicalMaterial, r: Recipe, sheen: THREE.Color | string = WHITE) {
+  mat.metalness = r.metalness;
+  mat.roughness = r.roughness;
+  mat.clearcoat = r.clearcoat;
+  mat.clearcoatRoughness = r.clearcoatRoughness;
+  mat.ior = r.ior;
+  mat.specularIntensity = r.specularIntensity;
+  mat.specularColor.set(sheen);
+}
+
+/**
+ * Colour the body and give it its finish (`paintFinishOf`: the swatch's own, else the vehicle kind's), or for a
+ * bare-metal body's own swatch (`CarSpec.bareMetal`) the metal itself: fully metallic, without a coat unless the
+ * spec gives one.
  */
 export function paintFinish(mat: THREE.MeshPhysicalMaterial, spec: CarSpec, color: string) {
   mat.color.set(color);
   const bare = spec.bareMetal?.colors.includes(color.toLowerCase()) ? spec.bareMetal : null;
-  mat.metalness = bare ? 1 : PAINT.metalness;
-  mat.roughness = bare ? bare.roughness : PAINT.roughness;
-  mat.clearcoat = bare ? (bare.clearcoat ?? 0) : PAINT.clearcoat;
+  if (bare) {
+    applyRecipe(mat, { metalness: 1, roughness: bare.roughness, clearcoat: bare.clearcoat || NO_COAT, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 1 });
+    return;
+  }
+  const f = paintFinishOf(spec, color);
+  applyRecipe(mat, FINISH[f.finish], f.pearl);
 }
 
 export function createCarMaterials(spec: CarSpec, bodyColor = spec.colors.body): CarMaterials {
   const mats: CarMaterials = {
     // paint, the two-tone's second colour and the glass mirror the car's surroundings (render/carSurface.ts)
-    paint: paintMaterial({
-      color: bodyColor,
-      ...PAINT,
-      clearcoatRoughness: 0.035,
-      envMapIntensity: 1.25,
-    }),
-    accent: paintMaterial({ color: spec.colors.accent, metalness: 0.3, roughness: 0.45, clearcoat: 0.6, clearcoatRoughness: 0.08 }),
+    paint: paintMaterial({ color: bodyColor }),
+    // (the two-tone's lower colour: a solid, `paintFinish` below)
+    accent: paintMaterial({ color: spec.colors.accent }),
     glass: glassMaterial({
       color: '#0b1016',
       metalness: 0.1,
       roughness: 0.04,
       clearcoat: 1,
       clearcoatRoughness: 0.02,
-      envMapIntensity: 1.6,
       // (head-on the cabin shows through as in a photograph of the car; towards a flat angle the pane mirrors more
       // and lets less through, `glassMaterial`)
       opacity: spec.glassOpacity ?? GLASS_OPACITY,
@@ -168,6 +217,7 @@ export function createCarMaterials(spec: CarSpec, bodyColor = spec.colors.body):
     brake: new THREE.MeshStandardMaterial({ color: '#c41d14', roughness: 0.4, metalness: 0.3 }),
   };
   paintFinish(mats.paint, spec, bodyColor);
+  applyRecipe(mats.accent as THREE.MeshPhysicalMaterial, FINISH.solid);
   // material names are the contract for GLB models (see docs/ASSETS.md)
   for (const [k, m] of Object.entries(mats)) m.name = k;
   return mats;
@@ -213,7 +263,7 @@ export function rigFromTemplate(template: THREE.Object3D, spec: CarSpec, opts: {
     target.position.set(0, 0.3, 30);
     root.add(target);
   }
-  return { root, body, wheels, materials: fresh, headlightTargets: [target], anchors, fromModel: true, popUps: modelPopUps(root) };
+  return { root, body, wheels, materials: fresh, headlightTargets: [target], anchors, fromModel: true, popUps: modelPopUps(root), hullSources: [{ template, clone: root, moved: CAR_MOVED }] };
 }
 
 /**
@@ -492,6 +542,8 @@ export interface CarRig {
   tank?: TankRig;
   /** a fighter: nose wheel, engines, gear retraction (render/JetModel.ts) */
   jet?: JetRig;
+  /** the loaded models this rig is a clone of, whose shadows `CarVisual` gives to merged hulls (render/shadowHull.ts) */
+  hullSources?: HullSource[];
 }
 
 export function buildCar(spec: CarSpec, opts: { bodyColor?: string; procedural?: boolean } = {}): CarRig {

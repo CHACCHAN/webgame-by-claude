@@ -121,6 +121,7 @@ export class ExhaustFX {
     pool.alpha[i] = alpha;
     pool.base[i] = alpha;
     pool.fresh[i] = 1;
+    pool.sprites.mark(i);
   }
 
   update(dt: number) {
@@ -132,7 +133,11 @@ export class ExhaustFX {
     const drag = Math.exp(-dt * dragK);
     for (let i = 0; i < pool.life.length; i++) {
       if (pool.life[i] <= 0) {
-        pool.alpha[i] = 0;
+        // (only what changed goes up: a puff that has just gone out)
+        if (pool.alpha[i] !== 0) {
+          pool.alpha[i] = 0;
+          pool.sprites.mark(i);
+        }
         continue;
       }
       if (pool.fresh[i]) pool.fresh[i] = 0;
@@ -146,8 +151,8 @@ export class ExhaustFX {
       const [size, alpha] = shape(t, pool.base[i]);
       pool.size[i] = size;
       pool.alpha[i] = alpha;
+      pool.sprites.mark(i);
     }
-    pool.sprites.commit();
   }
 
   clear() {

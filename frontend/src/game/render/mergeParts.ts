@@ -28,8 +28,12 @@ export function baked(src: THREE.BufferGeometry, matrix: THREE.Matrix4) {
  * Fewer draw calls for a loaded model: the meshes of one rigid part (everything under the same moving node) that
  * share a material and a vertex layout become one mesh. A car arrives as ~50 meshes and every one is a draw call in
  * the picture and in each shadow map. Call once on the template, before it is cloned. Returns the meshes before and after.
+ * `seeThrough: false` leaves the see-through parts (and the `glass`, which the rig makes see-through) as they come:
+ * three.js sorts see-through meshes back to front, and in one mesh two panes that overlap are drawn in the model's
+ * order instead (a bike's screen over its instruments changed, 12-16; the cars have been merged with their glass
+ * from the start).
  */
-export function mergeRigidParts(scene: THREE.Object3D) {
+export function mergeRigidParts(scene: THREE.Object3D, opts: { seeThrough?: boolean } = {}) {
   scene.updateMatrixWorld(true);
   const groups = new Map<string, { pivot: THREE.Object3D; material: THREE.Material; meshes: THREE.Mesh[] }>();
   let before = 0;
@@ -39,6 +43,7 @@ export function mergeRigidParts(scene: THREE.Object3D) {
     before++;
     if ((m as unknown as THREE.SkinnedMesh).isSkinnedMesh || Array.isArray(m.material) || m.children.length || KEEP.test(m.name) || PIVOT.test(m.name)) return;
     if (Object.keys(m.geometry.morphAttributes).length || m.geometry.groups.length > 1) return;
+    if (opts.seeThrough === false && (m.material.transparent || m.material.name === 'glass')) return;
     let pivot: THREE.Object3D = m.parent ?? scene;
     while (pivot !== scene && pivot.parent && !PIVOT.test(pivot.name)) pivot = pivot.parent;
     const key = `${pivot.id}|${m.material.uuid}|${Object.keys(m.geometry.attributes).sort().join(',')}`;

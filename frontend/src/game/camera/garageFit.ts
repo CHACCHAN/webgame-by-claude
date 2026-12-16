@@ -91,7 +91,8 @@ export function vehicleHull(scope: THREE.Object3D, budget = 700): Float32Array {
   let total = 0;
   scope.traverseVisible((o) => {
     const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh || !mesh.geometry?.attributes.position) return;
+    // (a shadow hull is the parts again, for the shadow maps: `render/shadowHull.ts`)
+    if (!mesh.isMesh || !mesh.geometry?.attributes.position || mesh.userData.shadowHull) return;
     const mat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.Material | undefined;
     if (mat && mat.transparent && !mat.depthWrite) return;
     meshes.push(mesh);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DRAW_ORDER, FOREST } from './drawOrder';
 import type { FarShade } from './farShade';
 import { bakedShade } from './keyShadow';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -27,9 +28,10 @@ import { clearing } from './instancing';
  *
  * What the forest costs is the pixels, not the triangles (measured on the RX 5700 XT: hiding the 2.4 million
  * triangles of the nearest level changed nothing, the trees behind them were shaded instead): cards over cards,
- * each pixel lit by every light of the scene. So the vegetation is drawn before everything else and from the
- * viewer outwards (`renderOrder` by level, the plants of a level nearest first, the impostors by their distance
- * from the road, where the viewer is), which lets the depth test throw the hidden layers away unshaded; the far
+ * each pixel lit by every light of the scene. So the vegetation is drawn before everything else (but the
+ * vehicles; the lit passes after the road and the land: `drawOrder.ts`) and from the viewer outwards (`renderOrder`
+ * by level, the plants of a level nearest first, the impostors by their distance from the road, where the viewer
+ * is), which lets the depth test throw the hidden layers away unshaded; the far
  * levels take no shadows, the impostors only the sun / moon and the sky; and only the plants that stand near the
  * road throw shadows (`Planted.casts`), the trees as a closed hull of their crown with holes from a noise (no
  * texture, one layer): a shadow map full of cutout cards cost 10 ms.
@@ -928,10 +930,11 @@ function tall(geo: THREE.BufferGeometry) {
   return Math.max(0.01, geo.boundingBox!.max.y);
 }
 /**
- * The nearest level's place in the drawing order: before everything else in the scene (see the file's header). (The
- * sky is drawn after every opaque thing, behind what the depth already holds: `Environment.skyMaterial`.)
+ * The nearest level's place in the drawing order: its first passes before everything else in the scene (see the
+ * file's header) but the vehicles; the lit passes after the road and the land (`drawOrder.ts`). (The sky is drawn
+ * after every opaque thing, behind what the depth already holds: `Environment.skyMaterial`.)
  */
-const FIRST = -8;
+const FIRST = FOREST;
 /** most instances a mesh of each level holds (lod0, lod1, lod2, shadow) */
 const CAPACITY = [400, 1600, 6000, 3000];
 /** how far the viewer moves before a level's instances are picked again (lod0, lod1, lod2, shadow) */
@@ -1096,7 +1099,8 @@ export class Forest {
         pre.frustumCulled = false;
         pre.userData.kin = this.kins[si];
         pre.name = `${sp.model.id}-impostors-first`;
-        pre.renderOrder = FIRST + 2.9;
+        // (before the road and the land it stands in front of; lit after the nearer levels: `drawOrder.ts`)
+        pre.renderOrder = DRAW_ORDER.impostorsFirst;
         this.group.add(pre, mesh);
         this.impostorMeshes.push({ mesh, count: n });
       });
