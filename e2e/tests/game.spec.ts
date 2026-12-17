@@ -304,7 +304,7 @@ test('car select: tabs by kind, pictures, sorting, favourites, grid keys', async
   await expect(page.locator('.car-name')).toHaveText('SPRINTER TRUENO AE86');
   await expect(page.locator('.vp-tile[data-id="e5"]')).toHaveCount(0);
   await page.locator('.vp-tab[data-tab="train"]').click();
-  await expect(page.locator('.vp-tile').first()).toHaveAttribute('data-id', 'e231');
+  await expect(page.locator('.vp-tile').first()).toHaveAttribute('data-id', 'jr209');
   await expect(page.locator('.vp-badge')).toBeVisible();
   // sorted by top speed: the maglev first, its figure on the tile
   await page.locator('.vp-sort[data-sort="speed"]').click();

@@ -13,3 +13,4 @@ e2e
 helm
 docs/spec
 .env
+.wt

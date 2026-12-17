@@ -165,12 +165,16 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   Headlights (12-16, quality wave 1): the three pooled spots are `BeamLight`s whose node (`coatGlint.ts`
   `BeamLightNode.setupDirect`) puts a headlamp's distribution inside three.js' cone: `render/beamPattern.ts`
   (`mainBeamNode`: ONE function for every light and for the haze's cones; main beam: hot spot ±10° × ±4°, flood to
-  ±30°, little above; dipped: the same lowered by `dipDrop`, cut off level just above the axis to `dipAbove`, at
-  `dipLevel` of the lamps' level), in the lamps' own frame (`BeamLight.bodyUp`: it rolls and pitches with the
+  ±30°, little above; dipped: the same lowered by `dipDrop`, at `dipLevel` of the lamps' level, cut off level
+  just above the axis to `dipAbove` on the oncoming side and rising 15° from an elbow on the axis on the kerb side
+  (R112's asymmetric passing beam, owner 12-17: `kinkSlope` / `kinkTop`, hot spot `dipAside` towards the kerb; the
+  kerb is the course's country, `CourseInfo.keeps` → `BEAM.kerb`, one shared uniform; how much a kind has is
+  `KindTraits.kink` → `BeamLight.kink`: cars, tanks, the cockroach 1, bikes, trains, the fighters' taxi lamp 0;
+  `tools/beam-twin.cjs` compares the node with its CPU twin on both backends)), in the lamps' own frame (`BeamLight.bodyUp`: it rolls and pitches with the
   body), falling with the square of the distance. **A vehicle dips while another is in its beam** (`Game.updateBeams`
   `DIP`: a tail end within 45 m ahead, until it is 60 m away; `CarVisual.dip`, eased; ghosts and the garage never):
-  on main beam the car ahead was a white slab with a halo over a quarter of the picture. Whether a vehicle alone
-  dips, and the kerb side's kink, are the owner's (QUALITY_PLAN §6). The near field is held down
+  on main beam the car ahead was a white slab with a halo over a quarter of the picture. A vehicle alone stays on
+  main beam and the kerb side's kink is as above (both the owner's, QUALITY_PLAN §6, 12-17). The near field is held down
   (`CarVisual` `NEAR_FIELD` 15 m → `BeamLight.near`: optics say 5 m for a pair; at that a rail or wall in the hot
   spot within 20 m got four times a street lamp's pool, and at 12 m a galvanised rail in a hairpin still burnt
   out: the picture has one exposure). Per light only plain numbers
@@ -393,7 +397,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   A member's paint (11-12: chosen in the same vehicle select as single player's) is `room_players.color` (the server
   checks only `#rrggbb`, lower case; told to the others with the room and, while browsing, with `client-browse`).
   The game draws it only if the vehicle offers it (`game/vehicle/paints.ts` `offeredPaint`, `RemoteRacers.paintFor`),
-  else the seat's colour. **The seat's colour stays the member's mark** (`SLOT_COLORS`, five: name tags, HUD rows,
+  else the vehicle's default (the first swatch: `paintFor`; v3.5.0, before it the seat's colour). **The seat's
+  colour stays the member's mark** (`SLOT_COLORS`, five: name tags, HUD rows,
   progress dots, lists): two members may pick the same paint. A change of paint alone keeps `ready`.
   The host's changes (v2.5, owner 11-12): `PATCH /api/rooms/{code}` (host only, `waiting` only; `track_id` /
   `time_of_day`), and `POST …/rematch` takes the same two (the results' コースを変えて走る). `Room::change`: another
@@ -927,6 +932,14 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
     swatch needs its entry. Satin and matte have no coat: no lamp streaks, and no rain film yet. Satin is roughness
     0.55 / specular 0.7; a metallic's roughness follows its colour's lightness (`LIGHT_FLAKES`: 0.4 dark → 0.55 from
     linear luminance 0.3), so light silvers do not burn out under the garage's key.
+    **Only colours the maker offered for that model and generation** (owner 12-17, v3.5.0): `PAINT_NAME` gives each
+    car swatch its maker's name and code (shown in the car select), the comments in `PAINT_FINISH` the sources; the
+    default (first swatch) is a real one. A scheme that colours more than the body is a `PaintFinish` with `parts`
+    (by material name: a two-tone's `accent`, a livery's stripes, `rim`; `paintParts` in CarModel.ts) and / or `base`
+    (a bike's livery named after its stripes, the body white): the model must have those materials. The autobahn's
+    traffic takes `trafficPaints(spec)` (the car's own swatches, the colourless ones twice, never a parts / base
+    scheme: its instances have one colour each). A change of a default: the thumbnail again; of the traffic's
+    paints: the autobahn's film again.
   - **Vehicles' shadows come from merged hulls** (`render/shadowHull.ts`): per moving node and side one
     position-only mesh (welded) on `CASTER_LAYER` (2), the parts themselves throw none (`userData.inHull`). **A new
     light that throws shadows enables `CASTER_LAYER` on its shadow camera**, or no vehicle throws a shadow into it.
