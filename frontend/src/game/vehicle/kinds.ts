@@ -54,6 +54,11 @@ export interface KindTraits {
   /** the paint of a vehicle of this kind whose swatch is not in `PAINT_FINISH` (and of its procedural stand-in) */
   finish: Finish;
   /**
+   * Whether its dipped beam is a road vehicle's passing beam, whose cut-off rises towards the kerb of the course's
+   * country (1), or cut level (0): `render/beamPattern.ts`, per light as `BeamLight.kink`.
+   */
+  kink: 0 | 1;
+  /**
    * garage: model scale of the view, yaw off the road (rad), focus behind the root (m), key light height and power,
    * and for a view that puts the vehicle at a given place on the screen (the car select): the height of what is to
    * be seen's middle above the road (m; a bike's with its rider) and the width the picture has to take in (m; a
@@ -63,17 +68,22 @@ export interface KindTraits {
 }
 
 export const KIND_TRAITS: Record<VehicleKind, KindTraits> = {
-  car: { label: '車', badge: null, noun: 'この車', exhaust: true, lampHeight: 0.75, lamp: 'halogen', finish: 'metallic', garage: { scale: 1, yaw: 0.35, focusBack: 0, lightHeight: 7, light: 70, middle: 0.65, span: 5.2 } },
-  // a bike is framed closer (a third of a car's length) and lit lower
-  bike: { label: 'バイク', badge: null, noun: 'このバイク', exhaust: true, lampHeight: 0.45, lamp: 'halogen', finish: 'solid', garage: { scale: 0.62, yaw: 0.55, focusBack: 0, lightHeight: 5, light: 45, middle: 0.95, span: 3.2 } },
+  car: { label: '車', badge: null, noun: 'この車', exhaust: true, lampHeight: 0.75, lamp: 'halogen', finish: 'metallic', kink: 1, garage: { scale: 1, yaw: 0.35, focusBack: 0, lightHeight: 7, light: 70, middle: 0.65, span: 5.2 } },
+  // a bike is framed closer (a third of a car's length) and lit lower; its dipped beam is cut level: our choice of
+  // 12-17, not the rule (bikes may carry R113's symmetrical passing beam, but also asymmetrical ones, UN R72's HS1
+  // lamps or R112's under R53, with the 15° kerb side; a kink leans into the oncoming lane as the bike does): the owner's
+  bike: { label: 'バイク', badge: null, noun: 'このバイク', exhaust: true, lampHeight: 0.45, lamp: 'halogen', finish: 'solid', kink: 0, garage: { scale: 0.62, yaw: 0.55, focusBack: 0, lightHeight: 5, light: 45, middle: 0.95, span: 3.2 } },
   // a train stands straight along the road and is framed on its leading car (the root is its front bogie); the light
-  // sits higher (right above its roof it burnt a white patch into it)
-  train: { label: '電車', badge: 'TRAIN ・ ネタ枠', noun: '電車', exhaust: false, lampHeight: 1.1, lamp: 'halogen', finish: 'solid', garage: { scale: 2.6, yaw: 0, focusBack: 7, lightHeight: 16, light: 120, middle: 1.9, span: 22 } },
-  // a tank sits higher and wider than a car; its lamps are small convoy lamps on the hull front
-  tank: { label: '戦車', badge: 'TANK ・ ネタ枠', noun: 'この戦車', exhaust: false, lampHeight: 1.4, lamp: 'halogen', finish: 'matte', garage: { scale: 1.6, yaw: 0.45, focusBack: 0, lightHeight: 10, light: 110, middle: 1.2, span: 8.3 } },
-  // a fighter is framed whole (19–23 m long, 13–17 m span); the taxi lamp sits on the nose gear
-  jet: { label: '戦闘機', badge: 'FIGHTER ・ エドワーズ限定', noun: 'この機体', exhaust: false, lampHeight: 1.6, lamp: 'halogen', finish: 'satin', garage: { scale: 3.8, yaw: 0.6, focusBack: 2, lightHeight: 18, light: 190, middle: 2.6, span: 24 } },
-  creature: { label: 'その他', badge: 'CREATURE ・ ネタ枠', noun: 'この乗り物', exhaust: false, lampHeight: 0.75, lamp: 'hid', finish: 'solid', garage: { scale: 1, yaw: 0.35, focusBack: 0, lightHeight: 7, light: 70, middle: 0.4, span: 5.2 } },
+  // sits higher (right above its roof it burnt a white patch into it); railway lamps dim level, they have no kerb side
+  train: { label: '電車', badge: 'TRAIN ・ ネタ枠', noun: '電車', exhaust: false, lampHeight: 1.1, lamp: 'halogen', finish: 'solid', kink: 0, garage: { scale: 2.6, yaw: 0, focusBack: 7, lightHeight: 16, light: 120, middle: 1.9, span: 22 } },
+  // a tank sits higher and wider than a car; its lamps are small convoy lamps on the hull front, dipped as a road
+  // vehicle's on the course's roads
+  tank: { label: '戦車', badge: 'TANK ・ ネタ枠', noun: 'この戦車', exhaust: false, lampHeight: 1.4, lamp: 'halogen', finish: 'matte', kink: 1, garage: { scale: 1.6, yaw: 0.45, focusBack: 0, lightHeight: 10, light: 110, middle: 1.2, span: 8.3 } },
+  // a fighter is framed whole (19–23 m long, 13–17 m span); the taxi lamp sits on the nose gear (no road rule: its
+  // dipped light is the level cut)
+  jet: { label: '戦闘機', badge: 'FIGHTER ・ エドワーズ限定', noun: 'この機体', exhaust: false, lampHeight: 1.6, lamp: 'halogen', finish: 'satin', kink: 0, garage: { scale: 3.8, yaw: 0.6, focusBack: 2, lightHeight: 18, light: 190, middle: 2.6, span: 24 } },
+  // (the cockroach: its eyes are a car's lamps in all else, and dip as a car's)
+  creature: { label: 'その他', badge: 'CREATURE ・ ネタ枠', noun: 'この乗り物', exhaust: false, lampHeight: 0.75, lamp: 'hid', finish: 'solid', kink: 1, garage: { scale: 1, yaw: 0.35, focusBack: 0, lightHeight: 7, light: 70, middle: 0.4, span: 5.2 } },
 };
 
 /** the kinds in the order of the car select's tabs (a tab shows only when the list has a vehicle of its kind) */

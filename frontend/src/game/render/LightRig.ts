@@ -41,14 +41,16 @@ const KEY_DISTANCE = 250;
 const _f = new THREE.Vector3();
 /** a driver's eye against the lamps (m): above them and behind them (`BeamLight.eye`, `LightRig.driverView`) */
 const DRIVER_EYE = { up: 0.55, back: 2 };
-const _lamps: BeamLamps = { color: new THREE.Color(), bodyUp: new THREE.Vector3(0, 1, 0), near: 0, dip: 0, own: new THREE.Vector2(-1, 0) };
+const _lamps: BeamLamps = { color: new THREE.Color(), bodyUp: new THREE.Vector3(0, 1, 0), near: 0, dip: 0, kink: 0, own: new THREE.Vector2(-1, 0) };
 
-/** what a vehicle says of its lamps besides where they are: the light's colour, the body's up (world, unit), `BeamLight.near`, `BeamLight.dip`, `BeamLight.own` */
+/** what a vehicle says of its lamps besides where they are: the light's colour, the body's up (world, unit), `BeamLight.near`, `BeamLight.dip`, `BeamLight.kink`, `BeamLight.own` */
 export interface BeamLamps {
   color: THREE.Color;
   bodyUp: THREE.Vector3;
   near: number;
   dip: number;
+  /** (optional for a caller whose lamps dip level) */
+  kink?: number;
   /** (optional for a caller that does not care whose lamps these are) */
   own?: THREE.Vector2;
 }
@@ -177,6 +179,7 @@ export class LightRig {
       const light = this.spots[k++];
       light.pattern = 0;
       light.dip = 0;
+      light.kink = 0;
       light.near = 0;
       light.own.set(-1, 0);
       light.fromEye = 0;
@@ -191,6 +194,7 @@ export class LightRig {
       _lamps.bodyUp.set(0, 1, 0);
       _lamps.near = 0;
       _lamps.dip = 0;
+      _lamps.kink = 0;
       _lamps.own!.set(-1, 0);
       const intensity = src.headlight(spot.position, spot.target.position, _lamps);
       if (!(intensity > 0)) continue;
@@ -198,6 +202,7 @@ export class LightRig {
       spot.bodyUp.copy(_lamps.bodyUp);
       spot.near = _lamps.near;
       spot.dip = _lamps.dip;
+      spot.kink = _lamps.kink ?? 0;
       spot.own.copy(_lamps.own!);
       spot.fromEye = src === this.driverView ? 1 : 0;
       _f.subVectors(spot.target.position, spot.position).normalize();

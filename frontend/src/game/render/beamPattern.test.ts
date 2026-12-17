@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { BEAM, GROUND_BACK, mainBeam } from './beamPattern';
+import { BEAM, GROUND_BACK, mainBeam, packDip } from './beamPattern';
 import { HEADLIGHT } from './LightRig';
 import { LAMP_BEAM, BEAM_SHAPE, LAMP_CANDELA, LAMP_DECAY, LAMP_LIGHT_DROP } from './lampField';
 import { CAR_SPECS, VEHICLE_ORDER } from '../vehicle/carSpecs';
-import { LAMP_COLOR, lampColorOf } from '../vehicle/kinds';
+import { KIND_TRAITS, LAMP_COLOR, lampColorOf } from '../vehicle/kinds';
+import { COURSES } from '../track/courses';
 
 const tan = (deg: number) => Math.tan((deg * Math.PI) / 180);
 
@@ -40,6 +41,66 @@ describe("the headlights' distribution", () => {
     expect(half).toBeLessThan(mainBeam(0, tan(1)));
     expect(half).toBeGreaterThan(mainBeam(0, tan(1), BEAM, 1));
     expect(mainBeam(0.1, -0.02, BEAM, 0)).toBe(mainBeam(0.1, -0.02));
+  });
+
+  it("dips as a passing beam: level on the oncoming side, rising 15° from an elbow on the axis towards the kerb", () => {
+    const peak = mainBeam(0, 0);
+    // (Japan: traffic keeps left, the kerb is on the vehicle's left, +x)
+    const left = { ...BEAM, kerb: 1 }, right = { ...BEAM, kerb: -1 };
+    // the cut alone (the share of the lowered pattern that is left), without the hot spot's shift towards the kerb
+    const flat = { ...left, dipAside: 0 }, open = { ...flat, dipAbove: 1 };
+    const cut = (x: number, y: number, kink = 1) => (mainBeam(x, y, flat, 1, kink) - BEAM.stray) / (mainBeam(x, y, open, 1, kink) - BEAM.stray);
+    const mid = (BEAM.dipCut[0] + BEAM.dipCut[1]) / 2;
+    const half = 1 - (1 - BEAM.dipAbove) / 2;
+    // the oncoming side and the elbow are the level cut, to the bit
+    for (const x of [0, -0.01, -tan(3.43), -tan(10), -tan(25)]) for (const y of [-0.05, 0, mid, tan(1), tan(3)]) expect(mainBeam(x, y, flat, 1, 1)).toBe(mainBeam(x, y, flat, 1, 0));
+    expect(cut(-tan(5), mid, 1)).toBeCloseTo(half, 6);
+    // on the kerb side the cut's middle rises by tan 15° of the way out, up to `kinkTop` over the level part
+    expect(BEAM.kinkSlope).toBeCloseTo(tan(15), 9);
+    for (const deg of [0.5, 2, 4]) expect(cut(tan(deg), mid + tan(deg) * BEAM.kinkSlope)).toBeCloseTo(half, 6);
+    for (const deg of [8, 15, 25]) expect(cut(tan(deg), mid + BEAM.kinkTop)).toBeCloseTo(half, 6);
+    // (about a degree over the horizontal from a car's lamps, aimed at the road 40 m ahead: under R112's glare zone III)
+    const horizon = Math.atan(0.65 / BEAM.meet);
+    const topOver = Math.atan(mid + BEAM.kinkTop) - horizon;
+    expect((topOver * 180) / Math.PI).toBeGreaterThan(0.6);
+    expect((topOver * 180) / Math.PI).toBeLessThan(1.5);
+    // mirrored where traffic keeps right, to the bit; and nothing of it on main beam, for a level kind, or with the kink off
+    for (const x of [0.03, 0.1, 0.3]) for (const y of [0, 0.01, 0.02, 0.05]) {
+      expect(mainBeam(-x, y, right, 1, 1)).toBe(mainBeam(x, y, left, 1, 1));
+      expect(mainBeam(x, y, left, 0, 1)).toBe(mainBeam(x, y, left, 0, 0));
+      expect(mainBeam(x, y, { ...left, kink: 0 }, 1, 1)).toBe(mainBeam(x, y, left, 1, 0));
+    }
+    // the dipped hot spot lies towards the kerb
+    const across = (b: typeof BEAM) => {
+      let best = -1, at = 0;
+      for (let x = -0.1; x <= 0.1; x += 0.0005) {
+        const v = mainBeam(x, -BEAM.dipDrop, b, 1, 1);
+        if (v > best) [best, at] = [v, x];
+      }
+      return at;
+    };
+    expect(across(left)).toBeCloseTo(BEAM.dipAside, 3);
+    expect(across(right)).toBeCloseTo(-BEAM.dipAside, 3);
+    // From a car's lamps (0.65 m, aimed 40 m ahead), dipped: a delineator 0.9 m high, 4 m out on the kerb side, 40 m
+    // ahead is in the light; the same post on the oncoming side, and an oncoming driver's eyes (1.2 m, 3.5 m out,
+    // 50 m), stay over the cut (R112's B50L: at most 350 cd against a hot spot of 10 000 and more)
+    const aim = 0.65 / BEAM.meet;
+    const seen = (out: number, h: number, d: number, kink = 1) => (BEAM.dipLevel * mainBeam(out / d, (h - 0.65) / d + aim, left, 1, kink)) / peak;
+    expect(seen(4, 0.9, 40)).toBeGreaterThan(0.15);
+    expect(seen(4, 0.9, 40)).toBeGreaterThan(10 * seen(4, 0.9, 40, 0));
+    expect(seen(-4, 0.9, 40)).toBeLessThan(0.03);
+    expect(seen(-3.5, 1.2, 50)).toBeLessThan(0.03);
+    expect(seen(-3.5, 1.2, 50)).toBeLessThan(seen(-3.5, 1.2, 50, 0));
+    // (one number for the slots that carry both)
+    expect([packDip(0, 0), packDip(1, 0), packDip(0, 1), packDip(0.25, 1)]).toEqual([0, 1, 2, 2.25]);
+  });
+
+  it("kinks for the road vehicles, by the course's country", () => {
+    expect([KIND_TRAITS.car.kink, KIND_TRAITS.tank.kink, KIND_TRAITS.creature.kink]).toEqual([1, 1, 1]);
+    expect([KIND_TRAITS.bike.kink, KIND_TRAITS.train.kink, KIND_TRAITS.jet.kink]).toEqual([0, 0, 0]);
+    // (by the country each course lies in: Japan keeps left, Germany and the United States right)
+    const keeps = Object.fromEntries(Object.entries(COURSES).map(([id, c]) => [id, c.keeps]));
+    expect(keeps).toEqual({ 'oboro-downhill': 'left', 'kirifuri-lakeside': 'left', 'tenrou-skyline': 'left', autobahn: 'right', edwards: 'right' });
   });
 
   it("lights the road 15–25 m ahead as a street lamp's pool does, and falls with the square of the distance", () => {

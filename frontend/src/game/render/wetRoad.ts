@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import type { MeshPhysicalNodeMaterial } from 'three/webgpu';
 import { BRDF_GGX, F_Schlick, If, Loop, cameraViewMatrix, clearcoat, clearcoatNormalView, clearcoatRoughness, cross, float, int, max, mix, positionViewDirection, positionWorld, renderGroup, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
-import { BEAM, mainBeamNode } from './beamPattern';
+import { BEAM, dipKinkNode, mainBeamNode, packDip } from './beamPattern';
 import { LAMP_CANDELA, LAMP_CUT, type FieldLamp } from './lampField';
 import { HEADLIGHT } from './LightRig';
 import type { VolumeSpot } from './volumetricLights';
 import { volumeSpot } from './volumetricLights';
+import { KIND_TRAITS } from '../vehicle/kinds';
 import { wetness } from './weather';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -103,7 +104,7 @@ const WATER_F0 = 0.02;
 
 /**
  * Per lamp four rows: (position, half its size), (tint, light), (where it shines: back for a tail lamp, the beam's
- * axis for a headlamp; dip), (a headlamp's up; its face's luminance, the image's ceiling). The street lamps first, then the
+ * axis for a headlamp; its dip and kink, `packDip`), (a headlamp's up; its face's luminance, the image's ceiling). The street lamps first, then the
  * tail lamps, then the headlamps: `ends` says where each ends.
  */
 const rows = Array.from({ length: ROWS }, () => new THREE.Vector4(0, 0, 0, 0));
@@ -223,7 +224,8 @@ export function filmImages(model: { clearcoatSpecularDirect: N }) {
     each(s.tails, s.heads, (out, r2, r3) => {
       const along: N = out.dot(r2.xyz);
       const left: N = cross(r3.xyz, r2.xyz);
-      return mainBeamNode(out.dot(left), out.dot(r3.xyz), along, r2.w).mul(smoothstep(0.72, 0.86, along));
+      const { dip, kink } = dipKinkNode(r2.w);
+      return mainBeamNode(out.dot(left), out.dot(r3.xyz), along, dip, kink).mul(smoothstep(0.72, 0.86, along));
     });
     model.clearcoatSpecularDirect.addAssign(sum);
   });
@@ -250,6 +252,7 @@ interface Candidate {
   light: number;
   face: number;
   lum: number;
+  /** a headlamp's dip and kink (`packDip`) */
   dip: number;
   d: number;
   w: number;
@@ -399,7 +402,7 @@ export function filmEmitters(view: FilmView, wet: number, lamps: readonly FieldL
       c.face = WET_ROAD.headFace;
       c.lum = WET_ROAD.headLum;
       c.light = b.intensity * WET_ROAD.heads;
-      c.dip = b.dip;
+      c.dip = packDip(b.dip, b.kink);
     }
   }
   moving?.(eye, reach, (head, at, facing, color, gain) => {
@@ -413,7 +416,8 @@ export function filmEmitters(view: FilmView, wet: number, lamps: readonly FieldL
       c.up.set(0, 1, 0);
       c.face = WET_ROAD.headFace;
       c.light = 0.5 * HEADLIGHT.intensity * BEAM.dipLevel * gain * WET_ROAD.heads;
-      c.dip = 1;
+      // (the traffic is cars: their kind's cut-off, `KindTraits.kink`)
+      c.dip = packDip(1, KIND_TRAITS.car.kink);
     } else {
       c.face = WET_ROAD.tailFace;
       c.light = (WET_ROAD.tailLight * c.lum * WET_ROAD.tails) / TAIL_DRAWN;

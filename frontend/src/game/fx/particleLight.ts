@@ -88,8 +88,9 @@ export function rainPhase(c: number, k = PARTICLE_LIGHT) {
 
 const SPOTS = VOLUME_SPOTS;
 const vec4s = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
-// cones, in the world: position + intensity, axis + the near field², colour, the lamps' left + how much of a main
-// beam it is, the lamps' up + how far it is dipped (as `volumetricLights.ts` has them, there in its view space)
+// cones, in the world: position + intensity, axis + the near field², colour + whether its dipped cut-off rises to the
+// kerb (`BeamLight.kink`), the lamps' left + how much of a main beam it is, the lamps' up + how far it is dipped (as
+// `volumetricLights.ts` has them, there in its view space)
 const spotAt = vec4s(SPOTS), spotAxis = vec4s(SPOTS), spotColour = vec4s(SPOTS), spotLeft = vec4s(SPOTS), spotUp = vec4s(SPOTS);
 const _left = new THREE.Vector3(), _up = new THREE.Vector3();
 
@@ -133,7 +134,7 @@ export function updateParticleLight(cars: readonly TailLamps[] = []) {
     }
     spotAt[k].set(s.position.x, s.position.y, s.position.z, s.intensity);
     spotAxis[k].set(s.direction.x, s.direction.y, s.direction.z, s.near * s.near);
-    spotColour[k].set(s.color.r, s.color.g, s.color.b, 0);
+    spotColour[k].set(s.color.r, s.color.g, s.color.b, s.kink);
     // (the lamps' frame square to the axis, +X the vehicle's left: up × forward, as `coatGlint.ts` `beamAxis`)
     _left.crossVectors(s.up, s.direction);
     if (_left.lengthSq() < 1e-8) _left.set(1, 0, 0);
@@ -214,7 +215,7 @@ const lightAt = (rain: boolean) => Fn(([P, forward]: N[]) => {
       const dir: N = to.mul(d2.inverseSqrt()).toVar();
       const on: N = dot(dir, axis.xyz);
       const inCone: N = smoothstep(uCone.x, uCone.y, on);
-      const beam: N = mainBeamNode(dot(dir, left.xyz), dot(dir, up.xyz), on, up.w).sub(1).mul(left.w).add(1);
+      const beam: N = mainBeamNode(dot(dir, left.xyz), dot(dir, up.xyz), on, up.w, colour.w).sub(1).mul(left.w).add(1);
       // the square of the distance with the pair's near field (`BeamLight.near`), and three.js' window at the reach
       const reach: N = d2.div(uCone.z.mul(uCone.z));
       const window: N = reach.mul(reach).oneMinus().clamp().pow2();

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { FILM_LAMPS, FILM_VEHICLE_LAMPS, WET_ROAD, filmEmitters, filmList, inView, landClear, pickLamps, type FilmView, type LampCarrier } from './wetRoad';
 import type { VolumeSpot } from './volumetricLights';
+import { packDip } from './beamPattern';
+import { KIND_TRAITS } from '../vehicle/kinds';
 
 const flat = () => 0;
 const view = (): FilmView => ({ eye: new THREE.Vector3(0, 1.5, 0), forward: new THREE.Vector3(0, 0, 1), halfWidth: 0.6 });
@@ -37,22 +39,25 @@ describe('the lamps seen in a wet road', () => {
     expect(picked[0].w).toBe(0);
   });
 
+  // a car 30 m ahead, driving away (heading 1) or coming towards the camera (−1); its lamps dipped as said
+  const car = (heading: 1 | -1, dip = 1, kink = 1): LampCarrier => ({
+    beamsInto(pool: VolumeSpot[], at: number) {
+      const b = pool[at];
+      b.position.set(0.7, 0.7, 30 + 2 * heading);
+      b.direction.set(0, -0.02, heading).normalize();
+      b.up.set(0, 1, 0);
+      b.color.set(1, 1, 1);
+      b.intensity = 3000;
+      b.dip = dip;
+      b.kink = kink;
+      return 1;
+    },
+    tailImages(add) {
+      add(new THREE.Vector3(0.7, 0.9, 30 - 2 * heading), new THREE.Vector3(0, 0, -heading), new THREE.Color(3.4, 0.1, 0.05));
+    },
+  });
+
   it('shows a tail lamp to a viewer behind the car and a headlamp to one in front, never the other way', () => {
-    const car = (heading: 1 | -1): LampCarrier => ({
-      beamsInto(pool: VolumeSpot[], at: number) {
-        const b = pool[at];
-        b.position.set(0.7, 0.7, 30 + 2 * heading);
-        b.direction.set(0, -0.02, heading).normalize();
-        b.up.set(0, 1, 0);
-        b.color.set(1, 1, 1);
-        b.intensity = 3000;
-        b.dip = 1;
-        return 1;
-      },
-      tailImages(add) {
-        add(new THREE.Vector3(0.7, 0.9, 30 - 2 * heading), new THREE.Vector3(0, 0, -heading), new THREE.Color(3.4, 0.1, 0.05));
-      },
-    });
     // driving away from the camera: its tail lamp only
     filmEmitters(view(), 1, [], 0, flat, [car(1)]);
     let list = filmList();
@@ -67,6 +72,24 @@ describe('the lamps seen in a wet road', () => {
     // a dry road: nothing
     filmEmitters(view(), 0, [lamp(0, 50)], 170, flat, [car(-1)]);
     expect(filmList().heads).toBe(0);
+  });
+
+  it("gives a headlamp's image its dip and its kind's kink in one number, the autobahn's traffic a car's", () => {
+    // (the row after the position and the tint: where it shines, and `packDip` in its fourth place)
+    const packed = () => {
+      const list = filmList();
+      expect(list.heads - list.tails).toBe(1);
+      return list.rows[list.tails * 4 + 2][3];
+    };
+    for (const [dip, kink] of [[1, 1], [0.5, 0], [0, 1], [0.25, 1], [1, 0]]) {
+      filmEmitters(view(), 1, [], 0, flat, [car(-1, dip, kink)]);
+      expect(packed(), `dip ${dip} kink ${kink}`).toBe(packDip(dip, kink));
+    }
+    expect(packDip(1, 1)).toBe(3);
+    expect(packDip(0.5, 0)).toBe(0.5);
+    // the oncoming traffic: dipped cars
+    filmEmitters(view(), 1, [], 0, flat, [], (_eye, _reach, add) => add(true, new THREE.Vector3(-3, 0.7, 40), new THREE.Vector3(0, 0, -1), new THREE.Color(1, 1, 1), 1));
+    expect(packed()).toBe(packDip(1, KIND_TRAITS.car.kink));
   });
 
   it('keeps to its slots', () => {

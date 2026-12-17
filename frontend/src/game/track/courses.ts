@@ -36,6 +36,11 @@ export interface CourseInfo {
   name: string;
   nameEn: string;
   style: CourseStyle;
+  /**
+   * Which side of the road traffic keeps to in the course's country: Japan's passes the left, the autobahn and
+   * Edwards the right. A dipped beam's cut-off rises towards that side's kerb (`render/beamPattern.ts` `BEAM.kerb`).
+   */
+  keeps: 'left' | 'right';
   tagline: string;
   description: string;
   design: CourseDesign;
@@ -57,6 +62,7 @@ export const COURSES: Record<CourseId, CourseInfo> = {
     name: '朧峠',
     nameEn: 'OBORO PASS',
     style: 'touge',
+    keeps: 'left',
     tagline: '港町の夜景を見下ろすヘアピン地獄',
     description: '断崖の展望コーナーから 4 連続ヘアピン、ロックシェッド、渓谷の橋へ。眼下に港町の灯りが広がる、夜の峠の王道コース。',
     design: OBORO_DOWNHILL,
@@ -86,6 +92,7 @@ export const COURSES: Record<CourseId, CourseInfo> = {
     name: '霧降湖',
     nameEn: 'KIRIFURI LAKESIDE',
     style: 'touge',
+    keeps: 'left',
     tagline: '月を映すカルデラ湖へ駆け下りる',
     description: '外輪山の稜線から杉林のヘアピンを抜け、湖畔の高速セクションへ。水面に映る月と温泉街の灯りが待つ、テクニカルで速いコース。',
     design: KIRIFURI_LAKESIDE,
@@ -116,6 +123,7 @@ export const COURSES: Record<CourseId, CourseInfo> = {
     name: '天狼スカイライン',
     nameEn: 'TENROU SKYLINE',
     style: 'touge',
+    keeps: 'left',
     tagline: '星空の稜線を全開で駆け抜ける',
     description: '風車の並ぶ稜線を200km/h近くで駆け抜け、最後は七曲りのヘアピンで一気に谷へ。度胸とブレーキングが試される高速コース。',
     design: TENROU_SKYLINE,
@@ -146,6 +154,7 @@ export const COURSES: Record<CourseId, CourseInfo> = {
     name: 'アウトバーン',
     nameEn: 'AUTOBAHN',
     style: 'autobahn',
+    keeps: 'right',
     tagline: '速度無制限、夜の高原を一直線に',
     description: '森の高原から川の谷へ、約8kmを下る3車線の高速道路。跨道橋をくぐり、高架橋で谷を越える。カーブはすべて半径1200m以上、全開のまま踏み抜け。',
     design: AUTOBAHN,
@@ -179,6 +188,7 @@ export const COURSES: Record<CourseId, CourseInfo> = {
     name: 'エドワーズ空軍基地',
     nameEn: 'EDWARDS AFB',
     style: 'airbase',
+    keeps: 'right',
     tagline: '滑走路04Rから乾湖へ、音速の手前まで',
     description: 'モハーヴェ砂漠の試験飛行の聖地。駐機場から誘導路を抜け、4.6kmのコンクリート滑走路を全開で駆け、ロジャース乾湖のコンパスローズをかすめて湖面滑走路へ。約12km、壁はひとつもない。戦闘機はここでだけ走れる。',
     design: EDWARDS,

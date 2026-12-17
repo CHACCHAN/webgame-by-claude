@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Node, TextureNode } from 'three/webgpu';
 import { Fn, If, atan, dot, float, int, max, min, screenCoordinate, select, smoothstep, tan, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { scaledTexture, screenView, surfaceBlur, toScreenSpace } from './screenSpace';
-import { mainBeamNode } from './beamPattern';
+import { dipKinkNode, mainBeamNode, packDip } from './beamPattern';
 
 /**
  * The lights' glow in the air: what the haze (or the rain) between the eye and the scene scatters towards the eye
@@ -55,10 +55,14 @@ export interface VolumeSpot {
   /** half angle of the cone (rad) and the share of it that is the soft edge, as the SpotLight's */
   angle: number;
   penumbra: number;
-  /** the lamp's up (world, unit), how much of the cone is a main beam (`BeamLight.pattern`: 0 = a plain cone) and how far it is dipped (`BeamLight.dip`) */
+  /**
+   * the lamp's up (world, unit), how much of the cone is a main beam (`BeamLight.pattern`: 0 = a plain cone), how far
+   * it is dipped (`BeamLight.dip`) and whether its dipped cut-off rises towards the kerb (`BeamLight.kink`: 0 or 1)
+   */
   up: THREE.Vector3;
   pattern: number;
   dip: number;
+  kink: number;
   /** how far out (m) the pair falls off as from one point (`BeamLight.near`): the lit rain and smoke take it (`fx/particleLight.ts`) */
   near: number;
 }
@@ -79,11 +83,12 @@ export const volume = {
 export const beamCones = uniform(1);
 
 /** an empty cone, for a pool */
-export const volumeSpot = (): VolumeSpot => ({ position: new THREE.Vector3(), direction: new THREE.Vector3(0, 0, 1), color: new THREE.Color(), intensity: 0, angle: 0.5, penumbra: 0.5, up: new THREE.Vector3(0, 1, 0), pattern: 0, dip: 0, near: 0 });
+export const volumeSpot = (): VolumeSpot => ({ position: new THREE.Vector3(), direction: new THREE.Vector3(0, 0, 1), color: new THREE.Color(), intensity: 0, angle: 0.5, penumbra: 0.5, up: new THREE.Vector3(0, 1, 0), pattern: 0, dip: 0, kink: 0, near: 0 });
 
 const vec4s = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
 // lamps: position (screen space) + weight, colour; cones: position + intensity, axis + cosine of the half angle,
-// colour + cosine of the inner cone, the lamp's left + how much of a main beam it is, the lamp's up + how far it is dipped
+// colour + cosine of the inner cone, the lamp's left + how much of a main beam it is, the lamp's up + how far it is
+// dipped and whether it kinks (`packDip`)
 const lampAt = vec4s(LAMPS), lampColour = vec4s(LAMPS);
 const spotAt = vec4s(SPOTS), spotAxis = vec4s(SPOTS), spotColour = vec4s(SPOTS), spotLeft = vec4s(SPOTS), spotUp = vec4s(SPOTS);
 const down = new THREE.Vector3();
@@ -136,7 +141,7 @@ export function updateVolume(camera: THREE.PerspectiveCamera) {
     _left.normalize();
     _v.crossVectors(s.direction, _left);
     toScreenSpace(_v.transformDirection(view));
-    spotUp[k].set(_v.x, _v.y, _v.z, s.dip);
+    spotUp[k].set(_v.x, _v.y, _v.z, packDip(s.dip, s.kink));
     toScreenSpace(_left.transformDirection(view));
     spotLeft[k].set(_left.x, _left.y, _left.z, s.pattern);
   }
@@ -197,6 +202,7 @@ export function volumetricLights(depth: TextureNode, camera: THREE.PerspectiveCa
         const colour = (uSpotColour.element(k) as unknown as Node<'vec4'>).toVar();
         const left = (uSpotLeft.element(k) as unknown as Node<'vec4'>).toVar();
         const up = (uSpotUp.element(k) as unknown as Node<'vec4'>).toVar();
+        const dipped = dipKinkNode(up.w);
         const b = dot(S.xyz, ray).toVar();
         const h = dot(S.xyz, S.xyz).sub(b.mul(b)).max(0.01).sqrt().toVar();
         // The part of the ray that is inside the cone (a quadratic in the distance along it), in front of the scene
@@ -229,7 +235,7 @@ export function volumetricLights(depth: TextureNode, camera: THREE.PerspectiveCa
             const far = dot(to, to).toVar();
             const dir = to.mul(far.max(1e-4).inverseSqrt()).toVar();
             const on = dot(dir, axis.xyz).toVar();
-            const beam = (mainBeamNode(dot(dir, left.xyz), dot(dir, up.xyz), on, up.w) as Node<'float'>).sub(1).mul(left.w).add(1);
+            const beam = (mainBeamNode(dot(dir, left.xyz), dot(dir, up.xyz), on, dipped.dip, dipped.kink) as Node<'float'>).sub(1).mul(left.w).add(1);
             const cone = smoothstep(axis.w, colour.w, on).mul(beam);
             const reach = far.div(SPOT_REACH * SPOT_REACH).oneMinus().saturate();
             lit.addAssign(cone.mul(reach.mul(reach)).mul(phase(dir, ray)));
