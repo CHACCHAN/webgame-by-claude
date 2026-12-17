@@ -3288,3 +3288,38 @@ and an engineer's, then a fix), merged on `quality-1` (393cafc, d1e91bb, 4d9b015
   10.6; 0 page errors in all five), and the car select's 32 thumbnails (`thumbs.cjs`; the fighters on Edwards; all
   32 looked at on one sheet). Built again at 3.5.0: vitest 381, `gpu-errors.cjs` once more 0, the title shows v3.5,
   the course select plays Oboro's new film with its new stamp (no page errors).
+
+## 2026-12-17: the owner's answers (QUALITY_PLAN §6), stopped at the weekly limit (main, no version yet)
+
+The owner answered: the dipped beam rises on the kerb side; the clear night's haze stays 0.002; motion blur in
+the title and the replay; Kirifuri's lakeside town built "to a moderate extent for now"; only real factory paints.
+Four lanes in worktrees (`.wt/q2-*`, cut from v3.5.0); the owner asked to stop at a clean point (weekly limit).
+
+- **Merged on main — the dipped beam** (q2-beam, 7f531bc / 76b3957; two reviews "ship", their points fixed):
+  R112's asymmetric passing beam: level on the oncoming side, elbow on the axis, the kerb side rising 15° to
+  1.5° over the level part, hot spot 1.5° towards the kerb (`render/beamPattern.ts`, header cites R112 / R31 /
+  FMVSS 108). The kerb side is the course's country: `CourseInfo.keeps` ('left' for the three passes, 'right' for
+  the autobahn and Edwards) → `BEAM.kerb`; per kind `KindTraits.kink` (cars, tanks, the cockroach 1; bikes,
+  trains, the fighters' taxi lamp 0: our choice, bikes may really carry kinked lamps). One shared uniform, no
+  shader per course; the haze's cones, lit particles and the wet road's images carry it. `tools/beam-twin.cjs`
+  checks the TSL node against the CPU twin on both backends (7.4e-6 of the peak). A vehicle alone stays on main
+  beam. Checked: tsc, vitest, gpu-errors 0 on both backends, beam-twin; not timed.
+- **Merged on main — real paints** (q2-paint, 8bfc562 … 053e76e): every swatch checked against the makers' lists
+  (the lane's table with sources: scratchpad `q2/paint/colours.md`, not kept); invented colours removed (AE86 blue
+  / yellow, GDB red / olive, Supra orange, U9's), real ones added, defaults real (thumbnails redone for raijin,
+  u9, su7, nsr250r, hayabusa), the autobahn's traffic paints real too, the S15's codes corrected. Both reviews'
+  must-fixes were committed by the fixer, whose run was stopped before its report: after it only tsc and vitest
+  (386 on the branch, 389 merged) were run; **gpu-errors and the garage pictures after the last two commits: not
+  run**.
+- **On its branch, not merged — motion blur** (q2-blur, 6bfd430 / 24601a8 / 0800b56): a 1/48 s shutter from the
+  depth (camera reprojection) and up to 8 vehicle boxes (the followed car sharp), 12 jittered samples, two passes
+  drawn only in 'attract' / 'replay', none built at a phase change; off in a race at no measurable cost; on: ~1 ms
+  at 1080p, ~4.5 ms at 4K (shared GPU). The lane's own checks passed (vitest 395, gpu-errors 0 on both backends
+  and with the upscaler); **its two reviews were stopped unfinished**. Open: half size above 1440p, raster steps
+  in streaks without the upscaler, the subject's nose in hairpins. The owner's strip (no blur | 1/48 | 1/30) was
+  in the scratchpad.
+- **On its branch, not merged — Kirifuri's town** (q2-town, 9631e9f WIP): the plan (`docs/wip/kirifuri-town-plan.md`
+  on that branch: six own models, eleven buildings, the hot-spring town at the finish and a hotel across the lake)
+  and the first model scripts, unbuilt. The owner sees the model sheet before anything is placed.
+- Not done for any of it: a version (the next release: 3.6.0 with the blur), paired timing alone on the GPU,
+  gpu-errors ×3 on main, CLAUDE.md notes (the lanes' text: beam = above; paint = `PAINT_FINISH` comments).
