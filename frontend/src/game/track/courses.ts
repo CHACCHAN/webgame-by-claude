@@ -21,7 +21,10 @@ export interface RivalInfo {
   name: string;
   title: string;
   car: CarId;
-  /** one of the car's swatches (a colour its maker offered: `COLORS`, a vitest checks) */
+  /**
+   * one of the vehicle's swatches (a colour its maker offered: `COLORS`, a vitest checks); a car's is not its
+   * default where it offers another (a player in the default would race, and watch the replay of, a twin)
+   */
   color: string;
   description: string;
   /** optional portrait (public path); a silhouette is shown when missing */
@@ -94,7 +97,7 @@ export const COURSES: Record<CourseId, CourseInfo> = {
     // the lake mist leaves the road damp
     surface: { grip: 0.92, label: '湖の霧で湿った路面（滑りやすい）' },
     rivals: {
-      rookie: { name: '椎名 ほのか', voice: 'F1', title: 'ROOKIE / 温泉宿の配達係', car: 'hayate', color: '#e8e6e1', portrait: '/img/rivals/kirifuri-rookie.webp', description: '実家の温泉宿の配達で湖畔道を毎朝往復している。速さの自覚はまだない。' },
+      rookie: { name: '椎名 ほのか', voice: 'F1', title: 'ROOKIE / 温泉宿の配達係', car: 'hayate', color: '#b3121c', portrait: '/img/rivals/kirifuri-rookie.webp', description: '実家の温泉宿の配達で湖畔道を毎朝往復している。速さの自覚はまだない。' },
       ace: { name: '九条 迅', voice: 'M4', title: 'LOCAL ACE / 湖畔のチューナー', car: 'raijin', color: '#d9dbde', portrait: '/img/rivals/kirifuri-ace.webp', description: '湖畔のチューニングショップの若き店長。自分で組んだ車を誰より速く走らせる。' },
       legend: { name: '霧姫', voice: 'F2', title: 'LEGEND / 霧の中の女王', car: 'shiden', color: '#bcbfc2', power: 1.18, portrait: '/img/rivals/kirifuri-legend.webp', description: '霧が湖を覆う夜にだけ現れる。テールランプを見た者は、その夜を一生忘れない。' },
     },
@@ -155,7 +158,7 @@ export const COURSES: Record<CourseId, CourseInfo> = {
     rivals: {
       // a drag race: no corner sorts the field, so the rivals' cars and tunes set the battle (tools/sim-run.ts):
       // the rookie loses to any car driven flat out, the ace to the R34 and the RX-7, the legend only to a clean RX-7
-      rookie: { name: '早瀬 ユリア', voice: 'F4', title: 'ROOKIE / 留学帰りの新人', car: 'hayate', color: '#e8e6e1', power: 0.95, portrait: '/img/rivals/autobahn-rookie.webp', description: 'ドイツ留学から帰ったばかり。速度無制限の道に憧れて、初めて夜のアウトバーンに挑む。' },
+      rookie: { name: '早瀬 ユリア', voice: 'F4', title: 'ROOKIE / 留学帰りの新人', car: 'hayate', color: '#1b1d22', power: 0.95, portrait: '/img/rivals/autobahn-rookie.webp', description: 'ドイツ留学から帰ったばかり。速度無制限の道に憧れて、初めて夜のアウトバーンに挑む。' },
       ace: { name: '神崎 ルカ', voice: 'M4', title: 'LOCAL ACE / 深夜便の運び屋', car: 'supra', color: '#121214', portrait: '/img/rivals/autobahn-ace.webp', description: '夜ごとこの道を往復する運び屋。追い越し車線の空け方まで知り尽くしている。' },
       legend: { name: 'ファルケ', voice: 'F5', title: 'LEGEND / 無制限区間の亡霊', car: 'r34', color: '#8a8f96', power: 1.02, portrait: '/img/rivals/autobahn-legend.webp', description: '鷹の名で呼ばれる正体不明のドライバー。ミラーに映ったと思った時には、もう前にいる。' },
     },
@@ -190,7 +193,7 @@ export const COURSES: Record<CourseId, CourseInfo> = {
       // the ace and the legend come in fighters. Their AI needs 208 s / 189 s (tools/sim-run.ts): slow on the taxiway,
       // out of sight on the runway. A sports car's legend lap is 227–232 s, the Ninja H2's 168 s, the U9's 128 s: with
       // most cars it is a race into the first turn and a long look at two afterburners
-      rookie: { name: 'ノーラ・ヘイズ', voice: 'F4', title: 'ROOKIE / 整備班の新人', car: 'cybertruck', color: '#b9bdc0', portrait: '/img/rivals/edwards-rookie.webp', description: 'フライトラインの整備班に来たばかり。夜勤明けに、牽引車がわりのトラックで滑走路を走るのが楽しみ。' },
+      rookie: { name: 'ノーラ・ヘイズ', voice: 'F4', title: 'ROOKIE / 整備班の新人', car: 'cybertruck', color: '#4b5a3a', portrait: '/img/rivals/edwards-rookie.webp', description: 'フライトラインの整備班に来たばかり。夜勤明けに、牽引車がわりのトラックで滑走路を走るのが楽しみ。' },
       ace: { name: 'デイル・マッケンジー', voice: 'M2', title: 'LOCAL ACE / 412試験航空団のテストパイロット', car: 'f15c', color: '#7f8890', portrait: '/img/rivals/edwards-ace.webp', description: 'EDのテイルコードを背負うイーグル乗り。この滑走路の継ぎ目の数まで知っている。' },
       legend: { name: 'ベールクト', voice: 'M3', title: 'LEGEND / 乾湖に現れる黒い前進翼', car: 'su47', color: '#3b4049', portrait: '/img/rivals/edwards-legend.webp', description: '記録にない夜、湖面にだけ現れるという黒い機体。誰が乗っているのか、基地の誰も知らない。' },
     },

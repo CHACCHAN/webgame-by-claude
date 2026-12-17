@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CAR_SPECS, VEHICLE_ORDER } from './carSpecs';
+import { CAR_ORDER, CAR_SPECS, VEHICLE_ORDER } from './carSpecs';
 import { kindOf } from './kinds';
-import { COLORS, offeredPaint, PAINT_FINISH, PAINT_NAME, paintFinishOf } from './paints';
+import { COLORS, offeredPaint, PAINT_FINISH, PAINT_NAME, paintFinishOf, trafficPaints } from './paints';
 import { paintFor } from '../net/RemoteRacers';
 import { COURSES } from '../track/courses';
 
@@ -44,8 +44,28 @@ describe('paints', () => {
     }
   });
 
-  it('every rival drives a colour its vehicle offers', () => {
-    for (const course of Object.values(COURSES)) for (const r of Object.values(course.rivals)) expect(offeredPaint(r.car, r.color), `${r.name} ${r.car}`).toBe(r.color);
+  it("every rival drives a colour its vehicle offers; a car not in its default where it offers another", () => {
+    for (const course of Object.values(COURSES))
+      for (const r of Object.values(course.rivals)) {
+        expect(offeredPaint(r.car, r.color), `${r.name} ${r.car}`).toBe(r.color);
+        // (a fighter's other scheme is another airframe, the two-seater: its default stays)
+        if (kindOf(CAR_SPECS[r.car]) === 'car' && COLORS[r.car].length > 1) expect(r.color, `${r.name} ${r.car}`).not.toBe(COLORS[r.car][0]);
+      }
+  });
+
+  it("the autobahn's traffic paints a car only in its own colours, and only in those its copy can show", () => {
+    for (const id of CAR_ORDER) {
+      const spec = CAR_SPECS[id];
+      const list = trafficPaints(spec);
+      expect(list[0], id).toBe(spec.colors.body);
+      for (const c of list) {
+        expect(COLORS[id], `${id} ${c}`).toContain(c);
+        const f = paintFinishOf(spec, c);
+        expect(f.parts ?? f.base, `${id} ${c}`).toBeUndefined();
+      }
+    }
+    // (the AE86's 2X1 colours its lower body: not in the traffic; its white two-tone, a grey, comes twice)
+    expect(trafficPaints(CAR_SPECS.hayate)).toEqual(['#e8e6e1', '#e8e6e1', '#b3121c']);
   });
 
   it("a scheme's body and parts are colours as the server keeps them", () => {

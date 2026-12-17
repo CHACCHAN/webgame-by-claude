@@ -67,7 +67,7 @@ import { GhostPlayer, GhostRecorder, type GhostData } from './race/Ghost';
 import { clamp, damp, lerp, smoothstep, wrapAngle } from './util/math';
 import { Departure } from './race/Departure';
 import { jetForLivery } from './vehicle/jets';
-import { offeredPaint } from './vehicle/paints';
+import { COLORS, offeredPaint } from './vehicle/paints';
 import { jetModelKey } from './render/JetModel';
 import type { TrackProjection } from './track/Track';
 import { loadTrainModel, loadTrainVariants, trainFaceZ, trainModelReady, trainNose } from './render/TrainModel';
@@ -327,6 +327,8 @@ export class Game {
   get wetImages() {
     return filmList();
   }
+  /** the paints each vehicle offers, first = default (`vehicle/paints.ts` `COLORS`): for a probe (tools/paint-drawn.cjs) */
+  readonly paints: Readonly<Record<string, readonly string[]>> = COLORS;
   /**
    * How bright the land is by night and in rain: the share of v3.4.1's moon and sky light (`render/Environment.ts`
    * `NIGHT`). Setting it applies it to the time of day that is shown: live, for a probe and for the owner's choice.

@@ -19,9 +19,9 @@ export const COLORS: Record<CarId, string[]> = {
   // equals its `CarSpec.colors.body`
   // AE86 Trueno GT-APEX (late): its three two-tones, by the upper colour (the model draws the lower body itself)
   hayate: ['#e8e6e1', '#b3121c', '#1b1d22'],
-  // GDB-C (2002-11 – 2003-09 catalogue; the tear-drop face): its four colours
+  // GDB-C (Subaru's catalogue of 2002-11 – 2003-09; the model is the tear-drop face): its four colours
   raijin: ['#1d4fa8', '#efefec', '#d9dbde', '#16130f'],
-  // FD3S late (1999 –)
+  // FD3S late (1999-01 – 2002-08; the list spans both late catalogues and the limited colours: `PAINT_FINISH`)
   shiden: ['#f5c400', '#c8102e', '#f2f2f0', '#121214', '#1c3f91', '#bcbfc2'],
   // JZA80 RZ late (Japan, 1997-08 – 2002-07)
   supra: ['#eeeeee', '#c40d1e', '#121214', '#9ea2a6', '#1f5fb5', '#f2c514'],
@@ -31,7 +31,7 @@ export const COLORS: Record<CarId, string[]> = {
   s15: ['#f5cf30', '#efede6', '#121214', '#b3121c', '#2f6db5', '#b6babf'],
   // bare stainless, then Tesla's own colour wraps for it (paint protection film, Tesla Shop 2024)
   cybertruck: ['#b9bdc0', '#232427', '#e6e6e4', '#4b5a3a', '#7d1d1d'],
-  // the U9's colours (Yangwang; the Xtreme came in red with the black kit)
+  // the U9's catalogue colours, on the model's U9 Xtreme body (the Xtreme's own paint was bespoke per car: below)
   u9: ['#9e1a2a', '#c6c8ca', '#8a8cad', '#0e5a3a'],
   // the nine launch colours (2024): Aqua Blue, Mineral Gray, Verdant Green, Radiant Purple, Basalt Gray, Meteor Blue,
   // Lava Orange, Pearl White, Diamond Black (swatches judged from photos)
@@ -96,12 +96,14 @@ export const PAINT_FINISH: Partial<Record<CarId, Record<string, Finish | PaintFi
   // ハイソニックトーニング 2X1 = Black Metallic 204 over Medium Grey Metallic (159: aeu86's reading, not confirmed by
   // Toyota); the model's lower body is `accent` (the spec's black)
   hayate: { '#e8e6e1': 'solid', '#b3121c': 'solid', '#1b1d22': { finish: 'metallic', parts: { accent: { color: '#6b6e72', finish: 'metallic' } } } },
-  // GDB-C/D WRX STI: WR Blue Mica 02C, Pure White 51E (solid), Premium Silver Metallic 01G, Black Topaz Mica 18L
-  // (a black with a warm mica)
+  // GDB-C WRX STI (the 2002-11 – 2003-09 catalogue; the D's list was not found, the E's black is Obsidian Black
+  // Pearl): WR Blue Mica 02C, Pure White 51E (solid), Premium Silver Metallic 01G, Black Topaz Mica 18L (a black with
+  // a warm mica)
   raijin: { '#1d4fa8': pearl('#6f8fe0'), '#efefec': 'solid', '#d9dbde': 'metallic', '#16130f': pearl('#7a6446') },
-  // FD3S late: Sunburst Yellow HZ (no マイカ in its name: a solid; the late FD's yellow), Vintage Red NU, Pure White A3D
-  // (Chaste White PT on the 1999 cars), Brilliant Black A3F solids; Innocent Blue Mica 20P; Highlight Silver Metallic
-  // 18G (Sunlight Silver Metallic 22V from 2000-10)
+  // FD3S late, over both its catalogues (1999-01 – 2000-10 and 2000-10 – 2002-08) and their limited colours:
+  // Sunburst Yellow HZ (no マイカ in its name: a solid; the 2001 Type R Bathurst R's limited colour), Vintage Red NU
+  // (1999-01 – 2000-10), Pure White A3D (2000-10 –; Chaste White PT before), Brilliant Black A3F solids; Innocent
+  // Blue Mica 20P; Highlight Silver Metallic 18G (1999-01 – 2000-10; Sunlight Silver Metallic 22V after)
   shiden: { '#f5c400': 'solid', '#c8102e': 'solid', '#f2f2f0': 'solid', '#121214': 'solid', '#1c3f91': pearl('#5c7ad8'), '#bcbfc2': 'metallic' },
   // JZA80 RZ (Toyota's catalogue, 1997-08 – 2002-07): Super White II 040, Super Red IV 3L2 (V 3P0 from 2001-09),
   // Black 202, Super Bright Yellow solids; Silver Metallic Graphite (1B9) metallic; Blue Mica Metallic (8L5, sold
@@ -110,15 +112,19 @@ export const PAINT_FINISH: Partial<Record<CarId, Record<string, Finish | PaintFi
   // BNR34: Bayside Blue (TV2) metallic, White (QM1) solid, Black Pearl (GV1), Athlete Silver (KV2) metallic, Midnight
   // Purple II (LV4) pearl
   r34: { '#2f4fa6': 'metallic', '#e9e9ea': 'solid', '#121214': pearl('#3b4a78'), '#8a8f96': 'metallic', '#4a2a63': pearl('#5d5fb8') },
-  // S15 spec-R: Lightning Yellow (EV1) solid, Pearl White 3-coat (QX1), Super Black (KH3), Super Red (Active Red from
-  // 2000-10) solids; Brilliant Blue Titanium Pearl Metallic; Sparkling Silver Metallic
+  // S15 spec-R (codes: ant-llc's S15 table): Lightning Yellow (EV1) solid, Pearl White 3-coat (WK0; QX1 is the
+  // R34's), Super Black (KH3), Super Red (526; Active Red AR2 from 2000-10) solids; Brilliant Blue Titanium Pearl
+  // Metallic (TV3); Sparkling Silver Metallic (WV2)
   s15: { '#f5cf30': 'solid', '#efede6': pearl('#f4ecdc'), '#121214': 'solid', '#b3121c': 'solid', '#2f6db5': pearl('#7fa6e6'), '#b6babf': 'metallic' },
   // the stainless is bare metal (`bareMetal`); the rest are Tesla's coloured paint-protection films for it: Satin
   // Stealth Black, Satin Ceramic White, Tactical Green (its finish not named: satin as the others), Satin Crimson Red
   cybertruck: { '#232427': 'satin', '#e6e6e4': 'satin', '#4b5a3a': 'satin', '#7d1d1d': 'satin' },
-  // U9: 赤霞丹朱 (Crimson Clouds and Vermilion), 月曜银, 阿盖尔紫 (Yangwang's three, 2024 –) metallic (not confirmed:
-  // the names say nothing, the photos show flakes); 极境森林 (2025-12, the U9's colour in honour of the Xtreme's
-  // Nürburgring record) a mica pearl in four coats, deep green to emerald
+  // U9: the U9's catalogue colours on the Xtreme's body (the model is the U9 with the Xtreme's track wing). The
+  // Xtreme's own paint was made per car (30 cars, a scheme each): its launch car's red with the black kit is taken
+  // as 赤霞丹朱 (not confirmed); the production Xtreme's black with matte gold is not offered. 赤霞丹朱 (Crimson
+  // Clouds and Vermilion), 月曜银, 阿盖尔紫 (Yangwang's three, 2024 –) metallic (not confirmed: the names say nothing,
+  // the photos show flakes); 极境森林 (2025-12, the U9's colour in honour of the Xtreme's Nürburgring record) a mica
+  // pearl in four coats, deep green to emerald
   u9: { '#9e1a2a': 'metallic', '#c6c8ca': 'metallic', '#8a8cad': 'metallic', '#0e5a3a': pearl('#3fbf7a') },
   // SU7 launch colours, as Xiaomi names and describes them (2024): 橄榄绿 Verdant Green, 熔岩橙 Lava Orange, 寒武岩灰
   // Basalt Gray, 霞光紫 Radiant Purple, 钻石黑 Diamond Black are 金属漆 (metallic; the green with a green pearl);
@@ -145,12 +151,15 @@ export const PAINT_FINISH: Partial<Record<CarId, Record<string, Finish | PaintFi
     '#1c4fa0': { finish: 'solid', base: '#e9eaec', parts: { livery_red: '#1c4fa0', accent2: '#f2a71a', rim: '#e4e5e3' } },
     '#c8161d': { finish: 'solid', parts: { livery_red: '#141518', accent2: '#3a3c40' } },
   },
-  // Ninja H2: the mirror coat is `bareMetal` (Mirror Coated Spark Black, its only colour)
-  // Hayabusa (first, 1999 –; the upper colour over the model's lower `livery_silver`): Metallic Light Copper Brown /
-  // Metallic Ecru Silver (1999), Candy Antares Red / Candy Saturn Black (1999), Candy Saturn Black / Metallic Light
-  // Charcoal (1999-2000), Pearl Suzuki Deep Blue / Metallic Sonic Silver (2000-03); candy = a tinted clear over metal
+  // Ninja H2: the mirror coat is `bareMetal` (Mirror Coated Spark Black, its only colour, 2016 –)
+  // Hayabusa (first, 1999 –; the upper colour over the model's lower `livery_silver`, modelled as the blue scheme's
+  // Metallic Sonic Silver, and its 隼 `logo2` in that scheme's blue): Metallic Light Copper Brown / Metallic Ecru
+  // Silver (1999: a warm silver, and the 隼 in a dark maroon, as photographs of it show), Candy Antares Red / Candy
+  // Saturn Black (1999), Candy Saturn Black / Metallic Light Charcoal (1999-2000), Pearl Suzuki Deep Blue / Metallic
+  // Sonic Silver (2000-03); candy = a tinted clear over metal. The 隼's colour on the red and the black schemes was
+  // not found: the model's own
   hayabusa: {
-    '#b9845f': 'metallic',
+    '#b9845f': { finish: 'metallic', parts: { livery_silver: '#c8c3ba', logo2: '#5e2c30' } },
     '#8e0f1a': { finish: 'metallic', parts: { livery_silver: '#151518' } },
     '#141417': { finish: 'metallic', parts: { livery_silver: '#55585d' } },
     '#1e2f6b': pearl('#4a68c0'),
@@ -183,11 +192,11 @@ export const PAINT_NAME: Partial<Record<CarId, Record<string, string>>> = {
   r34: { '#2f4fa6': 'ベイサイドブルー（TV2）', '#e9e9ea': 'ホワイト（QM1）', '#121214': 'ブラックパール（GV1）', '#8a8f96': 'アスリートシルバー（KV2）', '#4a2a63': 'ミッドナイトパープルⅡ（LV4）' },
   s15: {
     '#f5cf30': 'ライトニングイエロー（EV1）',
-    '#efede6': 'パールホワイト（QX1）',
+    '#efede6': 'パールホワイト（WK0）',
     '#121214': 'スーパーブラック（KH3）',
-    '#b3121c': 'スーパーレッド',
-    '#2f6db5': 'ブリリアントブルーチタンパールメタリック',
-    '#b6babf': 'スパークリングシルバーメタリック',
+    '#b3121c': 'スーパーレッド（526）',
+    '#2f6db5': 'ブリリアントブルーチタンパールメタリック（TV3）',
+    '#b6babf': 'スパークリングシルバーメタリック（WV2）',
   },
   cybertruck: { '#b9bdc0': 'ステンレス無塗装', '#232427': 'Satin Stealth Black（ラップ）', '#e6e6e4': 'Satin Ceramic White（ラップ）', '#4b5a3a': 'Tactical Green（ラップ）', '#7d1d1d': 'Satin Crimson Red（ラップ）' },
   u9: { '#9e1a2a': '赤霞丹朱', '#c6c8ca': '月曜银', '#8a8cad': '阿盖尔紫', '#0e5a3a': '极境森林' },
@@ -203,6 +212,29 @@ export const PAINT_NAME: Partial<Record<CarId, Record<string, string>>> = {
     '#101114': '钻石黑（Diamond Black）',
   },
 };
+
+/**
+ * The paints the autobahn's traffic gives one of the game's cars (render/autobahnTraffic.ts): its own swatches, the
+ * colourless ones (white, black, silver, grey: most of a real motorway's cars) twice, the default first. Not a
+ * scheme that colours more than the body (`PaintFinish.parts` / `base`): the traffic's copy of a car has one colour
+ * per instance over the model's own parts, so the AE86's 2X1 would be black over black.
+ */
+export function trafficPaints(spec: CarSpec): string[] {
+  const out: string[] = [];
+  for (const c of COLORS[spec.id] ?? [spec.colors.body]) {
+    const f = paintFinishOf(spec, c);
+    if (f.parts || f.base) continue;
+    out.push(c);
+    if (chroma(c) < 0.12) out.push(c);
+  }
+  return out.length ? out : [spec.colors.body];
+}
+
+/** the spread of a #rrggbb colour's channels (0 = a grey) */
+function chroma(hex: string) {
+  const v = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  return Math.max(...v) - Math.min(...v);
+}
 
 /** The finish a vehicle's paint has in this swatch (`PAINT_FINISH`, else its kind's). */
 export function paintFinishOf(spec: CarSpec, color: string): PaintFinish {

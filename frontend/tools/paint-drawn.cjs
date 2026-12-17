@@ -90,12 +90,15 @@ const MIN = 0.01;
     step = `garage ${id}`;
     await page.evaluate((c) => window.__game.showGarage(c), id);
     await page.waitForFunction((c) => window.__game.garageCar && window.__game.garageCar.spec.id === c, id, { timeout: 60000 });
-    // the paints the vehicle offers, as vehicle/paints.ts lists them for the kinds that have liveries
-    const paints = await page.evaluate(() => {
-      const s = window.__game.garageCar.spec;
+    // the paints the vehicle offers, as vehicle/paints.ts lists them (`game.paints`; a build before 12-17 has no
+    // such probe: then the liveries of the kinds that have them, a car's body colour and a red)
+    const paints = await page.evaluate((c) => {
+      const g = window.__game;
+      if (g.paints && g.paints[c]) return [...g.paints[c]];
+      const s = g.garageCar.spec;
       const l = (s.creature || s.train || s.bike || s.jet || {}).liveries;
       return l ? l.map((x) => x.swatch || x.band) : [s.colors.body, '#b3121c'];
-    });
+    }, id);
     await check(`${id} default`, 'garage');
     // the car select's way: the paint of the vehicle that stands there is changed (and back to the first at the end)
     for (const c of [...paints.slice(1), paints[0]]) {

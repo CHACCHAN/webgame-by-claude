@@ -183,11 +183,12 @@ const CARS: Record<RoadCarId, CarSpec> = {
     downforce: 1.1,
     driftiness: 0.45,
     stats: { power: 9, grip: 9, drift: 5, weight: 5 },
-    // (the first swatch, WR Blue Mica: `COLORS`; the autobahn's traffic and the stand-ins take it from here)
+    // (the first swatch, WR Blue Mica: `COLORS`; the procedural stand-in takes it from here)
     colors: { body: '#1d4fa8', accent: '#16181c' },
     // the stock single tip, rear left
     exhaust: [0.456, 0.296, -2.3],
-    // our own model (tools/blender/cars/raijin*.py, fitted to photos; GDB-C 2004 with the factory wing)
+    // our own model (tools/blender/cars/raijin*.py, fitted to photos; the GDB's tear-drop face, 2002-11 –, with the
+    // factory wing; its paints are the GDB-C's catalogue)
     lamp: 'hid',
     model: { title: 'インプレッサ WRX STI (GDB)', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },

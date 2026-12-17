@@ -7,7 +7,7 @@ import { specForLivery } from '../../game/vehicle/trains';
 import { jetForLivery } from '../../game/vehicle/jets';
 import { useGarage } from '../../store/garage';
 import { CountText, FocusFrame, Hint, PadKey, type HintKey } from '../kit';
-import { COLORS, liveryName, originOf, useGarageOrbit } from '../screens/Cars';
+import { COLORS, LiveryLabel, liveryName, originOf, useGarageOrbit } from '../screens/Cars';
 import { sfx } from '../sfx';
 import { BAR_KNEE, SORTS, garageFramingFor, moveInGrid, pickerTabs, sortFigure, sortVehicles, tabVehicles, vehicleBars, type TabId } from './picker';
 
@@ -286,7 +286,7 @@ export function VehiclePicker({ title, titleEn, vehicles, initial, initialColor 
           {palette.map((c) => (
             <button key={c} className={c === color ? 'swatch on' : 'swatch'} style={{ background: c }} onClick={() => setPicked(c)} aria-label={liveryName(id, c) ?? `color ${c}`} title={liveryName(id, c) ?? undefined} />
           ))}
-          {liveryName(id, color) && <span className="livery-name">{liveryName(id, color)}</span>}
+          {liveryName(id, color) && <LiveryLabel name={liveryName(id, color)!} />}
         </div>
         <div className="vp-actions">
           <button className="cta" onClick={confirm}>

@@ -204,10 +204,10 @@ const BIKES: BikeDef[] = [
       maxLean: 0.94,
       // the first generation's two-tones, by the upper colour (the lower: `PAINT_FINISH`, paints.ts)
       liveries: [
-        { name: 'カッパーブラウン／エクリュシルバー', swatch: '#b9845f' },
-        { name: 'キャンディアンタレスレッド／サターンブラック', swatch: '#8e0f1a' },
-        { name: 'キャンディサターンブラック／ライトチャコール', swatch: '#141417' },
-        { name: 'パールスズキディープブルー／ソニックシルバー', swatch: '#1e2f6b' },
+        { name: 'メタリックライトカッパーブラウン／メタリックエクリュシルバー', swatch: '#b9845f' },
+        { name: 'キャンディアンタレスレッド／キャンディサターンブラック', swatch: '#8e0f1a' },
+        { name: 'キャンディサターンブラック／メタリックライトチャコール', swatch: '#141417' },
+        { name: 'パールスズキディープブルー／メタリックソニックシルバー', swatch: '#1e2f6b' },
       ],
       figures: { engine: '水冷4スト 並列4気筒 1298cc', displacement: 1298, power: '175 PS / 9800 rpm', torque: '138 N·m / 7000 rpm', weight: '乾燥 215 kg', topSpeed: 312, seat: 0.805 },
     },
