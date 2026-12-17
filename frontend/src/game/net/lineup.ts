@@ -10,7 +10,7 @@ import { footprint, onlineGrid, type GridSpot } from './grid';
 export interface LineupEntry {
   slot: number;
   carId: CarId;
-  /** the paint picked (a car's colour, a train's line, a livery); without one the vehicle wears the seat's colour */
+  /** the paint picked (a car's colour, a train's line, a livery); without one the vehicle wears its default paint */
   livery?: string;
   browsing: boolean;
 }

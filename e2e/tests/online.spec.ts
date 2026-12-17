@@ -328,7 +328,7 @@ test('online waiting room: the members\' vehicles stand on the course; one being
   await expect(row.locator('span')).toHaveText('SPRINTER TRUENO AE86');
 
   // the paint is chosen in the same select: confirmed, the seat wears it on both screens, and the ready stays
-  // (another paint changes nothing of the race); the others without a paint keep their seat's colour
+  // (another paint changes nothing of the race); the others without a paint stand in their vehicle's default
   await guest.page.locator('.ol-vehicle').click();
   await guest.page.locator('.vp .colors .swatch').nth(1).click();
   await expect(guest.page.locator('.vp .colors .swatch.on')).toHaveAttribute('style', /179, 18, 28|#b3121c/i);
@@ -373,11 +373,11 @@ test('online waiting room: the members\' vehicles stand on the course; one being
     expect((await game(p.page)).remotes).toHaveLength(2);
   }
   // in the race each car wears its member's paint (the guest's: the cockroach's first colouring, as it stood in the
-  // select; the member without one: the seat's colour), the guest's own car too
+  // select; the member without one: the vehicle's default, the E235's first line), the guest's own car too
   const roachPaint = await guest.page.evaluate(() => (window as any).__game.player.visual.color);
   expect(roachPaint).toMatch(/^#[0-9a-f]{6}$/);
   const paints = (await game(host.page)).remotes.map((r: any) => [r.slot, r.paint]).sort();
-  expect(paints).toEqual([[1, '#d6283c'], [2, roachPaint]]);
+  expect(paints).toEqual([[1, '#9acd32'], [2, roachPaint]]);
   for (const p of both) expect(p.errors).toEqual([]);
   for (const p of both) await p.ctx.close();
 });

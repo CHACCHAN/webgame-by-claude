@@ -5,7 +5,7 @@ import type { CarSpec } from '../vehicle/carSpecs';
 import { trainCars, trainNoseZ } from '../vehicle/trains';
 import { kindOf, lampColorOf, traitsOf } from '../vehicle/kinds';
 import type { VehicleSim } from '../vehicle/VehicleSim';
-import { buildCar, paintFinish, type CarRig } from './CarModel';
+import { buildCar, paintFinish, paintParts, type CarRig } from './CarModel';
 import { clamp, damp } from '../util/math';
 import { beamCones, type VolumeSpot } from './volumetricLights';
 import { HEADLIGHT, type BeamLamps } from './LightRig';
@@ -479,7 +479,10 @@ export class CarVisual implements ShadeBody {
     this.color = color;
     if (this.rig.train) this.rig.train.setLivery(color);
     else if (this.rig.creature) this.rig.creature.setLivery(color);
-    else paintFinish(this.rig.materials.paint, this.spec, color);
+    else {
+      paintFinish(this.rig.materials.paint, this.spec, color);
+      paintParts(this.rig.root, this.spec, color);
+    }
   }
 
   /** Per-frame animation (pop-up lamps take ~0.6 s; a train's cars follow the leading bogie; a creature's legs run). */

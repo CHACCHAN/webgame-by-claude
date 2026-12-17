@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { CAR_SPECS, VEHICLE_ORDER } from '../vehicle/carSpecs';
-import { COLORS } from '../vehicle/paints';
-import { createCarMaterials, FINISH, paintFinish } from './CarModel';
+import { COLORS, paintFinishOf } from '../vehicle/paints';
+import { createCarMaterials, FINISH, paintFinish, paintParts, schemePartNames } from './CarModel';
 
 /**
  * A material's part of a shader's key, by three.js' own `RenderObject.getMaterialCacheKey` (a number counts as zero
@@ -40,5 +40,40 @@ describe('paint finishes', () => {
     const before = key(bare);
     bare.clearcoat = 0;
     expect(key(bare)).not.toBe(before);
+  });
+
+  it("recolours a scheme's other parts and puts the model's own back, on the same shader", async () => {
+    const key = await keyOf();
+    expect([...schemePartNames(CAR_SPECS.hayate)]).toEqual(['accent']);
+    expect(new Set(schemePartNames(CAR_SPECS.nsr250r))).toEqual(new Set(['rim', 'livery_red', 'accent2']));
+    expect(schemePartNames(CAR_SPECS.supra).size).toBe(0);
+    // the AE86: its two-tones' lower body is the live `accent` paint
+    const mats = createCarMaterials(CAR_SPECS.hayate);
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(new THREE.BoxGeometry(), mats.accent));
+    const accent = mats.accent as THREE.MeshPhysicalMaterial;
+    const own = accent.color.getHexString();
+    const keys = new Set([key(accent)]);
+    for (const c of [...COLORS.hayate, ...COLORS.hayate]) {
+      paintParts(root, CAR_SPECS.hayate, c);
+      keys.add(key(accent));
+      const part = paintFinishOf(CAR_SPECS.hayate, c).parts?.accent;
+      expect(accent.color.getHexString(), c).toBe(part ? new THREE.Color(typeof part === 'string' ? part : part.color).getHexString() : own);
+      expect(accent.metalness, c).toBe(part ? FINISH.metallic.metalness : FINISH.solid.metalness);
+    }
+    expect([...keys]).toHaveLength(1);
+    // the NSR's graphics and wheels (the model's own materials, cloned per vehicle)
+    const red = new THREE.MeshStandardMaterial({ name: 'livery_red', color: '#c8161d' });
+    const rim = new THREE.MeshStandardMaterial({ name: 'rim', color: '#c8161d' });
+    const bike = new THREE.Group();
+    bike.add(new THREE.Mesh(new THREE.BoxGeometry(), [red, rim]));
+    paintParts(bike, CAR_SPECS.nsr250r, '#1c4fa0');
+    expect(red.color.getHexString()).toBe(new THREE.Color('#1c4fa0').getHexString());
+    expect(rim.color.getHexString()).toBe(new THREE.Color('#e4e5e3').getHexString());
+    paintParts(bike, CAR_SPECS.nsr250r, '#c8161d');
+    expect(rim.color.getHexString(), 'the model\'s own red wheels').toBe(new THREE.Color('#c8161d').getHexString());
+    // the blue scheme's body is white, its swatch the stripes' blue
+    const body = createCarMaterials(CAR_SPECS.nsr250r, '#1c4fa0').paint;
+    expect(body.color.getHexString()).toBe(new THREE.Color('#e9eaec').getHexString());
   });
 });

@@ -1,7 +1,7 @@
 """
-Subaru Impreza WRX STI sedan (GDB, 2004: the "tear-drop" face, stock, with the factory high rear wing) for TOUGE
-NOCTURNE, game id `raijin`, built from published figures and our own measurements of photos (no outside model, no
-photo pixels; the Subaru oval on the grille is our own simple drawing). Run with Blender 5.x:
+Subaru Impreza WRX STI sedan (GDB with the "tear-drop" face, 2002-11 –, stock, with the factory high rear wing) for
+TOUGE NOCTURNE, game id `raijin`, built from published figures and our own measurements of photos (no outside model,
+no photo pixels; the Subaru oval on the grille is our own simple drawing). Run with Blender 5.x:
 
   blender -t 4 --background --factory-startup --python tools/blender/cars/raijin.py -- --out <file.glb>
       [--render <dir> --views a,b --samples N --size WxH] [--night] [--noffd] [--paint #rrggbb]

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CarVisual } from '../render/CarVisual';
 import { CAR_SPECS, type CarId } from '../vehicle/carSpecs';
-import { offeredPaint } from '../vehicle/paints';
+import { COLORS, offeredPaint } from '../vehicle/paints';
 import { specForLivery } from '../vehicle/trains';
 import type { PhysicsWorld, RAPIER } from '../vehicle/PhysicsWorld';
 import { ProxyCar } from './ProxyCar';
@@ -15,8 +15,9 @@ import { enginesAt } from '../vehicle/jets';
 export type { NetState } from './codec';
 
 /**
- * Colour per grid slot: the member's mark in name tags, the HUD and the lists (two members may pick the same paint),
- * and the paint of a vehicle whose member picked none.
+ * Colour per grid slot: the member's mark in name tags, the HUD and the lists (two members may pick the same paint).
+ * Never a vehicle's paint: those are only colours its maker offered (owner 12-17), so a member who picked none is
+ * drawn in the vehicle's default (`paintFor`).
  */
 export const SLOT_COLORS = ['#2a62d8', '#d6283c', '#ecedef', '#22dd44', '#cc99dd'];
 
@@ -25,12 +26,16 @@ export interface Peer {
   name: string;
   carId: CarId;
   slot: number;
-  /** the paint they picked (drawn only if the vehicle offers it; else the slot's colour) */
+  /** the paint they picked (drawn only if the vehicle offers it; else the vehicle's default paint) */
   color?: string | null;
 }
 
-/** What a member's vehicle is painted with online: their pick if the vehicle offers it, else the seat's colour. */
-export const paintFor = (carId: CarId, color: string | null | undefined, slot: number) => offeredPaint(carId, color) ?? SLOT_COLORS[slot % SLOT_COLORS.length];
+/**
+ * What a member's vehicle is painted with online: their pick if the vehicle offers it, else the vehicle's default
+ * (its first swatch: a real colour; the seat's colour was drawn before 12-17).
+ */
+export const paintFor = (carId: CarId, color: string | null | undefined) =>
+  offeredPaint(carId, color) ?? COLORS[carId]?.[0] ?? CAR_SPECS[carId].colors.body;
 
 interface RemoteCar {
   peer: Peer;
@@ -72,7 +77,7 @@ export class RemoteRacers {
     for (const [id, car] of this.cars) if (!peers.some((p) => p.id === id)) this.remove(id, car);
     for (const peer of peers) {
       if (this.cars.has(peer.id)) continue;
-      const paint = paintFor(peer.carId, peer.color, peer.slot);
+      const paint = paintFor(peer.carId, peer.color);
       // a train as fitted for its line (the model of that line)
       const spec = specForLivery(CAR_SPECS[peer.carId], paint);
       const ride = this.rideHeightOf(peer.carId);

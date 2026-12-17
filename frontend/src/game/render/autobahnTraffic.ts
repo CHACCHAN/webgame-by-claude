@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Track } from '../track/Track';
 import { clamp, rng, smoothstep } from '../util/math';
 import { CAR_ORDER, CAR_SPECS } from '../vehicle/carSpecs';
+import { trafficPaints } from '../vehicle/paints';
 import { TRAFFIC_PARTS, trafficModel, type TrafficModel } from './trafficModels';
 import { measureCar, VEHICLE_SHADE, type ShadeBody, type ShadeBox } from './vehicleShade';
 
@@ -69,9 +70,6 @@ function modelLights(model: TrafficModel | undefined, xenon: boolean): LightDef[
     ...model.taillights.slice(0, 2).map((a) => ({ f: a.z - 0.18, r: -a.x, h: a.y, color: TAIL, size: 0.4, facing: -1 })),
   ];
 }
-
-/** everyday paint for the traffic (a car also comes in its own colour) */
-const PAINTS = ['#e9e9ea', '#121214', '#8a8f96', '#4f545b', '#c9ccd1', '#1f3f7a', '#8f1218', '#2b2d31'];
 
 function truckLights(): LightDef[] {
   return [
@@ -154,6 +152,8 @@ export class AutobahnTraffic {
   private readonly facing: Float32Array;
   private readonly gain: Float32Array;
   private readonly r = rng(4711);
+  /** per car (CAR_ORDER) the paints it comes in: only colours its maker offered (`trafficPaints`; owner 12-17) */
+  private readonly paints = CAR_ORDER.map((id) => trafficPaints(CAR_SPECS[id]));
   // (the lamps sit just outside the bodies: inside a box the body hides them)
   private hint = -1;
   private last = -1;
@@ -270,9 +270,10 @@ export class AutobahnTraffic {
   /** a vehicle's lane, speed and kind; at `s` relative to the camera's track distance `base` */
   private respawn(v: Vehicle, s: number, first = false) {
     const r = this.r;
-    // a new paint job each time it comes round again
-    const id = CAR_ORDER[v.kind];
-    v.color.set(r() < 0.3 ? CAR_SPECS[id].colors.body : PAINTS[Math.floor(r() * PAINTS.length)]);
+    // a new paint job each time it comes round again: 30 % in the car's default, the rest any of its own
+    // (the same draws from `r` as before 12-17, so every vehicle keeps its lane, speed and place)
+    const own = this.paints[v.kind];
+    v.color.set(r() < 0.3 ? own[0] : own[Math.floor(r() * own.length)]);
     if (v.dir < 0) {
       // the opposite carriageway: the game's cars only, the fast lane next to the median
       const lane = Math.min(this.oncomingLanes.length - 1, Math.floor(r() * r() * 3));

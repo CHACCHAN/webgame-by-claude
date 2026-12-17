@@ -132,11 +132,11 @@ const BIKES: BikeDef[] = [
       type: 'MC21（1990年）',
       com: { height: 0.58, fromRear: 0.68 },
       maxLean: 0.96,
+      // the 1990 catalogue's three (the stripes and wheels of each: `PAINT_FINISH`, paints.ts)
       liveries: [
-        { name: 'トリコロール', swatch: '#e9eaec' },
-        { name: 'テラブルー', swatch: '#1c4fa0' },
-        { name: 'ファイティングレッド', swatch: '#c8161d' },
-        { name: 'ブラック', swatch: '#141518' },
+        { name: 'ロスホワイト×ファイティングレッド', swatch: '#e9eaec' },
+        { name: 'ロスホワイト×テラブルー', swatch: '#1c4fa0' },
+        { name: 'パッションレッド×ブラック', swatch: '#c8161d' },
       ],
       figures: { engine: '水冷2スト V型2気筒 249cc', displacement: 249, power: '45 PS / 9500 rpm', torque: '3.8 kgf·m / 8000 rpm', weight: '乾燥 132 kg', topSpeed: 190, seat: 0.775 },
     },
@@ -169,11 +169,8 @@ const BIKES: BikeDef[] = [
       type: '231 PS 仕様（2017年〜）',
       com: { height: 0.63, fromRear: 0.73 },
       maxLean: 0.98,
-      liveries: [
-        { name: 'ミラーコートスパークブラック', swatch: '#64686e' },
-        { name: 'メタリックスパークブラック', swatch: '#121316' },
-        { name: 'ライムグリーン', swatch: '#5fb820' },
-      ],
+      // its only colour (the Carbon of 2019 – is the matte coat with a carbon upper cowl: another model)
+      liveries: [{ name: 'ミラーコーテッドスパークブラック', swatch: '#64686e' }],
       figures: { engine: '水冷4スト 並列4気筒 998cc スーパーチャージャー', displacement: 998, power: '231 PS / 11500 rpm', torque: '141.7 N·m / 11000 rpm', weight: '装備 238 kg', topSpeed: 330, seat: 0.825 },
     },
     model: { title: 'Ninja H2', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
@@ -205,11 +202,12 @@ const BIKES: BikeDef[] = [
       type: '初代 GSX1300R（1999年）',
       com: { height: 0.6, fromRear: 0.75 },
       maxLean: 0.94,
+      // the first generation's two-tones, by the upper colour (the lower: `PAINT_FINISH`, paints.ts)
       liveries: [
-        { name: 'キャンディアントラーズゴールド', swatch: '#b8873a' },
-        { name: 'パールスズキディープブルー', swatch: '#1e2f6b' },
-        { name: 'グラススパークルブラック', swatch: '#141414' },
-        { name: 'パールソニックシルバー', swatch: '#b9bcc0' },
+        { name: 'メタリックライトカッパーブラウン／メタリックエクリュシルバー', swatch: '#b9845f' },
+        { name: 'キャンディアンタレスレッド／キャンディサターンブラック', swatch: '#8e0f1a' },
+        { name: 'キャンディサターンブラック／メタリックライトチャコール', swatch: '#141417' },
+        { name: 'パールスズキディープブルー／メタリックソニックシルバー', swatch: '#1e2f6b' },
       ],
       figures: { engine: '水冷4スト 並列4気筒 1298cc', displacement: 1298, power: '175 PS / 9800 rpm', torque: '138 N·m / 7000 rpm', weight: '乾燥 215 kg', topSpeed: 312, seat: 0.805 },
     },

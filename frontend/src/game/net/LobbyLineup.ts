@@ -4,7 +4,7 @@ import { loadTrainModel, trainModelReady } from '../render/TrainModel';
 import { CAR_SPECS, type CarId } from '../vehicle/carSpecs';
 import { trainLivery, trainModelKey } from '../vehicle/trains';
 import type { Track } from '../track/Track';
-import { SLOT_COLORS } from './RemoteRacers';
+import { paintFor } from './RemoteRacers';
 import { focusOf, lineupPlan, type LineupEntry, type RoadSpan } from './lineup';
 import { ensureVehicleModels, vehicleModelReady } from '../render/vehicleModels';
 
@@ -30,8 +30,8 @@ const keyOf = (e: LineupEntry) => `${e.carId}|${e.livery ?? ''}`;
 const _box = new THREE.Box3();
 
 /**
- * The vehicles of an online waiting room, standing on the course in their members' paints (the seat's colour where
- * none is picked). A seat's vehicle changes
+ * The vehicles of an online waiting room, standing on the course in their members' paints (the vehicle's default
+ * where none is picked). A seat's vehicle changes
  * while the room is up (another one confirmed, or looked at in the picker): the new model is built, its shaders are
  * compiled off the frame loop (`compile`, when the renderer offers it) and only then does it take the place of the
  * one before it, which is disposed. The vehicles have no headlamp beams: a light more or less in the scene would
@@ -113,7 +113,7 @@ export class LobbyLineup {
       });
       return;
     }
-    const visual = new CarVisual(spec, { headlights: false, shadows: this.opts.shadows, rideHeight: 0, bodyColor: e.livery ?? SLOT_COLORS[e.slot % SLOT_COLORS.length] });
+    const visual = new CarVisual(spec, { headlights: false, shadows: this.opts.shadows, rideHeight: 0, bodyColor: paintFor(e.carId, e.livery) });
     const pending = { key, visual };
     st.pending = pending;
     this.place(visual, st);

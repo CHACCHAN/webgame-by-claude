@@ -27,7 +27,7 @@ export function neighbourVehicle(course: string, id: CarId, d: number): CarId {
  * closing the select brings the room's line-up back.
  */
 export function OnlineVehicle({ carId, course, disabled, picking, onPicking, room }: { carId: CarId; course: string; disabled?: boolean; picking: CarId | null; onPicking: (id: CarId | null) => void; room?: boolean }) {
-  // the entered paint (none picked: the seat's colour in the room and the race, the vehicle's first in the garage)
+  // the entered paint (none picked: the vehicle's default, its first swatch, everywhere)
   const color = offeredPaint(carId, useOnline((s) => s.carColor)) ?? null;
   // what stands behind the screen once the select is closed: the room's line-up, or the entered vehicle alone
   const restore = (keep = false) => (room ? showRoomLineup(keep) : gameHolder.game?.showGarage(carId, color ?? undefined));
