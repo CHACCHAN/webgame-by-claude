@@ -1,5 +1,5 @@
 /**
- * VVVF control patterns: VVVF-Simulator's YAML files (tools/vvvf/*.yaml; VvvfGeeks/YAML-Files, or our own in the
+ * VVVF control patterns: VVVF-Simulator's YAML files (../tools/vvvf/*.yaml; VvvfGeeks/YAML-Files, or our own in the
  * same format) → src/game/audio/vvvf/patterns/<name>.json, every field filled in (audio/vvvf/data.ts). The CHM / SHE
  * switching-angle tables a pattern uses must be in public/audio/vvvf-tables/ (copied from the simulator's
  * VvvfSimulator/Vvvf/SwitchAngle/<name>.bin).
@@ -13,7 +13,8 @@ import { parse } from 'yaml';
 import { normalizeVvvf } from '../src/game/audio/vvvf/data';
 
 const root = join(fileURLToPath(import.meta.url), '..', '..');
-const src = join(root, 'tools/vvvf');
+const repoRoot = join(root, '..');
+const src = join(repoRoot, 'tools/vvvf');
 const out = join(root, 'src/game/audio/vvvf/patterns');
 export const tablesDir = join(root, 'public/audio/vvvf-tables');
 

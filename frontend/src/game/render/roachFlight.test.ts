@@ -71,7 +71,7 @@ describe("the cockroach's wings", () => {
 
   // the model's check renders (the sheet the owner sees) pose the wings by the script's numbers, the game by its own
   it("use the angles of the model's script", () => {
-    const py = readFileSync(new URL('../../../tools/blender/creatures/roach_anatomy.py', import.meta.url), 'utf8');
+    const py = readFileSync(new URL('../../../../tools/blender/creatures/roach_anatomy.py', import.meta.url), 'utf8');
     const flight = /^FLIGHT = dict\(tegmen=dict\((.*?)\), hind=dict\((.*?)\)\)$/m.exec(py);
     expect(flight).not.toBeNull();
     const angles = (text: string) => Object.fromEntries(text.split(',').map((kv) => kv.trim().split('=')).map(([k, v]) => [k, Number(v)]));

@@ -1,0 +1,25 @@
+* text=auto eol=lf
+
+*.sh text eol=lf
+Makefile text eol=lf
+
+*.blade.php diff=html
+*.css diff=css
+*.html diff=html
+*.md diff=markdown
+*.php diff=php
+*.py diff=python
+
+*.glb binary
+*.webp binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.mp4 binary
+*.ogg binary
+*.mp3 binary
+*.wav binary
+*.wasm binary
+*.woff binary
+*.woff2 binary
+*.ttf binary

@@ -14,15 +14,15 @@ the same calculation along a master-controller scenario, so the port can be comp
 
 ```sh
 git clone https://github.com/VvvfGeeks/VVVF-Simulator /tmp/vvvf-src
-cd frontend/tools/vvvf-ref
+cd tools/vvvf-ref
 docker run --rm -u $(id -u):$(id -g) -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -v "$PWD:/ref" -v /tmp/vvvf-src:/src \
   mcr.microsoft.com/dotnet/sdk:10.0 dotnet build /ref/RefSim.csproj -c Release -p:S=/src/VvvfSimulator/ -o /ref/bin
 # RefSim <yaml> <out.f32> <train|line> <scenario> <fs> <calcCount> [gear1 gear2] [seed]
 docker run --rm -u $(id -u):$(id -g) -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -v "$PWD/..:/t" -w /t/vvvf-ref \
   mcr.microsoft.com/dotnet/sdk:10.0 dotnet bin/RefSim.dll ../vvvf/JRE_E231_MITSUBISHI.yaml e231.f32 train scenario-test.txt 96000 256 14 99
-cd ../.. && npx tsx tools/vvvf-render.ts JRE_E231_MITSUBISHI train tools/vvvf-ref/scenario-test.txt 96000 256 /tmp/e231-js.f32 14 99
+cd ../../frontend && npx tsx tools/vvvf-render.ts JRE_E231_MITSUBISHI train ../tools/vvvf-ref/scenario-test.txt 96000 256 /tmp/e231-js.f32 14 99
 # then compare the two float32 files; the fixture (three cases):
-# node tools/vvvf-ref/fixture.cjs src/game/__tests__/fixtures/vvvf-ref.json JRE_E231_MITSUBISHI train 14 99 e231.f32 \
+# node ../tools/vvvf-ref/fixture.cjs src/game/__tests__/fixtures/vvvf-ref.json JRE_E231_MITSUBISHI train 14 99 e231.f32 \
 #   JRW_207-2000_TOSHIBA_IGBT line 0 0 w207.f32 N1000_SIEMENS_GTO train 14 83 n1000.f32
 ```
 

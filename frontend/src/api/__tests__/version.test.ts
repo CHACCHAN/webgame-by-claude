@@ -12,7 +12,7 @@ describe('the game\'s version', () => {
   });
   it('is the chart\'s in the repository too (the release packages it with package.json\'s anyway)', () => {
     const pkg = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as { version: string };
-    const chart = readFileSync(new URL('../../../../helm/Chart.yaml', import.meta.url), 'utf8');
+    const chart = readFileSync(new URL('../../../../charts/touge-nocturne/Chart.yaml', import.meta.url), 'utf8');
     expect(chart).toMatch(new RegExp(`^version: ${pkg.version.replace(/\./g, '\\.')}$`, 'm'));
     expect(chart).toMatch(new RegExp(`^appVersion: "${pkg.version.replace(/\./g, '\\.')}"$`, 'm'));
   });

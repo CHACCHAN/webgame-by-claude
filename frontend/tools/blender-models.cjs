@@ -1,13 +1,13 @@
-// Our own 3D models, built from numbers by Python scripts in Blender (tools/blender/) and optimised for the game:
-//   node tools/blender-models.cjs trains [ids]   tools/blender/<id>.py        → public/models/trains/<id>.glb
-//   node tools/blender-models.cjs cars [ids]     tools/blender/cars/<id>.py   → public/models/cars/<id>.glb
-//   node tools/blender-models.cjs bikes [ids]    tools/blender/bikes/<id>.py  → public/models/bikes/<id>.glb
-//   node tools/blender-models.cjs props [ids]    tools/blender/props/<id>.py  → public/models/props/<id>.glb
-//   node tools/blender-models.cjs roadside [ids] tools/blender/roadside/<id>.py → public/models/roadside/<id>.glb
-//   node tools/blender-models.cjs creatures      tools/blender/creatures/roach.py → public/models/roach/roach.glb
-//   node tools/blender-models.cjs jets [ids]     tools/blender/jets/<id>.py   → public/models/jets/<id>.glb
-//   node tools/blender-models.cjs tanks [ids]    tools/blender/tanks/<id>.py  → public/models/tanks/<id>.glb
-//   node tools/blender-models.cjs nature [ids]   tools/blender/nature/<id>.py → public/models/nature/<id>.glb + <id>.lite.glb
+// Our own 3D models, built from numbers by Python scripts in Blender (../tools/blender/) and optimised for the game:
+//   node tools/blender-models.cjs trains [ids]   ../tools/blender/<id>.py          → public/models/trains/<id>.glb
+//   node tools/blender-models.cjs cars [ids]     ../tools/blender/cars/<id>.py     → public/models/cars/<id>.glb
+//   node tools/blender-models.cjs bikes [ids]    ../tools/blender/bikes/<id>.py    → public/models/bikes/<id>.glb
+//   node tools/blender-models.cjs props [ids]    ../tools/blender/props/<id>.py    → public/models/props/<id>.glb
+//   node tools/blender-models.cjs roadside [ids] ../tools/blender/roadside/<id>.py → public/models/roadside/<id>.glb
+//   node tools/blender-models.cjs creatures      ../tools/blender/creatures/roach.py → public/models/roach/roach.glb
+//   node tools/blender-models.cjs jets [ids]     ../tools/blender/jets/<id>.py     → public/models/jets/<id>.glb
+//   node tools/blender-models.cjs tanks [ids]    ../tools/blender/tanks/<id>.py    → public/models/tanks/<id>.glb
+//   node tools/blender-models.cjs nature [ids]   ../tools/blender/nature/<id>.py   → public/models/nature/<id>.glb + <id>.lite.glb
 //   … --render [dir]   also renders each model's check views with its script (default dir: /tmp/<id>-render)
 // A train's line variants (`variants`: the same model painted and signed for another line, `Livery.variant` in
 // vehicle/trains.ts) are built by the same script with `--variant <name>` → <id>-<name>.glb.
@@ -23,13 +23,17 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
+const FRONTEND_DIR = path.resolve(__dirname, '..');
+const BLENDER_DIR = path.resolve(FRONTEND_DIR, '..', 'tools', 'blender');
+const MODELS_DIR = path.join(FRONTEND_DIR, 'public', 'models');
+
 // ids: what a kind builds by default; outDir: the script's --out takes a folder and writes <id>.glb into it;
 // joinNamed: merge sibling meshes even when named (a train's car parts), else named nodes stay apart (a turbine's
 // rotor, a car's exhaust found by its mesh name)
 const KINDS = {
   trains: {
     // (a car side's strip may be 4096 × ~1100 px, a square atlas 2048 at most: owner 11-10 / 12-03, video memory)
-    dir: 'tools/blender', out: 'public/models/trains', palette: false, joinNamed: true, textureSize: 4096, sizes: { e5: 2048, l0: 2048 }, big: { led: 4096 },
+    dir: BLENDER_DIR, out: path.join(MODELS_DIR, 'trains'), palette: false, joinNamed: true, textureSize: 4096, sizes: { e5: 2048, l0: 2048 }, big: { led: 4096 },
     ids: ['jr209', 'e231', 'e233', 'e235', 'keikyu1000', 'tobu30000', 'tobu50000', 'tobu80000', 'tobu90000', 'e5', 'l0'],
     variants: {
       jr209: ['nambu'],
@@ -41,37 +45,37 @@ const KINDS = {
       e5: ['h5'],
     },
   },
-  cars: { dir: 'tools/blender/cars', out: 'public/models/cars', palette: false, textureSize: 2048, big: {}, ids: ['hayate', 'raijin', 'shiden', 'supra', 'r34', 's15', 'cybertruck', 'u9', 'su7'] },
+  cars: { dir: path.join(BLENDER_DIR, 'cars'), out: path.join(MODELS_DIR, 'cars'), palette: false, textureSize: 2048, big: {}, ids: ['hayate', 'raijin', 'shiden', 'supra', 'r34', 's15', 'cybertruck', 'u9', 'su7'] },
   // the motorcycles: nodes steer / spin_f / spin_r stay apart (render/BikeModel.ts turns and spins them)
-  bikes: { dir: 'tools/blender/bikes', out: 'public/models/bikes', palette: false, textureSize: 2048, big: {}, ids: ['nsr250r', 'ninjah2', 'hayabusa'] },
-  // (a prop's script bakes each of its textures at the size it should have, 2048 px at most: tools/blender/props/prop_bake.py)
+  bikes: { dir: path.join(BLENDER_DIR, 'bikes'), out: path.join(MODELS_DIR, 'bikes'), palette: false, textureSize: 2048, big: {}, ids: ['nsr250r', 'ninjah2', 'hayabusa'] },
+  // (a prop's script bakes each of its textures at the size it should have, 2048 px at most: ../tools/blender/props/prop_bake.py)
   props: {
-    dir: 'tools/blender/props', out: 'public/models/props', palette: false, textureSize: 2048, big: {}, outDir: true,
+    dir: path.join(BLENDER_DIR, 'props'), out: path.join(MODELS_DIR, 'props'), palette: false, textureSize: 2048, big: {}, outDir: true,
     ids: [
       'street_light', 'wind_turbine', 'curve_mirror', 'vending_machine', 'torii', 'stone_lantern', 'bus_stop', 'traffic_cone',
-      // the autobahn's (their textures and the sign atlas: tools/blender/props/paint_autobahn.py)
+      // the autobahn's (their textures and the sign atlas: ../tools/blender/props/paint_autobahn.py)
       'sign_gantry', 'emergency_phone', 'village_house', 'village_farmhouse', 'village_church',
     ],
   },
   // what stands along the road in modules (render/roadside.ts lays them out; materials are swapped by name)
   roadside: {
-    dir: 'tools/blender/roadside', out: 'public/models/roadside', palette: false, textureSize: 512, big: {}, outDir: true,
+    dir: path.join(BLENDER_DIR, 'roadside'), out: path.join(MODELS_DIR, 'roadside'), palette: false, textureSize: 512, big: {}, outDir: true,
     ids: ['guardrail', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence'],
   },
   // the fighters (render/JetModel.ts: named nodes for gear, nozzles and moving surfaces stay apart; one atlas each)
-  jets: { dir: 'tools/blender/jets', out: 'public/models/jets', palette: false, textureSize: 2048, big: {}, ids: ['f15j', 'f15c', 'su47'], variants: { f15j: ['dj'], f15c: ['d'] } },
+  jets: { dir: path.join(BLENDER_DIR, 'jets'), out: path.join(MODELS_DIR, 'jets'), palette: false, textureSize: 2048, big: {}, ids: ['f15j', 'f15c', 'su47'], variants: { f15j: ['dj'], f15c: ['d'] } },
   // the tanks (render/TankModel.ts: body / turret / gun / roll_* nodes stay apart; one atlas `armor` each, the tracks'
-  // own small texture under track_l / track_r; tools/blender/tanks/tank_kit.py)
+  // own small texture under track_l / track_r; ../tools/blender/tanks/tank_kit.py)
   // (uniqueNames: materials of different names stay apart: track_l and track_r are the same material twice, and the game
   // tells the two tracks apart by name)
-  tanks: { dir: 'tools/blender/tanks', out: 'public/models/tanks', palette: false, textureSize: 2048, big: {}, uniqueNames: true, ids: ['type10', 'type16', 'leopard2a5', 'm1a2', 't14'] },
-  creatures: { dir: 'tools/blender/creatures', out: 'public/models/roach', palette: false, textureSize: 2048, big: {}, resample: true, ids: ['roach'] },
-  // trees, bushes, undergrowth, rocks (tools/blender/nature/nature_kit.py): the script writes the geometry (every level
+  tanks: { dir: path.join(BLENDER_DIR, 'tanks'), out: path.join(MODELS_DIR, 'tanks'), palette: false, textureSize: 2048, big: {}, uniqueNames: true, ids: ['type10', 'type16', 'leopard2a5', 'm1a2', 't14'] },
+  creatures: { dir: path.join(BLENDER_DIR, 'creatures'), out: path.join(MODELS_DIR, 'roach'), palette: false, textureSize: 2048, big: {}, resample: true, ids: ['roach'] },
+  // trees, bushes, undergrowth, rocks (../tools/blender/nature/nature_kit.py): the script writes the geometry (every level
   // of detail a node) and its textures as PNG files next to it, which `textures` puts into the materials by name
   // (`<id>_<file>.png`; the normal maps carry a mask in their alpha, which Blender's exporter would drop). `lite`:
   // a second GLB for the medium quality without the nodes matching `drop` and with the textures at half size.
   nature: {
-    dir: 'tools/blender/nature', out: 'public/models/nature', palette: false, textureSize: 2048, big: {},
+    dir: path.join(BLENDER_DIR, 'nature'), out: path.join(MODELS_DIR, 'nature'), palette: false, textureSize: 2048, big: {},
     textures: { foliage: { base: 'leaf', normal: 'leaf_n', mask: true }, impostor: { base: 'imp', normal: 'imp_n', mask: true }, rock: { base: 'rock', normal: 'rock_n' } },
     lite: { drop: /_lod0$/, scale: 0.5 },
     // (the small plants' sprites are seen from a few metres at most)

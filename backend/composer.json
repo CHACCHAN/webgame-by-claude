@@ -1,8 +1,8 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "laravel/laravel",
+    "name": "touge-nocturne/backend",
     "type": "project",
-    "description": "The skeleton application for the Laravel framework.",
+    "description": "TOUGE NOCTURNE (朧峠) Laravel 13 JSON API and Reverb WebSocket backend.",
     "keywords": ["laravel", "framework"],
     "license": "MIT",
     "require": {
@@ -37,9 +37,7 @@
             "composer install",
             "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
             "@php artisan key:generate",
-            "@php artisan migrate --force",
-            "npm install --ignore-scripts",
-            "npm run build"
+            "@php artisan migrate --force"
         ],
         "dev": [
             "Composer\\Config::disableProcessTimeout",
