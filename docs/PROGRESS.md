@@ -3323,3 +3323,84 @@ Four lanes in worktrees (`.wt/q2-*`, cut from v3.5.0); the owner asked to stop a
   and the first model scripts, unbuilt. The owner sees the model sheet before anything is placed.
 - Not done for any of it: a version (the next release: 3.6.0 with the blur), paired timing alone on the GPU,
   gpu-errors ×3 on main, CLAUDE.md notes (the lanes' text: beam = above; paint = `PAINT_FINISH` comments).
+
+## 2026-12-20: devcontainer fix — Node/Python/Blender/Chrome from features, not Dockerfile
+
+The devcontainer build was failing with `EACCES: permission denied, symlink '../lib/node_modules/corepack/dist/pnpm.js' -> '/usr/local/bin/pnpm'`
+during the `node` feature installation. Root cause: the Dockerfile installed Node.js at `/usr/local` and the
+`my-assets` → `agents` → `node` feature chain tried to install Node again via nvm, conflicting on `/usr/local/bin`.
+
+**What changed:**
+- `Dockerfile`: removed Node.js, Python, Blender, Chrome installations. Now only PHP, Composer, GPU drivers,
+  fonts, and core utilities. Pre-creates `/opt/pw` and `/opt/chrome` with `vscode` ownership.
+- `devcontainer.json`: added `agents` feature directly with `blender: true, blenderVersion: "5.2.3"`.
+  (The `blender` option on `my-assets` was silently ignored — `my-assets` has no such option; it belongs to `agents`.)
+- `compose.yaml`: added `CHROME=/opt/chrome/chrome`, `PW_MODULE=/opt/pw/node_modules/playwright-core`,
+  `BLENDER=/opt/blender/blender`, and `GIT_CONFIG_*` env vars for safe.directory (avoids writing to
+  bind-mounted `.gitconfig` which caused "Device or resource busy").
+- `postCreateCommand.sh`: installs playwright-core, creates Chrome symlink from agent-browser's versioned path,
+  installs Python packages (PIL/numpy/cv2) via `pip install --user`.
+
+**Verified (in-container):**
+- Node v26.15.1 (`/opt/node/bin/node`), Python 3.12.16 (`/usr/local/bin/python3`) — from agents feature
+- Blender 5.2.3 LTS (`/opt/blender/blender`) — from agents feature, headless `--background` works
+- Chrome for Testing 159.0.8154.112 (`/opt/chrome/chrome` → agent-browser) — Playwright launch test passed
+- playwright-core 1.63.0 at `/opt/pw/node_modules/playwright-core`
+- Python PIL 13.0.0, numpy 2.5.5, cv2 5.1.0 (via `pip install --user`)
+- GPU devices `/dev/dri` (card0, renderD128) and `/dev/kfd` accessible
+- Git safe.directory set via `GIT_CONFIG_VALUE_0` env var
+
+**Not verified:**
+- Full project toolchain (gpu-errors.cjs, shots.cjs, blender-models.cjs) — needs a running Vite preview / API
+- Frontend/backend dependency installation (node_modules, vendor) — skipped in test (already present on host)
+- The agents feature also installs AI CLIs (Claude Code, Codex, etc.) and Mistral Vibe — not tested
+
+## 2026-12-20 (update): devcontainer — agents feature v2.0.0, Playwright from feature
+
+Updated to agents feature v2.0.0 which replaced agent-browser with `@playwright/cli`.
+The feature now provides playwright-core (as a dependency of @playwright/cli) and
+Playwright Chromium, eliminating the need for project-specific playwright-core installation.
+
+**Final architecture:**
+- `Dockerfile`: PHP 8.4, Composer, GPU drivers (Mesa/Vulkan), fonts, core utilities only.
+- `agents` feature (v2.0.0): Node.js 26, Python 3.12, Blender 5.2.3, Playwright CLI +
+  playwright-core + Chromium, AI CLIs (Claude Code, Codex, Mistral Vibe, etc.).
+- `my-assets` feature: host file mounts (.ssh, .gitconfig, .claude, etc.), locale, timezone.
+- `compose.yaml`: env vars pointing to feature-provided paths (CHROME, PW_MODULE, BLENDER).
+- `postCreateCommand.sh`: Python packages (PIL/numpy/cv2 via `pip install --user`),
+  frontend `npm ci`, backend `composer install`.
+
+**Paths (feature v2.0.0):**
+- playwright-core: `/opt/node/lib/node_modules/@playwright/cli/node_modules/playwright-core`
+- Chromium: `/opt/ms-playwright/chromium-1259/chrome-linux64/chrome`
+- Blender: `/opt/blender/blender`
+- Node: `/opt/node/bin/node`
+
+**Verified:** Playwright + Chromium launch with GPU flags (Vulkan/WebGPU), Blender headless,
+Python PIL/numpy/cv2, GPU device access (/dev/dri, /dev/kfd), git safe.directory.
+
+**Note:** The Chromium path includes a version number (`chromium-1259`). If the feature
+updates Playwright, this path may change and compose.yaml will need updating.
+
+## 2026-12-20: repository structure, Docker/Helm non-root hardening & DX layout (main, version unchanged 3.5.0)
+
+Restructured container, chart, offline asset tooling, TypeScript configs, CI/CD, DevContainer, and docs on `main` (commits `0fb92f0`, `0debd5d`, `9831d80`, `9bd6b50`; no game logic or version changes):
+
+**What changed:**
+- **Container & runtime (`0fb92f0`, `9bd6b50`)**: migrated `docker/monolith/` and `docker/tts/` to mirror layout `docker/rootfs/` (`etc/nginx/`, `etc/php/8.3/fpm/`, `usr/local/bin/{entrypoint.sh,backup-once.sh,tts-fetch.sh}`, keeping `docker/certs/.gitkeep`). Refactored root `Dockerfile` to 3 stages (`frontend-build` running `tsc -p tsconfig.app.json --noEmit && vite build`, `backend-deps` via `composer:2`, non-root `runtime` as `www-data` UID/GID 33 on `:8000`) and tightened `.dockerignore`. Hardened `entrypoint.sh` (non-root `/tmp/*` paths, DB/FPM fail-fast timeouts, PID-checked Reverb watchdog, clean `TERM`/`INT`/`EXIT` cleanup), `backup-once.sh` (`--lock-wait-timeout`, `gzip -t`), and `tts-fetch.sh` (timeouts/retries, unchanged `REV` + 17 SHA-256 hashes).
+- **Helm chart (`0fb92f0`)**: moved `helm/` → `charts/touge-nocturne/`, added `livenessProbe` on `/up`, non-root `securityContext` (`www-data` UID/GID 33 + `fsGroup: 33` + `OnRootMismatch`; PostgreSQL UID/GID 70), `NetworkPolicy` (`networkPolicy.enabled: true`), `helm.sh/resource-policy: keep` on PVCs, `lookup`/random `DB_PASSWORD` secret handling, initContainer & CronJob resources/deadlines, and `values.schema.json`.
+- **Repo layout & DX (`0debd5d`, `9bd6b50`)**: moved `frontend/tools/{blender,vvvf,vvvf-ref}` → top-level `tools/` and updated tool/test path references (`blender-models.cjs`, `vvvf-patterns.ts`, `roachFlight.test.ts`, `version.test.ts`). Split `frontend/tsconfig.json` into `tsconfig.app.json` + `tsconfig.node.json`; added `e2e/tsconfig.json` (with `@types/node` resolution and typed `standIns()` in `e2e/tests/online.spec.ts`); added root `.editorconfig`, `.gitattributes`, and `Makefile`; cleaned `backend/.env.example`, `backend/composer.json`, and refreshed `backend/composer.lock` content-hash.
+- **DevContainer & docs (`9831d80`)**: restored system `python3 python3-pil python3-numpy python3-opencv` via apt in `.devcontainer/Dockerfile` for `/usr/bin/python3 -I`, replaced hardcoded `chromium-1259` with dynamic `/opt/chrome/chrome` symlink in `postCreateCommand.sh` (plus parallel `npm ci`/`composer install`), removed deprecated `:cached` mount flag, and synchronized `README.md`, `CLAUDE.md`, `docs/HANDOVER.md`, `docs/README.md`, `docs/ASSETS.md`, and `docs/wiki/*.md`.
+- **CI/CD (`0fb92f0`, `9bd6b50`)**: hardened `.github/workflows/ci.yml` (fixed duplicate PR trigger, added timeouts, Composer cache, shell `bash -n`/`sh -n` checks, `e2e` typecheck with npm cache) and `release.yml` (scoped `packages: write` to `publish`, fail-fast tag vs `frontend/package.json` check, `helm lint`/`template` before Docker build/push, SBOM/provenance).
+
+**Verified:**
+- Frontend (devcontainer image, Node v26.15.1 / TS 7.0.2 / Vitest 5.0.5 / Vite 8.3.5): `npx tsc -b`, `npx tsc -p tsconfig.app.json --noEmit`, `npx vitest run` (47/47 files, 390/390 tests incl. `version.test.ts`, `roachFlight.test.ts`, `vvvf.test.ts`), `npm run build`, Dockerfile Stage 1 simulation without `frontend/tools/`, `node --check frontend/tools/blender-models.cjs`, `npx tsx tools/vvvf-patterns.ts --check`.
+- E2E typecheck: `./frontend/node_modules/.bin/tsc -p e2e/tsconfig.json --noEmit` (0 errors).
+- Backend (devcontainer image, PHP 8.4.29 / Composer 2.11.4): `composer validate --no-check-publish --strict`, `php artisan test` (80 tests / 1,036 assertions; warnings only for absent gitignored `backend/.env`).
+- Scripts, Helm & configs: `bash -n` / `sh -n` + `100755` executable bits on all container & devcontainer scripts, `tts-fetch.sh` SHA-256 byte-for-byte diff vs `origin/main`, PyYAML/JSON parsing + `jsonschema.validate` against `values.schema.json` + Go-template delimiter balance + `release.yml` Python `image:` pin dry-run, `make help` / `make -n {help,test-frontend,test-backend,check}`, repo-wide stale-ref scan (0 stale refs outside `docs/PROGRESS.md`).
+
+**Not verified:**
+- `helm lint` / `helm template` CLI execution (`helm` not installed in this environment; covered statically and in CI).
+- Full `docker build`, `nginx -t`, and live k3s pod rollout (`nginx` not installed on host; cluster rollout not executed).
+- Full DevContainer rebuild (`devcontainer up`) / live `postCreateCommand.sh` execution.
+
