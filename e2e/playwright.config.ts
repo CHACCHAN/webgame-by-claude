@@ -11,7 +11,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
-    // the built game served by `vite preview` (its proxy reaches the API and Reverb; CLAUDE.md "Commands")
+    // the built game served by `vite preview` (its proxy reaches the API and Reverb; AGENTS.md "Commands")
     baseURL: process.env.BASE_URL ?? 'http://127.0.0.1:4173',
     viewport: { width: 1280, height: 720 },
     screenshot: 'only-on-failure',

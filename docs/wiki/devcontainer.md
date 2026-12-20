@@ -56,7 +56,7 @@ security_opt:
 
 ### トラブルシューティング: `ubuntu-dev` で `/dev/dri` が不在の場合
 
-`ubuntu-dev`（Proxmox VM 上の RX 5700 XT / Navi 10 パススルー）は、VM の通常 `reboot`（またはシャットダウンから約 30 秒以内の再起動）後に `amdgpu` の初期化に失敗し `/dev/dri` が消える既知現象があります（詳細は [CLAUDE.md](../../CLAUDE.md)）。
+`ubuntu-dev`（Proxmox VM 上の RX 5700 XT / Navi 10 パススルー）は、VM の通常 `reboot`（またはシャットダウンから約 30 秒以内の再起動）後に `amdgpu` の初期化に失敗し `/dev/dri` が消える既知現象があります（詳細は [AGENTS.md](../../AGENTS.md)）。
 
 1. **実 GPU を復帰させる（推奨）**: Proxmox 側から VM を **完全にシャットダウンして 3 分以上待機** してから起動すると `/dev/dri` が復帰します。
 2. **復帰前に一時的に DevContainer を開く場合**: [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml) の `- /dev/dri:/dev/dri` を一時コメントアウトしてください（コンテナは起動し、ソフト描画フォールバックで動作します）。

@@ -3,7 +3,7 @@ mask.py <tris.npz> <fit dir> [photos]: the photo masks for the gate (fitdata/<id
 black = not, grey 128 = not judged), by GrabCut seeded with the model's silhouette through the solved camera, then
 overruled by hand where it matters (fit dir `maskcfg.json`).
 
-The lesson of the cars (CLAUDE.md): a mask grown from the model's own outline agrees with the model's mistakes. So the
+The lesson of the cars (AGENTS.md): a mask grown from the model's own outline agrees with the model's mistakes. So the
 seed is loose (only a core well inside the model is sure tank, only far outside is sure not), GrabCut decides the band
 by colour, and every part of the outline that the fit leans on is outlined by hand in `maskcfg.json`:
   {"<photo>": {"ign": [[x0, y0, x1, y1], …],          boxes not judged (people, another vehicle, a branch)

@@ -3404,3 +3404,15 @@ Restructured container, chart, offline asset tooling, TypeScript configs, CI/CD,
 - Full `docker build`, `nginx -t`, and live k3s pod rollout (`nginx` not installed on host; cluster rollout not executed).
 - Full DevContainer rebuild (`devcontainer up`) / live `postCreateCommand.sh` execution.
 
+## 2026-12-20: unify CLAUDE.md into AGENTS.md (main, version unchanged 3.5.0)
+
+Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (preserving the top reading-order instructions under `# AGENTS.md — TOUGE NOCTURNE (朧峠)`), removed `CLAUDE.md`, and updated all remaining `CLAUDE.md` references outside `docs/PROGRESS.md` (`docs/HANDOVER.md`, `docs/QUALITY_PLAN.md`, `docs/wiki/devcontainer.md`, `e2e/playwright.config.ts`, `frontend/src/game/render/TrainModel.ts`, `frontend/src/version.ts`, `tools/blender/tanks/fitdata/tools/mask.py`).
+
+**Verified:**
+- Verbatim merge check: `diff -u <(git show HEAD:CLAUDE.md | tail -n +2) <(tail -n +10 AGENTS.md)` → 0 diff (all 1,002 body lines of `CLAUDE.md` preserved verbatim; `AGENTS.md` = 9-line header + 1,002 body lines = 1,011 lines).
+- Stale reference check: `git grep -in 'claude\.md' -- ':!docs/PROGRESS.md'` → 0 matches.
+- TypeScript & frontend tests (in `touge-nocturne-dev-workspace-1` devcontainer): `cd frontend && npx tsc -b` (0 errors), `npx vitest run` (47/47 files, 390/390 tests passed), `./frontend/node_modules/.bin/tsc -p e2e/tsconfig.json --noEmit` (0 errors).
+- Python syntax check: `ast.parse` on `tools/blender/tanks/fitdata/tools/mask.py` (OK).
+
+**Not verified:**
+- Backend tests, E2E Playwright run, and GPU rendering tools (only documentation and comment lines changed; no runtime logic or assets modified).

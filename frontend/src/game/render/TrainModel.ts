@@ -319,7 +319,7 @@ const partOf = (object: THREE.Object3D | null) => object?.userData.trainWindows 
 const NO_MATRIX4 = new THREE.Matrix4(), NO_MATRIX3 = new THREE.Matrix3(), NO_BAND = new THREE.Vector3();
 // ONE set of nodes for every train and every showing, the values read from the mesh drawn: a node per material
 // (a uniform per train, per mesh) gave every train a shader of its own at every showing, built again each time it
-// came into the garage (2.2–3.1 s for an E231 or an E5, 12-03; CLAUDE.md: per-vehicle values in a TSL node)
+// came into the garage (2.2–3.1 s for an E231 or an E5, 12-03; AGENTS.md: per-vehicle values in a TSL node)
 const uToCar: N = (uniform(new THREE.Matrix4()) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => partOf(object)?.toCar ?? NO_MATRIX4);
 const uToCarN: N = (uniform(new THREE.Matrix3()) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => partOf(object)?.toCarN ?? NO_MATRIX3);
 const uGlow: N = (uniform(0) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => partOf(object)?.train.glow ?? 0);

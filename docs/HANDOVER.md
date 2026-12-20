@@ -1,6 +1,6 @@
 # 引き継ぎ書（2026-12-03 全面改訂、12-17 更新）
 
-次のセッションはこのファイル、`CLAUDE.md`（構成・コマンド・落とし穴）、`docs/PROGRESS.md` の末尾（作業ログ。新しいものが下）の順に読むこと。
+次のセッションはこのファイル、`AGENTS.md`（構成・コマンド・落とし穴）、`docs/PROGRESS.md` の末尾（作業ログ。新しいものが下）の順に読むこと。
 環境・リリース・運用の手順は `docs/wiki/`（索引は `docs/README.md`）、素材の出典とライセンスは `docs/ASSETS.md`。
 
 11-20 までの作業メモ（RESUME / FABLE_PLAN / PLAN と旧版のこのファイル）は 12-03 に削除した。中身は git の履歴と PROGRESS に残っている。
@@ -57,7 +57,7 @@
   - 品質計画 `docs/QUALITY_PLAN.md` §6 の残り（写真を用意してから聞く）: 1 台で走るときもすれ違い灯にするか・
     路肩側が上がる切れにするか、晴れた夜の霞（0.002）、タイトルとリプレイだけのモーションブラー、霧降の町、
     その車に実在しない塗り色を替えるか（AE86 の青と黄、GDB の赤とオリーブ、スープラの橙、U9 の黒・白・青・ライム）。
-  - E2E を CI で回すか（12-04: 「もうちょっとまって」）。今は手で回す手順だけある（CLAUDE.md「Commands」）。
+  - E2E を CI で回すか（12-04: 「もうちょっとまって」）。今は手で回す手順だけある（AGENTS.md「Commands」）。
 - 12-04 に決まったこと: `docs/spec/`（LaTeX の仕様書）とルートの `.env`（compose 時代のもの。何も読んでいなかった）は削除。
   写真合わせの道具は、車・バイク用（写真と作業フォルダが旧ホストごと消えて動かなかったもの）と `tools/carfit/` を削除し、
   モデル作りが読む計測データ（`fitdata/`）と、戦車・ジェット・L0 の道具は残した。新しく写真に合わせるときは戦車の
@@ -65,7 +65,7 @@
 
 ## 4. 確かめ方（変更の種類ごと）
 
-- いつも: `cd frontend && npx tsc -b && npx vitest run && npm run build`。バックエンドを触ったら `php artisan test`（コマンドは CLAUDE.md）。
+- いつも: `cd frontend && npx tsc -b && npx vitest run && npm run build`。バックエンドを触ったら `php artisan test`（コマンドは AGENTS.md）。
 - 見た目: `node tools/shots.cjs <label> <out dir>`（全コース × 時間帯の定点。GPU で撮る）。変更前と変更後を並べて見る。
 - 描画: `node tools/gpu-errors.cjs` を 3 回（WebGPU）と `QUERY='?webgl=1'` で 1 回。レースの画を 1 枚は目で見る。
 - 走り: `npx tsx tools/sim-run.ts`、`npx tsx tools/handling-feel.ts`。コースを変えたらボットのゴースト（`npm run seed:bots`）とメダルも見直す。
