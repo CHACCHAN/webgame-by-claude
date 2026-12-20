@@ -32,7 +32,7 @@ CI/CD（GHCR イメージタグ・Helm チャートの `version` / `appVersion` 
 | [frontend/package.json](../../frontend/package.json) | `"version"`（**必須・ここを上げればイメージ・Helm・アプリ表示が自動連動**） |
 | [frontend/package-lock.json](../../frontend/package-lock.json) | `npm install --package-lock-only` で同期 |
 | [backend/config/game.php](../../backend/config/game.php) | ローカル開発時の既定値 `'version'`（本番コンテナでは `package.json` から自動上書き） |
-| [helm/Chart.yaml](../../helm/Chart.yaml) | リポジトリ上の既定値（Release CI パッケージ時に `package.json` の版で自動上書き） |
+| [charts/touge-nocturne/Chart.yaml](../../charts/touge-nocturne/Chart.yaml) | リポジトリ上の既定値（Release CI パッケージ時に `package.json` の版で自動上書き） |
 
 ---
 
@@ -51,7 +51,7 @@ CI/CD（GHCR イメージタグ・Helm チャートの `version` / `appVersion` 
 3. **実 GPU 検証**（描画・モデル・UI 変更時は必須）
    - `API_PROXY=http://127.0.0.1:9 npx vite preview --host 127.0.0.1 --port 4173` 上で `OUT=/tmp/gpu node tools/gpu-errors.cjs`（描画変更時は WebGPU ×3 ＋ `QUERY='?webgl=1'`）を実行し、レース画像を 1 枚以上目視確認。
 4. **Helm チャート変更時**
-   - `helm lint helm/` および `helm template touge-nocturne helm/` でエラーがないことを確認。
+   - `helm lint charts/touge-nocturne/` および `helm template touge-nocturne charts/touge-nocturne/` でエラーがないことを確認。
 5. **コミット時の禁止事項**
    - `git add -A` は使わない（`.claude/`, `.env`, `frontend/tsconfig.tsbuildinfo` を追跡しない）。
    - `.env` の鍵・トークン・公開ホスト名・メンバー名をコード・コミット・ドキュメントに書かない。
@@ -63,11 +63,11 @@ CI/CD（GHCR イメージタグ・Helm チャートの `version` / `appVersion` 
 ### CI（`.github/workflows/ci.yml`）
 定義ファイル: [.github/workflows/ci.yml](../../.github/workflows/ci.yml)
 
-- **トリガー**: `push`（全ブランチ）・`pull_request`（`main`）・手動 `workflow_dispatch`
+- **トリガー**: `push`（`main`）・`pull_request`（`main`）・手動 `workflow_dispatch`
 - **ジョブ（並列実行）**:
   1. **`frontend`**: Node 24 で `npm ci` → `npx tsc -b` → `npx vitest run` → `npm run build`
-  2. **`backend`**: PHP 8.3 で `composer install` → `php artisan test`（SQLite in-memory）
-  3. **`helm`**: `helm lint`＆`helm template`（既定 `values.yaml` および `values.example.yaml`）
+  2. **`backend`**: PHP 8.3 で `composer install`（キャッシュ有効）→ `php artisan test`（SQLite in-memory）
+  3. **`helm`**: `helm lint`＆`helm template`（`charts/touge-nocturne/`、既定 `values.yaml` および `values.example.yaml`）
 
 ### Release（`.github/workflows/release.yml`）
 定義ファイル: [.github/workflows/release.yml](../../.github/workflows/release.yml)
@@ -75,17 +75,17 @@ CI/CD（GHCR イメージタグ・Helm チャートの `version` / `appVersion` 
 ### トリガー
 - **自動**: GitHub で Release を公開したとき（`release: types: [published]`）
 - **手動**: GitHub Actions タブの `workflow_dispatch`
-- いずれのトリガーでも、公開バージョンは **`frontend/package.json` の `version`** から自動取得されます（Release タグと `package.json` が食い違う場合は警告を出したうえで `package.json` の版を採用します）。
+- 公開バージョンは **`frontend/package.json` の `version`** から取得します（Release タグと `package.json` が食い違う場合は誤上書きを防ぐためエラー終了します）。`packages: write` 権限は `publish` ジョブのみに限定しています。
 
 ### 実行ジョブ
 1. **`test-frontend`**: Node 24 で `npm ci` → `npx tsc -b` → `npx vitest run`
 2. **`test-backend`**: PHP 8.3 で `composer install` → `php artisan test`（SQLite in-memory）
 3. **`publish`**（上記 2 ジョブ通過後に実行）:
-   - `frontend/package.json` から `<version>` を取得
-   - `Dockerfile` から統合モジュラモノリスイメージをビルド（Buildx GHA キャッシュ有効）し、GHCR へ Push：
+   - `frontend/package.json` から `<version>` を取得・タグ照合し、イメージ Push 前に `charts/touge-nocturne/` の `helm lint`＆`helm template` を検証
+   - `Dockerfile` から非 root 統合モジュラモノリスイメージをビルド（Buildx GHA キャッシュ有効）し、GHCR へ Push：
      - `ghcr.io/<owner>/touge-nocturne:<version>`
      - `ghcr.io/<owner>/touge-nocturne:latest`
-   - `helm/values.yaml` の `image.repository` と `image.tag` を実 GHCR パス＆`<version>` へ自動設定し、`helm lint` → `helm package --version <version> --app-version <version>` → `helm push` で OCI 登録：
+   - `charts/touge-nocturne/values.yaml` の `image.repository` と `image.tag` を実 GHCR パス＆`<version>` へ設定し、`helm lint` → `helm package --version <version> --app-version <version>` → `helm push` で OCI 登録：
      - `oci://ghcr.io/<owner>/charts/touge-nocturne:<version>`
    - Actions の Step Summary に、そのまま Ansible / 手動で使える `helm upgrade --install` コマンドを出力します。
 

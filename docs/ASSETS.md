@@ -27,7 +27,7 @@ still blocked, so Poly Haven files cannot be fetched. Every photo texture has a 
 | Upscaler (WebGL 2 backend): FSR 1 | three.js `examples/jsm/tsl/display/FSR1Node.js` (`fsr1()`), unmodified | Part of three.js (EASU + RCAS after AMD's FidelityFX FSR 1) | MIT (three.js authors; AMD's FSR 1 is MIT) | |
 
 ## 3D model pipeline (glTF / GLB)
-1. Every car is our own Blender model: a Python script per car (`frontend/tools/blender/cars/<id>.py`, headless
+1. Every car is our own Blender model: a Python script per car (`tools/blender/cars/<id>.py`, headless
    Blender 5.2), fitted to photos (measuring only) with the data in `fitdata/<id>/`.
 2. `node tools/blender-models.cjs cars [ids]` builds and optimises them with glTF-Transform (meshopt, WebP).
 3. At runtime `loadCarTemplates()` loads `public/models/cars/<id>.glb`; if a file is missing or broken the
@@ -131,7 +131,7 @@ material names survive). The resulting GLBs are adaptations under the same licen
 
 ## Scenery models (own, Blender)
 Since 2026-11-03 every scenery model is our own: built from numbers by Python scripts in Blender 5.2 LTS
-(`frontend/tools/blender/props/<id>.py`, headless) and optimised by `node tools/blender-models.cjs props`
+(`tools/blender/props/<id>.py`, headless) and optimised by `node tools/blender-models.cjs props`
 (meshopt, WebP) into `frontend/public/models/props/*.glb`; size, facing and origin are set in `PROPS`
 (`src/game/render/props.ts`), placement in `TrackScenery.ts`. Each model falls back to its procedural shape when it
 fails to load. No third-party geometry or textures; dimensions from public figures and photos (used for measuring
@@ -145,7 +145,7 @@ and bakes them with Cycles into one atlas per model (base colour, occlusion / ro
 so every prop is one material = one draw call. What is written on them (price tags, timetable, the shrine's name
 board, number plates, warning signs) is painted by `paint.py` / `paint_autobahn.py` with PIL and the system's Noto
 Sans / Serif CJK fonts (invented names and numbers, no brands). No third-party geometry, textures or photos.
-The roadside's modules (2026-11-11; `frontend/tools/blender/roadside/<id>.py` → `node tools/blender-models.cjs roadside`
+The roadside's modules (2026-11-11; `tools/blender/roadside/<id>.py` → `node tools/blender-models.cjs roadside`
 → `frontend/public/models/roadside/*.glb`, laid along the road by `render/roadside.ts`): guardrail span (W-beam, splice,
 post), its end terminal, delineator, gutter grating, rockfall fence bay. Own geometry, no textures; dimensions from the
 published standard sections (used for measuring only). `render/tougeStructures.ts` (v3.4.0, cut down to what such a road
@@ -179,7 +179,7 @@ and Su-47 models by `npx tsx tools/parked-jets.ts` (simplified to 2 cm, the atla
 side; run it again after any change of those three files: a vitest compares their stamps); quality low keeps the
 procedural stand-ins.
 
-The **Su-47** (`models/jets/su47.glb`, 2026-11-18, rebuilt 2026-11-26 for PC ultra-detail) is our own model: `frontend/tools/blender/jets/su47.py` + `su47_shape.py`
+The **Su-47** (`models/jets/su47.glb`, 2026-11-18, rebuilt 2026-11-26 for PC ultra-detail) is our own model: `tools/blender/jets/su47.py` + `su47_shape.py`
 (the airframe in numbers), `su47_skin.py` (skins, the atlas), `su47_paint.py` (the textures), `su47_parts.py` (gear,
 cockpit, pilot, fittings), `su47_scene.py` (check renders); built by `BLENDER=<bin> node tools/blender-models.cjs jets su47`.
 No outside model, no traced drawing and no photo fit: there were no reference pictures in the repository, so it is
@@ -193,7 +193,7 @@ nozzles. The markings are invented (a white chevron and "01"; no national insign
 
 Rebuilt 2026-11-26 across all 5 vehicles with 4096×4096 armor atlases, 1024 px track PBR (chamfered pads, sipes, grousers, hex bolts, mud/dust), TIG/MIG rippled weld beads, 6-sided hex bolts, RHA micro-grain + anti-slip CARC deck grit, convex edge-wear chipping, exhaust/muzzle soot, 28-ray sky AO, and higher-segment wheels/sprockets/barrels (`type10.glb` 49 k tris / 4.3 MB, `type16.glb` 59 k / 2.9 MB, `leopard2a5.glb` 63 k / 4.4 MB, `m1a2.glb` 65 k / 4.7 MB, `t14.glb` 54 k / 4.2 MB).
 
-The **10式戦車** (`models/tanks/type10.glb`, 2026-11-19) is our own model on the shared tank kit: `frontend/tools/blender/tanks/tank_kit.py`
+The **10式戦車** (`models/tanks/type10.glb`, 2026-11-19) is our own model on the shared tank kit: `tools/blender/tanks/tank_kit.py`
 (running gear: road wheels, sprocket, idler, return rollers, the track as one band along its path with UV V = distance;
 skirts, hull / turret / gun helpers, roof fittings, export to the `TankModel.ts` contract), `tank_atlas.py` (one atlas
 painted by the script: our own two-tone band pattern in the JGSDF manner (one warped band field over hull, skirts,
@@ -206,7 +206,7 @@ road wheels a side) and six photographs from Wikimedia Commons (CC0, Los688), me
 masks drawn by hand hints, `handmask.json`; the gate `fitdata/tools/gate.py`). No markings but the camouflage: no
 registration number, no unit emblem. 40,296 triangles, 10 draw calls in the game (the wheels of both sides are one skinned mesh), 1.27 MB.
 
-The **16式機動戦闘車** (`models/tanks/type16.glb`, 2026-11-19) is our own model: `frontend/tools/blender/tanks/type16.py`
+The **16式機動戦闘車** (`models/tanks/type16.glb`, 2026-11-19) is our own model: `tools/blender/tanks/type16.py`
 (assembly, rig checks) + `type16_shape.py` (hull, turret, gun, fittings in numbers), `type16_wheels.py` (one tyre / rim
 mesh for the eight stations), `type16_paint.py` (the atlas on the shared `tank_atlas.py` scheme with the JGSDF pair of the 10式, green #435349 / brown #645A48: two-tone
 camouflage laid out as photographed, seams, bolts, dust), `type16_scene.py` (check renders); built by
@@ -230,7 +230,7 @@ them carry the fit (cameras solved from points read off them, `fitdata/leopard2a
 only, `handmask.json`; the gate `fitdata/tools/gate.py`: mean IoU 0.920). 52,282 triangles, 10 draw calls in the
 game, 1.45 MB.
 
-The **M1A2 SEPv3** (`models/tanks/m1a2.glb`, 2026-11-20) is our own model on the shared tank kit (`frontend/tools/blender/tanks/tank_kit.py`,
+The **M1A2 SEPv3** (`models/tanks/m1a2.glb`, 2026-11-20) is our own model on the shared tank kit (`tools/blender/tanks/tank_kit.py`,
 `tank_atlas.py`, `tank_scene.py`) with `m1a2.py`, `m1a2_shape.py` (every station in one dict `ST`) and `m1a2_parts.py`
 (the Abrams' own parts: wheel discs, skirts with heavier front sections and hangers, guarded lamps, louvred deck doors,
 the turbine's exhaust, the bustle rack, the loader's gun shield, roof fittings). Built with
@@ -243,7 +243,7 @@ grille (left rear deck) and thicker cheek armour are on it; no Trophy (none of t
 by the script, light dust; no unit markings, bumper numbers or registration numbers. 54,322 triangles, 10 draw calls in
 the game, 1.48 MB.
 
-The **T-14 Armata** (`models/tanks/t14.glb`, 2026-11-19) is our own model: `frontend/tools/blender/tanks/t14.py` (assembly, the gun's places, the budget and
+The **T-14 Armata** (`models/tanks/t14.glb`, 2026-11-19) is our own model: `tools/blender/tanks/t14.py` (assembly, the gun's places, the budget and
 clearance checks), `t14_shape.py` (the stations in metres, game frame), `t14_parts.py` (the faceted turret shroud, the
 gun's own barrel profile, slat cage, framed inserts, road arms), on the shared tank kit (`tank_kit.py`: running gear,
 tracks, hatches, periscopes; `tank_atlas.py`: one 2048 px painted atlas). Built by `BLENDER=<bin> node
@@ -260,7 +260,7 @@ driver's measurements; the paint was set against the photos with the model rende
 tools/thumbs.cjs t14` on a `VITE_TANKS=1` build).
 
 ### Vegetation and rocks (own, Blender; 2026-11-11)
-Trees, bushes, undergrowth and rocks are our own too: Python scripts in `frontend/tools/blender/nature/` grow each
+Trees, bushes, undergrowth and rocks are our own too: Python scripts in `tools/blender/nature/` grow each
 plant from a recipe (`nature_kit.py`), model its twigs needle by needle and leaf by leaf (`twigs.py`), make its bark
 from noise (`barks.py`) and bake everything with Cycles: the twigs into sprites (colour, normal, a thickness mask in
 the normal map's alpha), a whole bough wearing those sprites into bough sprites, and the finished tree from eight
@@ -330,7 +330,7 @@ browser. Prompts follow `docs/ASSET_REQUESTS.md`'s common style; an existing por
 ### Train models (joke entries; own, Blender; rebuilt 2026-11-26 v3.0.0)
 Rebuilt 2026-11-26 across all 14 GLBs with 4096 px WebP textures (`palette: false`), auto-synthesized tangent-space normal maps & urethane clearcoat on body panels (`body_n1000.py`), shared industrial PBR normals + combined 3-car & rail-plane ray-traced sky-occlusion vertex AO (`train_kit.py` `finalize_train()`, 0.60 floor preserving night saloon window glow), and doubled L0 maglev nose/body loft smoothness (`l0_body.py`: 91 k tris). Every train is our own model since 2026-11-04 (the Sketchfab trains — E231 by own.guest, 銀座線1000 by
 ditovirnantio, N700 by Layo, 117 and 京成3300 — and their import tool were removed). Built from numbers by Python
-scripts in Blender 5.2 LTS (headless): one assembly script per train (`frontend/tools/blender/<id>.py`) with its part
+scripts in Blender 5.2 LTS (headless): one assembly script per train (`tools/blender/<id>.py`) with its part
 modules (`tools/blender/parts/<id>_*.py`: body, bogies, roof gear, underfloor, couplers), shared helpers
 (`train_kit.py`, the Keikyu's part modules) and a texture painter (`<id>_textures.py` → `tools/blender/textures/<id>/`:
 numpy / PIL, Noto Sans CJK for the LED displays and car numbers, no photo pixels). `node tools/blender-models.cjs
@@ -369,8 +369,8 @@ Motor, VVVF trains (all of them): the in-train sound calculated by a port of **V
 project; the owner approved the port on 2026-11-03): the inverter's PWM, the induction motor's torque ripple and the
 simulator's in-train impulse response (`Generation/Audio/TrainSound/Filter.wav` → `frontend/public/audio/vvvf-filter.wav`,
 unchanged). Code: `frontend/src/game/audio/vvvf/` (sim.ts, data.ts, math.ts are the port; checked sample by sample
-against the simulator's own C# files, `frontend/tools/vvvf-ref/`). Control patterns in the simulator's YAML format,
-`frontend/tools/vvvf/` → JSON in `audio/vvvf/patterns/`. CHM patterns also need the simulator's switching-angle
+against the simulator's own C# files, `tools/vvvf-ref/`). Control patterns in the simulator's YAML format,
+`tools/vvvf/` → JSON in `audio/vvvf/patterns/`. CHM patterns also need the simulator's switching-angle
 tables (`Vvvf/SwitchAngle/*.bin`, solved by the simulator's authors; copied unchanged to
 `frontend/public/audio/vvvf-tables/`, the ones the patterns list: L2Chm3Alt1 … L2Chm15Default, 365 KB):
 
@@ -388,24 +388,24 @@ tables (`Vvvf/SwitchAngle/*.bin`, solved by the simulator's authors; copied unch
 | 東武90000 | `TOBU90000_HITACHI_SIC` (ours) | an estimate from public facts (Hitachi full-SiC VFI-HR4420G) |
 | E5 | `N700_ESTIMATE` (ours) | an estimate from public facts (3-level IGBT, ~1.5 kHz switching, ~25 s asynchronous after a start: Nagoya Univ. OCW lecture, Wikipedia) |
 
-The other YAML files in `frontend/tools/vvvf/` (JRE_E231 kept as a port test reference, JRW_207, JRW_223, Meitetsu
+The other YAML files in `tools/vvvf/` (JRE_E231 kept as a port test reference, JRW_207, JRW_223, Meitetsu
 100) are VvvfGeeks / YAML-Files recreations used only by the tests.
 
 Credits also in the settings screen.
 
 ### The rivals' voice: a speech model (2026-11-11, owner's request)
 Not in the repository and not in the build: fetched once per server into the `tts` volume
-(the chart's initContainer `tts-fetch`, `docker/tts/fetch.sh`) and served at `/tts/supertonic-3/`; a
+(the chart's initContainer `tts-fetch`, `docker/rootfs/usr/local/bin/tts-fetch.sh`) and served at `/tts/supertonic-3/`; a
 player's browser downloads it only after they said yes.
 
 | What | Source | Licence | Notes |
 |---|---|---|---|
-| **Supertonic 3** text-to-speech model: `onnx/{duration_predictor,text_encoder,vector_estimator,vocoder}.onnx` (398 MB), `onnx/tts.json`, `onnx/unicode_indexer.json`, `voice_styles/{F1…F5,M1…M5}.json` | Supertone Inc., https://huggingface.co/Supertone/supertonic-3 at revision `3cadd1ee6394adea1bd021217a0e650ede09a323` (SHA-256 of every file in `docker/tts/fetch.sh`) | **OpenRAIL-M** (the model; its `LICENSE` is served next to it and linked from the game: the use restrictions go to whoever receives the model) | Files unchanged. Ten preset voices; which rival speaks with which: `RivalInfo.voice` in `track/courses.ts` |
+| **Supertonic 3** text-to-speech model: `onnx/{duration_predictor,text_encoder,vector_estimator,vocoder}.onnx` (398 MB), `onnx/tts.json`, `onnx/unicode_indexer.json`, `voice_styles/{F1…F5,M1…M5}.json` | Supertone Inc., https://huggingface.co/Supertone/supertonic-3 at revision `3cadd1ee6394adea1bd021217a0e650ede09a323` (SHA-256 of every file in `docker/rootfs/usr/local/bin/tts-fetch.sh`) | **OpenRAIL-M** (the model; its `LICENSE` is served next to it and linked from the game: the use restrictions go to whoever receives the model) | Files unchanged. Ten preset voices; which rival speaks with which: `RivalInfo.voice` in `track/courses.ts` |
 | The steps that run it (`game/audio/speech/speech.worker.ts`, `text.ts`) | written after the publisher's browser example (`web/helper.js`, repository `supertone-oss-archive/supertonic`) | MIT (the sample code) | not a copy: the same normalisation, tags and order of the four graphs |
 | `onnxruntime-web` 1.31.1 (the runtime, with its WebAssembly part in the build) | Microsoft, npm | MIT | |
 
 ### Cockroach model (joke entry; own, Blender; rebuilt 2026-11-26 v3.0.0)
-Our own model since 2026-11-04 (`frontend/tools/blender/creatures/roach.py`: body, legs and antennae from numbers,
+Our own model since 2026-11-04 (`tools/blender/creatures/roach.py`: body, legs and antennae from numbers,
 skinned, with a scuttle cycle; the texture painted by the script) built by `node tools/blender-models.cjs creatures`
 into `frontend/public/models/roach/roach.glb` (46 k tris, 3.6 MB); scaled and tinted at runtime (`render/RoachModel.ts`). The Sketchfab
 model used before (CK / xcellf, CC BY 4.0) was removed. 2026-11-18: the back under the wings (`roach_dorsum.py`:
@@ -416,7 +416,7 @@ ommatidia eye normal relief.
 
 ### Motorcycle models (own, Blender; 2026-11-10, rebuilt 2026-11-26)
 Honda NSR250R (MC21), Kawasaki Ninja H2 and Suzuki GSX1300R 隼 (first generation), each with its MotoGP-detail rider:
-`frontend/tools/blender/bikes/<id>.py` + shared `bike_kit.py` / `bike_parts.py` / `bike_logos.py` / `bike_textures.py` /
+`tools/blender/bikes/<id>.py` + shared `bike_kit.py` / `bike_parts.py` / `bike_logos.py` / `bike_textures.py` /
 `rider.py` (lamp lenses, drilled discs + normal maps, gauges and fictional `朧` licence plates drawn by the script, no
 photo pixels) → `node tools/blender-models.cjs bikes` (2048 px WebP + meshopt) → `frontend/public/models/bikes/<id>.glb`
 (contract in `render/BikeModel.ts`). Rebuilt 2026-11-26 for PC ultra-detail: `nsr250r.glb` (129 k tris, 2.70 MB),

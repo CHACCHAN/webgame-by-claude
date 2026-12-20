@@ -10,7 +10,8 @@
 
 | 項目 | 設定値 | 定義箇所 |
 |---|---|---|
-| ベースイメージ | `mcr.microsoft.com/devcontainers/base:debian-13`（Debian 13 / trixie） | [.devcontainer/Dockerfile](../../.devcontainer/Dockerfile) |
+| ベースイメージ | `mcr.microsoft.com/devcontainers/base:2-trixie`（Debian 13 / trixie） | [.devcontainer/Dockerfile](../../.devcontainer/Dockerfile) |
+| DevContainer Features | `agents` (`v2.0.0`) / `my-assets` (`v1.0.8`)（SHA-256 を `devcontainer-lock.json` で固定） | [.devcontainer/devcontainer.json](../../.devcontainer/devcontainer.json) |
 | コンテナ内ユーザー | `vscode`（UID/GID `1000`、`video` (44) / `render` (`990`) 所属） | [.devcontainer/Dockerfile](../../.devcontainer/Dockerfile) |
 | ワークスペースパス | `/webgame-by-claude`（ホストのプロジェクトディレクトリ名と一致） | [.devcontainer/devcontainer.json](../../.devcontainer/devcontainer.json) |
 | 開発用 DB | `postgres:16-alpine`（`.devcontainer/data/postgres` バインド） | [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml) |
@@ -20,13 +21,16 @@
 
 | ツール | バージョン／内容 | 用途 |
 |---|---|---|
-| Node.js / npm | `24.22.2` | Vite / Vitest / TypeScript / `tsx` / `glTF-Transform` |
+| Node.js / npm | `26.x`（`agents` feature v2.0.0、`/opt/node/bin/node`） | Vite / Vitest / TypeScript / `tsx` / `glTF-Transform` |
 | PHP / Composer | PHP `8.4`（Laravel 13 用全拡張）/ Composer 2 | Laravel API・Reverb・PHPUnit テスト |
-| Blender | `5.2.3 LTS`（`/opt/blender`, `BLENDER=/usr/local/bin/blender`） | 自作 3D モデル生成・Cycles PBR ベイク・GLB 出力 |
-| AMD GPU ドライバ | Mesa `25.0.7`（`mesa-vulkan-drivers` RADV / OpenGL / `vulkan-tools`） | 実 GPU での WebGPU / WebGL 2 描画・計測 |
-| Google Chrome + Playwright | Chrome Stable（`/usr/bin/google-chrome`）+ `playwright-core@1.63.0`（`/opt/pw`） | `gpu-errors.cjs` / `shots.cjs` / `perf-frame.cjs` 等 |
-| Python 3 + フォント | `PIL` / `cv2` / `numpy` + Noto Sans CJK（Regular/Medium/Bold/Black）/ DejaVu / Liberation | 鉄道 LED・車体デカール・看板テクスチャ生成・写真合わせ（`fitdata/tools`、`/usr/bin/python3`） |
+| Blender | `5.2.3 LTS`（`agents` feature、`BLENDER=/opt/blender/blender`） | 自作 3D モデル生成・Cycles PBR ベイク・GLB 出力 |
+| AMD GPU ドライバ | Mesa（`mesa-vulkan-drivers` RADV / OpenGL / `vulkan-tools`） | 実 GPU での WebGPU / WebGL 2 描画・計測 |
+| Playwright + Chromium | `agents` feature の `@playwright/cli` 同梱 `playwright-core`（`PW_MODULE=/opt/node/lib/node_modules/@playwright/cli/node_modules/playwright-core`）+ Chromium（`postCreateCommand.sh` が `/opt/chrome/chrome` へ動的シンボリックリンクを作成、`CHROME=/opt/chrome/chrome`） | `gpu-errors.cjs` / `shots.cjs` / `perf-frame.cjs` 等 |
+| Python 3 + フォント | システム `/usr/bin/python3` に apt 導入の `python3-pil` / `python3-numpy` / `python3-opencv`（`python3 -I` 隔離モード対応）+ Noto Sans CJK / DejaVu / Liberation（`agents` feature の uv `python3` も併存） | 鉄道 LED・車体デカール・看板テクスチャ生成・写真合わせ（`tools/blender/**/fitdata`） |
 | その他 | `postgresql-client`, `ffmpeg`, `jq`, `ripgrep`, `git` | DB 操作・コース動画エンコード・日常開発 |
+
+> **ランタイム版の差異（開発 vs 本番/CI）**: DevContainer は Debian 13 + `agents` feature v2.0.0 のため **PHP 8.4 / Node 26** で動作します。一方、本番コンテナ（Ubuntu 24.04 + `node:24-bookworm-slim`）と GitHub Actions CI は **PHP 8.3 / Node 24** です。PHP 8.4 専用構文や Node 26 専用 API は使わず、CI（PHP 8.3 / Node 24）での通過を正としてください。
+> **ロックファイル注意**: `devcontainer.json` の feature 参照（`:latest`）は [.devcontainer/devcontainer-lock.json](../../.devcontainer/devcontainer-lock.json) のキーと一致させる必要があります（feature を更新するときは Dev Containers CLI でロックファイルを再生成してください）。
 
 ---
 
@@ -63,9 +67,10 @@ security_opt:
 
 1. VS Code でリポジトリを開き、`Dev Containers: Reopen in Container` を実行します。
 2. 初回起動時に [.devcontainer/postCreateCommand.sh](../../.devcontainer/postCreateCommand.sh) が自動で以下を行います：
-   - `git safe.directory` に `/webgame-by-claude` を登録
-   - 未導入なら `frontend/node_modules`（`npm ci`）および `backend/vendor`（`composer install`）をインストール
-   - 各ツールバージョンと `/dev/dri`・`/dev/kfd` の状態を表示
+   - `git safe.directory` に `/webgame-by-claude` を登録（`compose.yaml` の `GIT_CONFIG_*` 環境変数でも設定済み）
+   - Playwright の Chromium 実行ファイルパスを動的解決し、固定パス `/opt/chrome/chrome` へシンボリックリンクを作成（Playwright 更新時のリビジョン番号変更に自動追従）
+   - 未導入なら `frontend/node_modules`（`npm ci`）および `backend/vendor`（`composer install`）を並列インストール
+   - 各ツールバージョン・`/usr/bin/python3 -I`（PIL/numpy/cv2）チェックおよび `/dev/dri`・`/dev/kfd` の状態を表示
 3. コンテナ内でバックエンド・Reverb・フロントエンドを起動します：
 
 ```bash
@@ -93,6 +98,8 @@ npm run dev
 ---
 
 ## 4. よく使う開発コマンド（コンテナ内）
+
+リポジトリルートの `Makefile`（`make help` で一覧表示：`make check` / `make test` / `make build` / `make dev-backend` / `make dev-reverb` / `make dev-frontend`）からも実行できます。
 
 ```bash
 # フロントエンド: 型チェック・単体テスト・本番ビルド

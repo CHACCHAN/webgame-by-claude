@@ -4,7 +4,7 @@
 
 本番 k3s クラスタへの初回構築・通常アップデート・日常運用・障害対応・秘密鍵ローテーションを、そのまま手順書として使える形でまとめています。
 
-- チャートのパラメータ・Ansible 記述例: [helm/README.md](../../helm/README.md) / [helm/values.example.yaml](../../helm/values.example.yaml)
+- チャートのパラメータ・Ansible 記述例: [charts/touge-nocturne/README.md](../../charts/touge-nocturne/README.md) / [charts/touge-nocturne/values.example.yaml](../../charts/touge-nocturne/values.example.yaml)
 - 構成と values の説明: [本番デプロイ・運用ガイド](./deploy-k3s-helm.md)
 
 ---
@@ -56,6 +56,10 @@
 3. インフラリポジトリの Ansible で `touge_version` を上げて `helm upgrade --install` を実行。
    - `strategy: Recreate` のため、旧 Pod 停止 → 新 Pod 起動（マイグレーション適用・Reverb 起動）の間に約 5〜15 秒の瞬断が発生します。
    - `REVERB_APP_KEY` / `REVERB_APP_SECRET` を Secret で固定していれば、開いているクライアントは自動で再接続します。
+   - **非 root 化（`www-data` UID/GID 33・コンテナ `:8000`）への初回アップグレード時**:
+     - Service `:80` → コンテナ `:8000` へ自動転送されるため `cloudflared` の設定変更は不要です。
+     - `fsGroup: 33` + `fsGroupChangePolicy: OnRootMismatch` が既存 PVC（`tts` / `desk` / `keys` / `backups`）の権限を初回マウント時に自動調整します（PostgreSQL は UID/GID `70`）。
+     - `livenessProbe` は `/up` に分離済み、`networkPolicy.enabled`（既定 `true`）が有効になります。Authentik や LLM ゲートウェイが特殊ポートにある場合は `networkPolicy` 設定を確認してください。
 4. 前節の **公開後 5 点確認** を実施。
 
 ### ロールバック（問題発生時の即時切り戻し）
@@ -113,7 +117,7 @@ kubectl -n touge rollout status deploy/touge-nocturne
 - **確認**:
   ```bash
   kubectl -n touge exec deploy/touge-nocturne -- curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/
-  kubectl -n touge exec deploy/touge-nocturne -- curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1/app/
+  kubectl -n touge exec deploy/touge-nocturne -- curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/app/
   ```
   （正常時はどちらも Reverb のルート応答として `404` が返ります。接続拒否や `502` なら Reverb が停止中）
 - **対処**: エントリポイントの watchdog が 30 秒以内に自動再起動します。改善しなければ `kubectl -n touge rollout restart deploy/touge-nocturne` を実行し、Cloudflare 側で WebSockets が有効かも確認してください。
@@ -168,6 +172,6 @@ kubectl -n touge rollout status deploy/touge-nocturne
 
 ## 6. 関連ページ
 
-- [helm/README.md](../../helm/README.md)
+- [charts/touge-nocturne/README.md](../../charts/touge-nocturne/README.md)
 - [本番デプロイ・運用ガイド（k3s / Helm / Ansible）](./deploy-k3s-helm.md)
 - [リリース手順と CI/CD（GitHub Actions → GHCR）](./release-cicd.md)

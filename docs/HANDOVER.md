@@ -15,7 +15,7 @@
   第 1 波「夜の光」（夜の明るさ、ヘッドライトの配光、車の影、再帰反射、濡れた路面、空、レンズ、粒子の光、
   塗装の種類、描画順など）を v3.5.0 として main にまとめた（12-17、まだ本番には出していない）。
   GPU 時間は 4K で 20–22 ms → 15–18 ms。第 2〜5 波は次のセッションから（計画書の §4 の第 2 波以降）。
-- 本番: k3s。`Dockerfile`（nginx＋PHP-FPM＋Reverb の 1 イメージ）と `helm/` のチャート。GitHub Release → GHCR（イメージとチャート）→ オーナーが Ansible で `helm upgrade`。手順は `docs/wiki/release-cicd.md`・`deploy-k3s-helm.md`・`operations-runbook.md`。
+- 本番: k3s。`Dockerfile`（nginx＋PHP-FPM＋Reverb の 1 イメージ、非 root `www-data`・`docker/rootfs/`）と `charts/touge-nocturne/` のチャート。GitHub Release → GHCR（イメージとチャート）→ オーナーが Ansible で `helm upgrade`。手順は `docs/wiki/release-cicd.md`・`deploy-k3s-helm.md`・`operations-runbook.md`。
 
 ## 2. オーナーの決まりごと（必ず守る）
 

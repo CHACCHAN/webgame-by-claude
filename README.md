@@ -18,7 +18,7 @@
 | システム構成・モジュラモノリス設計 | [docs/wiki/architecture.md](./docs/wiki/architecture.md) |
 | 開発環境（DevContainer・GPU・ホスト IP プレイ） | [docs/wiki/devcontainer.md](./docs/wiki/devcontainer.md) |
 | 3D モデル制作（Blender）と実 GPU 検証 | [docs/wiki/blender-and-gpu.md](./docs/wiki/blender-and-gpu.md) |
-| 本番 Helm チャート説明書（k3s / Ansible 用） | [helm/README.md](./helm/README.md) / [helm/values.example.yaml](./helm/values.example.yaml) |
+| 本番 Helm チャート説明書（k3s / Ansible 用） | [charts/touge-nocturne/README.md](./charts/touge-nocturne/README.md) / [charts/touge-nocturne/values.example.yaml](./charts/touge-nocturne/values.example.yaml) |
 | 本番運用・障害対応ランブック（k3s） | [docs/wiki/operations-runbook.md](./docs/wiki/operations-runbook.md) |
 | リリース手順と CI/CD（GitHub Actions → GHCR） | [docs/wiki/release-cicd.md](./docs/wiki/release-cicd.md) |
 
@@ -26,7 +26,7 @@
 
 ## 開発の始め方（DevContainer ＋ ホスト IP プレイ）
 
-`.devcontainer/` に Debian 13 ベースの開発環境（Node 24 / PHP 8.4 / Blender 5.2.3 LTS / AMD GPU パススルー / Google Chrome + Playwright / PostgreSQL 16）を用意しています。
+`.devcontainer/` に Debian 13 ベースの開発環境（Node 26 / PHP 8.4 / Blender 5.2.3 LTS / AMD GPU パススルー / Playwright Chromium / PostgreSQL 16）を用意しています（本番・CI は Node 24 / PHP 8.3）。ルート `Makefile` からテスト・ビルド・開発起動をまとめて実行できます（`make help`）。
 
 1. VS Code でリポジトリを開き、`Dev Containers: Reopen in Container` を実行します。
 2. コンテナ内で API・Reverb・Vite を起動します：
@@ -53,7 +53,7 @@ npm run dev
 
 ## 本番デプロイ（k3s + Helm + GHCR OCI）
 
-本番環境は **1 Pod 1 コンテナのモジュラモノリス**（[Dockerfile](./Dockerfile)）を k3s へ Helm（[helm/](./helm/)）でデプロイします。
+本番環境は **1 Pod 1 コンテナのモジュラモノリス**（[Dockerfile](./Dockerfile)、非 root `www-data` UID 33・ポート `8000`）を k3s へ Helm（[charts/touge-nocturne/](./charts/touge-nocturne/)）でデプロイします。
 GitHub Release 公開時に GitHub Actions（[.github/workflows/release.yml](./.github/workflows/release.yml)）がテスト・イメージ Push・Helm チャート OCI Push を自動実行します。
 
 ```bash
@@ -64,7 +64,7 @@ helm upgrade --install touge-nocturne oci://ghcr.io/<owner>/charts/touge-nocturn
 ```
 
 - 外部公開はクラスタに別途配備された `cloudflared` から `http://touge-nocturne.<namespace>.svc.cluster.local:80` へ接続します。
-- Ansible での導入手順・Secret テンプレート・障害対応は [helm/README.md](./helm/README.md) と [docs/wiki/operations-runbook.md](./docs/wiki/operations-runbook.md) を参照してください。
+- Ansible での導入手順・Secret テンプレート・障害対応は [charts/touge-nocturne/README.md](./charts/touge-nocturne/README.md) と [docs/wiki/operations-runbook.md](./docs/wiki/operations-runbook.md) を参照してください。
 
 ---
 
@@ -97,14 +97,16 @@ helm upgrade --install touge-nocturne oci://ghcr.io/<owner>/charts/touge-nocturn
 
 ## 構成
 
-- `frontend/` — Vite 8 + React 19 + TypeScript 7 + Three.js 0.186（`WebGPURenderer` / TSL / WebGL 2 自動フォールバック）+ Rapier 物理 + WebAudio / VVVF 合成
+- `frontend/` — Vite 8 + React 19 + TypeScript 7（`tsconfig.{app,node}.json` 分離）+ Three.js 0.186（`WebGPURenderer` / TSL / WebGL 2 自動フォールバック）+ Rapier 物理 + WebAudio / VVVF 合成（TS/JS 開発スクリプトは `frontend/tools/`）
 - `backend/` — PHP 8.3+ / Laravel 13 API（プレイヤー・記録・ランキング・ゴースト・対戦ルーム・Authentik OIDC・LLM 中継・AI 窓口）+ Laravel Reverb
-- `Dockerfile` & `docker/monolith/` — 本番モジュラモノリス統合イメージ（nginx + Vite ビルド + PHP-FPM + Reverb + TTS 取得 + 日次バックアップ）
-- `helm/` — k3s 本番用 Helm チャート＆説明書
-- `.devcontainer/` — Debian 13 DevContainer（GPU パススルー・Blender 5.2・Chrome + Playwright・PostgreSQL）
-- `.github/workflows/` — Release 連動 GHCR イメージ & Helm OCI 自動公開 CI/CD
-- `e2e/` — Playwright E2E テスト
+- `tools/` — オフライン素材生成パイプライン（`tools/blender/` 自作 3D モデル、`tools/vvvf/`・`tools/vvvf-ref/` VVVF 定義・参照実装）
+- `Dockerfile` & `docker/rootfs/` — 本番モジュラモノリス統合イメージ（nginx + Vite ビルド + PHP-FPM 8.3 + Reverb + TTS 取得 + 日次バックアップ、非 root `www-data`）＋ `docker/certs/`
+- `charts/touge-nocturne/` — k3s 本番用 Helm チャート＆説明書（`NetworkPolicy`・非 root `securityContext` 対応）
+- `.devcontainer/` — Debian 13 DevContainer（GPU パススルー・Blender 5.2・Playwright Chromium・PostgreSQL）
+- `.github/workflows/` — CI および Release 連動 GHCR イメージ & Helm OCI 自動公開 CI/CD
+- `e2e/` — Playwright E2E テスト（`e2e/tsconfig.json`）
 - `docs/` — プロジェクト Wiki・設計・素材台帳
+- ルート設定 — `Makefile`（共通タスク）、`.editorconfig`、`.gitattributes`
 
 ---
 

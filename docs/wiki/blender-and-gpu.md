@@ -14,7 +14,8 @@
 
 ## 2. Blender モデルのビルド手順
 
-DevContainer 内では `BLENDER=/usr/local/bin/blender`（Blender 5.2.3 LTS）・`python3`（`PIL` / `cv2` / `numpy`）・Noto Sans CJK / DejaVu / Liberation フォントがすべて揃っています。
+DevContainer 内では `BLENDER=/opt/blender/blender`（Blender 5.2.3 LTS、`agents` feature 提供）・システム `/usr/bin/python3`（apt 導入の `python3-pil` / `python3-numpy` / `python3-opencv`）・Noto Sans CJK / DejaVu / Liberation フォントがすべて揃っています。
+Blender スクリプト本体はリポジトリ直下の `tools/blender/` に配置され、ビルド呼び出しスクリプト `frontend/tools/blender-models.cjs` から実行します。
 
 ```bash
 cd /webgame-by-claude/frontend
@@ -23,7 +24,7 @@ cd /webgame-by-claude/frontend
 node tools/blender-models.cjs <kind> [id1,id2,...] [--render [出力先ディレクトリ]]
 ```
 
-| `kind` | スクリプト配置先 | 出力先 |
+| `kind` | スクリプト配置先（リポジトリルート基準） | 出力先（`frontend/` 基準） |
 |---|---|---|
 | `trains` | `tools/blender/<id>.py`（`--variant` で路線別カラー対応） | `public/models/trains/<id>.glb` |
 | `cars` | `tools/blender/cars/<id>.py` | `public/models/cars/<id>.glb` |
@@ -51,13 +52,13 @@ node tools/blender-models.cjs <kind> [id1,id2,...] [--render [出力先ディレ
    node tools/paint-drawn.cjs <id>
    ```
 
-> **テクスチャスクリプトの注意点**: `props/prop_kit.py` などは `python3 -I`（ユーザー site-packages を無視する隔離モード）でシステム側の `PIL` と `/usr/share/fonts/opentype/noto/NotoSansCJK-*.ttc` を呼び出します。DevContainer ではすべてシステムパッケージで導入済みです。
+> **テクスチャスクリプトの注意点**: `tools/blender/props/prop_kit.py` などは `/usr/bin/python3 -I`（ユーザー site-packages を無視する隔離モード）でシステム側の `PIL` と `/usr/share/fonts/opentype/noto/NotoSansCJK-*.ttc` を呼び出します。DevContainer では `.devcontainer/Dockerfile` で `python3-pil` / `python3-numpy` / `python3-opencv` をシステムパッケージとして導入済みです。
 
 ---
 
 ## 3. 実 GPU 検証コマンド一覧
 
-DevContainer には Google Chrome Stable（`CHROME=/usr/bin/google-chrome`）と `playwright-core`（`PW_MODULE=/opt/pw/node_modules/playwright-core`）が事前設定されています。
+DevContainer には Playwright Chromium（`postCreateCommand.sh` が作成する動的シンボリックリンク `CHROME=/opt/chrome/chrome`）と `playwright-core`（`PW_MODULE=/opt/node/lib/node_modules/@playwright/cli/node_modules/playwright-core`）が事前設定されています。
 
 ### 事前準備（オフラインプレビューの起動）
 

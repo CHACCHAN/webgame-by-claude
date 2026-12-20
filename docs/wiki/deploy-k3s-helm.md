@@ -6,24 +6,25 @@
 
 ## 1. k3s 上で稼働するリソース一覧
 
-チャート配置先: [helm/](../../helm/)（チャート名: `touge-nocturne`）
-`cloudflared` はチャートに含めず、**k3s クラスタに別途デプロイされている `cloudflared`** から本チャートの Service（`:80`）へルーティングします。
+チャート配置先: [charts/touge-nocturne/](../../charts/touge-nocturne/)（チャート名: `touge-nocturne`）
+`cloudflared` はチャートに含めず、**k3s クラスタに別途デプロイされている `cloudflared`** から本チャートの Service（`:80` → コンテナ `:8000`）へルーティングします。
 
 | リソース種別 | 名前（例: リリース名 `touge-nocturne`） | 役割 | ON/OFF 切替 |
 |---|---|---|---|
-| `Deployment` | `touge-nocturne` | モジュラモノリス本体（nginx + PHP-FPM + Reverb、`replicas: 1` / `Recreate`、`tts-fetch` initContainer 付き） | 常時有効 |
-| `Service` | `touge-nocturne` | ClusterIP `:80`（クラスタ内 `cloudflared` の転送先） | 常時有効 |
-| `StatefulSet` + `Service` | `touge-nocturne-db` | PostgreSQL 16（PVC `pgdata` 自動作成） | `postgresql.enabled` |
-| `CronJob` | `touge-nocturne-backup` | 日次 `pg_dump` ＋ AI 窓口レポート退避（31 日ローテーション） | `backup.enabled` |
-| `PersistentVolumeClaim` | `*-tts`, `*-desk`, `*-keys`, `*-backups` | 音声モデル・AI 窓口ログ・フォールバック鍵・バックアップ保存 | 各 `enabled` |
+| `Deployment` | `touge-nocturne` | モジュラモノリス本体（非 root `www-data` UID 33、nginx `:8000` + PHP-FPM 8.3 + Reverb、`replicas: 1` / `Recreate`、`tts-fetch` initContainer 付き） | 常時有効 |
+| `Service` | `touge-nocturne` | ClusterIP `:80` → `targetPort: http (8000)`（クラスタ内 `cloudflared` の転送先） | 常時有効 |
+| `StatefulSet` + `Service` | `touge-nocturne-db` | PostgreSQL 16（非 root UID 70、PVC `pgdata` 自動作成） | `postgresql.enabled` |
+| `CronJob` | `touge-nocturne-backup` | 日次 `pg_dump` ＋ AI 窓口レポート退避（31 日ローテーション、非 root UID 33） | `backup.enabled` |
+| `PersistentVolumeClaim` | `*-tts`, `*-desk`, `*-keys`, `*-backups` | 音声モデル・AI 窓口ログ・フォールバック鍵・バックアップ保存（`helm.sh/resource-policy: keep` 付き） | 各 `enabled` |
 | `Secret` | `touge-nocturne-secret` | アプリ・DB・Reverb・LLM・Authentik 秘密情報 | `secrets.existingSecret` 指定時は生成スキップ |
+| `NetworkPolicy` | `touge-nocturne-*` | DB `:5432` をアプリ／バックアップ Pod のみに制限、アプリ `:8000` の通信制御 | `networkPolicy.enabled`（既定 `true`） |
 | `Ingress` | `touge-nocturne` | 任意の Ingress（既定無効） | `ingress.enabled` |
 
 ---
 
 ## 2. 主要な `values.yaml` 設定項目
 
-全項目の既定値は [helm/values.yaml](../../helm/values.yaml) を参照してください。
+全項目の既定値は [charts/touge-nocturne/values.yaml](../../charts/touge-nocturne/values.yaml) を参照してください。
 
 ### 基本・ネットワーク
 | キー | 既定値 | 説明 |
@@ -82,16 +83,23 @@ helm upgrade --install touge-nocturne oci://ghcr.io/<owner>/charts/touge-nocturn
 http://touge-nocturne.touge.svc.cluster.local:80
 ```
 
+### 非 root 実行・セキュリティ・既存環境からのアップグレード注意点
+
+- **非 root コンテナ（`www-data` UID/GID 33）とポート `8000`**: アプリコンテナは UID/GID `33` で動作し、nginx は非特権ポート `8000` で待ち受けます。Service は引き続き `:80` → `targetPort: http (8000)` を受けるため、`cloudflared` 側の転送先 URL（`http://touge-nocturne.touge.svc.cluster.local:80`）の変更は不要です。
+- **既存 PVC の権限移行（`fsGroup: 33` + `OnRootMismatch`）**: 旧 root 実行バージョンからアップグレードしても、`podSecurityContext` の `fsGroup: 33` + `fsGroupChangePolicy: OnRootMismatch` により、`tts` / `desk` / `keys` / `backups` PVC は自動的にグループ `33` で書き込み可能になります（PostgreSQL は UID/GID `70`・`fsGroup: 70` + `OnRootMismatch`）。
+- **ヘルスチェック分離**: `livenessProbe` は DB 非依存の `/up`（PHP-FPM + nginx のみ確認）に変更したため、DB の一時停止でアプリ Pod や Reverb 対戦ルームが連鎖再起動しにくくなっています（`startupProbe` / `readinessProbe` は引き続き DB 疎通込みの `/api/health`）。
+- **NetworkPolicy（`networkPolicy.enabled`）**: 既定で有効化され、PostgreSQL `:5432` への接続をアプリ・バックアップ Pod のみに制限します。Authentik や LLM ゲートウェイをクラスタ内・LAN 内の独自ポートで運用している場合は、`values.yaml` の `networkPolicy` 設定で許可範囲を確認してください。
+
 ### デプロイ後の動作確認チェックリスト
 
 ```bash
 # 1. ロールアウト完了確認
 kubectl -n touge rollout status deploy/touge-nocturne
 
-# 2. ヘルス・バージョン・車種数・ランキング疎通確認（クラスタ内から）
-kubectl -n touge exec deploy/touge-nocturne -- curl -sf http://127.0.0.1/api/health
-kubectl -n touge exec deploy/touge-nocturne -- curl -sf http://127.0.0.1/api/content | head -c 300
-kubectl -n touge exec deploy/touge-nocturne -- curl -sf -o /dev/null -w "%{http_code}\n" http://127.0.0.1/api/tracks/oboro-downhill/leaderboard
+# 2. ヘルス・バージョン・車種数・ランキング疎通確認（Pod 内の nginx は :8000）
+kubectl -n touge exec deploy/touge-nocturne -- curl -sf http://127.0.0.1:8000/api/health
+kubectl -n touge exec deploy/touge-nocturne -- curl -sf http://127.0.0.1:8000/api/content | head -c 300
+kubectl -n touge exec deploy/touge-nocturne -- curl -sf -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/api/tracks/oboro-downhill/leaderboard
 
 # 3. LLM ゲートウェイ疎通確認（設定している場合）
 kubectl -n touge exec deploy/touge-nocturne -- php /var/www/backend/artisan llm:check

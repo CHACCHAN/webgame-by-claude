@@ -15,11 +15,11 @@ flowchart LR
   CFD["k3s 別デプロイ<br/>cloudflared Pod"]
   SVC["Service (ClusterIP :80)<br/>touge-nocturne"]
 
-  subgraph AppPod["App Pod (Deployment / replicas: 1 / Recreate)"]
+  subgraph AppPod["App Pod (Deployment / replicas: 1 / Recreate / non-root UID 33)"]
     direction TB
     Init["InitContainer: tts-fetch<br/>(初回のみ Supertonic 3 取得)"]
-    subgraph Monolith["touge コンテナ (1 イメージ統合)"]
-      NGX["nginx :80<br/>SPA / GLB / /tts / /video"]
+    subgraph Monolith["touge コンテナ (1 イメージ統合 / www-data)"]
+      NGX["nginx :8000<br/>SPA / GLB / /tts / /video"]
       FPM["PHP-FPM 8.3 :9000<br/>Laravel 13 REST API"]
       REV["Laravel Reverb :8080<br/>オンライン対戦 WebSocket"]
       NGX -->|FastCGI 127.0.0.1:9000| FPM
@@ -58,18 +58,19 @@ flowchart LR
 
 ## 3. モジュラモノリス内の責務とルーティング
 
-エントリポイント [docker/monolith/entrypoint.sh](../../docker/monolith/entrypoint.sh) が起動時に PostgreSQL 待機 → マイグレーション＆ボット記録シード → 設定/ルートキャッシュ → PHP-FPM・Reverb（死活監視付き）・nginx を一括起動します。いずれかの主要プロセス（PHP-FPM / nginx）が落ちるとコンテナごと終了し、k3s が自動で再起動します。
+エントリポイント [docker/rootfs/usr/local/bin/entrypoint.sh](../../docker/rootfs/usr/local/bin/entrypoint.sh) が非 root（`www-data`, UID/GID 33）で起動し、PostgreSQL 待機 → マイグレーション＆ボット記録シード → 設定/ルートキャッシュ → PHP-FPM・Reverb（死活監視付き）・nginx（ポート `8000`、Service `:80` 経由で公開）を一括起動します。いずれかの主要プロセス（PHP-FPM / nginx）が落ちるとクリーンアップ後にコンテナごと終了し、k3s が自動で再起動します。
 
 | パス | 処理先 | 役割 |
 |---|---|---|
 | `/` | nginx 静的配信 | React 19 SPA（`index.html`、`no-cache`） |
 | `/assets/` | nginx 静的配信 | ハッシュ付き JS/CSS/WASM（`immutable`, 1 年キャッシュ） |
+| `/models/`, `/audio/`, `/textures/`, `/img/` | nginx 静的配信 | 3D モデル（`model/gltf-binary`）・音声・テクスチャ・画像（7 日キャッシュ + `stale-while-revalidate`、未存在時は 404） |
 | `/tts/` | nginx → PVC (`tts`) | Supertonic 3 音声モデル（ONNX 約 400 MB、未配置時は 404 でテキスト表示に自動縮退） |
-| `/video/` | nginx 静的配信 | コース紹介動画・ローディング映像 |
+| `/video/` | nginx 静的配信 | コース紹介動画・ローディング映像（1 日キャッシュ） |
 | `/api/` | PHP-FPM `127.0.0.1:9000` | Laravel 13 API（ランキング・ゴースト・対戦ルーム・Authentik 認証・LLM 中継・AI 窓口） |
 | `/app/` | Reverb `127.0.0.1:8080` | Pusher プロトコル WebSocket（30 Hz 車両状態同期・待機ロビー） |
-| `/up` | PHP-FPM `127.0.0.1:9000` | Laravel 組み込みヘルスチェック |
-| `/api/health` | PHP-FPM → DB 疎通確認 | Kubernetes `startupProbe` / `readinessProbe` / `livenessProbe` 対象 |
+| `/up` | PHP-FPM `127.0.0.1:9000` | Laravel 組み込みヘルスチェック（Kubernetes `livenessProbe` 対象：DB 瞬断で Pod を殺さない） |
+| `/api/health` | PHP-FPM → DB 疎通確認 | Kubernetes `startupProbe` / `readinessProbe` 対象 |
 
 ---
 

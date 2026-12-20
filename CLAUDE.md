@@ -12,10 +12,11 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
     `ai/` (RacingLine, AIDriver), `race/Ghost.ts` (record/playback/codec), `render/` (scenery, environment, car models),
     `camera/`, `audio/` (WebAudio synth), `fx/`, `Game.ts` (orchestrator, phases).
   - `src/ui/` React screens + HUD; `src/store/` zustand stores; `src/api/client.ts`.
-  - `tools/` dev scripts run with `npx tsx` / `node` (sim-run, handling-feel, plot-track, shots, gpu-errors, …).
-- `e2e/` Playwright tests. `Dockerfile` + `docker/monolith/` (the one production image: nginx + PHP-FPM + Reverb),
-  `docker/tts/` (the voice model's fetch), `helm/` (the k3s chart), `.devcontainer/` (the development container),
-  `docs/` (handover, progress log, wiki, asset ledger, tank figures).
+  - `tools/` Node/TS dev scripts that import `../src/` (`sim-run`, `handling-feel`, `plot-track`, `shots`, `gpu-errors`, `blender-models.cjs`, …); `tsconfig.json` splits `tsconfig.app.json` (browser) and `tsconfig.node.json` (Vite/tools/tests).
+- `tools/` top-level offline asset pipelines: `tools/blender/` (3D models & `fitdata/`), `tools/vvvf/` (VVVF YAML), `tools/vvvf-ref/` (C# reference).
+- `e2e/` Playwright tests (`e2e/tsconfig.json`). `Dockerfile` + `docker/rootfs/` (the one non-root `www-data` production image: nginx :8000 + PHP-FPM 8.3 + Reverb + `tts-fetch.sh` + `backup-once.sh`) + `docker/certs/`,
+  `charts/touge-nocturne/` (the k3s Helm chart), `.devcontainer/` (the development container),
+  `docs/` (handover, progress log, wiki, asset ledger, tank figures), root `Makefile` / `.editorconfig` / `.gitattributes`.
 
 ## Commands (inside the devcontainer: `docs/wiki/devcontainer.md`)
 - Dev with HMR: `cd backend && php artisan serve --host=127.0.0.1 --port=8000`, `php artisan reverb:start --host=127.0.0.1 --port=8080`,
@@ -40,12 +41,12 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   Ansible (`helm upgrade`). A session commits; it pushes or publishes a release only when the owner asks.
 
 ## Environment notes
-- Development happens in `.devcontainer/` (Debian 13) on the owner's PC `ubuntu-dev`; production runs on k3s (helm
-  chart `helm/`, namespace `touge`; `docs/wiki/deploy-k3s-helm.md`, `docs/wiki/operations-runbook.md`). Server
+- Development happens in `.devcontainer/` (Debian 13; PHP 8.4 + Node 26 via `agents` feature v2.0.0) on the owner's PC `ubuntu-dev`; production and CI run PHP 8.3 + Node 24, with production on k3s (Helm
+  chart `charts/touge-nocturne/`, namespace `touge`; `docs/wiki/deploy-k3s-helm.md`, `docs/wiki/operations-runbook.md`). Server
   commands there: `kubectl -n touge exec deploy/touge-nocturne -- php /var/www/backend/artisan <command>`.
-- In the container: Chrome is `/usr/bin/google-chrome`, Playwright `PW_MODULE=/opt/pw/node_modules/playwright-core`,
-  Blender `BLENDER=/usr/local/bin/blender`, `ffmpeg`; Python with PIL / cv2 is `/usr/bin/python3` (the `python3` first
-  on the PATH has none). The GPU (RX 5700 XT) comes in through `/dev/dri`: headless Chrome renders on it with
+- In the container: Chromium is `CHROME=/opt/chrome/chrome` (symlinked dynamically by `postCreateCommand.sh` to Playwright's installed Chromium), Playwright `PW_MODULE=/opt/node/lib/node_modules/@playwright/cli/node_modules/playwright-core`,
+  Blender `BLENDER=/opt/blender/blender`, `ffmpeg`; system Python with apt `PIL` / `numpy` / `cv2` (used by `python3 -I` in `tools/blender/props/prop_kit.py`) is `/usr/bin/python3` (the uv `python3` first
+  on the PATH from the `agents` feature has none). The GPU (RX 5700 XT) comes in through `/dev/dri`: headless Chrome renders on it with
   `--use-angle=vulkan --enable-features=Vulkan` (add `--enable-unsafe-webgpu` and `WebGPU` to the features for WebGPU).
   Without `/dev/dri` Chrome falls back to SwiftShader (~1–6 fps): use quality `low` for UI checks
   (`node tools/probe.cjs <quality> <script.cjs>`) and the Node headless sim for driving / physics.
@@ -416,16 +417,16 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `STALLED_MS` 45 s without news / `GONE_MS` 8 s off the channel → the host's 外す, `POST /rooms/{code}/kick`,
   host + waiting only). On a phone the code, the course and the conditions share one row (`.ol-top`): five seats
   and the buttons must fit under it (`online.spec.ts` checks). `window.__online` is the online store for probes.
-- Stack (one image, `Dockerfile`; `docker/monolith/entrypoint.sh` starts PHP-FPM, Reverb and nginx in the pod; the
-  chart in `helm/`): nginx serves the built game and passes `/api` to PHP-FPM and `/app/` to Reverb on 127.0.0.1. A
+- Stack (one image, `Dockerfile`, running non-root as `www-data` UID 33; `docker/rootfs/usr/local/bin/entrypoint.sh` starts PHP-FPM, Reverb and nginx on `:8000` in the pod; the
+  chart in `charts/touge-nocturne/`): Service `:80` routes to container `:8000`, where nginx (`docker/rootfs/etc/nginx/templates/default.conf.template`) serves the built game and passes `/api` to PHP-FPM and `/app/` to Reverb on 127.0.0.1 (`livenessProbe` hits `/up`, `startupProbe`/`readinessProbe` hit `/api/health`). A
   watchdog in the entrypoint ends a Reverb that stops answering (it can hang with its port open and ignore SIGTERM).
   APP_KEY and the Reverb key / secret come from the chart's Secret (else they are generated once into
   `/var/lib/touge`), so the games that are open reconnect after a deploy. The database is the chart's PostgreSQL;
-  a CronJob dumps it daily (`docker/monolith/backup-once.sh`). The client reloads itself once when a chunk of an older
+  a CronJob dumps it daily (`docker/rootfs/usr/local/bin/backup-once.sh`). The client reloads itself once when a chunk of an older
   build is gone (`vite:preloadError` in `main.tsx`).
 - Public access: Cloudflare Tunnel; its `cloudflared` runs in the cluster outside this chart and routes to the
   chart's Service (`:80`). nginx restores the visitor IP from `CF-Connecting-IP`, trusting only `REAL_IP_FROM`
-  (`realIpFrom` in `helm/values.yaml`, default the pods' range `10.42.0.0/16`): keep it covering cloudflared's
+  (`realIpFrom` in `charts/touge-nocturne/values.yaml`, default the pods' range `10.42.0.0/16`): keep it covering cloudflared's
   pods, or every player shares one address for the rate limits.
 - Car select (`ui/garage/`: `VehiclePicker` is the one component: single player's `GarageScreen`, online's
   `OnlineVehicle`): tabs by kind (`KIND_ORDER`, `KindTraits.label`), a grid of thumbnails, bars from measured figures,
@@ -555,7 +556,7 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `LLM_TAUNT_MODELS` / `LLM_DECIDE_MODELS` (first that answers; `name@effort` sends that `reasoning_effort`). The
   gateway renames and drops models without notice (11-19: every default answered 400 and the rivals ran on the
   game's own lines for an unknown time): check a list with `artisan llm:check` in the pod (Environment notes) when touching it. The lists'
-  defaults are written twice: `config/llm.php` / `config/desk.php` AND `helm/values.yaml` (`app.llm*Models`; the
+  defaults are written twice: `config/llm.php` / `config/desk.php` AND `charts/touge-nocturne/values.yaml` (`app.llm*Models`; the
   chart's win in production: v2.7.5's first deploy still ran the old names): change both. Check the block with
   `BLOCK=4 npx tsx tools/sim-duel.ts <lead:level> <chase:level>`.
 - The rivals' voice (owner 11-11; `game/audio/speech/`): a rival's line is spoken by a speech model on the player's
@@ -572,7 +573,7 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   and voice come together; `AudioEngine.say` plays it at one level over the `bed` (everything else, turned down
   meanwhile). A voice per rival: `RivalInfo.voice` (`F1`–`F5`, `M1`–`M5`). Server: the model is not in the
   repository; the chart's initContainer `tts-fetch` puts it into the `tts` volume once (`tts` in
-  `helm/values.yaml`; pinned revision, SHA-256 per file, `docker/tts/fetch.sh`), nginx serves it at `/tts/` (404 without it, never the app's page); the
+  `charts/touge-nocturne/values.yaml`; pinned revision, SHA-256 per file, `docker/rootfs/usr/local/bin/tts-fetch.sh`), nginx serves it at `/tts/` (404 without it, never the app's page); the
   test stacks have none, so E2E never meets the offer. The model's files are the publisher's, unchanged, with its
   LICENSE next to them (linked from the offer and the settings: the licence asks that its use restrictions reach
   whoever gets the model). Local check: serve the model's files (`/tts/`) next to `TTS_PROXY=<that server>
@@ -658,11 +659,11 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   its still and its track are asked for with the film's stamp (`ui/screens/courseFilms.json`, written by the encode
   script, a vitest compares it with the files): **whatever is under `/video/` has a fixed name and is kept for a day
   by browsers and by Cloudflare's edge** (v2.4.1 went out with the old films still served, next to the new tracks),
-  so a file there that can change is fetched with a stamp of its content. Everything else under `public/` is
-  `no-cache` (revalidated); `/assets/` is hashed.
+  so a file there that can change is fetched with a stamp of its content. `/models/`, `/audio/`, `/textures/`, `/img/`
+  are cached 7d with `stale-while-revalidate`; `/assets/` is hashed (`immutable`); `index.html` is `no-cache`.
 - About and the desk (`ui/screens/About.tsx`, `AboutDesk.tsx`, `store/desk.ts`, `ui/theme/about.css`; server
   `DeskController`, `Services/DeskMind.php`, `Services/DeskReports.php`, `config/desk.php`, `config/about.php`). The
-  maker's name, note and links are configuration (`ABOUT_*`: `app.about*` in `helm/values.yaml` → `/api/content` `about`): never a person's
+  maker's name, note and links are configuration (`ABOUT_*`: `app.about*` in `charts/touge-nocturne/values.yaml` → `/api/content` `about`): never a person's
   name in the code. The desk's model is reached only through the server and the rivals' gateway (`LLM_DESK_MODELS`,
   `LLM_DESK_EFFORT`); **text is the rule, the model an extra**: no gateway or no answer = 503 and the plain form
   (`POST /api/desk/report`) remains. The model's only act is the tool `file_report`, clamped by the server; a report
