@@ -9,7 +9,9 @@
     "noUnusedParameters": true,
     "skipLibCheck": true,
     "isolatedModules": true,
-    "noEmit": true
+    "noEmit": true,
+    "typeRoots": ["./node_modules/@types", "../frontend/node_modules/@types"],
+    "types": ["node"]
   },
   "include": ["playwright.config.ts", "tests/**/*.ts"]
 }

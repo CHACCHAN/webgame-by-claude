@@ -12,7 +12,7 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN (cat /certs/*.crt > /tmp/extra-ca.crt 2>/dev/null || true) \
  && NODE_EXTRA_CA_CERTS=/tmp/extra-ca.crt npm ci --no-audit --no-fund
 COPY frontend/ ./
-RUN if [ -f tsconfig.app.json ]; then npx tsc -p tsconfig.app.json --noEmit; fi \
+RUN npx tsc -p tsconfig.app.json --noEmit \
  && npx vite build \
  && node -p "require('./package.json').version" > /app/.app-version
 

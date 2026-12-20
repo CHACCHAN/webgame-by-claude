@@ -53,7 +53,7 @@ async function apiPlayer(request: APIRequestContext, name: string) {
 const standIns = (page: Page) => page.evaluate(() => {
   const g = (window as any).__game;
   const peers = g.remotes.standings();
-  return g.remotes.colliders().map((c: any, k: number) => {
+  return (g.remotes.colliders() as any[]).map((c: any, k: number) => {
     const t = c.translation();
     const pr = g.track.project(t.x, t.y, t.z);
     return { slot: peers[k].slot as number, live: peers[k].lastHeard > 0, x: t.x as number, z: t.z as number, s: pr.s as number, lateral: pr.lateral as number, height: Math.abs(pr.height) };
