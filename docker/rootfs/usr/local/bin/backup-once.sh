@@ -5,7 +5,8 @@ set -euo pipefail
 day=$(date +%d)
 mkdir -p /backups
 
-if pg_dump --no-owner --clean --if-exists | gzip > /backups/dump.part \
+if pg_dump --no-owner --clean --if-exists --lock-wait-timeout=30000 | gzip > /backups/dump.part \
+   && gzip -t /backups/dump.part \
    && [ "$(gzip -dc /backups/dump.part | head -c 64 | wc -c)" -gt 0 ]; then
   mv /backups/dump.part "/backups/touge-day${day}.sql.gz"
   echo "[backup] touge-day${day}.sql.gz $(date -u +%FT%TZ)"
@@ -16,7 +17,7 @@ else
 fi
 
 if [ -d /desk ] && [ -n "$(ls -A /desk 2>/dev/null)" ]; then
-  if tar -czf /backups/desk.part -C /desk . 2>/dev/null; then
+  if tar -czf /backups/desk.part -C /desk .; then
     mv /backups/desk.part "/backups/desk-day${day}.tar.gz"
     echo "[backup] desk-day${day}.tar.gz $(date -u +%FT%TZ)"
   else

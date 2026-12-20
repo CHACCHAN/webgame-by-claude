@@ -1,7 +1,7 @@
 #!/bin/sh
 # The rivals' voice: the speech model (Supertonic 3, Supertone Inc., OpenRAIL-M) fetched from its publisher into
-# the `tts` volume, which nginx serves at /tts/. The chart runs it as the initContainer `tts-fetch` (helm/values.yaml
-# `tts`; it writes to /tts/supertonic-3).
+# the `tts` volume, which nginx serves at /tts/. The chart runs it as the initContainer `tts-fetch` (values.yaml
+# `persistence.tts`; it writes to /tts/supertonic-3).
 # Every file is pinned to one revision and checked against its SHA-256; a file that is already there and right is
 # left alone, so a second run only checks. Without this step the stack has no model and the game shows the rivals'
 # lines as text only. The model is not in the repository (≈ 400 MB) and is never changed here: the files are the
@@ -19,7 +19,7 @@ fetch() { # <sha256> <path>
     return 0
   fi
   echo "[tts] fetch   $file"
-  wget -q -O "$DST/$file.part" "$SRC/$file"
+  wget -q --timeout=30 --tries=3 --waitretry=2 -O "$DST/$file.part" "$SRC/$file"
   got=$(sha256sum "$DST/$file.part" | cut -d' ' -f1)
   if [ "$got" != "$want" ]; then
     rm -f "$DST/$file.part"
@@ -46,5 +46,5 @@ fetch b76cbf62bac707c710cf0ae5aba5e31eea1a6339a9734bfae33ab98499534a50 voice_sty
 fetch ea1ac35ccb91b0d7ecad533a2fbd0eec10c91513d8951e3b25fbba99954e159b voice_styles/M3.json
 fetch ca8eefad4fcd989c9379032ff3e50738adc547eeb5e221b82593a6d7b3bac303 voice_styles/M4.json
 fetch dd22b92740314321f8ae11c5e87f8dd60d060f15dd3a632b5adf77f471f77af2 voice_styles/M5.json
-chmod -R a+rX "$DST"
+chmod -R a+rX "$DST" 2>/dev/null || true
 echo "[tts] the model is in place ($(du -sh "$DST" | cut -f1))"

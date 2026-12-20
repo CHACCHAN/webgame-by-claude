@@ -50,12 +50,14 @@ app:
 
 # Secret values. Prefer `existingSecret` (managed via Ansible/SealedSecrets/ExternalSecrets)
 # or pass these via Ansible helm values at deploy time (never commit real secrets to Git).
+# If `existingSecret` and `dbPassword` are both empty, the chart preserves any existing Secret's
+# DB_PASSWORD on upgrade or generates a random 24-char password on initial install.
 secrets:
   existingSecret: ""
   appKey: ""
   reverbAppKey: ""
   reverbAppSecret: ""
-  dbPassword: "touge"
+  dbPassword: ""
   llmApiUrl: ""
   llmApiKey: ""
   authentikBaseUrl: ""
@@ -63,14 +65,39 @@ secrets:
   authentikClientSecret: ""
   authentikRedirectUri: ""
 
+# Non-root pod & container security contexts (Debian/Ubuntu www-data = UID/GID 33).
+# On upgrades from older root-based releases, fsGroup + OnRootMismatch updates PVC permissions.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 33
+  runAsGroup: 33
+  fsGroup: 33
+  fsGroupChangePolicy: OnRootMismatch
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+
 persistence:
   storageClass: ""
+  # Adds helm.sh/resource-policy: keep on persistent data PVCs (desk, keys, backups)
+  keepOnDelete: true
   # Supertonic 3 rival voice model (~400 MB), fetched once via initContainer
   tts:
     enabled: true
     fetchOnStartup: true
     source: ""
     size: 1Gi
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
   # AI desk reports (storage/app/desk)
   desk:
     enabled: true
@@ -86,6 +113,20 @@ postgresql:
   image: postgres:16-alpine
   database: touge
   username: touge
+  # Alpine postgres user is UID/GID 70
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 70
+    runAsGroup: 70
+    fsGroup: 70
+    fsGroupChangePolicy: OnRootMismatch
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    seccompProfile:
+      type: RuntimeDefault
   persistence:
     size: 5Gi
     storageClass: ""
@@ -110,9 +151,33 @@ backup:
   includeDesk: true
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
+  startingDeadlineSeconds: 600
+  activeDeadlineSeconds: 1800
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
   persistence:
     size: 5Gi
     storageClass: ""
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+# Kubernetes NetworkPolicies isolating PostgreSQL (:5432) and backup pods, while allowing
+# app ingress (:8000) and required egress (DB, DNS, HTTPS/HTTP, private cluster/LAN gateways).
+networkPolicy:
+  enabled: true
+  # Optionally restrict app :8000 ingress to specific namespace/pod selectors (e.g. cloudflared).
+  # Empty maps allow ingress from any cluster pod (default).
+  ingressNamespaceSelector: {}
+  ingressPodSelector: {}
+  # Allow egress to RFC1918 private networks (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16) so
+  # internal cluster/LAN Authentik or LLM gateways on non-443 ports are never blocked.
+  allowPrivateEgress: true
+  # Additional raw NetworkPolicyEgressRule entries for custom external endpoints/ports.
+  extraEgress: []
 
 resources:
   requests:

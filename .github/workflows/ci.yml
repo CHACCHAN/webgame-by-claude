@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["main", "**"]
+    branches: ["main"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
@@ -18,6 +18,7 @@ jobs:
   frontend:
     name: Frontend (typecheck, vitest, build)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
@@ -31,16 +32,29 @@ jobs:
           npx tsc -b
           npx vitest run
           npm run build
+      - name: E2E typecheck
+        if: hashFiles('e2e/tsconfig.json') != ''
+        run: |
+          npm --prefix e2e ci --no-audit --no-fund
+          ./frontend/node_modules/.bin/tsc -p e2e/tsconfig.json --noEmit
 
   backend:
     name: Backend (PHPUnit)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
           extensions: pdo_sqlite, sqlite3, pdo_pgsql, mbstring, xml, curl, zip, intl, bcmath
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ runner.os }}-${{ hashFiles('backend/composer.lock') }}
+          restore-keys: |
+            composer-${{ runner.os }}-
       - working-directory: backend
         env:
           APP_ENV: testing
@@ -52,13 +66,19 @@ jobs:
           php artisan test
 
   helm:
-    name: Helm chart lint & template
+    name: Helm chart & container scripts lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+      - name: Syntax-check container shell scripts
+        run: |
+          bash -n docker/rootfs/usr/local/bin/entrypoint.sh
+          bash -n docker/rootfs/usr/local/bin/backup-once.sh
+          sh -n docker/rootfs/usr/local/bin/tts-fetch.sh
       - uses: azure/setup-helm@v4
       - run: |
-          helm lint helm/
-          helm lint helm/ -f helm/values.example.yaml
-          helm template touge-nocturne helm/ >/dev/null
-          helm template touge-nocturne helm/ -f helm/values.example.yaml >/dev/null
+          helm lint charts/touge-nocturne/
+          helm lint charts/touge-nocturne/ -f charts/touge-nocturne/values.example.yaml
+          helm template touge-nocturne charts/touge-nocturne/ >/dev/null
+          helm template touge-nocturne charts/touge-nocturne/ -f charts/touge-nocturne/values.example.yaml >/dev/null

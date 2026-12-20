@@ -1,16 +1,27 @@
+# Dependencies & build artifacts
 **/node_modules
 **/dist
+frontend/tsconfig.tsbuildinfo
 backend/vendor
 backend/.env
 backend/storage/logs/*
 backend/database/*.sqlite
+
+# Non-production tooling, tests, docs & deployment manifests
+tools
+frontend/tools
 e2e
-.git
-.github
+docs
+charts
+helm
 .devcontainer
+.github
+.git
 .claude
 .happier
-helm
-docs/spec
-.env
 .wt
+.env
+*.md
+Makefile
+.editorconfig
+.gitattributes

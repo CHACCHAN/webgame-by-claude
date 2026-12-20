@@ -19,7 +19,17 @@ spec:
       labels:
         {{- include "touge.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: app
+      {{- if not .Values.secrets.existingSecret }}
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+      {{- end }}
     spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -30,20 +40,32 @@ spec:
           image: {{ include "touge.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["/usr/local/bin/tts-fetch.sh"]
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           env:
             - name: TTS_SOURCE
               value: {{ .Values.persistence.tts.source | quote }}
           volumeMounts:
             - name: tts
               mountPath: /tts
+          {{- with .Values.persistence.tts.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
       {{- end }}
       containers:
         - name: touge
           image: {{ include "touge.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           ports:
             - name: http
-              containerPort: 80
+              containerPort: 8000
               protocol: TCP
           env:
             - name: REAL_IP_FROM
@@ -127,9 +149,10 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 4
             failureThreshold: 3
+          # DB-independent liveness check so brief PostgreSQL blips do not kill active Reverb rooms
           livenessProbe:
             httpGet:
-              path: /api/health
+              path: /up
               port: http
             periodSeconds: 15
             timeoutSeconds: 4

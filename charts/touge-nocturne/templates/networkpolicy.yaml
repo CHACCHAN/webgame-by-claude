@@ -1,0 +1,142 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $dbPort := include "touge.dbPort" . | int }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "touge.fullname" . }}-app
+  labels:
+    {{- include "touge.labels" . | nindent 4 }}
+    app.kubernetes.io/component: app
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "touge.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: app
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: http
+      {{- if or (gt (len .Values.networkPolicy.ingressNamespaceSelector) 0) (gt (len .Values.networkPolicy.ingressPodSelector) 0) }}
+      from:
+        {{- $peer := dict }}
+        {{- if gt (len .Values.networkPolicy.ingressNamespaceSelector) 0 }}
+        {{- $_ := set $peer "namespaceSelector" .Values.networkPolicy.ingressNamespaceSelector }}
+        {{- end }}
+        {{- if gt (len .Values.networkPolicy.ingressPodSelector) 0 }}
+        {{- $_ := set $peer "podSelector" .Values.networkPolicy.ingressPodSelector }}
+        {{- end }}
+        {{- list $peer | toYaml | nindent 8 }}
+      {{- end }}
+  egress:
+    # DNS resolution (CoreDNS / kube-dns)
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Database access (bundled StatefulSet or external PostgreSQL)
+    - ports:
+        - protocol: TCP
+          port: {{ $dbPort }}
+      {{- if .Values.postgresql.enabled }}
+      to:
+        - podSelector:
+            matchLabels:
+              {{- include "touge.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: db
+      {{- end }}
+    # Outbound HTTPS & HTTP (HuggingFace tts-fetch, Authentik OIDC, LLM gateway)
+    - ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 80
+    {{- if .Values.networkPolicy.allowPrivateEgress }}
+    # Internal cluster / LAN services (e.g. Authentik or LLM gateway on non-443 ports)
+    - to:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+        - ipBlock:
+            cidr: 172.16.0.0/12
+        - ipBlock:
+            cidr: 192.168.0.0/16
+    {{- end }}
+    {{- with .Values.networkPolicy.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+---
+{{- if .Values.postgresql.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "touge.fullname" . }}-db
+  labels:
+    {{- include "touge.labels" . | nindent 4 }}
+    app.kubernetes.io/component: db
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "touge.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: db
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 5432
+      from:
+        - podSelector:
+            matchLabels:
+              {{- include "touge.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: app
+        - podSelector:
+            matchLabels:
+              {{- include "touge.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: backup
+  egress:
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+{{- end }}
+{{- if .Values.backup.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "touge.fullname" . }}-backup
+  labels:
+    {{- include "touge.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "touge.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: backup
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []
+  egress:
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - ports:
+        - protocol: TCP
+          port: {{ $dbPort }}
+      {{- if .Values.postgresql.enabled }}
+      to:
+        - podSelector:
+            matchLabels:
+              {{- include "touge.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: db
+      {{- end }}
+{{- end }}
+{{- end }}

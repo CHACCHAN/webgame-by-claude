@@ -1,10 +1,10 @@
 # TOUGE NOCTURNE Helm チャート（k3s 本番用）
 
-TOUGE NOCTURNE（朧峠）を k3s クラスタへ **モジュラモノリス（1 Pod 1 コンテナ）** としてデプロイするための Helm チャートです。
-外部公開用の `cloudflared` は本チャートに含めず、クラスタに別途配備された `cloudflared` から本チャートの Service へ接続する前提です。
+TOUGE NOCTURNE（朧峠）を k3s クラスタへ **モジュラモノリス（1 Pod 1 コンテナ、非 root `www-data` UID/GID 33）** としてデプロイするための Helm チャートです（配置先: `charts/touge-nocturne/`）。
+外部公開用の `cloudflared` は本チャートに含めず、クラスタに別途配備された `cloudflared` から本チャートの Service（`:80` → コンテナ `:8000`）へ接続する前提です。
 
-- 本番運用・障害対応の詳細マニュアル: [docs/wiki/operations-runbook.md](../docs/wiki/operations-runbook.md)
-- 移行手順・アーキテクチャ解説: [docs/wiki/deploy-k3s-helm.md](../docs/wiki/deploy-k3s-helm.md)
+- 本番運用・障害対応の詳細マニュアル: [docs/wiki/operations-runbook.md](../../docs/wiki/operations-runbook.md)
+- 移行手順・アーキテクチャ解説: [docs/wiki/deploy-k3s-helm.md](../../docs/wiki/deploy-k3s-helm.md)
 
 ---
 
@@ -12,17 +12,26 @@ TOUGE NOCTURNE（朧峠）を k3s クラスタへ **モジュラモノリス（1
 
 | リソース | 用途 | 切替フラグ |
 |---|---|---|
-| `Deployment` (`touge-nocturne`) | アプリ本体（nginx + 静的配信 + PHP-FPM 8.3 + Laravel Reverb、`replicas: 1`, `Recreate`）＋初回のみ `tts-fetch` initContainer | 常時作成 |
-| `Service` (`touge-nocturne`) | ClusterIP `:80`（クラスタ内 `cloudflared` の転送先） | 常時作成 |
-| `StatefulSet` + `Service` (`*-db`) | PostgreSQL 16 + PVC (`pgdata`) | `postgresql.enabled`（既定 `true`） |
-| `CronJob` (`*-backup`) | 日次 `pg_dump` + AI 窓口レポート退避（31 日ローテーション） | `backup.enabled`（既定 `true`） |
-| `PersistentVolumeClaim` | `tts` / `desk` / `keys` / `backups` | 各 `enabled` |
-| `Secret` (`*-secret`) | アプリ・DB・Reverb・LLM・Authentik 秘密情報 | `secrets.existingSecret` 指定時は作成しない |
+| `Deployment` (`touge-nocturne`) | アプリ本体（nginx `:8000` + PHP-FPM 8.3 + Laravel Reverb、非 root UID 33、`replicas: 1` / `Recreate`、`livenessProbe: /up`）＋初回のみ `tts-fetch` initContainer | 常時作成 |
+| `Service` (`touge-nocturne`) | ClusterIP `:80` → `targetPort: http (8000)`（クラスタ内 `cloudflared` の転送先） | 常時作成 |
+| `StatefulSet` + `Service` (`*-db`) | PostgreSQL 16（非 root UID 70）+ PVC (`pgdata`) | `postgresql.enabled`（既定 `true`） |
+| `CronJob` (`*-backup`) | 日次 `pg_dump` + AI 窓口レポート退避（31 日ローテーション、非 root UID 33） | `backup.enabled`（既定 `true`） |
+| `PersistentVolumeClaim` | `tts` / `desk` / `keys` / `backups`（`desk`/`keys`/`backups` は既定 `helm.sh/resource-policy: keep`） | 各 `enabled` |
+| `NetworkPolicy` | PostgreSQL `:5432` を app / backup Pod のみに制限、backup Ingress 遮断、app 通信制御 | `networkPolicy.enabled`（既定 `true`） |
+| `Secret` (`*-secret`) | アプリ・DB・Reverb・LLM・Authentik 秘密情報（`dbPassword` 空時は既存値維持またはランダム生成） | `secrets.existingSecret` 指定時は作成しない |
 | `Ingress` | 任意の Ingress | `ingress.enabled`（既定 `false`） |
 
 ---
 
-## 2. クイックスタート（CLI / Ansible）
+## 2. 非 root 化に伴うアップグレード時の注意
+
+- アプリコンテナおよび `tts-fetch` / `backup` は **`www-data`（UID/GID `33`）**、同梱 PostgreSQL は **`postgres`（UID/GID `70`）** で動作します。
+- `podSecurityContext` に `fsGroup: 33`（PostgreSQL は `70`）と `fsGroupChangePolicy: OnRootMismatch` を設定しているため、旧 root 版リリースからの `helm upgrade` でも既存 PVC の権限は Pod 起動時に自動調整されます。
+- コンテナ内の nginx ポートは `:8000` に変更されましたが、Service ポートは `:80` のままのため `cloudflared` の設定変更は不要です。Pod 内部から直接疎通確認する場合は `http://127.0.0.1:8000/...` を使用してください。
+
+---
+
+## 3. クイックスタート（CLI / Ansible）
 
 ### Step 1: 本番用 values と Secret を準備
 
@@ -103,16 +112,16 @@ http://touge-nocturne.touge.svc.cluster.local:80
 
 ---
 
-## 3. デプロイ後の確認＆ロールバック
+## 4. デプロイ後の確認＆ロールバック
 
 ```bash
 # ロールアウト完了確認
 kubectl -n touge rollout status deploy/touge-nocturne
 
-# ヘルス・バージョン・ランキング疎通確認
-kubectl -n touge exec deploy/touge-nocturne -- curl -sf http://127.0.0.1/api/health
-kubectl -n touge exec deploy/touge-nocturne -- curl -sf http://127.0.0.1/api/content | head -c 300
-kubectl -n touge exec deploy/touge-nocturne -- curl -sf -o /dev/null -w "%{http_code}\n" http://127.0.0.1/api/tracks/oboro-downhill/leaderboard
+# ヘルス・バージョン・ランキング疎通確認（コンテナ内ポート 8000）
+kubectl -n touge exec deploy/touge-nocturne -- curl -sf http://127.0.0.1:8000/api/health
+kubectl -n touge exec deploy/touge-nocturne -- curl -sf http://127.0.0.1:8000/api/content | head -c 300
+kubectl -n touge exec deploy/touge-nocturne -- curl -sf -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/api/tracks/oboro-downhill/leaderboard
 
 # LLM ゲートウェイ確認（設定している場合）
 kubectl -n touge exec deploy/touge-nocturne -- php /var/www/backend/artisan llm:check
@@ -127,22 +136,25 @@ helm -n touge rollback touge-nocturne <REVISION>
 
 ---
 
-## 4. 主要パラメータ一覧（`values.yaml`）
+## 5. 主要パラメータ一覧（`values.yaml`）
 
 | パラメータ | 既定値 | 説明 |
 |---|---|---|
 | `image.repository` | `ghcr.io/<owner>/touge-nocturne` | Release CI 時に自動で実 GHCR パスへ設定 |
 | `image.tag` | `""` | 空なら `Chart.appVersion` を使用 |
 | `imagePullSecrets` | `[]` | private GHCR 利用時のプル Secret |
-| `service.type` / `service.port` | `ClusterIP` / `80` | アプリ Service 設定 |
+| `service.type` / `service.port` | `ClusterIP` / `80` | アプリ Service 設定（コンテナ `:8000` へ転送） |
 | `ingress.enabled` | `false` | Ingress を使う場合のみ `true` |
 | `realIpFrom` | `"10.42.0.0/16"` | `CF-Connecting-IP` を信頼する CIDR |
 | `app.url` | `"http://localhost"` | 公開 URL（`https://...`） |
 | `app.startReverb` | `true` | オンライン対戦 WebSocket サーバー起動 |
 | `app.deskEnabled` | `true` | About → AI 窓口の有効化 |
 | `secrets.existingSecret` | `""` | 既存 Secret 名（指定時はチャート側 Secret 未作成） |
+| `podSecurityContext` / `securityContext` | UID/GID `33` / 非 root | `fsGroup: 33` + `OnRootMismatch`、全 Capability 剥奪 |
 | `persistence.storageClass` | `""` | 全 PVC 共通の StorageClass（空なら k3s 既定） |
+| `persistence.keepOnDelete` | `true` | `desk`/`keys`/`backups` PVC に `helm.sh/resource-policy: keep` を付与 |
 | `persistence.tts.fetchOnStartup` | `true` | 初回起動時に Supertonic 3（約 400 MB）を自動取得 |
-| `postgresql.enabled` | `true` | 同梱 PostgreSQL 16 の有効化（外部 DB なら `false`） |
+| `postgresql.enabled` | `true` | 同梱 PostgreSQL 16 の有効化（非 root UID 70、外部 DB なら `false`） |
 | `externalDatabase.*` | — | `postgresql.enabled: false` 時の接続先 |
-| `backup.enabled` / `backup.schedule` | `true` / `"0 4 * * *"` | 日次バックアップ CronJob の設定 |
+| `backup.enabled` / `backup.schedule` | `true` / `"0 4 * * *"` | 日次バックアップ CronJob（`activeDeadlineSeconds: 1800`） |
+| `networkPolicy.enabled` | `true` | DB `:5432` を app/backup に限定。`allowPrivateEgress: true` でクラスタ/LAN 内の Authentik・LLM 通信を維持 |

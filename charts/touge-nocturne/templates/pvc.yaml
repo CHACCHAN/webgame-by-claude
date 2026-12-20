@@ -22,6 +22,10 @@ metadata:
   name: {{ include "touge.fullname" . }}-desk
   labels:
     {{- include "touge.labels" . | nindent 4 }}
+  {{- if .Values.persistence.keepOnDelete }}
+  annotations:
+    "helm.sh/resource-policy": keep
+  {{- end }}
 spec:
   accessModes: ["ReadWriteOnce"]
   {{- if .Values.persistence.storageClass }}
@@ -39,6 +43,10 @@ metadata:
   name: {{ include "touge.fullname" . }}-keys
   labels:
     {{- include "touge.labels" . | nindent 4 }}
+  {{- if .Values.persistence.keepOnDelete }}
+  annotations:
+    "helm.sh/resource-policy": keep
+  {{- end }}
 spec:
   accessModes: ["ReadWriteOnce"]
   {{- if .Values.persistence.storageClass }}
@@ -56,6 +64,10 @@ metadata:
   name: {{ include "touge.fullname" . }}-backups
   labels:
     {{- include "touge.labels" . | nindent 4 }}
+  {{- if .Values.persistence.keepOnDelete }}
+  annotations:
+    "helm.sh/resource-policy": keep
+  {{- end }}
 spec:
   accessModes: ["ReadWriteOnce"]
   {{- $sc := default .Values.persistence.storageClass .Values.backup.persistence.storageClass }}

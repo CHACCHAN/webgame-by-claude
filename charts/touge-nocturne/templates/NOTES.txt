@@ -1,0 +1,14 @@
+TOUGE NOCTURNE (朧峠) has been deployed to Kubernetes!
+
+Service endpoint (point cluster cloudflared here):
+  http://{{ include "touge.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}
+
+Note: The app container runs as non-root (www-data, UID/GID 33) listening on port 8000 behind Service port {{ .Values.service.port }}.
+{{- if .Values.networkPolicy.enabled }}
+NetworkPolicy is enabled (PostgreSQL :5432 is isolated to app/backup pods; private cluster/LAN egress is {{ ternary "enabled" "disabled" .Values.networkPolicy.allowPrivateEgress }}).
+{{- end }}
+
+Verify after rollout:
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "touge.fullname" . }}
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "touge.fullname" . }} -- curl -sf http://127.0.0.1:8000/api/health
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "touge.fullname" . }} -- php /var/www/backend/artisan llm:check

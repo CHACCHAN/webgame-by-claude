@@ -32,9 +32,19 @@ app:
 secrets:
   existingSecret: "touge-nocturne-secrets"
 
+# Non-root container runtime (www-data, UID/GID 33; nginx listens on :8000 behind Service :80).
+# fsGroup + OnRootMismatch adjusts PVC ownership automatically when upgrading from older root releases.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 33
+  runAsGroup: 33
+  fsGroup: 33
+  fsGroupChangePolicy: OnRootMismatch
+
 persistence:
   # Leave empty to use k3s default StorageClass (e.g. local-path)
   storageClass: ""
+  keepOnDelete: true
   tts:
     enabled: true
     fetchOnStartup: true
@@ -46,7 +56,7 @@ persistence:
     enabled: true
     size: 100Mi
 
-# Option A (default): bundled PostgreSQL 16 StatefulSet inside this release
+# Option A (default): bundled PostgreSQL 16 StatefulSet inside this release (non-root UID/GID 70)
 postgresql:
   enabled: true
   database: touge
@@ -70,6 +80,17 @@ backup:
   includeDesk: true
   persistence:
     size: 5Gi
+
+# NetworkPolicy isolates PostgreSQL (:5432) to app + backup pods and permits internal LAN/cluster
+# egress (allowPrivateEgress: true) for Authentik / LLM gateways alongside HTTPS (:443) & DNS (:53).
+networkPolicy:
+  enabled: true
+  # Optionally narrow app :8000 ingress to the namespace running cloudflared:
+  # ingressNamespaceSelector:
+  #   matchLabels:
+  #     kubernetes.io/metadata.name: cloudflared
+  allowPrivateEgress: true
+  extraEgress: []
 
 # Cluster cloudflared routes directly to http://touge-nocturne.<namespace>.svc.cluster.local:80
 ingress:

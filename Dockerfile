@@ -1,6 +1,8 @@
 # Unified modular-monolith production image for TOUGE NOCTURNE (朧峠)
-# Single container for k3s: nginx (Vite SPA + /tts/ + /video/) + PHP-FPM 8.3 (Laravel 13) + Laravel Reverb.
-# Also ships /usr/local/bin/tts-fetch.sh (for initContainer) and /usr/local/bin/backup-once.sh (for CronJob).
+# Single non-root container (www-data, UID/GID 33) for k3s:
+#   nginx (:8000, Vite SPA + /models/ + /audio/ + /textures/ + /img/ + /tts/ + /video/)
+#   + PHP-FPM 8.3 (:9000, Laravel 13) + Laravel Reverb (:8080).
+# Also ships /usr/local/bin/tts-fetch.sh (initContainer) and /usr/local/bin/backup-once.sh (CronJob).
 
 # Stage 1: build the game client (Vite + React + Three.js)
 FROM node:24-bookworm-slim AS frontend-build
@@ -10,60 +12,68 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN (cat /certs/*.crt > /tmp/extra-ca.crt 2>/dev/null || true) \
  && NODE_EXTRA_CA_CERTS=/tmp/extra-ca.crt npm ci --no-audit --no-fund
 COPY frontend/ ./
-RUN npm run build \
+RUN if [ -f tsconfig.app.json ]; then npx tsc -p tsconfig.app.json --noEmit; fi \
+ && npx vite build \
  && node -p "require('./package.json').version" > /app/.app-version
 
-# Stage 2: modular monolith runtime (nginx + PHP-FPM 8.3 + Laravel 13 + Reverb)
-FROM ubuntu:24.04
-
-ENV DEBIAN_FRONTEND=noninteractive \
-    COMPOSER_ALLOW_SUPERUSER=1 \
+# Stage 2: install production PHP dependencies (keeps git/unzip/composer out of runtime)
+FROM composer:2 AS backend-deps
+WORKDIR /app
+ENV COMPOSER_ALLOW_SUPERUSER=1 \
     COMPOSER_NO_INTERACTION=1
+COPY docker/certs/ /certs/
+RUN if ls /certs/*.crt >/dev/null 2>&1; then \
+      cp /certs/*.crt /usr/local/share/ca-certificates/ && update-ca-certificates; \
+    fi
+COPY backend/composer.json backend/composer.lock ./
+RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --ignore-platform-reqs
+COPY backend/ ./
+RUN composer dump-autoload --optimize --no-dev --no-scripts
+
+# Stage 3: non-root modular monolith runtime (nginx + PHP-FPM 8.3 + Laravel 13 + Reverb)
+FROM ubuntu:24.04 AS runtime
+
+ENV DEBIAN_FRONTEND=noninteractive
 
 # Optional extra CA certificates (for TLS-intercepting proxies): docker/certs/*.crt
 COPY docker/certs/ /usr/local/share/ca-certificates/extra/
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl wget unzip git gettext-base \
+      ca-certificates curl wget gettext-base \
       nginx \
       php8.3-fpm php8.3-cli php8.3-pgsql php8.3-sqlite3 php8.3-mbstring \
-      php8.3-xml php8.3-curl php8.3-zip php8.3-intl php8.3-bcmath \
+      php8.3-xml php8.3-curl php8.3-zip php8.3-intl php8.3-bcmath php8.3-opcache \
       postgresql-client \
  && update-ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
- && rm -f /etc/nginx/sites-enabled/default \
- && sed -i 's|^listen = .*|listen = 127.0.0.1:9000|; s|^;clear_env = no|clear_env = no|; s|^;catch_workers_output = yes|catch_workers_output = yes|' /etc/php/8.3/fpm/pool.d/www.conf \
- && sed -i 's|^;*error_log = .*|error_log = /proc/self/fd/2|' /etc/php/8.3/fpm/php-fpm.conf \
- && sed -i 's|^post_max_size = .*|post_max_size = 8M|' /etc/php/8.3/fpm/php.ini \
- && sed -i 's|^pm.max_children = .*|pm.max_children = 16|; s|^pm.start_servers = .*|pm.start_servers = 4|; s|^pm.min_spare_servers = .*|pm.min_spare_servers = 2|; s|^pm.max_spare_servers = .*|pm.max_spare_servers = 6|; s|^;pm.max_requests = .*|pm.max_requests = 2000|; s|^;request_terminate_timeout = .*|request_terminate_timeout = 30s|' /etc/php/8.3/fpm/pool.d/www.conf \
+ && rm -f /etc/nginx/sites-enabled/default /etc/nginx/conf.d/default.conf /etc/php/8.3/fpm/pool.d/www.conf \
+ && sed -i '/^}$/i \    model/gltf-binary                                glb;' /etc/nginx/mime.types \
  && ln -sf /dev/stdout /var/log/nginx/access.log \
  && ln -sf /dev/stderr /var/log/nginx/error.log \
- && mkdir -p /run/php /var/lib/touge /usr/share/nginx/html/tts
+ && mkdir -p /var/lib/touge /usr/share/nginx/html/tts /var/www/backend \
+ && chown -R www-data:www-data /var/log/nginx /var/lib/nginx
 
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+# Overlay container runtime configs & scripts (mirroring target filesystem layout)
+COPY docker/rootfs/etc/ /etc/
+COPY --chmod=0755 docker/rootfs/usr/local/bin/ /usr/local/bin/
+RUN ln -sf /etc/php/8.3/fpm/conf.d/99-touge.ini /etc/php/8.3/cli/conf.d/99-touge.ini
 
 # Backend (Laravel 13 + Reverb)
 WORKDIR /var/www/backend
-COPY backend/composer.json backend/composer.lock ./
-RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist
-
 COPY backend/ ./
-RUN rm -f .env && touch .env \
- && composer dump-autoload --optimize --no-dev \
- && mkdir -p storage/framework/cache storage/framework/views storage/framework/sessions storage/logs storage/app/desk bootstrap/cache \
- && chown -R www-data:www-data storage bootstrap/cache
+COPY --from=backend-deps /app/vendor ./vendor
 
 # Built frontend static assets + version marker (single source of truth from frontend/package.json)
 COPY --from=frontend-build /app/dist /usr/share/nginx/html
 COPY --from=frontend-build /app/.app-version /var/www/backend/.app-version
 
-# Monolith nginx template, entrypoint, TTS fetcher (initContainer), and one-shot backup (CronJob)
-COPY docker/monolith/nginx.conf.template /etc/nginx/templates/default.conf.template
-COPY docker/monolith/entrypoint.sh /usr/local/bin/entrypoint.sh
-COPY docker/monolith/backup-once.sh /usr/local/bin/backup-once.sh
-COPY docker/tts/fetch.sh /usr/local/bin/tts-fetch.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/backup-once.sh /usr/local/bin/tts-fetch.sh
+RUN rm -f .env && touch .env \
+ && mkdir -p storage/framework/cache storage/framework/views storage/framework/sessions storage/logs storage/app/desk bootstrap/cache \
+ && php artisan package:discover --ansi \
+ && chown -R www-data:www-data /var/www/backend/storage /var/www/backend/bootstrap/cache /var/lib/touge \
+ && chown www-data:www-data /var/www/backend/.env
 
-EXPOSE 80
+USER www-data
+EXPOSE 8000
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

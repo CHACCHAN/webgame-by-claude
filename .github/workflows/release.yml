@@ -5,14 +5,18 @@ on:
     types: [published]
   workflow_dispatch:
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
-  packages: write
 
 jobs:
   test-frontend:
     name: Frontend typecheck & tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
@@ -29,12 +33,20 @@ jobs:
   test-backend:
     name: Backend PHPUnit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
           extensions: pdo_sqlite, sqlite3, pdo_pgsql, mbstring, xml, curl, zip, intl, bcmath
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ runner.os }}-${{ hashFiles('backend/composer.lock') }}
+          restore-keys: |
+            composer-${{ runner.os }}-
       - working-directory: backend
         env:
           APP_ENV: testing
@@ -49,10 +61,14 @@ jobs:
     name: Publish image & Helm chart to GHCR (version from frontend/package.json)
     needs: [test-frontend, test-backend]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v5
 
-      - name: Resolve version from frontend/package.json and GHCR owner
+      - name: Resolve and validate version from frontend/package.json
         id: pkg
         run: |
           OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
@@ -69,7 +85,8 @@ jobs:
             TAG_VER="${{ github.event.release.tag_name }}"
             TAG_VER="${TAG_VER#v}"
             if [ "$TAG_VER" != "$VERSION" ]; then
-              echo "::warning::Release tag (${{ github.event.release.tag_name }}) differs from frontend/package.json (${VERSION}); publishing using package.json version (${VERSION})."
+              echo "::error::Release tag (${{ github.event.release.tag_name }}) does not match frontend/package.json (${VERSION}). Refusing to publish to avoid overwriting an existing GHCR tag."
+              exit 1
             fi
           fi
           echo "owner=${OWNER}" >> "$GITHUB_OUTPUT"
@@ -77,6 +94,37 @@ jobs:
           echo "is_latest=${IS_LATEST}" >> "$GITHUB_OUTPUT"
           echo "image=ghcr.io/${OWNER}/touge-nocturne" >> "$GITHUB_OUTPUT"
           echo "chart_oci=oci://ghcr.io/${OWNER}/charts" >> "$GITHUB_OUTPUT"
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+
+      - name: Prepare and validate Helm chart before image push
+        env:
+          IMAGE: ${{ steps.pkg.outputs.image }}
+          VERSION: ${{ steps.pkg.outputs.version }}
+        run: |
+          # Pin GHCR image repository and version tag inside the top-level `image:` block only
+          python3 - <<'PY'
+          import os, re, pathlib
+          p = pathlib.Path("charts/touge-nocturne/values.yaml")
+          text = p.read_text(encoding="utf-8")
+          image = os.environ["IMAGE"]
+          version = os.environ["VERSION"]
+          def repl(m):
+              block = m.group(0)
+              block, n1 = re.subn(r'^  repository: .*$', f'  repository: {image}', block, count=1, flags=re.M)
+              block, n2 = re.subn(r'^  tag: .*$', f'  tag: "{version}"', block, count=1, flags=re.M)
+              assert n1 == 1 and n2 == 1, f"expected 1 repository and 1 tag in image block, got {n1}, {n2}"
+              return block
+          updated, n = re.subn(r'^image:\n(?:(?:  .*|#.*|)\n)+', repl, text, count=1, flags=re.M)
+          assert n == 1, "image: block not found in values.yaml"
+          p.write_text(updated, encoding="utf-8")
+          PY
+
+          helm lint charts/touge-nocturne/
+          helm lint charts/touge-nocturne/ -f charts/touge-nocturne/values.example.yaml
+          helm template touge-nocturne charts/touge-nocturne/ >/dev/null
+          helm template touge-nocturne charts/touge-nocturne/ -f charts/touge-nocturne/values.example.yaml >/dev/null
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -108,26 +156,18 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          sbom: true
+          provenance: mode=max
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Install Helm
-        uses: azure/setup-helm@v4
-
       - name: Package and push Helm chart to GHCR OCI
         env:
+          VERSION: ${{ steps.pkg.outputs.version }}
+          CHART_OCI: ${{ steps.pkg.outputs.chart_oci }}
           HELM_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          IMAGE="${{ steps.pkg.outputs.image }}"
-          VERSION="${{ steps.pkg.outputs.version }}"
-          CHART_OCI="${{ steps.pkg.outputs.chart_oci }}"
-
-          # Automatically pin GHCR repository and package.json version tag in the packaged chart
-          sed -i "s|^  repository: .*|  repository: ${IMAGE}|" helm/values.yaml
-          sed -i "s|^  tag: .*|  tag: \"${VERSION}\"|" helm/values.yaml
-
-          helm lint helm/
-          helm package helm/ --version "${VERSION}" --app-version "${VERSION}"
+          helm package charts/touge-nocturne/ --version "${VERSION}" --app-version "${VERSION}"
 
           echo "${HELM_REGISTRY_PASSWORD}" | helm registry login ghcr.io \
             --username "${{ github.actor }}" \
