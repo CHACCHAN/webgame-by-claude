@@ -484,22 +484,45 @@ def grille(part):
                             for x in (0.514, 0.763)]), 'trim', flip=side < 0)
 
 
-def splitter(part):
-    """The lower blade follows the bumper. Its turned-up return joins the two pieces at the chin."""
-    profile = [(0.24, 0.106), (0.006, 0.106), (0, 0.110), (0, 0.122), (0.004, 0.126),
-               (0.046, 0.126), (0.057, 0.130), (0.065, 0.149), (0.078, 0.190), (0.24, 0.190)]
+def splitter(part, surf):
+    """Sweep a closed blade round the chin. Its upper edge seats just inside the painted bumper."""
+    # Trace the joint across the face at a set height, then from below where it rises under the brake ducts.
+    half = [surf.onto(x, 0.164 + 0.016 * (x / 0.78) ** 4, 'z', 1)
+            for x in (0, 0.245, 0.46, 0.58, 0.66, 0.72, 0.78)]
+    half += [surf.onto(x, z, 'y', -1) for x, z in (
+        (0.801, 2.2025), (0.821, 2.1948), (0.830, 2.191), (0.835, 2.188), (0.838, 2.184),
+        (0.840, 2.178), (0.840, 2.170), (0.837, 2.151), (0.827, 2.060), (0.825, 1.970),
+        (0.812, 1.870), (0.812, 1.810))]
+    path = np.array([(-x, h, z) for x, h, z in half[:0:-1]] + half)
+    # Bisect the directions in plan so the short segments at the corner carry as much weight as the long ones.
+    edges = np.diff(path[:, (0, 2)], axis=0)
+    edges /= np.linalg.norm(edges, axis=1)[:, None]
+    tangents = np.vstack((edges[0], edges[1:] + edges[:-1], edges[-1]))
+    z0, turn, end = half[0][2], 2.145, half[-1][2]
+    # Keep the front extremity fixed. It sets the quantisation range for all the trim.
+    reach = SH.nose_z(0, 0.16) + 0.040 - z0
     rows = []
-    xs = np.r_[np.linspace(0, 0.79, 20), 0.815, 0.835, 0.850, 0.858, 0.860]
-    for x in np.r_[-xs[:0:-1], xs]:
-        t = max(0, (abs(x) - 0.79) / 0.07)
-        roll = 1 - math.sqrt(max(0, 1 - t * t))
-        z = SH.nose_z(x, 0.16) + 0.04 - 0.02 * (x / 0.86) ** 6
-        # Turn the blade into the side of the chin and taper the return under the bumper's corner.
-        rows.append([(x, y + t * t * (0.006 + 0.68 * max(0, y - 0.126)),
-                      z - d - 0.075 * roll * (1 - d / 0.24)) for d, y in profile])
-    part.grid(np.array(rows), 'trim')
-    for axis, row in ((-1, rows[0]), (1, rows[-1])):
-        fix(part.face(row, 'trim', smooth=False), (axis, 0, 0))
+    for (x, h, z), (dx, dz) in zip(path, tangents):
+        nx, nz = np.array([-dz, dx]) / math.hypot(dx, dz)
+        # The shelf narrows around the corners and rises towards the wheel.
+        base = 0.106 + 0.067 * max(0, (turn - z) / (turn - end)) ** 1.4
+        t = SH._sstep((z - turn) / (z0 - turn))
+        w = 0.013 + (reach - 0.013) * t
+        deck = base + 0.014 + 0.005 * t
+        # A 3 mm bevel on each edge of the blade, then the return up into the paint by 6 mm.
+        profile = [(w - 0.003, base), (w, base + 0.003), (w, deck - 0.003), (w - 0.003, deck),
+                   (0.001, deck), (-0.003, deck + 0.004), (0, h + 0.006)]
+        row = [(x + d * nx, y, z + d * nz) for d, y in profile]
+        # Fold the underside back in towards the rear centre without crossing at the tight corners.
+        xi, zi = 0.72 * x, end + 0.72 * (z - end)
+        rows.append([(xi, (base + h) * 0.5, zi), *row])
+    verts = part.grid(np.array(rows), 'trim', closed_v=True)
+    # Split the normals along the shelf and underside, keeping the front bevels smooth.
+    for a, b in zip(verts, verts[1:]):
+        for j in (0, 1, 4, 5, 7):
+            part.bm.edges.get((a[j], b[j])).smooth = False
+    for cap in (verts[0], verts[-1][::-1]):
+        part.bm.faces.new(cap).material_index = part.slot('trim')
 
 
 def front_fittings(part, surf):
@@ -523,7 +546,7 @@ def front_fittings(part, surf):
                   uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), np.array((0, 0, 1.0)))
     for x in (x0 + 0.22 * w, x0 + 0.78 * w):
         part.cylinder('badge', (x, y0 + h - 0.018, z + 0.0015), 0.006, 0.004, axis='z', segments=8, smooth=False)
-    splitter(part)
+    splitter(part, surf)
 
 
 # ---------------------------------------------------------------- the tail
@@ -665,9 +688,11 @@ def rear_fittings(part, surf_body, surf_bumper):
 def diffuser(part):
     """V-spec rear diffuser: a black undertray below the bumper with fins, notched round the tailpipe"""
     zf = lambda x: -2.30 + 0.10 * (x / 0.86) ** 2
-    xs = [x for x in np.linspace(0.0, 0.78, 14) if not 0.40 < x < 0.64]
-    edge = [(x, zf(x)) for x in xs if x <= 0.40] + [(0.40, -1.90), (0.64, -1.90)] + [(x, zf(x)) for x in xs if x >= 0.64]
-    ring = edge[::-1] + [(-x, z) for x, z in edge[1:]] + [(-0.78, -1.85), (0.78, -1.85)]
+    # Both outboard tabs end inside the painted fins. At 0.78 m they broke through the back corners.
+    end = 0.66
+    xs = np.linspace(0.0, 0.36, 7)
+    edge = [(x, zf(x)) for x in xs] + [(0.40, -1.90), (0.64, -1.90), (end, zf(end))]
+    ring = edge[::-1] + [(-x, z) for x, z in edge[1:]] + [(-end, -1.85), (end, -1.85)]
     slab(part, dedupe(ring), 0.235, 0.247, 'trim')
     for x in (-0.36, -0.18, 0.0, 0.18, 0.36):
         part.box('trim', x - 0.004, x + 0.004, 0.17, 0.236, zf(x) + 0.01, -1.95)
