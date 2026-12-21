@@ -381,6 +381,16 @@ from public figures (Japanese Wikipedia) and photos, used for measuring only; no
 logos (JR mark, KEIKYU logotype, the Hayabusa and H5 logos) are drawn by our scripts as shapes, never cut from photos
 (owner's choice, 2026-11-04; to be removed if a rights holder objects). The displays show the line's name, not a station.
 
+In v3.6.0 the production build splits each family with repeated geometry into one shared file and its line
+variants (`frontend/build/train-files.ts`). The 25 source GLBs are still the inputs. A line gets all its original
+binary data back before glTF decoding. The build writes the common files alongside the lines in `models/trains/`.
+
+Night windows share `textures/train-interior.webp` (512 × 1024, 37,446 bytes). Run
+`python3 tools/blender/train_interior.py` at the root with Pillow and NumPy. The script draws original commuter and
+high-speed wall panels, seats, handrails and straps, with no photo input. The two seating plans are representative.
+The doors and rows follow measurements from the Blender scripts for each car. The shader in `trainInterior.ts`
+projects the panels in each car's own frame and supplies the ceiling, floor, strip lights and partitions.
+
 | Train | Lines (model files) |
 |---|---|
 | JR東日本 209系 (`jr209`) | 房総色 2100番台 (`jr209.glb`), 南武線 2200番台 (`jr209-nambu.glb`) |

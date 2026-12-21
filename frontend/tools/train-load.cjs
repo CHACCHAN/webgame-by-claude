@@ -2,7 +2,8 @@
 //   node tools/train-load.cjs [dist [second-dist]]     one run, or ABBA in fresh contexts
 // RATE (Mbps, 0 for unshaped), LATENCY (ms), SERIES=e231,e5, OUT=report.json,
 // CHROME, PW_MODULE, W, H, QUERY=?webgl=1. Local static files only. No API proxy.
-// Uses production-size GLB transfers (gzip 5 on loopback), not production network measurements.
+// Counts production-size GLBs (gzip 5 on loopback) and the shared cabin texture.
+// Set HOLD_INTERIOR=1 to leave that request unanswered for the entire run.
 const { chromium } = require(process.env.PW_MODULE || 'playwright');
 const { readFileSync, readdirSync, writeFileSync } = require('node:fs');
 const { resolve } = require('node:path');
@@ -36,6 +37,7 @@ async function serve(dir) {
       configurePreviewServer(server) {
         server.middlewares.use((req, res, next) => {
           const name = req.url.split('?')[0];
+          if (process.env.HOLD_INTERIOR === '1' && name === '/textures/train-interior.webp') return;
           const data = bytes.get(name);
           if (data) {
             res.writeHead(200, { 'Content-Type': 'model/gltf-binary', 'Content-Encoding': 'gzip',
@@ -83,10 +85,11 @@ async function browse(families) {
       const car = g.garageCar;
       if (!(frames() > frame) || window.__game !== g || !car?.rig.train ||
           car.rig.hullSources.length !== 3 || car.color !== color || !car.root.visible) throw Error('Missing ' + key);
-      const requests = performance.getEntriesByType('resource').filter(r => r.name.includes('/models/trains/'))
+      const requests = performance.getEntriesByType('resource')
+        .filter(r => r.name.includes('/models/trains/') || r.name.endsWith('/textures/train-interior.webp'))
         .map(r => ({ file: new URL(r.name).pathname.split('/').pop(), bytes: r.transferSize,
           received: r.responseEnd - start, gzip: r.encodedBodySize < r.decodedBodySize }));
-      if (!requests.some(r => r.file === key + '.glb') || !requests.every(r => r.gzip)) throw Error('Check ' + key);
+      if (!requests.some(r => r.file === key + '.glb') || requests.some(r => r.file.endsWith('.glb') && !r.gzip)) throw Error('Check ' + key);
       if (key !== id && requests.some(r => r.file.includes('.common-'))) throw Error('Duplicate body for ' + key);
       rows.push({ id, key, ms, gap, http: Math.max(...requests.map(r => r.received)),
         buildStart: built - start, assembly: compiling - built, upload: submitted - compiling,

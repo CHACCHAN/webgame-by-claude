@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { discardVehicleScene, useVehicleTemplate, VehicleTemplates } from './vehicleCache';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import { abs, dot, materialColor, materialEmissive, normalGeometry, normalize, positionGeometry, smoothstep, uniform, varying, vec3, vec4 } from 'three/tsl';
-import type { Float, Vec3 } from './tslNoise';
+import type { Vec3 } from './tslNoise';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CarSpec } from '../vehicle/carSpecs';
 import { TrainPath } from './TrainPath';
@@ -11,6 +11,7 @@ import { createCarMaterials, type CarRig } from './CarModel';
 import type { HullSource } from './shadowHull';
 import { sharedVehicleTextures } from './bikeTextures';
 import { loadTrainFile } from './trainDelivery';
+import { hasSaloonGlass, loadSaloon, saloon, saloonEnds, saloonLight, saloonMap } from './trainInterior';
 import { boxInView } from './sceneryBounds';
 import { accelerateVehicleRaycast } from './vehicleRaycast';
 
@@ -46,6 +47,7 @@ export function loadTrainModel(key: string): Promise<void> {
   if (!p) {
     p = (async () => {
       try {
+        loadSaloon();
         const gltf = await loadTrainFile(key, (parser) => sharedVehicleTextures(parser, COMMON_MAPS));
         const cars = [0, 1, 2].map((k) => gltf.scene.getObjectByName(`car${k}`));
         if (cars.every(Boolean)) {
@@ -318,35 +320,40 @@ interface WindowGlow {
 /** what a mesh of a model car tells the shared window nodes (`userData.trainWindows`) */
 interface WindowPart {
   train: WindowGlow;
+  layout: THREE.Vector4;
+  ends: THREE.Vector4;
   /** the mesh's transform into the car's frame (meshopt quantization leaves a scale on every mesh), and its normal matrix */
   toCar: THREE.Matrix4;
   toCarN: THREE.Matrix3;
 }
-type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const partOf = (object: THREE.Object3D | null) => object?.userData.trainWindows as WindowPart | undefined;
 const NO_MATRIX4 = new THREE.Matrix4(), NO_MATRIX3 = new THREE.Matrix3(), NO_BAND = new THREE.Vector3();
 // ONE set of nodes for every train and every showing, the values read from the mesh drawn: a node per material
 // (a uniform per train, per mesh) gave every train a shader of its own at every showing, built again each time it
 // came into the garage (2.2–3.1 s for an E231 or an E5, 12-03; AGENTS.md: per-vehicle values in a TSL node)
-const uToCar: N = (uniform(new THREE.Matrix4()) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => partOf(object)?.toCar ?? NO_MATRIX4);
-const uToCarN: N = (uniform(new THREE.Matrix3()) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => partOf(object)?.toCarN ?? NO_MATRIX3);
-const uGlow: N = (uniform(0) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => partOf(object)?.train.glow ?? 0);
-const uBand: N = (uniform(new THREE.Vector3()) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => partOf(object)?.train.band ?? NO_BAND);
-let windowGlowNode: N = null;
+const uToCar = uniform(new THREE.Matrix4()).onObjectUpdate(({ object }) => partOf(object)?.toCar ?? NO_MATRIX4);
+const uToCarN = uniform(new THREE.Matrix3()).onObjectUpdate(({ object }) => partOf(object)?.toCarN ?? NO_MATRIX3);
+const uGlow = uniform(0).onObjectUpdate(({ object }) => partOf(object)?.train.glow ?? 0);
+const uBand = uniform(new THREE.Vector3()).onObjectUpdate(({ object }) => partOf(object)?.train.band ?? NO_BAND);
+let detailedGlass: Vec3 | undefined, plainGlass: Vec3 | undefined;
 /** the interior light's emissive (built once, on first use): texels that are dark, face sideways and lie in the window band */
-function windowEmissive(): N {
-  if (windowGlowNode) return windowGlowNode;
-  const carPos = varying((uToCar as N).mul(vec4(positionGeometry, 1)).xyz) as unknown as Vec3;
-  const carNrm = varying((uToCarN as N).mul(normalGeometry)) as unknown as Vec3;
-  const band = uBand as unknown as Vec3;
+function windowEmissive() {
+  const cached = saloonMap ? detailedGlass : plainGlass;
+  if (cached) return cached;
+  const carPos = varying(uToCar.mul(vec4(positionGeometry, 1)).xyz) as unknown as Vec3;
+  const carNrm = varying(uToCarN.mul(normalGeometry)) as unknown as Vec3;
+  const band = uBand;
   // the surface colour (map × colour)
   const lum = dot((materialColor as unknown as Vec3).rgb, vec3(0.2126, 0.7152, 0.0722));
   const win = smoothstep(band.z.mul(0.3), band.z, lum).oneMinus()
     .mul(smoothstep(0.6, 0.85, abs(normalize(carNrm).x)))
     .mul(smoothstep(band.x.sub(0.02), band.x.add(0.04), carPos.y))
     .mul(smoothstep(band.y.sub(0.04), band.y.add(0.02), carPos.y).oneMinus());
-  windowGlowNode = (materialEmissive as unknown as Vec3).add(vec3(1, 0.93, 0.8).mul(uGlow as Float).mul(win));
-  return windowGlowNode;
+  const light = saloonMap ? saloonLight(carPos, uToCar, saloonMap, uGlow) : vec3(0.65, 0.585, 0.49).mul(uGlow);
+  const lit = (materialEmissive as unknown as Vec3).add(light.mul(win));
+  if (saloonMap) detailedGlass = lit;
+  else plainGlass = lit;
+  return lit;
 }
 
 /**
@@ -460,6 +467,8 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
     car.matrixAutoUpdate = false;
     if (model) {
       // the model's car (shared geometry, own copies of the materials so ghosts can recolour them)
+      const layout = saloon(spec.id, k, t.width);
+      const ends = saloonEnds(spec.id, k, key);
       const piece = model[k].clone(true);
       hullSources.push({ template: model[k], clone: piece, moved: null });
       piece.position.set(0, 0, 0);
@@ -470,12 +479,13 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
         accelerateVehicleRaycast(m); // Mesh.clone does not copy raycast.
         if (m.constructor === THREE.Mesh && !m.geometry.morphAttributes.position) m.intersectsFrustum = boxInView;
         const own = m.material as THREE.Material;
+        const glazed = lamps && hasSaloonGlass(own.name);
         let copy = copies.get(own);
-        if (!copy) copies.set(own, (copy = lamps ? lightWindows(own) : own.clone()));
+        if (!copy) copies.set(own, (copy = glazed ? lightWindows(own) : own.clone()));
         m.material = copy;
-        if (lamps) {
+        if (glazed) {
           const toCar = m.matrixWorld.clone();
-          m.userData.trainWindows = { train: windows, toCar, toCarN: new THREE.Matrix3().getNormalMatrix(toCar) } satisfies WindowPart;
+          m.userData.trainWindows = { train: windows, layout, ends, toCar, toCarN: new THREE.Matrix3().getNormalMatrix(toCar) } satisfies WindowPart;
         }
         m.castShadow = true;
         m.receiveShadow = true;
