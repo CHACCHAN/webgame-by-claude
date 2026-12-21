@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { CAR_SPECS } from '../vehicle/carSpecs';
+import { RidePose } from '../vehicle/ride';
+import { registerCarTemplate } from './CarModel';
+import { CarVisual } from './CarVisual';
 import { mergeRigidParts } from './mergeParts';
 import { identifyOptics, reverseSockets, wireOptics } from './rearOptics';
 import { retroOf } from './retroreflect';
@@ -10,17 +14,22 @@ import { GhostPlayer, GhostRecorder, encodeGhost } from '../race/Ghost';
 
 const states = [
   ['hayate', 'R..P'], ['s15', 'R..P'], ['shiden', 'RFBP'], ['r34', 'RFBP'], ['supra', 'RFBP'],
-  ['raijin', '..BP'], ['su7', '.F.P'], ['cybertruck', 'RF..'], ['u9', '...P'],
+  ['raijin', '..BP'], ['su7', 'RF.P'], ['cybertruck', 'RF..'], ['u9', '...P'],
 ] as const;
+
+async function fitted(id: string) {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  loader.register(() => ({ name: 'EXT_texture_webp', loadTexture: async () => new THREE.Texture() }));
+  const path = new URL(`../../../public/models/cars/${id}.glb`, import.meta.url);
+  const { scene } = await loader.parseAsync(new Uint8Array(readFileSync(path)).buffer, '');
+  mergeRigidParts(scene);
+  identifyOptics(id, scene);
+  return scene;
+}
 
 describe('car atlas optics', () => {
   it.each(states)('%s reads the fitted rear lenses from the shipped GLB', async (id, expected) => {
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    loader.register(() => ({ name: 'EXT_texture_webp', loadTexture: async () => new THREE.Texture() }));
-    const path = new URL(`../../../public/models/cars/${id}.glb`, import.meta.url);
-    const { scene } = await loader.parseAsync(new Uint8Array(readFileSync(path)).buffer, '');
-    mergeRigidParts(scene);
-    identifyOptics(id, scene);
+    const scene = await fitted(id);
     const bulbs = reverseSockets(scene.clone(true));
     const hasReverse = expected[0] === 'R' || id === 'raijin';
     expect(bulbs.length > 0).toBe(hasReverse);
@@ -80,6 +89,55 @@ describe('car atlas optics', () => {
     expect([...switched]).toEqual(ownLens);
     expect(high).toBeLessThan(-1.5);
     expect(low).toBeGreaterThan(0.1);
+  });
+
+  it('keeps the two SU7 reversing strips clear of the flutes inside the red arcs', async () => {
+    const scene = await fitted('su7');
+    const lenses = reverseSockets(scene);
+    expect(lenses).toHaveLength(2);
+    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, 0, 1));
+    for (const [i, lens] of lenses.entries()) {
+      const side = i ? 1 : -1;
+      expect(lens.x).toBeCloseTo(side * 0.514, 3);
+      expect(lens.y).toBeCloseTo(0.852, 3);
+      expect(lens.z).toBeCloseTo(-2.447, 3);
+      // Check the frontmost surface on either side of the 152 x 8–9 mm
+      // strip. Both the upper facet and the shoulders must remain dark.
+      for (const dx of [-0.082, -0.07, 0, 0.07, 0.082]) {
+        for (const dy of [-0.007, -0.002, 0.002, 0.007]) {
+          ray.ray.origin.set(side * (0.514 + dx), 0.8522 - 0.009 * dx + dy, -4);
+          const hit = ray.intersectObject(scene)[0];
+          const optics = (hit.object as THREE.Mesh).geometry.getAttribute('optics');
+          const inside = Math.abs(dx) < 0.076 && Math.abs(dy) < 0.004;
+          expect(optics?.getX(hit.face!.a) ?? 0).toBe(inside ? 1 : 0);
+        }
+      }
+    }
+  });
+
+  it('switches the SU7 reverse sources with the replay pose independently of braking', async () => {
+    registerCarTemplate('su7', await fitted('su7'));
+    const car = new CarVisual(CAR_SPECS.su7, { headlights: false, shadows: false, rideHeight: 0.4 });
+    try {
+      const position = new THREE.Vector3(80, 3, -65);
+      const quaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.08, 0.4, 0));
+      const ride = new RidePose();
+      ride.pitch = 0.006;
+      ride.roll = -0.017;
+      car.setHeadlights(0, true);
+      for (const [braking, reversing] of [[false, true], [true, true], [true, false], [false, false]]) {
+        car.syncFromPose({ position, quaternion, ride, braking, reversing }, 1 / 60);
+        const ground: THREE.Vector3[] = [], wet: THREE.Vector3[] = [];
+        car.rearLamps((p, _back, kind) => { if (kind === 'reverse') ground.push(p.clone()); });
+        car.tailImages((p, _back, color) => { if (color.g > color.r * 0.5) wet.push(p.clone()); });
+        const expected = reversing ? reverseSockets(car.rig.root).map((p) => p.applyMatrix4(car.shell.matrixWorld)) : [];
+        expect(ground).toHaveLength(reversing ? 2 : 0);
+        expect(ground).toEqual(expected);
+        expect(wet).toEqual(expected);
+      }
+    } finally {
+      car.dispose();
+    }
   });
 
   it('keeps stop and reverse switch events in the immediate replay without changing format 1', async () => {

@@ -33,6 +33,8 @@ def materials(paint='#35b6cf'):
     m.add('lens_seal', '#171319', roughness=0.23, metallic=0.31)
     m.add('lens_ruby', '#8c1921', roughness=0.20, metallic=0.36)
     m.add('lens_smoke', '#381018', roughness=0.17, metallic=0.26)
+    m.add('lens_prism', '#4f5c67', roughness=0.17, metallic=0.47)
+    m.add('reverse', '#a1aeba', roughness=0.21, metallic=0.12)
     m.add('rim', '#17181b', metallic=0.85, roughness=0.36)             # the 21-inch wheels, gloss black (k13, k21)
     m.add('rim_edge', '#494b50', metallic=0.78, roughness=0.24)
     m.add('rimface', '#bfc2c7', metallic=1.0, roughness=0.22)          # the centre caps

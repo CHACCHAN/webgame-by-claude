@@ -108,6 +108,7 @@ owner puts the zips into `~/Downloads` (2026-11-02).
 灯火の分け方を確認した資料は以下。掲載写真は観察と寸法の見当を付けるためだけに使った。これらのサイトの画像は配布物に含めない。
 
 - SU7 の弧の位置灯と制動灯は [車灯研究院によるレンズの分解](https://www.eefocus.com/article/1751989.html)、U9 の中央の制動灯は [後面の紹介](https://auto.ifeng.com/c/8XMrq4d1tIV) を参照。
+- SU7 の後退灯は [新出行の駐車映像](https://m.xchuxing.com/video/8344) の1分25秒〜1分38秒でギアと白い点灯の同期を確認。[快科技のMax創始版](https://news.mydrivers.com/1/975/975295.htm) と [易車のMaxの灯具](https://photo.yiche.com/photo/show_10628_11635685/) から左右の内側の窓を割り出した。寸法と内部の断面は推定。Blenderで自作した形状のみ使用。
 - Cybertruck の点灯区間は [量産車の試乗記](https://www.evshift.com/273698/2024-tesla-cybertruck-review-this-is-just-plain-cool/) を参照。[発表前の試験車](https://www.thedrive.com/news/even-the-tesla-cybertrucks-brake-lights-dont-make-sense) には点灯パターンの違いがある。
 - 同車の後退灯は [メーカーの整備資料](https://service.tesla.com/docs/Cybertruck/ServiceManual/en-us/GUID-4D8BC614-1684-4E8E-9F0D-D6842026AA22.html) のレンズ形状と [採寸用の後面写真 p120](https://commons.wikimedia.org/wiki/File:No_gassy_-_November_2024_-_Sarah_Stierch.jpg) による。左右の透明部分をプレートとの比で推定した。仕切りの細部と発光量は描画上の近似。
 

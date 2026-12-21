@@ -726,6 +726,41 @@ def moulding(part, bvh, path, fr, section, finishes, closed=False, smooth=False,
                 part.face(rows[end], cap, smooth=False, out=rows[end][0] - rows[neighbour][0])
 
 
+# Rear frame before the final deformation. The centreline falls slightly
+# towards the boot seam. The fitted lens ends up at |x| = 514 mm, y = 852 mm.
+REVERSE_X, REVERSE_Y = 0.5172, 0.8543
+
+
+def reverse_height(x):
+    return REVERSE_Y - 0.0105 * (x - REVERSE_X)
+
+
+def reverse_lenses(part, mats, bvh):
+    """Inside each boot seam (k20, k21). Only the lower strip lights up.
+    Across, aperture half-height and upper facet edge in mm from the inner
+    tip towards the seam. The clear strip broadens slightly outwards.
+    Both ends return into the dark cover."""
+    rear = frame('rear')
+    profile = [(-91, 1, 3), (-88, 2, 4.5), (-76.5, 2.5, 7), (-73, 3.9, 8),
+               (-55, 4, 10), (-32, 4.1, 11), (-8, 4.2, 11), (16, 4.3, 10.5),
+               (40, 4.4, 9), (60, 4.5, 8), (73, 4.5, 7), (76.5, 2.8, 6.5),
+               (88, 2, 4), (91, 1, 3)]
+    for sign in (-1, 1):
+        prev = None
+        for dx, h, crown in profile:
+            x = REVERSE_X + dx * 0.001
+            y = reverse_height(x)
+            row = []
+            for dy, lift in ((-h - 2, 3), (-h, 7.5), (h, 7.5), (crown, 6.2), (crown + 2, 3)):
+                p, n = rear.hit(bvh, sign * x, y + dy * 0.001, strict=True)
+                row.append(p + n * (0.003 if abs(dx) == 91 else lift * 0.001))
+            if prev:
+                face = 'reverse' if -76.5 < dx <= 76.5 else 'lens_prism'
+                for j, key in enumerate(('lens_seal', face, 'lens_prism', 'lens_seal')):
+                    part.face([prev[j], row[j], row[j + 1], prev[j + 1]], mats[key], smooth=False, out=rear.d)
+            prev = row
+
+
 def taillamp(part, mats, bvh):
     """the full-width band with its looped ends: one patch across the tail and round its corners onto the flanks"""
     fr = Wrap()
@@ -746,9 +781,22 @@ def taillamp(part, mats, bvh):
             lo, hi = bottom(u) + 0.026, top(u) - 0.026
             if hi < lo + 0.012:
                 continue
-            path = [(sign * (u + 0.012 * t), K.lerp(lo, hi, t)) for t in (0, 0.5, 1)]
-            moulding(part, bvh, path, fr, [(-0.0045, 0.005), (0, 0.009), (0.0045, 0.005)],
-                     [mats['lens_ruby'], mats['lens_smoke']])
+            # Leave the 182 mm insert clear of the slanted ribs. Locate the
+            # midpoint in the rear frame, as u here is a bearing. Keep the
+            # original subdivisions and open ends on the other ribs.
+            centre, _ = fr.hit(bvh, u + 0.006, REVERSE_Y)
+            x = abs(centre.x)
+            clipped = abs(x - REVERSE_X) < 0.096
+            runs = [(lo, (lo + hi) / 2, hi)]
+            if clipped:
+                y = reverse_height(x)
+                runs = [(lo, y - 0.009), (y + 0.015, hi)]
+            for run in runs:
+                if run[-1] - run[0] < 0.004:
+                    continue
+                path = [(sign * (u + 0.012 * (v - lo) / (hi - lo)), v) for v in run]
+                moulding(part, bvh, path, fr, [(-0.0045, 0.005), (0, 0.009), (0.0045, 0.005)],
+                         [mats['lens_ruby'], mats['lens_smoke']], cap=mats['lens_seal'] if clipped else None)
     guide = [(u, bottom(abs(u)) + 0.021) for u in (-0.85 + i * 0.025 for i in range(69))]
     moulding(part, bvh, guide, fr, [(-0.003, 0.005), (0, 0.008), (0.003, 0.005)],
              [mats['lens_smoke'], mats['lens_seal']])
@@ -854,8 +902,13 @@ def build(body, mats, shell, bvh, count, bare=False):
     lp = K.Part('lamps')
     headlamps(lp, mats, bvh)
     taillamp(lp, mats, bvh)
-    count['lamps'] = lp.tris()
+    # The clear insert shares the trim draw. Collect its colours last, after
+    # the underbody, to retain the addresses of all the existing atlas cells.
+    windows = K.Part('window_reverse')
+    reverse_lenses(windows, mats, bvh)
+    count['lamps'] = lp.tris() + windows.tris()
     lp.build(body)
+    windows.build(body)
     bp = K.Part('trimwork')
     patches(bp, mats, bvh)
     lines(bp, mats, bvh)
