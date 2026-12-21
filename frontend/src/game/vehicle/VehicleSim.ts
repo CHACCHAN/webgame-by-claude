@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { clamp, damp, lerp, smoothstep } from '../util/math';
 import { type CarSpec, torqueAt } from './carSpecs';
 import { kindOf } from './kinds';
@@ -244,13 +244,38 @@ export class VehicleSim {
   }
   carried = false;
 
-  /** Place the car at rest at a position/heading (respawn, grid). */
+  /** A horizontal restart on a banked downhill can land hard on just
+   * one axle. Find the pitch across the wheelbase in this lane, not on
+   * the centre line. On the inside of a hairpin the same drop is steeper.
+   * The initial velocity must be tangent to the road too. */
+  resetOnTrack(s: number, lateral = 0, speed = 0) {
+    const track = this.physics.track;
+    const half = this.spec.wheelbase / 2;
+    const along = track.pointAt(s + half, lateral).sub(track.pointAt(s - half, lateral));
+    const across = track.pointAt(s, 1).sub(track.pointAt(s, -1));
+    const up = across.cross(along).normalize();
+    this.place(track.pointAt(s, lateral), track.headingAt(s), speed, up);
+  }
+
+  /** Reset in world space. Test pads and flight starts default to level. */
   reset(position: Vector3, heading: number, speed = 0) {
+    this.place(position, heading, speed);
+  }
+
+  private place(position: Vector3, heading: number, speed: number, road?: Vector3) {
     this.ride?.reset();
+    const up = road ?? UP;
     const q = _q.setFromAxisAngle(UP, heading);
-    this.body.setTranslation({ x: position.x, y: position.y + this.rideHeight + 0.08, z: position.z }, true);
+    const f = _f.set(Math.sin(heading), 0, Math.cos(heading));
+    if (up.x || up.z) {
+      // Retain the compass heading, with +X to the left of the driver.
+      f.y = -f.dot(up) / up.y;
+      f.normalize();
+      q.setFromRotationMatrix(new Matrix4().makeBasis(_lat.crossVectors(up, f), up, f));
+    }
+    this.body.setTranslation(_p.copy(position).addScaledVector(up, this.rideHeight + (road ? 0 : 0.08)), true);
     this.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
-    const f = _f.set(Math.sin(heading), 0, Math.cos(heading)).multiplyScalar(speed);
+    f.multiplyScalar(speed);
     this.body.setLinvel({ x: f.x, y: f.y, z: f.z }, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.gear = 1;
@@ -259,7 +284,11 @@ export class VehicleSim {
     this.traction = 0;
     this.spool = this.afterburner = this.thrust = 0;
     for (const w of this.wheels) {
-      w.compression = 0;
+      // A known surface lets the springs start at their static lengths.
+      // Otherwise the damper treats the full weight of a long vehicle as
+      // one tick's compression, even on a perfectly level runway.
+      w.length = road ? w.mount.y + this.rideHeight - w.radius : this.spec.suspension.rest;
+      w.compression = this.spec.suspension.rest - w.length;
       w.angularVelocity = speed / w.radius;
     }
     this.syncState();

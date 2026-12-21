@@ -82,7 +82,7 @@ while (t < 480 && cars.some((c) => c.finish < 0)) {
       if (c.sim.isFlipped) c.flips++;
       c.respawns++;
       const s = Math.max(c.ai.s - 5, 0);
-      c.sim.reset(track.pointAt(s), track.headingAt(s), 5);
+      c.sim.resetOnTrack(s, 0, 5);
       c.proj.index = -1;
     }
   }

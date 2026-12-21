@@ -182,7 +182,7 @@ async function main() {
           g.setPaused(false);
           g.autoDrive = true;
           const lat = Math.max(-2, Math.min(2, g.line.offsetAt(at)));
-          g.player.sim.reset(g.track.pointAt(at, lat), g.track.headingAt(at), v);
+          g.player.sim.resetOnTrack(at, lat, v);
           g.player.proj.index = -1;
           g.chase.reset();
           for (let k = 0; k < 30; k++) step(1 / 60);
@@ -211,7 +211,7 @@ async function main() {
           g.setPaused(false);
           const lat = Math.max(-2, Math.min(2, g.line.offsetAt(at)));
           // rolling at 60 km/h: the chase camera and the lamps sit as they do on the move
-          g.player.sim.reset(g.track.pointAt(at, lat), g.track.headingAt(at), 16.7);
+          g.player.sim.resetOnTrack(at, lat, 16.7);
           g.player.proj.index = -1;
           g.chase.reset();
           for (let k = 0; k < 45; k++) step(1 / 60);

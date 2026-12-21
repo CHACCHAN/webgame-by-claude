@@ -79,7 +79,7 @@ for (const [car, level] of pairs) {
         if (v.isFlipped) flips++;
         respawns++;
         const s = Math.max(ai.s - 5, 0);
-        v.reset(track.pointAt(s), track.headingAt(s), 5);
+        v.resetOnTrack(s, 0, 5);
       }
     }
     const done = splits.length === track.sectorSplits.length;

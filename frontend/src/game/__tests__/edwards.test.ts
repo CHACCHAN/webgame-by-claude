@@ -225,6 +225,29 @@ describe('Edwards AFB: the start grid', () => {
 });
 
 describe('a fighter on the ground', () => {
+  it('preloads the two axle lengths without a false impact on a level restart', () => {
+    const physics = new PhysicsWorld(track);
+    try {
+      const s = track.startS + 35;
+      const v = new VehicleSim(physics, CAR_SPECS.f15j, track.pointAt(s), track.headingAt(s));
+      physics.step();
+      v.resetOnTrack(s);
+      const [nose, , main] = v.wheels;
+      expect(nose.compression).toBeLessThan(main.compression);
+      let hit = 0;
+      for (let i = 0; i < 90; i++) {
+        v.preStep(PHYSICS_DT);
+        physics.step();
+        v.postStep(PHYSICS_DT);
+        hit = Math.max(hit, v.impact);
+      }
+      expect(hit).toBeLessThan(0.1);
+      expect(v.wheels.every(w => w.grounded)).toBe(true);
+    } finally {
+      physics.dispose();
+    }
+  });
+
   it('the legend drives the F-15J from the ramp to the lakebed line without leaving the pavement', () => {
     const physics = new PhysicsWorld(track);
     const s0 = track.startS - 10;

@@ -43,6 +43,37 @@ function drive(car: CarId, seconds: number, control: (t: number, v: VehicleSim, 
 }
 
 describe('VehicleSim', () => {
+  it('restarts tangent to the lane on the steep Oboro hairpin, at rest and rolling', () => {
+    const track = new Track(OBORO_DOWNHILL);
+    const physics = new PhysicsWorld(track);
+    try {
+      const v = new VehicleSim(physics, CAR_SPECS.r34, track.pointAt(60), track.headingAt(60));
+      physics.step();
+      for (const [s, lat, speed] of [[1097.4, 2, 16.7], [1097.4, -2, 0], [1097.4, 2, 0]]) {
+        v.resetOnTrack(s, lat, speed);
+        const across = track.pointAt(s, 1).sub(track.pointAt(s, -1)).normalize();
+        const reprojection = v.position.clone().addScaledVector(v.up, -v.rideHeight);
+        expect(reprojection.distanceTo(track.pointAt(s, lat))).toBeLessThan(0.0001);
+        expect(v.up.dot(across)).toBeCloseTo(0, 5);
+        expect(v.wheels.every(w => w.compression > 0)).toBe(true);
+        expect(v.forward.dot(v.velocity)).toBeCloseTo(speed, 4);
+        expect(v.forward.y).toBeLessThan(-0.04);
+        expect(v.prevQuaternion.angleTo(v.quaternion)).toBeLessThan(0.001);
+        let landing = 0;
+        for (let i = 0; i < 90; i++) {
+          v.preStep(PHYSICS_DT);
+          physics.step();
+          v.postStep(PHYSICS_DT);
+          landing = Math.max(landing, v.impact);
+        }
+        expect(landing).toBeLessThan(0.25);
+        expect(v.wheels.every(w => w.grounded)).toBe(true);
+      }
+    } finally {
+      physics.dispose();
+    }
+  });
+
   it.each(CAR_ORDER)('%s settles on its suspension and accelerates', (car) => {
     const { v } = drive(car, 8, (_t, _v, i) => (i.throttle = 1));
     expect(v.speed * 3.6).toBeGreaterThan(80);

@@ -30,7 +30,7 @@ module.exports = async function wetOptics(page, id, dest) {
     g.update = () => {};
     g.lens.grain.value = 0;
     g.setPaused(false);
-    r.sim.reset(g.track.pointAt(g.track.startS, -1), g.track.headingAt(g.track.startS), 0);
+    r.sim.resetOnTrack(g.track.startS, -1);
     r.proj.index = -1;
     g.chase.mode = 'chase';
     g.chase.reset();

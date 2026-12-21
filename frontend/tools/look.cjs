@@ -69,12 +69,12 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
         const g = window.__game, V = g.camera.position.constructor, t = g.track;
         if (station) {
           const [s, lateral = 0] = station;
-          g.player.sim.reset(t.pointAt(s, lateral), t.headingAt(s), 0);
+          g.player.sim.resetOnTrack(s, lateral);
           g.player.proj.index = -1;
           g.chase.reset();
           g.setPaused(false);
-          // A reset starts the chassis 8 cm in the air. Give both axles
-          // time to settle before a close-up, especially on a grade.
+          // Let the tyres settle on the local triangles and the visual
+          // suspension catch up before a close-up, especially on a grade.
           for (let i = 0; i < 45; i++) g.update(1 / 60);
           g.setPaused(true);
           g.update(1 / 60);

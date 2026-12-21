@@ -189,7 +189,7 @@ function record(carId: CarId, seconds: number): CarState[] {
     out.push({ p: sim.position.clone(), q: sim.quaternion.clone(), vel: sim.velocity.clone(), w: new Vector3(w.x, w.y, w.z), acc: acc.clone(), fwd: sim.forwardSpeed, steer: sim.wheels[0]?.steer ?? 0, s: ai.s, ep, hit: sim.impact > 0 });
     if (sim.isFlipped || ai.needsRespawn || sim.position.y < -50) {
       const s = Math.max(ai.s - 5, 0);
-      sim.reset(track.pointAt(s), track.headingAt(s), 5);
+      sim.resetOnTrack(s, 0, 5);
       ep = (ep + 1) & 3;
       acc.set(0, 0, 0);
       last.copy(sim.velocity);

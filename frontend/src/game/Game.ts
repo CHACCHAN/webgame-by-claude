@@ -2034,7 +2034,7 @@ export class Game {
     if (phase === 'countdown') this.updateCountdown(dt);
     if (phase === 'racing' || phase === 'finished') this.updateRace(dt);
     if (phase === 'attract' && this.attractCar && this.attractCar.proj.s > this.track.finishS + 40) {
-      this.attractCar.sim.reset(this.track.pointAt(this.track.startS - 10), this.track.headingAt(this.track.startS - 10), 0);
+      this.attractCar.sim.resetOnTrack(this.track.startS - 10);
       this.attractCar.proj.index = -1;
       motionCut();
     }
@@ -2226,7 +2226,7 @@ export class Game {
   private respawn(r: Racer) {
     const s = clamp(Math.min(r.lastSafe.s, r.proj.s) - 4, 5, this.track.length - 20);
     const lat = clamp(this.line.offsetAt(s), -2, 2);
-    r.sim.reset(this.track.pointAt(s, lat), this.track.headingAt(s), 0);
+    r.sim.resetOnTrack(s, lat);
     r.proj.index = -1;
     r.flippedTime = 0;
     // a respawned car may land inside another player's car: ghost them until clear
