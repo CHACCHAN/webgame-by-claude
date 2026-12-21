@@ -5,7 +5,8 @@ import { MOJAVE } from '../track/landforms';
 import { buildTerrain } from '../track/terrain';
 import { Track } from '../track/Track';
 import { LIFT_SLAB, pavementBed, taxiwayStrips } from './airbasePavement';
-import { buildAirbaseStructures, type AirbaseLight } from './airbaseStructures';
+import { buildAirbaseStructures } from './airbaseStructures';
+import { AMBER, WHITE, type AirbaseLight } from './airfieldLights';
 import { FIELD_LAMPS, layoutLamps } from './lampField';
 import { buildLampDepth } from './lampDepth';
 import { LAMP_ACROSS, LAMP_TILE } from './lightAtlas';
@@ -155,6 +156,31 @@ it('seats the Edwards signs, lamps and equipment on the drawn ground and joins t
   const runway = lights.filter((l) => l.size === 2.3 || l.size === 2.6);
   expect(blue.length).toBeGreaterThan(180);
   expect(runway).toHaveLength(152 + 2 * 11);
+  const papi = lights.filter(l => l.split !== undefined);
+  expect(papi).toHaveLength(4);
+  expect(papi.map(l => Math.round(Math.atan(l.split!) * 10800 / Math.PI))).toEqual([210, 190, 170, 150]);
+  // A descent slightly left of centre used to put the 14 board
+  // immediately in front of the innermost red light.
+  for (const b of [0, 74]) for (const angle of [1.5, 3, 4.65]) {
+    const eye = place(160, b, 134 * Math.tan(angle * Math.PI / 180));
+    for (const lamp of papi) {
+      const to = new THREE.Vector3().copy(lamp).sub(eye);
+      const ray = new THREE.Raycaster(eye, to.clone().normalize(), 0, to.length());
+      expect(ray.intersectObjects(blockers)).toHaveLength(0);
+    }
+  }
+  for (const lamp of [...runway, ...papi]) expect(lamp.axis).toEqual([-field.ax, -field.az]);
+  for (const lamp of runway) {
+    const [a] = field.of(lamp.x, lamp.z);
+    if (lamp.size === 2.6) {
+      const [inside, outside] = a < 0 ? [lamp.reverse!, lamp.color] : [lamp.color, lamp.reverse!];
+      expect(inside[0]).toBeGreaterThan(inside[1] * 5);
+      expect(outside[1]).toBeGreaterThan(outside[0] * 5);
+    } else {
+      expect(lamp.color).toEqual(a > EDWARDS_FIELD.runway.length - 609.6 ? AMBER : WHITE);
+      expect(lamp.reverse).toEqual(a < 609.6 - 1e-6 ? AMBER : WHITE);
+    }
+  }
   let low = 0;
   for (const l of [...blue, ...runway]) {
     const [a, b] = field.of(l.x, l.z);

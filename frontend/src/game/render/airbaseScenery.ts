@@ -1,7 +1,5 @@
 import * as THREE from 'three';
 import { fieldCovers, sunshade } from './airfieldSites';
-import { SpriteNodeMaterial } from 'three/webgpu';
-import { cameraProjectionMatrix, clamp as clampNode, exp, fract, instancedBufferAttribute, max, modelViewMatrix, select, step, texture, uniform, uv, vec4 } from 'three/tsl';
 import type { Track } from '../track/Track';
 import type { TerrainData } from '../track/terrain';
 import { EDWARDS_FIELD, EDWARDS_ROUTE, edwardsFrame, edwardsHeight } from '../track/courseDesign';
@@ -11,15 +9,14 @@ import { cullRoad } from './groundCull';
 import { tiles } from './autobahnScenery';
 import { desertMaterial, type LakeMarks } from './airbaseGround';
 import { addServicePavement, addSlab, addStrip, LIFT_SLAB, LIFT_STRIP, PAVE_APRON, PAVE_RUNWAY, PAVE_TAXI, pavementBed, pavementGeometry, pavementMaterial, runwayNumbers, taxiwayStrips } from './airbasePavement';
-import { buildAirbaseStructures, type AirbaseLight } from './airbaseStructures';
+import { buildAirbaseStructures } from './airbaseStructures';
+import { AMBER, WHITE, fieldLights, type AirbaseLight } from './airfieldLights';
 import { shadeScene, type ShadeCaster } from './farShade';
-import { makeGlowTexture } from './textures';
 import { contactShade, receiveVehicleShade } from './vehicleShade';
 import { beaconPulse, buildBeacons } from './beacons';
 import { parkedJets } from './JetModel';
 import { parkedFromModels, parkedModelReady } from './parkedJets';
 import { CAR_SPECS, type CarId } from '../vehicle/carSpecs';
-import type { Float, Vec3 } from './tslNoise';
 
 /*
  * EDWARDS AFB scenery (CourseInfo.style 'airbase'): an airfield in the high desert, all procedural.
@@ -39,10 +36,6 @@ import type { Float, Vec3 } from './tslNoise';
 /** magnetic north at Edwards, east of true north (about 12° in the 2010s) */
 const DECLINATION = 12;
 
-type Light = AirbaseLight;
-
-const WHITE = [2.1, 2.0, 1.75] as const, AMBER = [2.2, 1.25, 0.25] as const;
-
 export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality: SceneryQuality): SceneryResult {
   const group = new THREE.Group();
   group.name = 'scenery';
@@ -50,7 +43,7 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
   const fld = EDWARDS_FIELD, route = EDWARDS_ROUTE, f = edwardsFrame();
   const nightEmissive: THREE.MeshStandardMaterial[] = [];
   const lamps: Lamp[] = [];
-  const lights: Light[] = [];
+  const lights: AirbaseLight[] = [];
   const roofLamps: THREE.Vector3[] = [], mastLamps: THREE.Vector3[] = [];
   const casters: ShadeCaster[] = [];
   const ground = (x: number, z: number) => terrain.heightAt(x, z);
@@ -157,10 +150,11 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
 
   // ---------------------------------------------------------------- the airfield's lights
   // the approach lights before the threshold of 04R: a bar every 100 ft, the flash running in to the runway
+  const axis = [-f.ax, -f.az] as const;
   for (let a = -30.5; a > -915; a -= 30.48) {
     const h = 1.6 + Math.min(3.5, Math.abs(a) * 0.003);
-    for (let k = -2; k <= 2; k++) lights.push({ ...place(a, k * 1.6, h + 0.15), color: WHITE, size: 2.2, anim: 0 });
-    if (a < -300) lights.push({ ...place(a, 0, h + 0.4), color: WHITE, size: 6, anim: 10 + (915 + a) / 640 });
+    for (let k = -2; k <= 2; k++) lights.push({ ...place(a, k * 1.6, h + 0.15), color: WHITE, axis, size: 2.2, anim: 0 });
+    if (a < -300) lights.push({ ...place(a, 0, h + 0.4), color: WHITE, axis, size: 6, anim: 10 + (915 + a) / 640 });
   }
   // the lakebed has no lights of its own: lanterns stand along the runways' lines where the course follows them
   for (let i = iLake + 40; i < track.count - 30; i += 140) for (const s of [-1, 1]) {
@@ -224,50 +218,4 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
       mastBeacons.level.value = dark * beaconPulse(time);
     },
   };
-}
-
-/** The airfield's lights: one camera-facing quad each, a few pixels wide at any distance, steady or flashing. */
-function fieldLights(list: Light[]) {
-  const n = list.length;
-  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), size = new Float32Array(n), anim = new Float32Array(n);
-  list.forEach((l, i) => {
-    pos.set([l.x, l.y, l.z], i * 3);
-    col.set(l.color, i * 3);
-    size[i] = l.size;
-    anim[i] = l.anim;
-  });
-  const aPos = instancedBufferAttribute(new THREE.InstancedBufferAttribute(pos, 3), 'vec3') as unknown as Vec3;
-  const aCol = instancedBufferAttribute(new THREE.InstancedBufferAttribute(col, 3), 'vec3') as unknown as Vec3;
-  const aSize = instancedBufferAttribute(new THREE.InstancedBufferAttribute(size, 1), 'float') as unknown as Float;
-  const aAnim = instancedBufferAttribute(new THREE.InstancedBufferAttribute(anim, 1), 'float') as unknown as Float;
-  const uniforms = { uTime: uniform(0), uIntensity: uniform(1) };
-  const mat = new SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
-  const t = uniforms.uTime;
-  // The two guard lenses have opposite phase. The beacon turns once in
-  // 2.4 s and the approach's flash runs twice a second.
-  const guard = aAnim.greaterThanEqual(2).and(aAnim.lessThan(5));
-  const blink = step(0.5, fract(t.mul(0.8).add(aAnim)));
-  const beacon = step(fract(t.mul(0.42).add(aAnim)), 0.07);
-  const running = step(fract(t.mul(2).sub(aAnim)), 0.07);
-  const on = select(aAnim.greaterThanEqual(10), running, select(aAnim.greaterThanEqual(5), beacon, select(aAnim.greaterThanEqual(2), blink, 1)));
-  const dist = modelViewMatrix.mul(vec4(aPos, 1)).z.negate();
-  const projY = (cameraProjectionMatrix as unknown as Float[][])[1][1];
-  mat.positionNode = aPos;
-  // sized in pixels of a 1080-line screen, whatever the distance and the drawing resolution (as the towns' lights)
-  mat.sizeAttenuation = false;
-  const limit = aSize.mul(select(guard, 18, 4.5));
-  mat.scaleNode = clampNode(aSize.mul(260).div(max(dist, 1)), 2.1, limit).div(1080).mul(2).div(projY);
-  const fade = exp(dist.mul(-0.00012));
-  const glow = makeGlowTexture();
-  Object.assign(mat, { _fieldGlow: glow }); // TSL-only texture owned by this course
-  const falloff = texture(glow, uv());
-  // The unpremultiplied red channel is flat near the centre. Keep the
-  // broad profile at a distance, but fit the guard flash inside its bezel.
-  const profile = select(guard, falloff.a.mul(falloff.a), falloff.r);
-  mat.colorNode = aCol.mul(on).mul(profile).mul(uniforms.uIntensity).mul(fade.mul(0.8).add(0.2));
-  const object = new THREE.Sprite(mat as unknown as THREE.SpriteMaterial);
-  object.count = n;
-  object.frustumCulled = false;
-  object.name = 'airfield-lights';
-  return { object, uniforms };
 }

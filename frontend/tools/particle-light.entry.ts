@@ -14,12 +14,19 @@ const fixtures = [[-2, 7, 0], [4, 6, -1], [-9, 5, 2], [1, 8, 4]].map(([x, y, z],
   position: point.clone().add(new THREE.Vector3(x, y, z)),
   color: new THREE.Color(i % 2 ? '#aabbee' : '#ff9241'),
 }));
+const dimmed = fixtures.map(({ position, color }, i) => ({
+  position, color: color.clone().multiplyScalar([0, 0.375, 10 / 255, 0.9][i]),
+}));
 
 function reference(field: LampField, p: THREE.Vector3, rain: boolean, tails: number) {
   const layout = field.show(field.shown);
   const sum = new THREE.Color(0);
   const phase = (cosine: number) => rain ? rainPhase(cosine) : hgPhase(cosine, PARTICLE_LIGHT.puffForward);
-  field.shown.forEach(({ color }, i) => {
+  field.shown.forEach(({ color: emitted }, i) => {
+    // The two chromaticities are exact for these fixtures. Their peak
+    // powers, including the blue in #aabbee, travel in an eight-bit lane.
+    const peak = Math.max(emitted.r, emitted.g, emitted.b);
+    const color = emitted.clone().multiplyScalar(peak ? Math.round(peak * 255) / (peak * 255) : 0);
     const up = lampAt(layout, i).sub(p);
     const to = up.clone();
     to.y -= LAMP_LIGHT_DROP;
@@ -64,12 +71,13 @@ async function run(forceWebGL: boolean) {
     const light: THREE.Node<'vec3'> = rain ? rainLight(p, rainForward) : particleLight(p, puffForward);
     mat.colorNode = vec4(varying(light), 1);
     quad.material = mat;
-    for (const [count, height, on, spots = 0, tails = 0] of [[0, 0, 1], [1, 0, 1], [2, 0, 1], [3, 0, 1], [4, 0, 1],
+    for (const [count, height, on, spots = 0, tails = 0, dim = 0] of [[0, 0, 1], [1, 0, 1], [2, 0, 1], [3, 0, 1], [4, 0, 1],
+      [1, 0, 1, 0, 0, 1], [4, 0, 1, 0, 0, 1],
       [4, 0, 0], [1, 11, 1], [2, -10, 1], [0, 0, 0, VOLUME_SPOTS, 4], [1, 0, 1, 2, 1],
       [0, 0, 0, 0, 1], [0, 0, 0, 1], [0, 0, 0]]) {
       field.intensity = on * LAMP_CANDELA;
       field.beam = on * LAMP_BEAM;
-      field.show(fixtures.slice(0, count));
+      field.show((dim ? dimmed : fixtures).slice(0, count));
       p.value.copy(point);
       p.value.y += height;
       volume.spots.length = 0;
@@ -97,7 +105,7 @@ async function run(forceWebGL: boolean) {
       renderer.setRenderTarget(null);
       const px = await renderer.readRenderTargetPixelsAsync(target, 0, 0, 1, 1) as Float32Array;
       const error = Math.max(...expected.map((v, i) => Math.abs(v - px[i]) / Math.max(1, v)));
-      out.push({ rain, count, height, on, spots, tails, expected, actual: Array.from(px.slice(0, 3)), error });
+      out.push({ rain, count, height, on, spots, tails, dim, expected, actual: Array.from(px.slice(0, 3)), error });
     }
     mat.dispose();
   }

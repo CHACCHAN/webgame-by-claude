@@ -9,6 +9,7 @@ import { accessDock, airHandler, boardingStand, extinguisher, fighterShade, fuel
   observationCabin, ribbon, serviceWall, shopDoor, towerGallery, transom, type Fitting } from './airfieldFrames';
 import { flagCloth, flagFace, foldFlag, windBearing, windSleeve } from './airfieldWind';
 import { LIFT_SLAB } from './airbasePavement';
+import { AMBER, WHITE, papiSlope, type AirbaseLight } from './airfieldLights';
 import { addServiceVehicles } from './airfieldService';
 import { buildAirbaseScrub, scrubPlants } from './airbaseScrub';
 import { cullStructure } from './groundCull';
@@ -33,15 +34,6 @@ import { LED, SODIUM, type Lamp, type SceneryQuality } from './TrackScenery';
  * wires, the segmented circles (fields without a tower), parked trucks' flashing lights; before that the blast
  * deflectors, hush house, radomes, relay tower, the shuttle gantry, the lakebed's cones and the finish's timing towers.
  */
-
-export interface AirbaseLight {
-  x: number;
-  y: number;
-  z: number;
-  color: readonly [number, number, number];
-  size: number;
-  anim: number;
-}
 
 export interface StructureEnv {
   track: Track;
@@ -69,8 +61,6 @@ export interface StructureResult {
   update: (time: number, eye?: THREE.Vector3) => void;
 }
 
-const WHITE = [2.1, 2.0, 1.75] as const;
-const AMBER = [2.2, 1.25, 0.25] as const;
 const RED = [2.4, 0.22, 0.14] as const;
 const BLUE = [0.22, 0.42, 2.4] as const;
 const GREEN = [0.25, 2.1, 0.55] as const;
@@ -719,12 +709,23 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   addLatticeMast(rsuA - 18, rsuB + 8, 11.5, LED, 2669);
 
   // 5b. 4-unit PAPI beside 04R's aiming point, on the left: the inner unit 15 m from the edge, 9 m apart. Seen from
-  // a vehicle on the runway (far below the glide path) all four show red.
+  // below the glide path all four show red. The inner one changes last.
+  const axis = [-f.ax, -f.az] as const;
+  // Keep the full row on the approach side of sign 14 at 304.8 m. Its
+  // 2.25 m face intercepted the first projector on a three-degree descent.
+  const papi = 295;
   for (let k = 0; k < 4; k++) {
     const pb = HALF + 15 + k * 9;
-    put(metal, new THREE.BoxGeometry(1.4, 0.55, 0.9), '#d49a16', 325, pb, 0.65);
-    put(metal, post(0.18, 0.4), '#7a8088', 325, pb);
-    lights.push({ ...place(324.4, pb, 0.72), color: RED, size: 3.1, anim: 0 });
+    put(metal, new THREE.BoxGeometry(1.4, 0.55, 0.9), '#d49a16', papi, pb, 0.65);
+    for (const s of [-1, 1]) put(metal, post(0.13, 0.4), '#7a8088', papi, pb + 0.51 * s);
+    put(metal, new THREE.BoxGeometry(1.32, 0.38, 0.11), '#2d3033', papi - 0.5, pb, 0.7);
+    if (detail) {
+      put(metal, new THREE.BoxGeometry(1.44, 0.038, 1.12), '#dcddd7', papi - 0.078, pb, 0.938);
+      for (const db of [-0.4, 0, 0.4]) {
+        put(metal, new THREE.CylinderGeometry(0.115, 0.12, 0.03, 10).rotateX(Math.PI / 2), '#655f54', papi - 0.56, pb + db, 0.72);
+      }
+    }
+    lights.push({ ...place(papi - 0.62, pb, 0.72), color: RED, axis, split: papiSlope(k), size: 3.1, anim: 0 });
   }
 
   // Seat each warning lens on the roof or pole. Keep the glow above the
@@ -795,11 +796,12 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     const wp = track.pointAt(iHold, s * (edge + 3.7));
     wp.y = ground(wp.x, wp.z);
     const approach = track.pointAt(iHold - 50);
-    const aim = new THREE.Matrix4().makeRotationY(Math.atan2(wp.x - approach.x, wp.z - approach.z)).setPosition(wp);
+    const bearing = Math.atan2(wp.x - approach.x, wp.z - approach.z);
+    const aim = new THREE.Matrix4().makeRotationY(bearing).setPosition(wp);
     const seats = guardSignal((_, g, color) => metal.push(colored(g.applyMatrix4(aim), color)));
     seats.forEach((seat, i) => {
       const { x, y, z } = seat.applyMatrix4(aim);
-      lights.push({ x, y, z, color: [8, 3.45, 0.22], size: 3.6, anim: 2 + i * 0.5 });
+      lights.push({ x, y, z, color: [8, 3.45, 0.22], axis: [-Math.sin(bearing), -Math.cos(bearing)], size: 3.6, anim: 2 + i * 0.5 });
     });
   }
   // Taxiway directional signs (`A`, `← A 04R →`) along taxiway bends
@@ -826,13 +828,13 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     }
     return false;
   };
-  const runwayLamp = (a: number, b: number, color: AirbaseLight['color'], size: number) => {
+  const runwayLamp = (a: number, b: number, color: AirbaseLight['color'], reverse: AirbaseLight['color'], size: number) => {
     const p = place(a, b);
     const inset = a > L || crossesTaxiway(p);
     // addStrip flattens the junction onto the surveyed concrete plane.
     if (inset) p.y = edwardsHeight(a);
     metal.push(colored(inset ? insetLight : runwayLight, inset ? '#686866' : '#d9a416').translate(p.x, p.y, p.z));
-    lights.push({ x: p.x, y: p.y + (inset ? 0.025 : 0.45), z: p.z, color, size, anim: 0 });
+    lights.push({ x: p.x, y: p.y + (inset ? 0.025 : 0.45), z: p.z, color, axis, reverse, size, anim: 0 });
   };
   const taxiLamp = (p: THREE.Vector3) => {
     metal.push(colored(taxiLight, '#2a4a82').translate(p.x, p.y, p.z));
@@ -840,11 +842,12 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   };
   // Runway edge every 200 ft, amber over the last 2,000 ft.
   for (let a = 0; a <= L; a += 60.96) {
-    for (const side of [-1, 1]) runwayLamp(a, side * (HALF + 1.5), a > L - 610 ? AMBER : WHITE, 2.3);
+    for (const side of [-1, 1]) runwayLamp(a, side * (HALF + 1.5), a > L - 609.6 ? AMBER : WHITE, a < 609.6 ? AMBER : WHITE, 2.3);
   }
+  // Both ends show red to a departing aircraft and green on approach (FAA AIM 2-1-4).
   for (let k = -5; k <= 5; k++) {
-    runwayLamp(L + 3, k * 8.2, RED, 2.6);
-    runwayLamp(-3, k * 8.2, GREEN, 2.6);
+    runwayLamp(L + 3, k * 8.2, RED, GREEN, 2.6);
+    runwayLamp(-3, k * 8.2, GREEN, RED, 2.6);
   }
   // The asphalt overlaps the concrete for a clean seam. The lights stop
   // at the junction, and the apron rim has a gap for the taxiway exit.
