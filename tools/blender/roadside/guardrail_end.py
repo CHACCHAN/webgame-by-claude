@@ -1,6 +1,6 @@
 """
-The guardrail's end (袖ビーム): the beam turns away from the road over the last metre and ends in a rolled nose, on a
-post of its own. Module: z 0 (where the last span ends) .. 0.8; the game mirrors it for the other end of a run.
+Guardrail terminal (袖ビーム). The corrugations flatten into a rolled end returning behind the last post.
+Module z = 0..0.8. The other end of a run uses this same module backwards.
 
     blender -t 4 --background --factory-startup --python guardrail_end.py -- --out <dir> [--render <dir>]
 """
@@ -17,26 +17,34 @@ from roadside_kit import K  # noqa: E402
 
 def build(out):
     mt = R.mats()
-    g = mt['galvanised']
     m = K.M('guardrail_end')
-    # the beam's line: straight for 0.35 m, then a quarter turn of 0.42 m radius away from the traffic
-    path = [(-0.06, R.BEAM_Y, 0.0), (-0.06, R.BEAM_Y, 0.35)]
-    rad = 0.42
-    for k in range(1, 7):
-        a = math.radians(15 * k)
-        path.append((-0.06 + rad * (1 - math.cos(a)), R.BEAM_Y, 0.35 + rad * math.sin(a)))
-    m.sweep(g, path, R.beam_section())
-    # the rolled nose: a short tube closing the end of the beam
-    ex, ez = path[-1][0], path[-1][2]
-    m.cyl(g, (ex + 0.03, R.BEAM_Y - 0.175, ez - 0.01), (ex + 0.03, R.BEAM_Y + 0.175, ez - 0.01), 0.032, seg=8)
-    m.lathe(g, [(0.057, -0.25), (0.057, 0.74), (0.05, 0.765), (0.0, 0.775)], seg=10, cx=0.057, cz=0.3)
-    m.box(g, -0.066, 0.0, 0.5, 0.7, 0.255, 0.345)
-    R.bolt(m, g, -0.06 - 0.012, R.BEAM_Y, 0.3, r=0.016, h=0.012)
-    return [m.build(sharp=40)]
+    # Carry the crest radius into the roll. The outer runout of each wave fades before the tight return, so
+    # the inside never folds through the outside. Explicit tangents keep the incoming seam square to the span.
+    rows = [[(R.BEAM_X + x, R.BEAM_Y + y, z) for x, y in R.W_BEAM] for z in (0, 0.32)]
+    cx, cz = R.BEAM_X, 0.32
+    prev = 0
+    for angle, radius, depth in [(15, 0.42, 1), (30, 0.42, 0.92), (45, 0.42, 0.72), (60, 0.42, 0.48),
+                                 (75, 0.42, 0.25), (90, 0.42, 0.1), (115, 0.054, 0), (140, 0.054, 0),
+                                 (165, 0.054, 0), (190, 0.054, 0)]:
+        a = math.radians(angle)
+        cx += radius * (math.cos(prev) - math.cos(a))
+        cz += radius * (math.sin(a) - math.sin(prev))
+        row = []
+        for x, y in R.W_BEAM:
+            d = x * depth + (1 - depth) * (-0.012 + max(0, x))
+            h = y * (0.85 + 0.15 * depth)
+            row.append((cx + d * math.cos(a), R.BEAM_Y + h, cz - d * math.sin(a)))
+        rows.append(row)
+        prev = a
+    R.sheet(m, mt['galvanised'], rows)
+    R.support(m, mt, 0.27)
+    for y in (-0.097, 0.097):
+        R.bolt(m, mt['bare'], R.BEAM_X - 0.05, R.BEAM_Y + y, 0.082)
+    return [m.build(sharp=42)]
 
 
 SPEC = K.Spec('guardrail_end.glb', build, [
-    dict(name='main', eye=(-2.4, 1.3, -1.2), target=(0.1, 0.5, 0.5), lens=40),
+    dict(name='main', eye=(-1.8, 1.21, 1.95), target=(0.064, 0.54, 0.42), lens=60),
 ])
 
 if __name__ == '__main__':

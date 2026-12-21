@@ -1332,9 +1332,23 @@ def tube(mesh, mat, pts, r, seg=10, cap=True):
         mesh.face(rings[-1], mat, smooth=False, out=tuple(pts[-1] - pts[-2]))
 
 
-def ellipsoid(mesh, mat, centre, radii, seg=16, rings=10):
+def unit_sphere(seg, rings):
     bm = bmesh.new()
     bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=rings, radius=1.0)
+    # The sphere operator can return identical geometry with shuffled faces.
+    # Stabilise just these small parts before merging. Reordering the entire
+    # trim atlas instead costs both meshopt locality and traffic mesh detail.
+    rank = {v: i for i, v in enumerate(sorted(bm.verts, key=lambda v: tuple(v.co)))}
+    bm.verts.sort(key=rank.__getitem__)
+    bm.verts.index_update()
+    faces = sorted(bm.faces, key=lambda f: sorted(v.index for v in f.verts))
+    bm.faces.sort(key={f: i for i, f in enumerate(faces)}.__getitem__)
+    bm.faces.index_update()
+    return bm
+
+
+def ellipsoid(mesh, mat, centre, radii, seg=16, rings=10):
+    bm = unit_sphere(seg, rings)
     bmesh.ops.transform(bm, matrix=Matrix.Translation(K.B(*centre)) @ Matrix.Diagonal((radii[0], radii[2], radii[1], 1.0)), verts=bm.verts)
     mesh.merge(bm, mat, smooth=True)
     bm.free()
@@ -1384,7 +1398,8 @@ def _coilover(mesh, p_bot, p_top, r_body=0.022, r_spring=0.040, coils=5, body_ma
         ang = 2.0 * math.pi * coils * f
         c = a + axis * (0.30 + 0.54 * f)
         pts.append(tuple(c + (u * math.cos(ang) + v * math.sin(ang)) * r_spring))
-    tube(mesh, spring_mat, pts, 0.006, seg=6, cap=False)
+    # A 12 mm wire behind the rim. Keep the helix and its seating.
+    tube(mesh, spring_mat, pts, 0.006, seg=4, cap=False)
 
 
 def _exhaust_flange(mesh, centre, r=0.044, thick=0.012):

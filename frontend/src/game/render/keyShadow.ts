@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
-import { abs, clamp, float, floor, ivec2, max, mix, positionWorld, renderGroup, shadow, smoothstep, textureLoad, uniform, vec2, vec3 } from 'three/tsl';
+import { abs, clamp, float, floor, ivec2, max, mix, positionWorld, renderGroup, shadow, smoothstep, texture, textureLoad, uniform, vec2, vec3 } from 'three/tsl';
+import type { Vec3, Float } from './tslNoise';
 import type { FarShade } from './farShade';
 import { SHADE_SIZE } from './lightAtlas';
 
@@ -58,4 +59,33 @@ export function keyShadowNode(light: THREE.DirectionalLight, shade: FarShade, ma
   const read: N = (uniform(1) as N).setGroup(renderGroup).onRenderUpdate(() => keyShadow.map);
   const inMap: N = smoothstep(float(1), float(1 - EDGE), off).mul(read);
   return mix(baked.y, (shadow(light) as N).mul(baked.x), inMap);
+}
+
+/** A world-space bias tied to a texel. At 4096 the previous constant depth offset displaced an
+ * occluder 24 cm along the light ray before the 4 cm normal offset. A low sun lifts shadows off the
+ * tyres and barrier feet with that much normal bias. Keep the projected footprint below one texel. */
+export function keyBias(size: number, half: number, depth: number) {
+  const texel = 2 * half / size;
+  return { bias: -0.7 * texel / depth, normalBias: texel * 0.42 };
+}
+
+/** Stable tent PCF for the orthographic sun and moon. Each axis of the 1:2:1 kernel at the receiver's
+ * fractional texel f spans four texels of weights 1−f, 2−f, 1+f, f. Merge each pair into one
+ * hardware comparison with bilinear filtering. Four comparisons cover the footprint; the penumbra
+ * stays attached to the shadowing edge as the camera pans past it. At grazing incidence it naturally
+ * stretches across the ground. No per-pixel rotation of taps on thin rails and branches. */
+export function tentFilter(size: number) {
+  return ({ depthTexture, shadowCoord }: { depthTexture: THREE.DepthTexture; shadowCoord: Vec3 }) => {
+    const at = shadowCoord.xy.mul(size).sub(0.5).toVar();
+    const base = floor(at).toVar();
+    const f = at.sub(base).toVar();
+    const low = f.mul(-2).add(3).toVar(), high = f.mul(2).add(1).toVar();
+    const a = base.add(0.5).add(f.sub(1).div(low)).div(size).toVar();
+    const b = base.add(1.5).add(f.div(high)).div(size).toVar();
+    const sample = (x: Float, y: Float) => texture(depthTexture, vec2(x, y)).compare(shadowCoord.z);
+    return sample(a.x, a.y).mul(low.x).mul(low.y)
+      .add(sample(b.x, a.y).mul(high.x).mul(low.y))
+      .add(sample(a.x, b.y).mul(low.x).mul(high.y))
+      .add(sample(b.x, b.y).mul(high.x).mul(high.y)).mul(1 / 16);
+  };
 }

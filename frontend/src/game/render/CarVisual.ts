@@ -5,6 +5,9 @@ import type { CarSpec } from '../vehicle/carSpecs';
 import { trainCars, trainNoseZ } from '../vehicle/trains';
 import { kindOf, lampColorOf, traitsOf } from '../vehicle/kinds';
 import type { VehicleSim } from '../vehicle/VehicleSim';
+import { RidePose } from '../vehicle/ride';
+import { reverseSockets, TAIL_LEVEL, wireOptics } from './rearOptics';
+import { insideGlass } from './carSurface';
 import { buildCar, paintFinish, paintParts, type CarRig } from './CarModel';
 import { clamp, damp } from '../util/math';
 import { beamCones, type VolumeSpot } from './volumetricLights';
@@ -12,11 +15,16 @@ import { HEADLIGHT, type BeamLamps } from './LightRig';
 import { BEAM } from './beamPattern';
 import { measureBox, measureCar, type ShadeBody, type ShadeBox } from './vehicleShade';
 import { ROACH_BODY } from './RoachModel';
+import { motionBox, type MotionBody, type MotionBox } from './motionBlur';
 import { addShadowHulls, namedModel, throwsShadow } from './shadowHull';
 import { DRAW_ORDER } from './drawOrder';
+import { releaseVehicleTemplate } from './vehicleCache';
 
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _aim = new THREE.Vector3(), _up = new THREE.Vector3();
 const AXIS_Y = new THREE.Vector3(0, 1, 0), AXIS_X = new THREE.Vector3(1, 0, 0);
+// Count the meshes as built, including shared shadow hulls and ghosts. Disposing a compile copy must not
+// destroy a buffer that another visual is still drawing or compiling.
+const geometryUsers = new WeakMap<THREE.BufferGeometry, number>();
 /** a vehicle with one headlamp (the motorcycles) against a pair's level (`HEADLIGHT.intensity`) */
 const SINGLE_LAMP = 0.55;
 /**
@@ -81,8 +89,8 @@ function beamColourNode(): N {
 export interface CarPose {
   position: THREE.Vector3;
   quaternion: THREE.Quaternion;
-  /** body-local suspension length per wheel (FL, FR, RL, RR) */
-  wheelLengths?: number[];
+  /** Measured body and wheel pose in an immediate replay. */
+  ride?: RidePose;
   wheelRotations?: number[];
   steer?: number;
   braking?: boolean;
@@ -97,7 +105,7 @@ export interface CarPose {
  * Renderable car: procedural model + headlight spotlights + beam cones.
  * The visual pose is interpolated between physics steps.
  */
-export class CarVisual implements ShadeBody {
+export class CarVisual implements ShadeBody, MotionBody {
   readonly rig: CarRig;
   readonly root: THREE.Group;
   readonly spec: CarSpec;
@@ -126,8 +134,10 @@ export class CarVisual implements ShadeBody {
   /** how far behind its origin the vehicle ends (m): a train's origin is its leading bogie, three cars ahead of its tail */
   readonly tail: number;
   private beams: THREE.Mesh[] = [];
-  private bodyPitch = 0;
-  private bodyRoll = 0;
+  private readonly ride = new RidePose();
+  private readonly hubs: number[];
+  /** Origin at the road, below the simulation centre. On a car the shell carries all lamp anchors. */
+  readonly shell: THREE.Object3D;
   private ghostMaterials: THREE.Material[] = [];
   readonly rideHeight: number;
   /** retractable headlamp pods (hinges), their lens material and opening state 0..1 */
@@ -140,8 +150,11 @@ export class CarVisual implements ShadeBody {
   private podTarget = 0;
   private lightLevel = 0;
   /** tail lamp glow when not braking (position lamps at night) */
-  private tailBase = 0.9;
+  private tailBase = TAIL_LEVEL.day;
   private braking = false;
+  /** Reverse, centre stop lamp, rear plate. Read through one per-object uniform. */
+  private readonly rearLights = new THREE.Vector3();
+  private readonly reverseLamps: THREE.Vector3[];
   /** the live sim this visual follows (a bike's wheelie / stoppie), if any */
   private live: VehicleSim | null = null;
   private engines: { spool: number; afterburner: number } | null = null;
@@ -152,12 +165,89 @@ export class CarVisual implements ShadeBody {
    */
   get shade(): readonly ShadeBox[] {
     if (this.shadeBoxes) return this.shadeBoxes;
-    const boxes = shadeBoxes(this.root, this.rig, this.spec, this.rideHeight);
+    const boxes = shadeBoxes(this.root, this.rig, this.spec, this.rideHeight, this.hubs);
     // (nothing to measure yet: asked again next time)
     if (boxes.length) this.shadeBoxes = boxes;
     return boxes;
   }
   private shadeBoxes: ShadeBox[] | null = null;
+  mirrorAppearance(colour: THREE.Vector4, bulbs: THREE.Vector4[], first: number) {
+    const { materials, anchors } = this.rig;
+    const paint = materials.paint.color;
+    const lit = kindOf(this.spec) === 'car' && (this.braking || this.lightLevel >= LIGHTS_ON);
+    colour.set(paint.r, paint.g, paint.b, lit ? 1 : 0);
+    if (!lit) return;
+    this.shell.updateWorldMatrix(true, false);
+    const pair = (lamps: THREE.Vector3[], level: number, k: number) => {
+      for (let j = 0; j < 2; j++) {
+        const slot = bulbs[first + k + j];
+        if (!lamps[j]) slot.w = 0;
+        else {
+          _p.copy(lamps[j]).applyMatrix4(this.shell.matrixWorld);
+          slot.set(_p.x, _p.y, _p.z, level);
+        }
+      }
+    };
+    pair(anchors.taillights, this.braking ? 5 : 1.2, 0);
+    pair(anchors.headlights, this.lightLevel >= LIGHTS_ON ? 4 : 0, 2);
+  }
+
+  /**
+   * What the title's and the replay's motion blur takes for the vehicle (`render/motionBlur.ts`): a box round all of
+   * it (its wheels, mirrors and gun too: whatever is outside streaks with the world), a train's per car, a
+   * motorcycle's in the frame that leans; measured the first time the blur lists it.
+   */
+  get motion(): readonly MotionBox[] {
+    const boxes = this.motionBoxes ?? this.measureMotion();
+    const box = boxes[0];
+    if (box?.wheels?.length) {
+      // A spinning tyre's transformed bounding box reaches below the road by a different
+      // amount at each angle. Use the actual suspension contacts instead. Allow half the
+      // difference again for the overhangs, and 55 mm for the road's curvature between them.
+      let high = 0, low = 0;
+      for (let i = 0; i < this.rig.wheels.length; i++) {
+        const stroke = this.rig.wheels[i].pivot.position.y - this.hubs[i];
+        high = Math.max(high, stroke);
+        low = Math.min(low, stroke);
+      }
+      const top = box.center.y + box.half.y;
+      const floor = -this.rideHeight + Math.min(0.22, 0.055 + high + 0.5 * (high - low));
+      box.center.y = (top + floor) * 0.5;
+      box.half.y = (top - floor) * 0.5;
+    }
+    return boxes;
+  }
+
+  private measureMotion() {
+    const boxes: MotionBox[] = [];
+    const add = (b: ShadeBox | null) => void (b && boxes.push(motionBox(b.node, b.center, b.half)));
+    if (this.rig.train) for (const car of this.rig.train.cars) add(measureBox(car, car));
+    else if (this.rig.bike && this.rig.lampParent) add(measureBox(this.rig.lampParent));
+    else add(measureBox(this.root));
+    if (boxes[0] && this.rig.fromModel && kindOf(this.spec) === 'car') {
+      const tyres = this.shade[0]?.tyres;
+      if (tyres) boxes[0].wheels = tyres.flatMap((tyre, i) => {
+        const { pivot, spin } = this.rig.wheels[i];
+        const brake = measureBox(pivot, pivot, { skip: o => o === spin });
+        const rim = measureBox(spin, spin, { skip: o => (o as THREE.Mesh).isMesh && !o.name.endsWith('_rim') });
+        if (!brake || !rim) return [];
+        // The S15's rear liner shows below its brake through the spokes. Its front arch lip
+        // crosses the tyre at full lock. The SU7's rear well comes up to the disc from behind.
+        if (this.spec.id === 's15' && i >= 2) {
+          brake.center.y -= 0.1;
+          brake.half.y += 0.1;
+          brake.half.x += 0.04;
+          brake.half.z += 0.03;
+        }
+        const back = this.spec.id === 'su7' && i >= 2 ? 0 : -0.38 * tyre.halfWidth;
+        const halfWidth = this.spec.id === 's15' && i < 2 ? 0.88 * tyre.halfWidth : tyre.halfWidth;
+        return [{ pivot, spin, brake, back, halfWidth, radius: rim.half.y }];
+      });
+    }
+    if (boxes.length) this.motionBoxes = boxes;
+    return boxes;
+  }
+  private motionBoxes: MotionBox[] | null = null;
   /** the slots of the shade's list this vehicle has this frame (`shadeBodies`; −1: none) */
   shadeSlot = -1;
   shadeSlots = 0;
@@ -168,15 +258,28 @@ export class CarVisual implements ShadeBody {
     this.rideHeight = opts.rideHeight;
     this.lampKink = traitsOf(spec).kink;
     this.rig = buildCar(spec, { bodyColor: opts.bodyColor });
+    this.reverseLamps = opts.ghost ? [] : reverseSockets(this.rig.root);
     this.root = new THREE.Group();
     this.root.add(this.rig.root);
     this.rig.root.position.y = -opts.rideHeight;
+    this.shell = kindOf(spec) === 'car' ? this.rig.body : this.rig.root;
+    this.hubs = this.rig.wheels.map(w => w.pivot.position.y);
     this.tail = spec.train ? trainCars(spec.train).reduce((sum, c) => sum + c.length, 0) - trainNoseZ(spec.train) : 2;
 
     const meshes: THREE.Mesh[] = [];
     this.rig.root.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
     });
+    if (!opts.ghost && this.rig.fromModel && kindOf(spec) === 'car') {
+      for (const m of meshes) {
+        insideGlass(m, this.rig.materials.glass);
+        const source = m.material;
+        const optic = wireOptics(m, spec.id, this.rearLights);
+        if (optic && source === this.rig.materials.taillight) {
+          this.rig.materials.taillight = optic as unknown as THREE.MeshStandardMaterial;
+        }
+      }
+    }
     // on our car models (their materials carry the contract's names) only the shell, the glass and the wheels throw
     // shadows: every caster is a draw call in every shadow map, and the lamps, the cabin and the brakes sit inside
     // (a fighter's model is one atlas, `airframe`, a tank's `armor` with its tracks: their lamps and the afterburner's
@@ -197,7 +300,7 @@ export class CarVisual implements ShadeBody {
 
     if (opts.headlights && !opts.ghost) {
       // a train's lamps sit on its leading car, which follows the path and not the simulated bogie's yaw
-      const lamps = (this.lampParent = this.rig.lampParent ?? this.rig.root);
+      const lamps = (this.lampParent = this.rig.lampParent ?? this.shell);
       // the beams come out of the raised pods on pop-up cars
       const sources = this.pods.length ? this.pods.map((h) => new THREE.Vector3(h.position.x, h.position.y + POD.h * 0.55, h.position.z + POD.d)) : this.rig.anchors.headlights;
       // The light comes from where the lamps are (owner 11-12: every vehicle's light started in the wrong place:
@@ -254,14 +357,18 @@ export class CarVisual implements ShadeBody {
       }
     }
 
-    if (opts.ghost) return;
+    // Measure motorcycle tyres before spin inflates their transformed bounds.
+    if (this.rig.bike && !opts.ghost) void this.shade;
+
     // the shadows of the model's parts thrown by merged hulls, now that everything above has measured the parts
     // (`shadowHull.ts`: the same triangles, a draw call per moving part and side in each map)
-    if (opts.shadows) for (const source of this.rig.hullSources ?? []) addShadowHulls(source);
+    if (!opts.ghost && opts.shadows) for (const source of this.rig.hullSources ?? []) addShadowHulls(source);
     // the vehicle is drawn before the road and the land it stands in front of (`drawOrder.ts`); not what is seen through
     this.root.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh && m.renderOrder === 0 && !([] as THREE.Material[]).concat(m.material).some((x) => x.transparent)) m.renderOrder = DRAW_ORDER.vehicle;
+      if (!m.isMesh) return;
+      geometryUsers.set(m.geometry, (geometryUsers.get(m.geometry) ?? 0) + 1);
+      if (!opts.ghost && m.renderOrder === 0 && !([] as THREE.Material[]).concat(m.material).some((x) => x.transparent)) m.renderOrder = DRAW_ORDER.vehicle;
     });
   }
 
@@ -271,7 +378,8 @@ export class CarVisual implements ShadeBody {
    */
   setHeadlights(on: number, instant = false) {
     this.lightLevel = on;
-    this.tailBase = on >= LIGHTS_ON ? 3.4 : 0.9;
+    this.tailBase = on >= LIGHTS_ON ? TAIL_LEVEL.night : TAIL_LEVEL.day;
+    this.rearLights.z = on >= LIGHTS_ON ? 1 : 0;
     this.rig.train?.setInterior(on >= LIGHTS_ON ? 1 : 0);
     if (this.pods.length) {
       this.podTarget = on >= LIGHTS_ON ? 1 : 0;
@@ -284,7 +392,7 @@ export class CarVisual implements ShadeBody {
       this.rig.materials.headlight.emissiveIntensity = 4 * on;
       this.rig.jet?.setLights(on >= LIGHTS_ON ? 1 : 0);
     }
-    this.setBrakeLights(false);
+    this.setBrakeLights(this.braking, this.rearLights.x > 0);
   }
 
   /**
@@ -330,9 +438,9 @@ export class CarVisual implements ShadeBody {
     if (!level) return 0;
     position.set(0, 0, 0);
     for (const t of tails) position.add(t);
-    // (anchors are in the frame of the model's root, which sits in the vehicle's root)
-    position.divideScalar(tails.length).add(this.rig.root.position).applyQuaternion(this.root.quaternion).add(this.root.position);
-    back.set(0, 0, -1).applyQuaternion(this.root.quaternion);
+    this.shell.updateWorldMatrix(true, false);
+    position.divideScalar(tails.length).applyMatrix4(this.shell.matrixWorld);
+    back.set(0, 0, -1).transformDirection(this.shell.matrixWorld);
     // (not `tailLampGain`: that makes up for a dark lens texture in the glow, up to 12×; the lamps behind it are alike)
     return level;
   }
@@ -527,27 +635,30 @@ export class CarVisual implements ShadeBody {
   syncFromSim(sim: VehicleSim, alpha: number, dt: number) {
     this.root.position.lerpVectors(sim.prevPosition, sim.position, alpha);
     this.root.quaternion.slerpQuaternions(sim.prevQuaternion, sim.quaternion, alpha);
-    // exaggerated body motion from the physics state
-    const longAcc = clamp(-sim.forwardSpeed * 0, -1, 1);
-    void longAcc;
-    const targetRoll = clamp(sim.yawRate * sim.forwardSpeed * 0.0035, -0.06, 0.06);
-    this.bodyRoll = damp(this.bodyRoll, targetRoll, 6, dt);
-    const braking = sim.input.brake > 0.2 && sim.gear !== -1;
-    const targetPitch = braking ? 0.018 : sim.input.throttle > 0.5 ? -0.012 : 0;
-    this.bodyPitch = damp(this.bodyPitch, targetPitch, 5, dt);
-    this.rig.body.rotation.set(this.bodyPitch, 0, this.bodyRoll);
-    const r = this.spec.wheelRadius;
-    sim.wheels.forEach((w, i) => {
-      const wv = this.rig.wheels[i];
-      // wheel centre in body space, expressed in the visual (ground-based) frame
-      const y = w.mount.y - w.length + this.rideHeight;
-      wv.pivot.position.y = damp(wv.pivot.position.y, Math.max(r * 0.8, y), 30, dt);
-      wv.pivot.rotation.y = w.steer;
-      wv.spin.rotation.x = w.rotation;
-    });
-    this.setBrakeLights(braking || sim.input.handbrake);
+    if (sim.ride) {
+      this.applyRide(this.ride.interpolate(sim.ride.previous, sim.ride.current, alpha), sim.wheels[0].steer);
+    } else {
+      sim.wheels.forEach((w, i) => {
+        const wv = this.rig.wheels[i];
+        const y = w.mount.y - w.length + this.rideHeight;
+        wv.pivot.position.y = damp(wv.pivot.position.y, Math.max(this.spec.wheelRadius * 0.8, y), 30, dt);
+        wv.pivot.rotation.y = w.steer;
+        wv.spin.rotation.x = w.rotation;
+      });
+    }
+    this.setBrakeLights(sim.stopLights, sim.gear === -1);
     this.live = sim;
     this.tick(dt);
+  }
+
+  private applyRide(p: RidePose, steer: number) {
+    this.rig.body.rotation.set(p.pitch, 0, p.roll);
+    for (let i = 0; i < 4; i++) {
+      const w = this.rig.wheels[i];
+      w.pivot.position.y = this.hubs[i] + p.travel[i];
+      w.pivot.rotation.y = i < 2 ? steer : 0;
+      w.spin.rotation.x = p.spin[i];
+    }
   }
 
   /** a bike's lean (rad, + = left; 0 for anything else): the rider's view rolls with it */
@@ -567,19 +678,23 @@ export class CarVisual implements ShadeBody {
     this.live = null;
     this.engines = p.engines ?? null;
     this.poseAirborne = !!p.airborne;
+    if (p.braking !== undefined || p.reversing !== undefined) this.setBrakeLights(!!p.braking, !!p.reversing);
     this.root.position.copy(p.position);
     this.root.quaternion.copy(p.quaternion);
-    if (p.wheelRotations) this.rig.wheels.forEach((w, i) => (w.spin.rotation.x = p.wheelRotations![i]));
-    if (p.steer !== undefined) {
+    if (p.ride) this.applyRide(p.ride, p.steer ?? 0);
+    else if (p.wheelRotations) this.rig.wheels.forEach((w, i) => (w.spin.rotation.x = p.wheelRotations![i]));
+    if (!p.ride && p.steer !== undefined) {
       this.rig.wheels[0].pivot.rotation.y = damp(this.rig.wheels[0].pivot.rotation.y, p.steer, 10, dt);
       this.rig.wheels[1].pivot.rotation.y = this.rig.wheels[0].pivot.rotation.y;
     }
     this.tick(dt);
   }
 
-  setBrakeLights(on: boolean) {
+  setBrakeLights(on: boolean, reversing = false) {
+    this.rearLights.x = reversing ? 1 : 0;
+    this.rearLights.y = on ? 1 : 0;
     this.braking = on;
-    this.rig.materials.taillight.emissiveIntensity = (on ? 9 : this.tailBase) * (this.spec.tailLampGain ?? 1);
+    this.rig.materials.taillight.emissiveIntensity = (on ? TAIL_LEVEL.brake : this.tailBase) * (this.spec.tailLampGain ?? 1);
   }
 
   /**
@@ -587,24 +702,40 @@ export class CarVisual implements ShadeBody {
    * images in a wet road (`wetRoad.ts`). Not a train's (its tail lamps are three cars back, in that car's frame).
    */
   tailImages(add: (position: THREE.Vector3, back: THREE.Vector3, color: THREE.Color) => void) {
-    if (!this.root.visible || this.rig.train) return;
+    if (!this.root.visible || this.rig.train || this.ghostMaterials.length) return;
     const mat = this.rig.materials.taillight;
-    if (!(mat.emissiveIntensity > 0)) return;
-    this.root.updateWorldMatrix(true, false);
-    _tail.copy(mat.emissive).multiplyScalar(mat.emissiveIntensity);
-    _back.set(0, 0, -1).transformDirection(this.root.matrixWorld);
-    for (const a of this.rig.anchors.taillights) add(_p.copy(a).applyMatrix4(this.root.matrixWorld), _back, _tail);
+    // The model's origin is at tyre contact. The simulation root is higher by rideHeight.
+    const model = this.shell;
+    model.updateWorldMatrix(true, false);
+    _back.set(0, 0, -1).transformDirection(model.matrixWorld);
+    if (mat.emissiveIntensity > 0) {
+      // Lens texture compensation (a smoked bar) must not multiply the light reaching the road.
+      _tail.copy(mat.emissive).multiplyScalar(mat.emissiveIntensity / (this.spec.tailLampGain ?? 1));
+      for (const a of this.rig.anchors.taillights) add(_p.copy(a).applyMatrix4(model.matrixWorld), _back, _tail);
+    }
+    if (this.rearLights.x > 0)
+      for (const a of this.reverseLamps) add(_p.copy(a).applyMatrix4(model.matrixWorld), _back, _reverse);
   }
 
+  private disposed = false;
   dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
     this.root.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh) {
-        m.geometry.dispose();
+        const count = geometryUsers.get(m.geometry) ?? 1;
+        if (count > 1) geometryUsers.set(m.geometry, count - 1);
+        else {
+          geometryUsers.delete(m.geometry);
+          m.geometry.dispose();
+        }
         const mats = Array.isArray(m.material) ? m.material : [m.material];
         mats.forEach((x) => x.dispose());
       }
     });
+    this.rig.tank?.disposeTracks();
+    releaseVehicleTemplate(this.rig.root);
     void _q;
     void _p;
     void AXIS_X;
@@ -619,10 +750,10 @@ export class CarVisual implements ShadeBody {
  * pantographs; a fighter its fuselage (the collision box's section on the model's length) and its wings as a slab of
  * their area round the main gear, a little under the fuselage's top.
  */
-function shadeBoxes(root: THREE.Object3D, rig: CarRig, spec: CarSpec, rideHeight: number): ShadeBox[] {
+function shadeBoxes(root: THREE.Object3D, rig: CarRig, spec: CarSpec, rideHeight: number, hubs: readonly number[]): ShadeBox[] {
   const out: (ShadeBox | null)[] = [];
   if (rig.train) for (const car of rig.train.cars) out.push(measureBox(car, car, { top: 4 }));
-  else if (rig.bike && rig.lampParent) out.push(measureBox(rig.lampParent));
+  else if (rig.bike) out.push(measureBox(rig.bike.chassis));
   else if (spec.jet) {
     const all = measureBox(root);
     if (all) {
@@ -647,6 +778,12 @@ function shadeBoxes(root: THREE.Object3D, rig: CarRig, spec: CarSpec, rideHeight
       if (boxes.length) CAR_BOXES.set(key, boxes);
     }
     for (const { center, half } of boxes) out.push({ node: root, center: center.clone().setY(center.y - rideHeight), half: half.clone() });
+    // Suspension moves the contact independently of the car's two shade boxes.
+    // Measure across the spinning parts in their own frame, before steering/lean.
+    if (out[0]) out[0].tyres = rig.wheels.map(({ pivot, spin }, i) => ({
+      pivot, radius: hubs[i],
+      halfWidth: clamp(measureBox(spin)?.half.x ?? 0.115, 0.075, 0.19),
+    }));
   } else if (spec.creature) {
     // the body, from the head (its eyes are the lamps) back to the wing tips, as high as `size`: not the legs
     // spread round it and the feelers ahead (a box round all of it, 5.4 × 6.8 m, threw a slab three times the body's
@@ -666,3 +803,5 @@ const CAR_BOXES = new Map<string, { center: THREE.Vector3; half: THREE.Vector3 }
 
 /** (`CarVisual.tailImages`) */
 const _back = new THREE.Vector3(), _tail = new THREE.Color();
+// A small clear reverse lens covers less of the wet road's source disc than a tail light.
+const _reverse = new THREE.Color(2.25, 2.1, 1.74);

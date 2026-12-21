@@ -24,6 +24,7 @@ WB = 1.455
 RF, RR = 0.300, 0.326           # 120/70ZR17, 200/55ZR17
 WF, WR = 0.120, 0.200
 FZ, RZ = WB / 2, -WB / 2
+RIDER_PEG = (0.17, 0.434, -0.274)
 ST = P.Steering(WB, RF, 24.9, 0.103, 0.86)
 PIVOT = np.array([0.0, 0.43, -0.145])
 
@@ -278,6 +279,14 @@ def nose(m, surf):
     for f in faces:
         for lp in f.loops:
             lp[lamp.uv].uv = uvmap[lp.vert]
+    # The clipped nose leaves the sides of the bucket open to the fork and sky.
+    # Join the projector and both existing lens backs with a dark tapered shell.
+    rings = []
+    for y, w, z in ((0.621, 0.058, 0.818), (0.666, 0.079, 0.821), (0.693, 0.075, 0.818),
+                    (0.755, 0.070, 0.810), (0.785, 0.088, 0.806), (0.798, 0.058, 0.794)):
+        rings.append([(-w, y, z - 0.034), (-w, y, z - 0.009), (-w * 0.62, y, z),
+                      (w * 0.62, y, z), (w, y, z - 0.009), (w, y, z - 0.034)])
+    p.loft(rings, 'housing', cap0=True, cap1=True)
     # LED fang position lamps
     for sgn in (1, -1):
         q = [on(sgn * x, y, 0.002 if k < 2 else -0.008) for k, (x, y) in enumerate(FANG)]
@@ -288,7 +297,7 @@ def nose(m, surf):
             for lp, i in zip(f.loops, order):
                 lp[lamp.uv].uv = uvs[i]
         back = [tuple(v - [0, 0, 0.018]) for v in q]
-        p.face([back[i] for i in order[::-1]], 'trim', smooth=False)
+        p.loft([q, back], 'housing', cap1='trim', cap_centre=False, smooth=False, flip=sgn < 0)
     # nose circular River-Mark-inspired chrome badge under beak
     e = on(0.0, 0.79, -0.004)
     p.cylinder('chrome', tuple(e - [0, 0, 0.006]), tuple(e + [0, 0, 0.0025]), 0.019, seg=24)
@@ -447,21 +456,26 @@ def chassis(m):
         P.beam_path(sub, [(sgn * 0.13, 0.45, -0.15), (sgn * 0.11, 0.66, -0.42)], 0.018, 0.025, 'frame2', n=6)
         sub.obox('frame2', (sgn * 0.165, 0.47, -0.27), (0.009, 0.15, 0.12),
                  axes=((1, 0, 0), (0, 0.9, -0.43), (0, 0.43, 0.9)), bevel=0.004, seg=2)
-        P.peg(sub, (sgn * 0.17, 0.434, -0.274), sgn, mat='chrome', pedal=True)
+        P.peg(sub, (sgn * RIDER_PEG[0], *RIDER_PEG[1:]), sgn, mat='chrome', pedal=True)
     # sculpted single-sided swingarm (left) + eccentric hub carrier + coiled Öhlins rear shock + 3D roller chain
     sw = K.Part('swingarm')
-    P.beam_path(sw, [(0.11, PIVOT[1], PIVOT[2]), (0.12, 0.43, -0.32), (0.125, 0.38, -0.55), (0.12, RR + 0.01, RZ + 0.05)],
-                0.062, [0.152, 0.162, 0.132, 0.112], 'arm', n=20, r=0.18)
+    P.beam_path(sw, [(0.11, PIVOT[1], PIVOT[2]), (0.13, 0.43, -0.32), (0.131, 0.38, -0.55), (0.12, RR + 0.01, RZ + 0.05)],
+                [0.062, 0.050, 0.05, 0.06], [0.152, 0.162, 0.132, 0.112], 'arm', n=20, r=0.18)
     # cast truss recess plates along the outer face of the single-sided swingarm
-    sw.obox('trim', (0.153, 0.405, -0.42), (0.004, 0.062, 0.24), axes=((1, 0, 0), (0, 0.98, 0.18), (0, -0.18, 0.98)), bevel=0.008)
+    sw.obox('trim', (0.156, 0.405, -0.42), (0.004, 0.062, 0.24),
+            axes=((1, 0, 0), (0, 0.98, 0.18), (0, -0.18, 0.98)), bevel=0.0015)
     P.beam_path(sw, [(-0.11, PIVOT[1], PIVOT[2]), (0.11, PIVOT[1], PIVOT[2])], 0.06, 0.10, 'arm', n=4)
     sw.cylinder('arm', (0.08, RR, RZ), (0.152, RR, RZ), 0.088, seg=32)
-    sw.cylinder('chrome', (0.148, RR, RZ), (0.162, RR, RZ), 0.036, seg=18)
+    sw.revolve('arm', [(0.016, 0.173), (0.031, 0.173), (0.042, 0.167), (0.050, 0.151),
+                       (0.016, 0.151), (0.016, 0.173)], (0.0, RR, RZ), seg=24)
+    P.axle_pin(sw, 'chrome', (0.0, RR, RZ), 0.15, 0.182, 0.024, seg=6, smooth=False)
+    P.axle_pin(sw, 'arm', (0.0, RR, RZ), 0.181, 0.183, 0.014, seg=16)
     # exposed Öhlins-style rear shock with bright gold coil spring & reservoir visible through the green trellis!
     P.rear_shock(sw, (0.0, 0.35, -0.30), (0.0, 0.64, -0.15), spring_mat='shock_spring', body_mat='shock_body',
                  r_spring=0.034, wire_r=0.0064, coils=8.5, reservoir=True)
-    P.chain(sw, (0.0, 0.33, -0.05), 0.045, (0.0, RR, RZ), 0.10, 0.16, mat='chain', pin_mat='gold')
-    P.sprocket(sw, (0.0, RR, RZ), 0.16, 0.10, teeth=42)
+    rear, radius, x, teeth = (0.0, RR, RZ), 0.1, 0.169, 42
+    P.chain(sw, (0.0, 0.33, -0.05), 0.045, rear, radius, x, teeth=teeth)
+    P.sprocket(sw, rear, x, radius, teeth=teeth)
     return fr, sub, sw
 
 
@@ -581,8 +595,22 @@ def exhaust(m):
                 0.012, [0.12, 0.17, 0.16], 'carbon', n=12, r=0.25)
     P.beam_path(sil, [(-0.20, 0.44, -0.28), (-0.215, 0.573, -0.50), (-0.22, 0.62, -0.60)],
                 0.075, 0.012, 'trim', n=12, r=0.25)
+    # Taper the inlet and both heat shields below the right footrest before
+    # flaring behind the heel. Retain the low edge, link pipe and outlet.
+    def inlet_height(y, z):
+        t = -z - 0.235
+        lower = 0.288 + 0.14 * t
+        top = 0.45 + 0.54 * t
+        height = 0.404 + 0.165 * t - lower
+        pinch = (1 - height / (top - lower)) * (1 - K.smoothstep(0.18, 0.43, t))
+        return y - max(0.0, y - lower) * pinch
+
+    for v in sil.bm.verts:
+        x, y, z = K.G(v.co)
+        v.co = K.B(x, inlet_height(y, z), z)
     for bx, by, bz in ((-0.256, 0.415, -0.34), (-0.276, 0.485, -0.52), (-0.274, 0.545, -0.57)):
-        sil.cylinder('chrome', (bx, by, bz), (bx - 0.008, by, bz), 0.0055, seg=10)
+        y = inlet_height(by, bz)
+        sil.cylinder('chrome', (bx + 0.006, y, bz), (bx - 0.008, y, bz), 0.0055, seg=10)
     return p, sil
 
 
@@ -640,7 +668,8 @@ def stripe(part, centre, width, r):
 def wheels(m, wf_node, sf_node, wr_node, sr_node):
     sp = K.Part('wheel_front')
     P.tyre(sp, ST.axle, RF, WF, seg=64)
-    P.rim(sp, ST.axle, 0.085, spokes=5, style='split', spoke_w=0.019, spoke_depth=0.028, seg=64)
+    P.rim(sp, ST.axle, 0.085, spokes=5, style='split', spoke_w=0.019, spoke_depth=0.028, seg=64,
+          mounts=(0.066, 0.066), axle=(0.084, 0.084))
     stripe(sp, ST.axle, 0.085, P.BEAD_R + 0.006)
     for sgn in (1, -1):
         P.floating_disc(sp, ST.axle, sgn * 0.07, 0.165, 0.12, arms=5, bobbins=10, hub=(0.042, 0.068), hub_bolts=6, n=72)
@@ -654,7 +683,8 @@ def wheels(m, wf_node, sf_node, wr_node, sr_node):
     rp = K.Part('wheel_rear')
     rc = np.array([0.0, RR, RZ])
     P.tyre(rp, rc, RR, WR, seg=64)
-    P.rim(rp, rc, 0.15, spokes=5, style='split', spoke_w=0.023, spoke_depth=0.034, seg=64)
+    P.rim(rp, rc, 0.15, spokes=5, style='split', spoke_w=0.023, spoke_depth=0.034, seg=64,
+          mounts=(0.069, 0.069), axle=(0.086, 0.091))
     stripe(rp, rc, 0.15, P.BEAD_R + 0.006)
     rp.cylinder('chrome', (-0.085, RR, RZ), (-0.104, RR, RZ), 0.032, seg=18)
     P.floating_disc(rp, rc, 0.07, 0.125, 0.09, carrier='disc_carrier', arms=5, bobbins=0, hub=(0.04, 0.06),
@@ -718,7 +748,8 @@ def build(o=None):
     if o.get('rider', True):
         rn = K.node('rider', body)
         rp = K.Part('rider_body')
-        info = RD.build(rp, {'hip': (0, 0.900, -0.29), 'grips': grips, 'pegs': [(0.17, 0.434, -0.274), (-0.17, 0.434, -0.274)],
+        info = RD.build(rp, {'hip': (0, 0.900, -0.29), 'grips': grips, 'bar_roots': ST.top_leg,
+                             'peg': RIDER_PEG, 'foot_out': 0.054,
                              'reach': 0.47, 'look': 0.06})
         print('RIDER lean', round(info['lean_deg'], 1))
         rp.build(rn, m.mats, sharp=60)

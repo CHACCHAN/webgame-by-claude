@@ -30,19 +30,19 @@ def leaves(tw, rng, pts, n, size):
         ang = math.radians(48 + rng.n(14))
         ld = d * math.cos(ang) + side * math.sin(ang) + np.array([0, 0, rng.n(0.15)])
         stalk = curve(rng, p, ld, 0.014, 2)
-        tw.stem(stalk, 0.0006, 0.0005, WOOD, sides=3)
+        tw.stem(stalk, 0.0018, 0.0014, WOOD, sides=3)
         length = size * rng.u(0.75, 1.15)
         k = 1 + rng.n(0.12)
         nrm = np.array([rng.n(0.25), rng.n(0.25), 1.0])
-        tw.blade(stalk[-1], ld, nrm, length, length * 0.8, GREEN * k, LIGHT * k, shape='ovate', fold=rng.u(0.0, 0.25), curl=rng.u(-0.05, 0.2), segs=4,
-                 thickness=1.0)
+        tw.blade(stalk[1], ld, nrm, length, length * 0.8, GREEN * k, LIGHT * k, shape='ovate', fold=rng.u(0.0, 0.25), curl=rng.u(-0.05, 0.2), segs=4,
+                 thickness=0.9)
 
 
 def twig(rng):
     """a whip 0.85 m long with side shoots, some ninety leaves"""
     tw = Twig()
     main = curve(rng, (0, 0, 0), (rng.n(0.08), 1, 0), 0.85, 12, bend=(rng.n(0.2), 0, 0), wiggle=0.3)
-    tw.stem(main, 0.003, 0.0008, WOOD)
+    tw.stem(main, 0.0035, 0.0014, WOOD)
     leaves(tw, rng, main, 20, 0.055)
     for i in range(10):
         t = 0.06 + 0.72 * (i + rng.u(0.2, 0.8)) / 10
@@ -51,13 +51,13 @@ def twig(rng):
         ang = math.radians(36 + rng.n(8))
         length = 0.34 * (1 - 0.45 * t) * rng.u(0.7, 1.2)
         sh = curve(rng, p, d * math.cos(ang) + side * math.sin(ang), length, 5, bend=d * 0.5, wiggle=0.3)
-        tw.stem(sh, 0.0012, 0.0006, WOOD, sides=3)
+        tw.stem(sh, 0.0021, 0.0012, WOOD, sides=3)
         leaves(tw, rng, sh, max(3, int(length / 0.034)), 0.05)
-    return tw.result()
+    return tw.result(anchored=True)
 
 
 RECIPE = {
-    'trunk': dict(height=16.0, vary=0.14, radius=0.17, segs=18, sides=10, rep=1.6, taper=0.8, lean=0.06, wiggle=0.03, flare=0.4, tip=0.01),
+    'trunk': dict(height=15.55, vary=0.115, radius=0.17, segs=18, sides=10, rep=1.6, taper=0.8, lean=0.06, wiggle=0.03, flare=0.4, collar=0.26, tip=0.01),
     'levels': [
         # the limbs: steeply up, arching over at their ends
         dict(n=26, span=(0.27, 0.98), angle=lambda f, r: 44 - 20 * f + r.n(6), length=lambda f, p, r: (4.3 - 2.3 * f) * r.u(0.8, 1.15),
@@ -69,7 +69,7 @@ RECIPE = {
     ],
     'leaf': dict(level=2, tips=[1], mode='radial', per_m=3.4, size=1.0, aspect=0.6, angle=20, rise=-0.3, face_up=0.25, face_out=1.0,
                  face_rand=0.6, bend=0.1, start=0.08, cells=['twig0', 'twig1'], tip_scale=1.1, flex=0.35),
-    'clump1': 2, 'clump2': 2, 'lod1_twigs': 6, 'lod2_every': 4, 'lod2_grow': 2.0, 'lod1_branch_r': 0.02,
+    'clump1': 2, 'clump2': 2, 'lod1_twigs': 8, 'lod2_every': 4, 'lod2_grow': 2.0, 'lod1_branch_r': 0.02,
     'inner_dark': 0.45, 'volume_normal': 0.7,
 }
 

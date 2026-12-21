@@ -83,15 +83,19 @@ def tube_z(m, c, r, z0, z1, mat, n=16, inner=None, mat_in='trim'):
     ring = lambda rr, z: [(cx + rr * math.cos(2 * math.pi * i / n), cy + rr * math.sin(2 * math.pi * i / n), z)
                           for i in range(n)]
     ri = inner or r * 0.86
-    secs = [ring(r, z0), ring(r, z1), ring(r * 0.95, z1 - 0.004), ring(ri, z1 - 0.004), ring(ri, z1 - 0.05)]
+    # The old dark end cap at z1 - 50 mm was in front of the rim. Keep the tailpipe anchor
+    # at that extremity and roll the lip inwards to a soot-black bore.
+    mouth = z1 - 0.050
+    secs = [ring(r, z0), ring(r, z1), ring(ri + 0.0006, mouth + 0.003), ring(ri, mouth),
+            ring(ri - 0.003, mouth), ring(ri - 0.003, mouth + 0.014)]
     for j in range(len(secs) - 1):
         a, b = secs[j], secs[j + 1]
         for k in range(n):
             k2 = (k + 1) % n
             mid = np.mean([a[k], b[k2]], axis=0)
             rad = (mid[0] - cx, mid[1] - cy, 0.0)
-            out = rad if j < 1 else ((0, 0, -1) if j == 1 else (-rad[0], -rad[1], 0))
-            m.face([a[k], a[k2], b[k2], b[k]], mat if j < 3 else mat_in, out=out)
+            out = rad if j < 2 else ((0, 0, -1) if j < 4 else (-rad[0], -rad[1], 0))
+            m.face([a[k], a[k2], b[k2], b[k]], mat if j < 4 else mat_in, out=out)
     m.face(secs[-1], mat_in, smooth=False, out=(0, 0, -1))
 
 
@@ -293,11 +297,14 @@ def mirrors(m, shell):
         rings = []
         for j in range(1, nv):
             phi = math.pi * j / nv                     # 0 at the nose (+z), π at the back
+            # Keep both widest sections; flatten only the last three
+            # rings to give the recessed glass a broad face.
+            span = math.sin(phi) if j <= (nv + 1) // 2 else 0.82 + 0.18 * math.sin(phi)
             ring = []
             for i in range(nu):
                 th = 2 * math.pi * i / nu
-                x = rx * math.sin(phi) * math.cos(th)
-                y = ry * math.sin(phi) * math.sin(th) * (0.85 if math.sin(th) > 0 else 1.0)
+                x = rx * span * math.cos(th)
+                y = ry * span * math.sin(th) * (0.85 if math.sin(th) > 0 else 1.0)
                 z = rz * math.cos(phi) * (1.25 if phi < math.pi / 2 else 0.35)
                 ring.append(tuple(hc + (s * x, y, z)))
             rings.append(ring)
@@ -316,7 +323,7 @@ def mirrors(m, shell):
             m.face([last[i], last[i2], glass[i2], glass[i]], 'paint', smooth=False, out=(0, 0, -1))
         m.face(glass, 'chrome', smooth=False, out=(0, 0, -1))
         # neck: from the door skin up and out into the head's inner underside, flared at the door
-        top = hc + (-s * rx * 0.42, -ry * 0.55, 0.004)
+        top = hc + (-s * rx * 0.42, -ry * 0.55, 0.020)
         base = np.array(shell.hit((s * 2.0, hc[1] - ry - 0.05, hc[2] + 0.012), (-s, 0, 0))[0])
         mid = base + (s * 0.012, 0.03, 0.0)
         ctrl = [base - (s * 0.004, 0, 0), mid, top - (s * 0.006, 0.012, 0), top + (s * 0.004, 0.012, 0)]
@@ -465,57 +472,213 @@ def handles(m, shell):
 # ---------------------------------------------------------------- shut lines
 
 
-def shut_lines(m, shell):
-    for s in (1, -1):
-        door = [(0.37, 0.30), (0.375, 0.55), (0.38, 0.82), ]
-        ribbon(m, shell, [(z, y) for z, y in door], 'x', s, 'trim', closed=False)
-        ribbon(m, shell, [(0.37, 0.295), (-0.40, 0.29), (-0.73, 0.295)], 'x', s, 'trim', closed=False)
-        ribbon(m, shell, [(-0.73, 0.295), (-0.78, 0.55), (-0.815, 0.80), (-0.83, 0.86)], 'x', s, 'trim',
-               closed=False)
-        # fuel lid (left rear wing only)
-        if s > 0:
-            circ = [(-1.574 + 0.056 * math.cos(2 * math.pi * i / 24), 0.606 + 0.056 * math.sin(2 * math.pi * i / 24))
-                    for i in range(24)]
-            ribbon(m, shell, circ, 'x', s, 'trim', closed=True, step=0.006)
-        # bonnet edge along the wing crest, from the windscreen corner to the lid
-        ribbon(m, shell, [(s * 0.690, 0.50), (s * 0.705, 0.90), (s * 0.712, 1.25), (s * 0.708, 1.49)], 'y', 1, 'trim',
-               closed=False)
-        # front bumper to wing, down the side in front of the arch
-        ribbon(m, shell, [(1.82, 0.62), (1.70, 0.60), (1.60, 0.56)], 'x', s, 'trim', closed=False)
-    # bonnet's front edge between the lids
-    ribbon(m, shell, [(x, BODY.nose_edge_z(x) - 0.012) for x in np.linspace(-0.45, 0.45, 19)], 'y', 1, 'trim',
-           closed=False)
-    # the hatch round its glass, and the rear panel line under the wing
-    ribbon(m, shell, BODY.hatch_outline(-0.035), 'y', 1, 'trim', closed=True, step=0.02)
+def _shut_map(paint):
+    """A neutral panel shadow. Reuse a single rounded corner on both doors, a leg for longer
+    curves, and the spare quadrant for the round fuel flap. (0, 0) is white for unmarked parts."""
+    from car_common import new_image
+    t = np.arange(256) + 0.5  # a millimetre per texel
+    u, v = np.meshgrid(t - 128, t - 164)
+    r = np.abs(np.hypot(np.minimum(u - 18, 0), np.minimum(v - 18, 0)) - 18)
+    # Leave room around the 3/4-scale circle for the ends of the sill charts.
+    circle = np.abs(np.hypot(u + 60, v + 96) / 0.75 - 56)
+    d = np.minimum(r, circle)
+    depth = 0.67 * np.exp(-(d / 1.75) ** 4) + 0.17 * np.exp(-(d / 3.20) ** 2)
+    fade = np.clip((76 - np.maximum(u, v)) * 0.125, 0, 1)
+    nt = paint.node_tree
+    image = nt.nodes.new('ShaderNodeTexImage')
+    # Car paint uses this image name to identify the panel shadow through GLTFLoader.
+    image.image = new_image('panel_seams', np.repeat((1 - depth * fade)[..., None], 3, -1))
+    base = nt.nodes['Principled BSDF'].inputs['Base Color']
+    multiply = nt.nodes.new('ShaderNodeMix')
+    multiply.name = 'Panel shadow'
+    multiply.data_type = 'RGBA'
+    multiply.blend_type = 'MULTIPLY'
+    multiply.inputs[0].default_value = 1
+    multiply.inputs[6].default_value = base.default_value
+    nt.links.new(image.outputs['Color'], multiply.inputs[7])
+    nt.links.new(multiply.outputs[2], base)
+
+
+def _shut_uv(X, Y, Z, hatch):
+    """The two coordinates measure the distance into the panel from adjacent edges. Straight
+    runs stay at constant V so grazing angles along the gap do not pick a coarse mip."""
+    a = abs(X)
+
+    def leg(d, end):
+        return d, max(0.036, 0.072 - end)
+
+    if a > 0.713 and -0.89 < Z < 0.441 and 0.205 < Y < 0.90:
+        def door(x, y, z):
+            if Z > -0.18:
+                gap = 0.37 + 0.010 * (y - 0.30) / 0.52 - z
+                # Stop under the window seal before the side turns towards the windscreen.
+                end = min(0.838 - y, x - 0.724)
+            else:
+                h = y - 0.295
+                gap = z + 0.73 + 0.224 * h - 0.10 * h * h
+                end = 0.865 - y
+            if Y > 0.49:
+                return leg(gap, end)
+            sill = 0.290 + 0.005 * ((z + 0.18) / 0.55) ** 2
+            return min(0.055, gap), min(0.055, y - sill)
+        return door
+    if 0.36 < Z < 1.57 and 0.582 < a < 0.778 and Y > 0.595:
+        def bonnet(x, y, z):
+            side = 0.712 - 0.033 * (z - 1.25) ** 2
+            side -= 0.014 * math.exp(-((z - 0.40) / 0.073) ** 2)
+            return leg(side - x, min(z - 0.388, 1.54 - z))
+        return bonnet
+    if Z > 1.68 and Y > 0.48 and a < 0.535:
+        def nose(x, y, z):
+            # Run back from the nose crease to meet the lids before the sharp roll at their tips.
+            d = BODY.nose_edge_z(x) - 0.018 - z
+            return leg(d / math.hypot(1, 1.54 * x), 0.47 - x)
+        return nose
+    # The wing runs from the lid well to the wheel opening.
+    if 1.425 < Z < 1.80 and a > 0.63 and 0.42 < Y < 0.69:
+        return lambda x, y, z: leg(y - 0.60 - 0.29 * (z - 1.70) + 1.06 * (z - 1.70) ** 2,
+                                   min(z - 1.479, 1.767 - z))
+    if -1.80 < Z < -0.73 and a < 0.675 and Y > 0.79:
+        return hatch
+    # The long faces below the garnish need the full width of the map on both sides of U = 128.
+    if Z < -1.93 and 0.607 < Y < 0.745 and a < 0.53:
+        return lambda x, y, z: leg((y - 0.676) * 1.51, 0.455 - x)
+    return None
+
+
+def shut_lines(body, paint):
+    from shiden_surf import G, inside, nearest_on
+    _shut_map(paint)
+    # Use the fitted glass outline, offset to the edge of the hatch. Work before the final deformation.
+    outline = BODY.hatch_outline(-0.035)
+    cache = {}
+
+    def hatch(x, y, z):
+        key = x, z
+        if key not in cache:
+            d = math.dist(key, nearest_on(outline, key))
+            cache[key] = (d * (1.12 if inside(outline, x, z) else -1.12), 0.036)
+        return cache[key]
+
+    def flap(d):
+        return max(0.002, min(0.154, 0.068 + 0.75 * d)) / 0.256
+
+    # Body-colour parts including the movable lids all use the same map and an unmarked default.
+    for obj in body.children_recursive:
+        if obj.type != 'MESH' or paint.name not in obj.data.materials:
+            continue
+        mesh = obj.data
+        layer = mesh.uv_layers.active or mesh.uv_layers.new(name='UVMap', do_init=False)
+        for f in mesh.polygons:
+            if mesh.materials[f.material_index] != paint:
+                continue
+            for i in f.loop_indices:
+                layer.data[i].uv = (0, 0)
+            if obj.name != 'body_shell':
+                continue
+            X, Y, Z = G(f.center)
+            if X > 0.755 and abs(Z + 1.574) < 0.09 and abs(Y - 0.606) < 0.092:
+                for i in f.loop_indices:
+                    _, y, z = G(mesh.vertices[mesh.loops[i].vertex_index].co)
+                    layer.data[i].uv = (flap(z + 1.574), flap(y - 0.606))
+                continue
+            chart = _shut_uv(X, Y, Z, hatch)
+            if chart is None:
+                continue
+            coords = []
+            for i in f.loop_indices:
+                x, y, z = G(mesh.vertices[mesh.loops[i].vertex_index].co)
+                coords.append(chart(abs(x), y, z))
+            us, vs = zip(*coords)
+            if max(us) < -0.015 or max(vs) < -0.015 or min(min(us), min(vs)) > 0.031:
+                continue
+            for i, (u, v) in zip(f.loop_indices, coords):
+                layer.data[i].uv = ((0.128 + max(-0.125, min(0.125, u))) / 0.256,
+                                    (0.164 + max(-0.11, min(0.084, v))) / 0.256)
+        mesh.update()
 
 
 # ---------------------------------------------------------------- the cabin
 
 
-def cabin(m):
-    """the cabin's fixed parts: dash, door cards, tunnel, floor, the bulkhead and the luggage deck behind the two
-    seats, the headliner (furniture: `furnish`)"""
-    # dash: a wedge under the windscreen, from door to door
-    dash = [[(-0.75, 0.60, 0.45), (0.75, 0.60, 0.45), (0.75, 0.80, 0.42), (-0.75, 0.80, 0.42)],
+def cabin(m, shell):
+    """Cabin side of the window reveals. The painted skin is one-sided in game.
+    Meet the existing frit from inside, before the same final body deformation."""
+    def strip(a, b, mat, out):
+        for p, q, u, v in zip(a, a[1:], b, b[1:]):
+            m.face([p, q, v, u], mat, smooth=False, out=out)
+
+    # Dash and console
+    dash = [[(-0.75, 0.60, 0.45), (0.75, 0.60, 0.45), (0.69, 0.786, 0.42), (-0.69, 0.786, 0.42)],
             [(-0.75, 0.60, 0.10), (0.75, 0.60, 0.10), (0.75, 0.84, 0.14), (-0.75, 0.84, 0.14)]]
     loft(m, dash, 'c_dash', smooth=False)
-    for s in (1, -1):
-        # door card, and the sill's step under it
-        q = [(s * 0.76, 0.24, 0.42), (s * 0.76, 0.24, -1.05), (s * 0.74, 0.84, -1.05), (s * 0.74, 0.84, 0.42)]
-        m.face(q, 'interior', smooth=False, out=(-s, 0, 0))
-    # tunnel and console
+    m.slot('interior')  # Preserve the trim atlas order ahead of the console and carpet.
     box(m, (0.0, 0.36, -0.15), (0.24, 0.20, 0.95), 'c_plastic')
-    # floor, bulkhead and luggage deck behind the seats, headliner
-    m.face([(-0.78, 0.24, 0.42), (0.78, 0.24, 0.42), (0.78, 0.24, -1.05), (-0.78, 0.24, -1.05)], 'c_carpet',
-           smooth=False, out=(0, 1, 0))
-    m.face([(-0.78, 0.24, 0.42), (0.78, 0.24, 0.42), (0.78, 0.62, 0.45), (-0.78, 0.62, 0.45)], 'c_carpet',
-           smooth=False, out=(0, 0, -1))
-    m.face([(-0.76, 0.24, -1.05), (0.76, 0.24, -1.05), (0.70, 0.62, -1.08), (-0.70, 0.62, -1.08)], 'c_carpet',
-           smooth=False, out=(0, 0, 1))
-    m.face([(-0.70, 0.62, -1.08), (0.70, 0.62, -1.08), (0.66, 0.66, -1.80), (-0.66, 0.66, -1.80)], 'c_carpet',
-           smooth=False, out=(0, 1, 0))
-    m.face([(-0.55, 1.10, 0.02), (0.55, 1.10, 0.02), (0.55, 1.14, -0.80), (-0.55, 1.14, -0.80)], 'c_lining',
-           smooth=False, out=(0, -1, 0))
+    for s in (1, -1):
+        inward = (-s, 0, 0)
+
+        def at(x, y, z):
+            return (s * x, y, z)
+
+        # Footwell, door card and the step over the leading edge of the wheel tub.
+        floor = [at(0, 0.24, z) for z in (0.42, -0.81)]
+        foot = [at(0.755, 0.24, z) for z in (0.42, -0.81)]
+        step = [at(0.71, 0.687, -0.93), at(0.72, 0.50, -0.81), foot[1]]
+        strip(floor, foot, 'c_carpet', (0, 1, 0))
+        strip([floor[0], foot[0]], [at(0, 0.62, 0.45), at(0.75, 0.62, 0.45)], 'c_carpet', (0, 0, -1))
+        strip([at(0, y, z) for _, y, z in step], step, 'c_carpet', (0, 0, 1))
+        strip([at(0, 0.687, -0.93), step[0]], [at(0, 0.69, -1.71), at(0.63, 0.69, -1.71)],
+              'c_carpet', (0, 1, 0))
+        belt = [at(0.69, 0.786, 0.42), at(0.715, 0.819, 0.10), at(0.72, 0.82, -0.48), at(0.71, 0.825, -0.81)]
+        m.face(foot + [step[1], belt[0]], 'interior', smooth=False, out=inward)
+        for a, b in zip(belt, belt[1:]):
+            m.face([step[1], b, a], 'interior', smooth=False, out=inward)
+        m.face([step[1], step[0], belt[-1]], 'interior', smooth=False, out=inward)
+
+        # Sample the existing seal outlines at their corners and bends.
+        def reveal(outline, stations, side=False):
+            plan = outline if side else [(s * x, z) for x, z in outline]
+            axis, sign = ('x', s) if side else ('y', 1)
+            points = [plan[i] for i in stations]
+            lip = lay_on(shell, points, axis, sign, -0.015)
+            rim = lay_on(shell, points, axis, sign, -0.002)
+            strip(lip, rim, 'interior', inward if side else (0, -1, 0))
+            return dict(zip(stations, lip))
+
+        door = reveal(BODY.side_window_outline(0.013),
+                      (0, 5, 9, 13, 18, 24, 30, 36, 42, 48, 54, 60, 63, 66, 69, 72, 75, 78, 0), True)
+        screen = reveal(BODY.windscreen_outline(0.016), (6, 8, 10, 12, 14, 16, 18, 20, 23, 26))
+        hatch = reveal(BODY.hatch_outline(0.031), (0, 6, 12, 16, 18, 24, 30, 35, 38, 41, 45))
+        sill = [belt[0], at(0.70, 0.805, 0.30), belt[1], at(0.716, 0.82, 0.0),
+                at(0.718, 0.82, -0.25), belt[2], at(0.715, 0.823, -0.68), belt[3]]
+        strip([door[i] for i in (0, 78, 75, 72, 69, 66, 63, 60)], sill, 'interior', (0, 1, 0))
+        strip([screen[i] for i in (6, 8, 10, 12)], [at(x, 0.786, 0.42) for x in (0, 0.22, 0.45, 0.69)],
+              'c_dash', (0, 1, 0))
+        m.face([door[0], screen[12], belt[0]], 'c_dash', smooth=False, out=inward)
+        # Close the narrow return behind the foot of the A-pillar.
+        m.face([belt[0], foot[0], at(0.75, 0.62, 0.45)], 'c_dash', smooth=False, out=inward)
+        # A-pillar, rail and header.
+        strip([screen[i] for i in (12, 14, 16, 18, 20)], [door[i] for i in (0, 5, 9, 13, 18)],
+              'c_lining', inward)
+        bow = [screen[20], door[18], door[24], door[30], door[36], door[42], hatch[12]]
+        middle = [screen[26], at(0, 1.109, -0.033), at(0, 1.14, -0.25), at(0, 1.14, -0.49),
+                  at(0, 1.10, -0.69), at(0, 1.076, -0.79), hatch[0]]
+        strip(bow, middle, 'c_lining', (0, -1, 0))
+        m.face([screen[20], screen[23], screen[26]], 'c_lining', smooth=False, out=(0, -1, 0))
+        m.face([hatch[0], hatch[6], hatch[12]], 'c_lining', smooth=False, out=(0, -1, 0))
+        # Broad sail panel. Continue the luggage shelf up to the lower hatch seal.
+        shoulder = [belt[-1], at(0.70, 0.833, -1.08), at(0.68, 0.824, -1.32),
+                    at(0.63, 0.81, -1.53), at(0.60, 0.80, -1.71)]
+        strip([door[i] for i in (42, 48, 54, 60)], [hatch[12], hatch[16], hatch[18], shoulder[1]],
+              'c_lining', inward)
+        m.face([door[60], shoulder[1], belt[-1]], 'interior', smooth=False, out=inward)
+        strip([hatch[i] for i in (18, 24, 30, 35)], shoulder[1:], 'c_lining', inward)
+        strip(shoulder, [step[0], at(0.688, 0.688, -1.08), at(0.67, 0.689, -1.32),
+                         at(0.648, 0.69, -1.53), at(0.63, 0.69, -1.71)], 'interior', inward)
+        strip([hatch[i] for i in (35, 38, 41, 45)], [at(x, 0.80, -1.71) for x in (0.60, 0.40, 0.20, 0)],
+              'interior', (0, 0, 1))
+        strip([shoulder[-1], at(0, 0.80, -1.71)], [at(0.63, 0.69, -1.71), at(0, 0.69, -1.71)],
+              'interior', (0, 0, 1))
 
 
 def furnish(mesh):
@@ -531,7 +694,7 @@ def furnish(mesh):
                 dials=((-0.125, 0.040), (0.0, 0.056), (0.125, 0.040)))
     CC.gear_lever(mesh, 0.0, 0.46, -0.10, knob='c_leather')
     CC.hand_brake(mesh, 0.06, 0.46, -0.55)
-    CC.inside_mirror(mesh, 1.045, 0.10)
+    CC.inside_mirror(mesh, 1.015, 0.077)
     for s in (1, -1):
         CC.arm_rest(mesh, s * 0.745, 0.58, -0.60, -0.05, s)
 
@@ -550,7 +713,7 @@ def exhaust(mats, body, counts):
     """twin round tips under the bumper's right-hand side (photo s14: 75 mm across, outboard under the reflector)"""
     m = Mesh('exhaust_tip')
     for x in (EXHAUST_X + EXHAUST_GAP, EXHAUST_X - EXHAUST_GAP):
-        tube_z(m, (x, EXHAUST_Y), 0.037, EXHAUST_Z + 0.30, EXHAUST_Z, 'chrome', n=16)
+        tube_z(m, (x, EXHAUST_Y), 0.037, EXHAUST_Z + 0.30, EXHAUST_Z, 'chrome', n=24)
     counts['exhaust'] = m.tris()
     m.build(body, mats, weld=1e-6)
 
@@ -607,7 +770,7 @@ def emblem(m, shell, cx, cy, rx, ry, side):
 
 def badges(m, shell):
     """front: the maker's badge on the nose over the plate (r01); tail (s14): the badge in the middle of the
-    garnish, RX-7 on its left, mazda on its right, the hatch lock under the badge, the seam along the garnish's foot"""
+    garnish, RX-7 on its left, mazda on its right, the hatch lock under the badge"""
     emblem(m, shell, 0.0, 0.546, 0.038, 0.022, 1)
     emblem(m, shell, 0.0, 0.721, 0.040, 0.030, -1)
     lettering(m, shell, 'RX-7', 0.352, 0.236, 0.701, 0.020)
@@ -617,8 +780,6 @@ def badges(m, shell):
     patch(m, shell, lock, 'z', -1, 'chrome', lift=0.002, rings=1)
     patch(m, shell, [(-0.0015, 0.661), (0.0015, 0.661), (0.0015, 0.675), (-0.0015, 0.675)], 'z', -1, 'trim',
           lift=0.003, rings=1)
-    seam = [(x, 0.676) for x in np.linspace(-0.455, 0.455, 31)]
-    ribbon(m, shell, seam, 'z', -1, 'trim', width=0.0035, lift=0.0008, closed=False, step=0.02)
 
 
 def front_lip(m, shell):
@@ -662,7 +823,6 @@ def build(body, shell, mats, counts):
     air_outlet(m, shell)
     wipers(m, shell)
     handles(m, shell)
-    shut_lines(m, shell)
     counts['details'] = m.tris()
     m.build(body, mats, weld=1e-6)
     import car_common as CC
@@ -670,7 +830,7 @@ def build(body, shell, mats, counts):
     for n in ('c_dash', 'c_plastic', 'c_carpet', 'c_lining'):
         CC.material_for(mats, n)
     c = Mesh('cabin')
-    cabin(c)
+    cabin(c, shell)
     fur = HK.Mesh('furniture')
     furnish(fur)
     counts['cabin'] = c.tris() + fur.tris()

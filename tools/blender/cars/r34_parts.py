@@ -8,6 +8,7 @@ Wing (tail-on photo, 1999 V-Spec 1): span 1.55 m, stays at |x| 0.47, top of the 
 lid's rear half with the black adjustable flap behind. Mirrors: housing about 0.17 x 0.10 x 0.11 m on a black sail at
 the window's front corner.
 """
+import itertools
 import math
 
 import bmesh
@@ -55,35 +56,6 @@ def loft(part, sections, mat, smooth=True, cap0=True, cap1=True, mats=None):
             quad(part, S, mat, S.mean(axis=0) - np.array(other).mean(axis=0))
 
 
-def strip(part, surf, pts, axis, side, width, mat, lift=0.0008):
-    """a thin line laid on the surface along a polyline in the view plane of `axis` (shut lines)"""
-    pts = [np.array(p, float) for p in pts]
-    want = np.zeros(3)
-    want[FIT.AX[axis]] = side
-    for a, b in zip(pts[:-1], pts[1:]):
-        d = b - a
-        L = np.linalg.norm(d)
-        if L < 1e-6:
-            continue
-        nrm = np.array((-d[1], d[0])) / L * width / 2
-        q2 = [a - nrm, b - nrm, b + nrm, a + nrm]
-        q = [surf.onto(p[0], p[1], axis, side, lift) for p in q2]
-        if any(p is None for p in q):
-            continue
-        quad(part, q, mat, want)
-
-
-def polyline(pts, step=0.04):
-    out = []
-    for a, b in zip(pts[:-1], pts[1:]):
-        n = max(1, int(math.dist(a, b) / step))
-        for k in range(n):
-            t = k / n
-            out.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
-    out.append(pts[-1])
-    return out
-
-
 # ---------------------------------------------------------------- wing
 
 WING_X = 0.775
@@ -108,7 +80,7 @@ def airfoil(n=14):
 
 def wing(part, deck_y):
     foil = airfoil()
-    xs = list(np.linspace(-WING_X, WING_X, 23))
+    xs = list(np.linspace(-WING_X, WING_X, 17))
     secs = []
     for x in xs:
         t = abs(x) / WING_X
@@ -122,7 +94,7 @@ def wing(part, deck_y):
         secs.append(sec)
     loft(part, secs, 'paint', smooth=True)
     # adjustable flap (black) on top of the trailing edge
-    fx = np.linspace(-WING_X + 0.035, WING_X - 0.035, 15)
+    fx = np.linspace(-WING_X + 0.035, WING_X - 0.035, 9)
     fsecs = []
     for x in fx:
         sec = []
@@ -144,6 +116,10 @@ def wing(part, deck_y):
                             -1.99 + WING_DZ + 0.14 * r * math.cos(b)))
             pod.append(sec)
         loft(part, pod, 'paint', smooth=True)
+        # Short end brackets support the flap above the trailing edge.
+        x = s * (WING_X - 0.040)
+        part.box('trim', x - 0.004, x + 0.004, 1.145, 1.217, -2.107 + WING_DZ, -2.065 + WING_DZ,
+                 bevel=0.002, segments=1)
     # stays: tapered blades from the lid to the plane
     for s in (1, -1):
         x = s * STAY_X
@@ -187,7 +163,7 @@ def mirror(part, surf, s):
         sail = sail[::-1]
     FIT.patch(part, surf, FIT.resample(sail, 20), 'x', s, 'trim', lift=0.003, rings=2)
     # foot
-    x0, x1 = xs - 0.02, xs + 0.06
+    x0, x1 = xs - 0.036, xs + 0.06
     part.box('trim', min(s * x0, s * x1), max(s * x0, s * x1), 0.952, 0.992, 0.425, 0.505, bevel=0.008)
     # housing: sections across the mirror's span, from the foot out to the rounded outer end
     secs = []
@@ -207,7 +183,10 @@ def mirror(part, surf, s):
         loop = corner_poly([(zb, yb), (zf, yb + 0.012), (zf, yt - 0.01), (zb, yt)], [0.008, 0.03, 0.04, 0.008], 4)
         loop = FIT.resample(loop, 28)
         secs.append([(s * x, y, z) for z, y in loop])
-    loft(part, secs, 'paint', smooth=True, cap0=True, cap1=True)
+    # Keep the same profile, sharing the crown's normals across the painted housing.
+    part.grid(np.array(secs), 'paint', closed_v=True, flip=s < 0)
+    quad(part, secs[0], 'paint', (-s, 0, 0))
+    quad(part, secs[-1], 'paint', (s, 0, 0))
     # the glass on the flat back
     xa, xb = xs + 0.06, xs + 0.18
     gl = FIT.rounded_poly([(xa, 0.966), (xb, 0.972), (xb, 1.070), (xa, 1.074)], 0.012)
@@ -241,7 +220,10 @@ def frames(part, glass):
         w = 0.042 if abs(n[0]) < 0.55 else 0.024
         lift = n * 0.0025
         ext = d / L * 0.004          # overlap neighbours at the corners
-        q = [a - ext + lift, b + ext + lift, b + ext + inward * w + lift, a - ext + inward * w + lift]
+        # Carry the outer edge of the seal onto the pillar. Even before
+        # quantisation an elevated edge exactly above the join shows daylight.
+        lip = -inward * 0.005 + n * 0.0015
+        q = [a - ext + lip, b + ext + lip, b + ext + inward * w + lift, a - ext + inward * w + lift]
         quad(part, q, 'trim', n)
     bm.free()
 
@@ -338,38 +320,120 @@ def arch_lips(part, surf):
                     continue
                 x = row[-1][0]
                 row += [at(r - 0.003, x - s * 0.0015), at(r - 0.004, x - s * 0.010), at(r - 0.002, x - s * 0.036)]
-                rows.append((row, (0.0, -sa, -ca)))
-            for A, Bn in zip(rows[:-1], rows[1:]):
-                if A is None or Bn is None:
-                    continue
-                (ra, inward), (rb, _) = A, Bn
-                for k in range(len(ra) - 1):
-                    q = [ra[k], rb[k], rb[k + 1], ra[k + 1]]
-                    quad(part, q, 'paint', (s, 0.0, 0.0) if k < len(prof) else inward, smooth=k != len(prof) - 1)
+                rows.append(row)
+            # Share the normals around each uninterrupted run, keeping the breaks at panel seams.
+            for valid, run in itertools.groupby(rows, key=lambda row: row is not None):
+                if valid:
+                    strip = list(run)
+                    if len(strip) > 1:
+                        part.grid(np.array(strip), 'paint', flip=s > 0)
 
 
-def shut_lines(part, surf, glass_surf):
-    w = 0.0045
-    for s in (1, -1):
-        # doors: front edge behind the front wheel arch, rear edge ahead of the rear arch, then up to the B-pillar
-        strip(part, surf, polyline([(0.735, 0.24), (0.725, 0.70), (0.72, 0.93)]), 'x', s, w, 'trim')
-        strip(part, surf, polyline([(-0.615, 0.24), (-0.62, 0.70), (-0.60, 0.93)]), 'x', s, w, 'trim')
-    # bonnet: rear edge at the cowl, sides along the wings' tops, front edge over the lamps
-    strip(part, surf, polyline([(-0.735, 0.875), (0.735, 0.875)]), 'y', 1, w, 'trim')
-    for s in (1, -1):
-        strip(part, surf, polyline([(s * 0.735, 0.875), (s * 0.745, 1.5), (s * 0.77, 2.02)]), 'y', 1, w, 'trim')
-    # the leading edge over the grille, between the lamps (the lamps' seals carry it on along their tops)
-    xs = np.linspace(-0.452, 0.452, 19)
-    strip(part, surf, [(x, float(SH.BONNET_EDGE(abs(x))) - 0.004) for x in xs], 'z', 1, w, 'trim')
-    # boot lid: sides on the deck, rear edge between the inner lamps
-    for s in (1, -1):
-        strip(part, surf, polyline([(s * 0.64, -1.53), (s * 0.645, -2.0), (s * 0.64, -2.14)]), 'y', 1, w, 'trim')
-        strip(part, surf, polyline([(s * 0.62, 0.985), (s * 0.55, 0.974), (s * 0.47, 0.950), (s * 0.39, 0.918),
-                                    (s * 0.375, 0.87), (s * 0.375, 0.672)]), 'z', -1, w, 'trim')
-    strip(part, surf, polyline([(0.375, 0.672), (-0.375, 0.672)]), 'z', -1, w, 'trim')
-    # fuel lid: right rear wing over the wheel (car's right = -x; rear 3/4 photo r11), (z, y)
-    fl = FIT.resample(FIT.rounded_poly([(-1.732, 0.712), (-1.548, 0.712), (-1.548, 0.868), (-1.732, 0.868)], 0.025), 24)
-    strip(part, surf, fl + [fl[0]], 'x', -1, 0.004, 'trim')
+def _shut_map(paint):
+    """One neutral rounded corner, rotated/reflected/reused on every panel. A straight run reads
+    only across a leg (zero UV derivative along it). Mipmaps integrate the shadow as it goes subpixel.
+    The shoulder feathers into the paint. White outside, including (0, 0) on all other paint parts."""
+    from car_common import new_image
+    t = np.arange(256) + 0.5 - 128  # millimetres
+    u, v = np.meshgrid(t, t)
+    d = np.abs(np.hypot(np.minimum(u - 18, 0), np.minimum(v - 18, 0)) - 18)
+    # Recess and softer edge occlusion. End each leg with a short fade for the open ends.
+    depth = (0.67 * np.exp(-(d / 1.86) ** 4) + 0.17 * np.exp(-(d / 3.4) ** 2))
+    fade = np.clip((100 - np.maximum(u, v)) * 0.125, 0, 1)
+    value = 1 - depth * fade
+    nt = paint.node_tree
+    image = nt.nodes.new('ShaderNodeTexImage')
+    # Car paint uses this image name to identify the panel shadow through GLTFLoader.
+    image.image = new_image('panel_seams', np.repeat(value[..., None], 3, -1))
+    base = nt.nodes['Principled BSDF'].inputs['Base Color']
+    multiply = nt.nodes.new('ShaderNodeMix')
+    multiply.name = 'Panel shadow'
+    multiply.data_type = 'RGBA'
+    multiply.blend_type = 'MULTIPLY'
+    multiply.inputs[0].default_value = 1
+    multiply.inputs[6].default_value = base.default_value
+    nt.links.new(image.outputs['Color'], multiply.inputs[7])
+    nt.links.new(multiply.outputs[2], base)
+
+
+def _shut_uv(X, Y, Z):
+    """Pick a chart by face centre, before the fitted displacement. Its two coordinates measure
+    inwards from adjacent edges. Use both legs at a corner, one leg along a straight edge."""
+    a = abs(X)
+
+    def leg(d, end):
+        return d, max(0.042, 0.096 - end)
+
+    def corner(u, v):
+        return min(0.090, u), min(0.090, v)
+
+    if a > 0.71 and -0.72 < Z < 0.816 and 0.16 < Y < 0.995:
+        # Follow the sill at the bottom, the ridge half-way up and the window seal at the top.
+        def door(x, y, z):
+            if Z > 0.05:
+                d = 0.735 - (y - 0.24) / 46 - z
+                end = 0.94
+            else:
+                d = z + 0.615 + (y - 0.24) / 92 - 0.29 * max(0, y - 0.64) ** 2
+                end = 1.003
+            return corner(d, y - 0.24) if Y < 0.47 else leg(d, end - y)
+        return door
+    if X < -0.80 and -1.8 < Z < -1.48 and 0.66 < Y < 0.91:
+        return lambda x, y, z: (0.092 - abs(z + 1.64), 0.078 - abs(y - 0.79))
+    if Z > 2.11 and a < 0.55 and 0.65 < Y < 0.77:
+        return lambda x, y, z: leg(y - float(SH.BONNET_EDGE(x)) + 0.004, 0.461 - x)
+    if 0.82 < Z < 2.19 and Y > 0.732 and a < 0.815:
+        def bonnet(x, y, z):
+            edge = 0.735 + (z - 0.875) * 0.016 + max(0, z - 1.50) * 0.032
+            if Z > 1.15:
+                return leg(edge - x, y - 0.753 + max(0, 2.08 - z))
+            return corner(edge - x, z - 0.875)
+        return bonnet
+    if Z < -1.433 and Y > 0.60 and a < 0.71:
+        # Unroll the rear face into the deck at the swept lip. Both faces then read the same curve.
+        def boot(x, y, z):
+            height = y + z - SH.lamp_face_z(x, y)
+            shoulder = 0.92 + 0.40 * (x - 0.39) - 0.64 * (x - 0.39) ** 2
+            width = 0.64 + (-z - 1.53) * 0.0106 - max(0, -z - 2.0) * 0.046
+            if Z > -1.92:
+                return corner(width - x, -1.53 - z)
+            if a > 0.495:
+                return corner(width - x, height - shoulder)
+            if Y > 0.79:
+                return corner(x - 0.375, shoulder - height)
+            return corner(0.375 - x, y - 0.672)
+        return boot
+    return None
+
+
+def shut_lines(paint, parts):
+    _shut_map(paint)
+    for name, obj in parts:
+        if name not in ('shell', 'details', 'fittings'):
+            continue
+        mesh = obj.data
+        uv = mesh.uv_layers.active.data
+        for f in mesh.polygons:
+            if mesh.materials[f.material_index] != paint:
+                continue
+            # Painted lamp surrounds and handle levers must not read the optics' UVs.
+            for i in f.loop_indices:
+                uv[i].uv = (0, 0)
+            if name == 'fittings' or (name == 'details' and not 0.485 < f.center.z < 0.545):
+                continue
+            chart = _shut_uv(*K.G(f.center))
+            if chart is None:
+                continue
+            coords = []
+            for i in f.loop_indices:
+                x, y, z = K.G(mesh.vertices[mesh.loops[i].vertex_index].co)
+                coords.append(chart(abs(x), y, z))
+            us, vs = zip(*coords)
+            if max(us) < -0.016 or max(vs) < -0.016 or min(min(us), min(vs)) > 0.035:
+                continue
+            for i, (u, v) in zip(f.loop_indices, coords):
+                uv[i].uv = (0.5 + max(-0.11, min(u, 0.11)) / 0.256, 0.5 + max(-0.11, min(v, 0.11)) / 0.256)
+        mesh.update()
 
 
 # ---------------------------------------------------------------- interior
@@ -417,11 +481,59 @@ def lining(part, grid, classify):
                 # grey lining over the belt (roof, pillars), dark door cards under it
                 quad(part, q, 'c_lining' if c[1] > 0.97 else 'interior', np.array((0.0, 0.72, c[2])) - c, smooth=True)
 
+    # Continue the inner skin to the edges of the glass. The coarse bands
+    # above are inset 25 mm and otherwise leave the back of each pillar open.
+    def inner(i, j, offset):
+        x, y, z = S[i, j]
+        d = np.array((-x, 0.72 - y, 0.0))
+        return S[i, j] + d * (offset / max(1e-6, np.linalg.norm(d)))
+
+    def strip(a, b, material='interior'):
+        for v, w, r, s in zip(a, a[1:], b[1:], b):
+            if np.linalg.norm(np.cross(w - v, s - v)) < 1e-8:
+                continue
+            for sign in (-1, 1):
+                face = [p * (sign, 1, 1) for p in (v, w, r, s)]
+                center = np.mean(face, axis=0)
+                quad(part, face, material, np.array((0, 0.72, center[2])) - center)
+
+    # Each reveal starts on a sampled edge, long straight runs use every
+    # second station. The direction across the roof is on the finer grid.
+    for j in (12, 13, 14, 15):
+        col = int(np.argmin(np.abs(vs - j)))
+        run = []
+        for i in range(rows[0], rows[-1] + 1):
+            split = (classify(i, col - 1) == 'glass') != (classify(i, col) == 'glass')
+            if split:
+                run.append(i)
+            if run and (not split or i == rows[-1]):
+                samples = run[::2] + [run[-1] + 1]
+                strip([inner(k, col, 0.003) for k in samples],
+                      [inner(k, col, 0.031) for k in samples])
+                run = []
+    # Close against the cowl, the two upper headers and the parcel shelf.
+    for i in range(rows[0], rows[-1] + 1):
+        if (classify(i - 1, nr - 2) == 'glass') == (classify(i, nr - 2) == 'glass'):
+            continue
+        cols = [int(np.argmin(np.abs(vs - v))) for v in (15, 16, 17)]
+        lip = [inner(i, j, 0.004) for j in cols]
+        if zs[i] > 0.60:
+            bottom = [np.array((p[0], 0.835, 0.79)) for p in lip]
+        elif zs[i] < -1.20:
+            bottom = [np.array((p[0], 0.955, -1.46)) for p in lip]
+        else:
+            bottom = [inner(i, j, 0.033) for j in cols]
+        strip(lip, bottom)
+    for z, target, level in ((0.82, 0.79, 0.835), (-1.48, -1.46, 0.955)):
+        i = int(np.argmin(np.abs(zs - z)))
+        lip = [inner(i, int(np.argmin(np.abs(vs - v))), 0.025) for v in (12, 13, 14, 15)]
+        strip(lip, [np.array((p[0], level, target)) for p in lip])
+
 
 def interior(part):
     # floor and bulkheads
     part.box('c_carpet', -0.815, 0.815, 0.20, 0.25, -0.95, 0.80)
-    part.box('c_carpet', -0.52, 0.52, 0.20, 0.25, -1.40, -0.95)
+    part.box('c_carpet', -0.495, 0.495, 0.235, 0.25, -1.40, -0.95)
     for sx in (-1, 1):                                                   # rear wheel tubs
         part.box('interior', min(sx * 0.52, sx * 0.60), max(sx * 0.52, sx * 0.60), 0.25, 0.62, -1.40, -0.95)
     part.box('interior', -0.815, 0.815, 0.25, 0.62, 0.70, 0.80)          # foot well wall / firewall
@@ -432,8 +544,8 @@ def interior(part):
                     (sx * 0.822, 0.895, -0.95)], 'interior', (-sx, 1.0, 0.0))
         quad(part, [(sx * 0.60, 0.25, -0.95), (sx * 0.83, 0.25, -0.95), (sx * 0.822, 0.895, -0.95),
                     (sx * 0.60, 0.62, -0.95)], 'interior', (0.0, 0.0, 1.0))
-        quad(part, [(sx * 0.815, 0.25, 0.80), (sx * 0.815, 0.25, 0.70), (sx * 0.83, 0.90, 0.70),
-                    (sx * 0.83, 0.90, 0.80)], 'interior', (-sx, 0.0, 0.0))
+        quad(part, [(sx * 0.815, 0.25, 0.80), (sx * 0.815, 0.25, 0.70), (sx * 0.812, 0.875, 0.70),
+                    (sx * 0.812, 0.875, 0.80)], 'interior', (-sx, 0.0, 0.0))
     part.box('interior', -0.52, 0.52, 0.25, 0.95, -1.40, -1.30)          # behind the rear seat
     part.box('c_plastic', -0.66, 0.66, 0.95, 0.975, -1.52, -1.24)        # parcel shelf, from the seat back's top
     # dash: a deep slab under the windscreen with the binnacle on the right (driver)
@@ -455,7 +567,7 @@ def furnish(mesh):
     CC.binnacle(mesh, -0.37, 0.850, 0.47, width=0.38, height=0.078, depth=0.20)
     CC.gear_lever(mesh, 0.0, 0.48, 0.14)
     CC.hand_brake(mesh, 0.055, 0.48, -0.38)
-    CC.inside_mirror(mesh, 1.250, 0.215)
+    CC.inside_mirror(mesh, 1.217, 0.165)
     for s in (1, -1):
         CC.arm_rest(mesh, s * 0.795, 0.60, -0.30, 0.22, s)
     CC.shelf_speakers(mesh, 0.975, -1.38)
@@ -470,7 +582,7 @@ def build(mats, parent, shell, bumper, glass, grid, classify):
     deck = lambda x, z: surf.onto(x, z, 'y', 1)[1]
     w = K.Part('wing')
     wing(w, deck)
-    out.append(('wing', w.build(mats, merge_dist=0)))
+    out.append(('wing', w.build(mats, sharp=58)))
     d = K.Part('details')
     both = Surfaces(shell, glass) if glass is not None else surf
     for s in (1, -1):
@@ -481,7 +593,6 @@ def build(mats, parent, shell, bumper, glass, grid, classify):
     handles(d, surf)
     arch_lips(d, Surfaces(shell, bumper))
     door_line(d, surf)
-    shut_lines(d, surf, both)
     out.append(('details', d.build(mats, merge_dist=0)))
     import car_common as CC
     import hayate_kit as HK

@@ -24,7 +24,7 @@ def twig(rng):
     """a flat fan 0.5 m long: the axis, side shoots left and right, each forked twice, all clothed in blunt scales"""
     tw = Twig()
     main = curve(rng, (0, 0, 0), (rng.n(0.05), 1, 0), 0.5, 8, bend=(rng.n(0.12), 0, 0), wiggle=0.08)
-    tw.stem(main, 0.004, 0.0015, WOOD)
+    tw.stem(main, 0.0044, 0.0018, WOOD)
     axes = [main]
     n = 13
     for i in range(n):
@@ -35,6 +35,7 @@ def twig(rng):
         length = (0.24 * (1 - t) ** 0.8 + 0.05) * rng.u(0.85, 1.15)
         ang = math.radians(46 + rng.n(5))
         sh = curve(rng, p, d * math.cos(ang) + side * math.sin(ang), length, 5, bend=d * 0.35, wiggle=0.05)
+        tw.stem(sh, 0.0023, 0.0009, WOOD, sides=4)
         axes.append(sh)
         m = max(2, int(length / 0.028))
         for j in range(m):
@@ -50,9 +51,9 @@ def twig(rng):
                 axes.append(curve(rng, u, g * 0.75 + s3 * 0.65, rng.u(0.012, 0.022), 2))
     for pts in axes:
         old = rng.u() < 0.05
-        tw.needles(rng, pts, 0.0055, 0.0052, OLD if old else GREEN, OLD * 1.2 if old else TIP, spacing=0.0034, lean=28, flat=1.0, thickness=0.6,
+        tw.needles(rng, pts, 0.0062, 0.0055, OLD if old else GREEN, OLD * 1.2 if old else TIP, spacing=0.0034, lean=28, flat=1.0, thickness=0.6,
                    vary=0.14, shape='scale')
-    return tw.result()
+    return tw.result(anchored=True)
 
 
 def crown(f):
@@ -62,20 +63,21 @@ def crown(f):
 
 
 RECIPE = {
-    'trunk': dict(height=15.5, vary=0.1, radius=0.26, segs=18, sides=12, rep=2.0, taper=0.85, lean=0.03, wiggle=0.012, flare=0.5),
+    'trunk': dict(height=15.18, vary=0.1, radius=0.26, segs=18, sides=12, rep=2.0, taper=0.85, lean=0.03, wiggle=0.012, flare=0.5, collar=0.30),
     'levels': [
         # the boughs: level, their tips hanging
-        dict(n=86, span=(0.27, 0.985), angle=lambda f, r: 90 - 40 * f ** 1.5 + r.n(5), length=lambda f, p, r: crown(f) * r.u(0.82, 1.12),
-             droop=0.3, droop_by=lambda f: 1 - 0.7 * f, upturn=0.12, wiggle=0.14, segs=6, radius_per_m=0.0125, tip=0.004, flex=0.5),
+        dict(n=86, span=(0.27, 0.985), angle=lambda f, r: 95 - 51 * f ** 1.35 + r.n(9), length=lambda f, p, r: crown(f) * r.u(0.82, 1.12),
+             droop=0.3, droop_by=lambda f: 1 - 0.7 * f, upturn=0.24, wiggle=0.16, segs=6, radius_per_m=0.0125, tip=0.004, flex=0.5),
         dict(n=lambda p, r: max(2, int(p.length / 0.29)), span=(0.12, 0.95), planar=True, angle=lambda f, r: 54 + r.n(7),
              length=lambda f, p, r: p.length * 0.5 * (1 - 0.66 * f) * r.u(0.7, 1.12), droop=0.22, wiggle=0.08, segs=3, radius_per_m=0.008,
-             rmin=0.003, tip=0.002, flex=0.3, lift=0.08, min=0.12),
+             rmin=0.003, tip=0.002, flex=0.3, lift=0.22, twist=0.18, min=0.12),
     ],
     # the fans lie nearly flat in the bough's plane: the crown reads as plates of foliage
-    'leaf': dict(level=2, tips=[1], mode='fan', per_m=4.0, size=0.72, aspect=0.82, angle=40, roll=20, bend=0.4, start=0.04,
+    'leaf': dict(level=2, tips=[1], mode='fan', per_m=3.6, size=0.7, aspect=0.8, angle=41, roll=30, bend=0.32, start=0.04,
                  cells=['twig0', 'twig1'], tip_scale=1.15, flex=0.25),
-    'clump1': 1, 'clump2': 1, 'lod1_twigs': 5, 'lod2_every': 2, 'lod2_grow': 1.5,
-    'inner_dark': 0.32, 'volume_normal': 0.7,
+    'clump1': 1, 'clump2': 1, 'lod1_twigs': 9, 'lod1_grow': 0.9, 'lod2_every': 2, 'lod2_grow': 1.23,
+    # Keep the light on the outward face of the hanging fans in low sun.
+    'inner_dark': 0.32, 'volume_normal': 0.84, 'normal_up': -0.2,
 }
 
 BARK = strips('#2b1e17', '#63432f', '#75695c', weathered=0.4)

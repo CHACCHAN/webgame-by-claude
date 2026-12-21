@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CELLS_ROW, FIELD_SIZE, FIELD_TABLE, TABLE_ROW, type LightAtlas } from './lightAtlas';
+import { LAMP_ROW, LAMP_ACROSS, LAMP_TILE, CELLS_ROW, FIELD_SIZE, FIELD_TABLE, TABLE_ROW, type LightAtlas } from './lightAtlas';
 
 /**
  * The street lamps' light, for every lamp of a course at once and at any distance from the camera.
@@ -151,6 +151,13 @@ export function lampAt(l: FieldLayout, i: number, out = new THREE.Vector3()) {
 
 const layouts = new WeakMap<readonly FieldLamp[], FieldLayout>();
 
+/** The fixed shadow bake and the shader must agree down to the last byte. */
+export function fieldLayout(lamps: readonly FieldLamp[]) {
+  let field = layouts.get(lamps);
+  if (!field) layouts.set(lamps, field = layoutLamps(lamps));
+  return field;
+}
+
 /**
  * The one light that is all the street lamps (its shader: `lampFieldNode.ts`). `intensity` is a lamp's light to all
  * sides in candela, `beam` the strength of the pool under it.
@@ -159,6 +166,9 @@ export class LampField extends THREE.Light {
   readonly isLampField = true;
   override readonly type = 'LampField';
   beam = 0;
+  hasDepth = false;
+  /** Leave some bounced light on the far side of a building or hedge. */
+  shade = 0.76;
   /** the share of a lamp's light that goes above its horizontal (`LAMP_CUT`) */
   spill = LAMP_CUT.spill;
   /** the grid's corner (x, z) and cells per metre */
@@ -175,10 +185,14 @@ export class LampField extends THREE.Light {
   }
 
   /** The lamps of the course that is shown (an empty list: none). Their layout is worked out once per list. */
-  show(lamps: readonly FieldLamp[]) {
-    let l = layouts.get(lamps);
-    if (!l) layouts.set(lamps, (l = layoutLamps(lamps)));
+  show(lamps: readonly FieldLamp[], baked?: Uint8Array) {
+    const l = fieldLayout(lamps);
     this.shown = lamps;
+    this.hasDepth = false;
+    if (this.atlas.lampShadows && lamps.length && baked?.length) {
+      this.atlas.put(LAMP_ROW, LAMP_ACROSS * LAMP_TILE, baked);
+      this.hasDepth = true;
+    }
     this.atlas.put(CELLS_ROW, FIELD_SIZE, l.cells);
     this.atlas.put(TABLE_ROW, FIELD_TABLE, l.table);
     this.frame.set(l.x0, l.z0, 1 / l.cell);

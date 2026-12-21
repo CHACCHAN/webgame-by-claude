@@ -1,10 +1,13 @@
+import { reflectBarriers, showBarriers, type BarrierSurvey } from './barrierReflection';
 import * as THREE from 'three';
-import { MeshPhysicalNodeMaterial, TempNode, type NodeBuilder } from 'three/webgpu';
+import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, TempNode, type NodeBuilder } from 'three/webgpu';
 import { Fn, cameraViewMatrix, context, clearcoatNormalView, clearcoatRoughness, cross, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import { LAND, groundLight, type Preset } from './Environment';
 import { LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type FieldLamp, type LampField } from './lampField';
 import { lampPool } from './lampFieldNode';
 import { wetness } from './weather';
+import { reflectLandscape } from './landscape';
+import { rainOnCoat } from './rainBeads';
 import { skyRadiance } from './sky';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -12,7 +15,7 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 /**
  * What a car's glossy surfaces mirror, worked out per pixel, in the world's own coordinates.
  *
- * The game's one reflection environment (`Environment.buildEnvMap`: the sky and a ring of warm lights, blurred into
+ * The game's one reflection environment (`Environment.buildEnvMap`: the sky over level ground, blurred into
  * a PMREM) knows nothing near the car. A cube map drawn around the car would show what stands there, but it is a
  * second drawing of the scene (every draw call again, every shader built again for another target, the shadow maps
  * drawn again), a face a frame behind the car at speed, and one car's view for all of them. So:
@@ -21,8 +24,8 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  *    their brightest) are drawn into every clear coat as what a lamp is in a car's body: a streak along the vehicle's
  *    length, as wide across as the coat and the lamp's face allow, with a glow round it (`lampStreaks`). It slides
  *    over bonnet, roof and glass as the car drives under the lamps. A point light's highlight in a coat this smooth
- *    is one pixel that flickers (the lamp field gives these materials none, `lampFieldNode.ts`). Paint keeps the
- *    environment map for everything else.
+ *    is one pixel that flickers (the lamp field gives these materials none, `lampFieldNode.ts`). Paint and glass also
+ *    see the surrounding ridges, crowns and roofs (`landscape.ts`).
  *  - glass mirrors the surroundings as a car on a road has them: the sky as the dome draws it (gradient, the glow
  *    round sun or moon, the town's glow, the cloud cover), sharp; the road under the car, a plane through the car's
  *    wheels (`onCarsGround`), lit by the sky, the sun or moon and the street lamps around the place the mirror ray
@@ -36,6 +39,8 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** the luminous face of a street lamp, as a radius (m) */
 const LAMP_FACE = 0.3;
+// The first two taps catch the roof of a rock shed. The last ones reach the ridgeline behind it.
+const REFLECTION_TAPS = [5, 9, 16, 27, 47, 84, 160, 350, 795];
 /** lamps the mirror images know, and how far from the camera the furthest of them can be (m) */
 const NEAR = 8, NEAR_REACH = 180;
 /** asphalt: what it gives back of the light on it (albedo / π), dry and wet */
@@ -132,6 +137,10 @@ let field: LampField | null = null;
 /** The street lamps the mirror images show (`LightRig`: the game has one lamp field for the page's life). */
 export function mirrorLamps(lamps: LampField) {
   field = lamps;
+}
+
+export function barriersAround(survey: BarrierSurvey | undefined, focus: THREE.Vector3) {
+  if (field) showBarriers(survey, focus, sky.ground.value, field);
 }
 
 /**
@@ -234,15 +243,21 @@ class SurroundingsNode extends TempNode {
     if (this.kind === 'light' || !ctx.getUV || !ctx.getTextureLevel) return this.blurred(builder);
     const coat = this.kind === 'coat';
     const level: N = coat ? clearcoatRoughness : roughness;
-    // Paint: the game's environment map as before, and in the coat the street lamps as what they are in a mirror.
-    // (The whole mirror image below was tried on paint too, 11-12/13: by day it turned the black lower body tan,
-    // the sky's bright horizon at full strength where the map has its dark ground and the blur of a rough layer;
-    // by night the difference in the paint did not show. Glass is where it shows.)
-    // (inside a function: what the loops below add up is a list of statements, and a node's `setup` has no list of
-    // its own to put them in; without it the streaks were silently dropped, 11-18)
-    if (builder.material.userData.carGlass !== true) return coat ? this.blurred(builder).add(Fn(() => this.lampStreaks(level))()) : this.blurred(builder);
+    const glass = builder.material.userData.carGlass === true;
+    if (!glass && !coat) return this.blurred(builder);
     const uv: N = ctx.getUV(this, builder);
-    return Fn(() => this.mirrored(uv, level, coat))();
+    const environment = glass ? null : this.blurred(builder);
+    // Keep the PMREM for the colour layer and the lower hemisphere of the coat. In particular a
+    // bright horizon cannot light the underside of the doors. The pane has its own lit road below.
+    return Fn(() => {
+      const dir: N = uv.toVar();
+      const source: N = glass ? this.mirrored(dir, level) : environment;
+      const hills = reflectLandscape(positionWorld, dir, level.mul(level).mul(2).add(0.012), sky.ground.mul(LAND), REFLECTION_TAPS);
+      const amount = smoothstep(-0.035, 0.055, dir.y);
+      const image: N = source.mul(hills.a.mul(amount).oneMinus()).add(hills.rgb.mul(amount));
+      const nearby = reflectBarriers(positionWorld, dir, level, image);
+      return coat ? nearby.add(this.lampStreaks(level)) : nearby;
+    })();
   }
 
   /**
@@ -308,13 +323,13 @@ class SurroundingsNode extends TempNode {
   }
 
   /** what is seen from the pixel in the direction `D` (world), blurred as a surface of roughness `rough` does */
-  private mirrored(D: N, rough: N, coat: boolean): N {
+  private mirrored(D: N, rough: N): N {
     const P: N = positionWorld;
     // the half width of a mirror image's blur, as an angle (GGX: the lobe of the mirror direction is twice the normals')
     const blur: N = rough.mul(rough).mul(2).toVar();
 
     // ---- the sky, as the dome draws it (without its disc, stars and the clouds' pattern)
-    const col: N = vec3(skyRadiance(D, false)).toVar();
+    const col: N = vec3(skyRadiance(D, 'mirror')).toVar();
 
     // ---- the road under the car, and the land beyond it
     const n: N = groundPlane.xyz;
@@ -337,9 +352,6 @@ class SurroundingsNode extends TempNode {
     const edge: N = blur.add(0.012);
     col.assign(mix(col, ground, smoothstep(edge.negate(), edge, dip)));
 
-    // ---- the lamps themselves: only a coat is smooth enough to show them (the pane under it has the lamp field's
-    // own highlight)
-    if (coat) col.addAssign(this.lampStreaks(rough));
     return col;
   }
 }
@@ -358,6 +370,7 @@ function mirroring<T extends MeshPhysicalNodeMaterial>(mat: T): T {
   const node = surroundings();
   if (node) {
     mat.envNode = node as never;
+    rainOnCoat(mat);
     // (the lights: no point highlight in this material's coat, `coatGlint.ts`; the lamps are in its mirror image)
     mat.userData.lampImage = true;
   }
@@ -384,6 +397,45 @@ class GlassMaterial extends MeshPhysicalNodeMaterial {
   override setupPremultipliedAlpha(_builder: NodeBuilder, outputNode: N): N {
     return outputNode;
   }
+}
+
+let throughPane: N = null;
+
+/**
+ * A sightline across the cabin leaves through a second pane. The physical
+ * material draws only the outside faces. Draw the inside first, multiplying
+ * the light arriving from outdoors. Opaque seats and pillars already wrote
+ * depth and reject this draw. No separate geometry, lights or capture pass.
+ * A single DoubleSide draw would change the tint with triangle order.
+ */
+export function insideGlass(m: THREE.Mesh, outside: THREE.Material) {
+  if (!field || m.material !== outside) return;
+  const mat = new MeshBasicNodeMaterial();
+  mat.name = 'inside-glass';
+  mat.transparent = true;
+  mat.depthWrite = false;
+  mat.fog = false;
+  mat.side = THREE.BackSide;
+  mat.blending = THREE.MultiplyBlending;
+  mat.premultipliedAlpha = true;
+  mat.opacity = outside.opacity;
+  // A stable attenuation of the visible surface. Keep its motion vector and history.
+  mat.userData.reactive = 0;
+  if (!throughPane) {
+    // Refracted angle inside ordinary glass (n ≈ 1.5) sets the path length.
+    const mu: N = dot(normalView, positionViewDirection).abs().min(1);
+    const path: N = mu.mul(mu).sub(1).div(2.25).add(1).inverseSqrt();
+    const tint = vec3(0.88, 1, 0.97).mul(float(1).sub(materialOpacity));
+    const pass = float(1).sub(pow(mu.oneMinus(), 5)).mul(0.96);
+    throughPane = vec4(pow(tint, vec3(path)).mul(pass), 1);
+  }
+  // NodeMaterial.fragmentNode bypasses the pass's velocity and reactive outputs.
+  // outputNode replaces only the colour and keeps the MRT contract on WebGPU.
+  mat.outputNode = throughPane;
+  const inside = new THREE.Mesh(m.geometry, mat);
+  inside.name = mat.name;
+  inside.renderOrder = m.renderOrder - 1;
+  m.add(inside);
 }
 
 let pane: N = null;

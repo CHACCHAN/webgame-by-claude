@@ -96,6 +96,19 @@ owner puts the zips into `~/Downloads` (2026-11-02).
 | `supra` | Toyota Supra RZ (JZA80, late, factory wing) | **own** (Blender, `tools/blender/cars/supra*.py`) | — | own | **in game** since 2026-11-10; rebuilt 2026-11-26 for PC ultra-detail (123 k tris, 1.8 MB, 2048 px PBR atlases + normals, 64-seg tyres, 56-seg cross-drilled floating discs & calipers, 3D coilovers/underside/cabin, 32-ray AO); fitted to 7 Commons photos (`fitdata/supra/photos.json`) |
 | `hayate` | Toyota Sprinter Trueno AE86 GT-APEX (late) | **own** (Blender, `tools/blender/cars/hayate*.py`) | — | own | **in game** since 2026-11-07; rebuilt 2026-11-26 for PC ultra-detail (84 k tris, 1.6 MB, 2048 px PBR atlases + normals, 64-seg tyres, 56-seg cross-drilled floating discs & calipers, 3D coilovers/underside/cabin, 32-ray AO); fitted to 6 Commons photos (`fitdata/hayate/ref/list.json`) |
 
+### 2026-12-21　既存の自作車9台の改修と交通車
+
+上表の2026年11月の数値は当時のもの。v3.6.0 では同じ Blender レシピから灯具、窓枠、車室、車輪まわりと外板の修正版を出力した。
+合わせ目のある車種の `panel_seams` は輪郭から距離を計算して焼いた自作の陰影。新しい写真テクスチャや第三者の3Dデータは使用していない。
+`public/models/traffic/*.glb` はこれらの走行モデルの軽量版。塗り分け、灯具、滑らかな法線と輪郭を残し、車体内部などを整理した。
+元の GLB を更新したら `cd frontend && npx tsx tools/traffic-models.ts <id>` でその車の交通用モデルも更新し、`npx tsx tools/traffic-models.ts --check` で照合する。
+
+灯火の分け方を確認した資料は以下。掲載写真は観察と寸法の見当を付けるためだけに使った。これらのサイトの画像は配布物に含めない。
+
+- SU7 の弧の位置灯と制動灯は [車灯研究院によるレンズの分解](https://www.eefocus.com/article/1751989.html)、U9 の中央の制動灯は [後面の紹介](https://auto.ifeng.com/c/8XMrq4d1tIV) を参照。
+- Cybertruck の点灯区間は [量産車の試乗記](https://www.evshift.com/273698/2024-tesla-cybertruck-review-this-is-just-plain-cool/) を参照。[発表前の試験車](https://www.thedrive.com/news/even-the-tesla-cybertrucks-brake-lights-dont-make-sense) には点灯パターンの違いがある。
+- 同車の後退灯は [メーカーの整備資料](https://service.tesla.com/docs/Cybertruck/ServiceManual/en-us/GUID-4D8BC614-1684-4E8E-9F0D-D6842026AA22.html) のレンズ形状と [採寸用の後面写真 p120](https://commons.wikimedia.org/wiki/File:No_gassy_-_November_2024_-_Sarah_Stierch.jpg) による。左右の透明部分をプレートとの比で推定した。仕切りの細部と発光量は描画上の近似。
+
 Notes on the replaced Sketchfab models (none is in the game any more):
 
 AE86 notes: chosen over the other delivered candidate, "Toyota Trueno AE86 (Initial D)" by Flamestroke
@@ -133,8 +146,8 @@ material names survive). The resulting GLBs are adaptations under the same licen
 Since 2026-11-03 every scenery model is our own: built from numbers by Python scripts in Blender 5.2 LTS
 (`tools/blender/props/<id>.py`, headless) and optimised by `node tools/blender-models.cjs props`
 (meshopt, WebP) into `frontend/public/models/props/*.glb`; size, facing and origin are set in `PROPS`
-(`src/game/render/props.ts`), placement in `TrackScenery.ts`. Each model falls back to its procedural shape when it
-fails to load. No third-party geometry or textures; dimensions from public figures and photos (used for measuring
+(`src/game/render/props.ts`), placement in `TrackScenery.ts`. The original props fall back to procedural shapes when
+they fail to load. No third-party geometry or textures. Dimensions from public figures and photos (used for measuring
 only). Street light, wind turbine (rotor turns), curve mirror, vending machine (front lit at night; generic drinks,
 no brands or logos), torii, stone lantern, bus stop, traffic cone.
 Re-modelled 2026-11-12 (all thirteen, the AUTOBAHN's five included): real construction (footings, base plates and
@@ -145,6 +158,26 @@ and bakes them with Cycles into one atlas per model (base colour, occlusion / ro
 so every prop is one material = one draw call. What is written on them (price tags, timetable, the shrine's name
 board, number plates, warning signs) is painted by `paint.py` / `paint_autobahn.py` with PIL and the system's Noto
 Sans / Serif CJK fonts (invented names and numbers, no brands). No third-party geometry, textures or photos.
+
+Kirifuri Lakeside, 2026-12-20, v3.6.0. The owner reviewed and approved the [house and village](visuals/kirifuri/01-town.jpg),
+[two hotel signs and entrances](visuals/kirifuri/02-hotels.jpg) and [both utility poles and cables](visuals/kirifuri/03-poles.jpg)
+before placement. The names and dimensions are fictional. The four models and their textures were built locally,
+with our scripts in `tools/blender/props` and Blender 5.2.3. The pictures linked here are model sheets.
+The running game draws the scene in 3D. No generated backgrounds or third-party models are involved.
+
+| GLB stem | Bytes | Triangles per placement | Use |
+|---|---:|---:|---|
+| `town_house_a` | 225,664 | 2,638 | Six houses, individually tinted walls and lit rooms |
+| `town_hotel` | 407,280 | 13,896 or 14,010 | Shared shell with one sign and entrance per hotel |
+| `utility_pole` | 318,256 | 4,968 | Three standard concrete poles |
+| `utility_pole_transformer` | 449,360 | 9,800 | Three fitted poles including the local connections |
+
+Rebuild in `frontend` with `node tools/blender-models.cjs props town_house_a,town_hotel,utility_pole,utility_pole_transformer`.
+`town_kit.py`, `paint_town.py` and `town_strip.py` provide shared details and lettering. The glow texture's alpha
+channel encodes room IDs. The hotel reflection texture is projected from the geometry in memory. All the suspended
+spans and house connections are generated in `townWires.ts`. Both pole types use the same attachment points. If
+both files fail, their wires are left out too. The four files are requested only for Kirifuri.
+
 The roadside's modules (2026-11-11; `tools/blender/roadside/<id>.py` → `node tools/blender-models.cjs roadside`
 → `frontend/public/models/roadside/*.glb`, laid along the road by `render/roadside.ts`): guardrail span (W-beam, splice,
 post), its end terminal, delineator, gutter grating, rockfall fence bay. Own geometry, no textures; dimensions from the

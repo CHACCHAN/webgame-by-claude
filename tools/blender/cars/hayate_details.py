@@ -12,8 +12,6 @@ from mathutils import Vector
 import hayate_kit as K
 import hayate_body as BD
 
-GAP_W = 0.0045          # shut line width
-GAP_LIFT = 0.0012
 
 
 def _ray_x(bvh, y, z, x0=1.4):
@@ -72,7 +70,7 @@ def patch(mesh, bvh, mat, u_range, v_range, along, side=1, nu=6, nv=3, lift=0.00
 # ---------------------------------------------------------------- front
 
 
-def nose(mesh, bvh):
+def nose(mesh):
     """slim grille between the pods, corner lamps on the fender corners"""
     # grille: a recessed black slot with five horizontal slats, x 0…0.352 (left half)
     zf = BD.Z_NOSE - 0.024
@@ -86,25 +84,43 @@ def nose(mesh, bvh):
     for k in range(4):
         y = K.lerp(y0 + 0.007, y1 - 0.007, k / 3)
         mesh.box('trim', 0.0, xg, y - 0.0025, y + 0.0025, zf - 0.014, zf + 0.001, bevel=0.001, segments=1)
-    # corner lamps: a lens wrapping the fender corner, smoked in front, amber on the side
-    path = []
-    # front part from x = 0.565 to the corner, then back along the side
-    # r04 / n44: a lens ~5 cm tall on the fender's front corner under the lid line, round onto the side
-    yl = 0.726
-    for k in range(9):
-        x = K.lerp(0.630, 0.762, k / 8)
-        path.append((x, yl, BD.Z_NOSE))
-    for k in range(1, 7):
-        a = math.radians(90 * k / 6)
-        path.append((0.762 + 0.022 * math.sin(a), yl, BD.Z_NOSE - 0.03 * (1 - math.cos(a))))
-    for k in range(1, 6):
-        path.append((0.786, yl, BD.Z_NOSE - 0.03 - 0.10 * k / 5))
-    # n44 / r03: an amber lens (the texture's amber part, u 0.6-1) in a black bezel, narrowing towards its inboard end
-    # by the pod; laid by nearest point on the body
-    n = len(path)
-    w = [K.lerp(0.032, 0.052, min(1.0, k / 8)) for k in range(n)]
-    K.lay_strip(mesh, bvh, path, [x + 0.014 for x in w], 'trim', lift=0.003)
-    K.lay_strip(mesh, bvh, path, w, 'amber', lift=0.0055, u_scale=1.4, u0=0.6)
+    # The corner light spans a recessed front panel and the side of the wing.
+    # Sweep the bezel and lens together: nearest points can jump between the
+    # two faces and turn the old strip back through the nose.
+    stations = [(0, 0., t) for t in (0., .16, .5, .84)]
+    stations.extend((1, math.pi * k / 12, 1.) for k in range(7))
+    stations.extend((2, math.pi / 2, t) for t in (.16, .5, .84, 1.))
+    radius = .011
+    # Height fraction, edge roll and standoff from the sheet metal.
+    profile = [(0, -.006, -.004), (0, -.004, .006), (0, 0, .008),
+               (1, 0, .008), (1, .004, .006), (1, .006, -.004)]
+    rows, uvs = [], []
+    for v, offset, depth in profile:
+        row, uv = [], []
+        for region, a, t in stations:
+            s = math.sin(a)
+            back = .119 * t if region == 2 else 0
+            z = BD.Z_NOSE - radius + (radius + depth) * math.cos(a) - back
+            # Taper under the folded lid, then follow the wing along the side.
+            top = .738 + .009 * s + .044 * back
+            bottom = .708 - .014 * (t if region == 0 else 1.) + .034 * back
+            y = K.lerp(bottom, top, v) + offset
+            x6, y6 = BD.HULL('h6', z)
+            x7, y7 = BD.HULL('h7', z)
+            x = K.lerp(x6, x7, max(0, min(1, (y - y6) / (y7 - y6))))
+            x += (radius + depth) * s - radius
+            if region == 0:
+                x = K.lerp(.630, x, t)
+                z -= .007 * (1 - t)
+            row.append((x, y, z))
+            # The original atlas has the amber section on u=.6..1.
+            arc = .134 * (t if region == 0 else 1.) + .019 * a + back
+            uv.append((.6 + .4 * arc / .283, v))
+        rows.append(row)
+        uvs.append(uv)
+    mesh.grid(rows, lambda i, j: 'amber' if j == 2 else 'trim', uvs=uvs)
+    for k, out in ((0, (-1, 0, 0)), (-1, (0, 0, -1))):
+        mesh.face([row[k] for row in rows], 'trim', out=out, smooth=False)
 
 
 # front combination lamp (late model): inner end, amber / clear junction (x on the bumper's face), how far the clear
@@ -229,8 +245,8 @@ def plate(mesh, centre, w, h, face, uv_box, mat='plate'):
     uv = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
     if s < 0:
         q = [q[1], q[0], q[3], q[2]]
-        uv = [uv[0], uv[1], uv[2], uv[3]]
-        uv = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+        for x in (cx - w * 0.28, cx + w * 0.28):
+            mesh.cylinder('badge', (x, cy + hh - 0.018, z - 0.0015), 0.006, 0.004, axis='z', segments=8, smooth=False)
     mesh.face(q, mat, uvs=uv, out=(0, 0, s))
 
 
@@ -259,63 +275,80 @@ def plates(mesh, bvh):
 # cameras' roll errors cancel): the lenses reach 3 cm lower, 0.562-0.716 (only a thin black edge between them and the
 # bumper on the photos), and the split between the rows is at 65 % of the height (the upper, lettered row is the
 # narrower one); the reverse lamp sits inside the lower row's middle cell with red round it.
-TAIL_Y = (0.562, 0.716)
+# Set the assembly on its gasket 1.25 mm outboard and 1.75 mm lower. The area centre of the red
+# faces (the game's light anchor) stays in place after cutting the reverse lamp out of them.
+TAIL_Y = (0.56025, 0.71425)
 TAIL_SPLIT = 0.65
-TAIL_XIN = 0.285
-TAIL_XAMBER = 0.614
-TAIL_REV = (0.432, 0.513)
-
-
-def _tail_path(y, x0, x1, wrap_deg):
-    """points on the rear face at height y from x0 outwards, round the rounded corner by wrap_deg (plan circle of
-    radius BD.TAIL_R about the corner centre)"""
-    pts, band = BD.ring(BD.Z_TAIL)
-    # outer x of the rear face at this height (the rounded corner starts here)
-    xs = [p for p in pts[:band.index(7) + 1]]
-    xr = None
-    for a, b in zip(xs[:-1], xs[1:]):
-        if a[1] <= y <= b[1]:
-            xr = K.lerp(a[0], b[0], (y - a[1]) / max(1e-9, b[1] - a[1]))
-            break
-    xr = xr if xr is not None else 0.65
-    path = []
-    xe = min(x1, xr)
-    for k in range(13):
-        x = K.lerp(x0, xe, k / 12)
-        path.append(BD.tail_warp((x, y, BD.Z_TAIL)))
-    if x1 >= xr and wrap_deg > 0:
-        zc = BD.Z_TAIL + BD.TAIL_R
-        for k in range(1, 9):
-            a = math.radians(wrap_deg * k / 8)
-            z = zc - BD.TAIL_R * math.cos(a)
-            path.append(BD.tail_warp((xr + BD.TAIL_R * math.sin(a), y, z)))
-    return path
+TAIL_XIN = 0.28625
+TAIL_XAMBER = 0.61525
+TAIL_REV = (0.43325, 0.51425)
 
 
 def tail(mesh, bvh):
-    """the tail lamps on the black band (left half): red inboard with the clear reverse lamp below, amber outboard and
-    round the corner; the garnish (slightly proud) between the lamps"""
+    """The rear combination lamp. Work in distance along the sheet, including the amber corner. One
+    continuous black carrier under separate moulded lenses. The reverse lamp has its own aperture,
+    so none of the tail light's live faces sit behind the silver reflector."""
     y0, y1 = TAIL_Y
-    ym = (y0 + y1) / 2
-    # garnish panel: x 0 … TAIL_XIN, from the bumper to the band top
+    ys = K.lerp(y0, y1, TAIL_SPLIT)
     patch(mesh, bvh, 'trim', (0.0, TAIL_XIN - 0.004), (BD.Y_RBUMP + 0.005, BD.Y_BAND - 0.006), 'z', side=-1, nu=5, nv=6,
           lift=0.006, uv=False)
-    # lens surround: a raised black frame just outside the lenses
-    K.lay_strip(mesh, bvh, _tail_path(ym, TAIL_XIN - 0.006, 1.0, 62), y1 - y0 + 0.024, 'trim', lift=0.004)
-    # red lens (inboard; the texture's u runs 0 → 1 across it); the outer cell wrapping the corner is the turn lamp:
-    # amber over its full height (lamp review 2026-11-10: r08, q02, n32 all show it amber top to bottom)
-    ys = y0 + TAIL_SPLIT * (y1 - y0)
-    K.lay_strip(mesh, bvh, _tail_path(ym, TAIL_XIN, TAIL_XAMBER, 0), y1 - y0, 'taillight', lift=0.007, uv_v=(1.0, 0.0),
-                u_scale=1.0 / (TAIL_XAMBER - TAIL_XIN))
-    K.lay_strip(mesh, bvh, _tail_path(ym, TAIL_XAMBER + 0.004, 1.0, 58), y1 - y0, 'amber', lift=0.007,
-                uv_v=(1.0, 0.0), u_scale=1.6, u0=0.6)
-    # reverse lamp: the lower part of the middle cell
-    patch(mesh, bvh, 'reverse', TAIL_REV, (y0 + 0.027, ys - 0.012), 'z', side=-1, nu=3, nv=1, lift=0.0095, uv=False)
-    # r06: the lenses sit in a black frame: proud black bars between the halves and between the cells
-    K.lay_strip(mesh, bvh, _tail_path(ys, TAIL_XIN, 1.0, 58), 0.006, 'trim', lift=0.010)
-    for x in (TAIL_REV[0] - 0.003, TAIL_REV[1] + 0.003, TAIL_XAMBER + 0.002):
-        pts = [BD.tail_warp((x, K.lerp(y0 - 0.004, y1 + 0.004, k / 4), BD.Z_TAIL)) for k in range(5)]
-        K.lay_strip(mesh, bvh, pts, 0.006, 'trim', lift=0.010)
+    # Start of the rolled corner on the tail panel, at the height of the lamps (h4 to h6).
+    corner = BD.HULL('h5', BD.Z_TAIL)[0]
+    end = corner + BD.TAIL_R * math.radians(58)
+
+    def point(s, y, lift):
+        # Smooth up to the tangent at the seam, then keep the depth normal to the rounded corner.
+        a = max(0, s - corner) / BD.TAIL_R
+        x = min(s, corner) + (BD.TAIL_R + lift) * math.sin(a)
+        z = BD.Z_TAIL + BD.TAIL_R * (1 - math.cos(a))
+        return x, y, BD.tail_warp((x, y, z))[2] - lift * math.cos(a)
+
+    def unit(mat, left, right, bottom, top):
+        # Shared vertices across each crown and its rounded shoulders. The rim of every lens meets
+        # the carrier, whose own return extends into the surrounding panel.
+        w, h = right - left, top - bottom
+        carrier = mat == 'trim'
+        cols = [0, 0.0015, 0.004, w / 2, w - 0.004, w - 0.0015, w]
+        if right > corner:
+            cols = cols[:4] + [corner - left + i * 0.006 for i in range(6)] + cols[4:]
+        rows = [0, 0.0015, 0.004, h / 2, h - 0.004, h - 0.0015, h]
+        if h < 0.015:
+            rows = [0, 0.0015, h / 2, h - 0.0015, h]
+        grid, uvs = [], []
+        for v in rows:
+            line, tex = [], []
+            for u in cols:
+                dx, dy = min(u, w - u), min(v, h - v)
+                # Pull the corners into a 4 mm radius in plan and ease the edge in section.
+                q = math.hypot(max(0, 0.004 - dx), max(0, 0.004 - dy))
+                k = max(0, q - 0.004) / max(q, 1e-6)
+                s = left + u + math.copysign(k * max(0, 0.004 - dx), w / 2 - u)
+                y = bottom + v + math.copysign(k * max(0, 0.004 - dy), h / 2 - v)
+                crown = 16 * (u / w) * (1 - u / w) * (v / h) * (1 - v / h)
+                d = min(dx, dy)
+                if carrier:
+                    lift = -0.002 if d < 0.001 else (0.003 if d < 0.003 else 0.004)
+                else:
+                    lift = (0.0036 if d < 0.001 else (0.006 if d < 0.003 else 0.0068)) + 0.002 * crown
+                line.append(point(s, y, lift - 0.003 * k))
+                if mat == 'taillight':
+                    tex.append(((s - TAIL_XIN) / (TAIL_XAMBER - TAIL_XIN), (y - y0) / (y1 - y0)))
+                else:
+                    tex.append((u / w, v / h))
+            grid.append(line)
+            uvs.append(tex)
+        mesh.grid(grid, mat, uvs=uvs, flip=True)
+
+    unit('trim', TAIL_XIN - 0.008, end + 0.006, y0 - 0.010, y1 + 0.010)
+    x0, x1 = TAIL_REV
+    for bottom, top in ((y0, ys - 0.0025), (ys + 0.0025, y1)):
+        unit('taillight', TAIL_XIN + 0.002, x0 - 0.005, bottom, top)
+        unit('taillight', x1 + 0.003, TAIL_XAMBER, bottom, top)
+        unit('lens_amber', TAIL_XAMBER + 0.005, end, bottom, top)
+    unit('taillight', x0, x1, ys + 0.0025, y1)
+    unit('taillight', x0, x1, y0, y0 + 0.025)
+    unit('reverse', x0, x1, y0 + 0.027, ys - 0.012)
+    unit('taillight', x0, x1, ys - 0.010, ys - 0.0025)
 
 
 # ---------------------------------------------------------------- sides
@@ -336,45 +369,147 @@ def stripe(mesh, bvh):
         K.lay_strip(mesh, bvh, path, y1 - y0, 'accent', lift=0.0015, direction=(-1, 0, 0))
 
 
-def gaps(mesh, bvh):
-    """shut lines: doors, hood, pop-up lids, hatch, fuel lid (right side only: see fuel_lid)"""
-    def line(pts, d=None, lift=GAP_LIFT):
-        K.lay_strip(mesh, bvh, pts, GAP_W, 'trim', lift=lift, direction=d)
-    # door: front edge (just behind the front arch, leaning with the A-pillar foot), rear edge, bottom along the sill
-    zf_top, zf_bot = BD.Z_COWL + 0.005, BD.ZF - BD.ARCH_R - 0.045
-    door_front = [(0.9, K.lerp(0.905, 0.26, k / 16), K.lerp(zf_top, zf_bot, (k / 16) ** 2 * 0.0 + k / 16 * 0.0) + K.lerp(zf_top - zf_top, 0, 0))
-                  for k in range(17)]
-    door_front = [(0.9, K.lerp(0.905, 0.26, k / 16), K.lerp(0.700, 0.758, min(1.0, k / 4)) if k < 5 else 0.758) for k in range(17)]
-    line(door_front, (-1, 0, 0))
-    door_rear = [(0.9, K.lerp(0.925, 0.26, k / 16), -0.505 - 0.012 * k / 16) for k in range(17)]
-    line(door_rear, (-1, 0, 0))
-    sill = [(0.9, 0.262, K.lerp(0.758, -0.517, k / 20)) for k in range(21)]
-    line(sill, (-1, 0, 0))
-    # hood: along the fender (h8 row) from the cowl to the lid, and round the lids (inner and rear edges)
-    hood = [(*BD.HULL('h8', z), z) for z in [K.lerp(BD.Z_COWL - 0.02, BD.Z_LID, k / 16) for k in range(17)]]
-    line([(p[0], p[1] + 0.01, p[2]) for p in hood])
-    lid = BD.lid_grid()
-    rear = [p for p in (lid[j][-1] for j in range(len(lid)))]
-    inner = [lid[-1][i] for i in range(len(lid[0]))]
-    # (the folded lids stand a hair proud of the hull the lines are laid on: lifted clear, or they show as dashes)
-    line([(p[0], p[1] + 0.01, p[2] - 0.002) for p in rear], lift=0.0042)
-    line([(p[0] - 0.002, p[1] + 0.01, p[2]) for p in inner], lift=0.0042)
-    # hood's rear edge at the cowl (under the windscreen base, mostly covered by the cowl panel)
-    # hatch: across the tail just above the lamp band, and up beside the hatch glass
-    yh = BD.Y_BAND + 0.004
-    line([BD.tail_warp((K.lerp(0.0, 0.64, k / 14), yh, BD.Z_TAIL - 0.05)) for k in range(15)], (0, 0, 1))
+def _panel_map(materials):
+    """A round corner for door, filler flap and hatch, and a square junction at
+    the pop-up lids. Both paint colours use the same millimetre-scale profile."""
+    import numpy as np
+    import car_common as CC
+    t = np.arange(256) + .5
+    x, y = np.meshgrid(t, t)
+    # 0.75 texel/mm leaves room for the wide roof triangles. The junction
+    # uses 1 texel/mm. Place both far enough from (0, 0) to leave it white.
+    u, v = (x - 96) / .75, (y - 180) / .75
+    r = 16
+    corner = abs(np.hypot(np.minimum(u - r, 0), np.minimum(v - r, 0)) - r)
+    u, v = x - 88, y - 52
+    joint = np.minimum(abs(v), np.hypot(u, np.minimum(v, 0)))
+    d = np.where(y < 116, joint, corner)
+    shade = .67 * np.exp(-(d / 1.80) ** 4) + .17 * np.exp(-(d / 3.26) ** 2)
+    fade = np.where(y < 116, np.minimum(x, np.minimum(252 - x, 110 - y)),
+                    np.minimum(250 - x, 250 - y))
+    mask = 1 - shade * np.clip(fade * .1, 0, 1)
+    image = CC.new_image('panel_seams', np.repeat(mask[..., None], 3, -1))
+    for name in ('paint', 'accent'):
+        nt = materials[name].node_tree
+        tex = nt.nodes.new('ShaderNodeTexImage')
+        tex.image = image
+        base = nt.nodes['Principled BSDF'].inputs['Base Color']
+        mul = nt.nodes.new('ShaderNodeMix')
+        mul.data_type = 'RGBA'
+        mul.blend_type = 'MULTIPLY'
+        mul.inputs[0].default_value = 1
+        mul.inputs[6].default_value = base.default_value
+        nt.links.new(tex.outputs['Color'], mul.inputs[7])
+        nt.links.new(mul.outputs[2], base)
 
 
-def fuel_lid(mesh, bvh):
-    """the fuel filler lid on the right rear quarter (−x), a rounded rectangle outline"""
-    zc, yc, w, h, r = -1.78, 0.775, 0.135, 0.105, 0.015
-    pts = []
-    for (sx, sy, a0) in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)):
-        for k in range(4):
-            a = math.radians(a0 + 90 * k / 3)
-            pts.append((-1.0, yc + sy * (h / 2 - r) + r * math.sin(a), zc + sx * (w / 2 - r) + r * math.cos(a)))
-    pts.append(pts[0])
-    K.lay_strip(mesh, bvh, pts, GAP_W, 'trim', lift=GAP_LIFT, direction=(1, 0, 0))
+def _panel_chart(obj, X, Y, Z):
+    """Distances into a panel, in the body loft's frame before the front drop and fit."""
+    a = abs(X)
+
+    def leg(d):
+        return d, .036
+
+    if obj in ('popup_l_pod', 'popup_r_pod'):
+        # The lid spans exactly the missing h7..h9 faces, even after folding.
+        def lid(x, y, z):
+            edge = BD.HULL('h7', z)[0] - x if a > .56 else x - .36
+            return edge, z - BD.Z_LID, True
+        return lid
+    # Select by face centre, but interpolate the distances from its corners.
+    if obj in ('hull', 'details') and a > .701 and -.612 < Z < .84 and .21 < Y < .932:
+        def door(x, y, z):
+            if Z > .12:
+                gap = .758 - .36 * max(0, y - .744) - z
+            else:
+                gap = z + .517 - .018 * (y - .26)
+            return y - .262, gap
+        return door
+    if obj == 'hull' and X < -.702 and abs(Z + 1.78) < .13 and abs(Y - .775) < .115:
+        def filler(x, y, z):
+            return (.0675 - math.copysign(1, Z + 1.78) * (z + 1.78),
+                    .0525 - math.copysign(1, Y - .775) * (y - .775))
+        return filler
+    if obj in ('hull', 'greenhouse') and Z < -.84 and Y > .736:
+        if obj == 'greenhouse' and a > .690:
+            return None
+        def hatch(x, y, z):
+            gap = .626 - x - .060 * (z + 1.92)
+            if Z < -1.97:
+                return gap, y - BD.Y_BAND - .002
+            return -.881 - z - .015 * (1 - (x / .56) ** 2), gap
+        return hatch
+    if obj == 'hull' and Z > .69 and Y > .688:
+        if Z < BD.Z_LID:
+            if a > BD.HULL('h7', Z)[0]:
+                return None
+            if a > .36 and Z > 1.52:
+                return lambda x, y, z: (BD.HULL('h8', z)[0] - x, BD.Z_LID - z, True)
+            if a > .60:
+                return lambda x, y, z: leg(BD.HULL('h8', z)[0] - x)
+        elif a < .36:
+            return lambda x, y, z: leg(.36 - x)
+        elif a > .74:
+            return lambda x, y, z: leg(BD.HULL('h7', z)[1] - y)
+    return None
+
+
+def gaps(body, materials):
+    """Replace raised trim ribbons by a shared paint shadow. Work with the pods closed
+    and address both the base metal and the separate stripe at the door openings."""
+    import bpy
+    _panel_map(materials)
+    pods = [(o, o.rotation_euler.x) for o in body.children if o.name in ('popup_l', 'popup_r')]
+    for hinge, _ in pods:
+        hinge.rotation_euler.x = hinge['popupClosed']
+    bpy.context.view_layer.update()
+    for obj in body.children_recursive:
+        if obj.type != 'MESH':
+            continue
+        mesh = obj.data
+        slots = {i for i, m in enumerate(mesh.materials) if m.name in ('paint', 'accent')}
+        if not slots:
+            continue
+        layer = mesh.uv_layers.active or mesh.uv_layers.new(name='UVMap', do_init=False)
+        mat = obj.matrix_world
+        for f in mesh.polygons:
+            if f.material_index not in slots:
+                continue
+            for i in f.loop_indices:
+                layer.data[i].uv = (0, 0)
+            chart = _panel_chart(obj.name, *K.G(mat @ f.center))
+            if not chart:
+                continue
+            coords = []
+            for j in f.vertices:
+                x, y, z = K.G(mat @ mesh.vertices[j].co)
+                coords.append(chart(abs(x), y, z))
+            us, vs = zip(*(p[:2] for p in coords))
+            if len(coords[0]) == 3:
+                # The T across the bonnet is square where it meets the lid opening.
+                if min(vs) > .018:
+                    coords = [(u, .036) for u in us]
+                elif min(us) > .018 or max(us) < -.018:
+                    coords = [(v, .036) for v in vs]
+                else:
+                    for i, (u, v, _) in zip(f.loop_indices, coords):
+                        layer.data[i].uv = ((.088 + max(-.065, min(.15, u))) / .256,
+                                            (.052 + min(.046, max(-.04, v))) / .256)
+                    continue
+            us, vs = zip(*coords)
+            if max(us) < -.018 or max(vs) < -.018 or min(min(us), min(vs)) > .034:
+                continue
+            for i, (u, v) in zip(f.loop_indices, coords):
+                if min(vs) > .026:
+                    v = .048
+                elif min(us) > .026:
+                    u, v = v, .048
+                layer.data[i].uv = ((.096 + .75 * max(-.12, min(.19, u))) / .256,
+                                    (.180 + .75 * max(-.078, min(.078, v))) / .256)
+        mesh.update()
+    for hinge, angle in pods:
+        hinge.rotation_euler.x = angle
+    bpy.context.view_layer.update()
 
 
 def handle(mesh, bvh):
@@ -403,7 +538,7 @@ def mirror(mesh):
     w, h, d = 0.155, 0.105, 0.080
     cz = 0.565
     cx, cy = 0.870, BD.g_glass_bottom(cz)[1] + 0.018 + h / 2
-    mesh.box('trim', 0.752, 0.80, cy - 0.032, cy - 0.002, 0.545, 0.585, bevel=0.006, segments=1)
+    mesh.box('trim', 0.744, 0.80, cy - 0.032, cy - 0.002, 0.545, 0.585, bevel=0.006, segments=1)
     m = K.Mesh('mirror')
     m.box('trim', cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2, cz - d / 2, cz + d / 2, bevel=0.022, segments=3)
     # the housing leans back at the outer end
@@ -454,7 +589,18 @@ def window_trim(mesh, bvh):
     strip([rows[j_edge + 1][i] for i in seq], 0.026)
     ic = seq[0]
     strip([rows[j][ic] for j in range(j_edge + 1, j_top + 1)], 0.026)
-    strip([rows[j][seq[-1]] for j in range(j_edge + 1, j_top + 1)], 0.03)
+    # Follow both sides of the bend below the glass. A single tangent strip
+    # can fall through the deck on either side of the wiper.
+    seal = [[], [], []]
+    i = seq[-1]
+    for row in rows[j_edge + 1:]:
+        p = Vector(row[i])
+        up = (Vector(row[i - 1]) - p).normalized()
+        down = (Vector(row[i + 1]) - p).normalized()
+        n = Vector((0, up.z - down.z, down.y - up.y)).normalized()
+        for line, offset, h in zip(seal, (.015 * up, Vector(), .015 * down), (.002, .003, .002)):
+            line.append(tuple(p + offset + h * n))
+    mesh.grid(seal, 'trim', flip=True)
     return rows, kinds, cols
 
 

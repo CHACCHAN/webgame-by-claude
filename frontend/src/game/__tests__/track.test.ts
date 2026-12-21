@@ -3,6 +3,9 @@ import { Track } from '../track/Track';
 import { OBORO_DOWNHILL } from '../track/courseDesign';
 import { buildTerrain, planTerrain } from '../track/terrain';
 import { terrainThreads } from '../track/terrainJob';
+import { inKirifuriTown, KIRIFURI_F1, KIRIFURI_TOWN } from '../track/kirifuriTown';
+import { classifySides, SHOULDER } from '../track/roadGeometry';
+import { rootingPoint } from '../render/vegetationPlanting';
 import { BAY } from '../track/landforms';
 import { findCorners } from '../track/corners';
 import { COURSES, COURSE_ORDER } from '../track/courses';
@@ -164,6 +167,53 @@ describe('terrain never covers the road (all courses)', () => {
   }
 });
 
+describe('Kirifuri lakeside', () => {
+  const c = COURSES['kirifuri-lakeside'];
+  const t = new Track(c.design);
+  const terrain = buildTerrain(t, c.landform);
+  const lake = c.landform.waterLevel;
+  if (lake === null) throw new Error('Kirifuri must have a lake');
+
+  it('keeps the hotels, their entrance canopies and the houses level above water on the drawn triangles', () => {
+    const footprint = (b: typeof KIRIFURI_F1.hotel, left: number, right: number, back: number, front: number) => {
+      const cos = Math.cos(b.yaw), sin = Math.sin(b.yaw);
+      let error = 0, cleared = true;
+      for (let i = 0; i <= 32; i++) for (let j = 0; j <= 16; j++) {
+        const u = left + (right - left) * i / 32, v = back + (front - back) * j / 16;
+        const x = b.x + u * cos + v * sin, z = b.z - u * sin + v * cos;
+        cleared &&= inKirifuriTown(x, z);
+        error = Math.max(error, Math.abs(rootingPoint(terrain.near, x, z).y - b.y), Math.abs(terrain.heightAt(x, z) - b.y));
+      }
+      expect(cleared).toBe(true);
+      expect(error).toBeLessThan(0.001);
+      expect(b.y).toBeGreaterThan(lake);
+    };
+    // Local bounds including the street-side drive on A and the lake-side drive on B.
+    footprint(KIRIFURI_TOWN.hotel, -24.1, 25.4, -10.25, 7.65);
+    footprint(KIRIFURI_F1.hotel, -24.1, 25.4, -10.25, 13.05);
+    for (const b of KIRIFURI_TOWN.houses) footprint(b, -5.3, 5.3, -4.55, 5.15);
+    for (const [x, z] of KIRIFURI_TOWN.shore.slice(3, 7)) {
+      expect(rootingPoint(terrain.near, x, z).y).toBeLessThan(lake);
+    }
+  });
+
+  it('centres both built towns on land and leaves both street mouths clear of rails', () => {
+    expect(c.landform.cities).toHaveLength(2);
+    for (const city of c.landform.cities) {
+      expect(city.built && inKirifuriTown(city.x, city.z)).toBe(true);
+      expect(terrain.heightAt(city.x, city.z)).toBeGreaterThan(lake);
+    }
+    const sides = classifySides(t, terrain);
+    for (const { access: { s, side } } of [KIRIFURI_TOWN, KIRIFURI_F1]) {
+      const p = t.pointAt(s, side * (t.width[s] / 2 + SHOULDER));
+      expect(inKirifuriTown(p.x, p.z)).toBe(false);
+      expect(inKirifuriTown(p.x, p.z, 3)).toBe(true);
+      const verge = side === 1 ? sides.right : sides.left;
+      expect(verge.valley.slice(s - 6, s + 7).some(Boolean)).toBe(false);
+    }
+  });
+});
+
 describe('street lamps', () => {
   it('turn their arm (local −X) towards the road in every direction', async () => {
     const THREE = await import('three');
@@ -206,10 +256,9 @@ describe('terrain worked out in stripes (the rows each worker takes)', () => {
     for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false;
     return true;
   };
-  const c = COURSES['tenrou-skyline'];
-  const t = new Track(c.design);
-
-  it('is the same to the bit as the terrain built in one go, in whatever order the stripes arrive', () => {
+  it.each(['tenrou-skyline', 'kirifuri-lakeside'] as const)('%s: matches a single build bit for bit with stripes out of order', (id) => {
+    const c = COURSES[id];
+    const t = new Track(c.design);
     const whole = buildTerrain(t, c.landform);
     // (each worker lays the course out again: another Track of the same design)
     const n = 5, stripes = [3, 0, 4, 2, 1].map((k) => planTerrain(new Track(c.design), c.landform).stripe(k, n));
@@ -223,6 +272,8 @@ describe('terrain worked out in stripes (the rows each worker takes)', () => {
   });
 
   it('refuses rows that are missing, given twice or of another size', () => {
+    const c = COURSES['tenrou-skyline'];
+    const t = new Track(c.design);
     const plan = planTerrain(t, c.landform, { nearCell: 16, farCell: 96 });
     const a = plan.stripe(0, 2), b = plan.stripe(1, 2);
     expect(() => plan.finish([a])).toThrow();
@@ -234,8 +285,9 @@ describe('terrain worked out in stripes (the rows each worker takes)', () => {
     expect(same(plan.finish(all).near.heights, plan.finish([a, b]).near.heights)).toBe(true);
   });
 
-  it('uses all cores but the page\'s own, within reason', () => {
-    expect(terrainThreads(20)).toBe(16);
+  it('leaves a core for the page and caps the number of independent Track builds at eight', () => {
+    expect(terrainThreads(20)).toBe(8);
+    expect(terrainThreads(9)).toBe(8);
     expect(terrainThreads(8)).toBe(7);
     expect(terrainThreads(2)).toBe(1);
     expect(terrainThreads(1)).toBe(1);

@@ -23,18 +23,44 @@ export function roadsidePart(id: RoadsideId) {
   return parts.get(id) ?? null;
 }
 
-/** Float copies of position / normal / uv (the optimiser quantises them) in the module's frame. */
+/**
+ * Unpack once per module. The optimiser drops UVs on untextured GLBs. Project each triangle in metres in the
+ * module frame, before the bends. A single (z,y) projection collapses the grating's top, post caps and bolt
+ * sides. Split only at projection changes and keep the original smooth normals across each split.
+ */
 function plain(mesh: THREE.Mesh) {
   const geo = mesh.geometry;
-  const out = new THREE.BufferGeometry();
-  for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]] as const) {
-    const a = geo.getAttribute(name);
-    const arr = new Float32Array(geo.getAttribute('position').count * size);
-    if (a) for (let i = 0; i < a.count; i++) for (let k = 0; k < size; k++) arr[i * size + k] = a.getComponent(i, k);
-    out.setAttribute(name, new THREE.BufferAttribute(arr, size));
+  const pos = geo.getAttribute('position'), nor = geo.getAttribute('normal');
+  const points = Array.from({ length: pos.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld));
+  const normalMatrix = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
+  const a = new THREE.Vector3(), b = new THREE.Vector3();
+  const positions: number[] = [], normals: number[] = [], uv: number[] = [], index: number[] = [];
+  const remap = new Int32Array(pos.count * 3).fill(-1);
+  const ix = geo.index?.array;
+  for (let i = 0; i < (ix?.length ?? pos.count); i += 3) {
+    const tri = ix ? [ix[i], ix[i + 1], ix[i + 2]] : [i, i + 1, i + 2];
+    const p = points[tri[0]];
+    a.subVectors(points[tri[1]], p).cross(b.subVectors(points[tri[2]], p));
+    const x = Math.abs(a.x), y = Math.abs(a.y), z = Math.abs(a.z);
+    const axis = x >= y && x >= z ? 0 : y >= z ? 1 : 2;
+    for (const v of tri) {
+      const key = 3 * v + axis;
+      if (remap[key] < 0) {
+        const q = points[v];
+        remap[key] = positions.length / 3;
+        positions.push(q.x, q.y, q.z);
+        a.fromBufferAttribute(nor, v).applyNormalMatrix(normalMatrix);
+        normals.push(a.x, a.y, a.z);
+        uv.push(axis === 2 ? q.x : q.z, axis === 1 ? q.x : q.y);
+      }
+      index.push(remap[key]);
+    }
   }
-  out.setIndex(geo.index ? Array.from(geo.index.array) : [...Array(geo.getAttribute('position').count).keys()]);
-  out.applyMatrix4(mesh.matrixWorld);
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  out.setIndex(index);
   return out;
 }
 

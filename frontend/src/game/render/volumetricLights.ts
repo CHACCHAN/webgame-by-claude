@@ -1,12 +1,15 @@
+import { morningLight } from './sunHaze';
+import { roadReflection } from './roadReflection';
+import { airDensity, transmission } from './atmosphere';
 import * as THREE from 'three';
 import type { Node, TextureNode } from 'three/webgpu';
-import { Fn, If, atan, dot, float, int, max, min, screenCoordinate, select, smoothstep, tan, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, atan, dot, float, int, max, min, screenCoordinate, select, smoothstep, tan, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { scaledTexture, screenView, surfaceBlur, toScreenSpace } from './screenSpace';
 import { dipKinkNode, mainBeamNode, packDip } from './beamPattern';
 
 /**
  * The lights' glow in the air: what the haze (or the rain) between the eye and the scene scatters towards the eye
- * from the street lamps and the headlights. Worked out per pixel from the depth buffer, half the output's size:
+ * from the street lamps and the headlights. Worked out per pixel from the depth buffer, at reduced resolution:
  * - a street lamp shines equally over its lower half-space, as far as a radius: the light gathered along the view
  *   ray is a closed form (the integral of 1/d² − 1/R² along a line), no steps;
  * - a headlight is a cone: a few steps along the part of the ray that is inside it, placed where the light is (equal
@@ -93,6 +96,7 @@ const lampAt = vec4s(LAMPS), lampColour = vec4s(LAMPS);
 const spotAt = vec4s(SPOTS), spotAxis = vec4s(SPOTS), spotColour = vec4s(SPOTS), spotLeft = vec4s(SPOTS), spotUp = vec4s(SPOTS);
 const down = new THREE.Vector3();
 const uDensity = uniform(0);
+const lampCount = uniform(0, 'int'), spotCount = uniform(0, 'int');
 
 const _v = new THREE.Vector3(), _left = new THREE.Vector3();
 const _near: { d: number; i: number }[] = [];
@@ -113,25 +117,23 @@ export function updateVolume(camera: THREE.PerspectiveCamera) {
     }
     _near.sort((a, b) => a.d - b.d);
   }
-  for (let k = 0; k < LAMPS; k++) {
-    if (k >= _near.length) {
-      lampAt[k].set(0, 0, -1e4, 0);
-      continue;
-    }
+  lampCount.value = Math.min(_near.length, LAMPS);
+  for (let k = 0; k < lampCount.value; k++) {
     const lamp = volume.lamps[_near[k].i];
     toScreenSpace(_v.copy(lamp.position).applyMatrix4(view));
     const fade = 1 - THREE.MathUtils.smoothstep(Math.sqrt(_near[k].d), LAMP_REACH * 0.67, LAMP_REACH);
-    lampAt[k].set(_v.x, _v.y, _v.z, fade * volume.lampIntensity * LAMP_GAIN);
+    lampAt[k].set(_v.x, _v.y, _v.z, fade * volume.lampIntensity * LAMP_GAIN * airDensity(lamp.position.y) * transmission(Math.sqrt(_near[k].d), (lamp.position.y + camera.position.y) * 0.5));
     lampColour[k].set(lamp.color.r, lamp.color.g, lamp.color.b, 0);
   }
-  for (let k = 0; k < SPOTS; k++) {
+  spotCount.value = volume.density > 0 ? Math.min(volume.spots.length, SPOTS) : 0;
+  for (let k = 0; k < spotCount.value; k++) {
     const s = volume.spots[k];
     if (!s || !(s.intensity > 0)) {
       spotAt[k].set(0, 0, -1e4, 0);
       continue;
     }
     toScreenSpace(_v.copy(s.position).applyMatrix4(view));
-    spotAt[k].set(_v.x, _v.y, _v.z, s.intensity * volume.spotGain);
+    spotAt[k].set(_v.x, _v.y, _v.z, s.intensity * volume.spotGain * airDensity(s.position.y));
     toScreenSpace(_v.copy(s.direction).transformDirection(view));
     spotAxis[k].set(_v.x, _v.y, _v.z, Math.cos(s.angle));
     spotColour[k].set(s.color.r, s.color.g, s.color.b, Math.cos(s.angle * (1 - s.penumbra)));
@@ -148,8 +150,10 @@ export function updateVolume(camera: THREE.PerspectiveCamera) {
 }
 
 /** The glow as a texture of `scale` times the output's size (HDR colour, to be added to the picture): sample it at the screen's uv. */
-export function volumetricLights(depth: TextureNode, camera: THREE.PerspectiveCamera, scale: number): TextureNode {
+export function volumetricLights(depth: TextureNode, scene: TextureNode, camera: THREE.PerspectiveCamera, scale: number, makeTexture = scaledTexture): TextureNode {
   const view = screenView(depth, camera);
+  const reflection = roadReflection(view, scene);
+  const direct = morningLight(camera);
   const uLampAt = uniformArray(lampAt), uLampColour = uniformArray(lampColour);
   const uSpotAt = uniformArray(spotAt), uSpotAxis = uniformArray(spotAxis), uSpotColour = uniformArray(spotColour);
   const uSpotLeft = uniformArray(spotLeft), uSpotUp = uniformArray(spotUp);
@@ -170,7 +174,9 @@ export function volumetricLights(depth: TextureNode, camera: THREE.PerspectiveCa
 
     // (the work is done only where it gives light: a slot without a lamp (w = 0) and a ray that misses a lamp's
     // sphere add exactly nothing, and so are skipped: the same picture, 12-16)
-    for (let k = 0; k < LAMPS; k++) {
+    // One copy of each light's integrator in the shader. The list length is
+    // uniform over the image. A solo run usually needs just two cones of eight.
+    Loop({ start: int(0), end: lampCount, type: 'int', condition: '<' }, ({ i: k }) => {
       const L = (uLampAt.element(k) as unknown as Node<'vec4'>).toVar();
       If(L.w.greaterThan(0), () => {
         const b = dot(L.xyz, ray).toVar();
@@ -189,11 +195,11 @@ export function volumetricLights(depth: TextureNode, camera: THREE.PerspectiveCa
           glow.addAssign((uLampColour.element(k) as unknown as Node<'vec4'>).rgb.mul(gathered.mul(under).mul(phase(to, ray)).mul(L.w)));
         });
       });
-    }
+    });
 
     // (the cones' steps turn with the pixel in a pattern that repeats every five both ways)
     const turn = screenCoordinate.x.floor().add(screenCoordinate.y.floor().mul(2)).mod(5).div(5);
-    for (let k = 0; k < SPOTS; k++) {
+    Loop({ start: int(0), end: spotCount, type: 'int', condition: '<' }, ({ i: k }) => {
       const S = (uSpotAt.element(k) as unknown as Node<'vec4'>).toVar();
       // (a slot without a lamp (w = 0) and a ray that does not pass through the cone within its reach (span 0) add
       // exactly nothing: the steps, and the beam's pattern in them, are worked out only for the pixels in a beam)
@@ -245,12 +251,12 @@ export function volumetricLights(depth: TextureNode, camera: THREE.PerspectiveCa
           glow.addAssign(colour.rgb.mul(lit.mul(span).div(h.mul(h).add(SPOT_SIZE * SPOT_SIZE).sqrt().mul(STEPS)).mul(S.w)));
         });
       });
-    }
-    return vec4(glow.mul(uDensity), 1);
+    });
+    return vec4(glow.mul(uDensity).add(reflection(at)).add(direct(ray, end, turn)), 1);
   })();
 
-  const noisy = scaledTexture(raw, scale, 'volume', true);
+  const noisy = makeTexture(raw, scale, 'volume', true);
   const texel = vec2(1).div(vec2(noisy.size(int(0)) as unknown as Node<'ivec2'>));
-  const across = scaledTexture(surfaceBlur(noisy, view, vec2(texel.x, 0)), scale, 'volume.across', true);
-  return scaledTexture(surfaceBlur(across, view, vec2(0, texel.y)), scale, 'volume.down', true);
+  const across = makeTexture(surfaceBlur(noisy, view, vec2(texel.x, 0)), scale, 'volume.across', true);
+  return makeTexture(surfaceBlur(across, view, vec2(0, texel.y)), scale, 'volume.down', true);
 }

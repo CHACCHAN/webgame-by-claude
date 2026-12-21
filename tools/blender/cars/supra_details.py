@@ -8,6 +8,7 @@ Positions measured on the reference photos as noted in supra_parts; the interior
 import math
 
 import bmesh
+import numpy as np
 from mathutils import Matrix, Vector
 
 import supra_kit as K
@@ -91,6 +92,13 @@ def plate(part, mats, c, n, w=0.33, h=0.165, up=Vector((0, 1, 0))):
         j = (i + 1) % 4
         part.face([pts[i], pts[j], front[j], front[i]], mats['trim'], smooth=False,
                   out=((pts[i] + pts[j]) / 2 - Vector(c)))
+    if n.z < 0:
+        oriented_box(part, mats['bezel'], c - n * .003, n, ax, (.345, .177, .010), bevel=.003)
+        for side in (-1, 1):
+            bolt = c + ax * (.105 * side) + ay * .062 + n * .005
+            disc_lens(part, mats['satin'], bolt, n, .006, dome=.002, seg=10)
+            oriented_box(part, mats['trim'], c + ax * (.105 * side) + ay * .089 - n * .003, n, ax,
+                         (.063, .008, .016), bevel=.003)
 
 
 # ------------------------------------------------------------------ lamps
@@ -101,6 +109,104 @@ HEAD_LENSES = [((-0.058, 0.002, 0.053), (117, 87, 64)), ((0.053, -0.007, 0.043),
                ((0.163, -0.012, 0.035), (403, 77, 43))]
 
 LAMP_TOP = {}       # 3-D points along the head lamp's top edge (left), for the bonnet's shut line
+
+
+def _ridge(q, width):
+    return np.exp(-(q / width) ** 2)
+
+
+def _optic(x, y, kind):
+    """Stepped circular lenses. The clear and amber units show more of the silvered facets."""
+    r, a = np.hypot(x, y), np.arctan2(y, x)
+    row = (r * 8) % 1
+    rays = (.5 + .5 * np.cos(28 * a)) * np.clip(r * 3, 0, 1)
+    flutes = .21 * row + .13 * _ridge(row - .77, .13) - .27 * _ridge(row - .08, .093)
+    caustic = np.cos(2 * a - .44) ** 8 * r + .5 * _ridge(y + .47, .048)
+    if kind == 'red':
+        power = .495 + flutes + .105 * rays + .16 * caustic + .34 * _ridge(r, .35)
+        power = np.where(r < .776, power, .41 + .43 * rays + .15 * _ridge(r - .864, .04))
+        power += .18 * _ridge(r - .80, .012) - .39 * _ridge(r - .75, .026)
+    else:
+        power = .265 + .32 * ((a * 12 / np.pi) % 1) + .16 * rays + .25 * caustic + .68 * flutes
+        power = np.where(r < .32, .23 + .78 * _ridge(r, .185), power)
+        power += .23 * _ridge(r - .34, .027) + .24 * _ridge(r - .846, .02)
+    power = np.clip(power, .08, 1.)
+    power = np.where(r < .936, power, .21 + .37 * _ridge(r - .968, .015))
+    if kind == 'red':
+        return np.stack((power, .08 * power + .41 * power ** 8, .06 * power + .17 * power ** 7), -1)
+    if kind == 'amber_round':
+        return np.stack((power * 1.28, .62 * power + .18 * power ** 4, .13 * power), -1)
+    return power[..., None] * [.91, .97, 1.05]
+
+
+def lamp_maps():
+    """Keep the atlas dimensions and cell boundaries used by rearOptics.ts."""
+    import car_common as CC
+    x, y = np.meshgrid(*[((np.arange(320) + .5) / 160 - 1)] * 2)
+    red = CC.new_image('taillamp', _optic(x, y, 'red'))
+    atlas = np.full((512, 512, 3), .12, np.float32)
+    for name, cell in CELLS.items():
+        x0, y0, x1, y1 = [round(t * 512) for t in cell]
+        u, v = np.meshgrid((np.arange(x1 - x0) + .5) / (x1 - x0), (np.arange(y1 - y0) + .5) / (y1 - y0))
+        if name in ('reverse', 'amber_round', 'fog'):
+            rgb = _optic(2 * u - 1, 2 * v - 1, name if name != 'fog' else 'red')
+        elif name in ('stop', 'reflector'):
+            # A row of small lenticular reflectors behind the stop strip, crossed
+            # prismatic facets in the low return on the rear quarters.
+            if name == 'stop':
+                r = np.hypot((u * 18 % 1 - .5) * 2, (v - .5) * 2)
+                level = .35 + .46 * _ridge(r, .55) + .23 * _ridge(r - .75, .12)
+            else:
+                level = .48 + .32 * ((u * 19 + v * 3) % 1) - .17 * ((u * 19 - v * 3) % 1)
+            rgb = level[..., None] * [1, .12, .09]
+        else:
+            gold = .45 + .27 * (u * 32 % 1) + .17 * (v * 5 % 1) + .14 * _ridge(v - .44, .07)
+            rgb = gold[..., None] * [1.1, .59, .13]
+            if name == 'indicator_front':
+                rgb = np.where((u < .6)[..., None], rgb, gold[..., None] * [.94, .99, 1.03])
+        atlas[y0:y1, x0:x1] = rgb
+    # The three measured front cells use a common scale. The inboard bulb shield
+    # is fluted, the outboard two have thick convex glass and a cool lower return.
+    head = np.full((264, 768, 3), .08, np.float32)
+    u, v = np.meshgrid((np.arange(768) + .5) / 1.5, 176 - (np.arange(264) + .5) / 1.5)
+    for k, (_, (px, py, pr)) in enumerate(HEAD_LENSES):
+        x, y = (u - px) / pr, (v - py) / pr
+        r = np.hypot(x, y)
+        if not k:
+            rgb = _optic(x, y, 'clear')
+        else:
+            level = .15 + .44 * _ridge(r, .50) + .42 * _ridge(y + .46, .14) + .32 * _ridge(r - .84, .045)
+            level += .45 * _ridge(np.hypot(x + .32, y - .35), .18) + .21 * _ridge(y - .34, .07)
+            rgb = level[..., None] * [.75, .89, 1.07]
+        head = np.where((r < .98)[..., None], rgb, head)
+    return CC.new_image('headlamp', head), red, CC.new_image('lamps', atlas)
+
+
+def _collar(part, mats, c, n, profile, seg=32):
+    """Turn a section (radius, height above the lens seat, finish) round a lamp's own axis."""
+    up = (Vector((0, 1, 0)) - n * n.y).normalized()
+    across = n.cross(up)
+    directions = [up * math.cos(math.tau * k / seg) + across * math.sin(math.tau * k / seg) for k in range(seg)]
+    prev = None
+    for radius, height, finish in profile:
+        row = [part.vert(c + n * height + d * radius) for d in directions]
+        if prev:
+            for j in range(seg):
+                part.face([prev[j - 1], prev[j], row[j], row[j - 1]], mats[finish])
+        prev = row
+
+
+def _seal(part, mats, bvh, fr, outer, inner, edge):
+    """Roll the lip over a narrow rubber reveal. Both loops follow the same curved panel."""
+    rows = []
+    for t, h in ((0., -.001), (.17, .0026), (.43, .004), (.76, .0047), (1., .0027)):
+        row = []
+        for a, b in zip(outer, inner):
+            p, n = fr.hit(bvh, *Vector(a).lerp(Vector(b), t))
+            row.append(p + n * h)
+        rows.append(row)
+    for a, b, finish in zip(rows, rows[1:], ('trim', 'trim', 'bezel', edge)):
+        part.grid([a, b], mats[finish], closed=True)
 
 
 def lamps(left, part_r, mats, bvh, bvh_cut):
@@ -122,12 +228,15 @@ def lamps(left, part_r, mats, bvh, bvh_cut):
         OUTLINES[f'hl_e{k}'] = ('disc', floor + n * 0.026, n, r * 1.08)
         bowl(left, mats['chrome'], floor + n * 0.004, n, r, 0.022, box, seg=28)
         _tube(left, mats['housing'], floor + n * 0.026, n, r * 1.08, 0.09, seg=28)
-        _ring(left, mats['chrome'], floor + n * 0.026, n, r * 1.08, r * 0.985, seg=28)
+        _collar(left, mats, floor, n, [(1.08 * r, .025, None), (1.075 * r, .027, 'bezel'),
+                                       (1.035 * r, .028, 'satin'), (.986 * r, .026, 'chrome')])
         if k == 0:
             disc_lens(left, hl, floor + n * 0.010, n, r * 0.40, dome=0.008, seg=20, uvbox=box)
         else:
             # projector: a clear lens in its chrome ring, a little proud of the bowl
             disc_lens(left, hl, floor + n * 0.012, n, r * 0.62, dome=0.008, seg=20, uvbox=box)
+            _collar(left, mats, floor, n, [(.76 * r, .014, None), (.73 * r, .017, 'bezel'),
+                                           (.66 * r, .018, 'chrome'), (.6 * r, .013, 'bezel')], seg=24)
     # the black rubber seal round the unit
     rim = [(u * 1.012 + (0.003 if u > 0 else -0.003), v * 1.03 + (0.003 if v > 0 else -0.003)) for u, v in out]
     _ring_strip(left, bvh, rim, out, fr, mats['trim'], lift=0.0013)
@@ -156,18 +265,21 @@ def lamps(left, part_r, mats, bvh, bvh_cut):
     kinds = ('reverse', 'red', 'red', 'amber_round')
     R = 0.044
     fr = Frame(TAIL_C, TAIL_D, e1=TAIL_E1)
-    house = K.resample(K.rounded_rect(-0.014, 0.0, 0.472, 0.112, 0.056, 10), 120, closed=True)
-    surface_patch(left, bvh, house, fr, mats['glass'], lift=0.003, n_rings=10)
-    ring = K.resample(K.rounded_rect(-0.014, 0.0, 0.486, 0.126, 0.063, 10), 120, closed=True)
-    _ring_strip(left, bvh, ring, house, fr, mats['trim'], lift=0.0025)
+    house = K.resample(K.rounded_rect(-0.014, 0.0, 0.472, 0.112, 0.056, 10), 88, closed=True)
+    surface_patch(left, bvh, house, fr, mats['glass'], lift=0.003, n_rings=5)
+    ring = K.resample(K.rounded_rect(-0.014, 0.0, 0.486, 0.126, 0.063, 10), 88, closed=True)
+    _seal(left, mats, bvh, fr, ring, house, 'bezel')
     OUTLINES['tl'] = ('surf', fr, ring)
     for k, (u, kind) in enumerate(zip(us, kinds)):
         p, n = fr.hit(bvh, u, 0.0, strict=True)
         if p is None:
             continue
         OUTLINES[f'tl_{k}'] = ('disc', p + n * 0.004, n, R + 0.003)
-        _ring(left, mats['chrome'], p + n * 0.0045, n, R + 0.003, R - 0.0005, seg=28)
         top = p + n * 0.004
+        colour = {'red': 'ruby', 'reverse': 'satin', 'amber_round': 'honey'}[kind]
+        _collar(left, mats, top, n, [(.049, -.005, None), (.048, .0005, 'bezel'),
+                                     (.0465, .002, 'satin'), (.045, .0024, 'chrome'),
+                                     (.0431, .002, 'bezel'), (.0418, .0002, colour)], seg=36)
         if kind == 'red':
             disc_lens(part_r, mats['taillight'], top, n, R - 0.001, dome=0.005, seg=28)
         else:
@@ -400,14 +512,13 @@ def build_wing(body, mats, shell, count):
     wp = K.Part('wing')
     wing(wp, mats, bvh)
     count['wing'] = wp.tris()
+    # Keep the folded paint edge with the other post-fit paint, in the same draw.
+    rear_seams(wp, mats, bvh)
+    count['rear_seams'] = wp.tris() - count['wing']
     wp.build(body)
-    sp = K.Part('rear_seams')
-    rear_seams(sp, mats, bvh)
-    count['rear_seams'] = sp.tris()
-    sp.build(body)
 
 
-def seam(part, bvh, ctrl, mat, width=0.005, lift=0.0016, step=0.008):
+def seam(part, bvh, ctrl, mat, width=.0034, lift=.0015, step=.012, rolled=None):
     """a shut line through game points near the finished surface: a smooth curve through them, resampled every
     `step`, each sample pulled onto the surface (nearest point) and lifted along its normal; the strip's sides lie
     in the surface, so the line runs unbroken over the curved panels"""
@@ -424,10 +535,15 @@ def seam(part, bvh, ctrl, mat, width=0.005, lift=0.0016, step=0.008):
         a = hits[max(0, i - 1)][0]
         b = hits[min(len(hits) - 1, i + 1)][0]
         t = (b - a).normalized()
-        sd = t.cross(n).normalized() * (width / 2)
-        q = (part.vert(p + sd + n * lift), part.vert(p - sd + n * lift))
+        sd = t.cross(n).normalized()
+        q = [part.vert(p + sd * (width / 2) + n * lift), part.vert(p - sd * (width / 2) + n * lift)]
+        if rolled:
+            q.extend([part.vert(p + sd * .004 + n * .0023), part.vert(p + sd * .009 - n * .0003)])
         if prev is not None:
-            f = part.face([prev[0], q[0], q[1], prev[1]], mat)
+            part.face([prev[0], q[0], q[1], prev[1]], mat)
+            if rolled:
+                for a, b in ((2, 0), (3, 2)):
+                    part.face([prev[a], q[a], q[b], prev[b]], rolled)
         prev = q
 
 
@@ -436,24 +552,131 @@ def seam(part, bvh, ctrl, mat, width=0.005, lift=0.0016, step=0.008):
 # the wing's foot down onto the top of the lamp unit, and the bumper's joint from the unit's outer end straight down
 # its corner. The photos show no gap along the bumper's top under the lamps (that line is a fold, not a joint).
 HATCH_SIDE = ((0.618, 0.93, -1.42), (0.635, 0.895, -1.58), (0.635, 0.873, -1.75), (0.612, 0.862, -1.90),
-              (0.585, 0.853, -1.99), (0.567, 0.845, -2.035), (0.565, 0.828, -2.062))
-QUARTER = ((0.662, 0.752, -2.036), (0.680, 0.744, -2.026), (0.697, 0.721, -2.016), (0.713, 0.681, -2.010),
+              (0.585, 0.853, -1.99), (0.567, 0.845, -2.035), (0.565, 0.828, -2.062), (.565, .814, -2.09))
+QUARTER = ((.631, .754, -2.064), (0.662, 0.752, -2.036), (0.680, 0.744, -2.026), (0.697, 0.721, -2.016), (0.713, 0.681, -2.010),
            (0.720, 0.624, -2.009), (0.725, 0.543, -2.008), (0.727, 0.461, -2.004), (0.724, 0.375, -1.995))
+
+
+def _panel_image(paint, shade):
+    """Share one greyscale mask with the runtime's clear-coat slot."""
+    import car_common as CC
+    nt = paint.node_tree
+    tex = nt.nodes.new('ShaderNodeTexImage')
+    tex.image = CC.new_image('panel_seams', np.repeat(shade[..., None], 3, axis=-1))
+    base = nt.nodes['Principled BSDF'].inputs['Base Color']
+    mul = nt.nodes.new('ShaderNodeMix')
+    mul.data_type = 'RGBA'
+    mul.blend_type = 'MULTIPLY'
+    mul.inputs[0].default_value = 1
+    mul.inputs[6].default_value = base.default_value
+    nt.links.new(tex.outputs['Color'], mul.inputs[7])
+    nt.links.new(mul.outputs[2], base)
+
+
+def _panel_uv(design, fitted, faces):
+    """Use the door outlines in the original side elevation and the two
+    rear tracings on the fitted skin. The angled projections go round the
+    quarter panel and down the rolled edge of the hatch."""
+    u, v = np.meshgrid(np.arange(512) + .5, np.arange(256) + .5)
+    ink = np.full(u.shape, 1e3)
+    uv = np.zeros((*faces.shape, 2))
+    # A single profile for long runs. The short radii are stored in their
+    # own patches, so a bend can pass through the middle of a large face.
+    ink[:32] = abs(u[:32] - 256) * (.42 / 512)
+    ink[:32] += np.maximum(0, abs(v[:32] - 16) - 8) * .001
+
+    def distance(a, b, path):
+        d = np.full(a.shape, 1.e3)
+        for (x, y), (xx, yy) in zip(path, path[1:]):
+            dx, dy = xx - x, yy - y
+            t = np.clip(((a - x) * dx + (b - y) * dy) / (dx * dx + dy * dy), 0, 1)
+            da, db = a - x - t * dx, b - y - t * dy
+            step = np.copysign(np.hypot(da, db), da * dy - db * dx)
+            d = np.where(abs(d) < abs(step), d, step)
+        return d
+
+    def stripe(take, d):
+        a = d[faces]
+        sel = take & (a.max(1) > -.011) & (a.min(1) < .011)
+        uv[sel, :, 0] = 256 + np.clip(a[sel], -.204, .204) * (512 / .42)
+        uv[sel, :, 1] = 16
+
+    def bend(test, a, b, point, pixel, radius, path, scale):
+        at = np.stack((a - point[0], b - point[1]), axis=-1)[faces[test]]
+        uv[test] = pixel + np.clip(scale * at, np.negative(radius), radius)
+        area = (abs(u - pixel[0]) <= radius[0] + 2) & (abs(v - pixel[1]) <= radius[1] + 2)
+        ink[area] = abs(distance(point[0] + (u[area] - pixel[0]) / scale,
+                                 point[1] + (v[area] - pixel[1]) / scale, path))
+
+    _, y, z = design.T
+    cx, cy, cz = design[faces].mean(axis=1).T
+    side = (abs(cx) > .62) & (cy < .96)
+    # A single continuous cut from the mirror sail to the rear window reveal.
+    door = [(.505, .895), (.50, .875), (.49, .80), (.475, .62), (.47, .45),
+            (.462, .377), (.453, .332), (.439, .309), (.414, .299), (.367, .297),
+            (.290, .296), (0., .296), (-.40, .296), (-.51, .297), (-.563, .298),
+            (-.602, .303), (-.625, .319), (-.644, .353), (-.665, .415), (-.702, .550),
+            (-.73, .70), (-.715, .82), (-.68, .90), (-.645, .925)]
+    path = K.catmull(door, 280, closed=False)
+    stripe(side & (cz > -.78) & (cz < .55) & (cy > .235) & ((cz < .15) | (abs(cx) > .682)),
+           distance(z, y, path))
+    for centre, row in ((.446, 88), (-.62, 200)):
+        bend(side & (abs(cz - centre) < .109) & (abs(cy - .319) < .046),
+             z, y, (centre, .319), (128, row), (118, 51), path, 780)
+    # The fuel flap is on the right only.
+    lid = K.rounded_rect(-1.62, .80, .170, .115, .030, 12)
+    bend((cx < -.68) & (abs(cz + 1.62) < .116) & (abs(cy - .8) < .084),
+         z, y, (-1.62, .8), (384, 104), (122, 65), lid + lid[:1], 817)
+
+    x, y, z = fitted.T
+    x = abs(x)
+    cx, cy, cz = fitted[faces].mean(axis=1).T
+    cx = abs(cx)
+    hatch = [(.424, 1.105, -.947), (.491, 1.056, -1.063), (.564, .974, -1.25),
+             *HATCH_SIDE, (.556, .794, -2.115)]
+    # Long triangles span the width of the deck. Interpolating the
+    # lateral offset preserves straight runs across those triangles.
+    rail = np.asarray(K.catmull([(a, c + .48 * b) for a, b, c in hatch], 100, closed=False))[::-1]
+    stripe((cx > .393) & (cx < .715) & (cz < -.981) & (cy > .785),
+           x - np.interp(z + .48 * y, rail[:, 1], rail[:, 0]))
+    # The lower end rolls into the underside. Follow the fold, clear of the marker.
+    quarter = [(.610, .754, -2.08), *QUARTER, (.716, .32, -1.964), (.694, .24, -1.894)]
+    rail = K.catmull([((a + c + 2) * .7071, b) for a, b, c in quarter], 70, closed=False)
+    q = (x + z + 2) * .7071
+    corner = (cx > .54) & (cz < -1.792) & (cy < .785)
+    stripe(corner, distance(q, y, rail))
+    bend(corner & (cy > .688) & (abs(q[faces].mean(1) - .46) < .086),
+         q, y, (.46, .729), (384, 215), (120, 37), rail, 614)
+    shade = 1 - .67 * np.exp(-(ink / .00158) ** 4) - .16 * np.exp(-(ink / .00286) ** 2)
+    return uv / (512, 256), shade
+
+
+def panel_seams(shell, mats, design):
+    mesh = shell.data
+    layer = mesh.uv_layers.active or mesh.uv_layers.new()
+    points = np.asarray([tuple(K.G(v.co)) for v in mesh.vertices])
+    paint = mats['paint']
+    faces = [f for f in mesh.polygons if mesh.materials[f.material_index] == paint]
+    count = max(len(f.vertices) for f in faces)
+    indices = np.array([list(f.vertices) + [f.vertices[0]] * (count - len(f.vertices)) for f in faces])
+    uv, shade = _panel_uv(np.asarray(design), points, indices)
+    for f, row in zip(faces, uv):
+        for i, value in zip(f.loop_indices, row):
+            layer.data[i].uv = value
+    mesh.update()
+    _panel_image(paint, shade)
 
 
 def rear_seams(part, mats, bvh):
     g = mats['grille']
-    for s in (1, -1):
-        for line in (HATCH_SIDE, QUARTER):
-            seam(part, bvh, [(x * s, y, z) for x, y, z in line], g)
     # the hatch's lower edge across the centre panel, between the lamps' inner ends at the lenses' height
     ctrl = []
     for k in range(7):
-        x = -0.176 + 0.352 * k / 6
+        x = -.218 + .436 * k / 6
         p, _ = K.project(bvh, (x, 0.757, -2.0), (0, 0, -1), back=0.7)
         if p is not None:
             ctrl.append(tuple(p))
-    seam(part, bvh, ctrl, g)
+    seam(part, bvh, ctrl, g, rolled=mats['paint'])
 
 
 # ------------------------------------------------------------------ mirrors, wipers, handles, exhaust
@@ -563,11 +786,12 @@ def handle(left, mats, bvh):
 
 def exhaust(mats):
     p = K.Part('exhaust')
-    c = (0.52, 0.255, -2.12)
-    p.cylinder(mats['chrome'], c, 0.048, 0.20, axis='z', seg=20, cap=False)
-    p.cylinder(mats['under'], (c[0], c[1], c[2] - 0.06), 0.040, 0.004, axis='z', seg=20, cap=True)
-    p.cylinder(mats['chrome'], (c[0], c[1], c[2] + 0.02), 0.045, 0.16, axis='z', seg=20, cap=False)
-    # the pipe's inside faces inwards
+    c = Vector((.52, .255, -2.12))
+    # Preserve the fitted pipe's bounding vertices for the game's tailpipe anchor.
+    p.cylinder(mats['chrome'], c, .048, .20, axis='z', seg=20, cap=False)
+    _collar(p, mats, c, Vector((0, 0, -1)), [(.0479, .0996, None), (.045, .100, 'satin'), (.043, .099, 'satin'),
+            (.042, .096, 'bezel'), (.042, .037, 'under')], seg=40)
+    p.cylinder(mats['under'], (c.x, c.y, c.z - .04), .0425, .004, axis='z', seg=28)
     return p
 
 
@@ -597,24 +821,7 @@ def strip3d(part, bvh, pts, d, width, mat, lift=0.0015, back=0.3):
 def shut_lines(part, mats, bvh):
     from supra_parts import strip
     g = mats['grille']
-    w = 0.006
-    for s in (1, -1):
-        fr = Frame((1.3 * s, 0.6, 0.0), (s, 0, 0), e1=(0, 0, -s))
-        sgn = -s
-
-        def zz(z):
-            return z * sgn
-        # door: front edge, bottom, rear edge (side view, z, y)
-        door = [(0.50, 0.875), (0.49, 0.80), (0.475, 0.62), (0.47, 0.45), (0.455, 0.33), (0.43, 0.30)]
-        door_b = [(0.43, 0.300), (0.0, 0.296), (-0.40, 0.296), (-0.60, 0.300)]
-        door_r = [(-0.60, 0.300), (-0.675, 0.40), (-0.715, 0.55), (-0.73, 0.70), (-0.715, 0.82), (-0.68, 0.90), (-0.645, 0.925)]
-        for line in (door, door_b, door_r):
-            dense = K.catmull(line, 22, closed=False)
-            strip(part, bvh, [(zz(z), y) for z, y in dense], fr, w, g)
-        if s < 0:
-            # fuel lid on the right rear quarter
-            lid = [(zz(z), y) for z, y in K.rounded_rect(-1.62, 0.80, 0.17, 0.115, 0.03, 4)]
-            strip(part, bvh, lid + lid[:1], fr, w, g)
+    w = .0035
     # bonnet: its sides along the wing crests from the windscreen to the head lamps' outer ends, its front edge across
     # the nose between the lamps' inner ends (the lamps' own seals close the line)
     fr = Frame((0.0, 1.6, 0.0), (0, 1, 0), e1=(1, 0, 0))
@@ -631,7 +838,7 @@ def shut_lines(part, mats, bvh):
     strip3d(part, bvh, front, (0, 0.55, 1.0), w, g)
     # the bumper's seam from each lamp's outer end down to the wheel arch
     for s in (1, -1):
-        seam = [Vector((outer.x - 0.005, outer.y - 0.03, outer.z - 0.01)), Vector((outer.x + 0.04, 0.60, outer.z - 0.05)),
+        seam = [Vector((outer.x - 0.014, outer.y - 0.028, outer.z)), Vector((outer.x + 0.04, 0.60, outer.z - 0.05)),
                 Vector((0.88, 0.57, 1.66)), Vector((0.89, 0.55, 1.62))]
         strip3d(part, bvh, [Vector((p[0] * s, p[1], p[2])) for p in K.catmull(seam, 12, closed=False)], (s, 0.3, 0.3), w, g)
 
@@ -641,14 +848,21 @@ def interior(part, mats):
     """the cabin's tub: floor, door cards, the luggage deck, the dash's slab and the tunnel's console; what stands in
     it comes from the shared kit (furnish)"""
     it, dash, pl, carpet = mats['interior'], mats['c_dash'], mats['c_plastic'], mats['c_carpet']
-    # floor, door cards below the lining, the luggage deck and its back wall
-    part.face([(-0.78, 0.21, -1.0), (0.78, 0.21, -1.0), (0.78, 0.21, 0.70), (-0.78, 0.21, 0.70)], carpet, smooth=False, out=(0, 1, 0))
+    # The floor turns up into the rocker. Keep both the carpet and the
+    # bottom edge of the door cards inboard, then step over the wheel tubs.
+    part.face([(-0.65, 0.24, -0.875), (0.65, 0.24, -0.875), (0.65, 0.24, 0.70), (-0.65, 0.24, 0.70)],
+              carpet, smooth=False, out=(0, 1, 0))
     for s in (1, -1):
-        part.face([(0.80 * s, 0.21, -0.95), (0.80 * s, 0.21, 0.62), (0.80 * s, 0.55, 0.62), (0.80 * s, 0.55, -0.95)], it,
-                  smooth=False, out=(-s, 0, 0))
-    part.face([(-0.70, 0.66, -1.98), (0.70, 0.66, -1.98), (0.70, 0.66, -1.0), (-0.70, 0.66, -1.0)], carpet, smooth=False, out=(0, 1, 0))
-    part.face([(-0.70, 0.66, -1.0), (0.70, 0.66, -1.0), (0.70, 0.21, -1.0), (-0.70, 0.21, -1.0)], it, smooth=False, out=(0, 0, 1))
-    part.face([(-0.55, 0.42, -1.95), (0.55, 0.42, -1.95), (0.55, 0.78, -1.95), (-0.55, 0.78, -1.95)], it, smooth=False, out=(0, 0, 1))
+        edge = [(0.65, 0.24), (0.705, 0.275), (0.75, 0.55)]
+        for (x, y), (x1, y1) in zip(edge, edge[1:]):
+            part.face([(s * x, y, -0.875), (s * x, y, 0.70), (s * x1, y1, 0.70),
+                       (s * x1, y1, -0.875)], it, smooth=False, out=(-s, 0, 0))
+    part.face([(-0.70, 0.706, -1.98), (0.70, 0.706, -1.98), (0.70, 0.706, -1.02), (-0.70, 0.706, -1.02)],
+              carpet, smooth=False, out=(0, 1, 0))
+    part.face([(-0.70, 0.706, -1.02), (0.70, 0.706, -1.02), (0.65, 0.24, -0.875), (-0.65, 0.24, -0.875)],
+              it, smooth=False, out=(0, 0, 1))
+    part.face([(-0.55, 0.42, -1.95), (0.55, 0.42, -1.95), (0.55, 0.78, -1.95), (-0.55, 0.78, -1.95)],
+              it, smooth=False, out=(0, 0, 1))
     # dash: a rounded slab under the windscreen, the centre stack, the tunnel's console
     part.box(dash, (0.0, 0.765, 0.43), (1.30, 0.15, 0.32), bevel=0.05, seg=2)
     part.box(pl, (0.0, 0.52, 0.30), (0.26, 0.42, 0.32), bevel=0.03, seg=1)
@@ -663,12 +877,12 @@ def furnish(mesh):
     for x in (-0.37, 0.37):
         CC.seat(mesh, x, 0.21, -0.50, width=0.50, length=0.50, h=0.18, back=0.55, recline=19.0, headrest='bucket',
                 bolster=1.3)
-    CC.bench(mesh, -0.62, 0.62, 0.21, -1.0, length=0.34, h=0.24, back=0.40, recline=26.0, places=2)
-    CC.steering_wheel(mesh, (-0.37, 0.86, 0.16), tilt=24.0, R=0.185)
+    CC.bench(mesh, -0.49, 0.49, 0.21, -0.91, length=0.32, h=0.24, back=0.40, recline=26.0, places=2)
+    CC.steering_wheel(mesh, (-0.37, 0.835, 0.16), tilt=24.0, R=0.185)
     CC.binnacle(mesh, -0.37, 0.838, 0.26, width=0.40, height=0.075, depth=0.20)
     CC.gear_lever(mesh, 0.0, 0.45, -0.03)
     CC.hand_brake(mesh, 0.055, 0.45, -0.40)
-    CC.inside_mirror(mesh, 1.085, 0.05)
+    CC.inside_mirror(mesh, 1.059, 0.027)
 
 
 def build(body, mats, bvh, bvh_cut, count):
@@ -690,8 +904,13 @@ def build(body, mats, bvh, bvh_cut, count):
     fr = Frame((0.0, 0.89, -2.15), (0, 0.30, -1.0), e1=(-1, 0, 0))
     hm = K.resample(K.rounded_rect(0, 0, 0.28, 0.020, 0.010, 4), 72, closed=True)
     surface_patch(det, bvh, hm, fr, mats['lamps'], lift=0.003, n_rings=3, uvbox=CELLS['stop'])
-    _ring_strip(det, bvh, K.resample(K.rounded_rect(0, 0, 0.30, 0.036, 0.018, 4), 72, closed=True), hm, fr, mats['trim'],
-                lift=0.0025)
+    surround = K.resample(K.rounded_rect(0, 0, .30, .036, .018, 4), 72, closed=True)
+    _seal(det, mats, bvh, fr, surround, hm, 'ruby')
+    # Narrow dead spaces between cells remain dark when the stop channel is on.
+    for k in range(1, 18):
+        u = .28 * (k / 18 - .5)
+        q = [fr.hit(bvh, u + dx, v) for dx, v in ((-.0008, -.010), (.0008, -.010), (.0008, .010), (-.0008, .010))]
+        det.face([p + n * .0042 for p, n in q], mats['ruby'], out=fr.d)
     # the maker's oval badges (our own simple drawing): on the nose under the bonnet's edge (n07, n14) and on the tail
     # panel between the lamps (n05, n06, n15)
     emblem(det, mats, bvh, Frame((0.0, 0.61, 2.08), (0, 0.25, 1.0), e1=(1, 0, 0)), 0.090)

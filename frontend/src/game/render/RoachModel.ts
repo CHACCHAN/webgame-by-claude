@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { useVehicleTemplate, VehicleTemplates } from './vehicleCache';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { CarSpec } from '../vehicle/carSpecs';
 import type { CreatureInfo } from '../vehicle/roach';
@@ -10,10 +11,10 @@ import { createCarMaterials, type CarRig } from './CarModel';
  * or a procedural stand-in when it is missing. The legs run with the distance covered (capped so they do not strobe
  * at speed). Head +Z, feet on y = 0.
  */
-let model: { scene: THREE.Object3D; clip: THREE.AnimationClip | null } | null = null;
+const templates = new VehicleTemplates<{ scene: THREE.Object3D; clip: THREE.AnimationClip | null }>();
 
 export async function loadRoachModel() {
-  if (model) return;
+  if (templates.has('roach')) return;
   const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
   const { MeshoptDecoder } = await import('three/examples/jsm/libs/meshopt_decoder.module.js');
   const loader = new GLTFLoader();
@@ -23,7 +24,7 @@ export async function loadRoachModel() {
     const clip = gltf.animations[0] ?? null;
     // the wings are posed by the game (flight): the cycle must not hold them, should an export have keyed them
     if (clip) clip.tracks = clip.tracks.filter((t) => !WING_BONE.test(t.name.split('.')[0]));
-    model = { scene: gltf.scene, clip };
+    templates.set('roach', { scene: gltf.scene, clip });
   } catch (err) {
     console.warn('cockroach model not loaded, using the procedural body', err);
   }
@@ -164,8 +165,10 @@ export function buildRoach(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
   let eyes = new THREE.Vector3(0, 0.55, 1.6);
   /** where the beams start: the eyes' centres (body space), left first */
   let lamps: THREE.Vector3[] | null = null;
+  const model = templates.get(spec.id);
   if (model) {
     const scene = cloneSkinned(model.scene);
+    useVehicleTemplate(model.scene, root);
     scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;

@@ -6,6 +6,7 @@ import type { Landform } from '../track/landforms';
 import type { CourseStyle } from '../track/courses';
 import { clamp, noise2, rng, smoothstep } from '../util/math';
 import { plantModel, type ForestSpecies, type PlantLook, type Planted } from './vegetation';
+import { soilPocket } from './vegetationPlantingBank';
 
 /**
  * Which plant stands where: the species of a course's forests by altitude, slope and distance to the road, in
@@ -45,11 +46,11 @@ export const SPECIES: Record<string, SpeciesDef> = {
   // 岩: boulders and stones
   iwa: { look: { kind: 'rock', moss: 1 }, scale: [0.3, 1.25], bare: 0 },
   // 草: grass tufts
-  kusa: { look: { translucency: 1.2, wind: 0.8 }, scale: [0.55, 1.15], bare: 0 },
+  kusa: { look: { tint: [0.96, 1, 0.87], translucency: 1.08, wind: 0.7 }, scale: [0.66, 1.16], bare: 0 },
   // ススキ: the tall grass along the rails
-  susuki: { look: { translucency: 1.2, wind: 1 }, scale: [0.55, 1.0], bare: 0 },
+  susuki: { look: { tint: [0.79, 0.82, 0.74], translucency: 0.68, wind: 1 }, scale: [0.55, 1.0], bare: 0, tall: 1.85 },
   // シダ: ferns
-  shida: { look: { translucency: 1.2, wind: 0.5 }, scale: [0.7, 1.3], bare: 0 },
+  shida: { look: { translucency: 0.88, wind: 0.5 }, scale: [0.7, 1.3], bare: 0 },
 };
 
 /** the trees of a course, by its style (a species without a model is left out) */
@@ -117,7 +118,7 @@ const VIEW_BEND = 55;
 /** the least a tree is given (m; scrub of that height): where less is free under a view only the thickets stand (`plantCover`) */
 const LOW = 2.5;
 /** what is this low (m) closes no view wherever it stands: it is under the eye of whoever looks over it */
-const UNDER_EYE = 1.0;
+export const UNDER_EYE = 1.0;
 
 /** a point of the road and which directions around it look out: bit k = the azimuth (k + 0.5) / 16 of a turn, from +X towards +Z */
 export interface ViewPoint {
@@ -257,35 +258,63 @@ export function viewLimiter(track: Track, terrain: TerrainData): (x: number, z: 
     }
     return list;
   };
-  const at = (x: number, z: number) => {
+  const at = (x: number, z: number, views: number[]) => {
     let limit = Infinity;
     let h = NaN;
-    for (const at of reaching(Math.floor(x / VIEW_CELL), Math.floor(z / VIEW_CELL))) {
+    for (const at of views) {
       const v = pts[at];
       const ex = x - v.x, ez = z - v.z;
       const out2 = ex * ex + ez * ez;
       // (the square with a hair to spare: the distance itself decides, as it always did)
       if (out2 < 15.9 || out2 > far2[at] + 1) continue;
-      const out = Math.hypot(ex, ez);
-      if (out < 4 || out > VIEW_REACH) continue;
-      // (land that rises to the eye's own height is this view's edge, not in it: what stands on it hides sky)
+      // Reject the uphill side and closed sectors before measuring the
+      // distance. Each spot has one height but dozens of possible views.
       if (h !== h) h = terrain.heightAt(x, z);
-      if (h > v.y + VIEW_EYE - 0.012 * out) continue;
+      const eye = v.y + VIEW_EYE;
+      if (h > eye) continue;
       const k = Math.floor((Math.atan2(ez, ex) / (Math.PI * 2) + 1) * VIEW_SECTORS) % VIEW_SECTORS;
-      if (!((v.open >> k) & 1) || out > v.reach[k]) continue;
-      limit = Math.min(limit, v.y + VIEW_EYE - 0.2 - v.drop[k] * out);
+      if (!((v.open >> k) & 1)) continue;
+      const out = Math.hypot(ex, ez);
+      if (out < 4 || out > VIEW_REACH || out > v.reach[k] || h > eye - 0.012 * out) continue;
+      limit = Math.min(limit, eye - 0.2 - v.drop[k] * out);
     }
     return limit;
   };
-  // (asked for every tree, thicket and vertex of the ground near the road: worked out once per 4 m square)
-  const CELL = 4;
-  const known = new Map<number, number>();
+  // Most calls belong to a 4 m square already queried. Cache by 8x8 squares, and filter
+  // each block's road views once, preserving the exact per-point test above.
+  const CELL = 4, COUNT = 8, WIDTH = COUNT * CELL;
+  type Page = { views: number[]; limits: Float64Array };
+  const pages = new Map<number, Page | null>();
+  const page = (x: number, z: number): Page | null => {
+    const mx = (x + 0.5) * WIDTH, mz = (z + 0.5) * WIDTH;
+    const views: number[] = [];
+    for (const i of reaching(Math.floor(mx / VIEW_CELL), Math.floor(mz / VIEW_CELL))) {
+      const v = pts[i];
+      const dx = mx - v.x, dz = mz - v.z;
+      const d = Math.hypot(dx, dz);
+      // All sample points lie within sqrt(2)*16 < 23 m of this centre.
+      if (d > Math.sqrt(far2[i]) + 24) continue;
+      // At >=64 m the block subtends less than one 22.5 degree sector to either side
+      // of its centre direction. Keep both neighbours, including wraparound.
+      if (d >= 64) {
+        const k = Math.floor((Math.atan2(dz, dx) / (Math.PI * 2) + 1) * VIEW_SECTORS) % VIEW_SECTORS;
+        const mask = (1 << ((k + 15) & 15)) | (1 << k) | (1 << ((k + 1) & 15));
+        if (!(v.open & mask)) continue;
+      }
+      views.push(i);
+    }
+    return views.length ? { views, limits: new Float64Array(COUNT * COUNT).fill(NaN) } : null;
+  };
   return (x, z) => {
     const cx = Math.round(x / CELL), cz = Math.round(z / CELL);
-    const k = (cx + 32768) * 65536 + cz + 32768;
-    let limit = known.get(k);
-    if (limit === undefined) known.set(k, (limit = at(cx * CELL, cz * CELL)));
-    return limit;
+    const px = Math.floor(cx / COUNT), pz = Math.floor(cz / COUNT);
+    const k = (px + 32768) * 65536 + pz + 32768;
+    let block = pages.get(k);
+    if (block === undefined) pages.set(k, (block = page(px, pz)));
+    if (!block) return Infinity;
+    const i = (cx - px * COUNT) + COUNT * (cz - pz * COUNT);
+    const v = block.limits[i];
+    return Number.isNaN(v) ? (block.limits[i] = at(cx * CELL, cz * CELL, block.views)) : v;
   };
 }
 
@@ -293,8 +322,21 @@ export function viewLimiter(track: Track, terrain: TerrainData): (x: number, z: 
 const GROWN = 13;
 /** a tree further than this from the road (m) never comes within the mesh levels' reach: an impostor only */
 const FAR = 330;
-/** a tree further than this from the road (m) throws no shadow: it would fall deep inside the forest, unseen (nearer, the forest shades itself: its inside is dark) */
+/** Only nearby trees use the live shadow map. On open slopes farther stands shade the ground in the bake. */
 const SHADE = 60;
+
+/** Sheltered pockets, broken up at the scale of a few crowns. Scrub follows
+ * the same tongues of growth as the saplings at the forest's edge. */
+function shelter(x: number, z: number) {
+  return noise2(x / 37 + 2, z / 26 - 4) + 0.55 * noise2(x / 11 - 5, z / 13 + 9);
+}
+
+/** The wind farm's clearings on Tenrou. Leave room for the foundations, kiosk and gravel bank. */
+export function turbineClearings(terrain: TerrainData) {
+  return (terrain.landform.features.turbines ?? [])
+    .filter(([x, z]) => !(terrain.roadDistAt(x, z) < 45))
+    .map(([x, z]) => ({ x, z, r: 13 }));
+}
 
 export interface TreeOptions {
   /** nearest a trunk stands to the centreline (m; default the mountain road's 10.5) */
@@ -328,6 +370,10 @@ export function plantTrees(terrain: TerrainData, density: number, style: CourseS
   const of = (id: string) => Math.max(0, ids.indexOf(id));
   const clearance = opts.clearance ?? 10.5;
   const limit = opts.views ?? null;
+  const sites = style === 'touge' ? turbineClearings(terrain) : [];
+  const ridge = sites.length > 0;
+  const lakeside = style === 'touge' && !!lf.flats?.length;
+  const hills = ridge || lakeside;
 
   /** the species for a spot: [id, size factor] (`young`: growth kept low, under a view or at the tree line) */
   const pick = (x: number, z: number, y: number, slope: number, d: number, young: boolean): [string, number] => {
@@ -338,6 +384,7 @@ export function plantTrees(terrain: TerrainData, density: number, style: CourseS
     if (r() < 0.1) return [ids[Math.floor(r() * ids.length)], 1];
     if (style === 'autobahn') {
       // spruce plantations with beech between them; birches where the light gets in
+      if (young && has('birke') && has('buna')) return [r() < 0.56 ? 'birke' : 'buna', 0.83];
       if (has('birke') && (edge ? r() < 0.5 : dry > 0.5 && r() < 0.6)) return ['birke', edge ? 0.75 : 1];
       if (has('buna') && (stand < -0.12 ? r() < 0.75 : r() < 0.12)) return ['buna', edge ? 0.7 : 1];
       return [has('fichte') ? 'fichte' : ids[0], edge ? 0.8 : 1];
@@ -360,30 +407,75 @@ export function plantTrees(terrain: TerrainData, density: number, style: CourseS
   };
 
   const add = (x: number, z: number, size: number, d: number, second = false) => {
+    if (lf.flats?.some((site) => site.distance(x, z, 3) <= 3)) return;
     if (opts.keep && !opts.keep(x, z)) return;
-    const y = terrain.heightAt(x, z);
+    const initial = size;
+    // The motorway's 8 m cells can put the bilinear surface well above a
+    // triangle at the lip of a cutting. Seat the trees on the drawn surface.
+    const y = hills || style === 'autobahn' ? rootingPoint(x >= g.x0 && x <= x1 && z >= g.z0 && z <= z1 ? g : terrain.far, x, z).y : terrain.heightAt(x, z);
     if (lf.waterLevel !== null && y < lf.waterLevel + 3) return;
-    // towards the tree line the forest opens and its trees stay small (over 70 m of height, in patches): none above it
+    // The exposed ridge loses its tall trees first. In sheltered folds groups
+    // of low, spreading pines and beech survive higher up the slope.
     const above = y - (lf.treeLine + noise2(x / 90, z / 90) * 40 + (r() - 0.5) * 24);
-    if (above > 0) return;
+    if (above > 0 && (!ridge || above > 48 || d < 17)) return;
+    let edge = 0;
+    if (ridge && above > -18) {
+      const pocket = shelter(x, z);
+      if (above > 0 && above > 12 + 70 * pocket) return;
+      edge = smoothstep(-18, 36, above - 9 * pocket);
+      size *= 1 - 0.53 * edge;
+    }
     const high = clamp((above + 70) / 70, 0, 1);
     if (r() < high ** 2 * 0.45) return;
-    if (lf.relief(x, z) < 0.25 || townWeight(terrain, x, z) > 0.2) return;
+    // A low fringe of regrowth between the caldera forest and the water.
+    // Avoid a line of full-height trunks tracing a single contour of the lake.
+    const relief = lf.relief(x, z);
+    const shore = relief < 0.25;
+    if (shore) {
+      if (!lakeside || d < 16) return;
+      const pocket = shelter(x, z);
+      const town = lf.flats?.some((site) => site.distance(x, z, 135) < 135);
+      if (pocket < (town ? -0.36 : 0.16 - relief * 1.5)) return;
+      edge = clamp((town ? 0.47 : 0.85) - pocket * 0.65 - relief, 0, 1);
+      size *= 1 - 0.8 * edge;
+    }
+    if (townWeight(terrain, x, z) > 0.2) return;
     const dx = terrain.heightAt(x + 3, z) - terrain.heightAt(x - 3, z);
     const dz = terrain.heightAt(x, z + 3) - terrain.heightAt(x, z - 3);
     const slope = Math.hypot(dx, dz) / 6;
-    // steep ground: the forest holds up to 60° (seen across a lake such a wall is green), thins out above and the
-    // last pines stand in a rock face of 70°; by the road the cuttings and their walls stay clear
-    if (slope > 1.25 && (d < 45 || r() > smoothstep(2.9, 1.8, slope))) return;
+    // On broken rock, growth retreats to seams. Short, broad crowns close over
+    // the foot of a scarp, with only scattered groups on the exposed face.
+    if (hills && slope > 0.8) {
+      const pocket = shelter(x, z);
+      const rock = smoothstep(0.8, 2.65, slope - 0.65 * pocket);
+      if (slope > 1.25 && (d < 22 || slope > 2.58 + pocket || (d < 45 && pocket < 0))) return;
+      edge = Math.max(edge, rock);
+      size *= 1 - 0.58 * rock;
+    } else if (slope > 1.25 && (d < 45 || r() > smoothstep(2.9, 1.8, slope))) return;
     // how high a tree may stand here (m): under the line of sight of the road's views
     const room = limit && d < VIEW_REACH + 40 ? limit(x, z) - y : Infinity;
     if (room < LOW) return;
-    const [id, k] = pick(x, z, y, slope, d, room < 15 || high > 0.45);
+    // Feather clearings across the sampling bands. The remaining crowns
+    // spread out and grade into scrub.
+    if (hills && d > 35 && d < 310) {
+      const gap = noise2(x / 140, z / 140);
+      if (gap < 0) {
+        const exposure = smoothstep(35, 65, d) * smoothstep(310, 215, d)
+          * smoothstep(-0.1, -0.54, gap + 0.28 * shelter(x, z));
+        if (r() < exposure * exposure * 0.72) return;
+        edge = Math.max(edge, exposure);
+        size *= 1 - 0.46 * exposure;
+      }
+    }
+    const [id, k] = pick(x, z, y, slope, d, shore || room < 15 || high > 0.45 || edge > 0.34);
     const def = SPECIES[id];
     const tall = def.tall ?? 18;
     // a stand is of one age: its trees are of a height, give or take
     const age = 0.5 + 0.5 * noise2(x / 300 - 11, z / 300 + 50);
-    let scale = (def.scale[0] + (def.scale[1] - def.scale[0]) * clamp(age * 0.8 + r() * 0.35, 0, 1)) * k * size;
+    // Pockets of regrowth within a stand. Keep the variation on the slope even where adjacent
+    // trees share the one middle-distance mesh, and leave the tree line and the view limit in charge.
+    const stand = noise2(x / 32 + 1.7, z / 32 - 8.5);
+    let scale = (def.scale[0] + (def.scale[1] - def.scale[0]) * clamp(age * 0.65 + r() * 0.46 + stand * 0.52, 0, 1)) * k * size;
     // … but not to the last tree (a rank of equal trees on a ridge is a comb against the sky): young ones stand
     // among the grown, a few stand over them. (Not far away: a small tree there is a hole in the canopy.)
     const u = r();
@@ -399,27 +491,64 @@ export function plantTrees(terrain: TerrainData, density: number, style: CourseS
       small = true;
     }
     // (small trees leave the ground between them open: one more beside it)
-    if (small && !second && scale * tall < 10 && r() < 0.75) add(x + (r() - 0.5) * 5.5, z + (r() - 0.5) * 5.5, size, d, true);
+    if (small && !second && scale * tall < 10 && r() < 0.75) {
+      const px = x + (r() - 0.5) * 5.5, pz = z + (r() - 0.5) * 5.5;
+      const away = hills || style === 'autobahn' ? roadDist(px, pz) : d;
+      if (away >= clearance) add(px, pz, hills ? initial : size, away, true);
+    }
+    // Wind stunts entire groups on the exposed ridge. Vary the crown line over tens of
+    // metres, keeping the old silhouette near the road and the view limit everywhere.
+    const grove = hills && d > 45
+      ? smoothstep(45, 210, d) * clamp(noise2(x / 124 - 3, z / 68 + 5) * 1.8 + stand * 0.6, -1, 1)
+      : 0;
+    // Across the lake, the crowns of mature stands meet over the lower growth.
+    // Keep each tree's proportions and apply the driver's sight line last.
+    const mature = lakeside ? smoothstep(52, 220, d) : 0;
+    if (grove) scale = Math.min(scale * (1 + 0.36 * grove) * (1 + mature * (0.24 + 0.22 * stand + 0.21 * grove)), room / tall);
+    // Where the cut meets the forest, groups of young trees with low
+    // branches interrupt the row of bare trunks seen from across the lake.
+    if (hills && d < 70) {
+      const lip = smoothstep(70, 26, d) * smoothstep(0.36, 1.12, slope) * clamp(0.56 - stand, 0, 1);
+      scale *= 1 - 0.36 * lip;
+      edge = Math.max(edge, lip);
+    }
+    if (hills && scale * tall < 1.9) return;
+    // When the trunk is subpixel, bring the lower branches down to meet the bank.
+    const sink = hills ? Math.max(edge, smoothstep(38, 215, d / Math.min(1, scale))) : d >= 260 ? 1 : 0;
+    const depth = 0.25 + slope * 0.35 * scale + def.bare * 0.8 * scale * sink;
+    // On a cut the bilinear height can miss the actual triangle by more
+    // than a sapling's entire root. Cover the downhill edge of the flare
+    // (about 40 cm from the axis), without lifting any screened tree.
+    let foot = y - depth;
+    if (!hills && style === 'touge' && d < SHADE) {
+      const ground = rootingPoint(g, x, z);
+      foot = Math.min(foot, ground.y - Math.min(0.25, 0.4 * scale * ground.steep));
+    }
+    const visible = scale * tall - (hills ? depth : 0);
+    const live = d < SHADE && (!hills || d < 28 || visible > 5.5);
+    const length = Math.hypot(dx / 6, dz / 6, 1);
     out.push({
       species: of(id),
       variant: Math.floor(r() * 8),
       x,
       // sunk a little: the root flare stands in the ground on a slope too
-      y: y - 0.25 - slope * 0.35 * scale - (d >= 260 ? def.bare * 0.8 * scale : 0),
+      y: foot,
       z,
       yaw: r() * Math.PI * 2,
       scale,
-      girth: 0.88 + r() * 0.26,
-      tint: clamp(0.5 + noise2(x / 60, z / 60) * 0.5 + (r() - 0.5) * 0.5, 0, 1),
+      girth: (0.77 + r() * 0.49 - stand * 0.16 - grove * 0.22 + edge * 0.53) * (1 + 0.12 * mature),
+      tint: clamp(0.5 + noise2(x / 60, z / 60) * 0.7 + stand * 0.36 - grove * 0.46 + (r() - 0.5) * 0.56, 0, 1),
       // (the hillside's normal: a forest on the side away from the sun is in the mountain's shade)
-      nx: -dx / 6 / Math.hypot(dx / 6, dz / 6, 1),
-      nz: -dz / 6 / Math.hypot(dx / 6, dz / 6, 1),
+      nx: -dx / 6 / length,
+      nz: -dz / 6 / length,
+      lean: hills ? smoothstep(14, 35, d) * (0.08 + 0.48 * u + 0.44 * edge) : 0,
       seed: r(),
       // (a young tree is as small in the picture as a grown one further away: `Planted.small`)
-      small: clamp(GROWN / (scale * tall), 1, 3.1),
+      small: clamp(GROWN / Math.max(visible, 1), 1, 3.1),
       far: d > FAR,
-      // (a tree's shadow is seen where it falls on the road and the verge)
-      casts: d < SHADE,
+      // Beyond the roadside keep a broken canopy on the ground, without adding
+      // any meshes or instances to the live shadow pass.
+      casts: live || (hills && d < 240 && u > 0.8 && u < 0.92 ? 'baked' : false),
       order: Math.min(d, 1e5),
     });
   };
@@ -441,7 +570,7 @@ export function plantTrees(terrain: TerrainData, density: number, style: CourseS
     // (the forest's edge is no line drawn along the road: it stands back in places)
     if (d < clearance + 7 * Math.max(0, noise2(x / 31 + 9, z / 31 - 4)) || d >= 85) return;
     // (clearings; the road's edge stays wooded for the tunnel of trees)
-    if (d > 40 && noise2(x / 140, z / 140) < -0.32 + (r() - 0.5) * 0.16) return;
+    if (!hills && d > 40 && noise2(x / 140, z / 140) < -0.32 + (r() - 0.5) * 0.16) return;
     // (and gaps a few trees wide: a windthrow, a rock)
     if (noise2(x / 34 - 20, z / 34 + 13) < -0.42 && r() < 0.85) return;
     add(x, z, 1, d);
@@ -450,7 +579,7 @@ export function plantTrees(terrain: TerrainData, density: number, style: CourseS
   scatter(g.x0, g.z0, x1, z1, 7 * k, (x, z) => {
     const d = roadDist(x, z);
     if (d < 85 || d >= 260) return;
-    if (noise2(x / 140, z / 140) < -0.3 + (r() - 0.5) * 0.16) return;
+    if (!hills && noise2(x / 140, z / 140) < -0.3 + (r() - 0.5) * 0.16) return;
     add(x, z, 1.1, d);
   });
   // the rest of the near terrain: seen from afar only, as fewer and bigger trees
@@ -465,13 +594,17 @@ export function plantTrees(terrain: TerrainData, density: number, style: CourseS
   // the far mountains, as far as the terrain goes
   const f = terrain.far;
   const reach = 2200;
-  scatter(Math.max(g.x0 - reach, f.x0 + f.cell), Math.max(g.z0 - reach, f.z0 + f.cell), Math.min(x1 + reach, f.x0 + (f.nx - 2) * f.cell), Math.min(z1 + reach, f.z0 + (f.nz - 2) * f.cell), 22 * k, (x, z) => {
+  // Spend the extra instances on the visible edge of the forest. On the far
+  // grid increase the spacing and the crowns' widths in the same proportion.
+  const spacing = hills ? 23 : 22;
+  scatter(Math.max(g.x0 - reach, f.x0 + f.cell), Math.max(g.z0 - reach, f.z0 + f.cell), Math.min(x1 + reach, f.x0 + (f.nx - 2) * f.cell), Math.min(z1 + reach, f.z0 + (f.nz - 2) * f.cell), spacing * k, (x, z) => {
     if (x > g.x0 && x < x1 && z > g.z0 && z < z1) return;
     if (noise2(x / 300, z / 300) < -0.62 + (r() - 0.5) * 0.24) return;
-    add(x, z, 1.8, 1e6);
+    add(x, z, 1.8 * (spacing / 22), 1e6);
   });
   opts.extra?.((x, z, scale) => add(x, z, scale, roadDist(x, z)));
-  return out;
+  // Clear after planting so opening a site cannot move the rest of the forest.
+  return ridge ? out.filter((p) => !sites.some((s) => (p.x - s.x) ** 2 + (p.z - s.z) ** 2 < s.r ** 2)) : out;
 }
 
 export interface CoverOptions {
@@ -485,6 +618,51 @@ export interface CoverOptions {
   views?: (x: number, z: number) => number;
   /** thickets where no tree may stand (under a view, above the tree line), so far from the road (m; default 130, 0: none) */
   thickets?: number;
+}
+
+/** Moist swathes and dry breaks along the verge. The ground and its grass share this field. */
+export function vergeGrowth(x: number, z: number) {
+  return smoothstep(-0.34, 0.28, noise2(x / 13 + 5.6, z / 13 - 3.2) + 0.48 * noise2(x / 5.3 - 12, z / 5.3 + 4.6));
+}
+
+/**
+ * Litter and shade under each crown, including the forest seen from across a valley.
+ * A small byte grid written straight into surf.w. This can take every distant tree
+ * without adding objects to either the live shadow map or the two directional bakes.
+ */
+export function canopyCover(g: TerrainData['near']) {
+  const { nx, nz, cell, x0, z0 } = g;
+  const cover = new Uint8Array(nx * nz);
+  function add(px: number, pz: number, radius: number) {
+    const x = (px - x0) / cell, z = (pz - z0) / cell;
+    const r = radius * 1.65 / cell + 0.85;
+    for (let j = Math.max(0, Math.ceil(z - r)); j <= Math.min(nz - 1, z + r); j++) {
+      for (let i = Math.max(0, Math.ceil(x - r)); i <= Math.min(nx - 1, x + r); i++) {
+        const d2 = ((i - x) ** 2 + (j - z) ** 2) / (r * r);
+        if (d2 >= 1) continue;
+        const k = j * nx + i;
+        cover[k] += (255 - cover[k]) * smoothstep(1, 0.08, d2);
+      }
+    }
+  }
+  return { cover, add };
+}
+
+/**
+ * The actual triangle under a root. The terrain's bilinear height can be several blade lengths
+ * off the two triangles of a 4 m cell. PlaneGeometry splits it from (0,1) to (1,0).
+ */
+export function rootingPoint(g: TerrainData['near'], x: number, z: number) {
+  const u = clamp((x - g.x0) / g.cell, 0, g.nx - 1), v = clamp((z - g.z0) / g.cell, 0, g.nz - 1);
+  const i = Math.min(Math.floor(u), g.nx - 2), j = Math.min(Math.floor(v), g.nz - 2), a = j * g.nx + i;
+  const fx = u - i, fz = v - j, h = g.heights;
+  const b = h[a + 1], c = h[a + g.nx];
+  const lower = fx + fz <= 1;
+  const corner = lower ? h[a] : h[a + g.nx + 1];
+  const dx = lower ? b - corner : corner - c, dz = lower ? c - corner : corner - b;
+  const y = b + (fx - 1) * dx + fz * dz;
+  const slope2 = dx * dx + dz * dz, len = Math.sqrt(slope2 + g.cell * g.cell);
+  return { x, y, z, steep: Math.sqrt(slope2) / g.cell, nx: -dx / len, nz: -dz / len };
 }
 
 /**
@@ -505,6 +683,9 @@ export function plantCover(
   const r = rng(77);
   const p = new THREE.Vector3();
   const touge = opts.style !== 'autobahn';
+  const divided = !touge && track.design.formation;
+  const ridge = touge && !!lf.features.turbines?.length;
+  const hills = ridge || (touge && !!lf.flats?.length);
 
   /** the ground at a spot beside the road, or null where nothing grows */
   const spot = (s: number, lateral: number, tidyStart: boolean) => {
@@ -515,55 +696,85 @@ export function plantCover(
     if (opts.accept && !opts.accept(s, lateral)) return null;
     track.pointAt(s, lateral, p);
     const x = p.x, z = p.z;
+    if (lf.flats?.some((site) => site.distance(x, z, 0.5) <= 0.5)) return null;
     if (keepOut.some((k) => (x - k.x) ** 2 + (z - k.z) ** 2 < k.r * k.r)) return null;
-    const y = terrain.heightAt(x, z);
-    if (Math.abs(y - p.y) > 14) return null;
-    if (lf.waterLevel !== null && y < lf.waterLevel + 0.4) return null;
-    const gx = (terrain.heightAt(x + 1.5, z) - terrain.heightAt(x - 1.5, z)) / 3;
-    const gz = (terrain.heightAt(x, z + 1.5) - terrain.heightAt(x, z - 1.5)) / 3;
-    return { x, y, z, steep: Math.hypot(gx, gz) };
+    const g = rootingPoint(terrain.near, x, z);
+    if (Math.abs(g.y - p.y) > 14) return null;
+    if (lf.waterLevel !== null && g.y < lf.waterLevel + 0.4) return null;
+    return g;
   };
-  const put = (list: Planted[], ids: string[], id: string, g: { x: number; y: number; z: number; steep: number }, size: number, sink: number, casts = false) => {
+  type Spot = ReturnType<typeof rootingPoint>;
+  const put = (list: Planted[], ids: string[], id: string, g: Spot, size: number, sink: number, casts = false, spread = 1, random = r) => {
     const species = ids.indexOf(id);
     if (species < 0) return;
     const def = SPECIES[id];
-    let scale = (def.scale[0] + (def.scale[1] - def.scale[0]) * r()) * size;
+    let scale = (def.scale[0] + (def.scale[1] - def.scale[0]) * random()) * size;
     if (opts.views && def.tall) {
       // (a bush may stand a little higher in a view than a tree's top: it is at the road's edge, under the eye;
       // and what is lower than the eye is in nobody's way)
       const room = Math.max(UNDER_EYE, opts.views(g.x, g.z) + 0.1 - g.y) / def.tall;
-      if (room < scale) scale = room * (0.7 + 0.3 * r());
+      if (room < scale) scale = room * (0.7 + 0.3 * random());
     }
-    list.push({
+    const plant: Planted & { nx: number; nz: number } = {
       species,
-      variant: Math.floor(r() * 8),
+      variant: Math.floor(random() * 8),
       x: g.x,
       y: g.y - sink * scale,
       z: g.z,
-      yaw: r() * Math.PI * 2,
+      nx: g.nx,
+      nz: g.nz,
+      yaw: random() * Math.PI * 2,
       scale,
-      girth: 0.85 + r() * 0.4,
-      tint: clamp(0.5 + noise2(g.x / 40, g.z / 40) * 0.45 + (r() - 0.5) * 0.5, 0, 1),
-      seed: r(),
+      girth: id === 'kusa' ? 1 + random() * 0.45 : (0.85 + random() * 0.4) * spread,
+      tint: clamp(0.5 + noise2(g.x / 40, g.z / 40) * 0.45 + (random() - 0.5) * 0.5, 0, 1),
+      seed: random(),
       casts,
-    });
+    };
+    list.push(plant);
+    return plant;
   };
 
   // bushes and rocks
-  const count = Math.round(9000 * density * (track.length / 3300));
+  const count = Math.round((divided ? 2600 : 9000) * density * (track.length / 3300));
   for (let k = 0; k < count; k++) {
     const s = r() * track.length;
     const side = r() < 0.5 ? -1 : 1;
-    const off = track.width[clamp(Math.round(s), 0, track.count - 1)] / 2 + SHOULDER + 1.4 + r() ** 2 * 22;
+    const edge = track.width[clamp(Math.round(s), 0, track.count - 1)] / 2 + SHOULDER;
+    const off = divided ? edge + ((side < 0 ? divided.left - 6 : 7.5) + r() * 6.5) : edge + 1.4 + r() ** 2 * 22;
     const g = spot(s, side * off, true);
     if (!g) continue;
     const rock = touge && (g.steep > 0.9 || r() < 0.18);
     // (how far from the road's edge: only the first rows' shadows are seen)
     const reach = off - track.width[clamp(Math.round(s), 0, track.count - 1)] / 2 - SHOULDER;
-    if (rock) {
+    if (divided) {
+      // Short banks of scrub behind the wildlife fence, with gaps between
+      // them. Keep the arable land clear beyond the verge.
+      const patch = noise2(g.x / 44 + 3, g.z / 36 - 8);
+      if (g.steep < 0.8 && patch > -0.08) {
+        put(cover, coverIds, 'yabu', g, 0.49 + 0.48 * smoothstep(-0.08, 0.45, patch), 0.04 + g.steep * 0.12, reach < 8, 1.18);
+      }
+    } else if (rock) {
       if (opts.rocks === false) continue;
       // boulders are half buried, more so in a slope: on the cuttings they read as outcrops
-      put(cover, coverIds, 'iwa', g, 1, 0.12 + Math.min(g.steep, 1.5) * 0.3, reach < 12);
+      // Expose rock in bands across a cutting, with scrub in the sheltered
+      // seams. Bury the isolated stones that would stand proud of a cliff.
+      const face = hills ? smoothstep(0.7, 1.6, g.steep) : 0;
+      const seam = face ? smoothstep(-0.35, 0.38, noise2((g.x + g.z) / 19, g.y / 7) - shelter(g.x, g.z) * 0.48) : 0;
+      if (face > 0.7 && seam < 0.18) continue;
+      const size = 1 + face * (seam * 1.1 - 0.8);
+      const depth = 0.12 + Math.min(g.steep, 1.5) * 0.3 + face * Math.min(0.8, 0.16 * g.steep);
+      const stone = put(cover, coverIds, 'iwa', g, size, depth, reach < 12);
+      // Sink the small stones into the cut instead of leaving a string
+      // of pebbles at the same height above a retaining wall.
+      if (stone && face > 0.7) {
+        const bed = soilPocket(g.x, g.y, g.z);
+        if (bed > 0.71 || stone.scale < 0.48) {
+          cover.pop();
+          continue;
+        }
+        stone.y -= stone.scale * (0.13 + 0.38 * bed);
+      }
+      if (stone) stone.embed = (g.y - stone.y) / stone.scale;
     } else if (g.steep < 1.3) {
       const thicket = noise2(g.x / 55 + 3, g.z / 55 - 8) > 0.15;
       // (small at the road's edge: nothing reaches over the kerb)
@@ -580,62 +791,111 @@ export function plantCover(
     const gx1 = grid.x0 + (grid.nx - 1) * grid.cell, gz1 = grid.z0 + (grid.nz - 1) * grid.cell;
     const cell = 3.3 / Math.sqrt(Math.max(density, 0.05));
     const proj = { index: 0, s: 0, lateral: 0, height: 0 } as ReturnType<Track['project']>;
+    const thicket = (x: number, z: number, runner?: Planted) => {
+      const d = terrain.roadDistAt(x, z);
+      if (!(d < reach) || d < 8) return;
+      const ground = rootingPoint(grid, x, z);
+      const { y, steep } = ground;
+      if (runner && (d < 14 || steep < 0.86 || Math.abs(y - runner.y) > 1.5)) return;
+      const above = y - (lf.treeLine + noise2(x / 90, z / 90) * 40);
+      // Low, spreading scrub fills the seams between groups of trees.
+      // At the verge keep the smaller, more closely spaced thickets.
+      const ledge = hills && steep > 1.05 && steep < 3.2 && d > 14;
+      const scrub = ledge || (ridge && above > -30 && d > 16);
+      const patch = scrub ? shelter(x, z) : noise2(x / 19 + 60, z / 19 - 33) + noise2(x / 61, z / 61 + 7) * 0.6;
+      if (patch < (ledge ? -0.05 : above > -30 ? 0.05 : -0.22)) return;
+      const room = opts.views ? opts.views(x, z) - y : Infinity;
+      // (where trees stand the forest floor is the undergrowth's)
+      const fringe = lf.flats?.some((site) => site.distance(x, z, 75) < 75);
+      if (room >= LOW + 2 && above < -30 && !fringe && !ledge) return;
+      if (lf.waterLevel !== null && y < lf.waterLevel + 0.4) return;
+      if (lf.flats?.some((site) => site.distance(x, z, 0.5) <= 0.5)) return;
+      if (townWeight(terrain, x, z) > 0.2 || keepOut.some((k) => (x - k.x) ** 2 + (z - k.z) ** 2 < k.r * k.r)) return;
+      if (steep > 1.2 && !ledge) return;
+      if (d < 26) {
+        // by the road: not on its verge, its structures or the start's apron
+        track.project(x, y, z, -1, proj);
+        const i = clamp(Math.round(proj.s), 0, track.count - 1);
+        if (ledge && y < track.pos[i * 3 + 1] + 4) return;
+        if (track.zone[i] === 'bridge' || track.zone[i] === 'rockshed') return;
+        if (Math.abs(proj.lateral) < track.width[i] / 2 + SHOULDER + 2.5) return;
+        if (proj.s < track.startS + 45 && Math.abs(proj.lateral) < 16) return;
+        if (opts.accept && !opts.accept(proj.s, proj.lateral)) return;
+      }
+      const low = (opts.views ? Math.max(UNDER_EYE, room + 0.1) : Infinity) < 1.5 || above > -10;
+      // A runner has its own random stream. Placing a clump, or dropping
+      // one on bare rock, must not move any later roadside grass.
+      const pick = runner ? rng(runner.seed * 0x100000000) : r;
+      const id = pick() < (low && !scrub ? 0.75 : 0.35) && coverIds.includes('sasa') ? 'sasa' : 'yabu';
+      const growth = scrub ? smoothstep(-0.05, 0.45, patch) : 0;
+      const size = scrub ? 0.54 + 0.56 * growth : id === 'yabu' && above > -30 ? 0.6 : 1;
+      const bush = put(cover, coverIds, id, ground, runner ? size * 0.76 : size, 0.04 + steep * 0.12, false, 1 + growth * 0.5, pick);
+      if (!bush || !hills || steep < 0.86 || d < 14) return;
+      const bed = soilPocket(x, y, z) + 0.13 * patch;
+      if (bed < 0.4 + 0.1 * smoothstep(1, 2.4, steep)) {
+        cover.pop();
+        return;
+      }
+      bush.lean = 0.73;
+      bush.girth *= 1.2;
+      if (!runner && bed > 0.64) return bush;
+    };
     for (let z0 = grid.z0; z0 < gz1; z0 += cell) {
       for (let x0 = grid.x0; x0 < gx1; x0 += cell) {
-        const x = x0 + r() * cell, z = z0 + r() * cell;
-        const d = terrain.roadDistAt(x, z);
-        if (!(d < reach) || d < 8) continue;
-        const y = terrain.heightAt(x, z);
-        const above = y - (lf.treeLine + noise2(x / 90, z / 90) * 40);
-        // in patches: closer together under a view than on the open ridge
-        if (noise2(x / 19 + 60, z / 19 - 33) + noise2(x / 61, z / 61 + 7) * 0.6 < (above > -30 ? 0.05 : -0.22)) continue;
-        const room = opts.views ? opts.views(x, z) - y : Infinity;
-        // (where trees stand the forest floor is the undergrowth's)
-        if (room >= LOW + 2 && above < -30) continue;
-        if (lf.waterLevel !== null && y < lf.waterLevel + 0.4) continue;
-        if (townWeight(terrain, x, z) > 0.2 || keepOut.some((k) => (x - k.x) ** 2 + (z - k.z) ** 2 < k.r * k.r)) continue;
-        const gx = (terrain.heightAt(x + 1.5, z) - terrain.heightAt(x - 1.5, z)) / 3, gz = (terrain.heightAt(x, z + 1.5) - terrain.heightAt(x, z - 1.5)) / 3;
-        const steep = Math.hypot(gx, gz);
-        if (steep > 1.2) continue;
-        if (d < 26) {
-          // by the road: not on its verge, its structures or the start's apron
-          track.project(x, y, z, -1, proj);
-          const i = clamp(Math.round(proj.s), 0, track.count - 1);
-          if (track.zone[i] === 'bridge' || track.zone[i] === 'rockshed') continue;
-          if (Math.abs(proj.lateral) < track.width[i] / 2 + SHOULDER + 2.5) continue;
-          if (proj.s < track.startS + 45 && Math.abs(proj.lateral) < 16) continue;
-          if (opts.accept && !opts.accept(proj.s, proj.lateral)) continue;
-        }
-        const low = (opts.views ? Math.max(UNDER_EYE, room + 0.1) : Infinity) < 1.5 || above > -10;
-        const id = (low ? r() < 0.75 : r() < 0.35) && coverIds.includes('sasa') ? 'sasa' : 'yabu';
-        put(cover, coverIds, id, { x, y, z, steep }, id === 'yabu' && above > -30 ? 0.6 : 1, 0.04 + steep * 0.12);
+        const bush = thicket(x0 + r() * cell, z0 + r() * cell);
+        if (!bush) continue;
+        // Spread along the contour. Check the new root against the same
+        // road, graded sites, view limits and water as its parent.
+        const step = (bush.seed < 0.5 ? 1 : -1) * (0.83 + 0.91 * bush.scale);
+        thicket(bush.x + bush.nz * step, bush.z - bush.nx * step, bush);
       }
     }
   }
 
-  // the undergrowth: strips beside the road, metre by metre
+  // Grass spreads from runners. Scatter centres, then short, overlapping groups of shoots round
+  // each one. Recheck the final positions against the road, structures, water and steep cuttings.
   const u = opts.undergrowth;
   if (u > 0 && underIds.length) {
     for (let s = 0; s < track.length; s += 1) {
-      const e0 = track.width[clamp(Math.round(s), 0, track.count - 1)] / 2 + SHOULDER + 0.85;
+      const edge = track.width[clamp(Math.round(s), 0, track.count - 1)] / 2 + SHOULDER;
       for (const side of [-1, 1]) {
-        const at = (n: number, from: number, to: number, pow: number, pick: (g: { x: number; y: number; z: number; steep: number }, d: number) => string | null) => {
+        // Across a divided road only the outer few metres of the graded
+        // strip are grass. From the car this bank needs fewer tufts.
+        const opposite = divided && side < 0;
+        const e0 = edge + (divided ? (opposite ? divided.left - 6.5 : 4.1) : 0.85);
+        track.pointAt(s, side * (e0 + 2), p);
+        const growth = vergeGrowth(p.x, p.z);
+        // A ragged edge on the gravel, low mown grass first, then taller stands among it.
+        const margin = 0.45 * (1 - growth);
+        const clumps = divided ? (0.14 + growth * 0.96) * (opposite ? 0.32 : 1) : 1.9 + growth * 2.9;
+        for (let k = Math.floor(clumps * u + r()); k > 0; k--) {
+          const centre = s + r(), offset = margin + (5 - margin) * r();
+          const spread = 0.36 + 0.49 * r();
+          const size = 1 + 0.11 * growth + r() * 0.18;
+          const count = 3 + Math.floor(r() * 3);
+          for (let j = 0; j < count; j++) {
+            const along = centre + (r() - 0.5) * spread * 2;
+            const d = offset + (r() - 0.5) * spread * 1.55;
+            if (d < 0 || along < 0 || along >= track.length) continue;
+            const g = spot(along, side * (e0 + d), false);
+            if (!g || g.steep > 1.25) continue;
+            const tall = touge && d > 0.85 && g.steep < 0.6 && noise2(g.x / 17 + 40, g.z / 17) > 0.19 && r() < 0.56;
+            if (tall) put(under, underIds, 'susuki', g, 1, 0.14 + g.steep * 0.08);
+            else put(under, underIds, 'kusa', g, size * (0.86 + 0.14 * smoothstep(0, 1.5, d)), 0.04 + g.steep * 0.04);
+          }
+        }
+        const at = (n: number, from: number, to: number, pow: number, pick: (g: Spot) => string | null) => {
           for (let k = Math.floor(n * u + r()); k > 0; k--) {
             const d = from + (to - from) * r() ** pow;
             const g = spot(s + r(), side * (e0 + d), false);
             if (!g || g.steep > 1.25) continue;
-            const id = pick(g, d);
-            // (a little into the ground: a sprite's foot is not quite at its card's edge, and the ground slopes)
-            if (id) put(under, underIds, id, g, 1, (id === 'susuki' ? 0.14 : 0.06) + g.steep * 0.08);
+            const id = pick(g);
+            if (id) put(under, underIds, id, g, 1, 0.065 + g.steep * 0.08);
           }
         };
-        // the verge: grass, and tall grass in patches and right behind the rail
-        at(14, 0, 5, 1, (g, d) => {
-          const tall = g.steep < 0.6 && noise2(g.x / 23 + 40, g.z / 23) > (d < 1.2 ? 0.0 : 0.35);
-          return tall && r() < 0.55 && touge ? 'susuki' : 'kusa';
-        });
         // further in: thinner, with ferns and bamboo grass where the forest begins
-        at(7, 5, 17, 1.3, (g) => {
+        if (opposite) continue;
+        at(divided ? 2 : 7, 5, divided ? 10 : 17, 1.3, (g) => {
           if (!touge) return noise2(g.x / 30, g.z / 30 + 9) > 0.1 ? 'kusa' : null;
           const k = r();
           const thicket = noise2(g.x / 55 + 3, g.z / 55 - 8) > 0.15;

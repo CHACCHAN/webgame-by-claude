@@ -10,6 +10,7 @@ from mathutils import Vector
 
 import s15_kit as K
 import s15_body as BD
+import s15_features as FT
 from s15_kit import lerp
 
 
@@ -36,69 +37,48 @@ class Surface:
 
 TYRE_W = 0.205
 RIM_R = 0.2032          # 16" bead seat
-AX = TYRE_W / 0.215     # the profiles below were drawn for a 215 section
-SPOKE_FACE = 0.058      # how far the spoke face sits outboard of the wheel's centre plane
+SPOKE_FACE = .058
 
 
-def rim(p, s, seg=48):
-    """the rim barrel and lip, five broad swept spokes, hub, lug nuts and centre cap"""
-    # barrel: from the outer lip in to the inner flange (inside faces visible through the spokes)
-    prof = [(RIM_R + 0.012, s * 0.098), (RIM_R + 0.012, s * 0.090), (RIM_R - 0.004, s * 0.086), (RIM_R - 0.012, s * 0.078),
-            (RIM_R - 0.022, s * 0.060), (RIM_R - 0.024, s * -0.080), (RIM_R - 0.010, s * -0.095)]
-    rows = []
-    for i in range(seg + 1):
-        t = 2 * math.pi * i / seg
-        rows.append([(a * AX, r * math.cos(t), r * math.sin(t)) for r, a in prof])
-    # faces outboard on the lip, towards the axle inside the barrel (seen through the spokes)
-    p.grid(rows, 'rim', out=lambda c: (s * 0.5, -c[1], -c[2]))
-    # spokes
+def rim(p, s, seg=64):
+    """A rolled outer flange over the rim protector, a dull inner barrel, and the
+    spec-R's five curved spokes rising from their recessed centre."""
+    def turn(profile, mat, count=seg, centre=(0, 0, 0), smooth=True):
+        # Revolve faces the increasing radius along +x. Keep the outer face on each side.
+        path = [(r, s * x) for r, x in profile]
+        p.revolve(mat, path[::-1] if s > 0 else path, centre, seg=count, smooth=smooth)
+
+    lip = [(.221, .095), (.220, .099), (.218, .101), (.214, .1015), (.210, .100),
+           (.206, .097), (.198, .091), (.191, .084)]
+    turn(lip[:5], 'rim_cut')
+    turn(lip[4:], 'rim')
+    turn([lip[-1], (.184, .061), (.181, -.080), (.193, -.095)], 'rim_barrel')
+    hub = [(.075, .033), (.075, .059), (.071, .065), (.062, .067), (.036, .067), (.032, .070)]
+    turn(hub, 'rim', 32)
+    turn([hub[-1], (.029, .071), (.027, .070)], 'rim_barrel', 32)
+    turn([(.027, .070), (.026, .073), (.021, .075), (0., .076)], 'rim_cut', 32)
     for k in range(5):
-        base = 2 * math.pi * k / 5
-        _spoke(p, s, base)
-    # hub disc and centre cap
-    p.cylinder('rim', (s * (SPOKE_FACE - 0.004), 0, 0), 0.075, 0.03, 'x', seg=24)
-    p.cylinder('chrome', (s * (SPOKE_FACE + 0.012), 0, 0), 0.030, 0.012, 'x', seg=20)
-    for k in range(5):
-        t = 2 * math.pi * (k + 0.5) / 5
-        p.cylinder('chrome', (s * (SPOKE_FACE + 0.014), 0.050 * math.cos(t), 0.050 * math.sin(t)), 0.0105, 0.018, 'x', seg=6)
+        a = math.tau * k / 5
+        _spoke(p, s, a)
+        a += math.pi / 5
+        centre = (0., .050 * math.cos(a), .050 * math.sin(a))
+        turn([(.015, .066), (.013, .069), (.010, .068)], 'rim_barrel', 10, centre)
+        turn([(.0098, .067), (.0098, .078), (.008, .080), (0., .080)], 'chrome', 6, centre, False)
 
 
 def _spoke(p, s, base):
-    """one spoke of the spec-R wheel: broad, widening to the rim, swept round (its edges curve the same way), dished"""
-    def depth(r):
-        # dish: the face runs from the hub out to the lip
-        return SPOKE_FACE + 0.030 * max(0.0, (r - 0.07) / 0.13) ** 1.5
-
-    def swirl(r):
-        return s * 0.30 * max(0.0, (r - 0.06) / 0.135) ** 1.3
-
-    def strip(r0, r1, w0, w1, off0, off1, n=5, th=0.022):
-        rows_top, rows_bot = [], []
-        for j in range(n + 1):
-            t = j / n
-            r = lerp(r0, r1, t)
-            w = lerp(w0, w1, t)
-            off = lerp(off0, off1, t)
-            ang = base + swirl(r) + off / r
-            c, sn = math.cos(ang), math.sin(ang)
-            tc, ts = -sn, c
-            d = depth(r)
-            row = []
-            for e in (-1, -0.6, 0.6, 1):
-                ww = w / 2 * e
-                bevel = 0.006 if abs(e) == 1 else 0.0
-                y = r * c + ww * tc
-                z = r * sn + ww * ts
-                row.append((s * (d - bevel), y, z))
-            rows_top.append(row)
-            rows_bot.append([(s * (d - th), y, z) for (_, y, z) in [row[0], row[3]]])
-        p.grid(rows_top, 'rim', flip=s > 0)
-        # sides
-        p.grid([[rows_top[j][0], (s * (depth(lerp(r0, r1, j / n)) - th), rows_top[j][0][1], rows_top[j][0][2])] for j in range(n + 1)],
-               'rim', flip=s < 0)
-        p.grid([[rows_top[j][3], (s * (depth(lerp(r0, r1, j / n)) - th), rows_top[j][3][1], rows_top[j][3][2])] for j in range(n + 1)],
-               'rim', flip=s > 0)
-    strip(0.058, RIM_R - 0.006, 0.050, 0.092, 0.0, 0.0, n=8)
+    """The sides sweep together, flare gently at both roots and roll over into the dish."""
+    rows = []
+    for t in (0., .13, .36, .62, .81, .935, 1.):
+        r = .060 + .139 * t
+        angle = base + s * .30 * t ** 1.30
+        half = .024 + .018 * t + .007 * (1 - t) ** 3 + .009 * t ** 10
+        depth = SPOKE_FACE + .003 + .032 * t ** 1.5
+        profile = [(-half + .002, .026), (-half, .009), (-half + .0015, .005),
+                   (-half + .006, .002), (0., 0.), (half - .006, .002),
+                   (half - .0015, .005), (half, .009), (half - .002, .026)]
+        rows.append([(s * (depth - d), r * math.cos(angle + u / r), r * math.sin(angle + u / r)) for u, d in profile])
+    p.grid(rows, 'rim', closed_u=True, flip=s > 0)
 
 
 def wheels(root, mats, count):
@@ -117,11 +97,11 @@ def wheels(root, mats, count):
         ps = K.Part(f'wheel_{name}_rim')
         rim(ps, s)
         t = HK.Mesh(f'tyre_{name}')
-        # the bead lies under the rim's lip (its crest at RIM_R + 0.012, 86-93 mm out)
+        # the bead lies under the rim's lip
         info = CC.tyre(t, BD.TYRE_R, RIM_R + 0.002, TYRE_W, 0.164, grooves=4)
         r_disc = 0.140 if front else 0.129
         thick = 0.026 if front else 0.012
-        CC.brake_disc(t, r_disc, -0.033, thick=thick, r_hat=0.078, hat=0.060, vented=front)
+        CC.brake_disc(t, r_disc, -0.033, thick=thick, r_hat=0.078, hat=0.060, vented=front, seg=48)
         c = HK.Mesh(f'caliper_{name}')
         if front:
             CC.caliper(c, r_disc, -0.033, thick=thick, kind='4pot', angle=78.0, colour='cal_iron')
@@ -159,6 +139,112 @@ def liners(p):
 
 
 # ---------------------------------------------------------------- lamps
+
+def _loop(points, pitch):
+    """Even station spacing around a lamp, including the long straight sides."""
+    poly = np.array(points + points[:1])
+    lengths = np.r_[0., np.linalg.norm(np.diff(poly, axis=0), axis=1).cumsum()]
+    t = np.linspace(0., lengths[-1], math.ceil(lengths[-1] / pitch), endpoint=False)
+    return list(zip(np.interp(t, lengths, poly[:, 0]), np.interp(t, lengths, poly[:, 1])))
+
+
+def _optics(p, surf, side, end):
+    """Lay the raised borders on the cut shell before fitting. The main lens faces remain
+    the game's light anchors. x and y are in the same projection as the optical maps."""
+    def at(x, y, lift):
+        pt, _ = surf.hit((side * x, y, end * 3.), (0, 0, -end))
+        return (pt.x, pt.y, pt.z + end * lift)
+
+    def band(rows, mats, closed=True):
+        for a, b, mat in zip(rows, rows[1:], mats):
+            p.grid([a, b], mat, closed_u=closed, out=lambda c: (0, 0, end))
+
+    def casing(poly, pitch, section, mats):
+        line = _loop(poly, pitch)
+        band([[at(x, y, height) for x, y in K.offset_poly(line, delta)] for delta, height in section], mats)
+
+    # Work in metres on the body for the gasket. The outer corner is nearly edge-on
+    # in the projection, and the rear lamp cut stops at z = -1.90 on the flank.
+    outline = FT.headlamp() if end > 0 else FT.tail_lamp()[0]
+    edge = []
+    for x, y in _loop(K.offset_poly(outline, -.0035), .013):
+        pt, n = surf.hit((side * x, y, end * 3.), (0, 0, -end))
+        if end < 0 and pt.z > -1.9:
+            pt, n = surf.side(-1.9, y, side)
+        edge.append((pt, n))
+    rim = [[], [], [], []]
+    for i, (pt, normal) in enumerate(edge):
+        tangent = edge[(i + 1) % len(edge)][0] - edge[i - 1][0]
+        n = (edge[i - 1][1] + normal * 2 + edge[(i + 1) % len(edge)][1]).normalized()
+        outward = n.cross(tangent).normalized() * (side * end)
+        if end > 0:
+            height = .0012 + .0021 * K.smoothstep(.43, .51, abs(pt.x))
+        else:
+            height = .0007 + .0025 * K.smoothstep(.785, .726, abs(pt.x))
+        for row, (d, h) in zip(rim, ((.0038, -.0005), (.002, height * .85), (-.001, height), (-.004, -.0005))):
+            row.append(pt + outward * d + n * h)
+    for a, b, mat in zip(rim, rim[1:], ('trim', 'smoke', 'trim')):
+        p.grid([a, b], mat, closed_u=True, flip=side * end > 0)
+    if end > 0:
+        # Shallow ellipsoid reflector, smoked projector shroud and the reflector of
+        # the turn lamp. Narrow highlights keep the dark housing between the cells.
+        for k, ((cx, cy), (rx, ry)) in enumerate(FT.HEAD_OPTICS):
+            a = np.linspace(0., math.tau, 32, endpoint=False)
+            section = [(1.03, .0004), (.99, .0023), (.945, .003), (.90, .0009)]
+            band([[at(cx + rx * r * math.cos(t), cy + ry * r * math.sin(t), h) for t in a] for r, h in section],
+                 ['smoke', 'satin', 'smoke'])
+            if k == 0:
+                band([[at(cx + rx * r * math.cos(t), cy + ry * r * math.sin(t), h) for t in a]
+                      for r, h in ((.76, .0006), (.72, .0026), (.685, .0006))], ['satin', 'smoke'])
+        # Pair of short vanes in the narrow inboard corner.
+        for y in (.612, .628):
+            band([[at(x, y + dy + .17 * (x - .355), h) for x in (.355, .365, .375)]
+                  for dy, h in ((-.0015, .0003), (0., .002), (.0015, .0003))], ['smoke', 'satin'], False)
+        return
+
+    _, _, divider, reverse, _ = FT.tail_lamp()
+    # Two returns onto the black divider, one in each colour of the moulded lens.
+    for line, x0, x1, direction, mat in ((divider[:3], .427, .813, -1, 'ruby'),
+                                          (divider[3:][::-1], .475, .807, 1, 'honey')):
+        xs = np.linspace(x0, x1, 34)
+        ys = np.interp(xs, *zip(*line))
+        band([[at(x, y + direction * dy, h) for x, y in zip(xs, ys)]
+              for dy, h in ((-.0028, .0003), (-.001, .0029), (.001, .003), (.0028, .0005))],
+             ['smoke', mat, mat], False)
+    # The raised bezel is unlit. Only the original lens and its inner flutes define
+    # the bounds from which rearOptics.ts finds the reversing lamp's centre.
+    casing(reverse, .006, [(.0015, .0004), (.0001, .002), (-.002, .003), (-.004, .0004)],
+           ['ruby', 'chrome', 'satin'])
+    inner = K.offset_poly(reverse, -.005)
+    for x in np.arange(.396, .471, .0058):
+        ys = [y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+              for (x0, y0), (x1, y1) in zip(inner, inner[1:] + inner[:1]) if min(x0, x1) <= x < max(x0, x1)]
+        if len(ys) < 2 or max(ys) - min(ys) < .004:
+            continue
+        band([[at(x + dx, y, h) for y in np.linspace(min(ys), max(ys), 4)]
+              for dx, h in ((-.0025, .0004), (-.0006, .0019), (.0025, .0005))],
+             ['lens_clear', 'lens_inner'], False)
+
+
+def optics(p, surf):
+    for side in (1, -1):
+        for end in (1, -1):
+            _optics(p, surf, side, end)
+        # Finish the original bumper joints from the ends of the shell cuts to the
+        # lamp seal and the circular wheel openings.
+        for z0, y0, z1, y1 in ((1.714, .629, 1.745, .645), (1.64, .563, 1.57, .478),
+                               (-1.566, .622, -1.509, .559)):
+            rows = []
+            for t in np.linspace(0., 1., 7):
+                z, y = lerp(z0, z1, t), lerp(y0, y1, t)
+                pt, n = surf.side(z, y, side)
+                if pt is None or abs(pt.x) < .7:
+                    break
+                across = Vector((0., z0 - z1, y1 - y0)).normalized()
+                rows.append([pt + n * .0009 + across * dy for dy in (-.0019, .0019)])
+            if rows:
+                p.grid(rows, 'trim', out=lambda c: (side, 0, 0))
+
 
 def head_units(p, info):
     d = Vector((0, 0.25, 1)).normalized()    # the lamps look forward and a little up
@@ -244,13 +330,16 @@ def mirrors(p, surf):
             anchor = (bx, MIRROR_ANCHOR[1], MIRROR_ANCHOR[0])
         # the sail: a painted wedge on the door's front corner, under the A-pillar foot
         p.oriented_box('paint', (bx - s * 0.004, 0.925, 0.47), (0.040, 0.115, 0.140), rot=(0.25, 0, 0), bevel=0.012)
-        p.oriented_box('trim', (bx + s * 0.010, 0.900, 0.43), (0.028, 0.050, 0.060), bevel=0.008)
+        p.oriented_box('trim', (bx + s * 0.017, 0.900, 0.43), (0.042, 0.050, 0.060), bevel=0.008)
         # the housing: a rounded box, the glass on its rear face; toed in a little, the outer end swept back
         hc = (bx + s * 0.135, 0.943, 0.405)
         rot = (0, s * 0.10, 0)
-        p.oriented_box('paint', hc, (0.215, 0.135, 0.110), rot=rot, bevel=0.048, seg=4)
-        gz = hc[2] - 0.055 + 0.007
-        p.oriented_box('chrome', (hc[0] + s * 0.004, 0.943, gz), (0.188, 0.106, 0.004), rot=rot, bevel=0.003)
+        # Give the housing's back and inner two bevel strips the mirror finish.
+        pod = K.Part('pod')
+        pod.oriented_box('paint', hc, (0.215, 0.135, 0.110), rot=rot, bevel=0.048, seg=4)
+        pod.bm.normal_update()
+        rear = K.game_rot(*rot) @ Vector((0, 0, -1))
+        p.merge(pod.bm, mat_of=lambda f: 'chrome' if f.normal.dot(K.B(*rear)) > 0.75 else 'paint')
     return anchor
 
 
@@ -459,12 +548,12 @@ def exhaust(p):
 
 # ---------------------------------------------------------------- interior
 
-def interior(p):
+def interior(p, surf):
     """the cabin's tub (laid out 0.4 m behind where it sits: s15.py moves it forward): floor and tunnel, dash, door
     cards, parcel shelf, headliner. What stands in it comes from the shared kit (furnish)"""
     m = 'interior'
     # floor and tunnel
-    p.box('c_carpet', -0.74, 0.74, 0.20, 0.23, -1.62, 0.60)
+    p.box('c_carpet', -0.74, 0.74, 0.20, 0.23, -1.25, 0.46)
     p.box('c_plastic', -0.12, 0.12, 0.23, 0.42, -1.10, 0.55, bevel=0.05)
     # dash: a wedge under the windshield, the centre stack
     p.oriented_box('c_dash', (0, 0.80, 0.30), (1.45, 0.16, 0.42), rot=(0.25, 0, 0), bevel=0.04)
@@ -472,19 +561,68 @@ def interior(p):
     p.oriented_box('c_plastic', (0, 0.62, 0.08), (0.24, 0.30, 0.22), bevel=0.03)
     for s in (1, -1):
         # door cards
-        p.box(m, s * 0.70 - 0.02, s * 0.70 + 0.02, 0.30, 0.88, -0.62, 0.36, bevel=0.01)
+        p.box(m, s * 0.70 - 0.02, s * 0.70 + 0.02, 0.30, 0.88, -0.67, 0.36, bevel=0.01)
         p.box(m, s * 0.66 - 0.02, s * 0.66 + 0.02, 0.32, 0.88, -1.28, -0.66, bevel=0.01)
-    # parcel shelf
+        # Wrap the rear card in to the parcel shelf over the wheel tub.
+        p.face([(s * 0.61, 0.69, -1.85), (s * 0.65, 0.69, -1.245),
+                (s * 0.67, 0.885, -1.245), (s * 0.61, 0.93, -1.85)][::s], m, smooth=False)
+        p.face([(s * 0.61, 0.91, -1.83), (s * 0.67, 0.88, -1.245),
+                (s * 0.645, 0.927, -1.245), (s * 0.595, 0.98, -1.83)][::s], m, smooth=False)
+        # Follow the actual cut lines. The cabin is moved forward 400 mm in
+        # s15.py, so take this out after sampling the unscaled, unwarped shell.
+        def point(x, y, z):
+            return (s * x, y, z - 0.40)
+
+        def side(z, y):
+            pos, _ = surf.side(z, y)
+            return point(pos.x - 0.012, y, z)
+
+        def top(x, z):
+            pos, _ = surf.top(x, z)
+            return point(x, pos.y - 0.015, z)
+
+        def span(a, b):
+            for l, r, lo, hi in zip(a, a[1:], b, b[1:]):
+                p.face([l, r, hi, lo][::s], m, smooth=False)
+
+        outline = FT.dlo()
+        # Keep the sash and lower sill just inside the side glass perimeter.
+        upper = [side(*outline[i]) for i in (0, 1, 2, 4, 5, 6, 11, 16, 21, 25, 26, 27, 28, 29, 30)]
+        lower = [side(*outline[i]) for i in (0, -7, -14, -22, -29, 33, 32, 31)]
+        card = [point(0.69 if z > -0.68 else 0.65, 0.858, z + 0.40) for _, _, z in lower]
+        span(lower, card)
+        span([card[0], lower[0]], [point(0.69, 0.82, 0.745), point(0.72, 0.87, 0.758)])
+        # Tie the A-pillar to the header, and the lower reveal to the dash.
+        a_post = [top(BD.XRAIL(z) - 0.072, z) for z in (0.80, 0.68, 0.55, 0.40, 0.30)]
+        span(upper[:5], a_post)
+        sill = [top(x, 0.96 - 0.18 * (x / 0.70) ** 2.2) for x in (0, 0.22, 0.44, 0.60)] + [a_post[0]]
+        dash = [point(x, 0.80, 0.78) for x in (0, 0.22, 0.44, 0.60, 0.69)]
+        span(sill, dash)
+        p.face([a_post[0], dash[-1], card[0], upper[0]][::s], m, smooth=False)
+        # The roof runs back to the bowed top edge of the backlight.
+        hatch = [top(x, z) for x, z in ((0, -0.99), (0.28, -0.95), (0.49, -0.87), (0.58, -0.96),
+                                         (0.60, -1.11), (0.60, -1.29), (0.60, -1.43))]
+        # Retain the old headliner's crown and its clearance below the roof.
+        bows = np.linspace(-1.10, -0.16, 7) + 0.40
+        mid = [top(0.0, 0.315)] + [point(0.0, min(BD.YTOP(z), BD.YRAIL(z) + 0.05) - 0.035, z)
+                                    for z in bows[-1:0:-1]] + [hatch[0]]
+        rail = [a_post[-1]] + upper[4:10] + [hatch[2]]
+        span(rail, mid)
+        p.face(hatch[:3][::s], m, smooth=False)
+        # Quarter trim and parcel shelf over the rear tubs.
+        shoulder = [point(0.64, 0.938, -1.13), point(0.62, 0.937, -1.29), point(0.60, 0.923, -1.44)]
+        span(upper[9:], [hatch[2], hatch[3], hatch[4], hatch[5], shoulder[1], shoulder[0]])
+        p.face([upper[-1], shoulder[0], card[-1], lower[-1]][::s], m, smooth=False)
+        p.face([hatch[5], hatch[6], shoulder[2], shoulder[1]][::s], m, smooth=False)
+        p.face([card[-1], shoulder[0], shoulder[1], shoulder[2], point(0.59, 0.90, -1.42)][::s], m, smooth=False)
+        back = [top(x, -1.65 + 0.57 * x * x) for x in (0, 0.22, 0.44)] + [hatch[6]]
+        span(back, [point(x, 0.914, -1.41) for x in (0, 0.22, 0.44, 0.60)])
+    # parcel shelf, with a backing below it and a toe board behind the dash
     p.box(m, -0.62, 0.62, 0.90, 0.93, -1.85, -1.55)
-    # headliner (seen through the glass from below)
-    rows = []
-    for z in np.linspace(-1.10, 0.05, 7):
-        row = []
-        for x in np.linspace(-0.62, 0.62, 7):
-            y = min(BD.YTOP(z), BD.YRAIL(z) + 0.05) - 0.035 - 0.05 * (abs(x) / 0.62) ** 2
-            row.append((x, y, z))
-        rows.append(row)
-    p.grid(rows, m, flip=False)
+    p.face([(-0.61, 0.23, -1.25), (0.61, 0.23, -1.25), (0.61, 0.91, -1.52),
+            (-0.61, 0.91, -1.52)], m, smooth=False)
+    p.face([(-0.70, 0.23, 0.38), (-0.705, 0.835, 0.38), (0.705, 0.835, 0.38),
+            (0.70, 0.23, 0.38)], m, smooth=False)
 
 
 def furnish(mesh):
@@ -495,9 +633,9 @@ def furnish(mesh):
     for x in (-0.37, 0.37):
         CC.seat(mesh, x, 0.23, -0.48, width=0.50, length=0.50, h=0.19, back=0.56, recline=18.0, headrest='bucket',
                 bolster=1.2)
-    CC.bench(mesh, -0.60, 0.60, 0.23, -1.13, length=0.42, h=0.24, back=0.48, recline=24.0, places=2)
+    CC.bench(mesh, -0.49, 0.49, 0.23, -1.06, length=0.38, h=0.24, back=0.48, recline=24.0, places=2)
     CC.steering_wheel(mesh, (-0.37, 0.80, 0.34), tilt=19.0, R=0.180)
     CC.binnacle(mesh, -0.37, 0.865, 0.44, width=0.38, height=0.075, depth=0.20, drop=0.02)
     CC.gear_lever(mesh, 0.0, 0.42, 0.20)
     CC.hand_brake(mesh, 0.06, 0.42, -0.22)
-    CC.inside_mirror(mesh, 1.125, 0.31)
+    CC.inside_mirror(mesh, 1.119, 0.310)

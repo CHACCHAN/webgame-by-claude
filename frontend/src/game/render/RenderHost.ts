@@ -1,22 +1,44 @@
 import * as THREE from 'three';
-import { BlendMode, RenderPipeline, WebGPURenderer, type Node, type NodeBuilder, type TextureNode } from 'three/webgpu';
-import { Fn, convertToTexture, luminance, mrt, output, pass, renderOutput, screenUV, smoothstep, uniform, vec4, velocity } from 'three/tsl';
+import { RenderPipeline, RTTNode, TextureNode, WebGPURenderer, type Node, type NodeBuilder } from 'three/webgpu';
+import { Fn, convertToTexture, luminance, pass, renderOutput, screenUV, smoothstep, texture, uniform, vec4 } from 'three/tsl';
+import { temporalTargets } from './temporalTargets';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import { ambientOcclusion, occlusionStrength } from './ambientOcclusion';
+import { scaledTexture } from './screenSpace';
 import { BLOOM, finish, overThreshold, vignetted } from './lens';
 import { graded } from './grade';
 import { beamCones, updateVolume, volumetricLights } from './volumetricLights';
-import { compileAtPassDepth, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds } from './threeFixes';
+import { bindCurrentTextures, compileAtPassDepth, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds } from './threeFixes';
 import { shadowProxies, watchShadowPasses, type ShadowPass } from './shadowCompile';
 import { ErrorBurst } from './backendChoice';
 import { Upscaler } from '@pmndrs/upscaler';
 import { SceneUpscaler, biasSceneTextures, sceneTextureBias, steadyProjection } from './sceneUpscale';
 import { DynamicResolution, type DrawingRule } from './drawingRatio';
+import { motionBlur, motionFrame, type MotionBlurPasses } from './motionBlur';
 
 /** The renderer every engine module draws with (WebGPU, or its WebGL 2 backend where the browser has no WebGPU). */
 export type GameRenderer = WebGPURenderer;
+
+/**
+ * SMAA reads its input in two materials, for edges and for blending. In three
+ * r186 RTTNode.setup replaces the same quad's material context and invalidates
+ * its shader on each read. The second reader thus rebuilt the entire composite,
+ * including occlusion, volume and the blur, on the next frame. Each pipeline owns
+ * one immutable composite, shared only by these two readers in the same context.
+ * Both still register the texture and its per-frame update with their own builder.
+ */
+class SmaaInput extends RTTNode {
+  private prepared = false;
+
+  override setup(builder: NodeBuilder) {
+    if (this.prepared) return TextureNode.prototype.setup.call(this, builder);
+    const result = super.setup(builder);
+    this.prepared = true;
+    return result;
+  }
+}
 
 export interface RenderOptions extends DrawingRule {
   shadows: boolean;
@@ -44,44 +66,18 @@ export interface RenderOptions extends DrawingRule {
 const rcasStops = (sharpness: number) => 2 * (1 - Math.min(1, Math.max(0, sharpness)));
 
 /**
- * The motion vector a material leaves in the velocity target, with the weight it is blended in by: a surface that
- * writes depth leaves its own; smoke, lamps, rain and beams (see-through, no depth) leave the surface behind them
- * as it is, since the upscaler follows the depth buffer's surface.
- */
-const surfaceVelocity = Fn((builder: NodeBuilder) => {
-  const m = builder.material;
-  return m && m.transparent && !m.depthWrite ? vec4(0) : vec4(velocity as unknown as Node<'vec2'>, 0, 1);
-});
-
-/** the velocity target's blending: by the weight `surfaceVelocity` gives (the picture's own blending is the material's) */
-const VELOCITY_BLEND = new BlendMode(THREE.NormalBlending);
-
-/**
- * How much of a pixel is something the motion vectors do not describe: rain, smoke, sparks, lamps and beams are
- * drawn over the surface whose motion the pixel carries, and the upscaler, following that surface, would average
- * them away (a rain streak is somewhere else every frame) or drag them along it. Each such fragment leaves its
- * share here (its opacity; for an additive one its light, a streak in the night being all of the pixel long before
- * it is white), and the upscaler takes that much more of the current frame there. `userData.reactive` on a material
- * scales it (0 for wide soft layers like the cloud sea, which gain nothing and would lose the anti-aliasing of
- * every silhouette in front of them).
- */
-const surfaceReactive = Fn((builder: NodeBuilder) => {
-  const m = builder.material;
-  if (!m || !m.transparent || m.depthWrite) return vec4(0);
-  const scale = typeof m.userData.reactive === 'number' ? m.userData.reactive : 1;
-  if (scale <= 0) return vec4(0);
-  const share = m.blending === THREE.AdditiveBlending ? luminance(output.rgb).mul(output.a).mul(ADDITIVE_REACTIVE) : output.a;
-  return vec4(1, 1, 1, share.mul(scale).saturate());
-});
-/** an additive fragment's light (linear) × this = its share of the pixel */
-const ADDITIVE_REACTIVE = 6;
-
-/**
  * The ambient occlusion (`ambientOcclusion`, at half the output's size) and above which light (linear) a pixel is
  * left alone: the occlusion is laid over the finished picture, and a lamp or a lit pool of road is not ambient light.
  * `strength`: live (`game.occlusion`).
  */
 const AO = { scale: 0.5, radius: 1.4, maxScreen: 0.25, samples: 8, strength: occlusionStrength, keepAbove: [1.2, 3.5] as const };
+
+/** `colour` darkened by the ambient occlusion's `shade` (0 … 1) where it is not lit brightly (`AO.keepAbove`) */
+const occluded = Fn(([colour, shade]: [Node<'vec4'>, Node<'float'>]) => {
+  const c = vec4(colour).toVar();
+  const lit = smoothstep(AO.keepAbove[0], AO.keepAbove[1], luminance(c.rgb));
+  return vec4(c.rgb.mul(shade.add(lit).min(1)), c.a);
+});
 
 /** the size of the lights' glow in the haze (`volumetricLights`), as a fraction of the output's per axis */
 const VOLUME_SCALE = 0.4;
@@ -102,15 +98,23 @@ const UPLOAD_SHARE = 4;
 /**
  * Owns the canvas' renderer, the scene, the camera and the post-processing chain, and drives the frame loop:
  * `frame(dt)` (the game's update) then the render. Post-processing: scene (HDR) → (the temporal upscaler) → ambient
- * occlusion, the lights' glow in the haze, bloom, the lens's vignette → tone mapping (AgX), output colour space and the
- * grade → SMAA (→ FSR 1) → the lens's lateral colour and grain, the dither (`render/lens.ts`).
+ * occlusion, the lights' glow in the haze → (the title's and the replay's motion blur, `render/motionBlur.ts`) →
+ * bloom, the lens's vignette → tone mapping (AgX), output colour space and the grade → SMAA (→ FSR 1) → the lens's
+ * lateral colour and grain, the dither (`render/lens.ts`).
  */
 export class RenderHost {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(60, 1, 0.25, 16000);
   private pipeline!: RenderPipeline;
+  private readonly passes: { dispose(): void }[] = [];
+  private pendingOptions: RenderOptions | null = null;
+  private closed = false;
   private scenePass!: ReturnType<typeof pass>;
   private upscaler: SceneUpscaler | null = null;
+  /** the motion blur's passes (with the lens: quality medium and up), drawn only while the blur is on */
+  private motion: MotionBlurPasses | null = null;
+  /** the temporal upscaler's picture as a texture the motion blur reads (made when the blur's pass is built) */
+  private upscaled: TextureNode | null = null;
   /** `?gputime`: the passes' GPU times are asked for (tools/perf-pass.cjs) */
   private timed = false;
   private observer: ResizeObserver | null = null;
@@ -126,6 +130,10 @@ export class RenderHost {
   private uploading = false;
   /** … and nothing is drawn meanwhile (behind the loading screen: the compile is then not paced by the frames) */
   private holding = false;
+  /** One frame sets up the post passes and discovers the scene pass' actual depth. The
+   * rest of the loading screen is DOM. Drawing its empty scene kept compiling effects
+   * with a partial light rig and the wrong fog, just before compiling them for real. */
+  private startup: 'prime' | 'wait' | 'ready' = 'prime';
   private compileQueue: Promise<void> = Promise.resolve();
   /** runs the start of a compile so that it builds for the scene pass, or a shadow map (`compileAtPassDepth`) */
   private forPass: <T>(start: () => T, target?: THREE.RenderTarget | null) => T = (start) => start();
@@ -158,6 +166,7 @@ export class RenderHost {
       await renderer.init();
       fixInterleavedDispose(renderer);
       keepShaders(renderer);
+      bindCurrentTextures(renderer);
       shareShadowShaders(renderer);
       steadyAsyncBuilds();
       const host = new RenderHost(renderer, canvas, options);
@@ -235,9 +244,15 @@ export class RenderHost {
 
   /** Changes the drawing resolution and the effects (the settings screen). */
   configure(options: RenderOptions) {
+    if (this.closed) return;
     const was = this.options;
     const rebuild = options.bloom !== was.bloom || options.smaa !== was.smaa || options.extraFx !== was.extraFx || options.ao !== was.ao || options.volumetric !== was.volumetric
-      || options.upscale !== was.upscale || options.renderScale !== was.renderScale;
+      || options.upscale !== was.upscale || (options.upscale && options.renderScale !== was.renderScale);
+    // compileAsync uses the scene target across frames. Apply only the last change after detaching it.
+    if (this.compiling && (rebuild || this.pendingOptions)) {
+      this.pendingOptions = options;
+      return;
+    }
     this.options = options;
     this.renderer.shadowMap.enabled = options.shadows;
     this.sharpness.value = rcasStops(options.sharpness);
@@ -250,16 +265,26 @@ export class RenderHost {
     this.resize(rebuild);
   }
 
+  private releasePipeline() {
+    // In r186 RenderPipeline.dispose frees only its last quad's material. The passes own their targets.
+    this.pipeline?.dispose();
+    this.upscaler?.dispose();
+    while (this.passes.length) this.passes.pop()!.dispose();
+  }
+
   private buildPipeline() {
     const o = this.options;
-    this.pipeline?.dispose();
-    // (its history and working textures are several full-size float targets: freed, not left to the collector)
-    this.upscaler?.dispose();
+    this.releasePipeline();
+    const own = <T extends { dispose(): void }>(part: T) => {
+      this.passes.push(part);
+      return part;
+    };
+    const scaled = (...args: Parameters<typeof scaledTexture>) => own(scaledTexture(...args));
     beamCones.value = o.volumetric ? 0 : 1;
     const pipeline = new RenderPipeline(this.renderer);
     // tone mapping happens inside the chain (SMAA and the lens effects work on the displayed colours)
     pipeline.outputColorTransform = false;
-    const scenePass = pass(this.scene, this.camera);
+    const scenePass = own(pass(this.scene, this.camera));
     this.scenePass = scenePass;
     this.upscaler = null;
     // over time where the backend has compute passes and the motion vectors' own blending (WebGPU), else within the frame
@@ -267,12 +292,11 @@ export class RenderHost {
     const spatial = o.upscale && !temporal && o.renderScale < 1;
     if (temporal || spatial) scenePass.setResolutionScale(o.renderScale);
     const colour = scenePass.getTextureNode('output');
-    let hdr: Node<'vec4'> = colour;
+    // Negative scene alpha describes the local water film. Drop it before renderOutput,
+    // which treats alpha as coverage and unpremultiplies the colour for tone mapping.
+    let hdr: Node<'vec4'> = vec4(colour.rgb, 1);
     if (temporal) {
-      const targets = mrt({ output, velocity: surfaceVelocity(), reactive: surfaceReactive() });
-      targets.setBlendMode('velocity', VELOCITY_BLEND);
-      targets.setBlendMode('reactive', VELOCITY_BLEND);
-      scenePass.setMRT(targets);
+      scenePass.setMRT(temporalTargets());
       biasSceneTextures();
       sceneTextureBias.value = Math.log2(o.renderScale);
       // jitters the camera, gathers the frames at the output's resolution and sharpens: everything after it works at full size
@@ -281,45 +305,65 @@ export class RenderHost {
       // (the scene's alpha is of no use after it)
       hdr = vec4((this.upscaler as unknown as Node<'vec4'>).rgb, 1);
     }
-    let lit: Node<'vec4'> = hdr;
+    const depth = scenePass.getTextureNode('depth');
     // (the occlusion goes in where the picture is put together, not in a pass of its own: a full-size pass less)
-    if (o.ao) lit = this.occluded(hdr, scenePass.getTextureNode('depth'));
-    // (the lights' glow in the haze lies over the scene, occluded or not)
-    if (o.volumetric) lit = lit.add(vec4(volumetricLights(scenePass.getTextureNode('depth'), this.camera, VOLUME_SCALE).sample(screenUV).rgb, 0));
-    if (o.bloom) {
-      // (fed the scene without the haze's glow: that is a soft glow already, and bloomed it would veil the night)
-      const glow = bloom(hdr, BLOOM.strength, BLOOM.radius, BLOOM.threshold);
-      glow.smoothWidth = BLOOM.smooth;
-      glow.highPassFn = overThreshold as unknown as typeof glow.highPassFn;
-      lit = lit.add(glow);
-    }
+    const shade = o.ao ? ambientOcclusion(depth, this.camera, AO, scaled) : null;
+    const glow = o.volumetric ? volumetricLights(depth, colour, this.camera, VOLUME_SCALE, scaled) : null;
+    /** the scene's light seen at `at`: `colour` occluded, and the lights' glow in the haze over it, occluded or not */
+    const litAt = (colour: Node<'vec4'>, at: Node<'vec2'>, ao = shade, volume = glow): Node<'vec4'> => {
+      let l = ao ? occluded(colour, ao.sample(at).r) : colour;
+      if (volume) l = l.add(vec4(volume.sample(at).rgb, 0));
+      return l;
+    };
+    let lit: Node<'vec4'> = litAt(hdr, screenUV);
     // (the lens as before: with the bloom, from quality medium up; low draws neither)
     const lens = o.bloom;
+    // what the bloom is fed: the scene without the haze's glow (a soft glow already: bloomed it would veil the
+    // night), or the blurred light while the motion blur is on (a lamp's streak glows as a streak)
+    let bloomed: Node<'vec4'> = hdr;
+    this.motion = null;
+    this.upscaled = null;
+    if (lens) {
+      // the scene's light as a texture, read along the streaks: the scene pass' own, or the upscaler's picture (the
+      // node itself would be built again inside the blur's pass, where it cannot jitter the camera)
+      const source = temporal ? () => (this.upscaled ??= texture(this.upscaler!.upscaler!.outputTexture) as unknown as TextureNode) : () => colour;
+      // Only the composite schedules these passes. When a second material imports the
+      // RTT nodes, three calls RTTNode.setup again, invalidating the chain back to
+      // the 30k-node volume shader. The blur runs after both surfaces are populated.
+      const ao = shade && texture(shade.value);
+      const volume = glow && texture(glow.value);
+      this.motion = own(motionBlur(depth, this.camera, (at) => litAt(source().sample(at), at, ao, volume), spatial ? o.renderScale : 1));
+      lit = this.motion.over(lit);
+      bloomed = this.motion.over(hdr, true);
+    }
+    if (o.bloom) {
+      const halo = own(bloom(bloomed, BLOOM.strength, BLOOM.radius, BLOOM.threshold));
+      halo.smoothWidth = BLOOM.smooth;
+      halo.highPassFn = overThreshold as unknown as typeof halo.highPassFn;
+      lit = lit.add(halo);
+    }
     if (lens) lit = vignetted(lit);
     let out: Node<'vec4'> = graded(renderOutput(lit));
     // the finished picture as a texture, where one is made anyway: the lens's lateral colour reads it off the pixel
     let picture: TextureNode | null = null;
     // (the temporal upscaler is the anti-aliasing, and sharpens by itself; FSR 1 wants an anti-aliased picture)
     // (each takes the one before as its texture: `convertToTexture` of an SMAA or FSR node is a copy of its result)
-    if (o.smaa && !temporal) out = picture = smaa(out).getTextureNode() as TextureNode;
+    if (o.smaa && !temporal) {
+      const input = own(new SmaaInput(out, null, null, { depthBuffer: false }));
+      out = picture = own(smaa(input)).getTextureNode() as TextureNode;
+    }
     // (three.js' own node, as it is: EASU, then RCAS)
     // (`getTextureNode` is the node's, not in its typings)
-    if (spatial) out = picture = (fsr1(out, this.sharpness) as unknown as { getTextureNode(): TextureNode }).getTextureNode();
+    if (spatial) {
+      // Make FSR's implicit input RTT explicit when it cannot reuse SMAA's output.
+      const input = picture ?? own(convertToTexture(out));
+      out = picture = (own(fsr1(input, this.sharpness)) as unknown as { getTextureNode(): TextureNode }).getTextureNode();
+    }
     // the lateral colour reads the picture at other places: on a path that made none, the picture is put together in a texture of its own
     const fringe = lens && o.extraFx;
-    if (fringe && !picture) picture = convertToTexture(out) as TextureNode;
+    if (fringe && !picture) picture = own(convertToTexture(out)) as TextureNode;
     pipeline.outputNode = finish(out, { fringe: fringe ? picture : null, grain: lens && o.extraFx });
     this.pipeline = pipeline;
-  }
-
-  /** `colour` darkened by the ambient occlusion worked out from `depth` (as part of whatever samples the returned node) */
-  private occluded(colour: Node<'vec4'>, depth: TextureNode): Node<'vec4'> {
-    const shade = ambientOcclusion(depth, this.camera, AO);
-    return Fn(() => {
-      const c = vec4(colour).toVar();
-      const lit = smoothstep(AO.keepAbove[0], AO.keepAbove[1], luminance(c.rgb));
-      return vec4(c.rgb.mul(shade.sample(screenUV).r.add(lit).min(1)), c.a);
-    })();
   }
 
   /**
@@ -340,12 +384,12 @@ export class RenderHost {
     // second would hand back the first one's state.
     const run = async () => {
       // (its turn came after it stopped being wanted: a car select held down queued one for every vehicle passed)
-      if (stale?.()) return;
+      if (this.closed || stale?.()) return;
       const one = what !== this.scene && !hold;
       if (one) {
         this.uploading = true;
         try {
-          if (!(await this.upload(what, stale))) return;
+          if (!(await this.upload(what, stale)) || this.closed) return;
         } finally {
           this.uploading = false;
         }
@@ -358,10 +402,13 @@ export class RenderHost {
         // (`compileAsync` reports after each object, between them nothing of its own is under way: a throw there
         // ends it cleanly, the objects before are built as they would be)
         const progress = stale ? () => { if (stale()) throw STALE; } : null;
-        await Promise.all(this.seeAll(hold || what !== this.scene ? what : null, () => (hold ? this.lanes(what) : [what]).map((part) => this.forPass(() => this.renderer.compileAsync(part, this.camera, this.scene, progress))))).catch((err) => {
+        const builds = this.seeAll(hold || what !== this.scene ? what : null, () => (hold ? this.lanes(what) : [what]).map((part) => this.forPass(() => this.renderer.compileAsync(part, this.camera, this.scene, progress))));
+        await Promise.all(builds).catch(async (err) => {
+          // A rejected lane may still have siblings compiling for the same target.
+          if (builds.length > 1) await Promise.allSettled(builds);
           if (err !== STALE) throw err;
         });
-        if (one && !stale?.()) await this.compileShadows(what, progress);
+        if (one && !this.closed && !stale?.()) await this.compileShadows(what, progress);
         // three.js draws no shadow map while it compiles. A map first met in a compile therefore gets its depth
         // texture from a material's binding, as an ordinary texture, and the first drawing into the map replaces it
         // by a new one on the GPU. What three.js then takes for unchanged (a plain material on a thing that stands
@@ -375,14 +422,20 @@ export class RenderHost {
       } finally {
         this.compiling = false;
         this.holding = false;
+        if (hold) this.startup = 'ready';
         this.aimed = null;
         this.renderer.setRenderTarget(null);
         this.renderer.setMRT(null);
+        if (this.pendingOptions) {
+          const options = this.pendingOptions;
+          this.pendingOptions = null;
+          this.configure(options);
+        }
       }
       // What a compile leaves to the first frame (the shadow maps' own shaders, the passes after the scene's) is
       // built in that frame, at once: behind the loading screen it is waited for here, or the title would stand
       // still under it. (A tab in the background draws no frame: not waited for longer than a moment.)
-      if (hold) {
+      if (hold && !this.closed) {
         await new Promise<void>((resolve) => {
           const done = () => {
             this.drawn = null;
@@ -429,7 +482,7 @@ export class RenderHost {
       if (known.initialized && known.version === t.version) continue;
       if (image.width * image.height >= 512 * 512 && performance.now() - since > UPLOAD_SHARE) {
         await afterFrame();
-        if (stale?.()) return false;
+        if (this.closed || stale?.()) return false;
         since = performance.now();
       }
       this.renderer.initTexture(t);
@@ -571,12 +624,14 @@ export class RenderHost {
       }
       frame(dt);
       if (this.options.volumetric) updateVolume(this.camera);
-      if (!this.holding) {
+      if (!this.holding && this.startup !== 'wait') {
+        if (this.startup === 'prime') this.startup = 'wait';
         if (this.upscaler) {
           // the motion vectors' projection: the camera's, here where it carries no jitter (see `steadyProjection`)
           this.camera.updateProjectionMatrix();
           steadyProjection.copy(this.camera.projectionMatrix);
         }
+        this.moved();
         try {
           this.pipeline.render();
         } catch (err) {
@@ -598,14 +653,35 @@ export class RenderHost {
     });
   }
 
+  /**
+   * The motion blur's state for the frame about to be drawn (here, where the camera carries no jitter): the motion
+   * since the frame before, and whether its passes are drawn. With the temporal upscaler only once its picture is
+   * there (until then it passes the scene through, and the texture the blur reads is empty).
+   */
+  private moved() {
+    const size = this.renderer.getDrawingBufferSize(_size);
+    const up = this.upscaler?.upscaler ?? null;
+    const on = motionFrame(this.camera, size.x, size.y, !!this.motion && (!this.upscaler || !!up?.isReady), up);
+    if (this.upscaled && up && this.upscaled.value !== up.outputTexture) this.upscaled.value = up.outputTexture;
+    this.motion?.update(on);
+  }
+
   dispose() {
+    if (this.closed) return;
+    this.closed = true;
     void this.renderer.setAnimationLoop(null);
     this.observer?.disconnect();
-    this.pipeline?.dispose();
-    this.upscaler?.dispose();
-    this.renderer.dispose();
+    this.pendingOptions = null;
+    const finish = () => {
+      this.releasePipeline();
+      this.renderer.dispose();
+    };
+    if (this.compiling || this.uploading) void this.compileQueue.then(finish, finish);
+    else finish();
   }
 }
+
+const _size = new THREE.Vector2();
 
 /** resolves in the time after the next drawn frame (soon in any case: a tab in the background draws none) */
 function afterFrame() {

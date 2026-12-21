@@ -21,7 +21,7 @@ const MIN = 0.01;
   const soft = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
   const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: true, args: process.env.SOFTWARE ? soft : gpu });
   const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1 });
-  await ctx.route('**/api/**', (r) => r.abort());
+  await ctx.route((url) => url.pathname.startsWith('/api/'), (r) => r.abort());
   const page = await ctx.newPage();
   const tool = await ctx.newPage();
   let step = 'boot';

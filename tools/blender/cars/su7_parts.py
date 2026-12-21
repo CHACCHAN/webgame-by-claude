@@ -29,7 +29,12 @@ def materials(paint='#35b6cf'):
     m.add('chrome', '#d8dade', metallic=1.0, roughness=0.08)
     m.add('headlight', '#dfe6ee', metallic=0.4, roughness=0.1, image=_img('headlamp.png'), emissive='#fff4e0')
     m.add('taillight', '#3a0506', roughness=0.25, image=_img('taillamp.png'), emissive='#ff1a10')
+    # The outer seal and the facets inside the return of the light guide go into the trim atlas.
+    m.add('lens_seal', '#171319', roughness=0.23, metallic=0.31)
+    m.add('lens_ruby', '#8c1921', roughness=0.20, metallic=0.36)
+    m.add('lens_smoke', '#381018', roughness=0.17, metallic=0.26)
     m.add('rim', '#17181b', metallic=0.85, roughness=0.36)             # the 21-inch wheels, gloss black (k13, k21)
+    m.add('rim_edge', '#494b50', metallic=0.78, roughness=0.24)
     m.add('rimface', '#bfc2c7', metallic=1.0, roughness=0.22)          # the centre caps
     m.add('cal_yellow', '#e2b100', metallic=0.1, roughness=0.38)       # the Max's yellow four-pot calipers
     m.add('under', '#101112', roughness=0.9)
@@ -173,14 +178,22 @@ def _spoke(part, mats, path, half, depth=0.026, xo=0.0, dish=0.030):
     for (r, a), hw in zip(path, half):
         t = (r - 0.06) / (RIM_R - 0.06)
         face = xo - 0.012 - dish * (1 - min(1.0, max(0.0, t))) ** 1.6
-        ring = [(face - depth, -hw * 1.15), (face - 0.004, -hw), (face, -hw * 0.55), (face, hw * 0.55), (face - 0.004, hw),
-                (face - depth, hw * 1.15)]
+        # Round the shoulders without rounding the broad face into a rod.
+        roll = min(.003, hw * .33)
+        edge = [(face - depth, hw * 1.08), (face - .005, hw), (face - .0013, hw - .35 * roll),
+                (face, hw - roll)]
+        ring = [(x, -y) for x, y in edge] + edge[::-1]
         rows.append([(x, r * math.sin(a) + sd * math.cos(a), r * math.cos(a) - sd * math.sin(a)) for x, sd in ring])
     sp = K.Part('spoke')
-    sp.grid(rows, mats['rim'], smooth=False, closed=True)
-    for row in (rows[0], rows[-1]):
+    rings = sp.grid(rows, mats['rim'], closed=True)
+    for row in (rings[0], rings[-1]):
         sp.face(row, mats['rim'], smooth=False)
     bmesh.ops.recalc_face_normals(sp.bm, faces=sp.bm.faces)
+    sp.bm.normal_update()
+    edge = sp.slot(mats['rim_edge'])
+    for f in sp.bm.faces:
+        if f.smooth and .35 < K.G(f.normal).x < .95:
+            f.material_index = edge
     part.absorb(sp)
 
 
@@ -188,36 +201,37 @@ def rim(part, mats, w):
     """the 21-inch wheel of the photos (k13, k07): five V-shaped pairs of spokes from the hub to the rim, a finer
     spoke branching off each arm half-way out (twenty ends at the rim), five bolts round the centre cap; gloss black"""
     xo = w / 2 + 0.010
+    # One turned profile from the bead protector past the rolled lip and
+    # down the inside of the barrel. Its normal turns in towards the axle.
     lip = K.Part('lip')
-    _lathe(lip, [(xo - 0.022, RIM_R + 0.004), (xo - 0.004, RIM_R + 0.016), (xo, RIM_R + 0.014), (xo + 0.002, RIM_R + 0.006),
-                 (xo + 0.002, RIM_R - 0.008), (xo - 0.03, RIM_R - 0.016)], mats['rim'])
-    fix_out(lip)
+    section = [(-.018, .006), (-.004, .016), (.0004, .0145),
+               (.002, .0115), (.002, .006), (.0007, .001),
+               (-.007, -.008), (-.025, -.016)]
+    profile = [(xo + x, RIM_R + r) for x, r in section]
+    profile += [(-w / 2 + .010, RIM_R - .020), (-w / 2 - .004, RIM_R + .012)]
+    _lathe(lip, profile, mats['rim'], seg=72)
+    edge = lip.slot(mats['rim_edge'])
+    for f in lip.bm.faces:
+        p = K.G(f.calc_center_median())
+        r = math.hypot(p.y, p.z)
+        if p.x > xo and r > RIM_R + .008:
+            f.material_index = edge
     part.absorb(lip)
-    barrel = K.Part('barrel')
-    _lathe(barrel, [(xo - 0.03, RIM_R - 0.016), (xo - 0.05, RIM_R - 0.02), (-w / 2 + 0.01, RIM_R - 0.02),
-                    (-w / 2 - 0.004, RIM_R + 0.012)], mats['rim'])
-    _orient(barrel, Vector((1, 0, 0)))
-    for f in barrel.bm.faces:          # the barrel's inside faces the axle
-        g = K.G(f.calc_center_median())
-        if K.G(f.normal).dot(Vector((0, g.y, g.z))) > 0:
-            f.normal_flip()
-    part.absorb(barrel)
-    r_end = RIM_R - 0.010
+    r_end = RIM_R - 0.006
     for i in range(5):
         a0 = 2 * math.pi * (i + 0.5) / 5
         for sgn in (1, -1):
             # a main arm: from the hub (beside its neighbour) out to the rim
             path, hw = [], []
-            for k in range(8):
-                t = k / 7
-                path.append((0.058 + (r_end - 0.058) * t, a0 + sgn * (0.30 - 0.105 * t ** 0.9) * (0.058 / (0.058 + (r_end - 0.058) * t)) ** 0.0
-                             if False else a0 + sgn * (0.17 + 0.035 * t)))
+            for k in range(5):
+                t = k / 4
+                path.append((0.058 + (r_end - 0.058) * t, a0 + sgn * (0.17 + 0.035 * t)))
                 hw.append(0.0125 - 0.004 * t)
             _spoke(part, mats, path, hw, xo=xo)
             # the finer branch: leaves the arm at 45 % of the way and runs out to the rim further round
             path, hw = [], []
-            for k in range(6):
-                t = k / 5
+            for k in range(5):
+                t = k / 4
                 r = 0.058 + (r_end - 0.058) * (0.42 + 0.58 * t)
                 path.append((r, a0 + sgn * (0.185 + 0.275 * t ** 0.85)))
                 hw.append(0.0062 - 0.0012 * t)
@@ -229,10 +243,13 @@ def rim(part, mats, w):
     for i in range(5):                                   # the wheel bolts
         a = 2 * math.pi * i / 5
         b = K.Part('bolt')
-        b.cylinder(mats['rim'], (xo - 0.036, 0.054 * math.sin(a), 0.054 * math.cos(a)), 0.0105, 0.016, axis='x', seg=6)
+        y, z = 0.054 * math.sin(a), 0.054 * math.cos(a)
+        b.cylinder(mats['rim_edge'], (xo - 0.040, y, z), 0.014, 0.005, axis='x', seg=10)
+        b.cylinder(mats['rim'], (xo - 0.036, y, z), 0.0105, 0.016, axis='x', seg=6, smooth=False)
         part.absorb(b)
     cap = K.Part('cap')
-    _lathe(cap, [(xo - 0.041, 0.031), (xo - 0.034, 0.029), (xo - 0.032, 0.0)], mats['rimface'], seg=24)
+    _lathe(cap, [(xo - 0.041, 0.032), (xo - 0.035, 0.031), (xo - 0.034, 0.028)], mats['rimface'], seg=24)
+    _lathe(cap, [(xo - 0.034, 0.028), (xo - 0.033, 0.025), (xo - 0.032, 0.0)], mats['rim'], seg=24)
     fix_out(cap)
     part.absorb(cap)
 
@@ -253,6 +270,11 @@ def wheels(root, mats, count):
         rim(ps, mats, RIM_W[axle])
         t = HK.Mesh(f'tyre_{key}')
         got = CC.tyre(t, TYRE_R[axle], RIM_R + 0.002, TYRE_W[axle] + 0.010, RIM_W[axle] - 0.006, grooves=3)
+        # Roll the outer sidewall back behind the rim protector. Use the kit's existing
+        # rings, keeping the tyre's envelope, tread, UVs and the bead seat unchanged.
+        for v in t.bm.verts:
+            if v.co.x > 0 and abs(math.hypot(v.co.y, v.co.z) - (got['r_rim'] + 0.022)) < 1e-5:
+                v.co.x -= 0.0018
         info = info or got
         r_disc = 0.200 if axle == 'f' else 0.185
         x_face = RIM_W[axle] / 2 + 0.010 - 0.135 + 0.018
@@ -265,7 +287,7 @@ def wheels(root, mats, count):
                 f.normal_flip()
             t, c = CC.turned(t), c.mirrored()
         total += ps.tris() + t.tris() + c.tris()
-        ps.build(spin)
+        ps.build(spin, sharp=52)
         made += [(t, spin), (c, pivot)]
     mats.mats['tire'] = CC.tyre_material(info, 'NOCTURNE', '245/35ZR21 96Y')
     for mesh, parent in made:
@@ -288,8 +310,84 @@ def cabin(body, mats, count):
         tub.face([(hw * s, y0, zr), (hw * s, y0, 0.95), (hw * s + 0.05 * s, 0.97, 0.95), (hw * s + 0.05 * s, 0.97, zr)], it,
                  smooth=False, out=(-s, 0, 0))
     tub.face([(-hw, y0, zr), (hw, y0, zr), (hw, 1.0, zr - 0.06), (-hw, 1.0, zr - 0.06)], it, smooth=False, out=(0, 0, 1))
-    # the shelf under the rear window, and the dark beam across the roof where the glass panels meet
-    tub.face([(-0.66, 1.0, zr - 0.06), (0.66, 1.0, zr - 0.06), (0.60, 1.01, -2.0), (-0.60, 1.01, -2.0)], lining, smooth=False,
+    # Fitted side windows: continue the cards to the lower seal and line
+    # the rails between the side glass and the windscreen / panoramic roof.
+    # Stations on the inside of the fitted belt and roof rails. Leave
+    # the opening over the rear passengers clear through to the deck.
+    belt = [(-1.5, 0.8, 1.135), (-1.426, 0.806, 1.13), (-1.334, 0.825, 1.111),
+            (-1.191, 0.861, 1.073), (-1.093, 0.876, 1.056), (-0.943, 0.889, 1.043),
+            (-0.739, 0.9, 1.029), (-0.441, 0.906, 1.015), (-0.154, 0.906, 1.004),
+            (0.129, 0.905, 0.995), (0.437, 0.893, 0.986), (0.7, 0.873, 0.979),
+            (0.834, 0.867, 0.98), (0.866, 0.839, 1.002), (0.953, 0.793, 1.007)]
+    rails = [(-2.025, 0.5235, 1.0975, 0.617, 1.013), (-1.888, 0.5665, 1.1255, 0.656, 1.05),
+             (-1.77, 0.6045, 1.1485, 0.692, 1.078), (-1.688, 0.6195, 1.1675, 0.717, 1.099),
+             (-1.603, 0.6115, 1.1905, 0.745, 1.119), (-1.5, 0.6015, 1.2215, 0.774, 1.15),
+             (-1.426, 0.6035, 1.2435, 0.767, 1.176), (-1.334, 0.6075, 1.2705, 0.744, 1.211),
+             (-1.239, 0.6105, 1.2955, 0.714, 1.249), (-1.143, 0.6105, 1.3205, 0.688, 1.283),
+             (-1.044, 0.6025, 1.3455, 0.673, 1.31), (-0.944, 0.5955, 1.3695, 0.662, 1.336),
+             (-0.842, 0.5885, 1.3915, 0.653, 1.36), (-0.739, 0.5845, 1.4075, 0.647, 1.376),
+             (-0.635, 0.5825, 1.4155, 0.645, 1.385), (-0.529, 0.5815, 1.4225, 0.644, 1.391),
+             (-0.37, 0.5795, 1.4275, 0.642, 1.396), (-0.154, 0.5765, 1.4245, 0.637, 1.394),
+             (0.008, 0.5735, 1.4115, 0.632, 1.381), (0.129, 0.5735, 1.3975, 0.631, 1.367),
+             (0.239, 0.5755, 1.3725, 0.634, 1.344), (0.33, 0.5795, 1.3435, 0.637, 1.317),
+             (0.437, 0.5865, 1.3045, 0.645, 1.279), (0.49, 0.5975, 1.2765, 0.654, 1.251),
+             (0.595, 0.629, 1.208, 0.683, 1.184), (0.648, 0.646, 1.176, 0.699, 1.152),
+             (0.7, 0.661, 1.148, 0.713, 1.124),
+             (0.803, 0.6985, 1.1005, 0.749, 1.076), (0.905, 0.7345, 1.0515, 0.783, 1.029),
+             (0.953, 0.7465, 1.0275, 0.793, 1.007)]
+    for s in (1, -1):
+        for (z, x, y), (z1, x1, y1) in zip(belt, belt[1:]):
+            tub.face([(x * s, y, z), (x1 * s, y1, z1), (0.836 * s, 0.935, z1),
+                      (0.836 * s, 0.935, z)], it, smooth=False, out=(-s, 0, 0))
+        for (z, a, b, x, y), (z1, a1, b1, x1, y1) in zip(rails, rails[1:]):
+            tub.face([(x * s, y, z), (x1 * s, y1, z1), (a1 * s, b1, z1),
+                      (a * s, b, z)], it, smooth=False, out=(-s, -1, 0))
+            tub.face([(s * a, b, z), (s * a1, b1, z1),
+                      (s * (a1 - 0.006), b1 - 0.009, z1), (s * (a - 0.006), b - 0.009, z)],
+                     it, smooth=False, out=(-s, -1, 0))
+        # Tie the rear quarter panels to the shelf without extending
+        # the shelf up the glass or covering the rear headrests.
+        for (z, _, _, x, y), (z1, _, _, x1, y1) in zip(rails[:5], rails[1:6]):
+            tub.face([(s * x, y, z), (s * x1, y1, z1), (s * x1, 0.96, z1),
+                      (s * x, 0.96, z)], it, smooth=False, out=(-s, 0, 0))
+        tub.face([(0.773 * s, 1.150, -1.50), (0.799 * s, 1.135, -1.50),
+                  (0.836 * s, 0.935, -1.50), (0.773 * s, 0.96, -1.50)],
+                 it, smooth=False, out=(0, 0, 1))
+        # The top of the door turns under the glass. The narrow returns
+        # at each end meet the parcel shelf and the windscreen base.
+        for (z, x, y), (z1, x1, y1) in zip(belt, belt[1:]):
+            tub.face([(s * x, y, z), (s * x1, y1, z1), (s * (x1 - 0.014), y1, z1),
+                      (s * (x - 0.014), y, z)], it, smooth=False, out=(0, 1, 0))
+        tub.face([(s * 0.66, 1.0, -1.58), (s * 0.799, 1.0, -1.58),
+                  (s * 0.617, 1.01, -2.025)], it, smooth=False, out=(0, 1, 0))
+        # Close the back edge of the door card against the taper
+        # of the rear seat bulkhead.
+        tub.face([(s * 0.836, 0.775, zr), (s * 0.850, 0.970, zr),
+                  (s * hw, 1.0, zr - 0.06), (s * hw, 0.775, -1.562)], it, smooth=False, out=(-s, 0, 1))
+        tub.face([(s * 0.836, 0.935, -1.50), (s * 0.850, 0.970, zr),
+                  (s * hw, 1.0, zr - 0.06), (s * 0.773, 0.960, -1.50)],
+                 it, smooth=False, out=(-s, 1, 0))
+        cowl = [(0.792, 1.007, 0.953), (0.748, 1.009, 0.990), (0.654, 0.999, 1.050),
+                (0.513, 0.987, 1.121), (0.327, 0.975, 1.192), (0, 0.964, 1.236)]
+        for (x, y, z), (x1, y1, z1) in zip(cowl, cowl[1:]):
+            tub.face([(x * s, y, z), (x1 * s, y1, z1), (x1 * s, 0.896, min(z1, 1.15)),
+                      (x * s, 0.896, min(z, 1.15))], it, smooth=False, out=(0, 1, -1))
+        tub.face([(s * 0.792, 1.007, 0.953), (s * 0.836, 0.935, 0.953),
+                  (s * 0.850, 0.85, 0.95), (s * 0.762, 0.85, 0.953)],
+                 it, smooth=False, out=(0, 0, -1))
+    for side in (-1, 1):
+        tub.face([(0, 1.0, -2.025), (side * 0.617, 1.0, -2.025),
+                  (side * 0.5235, 1.0975, -2.025), (0, 1.102, -2.025)],
+                 it, smooth=False, out=(0, 0, 1))
+    # The header's lining continues under the edge of each pane. Both
+    # sections follow the crown of the roof, clear of the central sensor.
+    crown = [(0, 1.42), (0.39, 1.416), (0.58, 1.396)]
+    for side in (1, -1):
+        for (x, h), (x1, h1) in zip(crown, crown[1:]):
+            tub.face([(x * side, h, 0.09), (x1 * side, h1, 0.09), (x1 * side, h1 - 0.037, 0.251),
+                      (x * side, h - 0.037, 0.251)], it, smooth=False, out=(0, -1, 0))
+    # the shelf under the rear window
+    tub.face([(-0.66, 1.0, zr - 0.06), (0.66, 1.0, zr - 0.06), (0.617, 1.01, -2.025), (-0.617, 1.01, -2.025)], lining, smooth=False,
              out=(0, 1, 0))
     tub.box(dash, (0.0, 0.86, 0.92), (1.62, 0.20, 0.56), bevel=0.06, seg=2)
     tub.box(pl, (0.0, 0.40, 0.02), (0.26, 0.30, 1.30), bevel=0.04, seg=1)            # the console between the seats
@@ -310,7 +408,7 @@ def cabin(body, mats, count):
     CC.bench(fur, -0.66, 0.66, y0, -1.36, length=0.48, h=0.27, back=0.55, recline=27.0, places=3, headrests=True,
              cloth='c_leather', insert='c_cloth2')
     CC.steering_wheel(fur, (0.37, 0.90, 0.40), tilt=21.0, R=0.180)
-    CC.inside_mirror(fur, 1.285, 0.27)      # under the glass at the header (glass y 1.376 at z 0.325, the stalk's top)
+    CC.inside_mirror(fur, 1.290, 0.270)
     count['furniture'] = fur.tris()
     CC.build(fur, body, mats.mats)
 

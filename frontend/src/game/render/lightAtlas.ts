@@ -14,14 +14,19 @@ export const SHADE_SIZE = 768;
 export const FIELD_SIZE = 512, FIELD_TABLE = 256;
 /** the rows where the lamps' grid and their table (two rows) begin */
 export const CELLS_ROW = SHADE_SIZE, TABLE_ROW = SHADE_SIZE + FIELD_SIZE;
-const WIDTH = SHADE_SIZE, HEIGHT = TABLE_ROW + 4;
+// Octahedral depth maps, one lamp per channel. 8×8 tiles × RGBA
+// carry all 255 lights and keep the entire atlas below 2048 on both axes.
+export const LAMP_ROW = TABLE_ROW + 4, LAMP_ACROSS = 8, LAMP_TILE = 94;
+const WIDTH = SHADE_SIZE;
 
 export class LightAtlas {
-  readonly data = new Uint8Array(WIDTH * HEIGHT * 4);
+  readonly data: Uint8Array;
   readonly texture: THREE.DataTexture;
 
-  constructor() {
-    const t = (this.texture = new THREE.DataTexture(this.data, WIDTH, HEIGHT, THREE.RGBAFormat, THREE.UnsignedByteType));
+  constructor(readonly lampShadows = false) {
+    const height = LAMP_ROW + (lampShadows ? LAMP_ACROSS * LAMP_TILE : 0);
+    this.data = new Uint8Array(WIDTH * height * 4);
+    const t = (this.texture = new THREE.DataTexture(this.data, WIDTH, height, THREE.RGBAFormat, THREE.UnsignedByteType));
     t.magFilter = t.minFilter = THREE.NearestFilter;
     t.generateMipmaps = false;
     t.name = 'course-light';

@@ -1,8 +1,7 @@
 import * as THREE from 'three';
+import type { ShadeBody } from '../render/vehicleShade';
 import { CarVisual } from '../render/CarVisual';
-import { loadTrainModel, trainModelReady } from '../render/TrainModel';
 import { CAR_SPECS, type CarId } from '../vehicle/carSpecs';
-import { trainLivery, trainModelKey } from '../vehicle/trains';
 import type { Track } from '../track/Track';
 import { paintFor } from './RemoteRacers';
 import { focusOf, lineupPlan, type LineupEntry, type RoadSpan } from './lineup';
@@ -18,6 +17,8 @@ interface Standing {
   key: string;
   /** its height (m): where its name tag hangs */
   top: number;
+  /** the seat's requested car and paint while their file is on the way */
+  loading?: string;
   /** the vehicle wanted when it is not the one standing: built, its shaders compiling */
   pending: { key: string; visual: CarVisual } | null;
   entry: LineupEntry;
@@ -81,10 +82,15 @@ export class LobbyLineup {
       this.track.pointAt(g.s, g.lateral, st.spot);
       st.heading = this.track.headingAt(g.s);
       if (st.visual) this.place(st.visual, st);
-      if (keyOf(e) !== (st.pending?.key ?? st.key)) this.build(st);
+      if (keyOf(e) !== (st.loading ?? st.pending?.key ?? st.key)) this.build(st);
       else if (st.pending) this.place(st.pending.visual, st);
       st.visual?.setHeadlights(this.lampLevel(st), true);
     }
+  }
+
+  /** The same ground contact as the solo garage, for every visible seat. */
+  addStanding(out: ShadeBody[]) {
+    for (const st of this.slots.values()) if (st.visual) out.push(st.visual);
   }
 
   /** Lamps of the vehicles (1 at night, ~0.5 by day); one that is only being looked at stays dark. */
@@ -98,33 +104,28 @@ export class LobbyLineup {
     return st.entry.browsing && !st.pending ? 0 : this.lamps;
   }
 
-  /** The seat's vehicle as its entry wants it: built now, shown once its shaders are there. `again`: even if it stands already. */
-  private build(st: Standing, again = false) {
+  /** The seat's vehicle as its entry wants it: built once its model is ready, shown after its shaders are compiled. */
+  private build(st: Standing) {
     // the one that was on its way is not wanted any more
     this.discard(st.pending?.visual ?? null);
     st.pending = null;
+    st.loading = undefined;
     const e = st.entry, key = keyOf(e);
-    if (st.visual && key === st.key && !again) return;
+    if (st.visual && key === st.key) return;
     const spec = CAR_SPECS[e.carId];
-    // a model that is still on its way: built when it has come (what stands in the seat stays until then)
-    if (!vehicleModelReady(e.carId)) {
-      void ensureVehicleModels([e.carId]).then(() => {
-        if (!this.disposed && this.slots.get(st.slot) === st && keyOf(st.entry) === key) this.build(st, again);
+    const model = { carId: e.carId, color: paintFor(e.carId, e.livery) };
+    if (!vehicleModelReady(model)) {
+      st.loading = key;
+      const stale = () => this.disposed || this.slots.get(st.slot) !== st || st.loading !== key;
+      void ensureVehicleModels([model], { background: true, stale }).then(() => {
+        if (!stale()) this.build(st);
       });
       return;
     }
-    const visual = new CarVisual(spec, { headlights: false, shadows: this.opts.shadows, rideHeight: 0, bodyColor: paintFor(e.carId, e.livery) });
+    const visual = new CarVisual(spec, { headlights: false, shadows: this.opts.shadows, rideHeight: 0, bodyColor: model.color });
     const pending = { key, visual };
     st.pending = pending;
     this.place(visual, st);
-    // a train's line is a model of its own, fetched when first wanted: the base model stands in until it is there,
-    // then the train is built again
-    const line = spec.train && e.livery ? trainLivery(spec.train, e.livery) : undefined;
-    if (line && !trainModelReady(spec.id, line)) {
-      void loadTrainModel(trainModelKey(spec.id, line)).then(() => {
-        if (!this.disposed && this.slots.get(st.slot) === st && keyOf(st.entry) === key && trainModelReady(spec.id, line)) this.build(st, true);
-      });
-    }
     const show = () => {
       if (this.disposed || st.pending !== pending) return;
       this.discard(st.visual);
@@ -219,7 +220,7 @@ export class LobbyLineup {
         carId: st.visual?.spec.id ?? null,
         livery: st.visual ? st.key.split('|')[1] || null : null,
         browsing: st.entry.browsing,
-        pending: st.pending ? st.pending.visual.spec.id : null,
+        pending: st.loading ? st.entry.carId : st.pending?.visual.spec.id ?? null,
         x: st.spot.x,
         y: st.spot.y,
         z: st.spot.z,

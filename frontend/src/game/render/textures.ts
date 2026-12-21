@@ -19,6 +19,18 @@ function finish(c: HTMLCanvasElement, srgb: boolean, repeat = true) {
   return t;
 }
 
+// The old scenery still owns its canvases while the next course is built, even with no course cache.
+// Reuse only completed, deterministic images. A fresh texture keeps UV transforms and disposal independent.
+const painted = new Map<string, WeakRef<HTMLCanvasElement>>();
+function procedural(key: string, draw: () => HTMLCanvasElement, srgb = true) {
+  let image = painted.get(key)?.deref();
+  if (!image || image.getContext('2d')?.isContextLost?.()) {
+    image = draw();
+    painted.set(key, new WeakRef(image));
+  }
+  return finish(image, srgb);
+}
+
 /** Tileable value via wrapping the noise domain on a torus-like scheme. */
 function tileNoise(x: number, y: number, period: number, octaves = 4) {
   // blend 4 samples so the texture tiles seamlessly
@@ -90,6 +102,10 @@ function paintPhotoAsphalt(g: CanvasRenderingContext2D, photo: CanvasImageSource
  * 8 m along the road.
  */
 export function makeRoadTexture(photo?: CanvasImageSource | null): THREE.Texture {
+  return photo ? finish(paintRoad(photo), true) : procedural('road', paintRoad);
+}
+
+function paintRoad(photo?: CanvasImageSource) {
   const W = photo ? 1024 : 512, H = 1024;
   const [c, g] = canvas(W, H);
   const r = rng(42);
@@ -134,7 +150,7 @@ export function makeRoadTexture(photo?: CanvasImageSource | null): THREE.Texture
     }
     g.stroke();
   }
-  return finish(c, true);
+  return c;
 }
 
 /** Normal map from a height function (tileable). */
@@ -159,10 +175,14 @@ function normalFromHeight(W: number, H: number, height: (x: number, y: number) =
       img.data[o + 3] = 255;
     }
   g.putImageData(img, 0, 0);
-  return finish(c, false);
+  return c;
 }
 
 export function makeAsphaltNormal(): THREE.Texture {
+  return procedural('asphaltNormal', asphaltNormal, false);
+}
+
+function asphaltNormal() {
   const r = rng(9);
   const grain = new Float32Array(256 * 256).map(() => r());
   return normalFromHeight(256, 256, (x, y) => grain[y * 256 + x] * 0.6 + tileNoise(x / 10, y / 10, 25.6, 3) * 0.8, 1.6);
@@ -170,6 +190,10 @@ export function makeAsphaltNormal(): THREE.Texture {
 
 /** Greyscale detail for terrain (multiplied with vertex colours). */
 export function makeGroundDetail(): THREE.Texture {
+  return procedural('ground', paintGround);
+}
+
+function paintGround() {
   const W = 256;
   const [c, g] = canvas(W, W);
   const img = g.createImageData(W, W);
@@ -185,15 +209,81 @@ export function makeGroundDetail(): THREE.Texture {
       img.data[o + 3] = 255;
     }
   g.putImageData(img, 0, 0);
-  return finish(c, true);
+  return c;
 }
 
 export function makeGroundNormal(): THREE.Texture {
-  return normalFromHeight(256, 256, (x, y) => tileNoise(x / 12, y / 12, 256 / 12, 4) + tileNoise(x / 3, y / 3, 256 / 3, 2) * 0.3, 2.2);
+  return procedural('groundNormal', () =>
+    normalFromHeight(256, 256, (x, y) => tileNoise(x / 12, y / 12, 256 / 12, 4) + tileNoise(x / 3, y / 3, 256 / 3, 2) * 0.3, 2.2), false);
+}
+
+/**
+ * The two 256 px tiles for the pass at low. Bake the reveals and weather into their
+ * colour once: no extra layer, normal map or shader. V runs up the face.
+ */
+export function plainConcrete(lattice: boolean) {
+  const t = procedural(lattice ? 'slope-frame' : 'formed', () => {
+    const [c, g] = canvas(256, 256);
+    const img = g.createImageData(256, 256), r = rng(77);
+    const panels = Array.from({ length: 24 }, () => r() * 13 - 6);
+    for (let j = 0; j < 256; j++) {
+      const y = (255.5 - j) / 256;
+      for (let i = 0; i < 256; i++) {
+        const x = (i + 0.5) / 256, k = (j * 256 + i) * 4;
+        const patch = noise2(x * 6, y * 5);
+        const run = Math.max(0, noise2(x * 41, y * 2) + 0.3 * patch);
+        const grit = noise2(x * 73, y * 85) * 17 + (r() - 0.5) * 27;
+        let light = 154 + patch * 29 + grit - run * 41;
+        let damp = 0;
+        if (lattice) {
+          // Two 2 m bays, 32 cm ribs and a bearing plate every other upright.
+          const u = Math.abs((x * 2) % 1 - 0.5) * 2;
+          const v = Math.abs(y * 2.56 - 1.7); // 1.3 m above grade and 40 cm of buried toe
+          const recess = Math.min(u, v, y * 2.56 - 0.68) - 0.16;
+          if (recess > 0) {
+            damp = 0.48 + patch * 0.55 + run * 0.45;
+            light = 119 + patch * 45 + grit * 1.26 - run * 43 - 45 * Math.max(0, 1 - recess / 0.14);
+          } else if (recess > -0.035) {
+            light += recess > -0.012 ? -28 : 18;
+          }
+          if (x < 0.5 && Math.max(u, v) < 0.11) {
+            light = u * u + v * v < 0.003 ? 71 : Math.max(u, v) > 0.09 ? 89 : 135 + grit;
+          }
+          damp += 0.65 * Math.max(0, 1 - y * 2.6);
+        } else {
+          // As in structureMaterials: 1.8 × 0.9 m formwork, paired tie holes.
+          const u = (x * 3) % 1, v = (y * 8) % 1;
+          const edge = Math.min(Math.min(u, 1 - u) * 1.8, Math.min(v, 1 - v) * 0.9);
+          const du = (u * 2) % 1 - 0.5, dv = v - 0.5;
+          light += panels[Math.floor(y * 8) * 3 + Math.floor(x * 3)];
+          light *= 1 - 0.31 * Math.max(0, 1 - edge / 0.032);
+          light *= 1 - 0.62 * Math.max(0, 1 - (du * du + dv * dv) / 0.00145);
+          damp = Math.max(0, 1 - Math.abs(y * 7.2 - 0.9) + patch * 0.27 + run * 0.2);
+        }
+        img.data[k] = light - damp * 35;
+        img.data[k + 1] = light * 0.99 - damp * 32;
+        img.data[k + 2] = light * 0.95 - damp * 37;
+        img.data[k + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    return c;
+  });
+  if (lattice) t.repeat.set(1 / 4, 1 / 2.56);
+  else {
+    t.repeat.set(1 / 5.4, 1 / 7.2);
+    t.offset.y = 0.9 / 7.2;
+  }
+  return t;
 }
 
 /** Concrete with a lattice of slope-protection frames (法枠). */
 export function makeConcreteTexture(lattice: boolean, photo?: CanvasImageSource | null): THREE.Texture {
+  return photo ? finish(paintConcrete(lattice, photo), true)
+    : procedural(lattice ? 'lattice' : 'concrete', () => paintConcrete(lattice));
+}
+
+function paintConcrete(lattice: boolean, photo?: CanvasImageSource) {
   const W = photo ? 512 : 256;
   const [c, g] = canvas(W, W);
   const r = rng(77);
@@ -238,7 +328,7 @@ export function makeConcreteTexture(lattice: boolean, photo?: CanvasImageSource 
   // streaks
   g.fillStyle = 'rgba(30,30,28,0.08)';
   for (let i = 0; i < 24; i++) g.fillRect(r() * W, 0, (2 + r() * 4) * (W / 256), W);
-  return finish(c, true);
+  return c;
 }
 
 /**
@@ -310,7 +400,7 @@ export function makeGlowTexture(): THREE.Texture {
   return finish(c, false, false);
 }
 
-export function makeSmokeTexture(): THREE.Texture {
+export function makeSmokeTexture(kind: 'mist' | 'glow' = 'glow'): THREE.Texture {
   const W = 128;
   const [c, g] = canvas(W, W);
   const img = g.createImageData(W, W);
@@ -319,7 +409,14 @@ export function makeSmokeTexture(): THREE.Texture {
       const dx = (x - W / 2) / (W / 2), dy = (y - W / 2) / (W / 2);
       const d = Math.sqrt(dx * dx + dy * dy);
       const n = fbm(x / 18, y / 18, 4) * 0.5 + 0.5;
-      const a = Math.max(0, 1 - d) ** 1.6 * (0.55 + n * 0.6);
+      // Warp the gas around a few broad eddies, fading to zero inside the square. Fire keeps a radial core.
+      let a = Math.max(0, 1 - d) ** 1.6 * (0.55 + n * 0.6);
+      if (kind === 'mist') {
+        const u = dx + fbm(x / 35, y / 35, 4) * 0.55;
+        const v = dy + fbm(y / 41 + 32, x / 41, 4) * 0.65;
+        const r2 = u * u + v * v;
+        a = Math.exp(-r2 * 4) * Math.max(0, 1 - d * d) * (0.15 + n * 1.35);
+      }
       const o = (y * W + x) * 4;
       img.data[o] = 255;
       img.data[o + 1] = 255;
@@ -330,10 +427,17 @@ export function makeSmokeTexture(): THREE.Texture {
   return finish(c, false, false);
 }
 
-/** Simple sign face textures drawn on a canvas. */
-/** `board`: what the pass name board says (the course's name, its name in Latin letters, the height of the road there) */
-export function makeSignTexture(kind: 'chevronL' | 'chevronR' | 'bendL' | 'bendR' | 'speed40' | 'kanban', board?: { name: string; roman: string; altitude: number }): THREE.Texture {
+export type SignKind = 'chevronL' | 'chevronR' | 'bendL' | 'bendR' | 'speed40' | 'kanban';
+type PassBoard = { name: string; roman: string; altitude: number };
+
+export function makeSignTexture(kind: SignKind, board?: PassBoard): THREE.Texture {
   const [c, g] = canvas(256, 256);
+  drawSignFace(g, kind, board);
+  return finish(c, true, false);
+}
+
+/** A 256-unit drawing. The caller sets the transform and the gutter around an atlas tile. */
+export function drawSignFace(g: CanvasRenderingContext2D, kind: SignKind, board?: PassBoard) {
   if (kind === 'chevronL' || kind === 'chevronR') {
     g.fillStyle = '#f2c21a';
     g.fillRect(0, 0, 256, 256);
@@ -426,7 +530,6 @@ export function makeSignTexture(kind: 'chevronL' | 'chevronR' | 'bendL' | 'bendR
     line((board?.roman ?? 'Oboro Pass').toLowerCase().replace(/(^|\s)\p{L}/gu, (m) => m.toUpperCase()), 30, 150);
     line(`標高 ${board?.altitude ?? 452}m`, 30, 200);
   }
-  return finish(c, true, false);
 }
 
 /** Front panel of a drinks vending machine (自動販売機). */

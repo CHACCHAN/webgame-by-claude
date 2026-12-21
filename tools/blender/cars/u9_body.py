@@ -298,7 +298,11 @@ def shell(name, mats, nu=120, nv=None):
             f = part.bm.faces.new([vs[a][b] for a, b in quad])
         except ValueError:
             return
-        f.material_index = slots[region(zc, seg, yc, ahead)]
+        zone = region(zc, seg, yc, ahead)
+        # A single strip on the roof rail separates the front and door panes.
+        if zone == 'glass' and zc >= Z_WS_TOP and seg == 7 and max(_h(j) for a, j in quad) == ROW[8]:
+            zone = 'roof'
+        f.material_index = slots[zone]
         f.smooth = True
 
     for i in range(len(rows) - 1):

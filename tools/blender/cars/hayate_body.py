@@ -525,27 +525,28 @@ def arch_parts(liner, lip, bvh):
         n = 40
         angs = [-ARCH_A + 2 * ARCH_A * k / n for k in range(n + 1)]
         # liner: from the inner wall (x = 0.50) out to the body side
-        xs = [0.50, 0.60, 0.70, 0.775]
-        rows = [[(x, *arch_point(a, front=front)) for a in angs] for x in xs]
-        # rows[j][i]: j = x, i = angle; normal d/di × d/dj points away from the axis → flip
+        # Sit just inside the boolean cut. Its wall already spans the original
+        # arch radius. The outer edge of this liner meets the moulding's return.
+        lip_r = ARCH_R - .005
+        rows = [[(x, *arch_point(a, lip_r, front)) for a in angs] for x in (.50, .66, .775)]
         liner.grid(rows, 'interior', flip=True)
-        poly = [(0.50, *arch_point(a, front=front)) for a in angs]
-        liner.face(poly, 'interior', out=(1, 0, 0), smooth=False)
+        liner.face(rows[0], 'interior', out=(1, 0, 0), smooth=False)
         # lip: a flared moulding round the opening, on the body surface
         # (radial out, proud of the body). 11 mm proud at most: with 22 the car was 1,646 mm wide over the lips,
         # the catalogue's 1,625 is the widest fixed point (the side mouldings: 1,623 here)
-        prof = [(-0.006, 0.006), (0.010, 0.011), (0.034, 0.009), (0.050, 0.0)]
-        lip_rows = []
-        for dr, dx in prof:
+        # A ray inside the hole would find the far wall. Carry the start
+        # of the lip out from the liner to the measured skin just above it.
+        lip_rows = [rows[-1]]
+        for dr, dx in ((-.005, .004), (.010, .011), (.034, .009), (.050, -.001)):
             row = []
             for a in angs:
                 y, z = arch_point(a, ARCH_R + dr, front)
-                h = K.hit(bvh, (1.3, y, z), (-1, 0, 0))
-                xb = h[0].x if h is not None else 0.80
+                sample = arch_point(a, ARCH_R + max(.010, dr), front)
+                h = K.hit(bvh, (1.3, *sample), (-1, 0, 0))
+                xb = h[0].x if h is not None and h[0].x > .70 else .80
                 row.append((xb + dx, y, z))
             lip_rows.append(row)
-        # j outward (radial), i along the arch: d/di × d/dj → check against +x
-        lip.grid(lip_rows, 'trim', flip=False)
+        lip.grid(lip_rows, 'trim', flip=True)
 
 
 
@@ -599,6 +600,31 @@ def _cap_rows(z_end, y_bottom, nrows, depth_fn, top_fn=None):
 NOSE_Y0 = 0.30
 
 
+def _join_end(mesh, rows, mat, z):
+    """Join the end panel to the actual side vertices. Its regular height samples
+    do not coincide with the side creases, especially at the recessed nose."""
+    front = z == Z_NOSE
+    mesh.grid([r[:-1] for r in rows], mat, flip=not front)
+    points, band = ring(z)
+    outer = [tail_warp((x, y, z)) for x, y in points[band.index(1):band.index(7) + 1]]
+    inner = [r[-2] for r in rows]
+    i = j = 0
+    while i < len(inner) - 1 or j < len(outer) - 1:
+        a, b = inner[i], outer[j]
+        if j == len(outer) - 1 or (i < len(inner) - 1 and inner[i + 1][1] + a[1] < outer[j + 1][1] + b[1]):
+            i += 1
+            c = inner[i]
+        else:
+            j += 1
+            c = outer[j]
+        y = (a[1] + b[1] + c[1]) / 3
+        if front:
+            name = 'paint' if y > .735 else ('trim' if y > .60 else 'interior')
+        else:
+            name = 'paint' if y > Y_BAND else ('trim' if y > Y_RBUMP else 'interior')
+        mesh.face([a, b, c], name, out=(0, 0, 1 if front else -1))
+
+
 def build_nose(mesh):
     """the face under the hood's front edge: the hood lip (paint), the black band (trim), dark below the bumper line"""
     zt = Z_NOSE
@@ -623,7 +649,7 @@ def build_nose(mesh):
             return 'interior'
         return 'trim'
     # rows[j][i]: i outward (+x), j up: d/di × d/dj = +x × +y = +z (forward) ✓
-    mesh.grid(rows, mat)
+    _join_end(mesh, rows, mat, Z_NOSE)
 
 
 TAIL_LEVELS = [0.31, 0.40, Y_RBUMP - 0.01, 0.535, 0.585, 0.64, 0.70, 0.735, Y_BAND, 0.785, 0.81]
@@ -675,8 +701,7 @@ def build_tail(mesh):
         if y < Y_RBUMP:
             return 'interior'
         return 'trim' if y < Y_BAND else 'paint'
-    # facing −z: flip
-    mesh.grid(rows, mat, flip=True)
+    _join_end(mesh, rows, mat, Z_TAIL)
 
 
 # ---------------------------------------------------------------- bumpers

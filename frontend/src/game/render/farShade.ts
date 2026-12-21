@@ -157,15 +157,16 @@ export function bakeShade(scene: ShadeScene, toLight: { x: number; y: number; z:
   const { cover, crown, x0, z0, cx, cz, lo, hi } = scene;
   // what throws the two shadows: the land, and the land with the roofs (without the land: the roofs alone)
   const NONE = -1e9;
-  const land = landShades ? scene.land : new Float32Array(N * N).fill(NONE);
-  const all = landShades ? scene.all : scene.all.map((h, o) => (h > scene.land[o] ? h : NONE));
+  const { land, all } = scene;
   const flat = Math.hypot(toLight.x, toLight.z);
   const base = lo - 80, range = hi + 20 - base;
   const data = new Uint8Array(N * N * 4);
-  for (let o = 3; o < data.length; o += 4) data[o] = 255;
   const field: ShadeField = { data, x0, z0, cx, cz, base, range, soft: 1 };
   // (a light straight overhead shades nothing beside what is under it: everything stays lit)
-  if (flat < 1e-3 || toLight.y <= 0) return field;
+  if (flat < 1e-3 || toLight.y <= 0) {
+    for (let o = 3; o < data.length; o += 4) data[o] = 255;
+    return field;
+  }
   const ux = toLight.x / flat, uz = toLight.z / flat, slope = toLight.y / flat;
   // one cell at a time along the axis the light's direction runs along most, in cells
   const alongX = Math.abs(ux / cx) >= Math.abs(uz / cz);
@@ -175,8 +176,11 @@ export function bakeShade(scene: ShadeScene, toLight: { x: number; y: number; z:
   const step = alongX ? cx / Math.abs(ux) : cz / Math.abs(uz);
   const drop = step * slope;
   field.soft = Math.min(drop, 6);
-  const sT = new Float32Array(N * N), sA = new Float32Array(N * N);
-  const at = (a: number, b: number) => (alongX ? b * N + a : a * N + b);
+  // Only the preceding line can cast onto the next one. Keep the higher of its own
+  // surface and its incoming shadow, contiguous even when walking across the columns.
+  const sT = new Float32Array(2 * N), sA = new Float32Array(2 * N);
+  const k = 65535 / range;
+  const strideA = alongX ? 1 : N, strideB = alongX ? N : 1;
   // beyond the grid: the far land's skyline as seen from there, by walking towards the light
   const outside = (a: number, b: number) => {
     const i = alongX ? a : b, j = alongX ? b : a;
@@ -188,60 +192,59 @@ export function bakeShade(scene: ShadeScene, toLight: { x: number; y: number; z:
   };
   for (let n = 0; n < N; n++) {
     const a = dir > 0 ? N - 1 - n : n, ap = a + dir;
+    const current = (n & 1) * N, previous = N - current;
     for (let b = 0; b < N; b++) {
       const bp = b + side;
       let oT: number, oA: number;
       if (ap < 0 || ap >= N || bp < 0 || bp > N - 1) oT = oA = outside(ap, bp);
       else {
         const b0 = Math.floor(bp), f = bp - b0, b1 = Math.min(N - 1, b0 + 1);
-        const p = at(ap, b0), q = at(ap, b1);
-        oT = Math.max(land[p], sT[p]) * (1 - f) + Math.max(land[q], sT[q]) * f;
-        oA = Math.max(all[p], sA[p]) * (1 - f) + Math.max(all[q], sA[q]) * f;
+        const p = previous + b0, q = previous + b1;
+        oT = sT[p] * (1 - f) + sT[q] * f;
+        oA = sA[p] * (1 - f) + sA[q] * f;
       }
-      const o = at(a, b);
-      sT[o] = oT - drop;
-      sA[o] = oA - drop;
+      const o = a * strideA + b * strideB;
+      // Round at the same point as the original whole-grid Float32 stores, before packing.
+      let ground = Math.fround(oT - drop), roof = Math.fround(oA - drop);
+      sT[current + b] = Math.max(landShades ? land[o] : NONE, ground);
+      sA[current + b] = Math.max(landShades || all[o] > land[o] ? all[o] : NONE, roof);
+      if (!landShades) {
+        // Level light on the ground, without letting the ground throw shade into the next row.
+        ground = Math.fround(land[o] - drop);
+        roof = Math.max(roof, ground);
+      }
+      const t = Math.min(65535, Math.max(0, Math.round((ground - base) * k)));
+      data[o * 4] = t >> 8;
+      data[o * 4 + 1] = t & 255;
+      data[o * 4 + 2] = Math.min(255, Math.max(0, Math.ceil((roof - ground) / ROOF_STEP)));
     }
   }
-  if (!landShades)
-    for (let o = 0; o < N * N; o++) {
-      // (as on level ground in the light: the shadow's top a cell's drop under the ground)
-      sT[o] = scene.land[o] - drop;
-      sA[o] = Math.max(sA[o], sT[o]);
-    }
   // the trees: every cell under crowns takes its share of the light from the cells behind it, as far as its top's
   // shadow runs above their ground
   const light = new Float32Array(N * N).fill(1);
   const reach = Math.min(N, Math.ceil(CROWN_REACH / step));
+  const thin = (top: number, h: number, taper: number) => Math.min(1, (top - h) * taper) ** 2;
   for (let a = 0; a < N; a++)
     for (let b = 0; b < N; b++) {
-      const src = at(a, b);
+      const src = a * strideA + b * strideB;
       if (!(cover[src] > 0)) continue;
       const dim = CROWN_SHADE * cover[src], top = crown[src];
       // a crown narrows to its tip: a ray that passes through its upper part meets less of it (under a low sun the
       // road behind a tree is shaded by the tip alone)
       const taper = 1 / (CROWN_TIP * Math.max(1, top - scene.land[src]));
-      const thin = (h: number) => Math.min(1, (top - h) * taper) ** 2;
       for (let n = 0; n <= reach; n++) {
-        const ra = a - dir * n, rb = b - side * n;
-        if (ra < 0 || ra >= N || rb < 0 || rb > N - 1 || top - n * drop < lo) break;
+        const ra = a - dir * n, rb = b - side * n, dy = n * drop;
+        if (ra < 0 || ra >= N || rb < 0 || rb > N - 1 || top - dy < lo) break;
         const b0 = Math.floor(rb), f = rb - b0;
-        const p = at(ra, b0);
-        if (scene.land[p] + n * drop < top) light[p] *= 1 - dim * thin(scene.land[p] + n * drop) * (1 - f);
+        const p = ra * strideA + b0 * strideB, h = scene.land[p] + dy;
+        if (h < top) light[p] *= 1 - dim * thin(top, h, taper) * (1 - f);
         if (f > 0) {
-          const q = at(ra, b0 + 1);
-          if (scene.land[q] + n * drop < top) light[q] *= 1 - dim * thin(scene.land[q] + n * drop) * f;
+          const q = p + strideB, h1 = scene.land[q] + dy;
+          if (h1 < top) light[q] *= 1 - dim * thin(top, h1, taper) * f;
         }
       }
     }
-  const k = 65535 / range;
-  for (let o = 0; o < N * N; o++) {
-    const t = Math.min(65535, Math.max(0, Math.round((sT[o] - base) * k)));
-    data[o * 4] = t >> 8;
-    data[o * 4 + 1] = t & 255;
-    data[o * 4 + 2] = Math.min(255, Math.max(0, Math.ceil((sA[o] - sT[o]) / ROOF_STEP)));
-    data[o * 4 + 3] = Math.round(light[o] * 255);
-  }
+  for (let o = 0; o < N * N; o++) data[o * 4 + 3] = Math.round(light[o] * 255);
   return field;
 }
 

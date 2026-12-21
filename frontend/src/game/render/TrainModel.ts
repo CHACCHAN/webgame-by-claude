@@ -1,13 +1,16 @@
 import * as THREE from 'three';
+import { discardVehicleScene, useVehicleTemplate, VehicleTemplates } from './vehicleCache';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import { abs, dot, materialColor, materialEmissive, normalGeometry, normalize, positionGeometry, smoothstep, uniform, varying, vec3, vec4 } from 'three/tsl';
 import type { Float, Vec3 } from './tslNoise';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CarSpec } from '../vehicle/carSpecs';
 import { TrainPath } from './TrainPath';
-import { liverySwatch, trainBogiePath, trainCars, trainModelKey, trainNoseZ, trainTailZ, TRAIN_INFO, type LampPair, type Livery, type TrainId, type TrainInfo } from '../vehicle/trains';
+import { liverySwatch, trainBogiePath, trainCars, trainModelKey, trainNoseZ, trainTailZ, type LampPair, type Livery, type TrainInfo } from '../vehicle/trains';
 import { createCarMaterials, type CarRig } from './CarModel';
 import type { HullSource } from './shadowHull';
+import { sharedVehicleTextures } from './bikeTextures';
+import { accelerateVehicleRaycast } from './vehicleRaycast';
 
 /**
  * Three-car commuter trains (joke entries). The simulated vehicle is the leading car's front bogie; the cars are
@@ -23,49 +26,59 @@ export const trainNose = (t: TrainInfo) => trainCars(t)[0].front;
  * The trains' 3D models (public/models/trains/<key>.glb: nodes car0..car2), by model key: the train id, or
  * `<id>-<variant>` for a line's livery (`Livery.variant`: the same model painted and signed for that line).
  */
-const models = new Map<string, THREE.Object3D[]>();
+interface Template {
+  scene: THREE.Object3D;
+  cars: THREE.Object3D[];
+  faces: Map<number, number>;
+  lenses: Map<string, Lens[][]>;
+}
+const models = new VehicleTemplates<Template>();
 const loading = new Map<string, Promise<void>>();
+// All trains use the same three small normals. Some lines also share whole cab or side maps.
+const COMMON_MAPS = /^(?:tr_nrm_(?:brushed|cast|rubber)|side|face|side_mr|face_mr|bay_mr|e5_body_mr)$/;
 let loader: Promise<import('three/examples/jsm/loaders/GLTFLoader.js').GLTFLoader> | null = null;
 
 /** Load one model (once; a missing or broken file leaves the procedural cars, or the base model for a variant). */
 export function loadTrainModel(key: string): Promise<void> {
+  if (models.has(key)) return Promise.resolve();
   let p = loading.get(key);
   if (!p) {
     loader ??= (async () => {
       const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
       const { MeshoptDecoder } = await import('three/examples/jsm/libs/meshopt_decoder.module.js');
-      return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+      return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+        .register((parser) => sharedVehicleTextures(parser, COMMON_MAPS));
     })();
     p = (async () => {
       try {
         const gltf = await (await loader!).loadAsync(`/models/trains/${key}.glb`);
         const cars = [0, 1, 2].map((k) => gltf.scene.getObjectByName(`car${k}`));
-        if (cars.every(Boolean)) models.set(key, cars as THREE.Object3D[]);
+        if (cars.every(Boolean)) {
+          cars[0]!.traverse(accelerateVehicleRaycast);
+          models.set(key, { scene: gltf.scene, cars: cars as THREE.Object3D[], faces: new Map(), lenses: new Map() });
+        } else discardVehicleScene(gltf.scene);
       } catch (err) {
         console.warn(`train model ${key} not loaded`, err);
       }
-    })();
+    })().finally(() => loading.delete(key));
     loading.set(key, p);
   }
   return p;
 }
 
-/** The line variants' models (in the background after start-up, or when a livery is picked). */
-export async function loadTrainVariants(ids: TrainId[]) {
-  await Promise.all(ids.flatMap((id) => TRAIN_INFO[id].liveries.filter((l) => l.variant).map((l) => loadTrainModel(trainModelKey(id, l)))));
-}
-
-const faces = new Map<string, number>();
 /**
  * The leading car's face at a height of `up` m, in m ahead of the car's origin (the midpoint between its bogies), from
  * the model (rays from ahead, the frontmost hit); null while the model is not there. The cab view's eye stands just
  * ahead of it: an eye behind the face saw through it only where the camera's near plane (0.25 m) cut it away, and the
  * 90000's face, 0.26 m ahead of the eye, filled the picture (owner 12-03).
  */
-export function trainFaceZ(key: string, up: number): number | null {
-  const car0 = models.get(key)?.[0];
-  if (!car0) return null;
-  let z = faces.get(`${key}@${up}`);
+export function trainFaceZ(id: string, up: number, line = id): number | null {
+  // The same cab that buildTrain draws, including the fallback when a line's file failed.
+  const key = models.has(line) ? line : id;
+  const model = models.get(key);
+  if (!model) return null;
+  const car0 = model.cars[0];
+  let z = model.faces.get(up);
   if (z === undefined) {
     car0.updateWorldMatrix(true, true);
     const toLocal = car0.matrixWorld.clone().invert();
@@ -78,7 +91,7 @@ export function trainFaceZ(key: string, up: number): number | null {
         if (hit) z = Math.max(Number.isNaN(z) ? -Infinity : z, hit.point.applyMatrix4(toLocal).z);
       }
     }
-    faces.set(`${key}@${up}`, z);
+    model.faces.set(up, z);
   }
   return Number.isNaN(z) ? null : z;
 }
@@ -357,23 +370,21 @@ function lightWindows(src: THREE.Material): THREE.Material {
   return mat as unknown as THREE.Material;
 }
 
-/**
- * Lenses for a pair of lamps on a model's cab end (`end` 1 = front, -1 = rear): each sits on the surface a ray from
- * ahead of the cab hits, a hair off it and facing out. Returns the lens centres (car frame).
- */
-export function fitLamps(car: THREE.Object3D, pair: LampPair, end: number, reach: number, mat: THREE.Material) {
+interface Lens {
+  position: THREE.Vector3;
+  normal: THREE.Vector3;
+}
+
+/** Ray hits on this generation's cab. Only the vectors are shared, never a mesh, material or rig. */
+function measureLenses(car: THREE.Object3D, pair: LampPair, end: number, reach: number) {
   car.updateMatrixWorld(true);
   const meshes: THREE.Object3D[] = [];
   car.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) meshes.push(o);
   });
-  const geo = pair.round ? new THREE.CircleGeometry(0.5, 20).scale(pair.w, pair.h, 1) : new THREE.PlaneGeometry(pair.w, pair.h);
   const ray = new THREE.Raycaster();
-  const out: THREE.Vector3[] = [];
-  for (const s of [1, -1]) {
-    // a side's lenses; its light (the beam's source) comes from their middle
-    const side = new THREE.Vector3();
-    let count = 0;
+  return [1, -1].map((s) => {
+    const side: Lens[] = [];
     for (let i = 0; i < (pair.n ?? 1); i++) {
       ray.set(new THREE.Vector3(s * (pair.x + i * (pair.gap ?? 0)), pair.y, end * (reach + 3)), new THREE.Vector3(0, 0, -end));
       const hit = ray.intersectObjects(meshes, false)[0];
@@ -381,14 +392,35 @@ export function fitLamps(car: THREE.Object3D, pair: LampPair, end: number, reach
       const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new THREE.Vector3(0, 0, end);
       // the models are double-sided: face the lens towards the side the ray came from
       if (n.z * end < 0) n.negate();
-      const lens = new THREE.Mesh(geo, mat);
-      lens.position.copy(hit.point).addScaledVector(n, 0.015);
-      lens.lookAt(_c.copy(lens.position).add(n));
-      car.add(lens);
-      side.add(lens.position);
-      count++;
+      side.push({ position: hit.point.addScaledVector(n, 0.015), normal: n });
     }
-    if (count) out.push(side.divideScalar(count));
+    return side;
+  });
+}
+
+/**
+ * Lenses for a pair of lamps on a model's cab end (`end` 1 = front, -1 = rear): each sits on the surface a ray from
+ * ahead of the cab hits, a hair off it and facing out. Returns the lens centres (car frame).
+ */
+export function fitLamps(car: THREE.Object3D, pair: LampPair, end: number, reach: number, mat: THREE.Material, cache?: Map<string, Lens[][]>) {
+  const key = [end, reach, pair.x, pair.y, pair.n ?? 1, pair.gap ?? 0].join('|');
+  let sides = cache?.get(key);
+  if (!sides) {
+    sides = measureLenses(car, pair, end, reach);
+    cache?.set(key, sides);
+  }
+  const geo = pair.round ? new THREE.CircleGeometry(0.5, 20).scale(pair.w, pair.h, 1) : new THREE.PlaneGeometry(pair.w, pair.h);
+  const out: THREE.Vector3[] = [];
+  for (const side of sides) {
+    const centre = new THREE.Vector3();
+    for (const { position, normal } of side) {
+      const lens = new THREE.Mesh(geo, mat);
+      lens.position.copy(position);
+      lens.lookAt(_c.copy(position).add(normal));
+      car.add(lens);
+      centre.add(position);
+    }
+    if (side.length) out.push(centre.divideScalar(side.length));
   }
   return out;
 }
@@ -417,10 +449,13 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
   consist.matrixAutoUpdate = false;
   root.add(consist);
   const cars: THREE.Group[] = [];
-  // the line's model, or the base one until that is loaded
-  const model = models.get(trainModelKey(spec.id, liv)) ?? models.get(spec.id);
+  const line = trainModelKey(spec.id, liv);
+  const key = models.has(line) ? line : spec.id;
+  const template = models.get(key);
+  if (template) useVehicleTemplate(template.scene, root);
+  const model = template?.cars;
   // the lights of the model drawn: the line's own when its cab differs, unless the base model stands in for it
-  const lamps = (models.has(trainModelKey(spec.id, liv)) && liv.lamps) || t.lamps;
+  const lamps = (models.has(line) && liv.lamps) || t.lamps;
   // window band (y from, to) and the luminance up to which a texel there is window
   const windows: WindowGlow = { glow: 0, band: new THREE.Vector3(lamps?.windows?.[0] ?? 0, lamps?.windows?.[1] ?? 0, lamps?.windowLum ?? 0.1) };
   // the train's own copy of each of the model's materials (ghosts recolour them), one for all the meshes that have it
@@ -438,6 +473,7 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
       piece.traverse((o) => {
         const m = o as THREE.Mesh;
         if (!m.isMesh) return;
+        accelerateVehicleRaycast(m); // Mesh.clone does not copy raycast.
         const own = m.material as THREE.Material;
         let copy = copies.get(own);
         if (!copy) copies.set(own, (copy = lamps ? lightWindows(own) : own.clone()));
@@ -528,10 +564,10 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
     taillights: [] as THREE.Vector3[],
   };
   // a model's own lamps are only painted on: glowing lenses over them (head lamps lead, tail lamps trail)
-  if (model && lamps) {
-    const head = fitLamps(cars[0], lamps.head, 1, trainNoseZ(t), carMats.headlight);
+  if (template && lamps) {
+    const head = fitLamps(cars[0], lamps.head, 1, trainNoseZ(t), carMats.headlight, template.lenses);
     if (head.length) anchors.headlights = head;
-    anchors.taillights = fitLamps(cars[TRAIN.cars - 1], lamps.tail, -1, trainTailZ(t), carMats.taillight);
+    anchors.taillights = fitLamps(cars[TRAIN.cars - 1], lamps.tail, -1, trainTailZ(t), carMats.taillight, template.lenses);
   }
   return { root, body, wheels, materials: carMats, headlightTargets: [], anchors, train, lampParent: cars[0], hullSources };
 }

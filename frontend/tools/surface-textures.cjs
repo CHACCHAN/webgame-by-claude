@@ -1,7 +1,7 @@
 // The ground's, the road's and the roadside's tiling textures (public/textures/terrain/<size>/…): photo sets from
 // ambientCG (CC0, docs/ASSETS.md) repacked for the terrain material, and our own tiles computed here from numbers
 // (the block wall, the sprayed concrete's lumps, the road's cracks, the fence's wire mesh, the macro noise).
-//   node tools/surface-textures.cjs [photo|own|all]
+//   node tools/surface-textures.cjs [photo|own|compact|all]
 // ACG=<dir> holds the unpacked ambientCG 1K-JPG sets, one folder per asset id (required;
 // download: https://ambientcg.com/get?file=<id>_1K-JPG.zip). Deterministic: the same inputs give the same files.
 // Per layer: <name>_c.webp = colour (sRGB) with the height in alpha (the material blends layers by it),
@@ -250,7 +250,7 @@ async function shotcreteLumps(size) {
 }
 
 /**
- * The road's marks, one tile of 8 m: R = cracks (thin lines of a cellular pattern, broken up), G = the cells' ids
+ * The road's marks, one tile of 5 cells across: R = cracks (thin lines of a cellular pattern, broken up), G = the cells' ids
  * (patches of resurfacing take them), B = fine grit.
  */
 async function roadMarks(size) {
@@ -315,6 +315,22 @@ async function macroNoise() {
   return fs.statSync(file).size;
 }
 
+// Low shares the asphalt colour and roughness lookup. Preserve the
+// source's linear roughness in alpha and the OpenGL orientation of its normal.
+// The three inputs are already in the game. This step needs no asset checkout.
+async function compact() {
+  const source = name => path.join(OUT, '..', `asphalt_${name}.webp`);
+  const output = channel => path.join(OUT, '512', `asphalt_${channel}.webp`);
+  const size = 512;
+  fs.mkdirSync(path.dirname(output('c')), { recursive: true });
+  const rough = await grey(source('rough'), size);
+  const image = { width: size, height: size, channels: 1 };
+  await sharp(source('albedo')).resize(size, size).joinChannel(rough, { raw: image })
+    .webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile(output('c'));
+  await sharp(source('normal')).resize(size, size)
+    .webp({ quality: 92, effort: 5 }).toFile(output('n'));
+}
+
 async function own() {
   for (const size of SIZES) {
     fs.mkdirSync(path.join(OUT, String(size)), { recursive: true });
@@ -328,6 +344,7 @@ async function own() {
 
 (async () => {
   const what = process.argv[2] || 'all';
+  if (what === 'compact' || what === 'all') await compact();
   if (what === 'photo' || what === 'all') await photo();
   // (after the photos: the sprayed concrete's normal map is ours and replaces the photo set's)
   if (what === 'own' || what === 'all') await own();

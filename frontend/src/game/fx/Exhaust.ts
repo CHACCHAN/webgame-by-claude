@@ -60,7 +60,7 @@ export class ExhaustFX {
   constructor() {
     const map = makeSmokeTexture();
     this.puffs = makePool(MAX_PUFFS, false);
-    this.puffs.sprites.material.colorNode = vec4(litPuff(this.look, this.puffs.sprites.nodes.pos, this.puffs.sprites.nodes.alpha, this.puffs.sprites.material.scaleNode), texture(map, uv()).a.mul(this.puffs.sprites.nodes.alpha));
+    this.puffs.sprites.material.colorNode = vec4(litPuff(this.look, this.puffs.sprites.nodes.pos, this.puffs.sprites.nodes.alpha, this.puffs.sprites.material.scaleNode), texture(makeSmokeTexture('mist'), uv()).a.mul(this.puffs.sprites.nodes.alpha));
     this.flames = makePool(MAX_FLAMES, true);
     {
       const t = texture(map, uv()).a;
@@ -88,7 +88,7 @@ export class ExhaustFX {
       s.carry += (9 + 34 * throttle * rpm) * this.density * dt;
       while (s.carry >= 1) {
         s.carry -= 1;
-        this.spawn(this.puffs, tip, carVel, back, 1.5 + 3.5 * throttle, 0.16, 0.8 + Math.random() * 0.8, (0.3 + 0.3 * throttle * rpm) * seen);
+        this.spawn(this.puffs, tip, carVel, back, 1.5 + 3.5 * throttle, 0.16, 0.8 + Math.random() * 0.8, (0.17 + 0.22 * throttle * rpm) * seen);
       }
     } else s.carry = 0;
     // backfire: throttle snapped shut at high revs

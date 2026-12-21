@@ -1,0 +1,104 @@
+import type { Node, TextureNode } from 'three/webgpu';
+import { Break, Fn, If, Loop, cross, dot, float, int, max, min, normalize, output, reflect, select, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import type { ScreenView } from './screenSpace';
+import type { Float, Vec2, Vec3 } from './tslNoise';
+import { wetness } from './weather';
+
+/**
+ * Local images in wet asphalt. Only the road, runway or playa can write a negative alpha to the scene's
+ * floating-point colour attachment. The camera is opaque. A value below zero identifies a layer of water and
+ * tells how clearly it mirrors. Smoke etc. blended over it weakens the mark. No normal buffer, no capture
+ * camera and no extra pass. The scene's RGB is never fed back into itself.
+ *
+ * In the haze pass the depth supplies both the local road plane and the first object above the plane along
+ * the reflected ray. The atmospheric blur also filters the image. The film already receives the sky, and
+ * resolves all the real lamps by their radiance, even off screen (wetRoad.ts). This term only contributes
+ * nearby objects. Reject the sky and compress intense light sources to avoid a duplicate headlamp.
+ */
+export function filmOutput(cover: Float, puddle: Float) {
+  const mark = cover.sqrt().mul(puddle.mul(0.5).add(0.5)).clamp(0, 1);
+  return vec4(output.rgb, select(cover.greaterThan(0.04), mark.negate(), float(1)));
+}
+
+export const reflection = { gain: 1.85 };
+const gain = uniform(1).onRenderUpdate(() => reflection.gain);
+const STEPS = 15;
+const REFINE = 4;
+
+/** The difference on the side with the smaller depth jump. Neither a silhouette nor a tyre is the road normal. */
+function tangent(view: ScreenView, p: Vec2, centre: Vec3, step: Vec2) {
+  const a = p.add(step), b = p.sub(step);
+  const right = view.point(a, view.distance(a)).sub(centre).toVar();
+  const left = centre.sub(view.point(b, view.distance(b))).toVar();
+  return select(right.z.abs().lessThan(left.z.abs()), right, left);
+}
+
+/** Linear depth along the view axis. All vectors are in ScreenView's frame, with z into the frame. */
+export function roadReflection(view: ScreenView, scene: TextureNode) {
+  const size = vec2(scene.size(int(0)) as unknown as Node<'ivec2'>);
+  return Fn(([where]: [Vec2]) => {
+    const light = vec3(0).toVar();
+    If(wetness.greaterThan(0).and(gain.greaterThan(0)), () => {
+      // Reconstruct at a texel centre even when the fog and scene buffers differ in size.
+      const p = where.mul(size).floor().add(0.5).div(size).toVar();
+      const mark = scene.sample(p).a.negate().toVar();
+      const d = view.distance(p).toVar();
+      If(mark.greaterThan(0.025).and(d.lessThan(65)), () => {
+        const pos = view.point(p, d).toVar();
+        const scale = vec2(3).div(size);
+        const dx = tangent(view, p, pos, vec2(scale.x, 0));
+        const dy = tangent(view, p, pos, vec2(0, scale.y));
+        const n = normalize(cross(dy, dx)).toVar();
+        const eye = normalize(pos).toVar();
+        const cosine = dot(n, eye).abs().clamp(0, 1);
+        const ray = reflect(eye, n).toVar();
+        const hit = vec3(pos).toVar();
+        const previous = float(0.02).toVar();
+        const span = float(0.13).toVar();
+        const lo = float(0).toVar(), hi = float(0).toVar();
+        const project = (point: Vec3) => point.xy.div(view.half.mul(point.z)).mul(0.5).add(0.5);
+        // Short, nearly uniform steps at contact and increasingly wide ones in the distance.
+        Loop(STEPS, () => {
+          const now = previous.add(span).toVar();
+          const q = pos.add(ray.mul(now)).toVar();
+          const uv = project(q).toVar();
+          If(max(uv.x.sub(0.5).abs(), uv.y.sub(0.5).abs()).greaterThan(0.5).or(q.z.lessThan(0.3)), () => { Break(); });
+          const front = view.distance(uv).toVar();
+          If(q.z.sub(front).greaterThan(0.022), () => {
+            lo.assign(previous);
+            hi.assign(now);
+            Break();
+          });
+          previous.assign(now);
+          span.mulAssign(1.405);
+        });
+        If(hi.greaterThan(0), () => {
+          Loop(REFINE, () => {
+            const mid = lo.add(hi).mul(0.5).toVar();
+            const q = pos.add(ray.mul(mid)).toVar();
+            If(q.z.greaterThan(view.distance(project(q))), () => { hi.assign(mid); }).Else(() => { lo.assign(mid); });
+          });
+          hit.assign(pos.add(ray.mul(hi)));
+          const uv = project(hit).toVar();
+          const z = view.distance(uv).toVar();
+          // A large jump across the ray is a foreground silhouette. A shallow intersection
+          // is the road itself. Fade both out and retain the film's sky and lamp highlights.
+          const gap = hit.z.sub(z).abs();
+          const tolerance = hi.sub(lo).mul(2.1).add(0.27);
+          const valid = smoothstep(0, tolerance, gap).oneMinus().mul(smoothstep(0.07, 0.52, hi.mul(cosine)));
+          const edge = float(0.5).sub(max(uv.x.sub(0.5).abs(), uv.y.sub(0.5).abs()));
+          const weight = smoothstep(0, 0.06, edge).mul(smoothstep(38, 65, d).oneMinus()).mul(valid);
+          const image = scene.sample(uv).toVar();
+          const lit = max(image.rgb.sub(0.003), vec3(0));
+          const bright = max(max(lit.x, lit.y), lit.z);
+          const knee = float(1).div(bright.mul(2.3).add(1));
+          const f = cosine.oneMinus().pow(5).mul(0.98).add(0.02).mul(gain).min(0.8);
+          // Prevent secondary images of the film, especially its bright street lamp streaks.
+          const surface = smoothstep(0, 0.6, image.a);
+          light.assign(lit.mul(knee).mul(f).mul(weight).mul(surface).mul(min(mark, 1)));
+        });
+      });
+    });
+    return light;
+  });
+}

@@ -85,7 +85,9 @@ def finish(root, body, mats):
     CC.build(ub, body, mats)
     trim = CC.Atlas('trim')
     rim = CC.Atlas('rim', size=2048, fill=('#8a8c8f', 0.32, 0.85))
-    disc_rgb, disc_orm, disc_nrm = CC.disc_maps()
+    # Plain friction faces on the vented rotors. Retain the fine radial wear bands, but dull the glare.
+    disc_rgb, disc_orm, disc_nrm = CC.disc_maps(drilled=False, slotted=False)
+    disc_orm[..., 1] = disc_orm[..., 1].clip(0.40, 1.0)
     rim.region('disc', disc_rgb, 0.34, 0.92, orm=disc_orm, normal=disc_nrm)
     made = CC.consolidate(root, trim, rim, own=('tire', 'plate', 'grille'))
     tyres = [o for o in root.children_recursive
@@ -146,7 +148,7 @@ def main():
             BODY.lamps_on(mats)
         if WHITE:
             bsdf = mats['paint'].node_tree.nodes['Principled BSDF']
-            bsdf.inputs['Base Color'].default_value = (0.80, 0.80, 0.78, 1)
+            mats['paint'].node_tree.nodes['Panel shadow'].inputs[6].default_value = (0.80, 0.80, 0.78, 1)
             bsdf.inputs['Metallic'].default_value = 0.1
         os.makedirs(RENDER, exist_ok=True)
         for v in VIEWS.split(','):

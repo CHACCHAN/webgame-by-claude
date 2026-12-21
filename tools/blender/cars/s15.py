@@ -5,7 +5,7 @@ built in Blender with Python.
   ~/.local/bin/blender -t 4 --background --factory-startup --python frontend/tools/blender/cars/s15.py -- \
       --out s15.glb [--render <dir> --views a,b --samples N --size WxH] [--night] [--cam cams.json] [--paint #rrggbb]
 
-Textures come from s15_textures.py (python3, PIL) in frontend/tools/blender/textures/s15/.
+Plate texture from s15_textures.py. Lens maps are generated with the car in the measured projection planes.
 Game contract (render/CarModel.ts): metres, +Y up, +Z forward, ground at y = 0, origin midway between the axles;
 nodes body, wheel_fl/fr/rl/rr (pivots at the wheel centres) with spin_* children; materials by name (paint, glass,
 trim, chrome, headlight, taillight, tire, rim, brake + own ones).
@@ -21,8 +21,10 @@ sys.path.insert(0, HERE)
 
 import bmesh  # noqa: E402
 import bpy  # noqa: E402
+import numpy as np  # noqa: E402
 from mathutils import Vector  # noqa: E402
 from mathutils.bvhtree import BVHTree  # noqa: E402
+from mathutils.geometry import barycentric_transform  # noqa: E402
 
 import s15_kit as K  # noqa: E402
 import s15_body as BD  # noqa: E402
@@ -30,7 +32,6 @@ import s15_features as FT  # noqa: E402
 import s15_parts as PT  # noqa: E402
 import s15_ffd as FFD  # noqa: E402
 
-TEX = os.path.join(os.path.dirname(HERE), 'textures', 's15')
 
 
 def args():
@@ -73,31 +74,120 @@ VIEWS = {
 }
 
 
-def image(name):
-    path = os.path.join(TEX, name)
-    if not os.path.exists(path):
-        raise SystemExit(f'missing {path}: run s15_textures.py first')
-    return bpy.data.images.load(path)
+def plate_image():
+    """Draw the existing plate with host Pillow. Pack the PNG directly into the blend."""
+    import shutil
+    import subprocess
+
+    script = os.path.join(HERE, 's15_textures.py')
+    for py in dict.fromkeys(('/usr/bin/python3', shutil.which('python3'))):
+        if not py or not os.path.isfile(py):
+            continue
+        proc = subprocess.run([py, '-E', '-B', script, '--plate-stdout'], capture_output=True)
+        if proc.returncode:
+            continue
+        data = proc.stdout
+        plate = bpy.data.images.new('plate.png', 512, 256, alpha=False)
+        plate.source = 'FILE'
+        plate.filepath_raw = '//plate.png'
+        plate.pack(data=data, data_len=len(data))
+        return plate
+    # Preserve the existing workflow on a machine without host Pillow.
+    path = os.path.join(os.path.dirname(HERE), 'textures', 's15', 'plate.png')
+    if os.path.isfile(path):
+        return bpy.data.images.load(path)
+    raise RuntimeError('S15 plate requires host python3 with Pillow and Noto Sans CJK')
+
+
+def _ridge(q, width):
+    return np.exp(-(q / width) ** 2)
+
+
+def _rear_maps():
+    """The same r48 measurements as tail_uv: six by three rounded cells, plain fluted return
+    outboard, a separate amber chamber above the black divider."""
+    import car_common as CC
+    x, y = np.meshgrid(.33 + .5 * (np.arange(960) + .5) / 960, .725 + .17 * (np.arange(320) + .5) / 320)
+    row = ((y - .725) / .006) % 1
+    prism = ((x + .11 * y) / .007) % 1
+    flutes = .21 * row + .13 * _ridge(row - .69, .12) - .22 * _ridge(row - .18, .095)
+    red = .606 + .16 * prism + flutes + .075 * np.cos(48 * x) + .07 * _ridge(y - .77, .025)
+    red *= .68 + .32 * np.clip((.816 - y) / .018, 0, 1)
+    red -= .15 * _ridge(y - .738, .0015)
+    u, v = (x - .49) / .035, (y - .737) / .021
+    px, py = u % 1 * 2 - 1, v % 1 * 2 - 1
+    r = (np.abs(px) ** 3.25 + np.abs(py) ** 3.25) ** (1 / 3.25)
+    a = np.arctan2(py, px)
+    facets = .5 + .5 * np.cos(12 * a)
+    cell = .37 + .26 * facets * r + .22 * (3.5 * r % 1)
+    cell += .53 * _ridge(np.hypot(px, py - .12), .34) + .19 * _ridge(r - .67, .068)
+    cell = np.where(r < .82, cell, .96 - .18 * _ridge(r - 1, .055))
+    cell -= .24 * _ridge(r - .78, .069)
+    red = np.where((u >= 0) & (u < 6) & (v >= 0) & (v < 3), cell, red)
+    red = np.clip(red, .12, 1)
+    colour = np.stack((red, .085 * red + .37 * red ** 7, .056 * red + .23 * red ** 6), -1)
+    # The turn signal's warm metal reflector is seen through vertical prism cuts.
+    x, y = x[::2], y[::2]
+    rib = ((x + .26 * y) / .0067) % 1
+    gold = .50 + .24 * rib + .13 * _ridge(rib - .75, .13) + .12 * ((y / .007) % 1)
+    gold += .13 * np.sin(174 * y + .24 * np.sin(68 * x)) + .12 * np.cos(51 * x)
+    gold += .18 * _ridge(y - .851, .002) - .17 * _ridge(y - .883, .004)
+    gold = np.clip(gold, .18, 1)
+    amber = np.stack((1.08 * gold, .47 * gold + .24 * gold ** 4, .12 * gold + .17 * gold ** 5), -1)
+    return CC.new_image('taillight', colour), CC.new_image('amber', amber)
+
+
+def _head_map():
+    """Smoked high beam, projector and turn lamp. Keep the projector shroud dim behind the cover."""
+    import car_common as CC
+    u, v = np.meshgrid(.33 + .46 * (np.arange(896) + .5) / 896, .58 + .125 * (np.arange(240) + .5) / 240)
+    y = v - .024 * (u - .56)
+    shade = .132 + .055 * ((u + y * .22) / .005 % 1) + .085 * np.cos(y * 151)
+    shade += .18 * _ridge(y - .603, .002) + .16 * _ridge(y - .667, .003)
+    rgb = shade[..., None] * [.8, .89, 1.04]
+    for i, ((cx, cy), (rx, ry)) in enumerate(FT.HEAD_OPTICS):
+        x, y = (u - cx) / rx, (v - cy) / ry
+        r, a = np.hypot(x, y), np.arctan2(y, x)
+        if i == 0:
+            blue = .14 + .32 * _ridge(r, .51) + .23 * _ridge(y + .40, .12) + .31 * _ridge(r - .62, .045)
+            blue += .45 * _ridge(np.hypot(x + .23, y - .30), .13) + .25 * _ridge(y - .31, .06)
+            blue = np.where(r < .70, blue, .16 + .36 * _ridge(r - .87, .055))
+            optic = blue[..., None] * [.72, .87, 1.07]
+        else:
+            silver = .17 + .19 * ((a * 12 / np.pi) % 1) + .14 * (r * 4 % 1) + .16 * np.cos(2 * a + .53)
+            silver += .27 * _ridge(r - .84, .028) + .18 * _ridge(y + .45, .08)
+            optic = silver[..., None] * [.90, .96, 1.05]
+            bulb = .20 + .74 * _ridge(r, .15)
+            optic = np.where((r < .28)[..., None], bulb[..., None] * ([1.12, .61, .17] if i == 2 else [1, 1, 1]), optic)
+        rgb = np.where((r < 1)[..., None], optic, rgb)
+    return CC.new_image('headlight', rgb)
 
 
 def materials(paint):
     m = K.Materials()
+    red, amber = _rear_maps()
     m.add('paint', paint, metallic=0.55, roughness=0.32, coat=1.0)
     m.add('trim', '#0d0e10', roughness=0.6)
     m.add('glass', '#0b1016', metallic=0.1, roughness=0.04)
     m.add('chrome', '#d8dade', metallic=1.0, roughness=0.12)
-    m.add('amber', '#d66a12', roughness=0.18)
+    m.add('amber', '#d66a12', roughness=0.18, metallic=.28, image=amber)
+    m.add('smoke', '#23262e', metallic=.56, roughness=.19)
+    m.add('satin', '#777f89', metallic=.93, roughness=.23)
+    m.add('ruby', '#770816', metallic=.29, roughness=.15)
+    m.add('honey', '#a55214', metallic=.32, roughness=.16)
     # metal is metal (lamp review 2026-11-10): the reverse lamps' and the turn lamps' chrome reflectors behind clear
     # lenses, the alloys, discs and the bare calipers are metallic 1
     m.add('lens_clear', '#b4b8bd', roughness=0.2, metallic=1.0)
     m.add('lens_inner', '#868a90', roughness=0.42, metallic=1.0)   # the reverse lamps' fluted reflector inside the rim
-    m.add('taillight', '#ffffff', roughness=0.25, image=image('taillight.png'))
+    m.add('taillight', '#ffffff', roughness=0.25, image=red)
     m.add('interior', '#2a2b2e', roughness=0.85)
-    m.add('headlight', '#ffffff', roughness=0.25, metallic=0.5, image=image('headlight.png'))   # black housing, chrome bowls
+    m.add('headlight', '#ffffff', roughness=0.25, metallic=0.5, image=_head_map())
     m.add('rim', '#c3c6cb', metallic=1.0, roughness=0.34)   # light-silver alloy
+    m.add('rim_cut', '#c9cdd0', metallic=.94, roughness=.24)
+    m.add('rim_barrel', '#474a50', metallic=.57, roughness=.52)
     m.add('brake', '#55575b', roughness=0.55, metallic=1.0)   # bare cast-iron calipers
     m.add('disc', '#7b7c80', metallic=1.0, roughness=0.40)
-    m.add('plate', '#ffffff', roughness=0.4, image=image('plate.png'))
+    m.add('plate', '#ffffff', roughness=0.4, image=plate_image())
     m.add('reflector', '#9a0c0a', roughness=0.25)
     import car_common as CC
     for name in ('c_dash', 'c_plastic', 'c_carpet'):        # the cabin's swatches (car_common)
@@ -113,7 +203,8 @@ def tail_uv(bm):
             continue
         for lp in f.loops:
             x, y, z = K.G(lp.vert.co)
-            lp[uvl].uv = ((abs(x) - 0.33) / 0.50, (y - 0.725) / 0.17)
+            # The small side repeater shares the amber insert.
+            lp[uvl].uv = ((abs(x) - 0.33) / 0.50, (y - 0.725) / 0.17) if z < -1 else (.53, .78)
 
 
 def corner_normals(bm, limit=38.0):
@@ -203,14 +294,48 @@ def backface_check():
         nt.links.new(mix.outputs[0], out.inputs['Surface'])
 
 
-def reshade(shell):
+def reshade(shell, lattice):
     """the shell's corner normals again (after the displacement field moved it)"""
     me = shell.data
     bm = bmesh.new()
     bm.from_mesh(me)
     cn = corner_normals(bm)
     bm.free()
+    # Transfer the fitted uncut fenders' normals to the arch crowns. The cuts leave
+    # tiny facets next to long triangles. Keep the character line below the arches.
+    reference = BD.shell(subdiv=2, arches=False)
+    coords = np.array([K.G(v.co) for v in reference.verts])
+    for v, delta in zip(reference.verts, lattice.displace(coords)):
+        v.co += K.B(*delta)
+    bmesh.ops.triangulate(reference, faces=list(reference.faces))
+    reference.normal_update()
+    tree = BVHTree.FromBMesh(reference)
+    reference.faces.ensure_lookup_table()
+    for f in me.polygons:
+        if f.material_index != FT.PAINT:
+            continue
+        for i in f.loop_indices:
+            co = me.vertices[me.loops[i].vertex_index].co
+            x, y, z = K.G(co)
+            r = math.hypot(y - BD.TYRE_R, abs(z) - BD.AXLE_F)
+            if y < .48 or abs(x) < .72 or r > .545 or abs(cn[i][0]) < .75:
+                continue
+            pt, _, index, _ = tree.find_nearest(co)
+            vs = reference.faces[index].verts
+            smooth = barycentric_transform(pt, *(v.co for v in vs), *(v.normal for v in vs)).normalized()
+            blend = K.smoothstep(.545, .389, r) * K.smoothstep(.75, .90, abs(cn[i][0])) * K.smoothstep(.48, .57, y)
+            cn[i] = tuple(Vector(cn[i]).lerp(smooth, blend).normalized())
+    reference.free()
     me.normals_split_custom_set(cn)
+
+
+def order_faces(mesh):
+    """Use vertex order for the bevels before consolidation numbers vertices by first use."""
+    bm = mesh.bm
+    bm.verts.index_update()
+    ordered = sorted(bm.faces, key=lambda f: tuple(v.index for v in f.verts))
+    rank = {f: i for i, f in enumerate(ordered)}
+    bm.faces.sort(key=rank.__getitem__)
 
 
 def finish(root, body, mats, count):
@@ -224,6 +349,7 @@ def finish(root, body, mats, count):
     CC.underbody(ub, 0.20, BD.AXLE_F, BD.AXLE_R, BD.TRACK_F, BD.TRACK_R, BD.TYRE_R, tip=(0.405, 0.275, -2.10),
                  layout='FR', axle='irs', twin=True, twin_gap=0.043, silencer='across')
     count['underbody'] = ub.tris()
+    order_faces(ub)
     CC.build(ub, body, mats)
     trim = CC.Atlas('trim')
     rim = CC.Atlas('rim', size=2048, fill=('#8a8c8f', 0.32, 0.85))
@@ -262,6 +388,7 @@ def build(o):
     count['shell'] = K.tris_of(shell)
     surf = PT.Surface(bvh)
     parts = K.Part('body_parts')
+    PT.optics(parts, surf)
     PT.fog_units(parts, holes)
     PT.plate(parts, *holes['plate_f'], rear=False)
     PT.plate(parts, *holes['plate_r'], rear=True)
@@ -288,7 +415,7 @@ def build(o):
     count['exhaust'] = ex.tris()
     ex.build(body, m.mats)
     cab = K.Part('interior')
-    PT.interior(cab)
+    PT.interior(cab, surf)
     for v in cab.bm.verts:          # (the cabin sits 0.4 m further forward than the interior was first laid out)
         v.co.y -= 0.40
     count['interior'] = cab.tris()
@@ -298,13 +425,14 @@ def build(o):
     fur = HK.Mesh('furniture')
     PT.furnish(fur)
     count['furniture'] = fur.tris()
+    order_faces(fur)
     CC.build(fur, body, m.mats)
     PT.wheels(root, m.mats, count)
     if o.get('ffd', True) is not False:
         # the fitted displacement field (fitdata/s15/ffd.json, from the photo silhouettes) on every body mesh
         L = FFD.apply_to_body(body, None if o.get('ffd', True) is True else o['ffd'])
         if L is not None:
-            reshade(shell)
+            reshade(shell, L)
             print('FFD', L.seg.tolist(), 'max', round(float(abs(L.c).max()), 4))
     finish(root, body, m.mats, count)
     for k, v in count.items():

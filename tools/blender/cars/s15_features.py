@@ -43,15 +43,18 @@ def setmat(faces, idx):
 
 # ---------------------------------------------------------------- outlines (game frame)
 
+def belt():
+    return [(-1.07, 0.984), (-0.95, 0.950), (-0.865, 0.932)] + [
+        (z, BD.Y10(z) + 0.014) for z in np.linspace(-0.75, 0.64, 30)]
+
+
 def dlo():
     """the side glass outline (z, y): belt from the A-pillar base back to the quarter glass, up and along the rail"""
     # (measured on a side-on photo: frameless door glass from z 0.65 at the belt, the quarter glass to a point at z -1.08)
     front = [(0.650, BD.Y10(0.65) + 0.014), (0.600, 0.990), (0.512, 1.098), (0.450, 1.140), (0.397, 1.167), (0.300, 1.198)]
     top = [(z, BD.YRAIL(z) - 0.028) for z in np.linspace(0.24, -0.62, 20)]
     rear = [(-0.75, 1.183), (-0.865, 1.149), (-0.98, 1.098), (-1.04, 1.050), (-1.083, 1.000)]
-    belt = [(-1.07, 0.984), (-0.95, 0.950), (-0.865, 0.932)] + [(z, BD.Y10(z) + 0.014) for z in np.linspace(-0.75, 0.64, 30)]
-    poly = front + top + rear + belt
-    return poly
+    return front + top + rear + belt()
 
 
 def b_pillar():
@@ -104,6 +107,8 @@ def headlamp():
 
 
 HEAD_UNITS = ((0.559, 0.629), (0.428, 0.634))     # the projector low beam, the high-beam reflector (front view)
+# The map and its raised trim share the same centres and radii, including the turn lamp.
+HEAD_OPTICS = ((HEAD_UNITS[0], (.035, .036)), (HEAD_UNITS[1], (.060, .030)), ((.689, .640), (.031, .030)))
 
 
 def fog_pod():
@@ -167,9 +172,12 @@ def crease(bm, line, proj, side, width, depth, edge, keep=None):
     mid = 0.5 * (min(ys) + max(ys))
     bm.normal_update()
     for v in vs:
-        y = K.G(v.co)[1]
+        x, y, _ = K.G(v.co)
         if (edge == 'low' and y < mid) or (edge == 'high' and y > mid):
-            v.co -= v.normal * depth
+            # Fade out the bumper folds as the panel turns onto the quarter.
+            # A full-depth step ending abruptly here made a vertical dent in the highlight.
+            fade = K.smoothstep(.807, .63, abs(x)) if proj == 'rear' else 1.
+            v.co -= v.normal * (depth * fade)
     return strip
 
 
@@ -181,7 +189,7 @@ def socket(bm, faces, direction, depth, shrink=0.0, wall=TRIM, back=TRIM, steps=
         return None
     fs = set(faces)
     rim = [e for f in faces for e in f.edges if sum(1 for g in e.link_faces if g in fs) == 1]
-    rim = list(set(rim))
+    rim = list(dict.fromkeys(rim))
     bmesh.ops.delete(bm, geom=faces, context='FACES_ONLY')
     loose = [e for e in bm.edges if not e.link_faces]
     rim = [e for e in rim if e.is_valid and e.link_faces]
@@ -242,6 +250,27 @@ def arches(bm):
 
 # ---------------------------------------------------------------- applying them
 
+def order_for_dissolve(bm):
+    """Recreate the cut shell before assigning UVs and corner normals.
+
+    Plane cuts can leave the same polygons in different storage orders.
+    Limited dissolve breaks ties by edge order, so start each polygon
+    at its lowest vertex index and build its edges in a repeatable order.
+    """
+    bm.verts.index_update()
+    points = [tuple(v.co) for v in bm.verts]
+    polygons = []
+    for f in bm.faces:
+        loop = [v.index for v in f.verts]
+        first = loop.index(min(loop))
+        polygons.append((loop[first:] + loop[:first], f.material_index))
+    bm.clear()
+    vertices = [bm.verts.new(co) for co in points]
+    for indices, slot in sorted(polygons):
+        bm.faces.new([vertices[i] for i in indices]).material_index = slot
+    bm.normal_update()
+
+
 def cut_all(bm, log=print):
     bm.faces.ensure_lookup_table()
     for f in bm.faces:
@@ -262,9 +291,17 @@ def cut_all(bm, log=print):
         K.cut_outline(bm, poly, 'side', s, keep=side)
         glass = K.faces_in(bm, poly, 'side', s, keep=side)
         setmat(glass, GLASS)
-        band = K.groove(bm, [(z, BD.Y10(z) + 0.0085) for z in np.linspace(0.64, -0.75, 30)], 'side', 0.011, s, keep=side)
-        setmat(band, TRIM)
-        setmat(K.region(bm, b_pillar(), 'side', s, keep=side), TRIM)
+        # Follow the glass, including the rising end under the quarter
+        # window. Close the seal at both ends instead of tinting a whole
+        # triangle at the end of an open groove.
+        top = belt()
+        bottom = [(z, y - 0.011) for z, y in top]
+        K.cut_outline(bm, [top[0], *bottom, top[-1]], 'side', s, keep=side, closed=False)
+        setmat(K.faces_in(bm, top + bottom[::-1], 'side', s, keep=side), TRIM)
+        # Run the cut past the belt to meet the glass without a sliver.
+        # Below the opening the door and quarter panel keep their paint.
+        pillar = K.region(bm, b_pillar(), 'side', s, keep=side)
+        setmat((f for f in pillar if f.material_index == GLASS), TRIM)
     log('glass sides')
     ws = windshield()
     frame = K.region(bm, ws, 'top', 1, keep=upper)
@@ -283,7 +320,7 @@ def cut_all(bm, log=print):
     gaps = []
     for s in (1, -1):
         door = [(0.700, BD.Y10(0.70) - 0.004), (0.703, 0.80), (0.706, 0.64), (0.705, 0.45), (0.700, 0.30), (0.685, 0.272), (0.64, 0.262), (-0.56, 0.262), (-0.600, 0.275), (-0.615, 0.32),
-                (-0.618, BD.Y10(-0.618) - 0.004)]
+                (-0.618, BD.Y10(-0.618) + 0.0085)]
         gaps += K.groove(bm, door, 'side', 0.0045, s, keep=lambda f: abs(gc(f)[0]) > 0.6)
         # front bumper / fender seam (behind the lamp, down to the arch)
         gaps += K.groove(bm, [(1.725, 0.640), (1.685, 0.598), (1.630, 0.555)], 'side', 0.004, s, keep=lambda f: abs(gc(f)[0]) > 0.6)
@@ -390,6 +427,7 @@ def cut_all(bm, log=print):
     info['plate_r'] = (Vector(K.G(loc)), Vector(K.G(n)))
     log('lamps and openings')
     # merge the flat fragments the cuts left (per material), to save triangles
+    order_for_dissolve(bm)
     n0 = len(bm.faces)
     bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(0.8), use_dissolve_boundaries=False, verts=list(bm.verts),
                              edges=list(bm.edges), delimit={'MATERIAL'})

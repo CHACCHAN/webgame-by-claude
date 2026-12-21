@@ -51,7 +51,9 @@ def materials():
     M['taillight'] = _principled('taillight', '#6a0808', roughness=0.25, emissive='#ff1a10')
     M['tire'] = _principled('tire', '#181818', roughness=0.92)
     # silver-painted alloy: flake under lacquer, part diffuse (pure metal turns black at night, with nothing to mirror)
-    M['rim'] = _principled('rim', '#c3c6ca', metallic=0.6, roughness=0.36)
+    M['rim'] = _principled('rim', '#acaeb0', metallic=0.63, roughness=0.40)
+    M['rim_pocket'] = _principled('rim_pocket', '#393a3c', metallic=0.38, roughness=0.60)
+    M['rim_cut'] = _principled('rim_cut', '#bfc0c1', metallic=0.76, roughness=0.33)
     # the body's lettering: the satin silver the wheels had before they became painted alloy (light letters vanish
     # on white paint)
     M['badge'] = _principled('badge', '#8a8d92', metallic=0.85, roughness=0.34)
@@ -61,6 +63,9 @@ def materials():
     M['amber'] = _principled('amber', '#e07a10', roughness=0.2, emissive='#ff8a10')
     # clear lens over a silvered reflector (part diffuse: pure mirror metal is a black hole at night)
     M['reverse'] = _principled('reverse', '#d4d8dc', metallic=0.35, roughness=0.22)
+    M['lens_amber'] = _principled('lens_amber', '#b4600d', roughness=0.22, emissive='#ff8a10')
+    TX.apply(M['reverse'], TX.rear_reflector(False))
+    TX.emission_from(M['lens_amber'], TX.apply(M['lens_amber'], TX.rear_reflector(True)))
     M['disc'] = _principled('disc', '#77787b', metallic=1.0, roughness=0.40)
     M['plate'] = _principled('plate', '#ffffff', roughness=0.5)
     # painted textures: the lenses glow through their own pattern (as in the game: emissiveMap = map)
@@ -81,11 +86,12 @@ def lamps_on(M, night, hazard=False):
     """check renders: the lamps lit (at night the pop-ups, the bumper's clearance lamps and the tail lamps; `hazard`:
     the turn lamps too, as the indicators light them, parked: the pop-ups' lenses off)"""
     for name, s in (('headlight', 3.0), ('popup_lens', 0.0 if hazard else 30.0), ('taillight', 3.0 if night else 0.12),
-                    ('amber', 0.0)):
+                    ('amber', 0.0), ('lens_amber', 0.0)):
         p = M[name].node_tree.nodes['Principled BSDF']
         p.inputs['Emission Strength'].default_value = s if night or name == 'taillight' else 0.0
     if hazard:
-        M['amber'].node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 6.0 if night else 2.5
+        for name in ('amber', 'lens_amber'):
+            M[name].node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 6.0 if night else 2.5
 
 
 def silver(M):
@@ -158,11 +164,10 @@ def build_all(body, root, M, count, ffd=True):
     det = K.Mesh('details')
     lamps_f = K.Mesh('front_lamps')
     lamps_r = K.Mesh('tail_lamps')
-    DT.nose(det, bvh)
+    DT.nose(det)
     DT.bumper_front(det, bvh)
     DT.tail(det, bvh)
     DT.stripe(det, bvh)
-    DT.gaps(det, bvh)
     DT.handle(det, bvh)
     DT.mirror(det)
     DT.window_trim(det, bvh)
@@ -170,7 +175,6 @@ def build_all(body, root, M, count, ffd=True):
     EX.sym(det, bvh)
     det.mirror_x()
     asym = K.Mesh('details_asym')
-    DT.fuel_lid(asym, bvh)
     DT.plates(asym, bvh)
     DT.badges(asym, bvh)
     EX.asym(asym, bvh)
@@ -194,6 +198,8 @@ def build_all(body, root, M, count, ffd=True):
     DT.exhaust(ex)
     o = ex.build(body, M, name='exhaust_pipe')
     count['exhaust'] = tris_of(o)
+
+    DT.gaps(body, M)
 
     # the front end drops ahead of the cowl (measured nose heights), then the fitted field (fitdata/hayate/ffd.json)
     FF.deform_body(body, parts['popups'], BD.front_drop)
@@ -225,7 +231,7 @@ def build_all(body, root, M, count, ffd=True):
     # one material for everything the game does not swap (per moving part), and the sky's share baked into it
     trim = CC.Atlas('trim')
     rim = CC.Atlas('rim', size=2048, fill=('#c3c6ca', 0.36, 0.6))
-    disc_rgb, disc_orm, disc_nrm = CC.disc_maps()
+    disc_rgb, disc_orm, disc_nrm = CC.disc_maps(drilled=False, slotted=False)
     rim.region('disc', disc_rgb, 0.34, 0.92, orm=disc_orm, normal=disc_nrm)
     made = CC.consolidate(root, trim, rim)
     tyres = [o for o in root.children_recursive if o.type == 'MESH' and any(m and m.name == 'tire' for m in o.data.materials)]

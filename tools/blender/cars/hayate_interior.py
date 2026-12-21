@@ -105,9 +105,52 @@ def furnish(mesh):
     CC.binnacle(mesh, -0.36, 0.858, 0.40, width=0.42, height=0.070, depth=0.22, drop=0.030)
     CC.gear_lever(mesh, 0.0, 0.52, 0.12)
     CC.hand_brake(mesh, 0.0, 0.52, -0.42)
-    CC.inside_mirror(mesh, 1.165, 0.22)
+    CC.inside_mirror(mesh, 1.147, 0.200)
     for s in (1, -1):
         CC.arm_rest(mesh, s * x_in(-0.15), 0.60, -0.40, 0.12, s)
+
+
+def reveals(mesh):
+    """Turn the door and hatch trim up to the inside of the existing glazing."""
+    rows, _, _ = BD.greenhouse_grid()
+    a, b, c, q = (sum(BD.G_COUNTS[:i]) for i in range(1, 5))
+    last = q + BD.G_GLASS_END
+
+    def inset(row, i, dx=0.012, dy=0.012):
+        x, y, z = rows[row][i]
+        return max(x - dx, 0.0), y - dy, z
+
+    def join(left, right, mat='interior', out=(-1, 0, 0)):
+        for u, v, w, r in zip(left, left[1:], right[1:], right):
+            mesh.face([u, v, w, r], mat, smooth=False, out=out)
+
+    steps = [0, 3, 6, a, 14, b, c, 22, 25, 28, q]
+    # Sill return and the door tops. The trim narrows over the rear wheel.
+    bottom = [inset(1, i, 0.007, 0.006) for i in steps]
+    join(bottom, [(x_in(z), y_belt(z) - 0.012, z) for _, _, z in bottom])
+    # Upper side window reveal and pillars follow the differing slopes of
+    # the quarter window, roof and hatch glass.
+    top = [inset(2, i, 0.011, 0.0) for i in steps]
+    rail = [inset(3, i, 0.013, 0.009) if i < q else inset(3, i, 0.024, 0.022) for i in steps]
+    join(top, rail)
+    join(rail, [inset(6, i, 0.003, 0.006) for i in steps], 'c_lining', (-1, -1, 0))
+    join([inset(1, i, 0.014, 0.010) for i in (b, c)],
+         [inset(2, i, 0.017, 0.0) for i in (b, c)])
+    # Meet the existing headlining and the rear window surround.
+    across = [6, 8, 10, 13]
+    for end, z in ((a, BD.Z_ATOP - 0.02), (q, BD.Z_CTOP - 0.01)):
+        edge = [inset(j, end, 0.0, 0.005) for j in across]
+        join(edge, [(x, y - 0.026, z) for x, y, _ in edge], 'c_lining', (0, -1, 0))
+    hatch = [q, 33, 36, 39, last]
+    join([inset(3, i, 0.024, 0.022) for i in hatch],
+         [inset(7, i, 0.0, 0.015) for i in hatch], 'interior', (-1, -1, 0))
+    join([inset(1, i, 0.016, 0.01) for i in hatch], [inset(3, i, 0.024, 0.022) for i in hatch])
+    rear = [inset(j, last, 0.014, 0.016) for j in (1, 3, 7, 10, 13)]
+    join(rear, [(min(x, 0.555), 0.80, -1.927) for x, _, _ in rear], 'interior', (0, 0, 1))
+    # Carry the dash up to the base of the windscreen.
+    lip = [inset(j, 0, 0.006, 0.012) for j in (1, 6, 8, 10, 13)]
+    join(lip, [(min(x, x_in(Z_FRONT)), 0.810, Z_FRONT) for x, _, _ in lip], 'c_dash', (0, 0, -1))
+    join([lip[0], (x_in(Z_FRONT), 0.810, Z_FRONT)], [bottom[1], (x_in(0.52), 0.817, 0.52)])
 
 
 def build_halves(mesh):
@@ -115,3 +158,4 @@ def build_halves(mesh):
     dash(mesh)
     seats(mesh)
     headliner(mesh)
+    reveals(mesh)

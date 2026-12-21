@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { LAND, NIGHT, PRESETS, atNightLevel, groundLight } from './Environment';
+import { transmission, airProfile } from './atmosphere';
 import { LAMP_BEAM } from './lampField';
 
 const luma = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
@@ -40,7 +41,8 @@ describe('the night\'s light', () => {
     expect(PRESETS.rain.overcast).toBe(1);
     expect(PRESETS.rain.disc).toBe(0);
     // (the far view closes in: nothing is left of the land at 1 km, a third at 500 m)
-    const left = (d: number) => Math.exp(-((PRESETS.rain.fogDensity * d) ** 2));
+    const air = airProfile(PRESETS.rain, 150);
+    const left = (d: number) => transmission(d, 150, air);
     expect(left(1000)).toBeLessThan(0.02);
     expect(left(500)).toBeGreaterThan(0.2);
     expect(left(100)).toBeGreaterThan(0.94);

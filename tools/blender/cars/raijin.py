@@ -19,6 +19,8 @@ sys.dont_write_bytecode = True  # no __pycache__ in the repo
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import raijin_kit as K  # noqa: E402
+import raijin_data as D  # noqa: E402
+import numpy as np  # noqa: E402
 import raijin_shell as SH  # noqa: E402
 import raijin_cuts as CU  # noqa: E402
 import raijin_parts as PT  # noqa: E402
@@ -44,6 +46,99 @@ NIGHT = '--night' in argv
 TEX = os.path.join(os.path.dirname(HERE), 'textures', 'raijin')
 
 
+def _field(box, width):
+    x0, x1, y0, y1 = box
+    height = round(width * (y1 - y0) / (x1 - x0))
+    return np.meshgrid(x0 + (np.arange(width) + .5) * (x1 - x0) / width,
+                       y0 + (np.arange(height) + .5) * (y1 - y0) / height)
+
+
+def _margin(w, v, outline):
+    """Depth inside one of the lamp's tapered chambers in its measured projection plane."""
+    pts = D.closed_spline(outline, 5)
+    i = pts.index(min(pts))
+    pts = pts[i:] + pts[:i + 1]
+    j = pts.index(max(pts))
+    a = np.interp(w, *zip(*pts[:j + 1]))
+    b = np.interp(w, *zip(*pts[j:][::-1]))
+    return np.minimum(np.minimum(w - pts[0][0], pts[j][0] - w),
+                      np.minimum(np.maximum(a, b) - v, v - np.minimum(a, b)))
+
+
+def _ridge(d, width):
+    return np.exp(-(d / width) ** 2)
+
+
+def _tail_map():
+    """Red return prisms and a separate silvered wedge. TAIL_BOX and the bulb centres also drive rearOptics.ts."""
+    import car_common as CC
+    w, v = _field(D.TAIL_BOX, 928)
+    edge = _margin(w, v, D.TAIL_OUTLINE)
+    wedge = _margin(w, v, D.TAIL_CLEAR)
+    # The long reflector has rows of horizontal flutes over staggered facets. Leave a dark valley
+    # under its clear divider and a narrow red return right at the lip of the lens.
+    t = (v + .06 * (w - .035) ** 2) / .0065
+    u = (w - .12 * v) / .009 + .5 * np.floor(t)
+    flute = (t % 1) ** 2
+    facet = np.abs(u % 1 - .5) * 2
+    red = .435 + .155 * flute + .115 * facet + .035 * np.cos(w * 45 + .3) + .09 * _ridge(v + .033, .029)
+    red += .12 * _ridge(t % 1 - .19, .10) * facet - .18 * _ridge(t % 1 - .04, .095)
+    red *= .55 + .45 * np.clip(edge / .013, 0, 1)
+    red += .18 * _ridge(edge - .007, .0013) - .19 * _ridge(wedge + .003, .002)
+    # A fluted Fresnel stop optic. Unskew just its interior for the rake of the rear corner.
+    cx, cy, cr = D.TAIL_ROUND2
+    x, y = (w - cx - .21 * (v - cy)) * 1.03 / cr, (v - cy) / cr
+    r, a = np.hypot(x, y), np.arctan2(y, x)
+    step = (r * 9.5) % 1
+    rays = np.cos(24 * a) * .5 + .5
+    bowl = .625 + .16 * step + .115 * rays * r + .1 * np.cos(2 * a + .6) ** 6
+    bowl += .25 * _ridge(r, .24) + .13 * _ridge(step - .78, .12) - .30 * _ridge(step - .12, .105)
+    bowl = np.where(r < .79, bowl, .41 + .46 * rays + .13 * _ridge(r - .89, .035))
+    red = np.where(r < 1.085, np.where(r < .95, bowl, .24 + .33 * _ridge(r - .97, .018)), red)
+    rgb = np.stack((red, .08 * red + .42 * red ** 7, .065 * red + .19 * red ** 6), -1)
+    # Cool, neutral surfaces keep the red emission mask off the reverse chamber.
+    ribs = ((w - .09 * v) / .006) % 1
+    silver = .285 + .255 * ribs + .12 * np.sin(205 * v + .4 * np.sin(w * 82))
+    silver += .30 * _ridge(wedge - .005, .002) + .21 * _ridge(v - .068, .003) - .20 * _ridge(wedge, .003)
+    for x, y, radius in D.TAIL_BULBS:
+        r, a = np.hypot(w - x, v - y) / radius, np.arctan2(v - y, w - x)
+        reflector = .27 + .24 * (r * 4 % 1) + .23 * np.cos(a * 7) ** 4 + .32 * _ridge(r - .79, .06)
+        reflector = np.where(r < .47, .25 + .72 * _ridge(r, .32), reflector)
+        silver = np.where(r < 1.04, reflector - .24 * _ridge(r - .96, .06), silver)
+    clear = silver[..., None] * [.94, .98, 1.04]
+    return CC.new_image('taillight', np.where((wedge > 0)[..., None], clear, rgb))
+
+
+def _head_map():
+    """Projector glass, high beam bowl and ridged amber inserts under the common cover."""
+    import car_common as CC
+    w, v = _field(D.HEAD_BOX, 896)
+    edge = _margin(w, v, D.HEAD_OUTLINE)
+    silver = .19 + .15 * np.cos(v * 84 + w * 4) + .39 * _ridge(edge - .012, .003)
+    silver += .35 * _ridge(v + .048 - .026 * w, .004) + .25 * _ridge(v - .035, .009)
+    rgb = silver[..., None] * [.9, .97, 1.05]
+    for cx, cy, radius in (D.HEAD_HIGH, D.HEAD_PROJECTOR, D.HEAD_POSITION):
+        x, y = .97 * (w - cx - .2 * (v - cy)) / radius, (v - cy) / radius
+        r, a = np.hypot(x, y), np.arctan2(y, x)
+        shell = .22 + .44 * (np.sin(a + .3) ** 4) + .24 * _ridge(r - .95, .025)
+        if cx == D.HEAD_PROJECTOR[0]:
+            blue = .13 + .36 * _ridge(r, .46) + .32 * _ridge(y + .38, .1) + .24 * _ridge(r - .57, .028)
+            blue += .72 * _ridge(np.hypot(x - .11, y - .37), .11) + .28 * _ridge(y - .34, .055)
+            glass = blue[..., None] * [.72, .88, 1.12]
+            shell *= .5 + .5 * _ridge(r - .795, .065)
+        else:
+            cuts = (a * 14 / np.pi) % 1
+            reflector = .21 + .33 * cuts + .27 * (r * 4 % 1) + .16 * np.cos(2 * a + .45)
+            reflector = np.where(r < .31, .14 + .85 * _ridge(r, .16), reflector)
+            glass = reflector[..., None] * [.93, .98, 1.04]
+        face = np.where((r < (.65 if cx == D.HEAD_PROJECTOR[0] else .91))[..., None], glass, shell[..., None])
+        rgb = np.where((r < 1.05)[..., None], face, rgb)
+    amber = np.maximum(_margin(w, v, D.HEAD_AMBER), _margin(w, v, D.HEAD_STREAK))
+    rib = .48 + .29 * ((w - .16 * v) / .005 % 1) + .19 * (v / .008 % 1) + .12 * _ridge(amber - .004, .002)
+    rgb = np.where((amber > 0)[..., None], rib[..., None] * [1.04, .58, .16], rgb)
+    return CC.new_image('headlight', rgb * np.clip(edge[..., None] / .007, .17, 1))
+
+
 def materials(paint='#1f47a8'):
     m = K.Materials()
     m.add('paint', paint, metallic=0.55, roughness=0.34, coat=0.35)
@@ -56,13 +151,19 @@ def materials(paint='#1f47a8'):
     m.add('chrome', '#d8dade', metallic=1.0, roughness=0.12)
     m.add('indicator', '#d98c3c', roughness=0.12, metallic=0.2)
     m.add('lamp_clear', '#c9ccd2', roughness=0.14, metallic=1.0)
+    m.add('lens_lip', '#720817', roughness=0.17, metallic=0.23)
+    m.add('lens_ruby', '#c11116', roughness=0.13, metallic=0.22)
+    m.add('reflector_rim', '#868e99', roughness=0.2, metallic=0.92)
+    m.add('lamp_smoke', '#232730', roughness=0.23, metallic=0.63)
     m.add('interior', '#232325', roughness=0.85)
     m.add('rim', '#a3844c', metallic=1.0, roughness=0.32)
+    m.add('rim_cut', '#bea06a', metallic=1.0, roughness=0.25)
+    m.add('rim_barrel', '#514636', metallic=0.8, roughness=0.53)
     m.add('brake', '#c8a032', metallic=0.3, roughness=0.4)
     m.add('disc', '#6a6c70', metallic=1.0, roughness=0.40)
     load = lambda n: bpy.data.images.load(os.path.join(TEX, n))
-    m.textured('headlight', load('headlight.png'), roughness=0.3, metallic=1.0, emissive_map=True, coat=1.0)
-    m.textured('taillight', load('taillight.png'), roughness=0.2, emissive_map=True, coat=1.0)
+    m.textured('headlight', _head_map(), roughness=0.3, metallic=1.0, emissive_map=True, coat=1.0)
+    m.textured('taillight', _tail_map(), roughness=0.2, emissive_map=True, coat=1.0)
     m.textured('plate', load('plate.png'), roughness=0.5)
     m.textured('grille', load('grille.png'), roughness=0.6)
     m.mats['cowl'] = m.mats['trim']
@@ -139,25 +240,20 @@ def build(o=None):
     surf = K.Surface(K.bvh_of([shell_obj]))
     det = K.Part('details')
     PT.lamps(det, clean)
-    PT.shut_lines(det, surf, shell_rows)
+    PT.trunk_lip(det, surf)
     PT.lips(det, shell_rows)
     PT.side_details(det, surf)
-    PT.grilles(det, surf, clean)
+    PT.fog_covers(det, clean)
     PT.door_mirror(det, surf)
     PT.nozzles(det, surf)
     PT.arch_lips(det, surf)
     PT.mirror(det)
+    PT.grilles(det, clean)
     aero = K.Part('aero')
     PT.wing(aero, surf)
     PT.mirror(aero)
     PT.hood_scoop(aero, surf)
     PT.wipers(det, surf)
-    fuel = K.Part('fuel')
-    PT.fuel_lid(fuel, surf)
-    PT.mirror(fuel)
-    # keep the right side's lid only
-    import bmesh as _bm
-    _bm.ops.delete(fuel.bm, geom=[f for f in fuel.bm.faces if f.calc_center_median().x > 0], context='FACES')
     PT.plates(det, surf, clean)
     cab = K.Part('interior')
     PT.interior(cab)
@@ -174,8 +270,8 @@ def build(o=None):
     CC.build(fur, body, m.mats)
     aero.build(body, m.mats, sharp=40.0)
     det.build(body, m.mats, sharp=40.0, weld=False)
-    fuel.build(body, m.mats, weld=False)
     ex.build(body, m.mats)
+    PT.shut_lines(body, m.mats['paint'], shell_rows)
     pivots, wt = WH.build(root, m.mats)
     for k, v in wt.items():
         tris['wheel_' + k] = v

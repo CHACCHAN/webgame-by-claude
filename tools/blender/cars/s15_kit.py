@@ -437,14 +437,16 @@ def cut_outline(bm, poly, proj, side=1, keep=None, margin=0.03, closed=True, min
     us_ = [p[0] for p in poly]
     vs_ = [p[1] for p in poly]
     lo_u, hi_u, lo_v, hi_v = min(us_) - margin, max(us_) + margin, min(vs_) - margin, max(vs_) + margin
-    cand = set()
+    # BM elements are hashed by address. Retain mesh traversal order
+    # for the planes, including fragments made by earlier cuts.
+    cand = {}
     for f in bm.faces:
         if _facing(f, proj, side) <= min_facing or (keep is not None and not keep(f)):
             continue
         u0, u1, v0, v1 = _bbox_uv(f, proj)
         if u1 < lo_u or u0 > hi_u or v1 < lo_v or v0 > hi_v:
             continue
-        cand.add(f)
+        cand[f] = None
     rng = range(n) if closed else range(n - 1)
     for i in rng:
         (u0, v0), (u1, v1) = poly[i], poly[(i + 1) % n]
@@ -464,8 +466,8 @@ def cut_outline(bm, poly, proj, side=1, keep=None, margin=0.03, closed=True, min
             geom.append(f)
         if not geom:
             continue
-        edges = {e for f in geom for e in f.edges}
-        verts = {v for f in geom for v in f.verts}
+        edges = dict.fromkeys(e for f in geom for e in f.edges)
+        verts = dict.fromkeys(v for f in geom for v in f.verts)
         co = [0.0, 0.0, 0.0]
         co[a], co[b] = u0, v0
         no = [0.0, 0.0, 0.0]
@@ -473,7 +475,7 @@ def cut_outline(bm, poly, proj, side=1, keep=None, margin=0.03, closed=True, min
         res = bmesh.ops.bisect_plane(bm, geom=list(verts) + list(edges) + geom, dist=1e-6, plane_co=B(*co), plane_no=B(*no) - B(0, 0, 0))
         for g in res['geom']:
             if isinstance(g, bmesh.types.BMFace):
-                cand.add(g)
+                cand[g] = None
     bm.faces.ensure_lookup_table()
 
 

@@ -1,6 +1,6 @@
 import { clamp, fbm, lerp, ridged, smoothstep } from '../util/math';
 import { DS, Track } from './Track';
-import type { Landform } from './landforms';
+import type { LandFlat, Landform } from './landforms';
 
 export interface HeightGrid {
   x0: number;
@@ -67,6 +67,18 @@ export interface TerrainPlan {
 /** Region where the road carves the terrain (m around the centerline). */
 const ROAD_INFLUENCE = 320;
 
+/** Level inside the polygon. Outside, cut at 1:1 and fill at 1:1.5 only until the bank
+ * meets the old ground. Limit the work to a local strip so it cannot cut another hillside. */
+function gradeSite(flat: LandFlat, x: number, z: number, h: number) {
+  const reach = 40;
+  const d = flat.distance(x, z, reach);
+  if (d >= reach) return h;
+  // Leave one 4 m cell on the high side so a triangle across the boundary cannot bury a pavement.
+  const grade = clamp(h, flat.level - d / 1.5, flat.level + Math.max(0, d - 4));
+  const shaped = flat.bank ? flat.bank(x, z, grade) : grade;
+  return d < 30 ? shaped : lerp(shaped, h, smoothstep(30, reach, d));
+}
+
 /**
  * Medium/fine relief, attenuated next to the road: rolling ground, and on it the spurs and gullies running water
  * leaves (a ridged noise bent by a slower one, so the ridges branch and wander instead of lying in rows) with
@@ -85,12 +97,13 @@ interface RoadSample {
   x: number;
   y: number;
   z: number;
-  halfW: number;
   bridge: boolean;
   index: number;
   /** hillside gradient (height change per metre) used to tilt the local terrain plane */
   gx: number;
   gz: number;
+  /** length of the gradient after smoothing */
+  slope: number;
   /** 0..1: the road runs along a crest, so the ground falls away on both sides */
   ridge: number;
 }
@@ -115,7 +128,7 @@ function roadSamples(track: Track, lf: Landform, spacing: number): RoadSample[] 
     gx = (gx / len) * steep;
     gz = (gz / len) * steep;
     const ridge = track.zone[i] === 'crest' ? 1 : track.zone[i] === 'start' && lf.treeLine < 1000 ? 0.7 : 0;
-    out.push({ x, y: track.pos[i * 3 + 1], z, halfW: track.width[i] / 2, bridge: track.zone[i] === 'bridge', index: i, gx, gz, ridge });
+    out.push({ x, y: track.pos[i * 3 + 1], z, slope: 0, bridge: track.zone[i] === 'bridge', index: i, gx, gz, ridge });
   }
   // smooth the gradients along the road so the hillside doesn't twist abruptly
   for (let pass = 0; pass < 3; pass++) {
@@ -124,6 +137,7 @@ function roadSamples(track: Track, lf: Landform, spacing: number): RoadSample[] 
       out[k].gz = (out[k - 1].gz + out[k].gz * 2 + out[k + 1].gz) / 4;
     }
   }
+  for (const s of out) s.slope = Math.hypot(s.gx, s.gz);
   return out;
 }
 
@@ -150,7 +164,6 @@ export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {
   const formation = track.design.formation ?? { left: 0, right: 0 };
   // how far the ground lies under the road's surface
   const BED = track.design.bed ?? 0.45;
-  const coarse = roadSamples(track, lf, 8);
   const baseHeight = (x: number, z: number) => lf.base(x, z);
 
   // gorge under the bridge: a valley line through the bridge midpoint
@@ -163,25 +176,37 @@ export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {
     return { x: m.x, z: m.z, y: m.y, fx: f.x / fl, fz: f.z / fl, half: ((b - a) / 2) * DS };
   });
 
-  // spatial hash of coarse samples
-  const CELL = 64;
-  const hash = new Map<number, RoadSample[]>();
-  const key = (cx: number, cz: number) => (cx + 1024) * 4096 + (cz + 1024);
-  for (const s of coarse) {
-    const k = key(Math.floor(s.x / CELL), Math.floor(s.z / CELL));
-    let l = hash.get(k);
-    if (!l) hash.set(k, (l = []));
-    l.push(s);
-  }
-  const R = Math.ceil(ROAD_INFLUENCE / CELL);
+  const CELL = 64, R = Math.ceil(ROAD_INFLUENCE / CELL), STRIDE = 4096;
+  const key = (cx: number, cz: number) => cx * STRIDE + cz;
+  // All points in a 64 m cell see the same 11 × 11 neighbourhood. Distribute the
+  // occupied buckets in x then z order, so the height sums and nearest ties are unchanged.
+  const nearby = new Map<number, RoadSample[][]>();
+  const indexRoad = () => {
+    const buckets = new Map<number, RoadSample[]>();
+    for (const s of roadSamples(track, lf, 8)) {
+      const k = key(Math.floor(s.x / CELL), Math.floor(s.z / CELL));
+      let l = buckets.get(k);
+      if (!l) buckets.set(k, (l = []));
+      l.push(s);
+    }
+    for (const k of [...buckets.keys()].sort((a, b) => a - b)) {
+      const bucket = buckets.get(k)!;
+      for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) {
+        const to = k + key(x, z);
+        let lists = nearby.get(to);
+        if (!lists) nearby.set(to, (lists = []));
+        lists.push(bucket);
+      }
+    }
+  };
 
-  const gorgeDepth = (x: number, z: number, roadY: number) => {
+  const gorgeDepth = (x: number, z: number, base: number) => {
     let d = 0;
     if (lf.viaducts) {
       // a viaduct spans a valley of the landform: as wide as the bridge, the ground follows that valley down
       for (const g of gorges) {
         const across = Math.abs((x - g.x) * g.fx + (z - g.z) * g.fz);
-        const depth = Math.max(0, g.y - 6 - baseHeight(x, z));
+        const depth = Math.max(0, g.y - 6 - base);
         d = Math.max(d, depth * smoothstep(g.half + 40, g.half - 40, across));
       }
       return d;
@@ -191,9 +216,8 @@ export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {
       const ax = g.x + (z - g.z) * 0.18 + Math.sin((z - g.z) / 140) * 30;
       const lateral = Math.abs(x - ax);
       const along = smoothstep(900, 200, Math.abs(z - g.z));
-      const depth = Math.max(0, g.y - 48 - baseHeight(x, z)) + 48;
+      const depth = Math.max(0, g.y - 48 - base) + 48;
       d = Math.max(d, depth * smoothstep(90, 12, lateral) * along);
-      void roadY;
     }
     return d;
   };
@@ -203,30 +227,26 @@ export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {
     const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
     let wSum = 0, hSum = 0;
     let best = Infinity, bestS: RoadSample | null = null;
-    for (let ox = -R; ox <= R; ox++)
-      for (let oz = -R; oz <= R; oz++) {
-        const list = hash.get(key(cx + ox, cz + oz));
-        if (!list) continue;
-        for (const s of list) {
-          const dx = x - s.x, dz = z - s.z;
-          const d2 = dx * dx + dz * dz;
-          if (d2 < best) {
-            best = d2;
-            bestS = s;
-          }
-          if (d2 > ROAD_INFLUENCE * ROAD_INFLUENCE) continue;
-          // taper to zero at the influence radius so there is no visible rim
-          const taper = smoothstep(ROAD_INFLUENCE, ROAD_INFLUENCE * 0.5, Math.sqrt(d2));
-          const w = ((s.bridge ? 0.05 : 1) * taper) / (d2 + 400);
-          // each sample contributes a tilted plane: the road is cut into a hillside
-          const along = 120 * Math.tanh((dx * s.gx + dz * s.gz) / Math.max(Math.hypot(s.gx, s.gz), 1e-6) / 120);
-          let rise = along * Math.hypot(s.gx, s.gz);
-          // crest roads: the ground drops away on both sides
-          if (s.ridge > 0) rise -= s.ridge * 0.36 * Math.min(Math.sqrt(d2), 160) * smoothstep(8, 30, Math.sqrt(d2));
-          wSum += w;
-          hSum += w * (s.y + rise);
-        }
+    const lists = nearby.get(key(cx, cz));
+    if (lists) for (const list of lists) for (const s of list) {
+      const dx = x - s.x, dz = z - s.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < best) {
+        best = d2;
+        bestS = s;
       }
+      if (lf.follow === 0 || d2 > ROAD_INFLUENCE * ROAD_INFLUENCE) continue;
+      // taper to zero at the influence radius so there is no visible rim
+      const taper = smoothstep(ROAD_INFLUENCE, ROAD_INFLUENCE * 0.5, Math.sqrt(d2));
+      const w = ((s.bridge ? 0.05 : 1) * taper) / (d2 + 400);
+      // each sample contributes a tilted plane: the road is cut into a hillside
+      const along = 120 * Math.tanh((dx * s.gx + dz * s.gz) / Math.max(s.slope, 1e-6) / 120);
+      let rise = along * s.slope;
+      // crest roads: the ground drops away on both sides
+      if (s.ridge > 0) rise -= s.ridge * 0.36 * Math.min(Math.sqrt(d2), 160) * smoothstep(8, 30, Math.sqrt(d2));
+      wSum += w;
+      hSum += w * (s.y + rise);
+    }
     out.dist = Infinity;
     out.roadY = 0;
     out.idx = -1;
@@ -254,9 +274,13 @@ export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {
     const roadField = wSum > 0 ? hSum / wSum : base;
     const influence = smoothstep(ROAD_INFLUENCE * 0.85, 120, dist) * (lf.follow ?? 1);
     const noiseAtten = smoothstep(14, 90, dist);
-    let h = lerp(base + detailHeight(lf, x, z) * noiseAtten, roadField, influence * 0.92);
-    h += fbm(x / 120 - 7.7, z / 120 + 3.3, 3) * 7 * noiseAtten * influence * (lf.roadsideRelief ?? 1);
-    h -= gorgeDepth(x, z, out.roadY) * influence;
+    let h = base + detailHeight(lf, x, z) * noiseAtten;
+    if (influence !== 0) {
+      h = lerp(h, roadField, influence * 0.92);
+      h += fbm(x / 120 - 7.7, z / 120 + 3.3, 3) * 7 * noiseAtten * influence * (lf.roadsideRelief ?? 1);
+      h -= gorgeDepth(x, z, base) * influence;
+    }
+    if (lf.flats) for (const flat of lf.flats) h = gradeSite(flat, x, z, h);
     return h;
   }
 
@@ -334,6 +358,8 @@ export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {
 
   const rowsOf = (rows: number, k: number, n: number) => (k < rows ? Math.ceil((rows - k) / n) : 0);
   const stripe = (k: number, n: number): TerrainStripe => {
+    // The main thread only calls finish when workers supply the stripes.
+    if (!nearby.size) indexRoad();
     const nr = rowsOf(nnz, k, n), fr = rowsOf(fnz, k, n);
     const out: TerrainStripe = { k, n, nearH: new Float32Array(nr * nnx), nearD: new Float32Array(nr * nnx), nearE: new Float32Array(nr * nnx), nearI: new Int32Array(nr * nnx), farH: new Float64Array(fr * fnx) };
     for (let r = 0; r < nr; r++) nearRow(k + r * n, r * nnx, out.nearH, out.nearD, out.nearE, out.nearI);
@@ -345,8 +371,10 @@ export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {
     const nearH = new Float32Array(nnx * nnz);
     const nearD = new Float32Array(nnx * nnz);
     const nearE = new Float32Array(nnx * nnz);
-    const nearI = new Int32Array(nnx * nnz);
-    const farRaw = new Float64Array(fnx * fnz);
+    // Only the final grids need contiguous storage. Read the road indices and
+    // double-precision far heights directly from the transferred rows.
+    const nearI = new Array<Int32Array>(nnz);
+    const farRaw = new Array<Float64Array>(fnz);
     // every row of both grids exactly once
     const nearSeen = new Uint8Array(nnz), farSeen = new Uint8Array(fnz);
     for (const st of stripes) {
@@ -357,12 +385,12 @@ export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {
         nearH.set(st.nearH.subarray(a, b), j * nnx);
         nearD.set(st.nearD.subarray(a, b), j * nnx);
         nearE.set(st.nearE.subarray(a, b), j * nnx);
-        nearI.set(st.nearI.subarray(a, b), j * nnx);
+        nearI[j] = st.nearI.subarray(a, b);
         nearSeen[j]++;
       }
       for (let r = 0; r < fr; r++) {
         const j = st.k + r * st.n;
-        farRaw.set(st.farH.subarray(r * fnx, (r + 1) * fnx), j * fnx);
+        farRaw[j] = st.farH.subarray(r * fnx, (r + 1) * fnx);
         farSeen[j]++;
       }
     }
@@ -373,14 +401,18 @@ export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {
       if (track.zone[k] === 'bridge') continue;
       const px = track.pos[k * 3], py = track.pos[k * 3 + 1], pz = track.pos[k * 3 + 2];
       const reach = track.width[k] / 2 + 1.2 + nearCell;
+      const cut = py - BED - Math.abs(track.bank[k]) * reach;
       const i0 = Math.max(0, Math.floor((px - reach - nx0) / nearCell)), i1 = Math.min(nnx - 1, Math.ceil((px + reach - nx0) / nearCell));
       const j0 = Math.max(0, Math.floor((pz - reach - nz0) / nearCell)), j1 = Math.min(nnz - 1, Math.ceil((pz + reach - nz0) / nearCell));
       for (let jj = j0; jj <= j1; jj++) {
+        const indices = nearI[jj];
         for (let ii = i0; ii <= i1; ii++) {
           const g = jj * nnx + ii;
-          if (Math.abs(nearI[g] - k) < 40) continue;
+          // Wide, flat courses revisit the same low cells many times. Keep the
+          // original Math.min for a zero cut to preserve its sign.
+          if ((nearH[g] <= cut && cut !== 0) || Math.abs(indices[ii] - k) < 40) continue;
           if (Math.hypot(nx0 + ii * nearCell - px, nz0 + jj * nearCell - pz) > reach) continue;
-          nearH[g] = Math.min(nearH[g], py - BED - Math.abs(track.bank[k]) * reach);
+          nearH[g] = Math.min(nearH[g], cut);
         }
       }
     }
@@ -398,10 +430,10 @@ export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {
       return m;
     };
     for (let j = 0; j < fnz; j++) {
-      const z = fz0 + j * farCell;
+      const z = fz0 + j * farCell, row = farRaw[j];
       for (let i = 0; i < fnx; i++) {
         const x = fx0 + i * farCell;
-        let h = farRaw[j * fnx + i];
+        let h = row[i];
         // sink it below the lowest near terrain around it
         // (the outermost cell is kept so the two meshes meet at the near grid's border)
         const inside = x > nx0 + farCell && x < nearX1 - farCell && z > nz0 + farCell && z < nearZ1 - farCell;

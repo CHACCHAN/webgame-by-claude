@@ -5,7 +5,7 @@ import type { TerrainData } from './track/terrain';
 import { buildTerrainParallel, terrainStats } from './track/terrainJob';
 import { PhysicsWorld, PHYSICS_DT, initRapier } from './vehicle/PhysicsWorld';
 import { VehicleSim, emptyInput, type AssistLevel, type VehicleInput } from './vehicle/VehicleSim';
-import { CAR_ORDER, CAR_SPECS, gearChoice, VEHICLE_ORDER, type CarId, type CarSpec } from './vehicle/carSpecs';
+import { CAR_ORDER, CAR_SPECS, gearChoice, type CarId, type CarSpec } from './vehicle/carSpecs';
 import { RacingLine } from './ai/RacingLine';
 import { AIDriver, AI_PROFILES, type AILevel } from './ai/AIDriver';
 import type { VoiceId } from './audio/speech/text';
@@ -18,11 +18,12 @@ import { clearing } from './render/instancing';
 import { canopyFace, loadVegetation, SHADOW_LAYER, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
 import { BLOOM, LENS } from './render/lens';
 import { occlusionStrength } from './render/ambientOcclusion';
-import { vegetationFiles } from './render/vegetationPlanting';
-import { CASTER_LAYER } from './render/shadowHull';
+import { COVER_SETS, loadedSpecies, vegetationFiles } from './render/vegetationPlanting';
+import { CASTER_LAYER, PICTURE_LAYER } from './render/viewLayers';
 import { orderScenery } from './render/drawOrder';
 import { VOLUME_SPOTS, volume, volumeSpot } from './render/volumetricLights';
 import { gpuBytes } from './render/gpuBytes';
+import { buildLampDepth } from './render/lampDepth';
 import { bakeShade } from './render/farShade';
 import { dawnSun } from './track/landforms';
 import { keyShadow, keyShadowNode } from './render/keyShadow';
@@ -31,13 +32,18 @@ import { registerLampField } from './render/lampFieldNode';
 import { HEADLIGHT, LightRig } from './render/LightRig';
 import { BEAM } from './render/beamPattern';
 import { RETRO, retroLevel } from './render/retroreflect';
-import { lampStreak, lampsAround, mirrorLamps, showSurroundings } from './render/carSurface';
+import { barriersAround, lampStreak, lampsAround, mirrorLamps, showSurroundings } from './render/carSurface';
 import { VEHICLE_SHADE, shadeBodies, type ShadeBody } from './render/vehicleShade';
+import { illuminateMist, sunHaze } from './render/sunHaze';
+import { prepareWeather } from './render/weatherTextures';
+import { reflection } from './render/roadReflection';
+import { town } from './render/lakesideTown';
+import { MOTION, motionCut, motionScene, motionState, type MotionBody } from './render/motionBlur';
 import { registerRigLights } from './render/coatGlint';
-import { ensureVehicleModels, onModelWait, preloadVehicleModels, vehicleModelReady } from './render/vehicleModels';
-import { loadTrafficModels } from './render/trafficModels';
+import { ATTRACT_CAR, ensureVehicleModels, onModelWait, releaseUnusedVehicleModels, vehicleModelKey, vehicleModelReady, type VehicleModel } from './render/vehicleModels';
+import { KIRIFURI_CARS, loadTrafficModels } from './render/trafficModels';
 import { loadParkedJets, parkedJetsWithin, parkedStats } from './render/parkedJets';
-import { loadSurfaceTextures } from './render/surfaceTextures';
+import { loadRockPhotos, loadSurfaceTextures } from './render/surfaceTextures';
 import { loadProps } from './render/props';
 import { loadRoadsideModels } from './render/roadsideModels';
 import { wetness } from './render/weather';
@@ -49,6 +55,7 @@ import type { GameRenderer } from './render/RenderHost';
 import { footprint, onlineGrid } from './net/grid';
 import { LobbyLineup } from './net/LobbyLineup';
 import { LINEUP_VIEW, type LineupEntry } from './net/lineup';
+import { CinematicCamera } from './camera/CinematicCamera';
 import { BIKE_CAMERA, CAR_CAMERA, ChaseCamera, JET_CAMERA, TANK_CAMERA, TRAIN_CAMERA } from './camera/ChaseCamera';
 import { HIDDEN_OK, clearSwing, fitFraming, hiddenShare, roadsideOccluders, swingSamples, vehicleHull, type Framing, type Occluder, type ScreenBox } from './camera/garageFit';
 import { hasExhaust, traitsOf } from './vehicle/kinds';
@@ -64,14 +71,14 @@ import { AudioEngine } from './audio/AudioEngine';
 import { coverShare, rainBodyOf } from './audio/rain';
 import { kindOf } from './vehicle/kinds';
 import { GhostPlayer, GhostRecorder, type GhostData } from './race/Ghost';
+import { RidePose } from './vehicle/ride';
 import { clamp, damp, lerp, smoothstep, wrapAngle } from './util/math';
 import { Departure } from './race/Departure';
 import { jetForLivery } from './vehicle/jets';
 import { COLORS, offeredPaint } from './vehicle/paints';
-import { jetModelKey } from './render/JetModel';
 import type { TrackProjection } from './track/Track';
-import { loadTrainModel, loadTrainVariants, trainFaceZ, trainModelReady, trainNose } from './render/TrainModel';
-import { specForLivery, trainCars, trainLivery, trainModelKey, TRAIN_ORDER } from './vehicle/trains';
+import { trainFaceZ, trainNose } from './render/TrainModel';
+import { specForLivery, trainCars } from './vehicle/trains';
 
 /** A built course: everything `buildWorld` makes. */
 interface World {
@@ -89,9 +96,6 @@ interface World {
   /** what it holds on the GPU, roughly (MB; counted when it is put aside) */
   mb: number;
 }
-
-/** the car of the title's attract run: the one vehicle the game waits for before it opens */
-const ATTRACT_CAR: CarId = 'shiden';
 
 export type GamePhase = 'loading' | 'attract' | 'garage' | 'countdown' | 'racing' | 'finished' | 'replay';
 export type RaceMode = 'time_attack' | 'rival' | 'ghost' | 'online';
@@ -227,9 +231,10 @@ interface Racer {
   departure?: Departure;
 }
 
-const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _f = new THREE.Vector3();
+const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _f = new THREE.Vector3();
 /** the garage camera as it would stand at a point of its swing (`garageExtent`, `garageClearPart`) */
 const _fitCam = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+const _replayRide = new RidePose();
 const _fitVP = new THREE.Matrix4(), _fitEye = new THREE.Vector3();
 /** the farthest the car select's fit steps the camera back (× its standard distance) */
 const GARAGE_FIT_MAX = 4;
@@ -246,7 +251,6 @@ const NOT_OCCLUDING = new Set(['trees', 'clutter', 'traffic', 'terrain-near', 't
 const _tip = new THREE.Vector3(), _back = new THREE.Vector3();
 /** tyre grip on a wet road (rain) as a share of the dry grip */
 export const WET_GRIP = 0.8;
-const _zero = new THREE.Vector3();
 const _beamFwd = new THREE.Vector3(), _beamTo = new THREE.Vector3();
 /**
  * What the puffs are made of (`fx/particleLight.ts` `puffLook`): by night their share of the light on them (linear
@@ -260,14 +264,9 @@ const PUFFS = {
   exhaust: { albedo: 0.3, day: '#c4c1bd' },
   gun: { albedo: 0.5, day: '#cfc9c2' },
 };
-/**
- * The rain's spray off the rear tyres (`emitTyreFx`; tyre smoke's pool, only in rain, so only by night): puffs per
- * second per wheel at 45 m/s per unit of rain (`rate`, a whole number of them a frame and the rest by chance) and
- * how opaque each starts (`intensity`: `TireSmoke.emit`). Since the spray takes the light of its place
- * (`fx/particleLight.ts`), only the part near a lamp or the car's own tail lamps is seen: 14 a second at 0.45 (until
- * 12-17) stood there as a row of separate discs; more and thinner puffs make it a mist.
- */
-const SPRAY = { rate: 35, intensity: 0.25 };
+/** At 45 m/s each rear tyre leaves a thin puff about every 36 cm. Cap the rate for the runway, so four
+ * tyres at top speed plus braking spray can coexist in the shared 700-slot pool. */
+const SPRAY = { rate: 126, maxRate: 144, intensity: 0.061 };
 /**
  * When a vehicle dips its lamps (`updateBeams`): another one's tail end is nearer than `on` m ahead of it (and
  * until it is `off` m away), no further beside its axis than `beside` m + `across` of the way there (the hot spot
@@ -317,6 +316,16 @@ export class Game {
   readonly lens = LENS;
   /** the bloom's uniforms (`render/lens.ts` `BLOOM`): live, for a probe */
   readonly bloom = BLOOM;
+  /** the title's and the replay's motion blur (`render/motionBlur.ts` `MOTION`: shutter, longest streak, hold): live, for a probe */
+  readonly motionBlur = MOTION;
+  /** Gain of local images in wet pavement, for matched photographs. */
+  readonly reflection = reflection;
+  readonly town = town;
+  readonly sunHaze = sunHaze;
+  /** whether the motion blur is drawn now, and with how many vehicles' boxes: for a probe */
+  get motionNow() {
+    return motionState();
+  }
   /** how dark full ambient occlusion is (`render/ambientOcclusion.ts`): live, for a probe */
   readonly occlusion = occlusionStrength;
   /** whether the sun's / moon's shadow map is read (`render/keyShadow.ts`; the time of day sets it): live, for a probe */
@@ -358,6 +367,8 @@ export class Game {
   course!: CourseInfo;
   /** the courses that were shown before and are still built, the one left longest ago first */
   private kept = new Map<CourseId, World>();
+  /** Outside the cache budget during a return, still using shared textures and geometry. */
+  private readonly restoring = new Set<World>();
   private vending: THREE.Vector3 | null = null;
   /**
    * Courses stay built besides the one shown (coming back to one is then a matter of a second instead of a
@@ -422,14 +433,13 @@ export class Game {
    * `lookFrom` sets it in the road's own terms.
    */
   spy: { from: THREE.Vector3; at: THREE.Vector3 } | null = null;
-  private cinematic = { shot: 0, t: 0, anchor: new THREE.Vector3(), anchorS: 0, pos: new THREE.Vector3(), side: 1, fore: 1, last: new THREE.Vector3(), look: new THREE.Vector3() };
+  private readonly cinematic = new CinematicCamera();
   private garageCar: CarVisual | null = null;
   /** counts what was asked to be shown: a show that waited for a model goes ahead only if nothing came after it */
   private asked = 0;
-  /** the colour last picked in the garage (a train's other line is shown once its model is loaded) */
-  private garageWant: string | undefined;
+  private stopModelWait?: () => void;
   /** the vehicle the garage was last asked for, not built yet (`showGarage`); `at`: not built before this time (ms) */
-  private garageNext: { ask: number; carId: CarId; color?: string; deadline: number; at: number; fetching?: string; fetched?: string } | null = null;
+  private garageNext: { ask: number; carId: CarId; color?: string; deadline: number; at: number; fetching?: boolean } | null = null;
   /** the vehicle built for the garage whose shaders are being compiled (one at a time: the next waits for it) */
   private garageBuild: { ask: number; carId: CarId; color?: string } | null = null;
   /** when the garage was last asked for a vehicle (ms) */
@@ -443,7 +453,7 @@ export class Game {
   /** the chase camera was last set up for a train (cab view by default) */
   private cameraForTrain = false;
   /** camera dragged around the car (car list, car select); null = the slow automatic swing */
-  private garageOrbit: { yaw: number; pitch: number; dist: number } | null = null;
+  private garageOrbit: { yaw: number; pitch: number; dist: number; moved?: boolean } | null = null;
   /** garage camera distance factor (a train is far longer than a car) and the point it frames */
   private garageScale = 1;
   private garageFocus = new THREE.Vector3();
@@ -451,12 +461,12 @@ export class Game {
    * Where the garage camera puts the vehicle on the screen: it aims this far to its right of and above the vehicle
    * (m at a car's distance; the default leaves the car left of centre, beside the card on the right; the car select
    * has its list on the left and the thumbnail tool wants it in the middle), with a factor on the distance. With
-   * `free` (the part of the screen the vehicle has, NDC: the car select in the phone's layout) the game checks it
+   * `free` (the part of the screen the vehicle has, NDC: the picker or the catalogue) the game checks it
    * against the vehicle itself and steps back and aims anew where the vehicle would leave that part (`fitGarage`).
    */
   garageFraming: Framing & { free?: ScreenBox } = { right: 2.4, up: 0, zoom: 1 };
   /** the framing the garage camera works with: `garageFraming`, or what `fitGarage` made of it for the vehicle there */
-  private garageFit: Framing = this.garageFraming;
+  private garageFit: Framing & { stand?: number } = this.garageFraming;
   /** what `garageFit` was made for (it is made again when one of them changes) */
   private garageFitFor: { frame: object | null; car: CarVisual | null; aspect: number } = { frame: null, car: null, aspect: 0 };
   /** points on the shown vehicle (world; a train's leading car): what has to stand in the free part of the screen (made when needed) */
@@ -584,38 +594,53 @@ export class Game {
    * A course laid out and its terrain on the way: the heights are worked out on the other cores
    * (`track/terrainJob.ts`) while this thread goes on with whatever does not need them.
    */
-  private survey(courseId: CourseId) {
+  private survey(courseId: CourseId, title?: Promise<void>) {
     const course = COURSES[courseId];
+    const { surfaceDetail = 0, photoTextures, vegetation } = this.quality;
     const track = new Track(course.design);
+    // Queue the worker script before the large pictures. Without workers, start the requests before doing the
+    // heights synchronously on this thread.
+    const heights = () => buildTerrainParallel(courseId, track, course.landform);
+    const terrain = typeof Worker === 'undefined' ? Promise.resolve().then(heights) : heights();
+    const assets = Promise.all([
+      title,
+      loadSurfaceTextures(course, surfaceDetail, photoTextures),
+      loadProps(course),
+      course.style === 'touge' && surfaceDetail ? loadRoadsideModels() : null,
+      loadVegetation(vegetationFiles(course.style, vegetation.undergrowth > 0), vegetation.tier).then(() => {
+        if (course.style === 'touge' && photoTextures && (vegetation.tier === 'legacy' || !loadedSpecies(COVER_SETS.touge).ids.length)) return loadRockPhotos();
+      }),
+      // Both the moving and parked cars use the small pre-baked meshes, independent of the player's rig.
+      course.style === 'autobahn' ? loadTrafficModels(CAR_ORDER) : null,
+      course.id === 'kirifuri-lakeside' && surfaceDetail >= 2 ? loadTrafficModels(KIRIFURI_CARS) : null,
+    ]);
     // (Edwards' parked aircraft: their models come in meanwhile, see `buildWorld`; quality low keeps the stand-ins)
-    if (course.style === 'airbase' && this.quality.surfaceDetail) void loadParkedJets();
-    return { courseId, track, terrain: buildTerrainParallel(courseId, track, course.landform) };
+    if (course.style === 'airbase' && surfaceDetail) void loadParkedJets();
+    return { track, terrain, assets };
   }
   /** how the last terrain was worked out (threads, ms, why not on workers): for probes */
   readonly terrainJob = terrainStats;
   /** how the parked aircraft's models were made (ms): for probes */
   readonly parkedJob = parkedStats;
-  /** the first course's, begun before the downloads so that both run at the same time */
-  private surveyed: { courseId: CourseId; track: Track; terrain: Promise<TerrainData> } | null = null;
 
   async load(courseId: CourseId, timeOfDay: TimeOfDay) {
     this.timeOfDay = timeOfDay;
-    this.surveyed = this.survey(courseId);
+    prepareWeather(this.quality.surfaceDetail ?? 0);
+    // The attract car goes first, including when the course itself has traffic.
+    this.stopModelWait = onModelWait((n) => this.emit({ type: 'busy', label: n > 0 ? '車両モデルを読み込み中' : null }));
+    const ahead = this.survey(courseId, ensureVehicleModels([ATTRACT_CAR]));
     await this.yieldFrame(0.05, '物理エンジンを初期化中');
     await initRapier();
     await this.yieldFrame(0.08, 'コースの素材を読み込み中');
-    // only what the title needs (the course's textures and props, the car of the attract run); the other vehicles
-    // follow in the background once the title is up, and whoever shows one asks for it first (`needs`)
-    onModelWait((n) => this.emit({ type: 'busy', label: n > 0 ? '車両モデルを読み込み中' : null }));
-    await Promise.all([ensureVehicleModels([ATTRACT_CAR]), loadSurfaceTextures(this.quality.surfaceDetail ?? 0), loadProps(), this.quality.surfaceDetail ? loadRoadsideModels() : null]);
     this.root.add(this.smoke.points, this.skids.mesh, this.rain.mesh, this.exhaust.group);
     this.exhaust.density = this.quality.treeDensity < 0.6 ? 0.6 : 1;
-    this.rain.setShare(this.quality.surfaceDetail ? 1 : 0.5);
+    this.rain.setShare(this.quality.surfaceDetail ? 1 : 0.5, (this.quality.surfaceDetail ?? 0) >= 2);
     this.remotes = new RemoteRacers(this.root, (id) => this.rideHeightOf(id), false, this.net);
     // the lights: all of them now, none later (the street lamps are one of them, whatever the course)
     registerLampField(this.renderer);
     registerRigLights(this.renderer);
     this.lights = new LightRig(this.quality);
+    this.camera.layers.enable(PICTURE_LAYER);
     // (the rain, spray, smoke and exhaust take their light from the street lamps too: before any of their shaders)
     lightParticlesBy(this.lights.lamps);
     // (a car's paint and glass show the lamps as a mirror does; the lowest quality keeps the plain environment map)
@@ -633,24 +658,25 @@ export class Game {
     this.chase = new ChaseCamera(this.camera, (x, z) => this.terrain.heightAt(x, z));
     // the title's car is made with the world, under the loading screen, and its shaders built in the world's compile:
     // made with the title, the title's first frame built them (0.5 s of standing picture, 11-18)
-    await this.buildWorld(courseId, () => this.startAttract(false));
+    await this.buildWorld(courseId, () => this.startAttract(false), ahead);
     this.setPhase('attract');
-    // the rest in the order of the car select (the trains' other lines last), never during a race
-    const idle = () => this.phase !== 'racing' && this.phase !== 'countdown';
-    void preloadVehicleModels(VEHICLE_ORDER, idle).then(() => loadTrainVariants(TRAIN_ORDER));
   }
 
-  /** Whether a vehicle's model is there (it is fetched when first asked for, and in the background after the title). */
-  vehicleReady(id: CarId) {
-    return vehicleModelReady(id);
+  /** Whether the vehicle in this paint can be built now (including a fallback after a failed load). */
+  vehicleReady(carId: CarId, color?: string) {
+    return vehicleModelReady({ carId, color });
   }
 
-  /** The vehicles a race will show. */
-  private raceVehicles(cfg: RaceConfig): CarId[] {
-    const ids = [cfg.carId, ...(cfg.online?.peers.map((p) => p.carId) ?? [])];
-    if (cfg.mode === 'rival' && cfg.rivalLevel) ids.push(this.course.rivals[cfg.rivalLevel].car);
-    if (cfg.ghost) ids.push(cfg.ghost.carId);
-    return ids;
+  /** Exactly what startRace and RemoteRacers will draw. Ghost data has no paint, so it uses the base model. */
+  private raceVehicles(cfg: RaceConfig): VehicleModel[] {
+    const models: VehicleModel[] = [{ carId: cfg.carId, color: cfg.online ? paintFor(cfg.carId, cfg.color) : cfg.color }];
+    for (const p of cfg.online?.peers ?? []) models.push({ carId: p.carId, color: paintFor(p.carId, p.color) });
+    if (cfg.mode === 'rival' && cfg.rivalLevel) {
+      const rival = this.course.rivals[cfg.rivalLevel];
+      models.push({ carId: rival.car, color: rival.color });
+    }
+    if (cfg.ghost && (cfg.mode === 'ghost' || this.showGhost)) models.push(cfg.ghost.carId);
+    return models;
   }
 
   /**
@@ -696,7 +722,7 @@ export class Game {
     // (the ghost as `startRace` makes it: see-through materials of its own)
     if (cfg.ghost && (cfg.mode === 'ghost' || this.showGhost) && this.ghost?.visual.spec.id !== cfg.ghost.carId) {
       const spec = CAR_SPECS[cfg.ghost.carId];
-      copies.push(new CarVisual(spec, { headlights: false, shadows: false, ghost: true, rideHeight: 0.16 + spec.size.height / 2 }));
+      copies.push(new CarVisual(spec, { headlights: false, shadows: false, ghost: true, rideHeight: (spec.clearance ?? 0.16) + spec.size.height / 2 }));
     }
     // (the guns come only with a tank of the player's own: `setUpGuns`; made here once for the session)
     const fx = CAR_SPECS[cfg.carId].tank ? this.newGunFx() : null;
@@ -763,10 +789,10 @@ export class Game {
    * True when these vehicles' models are there. Else they are fetched and `again` is called when they are, unless
    * something else was asked to be shown meanwhile (`clearRace` or another `needs`).
    */
-  private needs(ids: CarId[], again: () => void): boolean {
+  private needs(models: VehicleModel[], again: () => void): boolean {
     const ask = ++this.asked;
-    if (ids.every(vehicleModelReady)) return true;
-    void ensureVehicleModels(ids).then(() => {
+    if (models.every(vehicleModelReady)) return true;
+    void ensureVehicleModels(models, { stale: () => ask !== this.asked }).then(() => {
       if (ask === this.asked) again();
     });
     return false;
@@ -782,42 +808,45 @@ export class Game {
     this.setPhase('loading');
     // (taken out before the course that is left goes in: making room for that one must not free this one)
     const kept = this.kept.get(courseId);
-    this.kept.delete(courseId);
-    this.leaveWorld();
     if (kept) {
-      await this.yieldFrame(0.5, `${kept.course.name} に戻っています`);
-      this.enterWorld(kept);
+      this.kept.delete(courseId);
+      this.restoring.add(kept);
+      try {
+        this.leaveWorld();
+        // A memory warning can empty the remaining cache in this frame.
+        await this.yieldFrame(0.5, `${kept.course.name} に戻っています`);
+        this.enterWorld(kept);
+      } finally {
+        this.restoring.delete(kept);
+      }
       await this.yieldFrame(0.92, 'シェーダーを準備中');
       await this.precompile(true);
       await this.yieldFrame(1, '準備完了');
     } else {
+      this.leaveWorld();
       await this.buildWorld(courseId);
     }
   }
 
   /** `ready`: whatever else goes into the scene with the world (before its compile) */
-  private async buildWorld(courseId: CourseId, ready?: () => void) {
+  private async buildWorld(courseId: CourseId, ready?: () => void, ahead = this.survey(courseId)) {
     const course = COURSES[courseId];
     this.course = course;
-    const ahead = this.surveyed?.courseId === courseId ? this.surveyed : this.survey(courseId);
-    this.surveyed = null;
     await this.yieldFrame(0.12, `${course.name} を測量中`);
     this.track = ahead.track;
     this.corners = findCorners(this.track);
     this.line = new RacingLine(this.track);
     await this.yieldFrame(0.25, '山の地形を生成中');
-    // (the models that need no terrain come in while the other cores work out the heights)
+    // The track, racing line and road colliders can all be built while the scenery is still arriving.
+    this.physics = new PhysicsWorld(this.track);
     const [terrain] = await Promise.all([
       ahead.terrain,
-      loadVegetation(vegetationFiles(course.style ?? 'touge', this.quality.vegetation.undergrowth > 0), this.quality.vegetation.tier),
-      // the autobahn's oncoming traffic is the game's own cars (light copies of their models)
-      course.style === 'autobahn' ? ensureVehicleModels(CAR_ORDER).then(() => loadTrafficModels(CAR_ORDER)) : null,
+      ahead.assets,
       // the aircraft parked on Edwards' apron are the fighters' own models (baked copies; quality low: the stand-ins)
       course.style === 'airbase' && this.quality.surfaceDetail ? parkedJetsWithin(PARKED_WAIT) : null,
     ]);
     this.terrain = terrain;
     await this.yieldFrame(0.5, '道路と森を配置中');
-    this.physics = new PhysicsWorld(this.track);
     // (every level of every species stays in the scene until its shader is compiled)
     vegetationHold(true);
     vendingSpot.on = false;
@@ -829,6 +858,12 @@ export class Game {
     });
     for (const o of empty) o.removeFromParent();
     // road, roadside and land in their places in the drawing order (`render/drawOrder.ts`)
+    // Bake while every fixed prop is still present. A camera update can
+    // shrink an instance buffer to the visible subset.
+    if (this.lights.atlas.lampShadows && this.scenery.lamps.length) {
+      this.scenery.group.updateMatrixWorld(true);
+      this.scenery.lampDepth = buildLampDepth(this.scenery.lamps, this.scenery.group);
+    }
     const placed = orderScenery(this.scenery.group);
     if (!placed.road || !placed.land) console.warn(`drawing order: ${courseId} has ${placed.road} road and ${placed.land} land meshes in their places (their names, drawOrder.ts)`);
     // the shade beyond the shadow map, for the moon of this course and for the morning sun
@@ -838,7 +873,7 @@ export class Game {
       this.scenery.shadeScene = null;
     }
     await this.yieldFrame(0.75, '夜景を灯しています');
-    this.env = buildEnvironment(this.terrain, this.lights);
+    this.env = buildEnvironment(this.terrain, this.lights, this.quality.surfaceDetail ?? 0, shading ?? null, this.scenery.lamps.filter((l) => l.lakefront));
     this.dryMaterials = {};
     this.vending = vendingSpot.on ? vendingSpot.position.clone() : null;
     this.showWorld();
@@ -856,8 +891,8 @@ export class Game {
     this.root.add(this.scenery.group, this.env.group);
     // the dipped beams' cut-off rises towards the kerb of the course's country (one uniform: no shader changes)
     BEAM.kerb = this.course.keeps === 'right' ? -1 : 1;
-    this.rain.setCovers(this.scenery.covers);
-    this.lights.lamps.show(this.scenery.lamps);
+    this.rain.setCovers(this.scenery.covers, this.scenery.lamps);
+    this.lights.lamps.show(this.scenery.lamps, this.scenery.lampDepth);
     if (this.vending) this.lights.vending.position.copy(this.vending);
     this.lights.vending.intensity = this.vending ? 9 : 0;
     this.applyTimeOfDay(this.timeOfDay);
@@ -890,7 +925,7 @@ export class Game {
     // (the lamps' light and the haze stop pointing into the course that is gone)
     this.lights.lamps.intensity = 0;
     volume.lamps = [];
-    w.mb = gpuBytes(w.scenery.group, w.env.group) / 1e6;
+    if (this.keepBudget > 0) w.mb = gpuBytes(w.scenery.group, w.env.group) / 1e6;
     this.kept.set(w.course.id, w);
     this.trimKept();
   }
@@ -903,7 +938,7 @@ export class Game {
   /** Frees kept courses, the one left longest ago first, until they fit `keepCourses` and `keepBudget`. */
   private trimKept() {
     const total = () => [...this.kept.values()].reduce((s, w) => s + w.mb, 0);
-    while (this.kept.size && (this.kept.size > this.keepCourses || total() > this.keepBudget)) {
+    while (this.kept.size && (this.keepBudget <= 0 || this.kept.size > this.keepCourses || total() > this.keepBudget)) {
       const [oldest] = this.kept.keys();
       this.disposeWorld(this.kept.get(oldest)!);
       this.kept.delete(oldest);
@@ -914,9 +949,15 @@ export class Game {
   releaseKept() {
     this.keepBudget = 0;
     this.trimKept();
+    releaseUnusedVehicleModels();
   }
 
   private disposeWorld(w: World) {
+    // The garage's occlusion test holds both the course group and some of its geometry.
+    if (this.garageOccludersScenery === w.scenery.group) {
+      this.garageOccludersScenery = null;
+      this.garageOccluders = null;
+    }
     // what the courses that stay built (the kept ones, the one shown) draw with is not freed: texture sets, prop
     // models and their materials are shared between courses, and a kept course would be left with bindings to
     // textures the GPU no longer has
@@ -932,6 +973,7 @@ export class Game {
       }
     };
     const alive = [...this.kept.values()].filter((k) => k !== w);
+    alive.push(...this.restoring);
     if (this.scenery && this.scenery !== w.scenery && this.scenery.group.parent) alive.push({ scenery: this.scenery, env: this.env } as World);
     for (const k of alive) for (const g of [k.scenery.group, k.env.group]) g.traverse((o) => parts(o, (x) => void others.add(x)));
     const free = new Set<THREE.BufferGeometry | THREE.Material | THREE.Texture>();
@@ -955,6 +997,7 @@ export class Game {
   applyTimeOfDay(tod: TimeOfDay) {
     // unknown values (e.g. corrupted saved settings) would poison the sky and fog with NaN: black screen
     if (!PRESETS[tod]) tod = 'night';
+    if (tod !== this.timeOfDay) motionCut();
     this.timeOfDay = tod;
     this.env.apply(tod, this.scene, this.renderer);
     const envMap = this.env.buildEnvMap(this.renderer);
@@ -969,6 +1012,7 @@ export class Game {
     this.lights.lamps.intensity = this.env.preset.lampsOn < 0.2 ? 0 : LAMP_CANDELA * this.env.preset.lampsOn;
     volume.lamps = this.scenery.lamps;
     volume.lampIntensity = LAMP_CANDELA * this.env.preset.lampsOn;
+    illuminateMist(this.lights.key, this.scenery.shades?.sun ?? null);
     this.lights.farShade.show(this.scenery.shades?.[tod === 'dawn' ? 'sun' : 'moon'] ?? null);
     // Under closed cloud nothing throws a sharp shadow: the sun's / moon's shadow map is not read (first) and not
     // drawn (then); back under a clear sky it is drawn before it is read again.
@@ -979,6 +1023,8 @@ export class Game {
     keyMap.autoUpdate = clear > 0;
     volume.density = this.env.preset.haze;
     const lamps = this.env.preset.lampsOn;
+    town.lamps = this.env.preset.night;
+    town.share = this.env.preset.rain ? 0.5 : 0.45;
     // by day the vehicles' lamps are running lights (`setHeadlights` below 0.75): a reflector's return in them is
     // a few per cent of its daylit face, not the night's
     RETRO.level = retroLevel(lamps);
@@ -1052,12 +1098,17 @@ export class Game {
       ai = new AIDriver(this.track, this.line, AI_PROFILES[opts.ai], opts.ai.length * 31);
       ai.calibrate(sim);
     }
+    const proj = { index: -1, s, lateral, height: 0 };
+    if (visual.rig.bike && this.course.style === 'touge') {
+      const road = this.scenery.group.getObjectByName('road');
+      if (road instanceof THREE.Mesh) visual.rig.bike.bindRoad(road.geometry, proj);
+    }
     return {
       sim,
       visual,
       ai,
       input: emptyInput(),
-      proj: { index: -1, s, lateral, height: 0 },
+      proj,
       lastSafe: { s, t: 0 },
       flippedTime: 0,
       finished: false,
@@ -1108,6 +1159,9 @@ export class Game {
       this.root.remove(this.garageCar.root);
       this.retire(this.garageCar);
       this.garageCar = null;
+      this.garageHull = null;
+      this.garageFitFor.car = null;
+      this.garageFitFor.frame = null; // a lobby with no single car still needs a fresh framing
     }
     this.lobby?.dispose();
     this.lobby = null;
@@ -1126,6 +1180,9 @@ export class Game {
   }
 
   private setPhase(p: GamePhase) {
+    // The race camera continues across the lights going out and the finish line.
+    const continuing = (this.phase === 'countdown' && p === 'racing') || (this.phase === 'racing' && p === 'finished');
+    if (p !== this.phase && !continuing) motionCut();
     this.phase = p;
     this.emit({ type: 'phase', phase: p });
   }
@@ -1136,8 +1193,7 @@ export class Game {
     this.clearRace();
     this.attractCar = this.createRacer(ATTRACT_CAR, this.track.startS - 10, 0, { ai: 'legend', headlights: true });
     // open on the slow orbit at the summit, then cycle through the other shots
-    this.cinematic.shot = 0;
-    this.cinematic.t = 0;
+    this.cinematic.reset();
     if (announce) this.setPhase('attract');
   }
 
@@ -1178,35 +1234,26 @@ export class Game {
       this.garageNext = null;
       return;
     }
-    // (the one being built settles first: then this is called again)
-    if (this.garageBuild) return;
     const wait = next.at - performance.now();
     if (wait > 0) {
       this.garageTimer = setTimeout(() => this.garageTurn(), wait);
       return;
     }
-    // (a model still on its way: what stands there stays until it has come. A train in another line's paint is drawn
-    // from that line's own model, fetched after all the vehicles or when the line is picked: it is waited for too,
-    // as `setGarageColor` does for a train standing there. Else a line picked while the train was being built, or
-    // asked for with the train, stood in the base model for good, 11-19. `fetched`: what was fetched for this request,
-    // so that a file which failed to come is not waited for again)
-    const train = CAR_SPECS[next.carId].train;
-    const line = train ? trainLivery(train, next.color) : undefined;
-    const need = trainModelKey(next.carId, line);
-    if (next.fetched !== need && !(vehicleModelReady(next.carId) && (!line || trainModelReady(next.carId, line)))) {
-      if (next.fetching !== need) {
-        next.fetching = need;
-        void ensureVehicleModels([next.carId])
-          .then(() => (line?.variant ? loadTrainModel(need) : undefined))
-          .then(() => {
-            if (this.garageNext !== next) return;
-            next.fetched = need;
-            next.deadline = performance.now() + GARAGE_COMPILE_WAIT;
-            this.garageTurn();
-          });
-      }
+    // A change to another model (including a line or two-seater) gets a new request in setGarageColor.
+    if (!vehicleModelReady(next)) {
+      if (next.fetching) return;
+      next.fetching = true;
+      const stale = () => next.ask !== this.asked;
+      void ensureVehicleModels([next], { stale }).then(() => {
+        if (stale()) return;
+        next.fetching = false;
+        next.deadline = performance.now() + GARAGE_COMPILE_WAIT;
+        this.garageTurn();
+      });
       return;
     }
+    // The download can overlap a retiring compile. Only one visual is built at a time.
+    if (this.garageBuild) return;
     this.garageNext = null;
     this.buildGarage(next);
   }
@@ -1215,9 +1262,21 @@ export class Game {
     const spec = CAR_SPECS[carId];
     const visual = new CarVisual(spec, { headlights: true, shadows: this.quality.shadows, rideHeight: 0, bodyColor: color });
     visual.setHeadlights(this.env.preset.lampsOn > 0.5 ? 1 : 0.5, true);
-    // park at the summit, just before the start line, angled for the camera
-    const s = this.track.startS - 14;
-    const p = this.track.pointAt(s, 0.6);
+    // The summit shelter and name board would stand in front of a train. Keep the lead car
+    // beyond the lamps on the two cuttings, before the speed sign on Tenrou's open side.
+    let s = this.track.startS - 14, lateral = 0.6;
+    if (spec.train && this.course.style === 'touge') {
+      const ridge = this.course.id === 'tenrou-skyline';
+      s = this.track.startS + (ridge ? 36 : 70);
+      if (!ridge) lateral = -0.8;
+      // Prime the existing bogie path on the grade before the model reaches the scene.
+      // The longest three-car set has its last bogie less than 72 m back.
+      for (let at = s - 72; at < s; at += 4) {
+        this.track.pointAt(at, lateral, visual.root.position);
+        visual.refresh();
+      }
+    }
+    const p = this.track.pointAt(s, lateral);
     visual.root.position.copy(p);
     // the view per kind of vehicle (a train stands straight along the road, its cars trailing behind the root, and is
     // framed on its leading car)
@@ -1273,8 +1332,14 @@ export class Game {
   private placeGarage(visual: CarVisual, color: string | undefined, s: number, p: THREE.Vector3) {
     const spec = visual.spec, carId = spec.id as CarId;
     const view = traitsOf(spec).garage;
+    // Carry the dragged angles and relative zoom across the two parking spots.
+    // A long glide between them would pass through the summit structures.
+    if (this.garageOrbit && this.garageCar && s !== this.garageSpot) {
+      this.garageOrbit.dist *= view.scale / this.garageScale;
+      this.garageOrbit.moved = true;
+    }
     this.clearRace();
-    this.garageWant = color;
+    motionCut(); // the new model first appears here, after its compile
     this.garageCar = visual;
     this.root.add(visual.root);
     visual.refresh();
@@ -1296,8 +1361,6 @@ export class Game {
     // bank there used to carry it 15 m up, looking down on the roof; and at the distance the framing asks for)
     this.garageSpot = s;
     this.garageViewYaw = this.garageSide(this.garageFocus, s, 0, view.scale, { reach: this.garageFraming.free ? this.garageFraming.zoom : 1 });
-    this.garageHull = null;
-    this.garageFitFor.car = null;
     if (this.phase !== 'garage') {
       this.garageAngle = 0.6;
       this.garageOrbit = null;
@@ -1310,7 +1373,7 @@ export class Game {
    * World yaw from which the garage camera looks at `p` (on the road at `s`): from the uphill side, so that the
    * background is the valley and not the cutting. `turn` (rad) brings it round towards the front of what stands
    * there; `k` is the view's scale (the camera's distance). `reach`: the factor on the distance the framing asks for
-   * (the car select on a phone steps back up to 2.6 times: from the uphill side of a pass that is up the bank, where
+   * (the vehicle screens step back up to 2.6 times: from the uphill side of a pass that is up the bank, where
    * the camera was stepped in again and the vehicle stood too big for its strip, 11-20); `keep`: a direction kept for
    * as long as it allows that.
    */
@@ -1457,7 +1520,7 @@ export class Game {
     const t = CAR_SPECS[cfg.carId].train;
     // the cab view sits just behind the nose of the leading car, and never behind its face at the eye's height (the
     // model's: `trainFaceZ`; the leading bogie, where the sim is, stands half the bogie spacing ahead of the car's origin)
-    const face = t ? trainFaceZ(cfg.carId, TRAIN_CAMERA.front.up) : null;
+    const face = t ? trainFaceZ(cfg.carId, TRAIN_CAMERA.front.up, vehicleModelKey(cfg.carId, this.player.visual.color)) : null;
     const cab = t ? Math.max(trainNose(t) - 0.35, face === null ? -Infinity : face - trainCars(t)[0].bogies / 2 + 0.1) : 0;
     this.chase.profile = t ? { ...TRAIN_CAMERA, front: { ...TRAIN_CAMERA.front, ahead: cab } } : CAR_SPECS[cfg.carId].bike ? BIKE_CAMERA : CAR_SPECS[cfg.carId].jet ? JET_CAMERA : CAR_SPECS[cfg.carId].tank ? TANK_CAMERA : CAR_CAMERA;
     if (train !== this.cameraForTrain) this.chase.mode = train ? 'bumper' : 'chase';
@@ -1499,7 +1562,7 @@ export class Game {
     this.setUpGuns(cfg);
     if (cfg.ghost && (cfg.mode === 'ghost' || this.showGhost)) {
       const spec = CAR_SPECS[cfg.ghost.carId];
-      const visual = new CarVisual(spec, { headlights: false, shadows: false, ghost: true, rideHeight: 0.16 + spec.size.height / 2 });
+      const visual = new CarVisual(spec, { headlights: false, shadows: false, ghost: true, rideHeight: (spec.clearance ?? 0.16) + spec.size.height / 2 });
       this.root.add(visual.root);
       this.ghost = { player: new GhostPlayer(cfg.ghost.data), visual, label: cfg.ghost.label, splits: cfg.ghost.splits };
     }
@@ -1754,10 +1817,14 @@ export class Game {
     this.updateVisuals(dt);
     this.env.update(this.time, this.camera.position, this.camera.getWorldDirection(_f));
     lampsAround(this.camera.position);
-    this.rain.update(this.time, this.camera.position, this.player?.sim.velocity ?? _zero);
+    this.rain.update(this.time, this.camera.position, _f);
     this.scenery.update(this.time, this.camera.position, this.camera);
     this.updateShade(Math.min(dtRaw, 0.1));
+    this.updateMotion(dt);
     this.updateBeams(dt);
+    if (this.quality.surfaceDetail) {
+      barriersAround(this.scenery.barriers, this.beamCars[0]?.root.position ?? this.camera.position);
+    }
     this.updateFilm();
     updateParticleLight(this.beamCars);
   }
@@ -1767,8 +1834,8 @@ export class Game {
   private drawnVehicles: CarVisual[] = [];
   /**
    * The vehicles whose shade the ground shows (`render/vehicleShade.ts`): the racers, the title's car, the replay's,
-   * the online members', the autobahn's traffic. Not a ghost (it is not solid), and nothing in the garage or the
-   * waiting room (their look is their own). Before `updateBeams`: a spot learns there which boxes are its own
+   * the online members', the autobahn's traffic. Not a ghost (it is not solid), plus garage and waiting room
+   * contact on Low where the shadow maps are off. Before `updateBeams`: a spot learns there which boxes are its own
    * vehicle's. After the scenery's update (the traffic's places).
    */
   private updateShade(dt: number) {
@@ -1782,8 +1849,40 @@ export class Game {
     const list = this.shadeList;
     list.length = 0;
     list.push(...drawn);
+    if (this.phase === 'garage' && !this.quality.surfaceDetail) {
+      if (this.garageCar) list.push(this.garageCar);
+      this.lobby?.addStanding(list);
+    }
     if (this.phase !== 'garage' && this.scenery?.shadeBodies) list.push(...this.scenery.shadeBodies);
-    shadeBodies(this.camera.position, list, dt);
+    shadeBodies(this.camera.position, list, dt, this.scenery?.roadMirrors);
+  }
+
+  /** the camera this frame is the title's or the replay's (`cinematicCamera`), not a probe's: the motion blur's */
+  private cinematicView = false;
+  private motionList: MotionBody[] = [];
+  private motionNear: { body: MotionBody; d: number }[] = [];
+  /**
+   * The title's and the replay's motion blur (`render/motionBlur.ts`): whether it is drawn (the camera is
+   * `cinematicCamera`'s: never in a race, the garage, the waiting room, a fighter's departure or a probe's view)
+   * and the vehicles that move of their own near the camera: the one the camera is with first (it stays sharp), the
+   * others, then the autobahn's traffic by its distance. After `updateShade` (the traffic's places).
+   */
+  private updateMotion(dt: number) {
+    const list = this.motionList;
+    list.length = 0;
+    if (this.cinematicView) {
+      const first = this.attractCar?.visual ?? this.replay?.cars[0]?.visual;
+      if (first) list.push(first);
+      for (const v of this.drawnVehicles) if (v !== first) list.push(v);
+      const near = this.motionNear;
+      near.length = 0;
+      if (this.course.style === 'autobahn') {
+        for (const b of this.scenery?.shadeBodies ?? []) near.push({ body: { root: b.root, motion: b.shade }, d: b.root.position.distanceToSquared(this.camera.position) });
+      }
+      near.sort((a, b) => a.d - b.d);
+      for (const n of near) list.push(n.body);
+    }
+    motionScene(this.cinematicView, list, dt);
   }
 
   private beamPool = Array.from({ length: VOLUME_SPOTS }, volumeSpot);
@@ -1937,6 +2036,7 @@ export class Game {
     if (phase === 'attract' && this.attractCar && this.attractCar.proj.s > this.track.finishS + 40) {
       this.attractCar.sim.reset(this.track.pointAt(this.track.startS - 10), this.track.headingAt(this.track.startS - 10), 0);
       this.attractCar.proj.index = -1;
+      motionCut();
     }
   }
 
@@ -2138,7 +2238,8 @@ export class Game {
       this.netVel.copy(r.sim.velocity);
     }
     r.lastSafe = { s, t: this.time };
-    for (let i = 0; i < 4; i++) this.skids.break(i);
+    const first = r === this.player ? 0 : 4;
+    for (let i = first; i < first + 4; i++) this.skids.break(i);
   }
 
   private updateCountdown(dt: number) {
@@ -2158,6 +2259,10 @@ export class Game {
   }
 
   /** Per physics step: projection, recording, sector splits and finish detection. */
+  private recordFrame(recorder: GhostRecorder, sim: VehicleSim, t: number) {
+    recorder.sample(t, sim.position, sim.quaternion, sim.wheels[0].steer, sim.stopLights, sim.gear === -1, sim.ride?.current);
+  }
+
   private raceStep() {
     const pl = this.player;
     if (!pl) return;
@@ -2173,8 +2278,8 @@ export class Game {
       }
     }
     if (pl.finished) return;
-    this.recorder.sample(raceTime, pl.sim.position, pl.sim.quaternion, pl.sim.wheels[0].steer);
-    if (this.rival && !this.rival.finished) this.rivalRecorder.sample(raceTime, this.rival.sim.position, this.rival.sim.quaternion, this.rival.sim.wheels[0].steer);
+    this.recordFrame(this.recorder, pl.sim, raceTime);
+    if (this.rival && !this.rival.finished) this.recordFrame(this.rivalRecorder, this.rival.sim, raceTime);
     const s = pl.proj.s;
     const next = this.hud.splits.length;
     if (next < this.track.sectorSplits.length && s >= this.track.sectorSplits[next]) {
@@ -2444,6 +2549,7 @@ export class Game {
 
   // ------------------------------------------------------------- visuals
   private updateVisuals(dt: number) {
+    if (!this.paused) this.smoke.update(dt);
     const alpha = clamp(this.accumulator / PHYSICS_DT, 0, 1);
     for (const r of this.racers()) {
       r.visual.syncFromSim(r.sim, this.paused ? 1 : alpha, dt);
@@ -2474,17 +2580,15 @@ export class Game {
       this.remotes.update(this.wall - (PHYSICS_DT / this.timeScale) * 1000, dt);
       if (!this.paused) this.remotes.forEachExhaust((visual, fx, state) => this.emitExhaustFromPose(visual, state, fx.speed, dt, fx.th, fx.rp));
     }
-    if (!this.paused) {
-      this.smoke.update(dt);
-      this.exhaust.update(dt);
-    }
+    if (!this.paused) this.exhaust.update(dt);
     const sighted = this.gunVisual(this.paused ? 1 : alpha);
     if (!sighted) this.chase.leaveSight();
 
     // ---- camera
     // (the race camera stands for the driver: retroreflectors show what they return to the driver's eye)
     this.lights.driverView = null;
-    if (this.phase === 'attract' && this.attractCar) this.cinematicCamera(dt, this.attractCar.visual.root, this.attractCar.proj.s);
+    this.cinematicView = !this.spy && ((this.phase === 'attract' && !!this.attractCar) || (this.phase === 'replay' && !!this.replay));
+    if (this.phase === 'attract' && this.attractCar) this.cinematicCamera(dt, this.attractCar.visual, this.attractCar.proj.s);
     else if (this.phase === 'replay' && this.replay) this.updateReplay(dt);
     else if (this.phase === 'garage' && (this.garageCar || this.lobby)) this.garageCamera(dt);
     else if (this.player?.departure && this.player.departure.stage !== 'roll') this.departureCamera(dt, this.player);
@@ -2599,10 +2703,9 @@ export class Game {
   /** Puffs and backfires from a car's tailpipe (with a pop when the camera is close). */
   private puff(visual: CarVisual, state: ExhaustState, velocity: THREE.Vector3, throttle: number, rpm: number, dt: number) {
     if (!hasExhaust(visual.spec)) return;
-    const rig = visual.rig, root = visual.root;
-    // tailpipe in world space from the car's pose (the model only sits lower by the ride height)
-    _tip.copy(rig.anchors.exhaust).add(rig.root.position).applyQuaternion(root.quaternion).add(root.position);
-    _back.set(0, 0, -1).applyQuaternion(root.quaternion);
+    visual.shell.updateWorldMatrix(true, false);
+    _tip.copy(visual.rig.anchors.exhaust).applyMatrix4(visual.shell.matrixWorld);
+    _back.set(0, 0, -1).transformDirection(visual.shell.matrixWorld);
     const bang = this.exhaust.emit(state, _tip, _back, velocity, throttle, rpm, visual.spec.engine.turbo, dt);
     if (bang && this.audio) {
       const d = _tip.distanceTo(this.camera.position);
@@ -2618,7 +2721,8 @@ export class Game {
     sim.wheels.forEach((w, i) => {
       const id = (isPlayer ? 0 : 4) + i;
       if (wet > 0 && w.grounded && !w.front && sim.speed > 9) {
-        for (let k = Math.floor(wet * (sim.speed / 45) * SPRAY.rate * dt + Math.random()); k > 0; k--) this.smoke.emit(w.contactPoint, sim.velocity, SPRAY.intensity);
+        const rate = Math.min(SPRAY.maxRate, wet * (sim.speed / 45) * SPRAY.rate);
+        this.smoke.trail(id, w, sim.velocity, rate, SPRAY.intensity, true, dt);
       }
       if (!w.grounded || w.skid < 0.25) {
         this.skids.break(id);
@@ -2627,15 +2731,17 @@ export class Game {
       _f.copy(sim.forward);
       this.skids.add(id, w.contactPoint, w.contactNormal, _f, w.skid);
       const rate = w.skid * 38 * this.smoke.density;
-      if (Math.random() < rate * dt) this.smoke.emit(w.contactPoint, sim.velocity, w.skid);
+      // On soaked pavement a sliding tyre throws a low sheet of water into the wake.
+      this.smoke.trail(id + 8, w, sim.velocity, rate, w.skid * (1 - 0.73 * wet), wet > 0.5, dt);
     });
   }
 
   /** Cinematic replay of a finished race from the recorded ghost data. */
   startReplay(result: RaceResult) {
-    this.clearRace();
     const entries: [CarId, GhostData, string | undefined][] = [[result.carId, result.ghost, result.color]];
     if (result.rivalGhost && result.rivalCarId) entries.push([result.rivalCarId, result.rivalGhost, result.rivalColor]);
+    if (!this.needs(entries.map(([carId, , paint]) => ({ carId, color: offeredPaint(carId, paint) })), () => this.startReplay(result))) return;
+    this.clearRace();
     const cars = entries.map(([carId, data, raced]) => {
       // (in the paints they raced in: a colour the vehicle offers, else its default)
       const color = offeredPaint(carId, raced);
@@ -2643,7 +2749,7 @@ export class Game {
       const visual = new CarVisual(spec, {
         headlights: true,
         shadows: this.quality.shadows,
-        rideHeight: 0.16 + spec.size.height / 2,
+        rideHeight: (spec.clearance ?? 0.16) + spec.size.height / 2,
         bodyColor: color,
       });
       visual.setHeadlights(this.env.preset.lampsOn > 0.5 ? 1 : 0.6);
@@ -2651,8 +2757,7 @@ export class Game {
       return { player: new GhostPlayer(data), visual, wheelRot: 0, last: new THREE.Vector3(), exhaust: { ...newExhaustState(), speed: 0 } };
     });
     this.replay = { cars, t: 0, duration: cars[0].player.duration, proj: { index: -1, s: 0, lateral: 0, height: 0 } };
-    this.cinematic.shot = 0;
-    this.cinematic.t = 6.5;
+    this.cinematic.reset();
     this.setPhase('replay');
   }
 
@@ -2662,18 +2767,27 @@ export class Game {
     if (rp.t > rp.duration + 1.5) {
       rp.t = 0;
       rp.proj.index = -1;
+      for (const c of rp.cars) c.last.set(0, 0, 0);
+      this.cinematic.reset();
     }
     rp.cars.forEach((c, i) => {
-      const pose = c.player.pose(rp.t, _v, _q);
+      const pose = c.player.pose(rp.t, _v, _q, _replayRide);
       const moved = c.last.lengthSq() > 0 ? _v.distanceTo(c.last) : 0;
-      c.wheelRot += moved / 0.3;
+      if (moved < 5) c.wheelRot += (pose.reversing ? -moved : moved) / c.visual.spec.wheelRadius;
       c.last.copy(_v);
-      c.visual.syncFromPose({ position: _v, quaternion: _q, steer: pose.steer, wheelRotations: [c.wheelRot, c.wheelRot, c.wheelRot, c.wheelRot] }, dt);
+      c.visual.syncFromPose({
+        position: _v, quaternion: _q, steer: pose.steer, braking: pose.braking, reversing: pose.reversing,
+        ride: pose.ride, wheelRotations: pose.ride ? undefined : [c.wheelRot, c.wheelRot, c.wheelRot, c.wheelRot],
+      }, dt);
       // (a jump back to the start when the replay loops is no speed)
       if (dt > 0 && moved < 5) this.emitExhaustFromPose(c.visual, c.exhaust, moved / dt, dt);
-      if (i === 0) rp.proj = this.track.project(_v.x, _v.y, _v.z, rp.proj.index, rp.proj);
+      if (i === 0) {
+        // emitExhaustFromPose uses _v for a velocity. The camera needs the car's actual world position.
+        const p = c.visual.root.position;
+        rp.proj = this.track.project(p.x, p.y, p.z, rp.proj.index, rp.proj);
+      }
     });
-    this.cinematicCamera(dt, rp.cars[0].visual.root, rp.proj.s);
+    this.cinematicCamera(dt, rp.cars[0].visual, rp.proj.s);
   }
 
   /**
@@ -2716,11 +2830,6 @@ export class Game {
   }
 
   /**
-   * The camera of the title and of the replay: four shots in turn. Every one of them stands over the road or where
-   * the ground lets it see the road: a camera placed by an offset from the car alone ended up inside a slope, behind
-   * a mound or with a post of the roadside across the picture.
-   */
-  /**
    * Probe: stand at `s` metres along the road, `side` metres to the left of its middle and `up` above it, and look
    * at the place given the same way (`null`: the game's own camera again).
    */
@@ -2734,156 +2843,11 @@ export class Game {
     this.spy = { from: place(from), at: place(at) };
   }
 
-  private cinematicCamera(dt: number, root: THREE.Object3D, trackS: number) {
-    const c = this.cinematic;
-    c.t += dt;
-    // (a menu holds a shot of its own: the turn of the four goes on underneath and is there again afterwards)
-    const shot = this.phase === 'attract' && this.menuShot === 'sky' ? 4 : c.shot;
-    const car = root.position;
-    const track = this.track;
-    const shots = 4;
-    if (c.t > 7) {
-      c.t = 0;
-      c.shot = (c.shot + 1) % shots;
-      // the standing camera of the pan: ahead of the car
-      if (c.shot === 1) this.tracksideAnchor(trackS + 70, c.anchor);
-      // (the swing: from ahead of the car this time, from behind it the next)
-      if (c.shot === 0) c.fore = -c.fore;
-    }
-    // how far from the centre line a camera may stand and still be on the road, inside the rails
-    const inside = (s: number) => Math.max(1.2, track.widthAt(s) / 2 - 0.7);
-    const cam = this.camera;
-    // The shots that travel with the car are carried along by its own movement first, and eased only in what is
-    // left: eased towards a place ahead of a fast car, the camera fell back by speed / rate (five metres at
-    // 140 km/h) and the low front shot looked down on the bonnet from above it.
-    if (shot !== 1 && shot !== 3 && c.last.distanceToSquared(car) < 25) cam.position.add(_v.subVectors(car, c.last));
-    c.last.copy(car);
-    let fov = 45;
-    switch (shot) {
-      case 0: {
-        // a slow swing along the road, from ahead of the car (or behind it) to beside it, on the side of the car
-        // where the road has room, and never nearer than five metres: a full orbit as wide as the road stood right
-        // over a car that drove along its edge (a picture of a roof, six seconds into the title), and on a narrow
-        // road there is no room beside a car at all
-        track.pointAt(trackS, 0, _v);
-        track.pointAt(trackS, 1, _w);
-        const lateral = (car.x - _v.x) * (_w.x - _v.x) + (car.z - _v.z) * (_w.z - _v.z);
-        if (lateral * c.side > 0.3) c.side = -c.side;
-        const a = this.time * 0.25;
-        const room = inside(trackS);
-        const gap = Math.abs(clamp(lateral + c.side * Math.abs(Math.sin(a)) * 6, -room, room) - lateral);
-        const s = trackS + c.fore * Math.max(Math.abs(Math.cos(a)) * 9, Math.sqrt(Math.max(0, 27 - gap * gap)));
-        track.pointAt(s, clamp(lateral + c.side * gap, -inside(s), inside(s)), c.pos);
-        // (beside the car it is only half a road away: higher there, so that the whole car is in the picture)
-        c.pos.y = Math.max(c.pos.y, car.y) + 1.7 + 2.6 * Math.abs(Math.sin(a));
-        cam.position.lerp(c.pos, 1 - Math.exp(-dt * 6));
-        cam.lookAt(car.x, car.y + 0.6, car.z);
-        fov = 52;
-        break;
-      }
-      case 1: {
-        // trackside pan
-        if (c.anchor.lengthSq() === 0) this.tracksideAnchor(trackS + 70, c.anchor);
-        cam.position.copy(c.anchor);
-        cam.lookAt(car.x, car.y + 0.6, car.z);
-        fov = clamp(40 - c.anchor.distanceTo(car) * 0.1, 18, 40);
-        // the car went behind the hill, or far down the road (small, and behind the trees): on to the next shot
-        if (c.t > 1.5 && (trackS > c.anchorS + 80 || !this.groundClear(c.anchor.x, c.anchor.y, c.anchor.z, car.x, car.y + 0.8, car.z))) c.t = 7;
-        break;
-      }
-      case 2: {
-        // low front three-quarter tracking shot: ahead of the car and beside its lamps' cones (inside them their
-        // glow in the haze whitens the picture), on the side where the road has room
-        track.pointAt(trackS, 0, _v);
-        track.pointAt(trackS, 1, _w);
-        const lateral = (car.x - _v.x) * (_w.x - _v.x) + (car.z - _v.z) * (_w.z - _v.z);
-        if (lateral * c.side > 0.3) c.side = -c.side;
-        const s = trackS + 5.5;
-        const off = clamp(lateral + c.side * 3.2, -inside(s), inside(s));
-        track.pointAt(s, off, c.pos);
-        // (where the road leaves less room beside the cones: over them)
-        c.pos.y = Math.max(c.pos.y + 0.45, car.y) + 0.6 + Math.max(0, 2.4 - Math.abs(off - lateral)) * 1.1;
-        cam.position.lerp(c.pos, 1 - Math.exp(-dt * 8));
-        cam.lookAt(car.x, car.y + 0.5, car.z);
-        fov = 50;
-        break;
-      }
-      case 4: {
-        // the conditions screen: behind the car and beside it, at a driver's height, looking down the road. What a
-        // time of day and its weather look like is the sky, the lamps and the road ahead, not a car from above.
-        track.pointAt(trackS, 0, _v);
-        track.pointAt(trackS, 1, _w);
-        const lateral = (car.x - _v.x) * (_w.x - _v.x) + (car.z - _v.z) * (_w.z - _v.z);
-        const s = trackS - 7.5;
-        // (on the car's left: the car stands right of the middle, clear of the screen's list)
-        track.pointAt(s, clamp(lateral - 2.6, -inside(s), inside(s)), c.pos);
-        c.pos.y = Math.max(c.pos.y, car.y) + 2.2;
-        cam.position.lerp(c.pos, 1 - Math.exp(-dt * 5));
-        track.pointAt(trackS + 38, 0, _v);
-        c.look.lerp(_w.set(_v.x, Math.max(_v.y, car.y - 1.5) + 2.4, _v.z), c.look.lengthSq() === 0 ? 1 : 1 - Math.exp(-dt * 2.5));
-        cam.lookAt(c.look);
-        fov = 56;
-        break;
-      }
-      default: {
-        // high wide shot showing the valley and the city: over the road behind the car
-        track.pointAt(trackS - 24, 0, c.pos);
-        c.pos.y = Math.max(c.pos.y, car.y) + 16;
-        cam.position.lerp(c.pos, 1 - Math.exp(-dt * 2));
-        track.pointAt(trackS + 40, 0, _v);
-        _v.z += 30;
-        cam.lookAt(_v);
-        fov = 58;
-      }
-    }
-    const ground = this.terrain.heightAt(cam.position.x, cam.position.z) + 1;
-    if (cam.position.y < ground) cam.position.y = ground;
-    if (Math.abs(cam.fov - fov) > 0.01) {
-      cam.fov = damp(cam.fov, fov, 2, dt);
-      cam.updateProjectionMatrix();
-    }
-  }
-
-  /**
-   * Where a camera stands beside the road at `s` to watch a car come past: of a few places on either side (out on
-   * the verge, nearer and higher, at last on the shoulder) the one from which the ground hides least of the road
-   * before and after it.
-   */
-  private tracksideAnchor(s: number, out: THREE.Vector3) {
-    const track = this.track;
-    this.cinematic.anchorS = s;
-    const half = track.widthAt(s) / 2;
-    let best = -Infinity;
-    for (const side of [1, -1]) {
-      // (high enough to look over the bushes of the verge, which the ground's heights do not know)
-      for (const [off, up, liked] of [[4, 3.3, 0], [2.4, 4.2, -1], [-0.5, 1.6, -4]]) {
-        track.pointAt(s, (half + off) * side, _v);
-        const x = _v.x, z = _v.z;
-        const want = _v.y + up;
-        const y = Math.max(want, this.terrain.heightAt(x, z) + 1.3);
-        let seen = 0;
-        for (let ds = -70; ds <= 90; ds += 10) {
-          track.pointAt(s + ds, 0, _w);
-          if (this.groundClear(x, y, z, _w.x, _w.y + 0.6, _w.z)) seen++;
-        }
-        // (a camera the ground had to lift far above its place looks down a slope: less liked)
-        const score = seen + liked - (y - want) * 0.3;
-        if (score > best) {
-          best = score;
-          out.set(x, y, z);
-        }
-      }
-    }
-  }
-
-  /** Does the ground leave the line between two points free? (the terrain only: walls and posts are not asked) */
-  private groundClear(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
-    const steps = Math.max(4, Math.ceil(Math.hypot(bx - ax, bz - az) / 3));
-    for (let k = 1; k < steps; k++) {
-      const f = k / steps;
-      if (this.terrain.heightAt(ax + (bx - ax) * f, az + (bz - az) * f) > ay + (by - ay) * f - 0.25) return false;
-    }
-    return true;
+  private cinematicCamera(dt: number, visual: CarVisual, trackS: number) {
+    const menu = this.phase === 'attract' && this.menuShot === 'sky';
+    const cut = this.cinematic.follow(this.camera, this.track, this.terrain, this.scenery.roofs,
+      visual.root.position, trackS, visual.spec, dt, this.time, menu, visual.rig.train?.cars[0] ?? visual.root);
+    if (cut) motionCut();
   }
 
   /** Drag the garage camera around the car (pixels); it stays where it is left until the garage reopens. */
@@ -2933,28 +2897,59 @@ export class Game {
     // (what has to stand in the free part of the screen: a train is framed on its leading car)
     this.garageHull ??= vehicleHull((car.spec.train && car.root.getObjectByName('car0')) || car.root);
     const was = this.garageViewYaw;
-    const fit = (swing?: readonly [number, number]) => fitFraming(frame, free, this.camera.aspect, (f) => this.garageExtent(f, swing), GARAGE_FIT_MAX);
+    const fit = (swing?: readonly [number, number], stand?: number) => fitFraming(frame, free, this.camera.aspect, (f) => this.garageExtent(f, swing, stand), GARAGE_FIT_MAX);
     // The side of the road and the part of the swing from which the vehicle is seen whole at the distance it needs
     // (11-20): the bank lets the camera stand there, the land leaves the line of sight open, and nothing by the road
     // hides more than HIDDEN_OK of it (a stepped-back camera stood with the guardrail across the wheels, 天狼's name
-    // board over the cockroach). The first side (the one placeGarage took: the bank's, for the distance asked) whose
-    // whole swing is; else the widest part of a swing, if at least CLEAR_SWING; else that first side's whole swing as
-    // the bank allows it (the bank's steps in made up by a wider view: `garageLens`).
-    const sides = [was, ...this.garageSides(this.garageFocus, this.garageSpot).filter((y) => Math.abs(Math.sin((y - was) / 2)) > 1e-6)];
+    // board over the cockroach). Prefer a clear side view to a longer swing down the road. If neither works
+    // use the original direction as the bank allows, with a wider lens covering any lost distance.
+    const sides = this.garageSides(this.garageFocus, this.garageSpot);
+    // A train frames car0. Looking down the road from behind would put the rest of the train in front of it.
+    if (car.spec.train) sides.pop();
     const fullFits = new Map<number, Framing>();
     let best: { yaw: number; made: Framing; width: number } | null = null;
     let need = Infinity;
-    for (const yaw of sides) {
+    for (let i = 0; i < sides.length; i++) {
+      // Even a 21° sweep from the side shows more of the vehicle than looking straight down the road.
+      if (i === 2 && best) break;
+      const yaw = sides[i];
       this.garageViewYaw = yaw;
       const made = fit();
       fullFits.set(yaw, made);
       need = Math.min(need, made.zoom);
-      const minWidth = best ? best.width + 1e-6 : CLEAR_SWING;
+      const minWidth = best ? best.width + 1e-6 : i < 2 ? CLEAR_SWING / 2 : CLEAR_SWING;
       let partZ = made.zoom;
       let part = this.garageClearPart(partZ, minWidth);
       if (part && part[0] <= -1 && part[1] >= 1) {
         best = { yaw, made, width: 2 };
         break;
+      }
+      // A cutting may be just inside the normal orbit. Stand in front of it for a valley
+      // background. A tablet can use more vertical field of view for the same horizontal angle.
+      if (i === 0 && !this.garageOrbit && this.garageScale <= 1 && this.course.style === 'touge') {
+        const limit = Math.max(1.67, Math.min(2, 2.9 / this.camera.aspect));
+        const stand = 6.9 / (8.6 * this.garageScale);
+        if (made.zoom > stand && made.zoom <= limit * stand && this.garageClearPart(stand, 2)) {
+          const near = fit(undefined, stand);
+          if (near.zoom >= stand && near.zoom <= limit * stand) {
+            this.garageFit = { ...near, stand };
+            return;
+          }
+        }
+        // At the front quarter a little more distance still keeps the eye within the same
+        // 6.9 m of road width. Keep this arc only if every one of its probes was clear.
+        const side = 7.4 / (8.6 * this.garageScale);
+        if (made.zoom > side && frame.zoom <= limit * side && this.garageScale === 1) {
+          const range = this.garageClearPart(side, CLEAR_SWING / 2);
+          const arc: [number, number] = Math.sin(sides[2] - yaw) < 0 ? [-1, -0.5] : [0.5, 1];
+          if (range && range[0] <= arc[0] && range[1] >= arc[1]) {
+            const near = fit(arc, side);
+            if (near.zoom >= side && near.zoom <= limit * side) {
+              this.garageFit = { ...near, stand: side, swing: arc };
+              return;
+            }
+          }
+        }
       }
       // (a side from which the whole swing could not be framed stepped back further than the vehicle needs: from
       // there the bank cuts its clear part short too; looked for again at the distance it needed elsewhere)
@@ -3011,19 +3006,33 @@ export class Game {
       this.scenery &&
       (!this.garageOccluders || this.garageOccludersScenery !== this.scenery.group || this.garageOccludersAt.distanceTo(car) + want > this.garageOccludersWithin)
     ) {
-      const within = 8.6 * k * Math.min(GARAGE_FIT_MAX, Math.max(z * 1.15, z + 0.5)) + 10;
-      this.garageOccluders = roadsideOccluders(this.scenery.group, car, within, (o) => NOT_OCCLUDING.has(o.name));
+      const area = new THREE.Sphere(car.clone(), 8.6 * k * Math.min(GARAGE_FIT_MAX, Math.max(z * 1.15, z + 0.5)) + 10);
+      // Keep the other parking spot in the same cache. Rebuilding the summit on every
+      // switch from a car to a train and back cost more than fitting the vehicle.
+      if (this.garageOccludersScenery === this.scenery.group && this.course.style === 'touge') {
+        area.union(new THREE.Sphere(this.garageOccludersAt, this.garageOccludersWithin));
+        area.radius += 0.01; // allow for round-off at the farthest eye
+      }
+      this.garageOccluders = roadsideOccluders(this.scenery.group, area.center, area.radius, (o) => NOT_OCCLUDING.has(o.name));
       this.garageOccludersScenery = this.scenery.group;
-      this.garageOccludersAt.copy(car);
-      this.garageOccludersWithin = within;
+      this.garageOccludersAt.copy(area.center);
+      this.garageOccludersWithin = area.radius;
     }
     // pass 1 (cheap): bank and terrain sight line for every sample; drop runs already narrower than `minWidth`
     const target = car.y + 0.6 * k;
     const step = 2 / (CLEAR_SAMPLES - 1);
     const needSpan = minWidth > 0 ? Math.max(0, Math.ceil((minWidth - 1e-9) / step)) : 0;
+    // A very low strip above the picker card leaves little room for the two ends of a
+    // long coach to rise and fall in perspective. Keep the broadside arc next to the list.
+    const free = this.garageFraming.free;
+    const broadside = free?.right === 1 && free.top - free.bottom < 0.5 && this.garageCar?.spec.train && this.course.style === 'touge';
     const eye = _fitEye;
     for (let i = 0; i < CLEAR_SAMPLES; i++) {
       const s = -1 + (2 * i) / (CLEAR_SAMPLES - 1);
+      if (broadside && (s < -CLEAR_SWING / 2 || s > 0)) {
+        _clearPass1[i] = 0;
+        continue;
+      }
       let ok = this.garageEye(this.garageViewYaw + s * 0.75, z, eye) >= z - 1e-9;
       if (ok) {
         const ex = eye.x, ey = eye.y, ez = eye.z, dx = car.x - ex, dy = target - ey, dz = car.z - ez;
@@ -3086,14 +3095,14 @@ export class Game {
    * The garage's vehicle on the screen (NDC) over the camera's swing (or the part `swing` of it), framed so, as
    * `garageCamera` stands undragged: where the bank steps it in, with a view as much wider.
    */
-  private garageExtent(fit: Framing, swing?: readonly [number, number]): ScreenBox {
+  private garageExtent(fit: Framing, swing?: readonly [number, number], stand?: number): ScreenBox {
     const hull = this.garageHull!, car = this.garageFocus, k = this.garageScale, cam = _fitCam;
     let left = Infinity, right = -Infinity, top = -Infinity, bottom = Infinity;
     const reach = k * fit.zoom;
     const len = hull.length;
     for (const s of swingSamples(swing)) {
       const a = this.garageViewYaw + s * 0.75;
-      const lens = fit.zoom / this.garageEye(a, fit.zoom, cam.position);
+      const lens = fit.zoom / this.garageEye(a, stand ?? fit.zoom, cam.position);
       const fov = lens === 1 ? 38 : (360 / Math.PI) * Math.atan(Math.tan((19 * Math.PI) / 180) * lens);
       if (cam.aspect !== this.camera.aspect || cam.fov !== fov) {
         cam.aspect = this.camera.aspect;
@@ -3137,10 +3146,19 @@ export class Game {
     const cam = this.camera;
     const k = this.garageScale;
     const fitFor = this.garageFitFor;
-    if (fitFor.frame !== this.garageFraming || fitFor.car !== this.garageCar || fitFor.aspect !== cam.aspect) this.fitGarage();
+    // During a model load the picker can already have the next vehicle's layout. Avoid fitting the outgoing
+    // car to it and making two cuts for one selection.
+    const changed = fitFor.frame !== this.garageFraming && !(this.garageFraming.free && this.garageCar && this.garageLoading);
+    const newView = changed || fitFor.car !== this.garageCar || fitFor.aspect !== cam.aspect;
+    if (newView) this.fitGarage();
+    // The previous vehicle may be much smaller or on the opposite side. Start a new automatic view
+    // at its fitted position. Keep the player's orbit and the lobby glide.
+    const automatic = this.garageFraming.free && !o && !this.lobby;
+    const cut = newView && (automatic || o?.moved);
+    if (o?.moved) o.moved = false;
     const frame = this.garageFit;
     const a = this.garageViewYaw + (o ? o.yaw : this.garageSwingYaw());
-    let zoom = frame.zoom;
+    let zoom = frame.stand ?? frame.zoom;
     let dist = 0;
     for (;;) {
       dist = (o ? o.dist : 8.6 * k) * zoom;
@@ -3157,20 +3175,22 @@ export class Game {
     clearing.value.set(car.x, car.z, Math.hypot(_v.x - car.x, _v.z - car.z) + 5);
     // steep cuttings (ridge courses) would swallow the camera: keep it, and its glide in, above ground
     _v.y = Math.max(_v.y, this.terrain.heightAt(_v.x, _v.z) + 1.4);
-    cam.position.lerp(_v, 1 - Math.exp(-dt * (o ? 14 : 3)));
+    cam.position.lerp(_v, cut ? 1 : 1 - Math.exp(-dt * (o ? 14 : 3)));
     cam.position.y = Math.max(cam.position.y, this.terrain.heightAt(cam.position.x, cam.position.z) + 1.2);
     // where the bank rule stepped the camera in, a wider view gives the vehicle back the size the framing asked for
-    // (the car select on a phone, whose framing is fitted; its side and part of the swing are chosen so that the bank
+    // (the two vehicle screens, whose framing is fitted; its side and part of the swing are chosen so that the bank
     // seldom has to: `fitGarage`)
     const lens = frame !== this.garageFraming ? frame.zoom / zoom : 1;
-    this.garageLens = Math.abs(this.garageLens - lens) < 1e-4 ? lens : damp(this.garageLens, lens, 3, dt);
+    this.garageLens = cut || Math.abs(this.garageLens - lens) < 1e-4 ? lens : damp(this.garageLens, lens, 3, dt);
     // aim beside the car (to the camera's right by default, so the car is framed in the left part of the screen)
     const reach = (dist / 8.6) * this.garageLens;
-    _f.set(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(frame.right * reach);
+    // The eye lags the swing. Aim across the actual view so the fitted margins don't drift on a short screen.
+    const yaw = automatic ? Math.atan2(cam.position.x - car.x, cam.position.z - car.z) : a;
+    _f.set(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(frame.right * reach);
     cam.lookAt(car.x + _f.x, car.y + 0.6 * k + frame.up * reach, car.z + _f.z);
     const fov = this.garageLens === 1 ? 38 : (360 / Math.PI) * Math.atan(Math.tan((19 * Math.PI) / 180) * this.garageLens);
     if (Math.abs(cam.fov - fov) > 0.01) {
-      cam.fov = damp(cam.fov, fov, 3, dt);
+      cam.fov = cut ? fov : damp(cam.fov, fov, 3, dt);
       cam.updateProjectionMatrix();
     }
   }
@@ -3180,29 +3200,19 @@ export class Game {
     const pending = [this.garageNext, this.garageBuild].find((g) => g?.ask === this.asked);
     if (pending) {
       // (asked for in this paint already: the picker sends the paint of a newly highlighted vehicle after it)
-      if (pending === this.garageNext) pending.color = color;
-      else if (pending.color !== color) this.showGarage(pending.carId, color);
+      if (pending.color === color) return;
+      if (pending === this.garageNext && vehicleModelKey(pending.carId, pending.color) === vehicleModelKey(pending.carId, color)) pending.color = color;
+      else this.showGarage(pending.carId, color);
       return;
     }
     const car = this.garageCar;
     if (!car) return;
-    this.garageWant = color;
-    const t = car.spec.train;
     const id = car.spec.id;
-    // another line of a train: its own model (loaded if need be), so the train is built again
-    if (t && trainModelKey(id, trainLivery(t, color)) !== trainModelKey(id, trainLivery(t, car.color))) {
-      const l = trainLivery(t, color);
-      // (unless another colour or vehicle was picked meanwhile)
-      const show = () => this.garageWant === color && this.garageCar?.spec.id === id && this.showGarage(id, color);
-      if (trainModelReady(id, l)) show();
-      else void loadTrainModel(trainModelKey(id, l)).then(show);
-      return;
-    }
-    // a fighter's two-seater is a model of its own (fetched together with the base model): the aircraft is built again
-    if (car.spec.jet && jetModelKey(car.spec, color) !== jetModelKey(car.spec, car.color)) {
+    if (vehicleModelKey(id, color) !== vehicleModelKey(id, car.color)) {
       this.showGarage(id, color);
       return;
     }
+    if (car.color !== color) motionCut();
     car.setColor(color);
     this.emit({ type: 'garage', carId: id, color });
   }
@@ -3244,6 +3254,7 @@ export class Game {
   }
 
   dispose() {
+    this.stopModelWait?.();
     this.clearRace();
     this.compileTarget?.dispose();
     this.input.dispose();

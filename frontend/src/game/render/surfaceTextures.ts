@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { CourseInfo } from '../track/courses';
 
 /**
  * Surface textures served from /textures: photo scans (CC0, ambientCG; see docs/ASSETS.md) and our own tiles
@@ -23,26 +24,35 @@ export type SurfaceName =
  * `macro`: four slow noises. `wiremesh`: a fence's wire net, cut out by its alpha.
  */
 export type LayerName =
+  | 'asphalt_c' | 'asphalt_n'
   | 'rock_c' | 'rock_n' | 'floor_c' | 'floor_n' | 'moss_c' | 'moss_n' | 'grass_c' | 'grass_n' | 'gravel_c' | 'gravel_n'
   | 'shotcrete_c' | 'shotcrete_n' | 'concrete_c' | 'concrete_n' | 'blockwall_c' | 'blockwall_n' | 'roadmarks' | 'macro' | 'wiremesh';
 
 /** the alpha a colour texture's lowest point has (tools/surface-textures.cjs) */
 export const HEIGHT_FLOOR = 96 / 255;
 
-const BASE: SurfaceName[] = [
-  'asphalt_albedo', 'asphalt_normal', 'asphalt_rough',
-  'ground_detail', 'ground_normal',
-  'rock_albedo', 'rock_normal',
-  'concrete_albedo', 'concrete_normal',
-];
-const LAYERS: LayerName[] = [
-  'rock_c', 'rock_n', 'floor_c', 'floor_n', 'moss_c', 'moss_n', 'grass_c', 'grass_n', 'gravel_c', 'gravel_n',
-  'shotcrete_c', 'shotcrete_n', 'concrete_c', 'concrete_n', 'blockwall_c', 'blockwall_n', 'roadmarks',
-];
-const SHARED: LayerName[] = ['macro', 'wiremesh'];
+const ASPHALT: SurfaceName[] = ['asphalt_albedo', 'asphalt_normal', 'asphalt_rough'];
+const PLAIN: SurfaceName[] = ['ground_detail', 'ground_normal', 'concrete_albedo', 'concrete_normal'];
+const ROCKS: SurfaceName[] = ['rock_albedo', 'rock_normal'];
+const BASE = new Set([...ASPHALT, ...PLAIN, ...ROCKS]);
+
+/** Match the inputs of roadMaterial, groundMaterial and the structures built for this course. */
+function layersFor(course: CourseInfo, detail: number): SurfaceName[] {
+  if (course.style === 'airbase') return [];
+  const touge = course.style === 'touge';
+  if (!detail) return touge ? ['asphalt_c', 'asphalt_n', 'macro', 'roadmarks'] : ['asphalt_n', 'macro', 'roadmarks'];
+  const grass = !touge || course.landform.treeLine < 1000 ? 'grass' : 'moss';
+  const names: SurfaceName[] = [
+    'macro', 'roadmarks', 'rock_c', 'floor_c', 'floor_n', 'gravel_c', `${grass}_c`, `${grass}_n`, 'concrete_c', 'concrete_n',
+  ];
+  if (detail >= 2) names.push('rock_n', 'gravel_n');
+  if (touge) names.push(...ASPHALT, 'shotcrete_c', 'shotcrete_n', 'blockwall_c', 'blockwall_n', 'wiremesh');
+  else names.push('asphalt_normal'); // the motorway paints its own road atlas
+  return names;
+}
 
 /**
- * The pictures: from the layered materials' sizes on (`detail` 1 and more) decoded into bitmaps on the browser's
+ * The pictures: decoded into bitmaps on the browser's
  * other threads while they load, upside down as the textures want them (`flipY` off: the same on both backends;
  * WebGL ignores the flip for a bitmap). As image elements, each was decoded on the main thread when its texture was
  * first uploaded, in the course's compile: 0.6 s of the title's load (measured 11-18). The plain materials draw
@@ -53,6 +63,7 @@ const isBitmap = (p: Picture): p is ImageBitmap => typeof (p as ImageBitmap).clo
 const images = new Map<SurfaceName, Picture>();
 const textures = new Map<string, THREE.Texture>();
 let loadedSize = 0;
+let required: SurfaceName[] = [];
 
 /** a picture as an image element (null: missing) */
 const asImage = (src: string) =>
@@ -80,39 +91,42 @@ const asBitmap = async (src: string): Promise<Picture | null> => {
   }
 };
 
-/**
- * `detail`: the quality profile's `surfaceDetail` (0: the photo set of the plain materials only; 1: the layers at
- * 512 px; 2 and more: at 1024 px).
- */
-export async function loadSurfaceTextures(detail = 0) {
-  const size = detail <= 0 ? 0 : detail === 1 ? 512 : 1024;
+async function loadPictures(names: SurfaceName[], size: number) {
+  const bitmaps = size > 0 && typeof createImageBitmap === 'function';
+  await Promise.all(names.map(async (n) => {
+    if (images.has(n)) return;
+    const dir = BASE.has(n) ? '' : n === 'macro' || n === 'wiremesh' ? 'terrain/' : `terrain/${size}/`;
+    const src = `/textures/${dir}${n}.webp`;
+    // The plain wall's canvas needs an image element even when the layered materials use bitmaps.
+    const picture = bitmaps && n !== 'concrete_albedo' ? await asBitmap(src) : await asImage(src);
+    if (picture) images.set(n, picture);
+    else console.warn(`surface texture ${n} unavailable, using procedural fallback`);
+  }));
+}
+
+/** Only the old procedural lumps in buildClutter use these, including its missing-vegetation fallback. */
+export const loadRockPhotos = () => loadPictures(ROCKS, loadedSize);
+
+/** One set per course build. Kept courses already own their materials. */
+export async function loadSurfaceTextures(course: CourseInfo, detail: number, photos: boolean) {
+  const size = detail <= 1 ? 512 : 1024;
   const bitmaps = size > 0 && typeof createImageBitmap === 'function';
   if (size !== loadedSize) {
     // another size than last time: the old pictures and the textures made from them go (and the base set when it
     // is wanted in the other form)
-    for (const n of [...LAYERS, ...SHARED]) images.delete(n);
-    for (const n of BASE) {
-      const p = images.get(n);
-      if (p && isBitmap(p) !== bitmaps) images.delete(n);
+    for (const [n, p] of images) {
+      if (isBitmap(p) !== bitmaps || (!BASE.has(n) && n !== 'macro' && n !== 'wiremesh')) images.delete(n);
     }
     for (const t of textures.values()) t.dispose();
     textures.clear();
     loadedSize = size;
   }
-  const wanted: [SurfaceName, string][] = BASE.map((n) => [n, `/textures/${n}.webp`]);
-  if (size) {
-    for (const n of LAYERS) wanted.push([n, `/textures/terrain/${size}/${n}.webp`]);
-    for (const n of SHARED) wanted.push([n, `/textures/terrain/${n}.webp`]);
+  required = layersFor(course, detail);
+  await loadPictures(required, size);
+  if (photos && course.style === 'touge' && !layersLoaded()) {
+    // Plain terrain and walls are only needed on the fallback path. The layered road already asked for asphalt.
+    await loadPictures(detail ? PLAIN : [...ASPHALT, ...PLAIN], size);
   }
-  await Promise.all(
-    wanted
-      .filter(([n]) => !images.has(n))
-      .map(async ([n, src]) => {
-        const picture = bitmaps ? await asBitmap(src) : await asImage(src);
-        if (picture) images.set(n, picture);
-        else console.warn(`surface texture ${n} unavailable, using procedural fallback`);
-      }),
-  );
 }
 
 /** a photo as an image element (the plain materials' canvases), or null when it is missing or held as a bitmap */
@@ -142,7 +156,7 @@ export function surfaceTexture(name: SurfaceName, srgb: boolean): THREE.Texture 
 
 /** every layer the ground's materials need is there (else the scenery keeps its plain materials) */
 export function layersLoaded() {
-  return loadedSize > 0 && [...LAYERS, ...SHARED].every((n) => images.has(n));
+  return required.length > 0 && required.every((n) => images.has(n));
 }
 
 /**

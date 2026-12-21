@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Material } from 'three';
-import { Fn, If, Loop, abs, float, int, max, min, mix, positionWorld, renderGroup, smoothstep, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { output, Fn, If, Loop, abs, float, int, max, min, mix, positionWorld, renderGroup, smoothstep, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -28,7 +29,7 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  * Nothing is drawn, no light is added, no texture is read (16 a fragment may have): the boxes are numbers, and a
  * pixel far from every box (most of the picture) tests the distance to each and goes on.
  *
- * The garage and the waiting room keep their own look (no bodies there: `Game.updateShade`). A vehicle does not
+ * On Low the garage and lobby also use the pavement contact factor (`Game.updateShade`). A vehicle does not
  * shade another vehicle, nor itself: what lies on a body is the shadow maps' and the screen's occlusion's.
  */
 
@@ -42,10 +43,10 @@ export const SHADE_BODIES = 16;
  *  - `edge`: the penumbra's least half width (m): a car's body is rounded, a box is not;
  *  - `face`, `headFace`: a lamp head's and a headlamp's luminous face as a radius (m): the penumbra at a distance d
  *    from the body, with the light L away, is `face` × d / L;
- *  - `round`: the footprint's corner radius in the sky's shade (m);
+ *  - `round`: the corner radius in the sky's shade and in a car's shadow under local lights (m);
  *  - `far`: bodies further than this from the camera (m) fade out (their shade is a few pixels there).
  */
-export const VEHICLE_SHADE = { lamp: 1, beam: 1, sky: 1, edge: 0.07, face: 0.3, headFace: 0.12, round: 0.3, far: 160 };
+export const VEHICLE_SHADE = { lamp: 1, beam: 1, sky: 1, contact: 0.81, edge: 0.07, face: 0.3, headFace: 0.12, round: 0.3, far: 160 };
 
 /**
  * How far from a box (m, besides its own half diagonal) a street lamp's shadow is looked for: at least `LAMP_REACH`,
@@ -64,10 +65,14 @@ export interface ShadeBox {
   node: THREE.Object3D;
   center: THREE.Vector3;
   half: THREE.Vector3;
+  /** On a road car's lower box only. Four independent suspension pivots in FL, FR, RL, RR order. */
+  tyres?: { pivot: THREE.Object3D; radius: number; halfWidth: number }[];
 }
 
 /** a vehicle as the shade sees it (`CarVisual`): its boxes, and the slots of the list it got this frame (−1: none) */
 export interface ShadeBody {
+  /** Paint and lamp anchors for roadside mirrors, if the vehicle has them. */
+  mirrorAppearance?(colour: THREE.Vector4, bulbs: THREE.Vector4[], first: number): void;
   readonly root: THREE.Object3D;
   readonly shade: readonly ShadeBox[];
   shadeSlot: number;
@@ -76,9 +81,17 @@ export interface ShadeBody {
 
 /**
  * Four rows per box: the box's three axes in the world with the offset that puts a world point into its frame
- * (`axis · p + w`), then its half sides and its weight (0 … 1: fading out).
+ * (`axis · p + w`), then its half sides and its weight (0 … 1: fading out). A negative half-width tags both
+ * boxes of a road car with wheel contacts. Decode it in box() before any use of the half sides.
  */
-const rows = Array.from({ length: SHADE_BODIES * 4 }, () => new THREE.Vector4(0, 0, 0, 0));
+// The second half of the same buffer carries the feet of the tyres in each box's
+// frame and their half widths. Zero width on roofs, scenery traffic and other rigs.
+const TYRE_BASE = SHADE_BODIES * 4;
+const rows = Array.from({ length: TYRE_BASE * 2 }, () => new THREE.Vector4(0, 0, 0, 0));
+const colours = Array.from({ length: SHADE_BODIES }, () => new THREE.Vector4());
+const bulbs = Array.from({ length: 4 * SHADE_BODIES }, () => new THREE.Vector4(0, 0, 0, 0));
+const paints = uniformArray(colours).setGroup(renderGroup);
+const lights = uniformArray(bulbs).setGroup(renderGroup);
 let used = 0;
 
 const _m = new THREE.Matrix4(), _c = new THREE.Vector3(), _a = new THREE.Vector3();
@@ -87,6 +100,7 @@ const _order: { body: ShadeBody; d: number }[] = [];
 /** how many boxes are listed this frame, and the weight of box `k` (for probes and tests) */
 export const shadeCount = () => used;
 export const shadeWeight = (k: number) => rows[k * 4 + 3].w;
+export const shadeTyre = (box: number, wheel: number) => rows[TYRE_BASE + box * 4 + wheel].clone();
 
 /** how long (s) a body's shade takes to come in, when it is listed anew or its weight would jump up */
 export const SHADE_FADE = 0.4;
@@ -101,7 +115,7 @@ let call = 0;
  * appearing, teleported or taken out of the list without passing that end: the edge moves) only comes in over
  * `SHADE_FADE` from the weight it had (`dt`: the frame's real time; without it, at once). Hidden roots are left out.
  */
-export function shadeBodies(eye: THREE.Vector3, bodies: readonly ShadeBody[], dt = Infinity) {
+export function shadeBodies(eye: THREE.Vector3, bodies: readonly ShadeBody[], dt = Infinity, mirrors = false) {
   _order.length = 0;
   for (const body of bodies) {
     body.shadeSlot = -1;
@@ -129,15 +143,23 @@ export function shadeBodies(eye: THREE.Vector3, bodies: readonly ShadeBody[], dt
     const was = weights.get(body);
     const weight = Math.min(target, (was && was.call === call - 1 ? was.weight : 0) + dt / SHADE_FADE);
     weights.set(body, { weight, call });
+    // Only the chassis has lights. The greenhouse above it shades the glass.
+    const first = used;
+    if (mirrors) {
+      colours[first].set(0.08, 0.08, 0.08, 0);
+      body.mirrorAppearance?.(colours[first], bulbs, first * 4);
+    }
+    const car = body.shade[0].tyres?.length === 4;
     for (const box of body.shade) {
       box.node.updateWorldMatrix(true, false);
-      writeBox(used++, box, box.node.matrixWorld, weight);
+      if (mirrors && used !== first) colours[used].copy(colours[first]).multiplyScalar(0.45).setW(0);
+      writeBox(used++, box, box.node.matrixWorld, weight, car);
     }
   }
 }
 
 /** a box into its four rows, from its node's matrix (rotation, translation and a scale per axis) */
-function writeBox(k: number, box: ShadeBox, matrix: THREE.Matrix4, weight: number) {
+function writeBox(k: number, box: ShadeBox, matrix: THREE.Matrix4, weight: number, car: boolean) {
   _m.copy(matrix);
   _c.copy(box.center).applyMatrix4(_m);
   const half = [box.half.x, box.half.y, box.half.z];
@@ -148,7 +170,22 @@ function writeBox(k: number, box: ShadeBox, matrix: THREE.Matrix4, weight: numbe
     rows[k * 4 + i].set(_a.x, _a.y, _a.z, -_a.dot(_c));
     half[i] *= scale;
   }
-  rows[k * 4 + 3].set(half[0], half[1], half[2], weight);
+  rows[k * 4 + 3].set(car ? -half[0] : half[0], half[1], half[2], weight);
+  for (let j = 0; j < 4; j++) {
+    const tyre = box.tyres?.[j], at = rows[TYRE_BASE + k * 4 + j];
+    if (!tyre) {
+      at.w = 0;
+      continue;
+    }
+    tyre.pivot.getWorldPosition(_a);
+    _a.sub(_c);
+    for (let i = 0; i < 3; i++) {
+      const axis = rows[k * 4 + i];
+      at.setComponent(i, axis.x * _a.x + axis.y * _a.y + axis.z * _a.z);
+    }
+    at.y -= tyre.radius;
+    at.w = tyre.halfWidth;
+  }
 }
 
 /**
@@ -158,18 +195,38 @@ function writeBox(k: number, box: ShadeBox, matrix: THREE.Matrix4, weight: numbe
  * segment's own ends, says how far the box must grow before their stretches of the line meet; the largest of those
  * is the answer (stretches on a line meet all together once they meet in pairs).
  */
-export function clearance(o: THREE.Vector3, d: THREE.Vector3, h: THREE.Vector3): number {
+export function clearance(o: THREE.Vector3, d: THREE.Vector3, h: THREE.Vector3, round = 0): number {
   const O = [o.x, o.y, o.z], D = [d.x, d.y, d.z], H = [h.x, h.y, h.z], A = D.map(Math.abs);
   let m = -Math.min(H[0], H[1], H[2]);
-  for (const [i, j] of [[0, 1], [0, 2], [1, 2]]) m = Math.max(m, (Math.abs(O[j] * D[i] - O[i] * D[j]) - H[i] * A[j] - H[j] * A[i]) / (A[i] + A[j] + 1e-5));
+  for (const [i, j] of [[0, 1], [0, 2], [1, 2]]) {
+    const span = A[i] + A[j];
+    if (span > 0) m = Math.max(m, (Math.abs(O[j] * D[i] - O[i] * D[j]) - H[i] * A[j] - H[j] * A[i]) / span);
+  }
   for (let i = 0; i < 3; i++) m = Math.max(m, Math.abs(O[i] + 0.5 * D[i]) - 0.5 * A[i] - H[i]);
+  // The optional car correction in lightClearance. Keep the plain box for mirrors.
+  const r = Math.min(round, h.x, h.y, h.z);
+  if (r > 0 && m > -r) {
+    const k = h.clone().subScalar(r), u = new THREE.Vector3().crossVectors(o, d);
+    const x = Math.max(Math.abs(u.x) - k.y * A[2] - k.z * A[1], 0);
+    const y = Math.max(Math.abs(u.y) - k.z * A[0] - k.x * A[2], 0);
+    const z = Math.max(Math.abs(u.z) - k.x * A[1] - k.y * A[0], 0);
+    const foot = Math.max(Math.abs(o.x) - h.x, Math.abs(o.y) - h.y - r, Math.abs(o.z) - h.z + 2 * r);
+    const corner = Math.hypot(x, y, z) / Math.max(d.length(), 1e-3) - r;
+    m += smooth(-0.25 * r, r, foot) * Math.max(corner - m, 0);
+  }
   return m;
 }
 
 /** `clearance` in a shader */
 function clearanceNode(o: N, d: N, h: N): N {
   const a: N = abs(d);
-  const pair = (oi: N, oj: N, di: N, dj: N, hi: N, hj: N, ai: N, aj: N): N => abs(oj.mul(di).sub(oi.mul(dj))).sub(hi.mul(aj)).sub(hj.mul(ai)).div(ai.add(aj).add(1e-5));
+  const pair = (oi: N, oj: N, di: N, dj: N, hi: N, hj: N, ai: N, aj: N): N => {
+    // A pair of parallel slabs places no further limit. A zero here instead of
+    // a negative value turned a dead-centre, axis-aligned hit half transparent.
+    const span = ai.add(aj);
+    const gap = abs(oj.mul(di).sub(oi.mul(dj))).sub(hi.mul(aj)).sub(hj.mul(ai));
+    return span.greaterThan(0).select(gap.div(span.max(1e-20)), min(hi, hj).negate());
+  };
   const xy = pair(o.x, o.y, d.x, d.y, h.x, h.y, a.x, a.y);
   const xz = pair(o.x, o.z, d.x, d.z, h.x, h.z, a.x, a.z);
   const yz = pair(o.y, o.z, d.y, d.z, h.y, h.z, a.y, a.z);
@@ -181,7 +238,7 @@ function clearanceNode(o: N, d: N, h: N): N {
  * What a box takes of the sky's light at a point on the ground (`o`: the point in the box's frame, `h`: its half
  * sides): 0 … ~0.95. Beside it, a wall of its height as seen from that far off (½ (1 − cos) of the angle up to its
  * top) and only over the part of the horizon its length fills; under it, more the further in (a car's floor is
- * a hand over the road: under its middle the sky shows only through the gap at the sides). Corners take half.
+ * a hand over the road: under its middle the sky shows only through the gap at the sides). A corner gradually takes less as its two walls recede.
  * (What the shader works out: for tests.)
  */
 export function skyShade(o: THREE.Vector3, h: THREE.Vector3, round = VEHICLE_SHADE.round): number {
@@ -191,12 +248,14 @@ export function skyShade(o: THREE.Vector3, h: THREE.Vector3, round = VEHICLE_SHA
   const qx = Math.abs(o.x) - (h.x - r), qz = Math.abs(o.z) - (h.z - r);
   const sd = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r;
   const gap = Math.max(0, -h.y - o.y);
-  if (sd <= 0) return 0.5 + 0.45 * smooth(0, 0.35 + 2 * gap, -sd);
+  const fade = 1 - smooth(0.8, 1, Math.max(sd / SKY_REACH, gap / SKY_BELOW));
+  if (sd <= 0) return (0.5 + 0.45 * smooth(0, 0.35 + 2 * gap, -sd)) * fade;
   const wall = 0.5 * (1 - sd / Math.hypot(sd, top));
-  const side = qx > qz ? 2 * h.z : 2 * h.x;
-  const u = (0.64 * side) / sd;
-  const corner = Math.min(Math.max(qx, 0), Math.max(qz, 0)) / Math.max(qx, qz, 1e-6);
-  return wall * (u / Math.hypot(1, u)) * (1 - 0.5 * corner);
+  const x = Math.max(qx, 0), z = Math.max(qz, 0);
+  const end = z / Math.max(x + z, 1e-6);
+  const span = 1.28 * (h.z + (h.x - h.z) * end);
+  const corner = 2 * Math.min(end, 1 - end) * smooth(0, Math.max(r, 0.01), sd);
+  return wall * (span / Math.hypot(span, sd)) * (1 - 0.5 * corner) * fade;
 }
 const smooth = (a: number, b: number, x: number) => THREE.MathUtils.smoothstep(x, a, b);
 
@@ -208,14 +267,18 @@ function skyShadeNode(o: N, h: N, round: N): N {
   const sd: N = max(q, 0).length().add(min(max(q.x, q.y), 0)).sub(r);
   const gap: N = max(h.y.negate().sub(o.y), 0);
   const under: N = smoothstep(0, gap.mul(2).add(0.35), sd.negate()).mul(0.45).add(0.5);
-  const out: N = max(sd, 1e-3);
-  const wall: N = out.div(out.mul(out).add(top.mul(top)).sqrt()).oneMinus().mul(0.5);
-  const side: N = q.x.greaterThan(q.y).select(h.z, h.x).mul(2);
-  const u: N = side.mul(0.64).div(out);
+  const out: N = max(sd, 0);
+  const wall: N = out.div(vec2(out, top).length().max(1e-6)).oneMinus().mul(0.5);
+  // Blend the two faces around a corner. At the footprint the outside must meet the inside at ½,
+  // even on the diagonal, where switching faces and halving the sky abruptly drew a seam.
   const qq: N = max(q, 0);
-  const corner: N = min(qq.x, qq.y).div(max(max(q.x, q.y), 1e-6));
-  const beside: N = wall.mul(u.div(u.mul(u).add(1).sqrt())).mul(corner.mul(-0.5).add(1));
-  return sd.greaterThan(0).select(beside, under).mul(top.greaterThan(0).select(float(1), float(0)));
+  const end: N = qq.y.div(qq.x.add(qq.y).max(1e-6));
+  const span: N = mix(h.z, h.x, end).mul(1.28);
+  const corner: N = min(end, end.oneMinus()).mul(smoothstep(0, r.max(0.01), sd));
+  const beside: N = wall.mul(span.div(span.mul(span).add(out.mul(out)).sqrt())).mul(corner.oneMinus());
+  // The reach tests in vehicleSky should only skip pixels whose occlusion has fallen to zero.
+  const fade: N = smoothstep(0.8, 1, max(sd.mul(1 / SKY_REACH), gap.mul(1 / SKY_BELOW))).oneMinus();
+  return sd.greaterThan(0).select(beside, under).mul(fade);
 }
 
 interface Shared {
@@ -224,6 +287,7 @@ interface Shared {
   lamp: N;
   beam: N;
   sky: N;
+  contact: N;
   edge: N;
   face: N;
   headFace: N;
@@ -239,6 +303,7 @@ function u(): Shared {
       lamp: value(() => VEHICLE_SHADE.lamp),
       beam: value(() => VEHICLE_SHADE.beam),
       sky: value(() => VEHICLE_SHADE.sky),
+      contact: value(() => VEHICLE_SHADE.contact),
       edge: value(() => VEHICLE_SHADE.edge),
       face: value(() => VEHICLE_SHADE.face),
       headFace: value(() => VEHICLE_SHADE.headFace),
@@ -256,37 +321,98 @@ function box(i: N) {
   return {
     at: (P: N): N => vec3(r0.xyz.dot(P).add(r0.w), r1.xyz.dot(P).add(r1.w), r2.xyz.dot(P).add(r2.w)),
     along: (D: N): N => vec3(r0.xyz.dot(D), r1.xyz.dot(D), r2.xyz.dot(D)),
-    half: r3.xyz as N,
+    half: abs(r3.xyz) as N,
+    car: r3.x.lessThan(0) as N,
     weight: r3.w as N,
   };
 }
 
 const boxes = (body: (i: N) => void) => Loop({ start: int(0), end: int(u().count), type: 'int', condition: '<' }, ({ i }: { i: N }) => body(i));
 
+/** A vehicle in a small convex mirror, from the same oriented boxes as the lamp shade.
+ * D ends at the landscape in the mirror. Smooth across the reflected pixel footprint.
+ * The first box carries the lamp centres. Return linear light and silhouette coverage. */
+export function reflectedVehicle(P: N, D: N, spread: N, sky: N, spill: N): N {
+  const near = float(1e5).toVar();
+  const result = vec4(0).toVar();
+  boxes((i) => {
+    const b = box(i);
+    const o: N = b.at(P).toVar();
+    const d2 = o.dot(o).toVar();
+    If(d2.lessThan(near), () => {
+      const soft: N = d2.sqrt().mul(spread).max(0.12);
+      const dir: N = b.along(D).toVar();
+      const coverage: N = smoothstep(soft.negate(), soft, clearanceNode(o, dir, b.half)).oneMinus().mul(b.weight);
+      If(coverage.greaterThan(0.01), () => {
+        const paint = (paints.element(i) as N).toVar();
+        // First face in the vehicle's frame, with a softened transition across the shoulder.
+        const t: N = o.negate().mul(dir).sub(abs(dir).mul(b.half)).div(dir.mul(dir).max(1e-6));
+        const top: N = smoothstep(soft.negate(), soft, t.y.sub(max(t.x, t.z)).mul(d2.sqrt()));
+        const lit: N = sky.mul(paint.rgb.mul(0.44).add(0.037).add(top.mul(0.28))).add(spill).toVar();
+        If(paint.w.greaterThan(0), () => {
+          // +Z is forward. See the front pair or the rear pair, facing us.
+          const back = dir.z.greaterThan(0);
+          const start = i.mul(4).add(back.select(int(0), int(2)));
+          const direction = D.div(D.length().max(0.001));
+          const r2 = soft.mul(soft).mul(2.6).add(0.034);
+          const lens = (k: N) => {
+            const l = (lights.element(k) as N).toVar();
+            const p = l.xyz.sub(P), d = p.sub(direction.mul(p.dot(direction)));
+            return smoothstep(0, r2, d.dot(d)).oneMinus().mul(l.w).mul(0.034).div(r2);
+          };
+          const facing = smoothstep(0.08, 0.66, abs(dir.z).div(D.length().max(0.001)));
+          const glow = lens(start).add(lens(start.add(1))).mul(facing);
+          lit.addAssign(back.select(vec3(1, 0.035, 0.008), vec3(1, 0.86, 0.69)).mul(glow));
+        });
+        result.assign(vec4(lit, max(result.a, coverage)));
+        near.assign(d2);
+      });
+    });
+  });
+  return result;
+}
+
 /**
- * The share of each street lamp's light that reaches `P` (world) past the vehicles: `heads` are the lamp heads
- * (world), one per slot of the lamp field's cell. A vec4, one per lamp. Statements: call it where a stack is open
- * (a light's set-up, a `Fn`).
+ * Round the corners that the box projects onto the road, without weakening the shadow at the wheels.
+ * For a unit ray n, p × n is constant along it and its length is the distance to the line. For every
+ * point in the box inset by r, each component is bounded by the two corresponding half-sides times
+ * |n| in the opposite order. The distance outside those bounds, less r for the rounded edge, is a
+ * conservative extra separation test. Keep the segment test, and its full contact across the tread
+ * between the rounded ends. Only the penumbra and the outer r of the box can change.
  */
-export function lampShade(P: N, heads: N[]): N {
+function lightClearance(o: N, d: N, length: N, b: ReturnType<typeof box>, soft: N): N {
+  const h = b.half, r = min(u().round, min(h.x, min(h.y, h.z)));
+  const m: N = clearanceNode(o, d, h).toVar();
+  If(b.car.and(m.lessThan(soft)).and(m.greaterThan(r.negate())).and(r.greaterThan(0)), () => {
+    const k: N = h.sub(r), a: N = abs(d);
+    const miss: N = abs(o.cross(d)).sub(k.yzx.mul(a.zxy)).sub(k.zxy.mul(a.yzx));
+    const corner = max(miss, 0).length().div(length).sub(r);
+    const q: N = abs(o).sub(h);
+    // Fade out the correction at the tread. On the measured cars its centre is at least 10 cm
+    // inside the side and 82 cm from the end. The default r is 30 cm.
+    const foot = max(q.x, max(q.y.sub(r), q.z.add(r.mul(2))));
+    m.addAssign(smoothstep(r.mul(-0.25), r, foot).mul(max(corner.sub(m), 0)));
+  });
+  return m;
+}
+
+/** Light from one street lamp reaching P past the vehicles, inside eachLamp's loop. */
+export function lampShade(P: N, head: N): N {
   const s = u();
-  const seen: N = vec4(1).toVar();
+  const seen: N = float(1).toVar();
   boxes((i) => {
     const b = box(i);
     const o: N = b.at(P).toVar();
     const reach: N = b.half.length().add(max(b.half.y.mul(2 * LAMP_THROW), LAMP_REACH));
     If(o.dot(o).lessThan(reach.mul(reach)), () => {
-      const far: N = o.length();
-      const one = (head: N): N => {
-        const D: N = head.sub(P);
-        // (never quite 0: a smoothstep with equal edges is undefined, and `edge` / `face` 0 are a probe's values)
-        const soft: N = s.edge.add(s.face.mul(far).div(D.length().max(1e-3))).max(1e-3);
-        return smoothstep(soft.negate(), soft, clearanceNode(o, b.along(D), b.half));
-      };
-      seen.mulAssign(mix(vec4(1), vec4(one(heads[0]), one(heads[1]), one(heads[2]), one(heads[3])), b.weight));
+      const D: N = head.sub(P), length = D.length().max(1e-3);
+      // A smoothstep with equal edges is undefined when a probe sets edge and face to zero.
+      const soft: N = s.edge.add(s.face.mul(o.length()).div(length)).max(1e-3);
+      const through: N = smoothstep(soft.negate(), soft, lightClearance(o, b.along(D), length, b, soft));
+      seen.mulAssign(mix(float(1), through, b.weight));
     });
   });
-  return mix(vec4(1), seen, s.lamp).clamp().toVar();
+  return mix(float(1), seen, s.lamp).clamp().toVar();
 }
 
 /**
@@ -310,8 +436,9 @@ export function beamShade(P: N, L: N, own: N, lit: N): N {
         const q: N = o.add(d.mul(t));
         const reach: N = b.half.length().add(0.5);
         If(q.dot(q).lessThan(reach.mul(reach)), () => {
-          const soft: N = s.edge.add(s.headFace.mul(o.length()).div(D.length().max(1e-3))).max(1e-3);
-          seen.mulAssign(mix(float(1), smoothstep(soft.negate(), soft, clearanceNode(o, d, b.half)), b.weight));
+          const length = D.length().max(1e-3);
+          const soft: N = s.edge.add(s.headFace.mul(o.length()).div(length)).max(1e-3);
+          seen.mulAssign(mix(float(1), smoothstep(soft.negate(), soft, lightClearance(o, d, length, b, soft)), b.weight));
         });
       });
     });
@@ -335,7 +462,21 @@ export function vehicleSky(): N {
         const o: N = b.at(P).toVar();
         const h: N = b.half;
         If(max(abs(o.x).sub(h.x), abs(o.z).sub(h.z)).lessThan(SKY_REACH).and(o.y.lessThan(h.y)).and(o.y.greaterThan(h.y.add(SKY_BELOW).negate())), () => {
-          seen.mulAssign(skyShadeNode(o, h, s.round).mul(b.weight).oneMinus());
+          const open: N = skyShadeNode(o, h, s.round).oneMinus().toVar();
+          // The tyre blocks most of the remaining low-angle sky immediately at
+          // its tread. Only the wheel in this quadrant can reach the pixel. A
+          // suspended wheel loses that contact instead of painting the road below.
+          If(abs(o.x).lessThan(h.x.add(0.36)).and(abs(o.z).lessThan(h.z)).and(o.y.lessThan(h.y.negate().add(0.26))), () => {
+            const index = i.mul(4).add(TYRE_BASE).add(o.z.lessThan(0).select(int(2), int(0))).add(o.x.lessThan(0).select(int(1), int(0)));
+            const tyre: N = s.rows.element(index).toVar();
+            const d: N = o.sub(tyre.xyz);
+            const side: N = abs(d.x).sub(tyre.w.mul(0.71)).max(0);
+            const end: N = abs(d.z).sub(0.045).max(0);
+            const miss: N = vec3(side, end.mul(0.79), d.y.min(0).mul(1.55)).length();
+            const contact: N = smoothstep(0, 0.235, miss).oneMinus().mul(tyre.w.greaterThan(0).select(s.contact, float(0)));
+            open.mulAssign(contact.oneMinus());
+          });
+          seen.mulAssign(mix(float(1), open, b.weight));
         });
       });
       // (never quite 0: what is under a car still gets the light the road around it throws back; the lamps' pool
@@ -355,6 +496,20 @@ export function receiveVehicleShade(material: Material) {
   if (!m.isNodeMaterial) return;
   m.userData.vehicleShade = true;
   m.aoNode = m.aoNode ? m.aoNode.mul(vehicleSky()) : vehicleSky();
+}
+
+/** The low profile has no shadow maps. Apply one soft contact factor
+ * to the finished pavement under each chassis, including reflected light
+ * and direct light. No extra draw or per-light box tests. */
+export function contactShade(material: Material) {
+  const m = material as MeshStandardNodeMaterial;
+  m.outputNode = vec4(output.rgb.mul(vehicleSky()), output.a);
+}
+
+export function plainPavement(params: THREE.MeshStandardMaterialParameters) {
+  const m = new MeshStandardNodeMaterial(params);
+  contactShade(m);
+  return m as unknown as THREE.MeshStandardMaterial;
 }
 
 /** whether a material takes the vehicles' shade (`receiveVehicleShade`) */

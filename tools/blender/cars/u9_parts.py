@@ -30,8 +30,11 @@ def materials(paint='#1b1d22'):
     m.add('chrome', '#d8dade', metallic=1.0, roughness=0.08)
     m.add('headlight', '#dfe6ee', metallic=0.4, roughness=0.1, image=_img('headlamp.png'), emissive='#fff4e0')
     m.add('taillight', '#3a0506', roughness=0.25, image=_img('taillamp.png'), emissive='#ff1a10')
+    m.add('lens_smoke', '#1f1016', metallic=0.24, roughness=0.19)
+    m.add('lens_ruby', '#651420', metallic=0.32, roughness=0.21)
     m.add('rim', '#2c2e32', metallic=1.0, roughness=0.34)          # dark graphite forged wheels
     m.add('rimface', '#c4c7cc', metallic=1.0, roughness=0.2)       # their machined spoke faces and lip
+    m.add('rim_edge', '#6c727c', metallic=0.90, roughness=0.27)
     m.add('brake', '#b3141a', metallic=0.2, roughness=0.4)           # red calipers (c00, c14, c32)
     m.add('disc', '#8a8886', metallic=1.0, roughness=0.36)
     m.add('under', '#101112', roughness=0.9)
@@ -187,26 +190,56 @@ def _orient(part, out):
             f.normal_flip()
 
 
-def _spoke(part, mats, path, half, depth=0.032, xo=0.0, dish=0.034):
-    """one spoke arm along path [(r, angle)], half widths per point; its face (outwards, +x) machined, the sides dark;
-    the face sinks toward the hub (dish)"""
-    rows = []
-    n = len(path)
-    for k, ((r, a), hw) in enumerate(zip(path, half)):
-        t = (r - 0.06) / (RIM_R - 0.06)
-        face = xo - 0.010 - dish * (1 - min(1.0, max(0.0, t))) ** 1.6
-        ring = [(face - depth, -hw * 1.08), (face, -hw), (face, hw), (face - depth, hw * 1.08)]
-        rows.append([(x, r * math.sin(a) + sd * math.cos(a), r * math.cos(a) - sd * math.sin(a)) for x, sd in ring])
+def _spoke(part, mats, xo, a0):
+    """Sweep both halves of one forged Y. They share the face, back and
+    root of the split, so there are no end caps across the machined face."""
     sp = K.Part('spoke')
-    sp.grid(rows, mats['rim'], smooth=False, closed=True)
-    for row in (rows[0], rows[-1]):
-        sp.face(row, mats['rim'], smooth=False)
+    rim = mats['rim']
+
+    def section(r, a, side, off, hw, fork=False):
+        t = (r - .06) / (RIM_R - .06)
+        face = xo - .010 - .034 * (1 - t) ** 1.6
+        # The new inside wall starts at the centre line of the trunk.
+        # Ease its bevel in as the two arms part.
+        roll = .0024
+        outside = off + hw
+        inside = off - hw
+        bead = min(roll, (r - .14) * .32) if fork else 0
+        xy = [(-.032, inside), (-.032, outside + .001),
+              (-.0048, outside), (-.001, outside - .0007), (0, outside - roll), (0, inside + bead)]
+        if fork:
+            xy += [(-.001, inside + bead * .3), (-.0048, inside)]
+        return [(face + dx, r * math.sin(a) + side * u * math.cos(a),
+                 r * math.cos(a) - side * u * math.sin(a)) for dx, u in xy]
+
+    end = RIM_R - .007
+    for side in (1, -1):
+        trunk = [section(.065 + .075 * k / 3, a0, side, .012 - .002 * k / 3, .012 - .002 * k / 3)
+                 for k in range(4)]
+        roots = sp.grid(trunk, rim)
+        sp.face(roots[0], rim, smooth=False)
+        branch = []
+        for t in (0., .11, .29, .51, .75, 1.):
+            r = .14 + (end - .14) * t
+            a = a0 + side * (.217 * end - .010) * t ** 1.25 / r
+            branch.append(section(r, a, side, .010, .010 + .0045 * t, fork=True))
+        tips = sp.grid(branch, rim, closed=True)
+        sp.face(tips[-1], rim, smooth=False)
+
+    bmesh.ops.remove_doubles(sp.bm, verts=sp.bm.verts, dist=1e-6)
+    assert all(e.is_manifold for e in sp.bm.edges)
     bmesh.ops.recalc_face_normals(sp.bm, faces=sp.bm.faces)
     sp.bm.normal_update()
-    fi = sp.slot(mats['rimface'])
+    bright = sp.slot(mats['rimface'])
+    edge = sp.slot(mats['rim_edge'])
     for f in sp.bm.faces:
-        if K.G(f.normal).x > 0.8:
-            f.material_index = fi
+        if not f.smooth:
+            continue
+        nx = K.G(f.normal).x
+        if nx > .935:
+            f.material_index = bright
+        elif nx > .22:
+            f.material_index = edge
     part.absorb(sp)
 
 
@@ -214,39 +247,43 @@ def rim(part, mats, w):
     """the Xtreme's forged wheel (c14 / c17): five spokes, each splitting into two arms toward the rim; dark graphite,
     the spoke faces and the lip machined bright; a deep barrel; the centre cap"""
     xo = w / 2 + 0.012
+    # Keep the wheel colour cells in their original order.
+    for key in ('rimface', 'rim_edge', 'rim'):
+        part.slot(mats[key])
+    # One turned profile from the bead protector past the rolled lip and
+    # down the inside of the barrel. Its normal turns in towards the axle.
     lip = K.Part('lip')
-    _lathe(lip, [(xo - 0.022, RIM_R + 0.004), (xo - 0.004, RIM_R + 0.016), (xo, RIM_R + 0.014), (xo + 0.002, RIM_R + 0.006),
-                 (xo + 0.002, RIM_R - 0.008), (xo - 0.03, RIM_R - 0.016)], mats['rimface'])
-    fix_out(lip)
+    section = [(-.018, .006), (-.004, .016), (.0004, .0145),
+               (.002, .0115), (.002, .006), (.0007, .001),
+               (-.007, -.008), (-.025, -.016)]
+    profile = [(xo + x, RIM_R + r) for x, r in section]
+    profile += [(-w / 2 + .010, RIM_R - .020), (-w / 2 - .004, RIM_R + .012)]
+    _lathe(lip, profile, mats['rim'], seg=72)
+    edge = lip.slot(mats['rim_edge'])
+    machined = lip.slot(mats['rimface'])
+    for f in lip.bm.faces:
+        p = K.G(f.calc_center_median())
+        r = math.hypot(p.y, p.z)
+        if p.x > xo - .003 and RIM_R - .004 < r < RIM_R + .013:
+            f.material_index = machined
+        elif p.x > xo - .009:
+            f.material_index = edge
     part.absorb(lip)
-    barrel = K.Part('barrel')
-    _lathe(barrel, [(xo - 0.03, RIM_R - 0.016), (xo - 0.05, RIM_R - 0.02), (-w / 2 + 0.01, RIM_R - 0.02),
-                    (-w / 2 - 0.004, RIM_R + 0.012)], mats['rim'])
-    _orient(barrel, Vector((1, 0, 0)))
-    for f in barrel.bm.faces:          # the barrel's inside faces the axle
-        g = K.G(f.calc_center_median())
-        if K.G(f.normal).dot(Vector((0, g.y, g.z))) > 0:
-            f.normal_flip()
-    part.absorb(barrel)
     for i in range(5):
-        a0 = 2 * math.pi * i / 5
-        # the trunk: hub to the split
-        _spoke(part, mats, [(0.065 + 0.075 * k / 4, a0) for k in range(5)], [0.024 - 0.004 * k / 4 for k in range(5)], xo=xo)
-        for sgn in (1, -1):
-            path, hw = [], []
-            for k in range(8):
-                t = k / 7
-                r = 0.13 + (RIM_R - 0.012 - 0.13) * t
-                path.append((r, a0 + sgn * (0.012 + 0.205 * t ** 0.8)))
-                hw.append(0.0105 + 0.004 * t)
-            _spoke(part, mats, path, hw, xo=xo)
+        _spoke(part, mats, xo, 2 * math.pi * i / 5)
     hub = K.Part('hub')
     _lathe(hub, [(xo - 0.07, 0.072), (xo - 0.046, 0.072), (xo - 0.040, 0.064), (xo - 0.038, 0.0)], mats['rim'], seg=30)
     fix_out(hub)
     part.absorb(hub)
     cap = K.Part('cap')
-    _lathe(cap, [(xo - 0.037, 0.040), (xo - 0.030, 0.036), (xo - 0.028, 0.0)], mats['rimface'], seg=24)
+    _lathe(cap, [(xo - 0.039, 0.044), (xo - 0.032, 0.041), (xo - 0.030, 0.035),
+                 (xo - 0.033, 0.031), (xo - 0.031, 0.0)], mats['rimface'], seg=24)
     fix_out(cap)
+    edge = cap.slot(mats['rim_edge'])
+    for f in cap.bm.faces:
+        p = K.G(f.calc_center_median())
+        if math.hypot(p.y, p.z) < 0.035:
+            f.material_index = edge
     part.absorb(cap)
 
 
@@ -269,6 +306,11 @@ def wheels(root, mats, count):
         # 12 mm over the tread's width at the sidewalls' bulge, as the tyre the photos were fitted with (the outline
         # of c12 / c32 lost that strip with the plain width)
         got = CC.tyre(t, TYRE_R, RIM_R + 0.002, TYRE_W[axle] + 0.012, RIM_W[axle] - 0.006, grooves=3)
+        # Roll the outer sidewall back behind the rim protector. Use the kit's existing
+        # rings, keeping the tyre's envelope, tread, UVs and the bead seat unchanged.
+        for v in t.bm.verts:
+            if v.co.x > 0 and abs(math.hypot(v.co.y, v.co.z) - (got['r_rim'] + 0.022)) < 1e-5:
+                v.co.x -= 0.0018
         info = info or got
         r_disc = 0.205 if axle == 'f' else 0.195
         x_face = RIM_W[axle] / 2 + 0.012 - 0.14 + 0.018            # the old rotor's outer face
@@ -281,7 +323,7 @@ def wheels(root, mats, count):
                 f.normal_flip()
             t, c = CC.turned(t), c.mirrored()
         total += ps.tris() + t.tris() + c.tris()
-        ps.build(spin)
+        ps.build(spin, sharp=52)
         made += [(t, spin), (c, pivot)]
     mats.mats['tire'] = CC.tyre_material(info, 'NOCTURNE', '275/35ZR21 103Y')
     for mesh, parent in made:
@@ -297,12 +339,54 @@ def cabin(body, mats, count):
     import hayate_kit as HK
     tub = K.Part('interior')
     it, dash, pl, carpet = mats['interior'], mats['c_dash'], mats['c_plastic'], mats['c_carpet']
-    tub.face([(-0.74, 0.20, -0.62), (0.74, 0.20, -0.62), (0.74, 0.20, 1.45), (-0.74, 0.20, 1.45)], carpet, smooth=False, out=(0, 1, 0))
+    # The floor follows the toe board between the two front wheel housings.
+    floor = [(-0.62, 0.74), (0.80, 0.74), (0.94, 0.55), (1.29, 0.55)]
+    for (z, x), (z1, x1) in zip(floor, floor[1:]):
+        tub.face([(-x, 0.20, z), (x, 0.20, z), (x1, 0.20, z1), (-x1, 0.20, z1)], carpet, smooth=False, out=(0, 1, 0))
+    tub.face([(-0.55, 0.20, 1.29), (0.55, 0.20, 1.29), (0.55, 0.78, 1.29), (-0.55, 0.78, 1.29)],
+             it, smooth=False, out=(0, 0, -1))
     for s in (1, -1):
         tub.face([(0.76 * s, 0.20, -0.62), (0.76 * s, 0.20, 0.95), (0.76 * s, 0.90, 0.95), (0.76 * s, 0.90, -0.62)], it,
                  smooth=False, out=(-s, 0, 0))
-    tub.face([(-0.76, 0.20, -0.62), (0.76, 0.20, -0.62), (0.76, 1.05, -0.62), (-0.76, 1.05, -0.62)], it, smooth=False, out=(0, 0, 1))
-    tub.box(dash, (0.0, 0.80, 1.20), (1.50, 0.20, 0.56), bevel=0.05, seg=2)
+    # The fitted flank narrows from x=0.90 at the top of the door card to
+    # x=0.702 at the glass. Tuck the bulkhead behind the belt on both sides.
+    for (y, x), (y1, x1) in [((0.20, 0.76), (0.90, 0.76)), ((0.90, 0.76), (1.05, 0.684))]:
+        tub.face([(-x, y, -0.62), (x, y, -0.62), (x1, y1, -0.62), (-x1, y1, -0.62)], it, smooth=False, out=(0, 0, 1))
+    # Follow the lower edge of the fitted glazing over the door cards and
+    # close the cabin behind the headrests, below the roof's trailing edge.
+    # Fitted glass edge, a few millimetres inside the side and below the screen.
+    belt = [(-0.949, 0.635, 1.075), (-0.742, 0.684, 1.048), (-0.490, 0.741, 1.015),
+            (-0.284, 0.778, 0.994), (-0.074, 0.792, 0.994), (0.314, 0.813, 0.993),
+            (0.653, 0.827, 0.985), (0.804, 0.819, 0.979), (0.952, 0.797, 0.970),
+            (1.048, 0.774, 0.957), (1.190, 0.718, 0.924), (1.244, 0.706, 0.916),
+            (1.323, 0.607, 0.916), (1.424, 0.477, 0.933), (1.504, 0.355, 0.946),
+            (1.557, 0.235, 0.944), (1.582, 0.0, 0.936)]
+    for s in (1, -1):
+        for (z, x, y), (z1, x1, y1) in zip(belt, belt[1:]):
+            tub.face([(s * x, y, z), (s * x1, y1, z1), (s * min(x1, 0.735), 0.825, z1),
+                      (s * min(x, 0.735), 0.825, z)], it, smooth=False, out=(-s, 0, 0))
+        tub.face([(s * 0.57, 0.805, -0.96), (s * 0.740, 0.805, -0.605),
+                  (s * 0.740, 0.20, -0.605), (s * 0.57, 0.20, -0.96)], it, smooth=False, out=(-s, 0, 0))
+    tub.face([(-0.55, 0.22, -0.96), (0.55, 0.22, -0.96), (0.565, 1.185, -0.96),
+              (-0.565, 1.185, -0.96)], it, smooth=False, out=(0, 0, 1))
+    for s in (-1, 1):
+        # Return the floor inside the wheel housing before the toe board.
+        for (z, x), (z1, x1) in zip(floor[1:], floor[2:]):
+            tub.face([(s * x, 0.20, z), (s * x1, 0.20, z1),
+                      (s * x1, 0.78, z1), (s * x, 0.78, z)], it, smooth=False, out=(-s, 0, -1))
+        # Small return at the glass corner just behind each headrest.
+        tub.face([(s * 0.55, 0.990, -0.96), (s * 0.565, 1.185, -0.96),
+                  (s * 0.583, 1.187, -0.944), (s * 0.635, 1.075, -0.949)],
+                 it, smooth=False, out=(-s, 0, 1))
+    # Taper the lower corners at the wheel arches. Keep the dash top
+    # out to the belt so no light leaks past the windscreen's bottom.
+    block = K.Part('dash')
+    block.box(dash, (0.0, 0.79, 1.20), (1.50, 0.20, 0.56), bevel=0.05, seg=2)
+    for v in block.bm.verts:
+        w = max(0.0, min(1.0, (0.89 - v.co.z) / 0.046))
+        v.co.x *= 1 - 0.225 * w
+    tub.absorb(block)
+    block.bm.free()
     tub.box(pl, (0.0, 0.31, 0.20), (0.22, 0.22, 1.50), bevel=0.03, seg=1)
     tub.box(pl, (0.0, 0.62, 0.86), (0.26, 0.40, 0.20), bevel=0.03, seg=1)
     count['interior'] = tub.tris()
@@ -313,7 +397,7 @@ def cabin(body, mats, count):
                 bolster=1.4, cloth='c_leather', insert='c_red')
     CC.steering_wheel(fur, (0.36, 0.74, 0.78), tilt=20.0, R=0.175)
     CC.binnacle(fur, 0.36, 0.895, 0.93, width=0.36, height=0.07, depth=0.20)
-    CC.inside_mirror(fur, 1.20, 0.46)
+    CC.inside_mirror(fur, 1.214, 0.460)
     count['furniture'] = fur.tris()
     CC.build(fur, body, mats.mats)
 

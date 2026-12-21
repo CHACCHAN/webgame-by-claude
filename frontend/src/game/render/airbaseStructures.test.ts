@@ -1,0 +1,104 @@
+import * as THREE from 'three';
+import { afterEach, expect, it, vi } from 'vitest';
+import { EDWARDS, EDWARDS_FIELD, edwardsFrame, edwardsHeight } from '../track/courseDesign';
+import { MOJAVE } from '../track/landforms';
+import { buildTerrain } from '../track/terrain';
+import { Track } from '../track/Track';
+import { LIFT_SLAB, pavementBed, taxiwayStrips } from './airbasePavement';
+import { buildAirbaseStructures, type AirbaseLight } from './airbaseStructures';
+import { rootingPoint } from './vegetationPlanting';
+
+afterEach(() => { vi.unstubAllGlobals(); });
+
+it('seats the Edwards signs, lamps and equipment on the drawn ground and joins their supports', () => {
+  // Only the sign atlas needs a canvas.
+  const pen = { fillRect() {}, strokeRect() {}, fillText() {}, save() {}, drawImage() {}, restore() {} };
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
+  const track = new Track(EDWARDS), field = edwardsFrame();
+  const { near, heightAt: ground } = buildTerrain(track, MOJAVE);
+  const bed = pavementBed(near);
+  const place = (a: number, b: number, up = 0) => {
+    const [x, z] = field.at(a, b);
+    return new THREE.Vector3(x, ground(x, z) + up, z);
+  };
+  const lane = field.of(track.pos[0], track.pos[2])[1];
+  const iRunway = track.zone.indexOf('runway'), hdg = track.headingAt(track.finishS);
+  const lights: AirbaseLight[] = [];
+  const { group } = buildAirbaseStructures({
+    track, ground, place, lane, iRunway, iLake: track.zone.indexOf('lakebed'), strips: taxiwayStrips(track),
+    heading: Math.PI - EDWARDS_FIELD.bearing * Math.PI / 180,
+    fin: track.pointAt(track.finishS), finDir: { dx: Math.sin(hdg), dz: Math.cos(hdg) },
+    quality: { treeDensity: 1, treeLod: 560, shadows: true, photoTextures: true, surfaceDetail: 2 },
+    lamps: [], lights, roofLamps: [], mastLamps: [], casters: [],
+  });
+  const metal = (group.getObjectByName('airbase-metal') as THREE.Mesh).geometry.getAttribute('position');
+  const walls = (group.getObjectByName('buildings') as THREE.Mesh).geometry.getAttribute('position');
+  // Use the triangle under each merged foot vertex, or the surface carrying it.
+  function check(pos: typeof metal, p: THREE.Vector3, radius: number, top: number, seat?: number) {
+    let bottom = Infinity, highest = -Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i);
+      if ((x - p.x) ** 2 + (z - p.z) ** 2 > radius ** 2) continue;
+      const surface = seat ?? rootingPoint(bed, x, z).y;
+      bottom = Math.min(bottom, pos.getY(i) - surface);
+      highest = Math.max(highest, pos.getY(i));
+    }
+    const where = `x=${p.x.toFixed(2)} z=${p.z.toFixed(2)}`;
+    expect(bottom, where).toBeLessThan(0);
+    expect(highest, where).toBeGreaterThanOrEqual(ground(p.x, p.z) + top - 0.005);
+  }
+  function sign(s: number, lateral: number, span: number, bottom: number) {
+    const p = track.pointAt(s, lateral), h = track.headingAt(s);
+    for (const x of [-span, span]) {
+      check(metal, new THREE.Vector3(p.x + Math.cos(h) * x, 0, p.z - Math.sin(h) * x), 0.1, bottom);
+    }
+  }
+  for (const d of [580, 1400, 2100]) sign(iRunway - d, -16, 1.1, 0.325);
+  for (const side of [-1, 1]) {
+    sign(iRunway - 125, side * 16.3, 1.35, 0.375);
+    sign(iRunway - 128, side * 14.3, 0.36, 0.175);
+  }
+  const blue = lights.filter((l) => l.color[2] > 2);
+  const runway = lights.filter((l) => l.size === 2.3 || l.size === 2.6);
+  expect(blue.length).toBeGreaterThan(180);
+  expect(runway).toHaveLength(152 + 2 * 11);
+  let low = 0;
+  for (const l of [...blue, ...runway]) {
+    const [a, b] = field.of(l.x, l.z);
+    const p = place(a, b);
+    const taxi = l.color[2] > 2;
+    if (taxi) {
+      // No blue post over the white runway marking at station 3124.
+      expect(a < 0 || Math.abs(b) > EDWARDS_FIELD.runway.width / 2).toBe(true);
+      expect(b).toBeLessThan(EDWARDS_FIELD.apron.b0);
+    }
+    // Also catch the apron rim crossing the exit and the first runway
+    // light over the taxiway. Use the whole approach, independent of strips.
+    let clearance = Infinity;
+    for (let i = 0; i < iRunway; i++) if (track.zone[i] === 'taxiway') {
+      const d = Math.hypot(l.x - track.pos[3 * i], l.z - track.pos[3 * i + 2]);
+      clearance = Math.min(clearance, d - track.pave[i] / 2);
+    }
+    const inset = a > EDWARDS_FIELD.runway.length || clearance < 0;
+    if (inset) {
+      low++;
+      expect(taxi).toBe(false);
+      expect(l.y).toBeCloseTo(edwardsHeight(a) + 0.025, 4);
+      check(metal, p, 0.19, edwardsHeight(a) - p.y + 0.012, edwardsHeight(a));
+    } else {
+      expect(l.y - p.y).toBeCloseTo(taxi ? 0.38 : 0.45, 4);
+      check(metal, p, 0.21, taxi ? 0.36 : 0.42);
+      expect(clearance, `a=${a} b=${b}`).toBeGreaterThan(0.2);
+    }
+  }
+  expect(low).toBe(11 + 3 + 1); // 22L overrun, 04R threshold, 04R edge
+  const { a0, b0 } = EDWARDS_FIELD.apron;
+  const mast = place(a0 + 61, b0 - 4);
+  check(walls, mast, 1.1, 1.2);
+  check(metal, mast, 0.33, 12.5 + 1.325, mast.y + 12.5 + 1.09);
+  const yaw = 0.22;
+  for (const x of [-1.22, 1.22]) for (const z of [-0.9, 0.9]) {
+    const p = place(a0 + 18.5 + z * Math.cos(yaw) - x * Math.sin(yaw), lane + 71.5 + x * Math.cos(yaw) + z * Math.sin(yaw));
+    check(walls, p, 0.16, 0.125, edwardsHeight(field.of(p.x, p.z)[0]) + LIFT_SLAB);
+  }
+}, 30000);

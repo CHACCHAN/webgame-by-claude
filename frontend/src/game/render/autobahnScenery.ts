@@ -1,4 +1,7 @@
+import { layersLoaded } from './surfaceTextures';
 import * as THREE from 'three';
+import { cullRoad, cullTerrain } from './groundCull';
+import { mergedBounds, placementBounds } from './sceneryBounds';
 import { shadeScene, type ShadeCaster } from './farShade';
 import { vegetationFrame } from './vegetation';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -25,13 +28,16 @@ import {
   type SceneryResult,
 } from './TrackScenery';
 import { AutobahnTraffic } from './autobahnTraffic';
-import { buildAutobahnStructures } from './autobahnStructures';
+import { buildAutobahnStructures, buildGuardrails } from './autobahnStructures';
+import { autobahnFields, meadow } from './autobahnFields';
+import { rootingPoint, turbineClearings } from './vegetationPlanting';
 import { cutout } from './instancing';
+import { lowGround } from './lowGround';
 import { groundMaterial, type GroundLook } from './terrainMaterial';
 import { roadMaterial as roadSurface } from './roadMaterial';
-import { concreteMaterial, LensShapes, lensMaterial } from './structureMaterials';
+import { concreteMaterial, LensShapes, lensMaterial, metalMaterial } from './structureMaterials';
 import { GROUND_BACK } from './beamPattern';
-import { receiveVehicleShade } from './vehicleShade';
+import { plainPavement, receiveVehicleShade } from './vehicleShade';
 import { retroreflective } from './retroreflect';
 import { step, uv } from 'three/tsl';
 
@@ -46,6 +52,7 @@ import { step, uv } from 'three/tsl';
  */
 
 const MEDIAN = 2.6;
+const DECK_LIP = 0.7;
 /** the road's second uv set (no longer read: the lamps' pools were a light map on it): rows every LM_STEP samples */
 const LM_STEP = 4;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -98,11 +105,160 @@ function ribbon(track: Track, a: number, b: number, profile: (i: number) => [num
   b = clamp(Math.round(b), 0, track.count - 1);
   const rows: THREE.Vector3[][] = [], along: number[] = [];
   for (let i = a; ; i = Math.min(b, i + step)) {
-    rows.push(profile(i).map(([lat, h]) => track.pointAt(i, lat).setY(track.pointAt(i, lat).y + h)));
+    rows.push(profile(i).map(([lat, h]) => track.pointAt(i, lat).addScaledVector(UP, h)));
     along.push(i);
     if (i >= b) break;
   }
   return rows.length > 1 ? loft(rows, along, uScale, vScale) : null;
+}
+
+/** Meet the asphalt skirts just below their lips. A gravel strip gives way to short grass in
+ * the shallow median swale and on the sloped verges. Nothing crosses the viaduct's open gap. */
+export function autobahnVerges(track: Track, edge: number, outer: number, bridges: [number, number][], gore: number) {
+  // Lateral offset, drop and distance into the grass (the same blend as the ground's surf.x).
+  const strips = [
+    [[outer - 3.6, 0.56, 4], [outer - 1.45, 0.1, 3.9], [outer, 0.024, 0]],
+    [[-edge - MEDIAN, 0.024, 0], [-edge - MEDIAN / 2, 0.115, 4.4], [-edge, 0.024, 0]],
+    [[edge, 0.024, 0], [edge + 1.45, 0.1, 3.9], [edge + 3.6, 0.56, 4]],
+  ];
+  const pos: number[] = [], idx: number[] = [], beyond: number[] = [];
+  const p = new THREE.Vector3();
+  const spans: [number, number][] = [];
+  let start = 0;
+  for (const [a, b] of bridges) {
+    spans.push([start, a - 2]);
+    start = b + 2;
+  }
+  spans.push([start, track.count - 1]);
+  for (const strip of strips) for (const [lo, hi] of spans) {
+    if (hi <= lo) continue;
+    let prev = -1;
+    // Meet the two deck ends exactly, and share the asphalt's 4 m rows in between.
+    for (let s = lo; ; s = Math.min(Math.floor(s / 4) * 4 + 4, hi)) {
+      // At the gore the two carriageways still share a shoulder.
+      // Tuck the fill under the overlapping asphalt skirts.
+      const under = strip[0][0] === edge ? smoothstep(gore - 40, gore - 8, s) * smoothstep(gore + 42, gore + 16, s) : 0;
+      const row = pos.length / 3;
+      for (const [lat, drop, d] of strip) {
+        track.pointAt(s, lat, p);
+        pos.push(p.x, p.y - lerp(drop, 0.56, under), p.z);
+        beyond.push(d);
+      }
+      if (prev >= 0) for (let k = 0; k < strip.length - 1; k++) {
+        const a = prev + k, b = row + k;
+        idx.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+      prev = row;
+      if (s === hi) break;
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return { geo, beyond };
+}
+
+interface SlipRow { left: THREE.Vector3; r: THREE.Vector3; w: number; v: number; d: number }
+
+/** Fair the cutting behind the exit in road coordinates. Its abrupt bank otherwise
+ * crosses one diagonal of the 8 m grid after another. Only the local drawing and
+ * planting grid changes. Keep the survey and the main carriageways untouched. */
+function exitCut(track: Track, terrain: TerrainData, edge: number, gore: number, slip: SlipRow[]) {
+  const { x0, z0, nx, nz, cell, heights, roadDist } = terrain.near;
+  const graded = heights.slice();
+  const start = gore - 86, end = gore + 476;
+  const toe = 9, top = 40;
+  const bounds = new THREE.Box3();
+  for (let s = start; s <= end; s += cell) bounds.expandByPoint(track.pointAt(s, edge + (toe + top) / 2));
+  bounds.expandByPoint(track.pointAt(end, edge + (toe + top) / 2));
+  bounds.expandByScalar((top - toe) / 2 + 2 * cell);
+  const firstX = Math.max(0, Math.ceil((bounds.min.x - x0) / cell));
+  const firstZ = Math.max(0, Math.ceil((bounds.min.z - z0) / cell));
+  // Round the toe and crest over one cell.
+  const ramp = (u: number) => u <= 0 ? 0 : u < cell ? u * u / (2 * cell) : u - cell / 2;
+  for (let j = firstZ; j < nz && z0 + j * cell <= bounds.max.z; j++) {
+    for (let i = firstX; i < nx && x0 + i * cell <= bounds.max.x; i++) {
+      const k = j * nx + i;
+      // Reject most of the diagonal strip's bounding box using the
+      // survey distance before doing a full projection onto the road.
+      if (roadDist && (roadDist[k] < edge + toe - cell || roadDist[k] > edge + top + cell)) continue;
+      const { s, lateral } = track.project(x0 + i * cell, heights[k], z0 + j * cell);
+      const u = lateral - edge;
+      if (u < toe || u > top || s <= start || s >= end) continue;
+      // The widening exit needs most of another cell of level verge.
+      const d = s - gore;
+      const foot = toe + 7 * smoothstep(200, 105, d);
+      const run = top - foot - cell;
+      const bed = track.pointAt(s, edge + toe), crest = track.pointAt(s, edge + top);
+      // Round the return into the existing bank as the inside verge opens.
+      const back = smoothstep(202, 290, d) * smoothstep(410, 290, d);
+      const across = u - foot + 0.56 * back * (u - foot) * (top - u) / (top - foot);
+      const part = (ramp(across) - ramp(across - run)) / run;
+      const h = lerp(terrain.heightAt(bed.x, bed.z), terrain.heightAt(crest.x, crest.z), part);
+      const weight = smoothstep(start, start + 24, s) * smoothstep(end, end - 32, s);
+      graded[k] = lerp(heights[k], h, weight);
+    }
+  }
+  // Make room for the slip where it cuts through the ridge. The bench
+  // includes the shoulders and part of a grid cell on each side. Let the
+  // banks rise a metre in two until they meet undisturbed ground.
+  const radius = 26;
+  for (const { left, r, w, d } of slip) {
+    if (d < 156) continue;
+    const c = left.clone().addScaledVector(r, w / 2);
+    bounds.expandByPoint(c);
+    const ix = Math.max(0, Math.ceil((c.x - radius - x0) / cell));
+    const iz = Math.max(0, Math.ceil((c.z - radius - z0) / cell));
+    for (let j = iz; j < nz && z0 + j * cell <= c.z + radius; j++) {
+      for (let i = ix; i < nx && x0 + i * cell <= c.x + radius; i++) {
+        const k = j * nx + i;
+        const distance = Math.hypot(x0 + i * cell - c.x, z0 + j * cell - c.z);
+        graded[k] = Math.min(graded[k], c.y - 0.62 + ramp(distance - 6.5) / 2);
+      }
+    }
+  }
+  bounds.expandByScalar(radius + cell);
+  const near = { ...terrain.near, heights: graded };
+  // Tree height limits are measured from the root. A change to that allowance
+  // can change a random branch and move trees elsewhere on the course.
+  const rise = (x: number, z: number) => {
+    if (x < bounds.min.x || x > bounds.max.x || z < bounds.min.z || z > bounds.max.z) return 0;
+    return rootingPoint(near, x, z).y - rootingPoint(terrain.near, x, z).y;
+  };
+  // Bake light on the same triangles as the grass. Keep the unmodified
+  // sampler everywhere else, including species selection on the plateau.
+  const heightAt = (x: number, z: number) => rise(x, z) ? rootingPoint(near, x, z).y : terrain.heightAt(x, z);
+  return { surface: { ...terrain, near }, rise, land: { near, heightAt } };
+}
+
+/** Share the ground material and its wet response with the bridge approaches and the median. */
+function bankSurface(g: THREE.BufferGeometry, grid: TerrainData['near'], detail: boolean | 'low', beyond?: number[]) {
+  const p = g.attributes.position;
+  if (detail === 'low') {
+    const color = new THREE.BufferAttribute(new Uint8Array(p.count * 4), 4, true);
+    for (let i = 0; i < p.count; i++) {
+      const t = clamp((beyond?.[i] ?? 5) / 4, 0, 1);
+      color.setXYZW(i, 0.104 - t * 0.057, 0.11 + t * 0.01, 0.085 - t * 0.066, 1 - t);
+    }
+    return g.deleteAttribute('uv').deleteAttribute('uv1').setAttribute('color', color);
+  }
+  const uv1 = new THREE.BufferAttribute(new Float32Array(p.count * 2), 2);
+  const surf = new THREE.Uint8BufferAttribute(new Uint8Array(p.count * 4), 4, true);
+  const uv = detail ? null : new THREE.BufferAttribute(new Float32Array(p.count * 2), 2);
+  const color = detail ? null : new THREE.BufferAttribute(new Float32Array(p.count * 3), 3);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), d = beyond?.[i] ?? 5;
+    uv1.setXY(i, ((x - grid.x0) / grid.cell + 0.5) / grid.nx, ((z - grid.z0) / grid.cell + 0.5) / grid.nz);
+    if (uv && color) {
+      uv.setXY(i, x / 7, z / 7);
+      const t = clamp(d / 4, 0, 1);
+      color.setXYZ(i, 0.095 - t * 0.06, 0.09 - t * 0.03, 0.075 - t * 0.058);
+    } else surf.setXYZW(i, (d + 2) / 34, 0.5, 0, 0);
+  }
+  if (uv && color) g.setAttribute('uv', uv).setAttribute('color', color);
+  else g.deleteAttribute('uv').setAttribute('surf', surf);
+  return g.setAttribute('uv1', uv1);
 }
 
 /** An oriented box (axes x, y, z unit and orthogonal) with its uvs in metres / 4. */
@@ -125,10 +281,14 @@ function faces(polys: THREE.Vector3[][]) {
   for (const poly of polys) {
     const base = pos.length / 3;
     const n = new THREE.Vector3().subVectors(poly[1], poly[0]).cross(new THREE.Vector3().subVectors(poly[2], poly[0])).normalize();
-    const ax = Math.abs(n.x) > 0.7 ? 'z' : 'x';
+    const u = new THREE.Vector3().crossVectors(UP, n);
+    if (u.lengthSq() < 1e-8) u.set(1, 0, 0);
+    else u.normalize();
+    const up = new THREE.Vector3().crossVectors(n, u);
     for (const v of poly) {
       pos.push(v.x, v.y, v.z);
-      uv.push(v[ax] / 4, (Math.abs(n.y) > 0.7 ? v.z : v.y) / 4);
+      const delta = v.clone().sub(poly[0]);
+      uv.push(delta.dot(u) / 4, delta.dot(up) / 4);
     }
     for (let k = 1; k < poly.length - 1; k++) idx.push(base, base + k, base + k + 1);
   }
@@ -144,7 +304,7 @@ function faces(polys: THREE.Vector3[][]) {
  * Asphalt strips (the slip road, the overpasses' roads) for the merged road mesh: rows of points across, with the
  * marking atlas' u per point, the distance along per row and the lightmap's uv per point. Faces turned up.
  */
-function asphalt(rows: { pts: THREE.Vector3[]; u: number[]; v: number; lm: [number, number][] }[]) {
+function asphalt(rows: { pts: THREE.Vector3[]; u: number[]; v: number; lm: [number, number][]; up?: THREE.Vector3 }[]) {
   const n = rows[0].pts.length, R = rows.length;
   const pos = new Float32Array(n * R * 3), nor = new Float32Array(n * R * 3), uv = new Float32Array(n * R * 2), uv1 = new Float32Array(n * R * 2);
   const road = new Float32Array(n * R * 2);
@@ -152,7 +312,7 @@ function asphalt(rows: { pts: THREE.Vector3[]; u: number[]; v: number; lm: [numb
     row.pts.forEach((p, k) => {
       const o = r * n + k;
       pos.set([p.x, p.y, p.z], o * 3);
-      nor.set([0, 1, 0], o * 3);
+      (row.up ?? UP).toArray(nor, o * 3);
       uv.set([row.u[k] / ATLAS_W, row.v], o * 2);
       uv1.set(row.lm[k], o * 2);
       // (metres from the strip's middle, half its width between the skirts: what render/roadMaterial.ts paints by)
@@ -194,6 +354,7 @@ function chunked(geo: THREE.BufferGeometry, mat: THREE.Material, items: { m: THR
     const mesh = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach((m, k) => mesh.setMatrixAt(k, m));
     mesh.computeBoundingSphere();
+    if (shadow) placementBounds(mesh);
     mesh.castShadow = shadow;
     mesh.receiveShadow = true;
     group.add(mesh);
@@ -201,48 +362,14 @@ function chunked(geo: THREE.BufferGeometry, mat: THREE.Material, items: { m: THR
   return group;
 }
 
-/**
- * A terrain grid (gridGeometry: PlaneGeometry order, nx × nz vertices) cut into tiles that share its vertex buffers,
- * so the renderer culls those behind the camera (normals, colours and lightmap uvs stay those of the whole grid).
- */
-export function tiles(geo: THREE.BufferGeometry, nx: number, nz: number, tx: number, tz: number, mat: THREE.Material, name: string) {
+/* Keep each named group and its shared terrain material, with one draw for all visible tiles. */
+export function tiles(geo: THREE.BufferGeometry, nx: number, nz: number, _tx: number, _tz: number, mat: THREE.Material, name: string) {
   const group = new THREE.Group();
   group.name = name;
-  const index = geo.index!.array;
-  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
-  const cx = nx - 1, cz = nz - 1;
-  for (let a = 0; a < tx; a++)
-    for (let b = 0; b < tz; b++) {
-      const i0 = Math.floor((a * cx) / tx), i1 = Math.floor(((a + 1) * cx) / tx);
-      const j0 = Math.floor((b * cz) / tz), j1 = Math.floor(((b + 1) * cz) / tz);
-      const idx = new Uint32Array((i1 - i0) * (j1 - j0) * 6);
-      let o = 0;
-      for (let j = j0; j < j1; j++) {
-        idx.set(index.subarray((j * cx + i0) * 6, (j * cx + i1) * 6), o);
-        o += (i1 - i0) * 6;
-      }
-      const g = new THREE.BufferGeometry();
-      for (const [k, v] of Object.entries(geo.attributes)) g.setAttribute(k, v);
-      g.setIndex(new THREE.BufferAttribute(idx, 1));
-      const box = new THREE.Box3();
-      const v = new THREE.Vector3();
-      for (const j of [j0, j1]) for (let i = i0; i <= i1; i++) box.expandByPoint(v.fromBufferAttribute(pos, j * nx + i));
-      for (let j = j0; j <= j1; j++) for (const i of [i0, i1]) box.expandByPoint(v.fromBufferAttribute(pos, j * nx + i));
-      // heights inside the tile
-      let lo = box.min.y, hi = box.max.y;
-      for (let j = j0; j <= j1; j += 2) for (let i = i0; i <= i1; i += 2) {
-        const y = pos.getY(j * nx + i);
-        lo = Math.min(lo, y);
-        hi = Math.max(hi, y);
-      }
-      box.min.y = lo - 1;
-      box.max.y = hi + 1;
-      g.boundingBox = box;
-      g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-      const mesh = new THREE.Mesh(g, mat);
-      mesh.name = name;
-      group.add(mesh);
-    }
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = name;
+  cullTerrain(mesh, nx, nz);
+  group.add(mesh);
   return group;
 }
 
@@ -331,17 +458,17 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   const inGap = (s: number) => s > railGap[0] && s < railGap[1];
 
   // ---------------------------------------------------------------- materials
-  const steel = new THREE.MeshStandardMaterial({ color: '#e1e4e1', metalness: 0.55, roughness: 0.38, side: THREE.DoubleSide });
-  const galvanised = new THREE.MeshStandardMaterial({ color: '#b9bdba', metalness: 0.5, roughness: 0.5 });
   // the layered look (quality medium and up): the ground, the road's wear and the concrete of render/structureMaterials.ts
   const detail = surfaceDetailOf(quality);
+  const mobile = !quality.photoTextures && !quality.surfaceDetail ? lowGround(true) : null;
+  const gridMode = mobile ? 'low' : !!detail;
+  const steel = detail ? metalMaterial() : new THREE.MeshStandardMaterial({ color: '#a9b0b2', metalness: 0.56, roughness: 0.48, side: THREE.DoubleSide });
+  steel.userData.lampBeam = 1;
   const concrete = detail
-    ? (concreteMaterial('formed', { doubleSide: true, uvScale: 4 }) as unknown as THREE.MeshStandardMaterial)
+    ? concreteMaterial('formed', { doubleSide: true, uvScale: 4 })
     : new THREE.MeshStandardMaterial({ map: makeConcreteTexture(false, null), roughness: 0.9, side: THREE.DoubleSide });
-  const grass = new THREE.MeshStandardMaterial({ color: '#33452a', roughness: 0.97, side: THREE.DoubleSide });
 
   // ---------------------------------------------------------------- the interchange's slip road
-  interface SlipRow { left: THREE.Vector3; r: THREE.Vector3; w: number; v: number; d: number }
   const slip: SlipRow[] = [];
   if (junction) {
     // taper: the asphalt widens to the right over 110 m before the gore
@@ -362,37 +489,39 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
       c.x += Math.sin(hd) * 2;
       c.z += Math.cos(hd) * 2;
     }
-    // heights: the main road's at first, then the ground's (smoothed), never below the ground across its width
-    const ground = (q: THREE.Vector3, h: number) => {
-      const rt = new THREE.Vector3(-Math.cos(h), 0, Math.sin(h));
-      let g = -Infinity;
-      for (const u of [-4.6, 0, 4.6]) g = Math.max(g, terrain.heightAt(q.x + rt.x * u, q.z + rt.z * u));
-      return g;
-    };
-    let ys = path.map(({ c, h, d }) => lerp(track.pos[clamp(gore + d, 0, end) * 3 + 1], ground(c, h) + 0.35, smoothstep(30, 170, d)));
-    for (let pass = 0; pass < 3; pass++) {
-      ys = ys.map((_, k) => {
-        let sum = 0, n = 0;
-        for (let j = Math.max(0, k - 8); j <= Math.min(ys.length - 1, k + 8); j++, n++) sum += ys[j];
-        return sum / n;
-      });
-      ys = ys.map((y, k) => (path[k].d > 50 ? Math.max(y, ground(path[k].c, path[k].h) + 0.25) : y));
-    }
-    path.forEach(({ c: cc, h, d }, k) => {
+    // Match the main grade exactly at the gore. Join the climb and the
+    // descent with parabolic vertical curves, independent of the survey's
+    // coarse triangles. The far end returns to a low fill in the field.
+    const y = at(gore, E).y, entry = (y - at(gore - 20, E).y) / 20;
+    // Intersections of the three tangents, measured from the gore.
+    const sag = 133, crest = 303, climb = 0.049;
+    const last = path[path.length - 1];
+    const finish = terrain.heightAt(last.c.x, last.c.z) + 1.65;
+    const descent = (finish - (y + sag * entry + (crest - sag) * climb)) / (last.d - crest);
+    const curve = (x: number, length: number) =>
+      x <= -length / 2 ? 0 : x >= length / 2 ? x : (x + length / 2) ** 2 / (2 * length);
+    path.forEach(({ c: cc, h, d }) => {
       const r = new THREE.Vector3(-Math.cos(h), 0, Math.sin(h));
       const left = cc.clone().addScaledVector(r, -4);
-      left.y = ys[k];
+      left.y = y + entry * d + (climb - entry) * curve(d - sag, 90) + (descent - climb) * curve(d - crest, 160);
       slip.push({ left, r, w: 8, v: 110 + d, d });
     });
     // lamps along its outer edge, delineators on both sides, keep the trees off it
     for (const row of slip) {
       const centre = row.left.clone().addScaledVector(row.r, row.w / 2);
       if (row.d % 10 === 0) keepOut.push({ x: centre.x, z: centre.z, r: 13 });
-      if (row.d >= 30 && row.d <= 340 && row.d % 40 === 30)
-        lamps.push({ position: row.left.clone().addScaledVector(row.r, row.w + 1.1), color: SODIUM.clone(), s: gore + row.d, aim: centre });
+      if (row.d >= 30 && row.d <= 340 && row.d % 40 === 30) {
+        // Seat the 62 cm footing on the sloping shoulder, before its break.
+        const position = row.left.clone().addScaledVector(row.r, row.w + 0.9).addScaledVector(UP, -0.115);
+        lamps.push({ position, color: SODIUM.clone(), s: gore + row.d, aim: centre });
+      }
     }
   }
   const slipLeft = (row: SlipRow, u: number) => row.left.clone().addScaledVector(row.r, u);
+  const splitWidth = (row: SlipRow) => {
+    const s = Math.min(gore + row.d, end);
+    return row.left.clone().sub(at(s, E)).dot(track.getRight(s));
+  };
 
   // ---------------------------------------------------------------- lamps
   // the junction is lit from masts in the median, the start and the finish with white LED lamps
@@ -426,7 +555,9 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
           pts[pts.length - 1].y -= 1.4;
           // the right edge line keeps its place while the taper widens (the left one appears once it is 7.4 m)
           const tex = us.map((u) => LAYOUT.slip + clamp(8 - row.w + u, -0.3, 8.3));
-          return { pts, u: tex, v: row.v, lm: us.map((u) => [(u + 0.6) / 9.2, lmY(slipRow0 + j)] as [number, number]) };
+          const a = slip[Math.max(j - 1, 0)], b = slip[Math.min(j + 1, slip.length - 1)];
+          const up = row.r.clone().cross(b.left.clone().sub(a.left)).normalize();
+          return { pts, up, u: tex, v: row.v, lm: us.map((u) => [(u + 0.6) / 9.2, lmY(slipRow0 + j)] as [number, number]) };
         }),
       ),
     );
@@ -435,30 +566,23 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
 
   // ---------------------------------------------------------------- guardrails, posts, delineators
   const railGeos: THREE.BufferGeometry[] = [];
-  const W_BEAM: [number, number][] = [[-0.12, 0.5], [-0.17, 0.56], [-0.11, 0.62], [-0.11, 0.68], [-0.17, 0.74], [-0.12, 0.8]];
-  const rightRuns: [number, number][] = junction ? [[0, railGap[0]], [railGap[1], end]] : [[0, end]];
-  for (const [a, b] of rightRuns) {
-    const g = ribbon(track, a, b, () => W_BEAM.map(([o, h]) => [E + o, h] as [number, number]));
-    if (g) railGeos.push(g);
-  }
-  // ours and the opposite carriageway's in the median (each faces its own road)
-  railGeos.push(ribbon(track, 0, end, () => W_BEAM.map(([o, h]) => [-(E + o), h] as [number, number]))!);
-  railGeos.push(ribbon(track, 0, end, () => W_BEAM.map(([o, h]) => [-(E + MEDIAN) + o, h] as [number, number]))!);
-  const posts: { m: THREE.Matrix4; s: number }[] = [];
-  for (let i = 0; i <= end; i += 4) {
-    const q = yawQ(track.heading[i]);
-    const lats = [-(E - 0.05), -(E + MEDIAN) - 0.05];
-    if (!inGap(i)) lats.push(E - 0.05);
-    for (const lat of lats) posts.push({ m: new THREE.Matrix4().compose(at(i, lat, 0.38), q, one), s: i });
-  }
-  group.add(chunked(new THREE.BoxGeometry(0.1, 1.0, 0.12), galvanised, posts, 'guardrail-posts', shadows));
+  const uprights: { m: THREE.Matrix4; s: number }[] = [];
+  const upright = (s: number, center: THREE.Vector3, yaw: number, width: number, height: number, depth: number) =>
+    uprights.push({ s, m: new THREE.Matrix4().compose(center, yawQ(yaw), new THREE.Vector3(width, height, depth)) });
+  const barrier = buildGuardrails(track, E, MEDIAN, railGap, !!detail, shadows);
+  group.add(barrier.near, barrier.far);
 
   // Delineators (Leitpfosten, StVO Zeichen 620): short ones on the guardrails, full posts where there is none, every
   // 50 m. Their reflectors face the traffic and return its headlights (`lensMaterial`): on the right of a
   // carriageway one upright rectangle (40 × 180 mm), on the left two round ones (Ø 60 mm) one over the other, white.
-  const shortPost = coloured([[new THREE.BoxGeometry(0.1, 0.5, 0.12).translate(0, 0.25, 0), '#f2f2ee'], [new THREE.BoxGeometry(0.106, 0.22, 0.126).translate(0, 0.36, 0), '#111111']]);
+  const shortPost = coloured([
+    [new THREE.BoxGeometry(0.1, 0.5, 0.12).translate(0, 0.25, 0), '#f2f2ee'],
+    [new THREE.BoxGeometry(0.106, 0.22, 0.126).translate(0, 0.36, 0), '#111111'],
+    [new THREE.BoxGeometry(0.134, 0.18, 0.09).translate(0, -0.076, 0), '#84898a'],
+  ]);
   const tallPost = coloured([[new THREE.BoxGeometry(0.12, 1.25, 0.14).translate(0, 0.62, 0), '#f2f2ee'], [new THREE.BoxGeometry(0.126, 0.25, 0.146).translate(0, 1.08, 0), '#111111']]);
   const delMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
+  delMat.userData.lampBeam = 1;
   const shortList: { m: THREE.Matrix4; s: number }[] = [], tallList: { m: THREE.Matrix4; s: number }[] = [];
   const lenses = new LensShapes();
   /**
@@ -481,40 +605,132 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
     else delineator(s, E - 0.05, false, false);
     delineator(s, -(E - 0.05), false, true);
     delineator(s, -(E + MEDIAN) - 0.05, false, true, true);
-    delineator(s, OUT - 0.9, true, false, true);
+    // On the viaduct the earth shoulder gives way to the raised 65 cm
+    // kerb. Set the post into it, inboard of both horizontal parapet rails.
+    if (inRanges(s, bridges, 2)) delineator(s, 0, true, false, true, at(s, OUT - DECK_LIP + 0.5, 0.06));
+    else delineator(s, OUT - 0.9, true, false, true);
   }
   for (const row of slip)
     if (row.d > 40 && row.d % 50 === 0) {
       // facing back along the slip road (its forward is (r.z, 0, −r.x)); u −0.9 is its left
       const back = new THREE.Vector3(-row.r.z, 0, row.r.x);
       for (const u of [-0.9, row.w + 0.9]) {
+        // The two carriageways still share a shoulder at the first pair.
+        if (u < 0 && splitWidth(row) < 1.45) continue;
         const b = slipLeft(row, u);
         b.y -= 0.45;
         delineator(gore + row.d, 0, true, u < 0, false, b, back);
       }
     }
-  group.add(chunked(shortPost, delMat, shortList, 'delineators', false, 1200));
-  group.add(chunked(tallPost, delMat, tallList, 'delineators-tall', false, 1200));
+  group.add(chunked(shortPost, delMat, shortList, 'delineators', false, 2400));
+  group.add(chunked(tallPost, delMat, tallList, 'delineators-tall', false, 2400));
   const reflectors = lenses.mesh(lensMaterial(), 'reflectors');
   if (reflectors) group.add(reflectors);
 
   // anti-glare slats on the median by the junction and the village
-  const glareRanges: [number, number][] = [...(junction ? [[junction[0] - 300, junction[1] + 150] as [number, number]] : []), ...villages];
+  // The lower screen at the exit still rises from the same median rail.
+  const glareRanges: [number, number, number][] = villages.map(([a, b]) => [a, b, 1]);
+  if (junction) glareRanges.unshift([junction[0] - 300, junction[1] + 150, 0.7]);
   const slatMat = cutout(new THREE.MeshStandardMaterial({ map: makeAntiGlareTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8 }));
-  const slatGeos = glareRanges.map(([a, b]) => ribbon(track, a, b, () => [[-(E + MEDIAN / 2), 0.75], [-(E + MEDIAN / 2), 1.75]], 4, 1, 1)).filter((g): g is THREE.BufferGeometry => !!g);
+  const mid = -(E + MEDIAN / 2);
+  const slatGeos = glareRanges.map(([a, b, h]) =>
+    ribbon(track, a, b, () => [[mid, 0.75], [mid, 0.75 + h]], 4, 1, 1 / h),
+  ).filter((g): g is THREE.BufferGeometry => !!g);
   if (slatGeos.length) {
     const slats = new THREE.Mesh(mergeGeometries(slatGeos), slatMat);
     slats.name = 'anti-glare';
+    slats.receiveShadow = true;
     group.add(slats);
+    for (const [a, b, h] of glareRanges) for (let s = a; s <= b; s += 4) {
+      const foot = at(s, mid);
+      // From the same buried foot to the top rail in the scaled texture.
+      const height = 0.24 + 0.75 + 0.91 * h;
+      if (!lamps.some((l) => l.position.distanceToSquared(foot) < 1)) upright(s, foot.addScaledVector(UP, height * 0.5 - 0.24), frame(s).h, 0.068, height, 0.058);
+    }
   }
 
   // ---------------------------------------------------------------- structures
   const concreteGeos: THREE.BufferGeometry[] = [];
+  const { surface, rise, land } = junction
+    ? exitCut(track, terrain, E, gore, slip)
+    : { surface: terrain, rise: () => 0, land: terrain };
   const grassGeos: THREE.BufferGeometry[] = [];
-  const piers: THREE.Matrix4[] = [];
-  /** a vertical box pier from the ground up to `top` (scaled unit box) */
-  const pier = (c: THREE.Vector3, yaw: number, w: number, d: number, bottom: number, top: number) =>
-    piers.push(new THREE.Matrix4().compose(new THREE.Vector3(c.x, (bottom + top) / 2, c.z), yawQ(yaw), new THREE.Vector3(w, top - bottom, d)));
+  if (slip.length > 1) {
+    // Keep a thin gravel lip under both asphalt edges. The taper starts
+    // on the main shoulder, so let its inside verge grow with the gap.
+    // The smooth grade allows a 4 m spacing. Include the join and both ends.
+    const samples = slip.filter(({ d }, i) => i % 2 === 0 || d === 0 || i === slip.length - 1);
+    const section: THREE.Vector3[] = [];
+    for (const inside of [false, true]) {
+      const side = inside ? samples.filter(row => row.d >= 0) : samples;
+      const rows = side.map(row => {
+        const gap = inside ? splitWidth(row) : 0;
+        const width = inside ? Math.min(gap + 0.07, 19) : 5;
+        const shoulder = Math.min(1.3, width * 0.55);
+        const point = (u: number, drop: number) =>
+          slipLeft(row, inside ? -u : row.w + u).addScaledVector(UP, -drop);
+        const lip = point(-0.05, 0.021), crown = point(shoulder, 0.021 + shoulder * 0.055);
+        // Before there is room for two verges, tuck the end under
+        // the main lip instead of exposing the steep asphalt sides.
+        const drop = lerp(0.022 + width * 0.015, 0.1 + (width - shoulder) / 1.95, smoothstep(0.6, 1.6, width));
+        const toe = point(width, drop);
+        return inside ? [toe, crown, lip] : [lip, crown, toe];
+      });
+      section.unshift(...rows[rows.length - 1]);
+      const apron = loft(rows, side.map(row => row.v));
+      // Share the normal across the two faces of the rounded shoulder.
+      const n = apron.getAttribute('normal'), v = new THREE.Vector3(), sum = new THREE.Vector3();
+      for (let i = 0; i < rows.length; i++) {
+        const a = 2 * i + 1, b = 2 * (i + rows.length);
+        sum.fromBufferAttribute(n, a).add(v.fromBufferAttribute(n, b)).normalize();
+        const d = side[i].d;
+        const blend = inside ? smoothstep(170, 213, d) * smoothstep(280, 242, d) : 0;
+        if (blend) {
+          // Round the foot into the hillside where it crosses the cut.
+          // The buried end of a long section may be well below the join.
+          const [foot, top] = rows[i];
+          const height = (p: THREE.Vector3) => p.y - rootingPoint(surface.near, p.x, p.z).y;
+          const depth = height(top);
+          const crossing = clamp(depth / Math.max(0.01, depth - height(foot)), 0, 1);
+          v.lerpVectors(top, foot, crossing);
+          // Take a full cell either side. A single triangle's slope
+          // would put the grid diagonals back into the light.
+          const h = (dx: number, dz: number) => rootingPoint(surface.near, v.x + dx, v.z + dz).y;
+          const cell = surface.near.cell;
+          v.set(h(-cell, 0) - h(cell, 0), 2 * cell, h(0, -cell) - h(0, cell)).normalize();
+          const toe = new THREE.Vector3().fromBufferAttribute(n, a - 1).lerp(v, blend).normalize();
+          n.setXYZ(a - 1, toe.x, toe.y, toe.z);
+          sum.lerp(v, (1 - crossing) * blend).normalize();
+        }
+        n.setXYZ(a, sum.x, sum.y, sum.z);
+        n.setXYZ(b, sum.x, sum.y, sum.z);
+      }
+      const beyond = Array.from({ length: rows.length * 4 }, (_, i) =>
+        (inside ? i >= rows.length * 2 && i % 2 === 1 : i < rows.length * 2 && i % 2 === 0) ? 0 : 4);
+      grassGeos.push(bankSurface(apron, terrain.near, gridMode, beyond));
+    }
+    // Return the same fill into the field at the far end of the modelled slip.
+    const last = slip[slip.length - 1], forward = new THREE.Vector3(last.r.z, 0, -last.r.x);
+    const endRows = [0, 1, 8].map(d => section.map(p =>
+      p.clone().addScaledVector(forward, d - 0.08).addScaledVector(UP, -0.06 * d - Math.max(0, d - 1) / 2)));
+    grassGeos.push(bankSurface(loft(endRows, [0, 1, 8]), terrain.near, gridMode));
+  }
+  const roofs: [number, number][] = [];
+  // Chamfer the arrises and carry metre-scaled formwork up each shaft. Scaling a unit box
+  // stretched four metres of formwork over a whole valley pier.
+  const pier = (c: THREE.Vector3, yaw: number, w: number, d: number, bottom: number, top: number) => {
+    const x = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    const z = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    const ring = (y: number, flare: number) => {
+      const a = w / 2 + flare, b = d / 2 + flare, t = Math.min(a, b) * 0.23;
+      return [[a, b - t], [a - t, b], [-a + t, b], [-a, b - t], [-a, -b + t], [-a + t, -b], [a - t, -b], [a, -b + t], [a, b - t]]
+        .map(([u, v]) => c.clone().setY(y).addScaledVector(x, u).addScaledVector(z, v));
+    };
+    const g = loft([ring(bottom, 0), ring(top - 0.54, 0), ring(top, 0.15)], [0, top - bottom - 0.54, top - bottom]);
+    const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i));
+    concreteGeos.push(g);
+  };
 
   // overpasses: a two-span road bridge across both carriageways at the zone's midpoint (pier in the median),
   // paved slopes in front of the abutments, its road on embankments either side
@@ -526,16 +742,39 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
     const yb = C.y + 5.3, yt = yb + 1.25;
     const P = (l: number, s: number, y: number) => new THREE.Vector3(C.x + D.x * l + A.x * s, y, C.z + D.z * l + A.z * s);
     const gAt = (l: number) => terrain.heightAt(C.x + D.x * l, C.z + D.z * l);
-    concreteGeos.push(box(P((L0 + L1) / 2, 0, (yb + yt) / 2), D, UP, A, L0 - L1, yt - yb, 2 * DW));
-    for (const side of [-1, 1]) concreteGeos.push(box(P((L0 + L1) / 2, side * (DW - 0.7), yt + 0.15), D, UP, A, L0 - L1 + 0.4, 0.3, 1.6));
-    // median pier: three columns under a cross beam
+    // Two haunched girders carry the continuous slab. The underside stays at the original
+    // clearance. The kerb overhang, drip and tapered webs catch light from below the bridge.
+    const deck = [
+      [-DW, 0], [-DW, -0.29], [-DW + 0.08, -0.35], [-DW + 0.18, -0.35],
+      [-DW + 0.21, -0.32], [-DW + 0.25, -0.35], [-4.38, -0.45],
+      [-4.08, -1.17], [-4, -1.25], [-1.45, -1.25], [-1.37, -1.17], [-1.15, -0.5],
+      [1.15, -0.5], [1.37, -1.17], [1.45, -1.25], [4, -1.25], [4.08, -1.17],
+      [4.38, -0.45], [DW - 0.25, -0.35], [DW - 0.21, -0.32], [DW - 0.18, -0.35],
+      [DW - 0.08, -0.35], [DW, -0.29], [DW, 0], [-DW, 0],
+    ];
+    concreteGeos.push(loft([L1, L0].map((l) => deck.map(([s, dy]) => P(l, s, yt + dy))), [0, L0 - L1]));
+    for (const side of [-1, 1]) {
+      const coping = [[4.4, 0], [4.4, 0.22], [4.46, 0.3], [6.06, 0.3], [6.14, 0.24], [6.14, -0.11], [6, -0.11]];
+      concreteGeos.push(loft([L1 - 0.2, L0 + 0.2].map((l) => coping.map(([s, dy]) => P(l, side * s, yt + dy))), [0, L0 - L1 + 0.4]));
+    }
+    // Two bearings on the hammerhead. Each column flares into the cross beam.
     const lm0 = -(E + MEDIAN / 2), g0 = C.y - 0.45;
-    concreteGeos.push(box(P(lm0, 0, yb - 0.4), D, UP, A, 1.3, 0.8, 2 * DW - 1));
-    for (const s of [-3.6, 0, 3.6]) pier(P(lm0, s, 0), h, 0.8, 0.8, g0 - 1, yb - 0.75);
+    const cap = [[-5.45, -0.14], [-5.45, -0.5], [-4, -0.94], [4, -0.94], [5.45, -0.5], [5.45, -0.14], [-5.45, -0.14]];
+    const ends = [lm0 - 0.66, lm0 + 0.66].map((l) => cap.map(([s, dy]) => P(l, s, yb + dy)));
+    concreteGeos.push(loft(ends, [0, 1.32]), faces([ends[0].slice(0, -1), ends[1].slice(0, -1).reverse()]));
+    for (const s of [-2.72, 2.72]) {
+      railGeos.push(box(P(lm0, s, yb - 0.07), D, UP, A, 0.86, 0.14, 1.16));
+    }
+    for (const s of [-3.6, 0, 3.6]) pier(P(lm0, s, 0), h, 0.8, 0.8, g0 - 1, yb - 0.86);
     for (const [lEnd, out] of [[L0, 1], [L1, -1]] as const) {
       // abutment wall and the paved slope down to the verge
       const gEnd = Math.min(gAt(lEnd + out * 0.5), g0);
       concreteGeos.push(box(P(lEnd + out * 0.5, 0, (yb + gEnd - 1.5) / 2), D, UP, A, 1.0, yb - gEnd + 1.5, 2 * DW + 1));
+      // A seat under the end bearings, and a backwall up to the approach pavement.
+      const seat = lEnd - out * 0.48;
+      concreteGeos.push(box(P(seat, 0, yb - 0.48), D, UP, A, 1, 0.68, 2 * DW - 0.6));
+      concreteGeos.push(box(P(lEnd + out * 0.5, 0, (yb + yt) / 2), D, UP, A, 1, yt - yb, 2 * DW));
+      for (const s of [-2.72, 2.72]) railGeos.push(box(P(seat, s, yb - 0.07), D, UP, A, 0.78, 0.14, 1.16));
       const run = 1.5 * (yb - 0.2 - g0);
       const top = yb - 0.2, foot = lEnd - out * run;
       const w = DW + 1;
@@ -551,7 +790,9 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
         rows.push([P(l, -(DW + sl), g - 0.4), P(l, -DW, ytop - 0.03), P(l, DW, ytop - 0.03), P(l, DW + sl, g - 0.4)]);
         along.push(d);
       }
-      grassGeos.push(loft(rows, along));
+      // In the ground material only the upper face is drawn.
+      if (out > 0) rows.forEach((row) => row.reverse());
+      grassGeos.push(bankSurface(loft(rows, along), terrain.near, gridMode));
     }
     // the road across: asphalt from embankment to embankment (unlit: the lightmap's black row)
     const roadRows: { pts: THREE.Vector3[]; u: number[]; v: number; lm: [number, number][] }[] = [];
@@ -572,21 +813,23 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
     for (const side of [-1, 1]) {
       const sa = side * (DW - 0.25);
       for (const hh of [0.55, 1.05]) railGeos.push(box(P((L0 + L1) / 2, sa, yt + 0.3 + hh), D, UP, A, L0 - L1, 0.07, 0.07));
-      for (let l = L1 + 1; l < L0; l += 2) railGeos.push(box(P(l, sa, yt + 0.3 + 0.52), D, UP, A, 0.05, 1.05, 0.05));
+      for (let l = L1 + 1; l < L0; l += 2) upright(m, P(l, sa, yt + 0.82), h, 0.055, 1.05, 0.065);
     }
     // no rain under the deck
+    roofs.push([m - DW, m + DW]);
     const parts = 3;
     for (let k = 0; k < parts; k++) {
       const la = lerp(L1, L0, k / parts), lb = lerp(L1, L0, (k + 1) / parts);
       const c0 = P(la, -DW, 0), c1 = P(lb, -DW, 0), c2 = P(lb, DW, 0), c3 = P(la, DW, 0);
       covers.push(c0.x, c0.z, c1.x, c1.z, c2.x, c2.z, c3.x, c3.z, yt + 0.3);
+      barrier.barriers?.deck(c0.setY(yt - 0.5), c1.setY(yt - 0.5), c2.setY(yt - 0.5), c3.setY(yt - 0.5));
     }
     for (let l = L1 - 90; l <= L0 + 90; l += 10) keepOut.push({ x: C.x + D.x * l, z: C.z + D.z * l, r: 16 });
   }
 
   // the viaduct: two box-girder decks with a gap over the median, railings on every edge, wall piers to the valley
   for (const [a, b] of bridges) {
-    const decks: [number, number][] = [[-(E + 0.7), E + 0.7], [-(E + MEDIAN - 0.7), OUT - 0.7]];
+    const decks: [number, number][] = [[-E - DECK_LIP, E + DECK_LIP], [-E - MEDIAN + DECK_LIP, OUT - DECK_LIP]];
     for (const [d0, d1] of decks) {
       const l0 = Math.min(d0, d1), l1 = Math.max(d0, d1);
       const g = ribbon(track, a - 2, b + 2, () => [
@@ -596,12 +839,11 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
       if (g) concreteGeos.push(g);
       for (const lat of [l0 + 0.3, l1 - 0.3]) {
         for (const hh of [0.8, 1.25]) {
-          const r = ribbon(track, a, b, () => [[lat, hh], [lat, hh + 0.08]], 4);
+          const r = ribbon(track, a, b, () => [[lat - 0.04, hh], [lat - 0.04, hh + 0.074], [lat + 0.04, hh + 0.08], [lat + 0.04, hh]], 8);
           if (r) railGeos.push(r);
         }
         for (let s = a; s <= b; s += 2.5) {
-          const { f, r } = frame(s);
-          railGeos.push(box(at(s, lat, 0.75), r, UP, f, 0.05, 1.0, 0.05));
+          upright(s, at(s, lat, 0.77), frame(s).h, 0.065, 1.05, 0.055);
         }
       }
       for (let s = a + 35; s < b - 30; s += 45) {
@@ -611,22 +853,26 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
         if (top - ground < 2.5) continue;
         const yaw = track.heading[Math.round(s)];
         // local x across the road: the pier wall is wide across, thin along
-        piers.push(new THREE.Matrix4().compose(new THREE.Vector3(c.x, (ground - 2 + top - 0.9) / 2, c.z), yawQ(yaw), new THREE.Vector3(4.2, top - 0.9 - ground + 2, 2.0)));
-        piers.push(new THREE.Matrix4().compose(new THREE.Vector3(c.x, top - 0.45, c.z), yawQ(yaw), new THREE.Vector3(l1 - l0 - 6.4, 0.9, 2.6)));
+        pier(c, yaw, 4.2, 2, ground - 2, top - 0.9);
+        const { f, r } = frame(s);
+        concreteGeos.push(box(c.clone().setY(top - 0.45), r, UP, f, l1 - l0 - 6.4, 0.9, 2.6));
       }
     }
   }
 
   // noise walls along the village (right, behind the verge): aluminium cassettes on steel posts
   const wallGeos: THREE.BufferGeometry[] = [];
-  const wallPosts: { m: THREE.Matrix4; s: number }[] = [];
   const WALL = E + 2.2;
   for (const [a0, b0] of villages) {
     const a = a0 + 50, b = b0 - 30;
     const hAt = (i: number) => 4.5 * Math.min(1, 0.25 + 0.75 * smoothstep(a, a + 30, i), 0.25 + 0.75 * smoothstep(b, b - 30, i));
     const g = ribbon(track, a, b, (i) => [[WALL, -0.6], [WALL, hAt(i) - 0.45]], 2, 0.25, 1 / 4.5);
     if (g) wallGeos.push(g);
-    for (let i = a; i <= b; i += 4) wallPosts.push({ m: new THREE.Matrix4().compose(at(i, WALL + 0.12, (hAt(i) - 0.45 - 0.6) / 2), yawQ(track.heading[i]), new THREE.Vector3(1, hAt(i) + 0.15, 1)), s: i });
+    // Seat the cassettes between the two flanges, with one visible to the traffic.
+    for (let i = a; i <= b; i += 4) {
+      const h = hAt(i) + 0.18;
+      upright(i, at(i, WALL, h / 2 - 0.6), track.heading[i], 0.16, h, 0.14);
+    }
   }
   if (wallGeos.length) {
     const wallMat = new THREE.MeshStandardMaterial({ map: makeNoiseWallTexture(), roughness: 0.7, metalness: 0.2, side: THREE.DoubleSide });
@@ -635,15 +881,35 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
     walls.castShadow = shadows;
     walls.receiveShadow = true;
     group.add(walls);
-    group.add(chunked(new THREE.BoxGeometry(0.16, 1, 0.16), galvanised, wallPosts, 'noise-wall-posts'));
   }
 
   // wildlife fence along the forest (not on phones)
   if (!low && forests.length) {
     const fenceMat = cutout(new THREE.MeshStandardMaterial({ map: makeFenceTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.4 }));
-    const fenceGeos = forests.map(([a, b]) => ribbon(track, a, b, () => [[E + 6, -0.45], [E + 6, 1.35]], 4, 0.5, 1 / 1.8)).filter((g): g is THREE.BufferGeometry => !!g);
+    const fenceGeos: THREE.BufferGeometry[] = [];
     const fencePosts: { m: THREE.Matrix4; s: number }[] = [];
-    for (const [a, b] of forests) for (let i = a; i <= b; i += 4) fencePosts.push({ m: new THREE.Matrix4().compose(at(i, E + 6, 0.5), yawQ(track.heading[i]), one), s: i });
+    for (const [a, b] of forests) {
+      // Return the last panels towards the guardrail on the approach.
+      // Stop on a post before the shoulder falls away under the viaduct.
+      const entry = bridges.some(([lo]) => lo === b + 1);
+      const exit = bridges.some(([, hi]) => hi === a - 1);
+      const lo = exit ? a + 4 : a, hi = entry ? a + Math.floor((b - a) / 4) * 4 : b;
+      // Bury the bottom wire and post heel below the graded verge, keeping
+      // the top wire at the same height along the straight runs.
+      const height = entry || exit ? 1.98 : 1.8;
+      const size = new THREE.Vector3(1, (height + 0.15) / 1.95, 1);
+      const panel = ribbon(track, lo, hi, (s) => {
+        const end = Math.min(entry ? hi - s : Infinity, exit ? s - lo : Infinity);
+        const out = lerp(0.95, 6, smoothstep(0, 12, end));
+        const drop = clamp(0.29 + (out - 1.45) * 0.24, 0.19, height - 1.35);
+        if ((s - lo) % 4 === 0) {
+          const p = at(s, E + out, height / 2 + 0.05 - drop);
+          fencePosts.push({ m: new THREE.Matrix4().compose(p, yawQ(track.heading[s]), size), s });
+        }
+        return [[E + out, -drop], [E + out, height - drop]];
+      }, 4, 0.5, 1 / height);
+      if (panel) fenceGeos.push(panel);
+    }
     const fence = new THREE.Mesh(mergeGeometries(fenceGeos), fenceMat);
     fence.name = 'fence';
     group.add(fence);
@@ -670,7 +936,11 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
       const pc = c.clone().addScaledVector(right, o).addScaledVector(facing, -0.08);
       const top = c.y + h / 2 - 0.1;
       pc.y = (ground - 0.3 + top) / 2;
-      postGeos.push(new THREE.CylinderGeometry(0.045, 0.05, top - ground + 0.3, 8).translate(pc.x, pc.y, pc.z));
+      const height = top - ground + 0.3;
+      const pole = new THREE.CylinderGeometry(0.045, 0.05, height, 8, 1, true).translate(pc.x, pc.y, pc.z);
+      const uv = pole.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.PI * 0.095 / 4, uv.getY(i) * height / 4);
+      postGeos.push(pole);
     }
   };
   // gantries: our own model, stretched to span the carriageway between the median and the verge
@@ -723,8 +993,9 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   else
     for (const m of gantries) {
       // fallback: two legs and a box beam
-      const legs = [-9.5, 9.5].map((x) => new THREE.BoxGeometry(0.4, 7.7, 0.4).translate(x, 3.85, 0).applyMatrix4(m));
-      railGeos.push(...legs, new THREE.BoxGeometry(20.3, 1.4, 1.2).translate(0, 6.6, 0).applyMatrix4(m));
+      const x = new THREE.Vector3(1, 0, 0), z = new THREE.Vector3(0, 0, 1);
+      const legs = [-9.5, 9.5].map((u) => box(new THREE.Vector3(u, 3.85, 0), x, UP, z, 0.4, 7.7, 0.4).applyMatrix4(m));
+      railGeos.push(...legs, box(new THREE.Vector3(0, 6.6, 0), x, UP, z, 20.3, 1.4, 1.2).applyMatrix4(m));
     }
   // start and finish lines
   {
@@ -734,6 +1005,7 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
     });
     const lines = new THREE.Mesh(mergeGeometries(lineGeos), new THREE.MeshStandardMaterial({ color: '#efefea', roughness: 0.6 }));
     lines.name = 'start-finish-lines';
+    mergedBounds(lines, lineGeos);
     group.add(lines);
   }
 
@@ -816,12 +1088,12 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   roadGeos.push(...overpassRoads);
   const roadTex = makeAutobahnRoadTexture(low ? 0.5 : 1);
   roadTex.repeat.set(1, 1 / ATLAS_L);
-  const asphaltN = makeAsphaltNormal();
-  asphaltN.repeat.set(18, 1 / 2.4);
+  const asphaltN = layersLoaded() ? null : makeAsphaltNormal();
+  asphaltN?.repeat.set(18, 1 / 2.4);
   const laneCentres = [3.225, 6.975, 10.725].map((u) => -E + u);
-  const roadMaterial = detail
-    ? (roadSurface({ markings: { atlas: roadTex, scale: [1, 1 / ATLAS_L] }, lanes: laneCentres }, detail) as unknown as THREE.MeshStandardMaterial)
-    : new THREE.MeshStandardMaterial({
+  const roadMaterial = layersLoaded()
+    ? (roadSurface({ markings: { atlas: roadTex, scale: [1, 1 / ATLAS_L] }, lanes: laneCentres, roofs }, detail) as unknown as THREE.MeshStandardMaterial)
+    : plainPavement({
         map: roadTex,
         normalMap: asphaltN,
         normalScale: new THREE.Vector2(0.55, 0.55),
@@ -831,38 +1103,50 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   const road = new THREE.Mesh(mergeGeometries(roadGeos), roadMaterial);
   road.receiveShadow = true;
   road.name = 'road';
+  cullRoad(road);
   group.add(road);
-  const rails = new THREE.Mesh(mergeGeometries(railGeos), steel);
-  rails.name = 'guardrails';
+  // Same zinc and wetness as the barrier. Loft and box UVs are in 4 m tiles.
+  const zinc = (g: THREE.BufferGeometry, scale: number, foot = false) => {
+    if (!detail) return g;
+    const { position, uv } = g.attributes;
+    const tint = new THREE.Uint8BufferAttribute(new Uint8Array(position.count * 4), 4, true);
+    const pbr = new THREE.Uint16BufferAttribute(new Uint16Array(position.count * 2), 2, true);
+    for (let i = 0; i < position.count; i++) {
+      uv.setXY(i, uv.getX(i) * scale, uv.getY(i) * scale);
+      tint.setXYZW(i, 0.36, 0.39, 0.4, foot ? position.getY(i) + 0.5 : 1);
+      pbr.setXY(i, 0.68, 0.46);
+    }
+    return g.setAttribute('tint', tint).setAttribute('pbr', pbr);
+  };
+  // Open steel sections carry the parapets, glare screens and acoustic panels.
+  const flange = () => new THREE.PlaneGeometry(1, 1).rotateY(Math.PI / 2);
+  const profile = mergeGeometries([
+    flange().translate(-0.5, 0, 0), flange().translate(0.5, 0, 0), new THREE.PlaneGeometry(1, 1),
+  ]);
+  const st = profile.attributes.uv;
+  for (let i = 0; i < st.count; i++) st.setX(i, st.getX(i) * 0.09);
+  group.add(chunked(zinc(profile, 1, true), steel, uprights, 'bridge-uprights', shadows, 2400));
+  const rails = new THREE.Mesh(zinc(mergeGeometries(railGeos), 4), steel);
+  rails.name = 'bridge-steel';
   rails.castShadow = shadows;
   rails.receiveShadow = true;
+  mergedBounds(rails, railGeos);
   group.add(rails);
   if (concreteGeos.length) {
     const structures = new THREE.Mesh(mergeGeometries(concreteGeos), concrete);
     structures.name = 'structures';
     structures.castShadow = shadows;
     structures.receiveShadow = true;
+    mergedBounds(structures, concreteGeos);
     group.add(structures);
   }
-  if (grassGeos.length) {
-    const banks = new THREE.Mesh(mergeGeometries(grassGeos), grass);
-    banks.name = 'embankments';
-    banks.receiveShadow = true;
-    group.add(banks);
-  }
-  if (piers.length) {
-    const pierMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), concrete, piers.length);
-    piers.forEach((m, k) => pierMesh.setMatrixAt(k, m));
-    pierMesh.castShadow = shadows;
-    pierMesh.receiveShadow = true;
-    pierMesh.name = 'piers';
-    group.add(pierMesh);
-  }
-
   // ---------------------------------------------------------------- terrain
   // (moonlit mown grass read as snow at the mountain roads' brightness: the plain material's 0.72, the layered one's look)
-  const look: GroundLook = { grass: 'grass', waterLevel: terrain.landform.waterLevel, brightness: 0.8 };
-  const terrainMat = detail
+  const abStruct = buildAutobahnStructures(track, nightEmissive, { E, e0, shadows });
+  keepOut.push(...abStruct.keepOut, ...turbineClearings(terrain));
+  const fields = autobahnFields(track, terrain, E, OUT, keepOut);
+  const look: GroundLook = { grass: 'grass', waterLevel: terrain.landform.waterLevel, brightness: 0.8, fields: true };
+  const terrainMat = mobile?.near ?? (detail
     ? (groundMaterial(look, detail) as unknown as THREE.MeshStandardMaterial)
     : new THREE.MeshStandardMaterial({
         vertexColors: true,
@@ -871,17 +1155,29 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
         normalScale: new THREE.Vector2(0.8, 0.8),
         roughness: 0.95,
         metalness: 0,
-      });
-  if (!detail) terrainMat.color.setScalar(0.72);
-  const nearTiles = tiles(gridGeometry(terrain.near, terrain, true, !!detail), terrain.near.nx, terrain.near.nz, 16, 2, terrainMat, 'terrain-near');
+      }));
+  if (!detail && !mobile) terrainMat.color.setScalar(0.72);
+  const verge = autobahnVerges(track, E, OUT, bridges, gore);
+  grassGeos.push(bankSurface(verge.geo, terrain.near, gridMode, verge.beyond));
+  const banks = new THREE.Mesh(mergeGeometries(grassGeos), terrainMat);
+  if (detail) meadow(banks.geometry);
+  banks.name = 'embankments';
+  banks.receiveShadow = true;
+  group.add(banks);
+  const limit = (x: number, z: number) => fields.views(x, z) + rise(x, z);
+  const near = fields.dress(gridGeometry(surface.near, surface, true, gridMode), surface.near);
+  const nearTiles = tiles(near, terrain.near.nx, terrain.near.nz, 16, 2, terrainMat, 'terrain-near');
   nearTiles.traverse((o) => (o.receiveShadow = true));
   group.add(nearTiles);
-  const farMat = detail ? (groundMaterial(look, detail, true) as unknown as THREE.MeshStandardMaterial) : terrainMat.clone();
+  const farMat = mobile?.far ?? (detail
+    ? (groundMaterial(look, detail, true) as unknown as THREE.MeshStandardMaterial)
+    : terrainMat.clone());
   if (!detail) farMat.normalMap = null;
   farMat.polygonOffset = true;
   farMat.polygonOffsetFactor = 2;
   farMat.polygonOffsetUnits = 4;
-  group.add(tiles(gridGeometry(terrain.far, terrain, false, !!detail), terrain.far.nx, terrain.far.nz, 8, 4, farMat, 'terrain-far'));
+  const far = fields.dress(gridGeometry(terrain.far, terrain, false, gridMode), terrain.far);
+  group.add(tiles(far, terrain.far.nx, terrain.far.nz, 8, 4, farMat, 'terrain-far'));
 
   // ---------------------------------------------------------------- the pools under the lamps
   // (`render/lampField.ts`; the verges stay dimmer than the road: a row of LED lamps lit the ground like snow)
@@ -893,19 +1189,23 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   // the vehicles' shade (`render/vehicleShade.ts`; not the plain materials of `low`)
   if (detail) for (const m of [roadMaterial, terrainMat]) receiveVehicleShade(m);
 
-  const abStruct = buildAutobahnStructures(track, nightEmissive, { E, e0, shadows });
   group.add(abStruct.group);
-  keepOut.push(...abStruct.keepOut);
 
   // ---------------------------------------------------------------- trees, bushes, turbines
   const inForest = (s: number) => inRanges(s, forests);
-  const clear = (x: number, z: number) => !keepOut.some((k) => (x - k.x) ** 2 + (z - k.z) ** 2 < k.r * k.r);
-  const trees = buildTrees(terrain, quality.treeDensity, quality.treeLod, {
+  // Legacy plants take their roots directly from the height sampler.
+  const planting = !quality.vegetation || quality.vegetation.tier === 'legacy'
+    ? { ...surface, heightAt: land.heightAt }
+    : surface;
+  const casters: ShadeCaster[] = [];
+  const trees = buildTrees(planting, quality.treeDensity, quality.treeLod, {
+    casters,
     vegetation: quality.vegetation,
     style: 'autobahn',
     shadowHalf: quality.shadowHalf,
-    clearance: -OUT + 5,
-    keep: clear,
+    clearance: -OUT + 7,
+    keep: fields.keep,
+    views: limit,
     // the land around is wide and mostly far forest: big chunks (draw calls) where only the far mesh ever shows
     chunk: 480,
     farChunk: 1280,
@@ -915,22 +1215,29 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
       const q = new THREE.Vector3();
       for (let s = 0; s < end; s += 3) {
         const forest = inForest(s);
-        const n = (forest ? 1.8 : 0.5) * quality.treeDensity;
+        const n = (forest ? 1.25 : 0.65) * quality.treeDensity;
         for (const side of [1, -1]) {
           if (side > 0 && (inRanges(s, villages, 30) || (junction && s > junction[0] - 40 && s < junction[1] + 60))) continue;
           if (inRanges(s, bridges, 10)) continue;
           for (let k = 0; k < n + r() - 1; k++) {
-            const lat = side > 0 ? E + 8.5 + r() ** 1.6 * 34 : OUT - 4 - r() ** 1.6 * 30;
+            const off = 9 + r() ** 1.35 * 32;
+            const lat = side > 0 ? E + off : OUT - off;
             track.pointAt(s + r() * 3, lat, q);
-            add(q.x, q.z, (8 + r() * 9) / 14);
+            add(q.x, q.z, (0.36 + 0.69 * r()) * lerp(0.65, 1, smoothstep(9, 28, off)));
           }
         }
       }
     },
   });
   group.add(trees);
-  const clutter = buildClutter(track, terrain, quality.treeDensity * 0.6, () => null, keepOut, {
-    accept: (s, lat) => !inRanges(s, bridges, 10) && (lat > 0 ? lat > E + 7 && !inGap(s) : lat < OUT - 3),
+  const vergeStart = quality.vegetation?.undergrowth ? 4 : 7;
+  const clutter = buildClutter(track, planting, quality.treeDensity * 0.6, () => null, keepOut, {
+    accept: (s, lat) => {
+      if (inRanges(s, bridges, 10)) return false;
+      if (lat < 0) return lat < OUT - 5;
+      if (inGap(s) || lat < E + vergeStart) return false;
+      return !inRanges(s, forests, 2) || Math.abs(lat - E - 6) > 0.5;
+    },
     rocks: false,
     vegetation: quality.vegetation,
     style: 'autobahn',
@@ -957,7 +1264,9 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
     nightEmissive,
     terrainMaterial: terrainMat,
     covers: new Float32Array(covers),
-    shadeScene: shadows ? shadeScene(terrain, (trees.userData.casters as ShadeCaster[] | undefined) ?? [], covers) : null,
+    roofs,
+    barriers: barrier.barriers,
+    shadeScene: shadeScene(land, casters, covers),
     shadeBodies: traffic.near,
     movingLamps: (eye, reach, add) => traffic.lampsNear(eye, reach, add),
     update(time, cameraPos, view) {
@@ -966,6 +1275,7 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
       updateTreeLods(clutter, cameraPos, view);
       turbines.update(time);
       abStruct.update(time);
+      barrier.update(cameraPos);
       traffic.update(time, cameraPos);
     },
   };

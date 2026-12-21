@@ -209,12 +209,12 @@ export class Track {
   pointAt(s: number, lateral = 0, out = new Vector3()) {
     const t = clamp(s / DS, 0, this.count - 1.0001);
     const i = Math.floor(t), f = t - i;
-    const o = i * 3;
-    for (let c = 0; c < 3; c++) {
-      const p = lerp(this.pos[o + c], this.pos[o + 3 + c], f);
-      const rr = lerp(this.right[o + c], this.right[o + 3 + c], f);
-      out.setComponent(c, p + rr * lateral);
-    }
+    const j = 3 * i, { pos, right } = this;
+    out.set(
+      lerp(pos[j], pos[j + 3], f) + lateral * lerp(right[j], right[j + 3], f),
+      lerp(pos[j + 1], pos[j + 4], f) + lateral * lerp(right[j + 1], right[j + 4], f),
+      lerp(pos[j + 2], pos[j + 5], f) + lateral * lerp(right[j + 2], right[j + 5], f),
+    );
     return out;
   }
 

@@ -208,8 +208,10 @@ def flat_patch(part, bvh, outline, fr, mat, lift=0.003, step=0.02, uvbox=None, h
                 f.normal_flip()
         return surf
     out = K.B(*fr.d) - K.B(0, 0, 0)
-    for f in part.bm.faces:
-        if f.material_index == idx and f.normal.dot(out) < 0:
+    # The opposite side and other panels can share this material. Orient
+    # only this patch, in its own projection frame.
+    for f, _ in made:
+        if f.normal.dot(out) < 0:
             f.normal_flip()
     return surf
 
@@ -286,6 +288,41 @@ def _sided(pts, s):
     return [(s * x, y, z) for x, y, z in pts]
 
 
+def _round(path, radius, closed=False):
+    """Round traced corners but keep the end points of open runs."""
+    corners = []
+    for i, v in enumerate(path):
+        p = Vector(v)
+        if not closed and i in (0, len(path) - 1):
+            corners.append(p)
+            continue
+        a, b = Vector(path[i - 1]) - p, Vector(path[(i + 1) % len(path)]) - p
+        cut = min(radius, .45 * a.length, .45 * b.length)
+        a, b = a.normalized() * cut, b.normalized() * cut
+        if (a + b).length < .004:
+            corners.append(p)
+        else:
+            for t in (0., 1 / 3, 2 / 3, 1.):
+                corners.append(p + a * (1 - t) ** 2 + b * t ** 2)
+    return [tuple(v) for v in corners]
+
+
+def _valance(part, mats, bvh, pts):
+    # The end of the tracing is on the side, well ahead of the rearmost
+    # point. A horizontal fan can see both corners, including the return at
+    # the floor. Close the *whole* lower edge, not a diagonal to one side.
+    fr = Wrap()
+    profile = [fr.uv(p) for p in pts[:-1]]
+    profile += [fr.uv((pts[-1][0], .206, -1.918))]
+    top = _round([(-u, v) for u, v in profile[:0:-1]] + profile, .04)
+    # Below the return the fan would hit the underside past the axle.
+    poly = top + [(top[-1][0], .172), (-.90, .190), (.90, .190), (top[0][0], .172)]
+    flat_patch(part, bvh, poly, fr, mats['trim'], lift=.003, step=.043)
+    moulding(part, bvh, polyline(top, 76), fr,
+             [(-.003, .0004), (.000, .0055), (.005, .008), (.010, .002)],
+             [mats['trim'], mats['trim'], mats['grille']], smooth=True)
+
+
 def patches(part, mats, bvh):
     """D.PATCH: (name, frame, material, lift, sym, points): closed outlines on the body. sym 'LR' = the left side's
     outline, mirrored to the right; 'C' = a half outline across the centre line (centre -> outer -> centre), completed
@@ -293,32 +330,236 @@ def patches(part, mats, bvh):
     for name, key, mat, lift, sym, pts in D.PATCH:
         fine = max(math.dist(pts[i], pts[i - 1]) for i in range(len(pts))) < 0.12
         step = 0.012 if fine else 0.025
+        if name == 'valance':
+            _valance(part, mats, bvh, pts)
+            continue
         if sym == 'LR':
             for s in (1, -1):
                 fr = frame(key, s)
-                flat_patch(part, bvh, [fr.uv(p) for p in _sided(pts, s)], fr, mats[mat], lift=lift, step=step)
+                outline = [fr.uv(p) for p in _sided(pts, s)]
+                if name == 'insert':
+                    # Follow the upper edge of the reflector pocket. Its corners
+                    # must not break through the sloping painted return.
+                    outline.extend(fr.uv((s * x, y, z)) for x, y, z in (
+                        (.676, .364, -2.45), (.617, .382, -2.47), (.503, .39, -2.47)))
+                    outline = _round(outline, .022, closed=True)
+                    step = .029
+                elif name == 'recess':
+                    lift = .005
+                elif name in ('blade', 'curtain', 'vent'):
+                    outline = _round(outline, .016, closed=True)
+                flat_patch(part, bvh, outline, fr, mats[mat], lift=lift, step=step)
+                if name in ('curtain', 'vent', 'blade'):
+                    edge = resample_closed(K.ccw(outline), .031)
+                    lip = mats['paint' if name == 'curtain' else 'trim']
+                    moulding(part, bvh, edge, fr,
+                             [(-.004, .0003), (0, .007), (.004, .009), (.0075, .002)],
+                             [lip, mats['trim'], mats['grille']], closed=True, smooth=True)
+                elif name in ('reflector', 'insert'):
+                    finish = mats['lens_ruby'] if name == 'reflector' else mats[mat]
+                    edge = resample_closed(K.ccw(outline), 0.026)
+                    moulding(part, bvh, edge, fr, [(-0.003, lift - 0.001), (0, lift + 0.0025), (0.003, lift)],
+                             [mats['trim'], finish], closed=True, smooth=name == 'insert')
         else:
             fr = frame(key)
             uv = [fr.uv(p) for p in pts]
             if sym == 'C':
                 uv = uv + [fr.uv((-x, y, z)) for x, y, z in reversed(pts)][1:-1]
+            if name == 'intake':
+                # The last measured point runs past the centre. Stop the
+                # half-outline there before reflecting it.
+                half = [fr.uv(p) for p in pts[:-1]] + [(0., pts[-2][1])]
+                uv = half + [(-u, v) for u, v in half[-2:0:-1]]
+                uv = _round(uv, .026, closed=True)
+                step = .043
+                brim = resample_closed(K.ccw(uv), .038)
+                moulding(part, bvh, brim, fr,
+                         [(-.003, .0005), (0, .0065), (.006, .010), (.014, .002)],
+                         [mats['trim'], mats['trim'], mats['grille']], closed=True, smooth=True)
             flat_patch(part, bvh, uv, fr, mats[mat], lift=lift, step=step)
 
 
+def _panel_image(paint, shade):
+    """Share one greyscale mask with the runtime's clear-coat slot."""
+    import car_common as CC
+    import numpy as np
+    nt = paint.node_tree
+    tex = nt.nodes.new('ShaderNodeTexImage')
+    tex.image = CC.new_image('panel_seams', np.repeat(shade[..., None], 3, axis=-1))
+    base = nt.nodes['Principled BSDF'].inputs['Base Color']
+    mul = nt.nodes.new('ShaderNodeMix')
+    mul.data_type = 'RGBA'
+    mul.blend_type = 'MULTIPLY'
+    mul.inputs[0].default_value = 1
+    mul.inputs[6].default_value = base.default_value
+    nt.links.new(tex.outputs['Color'], mul.inputs[7])
+    nt.links.new(mul.outputs[2], base)
+
+
+def _panel_uv(points, faces):
+    """Assign the panel shadows in design space. The field then moves them
+    exactly with the skin. Only the charge flap is asymmetric."""
+    import numpy as np
+    import su7_body as BD
+    lines = {name: pts for name, _, _, _, _, pts in D.LINE}
+    pos = abs(points[:, 0]), points[:, 1], points[:, 2]
+    x, y, z = pos
+    uv = np.zeros((*faces.shape, 2))
+
+    def distance(a, b, path, closed=False):
+        # Signed distance to the trace. Ease the corners of the original
+        # polylines, keeping open endpoints at the adjoining parts.
+        line = np.asarray(path)
+        for _ in range(4 if closed else 2):
+            q = np.vstack([line, line[:1]]) if closed else line
+            mid = (.8 * q[:-1] + .2 * q[1:], .2 * q[:-1] + .8 * q[1:])
+            smooth = np.stack(mid, axis=1).reshape(-1, 2)
+            line = smooth if closed else np.vstack([line[0], smooth, line[-1]])
+        if closed:
+            line = np.vstack([line, line[0]])
+        best = np.full_like(a, 1.e6)
+        delta = np.zeros_like(a)
+        for (u, v), (du, dv) in zip(line, np.diff(line, axis=0)):
+            length = math.hypot(du, dv)
+            if length < 1.e-8:
+                continue
+            dx, dy = a - u, b - v
+            t = np.clip((du * dx + dv * dy) / length ** 2, 0, 1)
+            d = (dx - t * du) ** 2 + (dy - t * dv) ** 2
+            w = d < best
+            best[w] = d[w]
+            delta[w] = (du * dy[w] - dv * dx[w]) / length
+        return np.sqrt(best) if closed else delta
+
+    def near(d):
+        return (d.min(axis=1) < .010) & (d.max(axis=1) > -.010)
+
+    def stripe(test, dist, cross=None):
+        f = faces[test]
+        a = dist[f]
+        b = cross[f] if cross is not None else np.full_like(a, -.038)
+        ii = near(a) | (near(b) & (a.max(axis=1) > -.010))
+        uv[np.flatnonzero(test)[ii]] = np.clip(960 * np.stack([a[ii], b[ii]], axis=-1), (-110, -42), (110, 42)) + (384, 203)
+
+    cx, cy, cz = [a[faces].mean(axis=1) for a in pos]
+    # The front seam follows the measured edge up the wing to the foot
+    # of the windscreen. Use an inclined frame over the roll of the nose.
+    nose = [*reversed(lines['hood']), (.764, .871, 1.85), (.791, .938, 1.53), (.774, .980, 1.20),
+            (.738, 1.020, .986), (.705, 1.028, .873)]
+    stripe((cz > .82) & (cy > .54),
+           distance(x, .53 * y - .848 * z, [(a, .53 * b - .848 * c) for a, b, c in nose]))
+
+    # Unroll the boot face and deck together. The stowed spoiler ends in
+    # the side seam. Its T junction uses both coordinates of the mask.
+    boot = [*reversed(lines['boot']), *lines['bootside'],
+            (.715, 1.042, -2.096), (.686, 1.062, -2.066),
+            (.598, 1.089, -2.047), (.531, 1.100, BD.Z_DECK), (.46, 1.109, -1.99)]
+    lip = list(reversed(lines['spoiler']))
+    height = .78 * y + .626 * z
+    contour = [(a, .78 * b + .626 * c) for a, b, c in boot]
+    side = distance(x, height, contour)
+    edge = distance(x, z, [(a, c) for a, b, c in lip])
+    stripe((cz < -1.98) & (cy > .535) & (cx < .821), side, edge)
+
+    # Clear the existing arch cut. Two points on the tracing otherwise
+    # cross the wheel opening and split the rear door in two.
+    for name in ('door_f', 'door_b', 'door_r'):
+        path = [(c, b) for a, b, c in lines[name]]
+        if name == 'door_r':
+            path[4:7] = [(-1.278, .721), (-1.158, .584), (-1.049, .426)]
+            path.insert(0, (-1.233, 1.142))
+        elif name == 'door_b':
+            path.insert(0, (-.328, 1.09))
+        else:
+            path.insert(0, (.850, 1.049))
+        q = path[-1]
+        path.append((q[0] + (.06 if name == 'door_r' else 0), .202))
+        stripe((cx > .82) & (cy < 1.132) & (abs(cz) < 1.56), distance(z, y, path))
+
+    # The flush pulls share one contour. Store its silhouette and that
+    # of the charge door separately from the straight and T sections.
+    u, v = np.meshgrid(np.arange(512) + .5, np.arange(256) + .5)
+    du, dv = u - 384, v - 203
+    d = np.minimum(abs(du), np.hypot(np.minimum(du, 0), dv)) / .96
+    d = np.where((u > 272) & (u < 496) & (v > 156) & (v < 249), d, 99.)
+    # The boot corner straddles long, narrow faces. Store the arc in
+    # the mask itself so it can turn smoothly within one triangle.
+    corner = (cx > .410) & (cx < .68) & (cz < -2.37) & (cy > .59) & (height[faces].mean(1) < -.91)
+    region = corner & near(side[faces])
+    patch = np.stack((x - .525, height + .989), axis=1)[faces[region]]
+    uv[region] = (384, 76) + np.clip(660 * patch, (-118, -68), (118, 68))
+    zone = (u > 258) & (u < 510) & (v > 2) & (v < 150)
+    d[zone] = abs(distance((u[zone] - 384) / 660 + .525, (v[zone] - 76) / 660 - .989, contour)) * 1000
+    for name in ('handle_f', 'handle_r', 'charge'):
+        flap = name == 'charge'
+        path = np.array([(c, b) for a, b, c in lines[name][:-1]])
+        centre = (path.max(axis=0) + path.min(axis=0)) / 2
+        origin = (128, 175 if flap else 53)
+        scale = 660
+        size = np.ptp(path, axis=0) / 2
+        take = (cx > .795) & (abs(cz - centre[0]) < size[0] + .048) & (abs(cy - centre[1]) < size[1] + .050)
+        if flap:
+            take &= points[faces, 0].mean(axis=1) > 0
+        local = np.stack([z, y], axis=1)[faces[take]] - centre
+        reach = (121, 72 if flap else 47)
+        uv[take] = origin + np.clip(scale * local, np.negative(reach), reach)
+        if name != 'handle_r':
+            dist = distance(u[:, :256], v[:, :256], (path - centre) * scale + origin, True)
+            d[:, :256] = np.minimum(d[:, :256], dist * (1000 / scale))
+    shade = 1 - .66 * np.exp(-(d / 1.60) ** 4) - .17 * np.exp(-(d / 3.0) ** 2)
+    return uv / (512, 256), shade
+
+
+def panel_seams(shell, mats):
+    """Write only the shell's paint loops. Leave the glass, lamp UVs and trim atlas alone."""
+    import numpy as np
+    mesh = shell.data
+    layer = mesh.uv_layers.active
+    points = np.asarray([tuple(K.G(v.co)) for v in mesh.vertices])
+    paint = mats['paint']
+    faces = [f for f in mesh.polygons if mesh.materials[f.material_index] == paint]
+    # The wheel cuts leave polygons of several sizes. Pad only for the
+    # distance calculation, then write back one coordinate per real loop.
+    count = max(len(f.vertices) for f in faces)
+    indices = np.array([list(f.vertices) + [f.vertices[0]] * (count - len(f.vertices)) for f in faces])
+    uv, shade = _panel_uv(points, indices)
+    for f, row in zip(faces, uv):
+        for i, value in zip(f.loop_indices, row):
+            layer.data[i].uv = value
+    mesh.update()
+    _panel_image(paint, shade)
+
+
 def lines(part, mats, bvh):
-    """D.LINE: (name, frame, material, width, sym, points): shut lines, handles, the charge port's lid ('LR' both
-    sides, 'L' the left only, 'C' a half line mirrored across the centre, 'F' as given); a closed line repeats its
-    first point"""
+    """Painted arches of the lower intake. The shut lines are on the shell."""
     for name, key, mat, width, sym, pts in D.LINE:
-        n = max(8, int(sum(math.dist(pts[i], pts[i - 1]) for i in range(1, len(pts))) / 0.03))
-        for s in ((1, -1) if sym == 'LR' else (1,)):
+        if name != 'arch':
+            continue
+        for s in (1, -1):
             fr = frame(key, s)
-            uv = [fr.uv(p) for p in _sided(pts, s)]
-            m = n
-            if sym == 'C':
-                uv = uv + [fr.uv((-x, y, z)) for x, y, z in reversed(pts)][1:]
-                m = 2 * n
-            strip(part, bvh, polyline(uv, m), fr, width, mats[mat], lift=0.0065 if mat == 'paint' else 0.0032)
+            path = [fr.uv(p) for p in _sided(pts, s)]
+            # Both returns need a centre radius greater than half the
+            # section width. Use the lower and side tangencies of the
+            # tracing, avoiding folds of the inside lip at the bends.
+            radius = .018
+
+            def bend(x, y, start):
+                return [(s * (x + radius * math.cos(a)), y + radius * math.sin(a))
+                        for a in (math.radians(start - 22.5 * i) for i in range(7))]
+
+            outer = bend(pts[5][0] - .014, pts[5][1] + radius, 45)
+            inner = bend(pts[7][0] + radius, pts[7][1] + radius, -90)
+            curve = _round(path[:4] + outer[:1], .040) + outer[1:] + [path[6]] + inner + [path[-1]]
+            line = [curve[0]]
+            for a, b in zip(curve, curve[1:]):
+                steps = max(1, math.ceil(math.dist(a, b) / .05))
+                line.extend(tuple(Vector(a).lerp(Vector(b), j / steps)) for j in range(1, steps + 1))
+            # The painted arches have a return into the dark grille.
+            w = width * .5
+            moulding(part, bvh, line, fr,
+                     [(-w, .002), (-w, .010), (-w + .003, .013), (w - .003, .013), (w, .010), (w, .002)],
+                     [mats['trim'], mats[mat], mats[mat], mats[mat], mats['trim']],
+                     smooth=True, cap=mats[mat])
 
 
 # ------------------------------------------------------------------ mirrors
@@ -423,12 +664,56 @@ def headlamps(part, mats, bvh):
                    uvbox=(0, 0, 1, 1) if s > 0 else (1, 0, 0, 1))
 
 
+def moulding(part, bvh, path, fr, section, finishes, closed=False, smooth=False, cap=None):
+    """Sweep a small section (across, height above the panel) along a fitted surface."""
+    hits = [fr.hit(bvh, u, v, strict=True) for u, v in path]
+    rows = []
+    for i, (p, n) in enumerate(hits):
+        if p is None:
+            rows.append(None)
+            continue
+        a = hits[i - 1][0] if closed or i else p
+        b = hits[(i + 1) % len(hits)][0] if closed or i + 1 < len(hits) else p
+        side = n.cross((b or p) - (a or p)).normalized()
+        rows.append([p + side * w + n * h for w, h in section])
+    for i in range(0 if closed else 1, len(rows)):
+        a, b = rows[i - 1], rows[i]
+        if not a or not b or (a[0] - b[0]).length > 0.11:
+            continue
+        for j, mat in enumerate(finishes):
+            part.face([a[j], b[j], b[j + 1], a[j + 1]], mat, smooth=smooth, out=hits[i][1])
+    if cap is not None:
+        for end, neighbour in ((0, 1), (-1, -2)):
+            if rows[end] and rows[neighbour]:
+                part.face(rows[end], cap, smooth=False, out=rows[end][0] - rows[neighbour][0])
+
+
 def taillamp(part, mats, bvh):
     """the full-width band with its looped ends: one patch across the tail and round its corners onto the flanks"""
     fr = Wrap()
     half = [fr.uv(p) for p in D.TL]
     full = half + [(-u, v) for u, v in reversed(half)][1:-1]
     flat_patch(part, bvh, full, fr, mats['taillight'], lift=0.004, step=0.016, uvbox=(0, 0, 1, 1))
+    # Keep the complete emissive patch, including its UVs and area. The seal follows the wrap,
+    # outside the 11 mm inset light guide in su7_textures. Its inner bevel is polished red.
+    edge = resample_closed(K.ccw(full), 0.027)
+    moulding(part, bvh, edge, fr, [(-0.005, 0.0005), (-0.002, 0.006), (0.001, 0.008), (0.004, 0.004)],
+             [mats['trim'], mats['lens_seal'], mats['lens_ruby']], closed=True)
+    # Reflecting flutes in the dark part of each lobe. Both ends taper to the traced profile.
+    top = K.pchip([(-u, v) for u, v in half[:14]])
+    bottom = K.pchip([(-u, v) for u, v in reversed(half[13:])])
+    for sign in (-1, 1):
+        for i in range(18):
+            u = 0.437 + i * 0.0215
+            lo, hi = bottom(u) + 0.026, top(u) - 0.026
+            if hi < lo + 0.012:
+                continue
+            path = [(sign * (u + 0.012 * t), K.lerp(lo, hi, t)) for t in (0, 0.5, 1)]
+            moulding(part, bvh, path, fr, [(-0.0045, 0.005), (0, 0.009), (0.0045, 0.005)],
+                     [mats['lens_ruby'], mats['lens_smoke']])
+    guide = [(u, bottom(abs(u)) + 0.021) for u in (-0.85 + i * 0.025 for i in range(69))]
+    moulding(part, bvh, guide, fr, [(-0.003, 0.005), (0, 0.008), (0.003, 0.005)],
+             [mats['lens_smoke'], mats['lens_seal']])
 
 
 # ------------------------------------------------------------------ plates, badges
@@ -443,6 +728,16 @@ def plate(part, mats, c, n, w=0.33, h=0.165):
     for i in range(4):
         j = (i + 1) % 4
         part.face([pts[i], pts[j], front[j], front[i]], mats['trim'], smooth=False)
+    if n.z < 0:
+        # A recessed backplate, its rolled rim and the two fasteners above the lettering.
+        lip = [c + ax * u * (w / 2 + 0.007) + ay * v * (h / 2 + 0.007)
+               for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        for i in range(4):
+            part.face([lip[i - 1], lip[i], front[i], front[i - 1]], mats['trim'], smooth=False, out=n)
+        for s in (-1, 1):
+            # Match the centres at (130, 35) and (382, 35) in su7_textures.plate.
+            at = c + n * 0.005 + ax * s * (w * 126 / 512) + ay * (h * 93 / 256)
+            part.cylinder(mats['chrome'], at, 0.005, 0.004, axis='z', seg=6, smooth=False)
 
 
 def plates(part, mats, bvh):
@@ -516,6 +811,7 @@ def build(body, mats, shell, bvh, count, bare=False):
     p.build(body)
     if bare:
         return
+    panel_seams(shell, mats)
     lp = K.Part('lamps')
     headlamps(lp, mats, bvh)
     taillamp(lp, mats, bvh)
@@ -527,4 +823,9 @@ def build(body, mats, shell, bvh, count, bare=False):
     plates(bp, mats, bvh)
     badges(bp, mats, bvh)
     count['trimwork'] = bp.tris()
+    # Keep the incidental UVs of the lower painted inserts off the panel mask.
+    for f in bp.bm.faces:
+        if bp.slots[f.material_index] == mats['paint']:
+            for loop in f.loops:
+                loop[bp.uv].uv = (0, 0)
     bp.build(body)

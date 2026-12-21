@@ -43,7 +43,7 @@ export function toScreenSpace(v: THREE.Vector3) {
  * one channel of 8 bits, or `colour`: HDR colour.
  */
 export function scaledTexture(node: Node, scale: number, name: string, colour = false): TextureNode {
-  const t = rtt(node, null, null, colour ? { resolutionScale: scale } : { resolutionScale: scale, type: THREE.UnsignedByteType, format: THREE.RedFormat });
+  const t = rtt(node, null, null, { resolutionScale: scale, depthBuffer: false, ...(!colour && { type: THREE.UnsignedByteType, format: THREE.RedFormat }) });
   // (the name is what tools/perf-pass.cjs lists the pass under)
   if (t.renderTarget) t.renderTarget.texture.name = name;
   return t as unknown as TextureNode;

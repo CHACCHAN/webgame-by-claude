@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { SHADE_BODIES, SHADE_FADE, clearance, measureBox, measureCar, shadeBodies, shadeCount, shadeWeight, skyShade, type ShadeBody } from './vehicleShade';
+import { SHADE_BODIES, SHADE_FADE, clearance, measureBox, measureCar, shadeBodies, shadeCount, shadeTyre, shadeWeight, skyShade, type ShadeBody } from './vehicleShade';
 import { CAR_SPECS } from '../vehicle/carSpecs';
 
 /** the least over the segment of the box's distance as it grows (each side pushed out alike), by brute force */
@@ -15,6 +15,16 @@ function brute(o: THREE.Vector3, d: THREE.Vector3, h: THREE.Vector3) {
 }
 
 describe('vehicle shade', () => {
+  it('keeps the depth of hits parallel to two faces including a stationary point', () => {
+    const h = new THREE.Vector3(1, 0.5, 2);
+    for (const dir of [new THREE.Vector3(), new THREE.Vector3(10, 0, 0), new THREE.Vector3(0, -8, 0), new THREE.Vector3(0, 0, 12)]) {
+      const o = dir.clone().multiplyScalar(-0.5);
+      expect(clearance(o, dir, h)).toBeCloseTo(-0.5, 6);
+      o.x += 1.8;
+      expect(clearance(o, dir, h)).toBeCloseTo(brute(o, dir, h), 4);
+    }
+  });
+
   it('works out how far a segment stays from a box as a brute force does', () => {
     let seed = 7;
     const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
@@ -129,6 +139,36 @@ describe('vehicle shade', () => {
       expect(b.center.y).toBeCloseTo(fresh[i].center.y, 5);
       expect(b.half.y).toBeCloseTo(fresh[i].half.y, 5);
     });
+  });
+
+  it('follows four suspension pivots in the lower box only and clears reused slots', async () => {
+    const { CarVisual } = await import('./CarVisual');
+    const car = new CarVisual(CAR_SPECS.r34, { headlights: false, shadows: false, rideHeight: 0.48 });
+    car.root.position.set(4534, 694, -2438);
+    car.root.rotation.set(0.12, 1.25, -0.07);
+    const eye = car.root.position.clone();
+    shadeBodies(eye, [car]);
+    const foot = (i: number) => shadeTyre(car.shadeSlot, i);
+    const initial = car.rig.wheels.map((_, i) => foot(i));
+    expect(initial).toHaveLength(4);
+    for (let i = 0; i < 4; i++) {
+      expect(Math.sign(initial[i].x)).toBe(i % 2 === 0 ? 1 : -1);
+      expect(Math.sign(initial[i].z)).toBe(i < 2 ? 1 : -1);
+      expect(initial[i].w).toBeGreaterThan(0.08);
+      expect(shadeTyre(car.shadeSlot + 1, i).w).toBe(0);
+    }
+    car.rig.wheels[2].pivot.position.y += 0.16;
+    car.root.rotation.set(-0.15, -1.2, 0.1);
+    shadeBodies(eye, [car]);
+    for (let i = 0; i < 4; i++) {
+      expect(foot(i).x).toBeCloseTo(initial[i].x, 6);
+      expect(foot(i).y - initial[i].y).toBeCloseTo(i === 2 ? 0.16 : 0, 6);
+      expect(foot(i).z).toBeCloseTo(initial[i].z, 6);
+    }
+    const [box] = car.shade;
+    shadeBodies(eye, [{ root: car.root, shade: [{ ...box, tyres: undefined }], shadeSlot: -1, shadeSlots: 0 }]);
+    for (let i = 0; i < 4; i++) expect(shadeTyre(0, i).w).toBe(0);
+    car.dispose();
   });
 
   it('brings a body newly listed in over a moment, and lists no ghost', async () => {

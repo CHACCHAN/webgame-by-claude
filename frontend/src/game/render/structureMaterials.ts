@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, abs, attribute, cameraProjectionMatrix, clamp, float, fract, fwidth, max, min, mix, modelViewMatrix, normalMap, positionLocal, positionPrevious, positionWorld,
+  Fn, abs, attribute, cameraProjectionMatrix, clamp, float, fract, fwidth, max, min, mix, modelViewMatrix, normalMap, normalWorldGeometry, positionLocal, positionPrevious,
   screenSize, smoothstep, texture, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { retroreflective } from './retroreflect';
@@ -17,7 +17,7 @@ import { wetness } from './weather';
  *  - concrete: cast in place (kerbs, gutters, copings, the slope frames), cast against formwork (rock shed, bridge:
  *    panel joints and tie holes), sprayed on a cut slope (吹付), or the wall of sloped blocks (間知ブロック) with its
  *    weep holes. Rain water runs down a face in streaks, the foot of a wall is green, everything darkens when wet.
- *  - metal: one material for every steel part; a vertex says what it is (`tint` = colour, `pbr` = metalness,
+ *  - metal: one material for every steel part; a vertex says what it is (`tint` = colour and height, `pbr` = metalness,
  *    roughness), so a whole stretch of roadside steel is one draw call.
  *  - lens: the delineators' lenses throw a vehicle's headlights back to it (`retroreflect.ts`), drawn at least a
  *    pixel or two wide.
@@ -76,9 +76,11 @@ export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolea
     rough = mix(rough, float(0.97), moss) as Float;
   }
   if (opts.brightness !== undefined && opts.brightness !== 1) col = col.mul(opts.brightness) as unknown as Vec3;
-  // rain: concrete drinks it and darkens, most where the streaks already run
-  col = col.mul(mix(float(1), mix(float(0.66), float(0.5), streak), wet)) as unknown as Vec3;
-  rough = mix(rough, rough.mul(0.55), wet) as Float;
+  // Pores in the scan hold water. A ledge collects a smoother film than the wall underneath it.
+  const up = clamp(normalWorldGeometry.y, 0, 1) as Float;
+  const damp = streak.mul(0.46).add(float(1).sub(c.a).mul(0.55)).add(up.mul(0.36)).clamp(0, 1) as Float;
+  col = col.mul(float(1).sub(wet.mul(damp.mul(0.27).add(0.27)))) as unknown as Vec3;
+  rough = rough.mul(float(1).sub(wet.mul(damp.mul(0.31).add(0.31)))) as Float;
   mat.colorNode = vec4(col, 1);
   mat.roughnessNode = clamp(rough, 0.05, 1);
   mat.normalNode = normalMap(texture(layerTexture(L.n), tile), vec2(L.bump, L.bump));
@@ -88,9 +90,9 @@ export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolea
 /** what a steel part is: colour (linear), metalness, roughness */
 export const METAL: Record<string, [number, number, number, number, number]> = {
   // the guardrail's white paint over galvanised steel
-  galvanised: [0.66, 0.67, 0.66, 0.3, 0.42],
-  bare: [0.5, 0.52, 0.53, 0.85, 0.4],
-  grating: [0.1, 0.105, 0.11, 0.8, 0.5],
+  galvanised: [0.61, 0.63, 0.61, 0.12, 0.44],
+  bare: [0.41, 0.44, 0.45, 0.78, 0.41],
+  grating: [0.1, 0.105, 0.11, 0.72, 0.55],
   post_white: [0.74, 0.74, 0.7, 0, 0.5],
   rust: [0.12, 0.062, 0.036, 0.3, 0.85],
   // weathered wire rope: dark, so that a rope thinner than a pixel does not flicker bright under the upscaler
@@ -103,22 +105,25 @@ export function metalMaterial(): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ side: THREE.DoubleSide });
   mat.userData.lampBeam = 1;
   mat.name = 'roadside-metal';
-  const tint = attribute('tint', 'vec3') as unknown as Vec3;
+  const tint = attribute('tint', 'vec4') as unknown as Vec4;
   const pbr = attribute('pbr', 'vec2') as unknown as Vec2;
-  const P = positionWorld as unknown as Vec3;
+  const at = uv() as unknown as Vec2;
   const wet = wetness as unknown as Float;
   const macro = layerTexture('macro');
-  // weather on the paint: a slow change, and grime that gathers low on a part
-  const n = texture(macro, vec2(P.x.add(P.z).div(3.1), P.y.div(0.9).add(P.x.sub(P.z).div(7.3)))) as unknown as Vec4;
-  const grime = smoothstep(0.45, 0.8, n.g.mul(0.6).add(n.b.mul(0.4))) as Float;
-  let col = tint.mul(n.r.mul(0.3).add(0.82)) as unknown as Vec3;
-  col = mix(col, col.mul(vec3(0.6, 0.57, 0.52)), grime.mul(0.28)) as unknown as Vec3;
-  // rust blooms through painted steel here and there (never on what is not metal at all)
-  const rusty = smoothstep(0.8, 0.9, n.a).mul(smoothstep(0.1, 0.3, pbr.x)).mul(0.6) as Float;
-  col = mix(col, vec3(0.13, 0.065, 0.035), rusty) as unknown as Vec3;
-  mat.colorNode = vec4(col, 1);
+  // Broad patches and narrow vertical runs follow the bends. The latter also break up the reflection.
+  const n = texture(macro, at.div(vec2(4.7, 1.6))) as unknown as Vec4;
+  const fine = texture(macro, at.div(vec2(0.29, 1.1))) as unknown as Vec4;
+  const spray = float(1).sub(smoothstep(0.05, 0.85, tint.a)) as Float;
+  const grime = smoothstep(0.4, 0.92, n.g.mul(0.5).add(fine.b.mul(0.35)).add(spray.mul(0.27))) as Float;
+  const rusty = smoothstep(0.73, 0.91, n.a.mul(0.58).add(fine.a.mul(0.42))).mul(smoothstep(0.03, 0.12, pbr.x)) as Float;
+  const paint = tint.rgb.mul(n.r.mul(0.29).add(0.84)).mul(float(1).sub(grime.mul(vec3(0.31, 0.35, 0.4))));
+  const col = mix(paint, vec3(0.13, 0.065, 0.035), rusty) as unknown as Vec3;
+  const water = wet.mul(fine.g.mul(0.25).add(0.64).add(clamp(normalWorldGeometry.y, 0, 1).mul(0.11))) as Float;
+  mat.colorNode = vec4(col.mul(float(1).sub(water.mul(grime.mul(0.18).add(0.07)))), 1);
   mat.metalnessNode = pbr.x.mul(float(1).sub(rusty));
-  mat.roughnessNode = clamp(mix(pbr.y.add(grime.mul(0.2)).add(rusty.mul(0.3)), pbr.y.mul(0.6), wet), 0.08, 1);
+  const dry = pbr.y.add(grime.mul(0.15)).add(rusty.mul(0.28)).add(fine.r.sub(0.5).mul(0.12)) as Float;
+  mat.roughnessNode = clamp(dry.mul(float(1).sub(water.mul(0.54))), 0.24, 1);
+  mat.normalNode = normalMap(vec3(fine.rg, 1), vec2(0.042, 0.024));
   return mat;
 }
 
@@ -233,14 +238,13 @@ export class LensShapes {
   }
 }
 
-/** the wire mesh of a rockfall fence: a sheet with uv in units of one texture tile (0.5 m) */
+/** The wire mesh of a rockfall fence. Eight diamonds per metre. */
 export function netMaterial(): MeshStandardNodeMaterial {
-  const mat = new MeshStandardNodeMaterial({ metalness: 0.6, roughness: 0.55, side: THREE.DoubleSide });
+  const mat = new MeshStandardNodeMaterial({ metalness: 0.45, roughness: 0.62, side: THREE.DoubleSide });
   mat.name = 'roadside-net';
-  // (the modules' UVs run 2 per metre: the tile over 1 m, a rope net's 12 cm diamonds)
-  const st = uv().mul(0.5) as unknown as Vec2;
+  const st = uv() as unknown as Vec2;
   const a = (texture(layerTexture('wiremesh'), st) as unknown as Vec4).a as Float;
-  mat.colorNode = vec4(0.3, 0.31, 0.3, 1);
+  mat.colorNode = vec4(0.13, 0.145, 0.14, 1);
   // Diamonds per pixel. A wire thinner than a pixel flickers under the upscaler's jitter (a still picture's net was
   // the one thing that moved): the wires are drawn fatter as they shrink towards a pixel, and past that the net is
   // left out, as a real one is lost to the eye at that distance.

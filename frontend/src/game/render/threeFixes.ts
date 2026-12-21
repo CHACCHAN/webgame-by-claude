@@ -34,6 +34,44 @@ type NodeManager = { get(o: object): { nodeBuilderState?: BuiltShader }; delete(
 type RenderObjectLike = { isRenderObject?: boolean; object?: THREE.Object3D & { count?: number; isBatchedMesh?: boolean }; geometry?: THREE.BufferGeometry };
 type Pipelines = { _releasePipeline?: (p: unknown) => void; _releaseProgram?: (p: unknown) => void };
 
+type TextureBinding = {
+  isSampler?: boolean;
+  textureNode?: { value?: THREE.Texture };
+  texture?: THREE.Texture;
+};
+type BindGroup = { bindings: TextureBinding[] };
+type Bindings = { get(group: BindGroup): { bindGroup?: unknown }; _createBindings(groups: BindGroup[]): void };
+
+/**
+ * three r186. A cached shader clones bindings with the first material's texture.
+ * NodeManager has already set textureNode.value to the current material when
+ * Bindings._createBindings uploads that clone. Only *after* creating the GPU
+ * resources does NodeSampledTexture.update replace the old texture. If its GLB
+ * has left the vehicle cache, the first upload re-creates an orphan GPU texture
+ * from a closed bitmap. The driver warns, or the next car loses its maps.
+ *
+ * Set the current reference on the new group before that first upload. The
+ * sampler setter resets generation & version as in NodeSampler.update. Never
+ * touch a live shared group, and leave non-node and compute buffers alone.
+ */
+export function bindCurrentTextures(renderer: WebGPURenderer) {
+  const manager = (renderer as unknown as { _bindings?: Bindings })._bindings;
+  if (!manager || typeof manager._createBindings !== 'function' || typeof manager.get !== 'function') return;
+  const create = manager._createBindings;
+  manager._createBindings = function (groups) {
+    for (const group of groups) {
+      if (this.get(group).bindGroup !== undefined) continue;
+      for (const binding of group.bindings) {
+        // SampledTexture also inherits Sampler.
+        if (!binding.isSampler) continue;
+        const next = binding.textureNode?.value;
+        if (next?.isTexture && next !== binding.texture) binding.texture = next;
+      }
+    }
+    return create.call(this, groups);
+  };
+}
+
 /**
  * Built shaders are kept. three.js counts the objects drawn with a shader (a material's shape × a geometry's layout
  * × the lights) and throws the built shader away with the last of them: a car taken out of the garage took its

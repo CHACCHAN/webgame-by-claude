@@ -1,4 +1,4 @@
-import { dot, float, floor, fract, mix, sin, vec2 } from 'three/tsl';
+import { dot, float, floor, fract, hash, mix, sin, vec2 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 
 export type Float = Node<'float'>;
@@ -22,6 +22,21 @@ export const vnoise = (p: Vec2): Float => {
   const f = f0.mul(f0).mul(f0.mul(-2).add(3)).toVar();
   return mix(mix(hash2(i), hash2(i.add(vec2(1, 0))), f.x), mix(hash2(i.add(vec2(0, 1))), hash2(i.add(vec2(1, 1))), f.x), f.y);
 };
+
+/**
+ * Value noise for small-scale marks far from the origin. A sine of large floating point
+ * cell coordinates loses the low bits and forms a regular grid on a long runway. Keep
+ * neighbouring cell addresses consecutive, including across zero and negative cells.
+ */
+export function groundNoise(p: Vec2): Float {
+  const cell = floor(p).toVar();
+  const f = fract(p).toVar();
+  const w = f.mul(f).mul(f.mul(-2).add(3)).toVar();
+  const seed = cell.x.toInt().toUint().add(cell.y.toInt().toUint().mul(65536)).toVar();
+  const lo = mix(hash(seed), hash(seed.add(1)), w.x);
+  const hi = mix(hash(seed.add(65536)), hash(seed.add(65537)), w.x);
+  return mix(lo, hi, w.y);
+}
 
 /** fractal sum of `octaves` value noises (each `lacunarity` times finer and half as strong) */
 export function fbm(p: Vec2, octaves: number, lacunarity: number): Float {

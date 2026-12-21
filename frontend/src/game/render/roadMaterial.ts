@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { MeshPhysicalNodeMaterial } from 'three/webgpu';
-import { abs, attribute, clamp, dot, exp, float, floor, fract, fwidth, max, min, mix, normalMap, sin, smoothstep, step, texture, time, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, clamp, cos, dot, exp, float, floor, fract, fwidth, mat2, max, min, mix, normalMap, normalWorldGeometry, sin, smoothstep, step, texture, time, transpose, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { layerTexture } from './surfaceTextures';
 import { hash2, type Float, type Vec2, type Vec3, type Vec4 } from './tslNoise';
 import { wetness } from './weather';
 import { GROUND_BACK, beamBackPerPixel, groundBack, lineBack } from './beamPattern';
+import { contactShade } from './vehicleShade';
 import { waterFilm } from './wetRoad';
 
 /**
@@ -27,10 +28,16 @@ export interface RoadLook {
   markings: 'touge' | { atlas: THREE.Texture; scale: [number, number] };
   /** centres of the lanes (m from the centreline), for the wheel tracks: default one lane each way */
   lanes?: number[];
+  /** Town paving shares one material. road.z selects the village (1) or the other bank (0). */
+  localPaving?: boolean;
   /** brightness of the asphalt (default 1) */
   brightness?: number;
   /** stretches under a roof (m along: a rock shed's, `roadside.ts` `roofSpans`): dry in rain but for their mouths */
   roofs?: [number, number][];
+  /** Underground services only where the road reaches a settlement (m from the origin). */
+  townFrom?: number;
+  /** Paved entries through the verge. A private forecourt still has the road's edge line. */
+  entries?: { s: number; side: number; street?: boolean }[];
 }
 
 /** how far (m) into a roofed stretch the rain still wets the road (blown in at its mouths) */
@@ -39,10 +46,30 @@ const ROOF_MOUTH = 8;
 /** the steepest a drop's crest stands on standing water (its slope at the crest's flank, as a tangent) */
 export const RING_SLOPE = 0.13;
 
-export function roadMaterial(look: RoadLook, detail: 1 | 2 | 3): MeshPhysicalNodeMaterial {
+/** Keep one continuous set of metre coordinates for the three scans. The turn takes the
+ * repeat off both road axes. Two gentle crosswise offsets break up the diagonal repeats
+ * too. Their slopes are below 0.31, so the map cannot fold, and ordinary sampling keeps
+ * the derivatives for anisotropy, mips and the upscaler's bias even across tile edges. */
+function asphaltScan(at: Vec2) {
+  const c = Math.sqrt(3) / 2, turn = mat2(c, 0.5, -0.5, c);
+  const rate = vec2(1.18, 1.4), amplitude = 0.22;
+  const phase = at.yx.mul(rate);
+  const tile = turn.mul(at.add(sin(phase).mul(amplitude))).div(2.7);
+  // Slopes transform by the transpose of the coordinate Jacobian. Return to the
+  // road's tangent frame before adding raindrop rings, which have their own centres.
+  const slope = (xy: Vec2) => {
+    const n = transpose(turn).mul(xy);
+    return n.add(n.mul(cos(phase)).mul(rate).mul(amplitude).yx);
+  };
+  return { tile, slope };
+}
+
+export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysicalNodeMaterial {
   const mat = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = 'road';
-  const road = attribute('road', 'vec2') as unknown as Vec2;
+  const paving = look.localPaving ? attribute('road', 'vec3') : null;
+  const road = paving ?? attribute('road', 'vec2');
+  const village = paving?.z;
   const lat = road.x as Float, hw = road.y as Float;
   const s = (uv() as unknown as Vec2).y as Float;
   const at = vec2(lat, s) as Vec2;
@@ -57,33 +84,71 @@ export function roadMaterial(look: RoadLook, detail: 1 | 2 | 3): MeshPhysicalNod
   }
   const wet = (rained ? (wetness as unknown as Float).mul(rained) : wetness) as unknown as Float;
   const touge = look.markings === 'touge';
+  let dirt: Float = float(1), stripe: Float = float(1);
+  for (const entry of look.entries ?? []) {
+    const d = abs(s.sub(entry.s)), sameSide = step(0, lat.mul(entry.side));
+    dirt = dirt.mul(sameSide.mul(smoothstep(4, 5.5, d).sub(1)).add(1));
+    if (entry.street) stripe = stripe.mul(sameSide.mul(smoothstep(4.9, 5.1, d).sub(1)).add(1));
+  }
 
-  const marks = texture(layerTexture('roadmarks'), at.div(8)) as unknown as Vec4;
-  // a second copy turned by 37°, so the two never line up
-  const marks2 = texture(layerTexture('roadmarks'), vec2(lat.mul(0.8).add(s.mul(0.6)), s.mul(0.8).sub(lat.mul(0.6))).div(5.7)) as unknown as Vec4;
   const macro = layerTexture('macro');
   const mA = texture(macro, vec2(lat.div(23), s.div(61))) as unknown as Vec4;
-  // drawn out along the road: what traffic and water do
-  const mB = texture(macro, vec2(lat.div(9), s.div(230)).add(0.5)) as unknown as Vec4;
+  // Stretched along traffic on the main road. The village has crossing streets
+  // and parking bays, so break the long parallel streaks with a shorter oblique repeat.
+  const run = vec2(lat.div(9), s.div(230)).add(0.5);
+  const flow = village ? mix(run, vec2(lat.add(s.mul(0.47)).div(9), s.sub(lat.mul(0.47)).div(10)), village) : run;
+  const mB = texture(macro, flow) as unknown as Vec4;
+
+  // A tile holds five large cells across. Scale those to fatigue cracking in the worn
+  // pavement (roughly 40–60 cm) and break the periodic join between neighbouring tiles.
+  const offset = vec2(mA.g, mB.b).mul(0.19);
+  const marks = texture(layerTexture('roadmarks'), at.mul(vec2(0.42, 0.31)).add(offset)) as unknown as Vec4;
+  const marks2 = texture(layerTexture('roadmarks'), vec2(lat.mul(0.8).add(s.mul(0.6)), s.mul(0.8).sub(lat.mul(0.6))).div(2.08).sub(offset)) as unknown as Vec4;
 
   // ---- asphalt
-  const tile = at.div(2.7) as Vec2;
-  let col: Vec3, atlasCol: Vec3 | null = null;
-  if (touge) col = (texture(layerTexture('asphalt_albedo'), tile) as unknown as Vec4).rgb.mul(0.93) as unknown as Vec3;
-  else {
+  const scan = touge ? asphaltScan(at) : null;
+  const tile = scan?.tile ?? at.div(2.7);
+  let col: Vec3, rough: Float, atlasCol: Vec3 | null = null;
+  if (touge) {
+    // The large pale patches in the scan coincide with rough spots (mean roughness
+    // 0.82). Use this same read to take the broad stain out of the colour, leaving
+    // the individual stones. Put weathering back on the road's longer scales
+    // (0.555 is the mean of the macro texture's blue channel).
+    const base = texture(layerTexture(detail ? 'asphalt_albedo' : 'asphalt_c'), tile);
+    // On low the scan carries the same roughness in its linear alpha channel.
+    const stain = (detail ? texture(layerTexture('asphalt_rough'), tile).r : base.a).sub(0.82);
+    const weathering = mix(mA.b, mB.b, 0.35).sub(0.555).mul(0.14);
+    const gain = weathering.mul(3.5).add(1).div(stain.mul(3.2).add(1).max(0.65));
+    col = base.rgb.mul(0.93).mul(gain);
+    rough = stain.mul(0.32).add(0.82).add(weathering);
+  } else {
     const m = look.markings as { atlas: THREE.Texture; scale: [number, number] };
+    // Visible to gpuBytes and disposeWorld. The prefix keeps this out of r186's material cache key.
+    Object.assign(mat, { _roadAtlas: m.atlas });
     col = atlasCol = (texture(m.atlas, (uv() as unknown as Vec2).mul(vec2(m.scale[0], m.scale[1]))) as unknown as Vec4).rgb as unknown as Vec3;
+    rough = float(0.8);
   }
   /** the asphalt as scanned: its lighter grains are the stones */
   const stones = col;
-  let rough = touge ? (clamp((texture(layerTexture('asphalt_rough'), tile) as unknown as Vec4).r, 0.45, 1) as Float) : (float(0.8) as Float);
-  col = col.mul(mA.r.mul(0.2).add(0.9)) as unknown as Vec3;
+  // Oxidised binder whitens while the pores collect dirt. Vary colour, roughness and
+  // microstructure together. At a distance the aggregate itself averages to grey.
+  const wear = mA.r.mul(0.48).add(mB.g.mul(0.34)).add(marks.b.mul(0.18)) as Float;
+  col = col.mul(wear.mul(0.38).add(0.82)) as unknown as Vec3;
+  rough = rough.add(wear.sub(0.5).mul(0.13)) as Float;
 
   // sections laid in different years, a tar joint across the road where they meet
   const sec = s.div(47).add(mB.r.mul(0.4)) as Float;
   const newer = step(0.6, hash2(vec2(floor(sec), 3.7))) as Float;
   const secEdge = min(fract(sec), float(1).sub(fract(sec))).mul(47) as Float;
-  let tar = smoothstep(0.035, 0.012, secEdge) as Float;
+  const alongPixel = fwidth(s);
+  const acrossPixel = fwidth(lat);
+  // The seal is only centimetres wide. When it is subpixel, fade it out instead of
+  // alternating between a black transverse line and no line from frame to frame.
+  const seal = (edge: Float, footprint: Float) => {
+    const w = max(footprint, 0.009);
+    return smoothstep(w.add(0.016), float(0.016).sub(w), edge).mul(smoothstep(0.18, 0.025, w));
+  };
+  let tar = seal(secEdge, alongPixel) as Float;
   // repair patches: a rectangle cut out of one lane and filled, its edge sealed
   const cell = vec2(floor(s.div(9.1)), step(0, lat)) as Vec2;
   const ph = hash2(cell) as Float, ph2 = hash2(cell.add(vec2(5.3, 1.7))) as Float;
@@ -92,16 +157,17 @@ export function roadMaterial(look: RoadLook, detail: 1 | 2 | 3): MeshPhysicalNod
   const boxL = min(abs(lat).sub(ph2.mul(0.9).add(0.25)), hw.sub(1.15).sub(ph.mul(0.8)).sub(abs(lat))) as Float;
   const box = min(boxS, boxL) as Float;
   const hasPatch = step(0.84, ph) as Float;
-  const patch = hasPatch.mul(step(0, box)) as Float;
-  tar = max(tar, hasPatch.mul(smoothstep(0.04, 0.012, abs(box)))) as Float;
+  const boxPixel = mix(acrossPixel, alongPixel, step(boxS, boxL)).max(0.004);
+  const patch = hasPatch.mul(smoothstep(boxPixel.negate(), boxPixel, box)) as Float;
+  tar = max(tar, hasPatch.mul(seal(abs(box), boxPixel))) as Float;
   const fresh = max(newer.mul(0.8), patch) as Float;
   col = col.mul(mix(float(1), float(0.72), fresh)) as unknown as Vec3;
   rough = mix(rough, rough.mul(0.94), fresh) as Float;
 
   // cracks where the old surface has tired; the wider ones are sealed with tar
-  const gateA = smoothstep(0.58, 0.72, mA.b) as Float, gateB = smoothstep(0.66, 0.84, mA.a.mul(0.7).add(mB.g.mul(0.3))) as Float;
+  const gateA = smoothstep(0.61, 0.78, mA.b) as Float, gateB = smoothstep(0.64, 0.86, mA.a.mul(0.7).add(mB.g.mul(0.3))) as Float;
   const crack = max(marks.r.mul(gateA), marks2.r.mul(gateB)).mul(float(1).sub(fresh.mul(0.95))) as Float;
-  const sealed = smoothstep(0.5, 0.6, mB.b) as Float;
+  const sealed = smoothstep(0.62, 0.8, mB.b) as Float;
   tar = max(tar, crack.mul(sealed)) as Float;
   const open = crack.mul(float(1).sub(sealed)) as Float;
 
@@ -109,8 +175,8 @@ export function roadMaterial(look: RoadLook, detail: 1 | 2 | 3): MeshPhysicalNod
   const lanes = look.lanes ?? null;
   let polish: Float = float(0), oil: Float = float(0);
   const track = (centre: Float) => {
-    const d = abs(lat.sub(centre)) as Float;
-    const w = d.sub(0.78).div(0.24) as Float;
+    const d = abs(lat.sub(centre).add(mB.r.sub(0.5).mul(0.32))) as Float;
+    const w = d.sub(0.78).div(0.30) as Float;
     polish = polish.add(exp(w.mul(w).negate())) as Float;
     oil = oil.add(exp(d.div(0.3).mul(d.div(0.3)).negate())) as Float;
   };
@@ -121,38 +187,42 @@ export function roadMaterial(look: RoadLook, detail: 1 | 2 | 3): MeshPhysicalNod
     track(c.negate() as Float);
   }
   polish = polish.mul(mB.a.mul(0.6).add(0.55)) as Float;
-  col = col.mul(polish.mul(0.07).add(1)).mul(float(1).sub(oil.mul(0.08))) as unknown as Vec3;
-  rough = rough.sub(polish.mul(0.13)) as Float;
+  col = col.mul(polish.mul(0.12).add(1)).mul(float(1).sub(oil.mul(0.115))) as unknown as Vec3;
+  rough = rough.sub(polish.mul(0.095)) as Float;
 
   // ---- paint
   let paint: Float = float(0);
   if (touge) {
-    const aa = fwidth(lat) as Float;
-    const line = (d: Float, half: number) => smoothstep(aa.add(half), float(half).sub(aa), d) as Float;
+    const aa = max(acrossPixel, 0.001);
+    const uneven = marks.b.sub(0.5).mul(0.016).add(marks2.b.sub(0.5).mul(0.012));
+    const line = (d: Float, half: number) => smoothstep(aa.add(half), float(half).sub(aa), d.add(uneven)) as Float;
     // stretches where the lines were redone: bright and whole, the old line still showing beside the new
     const redone = step(0.62, hash2(vec2(floor(s.div(83).add(0.3)), 9.1))) as Float;
     const wearAt = mix(mix(float(0.45), float(0.75), mB.g), float(0.9), redone) as Float;
     const worn = smoothstep(wearAt, wearAt.add(0.16), mA.a.mul(0.5).add(marks2.b.mul(0.3)).add(marks.b.mul(0.2))) as Float;
-    const keep = float(1).sub(worn.mul(0.7)).mul(float(1).sub(crack.mul(0.85))) as Float;
-    const edge = line(abs(inside.sub(0.75)) as Float, 0.075);
+    const chips = smoothstep(0.56, 0.74, marks2.b.mul(0.55).add(mA.g.mul(0.45)));
+    const keep = float(1).sub(worn.mul(0.65)).mul(float(1).sub(crack.mul(0.8))).mul(chips.mul(redone.mul(0.38).sub(0.48)).add(1)) as Float;
+    const edge = line(abs(inside.sub(0.75)) as Float, 0.075).mul(stripe);
     const centre = line(abs(lat) as Float, 0.1);
-    const ghost = line(abs(inside.sub(0.93)) as Float, 0.07).mul(redone).mul(0.16).mul(marks.b) as Float;
+    const ghost = line(abs(inside.sub(0.93)) as Float, 0.07).mul(stripe).mul(redone).mul(0.16).mul(marks.b) as Float;
     const white = vec3(0.8, 0.8, 0.75), orange = vec3(0.82, 0.36, 0.03);
     const bright = mix(float(0.82), float(1.08), redone) as Float;
     col = mix(col, white.mul(0.55), ghost) as unknown as Vec3;
     paint = max(edge, centre).mul(keep) as Float;
     col = mix(col, mix(white, orange, centre).mul(bright).mul(marks2.b.mul(0.2).add(0.86)), paint) as unknown as Vec3;
-    rough = mix(rough, float(0.62), paint) as Float;
+    rough = mix(rough, marks2.b.mul(0.09).add(0.62), paint) as Float;
   }
 
   // tar and open cracks go over everything
   col = mix(col, vec3(0.012, 0.012, 0.013), tar.mul(0.92)) as unknown as Vec3;
   col = col.mul(float(1).sub(open.mul(0.55))) as unknown as Vec3;
-  rough = mix(mix(rough, float(0.56), tar), float(0.97), open) as Float;
+  // The sealant is dusted with sand. A smooth black strip casts a white streak
+  // across a dry lane in the rising sun, as bright as a crack filled with water.
+  rough = mix(mix(rough, marks.b.mul(0.08).add(0.74), tar), float(0.97), open) as Float;
 
   // a manhole cover now and then: cast iron in a square of newer asphalt
   let iron: Float = float(0);
-  if (touge) {
+  if (touge && look.townFrom !== undefined) {
     const mc = floor(s.div(163)) as Float;
     const mh = hash2(vec2(mc, 21.3)) as Float;
     const s0 = mc.add(mh.mul(0.5).add(0.25)).mul(163) as Float;
@@ -160,13 +230,14 @@ export function roadMaterial(look: RoadLook, detail: 1 | 2 | 3): MeshPhysicalNod
     const dx = lat.sub(l0) as Float, dz = s.sub(s0) as Float;
     const d = vec2(dx, dz).length() as Float;
     const sq = max(abs(dx), abs(dz)) as Float;
-    const surround = smoothstep(0.62, 0.6, sq) as Float;
-    iron = smoothstep(0.335, 0.32, d) as Float;
+    const present = step(look.townFrom, s0);
+    const surround = smoothstep(0.62, 0.6, sq).mul(present) as Float;
+    iron = smoothstep(0.335, 0.32, d).mul(present) as Float;
     // the lid's pattern of raised squares, its rim and the frame's gap
     const studs = smoothstep(-0.2, 0.2, sin(dx.mul(52)).mul(sin(dz.mul(52)))).mul(smoothstep(0.27, 0.25, d)) as Float;
     const gap = smoothstep(0.012, 0.004, abs(d.sub(0.3))) as Float;
     col = mix(col, col.mul(0.7), surround) as unknown as Vec3;
-    col = mix(col, vec3(0.012, 0.012, 0.013), smoothstep(0.03, 0.012, abs(sq.sub(0.61))).mul(0.9)) as unknown as Vec3;
+    col = mix(col, vec3(0.012, 0.012, 0.013), smoothstep(0.03, 0.012, abs(sq.sub(0.61))).mul(present).mul(0.9)) as unknown as Vec3;
     col = mix(col, vec3(0.05, 0.047, 0.043).mul(studs.mul(0.9).add(0.55)).mul(float(1).sub(gap.mul(0.8))), iron) as unknown as Vec3;
     rough = mix(rough, studs.mul(-0.12).add(0.5), iron) as Float;
     paint = paint.mul(float(1).sub(iron)) as Float;
@@ -174,7 +245,7 @@ export function roadMaterial(look: RoadLook, detail: 1 | 2 | 3): MeshPhysicalNod
   }
 
   // grit and dirt creeping in from the edge; the skirt under the verge is all dirt
-  const grit = smoothstep(0.5, -0.05, inside.add(marks.b.sub(0.5).mul(0.5)).add(mA.g.sub(0.5).mul(0.55))).mul(float(1).sub(paint.mul(0.7))) as Float;
+  const grit = smoothstep(0.5, -0.05, inside.add(marks.b.sub(0.5).mul(0.5)).add(mA.g.sub(0.5).mul(0.55))).mul(float(1).sub(paint.mul(0.7))).mul(dirt) as Float;
   col = mix(col, vec3(0.075, 0.066, 0.052).mul(marks2.b.mul(0.9).add(0.5)), grit) as unknown as Vec3;
   rough = mix(rough, float(0.96), grit) as Float;
   if (look.brightness !== undefined && look.brightness !== 1) col = col.mul(look.brightness) as unknown as Vec3;
@@ -182,7 +253,18 @@ export function roadMaterial(look: RoadLook, detail: 1 | 2 | 3): MeshPhysicalNod
   // ---- rain
   // water stands in the wheel tracks and in the road's hollows, never on the crown's fresh patches; the asphalt
   // under it darkens (the water fills its pores) and keeps its grain: the shine is the film's (`wetRoad.ts`)
-  const hollow = mA.g.mul(0.62).add(mB.r.mul(0.38)).add(polish.mul(0.13)).sub(fresh.mul(0.08)).sub(grit.mul(0.3)) as Float;
+  let coverage = rained;
+  let basin = mA.g.mul(0.62).add(mB.r.mul(0.38));
+  if (village) {
+    // The short apron drains to the main road. Keep a film there but no
+    // standing water on slopes steeper than 7%. Vary cover on porous patches.
+    const slope = float(1).sub(smoothstep(0.9976, 0.9998, normalWorldGeometry.y));
+    const yard = mA.g.mul(0.43).add(mB.r.mul(0.45)).add(marks.b.mul(0.12)).sub(slope.mul(0.55));
+    basin = mix(basin, yard, village);
+    const damp = smoothstep(0.36, 0.71, mB.b.mul(0.65).add(mA.r.mul(0.35)));
+    coverage = (rained ?? float(1)).mul(mix(1, damp.mul(0.38).add(0.62), village));
+  }
+  const hollow = basin.add(polish.mul(0.13)).sub(fresh.mul(0.08)).sub(grit.mul(0.3)) as Float;
   const puddle = smoothstep(0.585, 0.66, hollow).mul(wet).mul(float(1).sub(iron)) as Float;
   // the stones' tops, where a thin film breaks: the lighter grains of the aggregate (as their share, also from afar)
   const tops = clamp(dot(stones, vec3(0.2126, 0.7152, 0.0722)).sub(0.04).div(0.12), 0, 1).mul(float(1).sub(paint)) as Float;
@@ -200,10 +282,21 @@ export function roadMaterial(look: RoadLook, detail: 1 | 2 | 3): MeshPhysicalNod
 
   // ---- the surface's small shape: the aggregate, flattened by paint and tar (the water's own shape is the film's)
   const bump = float(1).sub(max(paint.mul(0.6), tar.mul(0.8))).mul(mix(float(1), float(0.7), fresh)) as Float;
-  const nt = (texture(layerTexture('asphalt_normal'), tile) as unknown as Vec4).xyz as unknown as Vec3;
-  const grain = nt.xy.mul(2).sub(1).mul(bump) as Vec2;
+  const nt = (texture(layerTexture(detail ? 'asphalt_normal' : 'asphalt_n'), tile) as unknown as Vec4).xyz as unknown as Vec3;
+  const slope = nt.xy.mul(2).sub(1);
+  const grain = (scan ? scan.slope(slope) : slope).mul(bump).mul(wear.mul(0.46).add(0.94)) as Vec2;
   // (as a normal map's colour again: the node below unpacks it and turns it into the road's frame)
   const asNormal = (xy: Vec2) => normalMap(vec3(xy.mul(0.5).add(0.5), nt.z));
+  if (detail === 0) {
+    // One lobe for both dry aggregate and its water film. In rain the
+    // high spots break up the light and the lowest pockets catch it whole.
+    // Keep the surface dry under the roofs, including its normal detail.
+    const film = mix(float(0.34), float(0.17), puddle).add(tops.mul(0.09));
+    mat.roughnessNode = mix(rough, film, wet);
+    mat.normalNode = asNormal(grain.mul(mix(float(1), float(0.22).sub(puddle.mul(0.19)), wet)));
+    contactShade(mat);
+    return mat;
+  }
   mat.normalNode = asNormal(grain);
 
   // ---- the film of water: thin over the stones, following them a little, flat in the puddles, where the drops ring
@@ -238,6 +331,6 @@ export function roadMaterial(look: RoadLook, detail: 1 | 2 | 3): MeshPhysicalNod
     };
     rings = ring(0.3, 1.3, 0).add(ring(0.47, 0.9, 0.37)).mul(puddle).mul(RING_SLOPE).mul(smoothstep(0.08, 0.04, pixel)) as Vec2;
   }
-  waterFilm(mat, { puddle, where: rained, tops, bumps: grain, rings, normal: asNormal });
+  waterFilm(mat, { puddle, where: coverage, tops, bumps: grain, rings, normal: asNormal });
   return mat;
 }

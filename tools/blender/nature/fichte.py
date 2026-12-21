@@ -24,7 +24,7 @@ def twig(rng):
     """a branchlet 0.5 m long with side shoots in one plane, short stiff needles all round every axis"""
     tw = Twig()
     main = curve(rng, (0, 0, 0), (rng.n(0.05), 1, 0), 0.5, 8, bend=(rng.n(0.1), 0, 0), wiggle=0.1)
-    tw.stem(main, 0.004, 0.0015, WOOD)
+    tw.stem(main, 0.0046, 0.0017, WOOD)
     axes = [main]
     n = 12
     for i in range(n):
@@ -35,7 +35,7 @@ def twig(rng):
         length = (0.2 * (1 - t) + 0.07) * rng.u(0.8, 1.2)
         ang = math.radians(54 + rng.n(7))
         sh = curve(rng, p, d * math.cos(ang) + side * math.sin(ang) + np.array([0, 0, rng.n(0.15)]), length, 5, bend=d * 0.3, wiggle=0.1)
-        tw.stem(sh, 0.002, 0.001, WOOD)
+        tw.stem(sh, 0.0025, 0.0012, WOOD)
         axes.append(sh)
         if length > 0.14:
             for j in range(2):
@@ -44,9 +44,9 @@ def twig(rng):
                 axes.append(curve(rng, q, e * 0.7 + s2 * 0.7, length * 0.4, 3, bend=e * 0.3))
     for pts in axes:
         old = rng.u() < 0.05
-        tw.needles(rng, pts, 0.016, 0.0019, OLD if old else GREEN, OLD * 1.2 if old else TIP, spacing=0.0021, lean=58, flat=0.35, thickness=0.7,
+        tw.needles(rng, pts, 0.019, 0.0029, OLD if old else GREEN, OLD * 1.2 if old else TIP, spacing=0.0022, lean=58, flat=0.35, thickness=0.62,
                    vary=0.15)
-    return tw.result()
+    return tw.result(anchored=True)
 
 
 def crown(f):
@@ -55,7 +55,7 @@ def crown(f):
 
 
 RECIPE = {
-    'trunk': dict(height=19.0, vary=0.12, radius=0.27, segs=20, sides=12, rep=2.0, taper=0.9, lean=0.025, wiggle=0.01, flare=0.45),
+    'trunk': dict(height=18.70, vary=0.11, radius=0.27, segs=20, sides=12, rep=2.0, taper=0.9, lean=0.025, wiggle=0.01, flare=0.45, collar=0.27),
     'levels': [
         # the boughs: down and out, the end swept up
         dict(n=104, span=(0.1, 0.985), angle=lambda f, r: 100 - 42 * f ** 1.4 + r.n(5), length=lambda f, p, r: crown(f) * r.u(0.84, 1.12),
@@ -65,10 +65,11 @@ RECIPE = {
              length=lambda f, p, r: p.length * 0.42 * (1 - 0.6 * f) * r.u(0.7, 1.12), droop=0.95, wiggle=0.08, segs=3, radius_per_m=0.008,
              rmin=0.003, tip=0.002, flex=0.4, lift=0.1, min=0.12),
     ],
-    'leaf': dict(level=2, tips=[1], mode='fan', per_m=3.7, size=0.76, aspect=0.6, angle=34, roll=34, bend=0.45, start=0.04,
+    'leaf': dict(level=2, tips=[1], mode='fan', per_m=3.4, size=0.75, aspect=0.58, angle=34, roll=34, bend=0.45, start=0.04,
                  cells=['twig0', 'twig1'], tip_scale=1.15, flex=0.3),
-    'clump1': 1, 'clump2': 1, 'lod1_twigs': 5, 'lod2_every': 2, 'lod2_grow': 1.5,
-    'inner_dark': 0.3, 'volume_normal': 0.72,
+    'clump1': 1, 'clump2': 1, 'lod1_twigs': 12, 'lod1_grow': 0.85, 'lod2_every': 2, 'lod2_grow': 1.16,
+    # Follow the hanging sprays more than the cone of the whole crown.
+    'inner_dark': 0.3, 'volume_normal': 0.35,
 }
 
 BARK = plates('#261c17', '#5f4838', '#6f5642', '#6d655c', size=0.55)

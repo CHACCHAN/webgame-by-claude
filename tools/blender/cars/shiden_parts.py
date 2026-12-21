@@ -12,7 +12,7 @@ import shiden_lamps as LAMPS
 import shiden_wheels as WHEELS
 
 TEX = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'textures', 'shiden')
-MAPS = {'plate': 'plate.png', 'popup_lens': 'popup.png', 'headlight': 'headlight.png', 'taillight': 'taillight.png'}
+MAPS = {'plate': 'plate.png', 'popup_lens': 'popup.png', 'headlight': 'headlight.png'}
 
 MATS = {
     # name: colour, metallic, roughness, (emission colour, strength)
@@ -22,6 +22,9 @@ MATS = {
     'chrome': ('#d8d8d8', 1.0, 0.12),
     'headlight': ('#e8e8e2', 1.0, 0.2),
     'taillight': ('#8a0a0a', 0.0, 0.18),
+    'rear_red': ('#9a0c0a', 0.0, 0.23),
+    'reverse': ('#d5d7d8', 0.27, 0.22),
+    'turn_lens': ('#a5520b', 0.0, 0.20),
     'tire': ('#1a1a1a', 0.0, 0.85),
     'rim': ('#c4c6c8', 0.75, 0.30),     # painted alloy: part diffuse, a pure mirror metal is black at night
     'brake': ('#5c5d60', 1.0, 0.45),
@@ -49,6 +52,7 @@ def srgb(h):
 
 def materials(night=False):
     mats = {}
+    lenses = LAMPS.tail_maps()
     for name, (col, met, rough) in MATS.items():
         m = bpy.data.materials.new(name)
         m.use_nodes = True
@@ -56,8 +60,8 @@ def materials(night=False):
         p.inputs['Base Color'].default_value = srgb(col)
         p.inputs['Metallic'].default_value = met
         p.inputs['Roughness'].default_value = rough
-        if name in MAPS:
-            img = bpy.data.images.load(os.path.join(TEX, MAPS[name]))
+        if name in MAPS or name in lenses:
+            img = lenses.get(name) or bpy.data.images.load(os.path.join(TEX, MAPS[name]))
             t = m.node_tree.nodes.new('ShaderNodeTexImage')
             t.image = img
             m.node_tree.links.new(t.outputs['Color'], p.inputs['Base Color'])
@@ -103,6 +107,7 @@ def build(root, body, shell, mats, counts):
     WHEELS.build(root, mats, counts)
     LAMPS.build(body, shell, mats, counts)
     DETAILS.build(body, shell, mats, counts)
+    DETAILS.shut_lines(body, mats['paint'])
 
 
 def finish(root, body, mats, counts):

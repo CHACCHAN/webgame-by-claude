@@ -11,6 +11,8 @@ import math
 
 import bmesh
 import numpy as np
+from mathutils import Vector
+from mathutils.geometry import delaunay_2d_cdt
 
 import r34_kit as K
 import r34_shell as SH
@@ -188,30 +190,63 @@ class Unrolled:
         return p + n * lift, n
 
 
-def patch_unrolled(part, U, poly, mat, lift=0.002, rings=3, uv_box=None, side=1):
-    """patch() on the unrolled nose: the outline poly [(s, y)] (left half; side -1 mirrors the result)"""
-    poly = np.array(poly, float)
-    c = poly.mean(axis=0)
-    grid = [[c + (p - c) * (k / rings) for p in poly] for k in range(rings, 0, -1)]
-    mir = np.array((side, 1.0, 1.0))
-    PN = [[U.at(q[0], q[1], lift) for q in ring] for ring in grid]
-    cpn = U.at(c[0], c[1], lift)
-    u0, v0, u1, v1 = uv_box if uv_box is not None else (*poly.min(axis=0), *poly.max(axis=0))
-    uvf = lambda q: ((q[0] - u0) / (u1 - u0), (q[1] - v0) / (v1 - v0))
-    n = len(poly)
-    for j in range(rings):
-        for i in range(n):
-            i2 = (i + 1) % n
-            if j + 1 < rings:
-                q = [PN[j][i], PN[j][i2], PN[j + 1][i2], PN[j + 1][i]]
-                uv = [uvf(grid[j][i]), uvf(grid[j][i2]), uvf(grid[j + 1][i2]), uvf(grid[j + 1][i])]
-            else:
-                q = [PN[j][i], PN[j][i2], cpn]
-                uv = [uvf(grid[j][i]), uvf(grid[j][i2]), uvf(c)]
-            if any(p[0] is None for p in q):
-                continue
-            want = np.mean([p[1] for p in q], axis=0) * mir
-            fix(part.face([tuple(p[0] * mir) for p in q], mat, smooth=True, uvs=uv), want)
+def head_lamps(part, surf):
+    """Roll the clear cover onto a thin seal. Sample the surface on the circular features instead of
+    stretching a fan of triangles across the corner of the wing. Each cell has its own depth profile,
+    all in the one headlight material. No overlapping panes or transparent pass."""
+    U = Unrolled(surf)
+    outline = [(U.s_of(k, a, y), y) for k, a, y in HEADLAMP]
+    edge = resample(rounded_poly(outline, 0.012), 136)
+    n = len(edge)
+    # The seal widens at the inboard end. Excluding it from the lit area keeps the headlamp
+    # anchor centred after the projector and reflector relief adds area at this end.
+    lens = [(x + 0.006 * np.clip((0.495 - x) / 0.045, 0, 1), y) for x, y in edge]
+    points = [Vector(p) for p in lens]
+    bounds = [(i, (i + 1) % n) for i in range(n)]
+    # Radius in the reflector, height in mm. The recess just inside the bezel falls back onto the
+    # reflector, then rises at the centre to form the projector or the high beam's small shield.
+    depths = [([0, 0.24, 0.43, 0.49, 0.54, 0.63, 0.87, 0.96, 1.05], [10, 9, 5, 4, 7, 2, 3, 6, 3]),
+              ([0, 0.16, 0.24, 0.57, 0.86, 0.96, 1.05], [6, 5, 2, 2, 4, 6, 3]),
+              ([0, 0.25, 0.60, 0.85, 0.96, 1.05], [7, 6, 5, 5, 7, 4])]
+    for (x, y, rx, ry), (radii, _) in zip(OPTICS, depths):
+        points.append(Vector((x, y)))
+        for r in radii[1:]:
+            for a in np.linspace(0, math.tau, 28 if r >= 0.49 else 16, endpoint=False):
+                points.append(Vector((x + r * rx * math.cos(a), y + r * ry * math.sin(a))))
+    # Finer spacing along the sharp bend. Constrain the outer edges, then keep only the triangles
+    # of the traced lens. The same triangulation serves both handed units.
+    for x in np.r_[np.arange(0.455, 0.813, 0.020), np.arange(0.813, 0.906, 0.008), np.arange(0.91, 1.12, 0.019)]:
+        for y in np.arange(0.614, 0.76, 0.016):
+            if all(math.hypot((x - cx) / rx, (y - cy) / ry) > 1.11 for cx, cy, rx, ry in OPTICS):
+                points.append(Vector((x, y)))
+    xy, _, tris, _, _, _ = delaunay_2d_cdt(points, bounds, [], 1, 1e-7)
+    if not tris:
+        raise ValueError('No surface inside headlamp outline')
+    u0, v0, u1, v1 = LAMP_BOX
+    xyz, uv = [], []
+    for x, y in xy:
+        h = 3 + 1.5 * math.exp(-((x - 0.85) / 0.055) ** 2)
+        for (cx, cy, rx, ry), (radii, profile) in zip(OPTICS, depths):
+            r = math.hypot((x - cx) / rx, (y - cy) / ry)
+            if r < radii[-1]:
+                h = np.interp(r, radii, profile)
+        # The clear cover softens the step between the recess and each protruding chrome bezel.
+        xyz.append(U.at(x, y, 0.003 + (h - 3) * 0.00058)[0])
+        uv.append(((x - u0) / (u1 - u0), (y - v0) / (v1 - v0)))
+    seal = np.stack([[U.at(x, y, h)[0] for x, y in offset_poly(path, d)] for path, d, h in
+                     [(edge, -0.006, -0.001), (edge, -0.004, 0.003), (lens, 0, 0.0035), (lens, 0.002, 0.001)]], axis=1)
+    for side in (1, -1):
+        mirror = np.array([side, 1.0, 1.0])
+        verts = [part.bm.verts.new(K.B(*(p * mirror))) for p in xyz]
+        for tri in tris:
+            ids = tri if side == 1 else tri[::-1]
+            face = part.bm.faces.new([verts[i] for i in ids])
+            face.material_index = part.slot('headlight')
+            face.smooth = True
+            for loop, i in zip(face.loops, ids):
+                loop[part.uv].uv = uv[i]
+        part.grid(seal * mirror, 'trim', closed_u=True, flip=side > 0)
+
 
 def patch(part, surf, poly, axis, side, mat, lift=0.002, rings=3, uv_box=None, centre=None):
     """a lens / plate laid on the surface over the closed outline `poly`: concentric rings towards the centre"""
@@ -376,6 +411,8 @@ HEADLAMP = [('x', 0.452, 0.712), ('x', 0.50, 0.726), ('x', 0.55, 0.735), ('x', 0
             ('x', 0.456, 0.602), ('x', 0.444, 0.608), ('x', 0.447, 0.660)]
 # the lens's box in unrolled coordinates (s, y): the headlight texture spans it (r34_textures.LAMP_BOX)
 LAMP_BOX = (0.444, 0.602, 1.118, 0.765)
+# Centre and radii of the projector, high beam and clearance reflector in that same frame.
+OPTICS = [(0.558, 0.677, 0.067, 0.050), (0.714, 0.694, 0.074, 0.051), (0.886, 0.697, 0.055, 0.041)]
 # the grille: a wide recessed slot under a narrow body-coloured bar below the bonnet's edge
 GRILLE = [(-0.402, 0.524), (0.402, 0.524), (0.412, 0.650), (-0.412, 0.650)]
 # the big central intake (intercooler behind) under the bumper's brow; corner order (lower inner/left, lower
@@ -424,26 +461,59 @@ def front_cutters(mats, surf):
     return cs
 
 
+def grille(part):
+    """Black rolled frame within the painted chamfer. The badge stands free of the recessed mesh.
+    Lower down the intercooler's fine dark fins sit behind a row of flatter cooling tubes."""
+    z = SH.nose_z(0.0, 0.59) - 0.045
+    outer = rounded_poly(inset_quad(GRILLE, l=0.007, r=0.007, b=0.005, t=0.003), 0.02)
+    profile = [(-0.003, 0.008), (0.003, 0.012), (0.006, 0.010), (0.008, 0)]
+    frame = np.stack([[(x, y, z + h) for x, y in offset_poly(outer, d)] for d, h in profile], axis=1)
+    part.grid(frame, 'trim', closed_u=True)
+    part.box('trim', -0.037, 0.037, 0.549, 0.617, z - 0.001, z + 0.012, bevel=0.004, segments=1)
+    gtr_badge(part, lambda x, y: np.array([x * 0.0012, 0.583 + y * 0.0012, z + 0.012]), 1)
+    for y in np.linspace(0.298, 0.406, 10):
+        profile = [(0, -0.003), (0.006, -0.002), (0.007, 0), (0.006, 0.002), (0, 0.003)]
+        part.grid(np.array([[(x, y + dy, INTAKE_BACK + dz) for dz, dy in profile]
+                            for x in (-0.386, 0.386)]), 'cooler')
+    for x in (-0.377, -0.125, 0.125, 0.377):
+        part.box('trim', x - 0.004, x + 0.004, 0.293, 0.411, INTAKE_BACK, INTAKE_BACK + 0.009)
+    for side in (1, -1):
+        # A short dividing vane in each of the smaller side ducts.
+        part.grid(np.array([[(x * side, y, z) for y, z in ((0.319, 2.12), (0.321, 2.153),
+                                                           (0.324, 2.156), (0.327, 2.153), (0.331, 2.12))]
+                            for x in (0.514, 0.763)]), 'trim', flip=side < 0)
+
+
+def splitter(part):
+    """The lower blade follows the bumper. Its turned-up return joins the two pieces at the chin."""
+    profile = [(0.24, 0.106), (0.006, 0.106), (0, 0.110), (0, 0.122), (0.004, 0.126),
+               (0.046, 0.126), (0.057, 0.130), (0.065, 0.149), (0.078, 0.190), (0.24, 0.190)]
+    rows = []
+    xs = np.r_[np.linspace(0, 0.79, 20), 0.815, 0.835, 0.850, 0.858, 0.860]
+    for x in np.r_[-xs[:0:-1], xs]:
+        t = max(0, (abs(x) - 0.79) / 0.07)
+        roll = 1 - math.sqrt(max(0, 1 - t * t))
+        z = SH.nose_z(x, 0.16) + 0.04 - 0.02 * (x / 0.86) ** 6
+        # Turn the blade into the side of the chin and taper the return under the bumper's corner.
+        rows.append([(x, y + t * t * (0.006 + 0.68 * max(0, y - 0.126)),
+                      z - d - 0.075 * roll * (1 - d / 0.24)) for d, y in profile])
+    part.grid(np.array(rows), 'trim')
+    for axis, row in ((-1, rows[0]), (1, rows[-1])):
+        fix(part.face(row, 'trim', smooth=False), (axis, 0, 0))
+
+
 def front_fittings(part, surf):
     """lamps laid on the nose, the plate and intercooler in the intake, vent fins, the splitter"""
-    U = Unrolled(surf)
-    outline = [(U.s_of(k, a, y), y) for k, a, y in HEADLAMP]
-    hl = resample(rounded_poly(outline, 0.012), 96)
-    seal = offset_poly(hl, -0.004)
+    head_lamps(part, surf)
     for s in (1, -1):
-        # thin dark seal round the lens, then the clear lens over the lamp's works (headlight texture)
-        patch_unrolled(part, U, seal, 'trim', lift=0.0015, rings=7, side=s)
-        patch_unrolled(part, U, hl, 'headlight', lift=0.003, rings=7, uv_box=LAMP_BOX, side=s)
         # indicator: clear lens with the amber bulb behind
         ind = resample(rounded_poly(INDICATOR if s > 0 else mirror_u(INDICATOR), 0.01), 28)
         bezel = resample(rounded_poly(offset_poly(INDICATOR if s > 0 else mirror_u(INDICATOR), -0.011), 0.02), 32)
-        patch(part, surf, bezel, 'z', 1, 'trim', lift=0.0015, rings=2)
+        patch(part, surf, bezel, 'z', 1, 'trim', lift=0.002, rings=3)
         # the clear ribbed lens (indicator texture: the amber bulb only a faint glow behind it)
-        patch(part, surf, ind, 'z', 1, 'lens_clear', lift=0.0025, rings=2)
-    # GT-R emblem on the grille's mesh (own simple shape: a small chrome badge)
-    zb = SH.nose_z(0.0, 0.59) - 0.040
-    part.box('chrome', -0.034, 0.034, 0.552, 0.614, zb, zb + 0.008, bevel=0.006)
-    # number plate off-centre on a bracket in the intake (the intercooler's mesh is the opening's back)
+        patch(part, surf, ind, 'z', 1, 'lens_clear', lift=0.005, rings=3)
+    grille(part)
+    # Number plate off-centre on the existing bracket.
     z = SH.nose_z(PLATE_F[0], 0.36) + 0.006
     w, h = 0.330, 0.165
     x0, y0 = PLATE_F[0] - w / 2, PLATE_F[1]
@@ -451,12 +521,9 @@ def front_fittings(part, surf):
     part.box('trim', x0 - 0.004, x0 + w + 0.004, y0 - 0.004, y0 + h + 0.004, z - 0.008, z - 0.002)
     fix(part.face([(x0, y0, z), (x0 + w, y0, z), (x0 + w, y0 + h, z), (x0, y0 + h, z)], 'plate', smooth=False,
                   uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), np.array((0, 0, 1.0)))
-    # V-spec splitter: a crisp, flat black blade under the bumper, sticking out 4 cm
-    xs = np.linspace(0.0, 0.86, 24)
-    front = [(x, SH.nose_z(x, 0.16) + 0.04 - 0.02 * (x / 0.86) ** 6) for x in xs]
-    half = front + [(x, z - 0.24) for x, z in reversed(front)]
-    full = half + [(-x, z) for x, z in reversed(half) if x > 1e-6]
-    slab(part, dedupe(full), 0.106, 0.126, 'trim')
+    for x in (x0 + 0.22 * w, x0 + 0.78 * w):
+        part.cylinder('badge', (x, y0 + h - 0.018, z + 0.0015), 0.006, 0.004, axis='z', segments=8, smooth=False)
+    splitter(part)
 
 
 # ---------------------------------------------------------------- the tail
@@ -472,72 +539,126 @@ def rear_cutters(mats):
     return [prism(mats, rounded_poly(PLATE_R, 0.02), 'z', -2.27, -2.7, back='trim', wall='paint')]
 
 
-def tail_lamp(part, surf, x, y, R, u_off, yaw=0.0):
-    """
-    a round lamp: body-coloured lip seated on the panel, a thin dark gap and bright rim, a domed lens (taillight texture: one lamp
-    per half of the map). The lamp faces back and `yaw` (rad) outwards: the real lenses follow the panel as it turns
-    round the corners (the outer ones look narrower than tall on the tail-on photo)
-    """
+def tail_lamp(part, surf, x, y, R, centre_mat, yaw):
+    """A section through the round lamp, swept in its own tilted plane. The lip beds into the curved
+    wing, the seal steps back under it and the annular lens rolls over at both edges. The smaller optic
+    in the centre has its own recess and dome. Share vertices around the sweep for continuous highlights."""
     sg = 1 if x > 0 else -1
-    hit = surf.onto(x, y, 'z', -1)
-    z0 = hit[2] if hit is not None else SH.lamp_face_z(x, y)
-    c = np.array((x, y, z0))
-    ez = np.array((-sg * math.sin(yaw), 0.0, math.cos(yaw)))        # into the car
+    c = surf.onto(x, y, 'z', -1)
     ex = np.array((math.cos(yaw), 0.0, sg * math.sin(yaw)))
     ey = np.array((0.0, 1.0, 0.0))
-    # body-coloured lip round the lamp's cup, a black bezel, then the domed lens
-    prof = [(R + 0.020, 0.008), (R + 0.018, -0.003), (R + 0.010, -0.006), (R + 0.006, -0.005), (R + 0.003, -0.004),
-            (R, -0.006), (R * 0.88, -0.014), (R * 0.62, -0.021), (R * 0.30, -0.025), (0.0, -0.026)]
-    segs = 40
-    V = []
-    for k_ in range(segs):
-        th = 2 * math.pi * k_ / segs
-        ring = [c + r * (math.cos(th) * ex + math.sin(th) * ey) + a * ez for r, a in prof]
-        # the lip's outer edge sits on the panel itself (the lamp turned outwards would float off or sink in)
-        p0 = ring[0]
-        on = surf.onto(p0[0], p0[1], 'z', -1)
-        if on is not None:
-            ring[0] = np.array((p0[0], p0[1], on[2] + 0.002))
-        V.append([tuple(p) for p in ring])
-    inside = c + ez * 0.10
-    for k_ in range(segs):
-        k2 = (k_ + 1) % segs
-        for k in range(len(prof) - 1):
-            q = [V[k_][k], V[k2][k], V[k2][k + 1], V[k_][k + 1]]
-            if k == len(prof) - 2:
-                q = [V[k_][k], V[k2][k], V[k_][k + 1]]
-            mat = 'paint' if k < 2 else ('trim' if k < 4 else ('chrome' if k < 5 else 'taillight'))
-            uv = []
-            for p in q:
-                d = np.array(p) - c
-                uv.append((u_off + 0.5 * (0.5 + sg * float(d @ ex) / (2.1 * R)), 0.5 + float(d @ ey) / (2.1 * R)))
-            f = part.face(q, mat, smooth=k >= 5 or k == 0, uvs=uv)
-            if f is not None:
-                fix(f, np.mean(np.array(q), axis=0) - inside)
+    out = np.cross(ey, ex)
+    hole = 0.51 if R > 0.09 else 0.545
+    # radius, distance out of the panel (m), material of the span to the next ring
+    profile = [(R + 0.014, 0.000, 'paint'), (R + 0.011, 0.005, 'paint'), (R + 0.008, 0.006, 'paint'),
+               (R + 0.006, 0.005, 'trim'), (R + 0.005, 0.002, 'trim'), (R + 0.002, 0.003, 'chrome'),
+               (R, 0.006, 'taillight'), (R * 0.984, 0.011, 'taillight'), (R * 0.94, 0.016, 'taillight'),
+               (R * 0.83, 0.019, 'taillight'), (R * 0.68, 0.021, 'taillight'), (R * 0.59, 0.020, 'taillight'),
+               (R * hole, 0.017, 'trim'), (R * (hole - 0.03), 0.014, 'trim'), (R * (hole - 0.06), 0.016, centre_mat),
+               (R * (hole - 0.08), 0.020, centre_mat), (R * 0.36, 0.023, centre_mat), (R * 0.21, 0.025, centre_mat)]
+    segs = 44 if R > 0.09 else 36
+    angle = np.arange(segs) * (2 * math.pi / segs)
+    rays = np.cos(angle)[:, None] * ex + np.sin(angle)[:, None] * ey
+    points = np.stack([c + r * rays + (h + 0.0006) * out for r, h, _ in profile], axis=1)
+    for row in points:
+        # The base must close against the sheet metal even where it turns under the C pillar.
+        p = row[0]
+        hit = surf.onto(p[0], p[1], 'z', -1)
+        if hit is not None:
+            p[2] = hit[2] + 0.001
+
+    def uv(i, j):
+        r, _, mat = profile[j]
+        scale = 0.48 * r / (R * (hole - 0.06 if mat == centre_mat else 1.0))
+        return (0.5 + sg * scale * math.cos(angle[i]), 0.5 + scale * math.sin(angle[i]))
+
+    verts = part.grid(points, None, closed_u=True, flip=True, mats=lambda i, j: profile[j][2], uv=uv)
+    centre = part.bm.verts.new(K.B(*(c + 0.026 * out)))
+    for i in range(segs):
+        k = (i + 1) % segs
+        face = part.bm.faces.new((verts[k][-1], verts[i][-1], centre))
+        face.smooth = True
+        face.material_index = part.slot(centre_mat)
+        for loop, coord in zip(face.loops, (uv(k, -1), uv(i, -1), (0.5, 0.5))):
+            loop[part.uv].uv = coord
+
+
+def small_lamp(part, surf, x, y, width, height, mat):
+    """The lid and bumper lamps are fixed trim. Roll their edges down into a dark seal, carrying
+    the curve of the underlying panel across the lamp, including the lid's upper crease."""
+    def distances(w):
+        return [-0.003, 0, 0.002, 0.005, w / 2, w - 0.005, w - 0.002, w, w + 0.003]
+
+    grid, coords = [], []
+    for u in distances(width):
+        row, uv = [], []
+        for v in distances(height):
+            dx, dy = min(u, width - u), min(v, height - v)
+            # A rounded rectangle with a 7 mm outer radius.
+            a, b = max(0, 0.007 - dx), max(0, 0.007 - dy)
+            k = max(0, 1 - (0.007 - min(dx, dy)) / max(math.hypot(a, b), 1e-6))
+            px = u + math.copysign(k * a, width / 2 - u)
+            py = v + math.copysign(k * b, height / 2 - v)
+            lift = np.interp(min(dx, dy), [-0.003, 0, 0.002, 0.005, height / 2], [-0.001, 0.001, 0.002, 0.00306, 0.004])
+            if min(dx, dy) <= 0:
+                lift -= 0.003 * k
+            p = surf.onto(x + px - width / 2, y + py - height / 2, 'z', -1)
+            row.append(p - np.array([0, 0, lift]))
+            uv.append((px / width, py / height))
+        grid.append(row)
+        coords.append(uv)
+
+    part.grid(np.array(grid), mat, flip=True, uv=lambda i, j: coords[i][j],
+              mats=lambda i, j: 'trim' if i in (0, 7) or j in (0, 7) else mat)
+
+
+def boot_badges(part, surf):
+    """Roundel and raised two-colour GT-R in place of the two rectangular blocks on the lid (r37).
+    Letter outlines in mm looking at the rear, centred on the original badge position."""
+    x, y = -0.270, 0.790
+    z = surf.onto(x, y, 'z', -1)[2]
+    part.lathe([(0.016, 0.003), (0.016, -0.003), (0.014, -0.005), (0.011, -0.005), (0.010, -0.002)],
+               'badge', (x, y, z), axis='z', segments=20, flip=True)
+    part.box('badge', x - 0.019, x + 0.019, y - 0.004, y + 0.004, z - 0.006, z - 0.002, bevel=0.001, segments=1)
+
+    gtr_badge(part, lambda u, v: surf.onto(-0.290 - u * 0.001, 0.712 + v * 0.001, 'z', -1), -1)
+
+
+def gtr_badge(part, surface, side):
+    """Hand-drawn outlines shared by the boot and grille badges."""
+    def letter(outline, mat='badge', lift=0.004):
+        pts = [surface(u, v) for u, v in outline]
+        front = [p + (0, 0, side * lift) for p in pts]
+        fix(part.face(front, mat, smooth=False), (0, 0, side))
+        if mat == 'badge':
+            part.grid(np.array(list(zip(pts, front))), mat, smooth=False, closed_u=True)
+
+    letter([(-2, 23), (-22, 23), (-28, 19), (-29, 11), (-25, 6), (-2, 6), (-1, 16),
+            (-15, 16), (-16, 12), (-8, 12), (-8, 10), (-20, 10), (-22, 12), (-21, 17), (-18, 19), (-3, 19)])
+    letter([(1, 23), (30, 23), (29, 18), (18, 18), (17, 6), (10, 6), (11, 18), (0, 18)])
+    letter([(-25, 4), (13, 4), (20, 1), (22, -5), (20, -10), (14, -13), (26, -24), (10, -24),
+            (-1, -14), (-7, -14), (-8, -24), (-20, -24), (-18, -1), (-25, -1)])
+    letter([(-21, 2), (13, 2), (18, 0), (20, -5), (18, -9), (10, -12), (21, -22), (11, -22),
+            (0, -12), (-9, -12), (-10, -22), (-18, -22), (-16, 0), (-21, 0)], 'badge_red', 0.005)
+    letter([(-8, -2), (7, -2), (10, -4), (9, -7), (6, -8), (-9, -8)], 'trim', 0.006)
 
 
 def rear_fittings(part, surf_body, surf_bumper):
     for (x, y, R), yaw in zip(TAIL_LAMPS, TAIL_YAW):
         for s in (1, -1):
-            tail_lamp(part, surf_body, s * x, y, R, 0.0 if x > 0.6 else 0.5, yaw)
-    # high-mount stop lamp on the lid's rear edge
-    stop = resample(rounded_poly([(0.092, 0.930), (-0.092, 0.930), (-0.092, 0.959), (0.092, 0.959)], 0.008), 28)
-    patch(part, surf_body, stop, 'z', -1, 'lens_red', lift=0.003, rings=2)
-    # reverse lamp (car's left, +x) and fog lamp (right) beside the plate
-    for s, mat in ((1, 'lens_clear'), (-1, 'lens_red')):
-        r = [(s * 0.200, 0.463), (s * 0.335, 0.463), (s * 0.335, 0.534), (s * 0.200, 0.534)]
-        patch(part, surf_bumper, resample(rounded_poly(r, 0.01), 28), 'z', -1, mat, lift=0.003, rings=2)
-    # Nissan roundel and the GT-R emblem on the lid's right-hand lower corner (own simple shapes; tail-on r37)
-    for (x, y), (w, h) in (((-0.270, 0.790), (0.030, 0.030)), ((-0.290, 0.712), (0.058, 0.046))):
-        hit = surf_body.onto(x, y, 'z', -1)
-        if hit is not None:
-            z = hit[2]
-            part.box('chrome', x - w / 2, x + w / 2, y - h / 2, y + h / 2, z - 0.006, z + 0.004, bevel=min(w, h) * 0.3)
+            tail_lamp(part, surf_body, s * x, y, R, 'lens_reflex' if x > 0.6 else 'lens_turn', yaw)
+    small_lamp(part, surf_body, 0.0, 0.9445, 0.184, 0.029, 'lens_red')
+    # Reverse lamp on the left, fog lamp on the right.
+    small_lamp(part, surf_bumper, 0.2675, 0.4985, 0.135, 0.071, 'lens_clear')
+    small_lamp(part, surf_bumper, -0.2675, 0.4985, 0.135, 0.071, 'lens_red')
+    boot_badges(part, surf_body)
     # plate on the recess back
     z = -2.27 - 0.003
     w, h, y0 = 0.330, 0.165, 0.332
     fix(part.face([(w / 2, y0, z), (-w / 2, y0, z), (-w / 2, y0 + h, z), (w / 2, y0 + h, z)], 'plate', smooth=False,
                   uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), np.array((0, 0, -1.0)))
+    for x in (-w * 0.28, w * 0.28):
+        part.cylinder('badge', (x, y0 + h - 0.018, z - 0.0015), 0.006, 0.004, axis='z', segments=8, smooth=False)
     diffuser(part)
 
 
@@ -561,7 +682,8 @@ def exhaust(mats, parent):
     x, y, z = EXHAUST
     prof = [(0.040, 0.30), (0.046, 0.06), (0.054, 0.02), (0.057, 0.003), (0.057, 0.0), (0.052, -0.002),
             (0.049, 0.0), (0.047, 0.08)]
-    part.lathe(prof, 'chrome', (x, y, z), axis='z', segments=24, flip=True)
+    part.lathe(prof[:-1], 'chrome', (x, y, z), axis='z', segments=24, flip=True)
+    part.lathe(prof[-2:], 'trim', (x, y, z), axis='z', segments=24, flip=True)
     part.cylinder('trim', (x, y, z + 0.05), 0.0375, 0.004, axis='z', segments=16)
     o = part.build(mats)
     o.parent = parent

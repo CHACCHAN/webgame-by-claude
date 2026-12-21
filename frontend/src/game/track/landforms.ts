@@ -1,5 +1,6 @@
-import { fbm, lerp, ridged, smoothstep } from '../util/math';
+import { fbm, lerp, noise2, ridged, smoothstep } from '../util/math';
 import { EDWARDS_FIELD, edwardsFrame, edwardsHeight } from './courseDesign';
+import { KIRIFURI_F1, KIRIFURI_TOWN } from './kirifuriTown';
 
 /** A cluster of town/city lights. */
 export interface CityDef {
@@ -14,6 +15,17 @@ export interface CityDef {
   density: number;
   /** 0..1 share of tall lit buildings near the centre */
   downtown: number;
+  /** The actual buildings supply the lights. Keep the town's glow and the clearing for it. */
+  built?: boolean;
+}
+
+/** A graded site in the near terrain. The race road still cuts its bed through it. */
+export interface LandFlat {
+  /** Metres outside the site, zero inside. May return Infinity beyond reach. */
+  distance(x: number, z: number, reach: number): number;
+  level: number;
+  /** Optional local shaping, e.g. the bank hidden under a waterfront promenade. */
+  bank?: (x: number, z: number, height: number) => number;
 }
 
 /**
@@ -44,11 +56,14 @@ export interface Landform {
   /** cut-off for trees (grassland above) */
   treeLine: number;
   cities: CityDef[];
+  flats?: readonly LandFlat[];
   /**
    * how strongly the brightest of `cities` lights the night sky over it (1 = a big harbour city); the glow stands over
    * each town, by its `density` (`render/sky.ts`)
    */
   cityGlow?: number;
+  /** Extinction scale in clear weather at this elevation. Rain keeps its own profile. */
+  clearAir?: number;
   /** direction towards the moon at night (scenic placement per course) */
   moonDir: [number, number, number];
   /**
@@ -59,6 +74,8 @@ export interface Landform {
   dawnSun?: [number, number, number];
   /** height of the dawn sea of clouds */
   cloudLevel: number;
+  /** The location in the prevailing cloud layer, in repeats of the weather field. */
+  cloudOrigin: [number, number];
   /**
    * Terrain resolution: cell sizes (m) of the near grid (default 4) and the far grid (default 24), and how far the
    * far grid reaches beyond the course (m; default an 11.2 × 10.4 km rectangle around it). Gentle land can take
@@ -113,6 +130,7 @@ export const BAY: Landform = {
   cities: [{ x: 900, z: 1650, rx: 2600, rz: 520, angle: 0.18, density: 1, downtown: 1 }],
   moonDir: [0.38, 0.5, 0.78],
   cloudLevel: 150,
+  cloudOrigin: [0.25, 0.37],
   features: {
     ferrisWheel: [1350, bayCoast(1350) - 70],
     coast: bayCoast,
@@ -148,15 +166,17 @@ export const CALDERA: Landform = {
   waterLevel: LAKE.level,
   water: { x: LAKE.x, z: LAKE.z, w: 1800, d: 1800 },
   treeLine: 2000,
+  flats: [KIRIFURI_TOWN, KIRIFURI_F1],
   cities: [
-    // hot-spring town at the end of the course and hotels along the far shore
-    { x: -180, z: 1180, rx: 260, rz: 200, angle: 0.5, density: 0.18, downtown: 0.25 },
-    { x: 60, z: 380, rx: 180, rz: 120, angle: -0.4, density: 0.06, downtown: 0.1 },
+    // The hot-spring town at the finish and the hotel on the lake road.
+    { x: -70, z: 1005, rx: 106, rz: 46, angle: 0.08, density: 0.18, downtown: 0, built: true },
+    { x: KIRIFURI_F1.hotel.x, z: KIRIFURI_F1.hotel.z, rx: 51, rz: 32, angle: -KIRIFURI_F1.hotel.yaw, density: 0.03, downtown: 0, built: true },
   ],
   cityGlow: 0.4,
   moonDir: [-0.45, 0.42, 0.79],
   dawnSun: KIRIFURI_SUN,
   cloudLevel: 320,
+  cloudOrigin: [0.1, 0.7],
   features: { towers: [[1500, -1200], [-1300, 600]] },
 };
 
@@ -186,6 +206,17 @@ export const RIDGE: Landform = {
     h = Math.max(h, 180 + fbm(x / 400, z / 400, 3) * 30);
     h += fbm(x / 260 + 5.1, z / 260 - 2.6, 4) * 34 * smoothstep(60, 400, a);
     h += fbm(x / 90, z / 90, 3) * 6 * smoothstep(40, 200, a);
+    // At the eastern saddle the road turns off the spine. Break the long
+    // smooth shoulder into ribs running down its exposed flank. Stay inside
+    // the wind farm and clear of the road's 40 m gradient samples at the bend.
+    if (along > 1880 && along < 2230 && across < -12 && across > -142) {
+      const edge = -12 - 56 * smoothstep(1930, 2060, along);
+      const flank = smoothstep(edge, edge - 60, across) * smoothstep(-142, -97, across);
+      const saddle = smoothstep(1880, 1940, along) * smoothstep(2230, 2020, along);
+      const run = along + 0.54 * across + 19 * noise2(along / 95, across / 120);
+      const ribs = ridged(run / 74 + 4.3, across / 165 + 1.6, 3);
+      h += flank * saddle * (95 * (ribs - 0.53) + 18 * noise2(run / 36, across / 57));
+    }
     // distant peaks
     h += ridged(x / 1000 + 7.7, z / 1000 - 3.3, 4) * 420 * smoothstep(2200, 4200, a);
     return h;
@@ -201,6 +232,7 @@ export const RIDGE: Landform = {
   cityGlow: 0.75,
   moonDir: [-0.3, 0.55, -0.78],
   cloudLevel: 430,
+  cloudOrigin: [0.61, 0.9],
   features: {
     towers: [[-1600, 900], [2900, -1500]],
     turbines: (() => {
@@ -287,6 +319,7 @@ export const PLATEAU: Landform = {
   moonDir: [0.72, 0.45, 0.53],
   // dawn: mist lies in the river valley
   cloudLevel: 258,
+  cloudOrigin: [0.14, 0.32],
   grid: { near: 8, far: 32, reach: 4500 },
   hillside: 0.35,
   // rolling farmland and forest: no mountain spurs
@@ -319,9 +352,17 @@ export const MOJAVE: Landform = {
     const land = smoothstep(120, 900, edwardsShore(b) - a);
     const field = smoothstep(500, 1500, Math.hypot(a - 2300, (b - 300) * 1.6) - 2300);
     h += fbm(x / 520 + 3.1, z / 520 - 7.7, 3) * 5 * land * field;
-    // buttes and ranges on the horizon, all round
-    const far = Math.hypot(a - 4300, b - 1700);
-    h += ridged(x / 1700 + 4.4, z / 1700 - 2.9, 4) * 420 * smoothstep(8200, 11500, far);
+    // A long, open basin. The alluvial fans give way to eroded ridges in several
+    // overlapping ranges before the far grid starts to sink. Leave the surveyed
+    // field, the dry lake course and its run-out flat. No additional geometry.
+    const far = Math.hypot(0.81 * (a - 4520), 1.08 * (b - 1510));
+    if (far > 4970) {
+      const rise = smoothstep(4970, 7620, far);
+      const band = noise2(a / 2500 + 3.6, b / 1820 - 2.8);
+      const folds = ridged(x / 2040 + 4.4, z / 1370 - 2.9, 5);
+      const spurs = ridged((a + 0.34 * b) / 965, b / 1410, 4);
+      h += rise * (90 + 575 * folds + 115 * spurs) * (0.84 + 0.57 * band);
+    }
     return h;
   },
   relief: () => 0,
@@ -334,12 +375,14 @@ export const MOJAVE: Landform = {
     { x: ED.at(-7500, -3000)[0], z: ED.at(-7500, -3000)[1], rx: 2400, rz: 1200, angle: 0.2, density: 0.35, downtown: 0.1 },
   ],
   cityGlow: 0.12,
+  clearAir: 0.48,
   // the moon over the lake, ahead of the runway
   moonDir: [0.62, 0.5, -0.6],
   // the sun comes up over the lake: low, the land is level and throws no shade over the road
   dawnSun: [0.86, 0.15, -0.49],
   // (no sea of clouds: the level sits under the lake)
   cloudLevel: 560,
+  cloudOrigin: [0.76, 0.62],
   grid: { near: 12, far: 48, reach: 6500 },
   hillside: 0,
   gullies: 0,

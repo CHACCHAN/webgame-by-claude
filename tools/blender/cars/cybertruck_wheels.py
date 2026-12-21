@@ -19,7 +19,7 @@ TREAD = 0.009           # tread block height over the groove floor
 RIM_X = 0.015           # the rim's face stands this much further out than the base design (photos: caps near the sidewall)
 
 
-def _lathe(part, mat, prof, seg=SEG, uv_v=None, u_tiles=16, flip=False, smooth=True):
+def _lathe(part, mat, prof, seg=SEG, uv_v=None, u_tiles=16, flip=False, smooth=True, glints=()):
     """revolve a profile [(r, x)] about the wheel axis (game x)"""
     rows = []
     for k in range(seg + 1):
@@ -28,7 +28,8 @@ def _lathe(part, mat, prof, seg=SEG, uv_v=None, u_tiles=16, flip=False, smooth=T
     uvs = None
     if uv_v is not None:
         uvs = [[(k / seg * u_tiles, uv_v[i]) for i in range(len(prof))] for k in range(seg + 1)]
-    part.grid(rows, mat, smooth=smooth, uvs=uvs, flip=not flip)
+    part.grid(rows, mat, smooth=smooth, uvs=uvs, flip=not flip,
+              mats=lambda i, j: 'rim_edge' if i in glints else mat)
 
 
 def tyre(part):
@@ -50,7 +51,15 @@ def tyre(part):
                 ca, sa = math.cos(a), math.sin(a)
                 rows.append([(side * 0.150, 0.388 * ca, 0.388 * sa), (side * 0.152, 0.416 * ca, 0.416 * sa),
                              (side * 0.140, (R + 0.004) * ca, (R + 0.004) * sa), (side * 0.112, (R + 0.006) * ca, (R + 0.006) * sa)])
+                if side > 0:
+                    # Return each outer block into the sidewall and groove floor. Both end
+                    # faces are visible from behind, where an open strip looks paper-thin.
+                    rows[-1].insert(0, (0.143, 0.382 * ca, 0.382 * sa))
+                    rows[-1].append((0.111, (R - TREAD - 0.001) * ca, (R - TREAD - 0.001) * sa))
             part.grid(rows, 'tire', smooth=False, flip=side < 0)
+            if side > 0:
+                part.face(rows[0][::-1], 'tire', smooth=False)
+                part.face(rows[1], 'tire', smooth=False)
 
 
 def tread(part, n=48):
@@ -77,21 +86,23 @@ def rim(part):
     o = RIM_X
     lip = [(R_RIM - 0.002, 0.100 + o), (R_LIP, 0.104 + o), (R_LIP + 0.002, 0.110 + o), (R_LIP - 0.010, 0.114 + o),
            (0.245, 0.106 + o), (0.240, 0.092 + o)]
-    _lathe(part, 'rim', lip, flip=False)
+    _lathe(part, 'rim', lip, seg=64, glints=(2,))
     barrel = [(0.240, 0.092 + o), (0.243, 0.020), (0.245, -0.080), (0.250, -0.110)]
-    _lathe(part, 'rim', barrel, flip=False)
+    _lathe(part, 'rim', barrel, seg=64)
     for k in range(6):
         a0 = 2 * math.pi * k / 6 + math.pi / 6
         for s in (-1, 1):
             _arm(part, a0, s)
     # hub plate: a flat disc round the nuts
     hub = [(0.0, 0.088 + o), (0.030, 0.088 + o), (0.034, 0.084 + o), (0.100, 0.084 + o), (0.108, 0.078 + o), (0.110, 0.060 + o)]
-    _lathe(part, 'rim', hub, seg=24, flip=True, smooth=False)
+    _lathe(part, 'rim', hub, seg=24, flip=True, smooth=False, glints=(1, 3))
     for k in range(6):
         a = 2 * math.pi * k / 6
         c = (0.090 + o, 0.068 * math.cos(a), 0.068 * math.sin(a))
-        part.cylinder('chrome', c, 0.011, 0.016, axis='x', segments=6)
-    part.cylinder('chrome', (0.093 + o, 0, 0), 0.028, 0.012, axis='x', segments=16)
+        part.cylinder('rim_edge', (0.085 + o, c[1], c[2]), 0.016, 0.006, axis='x', segments=10, radius2=0.014)
+        part.cylinder('chrome', c, 0.011, 0.016, axis='x', segments=6, smooth=False)
+    part.cylinder('chrome', (0.093 + o, 0, 0), 0.028, 0.012, axis='x', segments=20, radius2=0.025)
+    part.cylinder('rim_edge', (0.099 + o, 0, 0), 0.021, 0.004, axis='x', segments=20)
 
 
 def _arm(part, a0, s):
@@ -111,7 +122,7 @@ def _arm(part, a0, s):
         for t, dx in ((-hw * 0.85, -depth), (-hw, -0.003), (-hw * 0.7, 0.0), (hw * 0.7, 0.0), (hw, -0.003), (hw * 0.85, -depth)):
             sec.append((xf + RIM_X + dx, cy + tang[0] * t, cz + tang[1] * t))
         rows.append(sec)
-    part.grid(rows, 'rim', flip=True, smooth=False)
+    part.grid(rows, 'rim', flip=True, smooth=False, mats=lambda i, j: 'rim_edge' if i in (1, 3) else 'rim')
 
 
 def build(root, mats, P):

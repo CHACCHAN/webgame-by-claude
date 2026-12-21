@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import type { PMREMGenerator } from 'three/webgpu';
 import { BeamLight, KeyLight } from './coatGlint';
+import { keyBias, tentFilter } from './keyShadow';
 import { FarShade } from './farShade';
 import { LampField } from './lampField';
 import { LightAtlas } from './lightAtlas';
-import { CASTER_LAYER } from './shadowHull';
+import { BEAM_LAYER, CASTER_LAYER } from './viewLayers';
 
 /**
  * A vehicle's headlights as a real light (the pooled spots take these values when they are a vehicle's): a pair of
@@ -88,8 +89,8 @@ export class LightRig {
   readonly hemi = new THREE.HemisphereLight('#ffffff', '#000000', 1);
   readonly fog = new THREE.FogExp2('#000000', 0.0005);
   /** the course's fixed light as numbers for the shaders: the lamps' grid and the far shade share one texture */
-  readonly atlas = new LightAtlas();
-  readonly lamps = new LampField(this.atlas);
+  readonly atlas: LightAtlas;
+  readonly lamps: LampField;
   readonly vending = new THREE.PointLight('#e8f4ff', 0, 14, 1.6);
   private readonly spots: BeamLight[] = [];
   /** the first spot is the garage's light from above (set its values on `showroom`), not a car's headlights */
@@ -100,7 +101,7 @@ export class LightRig {
    */
   driverView: BeamSource | null = null;
   /** the shade beyond the shadow map, and of the land (the course's baked field: `Game.applyTimeOfDay` shows it) */
-  readonly farShade = new FarShade(this.atlas);
+  readonly farShade: FarShade;
   /** where the key light's shadow map lies: its middle, its two axes, half its side (the shader fades it out at the edge) */
   readonly keyMap = { at: new THREE.Vector3(), x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 0, 1), half: 60 };
   /** the reflection environment and what draws it (`Environment.buildEnvMap`) */
@@ -108,9 +109,13 @@ export class LightRig {
   pmrem: PMREMGenerator | null = null;
 
   constructor(q: { shadows: boolean; shadowMapSize: number; headlightShadows: boolean }) {
+    this.atlas = new LightAtlas(q.shadows);
+    this.lamps = new LampField(this.atlas);
+    this.farShade = new FarShade(this.atlas);
     this.group.name = 'lights';
     const key = this.key;
     key.castShadow = q.shadows;
+    key.baked = q.shadows ? null : this.farShade;
     key.shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize);
     const half = (this.keyMap.half = shadowHalfFor(q.shadowMapSize));
     key.shadow.camera.left = -half;
@@ -119,8 +124,11 @@ export class LightRig {
     key.shadow.camera.bottom = -half;
     key.shadow.camera.near = 1;
     key.shadow.camera.far = 2 * KEY_DISTANCE + 100;
-    key.shadow.bias = -0.0004;
-    key.shadow.normalBias = 0.04;
+    // WebGPURenderer's ShadowNode reads filterNode directly. Only the sun/moon have
+    // a fixed orthographic scale. The headlamps retain their perspective PCF filter.
+    Object.assign(key.shadow, keyBias(q.shadowMapSize, half, key.shadow.camera.far - key.shadow.camera.near), {
+      filterNode: tentFilter(q.shadowMapSize),
+    });
     this.group.add(key, key.target, this.hemi);
     this.group.add(this.lamps, this.vending);
     for (let i = 0; i < 3; i++) {
@@ -132,6 +140,7 @@ export class LightRig {
       // the picture's layer and the vehicles' shadow hulls (`shadowHull.ts`; with a layer of its own the map no
       // longer takes the camera's, which is the picture's alone)
       spot.shadow.camera.layers.enable(CASTER_LAYER);
+      spot.shadow.camera.layers.enable(BEAM_LAYER);
       spot.shadow.bias = -0.0006;
       this.spots.push(spot);
       this.group.add(spot, spot.target);

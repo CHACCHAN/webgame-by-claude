@@ -24,6 +24,7 @@ WB = 1.485
 RF, RR = 0.300, 0.311           # 120/70ZR17, 190/50ZR17
 WF, WR = 0.120, 0.190
 FZ, RZ = WB / 2, -WB / 2
+RIDER_PEG = (0.17, 0.452, -0.35)
 ST = P.Steering(WB, RF, 24.2, 0.098, 0.88)
 PIVOT = np.array([0.0, 0.432, -0.193])
 
@@ -481,7 +482,7 @@ def chassis(m):
             p.obox('trim', (sgn * 0.1815, y, z), (0.003, 0.026, 0.011), bevel=0.004)
         for (z, y) in ((-0.302, 0.515), (-0.308, 0.458)):
             p.cylinder('chrome', (sgn * 0.178, y, z), (sgn * 0.187, y, z), 0.009, seg=10)
-        P.peg(p, (sgn * 0.17, 0.452, -0.35), sgn, hanger=False, pedal=True)
+        P.peg(p, (sgn * RIDER_PEG[0], *RIDER_PEG[1:]), sgn, hanger=False, pedal=True)
         # sculpted pillion peg & silencer hanger bracket
         P.beam_path(p, [(sgn * 0.13, 0.68, -0.48), (sgn * 0.165, 0.55, -0.56), (sgn * 0.195, 0.51, -0.68)],
                     0.014, 0.024, 'frame2', n=8, r=0.25)
@@ -493,17 +494,21 @@ def chassis(m):
     # braced box-section swingarm + coiled mono-shock + 3D roller chain + toothed sprocket
     sw = K.Part('swingarm')
     for sgn in (1, -1):
-        P.beam_path(sw, [(sgn * 0.125, PIVOT[1], PIVOT[2]), (sgn * 0.13, 0.40, -0.45), (sgn * 0.125, RR + 0.01, RZ + 0.04)],
-                    0.046, [0.102, 0.088, 0.062], 'frame', n=14, r=0.2)
-        P.beam_path(sw, [(sgn * 0.13, 0.37, -0.25), (sgn * 0.13, 0.285, -0.50), (sgn * 0.125, 0.29, -0.68)],
+        # Provide a channel on the inner face for the upper chain run.
+        left = sgn > 0
+        x = 0.136 if left else -0.125
+        P.beam_path(sw, [(x, PIVOT[1], PIVOT[2]), (x + sgn * 0.005, 0.40, -0.45), (x, RR + 0.01, RZ + 0.04)],
+                    0.036 if left else 0.046, [0.102, 0.088, 0.062], 'frame', n=14, r=0.2)
+        P.beam_path(sw, [(x + sgn * 0.005, 0.37, -0.25), (x + sgn * 0.005, 0.285, -0.50), (x, 0.29, -0.68)],
                     0.032, 0.032, 'frame', n=12, r=0.3)
-        sw.obox('frame2', (sgn * 0.125, RR, RZ), (0.036, 0.052, 0.082), bevel=0.008, seg=2)
+        sw.obox('frame2', (0.131 if left else x, RR, RZ), (0.029 if left else 0.036, 0.052, 0.082), bevel=0.008, seg=2)
         sw.cylinder('chrome', (sgn * 0.136, RR, RZ), (sgn * 0.152, RR, RZ), 0.015, seg=6)
-    P.beam_path(sw, [(0.12, 0.42, -0.25), (-0.12, 0.42, -0.25)], 0.044, 0.064, 'frame', n=4)
+    P.beam_path(sw, [(0.136, 0.355, -0.25), (0.074, 0.357, -0.25), (-0.12, 0.42, -0.25)], 0.044, 0.064, 'frame', n=4)
     P.rear_shock(sw, (0.0, 0.37, -0.29), (0.0, 0.64, -0.17), spring_mat='shock_spring', body_mat='shock_body',
                  r_spring=0.032, wire_r=0.0062, coils=8.5, reservoir=True)
-    P.chain(sw, (0.0, 0.36, -0.08), 0.045, (0.0, RR, RZ), 0.11, 0.105, mat='chain', pin_mat='gold')
-    P.sprocket(sw, (0.0, RR, RZ), 0.105, 0.11, teeth=42)
+    rear, radius, x, teeth = (0.0, RR, RZ), 0.11, 0.105, 42
+    P.chain(sw, (0.0, 0.36, -0.08), 0.045, rear, radius, x, teeth=teeth)
+    P.sprocket(sw, rear, x, radius, teeth=teeth)
     return p, sw
 
 
@@ -598,7 +603,8 @@ def steer_parts(m):
 def wheels(m, wf_node, sf_node, wr_node, sr_node):
     sp = K.Part('wheel_front')
     P.tyre(sp, ST.axle, RF, WF, seg=64)
-    P.rim(sp, ST.axle, 0.085, spokes=3, style='curved', spoke_w=0.048, spoke_depth=0.030, seg=64)
+    P.rim(sp, ST.axle, 0.085, spokes=3, style='curved', spoke_w=0.048, spoke_depth=0.030, seg=64,
+          mounts=(0.068, 0.068), axle=(0.084, 0.084))
     for sgn in (1, -1):
         P.floating_disc(sp, ST.axle, sgn * 0.072, 0.16, 0.115, carrier='carrier', bobbin='chrome', bolt='chrome',
                         arms=6, arm_w=0.030, bobbins=8, hub=(0.042, 0.072), hub_bolts=6, wave=0.0, n=72, seg=36)
@@ -611,12 +617,13 @@ def wheels(m, wf_node, sf_node, wr_node, sr_node):
     cal.build(wf_node, m.mats, sharp=35)
     rp = K.Part('wheel_rear')
     rc = np.array([0.0, RR, RZ])
-    P.tyre(rp, rc, RR, WR, seg=64)
-    P.rim(rp, rc, 0.15, spokes=3, style='curved', spoke_w=0.054, spoke_depth=0.034, seg=64)
+    P.tyre(rp, rc, RR, WR, seg=64, bead_half=0.071)
+    P.rim(rp, rc, 0.15, spokes=3, style='curved', spoke_w=0.054, spoke_depth=0.034, seg=64,
+          mounts=(0.102, 0.071), axle=(0.12, 0.113))
     P.floating_disc(rp, rc, -0.075, 0.12, 0.085, carrier='disc_steel', bolt='chrome', arms=5, arm_w=0.02,
                     bobbins=0, hub=(0.04, 0.058), hub_bolts=5, wave=0.0, n=64, seg=30)
     cal = K.Part('caliper_rear')
-    P.caliper(cal, rc, -0.075, 0.12, 250, side=-1, size=(0.032, 0.090, 0.048), pots=2)
+    P.caliper(cal, rc, -0.075, 0.12, 250, side=-1, size=(0.032, 0.090, 0.048), pots=2, axle_block=0.112)
     rp.build(sr_node, m.mats, sharp=35)
     cal.build(wr_node, m.mats, sharp=35)
 
@@ -657,7 +664,9 @@ def build(o=None):
     if o.get('rider', True):
         rn = K.node('rider', body)
         rp = K.Part('rider_body')
-        info = RD.build(rp, {'hip': (0, 0.880, -0.37), 'grips': grips, 'pegs': [(0.17, 0.487, -0.34), (-0.17, 0.487, -0.34)],
+        info = RD.build(rp, {'hip': (0, 0.880, -0.37), 'grips': grips, 'bar_roots': ST.top_leg,
+                             'peg': RIDER_PEG, 'foot_out': 0.063,
+                             'ball_reach': 0.096, 'foot_pitch': 0.124,
                              'reach': 0.49, 'look': 0.06})
         print('RIDER lean', round(info['lean_deg'], 1))
         rp.build(rn, m.mats, sharp=60)

@@ -25,7 +25,7 @@ def font(size, index=0):
         return ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', size, index=index)
 
 
-def plate():
+def plate(out=None):
     W, H = 512, 256
     im = Image.new('RGB', (W, H), (238, 240, 236))
     d = ImageDraw.Draw(im)
@@ -40,7 +40,7 @@ def plate():
     d.text((70, 170), 'さ', fill=green, font=f2, anchor='mm')
     f3 = font(132)
     d.text((290, 168), '12-34', fill=green, font=f3, anchor='mm')
-    im.save(os.path.join(OUT, 'plate.png'))
+    im.save(out or os.path.join(OUT, 'plate.png'), format='PNG')
 
 
 def taillight():
@@ -142,4 +142,8 @@ def main():
     print('textures in', OUT)
 
 
-main()
+if __name__ == '__main__':
+    if sys.argv[1:] == ['--plate-stdout']:
+        plate(sys.stdout.buffer)
+    else:
+        main()

@@ -8,8 +8,6 @@ Measured on Commons "1986 Toyota Sprinter Trueno 3-door GT APEX.jpg" (Toyota mus
 """
 import math
 
-from mathutils import Matrix, Vector
-
 import hayate_kit as K
 import car_common as CC
 
@@ -20,98 +18,67 @@ TYRE_W = 0.185
 RIM_W = 0.140           # 5.5 in
 FACE_X = 0.050          # the spoke face at the hub (offset outward from the tyre centre plane)
 N_SPOKES = 8
-SEG = 48                # around the tyre
 
 
 def rim(mesh):
-    """barrel, lip, the spoked face and the centre"""
-    # barrel (seen through the openings): from the inner flange to just behind the face, facing the axle
-    barrel = [(0.068, R_RIM - 0.004), (0.020, R_RIM - 0.006), (-0.040, R_RIM - 0.006), (-0.072, R_RIM - 0.002), (-0.074, R_FLANGE - 0.004)]
-    mesh.lathe(barrel, 48, mats='brake')                 # in the shade behind the openings
-    # polished lip on the outside: flange round-over
-    lip = [(0.068, R_FLANGE + 0.003), (0.078, R_FLANGE + 0.001), (0.080, R_FLANGE - 0.006), (0.074, R_RIM + 0.004), (0.060, R_RIM + 0.002)]
-    mesh.lathe(lip, 48, mats='chrome')
-    # the face: polar grid per spoke sector
-    r_hub, r_in, r_out, r_face = 0.058, 0.084, 0.168, R_RIM + 0.002
+    """Turned bright lip, satin alloy face and recessed charcoal centre on the stock eight-spoke wheel."""
+    # Carry the rim all the way to the bead. The shadowed return behind the spokes is unpolished.
+    lip = [(0.078, R_FLANGE), (0.085, R_FLANGE + 0.001), (0.087, 0.190), (0.087, 0.186),
+           (0.084, 0.183), (0.078, 0.181), (0.066, 0.177), (0.060, 0.173)]
+    mesh.lathe(lip, 64, mats='rim_cut')
+    mesh.lathe([lip[-1], (0.045, 0.169), (-0.040, 0.170), (-0.072, 0.176), (-0.074, 0.187)], 48, mats='rim_pocket')
 
-    def face_x(r):
-        # the face is a shallow cone: a centimetre proud at the hub, falling towards the lip (r03: the lip's shadow
-        # lies on the spokes' ends)
-        return FACE_X + 0.010 * (1 - (r - r_hub) / (r_face - r_hub))
-
-    # each spoke is crowned: its edges and the ring round the openings lie lower than its middle, so the face
-    # catches the light in bands and not as one flat disc
-    CROWN = (0.0, -0.0012, -0.0048, -0.0048, -0.0048, -0.0048, -0.0048, -0.0012, 0.0)
-
+    # Half width of each opening (angle from the gap's centre) at stations from the hub to the lip.
+    # The opening rounds off before it reaches the rim. Each edge has a rolled shoulder leading into
+    # the dark cast web. The outermost two stations turn up to meet the lip.
+    stations = [(0.057, 0.045), (0.081, 0.045), (0.088, 0.081), (0.118, 0.155),
+                (0.156, 0.215), (0.162, 0.205), (0.166, 0.171), (0.171, 0.171), (0.177, 0.171)]
+    first, last = 1, 6  # stations at the two ends of the opening
     sector = 2 * math.pi / N_SPOKES
-
-    def spoke_half(r):
-        """angular half width of a spoke at radius r: broad flat spokes, the openings narrow triangles near the rim"""
-        if r <= r_in:
-            return sector / 2
-        t = (r - r_in) / (r_out - r_in)
-        # r03: at the rim the openings are a little wider than the spokes
-        return sector / 2 - K.lerp(0.012, 0.208, t ** 0.8)
-
-    radii = [r_hub, 0.066, 0.072, 0.078, r_in, 0.100, 0.116, 0.132, 0.148, 0.160, r_out, r_face]
     for k in range(N_SPOKES):
         a0 = k * sector
         rows = []
-        for r in radii:
-            hw = spoke_half(r)
-            # columns: spoke centre → spoke edge → opening → next spoke edge → next spoke centre
-            angs = [a0, a0 + hw * 0.5, a0 + hw]
-            ob = a0 + sector - hw
-            for q in range(1, 4):
-                angs.append(K.lerp(a0 + hw, ob, q / 4))
-            angs += [ob, a0 + sector - hw * 0.5, a0 + sector]
-            x = face_x(r)
-            k_crown = K.smoothstep(r_in - 0.006, r_in + 0.012, r)
-            rows.append([(x + CROWN[q] * k_crown, r * math.cos(a), r * math.sin(a)) for q, a in enumerate(angs)])
+        for r, gap in stations:
+            hw = sector / 2 - gap
+            edge = hw - 0.0035 / r
+            ang = [0, edge * 0.68, edge, hw, sector / 2, sector - hw, sector - edge, sector - edge * 0.68, sector]
+            x = FACE_X + 0.012 * ((0.158 - r) / 0.101) ** 2 + 0.016 * K.smoothstep(0.161, 0.179, r)
+            crown = K.smoothstep(0.070, 0.088, r) * (1 - K.smoothstep(0.159, 0.177, r))
+            drop = (0, 0.001, 0.002, 0.005, 0.005, 0.005, 0.002, 0.001, 0)
+            rows.append([(x - d * crown, r * math.cos(a0 + a), r * math.sin(a0 + a)) for a, d in zip(ang, drop)])
 
-        def mat(i, j):
-            r0, r1 = radii[j], radii[j + 1]
-            if 2 <= i <= 5 and r0 >= r_in - 1e-9 and r1 <= r_out + 1e-9:
-                return None             # opening
-            return 'rim'
-        # i around (+angle), j outward: normal = d/di × d/dj; with x outward the sense needs flipping
-        mesh.grid([[(p[0], p[1], p[2]) for p in row] for row in rows], mat, flip=True)
-        # walls of the opening (into the wheel, 22 mm)
-        j0, j1 = radii.index(r_in), radii.index(r_out)
-        loop = [rows[j][2] for j in range(j0, j1 + 1)] + rows[j1][3:6] + [rows[j][6] for j in range(j1, j0 - 1, -1)] + list(reversed(rows[j0][3:6]))
-        for a, b in zip(loop, loop[1:] + loop[:1]):
-            a2 = (a[0] - 0.026, a[1], a[2])
-            b2 = (b[0] - 0.026, b[1], b[2])
-            mid = Vector(((a[1] + b[1]) / 2, (a[2] + b[2]) / 2))
-            cen = Vector(((loop[0][1] + loop[len(loop) // 2][1]) / 2, (loop[0][2] + loop[len(loop) // 2][2]) / 2))
-            d = (cen - mid)
-            mesh.face([a, b, b2, a2], 'brake', out=(0.0, d.x, d.y), smooth=False)
-    # the black centre with four lug nuts and a small cap
-    cen = [(face_x(r_hub) + 0.001, r_hub), (face_x(r_hub) - 0.004, r_hub - 0.004), (face_x(r_hub) - 0.010, 0.050), (face_x(r_hub) - 0.010, 0.0)]
-    mesh.lathe(cen, 32, mats='rim')
+        def face(i, j):
+            return None if 3 <= i < 5 and first <= j < last else 'rim'
+
+        mesh.grid(rows, face, flip=True)
+        opening = rows[first:last + 1]
+        loop = [row[3] for row in opening] + [rows[last][4]] + [row[5] for row in reversed(opening)] + [rows[first][4]]
+        back = [(x - 0.022, y, z) for x, y, z in loop]
+        mesh.grid([loop, back], 'rim_pocket', close_u=True)
+
+    mesh.lathe([(0.062, 0.057), (0.064, 0.054), (0.064, 0.051), (0.059, 0.048)], 32, mats='rim_cut')
+    mesh.lathe([(0.059, 0.048), (0.054, 0.045), (0.054, 0.021), (0.060, 0.019)], 32, mats='rim_pocket')
+    mesh.lathe([(0.060, 0.019), (0.063, 0.017), (0.063, 0.015)], 20, mats='rim_cut')
+    mesh.lathe([(0.063, 0.015), (0.064, 0.013), (0.065, 0.0)], 20, mats='rim_pocket')
     for k in range(4):
         a = math.pi / 4 + k * math.pi / 2
-        c = (face_x(r_hub) - 0.004, 0.0335 * math.cos(a), 0.0335 * math.sin(a))
-        nut = [(0.0, 0.0), (0.016, 0.0), (0.016, 0.0105), (0.004, 0.0115), (0.0, 0.0115)]
-        prof = [(c[0] + x, r) for x, r in reversed(nut)]
-        m = K.Mesh('nut')
-        m.lathe([(x, r) for x, r in prof], 6, mats='chrome', smooth=False)
-        m.transform(Matrix.Translation(K.B(0, c[1], c[2])))
-        mesh.merge(m)
-    cap = [(face_x(r_hub) - 0.006, 0.020), (face_x(r_hub) + 0.004, 0.014), (face_x(r_hub) + 0.004, 0.0)]
-    mesh.lathe(cap, 16, mats='chrome')
+        c = (0.0, 0.034 * math.cos(a), 0.034 * math.sin(a))
+        mesh.lathe([(0.053, 0.013), (0.056, 0.012), (0.056, 0.0095)], 10, centre=c, mats='rim')
+        mesh.lathe([(0.053, 0.010), (0.066, 0.010), (0.068, 0.008), (0.068, 0.0)], 6, centre=c,
+                   mats='rim_cut', smooth=False)
 
 
 def wheel_meshes(front=True, side=1):
     """(spinning parts, caliper, the tyre's layout for its texture) as Meshes for the wheel on `side` (1 = left)"""
     spin = K.Mesh('spin')
-    info = CC.tyre(spin, R_OUT, R_RIM, TYRE_W, RIM_W, grooves=3)
+    # Allow 2 mm each side for the rolled flange under the tyre's protective bead.
+    info = CC.tyre(spin, R_OUT, R_RIM, TYRE_W, RIM_W + 0.004, grooves=3)
     rim(spin)
     # ventilated front discs (241 mm; shown a little larger, as the old model had them), solid rear ones
     rd = 0.122 if front else 0.129
-    CC.brake_disc(spin, rd, -0.020, thick=0.020 if front else 0.011, r_hat=0.072, hat=0.030, vented=front)
+    CC.brake_disc(spin, rd, -0.007, thick=0.020 if front else 0.011, r_hat=0.072, hat=0.030, vented=front, seg=44)
     cal = K.Mesh('caliper')
-    CC.caliper(cal, rd, -0.020, thick=0.020 if front else 0.011, kind='floating', angle=-62.0, colour='cal_iron')
+    CC.caliper(cal, rd, -0.007, thick=0.020 if front else 0.011, kind='floating', angle=-62.0, colour='cal_iron')
     if side < 0:
         # the turning parts turned half round (the tyre's lettering stays readable), the caliper mirrored (it stays
         # behind the axle)

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
 import { useApp } from '../../store/app';
 import { useMenuInput } from '../useMenuInput';
+import { useGarageFraming } from '../garage/useGarageFraming';
 import { gameHolder } from '../GameCanvas';
 import { CAR_SPECS, VEHICLE_ORDER, type CarId, type CarSpec } from '../../game/vehicle/carSpecs';
 import { Count, Hint, ScreenHead } from '../kit';
@@ -325,6 +326,7 @@ export function CarsScreen() {
   const palette = COLORS[id];
   const color = palette[c % palette.length];
   const orbit = useGarageOrbit();
+  const root = useGarageFraming(traitsOf(CAR_SPECS[id]).garage, 'catalogue');
   useEffect(() => {
     gameHolder.game?.showGarage(id, color);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -353,7 +355,7 @@ export function CarsScreen() {
     if (a === 'back') back();
   });
   return (
-    <div className={`screen garage cars ${orbit.dragging ? 'orbiting' : ''}`} {...orbit.handlers}>
+    <div ref={root} className={`screen garage cars ${orbit.dragging ? 'orbiting' : ''}`} {...orbit.handlers}>
       <ScreenHead jp="車両一覧" en="CAR LIST" />
       {/* (keyed by the vehicle: the sheet comes in anew for each one) */}
       <div className="garage-card" key={id}>

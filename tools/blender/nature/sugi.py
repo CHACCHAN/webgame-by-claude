@@ -45,30 +45,31 @@ def twig(rng):
     for pts, k in axes:
         # the oldest needles, near the base of the spray, go brown
         old = rng.u() < 0.08
-        tw.needles(rng, pts, 0.013 * k, 0.0042, OLD if old else GREEN, OLD * 1.3 if old else TIP, spacing=0.0036, lean=38, thickness=0.75)
+        tw.needles(rng, pts, 0.014 * k, 0.0044, OLD if old else GREEN, OLD * 1.3 if old else TIP, spacing=0.0036, lean=38, thickness=0.75)
     return tw.result()
 
 
 def crown(f):
     """bough length by its place up the crown (0 = lowest bough … 1 = the tip)"""
     low = 0.72 + 0.28 * min(1.0, f / 0.14)
-    return (3.2 * (1 - f) ** 0.72 + 0.3) * low
+    # The leader is narrow, with the new shoots reaching up around it.
+    return (3.2 * (1 - f) ** 0.72 + 0.3) * low * (1 - 0.23 * f ** 3)
 
 
 RECIPE = {
     'trunk': dict(height=17.0, vary=0.1, radius=0.27, segs=20, sides=12, rep=2.0, taper=0.85, lean=0.035, wiggle=0.012, flare=0.5),
     'levels': [
         # the boughs: out and a little down, sagging under their own weight, the tips turned up; steeper near the top
-        dict(n=92, span=(0.3, 0.985), angle=lambda f, r: 97 - 44 * f ** 1.6 + r.n(5), length=lambda f, p, r: crown(f) * r.u(0.82, 1.14),
-             droop=0.55, droop_by=lambda f: 1 - 0.8 * f, upturn=0.45, wiggle=0.16, segs=6, radius_per_m=0.0125, tip=0.004, flex=0.5),
+        dict(n=92, span=(0.3, 0.985), angle=lambda f, r: 101 - 60 * f ** 1.34 + r.n(8), length=lambda f, p, r: crown(f) * r.u(0.77, 1.11),
+             droop=0.64, droop_by=lambda f: 1 - 0.8 * f, upturn=0.64, wiggle=0.23, segs=6, radius_per_m=0.0125, tip=0.004, flex=0.5),
         # the laterals: left and right in the bough's plane, shorter towards its tip
-        dict(n=lambda p, r: max(2, int(p.length / 0.26)), span=(0.14, 0.95), planar=True, angle=lambda f, r: 50 + r.n(7),
+        dict(n=lambda p, r: max(2, int(p.length / 0.26)), span=(0.14, 0.95), planar=True, angle=lambda f, r: 47 + r.n(10),
              length=lambda f, p, r: p.length * 0.44 * (1 - 0.72 * f) * r.u(0.7, 1.12), droop=0.12, wiggle=0.1, segs=3, radius_per_m=0.008,
-             rmin=0.003, tip=0.002, flex=0.3, lift=0.2, min=0.12),
+             rmin=0.003, tip=0.002, flex=0.3, lift=0.29, twist=0.16, min=0.12),
     ],
-    'leaf': dict(level=2, tips=[1], mode='fan', per_m=3.6, size=0.8, aspect=0.64, angle=42, roll=42, bend=0.3, start=0.04,
-                 cells=['twig0', 'twig1'], tip_scale=1.15, flex=0.25),
-    'clump1': 1, 'clump2': 1, 'lod1_twigs': 5, 'lod2_every': 2, 'lod2_grow': 1.5,
+    'leaf': dict(level=2, tips=[1], mode='fan', per_m=3.6, size=0.84, aspect=0.67, angle=42, roll=34, bend=0.3, start=0.04,
+                 cells=['twig0', 'twig1'], tip_scale=1.04, flex=0.25),
+    'clump1': 1, 'clump2': 1, 'lod1_twigs': 11, 'lod2_every': 2, 'lod2_grow': 1.35,
     'inner_dark': 0.34, 'volume_normal': 0.72,
 }
 

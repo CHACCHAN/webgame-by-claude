@@ -1,17 +1,24 @@
 import * as THREE from 'three';
-import { DAWN_SUN, dawnSun } from '../track/landforms';
+import { aerialPerspective, lightTransmission, setAtmosphere } from './atmosphere';
+import { citySites } from './citySites';
+import { BAY, DAWN_SUN, RIDGE, dawnSun } from '../track/landforms';
 import { MeshBasicNodeMaterial, PMREMGenerator, SpriteNodeMaterial } from 'three/webgpu';
 import {
-  Fn, abs, cameraProjectionMatrix, clamp, cos, exp, fract, instancedBufferAttribute, max, mix, mod, modelViewMatrix, normalize,
-  positionLocal, positionWorld, select, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4,
+  Fn, cameraPosition, cameraProjectionMatrix, clamp, cos, fract, instancedBufferAttribute, length, max, mix, modelViewMatrix, normalize,
+  positionLocal, positionWorld, select, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { GameRenderer } from './RenderHost';
-import { fbm, type Float, type Vec3 } from './tslNoise';
-import { aimSky, setSky, skyRadiance, type SkyPreset } from './sky';
+import { cloudBank, cloudLayer, cloudMap } from './clouds';
+import type { Float, Vec3 } from './tslNoise';
+import { SKY, aimSky, setSky, skyRadiance, type SkyPreset } from './sky';
 import type { TerrainData } from '../track/terrain';
 import { rng } from '../util/math';
 import { setGrade, type Grade } from './grade';
 import { makeGlowTexture } from './textures';
+import { waterSurface } from './waterSurface';
+import type { FieldLamp } from './lampField';
+import type { ShadeScene } from './farShade';
+import { showLandscape, surveyLandscape } from './landscape';
 import type { LightRig } from './LightRig';
 
 export type TimeOfDay = 'night' | 'rain' | 'dawn';
@@ -142,8 +149,7 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     glowReach: 5000,
     fog: '#121a26',
     // (0.0011 until v3.4.1: land 780 m away kept half its contrast, in rain. Now a third is left at 500 m and nothing
-    // at 1 km. Still not the air of the glow pass, whose `haze` read as an extinction would end the view at 500 m:
-    // one function for both is the fog model's, docs/QUALITY_PLAN.md wave 2.)
+    // at 1 km. `haze` controls local scattering by lamps. Both use the height profile in atmosphere.ts.)
     fogDensity: 0.0022,
     haze: 0.008,
     keyColor: '#8fa3c8',
@@ -244,9 +250,11 @@ const NO_AHEAD = new THREE.Vector3();
  * picture). It writes no depth (the passes that read the depth take 1 as the sky) and leaves its motion vectors as
  * before (the upscaler's velocity is worked out from the sphere's own vertices, not from this clip position).
  */
-function skyMaterial() {
+function skyMaterial(detail: number) {
   const mat = new MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false });
-  mat.colorNode = Fn(() => vec4(skyRadiance(normalize(positionLocal), true), 1))();
+  mat.map = cloudMap();
+  if (detail >= 2) Object.assign(mat, { bank: cloudBank() });
+  mat.colorNode = Fn(() => vec4(skyRadiance(normalize(positionLocal), detail), 1))();
   // (z = w: on the far plane whatever the dome's size and the camera's far; land beyond the dome's 9 km stays in front)
   mat.vertexNode = Fn(() => {
     const clip = cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(positionLocal, 1))).toVar();
@@ -281,7 +289,7 @@ export interface EnvironmentRig {
   holdParts(on: boolean): void;
 }
 
-export function buildEnvironment(terrain: TerrainData, lights: LightRig): EnvironmentRig {
+export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail: number, shading: ShadeScene | null, lakefront: FieldLamp[] = []): EnvironmentRig {
   const group = new THREE.Group();
   group.name = 'environment';
 
@@ -289,7 +297,7 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig): Enviro
   let envScene: { scene: THREE.Scene; groundMat: THREE.MeshBasicMaterial } | null = null;
 
   // ---- sky dome (after every opaque thing, before the see-through ones: `skyMaterial`)
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 48, 24), skyMaterial());
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 48, 24), skyMaterial(detail));
   sky.frustumCulled = false;
   sky.renderOrder = 1;
   group.add(sky);
@@ -298,21 +306,13 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig): Enviro
   const { key, hemi, fog } = lights;
 
   // ---- sea
-  const seaNormal = makeWaveNormal();
-  const seaMat = new THREE.MeshStandardMaterial({
-    color: '#04101c',
-    roughness: 0.12,
-    metalness: 0.1,
-    normalMap: seaNormal,
-    normalScale: new THREE.Vector2(0.35, 0.35),
-    envMapIntensity: 1.2,
-  });
   const lf = terrain.landform;
+  const relief = detail && shading ? surveyLandscape(shading) : null;
   const wdef = lf.water ?? { x: 0, z: 0, w: 1, d: 1 };
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(wdef.w, wdef.d).rotateX(-Math.PI / 2), seaMat);
+  const surface = lf.waterLevel !== null ? waterSurface(detail, wdef.w > 20000, lf.cities.some((c) => c.built), lakefront) : null;
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(wdef.w, wdef.d).rotateX(-Math.PI / 2), surface?.material ?? new THREE.MeshBasicMaterial());
   sea.position.set(wdef.x, (lf.waterLevel ?? -1000) + 0.2, wdef.z);
   sea.visible = lf.waterLevel !== null;
-  seaNormal.repeat.set(wdef.w / 28, wdef.d / 28);
   sea.receiveShadow = false;
   group.add(sea);
 
@@ -341,26 +341,28 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig): Enviro
   heightTex.minFilter = THREE.LinearFilter;
   heightTex.needsUpdate = true;
   const cloudU = {
-    uTime: uniform(0), uColor: uniform(new THREE.Color('#fff0e6')), uShade: uniform(new THREE.Color('#8a90a8')), uOpacity: uniform(1),
+    uColor: uniform(new THREE.Color('#fff0e6')), uShade: uniform(new THREE.Color('#737f9a')),
     uHeightBox: uniform(new THREE.Vector3(hx0, hz0, hSpan)), uLayer: uniform(lf.cloudLevel),
   };
   const cloudMat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: true });
   // a wide soft layer: nothing in it for the upscaler to keep from the current frame (RenderHost `surfaceReactive`)
   cloudMat.userData.reactive = 0;
-  {
+  // Keep both textures visible to the course cache and to disposeWorld.
+  cloudMat.map = heightTex;
+  cloudMat.colorNode = Fn(() => {
     const wp = positionWorld;
-    const cuv = wp.xz.div(900).add(vec2(cloudU.uTime.mul(0.003), cloudU.uTime.mul(0.0015)));
-    const n = fbm(cuv, 6, 2.07);
-    const n2 = fbm(cuv.mul(3).add(7), 6, 2.07);
+    const p = wp.xz.div(2950).add(vec2(SKY.time.mul(0.0008), SKY.time.mul(0.00036)));
+    const bank = cloudLayer(p.add(SKY.cloudOrigin), SKY.keyDir.xz, SKY.time);
     const huv = wp.xz.sub(cloudU.uHeightBox.xy).div(cloudU.uHeightBox.z);
     const ground = texture(heightTex, huv).r;
-    // thins out where the mountainside rises into the layer
-    const density = smoothstep(0.32, 0.62, n.mul(0.8).add(n2.mul(0.3))).mul(smoothstep(-5, 45, cloudU.uLayer.sub(ground)));
-    // fake lighting: crests catch the low sun
-    const crest = smoothstep(0.45, 0.9, n2);
-    cloudMat.colorNode = mix(cloudU.uShade, cloudU.uColor, crest.mul(0.65).add(0.35));
-    cloudMat.opacityNode = density.mul(cloudU.uOpacity);
-  }
+    // Clear the rising land and thin the banks close to the viewer crossing their altitude.
+    const distance = length(cameraPosition.sub(wp));
+    const density = smoothstep(0.29, 0.56, bank.density)
+      .mul(smoothstep(-5, 46, cloudU.uLayer.sub(ground))).mul(smoothstep(28, 145, distance))
+      .mul(smoothstep(1900, 4700, distance).oneMinus());
+    const light = bank.exposed.mul(0.56).add(bank.top.mul(0.38));
+    return vec4(mix(cloudU.uShade, cloudU.uColor, light), density);
+  })();
   const cloudSea = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000, 1, 1).rotateX(-Math.PI / 2), cloudMat);
   cloudSea.position.set(terrain.near.x0 + (terrain.near.nx * terrain.near.cell) / 2, lf.cloudLevel, terrain.near.z0 + (terrain.near.nz * terrain.near.cell) / 2);
   cloudSea.renderOrder = 2;
@@ -384,8 +386,10 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig): Enviro
     apply(tod, scene, renderer) {
       // (whoever reads the preset afterwards reads the night's own level: the cars' mirror images, the reflection environment)
       const p = atNightLevel(PRESETS[tod]);
+      if (!p.overcast) p.fogDensity *= lf.clearAir ?? 1;
       p.keyDir = new THREE.Vector3(...(tod === 'dawn' ? dawnSun(lf) : lf.moonDir)).normalize();
       rig.preset = p;
+      SKY.cloudOrigin.value.set(...lf.cloudOrigin);
       setSky(p, tod === 'dawn', lf.cities, lf.cityGlow ?? 1, (x, z) => terrain.heightAt(x, z));
       // (the reflection environment is drawn from the dome as it stands from the camera now)
       aimSky(sky.position);
@@ -400,9 +404,16 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig): Enviro
       skirtMat.color.set(p.fog);
       fog.density = p.fogDensity;
       scene.fog = fog;
+      scene.fogNode = aerialPerspective;
+      setAtmosphere(p, lf.cloudLevel);
       renderer.toneMappingExposure = p.exposure;
       setGrade(p.grade);
-      seaMat.color.set(p.sea);
+      showLandscape(relief);
+      if (surface) {
+        surface.scatter.value.set(p.sea).multiplyScalar(p.night ? 0.45 : 0.6);
+        surface.lamps.value = p.lampsOn;
+        groundLight(p, surface.land.value).multiplyScalar(LAND);
+      }
       cityLights.uniforms.uIntensity.value = p.cityLights;
       city.visible = p.cityLights > 0;
       cloudSea.visible = p.seaOfClouds > 0;
@@ -411,8 +422,6 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig): Enviro
       sky.position.copy(focus);
       aimSky(focus, time);
       cityLights.uniforms.uTime.value = time;
-      cloudU.uTime.value = time;
-      seaNormal.offset.set(time * 0.002, time * 0.0013);
       // the shadow map goes with the camera
       lights.aimKey(focus, ahead, rig.preset.keyDir);
     },
@@ -464,35 +473,6 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig): Enviro
   return rig;
 }
 
-function makeWaveNormal() {
-  const W = 256;
-  const c = document.createElement('canvas');
-  c.width = c.height = W;
-  const g = c.getContext('2d')!;
-  const img = g.createImageData(W, W);
-  const h = new Float32Array(W * W);
-  for (let y = 0; y < W; y++)
-    for (let x = 0; x < W; x++) {
-      // tileable by summing periodic sines with noise phase
-      const u = (x / W) * Math.PI * 2, v = (y / W) * Math.PI * 2;
-      h[y * W + x] = Math.sin(u * 3 + Math.sin(v * 2) * 1.5) * 0.5 + Math.sin(v * 5 + u * 2) * 0.3 + Math.sin(u * 9 - v * 7) * 0.15;
-    }
-  for (let y = 0; y < W; y++)
-    for (let x = 0; x < W; x++) {
-      const dx = h[y * W + ((x + 1) % W)] - h[y * W + ((x - 1 + W) % W)];
-      const dy = h[((y + 1) % W) * W + x] - h[((y - 1 + W) % W) * W + x];
-      const o = (y * W + x) * 4;
-      img.data[o] = 128 - dx * 60;
-      img.data[o + 1] = 128 - dy * 60;
-      img.data[o + 2] = 255;
-      img.data[o + 3] = 255;
-    }
-  g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
-
 /** Thousands of glowing points: streets, homes, downtown towers, harbour, traffic. */
 function buildCityLights(terrain: TerrainData) {
   const lf = terrain.landform;
@@ -509,15 +489,18 @@ function buildCityLights(terrain: TerrainData) {
   const green = new THREE.Color('#9dffc8'), red = new THREE.Color('#ff2a1a'), neon = [new THREE.Color('#ff4fb0'), new THREE.Color('#4fd0ff'), new THREE.Color('#ffe14f')];
   const water = lf.waterLevel;
   const ground = (x: number, z: number) => Math.max(terrain.heightAt(x, z), water ?? -1e9) + 1.5;
-  const dry = (x: number, z: number) => water === null || terrain.heightAt(x, z) > water + 1.2;
+  // Keep the course clear. Nearby houses and fixtures carry their own lights.
+  const dry = (x: number, z: number) => terrain.roadDistAt(x, z) > 35 && (water === null || terrain.heightAt(x, z) > water + 1.2);
   // keep lights off steep mountainsides
   const flat = (x: number, z: number) =>
     Math.abs(terrain.heightAt(x + 8, z) - terrain.heightAt(x - 8, z)) + Math.abs(terrain.heightAt(x, z + 8) - terrain.heightAt(x, z - 8)) < 9;
 
   for (const city of lf.cities) {
+    if (city.built) continue; // the lens sees the actual hotel windows, lit signs and streets
     const ca = Math.cos(city.angle), sa = Math.sin(city.angle);
     const inside = (ax: number, az: number) => (ax / city.rx) ** 2 + (az / city.rz) ** 2 < 1;
     const toWorld = (ax: number, az: number) => [city.x + ax * ca - az * sa, city.z + ax * sa + az * ca] as const;
+    const sites = lf === BAY || lf === RIDGE ? citySites(terrain, city) : null;
     // street grid
     const span = Math.max(city.rx, city.rz);
     for (let g = -span; g <= span; g += 110) {
@@ -526,7 +509,10 @@ function buildCityLights(terrain: TerrainData) {
           if (!inside(ax, az) || r() < 0.15) continue;
           const [x, z] = toWorld(ax, az);
           if (!dry(x, z) || !flat(x, z)) continue;
-          push(x, ground(x, z), z, sodium, 2.6);
+          if (sites) {
+            const pt = sites.street(x, z, ax, az);
+            push(pt.x, pt.y, pt.z, sodium, 2.6);
+          } else push(x, ground(x, z), z, sodium, 2.6);
         }
       }
     }
@@ -535,17 +521,23 @@ function buildCityLights(terrain: TerrainData) {
     for (let k = 0; k < count; k++) {
       const ax = (r() * 2 - 1) * city.rx, az = (r() * 2 - 1) * city.rz;
       if (!inside(ax, az)) continue;
-      const [x, z] = toWorld(ax, az);
+      let [x, z] = toWorld(ax, az);
       if (!dry(x, z) || !flat(x, z)) continue;
       const d = Math.hypot(ax / city.rx, az / city.rz);
       if (r() > Math.exp(-d * 2.6) + 0.1) continue;
       const pick = r();
       c.copy(pick < 0.55 ? warm : pick < 0.85 ? cool : green).multiplyScalar(0.6 + r() * 0.6);
-      const towerH = d < 0.2 && r() < 0.35 * city.downtown ? r() * 70 : 0;
-      const y = ground(x, z) + towerH;
+      // A small settlement has low buildings. Previously a single line of hotel windows could hang
+      // 70 metres above the finish, just as high as the tallest tower in the bay city.
+      const towerH = d < 0.2 && r() < 0.35 * city.downtown ? r() * 70 * city.downtown ** 2 : 0;
+      let y: number;
+      if (sites && !towerH) ({ x, y, z } = sites.window(x, z));
+      else y = ground(x, z) + towerH;
       push(x, y, z, c, 1.6 + r());
       if (towerH > 20) {
+        const first = pos.length - 3;
         for (let h = 6; h < towerH; h += 4 + r() * 4) push(x + (r() - 0.5) * 6, ground(x, z) + h, z + (r() - 0.5) * 6, c, 1.4);
+        if (lf === BAY) sites?.facade(pos, first);
         if (towerH > 50) push(x, y + 3, z, red, 3, 2);
       }
       if (d < 0.15 && r() < 0.04 * city.downtown) push(x, y + 2, z, neon[Math.floor(r() * 3)], 3.2);
@@ -553,12 +545,11 @@ function buildCityLights(terrain: TerrainData) {
   }
   const coast = lf.features.coast;
   if (coast) {
-    // coastal highway with moving traffic (anim ±1 = moving along x)
+    // Harbour lamps follow the coast on dry land. The old traffic moved along x alone, straight off
+    // the winding shoreline and into open water. Actual moving traffic has its own road and lights.
     for (let x = -3000; x < 4500; x += 9) {
       const z = coast(x) - 40;
-      push(x, 6, z, sodium, 2.4);
-      if (r() < 0.35) push(x, 4.5, z + 3, new THREE.Color('#fff5e0'), 2.2, 1 + r() * 0.5);
-      if (r() < 0.35) push(x, 4.5, z - 3, new THREE.Color('#ff3020'), 2.0, -1 - r() * 0.5);
+      if (dry(x, z) && flat(x, z) && r() > 0.22) push(x, ground(x, z) + 3, z, sodium, 2.4);
     }
     if (lf.features.ships) {
       for (let i = 0; i < 18; i++) {
@@ -590,12 +581,11 @@ function buildCityLights(terrain: TerrainData) {
   const uniforms = { uTime: uniform(0), uIntensity: uniform(1), uFerris: uniform(new THREE.Vector3(fw?.[0] ?? 0, 45, fw?.[1] ?? 0)) };
   const glow = makeGlowTexture();
   const mat = new SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
-  // ferris wheel gondolas go round (anim ≥ 3), traffic runs along x (|anim| ≥ 1)
+  mat.map = glow;
+  // ferris wheel gondolas go round (anim ≥ 3)
   const wheelA = aAnim.sub(3).mul(6.2831).add(uniforms.uTime.mul(0.05));
   const onWheel = uniforms.uFerris.add(vec3(cos(wheelA), sin(wheelA), 0).mul(35));
-  const moving = vec3(mod(aPos.x.add(3000).add(uniforms.uTime.mul(22).mul(aAnim)), 7500).sub(3000), aPos.y, aPos.z);
-  const isTraffic = abs(aAnim).greaterThanEqual(1).and(aAnim.lessThan(2));
-  const p = select(aAnim.greaterThanEqual(3), onWheel, select(isTraffic, moving, aPos));
+  const p = select(aAnim.greaterThanEqual(3), onWheel, aPos);
   // aviation lights blink (2 ≤ anim < 3)
   const blink = select(aAnim.greaterThanEqual(2).and(aAnim.lessThan(3)), step(0.5, fract(uniforms.uTime.mul(0.5).add(aPos.x.mul(0.01)))), 1);
   const dist = modelViewMatrix.mul(vec4(p, 1)).z.negate();
@@ -605,8 +595,10 @@ function buildCityLights(terrain: TerrainData) {
   // sized in pixels of a 1080-line screen (1.2–18 px), whatever the distance and the drawing resolution
   mat.sizeAttenuation = false;
   mat.scaleNode = clamp(aSize.mul(900).div(max(dist, 1)), 1.2, 18).div(1080).mul(2).div(projY);
-  const fade = exp(dist.mul(-0.00016));
-  mat.colorNode = aCol.mul(blink).mul(texture(glow, uv()).r).mul(uniforms.uIntensity).mul(fade.mul(1.6).add(0.35));
+  // Extinction belongs to the source. A distant lamp has no minimum brightness through a kilometre of rain.
+  const range = length(p.sub(cameraPosition));
+  const visible = lightTransmission(p).mul(smoothstep(110, 310, range)).mul(blink).mul(uniforms.uIntensity);
+  mat.colorNode = varying(aCol.mul(visible).mul(1.95)).mul(texture(glow, uv()).r);
   const pts = new THREE.Sprite(mat as unknown as THREE.SpriteMaterial);
   pts.count = n;
   pts.frustumCulled = false;

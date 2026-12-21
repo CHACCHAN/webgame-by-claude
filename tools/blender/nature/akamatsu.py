@@ -43,13 +43,13 @@ def twig(rng):
             axes.append(fork[1:])
     for pts in axes:
         old = rng.u() < 0.08
-        tw.needles(rng, pts, 0.09, 0.0026, OLD if old else GREEN, OLD * 1.2 if old else TIP, spacing=0.0017, lean=38, thickness=0.7, vary=0.16)
-    return tw.result()
+        tw.needles(rng, pts, 0.087, 0.0031, OLD if old else GREEN, OLD * 1.2 if old else TIP, spacing=0.0019, lean=38, thickness=0.7, vary=0.16)
+    return tw.result(anchored=True)
 
 
 RECIPE = {
-    'trunk': dict(height=14.5, vary=0.14, radius=0.23, segs=18, sides=11, rep=2.0, taper=0.66, lean=0.14, wiggle=0.075, straighten=0.035,
-                  flare=0.35, tip=0.03),
+    'trunk': dict(height=14.5, vary=0.14, radius=0.23, segs=18, sides=11, rep=2.0, taper=0.66, lean=0.09, wiggle=0.058, straighten=0.05,
+                  flare=0.35, collar=0.37, tip=0.03),
     'levels': [
         # the limbs: only the upper half of the trunk carries any; long ones low, a flat top
         dict(n=22, span=(0.5, 0.99), bias=0.85, angle=lambda f, r: 84 - 34 * f + r.n(8), length=lambda f, p, r: (4.4 - 2.3 * f) * r.u(0.75, 1.15),
@@ -59,9 +59,9 @@ RECIPE = {
              length=lambda f, p, r: min(1.3, p.length * 0.42) * (1 - 0.35 * f) * r.u(0.7, 1.15), droop=-0.45, wiggle=0.3, segs=3,
              radius_per_m=0.012, rmin=0.005, tip=0.004, flex=0.35, min=0.25),
     ],
-    'leaf': dict(level=2, tips=[1], mode='radial', per_m=4.5, size=0.95, aspect=0.9, angle=38, rise=0.35, face_up=1.0, face_out=0.4,
+    'leaf': dict(level=2, tips=[1], mode='radial', per_m=4.1, size=0.87, aspect=0.86, angle=38, rise=0.35, face_up=1.0, face_out=0.4,
                  face_rand=0.5, bend=0.05, start=0.35, cells=['twig0', 'twig1'], tip_scale=1.2, flex=0.25),
-    'clump1': 1, 'clump2': 1, 'lod1_twigs': 4, 'lod2_every': 1, 'lod2_grow': 1.35, 'lod1_branch_r': 0.03,
+    'clump1': 1, 'clump2': 1, 'lod1_twigs': 6, 'lod2_every': 1, 'lod2_grow': 1.18, 'lod1_branch_r': 0.03,
     'inner_dark': 0.4, 'volume_normal': 0.65,
 }
 

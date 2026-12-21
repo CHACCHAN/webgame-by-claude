@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { simplifyTyre } from './shadowSimplify';
 import { plainCaster } from './threeFixes';
+import { CASTER_LAYER } from './viewLayers';
 
 /**
  * A vehicle's shadow in fewer draw calls: the parts of a model that throw shadows, merged per rigid part (whatever
  * hangs under one node the game moves: a car's body, a wheel's pivot, its spinning wheel, a pop-up lamp's hinge, a
  * bike's bars; a train's car) into one mesh of their positions, drawn into the shadow maps only (`CASTER_LAYER`);
- * the parts themselves then throw none. The same triangles in the same places: the maps, and so the picture, do not
- * change. Every caster is a draw call in each shadow map (12-16: an E231 threw 81, a car 18, a Hayabusa 31).
+ * the parts themselves then throw none. Only the road tyres lose profile rows (shadowSimplify.ts).
+ * Every caster is a draw call in each shadow map (12-16: an E231 threw 81, a car 18, a Hayabusa 31).
  *
  * A rig names its pairs of model and clone (`CarRig.hullSources`, with the pattern of the nodes it moves) and
  * `CarVisual` adds the hulls once its own measuring is done (`addShadowHulls`). A hull takes only parts that, **as the
@@ -25,7 +26,7 @@ import { plainCaster } from './threeFixes';
  * Objects on this layer are drawn into the shadow maps only, never into the picture: the key light's and the
  * headlights' shadow cameras see it (`Game`, `LightRig`). (`vegetation.ts` `SHADOW_LAYER` is the key's alone.)
  */
-export const CASTER_LAYER = 2;
+export { CASTER_LAYER };
 
 /** the materials of a car model's parts that throw shadows (the lamps, the cabin and the brakes sit inside the shell) */
 export const SHADOW_PARTS = /^(paint|accent|trim|glass|tire|rim|airframe|armor|track_l|track_r)$/;
@@ -66,7 +67,7 @@ interface Hull {
   parts: number[][];
 }
 /** per model, the hulls made, by their side and parts (every clone of a model is made alike: most meet the same ones) */
-const built = new WeakMap<THREE.Object3D, Map<string, Hull | null>>();
+const built = new WeakMap<THREE.Object3D, Map<string, Hull>>();
 
 /** the path of child indices from `root` down to `o` */
 function pathOf(root: THREE.Object3D, o: THREE.Object3D) {
@@ -76,23 +77,55 @@ function pathOf(root: THREE.Object3D, o: THREE.Object3D) {
 }
 const follow = (root: THREE.Object3D, at: number[]) => at.reduce<THREE.Object3D | undefined>((o, i) => o?.children[i], root);
 
-/** the positions of `src` in `matrix`'s frame (plain floats; a mirrored part's triangles turned round) */
-function positionsIn(src: THREE.BufferGeometry, matrix: THREE.Matrix4) {
-  const a = src.attributes.position;
-  const out = new Float32Array(a.count * 3);
-  const v = new THREE.Vector3();
-  for (let i = 0; i < a.count; i++) {
-    v.fromBufferAttribute(a, i).applyMatrix4(matrix);
-    out[3 * i] = v.x;
-    out[3 * i + 1] = v.y;
-    out[3 * i + 2] = v.z;
+interface Part {
+  mesh: THREE.Mesh;
+  at: number[];
+  pivot: THREE.Object3D;
+  side: THREE.Side;
+  shadowSide: THREE.Side | null;
+  tyre: boolean;
+}
+
+/** Write directly to the merged buffers. These meshes have no attributes besides position in a shadow. */
+function join(parts: Part[], toPivot: THREE.Matrix4, car: boolean) {
+  let vertices = 0, indices = 0;
+  for (const { mesh } of parts) {
+    const g = mesh.geometry;
+    vertices += g.attributes.position.count;
+    indices += g.index?.count ?? g.attributes.position.count;
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(out, 3));
-  const index = src.index ? Array.from(src.index.array) : Array.from({ length: a.count }, (_, i) => i);
-  if (matrix.determinant() < 0) for (let i = 0; i < index.length; i += 3) [index[i + 1], index[i + 2]] = [index[i + 2], index[i + 1]];
-  geo.setIndex(index);
-  return geo;
+  const position = new Float32Array(vertices * 3), index = new Uint32Array(indices);
+  const matrix = new THREE.Matrix4(), v = new THREE.Vector3();
+  let offset = 0, start = 0;
+  for (const { mesh: m, tyre } of parts) {
+    matrix.multiplyMatrices(toPivot, m.matrixWorld);
+    const g = m.geometry, a = g.attributes.position;
+    // Car GLBs store normalised shorts in an interleaved buffer. Match THREE's
+    // denormalize (including -32768), dispatching once per attribute.
+    const packed = 'isInterleavedBufferAttribute' in a && a.normalized && a.array instanceof Int16Array ? a : null;
+    const data = packed?.array, stride = packed?.data.stride ?? 0;
+    for (let i = 0, k = packed?.offset ?? 0; i < a.count; i++, k += stride) {
+      if (data) v.set(Math.max(data[k] / 32767, -1), Math.max(data[k + 1] / 32767, -1), Math.max(data[k + 2] / 32767, -1));
+      else v.fromBufferAttribute(a, i);
+      v.applyMatrix4(matrix);
+      const j = 3 * (offset + i);
+      position[j] = v.x;
+      position[j + 1] = v.y;
+      position[j + 2] = v.z;
+    }
+    if (tyre) simplifyTyre(g, position, offset);
+    const ix = g.index?.array, n = ix?.length ?? a.count;
+    if (ix) for (let i = 0; i < n; i++) index[start + i] = offset + ix[i];
+    else for (let i = 0; i < n; i++) index[start + i] = offset + i;
+    if (matrix.determinant() < 0) for (let i = start; i < start + n; i += 3) {
+      const b = index[i + 1];
+      index[i + 1] = index[i + 2];
+      index[i + 2] = b;
+    }
+    offset += a.count;
+    start += n;
+  }
+  return welded(position, index, car);
 }
 
 /**
@@ -102,44 +135,57 @@ function positionsIn(src: THREE.BufferGeometry, matrix: THREE.Matrix4) {
  * train's more (22 MB over fifteen vehicles, 12-16).
  */
 export function weld(geo: THREE.BufferGeometry) {
-  const pos = geo.attributes.position.array as Float32Array;
+  return welded((geo.attributes.position.array as Float32Array).slice(), geo.index!.array, false);
+}
+
+/** Compact the scratch positions in place. A retained vertex never overwrites an unread one. */
+function welded(pos: Float32Array, index: ArrayLike<number>, car: boolean) {
   const bits = new Uint32Array(pos.buffer, pos.byteOffset, pos.length);
   const n = pos.length / 3;
   let size = 1;
   while (size < n * 2) size <<= 1;
   // open addressing over the positions' bits: slot → new vertex + 1
   const table = new Int32Array(size);
-  const kept = new Float32Array(pos.length);
-  const keptBits = new Uint32Array(kept.buffer);
   const remap = new Uint32Array(n);
   let count = 0;
   for (let i = 0; i < n; i++) {
     const x = bits[3 * i], y = bits[3 * i + 1], z = bits[3 * i + 2];
-    let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & (size - 1);
+    const hash = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);
+    let h = (hash ^ (hash >>> 16)) & (size - 1);
     for (;;) {
       const at = table[h] - 1;
       if (at < 0) {
         table[h] = count + 1;
-        keptBits[3 * count] = x;
-        keptBits[3 * count + 1] = y;
-        keptBits[3 * count + 2] = z;
+        bits[3 * count] = x;
+        bits[3 * count + 1] = y;
+        bits[3 * count + 2] = z;
         remap[i] = count++;
         break;
       }
-      if (keptBits[3 * at] === x && keptBits[3 * at + 1] === y && keptBits[3 * at + 2] === z) {
+      if (bits[3 * at] === x && bits[3 * at + 1] === y && bits[3 * at + 2] === z) {
         remap[i] = at;
         break;
       }
       h = (h + 1) & (size - 1);
     }
   }
-  const index = geo.index!.array;
+
   const out = count > 65535 ? new Uint32Array(index.length) : new Uint16Array(index.length);
-  for (let i = 0; i < index.length; i++) out[i] = remap[index[i]];
-  const welded = new THREE.BufferGeometry();
-  welded.setAttribute('position', new THREE.BufferAttribute(kept.slice(0, 3 * count), 3));
-  welded.setIndex(new THREE.BufferAttribute(out, 1));
-  return welded;
+  // Drop only zero-area triangles with two identical corners. Keep an entirely
+  // degenerate input as it was rather than creating an empty GPU buffer.
+  let length = 0;
+  if (car && index.length % 3 === 0) for (let i = 0; i < index.length; i += 3) {
+    const a = remap[index[i]], b = remap[index[i + 1]], c = remap[index[i + 2]];
+    if (a === b || b === c || c === a) continue;
+    out[length++] = a;
+    out[length++] = b;
+    out[length++] = c;
+  }
+  if (!length) for (let i = 0; i < index.length; i++) out[i] = remap[index[i]];
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(pos.slice(0, 3 * count), 3));
+  geometry.setIndex(new THREE.BufferAttribute(length && length < out.length ? out.slice(0, length) : out, 1));
+  return geometry;
 }
 
 type Caster = THREE.Material & {
@@ -151,6 +197,9 @@ type Caster = THREE.Material & {
   positionNode?: unknown;
   castShadowPositionNode?: unknown;
   depthNode?: unknown;
+  emissiveNode?: unknown;
+  emissive?: THREE.Color;
+  emissiveMap?: unknown;
 };
 
 /**
@@ -165,6 +214,9 @@ function throwsAlone(c: THREE.Mesh) {
   if (s.isSkinnedMesh || s.isInstancedMesh || s.isBatchedMesh || Array.isArray(c.material) || !c.geometry.attributes.position) return false;
   if (Object.keys(c.geometry.morphAttributes).length || c.geometry.groups.length > 1) return false;
   const mat = c.material as Caster;
+  const { start, count } = c.geometry.drawRange;
+  const n = c.geometry.index?.count ?? c.geometry.attributes.position.count;
+  if (!mat.visible || !n || n % 3 || start !== 0 || count < n) return false;
   return plainCaster(mat) && mat.allowOverride !== false && !mat.transparent && !((mat.transmission ?? 0) > 0) && !mat.transmissionNode && !mat.backdropNode && !mat.displacementMap && !mat.positionNode && !mat.castShadowPositionNode && !mat.depthNode;
 }
 
@@ -174,7 +226,8 @@ function hullsFor(source: HullSource) {
   clone.updateMatrixWorld(true);
   // the parts that go into a hull: those that throw a shadow now, as they are, and are shown (under the clone's
   // root, which the hull hangs under too), where the model has them under the node that moves them
-  const picked: { mesh: THREE.Mesh; at: number[]; pivot: THREE.Object3D; side: THREE.Side; shadowSide: THREE.Side | null }[] = [];
+  const car = moved === CAR_MOVED;
+  const picked: Part[] = [];
   const rel = new THREE.Matrix4(), relClone = new THREE.Matrix4();
   template.traverse((o) => {
     const m = o as THREE.Mesh;
@@ -190,17 +243,20 @@ function hullsFor(source: HullSource) {
     rel.copy(pivot.matrixWorld).invert().multiply(m.matrixWorld);
     relClone.copy(pivotClone.matrixWorld).invert().multiply(c.matrixWorld);
     if (!rel.elements.every((e, i) => Math.abs(e - relClone.elements[i]) < 1e-5)) return;
-    const mat = c.material as THREE.Material;
-    picked.push({ mesh: m, at, pivot, side: mat.side, shadowSide: mat.shadowSide });
+    const mat = c.material as Caster;
+    const tyre = car && pivot.name.startsWith('spin_') && mat.name === 'tire' && mat.side === THREE.DoubleSide
+      && (mat.shadowSide === null || mat.shadowSide === THREE.DoubleSide) && !c.geometry.attributes.optics
+      && !mat.emissiveMap && !mat.emissiveNode && !mat.emissive?.r && !mat.emissive?.g && !mat.emissive?.b;
+    picked.push({ mesh: m, at, pivot, tyre, side: mat.side, shadowSide: mat.shadowSide });
   });
-  const groups = new Map<string, { pivot: THREE.Object3D; side: THREE.Side; shadowSide: THREE.Side | null; meshes: THREE.Mesh[]; key: string }>();
+  const groups = new Map<string, { parts: Part[]; key: string }>();
   for (const p of picked) {
     // (three.js draws a caster into a map with its material's shadow side, else its side turned round: a hull per pair)
     const k = `${p.pivot.id}|${p.side}|${p.shadowSide}`;
     let g = groups.get(k);
-    if (!g) groups.set(k, (g = { pivot: p.pivot, side: p.side, shadowSide: p.shadowSide, meshes: [], key: `${p.side}|${p.shadowSide}` }));
-    g.meshes.push(p.mesh);
-    g.key += `|${p.at.join('.')}`;
+    if (!g) groups.set(k, (g = { parts: [], key: car ? 'car|' + k : k }));
+    g.parts.push(p);
+    g.key += `|${p.at.join('.')}${p.tyre ? 't' : ''}`;
   }
   let made = built.get(template);
   if (!made) built.set(template, (made = new Map()));
@@ -208,22 +264,19 @@ function hullsFor(source: HullSource) {
   const toPivot = new THREE.Matrix4();
   for (const g of groups.values()) {
     // (one part alone is no saving)
-    if (g.meshes.length < 2) continue;
+    if (g.parts.length < 2) continue;
     let hull = made.get(g.key);
     if (hull === undefined) {
-      toPivot.copy(g.pivot.matrixWorld).invert();
-      const merged = mergeGeometries(g.meshes.map((m) => positionsIn(m.geometry, new THREE.Matrix4().multiplyMatrices(toPivot, m.matrixWorld))), false);
-      const geometry = merged ? weld(merged) : null;
-      if (geometry) {
-        // (culled by its sphere like any mesh; its box is empty, so that a box taken over the vehicle (the waiting
-        // room's name tags) stays the parts' own)
-        geometry.computeBoundingSphere();
-        geometry.boundingBox = new THREE.Box3();
-      }
-      hull = geometry ? { at: pathOf(template, g.pivot), geometry, side: g.side, shadowSide: g.shadowSide, parts: g.meshes.map((m) => pathOf(template, m)) } : null;
+      const { pivot, side, shadowSide } = g.parts[0];
+      toPivot.copy(pivot.matrixWorld).invert();
+      const geometry = join(g.parts, toPivot, car);
+      // Cull by the hull's sphere. Leave the waiting room's name-tag box to the visible parts.
+      geometry.computeBoundingSphere();
+      geometry.boundingBox = new THREE.Box3();
+      hull = { at: pathOf(template, pivot), geometry, side, shadowSide, parts: g.parts.map((p) => p.at) };
       made.set(g.key, hull);
     }
-    if (hull) out.push(hull);
+    out.push(hull);
   }
   return out;
 }

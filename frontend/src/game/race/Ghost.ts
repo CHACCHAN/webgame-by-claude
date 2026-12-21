@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RidePose } from '../vehicle/ride';
 
 export const GHOST_FORMAT = 1;
 export const GHOST_INTERVAL_MS = 50;
@@ -13,6 +14,12 @@ export interface GhostFrame {
   qz: number;
   qw: number;
   steer: number;
+  /** Switches for the immediate offline replay only. Version 1 on disk and over the
+   * network carries only the measured pose. Old recordings have no switch state. */
+  braking?: boolean;
+  reversing?: boolean;
+  /** The immediate replay also carries suspension travel and tyre rotation. */
+  ride?: RidePose;
 }
 
 export interface GhostData {
@@ -38,9 +45,12 @@ export class GhostRecorder {
   }
 
   /** raceTime in seconds since GO */
-  sample(raceTime: number, pos: THREE.Vector3, q: THREE.Quaternion, steer: number) {
+  sample(raceTime: number, pos: THREE.Vector3, q: THREE.Quaternion, steer: number, braking = false, reversing = false, ride?: RidePose) {
     while (raceTime >= this.nextT) {
-      this.frames.push({ x: pos.x, y: pos.y, z: pos.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w, steer });
+      this.frames.push({
+        x: pos.x, y: pos.y, z: pos.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w, steer, braking, reversing,
+        ride: ride && new RidePose().copy(ride),
+      });
       this.nextT += GHOST_INTERVAL_MS / 1000;
     }
   }
@@ -60,9 +70,9 @@ export class GhostPlayer {
     return ((this.data.frames.length - 1) * this.data.intervalMs) / 1000;
   }
 
-  pose(t: number, pos: THREE.Vector3, q: THREE.Quaternion) {
+  pose(t: number, pos: THREE.Vector3, q: THREE.Quaternion, ride?: RidePose) {
     const f = this.data.frames;
-    if (!f.length) return { steer: 0, done: true };
+    if (!f.length) return { steer: 0, done: true, braking: false, reversing: false };
     const x = Math.max(0, t) / (this.data.intervalMs / 1000);
     const i = Math.min(f.length - 1, Math.floor(x));
     const j = Math.min(f.length - 1, i + 1);
@@ -72,7 +82,11 @@ export class GhostPlayer {
     _qa.set(a.qx, a.qy, a.qz, a.qw);
     _qb.set(b.qx, b.qy, b.qz, b.qw);
     q.slerpQuaternions(_qa, _qb, k);
-    return { steer: a.steer + (b.steer - a.steer) * k, done: i >= f.length - 1 };
+    return {
+      steer: a.steer + (b.steer - a.steer) * k, done: i >= f.length - 1,
+      braking: !!a.braking, reversing: !!a.reversing,
+      ride: a.ride && b.ride && ride?.interpolate(a.ride, b.ride, k),
+    };
   }
 }
 

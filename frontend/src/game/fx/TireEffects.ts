@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { attribute, texture, uv, vec4 } from 'three/tsl';
+import { attribute, instancedBufferAttribute, texture, uv, vec4 } from 'three/tsl';
 import { makeSmokeTexture } from '../render/textures';
+import type { WheelState } from '../vehicle/VehicleSim';
 import type { Float } from '../render/tslNoise';
 import { makeSpritePool, markChanged, type SpritePool } from './SpritePool';
-import { litPuff, particleLook } from './particleLight';
+import { aboveRoad, litPuff, particleLook } from './particleLight';
 
 const MAX_SMOKE = 700;
 
@@ -13,11 +14,17 @@ export class TireSmoke {
   readonly points: THREE.Object3D;
   private pool: SpritePool;
   private pos: Float32Array;
+  private origin = new Float32Array(MAX_SMOKE * 3);
+  private initial = new Float32Array(MAX_SMOKE);
+  private plane = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SMOKE * 4), 4);
+  private spray = new Uint8Array(MAX_SMOKE);
   private vel = new Float32Array(MAX_SMOKE * 3);
   private life = new Float32Array(MAX_SMOKE);
   private maxLife = new Float32Array(MAX_SMOKE);
   private size: Float32Array;
   private alpha: Float32Array;
+  // The player's four wheels, then the rival's. Rain and sliding have separate rates.
+  private phase = new Float64Array(16);
   private cursor = 0;
   /** the light on it (`particleLight.ts`: the time of day's, the lamps', the headlights'), set by `Game.applyTimeOfDay` */
   readonly look = particleLook();
@@ -28,55 +35,79 @@ export class TireSmoke {
     this.pos = pool.pos;
     this.size = pool.size;
     this.alpha = pool.alpha;
-    pool.material.colorNode = vec4(litPuff(this.look, pool.nodes.pos, pool.nodes.alpha, pool.material.scaleNode), texture(makeSmokeTexture(), uv()).a.mul(pool.nodes.alpha));
+    const { pos, alpha } = pool.nodes;
+    const ground = aboveRoad(pos, pool.material.scaleNode, instancedBufferAttribute(this.plane, 'vec4'));
+    pool.material.colorNode = vec4(
+      litPuff(this.look, pos, alpha, pool.material.scaleNode),
+      texture(makeSmokeTexture('mist'), uv()).a.mul(alpha).mul(ground),
+    );
     this.points = pool.object;
     this.points.renderOrder = 5;
   }
 
-  emit(p: THREE.Vector3, v: THREE.Vector3, intensity: number) {
+  /**
+   * Spread a wheel's trail over the distance travelled since the last frame. At low frame rates this can be
+   * several metres. Draw the youngest droplet as well as those already left behind by the car.
+   */
+  trail(path: number, wheel: Pick<WheelState, 'contactPoint' | 'contactNormal'>, v: THREE.Vector3, rate: number, intensity: number, spray: boolean, dt: number) {
+    if (rate <= 0 || dt <= 0) return;
+    // Emit on an evenly spaced clock for each tyre. Random rounding at 20 km/h could light just one
+    // side behind the bumper for several frames in a row. Carry the fractional distance over to the next frame.
+    const total = this.phase[path] + rate * dt;
+    const count = Math.floor(total + 1e-10);
+    const excess = this.phase[path] = Math.max(0, total - count);
+    for (let k = count - 1; k >= 0; k--) {
+      this.emit(wheel.contactPoint, v, intensity, spray, (excess + k) / rate, wheel.contactNormal);
+    }
+  }
+
+  emit(p: THREE.Vector3, v: THREE.Vector3, intensity: number, spray = false, age = 0, normal?: THREE.Vector3) {
     const i = this.cursor;
     this.cursor = (this.cursor + 1) % MAX_SMOKE;
-    this.pos[i * 3] = p.x + (Math.random() - 0.5) * 0.3;
-    this.pos[i * 3 + 1] = p.y + 0.15;
-    this.pos[i * 3 + 2] = p.z + (Math.random() - 0.5) * 0.3;
-    this.vel[i * 3] = v.x * 0.25 + (Math.random() - 0.5) * 1.5;
-    this.vel[i * 3 + 1] = 0.6 + Math.random() * 0.9;
-    this.vel[i * 3 + 2] = v.z * 0.25 + (Math.random() - 0.5) * 1.5;
-    this.maxLife[i] = 1.6 + Math.random() * 1.4;
+    const j = i * 3;
+    if (normal) this.plane.setXYZW(i, normal.x, normal.y, normal.z, -normal.dot(p));
+    else this.plane.setXYZW(i, 0, 1, 0, -p.y);
+    markChanged(this.plane, i * 4, 4);
+    this.origin[j] = p.x - v.x * age + (Math.random() - 0.5) * 0.24;
+    this.origin[j + 1] = p.y - v.y * age + 0.12;
+    this.origin[j + 2] = p.z - v.z * age + (Math.random() - 0.5) * 0.24;
+    const carry = spray ? 0.18 : 0.25;
+    this.vel[j] = v.x * carry + (Math.random() - 0.5) * 1.6;
+    this.vel[j + 1] = v.y * carry + (spray ? 0.65 : 0.48) + Math.random() * 0.84;
+    this.vel[j + 2] = v.z * carry + (Math.random() - 0.5) * 1.6;
+    this.spray[i] = spray ? 1 : 0;
+    this.maxLife[i] = spray ? 0.62 + Math.random() * 0.35 : 1.6 + Math.random() * 1.2;
     this.life[i] = this.maxLife[i];
-    this.size[i] = 0.6;
-    this.alpha[i] = 0.25 * intensity;
+    this.initial[i] = (spray ? 0.34 : 0.18) * intensity;
+    this.advance(i, age);
+  }
+
+  private advance(i: number, dt: number) {
+    // Integrate the drag from birth. Adding tiny steps to a rounded world position made a plume at the far
+    // end of the course freeze. A warm plume rises, water settles back on the road.
+    const j = i * 3;
+    const spray = this.spray[i];
+    this.life[i] = Math.max(0, this.life[i] - dt);
+    const age = this.maxLife[i] - this.life[i];
+    const drag = spray ? 2.6 : 1.6;
+    const travel = (1 - Math.exp(-age * drag)) / drag;
+    this.pos[j] = this.origin[j] + this.vel[j] * travel;
+    this.pos[j + 1] = this.origin[j + 1] + this.vel[j + 1] * travel + (age - travel) * (spray ? -0.55 : 0.15);
+    this.pos[j + 2] = this.origin[j + 2] + this.vel[j + 2] * travel;
+    // Dilute by age, never by the number of frames drawn. Clamp before the fractional power, as a single
+    // non-finite alpha on a near puff poisons the bloom buffer.
+    const t = age / this.maxLife[i];
+    this.size[i] = spray ? 0.64 + t * 2.7 : 0.57 + t * 4.8;
+    this.alpha[i] = this.initial[i] * (spray ? (1 - t) ** 1.5 / (1 + 4 * t * t) : (1 - t) ** 2 / (1 + 24 * t * t));
     this.pool.mark(i);
   }
 
   update(dt: number) {
-    for (let i = 0; i < MAX_SMOKE; i++) {
-      if (this.life[i] <= 0) {
-        // (only what changed goes up: a puff that has just gone out)
-        if (this.alpha[i] !== 0) {
-          this.alpha[i] = 0;
-          this.pool.mark(i);
-        }
-        continue;
-      }
-      this.life[i] -= dt;
-      // capped: in the frame a puff dies life < 0, and (1 - t) ** 1.3 of a negative base is NaN. A NaN alpha on
-      // a puff next to the camera (drawn screen-sized) turned the whole frame NaN, which bloom made black.
-      const t = Math.min(1, 1 - this.life[i] / this.maxLife[i]);
-      const drag = Math.exp(-dt * 1.6);
-      this.vel[i * 3] *= drag;
-      this.vel[i * 3 + 2] *= drag;
-      this.vel[i * 3 + 1] = this.vel[i * 3 + 1] * drag + dt * 0.2;
-      this.pos[i * 3] += this.vel[i * 3] * dt;
-      this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
-      this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
-      this.size[i] = 0.6 + t * 4.8;
-      this.alpha[i] = Math.min(this.alpha[i] + dt * 0.6, 0.55) * (1 - t) ** 1.3;
-      this.pool.mark(i);
-    }
+    for (let i = 0; i < MAX_SMOKE; i++) if (this.life[i] > 0) this.advance(i, dt);
   }
 
   clear() {
+    this.phase.fill(0);
     this.life.fill(0);
     this.alpha.fill(0);
     this.pool.commit();

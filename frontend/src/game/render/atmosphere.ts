@@ -1,0 +1,69 @@
+import * as THREE from 'three';
+import { Fn, cameraPosition, cameraWorldMatrix, dot, exp, fog, length, max, mix, positionView, uniform, vec4 } from 'three/tsl';
+import type { Preset } from './Environment';
+import type { Float, Vec3 } from './tslNoise';
+
+/**
+ * Optical depth along a ray of length d in metres. The first term gives a little separation even between
+ * nearby ridges. The second closes the far view, especially through rain. The valley layer is linear in height,
+ * integrated at the ray midpoint (exact inside the layer), bounded above and below for very long sight lines.
+ * Use the ray's length, not view z. A mountain should keep its contrast as the camera pans past it.
+ *
+ * One profile per view. Even the additive lights use its transmission, but never add its colour a second time.
+ * Only the coefficients change across courses, weather and cached worlds.
+ */
+const profile = uniform(new THREE.Vector4());
+const key = uniform(new THREE.Vector3(0, 1, 0));
+const away = uniform(new THREE.Color());
+const toward = uniform(new THREE.Color());
+const glow = uniform(new THREE.Color());
+const THIN = 0.6, THICK = 1.45;
+
+export function airProfile(p: Preset, level: number, out = new THREE.Vector4()) {
+  const linear = p.overcast ? 0.028 : p.night ? 0.24 : 0.56;
+  return out.set(linear * p.fogDensity, p.fogDensity ** 2 * (1 - linear * 0.45), level, p.overcast ? 0.00022 : 0.00125);
+}
+
+export function setAtmosphere(p: Preset, level: number) {
+  airProfile(p, level, profile.value);
+  key.value.copy(p.keyDir);
+  // Warm forward scatter at dawn. The overcast has no preferred bearing. At night the lamp shafts
+  // remain local to their emitters, with only the moon's much weaker forward lobe in the distance.
+  away.value.set(p.night ? p.fog : p.horizonAway ?? p.fog);
+  toward.value.set(p.night ? p.fog : p.horizon);
+  glow.value.set(p.keyColor).multiplyScalar((p.night ? 0.006 : 0.55) * (1 - p.overcast));
+}
+
+/** At a lamp or a headlight the scattered light scales with the same local density as the view through it. */
+export function airDensity(y: number, a = profile.value) {
+  return THREE.MathUtils.clamp(1 + (a.z - y) * a.w, THIN, THICK);
+}
+
+export function transmission(d: number, midY: number, a = profile.value) {
+  return Math.exp(-d * (a.x + a.y * d) * airDensity(midY, a));
+}
+
+export function throughAir(d: Float, midY: Float): Float {
+  const local = profile.z.sub(midY).mul(profile.w).add(1).clamp(THIN, THICK);
+  return exp(d.mul(profile.x.add(profile.y.mul(d))).mul(local).negate());
+}
+
+export function lightTransmission(p: Vec3): Float {
+  return throughAir(length(p.sub(cameraPosition)), cameraPosition.y.add(p.y).mul(0.5));
+}
+
+/** The one scene fog node. View position also works on displaced vertices and camera-facing cards. */
+export const aerialPerspective = Fn(() => {
+  const ray = cameraWorldMatrix.mul(vec4(positionView, 0)).xyz.toVar();
+  const d = max(length(ray), 0.001).toVar();
+  const t = throughAir(d, cameraPosition.y.add(ray.y.mul(0.5)));
+  const colour = airLight(ray.div(d));
+  return fog(colour, t.oneMinus());
+})();
+
+/** Light scattered into the line of sight. Also seen on the return path of a reflection. */
+export function airLight(dir: Vec3) {
+  const mu = dot(dir, key).clamp(0, 1).toVar();
+  const forward = mu.mul(mu);
+  return mix(away, toward, forward).add(glow.mul(forward.pow(10)));
+}

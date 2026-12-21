@@ -112,7 +112,7 @@ class Geo:
         return sum(len(t) for t in self.T)
 
 
-def tube(geo, pts, rad, sides, rep, ao, sway, phase):
+def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0):
     """
     A branch: rings of `sides` around the path. Bark: u runs along the branch and turns back every `rep` metres
     (mirrored repeat: the texture needs no wrap and the mesh no seam rings), v once around inside the bark band.
@@ -123,12 +123,16 @@ def tube(geo, pts, rad, sides, rep, ao, sway, phase):
     tang /= np.linalg.norm(tang, axis=1, keepdims=True) + 1e-12
     side = perp(tang[0])
     arc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
+    if collar:
+        # Turn the mirrored bark at rings. Folding a repeat midway through a span
+        # could map both rings to the same texel, stretching it over metres of trunk.
+        steps = max(1, round(rep * (n - 1) / arc[-1]))
     P, N, UV, C = [], [], [], []
     for i in range(n):
         # carry the frame along (no twist)
         side = unit(side - tang[i] * np.dot(side, tang[i]))
         bi = np.cross(tang[i], side)
-        x = arc[i] / rep
+        x = i / steps if collar else arc[i] / rep
         u = 1 - abs((x % 2) - 1)
         for k in range(sides + 1):
             a = 2 * math.pi * k / sides
@@ -142,6 +146,22 @@ def tube(geo, pts, rad, sides, rep, ao, sway, phase):
         for k in range(sides):
             a, b = i * (sides + 1) + k, (i + 1) * (sides + 1) + k
             T += [(a, a + 1, b + 1), (a, b + 1, b)]
+    if collar:
+        # Carry the same bark over the root flutes. Keep the seam vertex
+        # identical on both sides and let the normals follow the taper.
+        rings = np.reshape(P, (n, sides + 1, 3))
+        angles = np.arange(sides + 1) * (2 * math.pi / sides)
+        flutes = (0.5 + 0.5 * np.cos(4 * angles + 0.65 * np.sin(3 * angles))) ** 2
+        foot = np.clip(1 - np.maximum(pts[:, 1], 0) / 1.65, 0, 1) ** 2
+        scale = 1 + collar * foot[:, None] * (flutes - 0.2)
+        P = pts[:, None] + (rings - pts[:, None]) * scale[:, :, None]
+        along = np.gradient(P[:, :-1], axis=0)
+        across = np.roll(P[:, :-1], -1, 1) - np.roll(P[:, :-1], 1, 1)
+        N = np.cross(across, along)
+        N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-9)
+        N = np.concatenate([N, N[:, :1]], axis=1)
+        C = np.reshape(C, (n, sides + 1, 4))
+        C[:, :, 0] *= 1 - foot[:, None] * (0.5 - 0.25 * flutes)
     geo.add(P, N, UV, C, T, False)
 
 
@@ -429,7 +449,7 @@ class Tree:
         tk = self.spec['trunk']
         t = self.trunk
         if not tk.get('hidden'):
-            tube(g, t.pts, t.rad, tk.get('sides', 12), tk.get('rep', 2.0), np.ones(len(t.pts)), np.zeros(len(t.pts)), 0.0)
+            tube(g, t.pts, t.rad, tk.get('sides', 12), tk.get('rep', 2.0), np.ones(len(t.pts)), np.zeros(len(t.pts)), 0.0, tk.get('collar', 0))
         for b in t.walk():
             if b.level == 0:
                 continue
@@ -486,7 +506,7 @@ class Tree:
         tk = sp['trunk']
         idx = sorted(set(list(range(0, len(t.pts), 2)) + [len(t.pts) - 1]))
         if not tk.get('hidden'):
-            tube(g, t.pts[idx], t.rad[idx], 7, tk.get('rep', 2.0), np.ones(len(idx)), np.zeros(len(idx)), 0.0)
+            tube(g, t.pts[idx], t.rad[idx], 7, tk.get('rep', 2.0), np.ones(len(idx)), np.zeros(len(idx)), 0.0, tk.get('collar', 0))
         for b in t.walk():
             if b.level == 0 or b.rad[0] < sp.get('lod1_branch_r', 0.035):
                 continue
@@ -494,7 +514,7 @@ class Tree:
             idx = sorted(set(list(range(0, len(b.pts), k)) + [len(b.pts) - 1]))
             tube(g, b.pts[idx], b.rad[idx], 4, 1.0, np.ones(len(idx)), b.sway()[idx], b.phase)
         for br, sites in self.clumps(sp['clump1']):
-            self.clump_cards(g, br, sites)
+            self.clump_cards(g, br, sites, sp.get('lod1_grow', 1.0))
         # a share of the twig cards stays: the outline keeps its ragged edge
         every = sp.get('lod1_twigs', 5)
         for i, s in enumerate(self.sites):
@@ -507,7 +527,7 @@ class Tree:
         sp, t = self.spec, self.trunk
         idx = np.linspace(0, len(t.pts) - 1, 5).round().astype(int)
         if not sp['trunk'].get('hidden'):
-            tube(g, t.pts[idx], t.rad[idx] * 1.1, 5, sp['trunk'].get('rep', 2.0), np.ones(5), np.zeros(5), 0.0)
+            tube(g, t.pts[idx], t.rad[idx] * 1.1, 5, sp['trunk'].get('rep', 2.0), np.ones(5), np.zeros(5), 0.0, sp['trunk'].get('collar', 0))
         cl = self.clumps(sp['clump2'])
         every = sp.get('lod2_every', 1)
         # by height, so that what is left out is spread over the crown
@@ -982,7 +1002,13 @@ def run(species):
 
     # 1. twigs → the sprite region
     col, nrm = compose(bake_twigs(species, tmp), species.get('alpha_gain', 1.5))
-    bark_c, bark_n = bark_band(species['bark_height'], species['bark_colour'], species['seed'], species.get('bark_relief', 2.0))
+    if 'bark_height' in species:
+        bark_c, bark_n = bark_band(species['bark_height'], species['bark_colour'], species['seed'], species.get('bark_relief', 2.0))
+    else:
+        # An opaque band touches the bottom edge of both bough cards. Leave
+        # it clear on a stemless plant so filtering cannot grow a line there.
+        bark_c = np.zeros((BARK_H, TEX, 4))
+        bark_n = np.broadcast_to([0.5, 0.5, 1.0, 0.0], bark_c.shape)
     full = lambda spr, bark: np.concatenate([spr, bark], axis=0)
     s1, s1n = save_png(stem + '_s1.png', full(col, bark_c)), save_png(stem + '_s1n.png', full(nrm, bark_n))
 

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { Fn, If, cameraPosition, cameraWorldMatrix, dot, float, getDistanceAttenuation, max, min, mix, positionGeometry, renderGroup, smoothstep, uniform, uniformArray, varying, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, cameraPosition, cameraWorldMatrix, dot, float, getDistanceAttenuation, int, max, min, mix, positionGeometry, renderGroup, smoothstep, uniform, uniformArray, varying, vec3, vec4 } from 'three/tsl';
 import { mainBeamNode } from '../render/beamPattern';
 import { HEADLIGHT } from '../render/LightRig';
 import { BEAM_SHAPE, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type LampField } from '../render/lampField';
-import { cellLamps, fieldUniforms, type FieldUniforms } from '../render/lampFieldNode';
+import { eachLamp, fieldUniforms, type FieldUniforms } from '../render/lampFieldNode';
 import { FORWARD, VOLUME_SPOTS, volume } from '../render/volumetricLights';
 import type { Preset } from '../render/Environment';
 
@@ -16,7 +16,7 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  * discs of spray on a black road: the reviews of 12-16). Now:
  *  - the time of day's light (the sky's and the moon's at the night's level; by day the colour the puffs had, which
  *    was set on pictures of the dawn sun): `ambient`, worked out per time of day on the CPU (`puffLook`, `rainLook`);
- *  - the street lamps near them: the lamp field's grid (`cellLamps`, the same four lamps a surface there gets, with
+ *  - the street lamps near them: the lamp field's grid (`eachLamp`, the same four lamps a surface there gets, with
  *    its cut-off and the reflector's pool, the surface's own cosine left out);
  *  - the headlights whose cones they cross: the cones of the glow in the haze (`volume.spots`: a cone per headlamp,
  *    the followed car first), with the surfaces' cone, the same distribution (`mainBeamNode`), the pair's near field
@@ -35,7 +35,7 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  * per pixel: a puff is soft against what lights it, and the four corners give it the gradient of a light near it (the
  * tail lamps: at the centre alone, a puff 5 m across was one flat colour). Per vertex: up to four lamps, the cones and tail lamps that are lit (an empty
  * slot is skipped by a branch every vertex takes alike), nothing for a dead sprite, an unseen streak or by day (the
- * time of day's colour alone); 28 000 rain vertices a frame at most, none of it per pixel. No light is added to the
+ * time of day's colour alone); 30 560 rain vertices a frame at most, none of it per pixel. No light is added to the
  * scene, no texture besides the light atlas the lamp field already reads, no draw call.
  *
  * The numbers (`PARTICLE_LIGHT`) are live for a probe (`game.particleLight`; the per-time-of-day ones need the time
@@ -104,6 +104,7 @@ const REAR = 4;
 const TAIL_NEAR2 = 1;
 // tail lamps, in the world: the pair's middle + level, the way they shine
 const rearAt = vec4s(REAR), rearBack = vec4s(REAR);
+const rearCount = uniform(0, 'int'), spotCount = uniform(0, 'int');
 /** something with tail lamps (`CarVisual.tailLamps`) */
 export interface TailLamps {
   tailLamps(position: THREE.Vector3, back: THREE.Vector3): number;
@@ -125,8 +126,9 @@ export function updateParticleLight(cars: readonly TailLamps[] = []) {
     rearAt[r].set(_p.x, _p.y, _p.z, level);
     rearBack[r++].set(_b.x, _b.y, _b.z, 0);
   }
-  for (; r < REAR; r++) rearAt[r].set(0, -1e5, 0, 0);
-  for (let k = 0; k < SPOTS; k++) {
+  rearCount.value = r;
+  spotCount.value = Math.min(volume.spots.length, SPOTS);
+  for (let k = 0; k < spotCount.value; k++) {
     const s = volume.spots[k];
     if (!s || !(s.intensity > 0)) {
       spotAt[k].set(0, -1e5, 0, 0);
@@ -161,9 +163,10 @@ export function lightParticlesBy(lamps: LampField) {
   lampSpill = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => lamps.spill);
 }
 
-const uSpotAt: N = uniformArray(spotAt), uSpotAxis: N = uniformArray(spotAxis), uSpotColour: N = uniformArray(spotColour);
-const uSpotLeft: N = uniformArray(spotLeft), uSpotUp: N = uniformArray(spotUp);
-const uRearAt: N = uniformArray(rearAt), uRearBack: N = uniformArray(rearBack);
+// All columns are vec4 and updated together. One binding leaves room for the rain
+// geometry, camera, atmosphere and light field within WebGPU's vertex-stage budget.
+const emitters: N = uniformArray([...spotAt, ...spotAxis, ...spotColour, ...spotLeft, ...spotUp, ...rearAt, ...rearBack]);
+const tailRow = 5 * SPOTS;
 const uTailRed: N = uniform(TAIL_RED);
 // (the surfaces' cone, not the haze's narrower one: a puff in the flood beside the hot spot is lit as the road there)
 const cone = new THREE.Vector3();
@@ -189,7 +192,7 @@ const lightAt = (rain: boolean) => Fn(([P, forward]: N[]) => {
   const ray: N = P.sub(cameraPosition).normalize().toVar();
   const lit: N = vec3(0).toVar();
   if (field && fieldU) {
-    for (const { fixture, tint } of cellLamps(field, P, fieldU)) {
+    eachLamp(field, P, fieldU, (fixture, tint) => {
       const up: N = fixture.sub(P).toVar();
       // the lamp all round (from a little under the fixture, as on surfaces), cut off above its horizontal
       const to: N = up.sub(vec3(0, LAMP_LIGHT_DROP, 0)).toVar();
@@ -198,18 +201,18 @@ const lightAt = (rain: boolean) => Fn(([P, forward]: N[]) => {
       const cut: N = mix(lampSpill, 1, smoothstep(0, LAMP_CUT.sine, to.y.div(far)));
       // and its reflector's pool (`lampPool` without a surface's cosine: a cloud is lit from every side)
       const d2: N = up.dot(up).max(0.01).toVar();
-      const down: N = max(up.y, 0).mul(max(up.y, 0)).div(d2).mul(BEAM_SHAPE).div(d2.add(4)).mul(smoothstep(20, 14, up.y));
+      const down: N = max(up.y, 0).mul(max(up.y, 0)).div(d2).mul(BEAM_SHAPE).div(d2.add(4)).mul(smoothstep(14, 20, up.y).oneMinus());
       const light: N = lampColour.mul(tint).mul(fade.mul(cut)).add(min(tint.mul(down), vec3(1)).mul(lampBeam));
       lit.addAssign(light.mul(ph(to.negate().div(far), ray, forward)));
-    }
+    });
   }
-  // (a slot without a lit cone or tail lamp is skipped: the branch is the same for every vertex)
-  for (let k = 0; k < SPOTS; k++) {
-    const S: N = uSpotAt.element(k).toVar();
+  // One beam pattern per shader. The same loop bounds apply to every vertex.
+  Loop({ start: int(0), end: spotCount, type: 'int', condition: '<' }, ({ i: k }) => {
+    const S: N = emitters.element(k).toVar();
     If(S.w.greaterThan(0), () => {
-      const axis: N = uSpotAxis.element(k);
-      const colour: N = uSpotColour.element(k);
-      const left: N = uSpotLeft.element(k), up: N = uSpotUp.element(k);
+      const axis: N = emitters.element(k.add(SPOTS));
+      const colour: N = emitters.element(k.add(2 * SPOTS));
+      const left: N = emitters.element(k.add(3 * SPOTS)), up: N = emitters.element(k.add(4 * SPOTS));
       const to: N = P.sub(S.xyz).toVar();
       const d2: N = to.dot(to).max(1e-4).toVar();
       const dir: N = to.mul(d2.inverseSqrt()).toVar();
@@ -222,18 +225,16 @@ const lightAt = (rain: boolean) => Fn(([P, forward]: N[]) => {
       const light: N = colour.rgb.mul(S.w.mul(inCone).mul(beam).mul(window).div(d2.add(axis.w)));
       lit.addAssign(light.mul(ph(dir, ray, forward)));
     });
-  }
+  });
   // the tail lamps: to the back and the sides, from the pair across a puff (`TAIL_NEAR2`)
-  for (let k = 0; k < REAR; k++) {
-    const R: N = uRearAt.element(k).toVar();
-    If(R.w.greaterThan(0), () => {
-      const to: N = P.sub(R.xyz).toVar();
-      const d2: N = to.dot(to).add(TAIL_NEAR2).toVar();
-      const dir: N = to.mul(d2.inverseSqrt()).toVar();
-      const behind: N = smoothstep(-0.2, 0.5, dot(dir, uRearBack.element(k).xyz));
-      lit.addAssign(uTailRed.mul(R.w.mul(behind).div(d2)).mul(ph(dir, ray, forward)));
-    });
-  }
+  Loop({ start: int(0), end: rearCount, type: 'int', condition: '<' }, ({ i: k }) => {
+    const R: N = emitters.element(k.add(tailRow)).toVar();
+    const to: N = P.sub(R.xyz).toVar();
+    const d2: N = to.dot(to).add(TAIL_NEAR2).toVar();
+    const dir: N = to.mul(d2.inverseSqrt()).toVar();
+    const behind: N = smoothstep(-0.2, 0.5, dot(dir, emitters.element(k.add(tailRow + REAR)).xyz));
+    lit.addAssign(uTailRed.mul(R.w.mul(behind).div(d2)).mul(ph(dir, ray, forward)));
+  });
   return lit;
 }) as N;
 
@@ -255,6 +256,16 @@ const corner = (P: N, size: N): N => {
   const right: N = cameraWorldMatrix.mul(vec4(1, 0, 0, 0)).xyz, up: N = cameraWorldMatrix.mul(vec4(0, 1, 0, 0)).xyz;
   return P.add(right.mul(q.x)).add(up.mul(q.y));
 };
+
+/**
+ * A quad cutting into the track otherwise ends in a ruler-straight line. Fade the bottom few centimetres
+ * along the contact plane of the tyre at emission. Interpolate signed height, not opacity. Reusing the sprite
+ * corner keeps this independent of the viewport and avoids copying the full opaque depth buffer for a few puffs.
+ */
+export function aboveRoad(P: N, size: N, plane: N): N {
+  const h = varying(dot(corner(P, size.mul(2)), plane.xyz).add(plane.w).div(max(0.08, size.mul(0.21))));
+  return smoothstep(0, 1, h);
+}
 
 /**
  * A puff's colour at `P` (world, the sprite's centre): the time of day's light and what the lamps and headlights

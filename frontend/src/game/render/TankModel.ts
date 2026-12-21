@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { useVehicleTemplate, VehicleTemplates } from './vehicleCache';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CarSpec } from '../vehicle/carSpecs';
 import { adoptMaterials, createCarMaterials, modelAnchors, type CarMaterials, type CarRig } from './CarModel';
@@ -32,7 +33,7 @@ import { baked } from './mergeParts';
  * same way, `mergeSpins`: their `spin_*` nodes are the bones and stay under their steering pivots); a track material's every
  * texture slot (colour, normal, roughness / metalness, occlusion) scrolls together.
  */
-const templates = new Map<string, THREE.Object3D>();
+const templates = new VehicleTemplates();
 const loading = new Map<string, Promise<void>>();
 
 /** Load a tank's model once (later calls wait for the same load); a missing file leaves the procedural stand-in. */
@@ -51,7 +52,7 @@ export function loadTankModel(id: string): Promise<void> {
       } catch {
         // no model yet: the procedural stand-in
       }
-    })();
+    })().finally(() => loading.delete(id));
     loading.set(id, p);
   }
   return p;
@@ -68,6 +69,8 @@ export interface TankRig {
   muzzle(pos: THREE.Vector3, dir?: THREE.Vector3): void;
   /** the gun runs back on firing and returns */
   fire(): void;
+  /** The scrolling texture copies belong to this instance. Their source images belong to the model. */
+  disposeTracks(): void;
   update(anchor: THREE.Object3D, dt: number): void;
 }
 
@@ -85,6 +88,7 @@ export function buildTank(spec: CarSpec, opts: { bodyColor?: string; procedural?
   let model: THREE.Object3D;
   if (tpl) {
     model = tpl.clone(true);
+    useVehicleTemplate(tpl, root);
     model.userData = { ...model.userData, tankTemplate: tpl };
     mats = adoptMaterials(model, spec, opts.bodyColor);
   } else {
@@ -210,6 +214,9 @@ export function buildTank(spec: CarSpec, opts: { bodyColor?: string; procedural?
     fire() {
       recoil = 1;
     },
+    disposeTracks() {
+      for (const track of trackMats) for (const texture of track.scrolled) texture.dispose();
+    },
     update(anchor, dt) {
       if (dt <= 0) return;
       fwd.set(0, 0, 1).applyQuaternion(anchor.quaternion);
@@ -258,7 +265,7 @@ interface RollMerge {
   bones: { name: string; matrix: THREE.Matrix4; radius: number }[];
   parts: { geometry: THREE.BufferGeometry; material: THREE.Material; cast: boolean }[];
 }
-const rollCache = new Map<THREE.Object3D, RollMerge>();
+const rollCache = new WeakMap<THREE.Object3D, RollMerge>();
 
 /**
  * The `roll_*` nodes of a model (a copy of a template) become bones of one skinned mesh per material: each node's
@@ -333,7 +340,7 @@ function mergeRolls(model: THREE.Object3D) {
   }
 }
 
-const spinCache = new Map<THREE.Object3D, RollMerge>();
+const spinCache = new WeakMap<THREE.Object3D, RollMerge>();
 
 /**
  * The 16式's wheels: the meshes under the `spin_<axle><l|r>` nodes become ONE skinned mesh per material under `body`,

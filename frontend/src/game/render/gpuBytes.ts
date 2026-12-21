@@ -36,10 +36,10 @@ export function gpuBytes(...roots: THREE.Object3D[]): number {
     });
   }
   for (const t of textures) {
-    const img = t.image as { width?: number; height?: number } | undefined;
+    const img = t.image as { width?: number; height?: number; depth?: number } | undefined;
     const mips = t.mipmaps as { data?: { byteLength: number } }[] | undefined;
     if (mips?.length && mips[0].data) bytes += mips.reduce((s, m) => s + (m.data?.byteLength ?? 0), 0);
-    else if (img?.width && img.height) bytes += img.width * img.height * 4 * (t.generateMipmaps ? 4 / 3 : 1);
+    else if (img?.width && img.height) bytes += img.width * img.height * (img.depth ?? 1) * 4 * (t.generateMipmaps ? 4 / 3 : 1);
   }
   return bytes;
 }

@@ -1,7 +1,7 @@
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
-import { abs, atan, attribute, cameraPosition, clamp, float, floor, fract, max, min, mix, normalWorldGeometry, normalize, positionWorld, select, sin, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, atan, attribute, cameraPosition, clamp, float, floor, fract, fwidth, max, min, mix, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
 import { EDWARDS_FIELD, edwardsFrame } from '../track/courseDesign';
-import { fbm, hash2, vnoise, type Float, type Vec2, type Vec3, type Vec4 } from './tslNoise';
+import { fbm, groundNoise, hash2, vnoise, type Float, type Vec2, type Vec3, type Vec4 } from './tslNoise';
 import { wetness } from './weather';
 import { waterFilm } from './wetRoad';
 import { GROUND_BACK } from './beamPattern';
@@ -27,23 +27,59 @@ export interface LakeMarks {
 const F = (n: unknown) => n as Float;
 const V3 = (n: unknown) => n as Vec3;
 
-/**
- * Dried clay breaks into polygons: the cells of points scattered one to a square. x = how near a place is to the
- * border between its cell and the next (0 on the crack), y = a number of its own for the cell.
- */
-function clayCells(p: Vec2): { edge: Float; cell: Float } {
+/** A few centimetres of grit, fixed to the ground. Interpolate between grains so they have no square edges.
+ * Integer seeds retain their low bits even kilometres down the lake. */
+export function airfieldGrain(at: Vec2, pixel: Float) {
+  return Fn(() => {
+    const grit = float(0).toVar();
+    If(pixel.lessThan(0.048), () => {
+      grit.assign(groundNoise(at.mul(54)).sub(0.5).mul(smoothstep(0.048, 0.008, pixel)));
+    });
+    return grit;
+  })();
+}
+
+/** Integrate across both edges of a thin crack so even a hairline fades continuously. */
+export function crackCoverage(d: Float, width: Float, blur: Float) {
+  return smoothstep(blur.negate(), blur, d.add(width)).sub(smoothstep(blur.negate(), blur, d.sub(width)));
+}
+
+/** Distance to a clay fissure in cells. Only the two closest points need their actual distances. */
+function clayEdge(p: Vec2) {
   const ip = floor(p).toVar(), fp = fract(p).toVar();
-  let f1: Float = float(8), f2: Float = float(8), id: Float = float(0);
+  let f1: Float = float(8), f2: Float = float(8);
   for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
     // (cell numbers are wrapped: the hash loses its digits a few kilometres from the origin)
     const c = ip.add(vec2(dx, dz)).mod(512).toVar() as unknown as Vec2;
     const o = vec2(hash2(c), hash2(c.add(vec2(37.2, 11.9)) as Vec2));
-    const d = F(vec2(dx, dz).add(o).sub(fp).length().toVar());
-    id = F(select(d.lessThan(f1), hash2(c.add(vec2(5.3, 91.7)) as Vec2), id).toVar());
+    const v = vec2(dx, dz).add(o.mul(0.86).add(0.07)).sub(fp);
+    const d = v.dot(v).toVar();
     f2 = F(min(f2, max(f1, d)).toVar());
     f1 = F(min(f1, d).toVar());
   }
-  return { edge: F(f2.sub(f1)), cell: id };
+  return f2.sqrt().sub(f1.sqrt());
+}
+
+/** Dry silt curls up at the lips of fine cracks. Dust obscures whole patches of them. Filter their coverage:
+ * increasing the width with distance without losing contrast made the lake look like a paved courtyard. */
+function clayRelief(at: Vec2, lake: Float, dust: Float, pixel: Float) {
+  return Fn(() => {
+    const relief = float(0).toVar();
+    If(pixel.lessThan(0.16).and(lake.greaterThan(0)), () => {
+      const broken = groundNoise(at.mul(9.3)).sub(0.5);
+      const curl = groundNoise(at.mul(2.7)).sub(0.5);
+      const warped = at.mul(2.85).add(vec2(curl, broken).mul(0.28)).add(vec2(broken, curl).mul(0.13));
+      const edge = clayEdge(warped);
+      // The difference of distances changes about twice as fast as the distance to the crack.
+      const blur = max(0.024, pixel.mul(3.9));
+      const width = curl.mul(0.028).add(0.025);
+      const crack = crackCoverage(edge, width, blur);
+      const rim = smoothstep(0.16, 0.03, edge).mul(0.055);
+      const open = smoothstep(0.16, 0.025, pixel).mul(smoothstep(0.96, 0.32, dust.add(broken.mul(0.38))));
+      relief.assign(rim.sub(crack.mul(0.59)).mul(open).add(broken.mul(0.15).mul(smoothstep(0.1, 0.025, pixel))));
+    });
+    return relief;
+  })();
 }
 
 /**
@@ -66,56 +102,61 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far): Mes
   const n1 = fbm(at.div(170) as Vec2, 3, 2.3);
   const n2 = vnoise(at.div(13) as Vec2);
   // the shore is ragged: tongues of clay and sand a few metres deep
-  const lake = F(smoothstep(-14, 14, a.sub(shore).add(n2.sub(0.5).mul(34))));
+  // The salt crust ends where the foothills rise above the basin floor.
+  const lake = F(smoothstep(-14, 14, a.sub(shore).add(n2.sub(0.5).mul(34))).mul(smoothstep(fld.lake + 15, fld.lake + 0.25, P.y)));
   // lines seen from far away are thinner than a pixel: they fade instead of flickering
   const aa = F(max(0.06, dist.mul(0.0011)));
   const line = (d: Float, half: number) => F(smoothstep(aa.add(half), float(half).sub(aa), d));
   const between = (x: Float, lo: number, hi: number) => F(smoothstep(float(lo).sub(aa), float(lo).add(aa), x).mul(smoothstep(float(hi).add(aa), float(hi).sub(aa), x)));
 
   // ---- the desert floor (richer Mojave alluvial washes & desert mesa sedimentary strata)
-  const wash = F(smoothstep(0.46, 0.56, abs(fbm(at.div(420) as Vec2, 3, 2.1).sub(0.5))));
+  const wash = F(smoothstep(0.025, 0.14, abs(fbm(at.div(420) as Vec2, 3, 2.1).sub(0.44))));
   let desert = V3(mix(vec3(0.27, 0.20, 0.125), vec3(0.36, 0.285, 0.185), n1.mul(1.15)).mul(n2.mul(0.24).add(0.88)));
-  desert = V3(mix(desert, vec3(0.22, 0.165, 0.108), float(1).sub(wash).mul(0.32)));
-  let graded: Float = float(0);
+  desert = V3(mix(desert, vec3(0.21, 0.158, 0.105), float(1).sub(wash).mul(0.5)));
+  const pixel = max(fwidth(at.x), fwidth(at.y));
+  // Ribbons of wind-blown dust, drifting across the graded ground and the exposed clay alike.
+  const drift = vnoise(at.mul(vec2(0.41, 0.76)).add(vec2(n1, n2).mul(4.5)));
+  const silt = groundNoise(at.mul(1.9));
+  const resolved = smoothstep(0.14, 1.1, pixel).oneMinus();
+  const dust = mix(n2, mix(drift, silt, 0.32), resolved.mul(0.8));
+  const grain = airfieldGrain(at, pixel);
+  const surf = attribute('surf', 'vec4') as unknown as Vec4;
   if (!far) {
-    const surf = attribute('surf', 'vec4') as unknown as Vec4;
     // bare, levelled ground around the pavements and where the course runs beside them
-    graded = F(float(1).sub(smoothstep(0.1, 0.8, surf.x)));
+    const graded = F(float(1).sub(smoothstep(0.1, 0.8, surf.x)));
     const near = F(smoothstep(160, 40, dist));
-    desert = V3(desert.mul(mix(float(1), vnoise(at.mul(1.9) as Vec2).mul(0.3).add(0.85), near)));
-    // creosote bushes, one to a cell here and there: dark rounds, an even tint from far away
-    const g = at.div(4.6) as Vec2;
-    const cell = floor(g) as unknown as Vec2;
-    const centre = cell.add(0.5).add(vec2(hash2(cell.add(3.1) as Vec2), hash2(cell.add(7.7) as Vec2)).sub(0.5).mul(0.55));
-    const d = F(g.sub(centre).length().mul(4.6));
-    const has = step(0.56, hash2(cell));
-    const size = hash2(cell.add(1.3) as Vec2).mul(0.55).add(0.55);
+    desert = V3(desert.mul(mix(float(1), silt.mul(0.23).add(0.885), near)));
+    // Clumps of scrub follow the washes, fading to an even tint at a distance.
     const seen = F(smoothstep(320, 110, dist));
-    const open = F(float(1).sub(graded));
-    const bush = F(has.mul(smoothstep(size, size.mul(0.55), d)).mul(open).mul(seen));
-    desert = V3(mix(desert, vec3(0.085, 0.105, 0.058), bush.mul(0.84)));
+    const open = F(float(1).sub(graded).mul(smoothstep(305, 335, abs(b))));
+    const scrub = smoothstep(0.57, 0.8, silt.mul(0.61).add(drift.mul(0.29)).add(float(1).sub(wash).mul(0.1)));
+    desert = V3(mix(desert, vec3(0.085, 0.105, 0.058), scrub.mul(open).mul(seen).mul(0.59)));
     desert = V3(desert.mul(mix(float(1), float(0.88), open.mul(float(1).sub(seen)))));
-    desert = V3(mix(desert, vec3(0.31, 0.255, 0.178).mul(n2.mul(0.16).add(0.92)), graded.mul(0.75)));
+    desert = V3(mix(desert, vec3(0.31, 0.255, 0.178).mul(n2.mul(0.24).add(0.88)), graded.mul(0.66)));
+    desert = V3(desert.mul(dust.sub(n2).mul(0.28).add(grain.mul(0.24)).add(1)));
   } else desert = V3(desert.mul(0.88));
-  // the ranges on the horizon: bare layered sedimentary sandstone strata where the land rises
-  const rock = F(smoothstep(0.03, 0.22, float(1).sub(N.y)));
-  const strata = F(sin(P.y.mul(0.28).add(n1.mul(3.5))).mul(0.5).add(0.5));
-  const rockCol = V3(mix(vec3(0.18, 0.145, 0.115), vec3(0.28, 0.215, 0.155), strata).mul(n1.mul(0.55).add(0.7)));
-  desert = V3(mix(desert, rockCol, rock));
+  // Buff alluvium on gentle fans, darker beds on steeper faces. At this
+  // distance a pixel often spans 10–20 m of height. Filter the bedding out
+  // before its light and dark bands become a one-pixel pattern.
+  const rock = F(smoothstep(0.008, 0.12, float(1).sub(N.y)));
+  const bands = sin(P.y.mul(0.062).add(n1.mul(5)).add(wash.mul(1.65)));
+  const strata = bands.mul(smoothstep(15, 43, fwidth(P.y)).oneMinus()).mul(0.5).add(0.5);
+  const rockCol = V3(mix(vec3(0.143, 0.107, 0.082), vec3(0.276, 0.216, 0.164), strata).mul(n1.mul(0.55).add(0.72)));
+  // The grid's curvature (surf.y) separates exposed spurs from sheltered
+  // gullies. Keep the basin floor, the grading and the lake out of it.
+  const exposure = clamp(surf.y.sub(0.5).mul(3.5), -0.25, 0.25).mul(smoothstep(fld.top + 8, fld.top + 64, P.y));
+  desert = V3(mix(desert, rockCol, rock).mul(exposure.add(1)));
 
   // ---- the playa
   let playa = V3(mix(vec3(0.47, 0.42, 0.335), vec3(0.56, 0.51, 0.42), n1.mul(1.15)).mul(n2.mul(0.08).add(0.96)));
   let oil: Float = float(0);
   if (!far) {
-    // the clay's cracks: polygons a hand or two across in plates of a few metres; each plate a shade of its own.
-    // A crack is finer than a pixel a few car lengths away: it thins out with the distance instead of flickering
-    const fine = clayCells(at.mul(3.4) as Vec2), plates = clayCells(at.mul(0.23).add(3.7) as Vec2);
-    const fineSeen = F(smoothstep(34, 5, dist)), plateSeen = F(smoothstep(170, 30, dist));
-    const w = F(dist.mul(0.004).add(0.012));
-    const crack = F(smoothstep(w.mul(3.4).add(0.03), w.mul(3.4), fine.edge).mul(fineSeen).mul(0.2)
-      .add(smoothstep(w.mul(0.23).add(0.008), w.mul(0.23), plates.edge).mul(plateSeen).mul(0.1)));
-    playa = V3(playa.mul(plates.cell.sub(0.5).mul(0.05).mul(plateSeen).add(1)).mul(fine.cell.sub(0.5).mul(0.035).mul(fineSeen).add(1)));
-    playa = V3(playa.mul(float(1).sub(clamp(crack, 0, 0.5))));
+    const relief = clayRelief(at, lake, dust, pixel);
+    // Pale dust over compacted silt. The broad deposits outlast the tiny
+    // fissures in a grazing view, then fade as the footprint grows.
+    const deposits = n2.sub(0.78).mul(0.08).mul(smoothstep(2, 8, pixel).oneMinus())
+      .add(drift.sub(0.5).mul(0.125).mul(resolved)).mul(wet.oneMinus());
+    playa = V3(playa.mul(dust.sub(n2).mul(0.18).add(grain.mul(0.22)).add(relief).add(deposits).add(1)));
     for (const r of marks.runways) {
       const u = F(P.x.sub(r.x).mul(r.dx).add(P.z.sub(r.z).mul(r.dz)));
       const v = F(P.x.sub(r.x).mul(r.dz).sub(P.z.sub(r.z).mul(r.dx)));
@@ -151,7 +192,7 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far): Mes
     const SQ = 5;
     const check = F(abs(floor(fu.div(SQ)).add(floor(fv.div(SQ))).mod(2)));
     oil = F(max(oil, check.mul(between(fu, 0, 2 * SQ)).mul(between(F(abs(fv)), -1, fin.half))));
-    oil = F(oil.mul(vnoise(at.mul(0.7) as Vec2).mul(0.3).add(0.72)));
+    oil = F(oil.mul(dust.mul(-0.24).add(0.99)));
     playa = V3(mix(playa, vec3(0.028, 0.025, 0.021), oil));
   }
 
@@ -161,7 +202,10 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far): Mes
   col = V3(col.mul(mix(float(1), mix(float(0.6), float(0.5), lake), wet)));
   col = V3(mix(col, col.mul(film ? 0.85 : 0.72), sheet));
   mat.colorNode = vec4(col, 1);
-  const dry = F(mix(mix(float(0.96), float(0.9), lake), float(0.6), oil));
+  const clayRough = far ? float(0.9) : dust.mul(0.15).add(0.825);
+  // Oil soaked into dry silt follows the crust's roughness. A smooth oil
+  // layer would turn the dark dashes white when looking into the rising sun.
+  const dry = F(mix(mix(float(0.96), clayRough, lake), float(0.6), oil.mul(wet)));
   if (film) {
     mat.roughnessNode = clamp(dry, 0.05, 1);
     waterFilm(mat as MeshPhysicalNodeMaterial, { puddle: sheet, where: lake });
@@ -169,7 +213,5 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far): Mes
   // (the pools under the apron's lamps reach onto the ground beside it)
   mat.userData.lampBeam = 0.6;
   mat.userData.beamBack = GROUND_BACK.desert;
-  void graded;
-  void min;
   return mat;
 }

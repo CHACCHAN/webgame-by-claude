@@ -5,11 +5,12 @@ import { CAR_SPECS, type CarId } from '../../game/vehicle/carSpecs';
 import { KIND_TRAITS, kindOf, traitsOf } from '../../game/vehicle/kinds';
 import { specForLivery } from '../../game/vehicle/trains';
 import { jetForLivery } from '../../game/vehicle/jets';
+import { useGarageFraming } from './useGarageFraming';
 import { useGarage } from '../../store/garage';
 import { CountText, FocusFrame, Hint, PadKey, type HintKey } from '../kit';
 import { COLORS, LiveryLabel, liveryName, originOf, useGarageOrbit } from '../screens/Cars';
 import { sfx } from '../sfx';
-import { BAR_KNEE, SORTS, garageFramingFor, moveInGrid, pickerTabs, sortFigure, sortVehicles, tabVehicles, vehicleBars, type TabId } from './picker';
+import { BAR_KNEE, SORTS, moveInGrid, pickerTabs, sortFigure, sortVehicles, tabVehicles, vehicleBars, type TabId } from './picker';
 
 
 export interface VehiclePickerProps {
@@ -108,33 +109,7 @@ export function VehiclePicker({ title, titleEn, vehicles, initial, initialColor 
   useEffect(() => browse.current?.(id, picked), [id, picked]);
   // the 3D vehicle stands in the part of the screen the picker leaves free: right of the list, above the card
   // (whose height changes with the vehicle and the screen)
-  const root = useRef<HTMLDivElement>(null);
-  const view3d = traitsOf(spec).garage;
-  useEffect(() => {
-    const game = gameHolder.game;
-    const el = root.current;
-    const list = el?.querySelector<HTMLElement>('.vp-browse');
-    const card = el?.querySelector<HTMLElement>('.vp-detail');
-    if (!game || !el || !list || !card) return;
-    const before = game.garageFraming;
-    const frame = () => {
-      const view = { w: el.clientWidth, h: el.clientHeight };
-      // (the places in the layout: both slide in, and a place read while that runs would be off; the top is the
-      // list's, under the shell's bar)
-      const f = garageFramingFor(view, { left: list.offsetLeft + list.offsetWidth, right: view.w, top: list.offsetTop, bottom: card.offsetTop }, view3d);
-      // the game checks the vehicle against the free part in the phone's layout only (picker.css' max-height 500px),
-      // where that is a strip of 70–110 px above the card; the desktop's framing stays the rule of thumb's
-      game.garageFraming = window.matchMedia?.('(max-height: 500px)').matches ? f : { right: f.right, up: f.up, zoom: f.zoom };
-    };
-    frame();
-    const watch = new ResizeObserver(frame);
-    watch.observe(el);
-    watch.observe(card);
-    return () => {
-      watch.disconnect();
-      game.garageFraming = before;
-    };
-  }, [view3d]);
+  const root = useGarageFraming(traitsOf(spec).garage, 'picker');
 
   // while the vehicle asked for is being got ready, the highlighted tile says so (a class on the root, set from the
   // game's state each frame: no React state per frame)

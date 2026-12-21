@@ -1,10 +1,12 @@
-import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  attribute, bumpMap, cameraPosition, cameraViewMatrix, clamp, float, max, mix, normalWorldGeometry, normalize, positionWorld, sign,
+  attribute, bumpMap, cameraPosition, cameraViewMatrix, clamp, dot, float, fract, fwidth, max, mix, normalWorldGeometry, normalize, positionWorld, sign,
   smoothstep, texture, vec2, vec3, vec4,
 } from 'three/tsl';
 import { HEIGHT_FLOOR, layerTexture, type LayerName } from './surfaceTextures';
+import { SKY } from './sky';
 import type { Float, Vec2, Vec3, Vec4 } from './tslNoise';
+import { BANK_SEAMS } from './vegetationPlantingBank';
 import { wetness } from './weather';
 
 /**
@@ -26,10 +28,21 @@ export interface GroundLook {
   waterLevel: number | null;
   /** overall brightness of the colours (default 1) */
   brightness?: number;
+  /** surf.w follows the planted crowns, and the gaps in the grass on the verge */
+  planted?: boolean;
+  /** Tenrou's exposed banks above the tree line */
+  ridge?: boolean;
+  /** The stands across the lake / valleys. The fine grid carries their actual crown footprints. */
+  woodland?: boolean;
+  /** Autobahn's arable land and hay meadows (autobahnFields.ts) */
+  fields?: boolean;
 }
 
 /** how much of the material a quality level pays for: 1 = medium, 2 = high, 3 = ultra */
 export type GroundDetail = 1 | 2 | 3;
+
+/** Background cover at a forested site where individual crowns no longer fit on the grid. */
+export const DISTANT_COVER = 0.72;
 
 // what the layers' photos are multiplied with (linear): they come as bright as the day they were taken on,
 // the game's ground is seen by lamps and the moon
@@ -49,8 +62,63 @@ const heightOf = (c: Vec4) => c.a.sub(HEIGHT_FLOOR).div(1 - HEIGHT_FLOOR) as Flo
 /** how much of a layer of weight `w` shows over a base: the higher surface wins around w = 0.5 */
 const over = (w: Float, base: Float, top: Float) => clamp(w.sub(0.5).mul(4.4).add(top.sub(base).mul(1.2)).add(0.5), 0, 1) as Float;
 
+/** Filter in working widths per pixel, before wrapping the coordinate. The
+ * individual drills, tramlines, cut strips and whole passes disappear in
+ * that order. Only the cultivated ground gets a pair of tramlines. */
+function cropTint(far: boolean, beyond: Float, m1: Vec4, m2: Vec4, patch: Float) {
+  const f = attribute('field', 'vec4') as unknown as Vec4;
+  const tint = vec3(f.x.mul(2), f.y, f.x.mul(0.51).add(0.35));
+  if (far) return tint;
+  const swath = f.w.mul(16);
+  const pixel = fwidth(swath);
+  const row = fract(swath.mul(32)).sub(0.5).abs();
+  const furrows = row.sub(0.25).mul(0.83).mul(float(1).sub(smoothstep(0.003, 0.013, pixel)));
+  const centre = fract(swath).sub(0.5).abs();
+  const wheels = float(1).sub(smoothstep(0.007, pixel.mul(0.45).add(0.024), centre.sub(0.048).abs()));
+  const tracks = wheels.mul(0.31).mul(float(1).sub(smoothstep(0.013, 0.13, pixel)));
+  const pass = centre.sub(0.25).mul(0.2).mul(float(1).sub(smoothstep(0.08, 0.4, pixel)));
+  // From a driver's low viewpoint the individual rows disappear very
+  // soon. Keep the turn of the crop on alternate passes and the bands
+  // left by the cutter (a quarter of the 18–24 m spraying width).
+  const cut = fract(swath.mul(4)).sub(0.5).abs().sub(0.25).mul(float(1).sub(smoothstep(0.025, 0.12, pixel)));
+  const turn = fract(swath.mul(0.5)).sub(0.5).abs().sub(0.25).mul(float(1).sub(smoothstep(0.23, 0.83, pixel)));
+  // Stop short of the triangles which interpolate across a field boundary.
+  const strength = f.z.mul(2).sub(1);
+  const growth = mix(clamp(strength.mul(1.68).sub(0.57), 0, 1), smoothstep(0.34, 0.67, strength), SKY.isSun);
+  // Mown hay shows the turn of the cutter without the drills or wheel tracks.
+  const hay = smoothstep(0.34, 0.67, strength.negate());
+  // The pale, ripe grain shows more of each pass than the leafy crops.
+  const straw = clamp(f.x.mul(2).sub(0.5), 0, 1);
+  const bands = cut.mul(straw.mul(0.64).add(0.32)).add(turn.mul(0.71)).add(pass);
+  const crop = furrows.sub(tracks).add(pass).add(bands.mul(SKY.isSun)).mul(growth);
+  const mowing = cut.mul(0.98).add(turn.mul(0.43)).mul(hay).mul(SKY.isSun);
+
+  // Rough grass dries unevenly on the banks and field margins. Keep
+  // most of that variation off the more uniform, worked ground.
+  const dry = smoothstep(0.18, 0.82, m1.b.mul(0.27).add(patch.mul(0.73)));
+  const wild = float(1).sub(max(hay, growth).mul(0.8)).mul(SKY.isSun);
+  const turf = vec3(1.09, 0.54, 0.41).mul(dry.sub(0.5).mul(wild)).add(1);
+  const field = tint.mul(turf).mul(crop.add(mowing).add(1));
+
+  // A grass access strip along the headland. Its two pale ruts bend with
+  // the edge of the motorway and peter out at woods and cleared sites.
+  // Use metres from the actual outer verge on either carriageway, well
+  // inside the unclamped part of surf.x. The two ruts merge at distance.
+  const lane = beyond.sub(19.5).add(m2.g.sub(0.5).mul(4)).add(m1.b.sub(0.5).mul(1.6)).abs();
+  const footprint = fwidth(beyond);
+  const edge = float(1).sub(smoothstep(1.85, 3.9, lane));
+  const rut = float(1).sub(smoothstep(0.15, footprint.mul(0.45).add(0.45), lane.sub(0.9).abs()));
+  const wear = mix(rut, float(0.34), smoothstep(0.27, 1.3, footprint));
+  const path = mix(vec3(0.25, 0.39, 0.25), vec3(1.04, 0.69, 1.19), wear);
+  const open = smoothstep(0.14, 0.43, strength).mul(float(1).sub(smoothstep(1.6, 5, footprint)));
+  return mix(field, path, edge.mul(open).mul(SKY.isSun));
+}
+
 export function groundMaterial(look: GroundLook, detail: GroundDetail, far = false): MeshStandardNodeMaterial {
-  const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 });
+  const planted = look.planted && !far;
+  const mat = planted || (look.fields && !far) ? new MeshPhysicalNodeMaterial() : new MeshStandardNodeMaterial();
+  mat.metalness = 0;
+  mat.roughness = 1;
   mat.name = far ? 'ground-far' : 'ground';
   const P = positionWorld as unknown as Vec3;
   const N = normalize(normalWorldGeometry) as unknown as Vec3;
@@ -62,31 +130,49 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   const slope = float(1).sub(N.y) as Float;
   const beyond = surf.x.mul(34).sub(2) as Float;
   const convex = surf.y.sub(0.5).mul(2) as Float;
-  const urban = surf.z as Float, forest = surf.w as Float;
+  const urban = surf.z as Float, forest = (far && look.woodland ? surf.w.mul(DISTANT_COVER) : surf.w) as Float;
   const dist = P.sub(cameraPosition).length() as Float;
   const wet = wetness as unknown as Float;
 
   // ---- who is where
   // the road's cutting: bare for a while after the digger left
   const cut = smoothstep(24, 5, beyond).mul(smoothstep(0.1, 0.28, slope)) as Float;
-  const rockW = smoothstep(0.25, 0.43, slope.add(m1.r.sub(0.5).mul(0.2)).add(convex.mul(0.06)).add(cut.mul(0.15))) as Float;
+  // On Tenrou, grass hangs on in sheltered patches down the long bare banks. Break up the
+  // straight line of the cut using both scales already sampled for the ground.
+  const shelter = look.ridge && !far ? smoothstep(0.22, 0.76, m1.g.mul(0.72).add(m2.a.mul(0.28))) as Float : null;
+  let exposure = slope.add(m1.r.sub(0.5).mul(0.2)).add(convex.mul(0.06)).add(cut.mul(0.15));
+  if (shelter) exposure = exposure.add(float(0.42).sub(shelter).mul(0.36).mul(smoothstep(0.03, 0.28, slope)));
+  const rockW = smoothstep(0.25, 0.43, exposure) as Float;
   const floorW = smoothstep(0.38, 0.62, forest.mul(0.82).add(m1.g.sub(0.5).mul(0.7)).add(m2.b.sub(0.5).mul(0.4)).add(cut.mul(0.2))) as Float;
-  const gravelW = max(smoothstep(2.6, 0.2, beyond.add(m1.b.sub(0.5).mul(2.4))), urban.mul(0.92)) as Float;
+  // Roadside roots reach into the gravel in swathes. Dry patches keep their stony edge.
+  const regrowth = planted ? float(1).sub(smoothstep(0.03, 0.42, forest)) : float(0);
+  const gravelW = max(smoothstep(2.6, 0.2, beyond.add(m1.b.sub(0.5).mul(2.4)).add(regrowth.mul(1.15))), urban.mul(0.92)) as Float;
 
   // ---- the layers
   const k = far ? 13 : 1;
-  const grassAt = P.xz.div(2.7 * k) as Vec2, floorAt = P.xz.div(3.3 * k) as Vec2, gravelAt = P.xz.div(2.1) as Vec2;
+  // Displace both grass scales and the patches together. World XZ keeps
+  // the same turf where the exit bank and the survey grid meet.
+  const drift = look.fields && !far ? m1.ba.sub(0.5).mul(SKY.isSun) : null;
+  const grassUV = P.xz.div(2.7 * k) as Vec2;
+  const grassAt = drift ? grassUV.add(drift.mul(1.5)) as Vec2 : grassUV;
+  const floorAt = P.xz.div(3.3 * k) as Vec2, gravelAt = P.xz.div(2.1) as Vec2;
   const grassName = look.grass === 'grass' ? 'grass' : 'moss';
   let grassC = c4(`${grassName}_c`, grassAt), floorC = c4('floor_c', floorAt);
   if (!far && detail >= 3) {
     // from a distance the same photo every three metres shows as a pattern: a second, wider copy takes over
     const wide = smoothstep(18, 70, dist).mul(0.75);
-    grassC = mix(grassC, c4(`${grassName}_c`, grassAt.div(5.3).add(0.31)), wide) as unknown as Vec4;
-    floorC = mix(floorC, c4('floor_c', floorAt.div(4.7).add(0.57)), wide) as unknown as Vec4;
+    const at = planted ? m1.ra.sub(0.5).mul(0.68) : vec2(0);
+    grassC = mix(grassC, c4(`${grassName}_c`, grassAt.div(5.3).add(drift ? drift.mul(0.4) : at).add(0.31)), wide) as unknown as Vec4;
+    floorC = mix(floorC, c4('floor_c', floorAt.div(4.7).add(at).add(0.57)), wide) as unknown as Vec4;
   }
   const grassH = heightOf(grassC), floorH = heightOf(floorC);
   const tFloor = over(floorW, grassH, floorH);
-  let col = mix(grassC.rgb.mul(vec3(...TINT[grassName])), floorC.rgb.mul(vec3(...TINT.floor)), tFloor) as unknown as Vec3;
+  // A few metres between tufts, varying along the slope as well as across it.
+  const patch = drift ? texture(macro,
+    P.xz.add(P.zx.mul(vec2(0.32, -0.32))).div(vec2(12, 7)).add(drift),
+  ).g as Float : float(0);
+  const grassTint = look.fields ? cropTint(far, beyond, m1, m2, patch) : vec3(...TINT[grassName]);
+  let col = mix(grassC.rgb.mul(grassTint), floorC.rgb.mul(vec3(...TINT.floor)), tFloor) as unknown as Vec3;
   let height = mix(grassH, floorH, tFloor) as Float;
   let rough = mix(float(0.84), float(0.93), tFloor) as Float;
   // how much rain darkens a surface: soil drinks it, stone only shines
@@ -103,32 +189,103 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   } else col = mix(col, vec3(0.045, 0.045, 0.047), urban.mul(0.9)) as unknown as Vec3;
 
   // rock from its two sides (the top view would smear down a cliff)
+  const fracture = planted ? texture(macro,
+    vec2(P.x.mul(0.76).add(P.z.mul(0.65)), P.y.sub(P.x.mul(0.074)).add(P.z.mul(0.32))).div(vec2(49, 19)).add(m1.rb.mul(0.16)),
+  ) as unknown as Vec4 : null;
   let rockC: Vec4;
   let rockSides: { atX: Vec2; atZ: Vec2; wx: Float; wz: Float; sx: Float; sz: Float } | null = null;
   if (far) rockC = c4('rock_c', P.xz.div(47));
+  // Rolling farmland has no sheer cliffs. A top projection saves a second
+  // rock sample and both cliff normal samples on the motorway.
+  else if (look.fields) rockC = c4('rock_c', P.xz.div(4.3));
   else {
     const sx = sign(N.x) as Float, sz = sign(N.z) as Float;
-    const atX = vec2(P.z.mul(sx.negate()), P.y).div(4.3) as Vec2, atZ = vec2(P.x.mul(sz), P.y).div(4.3) as Vec2;
+    const seams = m1.gb.sub(0.5).mul(1.32).add(m2.ra.sub(0.5).mul(1.67)).mul(smoothstep(18, 100, dist));
+    const atX = vec2(P.z.mul(sx.negate()), P.y).div(4.3).add(seams) as Vec2;
+    const atZ = vec2(P.x.mul(sz), P.y).div(4.3).add(seams.yx) as Vec2;
     const wx = N.x.mul(N.x) as Float, wz = N.z.mul(N.z) as Float;
     rockC = c4('rock_c', atX).mul(wx).add(c4('rock_c', atZ).mul(wz)).div(wx.add(wz).add(1e-4)) as unknown as Vec4;
+    // Each 4.3 m scan contains a pale lip with a deep pocket. Let the slope's
+    // folds take over both the albedo and the relief before the repetitions line up.
+    const distant = smoothstep(52, 215, dist);
+    const weathered = (fracture ? fracture.g.mul(0.72).add(m1.a.mul(0.28)) : m1.a).sub(0.5);
+    // Mean linear RGB and height of rock_c in both surface packs.
+    const face = vec4(vec3(0.084, 0.079, 0.065).mul(weathered.mul(0.82).add(1)), weathered.mul(0.36).add(0.765));
+    rockC = mix(rockC, face, distant.mul(0.86)) as unknown as Vec4;
     rockSides = { atX, atZ, wx, wz, sx, sz };
   }
   // moss creeps over rock that is not too steep; the cutting's rock is fresh and bare
   const mossy = smoothstep(0.55, 0.3, slope).mul(smoothstep(0.35, 0.7, m1.a)).mul(float(1).sub(cut)).mul(0.6) as Float;
   // (far away the pale rock of a whole mountainside read as snow under the moon)
-  const rockCol = mix(rockC.rgb.mul(vec3(...TINT.rock)).mul(far ? 0.72 : 1), rockC.rgb.mul(vec3(0.5, 0.74, 0.34)), mossy) as unknown as Vec3;
+  let rockCol = mix(rockC.rgb.mul(vec3(...TINT.rock)).mul(far ? 0.72 : 1), rockC.rgb.mul(vec3(0.5, 0.74, 0.34)), mossy) as unknown as Vec3;
   const rockH = heightOf(rockC).mul(0.7).add(0.3) as Float;
+  // A steep wall has very little variation in XZ. Let the beds run across its
+  // height, broken by folds, damp streaks and ledges. Fade the narrow
+  // cracks before they alias.
+  let ledge = float(0) as Float, bankLight = float(0) as Float, soil = float(0) as Float;
+  if (fracture) {
+    const face = smoothstep(0.15, 0.46, slope);
+    // Root the scrub and the darker turf in the same broken seams. The
+    // large folds follow the height of the face, even above a vertical cut.
+    bankLight = SKY.isSun.mul(smoothstep(0.085, 0.28, slope)).mul(smoothstep(1, 5, beyond)).mul(float(1).sub(urban));
+    const [a, b] = BANK_SEAMS.map((axis) => fract(dot(P, vec3(...axis))).sub(0.5).abs());
+    const local = float(1).sub(smoothstep(29, 123, dist));
+    const seam = mix(m1.a.sub(0.5).mul(0.38).add(fracture.r.sub(0.5).mul(0.51)), a.add(b).sub(0.5), local);
+    const cracks = rockH.sub(0.72).mul(0.91).add(m1.g.sub(0.5).mul(0.56)).sub(convex.mul(0.16));
+    soil = smoothstep(-0.12, 0.22, seam.add(cracks));
+    const fold = fracture.b.mul(1.03).add(P.y.mul(0.135)).add(P.z.mul(0.019)).sub(P.x.mul(0.025)).add(m1.r.mul(1.6)).add(m1.a.mul(0.7));
+    const band = fract(fold.add(rockH.mul(0.36)).add(seam.add(cracks).mul(bankLight).mul(0.7))).sub(0.5).abs();
+    const joint = smoothstep(0.29, 0.49, band).mul(float(1).sub(smoothstep(36, 126, dist))).mul(smoothstep(0.25, 0.59, fracture.a));
+    const streak = smoothstep(0.29, 0.73, m1.b.mul(0.66).add(m2.g.mul(0.34)).add(rockH.sub(0.5).mul(0.6)));
+    ledge = joint.mul(face).mul(streak.mul(0.7).add(0.3)) as Float;
+    const stone = mix(vec3(0.47, 0.52, 0.57), vec3(1.09, 1.02, 0.87), streak);
+    const growth = smoothstep(0.57, 0.85, m1.g.add(rockH.sub(0.5).mul(0.65))).mul(float(1).sub(smoothstep(0.45, 0.87, slope)));
+    const tint = mix(stone, vec3(0.32, 0.49, 0.24), growth);
+    rockCol = rockCol.mul(mix(vec3(1), tint, face)).mul(float(1).sub(ledge.mul(0.48))) as unknown as Vec3;
+  }
   const tRock = over(rockW, height, rockH);
   col = mix(col, rockCol, tRock) as unknown as Vec3;
   height = mix(height, rockH, tRock) as Float;
-  rough = mix(rough, float(0.8), tRock) as Float;
+  rough = mix(rough, float(planted ? 0.92 : 0.8), tRock) as Float;
   soak = mix(soak, float(0.72), tRock) as Float;
 
   // ---- the land's own variation: lighter and darker hillsides, drier patches
   col = col.mul(m2.r.mul(0.5).add(0.74)).mul(m1.a.mul(0.24).add(0.88)) as unknown as Vec3;
   col = mix(col, col.mul(vec3(1.16, 1.02, 0.78)), m2.g.mul(float(1).sub(tRock)).mul(0.7)) as unknown as Vec3;
+  if (shelter) {
+    // Pale dry turf gives way to darker folds and weathered outcrops below the crest.
+    const bank = smoothstep(1, 5, beyond).mul(float(1).sub(urban));
+    const tint = mix(vec3(1.12, 1.04, 0.89), vec3(0.55, 0.72, 0.66), shelter);
+    col = col.mul(mix(vec3(1), tint, bank)) as unknown as Vec3;
+  }
   // the small shadows between stones and leaves
   col = col.mul(height.mul(0.34).add(0.66)) as unknown as Vec3;
+  if (mat instanceof MeshPhysicalNodeMaterial && look.fields) {
+    // Dry crops break up the sky's reflection at grazing angles. Let the
+    // wet ground take it back in rain.
+    const dry = mix(0.27, m1.b.mul(0.019).add(0.009), SKY.isSun);
+    mat.specularIntensityNode = mix(dry, 1, wet);
+  } else if (mat instanceof MeshPhysicalNodeMaterial) {
+    // Under crowns, cooler dark litter persists in open shade. On the bank, let the
+    // green of the short growth survive the grass cards' last fade into the terrain.
+    const crowns = smoothstep(0.37, 0.96, forest);
+    const canopy = look.woodland ? crowns : crowns.mul(float(1).sub(smoothstep(20, 32, beyond)));
+    const bank = float(1).sub(smoothstep(7, 25, beyond)).mul(float(1).sub(urban)).mul(float(1).sub(tRock));
+    const sward = regrowth.mul(bank);
+    col = col.mul(mix(vec3(1), vec3(0.81, 1.07, 0.79), sward)).mul(mix(vec3(1), vec3(0.53, 0.62, 0.66), canopy)) as unknown as Vec3;
+    // A low sun catches a few blade tips. A continuous highlight across the gaps reads as pale sand.
+    const cover = max(canopy, smoothstep(0, 1.4, beyond).mul(bank));
+    const gloss = mix(1, 0.24, cover.mul(float(1).sub(wet)));
+    const turf = mix(vec3(0.86, 0.93, 1.08), vec3(0.34, 0.62, 0.39), soil);
+    col = col.mul(mix(vec3(1), turf, bankLight)) as unknown as Vec3;
+    mat.specularIntensityNode = mix(gloss, mix(0.14, 0.035, soil), bankLight);
+  }
+  if (look.woodland) {
+    // Indirect light reaching the litter between trees. The coarse mesh has no
+    // individual crowns or specular mask, so include their average shade here.
+    const stand = smoothstep(24, 32, beyond).mul(forest);
+    col = col.mul(mix(vec3(1), far ? vec3(0.29, 0.42, 0.36) : vec3(0.63, 0.78, 0.68), stand)) as unknown as Vec3;
+  }
   if (look.waterLevel !== null) {
     const y = P.y.sub(look.waterLevel) as Float;
     // a rim of pale stones the water has washed, then the dark bed
@@ -154,7 +311,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     nW = N;
   } else {
     // (the grid's cells are metres wide: far away a normal map's detail is smaller than a pixel and only flickers)
-    const strength = mix(float(1), float(0.35), smoothstep(40, 160, dist)).mul(float(1).sub(pool)) as Float;
+    const strength = mix(float(1), float(planted ? 0.16 : 0.35), planted ? smoothstep(44, 166, dist) : smoothstep(40, 160, dist)).mul(float(1).sub(pool)) as Float;
     let flat = mix(n2(`${grassName}_n`, grassAt), n2('floor_n', floorAt), tFloor) as unknown as Vec2;
     if (detail >= 2 && tGravel) flat = mix(flat, n2('gravel_n', gravelAt), tGravel) as unknown as Vec2;
     // seen from above: the texture's u runs along +X, its v along +Z
@@ -165,7 +322,8 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
       // a side view's u runs along the wall (mirrored with the side it faces), its v upwards
       const nX = vec3(N.x, N.y.add(rx.y), N.z.sub(rx.x.mul(sx))) as unknown as Vec3;
       const nZ = vec3(N.x.add(rz.x.mul(sz)), N.y.add(rz.y), N.z) as unknown as Vec3;
-      const nRock = normalize(nX.mul(wx).add(nZ.mul(wz)).add(N.mul(1e-3))) as unknown as Vec3;
+      const sides = nX.mul(wx).add(nZ.mul(wz)).add(N.mul(1e-3));
+      const nRock = normalize(planted ? sides.add(vec3(0, ledge.mul(0.19), 0)) : sides) as unknown as Vec3;
       nW = normalize(mix(nTop, nRock, tRock)) as unknown as Vec3;
     } else nW = nTop;
     mat.normalNode = cameraViewMatrix.mul(vec4(nW, 0)).xyz.normalize();

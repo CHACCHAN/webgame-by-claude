@@ -4,7 +4,7 @@
 // buffer destroyed with one clone of a model and used by the next freezes the picture (render/threeFixes.ts).
 // Also reported: a race camera that is not with the car.
 //   node tools/gpu-errors.cjs            exit code 1 when anything was reported
-// Env: URL (http://localhost:4173/), QUERY (e.g. ?webgl=1), VEHICLES (comma list shown in the garage),
+// Env: URL (http://localhost:4173/), WEBGPU=1 (Vulkan + WebGPU), QUERY (e.g. ?webgl=1), VEHICLES (comma list shown in the garage),
 // SET (JSON merged into the stored settings, e.g. '{"upscale":true,"upscaleMode":"quality"}'),
 // OUT (directory for three pictures: race, rival race, attract), CHROME, PW_MODULE,
 // COURSE (the first course instead of the stored one; then a rival race is run there too, in the last vehicle against
@@ -20,15 +20,17 @@ const COURSE = process.env.COURSE;
   const browser = await chromium.launch({
     executablePath: process.env.CHROME || '/usr/bin/google-chrome',
     headless: true,
-    args: ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-features=Vulkan'],
+    args: ['--ignore-gpu-blocklist', '--use-angle=vulkan',
+      ...(process.env.WEBGPU ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU'] : ['--enable-features=Vulkan'])],
   });
   const ctx = await browser.newContext(process.env.PHONE
     ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: +(process.env.DPR || 3) }
     : { viewport: { width: 1280, height: 720 } });
-  await ctx.route('**/api/**', (r) => r.abort());
+  await ctx.route((url) => url.pathname.startsWith('/api/'), (r) => r.abort());
   const page = await ctx.newPage();
   let step = 'boot';
   const seen = {};
+  require('./asset-errors.cjs')(page, (t) => { seen[`${step}: ${t}`] = 1; });
   // (not GPU errors: listed apart, never the exit code; the terrain workers' fallback runs on a loaded machine)
   const notes = {};
   page.on('console', (m) => {
@@ -44,6 +46,9 @@ const COURSE = process.env.COURSE;
   await page.addInitScript((s) => localStorage.setItem('touge-settings', JSON.stringify({ state: s, version: 1 })), settings);
   await page.goto((process.env.URL || 'http://localhost:4173/') + (process.env.QUERY || ''));
   await page.waitForFunction(() => window.__game && window.__game.phase === 'attract', null, { timeout: 240000 });
+  // Direct engine calls leave React at the title. Keep its logo and menu
+  // from covering the camera whose position and pictures we are checking.
+  if (OUT) await page.addStyleTag({ content: '.overlay,.hud,.touch-controls {display:none!important}' });
   const backend = await page.evaluate(() => (window.__game.renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2'));
   // (what the scene is drawn at: device pixels of the canvas against its CSS size)
   const drawn = await page.evaluate(() => {

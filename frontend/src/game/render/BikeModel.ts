@@ -1,9 +1,14 @@
 import * as THREE from 'three';
+import { useVehicleTemplate, VehicleTemplates } from './vehicleCache';
+import type { WheelState } from '../vehicle/VehicleSim';
 import type { CarSpec } from '../vehicle/carSpecs';
-import { adoptMaterials, createCarMaterials, modelAnchors, type CarMaterials, type CarRig } from './CarModel';
-import { damp, clamp, wrapAngle } from '../util/math';
+import { adoptMaterials, createCarMaterials, modelAnchors, schemePartNames, type CarMaterials, type CarRig } from './CarModel';
+import { damp, clamp, smoothstep, wrapAngle } from '../util/math';
 import { mergeRigidParts } from './mergeParts';
 import { BIKE_MOVED, type HullSource } from './shadowHull';
+import { BIKE_ORDER, BIKE_SPECS } from '../vehicle/bikes';
+import { mergeBikeParts } from './bikeFinishes';
+import { bikeTextures } from './bikeTextures';
 
 /**
  * The motorcycles: our own models (public/models/bikes/<id>.glb, tools/blender/bikes/<id>.py) or a procedural
@@ -16,7 +21,7 @@ import { BIKE_MOVED, type HullSource } from './shadowHull';
  * rate of the visual's root, so all three look the same. A live sim adds the front going light at the wheelie limit
  * and the rear at the stoppie limit.
  */
-const templates = new Map<string, THREE.Object3D>();
+const templates = new VehicleTemplates();
 
 export async function loadBikeModels(ids: string[]) {
   const todo = ids.filter((id) => !templates.has(id));
@@ -25,13 +30,14 @@ export async function loadBikeModels(ids: string[]) {
   const { MeshoptDecoder } = await import('three/examples/jsm/libs/meshopt_decoder.module.js');
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
+  loader.register(bikeTextures);
   await Promise.all(
     todo.map(async (id) => {
       try {
         const gltf = await loader.loadAsync(`/models/bikes/${id}.glb`);
-        // (a part per material under each node the rig moves, as a car's: a bike came as 110–120 meshes, 12-16; its
-        // see-through parts as they come, so that they are sorted as before)
-        mergeRigidParts(gltf.scene, { seeThrough: false });
+        const bike = BIKE_ORDER.find((key) => key === id);
+        if (bike) mergeBikeParts(gltf.scene, bike, schemePartNames(BIKE_SPECS[bike]));
+        else mergeRigidParts(gltf.scene, { seeThrough: false });
         templates.set(id, gltf.scene);
       } catch {
         // no model yet: the procedural stand-in
@@ -40,11 +46,19 @@ export async function loadBikeModels(ids: string[]) {
   );
 }
 
+type RoadHit = Pick<WheelState, 'grounded' | 'compression' | 'contactPoint' | 'contactNormal'>;
+
+type RoadPlane = (position: THREE.Vector3) => { contactPoint: THREE.Vector3; contactNormal: THREE.Vector3 } | null;
+
 export interface BikeRig {
+  /** The pass mesh subdivides bank transitions more finely than the collision strip. */
+  bindRoad(geometry: THREE.BufferGeometry, projection: { s: number }): void;
+  /** The shade follows the frame through a wheelie, independently of the beam aim. */
+  readonly chassis: THREE.Object3D;
   /** lean angle (rad, + = to the left) */
   readonly lean: number;
   /** per frame: lean by the motion of `anchor` since the last call; `live` adds the sim's wheelie / stoppie state */
-  update(anchor: THREE.Object3D, dt: number, live?: { wheelie: number; stoppie: number }): void;
+  update(anchor: THREE.Object3D, dt: number, live?: { wheelie: number; stoppie: number; wheels?: readonly RoadHit[] }): void;
 }
 
 /** front lift at the wheelie limit / rear lift at the stoppie limit (rad) */
@@ -52,6 +66,81 @@ const WHEELIE = 0.07;
 const STOPPIE = 0.035;
 /** share of the sim's steer angle the bars show (a bike turns its bars far less than a car its wheels) */
 const BAR_SHARE = 0.45;
+
+// buildRoadGeometry stores station in v and indexes in station order. Test
+// only the adjacent strips, skipping skirts. The mesh and its draw range stay untouched.
+function passPlane(road: THREE.BufferGeometry, projection: { s: number }): RoadPlane | undefined {
+  const p = road.attributes.position, uv = road.attributes.uv, index = road.index;
+  if (!p || !uv || !index) return;
+  let cols = 1;
+  while (cols < uv.count && uv.getY(cols) === uv.getY(0)) cols++;
+  const step = uv.getY(cols) - uv.getY(0), stride = (cols - 1) * 6;
+  if (!(step > 0) || cols < 4) return;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const hit = { contactPoint: a, contactNormal: new THREE.Vector3() };
+  return (point) => {
+    const row = Math.floor(projection.s / step);
+    for (let j = Math.max(0, row - 1); j <= row + 1 && (j + 1) * stride <= index.count; j++) {
+      for (let i = j * stride + 6; i < (j + 1) * stride - 6; i += 3) {
+        a.fromBufferAttribute(p, index.getX(i));
+        b.fromBufferAttribute(p, index.getX(i + 1)).sub(a);
+        c.fromBufferAttribute(p, index.getX(i + 2)).sub(a);
+        const x = point.x - a.x, z = point.z - a.z;
+        const area = b.z * c.x - b.x * c.z;
+        const u = z * c.x - x * c.z, v = x * b.z - z * b.x;
+        if (area > 0 && u >= 0 && v >= 0 && u + v <= area) {
+          hit.contactNormal.crossVectors(b, c).normalize();
+          return hit;
+        }
+      }
+    }
+    return null;
+  };
+}
+
+// A banked round tyre touches on its shoulder. Sample the meridian in the spin
+// frame once and revolve it analytically, so the correction never pulses with spin.
+function tyreSupport(spin: THREE.Object3D) {
+  const profile = new Map<number, number>();
+  const inv = spin.matrixWorld.clone().invert(), m = new THREE.Matrix4();
+  const centre = new THREE.Vector3(), axis = new THREE.Vector3();
+  spin.traverse((o) => {
+    const part = o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+    if (!part.isMesh || part.material.name !== 'tire') return;
+    m.multiplyMatrices(inv, part.matrixWorld);
+    const p = part.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      centre.fromBufferAttribute(p, i).applyMatrix4(m);
+      const x = Math.round(Math.abs(centre.x) * 10000) / 10000;
+      profile.set(x, Math.max(profile.get(x) ?? 0, Math.hypot(centre.y, centre.z)));
+    }
+  });
+  const samples = [...profile];
+  const distance = (w: RoadHit, up: THREE.Vector3, plane: Pick<RoadHit, 'contactPoint' | 'contactNormal'> = w) => {
+    const n = plane.contactNormal, c = n.dot(up);
+    if (!w.grounded || c < 0.8 || !samples.length) return 0;
+    const side = Math.abs(n.dot(axis)), radial = Math.sqrt(Math.max(0, 1 - side * side));
+    let support = 0;
+    for (const p of samples) support = Math.max(support, p[0] * side + p[1] * radial);
+    // A contact comes from the previous physics step. Evaluate its plane at
+    // the interpolated axle rather than reusing the old suspension length.
+    const gap = (n.dot(centre) - n.dot(plane.contactPoint) - support) / c;
+    // Release the correction over the last 25 mm of droop (zero compression
+    // on reset too). Allow 0.3 mm for the flats of the 64-sided tread.
+    return clamp(gap + 0.0003, -0.1, 0.055) * smoothstep(0, 0.025, w.compression);
+  };
+  return (left: RoadHit, right: RoadHit, up: THREE.Vector3, plane?: RoadPlane) => {
+    if (!left.grounded && !right.grounded) return 0;
+    spin.updateWorldMatrix(true, false);
+    centre.setFromMatrixPosition(spin.matrixWorld);
+    axis.setFromMatrixColumn(spin.matrixWorld, 0).normalize();
+    if (plane && left.grounded && right.grounded) {
+      const surface = plane(centre);
+      if (surface) return (distance(left, up, surface) + distance(right, up, surface)) * 0.5;
+    }
+    return (distance(left, up) + distance(right, up)) * 0.5;
+  };
+}
 
 export function buildBike(spec: CarSpec, opts: { bodyColor?: string; procedural?: boolean } = {}): CarRig & { bike: BikeRig } {
   const tpl = opts.procedural ? null : templates.get(spec.id);
@@ -75,6 +164,7 @@ export function buildBike(spec: CarSpec, opts: { bodyColor?: string; procedural?
   let hullSources: HullSource[] | undefined;
   if (tpl) {
     const scene = tpl.clone(true);
+    useVehicleTemplate(tpl, root);
     hullSources = [{ template: tpl, clone: scene, moved: BIKE_MOVED }];
     mats = adoptMaterials(scene, spec, opts.bodyColor);
     model.add(scene);
@@ -90,6 +180,8 @@ export function buildBike(spec: CarSpec, opts: { bodyColor?: string; procedural?
   const steerBase = steer?.quaternion.clone() ?? new THREE.Quaternion();
   root.updateMatrixWorld(true);
   const anchors = modelAnchors(root, mats, spec);
+  const supportF = wheelF && tyreSupport(wheelF), supportR = wheelR && tyreSupport(wheelR);
+  const up = new THREE.Vector3();
 
   // the sim drives four wheels: stand-ins whose state the update copies onto the two real ones (not in the scene)
   const wheels = [0, 1, 2, 3].map(() => {
@@ -105,7 +197,10 @@ export function buildBike(spec: CarSpec, opts: { bodyColor?: string; procedural?
   let last: { x: number; z: number; yaw: number } | null = null;
   let leanAngle = 0, pitchUp = 0, pitchDown = 0;
   const info = spec.bike!;
+  let plane: RoadPlane | undefined;
   const rig: BikeRig = {
+    bindRoad(geometry, projection) { plane = passPlane(geometry, projection); },
+    chassis: model,
     get lean() {
       return leanAngle;
     },
@@ -130,13 +225,26 @@ export function buildBike(spec: CarSpec, opts: { bodyColor?: string; procedural?
         pitchDown = damp(pitchDown, (live?.stoppie ?? 0) * STOPPIE, 6, dt);
       }
       // + lean = to the left: the top tilts towards +X (a rotation about +Z by a negative angle)
-      lean.rotation.z = -leanAngle;
-      rear.rotation.x = -pitchUp;
-      front.rotation.x = pitchDown;
+      lean.rotation.set(0, 0, -leanAngle);
+      lean.position.y = 0;
+      rear.rotation.x = front.rotation.x = 0;
       // the bars and both wheels from the sim's stand-ins (FL and RL)
       if (steer) steer.quaternion.copy(steerBase).multiply(q.setFromAxisAngle(AXIS_Y, wheels[0].pivot.rotation.y * BAR_SHARE));
       if (wheelF) wheelF.rotation.x = wheels[0].spin.rotation.x;
       if (wheelR) wheelR.rotation.x = wheels[2].spin.rotation.x;
+      // Fit heave and pitch to the two axles before applying deliberate lift.
+      // Airborne wheels and poses without live ground rays keep their free travel.
+      const hits = live?.wheels;
+      if (hits && supportF && supportR) {
+        up.set(0, 1, 0).applyQuaternion(anchor.quaternion);
+        const f = supportF(hits[0], hits[1], up, plane);
+        const r = supportR(hits[2], hits[3], up, plane);
+        lean.position.y = -(f + r) * 0.5;
+        lean.rotation.x = Math.atan2(f - r, spec.wheelbase);
+      }
+      // Transfer through neutral when opening the throttle after braking.
+      rear.rotation.x = Math.min(0, pitchDown - pitchUp);
+      front.rotation.x = Math.max(0, pitchDown - pitchUp);
     },
   };
   const target = new THREE.Object3D();

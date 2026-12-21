@@ -4,6 +4,7 @@ import { buildBike, type BikeRig } from './BikeModel';
 import { buildTank, type TankRig } from './TankModel';
 import { buildJet, type JetRig } from './JetModel';
 import * as THREE from 'three';
+import { useVehicleTemplate, VehicleTemplates } from './vehicleCache';
 import type { CarId, CarSpec, RoadCarId } from '../vehicle/carSpecs';
 import { glassMaterial, onCarsGround, paintMaterial } from './carSurface';
 import type { Finish } from '../vehicle/kinds';
@@ -112,7 +113,7 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export interface CarMaterials {
   paint: THREE.MeshPhysicalMaterial;
-  accent: THREE.MeshStandardMaterial;
+  accent: THREE.MeshPhysicalMaterial;
   glass: THREE.MeshPhysicalMaterial;
   trim: THREE.MeshStandardMaterial;
   chrome: THREE.MeshStandardMaterial;
@@ -337,6 +338,7 @@ function withoutTransmission(mat: THREE.Material) {
  */
 export function rigFromTemplate(template: THREE.Object3D, spec: CarSpec, opts: { bodyColor?: string } = {}): CarRig {
   const root = template.clone(true) as THREE.Group;
+  useVehicleTemplate(template, root);
   root.name = `car-${spec.id}`;
   const fresh = adoptMaterials(root, spec, opts.bodyColor);
   const body = (root.getObjectByName('body') as THREE.Group) ?? root;
@@ -393,6 +395,12 @@ export function adoptMaterials(root: THREE.Object3D, spec: CarSpec, bodyColor?: 
         const src = mat as THREE.MeshStandardMaterial;
         if (src.map && !target.map) {
           target.map = src.map;
+          // The panel clear coat ends at a joint. Otherwise even the dark recess
+          // carries the full sky reflection and disappears on a sunlit boot lid.
+          // Mirror the painted coverage, including its subpixel mip levels.
+          if ((mat.name === 'paint' || mat.name === 'accent') && src.map.name === 'panel_seams') {
+            fresh[mat.name].clearcoatMap = src.map;
+          }
           // lamp lenses glow through their own texture (the bright parts of the lens light up)
           if (mat.name === 'taillight' || mat.name === 'headlight') {
             target.emissiveMap = src.map;
@@ -515,7 +523,7 @@ function deriveAnchors(root: THREE.Object3D, mats: CarMaterials, anchors: CarRig
 }
 
 /** Optional GLB car models (public/models/cars/<id>.glb); procedural cars are the fallback. */
-const templates = new Map<string, THREE.Object3D>();
+const templates = new VehicleTemplates();
 export function registerCarTemplate(id: string, scene: THREE.Object3D) {
   templates.set(id, scene);
 }

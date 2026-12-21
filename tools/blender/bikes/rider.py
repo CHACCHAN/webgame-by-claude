@@ -46,10 +46,26 @@ def ik2(a, t, l1, l2, pole):
 
 
 def _anatomical_chain(part, pts, radii_x, radii_y, mat, seg=24, mats=None, cap0=True, cap1=True,
-                      rib_span=None, rib_dir=(0, 1, 0), rib_count=5, rib_amp=0.0045):
+                      rib_span=None, rib_dir=(0, 1, 0), rib_count=5, rib_amp=0.0045, strap=None):
     """continuous multi-station elliptical loft along a smooth Catmull-Rom path with optional 3D leather accordion
     ribs or subtle anatomical muscle cross-section shaping"""
     path = K.catmull(pts, max(22, (len(pts) - 1) * 7))
+    # Fit the closure to the calf itself. A circular sleeve cuts in and out of this
+    # curved elliptical loft, leaving broken stripes when seen from behind.
+    if strap is not None:
+        ds = np.linalg.norm(np.array(path) - strap, axis=1)
+        j = int(np.argmin(ds[:-1] + ds[1:]))
+        v = K.unit(np.array(path[j + 1]) - path[j])
+        c = (np.array(path[j]) + path[j + 1]) * 0.5
+        path[j], path[j + 1] = c - v * 0.012, c + v * 0.012
+        under = mats
+
+        def band_material(i, row):
+            if row == j:
+                return 'rider_trim'
+            return under(i, row) if under else mat
+
+        mats = band_material
     P, T, N, Bn = K.frame_along(path)
     m = len(P)
     fx = K.Pchip([(i / (len(radii_x) - 1), v) for i, v in enumerate(radii_x)])
@@ -59,6 +75,9 @@ def _anatomical_chain(part, pts, radii_x, radii_y, mat, seg=24, mats=None, cap0=
     for i in range(m):
         s = i / (m - 1)
         rx, ry = fx(s), fy(s)
+        if strap is not None and i in (j, j + 1):
+            rx += 0.0015
+            ry += 0.0015
         ring = []
         for k in range(seg):
             a = 2 * math.pi * k / seg
@@ -73,7 +92,8 @@ def _anatomical_chain(part, pts, radii_x, radii_y, mat, seg=24, mats=None, cap0=
                     d_vec = d_vec + u_n * (rib_amp * env * pleat)
             ring.append(tuple(P[i] + d_vec))
         rings.append(ring)
-    return part.loft(rings, mat, closed=True, cap0=cap0, cap1=cap1, smooth=True, mats=mats)
+    # Bn is tangent cross normal. Wind the shell like Part.tube so the normals point out.
+    return part.loft(rings, mat, closed=True, cap0=cap0, cap1=cap1, smooth=True, mats=mats, flip=True)
 
 
 def _accordion_patch(part, centre, axis_rib, axis_w, out_n, length, width, ribs=6, depth=0.0048, curve_w=0.012,
@@ -475,32 +495,37 @@ def glove(part, grip, bar_out, fwd, up):
     f = np.cross(o, u)
     if f @ np.array(fwd) < 0:
         f = -f
-    # sculpted palm & backhand wrap
-    part.obox('rider_glove', tuple(g + u * 0.014 - f * 0.010), (0.086, 0.052, 0.082), axes=(o, u, f), bevel=0.019, seg=3)
+    # Concave palm over the rubber grip. The inner face follows the 16.5 mm
+    # radius of the bar, with a small allowance for compression of the leather.
+    section = [(-46, -6), (-26, -10), (-17, -5), (-15, 6), (-9, 13),
+               (0, 16), (10, 13), (20, 10), (26, 17), (25, 29), (15, 36),
+               (-11, 39), (-32, 35), (-47, 23), (-51, 9)]
+    rings = []
+    for x, scale in ((-43, 0.63), (-38, 0.91), (-29, 1), (29, 1), (38, 0.91), (43, 0.63)):
+        rings.append([tuple(g + 0.001 * (o * x + u * (42 + scale * (y - 42)) + f * z * scale))
+                      for z, y in section])
+    part.loft(rings, 'rider_glove', cap0=True, cap1=True, flip=o[0] > 0)
     # perforated leather backhand insert
     part.obox('rider_perf', tuple(g + u * 0.033 - f * 0.016), (0.066, 0.012, 0.044), axes=(o, u, f), bevel=0.005, seg=2)
     # sculpted carbon knuckle armour shell + outer titanium palm slider accent
     part.obox('rider_carbon', tuple(g + u * 0.036 + f * 0.022), (0.078, 0.018, 0.030), axes=(o, u, f), bevel=0.007, seg=3)
     part.obox('rider_titanium', tuple(g + u * 0.041 + f * 0.022), (0.058, 0.007, 0.016), axes=(o, u, f), bevel=0.003, seg=2)
-    # 4 articulated curled fingers with realistic 3-phalanx curve & knuckle armour caps
-    for k in range(4):
-        foff = (-0.029 + 0.0195 * k)
-        # outer 2 fingers (index/middle on brake/clutch side) reach slightly further forward
-        reach_f = 0.007 if k >= 2 else 0.0
-        fp0 = g + o * foff + u * 0.026 + f * 0.025
-        fp1 = g + o * foff + u * 0.020 + f * (0.047 + reach_f)
-        fp2 = g + o * foff - u * 0.010 + f * (0.045 + reach_f * 0.6)
-        fp3 = g + o * foff - u * 0.022 + f * 0.017
-        part.tube([tuple(fp0), tuple(fp1), tuple(fp2), tuple(fp3)], [0.0102, 0.0094, 0.0088, 0.0078],
-                  'rider_glove', seg=10, cap0=True, cap1=True)
-        # tiny carbon finger-knuckle armour bridge
-        part.obox('rider_carbon', tuple(fp1 + u * 0.005 - f * 0.006), (0.014, 0.007, 0.013),
+    # Close the fingers onto the bar, leaving the unsqueezed levers clear at rest.
+    for k, reach in enumerate((0.0005, 0.001, 0, -0.001)):
+        base = g + o * (0.0195 * k - 0.029)
+        knuckle = base + u * 0.019 + f * (0.028 + reach)
+        points = [base + u * 0.025 + f * 0.015, knuckle,
+                  base - u * 0.004 + f * (0.026 + 0.4 * reach),
+                  base - u * 0.018 + f * 0.0165, base - u * 0.023 + f * 0.002]
+        part.tube(points, [0.0102, 0.0094, 0.0088, 0.0082, 0.0078], 'rider_glove', seg=9)
+        part.obox('rider_carbon', tuple(knuckle + u * 0.007 + f * 0.003), (0.014, 0.007, 0.013),
                   axes=(o, u, f), bevel=0.003)
     # articulated thumb wrapping cleanly underneath inboard
-    th0 = g - o * 0.036 + u * 0.008 - f * 0.015
-    th1 = g - o * 0.042 - u * 0.014 + f * 0.008
-    th2 = g - o * 0.019 - u * 0.024 + f * 0.018
-    part.tube([tuple(th0), tuple(th1), tuple(th2)], [0.012, 0.0105, 0.0088], 'rider_glove', seg=10)
+    thumb = [g - o * 0.035 + u * 0.009 - f * 0.027,
+             g - o * 0.042 - u * 0.011 - f * 0.024,
+             g - o * 0.029 - u * 0.023 - f * 0.011,
+             g - o * 0.012 - u * 0.025 - f * 0.009]
+    part.tube(thumb, [0.012, 0.0105, 0.0092, 0.0088], 'rider_glove', seg=10)
 
 
 def boot(part, ankle, ball, out):
@@ -509,51 +534,52 @@ def boot(part, ankle, ball, out):
     brace with brushed titanium pivot bolt, lugged sole with arch step & bolted titanium toe slider"""
     A, Bp = np.array(ankle, float), np.array(ball, float)
     f = K.unit(Bp - A)
-    f[1] *= 0.42
-    f = K.unit(f)
-    sgn = math.copysign(1.0, out)
-    o = np.array([sgn, 0.0, 0.0])
-    u = K.unit(np.cross(f, o) * (-sgn))
-    if u[1] < 0:
-        u = -u
+    o = np.array([out, 0.0, 0.0])
+    u = np.array([0.0, f[2], -f[1]])
     # sculpted main foot/vamp loft from heel to sleek tapered toe
     pts = [
         A - f * 0.056 + u * 0.006,
         A + f * 0.012 + u * 0.010,
-        A + f * 0.095 + u * 0.002,
-        Bp + f * 0.044 - u * 0.005,
-        Bp + f * 0.094 - u * 0.012,
+        A + f * 0.095 + u * 0.005,
+        Bp + f * 0.044 - u * 0.003,
+        Bp + f * 0.094 - u * 0.007,
     ]
-    _anatomical_chain(part, pts, [0.040, 0.046, 0.047, 0.044, 0.026], [0.040, 0.047, 0.043, 0.030, 0.017],
+    _anatomical_chain(part, pts, [0.038, 0.043, 0.041, 0.039, 0.023], [0.038, 0.045, 0.042, 0.031, 0.018],
                       'rider_boot', seg=20)
     # ribbed front instep flex bellows + rear Achilles flex bellows
-    _accordion_patch(part, A + f * 0.052 + u * 0.044, f + u * 0.55, o, u + f * 0.45,
-                     length=0.058, width=0.068, ribs=4, depth=0.0036, curve_w=0.014, mat='rider_stretch')
-    _accordion_patch(part, A - f * 0.044 + u * 0.055, u, o, -f,
-                     length=0.056, width=0.054, ribs=4, depth=0.0034, curve_w=0.012, mat='rider_stretch')
+    _accordion_patch(part, A + f * 0.052 + u * 0.047, f - u * 0.10, o, u + f * 0.10,
+                     length=0.058, width=0.068, ribs=4, depth=0.0036, curve_w=0.021, mat='rider_stretch')
+    _accordion_patch(part, A - f * 0.044 + u * 0.039, f + u * 0.06, o, u,
+                     length=0.036, width=0.054, ribs=4, depth=0.0034, curve_w=0.004, mat='rider_stretch')
     # moulded TPU heel counter with lateral rib
     part.obox('rider_slider', tuple(A - f * 0.045 + u * 0.008), (0.086, 0.066, 0.048), axes=(o, u, f), bevel=0.016, seg=3)
-    # lugged racing sole + arch heel stop
-    part.obox('visor_trim', tuple((A + Bp) * 0.5 + f * 0.016 - u * 0.036), (0.090, 0.017, 0.244),
-              axes=(o, u, f), bevel=0.005, seg=2)
-    part.obox('visor_trim', tuple(A - f * 0.012 - u * 0.040), (0.082, 0.014, 0.072), axes=(o, u, f), bevel=0.004)
+    # Moulded outsole, continuous under the heel and upturned at the toe.
+    # The flat section is tangent to the peg, with a bevel for cornering clearance.
+    rings = []
+    for z, width, lift in ((-62, 25, 2), (-48, 38, 0), (6, 41, 0), (46, 36, 3),
+                           (85, 40, 0), (153, 41, 0), (190, 37, 2), (217, 29, 6), (228, 18, 11)):
+        h = lift - 44.5
+        ring = [(-width + 9, h), (width - 9, h), (width, h + 9), (width, h + 15),
+                (width - 6, h + 19), (-width + 6, h + 19), (-width, h + 15), (-width, h + 9)]
+        rings.append([tuple(A + (o * x + u * y + f * z) * 0.001) for x, y in ring])
+    part.loft(rings, 'visor_trim', cap0=True, cap1=True, flip=out < 0)
     # articulated external ankle torsion brace + brushed titanium pivot bolt
     part.obox('rider_carbon', tuple(A + o * 0.043 + u * 0.024 - f * 0.008), (0.010, 0.062, 0.036),
               axes=(o, u, f), bevel=0.004, seg=2)
     part.cylinder('rider_titanium', tuple(A + o * 0.045 + u * 0.016 - f * 0.008),
                   tuple(A + o * 0.052 + u * 0.016 - f * 0.008), 0.0095, seg=14)
     # bolted brushed titanium toe slider on outside front of boot
-    part.obox('rider_titanium', tuple(Bp + f * 0.052 + o * 0.041 - u * 0.017), (0.012, 0.020, 0.054),
+    part.obox('rider_titanium', tuple(Bp + f * 0.052 + o * 0.036 - u * 0.016), (0.012, 0.020, 0.054),
               axes=(o, u, f), bevel=0.005, seg=2)
     for dz in (-0.014, 0.014):
-        part.cylinder('chrome', tuple(Bp + f * (0.052 + dz) + o * 0.045 - u * 0.017),
-                      tuple(Bp + f * (0.052 + dz) + o * 0.049 - u * 0.017), 0.0024, seg=8)
+        part.cylinder('chrome', tuple(Bp + f * (0.052 + dz) + o * 0.040 - u * 0.016),
+                      tuple(Bp + f * (0.052 + dz) + o * 0.044 - u * 0.016), 0.0024, seg=8)
 
 
 def build(part, pose):
     H = np.array(pose['hip'], float)
     grips = [np.array(g, float) for g in pose['grips']]
-    pegs = [np.array(p, float) for p in pose['pegs']]
+    peg_x, peg_y, peg_z = pose['peg']
     reach = pose.get('reach', 0.45) - 0.032
     best = None
     for k in range(95):
@@ -625,13 +651,19 @@ def build(part, pose):
                   [0.050, 0.045, 0.041], 'rider_glove', seg=18)
         part.cylinder('rider_trim', tuple(wrist - cuff_dir * 0.072), tuple(wrist - cuff_dir * 0.056), 0.0515, seg=18, cap=False)
         part.cylinder('visor_trim', tuple(wrist - cuff_dir * 0.036), tuple(wrist - cuff_dir * 0.020), 0.0465, seg=18, cap=False)
-        glove(part, g, (sgn, 0, 0), (0, 0, 1), (0, 1, 0))
+        root = pose['bar_roots'][0 if sgn > 0 else 1]
+        glove(part, g, g - root, (0, 0, 1), (0, 1, 0))
 
-    # seamless sculpted legs (blended hip → muscular thigh → ribbed knee → calf → multi-layer racing boot)
-    for sgn, peg in ((1, pegs[0]), (-1, pegs[1])):
+    # Support the ball of the foot on the usable length of the actual footrest.
+    # 44.5 mm from ankle to outsole + 11.5 mm peg radius, less 0.5 mm compression.
+    f = K.unit(np.array([0.0, -pose.get('foot_pitch', 0.084), 1.0]))
+    u = np.array([0.0, f[2], -f[1]])
+    for sgn in (1, -1):
+        peg = np.array([sgn * (peg_x + pose['foot_out']), peg_y, peg_z])
         hipj = H + np.array([sgn * HIP_W, -0.010, 0.022])
-        ankle = peg + np.array([sgn * 0.006, 0.072, -0.115])
-        knee, ankle = ik2(hipj, ankle, THIGH, SHIN, (sgn * pose.get('knee_out', 0.28), 0.52, 1.0))
+        ankle = peg + u * 0.0555 - f * pose.get('ball_reach', 0.115)
+        knee, ankle = ik2(hipj, ankle, THIGH, SHIN, (sgn * pose.get('knee_out', 0.195), 0.52, 1.0))
+        c_strap = knee + (ankle - knee) * 0.34
         # extend proximal hip point slightly deeper into pelvis so hip blends seamlessly!
         leg_pts = [
             hipj - np.array([sgn * 0.042, -0.006, 0.012]),
@@ -647,7 +679,7 @@ def build(part, pose):
             part, leg_pts,
             [0.104, 0.096, 0.084, 0.068, 0.058, 0.062, 0.053, 0.046],
             [0.112, 0.102, 0.088, 0.071, 0.062, 0.064, 0.055, 0.048],
-            'rider_suit', seg=24,
+            'rider_suit', seg=24, strap=c_strap,
             mats=lambda i, j: 'rider_boot' if j >= 28 else
                               ('rider_perf' if (6 <= j <= 19 and 15 <= i <= 21) else 'rider_suit'),
         )
@@ -669,8 +701,6 @@ def build(part, pose):
         # recessed shin armour vent slots + upper calf closure strap
         part.obox('visor_trim', tuple(sh_mid + shin_fwd * 0.056 - sh_d * 0.025), (0.044, 0.022, 0.006),
                   axes=((1, 0, 0), tuple(-sh_d), tuple(shin_fwd)), bevel=0.002)
-        c_strap = knee + (ankle - knee) * 0.34
-        part.cylinder('rider_trim', tuple(c_strap - sh_d * 0.012), tuple(c_strap + sh_d * 0.012), 0.064, seg=20, cap=False)
         part.obox('rider_titanium', tuple(c_strap + np.array([sgn * 0.058, 0, 0])), (0.012, 0.022, 0.032),
                   axes=((sgn, 0, 0), tuple(-sh_d), tuple(shin_fwd)), bevel=0.003)
 
@@ -687,7 +717,7 @@ def build(part, pose):
         _curved_armour_pad(part, kout + k_out * 0.003, k_axis, k_fwd, k_out, length=0.098, width=0.058, thick=0.012,
                            curve_l=0.012, curve_w=0.014, mat='rider_slider', seg=16)
 
-        ball = peg + np.array([0, 0.012, 0.018])
+        ball = ankle + f * 0.133
         boot(part, ankle, ball, sgn)
 
     # dark balaclava neck gaiter & sculpted forward-looking MotoGP helmet (tucked down behind screen)

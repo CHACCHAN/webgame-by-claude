@@ -23,25 +23,28 @@ def frond(rng):
     """the stalk with its pinnae left and right, longest a third of the way up, each pinna toothed into lobes"""
     tw = Twig()
     main = curve(rng, (0, 0, 0), (rng.n(0.04), 1, 0), 0.72, 12, bend=(rng.n(0.12), 0, 0), wiggle=0.05)
-    tw.stem(main, 0.0028, 0.0008, STALK, sides=4)
-    n = 22
+    tw.stem(main, 0.004, 0.001, STALK, sides=5)
+    # Leave space between successive pinnae even after filtering the cutout. The leaflets
+    # overlap their own midrib, and the shorter ones merge into the tapered tip.
+    n = 15
     for i in range(n):
-        t = 0.14 + 0.86 * (i + 0.5) / n
-        p, d = along(main, t)
-        size = 0.17 * math.sin(math.pi * min(1.0, (t - 0.08) ** 0.6)) ** 1.1 + 0.014
-        for sgn in (-1, 1):
-            side = np.array([d[1], -d[0], 0]) * sgn
-            pd = d * 0.34 + side * 0.94
-            k = 1 + rng.n(0.1)
-            pin = curve(rng, p, pd, size * rng.u(0.9, 1.08), 4, bend=d * 0.25)
-            # a pinna: lobes along its own little midrib
-            m = max(3, int(size / 0.012))
+        for sign in (-1, 1):
+            t = 0.14 + 0.84 * (i + 0.44 + 0.14 * sign + rng.n(0.05)) / n
+            p, d = along(main, t)
+            size = 0.19 * math.sin(math.pi * (t - 0.12) ** 0.66) ** 1.08
+            side = np.array([d[1], -d[0], 0]) * sign
+            pd = d * (0.24 + t ** 2 + rng.n(0.05)) + side + np.array([0, 0, rng.n(0.14)])
+            pin = curve(rng, p, pd, size * rng.u(0.9, 1.08), 6, bend=d * 0.36)
+            k = rng.u(0.74, 1.05) * (0.74 + 0.34 * t)
+            tw.stem(pin, 0.0026, 0.0009, STALK * k, sides=4)
+            m = max(4, int(size / 0.013))
             for j in range(m):
-                q, e = along(pin, (j + 0.5) / m)
-                w = 0.021 * (1 - 0.7 * j / m)
-                for s2 in (-1, 1):
-                    ld = e * 0.45 + np.array([e[1], -e[0], 0]) * s2 * 0.9
-                    tw.blade(q, ld, (rng.n(0.15), rng.n(0.15), 1), w, w * 0.95, GREEN * k, TIP * k, shape='scale', fold=0.1, segs=2, thickness=1.0)
+                q, e = along(pin, (j + 0.34) / m)
+                w = 0.0205 * (1 - 0.65 * (j / m) ** 1.7) * (1 - 0.5 * t ** 4)
+                for edge in (-1, 1):
+                    ld = e * (0.48 + j / m) + np.array([e[1], -e[0], 0]) * edge
+                    tw.blade(q, ld, (rng.n(0.18), rng.n(0.18), 1), w, w * 0.98, GREEN * k, TIP * k,
+                             shape='ovate', fold=0.17, curl=0.12, segs=4, thickness=0.88)
     return tw.result()
 
 
@@ -53,7 +56,7 @@ RECIPE = {
     ],
     'leaf': dict(level=9, tips=[1], mode='fan', face='up', size=0.8, aspect=0.5, roll=14, bend=0.55, card_segs=4, cells=['twig0', 'twig1'], flex=0.8),
     'clump1': 0, 'clump2': 0, 'lod1_twigs': 2, 'lod2_every': 1, 'lod2_grow': 1.1, 'clump_sway': 0.5,
-    'inner_dark': 0.6, 'volume_normal': 0.3, 'normal_up': 0.6, 'ground_ao': 0.5,
+    'inner_dark': 0.6, 'volume_normal': 0.25, 'normal_up': 0.36, 'ground_ao': 0.5,
 }
 
 BARK = smooth('#6a6a58', '#4a4a3c', '#8a8a70')

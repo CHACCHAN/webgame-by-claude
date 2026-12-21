@@ -1,13 +1,148 @@
+import { BarrierSurvey } from './barrierReflection';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Track } from '../track/Track';
-import { clamp } from '../util/math';
+import { clamp, smoothstep } from '../util/math';
+import { Shape } from './roadside';
+import { metalMaterial } from './structureMaterials';
 import { retroreflective } from './retroreflect';
 
 export interface AutobahnStructuresResult {
   group: THREE.Group;
   keepOut: { x: number; z: number; r: number }[];
   update(time: number): void;
+}
+
+// One bay, local +x towards the traffic and y vertical. The lips turn back towards the open steel
+// section. Keep the same two bright folds at a distance, where a bolt is a small fraction of a pixel.
+function barrierBay(close: boolean) {
+  const shape = new Shape('metal').use('bare');
+  const p = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const fold: [number, number][] = close ? [
+    [0.093, 0.536], [0.106, 0.502], [0.121, 0.5], [0.168, 0.544], [0.175, 0.558],
+    [0.172, 0.575], [0.108, 0.636], [0.108, 0.664], [0.172, 0.725], [0.175, 0.742],
+    [0.168, 0.756], [0.121, 0.8], [0.106, 0.798], [0.093, 0.764],
+  ] : [[0.12, 0.5], [0.17, 0.56], [0.11, 0.65], [0.17, 0.74], [0.12, 0.8]];
+  let along = 0.5;
+  for (let k = 1; k < fold.length; k++) {
+    const [x, y] = fold[k - 1], [u, v] = fold[k];
+    shape.quad(p(x, y, 4), p(x, y, 0), p(u, v, 0), p(u, v, 4), 0, along);
+    along += Math.hypot(u - x, v - y);
+  }
+  const beam = shape.count;
+  // The post and its bracket. An open channel reads from both carriageways, even at grazing angles.
+  const web = (x: number, z: number, u: number, v: number, lo: number, hi: number) =>
+    shape.quad(p(x, lo, z), p(u, lo, v), p(u, hi, v), p(x, hi, z), 0, lo);
+  web(0.052, 0.053, 0.052, -0.053, -0.18, 0.772);
+  if (close) {
+    for (const side of [-1, 1]) {
+      const z = side * 0.053;
+      web(0.052, z, -0.065, z, -0.18, 0.772);
+      web(-0.065, z, -0.065, z * 0.67, -0.18, 0.772);
+      web(0.052, z, 0.108, z, 0.56, 0.74);
+    }
+    shape.quad(p(0.052, 0.74, -0.053), p(0.052, 0.74, 0.053), p(0.108, 0.74, 0.053), p(0.108, 0.74, -0.053));
+    // The stepped end of the overlapping sheet and three shallow pressed fastener heads.
+    shape.use('grating');
+    for (let k = 2; k < fold.length - 1; k++) {
+      const [x, y] = fold[k - 1], [u, v] = fold[k];
+      shape.quad(p(x + 0.004, y, 0.096), p(x, y, 0.084), p(u, v, 0.084), p(u + 0.004, v, 0.096), 0, y);
+    }
+    for (const [x, y, z] of [[0.108, 0.65, 0], [0.174, 0.558, 0.049], [0.174, 0.742, 0.049]]) {
+      const c = shape.vertex(p(x + 0.012, y, z), p(1, 0, 0), z, y);
+      for (let k = 0; k < 6; k++) {
+        const dy = Math.cos(k * Math.PI / 3), dz = Math.sin(k * Math.PI / 3);
+        shape.vertex(p(x - 0.002, y + 0.019 * dy, z + 0.019 * dz), p(1, dy, dz).normalize(), z + 0.019 * dz, y + 0.019 * dy);
+        shape.idx.push(c, c + k + 1, c + (k + 1) % 6 + 1);
+      }
+    }
+  } else web(-0.065, 0, 0.052, 0, -0.18, 0.772);
+
+  const g = shape.geometry()!;
+  const { position, tint, pbr } = g.attributes;
+  for (let i = 0; i < position.count; i++) {
+    tint.setW(i, clamp(position.getY(i), 0, 1));
+    if (i < beam) {
+      // Dull zinc on the exposed faces, a darker trough where spray hangs in the fold.
+      const t = smoothstep(0.105, 0.17, position.getX(i));
+      tint.setXYZ(i, 0.37 + t * 0.2, 0.4 + t * 0.19, 0.41 + t * 0.18);
+      pbr.setXY(i, 0.59, 0.5 - t * 0.1);
+    }
+  }
+  return g;
+}
+
+/**
+ * Three lines of 4 m bays, clipped exactly at the exit. Only refresh the two instance buffers every
+ * 32 m. Each bay keeps its slot while in view (the renderer remembers the last frame's matrices
+ * for motion vectors). No per-chunk shaders or full-course shadow pass for the posts.
+ */
+export function buildGuardrails(track: Track, edge: number, median: number, gap: [number, number], detail: boolean, shadows: boolean) {
+  const end = track.count - 1, rows = Math.ceil(end / 4);
+  const stride = 3 * 16; // three matrices per station
+  const matrices = new Float32Array(rows * stride);
+  const x = new THREE.Vector3(), z = new THREE.Vector3(), p = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0), matrix = new THREE.Matrix4();
+  const span = (slot: number, a: number, b: number, lat: number) => {
+    track.pointAt(a, lat, p);
+    track.pointAt(b, lat, z).sub(p).multiplyScalar(0.25);
+    x.crossVectors(up, z).normalize();
+    // The chord includes the grade. Keep the driven posts plumb.
+    matrix.makeBasis(x, up, z).setPosition(p).toArray(matrices, slot * 16);
+  };
+  for (let i = 0; i < rows; i++) {
+    const a = i * 4, b = Math.min(a + 4, end);
+    span(i * 3, b, a, -edge);
+    span(i * 3 + 1, a, b, -edge - median);
+    if (a < gap[0]) span(i * 3 + 2, a, Math.min(b, gap[0]), edge);
+    else if (b > gap[1]) span(i * 3 + 2, Math.max(a, gap[1]), b, edge);
+  }
+  const steel = detail ? metalMaterial() : new THREE.MeshStandardMaterial({ color: '#bec4c6', metalness: 0.55, roughness: 0.46, side: THREE.DoubleSide });
+  steel.userData.lampBeam = 1;
+  const level = (radius: number, close: boolean) => {
+    const mesh = new THREE.InstancedMesh(barrierBay(close && detail), steel, radius * 2 * 3);
+    mesh.name = close ? 'guardrails' : 'guardrails-far';
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    mesh.castShadow = close && shadows;
+    return mesh;
+  };
+  const inner = 40, outer = 352; // rows either side, 160 m and 1408 m
+  const near = level(inner, true), far = level(outer, false);
+  let last = -1, hint = -1;
+  function update(eye: THREE.Vector3) {
+    const at = track.project(eye.x, eye.y, eye.z, hint);
+    hint = at.index;
+    const centre = Math.round(at.s / 32) * 8;
+    if (centre === last) return;
+    last = centre;
+    const copy = (mesh: THREE.InstancedMesh, a: number, b: number) => {
+      const dst = mesh.instanceMatrix.array;
+      const stop = Math.min(rows, b);
+      for (let s = Math.max(0, a); s < stop;) {
+        const offset = (s * stride) % dst.length;
+        const n = Math.min(stop - s, (dst.length - offset) / stride);
+        dst.set(matrices.subarray(stride * s, stride * (s + n)), offset);
+        s += n;
+      }
+    };
+    near.instanceMatrix.array.fill(0);
+    far.instanceMatrix.array.fill(0);
+    copy(near, centre - inner, centre + inner);
+    copy(far, centre - outer, centre - inner);
+    copy(far, centre + inner, centre + outer);
+    near.instanceMatrix.needsUpdate = far.instanceMatrix.needsUpdate = true;
+  }
+  update(track.pointAt(track.startS));
+  const barriers = detail ? new BarrierSurvey() : undefined;
+  const face = (side: number) => (s: number) => {
+    track.pointAt(s, (edge + 0.14) * side, p);
+    return new THREE.Vector4(p.x, p.y + 0.5, p.z, 0.3);
+  };
+  barriers?.run(0, end, 0.38, face(-1));
+  barriers?.run(0, Math.min(end, gap[0]), 0.38, face(1));
+  barriers?.run(Math.max(0, gap[1]), end, 0.38, face(1));
+  return { near, far, update, barriers };
 }
 
 type Rect = [number, number, number, number];
@@ -148,7 +283,9 @@ export function buildAutobahnStructures(
     for (const [dist, rect] of [[300, RECTS.barke3], [200, RECTS.barke2], [100, RECTS.barke1]] as const) {
       const s = e0 - dist;
       const lat = E + 1.95;
-      putT(metal, new THREE.BoxGeometry(0.06, 0.6, 0.06), '#9da4ad', s, lat, 0.3);
+      // Drive through the sloping verge. The rear clamps carry the plate at its existing height.
+      putT(metal, new THREE.CylinderGeometry(0.031, 0.036, 3, 8), '#9da4ad', s + 0.08, lat, 0.92);
+      for (const h of [0.85, 2.34]) putT(metal, new THREE.BoxGeometry(0.38, 0.055, 0.046), '#818c95', s + 0.05, lat, h);
       putT(metal, new THREE.BoxGeometry(0.52, 2.0, 0.06), '#c8ccd2', s, lat, 1.6);
       putSignT(0.49, 1.96, rect, s - 0.04, lat, 1.6);
     }

@@ -1,10 +1,16 @@
 import * as THREE from 'three';
+import type { WallClearance } from './wallClearance';
+import { ribbonBounds } from './sceneryBounds';
+import { BarrierSurvey } from './barrierReflection';
 import { Track } from '../track/Track';
+import { findCorners } from '../track/corners';
+import { KIRIFURI_F1, KIRIFURI_TOWN } from '../track/kirifuriTown';
 import type { TerrainData } from '../track/terrain';
 import { SHOULDER, type classifySides } from '../track/roadGeometry';
 import { clamp, lerp, smoothstep } from '../util/math';
 import { roadsidePart, type RoadsideId, type RoadsidePart } from './roadsideModels';
 import { concreteMaterial, lensMaterial, metalMaterial, netMaterial, METAL } from './structureMaterials';
+import { rootingPoint } from './vegetationPlanting';
 
 /**
  * What is built along the mountain road, for the layered look (quality medium and up; the low setting keeps
@@ -30,30 +36,58 @@ import { concreteMaterial, lensMaterial, metalMaterial, netMaterial, METAL } fro
  */
 export type Profile = ReadonlyArray<readonly [number, number]>;
 type Sides = ReturnType<typeof classifySides>;
+export interface LampBase { s: number; side: number; position: THREE.Vector3 }
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _n = new THREE.Vector3(), _c = new THREE.Vector3();
 
+/** A mountain road has up to a million vertices. Stage the streams in
+ * their GPU scalar types to limit temporary memory while the scenery is built. Only
+ * the used prefix enters the course cache when the mesh is finished. */
+class Stream {
+  private data: Float32Array | Uint8Array | Uint16Array;
+  length = 0;
+
+  constructor(private readonly width: 2 | 3 | 4, private readonly Type: Float32ArrayConstructor | Uint8ArrayConstructor | Uint16ArrayConstructor = Float32Array) {
+    this.data = new Type(width * 32);
+  }
+
+  push(x: number, y: number, z = 0, w = 0) {
+    if (this.length === this.data.length) {
+      const next = new this.Type(2 * this.length);
+      next.set(this.data);
+      this.data = next;
+    }
+    this.data[this.length++] = x;
+    this.data[this.length++] = y;
+    if (this.width > 2) this.data[this.length++] = z;
+    if (this.width > 3) this.data[this.length++] = w;
+  }
+
+  finish() {
+    return new THREE.BufferAttribute(this.data.slice(0, this.length), this.width, this.Type !== Float32Array);
+  }
+}
+
 /** triangles gathered for one mesh: position, normal, uv (metres), and for the steel what each vertex is made of */
 export class Shape {
-  readonly pos: number[] = [];
-  readonly nor: number[] = [];
-  readonly uv: number[] = [];
+  private readonly pos = new Stream(3);
+  private readonly nor = new Stream(3);
+  private readonly uv = new Stream(2);
   readonly idx: number[] = [];
-  private readonly tint: number[] | null;
-  private readonly pbr: number[] | null;
-  /** a lens' middle and size per vertex (`lensMaterial`) */
-  private readonly lensAt: number[] | null;
-  private readonly lensSize: number[] | null;
+  private readonly tint: Stream | null;
+  private readonly pbr: Stream | null;
+  private readonly lensAt: Stream | null;
+  private readonly lensSize: Stream | null;
   private paint: readonly number[] = METAL.galvanised;
   private readonly lensNow = [0, 0, 0, 0.1, 0.1];
   private lensAxis: THREE.Vector3 | null = null;
 
   constructor(kind: 'plain' | 'metal' | 'tint' | 'lens' = 'plain') {
-    this.tint = kind === 'plain' ? null : [];
-    this.pbr = kind === 'metal' ? [] : null;
-    this.lensAt = kind === 'lens' ? [] : null;
-    this.lensSize = kind === 'lens' ? [] : null;
+    this.tint = kind === 'plain' ? null : kind === 'metal' ? new Stream(4, Uint8Array) : new Stream(3);
+    this.pbr = kind === 'metal' ? new Stream(2, Uint16Array) : null;
+    this.lensAt = kind === 'lens' ? new Stream(3) : null;
+    this.lensSize = kind === 'lens' ? new Stream(2) : null;
   }
 
   /**
@@ -78,7 +112,7 @@ export class Shape {
     return this.pos.length / 3;
   }
 
-  vertex(p: THREE.Vector3, n: THREE.Vector3, u = 0, v = 0) {
+  vertex(p: THREE.Vector3, n: THREE.Vector3, u = 0, v = 0, height = 1) {
     this.pos.push(p.x, p.y, p.z);
     const axis = this.lensAt ? this.lensAxis : null;
     if (axis) {
@@ -86,8 +120,12 @@ export class Shape {
       this.nor.push(axis.x * k, axis.y * k, axis.z * k);
     } else this.nor.push(n.x, n.y, n.z);
     this.uv.push(u, v);
-    this.tint?.push(this.paint[0], this.paint[1], this.paint[2]);
-    this.pbr?.push(this.paint[3], this.paint[4]);
+    if (this.pbr) {
+      // Both attributes occupy four bytes each, including the height in the spray zone (the first metre).
+      const c = this.paint;
+      this.tint!.push(Math.round(c[0] * 255), Math.round(c[1] * 255), Math.round(c[2] * 255), Math.round(clamp(height, 0, 1) * 255));
+      this.pbr.push(Math.round(c[3] * 65535), Math.round(c[4] * 65535));
+    } else this.tint?.push(this.paint[0], this.paint[1], this.paint[2]);
     const l = this.lensNow;
     this.lensAt?.push(l[0], l[1], l[2]);
     this.lensSize?.push(l[3], l[4]);
@@ -116,13 +154,13 @@ export class Shape {
   geometry() {
     if (!this.idx.length) return null;
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    if (this.tint) g.setAttribute('tint', new THREE.Float32BufferAttribute(this.tint, 3));
-    if (this.pbr) g.setAttribute('pbr', new THREE.Float32BufferAttribute(this.pbr, 2));
-    if (this.lensAt) g.setAttribute('lensAt', new THREE.Float32BufferAttribute(this.lensAt, 3));
-    if (this.lensSize) g.setAttribute('lensSize', new THREE.Float32BufferAttribute(this.lensSize, 2));
+    g.setAttribute('position', this.pos.finish());
+    g.setAttribute('normal', this.nor.finish());
+    g.setAttribute('uv', this.uv.finish());
+    if (this.tint) g.setAttribute('tint', this.tint.finish());
+    if (this.pbr) g.setAttribute('pbr', this.pbr.finish());
+    if (this.lensAt) g.setAttribute('lensAt', this.lensAt.finish());
+    if (this.lensSize) g.setAttribute('lensSize', this.lensSize.finish());
     g.setIndex(this.idx);
     return g;
   }
@@ -167,6 +205,13 @@ function rowsOf(a: number, b: number, step = 2) {
   return rows;
 }
 
+/** Match the asphalt's even stations on both sides of a verge or channel. */
+function roadRows(a: number, b: number) {
+  const rows = rowsOf(a + a % 2, b);
+  if (rows[0] !== a) rows.unshift(a);
+  return rows;
+}
+
 /** the stretches of a..b (inclusive) where `ok` holds */
 function stretches(a: number, b: number, ok: (i: number) => boolean) {
   const out: [number, number][] = [];
@@ -184,6 +229,15 @@ function stretches(a: number, b: number, ok: (i: number) => boolean) {
 }
 
 export class Roadside {
+  readonly barriers = new BarrierSurvey();
+
+  /** Endpoints of a reflecting face. The reflected road uses the very same
+   * position and grade as the steel or concrete swept along it. */
+  face(s: number, side: number, out: number, bottom: number, top: number) {
+    const p = this.at(s, side, out, bottom, this.p);
+    return new THREE.Vector4(p.x, p.y, p.z, top - bottom);
+  }
+
   readonly cast = new Shape();
   readonly formed = new Shape();
   readonly block = new Shape();
@@ -211,6 +265,14 @@ export class Roadside {
     return target;
   }
 
+  /** An odd end row must meet the straight chord between the asphalt's two even samples. */
+  private stripPoint(s: number, side: number, out: number, h: number, p = new THREE.Vector3()) {
+    if (out === 0 && h === 0 && s % 2 === 1 && s + 1 < this.track.count) {
+      return this.at(s - 1, side, 0, 0, p).lerp(this.at(s + 1, side, 0, 0, this.q), 0.5);
+    }
+    return this.at(s, side, out, h, p);
+  }
+
   /** the terrain's height above the road's edge line, `out` metres beyond the barrier */
   rise(s: number, side: number, out: number) {
     const p = this.at(s, side, out, 0, this.q);
@@ -232,15 +294,15 @@ export class Roadside {
    */
   sweep(shape: Shape, rows: number[], side: number, profileAt: Profile | ((i: number) => Profile), v0 = 0) {
     if (rows.length < 2) return;
-    const get = typeof profileAt === 'function' ? profileAt : () => profileAt;
+    const profiles = typeof profileAt === 'function' ? rows.map(profileAt) : rows.map(() => profileAt);
     const pts: THREE.Vector3[][] = [], vs: number[][] = [];
-    for (const i of rows) {
-      const prof = get(i);
+    for (const [r, i] of rows.entries()) {
+      const prof = profiles[r];
       const row: THREE.Vector3[] = [], v: number[] = [];
       let acc = v0;
       prof.forEach(([out, h], k) => {
         if (k > 0) acc += Math.hypot(out - prof[k - 1][0], h - prof[k - 1][1]);
-        row.push(this.at(i, side, out, h));
+        row.push(this.stripPoint(i, side, out, h));
         v.push(acc);
       });
       pts.push(row);
@@ -258,8 +320,8 @@ export class Roadside {
         else n.crossVectors(along, across);
         if (n.lengthSq() < 1e-12) n.copy(UP);
         else n.normalize();
-        shape.vertex(pts[r][k], n, rows[r], vs[r][k]);
-        shape.vertex(pts[r][k + 1], n, rows[r], vs[r][k + 1]);
+        shape.vertex(pts[r][k], n, rows[r], vs[r][k], profiles[r][k][1]);
+        shape.vertex(pts[r][k + 1], n, rows[r], vs[r][k + 1], profiles[r][k + 1][1]);
         if (r > 0) {
           const a0 = base + (r - 1) * 2, b0 = a0 + 1, c0 = base + r * 2, d0 = c0 + 1;
           if (side > 0) shape.idx.push(a0, b0, c0, b0, d0, c0);
@@ -298,16 +360,17 @@ export class Roadside {
       const shape = sink(name);
       if (!shape) continue;
       if (name in METAL) shape.use(name);
-      const pos = geo.getAttribute('position'), nor = geo.getAttribute('normal');
+      const pos = geo.getAttribute('position'), nor = geo.getAttribute('normal'), uv = geo.getAttribute('uv');
       const first = shape.count;
       for (let v = 0; v < pos.count; v++) {
         const s = s0 + dz * pos.getZ(v);
         this.at(s, side, (typeof base === 'function' ? base(s) : base) + pos.getX(v), (typeof lift === 'function' ? lift(s) : lift) + pos.getY(v), p);
         const o = clamp(Math.round(s), 0, tr.count - 1) * 3;
         const nx = nor.getX(v) * side, ny = nor.getY(v), nz = nor.getZ(v) * dz;
-        n.set(tr.right[o] * nx + tr.fwd[o] * nz, tr.right[o + 1] * nx + ny + tr.fwd[o + 1] * nz, tr.right[o + 2] * nx + tr.fwd[o + 2] * nz).normalize();
-        // (the optimiser drops the uv of a model without textures: uv in units of 0.5 m from the module's own frame)
-        shape.vertex(p, n, pos.getZ(v) * 2, pos.getY(v) * 2);
+        // The post is plumb even on a banked descent. Inverse transpose of (right, world up, forward).
+        const up = (ny - tr.right[o + 1] * nx - tr.fwd[o + 1] * nz) / tr.up[o + 1];
+        n.set(tr.right[o] * nx + tr.up[o] * up + tr.fwd[o] * nz, ny, tr.right[o + 2] * nx + tr.up[o + 2] * up + tr.fwd[o + 2] * nz).normalize();
+        shape.vertex(p, n, s0 + dz * uv.getX(v), uv.getY(v), pos.getY(v));
       }
       // (right, up, forward) is a left-handed frame: a module keeps its winding on the left side, forwards
       const flip = side * dz > 0;
@@ -332,7 +395,7 @@ export class Roadside {
       const prof = profileAt(i);
       cols = prof.length;
       for (const [out, h] of prof) {
-        this.at(i, side, out, h, p);
+        this.stripPoint(i, side, out, h, p);
         g.pos.push(p.x, p.y, p.z);
         g.uv1.push(((p.x - near.x0) / near.cell + 0.5) / near.nx, ((p.z - near.z0) / near.cell + 0.5) / near.nz);
         const [urban, forest] = this.opts.cover(p.x, p.y, p.z);
@@ -349,15 +412,19 @@ export class Roadside {
   }
 
   // ------------------------------------------------------------------ meshes
-  finish(group: THREE.Group) {
+  finish(group: THREE.Group, walls?: WallClearance) {
     const { shadows, detail } = this.opts;
+    const near = group.getObjectByName('terrain-near');
+    const keepRoot = near instanceof THREE.Mesh ? clearRoadbed(this.track, this.terrain.near, near.geometry) : undefined;
     // (nothing here glows by itself any more: the delineators' lenses return the headlights, `lensMaterial`)
     const nightEmissive: THREE.MeshStandardMaterial[] = [];
     const add = (shape: { geometry(): THREE.BufferGeometry | null }, mat: THREE.Material, name: string, cast = false) => {
       const geo = shape.geometry();
       if (!geo) return null;
+      if (shape === this.block || shape === this.shotcrete) walls?.add(geo);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.name = name;
+      if (shape === this.formed || shape === this.block || shape === this.shotcrete || shape === this.net) ribbonBounds(mesh);
       mesh.castShadow = cast && shadows;
       mesh.receiveShadow = true;
       group.add(mesh);
@@ -385,7 +452,7 @@ export class Roadside {
     // how far the modelled steel is drawn before its stand-in takes over
     const reach = detail >= 2 ? 150 : 100;
     return {
-      nightEmissive,
+      nightEmissive, keepRoot,
       update(camera: THREE.Vector3) {
         for (const l of lods) {
           const close = camera.distanceTo(l.centre) - l.radius < reach;
@@ -398,24 +465,211 @@ export class Roadside {
 }
 
 // ---------------------------------------------------------------------------------------------- the layout
-// the gutter: an open U channel, its walls' tops flush with the asphalt
-const GUTTER: Profile = [[0, 0.006], [0.14, 0.006], [0.14, -0.3], [0.64, -0.3], [0.64, 0.012], [0.78, 0.012]];
-const GUTTER_TO_WALL: Profile = [[0.78, 0.012], [0.96, 0.02]];
+// Run the inner lip down flush with the asphalt. Raising it left a 6 mm slot into the drain.
+const GUTTER: Profile = [[0, 0], [0.14, 0.006], [0.14, -0.3], [0.64, -0.3], [0.64, 0.012], [0.78, 0.012]];
+const GUTTER_TO_WALL: Profile = [[0.78, 0.012], [1.04, 0.02]];
 /** where a wall's face starts, and how far it leans back per metre of height (1 : 0.3) */
 const WALL_FOOT = 0.95, BATTER = 0.3;
+
+/**
+ * Even with every vertex of the roadbed buried, a 4 m grid diagonal can run up through the gutter and
+ * well onto the asphalt. Split those triangles just behind the battered wall, with a vertical return
+ * to the bed. Keep the outside on the original triangle (including its shading and the roots standing
+ * on it). Only the drawn grid changes, never the heights used for the walls, shadows or camera.
+ */
+export function clearRoadbed(track: Track, grid: TerrainData['near'], geo: THREE.BufferGeometry) {
+  if (!grid.edgeDist || !grid.roadDist || !geo.index) return;
+  const { heights, edgeDist, x0, z0, nx, cell } = grid, count = heights.length;
+  const pos = geo.getAttribute('position'), index = geo.index.array;
+  // The plain wall starts at WALL_FOOT 40 cm below grade and leans 0.35 m per metre.
+  // edgeDist starts 0.6 m outside the shoulder. Leave a small margin on bends.
+  const plain = geo.hasAttribute('color'), batter = plain ? 0.35 : BATTER;
+  const offset = WALL_FOOT - 0.6 + (plain ? 0.4 * batter + 0.03 : 0.08);
+  const distance = edgeDist.slice(), grade = new Float32Array(count);
+  // Walk the road once. Evaluate the local plane at each nearby grid vertex from its closest sample.
+  for (let k = 0; k < track.count; k++) {
+    const o = k * 3, x = track.pos[o], z = track.pos[o + 2];
+    const reach = Math.ceil((track.width[k] / 2 + 1.2) / cell + 2);
+    const cx = Math.round((x - x0) / cell), cz = Math.round((z - z0) / cell);
+    for (let j = cz - reach; j <= cz + reach; j++) for (let i = j * nx + cx - reach; i <= j * nx + cx + reach; i++) {
+      if (Math.abs(edgeDist[i]) > 2 * cell) continue;
+      const dx = pos.getX(i) - x, dz = pos.getZ(i) - z, d = grid.roadDist[i];
+      // The survey stores the nearest horizontal distance as a float, including at hairpins.
+      if (Math.fround(Math.sqrt(dx * dx + dz * dz)) !== d) continue;
+      grade[i] = track.pos[o + 1] - (dx * track.up[o] + dz * track.up[o + 2]) / track.up[o + 1];
+      distance[i] = edgeDist[i] - (offset + batter * Math.max(0, heights[i] - grade[i]));
+    }
+  }
+
+  // Both faces of a crossed edge must use exactly the same vertices, even where a cut runs out.
+  type Cut = { a: number; b: number; t: number; drop: number; top: number; bed: number };
+  const edges = new Map<number, Cut>(), added: Cut[] = [];
+  // The bottom is 30 cm below the edge. Keep at least 5 cm under it, cutting to 10 cm where needed.
+  const cut = (a: number, b: number) => {
+    const key = Math.min(a, b) * count + Math.max(a, b);
+    let e = edges.get(key);
+    if (!e) {
+      const t = distance[a] / (distance[a] - distance[b]);
+      const drop = lerp(heights[a] - grade[a], heights[b] - grade[b], t) + 0.4;
+      e = { a, b, t, drop: drop > 0.05 ? drop : 0, top: -1, bed: -1 };
+      edges.set(key, e);
+    }
+    return e;
+  };
+  const use = (e: Cut) => {
+    if (e.top >= 0) return;
+    e.top = e.bed = count + added.length;
+    added.push(e);
+    if (e.drop) {
+      e.bed++;
+      added.push(e);
+    }
+  };
+  const faces: { i: number; a: number; b: number; c: number; l: Cut; r: Cut }[] = [];
+  for (let i = 0; i < index.length; i += 3) {
+    let a = index[i], b = index[i + 1], c = index[i + 2];
+    const x = distance[a] < 0, y = distance[b] < 0, z = distance[c] < 0;
+    if (x === y && y === z) continue;
+    // Rotate the lone corner to a, preserving winding.
+    if (x === y) [a, b, c] = [c, a, b];
+    else if (x === z) [a, b, c] = [b, c, a];
+    const l = cut(a, b), r = cut(a, c);
+    if (l.drop || r.drop) {
+      use(l);
+      use(r);
+    }
+    faces.push({ i, a, b, c, l, r });
+  }
+  if (!added.length) return;
+  const extra: number[] = [], excavated = new Set<number>();
+  for (const { i, a, b, c, l, r } of faces) {
+    if (l.top < 0 && r.top < 0) continue;
+    if (l.drop || r.drop) excavated.add(i);
+    const inside = distance[a] < 0;
+    const u = inside ? l.bed : l.top, v = inside ? r.bed : r.top;
+    const m = inside ? l.top : l.bed, n = inside ? r.top : r.bed;
+    index[i] = a;
+    index[i + 1] = u < 0 ? b : u;
+    index[i + 2] = v < 0 ? c : v;
+    if (m >= 0) extra.push(m, b, c);
+    if (n >= 0) extra.push(m < 0 ? b : m, c, n);
+    if (u !== m) extra.push(u, m, n);
+    if (v !== n) extra.push(u, n, v);
+  }
+  const triangles = new Uint32Array(index.length + extra.length);
+  triangles.set(index);
+  triangles.set(extra, index.length);
+  geo.setIndex(new THREE.BufferAttribute(triangles, 1));
+  for (const [name, attr] of Object.entries(geo.attributes)) {
+    const size = attr.itemSize, length = size * (count + added.length);
+    const values = attr.array instanceof Uint8Array ? new Uint8Array(length) : new Float32Array(length);
+    values.set(attr.array);
+    let at = count;
+    for (const { a, b, t, drop, bed } of added) {
+      for (let k = 0; k < size; k++) values[at * size + k] = lerp(attr.array[a * size + k], attr.array[b * size + k], t);
+      if (name === 'position' && at === bed) values[at * size + 1] -= drop;
+      at++;
+    }
+    geo.setAttribute(name, new THREE.BufferAttribute(values, size, attr.normalized));
+  }
+
+  // Test the original triangle (same diagonal as rootingPoint) after planting. Dropping a tuft during
+  // planting would change every subsequent random draw. Keep everything outside the actual excavation.
+  return ({ x, z }: { x: number; z: number }) => {
+    const u = (x - x0) / cell, v = (z - z0) / cell, i = Math.floor(u), j = Math.floor(v);
+    const fx = u - i, fz = v - j, lower = fx + fz <= 1;
+    if (!excavated.has(6 * (j * (nx - 1) + i) + (lower ? 0 : 3))) return true;
+    const a = j * nx + i, b = distance[a + 1], c = distance[a + nx];
+    return lower
+      ? distance[a] * (1 - fx - fz) + b * fx + c * fz >= 0
+      : distance[a + nx + 1] * (fx + fz - 1) + b * (1 - fz) + c * (1 - fx) >= 0;
+  };
+}
+
 // the guardrail's post line (the beam's face stands 0.11 m in front of it: just behind the barrier line)
 const RAIL = 0.13;
 const AMBER = [1, 0.42, 0.04] as const, WHITE = [0.9, 0.9, 0.84] as const;
 
+export function townEntrance(track: Track, side: number, s: number) {
+  if (track.design.id !== 'kirifuri-lakeside') return false;
+  const access = (side === KIRIFURI_TOWN.access.side ? KIRIFURI_TOWN : KIRIFURI_F1).access;
+  // One metre of shoulder begins here. Leave a 10 m mouth for the apron in townStreets.
+  return s >= access.s - 5 && s < access.s + 5;
+}
+
+/** Level seats in the lamp models' own frames. The original GLB feet are
+ * 596 mm square. Keep them and the light positions fixed on banked grades. */
+export function lampFootings(shape: Shape, track: Track, sides: Sides, bases: readonly LampBase[], detailed: boolean) {
+  for (const { s, side, position: p } of bases) {
+    const out = p.clone().sub(track.getPos(s)).setY(0);
+    const lateral = out.length();
+    out.normalize();
+    const ring = (y: number, x0: number, x1: number, z: number) => {
+      const at = (a: number, b: number) => new THREE.Vector3(p.x + out.x * a - out.z * b, p.y + y, p.z + out.z * a + out.x * b);
+      return [at(x0, -z), at(x1, -z), at(x1, z), at(x0, z)];
+    };
+    const rings: THREE.Vector3[][] = [];
+    if (track.zone[s] === 'bridge') {
+      // Cast the regular posts into the parapet above the rail. The outer
+      // post stands only 20 mm inside the deck edge. Corbel it back onto the slab.
+      const outer = lateral > track.width[s] / 2 + SHOULDER + 0.45;
+      const top = outer ? 0.37 : 1.28;
+      if (outer) rings.push(ring(-0.44, -0.60, 0, 0.36));
+      rings.push(ring(outer ? -0.06 : -0.44, -0.30, 0.30, 0.36),
+        ring(top - 0.035, -0.30, 0.30, 0.36), ring(top, -0.265, 0.265, 0.325));
+    } else {
+      const valley = (side > 0 ? sides.right : sides.left).valley;
+      // The gutter ends at the first station of the next verge. Cross its
+      // open channel with a slab on both lips, from out 0.07 to 0.92.
+      const span = detailed && !(valley[s] && valley[s - 1]);
+      // Low omits the fill strip above the coarse terrain.
+      const depth = span ? 0.14 : detailed ? 0.22 : 2.5;
+      const seat = (y: number) => ring(y, span ? -0.53 : -0.32, 0.32, 0.325);
+      rings.push(seat(0.003 - depth), seat(0.003));
+      if (span) {
+        const q = rings[0];
+        shape.quad(q[0], q[1], q[2], q[3], s);
+      }
+    }
+    for (let k = 1; k < rings.length; k++) {
+      const a = rings[k - 1], b = rings[k];
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4;
+        shape.quad(a[j], a[i], b[i], b[j], s, a[i].y - p.y);
+      }
+    }
+    const top = rings[rings.length - 1];
+    shape.quad(top[0], top[3], top[2], top[1], s);
+  }
+}
+
+/** Both the board and the reflector need the actual station, after the shift clear of a lamp. */
+export function bendBoards(track: Track, bases: readonly LampBase[]) {
+  return findCorners(track, 40).filter(c => c.start >= 30 && c.end <= track.count - 30).map(({ start, end, dir }) => {
+    const n = clamp(Math.round((end - start) / 10), 2, 7);
+    const stations = Array.from({ length: n }, (_, m) => {
+      const s = Math.round(lerp(start, end, (m + 0.5) / n));
+      return bases.some(b => b.s === s && b.side === dir) ? s - 1 : s;
+    });
+    return { dir, stations, warning: start - 45 };
+  });
+}
+
 /** Lays the roadside of a mountain course into `rs`. */
-export function layRoadside(rs: Roadside, sides: Sides) {
+export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase[] = []) {
   const { track } = rs;
+  lampFootings(rs.cast, track, sides, bases, true);
   const n = track.count, last = n - 1;
   const bridge = new Uint8Array(n), shed = new Uint8Array(n);
   for (const [a, b] of track.zoneRanges('bridge')) for (let i = a; i <= b; i++) bridge[i] = 1;
   for (const [a, b] of track.zoneRanges('rockshed')) for (let i = a + 20; i <= b - 10; i++) shed[i] = 1;
   const parts = Object.fromEntries((['guardrail', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence'] as RoadsideId[]).map((id) => [id, roadsidePart(id)])) as Record<RoadsideId, RoadsidePart | null>;
-  const p = new THREE.Vector3(), q = new THREE.Vector3(), r = new THREE.Vector3(), t = new THREE.Vector3();
+  const r = new THREE.Vector3(), t = new THREE.Vector3();
+  // Keep the nominal stations except where a foundation occupies the strip.
+  // A distance marker and a reflector can share a station on the left, so
+  // pass them on opposite sides of the light, still on the same verge.
+  const occupied = (s: number, side: number, half = 0) =>
+    bases.some(b => b.side === side && Math.abs(b.s - s) < half + 0.56);
 
   const steelSink = (s: number, lensTint: readonly [number, number, number] = AMBER) => (material: string) => {
     if (material === 'reflector') return rs.reflector.use(lensTint);
@@ -423,8 +677,10 @@ export function layRoadside(rs: Roadside, sides: Sides) {
     return rs.steel(s).near;
   };
 
+  const bends = bendBoards(track, bases);
   // 視線誘導標: a 10 cm lens on each face, white on the road's left, orange on its right (the centre line's side)
   const delineator = (s: number, side: number, out: number) => {
+    if (occupied(s, side) || bends.some(b => b.dir === side && b.stations.includes(s))) s -= 0.8;
     const tint = side > 0 ? AMBER : WHITE;
     // (the model's lenses are 0.985 m above its foot, on its axis)
     const h = rs.track.headingAt(s);
@@ -438,6 +694,7 @@ export function layRoadside(rs: Roadside, sides: Sides) {
   };
 
   const kmPost = (s: number, side: number, out: number) => {
+    if (occupied(s, side)) s += 0.8;
     const steel = rs.steel(s).near;
     rs.box(steel.use('post_white'), s - 0.06, s + 0.06, side, out - 0.06, out + 0.06, -0.1, 0.42, 'fbse');
     rs.box(steel.use('blue'), s - 0.06, s + 0.06, side, out - 0.06, out + 0.06, 0.42, 0.52, 'fbset');
@@ -448,6 +705,7 @@ export function layRoadside(rs: Roadside, sides: Sides) {
     const spans = Math.floor((b - a - 2) / 4);
     if (spans < 1) return;
     const s0 = a + (b - a - spans * 4) / 2;
+    rs.barriers.run(s0, s0 + spans * 4, 0.61, (s) => rs.face(s, side, RAIL - 0.09, 0.425, 0.775));
     for (let k = 0; k < spans; k++) {
       const s = s0 + k * 4;
       const steel = rs.steel(s);
@@ -469,14 +727,22 @@ export function layRoadside(rs: Roadside, sides: Sides) {
     const g1 = rs.rise(i, side, 1.3), g2 = rs.rise(i, side, 2.3), g3 = rs.rise(i, side, 3.6);
     return [[0, 0], [0.6, -0.03], [1.3, Math.max(g1 + 0.06, -0.16)], [2.3, Math.max(g2 + 0.06, -0.7)], [3.6, g3 - 0.45]];
   };
-  const mountainVerge = (i: number, side: number): Profile => {
+  const wallFill = (i: number, side: number, o: number, h: number): Profile => [
+    [o + 0.3, h + 0.16], [o + 1.1, Math.max(rs.rise(i, side, o + 1.1) + 0.06, h - 0.25)], [o + 2.4, rs.rise(i, side, o + 2.4) - 0.45],
+  ];
+  const mountainVerge = (i: number, side: number, atWall = false): Profile => {
+    // Share the bank behind the last coping stone. The adjoining shoulder otherwise
+    // ends below the fill and leaves its underside open, even with the end face closed.
+    if (atWall) return [[0.78, 0.012], ...wallFill(i, side, WALL_FOOT + 0.3 * BATTER, 0.3)];
     const g1 = rs.rise(i, side, 1.5), g2 = rs.rise(i, side, 2.6), g3 = rs.rise(i, side, 3.9);
     return [[0.78, 0.012], [1.5, Math.max(g1 + 0.06, 0.04)], [2.6, Math.max(g2 + 0.06, 0.02)], [3.9, g3 - 0.45]];
   };
 
   const valleyRun = (a: number, b: number, side: number) => {
-    for (const [a2, b2] of stretches(a, b, (i) => !bridge[i])) {
-      rs.groundStrip(rowsOf(a2, Math.min(b2 + 1, last)), side, (i) => valleyVerge(i, side));
+    for (const [a2, b2] of stretches(a, b, (i) => !bridge[i] && !townEntrance(track, side, i))) {
+      // The last bridge sample is the joint. Start the fill there, keeping the steel at its own stations.
+      const start = bridge[a2 - 1] ? a2 - 1 : a2;
+      rs.groundStrip(roadRows(start, Math.min(b2 + 1, last)), side, (i) => valleyVerge(i, side));
       if (b2 - a2 < 6) continue;
       guardrail(a2, b2, side);
       for (let s = Math.ceil((a2 + 2) / 20) * 20; s <= b2 - 2; s += 20) delineator(s, side, RAIL + 0.3);
@@ -496,41 +762,94 @@ export function layRoadside(rs: Roadside, sides: Sides) {
     let top = 0;
     for (const h of H) top = Math.max(top, h);
     const sprayed = top > 4.3;
-    const rows = rowsOf(a, b);
+    // Put a section at every upright so the coping, slope and cross beams turn together in bends.
+    const rows = roadRows(a, b);
+    // The fence feet follow the straight segments of the coping. An omitted sample on the curved runout
+    // could otherwise hold a shoe more than 10 cm above it.
+    for (let i = 1; i < rows.length; i++) {
+      const l = rows[i - 1] - a, r = rows[i] - a;
+      if (r - l === 2) H[l + 1] = (H[l] + H[r]) / 2;
+    }
     const topOut = (s: number) => WALL_FOOT + hAt(s) * BATTER;
-    rs.sweep(sprayed ? rs.shotcrete : rs.block, rows, side, (i) => [[WALL_FOOT, -0.35], [topOut(i), hAt(i)]]);
+    rs.barriers.run(a, b, sprayed ? 0.18 : 0.24, (s) =>
+      rs.face(s, side, WALL_FOOT + Math.min(hAt(s) * 0.5, 1.2) * BATTER, 0, hAt(s)));
+    rs.sweep(sprayed ? rs.shotcrete : rs.block, rows, side, (i) => [[WALL_FOOT - 0.35 * BATTER, -0.35], [topOut(i), hAt(i)]]);
     // the coping, and behind it the ground that meets the slope
     rs.sweep(rs.cast, rows, side, (i) => {
-      const o = topOut(i), h = hAt(i);
-      return [[o, h], [o - 0.05, h], [o - 0.05, h + 0.16], [o + 0.3, h + 0.16]];
+      const o = topOut(i), h = hAt(i), edge = o - (sprayed ? 0.22 : 0.055);
+      return [[o, h], [edge, h], [edge, h + 0.13], [edge + 0.03, h + 0.16], [o + 0.3, h + 0.16]];
     });
-    rs.groundStrip(rows, side, (i) => {
-      const o = topOut(i), h = hAt(i);
-      return [[o + 0.3, h + 0.16], [o + 1.1, Math.max(rs.rise(i, side, o + 1.1) + 0.06, h - 0.25)], [o + 2.4, rs.rise(i, side, o + 2.4) - 0.45]];
-    });
-    rs.sweep(rs.cast, rowsOf(a, Math.min(b + 1, last)), side, GUTTER_TO_WALL);
+    rs.groundStrip(rows, side, (i) => wallFill(i, side, topOut(i), hAt(i)));
+    // Return the wall and its chamfered coping into the bank on the two exposed ends.
+    for (const [s, dir] of [[a, 1], [b, -1]]) {
+      const h = hAt(s), o = topOut(s), edge = o - (sprayed ? 0.22 : 0.055);
+      const inside = rs.at(s + dir, side, o, h);
+      const at = (x: number, y: number) => rs.at(s, side, x, y);
+      const back = (y: number) => at(o + 0.3, y);
+      rs.cast.quadFrom(inside, at(WALL_FOOT - 0.35 * BATTER, -0.35), back(-0.35), back(h), at(o, h), s);
+      rs.cast.quadFrom(inside, at(edge, h), back(h), back(h + 0.13), at(edge, h + 0.13), s);
+      rs.cast.quadFrom(inside, at(edge, h + 0.13), back(h + 0.13), back(h + 0.16), at(edge + 0.03, h + 0.16), s, 0.13);
+    }
+    // The verge starts at b. Extending this strip another metre buries its last section in the verge.
+    rs.sweep(rs.cast, rows, side, GUTTER_TO_WALL);
     if (!sprayed) return;
 
-    // the frame of beams on the sprayed slope (法枠): ribs every 2 m, a beam every 2 m of height
-    const len = Math.hypot(1, BATTER), nx = -1 / len, ny = BATTER / len, proud = 0.11;
-    const face = (s: number, height: number, lift: number, target: THREE.Vector3) => rs.at(s, side, WALL_FOOT + height * BATTER + nx * lift, height + ny * lift, target);
+    // 法枠. A chamfer on each arris catches grazing light. The uprights stand proud of the cross beams
+    // and the latter end inside the uprights, so the two faces never fight for depth at a joint.
+    const len = Math.hypot(1, BATTER), nx = -1 / len, ny = BATTER / len;
+    const face = (s: number, h: number, depth: number) => rs.at(s, side, WALL_FOOT + h * BATTER + nx * depth, h + ny * depth);
+    const rib: Profile = [[-0.16, -0.025], [-0.16, 0.145], [-0.13, 0.175], [0.13, 0.175], [0.16, 0.145], [0.16, -0.025]];
+    // An anchor cap on a splayed bearing plate at alternate intersections. Keep this small hardware in
+    // the existing near steel mesh. It leaves the scene with the detailed fence and rail.
+    const anchor = (s: number, h: number) => {
+      const steel = rs.steel(s).near.use('grating');
+      const inside = face(s, h, 0.13);
+      const square = (r: number, d: number) => [face(s - r, h - r, d), face(s + r, h - r, d), face(s + r, h + r, d), face(s - r, h + r, d)];
+      const back = square(0.11, 0.168), front = square(0.092, 0.203);
+      for (let j = 0; j < 4; j++) {
+        const k = (j + 1) % 4;
+        steel.quadFrom(inside, back[j], back[k], front[k], front[j], s, h);
+      }
+      steel.quadFrom(inside, front[0], front[1], front[2], front[3], s, h);
+      steel.use('bare');
+      const tip = face(s, h, 0.241);
+      const normal = tip.clone().sub(inside).normalize();
+      const c = steel.vertex(tip, normal, s, h);
+      for (let j = 0; j < 6; j++) {
+        const angle = -side * j * Math.PI / 3;
+        const u = s + Math.cos(angle) * 0.053, v = h + Math.sin(angle) * 0.053;
+        const p = face(u, v, 0.202);
+        steel.vertex(p, p.clone().sub(inside).normalize(), u, v);
+        steel.idx.push(c, c + 1 + j, c + 1 + (j + 1) % 6);
+      }
+    };
     for (const level of [1.3, 3.3, 5.3]) {
       for (const [a2, b2] of stretches(a, b, (i) => hAt(i) >= level + 0.5)) {
-        if (b2 - a2 < 3) continue;
-        const lo = level - 0.15, hi = level + 0.15;
-        rs.sweep(rs.cast, rowsOf(a2, b2), side, [
-          [WALL_FOOT + lo * BATTER, lo], [WALL_FOOT + lo * BATTER + nx * proud, lo + ny * proud],
-          [WALL_FOOT + hi * BATTER + nx * proud, hi + ny * proud], [WALL_FOOT + hi * BATTER, hi],
-        ]);
+        const from = a2 + a2 % 2, to = b2 - b2 % 2;
+        if (to <= from) continue;
+        const beam: Profile = rib.map(([dh, d]) => {
+          const h = level + dh / len, depth = d - 0.04;
+          return [WALL_FOOT + h * BATTER + nx * depth, h + ny * depth];
+        });
+        rs.sweep(rs.cast, rowsOf(from, to), side, beam, level * len - 0.36);
+        for (let i = Math.ceil(from / 4) * 4; i <= to; i += 4) anchor(i, level);
       }
     }
-    for (let i = Math.ceil(a / 2) * 2; i <= b; i += 2) {
+    for (let j = 1; j < rows.length - 1; j++) {
+      const i = rows[j];
       const h = hAt(i);
       if (h < 1.2) continue;
-      const s0 = i - 0.14, s1 = i + 0.14, lo = -0.3, hi = h - 0.02;
-      const inside = face(i, (lo + hi) / 2, -0.3, t);
-      rs.cast.quadFrom(inside, face(s0, lo, proud, p), face(s1, lo, proud, q), face(s1, hi, proud, r), face(s0, hi, proud, new THREE.Vector3()));
-      for (const s of [s0, s1]) rs.cast.quadFrom(inside, face(s, lo, 0, p), face(s, lo, proud, q), face(s, hi, proud, r), face(s, hi, 0, new THREE.Vector3()));
+      const inside = face(i, h / 2, 0);
+      // Follow the coping's straight segments all the way into its underside, also where the wall runs out.
+      const ends = rib.map(([ds, d]) => {
+        const next = rows[j + Math.sign(ds)];
+        const cap = lerp(h, hAt(next), ds / (next - i));
+        return [face(i + ds, -0.3, d), face(i + ds, cap + 0.02, d)];
+      });
+      for (let k = 1; k < ends.length; k++) {
+        const [a0, a1] = ends[k - 1], [b0, b1] = ends[k];
+        rs.cast.quadFrom(inside, a0, b0, b1, a1, i + rib[k - 1][0], -0.3 * len);
+      }
     }
     // a rockfall fence on the coping of the high stretches
     for (const [a2, b2] of stretches(a, b, (i) => hAt(i) >= 3.6)) {
@@ -548,16 +867,38 @@ export function layRoadside(rs: Roadside, sides: Sides) {
     }
   };
 
+  // On a cutting the coarse terrain can rise through the gutter. Place the basin a few metres either way
+  // where its bottom clears the actual ground triangles (the same test as for a plant's roots).
+  const grateFits = (s: number, side: number) => {
+    if (occupied(s + 0.5, side, 0.5)) return false;
+    for (let ds = 0; ds <= 1; ds += 0.25) for (const out of [0.14, 0.39, 0.64]) {
+      const p = rs.at(s + ds, side, out, -0.055, t);
+      if (rootingPoint(rs.terrain.near, p.x, p.z).y > p.y) return false;
+    }
+    return true;
+  };
   const mountainRun = (a: number, b: number, side: number) => {
-    for (const [a2, b2] of stretches(a, b, (i) => !bridge[i])) {
-      rs.sweep(rs.cast, rowsOf(a2, Math.min(b2 + 1, last)), side, GUTTER);
+    for (const [a2, b2] of stretches(a, b, (i) => !bridge[i] && !townEntrance(track, side, i))) {
+      // Keep the lip and the verge on the same chords, including a wall ending at an odd metre.
+      const rows = new Set(roadRows(a2, Math.min(b2 + 1, last)));
+      if (bridge[a2 - 1]) {
+        rows.add(a2 - 1);
+        rs.groundStrip([a2 - 1, a2], side, (i) => mountainVerge(i, side));
+      }
+      const join = (a: number, b: number) => {
+        rows.add(a).add(b);
+        return roadRows(a, b);
+      };
       if (b2 - a2 >= 6) {
         // (the grating's model has its top 0.06 m above its origin)
-        if (parts.gutter_grate) for (let s = Math.ceil((a2 + 3) / 24) * 24 + 7; s <= b2 - 3; s += 24) rs.bake(parts.gutter_grate, steelSink(s), s, side, 1, 0.39, 0.012 - 0.06);
+        if (parts.gutter_grate) for (let s = Math.ceil((a2 + 3) / 24) * 24 + 7; s <= b2 - 3; s += 24) {
+          const ds = [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6, -7, 7].find((d) => s + d <= b2 - 2 && grateFits(s + d, side));
+          if (ds !== undefined) rs.bake(parts.gutter_grate, steelSink(s + ds), s + ds, side, 1, 0.39, 0.012 - 0.06);
+        }
         for (let s = Math.ceil((a2 + 2) / 40) * 40 + 20; s <= b2 - 2; s += 40) delineator(s, side, 0.71);
       }
       // under a rock shed its back wall stands behind the gutter
-      for (const [a3, b3] of stretches(a2, b2, (i) => !!shed[i])) rs.sweep(rs.cast, rowsOf(a3, Math.min(b3 + 1, last)), side, GUTTER_TO_WALL);
+      for (const [a3, b3] of stretches(a2, b2, (i) => !!shed[i])) rs.sweep(rs.cast, join(a3, Math.min(b3 + 1, last)), side, GUTTER_TO_WALL);
       for (const [a3, b3] of stretches(a2, b2, (i) => !shed[i])) {
         // A wall where the road is cut into the slope: three quarters as high as the ground stands 6 m behind the
         // barrier line (the terrain's own cutting starts gently, the wall is what makes it steep; the ground behind
@@ -577,10 +918,18 @@ export function layRoadside(rs: Roadside, sides: Sides) {
         for (const [a4, b4] of stretches(a3, b3, (i) => want[i - a3] >= 1)) {
           if (b4 - a4 < 8) continue;
           wall(a4, b4, side, want, a3);
-          if (a4 > from) rs.groundStrip(rowsOf(from, a4), side, (i) => mountainVerge(i, side));
+          if (a4 > from) rs.groundStrip(join(from, a4), side, (i) => mountainVerge(i, side, i === a4 || (from > a3 && i === from)));
           from = b4;
         }
-        if (from < Math.min(b3 + 1, last)) rs.groundStrip(rowsOf(from, Math.min(b3 + 1, last)), side, (i) => mountainVerge(i, side));
+        if (from < Math.min(b3 + 1, last)) rs.groundStrip(join(from, Math.min(b3 + 1, last)), side, (i) => mountainVerge(i, side, from > a3 && i === from));
+      }
+      const channel = [...rows].sort((l, r) => l - r);
+      rs.sweep(rs.cast, channel, side, GUTTER);
+      // The adjoining fill has no underside. Return the channel to grade at both ends.
+      if (channel.length > 1) for (const [s, dir] of [[channel[0], -1], [channel[channel.length - 1], 1]]) {
+        const inside = rs.at(s, side, 0.39, -0.15).addScaledVector(track.getFwd(s), dir);
+        const rim = (i: number) => rs.at(s, side, ...GUTTER[i]);
+        rs.cast.quadFrom(inside, rim(1), rim(2), rim(3), rim(4), s);
       }
     }
   };
@@ -618,6 +967,8 @@ export function layRocksheds(rs: Roadside, sides: Sides, covers: number[]) {
   for (const [a, b] of roofSpans(track)) {
     const mid = Math.round((a + b) / 2);
     const mountain = sides.right.valley[mid] ? -1 : 1;
+    rs.barriers.run(a, b, 0.23, (s) => rs.face(s, mountain, 0.9, 0, roofH));
+    rs.barriers.run(a, b, 0.23, (s) => rs.face(s, -mountain, 0.3, 0, 0.8));
     // the slab's valley edge, measured from the mountain side's barrier line
     const V = -(track.width[mid] + SHOULDER * 2 + 0.6);
     const rows = rowsOf(a, b);
@@ -639,6 +990,7 @@ export function layRocksheds(rs: Roadside, sides: Sides, covers: number[]) {
     // the roof's footprint for the rain: quads every 6 m
     const edgeL = new THREE.Vector3(), edgeR = new THREE.Vector3();
     let prev: number[] | null = null;
+    let previousLeft: THREE.Vector3 | undefined, previousRight: THREE.Vector3 | undefined;
     for (let i = a; ; i = Math.min(b, i + 6)) {
       const hw = track.width[i] / 2 + SHOULDER;
       track.pointAt(i, mountain * (hw + 1.2), edgeL);
@@ -646,6 +998,11 @@ export function layRocksheds(rs: Roadside, sides: Sides, covers: number[]) {
       const row = [edgeL.x, edgeL.z, edgeR.x, edgeR.z, Math.max(edgeL.y, edgeR.y) + roofH + 0.9];
       if (prev) covers.push(prev[0], prev[1], prev[2], prev[3], row[2], row[3], row[0], row[1], Math.max(prev[4], row[4]));
       prev = row;
+      edgeL.y += roofH;
+      edgeR.y += roofH;
+      if (previousLeft && previousRight) rs.barriers.deck(previousLeft, previousRight, edgeR, edgeL);
+      previousLeft = edgeL.clone();
+      previousRight = edgeR.clone();
       if (i === b) break;
     }
     for (let i = a + 6; i <= b; i += 14) {
@@ -665,16 +1022,32 @@ export function layBridges(rs: Roadside, terrain: TerrainData) {
   const lights: { s: number; position: THREE.Vector3 }[] = [];
   const p = new THREE.Vector3();
   for (const [a, b] of track.zoneRanges('bridge')) {
-    const rows = rowsOf(a, b);
+    // The toe of the parapet shares the asphalt edge, including its even chords on a bend.
+    const deckRows = roadRows(a, b), rows = rowsOf(a, b);
+    const posts = new Map<number, number>();
+    for (let i = a + 10; i <= b - 5; i += 32) {
+      const side = posts.size % 2 ? 1 : -1;
+      posts.set(i, side);
+      track.pointAt(i, side * (track.width[i] / 2 + SHOULDER + 0.3), p);
+      lights.push({ s: i, position: p.clone() });
+    }
     for (const side of [1, -1]) {
-      rs.sweep(rs.formed, rows, side, [[0.03, 0], [0.09, 0.28], [0.11, 0.92], [0.33, 0.92], [0.36, 0.25], [0.62, 0.22], [0.62, -0.5], [0.3, -0.62], [-0.9, -0.62], [-0.9, -2.2], [-2.7, -2.2], [-2.7, -0.62]]);
+      rs.sweep(rs.formed, deckRows, side, [[0, 0], [0.09, 0.28], [0.11, 0.92], [0.33, 0.92], [0.36, 0.25], [0.62, 0.22], [0.62, -0.5], [0.3, -0.62], [-0.9, -0.62], [-0.9, -2.2], [-2.7, -2.2], [-2.7, -0.62]]);
+      rs.barriers.run(a, b, 0.26, (s) => rs.face(s, side, 0.085, 0, 0.92));
       // the rail on the parapet: a box tube on short posts
       rs.steelwork.use('bare');
-      rs.sweep(rs.steelwork, rows, side, [[0.17, 1.12], [0.17, 1.2], [0.27, 1.2], [0.27, 1.12], [0.17, 1.12]]);
+      // Each tube ends inside the cast pier, clear of the embedded lamp shaft.
+      const tube: Profile = [[0.17, 1.12], [0.17, 1.2], [0.27, 1.2], [0.27, 1.12], [0.17, 1.12]];
+      let start = a;
+      for (const [s, edge] of posts) if (side === edge) {
+        rs.sweep(rs.steelwork, [start, ...rows.filter(i => i > start && i < s), s - 0.19], side, tube);
+        start = s + 0.19;
+      }
+      rs.sweep(rs.steelwork, [start, ...rows.filter(i => i > start)], side, tube);
       for (let i = a + 1; i < b; i += 2) rs.box(rs.steelwork, i - 0.03, i + 0.03, side, 0.19, 0.25, 0.92, 1.12, 'fbse');
     }
     // the deck's underside between the girders
-    rs.sweep(rs.formed, rows, 1, (i) => [[-2.7, -0.62], [-(track.width[i] + SHOULDER * 2 - 2.7), -0.62]]);
+    rs.sweep(rs.formed, deckRows, 1, (i) => [[-2.7, -0.62], [-(track.width[i] + SHOULDER * 2 - 2.7), -0.62]]);
     // piers
     for (let i = a + 25; i < b - 10; i += 45) {
       track.pointAt(i, 0, p);
@@ -683,12 +1056,6 @@ export function layBridges(rs: Roadside, terrain: TerrainData) {
       const hw = track.width[i] / 2 + SHOULDER;
       rs.box(rs.formed, i - 1.1, i + 1.1, 1, -hw - 4.4, -hw + 4.4, -3.5, -2.2, 'fbseu');
       rs.box(rs.formed, i - 0.9, i + 0.9, 1, -hw - 2.4, -hw + 2.4, ground - 4 - p.y, -3.5, 'fbse');
-    }
-    let k = 0;
-    for (let i = a + 10; i <= b - 5; i += 32) {
-      const side = k++ % 2 ? 1 : -1;
-      track.pointAt(i, side * (track.width[i] / 2 + SHOULDER + 0.3), p);
-      lights.push({ s: i, position: p.clone() });
     }
   }
   return lights;

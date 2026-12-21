@@ -118,10 +118,21 @@ class Twig:
                 self.blade(p, d, nrm, length * rng.u(0.75, 1.2), width, col, np.asarray(tip) * max(0.5, k), shape, fold=0.25, curl=rng.u(-0.15, 0.2), segs=2, thickness=thickness)
             s += spacing * rng.u(0.7, 1.3)
 
-    def result(self):
+    def result(self, anchored=False):
         """(arrays for nature_kit.to_object, width, length): the twig centred across, its lowest point on y = 0"""
         P, N, C, T = np.concatenate(self.P), np.concatenate(self.N), np.concatenate(self.C), np.concatenate(self.T)
         P = P.copy()
+        if anchored:
+            # A tree card starts 6% behind its branch (foliage in nature_kit).
+            # Fit a shoot about its stem, leaving a short overlap at that joint.
+            length = P[:, 1].max() / 0.94
+            width = length * (256 * 0.94) / (384 * 0.96)
+            scale = width / (2 * np.abs(P[:, 0]).max())
+            P[:, 0] *= scale
+            P[:, 1] += length * 0.02
+            N[:, 0] /= scale
+            N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+            return (P, N, np.zeros((len(P), 2)), C, T), float(width), float(length)
         P[:, 0] -= (P[:, 0].min() + P[:, 0].max()) / 2
         P[:, 1] -= P[:, 1].min()
         width, length = P[:, 0].max() - P[:, 0].min(), P[:, 1].max()

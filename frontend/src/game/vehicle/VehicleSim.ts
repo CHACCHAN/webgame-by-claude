@@ -1,6 +1,8 @@
 import { Quaternion, Vector3 } from 'three';
 import { clamp, damp, lerp, smoothstep } from '../util/math';
 import { type CarSpec, torqueAt } from './carSpecs';
+import { kindOf } from './kinds';
+import { RideMotion, TYRE_FORCE_LIFT } from './ride';
 import { TRACTION_RISE } from './vvvf';
 import { bikeLimits } from './bikes';
 import { EDWARDS_AIR, jetRpm, jetThrust } from './jets';
@@ -134,11 +136,13 @@ export class VehicleSim {
   private lastVel = new Vector3();
 
   readonly rideHeight: number;
+  readonly ride?: RideMotion;
   readonly halfHeight: number;
 
   constructor(physics: PhysicsWorld, spec: CarSpec, position: Vector3, heading: number) {
     this.physics = physics;
     this.spec = spec;
+    if (kindOf(spec) === 'car') this.ride = new RideMotion(spec);
     const { width, height, length } = spec.size;
     this.halfHeight = height / 2;
     const clearance = spec.clearance ?? 0.16;
@@ -242,6 +246,7 @@ export class VehicleSim {
 
   /** Place the car at rest at a position/heading (respawn, grid). */
   reset(position: Vector3, heading: number, speed = 0) {
+    this.ride?.reset();
     const q = _q.setFromAxisAngle(UP, heading);
     this.body.setTranslation({ x: position.x, y: position.y + this.rideHeight + 0.08, z: position.z }, true);
     this.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
@@ -277,6 +282,11 @@ export class VehicleSim {
 
   get gearCount() {
     return this.spec.gears.length;
+  }
+
+  /** The brake pedal drives the car in reverse. Record the same switch the model displays. */
+  get stopLights() {
+    return !!this.input.hold || this.input.handbrake || (this.gear === -1 ? this.input.throttle : this.input.brake) > 0.2;
   }
 
   private gearRatio(g = this.gear) {
@@ -597,6 +607,7 @@ export class VehicleSim {
     // spun round at every corner entry, the front all steering under power)
     const pitchShift = spec.bike ? (spec.mass * this.longAcc * spec.bike.com.height) / spec.wheelbase / 2 : 0;
     const bikeG = spec.bike ? spec.mass * 9.81 : 0;
+    let forwardImpulse = 0, rightImpulse = 0;
     for (const w of this.wheels) {
       if (!w.grounded) continue;
       const n = w.contactNormal;
@@ -682,8 +693,12 @@ export class VehicleSim {
       if (w.driven) spinDemand = Math.max(spinDemand, spinning);
 
       _imp.copy(_f).multiplyScalar(fx).addScaledVector(_lat, fy).multiplyScalar(dt);
+      if (this.ride) {
+        forwardImpulse += _imp.dot(this.forward);
+        rightImpulse += _imp.dot(this.right);
+      }
       // apply between contact and COM height to tame body roll
-      _p.copy(w.contactPoint).lerp(com as unknown as Vector3, 0.35);
+      _p.copy(w.contactPoint).lerp(com as unknown as Vector3, TYRE_FORCE_LIFT);
       body.applyImpulseAtPoint(_imp, _p, true);
 
       // wheel rotation (visual + rpm source)
@@ -698,6 +713,7 @@ export class VehicleSim {
       const lockSlide = lockedRear && Math.abs(vF) > 3 ? 0.8 : 0;
       w.skid = damp(w.skid, clamp(Math.max(latSlide, spinSlide, lockSlide), 0, 1), 12, dt);
     }
+    this.ride?.step(dt, forwardImpulse, rightImpulse, this.wheels, this.rideHeight);
     this.wheelSpin = damp(this.wheelSpin, clamp(spinDemand * 0.8, 0, 1.5), spinDemand > this.wheelSpin ? 8 : 3, dt);
     this.airborne = grounded === 0;
     if (spec.tank?.running === 'tracks' && grounded >= 2) this.skidSteer(dt, fwdSpeed);

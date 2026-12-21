@@ -1,20 +1,22 @@
 import * as THREE from 'three';
 import { SpriteNodeMaterial } from 'three/webgpu';
-import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp as clampNode, dot, exp, instancedBufferAttribute, instancedDynamicBufferAttribute, max, normalize, saturate as clamp01, select, smoothstep as smoothstepNode, uniform, uv, varying, vec4 } from 'three/tsl';
+import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp as clampNode, dot, exp, instancedBufferAttribute, instancedDynamicBufferAttribute, max, normalize, saturate as clamp01, select, smoothstep as smoothstepNode, uv, varying, vec4 } from 'three/tsl';
+import { lightTransmission } from './atmosphere';
 import type { Float, Vec3, Vec4 } from './tslNoise';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Track } from '../track/Track';
 import { clamp, rng, smoothstep } from '../util/math';
 import { CAR_ORDER, CAR_SPECS } from '../vehicle/carSpecs';
 import { trafficPaints } from '../vehicle/paints';
+import { trafficGeometry, TrafficBodyMaterial } from './trafficBody';
 import { TRAFFIC_PARTS, trafficModel, type TrafficModel } from './trafficModels';
 import { measureCar, VEHICLE_SHADE, type ShadeBody, type ShadeBox } from './vehicleShade';
 
 /**
  * The autobahn's background traffic (no physics, nobody to hit): the game's own cars coming the other way on the
  * opposite carriageway, and tail lights far ahead in our direction that keep their distance (they fade out before
- * the player catches up with them). Each vehicle is a few light sprites in one Points draw; within `modelRange` a
- * car is drawn as a light copy of its model (render/trafficModels.ts: four instanced meshes per car, paint
+ * the player catches up with them). The lamps share one instanced sprite draw; within `modelRange` a
+ * car is drawn as a light copy of its model (render/trafficModels.ts: one instanced mesh per car model, paint
  * coloured per instance), the lorries ahead as a dark box. All moved on the CPU every frame (~100 vehicles).
  */
 
@@ -27,6 +29,8 @@ interface Vehicle {
   dir: 1 | -1;
   lat: number;
   speed: number;
+  cruise: number;
+  half: number;
   truck: boolean;
   /** which car (index into CAR_ORDER) */
   kind: number;
@@ -100,9 +104,8 @@ function bodyGeometry(truck: boolean) {
 }
 
 interface CarKind {
-  /** one instanced mesh per model part (the paint first, coloured per instance) */
-  meshes: THREE.InstancedMesh[];
-  paint: THREE.InstancedMesh | null;
+  mesh: THREE.InstancedMesh;
+  tint: THREE.InstancedBufferAttribute;
   used: number;
   /** its body and roof as the vehicles' shade has them (`vehicleShade.ts`), in the car's frame on the road */
   shade: { center: THREE.Vector3; half: THREE.Vector3 }[];
@@ -141,11 +144,11 @@ function sizeBoxes(id: string): CarKind['shade'] {
 export class AutobahnTraffic {
   readonly group = new THREE.Group();
   private readonly vehicles: Vehicle[] = [];
+  /** Travel order within each fixed lane. The leader is always first. */
+  private readonly lanes = new Map<number, Vehicle[]>();
   private readonly lights: LightDef[][] = [];
   private readonly points: THREE.Sprite;
   private readonly dynamic: THREE.InstancedBufferAttribute[] = [];
-  /** the scene's fog density (read from the scene the group is in) */
-  private readonly fogDensity = uniform(0);
   private readonly trucks: THREE.InstancedMesh;
   private readonly kinds: CarKind[] = [];
   private readonly pos: Float32Array;
@@ -157,6 +160,7 @@ export class AutobahnTraffic {
   // (the lamps sit just outside the bodies: inside a box the body hides them)
   private hint = -1;
   private last = -1;
+  private windowS = 0;
   /** the cars near the camera, for the vehicles' shade (`render/vehicleShade.ts`): set by `update` */
   readonly near: TrafficShade[] = [];
   private readonly shades: TrafficShade[] = [];
@@ -177,8 +181,8 @@ export class AutobahnTraffic {
     const models = CAR_ORDER.map((id) => trafficModel(id));
     for (let k = 0; k < counts.oncoming + counts.ahead; k++) {
       const dir: 1 | -1 = k < counts.oncoming ? -1 : 1;
-      const v: Vehicle = { s: 0, dir, lat: 0, speed: 0, truck: false, kind: Math.floor(this.r() * CAR_ORDER.length), color: new THREE.Color() };
-      this.respawn(v, dir < 0 ? -400 + this.r() * 3600 : 400 + this.r() * 3000, true);
+      const v: Vehicle = { s: 0, dir, lat: 0, speed: 0, cruise: 0, half: 0, truck: false, kind: Math.floor(this.r() * CAR_ORDER.length), color: new THREE.Color() };
+      this.respawn(v, dir < 0 ? -400 + this.r() * 3600 : 400 + this.r() * 3000, 0, true);
       this.vehicles.push(v);
       this.lights.push(v.truck ? truckLights() : modelLights(models[v.kind], this.r() < 0.4));
     }
@@ -212,8 +216,7 @@ export class AutobahnTraffic {
     // a lamp shines towards where it faces; marker lamps (no facing) all round
     const face = select(dot(aFacing, aFacing).greaterThan(0.5), smoothstepNode(-0.05, 0.4, dot(aFacing, normalize(toLamp).negate())), 1);
     // the scene's fog dims the lamp (drawn additively: it cannot be mixed towards the fog's colour)
-    const fd = this.fogDensity.mul(dist);
-    const k = face.mul(exp(fd.mul(fd).negate())).mul(aGain);
+    const k = face.mul(lightTransmission(aPos)).mul(aGain);
     const px = aSize.mul(900).div(max(dist, 0.5));
     // far away a lamp stays a 1.6 px dot and dims instead of shrinking away
     const dim = clamp01(px.div(1.6));
@@ -234,13 +237,8 @@ export class AutobahnTraffic {
     this.points.frustumCulled = false;
     this.points.name = 'traffic-lights';
     const bodyMat = new THREE.MeshStandardMaterial({ color: '#16181b', roughness: 0.45, metalness: 0.4 });
-    const side = THREE.DoubleSide;
-    const mats = {
-      paint: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.5, roughness: 0.3, side }),
-      gloss: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.6, roughness: 0.26, side }),
-      matte: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.65, side }),
-      lamp: new THREE.MeshBasicMaterial({ vertexColors: true, side }),
-    };
+    const combined = new TrafficBodyMaterial();
+    const fallback = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.5, roughness: 0.3, side: THREE.DoubleSide });
     const instanced = (geo: THREE.BufferGeometry, mat: THREE.Material, n: number, name: string) => {
       const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, n));
       mesh.frustumCulled = false;
@@ -252,26 +250,29 @@ export class AutobahnTraffic {
     CAR_ORDER.forEach((id, kind) => {
       const n = this.vehicles.filter((v) => !v.truck && v.kind === kind).length;
       const model = models[kind];
-      const meshes = model
-        ? TRAFFIC_PARTS.flatMap((p) => (model.parts[p] ? [instanced(model.parts[p], mats[p], n, `traffic-${id}-${p}`)] : []))
-        : [instanced(bodyGeometry(false), mats.paint, n, `traffic-${id}-box`)];
-      const paint = model ? meshes.find((m) => m.material === mats.paint) ?? null : meshes[0];
-      if (paint) paint.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 3), 3).setUsage(THREE.DynamicDrawUsage);
+      const tint = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 3), 3).setUsage(THREE.DynamicDrawUsage);
+      const mesh = model
+        ? instanced(trafficGeometry(model, tint), combined, n, `traffic-${id}`)
+        : instanced(bodyGeometry(false), fallback, n, `traffic-${id}-box`);
+      if (!model) mesh.instanceColor = tint;
       // (measured once on the simplified model, as a racing car is on its own)
       const parts = new THREE.Group();
       if (model) for (const p of TRAFFIC_PARTS) if (model.parts[p]) parts.add(new THREE.Mesh(model.parts[p]));
       const shade = (model && measureCar(parts)) || sizeBoxes(id);
-      this.kinds.push({ meshes, paint, used: 0, shade });
+      this.kinds.push({ mesh, tint, used: 0, shade });
     });
     this.trucks = instanced(bodyGeometry(true), bodyMat, this.vehicles.filter((v) => v.truck).length, 'traffic-lorries');
     this.group.add(this.points);
   }
 
   /** a vehicle's lane, speed and kind; at `s` relative to the camera's track distance `base` */
-  private respawn(v: Vehicle, s: number, first = false) {
+  private respawn(v: Vehicle, s: number, base: number, first = false) {
     const r = this.r;
-    // a new paint job each time it comes round again: 30 % in the car's default, the rest any of its own
-    // (the same draws from `r` as before 12-17, so every vehicle keeps its lane, speed and place)
+    if (!first) {
+      const lane = this.lanes.get(v.lat)!;
+      lane.splice(lane.indexOf(v), 1);
+    }
+    // Keep the previous stream of paints, lanes and preferred speeds.
     const own = this.paints[v.kind];
     v.color.set(r() < 0.3 ? own[0] : own[Math.floor(r() * own.length)]);
     if (v.dir < 0) {
@@ -285,7 +286,62 @@ export class AutobahnTraffic {
       v.lat = this.ourLanes[lane];
       v.speed = v.truck ? 22 + r() * 2 : [40, 33, 27][lane] + r() * 7;
     }
-    v.s = s;
+    v.cruise = v.speed;
+    v.half = v.truck ? 8.3 : CAR_SPECS[CAR_ORDER[v.kind]].size.length * 0.5;
+
+    // Find the nearest free interval in the chosen lane. In the signed
+    // coordinate below both directions travel towards increasing distance.
+    let lane = this.lanes.get(v.lat);
+    if (!lane) this.lanes.set(v.lat, lane = []);
+    const target = s * v.dir;
+    // Do not recycle a vehicle within the span of the rendered cars.
+    // A camera cut can replace many at once. Relax spacing in the far
+    // stream as needed, always keeping a bumper gap and the window limits.
+    const low = base + (first ? (v.dir > 0 ? 500 : -390) : 1200);
+    const high = base + 3500;
+    const firstS = v.dir > 0 ? low : -high, lastS = v.dir > 0 ? high : -low;
+    let best = Infinity, index = 0;
+    for (const lookahead of [0.72, 0.35, 0]) {
+      const room = v.half + 4 + v.speed * lookahead;
+      let upper = lastS;
+      for (let i = 0; i <= lane.length; i++) {
+        const behind = lane[i];
+        const lower = behind ? Math.max(firstS, behind.s * v.dir + behind.half + room) : firstS;
+        if (upper >= lower) {
+          const at = clamp(target, lower, upper);
+          const d = Math.abs(at - target);
+          if (d < best) {
+            v.s = at * v.dir;
+            index = i;
+            best = d;
+          }
+          if (target >= lower) break;
+        }
+        if (behind) upper = Math.min(lastS, behind.s * v.dir - behind.half - room);
+      }
+      if (best < Infinity) break;
+    }
+    lane.splice(index, 0, v);
+  }
+
+  private advance(dt: number) {
+    for (const lane of this.lanes.values()) {
+      for (let i = 0; i < lane.length; i++) {
+        const v = lane[i], leader = lane[i - 1];
+        let target = v.cruise;
+        if (leader) {
+          // Start matching speed before reaching one second of headway.
+          const gap = (leader.s - v.s) * v.dir - leader.half - v.half;
+          target = Math.min(target, leader.speed + (gap - v.speed - 4) * 0.35);
+        }
+        v.speed = Math.max(0, v.speed + clamp(target - v.speed, -4 * dt, 2 * dt));
+        v.s += dt * v.dir * v.speed;
+        if (leader) {
+          const limit = leader.s * v.dir - leader.half - v.half - 3;
+          v.s = v.dir * Math.min(v.s * v.dir, limit);
+        }
+      }
+    }
   }
 
   /**
@@ -317,15 +373,21 @@ export class AutobahnTraffic {
     const m = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
     let iTruck = 0;
     for (const k of this.kinds) k.used = 0;
+    // A camera cut to another part of the motorway keeps the lane
+    // spacing. Recycling the entire stream at once left the first
+    // kilometre empty after a seek to a distant replay position.
+    const shift = cs - this.windowS;
+    if (Math.abs(shift) > 500) for (const v of this.vehicles) v.s += shift;
+    this.windowS = cs;
+    this.advance(dt);
     this.near.length = 0;
     this.vehicles.forEach((v, n) => {
-      v.s += v.dir * v.speed * dt;
       const d = v.s - cs;
       if (v.dir < 0) {
         // oncoming: recycled behind the camera, far ahead again
-        if (d < -450) this.respawn(v, cs + 2600 + this.r() * 700);
-        else if (d > 3600) this.respawn(v, cs - 300 + this.r() * 3500);
-      } else if (d < 380 || d > 3600) this.respawn(v, cs + 1800 + this.r() * 1600);
+        if (d < -450) this.respawn(v, cs + 2600 + this.r() * 700, cs);
+        else if (d > 3600) this.respawn(v, cs + 1400 + this.r() * 1900, cs);
+      } else if (d < 380 || d > 3600) this.respawn(v, cs + 1800 + this.r() * 1600, cs);
       const dd = v.s - cs;
       // ahead in our direction: faded in far off, faded out before the player is close
       let g = v.dir > 0 ? smoothstep(380, 620, dd) * smoothstep(3500, 3100, dd) : 1;
@@ -359,28 +421,23 @@ export class AutobahnTraffic {
       else if (g > 0.05 && dd > -250 && dd < this.modelRange) {
         const kind = this.kinds[v.kind];
         const slot = kind.used++;
-        for (const mesh of kind.meshes) mesh.setMatrixAt(slot, m);
-        kind.paint?.setColorAt(slot, v.color);
+        kind.mesh.setMatrixAt(slot, m);
+        kind.tint.setXYZ(slot, v.color.r, v.color.g, v.color.b);
         if (p.distanceToSquared(camera) < VEHICLE_SHADE.far * VEHICLE_SHADE.far) {
-          const shade = (this.shades[this.near.length] ??= new TrafficShade());
+          // (one per vehicle, not per place in the list: the motion blur follows a box from frame to frame)
+          const shade = (this.shades[n] ??= new TrafficShade());
           shade.place(m, kind.shade);
           this.near.push(shade);
         }
       }
     });
     for (const attr of this.dynamic) attr.needsUpdate = true;
-    let top: THREE.Object3D = this.group;
-    while (top.parent) top = top.parent;
-    this.fogDensity.value = ((top as THREE.Scene).fog as THREE.FogExp2 | null)?.density ?? 0;
     this.trucks.instanceMatrix.needsUpdate = true;
-    for (const k of this.kinds) {
-      for (const mesh of k.meshes) {
-        mesh.count = k.used;
-        // no draw call for a model with no car in range
-        mesh.visible = k.used > 0;
-        mesh.instanceMatrix.needsUpdate = true;
-      }
-      if (k.paint?.instanceColor) k.paint.instanceColor.needsUpdate = true;
+    for (const { mesh, used, tint } of this.kinds) {
+      mesh.count = used;
+      mesh.visible = used > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      tint.needsUpdate = true;
     }
   }
 }

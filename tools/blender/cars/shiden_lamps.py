@@ -294,40 +294,104 @@ def _smooth(a, b, t):
     return t * t * (3 - 2 * t)
 
 
-def strip(m, shell, x0, x1, mat, lift, nu, nv=4, uv=False, inset=0.0):
-    """a grid between x0 and x1 under band_edges, laid on the tail (crisp edges, no fan)"""
-    xs = list(np.linspace(x0, x1, nu + 1))
-    rows = []
-    uvs = []
+# Optical axes and radii traced on s14 and r19. The smoked cover tapers around the corner, but
+# the elements in it keep their own aspect and height. One axis for the drawing and the lens.
+TAIL_CELLS = ((0.500, 0.715, 0.050, 0.046), (0.630, 0.708, 0.050, 0.046), (0.740, 0.697, 0.040, 0.036))
+LENS_Y = (0.615, 0.825)
+# Shear of the fitted tail panel measured at the three optical axes. Compensate it on the cover
+# and in its UVs so each roundel stays round when viewed along the car.
+LENS_SHEAR = 0.23
+
+
+def tail_maps():
+    """Two red reflectors seen through the smoke. The amber return has its own, unlit cover."""
+    from car_common import new_image
+    u, v = np.meshgrid(np.linspace(X_LAMP, X_END, 512), np.linspace(*LENS_Y, 256))
+    dark = 0.015 + 0.010 * (v - LENS_Y[0]) / (LENS_Y[1] - LENS_Y[0])
+    band = np.stack([dark, dark * 0.93, dark * 1.15], -1)
+
+    def optic(x, y, amber):
+        r, a = np.hypot(x, y), np.arctan2(y, x)
+        lens = np.interp(r, [0, 0.13, 0.31, 0.40, 0.65, 0.75, 0.84, 0.95, 1.0, 1.08],
+                        [0.98, 0.78, 0.27, 0.62, 0.53, 0.85, 0.48, 0.39, 0.15, 0.045])
+        # Concentric Fresnel steps on the central optic and short radial prisms on the outer bowl.
+        prisms = np.cos(32 * a + 1.8 * r) * np.clip((r - 0.33) * 5, 0, 1)
+        lens *= 1 + 0.21 * prisms - 0.17 * y + 0.07 * np.cos(87 * r)
+        lens += 0.06 * np.sin(57 * x) * np.sin(48 * y) * np.clip(1.2 - r, 0, 1)
+        if amber:
+            rgb = np.stack([0.86 * lens, 0.43 * lens ** 1.2, 0.08 * lens], -1)
+        else:
+            glow = 0.26 * np.exp(-24 * r * r) + 0.085 * np.exp(-((r - 0.75) / 0.036) ** 2)
+            rgb = np.stack([lens, 0.065 * lens + glow, 0.10 * lens + 0.75 * glow], -1)
+        return rgb + (0.10 * np.exp(-((r - 1.037) / 0.018) ** 2))[..., None]
+
+    for cx, cy, rx, ry in TAIL_CELLS[:2]:
+        x, y = (u - cx + LENS_SHEAR * (v - cy)) / rx, (v - cy) / ry
+        band = np.where((x * x + y * y < 1.08 ** 2)[..., None], optic(x, y, False), band)
+    x, y = np.meshgrid(*[np.linspace(-1.14, 1.14, 128)] * 2)
+    # Low, fluted bumper reflectors and the high stop strip are static trim on this model.
+    a, b = np.meshgrid(np.linspace(-1, 1, 192), np.linspace(-1, 1, 64))
+    ribs = 0.08 * np.cos(73 * a) + 0.06 * np.sin(22 * b)
+    edge = np.maximum(0, 1 - 0.33 * (a ** 6 + b ** 4))
+    red = (0.47 - 0.09 * b + ribs + 0.06 * np.cos(10 * a)) * edge
+    clear = (0.56 + ribs + 0.12 * np.cos(9 * b) + 0.25 * np.exp(-6 * (a * a + b * b))) * edge
+    return {'taillight': new_image('smoked_tail', band), 'turn_lens': new_image('turn_lens', optic(x, y, True)),
+            'rear_red': new_image('rear_red', np.stack([red, 0.08 * red, 0.10 * red], -1)),
+            'reverse': new_image('reverse', np.stack([clear, 1.02 * clear, 1.05 * clear], -1))}
+
+
+def tail_cover(m, shell, side):
+    """A gently crowned cover with rolled edges and recessed rings. Keep a continuous smoke layer
+    across the full lamp, including the independently coloured indicator seated on its outer end."""
+    rows, uv = [], []
+    start, end = X_LAMP + 0.008, X_END - 0.006
+    xs = np.r_[start, np.linspace(start + 0.004, end - 0.004, 42), end]
     for x in xs:
         bot, top = band_edges(x)
-        bot, top = bot + inset, top - inset
-        pts = [(x, bot + (top - bot) * j / nv) for j in range(nv + 1)]
-        rows.append(lay_on(shell, pts, 'z', -1, lift))
-        u = (abs(x) - X_LAMP) / (X_END - X_LAMP)
-        uvs.append([(u, j / nv) for j in range(nv + 1)])
-    for i in range(nu):
-        for j in range(nv):
-            q = [rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1]]
-            if any(p is None for p in q):
-                continue
-            uq = [uvs[i][j], uvs[i + 1][j], uvs[i + 1][j + 1], uvs[i][j + 1]] if uv else None
-            m.face([tuple(p) for p in q], mat, uvs=uq, out=(0, 0, -1))
+        bot, top = bot + 0.006, top - 0.006
+        ys = np.r_[bot, np.linspace(bot + 0.004, top - 0.004, 15), top]
+        line = []
+        for y in ys:
+            radius = min(math.hypot((x - cx + LENS_SHEAR * (y - cy)) / rx, (y - cy) / ry)
+                         for cx, cy, rx, ry in TAIL_CELLS[:2])
+            depth = np.interp(radius, [0, 0.47, 0.81, 0.96, 1.08, 1.23], [0.003, 0.002, 0, 0.001, -0.001, 0])
+            d = min(x - start, end - x, y - bot, top - y)
+            h = 0.0024 + 0.0016 * _smooth(0, 0.005, d) + depth
+            line.append(lay_on(shell, [(side * x, y)], 'z', -1, h)[0])
+        rows.append(line)
+        uv.append([((x - X_LAMP) / (X_END - X_LAMP), (y - LENS_Y[0]) / (LENS_Y[1] - LENS_Y[0])) for y in ys])
+    m.grid(np.asarray(rows), 'taillight', uv=np.asarray(uv), flip=side > 0)
+
+    cx, cy, rx, ry = TAIL_CELLS[2]
+    rows, uv = [], []
+    for a in np.linspace(0, math.tau, 32, endpoint=False):
+        ca, sa = math.cos(a), math.sin(a)
+        line, tex = [], []
+        for r, lift in ((1.10, 0.003), (1.05, 0.006), (0.98, 0.008), (0.85, 0.007), (0.56, 0.009), (0, 0.012)):
+            dy = ry * r * sa
+            line.append(lay_on(shell, [(side * (cx + rx * r * ca - LENS_SHEAR * dy), cy + dy)], 'z', -1, lift)[0])
+            tex.append((0.5 + ca * r / 2.28, 0.5 + sa * r / 2.28))
+        rows.append(line)
+        uv.append(tex)
+    m.grid(np.asarray(rows), 'turn_lens', closed_u=True, uv=np.asarray(uv), flip=side > 0)
 
 
 def tail_band(m, shell):
-    # the smoked base, end to end, then the red lenses outboard and a black rim round the whole band
-    strip(m, shell, -X_END, X_END, 'gloss_black', 0.002, 60)
-    for s in (1, -1):
-        a, b = (X_LAMP + 0.008, X_END - 0.006) if s > 0 else (-(X_END - 0.006), -(X_LAMP + 0.008))
-        strip(m, shell, a, b, 'taillight', 0.004, 24, uv=True, inset=0.006)
+    # One black garnish. Follow the tight radii on the ends more closely than the boot's shallow arc.
+    half = np.r_[np.linspace(0, X_ROUND, 27), np.linspace(X_ROUND + 0.014, X_END - 0.018, 7),
+                 X_END - 0.010, X_END - 0.004, X_END - 0.001, X_END]
+    xs = np.r_[-half[:0:-1], half]
+    rows = [lay_on(shell, [(x, y) for y in np.linspace(*band_edges(x), 5)], 'z', -1, 0.002) for x in xs]
+    m.grid(np.asarray(rows), 'gloss_black', flip=True)
+    for side in (1, -1):
+        tail_cover(m, shell, side)
     # the high-mount stop lamp in the middle of the band (s14)
     stop = smooth_outline([(0.145, 0.795), (0.150, 0.800), (0.145, 0.805), (-0.145, 0.805), (-0.150, 0.800),
                            (-0.145, 0.795)], 3)
-    patch(m, shell, stop, 'z', -1, 'reflector', lift=0.004, rings=1)
+    patch(m, shell, stop, 'z', -1, 'rear_red', lift=0.005, rings=2, uv_box=(-0.151, 0.151, 0.794, 0.806))
     # the band's frame: a thin dark lip standing proud round the edge
-    edge = [(x, band_edges(x)[1]) for x in np.linspace(-X_END, X_END, 61)] + \
-           [(x, band_edges(x)[0]) for x in np.linspace(X_END, -X_END, 61)]
+    edge = [(x, band_edges(x)[1]) for x in xs] + \
+           [(x, band_edges(x)[0]) for x in reversed(xs)]
     pts = lay_on(shell, edge, 'z', -1, 0.0)
     out = lay_on(shell, edge, 'z', -1, 0.007)
     n = len(pts)
@@ -435,12 +499,14 @@ def build(body, shell, mats, counts):
                                                       (0.735, 0.404), (0.690, 0.392), (0.620, 0.385), (0.540, 0.384),
                                                       (0.508, 0.387)], 3)]
         patch(m, shell, bar, 'z', -1, 'gloss_black', lift=0.002, rings=2)
-        patch(m, shell, shrink(bar, 0.004), 'z', -1, 'reflector', lift=0.004, rings=2)
+        patch(m, shell, shrink(bar, 0.004), 'z', -1, 'rear_red', lift=0.004, rings=3,
+              uv_box=(s * 0.492, s * 0.764, 0.383, 0.447))
         # (s14: the clear reverse lamp is a rounded inset with red all round it, x 0.516-0.608, a chrome rim)
         rev = smooth_outline([(0.516, 0.398), (0.516, 0.419), (0.526, 0.425), (0.598, 0.425), (0.608, 0.419),
                               (0.608, 0.398), (0.598, 0.392), (0.526, 0.392)], 3)
         patch(m, shell, [(s * x, y) for x, y in shrink(rev, -0.002)], 'z', -1, 'chrome', lift=0.005, rings=2)
-        patch(m, shell, [(s * x, y) for x, y in rev], 'z', -1, 'lens_clear', lift=0.006, rings=2)
+        patch(m, shell, [(s * x, y) for x, y in rev], 'z', -1, 'reverse', lift=0.007, rings=2,
+              uv_box=(s * 0.515, s * 0.609, 0.391, 0.426))
     tail_band(m, shell)
     counts['lamps'] = m.tris()
     m.build(body, mats, weld=1e-6)

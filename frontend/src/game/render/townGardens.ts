@@ -1,0 +1,78 @@
+import type { TerrainData } from '../track/terrain';
+import { f1Point, inKirifuriTown, KIRIFURI_TOWN as town, type TownPoint } from '../track/kirifuriTown';
+import { noise2, rng, smoothstep } from '../util/math';
+import type { Planted } from './vegetation';
+import { rootingPoint, SPECIES, UNDER_EYE } from './vegetationPlanting';
+
+/** The plots have their own paving now. Keep gravel around the house foundations,
+ * and let the ground layers return under the hedges and between the houses. Only
+ * the land's existing vertex weights change. No detail branch in the shader. */
+export function gardenGravel(x: number, z: number, urban: number) {
+  if (urban <= 0 || !inKirifuriTown(x, z, 3)) return urban;
+  let foundation = 0;
+  if (x < 0) for (const house of town.houses) {
+    const d = Math.max(Math.abs(x - house.x) - 4.6, Math.abs(z - house.z) - 3.7);
+    foundation = Math.max(foundation, smoothstep(2.8, -0.4, d));
+  }
+  const bare = smoothstep(-0.14, 0.46, noise2(x * 0.11, z * 0.11) + 0.45 * noise2(x * 0.3, z * 0.3));
+  return urban * (0.08 + 0.86 * Math.max(foundation, bare));
+}
+
+/** Garden trees and hedges planted in the same batches as their wild counterparts.
+ * The gaps are the entries off townStreets, including the steps to each front door.
+ * No separate model, shadow pass or draw. The road's view line also applies in town. */
+export function gardens(terrain: TerrainData, ids: string[], views?: (x: number, z: number) => number) {
+  const plants: Planted[] = [];
+  const random = rng(1829);
+  function put(id: string, [x, z]: TownPoint, size: number, width: number) {
+    const species = ids.indexOf(id);
+    if (species < 0) return;
+    const { y, nx, nz } = rootingPoint(terrain.near, x, z);
+    const tall = SPECIES[id].tall!;
+    // Use plantCover's limit for low shrubs. The earthwork can already stand above
+    // the slope of a view to the water. In those places keep ground cover only.
+    const limit = views ? Math.max(id === 'yabu' ? UNDER_EYE * 0.8 : 0, views(x, z) - y) / tall : 1;
+    const scale = Math.min(size * (0.92 + 0.16 * random()), limit);
+    if (scale < size * 0.4) return;
+    plants.push({
+      species, variant: Math.floor(random() * 8), x, z, y: y - 0.12, nx, nz,
+      seed: random(), yaw: random() * 2 * Math.PI, scale, girth: width * (0.88 + random() * 0.26),
+      tint: random(), small: Math.min(3.1, 1 / scale), casts: true,
+    });
+  }
+  // Trees between plots, the hotel wings and the caldera wall. Keep the lake side open.
+  for (const [x, z] of [[-133, 1017], [-113, 1013], [-92.5, 1018], [-74, 1013], [-60, 1012], [-18, 1009], [-130, 995], [-56, 990], [-21, 992]]) {
+    put('buna', [x, z], 0.34, 0.91);
+  }
+  for (const [x, z] of [[-147.4, 996], [-113, 1030], [-110, 1032], [-94, 1034], [-77, 1037], [-72, 1036], [-65, 1035], [-16, 1010]]) {
+    put('hinoki', [x, z], 0.53, 0.83);
+  }
+  // Small groups of pines in the planted strips between the quay paths and on the
+  // side of the last house. Leave the footway, cables and the drops to the houses free.
+  for (const [x, z] of [[-135, 983], [-132, 985], [-63, 988], [-48, 992], [-29, 988], [-25, 989], [-3, 991], [0, 990],
+    [-12, 1008], [-14, 1007], [-19, 1016], [-106, 1020], [-137, 1013], [-135, 1014]]) {
+    put('akamatsu', [x, z], 0.27 + random() * 0.16, 0.86);
+  }
+  for (const dir of [-1, 1]) {
+    for (const [x, z] of [[27, 1], [29, -3], [30, 4], [26, -8]]) put('akamatsu', f1Point(x * dir, z), 0.43, 0.92);
+    for (let i = 0; i < 11; i++) put('yabu', f1Point((25.4 + random() * 4.9) * dir, -6 + i), 0.67, 1.08);
+  }
+  // Short banks of shrubs along the paths rather than a continuous wall across entrances.
+  for (const [x, z, count, spacing = 1.05] of [[-148.65, 1011, 2], [-134.88, 1010.5, 5, 0.8], [-123, 1010, 4], [-112.5, 1012, 5],
+    [-100.25, 1011, 2, 0.52], [-91.88, 1011, 3, 0.86], [-82.21, 1011, 2, 0.64], [-67.15, 1010, 5], [-59, 1009, 6],
+    [-137, 996, 10], [-65, 992, 10], [-51, 994, 5], [-36, 992, 7], [-17, 990, 11]]) {
+    for (let k = 0; k < count; k++) put('yabu', [x + k * spacing, z + random() * 0.42], 0.46, 1.2);
+  }
+  // Narrow groups fit between plot walls. The last house has a wider
+  // stand beside its back gate. Keep the long view across the shoulder.
+  for (const [x, z, across = 0.8, along = 0.576] of [
+    [-134, 983], [-62, 988], [-48, 992], [-29, 989], [-24, 990], [-6, 990], [-0.35, 991.15, 0.58, 0.49],
+    [-11.2, 1008.7, 1.03, 0.72], [-16.35, 1014, 0.75, 1.15], [-22.35, 1021.05, 1.08, 0.4],
+    [-91.15, 1017, 0.37, 1.02], [-112, 1020], [-133.4, 1014.6, 0.62, 0.88]]) {
+    for (let k = 0; k < 9; k++) {
+      const a = k * 2.4, d = Math.sqrt(k);
+      put('yabu', [x + Math.cos(a) * d * across, z + Math.sin(a) * d * along], 0.28 + random() * 0.26, 1.18);
+    }
+  }
+  return plants;
+}

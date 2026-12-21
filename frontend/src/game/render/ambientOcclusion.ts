@@ -35,7 +35,7 @@ const TURN = 2.39996;
  * The occlusion of the scene whose depth buffer is `depth` (1 = open, 0 = closed in), blurred, as a texture of
  * `scale` times the output's size: sample it at the screen's uv.
  */
-export function ambientOcclusion(depth: TextureNode, camera: THREE.PerspectiveCamera, o: OcclusionOptions): TextureNode {
+export function ambientOcclusion(depth: TextureNode, camera: THREE.PerspectiveCamera, o: OcclusionOptions, makeTexture = scaledTexture): TextureNode {
   const view = screenView(depth, camera);
   const { distance, point } = view, uHalf = view.half;
 
@@ -81,8 +81,8 @@ export function ambientOcclusion(depth: TextureNode, camera: THREE.PerspectiveCa
     return select(depth.sample(at).r.greaterThanEqual(1), 1, closed.mul(o.strength).mul(1 / o.samples).oneMinus().saturate());
   })();
 
-  const noisy = scaledTexture(raw, o.scale, 'occlusion');
+  const noisy = makeTexture(raw, o.scale, 'occlusion');
   const texel = vec2(1).div(vec2(noisy.size(int(0)) as unknown as Node<'ivec2'>));
-  const across = scaledTexture(surfaceBlur(noisy, view, vec2(texel.x, 0)).r, o.scale, 'occlusion.across');
-  return scaledTexture(surfaceBlur(across, view, vec2(0, texel.y)).r, o.scale, 'occlusion.down');
+  const across = makeTexture(surfaceBlur(noisy, view, vec2(texel.x, 0)).r, o.scale, 'occlusion.across');
+  return makeTexture(surfaceBlur(across, view, vec2(0, texel.y)).r, o.scale, 'occlusion.down');
 }

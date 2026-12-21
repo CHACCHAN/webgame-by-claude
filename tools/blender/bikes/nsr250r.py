@@ -22,6 +22,7 @@ WB = 1.345
 RF, RR = 0.293, 0.306           # 110/70R17, 150/60R17
 WF, WR = 0.110, 0.150
 FZ, RZ = WB / 2, -WB / 2
+RIDER_PEG = (0.155, 0.355, -0.235)
 ST = P.Steering(WB, RF, 23.25, 0.087, 0.79)
 PIVOT = np.array([0.0, 0.365, -0.175])
 
@@ -321,7 +322,8 @@ def livery(fa, tk, tail):
         mir = (lambda s, t: (s, t)) if side < 0 else (lambda s, t: (-s, t))
         k = -side
         L.text(d, sf, 'HONDA', mir(0.1425, 0.294), (0.804, -0.593 * k), 0.062, 'logo2', side, stroke=0.2, gap=0.22)
-        L.text(d, sf, 'NSR', mir(0.418, 0.556), (1.0, -0.04 * k), 0.044, 'logo', side, stroke=0.24, gap=0.12, shear=0.32)
+        # Keep the full lettering inside the accent panel, clear of the leading edge and fastener.
+        L.text(d, sf, 'NSR', mir(0.383, 0.560), (1.0, -0.24 * k), 0.042, 'logo', side, stroke=0.225, gap=0.12, shear=0.32, join=True)
         c = mir(0.143, 0.858)
         feathers = []
         for i in range(5):
@@ -432,14 +434,16 @@ def chassis(m):
     p.cylinder('frame', tuple(ST.at_y(0.69)), tuple(ST.at_y(0.855)), 0.034, seg=20)
     # iconic gull-arm swingarm (left straight, right arched high over right expansion chamber)
     sw = K.Part('swingarm')
-    P.beam_path(sw, [(0.115, PIVOT[1], PIVOT[2]), (0.112, 0.345, -0.40), (0.105, RR + 0.01, RZ + 0.03)], 0.042,
+    P.beam_path(sw, [(0.118, PIVOT[1], PIVOT[2]), (0.116, 0.345, -0.40), (0.112, RR + 0.01, RZ + 0.03)],
+                [0.038, 0.036, 0.029],
                 [0.078, 0.072, 0.052], 'frame', n=14, r=0.16)
     P.beam_path(sw, [(-0.115, PIVOT[1], PIVOT[2]), (-0.125, 0.44, -0.30), (-0.125, 0.47, -0.41), (-0.118, 0.42, -0.52),
                      (-0.108, 0.335, -0.62), (-0.105, RR + 0.01, RZ + 0.03)],
                 0.042, [0.082, 0.102, 0.106, 0.092, 0.072, 0.052], 'frame', n=24, r=0.16)
-    P.beam_path(sw, [(0.10, 0.37, -0.29), (-0.10, 0.40, -0.29)], 0.044, 0.062, 'frame', n=4)
+    P.beam_path(sw, [(0.113, 0.332, -0.29), (0.052, 0.336, -0.29), (-0.11, 0.40, -0.29)], 0.044, 0.057, 'frame', n=6)
     for sgn in (1, -1):
-        sw.obox('frame2', (sgn * 0.106, RR, RZ), (0.032, 0.052, 0.078), bevel=0.008, seg=2)
+        block = 0.109 if sgn > 0 else -0.106
+        sw.obox('frame2', (block, RR, RZ), (0.026 if sgn > 0 else 0.032, 0.052, 0.078), bevel=0.008, seg=2)
         sw.cylinder('chrome', (sgn * 0.116, RR, RZ), (sgn * 0.130, RR, RZ), 0.014, seg=6)
         # chain tensioner adjuster bolts
         sw.cylinder('chrome', (sgn * 0.106, RR, RZ - 0.038), (sgn * 0.106, RR, RZ - 0.056), 0.0045, seg=6)
@@ -447,11 +451,12 @@ def chassis(m):
     P.rear_shock(sw, (0.0, 0.33, -0.29), (0.0, 0.61, -0.17), spring_mat='shock_spring', body_mat='shock_body',
                  r_spring=0.030, wire_r=0.0058, coils=8.0, reservoir=True)
     # 3D roller-link drive chain & toothed 40T sprocket
-    P.chain(sw, (0.0, 0.33, -0.07), 0.040, (0.0, RR, RZ), 0.085, 0.085, mat='chain', pin_mat='gold')
-    P.sprocket(sw, (0.0, RR, RZ), 0.085, 0.090, teeth=40)
+    rear, radius, x, teeth = (0.0, RR, RZ), 0.09, 0.085, 40
+    P.chain(sw, (0.0, 0.33, -0.07), 0.040, rear, radius, x, teeth=teeth)
+    P.sprocket(sw, rear, x, radius, teeth=teeth)
     # rear-set heel guards, knurled pegs & forged brake/shift pedals + linkage
     for sgn in (1, -1):
-        P.peg(sw, (sgn * 0.155, 0.355, -0.235), sgn, mat='chrome', pedal=True)
+        P.peg(sw, (sgn * RIDER_PEG[0], *RIDER_PEG[1:]), sgn, mat='chrome', pedal=True)
         sw.obox('frame', (sgn * 0.163, 0.425, -0.245), (0.008, 0.17, 0.11),
                 axes=((1, 0, 0), (0, 0.94, -0.34), (0, 0.34, 0.94)), bevel=0.003, seg=2)
         # silencer hanger strap from pillion subframe to silencer clamp
@@ -553,7 +558,8 @@ def steer_parts(m):
 def wheels(m, wf_node, sf_node, wr_node, sr_node):
     sp = K.Part('wheel_front')
     P.tyre(sp, ST.axle, RF, WF, seg=64)
-    P.rim(sp, ST.axle, 0.076, spokes=6, style='straight', spoke_w=0.021, spoke_depth=0.026, seg=64)
+    P.rim(sp, ST.axle, 0.076, spokes=6, style='straight', spoke_w=0.021, spoke_depth=0.026, seg=64,
+          mounts=(0.062, 0.062), axle=(0.076, 0.076))
     for sgn in (1, -1):
         P.floating_disc(sp, ST.axle, sgn * 0.066, 0.138, 0.096, carrier='disc_carrier', bobbin='chrome',
                         bolt='chrome', arms=6, bobbins=10, hub=(0.038, 0.064), hub_bolts=6, wave=0.0, n=72)
@@ -566,11 +572,12 @@ def wheels(m, wf_node, sf_node, wr_node, sr_node):
     rp = K.Part('wheel_rear')
     rc = np.array([0.0, RR, RZ])
     P.tyre(rp, rc, RR, WR, seg=64)
-    P.rim(rp, rc, 0.114, spokes=6, style='straight', spoke_w=0.023, spoke_depth=0.030, seg=64)
+    P.rim(rp, rc, 0.114, spokes=6, style='straight', spoke_w=0.023, spoke_depth=0.030, seg=64,
+          mounts=(0.082, 0.068), axle=(0.1, 0.096))
     P.floating_disc(rp, rc, -0.072, 0.110, 0.078, carrier='disc_carrier', bobbin='chrome', bolt='chrome',
                     arms=5, bobbins=0, hub=(0.036, 0.056), hub_bolts=5, wave=0.0, n=64)
     cal = K.Part('caliper_rear')
-    P.caliper(cal, rc, -0.072, 0.110, 115, size=(0.030, 0.085, 0.048), side=-1, pots=2)
+    P.caliper(cal, rc, -0.072, 0.110, 115, size=(0.030, 0.085, 0.048), side=-1, pots=2, axle_block=0.095)
     rp.build(sr_node, m.mats, sharp=35)
     cal.build(wr_node, m.mats, sharp=35)
 
@@ -612,7 +619,8 @@ def build(o=None):
     if o.get('rider', True):
         rn = K.node('rider', body)
         rp = K.Part('rider_body')
-        info = RD.build(rp, {'hip': (0, 0.895, -0.39), 'grips': grips, 'pegs': [(0.155, 0.355, -0.235), (-0.155, 0.355, -0.235)],
+        info = RD.build(rp, {'hip': (0, 0.895, -0.39), 'grips': grips, 'bar_roots': ST.top_leg,
+                             'peg': RIDER_PEG, 'foot_out': 0.055,
                              'reach': 0.46, 'look': 0.06})
         print('RIDER lean', round(info['lean_deg'], 1))
         rp.build(rn, m.mats, sharp=60)

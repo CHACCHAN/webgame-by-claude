@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { CAR_SPECS, type CarId } from '../vehicle/carSpecs';
 import { CarVisual, TAIL_LAMP } from './CarVisual';
+import { VehicleSim } from '../vehicle/VehicleSim';
 
 /** A posed car: at `at`, turned by `yaw` (heading 0 = +Z), in a scene. */
 function posed(id: CarId, at: THREE.Vector3, yaw: number, opts: { ghost?: boolean } = {}) {
@@ -17,6 +18,33 @@ function posed(id: CarId, at: THREE.Vector3, yaw: number, opts: { ghost?: boolea
 describe('the tail lamps as a light on what is behind a vehicle', () => {
   const at = new THREE.Vector3(120, 4, -30);
   const p = new THREE.Vector3(), back = new THREE.Vector3();
+
+  it('works from the braking pedal in each gear and the hold on the grid', () => {
+    const sim = Object.create(VehicleSim.prototype) as VehicleSim;
+    const pedals = (gear: number, throttle: number, brake: number, hold = false) => {
+      sim.gear = gear;
+      sim.input = { throttle, brake, steer: 0, handbrake: false, hold };
+      return sim.stopLights;
+    };
+    expect(pedals(1, 1, 0)).toBe(false);
+    expect(pedals(1, 0, 1)).toBe(true);
+    expect(pedals(-1, 0, 1)).toBe(false);
+    expect(pedals(-1, 1, 0)).toBe(true);
+    expect(pedals(1, 0, 0, true)).toBe(true);
+  });
+
+  it('places the reflected lamps in the visible model frame including the suspension offset', () => {
+    const car = new CarVisual(CAR_SPECS.r34, { headlights: true, shadows: false, rideHeight: 0.46 });
+    car.root.position.set(20, 101, -4);
+    car.root.rotation.set(0.09, 0.6, -0.04);
+    car.setHeadlights(1, true);
+    const got: THREE.Vector3[] = [];
+    car.tailImages((p) => got.push(p.clone()));
+    expect(got).toHaveLength(2);
+    for (const [i, source] of car.rig.anchors.taillights.entries()) {
+      expect(got[i].distanceTo(car.rig.root.localToWorld(source.clone()))).toBeLessThan(1e-5);
+    }
+  });
 
   it('are out by day, lit at night, bright braking, behind the car and shining backwards', () => {
     const yaw = 0.7;

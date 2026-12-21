@@ -26,20 +26,28 @@ def _img(name):
 
 
 def materials():
+    from supra_details import lamp_maps
+    head, tail, small = lamp_maps()
     m = K.Mats()
     m.add('paint', '#6c6d70', metallic=0.65, roughness=0.32, coat=1.0)
     m.add('glass', '#0b1016', metallic=0.1, roughness=0.04)
     m.add('trim', '#0d0e10', metallic=0.2, roughness=0.6)
     # metal reads as metal (owner, 2026-11-10): chrome, the alloy wheels, the discs fully metallic
     m.add('chrome', '#d8dade', metallic=1.0, roughness=0.08)
-    m.add('headlight', '#dfe6ee', metallic=0.4, roughness=0.1, image=_img('headlamp.png'), emissive='#fff4e0')
-    m.add('taillight', '#4a0505', roughness=0.25, image=_img('taillamp.png'), emissive='#ff1a10')
+    m.add('headlight', '#dfe6ee', metallic=0.4, roughness=0.1, image=head, emissive='#fff4e0')
+    m.add('taillight', '#4a0505', roughness=0.25, image=tail, emissive='#ff1a10')
+    m.add('bezel', '#333941', metallic=0.76, roughness=0.21)
+    m.add('satin', '#8c9198', metallic=0.93, roughness=0.24)
+    m.add('ruby', '#750a15', metallic=0.28, roughness=0.15)
+    m.add('honey', '#a95917', metallic=0.31, roughness=0.17)
     m.add('rim', '#b8bbc0', metallic=1.0, roughness=0.26)
+    m.add('rim_barrel', '#48494c', metallic=0.54, roughness=0.55)
+    m.add('rim_lip', '#c6c9cb', metallic=0.94, roughness=0.21)
     m.add('brake', '#2a2b2e', metallic=0.3, roughness=0.5)
     m.add('under', '#121314', roughness=0.9)
     m.add('interior', '#2b2c2f', roughness=0.85)
     # the small lenses (indicators, reverse, amber, markers): coloured or clear lenses over chrome reflectors
-    m.add('lamps', '#ffffff', metallic=0.5, roughness=0.15, image=_img('lamps.png'))
+    m.add('lamps', '#ffffff', metallic=0.5, roughness=0.15, image=small)
     m.add('plate', '#ffffff', roughness=0.5, image=_img('plate.png'))
     m.add('disc', '#8a8886', metallic=1.0, roughness=0.36)
     m.add('grille', '#060607', roughness=0.7)
@@ -226,7 +234,7 @@ def fix_normals(part, out_dir):
             f.normal_flip()
 
 
-def pocket(name, bvh, outline, fr, depth, wall, floor, n_rings=3, cap=None):
+def pocket(name, bvh, outline, fr, depth, wall, floor, n_rings=3, cap=None, scoop=False):
     """a closed cutter that follows the surface: its floor is the surface inside the outline pushed in by depth (with
     cap: never higher than that height along fr.d, so parts set in the recess are not cut by a rising floor)"""
     part = K.Part(name)
@@ -234,18 +242,31 @@ def pocket(name, bvh, outline, fr, depth, wall, floor, n_rings=3, cap=None):
     hits = [[fr.hit(bvh, u, v) for u, v in ring] for ring in rs]
 
     def down(p):
-        q = p - fr.d * depth
+        d = depth
+        if scoop:
+            # Let the side pocket run into the door skin at its leading end.
+            # Reach the full depth at the slot, clear of the inner lining.
+            t = min(1., max(0., (-p.z - .438) / .243))
+            d = .004 + (depth - .004) * t * t * (3 - 2 * t)
+        q = p - fr.d * d
         if cap is not None and q.dot(fr.d) > cap:
             q = q - fr.d * (q.dot(fr.d) - cap)
         return q
     outer = [part.vert(p + fr.d * 0.12) for p, _ in hits[0]]
-    inner = [part.vert(down(p)) for p, _ in hits[0]]
+    if scoop:
+        inner = [part.vert(p - fr.d * .003) for p, _ in hits[0]]
+    else:
+        inner = [part.vert(down(p)) for p, _ in hits[0]]
     n = len(outline)
     wi, fi = part.slot(wall), part.slot(floor)
     for i in range(n):
         j = (i + 1) % n
         f = part.bm.faces.new([outer[i], outer[j], inner[j], inner[i]])
         f.material_index = wi
+    # Ease the return from the measured lip into the pocket. A straight
+    # drop would hide the joint as it crosses the upper and lower walls.
+    if scoop:
+        hits.insert(1, [fr.hit(bvh, u - .054 * (u + .19 * fr.e1.z), v * .83) for u, v in rs[0]])
     # floor: the rings pushed in
     rows = [inner] + [[part.vert(down(p)) for p, _ in ring] for ring in hits[1:]]
     for k in range(len(rows) - 1):
@@ -343,12 +364,18 @@ def lining(shell, mats, bvh, offset=0.024):
     nrm = {}
     for v in bm.verts:
         hit = bvh.find_nearest(v.co)
-        nrm[v.index] = hit[1].normalized() if hit[0] is not None else v.normal.copy()
+        normal = hit[1].normalized() if hit[0] is not None else v.normal.copy()
+        if v.co.z > 0.68:
+            radial = Vector((v.co.x, 0.12 * v.co.y, v.co.z - 0.53)).normalized()
+            if normal.dot(radial) < 0.5:
+                normal = radial
+        nrm[v.index] = normal
     reveal = K.Part('reveals')
     trim = mats['trim']
-    for e in bm.edges:
-        if not e.is_boundary:
-            continue
+    # Blender's parallel window cut can return the same edges in a
+    # different order. Stabilise the reveals before traffic simplification.
+    boundary = (e for e in bm.edges if e.is_boundary)
+    for e in sorted(boundary, key=lambda edge: sorted(v.index for v in edge.verts)):
         f = e.link_faces[0]
         a, b = e.verts
         # the reveal faces into the opening: away from the face's centre
@@ -467,7 +494,7 @@ def pocket_cutters(mats, bvh):
         # side scoop: a recess sweeping back along the foot of the door into the slot ahead of the rear wheel
         fr = Frame((0.88 * s, 0.44, -0.50), (s, 0, 0), e1=(0, 0, -s))     # v up on both sides, u back as u * s
         out.append(pocket('cut_scoop', bvh, K.catmull([(u * s, v) for u, v in SCOOP], 48), fr, 0.03, paint, paint,
-                          n_rings=4))
+                          n_rings=4, scoop=True))
     # the head lamp recesses: the floor follows the curved wing top but stays below the reflector bowls' rims (set
     # square to the lamp's axis in supra_details), so no bowl is cut into a C by a rising floor
     fr = headlamp_frame(bvh)
@@ -509,6 +536,47 @@ def _round_ends(outline):
     return K.catmull(outline[::3], 90)
 
 
+def _shoulder(bm):
+    """Round the step at the glasshouse's width. The side and deck meet
+    here at different heights. Ease the existing samples apart across the
+    roll so the hatch joint cannot double back on a near-vertical sliver."""
+    for v in bm.verts:
+        x, y, z = K.G(v.co)
+        if y < .90 or not -1.62 < z < -1.02:
+            continue
+        sec = BD.Section(z)
+        offset = abs(x) - sec.gw
+        if abs(offset) >= .016:
+            continue
+        blend = min(1., (z + 1.62) / .11, (-1.02 - z) / .11)
+        blend = blend * blend * (3 - 2 * blend)
+        roll = K.pchip([(d, sec.top(sec.gw + d)) for d in (-.035, -.016, .016, .035)])
+        offset += blend * .009 * math.tanh(offset / .0018) * (1 - abs(offset) / .016)
+        v.co.x = math.copysign(sec.gw + offset, x)
+        v.co.z += blend * (roll(offset) - y)
+
+
+def _deck_joint(ob):
+    """Where the last glasshouse station meets the deck, the window roll
+    changes the spacing along the two sections. Shorten the long diagonals
+    across this fold. Keep the window cuts and lining as built."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+
+    _shoulder(bm)
+
+    def joint(f):
+        return all(v.co.z > .60 for v in f.verts) and min(v.co.y for v in f.verts) < 1.90 < max(v.co.y for v in f.verts)
+
+    band = [f for f in bm.faces if joint(f)]
+    bmesh.ops.triangulate(bm, faces=band)
+    band = [f for f in bm.faces if joint(f)]
+    edges = [e for e in bm.edges if len(e.link_faces) == 2 and all(joint(f) for f in e.link_faces)]
+    bmesh.ops.beautify_fill(bm, faces=band, edges=edges, method='AREA')
+    bm.to_mesh(ob.data)
+    bm.free()
+
+
 def body_shell(body, mats, count):
     shell = BD.shell('shell', mats).build(body, weld=0)
     whole = shell.copy()
@@ -524,6 +592,17 @@ def body_shell(body, mats, count):
     glass = whole
     K.boolean(glass, window_cutters(mats, bvh), op='INTERSECT')
     K.delete_faces(glass, lambda m, c, n: m == '_cut')
+    # Split curved cut faces explicitly and match their winding to the uncut skin.
+    bm = bmesh.new()
+    bm.from_mesh(glass.data)
+    bmesh.ops.triangulate(bm, faces=list(bm.faces), quad_method='BEAUTY', ngon_method='BEAUTY')
+    bm.normal_update()
+    for f in bm.faces:
+        n = bvh.find_nearest(f.calc_center_median())[1]
+        if n is not None and f.normal.dot(n) < 0:
+            f.normal_flip()
+    bm.to_mesh(glass.data)
+    bm.free()
     glass.name = 'glass'
     glass.data.materials.clear()
     glass.data.materials.append(mats['glass'])
@@ -534,6 +613,9 @@ def body_shell(body, mats, count):
     lin, reveal = lining(shell, mats, bvh)
     lin.parent = body
     rv = reveal.build(body, weld=0)
+    surface_normals(glass, ref)
+    _deck_joint(shell)
+    _deck_joint(ref)
     surface_normals(shell, ref)
     me = ref.data
     bpy.data.objects.remove(ref)
@@ -556,7 +638,7 @@ def surface_normals(ob, ref, tol=0.0015):
     tris = [tuple(t.vertices) for t in me.loop_triangles]
     tree = BVHTree.FromPolygons(co, tris)
     m = ob.data
-    keep = {i for i, mt in enumerate(m.materials) if mt is not None and mt.name in ('paint', 'trim', 'under')}
+    keep = {i for i, mt in enumerate(m.materials) if mt is not None and mt.name in ('paint', 'trim', 'under', 'glass')}
 
     def smooth_n(p):
         hit = tree.find_nearest(p)
@@ -608,12 +690,14 @@ def build_all(root, mats, ffd=True):
     shell, glass, bvh = body_shell(body, mats, count)
     import supra_details as DT
     DT.build(body, mats, bvh, K.bvh_of(shell), count)
+    design = [tuple(K.G(v.co)) for v in shell.data.vertices]
     if NOSE_EXT:
         stretch_nose(body)
     if ffd is not False:
         import supra_ffd as FF
         FF.apply_to_body(body, None if ffd is True else ffd)
     DT.build_wing(body, mats, shell, count)
+    DT.panel_seams(shell, mats, design)
     wheels(root, mats, count)
     finish(root, body, mats, count)
     return count
@@ -625,114 +709,43 @@ TYRE_W = {'f': 0.235, 'r': 0.255}
 RIM_W = {'f': 0.203, 'r': 0.229}
 RIM_R = 0.2159          # 17" bead seat
 TYRE_R = 0.3216         # 235/45R17: Ø643 mm (the wheel centre at WHEEL_Y, slightly loaded)
-SEG = 40
 
 
-def _lathe(part, prof, mat, seg=SEG, uv_v=None, u_rep=1.0, cap=False):
-    """revolve a (x, r) profile round the game x axis; faces outwards when the profile runs with the material on its
-    right-hand side"""
-    rows = []
-    uvs = []
-    for k in range(seg + 1):
-        a = 2 * math.pi * k / seg
-        rows.append([(x, r * math.sin(a), r * math.cos(a)) for x, r in prof])
-        if uv_v:
-            uvs.append([(u_rep * k / seg, v) for v in uv_v])
-    vs = [[part.vert(p) for p in row] for row in rows[:-1]]
-    vs.append(vs[0])
-    idx = part.slot(mat)
-    for k in range(seg):
-        for j in range(len(prof) - 1):
-            q = [vs[k][j], vs[k][j + 1], vs[k + 1][j + 1], vs[k + 1][j]]
-            try:
-                f = part.bm.faces.new(q)
-            except ValueError:
-                continue
-            f.material_index = idx
-            f.smooth = True
-            if uv_v:
-                quv = [uvs[k][j], uvs[k][j + 1], uvs[k + 1][j + 1], uvs[k + 1][j]]
-                for loop, uv in zip(f.loops, quv):
-                    loop[part.uv].uv = uv
-
-
-def fix_out(part):
-    """lathe faces: point away from the wheel's axis/centre"""
-    part.bm.normal_update()
-    for f in part.bm.faces:
-        c = f.calc_center_median()
-        g = K.G(c)
-        radial = Vector((0, g.y, g.z))
-        n = K.G(f.normal)
-        if radial.length > 1e-6 and abs(n.normalized().dot(radial.normalized())) > 0.3:
-            if n.dot(radial) < 0:
-                f.normal_flip()
-        elif n.x * g.x < 0:
-            f.normal_flip()
+def _lathe(part, profile, mat, seg=64):
+    """(x, radius) from the bead inwards. The wall of the barrel faces the axle."""
+    angles = [math.tau * k / seg for k in range(seg)]
+    rows = [[(x, radius * math.sin(a), radius * math.cos(a)) for a in angles] for x, radius in profile]
+    part.grid(rows, mat, closed=True, flip=True)
 
 
 def rim(part, mats, w):
-    """the five-spoke wheel, its outer face toward +x"""
+    """Late five-spoke wheel, with a broad plain cap covering the nuts."""
     m = mats['rim']
-    xo = w / 2 + 0.012          # outer lip face
-    # lip and barrel, seen from outside and through the spokes (the barrel's inner face points at the axle)
-    lip = K.Part('lip')
-    _lathe(lip, [(xo - 0.022, RIM_R + 0.004), (xo - 0.004, RIM_R + 0.019), (xo, RIM_R + 0.017), (xo + 0.003, RIM_R + 0.008),
-                 (xo + 0.003, RIM_R - 0.006), (xo - 0.004, RIM_R - 0.014), (xo - 0.03, RIM_R - 0.018)], m)
-    fix_out(lip)
-    part.merge(_bm(lip), m)
-    barrel = K.Part('barrel')
-    _lathe(barrel, [(xo - 0.03, RIM_R - 0.018), (-w / 2, RIM_R - 0.022)], m)
-    barrel.bm.normal_update()
-    for f in barrel.bm.faces:          # toward the axis
-        g = K.G(f.calc_center_median())
-        if K.G(f.normal).dot(Vector((0, g.y, g.z))) > 0:
-            f.normal_flip()
-    part.merge(_bm(barrel), m)
-    # spokes: five wide, nearly flat spokes, swept a little, widening into the rim so the windows end round
+    xo = w / 2 + .012
+    lip = [(xo - .008, .235), (xo, .234), (xo + .003, .232), (xo + .005, .228),
+           (xo + .005, .224), (xo + .003, .220), (xo - .003, .214), (xo - .006, .205),
+           (xo - .009, .202)]
+    _lathe(part, lip[:6], mats['rim_lip'])
+    _lathe(part, lip[5:], m)
+    _lathe(part, [lip[-1], (xo - .026, .197), (.006, .193), (-w / 2, .196)], mats['rim_barrel'])
     for i in range(5):
-        a0 = 2 * math.pi * i / 5
-        sp = K.Part('spoke')
         rows = []
-        n = 8
-        for k in range(n + 1):
-            t = k / n
-            r = 0.066 + (RIM_R - 0.008 - 0.066) * t
-            half = 0.033 + 0.006 * t + 0.056 * max(0.0, (t - 0.66) / 0.34) ** 2
-            face = xo - 0.010 + 0.006 * t                  # a nearly flat face, flush with the lip
-            a = a0 + 0.10 * t                              # the sweep
-            ring = [(face - 0.030, -half), (face - 0.002, -half), (face, -half * 0.85), (face, 0.0),
-                    (face, half * 0.85), (face - 0.002, half), (face - 0.030, half)]
-            row = []
-            for x, sd in ring:
-                yy = r * math.sin(a) + sd * math.cos(a)
-                zz = r * math.cos(a) - sd * math.sin(a)
-                row.append((x, yy, zz))
-            rows.append(row)
-        sp.grid(rows, m, smooth=True)
-        _orient(sp, Vector((1, 0, 0)))
-        part.merge(_bm(sp), m)
-    # the big flat centre cap over the hub (no badge)
-    hub = K.Part('hub')
-    _lathe(hub, [(xo - 0.050, 0.074), (xo - 0.014, 0.074), (xo - 0.009, 0.070), (xo - 0.008, 0.060), (xo - 0.008, 0.0)],
-           m, seg=32)
-    fix_out(hub)
-    part.merge(_bm(hub), m)
-
-
-def _bm(part):
-    """a Part's bmesh, handed over (for merging)"""
-    bm = part.bm
-    part.bm = bmesh.new()
-    return bm
-
-
-def _orient(part, out):
-    part.bm.normal_update()
-    o = K.B(*out) - K.B(0, 0, 0)
-    for f in part.bm.faces:
-        if f.normal.dot(o) < -0.2:
-            f.normal_flip()
+        for t in (0., .13, .37, .60, .74, .84, .92, .97, 1.):
+            r = .064 + .144 * t
+            half = .032 + .005 * t + .011 * (1 - t) ** 4 + .051 * max(0., (t - .66) / .34) ** 2
+            face = xo - .013 + .008 * t + .003 * math.sin(math.pi * t)
+            a = math.tau * i / 5 + .10 * t
+            profile = [(-half + .002, .032), (-half, .008), (-half + .002, .0045),
+                       (-half + .007, .002), (0., 0.), (half - .007, .002),
+                       (half - .002, .0045), (half, .008), (half - .002, .032)]
+            rows.append([(face - d, r * math.sin(a + u / r), r * math.cos(a + u / r)) for u, d in profile])
+        part.grid(rows, m, closed=True)
+    # Turned rim and narrow shadow at the cap's snap fit, with a slightly domed centre.
+    hub = [(xo - .050, .074), (xo - .013, .074), (xo - .010, .073), (xo - .008, .070)]
+    _lathe(part, hub, m, 40)
+    _lathe(part, [hub[-1], (xo - .008, .068), (xo - .009, .066)], mats['rim_barrel'], 40)
+    _lathe(part, [(xo - .009, .066), (xo - .006, .063), (xo - .005, .060)], mats['rim_lip'], 40)
+    _lathe(part, [(xo - .005, .060), (xo - .004, .055), (xo - .003, .036), (xo - .0025, 0.)], m, 40)
 
 
 def wheels(root, mats, count):
@@ -755,7 +768,7 @@ def wheels(root, mats, count):
         info = info or got
         x_face = RIM_W[axle] / 2 + 0.012 - 0.125 + 0.015          # the old rotor's outer face
         thick = 0.030 if axle == 'f' else 0.018
-        CC.brake_disc(t, 0.1615, x_face, thick=thick, r_hat=0.086, hat=0.030, vented=True)
+        CC.brake_disc(t, 0.1615, x_face, thick=thick, r_hat=0.086, hat=0.030, vented=True, seg=48)
         c = HK.Mesh(f'caliper_{key}')
         CC.caliper(c, 0.1615, x_face, thick=thick, kind='4pot', angle=-40.0, colour='cal_black')
         if s < 0:
@@ -764,7 +777,7 @@ def wheels(root, mats, count):
                 f.normal_flip()
             t, c = CC.turned(t), c.mirrored()
         total += ps.tris() + t.tris() + c.tris()
-        ps.build(spin)
+        ps.build(spin, sharp=52.)
         made += [(t, spin), (c, pivot)]
     mats.mats['tire'] = CC.tyre_material(info, 'NOCTURNE', '235/45ZR17 94W')
     for mesh, parent in made:

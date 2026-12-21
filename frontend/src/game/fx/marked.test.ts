@@ -39,7 +39,8 @@ const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 describe('marked uploads of the particles', () => {
   it('tyre smoke: every value written is marked', () => {
     const smoke = new TireSmoke();
-    const check = watch((smoke as unknown as { pool: Pooled }).pool.attributes);
+    const slots = smoke as unknown as { pool: Pooled; plane: THREE.InstancedBufferAttribute };
+    const check = watch([...slots.pool.attributes, slots.plane]);
     let changed = 0;
     for (let f = 0; f < 400; f++) {
       if (f < 120) smoke.emit(v(f * 0.1, 0, 0), v(20, 0, 0), 1);
@@ -103,5 +104,85 @@ describe('marked uploads of the particles', () => {
     fx.clear();
     changed += check();
     expect(changed).toBeGreaterThan(300);
+  });
+});
+
+describe('a trail left by the tyres', () => {
+  function trail(hz: number, spray: boolean, strength = 1, seconds = 0.4) {
+    // Construct before seeding so any internal three identifiers are distinct.
+    const smoke = new TireSmoke();
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      smoke.emit(v(9_015, 32, -3_100), v(20, -1, 8), strength, spray);
+      for (let f = 0; f < Math.round(seconds * hz); f++) smoke.update(1 / hz);
+      const pool = (smoke as unknown as { pool: Pooled }).pool.attributes;
+      return [...pool[0].array.slice(0, 3), pool[1].getX(0), pool[2].getX(0)];
+    } finally {
+      random.mockRestore();
+    }
+  }
+
+  for (const spray of [false, true]) {
+    it(`keeps the same trajectory, diameter and opacity at 20–240 Hz (${spray ? 'spray' : 'smoke'})`, () => {
+      const ref = trail(60, spray);
+      expect(ref[4]).toBeGreaterThan(0.01);
+      for (const hz of [20, 30, 120, 240]) {
+        const got = trail(hz, spray);
+        for (let i = 0; i < got.length; i++) expect(got[i]).toBeCloseTo(ref[i], 4);
+      }
+      expect(trail(60, spray, 0)[4]).toBe(0);
+      expect(trail(60, spray, 0.25)[4]).toBeCloseTo(ref[4] / 4, 7);
+      expect(trail(20, spray, 1, 3.2)[4]).toBe(0);
+    });
+  }
+
+  it('settles water before the smoke dissipates', () => {
+    const smoke = trail(60, false, 1, 1.2), mist = trail(60, true, 1, 1.2);
+    expect(smoke[4]).toBeGreaterThan(0);
+    expect(mist[4]).toBe(0);
+    expect(mist[1]).toBeLessThan(smoke[1]);
+  });
+
+  it('preserves count and spacing without grouping weak spray at high frame rates', () => {
+    const run = (hz: number) => {
+      const smoke = new TireSmoke();
+      const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+      const wheel = { contactPoint: v(0, 0, 0), contactNormal: v(0, 1, 0) };
+      const velocity = v(20, 0, 0);
+      try {
+        for (let t = 1; t <= hz / 2; t++) {
+          wheel.contactPoint.x = 20 * t / hz;
+          smoke.update(1 / hz);
+          smoke.trail(1, wheel, velocity, 47, 0.07, true, 1 / hz);
+        }
+        const [p, , a] = (smoke as unknown as { pool: Pooled }).pool.attributes;
+        expect(a.getX(22)).toBeGreaterThan(0);
+        expect(a.getX(23)).toBe(0);
+        return Array.from({ length: 23 }, (_, i) => p.getX(i));
+      } finally {
+        random.mockRestore();
+      }
+    };
+    const fast = run(240), slow = run(20);
+    for (let i = 0; i < fast.length; i++) expect(slow[i]).toBeCloseTo(fast[i], 4);
+  });
+
+  it('spreads multiple births in a long frame across the wheel’s path', () => {
+    const smoke = new TireSmoke();
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      smoke.trail(2, { contactPoint: v(100, 0, 0), contactNormal: v(0, 1, 0) }, v(45, 0, 0), 40, 0.25, true, 0.1);
+      const [p, , a] = (smoke as unknown as { pool: Pooled }).pool.attributes;
+      for (let i = 1; i < 4; i++) {
+        expect(p.getX(i)).toBeGreaterThan(p.getX(i - 1) + 0.75);
+        expect(a.getX(i)).toBeGreaterThan(a.getX(i - 1));
+      }
+      expect(p.getX(0)).toBeGreaterThan(95.5);
+      expect(p.getX(3)).toBe(100);
+      expect(a.getX(3)).toBeGreaterThan(0);
+      expect(a.getX(4)).toBe(0);
+    } finally {
+      random.mockRestore();
+    }
   });
 });

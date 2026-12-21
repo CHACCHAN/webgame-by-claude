@@ -103,7 +103,7 @@ export interface Bar {
  * of width (a car 5.2 m: its near end, seen at an angle, looms large) and 2.6 m of height at a car's scale, a bike
  * with its rider more (twice the height of its middle, `garage.middle`). The free part itself goes along (`free`, in
  * normalised device coordinates): the game checks the vehicle's own shape against it and steps back and aims anew
- * where the rule of thumb falls short (`game/camera/garageFit.ts`; the car select hands it on in the phone's layout only).
+ * where the rule of thumb falls short (`game/camera/garageFit.ts`; the picker and the catalogue each supply their own bounds).
  */
 export function garageFramingFor(view: { w: number; h: number }, free: { left: number; right: number; top: number; bottom: number }, garage: { scale: number; middle: number; span: number } = KIND_TRAITS.car.garage) {
   const span = 2 * Math.tan((38 * Math.PI) / 360) * 8.6;
@@ -122,6 +122,15 @@ export function garageFramingFor(view: { w: number; h: number }, free: { left: n
     zoom,
     free: { left: (2 * free.left) / view.w - 1, right: (2 * free.right) / view.w - 1, top: 1 - (2 * free.top) / view.h, bottom: 1 - (2 * free.bottom) / view.h },
   };
+}
+
+/**
+ * The catalogue shows the vehicle between the arrows. Keep the heading and hints clear, and cap the
+ * height at the available width so fitBox's height-based margin stays proportional on a tablet.
+ */
+export function catalogueBox(h: number, left: number, right: number) {
+  const half = Math.min(h * 0.4, (right - left) / 2);
+  return { left, right, top: h / 2 - half, bottom: h / 2 + half };
 }
 
 /** share of the bar that is linear; the rest holds everything beyond the knee, logarithmically */

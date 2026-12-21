@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { bakeShade, litUnder, shadeAt, shadeScene, type ShadeField, type ShadeLand } from './farShade';
+import { bakeShade, litUnder, shadeAt, shadeScene, SHADE_SIZE, type ShadeField, type ShadeLand } from './farShade';
 import { LightRig } from './LightRig';
 
 /** a plain 3 km × 3 km wide with whatever stands on it */
@@ -69,6 +69,17 @@ describe('the far shade', () => {
     expect(lit(f, flat, 230, 0)).toEqual([1, 0]);
     expect(lit(f, flat, 230, 0, 7)[1]).toBe(1);
     expect(lit(f, flat, 230, 40)[1]).toBe(1);
+  });
+
+  it('preserves Float32 rounding when an oblique roof shadow passes from row to row', () => {
+    const n = SHADE_SIZE, mid = n >> 1;
+    const scene = shadeScene({ near: { x0: 0, z0: 0, cell: 1, nx: n + 1, nz: n + 1 }, heightAt: () => 100 }, []);
+    scene.all[mid * n + mid] = scene.hi = 100.5;
+    const { data } = bakeShade(scene, light(1, 0.3, 0.2));
+    const roof = (x: number, z: number) => data[4 * ((mid + z) * n + mid + x) + 2];
+    // One cell back, the roof raises 99.7 m to 100.1 m and 99.8 m. As Float32s
+    // the two differences are just above four and one decimetres respectively.
+    expect([roof(-1, 0), roof(-1, -1), roof(-2, 0), roof(-3, 0)]).toEqual([5, 2, 1, 0]);
   });
 
   it('leaves as much light behind a row of trees as their crowns let through', () => {

@@ -4,10 +4,12 @@
 // tools/perf-pass.cjs splits the GPU time by pass (WebGPU).
 //   node tools/perf-frame.cjs [out.json]
 // Env: URL (default http://localhost:4173/; `before@http://…:4174/,after@http://…:4173/` runs every case once per
-// build and round, alternating: the GPU picks its own clock, so only paired runs compare), ROUNDS (2), DURATION (30 s),
+// build and round, reversing the order every round to balance clock drift), ROUNDS (2), DURATION (30 s),
 // COURSES / TOD / QUALITY (comma lists; default oboro-downhill, night, high), W / H / DPR (1920×1080 at 1),
 // VARIANTS (JSON, name → settings merged into the stored ones: every build is run once per variant, e.g.
-// '{"native":{},"quality":{"upscale":true,"upscaleMode":"quality"}}'), CHROME, PW_MODULE. Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted in the browser.
+// '{"native":{},"quality":{"upscale":true,"upscaleMode":"quality"}}'), CHROME, PW_MODULE, WEBGPU=1 for the Vulkan flags.
+// PROFILE=/tmp/frame writes a DevTools .cpuprofile per case after warm-up. Use an unminified build to keep names.
+// Use a separate run without PROFILE for timings. Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`.
 const { chromium } = require(process.env.PW_MODULE || 'playwright');
 const fs = require('fs');
 
@@ -71,9 +73,9 @@ const pct = (a, p) => {
 };
 const r2 = (v) => Math.round(v * 100) / 100;
 
-async function run(browser, target, c) {
+async function run(browser, target, c, round) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: DPR });
-  await ctx.route('**/api/**', (r) => r.abort());
+  await ctx.route((url) => url.pathname.startsWith('/api/'), (r) => r.abort());
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -91,9 +93,14 @@ async function run(browser, target, c) {
     const b = g.renderer.backend;
     return b ? (b.isWebGPUBackend ? 'webgpu' : 'webgl2 backend') : 'webgl (old renderer)';
   });
-  await page.waitForFunction(() => window.__game.phase === 'racing', null, { timeout: 30000 });
+  await page.waitForFunction(() => window.__game.phase === 'racing', null, { timeout: 180000 });
   // the first seconds compile what the race shows first
   await page.waitForTimeout(4000);
+  const profiler = process.env.PROFILE && await ctx.newCDPSession(page);
+  if (profiler) {
+    await profiler.send('Profiler.enable');
+    await profiler.send('Profiler.start');
+  }
   await page.evaluate(() => { window.__perf.ts = []; window.__perf.cpu = []; window.__perf.on = true; });
   const clocks = [];
   const sampler = setInterval(() => clocks.push(clock()), 500);
@@ -105,6 +112,12 @@ async function run(browser, target, c) {
     const g = window.__game;
     return { ts: P.ts, cpu: P.cpu, phase: g.phase, s: g.player ? g.player.proj.s : 0 };
   });
+  if (profiler) {
+    const { profile } = await profiler.send('Profiler.stop');
+    const key = [target.name, c.courseId, c.tod, c.quality, round + 1].join('-').replace(/[^a-zA-Z0-9_-]/g, '_');
+    fs.writeFileSync(`${process.env.PROFILE}-${key}.cpuprofile`, JSON.stringify(profile));
+    await profiler.detach();
+  }
   await ctx.close();
   const iv = r.ts.slice(1).map((t, i) => t - r.ts[i]).filter((d) => d > 0);
   const mhz = clocks.filter((v) => v);
@@ -122,13 +135,14 @@ async function run(browser, target, c) {
   const browser = await chromium.launch({
     executablePath: process.env.CHROME || '/usr/bin/google-chrome',
     headless: true,
-    args: ['--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--use-angle=vulkan', '--enable-features=Vulkan'],
+    args: ['--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--use-angle=vulkan',
+      ...(process.env.WEBGPU ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU'] : ['--enable-features=Vulkan'])],
   });
   const rows = [];
   for (const courseId of COURSES) for (const tod of TODS) for (const quality of QUALITIES) {
     for (let round = 0; round < ROUNDS; round++) {
-      for (const target of TARGETS) {
-        const row = await run(browser, target, { courseId, tod, quality });
+      for (const target of round % 2 ? [...TARGETS].reverse() : TARGETS) {
+        const row = await run(browser, target, { courseId, tod, quality }, round);
         rows.push(row);
         console.log(
           `${target.name.padEnd(11)} ${courseId} ${tod} ${quality} #${round + 1}: ${row.backend}, ${row.fps} fps | frame p50 ${row.frameMs.p50} p95 ${row.frameMs.p95} p99 ${row.frameMs.p99} max ${row.frameMs.max} ms | cpu p50 ${row.cpuMs.p50} p95 ${row.cpuMs.p95} ms | ${row.gpuMHz ?? '?'} MHz | load ${row.loadMs} ms, ${row.distance} m${row.errors.length ? ` | PAGE ERRORS ${row.errors[0]}` : ''}`,

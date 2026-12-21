@@ -1,39 +1,51 @@
+import { WallClearance } from './wallClearance';
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Track } from '../track/Track';
+import type { BarrierSurvey } from './barrierReflection';
+import { bendAtlas, mirrorMaterial, type MirrorScene } from './convexMirror';
+import { DS, Track } from '../track/Track';
 import type { TerrainData, HeightGrid } from '../track/terrain';
 import { buildRoadGeometry, classifySides, SHOULDER } from '../track/roadGeometry';
 import { clamp, fbm, lerp, noise2, rng, smoothstep } from '../util/math';
 import {
   makeAsphaltNormal,
   makeConcreteTexture,
+  plainConcrete,
   makeGroundDetail,
   makeGroundNormal,
   makeRoadTexture,
   makeFoliageTexture,
-  makeSignTexture,
   makeVendingTexture,
 } from './textures';
 import { layersLoaded, surfaceImage as photoImage, surfaceTexture as photoTexture, type SurfaceName } from './surfaceTextures';
-import { groundMaterial, type GroundDetail, type GroundLook } from './terrainMaterial';
+import { lowGround, lowGroundColours } from './lowGround';
+import { DISTANT_COVER, groundMaterial, type GroundDetail, type GroundLook } from './terrainMaterial';
+import { cullPassGround, cullRoad } from './groundCull';
 import { roadMaterial as roadSurface } from './roadMaterial';
 import { findCorners } from '../track/corners';
 import { placeProp, prop, type PropModel } from './props';
 import { beaconPulse, buildBeacons } from './beacons';
 import type { CourseId, CourseStyle } from '../track/courses';
-import { ChunkedLods, cutout } from './instancing';
+import { ChunkedLods } from './instancing';
 import { Forest, vegetationFrame, type VegetationQuality } from './vegetation';
 import { shadeScene, type ShadeCaster, type ShadeField, type ShadeScene } from './farShade';
-import { cityWeight, COVER_SETS, loadedSpecies, plantCover, plantTrees, townWeight, TREE_SETS, UNDER_SETS, viewLimiter } from './vegetationPlanting';
+import { canopyCover, cityWeight, COVER_SETS, loadedSpecies, plantCover, plantTrees, rootingPoint, townWeight, TREE_SETS, turbineClearings, UNDER_SETS, vergeGrowth, viewLimiter } from './vegetationPlanting';
 import { buildAutobahnScenery } from './autobahnScenery';
 import { GROUND_BACK } from './beamPattern';
-import { receiveVehicleShade, type ShadeBody } from './vehicleShade';
+import { plainPavement, receiveVehicleShade, type ShadeBody } from './vehicleShade';
 import type { MovingLamps } from './wetRoad';
-import { retroreflective } from './retroreflect';
-import { LensShapes, lensMaterial } from './structureMaterials';
+import { LensShapes, lensMaterial, METAL } from './structureMaterials';
 import { buildAirbaseScenery } from './airbaseScenery';
-import { buildTougeStructures } from './tougeStructures';
-import { layBridges, layRoadside, layRocksheds, roofSpans, Roadside } from './roadside';
+import { buildTougeStructures, vendingSite } from './tougeStructures';
+import { lakesideTown } from './lakesideTown';
+import { gardenGravel, gardens } from './townGardens';
+import { parkAtLake } from './parkedCars';
+import { KIRIFURI_TOWN, KIRIFURI_F1 } from '../track/kirifuriTown';
+import { CALDERA, RIDGE } from '../track/landforms';
+import { buildTownStreets } from './townStreets';
+import { streetLights } from './fixedProps';
+import { townPower } from './townWires';
+import { clearRoadbed, lampFootings, layBridges, layRoadside, layRocksheds, roofSpans, Roadside, Shape, townEntrance, type LampBase } from './roadside';
 
 export interface Lamp {
   position: THREE.Vector3;
@@ -42,9 +54,15 @@ export interface Lamp {
   s: number;
   /** where the post's arm points (default: the road's centreline at `s`) */
   aim?: THREE.Vector3;
+  /** Unobstructed from the lake. Its final position is at the fixture after buildLampMeshes. */
+  lakefront?: boolean;
 }
 
 export interface SceneryResult {
+  /** Chords of the rail and wall faces seen in a car's paint and glass. */
+  barriers?: BarrierSurvey;
+  /** Convex glass with a view of the road, so vehicle shade also records the paint and lamps. */
+  roadMirrors?: boolean;
   group: THREE.Group;
   lamps: Lamp[];
   roadMaterial: THREE.MeshStandardMaterial;
@@ -57,11 +75,15 @@ export interface SceneryResult {
    * order (x, z pairs) and the roof slab's top height
    */
   covers: Float32Array;
+  /** Extents along the road, shared by the pavement's rain mask and the film camera. */
+  roofs: [number, number][];
+  /** Fixed lights' visibility, retained with the scenery, including when switching courses. */
+  lampDepth?: Uint8Array;
   /** what shades the course (land, trees, roofs), until the game has baked its far shade from it (`render/farShade.ts`) */
   shadeScene?: ShadeScene | null;
   /** the baked shade under the moon and under the morning sun (`Game.buildWorld`) */
   shades?: { moon: ShadeField; sun: ShadeField };
-  /** vehicles of the scenery's own near the camera (the autobahn's traffic), for the vehicles' shade (`render/vehicleShade.ts`): kept up to date by `update` */
+  /** Traffic or parked cars casting local shade. Only the traffic moves independently of the scenery. */
   shadeBodies?: readonly ShadeBody[];
   /** lamps of the scenery's own vehicles (the autobahn's traffic), for their images in the wet road (`render/wetRoad.ts`) */
   movingLamps?: MovingLamps;
@@ -104,52 +126,99 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
 
   // the layered materials and the modelled roadside, or (the low setting, or a texture that did not load) the plain ones
   const detail = surfaceDetailOf(quality);
+  const mobile = !quality.photoTextures && !quality.surfaceDetail ? lowGround() : null;
+  const gridMode = mobile ? 'low' : !!detail;
 
   // ------------------------------------------------------------------ road
-  const roadMaterial = detail ? (roadSurface({ markings: 'touge', roofs: roofSpans(track) }, detail) as unknown as THREE.MeshStandardMaterial) : plainRoadMaterial(surfaceImage, surfaceTexture);
+  const town = track.design.id === 'kirifuri-lakeside' ? track.zone.indexOf('finish') : -1;
+  const roofs = roofSpans(track);
+  const roadMaterial = layersLoaded()
+    ? (roadSurface({
+        markings: 'touge',
+        roofs,
+        townFrom: town < 0 ? undefined : town * DS,
+        entries: town < 0 ? undefined : [{ ...KIRIFURI_TOWN.access, street: true }, KIRIFURI_F1.access],
+      }, detail) as unknown as THREE.MeshStandardMaterial)
+    : plainRoadMaterial(surfaceImage, surfaceTexture);
   const road = new THREE.Mesh(buildRoadGeometry(track), roadMaterial);
   road.receiveShadow = true;
   road.name = 'road';
+  cullRoad(road);
   group.add(road);
 
   // --------------------------------------------------------------- terrain
   const lf = terrain.landform;
-  const look: GroundLook = { grass: lf.treeLine < 1000 ? 'grass' : 'moss', waterLevel: lf.waterLevel };
-  const terrainMat = detail ? (groundMaterial(look, detail) as unknown as THREE.MeshStandardMaterial) : plainTerrainMaterial(surfaceTexture);
+  const sites = turbineClearings(terrain);
   // (the road's views: what the vegetation keeps open, and the ground under it there)
   const views = quality.vegetation && quality.vegetation.tier !== 'legacy' ? viewLimiter(track, terrain) : undefined;
-  const nearMesh = new THREE.Mesh(gridGeometry(terrain.near, terrain, true, !!detail, views), terrainMat);
+  const casters: ShadeCaster[] = [];
+  const crowns = detail && views ? canopyCover(terrain.near) : undefined;
+  const trees = buildTrees(terrain, quality.treeDensity, quality.treeLod, {
+    vegetation: quality.vegetation, views, shadowHalf: quality.shadowHalf, casters, crowns,
+    keep: !views && sites.length ? (x, z) => !sites.some((s) => (x - s.x) ** 2 + (z - s.z) ** 2 < s.r ** 2) : undefined,
+  });
+  const canopy = casters.length ? crowns?.cover : undefined;
+  const look: GroundLook = {
+    grass: lf.treeLine < 1000 ? 'grass' : 'moss', waterLevel: lf.waterLevel,
+    planted: !!canopy, ridge: sites.length > 0, woodland: !!canopy && woodedHills(terrain),
+  };
+  const terrainMat = mobile?.near ?? (detail
+    ? (groundMaterial(look, detail) as unknown as THREE.MeshStandardMaterial)
+    : plainTerrainMaterial(surfaceTexture));
+  const nearMesh = new THREE.Mesh(gridGeometry(terrain.near, terrain, true, gridMode, views, canopy), terrainMat);
   nearMesh.receiveShadow = true;
   nearMesh.name = 'terrain-near';
   group.add(nearMesh);
-  const farMat = detail ? (groundMaterial(look, detail, true) as unknown as THREE.MeshStandardMaterial) : terrainMat.clone();
+  const farMat = mobile?.far ?? (detail
+    ? (groundMaterial(look, detail, true) as unknown as THREE.MeshStandardMaterial)
+    : terrainMat.clone());
   if (!detail) farMat.normalMap = null;
   // where the two grids overlap at the near grid's border they are nearly coplanar: push the coarse
   // mesh back in depth so the near mesh always wins instead of z-fighting (flickering hillsides)
   farMat.polygonOffset = true;
   farMat.polygonOffsetFactor = 2;
   farMat.polygonOffsetUnits = 4;
-  const farMesh = new THREE.Mesh(gridGeometry(terrain.far, terrain, false, !!detail), farMat);
+  const farMesh = new THREE.Mesh(gridGeometry(terrain.far, terrain, false, gridMode), farMat);
   farMesh.name = 'terrain-far';
   group.add(farMesh);
 
   const lamps: Lamp[] = [];
+  let bases: LampBase[];
   const covers: number[] = [];
+  let barriers: BarrierSurvey | undefined;
+  let keepRoot: ReturnType<typeof clearRoadbed>;
+  const walls = new WallClearance();
   let roadsideUpdate: ((camera: THREE.Vector3) => void) | null = null;
   if (detail) {
     // ----------------------------------- roadside and structures, modelled
-    const rs = new Roadside(track, terrain, { detail, shadows: quality.shadows, ground: terrainMat, cover: (x, y, z) => groundCover(terrain, x, y, z, views) });
-    layRoadside(rs, sides);
+    const rs = new Roadside(track, terrain, {
+      detail, shadows: quality.shadows, ground: terrainMat,
+      cover: (x, y, z) => look.planted ? [townWeight(terrain, x, z), vergeFloor(x, z)] : groundCover(terrain, x, y, z, views),
+    });
     for (const l of layRocksheds(rs, sides, covers)) lamps.push({ position: l.position, color: SODIUM.clone(), s: l.s });
     for (const l of layBridges(rs, terrain)) lamps.push({ position: l.position, color: LED.clone(), s: l.s });
-    const built = rs.finish(group);
+    bases = placeLamps(track, sides, lamps);
+    layRoadside(rs, sides, bases);
+    const built = rs.finish(group, walls);
     nightEmissive.push(...built.nightEmissive);
+    barriers = rs.barriers;
     roadsideUpdate = built.update;
-  } else plainRoadside(track, terrain, sides, group, quality, surfaceImage, surfaceTexture, nightEmissive, lamps, covers);
+    keepRoot = built.keepRoot;
+  } else {
+    keepRoot = clearRoadbed(track, terrain.near, nearMesh.geometry);
+    bases = plainRoadside(track, terrain, sides, group, quality, surfaceImage, surfaceTexture, nightEmissive, lamps, covers, walls);
+  }
+
+  // Both roadside paths have now finished cutting and stitching the near grid.
+  cullPassGround(nearMesh, terrain.near.nx, terrain.near.nz);
+  cullPassGround(farMesh, terrain.far.nx, terrain.far.nz, track.pos);
 
   // ------------------------------------------------------------- lamps
-  placeLamps(track, sides, lamps);
-  buildLampMeshes(track, lamps, group, nightEmissive);
+  const parking = town >= 0 && detail >= 2 ? parkAtLake(group, quality.shadows) : undefined;
+  if (town >= 0) {
+    group.add(lakesideTown(quality.shadows, covers, lamps, SODIUM, LED), buildTownStreets(track, terrain, detail), townPower(quality.shadows));
+  }
+  buildLampMeshes(track, lamps, group, nightEmissive, detail > 0);
   // the pool of light under a lamp (`render/lampField.ts`): the road takes all of it, the ground beside it less
   // (what the two baked light maps gave, 17 and 13)
   roadMaterial.userData.lampBeam = 1;
@@ -161,24 +230,31 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
   if (detail) for (const m of [roadMaterial, terrainMat]) receiveVehicleShade(m);
 
   // ------------------------------------------------------------- signs & touge architectural structures
-  buildSigns(track, terrain, sides, group, quality.board, quality.courseId);
+  const mirrors = curveMirrorSpots(track);
+  const roadMirrors = buildSigns(track, terrain, sides, group, mirrors, barriers && { barriers, trees: casters, lamps });
   nightEmissive.push(...nightEmissiveSigns);
-  const keepOut = buildLandmarks(track, terrain, sides, group, lamps, quality.courseId);
+  const avoid = [...lamps.map((l) => l.position), ...mirrors.map((m) => m.position)];
+  const keepOut = buildLandmarks(track, terrain, sides, group, avoid, quality.courseId);
   const tougeStruct = buildTougeStructures(track, terrain, sides, nightEmissive, {
     courseId: quality.courseId,
+    bases,
     board: quality.board,
+    roadSigns: true,
+    detail,
     shadows: quality.shadows,
   });
   group.add(tougeStruct.group);
-  keepOut.push(...tougeStruct.keepOut);
+  keepOut.push(...tougeStruct.keepOut, ...sites);
+  if (town >= 0) for (const { s, side } of [KIRIFURI_TOWN.access, KIRIFURI_F1.access]) {
+    const { x, z } = track.pointAt(s, side * (track.widthAt(s) / 2 + SHOULDER + 1));
+    keepOut.push({ x, z, r: 7.2 });
+  }
 
   // ------------------------------------------------------------- trees
-  // (what the pass is known for stays in sight: the sea and the town below, the lake)
-  const trees = buildTrees(terrain, quality.treeDensity, quality.treeLod, { vegetation: quality.vegetation, views, shadowHalf: quality.shadowHalf });
   group.add(trees);
-  const clutter = buildClutter(track, terrain, quality.treeDensity, surfaceTexture, keepOut, { vegetation: quality.vegetation, views });
+  const clutter = buildClutter(track, terrain, quality.treeDensity, surfaceTexture, keepOut, { vegetation: quality.vegetation, views, keepRoot, walls });
   group.add(clutter);
-  const turbines = buildTurbines(terrain, nightEmissive);
+  const turbines = buildTurbines(terrain, nightEmissive, terrainMat);
   group.add(turbines.group);
 
   return {
@@ -188,7 +264,11 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
     nightEmissive,
     terrainMaterial: terrainMat,
     covers: new Float32Array(covers),
-    shadeScene: quality.shadows ? shadeScene(terrain, (trees.userData.casters as ShadeCaster[] | undefined) ?? [], covers) : null,
+    roofs,
+    shadeScene: shadeScene(terrain, casters, covers),
+    shadeBodies: parking,
+    barriers,
+    roadMirrors,
     update(time, cameraPos, view) {
       vegetationFrame(time, cameraPos);
       updateTreeLods(trees, cameraPos, view);
@@ -204,7 +284,7 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
 const LENS_ORANGE = [1, 0.42, 0.04] as const, LENS_WHITE = [0.9, 0.9, 0.84] as const;
 
 /** the low setting's roadside: ribbons for the rails, kerbs and walls, the rock sheds and bridges as plain slabs */
-function plainRoadside(
+export function plainRoadside(
   track: Track,
   terrain: TerrainData,
   sides: ReturnType<typeof classifySides>,
@@ -215,13 +295,24 @@ function plainRoadside(
   nightEmissive: THREE.MeshStandardMaterial[],
   lamps: Lamp[],
   covers: number[],
+  clearance: WallClearance,
 ) {
   const steel = new THREE.MeshStandardMaterial({ color: '#e9ebe8', metalness: 0.55, roughness: 0.38, side: THREE.DoubleSide });
   const postMat = new THREE.MeshStandardMaterial({ color: '#c9ccc8', metalness: 0.5, roughness: 0.45 });
+  // A missing layer at higher settings still uses the original photo fallback.
+  const low = !quality.surfaceDetail;
+  if (low) {
+    const [r, g, b, metal, rough] = METAL.galvanised;
+    steel.color.setRGB(r, g, b);
+    steel.metalness = metal;
+    steel.roughness = rough;
+    postMat.color.fromArray(METAL.bare);
+  }
   const concretePhoto = surfaceImage('concrete_albedo');
   const concreteN = surfaceTexture('concrete_normal', false);
-  const concreteMat = new THREE.MeshStandardMaterial({ map: makeConcreteTexture(false, concretePhoto), normalMap: concreteN, roughness: 0.9 });
-  const latticeTex = makeConcreteTexture(true, concretePhoto);
+  const cast = low ? plainConcrete(false) : makeConcreteTexture(false, concretePhoto);
+  const concreteMat = new THREE.MeshStandardMaterial({ map: cast, normalMap: concreteN, roughness: 0.9 });
+  const latticeTex = low ? plainConcrete(true) : makeConcreteTexture(true, concretePhoto);
   const latticeMat = new THREE.MeshStandardMaterial({ map: latticeTex, normalMap: concreteN, roughness: 0.92, side: THREE.DoubleSide });
   for (const m of [steel, postMat, concreteMat, latticeMat]) m.userData.lampBeam = 1;
 
@@ -232,6 +323,7 @@ function plainRoadside(
   const reflectors: { m: THREE.Matrix4; right: boolean }[] = [];
   const p = new THREE.Vector3();
   const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(1, 1, 1);
+  const bridges = track.zoneRanges('bridge');
   const skipRanges = [...track.zoneRanges('rockshed')];
   const inRockshed = (i: number) => skipRanges.some(([a, b]) => i >= a && i <= b);
 
@@ -239,29 +331,43 @@ function plainRoadside(
     // contiguous runs of valley / mountain
     let runStart = 0;
     for (let i = 1; i <= track.count; i++) {
-      const changed = i === track.count || side.valley[i] !== side.valley[runStart];
+      const open = townEntrance(track, sideSign, runStart);
+      const changed = i === track.count || side.valley[i] !== side.valley[runStart] || townEntrance(track, sideSign, i) !== open;
       if (!changed) continue;
       const a = runStart, b = i - 1;
       runStart = i;
-      if (b - a < 4) continue;
+      if (open || b - a < 4) continue;
       if (side.valley[a]) {
-        railGeos.push(railRibbon(track, a, b, sideSign));
+        // The bridge has its own two rails. Reuse the existing uprights under them.
+        railGeos.push(...plainRailSpans(track, a, b, sideSign, bridges, low));
         for (let k = a; k <= b; k += 4) {
-          const lat = sideSign * (track.width[k] / 2 + SHOULDER - 0.05);
+          const deck = track.zone[k] === 'bridge';
+          // The named end piers already enclose these uprights.
+          if (low && deck && bridges.some(([start, end]) => k === start || k === end)) continue;
+          const lat = sideSign * (track.width[k] / 2 + SHOULDER + (deck ? 0.2 : low ? 0.14 : -0.05));
           track.pointAt(k, lat, p);
           tmpQ.setFromAxisAngle(new THREE.Vector3(0, 1, 0), track.heading[k]);
-          tmpM.compose(p.clone().setY(p.y + 0.38), tmpQ, tmpS);
+          // Sink the shaft through the road skirt. The two lenses sit on its flat faces.
+          let centre = deck ? 0.62 : 0.38;
+          tmpS.y = 1;
+          if (low && !deck) {
+            const top = k % 20 === 0 ? 1.01 : 0.8;
+            const depth = k === 0 || k >= track.count - 2 ? 0.8 : 0.42;
+            tmpS.y = top + depth;
+            centre = top - tmpS.y / 2;
+          }
+          tmpM.compose(p.clone().setY(p.y + centre), tmpQ, tmpS);
           posts.push(tmpM.clone());
           if (k % 20 === 0) {
-            track.pointAt(k, lat - sideSign * 0.12, p);
+            if (!low) track.pointAt(k, lat - sideSign * 0.12, p);
             tmpM.compose(p.clone().setY(p.y + 0.95), tmpQ, tmpS);
             reflectors.push({ m: tmpM.clone(), right: sideSign > 0 });
           }
         }
       } else {
-        curbGeos.push(curbRibbon(track, a, b, sideSign));
+        curbGeos.push(curbRibbon(track, a, b, sideSign, low));
         if (!inRockshed(Math.round((a + b) / 2))) {
-          const w = retainingWall(track, terrain, a, b, sideSign);
+          const w = retainingWall(track, terrain, a, b, sideSign, low);
           if (w) wallGeos.push(w);
         }
       }
@@ -273,6 +379,13 @@ function plainRoadside(
     rails.receiveShadow = true;
     group.add(rails);
   }
+  buildRockshed(track, sides, group, concreteMat, lamps, nightEmissive, covers, clearance, low);
+  buildBridge(track, terrain, group, concreteMat, steel, lamps, low);
+  const bases = placeLamps(track, sides, lamps);
+  const seats = new Shape();
+  lampFootings(seats, track, sides, bases, false);
+  const pads = seats.geometry();
+  if (pads) curbGeos.push(pads);
   if (curbGeos.length) {
     const curbs = new THREE.Mesh(mergeGeometries(curbGeos), concreteMat);
     curbs.receiveShadow = true;
@@ -280,10 +393,12 @@ function plainRoadside(
   }
   if (wallGeos.length) {
     const walls = new THREE.Mesh(mergeGeometries(wallGeos), latticeMat);
+    clearance.add(walls.geometry);
     walls.receiveShadow = true;
     group.add(walls);
   }
-  const postGeo = new THREE.CylinderGeometry(0.07, 0.07, 1.0, 8);
+  const postGeo = low ? new THREE.CylinderGeometry(0.07, 0.07, 1, 6, 1, false, Math.PI / 6)
+    : new THREE.CylinderGeometry(0.07, 0.07, 1, 8);
   const postMesh = new THREE.InstancedMesh(postGeo, postMat, posts.length);
   posts.forEach((m, i) => postMesh.setMatrixAt(i, m));
   postMesh.castShadow = quality.shadows;
@@ -296,13 +411,13 @@ function plainRoadside(
   for (const { m, right } of reflectors) {
     p.setFromMatrixPosition(m);
     ahead.set(0, 0, 1).transformDirection(m);
-    for (const k of [1, -1]) lenses.disc(p.clone().addScaledVector(ahead, 0.01 * k), ahead.clone().multiplyScalar(k), 0.05, right ? LENS_ORANGE : LENS_WHITE, 10);
+    const face = low ? 0.062 : 0.01;
+    for (const k of [1, -1]) lenses.disc(p.clone().addScaledVector(ahead, face * k), ahead.clone().multiplyScalar(k), 0.05, right ? LENS_ORANGE : LENS_WHITE, 10);
   }
   const reflMesh = lenses.mesh(lensMaterial(), 'roadside-reflector');
   if (reflMesh) group.add(reflMesh);
 
-  buildRockshed(track, sides, group, concreteMat, lamps, nightEmissive, covers);
-  buildBridge(track, terrain, group, concreteMat, steel, lamps);
+  return bases;
 }
 
 /** the low setting's road: the lines painted into one texture over the asphalt photo (or noise) */
@@ -316,7 +431,7 @@ function plainRoadMaterial(surfaceImage: (n: SurfaceName) => HTMLImageElement | 
   else asphaltN.repeat.set(3, 1 / 2.4);
   const asphaltR = surfaceTexture('asphalt_rough', false);
   asphaltR?.repeat.copy(asphaltN.repeat);
-  return new THREE.MeshStandardMaterial({
+  return plainPavement({
     map: roadTex,
     normalMap: asphaltN,
     normalScale: new THREE.Vector2(photoN ? 1 : 0.6, photoN ? 1 : 0.6),
@@ -326,7 +441,7 @@ function plainRoadMaterial(surfaceImage: (n: SurfaceName) => HTMLImageElement | 
   });
 }
 
-/** the low setting's ground: vertex colours times one detail texture */
+/** Plain fallback for missing photos at medium and above */
 export function plainTerrainMaterial(surfaceTexture: (n: SurfaceName, srgb: boolean) => THREE.Texture | null) {
   return new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -344,6 +459,8 @@ export function surfaceDetailOf(quality: SceneryQuality): 0 | GroundDetail {
   return d > 0 && layersLoaded() ? (Math.min(d, 3) as GroundDetail) : 0;
 }
 
+const woodedHills = ({ landform }: TerrainData) => landform === CALDERA || landform === RIDGE;
+
 /** what covers the ground at a place: [town 0..1, forest 0..1] (the `surf` attribute's z and w) */
 export function groundCover(terrain: TerrainData, x: number, y: number, z: number, views?: (x: number, z: number) => number): [number, number] {
   const lf = terrain.landform;
@@ -356,34 +473,85 @@ export function groundCover(terrain: TerrainData, x: number, y: number, z: numbe
   return [urban, forest];
 }
 
+/** On the verge the dry gaps in the grass show more soil. Shared by the grid and the narrow fill strip. */
+const vergeFloor = (x: number, z: number) => 0.42 * (1 - vergeGrowth(x, z));
+
 // --------------------------------------------------------------------------
+/** Indexed height grid only. Same cross product, triangle order, Float32 accumulation
+ * and normalization as BufferGeometry.computeVertexNormals, on contiguous arrays. */
+function gridNormals(p: Float32Array, index: Uint16Array | Uint32Array) {
+  const n = new Float32Array(p.length);
+  for (let i = 0; i < index.length; i += 3) {
+    const a = index[i] * 3, b = index[i + 1] * 3, c = index[i + 2] * 3;
+    const ux = p[c] - p[b], uy = p[c + 1] - p[b + 1], uz = p[c + 2] - p[b + 2];
+    const vx = p[a] - p[b], vy = p[a + 1] - p[b + 1], vz = p[a + 2] - p[b + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    n[a] += x; n[a + 1] += y; n[a + 2] += z;
+    n[b] += x; n[b + 1] += y; n[b + 2] += z;
+    n[c] += x; n[c + 1] += y; n[c + 2] += z;
+  }
+  for (let i = 0; i < n.length; i += 3) {
+    const x = n[i], y = n[i + 1], z = n[i + 2];
+    const scale = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+    n[i] = x * scale;
+    n[i + 1] = y * scale;
+    n[i + 2] = z * scale;
+  }
+  return n;
+}
+
 /**
- * A height grid's mesh. `layered`: for render/terrainMaterial.ts, which reads what the ground is from `surf` (four
- * bytes per vertex, see there) instead of vertex colours.
+ * A height grid's mesh. true = the layered material's surf, 'low' = packed ground colour
+ * with world-space projections, false = the fallback with separate UVs and vertex colours.
  */
-export function gridGeometry(g: HeightGrid, terrain: TerrainData, near: boolean, layered = false, views?: (x: number, z: number) => number) {
+export function gridGeometry(g: HeightGrid, terrain: TerrainData, near: boolean, layered: boolean | 'low' = false, views?: (x: number, z: number) => number, canopy?: Uint8Array) {
   const { nx, nz, cell, x0, z0, heights } = g;
-  const geo = new THREE.PlaneGeometry((nx - 1) * cell, (nz - 1) * cell, nx - 1, nz - 1);
-  geo.rotateX(-Math.PI / 2);
-  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
-  const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
-  const uv1 = new THREE.BufferAttribute(new Float32Array(nx * nz * 2), 2);
-  geo.setAttribute('uv1', uv1);
-  // PlaneGeometry rows go from +z to -z after rotation; map to grid rows
+  // The plane was rotated then all positions, UVs and normals overwritten.
+  // Keep the plane's exact triangle order, with rows running towards +z.
+  const geo = new THREE.BufferGeometry();
+  const count = nx * nz;
+  const positions = new Float32Array(count * 3);
+  const uv = layered ? null : new Float32Array(count * 2);
+  const uv1 = layered === 'low' ? null : new Float32Array(count * 2);
+  const index = new (count > 65535 ? Uint32Array : Uint16Array)((nx - 1) * (nz - 1) * 6);
+  let at = 0;
   for (let j = 0; j < nz; j++) {
+    const z = z0 + j * cell;
     for (let i = 0; i < nx; i++) {
-      const vi = j * nx + i;
+      const a = j * nx + i;
       const x = x0 + i * cell;
-      const z = z0 + j * cell;
-      pos.setXYZ(vi, x, heights[j * nx + i], z);
-      uv.setXY(vi, x / 7, z / 7);
-      uv1.setXY(vi, (i + 0.5) / nx, (j + 0.5) / nz);
+      positions[a * 3] = x;
+      positions[a * 3 + 1] = heights[a];
+      positions[a * 3 + 2] = z;
+      if (uv) {
+        uv[a * 2] = x / 7;
+        uv[a * 2 + 1] = z / 7;
+      }
+      if (uv1) {
+        uv1[a * 2] = (i + 0.5) / nx;
+        uv1[a * 2 + 1] = (j + 0.5) / nz;
+      }
+      if (i + 1 < nx && j + 1 < nz) {
+        index[at++] = a;
+        index[at++] = a + nx;
+        index[at++] = a + 1;
+        index[at++] = a + nx;
+        index[at++] = a + nx + 1;
+        index[at++] = a + 1;
+      }
     }
   }
-  // (rows now run towards +z, which keeps PlaneGeometry's winding facing +y)
-  geo.computeVertexNormals();
+  const pos = new THREE.BufferAttribute(positions, 3);
+  geo.setIndex(new THREE.BufferAttribute(index, 1));
+  geo.setAttribute('position', pos);
+  const normals = gridNormals(positions, index);
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  if (uv) geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  if (uv1) geo.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
+  if (layered === 'low') return geo.setAttribute('color', lowGroundColours(g, terrain, near, pos, normals));
   if (layered) {
     const surf = new Uint8Array(nx * nz * 4);
+    const woodland = !!canopy && woodedHills(terrain);
     const h = (i: number, j: number) => heights[clamp(j, 0, nz - 1) * nx + clamp(i, 0, nx - 1)];
     for (let j = 0; j < nz; j++)
       for (let i = 0; i < nx; i++) {
@@ -395,11 +563,23 @@ export function gridGeometry(g: HeightGrid, terrain: TerrainData, near: boolean,
         const [urban, forest] = groundCover(terrain, x, y, z, beyond < 320 ? views : undefined);
         surf[vi * 4] = clamp((beyond + 2) / 34, 0, 1) * 255;
         surf[vi * 4 + 1] = clamp(0.5 - lap * 7, 0, 1) * 255;
-        surf[vi * 4 + 2] = urban * 255;
-        surf[vi * 4 + 3] = forest * 255;
+        surf[vi * 4 + 2] = (near && terrain.landform === CALDERA ? gardenGravel(x, z, urban) : urban) * 255;
+        let floor = forest;
+        if (canopy && woodland && beyond >= 28) {
+          // A distant gap still has regrowth. At the outer edge hand back to the
+          // mean cover of the coarse grid, where cells are wider than a crown.
+          const inside = smoothstep(0, 60, Math.min(i, j, nx - 1 - i, nz - 1 - j) * cell);
+          const cover = canopy[vi] / 255;
+          floor *= lerp(cover, lerp(DISTANT_COVER, 0.3 + 0.7 * cover, inside), smoothstep(28, 48, beyond));
+        } else if (canopy && beyond < 46) {
+          // Beyond ~50 m from the centreline the shadow casters thin out. Hand back to
+          // the landform's estimate before then. At the road itself the grass takes over.
+          floor *= lerp(canopy[vi] / 255, 1, smoothstep(28, 46, beyond));
+          if (beyond < 6) floor = lerp(vergeFloor(x, z), floor, smoothstep(2, 6, beyond));
+        }
+        surf[vi * 4 + 3] = floor * 255;
       }
     geo.setAttribute('surf', new THREE.BufferAttribute(surf, 4, true));
-    geo.deleteAttribute('uv');
     return geo;
   }
   const nor = geo.getAttribute('normal') as THREE.BufferAttribute;
@@ -438,20 +618,27 @@ export function gridGeometry(g: HeightGrid, terrain: TerrainData, near: boolean,
 }
 
 /** Ribbon helper: profile points (lateral offset outward, height) swept along samples a..b. */
-function sweep(track: Track, a: number, b: number, sideSign: number, profile: [number, number][], step = 2, vScale = 1) {
+function sweep(track: Track, a: number, b: number, sideSign: number,
+  section: [number, number][] | ((i: number) => [number, number][]), step = 2, uScale = 1, castFrom?: number) {
   const rows: number[] = [];
   for (let i = a; i <= b; i += step) rows.push(i);
   if (rows[rows.length - 1] !== b) rows.push(b);
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];
   const p = new THREE.Vector3();
-  let vAcc = 0;
+  // Cast sections measure V along the profile, also around a chamfer. Compute it once per run.
+  const across: number[] = [];
   rows.forEach((i, r) => {
     const hw = track.width[i] / 2 + SHOULDER;
+    const profile = typeof section === 'function' ? section(i) : section;
     for (let k = 0; k < profile.length; k++) {
       const [out, h] = profile[k];
       track.pointAt(i, sideSign * (hw + out), p);
       pos.push(p.x, p.y + h, p.z);
-      uv.push(i * vScale, k / (profile.length - 1));
+      if (r === 0) {
+        if (castFrom === undefined) across.push(k / (profile.length - 1));
+        else across.push(k === 0 ? castFrom : across[k - 1] + Math.hypot(out - profile[k - 1][0], h - profile[k - 1][1]));
+      }
+      uv.push(i * uScale, across[k]);
     }
     if (r > 0) {
       const base = r * profile.length, prev = (r - 1) * profile.length;
@@ -462,7 +649,6 @@ function sweep(track: Track, a: number, b: number, sideSign: number, profile: [n
         else idx.push(a0, c0, b0, b0, c0, d0);
       }
     }
-    vAcc += 1;
   });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -472,18 +658,38 @@ function sweep(track: Track, a: number, b: number, sideSign: number, profile: [n
   return g;
 }
 
-function railRibbon(track: Track, a: number, b: number, sideSign: number) {
-  // W-beam profile (outward offset, height), seen from the road
-  return sweep(track, a, b, sideSign, [
+/** Stop the W-beam inside each end post, behind its bronze name plate. */
+export function plainRailSpans(track: Track, a: number, b: number, side: number, bridges: [number, number][], low = false) {
+  const spans: THREE.BufferGeometry[] = [];
+  // Six folds sampled from the galvanised guardrail, on its original 13 cm setback.
+  const beam: [number, number][] = low ? [
+    [0.075, 0.425], [0.02, 0.5], [0.058, 0.58], [0.058, 0.62], [0.02, 0.7], [0.075, 0.775],
+  ] : [
     [-0.12, 0.5], [-0.17, 0.56], [-0.11, 0.62], [-0.11, 0.68], [-0.17, 0.74], [-0.12, 0.8],
-  ]);
+  ];
+  const rail = (start: number, end: number) => sweep(track, start, end, side, s => {
+    const from = track.zone[start] === 'bridge' ? s - start : Infinity;
+    const to = track.zone[end] === 'bridge' ? end - s : Infinity;
+    const d = Math.min(from, to);
+    if (d >= 4) return beam;
+    // Ease the last bay below the plate, which starts at 0.73 m.
+    return beam.map(([x, h]) => [x + (d === 0 ? (low ? 0.15 : 0.32) : 0), h - 0.1 * (1 - d / 4)]);
+  });
+  for (const [entry, exit] of bridges) {
+    if (entry > b || exit < a) continue;
+    if (a < entry) spans.push(rail(a, entry));
+    a = exit;
+  }
+  if (a < b) spans.push(rail(a, b));
+  return spans;
 }
 
-function curbRibbon(track: Track, a: number, b: number, sideSign: number) {
+function curbRibbon(track: Track, a: number, b: number, sideSign: number, low: boolean) {
+  if (low) return sweep(track, a, b, sideSign, [[-0.3, -0.05], [-0.3, 0.2], [-0.26, 0.24], [-0.05, 0.25], [0.9, -0.3]], 2, 1, -0.05);
   return sweep(track, a, b, sideSign, [[-0.3, -0.05], [-0.3, 0.22], [-0.05, 0.25], [0.25, 0.0], [0.9, -0.3]], 2, 0.25);
 }
 
-function retainingWall(track: Track, terrain: TerrainData, a: number, b: number, sideSign: number) {
+function retainingWall(track: Track, terrain: TerrainData, a: number, b: number, sideSign: number, low: boolean) {
   // only where the slope above is high: find sub-runs
   const p = new THREE.Vector3();
   let any = false;
@@ -505,7 +711,9 @@ function retainingWall(track: Track, terrain: TerrainData, a: number, b: number,
     pos.push(p.x, p.y - 0.4, p.z);
     track.pointAt(i, sideSign * (hw + 0.95 + h * 0.35), p);
     pos.push(p.x, p.y + h, p.z);
-    uv.push(i / 5, 0, i / 5, h / 5);
+    // A fixed pitch from the buried toe keeps the cross beam straight under a ragged cut.
+    if (low) uv.push(i, 0, i, h + 0.4);
+    else uv.push(i / 5, 0, i / 5, h / 5);
     if (r > 0) {
       const c = r * 2, pr = (r - 1) * 2;
       if (sideSign > 0) idx.push(pr, pr + 1, c, pr + 1, c + 1, c);
@@ -520,7 +728,31 @@ function retainingWall(track: Track, terrain: TerrainData, a: number, b: number,
   return g;
 }
 
-function buildRockshed(
+/** Project the same formwork in metres onto a box. Place it by its foot or keep its centre. */
+function castBox(w: number, h: number, d: number, bottom?: number) {
+  const box = new THREE.BoxGeometry(w, h, d);
+  const { position: p, normal: n, uv } = box.attributes;
+  for (let i = 0; i < p.count; i++) {
+    uv.setXY(i, (n.getX(i) ? p.getZ(i) : p.getX(i)) + 0.45, n.getY(i) ? p.getZ(i) : p.getY(i) + h / 2 + (bottom ?? 0));
+  }
+  if (bottom !== undefined) box.translate(0, bottom + h / 2, 0);
+  return box;
+}
+
+// Reuse the column draw. Span the widest bay into the back wall, including where
+// the widening at Kirifuri carries the column past the edge of the slab.
+function shedColumn(track: Track, a: number, b: number, mountain: number, roofH: number) {
+  let width = 0;
+  for (let i = a; i <= b; i++) width = Math.max(width, track.width[i]);
+  const span = width + 2 * SHOULDER + 0.85 + 0.8;
+  return mergeGeometries([
+    castBox(0.68, 1.92, 0.88, -1.6),
+    castBox(0.6, roofH - 0.6, 0.8, 0.28),
+    castBox(span, 0.46, 0.9, roofH - 0.4).translate(-mountain * (span / 2 - 0.4), 0, 0),
+  ]);
+}
+
+export function buildRockshed(
   track: Track,
   sides: ReturnType<typeof classifySides>,
   group: THREE.Group,
@@ -528,6 +760,8 @@ function buildRockshed(
   lamps: Lamp[],
   nightEmissive: THREE.MeshStandardMaterial[],
   covers: number[],
+  clearance?: WallClearance,
+  low = false,
 ) {
   const roofH = 5.6;
   for (const [a0, b0] of track.zoneRanges('rockshed')) {
@@ -540,10 +774,22 @@ function buildRockshed(
     geos.push(
       sweep(track, a, b, mountain, [
         [1.2, roofH + 0.9], [1.2, roofH], [-(track.width[mid] + SHOULDER * 2 + 0.6), roofH], [-(track.width[mid] + SHOULDER * 2 + 0.6), roofH + 0.9], [1.2, roofH + 0.9],
-      ]),
+      ], 2, 1, low ? 0.9 : undefined),
     );
+    // The profile is open across each portal. Use the same banked corners as the slab.
+    const ends = new Shape();
+    for (const [s, dir] of [[a, 1], [b, -1]]) {
+      const hw = track.width[s] / 2 + SHOULDER, edge = hw - track.width[mid] - SHOULDER * 2 - 0.6;
+      const at = (lat: number, h: number) => {
+        const p = track.pointAt(s, mountain * lat);
+        p.y += h;
+        return p;
+      };
+      ends.quadFrom(track.getPos(s + dir), at(edge, roofH), at(hw + 1.2, roofH), at(hw + 1.2, roofH + 0.9), at(edge, roofH + 0.9));
+    }
+    geos.push(ends.geometry()!);
     // back wall on the mountain side
-    geos.push(sweep(track, a, b, mountain, [[0.9, -0.3], [0.7, roofH]]));
+    geos.push(sweep(track, a, b, mountain, [[0.9, -0.3], [0.7, roofH]], 2, 1, low ? -0.3 : undefined));
     // the roof's footprint (the slab's two edges, as swept above) for the rain: quads every 6 m
     const edgeL = new THREE.Vector3(), edgeR = new THREE.Vector3();
     let prev: number[] | null = null;
@@ -557,19 +803,28 @@ function buildRockshed(
       if (i === b) break;
     }
     const shed = new THREE.Mesh(mergeGeometries(geos), concrete);
+    clearance?.add(shed.geometry);
     shed.castShadow = true;
     shed.receiveShadow = true;
     group.add(shed);
     // columns on the valley side
-    const colGeo = new THREE.BoxGeometry(0.6, roofH, 0.8);
+    // The portal jamb already carries the first bay. Seat the remaining columns below
+    // the skirt and key their tops into the soffit across the fall of the road.
+    const foot = -0.9, head = roofH + 0.05;
+    const colGeo = low ? shedColumn(track, a, b, mountain, roofH) : new THREE.BoxGeometry(0.6, head - foot, 0.8);
     const cols: THREE.Matrix4[] = [];
     const p = new THREE.Vector3();
     const q = new THREE.Quaternion();
-    for (let i = a; i <= b; i += 7) {
+    for (let i = a + 7; i < b; i += 7) {
       const lat = -mountain * (track.width[i] / 2 + SHOULDER + 0.45);
       track.pointAt(i, lat, p);
+      if (low) {
+        // Plumb legs, cross beams following the road bank and grade. They clear the lamps by 1 m on centre.
+        cols.push(new THREE.Matrix4().makeBasis(track.getRight(i).negate(), new THREE.Vector3(0, 1, 0), track.getFwd(i)).setPosition(p));
+        continue;
+      }
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), track.heading[i]);
-      cols.push(new THREE.Matrix4().compose(p.clone().setY(p.y + roofH / 2), q, new THREE.Vector3(1, 1, 1)));
+      cols.push(new THREE.Matrix4().compose(p.clone().setY(p.y + (head + foot) / 2), q, new THREE.Vector3(1, 1, 1)));
     }
     const colMesh = new THREE.InstancedMesh(colGeo, concrete, cols.length);
     cols.forEach((m, i) => colMesh.setMatrixAt(i, m));
@@ -591,21 +846,28 @@ function buildBridge(
   concrete: THREE.MeshStandardMaterial,
   steel: THREE.MeshStandardMaterial,
   lamps: Lamp[],
+  low: boolean,
 ) {
   const p = new THREE.Vector3();
   for (const [a, b] of track.zoneRanges('bridge')) {
     const geos: THREE.BufferGeometry[] = [];
     const railGeos: THREE.BufferGeometry[] = [];
     for (const side of [1, -1]) {
-      // girder / deck edge
-      geos.push(sweep(track, a, b, side, [[0.0, 0.0], [0.5, 0.25], [0.65, 0.25], [0.65, -1.6], [-1.5, -2.2]]));
-      // parapet + railing
-      geos.push(sweep(track, a, b, side, [[0.05, 0.0], [0.05, 0.55], [0.35, 0.55]]));
+      if (low) {
+        // A battered face, chamfered coping and outside return.
+        geos.push(sweep(track, a, b, side, [[0, -0.05], [0.055, 0.51], [0.095, 0.55],
+          [0.35, 0.55], [0.38, 0.25], [0.65, -1.6], [-1.5, -2.2]], 2, 1, -0.05));
+      } else {
+        // girder / deck edge
+        geos.push(sweep(track, a, b, side, [[0.0, 0.0], [0.5, 0.25], [0.65, 0.25], [0.65, -1.6], [-1.5, -2.2]]));
+        // parapet + railing
+        geos.push(sweep(track, a, b, side, [[0.05, 0.0], [0.05, 0.55], [0.35, 0.55]]));
+      }
       railGeos.push(sweep(track, a, b, side, [[0.2, 1.05], [0.2, 1.12]]));
       railGeos.push(sweep(track, a, b, side, [[0.2, 0.8], [0.2, 0.86]]));
     }
     // underside slab
-    geos.push(sweep(track, a, b, 1, [[-(track.width[a] + SHOULDER * 2 + 1.5), -2.2], [-1.5, -2.2]], 2));
+    geos.push(sweep(track, a, b, 1, [[-(track.width[a] + SHOULDER * 2 + 1.5), -2.2], [-1.5, -2.2]], 2, 1, low ? 0 : undefined));
     const deck = new THREE.Mesh(mergeGeometries(geos), concrete);
     deck.castShadow = true;
     deck.receiveShadow = true;
@@ -619,7 +881,7 @@ function buildBridge(
       const ground = terrain.heightAt(p.x, p.z);
       const h = p.y - 2.2 - ground + 4;
       if (h < 4) continue;
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(5.5, h, 2.2), pierMat);
+      const pier = new THREE.Mesh(low ? castBox(5.5, h, 2.2) : new THREE.BoxGeometry(5.5, h, 2.2), pierMat);
       pier.position.set(p.x, ground - 4 + h / 2, p.z);
       pier.rotation.y = track.heading[i];
       pier.castShadow = true;
@@ -635,7 +897,7 @@ function buildBridge(
   }
 }
 
-function placeLamps(track: Track, sides: ReturnType<typeof classifySides>, lamps: Lamp[]) {
+export function placeLamps(track: Track, sides: ReturnType<typeof classifySides>, lamps: Lamp[]) {
   const p = new THREE.Vector3();
   const occupied = (s: number) => lamps.some((l) => Math.abs(l.s - s) < 14);
   const add = (i: number, side: number, color = SODIUM) => {
@@ -662,6 +924,15 @@ function placeLamps(track: Track, sides: ReturnType<typeof classifySides>, lamps
     const side = sides.right.valley[i] ? 1 : -1;
     add(i, side);
   }
+  // Save the feet before buildLampMeshes moves the light samples to the
+  // bowls. Ceiling fixtures and the lake town have their own supports.
+  const bases: LampBase[] = [];
+  for (const { s, position } of lamps) {
+    const delta = position.clone().sub(track.getPos(s));
+    if (delta.y > 3) continue;
+    bases.push({ s, position: position.clone(), side: Math.sign(delta.dot(track.getRight(s))) });
+  }
+  return bases;
 }
 
 /** Yaw that turns a lamp post's arm (modelled along local −X) towards the horizontal unit direction `dir`. */
@@ -670,7 +941,7 @@ export function lampArmYaw(dir: { x: number; z: number }) {
   return Math.atan2(dir.z, -dir.x);
 }
 
-export function buildLampMeshes(track: Track, lamps: Lamp[], group: THREE.Group, nightEmissive: THREE.MeshStandardMaterial[]) {
+export function buildLampMeshes(track: Track, lamps: Lamp[], group: THREE.Group, nightEmissive: THREE.MeshStandardMaterial[], crossBeams = false) {
   const poleMat = new THREE.MeshStandardMaterial({ color: '#7d8287', metalness: 0.7, roughness: 0.4 });
   const sodiumMat = new THREE.MeshStandardMaterial({ color: '#ffd9a0', emissive: SODIUM, emissiveIntensity: 6, roughness: 0.3 });
   const ledMat = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: LED, emissiveIntensity: 6, roughness: 0.3 });
@@ -680,6 +951,7 @@ export function buildLampMeshes(track: Track, lamps: Lamp[], group: THREE.Group,
   const poleGeo = mergeGeometries([pole, arm]);
   const headGeo = new THREE.BoxGeometry(0.75, 0.16, 0.34).translate(-2.0, 7.32, 0);
   const ceilingGeo = new THREE.BoxGeometry(0.9, 0.12, 0.3);
+  const roofs = crossBeams ? roofSpans(track) : [];
   const poleMats: THREE.Matrix4[] = [], sodium: THREE.Matrix4[] = [], led: THREE.Matrix4[] = [], ceiling: THREE.Matrix4[] = [];
   const q = new THREE.Quaternion(), s1 = new THREE.Vector3(1, 1, 1);
   const model = prop('streetLight');
@@ -689,8 +961,14 @@ export function buildLampMeshes(track: Track, lamps: Lamp[], group: THREE.Group,
     const i = Math.round(lamp.s);
     const inShed = track.zone[i] === 'rockshed' && lamp.position.y - track.pos[i * 3 + 1] > 3;
     if (inShed) {
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), track.heading[i]);
-      ceiling.push(new THREE.Matrix4().compose(lamp.position, q, s1));
+      // The light field samples 15 cm below the slab. Seat only the fixture against the
+      // banked soffit, or the underside of layRocksheds' 40 cm transverse beam.
+      const beam = roofs.some(([a, b]) => i >= a + 2 && i < b && (i - a - 2) % 5 === 0);
+      const up = track.getUp(i);
+      const seat = lamp.position.clone();
+      seat.y += 0.15 - (beam ? 0.4 : 0);
+      seat.addScaledVector(up, -0.057); // 3 mm overlap for the swept slab's facets
+      ceiling.push(new THREE.Matrix4().makeBasis(track.getRight(i), up, track.getFwd(i).negate()).setPosition(seat));
       continue;
     }
     // arm points towards the road centre
@@ -711,17 +989,8 @@ export function buildLampMeshes(track: Track, lamps: Lamp[], group: THREE.Group,
     group.add(mesh);
   };
   if (model) {
-    // one copy of the model's material per lamp colour: its emissive map (the lamp glass) glows in that colour
-    const tint = (color: THREE.Color) => (m: THREE.MeshStandardMaterial) => {
-      if (!m.emissiveMap) return m;
-      const c = m.clone();
-      c.emissive.copy(color);
-      c.emissiveIntensity = 6;
-      nightEmissive.push(c);
-      return c;
-    };
-    for (const [list, color] of [[sodium, SODIUM], [led, LED]] as const)
-      if (list.length) group.add(placeProp(model, list, { castShadow: true, material: tint(color), name: 'street-lights' }).group);
+    const placements = [...sodium.map(matrix => ({ matrix, light: SODIUM })), ...led.map(matrix => ({ matrix, light: LED }))];
+    group.add(streetLights(model, placements, nightEmissive));
   } else {
     inst(poleGeo, poleMat, poleMats, true);
     inst(headGeo, sodiumMat, sodium);
@@ -745,18 +1014,27 @@ function lampHead(model: PropModel) {
 
 /**
  * Curve mirrors (カーブミラー): one on the outside of each bend tighter than 30 m (道路反射鏡設置指針: from there it
- * shows what the inside hides; they stood on the inside until 12-03), at its sharpest point, the glass (+Z of the
- * model) turned to the road. (A per-sample curvature peak test put one every metre along constant-radius arcs: ~200
+ * shows what the inside hides; they stood on the inside until 12-03), the glass (+Z of the model) turned to the
+ * road. (A per-sample curvature peak test put one every metre along constant-radius arcs: ~200
  * per course, a fence of orange poles and 600 draw calls.)
  */
 export function curveMirrorSpots(track: Track) {
   return findCorners(track, 30)
     .filter((c) => c.apex >= 30 && c.apex < track.count - 30)
     .map((c) => {
-      const lateral = c.dir * (track.width[c.apex] / 2 + SHOULDER + 0.8);
-      // +lateral is the road's right: a mirror there looks left (heading + π/2), one on the left looks right
-      // (every mirror used to get heading + π/2, so those on the left turned their back to the road)
-      return { i: c.apex, lateral, yaw: track.heading[c.apex] + (lateral > 0 ? Math.PI / 2 : -Math.PI / 2) };
+      // The glass projects 20 cm towards the road, exactly onto the apex lamp.
+      // Stand just past it (before it the rim leaves the chase view on the
+      // opposite lane), looking across the apex towards the approaching car.
+      const apex = c.apex * DS, offset = 1.3;
+      const s = Math.min(c.end * DS, apex + offset);
+      // The gutter ends at 0.64 m. Seat the 0.17 m radius collar on the far
+      // lip, flush with the strip below the wall, or in the verge behind the rail.
+      const lateral = c.dir * (track.widthAt(s) / 2 + SHOULDER + 0.83);
+      const position = track.pointAt(s, lateral);
+      position.y -= 0.06;
+      const toRoad = track.pointAt(apex - offset).sub(position);
+      const yaw = Math.atan2(toRoad.x, toRoad.z);
+      return { i: Math.round(s / DS), s, position, lateral, yaw };
     });
 }
 
@@ -764,81 +1042,27 @@ const nightEmissiveSigns: THREE.MeshStandardMaterial[] = [];
 /** where the vending machine's glow belongs on the course built last (the light itself: `LightRig.vending`); `on` = there is one */
 export const vendingSpot = { position: new THREE.Vector3(), on: false };
 
-/** what the summit's name board says where the course's name is not the pass' (Kirifuri's course is the lake's) */
-const PASS_BOARD: Partial<Record<CourseId, { name: string; roman: string }>> = {
-  'kirifuri-lakeside': { name: '霧降峠', roman: 'Kirifuri Pass' },
-};
-
-function buildSigns(track: Track, terrain: TerrainData, sides: ReturnType<typeof classifySides>, group: THREE.Group, board?: { name: string; roman: string }, courseId?: CourseId) {
+function buildSigns(
+  track: Track, terrain: TerrainData, sides: ReturnType<typeof classifySides>, group: THREE.Group,
+  mirrorSpots: ReturnType<typeof curveMirrorSpots>, surroundings?: MirrorScene,
+) {
   // module-level list: only this course's materials (it used to keep every earlier course's)
   nightEmissiveSigns.length = 0;
   vendingSpot.on = false;
-  const postMat = new THREE.MeshStandardMaterial({ color: '#9aa0a6', metalness: 0.6, roughness: 0.4 });
-  // The faces are retroreflective sheeting (`retroreflect.ts`): they send a vehicle's headlights back to it, and
-  // nothing glows by itself (the chevrons had a fixed glow by day and night until 12-16, the others nothing).
-  const sheet = <M extends THREE.Material>(m: M) => retroreflective(m, 'sheet');
-  const mats = {
-    chevronL: sheet(new THREE.MeshStandardMaterial({ map: makeSignTexture('chevronL'), roughness: 0.35 })),
-    chevronR: sheet(new THREE.MeshStandardMaterial({ map: makeSignTexture('chevronR'), roughness: 0.35 })),
-    bendL: sheet(cutout(new THREE.MeshStandardMaterial({ map: makeSignTexture('bendL'), roughness: 0.35, transparent: true, alphaTest: 0.5 }))),
-    bendR: sheet(cutout(new THREE.MeshStandardMaterial({ map: makeSignTexture('bendR'), roughness: 0.35, transparent: true, alphaTest: 0.5 }))),
-    speed: sheet(cutout(new THREE.MeshStandardMaterial({ map: makeSignTexture('speed40'), roughness: 0.35, transparent: true, alphaTest: 0.5 }))),
-    kanban: new THREE.MeshStandardMaterial({ map: makeSignTexture('kanban', board && { ...board, ...(courseId && PASS_BOARD[courseId]), altitude: Math.round(track.pointAt(18).y) }), roughness: 0.5 }),
-  };
   const p = new THREE.Vector3();
-  const signAt = (i: number, side: number, mat: THREE.Material, size = 0.9, height = 1.6, facing = 0) => {
-    i = clamp(Math.round(i), 0, track.count - 1);
-    track.pointAt(i, side * (track.width[i] / 2 + SHOULDER + 0.5), p);
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, height, 6), postMat);
-    post.position.set(p.x, p.y + height / 2, p.z);
-    group.add(post);
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
-    plate.position.set(p.x, p.y + height + size * 0.4, p.z);
-    // face oncoming traffic (look back down the road)
-    plate.rotation.y = track.heading[i] + Math.PI + facing;
-    group.add(plate);
-  };
-
-  // one sign group per tight bend: chevrons along the outside, the bend's warning sign (道路標識令 202
-  // 右（左）方屈曲あり, the arrow turned the bend's way) before the entry on the left, as Japanese signs stand. (Until
-  // 12-03 a U-turn pictogram that is no Japanese sign stood on the bend's inside, and a 40 before every bend under 30 m.)
-  for (const c of findCorners(track, 40)) {
-    if (c.start < 30 || c.end > track.count - 30) continue;
-    const outside = c.dir;
-    const n = clamp(Math.round((c.end - c.start) / 10), 2, 7);
-    for (let m = 0; m < n; m++) signAt(lerp(c.start, c.end, (m + 0.5) / n), outside, c.dir > 0 ? mats.chevronL : mats.chevronR, 0.75, 0.9, outside * 0.5);
-    signAt(c.start - 45, -1, c.dir > 0 ? mats.bendL : mats.bendR, 0.8, 1.8);
-  }
-  // the limit where the section begins and once again half-way, on the left
-  for (const s0 of [track.startS + 60, (track.startS + track.finishS) / 2]) {
-    let i = Math.round(s0);
-    while (i < track.finishS - 40 && (track.zone[i] === 'rockshed' || track.zone[i] === 'bridge' || Math.abs(track.curvature[i]) > 1 / 60)) i += 5;
-    signAt(i, -1, mats.speed, 0.7, 1.8);
-  }
-  // pass name board at the summit
-  signAt(18, sides.right.valley[18] ? -1 : 1, mats.kanban, 1.6, 1.4);
 
   // a row of glowing vending machines on the summit shoulder
   {
-    const i = 12;
-    const side = sides.right.valley[i] ? -1 : 1;
-    // fronts (+Z) towards the road (they used to face the hillside)
-    const yaw = track.heading[i] + (side > 0 ? Math.PI / 2 : -Math.PI / 2);
+    const { i, side, yaw, out, top, centre } = vendingSite(track, terrain, sides);
     const model = prop('vending');
     const machines: THREE.Matrix4[] = [];
-    // They stand on the strip between the barrier line and whatever the mountain side has there (a retaining wall's
-    // foot is 0.95 m out: 1.6 m out they stood half inside its blocks, owner 11-12), on a concrete plinth as high
-    // as the ground at their backs.
-    const out = track.width[i] / 2 + SHOULDER + 0.48;
-    let top = -Infinity;
-    for (let k = 0; k < 3; k++) {
-      track.pointAt(i + k * 1.3, side * (out + 0.4), p);
-      top = Math.max(top, terrain.heightAt(p.x, p.z) + 0.03, p.y + 0.05);
-    }
     {
-      track.pointAt(i + 1.3, side * out, p);
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.8, 0.88), new THREE.MeshStandardMaterial({ color: '#8d8c86', roughness: 0.92 }));
-      plinth.position.set(p.x, top - 0.4, p.z);
+      // The pad on the machines extends from -0.45 to +0.52 towards the road.
+      // The same foundation bears both canopy legs, beyond the end machines.
+      // Bear on the two lips without filling the waterway below.
+      const depth = top - centre.y + 0.10;
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(4.36, depth, 0.99).translate(0, 0, 0.035), new THREE.MeshStandardMaterial({ color: '#8d8c86', roughness: 0.92 }));
+      plinth.position.set(centre.x, top - depth / 2, centre.z);
       plinth.rotation.y = yaw;
       plinth.receiveShadow = true;
       plinth.name = 'vending-plinth';
@@ -903,14 +1127,19 @@ function buildSigns(track: Track, terrain: TerrainData, sides: ReturnType<typeof
   const glassGeo = new THREE.CircleGeometry(0.38, 24).translate(0, 3.1, 0);
   const mirrors: THREE.Matrix4[] = [];
   const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
-  for (const { i, lateral, yaw } of curveMirrorSpots(track)) {
-    track.pointAt(i, lateral, p);
+  for (const { position, yaw } of mirrorSpots) {
     q.setFromAxisAngle(up, yaw);
-    mirrors.push(new THREE.Matrix4().compose(p, q, one));
+    mirrors.push(new THREE.Matrix4().compose(position, q, one));
   }
   const mirrorModel = prop('curveMirror');
-  if (mirrorModel && mirrors.length) group.add(placeProp(mirrorModel, mirrors, { castShadow: true, name: 'curve-mirrors' }).group);
-  else if (mirrors.length) {
+  if (mirrorModel && mirrors.length) {
+    const atlas = surroundings && bendAtlas(track, terrain, mirrorSpots, surroundings);
+    group.add(placeProp(mirrorModel, mirrors, {
+      castShadow: true, name: 'curve-mirrors',
+      material: atlas ? (m) => mirrorMaterial(m, atlas) : undefined,
+    }).group);
+    return !!atlas;
+  } else if (mirrors.length) {
     for (const [geo, mat] of [[frameGeo, mirrorPole], [glassGeo, mirrorGlass]] as const) {
       const mesh = new THREE.InstancedMesh(geo, mat, mirrors.length);
       mirrors.forEach((m, k) => mesh.setMatrixAt(k, m));
@@ -918,6 +1147,7 @@ function buildSigns(track: Track, terrain: TerrainData, sides: ReturnType<typeof
       group.add(mesh);
     }
   }
+  return false;
 }
 
 /**
@@ -942,7 +1172,10 @@ export function buildTrees(
     style?: CourseStyle;
     /** half the side of the shadow map (default: the 60 m of before) */
     shadowHalf?: number;
-  } = {},
+    /** Outputs needed only while building the scenery. No tree list stays on the scene. */
+    casters: ShadeCaster[];
+    crowns?: ReturnType<typeof canopyCover>;
+  },
 ) {
   const group = new THREE.Group();
   group.name = 'trees';
@@ -950,24 +1183,33 @@ export function buildTrees(
   const set = veg && veg.tier !== 'legacy' ? loadedSpecies(TREE_SETS[opts.style ?? 'touge']) : null;
   if (veg && set?.ids.length) {
     // levels of detail: the twig cards up close, bough cards, a few big cards, then the impostors
-    const full = veg.tier === 'full';
+    const full = veg.tier === 'full', compact = veg.tier === 'compact';
     const plants = plantTrees(terrain, density, opts.style ?? 'touge', set.ids, opts);
+    if (terrain.landform === CALDERA) plants.push(...gardens(terrain, set.ids, opts.views));
     // What the trees shade far from the camera, where no shadow map reaches (`render/farShade.ts`): a crown each, as
     // wide as it is on the whole (0.6 of its widest).
     // The same trees that throw shadows into the map (`Planted.casts`: those by the road), or the road would be
     // sunlit near the camera and in the whole forest's shade further on.
-    group.userData.casters = plants.filter((p) => p.casts !== false && !p.far).map((p): ShadeCaster => {
+    const hillside = opts.crowns && woodedHills(terrain);
+    const g = terrain.near, x1 = g.x0 + (g.nx - 1) * g.cell, z1 = g.z0 + (g.nz - 1) * g.cell;
+    for (const p of plants) {
+      const casts = p.casts !== false && !p.far;
+      // Distant crowns leave a patch of shaded litter even when they cannot
+      // reach the road with their shadows. Skip the separate far terrain.
+      if (!casts && !(hillside && (p.order ?? 0) >= 60 && p.x >= g.x0 && p.x <= x1 && p.z >= g.z0 && p.z <= z1)) continue;
       const frame = (set.species[p.species].model.variants[p.variant] ?? set.species[p.species].model.variants[0])?.impostor;
       const tall = (frame?.height ?? 12) * p.scale;
-      return { x: p.x, z: p.z, r: (frame?.half ?? tall * 0.22) * p.scale * p.girth * 0.6, top: p.y + tall * 0.94 };
-    });
+      const r = (frame?.half ?? tall * 0.22) * p.scale * p.girth * 0.6;
+      if (casts) opts.casters.push({ x: p.x, z: p.z, r, top: p.y + tall * 0.94 });
+      opts.crowns?.add(p.x, p.z, r);
+    }
     const forest = new Forest(set.species, plants, {
       ranges: [full ? 28 * veg.range : 0, (full ? 80 : 60) * veg.range, (full ? 190 : 160) * veg.range],
       // (the shadow map is a square around a point ahead of the camera: the trees in a circle that covers all of
       // it but the corners)
-      shadows: (opts.shadowHalf ?? 60) * 1.33,
+      shadows: compact ? 0 : (opts.shadowHalf ?? 60) * 1.33,
       shadowsAt: 'map',
-      prepass: true,
+      prepass: !compact, compact,
       // (beyond the nearest level and in the shadow map one shape per species: 40 draw calls less, each ~60 µs of
       // main-thread time; from 30 m on a tree's turn, height, girth and tint tell it from its neighbour, not its boughs)
       single: [false, true, true, true],
@@ -991,6 +1233,7 @@ export function buildTrees(
   const colors = new Map<string, THREE.Color[]>();
   const lf = terrain.landform;
   const add = (x: number, z: number, scale: number, chunk = opts.chunk ?? CHUNK) => {
+    if (lf.flats?.some((site) => site.distance(x, z, 3) <= 3)) return;
     if (opts.keep && !opts.keep(x, z)) return;
     const y = terrain.heightAt(x, z);
     if (lf.waterLevel !== null && y < lf.waterLevel + 3) return;
@@ -1189,7 +1432,7 @@ export function buildClutter(
   surfaceTexture: (n: SurfaceName, srgb: boolean) => THREE.Texture | null,
   keepOut: { x: number; z: number; r: number }[],
   /** the autobahn's: where along / beside the road (+ = right) clutter may go, and no rocks */
-  opts: { accept?: (s: number, lateral: number) => boolean; rocks?: boolean; vegetation?: VegetationQuality; style?: CourseStyle; views?: (x: number, z: number) => number } = {},
+  opts: { walls?: WallClearance; keepRoot?: ReturnType<typeof clearRoadbed>; accept?: (s: number, lateral: number) => boolean; rocks?: boolean; vegetation?: VegetationQuality; style?: CourseStyle; views?: (x: number, z: number) => number } = {},
 ) {
   const group = new THREE.Group();
   group.name = 'clutter';
@@ -1206,16 +1449,25 @@ export function buildClutter(
       style,
       views: opts.views,
     });
-    const full = veg.tier === 'full';
+    if (opts.keepRoot) {
+      planted.cover = planted.cover.filter(opts.keepRoot);
+      planted.under = planted.under.filter(opts.keepRoot);
+    }
+    if (opts.walls) {
+      planted.cover = planted.cover.filter(opts.walls.keep(coverSet.species));
+      planted.under = planted.under.filter(opts.walls.keep(underSet.species));
+    }
+    if (terrain.landform === CALDERA) planted.cover.push(...gardens(terrain, coverSet.ids, opts.views));
+    const full = veg.tier === 'full', compact = veg.tier === 'compact';
     const forests = [
       new Forest(coverSet.species, planted.cover, {
         ranges: [full ? 16 * veg.range : 0, 42 * veg.range, 120 * veg.range],
-        shadows: 30,
+        shadows: compact ? 0 : 30,
         impostors: false,
         capacity: [200, 800, 3000, 800],
         single: [false, true, true, true],
         // (a bush is cards over cards as a tree is: lit once, where it is seen)
-        prepass: true,
+        prepass: !compact, compact,
       }),
     ];
     if (planted.under.length) {
@@ -1225,17 +1477,18 @@ export function buildClutter(
           // two levels only (a draw call costs more than these few triangles): the modelled blades, then crossed cards
           ranges: [full ? 24 : 0, 24, 62 * Math.min(veg.range, 1.1)],
           shadows: 0,
+          undergrowth: true,
           impostors: false,
           capacity: [3000, 3000, 12000, 1],
           strides: [3, 3, 6, 8],
           // (a tuft among thousands: one shape per species, and the grass in front of the camera lit once per pixel)
           single: [true, true, true, false],
-          prepass: true,
+          prepass: !compact, compact,
         }),
       );
     }
     for (const f of forests) group.add(f.group);
-    group.userData.lods = { update: (camera: THREE.Vector3) => forests.forEach((f) => f.update(camera)), stats: () => forests.map((f) => f.stats()) };
+    group.userData.lods = { update: (camera: THREE.Vector3, view?: THREE.Camera) => forests.forEach((f) => f.update(camera, view)), stats: () => forests.map((f) => f.stats()) };
     return group;
   }
   const r = rng(77);
@@ -1265,6 +1518,7 @@ export function buildClutter(
     if (s < track.startS + 45 && off < 16) continue;
     if (opts.accept && !opts.accept(s, side * off)) continue;
     track.pointAt(s, side * off, p);
+    if (terrain.landform.flats?.some((site) => site.distance(p.x, p.z, 0.5) <= 0.5)) continue;
     if (keepOut.some((k) => (p.x - k.x) ** 2 + (p.z - k.z) ** 2 < k.r * k.r)) continue;
     const y = terrain.heightAt(p.x, p.z);
     const gx = (terrain.heightAt(p.x + 1.5, p.z) - terrain.heightAt(p.x - 1.5, p.z)) / 3;
@@ -1285,6 +1539,22 @@ export function buildClutter(
       const sc = 0.5 + r() * 1.1;
       bushes.push(new THREE.Matrix4().compose(new THREE.Vector3(p.x, y - steep * sc * 0.35, p.z), q, new THREE.Vector3(sc * (0.8 + r() * 0.6), sc, sc)));
       bushCol.push(new THREE.Color().setHSL(0.22 + r() * 0.1, 0.35 + r() * 0.2, 0.7 + r() * 0.5));
+    }
+  }
+  if (opts.walls) {
+    const at = new THREE.Vector3();
+    for (const [poses, colours, geo] of [[rocks, rockCol, rockGeo], [bushes, bushCol, bushGeo]] as const) {
+      geo.computeBoundingSphere();
+      const radius = geo.boundingSphere!.radius + geo.boundingSphere!.center.length();
+      let n = 0;
+      for (let i = 0; i < poses.length; i++) {
+        const pose = poses[i];
+        at.setFromMatrixPosition(pose);
+        if ((opts.keepRoot && !opts.keepRoot(at)) || !opts.walls.clear(at, radius * pose.getMaxScaleOnAxis())) continue;
+        poses[n] = pose;
+        colours[n++] = colours[i];
+      }
+      poses.length = colours.length = n;
     }
   }
   const bushMesh = new THREE.InstancedMesh(bushGeo, bushMat, bushes.length);
@@ -1312,19 +1582,76 @@ const TURBINE_LAMPS: [number, number, number][] = [[-1.1, 63.52, -1.5], [1.1, 63
 const TURBINE_LENS = 1.1;
 
 /**
+ * Gravel under the existing foundations and the transformer's slab to one side. On the
+ * uphill side the bank disappears into the slope. Downhill a skirt reaches into the
+ * actual ground triangles, including the first turbine beyond the near grid.
+ */
+function turbineBanks(terrain: TerrainData, towers: THREE.Matrix4[], ground: THREE.MeshStandardMaterial) {
+  const positions: number[] = [], indices: number[] = [], surf: number[] = [], uv: number[] = [], colors: number[] = [];
+  const g = terrain.near;
+  const x1 = g.x0 + (g.nx - 1) * g.cell, z1 = g.z0 + (g.nz - 1) * g.cell;
+  const steps = 24;
+  const add = (x: number, y: number, z: number, bank: number) => {
+    positions.push(x, y, z);
+    uv.push(x / 7, z / 7);
+    // The same gravel, weathering into the same rock and grass as on the slope.
+    surf.push(84 * bank, 132, 0, 100 * (1 - bank));
+    colors.push(0.094 - bank * 0.05, 0.091 - bank * 0.045, 0.069 - bank * 0.04);
+    if (ground.userData.lowGround) colors.push(1 - bank);
+  };
+  for (const tower of towers) {
+    const centre = new THREE.Vector3(-1.4, 0.07, 0.6).applyMatrix4(tower);
+    const start = positions.length / 3;
+    add(centre.x, centre.y, centre.z, 0);
+    for (let i = 0; i < steps; i++) {
+      const angle = 2 * Math.PI * i / steps, dx = Math.sin(angle), dz = Math.cos(angle);
+      const radius = 10.8 + noise2(centre.x + dx, centre.z + dz);
+      const x = centre.x + dx * radius, z = centre.z + dz * radius;
+      const grid = x >= g.x0 && x <= x1 && z >= g.z0 && z <= z1 ? g : terrain.far;
+      const edge = Math.min(centre.y, rootingPoint(grid, x, z).y) - 0.8;
+      add(centre.x + dx * 6.1, centre.y, centre.z + dz * 6.1, 0);
+      add(centre.x + dx * 6.8, centre.y - 0.35, centre.z + dz * 6.8, 0.25);
+      add(x, edge, z, 1);
+      const a = start + 1 + 3 * i, b = start + 1 + 3 * ((i + 1) % steps);
+      indices.push(start, a, b);
+      for (let j = 0; j < 2; j++) indices.push(a + j, a + j + 1, b + j, b + j, a + j + 1, b + j + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setIndex(indices);
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  // Match the grid's attributes to reuse the same ground shader.
+  if (ground.userData.lowGround) {
+    geo.setAttribute('color', new THREE.Uint8BufferAttribute(colors.map(v => Math.round(v * 255)), 4, true));
+  } else if (ground.vertexColors) {
+    geo.setAttribute('uv1', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  } else {
+    geo.setAttribute('uv1', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('surf', new THREE.Uint8BufferAttribute(surf, 4, true));
+  }
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, ground);
+  mesh.name = 'turbine-banks';
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/**
  * Wind turbines on the skyline ridge (rotors animate in Scenery.update), with their red obstruction lights
  * (`render/beacons.ts`): lit while the road's lamps are, flashing together.
  */
-export function buildTurbines(terrain: TerrainData, nightEmissive: THREE.MeshStandardMaterial[]) {
+export function buildTurbines(terrain: TerrainData, nightEmissive: THREE.MeshStandardMaterial[], ground?: THREE.MeshStandardMaterial) {
   const group = new THREE.Group();
   group.name = 'turbines';
   const model = prop('windTurbine');
   const facing = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.6);
   const towers: THREE.Matrix4[] = [];
-  for (const [x, z] of terrain.landform.features.turbines ?? []) {
-    if (terrain.roadDistAt(x, z) < 45) continue;
+  for (const { x, z } of turbineClearings(terrain)) {
     towers.push(new THREE.Matrix4().compose(new THREE.Vector3(x, terrain.heightAt(x, z) - 1, z), facing, new THREE.Vector3(1, 1, 1)));
   }
+  if (ground && towers.length) group.add(turbineBanks(terrain, towers, ground));
   const beacons = buildBeacons(towers.flatMap((m) => TURBINE_LAMPS.map((p) => new THREE.Vector3(...p).applyMatrix4(m))));
   if (beacons.object) group.add(beacons.object);
   // Game gives every night-emissive material the level of the road's lamps (`preset.lampsOn`): this one is never
@@ -1438,9 +1765,8 @@ function roadsideSpot(
  * its names (朧神社, 朧峠入口; tools/blender/props/paint.py), which stood on every pass until 12-03. Returns keep-out
  * circles for the roadside clutter.
  */
-function buildLandmarks(track: Track, terrain: TerrainData, sides: ReturnType<typeof classifySides>, group: THREE.Group, lamps: Lamp[], courseId?: CourseId) {
+function buildLandmarks(track: Track, terrain: TerrainData, sides: ReturnType<typeof classifySides>, group: THREE.Group, avoid: THREE.Vector3[], courseId?: CourseId) {
   const keepOut: { x: number; z: number; r: number }[] = [];
-  const avoid = [...lamps.map((l) => l.position), ...curveMirrorSpots(track).map((m) => track.pointAt(m.i, m.lateral))];
   const UP = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
   /** frame at a spot: origin `depth` from the footprint's road edge, local +Z towards the road */
   const frame = (spot: { i: number; side: 1 | -1 }, gap: number, depth: number, footprint?: [number, number, number, number]) => {
@@ -1471,7 +1797,7 @@ function buildLandmarks(track: Track, terrain: TerrainData, sides: ReturnType<ty
       const at = frame(spot, 0.8, 2.4);
       group.add(placeProp(torii, [at(0, -0.6)], { castShadow: true, name: 'torii' }).group);
       if (lantern) group.add(placeProp(lantern, [at(-2.1, 1.2), at(2.1, 1.2)], { castShadow: true, name: 'stone-lanterns' }).group);
-      group.add(hokora(at, terrain));
+      group.add(hokora(at, terrain, !!lantern));
       const c = new THREE.Vector3().setFromMatrixPosition(at(0, -2));
       keepOut.push({ x: c.x, z: c.z, r: 6 });
       avoid.push(c);
@@ -1494,7 +1820,7 @@ function buildLandmarks(track: Track, terrain: TerrainData, sides: ReturnType<ty
  * What the torii leads to (it stood before nothing until 12-03): a small wooden shrine (祠) on a stone plinth 3.6 m
  * behind it, two stone steps up to it. `at(x, z)` is the torii's frame (+Z towards the road).
  */
-function hokora(at: (x: number, z: number, yaw?: number) => THREE.Matrix4, terrain: TerrainData) {
+function hokora(at: (x: number, z: number, yaw?: number) => THREE.Matrix4, terrain: TerrainData, lanterns: boolean) {
   const parts: THREE.BufferGeometry[] = [];
   const centre = new THREE.Vector3().setFromMatrixPosition(at(0, -3.6));
   const ground = terrain.heightAt(centre.x, centre.z);
@@ -1510,6 +1836,11 @@ function hokora(at: (x: number, z: number, yaw?: number) => THREE.Matrix4, terra
     g.deleteAttribute('uv');
     parts.push(g);
   };
+  // The lanterns' two hexagonal ground stones are level with the gate. Carry
+  // their buried edges down through the sloping verge in the same stonework.
+  if (lanterns) for (const x of [-2.1, 2.1]) {
+    put(new THREE.CylinderGeometry(0.42, 0.44, 0.30, 6, 1, false, Math.PI / 6), '#77766e', x, base - ground - 0.28, 1.2);
+  }
   // plinth and steps reach down to the torii's ground when the hokora stands higher
   const top = 0.5, drop = Math.max(top + 0.3, ground - base + top + 0.3);
   put(new THREE.BoxGeometry(1.7, drop, 1.5), '#9a968c', 0, top - drop / 2, -3.7);

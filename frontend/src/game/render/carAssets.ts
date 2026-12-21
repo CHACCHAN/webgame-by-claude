@@ -3,6 +3,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { registerCarTemplate } from './CarModel';
 import type { CarId } from '../vehicle/carSpecs';
 import { mergeRigidParts } from './mergeParts';
+import { identifyOptics } from './rearOptics';
 
 /**
  * Loads the car GLBs from /models/cars/<id>.glb. Missing or broken files are
@@ -21,6 +22,7 @@ export async function loadCarTemplates(ids: CarId[]) {
         if (!head.ok || type.includes('text/html')) return;
         const gltf = await loader.loadAsync(url);
         mergeRigidParts(gltf.scene);
+        identifyOptics(id, gltf.scene);
         registerCarTemplate(id, gltf.scene);
         loaded.push(id);
       } catch (e) {

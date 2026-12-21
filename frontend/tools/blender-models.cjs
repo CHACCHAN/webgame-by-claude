@@ -7,7 +7,7 @@
 //   node tools/blender-models.cjs creatures      ../tools/blender/creatures/roach.py → public/models/roach/roach.glb
 //   node tools/blender-models.cjs jets [ids]     ../tools/blender/jets/<id>.py     → public/models/jets/<id>.glb
 //   node tools/blender-models.cjs tanks [ids]    ../tools/blender/tanks/<id>.py    → public/models/tanks/<id>.glb
-//   node tools/blender-models.cjs nature [ids]   ../tools/blender/nature/<id>.py   → public/models/nature/<id>.glb + <id>.lite.glb
+//   node tools/blender-models.cjs nature [ids]   ../tools/blender/nature/<id>.py   → public/models/nature/<id>.glb + <id>.lite.glb + <id>.low.glb (except iwa)
 //   … --render [dir]   also renders each model's check views with its script (default dir: /tmp/<id>-render)
 // A train's line variants (`variants`: the same model painted and signed for another line, `Livery.variant` in
 // vehicle/trains.ts) are built by the same script with `--variant <name>` → <id>-<name>.glb.
@@ -53,8 +53,11 @@ const KINDS = {
     dir: path.join(BLENDER_DIR, 'props'), out: path.join(MODELS_DIR, 'props'), palette: false, textureSize: 2048, big: {}, outDir: true,
     ids: [
       'street_light', 'wind_turbine', 'curve_mirror', 'vending_machine', 'torii', 'stone_lantern', 'bus_stop', 'traffic_cone',
+      'utility_pole', 'utility_pole_transformer',
       // the autobahn's (their textures and the sign atlas: ../tools/blender/props/paint_autobahn.py)
       'sign_gantry', 'emergency_phone', 'village_house', 'village_farmhouse', 'village_church',
+      // Kirifuri (the hotel's sign_0 / sign_1 are alternative entrances and name boards)
+      'town_hotel', 'town_house_a',
     ],
   },
   // what stands along the road in modules (render/roadside.ts lays them out; materials are swapped by name)
@@ -200,10 +203,22 @@ async function optimise(raw, out, id) {
   if (kind.palette) steps.push(F.textureCompress({ encoder: sharp, targetFormat: 'webp', pattern: /^Palette/, lossless: true }));
   steps.push(F.meshopt({ encoder: MeshoptEncoder, level: 'high' }));
   await doc.transform(...steps);
+  // Some recipes can render a plain material without their source PNGs.
+  // Do not overwrite a car with blank lenses if its inputs were left behind.
+  if (kind === KINDS.cars) {
+    const materials = doc.getRoot().listMaterials();
+    for (const role of ['headlight', 'taillight']) {
+      const lens = materials.find(m => m.getName() === role);
+      if (!lens?.getBaseColorTexture()?.getImage()?.length) {
+        throw new Error(`${id}: missing ${role} image. Check tools/blender/textures/${id} and the lens recipe.`);
+      }
+    }
+  }
   await io.write(out, doc);
   if (kind.lite) {
     const lite = out.replace(/\.glb$/, '.lite.glb');
     await writeLite(io, doc, lite);
+    await require('./compact-plants.cjs').compactPlant(lite);
     console.log(lite, fs.statSync(lite).size, 'bytes');
   }
 }

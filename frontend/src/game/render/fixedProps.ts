@@ -1,0 +1,117 @@
+import * as THREE from 'three';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { Fn, attribute, materialEmissive, normalLocal, positionGeometry, positionLocal, positionPrevious, step, varying, vec3 } from 'three/tsl';
+import { BEAM_LAYER, PICTURE_LAYER, SHADOW_LAYER } from './viewLayers';
+import type { PropModel } from './props';
+import type { Vec3, Vec4 } from './tslNoise';
+
+/**
+ * Rigid props with yaw and translation only. One instance list for the scene and one per shadow
+ * camera. The renderer can project all of them before drawing the scene, so they must not reuse
+ * a mutable instance buffer. Only the small list differs. The parts, maps and shaders are shared.
+ */
+export interface FixedPlacement {
+  matrix: THREE.Matrix4;
+  light: THREE.Color;
+}
+
+const STRIDE = 8;
+
+function pack(source: THREE.BufferGeometry, placements: readonly FixedPlacement[]) {
+  // Own this course's geometry so evicting it never disposes the buffers of the same prop
+  // still in use in another loaded course. The three passes have the same lifetime.
+  const base = source.clone();
+  if (!base.boundingSphere) base.computeBoundingSphere();
+  const data = new Float32Array(placements.length * STRIDE);
+  const bounds = placements.map(({ matrix, light }, i) => {
+    const e = matrix.elements, j = i * STRIDE;
+    data[j] = e[12];
+    data[j + 1] = e[13];
+    data[j + 2] = e[14];
+    data[j + 3] = e[0]; // cos
+    data[j + 4] = e[8]; // sin
+    light.toArray(data, j + 5);
+    return base.boundingSphere!.clone().applyMatrix4(matrix);
+  });
+  return { base, data, bounds };
+}
+
+type Batch = ReturnType<typeof pack>;
+
+class FixedInstances extends THREE.Mesh<THREE.InstancedBufferGeometry, MeshStandardNodeMaterial> {
+  private readonly indices: Int32Array;
+  private readonly buffer: THREE.InstancedInterleavedBuffer;
+  private readonly test = new THREE.Sphere();
+
+  constructor(private readonly batch: Batch, mat: MeshStandardNodeMaterial, layer: number) {
+    const geo = new THREE.InstancedBufferGeometry();
+    super(geo, mat);
+    this.layers.set(layer);
+    this.castShadow = layer !== PICTURE_LAYER;
+    this.receiveShadow = !this.castShadow;
+    const { base, data, bounds } = batch;
+    geo.index = base.index;
+    for (const [name, a] of Object.entries(base.attributes)) geo.setAttribute(name, a);
+    this.indices = Int32Array.from(bounds, (_, i) => i);
+    this.buffer = new THREE.InstancedInterleavedBuffer(data.slice(), STRIDE);
+    geo.setAttribute('fixedAt', new THREE.InterleavedBufferAttribute(this.buffer, 4, 0));
+    geo.setAttribute('fixedLight', new THREE.InterleavedBufferAttribute(this.buffer, 4, 4));
+    geo.instanceCount = bounds.length;
+    geo.boundingSphere = new THREE.Sphere();
+    for (const sphere of bounds) geo.boundingSphere.union(sphere);
+  }
+
+  override intersectsFrustum(frustum: THREE.Frustum | THREE.FrustumArray) {
+    const { bounds, data } = this.batch;
+    let count = 0, changed = false;
+    for (let i = 0; i < bounds.length; i++) {
+      if (!frustum.intersectsSphere(this.test.copy(bounds[i]).applyMatrix4(this.matrixWorld))) continue;
+      // Identical prefix after the last visible lamp disappears needs no buffer write.
+      if (this.indices[count] !== i) {
+        for (let j = 0; j < STRIDE; j++) this.buffer.array[count * STRIDE + j] = data[i * STRIDE + j];
+        this.indices[count] = i;
+        changed = true;
+      }
+      count++;
+    }
+    this.geometry.instanceCount = count;
+    if (changed) this.buffer.needsUpdate = true;
+    return count > 0;
+  }
+}
+
+const origin = attribute('fixedAt', 'vec4') as unknown as Vec4;
+const light = attribute('fixedLight', 'vec4') as unknown as Vec4;
+const turn = (p: Vec3) => vec3(p.x.mul(origin.w).add(p.z.mul(light.x)), p.y, p.z.mul(origin.w).sub(p.x.mul(light.x)));
+const at = Fn(() => {
+  normalLocal.assign(turn(normalLocal));
+  const point = turn(positionLocal).add(origin.xyz);
+  // This slot might have held a distant post last frame. Only the camera moved.
+  positionPrevious.assign(point);
+  return point;
+})();
+// At coarse mips the bowl in street_light's shared atlas bleeds onto the post. Only the end
+// of the untransformed arm contains the light (glass spans local x = -2.63 to -2.20 m).
+const glassTint = varying(light.yzw.mul(step(positionGeometry.x, -2)));
+const glow = materialEmissive.mul(glassTint);
+
+/** Both lamp colours share one material. Tint only the emissive glass, leaving the steel neutral. */
+export function streetLights(model: PropModel, placements: readonly FixedPlacement[], night: THREE.MeshStandardMaterial[]) {
+  const group = new THREE.Group();
+  group.name = 'street-lights';
+  if (!placements.length) return group;
+  for (const piece of model.pieces) {
+    const mat = new MeshStandardNodeMaterial();
+    THREE.MeshStandardMaterial.prototype.copy.call(mat, piece.material);
+    mat.positionNode = at;
+    if (mat.emissiveMap) {
+      mat.emissive.setRGB(1, 1, 1);
+      mat.emissiveIntensity = 6;
+      mat.emissiveNode = glow;
+      night.push(mat as unknown as THREE.MeshStandardMaterial);
+    }
+    const batch = pack(piece.geometry, placements);
+    for (const layer of [PICTURE_LAYER, SHADOW_LAYER, BEAM_LAYER]) group.add(new FixedInstances(batch, mat, layer));
+  }
+  return group;
+}

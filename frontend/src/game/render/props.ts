@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { placementBounds } from './sceneryBounds';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { CourseInfo } from '../track/courses';
 
 /**
  * Scenery models, our own: built by Blender scripts (tools/blender/props/<file>.py → `node tools/blender-models.cjs
@@ -12,13 +14,16 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  */
 export type PropId =
   | 'streetLight' | 'windTurbine' | 'curveMirror' | 'vending' | 'torii' | 'stoneLantern' | 'busStop' | 'cone'
+  | 'townHotel' | 'townHouse' | 'utilityPole' | 'utilityPoleTransformer'
   // the autobahn's
   | 'signGantry' | 'emergencyPhone' | 'villageHouse' | 'villageFarmhouse' | 'villageChurch';
 
 interface PropDef {
   file: string;
-  /** height (m) the whole model is scaled to */
-  height: number;
+  /** height (m) the whole model is scaled to. Omitted for models built at site scale. */
+  height?: number;
+  /** Keep each sign_<n> node separate. Two hotels share an atlas but have different signs and entrances. */
+  signs?: boolean;
   /** turn about +Y (rad) after scaling, onto the convention above */
   yaw?: number;
   /** source x, z that becomes the origin (default: centre of the bounding box) */
@@ -45,6 +50,10 @@ const PROPS: Record<PropId, PropDef> = {
   stoneLantern: { file: 'stone_lantern.glb', height: 1.75, origin: [0, 0], base: 0 },
   busStop: { file: 'bus_stop.glb', height: 4.196, origin: [0, 0], base: 0 },
   cone: { file: 'traffic_cone.glb', height: 0.7 },
+  townHotel: { file: 'town_hotel.glb', origin: [0, 0], base: 0, signs: true },
+  townHouse: { file: 'town_house_a.glb', origin: [0, 0], base: 0 },
+  utilityPole: { file: 'utility_pole.glb', origin: [0, 0], base: 0 },
+  utilityPoleTransformer: { file: 'utility_pole_transformer.glb', origin: [0, 0], base: 0 },
   // the autobahn's (heights as built; their foundations reach below the ground)
   signGantry: { file: 'sign_gantry.glb', height: 8.75, origin: [0, 0], base: 0 },
   emergencyPhone: { file: 'emergency_phone.glb', height: 1.82, origin: [0, 0], base: 0 },
@@ -58,6 +67,8 @@ export interface PropPiece {
   material: THREE.MeshStandardMaterial;
   /** part of the moving node (geometry relative to `PropModel.pivot`) */
   moving: boolean;
+  /** A numbered sign set, or undefined for pieces common to all sites. */
+  sign?: number;
 }
 
 export interface PropModel {
@@ -82,10 +93,20 @@ export function autobahnSignAtlas() {
   return signAtlas;
 }
 
-export async function loadProps() {
+/** Match TrackScenery's lamps, signs, landmarks and turbines, and autobahnScenery's own signs and villages. */
+export async function loadProps(course: CourseInfo) {
+  if (course.style === 'airbase') return;
+  const motorway = course.style === 'autobahn';
+  const ids: PropId[] = ['streetLight'];
+  if (course.landform.features.turbines?.length) ids.push('windTurbine');
+  if (motorway) ids.push('signGantry', 'emergencyPhone', 'villageHouse', 'villageFarmhouse', 'villageChurch');
+  else ids.push('curveMirror', 'vending');
+  if (course.id === 'oboro-downhill') ids.push('torii', 'stoneLantern', 'busStop');
+  if (course.id === 'kirifuri-lakeside') ids.push('townHouse', 'townHotel', 'utilityPole', 'utilityPoleTransformer');
+
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const atlas = signAtlas
+  const atlas = !motorway || signAtlas
     ? null
     : new THREE.TextureLoader()
         .loadAsync('/textures/autobahn_signs.webp')
@@ -97,8 +118,9 @@ export async function loadProps() {
         .catch((err) => console.warn('autobahn sign atlas not loaded', err));
   await Promise.all([
     atlas,
-    ...(Object.entries(PROPS) as [PropId, PropDef][]).map(async ([id, def]) => {
+    ...ids.map(async (id) => {
       if (models.has(id)) return;
+      const def = PROPS[id];
       try {
         const gltf = await loader.loadAsync(`/models/props/${def.file}`);
         models.set(id, normalise(gltf.scene, def));
@@ -143,7 +165,7 @@ function withoutBox(geo: THREE.BufferGeometry, [x0, x1, z0, z1]: [number, number
 function normalise(scene: THREE.Object3D, def: PropDef): PropModel {
   scene.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(scene);
-  const s = def.height / (box.max.y - box.min.y);
+  const s = def.height === undefined ? 1 : def.height / (box.max.y - box.min.y);
   const [ox, oz] = def.origin ?? [(box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2];
   const toProp = new THREE.Matrix4()
     .makeRotationY(def.yaw ?? 0)
@@ -151,25 +173,29 @@ function normalise(scene: THREE.Object3D, def: PropDef): PropModel {
     .multiply(new THREE.Matrix4().makeTranslation(-ox, -(def.base ?? box.min.y), -oz));
   const moving = def.moving ? (scene.getObjectByName(def.moving) ?? null) : null;
   const pivot = moving ? new THREE.Vector3().setFromMatrixPosition(moving.matrixWorld).applyMatrix4(toProp) : null;
-  const groups = new Map<string, { material: THREE.MeshStandardMaterial; geos: THREE.BufferGeometry[]; moving: boolean }>();
+  const groups = new Map<string, Omit<PropPiece, 'geometry'> & { geos: THREE.BufferGeometry[] }>();
   scene.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     let inMoving = false;
-    for (let p: THREE.Object3D | null = m; p; p = p.parent) if (p === moving) inMoving = true;
+    let sign: number | undefined;
+    for (let p: THREE.Object3D | null = m; p; p = p.parent) {
+      if (p === moving) inMoving = true;
+      if (def.signs && /^sign_\d+$/.test(p.name)) sign = Number(p.name.slice(5));
+    }
     const full = plain(m.geometry).applyMatrix4(new THREE.Matrix4().multiplyMatrices(toProp, m.matrixWorld));
     const geo = def.drop ? withoutBox(full, def.drop) : full;
     if (!geo) return;
     if (inMoving && pivot) geo.translate(-pivot.x, -pivot.y, -pivot.z);
     const material = m.material as THREE.MeshStandardMaterial;
-    const key = `${material.uuid}|${inMoving}`;
-    if (!groups.has(key)) groups.set(key, { material, geos: [], moving: inMoving });
+    const key = `${material.uuid}|${inMoving}|${sign ?? ''}`;
+    if (!groups.has(key)) groups.set(key, { material, geos: [], moving: inMoving, sign });
     groups.get(key)!.geos.push(geo.index ? geo : geo.setIndex([...Array(geo.getAttribute('position').count).keys()]));
   });
   const pieces = [...groups.values()].map((g) => {
     const uv = g.geos.every((x) => x.getAttribute('uv'));
     if (!uv) for (const x of g.geos) x.deleteAttribute('uv');
-    return { geometry: g.geos.length > 1 ? mergeGeometries(g.geos)! : g.geos[0], material: g.material, moving: g.moving };
+    return { geometry: g.geos.length > 1 ? mergeGeometries(g.geos)! : g.geos[0], material: g.material, moving: g.moving, sign: g.sign };
   });
   return { pieces, pivot, size: box.getSize(new THREE.Vector3()).multiplyScalar(s) };
 }
@@ -198,6 +224,7 @@ export function placeProp(
     mesh.castShadow = !!opts.castShadow;
     mesh.receiveShadow = opts.receiveShadow ?? true;
     mesh.computeBoundingSphere();
+    placementBounds(mesh, piece.moving ? model.pivot ?? new THREE.Vector3() : undefined);
     group.add(mesh);
     if (piece.moving) moving.push(mesh);
   }

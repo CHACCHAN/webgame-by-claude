@@ -53,45 +53,52 @@ def _srgb(h):
 
 
 def tail_lamp():
-    """u: inboard (garnish side) → outboard; v: bottom → top. As on the photos (r08, q02, n32; lamp review 2026-11-10):
-    unlit, the upper row is a lighter, pinkish red (the clear-ish red lens over a white reflector), the lower row a deep
-    red with each cell's reflector glowing in its middle, a fine grid of lens prisms over both, a smoked lower edge;
-    the cells split at u 0.447 / 0.693 (the reverse lamp is the lower middle cell, a separate part)"""
-    c = Canvas(512, 128)
-    U, V = c.U, c.V
-    c.fill(_srgb('#6e0a10'))                                     # lower row: deep red
-    top = c.box(-1, 2, 0.65, 1.2, soft=0.02)        # the rows split at 65 % (hayate_details.TAIL_SPLIT)
-    c.paint(top, _srgb('#a8303a'))                               # upper row: lighter, pinkish red
-    # each lower cell's reflector glows in its middle (brighter red), the upper row a little lighter in the middle too
-    for u0, u1 in ((0.0, 0.447), (0.447, 0.693), (0.693, 1.0)):
-        cu = (u0 + u1) / 2
-        r = np.sqrt(((U - cu) / ((u1 - u0) * 0.42)) ** 2 + ((V - 0.36) / 0.28) ** 2)
-        c.paint(np.clip(1 - r, 0, 1) * 0.75 * (1 - top), _srgb('#c8161e'))
-        r = np.sqrt(((U - cu) / ((u1 - u0) * 0.5)) ** 2 + ((V - 0.82) / 0.16) ** 2)
-        c.paint(np.clip(1 - r, 0, 1) * 0.35 * top, _srgb('#cc5058'))
-    # depth (2026-11): each cell is a bowl behind its lens: dark towards its walls, the bulb's hot spot in the middle,
-    # the lens's gloss as a pale band under its top edge (the game lights the lamp through this same picture)
-    for u0, u1 in ((0.0, 0.447), (0.447, 0.693), (0.693, 1.0)):
-        for v0, v1 in ((0.0, 0.65), (0.65, 1.0)):
-            cu, cv = (u0 + u1) / 2, (v0 + v1) / 2
-            d = np.maximum(np.abs(U - cu) / ((u1 - u0) / 2), np.abs(V - cv) / ((v1 - v0) / 2))
-            inside = (d < 1.0)
-            c.paint(np.clip((d - 0.55) / 0.45, 0, 1) ** 1.5 * 0.62 * inside, _srgb('#2a0306'))
-            r = np.sqrt(((U - cu) / ((u1 - u0) * 0.16)) ** 2 + ((V - cv) / ((v1 - v0) * 0.22)) ** 2)
-            c.paint(np.clip(1 - r, 0, 1) ** 2 * 0.55, _srgb('#ff5a4a'))
-            c.paint(c.box(u0 + 0.03, u1 - 0.03, v1 - 0.11, v1 - 0.06, soft=0.02) * 0.16, _srgb('#ffb0a8'))
-    # the lens prisms: a fine grid (darker lines), slightly lit edges
-    fu = np.mod(U * 96, 1.0)
-    fv = np.mod(V * 18, 1.0)
-    c.paint(((fu < 0.16) | (fv < 0.14)) * 0.30, _srgb('#3a0508'))
-    c.paint(((fv >= 0.14) & (fv < 0.24)) * 0.12, _srgb('#ff6a5a'))
-    # cell dividers (dark), the soft step between the rows, the smoked lower edge and the lens rim
-    for u in (0.447, 0.693):
-        c.paint(c.box(u - 0.005, u + 0.005, -1, 2) * 0.85, _srgb('#14080a'))
-    c.paint(c.box(-1, 2, 0.635, 0.665) * 0.6, _srgb('#3a0a0e'))
-    c.paint(c.box(-1, 2, -1, 0.08, soft=0.04) * 0.8, _srgb('#22060a'))
-    c.paint(c.box(-1, 2, 0.965, 2), _srgb('#121214'))
-    return c.image('tex_taillight', None)
+    """Each cell has a silvered bowl, then a prismatic red cover. A pale upper row over the two larger
+    bulbs, with a smoked sill under them (r08, q02, n32). This picture also modulates emission."""
+    from hayate_details import TAIL_XIN, TAIL_XAMBER, TAIL_REV, TAIL_SPLIT
+    c = Canvas(512, 224)
+    s = TAIL_XIN + (TAIL_XAMBER - TAIL_XIN) * c.U
+    x0, x1 = TAIL_REV
+    left = np.where(s < x0, TAIL_XIN, np.where(s < x1, x0, x1))
+    right = np.where(s < x0, x0, np.where(s < x1, x1, TAIL_XAMBER))
+    upper = c.V > TAIL_SPLIT
+    x = 2 * (s - left) / (right - left) - 1
+    y = 2 * np.where(upper, (c.V - TAIL_SPLIT) / (1 - TAIL_SPLIT), c.V / TAIL_SPLIT) - 1
+    # The raised ribs catch thin lines of light across the broad bands of the reflector. Keep a wide
+    # dark border on the inside of the cover, still readable when the lamp is only a few pixels high.
+    edge = np.maximum(abs(x), abs(y))
+    wall = np.interp(edge, [0, 0.56, 0.76, 0.83, 0.94, 1], [1, 0.95, 0.68, 0.85, 0.52, 0.23])
+    hot = np.exp(-((1.45 * x) ** 2 + y ** 2) * 4.5)
+    narrow = np.exp(-((2.3 * x) ** 2 + y ** 2) * 15)
+    r = np.hypot(x, y)
+    grooves = np.cos(42 * r) * np.exp(-r * r * 2)
+    horizontal = np.cos(2 * np.pi * c.V * 26)
+    vertical = np.sin(2 * np.pi * c.U * 52)
+    ribs = 0.060 * horizontal + 0.052 * vertical - 0.085 * (vertical < -0.81)
+    lower = 0.46 - 0.08 * y + 0.39 * hot + 0.19 * narrow + 0.095 * grooves
+    lower += 0.09 * np.cos(18 * x) * np.cos(8 * y)
+    upper_red = 0.61 + 0.15 * hot - 0.055 * y + 0.05 * np.cos(28 * x)
+    red = (np.where(upper, upper_red, lower) + ribs) * wall * 1.11
+    red *= np.interp(c.V, [0, 0.085, 0.095, 1], [0.30, 0.57, 1, 1])
+    sparkle = (0.17 * upper + 0.09 * hot + 0.23 * narrow + 0.09 * (horizontal > 0.9)) * red
+    c.rgb = np.stack([red, 0.055 * red + sparkle, 0.10 * red + 0.91 * sparkle], -1)
+    return c.image('tex_taillight')
+
+
+def rear_reflector(amber):
+    """Fluted cover over a silvered bowl. The turn and reverse lamps both live in the trim atlas."""
+    c = Canvas(256, 112) if amber else Canvas(144, 96)
+    x, y = c.U * 2 - 1, c.V * 2 - 1
+    r = np.hypot((x + (0.27 if amber else 0)) * (1.8 if amber else 1.2), y)
+    wall = np.interp(np.maximum(abs(x), abs(y)), [0, 0.68, 0.86, 0.95, 1], [1, 0.90, 0.57, 0.76, 0.22])
+    ribs = 0.061 * np.cos(2 * np.pi * c.U * (29 if amber else 17)) + 0.046 * np.cos(2 * np.pi * c.V * 12)
+    bulb = 0.31 * np.exp(-r * r * 11) + 0.13 * np.cos(23 * r) * np.exp(-r * r * 2)
+    f = (0.67 + 0.13 * np.cos(6.2 * y - 2.2) + ribs + bulb) * wall
+    if amber:
+        c.rgb = np.stack([f, 0.58 * f ** 1.45, 0.15 * f ** 2], -1)
+    else:
+        c.rgb = np.stack([f, f * 1.025, f * 1.06], -1)
+    return c.image('rear_turn' if amber else 'rear_reverse')
 
 
 def amber_lamp():

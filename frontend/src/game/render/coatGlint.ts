@@ -4,6 +4,8 @@ import { BRDF_GGX, BRDF_Lambert, clearcoatNormalView, clearcoatRoughness, diffus
 import { beamBackNode, beamBackOf, mainBeamNode } from './beamPattern';
 import { retroCap, retroFactor, retroOf, type RetroKind } from './retroreflect';
 import { beamShade, takesVehicleShade } from './vehicleShade';
+import type { FarShade } from './farShade';
+import { bakedShade } from './keyShadow';
 import { isFilm } from './wetRoad';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -27,6 +29,8 @@ export interface CoatGlint {
 
 /** the sun or moon */
 export class KeyLight extends THREE.DirectionalLight {
+  /** Low skips live shadow maps. Reuse the lamp atlas for hills, trees and roofs. */
+  baked: FarShade | null = null;
   coat: CoatGlint = { size: 0.08, gain: 1 };
 }
 
@@ -118,7 +122,10 @@ class KeyLightNode extends DirectionalLightNode {
   }
   private seen: Direct | null = null;
   override setupDirect(builder: NodeBuilder) {
-    return (this.seen = (super.setupDirect as (b: NodeBuilder) => Direct)(builder)) as never;
+    const direct = (super.setupDirect as (b: NodeBuilder) => Direct)(builder);
+    const shade = (this.light as unknown as KeyLight).baked;
+    if (shade) direct.lightColor = direct.lightColor.mul(bakedShade(shade).y);
+    return (this.seen = direct) as never;
   }
   override setup(builder: NodeBuilder) {
     softGlint(builder, this.light as unknown as KeyLight, () => super.setup(builder), () => this.seen);

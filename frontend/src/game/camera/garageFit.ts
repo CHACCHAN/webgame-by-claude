@@ -14,9 +14,8 @@ import * as THREE from 'three';
  * swing, the Cybertruck's tail once the camera stood back; from the valley side the guardrail crossed the wheels):
  * what stands there is looked at triangle by triangle (`roadsideOccluders`, `hiddenShare`), and the camera takes the
  * side of the road, and the part of its swing (`clearSwing`), from which the vehicle is seen whole at the distance it
- * needs (`Game.fitGarage`). Only in the phone's layout (the picker hands on the free part there
- * only): on a desktop some vehicles reach past their part too (the Cybertruck's tail, a Shinkansen's nose and the
- * cockroach's antennae past the screen's right edge at 1920×1080), but its framing was to stay as it is.
+ * needs (`Game.fitGarage`).
+ * The catalogue reserves the space between the arrows, the picker the space above its vehicle card.
  */
 
 /** where the garage camera puts the vehicle: aim right of and above it (m at a car's distance), a factor on the distance */

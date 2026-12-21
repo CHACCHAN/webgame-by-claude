@@ -5,13 +5,14 @@ import type { Track } from '../track/Track';
 import type { TerrainData } from '../track/terrain';
 import { EDWARDS_FIELD, EDWARDS_ROUTE, edwardsFrame, edwardsHeight } from '../track/courseDesign';
 import { gridGeometry, type Lamp, type SceneryQuality, type SceneryResult } from './TrackScenery';
+import { cullRoad } from './groundCull';
 import { tiles } from './autobahnScenery';
 import { desertMaterial, type LakeMarks } from './airbaseGround';
-import { addSlab, addStrip, PAVE_APRON, PAVE_RUNWAY, PAVE_TAXI, pavementGeometry, pavementMaterial, runwayNumbers } from './airbasePavement';
+import { addSlab, addStrip, LIFT_SLAB, LIFT_STRIP, PAVE_APRON, PAVE_RUNWAY, PAVE_TAXI, pavementBed, pavementGeometry, pavementMaterial, runwayNumbers, taxiwayStrips } from './airbasePavement';
 import { buildAirbaseStructures, type AirbaseLight } from './airbaseStructures';
 import { shadeScene, type ShadeCaster } from './farShade';
 import { makeGlowTexture } from './textures';
-import { receiveVehicleShade } from './vehicleShade';
+import { contactShade, receiveVehicleShade } from './vehicleShade';
 import { beaconPulse, buildBeacons } from './beacons';
 import { parkedJets } from './JetModel';
 import { parkedFromModels, parkedModelReady } from './parkedJets';
@@ -33,15 +34,12 @@ import type { Float, Vec3 } from './tslNoise';
  * of the roofs and of the tower's mast are the game's own for tall things (`render/beacons.ts`).
  */
 
-/** the pavement's height over the ground: slabs, and the strips that run onto them a little lower */
-const LIFT_SLAB = 0.04, LIFT_STRIP = 0.03;
 /** magnetic north at Edwards, east of true north (about 12° in the 2010s) */
 const DECLINATION = 12;
 
 type Light = AirbaseLight;
 
-const WHITE = [2.1, 2.0, 1.75] as const, AMBER = [2.2, 1.25, 0.25] as const, RED = [2.4, 0.22, 0.14] as const;
-const GREEN = [0.25, 2.1, 0.55] as const, BLUE = [0.22, 0.42, 2.4] as const;
+const WHITE = [2.1, 2.0, 1.75] as const, AMBER = [2.2, 1.25, 0.25] as const;
 
 export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality: SceneryQuality): SceneryResult {
   const group = new THREE.Group();
@@ -90,7 +88,7 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
   };
   // (the water as a film with the lamps' images in it at quality medium and up, near the camera: `wetRoad.ts`)
   const terrainMat = desertMaterial(marks, false, !!quality.surfaceDetail) as unknown as THREE.MeshStandardMaterial;
-  const nearTiles = tiles(gridGeometry(terrain.near, terrain, true, true), terrain.near.nx, terrain.near.nz, 12, 12, terrainMat, 'terrain-near');
+  const nearTiles = tiles(gridGeometry(pavementBed(terrain.near), terrain, true, true), terrain.near.nx, terrain.near.nz, 12, 12, terrainMat, 'terrain-near');
   nearTiles.traverse((o) => (o.receiveShadow = true));
   group.add(nearTiles);
   const farMat = desertMaterial(marks, true) as unknown as THREE.MeshStandardMaterial;
@@ -101,29 +99,11 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
 
   // ---------------------------------------------------------------- the pavements
   const slabs = track.design.slabs ?? [];
-  const inSlab = (i: number, shrink: number) => {
-    const x = track.pos[i * 3], z = track.pos[i * 3 + 2];
-    return slabs.some((sl) => {
-      const fx = Math.sin(sl.heading), fz = Math.cos(sl.heading);
-      const along = (x - sl.x) * fx + (z - sl.z) * fz, across = Math.abs((x - sl.x) * fz - (z - sl.z) * fx);
-      return along > shrink && along < sl.length - shrink && across < sl.width / 2 - shrink;
-    });
-  };
   const out = { pos: [] as number[], pv: [] as number[], idx: [] as number[] };
   const plane = (x: number, z: number) => edwardsHeight(f.of(x, z)[0]);
   for (const sl of slabs) addSlab(out, sl, sl.id === 'runway' ? PAVE_RUNWAY : PAVE_APRON, plane, LIFT_SLAB);
-  // the taxiways: the course's own strip wherever it is not on a slab
-  const strips: [number, number][] = [];
-  let from = -1;
-  for (let i = 0; i < iLake; i++) {
-    const on = track.zone[i] !== 'lakebed' && !inSlab(i, 2.5);
-    if (on && from < 0) from = i;
-    if (!on && from >= 0) {
-      strips.push([from, i - 1]);
-      from = -1;
-    }
-  }
-  for (const [a, b] of strips) if (b - a > 4) addStrip(out, track, a, b, PAVE_TAXI, LIFT_STRIP);
+  const strips = taxiwayStrips(track);
+  for (const [a, b] of strips) addStrip(out, track, a, b, PAVE_TAXI, LIFT_STRIP);
   const roadMaterial = pavementMaterial(
     {
       runwayLength: fld.runway.length,
@@ -137,11 +117,15 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
     runwayNumbers(['04', 'R'], ['22', 'L']),
     !!quality.surfaceDetail,
   ) as unknown as THREE.MeshStandardMaterial;
-  // the vehicles' shade under the masts, in the headlights and from the sky (`render/vehicleShade.ts`; not at `low`)
-  if (quality.surfaceDetail) for (const m of [roadMaterial, terrainMat]) receiveVehicleShade(m);
+  // the vehicles' shade under the masts, in the headlights and from the sky (`render/vehicleShade.ts`). Low uses contact alone.
+  for (const m of [roadMaterial, terrainMat]) {
+    if (quality.surfaceDetail) receiveVehicleShade(m);
+    else contactShade(m);
+  }
   const pavement = new THREE.Mesh(pavementGeometry(out), roadMaterial);
   pavement.receiveShadow = true;
   pavement.name = 'road';
+  cullRoad(pavement);
   group.add(pavement);
 
   // ---------------------------------------------------------------- buildings, airfield landmarks, GSE & desert flora
@@ -167,25 +151,12 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
   nightEmissive.push(...structures.nightEmissive);
 
   // ---------------------------------------------------------------- the airfield's lights
-  const L = fld.runway.length;
-  // runway edge: every 200 ft, white, amber over the last 2,000 ft; red across the far end, green across the near one
-  for (let a = 0; a <= L; a += 60.96) for (const s of [-1, 1]) lights.push({ ...place(a, s * (HALF + 1.5), 0.45), color: a > L - 610 ? AMBER : WHITE, size: 2.3, anim: 0 });
-  for (let k = -5; k <= 5; k++) {
-    lights.push({ ...place(L + 3, k * 8.2, 0.45), color: RED, size: 2.6, anim: 0 });
-    lights.push({ ...place(-3, k * 8.2, 0.45), color: GREEN, size: 2.6, anim: 0 });
-  }
   // the approach lights before the threshold of 04R: a bar every 100 ft, the flash running in to the runway
   for (let a = -30.5; a > -915; a -= 30.48) {
     const h = 1.6 + Math.min(3.5, Math.abs(a) * 0.003);
     for (let k = -2; k <= 2; k++) lights.push({ ...place(a, k * 1.6, h + 0.15), color: WHITE, size: 2.2, anim: 0 });
     if (a < -300) lights.push({ ...place(a, 0, h + 0.4), color: WHITE, size: 6, anim: 10 + (915 + a) / 640 });
   }
-  // taxiway edges and the apron's rim: blue
-  for (const [a, b] of strips) for (let i = a + 8; i < b; i += 30) for (const s of [-1, 1]) {
-    const p = track.pointAt(i, s * (track.pave[i] / 2 + 1.2));
-    lights.push({ x: p.x, y: p.y + 0.38, z: p.z, color: BLUE, size: 1.7, anim: 0 });
-  }
-  for (let a = fld.apron.a0; a <= fld.apron.a1; a += 32) lights.push({ ...place(a, fld.apron.b0 - 1, 0.38), color: BLUE, size: 1.7, anim: 0 });
   // the lakebed has no lights of its own: lanterns stand along the runways' lines where the course follows them
   for (let i = iLake + 40; i < track.count - 30; i += 140) for (const s of [-1, 1]) {
     const p = track.pointAt(i, s * (HALF + 1));
@@ -240,6 +211,7 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
     nightEmissive,
     terrainMaterial: terrainMat,
     covers: new Float32Array(0),
+    roofs: [],
     shadeScene: shadows ? shadeScene(terrain, casters, []) : null,
     update(time) {
       structures.update(time);
@@ -282,7 +254,9 @@ function fieldLights(list: Light[]) {
   mat.sizeAttenuation = false;
   mat.scaleNode = clampNode(aSize.mul(260).div(max(dist, 1)), 2.1, aSize.mul(4.5)).div(1080).mul(2).div(projY);
   const fade = exp(dist.mul(-0.00012));
-  mat.colorNode = aCol.mul(on).mul(texture(makeGlowTexture(), uv()).r).mul(uniforms.uIntensity).mul(fade.mul(0.8).add(0.2));
+  const glow = makeGlowTexture();
+  Object.assign(mat, { _fieldGlow: glow }); // TSL-only texture owned by this course
+  mat.colorNode = aCol.mul(on).mul(texture(glow, uv()).r).mul(uniforms.uIntensity).mul(fade.mul(0.8).add(0.2));
   const object = new THREE.Sprite(mat as unknown as THREE.SpriteMaterial);
   object.count = n;
   object.frustumCulled = false;

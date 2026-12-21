@@ -64,7 +64,8 @@ export function makeSpritePool(n: number, opts: { additive?: boolean; fog?: bool
   const material = new SpriteNodeMaterial({ transparent: true, depthWrite: false, fog: opts.fog ?? true });
   if (opts.additive) material.blending = THREE.AdditiveBlending;
   material.positionNode = nodes.pos;
-  material.scaleNode = nodes.size.mul(SIZE_TO_WORLD);
+  // A dead particle can be metres across and right in front of the camera. Drop its area in the vertex stage.
+  material.scaleNode = nodes.alpha.greaterThan(0).select(nodes.size.mul(SIZE_TO_WORLD), 0);
   const object = new THREE.Sprite(material as unknown as THREE.SpriteMaterial);
   object.count = n;
   object.frustumCulled = false;

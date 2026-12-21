@@ -60,7 +60,7 @@ def _thin(line, min_seg):
     return out
 
 
-def stroke_quads(text, height, stroke=0.16, gap=0.28, shear=0.0, condense=1.0, min_seg=0.0):
+def stroke_quads(text, height, stroke=0.16, gap=0.28, shear=0.0, condense=1.0, min_seg=0.0, join=False):
     """the text's strokes as quads in text space (x along the baseline, y up; centred on the text's middle);
     min_seg (in cap heights) thins the curves' points"""
     quads = []
@@ -69,7 +69,8 @@ def stroke_quads(text, height, stroke=0.16, gap=0.28, shear=0.0, condense=1.0, m
         w, lines = GLYPHS[ch]
         for line in lines:
             line = _thin(line, min_seg)
-            for (x0, y0), (x1, y1) in zip(line, line[1:]):
+            prev = None
+            for k, ((x0, y0), (x1, y1)) in enumerate(zip(line, line[1:])):
                 a = np.array([x + x0 * condense, y0])
                 b = np.array([x + x1 * condense, y1])
                 d = b - a
@@ -78,8 +79,16 @@ def stroke_quads(text, height, stroke=0.16, gap=0.28, shear=0.0, condense=1.0, m
                     continue
                 d = d / L
                 n = np.array([-d[1], d[0]]) * stroke / 2
-                e = d * stroke / 2
+                e = d * (0.0 if join and 0 < k < len(line) - 2 else stroke / 2)
                 q = [a - e - n, b + e - n, b + e + n, a - e + n]
+                # Meet successive strokes on the bisector instead of leaving a
+                # row of square caps on large curved letters. Limit sharp mitres.
+                if join and prev is not None and d @ prev > -0.5:
+                    tangent = (d + prev) / (1.0 + d @ prev)
+                    edge = np.array([-tangent[1], tangent[0]]) * stroke / 2
+                    q[0], q[3] = a - edge, a + edge
+                    quads[-1][1:3] = [(px + shear * py, py) for px, py in (q[0], q[3])]
+                prev = d
                 quads.append([(px + shear * py, py) for px, py in q])
         x += w * condense + gap + stroke
     width = x - gap - stroke
@@ -126,8 +135,8 @@ def decal_polys(part, surf, polys, side, mat, lift=0.0012):
 
 
 def text(part, surf, s, centre, direction, height, mat, side, stroke=0.16, gap=0.28, shear=0.0, condense=1.0, lift=0.0012,
-         min_seg=0.0):
+         min_seg=0.0, join=False):
     """block letters on one side; centre and direction in that side's screen coordinates"""
-    quads, width = stroke_quads(s, height, stroke, gap, shear, condense, min_seg)
+    quads, width = stroke_quads(s, height, stroke, gap, shear, condense, min_seg, join)
     decal_polys(part, surf, place(quads, centre, direction), side, mat, lift)
     return width

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { useVehicleTemplate, VehicleTemplates } from './vehicleCache';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { abs, clamp as clampNode, dot, mix, normalView, positionViewDirection, pow, sin, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -21,7 +22,7 @@ import { clamp, damp } from '../util/math';
  * The gear retracts after the take-off (`setGear`): each leg turns by its fold (`JetInfo.gearFold`, measured on the
  * model; by default forward through 90°) and is hidden once stowed.
  */
-const templates = new Map<string, THREE.Object3D>();
+const templates = new VehicleTemplates();
 const loading = new Map<string, Promise<void>>();
 
 /** model file key of a jet in a livery: the two-seaters are their own models */
@@ -48,7 +49,7 @@ export function loadJetModel(key: string): Promise<void> {
       } catch {
         // no model yet
       }
-    })();
+    })().finally(() => loading.delete(key));
     loading.set(key, p);
   }
   return p;
@@ -191,6 +192,7 @@ export function buildJet(spec: CarSpec, opts: { bodyColor?: string; procedural?:
   let model: THREE.Object3D;
   if (tpl) {
     model = tpl.clone(true);
+    useVehicleTemplate(tpl, root);
     mats = adoptMaterials(model, spec, opts.bodyColor);
   } else {
     // (the stand-in has no cockpit under its canopy: the dark glass, whatever the model's glass lets through)

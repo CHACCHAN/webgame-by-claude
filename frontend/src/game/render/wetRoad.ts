@@ -3,6 +3,8 @@ import type { MeshPhysicalNodeMaterial } from 'three/webgpu';
 import { BRDF_GGX, F_Schlick, If, Loop, cameraViewMatrix, clearcoat, clearcoatNormalView, clearcoatRoughness, cross, float, int, max, mix, positionViewDirection, positionWorld, renderGroup, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import { BEAM, dipKinkNode, mainBeamNode, packDip } from './beamPattern';
 import { LAMP_CANDELA, LAMP_CUT, type FieldLamp } from './lampField';
+import { filmOutput } from './roadReflection';
+import { lampShade } from './vehicleShade';
 import { HEADLIGHT } from './LightRig';
 import type { VolumeSpot } from './volumetricLights';
 import { volumeSpot } from './volumetricLights';
@@ -164,6 +166,7 @@ export function waterFilm(mat: MeshPhysicalNodeMaterial, film: { puddle: N; wher
   const cover: N = wet.mul(mix(thin, float(1), puddle));
   const coat: N = film.where ? cover.mul(film.where) : cover;
   mat.clearcoatNode = coat;
+  mat.outputNode = filmOutput(coat, puddle);
   // (the asphalt's own reflection: against water where the film covers it)
   mat.specularIntensityNode = float(1).sub(coat.mul(float(1).sub(s.under)));
   const rings: N = film.rings ?? null;
@@ -196,7 +199,7 @@ export function filmImages(model: { clearcoatSpecularDirect: N }) {
     const r: N = clearcoatRoughness;
     const alpha0: N = r.mul(r).toVar();
     const sum: N = vec3(0).toVar();
-    const image = (i: N, shine: (out: N, r2: N, r3: N) => N) => {
+    const image = (i: N, shine: (out: N, r2: N, r3: N) => N, street: boolean) => {
       const b: N = i.mul(4);
       const r0: N = s.rows.element(b).toVar(), r1: N = s.rows.element(b.add(1)).toVar();
       const r2: N = s.rows.element(b.add(2)).toVar(), r3: N = s.rows.element(b.add(3)).toVar();
@@ -212,12 +215,26 @@ export function filmImages(model: { clearcoatSpecularDirect: N }) {
       const x: N = lobe.mul(nV.dot(lV).clamp()).mul(r1.w).mul(shine(l.negate(), r2, r3)).div(d2);
       // never brighter than the lamp's face (`lampLum`, a vehicle's lamp as drawn) in water
       const cap: N = r3.w.mul(fresnel).max(1e-5);
-      sum.addAssign(r1.xyz.mul(cap.mul(x.div(cap).negate().exp().oneMinus())));
+      const reflected: N = cap.mul(x.div(cap).negate().exp().oneMinus()).toVar();
+      if (street) {
+        // A lamp seen in the water is shadowed by the very same vehicle as
+        // the direct light. Apply visibility after the radiance limit so a
+        // brilliant core cannot leak through the penumbra. Most lamp/pixel
+        // pairs have no measurable lobe and need no ray/vehicle test.
+        If(reflected.greaterThan(0.001), () => {
+          const shade: N = lampShade(P, r0.xyz);
+          reflected.mulAssign(mix(float(1), shade, smoothstep(0.001, 0.005, reflected)));
+        });
+      }
+      sum.addAssign(r1.xyz.mul(reflected));
     };
-    const each = (start: N, end: N, shine: (out: N, r2: N, r3: N) => N) =>
-      Loop({ start: int(start), end: int(end), type: 'int', condition: '<' }, ({ i }: { i: N }) => image(i, shine));
+    const each = (start: N, end: N, shine: (out: N, r2: N, r3: N) => N, street = false) => {
+      // The nested vehicle loop has its own index i.
+      const range = { name: 'emitter', start: int(start), end: int(end), type: 'int', condition: '<' } as const;
+      Loop(range, ({ emitter }: Record<string, N>) => image(emitter, shine, street));
+    };
     // a street lamp: its cut-off (as the lamp field's), never under what its head shows from below
-    each(int(0), s.lamps, (out) => max(mix(s.spill, float(1), smoothstep(0, LAMP_CUT.sine, out.y.negate())), s.least));
+    each(int(0), s.lamps, (out) => max(mix(s.spill, float(1), smoothstep(0, LAMP_CUT.sine, out.y.negate())), s.least), true);
     // a tail lamp: backwards and wide
     each(s.lamps, s.tails, (out, r2) => smoothstep(-0.1, 0.5, out.dot(r2.xyz)));
     // a headlamp: its beam's pattern (`beamPattern.ts`) inside the cone

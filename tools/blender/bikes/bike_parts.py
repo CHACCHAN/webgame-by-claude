@@ -43,12 +43,13 @@ class Steering:
 
 # ---------------------------------------------------------------- wheels, tyres, rims, brakes
 
-def tyre(part, centre, R, width, mat='tire', seg=64, rim_r=BEAD_R + 0.011, repeats=6):
+def tyre(part, centre, R, width, mat='tire', seg=64, rim_r=BEAD_R + 0.011, repeats=6, bead_half=None):
     """high-res motorcycle sport tyre with proper sidewall/tread UVs for pbr_sport_tyre()"""
     h = R - rim_r
     w2 = width / 2
+    bead = w2 * 0.64 if bead_half is None else bead_half
     pts = [
-        (rim_r - 0.002, w2 * 0.64),
+        (rim_r - 0.002, bead),
         (rim_r + h * 0.14, w2 * 0.84),
         (rim_r + h * 0.34, w2 * 0.96),
         (rim_r + h * 0.56, w2 * 1.00),
@@ -63,7 +64,7 @@ def tyre(part, centre, R, width, mat='tire', seg=64, rim_r=BEAD_R + 0.011, repea
         (rim_r + h * 0.56, -w2 * 1.00),
         (rim_r + h * 0.34, -w2 * 0.96),
         (rim_r + h * 0.14, -w2 * 0.84),
-        (rim_r - 0.002, -w2 * 0.64),
+        (rim_r - 0.002, -bead),
     ]
     prof_2d = K.catmull([(p[1], p[0]) for p in pts], 25)
     prof = [(p[1], p[0]) for p in prof_2d]
@@ -94,8 +95,17 @@ def tyre(part, centre, R, width, mat='tire', seg=64, rim_r=BEAD_R + 0.011, repea
     return faces
 
 
+def axle_pin(part, mat, centre, x0, x1, radius, seg, cap=True, smooth=True):
+    """Outward-facing sleeve or fastener parallel to the wheel axle."""
+    lo, hi = sorted((x0, x1))
+    profile = [(radius, hi), (radius, lo)]
+    if cap:
+        profile = [(0.0, hi), *profile, (0.0, lo)]
+    part.revolve(mat, profile, centre, seg=seg, smooth=smooth)
+
+
 def rim(part, centre, width, spokes=7, style='straight', mat='rim', seg=64, hub_w=None, spoke_w=0.026, phase=0.0,
-        spoke_depth=0.03, offset=0.0):
+        spoke_depth=0.03, offset=0.0, *, mounts, axle):
     """high-detail rim: stepped bead lips, barrel, machined hub with dust seals, sculpted tapered spokes & valve stem"""
     c = np.array(centre, float)
     w2 = width / 2
@@ -105,24 +115,27 @@ def rim(part, centre, width, spokes=7, style='straight', mat='rim', seg=64, hub_
         (BEAD_R + 0.002, w2 - 0.007), (BEAD_R - 0.005, w2 * 0.56), (BEAD_R - 0.022, w2 * 0.24),
         (BEAD_R - 0.022, -w2 * 0.24), (BEAD_R - 0.005, -w2 * 0.56), (BEAD_R + 0.002, -w2 + 0.007),
         (lip + 0.001, -w2 + 0.003), (lip + 0.001, -w2 - 0.003), (lip - 0.004, -w2 - 0.006),
-        (lip - 0.011, -w2 - 0.002), (BEAD_R - 0.028, -w2 * 0.34), (BEAD_R - 0.031, 0.0),
-        (BEAD_R - 0.028, w2 * 0.34), (lip - 0.011, w2 + 0.002),
+        (lip - 0.011, -w2 - 0.002), (BEAD_R - 0.031, -w2 * 0.25),
+        (BEAD_R - 0.031, w2 * 0.25), (lip - 0.011, w2 + 0.002),
     ]
-    prof = [(r, a + offset) for r, a in prof]
+    # Spend the centre loop of the flat well on closing the previously open lip.
+    prof = [(r, a + offset) for r, a in prof + prof[:1]]
     part.revolve(mat, prof, c, axis=(1, 0, 0), seg=seg)
     # machined hub with bearing bosses, axle bore & wheel spacers
     hw = hub_w if hub_w is not None else width * 0.92
+    # Left and right boss faces meet the disc or sprocket carrier. Extend
+    # the spacers to the fork legs / adjuster blocks, retaining the axle line.
+    left, right = mounts
     hp = [
-        (0.014, hw / 2 + 0.014), (0.024, hw / 2 + 0.014), (0.024, hw / 2 + 0.004),
-        (0.052, hw / 2), (0.062, hw * 0.35), (0.064, hw * 0.18),
-        (0.064, -hw * 0.18), (0.062, -hw * 0.35), (0.052, -hw / 2),
-        (0.024, -hw / 2 - 0.004), (0.024, -hw / 2 - 0.014), (0.014, -hw / 2 - 0.014),
+        (0.014, left + 0.010), (0.024, left + 0.010), (0.024, left + 0.002),
+        (0.052, left), (0.062, hw * 0.35), (0.064, hw * 0.18),
+        (0.064, -hw * 0.18), (0.062, -hw * 0.35), (0.052, -right),
+        (0.024, -right - 0.002), (0.024, -right - 0.010), (0.014, -right - 0.010),
     ]
     part.revolve(mat, hp, c, axis=(1, 0, 0), seg=32, cap0=True, cap1=True)
-    # chrome axle nut / end cap
-    for sgn in (1, -1):
-        part.cylinder('chrome', tuple(c + [sgn * (hw / 2 + 0.012), 0, 0]), tuple(c + [sgn * (hw / 2 + 0.020), 0, 0]),
-                      0.016, seg=6)
+    for sgn, boss, end in ((1, left, axle[0]), (-1, right, axle[1])):
+        if end > boss + 0.010:
+            axle_pin(part, 'chrome', c, sgn * (boss + 0.008), sgn * end, 0.016, seg=16, cap=False)
     # 90-degree valve stem on the rim well
     va = phase + math.pi / spokes
     vd = np.array([0.0, math.cos(va), math.sin(va)])
@@ -230,7 +243,7 @@ def floating_disc(part, centre, x, r_out, r_in, thick=0.0055, ring='disc', carri
 
 
 def caliper(part, centre, x, r_disc, angle_deg, size=(0.036, 0.11, 0.055), mat='brake', side=1,
-            pots=4, radial=False, line_to=None):
+            pots=4, radial=False, line_to=None, axle_block=None):
     """sculpted multi-piston motorcycle caliper: split body halves, cooling ribs, piston caps, bridge bolts,
     pad backing plates, bleed nipple, banjo bolt & optional braided stainless brake hose"""
     a = math.radians(angle_deg)
@@ -240,6 +253,19 @@ def caliper(part, centre, x, r_disc, angle_deg, size=(0.036, 0.11, 0.055), mat='
     s = 1.0 if side >= 0 else -1.0
     w, L, h = size[0], size[1], size[2]
     ax = ((1.0, 0, 0), tuple(dv), tuple(tv))
+    if axle_block is not None:
+        # The two double-sided rear arms need a fixed carrier between the
+        # adjuster and the outboard caliper half. Leave the rotating spacer free.
+        inside = abs(x) + 0.012
+        boss = [(0.017, inside), (0.026, inside), (0.026, axle_block),
+                (0.017, axle_block), (0.017, inside)]
+        part.revolve(mat, boss[::-1], centre, axis=(s, 0, 0), seg=16)
+        end = r_disc - 0.018 - h * 0.34
+        for sign in (-1, 1):
+            outline = [(0.017, 0.001), (end, L * 0.15), (end, L * 0.37), (0.014, 0.016)]
+            rings = [[tuple(centre + dv * r + tv * (sign * t) + [s * a, 0, 0]) for r, t in outline]
+                     for a in (inside + 0.001, inside + 0.009)]
+            part.loft(rings, mat, smooth=False, cap0=True, cap1=True, flip=s * sign > 0)
     # outer & inner cast halves straddling the disc
     part.obox(mat, tuple(c + [s * (w * 0.44), 0, 0]), (w * 0.62, h * 0.94, L * 0.96), axes=ax, bevel=0.009, seg=3)
     part.obox(mat, tuple(c - [s * (w * 0.36), 0, 0]), (w * 0.48, h * 0.88, L * 0.90), axes=ax, bevel=0.008, seg=2)
@@ -299,7 +325,7 @@ def sprocket(part, centre, x, r, teeth=40, mat='chain', carrier_mat='frame2'):
         rows[1].append(tuple(c + dv * rr + [t2, 0, 0]))
         rows[2].append(tuple(c + dv * rr - [t2, 0, 0]))
         rows[3].append(tuple(c + dv * r_in - [t2, 0, 0]))
-    part.grid(rows, mat, smooth=False, closed_u=True, closed_v=True)
+    part.grid(rows, mat, smooth=False, closed_u=True, closed_v=True, flip=True)
     # inner hub flange + 6 spokes (leaving real open lightening windows between spokes!)
     hub_r0, hub_r1 = 0.036, 0.056
     part.revolve(carrier_mat, [(hub_r0, t2), (hub_r1, t2), (hub_r1, -t2), (hub_r0, -t2), (hub_r0, t2)],
@@ -312,47 +338,73 @@ def sprocket(part, centre, x, r, teeth=40, mat='chain', carrier_mat='frame2'):
                   axes=((1, 0, 0), tuple(dv), tuple(tv)), bevel=0.0015)
         q = c + dv * ((hub_r0 + hub_r1) * 0.5)
         s = 1.0 if x >= 0 else -1.0
-        part.cylinder('chrome', tuple(q), tuple(q + [s * 0.009, 0, 0]), 0.0065, seg=6)
+        axle_pin(part, 'chrome', q, 0, s * 0.009, 0.0065, seg=6)
 
 
-def chain(part, front_c, r_front, rear_c, r_rear, x, mat='chain', pin_mat='gold'):
-    """real 3D motorcycle roller drive chain: alternating outer & inner link plates + rollers + pins round the loop"""
+def chain(part, front_c, r_front, rear_c, r_rear, x, teeth, mat='chain', pin_mat='gold'):
+    """Roller centres in the rear tooth valleys, with common external tangents
+    and an even number of alternating links around the hidden front sprocket."""
     f, r = np.array(front_c, float), np.array(rear_c, float)
-    d = K.unit(f - r)
-    up = np.array([0.0, d[2], -d[1]])
-    if up[1] < 0:
-        up = -up
-    # build closed loop around both sprockets
-    pts = []
-    for k in range(15):
-        a = math.pi / 2 - math.pi * k / 14
-        pts.append(f + (d * math.cos(a) + up * math.sin(a)) * (r_front + 0.002))
-    for k in range(15):
-        a = -math.pi / 2 - math.pi * k / 14
-        pts.append(r + (d * math.cos(a) + up * math.sin(a)) * (r_rear + 0.002))
-    # resample by 525/530 chain pitch (~15.875 mm)
-    P = np.array(pts + [pts[0]], float)
-    segs = np.linalg.norm(np.diff(P, axis=0), axis=1)
-    tot = float(np.sum(segs))
-    n_links = max(48, int(round(tot / 0.015875)) // 2 * 2)
-    loop = [np.array(q) for q in K.resample(pts, n_links, closed=True)]
-    for i in range(n_links):
-        p0 = loop[i]
-        p1 = loop[(i + 1) % n_links]
-        mid = (p0 + p1) * 0.5
-        tan = K.unit(p1 - p0)
-        nrm = np.array([0.0, -tan[2], tan[1]])
-        outer = (i % 2 == 0)
-        hw = 0.0098 if outer else 0.0074
-        pmat = pin_mat if outer else mat
-        # left & right side plates
-        for sx in (-hw, hw):
-            part.obox(pmat, (x + sx, mid[1], mid[2]), (0.0022, 0.0115 if outer else 0.0102, 0.0185),
-                      axes=((1, 0, 0), tuple(nrm), tuple(tan)), bevel=0.0008, seg=1)
-        # steel roller at p0
-        part.cylinder('chrome', (x - 0.0068, p0[1], p0[2]), (x + 0.0068, p0[1], p0[2]), 0.0048, seg=8)
-        if outer:
-            part.cylinder('chrome', (x - 0.0112, p0[1], p0[2]), (x + 0.0112, p0[1], p0[2]), 0.0026, seg=6)
+    gap = float(np.linalg.norm(f - r))
+    rf, rr = r_front + 0.002, r_rear + 0.001
+    tilt = math.atan2(f[1] - r[1], f[2] - r[2])
+    beta = math.asin((rr - rf) / gap)
+    upper, lower = beta - tilt, math.pi - beta - tilt
+    step = 2 * math.pi / teeth
+    first = (math.ceil(lower / step - 0.5) + 0.5) * step
+    last = (math.floor((upper + 2 * math.pi) / step - 0.5) + 0.5) * step
+
+    def normal(a):
+        return np.array([0.0, math.cos(a), math.sin(a)])
+
+    loop = [r + rr * normal(a) for a in np.arange(first, last + step * 0.5, step)]
+    line = gap * math.cos(beta)
+    start = (upper + 2 * math.pi - last) * rr
+    turn = (lower - upper) * rf
+    length = start + 2 * line + turn + (first - lower) * rr
+    pitch = 2 * rr * math.sin(step * 0.5)
+    count = 2 * round((len(loop) - 1 + length / pitch) / 2)
+    upper_point = r + rr * normal(upper)
+    lower_point = f + rf * normal(lower)
+    upper_run = f + rf * normal(upper) - upper_point
+    lower_run = r + rr * normal(lower) - lower_point
+
+    def free_run(s):
+        if s < 0:
+            return r + rr * normal(upper + s / rr)
+        if s < line:
+            return upper_point + upper_run * (s / line)
+        s -= line
+        if s < turn:
+            return f + rf * normal(upper + s / rf)
+        s -= turn
+        if s < line:
+            return lower_point + lower_run * (s / line)
+        return r + rr * normal(lower + (s - line) / rr)
+
+    intervals = count - len(loop) + 1
+    loop.extend(free_run(length * k / intervals - start) for k in range(1, intervals))
+    for i, p0 in enumerate(loop):
+        p1 = loop[(i + 1) % count]
+        centre = (p0 + p1) * 0.5
+        tangent = K.unit(p1 - p0)
+        across = np.array([0.0, -tangent[2], tangent[1]])
+        outer = i % 2 == 0
+        offset = 0.0081 if outer else 0.006
+        h = 0.0058 if outer else 0.0053
+        d = np.linalg.norm(p1 - p0) * 0.5
+        # Waisted stamped plates, rounded around each rivet. Thin enough to
+        # clear the sidewall even on the two narrow double-sided swingarms.
+        end = [(0, 0.7 * h), (d, h), (d + 0.004, 0.65 * h),
+               (d + 0.004, -0.65 * h), (d, -h), (0, -0.7 * h)]
+        outline = end + [(-u, v) for u, v in reversed(end[1:-1])]
+        edge = [centre + tangent * u + across * v for u, v in outline]
+        for side in (-offset, offset):
+            rings = [[tuple(v + [x + side + dx, 0, 0]) for v in edge] for dx in (-0.001, 0.001)]
+            part.loft(rings, pin_mat if outer else mat, cap0=True, cap1=True, smooth=False, flip=True)
+        # Both ends of each plate are pinned. The plates cover the roller ends.
+        axle_pin(part, 'chrome', (x, *p0[1:]), -0.0052, 0.0052, 0.0048, seg=8, cap=False)
+        axle_pin(part, 'chrome', (x, *p0[1:]), -0.0095, 0.0095, 0.0026, seg=6)
 
 
 # ---------------------------------------------------------------- rear shock & fasteners
@@ -637,7 +689,7 @@ def peg(part, p, side, mat='chrome', length=0.078, hanger=True, pedal=True):
     p = np.array(p, float)
     s = 1 if side > 0 else -1
     # pivot clevis + knurled peg + tapered tip
-    part.obox('frame2', tuple(p - [s * 0.012, 0, 0]), (0.022, 0.024, 0.024), bevel=0.004)
+    part.obox('frame2', tuple(p - [s * 0.011, 0, 0]), (0.024, 0.024, 0.024), bevel=0.004)
     part.tube([tuple(p), tuple(p + [s * (length - 0.010), 0, 0])], 0.0115, mat, seg=14)
     part.cylinder('grip', tuple(p + [s * (length - 0.010), 0, 0]), tuple(p + [s * (length + 0.004), 0, 0]), 0.010, seg=12)
     # feeler hero blob underneath
@@ -653,7 +705,10 @@ def peg(part, p, side, mat='chrome', length=0.078, hanger=True, pedal=True):
         part.cylinder('grip', tuple(toe - [s * 0.028, 0, 0]), tuple(toe + [s * 0.018, 0, 0]), 0.0085, seg=12)
         if s > 0:
             # shift linkage rod forward to gearbox shaft
-            part.tube([tuple(p + [0.006, 0.026, 0.012]), tuple(p + [0.006, 0.026, 0.175])], 0.004, 'chrome', seg=8)
+            joint = p + [0.006, 0.026, 0.012]
+            end = p + [0.006, 0.026, 0.175]
+            part.tube([p + [0.006, -0.006, 0.008], joint, end], 0.004, 'chrome', seg=8)
+            part.cylinder('chrome', end - [0.018, 0, 0], end + [0.005, 0, 0], 0.006, seg=6)
 
 
 def licence_plate(part, centre, tilt_rad, w=0.185, h=0.125, mat='plate'):

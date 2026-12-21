@@ -8,8 +8,10 @@
 // The upscaler's compute passes (FSR 3, `@pmndrs/upscaler`: not three.js' passes) are timed by the package itself and
 // listed after them as `upscaler: <pass>`.
 // Env: URL (default http://localhost:4173/; `a@http://…,b@http://…?x=1` runs each), VARIANTS (JSON, name → settings
-// merged into the stored ones), DURATION (15 s), COURSE / TOD / QUALITY (oboro-downhill, night, ultra), W / H
-// (1920×1080), CHROME, PW_MODULE. Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted.
+// merged into the stored ones), DURATION (15 s), COURSE / TOD / QUALITY (oboro-downhill, night, ultra), W / H / DPR
+// (1920×1080 at DPR 1), CHROME, PW_MODULE. Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted.
+// FILM=1 measures the GPU on a held frame of the R34 replay, three seconds into the side view.
+// That frame retains camera motion, wheel spin and shutter time. FPS then excludes simulation.
 const { chromium } = require(process.env.PW_MODULE || 'playwright');
 const fs = require('fs');
 
@@ -22,9 +24,10 @@ if (VARIANTS) {
   const builds = TARGETS.splice(0);
   for (const b of builds) for (const [name, set] of Object.entries(VARIANTS)) TARGETS.push({ name: builds.length > 1 ? `${b.name}/${name}` : name, url: b.url, set });
 }
-const W = +(process.env.W || 1920), H = +(process.env.H || 1080);
+const W = +(process.env.W || 1920), H = +(process.env.H || 1080), DPR = +(process.env.DPR || 1);
 const COURSE = process.env.COURSE || 'oboro-downhill', TOD = process.env.TOD || 'night', QUALITY = process.env.QUALITY || 'ultra';
 const DURATION = +(process.env.DURATION || 15);
+const FILM = process.env.FILM === '1';
 
 /** in the page: names every pass as it begins, and gathers the resolved times per name */
 function instrument() {
@@ -82,8 +85,8 @@ function instrument() {
 }
 
 async function run(browser, target) {
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
-  await ctx.route('**/api/**', (r) => r.abort());
+  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: DPR });
+  await ctx.route((url) => url.pathname.startsWith('/api/'), (r) => r.abort());
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -91,13 +94,33 @@ async function run(browser, target) {
   await page.addInitScript((s) => localStorage.setItem('touge-settings', JSON.stringify({ state: s, version: 1 })), settings);
   await page.goto(target.url + (target.url.includes('?') ? '&' : '?') + 'gputime=1');
   await page.waitForFunction(() => window.__game && window.__game.phase === 'attract', null, { timeout: 180000 });
-  await page.evaluate(() => {
+  await page.evaluate((film) => {
     const g = window.__game;
-    g.startRace({ mode: 'rival', carId: 'r34', rivalLevel: 'ace' });
+    g.startRace({ mode: film ? 'time_attack' : 'rival', carId: 'r34', rivalLevel: 'ace' });
     g.autoDrive = true;
     g.countdownT = 0.01;
-  });
-  await page.waitForFunction(() => window.__game.phase === 'racing', null, { timeout: 30000 });
+  }, FILM);
+  await page.waitForFunction(() => window.__game.phase === 'racing', null, { timeout: 180000 });
+  if (FILM) {
+    await page.evaluate(() => {
+      const g = window.__game;
+      const dt = 1 / 60, update = g.update.bind(g);
+      g.timeScale = 1;
+      g.setPaused(false);
+      for (let i = 0; i < 480 && g.recorder.frames.length < 101; i++) update(dt);
+      if (g.recorder.frames.length < 101) throw Error('short motion recording');
+      g.time = 6 * Math.PI - 3;
+      g.startReplay({ carId: 'r34', ghost: g.recorder.data() });
+      if (g.phase !== 'replay') throw Error('replay unavailable');
+      let frames = 0;
+      // One recorded step per displayed frame so the previous view is well defined.
+      g.update = () => {
+        if (++frames <= 180) update(dt);
+        else g.motionBlur.hold = true;
+      };
+    });
+    await page.waitForFunction(() => window.__game.motionBlur.hold, null, { timeout: 90000 });
+  }
   await page.waitForTimeout(4000);
   await page.evaluate(instrument);
   const t0 = Date.now();
@@ -129,7 +152,7 @@ async function run(browser, target) {
     for (const p of row.passes) console.log(`  ${p.ms.toFixed(3).padStart(7)} ms  ${p.label}${p.every < 0.99 ? `  (${Math.round(p.every * 100)} % of frames)` : ''}`);
   }
   await browser.close();
-  if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify({ date: new Date().toISOString(), size: [W, H], course: COURSE, tod: TOD, quality: QUALITY, duration: DURATION, rows }, null, 1));
+  if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify({ date: new Date().toISOString(), size: [W, H, DPR], course: COURSE, tod: TOD, quality: QUALITY, duration: DURATION, film: FILM, rows }, null, 1));
 })().catch((e) => {
   console.error(e);
   process.exit(1);

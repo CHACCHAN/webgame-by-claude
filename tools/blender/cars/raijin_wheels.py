@@ -18,13 +18,13 @@ TRACK_F, TRACK_R = 1.485, 1.480
 SEG = 48
 
 
-def _lathe(part, mat, prof, seg=SEG, uv_v=None, u_tiles=12, flip=False, smooth=True):
+def _lathe(part, mat, prof, seg=SEG, uv_v=None, u_tiles=12, flip=False, smooth=True, y=0., z=0.):
     """revolve a profile [(r, x)] about the wheel axis (game x); faces outwards when the profile runs inner → outer
     over the top (r increasing then decreasing ...)"""
     rows = []
     for k in range(seg + 1):
         a = 2 * math.pi * k / seg
-        rows.append([(x, r * math.cos(a), r * math.sin(a)) for r, x in prof])
+        rows.append([(x, y + r * math.cos(a), z + r * math.sin(a)) for r, x in prof])
     uvs = None
     if uv_v is not None:
         uvs = [[(k / seg * u_tiles, uv_v[i]) for i in range(len(prof))] for k in range(seg + 1)]
@@ -51,46 +51,43 @@ def tyre(part):
 
 def rim(part):
     """barrel, lip, the twelve spokes in six pairs, hub, nuts, cap"""
-    # outer lip and the barrel's inside (seen through the spokes)
-    lip = [(R_RIM - 0.004, 0.096), (R_RIM + 0.008, 0.098), (R_RIM + 0.010, 0.104), (R_RIM - 0.002, 0.107), (0.200, 0.100),
-           (0.196, 0.088)]
-    _lathe(part, 'rim', lip, flip=False)
-    barrel = [(0.196, 0.088), (0.199, 0.020), (0.200, -0.060), (0.205, -0.095)]
-    _lathe(part, 'rim', barrel, flip=False)
-    # spokes: six pairs, each spoke a slim bar from the hub to the lip, the pairs meeting at the hub (twelve nearly
-    # evenly spaced spokes at the rim), dished outwards at the rim
+    # The cut flange reaches over the tyre's bead protector. A dull barrel catches much less light
+    # through the spokes than the exterior face of the gold finish.
+    lip = [(.227, .107), (.226, .111), (.224, .113), (.221, .114), (.218, .1135),
+           (.214, .111), (.208, .106), (.201, .1)]
+    _lathe(part, 'rim_cut', lip[:5], seg=64)
+    _lathe(part, 'rim', lip[4:], seg=64)
+    _lathe(part, 'rim_barrel', [lip[-1], (.195, .083), (.196, -.072), (.214, -.098)], seg=64)
     for k in range(6):
-        a0 = 2 * math.pi * k / 6
-        for s in (-1, 1):
-            _spoke(part, a0, s)
-    # hub face and centre
-    hub = [(0.0, 0.063), (0.026, 0.063), (0.029, 0.059), (0.052, 0.059), (0.064, 0.062), (0.070, 0.056), (0.072, 0.040)]
-    _lathe(part, 'rim', hub, seg=30, flip=True)
+        for side in (-1, 1):
+            _spoke(part, math.tau * k / 6, side)
+    hub = [(.071, .035), (.071, .056), (.068, .063), (.062, .066), (.037, .066),
+           (.031, .069), (.028, .071)]
+    _lathe(part, 'rim', hub, seg=32)
+    _lathe(part, 'rim_cut', [hub[-1], (.025, .072), (.023, .07)], seg=32)
+    _lathe(part, 'rim_barrel', [(.023, .07), (.020, .072), (0., .073)], seg=32)
     for k in range(5):
-        a = 2 * math.pi * (k + 0.5) / 5
-        c = (0.066, 0.050 * math.cos(a), 0.050 * math.sin(a))
-        part.cylinder('chrome', c, 0.0085, 0.016, axis='x', segments=6)
-    part.cylinder('chrome', (0.066, 0, 0), 0.024, 0.010, axis='x', segments=16)
+        a = math.tau * (k + .5) / 5
+        y, z = .050 * math.cos(a), .050 * math.sin(a)
+        _lathe(part, 'rim_barrel', [(.014, .065), (.012, .0685), (.009, .067)], seg=12, y=y, z=z)
+        _lathe(part, 'chrome', [(.0087, .066), (.0087, .076), (.007, .077), (0., .077)],
+               seg=6, y=y, z=z, smooth=False)
 
 
-def _spoke(part, a0, s):
-    """one spoke of a pair: from the hub (r 0.075) to the lip (r 0.198); the pair spreads towards the rim"""
-    def frame(r, off):
-        a = a0 + s * off / r
-        return Vector((0.0, math.cos(a), math.sin(a))), Vector((0.0, -math.sin(a), math.cos(a)))
+def _spoke(part, a0, side):
+    """A pair fans out at the barrel. The forged face rises between two rolled sides."""
     rows = []
-    stations = [(0.060, 0.008, 0.060), (0.100, 0.020, 0.070), (0.145, 0.034, 0.080), (0.185, 0.047, 0.088), (0.199, 0.051, 0.091)]
-    for r, off, xf in stations:
-        radial, tang = frame(r, off)
-        hw = 0.0058 + 0.0026 * (r - 0.07) / 0.13
-        depth = 0.024
-        c = radial * r
-        # cross-section: back-left, front-left (rounded), front-right, back-right
-        sec = [c + tang * (-hw * 0.8) + Vector((xf - depth, 0, 0)), c + tang * (-hw) + Vector((xf - 0.004, 0, 0)),
-               c + tang * (-hw * 0.55) + Vector((xf, 0, 0)), c + tang * (hw * 0.55) + Vector((xf, 0, 0)),
-               c + tang * hw + Vector((xf - 0.004, 0, 0)), c + tang * (hw * 0.8) + Vector((xf - depth, 0, 0))]
-        rows.append([tuple(v) for v in sec])
-    part.grid(rows, 'rim', flip=True)
+    for t in (0., .15, .53, .875, 1.):
+        r = .060 + .148 * t
+        xf = .063 + .025 * t + .017 * t ** 2
+        off = .008 + .046 * t
+        hw = .0068 + .001 * t + .002 * (1 - t) ** 4 + .006 * t ** 13
+        profile = [(-hw + .001, .024), (-hw, .005), (-hw + .001, .002),
+                   (0., 0.), (hw - .001, .002), (hw, .005), (hw - .001, .024)]
+        rows.append([(xf - d, r * math.cos(a0 + (side * off + u) / r),
+                      r * math.sin(a0 + (side * off + u) / r)) for u, d in profile])
+    part.grid(rows, 'rim', closed_u=True, flip=True,
+              mats=lambda i, j: 'rim_barrel' if i == 6 else 'rim')
 
 
 def disc(part, front):
@@ -140,14 +137,14 @@ def build(root, mats):
         info = CC.tyre(t, R_TYRE, R_RIM - 0.008, 0.225, 0.188, grooves=4)
         rd = 0.163 if front else 0.150
         thick = 0.028 if front else 0.020
-        CC.brake_disc(t, rd, 0.004, thick=thick, r_hat=0.082, hat=0.036, vented=True)
+        CC.brake_disc(t, rd, 0.004, thick=thick, r_hat=0.082, hat=0.036, vented=True, seg=48)
         c = HK.Mesh(f'caliper_{name}')
         CC.caliper(c, rd, 0.004, thick=thick, kind='4pot', angle=-60.0 if front else 60.0, colour='cal_gold')
         if x < 0:
             _mirror_x(roll)
             t, c = CC.turned(t), c.mirrored()
         count[name] = roll.tris() + t.tris() + c.tris()
-        roll.build(spin, mats, sharp=35.0)
+        roll.build(spin, mats, sharp=54.0)
         made.append((t, spin))
         made.append((c, pivot))
         pivots[name] = pivot

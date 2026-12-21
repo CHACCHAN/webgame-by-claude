@@ -1,7 +1,7 @@
 """
 The FD3S body shell: the spline surface through shiden_shape's key grid, mirrored and welded, then split along
 outlines: the wheel arches and the intake / plate openings are cut out, the glass gets its own faces, the
-pop-up lids are lifted out (they go to the pods), and panel shut lines are laid on as thin dark ribbons.
+pop-up lids are lifted out (they go to the pods), and panel gaps shade the fitted paint.
 """
 import math
 
@@ -9,7 +9,7 @@ import bmesh
 import numpy as np
 
 import shiden_shape as SH
-from shiden_surf import B, G, Mesh, Shell, surface, smooth_outline, ribbon, resample, lay_on, patch
+from shiden_surf import B, G, Mesh, Shell, surface, smooth_outline, resample, lay_on, patch
 
 ARCH_R = (0.352, 0.356)     # front, rear wheel arch radius (the tyre is 0.31)
 
@@ -123,7 +123,11 @@ def windscreen_outline(inset=0.0):
     for i in range(13):
         x = xt - 2 * xt * i / 12
         pts.append((x, -0.02 + inset + 0.045 * (1 - (x / 0.534) ** 2)))
-    return pts
+    # Project intermediate stations onto the curved A-pillars. Joining the
+    # header directly to the cowl cut across the inward bow of the opening.
+    def via(a, b):
+        return [tuple(p) for p in np.linspace(a, b, 9)[1:-1]]
+    return pts[:13] + via(pts[12], pts[13]) + pts[13:] + via(pts[-1], pts[0])
 
 
 def side_window_outline(inset=0.0):
@@ -166,8 +170,14 @@ def plate_recess_outline():
 
 def arch_liner(mesh, shell, zc, r, side, depth_x=0.40):
     """the wheelhouse: a strip from the arch's edge inwards, and a wall closing it"""
+    # The wide floor quads survive the side cut because their centres lie
+    # inboard. Bring their exposed edge back to the inner wall of the tub.
+    for v in mesh.bm.verts:
+        x, y, z = G(v.co)
+        if v.is_boundary and side * x > depth_x and y < 0.22 and abs(z - zc) < r - 0.001:
+            v.co.x = side * depth_x
     path = []
-    fy = 0.12
+    fy = SH.Y['floor'](zc)
     for i in range(6):
         path.append((zc + r, fy + (SH.TYRE_R - fy) * i / 5))
     for i in range(1, 40):
@@ -177,10 +187,13 @@ def arch_liner(mesh, shell, zc, r, side, depth_x=0.40):
         path.append((zc - r, SH.TYRE_R - (SH.TYRE_R - fy) * i / 5))
     rim = []
     for z, y in path:
+        # End each return on the sill. A fixed bottom below the floor
+        # misses the shell and leaves a pointed tab ahead of each wheel.
+        y = max(y, SH.Y['floor'](z) + 0.004)
         h = shell.hit((side * 3.0, y, z), (-side, 0, 0))
-        x = h[0][0] if h is not None and abs(h[0][0]) > 0.5 else side * 0.84
+        x = h[0][0] if h is not None and abs(h[0][0]) > 0.5 else side * SH.X['floor_edge'](z)
         rim.append((x, y, z))
-    inner = [(side * depth_x, y, z) for z, y in path]
+    inner = [(side * depth_x, y, z) for _, y, z in rim]
     centre = (zc, SH.TYRE_R)
     for i in range(len(path) - 1):
         q = [rim[i], rim[i + 1], inner[i + 1], inner[i]]
@@ -194,8 +207,8 @@ def arch_liner(mesh, shell, zc, r, side, depth_x=0.40):
 
 def band(mesh, shell, outer, inner, axis, side, mat='trim'):
     """a strip between two outlines of equal point count, laid on the shell (the black edge round a pane)"""
-    a = lay_on(shell, outer, axis, side, 0.002)
-    b = lay_on(shell, inner, axis, side, 0.003)
+    a = lay_on(shell, outer, axis, side, -0.0005)
+    b = lay_on(shell, inner, axis, side, 0.0035)
     n = len(a)
     d = [0.0, 0.0, 0.0]
     d[{'x': 0, 'y': 1, 'z': 2}[axis]] = side

@@ -1,15 +1,129 @@
 import { describe, expect, it } from 'vitest';
+import { Mesh, MeshStandardMaterial, PlaneGeometry, Raycaster, Texture, Vector3 } from 'three';
 import { COURSES } from '../track/courses';
+import { inKirifuriTown, KIRIFURI_F1 } from '../track/kirifuriTown';
 import { Track } from '../track/Track';
 import { buildTerrain } from '../track/terrain';
-import { COVER_SETS, plantCover, plantTrees, roadViews, SPECIES, TREE_SETS, UNDER_SETS, vegetationFiles, viewLimiter } from './vegetationPlanting';
+import { buildTurbines } from './TrackScenery';
+import { Forest, type PlantModel } from './vegetation';
+import { canopyCover, COVER_SETS, plantCover, plantTrees, roadViews, rootingPoint, SPECIES, TREE_SETS, turbineClearings, UNDER_SETS, vegetationFiles, vergeGrowth, viewLimiter } from './vegetationPlanting';
+import { soilPocket } from './vegetationPlantingBank';
 
 describe('vegetation planting', () => {
+  it('keeps the atlas row, lean and LOD independent and baked crowns out of the live map', () => {
+    const quad = new PlaneGeometry();
+    const model: PlantModel = {
+      id: 'sugi', leaf: new Texture(), leafN: null, imp: new Texture(), impN: null,
+      variants: [0, 1, 2].map((i) => ({
+        lods: [null, null, quad], hull: quad,
+        impostor: { half: 3 + i, height: 17 + i, base: -0.3, cell: [0, i / 3, 1 / 8, 1 / 3] },
+      })),
+      tris: [[0, 0, 2], [0, 0, 2], [0, 0, 2]],
+    };
+    const plants = [true, 'baked' as const, false].map((casts, i) => ({
+      species: 0, variant: i, x: 1 + i, y: 0, z: 0, yaw: 0, scale: 1, girth: 1, tint: 0.5, seed: 0.5, casts,
+      lean: 1 - i * 0.5, small: 1 + i * 0.3,
+    }));
+    const forest = new Forest([{ model, look: {} }], plants, { ranges: [0, 0, 120], shadows: 60, prepass: true });
+    forest.update(new Vector3());
+    expect(forest.stats().levels[3].instances).toBe(1);
+    const cards = forest.group.getObjectByName('sugi-impostors') as Mesh;
+    const frame = cards.geometry.getAttribute('instC');
+    expect(cards.geometry.hasAttribute('instD')).toBe(false);
+    expect(cards.userData.kin.cell.toArray()).toEqual([0, 1 / 8, 1 / 3]);
+    for (let i = 0; i < 3; i++) {
+      const packed = cards.geometry.getAttribute('instB').getW(i);
+      expect(Math.floor(packed / 8)).toBe(i);
+      expect(packed % 8).toBe([7.5, 4.5, 0.5][i]);
+      const mesh = forest.group.getObjectByName(`sugi-v${i}-lod2`) as Mesh;
+      expect(mesh.geometry.getAttribute('instB').getW(0)).toBe(packed);
+      expect(frame.getX(i)).toBe(3 + i);
+      expect(frame.getY(i)).toBe(17 + i);
+      expect(frame.getZ(i)).toBeCloseTo(-0.3);
+      expect(frame.getW(i)).toBeCloseTo(i / 3);
+    }
+    const shadow = forest.group.getObjectByName('sugi-v0-shadow') as Mesh;
+    expect(shadow.geometry.getAttribute('instB').getW(0)).toBe(7.5);
+  });
+
+  it('places roots on the two rendered triangles, including their common edge', () => {
+    // Only the fourth corner is raised. Bilinear heights would already rise on the first triangle.
+    const g = { x0: -4, z0: 8, nx: 2, nz: 2, cell: 4, heights: new Float32Array([2, 2, 2, 6]) };
+    expect(rootingPoint(g, -3, 9)).toMatchObject({ y: 2, steep: 0 });
+    expect(rootingPoint(g, -1, 9).y).toBe(2);
+    expect(rootingPoint(g, 0, 12).y).toBe(6);
+    const raised = rootingPoint(g, -1, 11);
+    expect(raised.y).toBe(4);
+    expect(raised.nx).toBeCloseTo(-1 / Math.sqrt(3));
+    expect(raised.nz).toBeCloseTo(raised.nx);
+  });
+
+  it('shades the ground under each crown, with a soft edge and overlapping branches', () => {
+    const g = { x0: -8, z0: -8, nx: 5, nz: 5, cell: 4, heights: new Float32Array(25) };
+    const { add, cover } = canopyCover(g);
+    add(0, 0, 2);
+    const single = cover.slice();
+    expect(single[12]).toBe(255);
+    expect(single[13]).toBeGreaterThan(0);
+    expect(single[13]).toBeLessThan(255);
+    expect(single[14]).toBe(0);
+    add(8, 0, 2);
+    expect(cover[13]).toBeGreaterThan(single[13]);
+    expect(cover[12]).toBe(255);
+    expect(cover[14]).toBe(255);
+    const both = cover.slice();
+    add(-100, 400, 5);
+    expect(cover).toEqual(both);
+  });
+
+  it('keeps the thin parts of a verge grassy and fills in the lush patches without spreading into a clearing', () => {
+    const track = new Track({ ...COURSES['oboro-downhill'].design, start: { x: 0, y: 0, z: 0, heading: 0 }, baseWidth: 10, segs: [{ len: 512, g: 0 }] });
+    const grid = { x0: -48, z0: 0, nx: 25, nz: 129, cell: 4, heights: new Float32Array(25 * 129) };
+    const terrain = { near: grid, far: grid, landform: { ...COURSES['oboro-downhill'].landform, waterLevel: null }, heightAt: () => 0, roadDistAt: Math.abs };
+    const clearing = { x: -9, z: 160, r: 5 };
+    const { under } = plantCover(track, terrain, 0, [clearing], [], ['kusa'], { style: 'autobahn', undergrowth: 1 });
+    const counts = new Uint16Array(track.length);
+    for (const p of under) {
+      if (p.x < 0 && p.x > -11.4) counts[Math.floor(p.z)]++;
+    }
+    const mean = (lush: boolean) => {
+      const samples = Array.from(counts).filter((_, s) => (lush ? vergeGrowth(-8.45, s) > 0.8 : vergeGrowth(-8.45, s) < 0.2));
+      return samples.reduce((a, b) => a + b, 0) / samples.length;
+    };
+    expect(mean(false)).toBeGreaterThan(5);
+    expect(mean(true)).toBeGreaterThan(mean(false) * 1.6);
+    expect(under.every((p) => (p.x - clearing.x) ** 2 + (p.z - clearing.z) ** 2 >= clearing.r ** 2)).toBe(true);
+    expect(under.every((p) => p.y < 0 && p.y > -0.12)).toBe(true);
+  });
+
   // (an airfield in the desert has no forest: its sets are empty and nothing is planted)
   for (const course of Object.values(COURSES).filter((c) => TREE_SETS[c.style].length > 0)) {
     const track = new Track(course.design);
     const terrain = buildTerrain(track, course.landform);
     const ids = TREE_SETS[course.style];
+
+    if (course.id === 'tenrou-skyline') it('supports the turbine rings and transformer slabs without changing terrain heights', () => {
+      const sites = turbineClearings(terrain);
+      expect(sites.length).toBe(course.landform.features.turbines!.length);
+      const heights = [terrain.near, terrain.far].map((g) => g.heights.slice());
+      const banks = buildTurbines(terrain, [], new MeshStandardMaterial()).group.getObjectByName('turbine-banks')!;
+      const ray = new Raycaster();
+      ray.ray.direction.set(0, -1, 0);
+      for (const { x, z } of sites) {
+        const base = terrain.heightAt(x, z) - 1;
+        const support = (u: number, v: number) => {
+          // Test the footprint in the model's frame, including the slab's downhill corners.
+          const p = new Vector3(u, 10, v).applyAxisAngle(new Vector3(0, 1, 0), 0.6);
+          ray.ray.origin.set(x + p.x, base + p.y, z + p.z);
+          const level = ray.intersectObject(banks)[0]?.point.y;
+          expect(level).toBeGreaterThan(base - 0.6);
+          expect(level).toBeLessThan(base + 0.18);
+        };
+        for (let i = 0; i < 32; i++) support(3.3 * Math.cos(i * Math.PI / 16), 3.3 * Math.sin(i * Math.PI / 16));
+        for (const u of [-6.9, -3.5]) for (const v of [-0.25, 2.65]) support(u, v);
+      }
+      for (const [i, g] of [terrain.near, terrain.far].entries()) expect(g.heights.every((h, j) => h === heights[i][j])).toBe(true);
+    });
 
     it(`${course.id}: a forest of every species, within the budget, none on the road`, () => {
       const plants = plantTrees(terrain, 1, course.style, ids);
@@ -41,6 +155,14 @@ describe('vegetation planting', () => {
         // nothing grows on the carriageway (the terrain's distance to the centreline is a coarse grid: a margin)
         expect(terrain.roadDistAt(plant.x, plant.z)).toBeGreaterThan(2.5);
       }
+      const rocks = c.cover.filter(p => COVER_SETS[course.style][p.species] === 'iwa');
+      for (const rock of rocks) {
+        const g = rootingPoint(terrain.near, rock.x, rock.z);
+        expect(rock.embed).toBeGreaterThan(0);
+        expect(rock.embed).toBeLessThan(2);
+        expect(rock.y + rock.embed! * rock.scale).toBeCloseTo(g.y, 6);
+      }
+      if (course.style === 'touge') expect(rocks.length).toBeGreaterThan(0);
       expect(plantCover(track, terrain, 1, [], COVER_SETS[course.style], UNDER_SETS[course.style], { undergrowth: 0, style: course.style }).under.length).toBe(0);
     });
   }
@@ -67,6 +189,9 @@ describe('vegetation planting', () => {
         if (!(d < 40)) continue;
         near++;
         if (high(p)) grown++;
+        // Check the rendered surface even where the height query is bilinear.
+        const ground = rootingPoint(terrain.near, p.x, p.z);
+        expect(p.y).toBeLessThanOrEqual(ground.y + 1e-5);
         // (planted a little into the ground: the top is no higher than this)
         expect(p.y + SPECIES[ids[p.species]].tall! * p.scale).toBeLessThanOrEqual(limit(p.x, p.z) + 0.01);
       }
@@ -80,6 +205,33 @@ describe('vegetation planting', () => {
       const coverIds = COVER_SETS[course.style];
       const c = plantCover(track, terrain, 1, [], coverIds, [], { undergrowth: 0, style: course.style, views: limit });
       expect(c.cover.length).toBeGreaterThan(1500);
+      if (course.id === 'kirifuri-lakeside') {
+        const { x, z, yaw } = KIRIFURI_F1.hotel;
+        const behind = (p: { x: number; z: number }) => {
+          const across = (p.x - x) * Math.cos(yaw) - (p.z - z) * Math.sin(yaw);
+          const depth = (p.x - x) * Math.sin(yaw) + (p.z - z) * Math.cos(yaw);
+          return Math.abs(across) < 105 && depth < 0 && depth > -60;
+        };
+        expect(plants.filter(behind).length).toBeGreaterThan(120);
+        expect(c.cover.filter(behind).length).toBeGreaterThan(100);
+        expect(plants.some((p) => inKirifuriTown(p.x, p.z, 3))).toBe(false);
+        expect(c.cover.some((p) => inKirifuriTown(p.x, p.z, 0.5))).toBe(false);
+        // On the inner wall the forest breaks into low groups. Count height
+        // above the actual triangles, including the part of the trunk buried.
+        let cliff = 0, scrub = 0, clearance = Infinity;
+        for (const p of plants) {
+          const d = terrain.roadDistAt(p.x, p.z);
+          if (!(d < 330)) continue;
+          clearance = Math.min(clearance, d);
+          const g = rootingPoint(terrain.near, p.x, p.z);
+          if (g.steep < 2) continue;
+          cliff++;
+          if (p.y + SPECIES[ids[p.species]].tall! * p.scale - g.y < 7 && (p.lean ?? 0) > 0.25) scrub++;
+        }
+        expect(clearance).toBeGreaterThanOrEqual(10.5);
+        expect(cliff).toBeGreaterThan(250);
+        expect(scrub).toBeGreaterThan(cliff * 0.5);
+      }
       for (const p of c.cover) {
         const tall = SPECIES[coverIds[p.species]].tall;
         // (what is lower than the eye stands in no view)
@@ -95,23 +247,63 @@ describe('vegetation planting', () => {
     const ids = TREE_SETS[course.style];
     const limit = viewLimiter(track, terrain);
     const plants = plantTrees(terrain, 1, course.style, ids, { views: limit });
-    let near = 0, low = 0;
+    const sites = turbineClearings(terrain);
+    const outside = (p: { x: number; z: number }) => !sites.some((s) => (p.x - s.x) ** 2 + (p.z - s.z) ** 2 < s.r ** 2);
+    expect(plants.every(outside)).toBe(true);
+    const g = terrain.near;
+    expect(plants.every(({ x, y, z }) => {
+      const near = x >= g.x0 && x <= g.x0 + (g.nx - 1) * g.cell && z >= g.z0 && z <= g.z0 + (g.nz - 1) * g.cell;
+      return y <= rootingPoint(near ? g : terrain.far, x, z).y;
+    })).toBe(true);
+    let near = 0, low = 0, high = 0, stunted = 0, clearance = Infinity;
     for (const p of plants) {
       const d = terrain.roadDistAt(p.x, p.z);
-      if (!(d < 120)) continue;
-      near++;
+      if (!(d < 260)) continue;
+      clearance = Math.min(clearance, d);
       const top = SPECIES[ids[p.species]].tall! * p.scale;
-      if (top < 10) low++;
       expect(p.y + top).toBeLessThanOrEqual(limit(p.x, p.z) + 0.01);
+      const y = rootingPoint(g, p.x, p.z).y;
+      if (y >= terrain.landform.treeLine + 20) {
+        high++;
+        if (p.y + top - y < 6) stunted++;
+      }
+      if (d >= 120) continue;
+      near++;
+      if (top < 10) low++;
     }
+    expect(clearance).toBeGreaterThanOrEqual(10.5);
+    expect(high).toBeGreaterThan(100);
+    expect(stunted).toBeGreaterThan(high * 0.85);
     // trees stand within sight of the road, most of them kept low: under the views, and stunted near the tree line
     expect(near).toBeGreaterThan(2500);
     expect(low).toBeGreaterThan(near * 0.4);
     // and where none may stand the ground has its thickets
     const coverIds = COVER_SETS[course.style];
-    const c = plantCover(track, terrain, 1, [], coverIds, [], { undergrowth: 0, style: course.style, views: limit });
+    const c = plantCover(track, terrain, 1, sites, coverIds, [], { undergrowth: 0, style: course.style, views: limit });
+    expect(c.cover.every(outside)).toBe(true);
     expect(c.cover.length).toBeGreaterThan(12000);
     expect(c.cover.length).toBeLessThan(45000);
+    // On the exposed faces, scrub follows the pockets in the rock. A
+    // runner stands close to its parent on its own triangle, below the view.
+    let bushes = 0, pairs = 0, pockets = 0;
+    for (const [i, p] of c.cover.entries()) {
+      const tall = SPECIES[coverIds[p.species]].tall;
+      if (!tall) continue;
+      const root = rootingPoint(g, p.x, p.z);
+      if (root.steep < 1.2) continue;
+      bushes++;
+      pockets += soilPocket(p.x, root.y, p.z);
+      expect(p.y).toBeLessThanOrEqual(root.y);
+      if (tall * p.scale > 1.01) expect(p.y + tall * p.scale).toBeLessThanOrEqual(limit(p.x, p.z) + 0.11);
+      const q = c.cover[i - 1];
+      if (q && Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) < 2) pairs++;
+    }
+    // At density one there were 179 plants on these steep faces. Keep
+    // the population while changing its distribution along the contours.
+    expect(bushes).toBeGreaterThan(125);
+    expect(bushes).toBeLessThan(240);
+    expect(pairs / bushes).toBeGreaterThan(0.16);
+    expect(pockets / bushes).toBeGreaterThan(0.58);
   });
 
   it('every species a course asks for has its numbers', () => {
