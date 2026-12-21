@@ -11,14 +11,14 @@
 // the course's legend, e.g. `COURSE=edwards VEHICLES=hayate,f15j,su47,f15j`: fighters, and one as the rival),
 // PHONE=1 (a phone: 844×390 CSS px, touch, mobile, DPR 3 or DPR=<n>; with `SET='{"quality":"low"}'` the phones' default).
 // Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted in the browser.
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const { chromium, executablePath } = require('./browser.cjs');
 const VEHICLES = (process.env.VEHICLES || 'hayate,r34,hayate,e231,nsr250r,roach,hayate').split(',');
 const OUT = process.env.OUT;
 const COURSE = process.env.COURSE;
 
 (async () => {
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME || '/usr/bin/google-chrome',
+    executablePath,
     headless: true,
     args: ['--ignore-gpu-blocklist', '--use-angle=vulkan',
       ...(process.env.WEBGPU ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU'] : ['--enable-features=Vulkan'])],

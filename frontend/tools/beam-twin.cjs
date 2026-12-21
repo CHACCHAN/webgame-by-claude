@@ -5,7 +5,7 @@
 //   node tools/beam-twin.cjs     exit code 1 when a point is off by more than 1e-4 of the peak, kerb ±1 are not each
 //                                other's mirror, the kink does not act, or `BEAM.kink` 0 is not the level cut
 // Env: CHROME, PW_MODULE. No preview needed: `beam-twin.entry.ts` is bundled with esbuild into a temporary folder.
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const { chromium, executablePath } = require('./browser.cjs');
 const esbuild = require('esbuild');
 const fs = require('fs');
 const os = require('os');
@@ -27,7 +27,7 @@ const near = (a, b) => Math.abs(a - b) <= 1e-5 * Math.max(Math.abs(a), Math.abs(
 
 (async () => {
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME || '/usr/bin/google-chrome',
+    executablePath,
     headless: true,
     args: ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU'],
   });

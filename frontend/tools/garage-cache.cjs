@@ -5,8 +5,8 @@
 // The probe observes Game events, template identities and renderer.info. It never requests a race or forces GC.
 const fs = require('node:fs');
 const path = require('node:path');
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
-const { URL: url = 'http://127.0.0.1:4173/', QUERY = '', SET = '{}', OUT, CHROME, HEADLESS = '1',
+const { chromium, executablePath } = require('./browser.cjs');
+const { URL: url = 'http://127.0.0.1:4173/', QUERY = '', SET = '{}', OUT, HEADLESS = '1',
   W = 1280, H = 720, ROUNDS = 4, HOLD_MS = 10000 } = process.env;
 const settings = { courseId: 'oboro-downhill', quality: 'high', timeOfDay: 'night', masterVolume: 0, ...JSON.parse(SET) };
 const reportFile = OUT && (OUT.endsWith('.json') ? OUT : path.join(OUT, 'garage-cache.json'));
@@ -301,7 +301,7 @@ async function run() {
   const target = new URL(url);
   for (const [k, v] of new URLSearchParams(QUERY)) target.searchParams.set(k, v);
   const browser = await chromium.launch({
-    executablePath: CHROME || '/usr/bin/google-chrome', headless: !/^(0|false)$/i.test(HEADLESS),
+    executablePath, headless: !/^(0|false)$/i.test(HEADLESS),
     args: ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-features=Vulkan,WebGPU', '--enable-unsafe-webgpu'],
   });
   try {

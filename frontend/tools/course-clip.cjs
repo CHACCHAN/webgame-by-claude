@@ -11,7 +11,7 @@
 // After a change of a course's design or of the look of the game: record and encode again.
 const fs = require('fs');
 const path = require('path');
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const { chromium, executablePath } = require('./browser.cjs');
 const COURSE = process.env.COURSE || 'oboro-downhill', CAR = process.env.CAR || 'hayate', TOD = process.env.TOD || 'night';
 const W = +(process.env.W || 854), H = +(process.env.H || 480), DPR = +(process.env.DPR || 2), MAX = +(process.env.MAX || 9000);
 const OUT = path.join(process.env.OUT, COURSE);
@@ -19,7 +19,7 @@ const OUT = path.join(process.env.OUT, COURSE);
   fs.mkdirSync(OUT, { recursive: true });
   const args = ['--ignore-gpu-blocklist', '--use-angle=vulkan', process.env.WEBGL ? '--enable-features=Vulkan' : '--enable-features=Vulkan,WebGPU'];
   if (!process.env.WEBGL) args.push('--enable-unsafe-webgpu');
-  const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: true, args });
+  const browser = await chromium.launch({ executablePath, headless: true, args });
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: DPR });
   await ctx.route((url) => url.pathname.startsWith('/api/'), (r) => r.abort());
   const page = await ctx.newPage();

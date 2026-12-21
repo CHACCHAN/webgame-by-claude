@@ -1,13 +1,13 @@
 // Render known lighting and reflection cases in floating point, on both backends.
 // node tools/light-checks.cjs   CHROME, PW_MODULE as for beam-twin.cjs. No preview required.
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const { chromium, executablePath } = require('./browser.cjs');
 const path = require('node:path');
 function bundle(entry) {
   return require('esbuild').buildSync({ entryPoints: [path.join(__dirname, entry + '.entry.ts')],
     format: 'esm', bundle: true, write: false, target: 'es2022' }).outputFiles[0].contents;
 }
 (async () => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: true,
+  const browser = await chromium.launch({ executablePath, headless: true,
     args: ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU'] });
   try {
     for (const suite of ['particle-light', 'reflections', 'grazing', 'field-lights']) {

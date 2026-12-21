@@ -8,8 +8,8 @@
 // CASES=scenery samples the JS heap and ArrayBuffer backing storage after collection
 // on all five courses (QUALITY=ultra). These numbers do not measure VRAM.
 const fs = require('node:fs');
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
-const { URL: url = 'http://127.0.0.1:4173/', CHROME, QUERY = '', CASES = 'return,atlas,low,high', W = 1536, H = 864, OUT } = process.env;
+const { chromium, executablePath } = require('./browser.cjs');
+const { URL: url = 'http://127.0.0.1:4173/', QUERY = '', CASES = 'return,atlas,low,high', W = 1536, H = 864, OUT } = process.env;
 const cases = {
   scenery: [process.env.QUALITY || 'ultra', 'oboro-downhill'],
   traffic: ['high', 'kirifuri-lakeside'],
@@ -215,7 +215,7 @@ async function run(browser, name) {
 
 (async () => {
   if (OUT) fs.mkdirSync(OUT, { recursive: true });
-  const browser = await chromium.launch({ executablePath: CHROME || '/usr/bin/google-chrome', headless: true,
+  const browser = await chromium.launch({ executablePath, headless: true,
     args: ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-features=Vulkan,WebGPU', '--enable-unsafe-webgpu'] });
   try {
     console.log('Render targets / texture MB');

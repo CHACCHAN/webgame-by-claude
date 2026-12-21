@@ -10,7 +10,7 @@
 // '{"native":{},"quality":{"upscale":true,"upscaleMode":"quality"}}'), CHROME, PW_MODULE, WEBGPU=1 for the Vulkan flags.
 // PROFILE=/tmp/frame writes a DevTools .cpuprofile per case after warm-up. Use an unminified build to keep names.
 // Use a separate run without PROFILE for timings. Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`.
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const { chromium, executablePath } = require('./browser.cjs');
 const fs = require('fs');
 
 const TARGETS = (process.env.URL || 'http://localhost:4173/').split(',').map((t) => {
@@ -134,7 +134,7 @@ async function run(browser, target, c, round) {
 
 (async () => {
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME || '/usr/bin/google-chrome',
+    executablePath,
     headless: true,
     args: ['--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--use-angle=vulkan',
       ...(process.env.WEBGPU ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU'] : ['--enable-features=Vulkan'])],

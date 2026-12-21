@@ -5,7 +5,7 @@
 //   node tools/roach-wings.cjs <dir>      exit code 1 when the wings did not open / fold or anything errored
 // Env: URL (http://localhost:4173/), QUERY (e.g. ?webgl=1), QUALITY (high), TOD (dawn), PAINT (a livery's swatch),
 // CHROME, PW_MODULE. Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted in the browser.
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const { chromium, executablePath } = require('./browser.cjs');
 const fs = require('fs');
 const path = require('path');
 const OUT = process.argv[2];
@@ -17,7 +17,7 @@ const VIEWS = [['quarter', 0.7, 0.3, 1.0], ['side', 1.6, 0.12, 1.05], ['behind',
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: true, args: ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-features=Vulkan', '--autoplay-policy=no-user-gesture-required'] });
+  const browser = await chromium.launch({ executablePath, headless: true, args: ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-features=Vulkan', '--autoplay-policy=no-user-gesture-required'] });
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   await ctx.route('**/api/**', (r) => r.abort());
   const page = await ctx.newPage();

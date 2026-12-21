@@ -9,7 +9,7 @@
 // SET (JSON merged into the stored settings), PHONE=1 (844×390 with touch: the touch layout's picture and whether
 // its parts overlap, instead of the above), SOFT=1 (the software renderer), CHROME, PW_MODULE.
 // Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted in the browser.
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const { chromium, executablePath } = require('./browser.cjs');
 const fs = require('fs');
 const OUT = process.argv[2] || '.';
 const TANK = process.env.TANK || 'type10';
@@ -20,7 +20,7 @@ const TANKS = ['type10', 'type16', 'leopard2a5', 'm1a2', 't14'];
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME || '/usr/bin/google-chrome',
+    executablePath,
     headless: true,
     // (SOFT=1: the software renderer, for the logic and the layout alone; use SET='{"quality":"low"}')
     args: process.env.SOFT ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-features=Vulkan'],

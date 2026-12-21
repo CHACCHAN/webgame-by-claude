@@ -4,13 +4,13 @@
 // WHEELS=1 node tools/optics.cjs /tmp/wheels compares the original and batched wheel draws at dawn.
 // JETS=1 node tools/optics.cjs /tmp/jets checks the exhaust, spill and rain images at Edwards.
 // REAR=1 node tools/optics.cjs /tmp/rear checks tail and exhaust lighting on actual pavement.
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const { chromium, executablePath } = require('./browser.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const jets = process.env.JETS === '1';
 const rear = process.env.REAR === '1';
 const roadCars = 'r34,hayate,shiden,supra,raijin,s15,su7,cybertruck,u9';
-const { CHROME, QUERY = '', W = 1440, H = 810, QUALITY = 'ultra', COURSE = jets ? 'edwards' : 'oboro-downhill',
+const { QUERY = '', W = 1440, H = 810, QUALITY = 'ultra', COURSE = jets ? 'edwards' : 'oboro-downhill',
   CARS = jets ? 'su47,f15c,f15j' : rear ? roadCars + ',nsr250r,ninjah2,hayabusa' : roadCars,
   URL = 'http://127.0.0.1:4173/' } = process.env;
 const dest = process.argv[2];
@@ -72,7 +72,7 @@ async function count(encoded) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ executablePath: CHROME || '/usr/bin/google-chrome', headless: true,
+  const browser = await chromium.launch({ executablePath, headless: true,
     args: ['--ignore-gpu-blocklist', '--enable-features=Vulkan,WebGPU', '--use-angle=vulkan', '--enable-unsafe-webgpu'] });
   try {
     const ctx = await browser.newContext({ viewport: { width: +W, height: +H } });

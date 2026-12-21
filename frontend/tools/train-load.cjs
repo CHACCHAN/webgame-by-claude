@@ -4,13 +4,13 @@
 // CHROME, PW_MODULE, W, H, QUERY=?webgl=1. Local static files only. No API proxy.
 // Counts production-size GLBs (gzip 5 on loopback) and the shared cabin texture.
 // Set HOLD_INTERIOR=1 to leave that request unanswered for the entire run.
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const { chromium, executablePath } = require('./browser.cjs');
 const { readFileSync, readdirSync, writeFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { gzipSync } = require('node:zlib');
 const { TRAIN_INFO, TRAIN_ORDER, liverySwatch, trainModelKey } =
   require('tsx/cjs/api').require('../src/game/vehicle/trains.ts', __filename);
-const { RATE = 24, LATENCY = 32, SERIES, W = 1280, H = 720, QUERY = '', CHROME, OUT } = process.env;
+const { RATE = 24, LATENCY = 32, SERIES, W = 1280, H = 720, QUERY = '', OUT } = process.env;
 const [a = 'dist', b] = process.argv.slice(2);
 const palettes = TRAIN_ORDER.filter(id => !SERIES || SERIES.split(',').includes(id)).map(id => {
   const lines = new Map();
@@ -129,7 +129,7 @@ async function measure(browser, port) {
 async function run() {
   if (!palettes.length) throw Error('Choose a train series with multiple models');
   const servers = {}, results = [];
-  const browser = await chromium.launch({ executablePath: CHROME || '/usr/bin/google-chrome', headless: true,
+  const browser = await chromium.launch({ executablePath, headless: true,
     args: ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-features=Vulkan,WebGPU', '--enable-unsafe-webgpu'] });
   try {
     servers.A = await serve(a);

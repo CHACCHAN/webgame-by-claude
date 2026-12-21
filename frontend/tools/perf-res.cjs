@@ -10,7 +10,7 @@
 // slice is counted, 400), ROUNDS (6), SET (JSON merged into the stored settings), QUERY, FIXED=1 (no switching: the
 // page's own ratio for SLICE × ROUNDS × the number of PRS, e.g. with the upscaler), CHROME, PW_MODULE.
 // Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted in the browser.
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const { chromium, executablePath } = require('./browser.cjs');
 const fs = require('fs');
 const URL_ = process.env.URL || 'http://localhost:4173/';
 const QUALITY = process.env.QUALITY || 'low', COURSE = process.env.COURSE || 'oboro-downhill', TOD = process.env.TOD || 'night';
@@ -90,7 +90,7 @@ function instrument() {
 
 (async () => {
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME || '/usr/bin/google-chrome',
+    executablePath,
     headless: true,
     args: ['--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--use-angle=vulkan', '--enable-features=Vulkan', '--enable-webgpu-developer-features'],
   });

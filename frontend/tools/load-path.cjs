@@ -9,7 +9,7 @@
 // ResourceTiming encodedBodySize = compressed response body, independent of header size and HTTP cache. Fresh
 // browser context per run. On localhost most time goes to CPU/GPU prep. Not a simulation of a mobile connection.
 const fs = require('node:fs');
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const { chromium, executablePath } = require('./browser.cjs');
 const { URL: urls = 'http://127.0.0.1:4173/', QUERY = '', W = 1920, H = 1080, QUALITY = 'ultra',
   COURSE = 'oboro-downhill', CAR = 'r34', TOD = 'dawn', SET = '{}', OUT, IDLE = 10, ASSERT, REPLAY, BOOT } = process.env;
 const settings = { courseId: COURSE, timeOfDay: TOD, quality: QUALITY, masterVolume: 0, sfxVolume: 0, musicVolume: 0,
@@ -243,7 +243,7 @@ async function run(browser, label, url) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: true,
+  const browser = await chromium.launch({ executablePath, headless: true,
     args: ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-features=Vulkan,WebGPU', '--enable-unsafe-webgpu'] });
   try {
     const data = [];

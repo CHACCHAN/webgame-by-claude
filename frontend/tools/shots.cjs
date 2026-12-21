@@ -17,7 +17,7 @@
 // '{"upscale":true,"upscaleMode":"quality"}'), MOVING (km/h: the
 // car is driven by the AI from that speed and the picture is the 90th frame on the move, each a 1/60 s step, for
 // what only shows in motion: trails behind the car, flicker; without it the frame is a still one), PW_MODULE. Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted in the browser.
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const { chromium, executablePath } = require('./browser.cjs');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -92,7 +92,7 @@ async function draws() {
 async function launch() {
   const args = ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-features=Vulkan'];
   if (process.env.WEBGPU) args.push('--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU');
-  return chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: true, args });
+  return chromium.launch({ executablePath, headless: true, args });
 }
 
 const frames = (page, n) =>

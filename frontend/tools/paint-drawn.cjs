@@ -8,7 +8,7 @@
 // Env: URL (http://localhost:4173/), QUERY (e.g. ?webgl=1), QUALITY (high), TOD (night), SET (more settings, JSON),
 // OUT (directory for the pictures), SOFTWARE=1, CHROME, PW_MODULE.
 // Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted in the browser.
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const { chromium, executablePath } = require('./browser.cjs');
 const fs = require('fs');
 const IDS = process.argv.slice(2).length ? process.argv.slice(2) : ['roach'];
 const OUT = process.env.OUT;
@@ -19,7 +19,7 @@ const MIN = 0.01;
 (async () => {
   const gpu = ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-features=Vulkan'];
   const soft = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
-  const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: true, args: process.env.SOFTWARE ? soft : gpu });
+  const browser = await chromium.launch({ executablePath, headless: true, args: process.env.SOFTWARE ? soft : gpu });
   const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1 });
   await ctx.route((url) => url.pathname.startsWith('/api/'), (r) => r.abort());
   const page = await ctx.newPage();

@@ -8,7 +8,7 @@
 //   API_PROXY=http://127.0.0.1:<stack's port> npx vite preview --port <p> --strictPort --host 127.0.0.1
 // Env: URL (required: the preview), TANK (type10), CAR (hayate), QUALITY (medium), SOFT=1 (software renderer:
 // use QUALITY=low), CHROME, PW_MODULE.
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const { chromium, executablePath } = require('./browser.cjs');
 const fs = require('fs');
 const OUT = process.argv[2] || '.';
 const URL_ = process.env.URL;
@@ -25,7 +25,7 @@ if (!URL_ || /:8080\b/.test(URL_)) {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME || '/usr/bin/google-chrome',
+    executablePath,
     headless: true,
     // (SOFT=1: the software renderer, for the logic alone; no pictures worth keeping)
     args: process.env.SOFT ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-features=Vulkan'],

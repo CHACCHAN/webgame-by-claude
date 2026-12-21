@@ -11,7 +11,7 @@
 // QUERY (e.g. '?webgl=1': the WebGL 2 backend), ONLY (labels, comma list), SHARE (town occupancy), PW_MODULE, CHROME.
 // Output: <out dir>/<course>-<tod>-<label>.jpg. Fail on page, console or GPU errors.
 // Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted in the browser.
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const { chromium, executablePath } = require('./browser.cjs');
 const fs = require('fs');
 const path = require('path');
 
@@ -32,7 +32,7 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const args = ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU'];
-  const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: true, args });
+  const browser = await chromium.launch({ executablePath, headless: true, args });
   for (const tod of TODS) {
     const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: DPR });
     await ctx.route((url) => url.pathname.startsWith('/api/'), (r) => r.abort());

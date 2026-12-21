@@ -12,7 +12,7 @@
 // (1920×1080 at DPR 1), CHROME, PW_MODULE. Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted.
 // CAR chooses the vehicle (default r34). FILM=1 measures a held replay frame, three seconds into the side view.
 // That frame retains camera motion, wheel spin and shutter time. FPS then excludes simulation.
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const { chromium, executablePath } = require('./browser.cjs');
 const fs = require('fs');
 
 const TARGETS = (process.env.URL || 'http://localhost:4173/').split(',').map((t) => {
@@ -141,7 +141,7 @@ async function run(browser, target) {
 
 (async () => {
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME || '/usr/bin/google-chrome',
+    executablePath,
     headless: true,
     args: ['--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--use-angle=vulkan', '--enable-features=Vulkan', '--enable-webgpu-developer-features'],
   });

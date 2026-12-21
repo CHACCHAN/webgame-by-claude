@@ -34,6 +34,22 @@
 
 ---
 
+### 撮影・性能計測のブラウザー
+
+`frontend/tools/browser.cjs` を撮影、性能計測、音の収録で共用する。通常は Compose の `PW_MODULE` と `CHROME` を使う。
+別のシェルで環境変数が渡らない場合はフロントエンドの Playwright、実行中の Node に入っている
+`@playwright/cli` の `playwright-core`、E2E 用の Playwright の順に探す。`/opt/chrome/chrome` のリンクがない場合も
+既存の Google Chrome または Playwright の Chromium が使える。ブラウザーを追加インストールする処理はない。
+使う実行ファイルは次のコマンドで確認できる。
+
+```sh
+cd frontend
+node -p "require('./tools/browser.cjs').executablePath"
+```
+
+パスの解決と実 GPU の利用は別に確認する。`WEBGPU=1` を付けて `tools/shots.cjs` を実行し、ログか出力先の
+`index.json` で描画方式とアダプター名を見る。`QUERY='?webgl=1'` で同じ場面の WebGL 2 も確認できる。
+
 ## 2. GPU パススルー（`/dev/dri`・`/dev/kfd`）
 
 [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml) でホスト GPU デバイスをバインドしています：

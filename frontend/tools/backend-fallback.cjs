@@ -4,7 +4,7 @@
 // Env: URL (http://localhost:4173/), CHROME, PW_MODULE, OUT (directory for a picture per case), ONLY (cases whose name
 // holds this), SET (settings JSON laid over every case's stored settings, e.g. '{"upscale":true}').
 // Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted in the browser.
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const { chromium, executablePath } = require('./browser.cjs');
 const URL_ = process.env.URL || 'http://localhost:4173/';
 const OUT = process.env.OUT;
 
@@ -139,7 +139,7 @@ const CASES = [
 
 (async () => {
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME || '/usr/bin/google-chrome',
+    executablePath,
     headless: true,
     args: ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-features=Vulkan'],
   });
