@@ -17,6 +17,7 @@ export interface Parked { type: Equipment; a: number; b: number; yaw: number }
 // observation mast and waiting truck outside the clear strip.
 export const fireStation = { a: 1320, b: field.taxiway + 95, forecourt: 24 };
 export const observationPost = { a: 112, b: field.taxiway + 77, forecourt: 14 };
+export const fuelFarm = { a: 780, b: field.taxiway + 125, forecourt: 45 };
 export const jetBays = [0, 1, 2, 3, 5, 6, 7, 8, 9];
 
 export function parkedEquipment(lane: number) {
@@ -46,15 +47,15 @@ export function parkedTransform({ a, b, yaw }: Omit<Parked, 'type'>, lift: numbe
     .setPosition(x, edwardsHeight(a) + lift, z);
 }
 
-// Green in the designation atlas is free when the red ink is being sampled
-// outside the runway and taxiway. Each band covers three parking bays, with
-// the service drives beyond the end of the apron in the last band.
-export const PARKING = { metres: 198, depth: 50, bands: 5, centre: 78 };
+// The designation atlas stores paint in red, the broad loss of skylight
+// in green and tyre contacts in blue. Each band covers three bays, with
+// the fire bays and observation post in the fifth band, fuel in the sixth.
+export const PARKING = { metres: 198, depth: 50, bands: 6, centre: 78 };
 
 export function yardPoint(a: number, b: number) {
-  const station = a > (fireStation.a + observationPost.a) / 2;
-  const site = station ? fireStation : observationPost;
-  const offset = PARKING.bands - (station ? 0.75 : 0.25);
+  const site = a < (observationPost.a + fuelFarm.a) / 2 ? observationPost :
+    a > (fuelFarm.a + fireStation.a) / 2 ? fireStation : fuelFarm;
+  const offset = site === fuelFarm ? 5.5 : site === fireStation ? 4.25 : 4.75;
   return [offset * PARKING.metres + a - site.a, site.b - site.forecourt - b];
 }
 
@@ -63,16 +64,17 @@ export function paintParking(g: CanvasRenderingContext2D, lane: number, vehicles
   const sx = g.canvas.width / metres, sy = g.canvas.height / (depth * bands);
   g.save();
   g.globalCompositeOperation = 'lighter';
-  function stamp(along: number, lat: number, yaw: number, length: number, width: number, strength: number) {
+  function stamp(along: number, lat: number, yaw: number, length: number, width: number, strength: number, contact = false) {
     const row = Math.floor(along / metres);
     const x = (along - row * metres) * sx, y = ((row + 0.5) * depth - lat) * sy;
     const c = Math.cos(yaw), s = Math.sin(yaw);
     // X points away from the runway (+b) before yaw. Z follows +a.
     g.setTransform(-sx * length * s, sy * length * c, sx * width * c, sy * width * s, x, y);
     const grad = g.createRadialGradient(0, 0, 0, 0, 0, 1);
-    grad.addColorStop(0, `rgba(0,255,0,${strength})`);
-    grad.addColorStop(0.48, `rgba(0,255,0,${strength * 0.81})`);
-    grad.addColorStop(1, 'rgba(0,255,0,0)');
+    const rgb = contact ? '0,0,255' : '0,255,0';
+    grad.addColorStop(0, `rgba(${rgb},${strength})`);
+    grad.addColorStop(0.48, `rgba(${rgb},${strength * 0.81})`);
+    grad.addColorStop(1, `rgba(${rgb},0)`);
     g.fillStyle = grad;
     g.fillRect(-1, -1, 2, 2);
   }
@@ -83,7 +85,7 @@ export function paintParking(g: CanvasRenderingContext2D, lane: number, vehicles
     const c = Math.cos(yaw), s = Math.sin(yaw);
     stamp(u - s * shift, v - c * shift, yaw, spec.length * 0.66, spec.width * 0.85, 0.68);
     for (const x of spec.axles) for (const z of [-spec.track, spec.track]) {
-      stamp(u - s * x + c * z, v - c * x - s * z, yaw, spec.radius + 0.32, spec.radius + 0.16, 0.87);
+      stamp(u - s * x + c * z, v - c * x - s * z, yaw, spec.radius + 0.32, spec.radius + 0.16, 0.98, true);
     }
   }
   // A broad loss of skylight under the wings and the canopy and a compact
@@ -91,8 +93,8 @@ export function paintParking(g: CanvasRenderingContext2D, lane: number, vehicles
   for (const k of jetBays) {
     const u = 33 + k * 66;
     stamp(u, -1.2, 0, 10.5, 4.25, 0.38);
-    stamp(u, 2.69, 0, 0.73, 0.5, 0.93);
-    for (const x of [-1.37, 1.37]) stamp(u + x, -2.71, 0, 0.89, 0.58, 0.95);
+    stamp(u, 2.74, 0, 0.79, 0.61, 1, true);
+    for (const x of [-1.36, 1.36]) stamp(u + x, -2.71, 0, 0.93, 0.65, 1, true);
     stamp(u + 9.2, 3.2, Math.PI / 2, 2.4, 1, 0.7);
     stamp(u - 11.5, -5, 0, 0.78, 0.76, 0.76);
     if (k > 2) continue;
@@ -103,5 +105,7 @@ export function paintParking(g: CanvasRenderingContext2D, lane: number, vehicles
   stamp(x, y, 0, 6, 8.9, 0.42);
   const [front, apron] = yardPoint(fireStation.a, fireStation.b - 14);
   stamp(front, apron, 0, 5.4, 28, 0.43);
+  const [pump, pad] = yardPoint(fuelFarm.a, fuelFarm.b - 41);
+  stamp(pump, pad, 0, 7.8, 9.5, 0.61);
   g.restore();
 }

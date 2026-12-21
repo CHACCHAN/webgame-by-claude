@@ -104,7 +104,7 @@ describe('Edwards field', () => {
     }
   });
 
-  it('ties both drives to the strip edges and seats every tyre on concrete', () => {
+  it('ties all three drives to the strip edge and seats every tyre on concrete', () => {
     const out = { pos: [] as number[], pv: [] as number[], idx: [] as number[] };
     addServicePavement(out, track);
     const service = new THREE.Mesh(pavementGeometry(out));
@@ -116,7 +116,7 @@ describe('Edwards field', () => {
       const ray = new THREE.Raycaster(new THREE.Vector3(p.x, 715, p.z), new THREE.Vector3(0, -1, 0));
       return ray.intersectObject(mesh, false)[0]?.point.y;
     };
-    for (const [middle, half] of [[1469, 11], [2669, 9]]) {
+    for (const [middle, half] of [[1469, 11], [2009, 10], [2669, 9]]) {
       for (let d = -half + 0.125; d < half; d += 0.25) {
         const inside = height(taxi, track.pointAt(middle + d, 11.499, point))!;
         const outside = height(service, track.pointAt(middle + d, 11.501, point))!;

@@ -44,9 +44,10 @@ export function pavementBed(g: HeightGrid): HeightGrid {
       const a = x * f.ax + z * f.az;
       if (a < -pad || a > runway.length + pad) continue;
       const b = x * f.bx + z * f.bz;
-      // Leave a recess under both yards, including the driveways. The bay
+      // Leave a recess under the yards, including the driveways. The bay
       // curbs are on the field grade even near the taxiway's crossfall.
       const yard = b >= 392 - pad && ((a >= 90 - pad && a <= 152 + pad && b <= 472 + pad) ||
+        (a >= 748 - pad && a <= 816 + pad && b <= 472 + pad) ||
         (a >= 1293 - pad && a <= 1347 + pad && b <= 493 + pad));
       const concrete = yard || Math.abs(b) <= runway.width / 2 + pad ||
         (a >= apron.a0 - pad && a <= apron.a1 + pad && b >= apron.b0 - pad && b <= apron.b1 + pad);
@@ -348,6 +349,9 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
   const ink = texture(numbers, mix(mix(designation, holdUV, isTaxi), uv, apron));
   const glyph = ink.r;
   const shade = ink.g.mul(apron);
+  // An opaque wheel touches the slab even where the roof and wing already
+  // mask most of the sky. Keep its tight footprint out of the broad channel.
+  const contact = ink.b.mul(apron).mul(0.87).oneMinus();
   mat.aoNode = shade.mul(0.79).oneMinus();
   const inBlock = F(step(p, NUM_W / 2 - 0.2).mul(step(NUM_AT + 0.2, fromEnd)).mul(step(fromEnd, NUM_AT + NUM_H - 0.2)));
   white = F(max(white, glyph.mul(inBlock)));
@@ -418,9 +422,8 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
   const puddle = F(smoothstep(0.575, 0.735, water).mul(wet));
   col = V3(col.mul(mix(float(1), mix(float(0.55), float(0.68), paint), wet)));
   col = V3(mix(col, col.mul(film ? 0.85 : 0.75), puddle));
-  // Contact at the tyres also screens the lowest direct light. Low
-  // has no shadow maps, so it needs a little more of that part.
-  mat.colorNode = vec4(col.mul(shade.mul(film ? 0.27 : 0.59).oneMinus()), 1);
+  // Low has no shadow maps, so it needs more of the broad occlusion.
+  mat.colorNode = vec4(col.mul(shade.mul(film ? 0.23 : 0.59).oneMinus()).mul(contact), 1);
   if (film) {
     mat.roughnessNode = clamp(rough, 0.04, 1);
     // The triangles have no UVs. Work directly in the
@@ -431,7 +434,7 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
       const n = normalWorldGeometry.add(vec3(xy.x, 0, xy.y));
       return normalize((cameraViewMatrix.mul(vec4(n, 0)) as unknown as Vec4).xyz);
     };
-    waterFilm(mat as MeshPhysicalNodeMaterial, { puddle, bumps: grit, normal });
+    waterFilm(mat as MeshPhysicalNodeMaterial, { puddle, where: contact, bumps: grit, normal });
   } else mat.roughnessNode = clamp(mix(mix(rough, rough.mul(0.35), wet), float(0.04), puddle), 0.04, 1);
   // what comes back towards a vehicle's own lamps (`beamPattern.ts`): the slabs' grain, the paint's own share
   // (`BEAM.paint`), a third of it from standing water
@@ -489,7 +492,7 @@ export function addSlab(out: Out, slab: Slab, kind: number, heightAt: (x: number
   grid(out, rows, cols, base);
 }
 
-// The fire bays and runway observation post stand on the field grade. Their
+// The fire bays, fuel farm and observation post stand on the field grade. Their
 // driveway mouths start on the drawn edge, halfway between two blue posts.
 // Each section is [depth in the field frame, left, right], in metres.
 const STATION = [
@@ -500,14 +503,18 @@ const POST = [
   [403, 120, 132], [416, 120, 132], [420, 118, 134], [424, 114, 138],
   [428, 96, 148], [432, 90, 152], [472, 90, 152],
 ] as const;
+const FUEL = [
+  [403, 780, 792], [416, 780, 792], [423, 776, 797], [427, 771, 802],
+  [432, 757, 810], [438, 750, 815], [447, 748, 816], [472, 748, 816],
+] as const;
 
-/** Two concrete yards and their service drives. Use the taxiway's own samples
+/** Concrete yards and their service drives. Use the taxiway's own samples
  * at the join. Beyond it the parked wheels and the pavement share one grade.
  * The coordinates on these slabs continue beyond the end of the apron, so
  * there are no taxi or runway marks on them. */
 export function addServicePavement(out: Out, track: Track) {
   const f = edwardsFrame();
-  for (const [middle, half, profile] of [[1469, 11, STATION], [2669, 9, POST]] as const) {
+  for (const [middle, half, profile] of [[1469, 11, STATION], [2009, 10, FUEL], [2669, 9, POST]] as const) {
     const base = out.pos.length / 3, cols = 5;
     const point = (a: number, b: number, y: number, w: number) => {
       const [x, z] = f.at(a, b);

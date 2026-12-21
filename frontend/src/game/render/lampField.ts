@@ -51,6 +51,7 @@ const CELL = 8;
 
 export interface FieldLamp {
   position: THREE.Vector3;
+  /** Linear output. Peak channel 1 for a street light, less under a canopy. */
   color: THREE.Color;
 }
 
@@ -60,7 +61,7 @@ export interface FieldLayout {
   /**
    * FIELD_TABLE × 2 rows of four bytes. Row 0: the fixture's x and z, 16 bits each (high byte first), as a share of
    * the grid's side. Row 1: its height (16 bits of `yRange` above `yBase`), which of the two colours it has
-   * (0 `warm` … 255 `cool`), 255 for a lamp (entry 0: no lamp, all zero).
+   * (0 `warm` … 255 `cool`), peak output in 255ths (entry 0: no lamp, all zero).
    */
   table: Uint8Array;
   /** the grid's corner (x, z) and the size of a cell */
@@ -100,16 +101,23 @@ export function layoutLamps(lamps: readonly FieldLamp[]): FieldLayout {
   const cell = Math.max(CELL, (Math.max(xb - xa, zb - za) + 2 * LAMP_REACH) / (FIELD_SIZE - 3));
   const x0 = xa - LAMP_REACH - cell, z0 = za - LAMP_REACH - cell;
   const side = FIELD_SIZE * cell, yBase = ya - 1, yRange = yb - ya + 2;
-  warm.copy(lamps[0].color);
-  cool.copy(lamps.find((l) => !l.color.equals(warm))?.color ?? warm);
+  // Reflectors, haze and wet film already take the emitted RGB. Separate
+  // chromaticity from level here so dim fixtures don't take a palette slot.
   const far = (a: THREE.Color, b: THREE.Color) => (a.r - b.r) ** 2 + (a.g - b.g) ** 2 + (a.b - b.b) ** 2;
+  const palette = lamps.slice(0, n).map(({ color }) => {
+    const level = Math.min(1, Math.max(color.r, color.g, color.b, 0));
+    return { level, tint: level ? color.clone().multiplyScalar(1 / level) : color };
+  });
+  warm.copy(palette.find(l => l.level)?.tint ?? warm);
+  cool.copy(palette.find(l => l.level && far(l.tint, warm) > 1e-8)?.tint ?? warm);
   for (let i = 0; i < n; i++) {
-    const { position: p, color: c } = lamps[i];
+    const p = lamps[i].position;
+    const { tint: c, level } = palette[i];
     put16(table, (i + 1) * 4, (p.x - x0) / side);
     put16(table, (i + 1) * 4 + 2, (p.z - z0) / side);
     put16(table, (FIELD_TABLE + i + 1) * 4, (p.y - yBase) / yRange);
     table[(FIELD_TABLE + i + 1) * 4 + 2] = far(c, cool) < far(c, warm) ? 255 : 0;
-    table[(FIELD_TABLE + i + 1) * 4 + 3] = 255;
+    table[(FIELD_TABLE + i + 1) * 4 + 3] = Math.round(255 * level);
   }
   const lists = new Map<number, number[]>();
   const span = Math.ceil(LAMP_REACH / cell) + 1;

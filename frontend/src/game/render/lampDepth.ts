@@ -145,7 +145,7 @@ export function buildLampDepth(lights: readonly FieldLamp[], group: Group) {
       }
     }
   };
-  lampCasters(group, emit);
+  lampCasters(group, emit, sources);
   lampPlants(group, (x, z) => grid.get(cell(Math.floor(x / CELL), Math.floor(z / CELL))), sources, paint);
   const data = new Uint8Array(Math.ceil(count / (ACROSS * 4)) * TILE * WIDTH * 4).fill(255);
   for (let i = 0; i < count; i++) {

@@ -58,13 +58,27 @@ describe('the lamps\' field', () => {
       expect(Math.abs(p.x - it.position.x)).toBeLessThan(0.08);
       expect(Math.abs(p.z - it.position.z)).toBeLessThan(0.08);
       expect(Math.abs(p.y - it.position.y)).toBeLessThan(0.01);
-      // row 1: 0 = the first colour met, 255 = the other; 255 says there is a lamp
+      // row 1: 0 = the first colour met, 255 = the other, then full output
       expect([...l.table.slice((256 + i + 1) * 4 + 2, (256 + i + 1) * 4 + 4)]).toEqual([it.color.equals(SODIUM) ? 0 : 255, 255]);
     });
     expect(l.warm.equals(SODIUM)).toBe(true);
     expect(l.cool.equals(LED)).toBe(true);
     // entry 0 is "no lamp": black
     expect([...l.table.slice(0, 4), ...l.table.slice(256 * 4, 257 * 4)]).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+  });
+
+  it('encodes dim luminaires without displacing either full-power tint', () => {
+    const lamps = [lamp(1, 2, 3, LED), lamp(1, 6, 3, LED), lamp(4, 5, 8, SODIUM), lamp(6, 6, 7, LED)];
+    lamps[0].color.multiplyScalar(0.084);
+    lamps[1].color.multiplyScalar(0.17);
+    const field = layoutLamps(lamps);
+    for (const [i, { color }] of lamps.entries()) {
+      const off = (256 + i + 1) * 4 + 2;
+      const tint = field.table[off] ? field.cool : field.warm;
+      const shader = tint.clone().multiplyScalar(field.table[off + 1] / 255);
+      for (const c of ['r', 'g', 'b'] as const) expect(Math.abs(shader[c] - color[c])).toBeLessThan(0.5 / 255);
+    }
+    expect(lamps[0].color.b).toBe(0.084);
   });
 
   it('is one light whose texture stays the same object from course to course', () => {

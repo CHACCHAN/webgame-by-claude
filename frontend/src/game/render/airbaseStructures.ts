@@ -3,8 +3,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Track } from '../track/Track';
 import { EDWARDS_FIELD, EDWARDS_ROUTE, edwardsFrame, edwardsHeight } from '../track/courseDesign';
 import { rng } from '../util/math';
-import { equipment, fireStation, jetBays, observationPost, parkedEquipment, parkedTransform, type Parked } from './airfieldParking';
-import { boardingStand, extinguisher, fighterShade, guardSignal, observationCabin, type Fitting } from './airfieldFrames';
+import { equipment, fireStation, fuelFarm, jetBays, observationPost, parkedEquipment, parkedTransform, type Parked } from './airfieldParking';
+import { boardingStand, extinguisher, fighterShade, fuelDepot, guardSignal, observationCabin, type Fitting } from './airfieldFrames';
 import { LIFT_SLAB } from './airbasePavement';
 import { buildAirbaseScrub, scrubPlants } from './airbaseScrub';
 import type { ShadeCaster } from './farShade';
@@ -293,7 +293,7 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   };
 
   /** Helper: build a tapered 4-leg steel lattice floodlight tower with luminaire head bank. */
-  const addLatticeMast = (a: number, b: number, h: number, lampColor: THREE.Color, s: number, addLamp = true) => {
+  const addLatticeMast = (a: number, b: number, h: number, lampColor: THREE.Color, s: number) => {
     // Concrete pedestal base
     put(solid, post(1.5, 1.2), '#8c8a84', a, b);
     // 4 steel corner legs + cross tiers
@@ -315,7 +315,7 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
       put(metal, new THREE.BoxGeometry(0.55, 0.45, 0.62).translate(0, h + 1.55, dz), '#3c4047', a, b, 0);
       put(lit, new THREE.BoxGeometry(0.18, 0.34, 0.50).translate(-0.28, h + 1.48, dz), '#fff7df', a, b, 0);
     }
-    if (addLamp) lamps.push({ position: place(a, b, h + 1.1), color: lampColor.clone(), s });
+    lamps.push({ position: place(a, b, h + 1.1), color: lampColor.clone(), s });
   };
 
   // ============================================================================================
@@ -533,15 +533,23 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   // Use the actual slab as the datum for exterior equipment. The surrounding
   // soil and its bilinear height are different from the grade of the concrete.
   const finishes = { metal, concrete: solid, glass, light: lit };
-  function fitting(a: number, b: number): Fitting {
+  function fitting(a: number, b: number, light?: { level: number; s: number }): Fitting {
     const lift = edwardsHeight(a) + LIFT_SLAB - at(a, b, 0).y;
-    return (finish, geometry, color) => put(finishes[finish], geometry, color, a, b, lift);
+    return (finish, geometry, color) => {
+      if (finish === 'light' && light) {
+        geometry.computeBoundingBox();
+        const p = geometry.boundingBox!.getCenter(new THREE.Vector3());
+        const position = p.applyAxisAngle(THREE.Object3D.DEFAULT_UP, heading).add(at(a, b, lift));
+        lamps.push({ position, color: LED.clone().multiplyScalar(light.level), s: light.s });
+      }
+      put(finishes[finish], geometry, color, a, b, lift);
+    };
   }
   const fall = (fld.lake - fld.top) / L;
   for (const k of jetBays) {
     const a = fld.apron.a0 + 33 + k * 66;
     const b = lane + 78;
-    if (k <= 2) fighterShade(fitting(a, b + 1), fall, detail);
+    if (k <= 2) fighterShade(fitting(a, b + 1, { level: 50 / 255, s: route.rampLen }), fall, detail);
     boardingStand(fitting(a + 9.2, b - 3.2), detail);
     extinguisher(fitting(a - 11.5, b + 5), detail);
   }
@@ -589,6 +597,7 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     bay(a, 0.233, 2.69, 6.95, 0.11, 5.25, '#a02924');
     bay(a, 0.395, 5.56, 7.6, 0.94, 0.17, '#68635d');
     bay(a, 0.639, 5.438, 5.24, 0.23, 0.074, '#fff4df', lit);
+    lamps.push({ position: at(arffA + a, face - 0.639, 5.438), color: LED.clone().multiplyScalar(28 / 255), s: 1469 - a });
     bay(a, 0.314, 3.608, 6.52, 0.072, 0.716, '#242529');
     for (let j = 0; j < 6; j++) {
       const x = a + (j - 2.5) * 1.07;
@@ -634,21 +643,8 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
 
   casters.push({ x: place(arffA, arffB).x, z: place(arffA, arffB).z, r: 24, top: place(arffA, arffB).y + 17 });
 
-  // JP-8 Aviation Fuel Farm (4 white bulk storage tanks + containment berm wall + manifold piping, west of taxiway)
-  const fuelA = 780, fuelB = fld.taxiway + 125;
-  put(solid, new THREE.BoxGeometry(68, 2.4, 92), '#78736a', fuelA, fuelB, 1.2);
-  put(solid, new THREE.BoxGeometry(64, 2.2, 88), '#58544d', fuelA, fuelB, 1.4);
-  for (const da of [-22, 22]) {
-    for (const db of [-15, 15]) {
-      put(metal, new THREE.CylinderGeometry(11.5, 11.5, 11.5, 20), '#e3e5e8', fuelA + da, fuelB + db, 7.0);
-      put(metal, new THREE.CylinderGeometry(11.7, 11.7, 1.2, 20), '#c98e16', fuelA + da, fuelB + db, 10.6);
-      put(metal, new THREE.ConeGeometry(11.6, 2.4, 20), '#cfd4da', fuelA + da, fuelB + db, 13.9);
-    }
-  }
-  // Overhead steel transfer pipe rack & pump shed
-  put(metal, new THREE.BoxGeometry(36, 0.6, 0.8), '#9aa0a8', fuelA, fuelB, 5.2);
-  for (const db of [-15, 0, 15]) put(metal, new THREE.BoxGeometry(0.36, 2.6, 0.44), '#737b80', fuelA, fuelB + db, 3.7);
-  put(solid, new THREE.BoxGeometry(9, 4.2, 12), '#8d887e', fuelA, fuelB - 38, 2.1);
+  const { a: fuelA, b: fuelB } = fuelFarm;
+  fuelDepot(fitting(fuelA, fuelB, { level: 10 / 255, s: 2009 }), detail);
   casters.push({ x: place(fuelA, fuelB).x, z: place(fuelA, fuelB).z, r: 36, top: place(fuelA, fuelB).y + 15 });
 
   // ============================================================================================
@@ -678,7 +674,12 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   observationCabin(fitting(rsuA, rsuB), detail);
   const [mx, mz] = f.at(rsuA + 1.8, rsuB + 2);
   mastLamps.push(new THREE.Vector3(mx, edwardsHeight(rsuA) + LIFT_SLAB + 13.65, mz));
-  addLatticeMast(rsuA - 18, rsuB + 8, 11.5, LED, 2669, false);
+  // Preserve a range in each merged batch for the lamp-depth bake.
+  // Everything after the hut is either away from the apron or part of
+  // the lattice masts themselves. Their point source sits inside the legs.
+  const lampEnd = (list: THREE.BufferGeometry[]) => list.reduce((n, g) => n + g.attributes.position.count, 0);
+  const solidEnd = lampEnd(solid), metalEnd = lampEnd(metal);
+  addLatticeMast(rsuA - 18, rsuB + 8, 11.5, LED, 2669);
 
   // 5b. 4-unit PAPI beside 04R's aiming point, on the left: the inner unit 15 m from the edge, 9 m apart. Seen from
   // a vehicle on the runway (far below the glide path) all four show red.
@@ -917,6 +918,7 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   for (const [list, m, name, casts] of batches) {
     if (!list.length) continue;
     const mesh = new THREE.Mesh(mergeGeometries(list), m);
+    if (list === solid || list === metal) mesh.userData.lampCasterEnd = list === solid ? solidEnd : metalEnd;
     mesh.name = name;
     mesh.castShadow = shadows && casts;
     mesh.receiveShadow = casts;

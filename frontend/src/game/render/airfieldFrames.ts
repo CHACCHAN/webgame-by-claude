@@ -190,10 +190,8 @@ export function fighterShade(put: Fitting, fall: number, detail: number) {
     box('#959da4', x, height(x) - 0.04, 0, 0.19, 0.31, 26.46);
     for (const p of [3, 6, 9, 11.8]) box(STEEL, side * p, height(p) - 0.18, 0, 0.17, 0.19, 26.28);
     box(DARK, mid, 7.95, 0, 0.17, 0.15, 21);
-    for (const z of [-5, 5]) {
-      box(DARK, mid, 7.8, z, 0.54, 0.20, 4.36);
-      box('#ece9dd', mid, 7.68, z, 0.42, 0.05, 4.2, 'light');
-    }
+    box(DARK, mid, 7.8, 0, 0.54, 0.20, 8.6);
+    box('#ece9dd', mid, 7.68, 0, 0.42, 0.05, 8.4, 'light');
   }
   box('#5c646d', 0, 9.47, 0, 0.34, 0.13, 26.43);
   for (const z of [-10.5, 10.5]) {
@@ -214,5 +212,121 @@ export function fighterShade(put: Fitting, fall: number, detail: number) {
         beam(STEEL, [a * side, i % 2 ? 8.1 : y(a), z], [b * side, i % 2 ? y(b) : 8.1, z], 0.09);
       }
     }
+  }
+}
+
+/** The four existing bulk tanks and pump house. The compound is level,
+ * the access lane falls slightly along +Z. Sink the footing at the far
+ * end too. Open the tank floor to view between the containment walls. */
+export function fuelDepot(put: Fitting, detail: number) {
+  const { box, beam } = members(put);
+  const course = detail ? 48 : 24;
+  const concrete = '#938980', pipe = '#9c9e99', rail = '#c99525';
+  box('#726e65', 0, 0.02, 0, 68, 0.55, 92, 'concrete');
+  for (const s of [-1, 1]) {
+    box(concrete, 33.74 * s, 0.88, 0, 0.52, 1.26, 92, 'concrete');
+    box(concrete, 0, 0.88, 45.74 * s, 66.96, 1.26, 0.52, 'concrete');
+  }
+  for (const z of [-22, 22]) {
+    for (const x of [-15, 15]) {
+      // Joined courses, not nested cylinders with glints along coplanar faces.
+      const section = (lo: number, hi: number, rb: number, rt: number, color: string, finish: Finish = 'metal') => {
+        const shell = new THREE.CylinderGeometry(rt, rb, hi - lo, course, 1, true);
+        put(finish, shell.translate(x, (lo + hi) / 2, z), color);
+      };
+      section(0.28, 0.67, 12.2, 12.13, '#76716a', 'concrete');
+      section(0.67, 0.76, 12.13, 11.58, concrete, 'concrete');
+      section(0.76, 1.14, 11.58, 11.5, '#525351');
+      let seam = 1.14;
+      if (detail) for (const y of [3.6, 6.06, 8.52]) {
+        section(seam, y, 11.5, 11.5, '#cfccc3', 'concrete');
+        section(y, y + 0.064, 11.5, 11.5, '#afaea7', 'concrete');
+        seam = y + 0.064;
+      }
+      section(seam, 10.86, 11.5, 11.5, '#cfccc3', 'concrete');
+      section(10.86, 11.44, 11.5, 11.5, '#b08b34', 'concrete');
+      section(11.44, 12.69, 11.5, 11.5, '#d9d8cd', 'concrete');
+      section(12.69, 12.82, 11.5, 11.68, '#716d66');
+      section(12.82, 14.19, 11.68, 0.42, '#b4b6b1');
+      put('metal', new THREE.CylinderGeometry(0.45, 0.5, 0.72, 12).translate(x, 14.47, z), DARK);
+      put('metal', new THREE.CylinderGeometry(0.31, 0.75, 0.26, 12).translate(x, 14.94, z), '#c4c6c2');
+      if (detail) {
+        // A gauge pipe and its straps on the outside of the shell.
+        const d = Math.sign(x);
+        put('metal', new THREE.CylinderGeometry(0.095, 0.095, 11.43, 6).translate(x + d * 11.72, 6.92, z), STEEL);
+        for (const y of [1.37, 6.1, 11.94]) box(DARK, x + d * 11.6, y, z, 0.52, 0.09, 0.29);
+      }
+    }
+    // Bridge the gap between the rims. The ladder rises to an opening
+    // in the inboard rail, with brackets into the two landing piers.
+    const inward = -Math.sign(z);
+    box(DARK, 0, 13.19, z, 9, 0.21, 1.62);
+    for (const d of [-1, 1]) {
+      box(STEEL, d * 3.82, 12.91, z, 0.35, 0.39, 1.4);
+      const edge = z + d * 0.73;
+      for (let i = -4; i <= 4; i += 2) {
+        const open = d === inward && !i;
+        if (!open) box(rail, i, 13.85, edge, 0.075, 1.16, 0.075);
+      }
+      for (const y of [13.88, 14.42]) {
+        if (d === inward) {
+          for (const s of [-1, 1]) box(rail, s * 2.22, y, edge, 3.7, 0.067, 0.067);
+        } else box(rail, 0, y, edge, 8.1, 0.067, 0.067);
+      }
+      box(STEEL, d * 0.36, 6.8, z + inward * 0.94, 0.09, 13.1, 0.1);
+      box(rail, d * 0.36, 13.84, z + inward * 0.92, 0.09, 1.24, 0.47);
+      beam(STEEL, [d * 0.36, 8.2, z + inward * 0.94], [d * 3.68, 11.56, z + inward * 0.47], 0.14);
+    }
+    for (let i = 1; i <= 40; i++) box(STEEL, 0, 0.27 + i * 0.324, z + inward * 0.94, 0.72, 0.069, 0.078);
+  }
+
+  // The pipe rack crosses the containment wall into the rear of the pump
+  // house. Four right-angle drops meet the tanks below the first course.
+  function tube(x: number, y: number, z: number, axis: 'x' | 'y' | 'z', length: number, r: number, color: string) {
+    const g = new THREE.CylinderGeometry(r, r, length, detail ? 10 : 6);
+    if (axis === 'x') g.rotateZ(Math.PI / 2);
+    if (axis === 'z') g.rotateX(Math.PI / 2);
+    put('metal', g.translate(x, y, z), color);
+  }
+  for (const x of [-31, -23, -15, -7, 0, 7, 15]) {
+    for (const z of [-1.14, 1.14]) box(DARK, x, 1.86, z, 0.22, 3.22, 0.27);
+    box(STEEL, x, 3.49, 0, 0.35, 0.19, 2.58);
+  }
+  for (const s of [-1, 1]) {
+    tube(-10.75, 3.78, s * 0.54, 'x', 51.96, 0.22, pipe);
+    for (const x of [-15, 15]) {
+      tube(x, 3.78, s * 4.33, 'z', 7.66, 0.206, pipe);
+      tube(x, 2.77, s * 8.04, 'y', 2.26, 0.211, pipe);
+      tube(x, 1.76, s * 9.38, 'z', 2.87, 0.21, pipe);
+      tube(x, 1.96, s * 8.04, 'y', 0.26, 0.34, '#854036');
+      tube(x, 3.78, s * 6.54, 'z', 0.18, 0.31, DARK);
+    }
+  }
+
+  // Set the existing pump house clear of the wall. Loading on the front
+  // leaves over 20 m of open concrete between the doors and the apron edge.
+  box(concrete, -40.4, 0.22, 0, 9.61, 0.59, 12.73, 'concrete');
+  box('#a7a39a', -40.4, 2.37, 0, 9, 4.23, 12, 'concrete');
+  box('#726c66', -40.4, 4.55, 0, 9.83, 0.33, 12.84);
+  box('#aeb3af', -40.4, 4.74, 0, 9.96, 0.11, 12.98);
+  box(DARK, -45.8, 3.89, 0, 2.02, 0.19, 11.05);
+  box('#c1c3ba', -45.82, 3.997, 0, 2.02, 0.09, 11.05);
+  for (const z of [-3.93, 0, 3.93]) {
+    box(DARK, -44.93, 1.98, z, 0.15, 3, 2.91);
+    box('#676f72', -45.04, 1.91, z, 0.093, 2.84, 2.67);
+    if (detail) for (let i = 0; i < 9; i++) box('#909591', -45.1, 0.74 + i * 0.31, z, 0.044, 0.067, 2.61);
+    box('#f6e5ce', -45.48, 3.77, z, 0.36, 0.102, 1.74, 'light');
+    beam(STEEL, [-44.95, 2.71, z + 1.49], [-46.34, 3.88, z + 1.49], 0.091);
+  }
+  for (const z of [-5.75, -1.98, 1.98, 5.75]) {
+    tube(-45.78, 0.64, z, 'y', 1.4, 0.145, SAFETY);
+    tube(-45.78, 1.04, z, 'y', 0.115, 0.153, '#dbd7c8');
+  }
+  for (const d of [-1, 1]) {
+    box(DARK, -43.45, 1.64, d * 6.02, 1.24, 2.39, 0.13);
+    box('#62676a', -43.45, 1.6, d * 6.09, 1.08, 2.31, 0.08);
+    box('#7f8e93', -39.18, 3.24, d * 6.02, 5.43, 0.85, 0.15, 'glass');
+    for (const x of [-40.27, -39.18, -38.09]) box(STEEL, x, 3.24, d * 6.115, 0.132, 0.88, 0.079);
+    for (let j = 0; j < 3; j++) box('#9b958a', -43.45, 0.065 + j * 0.085, d * (7.1 - j * 0.28), 1.51, 0.24 + j * 0.17, 0.317, 'concrete');
   }
 }

@@ -6,6 +6,10 @@ import { buildTerrain } from '../track/terrain';
 import { Track } from '../track/Track';
 import { LIFT_SLAB, pavementBed, taxiwayStrips } from './airbasePavement';
 import { buildAirbaseStructures, type AirbaseLight } from './airbaseStructures';
+import { FIELD_LAMPS, layoutLamps } from './lampField';
+import { buildLampDepth } from './lampDepth';
+import { LAMP_ACROSS, LAMP_TILE } from './lightAtlas';
+import type { Lamp } from './TrackScenery';
 import { rootingPoint } from './vegetationPlanting';
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -24,15 +28,20 @@ it('seats the Edwards signs, lamps and equipment on the drawn ground and joins t
   const lane = field.of(track.pos[0], track.pos[2])[1];
   const iRunway = track.zone.indexOf('runway'), hdg = track.headingAt(track.finishS);
   const lights: AirbaseLight[] = [];
+  const lamps: Lamp[] = [];
   const { group } = buildAirbaseStructures({
     track, ground, place, lane, iRunway, iLake: track.zone.indexOf('lakebed'), strips: taxiwayStrips(track),
     heading: Math.PI - EDWARDS_FIELD.bearing * Math.PI / 180,
     fin: track.pointAt(track.finishS), finDir: { dx: Math.sin(hdg), dz: Math.cos(hdg) },
     quality: { treeDensity: 1, treeLod: 560, shadows: true, photoTextures: true, surfaceDetail: 2 },
-    lamps: [], lights, roofLamps: [], mastLamps: [], casters: [],
+    lamps, lights, roofLamps: [], mastLamps: [], casters: [],
   });
   const metal = (group.getObjectByName('airbase-metal') as THREE.Mesh).geometry.getAttribute('position');
   const walls = (group.getObjectByName('buildings') as THREE.Mesh).geometry.getAttribute('position');
+  const fieldLight = layoutLamps(lamps);
+  const fittings = lamps.filter(l => l.color.b < 1 && l.color.r < 1);
+  expect(fittings).toHaveLength(6 + 4 + 3);
+  expect(fieldLight.most).toBeLessThanOrEqual(FIELD_LAMPS);
   // Use the triangle under each merged foot vertex, or the surface carrying it.
   function check(pos: typeof metal, p: THREE.Vector3, radius: number, top: number, seat?: number) {
     let bottom = Infinity, highest = -Infinity;
@@ -70,6 +79,22 @@ it('seats the Edwards signs, lamps and equipment on the drawn ground and joins t
   // Test the drawn fronts. A sprite placed inside its housing blinked in
   // the data but failed depth testing. The old box also hid the sign.
   group.updateMatrixWorld();
+  const depth = buildLampDepth(lamps, group);
+  // A light inside the lattice blocked its own pool. The central part of
+  // every mast's map looks down onto its pedestal and bare pavement.
+  for (const [i, lamp] of lamps.entries()) {
+    const { x, y, z } = lamp.position;
+    if (y - ground(x, z) < 10) continue;
+    const startX = (i >> 2) % LAMP_ACROSS * LAMP_TILE;
+    const startY = Math.floor((i >> 2) / LAMP_ACROSS) * LAMP_TILE;
+    const origin = (LAMP_TILE >> 1) - 7;
+    let nearest = 255;
+    for (let r = origin; r < origin + 14; r++) for (let c = origin; c < origin + 14; c++) {
+      const pixel = (startY + r) * LAMP_ACROSS * LAMP_TILE + startX + c;
+      nearest = Math.min(nearest, depth[pixel * 4 + i % 4]);
+    }
+    expect(nearest, `mast ${i}`).toBe(255);
+  }
   const blockers = ['buildings', 'airbase-metal'].map(name => group.getObjectByName(name)!);
   for (const distance of [20, 40, 80]) {
     const eye = track.pointAt(hold - distance);
