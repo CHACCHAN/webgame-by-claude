@@ -1,4 +1,4 @@
-import { Loop, dot, exp, float, int, mix, screenCoordinate, smoothstep, texture, texture3DLevel, vec2, vec3 } from 'three/tsl';
+import { Break, If, Loop, dot, exp, float, hash, int, mix, screenCoordinate, smoothstep, texture, texture3DLevel, vec2, vec3 } from 'three/tsl';
 import { weatherTexture } from './weatherTextures';
 import type { Float, Vec2, Vec3, Vec4 } from './tslNoise';
 
@@ -37,19 +37,22 @@ export function cloudLayer(p: Vec2, towards: Vec2, time: Float) {
 export function sunlitBank(
   direction: Vec3, toward: Vec2, height: Float, sun: Vec3, origin: Vec2, warp: Vec2, billow: Float, detail: number,
 ) {
-  const samples = detail === 3 ? 20 : 12;
+  const samples = detail === 3 ? 32 : 18;
   const inverse = direction.y.max(0).pow2().add(0.012).inverseSqrt().toVar();
   const cross = vec2(toward.y.negate(), toward.x);
   const slope = vec2(dot(direction.xz, toward), dot(direction.xz, cross)).mul(inverse).toVar();
   const start = origin.add(slope.mul(0.14)).add(warp.mul(0.021)).toVar();
   const high = smoothstep(0.155, 0.44, height);
-  // Stagger each pixel's quadrature within the interval. A fixed midpoint
-  // made the layer steps visible as horizontal bands at grazing angles.
-  const coord = screenCoordinate;
-  const jitter = coord.x.mul(0.06711056).add(coord.y.mul(0.00583715)).fract().mul(52.9829189).fract().toVar();
+  // Four evenly staggered rays in every 2×2 block. Give each block a
+  // stable phase: the previous screen-wide gradient put diagonal lines
+  // into the cloud base, especially when viewed across the dry lake.
+  const coord = screenCoordinate.xy;
+  const cell = coord.mul(0.5).floor();
+  const q = hash(cell.x.toUint().add(cell.y.toUint().mul(65536))).toVar();
+  const jitter = coord.x.mul(0.5).add(coord.y.mul(0.25)).add(q).fract().toVar();
   // The eye sees a voxel at almost every step overhead. Here a centred
   // interval is an accurate integral and does not need any noise.
-  const stagger = mix(float(0.5), jitter, smoothstep(1.4, 5.0, inverse)).toVar();
+  const stagger = mix(float(0.5), jitter, smoothstep(1.4, 5.0, inverse).mul(0.84)).toVar();
   const step = 0.83 / samples;
   const path = inverse.mul(-0.29 * 24 * step).toVar();
   const extinction = path.mul(billow.mul(1.3).add(1)).toVar();
@@ -65,6 +68,9 @@ export function sunlitBank(
     const light = skylight.add(sun.mul(direct.mul(1.67).add(0.12)));
     radiance.addAssign(light.mul(through.mul(transmission.oneMinus())));
     through.mulAssign(transmission);
+    // The remaining bank contributes less than 0.6% of its own light.
+    // Keep the small residual transmittance for the sky behind it.
+    If(through.lessThan(0.006), () => { Break(); });
   });
   return { through, radiance };
 }
