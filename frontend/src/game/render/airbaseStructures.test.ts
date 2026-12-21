@@ -16,7 +16,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 it('seats the Edwards signs, lamps and equipment on the drawn ground and joins their supports', () => {
   // Only the sign atlas needs a canvas.
-  const pen = { fillRect() {}, strokeRect() {}, fillText() {}, save() {}, drawImage() {}, restore() {} };
+  const pen = { beginPath() {}, moveTo() {}, lineTo() {}, fill() {}, fillRect() {}, strokeRect() {}, fillText() {}, save() {}, drawImage() {}, restore() {} };
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
   const track = new Track(EDWARDS), field = edwardsFrame();
   const { near, heightAt: ground } = buildTerrain(track, MOJAVE);
@@ -29,7 +29,7 @@ it('seats the Edwards signs, lamps and equipment on the drawn ground and joins t
   const iRunway = track.zone.indexOf('runway'), hdg = track.headingAt(track.finishS);
   const lights: AirbaseLight[] = [];
   const lamps: Lamp[] = [];
-  const { group } = buildAirbaseStructures({
+  const { group, update } = buildAirbaseStructures({
     track, ground, place, lane, iRunway, iLake: track.zone.indexOf('lakebed'), strips: taxiwayStrips(track),
     heading: Math.PI - EDWARDS_FIELD.bearing * Math.PI / 180,
     fin: track.pointAt(track.finishS), finDir: { dx: Math.sin(hdg), dz: Math.cos(hdg) },
@@ -37,6 +37,19 @@ it('seats the Edwards signs, lamps and equipment on the drawn ground and joins t
     lamps, lights, roofLamps: [], mastLamps: [], casters: [],
   });
   const metal = (group.getObjectByName('airbase-metal') as THREE.Mesh).geometry.getAttribute('position');
+  const flag = group.getObjectByName('operations-flag') as THREE.Mesh;
+  const sleeves = group.getObjectsByProperty('name', 'windsock') as THREE.Mesh[];
+  expect(sleeves).toHaveLength(2);
+  expect(sleeves[0].geometry).toBe(sleeves[1].geometry);
+  const cloth = flag.geometry.attributes.position as THREE.BufferAttribute;
+  update(1, flag.position);
+  const version = cloth.version;
+  update(1, flag.position);
+  update(2, new THREE.Vector3(2000, 2000, 2000));
+  expect(cloth.version).toBe(version);
+  update(2, flag.position);
+  expect(cloth.version).toBeGreaterThan(version);
+  expect(flag.rotation.y).toBe(sleeves[0].rotation.y);
   const walls = (group.getObjectByName('buildings') as THREE.Mesh).geometry.getAttribute('position');
   const fieldLight = layoutLamps(lamps);
   const fittings = lamps.filter(l => l.color.b < 1 && l.color.r < 1);

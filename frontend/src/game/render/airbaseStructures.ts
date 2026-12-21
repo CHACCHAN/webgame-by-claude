@@ -5,6 +5,7 @@ import { EDWARDS_FIELD, EDWARDS_ROUTE, edwardsFrame, edwardsHeight } from '../tr
 import { rng } from '../util/math';
 import { equipment, fireStation, fuelFarm, jetBays, observationPost, parkedEquipment, parkedTransform, type Parked } from './airfieldParking';
 import { boardingStand, extinguisher, fighterShade, fuelDepot, guardSignal, observationCabin, type Fitting } from './airfieldFrames';
+import { flagCloth, flagFace, foldFlag, windBearing, windSleeve } from './airfieldWind';
 import { LIFT_SLAB } from './airbasePavement';
 import { buildAirbaseScrub, scrubPlants } from './airbaseScrub';
 import type { ShadeCaster } from './farShade';
@@ -60,7 +61,7 @@ export interface StructureEnv {
 export interface StructureResult {
   group: THREE.Group;
   nightEmissive: THREE.MeshStandardMaterial[];
-  update: (time: number) => void;
+  update: (time: number, eye?: THREE.Vector3) => void;
 }
 
 const WHITE = [2.1, 2.0, 1.75] as const;
@@ -122,10 +123,10 @@ function vault(radius: number, rise: number, width: number) {
  * - Rows 0–3 (16 cells): Runway Distance Remaining signs `14` down to `1` + `04R` + `22L`
  * - Row 4: Mandatory hold-short (`04R-22L`), Taxiway (`A`, `B`, `C`)
  * - Row 5: Hangar numbers (`1200`, `1400`, `1600`, `1800`)
- * - Row 6: Hangar numbers (`1820`, `1870`)
+ * - Row 6: Hangar numbers (`1820`, `1870`) and the flag at Base Operations
  * - Row 7: `ARFF STATION 1`, `CAUTION JET BLAST`, `CONTROL`
  */
-const ATLAS_COLS = 4, ATLAS_ROWS = 8;
+const ATLAS_COLS = 4, ATLAS_ROWS = 8, FLAG_COL = 2, FLAG_ROW = 6;
 type SignCell = [number, number];
 
 function buildSignAtlas(): { map: THREE.CanvasTexture; emissive: THREE.CanvasTexture } {
@@ -192,6 +193,8 @@ function buildSignAtlas(): { map: THREE.CanvasTexture; emissive: THREE.CanvasTex
     cell(idx % 4, 5 + Math.floor(idx / 4), '#223147', '#f0f3f7', n, { font: '800 68px "Saira", sans-serif', border: '#d9a42a', glow: 0.25 });
   });
   cell(1, 7, '#8f1b16', '#ffffff', 'FIRE · ARFF', { font: '800 40px "Saira", sans-serif', border: '#f2c12e', glow: 0.45, sub: 'STATION 1' });
+
+  flagFace(g, cw * FLAG_COL, ch * FLAG_ROW, cw, ch);
 
   const mk = (canvas: HTMLCanvasElement, srgb: boolean) => {
     const t = new THREE.CanvasTexture(canvas);
@@ -557,9 +560,10 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   // Flagpole plaza beside Base Operations.
   const fpA = fld.apron.a0 + 395, fpB = fld.apron.b1 + 1;
   put(metal, new THREE.CylinderGeometry(0.12, 0.22, 22 + EMBED, 8), '#dcdfe4', fpA, fpB, (22 - EMBED) / 2);
-  put(solid, new THREE.BoxGeometry(0.12, 2.6, 4.4), '#1c3f8a', fpA + 2.2, fpB, 20.3);
-  put(solid, new THREE.BoxGeometry(0.14, 0.45, 4.4), '#c8241d', fpA + 2.2, fpB, 19.3);
-  put(solid, new THREE.BoxGeometry(0.14, 0.45, 4.4), '#eef0f4', fpA + 2.2, fpB, 19.8);
+  for (const up of [19.11, 21.49]) {
+    put(metal, new THREE.CylinderGeometry(0.171, 0.171, 0.11, 12), '#9a9383', fpA, fpB, up);
+  }
+  put(metal, new THREE.SphereGeometry(0.175, 12, 8), '#c3b79d', fpA, fpB, 22.04);
 
   // ============================================================================================
   // 4. SUPPORT CAMPUS, FUEL FARM, ARFF FIRE STATION & SOLAR POWER ARRAY
@@ -690,6 +694,14 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     lights.push({ ...place(324.4, pb, 0.72), color: RED, size: 3.1, anim: 0 });
   }
 
+  // Seat each warning lens on the roof or pole. Keep the glow above the
+  // glass so a sprite cannot fail the depth test against its own mount.
+  const warningLamp = (a: number, b: number, seat: number, top: number, amber = false) => {
+    const height = top - seat - 0.15;
+    put(metal, new THREE.CylinderGeometry(0.094, 0.144, height + 0.02, 10), '#525658', a, b, seat + height / 2 - 0.01);
+    put(metal, new THREE.CylinderGeometry(0.075, 0.092, 0.122, 10), amber ? '#e5a027' : '#b82923', a, b, top - 0.093);
+  };
+
   // 5c. BAK-12 Aircraft Arresting Gear Huts near both ends of Runway 04R/22L (a = 460 m & L - 460 m, b = ±64 m)
   for (const a of [460, L - 460]) {
     for (const s of [-1, 1]) {
@@ -697,6 +709,7 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
       put(solid, new THREE.BoxGeometry(5.5, 3.2, 7.2), '#d9a416', a, b, 1.6);
       put(solid, new THREE.BoxGeometry(5.7, 0.65, 7.4), '#1c1e22', a, b, 2.95);
       put(solid, new THREE.BoxGeometry(5.7, 0.5, 7.4), '#1c1e22', a, b, 0.45);
+      warningLamp(a, b, 3.275, 3.55, true);
       lights.push({ ...place(a, b, 3.55), color: AMBER, size: 1.8, anim: 0 });
     }
   }
@@ -714,25 +727,17 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   put(metal, new THREE.CylinderGeometry(0.28, 0.45, 14.5, 8), '#d63428', 310, -135, 7.25);
   put(metal, new THREE.CylinderGeometry(0.32, 0.32, 2.5, 8), '#f0f2f5', 310, -135, 10.0);
   put(metal, new THREE.CylinderGeometry(0.32, 0.32, 2.5, 8), '#f0f2f5', 310, -135, 4.5);
+  warningLamp(310, -135, 14.5, 14.8);
   mastLamps.push(at(310, -135, 14.8));
 
   // 5f. Windsocks (lit, with the red light on top) at 04R's threshold and at the lakebed finish. (The segmented circles
   // around them went on 12-03: those belong to fields without a tower.)
-  const windsocks: THREE.Object3D[] = [];
+  const windsocks: THREE.Vector3[] = [];
   const addWindsock = (a: number, b: number) => {
-    put(metal, new THREE.CylinderGeometry(0.11, 0.15, 7.5, 8), '#d4d8dc', a, b, 3.75);
-    const pivot = new THREE.Group();
-    pivot.position.copy(place(a, b, 7.4));
-    pivot.rotation.y = heading + 0.6;
-    // 5 alternating international-orange & white tapered fabric rings
-    const bands = ['#ea4f14', '#f2f4f6', '#ea4f14', '#f2f4f6', '#ea4f14'];
-    bands.forEach((col, i) => {
-      const r0 = 0.56 - i * 0.075, r1 = 0.56 - (i + 1) * 0.075;
-      const seg = new THREE.Mesh(colored(new THREE.CylinderGeometry(r1, r0, 0.82, 10, 1, true).rotateZ(-Math.PI / 2), col));
-      seg.position.set(0.45 + i * 0.80, -i * 0.06, 0);
-      pivot.add(seg);
-    });
-    windsocks.push(pivot);
+    put(metal, new THREE.CylinderGeometry(0.11, 0.15, 7.5 + EMBED, 12), '#d4d8dc', a, b, (7.5 - EMBED) / 2);
+    put(metal, new THREE.CylinderGeometry(0.155, 0.155, 0.198, 12), '#626b73', a, b, 7.4);
+    warningLamp(a, b, 7.5, 8);
+    windsocks.push(place(a, b, 7.4));
     lights.push({ ...place(a, b, 8.0), color: RED, size: 1.6, anim: 0 });
   };
   addWindsock(180, HALF + 42);
@@ -925,26 +930,36 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     group.add(mesh);
   }
 
-  for (const ws of windsocks) {
-    ws.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) {
-        m.material = wallMat;
-        m.castShadow = shadows;
-      }
-    });
-    group.add(ws);
-  }
-
-  return { group, nightEmissive, update: animateWindsocks(windsocks, heading) };
+  const sleeve = windSleeve();
+  const swivels = windsocks.map(position => {
+    const mesh = new THREE.Mesh(sleeve, wallMat);
+    mesh.name = 'windsock';
+    mesh.position.copy(position);
+    mesh.castShadow = shadows;
+    group.add(mesh);
+    return mesh;
+  });
+  const flag = new THREE.Mesh(flagCloth(FLAG_COL / ATLAS_COLS, 1 - (FLAG_ROW + 1) / ATLAS_ROWS,
+    1 / ATLAS_COLS, 1 / ATLAS_ROWS), signMat);
+  flag.name = 'operations-flag';
+  flag.position.copy(place(fpA, fpB, 20.3));
+  group.add(flag);
+  return { group, nightEmissive, update: animateWind(swivels, flag, heading) };
 }
 
-// A closure in the builder also keeps the unmerged building and light geometries alive.
-function animateWindsocks(windsocks: THREE.Object3D[], heading: number): StructureResult['update'] {
-  return (time) => {
+// Keep the moving parts, never the builder's temporary geometries.
+function animateWind(windsocks: THREE.Mesh[], flag: THREE.Mesh, heading: number): StructureResult['update'] {
+  let folded = -Infinity;
+  return (time, eye) => {
     windsocks.forEach((ws, idx) => {
-      ws.rotation.y = heading + 0.55 + Math.sin(time * 1.3 + idx * 1.9) * 0.14;
+      ws.rotation.y = windBearing(heading, time, idx * 1.9);
       ws.rotation.z = Math.sin(time * 3.4 + idx * 2.1) * 0.05;
     });
+    flag.rotation.y = windBearing(heading, time);
+    // No geometry upload while paused, or beyond the useful viewing range.
+    if (time !== folded && (!eye || eye.distanceToSquared(flag.position) < 550 ** 2)) {
+      foldFlag(flag.geometry, time);
+      folded = time;
+    }
   };
 }

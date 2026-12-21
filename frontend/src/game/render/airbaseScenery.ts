@@ -213,8 +213,8 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
     covers: new Float32Array(0),
     roofs: [],
     shadeScene: shadows ? shadeScene(terrain, casters, []) : null,
-    update(time) {
-      structures.update(time);
+    update(time, eye) {
+      structures.update(time, eye);
       field.uniforms.uTime.value = time;
       field.uniforms.uIntensity.value = 0.25 + 0.75 * Math.min(1, dial.emissiveIntensity);
       // (a photocell, as the wind turbines': on at night and in the rain's dark, off at dawn)
