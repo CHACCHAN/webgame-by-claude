@@ -10,7 +10,7 @@ import type { TerrainData } from '../track/terrain';
 import { buildAutobahnRoadGeometry, SHOULDER } from '../track/roadGeometry';
 import { clamp, lerp, rng, smoothstep } from '../util/math';
 import { makeAsphaltNormal, makeConcreteTexture, makeGroundDetail, makeGroundNormal } from './textures';
-import { ATLAS_L, ATLAS_W, LAYOUT, makeAntiGlareTexture, makeAutobahnRoadTexture, makeFenceTexture, makeNoiseWallTexture } from './autobahnTextures';
+import { ATLAS_L, ATLAS_W, LAYOUT, MOTORWAY_LANES, makeAntiGlareTexture, makeAutobahnRoadTexture, makeFenceTexture, makeNoiseWallTexture } from './autobahnTextures';
 import { autobahnSignAtlas, placeProp, prop, type PropModel } from './props';
 import SIGN_ATLAS from './autobahnSigns.json';
 import {
@@ -1192,12 +1192,13 @@ function placeAutobahn(track: Track, terrain: TerrainData, quality: SceneryQuali
 
   // ---------------------------------------------------------------- merged meshes
   roadGeos.push(...overpassRoads);
-  const roadTex = makeAutobahnRoadTexture(low ? 0.5 : 1);
+  const layered = layersLoaded();
+  const roadTex = makeAutobahnRoadTexture(low ? 0.5 : 1, !layered);
   roadTex.repeat.set(1, 1 / ATLAS_L);
-  const asphaltN = layersLoaded() ? null : makeAsphaltNormal();
+  const asphaltN = layered ? null : makeAsphaltNormal();
   asphaltN?.repeat.set(18, 1 / 2.4);
-  const laneCentres = [3.225, 6.975, 10.725].map((u) => -E + u);
-  const roadMaterial = layersLoaded()
+  const laneCentres = MOTORWAY_LANES.map((u) => -E + u);
+  const roadMaterial = layered
     ? (roadSurface({ markings: { atlas: roadTex, scale: [1, 1 / ATLAS_L] }, lanes: laneCentres, roofs }, detail) as unknown as THREE.MeshStandardMaterial)
     : plainPavement({
         map: roadTex,

@@ -6,10 +6,48 @@ import { SHOULDER } from '../track/roadGeometry';
 import { buildTerrain } from '../track/terrain';
 import { Track } from '../track/Track';
 import { buildAutobahnScenery } from './autobahnScenery';
-import { ATLAS_W, LAYOUT } from './autobahnTextures';
+import { ATLAS_W, LAYOUT, MOTORWAY_LANES, makeAutobahnRoadTexture } from './autobahnTextures';
 import { rootingPoint } from './vegetationPlanting';
 
 afterEach(() => { vi.unstubAllGlobals(); });
+
+it('bakes soft tyre wear only on plain asphalt and keeps the lane markings identical', () => {
+  const render = (tracks: boolean) => {
+    const paint: number[][] = [];
+    let pixels!: Uint8ClampedArray;
+    const ctx = {
+      createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(4 * w * h) }),
+      putImageData: ({ data }: ImageData) => { pixels = data; },
+      getImageData: () => ({ data: pixels }),
+      fillRect: (...rect: number[]) => paint.push(rect),
+      beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
+    };
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) });
+    makeAutobahnRoadTexture(0.5, tracks).dispose();
+    return { pixels, paint };
+  };
+  const plain = render(true), layered = render(false);
+  expect(plain.paint).toEqual(layered.paint);
+  expect(plain.paint.every(([, , w]) => w * ATLAS_W / 1024 <= 0.31)).toBe(true);
+  const difference = (x: number) => {
+    let sum = 0;
+    for (let i = 4 * Math.floor(x * 1024 / ATLAS_W); i < plain.pixels.length; i += 4096) {
+      sum += plain.pixels[i] - layered.pixels[i];
+    }
+    return sum / 512;
+  };
+  for (const base of [LAYOUT.main, LAYOUT.exit]) for (const lane of MOTORWAY_LANES) {
+    const x = base + lane;
+    expect(difference(x)).toBeLessThan(-1);
+    for (const side of [-1, 1]) {
+      const centre = difference(x + side * 0.78), edge = difference(x + side * 1.08);
+      expect(centre).toBeGreaterThan(3);
+      expect(edge).toBeGreaterThan(0.5);
+      expect(edge).toBeLessThan(centre * 0.65);
+    }
+  }
+  expect(difference(LAYOUT.slip + 3)).toBe(0);
+});
 
 it('supports the slip road, wildlife fence and opposing viaduct posts on the actual faces', () => {
   const gradient = () => ({ addColorStop() {} });

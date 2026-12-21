@@ -15,6 +15,8 @@ import { rng } from '../util/math';
 export const ATLAS_W = 48;
 export const ATLAS_L = 18;
 export const LAYOUT = { main: 0, exit: 16, slip: 32, plain: 40 } as const;
+/** Metres from the left asphalt edge, in each carriageway's own direction. */
+export const MOTORWAY_LANES = [3.225, 6.975, 10.725] as const;
 
 /** A periodic value-noise field (wraps across W and H), values 0..1. */
 function periodicNoise(W: number, H: number, cellsX: number, cellsY: number, seed: number) {
@@ -38,7 +40,7 @@ function periodicNoise(W: number, H: number, cellsX: number, cellsY: number, see
 }
 
 /** The marking atlas on fine dark motorway asphalt. `scale` 1 = 2048 × 1024 px, 0.5 for the low quality setting. */
-export function makeAutobahnRoadTexture(scale = 1): THREE.Texture {
+export function makeAutobahnRoadTexture(scale = 1, tracks = true): THREE.Texture {
   const W = Math.round(2048 * scale), H = Math.round(1024 * scale);
   const c = document.createElement('canvas');
   c.width = W;
@@ -47,10 +49,26 @@ export function makeAutobahnRoadTexture(scale = 1): THREE.Texture {
   const r = rng(1977);
   // asphalt: two octaves of periodic noise (patches, ~1 m and ~0.25 m), grain and light aggregate
   const n1 = periodicNoise(W, H, 48, 18, 3), n2 = periodicNoise(W, H, 192, 72, 4);
+  // Layered asphalt gets the wheel tracks, oil and their roughness from
+  // roadSurface. Only the plain fallback needs them baked into colour.
+  const wearAcross = tracks ? new Float32Array(W) : null;
+  if (wearAcross) {
+    for (const base of [LAYOUT.main, LAYOUT.exit]) {
+      for (const lane of MOTORWAY_LANES) {
+        for (let x = 0; x < W; x++) {
+          const d = Math.abs((x + 0.5) * ATLAS_W / W - base - lane);
+          if (d > 1.8) continue;
+          const wheel = (d - 0.78) / 0.3;
+          wearAcross[x] += 4 * Math.exp(-wheel * wheel) - 2.7 * Math.exp(-d * d / 0.09);
+        }
+      }
+    }
+  }
   const img = g.createImageData(W, H);
   for (let k = 0; k < W * H; k++) {
     let v = 50 + n1[k] * 16 + n2[k] * 9 + (r() - 0.5) * 22;
     if (r() < 0.01) v += 30 * r();
+    if (wearAcross) v += wearAcross[k % W] * (0.5 + n1[k]);
     const o = k * 4;
     img.data[o] = v;
     img.data[o + 1] = v;
@@ -60,10 +78,6 @@ export function makeAutobahnRoadTexture(scale = 1): THREE.Texture {
   g.putImageData(img, 0, 0);
   const X = (m: number) => (m / ATLAS_W) * W;
   const Y = (m: number) => (m / ATLAS_L) * H;
-  // polished wheel tracks in each lane (lane centres measured from the drivable edge, 0.6 m in)
-  g.fillStyle = 'rgba(255,255,255,0.035)';
-  for (const base of [LAYOUT.main, LAYOUT.exit])
-    for (const lane of [2.625, 6.375, 10.125]) for (const d of [-0.9, 0.9]) g.fillRect(X(base + 0.6 + lane + d - 0.35), 0, X(0.7), H);
   // markings: [atlas metres from, to] and the dash pattern along (metres: line, gap, repeated over ATLAS_L)
   const paint = 'rgba(234,234,226,0.93)';
   const line = (m0: number, m1: number, dash?: [number, number]) => {
