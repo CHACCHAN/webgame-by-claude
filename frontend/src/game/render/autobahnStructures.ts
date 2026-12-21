@@ -97,7 +97,7 @@ export function buildGuardrails(track: Track, edge: number, median: number, gap:
     if (a < gap[0]) span(i * 3 + 2, a, Math.min(b, gap[0]), edge);
     else if (b > gap[1]) span(i * 3 + 2, Math.max(a, gap[1]), b, edge);
   }
-  const steel = detail ? metalMaterial() : new THREE.MeshStandardMaterial({ color: '#bec4c6', metalness: 0.55, roughness: 0.46, side: THREE.DoubleSide });
+  const steel = detail ? metalMaterial('motorway') : new THREE.MeshStandardMaterial({ color: '#bec4c6', metalness: 0.55, roughness: 0.46, side: THREE.DoubleSide });
   steel.userData.lampBeam = 1;
   const level = (radius: number, close: boolean) => {
     const mesh = new THREE.InstancedMesh(barrierBay(close && detail), steel, radius * 2 * 3);

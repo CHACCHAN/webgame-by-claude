@@ -8,7 +8,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { MeshBasicNodeMaterial, MeshLambertNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, atan, attribute, cameraViewMatrix, cos, float, floor, fract, lights, max, mix, normalLocal, normalViewGeometry, positionLocal, positionPrevious,
+  Fn, If, atan, attribute, cameraViewMatrix, cos, float, floor, fract, lights, max, mix, normalLocal, normalViewGeometry, positionGeometry, positionLocal, positionPrevious,
   positionView, positionWorld, renderGroup, screenCoordinate, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { clearing } from './instancing';
@@ -36,8 +36,8 @@ import { SHADOW_LAYER } from './viewLayers';
  * by level, the plants of a level nearest first, the impostors by their distance from the road, where the viewer
  * is), which lets the depth test throw the hidden layers away unshaded; the far
  * levels take no shadows, the impostors only the sun / moon and the sky; and only the plants that stand near the
- * road throw shadows (`Planted.casts`), the trees as a closed hull of their crown with holes from a noise (no
- * texture, one layer): a shadow map full of cutout cards cost 10 ms.
+ * road throw shadows (`Planted.casts`). Each tree casts from one side of a closed hull with the gaps
+ * in the crown taken from the impostor atlas. A shadow map full of cutout cards cost 10 ms.
  *
  * And the trees are drawn twice (`ForestOptions.prepass`). A fragment that the cutout throws away still runs its
  * whole shader (WebGPU's `discard` only marks it), so every transparent corner of every card in front of a leaf paid
@@ -300,8 +300,12 @@ function parse(id: string, scene: THREE.Object3D, shadows: boolean): PlantModel 
     }
   });
   if (!model.variants.length || !model.leaf) throw new Error(`vegetation model ${id}: no variants`);
-  // (what has an impostor is a tree)
-  if (shadows) for (const v of model.variants) if (v.impostor && (v.lods[1] ?? v.lods[2])) v.hull = hullOf((v.lods[1] ?? v.lods[2])!);
+  if (shadows && model.imp) {
+    for (const v of model.variants) {
+      const source = v.lods[1] ?? v.lods[2];
+      if (v.impostor && source) v.hull = hullOf(source, v.impostor);
+    }
+  }
   return model;
 }
 
@@ -310,7 +314,7 @@ function parse(id: string, scene: THREE.Object3D, shadows: boolean): PlantModel 
  * direction (a little less: the cards' corners are air). `veg.a` says where it is crown (the shadow material cuts
  * its holes there), the other channels as the wind wants them for a stiff part.
  */
-function hullOf(src: THREE.BufferGeometry) {
+function hullOf(src: THREE.BufferGeometry, frame: ImpostorFrame) {
   const BANDS = 9, SECTORS = 7;
   const pos = src.getAttribute('position');
   let top = 0.1;
@@ -348,7 +352,15 @@ function hullOf(src: THREE.BufferGeometry) {
   for (let k = 0; k < SECTORS; k++) index.push(BANDS * SECTORS + k, (BANDS + 1) * SECTORS, BANDS * SECTORS + ((k + 1) % SECTORS));
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3));
-  out.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((p.length / 3) * 2), 2));
+  // Each variant has a different height, width and row of its atlas.
+  // In the shader project xz into one of the eight light-facing views.
+  const coords = new Float32Array(p.length / 3 * 2);
+  for (let i = 0; i < p.length / 3; i++) {
+    const h = THREE.MathUtils.clamp((p[i * 3 + 1] - frame.base) / frame.height, 0, 1);
+    coords[i * 2] = 0.5 / frame.half;
+    coords[i * 2 + 1] = frame.cell[1] + (1 - h) * frame.cell[3];
+  }
+  out.setAttribute('uv', new THREE.BufferAttribute(coords, 2));
   out.setAttribute('veg', new THREE.BufferAttribute(new Uint8Array(veg), 4, true));
   out.setIndex(index);
   // (the shadow material tells the outline as the light sees it by them)
@@ -781,8 +793,7 @@ function rockMaterial(normals: boolean, span: Span) {
 
 /**
  * The material of the shadow meshes: only where the vertex goes and the cutout. `hull`: a tree's closed shape
- * (`hullOf`), one side of it, with holes where a noise in the tree's own space says so (the light that falls through
- * a crown, without a texture to read per texel), most of them along its outline.
+ * (`hullOf`), one side of it, opened out along the outline by the nearest light-facing view of its crown.
  */
 function shadowMaterial(reach: Reach, hull: boolean) {
   const mat = new MeshBasicNodeMaterial();
@@ -797,16 +808,22 @@ function shadowMaterial(reach: Reach, hull: boolean) {
     return mix(I.foot, I.foot.add(offset).add(windPush(lp, veg, I.foot, I.seed, windNow).mul(kin.wind)), size);
   })();
   if (hull) {
-    const q: N = varying(positionLocal), crown: N = varying(veg.a);
-    // (each wave bent by another: straight waves made a lattice of round spots on the road)
-    const gaps: N = sin(q.x.mul(11.3).add(sin(q.z.mul(4.9).add(q.y.mul(2.7))).mul(2.1)))
-      .mul(sin(q.z.mul(9.1).add(sin(q.x.mul(5.7).sub(q.y.mul(3.3))).mul(2.3))))
-      .add(sin(q.y.mul(13.7).add(sin(q.x.mul(6.3).add(q.z.mul(7.1))).mul(1.9))).mul(0.5));
-    // A crown's shadow is a dark mass with a ragged outline and a few sparks of light in it. Holes all over it,
-    // as many as shade, lay on a wall in the moonlight as a chequered blot: so they are small (a quarter of a
-    // metre), few where the shape faces the light and many where it turns away from it, which is its outline there.
+    // Reuse the crown as seen by Blender from the nearest bearing
+    // to the sun. Keep the trunk and the sparse top of the hull whole.
+    const yaw: N = attribute('instA', 'vec4').w;
+    const az: N = atan(keyDir.x, keyDir.z).sub(yaw);
+    const view: N = floor(fract(az.mul(1 / (2 * Math.PI)).add(1 / 16)).mul(8));
+    const angle: N = view.mul(Math.PI / 4);
+    // positionLocal already carries positionNode's world transform at this point.
+    // Project the unplaced hull so the pattern turns and sways with the tree.
+    const x: N = (positionGeometry as N).xz.dot(vec2(cos(angle), sin(angle).negate()));
+    const u: N = x.mul(uv().x).add(0.5).clamp(0.005, 0.995);
+    const coord: N = varying(vec2(kin.cell.x.add(view.add(u).mul(kin.cell.y)), uv().y));
+    const coverage: N = (texture(kin.imp, coord) as N).a;
+    const crown: N = varying(veg.a);
     const facing: N = (varying(I.turn(normalLocal)) as N).normalize().dot(keyDir as N).abs();
-    mat.maskShadowNode = gaps.lessThan(mix(9, mix(-0.15, 1.05, smoothstep(0.1, 0.6, facing)), crown));
+    const limit: N = mix(0.36, 0.08, smoothstep(0.1, 0.58, facing));
+    mat.maskShadowNode = coverage.greaterThan(mix(-0.15, limit, crown));
   } else mat.maskShadowNode = (texture(kin.leaf, uv()) as N).a.greaterThan(0.4);
   return mat;
 }

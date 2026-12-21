@@ -148,6 +148,23 @@ describe('foliage silhouettes', () => {
     }
   });
 
+  it('places each shadow hull in the right row of its own crown atlas at both resolutions', () => {
+    for (const id of trees) for (const set of [full, lite]) {
+      const model = set.get(id)!;
+      expect(model.imp, id).toBeTruthy();
+      for (const v of model.variants) {
+        const { position, uv } = v.hull!.attributes;
+        const frame = v.impostor!;
+        let error = 0;
+        for (let i = 0; i < position.count; i++) {
+          const h = frame.base + (1 - (uv.getY(i) - frame.cell[1]) / frame.cell[3]) * frame.height;
+          error = Math.max(error, Math.abs(h - position.getY(i)), Math.abs(uv.getX(i) * frame.half - 0.5));
+        }
+        expect(error, id).toBeLessThan(0.001);
+      }
+    }
+  });
+
   it('crops empty sky without cutting into the source crown or rescaling the UVs, also on lite', () => {
     for (const id of trees) for (const set of [full, lite]) {
       const forest = forestOf(set.get(id)!, [tree(300)]);

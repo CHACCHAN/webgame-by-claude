@@ -232,6 +232,22 @@ describe('mountain roadside', () => {
       expect(tint.normalized && pbr.normalized).toBe(true);
       expect(tint.array.byteLength + pbr.array.byteLength).toBe(8 * tint.count);
     }
+    // The two weathering coordinates are road station and height.
+    // Follow the actual hit across the folded faces on either LOD.
+    const checker = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    for (const { geometry } of steel) {
+      const surface = new THREE.Mesh(geometry, checker);
+      const { tint, pbr } = geometry.attributes;
+      for (const s of [45.3, 49.3, 76.23, 104.49]) for (const h of [0.49, 0.6, 0.71]) {
+        const ray = new THREE.Raycaster(rs.at(s, 1, -0.35, h), rs.track.getRight(Math.round(s)), 0, 0.9);
+        const hit = ray.intersectObject(surface)[0];
+        const { a, b, c } = hit.face!;
+        expect(pbr.getX(a)).toBeCloseTo(METAL.galvanised[3], 4);
+        expect(hit.uv!.x).toBeCloseTo(s, 3);
+        const heights = new THREE.Vector3(tint.getW(a), tint.getW(b), tint.getW(c));
+        expect(heights.dot(hit.barycoord!)).toBeCloseTo(h, 2);
+      }
+    }
     update(rs.track.pointAt(70));
     expect(steel.filter((m) => m.visible).map((m) => m.name)).toEqual(['roadside-steel-0']);
     update(new THREE.Vector3(0, 0, 1000));

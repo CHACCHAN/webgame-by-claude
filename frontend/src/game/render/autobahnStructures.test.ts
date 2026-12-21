@@ -28,6 +28,22 @@ function spans(mesh: THREE.InstancedMesh) {
 }
 
 describe('motorway barriers', () => {
+  it('keeps a continuous eastward coordinate for zinc across both levels of the three rail runs', () => {
+    const { near, far, update } = rails();
+    let minimum = 1, samples = 0;
+    for (let s = 0; s < track.length; s += 256) {
+      update(track.pointAt(s));
+      const spansHere = [...spans(near).values(), ...spans(far).values()];
+      for (const matrix of spansHere) {
+        const along = new THREE.Vector3().setFromMatrixColumn(matrix, 2).normalize();
+        minimum = Math.min(minimum, Math.abs(along.x));
+        samples++;
+      }
+    }
+    expect(samples).toBeGreaterThan(1000);
+    expect(minimum).toBeGreaterThan(0.85);
+  });
+
   it('faces each carriageway and stops exactly at both ends of the exit opening', () => {
     const { near, update } = rails();
     const right = new THREE.Vector3(), p = new THREE.Vector3(), axis = new THREE.Vector3();

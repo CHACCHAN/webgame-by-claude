@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, abs, attribute, cameraProjectionMatrix, clamp, float, fract, fwidth, max, min, mix, modelViewMatrix, normalMap, normalWorldGeometry, positionLocal, positionPrevious,
+  Fn, abs, attribute, cameraProjectionMatrix, clamp, float, fract, fwidth, max, min, mix, modelViewMatrix, normalMap, normalWorldGeometry, positionLocal, positionPrevious, positionWorld,
   screenSize, smoothstep, texture, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { retroreflective } from './retroreflect';
@@ -101,7 +101,7 @@ export const METAL: Record<string, [number, number, number, number, number]> = {
   blue: [0.02, 0.09, 0.3, 0, 0.5],
 };
 
-export function metalMaterial(): MeshStandardNodeMaterial {
+export function metalMaterial(layout: 'road' | 'motorway' = 'road'): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ side: THREE.DoubleSide });
   mat.userData.lampBeam = 1;
   mat.name = 'roadside-metal';
@@ -110,17 +110,34 @@ export function metalMaterial(): MeshStandardNodeMaterial {
   const at = uv() as unknown as Vec2;
   const wet = wetness as unknown as Float;
   const macro = layerTexture('macro');
-  // Broad patches and narrow vertical runs follow the bends. The latter also break up the reflection.
-  const n = texture(macro, at.div(vec2(4.7, 1.6))) as unknown as Vec4;
-  const fine = texture(macro, at.div(vec2(0.29, 1.1))) as unknown as Vec4;
+  // Carry both layers across the road's 4 m sections. The motorway is
+  // eastbound, so even its instanced bays have a continuous length axis.
+  // In the passes use the existing road distance through every hairpin.
+  // Take different rows of the noise as the rail turns across the land.
+  const bay = layout === 'motorway';
+  const site = positionWorld.xz as Vec2;
+  // METAL.galvanised alone has this metalness. Allow for unorm16.
+  const rail = bay ? float(1) : float(1).sub(smoothstep(0.001, 0.01, pbr.x.sub(METAL.galvanised[3]).abs()));
+  // The distant strip has fewer folds, but stores the same true
+  // height as the raised face in the fourth tint channel.
+  const strip = bay ? vec2(site.x, tint.a) : vec2(at.x, mix(at.y, tint.a, rail));
+  const a = site.dot(vec2(0.056, -0.043)).mul(rail);
+  const b = site.dot(vec2(0.091, 0.117)).mul(rail);
+  const n = texture(macro, strip.div(vec2(4.7, 1.6)).add(vec2(b.mul(0.33), a))) as unknown as Vec4;
+  const fine = texture(macro, strip.div(vec2(0.29, 1.1)).add(vec2(a.mul(0.8), b))) as unknown as Vec4;
   const spray = float(1).sub(smoothstep(0.05, 0.85, tint.a)) as Float;
   const grime = smoothstep(0.4, 0.92, n.g.mul(0.5).add(fine.b.mul(0.35)).add(spray.mul(0.27))) as Float;
-  const rusty = smoothstep(0.73, 0.91, n.a.mul(0.58).add(fine.a.mul(0.42))).mul(smoothstep(0.03, 0.12, pbr.x)) as Float;
+  // Flecks of dull zinc show through the white paint before the
+  // coating is eaten through. The motorway has exposed steel already.
+  const wear = n.a.mul(0.58).add(fine.a.mul(0.42));
+  const flake = bay ? float(0) : smoothstep(0.72, 0.88, wear).mul(rail);
+  const rusty = smoothstep(0.73, 0.91, wear.sub(rail.mul(0.068))).mul(smoothstep(0.03, 0.12, pbr.x)) as Float;
   const paint = tint.rgb.mul(n.r.mul(0.29).add(0.84)).mul(float(1).sub(grime.mul(vec3(0.31, 0.35, 0.4))));
-  const col = mix(paint, vec3(0.13, 0.065, 0.035), rusty) as unknown as Vec3;
+  const exposed = mix(paint, vec3(0.43, 0.45, 0.45).mul(fine.b.mul(0.36).add(0.79)), flake);
+  const col = mix(exposed, vec3(0.13, 0.065, 0.035), rusty) as unknown as Vec3;
   const water = wet.mul(fine.g.mul(0.25).add(0.64).add(clamp(normalWorldGeometry.y, 0, 1).mul(0.11))) as Float;
   mat.colorNode = vec4(col.mul(float(1).sub(water.mul(grime.mul(0.18).add(0.07)))), 1);
-  mat.metalnessNode = pbr.x.mul(float(1).sub(rusty));
+  mat.metalnessNode = mix(pbr.x, 0.54, flake).mul(float(1).sub(rusty));
   const dry = pbr.y.add(grime.mul(0.15)).add(rusty.mul(0.28)).add(fine.r.sub(0.5).mul(0.12)) as Float;
   mat.roughnessNode = clamp(dry.mul(float(1).sub(water.mul(0.54))), 0.24, 1);
   mat.normalNode = normalMap(vec3(fine.rg, 1), vec2(0.042, 0.024));
