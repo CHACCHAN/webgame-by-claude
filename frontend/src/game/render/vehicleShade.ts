@@ -179,13 +179,14 @@ function writeBox(k: number, box: ShadeBox, matrix: THREE.Matrix4, weight: numbe
       continue;
     }
     if ('foot' in tyre) _a.copy(tyre.foot).applyMatrix4(_m);
-    else tyre.pivot.getWorldPosition(_a);
+    // The box can now roll and pitch separately from the axle. Move down
+    // along the wheel pivot's up axis before changing to the box frame.
+    else tyre.pivot.localToWorld(_a.set(0, -tyre.radius, 0));
     _a.sub(_c);
     for (let i = 0; i < 3; i++) {
       const axis = rows[k * 4 + i];
       at.setComponent(i, axis.x * _a.x + axis.y * _a.y + axis.z * _a.z);
     }
-    if ('radius' in tyre) at.y -= tyre.radius;
     at.w = tyre.halfWidth;
   }
 }

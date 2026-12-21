@@ -6,6 +6,7 @@ import { trainCars, trainNoseZ } from '../vehicle/trains';
 import { kindOf, lampColorOf, traitsOf } from '../vehicle/kinds';
 import type { VehicleSim } from '../vehicle/VehicleSim';
 import { RidePose } from '../vehicle/ride';
+import { poseShell } from './rideClearance';
 import { reverseSockets, TAIL_LEVEL, wireOptics } from './rearOptics';
 import { insideGlass } from './carSurface';
 import { buildCar, paintFinish, paintParts, type CarRig } from './CarModel';
@@ -161,8 +162,8 @@ export class CarVisual implements ShadeBody, MotionBody {
   private engines: { spool: number; afterburner: number } | null = null;
   /**
    * What the vehicle's shade on the ground is worked out from (`render/vehicleShade.ts`), measured on the model the
-   * first time the shade lists the vehicle (never in the garage: a car's vertices are read once per model, ~1 ms,
-   * by `Game.prepareRace`'s copy before a race).
+   * first time it is needed, before the suspension moves. A car's vertices are read once per model
+   * (~1 ms), usually by `Game.prepareRace`'s copy before a race.
    */
   get shade(): readonly ShadeBox[] {
     if (this.shadeBoxes) return this.shadeBoxes;
@@ -211,7 +212,8 @@ export class CarVisual implements ShadeBody, MotionBody {
         high = Math.max(high, stroke);
         low = Math.min(low, stroke);
       }
-      const top = box.center.y + box.half.y;
+      // A hard landing can lift the shell beyond the blur box's 100 mm margin.
+      const top = this.motionRoof + this.rig.body.position.y;
       const floor = -this.rideHeight + Math.min(0.22, 0.055 + high + 0.5 * (high - low));
       box.center.y = (top + floor) * 0.5;
       box.half.y = (top - floor) * 0.5;
@@ -226,6 +228,7 @@ export class CarVisual implements ShadeBody, MotionBody {
     else if (this.rig.bike && this.rig.lampParent) add(measureBox(this.rig.lampParent));
     else add(measureBox(this.root));
     if (boxes[0] && this.rig.fromModel && kindOf(this.spec) === 'car') {
+      this.motionRoof = boxes[0].center.y + boxes[0].half.y - this.rig.body.position.y;
       const tyres = this.shade[0]?.tyres;
       if (tyres) boxes[0].wheels = tyres.flatMap((tyre, i) => {
         const { pivot, spin } = this.rig.wheels[i];
@@ -249,6 +252,7 @@ export class CarVisual implements ShadeBody, MotionBody {
     return boxes;
   }
   private motionBoxes: MotionBox[] | null = null;
+  private motionRoof = 0;
   private moveWheels?: () => void;
   /** the slots of the shade's list this vehicle has this frame (`shadeBodies`; −1: none) */
   shadeSlot = -1;
@@ -656,7 +660,9 @@ export class CarVisual implements ShadeBody, MotionBody {
   }
 
   private applyRide(p: RidePose, steer: number) {
-    this.rig.body.rotation.set(p.pitch, 0, p.roll);
+    // A direct replay seek can show a hard landing first. Measure the shared body at rest.
+    if (!this.shadeBoxes) void this.shade;
+    poseShell(this.rig, this.spec.id, p, steer);
     for (let i = 0; i < 4; i++) {
       const w = this.rig.wheels[i];
       w.pivot.position.y = this.hubs[i] + p.travel[i];
@@ -790,7 +796,12 @@ function shadeBoxes(root: THREE.Object3D, rig: CarRig, spec: CarSpec, rideHeight
       boxes = (measureCar(root) ?? [measureBox(root)]).filter((b): b is ShadeBox => !!b).map(({ center, half }) => ({ center: center.clone().setY(center.y + rideHeight), half }));
       if (boxes.length) CAR_BOXES.set(key, boxes);
     }
-    for (const { center, half } of boxes) out.push({ node: root, center: center.clone().setY(center.y - rideHeight), half: half.clone() });
+    // A model's body and the wheel pivots are siblings in the road frame.
+    // Its lamp shadows and mirror silhouette rise and roll with the shell.
+    const frame = rig.fromModel ? rig.body : root;
+    for (const { center, half } of boxes) {
+      out.push({ node: frame, center: center.clone().setY(center.y - (rig.fromModel ? 0 : rideHeight)), half: half.clone() });
+    }
     // Suspension moves the contact independently of the car's two shade boxes.
     // Measure across the spinning parts in their own frame, before steering/lean.
     if (out[0]) out[0].tyres = rig.wheels.map(({ pivot, spin }, i) => ({
