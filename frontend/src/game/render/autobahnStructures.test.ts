@@ -2,10 +2,14 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Track } from '../track/Track';
 import { AUTOBAHN } from '../track/courseDesign';
+import { PLATEAU } from '../track/landforms';
 import { SHOULDER } from '../track/roadGeometry';
+import { buildTerrain } from '../track/terrain';
 import { autobahnVerges } from './autobahnScenery';
 import { buildGuardrails } from './autobahnStructures';
 import { gpuBytes } from './gpuBytes';
+import { gridGeometry } from './TrackScenery';
+import { rootingPoint } from './vegetationPlanting';
 
 const track = new Track(AUTOBAHN);
 const edge = track.width[0] / 2 + SHOULDER, median = 2.6;
@@ -116,11 +120,14 @@ describe('motorway barriers', () => {
 
   it('meets the asphalt below the lip and leaves the valley between the two bridge decks open', () => {
     const bridges = track.zoneRanges('bridge');
-    const { geo, beyond } = autobahnVerges(track, edge, -(3 * edge + median), bridges, exit + 240);
+    const terrain = buildTerrain(track, PLATEAU), grid = terrain.near;
+    const normals = gridGeometry(grid, terrain, true, true).getAttribute('normal');
+    const { geo, beyond } = autobahnVerges(track, edge, -(3 * edge + median), bridges, exit + 240, { grid, normals });
     const { position, normal } = geo.attributes;
     const [a, b] = bridges[0];
     const p = new THREE.Vector3();
-    let left = Infinity, right = Infinity, minY = 1, overValley = 0, atGore = -Infinity;
+    let left = Infinity, right = Infinity, minY = 1, overValley = 0, atGore = -Infinity, proud = 0;
+    let worst = 0, toes = 0;
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i);
       minY = Math.min(minY, normal.getY(i));
@@ -128,6 +135,24 @@ describe('motorway barriers', () => {
       right = Math.min(right, p.distanceTo(track.pointAt(b + 2, -edge)));
       const at = track.project(p.x, p.y, p.z);
       if (at.s > a && at.s < b) overValley++;
+      if (beyond[i] === 4 && (at.s < a - 18 || at.s > b + 18)) {
+        const toe = p.y - rootingPoint(grid, p.x, p.z).y;
+        proud = Math.max(proud, toe);
+        // Look along the flat edge of the main carriageway beside the
+        // raised exit. A sharp bend here showed as a stripe at sunrise.
+        if (at.lateral > 0 && at.s > 3465 && at.s < 3505) {
+          const c = new THREE.Vector3().fromBufferAttribute(position, i - 1);
+          const start = c.y - rootingPoint(grid, c.x, c.z).y;
+          const t = start / (start - toe);
+          const n = new THREE.Vector3().fromBufferAttribute(normal, i - 1)
+            .lerp(new THREE.Vector3().fromBufferAttribute(normal, i), t);
+          c.lerp(p, t);
+          const onLand = rootingPoint(grid, c.x, c.z);
+          const ny = 1 / Math.hypot(1, onLand.steep);
+          worst = Math.max(worst, n.angleTo(new THREE.Vector3(onLand.nx, ny, onLand.nz)));
+          toes++;
+        }
+      }
       if (at.lateral > 0 && Math.abs(at.s - exit - 240) < 4) atGore = Math.max(atGore, at.height);
     }
     expect(left).toBeCloseTo(0.024, 3);
@@ -135,6 +160,9 @@ describe('motorway barriers', () => {
     expect(atGore).toBeCloseTo(-0.56, 2);
     expect(minY).toBeGreaterThan(0.9);
     expect(overValley).toBe(0);
+    expect(proud).toBe(0);
+    expect(toes).toBeGreaterThan(8);
+    expect(THREE.MathUtils.radToDeg(worst)).toBeLessThan(1);
     expect(Math.min(...beyond)).toBe(0);
     expect(Math.max(...beyond)).toBeGreaterThan(3);
   });

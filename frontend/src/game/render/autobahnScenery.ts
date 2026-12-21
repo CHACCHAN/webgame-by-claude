@@ -115,7 +115,8 @@ function ribbon(track: Track, a: number, b: number, profile: (i: number) => [num
 
 /** Meet the asphalt skirts just below their lips. A gravel strip gives way to short grass in
  * the shallow median swale and on the sloped verges. Nothing crosses the viaduct's open gap. */
-export function autobahnVerges(track: Track, edge: number, outer: number, bridges: [number, number][], gore: number) {
+export function autobahnVerges(track: Track, edge: number, outer: number, bridges: [number, number][], gore: number,
+  ground: { grid: TerrainData['near']; normals: THREE.BufferAttribute | THREE.InterleavedBufferAttribute }) {
   // Lateral offset, drop and distance into the grass (the same blend as the ground's surf.x).
   const strips = [
     [[outer - 3.6, 0.56, 4], [outer - 1.45, 0.1, 3.9], [outer, 0.024, 0]],
@@ -123,6 +124,7 @@ export function autobahnVerges(track: Track, edge: number, outer: number, bridge
     [[edge, 0.024, 0], [edge + 1.45, 0.1, 3.9], [edge + 3.6, 0.56, 4]],
   ];
   const pos: number[] = [], idx: number[] = [], beyond: number[] = [];
+  const ends: number[] = [];
   const p = new THREE.Vector3();
   const spans: [number, number][] = [];
   let start = 0;
@@ -140,9 +142,18 @@ export function autobahnVerges(track: Track, edge: number, outer: number, bridge
       // Tuck the fill under the overlapping asphalt skirts.
       const under = strip[0][0] === edge ? smoothstep(gore - 40, gore - 8, s) * smoothstep(gore + 42, gore + 16, s) : 0;
       const row = pos.length / 3;
+      const outside = strip === strips[0] ? row : strip === strips[2] ? row + 2 : -1;
       for (const [lat, drop, d] of strip) {
         track.pointAt(s, lat, p);
-        pos.push(p.x, p.y - lerp(drop, 0.56, under), p.z);
+        p.y -= lerp(drop, 0.56, under);
+        if (pos.length / 3 === outside) {
+          // Bury the outside edge on the crossfall of a bend. A wall
+          // carries the much larger drops at the two ends of the viaduct.
+          const height = rootingPoint(ground.grid, p.x, p.z).y;
+          p.y -= clamp(p.y - height + 0.06, 0, 0.2);
+          ends.push(row + 1, outside);
+        }
+        pos.push(p.x, p.y, p.z);
         beyond.push(d);
       }
       if (prev >= 0) for (let k = 0; k < strip.length - 1; k++) {
@@ -157,15 +168,43 @@ export function autobahnVerges(track: Track, edge: number, outer: number, bridge
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
+  // At a grazing angle the 11 degree kink at the foot of the fill casts a
+  // ruler-straight stripe. Match the *interpolated* normal of the land at
+  // the crossing, which is usually inboard of the last vertex.
+  const { grid, normals } = ground, { x0, z0, cell, nx } = grid;
+  const n = geo.getAttribute('normal');
+  const crown = new THREE.Vector3(), toe = new THREE.Vector3(), sample = new THREE.Vector3();
+  for (let row = 0; row < ends.length; row += 2) {
+    const i = ends[row], j = ends[row + 1];
+    crown.fromArray(pos, i * 3);
+    toe.fromArray(pos, j * 3);
+    const a = crown.y - rootingPoint(grid, crown.x, crown.z).y;
+    const b = toe.y - rootingPoint(grid, toe.x, toe.z).y;
+    if (a <= 0 || b > 0) continue;
+    const t = a / (a - b);
+    p.lerpVectors(crown, toe, t);
+    const u = (p.x - x0) / cell, v = (p.z - z0) / cell;
+    const x = Math.floor(u), z = Math.floor(v), fx = u - x, fz = v - z;
+    const k = z * nx + x, lower = fx + fz <= 1;
+    toe.fromBufferAttribute(normals, lower ? k : k + nx + 1).multiplyScalar(Math.abs(1 - fx - fz))
+      .addScaledVector(sample.fromBufferAttribute(normals, k + 1), lower ? fx : 1 - fz)
+      .addScaledVector(sample.fromBufferAttribute(normals, k + nx), lower ? fz : 1 - fx).normalize();
+    crown.fromBufferAttribute(n, i);
+    // A short visible slope cannot accommodate a steep change of direction.
+    crown.lerp(toe, 1 - smoothstep(0.1, 0.55, t)).normalize();
+    toe.lerp(crown, -(1 - t) / Math.max(0.4, t)).normalize();
+    n.setXYZ(i, crown.x, crown.y, crown.z);
+    n.setXYZ(j, toe.x, toe.y, toe.z);
+  }
   return { geo, beyond };
 }
 
 interface SlipRow { left: THREE.Vector3; r: THREE.Vector3; w: number; v: number; d: number }
 
-/** Fair the cutting behind the exit in road coordinates. Its abrupt bank otherwise
- * crosses one diagonal of the 8 m grid after another. Only the local drawing and
- * planting grid changes. Keep the survey and the main carriageways untouched. */
-function exitCut(track: Track, terrain: TerrainData, edge: number, gore: number, slip: SlipRow[]) {
+/** Fair the cutting behind the exit and clear the undersides of the viaduct.
+ * Only the local drawing, shading and planting grid changes. Keep the survey
+ * and the main carriageways untouched. */
+function roadCuts(track: Track, terrain: TerrainData, edge: number, outer: number, gore: number, slip: SlipRow[], bridges: [number, number][]) {
   const { x0, z0, nx, nz, cell, heights, roadDist } = terrain.near;
   const graded = heights.slice();
   const start = gore - 86, end = gore + 476;
@@ -220,11 +259,36 @@ function exitCut(track: Track, terrain: TerrainData, edge: number, gore: number,
     }
   }
   bounds.expandByScalar(radius + cell);
+  // Keep the cut within the abutment wings. A wider cut into the
+  // coarse 8 m grid can take the ground out from under the fence.
+  const valley = new THREE.Box3();
+  for (const [lo, hi] of bridges) {
+    for (const [s, sign] of [[lo - 2, 1], [hi + 2, -1]]) {
+      const origin = track.pointAt(s);
+      const f = track.pointAt(s + sign).sub(origin).setY(0).normalize();
+      const r = new THREE.Vector3(-f.z * sign, 0, f.x * sign);
+      const ix = Math.max(0, Math.ceil((origin.x - 50 - x0) / cell));
+      const iz = Math.max(0, Math.ceil((origin.z - 50 - z0) / cell));
+      for (let j = iz; j < nz && z0 + j * cell < origin.z + 50; j++) {
+        for (let i = ix; i < nx && x0 + i * cell < origin.x + 50; i++) {
+          const x = x0 + i * cell - origin.x, z = z0 + j * cell - origin.z;
+          const lat = x * r.x + z * r.z, d = x * f.x + z * f.z;
+          if (d < -4 || d > 25 || lat < outer - 2.5 || lat > edge + 2.5) continue;
+          const k = j * nx + i, h = origin.y - 4.7 - d * 0.19;
+          if (h >= graded[k]) continue;
+          graded[k] = h;
+          valley.expandByPoint(new THREE.Vector3(x0 + i * cell, h, z0 + j * cell));
+        }
+      }
+    }
+  }
+  valley.expandByScalar(cell);
   const near = { ...terrain.near, heights: graded };
   // Tree height limits are measured from the root. A change to that allowance
   // can change a random branch and move trees elsewhere on the course.
   const rise = (x: number, z: number) => {
-    if (x < bounds.min.x || x > bounds.max.x || z < bounds.min.z || z > bounds.max.z) return 0;
+    if ((x < bounds.min.x || x > bounds.max.x || z < bounds.min.z || z > bounds.max.z)
+      && (x < valley.min.x || x > valley.max.x || z < valley.min.z || z > valley.max.z)) return 0;
     return rootingPoint(near, x, z).y - rootingPoint(terrain.near, x, z).y;
   };
   // Bake light on the same triangles as the grass. Keep the unmodified
@@ -299,6 +363,44 @@ function faces(polys: THREE.Vector3[][]) {
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
+}
+
+/** The survey grid falls away diagonally at both ends of the valley.
+ * Carry the two box girders on a common seat. The returns hold back
+ * the first metres of fill, right up to the toe of each sloping verge. */
+function viaductSeat(track: Track, s: number, inland: 1 | -1, edge: number, outer: number) {
+  const p = (lat: number, back: number, h: number) => track.pointAt(s + inland * back, lat).addScaledVector(UP, h);
+  const parts: THREE.BufferGeometry[] = [];
+  const across = [outer - 3.6, outer - 1.45, outer, edge, edge + 1.45, edge + 3.6];
+  const heights = [-0.64, -0.09, -0.04, -0.04, -0.09, -0.64];
+  const bottom = -12;
+  // Back wall. Its top follows the verge, then turns under the asphalt.
+  parts.push(loft(across.map((x, i) => [
+    p(x, 0.25, heights[i]), p(x, -0.02, heights[i]),
+    p(x, -0.055, heights[i] - 0.035), p(x, -0.055, bottom),
+  ]), across));
+  for (const side of [-1, 1]) {
+    const edgeX = side < 0 ? outer : edge;
+    const wing = (back: number) => {
+      const point = (out: number, h: number) => p(edgeX + side * out, back, h);
+      return [point(3.23, -0.57), point(3.68, -0.58), point(3.72, -0.62), point(3.72, bottom), point(3.23, bottom)];
+    };
+    const span = [-0.065, 4, 8, 12], rows = span.map(wing);
+    parts.push(loft(rows, span), faces([rows[0]]));
+  }
+  // The two bearing plinths per span sit under the webs of the girder.
+  const left = outer + 2.2, right = edge - 2.2;
+  const seat = [left, right].map(x => [
+    p(x, 0, -3.6), p(x, -1.45, -3.6), p(x, -1.5, -3.65), p(x, -1.5, bottom), p(x, 0, bottom),
+  ]);
+  parts.push(loft(seat, [left, right]), faces(seat));
+  const dir = new THREE.Vector3().subVectors(p(0, 1, 0), p(0, 0, 0)).setY(0).normalize();
+  const axis = new THREE.Vector3().crossVectors(dir, UP);
+  for (const centre of [0, outer + edge]) for (const side of [-1, 1]) {
+    const at = p(centre + side * (edge - 3.8), -0.75, -3.45);
+    parts.push(box(at, axis, UP, dir, 1.36, 0.38, 0.88));
+  }
+  return mergeGeometries(parts);
 }
 
 /**
@@ -653,7 +755,7 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   // ---------------------------------------------------------------- structures
   const concreteGeos: THREE.BufferGeometry[] = [];
   const { surface, rise, land } = junction
-    ? exitCut(track, terrain, E, gore, slip)
+    ? roadCuts(track, terrain, E, OUT, gore, slip, bridges)
     : { surface: terrain, rise: () => 0, land: terrain };
   const grassGeos: THREE.BufferGeometry[] = [];
   let slipFill: THREE.Vector3[][] = [];
@@ -832,6 +934,7 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
 
   // the viaduct: two box-girder decks with a gap over the median, railings on every edge, wall piers to the valley
   for (const [a, b] of bridges) {
+    concreteGeos.push(viaductSeat(track, a - 2, -1, E, OUT), viaductSeat(track, b + 2, 1, E, OUT));
     const decks: [number, number][] = [[-E - DECK_LIP, E + DECK_LIP], [-E - MEDIAN + DECK_LIP, OUT - DECK_LIP]];
     for (const [d0, d1] of decks) {
       const l0 = Math.min(d0, d1), l1 = Math.max(d0, d1);
@@ -1160,7 +1263,8 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
         metalness: 0,
       }));
   if (!detail && !mobile) terrainMat.color.setScalar(0.72);
-  const verge = autobahnVerges(track, E, OUT, bridges, gore);
+  const near = fields.dress(gridGeometry(surface.near, surface, true, gridMode), surface.near);
+  const verge = autobahnVerges(track, E, OUT, bridges, gore, { grid: surface.near, normals: near.getAttribute('normal') });
   grassGeos.push(bankSurface(verge.geo, terrain.near, gridMode, verge.beyond));
   const banks = new THREE.Mesh(mergeGeometries(grassGeos), terrainMat);
   if (detail) meadow(banks.geometry);
@@ -1168,7 +1272,6 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   banks.receiveShadow = true;
   group.add(banks);
   const limit = (x: number, z: number) => fields.views(x, z) + rise(x, z);
-  const near = fields.dress(gridGeometry(surface.near, surface, true, gridMode), surface.near);
   const nearTiles = tiles(near, terrain.near.nx, terrain.near.nz, 16, 2, terrainMat, 'terrain-near');
   nearTiles.traverse((o) => (o.receiveShadow = true));
   group.add(nearTiles);

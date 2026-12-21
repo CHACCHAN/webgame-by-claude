@@ -122,7 +122,25 @@ it('supports the slip road, wildlife fence and opposing viaduct posts on the act
   });
   expect(bridgePosts).toBe(10);
   expect(rampPosts).toBe(4);
-  const grounded = () => expect(p.y).toBeLessThan(Math.max(rootingPoint(terrain.near, p.x, p.z).y, surface(p, bank)));
+  // The approach must support the wing walls as well as the verge.
+  // Under each box girder allow space for the bearing and the valley.
+  for (const [end, toward] of [[a - 2, 1], [b + 2, -1]]) {
+    for (const [centre, side] of [[0, 1], [-2 * edge - 2.6, -1]]) {
+      for (let d = 1.65; d < 30; d += 0.75) {
+        for (let x = -5; x <= 5; x++) {
+          track.pointAt(end + toward * d, centre + x, p);
+          expect(p.y - rootingPoint(grid, p.x, p.z).y).toBeGreaterThan(3.3 + 1);
+        }
+      }
+      for (let d = 0.25; d < 9; d++) {
+        track.pointAt(end - toward * d, centre + side * (edge + 3.48), p);
+        const support = surface(p, deck);
+        expect(p.y - support).toBeGreaterThan(0.5);
+        expect(p.y - support).toBeLessThan(0.65);
+      }
+    }
+  }
+  const grounded = () => expect(p.y).toBeLessThan(Math.max(rootingPoint(grid, p.x, p.z).y, surface(p, bank)));
   feet('fence-posts', (s) => {
     if (!nearEnd(s)) return;
     grounded();
