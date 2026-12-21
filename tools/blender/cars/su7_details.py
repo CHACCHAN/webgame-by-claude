@@ -751,12 +751,14 @@ def reverse_lenses(part, mats, bvh):
             x = REVERSE_X + dx * 0.001
             y = reverse_height(x)
             row = []
-            for dy, lift in ((-h - 2, 3), (-h, 7.5), (h, 7.5), (crown, 6.2), (crown + 2, 3)):
+            # The lower bevel tapers into the gasket at either end.
+            sill = K.lerp(7, 0.75, min(1, max(0, (abs(dx) - 70) / 20)))
+            for dy, lift in ((-h - sill - 2, 3), (-h - sill, 6.5), (-h, 7.5), (h, 7.5), (crown, 6.2), (crown + 2, 3)):
                 p, n = rear.hit(bvh, sign * x, y + dy * 0.001, strict=True)
                 row.append(p + n * (0.003 if abs(dx) == 91 else lift * 0.001))
             if prev:
                 face = 'reverse' if -76.5 < dx <= 76.5 else 'lens_prism'
-                for j, key in enumerate(('lens_seal', face, 'lens_prism', 'lens_seal')):
+                for j, key in enumerate(('lens_seal', 'reverse_sill', face, 'lens_prism', 'lens_seal')):
                     part.face([prev[j], row[j], row[j + 1], prev[j + 1]], mats[key], smooth=False, out=rear.d)
             prev = row
 
@@ -790,7 +792,7 @@ def taillamp(part, mats, bvh):
             runs = [(lo, (lo + hi) / 2, hi)]
             if clipped:
                 y = reverse_height(x)
-                runs = [(lo, y - 0.009), (y + 0.015, hi)]
+                runs = [(lo, y - 0.013), (y + 0.015, hi)]
             for run in runs:
                 if run[-1] - run[0] < 0.004:
                     continue

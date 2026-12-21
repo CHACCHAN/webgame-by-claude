@@ -71,7 +71,18 @@ describe('car atlas optics', () => {
       const p = m.geometry.attributes.position;
       let tags = 0;
       for (let i = 0; i < p.count; i++) {
-        const a = attr.getX(i), b = attr.getY(i), c = attr.getZ(i), d = attr.getW(i);
+        const a = attr.getX(i), b = attr.getY(i), c = attr.getZ(i);
+        const strip = id === 'su7' && m.material.name === 'trim';
+        const d = strip ? 0 : attr.getW(i);
+        if (strip && attr.getW(i)) {
+          point.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
+          expect(Math.abs(Math.abs(point.x) - 0.514)).toBeLessThan(0.093);
+          expect(Math.abs(point.y - 0.852)).toBeLessThan(0.015);
+          expect(point.z).toBeLessThan(-2.43);
+          const ordinate = Math.round(attr.getW(i) * 255 - 128);
+          expect(Math.abs(ordinate)).toBeGreaterThanOrEqual(32);
+          if (a) expect(Math.abs(ordinate)).toBe(32);
+        }
         if (!(a + b + c + d)) continue;
         expect(a + b + c + d).toBe(1);
         point.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);

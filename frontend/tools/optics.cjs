@@ -4,14 +4,16 @@
 // WHEELS=1 node tools/optics.cjs /tmp/wheels compares the original and batched wheel draws at dawn.
 // JETS=1 node tools/optics.cjs /tmp/jets checks the exhaust, spill and rain images at Edwards.
 // REAR=1 node tools/optics.cjs /tmp/rear checks tail and exhaust lighting on actual pavement.
+// PHASES=21 QUALITY=low W=854 H=480 node tools/optics.cjs /tmp/strips checks the SU7 across one pixel.
 const { chromium, executablePath } = require('./browser.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const jets = process.env.JETS === '1';
 const rear = process.env.REAR === '1';
+const phases = Math.floor(Number(process.env.PHASES)) || 0;
 const roadCars = 'r34,hayate,shiden,supra,raijin,s15,su7,cybertruck,u9';
 const { QUERY = '', W = 1440, H = 810, QUALITY = 'ultra', COURSE = jets ? 'edwards' : 'oboro-downhill',
-  CARS = jets ? 'su47,f15c,f15j' : rear ? roadCars + ',nsr250r,ninjah2,hayabusa' : roadCars,
+  CARS = phases ? 'su7' : jets ? 'su47,f15c,f15j' : rear ? roadCars + ',nsr250r,ninjah2,hayabusa' : roadCars,
   URL = 'http://127.0.0.1:4173/' } = process.env;
 const dest = process.argv[2];
 const wheels = process.env.WHEELS === '1';
@@ -92,6 +94,10 @@ async function count(encoded) {
     console.log(await page.evaluate(() => window.__game.renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2'));
     await page.addStyleTag({ content: '.overlay,.hud,.grains,.touch-controls{display:none!important;}' });
     for (const id of CARS.split(',')) {
+      if (phases > 0) {
+        await require('./strip-optics.cjs')(page, id, dest, phases);
+        continue;
+      }
       await page.evaluate(c => window.__game.showGarage(c), id);
       await page.waitForFunction(c => window.__game.garageCar?.spec?.id === c, id, { timeout: 60000 });
       if (jets) {

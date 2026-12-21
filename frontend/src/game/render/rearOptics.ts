@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { Fn, attribute, float, length, materialColor, materialEmissive, max, min, mix, smoothstep, uniform, uv, vec2, vec3 } from 'three/tsl';
+import { Fn, attribute, float, fwidth, length, materialColor, materialEmissive, max, min, mix, smoothstep, uniform, uv, vec2, vec3 } from 'three/tsl';
 import { retroreflective } from './retroreflect';
 
 /**
@@ -14,8 +14,10 @@ interface Atlas {
   cell: number;
 }
 
-const REVERSE = 0, REFLEX = 1, STOP = 2, PLATE = 3;
-const LIGHTS = new Set(['lens_reflex', 'lens_clear', 'lens_inner', 'lamp_clear', 'reflector', 'rear_red', 'reverse', 'lens_red', 'lamps', 'plate']);
+// W holds a plate on plate geometry and the U9 atlas. It is free on
+// the SU7 trim because its plate has a separate material.
+const REVERSE = 0, REFLEX = 1, STOP = 2, PLATE = 3, APERTURE = 3;
+const LIGHTS = new Set(['reverse_sill', 'lens_prism', 'lens_reflex', 'lens_clear', 'lens_inner', 'lamp_clear', 'reflector', 'rear_red', 'reverse', 'lens_red', 'lamps', 'plate']);
 
 function classify(name: string, id: string, p: THREE.Vector3, u: number, v: number) {
   if (p.z > -1) return -1;
@@ -89,13 +91,25 @@ export function identifyOptics(id: string, root: THREE.Object3D) {
     for (let j = 0; j < position.count; j++) {
       point.fromBufferAttribute(position, j).applyMatrix4(mesh.matrixWorld);
       if (point.z > -1) continue;
+      let side = 0;
       let code = name === 'plate' ? PLATE : -1;
       const u = coords.getX(j), v = 1 - coords.getY(j);
       for (const b of boxes) {
         const du = u - b.x, dv = v - b.y;
         if (du < -0.0001 || du > b.w + 0.0001 || dv < -0.0001 || dv > b.h + 0.0001) continue;
+        side = b.key === 'lens_prism' ? 1 : b.key === 'reverse_sill' ? -1 : 0;
         code = classify(b.key, id, point, du / b.w, dv / b.h);
         break;
+      }
+      if (id === 'su7' && (code === REVERSE || side)) {
+        const x = Math.abs(point.x) - 0.514;
+        // su7_details.reverse_lenses after fitting. Keep the measured
+        // opening at ±1 and extend the coordinate onto the two bevels
+        // (±4 at most). The ribs around the window have no coverage.
+        const y = (point.y - 0.8522 + 0.009 * x) / (0.00425 + 0.004 * x);
+        const v = side ? side * (Math.max(1, side * y) + Math.max(0, Math.abs(x) - 0.074) / 0.002) : Math.sign(y);
+        bits ??= new Uint8Array(position.count * 4);
+        bits[j * 4 + APERTURE] = THREE.MathUtils.clamp(Math.round(128 + v * 32), 1, 255);
       }
       if (code < 0) continue;
       if (code === REVERSE) lenses[Number(point.x > 0)].expandByPoint(point);
@@ -119,7 +133,17 @@ const redReturn = functions.g.mul(0.38);
 const highStop = vec3(5.5, 0.047, 0.018).mul(switches.y);
 const lensLight = Fn(() => {
   const clear = materialColor.rgb.mul(0.87).add(0.13);
-  const white = clear.mul(vec3(7.5, 7, 5.8)).mul(functions.r).mul(switches.x);
+  // The fourth channel is unused on trim with real plates. Reserve 0
+  // for full-width bulbs. One half-width of an aperture is 32 codes.
+  const y = functions.w;
+  const px = fwidth(y).max(1e-5);
+  const delta = y.sub(128 / 255).abs();
+  // Intersection of the pixel footprint with the strip, in units of
+  // the footprint. At a distance it also reaches the two bevels. They
+  // then pass the emitter's colour (SU7 clear swatch), not their tint.
+  const coverage = min(px.mul(0.5).add(32 / 255).sub(delta), 64 / 255).div(px).saturate();
+  const strip = mix(vec3(0.44, 0.5, 0.56), clear, functions.r).mul(coverage);
+  const white = mix(clear.mul(functions.r), strip, smoothstep(0, 0.01, y)).mul(vec3(7.5, 7, 5.8)).mul(switches.x);
   const stop = highStop.mul(functions.b);
   return white.add(stop);
 })();
