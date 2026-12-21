@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { cameraPosition, float, mix, positionWorld, smoothstep, texture, uniform, varying, vec4 } from 'three/tsl';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
-import { MAX_VARIANTS, STRIDE, shadowForests } from './forestInstances';
+import { MAX_VARIANTS, STRIDE, shadowForests, type Chunk } from './forestInstances';
 import { clearing } from './instancing';
 import type { Float, Vec4 } from './tslNoise';
 
@@ -12,11 +12,10 @@ import type { Float, Vec4 } from './tslNoise';
 const EXTENT = 128, RESOLUTION = 4, SIZE = EXTENT * RESOLUTION;
 const STRIP = 16, LIMIT = 4;
 interface Foot { radius: number; strength: number }
-interface Stand extends Foot { rows: Float32Array }
-interface Grove { x: number; z: number; radius: number; groups: Stand[] }
 
-function feet(group: THREE.Group): Grove[] {
-  const out: Grove[] = [];
+function plantFeet(group: THREE.Group) {
+  const chunks: Chunk[] = [], offsets = [0];
+  const sets: Float32Array[] = [], feet: Foot[] = [];
   group.traverse((obj) => {
     const forest = shadowForests.get(obj);
     if (!forest) return;
@@ -35,18 +34,22 @@ function feet(group: THREE.Group): Grove[] {
         shapes[i * MAX_VARIANTS + j] = { radius, strength };
       });
     });
-    // Flatten the per-chunk maps once. Keep the original instance arrays
-    // (including the grass that never casts into a shadow map).
+    // Keep the original chunk bounds, instance arrays and one footprint per
+    // variant. Each chunk takes the same contiguous range in both flat lists.
     for (const chunk of forest.chunks) {
-      const groups: Stand[] = [];
+      const start = sets.length;
       for (const [k, rows] of chunk.sets) {
         const shape = shapes[k];
-        if (shape) groups.push({ radius: shape.radius, strength: shape.strength, rows });
+        if (!shape) continue;
+        sets.push(rows);
+        feet.push(shape);
       }
-      if (groups.length) out.push({ x: chunk.x, z: chunk.z, radius: chunk.radius, groups });
+      if (sets.length === start) continue;
+      chunks.push(chunk);
+      offsets.push(sets.length);
     }
   });
-  return out;
+  return { chunks, offsets, sets, feet };
 }
 
 /** Texel centres are on half coordinates. Accumulate overlapping crowns
@@ -66,8 +69,8 @@ function foot(left: number, top: number, right: number, bottom: number, data: Ui
 
 export function rootShade(group: THREE.Group, mat: THREE.Material) {
   if (!(mat instanceof MeshStandardNodeMaterial) || !mat.colorNode) return;
-  const plants = feet(group);
-  if (!plants.length) return;
+  const { chunks, offsets, sets, feet } = plantFeet(group);
+  if (!chunks.length) return;
   const data = new Uint8Array(SIZE * SIZE);
   const map = new THREE.DataTexture(data, SIZE, SIZE, THREE.RedFormat);
   map.name = 'root-occlusion';
@@ -95,12 +98,12 @@ export function rootShade(group: THREE.Group, mat: THREE.Material) {
     const lo = left / RESOLUTION - LIMIT, hi = right / RESOLUTION + LIMIT;
     const low = top / RESOLUTION - LIMIT, high = bottom / RESOLUTION + LIMIT;
     for (let j = top; j < bottom; j++) data.fill(0, j * SIZE + left, j * SIZE + right);
-    for (let c = 0; c < plants.length; c++) {
-      const chunk = plants[c];
+    for (let c = 0; c < chunks.length; c++) {
+      const chunk = chunks[c];
       const rx = chunk.x - x, rz = chunk.z - z;
       if (rx + chunk.radius < lo || rx - chunk.radius > hi || rz + chunk.radius < low || rz - chunk.radius > high) continue;
-      for (let g = 0; g < chunk.groups.length; g++) {
-        const { rows, radius, strength } = chunk.groups[g];
+      for (let g = offsets[c]; g < offsets[c + 1]; g++) {
+        const rows = sets[g], { radius, strength } = feet[g];
         for (let i = 0; i < rows.length; i += STRIDE) {
           const dx = rows[i] - x, dz = rows[i + 2] - z;
           if (dx < lo || dx > hi || dz < low || dz > high) continue;

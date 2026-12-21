@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial, type NodeBuilder } from 'three/webgpu';
 import { attribute, mix, varying, vec3 } from 'three/tsl';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { TRAFFIC_PARTS, type TrafficModel, type TrafficPart } from './trafficModels';
+import { TRAFFIC_PARTS, trafficShell, type TrafficModel, type TrafficPart } from './trafficModels';
 import type { Vec3, Vec4 } from './tslNoise';
 
 // Each traffic shell used four draws with identical instance matrices. All
@@ -17,8 +16,7 @@ const FINISH: Record<TrafficPart, number[]> = {
 };
 
 export function trafficGeometry(model: TrafficModel, tint: THREE.InstancedBufferAttribute) {
-  const parts = TRAFFIC_PARTS.map((key) => model.parts[key]!);
-  const g = mergeGeometries(parts);
+  const g = trafficShell(model);
   const data = new Uint8Array(g.getAttribute('position').count * 4);
   let offset = 0;
   for (const key of TRAFFIC_PARTS) {

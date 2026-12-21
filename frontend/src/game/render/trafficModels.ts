@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { mergeAttributes } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CarId } from '../vehicle/carSpecs';
 import { baked } from './mergeParts';
 
@@ -13,6 +14,8 @@ export const TRAFFIC_LAMP_GAIN = 2.4;
 
 export interface TrafficModel {
   id: CarId;
+  /** The parts in TRAFFIC_PARTS order share this vertex storage. Each still has its own local indices. */
+  vertices: Record<string, THREE.BufferAttribute>;
   parts: Partial<Record<TrafficPart, THREE.BufferGeometry>>;
   /** lamp centres in the car's frame (+X left, +Z forward, ground at y = 0) */
   headlights: THREE.Vector3[];
@@ -65,5 +68,39 @@ function readModel(id: CarId, scene: THREE.Group): TrafficModel {
     parts[part] = geo;
   });
   if (scene.userData.id !== id || TRAFFIC_PARTS.some((p) => !parts[p])) throw new Error(`incomplete traffic car: ${id}`);
-  return { id, parts, headlights: lights(headlights), taillights: lights(taillights), popUps };
+  // Join the baked floats once, before publishing the model. Parked cars still
+  // read the individual parts, while the motorway draws the whole shell.
+  const vertices: TrafficModel['vertices'] = {};
+  const ordered = TRAFFIC_PARTS.map((p) => parts[p]!);
+  for (const name of Object.keys(ordered[0].attributes)) {
+    const a = mergeAttributes(ordered.map((g) => g.getAttribute(name) as THREE.BufferAttribute));
+    vertices[name] = a;
+    let start = 0;
+    for (const g of ordered) {
+      const end = start + g.getAttribute(name).array.length;
+      g.setAttribute(name, new THREE.BufferAttribute(a.array.subarray(start, end), a.itemSize, a.normalized));
+      start = end;
+    }
+  }
+  return { id, parts, vertices, headlights: lights(headlights), taillights: lights(taillights), popUps };
+}
+
+/** Each world owns its GPU attributes. The immutable baked vertex arrays
+ * can stay in the cache when either course is retired. */
+export function trafficShell(model: TrafficModel, names = Object.keys(model.vertices)) {
+  const g = new THREE.BufferGeometry();
+  for (const name of names) {
+    const a = model.vertices[name];
+    g.setAttribute(name, new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
+  }
+  const count = TRAFFIC_PARTS.reduce((n, k) => n + model.parts[k]!.index!.count, 0);
+  const index = model.vertices.position.count > 65535 ? new Uint32Array(count) : new Uint16Array(count);
+  let base = 0, at = 0;
+  for (const key of TRAFFIC_PARTS) {
+    const part = model.parts[key]!;
+    for (const i of part.index!.array) index[at++] = base + i;
+    base += part.attributes.position.count;
+  }
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  return g;
 }

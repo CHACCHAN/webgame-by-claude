@@ -3,6 +3,7 @@
 // URL, CHROME, PW_MODULE, W, H, QUERY=?webgl=1, CASES=return,atlas,low,high, OUT=<photo directory>.
 // 'return' simulates memory pressure exactly while restoring a kept world.
 // 'atlas' checks the unbounded growth formerly seen when no worlds were retained.
+// 'traffic' retires parked and moving examples of the same car in both orders.
 // 'low' and 'high' use the actual settings controls, including during an async garage compile.
 // CASES=scenery samples the JS heap and ArrayBuffer backing storage after collection
 // on all five courses (QUALITY=ultra). These numbers do not measure VRAM.
@@ -11,6 +12,7 @@ const { chromium } = require(process.env.PW_MODULE || 'playwright');
 const { URL: url = 'http://127.0.0.1:4173/', CHROME, QUERY = '', CASES = 'return,atlas,low,high', W = 1536, H = 864, OUT } = process.env;
 const cases = {
   scenery: [process.env.QUALITY || 'ultra', 'oboro-downhill'],
+  traffic: ['high', 'kirifuri-lakeside'],
   return: ['high', 'kirifuri-lakeside'],
   atlas: ['medium', 'autobahn'],
   low: ['low', 'oboro-downhill'],
@@ -88,6 +90,41 @@ async function check(page, name, rows, errors) {
       console.log(course, 'JS heap', mib(usedSize), 'MiB, backing storage', mib(backingStorageSize), 'MiB');
     }
     await cdp.detach();
+    return;
+  }
+  if (name === 'traffic') {
+    for (const course of ['autobahn', 'kirifuri-lakeside']) {
+      const count = await page.evaluate(async (id) => {
+        const g = window.__game;
+        const cars = () => ['raijin', 'r34'].map(car => {
+          const prefix = g.course.id === 'autobahn' ? 'traffic-' : 'town-parked-';
+          const mesh = g.scenery.group.getObjectByName(prefix + car);
+          if (!mesh) throw Error('No ' + prefix + car);
+          return mesh.geometry;
+        });
+        g.keepCourses = 1;
+        g.keepBudget = 1024;
+        const old = cars(), disposed = new Set();
+        await g.switchCourse(id);
+        g.startAttract();
+        const active = cars();
+        if (g.keptCourses.length !== 1) throw Error('Previous course not cached');
+        for (let i = 0; i < 2; i++) {
+          for (const name of ['position', 'normal']) {
+            const a = old[i].attributes[name], b = active[i].attributes[name];
+            if (a === b || a.array !== b.array) throw Error('Expected shared storage but separate attributes');
+          }
+        }
+        for (const mesh of [...old, ...active]) mesh.addEventListener('dispose', ({ target }) => disposed.add(target));
+        for (let n = 0; n < 15; n++) await new Promise(requestAnimationFrame);
+        g.releaseKept();
+        if (!old.every((m) => disposed.has(m)) || active.some((m) => disposed.has(m))) throw Error('Wrong traffic geometry retired');
+        return active.reduce((sum, m) => sum + m.attributes.position.count, 0);
+      }, course);
+      const row = await sample(course + '-retained');
+      if (row.course !== course || !count) throw Error('Traffic scene did not survive collection');
+      row.trafficVertices = count;
+    }
     return;
   }
   if (name === 'return') {

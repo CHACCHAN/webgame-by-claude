@@ -443,27 +443,35 @@ export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {
     }
     const far: HeightGrid = { x0: fx0, z0: fz0, cell: farCell, nx: fnx, nz: fnz, heights: farH };
 
-    const sample = (g: HeightGrid, arr: Float32Array, x: number, z: number) => {
-      const gx = clamp((x - g.x0) / g.cell, 0, g.nx - 1.001);
-      const gz = clamp((z - g.z0) / g.cell, 0, g.nz - 1.001);
-      const i = Math.floor(gx), j = Math.floor(gz);
-      const fx = gx - i, fz = gz - j;
-      const a = arr[j * g.nx + i], b = arr[j * g.nx + i + 1];
-      const c = arr[(j + 1) * g.nx + i], d = arr[(j + 1) * g.nx + i + 1];
-      return lerp(lerp(a, b, fx), lerp(c, d, fx), fz);
-    };
-    const inNear = (x: number, z: number) => x >= nx0 && x <= nearX1 && z >= nz0 && z <= nearZ1;
-
-    return {
-      near,
-      far,
-      landform: lf,
-      heightAt: (x, z) => (inNear(x, z) ? sample(near, nearH, x, z) : sample(far, farH, x, z)),
-      roadDistAt: (x, z) => (inNear(x, z) ? sample(near, nearD, x, z) : 1e6),
-    };
+    return terrainData(near, far, lf, nearX1, nearZ1);
   };
 
   return { near: { x0: nx0, z0: nz0, cell: nearCell, nx: nnx, nz: nnz }, far: { x0: fx0, z0: fz0, cell: farCell, nx: fnx, nz: fnz }, stripe, finish };
+}
+
+// Keep the sampling closures independent of the build plan. A synchronous stripe
+// populates its road index even when there are no terrain workers.
+function terrainData(near: HeightGrid, far: HeightGrid, lf: Landform, nearX1: number, nearZ1: number): TerrainData {
+  const { x0: nx0, z0: nz0, heights: nearH, roadDist: nearD } = near;
+  const farH = far.heights;
+  const sample = (g: HeightGrid, arr: Float32Array, x: number, z: number) => {
+    const gx = clamp((x - g.x0) / g.cell, 0, g.nx - 1.001);
+    const gz = clamp((z - g.z0) / g.cell, 0, g.nz - 1.001);
+    const i = Math.floor(gx), j = Math.floor(gz);
+    const fx = gx - i, fz = gz - j;
+    const a = arr[j * g.nx + i], b = arr[j * g.nx + i + 1];
+    const c = arr[(j + 1) * g.nx + i], d = arr[(j + 1) * g.nx + i + 1];
+    return lerp(lerp(a, b, fx), lerp(c, d, fx), fz);
+  };
+  const inNear = (x: number, z: number) => x >= nx0 && x <= nearX1 && z >= nz0 && z <= nearZ1;
+
+  return {
+    near,
+    far,
+    landform: lf,
+    heightAt: (x, z) => (inNear(x, z) ? sample(near, nearH, x, z) : sample(far, farH, x, z)),
+    roadDistAt: (x, z) => (inNear(x, z) ? sample(near, nearD!, x, z) : 1e6),
+  };
 }
 
 export { DS };

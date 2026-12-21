@@ -9,7 +9,7 @@ import { clamp, rng, smoothstep } from '../util/math';
 import { CAR_ORDER, CAR_SPECS } from '../vehicle/carSpecs';
 import { trafficPaints } from '../vehicle/paints';
 import { trafficGeometry, TrafficBodyMaterial } from './trafficBody';
-import { TRAFFIC_PARTS, trafficModel, type TrafficModel } from './trafficModels';
+import { trafficModel, type TrafficModel } from './trafficModels';
 import { measureCar, VEHICLE_SHADE, type ShadeBody, type ShadeBox } from './vehicleShade';
 
 /**
@@ -255,10 +255,9 @@ export class AutobahnTraffic {
         ? instanced(trafficGeometry(model, tint), combined, n, `traffic-${id}`)
         : instanced(bodyGeometry(false), fallback, n, `traffic-${id}-box`);
       if (!model) mesh.instanceColor = tint;
-      // (measured once on the simplified model, as a racing car is on its own)
-      const parts = new THREE.Group();
-      if (model) for (const p of TRAFFIC_PARTS) if (model.parts[p]) parts.add(new THREE.Mesh(model.parts[p]));
-      const shade = (model && measureCar(parts)) || sizeBoxes(id);
+      // Measure the same vertices as one car. Keep the boxes without the temporary frame.
+      const boxes = model && measureCar(new THREE.Mesh(mesh.geometry, combined));
+      const shade = boxes?.map(({ center, half }) => ({ center, half })) ?? sizeBoxes(id);
       this.kinds.push({ mesh, tint, used: 0, shade });
     });
     this.trucks = instanced(bodyGeometry(true), bodyMat, this.vehicles.filter((v) => v.truck).length, 'traffic-lorries');

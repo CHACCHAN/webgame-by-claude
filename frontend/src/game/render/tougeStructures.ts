@@ -741,18 +741,17 @@ export function buildTougeStructures(
   addMerged(litCool, coolMat, 'touge-structures-cool', false);
   addMerged(signs, signMat, 'touge-structures-signs', false);
 
-  const r = rng(412);
-  const sockBaseYaw = windsock ? windsock.rotation.y : 0;
-  const sockPhase = r() * 6;
+  return { group, keepOut, update: animateWindsock(windsock) };
+}
 
-  return {
-    group,
-    keepOut,
-    update(time: number) {
-      if (windsock) {
-        windsock.rotation.y = sockBaseYaw + Math.sin(time * 1.6 + sockPhase) * 0.22 + Math.sin(time * 3.7) * 0.08;
-        windsock.rotation.z = Math.sin(time * 4.5 + sockPhase) * 0.06;
-      }
-    },
+// Only the windsock moves. Leave the unmerged parts in the builder's scope.
+function animateWindsock(windsock: THREE.Object3D | null): TougeStructuresResult['update'] {
+  const sockBaseYaw = windsock ? windsock.rotation.y : 0;
+  const sockPhase = rng(412)() * 6;
+  return (time) => {
+    if (windsock) {
+      windsock.rotation.y = sockBaseYaw + Math.sin(time * 1.6 + sockPhase) * 0.22 + Math.sin(time * 3.7) * 0.08;
+      windsock.rotation.z = Math.sin(time * 4.5 + sockPhase) * 0.06;
+    }
   };
 }

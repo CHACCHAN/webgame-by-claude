@@ -119,6 +119,23 @@ export interface SceneryQuality {
 export function buildScenery(track: Track, terrain: TerrainData, quality: SceneryQuality): SceneryResult {
   if (quality.style === 'autobahn') return buildAutobahnScenery(track, terrain, quality);
   if (quality.style === 'airbase') return buildAirbaseScenery(track, terrain, quality);
+  // Build the callback outside the placement scope so the road view cache can go.
+  const { scenery, trees, clutter, turbines, tougeStruct, roadsideUpdate, contacts } = placePass(track, terrain, quality);
+  return {
+    ...scenery,
+    update(time, cameraPos, view) {
+      contacts?.(cameraPos);
+      vegetationFrame(time, cameraPos);
+      updateTreeLods(trees, cameraPos, view);
+      updateTreeLods(clutter, cameraPos, view);
+      turbines.update(time);
+      tougeStruct.update(time);
+      roadsideUpdate?.(cameraPos);
+    },
+  };
+}
+
+function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) {
   const group = new THREE.Group();
   group.name = 'scenery';
   const sides = classifySides(track, terrain);
@@ -261,7 +278,7 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
   group.add(turbines.group);
 
   const contacts = detail >= 2 ? rootShade(group, terrainMat) : undefined;
-  return {
+  const scenery = {
     group,
     lamps,
     roadMaterial,
@@ -273,16 +290,8 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
     shadeBodies: parking,
     barriers,
     roadMirrors,
-    update(time, cameraPos, view) {
-      contacts?.(cameraPos);
-      vegetationFrame(time, cameraPos);
-      updateTreeLods(trees, cameraPos, view);
-      updateTreeLods(clutter, cameraPos, view);
-      turbines.update(time);
-      tougeStruct.update(time);
-      roadsideUpdate?.(cameraPos);
-    },
   };
+  return { scenery, trees, clutter, turbines, tougeStruct, roadsideUpdate, contacts };
 }
 
 /** the plain delineators' lens colours (as `roadside.ts`' lenses: `structureMaterials.ts` `lensMaterial`) */

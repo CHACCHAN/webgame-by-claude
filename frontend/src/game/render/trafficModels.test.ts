@@ -8,7 +8,7 @@ import { CAR_ORDER, CAR_SPECS } from '../vehicle/carSpecs';
 import { rigFromTemplate } from './CarModel';
 import { mergeRigidParts } from './mergeParts';
 import { trafficGeometry } from './trafficBody';
-import { KIRIFURI_CARS, loadTrafficModels, trafficModel, TRAFFIC_PARTS } from './trafficModels';
+import { KIRIFURI_CARS, loadTrafficModels, trafficModel, TRAFFIC_PARTS, trafficShell } from './trafficModels';
 import { measureCar } from './vehicleShade';
 
 const file = (url: string) => readFileSync(new URL(`../../../public${url}`, import.meta.url));
@@ -81,6 +81,28 @@ describe('baked road and parked cars', () => {
       }
     }
     expect(contacts.size).toBe(4);
+  });
+
+  it('shares the baked vertices across courses with separate BufferAttributes', () => {
+    for (const id of CAR_ORDER) {
+      const model = trafficModel(id)!;
+      const a = trafficShell(model), b = trafficShell(model, ['position', 'normal']);
+      for (const name of ['position', 'normal', 'color']) {
+        const attr = a.attributes[name];
+        if (name !== 'color') {
+          expect(b.attributes[name]).not.toBe(attr);
+          expect(b.attributes[name].array).toBe(attr.array);
+        }
+        let offset = attr.array.byteOffset;
+        for (const part of TRAFFIC_PARTS) {
+          const view = model.parts[part]!.attributes[name].array;
+          expect(view.buffer).toBe(attr.array.buffer);
+          expect(view.byteOffset).toBe(offset);
+          offset += view.byteLength;
+        }
+        expect(offset).toBe(attr.array.byteOffset + attr.array.byteLength);
+      }
+    }
   });
 
   it.each(CAR_ORDER)('%s batches the four finishes with per-instance paint and unlit lenses', (id) => {

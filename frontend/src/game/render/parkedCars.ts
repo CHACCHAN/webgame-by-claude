@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { attribute, mix, vec3, vec4 } from 'three/tsl';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CAR_SPECS } from '../vehicle/carSpecs';
 import { trafficPaints } from '../vehicle/paints';
 import { townParkingSpaces } from './townStreets';
-import { KIRIFURI_CARS, trafficModel, TRAFFIC_PARTS, type TrafficModel } from './trafficModels';
+import { KIRIFURI_CARS, trafficModel, TRAFFIC_PARTS, trafficShell, type TrafficModel } from './trafficModels';
 import type { ShadeBody } from './vehicleShade';
 
 // In each car park the unoccupied bays and the colours stay the same whenever we return.
@@ -15,28 +14,22 @@ const SPACES = [[1, 6, 9, 14, 19, 25], [4, 10, 12, 21]] as const;
  * one opaque draw. Pack the roughness and paint mask in the fourth byte of the
  * finish attribute. Headlight glass and rear lenses have no light of their own here. */
 function parkedModel(model: TrafficModel) {
-  const parts: THREE.BufferGeometry[] = [];
+  const g = trafficShell(model, ['position', 'normal']);
+  const tint = new THREE.BufferAttribute(new Uint8Array(g.attributes.position.count * 4), 4, true);
+  let offset = 0;
   for (const part of TRAFFIC_PARTS) {
-    const src = model.parts[part];
-    if (!src) continue;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', src.attributes.position);
-    g.setAttribute('normal', src.attributes.normal);
-    g.setIndex(src.index);
-    const color = src.attributes.color;
-    const tint = new THREE.BufferAttribute(new Uint8Array(color.count * 4), 4, true);
+    const color = model.parts[part]!.attributes.color;
     const rough = part === 'matte' ? 0.78 : part === 'paint' ? 0.26 : 0.16;
     for (let i = 0; i < color.count; i++) {
       const lamp = part === 'lamp' ? color.getY(i) > 0.4 ? 0.23 : 0.12 : 1;
       // sqrt encodes the dark tones of the tyres, glass and trim in a byte. Preserve any
       // vertex occlusion on the painted shell, flagged by the low half of the last channel.
       const channel = (n: number) => Math.sqrt(Math.min(n * lamp, 1));
-      tint.setXYZW(i, channel(color.getX(i)), channel(color.getY(i)), channel(color.getZ(i)), rough * 0.5 + (part === 'paint' ? 0 : 0.5));
+      tint.setXYZW(offset++, channel(color.getX(i)), channel(color.getY(i)), channel(color.getZ(i)), rough * 0.5 + (part === 'paint' ? 0 : 0.5));
     }
-    g.setAttribute('surface', tint);
-    parts.push(g);
   }
-  return mergeGeometries(parts)!;
+  g.setAttribute('surface', tint);
+  return g;
 }
 
 function parkedMaterial() {
