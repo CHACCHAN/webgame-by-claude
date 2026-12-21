@@ -20,6 +20,7 @@ import {
 import { layersLoaded, surfaceImage as photoImage, surfaceTexture as photoTexture, type SurfaceName } from './surfaceTextures';
 import { lowGround, lowGroundColours } from './lowGround';
 import { DISTANT_COVER, groundMaterial, type GroundDetail, type GroundLook } from './terrainMaterial';
+import { rootShade } from './rootShade';
 import { cullPassGround, cullRoad } from './groundCull';
 import { roadMaterial as roadSurface } from './roadMaterial';
 import { findCorners } from '../track/corners';
@@ -30,6 +31,7 @@ import { ChunkedLods } from './instancing';
 import { Forest, vegetationFrame, type VegetationQuality } from './vegetation';
 import { shadeScene, type ShadeCaster, type ShadeField, type ShadeScene } from './farShade';
 import { canopyCover, cityWeight, COVER_SETS, loadedSpecies, plantCover, plantTrees, rootingPoint, townWeight, TREE_SETS, turbineClearings, UNDER_SETS, vergeGrowth, viewLimiter } from './vegetationPlanting';
+import { plantBankGrass, type AutobahnBanks } from './vegetationPlantingBank';
 import { buildAutobahnScenery } from './autobahnScenery';
 import { GROUND_BACK } from './beamPattern';
 import { plainPavement, receiveVehicleShade, type ShadeBody } from './vehicleShade';
@@ -257,6 +259,7 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
   const turbines = buildTurbines(terrain, nightEmissive, terrainMat);
   group.add(turbines.group);
 
+  const contacts = detail >= 2 ? rootShade(group, terrainMat) : undefined;
   return {
     group,
     lamps,
@@ -270,6 +273,7 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
     barriers,
     roadMirrors,
     update(time, cameraPos, view) {
+      contacts?.(cameraPos);
       vegetationFrame(time, cameraPos);
       updateTreeLods(trees, cameraPos, view);
       updateTreeLods(clutter, cameraPos, view);
@@ -1433,7 +1437,7 @@ export function buildClutter(
   surfaceTexture: (n: SurfaceName, srgb: boolean) => THREE.Texture | null,
   keepOut: { x: number; z: number; r: number }[],
   /** the autobahn's: where along / beside the road (+ = right) clutter may go, and no rocks */
-  opts: { walls?: WallClearance; keepRoot?: ReturnType<typeof clearRoadbed>; accept?: (s: number, lateral: number) => boolean; rocks?: boolean; vegetation?: VegetationQuality; style?: CourseStyle; views?: (x: number, z: number) => number } = {},
+  opts: { banks?: AutobahnBanks; walls?: WallClearance; keepRoot?: ReturnType<typeof clearRoadbed>; accept?: (s: number, lateral: number) => boolean; rocks?: boolean; vegetation?: VegetationQuality; style?: CourseStyle; views?: (x: number, z: number) => number } = {},
 ) {
   const group = new THREE.Group();
   group.name = 'clutter';
@@ -1450,6 +1454,9 @@ export function buildClutter(
       style,
       views: opts.views,
     });
+    if (opts.banks && veg.tier === 'full') {
+      plantBankGrass(track, terrain, opts.banks, planted.under, underSet.ids.indexOf('kusa'), rootingPoint, vergeGrowth);
+    }
     if (opts.keepRoot) {
       planted.cover = planted.cover.filter(opts.keepRoot);
       planted.under = planted.under.filter(opts.keepRoot);

@@ -39,6 +39,8 @@ export function gpuBytes(...roots: THREE.Object3D[]): number {
     const img = t.image as { width?: number; height?: number; depth?: number } | undefined;
     const mips = t.mipmaps as { data?: { byteLength: number } }[] | undefined;
     if (mips?.length && mips[0].data) bytes += mips.reduce((s, m) => s + (m.data?.byteLength ?? 0), 0);
+    // Raw masks use R8, lookup tables can also be more than four bytes per texel.
+    else if (t instanceof THREE.DataTexture && t.image.data) bytes += t.image.data.byteLength * (t.generateMipmaps ? 4 / 3 : 1);
     else if (img?.width && img.height) bytes += img.width * img.height * (img.depth ?? 1) * 4 * (t.generateMipmaps ? 4 / 3 : 1);
   }
   return bytes;

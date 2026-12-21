@@ -1,11 +1,12 @@
 import { FIXED_VIEW, IMPOSTOR_STRIDE, MAX_VARIANTS, SMALL_STEP, STRIDE, forestInstances, shadowForests, type Chunk } from './forestInstances';
 import * as THREE from 'three';
+import { LeafMaterial } from './dielectric';
 import { DRAW_ORDER, FOREST } from './drawOrder';
 import type { FarShade } from './farShade';
 import { bakedShade } from './keyShadow';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { MeshBasicNodeMaterial, MeshLambertNodeMaterial, MeshSSSNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshBasicNodeMaterial, MeshLambertNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
   Fn, If, atan, attribute, cameraViewMatrix, cos, float, floor, fract, lights, max, mix, normalLocal, normalViewGeometry, positionLocal, positionPrevious,
   positionView, positionWorld, renderGroup, screenCoordinate, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
@@ -661,8 +662,10 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
   // Levels beginning within 60 m already receive the key's shadow (including the
   // atlas). Reserve the four extra reads per vertex for levels without that light.
   const lit: N = varying(vec2(span.value.x < 60 ? float(1) : I.shade(false, first), smoothstep(50, 110, I.dist)));
-  // the canopy's normal (`InstanceNodes.canopy`) as the camera sees it, and how much of it the far trees take (as the impostors do)
-  const ground: N = varying(vec4((cameraViewMatrix as N).mul(vec4(undergrowth ? I.ground : I.canopy, 0)).xyz, undergrowth ? float(0.38) : smoothstep(45, 175, I.lod).mul(0.48)));
+  // As blades merge in the distance the hillside gives their average normal.
+  // Trees blend towards their canopy normal as they approach the impostors.
+  const weight = undergrowth ? mix(0.38, 0.69, smoothstep(5, 22, I.dist)) : smoothstep(45, 175, I.lod).mul(0.48);
+  const ground: N = varying(vec4((cameraViewMatrix as N).mul(vec4(undergrowth ? I.ground : I.canopy, 0)).xyz, weight));
   return { I, veg, position, mask, tex, shade: lit.x, far: lit.y, ground };
 }
 
@@ -673,7 +676,7 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
 function plantMaterial(normals: boolean, span: Span, second: boolean, sway: boolean, undergrowth: boolean, tree: boolean, compact: boolean) {
   // A card covers hundreds of needles or leaves. A grazing GGX highlight over
   // that whole area turned backlit trees white even at very low specular intensity.
-  const mat = compact || (tree && !sway) ? new MeshLambertNodeMaterial() : new MeshSSSNodeMaterial();
+  const mat = compact || (tree && !sway) ? new MeshLambertNodeMaterial() : new LeafMaterial();
   mat.side = THREE.DoubleSide;
   const { I, veg, position, mask, tex, shade, far, ground } = plantNodes(span, undergrowth, tree);
   mat.positionNode = position(sway);
@@ -1178,7 +1181,7 @@ export class Forest {
     const { count, chunks, total, totalCast, impostors, counts, all } = forestInstances(species, plants, opts);
     this.count = count;
     this.chunks = chunks;
-    if (opts.shadows > 0) shadowForests.set(this.group, { species, chunks });
+    if (opts.shadows > 0 || !opts.compact) shadowForests.set(this.group, { species, chunks });
 
     // the mesh levels and the shadow level (index 3)
     const [r0, r1, r2] = opts.ranges;

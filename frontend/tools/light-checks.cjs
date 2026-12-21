@@ -10,7 +10,7 @@ function bundle(entry) {
   const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: true,
     args: ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU'] });
   try {
-    for (const suite of ['particle-light', 'reflections']) {
+    for (const suite of ['particle-light', 'reflections', 'grazing']) {
       const js = bundle(suite);
       for (const webgl of [false, true]) {
         const page = await browser.newPage();

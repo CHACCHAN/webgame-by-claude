@@ -1,8 +1,9 @@
-import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
   attribute, bumpMap, cameraPosition, cameraViewMatrix, clamp, dot, float, fract, fwidth, max, mix, normalWorldGeometry, normalize, positionWorld, sign,
   smoothstep, texture, vec2, vec3, vec4,
 } from 'three/tsl';
+import { SoilMaterial } from './dielectric';
 import { HEIGHT_FLOOR, layerTexture, type LayerName } from './surfaceTextures';
 import { SKY } from './sky';
 import type { Float, Vec2, Vec3, Vec4 } from './tslNoise';
@@ -116,7 +117,7 @@ function cropTint(far: boolean, beyond: Float, m1: Vec4, m2: Vec4, patch: Float)
 
 export function groundMaterial(look: GroundLook, detail: GroundDetail, far = false): MeshStandardNodeMaterial {
   const planted = look.planted && !far;
-  const mat = planted || (look.fields && !far) ? new MeshPhysicalNodeMaterial() : new MeshStandardNodeMaterial();
+  const mat = planted || (look.fields && !far) ? new SoilMaterial() : new MeshStandardNodeMaterial();
   mat.metalness = 0;
   mat.roughness = 1;
   mat.name = far ? 'ground-far' : 'ground';
@@ -260,12 +261,12 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   }
   // the small shadows between stones and leaves
   col = col.mul(height.mul(0.34).add(0.66)) as unknown as Vec3;
-  if (mat instanceof MeshPhysicalNodeMaterial && look.fields) {
+  if (mat instanceof SoilMaterial && look.fields) {
     // Dry crops break up the sky's reflection at grazing angles. Let the
     // wet ground take it back in rain.
-    const dry = mix(0.27, m1.b.mul(0.019).add(0.009), SKY.isSun);
+    const dry = mix(0.27, patch.mul(0.19).add(0.095), SKY.isSun);
     mat.specularIntensityNode = mix(dry, 1, wet);
-  } else if (mat instanceof MeshPhysicalNodeMaterial) {
+  } else if (mat instanceof SoilMaterial) {
     // Under crowns, cooler dark litter persists in open shade. On the bank, let the
     // green of the short growth survive the grass cards' last fade into the terrain.
     const crowns = smoothstep(0.37, 0.96, forest);

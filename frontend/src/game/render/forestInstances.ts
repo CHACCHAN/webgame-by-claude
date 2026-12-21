@@ -33,7 +33,7 @@ export interface Chunk {
 }
 
 // The populated batches, before any viewer-dependent culling. Use the
-// same chunk data as the live shadow pass for the fixed lamps' one bake.
+// same chunks for fixed lamp shadows and the near ground's contact map.
 export const shadowForests = new WeakMap<Object3D, { species: ForestSpecies[]; chunks: Chunk[] }>();
 
 /** Make the CPU instance lists and the cards for the whole course. A tile

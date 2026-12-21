@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { MeshPhysicalNodeMaterial } from 'three/webgpu';
 import {
   cameraViewMatrix, cameraWorldMatrix, dot, fract, mix, normalFlat, normalWorldGeometry,
   normalize, positionView, positionWorld, smoothstep as ramp, step, texture, vec2, vec3, vec4, vertexColor,
@@ -7,6 +6,7 @@ import {
 import { PLATEAU } from '../track/landforms';
 import type { HeightGrid, TerrainData } from '../track/terrain';
 import { lerp, noise2, rng, smoothstep } from '../util/math';
+import { SoilMaterial } from './dielectric';
 import { SKY } from './sky';
 import type { Vec3, Vec4 } from './tslNoise';
 import { cityWeight } from './vegetationPlanting';
@@ -109,7 +109,7 @@ export function lowGround(motorway = false) {
   map.needsUpdate = true;
 
   const material = (far: boolean) => {
-    const mat = new MeshPhysicalNodeMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+    const mat = new SoilMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
     mat.map = map;
     mat.userData.lowGround = true;
     // Keep the sky from drowning out dry grass in the low morning sun.

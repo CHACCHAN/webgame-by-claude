@@ -34,6 +34,7 @@ import { rootingPoint, turbineClearings } from './vegetationPlanting';
 import { cutout } from './instancing';
 import { lowGround } from './lowGround';
 import { groundMaterial, type GroundLook } from './terrainMaterial';
+import { rootShade } from './rootShade';
 import { roadMaterial as roadSurface } from './roadMaterial';
 import { concreteMaterial, LensShapes, lensMaterial, metalMaterial } from './structureMaterials';
 import { GROUND_BACK } from './beamPattern';
@@ -655,6 +656,7 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
     ? exitCut(track, terrain, E, gore, slip)
     : { surface: terrain, rise: () => 0, land: terrain };
   const grassGeos: THREE.BufferGeometry[] = [];
+  let slipFill: THREE.Vector3[][] = [];
   if (slip.length > 1) {
     // Keep a thin gravel lip under both asphalt edges. The taper starts
     // on the main shoulder, so let its inside verge grow with the gap.
@@ -676,6 +678,7 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
         const toe = point(width, drop);
         return inside ? [toe, crown, lip] : [lip, crown, toe];
       });
+      if (inside) slipFill = rows;
       section.unshift(...rows[rows.length - 1]);
       const apron = loft(rows, side.map(row => row.v));
       // Share the normal across the two faces of the rounded shoulder.
@@ -1238,6 +1241,7 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
       if (inGap(s) || lat < E + vergeStart) return false;
       return !inRanges(s, forests, 2) || Math.abs(lat - E - 6) > 0.5;
     },
+    banks: { edge: E, fill: slipFill, slip, posts: tallList },
     rocks: false,
     vegetation: quality.vegetation,
     style: 'autobahn',
@@ -1257,6 +1261,7 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   );
   group.add(traffic.group);
 
+  const contacts = detail >= 2 ? rootShade(group, terrainMat) : undefined;
   return {
     group,
     lamps,
@@ -1270,6 +1275,7 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
     shadeBodies: traffic.near,
     movingLamps: (eye, reach, add) => traffic.lampsNear(eye, reach, add),
     update(time, cameraPos, view) {
+      contacts?.(cameraPos);
       vegetationFrame(time, cameraPos);
       updateTreeLods(trees, cameraPos, view);
       updateTreeLods(clutter, cameraPos, view);
