@@ -19,6 +19,7 @@ function canGrow(a: number, b: number, r: number, tree: boolean, sites: Faciliti
   if (a + r > -120 && a - r < lead + clearance && Math.abs(b - taxiway) < clearance + r) return false;
   if (a + r > lead - route.turn - clearance && a - r < lead + clearance && b > taxiway) return false;
   if (a + r > -120 && a - r < 210 && b + r > -20 && b - r < taxiway + 60) return false;
+  if (a + r > 88 && a - r < 154 && b + r > 415 && b - r < 474) return false;
   if (Math.hypot(a - sites.fuelA, b - sites.fuelB) < 75 + r) return false;
   if (Math.hypot(a - sites.arffA, b - sites.arffB) < 60 + r) return false;
   return !(a + r > 4100 && b + r > 140 && b - r < 550);

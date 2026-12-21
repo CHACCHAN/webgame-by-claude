@@ -3,6 +3,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Track } from '../track/Track';
 import { EDWARDS_FIELD, EDWARDS_ROUTE, edwardsFrame, edwardsHeight } from '../track/courseDesign';
 import { rng } from '../util/math';
+import { equipment, fireStation, jetBays, observationPost, parkedEquipment, parkedTransform, type Parked } from './airfieldParking';
+import { boardingStand, extinguisher, fighterShade, guardSignal, observationCabin, type Fitting } from './airfieldFrames';
+import { LIFT_SLAB } from './airbasePavement';
 import { buildAirbaseScrub, scrubPlants } from './airbaseScrub';
 import type { ShadeCaster } from './farShade';
 import { LED, SODIUM, type Lamp, type SceneryQuality } from './TrackScenery';
@@ -41,6 +44,7 @@ export interface StructureEnv {
   ground: (x: number, z: number) => number;
   heading: number;
   lane: number;
+  vehicles?: readonly Parked[];
   iRunway: number;
   iLake: number;
   strips: [number, number][];
@@ -489,76 +493,65 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   // ============================================================================================
   // 3. FLIGHT-LINE SUNSHADES, JET BLAST DEFLECTORS & GROUND SUPPORT EQUIPMENT (GSE)
   // ============================================================================================
-  // Axle positions along the vehicle's local X. Seat each tyre on its own patch of sloping
-  // apron. The indexed wheel is shared until put() expands it into the wall batch.
-  const wheels = (a: number, b: number, yaw: number, halfTrack: number, radius: number, ...axles: number[]) => {
-    const tyre = new THREE.CylinderGeometry(radius, radius, 0.72 * radius, 8).rotateX(Math.PI / 2);
-    const c = Math.cos(yaw), s = Math.sin(yaw);
-    for (const x of axles) for (const z of [-halfTrack, halfTrack]) {
-      put(solid, tyre, '#232629', a + z * c - x * s, b + x * c + z * s, radius - 0.008, yaw);
+  // Each tyre, shell and shadow refers to the same footprint and grade.
+  // The tanker's long axis used to be local Z. All five now face -X.
+  for (const vehicle of env.vehicles ?? parkedEquipment(lane)) {
+    const { type } = vehicle;
+    const root = parkedTransform(vehicle, LIFT_SLAB);
+    const part = (bucket: THREE.BufferGeometry[], shape: THREE.BufferGeometry, colour: string,
+      x = 0, y = 0, z = 0) => {
+      bucket.push(colored(shape, colour).translate(x, y, z).applyMatrix4(root));
+    };
+    if (type === 'Rescue') {
+      part(solid, new THREE.BoxGeometry(9.8, 3.1, 3.2), '#c4df22', 0, 1.9);
+      part(glass, new THREE.BoxGeometry(1.6, 1.3, 3.16), '#1c2832', -4.4, 2.5);
+      part(solid, new THREE.BoxGeometry(9.2, 0.85, 3.0), '#24272d', 0, 0.55);
+    } else if (type === 'Tanker') {
+      part(solid, new THREE.BoxGeometry(3.2, 2.7, 2.6), '#e6e8ec', -5.7, 1.55);
+      part(glass, new THREE.BoxGeometry(0.2, 1.1, 2.4), '#2b3c46', -7.25, 2.1);
+      part(metal, new THREE.CylinderGeometry(1.35, 1.35, 9.2, 14).rotateZ(Math.PI / 2), '#e5e7eb', 0.6, 2.1);
+      part(solid, new THREE.CylinderGeometry(1.38, 1.38, 1.2, 14).rotateZ(Math.PI / 2), '#d62822', 0.6, 2.1);
+      part(solid, new THREE.BoxGeometry(10.5, 0.9, 2.6), '#2d3138', 0, 0.65);
+    } else if (type === 'Tug') {
+      part(solid, new THREE.BoxGeometry(3.8, 1.25, 1.9), '#e2a814', 0, 0.75);
+      part(glass, new THREE.BoxGeometry(1.5, 0.85, 1.65), '#252930', -0.3, 1.65);
+      part(metal, new THREE.BoxGeometry(3.4, 0.12, 0.12), '#c8ccd0', -3.5, 0.45);
+    } else if (type === 'Cart') {
+      part(solid, new THREE.BoxGeometry(2.6, 1.35, 1.45), '#df6c18', 0, 0.85);
+      part(solid, new THREE.BoxGeometry(2.2, 0.32, 1.35), '#e8eaee', 0, 1.62);
+    } else {
+      part(solid, new THREE.BoxGeometry(5.2, 1.9, 2.3), '#e6a814', 0, 1.15);
+      part(glass, new THREE.BoxGeometry(2.6, 0.85, 2.1), '#1f2e38', 0, 2.25);
     }
-  };
+    const { track: halfTrack, radius, axles } = equipment[type];
+    const tyre = new THREE.CylinderGeometry(radius, radius, 0.72 * radius, 8).rotateX(Math.PI / 2);
+    for (const x of axles) for (const z of [-halfTrack, halfTrack]) part(solid, tyre, '#232629', x, radius, z);
+  }
+
 
   // Parked jets stand at a = apron.a0 + 33 + k * 66 (k = 0..9 except 4), b = lane + 78.
-  // Open-bay steel fighter sunshades over 3 of the spots + GSE beside the jets
-  for (let k = 0; k < 10; k++) {
-    if (k === 4) continue;
-    const ja = fld.apron.a0 + 33 + k * 66;
-    const jb = lane + 78;
-    // Fighter Sunshade Canopy over spots 0, 1, 2 (iconic Mojave desert flight-line fighter shelters!)
-    if (k <= 2) {
-      const sw = 24, sd = 26, sh = 8.4;
-      put(metal, new THREE.BoxGeometry(sd, 0.55, sw), '#c6c9ce', ja, jb + 1, sh);
-      put(solid, new THREE.BoxGeometry(sd + 0.4, 0.75, sw + 0.4), '#2d4059', ja, jb + 1, sh + 0.35);
-      for (const sx of [-10, 10]) {
-        for (const sz of [-10.5, 10.5]) {
-          put(metal, new THREE.BoxGeometry(0.45, sh, 0.45), '#6f757e', ja + sz, jb + 1 + sx, sh / 2);
-          put(solid, new THREE.BoxGeometry(0.85, 1.0, 0.85), '#d99a14', ja + sz, jb + 1 + sx, 0.5);
-        }
-      }
-      put(lit, new THREE.BoxGeometry(14, 0.18, 1.2), '#fff2d2', ja, jb + 1, sh - 0.32);
-    }
-
-    // Ground Support Equipment (GSE) parked neatly beside each jet (always b >= lane + 63, clear of racing lane!)
-    // Yellow aircraft tow tug
-    if (k % 2 === 0) {
-      const ta = ja - 14.5, tb = jb - 6.5;
-      put(solid, new THREE.BoxGeometry(3.8, 1.25, 1.9), '#e2a814', ta, tb, 0.75, 0.22);
-      put(solid, new THREE.BoxGeometry(1.5, 0.85, 1.65), '#252930', ta - 0.3, tb + 0.2, 1.65, 0.22);
-      put(metal, new THREE.BoxGeometry(3.4, 0.12, 0.12).translate(-3.5, 0, 0), '#c8ccd0', ta, tb, 0.45, 0.22);
-      wheels(ta, tb, 0.22, 0.9, 0.37, -1.22, 1.22);
-    }
-    // Mobile GPU / Power Cart (orange & white)
-    const ga = ja + 13.5, gb = jb - 4.0;
-    put(solid, new THREE.BoxGeometry(2.6, 1.35, 1.45), '#df6c18', ga, gb, 0.85, -0.35);
-    put(solid, new THREE.BoxGeometry(2.2, 0.32, 1.35), '#e8eaee', ga, gb, 1.62, -0.35);
-    wheels(ga, gb, -0.35, 0.69, 0.24, -0.88, 0.88);
-    // Boarding ladder stand beside cockpit
-    put(metal, new THREE.BoxGeometry(1.1, 2.3, 2.4), '#d99a14', ja + 9.2, jb - 3.2, 1.15);
-    // Red fire extinguisher
-    put(solid, new THREE.CylinderGeometry(0.32, 0.32, 1.35, 8), '#c8241d', ja - 11.5, jb + 5.0, 0.67);
+  // Use the actual slab as the datum for exterior equipment. The surrounding
+  // soil and its bilinear height are different from the grade of the concrete.
+  const finishes = { metal, concrete: solid, glass, light: lit };
+  function fitting(a: number, b: number): Fitting {
+    const lift = edwardsHeight(a) + LIFT_SLAB - at(a, b, 0).y;
+    return (finish, geometry, color) => put(finishes[finish], geometry, color, a, b, lift);
+  }
+  const fall = (fld.lake - fld.top) / L;
+  for (const k of jetBays) {
+    const a = fld.apron.a0 + 33 + k * 66;
+    const b = lane + 78;
+    if (k <= 2) fighterShade(fitting(a, b + 1), fall, detail);
+    boardingStand(fitting(a + 9.2, b - 3.2), detail);
+    extinguisher(fitting(a - 11.5, b + 5), detail);
   }
 
-  // Two white/yellow JP-8 Aviation Fuel Tanker Trucks + Red/White Checkered Follow-Me SUV + Apron Edge Perimeter Bollards
-  for (const [fa, fb, fyaw] of [[fld.apron.a0 + 305, lane + 76, 0.15], [fld.apron.a0 + 675, lane + 84, -0.3]] as const) {
-    // The tanker runs along the chassis' Z. Turn the cab, tank and axles about the same centre.
-    const b = fb + 1.2;
-    put(solid, new THREE.BoxGeometry(2.6, 2.7, 3.2).translate(0, 0, -5.7), '#e6e8ec', fa, b, 1.55, fyaw);
-    put(glass, new THREE.BoxGeometry(2.4, 1.1, 0.2).translate(0, 0, -7.25), '#2b3c46', fa, b, 2.1, fyaw);
-    put(metal, new THREE.CylinderGeometry(1.35, 1.35, 9.2, 14).rotateX(Math.PI / 2).translate(0, 0, 0.6), '#e5e7eb', fa, b, 2.1, fyaw);
-    put(solid, new THREE.CylinderGeometry(1.38, 1.38, 1.2, 14).rotateX(Math.PI / 2).translate(0, 0, 0.6), '#d62822', fa, b, 2.1, fyaw);
-    put(solid, new THREE.BoxGeometry(2.6, 0.9, 10.5), '#2d3138', fa, b, 0.65, fyaw);
-    wheels(fa, b, fyaw - Math.PI / 2, 1.23, 0.53, -5.65, 2.45, 3.9);
-  }
-  // USAF Flagpole plaza & Checkered Follow-Me Truck beside the Base Operations / Control Tower entry
+  // Flagpole plaza beside Base Operations.
   const fpA = fld.apron.a0 + 395, fpB = fld.apron.b1 + 1;
   put(metal, new THREE.CylinderGeometry(0.12, 0.22, 22 + EMBED, 8), '#dcdfe4', fpA, fpB, (22 - EMBED) / 2);
   put(solid, new THREE.BoxGeometry(0.12, 2.6, 4.4), '#1c3f8a', fpA + 2.2, fpB, 20.3);
   put(solid, new THREE.BoxGeometry(0.14, 0.45, 4.4), '#c8241d', fpA + 2.2, fpB, 19.3);
   put(solid, new THREE.BoxGeometry(0.14, 0.45, 4.4), '#eef0f4', fpA + 2.2, fpB, 19.8);
-  put(solid, new THREE.BoxGeometry(5.2, 1.9, 2.3), '#e6a814', fld.apron.a0 + 365, lane + 62, 1.15, 0.4);
-  put(glass, new THREE.BoxGeometry(2.6, 0.85, 2.1), '#1f2e38', fld.apron.a0 + 365, lane + 62, 2.25, 0.4);
-  wheels(fld.apron.a0 + 365, lane + 62, 0.4, 1.09, 0.42, -1.68, 1.68);
 
   // ============================================================================================
   // 4. SUPPORT CAMPUS, FUEL FARM, ARFF FIRE STATION & SOLAR POWER ARRAY
@@ -576,28 +569,69 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     if (h > 9) put(lit, new THREE.BoxGeometry(0.35, 1.5, w * 0.78), '#ffe2b0', a, b - d / 2 - 0.15, h * 0.28);
   }
 
-  // ARFF Crash / Fire Rescue Station (beside the parallel taxiway, safely 82 m clear of taxiway!)
-  const arffA = 1320, arffB = fld.taxiway + 95;
-  put(solid, new THREE.BoxGeometry(28, 8.8, 44), '#a89f92', arffA, arffB, 4.4);
-  put(solid, new THREE.BoxGeometry(28.8, 1.4, 44.8), '#a6221c', arffA, arffB, 8.9);
-  putSign(14, 3.2, [1, 7], '-x', arffA, arffB - 14.3, 7.6);
-  // 4 red apparatus bay doors facing the airfield + illuminated interior strips
-  for (let i = 0; i < 4; i++) {
-    const ba = arffA - 15 + i * 10;
-    put(metal, new THREE.BoxGeometry(0.5, 5.4, 6.8), '#9b1c17', ba, arffB - 14.1, 2.7);
-    put(lit, new THREE.BoxGeometry(0.3, 0.9, 5.8), '#ffe6b5', ba, arffB - 14.35, 4.6);
+  // The fire station backs onto the desert, with four sectional bay doors
+  // facing the service driveway. Bury the slab below the grade at both ends.
+  const { a: arffA, b: arffB } = fireStation;
+  const face = arffB - 14;
+  const bay = (a: number, out: number, up: number, width: number, depth: number, height: number,
+    colour: string, list = metal) => put(list, new THREE.BoxGeometry(depth, height, width), colour, arffA + a, face - out, up);
+  bay(0, -14, 4.3, 44, 28, 8.9, '#ada698', solid);
+  bay(0, -14, 0.38, 44.24, 28.24, 1.08, '#75746e', solid);
+  bay(0, -14, 8.51, 44.92, 28.92, 0.28, '#4b443f');
+  bay(0, -14, 9.08, 45.12, 29.12, 0.91, '#9b2e27');
+  bay(0, -14, 9.55, 45.22, 29.22, 0.12, '#bdb5a6');
+  bay(0, -14, 9.59, 44.74, 28.74, 0.09, '#6a6a63');
+  // Mount the enamel sign between the door hoods and the fascia.
+  bay(0, 0.21, 7.04, 14.36, 0.55, 2.48, '#554f49');
+  putSign(14, 2.2, [1, 7], '-x', arffA, face - 0.515, 7.04);
+  for (const a of [-15, -5, 5, 15]) {
+    bay(a, 0.126, 2.7, 7.32, 0.23, 5.48, '#292727');
+    bay(a, 0.233, 2.69, 6.95, 0.11, 5.25, '#a02924');
+    bay(a, 0.395, 5.56, 7.6, 0.94, 0.17, '#68635d');
+    bay(a, 0.639, 5.438, 5.24, 0.23, 0.074, '#fff4df', lit);
+    bay(a, 0.314, 3.608, 6.52, 0.072, 0.716, '#242529');
+    for (let j = 0; j < 6; j++) {
+      const x = a + (j - 2.5) * 1.07;
+      bay(x, 0.342, 3.608, 0.966, 0.07, 0.56, '#d5e5de', lit);
+    }
+    if (detail) for (let j = 1; j <= 8; j++) {
+      if (j === 6) continue;
+      const fold = new THREE.PlaneGeometry(6.9, 0.053).rotateX(-0.39).rotateY(-Math.PI / 2);
+      put(metal, fold, '#7e2822', arffA + a, face - 0.299, j * 0.59);
+    }
+    for (const side of [-1, 1]) {
+      const x = a + side * 3.67;
+      bay(x, 0.265, 2.7, 0.22, 0.57, 5.58, '#86827b');
+      if (detail) {
+        put(metal, new THREE.CylinderGeometry(0.104, 0.12, 1.47, 8), '#e3a710', arffA + x, face - 0.946, 0.668);
+        put(metal, new THREE.CylinderGeometry(0.107, 0.11, 0.132, 8), '#cfccc0', arffA + x, face - 0.946, 1.161);
+      }
+    }
   }
-  // Hose drying & watch tower on fire station + red roof beacon
-  put(solid, new THREE.BoxGeometry(6.5, 17, 6.5), '#9c9387', arffA + 18, arffB + 4, 8.5);
-  put(glass, new THREE.BoxGeometry(6.8, 2.8, 6.8), '#9be6d2', arffA + 18, arffB + 4, 15.2);
+  for (const side of [-1, 1]) {
+    // Ribs above the blockwork, eave gutters, a man door and downpipe.
+    put(solid, siding(27.9, 7.44, detail), '#c2bbae', arffA + side * 22.04, arffB, 4.67, side < 0 ? Math.PI : 0);
+    bay(side * 20.36, 0.14, 1.12, 1.48, 0.35, 2.42, '#353939');
+    bay(side * 20.36, 0.29, 1.13, 1.18, 0.12, 2.23, '#716f70');
+    bay(side * 20.36, 0.36, 1.61, 0.82, 0.06, 0.75, '#42636e', glass);
+    bay(side * 20.36, 0.374, 2.37, 1.92, 1.34, 0.13, '#5a5550');
+    bay(side * 21.672, 0.16, 4.15, 0.21, 0.32, 8.6, '#726e6b');
+    bay(side * 12.6, -0.13, 7.16, 9.23, 0.32, 0.84, '#3b4042');
+    for (let j = 0; j < 6; j++) bay(side * (8.84 + 1.5 * j), 0.026, 7.16, 1.34, 0.05, 0.64, '#86a1a5', glass);
+    bay(side * 9.4, -13, 10.06, 3.6, 6.6, 0.91, '#8d9090');
+    bay(side * 9.4, -13, 10.53, 3.72, 6.72, 0.13, '#bfc1ba');
+  }
+  // The hose-drying tower rises through the roof. Recess the windows between piers.
+  bay(18, -18, 12.05, 6.5, 6.5, 5.22, '#9c9387', solid);
+  bay(18, -18, 14.44, 6.8, 6.8, 0.31, '#716f69');
+  bay(18, -18, 15.6, 6.36, 6.36, 2.14, '#71a5a6', glass);
+  for (const sign of [-1, 1]) for (const x of [-3.16, -1.59, 0, 1.59, 3.16]) {
+    bay(18 + x, -18 + sign * 3.18, 15.6, 0.14, 0.24, 2.16, '#3f4a4f');
+    if (Math.abs(x) < 3) bay(18 + sign * 3.18, -18 + x, 15.6, 0.24, 0.14, 2.16, '#3f4a4f');
+  }
+  bay(18, -18, 16.76, 7.26, 7.26, 0.54, '#912e25');
   roofLamps.push(at(arffA + 18, arffB + 4, 17.6));
-  // Two bright lime-yellow ARFF Oshkosh-style Crash Rescue Trucks parked ready on the fire apron!
-  for (const offset of [-10, 8]) {
-    put(solid, new THREE.BoxGeometry(9.8, 3.1, 3.2), '#c4df22', arffA + offset, arffB - 24, 1.9);
-    put(glass, new THREE.BoxGeometry(1.6, 1.3, 2.8), '#1c2832', arffA + offset, arffB - 28.4, 2.5);
-    put(solid, new THREE.BoxGeometry(9.2, 0.85, 3.0), '#24272d', arffA + offset, arffB - 24, 0.55);
-    wheels(arffA + offset, arffB - 24, 0, 1.49, 0.58, -3.18, 1.7, 3.22);
-  }
+
   casters.push({ x: place(arffA, arffB).x, z: place(arffA, arffB).z, r: 24, top: place(arffA, arffB).y + 17 });
 
   // JP-8 Aviation Fuel Farm (4 white bulk storage tanks + containment berm wall + manifold piping, west of taxiway)
@@ -638,27 +672,13 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     }
   }
 
-  // 5a-2. Iconic USAF Runway Supervisory Unit (RSU) + EOR Armament Check Pad & Standby Crash Truck at Runway 04R Hold-Short!
-  // Positioned safely at a = 35..110, b = +112..145 (clear of both taxiway and Runway 04R, right in view at 03_taxiway_hold!)
-  const rsuA = 55, rsuB = 112;
-  // RSU elevated red/white checkered glass observation shack on steel legs + weather mast + standby crew SUV
-  put(solid, new THREE.BoxGeometry(8.0, 0.4, 14.0), '#7a7770', rsuA, rsuB, 0.2);
-  put(metal, new THREE.BoxGeometry(0.28, 4.2, 0.28), '#7a8088', rsuA - 2.2, rsuB - 2.0, 2.1);
-  put(metal, new THREE.BoxGeometry(0.28, 4.2, 0.28), '#7a8088', rsuA + 2.2, rsuB - 2.0, 2.1);
-  put(metal, new THREE.BoxGeometry(0.28, 4.2, 0.28), '#7a8088', rsuA - 2.2, rsuB + 2.0, 2.1);
-  put(metal, new THREE.BoxGeometry(0.28, 4.2, 0.28), '#7a8088', rsuA + 2.2, rsuB + 2.0, 2.1);
-  put(solid, new THREE.BoxGeometry(5.2, 3.2, 5.8), '#d63226', rsuA, rsuB, 5.8);
-  put(solid, new THREE.BoxGeometry(5.3, 1.1, 5.9), '#f0f2f5', rsuA, rsuB, 4.8);
-  put(glass, new THREE.BoxGeometry(5.45, 1.55, 6.05), '#92eed4', rsuA, rsuB, 6.1);
-  put(metal, new THREE.BoxGeometry(6.2, 0.35, 6.6), '#2f343c', rsuA, rsuB, 7.6);
-  put(metal, new THREE.CylinderGeometry(0.08, 0.14, 6.0, 6), '#c8ccd2', rsuA + 2.0, rsuB + 1.8, 10.6);
-  mastLamps.push(at(rsuA + 2.0, rsuB + 1.8, 13.7));
-  // Concrete EOR blast deflector + standby lime-yellow ARFF fire truck + mobile floodlight tower at 04R threshold
-  put(solid, new THREE.BoxGeometry(14, 3.6, 1.2), '#8c8880', rsuA + 42, rsuB + 12, 1.8);
-  put(solid, new THREE.BoxGeometry(9.2, 3.0, 3.1), '#c4df22', rsuA + 24, rsuB - 14, 1.85, -0.3);
-  put(glass, new THREE.BoxGeometry(1.5, 1.2, 3.16).translate(-3.9, 0, 0), '#1d2b35', rsuA + 24, rsuB - 14, 2.4, -0.3);
-  wheels(rsuA + 24, rsuB - 14, -0.3, 1.49, 0.58, -3.08, 1.55, 3.05);
-  addLatticeMast(rsuA - 18, rsuB + 8, 11.5, LED, iRunway - 80, false);
+  // The observation hut and its access stairs are on the apron side of the
+  // parallel taxiway. Keep a clear view across 04R's approach.
+  const { a: rsuA, b: rsuB } = observationPost;
+  observationCabin(fitting(rsuA, rsuB), detail);
+  const [mx, mz] = f.at(rsuA + 1.8, rsuB + 2);
+  mastLamps.push(new THREE.Vector3(mx, edwardsHeight(rsuA) + LIFT_SLAB + 13.65, mz));
+  addLatticeMast(rsuA - 18, rsuB + 8, 11.5, LED, 2669, false);
 
   // 5b. 4-unit PAPI beside 04R's aiming point, on the left: the inner unit 15 m from the edge, 9 m apart. Seen from
   // a vehicle on the runway (far below the glide path) all four show red.
@@ -717,7 +737,8 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   addWindsock(180, HALF + 42);
   addWindsock(L - 220, -(HALF + 42));
 
-  // 5g. Taxiway Guidance Signs (`04R-22L` red hold-short + yellow `A` signs) & Flashing Wig-Wag Runway Guard Lights!
+  // 5g. The alternating guard lights sit inboard of the hold signs, in the
+  // same transverse line. Staggering them hid the lettering on approach.
   const legs = (p: THREE.Vector3, hdg: number, halfSpan: number, top: number) => {
     for (const x of [-halfSpan, halfSpan]) {
       putWorld(metal, post(0.11, top).translate(x, 0, 0), '#8a9098', p.x, p.z, 0, hdg);
@@ -725,18 +746,22 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   };
   const iHold = iRunway - 125;
   for (const s of [-1, 1]) {
-    const p = track.pointAt(iHold, s * (track.pave[iHold] / 2 + 4.8));
+    const edge = track.pave[iHold] / 2;
+    const p = track.pointAt(iHold, s * (edge + 7.7));
     const hdg = track.headingAt(iHold);
     // Red mandatory hold-short sign box (`04R-22L`)
     putWorld(metal, new THREE.BoxGeometry(3.8, 1.35, 0.35), '#181b20', p.x, p.z, 1.05, hdg);
     legs(p, hdg, 1.35, 0.42);
     putSignWorld(3.6, 1.2, [0, 4], '-z', p.x - Math.sin(hdg) * 0.20, p.z - Math.cos(hdg) * 0.20, 1.05, hdg);
-    // Alternating amber Wig-Wag Runway Guard Light pair (`anim = 2.0 / 2.5`)!
-    const wp = track.pointAt(iHold - 3, s * (track.pave[iHold] / 2 + 2.8));
-    putWorld(solid, new THREE.BoxGeometry(1.2, 0.75, 0.55), '#e0a214', wp.x, wp.z, 0.55, hdg);
-    legs(wp, hdg, 0.36, 0.21);
-    lights.push({ x: wp.x - Math.cos(hdg) * 0.3, y: wp.y + 0.68, z: wp.z + Math.sin(hdg) * 0.3, color: AMBER, size: 3.0, anim: 2.0 });
-    lights.push({ x: wp.x + Math.cos(hdg) * 0.3, y: wp.y + 0.68, z: wp.z - Math.sin(hdg) * 0.3, color: AMBER, size: 3.0, anim: 2.5 });
+    const wp = track.pointAt(iHold, s * (edge + 3.7));
+    wp.y = ground(wp.x, wp.z);
+    const approach = track.pointAt(iHold - 50);
+    const aim = new THREE.Matrix4().makeRotationY(Math.atan2(wp.x - approach.x, wp.z - approach.z)).setPosition(wp);
+    const seats = guardSignal((_, g, color) => metal.push(colored(g.applyMatrix4(aim), color)));
+    seats.forEach((seat, i) => {
+      const { x, y, z } = seat.applyMatrix4(aim);
+      lights.push({ x, y, z, color: [8, 3.45, 0.22], size: 3.6, anim: 2 + i * 0.5 });
+    });
   }
   // Taxiway directional signs (`A`, `← A 04R →`) along taxiway bends
   for (const [idx, cell] of [[iRunway - 580, [1, 4] as SignCell], [iRunway - 1400, [2, 4] as SignCell], [iRunway - 2100, [3, 4] as SignCell]] as const) {

@@ -53,6 +53,7 @@ describe('Edwards scrub', () => {
         a + r > a0 && a - r < a1 && b + r > b0 && b - r < b1;
       if (hits(apron.a0 - 90, apron.a1 + 90, apron.b0 - 80, apron.b1 + 290)) return true;
       if (hits(-120, apron.a0 + 100, taxiway - 55, taxiway + 55) || hits(-120, 210, -20, taxiway + 60)) return true;
+      if (hits(90, 152, 392, 472) || hits(1293, 1347, 392, 493)) return true;
       if (hits(4100, Infinity, 140, 550)) return true;
       if (Math.hypot(a - sites.fuelA, b - sites.fuelB) < 75 + r || Math.hypot(a - sites.arffA, b - sites.arffB) < 60 + r) return true;
       const [x, z] = frame.at(a, b);

@@ -5,10 +5,11 @@ import type { Track } from '../track/Track';
 import type { TerrainData } from '../track/terrain';
 import { EDWARDS_FIELD, EDWARDS_ROUTE, edwardsFrame, edwardsHeight } from '../track/courseDesign';
 import { gridGeometry, type Lamp, type SceneryQuality, type SceneryResult } from './TrackScenery';
+import { parkedEquipment, parkedTransform, jetBays } from './airfieldParking';
 import { cullRoad } from './groundCull';
 import { tiles } from './autobahnScenery';
 import { desertMaterial, type LakeMarks } from './airbaseGround';
-import { addSlab, addStrip, LIFT_SLAB, LIFT_STRIP, PAVE_APRON, PAVE_RUNWAY, PAVE_TAXI, pavementBed, pavementGeometry, pavementMaterial, runwayNumbers, taxiwayStrips } from './airbasePavement';
+import { addServicePavement, addSlab, addStrip, LIFT_SLAB, LIFT_STRIP, PAVE_APRON, PAVE_RUNWAY, PAVE_TAXI, pavementBed, pavementGeometry, pavementMaterial, runwayNumbers, taxiwayStrips } from './airbasePavement';
 import { buildAirbaseStructures, type AirbaseLight } from './airbaseStructures';
 import { shadeScene, type ShadeCaster } from './farShade';
 import { makeGlowTexture } from './textures';
@@ -104,6 +105,8 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
   for (const sl of slabs) addSlab(out, sl, sl.id === 'runway' ? PAVE_RUNWAY : PAVE_APRON, plane, LIFT_SLAB);
   const strips = taxiwayStrips(track);
   for (const [a, b] of strips) addStrip(out, track, a, b, PAVE_TAXI, LIFT_STRIP);
+  addServicePavement(out, track);
+  const equipment = parkedEquipment(lane);
   const roadMaterial = pavementMaterial(
     {
       runwayLength: fld.runway.length,
@@ -114,7 +117,7 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
       spots: { every: 66, depth: 92 },
       start: route.startA - track.startS - fld.apron.a0,
     },
-    runwayNumbers(['04', 'R'], ['22', 'L']),
+    runwayNumbers(['04', 'R'], ['22', 'L'], lane, equipment),
     !!quality.surfaceDetail,
   ) as unknown as THREE.MeshStandardMaterial;
   // the vehicles' shade under the masts, in the headlights and from the sky (`render/vehicleShade.ts`). Low uses contact alone.
@@ -136,6 +139,7 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
     ground,
     heading: HEADING,
     lane,
+    vehicles: equipment,
     iRunway,
     iLake,
     strips,
@@ -164,17 +168,13 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
   }
 
   // ---------------------------------------------------------------- parked aircraft
-  // (the fighters' own models when `loadParkedJets` has brought them (render/parkedJets.ts), the wheels on the apron's
-  // slab; a type without one is the procedural stand-in, as before. Quality low keeps the stand-ins: the models cost
-  // it 0.4–1 s of loading and ~34 MB of video memory for a picture it draws without shadows)
-  const spots = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].filter((k) => k !== 4).map((k) => {
-    // on its spot's lead-in line, nose to the taxi lane
-    const p = place(fld.apron.a0 + 33 + k * 66, lane + 78, 0);
-    // the 412th Test Wing's own type: an F-15J (JASDF) or the one Su-47 ever built would not stand here (12-03)
-    return { position: p, heading: HEADING - Math.PI / 2, id: 'f15c' as const };
-  });
+  // The 412th Test Wing's F-15Cs face the ramp lane. A missing file and
+  // low quality use the stand-ins, seated on the same sloping slab.
+  const spots = jetBays.map((k) => ({
+    id: 'f15c', matrix: parkedTransform({ a: fld.apron.a0 + 33 + k * 66, b: lane + 78, yaw: -Math.PI / 2 }, LIFT_SLAB),
+  }));
   const modelled = quality.surfaceDetail ? spots.filter((s) => parkedModelReady(s.id)) : [];
-  const fromModels = parkedFromModels(modelled.map((s) => ({ ...s, position: s.position.clone().setY(plane(s.position.x, s.position.z) + LIFT_SLAB) })));
+  const fromModels = parkedFromModels(modelled);
   if (fromModels) {
     fromModels.traverse((o) => {
       o.castShadow = shadows && o.name === 'parked-airframe';
@@ -242,8 +242,10 @@ function fieldLights(list: Light[]) {
   const uniforms = { uTime: uniform(0), uIntensity: uniform(1) };
   const mat = new SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
   const t = uniforms.uTime;
-  // obstruction lights blink slowly; the beacon turns (a flash every 2.4 s per lens); the approach's flash runs twice a second
-  const blink = step(0.5, fract(t.mul(0.5).add(aAnim)));
+  // The two guard lenses have opposite phase. The beacon turns once in
+  // 2.4 s and the approach's flash runs twice a second.
+  const guard = aAnim.greaterThanEqual(2).and(aAnim.lessThan(5));
+  const blink = step(0.5, fract(t.mul(0.8).add(aAnim)));
   const beacon = step(fract(t.mul(0.42).add(aAnim)), 0.07);
   const running = step(fract(t.mul(2).sub(aAnim)), 0.07);
   const on = select(aAnim.greaterThanEqual(10), running, select(aAnim.greaterThanEqual(5), beacon, select(aAnim.greaterThanEqual(2), blink, 1)));
@@ -252,11 +254,16 @@ function fieldLights(list: Light[]) {
   mat.positionNode = aPos;
   // sized in pixels of a 1080-line screen, whatever the distance and the drawing resolution (as the towns' lights)
   mat.sizeAttenuation = false;
-  mat.scaleNode = clampNode(aSize.mul(260).div(max(dist, 1)), 2.1, aSize.mul(4.5)).div(1080).mul(2).div(projY);
+  const limit = aSize.mul(select(guard, 18, 4.5));
+  mat.scaleNode = clampNode(aSize.mul(260).div(max(dist, 1)), 2.1, limit).div(1080).mul(2).div(projY);
   const fade = exp(dist.mul(-0.00012));
   const glow = makeGlowTexture();
   Object.assign(mat, { _fieldGlow: glow }); // TSL-only texture owned by this course
-  mat.colorNode = aCol.mul(on).mul(texture(glow, uv()).r).mul(uniforms.uIntensity).mul(fade.mul(0.8).add(0.2));
+  const falloff = texture(glow, uv());
+  // The unpremultiplied red channel is flat near the centre. Keep the
+  // broad profile at a distance, but fit the guard flash inside its bezel.
+  const profile = select(guard, falloff.a.mul(falloff.a), falloff.r);
+  mat.colorNode = aCol.mul(on).mul(profile).mul(uniforms.uIntensity).mul(fade.mul(0.8).add(0.2));
   const object = new THREE.Sprite(mat as unknown as THREE.SpriteMaterial);
   object.count = n;
   object.frustumCulled = false;

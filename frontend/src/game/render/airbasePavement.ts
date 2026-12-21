@@ -6,6 +6,7 @@ import type { HeightGrid } from '../track/terrain';
 import type { Track } from '../track/Track';
 import { groundNoise, hash2, vnoise, type Float, type Vec2, type Vec3, type Vec4 } from './tslNoise';
 import { airfieldGrain, crackCoverage } from './airbaseGround';
+import { PARKING, paintParking, yardPoint, type Parked } from './airfieldParking';
 import { wetness } from './weather';
 import { waterFilm } from './wetRoad';
 import { GROUND_BACK, beamBackPerPixel, groundBack, paintBack } from './beamPattern';
@@ -21,7 +22,7 @@ import { GROUND_BACK, beamBackPerPixel, groundBack, paintBack } from './beamPatt
  * touch down. Taxiway: yellow centre line, double yellow edge lines, the holding position before the runway.
  * Apron: the taxi lane, the lead-off to the taxiway, lead-ins to the parking spots and the game's start line.
  */
-export const PAVE_TAXI = 0, PAVE_RUNWAY = 1, PAVE_APRON = 2;
+export const PAVE_TAXI = 0, PAVE_RUNWAY = 1, PAVE_APRON = 2, PAVE_SERVICE = 3;
 
 /** The concrete and the taxiways are just above the tyre contacts. Make room
  * under them in the visible ground, leaving the survey and its colliders alone.
@@ -43,7 +44,11 @@ export function pavementBed(g: HeightGrid): HeightGrid {
       const a = x * f.ax + z * f.az;
       if (a < -pad || a > runway.length + pad) continue;
       const b = x * f.bx + z * f.bz;
-      const concrete = Math.abs(b) <= runway.width / 2 + pad ||
+      // Leave a recess under both yards, including the driveways. The bay
+      // curbs are on the field grade even near the taxiway's crossfall.
+      const yard = b >= 392 - pad && ((a >= 90 - pad && a <= 152 + pad && b <= 472 + pad) ||
+        (a >= 1293 - pad && a <= 1347 + pad && b <= 493 + pad));
+      const concrete = yard || Math.abs(b) <= runway.width / 2 + pad ||
         (a >= apron.a0 - pad && a <= apron.a1 + pad && b >= apron.b0 - pad && b <= apron.b1 + pad);
       const taxi = a <= apron.a1 && b >= -pad && b < apron.b1 + pad && roadDist && roadDist[k] <= 11.5 + pad;
       // At the beginning of the course part of the apron also lies *behind* the
@@ -74,8 +79,11 @@ export interface PaveMarks {
 /** numbers block on the runway (m): its width, its length, and where it begins behind the threshold */
 const NUM_W = 22, NUM_H = 44, NUM_AT = 62;
 
-/** the surface-painted holding position sign in the hold box (m): its box across and along, as `pavementMaterial` paints it */
-const HOLD_W = 12.4, HOLD_L = 6.2, HOLD_FROM = -7.2;
+// UFC 3-260-04 figs. 6-3 and 6-10. This is a 23 m taxiway. A pair of
+// signs leaves room for the centre stripe. Use the short inscription (2.74 m)
+// to fit the full paired runway designators between centre and edge.
+const HOLD_W = 8.9, HOLD_L = 3.5, HOLD_FROM = -4.4, HOLD_MARGIN = 0.38;
+const HOLD_CENTRE = 5.55, YELLOW_HALF = 0.1524;
 /** the share of the mask's height the hold sign's strip takes (at the bottom; the designations are above it) */
 const HOLD_V = 0.2;
 
@@ -84,14 +92,14 @@ const HOLD_V = 0.2;
  * threshold), drawn as strokes (no font: the page's may not be there yet). Below them a strip with the taxiway's
  * surface-painted holding position sign, "04R-22L" in one line.
  */
-export function runwayNumbers(near: [string, string], far: [string, string]): THREE.Texture {
+export function runwayNumbers(near: [string, string], far: [string, string], lane: number, vehicles: readonly Parked[]): THREE.Texture {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 640;
   const g = c.getContext('2d')!;
   g.fillStyle = '#000';
-  g.fillRect(0, 0, 512, 512);
-  g.strokeStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.strokeStyle = '#f00';
   g.lineCap = 'butt';
   g.lineJoin = 'miter';
   const kx = 256 / NUM_W, ky = 512 / NUM_H;
@@ -103,7 +111,6 @@ export function runwayNumbers(near: [string, string], far: [string, string]): TH
     '4': [[[2.3, -0.2], [2.3, 5], [0, 1.5], [3.2, 1.5]]],
     R: [[[0, -0.2], [0, 5], [2.3, 5], [3, 4.4], [3, 3.2], [2.3, 2.6], [0, 2.6]], [[1.3, 2.6], [3, -0.2]]],
     L: [[[0, 5.2], [0, 0], [3.2, 0]]],
-    '-': [[[0.3, 2.5], [2.7, 2.5]]],
   };
   const glyph = (ch: string, block: number, x0: number, y0: number, w: number, h: number) => {
     for (const path of GLYPHS[ch] ?? []) {
@@ -121,25 +128,79 @@ export function runwayNumbers(near: [string, string], far: [string, string]): TH
     glyph(num[1], block, 13.4, 24, 5.4, 17);
     glyph(letter, block, 8.3, 2.5, 5.4, 17);
   });
-  // the hold sign, in metres of the box (x across from its left edge, y along from its near edge), 3.6 m characters
-  const kh = 512 / HOLD_W, kv = (640 * HOLD_V) / HOLD_L;
-  g.setTransform(kh, 0, 0, -kv, 0, 640);
-  g.lineWidth = 0.32;
-  const text = `${near[0]}${near[1]}-${far[0]}${far[1]}`;
-  const cw = 1.2, pitch = 1.6, ch = 3.6;
-  const x0 = (HOLD_W - (text.length - 1) * pitch - cw) / 2, y0 = (HOLD_L - ch) / 2;
-  [...text].forEach((chr, k) => {
-    for (const path of GLYPHS[chr] ?? []) {
-      g.beginPath();
-      path.forEach(([px, py], n) => {
-        const X = x0 + k * pitch + (px / 3) * cw, Y = y0 + (py / 5) * ch;
-        if (n) g.lineTo(X, Y);
-        else g.moveTo(X, Y);
-      });
-      g.stroke();
+  // A tall inscription for the very low viewing angle of an approaching
+  // aircraft. Fill outlines so tightly spaced strokes have clear counters.
+  const text = `${near.join('')}-${far.join('')}`;
+  const sx = 512 / HOLD_W, sy = (640 * HOLD_V) / HOLD_L;
+  const unit = (HOLD_L - 2 * HOLD_MARGIN) / 20;
+  const pitch = (HOLD_W - 2 * HOLD_MARGIN - unit * 6) / (text.length - 1);
+  g.fillStyle = '#f00';
+  for (let i = 0; i < text.length; i++) {
+    g.setTransform(unit * sx, 0, 0, unit * sy, sx * (HOLD_MARGIN + pitch * i), 512 + sy * HOLD_MARGIN);
+    g.beginPath();
+    switch (text[i]) {
+      case '0':
+        g.ellipse(3, 10, 3, 10, 0, 0, 2 * Math.PI);
+        g.ellipse(3, 10, 1.48, 6.7, 0, 0, 2 * Math.PI);
+        break;
+      case '2':
+        g.moveTo(0, 5.9);
+        g.bezierCurveTo(0.4, -2.4, 6, -1.9, 6, 5.5);
+        g.bezierCurveTo(6, 10.7, 2.5, 13.2, 1.73, 16.76);
+        g.lineTo(6, 16.76);
+        g.lineTo(6, 20);
+        g.lineTo(0.03, 20);
+        g.bezierCurveTo(0.03, 12.1, 4.4, 9.8, 4.4, 5.8);
+        g.bezierCurveTo(4.4, 2.1, 1.85, 2, 1.45, 6.8);
+        break;
+      case '4':
+        g.moveTo(3.65, 0);
+        g.lineTo(5.06, 0);
+        g.lineTo(5.06, 11.8);
+        g.lineTo(6, 11.8);
+        g.lineTo(6, 14.9);
+        g.lineTo(5.06, 14.9);
+        g.lineTo(5.06, 20);
+        g.lineTo(3.55, 20);
+        g.lineTo(3.55, 14.9);
+        g.lineTo(0, 14.9);
+        g.lineTo(0, 11.8);
+        g.closePath();
+        g.moveTo(3.55, 5.55);
+        g.lineTo(3.55, 11.8);
+        g.lineTo(1.65, 11.8);
+        break;
+      case 'R':
+        g.moveTo(0, 0);
+        g.lineTo(3.75, 0);
+        g.bezierCurveTo(6.52, 0, 6.81, 9.6, 4.39, 11);
+        g.lineTo(6, 20);
+        g.lineTo(4.28, 20);
+        g.lineTo(2.9, 11.3);
+        g.lineTo(1.5, 11.3);
+        g.lineTo(1.5, 20);
+        g.lineTo(0, 20);
+        g.closePath();
+        g.moveTo(1.5, 3.3);
+        g.lineTo(3.55, 3.3);
+        g.bezierCurveTo(4.82, 3.3, 4.82, 8.1, 3.55, 8.1);
+        g.lineTo(1.5, 8.1);
+        break;
+      case 'L':
+        g.moveTo(0.3, 0);
+        g.lineTo(1.85, 0);
+        g.lineTo(1.85, 16.75);
+        g.lineTo(6, 16.75);
+        g.lineTo(6, 20);
+        g.lineTo(0.3, 20);
+        break;
+      case '-':
+        g.rect(0.75, 8.6, 4.5, 2.8);
     }
-  });
+    g.fill('evenodd');
+  }
   g.setTransform(1, 0, 0, 1, 0, 0);
+  paintParking(g, lane, vehicles);
   const t = new THREE.CanvasTexture(c);
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -176,7 +237,7 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
   const lat = pv.x as Float, along = pv.y as Float, kind = pv.z as Float, half = pv.w as Float;
   const at = (positionWorld as unknown as Vec3).xz as unknown as Vec2;
   const wet = wetness as unknown as Float;
-  const isTaxi = F(step(kind, 0.5)), isRunway = F(step(0.5, kind).mul(step(kind, 1.5))), isApron = F(step(1.5, kind));
+  const isTaxi = F(step(kind, 0.5)), isRunway = F(step(0.5, kind).mul(step(kind, 1.5))), isApron = F(step(1.5, kind).mul(step(kind, 2.5)));
   // a pixel's size on the surface, across and along: what a line's edge is smoothed over
   const aL = F(clamp(fwidth(lat), 0.004, 4)), aA = F(clamp(fwidth(along), 0.004, 40));
   const across = (x: Float, lo: number, hi: number) => F(smoothstep(float(lo).sub(aL), float(lo).add(aL), x).mul(smoothstep(float(hi).add(aL), float(hi).sub(aL), x)));
@@ -274,8 +335,20 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
   const h = F(along.sub(marks.hold));
   const numX = lat.div(NUM_W).mul(0.5).add(0.25);
   const designation = vec2(mix(float(1).sub(numX), numX, step(along, L / 2)), fromEnd.sub(NUM_AT).div(NUM_H).mul(1 - HOLD_V).add(HOLD_V));
-  const holdUV = vec2(lat.add(HOLD_W / 2).div(HOLD_W), h.sub(HOLD_FROM).div(HOLD_L).mul(HOLD_V));
-  const glyph = texture(numbers, mix(designation, holdUV, isTaxi)).r;
+  // Mirror the centre offsets, keeping the text upright in both boxes.
+  const panel = F(mix(float(HOLD_CENTRE), float(-HOLD_CENTRE), step(0, lat)).add(lat));
+  const holdUV = vec2(panel.add(HOLD_W / 2).div(HOLD_W), h.sub(HOLD_FROM).div(HOLD_L).mul(HOLD_V));
+  // Reuse the same filtered lookup for the loss of skylight under stationary
+  // equipment. One band holds three bays. Clamp the transverse coordinate in
+  // the clear margin so the shade cannot repeat across the apron.
+  const apron = step(1.5, kind);
+  const row = floor(along.div(PARKING.metres));
+  const band = lat.sub(isApron.mul(marks.lane - PARKING.centre)).div(PARKING.depth).clamp(-0.47, 0.47);
+  const uv = vec2(fract(along.div(PARKING.metres)), row.add(0.5).sub(band).div(PARKING.bands).oneMinus());
+  const ink = texture(numbers, mix(mix(designation, holdUV, isTaxi), uv, apron));
+  const glyph = ink.r;
+  const shade = ink.g.mul(apron);
+  mat.aoNode = shade.mul(0.79).oneMinus();
   const inBlock = F(step(p, NUM_W / 2 - 0.2).mul(step(NUM_AT + 0.2, fromEnd)).mul(step(fromEnd, NUM_AT + NUM_H - 0.2)));
   white = F(max(white, glyph.mul(inBlock)));
   white = F(white.mul(isRunway));
@@ -287,28 +360,27 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
 
   // ---- the taxiway
   let yellow: Float = bakDisc;
-  let redPaint: Float = float(0);
-  const taxiYellow = F(max(across(p, -1, 0.18), max(across(inside, 0.35, 0.52), across(inside, 0.65, 0.82))));
-  // holding position: two solid lines, then two dashed ones on the runway's side + red FAA surface-painted mandatory hold box!
+  // Interrupt both edge lines at the holding position. The centre line
+  // stops a little earlier and resumes beyond the two broken stripes.
+  const centre = across(p, -1, YELLOW_HALF).mul(lengthwise(h, -0.1524, 3.0).oneMinus());
+  const edgeLines = max(across(inside, 0.35, 0.5024), across(inside, 0.6548, 0.8072));
+  const taxiYellow = F(max(centre, edgeLines.mul(lengthwise(h, 0, 2.1).oneMinus())));
   const solid = F(max(lengthwise(h, 0, 0.3), lengthwise(h, 0.6, 0.9)));
   const dashed = F(max(lengthwise(h, 1.2, 1.5), lengthwise(h, 1.8, 2.1)).mul(stripeCover(lat, aL, 1.8, 0.5)));
-  const holdBox = F(lengthwise(h, HOLD_FROM, HOLD_FROM + HOLD_L).mul(across(p, -1, HOLD_W / 2)));
-  const holdBorder = F(holdBox.mul(max(max(lengthwise(h, HOLD_FROM, HOLD_FROM + 0.5), lengthwise(h, HOLD_FROM + HOLD_L - 0.5, HOLD_FROM + HOLD_L)), across(p, HOLD_W / 2 - 0.5, HOLD_W / 2))));
-  // the runway's designation in white inside the red box, read from the taxiway (the strip under the designations)
-  const holdText = F(glyph.mul(holdBox));
-  redPaint = F(max(redPaint, holdBox.mul(float(1).sub(holdBorder)).mul(float(1).sub(holdText)).mul(isTaxi)));
-  white = F(max(white, max(holdBorder, holdText).mul(isTaxi)));
-  yellow = F(max(yellow, max(taxiYellow, max(solid, dashed).mul(step(0.9, inside))).mul(isTaxi)));
+  const holdBox = F(lengthwise(h, HOLD_FROM, HOLD_FROM + HOLD_L).mul(across(p, HOLD_CENTRE - HOLD_W / 2, HOLD_CENTRE + HOLD_W / 2)).mul(isTaxi));
+  let redPaint = holdBox;
+  white = F(max(white, glyph.mul(holdBox)));
+  yellow = F(max(yellow, max(taxiYellow, max(solid, dashed)).mul(isTaxi)));
 
   // ---- the apron
-  let lane = across(F(abs(dl)), -1, 0.18);
+  let lane = across(F(abs(dl)), -1, YELLOW_HALF);
   // the lead-off to the taxiway: a quarter circle from the lane, then straight to the apron's edge
   const cA = F(along.sub(marks.leadOff)), cL = F(dl.sub(marks.turn));
   const onArc = F(step(cA, 0).mul(step(cL, 0)));
   const arcD = F(abs(vec2(cA, cL).length().sub(marks.turn)));
   const aBoth = F(max(aL, aA));
-  lane = F(max(lane, smoothstep(aBoth.add(0.18), float(0.18).sub(aBoth), arcD).mul(onArc)));
-  lane = F(max(lane, lengthwise(F(abs(cA.add(marks.turn))), -1, 0.18).mul(step(0, cL))));
+  lane = F(max(lane, smoothstep(aBoth.add(YELLOW_HALF), float(YELLOW_HALF).sub(aBoth), arcD).mul(onArc)));
+  lane = F(max(lane, lengthwise(F(abs(cA.add(marks.turn))), -1, YELLOW_HALF).mul(step(0, cL))));
   // the parking spots' lead-ins + cross nose-wheel stop bars + red safety clearance boundary line along the flight line!
   lane = F(max(lane, lengthwise(spot, -1, 0.15).mul(across(dl, -marks.spots.depth, 0))));
   lane = F(max(lane, lengthwise(spot, -1, 4.2).mul(across(dl, -78.6, -77.6))));
@@ -323,9 +395,10 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
   // paint: worn by the weather and by tyres
   const worn = F(clamp(n2.mul(0.18).add(0.82).add(aggregate.mul(0.55)).sub(joint.mul(float(1).sub(isTaxi)).mul(0.22)), 0, 1)
     .mul(float(1).sub(rubber.mul(0.75))));
+  // Paint the red panels before their white inscriptions.
+  col = V3(mix(col, vec3(0.54, 0.09, 0.07), redPaint.mul(worn)));
   col = V3(mix(col, vec3(0.75, 0.75, 0.71), white.mul(worn)));
   col = V3(mix(col, vec3(0.74, 0.53, 0.045), yellow.mul(worn)));
-  col = V3(mix(col, vec3(0.54, 0.09, 0.07), redPaint.mul(worn)));
   const paint = F(max(max(white, yellow), redPaint));
   // Weathered paint scatters the sun. Where it is worn through, the
   // substrate contributes its roughness as well as its colour.
@@ -345,7 +418,9 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
   const puddle = F(smoothstep(0.575, 0.735, water).mul(wet));
   col = V3(col.mul(mix(float(1), mix(float(0.55), float(0.68), paint), wet)));
   col = V3(mix(col, col.mul(film ? 0.85 : 0.75), puddle));
-  mat.colorNode = vec4(col, 1);
+  // Contact at the tyres also screens the lowest direct light. Low
+  // has no shadow maps, so it needs a little more of that part.
+  mat.colorNode = vec4(col.mul(shade.mul(film ? 0.27 : 0.59).oneMinus()), 1);
   if (film) {
     mat.roughnessNode = clamp(rough, 0.04, 1);
     // The triangles have no UVs. Work directly in the
@@ -412,6 +487,49 @@ export function addSlab(out: Out, slab: Slab, kind: number, heightAt: (x: number
     }
   }
   grid(out, rows, cols, base);
+}
+
+// The fire bays and runway observation post stand on the field grade. Their
+// driveway mouths start on the drawn edge, halfway between two blue posts.
+// Each section is [depth in the field frame, left, right], in metres.
+const STATION = [
+  [403, 1319, 1333], [419, 1319, 1333], [423, 1317, 1335],
+  [429, 1309, 1343], [431, 1297, 1346], [434, 1293, 1347], [493, 1293, 1347],
+] as const;
+const POST = [
+  [403, 120, 132], [416, 120, 132], [420, 118, 134], [424, 114, 138],
+  [428, 96, 148], [432, 90, 152], [472, 90, 152],
+] as const;
+
+/** Two concrete yards and their service drives. Use the taxiway's own samples
+ * at the join. Beyond it the parked wheels and the pavement share one grade.
+ * The coordinates on these slabs continue beyond the end of the apron, so
+ * there are no taxi or runway marks on them. */
+export function addServicePavement(out: Out, track: Track) {
+  const f = edwardsFrame();
+  for (const [middle, half, profile] of [[1469, 11, STATION], [2669, 9, POST]] as const) {
+    const base = out.pos.length / 3, cols = 5;
+    const point = (a: number, b: number, y: number, w: number) => {
+      const [x, z] = f.at(a, b);
+      out.pos.push(x, y, z);
+      const [along, lat] = yardPoint(a, b);
+      out.pv.push(lat, along, PAVE_SERVICE, w);
+    };
+    for (let i = 0; i < cols; i++) {
+      const d = (2 * i / (cols - 1) - 1) * half;
+      const p = track.pointAt(middle - d, 11.5);
+      const [a, b] = f.of(p.x, p.z);
+      point(a, b, p.y + LIFT_STRIP, half);
+    }
+    for (const [depth, lo, hi] of profile) {
+      for (let i = 0; i < cols; i++) {
+        const width = hi - lo;
+        const a = lo + width * i / (cols - 1);
+        point(a, depth, edwardsHeight(a) + LIFT_SLAB, width / 2);
+      }
+    }
+    grid(out, profile.length + 1, cols, base);
+  }
 }
 
 /** At the oblique turn onto 04R the outside edge enters much later than

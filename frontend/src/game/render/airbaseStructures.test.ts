@@ -54,9 +54,30 @@ it('seats the Edwards signs, lamps and equipment on the drawn ground and joins t
     }
   }
   for (const d of [580, 1400, 2100]) sign(iRunway - d, -16, 1.1, 0.325);
+  const hold = iRunway - 125;
+  const guard = lights.filter(l => l.anim === 2 || l.anim === 2.5);
+  expect(guard.map(l => l.anim)).toEqual([2, 2.5, 2, 2.5]);
+  const targets = guard.map(({ x, y, z }) => new THREE.Vector3(x, y, z));
   for (const side of [-1, 1]) {
-    sign(iRunway - 125, side * 16.3, 1.35, 0.375);
-    sign(iRunway - 128, side * 14.3, 0.36, 0.175);
+    sign(hold, side * 19.2, 1.35, 0.375);
+    check(metal, track.pointAt(hold, side * 15.2), 0.1, 0.3);
+    for (const x of [17.45, 19.2, 20.95]) {
+      const p = track.pointAt(hold - 0.2, side * x);
+      p.y = ground(p.x, p.z) + 0.54;
+      targets.push(p);
+    }
+  }
+  // Test the drawn fronts. A sprite placed inside its housing blinked in
+  // the data but failed depth testing. The old box also hid the sign.
+  group.updateMatrixWorld();
+  const blockers = ['buildings', 'airbase-metal'].map(name => group.getObjectByName(name)!);
+  for (const distance of [20, 40, 80]) {
+    const eye = track.pointAt(hold - distance);
+    eye.y += 1.15;
+    for (const target of targets) {
+      const ray = new THREE.Raycaster(eye, target.clone().sub(eye).normalize(), 0, eye.distanceTo(target) - 0.002);
+      expect(ray.intersectObjects(blockers).length, `approach ${distance} m to ${target.toArray()}`).toBe(0);
+    }
   }
   const blue = lights.filter((l) => l.color[2] > 2);
   const runway = lights.filter((l) => l.size === 2.3 || l.size === 2.6);

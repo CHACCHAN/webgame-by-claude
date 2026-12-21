@@ -1,9 +1,11 @@
+import * as THREE from 'three';
+import { equipment, parkedEquipment, parkedTransform } from './airfieldParking';
 import { describe, expect, it } from 'vitest';
 import { Track } from '../track/Track';
 import { EDWARDS, EDWARDS_FIELD, edwardsFrame, edwardsHeight } from '../track/courseDesign';
 import { MOJAVE } from '../track/landforms';
 import { buildTerrain, type HeightGrid } from '../track/terrain';
-import { addSlab, addStrip, LIFT_SLAB, LIFT_STRIP, PAVE_APRON, PAVE_TAXI, pavementBed, pavementGeometry, taxiwayStrips } from './airbasePavement';
+import { addServicePavement, addSlab, addStrip, LIFT_SLAB, LIFT_STRIP, PAVE_APRON, PAVE_TAXI, pavementBed, pavementGeometry, taxiwayStrips } from './airbasePavement';
 
 const field = edwardsFrame(), track = new Track(EDWARDS);
 const plane = (x: number, z: number) => edwardsHeight(field.of(x, z)[0]);
@@ -55,6 +57,28 @@ describe('Edwards field', () => {
         sample(p.x, p.y + LIFT_STRIP, p.z);
       }
     }
+    // Walk each yard triangle, including the interior of the fan where
+    // the narrow service lane opens into the forecourt.
+    const yard = { pos: [] as number[], pv: [] as number[], idx: [] as number[] };
+    addServicePavement(yard, track);
+    const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const q = new THREE.Vector3();
+    for (let i = 0; i < yard.idx.length; i += 3) {
+      corners.forEach((v, k) => v.fromArray(yard.pos, yard.idx[i + k] * 3));
+      const [a, b, c] = corners;
+      if (THREE.Triangle.getNormal(a, b, c, q).y < 0.95) {
+        // The 13.5 cm chamfer should straddle the grade at every edge.
+        const gaps = corners.map(v => v.y - triangle(bed, v.x, v.z));
+        expect(Math.min(...gaps)).toBeLessThan(-0.01);
+        expect(Math.max(...gaps)).toBeGreaterThan(0.01);
+        continue;
+      }
+      const n = Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), a.distanceTo(c)));
+      for (let j = 0; j <= n; j++) for (let k = 0; k <= n - j; k++) {
+        q.copy(a).multiplyScalar(1 - (j + k) / n).addScaledVector(b, j / n).addScaledVector(c, k / n);
+        sample(q.x, q.y, q.z);
+      }
+    }
     expect(min).toBeGreaterThan(0.01);
     expect(max).toBeLessThan(0.13);
     expect(Math.max(LIFT_SLAB, LIFT_STRIP)).toBeLessThan(0.01);
@@ -80,10 +104,48 @@ describe('Edwards field', () => {
     }
   });
 
+  it('ties both drives to the strip edges and seats every tyre on concrete', () => {
+    const out = { pos: [] as number[], pv: [] as number[], idx: [] as number[] };
+    addServicePavement(out, track);
+    const service = new THREE.Mesh(pavementGeometry(out));
+    const strip = { pos: [] as number[], pv: [] as number[], idx: [] as number[] };
+    for (const [a, b] of taxiwayStrips(track)) addStrip(strip, track, a, b, PAVE_TAXI, LIFT_STRIP);
+    const taxi = new THREE.Mesh(pavementGeometry(strip));
+    const point = new THREE.Vector3();
+    const height = (mesh: THREE.Mesh, p: THREE.Vector3) => {
+      const ray = new THREE.Raycaster(new THREE.Vector3(p.x, 715, p.z), new THREE.Vector3(0, -1, 0));
+      return ray.intersectObject(mesh, false)[0]?.point.y;
+    };
+    for (const [middle, half] of [[1469, 11], [2669, 9]]) {
+      for (let d = -half + 0.125; d < half; d += 0.25) {
+        const inside = height(taxi, track.pointAt(middle + d, 11.499, point))!;
+        const outside = height(service, track.pointAt(middle + d, 11.501, point))!;
+        expect(Math.abs(inside - outside)).toBeLessThan(0.00025);
+      }
+    }
+    addSlab(out, EDWARDS.slabs![1], PAVE_APRON, plane, LIFT_SLAB);
+    const pavement = new THREE.Mesh(pavementGeometry(out));
+    const vehicles = parkedEquipment(field.of(track.pos[0], track.pos[2])[1]);
+    let count = 0;
+    for (const spot of vehicles) {
+      const m = parkedTransform(spot, LIFT_SLAB);
+      const spec = equipment[spot.type];
+      expect(spot.b - Math.hypot(spec.length, spec.width) / 2).toBeGreaterThan(305);
+      for (const x of spec.axles) for (const side of [-1, 1]) {
+        point.set(x, 0, side * spec.track).applyMatrix4(m);
+        expect(Math.abs(height(pavement, point)! - point.y), spot.type).toBeLessThan(0.0002);
+        count++;
+      }
+    }
+    expect(vehicles).toHaveLength(19);
+    expect(count).toBe(86);
+  });
+
   it('closes the paving edges with outward faces in the same mesh', () => {
     const out = { pos: [] as number[], pv: [] as number[], idx: [] as number[] };
     addSlab(out, EDWARDS.slabs![1], PAVE_APRON, plane, LIFT_SLAB);
     addStrip(out, track, 600, 1350, PAVE_TAXI, LIFT_STRIP);
+    addServicePavement(out, track);
     expect(out.pv.length / 4).toBe(out.pos.length / 3);
     expect(out.pos.every(Number.isFinite)).toBe(true);
     let least = Infinity;

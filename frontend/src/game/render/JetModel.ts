@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ParkedSpot } from './parkedJets';
 import { useVehicleTemplate, VehicleTemplates } from './vehicleCache';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { abs, clamp as clampNode, dot, mix, normalView, positionViewDirection, pow, sin, uniform, uv, vec3, vec4 } from 'three/tsl';
@@ -624,7 +625,7 @@ function proceduralJet(spec: CarSpec, mats: CarMaterials) {
  * Aircraft standing on an apron (scenery: no rig, no lights, one mesh for all of them): the stand-in shapes in
  * their first livery's colours, as vertex colours.
  */
-export function parkedJets(spots: { position: THREE.Vector3; heading: number; id: string }[], specOf: (id: string) => CarSpec | undefined): THREE.Object3D | null {
+export function parkedJets(spots: ParkedSpot[], specOf: (id: string) => CarSpec | undefined): THREE.Object3D | null {
   const parts: THREE.BufferGeometry[] = [];
   const cache = new Map<string, THREE.BufferGeometry>();
   for (const spot of spots) {
@@ -652,7 +653,7 @@ export function parkedJets(spots: { position: THREE.Vector3; heading: number; id
       flat = mergeGeometries(list)!;
       cache.set(spot.id, flat);
     }
-    parts.push(flat.clone().rotateY(spot.heading).translate(spot.position.x, spot.position.y, spot.position.z));
+    parts.push(flat.clone().applyMatrix4(spot.matrix));
   }
   if (!parts.length) return null;
   const mesh = new THREE.Mesh(mergeGeometries(parts)!, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 }));

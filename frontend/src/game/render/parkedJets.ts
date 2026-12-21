@@ -5,9 +5,9 @@ import * as THREE from 'three';
  * `tools/parked-jets.ts` bakes the types' models (public/models/jets/<id>.glb) into one small file, `PARKED_FILE`:
  * per type the airframe, gear and nozzles simplified to 2 cm on a shared atlas (each type's at a quarter of its size:
  * base colour; occlusion / roughness / metalness), and the canopy's glass with the lamps' lenses (dark, colour per
- * vertex), as the autobahn's traffic flattens the cars (`trafficModels.ts`). Here every parked aircraft of every
- * type goes into two meshes, their places baked into the vertices (they never move): two draw calls, two shaders,
- * one of them throws a shadow. No lamps, no flames, no normal map: from the course these are below a pixel.
+ * vertex). The nine F-15s share one copy of the meshopt attributes. Their world transforms
+ * include the grade of the apron, a small landing-gear correction after compression, and
+ * the original transform of the quantised model. One draw per part, one shadow caster.
  *
  * Fetched at the start of the course's load (`Game.survey`, Edwards only) and waited for in `Game.buildWorld`, so the
  * scenery is built and its shaders compiled behind the loading screen; without the file (or a type in it) the
@@ -20,12 +20,8 @@ export const PARKED_TYPES = ['f15c'] as const;
 export const PARKED_FILE = 'parked.glb';
 
 interface Part {
-  pos: Float32Array;
-  normal: Float32Array;
-  color: Float32Array;
-  /** atlas coordinates (the airframe only) */
-  uv: Float32Array | null;
-  index: Uint32Array;
+  geometry: THREE.BufferGeometry;
+  toModel: THREE.Matrix4;
 }
 interface Kit {
   types: Map<string, { airframe: Part | null; glass: Part | null }>;
@@ -77,12 +73,17 @@ async function load() {
       if (!mesh.isMesh) return;
       const mat = mesh.material as THREE.MeshStandardMaterial;
       if (mat.name === 'parked-airframe') {
-        parts.airframe = read(mesh, true);
+        parts.airframe = { geometry: mesh.geometry, toModel: mesh.matrixWorld.clone() };
         base ??= (mat.map?.image as TexImageSource | undefined) ?? null;
         orm ??= (mat.roughnessMap?.image as TexImageSource | undefined) ?? null;
-      } else if (mat.name === 'parked-glass') parts.glass = read(mesh, false);
+      } else if (mat.name === 'parked-glass') parts.glass = { geometry: mesh.geometry, toModel: mesh.matrixWorld.clone() };
     });
-    if (parts.airframe) types.set(id, parts);
+    if (parts.airframe) {
+      const seat = seatOnWheels(parts.airframe);
+      parts.airframe.toModel.premultiply(seat);
+      parts.glass?.toModel.premultiply(seat);
+      types.set(id, parts);
+    }
   }
   parkedStats.readMs = Math.round(performance.now() - t1);
   parkedStats.types = types.size;
@@ -90,31 +91,24 @@ async function load() {
   kit = { types, base, orm };
 }
 
-/** a mesh's geometry in its type's frame (quantised attributes read out, the node's transform applied) */
-function read(mesh: THREE.Mesh, uv: boolean): Part {
-  const g = mesh.geometry;
-  const P = g.getAttribute('position'), N = g.getAttribute('normal'), C = g.getAttribute('color'), U = g.getAttribute('uv');
-  const n = P.count;
-  const out: Part = { pos: new Float32Array(n * 3), normal: new Float32Array(n * 3), color: new Float32Array(n * 3), uv: uv && U ? new Float32Array(n * 2) : null, index: new Uint32Array(g.index ? g.index.count : n) };
-  const nm = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld), v = new THREE.Vector3();
-  for (let i = 0; i < n; i++) {
-    v.fromBufferAttribute(P, i).applyMatrix4(mesh.matrixWorld).toArray(out.pos, i * 3);
-    v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize().toArray(out.normal, i * 3);
-    if (C) for (let c = 0; c < 3; c++) out.color[i * 3 + c] = C.getComponent(i, c);
-    else out.color.fill(1, i * 3, i * 3 + 3);
-    if (out.uv && U) {
-      out.uv[i * 2] = U.getX(i);
-      out.uv[i * 2 + 1] = U.getY(i);
-    }
+/** After simplification the main tyres sit about 2 mm below the nose tyre.
+ * Measure both axle heights once on the actual airframe, in metres. Z=0
+ * is between those axles, even for the simplified version. */
+function seatOnWheels({ geometry, toModel }: Part) {
+  const main = new THREE.Vector3(0, Infinity, 0), nose = main.clone();
+  const p = new THREE.Vector3(), positions = geometry.getAttribute('position');
+  for (let i = 0; i < positions.count; i++) {
+    p.fromBufferAttribute(positions, i).applyMatrix4(toModel);
+    const wheel = p.z > 0 ? nose : main;
+    if (p.y < wheel.y) wheel.copy(p);
   }
-  if (g.index) out.index.set(g.index.array);
-  else for (let i = 0; i < n; i++) out.index[i] = i;
-  return out;
+  if (!(nose.z > main.z)) throw Error('Missing landing gear');
+  const seat = new THREE.Matrix4().makeRotationX(Math.atan2(nose.y - main.y, nose.z - main.z));
+  return seat.setPosition(0, -main.applyMatrix4(seat).y, 0);
 }
 
 export interface ParkedSpot {
-  position: THREE.Vector3;
-  heading: number;
+  matrix: THREE.Matrix4;
   id: string;
 }
 
@@ -144,43 +138,20 @@ export function parkedFromModels(spots: ParkedSpot[]): THREE.Group | null {
   airMat.name = 'parked-airframe';
   const glassMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, metalness: 0 });
   glassMat.name = 'parked-glass';
-  for (const [part, mat] of [['airframe', airMat], ['glass', glassMat]] as const) {
-    const parts = list.map((s) => ({ s, p: kit!.types.get(s.id)![part] })).filter((x): x is { s: ParkedSpot; p: Part } => !!x.p);
-    if (!parts.length) continue;
-    const verts = parts.reduce((n, x) => n + x.p.pos.length / 3, 0), tris = parts.reduce((n, x) => n + x.p.index.length, 0);
-    const pos = new Float32Array(verts * 3), normal = new Float32Array(verts * 3), color = new Float32Array(verts * 3);
-    const uv = part === 'airframe' ? new Float32Array(verts * 2) : null;
-    const index = new Uint32Array(tris);
-    let v = 0, t = 0;
-    for (const { s, p } of parts) {
-      const c = Math.cos(s.heading), sn = Math.sin(s.heading);
-      const n = p.pos.length / 3;
-      for (let i = 0; i < n; i++) {
-        const x = p.pos[i * 3], z = p.pos[i * 3 + 2], nx = p.normal[i * 3], nz = p.normal[i * 3 + 2];
-        // (a turn about +Y by the heading, as `rotateY`)
-        pos[(v + i) * 3] = s.position.x + c * x + sn * z;
-        pos[(v + i) * 3 + 1] = s.position.y + p.pos[i * 3 + 1];
-        pos[(v + i) * 3 + 2] = s.position.z - sn * x + c * z;
-        normal[(v + i) * 3] = c * nx + sn * nz;
-        normal[(v + i) * 3 + 1] = p.normal[i * 3 + 1];
-        normal[(v + i) * 3 + 2] = -sn * nx + c * nz;
-      }
-      color.set(p.color, v * 3);
-      if (uv && p.uv) uv.set(p.uv, v * 2);
-      for (let k = 0; k < p.index.length; k++) index[t + k] = p.index[k] + v;
-      v += n;
-      t += p.index.length;
+  for (const [id, type] of kit.types) {
+    const places = list.filter((s) => s.id === id);
+    if (!places.length) continue;
+    for (const [part, mat] of [['airframe', airMat], ['glass', glassMat]] as const) {
+      const p = type[part];
+      if (!p) continue;
+      // Keep the source attributes off the GPU. Disposing one course must not
+      // invalidate another one's interleaved buffers on the WebGPU backend.
+      const mesh = new THREE.InstancedMesh(p.geometry.clone(), mat, places.length);
+      mesh.name = mat.name;
+      const m = new THREE.Matrix4();
+      places.forEach((s, i) => mesh.setMatrixAt(i, m.multiplyMatrices(s.matrix, p.toModel)));
+      group.add(mesh);
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(color, 3));
-    if (uv) geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    geo.setIndex(new THREE.BufferAttribute(index, 1));
-    geo.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.name = `parked-${part}`;
-    group.add(mesh);
   }
   return group;
 }
