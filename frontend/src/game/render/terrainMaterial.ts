@@ -276,8 +276,14 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     const sward = regrowth.mul(bank);
     col = col.mul(mix(vec3(1), vec3(0.81, 1.07, 0.79), sward)).mul(mix(vec3(1), vec3(0.53, 0.62, 0.66), canopy)) as unknown as Vec3;
     // A low sun catches a few blade tips. A continuous highlight across the gaps reads as pale sand.
-    const cover = max(canopy, smoothstep(0, 1.4, beyond).mul(bank));
-    const gloss = mix(1, 0.24, cover.mul(float(1).sub(wet)));
+    const verge = max(canopy, smoothstep(0, 1.4, beyond).mul(bank));
+    // An opening in the tree line still has a mat of grass between
+    // shrubs. This part of the slope sees the sun at grazing incidence.
+    const grass = tFloor.oneMinus().mul(tRock.oneMinus()).mul((tGravel ?? gravelW).oneMinus());
+    const above = look.waterLevel === null ? float(1) : smoothstep(0.5, 2.4, P.y.sub(look.waterLevel));
+    const cover = max(verge, SKY.isSun.mul(grass).mul(above).mul(urban.oneMinus()));
+    const blade = mix(0.24, 0.065, grass.mul(SKY.isSun));
+    const gloss = mix(1, blade, cover.mul(float(1).sub(wet)));
     const turf = mix(vec3(0.86, 0.93, 1.08), vec3(0.34, 0.62, 0.39), soil);
     col = col.mul(mix(vec3(1), turf, bankLight)) as unknown as Vec3;
     mat.specularIntensityNode = mix(gloss, mix(0.14, 0.035, soil), bankLight);
@@ -290,10 +296,18 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   }
   if (look.waterLevel !== null) {
     const y = P.y.sub(look.waterLevel) as Float;
-    // a rim of pale stones the water has washed, then the dark bed
-    col = mix(col, vec3(0.2, 0.19, 0.165).mul(height.mul(0.5).add(0.6)), smoothstep(2.4, 0.5, y).mul(0.75)) as unknown as Vec3;
+    // The wash line follows the height of the stones. Near the water
+    // the crevices stay wet longer than their exposed tops. Resolve that
+    // sheen up close and fold the fine relief into roughness at a distance.
+    const wash = y.add(height.sub(0.5).mul(0.62)).add(m1.g.sub(0.5).mul(0.84));
+    const damp = smoothstep(0.96, 0.16, wash);
+    const stone = vec3(0.2, 0.19, 0.165).mul(height.mul(0.68).add(0.51)).mul(damp.mul(-0.4).add(1));
+    col = mix(col, stone, smoothstep(2.4, 0.5, wash).mul(0.75)) as unknown as Vec3;
     col = mix(col, vec3(0.02, 0.035, 0.04), smoothstep(-0.3, -3.5, y)) as unknown as Vec3;
-    rough = mix(rough, float(0.45), smoothstep(0.9, 0.2, y)) as Float;
+    if (!far) {
+      const glint = damp.mul(smoothstep(132, 30, dist)).mul(smoothstep(0.65, 0.25, height));
+      rough = mix(rough, float(0.54), glint) as Float;
+    }
   }
   if (look.brightness !== undefined && look.brightness !== 1) col = col.mul(look.brightness) as unknown as Vec3;
 

@@ -255,6 +255,20 @@ describe('vegetation planting', () => {
       const coverIds = COVER_SETS[course.style];
       const c = plantCover(track, terrain, 1, [], coverIds, [], { undergrowth: 0, style: course.style, views: limit });
       expect(c.cover.length).toBeGreaterThan(1500);
+      if (course.id === 'oboro-downhill') {
+        const brush = c.cover.filter(p => p.lean && coverIds[p.species] !== 'iwa');
+        const roots = new Set<string>();
+        let pairs = 0;
+        for (const [i, p] of brush.entries()) {
+          roots.add(p.x + ',' + p.z);
+          if (!i) continue;
+          const q = brush[i - 1], dx = p.x - q.x, dz = p.z - q.z;
+          const length = Math.hypot(dx, dz), normal = rootingPoint(terrain.near, q.x, q.z);
+          if (length > 1.5 && length < 3 && Math.abs(normal.nx * dx + normal.nz * dz) < 1e-6) pairs++;
+        }
+        expect(roots.size).toBe(brush.length);
+        expect(pairs).toBeGreaterThan(1000);
+      }
       if (course.id === 'kirifuri-lakeside') {
         const { x, z, yaw } = KIRIFURI_F1.hotel;
         const behind = (p: { x: number; z: number }) => {

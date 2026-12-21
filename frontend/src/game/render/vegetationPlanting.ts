@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { TerrainData } from '../track/terrain';
 import type { Track } from '../track/Track';
 import { SHOULDER } from '../track/roadGeometry';
-import type { Landform } from '../track/landforms';
+import { BAY, type Landform } from '../track/landforms';
 import type { CourseStyle } from '../track/courses';
 import { clamp, noise2, rng, smoothstep } from '../util/math';
 import { plantModel, type ForestSpecies, type PlantLook, type Planted } from './vegetation';
@@ -800,6 +800,7 @@ export function plantCover(
   if (touge && reach > 0 && (opts.views || lf.treeLine < 1500)) {
     const grid = terrain.near;
     const gx1 = grid.x0 + (grid.nx - 1) * grid.cell, gz1 = grid.z0 + (grid.nz - 1) * grid.cell;
+    const coast = lf === BAY;
     const cell = 3.3 / Math.sqrt(Math.max(density, 0.05));
     const proj = { index: 0, s: 0, lateral: 0, height: 0 } as ReturnType<Track['project']>;
     const thicket = (x: number, z: number, runner?: Planted) => {
@@ -807,7 +808,7 @@ export function plantCover(
       if (!(d < reach) || d < 8) return;
       const ground = rootingPoint(grid, x, z);
       const { y, steep } = ground;
-      if (runner && (d < 14 || steep < 0.86 || Math.abs(y - runner.y) > 1.5)) return;
+      if (runner && (d < 14 || (!coast && steep < 0.86) || Math.abs(y - runner.y) > 1.5)) return;
       const above = y - (lf.treeLine + noise2(x / 90, z / 90) * 40);
       // Low, spreading scrub fills the seams between groups of trees.
       // At the verge keep the smaller, more closely spaced thickets.
@@ -841,7 +842,18 @@ export function plantCover(
       const growth = scrub ? smoothstep(-0.05, 0.45, patch) : 0;
       const size = scrub ? 0.54 + 0.56 * growth : id === 'yabu' && above > -30 ? 0.6 : 1;
       const bush = put(cover, coverIds, id, ground, runner ? size * 0.76 : size, 0.04 + steep * 0.12, false, 1 + growth * 0.5, pick);
-      if (!bush || !hills || steep < 0.86 || d < 14) return;
+      if (!bush || d < 14) return;
+      if (coast) {
+        // Open ground on the bay side. Let the bamboo form low mats
+        // along the contours, separated by breaks in the grass.
+        const spread = smoothstep(-0.16, 0.39, patch);
+        bush.girth *= 1.05 + 0.69 * spread;
+        bush.lean = 0.66;
+        if (patch < -0.13 + 0.18 * bush.seed) cover.pop();
+        else if (!runner && steep > 0.11 && spread > 0.66) return bush;
+        return;
+      }
+      if (!hills || steep < 0.86) return;
       const bed = soilPocket(x, y, z) + 0.13 * patch;
       if (bed < 0.4 + 0.1 * smoothstep(1, 2.4, steep)) {
         cover.pop();
@@ -857,7 +869,8 @@ export function plantCover(
         if (!bush) continue;
         // Spread along the contour. Check the new root against the same
         // road, graded sites, view limits and water as its parent.
-        const step = (bush.seed < 0.5 ? 1 : -1) * (0.83 + 0.91 * bush.scale);
+        const span = coast ? (1.52 + 0.69 * bush.scale) / Math.hypot(bush.nx, bush.nz) : 0.83 + 0.91 * bush.scale;
+        const step = (bush.seed < 0.5 ? 1 : -1) * span;
         thicket(bush.x + bush.nz * step, bush.z - bush.nx * step, bush);
       }
     }
