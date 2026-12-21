@@ -4,10 +4,13 @@
 // 'return' simulates memory pressure exactly while restoring a kept world.
 // 'atlas' checks the unbounded growth formerly seen when no worlds were retained.
 // 'low' and 'high' use the actual settings controls, including during an async garage compile.
+// CASES=scenery samples the JS heap and ArrayBuffer backing storage after collection
+// on the three mountain passes (QUALITY=ultra). These numbers do not measure VRAM.
 const fs = require('node:fs');
 const { chromium } = require(process.env.PW_MODULE || 'playwright');
 const { URL: url = 'http://127.0.0.1:4173/', CHROME, QUERY = '', CASES = 'return,atlas,low,high', W = 1536, H = 864, OUT } = process.env;
 const cases = {
+  scenery: [process.env.QUALITY || 'ultra', 'oboro-downhill'],
   return: ['high', 'kirifuri-lakeside'],
   atlas: ['medium', 'autobahn'],
   low: ['low', 'oboro-downhill'],
@@ -65,6 +68,28 @@ async function check(page, name, rows, errors) {
     return row;
   };
   await sample('start');
+  if (name === 'scenery') {
+    const cdp = await page.context().newCDPSession(page);
+    for (const course of ['oboro-downhill', 'kirifuri-lakeside', 'tenrou-skyline']) {
+      await page.evaluate(async (id) => {
+        const g = window.__game;
+        g.keepBudget = 0;
+        if (g.course.id === id) return;
+        await g.switchCourse(id);
+        g.startAttract();
+      }, course);
+      const row = await sample(course, 45);
+      if (row.course !== course) throw Error('Wrong course after switch');
+      await cdp.send('HeapProfiler.collectGarbage');
+      const { usedSize, backingStorageSize } = await cdp.send('Runtime.getHeapUsage');
+      if (!usedSize || !backingStorageSize) throw Error('Missing browser heap counters');
+      Object.assign(row, { usedSize, backingStorageSize });
+      const mib = n => (n / 1048576).toFixed(2);
+      console.log(course, 'JS heap', mib(usedSize), 'MiB, backing storage', mib(backingStorageSize), 'MiB');
+    }
+    await cdp.detach();
+    return;
+  }
   if (name === 'return') {
     await page.evaluate(returning);
     await sample('restored');

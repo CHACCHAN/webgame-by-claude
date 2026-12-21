@@ -440,7 +440,7 @@ export class Roadside {
     add(this.reflector, lensMaterial(), 'roadside-reflector');
     const metal = metalMaterial();
     add(this.steelwork, metal, 'roadside-steelwork', true);
-    const lods: { near: THREE.Mesh | null; far: THREE.Mesh | null; centre: THREE.Vector3; radius: number }[] = [];
+    const lods: SteelSection[] = [];
     for (const [k, c] of this.chunks) {
       const near = add(c.near, metal, `roadside-steel-${k}`, true), far = add(c.far, metal, `roadside-steel-far-${k}`);
       const ref = near ?? far;
@@ -450,19 +450,28 @@ export class Roadside {
       if (near) near.visible = false;
       lods.push({ near, far, centre: sphere.center.clone(), radius: sphere.radius });
     }
-    // how far the modelled steel is drawn before its stand-in takes over
-    const reach = detail >= 2 ? 150 : 100;
-    return {
-      nightEmissive, keepRoot,
-      update(camera: THREE.Vector3) {
-        for (const l of lods) {
-          const close = camera.distanceTo(l.centre) - l.radius < reach;
-          if (l.near) l.near.visible = close;
-          if (l.far) l.far.visible = !close || !l.near;
-        }
-      },
-    };
+    return { nightEmissive, keepRoot, update: steelUpdate(lods, detail >= 2 ? 150 : 100) };
   }
+}
+
+interface SteelSection {
+  near: THREE.Mesh | null;
+  far: THREE.Mesh | null;
+  centre: THREE.Vector3;
+  radius: number;
+}
+
+// Build the callback outside finish(). An inner function shares the
+// mesh builder's closure, retaining the entire Roadside and the scratch
+// arrays behind every Shape for as long as the course is cached.
+function steelUpdate(lods: SteelSection[], reach: number) {
+  return (camera: THREE.Vector3) => {
+    for (const l of lods) {
+      const close = camera.distanceTo(l.centre) - l.radius < reach;
+      if (l.near) l.near.visible = close;
+      if (l.far) l.far.visible = !close || !l.near;
+    }
+  };
 }
 
 // ---------------------------------------------------------------------------------------------- the layout
