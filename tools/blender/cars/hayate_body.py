@@ -34,6 +34,7 @@ Z_TAIL = -2.095                     # rear end of the sheet metal (tail panel)
 Z_FBUMP = 2.045                     # front bumper face (overall length 4,205)
 Z_RBUMP = -2.160
 Z_COWL = 0.690                      # windscreen base at the A-pillar foot
+Z_QBOT = -1.84                      # quarter window rear tip at the belt
 Z_HATCH = -1.975                    # hatch glass base
 Z_LID = 1.648                       # rear edge of the pop-up lids
 
@@ -83,7 +84,7 @@ def _arch_knots(zc):
 
 
 HULL_KNOTS = sorted({Z_NOSE, 1.93, 1.86, Z_LID, *_arch_knots(ZF), Z_COWL, 0.40, 0.10, -0.20, -0.50, -0.80,
-                     *_arch_knots(ZR), -1.72, -1.86, -1.93, Z_HATCH, -2.005, -2.03, -2.05, -2.067, -2.08, Z_TAIL},
+                     *_arch_knots(ZR), -1.72, Z_QBOT, -1.86, -1.93, Z_HATCH, -2.005, -2.03, -2.05, -2.067, -2.08, Z_TAIL},
                     reverse=True)
 
 
@@ -164,15 +165,42 @@ def columns(knots, step=0.07, dense=None):
 def hull_columns():
     def dense(a, b):
         mid = (a + b) / 2
-        st = 0.045 if (mid > 1.75 or mid < -1.85) else 0.075
+        # The square shut-line chart has 46 mm behind the hinge. An 80 mm
+        # face here stretched the shadow to nearly twice its width.
+        st = 0.045 if (a == Z_LID or mid > 1.75 or mid < -1.85) else 0.075
         return max(1, round(abs(b - a) / st))
     return columns(HULL_KNOTS, dense=dense)
 
 
-def hull_grid():
+def lid_lift(z):
+    # The hinge is below the bonnet. The rear edge moves under it by up to
+    # 20 mm and the skin just ahead of the hinge rises 1.4 mm into the metal.
+    # Ease the fixed panel up to leave a running clearance at full lift.
+    return .0021 * smoothstep(.20, 0, abs(z - Z_LID))
+
+
+def ring(z, fixed=True):
+    """One half-section, bottom to top. The bonnet, nose and well all
+    use the same clearance. Only the moving lid keeps the original section."""
+    pts, band = section(HULL, HULL_ORDER, HULL_CREASE, HULL_SUB, z)
+    if fixed and z > Z_LID - .20:
+        outer, inner = band.index(7), band.index(9)
+        dx = .0008 if z >= Z_LID else 0
+        lift = lid_lift(z)
+        for j in range(outer, len(pts)):
+            x, y = pts[j]
+            if j == outer:
+                x += dx
+            elif j == inner:
+                x -= dx
+            pts[j] = x, y + lift
+    return pts, band
+
+
+def hull_grid(fixed=True):
     """rows[j][i] (j: around the section bottom → top, i: along z front → rear), band of each j, the z list"""
     zs = hull_columns()
-    secs = [section(HULL, HULL_ORDER, HULL_CREASE, HULL_SUB, z) for z in zs]
+    secs = [ring(z, fixed) for z in zs]
     band = secs[0][1]
     nj = len(band)
     rows = [[tail_warp((secs[i][0][j][0], secs[i][0][j][1], zs[i])) for i in range(len(zs))] for j in range(nj)]
@@ -216,7 +244,6 @@ def hull_material(band_lo, z0, z1, xmid=None):
 def build_hull(mesh):
     """the lower body (left half, mirrored later); returns the grid (for the caps) and the lid faces' rows"""
     rows, band, zs = hull_grid()
-    nj, ni = len(rows), len(zs)
 
     z_wrap = Z_TAIL + TAIL_R * (1 - math.cos(math.radians(62)))
 
@@ -238,9 +265,9 @@ def build_hull(mesh):
     return rows, band, zs
 
 
-def lid_grid():
-    """the pop-up lid surface (left), exactly the hull's faces it replaces: rows[j][i]"""
-    rows, band, zs = hull_grid()
+def lid_grid(fixed=False):
+    """the pop-up lid surface (left) or the edges of its opening"""
+    rows, band, zs = hull_grid(fixed)
     js = [j for j in range(len(band)) if band[j] in LID_BANDS]
     js.append(js[-1] + 1)
     iz = [i for i, z in enumerate(zs) if z >= Z_LID - 1e-9]
@@ -259,7 +286,6 @@ Z_ATOP = 0.13           # windscreen top / A-pillar top
 Z_B0, Z_B1 = -0.490, -0.590   # B-pillar (door window rear edge, quarter window front edge)
 Z_CTOP = -0.98          # hatch glass top (photos: the glass starts ~0.1 m behind the roof's highest point)
 Z_GBOT = -1.945         # hatch glass bottom: a short body-colour lip behind it, then the hatch panel rolls down
-Z_QBOT = -1.84          # quarter window rear tip at the belt
 Z_QTOP = Z_QBOT         # the rail's knot over the quarter window's tip (the window's top edge is the row gq)
 Q_TOP_DROP = 0.035      # the side glass's top edge below the drip rail (door frame; the quarter window's front)
 
@@ -271,6 +297,9 @@ def g_belt(z):
 
 def g_glass_bottom(z):
     x, y = HULL('h8', z)
+    if z == Z_COWL:
+        # At the foot of the A-pillar the rail is only 1 mm above the belt.
+        return x - .003, y + .0004
     return x - 0.012, y + 0.012
 
 
@@ -300,7 +329,9 @@ def g_quarter(z):
     x1, y1 = g_glass_bottom(z)
     x2, y2 = g_rail(z)
     h = max(1e-6, y2 - y1)
-    if z >= Z_B1:
+    if z == Z_COWL:
+        f = .5
+    elif z >= Z_B1:
         f = 1 - Q_TOP_DROP / h
     elif z > Z_QBOT:
         t = (Z_B1 - z) / (Z_B1 - Z_QBOT)
@@ -347,7 +378,16 @@ def _col_t(k, s):
 
 def _knot_z(name, i_knot, t):
     k = G_KNOTS[name]
+    if i_knot == 4 and t < 1.0 and k[4] == Z_QBOT:
+        # The last exposed station follows the glass bottom all the way
+        # to the belt. A shorter run here otherwise ends almost on the deck.
+        return lerp(Z_QBOT, Z_GBOT, t / G_GLASS_T)
     return lerp(k[i_knot], k[i_knot + 1], t)
+
+
+def _sail_crown(z):
+    # The original rail stands proud near the middle of the hatch.
+    return .003 * smoothstep(-1.20, -1.48, z) * smoothstep(Z_QBOT, -1.51, z)
 
 
 def greenhouse_grid():
@@ -374,12 +414,14 @@ def greenhouse_grid():
             z2 = _knot_z('g2', k, t)
             ze = _knot_z('edge', k, t)
             z = lerp(z2, ze, s)
-            x2, y2 = g_rail(z2)
-            xe, ye = g_top(ze, 0.0)
-            # bulge: the corner point (x2, ye) pulls the curve outward/up
-            cx, cy = lerp(x2, xe, 0.30), lerp(y2, ye, 0.65)
+            x2, y2 = g_rail(z)
+            xe, ye = g_top(z, 0.0)
+            # Preserve the crown of the staggered profiles (up to 13 mm)
+            # without folding the rail over the quarter window.
+            cx, cy = lerp(x2, xe, 0.30), lerp(y2, ye, 0.65) + .031 * (ze - z2)
             x = (1 - s) ** 2 * x2 + 2 * (1 - s) * s * cx + s * s * xe
             y = (1 - s) ** 2 * y2 + 2 * (1 - s) * s * cy + s * s * ye
+            y += _sail_crown(z)
             row.append((x, y, z))
         rows.append(row)
         kinds.append('round')
@@ -395,6 +437,11 @@ def greenhouse_grid():
             row.append((x, y, z))
         rows.append(row)
         kinds.append('edge' if q == 0 else ('centre' if q == G_TOP_SUBS else 'top'))
+    # Seat the exposed foot of the A-pillar just under the rear of the
+    # bonnet. Forward views could see through between the two lofts.
+    for row in rows[1:kinds.index('edge') + 1]:
+        x, y, z = row[0]
+        row[0] = x, y - .002, z + .003
     _conform_end(rows, cols)
     rows = [[tail_warp(p) for p in row] for row in rows]
     return rows, kinds, cols
@@ -420,13 +467,16 @@ def _conform_end(rows, cols):
     shoulder over the chamfered corner to the centre, r06): over the sail's last stretch every greenhouse column is
     pulled onto the hull's section (h8 → h10) at the same normalised arc length, fully at Z_HATCH"""
     last = len(G_COUNTS) - 1
+    # Measure the common end section once. Earlier columns cut the rail
+    # and roof at different z, which distorts their apparent arc lengths.
+    rim = [row[-1] for row in rows]
+    d = [0.0]
+    for a, b in zip(rim, rim[1:]):
+        d.append(d[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
     for i, (k, _) in enumerate(cols):
         if k != last:
             continue
-        col = [rows[j][i] for j in range(len(rows))]
-        d = [0.0]
-        for a, b in zip(col[:-1], col[1:]):
-            d.append(d[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+        col = [row[i] for row in rows]
         for j, (x, y, z) in enumerate(col):
             w = smoothstep(Z_SAIL_END, Z_HATCH, z)
             if w <= 0.0:
@@ -465,18 +515,70 @@ def greenhouse_material(kinds, j, col):
     return 'paint'
 
 
+def _bridge(mesh, a, b, axis, mat='paint'):
+    """Join two polylines running in decreasing x or z. Choose the next
+    triangle by the midpoint along the run. The lines may share an end."""
+    i = j = 0
+    while i + 1 < len(a) or j + 1 < len(b):
+        u, v = a[i], b[j]
+        if j + 1 == len(b) or (i + 1 < len(a) and u[axis] + a[i + 1][axis] > v[axis] + b[j + 1][axis]):
+            i += 1
+            w = a[i]
+        else:
+            j += 1
+            w = b[j]
+        if u != v:
+            mesh.face([u, w, v], mat)
+
+
 def build_greenhouse(mesh):
     rows, kinds, cols = greenhouse_grid()
+    first = sum(G_COUNTS[:3])
+    sail = first + G_COUNTS[3]
 
     def mat(i, j):
+        if (i >= first and kinds[j] in ('g2', 'round')) or (i >= sail and j == 0):
+            return None
         return greenhouse_material(kinds, j, cols[i])
-    # i runs front → rear, j bottom → top: outward normal on the left half = d/di × d/dj
-    mesh.grid(rows, mat, flip=False)
+
+    # Roll the sail into the roof with a small chamfer. Use the cross
+    # section at each rail station rather than following the skewed columns.
+    j_rail = kinds.index('g2')
+    rail = rows[j_rail]
+    curve = rows[kinds.index('round')]
+    shoulder = [rail[first]]
+    for i in range(first + 1, len(rail) - 1):
+        z = rail[i][2]
+        a, b = next((a, b) for a, b in zip(curve, curve[1:]) if a[2] >= z >= b[2])
+        c = Vector(a).lerp(Vector(b), (z - a[2]) / (b[2] - a[2]))
+        p = Vector(rail[i])
+        lo = Vector(rows[j_rail - 1][i]) - p
+        hi = c - p
+        d = min(.005, .35 * min(hi.length, lo.length))
+        rail[i] = tuple(p + lo.normalized() * d)
+        q = p + hi.normalized() * d
+        q.y += .5 * _sail_crown(z)
+        shoulder.append(tuple(q))
+    mesh.grid([row[:-1] for row in rows], mat)
+    _bridge(mesh, rail[first:-1], shoulder, 2)
+    # At the quarter window's tip the rail and glass columns are 860 mm
+    # apart along z. Connect neighbours along the car, not across that skew.
+    for j, kind in enumerate(kinds):
+        if kind in ('g2', 'round'):
+            _bridge(mesh, shoulder if kind == 'g2' else rows[j][first:-1], rows[j + 1][first:-1], 2)
+    # Both remaining edges meet the hull vertex for vertex. Their
+    # intermediate samples do not coincide with the window grid.
+    pts, band = ring(Z_HATCH)
+    deck = [tail_warp((x, y, Z_HATCH)) for x, y in pts[band.index(8):]]
+    belt = [tail_warp((*g_belt(z), z)) for z in hull_columns() if Z_HATCH <= z <= Z_QBOT]
+    _bridge(mesh, belt, rows[1][sail:-1], 2)
+    end = [row[-2] for row in rows[1:]]
+    end.insert(j_rail, shoulder[-1])
+    _bridge(mesh, deck, end, 0)
     return rows, kinds, cols
 
 
 # ---------------------------------------------------------------- wheel arches
-
 
 def arch_centre(front):
     return (R_TYRE + ARCH_DY, ZF if front else ZR)
@@ -512,7 +614,13 @@ def cut_arches(hull):
                 mid = ((a[k][1] + a[k2][1]) / 2 - cy, (a[k][2] + a[k2][2]) / 2 - cz)
                 c.face([a[k], a[k2], b[k2], b[k]], 'paint', out=(0, mid[0], mid[1]), smooth=False)
             cutters.append(c)
-    return K.boolean_cut(hull, cutters)
+    import bmesh
+    cut = K.boolean_cut(hull, cutters)
+    # At the arch intersections the exporter's ear clipping leaves very thin
+    # triangles. Their winding can flip when the GLB positions are quantised.
+    polys = [f for f in cut.bm.faces if len(f.verts) > 4 and abs(K.G(f.calc_center_median()).x) > .70]
+    bmesh.ops.triangulate(cut.bm, faces=polys, ngon_method='BEAUTY')
+    return cut
 
 
 ARCH_A = math.radians(100)     # the arch spans ±100° from the top (meets the sill)
@@ -553,61 +661,14 @@ def arch_parts(liner, lip, bvh):
 # ---------------------------------------------------------------- nose and tail faces
 
 
-def ring(z):
-    """the hull's half section at z (warped like the hull): points bottom → top and their bands"""
-    pts, band = section(HULL, HULL_ORDER, HULL_CREASE, HULL_SUB, z)
-    return [(x, y) for x, y in pts], band
-
-
-def _cap_rows(z_end, y_bottom, nrows, depth_fn, top_fn=None):
-    """
-    an end face filling the hull's end ring: rows from y_bottom up to the top edge (the hood / deck edge from the
-    centre line to the h7 corner), each from x = 0 to the side; depth_fn(t, u) → z offset into the car (t: up, u: out)
-    """
-    pts, band = ring(z_end)
-    k7 = band.index(7)
-    top = list(reversed(pts[k7:]))              # centre → corner along the top edge
-    side = pts[:k7 + 1]                         # bottom → corner up the side
-    nu = len(top) - 1
-
-    def side_x(y):
-        for a, b in zip(side[:-1], side[1:]):
-            if a[1] <= y <= b[1] or b[1] <= y <= a[1]:
-                t = 0 if abs(b[1] - a[1]) < 1e-9 else (y - a[1]) / (b[1] - a[1])
-                return K.lerp(a[0], b[0], t)
-        return side[-1][0] if y > side[-1][1] else side[0][0]
-    rows = []
-    corner = top[-1]
-    for k in range(nrows + 1):
-        t = k / nrows
-        row = []
-        for i in range(nu + 1):
-            u = i / nu
-            tx, ty = top[i]
-            y_end = K.lerp(y_bottom, corner[1], t)
-            yb = y_bottom
-            y = K.lerp(yb, ty, t) if i < nu else y_end
-            xr = side_x(y_end)
-            x = K.lerp(u * side_x(yb), tx, t) if i < nu else xr
-            # keep the right end on the side line: blend the top edge's x into the side's
-            if i == nu:
-                x = xr
-            row.append((x, y, z_end + depth_fn(t, u)))
-        rows.append(row)
-    return rows
-
-
-NOSE_Y0 = 0.30
-
-
 def _join_end(mesh, rows, mat, z):
     """Join the end panel to the actual side vertices. Its regular height samples
     do not coincide with the side creases, especially at the recessed nose."""
     front = z == Z_NOSE
-    mesh.grid([r[:-1] for r in rows], mat, flip=not front)
+    mesh.grid(rows, mat, flip=not front)
     points, band = ring(z)
     outer = [tail_warp((x, y, z)) for x, y in points[band.index(1):band.index(7) + 1]]
-    inner = [r[-2] for r in rows]
+    inner = [r[-1] for r in rows]
     i = j = 0
     while i < len(inner) - 1 or j < len(outer) - 1:
         a, b = inner[i], outer[j]
@@ -625,31 +686,46 @@ def _join_end(mesh, rows, mat, z):
         mesh.face([a, b, c], name, out=(0, 0, 1 if front else -1))
 
 
+# The inner wall of each pop-up well meets this corner of the front panel.
+SILL_Y, SILL_INSET = .728, .012
+
+
 def build_nose(mesh):
-    """the face under the hood's front edge: the hood lip (paint), the black band (trim), dark below the bumper line"""
-    zt = Z_NOSE
-    pts, band = ring(zt)
-    ytop = pts[-1][1]
+    """A recessed grille in the centre and a sill below each moving lamp.
+    Only the grille reaches the height of the hood lip. The sill stands proud
+    enough to hide the folded lens but leaves room for the bezel to rise."""
+    pts, band = ring(Z_NOSE)
+    top = list(reversed(pts[band.index(7):]))
+    inner = len(top) - 1 - sum(HULL_SUB[j] for j in LID_BANDS)
+    # A return from the back of the grille to the inner edge of the opening.
+    xs = [x for x, y in top]
+    xs[-1] -= .002
+    xs.insert(inner, xs[inner] - .004)
+    rows = []
+    for y in (.335, .50, .60, .66, .695, SILL_Y):
+        row = []
+        for i, x in enumerate(xs):
+            z = .024 + .015 * smoothstep(.66, .695, y) if i <= inner else SILL_INSET
+            row.append((x, y, Z_NOSE - z))
+        rows.append(row)
 
-    def depth(t, u):
-        # hood lip rolls down and back; below it the black band is set back 2 cm
-        y_frac = t
-        if y_frac > 0.97:
-            return -0.004 * (1 - y_frac) / 0.03
-        return -0.022 - 0.01 * u * u
-    rows = _cap_rows(zt, NOSE_Y0, 24, depth)
-    ny = len(rows) - 1
-
-    def mat(i, j):
-        t = (j + 0.5) / ny
-        y = rows[j][i][1]
-        if t > 0.96:
-            return 'paint'
-        if y < 0.60:
-            return 'interior'
-        return 'trim'
-    # rows[j][i]: i outward (+x), j up: d/di × d/dj = +x × +y = +z (forward) ✓
-    _join_end(mesh, rows, mat, Z_NOSE)
+    _join_end(mesh, rows, lambda i, j: 'trim' if rows[j][i][1] >= .60 else 'interior', Z_NOSE)
+    # Bridge the extra sill samples to the original floor. A single
+    # polygon here produces slivers which flip during quantisation.
+    foot = [(x, y, Z_NOSE) for x, y in pts[:band.index(1) + 1]]
+    _bridge(mesh, rows[0][::-1], foot[::-1], 0, 'interior')
+    grille = rows[-1][:inner + 1]
+    lip = [(x, y - .019, Z_NOSE - .024) for x, y in top[:inner + 1]]
+    hood = [(x, y, Z_NOSE) for x, y in top[:inner + 1]]
+    mesh.grid([grille, lip], 'trim')
+    mesh.grid([lip, hood], 'paint')
+    # Fold the upper edge of the sill back into the opening.
+    sill = [rows[-1][inner + 1:]]
+    for dy, dz in ((.004, -.001), (.005, -.004), (.001, -.006)):
+        sill.append([(x, y + dy, z + dz) for x, y, z in sill[0]])
+    mesh.grid(sill, 'trim')
+    mesh.face([grille[-1], lip[-1], hood[-1]] + [r[0] for r in sill], 'trim', out=(1, 0, 0), smooth=False)
+    mesh.face([(*top[-1], Z_NOSE)] + [r[-1] for r in sill], 'trim', out=(-1, 0, 0), smooth=False)
 
 
 TAIL_LEVELS = [0.31, 0.40, Y_RBUMP - 0.01, 0.535, 0.585, 0.64, 0.70, 0.735, Y_BAND, 0.785, 0.81]
@@ -701,7 +777,7 @@ def build_tail(mesh):
         if y < Y_RBUMP:
             return 'interior'
         return 'trim' if y < Y_BAND else 'paint'
-    _join_end(mesh, rows, mat, Z_TAIL)
+    _join_end(mesh, [r[:-1] for r in rows], mat, Z_TAIL)
 
 
 # ---------------------------------------------------------------- bumpers
@@ -715,7 +791,7 @@ def sweep(mesh, path, profile, mat_fn, flip=False, front=True):
     """
     n = len(path)
     rows = []
-    for out, y in profile:
+    for out, y in profile[:-1]:
         row = []
         for i in range(n):
             a = path[max(0, i - 1)]
@@ -724,8 +800,28 @@ def sweep(mesh, path, profile, mat_fn, flip=False, front=True):
             l = math.hypot(tx, tz)
             # outward normal: rotate the tangent (pointing from the centre outwards/backwards) to the right
             nx, nz = (-tz / l, tx / l) if front else (tz / l, -tx / l)
-            row.append((path[i][0] + nx * out, y, path[i][1] + nz * out))
+            offset = out
+            if front and out < -.035 and y > .60:
+                # The top of the returned bumper tucks inside the wing. Keep it
+                # outside the well, clear of the lamp when it folds down.
+                offset = lerp(out, -.035, smoothstep(.70, .99, nx))
+            z = path[i][1] + nz * offset
+            if front and i == n - 1 and y > .5:
+                # Follow the flared arch under the end of the white bar.
+                dy = y - FACE_DROP - arch_centre(True)[0]
+                end = ZF + ((ARCH_R + .035) ** ARCH_P - dy ** ARCH_P) ** (1 / ARCH_P)
+                w = smoothstep(.5, .59, y)
+                z = lerp(z, end, w)
+                offset -= .004 * w
+            row.append((path[i][0] + nx * offset, y, z))
         rows.append(row)
+    # The underside turns in farther than the corner radius. Offsetting it
+    # along the normals folds both corners back on themselves. Contract
+    # this last run towards the centre and the end at the wheel instead.
+    out, y = profile[-1]
+    half, end = path[-1]
+    depth = abs(path[0][1] - end)
+    rows.append([(x * (1 + out / half), y, end + (z - end) * (1 + out / depth)) for x, z in path])
     mesh.grid(rows, mat_fn, flip=flip)
     return rows
 
@@ -779,6 +875,7 @@ R_BUMPER_PROFILE = [(-0.070, 0.488), (-0.030, 0.494), (-0.008, 0.489), (0.005, 0
 R_BUMPER_MATS = ['paint'] * 6 + ['trim'] + ['accent'] * 6 + ['interior']
 
 
+FACE_DROP = .046          # fitted front bumper drop (see hayate_parts._bumper_height)
 F_PLAN_HALF, F_PLAN_R = 0.800, 0.085     # front bumper in plan: half width, corner radius
 F_PLAN_CORNER = F_PLAN_HALF - F_PLAN_R   # where the face turns into the corner
 

@@ -41,6 +41,34 @@ describe('painted panels', () => {
     }
   });
 
+  it('covers the Hayate lenses with both pods shut and clears a level lower edge when open', async () => {
+    const scene = await carScene('hayate');
+    scene.traverse(o => {
+      if (o instanceof THREE.Mesh) o.material.side = THREE.FrontSide;
+    });
+    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, 0, -1));
+    const lens = (x: number, y: number) => {
+      ray.ray.origin.set(x, y, 2.3);
+      const front = ray.intersectObject(scene)[0].object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+      return front.material.name === 'popup_lens';
+    };
+    for (const raised of [false, true]) {
+      for (const name of ['popup_l', 'popup_r']) {
+        const hinge = scene.getObjectByName(name)!;
+        hinge.rotation.x = raised ? 0 : hinge.userData.popupClosed;
+      }
+      scene.updateMatrixWorld(true);
+      for (const side of [-1, 1]) {
+        for (const x of [0.48, 0.53, 0.56, 0.61]) {
+          expect(lens(x * side, 0.645)).toBe(false);
+          expect(lens(x * side, 0.67)).toBe(false);
+          expect(lens(x * side, 0.675)).toBe(raised);
+          expect(lens(x * side, 0.74)).toBe(raised);
+        }
+      }
+    }
+  });
+
   it('faces the GDB intake out and keeps its rear door plates proud of the paint', async () => {
     const scene = await carScene('raijin');
     scene.updateMatrixWorld(true);

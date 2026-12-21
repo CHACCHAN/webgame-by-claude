@@ -54,13 +54,14 @@ def asym(mesh, bvh):
         mesh.cylinder('trim', tuple(p + n * 0.008), 0.016, 0.018, axis='y', segments=10)
         arm = [p + n * 0.016]
         for x in (0.10, 0.0, -0.10):
-            q = _down(bvh, x, zw, 0.020 if x > -0.05 else 0.014)
+            q = _down(bvh, x, zw, 0.020 if x > -0.05 else 0.008)
             if q is not None:
                 arm.append(q[0])
         CC.tube(mesh, 'trim', [tuple(a) for a in arm], [0.006, 0.005, 0.004, 0.0035][:len(arm)], seg=5)
+        # Seat the rubber on the hatch and keep the tip of the arm on it.
         blade = []
         for k in range(9):
-            q = _down(bvh, K.lerp(0.13, -0.33, k / 8), zw, 0.008)
+            q = _down(bvh, K.lerp(0.13, -0.33, k / 8), zw, 0.0041)
             if q is not None:
                 blade.append(tuple(q[0]))
         if len(blade) > 2:

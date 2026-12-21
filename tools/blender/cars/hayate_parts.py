@@ -121,6 +121,12 @@ def build_all(body, root, M, count, ffd=True):
     hull.mirror_x()
     hull = BD.cut_arches(hull)
     bvh = K.bvh_of(hull)
+    # Weld the hatch to the deck before compression. Separate paint meshes
+    # quantise their common edge on different grids and leave a hairline gap.
+    gh = K.Mesh('greenhouse')
+    BD.build_greenhouse(gh)
+    gh.mirror_x()
+    _split_material(gh, 'paint', hull)
     o = hull.build(body, M, sharp_deg=50)
     count['hull'] = tris_of(o)
     liner, lip = K.Mesh('arch_liners'), K.Mesh('arch_lips')
@@ -150,9 +156,6 @@ def build_all(body, root, M, count, ffd=True):
     o = bp.build(body, M, sharp_deg=50)
     count['bumpers'] = tris_of(o)
 
-    gh = K.Mesh('greenhouse')
-    BD.build_greenhouse(gh)
-    gh.mirror_x()
     o = gh.build(body, M, sharp_deg=50)
     count['greenhouse'] = tris_of(o)
 
@@ -171,10 +174,11 @@ def build_all(body, root, M, count, ffd=True):
     DT.handle(det, bvh)
     DT.mirror(det)
     DT.window_trim(det, bvh)
-    DT.cowl_and_wipers(det, bvh)
+    DT.cowl(det, bvh)
     EX.sym(det, bvh)
     det.mirror_x()
     asym = K.Mesh('details_asym')
+    DT.wipers(asym, bvh)
     DT.plates(asym, bvh)
     DT.badges(asym, bvh)
     EX.asym(asym, bvh)
@@ -240,7 +244,7 @@ def build_all(body, root, M, count, ffd=True):
 
 
 # how far the front bumper's face stood too high after the fit (m): see _bumper_height
-FACE_DROP = 0.046
+FACE_DROP = BD.FACE_DROP
 
 
 def _bumper_height(body):

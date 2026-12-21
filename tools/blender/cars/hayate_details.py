@@ -92,8 +92,10 @@ def nose(mesh):
     stations.extend((2, math.pi / 2, t) for t in (.16, .5, .84, 1.))
     radius = .011
     # Height fraction, edge roll and standoff from the sheet metal.
+    # Roll the top return down under the folded lid. The two amber
+    # rows and the visible leading edge of the bezel stay in place.
     profile = [(0, -.006, -.004), (0, -.004, .006), (0, 0, .008),
-               (1, 0, .008), (1, .004, .006), (1, .006, -.004)]
+               (1, 0, .008), (1, .004, .006), (1, -.003, .002), (1, -.011, -.003)]
     rows, uvs = [], []
     for v, offset, depth in profile:
         row, uv = [], []
@@ -119,6 +121,7 @@ def nose(mesh):
         rows.append(row)
         uvs.append(uv)
     mesh.grid(rows, lambda i, j: 'amber' if j == 2 else 'trim', uvs=uvs)
+    mesh.grid([rows[-1], rows[0]], 'trim', smooth=False)
     for k, out in ((0, (-1, 0, 0)), (-1, (0, 0, -1))):
         mesh.face([row[k] for row in rows], 'trim', out=out, smooth=False)
 
@@ -362,7 +365,7 @@ def stripe(mesh, bvh):
     accent colour: along the doors between the arches and on the rear quarter behind the rear arch"""
     y0, y1 = STRIPE_Y
     ym = (y0 + y1) / 2
-    gap = 0.30                        # arch half-width at the stripe's height plus the flare
+    gap = .274                        # tuck the upper corners under the flares, outside the cut
     for zf, zr in ((BD.ZF - gap, BD.ZR + gap), (BD.ZR - gap, BD.Z_TAIL + 0.13)):
         n = max(4, int(abs(zf - zr) / 0.05))
         path = [(1.2, ym, K.lerp(zf, zr, k / n)) for k in range(n + 1)]
@@ -418,9 +421,16 @@ def _panel_chart(obj, X, Y, Z):
         return lid
     # Select by face centre, but interpolate the distances from its corners.
     if obj in ('hull', 'details') and a > .701 and -.612 < Z < .84 and .21 < Y < .932:
+        # At the foot of the A-pillar the door gap meets the bonnet.
+        # Address both on the same T as the pop-up lids. The outer half
+        # of the bonnet gap used to vanish here.
+        on_wing = obj == 'hull' and Z > BD.Z_COWL and Y > .80 and a < BD.HULL('h7', Z)[0]
+
         def door(x, y, z):
             if Z > .12:
                 gap = .758 - .36 * max(0, y - .744) - z
+                if on_wing:
+                    return -gap, x - BD.HULL('h8', z)[0], True
             else:
                 gap = z + .517 - .018 * (y - .26)
             return y - .262, gap
@@ -450,7 +460,7 @@ def _panel_chart(obj, X, Y, Z):
         elif a < .36:
             return lambda x, y, z: leg(.36 - x)
         elif a > .74:
-            return lambda x, y, z: leg(BD.HULL('h7', z)[1] - y)
+            return lambda x, y, z: leg(BD.HULL('h7', z)[1] + BD.lid_lift(z) - y)
     return None
 
 
@@ -556,17 +566,47 @@ def mirror(mesh):
 # ---------------------------------------------------------------- glasshouse trim
 
 
+def _surround(mesh, rows, side, first, last, half):
+    """One continuous gasket from the centre around the side and back.
+    At a corner both offsets apply, so the two legs share a mitre."""
+    centre = len(rows) - 1
+    profile = [[], [], [], []]
+
+    front, rear = (.015, half) if first == 0 else (half, .015)
+
+    def add(j, i):
+        p = Vector(rows[j][i])
+        fwd = (Vector(rows[j][i - 1]) - p).normalized() if i else (p - Vector(rows[j][i + 1])).normalized()
+        aft = (Vector(rows[j][i + 1]) - p).normalized()
+        out = (Vector(rows[j - 1][i]) - p).normalized()
+        inside = (Vector(rows[j + 1][i]) - p).normalized() if j < centre else -out
+        normal = (aft - fwd).cross(inside - out).normalized()
+        for row, d, h in zip(profile, (-1, -.87, .87, 1), (-.001, .0025, .0025, -.001)):
+            q = p + normal * h
+            if i == first:
+                q += (fwd if d < 0 else aft) * abs(d) * front
+            if i == last:
+                q += (aft if d < 0 else fwd) * abs(d) * rear
+            if j == side:
+                q += (out if d < 0 else inside) * abs(d) * half
+            if j == centre:
+                q.x = 0
+            row.append(tuple(q))
+
+    for j in range(centre, side, -1):
+        add(j, first)
+    for i in range(first, last + 1):
+        add(side, i)
+    for j in range(side + 1, centre + 1):
+        add(j, last)
+    mesh.grid(profile, 'trim')
+
+
 def window_trim(mesh, bvh):
     """black frames: door window sash and quarter window surround, windscreen and hatch rubbers, belt mouldings"""
     rows, kinds, cols = BD.greenhouse_grid()
-    k_of = [c[0] for c in cols]
-
-    def idx(k):
-        return [i for i, c in enumerate(cols) if c[0] == k] + ([i for i, c in enumerate(cols) if c[0] == k + 1][:1])
-
     j_g1, j_gq, j_g2 = kinds.index('g1'), kinds.index('gq'), kinds.index('g2')
     j_edge = kinds.index('edge')
-    j_top = len(rows) - 1
 
     def strip(pts, w=0.022, lift=0.0018):
         K.lay_strip(mesh, bvh, pts, w, 'trim', lift=lift)
@@ -576,60 +616,68 @@ def window_trim(mesh, bvh):
     # quarter window: the rubber along its top edge (the C-pillar's lower edge) to the tip, knots 3 → tip
     seq = [i for i, c in enumerate(cols) if c[0] == 3] + [i for i, c in enumerate(cols) if c[0] == 4][:1]
     strip([rows[j_gq][i] for i in seq], 0.014)
-    # belt mouldings: along g1 (door and quarter window, to the tip)
-    strip([rows[j_g1][i] for i, c in enumerate(cols) if c[0] <= 3] + [rows[j_g1][seq[-1]]], 0.016)
-    # windscreen surround: the A-pillar inner edge (knots 0..1), the header, the cowl line
-    seq = [i for i, c in enumerate(cols) if c[0] == 0] + [i for i, c in enumerate(cols) if c[0] == 1][:1]
-    strip([rows[j_edge][i] for i in seq], 0.022)
-    i1 = seq[-1]
-    strip([rows[j][i1] for j in range(j_edge, j_top + 1)], 0.022)
-    strip([rows[j][0] for j in range(j_edge, j_top + 1)], 0.03)
-    # hatch glass surround: the side edges, the top edge, the base (the glass's lower edge, BD.Z_GBOT)
-    seq = [i for i, c in enumerate(cols) if c[0] == 4][:BD.G_GLASS_END + 1]
-    strip([rows[j_edge + 1][i] for i in seq], 0.026)
-    ic = seq[0]
-    strip([rows[j][ic] for j in range(j_edge + 1, j_top + 1)], 0.026)
-    # Follow both sides of the bend below the glass. A single tangent strip
-    # can fall through the deck on either side of the wiper.
-    seal = [[], [], []]
-    i = seq[-1]
-    for row in rows[j_edge + 1:]:
-        p = Vector(row[i])
-        up = (Vector(row[i - 1]) - p).normalized()
-        down = (Vector(row[i + 1]) - p).normalized()
-        n = Vector((0, up.z - down.z, down.y - up.y)).normalized()
-        for line, offset, h in zip(seal, (.015 * up, Vector(), .015 * down), (.002, .003, .002)):
+    # Follow both sides of the crease. A nearest-point tangent can lie
+    # under the quarter glass and leave the belt moulding half as wide.
+    belt = [[], [], []]
+    for i in range(seq[-1] + 1):
+        p = Vector(rows[j_g1][i])
+        up = (Vector(rows[j_g2][i]) - p).normalized()
+        down = (Vector(rows[0][i]) - p).normalized()
+        n = Vector((up.y - down.y, down.x - up.x, 0)).normalized()
+        # The 12 mm trim below the crease already covers the lower edge.
+        for line, offset, h in zip(belt, (.008 * down, Vector(), .004 * up), (.001, .002, .001)):
             line.append(tuple(p + offset + h * n))
-    mesh.grid(seal, 'trim', flip=True)
+    mesh.grid(belt, 'trim')
+    _surround(mesh, rows, j_edge, 0, BD.G_COUNTS[0], .011)
+    start = sum(BD.G_COUNTS[:4])
+    _surround(mesh, rows, j_edge + 1, start, start + BD.G_GLASS_END, .013)
     return rows, kinds, cols
 
 
-def cowl_and_wipers(mesh, bvh):
-    """the black cowl panel in front of the windscreen, two wipers parked on it, two washer nozzles"""
+def _skin_y(bvh, x, z):
+    return K.hit(bvh, (x, 2, z), (0, -1, 0))[0].y
+
+
+def cowl(mesh, bvh):
+    """The cowl follows the curve where the windscreen meets the bonnet."""
     zc = BD.Z_COWL
-    # cowl: a strip across the bonnet's rear edge
-    path = [(x, BD.HULL('h10', zc + 0.03)[1], zc + 0.035) for x in [K.lerp(0.0, 0.70, k / 14) for k in range(15)]]
-    K.lay_strip(mesh, bvh, path, 0.07, 'trim', lift=0.002)
-    # wipers (left-hand parking: the driver's arm sweeps from the right): arm + blade along the glass base
-    for px, length in ((0.30, 0.50), (-0.22, 0.46)):
-        pivot = Vector((px, BD.HULL('h10', zc)[1] + 0.022, zc + 0.02))
-        tip = Vector((px + length, pivot.y + 0.035, zc + 0.045))
-        mesh.cylinder('trim', tuple(pivot), 0.012, 0.03, axis='y', segments=8)
-        d = tip - pivot
-        n = 10
-        for k in range(n):
-            a = pivot + d * (k / n)
-            b = pivot + d * ((k + 1) / n)
-            mesh.box('trim', min(a.x, b.x), max(a.x, b.x), a.y - 0.004, a.y + 0.006, a.z - 0.009, a.z + 0.009)
-        # blade lies a little higher, along the glass
-        b0 = pivot + d * 0.12 + Vector((0, 0.012, -0.012))
-        b1 = tip + Vector((0.04, 0.018, -0.012))
-        mesh.box('trim', min(b0.x, b1.x), max(b0.x, b1.x), b0.y, b0.y + 0.014, b0.z - 0.006, b0.z + 0.006)
-    # washer nozzles on the bonnet
-    for x in (0.26, -0.26):
-        z = zc + 0.17
-        y = BD.HULL('h9', z)[1] + 0.004
-        mesh.box('trim', x - 0.012, x + 0.012, y - 0.004, y + 0.012, z - 0.012, z + 0.012, bevel=0.004, segments=1)
+    rows = [[], [], [], [], []]
+    for k in range(9):
+        x = .70 * k / 8
+        # The centre of the bowed glass meets the bonnet further forward.
+        bend = zc + .029 - .025 * (k / 8) ** 2
+        for row, z, h in zip(rows, (zc + .071, zc + .069, bend, zc + .002, zc - .005),
+                             (-.001, .002, .002, .002, -.001)):
+            row.append((x, _skin_y(bvh, x, z) + h, z))
+    mesh.grid(rows, 'trim')
+    # Washer nozzle on the bonnet. The other comes from mirroring.
+    x, z = .26, zc + .17
+    y = BD.HULL('h9', z)[1] + .004
+    mesh.box('trim', x - .012, x + .012, y - .004, y + .012, z - .012, z + .012, bevel=.004, segments=1)
+
+
+def wipers(mesh, bvh):
+    """Two blades parked towards +x. Build this pair *after* mirroring."""
+    def bar(path):
+        # Cross sections in the yz plane, seated on the curved glass.
+        rows = [[], [], [], []]
+        for x, z, base, top, foot, width in path:
+            for row, (h, dz) in zip(rows, ((base, -foot), (base, foot), (top, width), (top, -width))):
+                row.append((x, _skin_y(bvh, x, z + dz) + h, z + dz))
+        mesh.grid(rows + rows[:1], 'trim')
+        for i, side in ((0, -1), (-1, 1)):
+            mesh.face([row[i] for row in rows], 'trim', out=(side, 0, 0), smooth=False)
+
+    def blade(x):
+        return BD.Z_COWL - .016 - .029 * (x / .67) ** 2 + .008 * x
+
+    for px, cx, length in ((-.586, -.268, .46), (-.064, .258, .50)):
+        pz = BD.Z_COWL + .035
+        mesh.cylinder('trim', (px, _skin_y(bvh, px, pz) + .008, pz), .012, .024, axis='y', segments=8)
+        bar([(x, blade(x), -.0005, .011 - .004 * ((x - cx) / (length / 2)) ** 2, .002, .005)
+             for x in (cx + length * (k / 8 - .5) for k in range(9))])
+        bar([(K.lerp(px, cx, t), K.lerp(pz, blade(cx), t ** 1.6), .009, .018, w, w)
+             for t, w in ((0, .009), (.25, .008), (.5, .006), (.75, .005), (1, .005))])
 
 
 EXHAUST = (0.44, 0.255)     # the tailpipe's x and y

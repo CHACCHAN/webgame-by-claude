@@ -6,7 +6,7 @@ the hinge axis and folds the pod flush into the bonnet when turned by its `popup
 """
 import math
 
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 import hayate_kit as K
 import hayate_body as BD
@@ -14,7 +14,7 @@ import hayate_body as BD
 CLOSED = 0.36           # rad: raised, the lamp rises ~11 cm and the lid tilts up ~12° at the front (photo of open lamps)
 FACE_H = 0.165          # height of the pod's front face (lamp 142 mm + bezel)
 LAMP_W, LAMP_H = 0.200, 0.142
-TUB_FLOOR = 0.585
+TUB_FLOOR = 0.510
 
 
 def _hinge(lid):
@@ -33,50 +33,24 @@ def build(side=1):
     """(pod Mesh in the raised position relative to the hinge, tub Mesh, hinge position) for the left side (+x)"""
     lid = BD.lid_grid()                          # rows j: h7 (outer) → h9 (inner); i: front (Z_NOSE) → rear (Z_LID)
     hy, hz = _hinge(lid)
-    nj, ni = len(lid), len(lid[0])
     # face direction in the folded state: from the lid's front edge down and back, so it is vertical when raised
     fd = (0.0, -math.cos(CLOSED), -math.sin(CLOSED))
     pod = K.Mesh('pod')
     # the lid (paint): the hull's faces, outward
     pod.grid(lid, 'paint')
-    lid_front = [lid[j][0] for j in range(nj)]   # outer → inner along the front edge
+    lid_front = [row[0] for row in lid]   # outer → inner along the front edge
     # the lid overhangs the lamp face: a short painted lip turns down, the face starts set back under it
     # closed, the lid shows a black front edge ~3 cm deep (part of the dark band across the nose)
-    front = [(p[0], p[1] - 0.030, p[2] - 0.026) for p in lid_front]
     lip = [(p[0], p[1] - 0.004, p[2] - 0.002) for p in lid_front]
     pod.grid([lid_front, lip], 'paint')
-    pod.grid([lip, front], 'trim')
-    rear = [lid[j][-1] for j in range(nj)]
-    outer = [lid[0][i] for i in range(ni)]       # front → rear
-    inner = [lid[-1][i] for i in range(ni)]
-    # box points: the front face's bottom edge, and the bottom's rear edge under the hinge
-    fbot = [(p[0], p[1] + fd[1] * FACE_H, p[2] + fd[2] * FACE_H) for p in front]
-    rbot = [(p[0], hy - 0.075, hz + 0.020) for p in rear]
-    # front face (black bezel) between the lid's front edge and fbot: faces forward-down (folded)
-    pod.grid([front, fbot], 'trim')
-    # bottom: fbot → rbot
-    pod.grid([fbot, rbot], 'trim')
-    # back: rbot → the lid's rear edge
-    pod.grid([rbot, rear], 'trim')
-
-    # sides: strips under the outer / inner lid edges down to the bottom line (front → rear)
-    for edge, j_end, out in ((outer, 0, (1, 0, 0)), (inner, nj - 1, (-1, 0, 0))):
-        # the side outline: lid edge front → rear, then the back and the bottom
-        L = [edge[0]]
-        for p in edge[1:]:
-            L.append(p)
-        # matching bottom line points
-        fb, rb = fbot[j_end], rbot[j_end]
-        n = len(L)
-        B = [(L[i][0], K.lerp(fb[1], rb[1], i / (n - 1)), K.lerp(fb[2], rb[2], i / (n - 1))) for i in range(n)]
-        for i in range(n - 1):
-            pod.face([L[i], L[i + 1], B[i + 1], B[i]], 'trim', out=out, smooth=False)
+    rear = [row[-1] for row in lid]
+    outer, inner = lid[0], lid[-1]
     # the lamp: a rectangle on the front face, slightly proud, with its bezel ring
-    cx = (front[0][0] + front[-1][0]) / 2 + 0.008
-    mid_top = Vector(front[nj // 2])
+    cx = (lid_front[0][0] + lid_front[-1][0]) / 2 + 0.008
+    top = lid_front[len(lid) // 2]
     nface = Vector((0.0, -math.sin(CLOSED), math.cos(CLOSED)))      # folded face normal (forward-down)
     down = Vector(fd)
-    c = Vector((cx, mid_top.y, mid_top.z)) + down * (FACE_H * 0.56) + nface * 0.004
+    c = Vector((cx, top[1] - .030, top[2] - .026)) + down * (FACE_H * 0.56) + nface * 0.004
     xa = Vector((1, 0, 0))
     r = 0.012
 
@@ -101,6 +75,57 @@ def build(side=1):
         uv.append((0.5 + d.dot(xa) / LAMP_W, 0.5 - d.dot(down) / LAMP_H))
     pod.face(lens_r, 'popup_lens', uvs=uv, out=tuple(nface))
 
+    # Surround the ring with a single plate. The black face used to run
+    # through the lamp and the bottom corners of the ring hung below it.
+    span = LAMP_W / 2 + .008 - r
+    xs = [outer[0][0] - .014, cx + span, cx, cx - span, inner[0][0] + .010]
+    bottom = [.70, *xs[1:]]                      # tuck the lower outside corner inside the bumper
+
+    def across(widths, depth):
+        return [tuple(c + xa * (x - cx) + down * depth - nface * .005) for x in widths]
+
+    def plate(points):
+        pod.face(points, 'trim', out=tuple(nface), smooth=False)
+
+    front, fbot = across(xs, -.092), across(bottom, .088)
+    tuck = [(x, y - .002, z - .016) for x, y, z in lip]
+    # Carry the inner return up to the front corner under the overhang.
+    x, y, z = lid_front[-1]
+    tuck[-1] = (x + .006, y, z - .014)
+    pod.grid([lip, tuck, front], 'trim')
+    # Each rounded corner has four samples. Fan its three short edges
+    # to the corresponding plate corner, then fill the straight runs.
+    corners = [front[0], front[-1], fbot[-1], fbot[0]]
+    for j, p in enumerate(corners):
+        i = j * 4
+        for k in range(i, i + 3):
+            plate([p, outer_r[k], outer_r[k + 1]])
+        a, b = outer_r[i + 3], outer_r[(i + 4) % n]
+        if j % 2:
+            plate([p, corners[(j + 1) % 4], b, a])
+        else:
+            edge = front if j == 0 else fbot[::-1]
+            plate([edge[0], edge[1], a])
+            plate(edge[1:-1] + [b, a])
+            plate([edge[-2], edge[-1], b])
+
+    # Close each cheek against the *same* edges as the lip, front and base.
+    rbot = [(x, hy - .075, hz + .028) for x in bottom]
+    pod.grid([fbot, rbot], 'trim')
+    pod.grid([rbot, rear], 'trim')
+    for edge, j, s in ((outer, 0, 1), (inner, -1, -1)):
+        centre = (.747 if s > 0 else .368, .702, 1.807)
+        # The cheek turns in underneath the painted edge. The return
+        # masks the fine crack from quantising paint and trim separately.
+        if s > 0:
+            pod.face([edge[0], lip[j], tuck[j]], 'trim', out=(s, 0, 0))
+        seam = [tuck[j] if s > 0 else lip[j]] + [(x, y - .001, z) for x, y, z in edge[1:-1]] + [edge[-1]]
+        inside = [tuck[j]] + [(x - .006 * s, y, z) for x, y, z in seam[1:-1]] + [edge[-1]]
+        pod.grid([edge, seam, inside], 'trim', flip=s > 0)
+        rim = inside + [rbot[j], fbot[j], front[j]]
+        for a, b in zip(rim, rim[1:] + rim[:1]):
+            pod.face([a, b, centre], 'trim', out=(s, 0, 0))
+
     # raise it: rotate by −CLOSED about the hinge, then make it relative to the hinge empty
     hinge = (cx, hy, hz)
     pod.warp(lambda p: _rot(p, -CLOSED, hy, hz))
@@ -108,23 +133,31 @@ def build(side=1):
 
     # the recess under the lid (in the body): walls from the hole's outline down to a floor
     tub = K.Mesh('tub')
-    walls = [(outer, (-1, 0, 0)), (inner, (1, 0, 0)), (rear, (0, 0, 1))]
-    def face_z(p, y):
-        """z of the folded lamp face below the lid's front point p, at height y (plus clearance)"""
-        return p[2] - 0.032 - math.tan(CLOSED) * (p[1] - 0.012 - y) + 0.010
-
-    for edge, out in walls:
-        lo = [(p[0], TUB_FLOOR, min(p[2], face_z(lid_front[0 if edge is outer else -1], TUB_FLOOR))) if p[2] > BD.Z_LID + 1e-6 else (p[0], TUB_FLOOR, p[2])
-              for p in edge]
-        for i in range(len(edge) - 1):
-            tub.face([edge[i], edge[i + 1], lo[i + 1], lo[i]], 'interior', out=out, smooth=False)
-    # front wall: just ahead of the folded face, facing back into the recess
-    fw_top = [(p[0], p[1] - 0.006, p[2] - 0.004) for p in front]
-    fw_lo = [(p[0], TUB_FLOOR, p[2] + fd[2] * (p[1] - TUB_FLOOR) / max(1e-6, -fd[1]) + 0.012) for p in front]
-    for i in range(nj - 1):
-        tub.face([fw_top[i], fw_top[i + 1], fw_lo[i + 1], fw_lo[i]], 'interior', out=(0, 0.3, -1), smooth=False)
-    # floor
-    xs = sorted([outer[-1][0], inner[-1][0]])
-    tub.face([(xs[0], TUB_FLOOR, BD.Z_LID), (xs[1], TUB_FLOOR, BD.Z_LID), (xs[1], TUB_FLOOR, BD.Z_NOSE - 0.02), (xs[0], TUB_FLOOR, BD.Z_NOSE - 0.02)],
-             'interior', out=(0, 1, 0), smooth=False)
+    # Keep the well inboard of the bumper and behind the hinge's arc.
+    rim = BD.lid_grid(fixed=True)
+    reach = hz - .032
+    floor = []
+    for edge, x, s in ((rim[0], .721, 1), (rim[-1], .341, -1)):
+        lower = [(x, TUB_FLOOR, p[2] - .008) for p in edge]
+        lower[-1] = (x, TUB_FLOOR, reach)
+        shoulder = [(p[0], p[1] - .012, p[2]) for p in edge]
+        # End the well behind the sill and the recessed grille. Its leading
+        # edge otherwise cuts through the fascia as a narrow vertical strip.
+        if s > 0:
+            z = edge[0][2] - .016
+            shoulder[0] = (edge[0][0], edge[0][1] - .012, z)
+            lower[0] = (x, TUB_FLOOR, z)
+        else:
+            # The inner front seam runs to the corner of the sill.
+            shoulder[0] = (edge[0][0], BD.SILL_Y, BD.Z_NOSE - BD.SILL_INSET)
+            lower[0] = (edge[0][0] + .002, TUB_FLOOR, BD.Z_NOSE - .037)
+            lower[1] = (edge[0][0] + .002, TUB_FLOOR, lower[1][2])
+        shoulder[-1] = (edge[-1][0], edge[-1][1] - .004, reach)
+        tub.grid([edge, shoulder, lower], 'interior', flip=s < 0, smooth=False)
+        floor.append(lower)
+    rear = [row[-1] for row in rim]
+    back = [(p[0], p[1] - .004, reach) for p in rear]
+    tub.grid([rear, back], 'interior', smooth=False)
+    tub.face(back + [floor[1][-1], floor[0][-1]], 'interior', out=(0, 0, 1), smooth=False)
+    tub.grid(floor, 'interior', smooth=False)
     return pod, tub, hinge
