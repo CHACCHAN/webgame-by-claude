@@ -10,6 +10,7 @@ import { liverySwatch, trainBogiePath, trainCars, trainModelKey, trainNoseZ, tra
 import { createCarMaterials, type CarRig } from './CarModel';
 import type { HullSource } from './shadowHull';
 import { sharedVehicleTextures } from './bikeTextures';
+import { loadTrainFile } from './trainDelivery';
 import { accelerateVehicleRaycast } from './vehicleRaycast';
 
 /**
@@ -36,22 +37,15 @@ const models = new VehicleTemplates<Template>();
 const loading = new Map<string, Promise<void>>();
 // All trains use the same three small normals. Some lines also share whole cab or side maps.
 const COMMON_MAPS = /^(?:tr_nrm_(?:brushed|cast|rubber)|side|face|side_mr|face_mr|bay_mr|e5_body_mr)$/;
-let loader: Promise<import('three/examples/jsm/loaders/GLTFLoader.js').GLTFLoader> | null = null;
 
 /** Load one model (once; a missing or broken file leaves the procedural cars, or the base model for a variant). */
 export function loadTrainModel(key: string): Promise<void> {
   if (models.has(key)) return Promise.resolve();
   let p = loading.get(key);
   if (!p) {
-    loader ??= (async () => {
-      const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
-      const { MeshoptDecoder } = await import('three/examples/jsm/libs/meshopt_decoder.module.js');
-      return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-        .register((parser) => sharedVehicleTextures(parser, COMMON_MAPS));
-    })();
     p = (async () => {
       try {
-        const gltf = await (await loader!).loadAsync(`/models/trains/${key}.glb`);
+        const gltf = await loadTrainFile(key, (parser) => sharedVehicleTextures(parser, COMMON_MAPS));
         const cars = [0, 1, 2].map((k) => gltf.scene.getObjectByName(`car${k}`));
         if (cars.every(Boolean)) {
           cars[0]!.traverse(accelerateVehicleRaycast);
