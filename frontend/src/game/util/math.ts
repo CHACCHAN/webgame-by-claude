@@ -28,6 +28,7 @@ export function rng(seed: number) {
 
 // 2D gradient noise (Perlin-style) with a fixed permutation table.
 const perm = new Uint8Array(512);
+const gradX = new Int8Array(512), gradY = new Int8Array(512);
 {
   const r = rng(1337);
   const p = Array.from({ length: 256 }, (_, i) => i);
@@ -35,19 +36,23 @@ const perm = new Uint8Array(512);
     const j = Math.floor(r() * (i + 1));
     [p[i], p[j]] = [p[j], p[i]];
   }
-  for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
+  // Four diagonal and four axial gradients. Look up their components in
+  // permutation order instead of branching at every corner of every octave.
+  const gx = [1, -1, 1, -1, 1, -1, 0, 0], gy = [1, 1, -1, -1, 0, 0, 1, -1];
+  for (let i = 0; i < 512; i++) {
+    perm[i] = p[i & 255];
+    gradX[i] = gx[perm[i] & 7];
+    gradY[i] = gy[perm[i] & 7];
+  }
 }
 const grad2 = (h: number, x: number, y: number) => {
-  switch (h & 7) {
-    case 0: return x + y;
-    case 1: return -x + y;
-    case 2: return x - y;
-    case 3: return -x - y;
-    case 4: return x;
-    case 5: return -x;
-    case 6: return y;
-    default: return -y;
+  const dx = gradX[h] * x, dy = gradY[h] * y, d = dx + dy;
+  // On an axis, adding an unused +0 can change -0 to +0.
+  if (d === 0) {
+    if (gradX[h] === 0) return dy;
+    if (gradY[h] === 0) return dx;
   }
+  return d;
 };
 const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 
@@ -57,10 +62,9 @@ export function noise2(x: number, y: number): number {
   const xf = x - xi, yf = y - yi;
   const X = xi & 255, Y = yi & 255;
   const u = fade(xf), v = fade(yf);
-  const aa = perm[perm[X] + Y], ab = perm[perm[X] + Y + 1];
-  const ba = perm[perm[X + 1] + Y], bb = perm[perm[X + 1] + Y + 1];
-  const x1 = lerp(grad2(aa, xf, yf), grad2(ba, xf - 1, yf), u);
-  const x2 = lerp(grad2(ab, xf, yf - 1), grad2(bb, xf - 1, yf - 1), u);
+  const a = perm[X] + Y, b = perm[X + 1] + Y;
+  const x1 = lerp(grad2(a, xf, yf), grad2(b, xf - 1, yf), u);
+  const x2 = lerp(grad2(a + 1, xf, yf - 1), grad2(b + 1, xf - 1, yf - 1), u);
   return lerp(x1, x2, v) * 0.85;
 }
 

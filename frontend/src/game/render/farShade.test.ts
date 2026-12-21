@@ -82,6 +82,42 @@ describe('the far shade', () => {
     expect([roof(-1, 0), roof(-1, -1), roof(-2, 0), roof(-3, 0)]).toEqual([5, 2, 1, 0]);
   });
 
+  it('finds a crown shadow beyond a ridge at the last interpolation neighbour', () => {
+    const n = SHADE_SIZE, mid = n >> 1;
+    const scene = shadeScene({ near: { x0: 0, z0: 0, cell: 1, nx: n + 1, nz: n + 1 }, heightAt: () => 140 }, []);
+    // Looking along x, the group z = 16…31 reaches z = 31.5…46.5 after 31 steps.
+    // Only the second neighbour of the last ray can reach the low patch at z = 47.
+    for (const z of [16, 31]) {
+      const i = z * n + mid;
+      scene.land[i] = scene.all[i] = 100;
+      scene.cover[i] = 1;
+      scene.crown[i] = z === 16 ? 101 : 110;
+    }
+    const low = 47 * n + mid - 31;
+    scene.land[low] = scene.all[low] = scene.lo = 50;
+    const { data } = bakeShade(scene, light(1, 0.25, -0.5));
+    expect(data[4 * low + 3]).toBe(166); // half of a full crown's 70% shade
+    expect(data[4 * (low - n) + 3]).toBe(255);
+    expect(data[4 * low + 2]).toBe(0);
+  });
+
+  it('rounds overlapping crowns in source order in both directions and keeps the first bake', () => {
+    const n = SHADE_SIZE, mid = n >> 1;
+    const scene = shadeScene({ near: { x0: 0, z0: 0, cell: 1, nx: n + 1, nz: n + 1 }, heightAt: () => 0 }, []);
+    for (const [z, cover] of [[mid, 25 / 255], [mid + 1, 204 / 255]]) {
+      scene.cover[z * n + mid] = cover;
+      scene.crown[z * n + mid] = 20;
+    }
+    // Two multiplications at the half-byte boundary. Reversing the two Float32 stores gives 105.
+    const ahead = bakeShade(scene, light(0, 0.5, 1));
+    const behind = bakeShade(scene, light(0, 0.5, -1));
+    const alpha = (z: number) => 4 * (z * n + mid) + 3;
+    expect(ahead.data[alpha(mid - 5)]).toBe(104);
+    expect(behind.data[alpha(mid + 5)]).toBe(104);
+    expect(ahead.data[alpha(mid + 5)]).toBe(255);
+    expect(behind.data[alpha(mid - 5)]).toBe(255);
+  });
+
   it('leaves as much light behind a row of trees as their crowns let through', () => {
     const flat = () => 0;
     // a row along z, a tree every 8 m, crowns 2.5 m in radius, the sun low across the row

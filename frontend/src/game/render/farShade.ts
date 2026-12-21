@@ -147,6 +147,25 @@ const CROWN_TIP = 0.6;
 /** a crown's shadow is followed this far (m) */
 const CROWN_REACH = 170;
 
+// a runs along the dominant axis in grid cells, b across it. Both
+// sweeps use the same frame, even when the cells aren't square.
+// Keep the hot loops in per-line functions shared by the two lights.
+interface ShadeSweep {
+  scene: ShadeScene;
+  field: ShadeField;
+  light: Float32Array;
+  landShades: boolean;
+  strideA: number;
+  strideB: number;
+  dir: 1 | -1;
+  side: number;
+  drop: number;
+  alongX: boolean;
+  ux: number;
+  uz: number;
+  slope: number;
+}
+
 /**
  * How high the shadow reaches in every cell, and what the trees leave of the light, for light coming from `toLight`
  * (unit vector towards the sun / moon). `landShades: false`: the land itself throws no shadow,
@@ -154,10 +173,7 @@ const CROWN_REACH = 170;
  */
 export function bakeShade(scene: ShadeScene, toLight: { x: number; y: number; z: number }, landShades = true): ShadeField {
   const N = SHADE_SIZE;
-  const { cover, crown, x0, z0, cx, cz, lo, hi } = scene;
-  // what throws the two shadows: the land, and the land with the roofs (without the land: the roofs alone)
-  const NONE = -1e9;
-  const { land, all } = scene;
+  const { x0, z0, cx, cz, lo, hi } = scene;
   const flat = Math.hypot(toLight.x, toLight.z);
   const base = lo - 80, range = hi + 20 - base;
   const data = new Uint8Array(N * N * 4);
@@ -176,76 +192,151 @@ export function bakeShade(scene: ShadeScene, toLight: { x: number; y: number; z:
   const step = alongX ? cx / Math.abs(ux) : cz / Math.abs(uz);
   const drop = step * slope;
   field.soft = Math.min(drop, 6);
-  // Only the preceding line can cast onto the next one. Keep the higher of its own
-  // surface and its incoming shadow, contiguous even when walking across the columns.
-  const sT = new Float32Array(2 * N), sA = new Float32Array(2 * N);
-  const k = 65535 / range;
   const strideA = alongX ? 1 : N, strideB = alongX ? N : 1;
-  // beyond the grid: the far land's skyline as seen from there, by walking towards the light
-  const outside = (a: number, b: number) => {
-    const i = alongX ? a : b, j = alongX ? b : a;
-    const x = x0 + (i + 0.5) * cx, z = z0 + (j + 0.5) * cz;
-    if (!landShades) return NONE;
-    let top = -Infinity;
-    for (let t = 0, d = Math.max(cx, cz); t < 5000; t += d, d *= 1.06) top = Math.max(top, scene.heightAt(x + ux * t, z + uz * t) - t * slope);
-    return top;
-  };
-  for (let n = 0; n < N; n++) {
-    const a = dir > 0 ? N - 1 - n : n, ap = a + dir;
-    const current = (n & 1) * N, previous = N - current;
-    for (let b = 0; b < N; b++) {
-      const bp = b + side;
-      let oT: number, oA: number;
-      if (ap < 0 || ap >= N || bp < 0 || bp > N - 1) oT = oA = outside(ap, bp);
-      else {
-        const b0 = Math.floor(bp), f = bp - b0, b1 = Math.min(N - 1, b0 + 1);
-        const p = previous + b0, q = previous + b1;
-        oT = sT[p] * (1 - f) + sT[q] * f;
-        oA = sA[p] * (1 - f) + sA[q] * f;
-      }
-      const o = a * strideA + b * strideB;
-      // Round at the same point as the original whole-grid Float32 stores, before packing.
-      let ground = Math.fround(oT - drop), roof = Math.fround(oA - drop);
-      sT[current + b] = Math.max(landShades ? land[o] : NONE, ground);
+
+  // The four output bytes per cell can hold its Float32 transmission
+  // until packing. Finish all crown rays before overwriting any of them.
+  const light = new Float32Array(data.buffer).fill(1);
+  const sweep: ShadeSweep = { scene, field, light, landShades, strideA, strideB, dir, side, drop, alongX, ux, uz, slope };
+  const reach = Math.min(N, Math.ceil(CROWN_REACH / step));
+  const minima = new Float32Array(N * BLOCKS).fill(Infinity);
+  for (let a = 0; a < N; a++) castCrowns(sweep, a, minima, reach);
+
+  // Only the preceding line can cast onto the next one. sT holds the
+  // land and sA includes the roofs. With land shadows and no raised
+  // roofs these two sets of heights would be identical.
+  const sT = new Float32Array(2 * N);
+  const sA = (!landShades || hasRoofs(scene)) ? new Float32Array(2 * N) : null;
+  for (let n = 0; n < N; n++) sweepLine(sweep, n, sT, sA);
+  return field;
+}
+
+// Callers can edit the heights between bakes.
+function hasRoofs({ land, all }: ShadeScene) {
+  for (let i = 0; i < land.length; i++) if (all[i] !== land[i]) return true;
+  return false;
+}
+
+// Beyond the grid, walk towards the light to find the skyline of the far land.
+function skyline(sweep: ShadeSweep, a: number, b: number) {
+  const { scene, alongX, ux, uz, slope } = sweep;
+  const { x0, z0, cx, cz } = scene;
+  const x = x0 + ((alongX ? a : b) + 0.5) * cx;
+  const z = z0 + ((alongX ? b : a) + 0.5) * cz;
+  let top = -Infinity;
+  for (let t = 0, d = Math.max(cx, cz); t < 5000; t += d, d *= 1.06) {
+    top = Math.max(top, scene.heightAt(x + ux * t, z + uz * t) - t * slope);
+  }
+  return top;
+}
+
+function sweepLine(sweep: ShadeSweep, n: number, sT: Float32Array, sA: Float32Array | null) {
+  const N = SHADE_SIZE, NONE = -1e9;
+  const { strideA, strideB, dir, side, drop, light, landShades } = sweep;
+  const { land, all } = sweep.scene;
+  const { data, base, range } = sweep.field;
+  const k = 65535 / range;
+  const a = dir > 0 ? N - 1 - n : n, ap = a + dir;
+  const current = (n & 1) * N, previous = N - current;
+  for (let b = 0; b < N; b++) {
+    const bp = b + side;
+    let oT: number, oA = 0;
+    if (ap < 0 || ap >= N || bp < 0 || bp > N - 1) oT = oA = landShades ? skyline(sweep, ap, bp) : NONE;
+    else {
+      const b0 = Math.floor(bp), f = bp - b0, b1 = Math.min(N - 1, b0 + 1);
+      const p = previous + b0, q = previous + b1;
+      oT = sT[p] * (1 - f) + sT[q] * f;
+      if (sA) oA = sA[p] * (1 - f) + sA[q] * f;
+    }
+    const o = a * strideA + b * strideB;
+    // Round at the same point as the original whole-grid Float32 stores, before packing.
+    let ground = Math.fround(oT - drop), roof = ground;
+    sT[current + b] = Math.max(landShades ? land[o] : NONE, ground);
+    if (sA) {
+      roof = Math.fround(oA - drop);
       sA[current + b] = Math.max(landShades || all[o] > land[o] ? all[o] : NONE, roof);
       if (!landShades) {
-        // Level light on the ground, without letting the ground throw shade into the next row.
+        // Level light on the ground, without casting into the next row.
         ground = Math.fround(land[o] - drop);
         roof = Math.max(roof, ground);
       }
-      const t = Math.min(65535, Math.max(0, Math.round((ground - base) * k)));
-      data[o * 4] = t >> 8;
-      data[o * 4 + 1] = t & 255;
-      data[o * 4 + 2] = Math.min(255, Math.max(0, Math.ceil((roof - ground) / ROOF_STEP)));
     }
+    const t = Math.min(65535, Math.max(0, Math.round((ground - base) * k)));
+    // Read the float before the first write to its four bytes.
+    data[o * 4 + 3] = Math.round(light[o] * 255);
+    data[o * 4] = t >> 8;
+    data[o * 4 + 1] = t & 255;
+    data[o * 4 + 2] = Math.min(255, Math.max(0, Math.ceil((roof - ground) / ROOF_STEP)));
   }
-  // the trees: every cell under crowns takes its share of the light from the cells behind it, as far as its top's
-  // shadow runs above their ground
-  const light = new Float32Array(N * N).fill(1);
-  const reach = Math.min(N, Math.ceil(CROWN_REACH / step));
-  const thin = (top: number, h: number, taper: number) => Math.min(1, (top - h) * taper) ** 2;
-  for (let a = 0; a < N; a++)
-    for (let b = 0; b < N; b++) {
-      const src = a * strideA + b * strideB;
-      if (!(cover[src] > 0)) continue;
-      const dim = CROWN_SHADE * cover[src], top = crown[src];
-      // a crown narrows to its tip: a ray that passes through its upper part meets less of it (under a low sun the
-      // road behind a tree is shaded by the tip alone)
-      const taper = 1 / (CROWN_TIP * Math.max(1, top - scene.land[src]));
-      for (let n = 0; n <= reach; n++) {
-        const ra = a - dir * n, rb = b - side * n, dy = n * drop;
-        if (ra < 0 || ra >= N || rb < 0 || rb > N - 1 || top - dy < lo) break;
-        const b0 = Math.floor(rb), f = rb - b0;
-        const p = ra * strideA + b0 * strideB, h = scene.land[p] + dy;
-        if (h < top) light[p] *= 1 - dim * thin(top, h, taper) * (1 - f);
-        if (f > 0) {
-          const q = p + strideB, h1 = scene.land[q] + dy;
-          if (h1 < top) light[q] *= 1 - dim * thin(top, h1, taper) * f;
-        }
+}
+
+const BLOCK = 16, BLOCKS = Math.ceil(SHADE_SIZE / BLOCK);
+
+// Cache the lowest terrain height for each block that rays can reach.
+function lowest(sweep: ShadeSweep, minima: Float32Array, a: number, i: number) {
+  if (i < 0 || i >= BLOCKS) return Infinity;
+  const index = a * BLOCKS + i;
+  let h = minima[index];
+  if (h === Infinity) {
+    const { strideA, strideB, scene } = sweep;
+    const base = a * strideA + i * BLOCK * strideB;
+    const count = Math.min(BLOCK, SHADE_SIZE - i * BLOCK);
+    for (let j = 0; j < count; j++) h = Math.min(h, scene.land[base + j * strideB]);
+    minima[index] = h;
+  }
+  return h;
+}
+
+/** A ray may dip below a ridge and reappear. Work back from the far end,
+ * ruling out a group of rays only where even its highest crown cannot
+ * shade the lowest ground. Keep source order in either direction because
+ * every multiplication rounds to Float32. */
+function castCrowns(sweep: ShadeSweep, a: number, minima: Float32Array, reach: number) {
+  const N = SHADE_SIZE;
+  const { strideA, strideB, dir, side, drop } = sweep;
+  const { cover, crown } = sweep.scene;
+  const end = Math.min(reach, dir > 0 ? a : N - a - 1);
+  let groupEnd = 0, last = end;
+  for (let b = 0; b < N; b++) {
+    const src = a * strideA + b * strideB;
+    if (!(cover[src] > 0)) continue;
+    if (b >= groupEnd) {
+      groupEnd = Math.min(N, b + BLOCK);
+      let high = crown[src];
+      for (let j = b + 1; j < groupEnd; j++) high = Math.max(high, crown[a * strideA + j * strideB]);
+      // All rays shift by the same amount. Interpolating a group one block
+      // wide touches at most one extra sample, hence at most two blocks.
+      for (last = end; last > 0; last--) {
+        const ra = a - dir * last, i = Math.floor((b - side * last) / BLOCK);
+        const low = Math.min(lowest(sweep, minima, ra, i), lowest(sweep, minima, ra, i + 1));
+        if (low + last * drop < high) break;
       }
     }
-  for (let o = 0; o < N * N; o++) data[o * 4 + 3] = Math.round(light[o] * 255);
-  return field;
+    castRay(sweep, a, b, src, last);
+  }
+}
+
+const thin = (top: number, h: number, taper: number) => Math.min(1, (top - h) * taper) ** 2;
+
+function castRay(sweep: ShadeSweep, a: number, b: number, src: number, last: number) {
+  const N = SHADE_SIZE;
+  const { strideA, strideB, dir, side, drop, light } = sweep;
+  const { cover, crown, lo, land } = sweep.scene;
+  const dim = CROWN_SHADE * cover[src], top = crown[src];
+  // A crown narrows to its tip. Under a low sun the road behind a tree
+  // can be shaded by the tip alone, so rays through it lose less light.
+  const taper = 1 / (CROWN_TIP * Math.max(1, top - land[src]));
+  for (let n = 0; n <= last; n++) {
+    const ra = a - dir * n, rb = b - side * n, dy = n * drop;
+    if (rb < 0 || rb > N - 1 || top - dy < lo) break;
+    const b0 = Math.floor(rb), f = rb - b0;
+    const p = ra * strideA + b0 * strideB, h = land[p] + dy;
+    if (h < top) light[p] *= 1 - dim * thin(top, h, taper) * (1 - f);
+    if (f > 0) {
+      const q = p + strideB, h1 = land[q] + dy;
+      if (h1 < top) light[q] *= 1 - dim * thin(top, h1, taper) * f;
+    }
+  }
 }
 
 /**
