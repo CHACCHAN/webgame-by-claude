@@ -7,6 +7,7 @@ built.
 """
 import math
 
+import bmesh
 import numpy as np
 
 import shiden_body as BODY
@@ -755,7 +756,15 @@ def furnish(mesh):
     for x in (-0.37, 0.37):
         CC.seat(mesh, x, 0.24, -0.74, width=0.48, length=0.50, h=0.15, back=0.52, recline=20.0, headrest='bucket',
                 bolster=1.3, cloth='c_leather', insert='c_red')
-    CC.steering_wheel(mesh, (-0.37, 0.76, -0.01), tilt=25.0, R=0.178, spoke='c_leather')
+    # The horn pad ends in a ring of radius 1 mm, 29 mm up the column.
+    # Its 28 edges are shorter than one trim quantisation step. Close it at the pole.
+    centre, tilt = (-0.37, 0.76, -0.01), 25.0
+    CC.steering_wheel(mesh, centre, tilt=tilt, R=0.178, spoke='c_leather')
+    t = math.radians(tilt)
+    pole = B(*centre) + B(0, math.sin(t), -math.cos(t)) * 0.029
+    ring = [v for v in mesh.bm.verts if (v.co - pole).length < 0.002]
+    if len(ring) > 1:
+        bmesh.ops.pointmerge(mesh.bm, verts=ring, merge_co=pole)
     CC.binnacle(mesh, -0.37, 0.838, 0.13, width=0.40, height=0.075, depth=0.20, drop=0.028,
                 dials=((-0.125, 0.040), (0.0, 0.056), (0.125, 0.040)))
     CC.gear_lever(mesh, 0.0, 0.46, -0.10, knob='c_leather')

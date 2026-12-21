@@ -143,6 +143,37 @@ describe('painted panels', () => {
     }
   });
 
+  it('closes the inside corners of the FD pods without obscuring the raised lamps', async () => {
+    const scene = await carScene('shiden');
+    scene.traverse(o => { if (o instanceof THREE.Mesh) o.material.side = THREE.FrontSide; });
+    const fronts = (origin: THREE.Vector3, direction: THREE.Vector3) =>
+      new THREE.Raycaster(origin, direction.normalize()).intersectObject(scene)
+        .map(hit => (hit.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name);
+    for (const raised of [false, true]) {
+      for (const name of ['popup_l', 'popup_r']) {
+        const hinge = scene.getObjectByName(name)!;
+        hinge.rotation.x = raised ? 0 : hinge.userData.popupClosed;
+      }
+      scene.updateMatrixWorld(true);
+      if (raised) {
+        for (const x of [-0.6, -0.5, 0.5, 0.6]) {
+          for (const y of [0.71, 0.74]) {
+            expect(fronts(new THREE.Vector3(x, y, 3), new THREE.Vector3(0, 0, -1))[0]).toBe('popup_lens');
+          }
+        }
+      } else {
+        // Looking down past each leading edge. The ray must still cross the lens behind the lip.
+        for (const [x, y, z, dx, dy, dz] of [
+          [0.339906, 1.089517, 2.265512, 0.17296, -0.71935, -0.67277],
+          [-0.372408, 1.065815, 2.297206, -0.12769, -0.68926, -0.71317],
+        ]) {
+          const hits = fronts(new THREE.Vector3(x, y, z), new THREE.Vector3(dx, dy, dz));
+          expect(hits.indexOf('popup_lens')).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
   it('exposes the two FD projector faces in the upper bumper openings', async () => {
     const scene = await carScene('shiden');
     scene.updateMatrixWorld(true);

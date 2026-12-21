@@ -9,6 +9,7 @@ build(...): the parts, after.
 """
 import math
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Vector
@@ -24,12 +25,17 @@ HINGE_Z = 1.505
 WELL_FLOOR = 0.47
 
 
-def lid_outline(s=1, inset=0.0):
+def lid_outline(s=1, inset=0.0, underside=False):
     """the lid seen from above (x, z) on side s: front edge along the bonnet's front crease, outer edge along the
-    wing's crest, straight rear edge = hinge line"""
+    wing's crest. The fitted hinge lies just under the back of the lid."""
+    # The outer end of the hinge sits deeper under the rising wing. Carry the shut line
+    # further back there so the lip swings down under the bonnet. Keep the original inner
+    # outline since it sets the height and aim of the housing and lens.
+    rear = HINGE_Z if underside else HINGE_Z - 0.0055
+    corner = HINGE_Z + (0.004 if underside else -0.0045)
     ctrl = [(0.470, 1.812), (0.560, 1.808), (0.640, 1.778), (0.692, 1.725), (0.716, 1.650), (0.718, 1.570),
-            (0.705, HINGE_Z + 0.004), (0.600, HINGE_Z), (0.495, HINGE_Z + 0.004), (0.458, 1.560), (0.446, 1.660),
-            (0.450, 1.760)]
+            (0.705, corner), (0.600, rear), (0.495, HINGE_Z + 0.004),
+            (0.458, 1.560), (0.446, 1.660), (0.450, 1.760)]
     pts = smooth_outline(ctrl, 4)
     if inset:
         c = np.mean(np.array(pts), axis=0)
@@ -58,20 +64,51 @@ def _rot_x(p, h, ang):
     return h + np.array((d[0], d[1] * c - d[2] * s_, d[1] * s_ + d[2] * c))
 
 
+def _front_lap(z):
+    """Fade out the overlapping lips of the lid and well as the nose turns into the sides."""
+    return _smooth(1.742, 1.779, z)
+
+
 def well(mesh, shell, s):
-    """the opening under the lid: black walls down to a floor"""
-    rim = np.array(lay_on(shell, lid_outline(s), 'y', 1))
-    seat = np.array(lay_on(shell, lid_outline(s, -0.002), 'y', 1, -0.001))
-    rim[:, 1] -= 0.002
-    c = np.mean(rim, axis=0)
-    n = len(rim)
-    for k in range(n):
-        a, b = rim[k], rim[(k + 1) % n]
-        mesh.face([seat[k], seat[(k + 1) % n], b, a], 'trim', smooth=False, out=(0, 1, 0))
-        q = [tuple(a), tuple(b), (b[0], WELL_FLOOR, b[2]), (a[0], WELL_FLOOR, a[2])]
-        m = (a + b) / 2
-        mesh.face(q, 'trim', out=(c[0] - m[0], 0, c[2] - m[2]))
-    mesh.face([(p[0], WELL_FLOOR, p[2]) for p in rim], 'trim', smooth=False, out=(0, 1, 0))
+    """Black seal, folded sill and walls down to the floor of the lamp well."""
+    rim = np.array(lay_on(shell, lid_outline(s, 0.0004), 'y', 1))
+    # Roll the seal over the edge of the sheet. A seal entirely under the
+    # bonnet showed daylight through the rear joint at shallow angles.
+    seat = np.array(lay_on(shell, lid_outline(s, -0.0005), 'y', 1, 0.0007))
+    bead = np.array(lay_on(shell, lid_outline(s, 0.0010), 'y', 1, 0.0007))
+    fold, ledge, knee, floor = np.empty((4, *rim.shape))
+    for i, p in enumerate(rim):
+        x, _, z = p
+        # Recess the back wall below the fixed skin at the high end of the hinge.
+        relief = _smooth(1.548, 1.509, z) * _smooth(0.518, 0.588, abs(x))
+        p = p - (0, 0.002 - 0.0014 * relief, 0)
+
+        # At the nose the fixed ledge laps under the moving edge. Carry it
+        # round the inboard corner to stop the last oblique view of the lens.
+        lap = _front_lap(z)
+        fold[i] = p - (0, 0.014 * lap, 0)
+        # Roll the outer end of the seal down clear of the lamp's corner.
+        taper = _smooth(0.562, 0.619, abs(x))
+        bead[i] += np.array((0, -0.0004, 0.00023)) * lap * taper
+        width = 0.015 - 0.010 * taper
+        tuck = s * 0.006 * _smooth(0.492, 0.450, abs(x)) * _smooth(1.768, 1.799, z)
+        ledge[i] = p + (tuck * lap, -0.0115 * lap - 0.004 * relief, -width * lap - 0.013 * relief)
+
+        # Turn the back wall in below the pod, above the front wheel tub.
+        kick = _smooth(1.620, HINGE_Z, z)
+        knee[i] = ledge[i]
+        knee[i, 1] += (0.59 - knee[i, 1]) * kick
+        floor[i] = (x, WELL_FLOOR, z + 0.055 * max(0, (1.69 - z) / (1.69 - HINGE_Z)))
+
+    # Keep the folds sharp and shade the vertical faces continuously around the well.
+    mesh.grid(np.stack([seat, bead], axis=1), 'trim', smooth=False, closed_u=True, flip=s < 0)
+    mesh.grid(np.stack([bead, fold], axis=1), 'trim', closed_u=True, flip=s < 0)
+    mesh.grid(np.stack([fold, ledge], axis=1), 'trim', smooth=False, closed_u=True, flip=s < 0)
+    mesh.grid(np.stack([ledge, knee, floor], axis=1), 'trim', closed_u=True, flip=s < 0)
+    # A fan avoids thin triangles flipping along the straight sides on quantisation.
+    centre = floor.mean(axis=0)
+    for i, p in enumerate(floor):
+        mesh.face([floor[i - 1], p, centre], 'trim', smooth=False, out=(0, 1, 0))
 
 
 def pod(root_body, shell, mats, counts, s):
@@ -84,17 +121,36 @@ def pod(root_body, shell, mats, counts, s):
     e['popupClosed'] = POD_ANGLE
     e.empty_display_size = 0.1
 
-    # the lid in its closed pose: the shell's own surface inside the outline, a 12 mm thick edge, black underside
+    # Closed pose. The skin follows the bonnet, with the black underside 12 mm below.
     lid = Mesh(f'popup_lid_{side}')
     top = lid_outline(s, 0.005)
-    inside = lid_outline(s, 0.006)
+    inside = lid_outline(s, 0.006, underside=True)
     bottom = np.array(lay_on(shell, inside, 'y', 1, -0.012))
-    panel(lid, shell, top, 'y', 1, 'paint', 0.0, 0.024, 0.019)
+    # An exact number of pitches across the lid gives both sides the same sampling.
+    pitch = np.ptp(np.array(top)[:, 0]) / 12
+    panel(lid, shell, top, 'y', 1, 'paint', 0.0, pitch, 0.0165)
+    # Fair the turn into the nose without moving the pressed edge.
+    bmesh.ops.remove_doubles(lid.bm, verts=lid.bm.verts, dist=1e-6)
+    interior = [v for v in lid.bm.verts if not v.is_boundary and G(v.co)[2] > 1.60]
+    bmesh.ops.smooth_vert(lid.bm, verts=interior, factor=0.22, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    # A relaxed sample near the wing can stand proud of the uncut bonnet.
+    for v in interior:
+        x, y, z = G(v.co)
+        height = lay_on(shell, [(x, z)], 'y', 1)[0][1]
+        v.co = B(x, min(y, height), z)
     panel(lid, shell, inside, 'y', 1, 'trim', -0.012, 0.038, 0.032, reverse=True)
     # Roll the lip without blending its almost vertical normal across the face.
     rim = np.array(lay_on(shell, lid_outline(s, 0.003), 'y', 1))
     shoulder = rim + 0.18 * (bottom - rim)
-    edge = np.stack([lay_on(shell, top, 'y', 1), rim, shoulder, bottom], axis=1)
+    # The return clears the seal as the lid first swings forward, then
+    # overlaps the ledge in projection when fully shut.
+    toe = shoulder.copy()
+    for i, (p, b) in enumerate(zip(rim, bottom)):
+        q = p + (b - p) * 0.40
+        q[1] = p[1] - 0.010 - 0.004 * _smooth(0.465, 0.545, abs(p[0]))
+        q[2] += 0.0014 * _smooth(0.535, 0.612, abs(p[0])) - 0.0006
+        toe[i] += (q - toe[i]) * _front_lap(p[2])
+    edge = np.stack([lay_on(shell, top, 'y', 1), rim, shoulder, toe, bottom], axis=1)
     lid.grid(edge, 'paint', closed_u=True, flip=(s > 0))
     # raise it: rotate by −POD_ANGLE about the hinge
     for v in lid.bm.verts:
