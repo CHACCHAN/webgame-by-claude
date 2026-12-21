@@ -10,7 +10,7 @@ import { scaledTexture } from './screenSpace';
 import { BLOOM, finish, overThreshold, vignetted } from './lens';
 import { graded } from './grade';
 import { beamCones, updateVolume, volumetricLights } from './volumetricLights';
-import { bindCurrentTextures, compileAtPassDepth, compileHeldScene, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds } from './threeFixes';
+import { prepareBindings, compileAtPassDepth, compileHeldScene, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds } from './threeFixes';
 import { shadowProxies, watchShadowPasses, type ShadowPass } from './shadowCompile';
 import { ErrorBurst } from './backendChoice';
 import { Upscaler } from '@pmndrs/upscaler';
@@ -166,7 +166,7 @@ export class RenderHost {
       await renderer.init();
       fixInterleavedDispose(renderer);
       keepShaders(renderer);
-      bindCurrentTextures(renderer);
+      prepareBindings(renderer);
       shareShadowShaders(renderer);
       steadyAsyncBuilds();
       const host = new RenderHost(renderer, canvas, options);

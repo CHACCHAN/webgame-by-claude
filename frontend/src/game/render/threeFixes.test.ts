@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Texture } from 'three';
+import { Color, Matrix3, Texture } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
-import { bindCurrentTextures, compileHeldScene } from './threeFixes';
+import { prepareBindings, compileHeldScene } from './threeFixes';
 
 // Exercise three's installed clone, initial upload and shared-group paths. These
 // internal classes have no type declarations. Only the GPU backend is a stub.
@@ -24,7 +24,7 @@ describe('reusing shaders after a vehicle is evicted', () => {
       updateSampler: (sampler: { texture: Texture }) => uploads.push(sampler.texture),
     };
     const manager = new Bindings({ createBindings() {} }, {}, textures, {}, {}, {});
-    bindCurrentTextures({ _bindings: manager } as unknown as WebGPURenderer);
+    prepareBindings({ _bindings: manager } as unknown as WebGPURenderer);
 
     node.value = current;
     const first = group();
@@ -36,6 +36,64 @@ describe('reusing shaders after a vehicle is evicted', () => {
     expect(uploads).toEqual([current, current, next, next]);
     for (const binding of first.bindings) expect(binding.texture).toBe(current);
     for (const binding of second.bindings) expect(binding.texture).toBe(next);
+  });
+});
+
+describe('node uniform uploads', () => {
+  it('carries unchanged words, including padded matrices and integers, between two changes', async () => {
+    const [{ default: Bindings }, { default: Group }, { NumberNodeUniform, Matrix3NodeUniform, ColorNodeUniform }] =
+      await Promise.all([internal('Bindings'), internal('nodes/NodeUniformsGroup'), internal('nodes/NodeUniform')]);
+    const group = new Group('render', { shared: true });
+    const count = { name: 'n', type: 'int', value: -17 };
+    const colour = { name: 'rgb', type: 'color', value: new Color(1, 2, 3) };
+    const matrix = { name: 'basis', type: 'mat3', value: new Matrix3() };
+    const mask = { name: 'mask', type: 'uint', value: 0xf1234567 };
+    const scalar = { name: 'fade', type: 'float', value: 0.25 };
+    const slots = [
+      new NumberNodeUniform(count), new ColorNodeUniform(colour), new Matrix3NodeUniform(matrix),
+      new NumberNodeUniform(mask), new NumberNodeUniform(scalar),
+    ];
+    for (const slot of slots) group.addUniform(slot);
+    // Emulate a driver writing exactly the indicated words. The middle
+    // uint would be lost if the upload copied floats numerically.
+    const bytes = () => new Uint32Array(group.buffer.buffer);
+    const gpu = new Uint32Array(bytes().length);
+    const writes: [number, number][] = [];
+    const backend = {
+      createBindings() {}, createUniformBuffer() {},
+      updateBinding() {
+        for (const { start, count } of group.updateRanges) {
+          writes.push([start, count]);
+          gpu.set(bytes().subarray(start, start + count), start);
+        }
+      },
+    };
+    const manager = new Bindings(backend, { updateGroup: () => true }, {}, {}, {}, { createUniformBuffer() {} });
+    prepareBindings({ _bindings: manager } as unknown as WebGPURenderer);
+    const groups = [{ bindings: [group] }];
+    manager._createBindings(groups);
+    manager.getForRender = () => groups;
+    const check = (first?: number, last = first, shared = false) => {
+      writes.length = 0;
+      if (shared) manager.updateSharedForRender({});
+      else manager._updateBindings(groups);
+      const a = slots[first ?? 0], b = slots[last ?? 0];
+      expect(writes).toEqual(first === undefined ? [] : [[a.offset, b.offset + b.itemSize - a.offset]]);
+      expect(gpu).toEqual(bytes());
+      expect(group.updateRanges).toHaveLength(0);
+    };
+    check(0, 4);
+    expect(gpu[slots[3].offset]).toBe(mask.value);
+    check();
+    colour.value.b = 0.34;
+    scalar.value = 1;
+    check(1, 4, true);
+    count.value = -100;
+    matrix.value.elements[8] = 0.078;
+    check(0, 2);
+    matrix.value.identity();
+    check(2, 2, true);
+    check();
   });
 });
 

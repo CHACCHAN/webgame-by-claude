@@ -34,6 +34,45 @@ type NodeManager = { get(o: object): { nodeBuilderState?: BuiltShader }; delete(
 type RenderObjectLike = { isRenderObject?: boolean; object?: THREE.Object3D & { count?: number; isBatchedMesh?: boolean }; geometry?: THREE.BufferGeometry };
 type Pipelines = { _releasePipeline?: (p: unknown) => void; _releaseProgram?: (p: unknown) => void };
 
+type UniformSpan = { start: number; count: number };
+type Slot = { offset: number; itemSize: number };
+type UniformBlock = {
+  isNodeUniformsGroup: boolean;
+  updateRanges: UniformSpan[];
+  addUniformUpdateRange(u: Slot): void;
+  [span]?: UniformSpan;
+};
+const span = Symbol('uniform span');
+
+function extendSpan(this: UniformBlock, { offset, itemSize }: Slot) {
+  const ranges = this.updateRanges;
+  if (ranges.length === 0) {
+    const r = (this[span] ??= { start: 0, count: 0 });
+    r.start = offset;
+    r.count = itemSize;
+    ranges.push(r);
+  } else {
+    const r = ranges[0];
+    const end = Math.max(r.start + r.count, offset + itemSize);
+    r.start = Math.min(r.start, offset);
+    r.count = end - r.start;
+  }
+}
+
+/**
+ * r186 keeps a complete CPU copy of each node uniform block, including
+ * padding. A typical light block updates 20 disjoint fields every frame.
+ * Send the span from the first change to the last in one queue write.
+ * Keep the engine's writers, upload path and clearing of updateRanges.
+ * Exclude uniform arrays and storage buffers (different owners and sizes).
+ */
+function coalesceUniforms(binding: object) {
+  const group = binding as UniformBlock;
+  if (group.isNodeUniformsGroup && typeof group.addUniformUpdateRange === 'function' && Array.isArray(group.updateRanges)) {
+    group.addUniformUpdateRange = extendSpan;
+  }
+}
+
 type TextureBinding = {
   isSampler?: boolean;
   textureNode?: { value?: THREE.Texture };
@@ -52,9 +91,9 @@ type Bindings = { get(group: BindGroup): { bindGroup?: unknown }; _createBinding
  *
  * Set the current reference on the new group before that first upload. The
  * sampler setter resets generation & version as in NodeSampler.update. Never
- * touch a live shared group, and leave non-node and compute buffers alone.
+ * touch a live shared group. Also coalesce the ranges of new uniform groups.
  */
-export function bindCurrentTextures(renderer: WebGPURenderer) {
+export function prepareBindings(renderer: WebGPURenderer) {
   const manager = (renderer as unknown as { _bindings?: Bindings })._bindings;
   if (!manager || typeof manager._createBindings !== 'function' || typeof manager.get !== 'function') return;
   const create = manager._createBindings;
@@ -62,6 +101,7 @@ export function bindCurrentTextures(renderer: WebGPURenderer) {
     for (const group of groups) {
       if (this.get(group).bindGroup !== undefined) continue;
       for (const binding of group.bindings) {
+        coalesceUniforms(binding);
         // SampledTexture also inherits Sampler.
         if (!binding.isSampler) continue;
         const next = binding.textureNode?.value;
