@@ -305,7 +305,7 @@ def reshade(shell, lattice, rest):
     # Do not let the area or triangulation of a cut steer the shading.
     reference = BD.shell(subdiv=2, arches=False)
     coords = np.array([K.G(v.co) for v in reference.verts])
-    for v, delta in zip(reference.verts, lattice.displace(coords)):
+    for v, delta in zip(reference.verts, lattice.body_displacement(coords)):
         v.co += K.B(*delta)
     reference.normal_update()
     normals = {v: v.normal.copy() for v in reference.verts}

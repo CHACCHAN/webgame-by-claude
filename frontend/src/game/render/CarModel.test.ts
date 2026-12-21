@@ -202,6 +202,27 @@ describe('painted panels', () => {
     }
   });
 
+  it.each([
+    ['r34', 0, 0.755, 0.230, 1, 0.340],
+    ['r34', 2, 0.830, 0.212, -1, 0.330],
+    ['s15', 0, 0.775, 0.215, -1, 0.315],
+  ] as const)('keeps the %s lower wing clear at axle %i', async (id, axle, x, y, direction, reach) => {
+    const rig = rigFromTemplate(await carScene(id), CAR_SPECS[id]);
+    rig.root.updateMatrixWorld(true);
+    // Probe from inside the opening towards its foot, in metres. The moving
+    // tread reached the outer paint here on Oboro and Edwards. The return
+    // must clear it on both sides and still back the wing immediately beyond.
+    for (const index of [axle, axle + 1]) {
+      const hub = rig.wheels[index].pivot.position;
+      const from = new THREE.Vector3(Math.sign(hub.x) * x, y, hub.z);
+      const ray = new THREE.Raycaster(from, new THREE.Vector3(0, 0, direction));
+      const hit = ray.intersectObject(rig.body)[0];
+      expect(hit).toBeDefined();
+      expect(hit.distance).toBeGreaterThan(reach);
+      expect(hit.distance).toBeLessThan(reach + 0.01);
+    }
+  });
+
   it('seats the S15 door pulls inside their trim and ends the B-pillars at the belt seal', async () => {
     const scene = await carScene('s15');
     scene.updateMatrixWorld(true);

@@ -64,6 +64,21 @@ class Lattice:
         C = self.c.reshape(-1, 3)
         return (C[idx] * w[:, :, None]).sum(1)
 
+    def body_displacement(self, P):
+        """Keep the lower wheel opening clear of the moving tread after the silhouette fit."""
+        def ease(t):
+            t = np.clip(t, 0., 1.)
+            return t * t * (3. - 2. * t)
+
+        delta = self.displace(P)
+        x, y, z = (P + delta).T
+        # Only the trailing foot of the front opening. Keep the turned edge
+        # and the surface used for the paint normals on the same curve.
+        heel = ease((0.110 - abs(z - 0.950)) / 0.070)
+        outer = ease((abs(x) - 0.650) / 0.100)
+        delta[:, 2] -= 0.012 * heel * outer * ease((0.300 - y) / 0.100)
+        return delta
+
     def symmetrize(self):
         """mirror the x >= 0 half onto x < 0 (x component negated); the centre column has dx = 0"""
         nx = self.n[0]
@@ -79,7 +94,7 @@ def apply_to_body(body, lattice=None):
     L = lattice if lattice is not None else Lattice.load()
     if L is None:
         return None
-    deform_body(body, L.displace)
+    deform_body(body, L.body_displacement)
     return L
 
 

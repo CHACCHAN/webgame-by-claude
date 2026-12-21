@@ -64,6 +64,24 @@ class Lattice:
         C = self.c.reshape(-1, 3)
         return (C[idx] * w[:, :, None]).sum(1)
 
+    def body_displacement(self, P):
+        """Keep the lower wheel opening clear of the moving tread after the silhouette fit."""
+        def ease(t):
+            t = np.clip(t, 0., 1.)
+            return t * t * (3. - 2. * t)
+
+        delta = self.displace(P)
+        x, y, z = (P + delta).T
+        # Open the ends beside the bumpers, carrying the rolled lips and their
+        # backing together. Stop short of the details mesh bounds so quantising
+        # its positions leaves the window frames and mirrors untouched.
+        travel = np.clip(0.68 * (1.693 - abs(z)), 0., 0.036)
+        outer = ease((abs(x) - 0.700) / 0.040) * ease((abs(z) - 1.550) / 0.075)
+        # The steered fronts need room further up the opening.
+        top = np.where(z > 0, 0.380, 0.340)
+        delta[:, 2] += np.sign(z) * travel * outer * ease((top - y) / (top - 0.220))
+        return delta
+
     def symmetrize(self):
         """mirror the x >= 0 half onto x < 0 (x component negated); the centre column has dx = 0"""
         nx = self.n[0]
@@ -79,7 +97,7 @@ def apply_to_body(body, lattice=None):
     L = lattice if lattice is not None else Lattice.load()
     if L is None:
         return None
-    deform_body(body, L.displace)
+    deform_body(body, L.body_displacement)
     return L
 
 
