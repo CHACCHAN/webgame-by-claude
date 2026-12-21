@@ -60,12 +60,13 @@ def face_grille(centre, size, slats, outward):
     return p
 
 
-def round_screen(centre, radius, depth, pitch, bar, segments=32):
+def round_screen(centre, radius, depth, pitch, bar, segments=32, *, seat=0.):
     """Rear-facing circular screen. centre is at the lip (xyz m); radius, inset
-    depth, horizontal bar pitch and bar radius are metres. segments samples the rim.
+    depth, horizontal bar pitch and bar radius are metres. Extra seat depth
+    buries the outer rim in a sloping panel without moving the screen.
     """
     rr=radius-bar*2
-    parts=[turning(centre,(0,0,-1),[(-depth,radius),(0,radius),(0,rr),
+    parts=[turning(centre,(0,0,-1),[(-depth-seat,radius),(0,radius),(0,rr),
                    (-.75*depth,rr)],segments=segments,caps=(False,'recess'),
                    bands=[T.PAINT,'steel','recess'])]
     x,y,z=centre
@@ -82,7 +83,10 @@ def laid_cable(path, radius, lay, sides=8):
     """
     from jet_kit import frame_along
     knots=np.asarray(path,float); arc=np.r_[0.,np.cumsum(np.linalg.norm(np.diff(knots,axis=0),axis=1))]
-    ds=np.unique(np.r_[arc,np.linspace(0,arc[-1],int(math.ceil(arc[-1]*7/lay))+1)])
+    # Sample each span once. A global sample almost on a knot used to
+    # collapse onto it after quantisation, leaving zero-area faces.
+    ds=np.concatenate([np.linspace(a,b,math.ceil((b-a)*7/lay),endpoint=False)
+                       for a,b in zip(arc,arc[1:])]+[arc[-1:]])
     xyz=np.column_stack([np.interp(ds,arc,col) for col in knots.T]); xyz,t,n,b=frame_along(xyz)
     phase=ds[:,None]*math.tau/lay
     strand=xyz+.77*radius*(np.cos(phase)*n+np.sin(phase)*b)

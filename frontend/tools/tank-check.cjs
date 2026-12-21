@@ -1,4 +1,4 @@
-// The tanks' guns in the real game, on the host GPU (a build with the tanks: `VITE_TANKS=1 npm run build`):
+// The tanks' guns in the real game, on the host GPU (`npm run build`):
 // every tank in the garage → a rival battle in one of them, through the app's own race screen (HUD and gun sight
 // mounted) → the sight laid on the rival by the game's own input path (`input.touchGun`, as a finger would) → a shot
 // → the rival is put back on the road. Counts the GPU's validation errors and page errors on the way, as
@@ -58,8 +58,18 @@ const TANKS = ['type10', 'type16', 'leopard2a5', 'm1a2', 't14'];
         window.__app.setState({ mode: 'rival', carId: tank, rivalLevel: 'rookie', paused: false, result: null });
         g.startRace({ mode: 'rival', carId: tank, rivalLevel: 'rookie' });
         window.__app.setState({ screen: 'race' });
+      },
+      [TANK, time],
+    );
+    await page.waitForFunction(() => window.__game.phase === 'racing', null, { timeout: process.env.SOFT ? 400000 : 180000 });
+    // startRace can return while the rival's car is still downloading. Attach
+    // to this race's driver once it exists, including on the first trip out of the garage.
+    await page.evaluate(
+      () => {
+        const g = window.__game;
         // what the gunnery asks of the game, counted
-        const h = g.gunHost, n = (window.__guns = { fired: 0, struck: [], rival: 0, pauseOn: null, rivalCap: null });
+        const h = g.gunHost;
+        window.__guns = { fired: 0, struck: [], rival: 0, pauseOn: null, rivalCap: null };
         if (!h.__wrapped) {
           h.__wrapped = true;
           for (const k of ['fired', 'struck', 'respawnRival']) {
@@ -82,7 +92,8 @@ const TANKS = ['type10', 'type16', 'leopard2a5', 'm1a2', 't14'];
         }
         // hold the rival within a steady visible range ahead of the tank during the reload wait before the sight shot
         const ai = g.rival?.ai;
-        if (ai && !ai.__wrapped) {
+        if (!ai) throw Error('race started without a rival driver');
+        if (!ai.__wrapped) {
           ai.__wrapped = true;
           const orig = ai.update.bind(ai);
           ai.update = (sim, dt, out) => {
@@ -106,9 +117,7 @@ const TANKS = ['type10', 'type16', 'leopard2a5', 'm1a2', 't14'];
           };
         }
       },
-      [TANK, time],
     );
-    await page.waitForFunction(() => window.__game.phase === 'racing', null, { timeout: process.env.SOFT ? 400000 : 180000 });
   };
   /**
    * Lays the sight on the rival through the touch path until the gun is on it (true) or `ms` are over. `fire`: the

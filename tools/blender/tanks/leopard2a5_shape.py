@@ -12,7 +12,7 @@ S = {
     'axis': dict(traverse_z=.40, ring_y=1.70, elevation_z=1.48, bore_y=2.12,
                  muzzle_z=5.69, limits=(-9.,20.), traverse_check=(0.,30.), sweep_step=10, gap=.020, recoil=.45),
     'gear': dict(track_centre=1.45, track_width=.635, track_thickness=.050, pitch=.185,
-                 road_z=(2.46,1.61,.83,.06,-.79,-1.64,-2.46), hub_y=(.40,.42), radius=.35,
+                 road_z=(2.46,1.61,.83,.06,-.79,-1.64,-2.46), radius=.35,
                  wheel_width=.46, tyre_width=.14, tyre_depth=.041, dish_depth=.034, hub_bolts=6,
                  idler=(3.08,.92,.315,.45), sprocket=(-3.26,.79,.35,11,.46),
                  rollers=((2.035,1.14,.105),(.445,1.13,.105),(-1.215,1.105,.105),(-2.05,1.085,.105)),
@@ -56,7 +56,7 @@ S = {
                  cowl_x=(1.30,1.675),cowl_profile=((-3.99,1.71),(-3.20,1.69),(-3.24,1.837),(-3.41,1.88),(-3.91,1.88)),
                  lids=((1.57,1.695,-1.18),(1.57,1.695,-.31),(1.57,1.695,.56)),lid_size=(.39,.016,.82),latch=(0,.007,.31),latch_size=(.09,.008,.042),
                  tool_x=1.71,tool_y=1.739,tool_z=(-3.48,-2.06), tool_r=.019,
-                 vent=(1.834,1.517,-2.69),vent_size=(.64,.029,.144),vent_slats=5),
+                 vent=(1.834,1.517,-2.69),vent_size=(.64,.022,.144),vent_slats=5),
     'stern': dict(grille=(0,1.453,-4.034),size=(3.45,.047,.544),slats=15,
                   uprights=(-1.695,-1.13,-.56,0.,.56,1.13,1.695), post_w=.026,frame_h=.021,
                   transom=((-3.984,.733),(-3.84,.685),(-3.80,1.25),(-3.997,1.25)),half=1.095,
@@ -140,8 +140,11 @@ def dims():
 
 
 def running_spec():
-    kw=S['gear'].copy(); zs=kw.pop('road_z'); y=np.linspace(*kw.pop('hub_y'),len(zs)); r=kw.pop('radius')
-    return T.RunningGear(road=tuple((z,float(h),r) for z,h in zip(zs,y)),**kw)
+    kw=S['gear'].copy(); zs=kw.pop('road_z'); r=kw.pop('radius')
+    # The two fitted ground contacts are level. The old linear interpolation of
+    # hub heights lifted the whole rear of the track off the road by 20 mm.
+    y=r+kw['track_thickness']
+    return T.RunningGear(road=tuple((z,y,r) for z in zs),**kw)
 
 
 def add_guides(gear,rg):
@@ -198,7 +201,7 @@ def _skirts(rg,marks):
                     ribs.append(((deck_x,deck_y,zz),(x-depth*.52,min(rail,deck_y),zz)))
                 shoulder=T.mudguard(ribs,min(depth*.42,gap*2)); shoulder.mirror_x(); parts.append(shoulder)
             if strip:
-                lip=T.prism([(toe,la),(b,low),(b,low+strip),(toe,la+strip)],x-depth*.9,x-depth*.1,'rubber')
+                lip=T.prism([(toe,la),(b,low),(b,low+strip+.003),(toe,la+strip+.003)],x-depth*.9,x-depth*.1,'rubber')
                 lip.mirror_x(); parts.append(lip)
             for s in (-1,1):
                 parts.append(P.piping([(s*(x-depth/2),ha,a),(s*(x-depth/2),hb,b)],k['rail_r']))
@@ -212,8 +215,85 @@ def _skirts(rg,marks):
     return parts
 
 
+def wheel_pair(rg,side,idler=False):
+    """Two rims on one continuous hub. Spend the rings on the visible lip and dish.
+    Axial stations are fractions of the full width, from inboard to outboard.
+    The deep groove between treads stays clear of the guides."""
+    if idler:
+        _,_,r,w=rg.idler
+        tyre='steel'; inner=.88*r; bolts=6
+    else:
+        r=rg.road[0][2]; w=rg.wheel_width
+        tyre='rubber'; inner=r-rg.tyre_depth; bolts=rg.hub_bolts
+    # Keep the full segment count on the outer tread. The inboard tread
+    # and hub sit behind it even when seen from below the skirt.
+    n=S['road_seg']; h=n//2; m=n*2//3
+    half=.15 if idler else rg.tyre_width/(2*w)
+    seat=.48-rg.dish_depth/w
+    # x, radius, points, material of the incoming band. Reverse both x and z on
+    # the right side so the winding also stays outward on the caps and bolts.
+    profile=[
+        (-.500,.19*r,12,'steel'),(-seat,.32*r,12,'steel'),(-seat,.72*r,h,T.PAINT),(-.482,inner,h,'steel'),
+        (-.295-half,r,m,tyre),(-.295+half,r,m,tyre),(-.106,inner,h,tyre),
+        (-.106,.19*r,12,'recess'),(.106,.19*r,12,'steel'),(.106,inner,h,'recess'),
+        (.295-half,r,n,tyre),(.295+half,r,n,tyre),
+        (.477,r-.013,n,tyre),(.477,inner,n,tyre),(.498,inner-.009,n,'steel'),
+        (seat,inner-.044,n,'steel'),(seat,.39*r,m,T.PAINT),
+        (.443,.34*r,h,T.PAINT),(.443,.275*r,h,'steel'),(.485,.225*r,h,T.PAINT),(.500,.19*r,h,'steel')]
+    p=T.Part('wheel pair')
+    def ring(x,r,n):
+        return [(a,b,side*c) for a,b,c in T._axial_ring(side*x*w,r,n)]
+    rows=[ring(x,radius,count) for x,radius,count,_ in profile]
+    p.face(rows[0][::-1],'steel',False)
+    for a,b,(_,_,_,zone) in zip(rows,rows[1:],profile[1:]):
+        T._ring_strip(p,a,b,zone,True)
+    p.face(rows[-1],'steel',False)
+    for i in range(bolts):
+        a=math.tau*i/bolts
+        y,z=.48*r*math.cos(a),.48*r*math.sin(a)
+        base,cap=[[(x,y+dy,z+dz) for x,dy,dz in ring(d,.050*r,6)] for d in (seat-.010,seat+.040)]
+        p.loft([base,cap],'steel',cap0=True,cap1=True,cap_centre=False,smooth=False)
+    return p
+
+
+def roller_width(rg):
+    return .76*rg.track_width  # running_gear default
+
+
+def return_roller(r,w):
+    # Only the lower edge of the return roller shows through a skirt seam.
+    # Keep both treads and the connecting hub, omit the hidden castings.
+    p=T.Part('return roller')
+    half=[(.62*r,.5*w),(r,.44*w),(r,.16*w),(.43*r,.095*w)]
+    p.revolve('steel',half+[(rr,-x) for rr,x in reversed(half)],(0,0,0),
+              seg=12,cap0=True,cap1=True,mat_of=lambda i:'rubber' if i in (1,5) else 'steel')
+    return p
+
+
+def _carriers(rg):
+    """Stationary silhouettes behind the paired discs. Keep the track, rims and spin pivots independent."""
+    parts=[]
+    bosses=T.Part('hub seats')
+    def cross(z,y,x0,x1,r):
+        rows=[[(x,y+dy,z+dz) for x,dy,dz in T._axial_ring(a,r,8)] for a in (x0,x1)]
+        bosses.loft(rows,'recess',cap0=True,cap1=True,cap_centre=False,smooth=False)
+    for z,y,_ in rg.road:
+        # Short swept hanger. The lower boss sits below the belly line, between hull and inner wheel.
+        profile=[(-.080,-.048),(.023,-.090),(.345,.214),(.325,.332),(.206,.336),(-.080,.050)]
+        parts.append(T.prism([(z+dz,y+dy) for dz,dy in profile],1.112,1.187,'recess'))
+        cross(z+.269,y+.265,1.04,1.197,.099)
+        cross(z,y,1.104,rg.track_centre-.448*rg.wheel_width,.058)
+    for z,y,_ in rg.rollers: cross(z,y,1.04,rg.track_centre-.44*roller_width(rg),.040)
+    z,y,_,w=rg.idler
+    cross(z,y,1.04,rg.track_centre-.448*w,.065)
+    z,y,_,_,w=rg.sprocket
+    cross(z,y,1.04,rg.track_centre-.40*w,.052)
+    p=T.combine('wheel mounts',parts+[bosses]); p.mirror_x()
+    return p
+
+
 def hull(rg,marks):
-    parts=_shell()+_skirts(rg,marks); f=S['fender']; b=S['bow']; r=S['stern']; d=S['deck']
+    parts=_shell()+_skirts(rg,marks)+[_carriers(rg)]; f=S['fender']; b=S['bow']; r=S['stern']; d=S['deck']
     race=S['race']; parts.append(P.ring((0,race['guard_base'],S['axis']['traverse_z']),race['guard_r'],
                                        race['guard_inner'],race['guard_top']-race['guard_base'],'steel',56))
     parts.append(T.prism(r['transom'],-r['half'],r['half']))
@@ -243,7 +323,8 @@ def hull(rg,marks):
                                      for i,(z,_,_) in enumerate(ribs)],t))
         # Overlapping stepped leaves, with a hinge between them rather than a single plank.
         x=f['apron_x']; w=f['apron_w']; step=f['step']; bot,joint,top=f['flap_y']; za,zb=f['flap_z']
-        for lo,hi,z,width,zone in ((joint,top,za,w,'tank_paint'),(bot,joint+step/2,zb,w-step,'rubber')):
+        # Lap the leaves behind the hinge pins. Keep the lower edge and the visible hinge line.
+        for lo,hi,z,width,zone in ((joint,top,za,w,'tank_paint'),(bot,joint+step/2,za-.80*f['flap_skin'],w-step,'rubber')):
             parts.append(T.loft([(zz,[(s*(x-width/2+step),lo),(s*(x+width/2),lo),(s*(x+width/2),hi),
                                (s*(x-width/2),hi),(s*(x-width/2),lo+step)]) for zz in (z-f['flap_skin']/2,z+f['flap_skin']/2)],zone))
         for off in (-.30,0.,.30):
@@ -261,6 +342,7 @@ def hull(rg,marks):
              T.prism(d['cowl_profile'],*sorted(s*v for v in d['cowl_x']))]
         for i,(x,y,z,w,h,l,n) in enumerate(d['grilles']):
             (parts if i else aft).append(T.grille((s*x,y,z),(w,h,l),n))
+            if i: parts.append(T.cbox((s*x,y-.012,z),(w-.018,.024,l-.018),mat='recess'))
         # Flatten the entire aft group together, slat peaks included, so the
         # louvres stay seated and the existing silhouette in plan is untouched.
         base=d['aft_base']; peak=max(v.co.z for p in aft for v in p.bm.verts)
@@ -274,19 +356,28 @@ def hull(rg,marks):
         matrix[:3,:3]=((0,s*up/hyp,-s*run/hyp),(0,run/hyp,up/hyp),(s,0,0)); matrix[:3,3]=_signed(d['vent'],s)
         vent.transform(matrix); parts.append(vent)
         for c in d['lids']:
-            parts.append(T.cbox(_signed(c,s),d['lid_size'],.012)); x,y,z=_signed(c,s)
-            parts.append(T.cbox(np.array((x,y,z))+d['latch'],d['latch_size'],.005,'steel'))
-        parts.append(P.piping([(s*d['tool_x'],d['tool_y'],z) for z in d['tool_z']],d['tool_r'],'steel'))
+            # Leave a flat land between the bevels after 14-bit position quantisation.
+            parts.append(T.cbox(_signed(c,s),d['lid_size'],.005)); x,y,z=_signed(c,s)
+            parts.append(T.cbox(np.array((x,y,z))+d['latch'],d['latch_size'],.002,'steel'))
+        # Two straps return from the top of the bar into the sloping deck.
+        tx,ty,tr=d['tool_x'],d['tool_y'],d['tool_r']
+        parts.append(P.piping([(s*tx,ty,z) for z in d['tool_z']],tr,'steel'))
+        for fz in (.15,.85):
+            z=np.interp(fz,(0,1),d['tool_z']); base=np.interp(z,shelf[:,0],shelf[:,2])-.01
+            profile=[(-.026,base),(.026,base),(.026,ty),(.014,ty+tr+.007),(-.014,ty+tr+.007),(-.026,ty)]
+            parts.append(T.loft([(zz,[(s*(tx+u),y) for u,y in profile]) for zz in (z-.024,z+.024)]))
         T.weld_seam(marks,*[_signed(pt,s) for pt in S['deck_seam']])
         x,y,z=_signed(r['lamp'],s); w,h,l=r['case']
-        parts.append(T.cbox((x,y,z+l*.72),r['case'],.014,'recess'))
+        # Keep the back of the case in the apron and seat both split lenses in its front face.
+        front=z-.002; back=z+1.22*l
+        parts.append(T.cbox((x,y,(front+back)/2),(w,h,back-front),.014,'recess'))
         parts.append(P.bezel((x+s*r['round_dx'],y,z-l*.13),(0,0,-1),r['r'],l/2,'taillight'))
         # Split lens: the amber/clear segment is pigmented on the atlas, not an extra material.
         sx,sy,sz=r['strip_size']; xc=x-s*r['strip_dx']
         for off,zone in ((-.25,'taillight'),(.25,T.PAINT)):
             parts.append(T.cbox((xc+s*off*sx,y,z-sz/3),(.48*sx,sy,sz),.004,zone))
         parts.append(P.piping([(x-w*.52,y-h*.44,z),(x-w*.52,y+h*.50,z),(x+w*.52,y+h*.50,z),(x+w*.52,y-h*.44,z)],rod))
-        parts.append(P.round_screen(_signed(r['screen'],s),r['screen_r'],r['screen_depth'],r['screen_pitch'],r['screen_bar']))
+        parts.append(P.round_screen(_signed(r['screen'],s),r['screen_r'],r['screen_depth'],r['screen_pitch'],r['screen_bar'],seat=.026))
         parts.append(T.cbox(_signed(r['reflector'],s),r['reflector_size'],.004,'taillight'))
         path=[np.array(_signed(pt,s)) for pt in r['cable']]
         if s<0:
@@ -301,11 +392,12 @@ def hull(rg,marks):
     forward=np.cross((1,0,0),norm); axes=((1,0,0),norm,forward); g=S['driver']; c=np.array(g['centre'])
     parts.append(T.hatch(c,norm,size=g['lid'],thickness=g['thick']))
     rails=T.Part('slide rails')
+    rails.obox('recess',c-.009*norm,(g['lid'][0]-.012,.032,g['lid'][1]-.012),axes)
     for s in (-1,1): rails.obox('steel',c+(s*g['rail_x'],0,0),g['rail_size'],axes,bevel=.005)
     parts.append(rails)
     for dx,dz in g['windows']:
         parts.append(T.periscope(c+(dx,0,0)+dz*forward+norm*(g['thick']+.032),g['window_size'],forward))
-    shoes=T.Part('stowed pads'); z=b['shoe_z']; y=tub[-1][2]+(z-tub[-1][0])*grad
+    shoes=T.Part('stowed pads'); z=b['shoe_z']; y=tub[-1][2]+(z-tub[-1][0])*grad-.003
     for x in b['shoe_x']:
         c=np.array((x,y,z))+norm*b['shoe_size'][1]/2
         shoes.obox('steel',c,b['shoe_size'],axes,bevel=.009)
@@ -394,7 +486,10 @@ def turret(marks):
         parts.append(T.slab(poly if orient*s>0 else poly[::-1],rail['panel_skin']))
         parts.append(T.cbox(centre,plate,.006))
         parts.append(P.turning(centre+(s*plate[0]/2,0,0),(0,1,0),[(-plate[1]/2,rail['pin']),(plate[1]/2,rail['pin'])],'steel',12))
-        for path in rail['paths']: parts.append(P.piping([_signed(p,s) for p in path],rail['radius']))
+        for path in rail['paths']:
+            pts=[_signed(p,s) for p in path]
+            for j in (0,-1): pts[j]=np.array(pts[j])-(s*.035,0,0)
+            parts.append(P.piping(pts,rail['radius']))
         for x,y,z,count in sm['banks']:
             pt=np.array((s*x,y,z)); span=count*sm['spacing']; w,h=sm['mount']
             parts.append(T.cbox(pt,(w,h,span),.007)); fw,fh,fl=sm['feet']

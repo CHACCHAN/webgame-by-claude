@@ -29,14 +29,16 @@ def build():
     objects=[L.hull(rg,marks).build(body,mats)]
     gear=T.running_gear(body,rg,mats); objects.extend(gear['objects'])
     L.add_guides(gear,rg)
-    # running_gear supplies the complete assembly but not per-kind seg overrides.
-    # Keep its band UVs, nodes and non-road discs; refine just the exposed road rims.
-    road={round(z,5):r for z,y,r in rg.road}
+    # Replace only the disc geometry. Retain the rig, fitted axle stations and track UVs.
     for pivot in gear['nodes']:
-        r=road.get(round(T.G(pivot.location)[2],5))
-        if r is None: continue
+        x,_,z=T.G(pivot.location)
+        if abs(z-rg.sprocket[0])<1e-5: continue
+        roller=next((c for c in rg.rollers if abs(z-c[0])<1e-5),None)
+        if roller:
+            part=L.return_roller(roller[2],L.roller_width(rg))
+        else:
+            part=L.wheel_pair(rg,1 if x>0 else -1,idler=abs(z-rg.idler[0])<1e-5)
         wheel=pivot.children[0]; old=wheel.data
-        part=T.road_wheel(r,rg.wheel_width,rg.tyre_width,rg.tyre_depth,rg.dish_depth,rg.hub_bolts,seg=L.S['road_seg'])
         tmp=part.build(None,mats); wheel.data=tmp.data
         bpy.data.objects.remove(tmp,do_unlink=True); bpy.data.meshes.remove(old)
     objects.extend((L.turret(marks).build(turret,mats),L.gun().build(gun,mats)))
