@@ -12,7 +12,7 @@
 // A train's line variants (`variants`: the same model painted and signed for another line, `Livery.variant` in
 // vehicle/trains.ts) are built by the same script with `--variant <name>` → <id>-<name>.glb.
 // BLENDER=<path> picks the Blender binary (default: `blender` on PATH; tested with 5.2 LTS). Without ids, all of a kind
-// (KINDS[kind].ids).
+// (KINDS[kind].ids). Separate ids by commas or spaces, before --render.
 //
 // Optimisation (glTF-Transform): meshopt geometry, one mesh per material per node, WebP textures. Trains also merge
 // their solid-colour materials into palette textures (the game keeps a train's materials as they are); cars and props
@@ -88,15 +88,32 @@ const KINDS = {
 };
 
 const args = process.argv.slice(2);
-const kind = KINDS[args[0]];
-if (!kind) throw new Error(`usage: node tools/blender-models.cjs <${Object.keys(KINDS).join('|')}> [ids] [--render [dir]]`);
-const named = args[1] && !args[1].startsWith('--') ? args[1].split(',') : null;
-const ids = named ?? kind.ids;
 const renderAt = args.indexOf('--render');
-const renderDir = renderAt < 0 ? null : args[renderAt + 1] && !args[renderAt + 1].startsWith('--') ? args[renderAt + 1] : '';
+const renderDir = renderAt < 0 ? null : args[renderAt + 1] ?? '';
+const named = args.slice(1, renderAt < 0 ? undefined : renderAt).flatMap((a) => a.split(','));
+if (!Object.hasOwn(KINDS, args[0]) || named.some((id) => !/^[\w-]+$/.test(id) || id.startsWith('-'))
+  || (renderAt >= 0 && (args.length > renderAt + 2 || renderDir.startsWith('--')))) {
+  throw new Error(`usage: node tools/blender-models.cjs <${Object.keys(KINDS).join('|')}> [id ...] [--render [dir]]`);
+}
+const kind = KINDS[args[0]];
+const ids = named.length ? [...new Set(named)] : kind.ids;
+// Check the entire selection before overwriting any previously built model.
+for (const id of ids) {
+  const script = path.join(kind.dir, `${id}.py`);
+  if (!fs.existsSync(script)) throw new Error(`no ${script}`);
+}
 const blender = process.env.BLENDER || 'blender';
-const build = (script, extra) =>
-  execFileSync(blender, ['-t', '4', '--background', '--factory-startup', '--python', script, '--', ...extra], { stdio: 'pipe', maxBuffer: 64 << 20 });
+// Blender otherwise reports success even after an uncaught Python error,
+// leaving the optimiser to report a missing file without the traceback.
+function build(script, extra) {
+  try {
+    return execFileSync(blender, ['-t', '4', '--background', '--factory-startup', '--python-exit-code', '1', '--python', script, '--', ...extra],
+      { stdio: 'pipe', maxBuffer: 64 << 20 });
+  } catch (error) {
+    if (error.stdout?.length) process.stderr.write(error.stdout);
+    throw error;
+  }
+}
 
 /**
  * Blender's glTF exporter lists the materials and a mesh's primitives in an order that changes from run to run (the
@@ -257,7 +274,6 @@ async function optimise(raw, out, id) {
 (async () => {
   for (const id of ids) {
     const script = path.join(kind.dir, `${id}.py`);
-    if (!fs.existsSync(script)) throw new Error(`no ${script}`);
     // the model, then its line variants
     for (const variant of [null, ...(kind.variants?.[id] ?? [])]) {
       const name = variant ? `${id}-${variant}` : id;

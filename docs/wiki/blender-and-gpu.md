@@ -24,6 +24,10 @@ cd /webgame-by-claude/frontend
 node tools/blender-models.cjs <kind> [id1,id2,...] [--render [出力先ディレクトリ]]
 ```
 
+複数のIDはカンマ、空白、両方の混在に対応する。たとえば `node tools/blender-models.cjs jets f15c f15j` で
+単座・複座の計4機を作る。IDはすべて `--render` より前に指定し、省略するとその種類の全モデルを作る。
+Pythonの例外は生成時に停止して表示する。途中の種類で失敗した場合は、完了済みのファイルも `git status` で確認する。
+
 | `kind` | スクリプト配置先（リポジトリルート基準） | 出力先（`frontend/` 基準） |
 |---|---|---|
 | `trains` | `tools/blender/<id>.py`（`--variant` で路線別カラー対応） | `public/models/trains/<id>.glb` |
