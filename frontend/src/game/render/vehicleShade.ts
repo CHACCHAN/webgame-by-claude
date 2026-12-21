@@ -522,7 +522,7 @@ const _inv = new THREE.Matrix4(), _part = new THREE.Box3(), _pm = new THREE.Matr
  */
 function shadeless(o: THREE.Object3D) {
   // (a shadow hull, `shadowHull.ts`, repeats the parts it stands for: they count once)
-  if (!o.visible || o.userData.shadowHull) return true;
+  if (!o.visible || o.userData.shadowHull || o.userData.wheelMatrices) return true;
   const material = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
   const first = Array.isArray(material) ? material[0] : material;
   return !!first && first.transparent && !first.depthWrite;

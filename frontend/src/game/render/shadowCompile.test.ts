@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { MeshPhysicalNodeMaterial, NodeMaterial, Renderer } from 'three/webgpu';
-import { vec4 } from 'three/tsl';
+import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, NodeMaterial, Renderer } from 'three/webgpu';
+import { positionLocal, vec4 } from 'three/tsl';
 import { shadowProxies, type ShadowPass } from './shadowCompile';
 
 /** a light's shadow material as three.js 0.186 makes it (`ShadowBaseNode`) */
@@ -43,7 +43,7 @@ function drawn(mesh: THREE.Mesh, override: THREE.Material | null) {
   const renderer = {
     _handleObjectFunction: (_o: THREE.Object3D, material: THREE.Material) => void asked.push(`side ${material.side}: ${key(material)}`),
     // (`shareShadowShaders`: a plain caster adds nothing of its own)
-    _getShadowNodes: () => ({ colorNode: null, depthNode: null, positionNode: null }),
+    _getShadowNodes: (mat: NodeMaterial) => ({ colorNode: null, depthNode: null, positionNode: mat.positionNode ?? null }),
     shadowMap: { type: THREE.PCFShadowMap },
     _currentSourceMaterial: null,
   };
@@ -71,6 +71,29 @@ const casters = () => {
 };
 
 describe('the shadow compile stand-ins', () => {
+  it('prepares the shared wheel transform without claiming arbitrary displaced meshes', () => {
+    const base = lightMaterial(), root = new THREE.Group();
+    for (const mode of ['wheel', 'other', 'plain']) {
+      const m = new MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+      if (mode !== 'plain') m.positionNode = positionLocal.mul(0.9);
+      const mesh = new THREE.Mesh(box(), m);
+      if (mode === 'wheel') {
+        mesh.userData.shadowHull = true;
+        mesh.userData.wheelMatrices = new Float32Array(256);
+      }
+      mesh.castShadow = true;
+      root.add(mesh);
+      drawn(mesh, base);
+    }
+    const proxies = shadowProxies(root, { material: base, target: new THREE.RenderTarget(1, 1) }, false);
+    const [wheel, plain] = proxies.root.children as THREE.Mesh[];
+    expect(proxies.root.children).toHaveLength(2);
+    expect(wheel.userData.wheelMatrices).toBe(root.children[0].userData.wheelMatrices);
+    expect(drawn(wheel, null)).toEqual(drawn(root.children[0] as THREE.Mesh, base));
+    expect(drawn(plain, null)).toEqual(drawn(root.children[2] as THREE.Mesh, base));
+    proxies.dispose();
+  });
+
   it('ask for exactly the shaders a frame draws their casters with', () => {
     const base = lightMaterial();
     const what = new THREE.Group();

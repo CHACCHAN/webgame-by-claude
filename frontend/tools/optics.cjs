@@ -1,12 +1,14 @@
 // Rear lens test on shipped vehicles. Compare switches at the same pose, including their actual GPU output.
 // API_PROXY=http://127.0.0.1:9 npx vite preview
 // [WET=1] [QUERY=?webgl=1] [CARS=su7,u9,cybertruck] [QUALITY=ultra] node tools/optics.cjs /tmp/optics
+// WHEELS=1 node tools/optics.cjs /tmp/wheels compares the original and batched wheel draws at dawn.
 const { chromium } = require(process.env.PW_MODULE || 'playwright');
 const fs = require('node:fs');
 const path = require('node:path');
 const { CHROME, QUERY = '', W = 1440, H = 810, QUALITY = 'ultra', COURSE = 'oboro-downhill',
   CARS = 'r34,hayate,shiden,supra,raijin,s15,su7,cybertruck,u9', URL = 'http://127.0.0.1:4173/' } = process.env;
 const dest = process.argv[2];
+const wheels = process.env.WHEELS === '1';
 if (dest) fs.mkdirSync(dest, { recursive: true });
 
 async function light(state) {
@@ -78,7 +80,7 @@ async function count(encoded) {
         !/ERR_FAILED|Failed to load resource/.test(m.text())) errors.push(m.text().slice(0, 350));
     });
     await page.addInitScript(settings => localStorage.setItem('touge-settings', JSON.stringify({ state: settings, version: 1 })),
-      { quality: QUALITY, timeOfDay: 'night', masterVolume: 0, courseId: COURSE, showFps: false });
+      { quality: QUALITY, timeOfDay: wheels ? 'dawn' : 'night', masterVolume: 0, courseId: COURSE, showFps: false });
     await page.goto(URL + QUERY);
     await page.waitForFunction(() => window.__game?.phase === 'attract', null, { timeout: 180000 });
     console.log(await page.evaluate(() => window.__game.renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2'));
@@ -86,6 +88,10 @@ async function count(encoded) {
     for (const id of CARS.split(',')) {
       await page.evaluate(c => window.__game.showGarage(c), id);
       await page.waitForFunction(c => window.__game.garageCar?.spec?.id === c, id, { timeout: 60000 });
+      if (wheels) {
+        await require('./wheel-check.cjs')(page, id, dest);
+        continue;
+      }
       const photos = [];
       let rig;
       for (const state of ['position', 'stop', 'reverse', 'day']) {

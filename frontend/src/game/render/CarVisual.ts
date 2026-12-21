@@ -17,6 +17,7 @@ import { measureBox, measureCar, type ShadeBody, type ShadeBox } from './vehicle
 import { ROACH_BODY } from './RoachModel';
 import { motionBox, type MotionBody, type MotionBox } from './motionBlur';
 import { addShadowHulls, namedModel, throwsShadow } from './shadowHull';
+import { joinWheels } from './wheelDraw';
 import { DRAW_ORDER } from './drawOrder';
 import { releaseVehicleTemplate } from './vehicleCache';
 
@@ -248,6 +249,7 @@ export class CarVisual implements ShadeBody, MotionBody {
     return boxes;
   }
   private motionBoxes: MotionBox[] | null = null;
+  private moveWheels?: () => void;
   /** the slots of the shade's list this vehicle has this frame (`shadeBodies`; −1: none) */
   shadeSlot = -1;
   shadeSlots = 0;
@@ -363,6 +365,7 @@ export class CarVisual implements ShadeBody, MotionBody {
     // the shadows of the model's parts thrown by merged hulls, now that everything above has measured the parts
     // (`shadowHull.ts`: the same triangles, a draw call per moving part and side in each map)
     if (!opts.ghost && opts.shadows) for (const source of this.rig.hullSources ?? []) addShadowHulls(source);
+    if (this.rig.fromModel && !opts.ghost && kindOf(spec) === 'car') this.moveWheels = joinWheels(this.rig);
     // the vehicle is drawn before the road and the land it stands in front of (`drawOrder.ts`); not what is seen through
     this.root.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -595,6 +598,7 @@ export class CarVisual implements ShadeBody, MotionBody {
 
   /** Per-frame animation (pop-up lamps take ~0.6 s; a train's cars follow the leading bogie; a creature's legs run). */
   private tick(dt: number) {
+    this.moveWheels?.();
     this.rig.train?.update(this.rig.root, dt);
     this.rig.creature?.update(this.root, dt, this.live ? this.live.airborne : this.poseAirborne);
     this.rig.bike?.update(this.root, dt, this.live ?? undefined);

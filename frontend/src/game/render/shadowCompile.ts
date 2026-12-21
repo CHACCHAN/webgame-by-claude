@@ -69,7 +69,8 @@ function layout(g: THREE.BufferGeometry) {
  * Stand-ins for the casters under `what` as `pass` draws them: one mesh per shape of shader (the geometry's layout,
  * the side, see-through or not, taking shadows or not) with a copy of the light's shadow material set as three.js
  * sets it for that caster. Casters with a shadow shader of their own (cut-outs, moved vertices, skins, instances,
- * morph targets) are left to the frame.
+ * morph targets) are left to the frame. The wheels use a single shared
+ * position node. Give their stand-in its matrix palette too.
  */
 export function shadowProxies(what: THREE.Object3D, pass: ShadowPass, vsm: boolean): { root: THREE.Object3D; dispose(): void } {
   const root = new THREE.Group();
@@ -82,12 +83,13 @@ export function shadowProxies(what: THREE.Object3D, pass: ShadowPass, vsm: boole
     const mesh = o as THREE.Mesh & { isSkinnedMesh?: boolean; isInstancedMesh?: boolean; isBatchedMesh?: boolean };
     if (!mesh.isMesh || !mesh.castShadow || mesh.isSkinnedMesh || mesh.isInstancedMesh || mesh.isBatchedMesh || Object.keys(mesh.geometry.morphAttributes).length) return;
     for (const m of (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as Source[]) {
-      if (!plainCaster(m) || m.allowOverride === false || m.positionNode || m.castShadowPositionNode || m.depthNode || m.displacementMap) continue;
+      const wheels = mesh.userData.shadowHull && mesh.userData.wheelMatrices;
+      if (!plainCaster(m) || m.allowOverride === false || (m.positionNode && !wheels) || m.castShadowPositionNode || m.depthNode || m.displacementMap) continue;
       const side = m.shadowSide ?? (vsm ? m.side : SHADOW_SIDE[m.side]);
       // (three.js' own expression, to the value: a caster without transmission leaves `undefined` or `null` there, and
       // the key spells either out, apart from `false`)
       const transparent: unknown = m.transparent || (m.transmission as number) > 0 || (m.transmissionNode && (m.transmissionNode as { isNode?: boolean }).isNode) || (m.backdropNode && (m.backdropNode as { isNode?: boolean }).isNode);
-      const shape = `${layout(mesh.geometry)}|${side}|${String(transparent)}|${mesh.receiveShadow}|${m.displacementScale}|${m.displacementBias}`;
+      const shape = `${wheels ? 'w' : ''}${layout(mesh.geometry)}|${side}|${String(transparent)}|${mesh.receiveShadow}|${m.displacementScale}|${m.displacementBias}`;
       if (shapes.has(shape)) continue;
       shapes.add(shape);
       const mat = base.clone() as Source & { isShadowPassMaterial?: boolean };
@@ -102,6 +104,10 @@ export function shadowProxies(what: THREE.Object3D, pass: ShadowPass, vsm: boole
       Object.assign(mat, { alphaTest: m.alphaTest, alphaMap: m.alphaMap, displacementMap: m.displacementMap, displacementScale: m.displacementScale, displacementBias: m.displacementBias, transparent, side });
       made.push(mat);
       const proxy = new THREE.Mesh(mesh.geometry, mat);
+      if (wheels) {
+        mat.positionNode = m.positionNode;
+        proxy.userData.wheelMatrices = wheels;
+      }
       proxy.matrixAutoUpdate = false;
       proxy.matrixWorldAutoUpdate = false;
       proxy.matrixWorld.copy(mesh.matrixWorld);

@@ -3,9 +3,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { describe, expect, it } from 'vitest';
-import { CAR_SPECS } from '../vehicle/carSpecs';
-import { adoptMaterials } from './CarModel';
+import { CAR_SPECS, CAR_ORDER } from '../vehicle/carSpecs';
+import { adoptMaterials, rigFromTemplate } from './CarModel';
 import { mergeRigidParts } from './mergeParts';
+import { addShadowHulls, CASTER_LAYER, throwsShadow } from './shadowHull';
+import { joinWheels } from './wheelDraw';
 
 async function carScene(id: keyof typeof CAR_SPECS) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -65,4 +67,143 @@ describe('painted panels', () => {
     expect(paint.map).toBe(material.map);
     expect(paint.clearcoatMap).toBeNull();
   });
+});
+
+describe('two wheel draws per car', () => {
+  it('leaves every original draw active when one part has a different layout', async () => {
+    const scene = await carScene('r34');
+    mergeRigidParts(scene);
+    const rig = rigFromTemplate(scene, CAR_SPECS.r34);
+    const originals: THREE.Mesh[] = [];
+    for (const { pivot } of rig.wheels) pivot.traverse(m => {
+      if (m instanceof THREE.Mesh) originals.push(m);
+    });
+    const odd = originals.at(-1)!;
+    const { position } = odd.geometry.attributes;
+    odd.geometry = odd.geometry.clone();
+    odd.geometry.setAttribute('position', new THREE.Int16BufferAttribute(new Int16Array(3 * position.count), 3, true));
+    expect(joinWheels(rig)).toBeUndefined();
+    expect(rig.root.getObjectByName('wheels-tire')).toBeUndefined();
+    expect(originals.every(m => m.visible && m.layers.isEnabled(0))).toBe(true);
+  });
+
+  it.each(CAR_ORDER)('%s keeps all four rotating frames and brakes, independently per car', async (id) => {
+    const scene = await carScene(id);
+    mergeRigidParts(scene);
+    const model = () => rigFromTemplate(scene, CAR_SPECS[id]);
+    const a = model(), b = model();
+    a.root.updateMatrixWorld(true);
+    b.root.updateMatrixWorld(true);
+    const update = joinWheels(a)!;
+    expect(update).toBeTypeOf('function');
+    expect(joinWheels(b)).toBeTypeOf('function');
+    a.wheels.forEach(({ pivot, spin }, i) => {
+      pivot.rotation.y = i < 2 ? 0.37 : 0;
+      pivot.position.y += i * 0.012;
+      spin.rotation.x = (i + 1) * -5.43;
+    });
+    update();
+    a.root.updateMatrixWorld(true);
+
+    for (const name of ['rim', 'tire']) {
+      const wheel = (v: typeof a) => v.root.getObjectByName('wheels-' + name)! as THREE.Mesh;
+      const mesh = wheel(a), g = mesh.geometry;
+      expect(g).toBe(wheel(b).geometry);
+      const matrices = mesh.userData.wheelMatrices;
+      expect(matrices).not.toEqual(wheel(b).userData.wheelMatrices);
+      expect(mesh.userData.wheelBefore).toEqual(wheel(b).userData.wheelMatrices);
+      const { wheelPart, position, uv, color, normal } = g.attributes;
+      const sources: THREE.Mesh[] = [];
+      for (const { pivot, spin } of a.wheels) for (const parent of [pivot, spin]) {
+        for (const m of parent.children) {
+          if (m instanceof THREE.Mesh && m.material.name === name) sources.push(m);
+        }
+      }
+      expect(sources).toHaveLength(name === 'rim' ? 8 : 4);
+      const matrix = new THREE.Matrix4();
+      const src = new THREE.Vector3(), dst = new THREE.Vector3();
+      let offset = 0, first = 0, errors = 0, distance = 0, angle = 0;
+      for (const part of sources) {
+        expect(part.layers.mask).toBe(0);
+        const original = part.geometry;
+        const channel = wheelPart.getX(offset);
+        matrix.fromArray(matrices, channel * 16).premultiply(mesh.matrixWorld);
+        for (const i of original.index!.array) if (i + offset !== g.index!.getX(first++)) errors++;
+        const attr = original.attributes;
+        for (let i = 0; i < attr.position.count; i++, offset++) {
+          if (wheelPart.getX(offset) !== channel) errors++;
+          src.fromBufferAttribute(attr.position, i).applyMatrix4(part.matrixWorld);
+          dst.fromBufferAttribute(position, offset).applyMatrix4(matrix);
+          distance = Math.max(distance, src.distanceTo(dst));
+          src.fromBufferAttribute(attr.normal, i).transformDirection(part.matrixWorld);
+          dst.fromBufferAttribute(normal, offset).transformDirection(matrix);
+          angle = Math.max(angle, src.distanceTo(dst));
+          for (const [dest, source] of [[uv, attr.uv], [color, attr.color]]) {
+            if (dest.itemSize !== source.itemSize) errors++;
+            for (let k = 0; k < dest.itemSize; k++)
+              if (Math.abs(dest.getComponent(offset, k) - source.getComponent(i, k)) > 1e-6) errors++;
+          }
+        }
+      }
+      expect(errors).toBe(0);
+      expect(offset).toBe(position.count);
+      expect(first).toBe(g.index!.count);
+      expect(distance).toBeLessThan(1e-6);
+      expect(angle).toBeLessThan(1e-6);
+    }
+  });
+});
+
+it.each(CAR_ORDER)('projects all eight %s wheel casters in one draw with the same triangles', async (id) => {
+  const scene = await carScene(id);
+  mergeRigidParts(scene);
+  const car = rigFromTemplate(scene, CAR_SPECS[id]);
+  car.root.traverse(m => {
+    if (m instanceof THREE.Mesh) m.castShadow = throwsShadow(m, true);
+  });
+  addShadowHulls(car.hullSources![0]);
+  const before: THREE.Mesh[] = [];
+  for (const { pivot } of car.wheels) pivot.traverse(m => {
+    if (m instanceof THREE.Mesh && m.castShadow) before.push(m);
+  });
+  expect(before).toHaveLength(8);
+  const update = joinWheels(car)!;
+  car.wheels.forEach(({ pivot, spin }, i) => {
+    pivot.rotation.y = i < 2 ? 0.33 : 0;
+    pivot.position.y += i * 0.012;
+    spin.rotation.x = i * 33.307;
+  });
+  update();
+  car.root.updateMatrixWorld(true);
+  const mesh = car.root.getObjectByName('wheel-shadow') as THREE.Mesh;
+  expect(mesh.layers.mask).toBe(1 << CASTER_LAYER);
+  expect(mesh.castShadow).toBe(true);
+  // A beam starting in front of the nose must not draw all four wheels.
+  const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1));
+  const frustum = new THREE.Frustum(plane);
+  for (const z of [-3, 0, 1.8, 2.1, 2.7, 3.5]) {
+    plane.constant = -z;
+    const visible = before.some(m => m.intersectsFrustum(frustum));
+    expect(mesh.intersectsFrustum(frustum)).toBe(visible);
+    if (z === 3.5) expect(visible).toBe(false);
+  }
+  const { position, wheelPart } = mesh.geometry.attributes;
+  const parts = before.sort((a, b) => Number(!!a.userData.shadowHull) - Number(!!b.userData.shadowHull));
+  let distance = 0, wrong = 0, offset = 0, first = 0;
+  const x = new THREE.Vector3(), y = new THREE.Vector3(), m = new THREE.Matrix4();
+  for (const original of parts) {
+    expect(original.castShadow).toBe(false);
+    const g = original.geometry;
+    for (const index of g.index!.array) if (mesh.geometry.index!.getX(first++) !== index + offset) wrong++;
+    for (let i = 0; i < g.attributes.position.count; i++, offset++) {
+      m.fromArray(mesh.userData.wheelMatrices, wheelPart.getX(offset) * 16).premultiply(mesh.matrixWorld);
+      x.fromBufferAttribute(g.attributes.position, i).applyMatrix4(original.matrixWorld);
+      y.fromBufferAttribute(position, offset).applyMatrix4(m);
+      distance = Math.max(distance, x.distanceTo(y));
+    }
+  }
+  expect(distance).toBeLessThan(1e-6);
+  expect(wrong).toBe(0);
+  expect(offset).toBe(position.count);
+  expect(first).toBe(mesh.geometry.index!.count);
 });
