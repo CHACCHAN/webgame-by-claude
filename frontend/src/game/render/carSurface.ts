@@ -1,12 +1,13 @@
 import { reflectBarriers, showBarriers, type BarrierSurvey } from './barrierReflection';
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, TempNode, type NodeBuilder } from 'three/webgpu';
-import { Fn, cameraViewMatrix, context, clearcoatNormalView, clearcoatRoughness, cross, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
+import { Fn, cameraViewMatrix, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import { LAND, groundLight, type Preset } from './Environment';
 import { LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type FieldLamp, type LampField } from './lampField';
 import { lampPool } from './lampFieldNode';
 import { wetness } from './weather';
 import { reflectLandscape } from './landscape';
+import { coatLobe } from './coatLobe';
 import { rainOnCoat } from './rainBeads';
 import { skyRadiance } from './sky';
 
@@ -282,17 +283,11 @@ class SurroundingsNode extends TempNode {
     const V: N = positionViewDirection;
     const NdotV: N = max(dot(N, V), 0.05).toVar();
     const F: N = (cameraViewMatrix as N).mul(vec4(lengthAxis, 0)).xyz;
-    const T: N = normalize(F.sub(N.mul(dot(N, F))).add(vec3(1e-5, 0, 0))).toVar();
-    const B: N = cross(N, T).toVar();
+    const lobe = coatLobe(F, normalView, N, along, wide, glow);
     const coat: N = rough.mul(rough);
     const col: N = vec3(0).toVar();
     // (the brightest single lamp's streak, per channel)
     const top: N = vec3(0).toVar();
-    const lobe = (H: N, at: N, ab: N): N => {
-      const ht: N = dot(H, T).div(at), hb: N = dot(H, B).div(ab), hn: N = dot(H, N);
-      const q: N = ht.mul(ht).add(hb.mul(hb)).add(hn.mul(hn));
-      return float(1).div(at.mul(ab).mul(q).mul(q).mul(Math.PI));
-    };
     for (let k = 0; k < NEAR; k++) {
       const lamp: N = this.s.at.element(k);
       const to: N = (cameraViewMatrix as N).mul(vec4(lamp.xyz, 1)).xyz.sub(positionView).toVar();
@@ -302,8 +297,7 @@ class SurroundingsNode extends TempNode {
       const H: N = normalize(L.add(V)).toVar();
       // across: the coat, the lamp's face as seen from here; along: the body's own lack of curvature
       const ab: N = max(coat, across).add(float(LAMP_FACE).div(d.mul(2))).toVar();
-      const at: N = ab.add(along).toVar();
-      const D: N = lobe(H, at, ab).mul(float(1).sub(glow)).add(lobe(H, at.mul(wide), ab.mul(wide)).mul(glow));
+      const D = lobe(H, ab);
       // (a lamp below the panel's horizon gives nothing)
       const facing: N = smoothstep(0, 0.08, dot(N, L));
       const light: N = this.s.lampLight.mul(this.s.tint.element(k).rgb).mul(lamp.w.div(d2));

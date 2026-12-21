@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { Fn, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, float, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { BarrierSurvey, reflectBarriers, showBarriers } from '../src/game/render/barrierReflection';
 import { stripeCover } from '../src/game/render/airbasePavement';
 import { insideGlass, mirrorLamps } from '../src/game/render/carSurface';
+import { coatLobe } from '../src/game/render/coatLobe';
 import { LampField, LAMP_LIGHT_DROP } from '../src/game/render/lampField';
 import { buildLampDepth } from '../src/game/render/lampDepth';
 import { lampOcclusion } from '../src/game/render/lampDepthNode';
@@ -103,6 +104,34 @@ async function run(forceWebGL: boolean) {
     await check('pavement grain at ' + [x, z], [sample(x, z), sample(x + 1, z), sample(x, z + 1)]);
   }
   grain.dispose();
+
+  // Compare the shader's inverse ellipse with GGX in an explicit tangent
+  // frame. The car's axis points along +Z. Test a roof, both ends, a
+  // gently curved panel, and water beads tilting the clear coat.
+  const coat = new THREE.MeshBasicNodeMaterial();
+  const base = uniform(new THREE.Vector3()), micro = uniform(new THREE.Vector3()), half = uniform(new THREE.Vector3());
+  const axis = new THREE.Vector3(0, 0, 1), ab = 0.048, along = 0.4, glow = 0.35, wide = 4;
+  coat.colorNode = Fn(() => {
+    const lobe = coatLobe(vec3(0, 0, 1), base, micro, float(along), float(wide), float(glow));
+    return vec4(vec3(lobe(half, float(ab))), 1);
+  })();
+  plane.material = coat;
+  for (const tilt of [0, 0.0155, 0.46, Math.PI / 2, Math.PI]) for (const drop of [0, 0.01, -0.04]) {
+    const n = base.value.set(0, Math.sin(tilt), Math.cos(tilt));
+    const m = micro.value.copy(n).setX(drop).normalize();
+    const h = half.value.copy(n).add(new THREE.Vector3(0.16, 0.1, 0.08)).normalize();
+    const t = axis.clone().projectOnPlane(n).projectOnPlane(m);
+    const at = Math.sqrt(ab ** 2 + ((ab + along) ** 2 - ab ** 2) * t.lengthSq());
+    if (t.lengthSq() < 1e-14) t.set(0, 1, 0).projectOnPlane(m);
+    t.normalize();
+    const b = new THREE.Vector3().crossVectors(m, t);
+    const ggx = (w: number) => {
+      const q = (h.dot(t) / (w * at)) ** 2 + (h.dot(b) / (w * ab)) ** 2 + h.dot(m) ** 2;
+      return 1 / (Math.PI * w * w * at * ab * q * q);
+    };
+    await check('wet coat ' + [tilt, drop], [(1 - glow) * ggx(1) + glow * ggx(wide)]);
+  }
+  coat.dispose();
 
   // One vertical blocker, asymmetric in X and Z. Check a different tile
   // row, column and channel, using both the CPU raster and the real shader.
