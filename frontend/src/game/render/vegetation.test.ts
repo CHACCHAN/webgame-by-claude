@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Forest, loadVegetation, plantModel, type Planted, type PlantModel } from './vegetation';
-import { TREE_SETS } from './vegetationPlanting';
+import { SPECIES, TREE_SETS } from './vegetationPlanting';
 import { forestInstances, IMPOSTOR_STRIDE, STRIDE } from './forestInstances';
 
 const trees = [...new Set([...TREE_SETS.touge, ...TREE_SETS.autobahn])];
@@ -106,6 +106,38 @@ describe('compact foliage', () => {
 });
 
 describe('foliage silhouettes', () => {
+  it('keeps a bent pine leaning the same way through both shared levels and the shadow', () => {
+    const model = full.get('akamatsu')!;
+    for (const v of [0, 1, 2]) {
+      const p = { ...tree(0), variant: v + 3 };
+      const forest = new Forest([{ model, look: SPECIES.akamatsu.look }], [p], {
+        ranges: [28, 80, 190], shadows: 60, single: [false, true, true, true],
+      });
+      const geometry = (name: string) => (forest.group.getObjectByName(`akamatsu-${name}`) as THREE.Mesh).geometry;
+      const yaw = (name: string) => geometry(name).getAttribute('instA').getW(0);
+      // Use the actual vertices as a proxy for the crown centre, in metres from the root.
+      const centre = (name: string) => {
+        const pos = geometry(name).getAttribute('position'), sum = new THREE.Vector3();
+        for (let i = 0; i < pos.count; i++) {
+          sum.x += pos.getX(i);
+          sum.z += pos.getZ(i);
+        }
+        return sum.multiplyScalar(geometry(name).getAttribute('instB').getX(0) / pos.count)
+          .applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw(name));
+      };
+      forest.update(new THREE.Vector3(0, 0, 10));
+      expect(yaw(`v${v}-lod0`)).toBeCloseTo(p.yaw);
+      expect(yaw('impostors')).toBeCloseTo(p.yaw);
+      const near = centre(`v${v}-lod0`), shadow = yaw('v0-shadow');
+      for (const [level, distance] of [[1, 40], [2, 110]]) {
+        forest.update(new THREE.Vector3(0, 0, distance));
+        const name = `v0-lod${level}`;
+        expect(yaw(name)).toBe(shadow);
+        expect(centre(name).distanceTo(near)).toBeLessThan(0.65);
+      }
+    }
+  });
+
   it('keeps the opaque bark band out of the opposite edge on shrinking cards', () => {
     for (const set of [full, lite]) for (const id of ids) {
       const model = set.get(id)!;

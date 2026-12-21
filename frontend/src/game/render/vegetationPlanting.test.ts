@@ -114,6 +114,22 @@ describe('vegetation planting', () => {
     const terrain = buildTerrain(track, course.landform);
     const ids = TREE_SETS[course.style];
 
+    if (course.id === 'kirifuri-lakeside') it('keeps the crowns at the forest edge below the lake view at 396 m', () => {
+      const view = roadViews(track, terrain)[396 / 12], sector = 2;
+      expect((view.open >> sector) & 1).toBe(1);
+      const direction = (sector + 0.5) * Math.PI / 8;
+      const limit = viewLimiter(track, terrain);
+      for (const [density, x, z] of [[0.45, 370.05, 97.40], [0.7, 372.51, 95.20]]) {
+        const plants = plantTrees(terrain, density, course.style, ids, { views: limit });
+        const tree = plants.find(p => Math.hypot(p.x - x, p.z - z) < 0.1)!;
+        expect(ids[tree.species]).toBe('akamatsu');
+        // The centre of the 4 m square that contains the trunk is outside the view.
+        expect(limit(tree.x, tree.z)).toBe(Infinity);
+        const along = (x - view.x) * Math.cos(direction) + (z - view.z) * Math.sin(direction);
+        expect(tree.y + tree.scale * SPECIES.akamatsu.tall!).toBeLessThan(view.y + 1.5 - along * view.drop[sector]);
+      }
+    });
+
     if (course.style === 'touge') it(`${course.id}: matches all sight lines exactly, including overlapping views`, () => {
       const views = roadViews(track, terrain), limit = viewLimiter(track, terrain);
       const { x0, z0, nx, nz, cell } = terrain.near;
@@ -290,6 +306,7 @@ describe('vegetation planting', () => {
       return y <= rootingPoint(near ? g : terrain.far, x, z).y;
     })).toBe(true);
     let near = 0, low = 0, high = 0, stunted = 0, clearance = Infinity;
+    const turns = SPECIES.akamatsu.look.sharedYaw!;
     for (const p of plants) {
       const d = terrain.roadDistAt(p.x, p.z);
       if (!(d < 260)) continue;
@@ -300,6 +317,12 @@ describe('vegetation planting', () => {
       if (y >= terrain.landform.treeLine + 20) {
         high++;
         if (p.y + top - y < 6) stunted++;
+      }
+      // On the wide hairpins a low bough of the shared pine used to reach across the rail.
+      if (d < 11 && ids[p.species] === 'akamatsu' && p.scale * p.girth > 0.65) {
+        const turn = turns[p.variant % turns.length];
+        const yaw = p.yaw + turn;
+        if (turn) expect(terrain.roadDistAt(p.x + 4 * Math.cos(yaw), p.z - 4 * Math.sin(yaw))).toBeGreaterThan(d + 3);
       }
       if (d >= 120) continue;
       near++;

@@ -548,6 +548,8 @@ function instanceNodes(): InstanceNodes {
 
 /** what a species looks like beyond its textures */
 export interface PlantLook {
+  /** Turn the shared mesh (including the shadow hull) about its root to follow each variant's trunk, in radians. */
+  sharedYaw?: readonly number[];
   /** multiplies the leaf colour (linear) */
   tint?: [number, number, number];
   /** how much light the leaves let through (the glow of a crown against the sun or a lamp) */
@@ -1002,9 +1004,8 @@ interface LevelMesh {
   geo: THREE.InstancedBufferGeometry;
   data: THREE.InstancedInterleavedBuffer;
   capacity: number;
-  /** the species × variant sets it draws, and what each one's height is multiplied by (a `single` level: the variant's height over the drawn shape's) */
-  keys: number[];
-  fit: number[];
+  /** Match the height and direction of each variant, even on levels that share one mesh. */
+  batches: { key: number; fit: number; yaw: number }[];
   tris: number;
   bounds: PlantBounds;
   /** Count before frustum rejection. Preserve the selection if the buffer fills. */
@@ -1215,11 +1216,15 @@ export class Forest {
         sp.model.variants.forEach((variant, vi) => {
           if (one && vi > 0) return;
           const base = shape(variant);
+          if (!base) return;
           const drawn = sp.model.variants.map((_, j) => j).filter((j) => (one || j === vi) && shape(sp.model.variants[j]));
-          const keys = drawn.map((j) => si * MAX_VARIANTS + j);
-          const fit = drawn.map((j) => (base ? tall(shape(sp.model.variants[j])!) / tall(base) : 1));
-          const n = keys.reduce((sum, k) => sum + (shadow ? totalCast : total)[k], 0);
-          if (!n || !base) return;
+          const batches = drawn.map((j) => ({
+            key: si * MAX_VARIANTS + j,
+            fit: tall(shape(sp.model.variants[j])!) / tall(base),
+            yaw: one ? sp.look.sharedYaw?.[j] ?? 0 : 0,
+          }));
+          const n = batches.reduce((sum, b) => sum + (shadow ? totalCast : total)[b.key], 0);
+          if (!n) return;
           const capacity = Math.min(n, (opts.capacity ?? CAPACITY)[l]);
           const { geo, data } = instanced(base, capacity);
           const prepass = !shadow && !!opts.prepass && sp.look.kind !== 'rock';
@@ -1247,7 +1252,7 @@ export class Forest {
             this.group.add(pre);
           }
           const tris = shadow ? (geo.index ? geo.index.count / 3 : 0) : (sp.model.tris[vi]?.[l] ?? 0);
-          level.meshes.push({ mesh, pre, geo, data, capacity, keys, fit, tris, bounds: plantBounds(base, sp, this.undergrowth), picked: 0, n: 0 });
+          level.meshes.push({ mesh, pre, geo, data, capacity, batches, tris, bounds: plantBounds(base, sp, this.undergrowth), picked: 0, n: 0 });
         });
       });
     }
@@ -1362,10 +1367,10 @@ export class Forest {
       for (const c of near) {
         for (const lm of lv.meshes) {
           const arr = lm.data.array as Float32Array;
-          for (let j = 0; j < lm.keys.length; j++) {
-            const set = (shadow ? c.casters : c.sets).get(lm.keys[j]);
+          for (const batch of lm.batches) {
+            const set = (shadow ? c.casters : c.sets).get(batch.key);
             if (!set) continue;
-            const fit = lm.fit[j];
+            const { fit, yaw } = batch;
             let n = lm.n, picked = lm.picked;
             for (let i = 0; i < set.length && picked < lm.capacity; i += STRIDE) {
               const dx = set[i] - camera.x, dy = set[i + 1] - camera.y, dz = set[i + 2] - camera.z;
@@ -1380,7 +1385,7 @@ export class Forest {
               arr[o] = set[i];
               arr[o + 1] = set[i + 1];
               arr[o + 2] = set[i + 2];
-              arr[o + 3] = set[i + 3];
+              arr[o + 3] = set[i + 3] + yaw;
               arr[o + 4] = scale;
               arr[o + 5] = set[i + 5];
               arr[o + 6] = set[i + 6];

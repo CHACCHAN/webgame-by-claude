@@ -24,6 +24,11 @@ export interface SpeciesDef {
   tall?: number;
 }
 
+// At the two crossfades, turn the common pine towards each variant's crown.
+// Fit the twig meshes and baked views. 140° for v2 put a bough in the lake
+// view at Kirifuri s 456 on medium. At 110° it clears the sight line even in rain.
+const PINE_YAW = [0, 85 * Math.PI / 180, 110 * Math.PI / 180] as const;
+
 /** every species the game has a model for (tools/blender/nature/<id>.py) */
 export const SPECIES: Record<string, SpeciesDef> = {
   // 杉: the planted forest of the lower and middle slopes
@@ -33,7 +38,10 @@ export const SPECIES: Record<string, SpeciesDef> = {
   // ブナ: the natural forest higher up, and the edges
   buna: { look: { tint: [1, 1, 1], translucency: 1.3 }, scale: [0.7, 1.15], bare: 4, tall: 19 },
   // 赤松: ridges and rocky, dry places
-  akamatsu: { look: { tint: [1, 1, 1], translucency: 0.7 }, scale: [0.75, 1.15], bare: 6.5, tall: 18 },
+  akamatsu: {
+    look: { tint: [1, 1, 1], translucency: 0.7, sharedYaw: PINE_YAW },
+    scale: [0.75, 1.15], bare: 6.5, tall: 18,
+  },
   // Fichte (Norway spruce): the autobahn's forests
   fichte: { look: { tint: [1, 1, 1], translucency: 0.6 }, scale: [0.75, 1.2], bare: 2, tall: 21 },
   // Birke: the edges of those forests and the copses in the fields
@@ -496,6 +504,16 @@ export function plantTrees(terrain: TerrainData, density: number, style: CourseS
       edge = Math.max(edge, lip);
     }
     if (hills && scale * tall < 1.9) return;
+    // The view grid is sampled every 4 m. At the near edge of an
+    // opening the trunk can be in a closed square while its crown
+    // crosses into an open one. Keep the neighbouring view clear
+    // without changing the random stream or the rest of the stand.
+    if (limit && style === 'touge' && d < 40 && room === Infinity) {
+      const radius = Math.min(4, tall * scale * 0.35);
+      const clearanceAtEdge = Math.min(limit(x - radius, z), limit(x + radius, z),
+        limit(x, z - radius), limit(x, z + radius)) - y;
+      if (clearanceAtEdge >= LOW) scale = Math.min(scale, clearanceAtEdge / tall);
+    }
     // When the trunk is subpixel, bring the lower branches down to meet the bank.
     const sink = hills ? Math.max(edge, smoothstep(38, 215, d / Math.min(1, scale))) : d >= 260 ? 1 : 0;
     const depth = 0.25 + slope * 0.35 * scale + def.bare * 0.8 * scale * sink;
@@ -510,16 +528,26 @@ export function plantTrees(terrain: TerrainData, density: number, style: CourseS
     const visible = scale * tall - (hills ? depth : 0);
     const live = d < SHADE && (!hills || d < 28 || visible > 5.5);
     const length = Math.hypot(dx / 6, dz / 6, 1);
+    const variant = Math.floor(r() * 8);
+    let yaw = r() * Math.PI * 2;
+    const girth = (0.77 + r() * 0.49 - stand * 0.16 - grove * 0.22 + edge * 0.53) * (1 + 0.12 * mature);
+    // The shared pine reaches 6.4 m from its axis, further on +X than on −X.
+    // If turning it could put branches over a bend (up to 13.2 m wide),
+    // face +X away from the road. Sample paired saplings at their own feet.
+    const turn = id === 'akamatsu' ? PINE_YAW[variant % PINE_YAW.length] : 0;
+    if (turn && (second ? roadDist(x, z) : d) < 6.6 + SHOULDER + 6.4 * scale * girth) {
+      const awayX = roadDist(x + 2, z) - roadDist(x - 2, z);
+      const awayZ = roadDist(x, z + 2) - roadDist(x, z - 2);
+      yaw = (Math.atan2(-awayZ, awayX) - turn + 2 * Math.PI) % (2 * Math.PI);
+    }
     out.push({
       species: of(id),
-      variant: Math.floor(r() * 8),
+      variant,
       x,
       // sunk a little: the root flare stands in the ground on a slope too
       y: foot,
       z,
-      yaw: r() * Math.PI * 2,
-      scale,
-      girth: (0.77 + r() * 0.49 - stand * 0.16 - grove * 0.22 + edge * 0.53) * (1 + 0.12 * mature),
+      yaw, scale, girth,
       tint: clamp(0.5 + noise2(x / 60, z / 60) * 0.7 + stand * 0.36 - grove * 0.46 + (r() - 0.5) * 0.56, 0, 1),
       // (the hillside's normal: a forest on the side away from the sun is in the mountain's shade)
       nx: -dx / 6 / length,
