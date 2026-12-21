@@ -53,6 +53,22 @@ export interface Settings {
   set: (patch: Partial<Omit<Settings, 'set'>>) => void;
 }
 
+/** The renderer is created before the settings screen can be opened. Keep
+ * valid preferences, including the touch defaults for any missing fields. */
+export function restoreSettings(saved: unknown, defaults: Settings): Settings {
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return defaults;
+  const s = { ...defaults, ...saved, set: defaults.set };
+  if (!['low', 'medium', 'high', 'ultra'].includes(s.quality)) s.quality = defaults.quality;
+  if (!['webgpu', 'webgl2', 'auto'].includes(s.backend)) s.backend = defaults.backend;
+  if (!['night', 'rain', 'dawn'].includes(s.timeOfDay)) s.timeOfDay = defaults.timeOfDay;
+  if (typeof s.courseId !== 'string' || !Object.hasOwn(COURSES, s.courseId)) s.courseId = defaults.courseId;
+  if (typeof s.upscale !== 'boolean') s.upscale = defaults.upscale;
+  if (typeof s.upscaleMode !== 'string' || !Object.hasOwn(UPSCALE_SCALE, s.upscaleMode)) s.upscaleMode = defaults.upscaleMode;
+  if (!Number.isFinite(s.resolutionScale) || s.resolutionScale < 0.5 || s.resolutionScale > 1) s.resolutionScale = defaults.resolutionScale;
+  if (!Number.isFinite(s.sharpness) || s.sharpness < 0 || s.sharpness > 1) s.sharpness = defaults.sharpness;
+  return s;
+}
+
 export const useSettings = create<Settings>()(
   persist(
     (set) => ({
@@ -80,7 +96,7 @@ export const useSettings = create<Settings>()(
       courseId: DEFAULT_COURSE,
       set: (patch) => set(patch),
     }),
-    { name: 'touge-settings', version: 1 },
+    { name: 'touge-settings', version: 1, merge: restoreSettings },
   ),
 );
 
@@ -131,5 +147,5 @@ export function qualityProfile(level: QualityLevel, scale: number): QualityProfi
 /** The selected course, falling back to the default for unknown stored ids. */
 export function currentCourseId(): CourseId {
   const id = useSettings.getState().courseId;
-  return id in COURSES ? id : DEFAULT_COURSE;
+  return Object.hasOwn(COURSES, id) ? id : DEFAULT_COURSE;
 }

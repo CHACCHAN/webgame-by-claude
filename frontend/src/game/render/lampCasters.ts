@@ -21,6 +21,32 @@ export function lampCasters(group: THREE.Group, emit: (a: THREE.Vector3, b: THRE
   // street_light.py: straight shaft up to the bend. Never include the bowl around the light.
   const lampGroups = new Set<THREE.Object3D>();
   const shaft = new THREE.CylinderGeometry(0.05, 0.095, 6.26, 6, 1, true).translate(0, 3.13, 0);
+  function faces(geometry: THREE.BufferGeometry, supports: boolean, signs: boolean, transform: boolean) {
+    const p = geometry.getAttribute('position'), index = geometry.index?.array;
+    if (!p) return;
+    // The production meshes store xyz triples. Keep the accessor for interleaved and encoded attributes.
+    const xyz = p instanceof THREE.BufferAttribute && p.itemSize === 3 && !p.normalized &&
+      p.array instanceof Float32Array ? p.array : null;
+    const end = Math.min(index?.length ?? p.count, geometry.drawRange.start + geometry.drawRange.count);
+    for (let i = geometry.drawRange.start; i + 2 < end; i += 3) {
+      if (xyz) {
+        a.fromArray(xyz, (index ? index[i] : i) * 3);
+        b.fromArray(xyz, (index ? index[i + 1] : i + 1) * 3);
+        c.fromArray(xyz, (index ? index[i + 2] : i + 2) * 3);
+      } else {
+        a.fromBufferAttribute(p, index ? index[i] : i);
+        b.fromBufferAttribute(p, index ? index[i + 1] : i + 1);
+        c.fromBufferAttribute(p, index ? index[i + 2] : i + 2);
+      }
+      if (transform) { a.applyMatrix4(world); b.applyMatrix4(world); c.applyMatrix4(world); }
+      if (supports && Math.max(a.y, b.y, c.y) - Math.min(a.y, b.y, c.y) < 2) continue;
+      normal.subVectors(b, a).cross(edge.subVectors(c, a));
+      // Vertical projection of the triangle (cross product is twice its area).
+      // Ignore shallow roofs and floors. Keep small sign facets up to 5 m², other faces from 0.005 m².
+      const side = normal.x * normal.x + normal.z * normal.z;
+      if (side > normal.y * normal.y && (signs ? side <= 10 * 10 : side >= 0.01 * 0.01)) emit(a, b, c);
+    }
+  }
   group.traverse((mesh) => {
     if (!(mesh instanceof THREE.Mesh) || !(mesh.layers.mask & (1 | (1 << PICTURE_LAYER)))) return;
     const name = mesh.name || mesh.parent?.name || '';
@@ -39,10 +65,7 @@ export function lampCasters(group: THREE.Group, emit: (a: THREE.Vector3, b: THRE
       if (lampGroups.has(mesh.parent)) return;
       lampGroups.add(mesh.parent);
     }
-    const geometry: THREE.BufferGeometry = feet ? shaft : mesh.geometry;
-    const p = geometry.getAttribute('position'), index = geometry.index?.array;
-    if (!p) return;
-    const end = Math.min(index?.length ?? p.count, geometry.drawRange.start + geometry.drawRange.count);
+    const geometry = feet ? shaft : mesh.geometry;
     const count = feet ? feet.count : mesh instanceof THREE.InstancedMesh ? mesh.count : 1;
     // The shed lights and finish lights sit right in their crossbeams.
     // Keep upright supports but leave the beam and the wide banner out.
@@ -54,18 +77,7 @@ export function lampCasters(group: THREE.Group, emit: (a: THREE.Vector3, b: THRE
       else local.identity();
       world.multiplyMatrices(mesh.matrixWorld, local);
       const transform = !world.equals(identity);
-      for (let i = geometry.drawRange.start; i + 2 < end; i += 3) {
-        a.fromBufferAttribute(p, index ? index[i] : i);
-        b.fromBufferAttribute(p, index ? index[i + 1] : i + 1);
-        c.fromBufferAttribute(p, index ? index[i + 2] : i + 2);
-        if (transform) { a.applyMatrix4(world); b.applyMatrix4(world); c.applyMatrix4(world); }
-        if (supports && Math.max(a.y, b.y, c.y) - Math.min(a.y, b.y, c.y) < 2) continue;
-        normal.subVectors(b, a).cross(edge.subVectors(c, a));
-        // Vertical projection of the triangle (cross product is twice its area).
-        // Ignore shallow roofs and floors. Keep small sign facets up to 5 m², other faces from 0.005 m².
-        const side = normal.x * normal.x + normal.z * normal.z;
-        if (side > normal.y * normal.y && (signs ? side <= 10 * 10 : side >= 0.01 * 0.01)) emit(a, b, c);
-      }
+      faces(geometry, supports, signs, transform);
     }
   });
 }

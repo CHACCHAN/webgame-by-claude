@@ -72,7 +72,9 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
           g.player.proj.index = -1;
           g.chase.reset();
           g.setPaused(false);
-          for (let i = 0; i < 8; i++) g.update(1 / 60);
+          // A reset starts the chassis 8 cm in the air. Give both axles
+          // time to settle before a close-up, especially on a grade.
+          for (let i = 0; i < 45; i++) g.update(1 / 60);
           g.setPaused(true);
           g.update(1 / 60);
         }

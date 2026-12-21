@@ -112,15 +112,17 @@ export function buildLampDepth(lights: readonly FieldLamp[], group: Group) {
     tri[1].subVectors(b, src);
     tri[2].subVectors(c, src);
     const at = i * N;
-    if (hi <= src.y - SUNK) {
-      const single = tri[0].x * tri[1].x > 0 && tri[0].x * tri[2].x > 0 &&
-        tri[0].z * tri[1].z > 0 && tri[0].z * tri[2].z > 0;
-      if (single) project(tri, 3, out, depth, at);
-      else stamp(tri, 3, sx, sz, out, depth, at);
-    } else {
-      const n = clip(tri, 3, down, 'y', -1, SUNK);
-      if (n >= 3) stamp(down, n, sx, sz, out, depth, at);
+    let n = 3, p = tri;
+    if (hi > src.y - SUNK) {
+      n = clip(tri, 3, down, 'y', -1, SUNK);
+      if (n < 3) return;
+      p = down;
     }
+    // Clipping to the lamp plane cannot introduce another octant.
+    const single = tri[0].x * tri[1].x > 0 && tri[0].x * tri[2].x > 0 &&
+      tri[0].z * tri[1].z > 0 && tri[0].z * tri[2].z > 0;
+    if (single) project(p, n, out, depth, at);
+    else stamp(p, n, sx, sz, out, depth, at);
   };
   const emit = (a: Vector3, b: Vector3, c: Vector3) => {
     const x0 = Math.min(a.x, b.x, c.x), x1 = Math.max(a.x, b.x, c.x);

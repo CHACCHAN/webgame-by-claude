@@ -18,6 +18,21 @@ function panel(name: string, w = 1, h = 1) {
 }
 
 describe('lampCasters', () => {
+  it('reads the same wall from float triples, normalised bytes and interleaved attributes', () => {
+    const wall = panel('utility-poles', 2, 2);
+    const root = new THREE.Group().add(wall);
+    const expected = faces(root);
+    expect(expected).toHaveLength(2);
+    const g = wall.geometry;
+    const xyz = Array.from(g.attributes.position.array);
+    g.setAttribute('position', new THREE.Int8BufferAttribute(xyz.map((v) => v * 127), 3, true));
+    expect(faces(root)).toEqual(expected);
+    const stride = xyz.flatMap((v, i) => i % 3 ? [v] : [42, v]);
+    const interleaved = new THREE.InterleavedBuffer(new Float32Array(stride), 4);
+    g.setAttribute('position', new THREE.InterleavedBufferAttribute(interleaved, 3, 1));
+    expect(faces(root)).toEqual(expected);
+  });
+
   it('uses world positions and the live instance count, index and draw range', () => {
     const root = new THREE.Group(), group = new THREE.Group();
     root.add(group);
