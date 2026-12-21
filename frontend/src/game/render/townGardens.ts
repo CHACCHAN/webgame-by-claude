@@ -7,7 +7,7 @@ import { rootingPoint, SPECIES, UNDER_EYE } from './vegetationPlanting';
 /** The plots have their own paving now. Keep gravel around the house foundations,
  * and let the ground layers return under the hedges and between the houses. Only
  * the land's existing vertex weights change. No detail branch in the shader. */
-export function gardenGravel(x: number, z: number, urban: number) {
+export function gardenGravel(x: number, z: number, urban: number, beyond: number) {
   if (urban <= 0 || !inKirifuriTown(x, z, 3)) return urban;
   let foundation = 0;
   if (x < 0) for (const house of town.houses) {
@@ -15,7 +15,23 @@ export function gardenGravel(x: number, z: number, urban: number) {
     foundation = Math.max(foundation, smoothstep(2.8, -0.4, d));
   }
   const bare = smoothstep(-0.14, 0.46, noise2(x * 0.11, z * 0.11) + 0.45 * noise2(x * 0.3, z * 0.3));
-  return urban * (0.08 + 0.86 * Math.max(foundation, bare));
+
+  // Carry the shoulder gravel over the join with the narrow roadside strip.
+  // Feather it on the 4 m grid. The layer heights pick out individual stones.
+  const grain = noise2(x * 0.145 + 2, z * 0.13);
+  const shoulder = smoothstep(4.4, 1.1, beyond + grain);
+  const [, , [bend, north], [end, south]] = town.lane;
+  if (x < town.hotel.x - 24 || x > end + 8 || z < town.hotel.z) {
+    return urban * Math.max(0.08 + 0.86 * Math.max(foundation, bare), 0.9 * shoulder);
+  }
+
+  // Wear along the back of the footway and from the last rear gate
+  // towards the side street. Both ends are in world metres.
+  const side = Math.abs(z - north - Math.max(0, x - bend) * (south - north) / (end - bend));
+  const rim = smoothstep(3.9, 0.5, Math.abs(side - 4.65));
+  const gate = Math.min(Math.hypot(x + 26.8, z - 1019.1), Math.hypot(x + 31.6, z - 1024));
+  const worn = 0.33 + 0.31 * bare + 0.25 * grain + 0.18 * rim;
+  return urban * Math.max(0.94 * foundation, Math.min(0.8, worn), 0.65 * smoothstep(3.6, 1.6, gate), 0.31 + 0.59 * shoulder);
 }
 
 /** Garden trees and hedges planted in the same batches as their wild counterparts.
@@ -41,10 +57,10 @@ export function gardens(terrain: TerrainData, ids: string[], views?: (x: number,
     });
   }
   // Trees between plots, the hotel wings and the caldera wall. Keep the lake side open.
-  for (const [x, z] of [[-133, 1017], [-113, 1013], [-92.5, 1018], [-74, 1013], [-60, 1012], [-18, 1009], [-130, 995], [-56, 990], [-21, 992]]) {
+  for (const [x, z] of [[-133, 1017], [-113, 1013], [-91.65, 1018], [-74, 1013], [-60, 1012], [-18, 1009], [-130, 995], [-56, 990], [-21, 992]]) {
     put('buna', [x, z], 0.34, 0.91);
   }
-  for (const [x, z] of [[-147.4, 996], [-113, 1030], [-110, 1032], [-94, 1034], [-77, 1037], [-72, 1036], [-65, 1035], [-16, 1010]]) {
+  for (const [x, z] of [[-147.4, 996], [-113, 1030], [-110, 1032], [-92.55, 1034], [-77, 1037], [-72, 1036], [-65, 1035], [-16, 1010]]) {
     put('hinoki', [x, z], 0.53, 0.83);
   }
   // Small groups of pines in the planted strips between the quay paths and on the

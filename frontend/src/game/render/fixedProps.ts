@@ -1,9 +1,13 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { Fn, attribute, materialEmissive, normalLocal, positionGeometry, positionLocal, positionPrevious, step, varying, vec3 } from 'three/tsl';
+import {
+  Fn, attribute, cameraProjectionMatrix, dot, float, materialEmissive, min, mix, modelViewMatrix,
+  normalGeometry, normalLocal, output, positionGeometry, positionLocal, positionPrevious, screenSize, step, varying, vec3, vec4,
+} from 'three/tsl';
+import { SKY } from './sky';
 import { BEAM_LAYER, PICTURE_LAYER, SHADOW_LAYER } from './viewLayers';
 import type { PropModel } from './props';
-import type { Vec3, Vec4 } from './tslNoise';
+import type { Float, Vec2, Vec3, Vec4 } from './tslNoise';
 
 /**
  * Rigid props with yaw and translation only. One instance list for the scene and one per shadow
@@ -83,17 +87,56 @@ class FixedInstances extends THREE.Mesh<THREE.InstancedBufferGeometry, MeshStand
 const origin = attribute('fixedAt', 'vec4') as unknown as Vec4;
 const light = attribute('fixedLight', 'vec4') as unknown as Vec4;
 const turn = (p: Vec3) => vec3(p.x.mul(origin.w).add(p.z.mul(light.x)), p.y, p.z.mul(origin.w).sub(p.x.mul(light.x)));
-const at = Fn(() => {
+
+// street_light.py: at 300 m the tapered tube can miss every sample, leaving
+// just the luminaire. Aim for one scene pixel (with a margin for the 16 sides).
+const view = modelViewMatrix.mul(vec4(origin.xyz, 1)) as unknown as Vec4;
+const depth = view.z.negate().max(0);
+const invRange = dot(view.xz, view.xz).max(0.01).inverseSqrt();
+const projY = (cameraProjectionMatrix as unknown as Float[][])[1][1];
+const halfPixel = depth.div((screenSize as unknown as Vec2).y.max(1).mul(projY));
+// A vertical cylinder projects wider off-axis. The horizontal arm needs the full
+// height. Cap both in metres so even in the far distance they can fade away.
+const { x, y, z } = positionGeometry;
+const bend = y.sub(6.26).clamp(0, 1);
+const target = halfPixel.mul(1.035).mul(mix(depth.mul(invRange), 1, bend)).min(mix(0.6, 0.5, bend));
+const radius = float(0.096).sub(y.mul(0.0065)); // 95 mm at the plate to 55 mm at the bend
+
+// Looking along the arm from behind, the widened elbow would eclipse the glass.
+// Stop at 6.9 m in that view, releasing the limit as the arm turns side-on.
+const arm = modelViewMatrix.mul(vec4(origin.w.negate(), 0, light.x, 0)) as unknown as Vec4;
+const away = dot(view.xyz, arm.xyz).mul(invRange);
+const room = float(6.9).sub(y).add(away.oneMinus().max(0).mul(8));
+const extra = target.sub(radius).min(room).min(x.add(1.9).mul(1.8)).max(0).mul(step(0.4, y));
+
+// Move the straps with the shaft and follow the smooth elbow. At the 5° end,
+// extend the 50 mm sleeve towards its seat by half the growth. The taper above
+// stops this short of the housing at x = −1.916. Neither housing nor bowl moves.
+const radial = vec3(x, 0, z).div(radius);
+const tube = mix(radial, normalGeometry, step(6.2, y));
+const slope = Math.tan(5 * Math.PI / 180);
+const offset = y.sub(7.505).add(x.add(1.92).mul(slope));
+const sleeve = vec3(-0.5, offset.div(0.05).add(0.5 * slope), 0);
+const direction = mix(sleeve, tube, x.add(1.65).mul(3).clamp(0, 1));
+
+const at = (p: Vec3) => Fn(() => {
   normalLocal.assign(turn(normalLocal));
-  const point = turn(positionLocal).add(origin.xyz);
-  // This slot might have held a distant post last frame. Only the camera moved.
+  const point = turn(p).add(origin.xyz);
+  // This slot might have held a distant post last frame. Use the same width for both frames.
   positionPrevious.assign(point);
   return point;
 })();
-// At coarse mips the bowl in street_light's shared atlas bleeds onto the post. Only the end
-// of the untransformed arm contains the light (glass spans local x = -2.63 to -2.20 m).
-const glassTint = varying(light.yzw.mul(step(positionGeometry.x, -2)));
-const glow = materialEmissive.mul(glassTint);
+const picture = at(positionLocal.add(direction.mul(extra)));
+const shadow = at(positionLocal); // The key and headlights still cast the unmodified tube.
+
+// At coarse mips the bowl in street_light's shared atlas bleeds onto the post.
+// Keep its tint on the glass. Pack the fraction added to the steel in the spare lane.
+const tint = varying(vec4(light.yzw.mul(step(x, -2)), extra.div(radius.add(extra))));
+const glow = materialEmissive.mul(tint.rgb);
+// No background sample or blending pass. Fade highlights by the extra area and
+// soften a dark silhouette part way towards this weather's distant haze.
+const haze = mix(min(output.rgb, SKY.ground), SKY.ground, 0.55);
+const steel = vec4(mix(output.rgb, haze, tint.a), output.a);
 
 /** Both lamp colours share one material. Tint only the emissive glass, leaving the steel neutral. */
 export function streetLights(model: PropModel, placements: readonly FixedPlacement[], night: THREE.MeshStandardMaterial[]) {
@@ -103,7 +146,9 @@ export function streetLights(model: PropModel, placements: readonly FixedPlaceme
   for (const piece of model.pieces) {
     const mat = new MeshStandardNodeMaterial();
     THREE.MeshStandardMaterial.prototype.copy.call(mat, piece.material);
-    mat.positionNode = at;
+    mat.positionNode = picture;
+    mat.castShadowPositionNode = shadow;
+    mat.outputNode = steel;
     if (mat.emissiveMap) {
       mat.emissive.setRGB(1, 1, 1);
       mat.emissiveIntensity = 6;

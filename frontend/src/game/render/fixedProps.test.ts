@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import type { MeshStandardNodeMaterial } from 'three/webgpu';
+import {
+  AssignNode, GLSLNodeBuilder, NodeMaterial, WebGPURenderer, WGSLNodeBuilder, type MeshStandardNodeMaterial, type Node,
+} from 'three/webgpu';
+import { lights, positionPrevious, screenSize, vec4 } from 'three/tsl';
 import { streetLights } from './fixedProps';
 import type { PropModel } from './props';
 import { BEAM_LAYER, PICTURE_LAYER, SHADOW_LAYER } from './viewLayers';
@@ -50,6 +53,46 @@ describe('fixed street lights', () => {
       expect(casting.geometry.index).toBe(stem.geometry.index);
     }
     expect(streetLights(model, [], []).children).toHaveLength(0);
+  });
+
+  for (const gl of [false, true]) it(`sizes only the picture in scene pixels in ${gl ? 'GLSL' : 'WGSL'}`, () => {
+    const { group, forLayer } = build();
+    const [, lamp] = forLayer(PICTURE_LAYER);
+    expect(group.children).toHaveLength(3 * model.pieces.length);
+    expect(lamp.material.transparent).toBe(false);
+    expect(lamp.material.depthWrite).toBe(true);
+    expect(lamp.material.emissiveIntensity).toBe(6);
+
+    // Generate both vertex programs in Node without initialising a graphics device.
+    const renderer = new WebGPURenderer({ forceWebGL: gl, canvas: { width: 1, height: 1 } as HTMLCanvasElement });
+    renderer.hasFeature = () => false;
+    const r = renderer as unknown as { _getShadowNodes(m: THREE.Material): { positionNode: Node | null } };
+    const shadow = new NodeMaterial();
+    shadow.positionNode = r._getShadowNodes(lamp.material).positionNode;
+    shadow.colorNode = vec4(0, 0, 0, 1);
+    Object.assign(shadow, { isShadowPassMaterial: true });
+    expect(shadow.positionNode).toBeTruthy();
+    expect(shadow.positionNode).not.toBe(lamp.material.positionNode);
+    const Builder = gl ? GLSLNodeBuilder : WGSLNodeBuilder;
+    for (const material of [lamp.material, shadow]) {
+      const builder = new Builder(new THREE.Mesh(lamp.geometry, material), renderer) as InstanceType<typeof Builder> & {
+        context: { material: THREE.Material };
+        build(): void;
+        nodes: Set<Node>;
+      };
+      Object.assign(builder, { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), lightsNode: lights([]) });
+      builder.context.material = material;
+      builder.build();
+      // Check the actual vertex displacement used by the motion vector. An unrelated
+      // screenSize read (e.g. for colour) would not keep a subpixel post in the picture.
+      type Assignment = AssignNode & { targetNode: Node; sourceNode: Node };
+      const prev = [...builder.nodes].find((n): n is Assignment =>
+        n instanceof AssignNode && (n as Assignment).targetNode === positionPrevious);
+      expect(prev).toBeDefined();
+      let usesSize = false;
+      prev!.sourceNode.traverse(n => { if (n === screenSize) usesSize = true; });
+      expect(usesSize).toBe(material === lamp.material);
+    }
   });
 
   it('leaves the scene visible set intact when either shadow camera culls, even if none remain', () => {

@@ -11,9 +11,11 @@ function build(look: RoadLook, gl: boolean, detail: 0 | 3 = 3) {
   const renderer = new WebGPURenderer({ forceWebGL: gl, canvas: { width: 1, height: 1 } as HTMLCanvasElement });
   renderer.hasFeature = () => false;
   const geometry = new THREE.PlaneGeometry(6, 12);
-  geometry.setAttribute('road', look.localPaving
-    ? new THREE.Float32BufferAttribute([60, 66, 1, 66, 72, 1, 60, 66, 1, 66, 72, 1], 3)
-    : new THREE.Float32BufferAttribute([-3, 4, 3, 4, -3, 4, 3, 4], 2));
+  if (look.localPaving) {
+    geometry.setAttribute('paving', new THREE.Uint8BufferAttribute([
+      0, 0, 255, 0, 0, 255, 255, 0, 255, 0, 255, 0, 255, 255, 255, 0,
+    ], 4, true));
+  } else geometry.setAttribute('road', new THREE.Float32BufferAttribute([-3, 4, 3, 4, -3, 4, 3, 4], 2));
   const material = roadMaterial(look, detail);
   const Builder = gl ? GLSLNodeBuilder : WGSLNodeBuilder;
   // The builder's generated source and nodes are missing from @types/three.
@@ -48,7 +50,7 @@ describe('asphalt sampling', () => {
     it(`shares a single continuous scan between the stone colour, roughness and normal in ${gl ? 'GLSL' : 'WGSL'}`, () => {
       const scans = [layerTexture('asphalt_albedo'), layerTexture('asphalt_rough'), layerTexture('asphalt_normal')];
       const main: RoadLook = { markings: 'touge', townFrom: 2300, roofs: [[2250, 2350]] };
-      const village: RoadLook = { markings: 'touge', lanes: [], localPaving: true };
+      const village: RoadLook = { markings: 'touge', localPaving: true };
       for (const look of [main, village]) {
         const { reads, samples, material, nodes } = build(look, gl);
         for (const scan of scans) expect(reads.filter(t => t === scan)).toHaveLength(1);

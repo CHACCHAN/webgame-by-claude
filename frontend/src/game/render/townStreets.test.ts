@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Track } from '../track/Track';
 import { KIRIFURI_LAKESIDE, OBORO_DOWNHILL } from '../track/courseDesign';
-import { KIRIFURI_F1, KIRIFURI_TOWN } from '../track/kirifuriTown';
+import { f1Point, KIRIFURI_F1, KIRIFURI_TOWN } from '../track/kirifuriTown';
 import { CALDERA } from '../track/landforms';
 import { buildRoadGeometry, SHOULDER } from '../track/roadGeometry';
 import { buildTerrain, type TerrainData } from '../track/terrain';
 import { gpuBytes } from './gpuBytes';
 import { buildTownStreets, townParkingSpaces } from './townStreets';
 import { lakesideTown } from './lakesideTown';
-import { gardens } from './townGardens';
+import { gardenGravel, gardens } from './townGardens';
 import { townCables, townPoles } from './townWires';
 import type { Lamp } from './TrackScenery';
 import { COVER_SETS, rootingPoint, SPECIES, TREE_SETS, UNDER_EYE, viewLimiter } from './vegetationPlanting';
@@ -44,15 +44,13 @@ describe('Kirifuri streets', () => {
         expect(y + h, where).toBeLessThanOrEqual(Math.max(views(x, z), y + UNDER_EYE));
         const hit = surface(x, z);
         if (hit) hits.push(`${where} in ${hit.object.name}`);
-        if (id === 'yabu' && KIRIFURI_TOWN.distance(x, z, 0) === 0) {
-          // Radius bounds the outermost leaf cards of all three shrub variants.
-          const r = 1.74 * scale * girth;
-          for (let i = 0; i < 8; i++) {
-            const a = i * Math.PI / 4;
-            if (surface(x + r * Math.cos(a), z + r * Math.sin(a))) {
-              hits.push(`${where} reaches the paving`);
-              break;
-            }
+        // A circle around the shrub cards or the foot of a trunk at both sites.
+        const r = (id === 'yabu' ? 1.86 : 0.45) * scale * girth;
+        for (let i = 0; i < 8; i++) {
+          const a = i * Math.PI / 4;
+          if (surface(x + r * Math.cos(a), z + r * Math.sin(a))) {
+            hits.push(`${where} reaches the paving`);
+            break;
           }
         }
         if (h <= 4) continue;
@@ -84,25 +82,95 @@ describe('Kirifuri streets', () => {
     const plain = buildTownStreets(track, terrain, 0);
     for (const g of [streets, plain]) {
       expect(g.children.length).toBeLessThanOrEqual(5);
-      expect(gpuBytes(g)).toBeLessThan(350000);
+      expect(gpuBytes(g)).toBeLessThan(250000);
       for (const child of g.children) {
         const m = child as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
         expect(m.material.userData.lampBeam).toBe(1);
         expect(m.receiveShadow).toBe(true);
+        const { normal, uv } = m.geometry.attributes;
+        expect(normal.normalized).toBe(true);
+        expect(normal.array).toBeInstanceOf(Int16Array);
+        expect(normal.array.length).toBe(normal.count * 4);
+        expect(!!uv).toBe(g === streets);
+        if (g === plain) {
+          expect(m.geometry.hasAttribute('tint')).toBe(false);
+          expect(m.geometry.hasAttribute('pbr')).toBe(false);
+        }
         if (!m.name.endsWith('asphalt')) continue;
         const attr = m.geometry.attributes;
         if (g === streets) {
           expect(m.material.userData.vehicleShade).toBe(true);
-          expect(attr.road.count).toBe(attr.position.count);
-          expect(attr.road.itemSize).toBe(3);
-          const village = m.name === 'town-asphalt' ? 1 : 0;
-          expect(Array.from({ length: attr.road.count }, (_, i) => attr.road.getZ(i)).every(v => v === village)).toBe(true);
-          const inset = Array.from({ length: attr.road.count }, (_, i) => attr.road.getY(i) - Math.abs(attr.road.getX(i)));
-          expect(Math.min(...inset)).toBeCloseTo(0.75);
-          expect(Math.max(...inset)).toBeGreaterThan(2);
+          const { position, paving } = attr;
+          expect(paving.count).toBe(position.count);
+          expect(paving.array).toBeInstanceOf(Uint8Array);
+          expect(paving.itemSize).toBe(4);
+          expect(paving.normalized).toBe(true);
+          const paint = new Set<number>();
+          for (let i = 0; i < position.count; i++) {
+            paint.add(paving.getX(i));
+            expect(uv.getX(i)).toBeCloseTo(position.getX(i) + 200, 3);
+            expect(uv.getY(i)).toEqual(position.getZ(i));
+          }
+          expect([...paint].sort()).toEqual([0, 1]);
         } else expect(attr.color.count).toBe(attr.position.count);
       }
     }
+  });
+
+  it('drains both sloping entries and shelters the drive under the F1 canopy', () => {
+    for (const [name, level] of [['town-asphalt', KIRIFURI_TOWN.level], ['town-f1-asphalt', KIRIFURI_F1.level]] as const) {
+      const { position, paving } = mesh(name).geometry.attributes;
+      const flat = new Set<string>(), joins: string[] = [];
+      const edge = (i: number) => `${position.getX(i)},${position.getZ(i)}`;
+      for (let i = 0; i < position.count; i += 4) {
+        const y = [0, 1, 2, 3].map(j => position.getY(i + j));
+        const ramp = Math.min(...y) < level;
+        for (let j = i; j < i + 4; j++) {
+          expect(paving.getW(j)).toBe(ramp ? 1 : 0);
+          if (ramp || name === 'town-asphalt') expect(paving.getZ(j)).toBe(1);
+        }
+        if (ramp) joins.push(edge(i + 3) + '/' + edge(i + 2));
+        else flat.add(edge(i) + '/' + edge(i + 1));
+      }
+      expect(joins.length).toBeGreaterThan(1);
+      for (const join of joins) expect(flat.has(join), 'joint across the top of the ramp').toBe(true);
+    }
+    const rainAt = (x: number, z: number) => {
+      const hit = surface(...f1Point(x, z));
+      expect(hit.object.name).toBe('town-f1-asphalt');
+      const { paving } = mesh(hit.object.name).geometry.attributes;
+      const { a, b, c } = hit.face!;
+      return hit.barycoord!.dot(new THREE.Vector3(paving.getZ(a), paving.getZ(b), paving.getZ(c)));
+    };
+    expect(rainAt(0, 9)).toBe(0);
+    expect(rainAt(0, 12.5)).toBeCloseTo(0.5, 3);
+    expect(rainAt(0, 13.5)).toBeCloseTo(1, 3);
+    for (const side of [-1, 1]) {
+      expect(rainAt(-0.075 + side * 5, 10)).toBeCloseTo(0.5, 3);
+      expect(rainAt(side * 6, 10)).toBeCloseTo(1, 3);
+    }
+  });
+
+  it('joins the kerb returns and keeps a lip at the lowered crossing', () => {
+    for (const side of [-1, 1]) {
+      const hit = surface(...f1Point(side * 3.5625, 21.24));
+      expect(hit?.object.name).toBe('town-f1-concrete');
+    }
+    const crossing = KIRIFURI_TOWN.hotel.x + 20;
+    for (const [x, lip] of [[-140, 0.1], [crossing, 0.015]]) {
+      const y = KIRIFURI_TOWN.level + 0.06 + lip;
+      expect(surface(x, 1000 - 0.009).point.y).toBeCloseTo(y - 0.006, 3);
+      expect(surface(x, 1000 - 0.02).point.y).toBeCloseTo(y, 3);
+    }
+  });
+
+  it('keeps a gravel shoulder at the town edge and leaves the open mountain unchanged', () => {
+    for (const [x, z] of [[-12, 1016], [4, 1004], [508, 812]]) {
+      expect(gardenGravel(x, z, 1, 0.5)).toBeGreaterThanOrEqual(0.89);
+      expect(gardenGravel(x, z, 1, 12)).toBeLessThan(0.8);
+      expect(gardenGravel(x, z, 0, 0.5)).toBe(0);
+    }
+    expect(gardenGravel(150, 1150, 0.56, 0.5)).toBe(0.56);
   });
 
   it('matches both ten-metre openings to the rendered shoulder, including half rows', () => {

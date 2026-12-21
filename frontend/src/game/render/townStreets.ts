@@ -3,13 +3,15 @@ import type { Track } from '../track/Track';
 import { KIRIFURI_TOWN as town, KIRIFURI_F1 as f1, f1Point, type TownPoint as Point } from '../track/kirifuriTown';
 import { SHOULDER } from '../track/roadGeometry';
 import type { TerrainData } from '../track/terrain';
-import { lerp } from '../util/math';
+import { lerp, smoothstep } from '../util/math';
 import { GROUND_BACK } from './beamPattern';
 import { roadMaterial } from './roadMaterial';
 import { Shape } from './roadside';
 import { concreteMaterial, metalMaterial } from './structureMaterials';
 import { receiveVehicleShade } from './vehicleShade';
 
+type Span = readonly [Point, Point];
+type Corners = readonly [number, number, number, number];
 type Frame = (x: number, z: number) => Point;
 const at = ([x, z]: Point, y: number) => new THREE.Vector3(x, y, z);
 const between = (a: Point, b: Point, t: number): Point => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
@@ -56,14 +58,18 @@ export function townParkingSpaces() {
 }
 
 /** A slab with a closed edge. Leave out the buried faces between neighbouring slabs.
- * The concrete's v starts above its splash zone except on the lake wall. */
+ * Grounded slabs use the splash zone at the foot of each wall. */
 function slab(shape: Shape, a: Point, b: Point, c: Point, d: Point, top: number, base: number, edges = '0123', endTop = top) {
   const p = [at(a, top), at(b, endTop), at(c, endTop), at(d, top)];
   const inside = p[0].clone().lerp(p[2], 0.5).setY((top + base) / 2);
   shape.quadFrom(inside, p[0], p[1], p[2], p[3], 0, 1.8);
+  const ground = top >= f1.level ? f1.level : town.level;
+  const splash = base < ground && top > ground && base > ground - 1.5;
   for (const i of edges) {
     const v = p[+i], w = p[(+i + 1) % 4];
-    shape.quadFrom(inside, v.clone().setY(base), w.clone().setY(base), w, v, 0, 1.8);
+    const u = Math.abs(w.x - v.x) > Math.abs(w.z - v.z) ? v.x : v.z;
+    shape.quadFrom(inside, v.clone().setY(base), w.clone().setY(base), w, v,
+      splash ? u : 0, splash ? base - ground + 0.28 : 1.8);
   }
 }
 
@@ -71,48 +77,55 @@ function strip(shape: Shape, p: Frame, a: number, b: number, left: number, right
   slab(shape, p(a, left), p(b, left), p(b, right), p(a, right), top, base, edges);
 }
 
+function quadIndices(shape: Shape, i: number, flip: boolean) {
+  if (flip) shape.idx.push(i, i + 2, i + 1, i, i + 3, i + 2);
+  else shape.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+}
+
 /** One indexed surface per material per site. Keep the two sites separately cullable. */
 class Street {
   readonly concrete = new Shape();
   readonly asphalt = new Shape();
-  private readonly road: number[] = [];
+  private readonly paving: number[] = [];
   readonly grade: number;
   readonly walk: number;
 
-  constructor(level: number, private readonly village = false) {
+  constructor(level: number) {
     this.grade = level + PAVING;
     this.walk = level + SIDEWALK;
   }
 
-  /** The white lines are part of the tessellation. For a painted face read the white
-   * line 75 cm inside roadMaterial's edge, with its normal wear, wetness and bead return.
-   * Keep the grain continuous across it. No decals or coplanar paint polygons. */
-  pave(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, white = false) {
+  /** One byte each for paint, lateral position, rain reaching the surface and runoff.
+   * The cross section runs from −3 to +3 at opposite kerbs, zero on an open lot.
+   * UVs remain in world metres through the painted faces, ramps and sheltered areas. */
+  pave(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3,
+    white = false, across?: Corners, rain?: Corners) {
     const shape = this.asphalt, i = shape.count;
     const n = new THREE.Vector3().crossVectors(b.clone().sub(a), d.clone().sub(a)).normalize();
     const flip = n.y < 0;
     if (flip) n.negate();
-    for (const p of [a, b, c, d]) {
-      const lat = p.x + 200; // always to one side of the centre marking
-      this.road.push(lat, lat + (white ? 0.75 : 6), this.village ? 1 : 0);
-      shape.vertex(p, n, lat, p.z);
+    // Keep a film on the approaches. From a 2% grade to 7%, drain the pools away.
+    const runoff = Math.round(255 * smoothstep(0.9998, 0.9976, n.y));
+    for (const [k, p] of [a, b, c, d].entries()) {
+      this.paving.push(white ? 255 : 0, Math.round((3 + (across?.[k] ?? 0)) * 255 / 6), (rain?.[k] ?? 1) * 255, runoff);
+      shape.vertex(p, n, p.x + 200, p.z);
     }
-    if (flip) shape.idx.push(i, i + 2, i + 1, i, i + 3, i + 2);
-    else shape.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    quadIndices(shape, i, flip);
   }
 
-  rectangle(p: Frame, x0: number, x1: number, z0: number, z1: number, white = false) {
+  rectangle(p: Frame, x0: number, x1: number, z0: number, z1: number, white = false, kerbs?: readonly [number, number]) {
     const y = this.grade;
-    this.pave(at(p(x0, z0), y), at(p(x1, z0), y), at(p(x1, z1), y), at(p(x0, z1), y), white);
+    this.pave(at(p(x0, z0), y), at(p(x1, z0), y), at(p(x1, z1), y), at(p(x0, z1), y), white,
+      kerbs && [kerbs[0], kerbs[0], kerbs[1], kerbs[1]]);
   }
 
   surface(detail: number) {
     const g = this.asphalt.geometry()!;
-    if (detail) g.setAttribute('road', new THREE.Float32BufferAttribute(this.road, 3));
+    if (detail) g.setAttribute('paving', new THREE.Uint8BufferAttribute(this.paving, 4, true));
     else {
       const color = [], tar = new THREE.Color(0x515254), paint = new THREE.Color(0xdddcd0);
-      for (let i = 0; i < this.road.length; i += 3) {
-        const c = this.road[i + 1] - this.road[i] < 1 ? paint : tar;
+      for (let i = 0; i < this.paving.length; i += 4) {
+        const c = this.paving[i] ? paint : tar;
         color.push(c.r, c.g, c.b);
       }
       g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
@@ -141,14 +154,21 @@ class Street {
 
   /** Flare the apron to a ten-metre break in the roadside. The main road has a row
    * every two metres. Odd stations must be on its chords to meet the shoulder exactly. */
-  entrance(track: Track, { s, side }: { s: number; side: number }, left: Point, right: Point) {
+  entrance(track: Track, access: typeof town.access | typeof f1.access, mouth: Span, inner: Span) {
+    const { s, side } = access;
+    // At the hotel the kerbs turn away from the drive along the edge of the lot.
+    const kerbAtInnerEdge = access === f1.access ? 0 : 1;
     const edge = (i: number) => track.pointAt(i, side * (track.widthAt(i) / 2 + SHOULDER));
     const shoulder = (i: number) => i % 2 ? edge(i - 1).lerp(edge(i + 1), 0.5) : edge(i);
-    const throat = (i: number) => at(between(left, right, (i - s + 5) / 10), this.grade);
+    const throat = (i: number, [left, right] = mouth) => at(between(left, right, (i - s + 5) / 10), this.grade);
     const inside = shoulder(s).lerp(throat(s), 0.5);
     for (let i = s - 5; i < s + 5;) {
       const j = Math.min(s + 5, i + (i % 2 ? 1 : 2));
-      this.pave(shoulder(i), shoulder(j), throat(j), throat(i));
+      // Match every vertex on both sides of the grade change. A single long
+      // edge against the five or six short ones opens cracks after Float32 rounding.
+      const a = throat(i), b = throat(j), u = (i - s) * 0.6, v = (j - s) * 0.6;
+      this.pave(shoulder(i), shoulder(j), b, a, false, [u * 0.76, v * 0.76, v, u]);
+      this.pave(a, b, throat(j, inner), throat(i, inner), false, [u, v, v * kerbAtInnerEdge, u * kerbAtInnerEdge]);
       i = j;
     }
     // Return the kerbs down the slope. Stop just short of the main road's open drain.
@@ -157,9 +177,47 @@ class Street {
       const base = a.y - 0.9;
       this.concrete.quadFrom(inside, a.clone().setY(base), c.clone().setY(base), c, a, 0, 1.8);
       const out = throat(i).sub(throat(s)).setLength(0.24);
-      slab(this.concrete, [c.x, c.z], [b.x, b.z], [b.x + out.x, b.z + out.z], [c.x + out.x, c.z + out.z],
-        c.y + 0.035, base, '0123', this.walk);
+      footway(this, [c.x, c.z], [b.x, b.z], [b.x + out.x, b.z + out.z], [c.x + out.x, c.z + out.z],
+        c.y + 0.035, base, '13', this.walk);
     }
+  }
+}
+
+/** The first edge follows the asphalt. Ease the arris by 18 × 12 mm,
+ * leaving a lip even on the 15 mm dropped kerbs. Project in metres so
+ * the pour joints continue through the dips and across skew ends. */
+function footway(site: Street, a: Point, b: Point, c: Point, d: Point, top: number, base: number, ends = '', endTop = top) {
+  const shape = site.concrete;
+  const section = (p: Point, q: Point, y: number) => {
+    const width = length(p, q);
+    const inset = (w: number) => at(between(p, q, w / width), y);
+    return [at(p, base), at(p, y - 0.012), inset(0.018), inset(0.18), at(q, y), at(q, base)];
+  };
+  const left = section(a, d, top), right = section(b, c, endTop);
+  const along = at(b, 0).sub(at(a, 0)).normalize();
+  const across = new THREE.Vector3(-along.z, 0, along.x);
+  if (across.dot(left[4].clone().sub(left[0])) < 0) across.negate();
+  const inside = left[0].clone().lerp(right[5], 0.5);
+  // Use the formed concrete's splash zone on the kerb and exposed faces.
+  const surfaceV = [0, 0.52, 0.54, 0.94]; // bevel, kerb top and paving above the splash line
+  for (let k = 0; k < 5; k++) {
+    const p = left[k], q = right[k], r = right[k + 1], s = left[k + 1];
+    // At a skew corner the chamfer can taper. Average both triangle normals.
+    const n = r.clone().sub(p).cross(s.clone().sub(q)).normalize();
+    const flip = n.dot(p.clone().sub(inside)) < 0;
+    if (flip) n.negate();
+    const i = shape.count;
+    for (const v of [p, q, r, s]) {
+      const dv = k === 0 || k === 4 ? v.y - site.grade + 0.28 : surfaceV[k] + across.dot(v.clone().sub(p));
+      shape.vertex(v, n, along.dot(v), dv);
+    }
+    quadIndices(shape, i, flip);
+  }
+  for (const edge of ends) {
+    const [bottom, lip, bevel, , back, foot] = edge === '1' ? right : left;
+    const join = bevel.clone().setY(base);
+    shape.quadFrom(inside, bottom, join, bevel, lip, 0, 0.12);
+    shape.quadFrom(inside, join, foot, back, bevel, 0.018, 0.12);
   }
 }
 
@@ -168,16 +226,19 @@ class Street {
 function sideStreet(site: Street, track: Track) {
   const p = branch, len = run;
   const { concrete, grade, walk } = site;
-  site.pave(at(lane(west, 3), grade), at(lane(east, 3), grade), at(p(6, -3), grade), at(p(6, 3), grade));
-  site.rectangle(p, 6, len - 3, -3, 3);
+  site.pave(at(lane(west, 3), grade), at(lane(east, 3), grade), at(p(6, -3), grade), at(p(6, 3), grade),
+    false, [3, -3, -3, 3]);
+  site.rectangle(p, 6, 18.6, -3, 3, false, [-3, 3]);
+  site.rectangle(p, 18.6, 26.4, -3, 0, false, [-3, 0]);
+  site.rectangle(p, 18.6, 26.4, 0, 3);
+  site.rectangle(p, 26.4, len - 3, -3, 3, false, [-3, 3]);
   // Stop bar in the outbound (left) lane. Turn the throat to meet the shoulder squarely.
-  site.rectangle(p, len - 3, len - 2.6, -3, 0, true);
-  site.rectangle(p, len - 3, len - 2.6, 0, 3);
+  site.rectangle(p, len - 3, len - 2.6, -3, 0, true, [-3, 0]);
+  site.rectangle(p, len - 3, len - 2.6, 0, 3, false, [0, 3]);
   const tangent = track.getFwd(town.access.s);
   const skew = (tangent.x * dx + tangent.z * dz) / (tangent.z * dx - tangent.x * dz);
   const throat = (v: number) => p(len + skew * v, v);
-  site.pave(at(p(len - 2.6, -3), grade), at(p(len - 2.6, 3), grade), at(throat(3), grade), at(throat(-3), grade));
-  site.entrance(track, town.access, throat(-3), throat(3));
+  site.entrance(track, town.access, [throat(-3), throat(3)], [p(len - 2.6, -3), p(len - 2.6, 3)]);
 
   // The gap in the nearside row is the only drive into the central aisle.
   site.rectangle(p, 13.4, 34.2, 9.2, 15.6);
@@ -185,11 +246,11 @@ function sideStreet(site: Street, track: Track) {
   site.rectangle(p, 31.6, 34.2, 4.2, 9.2);
   strip(concrete, p, 13.4, 34.2, 20.6, 20.87, walk, grade - 0.3);
   for (const u of [13.13, 34.2]) strip(concrete, p, u, u + 0.27, 4.2, 20.87, walk, grade - 0.85);
-  strip(concrete, p, 6, 18.6, 3, 4.2, walk, grade - 0.35);
-  slab(concrete, p(26.4, 3), throat(3), throat(4.2), p(26.4, 4.2), walk, grade - 0.5);
-  slab(concrete, p(6, -3), throat(-3), throat(-4.2), p(6, -4.2), walk, grade - 0.5);
-  slab(concrete, lane(west, 3), p(6, 3), p(6, 4.2), lane(west, 4.65), walk, grade - 0.35, '02');
-  slab(concrete, lane(east, 3), p(6, -3), p(6, -4.2), lane(east, 4.65), walk, grade - 0.35, '02');
+  footway(site, p(6, 3), p(18.6, 3), p(18.6, 4.2), p(6, 4.2), walk, grade - 0.35, '1');
+  footway(site, p(26.4, 3), throat(3), throat(4.2), p(26.4, 4.2), walk, grade - 0.5, '13');
+  footway(site, p(6, -3), throat(-3), throat(-4.2), p(6, -4.2), walk, grade - 0.5, '1');
+  footway(site, lane(west, 3), p(6, 3), p(6, 4.2), lane(west, 4.65), walk, grade - 0.35);
+  footway(site, lane(east, 3), p(6, -3), p(6, -4.2), lane(east, 4.65), walk, grade - 0.35);
 }
 
 /** The drip strip falls away from the footing. Its inner edge uses the splash
@@ -264,8 +325,14 @@ function village(site: Street) {
   for (let i = 1; i < cuts.length; i++) {
     const a = cuts[i - 1], b = cuts[i];
     if (a === crossing) {
-      for (let j = 0; j < 13; j++) site.rectangle(lane, a, b, -3 + j * 6 / 13, -3 + (j + 1) * 6 / 13, j % 2 === 1);
-    } else site.rectangle(lane, a, b, -3, 3);
+      for (let j = 0; j < 13; j++) {
+        const lo = -3 + j * 6 / 13, hi = -3 + (j + 1) * 6 / 13;
+        site.rectangle(lane, a, b, lo, hi, j % 2 === 1, [lo, hi]);
+      }
+    } else if (a === west) {
+      site.rectangle(lane, a, b, -3, 0, false, [-3, 0]);
+      site.rectangle(lane, a, b, 0, 3);
+    } else site.rectangle(lane, a, b, -3, 3, false, [-3, 3]);
   }
   // Close the exposed edges at both cul-de-sacs.
   for (const [x, step] of [[cuts[0], -0.38], [cuts[cuts.length - 1], 0.38]]) {
@@ -275,8 +342,8 @@ function village(site: Street) {
   for (const side of [-1, 1]) {
     let prev = cuts[0];
     const pavement = (x: number, y0: number, y1: number) => {
-      slab(concrete, lane(prev, side * 3), lane(x, side * 3), lane(x, side * 4.65), lane(prev, side * 4.65),
-        y0, grade - 0.35, '02', y1);
+      footway(site, lane(prev, side * 3), lane(x, side * 3), lane(x, side * 4.65), lane(prev, side * 4.65),
+        y0, grade - 0.35, '', y1);
       prev = x;
     };
     const low = grade + 0.015;
@@ -358,20 +425,34 @@ function forecourt(site: Street, track: Track) {
   const { concrete, grade, walk } = site;
   const p = f1Point;
   const aisle = start + 5;
-  site.rectangle(p, -half, half, aisle, end);
+  // The edge facing the road is kerbed except at the drive.
+  for (const sign of [-1, 1]) site.rectangle(p, sign * 3.2, sign * half, aisle, end, false, [0, 3]);
   // Recessed automatic doors behind the facade. Carry the passenger landing
   // under their sill and leave 3.9 m to the island supporting the canopy.
   strip(concrete, p, -9, 9, 5.8, 7.8, grade + 0.05, grade - 0.3);
-  site.rectangle(p, -9, 9, 7.8, aisle);
+  // In town_hotel.py the canopy spans 11 m, centred at −0.075 and ending at 13 m.
+  // Allow windblown rain one metre in from its three open sides. Shared positions
+  // at the drip line keep the change in the film independent of the asphalt scan.
+  const canopy = (halfWidth: number, z: number, centre: number) => [
+    at(p(centre - halfWidth, 7.8), grade), at(p(centre - halfWidth, z), grade),
+    at(p(centre + halfWidth, z), grade), at(p(centre + halfWidth, 7.8), grade),
+  ] as const;
+  const dry = canopy(4.5, 12, -0.075), drip = canopy(5.5, 13, -0.075), outside = canopy(9, aisle, 0);
+  site.pave(...dry, false, undefined, [0, 0, 0, 0]);
+  for (let i = 0; i < 3; i++) {
+    site.pave(dry[i], dry[i + 1], drip[i + 1], drip[i], false, undefined, [0, 0, 1, 1]);
+    site.pave(drip[i], drip[i + 1], outside[i + 1], outside[i]);
+  }
   for (const sign of [-1, 1]) {
     const row: Frame = (x, z) => p(sign * (9 + x), start + z);
     site.rectangle(row, 20.8, half - 9, 0, 5);
     strip(concrete, p, sign * 9, sign * half, 6, start, walk, grade - 0.3);
     strip(concrete, p, sign * half, sign * (half + 0.22), start, end, walk, grade - 0.8);
+    // Lap the sloping return by 4–6 mm at the outer corner.
     slab(concrete, p(sign * 3.44, end), p(sign * (half + 0.22), end), p(sign * (half + 0.22), end + 0.25),
-      p(sign * 3.57, end + 0.25), walk, grade - 1.3);
+      p(sign * 3.56, end + 0.25), walk, grade - 1.3);
   }
-  site.entrance(track, f1.access, p(-3.2, end), p(3.2, end));
+  site.entrance(track, f1.access, [p(-3.2, end), p(3.2, end)], [p(-3.2, aisle), p(3.2, aisle)]);
 }
 
 /** Local paving only. The road, its collision walls, lights and buildings are independent. */
@@ -380,20 +461,32 @@ export function buildTownStreets(track: Track, terrain: TerrainData, detail: num
   group.name = 'town-streets';
   if (track.design.id !== 'kirifuri-lakeside') return group;
 
-  const streets = new Street(town.level, true), court = new Street(f1.level);
+  const streets = new Street(town.level), court = new Street(f1.level);
   village(streets);
   sideStreet(streets, track);
   const railing = lakefront(streets, terrain);
   forecourt(court, track);
   for (const row of rows) (row.lot === 'f1' ? court : streets).parking(row.point, row.count);
 
-  const asphalt = detail ? roadMaterial({ markings: 'touge', lanes: [], localPaving: true }, detail as 1 | 2 | 3)
+  const asphalt = detail ? roadMaterial({ markings: 'touge', localPaving: true }, detail as 1 | 2 | 3)
     : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 });
   asphalt.userData.beamBack = GROUND_BACK.asphalt;
   if (detail) receiveVehicleShade(asphalt);
   const concrete = detail ? concreteMaterial('formed') : new THREE.MeshStandardMaterial({ color: 0xa49e94, roughness: 0.88 });
   const steel = detail ? metalMaterial() : new THREE.MeshStandardMaterial({ color: 0x44494b, metalness: 0.45, roughness: 0.68 });
   function add(name: string, geometry: THREE.BufferGeometry, material: THREE.Material) {
+    // Pad the three components to eight bytes for WebGPU's snorm16x4.
+    // The plain materials need neither texture coordinates nor the steel's finish.
+    const n = geometry.attributes.normal;
+    const src = n.array, packed = new Int16Array(n.count * 4);
+    for (let i = 0, j = 0; i < src.length; i += 3, j += 4) {
+      packed[j] = Math.round(32767 * src[i]);
+      packed[j + 1] = Math.round(32767 * src[i + 1]);
+      packed[j + 2] = Math.round(32767 * src[i + 2]);
+    }
+    const buffer = new THREE.InterleavedBuffer(packed, 4);
+    geometry.setAttribute('normal', new THREE.InterleavedBufferAttribute(buffer, 3, 0, true));
+    if (!detail) geometry.deleteAttribute('uv').deleteAttribute('tint').deleteAttribute('pbr');
     material.userData.lampBeam = 1;
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = name;

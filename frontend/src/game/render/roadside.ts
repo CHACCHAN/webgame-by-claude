@@ -597,8 +597,13 @@ export function townEntrance(track: Track, side: number, s: number) {
   return s >= access.s - 5 && s < access.s + 5;
 }
 
-/** Level seats in the lamp models' own frames. The original GLB feet are
- * 596 mm square. Keep them and the light positions fixed on banked grades. */
+/** Expose the plinth on the uphill side too. The horizontal slab covers
+ * 0.4 m along the road and up to 0.53 m across from the pole axis. */
+export const lampRise = (track: Track, s: number) => track.zone[s] === 'bridge' ? 0
+  : 0.055 + 0.4 * Math.abs(track.fwd[s * 3 + 1]) + 0.53 * Math.abs(track.right[s * 3 + 1]);
+
+/** Level seats in the lamp models' own frames. The GLB bearing face is
+ * 596 mm square with a 12 mm bevel up to the 620 mm plate. */
 export function lampFootings(shape: Shape, track: Track, sides: Sides, bases: readonly LampBase[], detailed: boolean) {
   for (const { s, side, position: p } of bases) {
     const out = p.clone().sub(track.getPos(s)).setY(0);
@@ -620,12 +625,13 @@ export function lampFootings(shape: Shape, track: Track, sides: Sides, bases: re
     } else {
       const valley = (side > 0 ? sides.right : sides.left).valley;
       // The gutter ends at the first station of the next verge. Cross its
-      // open channel with a slab on both lips, from out 0.07 to 0.92.
+      // open channel with a slab on both lips, from out 0.07 to 0.98.
       const span = detailed && !(valley[s] && valley[s - 1]);
       // Low omits the fill strip above the coarse terrain.
-      const depth = span ? 0.14 : detailed ? 0.22 : 2.5;
-      const seat = (y: number) => ring(y, span ? -0.53 : -0.32, 0.32, 0.325);
-      rings.push(seat(0.003 - depth), seat(0.003));
+      const depth = lampRise(track, s) + (span ? 0.14 : detailed ? 0.22 : 2.5);
+      const seat = (y: number, bevel = 0) => ring(y, (span ? -0.53 : -0.38) + bevel, 0.38 - bevel, 0.4 - bevel);
+      // Leave the underside at the old elevation, clear of the bottom of the drain.
+      rings.push(seat(0.003 - depth), seat(-0.015), seat(0.003, 0.018));
       if (span) {
         const q = rings[0];
         shape.quad(q[0], q[1], q[2], q[3], s);

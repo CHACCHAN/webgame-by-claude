@@ -45,7 +45,7 @@ import { CALDERA, RIDGE } from '../track/landforms';
 import { buildTownStreets } from './townStreets';
 import { streetLights } from './fixedProps';
 import { townPower } from './townWires';
-import { clearRoadbed, lampFootings, layBridges, layRoadside, layRocksheds, roofSpans, Roadside, Shape, townEntrance, type LampBase } from './roadside';
+import { clearRoadbed, lampFootings, lampRise, layBridges, layRoadside, layRocksheds, roofSpans, Roadside, Shape, townEntrance, type LampBase } from './roadside';
 
 export interface Lamp {
   position: THREE.Vector3;
@@ -563,7 +563,7 @@ export function gridGeometry(g: HeightGrid, terrain: TerrainData, near: boolean,
         const [urban, forest] = groundCover(terrain, x, y, z, beyond < 320 ? views : undefined);
         surf[vi * 4] = clamp((beyond + 2) / 34, 0, 1) * 255;
         surf[vi * 4 + 1] = clamp(0.5 - lap * 7, 0, 1) * 255;
-        surf[vi * 4 + 2] = (near && terrain.landform === CALDERA ? gardenGravel(x, z, urban) : urban) * 255;
+        surf[vi * 4 + 2] = (near && terrain.landform === CALDERA ? gardenGravel(x, z, urban, beyond) : urban) * 255;
         let floor = forest;
         if (canopy && woodland && beyond >= 28) {
           // A distant gap still has regrowth. At the outer edge hand back to the
@@ -904,6 +904,7 @@ export function placeLamps(track: Track, sides: ReturnType<typeof classifySides>
     i = clamp(Math.round(i), 0, track.count - 1);
     if (occupied(i)) return;
     track.pointAt(i, side * (track.width[i] / 2 + SHOULDER + 0.6), p);
+    p.y += lampRise(track, i);
     lamps.push({ position: p.clone(), color: color.clone(), s: i });
   };
   // summit: modern white LED lamps around the start

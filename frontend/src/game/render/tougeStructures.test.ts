@@ -153,7 +153,7 @@ describe('pass structures', () => {
     const up = new THREE.Vector3(0, 1, 0);
     const rail = new THREE.Mesh(rs.steelwork.geometry()!, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
     for (const s of [1784, 1798, 1812, 2534, 2580]) {
-      const { position: p } = bases.find(b => b.s === s)!;
+      const { position: p, side } = bases.find(b => b.s === s)!;
       const out = p.clone().sub(track.getPos(s)).setY(0).normalize(), along = out.clone().cross(up);
       const heights = (x: number, z: number) => {
         const q = p.clone().addScaledVector(out, x).addScaledVector(along, z).addScaledVector(up, 1.5);
@@ -164,7 +164,8 @@ describe('pass structures', () => {
       }
       if (s === 1784 || s === 1798) {
         expect(heights(-0.50, 0)[0]).toBeCloseTo(0.003, 4); // inner lip
-        expect(heights(-0.21, 0).at(-1)).toBeCloseTo(-0.137, 4); // slab underside
+        const grade = track.pointAt(s, side * (track.width[s] / 2 + SHOULDER + 0.6)).y;
+        expect(p.y + heights(-0.21, 0).at(-1)! - grade).toBeCloseTo(-0.137, 4); // slab underside
       }
       if (s === 2534) {
         const q = p.clone().addScaledVector(up, 1.16).addScaledVector(out, -0.6);
@@ -183,6 +184,23 @@ describe('pass structures', () => {
       const foot = new THREE.Raycaster(q, up, 0, 0.2).intersectObject(metal)[0];
       expect(foot.point.y - top).toBeCloseTo(-0.01, 4);
     }
+  });
+
+  it.each(passes)('keeps the foot clear of both gutter lips on the uphill side in %s', (id) => {
+    const { track, bases } = scene(id);
+    let tested = 0;
+    for (const { s, side, position } of bases) {
+      if (track.zone[s] === 'bridge') continue;
+      const edge = track.width[s] / 2 + SHOULDER;
+      for (const along of [-0.4, 0.4]) for (const out of [0.14, 0.64]) {
+        const lip = track.pointAt(s + along, side * (edge + out)).y + 0.012;
+        // Preserve the chamfer above the high lip and keep it low at the opposite corner.
+        expect(position.y - lip).toBeGreaterThan(0.018);
+        expect(position.y - lip).toBeLessThan(0.29);
+      }
+      tested++;
+    }
+    expect(tested).toBeGreaterThan(10);
   });
 
   it.each(passes)('leaves space for the pole sharing the finish tower footing on %s', (id) => {
