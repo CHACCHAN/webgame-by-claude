@@ -41,6 +41,30 @@ describe('painted panels', () => {
     }
   });
 
+  it('faces the GDB intake out and keeps its rear door plates proud of the paint', async () => {
+    const scene = await carScene('raijin');
+    scene.updateMatrixWorld(true);
+    // The glTF can show both faces in a viewer. The game draws the outside
+    // of the body only. Probe the released mesh after fitting and packing.
+    scene.traverse(o => {
+      if (o instanceof THREE.Mesh) o.material.side = THREE.FrontSide;
+    });
+    for (const s of [-1, 1]) {
+      for (const z of [1.24, 1.36, 1.45]) {
+        const ray = new THREE.Raycaster(new THREE.Vector3(s * 0.116, 2, z), new THREE.Vector3(0, -1, 0));
+        const [scoop, bonnet] = ray.intersectObject(scene);
+        expect(scoop.point.y - bonnet.point.y).toBeGreaterThan(0.05);
+        expect(scoop.point.y).toBeGreaterThan(0.92);
+      }
+      for (const z of [-1.01, -0.965, -0.913]) {
+        const ray = new THREE.Raycaster(new THREE.Vector3(s * 2, 0.868, z), new THREE.Vector3(-s, 0, 0));
+        const [plate, skin] = ray.intersectObject(scene);
+        expect((plate.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name).toBe('trim');
+        expect(skin.distance - plate.distance).toBeGreaterThan(0.001);
+      }
+    }
+  });
+
   it('ends the S15 B-pillars at the belt seal, above the painted doors', async () => {
     const scene = await carScene('s15');
     scene.updateMatrixWorld(true);

@@ -102,15 +102,6 @@ def patch(part, surf, frame, outline, mat, box=None, rings=5, lift=0.004, dome=0
     return pts
 
 
-def rounded(w0, w1, v0, v1, r, seg=4):
-    pts = []
-    for cw, cv, a in ((w1 - r, v0 + r, -90), (w1 - r, v1 - r, 0), (w0 + r, v1 - r, 90), (w0 + r, v0 + r, 180)):
-        for s in range(seg + 1):
-            t = math.radians(a + 90 * s / seg)
-            pts.append((cw + r * math.cos(t), cv + r * math.sin(t)))
-    return pts
-
-
 def mirror(part):
     """add the mirror image (x → −x) of everything in the part"""
     bm = part.bm
@@ -330,7 +321,7 @@ def _panel_chart(X, Y, Z, nose):
             if Z < -2.035 or a > .741:
                 y0 = .671 + max(0, .019 - .17 * d)
                 y0 -= .187 * max(0, z + 2.04) + .105 * max(0, z + 1.74)
-                return line(y - y0, -1.603 - z)
+                return line(y - y0, -1.54 - z)  # down to the wheel opening, including its rolled lip
             return None
         return trunk
     return None
@@ -423,13 +414,42 @@ def trunk_lip(part, surf):
     part.grid(rows, 'paint', flip=True, uvs=[uv] * len(rows))
 
 
+def _handle(part, surf, lines, zc, yc, mat, half_length, half_height, radius, lift, dome=0.):
+    """The backplate and pull straddle the shoulder. Follow its actual stations,
+    especially where the rear door meets the flare. A fan from the centre cuts
+    straight through the paint along the two long sides of the backplate."""
+    end = half_length - radius
+    arc = [(end + radius * math.sin(a), half_height - radius * (1 - math.cos(a)))
+           for a in (0., math.pi / 6, math.pi / 3, math.pi / 2)]
+    straight = [(z - zc, half_height) for kind, z in SH.stations()
+                if kind == 'mid' and abs(z - zc) < end - .003]
+    rows = []
+    for dz, span in [(-z, h) for z, h in reversed(arc)] + straight + arc:
+        z = zc + dz
+        row = []
+        # Keep the middle row off the ends of even the shortest section after quantization.
+        shoulder = lines.mid('shoulder', z)[1]
+        mid = yc if dome else max(yc - span + .002, min(yc + span - .002, shoulder))
+        crown = dome * (1 - (dz / half_length) ** 2)
+        for y, rise in ((yc - span, 0.), (mid, crown), (yc + span, 0.)):
+            x = surf.hit((2., y, z), (-1, 0, 0))[0].x
+            row.append((x + lift + rise, y, z))
+        rows.append(row)
+    part.grid(rows, mat)
+    # Return the open edges into the door. Keep a sharp break at the rim.
+    # At 2 mm the right rear edge stays inside after fitting. A deeper return
+    # pulls the backplate into the door when the traffic model is simplified.
+    rim = [r[0] for r in reversed(rows)] + [rows[0][1]] + [r[-1] for r in rows] + [rows[-1][1]]
+    part.grid([[(x - lift - .002, y, z) for x, y, z in rim], rim], mat, closed_u=True)
+
+
 def side_details(part, surf):
     """door handles, side marker (left side)"""
     side = Frame.side()
+    lines = SH.Lines()
     for zc, yc in ((-0.035, 0.858), (-0.965, 0.885)):
-        patch(part, surf, side, rounded(zc - 0.105, zc + 0.105, yc - 0.025, yc + 0.025, 0.022), 'under', rings=2, lift=0.0015)
-        patch(part, surf, side, rounded(zc - 0.085, zc + 0.085, yc - 0.015, yc + 0.013, 0.012), 'paint', rings=2, lift=0.009,
-              dome=0.003)
+        _handle(part, surf, lines, zc, yc, 'under', .105, .025, .022, .0025)
+        _handle(part, surf, lines, zc, yc - .001, 'paint', .085, .014, .012, .009, .003)
     # side marker on the wing behind the front wheel
     oval = [(0.90 + 0.036 * math.cos(math.radians(a)), 0.655 + 0.016 * math.sin(math.radians(a))) for a in range(0, 360, 30)]
     patch(part, surf, side, oval, 'indicator', rings=2, lift=0.004, dome=0.003)
@@ -590,31 +610,51 @@ def _lid_edge(surf, x):
     return z
 
 
-def _extrude_x(part, mat, poly, x0, x1, bevel=0.0):
-    """a polygon in the (z, y) plane, counter-clockwise seen from +x, extruded from x0 to x1"""
+def _wing_span(part, x0, x1, upper, lower, front, rear):
+    """Loft the blade right into the upright. Its top is also the upright's
+    crown, and its underside traces the cutout in the inboard face."""
     bm = bmesh.new()
-    a = [bm.verts.new(K.B(x0, y, z)) for z, y in poly]
-    b = [bm.verts.new(K.B(x1, y, z)) for z, y in poly]
-    n = len(poly)
-    for i in range(n):
-        j = (i + 1) % n
-        bm.faces.new([a[i], a[j], b[j], b[i]])
-    bm.faces.new(b)
-    bm.faces.new(list(reversed(a)))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    if bevel:
-        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=2, profile=0.5, affect='EDGES', clamp_overlap=True)
-    part.merge(bm, mat, smooth=True)
 
+    def row(x, section):
+        return [bm.verts.new(K.B(x, y, z)) for z, y in section]
 
-def _loft_x(part, mat, sections, closed=True, smooth=True):
-    """sections [(x, [(z, y) ...])] with the same point count, lofted along x; ends capped"""
-    rows = [[(x, y, z) for z, y in sec] for x, sec in sections]
-    part.grid(rows, mat, closed_u=closed, smooth=smooth)
-    if closed:
-        for k, flip in ((0, False), (-1, True)):
-            pts = rows[k]
-            part.face(pts[::-1] if flip else pts, mat, smooth=False)
+    def bridge(a, b):
+        for i in range(len(a)):
+            bm.faces.new([a[i - 1], b[i - 1], b[i], a[i]])
+
+    foil = upper + lower[:0:-1]
+    edge = row(0., foil)
+    for x in (.25, .48, x0):
+        end = row(x, foil)
+        bridge(edge, end)
+        edge = end
+
+    lead, tail = row(x0, front), row(x0, rear)
+    inner = lead + edge[1:len(upper)] + tail
+    outer = row(x1, front + [(z, y - .001) for z, y in upper[1:]] + rear)
+    bridge(inner, outer)
+    # Include the first top segment and the blunt trailing edge in the cutout.
+    underside = [edge[1], edge[0]] + list(reversed(edge[len(upper) - 1:]))
+    inside = bm.faces.new(lead + underside + tail)
+    outside = bm.faces.new(outer[::-1])
+    bm.normal_update()
+    for side, radius in ((outside, .0026), (inside, .001)):
+        bmesh.ops.bevel(bm, geom=list(side.edges), offset=radius, segments=2,
+                        profile=.5, affect='EDGES', clamp_overlap=True)
+    # Keep the edge bevel from bending the reflection across the whole
+    # upright. A wider inset folds at the two tips of the cutout.
+    bm.normal_update()
+    sides = [f for f in bm.faces if abs(f.normal.x) > .999]
+    rim = bmesh.ops.inset_individual(bm, faces=sides, thickness=.0007, use_even_offset=True)
+    # Tessellate the sides and their narrow rims in the original plane before fitting the body.
+    bmesh.ops.triangulate(bm, faces=sides + rim['faces'])
+    # The bevel can emit faces in a different order on each build. Keep
+    # the same triangle order for meshopt and the traffic simplifier.
+    order = sorted(bm.faces, key=lambda f: sorted(tuple(v.co) for v in f.verts))
+    for index, face in enumerate(order):
+        face.index = index
+    bm.faces.sort()
+    part.merge(bm, 'paint', smooth=True)
 
 
 def wing(part, surf):
@@ -636,14 +676,10 @@ def wing(part, surf):
         lower.append((z, y - th * 0.4))
     # upright: long foot on the lid, the front edge sweeping up and back to the blade's nose, the top along the blade's
     # upper surface (flush), the rear edge from the trailing edge down and forward to the lid
-    poly = [(-1.955, db(-1.95) - 0.012), (-1.500, db(-1.50) - 0.012), (-1.515, db(-1.50) + 0.012),
-            (-1.560, db(-1.56) + 0.040), (-1.620, db(-1.62) + 0.085), (-1.680, 1.212), (-1.715, 1.250)]
-    poly += [(z, y - 0.001) for z, y in upper[1:]]
-    poly += [(-2.042, 1.300), (-2.036, 1.240), (-1.975, db(-1.95) + 0.045)]
-    _extrude_x(part, 'paint', poly, x0, x1, bevel=0.012)
-    sec = list(reversed(lower[1:])) + upper     # trailing edge (lower) → leading edge → trailing edge (upper)
-    sec = list(reversed(sec))
-    _loft_x(part, 'paint', [(x, sec + [sec[0]]) for x in (0.0, 0.25, 0.48, xm)], closed=False)
+    front = [(-1.955, db(-1.95) - 0.012), (-1.500, db(-1.50) - 0.012), (-1.515, db(-1.50) + 0.012),
+             (-1.560, db(-1.56) + 0.040), (-1.620, db(-1.62) + 0.085), (-1.680, 1.212), (-1.715, 1.250)]
+    rear = [(-2.042, 1.300), (-2.036, 1.240), (-1.975, db(-1.95) + 0.045)]
+    _wing_span(part, x0, x1, upper, lower, front, rear)
     # raised base along the lid's rear edge (found on the shell: where the deck drops away), between the uprights
     secs = []
     for x in (0.0, 0.15, 0.30, 0.42, 0.50, 0.58):
@@ -653,8 +689,10 @@ def wing(part, surf):
         r = [(ze - .010, d1 - .012), (ze - .010, d1 + .021), (ze - .009, d1 + .025),
              (ze - .005, d1 + .027), (ze + .012, d1 + .030), (zf - .02, d0 + .004), (zf, d0 - .006)]
         secs.append((x, r))
-    _loft_x(part, 'paint', secs, closed=False)
-    part.face([(0.58, y, z) for z, y in secs[-1][1]], 'paint', smooth=False)
+    # The lower edge overhangs the curved lid. Return it underneath.
+    base = [[(x, y, z) for z, y in section] for x, section in secs]
+    part.grid(base, 'paint', closed_u=True)
+    part.face(base[-1], 'paint', smooth=False)
     # The lamp follows the base's back face. Only the clear facets carry the live STOP swatch.
     rows = []
     for i in range(10):
@@ -679,6 +717,10 @@ def door_mirror(part, surf):
     bm = CC.unit_sphere(20, 12)
     c = Vector((0.940, 0.990, 0.560))
     hx, hy, hz = 0.122, 0.066, 0.100
+
+    def sweep(x):
+        return 0.009 * (x / hx + 1)               # the outer end sweeps back a little less
+
     for v in bm.verts:
         x, y, z = v.co.x, v.co.z, -v.co.y      # Blender sphere → game axes
         # a superellipsoid: boxy like the real housing (a rounded box, flat glass face)
@@ -687,16 +729,17 @@ def door_mirror(part, surf):
         sz = math.copysign(abs(z) ** 0.7, z)
         gx, gy, gz = sx * hx, sy * hy, sz * hz
         gz = max(gz, -0.052)                      # flat back for the glass
-        gz += 0.018 * (gx / hx + 1) * 0.5 * (gz < 0)   # the outer end sweeps back a little less
+        gz += sweep(gx) if gz < 0 else 0
         gy -= 0.012 * (gx / hx)                   # the outer end drops slightly
         v.co = K.B(c.x + gx, c.y + gy, c.z + gz)
     part.merge(bm, 'paint', smooth=True)
-    # glass on the flat back
+    # Follow the same plane out to the tip (17 mm adrift with a square-on mirror).
     gl = [(c.x + 0.106 * math.copysign(abs(math.cos(math.radians(a))) ** 0.5, math.cos(math.radians(a))),
            c.y + 0.056 * math.copysign(abs(math.sin(math.radians(a))) ** 0.55, math.sin(math.radians(a))))
           for a in range(0, 360, 20)]
-    pts = [(x, y - 0.012 * ((x - c.x) / hx), c.z - 0.0525) for x, y in gl]
+    pts = [(x, y - 0.012 * ((x - c.x) / hx), c.z - 0.053 + sweep(x - c.x)) for x, y in gl]
     part.face(pts[::-1], 'chrome')
+    part.grid([pts, [(x, y, z + 0.002) for x, y, z in pts]], 'chrome', closed_u=True)
     # the arm from the sail
     part.beam('trim', (0.759, 0.968, 0.730), (0.860, 0.982, 0.610), 0.046, 0.040)
 
@@ -714,28 +757,40 @@ def hood_scoop(part, surf):
         base_c = _deck(surf, 0.0, z)
         top = max(base_c + h, base_c + 0.004)
         sec = []
-        r = min(0.03, h * 0.6 + 0.004)
+        foot = _deck(surf, hw, z) + 0.004
+        # At the shallow end the corner used to double back through the side.
+        r = min(0.03, h * 0.6 + 0.004, top - foot - 0.002)
         sec.append((hw + 0.01, _deck(surf, hw + 0.01, z) - 0.01))
-        sec.append((hw, _deck(surf, hw, z) + 0.004))
+        sec.append((hw, foot))
         for a in range(0, 91, 30):
             ang = math.radians(a)
             sec.append((hw - r + r * math.cos(ang), top - r + r * math.sin(ang)))
         sec.append((0.0, top + 0.004))
         full = sec + [(-x, y) for x, y in reversed(sec[:-1])]
         rows.append([(x, y, z) for x, y in full])
-    part.grid(rows, 'paint', flip=True)
+    # The section goes from +x over the crown to -x, the rows towards +z.
+    # Paint is single-sided in the game. Close the 8 mm rise at the rear.
+    part.grid(rows, 'paint')
+    part.face(rows[0][::-1], 'paint', smooth=False)
     # front: a frame round the slot, the slot recessed and dark
     front = rows[-1]
     inner = []
-    cx = 0.0
     cy = sum(p[1] for p in front) / len(front)
     for x, y, z in front:
         inner.append((x * 0.93, cy + (y - cy) * 0.72 + 0.003, z))
+    # Run the jambs down into the bonnet, as the outer skirt does.
+    for i in (0, -1):
+        x, _, z = inner[i]
+        inner[i] = (x, _deck(surf, x, z) - 0.006, z)
     back = [(x, y, z - 0.07) for x, y, z in inner]
+    # The paint and the dark lining use different quantization grids. Tuck
+    # the lining behind the lip so the sky cannot show through their join.
+    lining = [(x + .2 * (u - x), y + .2 * (v - y), z - .0005)
+              for (x, y, z), (u, v, _) in zip(inner, front)]
     n = len(front)
     for i in range(n - 1):
-        part.face([front[i], front[i + 1], inner[i + 1], inner[i]][::-1], 'paint')
-        part.face([inner[i], inner[i + 1], back[i + 1], back[i]][::-1], 'under')
+        part.face([front[i], front[i + 1], inner[i + 1], inner[i]], 'paint')
+        part.face([lining[i], lining[i + 1], back[i + 1], back[i]], 'under')
     part.face(back, 'under')
 
 
@@ -757,7 +812,16 @@ def wipers(part, surf):
             piv.y = h[0].y + 0.02
             mid = pts[len(pts) // 2] + Vector((0, 0.012, 0))
             part.beam('trim', tuple(piv), tuple(mid), 0.014, 0.012, up=(0, 1, 0.3))
-            part.cylinder('trim', tuple(piv), 0.018, 0.02, axis='y', segments=10)
+            # The screen drops by 28 mm across the pivot. Seat its bottom rim on that slope.
+            foot, cap = [], []
+            for i in range(10):
+                a = 2 * math.pi * i / 10
+                x, z = piv.x + .018 * math.sin(a), piv.z + .018 * math.cos(a)
+                foot.append((x, _deck(surf, x, z) - .002, z))
+                cap.append((x, piv.y + .010, z))
+            part.grid([foot, cap], 'trim', closed_u=True)
+            part.face(cap, 'trim', smooth=False)
+            part.face(foot[::-1], 'trim', smooth=False)
 
 
 def nozzles(part, surf):
@@ -771,15 +835,31 @@ def nozzles(part, surf):
 def arch_lips(part, surf):
     """the wide wings' rolled lips round the wheel openings (left side)"""
     import raijin_cuts as CU
+    lines = SH.Lines()
     for key, zc in (('front', SH.FRONT_AXLE), ('rear', SH.REAR_AXLE)):
         R = CU.ARCH_R[key]
         yc = CU.ARCH_Y
         rows = []
         a0 = math.degrees(math.asin((0.215 - yc) / R))
         n = 26
-        for k in range(n + 1):
-            a = math.radians(a0 + (180 - 2 * a0) * k / n)
+        for k in range(n + 3):
+            # Fade into the sill over the last two intervals at each end.
+            end_step = min(k, n + 2 - k)
+            blend = min(1., end_step / 2)
+            a = math.radians(a0 + (180 - 2 * a0) * (k - 1) / n)
             ca, sa = math.cos(a), math.sin(a)
+
+            def station(dr):
+                rr = R + dr
+                z, y = zc + rr * ca, yc + rr * sa
+                # Follow the turn under the sill at both ends. Below sill_b
+                # the ray can pick up the floor, 90 mm inboard.
+                if end_step < 3:
+                    sill = lines.mid('sill_b', zc + math.copysign(rr, ca))[1]
+                    y = sill + .003 + end_step * .024
+                    z = zc + math.copysign(math.sqrt(rr ** 2 - (y - yc) ** 2), ca)
+                return y, z
+
             ring = []
             # 4.5 mm proud at most (it was 10: the car measured 1,760 mm over the lips, the catalogue says 1,740 and
             # the sheet alone is 1,741)
@@ -788,21 +868,23 @@ def arch_lips(part, surf):
             # wall at the next (the saw-toothed edge the lips had)
             x_in = None
             for dr, dx in ((0.050, -0.002), (0.022, 0.003), (0.008, 0.0045)):
-                rr = R + dr
-                z, y = zc + rr * ca, yc + rr * sa
+                y, z = station(dr)
                 h = surf.hit((2.0, y, z), (-1, 0, 0))
                 if h is None:
                     ring = None
                     break
-                ring.append((h[0].x + dx, y, z))
+                # Tuck the end section into the sill so no cut edge hangs above it.
+                ring.append((h[0].x - .002 + blend * (dx + .002), y, z))
                 x_in = h[0].x
             if ring:
-                rr = R - 0.002
-                for dx in (0.002, -0.014):
-                    ring.append((x_in + dx, yc + rr * sa, zc + rr * ca))
-            if ring:
+                # Fold the inner edge back through the liner even between stations.
+                lip = .004 * blend - .002
+                ring.append((x_in + lip, *station(-lip)))
+                ring.append((x_in - .014, *station(.003)))
                 rows.append(ring)
-        part.grid(rows, 'paint')
+        # Continue each bumper joint over the lip, with the chart used by the shell.
+        uv = [(0, -1)] * len(rows[0])
+        part.grid(rows, 'paint', uvs=[uv] * len(rows))
 
 
 def _torus(part, mat, centre, axis, R, r, seg=28, rseg=8):
