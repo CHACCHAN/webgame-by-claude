@@ -5,7 +5,7 @@
 // 'atlas' checks the unbounded growth formerly seen when no worlds were retained.
 // 'low' and 'high' use the actual settings controls, including during an async garage compile.
 // CASES=scenery samples the JS heap and ArrayBuffer backing storage after collection
-// on the three mountain passes (QUALITY=ultra). These numbers do not measure VRAM.
+// on all five courses (QUALITY=ultra). These numbers do not measure VRAM.
 const fs = require('node:fs');
 const { chromium } = require(process.env.PW_MODULE || 'playwright');
 const { URL: url = 'http://127.0.0.1:4173/', CHROME, QUERY = '', CASES = 'return,atlas,low,high', W = 1536, H = 864, OUT } = process.env;
@@ -70,7 +70,7 @@ async function check(page, name, rows, errors) {
   await sample('start');
   if (name === 'scenery') {
     const cdp = await page.context().newCDPSession(page);
-    for (const course of ['oboro-downhill', 'kirifuri-lakeside', 'tenrou-skyline']) {
+    for (const course of ['oboro-downhill', 'kirifuri-lakeside', 'tenrou-skyline', 'edwards', 'autobahn']) {
       await page.evaluate(async (id) => {
         const g = window.__game;
         g.keepBudget = 0;

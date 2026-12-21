@@ -520,7 +520,7 @@ function signQuad(name: string, center: THREE.Vector3, right: THREE.Vector3, fac
 
 // ------------------------------------------------------------------ the scenery
 
-export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality: SceneryQuality): SceneryResult {
+function placeAutobahn(track: Track, terrain: TerrainData, quality: SceneryQuality) {
   const group = new THREE.Group();
   group.name = 'scenery';
   const nightEmissive: THREE.MeshStandardMaterial[] = [];
@@ -1365,7 +1365,7 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   group.add(traffic.group);
 
   const contacts = detail >= 2 ? rootShade(group, terrainMat) : undefined;
-  return {
+  const scenery = {
     group,
     lamps,
     roadMaterial,
@@ -1376,6 +1376,16 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
     barriers: barrier.barriers,
     shadeScene: shadeScene(land, casters, covers),
     shadeBodies: traffic.near,
+  };
+  return { scenery, trees, clutter, turbines, abStruct, barrier, traffic, contacts };
+}
+
+// Keep both callbacks outside the placement scope. Its helpers share the temporary
+// reflector arrays, post matrices, unmerged geometry and graded height grid.
+export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality: SceneryQuality): SceneryResult {
+  const { scenery, trees, clutter, turbines, abStruct, barrier, traffic, contacts } = placeAutobahn(track, terrain, quality);
+  return {
+    ...scenery,
     movingLamps: (eye, reach, add) => traffic.lampsNear(eye, reach, add),
     update(time, cameraPos, view) {
       contacts?.(cameraPos);

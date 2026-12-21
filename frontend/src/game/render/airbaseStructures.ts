@@ -909,14 +909,15 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     group.add(ws);
   }
 
-  return {
-    group,
-    nightEmissive,
-    update(time: number) {
-      windsocks.forEach((ws, idx) => {
-        ws.rotation.y = heading + 0.55 + Math.sin(time * 1.3 + idx * 1.9) * 0.14;
-        ws.rotation.z = Math.sin(time * 3.4 + idx * 2.1) * 0.05;
-      });
-    },
+  return { group, nightEmissive, update: animateWindsocks(windsocks, heading) };
+}
+
+// A closure in the builder also keeps the unmerged building and light geometries alive.
+function animateWindsocks(windsocks: THREE.Object3D[], heading: number): StructureResult['update'] {
+  return (time) => {
+    windsocks.forEach((ws, idx) => {
+      ws.rotation.y = heading + 0.55 + Math.sin(time * 1.3 + idx * 1.9) * 0.14;
+      ws.rotation.z = Math.sin(time * 3.4 + idx * 2.1) * 0.05;
+    });
   };
 }
