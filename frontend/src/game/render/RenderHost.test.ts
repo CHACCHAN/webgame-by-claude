@@ -88,6 +88,35 @@ it('keeps the target while another compile lane is still using it after a reject
   host.dispose();
 });
 
+it('drains held WebGPU jobs after a lane throws, before replacing a target', async () => {
+  let finish!: () => void;
+  const gate = new Promise<void>((resolve) => { finish = resolve; });
+  const create = vi.fn((_o: object, jobs: Promise<void>[]) => { jobs.push(gate); });
+  const backend = { isWebGPUBackend: true, createRenderPipeline: create };
+  const host = makeHost(async () => {
+    const waits: Promise<void>[] = [];
+    backend.createRenderPipeline({}, waits);
+    await Promise.all(waits);
+    throw Error('bad lane');
+  });
+  Object.assign(host.renderer, { backend, _nodes: { getForRenderCacheKey: () => 0, getForRenderAsync: async () => {} } });
+  Object.assign(host, { lanes: () => [new THREE.Group()] });
+  const disposed = vi.fn();
+  host['scenePass'].renderTarget.addEventListener('dispose', disposed);
+  const result = host.precompile(true).catch((e: Error) => e.message);
+  await Promise.resolve();
+  host.configure(high);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(create).toHaveBeenCalledOnce();
+  // The lane has already failed and restored its hooks. The GPU still owns the target.
+  expect(backend.createRenderPipeline).toBe(create);
+  expect(disposed).not.toHaveBeenCalled();
+  finish();
+  expect(await result).toBe('bad lane');
+  expect(disposed).toHaveBeenCalledOnce();
+  host.dispose();
+});
+
 it('detaches before shutdown and skips the next queued compile', async () => {
   let finish!: () => void;
   const gate = new Promise<void>((resolve) => { finish = resolve; });

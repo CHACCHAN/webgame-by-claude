@@ -10,7 +10,7 @@ import { scaledTexture } from './screenSpace';
 import { BLOOM, finish, overThreshold, vignetted } from './lens';
 import { graded } from './grade';
 import { beamCones, updateVolume, volumetricLights } from './volumetricLights';
-import { bindCurrentTextures, compileAtPassDepth, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds } from './threeFixes';
+import { bindCurrentTextures, compileAtPassDepth, compileHeldScene, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds } from './threeFixes';
 import { shadowProxies, watchShadowPasses, type ShadowPass } from './shadowCompile';
 import { ErrorBurst } from './backendChoice';
 import { Upscaler } from '@pmndrs/upscaler';
@@ -402,12 +402,18 @@ export class RenderHost {
         // (`compileAsync` reports after each object, between them nothing of its own is under way: a throw there
         // ends it cleanly, the objects before are built as they would be)
         const progress = stale ? () => { if (stale()) throw STALE; } : null;
-        const builds = this.seeAll(hold || what !== this.scene ? what : null, () => (hold ? this.lanes(what) : [what]).map((part) => this.forPass(() => this.renderer.compileAsync(part, this.camera, this.scene, progress))));
-        await Promise.all(builds).catch(async (err) => {
-          // A rejected lane may still have siblings compiling for the same target.
-          if (builds.length > 1) await Promise.allSettled(builds);
-          if (err !== STALE) throw err;
-        });
+        const build = async () => {
+          const builds = this.seeAll(hold || what !== this.scene ? what : null, () =>
+            (hold ? this.lanes(what) : [what]).map((part) => this.forPass(() => this.renderer.compileAsync(part, this.camera, this.scene, progress))),
+          );
+          await Promise.all(builds).catch(async (err) => {
+            // A rejected lane may still have siblings compiling for the same target.
+            if (builds.length > 1) await Promise.allSettled(builds);
+            if (err !== STALE) throw err;
+          });
+        };
+        if (hold) await compileHeldScene(this.renderer, build);
+        else await build();
         if (one && !this.closed && !stale?.()) await this.compileShadows(what, progress);
         // three.js draws no shadow map while it compiles. A map first met in a compile therefore gets its depth
         // texture from a material's binding, as an ordinary texture, and the first drawing into the map replaces it

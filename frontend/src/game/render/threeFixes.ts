@@ -237,3 +237,69 @@ export function steadyAsyncBuilds() {
   };
   proto.buildAsync = Object.assign(steady, { steady: true });
 }
+
+type CompileNodes = {
+  getForRenderCacheKey(o: object): unknown;
+  getForRenderAsync(o: object): Promise<unknown>;
+};
+type CompileBackend = {
+  isWebGPUBackend?: boolean;
+  createRenderPipeline(o: object, promises?: Promise<unknown>[] | null): void;
+};
+
+/**
+ * r186's compileAsync waits after *each* pipeline. During a held course load
+ * no draw can use a partial result. Keep building nodes while up to sixteen
+ * driver jobs run. At capacity each lane waits for its own next job as usual.
+ * No deferred work in the garage, in a running game, or on WebGL.
+ *
+ * The caller serialises compiles on this renderer and waits for all lanes even
+ * on failure. Restore its exact hooks and drain the driver before the caller
+ * changes target, disposes resources or releases the first frame.
+ */
+export async function compileHeldScene(renderer: WebGPURenderer, build: () => Promise<void>) {
+  const { backend, _nodes: nodes } = renderer as unknown as { backend: CompileBackend; _nodes?: CompileNodes };
+  if (!backend.isWebGPUBackend || typeof backend.createRenderPipeline !== 'function' ||
+      typeof nodes?.getForRenderAsync !== 'function' || typeof nodes.getForRenderCacheKey !== 'function') return build();
+
+  const create = backend.createRenderPipeline, get = nodes.getForRenderAsync;
+  const ownCreate = Object.hasOwn(backend, 'createRenderPipeline'), ownGet = Object.hasOwn(nodes, 'getForRenderAsync');
+  const pending = new Set<Promise<void>>();
+  const building = new Map<unknown, Promise<unknown>>();
+  let failure: { error: unknown } | undefined;
+  backend.createRenderPipeline = function (o, waits) {
+    if (!waits || pending.size >= 16) return create.call(this, o, waits);
+    const jobs: Promise<unknown>[] = [];
+    create.call(this, o, jobs);
+    for (const job of jobs) {
+      const done = job.then(
+        () => { pending.delete(done); },
+        (error) => { pending.delete(done); failure ??= { error }; },
+      );
+      pending.add(done);
+    }
+  };
+  // Distinct materials in different lanes can still have the same shader
+  // key. Wait for its first build, then let three register the cache hit
+  // on the second object (bindings and reference counts belong to it).
+  nodes.getForRenderAsync = function (o) {
+    const key = this.getForRenderCacheKey(o);
+    const first = building.get(key);
+    if (first) return first.then(() => get.call(this, o));
+    const job = get.call(this, o);
+    building.set(key, job);
+    const clear = () => building.delete(key);
+    job.then(clear, clear);
+    return job;
+  };
+  try {
+    await build();
+  } finally {
+    if (ownCreate) backend.createRenderPipeline = create;
+    else Reflect.deleteProperty(backend, 'createRenderPipeline');
+    if (ownGet) nodes.getForRenderAsync = get;
+    else Reflect.deleteProperty(nodes, 'getForRenderAsync');
+    await Promise.all(pending);
+  }
+  if (failure) throw failure.error;
+}
