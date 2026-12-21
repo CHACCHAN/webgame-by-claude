@@ -144,8 +144,11 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   should glow is added there. A cone's steps are taken only on the part of the view ray inside the cone (ray × cone,
   clamped to the reach): spread over the whole ray, a camera inside a beam got none or one in the light by chance
   and the picture grained (11-12). Keep that when adding a kind of light with a narrow lit volume.
-  A course's shaders are built behind the loading screen by `RenderHost.precompile(hold)`: in six lanes by material
-  (a compile waits for each pipeline in turn), **for the scene pass' render context** (`threeFixes.compileAtPassDepth`:
+  A course's shaders are built behind the loading screen by `RenderHost.precompile(hold)` in six lanes by material.
+  On a held WebGPU load, `threeFixes.compileHeldScene` defers up to 16 driver waits across those lanes. At capacity
+  each lane waits on its own next pipeline as usual. Concurrent requests for one shader key share its first build.
+  On a three.js update check `_nodes.getForRenderCacheKey`, `getForRenderAsync` and `backend.createRenderPipeline`.
+  Drain every job before releasing the target or drawing. Compile **for the scene pass' render context** (`threeFixes.compileAtPassDepth`:
   three.js keys a context by how deep the `render` call is nested and `compileAsync` asks at the top, so every
   shader was built twice, by the compile and again by the first frame; it reaches into `renderer._renderContexts`:
   on a three.js update check that no material is built again by the frame after a compile), every shadow marked
@@ -348,9 +351,10 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `wheel_*` with `spin_*` children, swap materials by name (paint, glass, headlight, taillight, …; docs/ASSETS.md).
   Pop-up lamps modelled raised: nodes `popup_l` / `popup_r` + material `popup_lens`; modelled closed instead:
   `CarSpec.popUpLamps` (runtime pods in `CarVisual`). The optimiser prunes empty nodes, so `CarModel.deriveAnchors`
-  rebuilds lamp and exhaust anchors from the geometry (a lamp anchor = the area-weighted centroid of the lamp
-  material's triangles per side, one on the centre line when the two are closer than 0.3 m; a part named `exhaust`
-  gives the tailpipe; else `CarSpec.exhaust`). The vehicle's real spot light starts between its headlamp anchors at
+  rebuilds lamp anchors from the area-weighted centroid of the lamp material's triangles on each side, one on
+  the centre line when the two are closer than 0.3 m. Each exhaust bore has a position, direction and radius
+  in `render/tailpipes.ts` on the moving shell (`rig.bike.chassis` for bikes). Remeasure after a fit and check
+  `tailpipes.test.ts` against the compressed model. The vehicle's real spot light starts between its headlamp anchors at
   their height, just ahead of the nose (`CarVisual`; `KIND_TRAITS.lampHeight` only without lamp parts): check a
   new model's lamp anchors and beam in a night picture. Lamp materials only on lamp parts (check: only at the car's ends). Dark lens textures:
   `tailLampGain`. Unpainted metal swatches (the Cybertruck's stainless; with `clearcoat` the H2's mirror coat): `CarSpec.bareMetal`. A new model goes in
@@ -920,6 +924,11 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
     deck one level). The far forest's normal leans towards the viewer by `canopyFace` (0.35) × how far the key is
     behind the crowns (`vegetation.ts`; live `game.canopyFace.value`): at 1 a back-lit dawn forest went 5× darker
     than the grass, at 0 a forest against the moon stood pale.
+  - `fx/Backfire.ts` integrates one short flame per active outlet. Advance exhaust gas once before the emitters.
+    `GhostRecorder.backfire` keeps the actual pulse for the local replay only. Format 1 carries no engine events.
+    `render/rearGround.ts` lights the road behind each vehicle with the red lenses, the reverse lamps and the
+    exhaust flash (`game.rearLight`, also at low). The film uses the same flame positions through `wetRoad.ts`.
+    Run `REAR=1 node tools/optics.cjs <dir>` on both backends to isolate the contributions.
   - **Rain, smoke, spray, exhaust and a gun's smoke take the light of their place** per vertex
     (`fx/particleLight.ts`): the time of day's (`Game.lightPuffs` → `puffLook` / `rainLook`, `PUFFS` albedos; by day
     the old colours), the lamp field's (`lightParticlesBy(lights.lamps)` right after `new LightRig`, before any

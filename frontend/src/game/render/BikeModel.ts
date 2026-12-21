@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { outlet } from './tailpipes';
 import { useVehicleTemplate, VehicleTemplates } from './vehicleCache';
 import type { WheelState } from '../vehicle/VehicleSim';
 import type { CarSpec } from '../vehicle/carSpecs';
@@ -180,6 +181,10 @@ export function buildBike(spec: CarSpec, opts: { bodyColor?: string; procedural?
   const steerBase = steer?.quaternion.clone() ?? new THREE.Quaternion();
   root.updateMatrixWorld(true);
   const anchors = modelAnchors(root, mats, spec);
+  if (!tpl) {
+    const dy = -Math.sin(0.18), dz = -Math.cos(0.18);
+    anchors.outlets = [outlet(-0.17, spec.wheelRadius + 0.12 + dy / 4, -half * 0.75 + dz / 4, 0.05, 0, dy, dz)];
+  }
   const supportF = wheelF && tyreSupport(wheelF), supportR = wheelR && tyreSupport(wheelR);
   const up = new THREE.Vector3();
 

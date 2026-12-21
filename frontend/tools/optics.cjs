@@ -3,12 +3,15 @@
 // [WET=1] [QUERY=?webgl=1] [CARS=su7,u9,cybertruck] [QUALITY=ultra] node tools/optics.cjs /tmp/optics
 // WHEELS=1 node tools/optics.cjs /tmp/wheels compares the original and batched wheel draws at dawn.
 // JETS=1 node tools/optics.cjs /tmp/jets checks the exhaust, spill and rain images at Edwards.
+// REAR=1 node tools/optics.cjs /tmp/rear checks tail and exhaust lighting on actual pavement.
 const { chromium } = require(process.env.PW_MODULE || 'playwright');
 const fs = require('node:fs');
 const path = require('node:path');
 const jets = process.env.JETS === '1';
+const rear = process.env.REAR === '1';
+const roadCars = 'r34,hayate,shiden,supra,raijin,s15,su7,cybertruck,u9';
 const { CHROME, QUERY = '', W = 1440, H = 810, QUALITY = 'ultra', COURSE = jets ? 'edwards' : 'oboro-downhill',
-  CARS = jets ? 'su47,f15c,f15j' : 'r34,hayate,shiden,supra,raijin,s15,su7,cybertruck,u9',
+  CARS = jets ? 'su47,f15c,f15j' : rear ? roadCars + ',nsr250r,ninjah2,hayabusa' : roadCars,
   URL = 'http://127.0.0.1:4173/' } = process.env;
 const dest = process.argv[2];
 const wheels = process.env.WHEELS === '1';
@@ -93,6 +96,10 @@ async function count(encoded) {
       await page.waitForFunction(c => window.__game.garageCar?.spec?.id === c, id, { timeout: 60000 });
       if (jets) {
         await require('./jet-optics.cjs')(page, id, dest, QUALITY);
+        continue;
+      }
+      if (rear) {
+        await require('./rear-optics.cjs')(page, id, dest, QUALITY);
         continue;
       }
       if (wheels) {

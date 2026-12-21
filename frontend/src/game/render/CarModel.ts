@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import { useVehicleTemplate, VehicleTemplates } from './vehicleCache';
 import type { CarId, CarSpec, RoadCarId } from '../vehicle/carSpecs';
 import { glassMaterial, onCarsGround, paintMaterial } from './carSurface';
-import type { Finish } from '../vehicle/kinds';
+import { hasExhaust, type Finish } from '../vehicle/kinds';
+import { outlet, type Outlet, tailpipes } from './tailpipes';
 import { COLORS, paintFinishOf } from '../vehicle/paints';
 import { CAR_MOVED, type HullSource } from './shadowHull';
 
@@ -333,7 +334,7 @@ function withoutTransmission(mat: THREE.Material) {
 /**
  * Build a rig from a GLB template. Contract: metres, +Z forward, ground at y = 0,
  * a node "body", wheel pivots "wheel_fl|fr|rl|rr" (each with a child "spin_*"),
- * optional empties "anchor_headlight_*", "anchor_taillight_*", "anchor_exhaust",
+ * optional empties "anchor_headlight_*", "anchor_taillight_*",
  * and materials named after the CarMaterials keys (paint, glass, headlight, ...).
  */
 export function rigFromTemplate(template: THREE.Object3D, spec: CarSpec, opts: { bodyColor?: string } = {}): CarRig {
@@ -356,20 +357,15 @@ export function rigFromTemplate(template: THREE.Object3D, spec: CarSpec, opts: {
   return { root, body, wheels, materials: fresh, headlightTargets: [target], anchors, fromModel: true, popUps: modelPopUps(root), hullSources: [{ template, clone: root, moved: CAR_MOVED }] };
 }
 
-/**
- * Lamp and tailpipe anchors of a model: its anchor empties if any, else derived from the geometry (CarSpec.exhaust
- * overrides the tailpipe).
- */
+/** Lamps from the model, exhaust bores from the fitted meshes in tailpipes.ts. */
 export function modelAnchors(root: THREE.Object3D, mats: CarMaterials, spec: CarSpec): CarRig['anchors'] {
-  const anchors = { exhaust: new THREE.Vector3(), headlights: [] as THREE.Vector3[], taillights: [] as THREE.Vector3[] };
+  const anchors = { outlets: tailpipes(spec.id), headlights: [] as THREE.Vector3[], taillights: [] as THREE.Vector3[] };
   root.updateMatrixWorld(true);
   root.traverse((o) => {
     if (o.name.startsWith('anchor_headlight')) anchors.headlights.push(o.position.clone());
     if (o.name.startsWith('anchor_taillight')) anchors.taillights.push(o.position.clone());
-    if (o.name === 'anchor_exhaust') anchors.exhaust.copy(o.position);
   });
   deriveAnchors(root, mats, anchors);
-  if (spec.exhaust) anchors.exhaust.set(...spec.exhaust);
   return anchors;
 }
 
@@ -439,19 +435,9 @@ function modelPopUps(root: THREE.Object3D): CarRig['popUps'] {
 
 /**
  * The model optimiser prunes empty nodes, so imported GLBs arrive without their anchor empties:
- * rebuild them from the geometry — lamps from the lamp-material surfaces (the middle of each side's), the
- * tailpipe from a muffler/exhaust part (mesh or material name) at the back if there is one, else low at the rear right
- * (CarSpec.exhaust overrides it).
+ * rebuild the lamps from the luminous surfaces on each side.
  */
 function deriveAnchors(root: THREE.Object3D, mats: CarMaterials, anchors: CarRig['anchors']) {
-  const boxOf = (pred: (m: THREE.Mesh) => boolean) => {
-    const box = new THREE.Box3();
-    root.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh && pred(m)) box.expandByObject(m);
-    });
-    return box;
-  };
   const uses = (m: THREE.Mesh, mat: THREE.Material) => (Array.isArray(m.material) ? m.material.includes(mat) : m.material === mat);
   /**
    * Where a lamp material's surface is on each side of the vehicle: the middle of its area, left then right. (Not
@@ -507,19 +493,6 @@ function deriveAnchors(root: THREE.Object3D, mats: CarMaterials, anchors: CarRig
   }
   if (!anchors.headlights.length) anchors.headlights.push(...sides(mats.headlight));
   if (!anchors.taillights.length) anchors.taillights.push(...sides(mats.taillight));
-  if (anchors.exhaust.lengthSq() === 0) {
-    const body = boxOf(() => true);
-    if (body.isEmpty()) return;
-    const len = body.max.z - body.min.z;
-    // by mesh or material name: some models name only the material ("TwinExitExhaust1Mtl" on an "Object_56")
-    const named = (m: THREE.Mesh) => [m.name, ...([] as THREE.Material[]).concat(m.material).map((x) => x.name)].join(' ');
-    const pipe = boxOf((m) => /muffler|exhaust|tailpipe/i.test(named(m)) && new THREE.Box3().setFromObject(m).max.z < body.min.z + len * 0.25);
-    if (!pipe.isEmpty() && pipe.max.y < 0.8) {
-      anchors.exhaust.set((pipe.min.x + pipe.max.x) / 2, (pipe.min.y + pipe.max.y) / 2, pipe.min.z - 0.02);
-    } else {
-      anchors.exhaust.set(-0.45 * (body.max.x - body.min.x) / 2, 0.3, body.min.z + 0.05);
-    }
-  }
 }
 
 /** Optional GLB car models (public/models/cars/<id>.glb); procedural cars are the fallback. */
@@ -621,7 +594,7 @@ export interface CarRig {
   materials: CarMaterials;
   headlightTargets: THREE.Object3D[];
   /** world-space-ish anchor points (body local) for effects */
-  anchors: { exhaust: THREE.Vector3; headlights: THREE.Vector3[]; taillights: THREE.Vector3[] };
+  anchors: { outlets: readonly Outlet[]; headlights: THREE.Vector3[]; taillights: THREE.Vector3[] };
   /** a GLB model (vs the procedural fallback body) */
   fromModel?: boolean;
   /** pop-up lamps of the model itself, modelled raised: hinges, their lens and the folding angle (rad) */
@@ -832,7 +805,7 @@ export function buildProceduralCar(spec: CarSpec, opts: { bodyColor?: string } =
   }
 
   // --- lights
-  const anchors = { exhaust: new THREE.Vector3(), headlights: [] as THREE.Vector3[], taillights: [] as THREE.Vector3[] };
+  const anchors = { outlets: [] as Outlet[], headlights: [] as THREE.Vector3[], taillights: [] as THREE.Vector3[] };
   const lampY = st.noseTop - 0.14;
   for (const side of [1, -1]) {
     const x = side * (W - 0.3);
@@ -932,16 +905,15 @@ export function buildProceduralCar(spec: CarSpec, opts: { bodyColor?: string } =
   fplate.position.set(0, st.bottom + 0.18, st.front + 0.005);
   fplate.rotation.y = 0;
   body.add(fplate);
-  // exhaust
-  const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.2, 14, 1, true), mats.chrome);
-  exhaust.rotation.x = Math.PI / 2;
-  exhaust.position.set(-(W - 0.35), st.bottom + 0.05, st.rear - 0.02);
-  body.add(exhaust);
-  anchors.exhaust.copy(exhaust.position);
-  if (spec.drive === 'AWD') {
-    const ex2 = exhaust.clone();
-    ex2.position.x = W - 0.35;
-    body.add(ex2);
+  if (hasExhaust(spec)) {
+    const x = -(W - 0.35), y = st.bottom + 0.05, z = st.rear - 0.02;
+    const pipe = new THREE.CylinderGeometry(0.045, 0.05, 0.2, 14, 1, true).rotateX(Math.PI / 2);
+    for (const side of spec.drive === 'AWD' ? [x, -x] : [x]) {
+      const exhaust = new THREE.Mesh(pipe, mats.chrome);
+      exhaust.position.set(side, y, z);
+      body.add(exhaust);
+      anchors.outlets.push(outlet(side, y, z - 0.1, 0.05));
+    }
   }
 
   // wing
@@ -1014,7 +986,7 @@ export function buildProceduralCar(spec: CarSpec, opts: { bodyColor?: string } =
   };
   anchors.headlights.forEach((v, i) => anchorNode(`anchor_headlight_${i}`, v));
   anchors.taillights.forEach((v, i) => anchorNode(`anchor_taillight_${i}`, v));
-  anchorNode('anchor_exhaust', anchors.exhaust);
+  anchors.outlets.forEach((pipe, i) => anchorNode(`anchor_exhaust_${i}`, pipe.position));
   target.position.set(0, 0, st.front + 30);
   root.add(target);
   headlightTargets.push(target);

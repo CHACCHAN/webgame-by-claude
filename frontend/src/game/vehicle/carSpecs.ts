@@ -90,8 +90,6 @@ export interface CarSpec {
    * material's own opacity, a uniform: no shader of its own.
    */
   glassOpacity?: number;
-  /** tailpipe tip on the 3D model (body-local m, +x = left) where no part is named like an exhaust */
-  exhaust?: [number, number, number];
   /** a train (joke entry, vehicle/trains.ts): drawn as three cars following the simulated front bogie */
   train?: TrainInfo;
   /** a creature (joke entry, vehicle/roach.ts): legs instead of wheels, no exhaust */
@@ -185,8 +183,6 @@ const CARS: Record<RoadCarId, CarSpec> = {
     stats: { power: 9, grip: 9, drift: 5, weight: 5 },
     // (the first swatch, WR Blue Mica: `COLORS`; the procedural stand-in takes it from here)
     colors: { body: '#1d4fa8', accent: '#16181c' },
-    // the stock single tip, rear left
-    exhaust: [0.456, 0.296, -2.3],
     // our own model (tools/blender/cars/raijin*.py, fitted to photos; the GDB's tear-drop face, 2002-11 –, with the
     // factory wing; its paints are the GDB-C's catalogue)
     lamp: 'hid',

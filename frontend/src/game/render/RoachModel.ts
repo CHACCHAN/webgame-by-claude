@@ -280,7 +280,7 @@ export function buildRoach(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
     },
   };
 
-  const anchors = { exhaust: new THREE.Vector3(), headlights: lamps.map((l) => l.clone().setZ(l.z + 0.1)), taillights: [] as THREE.Vector3[] };
+  const anchors = { outlets: [], headlights: lamps.map((l) => l.clone().setZ(l.z + 0.1)), taillights: [] as THREE.Vector3[] };
   return { root, body, wheels, materials: carMats, headlightTargets: [], anchors, fromModel: !!model, creature };
 }
 

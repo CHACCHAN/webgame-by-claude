@@ -1,39 +1,47 @@
 import * as THREE from 'three';
-import { mix, smoothstep, texture, uv, vec3, vec4 } from 'three/tsl';
+import { texture, uv, vec4 } from 'three/tsl';
 import { makeSmokeTexture } from '../render/textures';
-import { makeSpritePool, type SpritePool } from './SpritePool';
+import type { RecordedBackfire } from '../race/Ghost';
+import type { Outlet } from '../render/tailpipes';
+import { Backfires } from './Backfire';
+import { makeSpritePool } from './SpritePool';
 import { litPuff, particleLook } from './particleLight';
 
 const MAX_PUFFS = 420;
-const MAX_FLAMES = 48;
 
-/** Per-car exhaust state (throttle history for backfires). */
+/** One engine. A twin outlet still makes just one sound. */
 export interface ExhaustState {
   lastThrottle: number;
+  sinceOpen: number;
+  lifted: boolean;
   carry: number;
-  flameTime: number;
+  speed: number;
+  pipe: number;
+  time: number;
+  pulse?: RecordedBackfire;
 }
 
-export const newExhaustState = (): ExhaustState => ({ lastThrottle: 0, carry: 0, flameTime: 0 });
+export const newExhaustState = (): ExhaustState => ({
+  lastThrottle: 0, sinceOpen: Infinity, lifted: false, carry: 0, speed: 0, pipe: 0, time: 0,
+});
 
-interface Pool {
-  sprites: SpritePool;
-  pos: Float32Array;
-  vel: Float32Array;
-  life: Float32Array;
-  maxLife: Float32Array;
-  size: Float32Array;
-  alpha: Float32Array;
-  /** alpha at birth */
-  base: Float32Array;
-  /** born this frame: drawn once before it starts to age (short flames would vanish unseen at low frame rates) */
-  fresh: Uint8Array;
-  cursor: number;
-}
-
-function makePool(n: number, additive: boolean): Pool {
-  const sprites = makeSpritePool(n, { additive, fog: !additive });
-  return { sprites, pos: sprites.pos, vel: new Float32Array(n * 3), life: new Float32Array(n), maxLife: new Float32Array(n), size: sprites.size, alpha: sprites.alpha, base: new Float32Array(n), fresh: new Uint8Array(n), cursor: 0 };
+/**
+ * Time from 60% open to 15%, interpolating both crossings. Key and
+ * touch release ramps at 12/s. It never traverses that interval in
+ * one frame above 27 Hz. Consume the release once, even on a misfire.
+ */
+export function throttleLift(s: ExhaustState, throttle: number, dt: number) {
+  const prev = s.lastThrottle;
+  s.lastThrottle = throttle;
+  if (throttle > 0.6) {
+    s.sinceOpen = 0;
+    return false;
+  }
+  s.sinceOpen += prev > 0.6 ? dt * (0.6 - throttle) / (prev - throttle) : dt;
+  if (prev <= 0.15 || throttle > 0.15) return false;
+  const elapsed = s.sinceOpen - dt * (0.15 - throttle) / (prev - throttle);
+  s.sinceOpen = Infinity;
+  return elapsed <= 0.095;
 }
 
 /**
@@ -45,121 +53,123 @@ export function exhaustSeen(speed: number) {
   return seen < 0.055 ? 0 : seen;
 }
 
+const tip = new THREE.Vector3(), back = new THREE.Vector3();
+
 /**
- * Exhaust gas: thin puffs from the tailpipe (more on throttle and high revs, seen at low speed only:
- * `exhaustSeen`), and short backfire flames when the throttle is snapped shut at high revs.
+ * Exhaust gas: thin puffs from the tailpipe (more on throttle and high revs, seen at low speed only),
+ * and short backfire flames when the throttle is snapped shut at high revs.
  */
 export class ExhaustFX {
   readonly group = new THREE.Group();
-  private puffs: Pool;
-  private flames: Pool;
-  /** the light on the puffs (`particleLight.ts`), set by `Game.applyTimeOfDay`; the flames burn: their own light */
+  private readonly puffs = makeSpritePool(MAX_PUFFS);
+  private readonly vel = new Float32Array(MAX_PUFFS * 3);
+  private readonly life = new Float32Array(MAX_PUFFS);
+  private readonly maxLife = new Float32Array(MAX_PUFFS);
+  private readonly base = new Float32Array(MAX_PUFFS);
+  private cursor = 0;
+  readonly flames = new Backfires();
   readonly look = particleLook();
   density = 1;
 
   constructor() {
-    const map = makeSmokeTexture();
-    this.puffs = makePool(MAX_PUFFS, false);
-    this.puffs.sprites.material.colorNode = vec4(litPuff(this.look, this.puffs.sprites.nodes.pos, this.puffs.sprites.nodes.alpha, this.puffs.sprites.material.scaleNode), texture(makeSmokeTexture('mist'), uv()).a.mul(this.puffs.sprites.nodes.alpha));
-    this.flames = makePool(MAX_FLAMES, true);
-    {
-      const t = texture(map, uv()).a;
-      // blue-white core, orange edge; bright enough to bloom
-      const c = mix(vec3(1, 0.42, 0.08), vec3(0.75, 0.85, 1), smoothstep(0.35, 1, t));
-      this.flames.sprites.material.colorNode = vec4(c.mul(t).mul(this.flames.sprites.nodes.alpha).mul(3), 1);
-    }
-    this.puffs.sprites.object.renderOrder = 5;
-    this.flames.sprites.object.renderOrder = 6;
-    this.group.add(this.puffs.sprites.object, this.flames.sprites.object);
+    const { material, nodes, object } = this.puffs;
+    material.colorNode = vec4(litPuff(this.look, nodes.pos, nodes.alpha, material.scaleNode), texture(makeSmokeTexture('mist'), uv()).a.mul(nodes.alpha));
+    object.renderOrder = 5;
+    this.group.add(object, this.flames.mesh);
   }
 
-  /**
-   * One frame of one car. `tip` = tailpipe in world space, `back` = unit vector out of the pipe,
-   * `rpm` = revs as a fraction of the redline.
-   * Returns true when a backfire went off (for the sound).
-   */
-  emit(s: ExhaustState, tip: THREE.Vector3, back: THREE.Vector3, carVel: THREE.Vector3, throttle: number, rpm: number, turbo: boolean, dt: number) {
-    const speed = carVel.length();
-    // puffs: a light idle trickle, more under load. What is seen of the gas falls with the speed: standing and
-    // pulling away it is a plume, on the move the airstream takes it apart at once. (It used to be thinned out in
-    // number only: a few puffs a second at full opacity, which trailed the car as a row of white balls, 11-12.)
-    const seen = exhaustSeen(speed);
+  /** Advance once before all the emitters. A newborn puff starts at the mouth
+   * on this frame. The flame instances are rebuilt from the current poses. */
+  update(dt: number) {
+    if (dt <= 0) return;
+    this.flames.clear();
+    const drag = Math.exp(-dt * 2.4);
+    const { life, maxLife, base, vel, puffs } = this;
+    for (let i = 0; i < MAX_PUFFS; i++) {
+      if (life[i] <= 0) continue;
+      life[i] -= dt;
+      const t = Math.min(1, 1 - life[i] / maxLife[i]);
+      for (let k = 3 * i; k < 3 * i + 3; k++) {
+        vel[k] *= drag;
+        puffs.pos[k] += vel[k] * dt;
+      }
+      vel[i * 3 + 1] += dt * 0.25;
+      puffs.size[i] = 0.12 + t * 0.95;
+      puffs.alpha[i] = base[i] * (1 - t) ** 1.4;
+      puffs.mark(i);
+    }
+  }
+
+  /** Pass the replay's recorded pulse (null in gaps) to bypass random triggering. */
+  emit(s: ExhaustState, pipes: readonly Outlet[], body: THREE.Matrix4, carVel: THREE.Vector3,
+       throttle: number, rpm: number, turbo: boolean, dt: number, replay?: RecordedBackfire | null) {
+    if (dt <= 0 || !pipes.length) return false;
+    const seen = exhaustSeen(carVel.length());
     if (seen > 0) {
       s.carry += (9 + 34 * throttle * rpm) * this.density * dt;
       while (s.carry >= 1) {
         s.carry -= 1;
-        this.spawn(this.puffs, tip, carVel, back, 1.5 + 3.5 * throttle, 0.16, 0.8 + Math.random() * 0.8, (0.17 + 0.22 * throttle * rpm) * seen);
+        const pipe = pipes[s.pipe++ % pipes.length];
+        tip.copy(pipe.position).applyMatrix4(body);
+        back.copy(pipe.axis).transformDirection(body);
+        this.spawn(carVel, 1.5 + 3.5 * throttle, (0.17 + 0.22 * throttle * rpm) * seen, pipe.radius);
       }
     } else s.carry = 0;
-    // backfire: throttle snapped shut at high revs
+
     let bang = false;
-    if (s.lastThrottle > 0.6 && throttle < 0.15 && rpm > 0.62 && Math.random() < (turbo ? 0.75 : 0.45)) {
-      s.flameTime = 0.1 + Math.random() * 0.1;
-      bang = true;
+    s.lifted = replay === undefined && throttleLift(s, throttle, dt);
+    if (replay !== undefined) {
+      bang = !!replay && s.pulse !== replay;
+      s.pulse = replay ?? undefined;
+    } else {
+      s.time += dt;
+      if (s.lifted && rpm > 0.62 && Math.random() < (turbo ? 0.75 : 0.45)) {
+        s.pulse = {
+          time: s.time, duration: 0.1 + Math.random() * 0.1,
+          power: (turbo ? 1 : 0.83) * (0.6 + rpm * 0.4), seed: Math.random() * 20,
+        };
+        bang = true;
+      }
     }
-    s.lastThrottle = throttle;
-    if (s.flameTime > 0) {
-      s.flameTime -= dt;
-      const n = Math.max(1, Math.round(dt / 0.016));
-      for (let k = 0; k < n; k++) this.spawn(this.flames, tip, carVel, back, 7, 0.45, 0.07 + Math.random() * 0.05, 1);
-    }
+    if (s.pulse && s.time >= s.pulse.time + s.pulse.duration) s.pulse = undefined;
+    this.place(s, pipes, body, carVel);
     return bang;
   }
 
-  private spawn(pool: Pool, tip: THREE.Vector3, carVel: THREE.Vector3, back: THREE.Vector3, jet: number, size: number, life: number, alpha: number) {
-    const i = pool.cursor;
-    pool.cursor = (pool.cursor + 1) % pool.life.length;
-    pool.pos[i * 3] = tip.x + (Math.random() - 0.5) * 0.05;
-    pool.pos[i * 3 + 1] = tip.y + (Math.random() - 0.5) * 0.05;
-    pool.pos[i * 3 + 2] = tip.z + (Math.random() - 0.5) * 0.05;
-    pool.vel[i * 3] = carVel.x * 0.85 + back.x * jet + (Math.random() - 0.5) * 0.6;
-    pool.vel[i * 3 + 1] = carVel.y * 0.85 + back.y * jet + 0.15 + Math.random() * 0.3;
-    pool.vel[i * 3 + 2] = carVel.z * 0.85 + back.z * jet + (Math.random() - 0.5) * 0.6;
-    pool.maxLife[i] = life;
-    pool.life[i] = life;
-    pool.size[i] = size;
-    pool.alpha[i] = alpha;
-    pool.base[i] = alpha;
-    pool.fresh[i] = 1;
-    pool.sprites.mark(i);
-  }
-
-  update(dt: number) {
-    this.step(this.puffs, dt, (t, base) => [0.12 + t * 0.95, base * (1 - t) ** 1.4], 2.4);
-    this.step(this.flames, dt, (t, base) => [0.45 * (1 + t * 0.7), base * (1 - t)], 0);
-  }
-
-  private step(pool: Pool, dt: number, shape: (t: number, base: number) => [number, number], dragK: number) {
-    const drag = Math.exp(-dt * dragK);
-    for (let i = 0; i < pool.life.length; i++) {
-      if (pool.life[i] <= 0) {
-        // (only what changed goes up: a puff that has just gone out)
-        if (pool.alpha[i] !== 0) {
-          pool.alpha[i] = 0;
-          pool.sprites.mark(i);
-        }
-        continue;
-      }
-      if (pool.fresh[i]) pool.fresh[i] = 0;
-      else pool.life[i] -= dt;
-      const t = Math.min(1, 1 - pool.life[i] / pool.maxLife[i]);
-      for (let k = 0; k < 3; k++) {
-        pool.vel[i * 3 + k] *= drag;
-        pool.pos[i * 3 + k] += pool.vel[i * 3 + k] * dt;
-      }
-      pool.vel[i * 3 + 1] += dt * 0.25; // warm gas rises a little
-      const [size, alpha] = shape(t, pool.base[i]);
-      pool.size[i] = size;
-      pool.alpha[i] = alpha;
-      pool.sprites.mark(i);
+  /** A paused race settles the body at the latest physics pose. Align the
+   * frozen pulse with that pose without emitting more gas or advancing time. */
+  place(s: ExhaustState, pipes: readonly Outlet[], body: THREE.Matrix4, carVel: THREE.Vector3) {
+    if (!s.pulse) return;
+    const { time, duration, seed, power } = s.pulse;
+    const progress = (s.time - time) / duration;
+    for (let i = 0; i < pipes.length; i++) {
+      const pipe = pipes[i];
+      tip.copy(pipe.position).applyMatrix4(body);
+      back.copy(pipe.axis).transformDirection(body);
+      this.flames.add(tip, back, pipe.radius, carVel, 0.07 + 0.93 * progress, seed + i * 5, power);
     }
+  }
+
+  private spawn(carVel: THREE.Vector3, jet: number, alpha: number, radius: number) {
+    const i = this.cursor;
+    this.cursor = (i + 1) % MAX_PUFFS;
+    const { vel, puffs } = this;
+    puffs.pos[i * 3] = tip.x + (Math.random() - 0.5) * radius;
+    puffs.pos[i * 3 + 1] = tip.y + (Math.random() - 0.5) * radius;
+    puffs.pos[i * 3 + 2] = tip.z + (Math.random() - 0.5) * radius;
+    vel[i * 3] = carVel.x * 0.85 + back.x * jet + (Math.random() - 0.5) * 0.6;
+    vel[i * 3 + 1] = carVel.y * 0.85 + back.y * jet + 0.15 + Math.random() * 0.3;
+    vel[i * 3 + 2] = carVel.z * 0.85 + back.z * jet + (Math.random() - 0.5) * 0.6;
+    this.maxLife[i] = this.life[i] = 0.8 + Math.random() * 0.8;
+    puffs.size[i] = 0.12;
+    this.base[i] = puffs.alpha[i] = alpha;
+    puffs.mark(i);
   }
 
   clear() {
-    for (const pool of [this.puffs, this.flames]) {
-      pool.life.fill(0);
-      pool.alpha.fill(0);
-      pool.sprites.commit();
-    }
+    this.life.fill(0);
+    this.puffs.alpha.fill(0);
+    this.puffs.commit();
+    this.flames.clear();
   }
 }

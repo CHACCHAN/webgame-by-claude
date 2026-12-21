@@ -37,7 +37,9 @@ still blocked, so Poly Haven files cannot be fetched. Every photo texture has a 
 - metres, +Z = forward, +Y = up, ground at y = 0, origin between the axles;
 - a node `body` (pitch/roll is applied to it) and wheel pivots `wheel_fl`, `wheel_fr`, `wheel_rl`, `wheel_rr`
   placed at the wheel centres, each with a child `spin_*` holding the rotating parts;
-- optional empties `anchor_headlight_0..n`, `anchor_taillight_0..n`, `anchor_exhaust`, `headlight_target`;
+- optional empties `anchor_headlight_0..n`, `anchor_taillight_0..n`, `headlight_target`;
+- for each exhaust outlet, record bore centre, radius and axis in `render/tailpipes.ts` in the final shell's metres.
+  The optimiser can remove anchor empties. Check the rims with `tailpipes.test.ts` and the flame with `REAR=1 node tools/optics.cjs`.
 - material names `paint`, `accent`, `glass`, `trim`, `chrome`, `headlight`, `taillight`, `tire`, `rim`, `brake`
   (these are swapped for tweakable runtime materials: paint colour, light emission).
 

@@ -5,6 +5,7 @@ import { CELLS_ROW, FIELD_SIZE, TABLE_ROW } from './lightAtlas';
 import { lampOcclusion } from './lampDepthNode';
 import { lampShade, takesVehicleShade } from './vehicleShade';
 import { filmImages, isFilm } from './wetRoad';
+import { rearIrradiance } from './rearGround';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -89,6 +90,7 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
         context.irradiance.addAssign(through ? light.mul(through).div(ambientOcclusion) : light);
       }
     });
+    if (shaded || material.userData.contactShade) context.irradiance.addAssign(rearIrradiance);
     if (film) filmImages(model as never);
   }
 }

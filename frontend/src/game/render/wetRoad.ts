@@ -5,6 +5,7 @@ import { BEAM, dipKinkNode, mainBeamNode, packDip } from './beamPattern';
 import { LAMP_CANDELA, LAMP_CUT, type FieldLamp } from './lampField';
 import { filmOutput } from './roadReflection';
 import { lampShade } from './vehicleShade';
+import type { Flashes } from './rearGround';
 import { HEADLIGHT } from './LightRig';
 import type { VolumeSpot } from './volumetricLights';
 import { volumeSpot } from './volumetricLights';
@@ -358,7 +359,7 @@ export function pickLamps(view: FilmView, lamps: readonly FieldLamp[], reach: nu
  * lamps' light (`LampField.intensity`, 0 by day); `cars` the vehicles that are drawn (not ghosts); `moving` the
  * course's traffic, if it has any. Nothing on a dry road.
  */
-export function filmEmitters(view: FilmView, wet: number, lamps: readonly FieldLamp[], light: number, heightAt: (x: number, z: number) => number, cars: readonly LampCarrier[], moving?: MovingLamps) {
+export function filmEmitters(view: FilmView, wet: number, lamps: readonly FieldLamp[], light: number, heightAt: (x: number, z: number) => number, cars: readonly LampCarrier[], moving?: MovingLamps, flashes?: Flashes) {
   ends.lamps = ends.tails = ends.heads = 0;
   if (!(wet > 0)) return;
   const eye = view.eye;
@@ -400,20 +401,22 @@ export function filmEmitters(view: FilmView, wet: number, lamps: readonly FieldL
     c.w = w;
     return c;
   };
+  const tail = (at: THREE.Vector3, back: THREE.Vector3, color: THREE.Color, radius?: number) => {
+    const c = take(false, at, back);
+    if (!c) return;
+    const lum = Math.max(color.r, color.g, color.b);
+    c.tint.copy(color).multiplyScalar(1 / Math.max(lum, 1e-6));
+    c.face = radius ?? WET_ROAD.tailFace;
+    c.lum = lum;
+    // An exhaust is a broad luminous aperture. The lamp's candela
+    // correction only applies to deliberately dimmed rear lenses.
+    c.light = radius === undefined ? (WET_ROAD.tailLight * lum * WET_ROAD.tails) / TAIL_DRAWN
+      : Math.PI * radius * radius * lum;
+    c.dip = -1;
+  };
+  flashes?.images(tail);
   for (const car of cars) {
-    car.tailImages((at, back, color, radius) => {
-      const c = take(false, at, back);
-      if (!c) return;
-      const lum = Math.max(color.r, color.g, color.b);
-      c.tint.copy(color).multiplyScalar(1 / Math.max(lum, 1e-6));
-      c.face = radius ?? WET_ROAD.tailFace;
-      c.lum = lum;
-      // An exhaust is a broad luminous aperture. The lamp's candela
-      // correction only applies to deliberately dimmed rear lenses.
-      c.light = radius === undefined ? (WET_ROAD.tailLight * lum * WET_ROAD.tails) / TAIL_DRAWN
-        : Math.PI * radius * radius * lum;
-      c.dip = -1;
-    });
+    car.tailImages(tail);
     const n = car.beamsInto(beamPool, 0);
     for (let i = 0; i < n; i++) {
       const b = beamPool[i];

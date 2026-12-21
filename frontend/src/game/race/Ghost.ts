@@ -22,9 +22,19 @@ export interface GhostFrame {
   ride?: RidePose;
 }
 
+/** The immediate replay keeps the actual engine events separately from the
+ * 20 Hz pose samples. A brief lift can start and end between two samples. */
+export interface RecordedBackfire {
+  time: number;
+  duration: number;
+  power: number;
+  seed: number;
+}
+
 export interface GhostData {
   intervalMs: number;
   frames: GhostFrame[];
+  backfires?: RecordedBackfire[];
 }
 
 export interface EncodedGhost {
@@ -37,11 +47,17 @@ export interface EncodedGhost {
 /** Records frames at a fixed interval of race time. */
 export class GhostRecorder {
   frames: GhostFrame[] = [];
+  private backfires: RecordedBackfire[] = [];
   private nextT = 0;
 
   reset() {
     this.frames = [];
+    this.backfires = [];
     this.nextT = 0;
+  }
+
+  backfire(time: number, pulse: RecordedBackfire) {
+    this.backfires.push({ ...pulse, time });
   }
 
   /** raceTime in seconds since GO */
@@ -56,7 +72,7 @@ export class GhostRecorder {
   }
 
   data(): GhostData {
-    return { intervalMs: GHOST_INTERVAL_MS, frames: this.frames.slice() };
+    return { intervalMs: GHOST_INTERVAL_MS, frames: this.frames.slice(), backfires: this.backfires.slice() };
   }
 }
 
@@ -68,6 +84,20 @@ export class GhostPlayer {
 
   get duration() {
     return ((this.data.frames.length - 1) * this.data.intervalMs) / 1000;
+  }
+
+  /** Seekable. A loop or a jump must not ignite an old pulse again. */
+  backfireAt(t: number): RecordedBackfire | null {
+    const list = this.data.backfires;
+    if (!list?.length) return null;
+    let lo = 0, hi = list.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (list[mid].time <= t) lo = mid + 1;
+      else hi = mid;
+    }
+    const event = list[lo - 1];
+    return event && t < event.time + event.duration ? event : null;
   }
 
   pose(t: number, pos: THREE.Vector3, q: THREE.Quaternion, ride?: RidePose) {

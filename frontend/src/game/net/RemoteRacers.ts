@@ -48,7 +48,7 @@ interface RemoteCar {
   gear: number;
   /** what the exhaust needs this frame: forward speed (m/s), throttle and rpm share */
   fx: { speed: number; th?: number; rp?: number };
-  exhaust: ExhaustState & { speed: number };
+  exhaust: ExhaustState;
 }
 
 const _pose = newPose(), _scratch = newPose();
@@ -91,7 +91,7 @@ export class RemoteRacers {
       this.root.add(visual.root);
       // a train's cars are placed by its rig, not by the root: without this they stay at the origin until the first state
       visual.refresh();
-      this.cars.set(peer.id, { peer, visual, tag, body: new RemoteBody(this.link.peer(peer.id), _scratch), wheelSpin: 0, gear: 0, fx: { speed: 0 }, exhaust: { ...newExhaustState(), speed: 0 } });
+      this.cars.set(peer.id, { peer, visual, tag, body: new RemoteBody(this.link.peer(peer.id), _scratch), wheelSpin: 0, gear: 0, fx: { speed: 0 }, exhaust: newExhaustState() });
     }
   }
 

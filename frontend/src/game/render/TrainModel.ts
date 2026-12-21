@@ -566,7 +566,7 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
   // on the simulated bogie they swung across the front of the car
   const nose = trainNoseZ(t) - 0.2;
   const anchors = {
-    exhaust: new THREE.Vector3(),
+    outlets: [],
     headlights: [new THREE.Vector3(0.95, 1.42, nose), new THREE.Vector3(-0.95, 1.42, nose)],
     taillights: [] as THREE.Vector3[],
   };

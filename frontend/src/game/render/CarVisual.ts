@@ -8,6 +8,7 @@ import type { VehicleSim } from '../vehicle/VehicleSim';
 import { RidePose } from '../vehicle/ride';
 import { poseShell } from './rideClearance';
 import { reverseSockets, TAIL_LEVEL, wireOptics } from './rearOptics';
+import type { RearLamp } from './rearGround';
 import { insideGlass } from './carSurface';
 import { buildCar, paintFinish, paintParts, type CarRig } from './CarModel';
 import { clamp, damp } from '../util/math';
@@ -51,8 +52,8 @@ const DAY_BEAM = 0.2;
 /**
  * A pair of tail lamps' light on what is behind the vehicle (spray, smoke, rain: `fx/particleLight.ts`) in the street
  * lamps' units, which are about real candela (`lampField.ts`: the road under a lamp gets about the 20 lx a real one
- * does): position lamps of ~10 cd, stop lamps of ~80. Only the particles take it; nothing in the scene is lit by a
- * tail lamp. Until 12-17 they were in the headlights' units (`HEADLIGHT.intensity`, about a twentieth of real
+ * does): position lamps of ~10 cd, stop lamps of ~80. These levels drive particles. The pavement uses `rearGround`.
+ * Until 12-17 they were in the headlights' units (`HEADLIGHT.intensity`, about a twentieth of real
  * candela, held down so that one exposure holds the hot spot and the lamps' pools): 0.5 / 4 gave a puff 2 m behind
  * the bumper a fiftieth of a street lamp's light, and the spray behind a car on an unlit road was not seen at all,
  * not even red. 10 / 80 (12-17, fix-1) then stood as dense red blobs behind the car at 120 km/h, braking as a red
@@ -268,7 +269,7 @@ export class CarVisual implements ShadeBody, MotionBody {
     this.root = new THREE.Group();
     this.root.add(this.rig.root);
     this.rig.root.position.y = -opts.rideHeight;
-    this.shell = kindOf(spec) === 'car' ? this.rig.body : this.rig.root;
+    this.shell = kindOf(spec) === 'car' ? this.rig.body : this.rig.bike?.chassis ?? this.rig.root;
     this.hubs = this.rig.wheels.map(w => w.pivot.position.y);
     this.tail = spec.train ? trainCars(spec.train).reduce((sum, c) => sum + c.length, 0) - trainNoseZ(spec.train) : 2;
 
@@ -705,6 +706,21 @@ export class CarVisual implements ShadeBody, MotionBody {
     this.rearLights.y = on ? 1 : 0;
     this.braking = on;
     this.rig.materials.taillight.emissiveIntensity = (on ? TAIL_LEVEL.brake : this.tailBase) * (this.spec.tailLampGain ?? 1);
+  }
+
+  /** Actual luminous apertures for the pavement. Daytime red lens colour
+   * without braking contributes no light. */
+  rearLamps(add: RearLamp) {
+    if (!this.root.visible || this.rig.train || this.rig.jet || this.ghostMaterials.length) return;
+    const on = this.braking || this.lightLevel >= LIGHTS_ON;
+    if (!on && !this.rearLights.x) return;
+    this.shell.updateWorldMatrix(true, false);
+    const matrix = this.shell.matrixWorld;
+    _back.set(0, 0, -1).transformDirection(matrix);
+    if (on) for (const p of this.rig.anchors.taillights)
+      add(_p.copy(p).applyMatrix4(matrix), _back, this.braking ? 'brake' : 'lit');
+    if (this.rearLights.x) for (const p of this.reverseLamps)
+      add(_p.copy(p).applyMatrix4(matrix), _back, 'reverse');
   }
 
   /**

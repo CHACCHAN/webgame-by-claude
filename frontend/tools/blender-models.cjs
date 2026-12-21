@@ -29,7 +29,7 @@ const MODELS_DIR = path.join(FRONTEND_DIR, 'public', 'models');
 
 // ids: what a kind builds by default; outDir: the script's --out takes a folder and writes <id>.glb into it;
 // joinNamed: merge sibling meshes even when named (a train's car parts), else named nodes stay apart (a turbine's
-// rotor, a car's exhaust found by its mesh name)
+// rotor, a car's moving parts)
 const KINDS = {
   trains: {
     // (a car side's strip may be 4096 × ~1100 px, a square atlas 2048 at most: owner 11-10 / 12-03, video memory)

@@ -506,6 +506,7 @@ export function receiveVehicleShade(material: Material) {
  * and direct light. No extra draw or per-light box tests. */
 export function contactShade(material: Material) {
   const m = material as MeshStandardNodeMaterial;
+  m.userData.contactShade = true;
   m.outputNode = vec4(output.rgb.mul(vehicleSky()), output.a);
 }
 

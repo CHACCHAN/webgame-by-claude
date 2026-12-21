@@ -82,7 +82,6 @@ export class EngineSound {
   /** a supercharger's whine: geared to the crank, so it follows the revs at once */
   private whine: OscillatorNode | null = null;
   private whineGain: GainNode | null = null;
-  private lastThrottle = 0;
   private lastBoost = 0;
   private lastRpm = 0;
   /** firings per turn of the crank per cylinder: ½ for a four-stroke, 1 for a two-stroke */
@@ -172,15 +171,16 @@ export class EngineSound {
       this.whine.frequency.setTargetAtTime(400 + rpm * 0.34, t, 0.02);
       this.whineGain.gain.setTargetAtTime(volume * rn * rn * (0.012 + 0.03 * throttle), t, 0.04);
     }
-    this.lastThrottle = throttle;
-    this.lastBoost = boost;
-    this.lastRpm = rpm / redline;
+    if (throttle > 0.6) {
+      this.lastBoost = boost;
+      this.lastRpm = rn;
+    }
   }
 
   /** True when a blow-off "pssh" should play (throttle lifted on boost; a supercharger's chirp high in the revs). */
-  blowOff(throttle: number, boost: number) {
-    if (this.whine) return this.lastThrottle > 0.6 && throttle < 0.2 && this.lastRpm > 0.55;
-    return !!this.whistle && this.lastThrottle > 0.6 && throttle < 0.2 && this.lastBoost > 0.6 && boost > 0.5;
+  blowOff(lifted: boolean, boost: number) {
+    if (this.whine) return lifted && this.lastRpm > 0.55;
+    return !!this.whistle && lifted && this.lastBoost > 0.6 && boost > 0.5;
   }
 
   dispose() {

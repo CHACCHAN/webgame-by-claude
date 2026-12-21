@@ -15,6 +15,7 @@ import { buildEnvironment, NIGHT, PRESETS, type EnvironmentRig, type TimeOfDay }
 import { SKY, SKY_LOOK } from './render/sky';
 import { CarVisual, TAIL_LAMP } from './render/CarVisual';
 import { jetLightSources } from './render/jetGround';
+import { REAR_LIGHT, rearLightSources } from './render/rearGround';
 import { clearing } from './render/instancing';
 import { canopyFace, loadVegetation, SHADOW_LAYER, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
 import { BLOOM, LENS } from './render/lens';
@@ -60,7 +61,7 @@ import { LINEUP_VIEW, type LineupEntry } from './net/lineup';
 import { CinematicCamera } from './camera/CinematicCamera';
 import { BIKE_CAMERA, CAR_CAMERA, ChaseCamera, JET_CAMERA, TANK_CAMERA, TRAIN_CAMERA } from './camera/ChaseCamera';
 import { HIDDEN_OK, clearSwing, fitFraming, hiddenShare, roadsideOccluders, swingSamples, vehicleHull, type Framing, type Occluder, type ScreenBox } from './camera/garageFit';
-import { hasExhaust, traitsOf } from './vehicle/kinds';
+import { traitsOf } from './vehicle/kinds';
 import { InputManager, emptyHands } from './input/Input';
 import { GunFx } from './fx/GunFx';
 import { Gunnery, type GunneryHost } from './weapons/Gunnery';
@@ -72,7 +73,7 @@ import { PARTICLE_LIGHT, lightParticlesBy, puffLook, rainLook, updateParticleLig
 import { AudioEngine } from './audio/AudioEngine';
 import { coverShare, rainBodyOf } from './audio/rain';
 import { kindOf } from './vehicle/kinds';
-import { GhostPlayer, GhostRecorder, type GhostData } from './race/Ghost';
+import { GhostPlayer, GhostRecorder, type GhostData, type RecordedBackfire } from './race/Ghost';
 import { RidePose } from './vehicle/ride';
 import { clamp, damp, lerp, smoothstep, wrapAngle } from './util/math';
 import { Departure } from './race/Departure';
@@ -250,7 +251,7 @@ const _clearPass1 = new Uint8Array(CLEAR_SAMPLES);
 const _clearEyes = new Float32Array(CLEAR_SAMPLES * 3);
 /** what the garage camera never counts as standing between it and the vehicle: the land and the road (their own rules), the forest (cleared round the camera), the traffic */
 const NOT_OCCLUDING = new Set(['trees', 'clutter', 'traffic', 'terrain-near', 'terrain-far', 'road']);
-const _tip = new THREE.Vector3(), _back = new THREE.Vector3();
+const _tip = new THREE.Vector3(), _replayVelocity = new THREE.Vector3();
 /** tyre grip on a wet road (rain) as a share of the dry grip */
 export const WET_GRIP = 0.8;
 const _beamFwd = new THREE.Vector3(), _beamTo = new THREE.Vector3();
@@ -334,6 +335,7 @@ export class Game {
   readonly keyShadow = keyShadow;
   /** the water on a wet road and the lamps seen in it (`render/wetRoad.ts`): live, for a probe */
   readonly wetRoad = WET_ROAD;
+  readonly rearLight = REAR_LIGHT;
   /** the lamps whose images a wet road shows now (`render/wetRoad.ts`): for a probe */
   get wetImages() {
     return filmList();
@@ -416,7 +418,7 @@ export class Game {
   private recorder = new GhostRecorder();
   private rivalRecorder = new GhostRecorder();
   private replay: {
-    cars: { player: GhostPlayer; visual: CarVisual; wheelRot: number; last: THREE.Vector3; exhaust: ExhaustState & { speed: number } }[];
+    cars: { player: GhostPlayer; visual: CarVisual; wheelRot: number; last: THREE.Vector3; exhaust: ExhaustState }[];
     t: number;
     duration: number;
     proj: TrackProjection;
@@ -1927,6 +1929,7 @@ export class Game {
       a.dip(on, dt);
     }
     this.lights.beams(cars);
+    rearLightSources(this.phase === 'garage' ? [] : cars, cam, this.exhaust.flames);
     if (this.course.style === 'airbase') jetLightSources(cars, cam);
     const spots = volume.spots;
     spots.length = 0;
@@ -1953,7 +1956,8 @@ export class Game {
     view.halfWidth = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect);
     const terrain = this.terrain;
     const course = this.phase !== 'garage';
-    filmEmitters(view, wetness.value, this.lights.lamps.shown, this.lights.lamps.intensity, (x, z) => terrain.heightAt(x, z), this.drawnVehicles, course ? this.scenery?.movingLamps : undefined);
+    filmEmitters(view, wetness.value, this.lights.lamps.shown, this.lights.lamps.intensity, (x, z) => terrain.heightAt(x, z), this.drawnVehicles,
+      course ? this.scenery?.movingLamps : undefined, course ? this.exhaust.flames : undefined);
   }
 
   private racers(): Racer[] {
@@ -2552,6 +2556,8 @@ export class Game {
   // ------------------------------------------------------------- visuals
   private updateVisuals(dt: number) {
     if (!this.paused) this.smoke.update(dt);
+    if (!this.paused) this.exhaust.update(dt);
+    else if (this.phase !== 'replay') this.exhaust.flames.clear();
     const alpha = clamp(this.accumulator / PHYSICS_DT, 0, 1);
     for (const r of this.racers()) {
       r.visual.syncFromSim(r.sim, this.paused ? 1 : alpha, dt);
@@ -2563,6 +2569,9 @@ export class Game {
       if (!this.paused) {
         this.emitTyreFx(r, dt);
         this.emitExhaust(r, dt);
+      } else if (r.exhaust.pulse) {
+        r.visual.shell.updateWorldMatrix(true, false);
+        this.exhaust.place(r.exhaust, r.visual.rig.anchors.outlets, r.visual.shell.matrixWorld, r.sim.velocity);
       }
     }
     if (this.ghost && (this.phase === 'racing' || this.phase === 'finished' || this.phase === 'countdown')) {
@@ -2580,9 +2589,11 @@ export class Game {
       // the local car is drawn one physics step behind the frame's moment (the interpolation between its last two
       // states): the others at that same moment
       this.remotes.update(this.wall - (PHYSICS_DT / this.timeScale) * 1000, dt);
-      if (!this.paused) this.remotes.forEachExhaust((visual, fx, state) => this.emitExhaustFromPose(visual, state, fx.speed, dt, fx.th, fx.rp));
+      if (!this.paused) this.remotes.forEachExhaust((visual, fx, state) => {
+        _v.set(0, 0, 1).applyQuaternion(visual.root.quaternion).multiplyScalar(fx.speed);
+        this.puff(visual, state, _v, dt, fx.th, fx.rp);
+      });
     }
-    if (!this.paused) this.exhaust.update(dt);
     const sighted = this.gunVisual(this.paused ? 1 : alpha);
     if (!sighted) this.chase.leaveSight();
 
@@ -2591,7 +2602,7 @@ export class Game {
     this.lights.driverView = null;
     this.cinematicView = !this.spy && ((this.phase === 'attract' && !!this.attractCar) || (this.phase === 'replay' && !!this.replay));
     if (this.phase === 'attract' && this.attractCar) this.cinematicCamera(dt, this.attractCar.visual, this.attractCar.proj.s);
-    else if (this.phase === 'replay' && this.replay) this.updateReplay(dt);
+    else if (this.phase === 'replay' && this.replay) this.updateReplay(this.paused ? 0 : dt);
     else if (this.phase === 'garage' && (this.garageCar || this.lobby)) this.garageCamera(dt);
     else if (this.player?.departure && this.player.departure.stage !== 'roll') this.departureCamera(dt, this.player);
     else if (this.player) {
@@ -2635,7 +2646,7 @@ export class Game {
       if (!this.paused) this.carContactFeedback(dt);
       if (this.audio && !this.paused) {
         const e = this.audio.engine('player', sim.spec);
-        if (e.blowOff(sim.input.throttle, sim.boost)) this.audio.blowOff();
+        if (dt > 0 && e.blowOff(this.player.exhaust.lifted, sim.boost)) this.audio.blowOff();
         // a train's sound follows its tractive effort (it builds up after a notch-on, as in VehicleSim)
         // a train's flanges squeal in tight curves (lateral acceleration = yaw rate × speed)
         if ('cornering' in e) e.cornering(sim.yawRate * sim.forwardSpeed);
@@ -2686,34 +2697,33 @@ export class Game {
     const sim = r.sim;
     const rpm = clamp(sim.rpm / sim.spec.engine.redline, 0, 1);
     const throttle = sim.gear === -1 ? 0.2 : sim.input.throttle;
-    this.puff(r.visual, r.exhaust, sim.velocity, throttle, rpm, dt);
+    const bang = this.puff(r.visual, r.exhaust, sim.velocity, dt, throttle, rpm);
+    if (bang && r.exhaust.pulse && this.phase === 'racing' && !r.finished) {
+      const recorder = r === this.player ? this.recorder : this.rivalRecorder;
+      recorder.backfire(this.raceClock(), r.exhaust.pulse);
+    }
   }
 
-  /**
-   * Exhaust of a car known only by its pose (online peers, replays): the throttle and engine speed are sent by
-   * peers; otherwise they are read from the speed change (pulling away = throttle, a hard slow-down = lifted).
-   */
-  private emitExhaustFromPose(visual: CarVisual, state: ExhaustState & { speed: number }, speed: number, dt: number, throttle?: number, rpm?: number) {
-    const accel = dt > 0 ? (speed - state.speed) / dt : 0;
+  /** Puffs and backfires with one pop per engine. For a pose without engine
+   * telemetry estimate the gas from motion. Replays carry their actual pops. */
+  private puff(visual: CarVisual, state: ExhaustState, velocity: THREE.Vector3, dt: number,
+               throttle?: number, rpm?: number, replay?: RecordedBackfire | null) {
+    const { outlets } = visual.rig.anchors;
+    if (!outlets.length || dt <= 0) return false;
+    const speed = velocity.length();
+    const accel = (speed - state.speed) / dt;
     state.speed = speed;
-    const th = throttle ?? (accel > 0.4 ? 1 : accel > -1 ? 0.3 : 0);
-    const rp = rpm ?? clamp(0.3 + speed / 70, 0.3, 1);
-    _v.set(0, 0, 1).applyQuaternion(visual.root.quaternion).multiplyScalar(speed);
-    this.puff(visual, state, _v, th, rp, dt);
-  }
-
-  /** Puffs and backfires from a car's tailpipe (with a pop when the camera is close). */
-  private puff(visual: CarVisual, state: ExhaustState, velocity: THREE.Vector3, throttle: number, rpm: number, dt: number) {
-    if (!hasExhaust(visual.spec)) return;
+    throttle ??= accel > 0.4 ? 1 : accel > -1 ? 0.3 : 0;
+    rpm ??= clamp(0.3 + speed / 70, 0.3, 1);
     visual.shell.updateWorldMatrix(true, false);
-    _tip.copy(visual.rig.anchors.exhaust).applyMatrix4(visual.shell.matrixWorld);
-    _back.set(0, 0, -1).transformDirection(visual.shell.matrixWorld);
-    const bang = this.exhaust.emit(state, _tip, _back, velocity, throttle, rpm, visual.spec.engine.turbo, dt);
+    const bang = this.exhaust.emit(state, outlets, visual.shell.matrixWorld, velocity, throttle, rpm, visual.spec.engine.turbo, dt, replay);
     if (bang && this.audio) {
+      _tip.copy(outlets[0].position).applyMatrix4(visual.shell.matrixWorld);
       const d = _tip.distanceTo(this.camera.position);
       const gain = clamp(1 - d / 60, 0, 1);
       if (gain > 0.05) this.audio.backfire(0.25 + 0.55 * gain);
     }
+    return bang;
   }
 
   private emitTyreFx(r: Racer, dt: number) {
@@ -2756,7 +2766,7 @@ export class Game {
       });
       visual.setHeadlights(this.env.preset.lampsOn > 0.5 ? 1 : 0.6);
       this.root.add(visual.root);
-      return { player: new GhostPlayer(data), visual, wheelRot: 0, last: new THREE.Vector3(), exhaust: { ...newExhaustState(), speed: 0 } };
+      return { player: new GhostPlayer(data), visual, wheelRot: 0, last: new THREE.Vector3(), exhaust: newExhaustState() };
     });
     this.replay = { cars, t: 0, duration: cars[0].player.duration, proj: { index: -1, s: 0, lateral: 0, height: 0 } };
     this.cinematic.reset();
@@ -2769,12 +2779,18 @@ export class Game {
     if (rp.t > rp.duration + 1.5) {
       rp.t = 0;
       rp.proj.index = -1;
-      for (const c of rp.cars) c.last.set(0, 0, 0);
+      this.exhaust.clear();
+      for (const c of rp.cars) {
+        c.last.set(0, 0, 0);
+        c.exhaust = newExhaustState();
+      }
       this.cinematic.reset();
     }
     rp.cars.forEach((c, i) => {
       const pose = c.player.pose(rp.t, _v, _q, _replayRide);
       const moved = c.last.lengthSq() > 0 ? _v.distanceTo(c.last) : 0;
+      if (moved > 0 && dt > 0) _replayVelocity.subVectors(_v, c.last).divideScalar(dt);
+      else _replayVelocity.set(0, 0, 0);
       if (moved < 5) c.wheelRot += (pose.reversing ? -moved : moved) / c.visual.spec.wheelRadius;
       c.last.copy(_v);
       c.visual.syncFromPose({
@@ -2782,9 +2798,11 @@ export class Game {
         ride: pose.ride, wheelRotations: pose.ride ? undefined : [c.wheelRot, c.wheelRot, c.wheelRot, c.wheelRot],
       }, dt);
       // (a jump back to the start when the replay loops is no speed)
-      if (dt > 0 && moved < 5) this.emitExhaustFromPose(c.visual, c.exhaust, moved / dt, dt);
+      if (dt > 0 && moved < 5) {
+        c.exhaust.time = rp.t;
+        this.puff(c.visual, c.exhaust, _replayVelocity, dt, undefined, undefined, c.player.backfireAt(rp.t));
+      }
       if (i === 0) {
-        // emitExhaustFromPose uses _v for a velocity. The camera needs the car's actual world position.
         const p = c.visual.root.position;
         rp.proj = this.track.project(p.x, p.y, p.z, rp.proj.index, rp.proj);
       }

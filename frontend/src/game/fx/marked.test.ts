@@ -69,15 +69,15 @@ describe('marked uploads of the particles', () => {
 
   it('exhaust: every value written is marked', () => {
     const fx = new ExhaustFX();
-    const pools = fx as unknown as { puffs: { sprites: Pooled }; flames: { sprites: Pooled } };
-    const check = watch([...pools.puffs.sprites.attributes, ...pools.flames.sprites.attributes]);
+    const pools = fx as unknown as { puffs: Pooled };
+    const check = watch([...pools.puffs.attributes, ...fx.flames.attributes]);
     const s = newExhaustState();
     let changed = 0;
     for (let f = 0; f < 300; f++) {
       // (full throttle, then snapped shut at high revs: backfires)
       const throttle = f % 40 < 30 ? 1 : 0;
-      fx.emit(s, v(0, 0.4, -2), v(0, 0, -1), v(0, 0, 3), throttle, 0.9, true, 1 / 60);
       fx.update(1 / 60);
+      fx.emit(s, [{ position: v(0, 0.4, -2), axis: v(0, 0, -1), radius: 0.04 }], new THREE.Matrix4(), v(0, 0, 3), throttle, 0.9, true, 1 / 60);
       changed += check();
     }
     fx.clear();
