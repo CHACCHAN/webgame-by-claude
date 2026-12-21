@@ -162,7 +162,12 @@ export const CALDERA: Landform = {
     h += ridged(x / 900 - 2.2, z / 900 + 5.5, 4) * 380 * smoothstep(2600, 4500, r);
     return h;
   },
-  relief: (x, z) => smoothstep(360, 520, lakeR(x, z)),
+  relief(x, z) {
+    // lakeR is at least 82% of the radius. Past 640 m the blend is
+    // saturated even in the deepest inlet (640 × 0.82 > 520).
+    if ((x - LAKE.x) ** 2 + (z - LAKE.z) ** 2 > 640 ** 2) return 1;
+    return smoothstep(360, 520, lakeR(x, z));
+  },
   waterLevel: LAKE.level,
   water: { x: LAKE.x, z: LAKE.z, w: 1800, d: 1800 },
   treeLine: 2000,

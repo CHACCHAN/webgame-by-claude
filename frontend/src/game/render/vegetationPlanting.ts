@@ -81,8 +81,11 @@ export function loadedSpecies(ids: string[]): { ids: string[]; species: ForestSp
 export function cityWeight(lf: Landform, x: number, z: number) {
   let w = 0;
   for (const c of lf.cities) {
+    // Most points miss even the enclosing rectangle. Bound its rotation
+    // by |cos a| <= 1 and |sin a| <= |a|, with room for the 5% fringe.
+    const dx = x - c.x, dz = z - c.z, turn = Math.abs(c.angle);
+    if (Math.abs(dz) > 1.06 * (c.rz + turn * c.rx) || Math.abs(dx) > 1.06 * (c.rx + turn * c.rz)) continue;
     const ca = Math.cos(c.angle), sa = Math.sin(c.angle);
-    const dx = x - c.x, dz = z - c.z;
     const ax = dx * ca + dz * sa, az = -dx * sa + dz * ca;
     const d = Math.sqrt((ax / c.rx) ** 2 + (az / c.rz) ** 2);
     w = Math.max(w, smoothstep(1.05, 0.8, d));
@@ -106,7 +109,6 @@ export function townWeight(terrain: TerrainData, x: number, z: number) {
 
 /** how far apart the road is sampled for its views (m), and how far from it a tree can stand in one */
 const VIEW_STEP = 12, VIEW_REACH = 260;
-const VIEW_CELL = 128;
 /** the directions around a point of the road that are looked into */
 const VIEW_SECTORS = 16;
 /** the eye over the road (m) */
@@ -169,6 +171,8 @@ export function roadViews(track: Track, terrain: TerrainData): ViewPoint[] {
       const down = (eye - (clouds ? lf.cloudLevel! : last)) / d;
       if (down > 0.012 && down < block && (water || clouds || (last < eye - 8 && cityWeight(lf, px, pz) > 0.2))) return [down, d];
       block = Math.min(block, (eye - last - 0.3) / d);
+      // The horizon and any later sighting require block > 0.012. It can only fall.
+      if (block <= 0.012) return null;
     }
     // the land ends low, at the shore: the sea beyond it goes on to the horizon, over everything that lies under the eye
     if (!town && lf.waterLevel !== null && last < lf.waterLevel + 15 && block > 0.012) return [block, far];
@@ -224,54 +228,30 @@ export function roadViews(track: Track, terrain: TerrainData): ViewPoint[] {
  * the lake's far shore) is the view's backdrop, not in its way.
  */
 export function viewLimiter(track: Track, terrain: TerrainData): (x: number, z: number) => number {
-  const pts = roadViews(track, terrain);
-  const grid = new Map<number, number[]>();
-  const key = (cx: number, cz: number) => (cx + 4096) * 8192 + cz + 4096;
-  pts.forEach((v, i) => {
-    if (!v.open) return;
-    const k = key(Math.floor(v.x / VIEW_CELL), Math.floor(v.z / VIEW_CELL));
-    const list = grid.get(k);
-    if (list) list.push(i);
-    else grid.set(k, [i]);
-  });
-  const n = Math.ceil(VIEW_REACH / VIEW_CELL);
-  // (per view: the square of how far its furthest open direction reaches, at most VIEW_REACH)
-  const far2 = pts.map((v) => Math.min(VIEW_REACH, v.reach.reduce((m, r, k) => ((v.open >> k) & 1 ? Math.max(m, r) : m), 0)) ** 2);
-  // Asked a quarter of a million times for a course (every 4 m square of ground near the road), with a hundred
-  // views around each: the cheap tests come first, the angle only for a view that is near and looks down on the spot.
-  /** per cell of the grid: the views that can reach into it (those of the cells around it), found when first asked for */
-  const around = new Map<number, number[]>();
-  const reaching = (cx: number, cz: number) => {
-    const k = key(cx, cz);
-    let list = around.get(k);
-    if (!list) {
-      list = [];
-      const mx = (cx + 0.5) * VIEW_CELL, mz = (cz + 0.5) * VIEW_CELL;
-      for (let j = -n; j <= n; j++) {
-        for (let i = -n; i <= n; i++) {
-          for (const at of grid.get(key(cx + i, cz + j)) ?? []) {
-            if (Math.hypot(pts[at].x - mx, pts[at].z - mz) < Math.sqrt(far2[at]) + VIEW_CELL * 0.71) list.push(at);
-          }
-        }
-      }
-      around.set(k, list);
-    }
-    return list;
-  };
-  const at = (x: number, z: number, views: number[]) => {
+  // Sort once by the lowest limit each viewpoint could impose, at the
+  // far end of one of its rays. Use the stored Float32 slopes and reaches
+  // here too (both zero for a closed sector).
+  const open = roadViews(track, terrain).filter(v => v.open).map(v => {
+    const eye = v.y + VIEW_EYE;
+    const far = Math.min(VIEW_REACH, Math.max(...v.reach));
+    const fall = v.drop.reduce((m, slope, k) => Math.max(m, slope * Math.min(VIEW_REACH, v.reach[k])), 0);
+    return { ...v, eye, far, steepest: Math.max(...v.drop), lowest: eye - 0.2 - fall };
+  }).sort((a, b) => a.lowest - b.lowest);
+  type View = (typeof open)[number];
+  const at = (x: number, z: number, views: View[]) => {
     let limit = Infinity;
     let h = NaN;
-    for (const at of views) {
-      const v = pts[at];
+    for (const v of views) {
+      if (v.lowest > limit) break;
       const ex = x - v.x, ez = z - v.z;
       const out2 = ex * ex + ez * ez;
-      // (the square with a hair to spare: the distance itself decides, as it always did)
-      if (out2 < 15.9 || out2 > far2[at] + 1) continue;
-      // Reject the uphill side and closed sectors before measuring the
-      // distance. Each spot has one height but dozens of possible views.
+      // Skip the angle if even the steepest ray cannot lower the limit
+      // here. Pad the squared distance for rounding, keep hypot for the
+      // actual cutoff and height.
+      if (out2 < 15.9 || out2 > v.far ** 2 + 1) continue;
       if (h !== h) h = terrain.heightAt(x, z);
-      const eye = v.y + VIEW_EYE;
-      if (h > eye) continue;
+      const eye = v.eye;
+      if (h > eye || eye - 0.2 - v.steepest * Math.sqrt(out2 + 1) > limit) continue;
       const k = Math.floor((Math.atan2(ez, ex) / (Math.PI * 2) + 1) * VIEW_SECTORS) % VIEW_SECTORS;
       if (!((v.open >> k) & 1)) continue;
       const out = Math.hypot(ex, ez);
@@ -280,35 +260,38 @@ export function viewLimiter(track: Track, terrain: TerrainData): (x: number, z: 
     }
     return limit;
   };
-  // Most calls belong to a 4 m square already queried. Cache by 8x8 squares, and filter
-  // each block's road views once, preserving the exact per-point test above.
+  // Cache 8×8 samples at a time. The block spans 28 m between the outer
+  // samples. Round its half-diagonal up, so all of them are strictly inside.
   const CELL = 4, COUNT = 8, WIDTH = COUNT * CELL;
-  type Page = { views: number[]; limits: Float64Array };
+  const radius = Math.ceil((WIDTH - CELL) / Math.SQRT2);
+  const oneSector = radius / Math.sin(2 * Math.PI / VIEW_SECTORS);
+  type Page = { views: View[]; limits: Float64Array };
   const pages = new Map<number, Page | null>();
   const page = (x: number, z: number): Page | null => {
-    const mx = (x + 0.5) * WIDTH, mz = (z + 0.5) * WIDTH;
-    const views: number[] = [];
-    for (const i of reaching(Math.floor(mx / VIEW_CELL), Math.floor(mz / VIEW_CELL))) {
-      const v = pts[i];
+    const mx = (x + 0.5) * WIDTH - CELL / 2, mz = (z + 0.5) * WIDTH - CELL / 2;
+    const views: View[] = [];
+    for (const v of open) {
       const dx = mx - v.x, dz = mz - v.z;
-      const d = Math.hypot(dx, dz);
-      // All sample points lie within sqrt(2)*16 < 23 m of this centre.
-      if (d > Math.sqrt(far2[i]) + 24) continue;
-      // At >=64 m the block subtends less than one 22.5 degree sector to either side
-      // of its centre direction. Keep both neighbours, including wraparound.
-      if (d >= 64) {
-        const k = Math.floor((Math.atan2(dz, dx) / (Math.PI * 2) + 1) * VIEW_SECTORS) % VIEW_SECTORS;
-        const mask = (1 << ((k + 15) & 15)) | (1 << k) | (1 << ((k + 1) & 15));
-        if (!(v.open & mask)) continue;
+      const d = Math.sqrt(dx * dx + dz * dz);
+      if (d > v.far + radius) continue;
+      // Beyond oneSector the block extends less than a sector either way.
+      // A neighbour can only reach it across the shared edge. For a
+      // fraction f of a sector A, sin(f*A) >= f*sin(A).
+      if (d >= oneSector) {
+        const angle = (Math.atan2(dz, dx) / (Math.PI * 2) + 1) * VIEW_SECTORS;
+        const k = Math.floor(angle) % VIEW_SECTORS, f = angle - Math.floor(angle);
+        if (d > v.reach[k] + radius &&
+            (d * f > oneSector || d > v.reach[(k + VIEW_SECTORS - 1) % VIEW_SECTORS] + radius) &&
+            (d * (1 - f) > oneSector || d > v.reach[(k + 1) % VIEW_SECTORS] + radius)) continue;
       }
-      views.push(i);
+      views.push(v);
     }
     return views.length ? { views, limits: new Float64Array(COUNT * COUNT).fill(NaN) } : null;
   };
   return (x, z) => {
     const cx = Math.round(x / CELL), cz = Math.round(z / CELL);
     const px = Math.floor(cx / COUNT), pz = Math.floor(cz / COUNT);
-    const k = (px + 32768) * 65536 + pz + 32768;
+    const k = px * 65536 + pz;
     let block = pages.get(k);
     if (block === undefined) pages.set(k, (block = page(px, pz)));
     if (!block) return Infinity;
@@ -377,11 +360,11 @@ export function plantTrees(terrain: TerrainData, density: number, style: CourseS
 
   /** the species for a spot: [id, size factor] (`young`: growth kept low, under a view or at the tree line) */
   const pick = (x: number, z: number, y: number, slope: number, d: number, young: boolean): [string, number] => {
+    // a stand is not of one kind to the last tree: others have seeded themselves in
+    if (r() < 0.1) return [ids[Math.floor(r() * ids.length)], 1];
     const stand = noise2(x / 210 + 7.3, z / 210 - 2.1);
     const dry = noise2(x / 95 + 31, z / 95 - 17);
     const edge = d < clearance + 7;
-    // a stand is not of one kind to the last tree: others have seeded themselves in
-    if (r() < 0.1) return [ids[Math.floor(r() * ids.length)], 1];
     if (style === 'autobahn') {
       // spruce plantations with beech between them; birches where the light gets in
       if (young && has('birke') && has('buna')) return [r() < 0.56 ? 'birke' : 'buna', 0.83];
@@ -568,7 +551,7 @@ export function plantTrees(terrain: TerrainData, density: number, style: CourseS
   scatter(g.x0, g.z0, x1, z1, 5.3 * k, (x, z) => {
     const d = roadDist(x, z);
     // (the forest's edge is no line drawn along the road: it stands back in places)
-    if (d < clearance + 7 * Math.max(0, noise2(x / 31 + 9, z / 31 - 4)) || d >= 85) return;
+    if (d >= 85 || d < clearance || d < clearance + 7 * Math.max(0, noise2(x / 31 + 9, z / 31 - 4))) return;
     // (clearings; the road's edge stays wooded for the tunnel of trees)
     if (!hills && d > 40 && noise2(x / 140, z / 140) < -0.32 + (r() - 0.5) * 0.16) return;
     // (and gaps a few trees wide: a windthrow, a rock)

@@ -4,9 +4,10 @@ import { COURSES } from '../track/courses';
 import { inKirifuriTown, KIRIFURI_F1 } from '../track/kirifuriTown';
 import { Track } from '../track/Track';
 import { buildTerrain } from '../track/terrain';
+import { smoothstep } from '../util/math';
 import { buildTurbines } from './TrackScenery';
 import { Forest, type PlantModel } from './vegetation';
-import { canopyCover, COVER_SETS, plantCover, plantTrees, roadViews, rootingPoint, SPECIES, TREE_SETS, turbineClearings, UNDER_SETS, vegetationFiles, vergeGrowth, viewLimiter } from './vegetationPlanting';
+import { canopyCover, cityWeight, COVER_SETS, plantCover, plantTrees, roadViews, rootingPoint, SPECIES, TREE_SETS, turbineClearings, UNDER_SETS, vegetationFiles, vergeGrowth, viewLimiter } from './vegetationPlanting';
 import { soilPocket } from './vegetationPlantingBank';
 
 describe('vegetation planting', () => {
@@ -44,6 +45,17 @@ describe('vegetation planting', () => {
     }
     const shadow = forest.group.getObjectByName('sugi-v0-shadow') as Mesh;
     expect(shadow.geometry.getAttribute('instB').getW(0)).toBe(7.5);
+  });
+
+  it('keeps the 5% fringe of each rotated town, including the narrow harbour', () => {
+    for (const { landform } of Object.values(COURSES)) for (const c of landform.cities) {
+      const town = { ...landform, cities: [c] };
+      const ca = Math.cos(c.angle), sa = Math.sin(c.angle);
+      for (const r of [0.8, 0.95, 1.04, 1.06]) for (let k = 0; k < 16; k++) {
+        const x = r * c.rx * Math.cos(k * Math.PI / 8), z = r * c.rz * Math.sin(k * Math.PI / 8);
+        expect(cityWeight(town, c.x + x * ca - z * sa, c.z + x * sa + z * ca)).toBeCloseTo(smoothstep(1.05, 0.8, r), 12);
+      }
+    }
   });
 
   it('places roots on the two rendered triangles, including their common edge', () => {
@@ -101,6 +113,28 @@ describe('vegetation planting', () => {
     const track = new Track(course.design);
     const terrain = buildTerrain(track, course.landform);
     const ids = TREE_SETS[course.style];
+
+    if (course.style === 'touge') it(`${course.id}: matches all sight lines exactly, including overlapping views`, () => {
+      const views = roadViews(track, terrain), limit = viewLimiter(track, terrain);
+      const { x0, z0, nx, nz, cell } = terrain.near;
+      const expected: number[] = [], actual: number[] = [];
+      // A stride coprime to the eight-sample block visits edges and corners too.
+      // Scan every viewpoint in road order, with no bounds or cache.
+      for (let j = 0; j < nz; j += 11) for (let i = 0; i < nx; i += 11) {
+        const x = x0 + i * cell, z = z0 + j * cell, h = terrain.heightAt(x, z);
+        let top = Infinity;
+        for (const v of views) {
+          const dx = x - v.x, dz = z - v.z, d = Math.hypot(dx, dz);
+          if (d < 4 || d > 260 || h > v.y + 1.5 - 0.012 * d) continue;
+          const k = Math.floor((Math.atan2(dz, dx) / (Math.PI * 2) + 1) * 16) % 16;
+          if ((v.open & (1 << k)) && d <= v.reach[k]) top = Math.min(top, v.y + 1.5 - 0.2 - v.drop[k] * d);
+        }
+        expected.push(top);
+        actual.push(limit(x, z));
+      }
+      expect(expected.some(Number.isFinite)).toBe(true);
+      expect(actual).toEqual(expected);
+    });
 
     if (course.id === 'tenrou-skyline') it('supports the turbine rings and transformer slabs without changing terrain heights', () => {
       const sites = turbineClearings(terrain);

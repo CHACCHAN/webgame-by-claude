@@ -477,14 +477,17 @@ const woodedHills = ({ landform }: TerrainData) => landform === CALDERA || landf
 
 /** what covers the ground at a place: [town 0..1, forest 0..1] (the `surf` attribute's z and w) */
 export function groundCover(terrain: TerrainData, x: number, y: number, z: number, views?: (x: number, z: number) => number): [number, number] {
-  const lf = terrain.landform;
-  // (a town's ground only where a town can stand: its outline takes no notice of the mountainside it reaches up)
   const urban = townWeight(terrain, x, z);
+  return [urban, forestCover(terrain, x, y, z, urban, views)];
+}
+
+function forestCover(terrain: TerrainData, x: number, y: number, z: number, urban: number, views?: (x: number, z: number) => number) {
+  const lf = terrain.landform;
   let forest = smoothstep(0.15, 0.35, lf.relief(x, z)) * smoothstep(lf.treeLine + 35, lf.treeLine - 25, y) * (1 - urban);
   if (lf.waterLevel !== null) forest *= smoothstep(lf.waterLevel + 1.5, lf.waterLevel + 4, y);
   // (where a view keeps the trees away the ground is open land with its thickets, not a forest's bare floor)
   if (views && forest > 0) forest *= smoothstep(1.5, 7, views(x, z) - y);
-  return [urban, forest];
+  return forest;
 }
 
 /** On the verge the dry gaps in the grass show more soil. Shared by the grid and the narrow fill strip. */
@@ -566,15 +569,17 @@ export function gridGeometry(g: HeightGrid, terrain: TerrainData, near: boolean,
   if (layered) {
     const surf = new Uint8Array(nx * nz * 4);
     const woodland = !!canopy && woodedHills(terrain);
-    const h = (i: number, j: number) => heights[clamp(j, 0, nz - 1) * nx + clamp(i, 0, nx - 1)];
     for (let j = 0; j < nz; j++)
       for (let i = 0; i < nx; i++) {
         const vi = j * nx + i;
         const x = x0 + i * cell, z = z0 + j * cell, y = heights[vi];
         const beyond = near && g.edgeDist ? g.edgeDist[vi] : 1e6;
         // convex (a spur, a bank's shoulder) above 0.5, hollow below: the land's second derivative, per metre
-        const lap = (h(i - 1, j) + h(i + 1, j) + h(i, j - 1) + h(i, j + 1) - 4 * y) / (cell * cell);
-        const [urban, forest] = groundCover(terrain, x, y, z, beyond < 320 ? views : undefined);
+        const lap = ((i ? heights[vi - 1] : y) + (i + 1 < nx ? heights[vi + 1] : y)
+          + (j ? heights[vi - nx] : y) + (j + 1 < nz ? heights[vi + nx] : y) - 4 * y) / (cell * cell);
+        // The same weights as groundCover, without a pair allocation per vertex.
+        const urban = townWeight(terrain, x, z);
+        const forest = forestCover(terrain, x, y, z, urban, beyond < 320 ? views : undefined);
         surf[vi * 4] = clamp((beyond + 2) / 34, 0, 1) * 255;
         surf[vi * 4 + 1] = clamp(0.5 - lap * 7, 0, 1) * 255;
         surf[vi * 4 + 2] = (near && terrain.landform === CALDERA ? gardenGravel(x, z, urban, beyond) : urban) * 255;

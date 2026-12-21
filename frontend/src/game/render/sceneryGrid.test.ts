@@ -2,6 +2,7 @@ import { PlaneGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import { COURSES } from '../track/courses';
 import { Track } from '../track/Track';
+import { clamp } from '../util/math';
 import type { HeightGrid, TerrainData } from '../track/terrain';
 import { gridGeometry, groundCover } from './TrackScenery';
 import { DISTANT_COVER } from './terrainMaterial';
@@ -57,6 +58,22 @@ describe('terrain grid', () => {
       expect(geo.attributes.uv?.array).toEqual(layered ? undefined : plane.attributes.uv.array);
       expect(geo.hasAttribute('color')).toBe(!layered);
       expect(geo.hasAttribute('surf')).toBe(layered);
+    }
+  });
+
+  it('packs curvature with clamped neighbours and the same forest cover right up to each grid edge', () => {
+    const g = { ...grid, cell: 24, edgeDist: new Float32Array(grid.nx * grid.nz).fill(100) };
+    const { nx, nz, heights, cell } = g;
+    const h = (i: number, j: number) => heights[clamp(j, 0, nz - 1) * nx + clamp(i, 0, nx - 1)];
+    const view = (x: number, z: number) => 5 + (x + z) / 16;
+    const surf = gridGeometry(g, terrain, true, true, view).attributes.surf.array;
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i, y = heights[k];
+      const lap = (h(i - 1, j) + h(i + 1, j) + h(i, j - 1) + h(i, j + 1) - 4 * y) / (cell * cell);
+      const [urban, forest] = groundCover(terrain, g.x0 + i * cell, y, g.z0 + j * cell, view);
+      expect(surf[k * 4 + 1]).toBe(Math.floor(clamp(0.5 - lap * 7, 0, 1) * 255));
+      expect(surf[k * 4 + 2]).toBe(Math.floor(urban * 255));
+      expect(surf[k * 4 + 3]).toBe(Math.floor(forest * 255));
     }
   });
 
