@@ -329,6 +329,7 @@ export class Roadside {
         }
       }
     }
+    return pts;
   }
 
   /**
@@ -662,7 +663,7 @@ export function bendBoards(track: Track, bases: readonly LampBase[]) {
 }
 
 /** Lays the roadside of a mountain course into `rs`. */
-export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase[] = []) {
+export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase[] = [], walls?: WallClearance) {
   const { track } = rs;
   lampFootings(rs.cast, track, sides, bases, true);
   const n = track.count, last = n - 1;
@@ -930,7 +931,12 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
         if (from < Math.min(b3 + 1, last)) rs.groundStrip(join(from, Math.min(b3 + 1, last)), side, (i) => mountainVerge(i, side, from > a3 && i === from));
       }
       const channel = [...rows].sort((l, r) => l - r);
-      rs.sweep(rs.cast, channel, side, GUTTER);
+      const pts = rs.sweep(rs.cast, channel, side, GUTTER);
+      // Index only the hollow between the lips, with the same breaks and end rows as the cast concrete.
+      if (walls && pts) for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        walls.addGutter(a[2], a[3], b[2], b[3], a[1].y - a[2].y, a[4].y - a[3].y);
+      }
       // The adjoining fill has no underside. Return the channel to grade at both ends.
       if (channel.length > 1) for (const [s, dir] of [[channel[0], -1], [channel[channel.length - 1], 1]]) {
         const inside = rs.at(s, side, 0.39, -0.15).addScaledVector(track.getFwd(s), dir);

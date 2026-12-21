@@ -200,7 +200,7 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
     for (const l of layRocksheds(rs, sides, covers)) lamps.push({ position: l.position, color: SODIUM.clone(), s: l.s });
     for (const l of layBridges(rs, terrain)) lamps.push({ position: l.position, color: LED.clone(), s: l.s });
     bases = placeLamps(track, sides, lamps);
-    layRoadside(rs, sides, bases);
+    layRoadside(rs, sides, bases, walls);
     const built = rs.finish(group, walls);
     nightEmissive.push(...built.nightEmissive);
     barriers = rs.barriers;
@@ -255,6 +255,7 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
   // ------------------------------------------------------------- trees
   group.add(trees);
   const clutter = buildClutter(track, terrain, quality.treeDensity, surfaceTexture, keepOut, { vegetation: quality.vegetation, views, keepRoot, walls });
+  walls.release();
   group.add(clutter);
   const turbines = buildTurbines(terrain, nightEmissive, terrainMat);
   group.add(turbines.group);
@@ -1550,7 +1551,7 @@ export function buildClutter(
     }
   }
   if (opts.walls) {
-    const at = new THREE.Vector3();
+    const at = new THREE.Vector3(), keepRock = opts.walls.keepRock(rockGeo);
     for (const [poses, colours, geo] of [[rocks, rockCol, rockGeo], [bushes, bushCol, bushGeo]] as const) {
       geo.computeBoundingSphere();
       const radius = geo.boundingSphere!.radius + geo.boundingSphere!.center.length();
@@ -1559,6 +1560,7 @@ export function buildClutter(
         const pose = poses[i];
         at.setFromMatrixPosition(pose);
         if ((opts.keepRoot && !opts.keepRoot(at)) || !opts.walls.clear(at, radius * pose.getMaxScaleOnAxis())) continue;
+        if (geo === rockGeo && !keepRock(pose)) continue;
         poses[n] = pose;
         colours[n++] = colours[i];
       }
