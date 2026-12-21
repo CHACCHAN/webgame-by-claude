@@ -3,13 +3,21 @@
 const sharp = require('sharp');
 const path = require('node:path');
 
-async function frame(control) {
+async function frame({ control, dark }) {
   const g = window.__game, car = g.player.visual;
   const switchValue = car.rearLights.x;
+  const street = g.wetRoad.lamps;
+  // Leave the street lighting in the scene. Empty only the list of
+  // street reflections so that the first loop never runs.
+  if (dark) g.wetRoad.lamps = 0;
   if (control) car.rearLights.x = 0;
-  try { g.updateFilm(); } finally { car.rearLights.x = switchValue; }
+  try { g.updateFilm(); } finally {
+    car.rearLights.x = switchValue;
+    g.wetRoad.lamps = street;
+  }
   const images = g.wetImages;
   for (let i = 0; i < 18; i++) await new Promise(requestAnimationFrame);
+  if (dark && images.lamps !== 0) throw new Error('Street reflection loop did not empty');
   return images.tails - images.lamps;
 }
 
@@ -50,21 +58,30 @@ module.exports = async function wetOptics(page, id, dest) {
     if (!r.visual.rearLights.x) throw new Error('Reverse lights missing with reverse gear engaged');
     return r.visual.reverseLamps.length;
   });
-  const read = async control => {
-    const tails = await page.evaluate(frame, control);
-    const file = dest && path.join(dest, id + (control ? '-wet-control.png' : '-wet.png'));
+  const read = async (control, dark) => {
+    const tails = await page.evaluate(frame, { control, dark });
+    const file = dest && path.join(dest, id + (dark ? '-isolated' : '') + (control ? '-wet-control.png' : '-wet.png'));
     const png = await page.screenshot({ path: file, type: 'png' });
     return { tails, ...await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true }) };
   };
-  const a = await read(true);
-  const b = await read(false);
-  await page.evaluate(() => {
-    const g = window.__game;
-    g.spy = null;
-    g.lens.grain.value = window.__grain;
-    g.update = window.__resumeOptics;
-    g.setPaused(false);
-  });
+  try {
+    for (const dark of [false, true]) {
+      const a = await read(true, dark);
+      const b = await read(false, dark);
+      compare(id, sockets, dark, a, b);
+    }
+  } finally {
+    await page.evaluate(() => {
+      const g = window.__game;
+      g.spy = null;
+      g.lens.grain.value = window.__grain;
+      g.update = window.__resumeOptics;
+      g.setPaused(false);
+    });
+  }
+};
+
+function compare(id, sockets, dark, a, b) {
   const { width, height } = a.info;
   let brighter = 0, darker = 0, peak = 0, x = 0, y = 0;
   for (let j = Math.floor(height * 0.55); j < height; j++) for (let i = 0; i < width; i++) {
@@ -78,9 +95,9 @@ module.exports = async function wetOptics(page, id, dest) {
     if (lift <= -12) darker++;
     peak = Math.max(peak, lift);
   }
-  console.log(id, 'wet road', { sockets, added: b.tails - a.tails, brighter, darker, peak,
+  console.log(id, 'wet road', { dark, sockets, added: b.tails - a.tails, brighter, darker, peak,
     centre: brighter ? [+(x / brighter / width).toFixed(3), +(y / brighter / height).toFixed(3)] : null });
   if (b.tails - a.tails !== sockets) throw new Error(id + ' did not submit the reverse lenses to the wet road');
   if (sockets && brighter < width * height * 0.00002 + 2 * darker) throw new Error(id + ' reverse light missing in wet road');
   if (!sockets && brighter > 10) throw new Error(id + ' unexpected reverse light in wet road');
-};
+}

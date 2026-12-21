@@ -347,7 +347,8 @@ export function skyRadiance(d: N, view: number | 'mirror' | 'sea'): N {
         const along = cameraPosition.xz.add(wind.mul(17500));
         const travel = vec2(dot(along, keyFlat.xz), dot(along, vec2(keyFlat.z.negate(), keyFlat.x))).div(9600);
         const origin = SKY.cloudOrigin.add(travel);
-        const sun = lit.mul(vec3(1.18, 0.89, 0.73));
+        // Used by both the march and the high layer behind it.
+        const sun = lit.mul(vec3(1.18, 0.89, 0.73)).toVar();
         const bank = sunlitBank(d, keyFlat.xz, key.y, sun, origin, warp, billow, detail);
         const high = mix(col, SKY.cloudColor.add(sun), thin);
         const layer = high.mul(bank.through).add(bank.radiance);

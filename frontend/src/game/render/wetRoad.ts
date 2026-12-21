@@ -195,7 +195,10 @@ export function filmImages(model: { clearcoatSpecularDirect: N }) {
     const P: N = positionWorld;
     const nV: N = clearcoatNormalView;
     const dotNV: N = nV.dot(positionViewDirection).clamp();
-    const fresnel: N = (F_Schlick as N)({ f0: float(WATER_F0), f90: float(1), dotVH: dotNV });
+    // Compute the common cap before the first emitter loop. With a lazy
+    // expression r186 writes it inside that loop and reuses it for the
+    // vehicles, even when there are zero street lights.
+    const fresnel: N = (F_Schlick as N)({ f0: float(WATER_F0), f90: float(1), dotVH: dotNV }).toVar();
     const r: N = clearcoatRoughness;
     const alpha0: N = r.mul(r).toVar();
     const sum: N = vec3(0).toVar();
