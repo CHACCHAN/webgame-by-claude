@@ -81,7 +81,7 @@ export function parkAtLake(group: THREE.Group, shadows: boolean): ShadeBody[] {
         // slots shared with the race (the closest bodies win).
         shade.push({
           root: frame, shadeSlot: -1, shadeSlots: 0,
-          shade: [{ node: frame, center: new THREE.Vector3(0, 0.33 * height, 0), half: new THREE.Vector3(width * 0.49, height * 0.31, length * 0.47) }],
+          shade: [{ node: frame, center: new THREE.Vector3(0, 0.33 * height, 0), half: new THREE.Vector3(width * 0.49, height * 0.31, length * 0.47), tyres: car.tyres }],
         });
       }
       mesh.computeBoundingSphere();

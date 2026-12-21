@@ -66,12 +66,11 @@ function carLights(xenon: boolean): LightDef[] {
 
 /** the lamps where the car's model has them (pop-ups: warm halogen) */
 function modelLights(model: TrafficModel | undefined, xenon: boolean): LightDef[] {
-  if (!model || model.headlights.length < 2 || model.taillights.length < 2) return carLights(xenon);
+  if (!model || model.glare.length !== 4) return carLights(xenon);
   const head = xenon && !model.popUps ? XENON : HEAD;
-  // just outside the lens: a sprite inside the body would be hidden by it
   return [
-    ...model.headlights.slice(0, 2).map((a) => ({ f: a.z + 0.2, r: -a.x, h: a.y, color: head, size: 0.55, facing: 1 })),
-    ...model.taillights.slice(0, 2).map((a) => ({ f: a.z - 0.18, r: -a.x, h: a.y, color: TAIL, size: 0.4, facing: -1 })),
+    ...model.glare.slice(0, 2).map((a) => ({ f: a.z, r: -a.x, h: a.y, color: head, size: 0.55, facing: 1 })),
+    ...model.glare.slice(2).map((a) => ({ f: a.z, r: -a.x, h: a.y, color: TAIL, size: 0.4, facing: -1 })),
   ];
 }
 
@@ -108,7 +107,7 @@ interface CarKind {
   tint: THREE.InstancedBufferAttribute;
   used: number;
   /** its body and roof as the vehicles' shade has them (`vehicleShade.ts`), in the car's frame on the road */
-  shade: { center: THREE.Vector3; half: THREE.Vector3 }[];
+  shade: Omit<ShadeBox, 'node'>[];
 }
 
 /**
@@ -128,7 +127,7 @@ class TrafficShade implements ShadeBody {
     this.root.matrix.copy(matrix);
     this.root.matrixWorldNeedsUpdate = true; // (three.js renews `matrixWorld` only when told, with `matrixAutoUpdate` off)
     this.root.position.setFromMatrixPosition(matrix);
-    if (this.shade.length !== boxes.length || this.shade[0]?.half !== boxes[0]?.half) this.shade = boxes.map((b) => ({ node: this.root, center: b.center, half: b.half }));
+    if (this.shade.length !== boxes.length || this.shade[0]?.half !== boxes[0]?.half) this.shade = boxes.map((b) => ({ node: this.root, ...b }));
   }
 }
 
@@ -190,11 +189,13 @@ export class AutobahnTraffic {
     this.pos = new Float32Array(n * 3);
     this.facing = new Float32Array(n * 3);
     this.gain = new Float32Array(n);
-    const color = new Float32Array(n * 3), size = new Float32Array(n);
+    const color = new Float32Array(n * 4), size = new Float32Array(n);
     this.lights.forEach((list, v) =>
       list.forEach((l, k) => {
         const o = v * LIGHTS + k;
-        color.set([l.color.r, l.color.g, l.color.b], o * 3);
+        const car = this.vehicles[v];
+        const lens = !car.truck && models[car.kind];
+        color.set([l.color.r, l.color.g, l.color.b, lens ? (l.facing > 0 ? 0.42 : 0.06) : 1], o * 4);
         size[o] = l.size;
       }),
     );
@@ -207,14 +208,15 @@ export class AutobahnTraffic {
     const aPos = instancedDynamicBufferAttribute(dyn(this.pos, 3), 'vec3') as unknown as Vec3;
     const aFacing = instancedDynamicBufferAttribute(dyn(this.facing, 3), 'vec3') as unknown as Vec3;
     const aGain = instancedDynamicBufferAttribute(dyn(this.gain, 1), 'float') as unknown as Float;
-    const aColor = instancedBufferAttribute(new THREE.InstancedBufferAttribute(color, 3), 'vec3') as unknown as Vec3;
+    const aColor = instancedBufferAttribute(new THREE.InstancedBufferAttribute(color, 4), 'vec4') as unknown as Vec4;
     const aSize = instancedBufferAttribute(new THREE.InstancedBufferAttribute(size, 1), 'float') as unknown as Float;
     const mat = new SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
     mat.sizeAttenuation = false;
     const toLamp = aPos.sub(cameraPosition);
     const dist = (cameraViewMatrix.mul(vec4(aPos, 1)) as unknown as Vec4).z.negate();
     // a lamp shines towards where it faces; marker lamps (no facing) all round
-    const face = select(dot(aFacing, aFacing).greaterThan(0.5), smoothstepNode(-0.05, 0.4, dot(aFacing, normalize(toLamp).negate())), 1);
+    const ray = normalize(toLamp);
+    const face = select(dot(aFacing, aFacing).greaterThan(0.5), smoothstepNode(0.04, 0.69, dot(aFacing, ray.negate())), 1);
     // the scene's fog dims the lamp (drawn additively: it cannot be mixed towards the fog's colour)
     const k = face.mul(lightTransmission(aPos)).mul(aGain);
     const px = aSize.mul(900).div(max(dist, 0.5));
@@ -222,9 +224,15 @@ export class AutobahnTraffic {
     const dim = clamp01(px.div(1.6));
     const shown = k.greaterThanEqual(0.004).and(dist.greaterThanEqual(0.5));
     const projY = (cameraProjectionMatrix as unknown as Float[][])[1][1];
-    mat.positionNode = aPos;
+    // Clear the lens along the sightline. Offsetting along the bonnet put
+    // the flare outside the silhouette even at a modest three-quarter view.
+    mat.positionNode = aPos.sub(ray.mul(0.14));
     mat.scaleNode = select(shown, clampNode(px, 1.6, 44).div(1080).mul(2).div(projY), 0);
-    const lit = varying(aColor.mul(k).mul(dim));
+    // Hand the light back to the resolved lenses as they approach. Two
+    // bright spots over a continuous tail strip read as separate bulbs.
+    // Stand-ins without lenses still need the full sprite at any distance.
+    const glare = aColor.w.max(smoothstepNode(3, 23, dist));
+    const lit = varying(aColor.xyz.mul(k).mul(dim).mul(glare));
     {
       const d = uv().sub(0.5);
       const r2 = dot(d, d).mul(4);
@@ -257,7 +265,8 @@ export class AutobahnTraffic {
       if (!model) mesh.instanceColor = tint;
       // Measure the same vertices as one car. Keep the boxes without the temporary frame.
       const boxes = model && measureCar(new THREE.Mesh(mesh.geometry, combined));
-      const shade = boxes?.map(({ center, half }) => ({ center, half })) ?? sizeBoxes(id);
+      const shade: CarKind['shade'] = boxes?.map(({ center, half }) => ({ center, half })) ?? sizeBoxes(id);
+      if (model) shade[0].tyres = model.tyres;
       this.kinds.push({ mesh, tint, used: 0, shade });
     });
     this.trucks = instanced(bodyGeometry(true), bodyMat, this.vehicles.filter((v) => v.truck).length, 'traffic-lorries');
@@ -411,7 +420,7 @@ export class AutobahnTraffic {
         this.pos[o + 1] = p.y + f.y * l.f - lt.y * l.r + up.y * l.h;
         this.pos[o + 2] = p.z + f.z * l.f - lt.z * l.r + up.z * l.h;
         this.facing[o] = f.x * l.facing;
-        this.facing[o + 1] = 0;
+        this.facing[o + 1] = f.y * l.facing;
         this.facing[o + 2] = f.z * l.facing;
         this.gain[n * LIGHTS + k] = g;
       }

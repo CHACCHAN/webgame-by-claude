@@ -20,6 +20,10 @@ export interface TrafficModel {
   /** lamp centres in the car's frame (+X left, +Z forward, ground at y = 0) */
   headlights: THREE.Vector3[];
   taillights: THREE.Vector3[];
+  /** Projected onto the emissive triangles, both heads then both tails. */
+  glare: THREE.Vector3[];
+  /** Tread centres and half widths in metres. All copies share the same four points. */
+  tyres: { foot: THREE.Vector3; halfWidth: number }[];
   /** pop-up headlamps (the glare is warm halogen) */
   popUps: boolean;
 }
@@ -49,7 +53,8 @@ export async function loadTrafficModels(ids: readonly CarId[]) {
 }
 
 function readModel(id: CarId, scene: THREE.Group): TrafficModel {
-  const { headlights, taillights, popUps } = scene.userData;
+  const { headlights, taillights, popUps, feet, glare } = scene.userData;
+  const tyres = (feet ?? []).map(([x, z, w]: number[]) => ({ foot: new THREE.Vector3(x, 0, z), halfWidth: w }));
   const lights = (pair: number[][]) => pair.map((xyz) => new THREE.Vector3().fromArray(xyz));
   const parts: TrafficModel['parts'] = {};
   scene.updateMatrixWorld(true);
@@ -82,7 +87,10 @@ function readModel(id: CarId, scene: THREE.Group): TrafficModel {
       start = end;
     }
   }
-  return { id, parts, vertices, headlights: lights(headlights), taillights: lights(taillights), popUps };
+  return {
+    id, parts, vertices, popUps, tyres,
+    headlights: lights(headlights), taillights: lights(taillights), glare: lights(glare ?? [...headlights, ...taillights]),
+  };
 }
 
 /** Each world owns its GPU attributes. The immutable baked vertex arrays

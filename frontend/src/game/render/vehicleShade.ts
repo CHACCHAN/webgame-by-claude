@@ -65,8 +65,9 @@ export interface ShadeBox {
   node: THREE.Object3D;
   center: THREE.Vector3;
   half: THREE.Vector3;
-  /** On a road car's lower box only. Four independent suspension pivots in FL, FR, RL, RR order. */
-  tyres?: { pivot: THREE.Object3D; radius: number; halfWidth: number }[];
+  /** On a road car's lower box only, in FL, FR, RL, RR order. Racers have suspension.
+   * Traffic instances have a fixed footprint in the chassis frame, shared across cars. */
+  tyres?: readonly ({ pivot: THREE.Object3D; radius: number; halfWidth: number } | { foot: THREE.Vector3; halfWidth: number })[];
 }
 
 /** a vehicle as the shade sees it (`CarVisual`): its boxes, and the slots of the list it got this frame (−1: none) */
@@ -177,13 +178,14 @@ function writeBox(k: number, box: ShadeBox, matrix: THREE.Matrix4, weight: numbe
       at.w = 0;
       continue;
     }
-    tyre.pivot.getWorldPosition(_a);
+    if ('foot' in tyre) _a.copy(tyre.foot).applyMatrix4(_m);
+    else tyre.pivot.getWorldPosition(_a);
     _a.sub(_c);
     for (let i = 0; i < 3; i++) {
       const axis = rows[k * 4 + i];
       at.setComponent(i, axis.x * _a.x + axis.y * _a.y + axis.z * _a.z);
     }
-    at.y -= tyre.radius;
+    if ('radius' in tyre) at.y -= tyre.radius;
     at.w = tyre.halfWidth;
   }
 }

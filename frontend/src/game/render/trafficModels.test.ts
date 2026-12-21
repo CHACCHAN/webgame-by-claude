@@ -9,7 +9,7 @@ import { rigFromTemplate } from './CarModel';
 import { mergeRigidParts } from './mergeParts';
 import { trafficGeometry } from './trafficBody';
 import { KIRIFURI_CARS, loadTrafficModels, trafficModel, TRAFFIC_PARTS, trafficShell } from './trafficModels';
-import { measureCar } from './vehicleShade';
+import { measureCar, shadeBodies, shadeTyre } from './vehicleShade';
 
 const file = (url: string) => readFileSync(new URL(`../../../public${url}`, import.meta.url));
 const traffic = (id: string) => file(`/models/traffic/${id}.glb`);
@@ -66,9 +66,24 @@ describe('baked road and parked cars', () => {
     expect(m.taillights).toEqual(rig.anchors.taillights);
     expect(m.headlights).toHaveLength(2);
     expect(m.taillights).toHaveLength(2);
+    const lens = m.parts.lamp!, index = lens.index!.array;
+    const tri = new THREE.Triangle(), nearest = new THREE.Vector3();
+    const anchors = [...m.headlights, ...m.taillights];
+    expect(m.glare).toHaveLength(4);
+    for (const [i, at] of m.glare.entries()) {
+      expect(at.distanceTo(anchors[i])).toBeLessThan(0.08);
+      let gap = Infinity;
+      for (let k = 0; k < index.length; k += 3) {
+        if (lens.attributes.color.getX(index[k]) < 1.2) continue;
+        tri.setFromAttributeAndIndices(lens.attributes.position, index[k], index[k + 1], index[k + 2]);
+        gap = Math.min(gap, tri.closestPointToPoint(at, nearest).distanceTo(at));
+      }
+      expect(gap).toBeLessThan(0.0006);
+    }
     const group = new THREE.Group();
     for (const part of TRAFFIC_PARTS) group.add(new THREE.Mesh(m.parts[part]!));
-    expect(measureCar(group)).toHaveLength(2);
+    const shade = measureCar(group)!;
+    expect(shade).toHaveLength(2);
     const full = new THREE.Box3().setFromObject(rig.root, true);
     const box = new THREE.Box3().setFromObject(group, true);
     for (const edge of ['min', 'max'] as const) expect(box[edge].distanceTo(full[edge])).toBeLessThan(0.02);
@@ -81,6 +96,21 @@ describe('baked road and parked cars', () => {
       }
     }
     expect(contacts.size).toBe(4);
+    // One immutable set per GLB. Even on a banked road it must land under
+    // exactly the hubs of the player rig, relative to the lower shade box.
+    expect(m.tyres).toHaveLength(4);
+    shade[0].tyres = m.tyres;
+    group.position.set(-3782, 458, 1337);
+    group.rotation.set(-0.11, 1.27, 0.05);
+    shadeBodies(group.position, [{ root: group, shade, shadeSlot: -1, shadeSlots: 0 }]);
+    rig.wheels.forEach(({ pivot }, i) => {
+      const hub = pivot.getWorldPosition(new THREE.Vector3()).setY(0);
+      const v = shadeTyre(0, i);
+      expect(v.w).toBeGreaterThan(0.08);
+      expect(v.w).toBeLessThan(0.19);
+      expect(new THREE.Vector3(v.x, v.y, v.z).add(shade[0].center).distanceTo(hub)).toBeLessThan(0.0001);
+      expect(shadeTyre(1, i).w).toBe(0);
+    });
   });
 
   it('shares the baked vertices across courses with separate BufferAttributes', () => {
