@@ -312,6 +312,8 @@ class Shape:
         if nC[2] < 0:
             nC = mul(nC, -1)
         self.corner = (nC, dot(nC, self.K))
+        # Plan view of the bumper corner, shared by the cladding and the parts seated on it.
+        self.fb_corner = plane((nC[0], 0, nC[2]), (P['xk'] + 0.02, 0, P['fb_z']))
         # tail corner: roof ∩ beltline
         zt = (P['ypk'] - self.tan_r * P['zpk'] - self.yb0) / (self.sb - self.tan_r)
         self.T = (sw, self.yb(zt), zt)
@@ -330,6 +332,11 @@ class Shape:
         self.bar_c = self._chamfer(self.front, self.hood, (0, P['yk'], P['zf']), P['bar'], P['bar_h'], (0, 1, 1))
         kc = self._chamfer(self.corner, self.hood, self.K, P['bar'], P['bar_h'], add(self.corner[0], (0, 1, 0)))
         self.bar_k = kc
+
+    def bumper_z(self, x):
+        """Front bumper surface in plan, including its swept corners."""
+        n, d = self.fb_corner
+        return min(self.P['fb_z'], (d - n[0] * abs(x)) / n[2])
 
     def yb(self, z):
         return self.yb0 + self.sb * z
@@ -383,7 +390,10 @@ class Shape:
 
     def planes(self):
         """(tag, half-space) of the shell, both sides"""
-        L = [('side', self.side), ('upper', self.upper), ('corner', self.corner), ('lower', self.lowerp),
+        # A narrow land catches the light at the stainless rail. Both broad
+        # faces still end on their fitted planes all the way to the tailgate.
+        rail = self._chamfer(self.upper, self.roof, self.T, 0.0023, 0.0023, (1, 1, 0))
+        L = [('rail', rail), ('side', self.side), ('upper', self.upper), ('corner', self.corner), ('lower', self.lowerp),
              ('bar_k', self.bar_k)]
         res = [('hood', self.hood), ('ws', self.ws), ('roof', self.roof), ('face', self.front), ('tg', self.tailgate),
                ('floor', self.floor), ('bar_c', self.bar_c)]
@@ -392,7 +402,7 @@ class Shape:
             res.append((t + '_r', mirror_plane(pl)))
         return res
 
-    def arch_prism(self, front, right=False):
+    def arch_prism(self, front, right=False, bumper=False):
         P = self.P
         k = 'af_' if front else 'ar_'
         bf = (P[k + 'bf_z'], P[k + 'bf_y'])
@@ -411,13 +421,19 @@ class Shape:
         cz = 0.5 * (tf[0] + tr[0])
         cy = 0.5 * (tf[1] + br[1])
         c = (cz, cy)
+        prism = [zy_plane(bf, tf, c), zy_plane(tf, tr, c), zy_plane(tr, br, c)]
         if not front:
-            # rear arch: bf is the front leg's foot (vertical below), br the rear leg's foot
-            prism = [zy_plane(bf, tf, c), zy_plane(tf, tr, c), zy_plane(tr, br, c), plane((0, 0, 1), (0, 0, bf[0])),
-                     plane((-1, 0, 0), (P['liner_x'], 0, 0))]
-        else:
-            prism = [zy_plane(bf, tf, c), zy_plane(tf, tr, c), zy_plane(tr, br, c), plane((0, 0, -1), (0, 0, br[0])),
-                     plane((-1, 0, 0), (P['liner_x'], 0, 0))]
+            prism.append(plane((0, 0, 1), (0, 0, bf[0])))
+        # The rear quarter follows the vertical edge of the flap. The shallow
+        # bumper below it keeps its diagonal cut towards the floor.
+        if front or not bumper:
+            prism.append(plane((0, 0, -1), (0, 0, br[0])))
+        prism.append(plane((-1, 0, 0), (P['liner_x'], 0, 0)))
+        if front and bumper:
+            # Seat the bumper's wheel-facing returns just over the liner.
+            for i in (0, -1):
+                n, d = prism[i]
+                prism[i] = (n, d - 0.002)
         if right:
             prism = [mirror_plane(p) for p in prism]
         return prism
@@ -673,30 +689,34 @@ def features(P, S=None):
     return f
 
 
-def _cut_arches(S, faces):
-    for front in (True, False):
-        for right in (False, True):
-            faces = cut_prism(faces, S.arch_prism(front, right))
-    return faces
+def _cut_bumper(S, faces, front, bounds=()):
+    """Cut the matching wells. Close the exposed cuts at the front against the liner."""
+    returns = []
+    for right in (False, True):
+        prism = S.arch_prism(front, right, bumper=True)
+        faces = cut_prism(faces, prism)
+        if bounds:
+            # Continue the well's inboard edge through the front of the
+            # bumper so the lower chamfer shares vertices with the pan.
+            faces = split(faces, prism[-1])
+            for i in (0, len(prism) - 1):
+                limits = [p for j, p in enumerate(prism) if j != i] + [p for _, p in bounds]
+                panel = wall(prism[i], limits, 'fb_return', 'under')
+                if panel is not None:
+                    returns.append(panel)
+    return faces + returns
 
 
 def bumpers(P, S=None):
     """front and rear bumpers (the black textured plastic of the arch flares), each a convex block cut by the arches"""
     S = S or Shape(P)
-    sw = S.sw
-    # front: top, upper face, lower chamfer, floor; plan corners parallel to the body's corner facets
-    nC = S.corner[0]
-    zff = P['zf'] + P['face_lean']
-    off = P['fb_z'] - zff                     # how far the bumper face stands ahead of the stainless face
-    cf = (nC[0], 0.0, nC[2])
-    cf = unit(cf)
-    corner_pt = (P['xk'] + 0.02, 0.5, P['fb_z'])
+    # The front wraps around two swept corners above a lower chamfer.
     fpl = [('fb_top', plane((0, 1, 0), (0, P['fb_top'], 0))),
            ('fb_face', plane((0, 0, 1), (0, 0, P['fb_z']))),
            ('fb_low', plane3((0, P['fb_low'], P['fb_z']), (1, P['fb_low'], P['fb_z']), (0, P['fb_bot'], P['fb_botz']), (0, -1, 1))),
            ('fb_bot', plane((0, -1, 0), (0, P['fb_bot'], 0))),
            ('fb_back', plane((0, 0, -1), (0, 0, P['af_bf_z'] - 0.25))),
-           ('fb_corner_l', plane(cf, corner_pt)), ('fb_corner_r', mirror_plane(plane(cf, corner_pt))),
+           ('fb_corner_l', S.fb_corner), ('fb_corner_r', mirror_plane(S.fb_corner)),
            ('fb_side_l', plane((1, 0, 0), (P['fb_side'], 0, 0))), ('fb_side_r', plane((-1, 0, 0), (-P['fb_side'], 0, 0)))]
     fb = solid(fpl)
     for f in fb:
@@ -726,7 +746,7 @@ def bumpers(P, S=None):
     rb = rb + solid(lpl)
     for f in rb:
         f.mat = 'clad'
-    return _cut_arches(S, fb), _cut_arches(S, rb)
+    return _cut_bumper(S, fb, front=True, bounds=fpl), _cut_bumper(S, rb, front=False)
 
 
 def arch_outline(P, front):
@@ -772,12 +792,30 @@ def cladding(P, S=None):
     S = S or Shape(P)
     sw = S.sw
     xo = sw + P['cl_out']
+    lower = math.tan(math.radians(P['lower']))
+
+    def seat(p):
+        # The body narrows below the lower crease. Follow it to the sill.
+        z, y = p
+        x = sw - max(0, S.ylc(z) - y) * lower
+        return (x - 0.002, y, z)
+
     faces = []
     for front in (True, False):
         o = arch_outline(P, front)
         k = 'af_' if front else 'ar_'
         c = (0.5 * (P[k + 'tf_z'] + P[k + 'tr_z']), 0.3)
         inn = _offset_line(o, P['cl_w'], c)
+        # Land the back of the step inside the panel, clear of the liner
+        # on the exact same arch cut. The visible outline stays put.
+        back = _offset_line(o, -0.0015, c)
+        if front:
+            # Run both existing diagonals down to the top of the bumper.
+            y = P['fb_top'] - 0.001
+            for line in (o, inn, back):
+                (z0, y0), (z1, y1) = line[:2]
+                line[0] = (z0 + (z1 - z0) * (y - y0) / (y1 - y0), y)
+        base = [seat(p) for p in back]
         tag = 'clad_f' if front else 'clad_r'
         for i in range(len(o) - 1):
             a, b, bi, ai = o[i], o[i + 1], inn[i + 1], inn[i]
@@ -788,7 +826,7 @@ def cladding(P, S=None):
                 f.pts.reverse()
             faces.append(f)
             # step from the side out to the face, along the outer outline
-            st = Face([(sw - 0.002, a[1], a[0]), (xo, a[1], a[0]), (xo, b[1], b[0]), (sw - 0.002, b[1], b[0])], tag, 'clad')
+            st = Face([base[i], (xo, a[1], a[0]), (xo, b[1], b[0]), base[i + 1]], tag, 'clad')
             mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
             away = (mid[0] - c[0], mid[1] - c[1])
             if st.normal()[2] * away[0] + st.normal()[1] * away[1] < 0:
@@ -800,10 +838,10 @@ def cladding(P, S=None):
                 rt.pts.reverse()
             faces.append(rt)
         # end caps at the leg feet
-        for i, j in ((0, 0), (len(o) - 1, len(o) - 1)):
-            a, ai = o[i], inn[j]
-            cap = Face([(sw - 0.002, a[1], a[0]), (xo, a[1], a[0]), (xo, ai[1], ai[0]), (sw - 0.12, ai[1], ai[0])], tag, 'clad')
-            if cap.normal()[1] > 0 and a[1] < 0.5:
+        for i in (0, -1):
+            a, ai = o[i], inn[i]
+            cap = Face([base[i], (xo, a[1], a[0]), (xo, ai[1], ai[0]), (sw - 0.12, ai[1], ai[0])], tag, 'clad')
+            if cap.normal()[1] > 0:
                 cap.pts.reverse()
             faces.append(cap)
     return faces
@@ -813,8 +851,11 @@ def rocker(P, S=None):
     """black sill cladding under the doors, between the arches (left side)"""
     S = S or Shape(P)
     x_top = S.sw - (S.ylc(0.0) - P['y_db']) * math.tan(math.radians(P['lower']))
+    # Seat the top just inside the floor pan. Leave the same clearance
+    # between the foot and the caps of the arch legs.
+    top, foot = P['y_db'] + 0.001, P['y_rk'] + 0.001
     pl = [('rk_out', plane3((x_top + 0.008, P['y_db'], 0), (x_top + 0.008, P['y_db'], 1), (x_top - 0.010, P['y_rk'], 0), (1, 0, 0))),
-          ('rk_top', plane((0, 1, 0), (0, P['y_db'], 0))), ('rk_bot', plane((0, -1, 0), (0, P['y_rk'], 0))),
+          ('rk_top', plane((0, 1, 0), (0, top, 0))), ('rk_bot', plane((0, -1, 0), (0, foot, 0))),
           ('rk_in', plane((-1, 0, 0), (0.55, 0, 0))),
           ('rk_f', plane((0, 0, 1), (0, 0, P['af_br_z'] + 0.02))), ('rk_r', plane((0, 0, -1), (0, 0, P['ar_bf_z'] - 0.02)))]
     f = solid(pl)

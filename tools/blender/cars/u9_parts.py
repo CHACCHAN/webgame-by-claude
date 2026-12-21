@@ -4,6 +4,7 @@ the small details: u9_details.)
 """
 import math
 import os
+from collections import Counter
 
 import bmesh
 import bpy
@@ -79,6 +80,73 @@ def arch_cutters(mats):
     return out
 
 
+def finish_shell(shell, mats):
+    """Close the ends only after taking the projection surface for the lamps."""
+    bm = bmesh.new()
+    bm.from_mesh(shell.data)
+    # A cut almost through a ring vertex leaves a sliver that turns
+    # over when its endpoints round to the same depth in the GLB.
+    rim = [v for v in bm.verts if any(not f.smooth for f in v.link_faces)]
+    bmesh.ops.remove_doubles(bm, verts=rim, dist=.0004)
+
+    for z in (BD.ZN, BD.ZT):
+        # The upper part of each collapsed station folds over itself.
+        top = BD.C0(z)
+        cap = [v for v in bm.verts if abs(v.co.y + z) < 1e-6 and v.co.z > top - 1e-6]
+        bmesh.ops.pointmerge(bm, verts=cap, merge_co=K.B(0, top, z))
+        foot = [v for v in bm.verts if abs(v.co.y + z) < 1e-6 and v.co.z < BD.YB(z) + 1e-6]
+        bmesh.ops.pointmerge(bm, verts=foot, merge_co=min(foot, key=lambda v: v.co.z).co.copy())
+
+    # The shoulder valley also doubles back along the centre line.
+    dip = BD.C2(BD.ZT)
+    points = [v for v in bm.verts if abs(v.co.y + BD.ZT) < 1e-6 and abs(v.co.z - dip) < .007]
+    bmesh.ops.pointmerge(bm, verts=points, merge_co=K.B(0, dip, BD.ZT))
+
+    # Keep the sharp fold where the valley reaches the deck.
+    bm.normal_update()
+    for e in points[0].link_edges:
+        if e.calc_face_angle(0.) > math.radians(70):
+            e.smooth = False
+    _roof_returns(bm, list(shell.data.materials).index(mats['trim']))
+    bm.to_mesh(shell.data)
+    bm.free()
+
+
+def _roof_returns(bm, roof):
+    # The roof trim and glass go into separately quantised meshes.
+    # Turn the trim in under the glass and deck across the rounding gap.
+    loops = [l for f in bm.faces if f.material_index == roof for l in f.loops
+             if l.link_loop_radial_next.face.material_index != roof]
+    count = Counter(l.vert for l in loops)
+
+    def key(l, v):
+        # The A-pillar and roof meet at one corner. Turn each side
+        # under its own pane instead of crossing the returns there.
+        return v, l.link_loop_radial_next.face if count[v] > 1 else None
+
+    rim = [(key(l, l.vert), key(l, l.link_loop_next.vert)) for l in loops]
+    along = {}
+    for a, b in rim:
+        d = (b[0].co - a[0].co).normalized()
+        for k in (a, b):
+            along[k] = along.get(k, Vector()) + d
+    lip = {}
+    for k, t in along.items():
+        v = k[0]
+        # Keep the width of the return through a corner.
+        width = .004 / max(.7, t.length * .5)
+        # Drop below the pane first. A shallow ramp breaks through
+        # the glass where the two meshes round in opposite directions.
+        across = t.cross(v.normal).normalized()
+        base = v.co - v.normal * .00055
+        lip[k] = bm.verts.new(v.co), bm.verts.new(base + across * .0008), bm.verts.new(base + across * width)
+    for a, b in rim:
+        for i in range(2):
+            f = bm.faces.new([lip[b][i], lip[a][i], lip[a][i + 1], lip[b][i + 1]])
+            f.material_index = roof
+            f.smooth = True
+
+
 def body_shell(body, mats, count):
     shell = BD.shell('shell', mats).build(body, weld=0)
     whole = shell.copy()
@@ -86,6 +154,7 @@ def body_shell(body, mats, count):
     bpy.context.scene.collection.objects.link(whole)
     bvh = K.bvh_of(whole)
     K.boolean(shell, arch_cutters(mats))
+    finish_shell(shell, mats)
     K.drop_unused_slots(shell)
     count['shell'] = K.obj_tris(shell)
     me = whole.data
@@ -402,6 +471,41 @@ def cabin(body, mats, count):
     CC.build(fur, body, mats.mats)
 
 
+def _wheel_wells(body, made, trim):
+    # Fan the cut faces from inside their perimeters, with the panel
+    # UVs intact. A diagonal spanning the bent arch edge turns over.
+    # Do this after consolidation so each wall gets one box projection.
+    # The arch cutters are the flat faces in the underbody swatch.
+    added = 0
+    _, u, v = trim.where['under']
+    hw = trim.cell / trim.n / 2
+    for o in made:
+        if o.parent != body:
+            continue
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        layer = bm.loops.layers.uv.active
+        walls = []
+        for f in bm.faces:
+            if not f.smooth:
+                x, y = f.loops[0][layer].uv
+                if abs(x - u) < hw and abs(y - v) < hw:
+                    walls.append(f)
+        # Keep a crease at the body and at the large inner end walls.
+        for f in walls:
+            for e in f.edges:
+                if len(f.verts) > 10 or any(g.smooth for g in e.link_faces):
+                    e.smooth = False
+        for f in walls:
+            f.smooth = True
+        polygons = [f for f in walls if len(f.verts) > 4]
+        added += 2 * len(polygons)
+        bmesh.ops.poke(bm, faces=polygons, center_mode='MEAN')
+        bm.to_mesh(o.data)
+        bm.free()
+    return added
+
+
 def finish(root, body, mats, count):
     """after the body's last deformation (car_common): what hangs under the floor of an electric car (the battery
     case, a drive unit, shafts and arms at each axle), the plain materials into two painted atlases, every corner's
@@ -420,6 +524,7 @@ def finish(root, body, mats, count):
     disc_rgb, disc_orm, disc_nrm = CC.disc_maps()
     rim_atlas.region('disc', disc_rgb, 0.34, 0.92, orm=disc_orm, normal=disc_nrm)
     made = CC.consolidate(root, trim, rim_atlas, own=('tire', 'carbon', 'lightstrip'))
+    count['shell'] += _wheel_wells(body, made, trim)
     tyres = [o for o in root.children_recursive
              if o.type == 'MESH' and any(mm and mm.name == 'tire' for mm in o.data.materials)]
     CC.bake_ao(root, made + tyres)

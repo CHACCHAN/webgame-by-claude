@@ -4,6 +4,7 @@ bar), door mirrors, the single wiper, side markers, the T badge and a simple cab
 (cybertruck_shape); every piece is built for the left side and mirrored where the truck has two.
 """
 import math
+from functools import cache
 
 import cybertruck_shape as CS
 
@@ -115,12 +116,14 @@ def lamps(P, S, lamp_spec=None):
     # side markers: amber at the front bumper's side, red reflectors at the rear bumper's side (not lamp material: the
     # game takes the tail lamps' position from the taillight faces)
     def marker(z0, z1, y0, y1, x, mat):
-        f = CS.Face([(x, y0, z0), (x, y0, z1), (x, y1, z1), (x, y1, z0)], 'marker', mat)
-        if f.normal()[0] < 0:
-            f.pts.reverse()
-        f.uvs = [(0.75, 0.5)] * 4
-        return [f]
-    mk = marker(P['fb_z'] - 0.20, P['fb_z'] - 0.12, P['fb_top'] - 0.035, P['fb_top'] - 0.012, P['fb_side'] + 0.003, 'indicator')
+        # Keep the lens on the flat side and return its edges into the panel.
+        faces = CS.box_faces(x - 0.005, x, y0, y1, z0, z1, 'marker')
+        for f in faces:
+            f.mat = mat
+        return faces
+
+    z = S.bumper_z(P['fb_side']) - 0.008
+    mk = marker(z - 0.080, z, P['fb_top'] - 0.035, P['fb_top'] - 0.012, P['fb_side'] + 0.003, 'indicator')
     res += mk + mirrored(mk)
     # rear reflectors: on the side just under the stainless near the tail, and facing back on the black strip between
     # the tailgate's stainless and the bumper, near the corners (photos p150, p193)
@@ -217,23 +220,98 @@ def _panel_image(paint, shade):
 
 
 def _join_edges(f, points):
-    """The pillar meets the fold midway along another face's edge. Match
-    its subdivisions on both sides before rounding to the GLB grid."""
+    """Give both sides of a joint the same edge vertices before rounding to the GLB grid."""
     ring = []
     for a, b in zip(f.pts, f.pts[1:] + f.pts[:1]):
         ring.append(a)
         ab = CS.sub(b, a)
+        length2 = CS.dot(ab, ab)
         edge = []
         for p in points:
             ap = CS.sub(p, a)
-            t = CS.dot(ab, ap) / CS.dot(ab, ab)
+            t = CS.dot(ab, ap) / length2
             if 1e-5 < t < 1 - 1e-5 and CS.norm(CS.sub(ap, CS.mul(ab, t))) < 1e-6:
                 edge.append((t, p))
         ring.extend(p for t, p in sorted(edge))
     if len(ring) == len(f.pts):
         return [f]
-    c = f.centre()
-    return [CS.Face([a, b, c], f.tag) for a, b in zip(ring, ring[1:] + ring[:1])]
+
+    # Triangulate the convex ring without extra vertices. An ear or fan
+    # thinner than a grid step can flip as the positions are rounded.
+    # Minimise the sum of inverse squared triangle heights.
+    @cache
+    def split(i, j):
+        if j == i + 1:
+            return 0, []
+        cost, pieces = math.inf, []
+        for k in range(i + 1, j):
+            a, b, c = ring[i], ring[k], ring[j]
+            ab, ac, bc = CS.sub(b, a), CS.sub(c, a), CS.sub(c, b)
+            area = CS.cross(ab, ac)
+            longest2 = max(CS.dot(v, v) for v in (ab, ac, bc))
+            left_cost, left = split(i, k)
+            right_cost, right = split(k, j)
+            total = left_cost + right_cost + longest2 / max(CS.dot(area, area), 1e-30)
+            if total < cost:
+                cost, pieces = total, left + right + [CS.Face([a, b, c], f.tag, f.mat)]
+        return cost, pieces
+
+    return split(0, len(ring) - 1)[1]
+
+
+def _seat_trim(S, faces):
+    """The GLB rounds the trim and the steel/glass on separate grids (~0.34 mm).
+    Extend flush trim under the neighbouring face and fold the angled edges in."""
+    planes = S.planes()
+    clearance = 0.00065
+
+    def tuck(q):
+        # At a three-way corner the return must also clear the third plane.
+        for _, (n, d) in planes:
+            excess = CS.dot(q, n) - d + clearance
+            if excess > 0:
+                q = CS.sub(q, CS.mul(n, excess))
+        return q
+
+    def key(p):
+        return tuple(round(c, 7) for c in p)
+
+    trim = [f for f in faces if f.mat in ('trim', 'clad', 'vault', 'under')]
+    edges = {(key(a), key(b)): f for f in trim for a, b in zip(f.pts, f.pts[1:] + f.pts[:1])}
+    returns, offsets = [], {}
+    for f in faces:
+        if f.mat not in ('paint', 'glass', 'headlight'):
+            continue
+        n = f.normal()
+        for a, b in zip(f.pts, f.pts[1:] + f.pts[:1]):
+            neighbour = edges.get((key(b), key(a)))
+            if neighbour is None or neighbour.tag == 'floor':
+                continue
+            into = CS.cross(n, CS.unit(CS.sub(b, a)))
+            alignment = CS.dot(neighbour.normal(), n)
+            if alignment > 0.99:
+                # Extend the actual panel. A thin extra strip alone collapses
+                # in the traffic model, opening a slit along the seal.
+                for p in (a, b):
+                    offsets.setdefault(key(p), []).append(into)
+                continue
+            # The acute fold beside the tailgate needs a longer, shallower return.
+            width, depth = (0.005, clearance) if alignment < -0.8 else (0.003, 0.001)
+            lap = CS.sub(CS.mul(into, width), CS.mul(n, depth))
+            returns.append(CS.Face([a, b, tuck(CS.add(b, lap)), tuck(CS.add(a, lap))], 'lap', neighbour.mat))
+
+    def seat(p):
+        directions = offsets.get(key(p))
+        if not directions:
+            return p
+        # Mitre corners along their bisector. Limit the reach at the window tips.
+        direction = CS.unit(tuple(sum(t) for t in zip(*directions)))
+        reach = 0.0025 / max(0.35, min(CS.dot(direction, v) for v in directions))
+        return tuck(CS.add(p, CS.mul(direction, reach)))
+
+    for f in trim + returns:
+        f.pts = [seat(p) for p in f.pts]
+    return faces + returns
 
 
 def panel_seams(P, S, skin, paint):
@@ -258,38 +336,28 @@ def panel_seams(P, S, skin, paint):
     def distance(point, z, slope):
         return point[2] - z - slope * (point[1] - P['y_db'])
 
-    points = list(dict.fromkeys(p for f in skin if door(f) for p in f.pts))
+    points = CS._dedupe([p for f in skin for p in f.pts])
     result = []
     for f in skin:
-        if not door(f):
-            result.append(f)
-            continue
         pieces = _join_edges(f, points)
+        result.extend(pieces)
+        if not door(f):
+            continue
         for z, slope in cuts:
             if abs(distance(f.centre(), z, slope)) <= band:
                 for poly in pieces:
                     poly.uvs = [(.5 + distance(q, z, slope) / .16, .5) for q in poly.pts]
                 break
-        result.extend(pieces)
-
-    # A narrow lip tucked behind the base of the seal catches the sub-mm
-    # gaps between the independently quantised trim and stainless meshes.
-    window = CS.window_poly(S)
-    low, high = window[-1][2], window[0][2]
-    pts = [CS.sub(S.up(z, P['w_bot'] + v), (.0015, 0, 0))
-           for z, v in ((low, -.003), (low, .003), (high, .003), (high, -.003))]
-    lip = CS.Face(pts, 'seal_l', 'trim')
-    result += [lip] + mirrored([lip])
 
     u, v = np.meshgrid(np.arange(256) + .5, np.arange(16) + .5)
     d = (u - 128) * (160 / 256)
     shade = 1 - (.66 * np.exp(-(d / 2.35) ** 4) + .18 * np.exp(-(d / 4.35) ** 2)) * np.clip((8 - abs(v - 8)) / 4, 0, 1)
     _panel_image(paint, shade)
-    return result
+    return _seat_trim(S, result)
 
 
 def edge_rounds(part, P, S, arches):
-    """Catch the light on the arch returns and the back of the bumper, inside the measured extent."""
+    """Catch the light on the arch returns and bumpers, inside the measured extent."""
     import bmesh
     bm = part.bm
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
@@ -302,11 +370,28 @@ def edge_rounds(part, P, S, arches):
 
     edges = [e for e in bm.edges if e.is_manifold and all(outside(v) for v in e.verts) and e.calc_face_angle() > 0.5]
     if edges:
-        bmesh.ops.bevel(bm, geom=edges, offset=0.005 if arches else 0.008, segments=2, affect='EDGES', clamp_overlap=True)
+        # A single flat on the bumper keeps its rear extent in the traffic mesh.
+        bmesh.ops.bevel(bm, geom=edges, offset=0.005 if arches else 0.008, segments=2 if arches else 1,
+                        profile=0.5, affect='EDGES', clamp_overlap=True)
+    if not arches:
+        # Follow the front facets up to the lip, clear of the marker.
+        def nose(v):
+            return abs(-v.co.y - S.bumper_z(v.co.x)) < 1e-5
+
+        edges = [e for e in bm.edges if e.is_manifold and all(nose(v) for v in e.verts) and e.calc_face_angle() > 0.4]
+        if edges:
+            bmesh.ops.bevel(bm, geom=edges, offset=0.004, segments=1, affect='EDGES', clamp_overlap=True)
+
+    # Bevel can emit the same faces in a different order between builds.
+    # Stabilise these parts before the atlas assigns vertices by first use.
+    order = sorted(bm.faces, key=lambda f: sorted(tuple(v.co) for v in f.verts))
+    bm.faces.sort(key={f: i for i, f in enumerate(order)}.__getitem__)
+    bm.faces.index_update()
 
 
 def bumper_details(part, P, S):
     """front: lower grille and tow-hook covers; rear: bumper treads, plate carrier and hitch receiver"""
+    from mathutils import Matrix
     zf = P['fb_z']
     y0, y1 = P['fb_low'] + 0.006, P['fb_low'] + 0.072
     part.box('under', -0.56, 0.56, y0, y1, zf - 0.01, zf + 0.003)
@@ -314,8 +399,12 @@ def bumper_details(part, P, S):
     for k in range(n):
         y = y0 + (k + 0.5) * (y1 - y0) / n
         part.box('trim', -0.55, 0.55, y - 0.004, y + 0.004, zf - 0.01, zf + 0.008)
+    # Seat the two tow covers on the swept corner facets.
+    normal, _ = S.fb_corner
     for sx in (-1, 1):
-        part.box('trim', sx * 0.72 - 0.04, sx * 0.72 + 0.04, y1 + 0.02, y1 + 0.07, zf - 0.01, zf + 0.004, bevel=0.006)
+        x = sx * 0.72
+        mount = Matrix.Translation((x, 0, S.bumper_z(x))) @ Matrix.Rotation(sx * math.atan2(normal[0], normal[2]), 4, 'Y')
+        part.box('trim', -0.04, 0.04, y1 + 0.02, y1 + 0.07, -0.01, 0.004, bevel=0.006, matrix=mount)
     # Shallow tread ribs on the two rear steps and an unlettered carrier in the plate recess.
     top, rear = P['rb_top'], P['rb_z']
     zc = min(rear + P['rb_cd'], S.T[2] + (S.T[1] - top) * S.tg_tl - 0.005)
@@ -377,9 +466,16 @@ def mirror_unit(P, S):
                   (x0 + 0.015, y1 - 0.015, z0 - 0.002)], 'mglass', 'chrome')]
     if g[0].normal()[2] > 0:
         g[0].pts.reverse()
-    xa = S.sw - 0.04
-    arm = convex([('a_in', CS.plane((-1, 0, 0), (xa, 0, 0))), ('a_out', CS.plane((1, 0, 0), (x0 + 0.01, 0, 0))),
-                  ('a_bot', CS.plane((0, -1, 0), (0, y0 + 0.01, 0))), ('a_top', CS.plane((0, 1, 0), (0, y0 + 0.055, 0))),
+    # Carry the arm into the door just below the seal. Its inboard end
+    # follows the panel slope. The outboard end stays in the housing.
+    def arm_plane(v, y, sign):
+        a, b = S.up(z0 + 0.10, v), S.up(z0 + 0.20, v)
+        return CS.plane3(a, b, (x0, y, z0 + 0.15), (0, sign, 0))
+
+    n, d = S.upper
+    arm = convex([('a_in', (CS.mul(n, -1), -d + 0.0015)), ('a_out', CS.plane((1, 0, 0), (x0 + 0.01, 0, 0))),
+                  ('a_bot', arm_plane(P['w_bot'] - 0.05, y0 + 0.01, -1)),
+                  ('a_top', arm_plane(P['w_bot'] - 0.005, y0 + 0.055, 1)),
                   ('a_back', CS.plane((0, 0, -1), (0, 0, z0 + 0.10))), ('a_front', CS.plane((0, 0, 1), (0, 0, z0 + 0.20)))], 'trim')
     return housing + g + arm
 
@@ -393,7 +489,8 @@ def wiper(P, S):
     inward = CS.unit(CS.cross(n, d))
     if inward[0] > 0:
         inward = CS.mul(inward, -1)
-    p0 = CS.add(CS.add(a, CS.mul(inward, 0.10)), CS.mul(n, 0.025))
+    # Allow 1 mm of overlap for the 12 mm blade before quantisation.
+    p0 = CS.add(CS.add(a, CS.mul(inward, 0.10)), CS.mul(n, 0.005))
     p1 = CS.add(p0, CS.mul(d, 1.25))
     return p0, p1
 
@@ -403,12 +500,15 @@ def vault_ribs(part, P, S):
     T = S.T
     z0, z1 = P['z_rg'] + 0.05, T[2] + 0.06
     n = int((z0 - z1) / 0.07)
+    half = 0.006
     for k in range(n + 1):
         z = z0 - k * (z0 - z1) / n
+        if z + half > P['z_rg']:  # Keep the existing pitch up to the glass.
+            continue
         a = S.up(z, S.v_roof(z))
         x = a[0] - P['rail'] - 0.01
         y = P['ypk'] + (z - P['zpk']) * S.tan_r
-        part.box('vault', -x, x, y - 0.004, y + 0.004, z - 0.006, z + 0.006)
+        part.box('vault', -x, x, y - 0.004, y + 0.004, z - half, z + half)
 
 
 def underbody(part, P, S):

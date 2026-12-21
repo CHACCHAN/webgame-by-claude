@@ -14,6 +14,7 @@ from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 
 import u9_kit as K
+import u9_body as BD
 import u9_data as D
 
 
@@ -58,6 +59,9 @@ class Frame:
         self.e1 = (e1 - self.d * e1.dot(self.d)).normalized()
         self.e2 = self.d.cross(self.e1).normalized()
 
+    def outward(self, face):
+        return K.B(*self.d)
+
     def at(self, u, v, w=0.0):
         return self.c + self.e1 * u + self.e2 * v + self.d * w
 
@@ -84,10 +88,14 @@ def resample_closed(poly, step):
     return out
 
 
-def flat_patch(part, bvh, outline, fr, mat, lift=0.003, step=0.02, uvbox=None, holes=()):
+def flat_patch(part, bvh, outline, fr, mat, lift=0.003, step=0.02, uvbox=None, holes=(), inset=0.0, lift_delta=None):
     """a patch on the surface inside a 2-D outline (any simple polygon, frame fr): constrained Delaunay over the outline
     and a grid of inner points, every vertex projected onto the body along -d and lifted along the normal; UVs planar
-    in the frame, into uvbox (u0, v0, u1, v1). Returns the outline's surface points."""
+    in the frame, into uvbox (u0, v0, u1, v1). An optional lift_delta(y) varies the stand-off along the height.
+    With inset, turn the edges back that far under the skin. Returns the outline's surface points."""
+    def height(p):
+        return lift + lift_delta(p.y) if lift_delta else lift
+
     ring = resample_closed(K.ccw(outline), step * 0.7)
     us = [p[0] for p in ring]
     vs = [p[1] for p in ring]
@@ -132,10 +140,12 @@ def flat_patch(part, bvh, outline, fr, mat, lift=0.003, step=0.02, uvbox=None, h
                 if pi is not None and pj is not None and (pi - pj).length > 0.25 * step:
                     q = (vco[i] + vco[j]) * 0.5
                     h = fr.hit(bvh, q.x, q.y, strict=True)
-                    if h[0] is not None and abs((h[0] - (pi + pj) * 0.5).dot(h[1])) > 0.4 * lift:
-                        vco.append(q)
-                        hits.append(h)
-                        mid[k] = len(vco) - 1
+                    if h[0] is not None:
+                        sag = abs((h[0] - (pi + pj) * 0.5).dot(h[1]))
+                        if sag > 0.4 * min(lift, height(h[0])):
+                            vco.append(q)
+                            hits.append(h)
+                            mid[k] = len(vco) - 1
             return mid[k]
 
         split = []
@@ -159,7 +169,7 @@ def flat_patch(part, bvh, outline, fr, mat, lift=0.003, step=0.02, uvbox=None, h
     vmap = []
     surf = []
     for p, n in hits:
-        vmap.append(None if p is None else part.vert(p + n * lift))
+        vmap.append(None if p is None else part.vert(p + n * height(p)))
         surf.append(p)
     idx = part.slot(mat)
     made = []
@@ -179,12 +189,20 @@ def flat_patch(part, bvh, outline, fr, mat, lift=0.003, step=0.02, uvbox=None, h
             loop[part.uv].uv = (box[0] + (box[2] - box[0]) * (q.x - u0) / max(1e-9, u1 - u0),
                                 box[1] + (box[3] - box[1]) * (q.y - v0) / max(1e-9, v1 - v0))
     part.bm.normal_update()
-    out = K.B(*fr.d) - K.B(0, 0, 0)
     # The opposite side and other panels can share this material. Orient
     # only this patch, in its own projection frame.
     for f in made:
-        if f.normal.dot(out) < 0:
+        if f.normal.dot(fr.outward(f)) < 0:
             f.normal_flip()
+    if inset:
+        # Bring the exposed edge back into the panel below it, including
+        # any midpoints added where the body turns away.
+        rim = [(l.vert, l.link_loop_next.vert) for f in made for l in f.loops if l.edge.is_boundary]
+        boundary = {v for pair in rim for v in pair}
+        inner = {v: part.vert(p - n * inset) for v, (p, n) in zip(vmap, hits) if v in boundary}
+        for a, b in rim:
+            part.bm.edges.get((a, b)).smooth = False
+            part.face([b, a, inner[a], inner[b]], mat)
     return surf
 
 
@@ -310,8 +328,9 @@ def headlamps(part, mats, bvh):
             strip(part, bvh, polyline([a, b], 5), fr, 0.003, mats['headlight'], lift=0.0065, uv=UV_FIN)
 
 
-def edging(part, bvh, fr, line, section, finishes, taper=False, smooth=False):
-    """Run a section (offset to the left, lift from the skin) along a line on a rear panel."""
+def edging(part, bvh, fr, line, section, finishes, taper=False, smooth=False, sink=0.0):
+    """Run a section (offset to the left, lift from the skin) along a panel.
+    Sink the ends of a taper to finish the section inside the panel."""
     hits = [fr.hit(bvh, u, v, strict=True) for u, v in line]
     closed = line[0] == line[-1]
     adjacent = [hits[-2] if closed else hits[0], *hits, hits[1] if closed else hits[-1]]
@@ -323,7 +342,7 @@ def edging(part, bvh, fr, line, section, finishes, taper=False, smooth=False):
         a, b = adjacent[i][0] or p, adjacent[i + 2][0] or p
         across = n.cross(b - a).normalized()
         scale = min(1.0, (min(i, len(line) - 1 - i) + 0.5) / 3) if taper else 1.0
-        row = [p + across * (d * scale) + n * (h * scale) for d, h in section]
+        row = [p + across * (d * scale) + n * (h * scale - sink * (1 - scale)) for d, h in section]
         if prev and (row[0] - prev[0]).length < 0.10:
             for j, mat in enumerate(finishes):
                 part.face([prev[j], row[j], row[j + 1], prev[j + 1]], mat, smooth=smooth, out=n)
@@ -394,8 +413,14 @@ def taillamp(part, mats, bvh):
 def side(part, mats, bvh):
     """Follow the return of the tail band along the wing, fair the rear
     wheel opening and meet both edges of the side intake at the door."""
+    def cut_at_arch(points):
+        # Trim after sampling the rim to keep its crown in place.
+        return [(min(z, 1.037), y) for z, y in points]
+
     for s in (1, -1):
         fr = Frame((s, 0, 0), (s, 0, 0), (0, 0, 1))
+        # Sample both sills from the floor up, on the same grid.
+        fr.e2 = Vector((0, 1, 0))
 
         def yz(path):
             return [fr.uv((s * x, y, z)) for x, y, z in path]
@@ -404,18 +429,18 @@ def side(part, mats, bvh):
         # is the uncut body, including the part under the front tyre.
         side = list(D.SIDE)
         side[5] = (.929, .729, -.382)
-        side[-3:] = [(.923, .248, 1.043), (.95, .151, 1.045), (.95, .151, -1.001)]
-        flat_patch(part, bvh, yz(side), fr, mats['carbon'], lift=.003, step=.041)
+        side[-3:] = [(.923, .248, 1.043), (.95, .151, 1.034), (.95, .151, -1.001)]
+        flat_patch(part, bvh, cut_at_arch(yz(side)), fr, mats['carbon'], lift=.003, step=.050, inset=.0018)
 
         # A dark inset and its forward-facing return inside the existing slot.
         slot = [(.96, .383, -.138), (.956, .551, -.233), (.929, .716, -.361),
                 (.934, .680, -.242), (.962, .552, -.102), (.960, .403, .035)]
-        flat_patch(part, bvh, yz(slot), fr, mats['grille'], lift=.005, step=.026)
+        flat_patch(part, bvh, yz(slot), fr, mats['grille'], lift=.005, step=.026, inset=.0008)
         for path, roll in ((side[:6], .011), (side[5:12], .016)):
-            line = polyline(yz(path), 32)
+            line = cut_at_arch(polyline(yz(path), 32))
             if s < 0:
                 line.reverse()
-            edging(part, bvh, fr, line, [(-.004, .0005), (.000, roll), (.007, roll), (.014, .004)],
+            edging(part, bvh, fr, line, [(-.004, -.0015), (.000, roll), (.007, roll), (.014, .0005)],
                    [mats['trim'], mats['carbon'], mats['trim']], taper=True, smooth=True)
 
         # Tuck the ends into the tail housing and the paint. At the arch
@@ -425,19 +450,25 @@ def side(part, mats, bvh):
         trace.insert(3, (.986, .795, -1.440))
         line = K.catmull(yz(trace), 62, closed=False)
         edging(part, bvh, fr, line,
-               [(-.007, .0004), (-.005, .004), (.004, .0048), (.007, .0004)],
-               [mats['trim'], mats['grille'], mats['trim']], taper=True, smooth=True)
+               [(-.007, -.0015), (-.005, .004), (.004, .0048), (.007, -.0015)],
+               [mats['trim'], mats['grille'], mats['trim']], taper=True, smooth=True, sink=.0018)
 
 
 # ------------------------------------------------------------------ black sections, splitter, diffuser
-class _Chin:
-    """Project radially about the front axle. Front rays were grazing
-    the corners of the skirt and jumping past the undercut."""
-    d = Vector((0, 0, 1))
-    axis = 1.45
+class _Bumper:
+    """Project radially about an axle. Parallel rays graze the bumper's
+    corners and jump past the undercut."""
+    def __init__(self, end):
+        self.end = end
+        self.axis = end * BD.AXLE
+
+    def outward(self, face):
+        # At the corners an axial test can flip a triangle on the return.
+        c = K.G(face.calc_center_median())
+        return K.B(c.x, 0., c.z - self.axis)
 
     def hit(self, bvh, u, v, strict=False):
-        return K.project(bvh, (0., v, self.axis), (math.sin(u), 0., math.cos(u)), back=1.7)
+        return K.project(bvh, (0., v, self.axis), (self.end * math.sin(u), 0., self.end * math.cos(u)), back=1.7)
 
 
 def front_black(part, mats, bvh):
@@ -446,10 +477,13 @@ def front_black(part, mats, bvh):
     half = [(x, y) for x, y, z in D.FPAINT]
     roof = half + [(-u, v) for u, v in half[-2::-1]]
     bot = D.FRONT_BLACK_BOTTOM
-    band = [(math.atan2(x, z - _Chin.axis), y) for x, y, z in D.FPAINT]
+    chin = _Bumper(1)
+    band = [(math.atan2(x, z - chin.axis), y) for x, y, z in D.FPAINT]
     corner = abs(band[0][0]) + .10
     poly = band + [(-u, v) for u, v in band[-2::-1]] + [(corner, bot), (-corner, bot)]
-    flat_patch(part, bvh, poly, _Chin(), mats['trim'], lift=.0032, step=.042)
+    # Clear the crease where the lower corners turn under the floor.
+    flat_patch(part, bvh, poly, chin, mats['trim'], lift=.0032, step=.042, inset=.0025,
+               lift_delta=lambda y: .0024 * K.smoothstep(.19, .11, y))
     # The inner and outer openings are separated at the low point of
     # the measured paint edge. Keep the plate on its original surface.
     centre = [(x * .973, y - .025) for x, y in roof[6:-6]]
@@ -585,11 +619,32 @@ def rear_black(part, mats, bvh):
     right = [(-u, v) for u, v in reversed(left)]
     top_l = [(-x, y + 0.008) for x, y, z in D.TL[7:]]       # the band's lower edge, outer end -> centre (u < 0)
     top = [(-u, v) for u, v in top_l] + list(reversed(top_l))[1:]
-    flat_patch(part, bvh, left + right + top, fr, mats['carbon'], lift=0.0025, step=0.025)
     edge = [(-x, y) for x, y, z in reversed(D.RPAINT[6:])]  # the diffuser's top edge, outer end -> centre (u < 0)
-    yb = D.DIFFUSER_BOTTOM
-    poly = edge + [(-u, v) for u, v in reversed(edge)][1:] + [(-edge[0][0], yb), (edge[0][0], yb)]
-    flat_patch(part, bvh, poly, fr, mats['carbon'], lift=0.0025, step=0.03)
+    # Carry the traced edges into the radial projection. The centre and
+    # diffuser share one skin behind the rail, turning in behind the wheel.
+    rear = _Bumper(-1)
+
+    def radial(path):
+        band = []
+        for u, y in path:
+            p, _ = fr.hit(bvh, u, y)
+            band.append((math.atan2(u, rear.axis - p.z), y))
+        return band
+
+    half = radial(left + edge[-2::-1])
+    for j in range(8):
+        t = j / 7
+        y = K.lerp(.42, D.DIFFUSER_BOTTOM, t)
+        z = -2.06 + .12 * (2 * t - t * t)
+        p, _ = K.project(bvh, (1, y, z), (1, 0, 0))
+        half.append((math.atan2(-p.x, rear.axis - z), y))
+    poly = half + [(-u, v) for u, v in reversed(half)] + radial(top)
+
+    def clearance(y):
+        # Clear the crease at the bottom but stay under the tail lamp.
+        return .0008 * K.smoothstep(.50, .38, y) - .001 * K.smoothstep(.746, .808, y)
+
+    flat_patch(part, bvh, poly, rear, mats['carbon'], lift=.0025, step=.039, inset=.00275, lift_delta=clearance)
     # Return the edges of the centre panel to the boot and diffuser.
     for path in (left, right):
         edging(part, bvh, fr, K.catmull(path, 22, closed=False),
@@ -598,16 +653,17 @@ def rear_black(part, mats, bvh):
     # The split across the top of the diffuser, with a carbon return catching the sky.
     rail = polyline(edge + [(0, edge[-1][1])], 40)
     edging(part, bvh, fr, rail + [(-u, v) for u, v in reversed(rail)][1:],
-           [(-0.016, 0.002), (-0.010, 0.013), (-0.004, 0.014), (0.002, 0.0035)],
+           [(-0.016, -.002), (-0.010, 0.013), (-0.004, 0.014), (0.002, -.002)],
            [mats['trim'], mats['carbon'], mats['grille']])
 
 
 def diffuser_fins(part, mats):
     """the Xtreme's diffuser strakes: vertical carbon plates from the floor up the diffuser to the tail"""
+    # Take each root all the way up into the floor at its leading edge.
     for x in D.FIN_X:
         for s in (1, -1):
             prof = [(-1.95, 0.12), (-2.20, 0.16), (-2.42, 0.25), (-2.535, 0.31), (-2.535, D.DIFFUSER_TOP - 0.04),
-                    (-2.44, D.DIFFUSER_TOP - 0.04), (-2.30, 0.30), (-2.05, 0.16)]
+                    (-2.44, D.DIFFUSER_TOP - 0.04), (-2.30, 0.30), (-1.95, 0.19)]
             pts = [(s * x, y, z) for z, y in prof]
             part.absorb(_plate(pts, 0.008, mats['carbon']))
 
@@ -634,17 +690,24 @@ def _plate(pts, t, mat):
 def splitter(part, mats):
     """the Xtreme's carbon splitter: a thin blade under the nose, proud of the bumper by a few cm"""
     rows = []
-    for k in range(21):
-        t = -1 + 2 * k / 20
+    # Space the sections more closely at the curved ends, keeping the centre
+    # of the blade after the traffic model's simplification.
+    for k in range(-14, 15):
+        t = math.sin(k / 14 * math.pi / 2)
         x = t * D.SPLIT_HALF
         e = abs(t) ** 2.6
         zf = D.SPLIT_Z - D.SPLIT_SWEEP * e                  # the lip sweeps back toward the corners
+        # Meet the undertray, leaving the exposed ends at the original thickness.
+        root = D.SPLIT_Y + .02 + .016 * K.smoothstep(1., .75, abs(t))
         rows.append([(x, D.SPLIT_Y, zf - 0.30), (x, D.SPLIT_Y, zf - 0.01), (x, D.SPLIT_Y + 0.004, zf),
-                     (x, D.SPLIT_Y + 0.016, zf), (x, D.SPLIT_Y + 0.02, zf - 0.01), (x, D.SPLIT_Y + 0.02, zf - 0.30)])
-    sp = K.Part('splitter')
-    sp.grid(rows, mats['carbon'], smooth=False)
-    bmesh.ops.recalc_face_normals(sp.bm, faces=sp.bm.faces)
-    part.absorb(sp)
+                     (x, D.SPLIT_Y + 0.016, zf), (x, D.SPLIT_Y + 0.02, zf - 0.01), (x, root, zf - 0.30)])
+    # Smooth across the width, with a sharp edge at each fold.
+    rings = part.grid(rows, mats['carbon'], closed=True, flip=True)
+    for a, b in zip(rings, rings[1:]):
+        for p, q in zip(a, b):
+            part.bm.edges.get((p, q)).smooth = False
+    part.face(rings[0], mats['carbon'], smooth=False)
+    part.face(rings[-1][::-1], mats['carbon'], smooth=False)
 
 
 # ------------------------------------------------------------------ the Xtreme's engine cover
@@ -730,18 +793,29 @@ def wing(part, mats):
         nz, ny = -nz, -ny
     sec = [(z0 + tz * ch * sx + nz * ch * h * (WING_T / ch / 0.12 * 0.5), y0 + ty * ch * sx + ny * ch * h * (WING_T / ch / 0.12 * 0.5))
            for sx, h in list(reversed(up)) + lo[1:-1]]
-    rows = []
-    for k in range(17):
-        x = -WING_X + 2 * WING_X * k / 16
-        rows.append([(x, y, z) for z, y in sec])
+    upper = K.pchip(sec[:len(up)])
+    # Fit both tips inside the end plates. Their span after the fit
+    # varies along the chord.
+    span = [(WING_X + .006) * k / 8 for k in range(-8, 9)]
+    rows = [[(x, y, z) for z, y in sec] for x in span]
     wp = K.Part('wing')
-    loft(wp, mats['carbon'], rows, smooth=True)
+    rings = wp.grid(rows, mats['carbon'], closed=True)
+    # Close across the thickness. A fan across this concave profile
+    # passes through the skin when the fit bends the chord.
+    for r in (rings[0], rings[-1]):
+        for j in range(len(up) - 1):
+            q = [r[j], r[j + 1], r[-j - 1], r[-j]]
+            wp.face(list(dict.fromkeys(q)), mats['carbon'], smooth=False)
     bmesh.ops.recalc_face_normals(wp.bm, faces=wp.bm.faces)
     part.absorb(wp)
-    # the gurney: a carbon strip standing on the trailing edge (c17/c18: the wing is all dark carbon)
+    # The gurney's foot needs its own stations to follow the camber
+    # after the fit. Keep the straight top and seat the foot halfway
+    # through the thin trailing edge.
     g = K.Part('gurney')
-    g.box(mats['carbon'], (0, y1 + 0.012, z1 + 0.006), (2 * WING_X - 0.02, 0.022, 0.006),
-          bevel=0.0018, seg=1, smooth=False)
+    g.box(mats['carbon'], (0, y1 + .011, z1 + .008), (2 * WING_X - .02, .024, .006),
+          bevel=.0018, seg=1, smooth=False)
+    lengthwise = [e for e in g.bm.edges if e.calc_length() > WING_X and e.verts[0].co.z < y1]
+    bmesh.ops.subdivide_edges(g.bm, edges=lengthwise, cuts=9, use_grid_fill=True)
     part.absorb(g)
     # endplates
     ep = [(-2.235, 1.165), (-2.30, 1.305), (-2.47, 1.355), (-2.655, 1.345), (-2.705, 1.225), (-2.625, 1.12), (-2.40, 1.11)]
@@ -764,6 +838,8 @@ def wing(part, mats):
             x = s * 0.45
             rows.append([(x - 0.007, y - my * wdt / 2, z - mz * wdt / 2), (x + 0.007, y - my * wdt / 2, z - mz * wdt / 2),
                          (x + 0.007, y + my * wdt / 2, z + mz * wdt / 2), (x - 0.007, y + my * wdt / 2, z + mz * wdt / 2)])
+        # Seat the entire foot in the upper skin, short of the lower skin.
+        rows[-1] = [(x, upper(z) - .004, z) for x, _, z in rows[-1]]
         nk = K.Part('neck')
         loft(nk, mats['carbon'], rows, smooth=False)
         bmesh.ops.recalc_face_normals(nk.bm, faces=nk.bm.faces)

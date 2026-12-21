@@ -69,6 +69,36 @@ describe('painted panels', () => {
     }
   });
 
+  it('joins the U9 wing to the thin strip along its trailing edge across the span', async () => {
+    const scene = await carScene('u9');
+    scene.updateMatrixWorld(true);
+    scene.traverse(o => { if (o instanceof THREE.Mesh) o.material.side = THREE.FrontSide; });
+    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, 0, 1), 0, 0.88);
+    for (const x of [-0.9, -0.53, -0.26, 0, 0.26, 0.53, 0.9]) {
+      for (const y of [1.177, 1.181, 1.186, 1.19]) {
+        ray.ray.origin.set(x, y, -3);
+        const hit = ray.intersectObject(scene)[0];
+        expect(hit, `wing x=${x} y=${y}`).toBeDefined();
+        expect((hit.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name).toBe('carbon');
+      }
+    }
+  });
+
+  it('closes the Cybertruck rear flares at the outer skin on both sides', async () => {
+    const scene = await carScene('cybertruck');
+    scene.updateMatrixWorld(true);
+    scene.traverse(o => { if (o instanceof THREE.Mesh) o.material.side = THREE.FrontSide; });
+    for (const side of [-1, 1]) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(-side, 0, 0));
+      for (const y of [0.45, 0.52, 0.58]) for (const z of [-2.48, -2.52]) {
+        ray.ray.origin.set(2 * side, y, z);
+        const edge = ray.intersectObject(scene)[0];
+        expect(edge.point.x * side).toBeGreaterThan(0.97);
+        expect(edge.point.x * side).toBeLessThan(1.01);
+      }
+    }
+  });
+
   it('returns each SU7 plate to the bumper at both side edges', async () => {
     const scene = await carScene('su7');
     scene.updateMatrixWorld(true);
