@@ -1,5 +1,5 @@
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
-import { Fn, If, abs, atan, attribute, cameraPosition, clamp, float, floor, fract, fwidth, max, min, mix, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, cameraViewMatrix, cross, dFdx, dFdy, dot, sign, abs, atan, attribute, cameraPosition, clamp, float, floor, fract, fwidth, max, min, mix, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
 import { EDWARDS_FIELD, edwardsFrame } from '../track/courseDesign';
 import { fbm, groundNoise, hash2, vnoise, type Float, type Vec2, type Vec3, type Vec4 } from './tslNoise';
 import { wetness } from './weather';
@@ -146,6 +146,26 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far): Mes
   // gullies. Keep the basin floor, the grading and the lake out of it.
   const exposure = clamp(surf.y.sub(0.5).mul(3.5), -0.25, 0.25).mul(smoothstep(fld.top + 8, fld.top + 64, P.y));
   desert = V3(mix(desert, rockCol, rock).mul(exposure.add(1)));
+
+  // At this distance the last folds of the rock are below a survey cell.
+  // Use the world-space height gradient of the same eroded beds as the colour.
+  if (far) {
+    const high = smoothstep(fld.top + 30, fld.top + 136, P.y);
+    const bed = groundNoise(vec2(P.x.mul(0.66).add(P.z.mul(0.75)), P.z.mul(0.66).sub(P.x.mul(0.75))).div(74));
+    const relief = n1.mul(35).add(bands.mul(2.3)).add(bed.mul(21)).toVar();
+    const x = dFdx(P), y = dFdy(P);
+    const u = cross(y, N), v = cross(N, x);
+    const det = dot(x, u);
+    const grad = u.mul(dFdx(relief)).add(v.mul(dFdy(relief))).mul(sign(det)).div(abs(det).max(0.01));
+    const amplitude = high.mul(smoothstep(39, 133, pixel).oneMinus());
+    const normal = N.sub(grad.mul(amplitude.div(dot(grad, grad).mul(0.72).add(1))));
+    mat.normalNode = normalize(cameraViewMatrix.mul(vec4(normal, 0)).xyz);
+    const shelter = smoothstep(-0.14, 0.12, exposure);
+    const vein = n1.sub(0.45).add(wash.sub(0.55).mul(0.21)).add(bed.sub(0.5).mul(0.41));
+    const scarp = mix(vec3(0.088, 0.061, 0.042), vec3(0.265, 0.2, 0.144), strata.mul(0.7).add(vein.mul(1.53)).clamp());
+    const colour = mix(desert, scarp, smoothstep(0.028, 0.16, float(1).sub(N.y)).mul(0.73));
+    desert = V3(mix(desert, colour.mul(shelter.mul(0.46).add(0.71)), high));
+  }
 
   // ---- the playa
   let playa = V3(mix(vec3(0.47, 0.42, 0.335), vec3(0.56, 0.51, 0.42), n1.mul(1.15)).mul(n2.mul(0.08).add(0.96)));

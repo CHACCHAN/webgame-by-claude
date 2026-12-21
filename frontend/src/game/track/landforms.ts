@@ -361,7 +361,21 @@ export const MOJAVE: Landform = {
       const band = noise2(a / 2500 + 3.6, b / 1820 - 2.8);
       const folds = ridged(x / 2040 + 4.4, z / 1370 - 2.9, 5);
       const spurs = ridged((a + 0.34 * b) / 965, b / 1410, 4);
-      h += rise * (90 + 575 * folds + 115 * spurs) * (0.84 + 0.57 * band);
+      const mass = (90 + 575 * folds + 115 * spurs) * (0.84 + 0.57 * band);
+      // Vary the foot of the range along the basin. Drainage follows the
+      // broad slope first, then divides into short spurs near the exposed
+      // ridges. The entire surveyed floor stays within the flat inner loop.
+      const u = (a - 4520) * 0.81 / far, v = (b - 1510) * 1.08 / far;
+      const bank = noise2(a / 1420 + 5.3, b / 950 - 7.4);
+      const toe = smoothstep(4970, 6230, far + 665 * bank);
+      const bend = noise2(u * 8 + 3, v * 9 - 4) * 1.47 + noise2(x / 926, z / 725) * 0.71;
+      const radius = 10 + far / 1530;
+      const fx = u * radius - v * bend, fz = v * radius + u * bend;
+      const wash = noise2(fx - 5.1, fz - 3.7);
+      const channel = ridged(fx * 1.97 + 4.2 + v * wash, fz * 1.96 - 3.31 - u * wash, 2);
+      const bankHeight = 48 + 84 * bank + 80 * wash + (channel - 0.46) * 69;
+      h += rise * (mass * 0.943 + (folds - 0.5) * 29)
+        + toe * smoothstep(4970, 5610, far) * Math.max(0, bankHeight);
     }
     return h;
   },
