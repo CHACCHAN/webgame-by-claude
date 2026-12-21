@@ -42,6 +42,12 @@ describe('curve mirrors and street lamps', () => {
         const { s, position, lateral, yaw } = spots[k];
         const post = lamps.find((l) => l.s === apex)!;
         const expected = track.pointAt(apex * DS, dir * (track.width[apex] / 2 + SHOULDER + 0.6));
+        // On a grade the foot stands 55 mm clear of the high corner of the
+        // slab. The bridge lamps sit directly on their brackets.
+        if (track.zone[apex] !== 'bridge') {
+          const dy = (x: number, z: number) => x * track.right[apex * 3 + 1] + z * track.fwd[apex * 3 + 1];
+          expected.y += 0.055 + Math.max(dy(-0.53, -0.4), dy(-0.53, 0.4), dy(0.53, -0.4), dy(0.53, 0.4));
+        }
         expect(post.position.distanceTo(expected)).toBeLessThan(1e-6);
         expect(lamps.every((l) => l === post || Math.abs(l.s - post.s) >= 14)).toBe(true);
         expect(s).toBeGreaterThan(apex * DS);
