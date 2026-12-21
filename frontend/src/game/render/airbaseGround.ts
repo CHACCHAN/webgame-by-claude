@@ -4,6 +4,7 @@ import { EDWARDS_FIELD, edwardsFrame } from '../track/courseDesign';
 import { fbm, groundNoise, hash2, vnoise, type Float, type Vec2, type Vec3, type Vec4 } from './tslNoise';
 import { wetness } from './weather';
 import { waterFilm } from './wetRoad';
+import { jetWash } from './jetGround';
 import { GROUND_BACK } from './beamPattern';
 
 /**
@@ -222,6 +223,7 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far): Mes
   col = V3(col.mul(mix(float(1), mix(float(0.6), float(0.5), lake), wet)));
   col = V3(mix(col, col.mul(film ? 0.85 : 0.72), sheet));
   mat.colorNode = vec4(col, 1);
+  if (!far) mat.emissiveNode = jetWash;
   const clayRough = far ? float(0.9) : dust.mul(0.15).add(0.825);
   // Oil soaked into dry silt follows the crust's roughness. A smooth oil
   // layer would turn the dark dashes white when looking into the rising sun.

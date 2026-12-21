@@ -14,6 +14,7 @@ import { buildScenery, vendingSpot, type SceneryResult } from './render/TrackSce
 import { buildEnvironment, NIGHT, PRESETS, type EnvironmentRig, type TimeOfDay } from './render/Environment';
 import { SKY, SKY_LOOK } from './render/sky';
 import { CarVisual, TAIL_LAMP } from './render/CarVisual';
+import { jetLightSources } from './render/jetGround';
 import { clearing } from './render/instancing';
 import { canopyFace, loadVegetation, SHADOW_LAYER, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
 import { BLOOM, LENS } from './render/lens';
@@ -1926,6 +1927,7 @@ export class Game {
       a.dip(on, dt);
     }
     this.lights.beams(cars);
+    if (this.course.style === 'airbase') jetLightSources(cars, cam);
     const spots = volume.spots;
     spots.length = 0;
     // (a cone from each lamp: two for a car, as long as there is room)

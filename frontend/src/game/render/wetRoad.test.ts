@@ -57,6 +57,23 @@ describe('the lamps seen in a wet road', () => {
     },
   });
 
+  it('uses the exit radius and radiance of a jet in place of tail-lamp photometry', () => {
+    const jet: LampCarrier = {
+      beamsInto: () => 0,
+      tailImages(add) {
+        for (const x of [-1, 1]) add(new THREE.Vector3(x, 2.2, 11), new THREE.Vector3(0, 0, -1), new THREE.Color(4, 2, 1), 0.5);
+      },
+    };
+    filmEmitters(view(), 1, [], 0, flat, [jet]);
+    const { lamps, heads, tails, rows } = filmList();
+    expect([lamps, tails, heads]).toEqual([0, 2, 2]);
+    for (const i of [0, 4]) {
+      expect(rows[i][3]).toBe(0.5);
+      expect(rows[i + 1]).toEqual([1, 0.5, 0.25, 3.142]);
+      expect(rows[i + 3][3]).toBe(4);
+    }
+  });
+
   it('shows a tail lamp to a viewer behind the car and a headlamp to one in front, never the other way', () => {
     // driving away from the camera: its tail lamp only
     filmEmitters(view(), 1, [], 0, flat, [car(1)]);

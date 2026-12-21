@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
+import type { MeshBasicNodeMaterial } from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { CAR_SPECS } from '../vehicle/carSpecs';
 import { buildJet, loadJetModel } from './JetModel';
+import { jetLightSources } from './jetGround';
 
 const su47 = CAR_SPECS.su47;
 
@@ -114,6 +116,46 @@ describe('the packed Su-47', () => {
         }
       }
     }
+  });
+
+  it('puts a closed volume on each lip with separate throttle state and one shader', () => {
+    const { root, jet } = buildJet(su47);
+    root.updateMatrixWorld(true);
+    const jets = root.children.filter(o => o.userData.flame) as THREE.Mesh<THREE.BufferGeometry, MeshBasicNodeMaterial>[];
+    expect(jets).toHaveLength(2);
+    expect(jets[0].userData.flame).not.toBe(jets[1].userData.flame);
+    expect(jets[0].material.colorNode).toBe(jets[1].material.colorNode);
+    expect(jets[0].material).toMatchObject({ depthWrite: false, blending: THREE.AdditiveBlending });
+    for (const { pos, radius, flame } of jet.nozzles) {
+      const mesh = jets.find(o => o.userData.flame === flame)!;
+      expect(mesh.position.equals(pos)).toBe(true);
+      const ray = new THREE.Raycaster(pos.clone().add(new THREE.Vector3(0.04, 0.02, -12 * radius)), new THREE.Vector3(0, 0, 1));
+      // The former open tube had no visible surface directly behind the engine.
+      const hits = ray.intersectObject(mesh);
+      expect(hits).toHaveLength(1);
+      expect(hits[0].distance).toBeCloseTo(3 * radius, 4);
+    }
+    jet.update(root, 2, { spool: 1, afterburner: 0 });
+    expect(jet.nozzles[0].flame.mil).toBeCloseTo(1, 3);
+    jet.update(root, 2, { spool: 1, afterburner: 1 });
+    expect(jet.nozzles[0].flame.ab).toBeGreaterThan(0.79);
+    expect(jet.nozzles[0].flame.time).not.toEqual(jet.nozzles[1].flame.time);
+  });
+
+  it('drops dark, hidden and distant sources, and caps the shared pool', () => {
+    const rig = buildJet(su47);
+    const car = { rig, root: rig.root };
+    const eye = new THREE.Vector3(0, 3, -15);
+    expect(jetLightSources([car], eye)).toBe(0);
+    rig.jet.update(rig.root, 2, { spool: 1, afterburner: 1 });
+    expect(jetLightSources([car], eye)).toBe(2);
+    expect(jetLightSources(Array(4).fill(car), eye)).toBe(6);
+    rig.root.visible = false;
+    expect(jetLightSources([car], eye)).toBe(0);
+    rig.root.visible = true;
+    rig.root.position.z += 200;
+    expect(jetLightSources([car], eye)).toBe(0);
+    expect(jetLightSources([], eye)).toBe(0);
   });
 
   it('keeps the fixed spray guard clear of the twin tyres through the steering range', () => {

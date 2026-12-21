@@ -705,13 +705,22 @@ export class CarVisual implements ShadeBody, MotionBody {
    * The tail lamps (world), where they shine (back, world, unit) and their colour × level as drawn now: for their
    * images in a wet road (`wetRoad.ts`). Not a train's (its tail lamps are three cars back, in that car's frame).
    */
-  tailImages(add: (position: THREE.Vector3, back: THREE.Vector3, color: THREE.Color) => void) {
+  tailImages(add: (position: THREE.Vector3, back: THREE.Vector3, color: THREE.Color, radius?: number) => void) {
     if (!this.root.visible || this.rig.train || this.ghostMaterials.length) return;
     const mat = this.rig.materials.taillight;
     // The model's origin is at tyre contact. The simulation root is higher by rideHeight.
     const model = this.shell;
     model.updateWorldMatrix(true, false);
     _back.set(0, 0, -1).transformDirection(model.matrixWorld);
+    if (this.rig.jet) {
+      for (const { pos, radius, flame } of this.rig.jet.nozzles) {
+        const dry = flame.mil * flame.mil, hot = flame.ab;
+        if (hot + dry < 0.001) continue;
+        _tail.setRGB(3.7 * hot + 0.35 * dry, 1.97 * hot + 0.08 * dry, 1.32 * hot + 0.01 * dry);
+        add(_p.copy(pos).applyMatrix4(model.matrixWorld).addScaledVector(_back, radius * hot), _back, _tail, radius * 0.73);
+      }
+      return;
+    }
     if (mat.emissiveIntensity > 0) {
       // Lens texture compensation (a smoked bar) must not multiply the light reaching the road.
       _tail.copy(mat.emissive).multiplyScalar(mat.emissiveIntensity / (this.spec.tailLampGain ?? 1));

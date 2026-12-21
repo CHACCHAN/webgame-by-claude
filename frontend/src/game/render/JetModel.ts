@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import type { ParkedSpot } from './parkedJets';
 import { useVehicleTemplate, VehicleTemplates } from './vehicleCache';
-import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { abs, clamp as clampNode, dot, mix, normalView, positionViewDirection, pow, sin, uniform, uv, vec3, vec4 } from 'three/tsl';
+import { jetPlume, type FlameState } from './jetPlume';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CarSpec } from '../vehicle/carSpecs';
 import { adoptMaterials, createCarMaterials, modelAnchors, type CarMaterials, type CarRig } from './CarModel';
@@ -137,51 +136,13 @@ export interface JetRig {
   /** how much of the headlight (the taxi lamp on the nose leg) is left: 1 with the gear down, 0 once it is stowed */
   taxiLamp(): number;
   /** the nozzles' exits in the root's frame (the afterburner flames, heat) */
-  readonly nozzles: { pos: THREE.Vector3; radius: number }[];
+  readonly nozzles: { pos: THREE.Vector3; radius: number; flame: FlameState }[];
 }
 
 const _q = new THREE.Quaternion(), _v = new THREE.Vector3();
 /** the procedural stand-in's canopy: smoked, as there is nothing under it (`CarSpec.glassOpacity`) */
 const STANDIN_GLASS = 0.88;
 const AXIS_X = new THREE.Vector3(1, 0, 0), AXIS_Y = new THREE.Vector3(0, 1, 0);
-
-type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
-/** a plume's state, on its mesh (`userData.flame`): afterburner, military power, time (s) */
-interface FlameState {
-  ab: number;
-  mil: number;
-  time: number;
-}
-const flameOf = (object: THREE.Object3D | null) => object?.userData.flame as FlameState | undefined;
-let flameColour: N = null;
-/**
- * The afterburner plume: a hot core, an orange sheath and shock diamonds (additive, never written to depth). ONE
- * node for every plume, its values read from the mesh being drawn: a node is part of a shader's key by its id, and
- * with uniforms per plume every fighter shown built its plumes' four shaders again (6–15 ms each, 11-19).
- */
-function flameColourNode(): N {
-  if (flameColour) return flameColour;
-  const uAb = (uniform(0) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => flameOf(object)?.ab ?? 0);
-  const uMil = (uniform(0) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => flameOf(object)?.mil ?? 0);
-  const uTime = (uniform(0) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => flameOf(object)?.time ?? 0);
-  // uv.y: 1 at the nozzle, 0 at the tail of the plume
-  const t = clampNode(uv().y, 0, 1);
-  const edge = clampNode(abs(dot(normalView, positionViewDirection)), 0, 1);
-  const core = edge.mul(edge);
-  const diamonds = sin(t.oneMinus().mul(28).sub(uTime.mul(3))).mul(0.35).add(0.65);
-  const ab = uAb.mul(pow(t, 0.8)).mul(diamonds);
-  const mil = uMil.mul(pow(t, 6));
-  const hot = mix(vec3(1, 0.45, 0.12), vec3(0.75, 0.82, 1), core);
-  flameColour = vec4(hot.mul(ab).mul(core).mul(1.6).add(vec3(1, 0.4, 0.15).mul(mil).mul(core).mul(0.5)), 1);
-  return flameColour;
-}
-
-function flameMaterial() {
-  // (one pass for both faces, as the beam cones: `CarVisual`)
-  const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, forceSinglePass: true });
-  material.colorNode = flameColourNode();
-  return material;
-}
 
 export function buildJet(spec: CarSpec, opts: { bodyColor?: string; procedural?: boolean } = {}): CarRig & { jet: JetRig } {
   const info = spec.jet!;
@@ -218,9 +179,8 @@ export function buildJet(spec: CarSpec, opts: { bodyColor?: string; procedural?:
 
   // nozzles: each exit's centre and radius in the root's frame, with a plume
   const nozzles: JetRig['nozzles'] = [];
-  const flames: FlameState[] = [];
   const toRoot = root.matrixWorld.clone().invert();
-  const exits: JetRig['nozzles'] = [];
+  const exits: { pos: THREE.Vector3; radius: number }[] = [];
   for (const name of ['nozzle_l', 'nozzle_r']) {
     const n = node(name);
     if (!n) continue;
@@ -236,16 +196,9 @@ export function buildJet(spec: CarSpec, opts: { bodyColor?: string; procedural?:
     for (const s of [1, -1]) exits.push({ pos: new THREE.Vector3(s * (box.max.x - radius), (box.min.y + box.max.y) / 2, box.min.z), radius });
   }
   for (const { pos, radius } of exits) {
-    nozzles.push({ pos, radius });
-    const mat = flameMaterial(), flame: FlameState = { ab: 0, mil: 0, time: 0 };
-    flames.push(flame);
-    const len = radius * 9;
-    const plume = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.85, radius * 0.25, len, 20, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -len / 2), mat);
-    plume.position.copy(pos);
-    plume.renderOrder = 5;
-    plume.frustumCulled = false;
-    plume.userData.flame = flame;
-    root.add(plume);
+    const flame: FlameState = { ab: 0, mil: 0, time: 0 };
+    nozzles.push({ pos, radius, flame });
+    root.add(jetPlume(pos, radius, flame));
   }
 
   // lights: the taxi lamp is the headlight (adopted by name), the rest glow at night. A lamp's level scales its glow
@@ -300,10 +253,11 @@ export function buildJet(spec: CarSpec, opts: { bodyColor?: string; procedural?:
         spool = damp(spool, live.spool, 6, dt);
         ab = damp(ab, live.afterburner, 10, dt);
       }
-      for (const f of flames) {
-        f.ab = ab * (0.9 + 0.1 * Math.sin(time * 37));
+      for (const { flame: f, pos } of nozzles) {
+        const phase = time + (pos.x > 0 ? 0.21 : 0);
+        f.ab = ab * (0.9 + 0.1 * Math.sin(phase * 37));
         f.mil = spool * (1 - ab);
-        f.time = time;
+        f.time = phase;
       }
       // the anti-collision beacons flash about once a second
       for (const l of lamps) l.mat.emissive.copy(l.glow).multiplyScalar(l.beacon ? (time % 1.1 < 0.12 ? 6 : 0) : 3 * lightOn);

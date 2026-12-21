@@ -10,6 +10,7 @@ import { PARKING, paintParking, yardPoint, type Parked } from './airfieldParking
 import { hangar, serviceAreas, sunshade, underServiceArea } from './airfieldSites';
 import { wetness } from './weather';
 import { waterFilm } from './wetRoad';
+import { jetWash } from './jetGround';
 import { GROUND_BACK, beamBackPerPixel, groundBack, paintBack } from './beamPattern';
 
 /**
@@ -439,6 +440,7 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
   col = V3(mix(col, col.mul(film ? 0.85 : 0.75), puddle));
   // Low has no shadow maps, so it needs more of the broad occlusion.
   mat.colorNode = vec4(col.mul(shade.mul(film ? 0.23 : 0.59).oneMinus()).mul(contact), 1);
+  mat.emissiveNode = jetWash;
   if (film) {
     mat.roughnessNode = clamp(rough, 0.04, 1);
     // The triangles have no UVs. Work directly in the
