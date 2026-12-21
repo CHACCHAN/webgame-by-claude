@@ -4,9 +4,10 @@
  * the gear down, as the source) one mesh of two primitives: `parked-airframe` (the airframe, gear and nozzles; the
  * type's atlas at a quarter of its area in a 1024-square slot per parked type: base colour, and occlusion /
  * roughness / metalness) and `parked-glass` (the canopy and the lamps' lenses: dark, colour per vertex). Each part is
- * simplified to 2 cm (meshoptimizer; the texture seams kept). No normal map, no lamps: from the course they are below
+ * simplified to 2 cm (5 mm on the wheels) with texture seams kept. No normal map or lamps. From the course they are below
  * a pixel. The file records the stamp of each source model; a vitest fails when a model changed without this.
  *   npx tsx tools/parked-jets.ts            (after any change to a model in PARKED_TYPES, currently f15c)
+ *   npx tsx tools/parked-jets.ts --check    (verify the packed file without writing it)
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +15,7 @@ import crypto from 'node:crypto';
 import * as THREE from 'three';
 import { Document, NodeIO, type Material, type Primitive } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTTextureWebP } from '@gltf-transform/extensions';
-import { meshopt, prune } from '@gltf-transform/functions';
+import { compactPrimitive, meshopt, prune } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 import { PARKED_FILE, PARKED_TYPES } from '../src/game/render/parkedJets';
@@ -33,6 +34,7 @@ interface Part {
   color: number[];
   uv: number[];
   index: number[];
+  wheels: number[];
 }
 /** a picture put into the atlas at its slot */
 interface Layer {
@@ -40,7 +42,7 @@ interface Layer {
   left: number;
   top: number;
 }
-const part = (): Part => ({ pos: [], normal: [], color: [], uv: [], index: [] });
+const part = (): Part => ({ pos: [], normal: [], color: [], uv: [], index: [], wheels: [] });
 
 /** the glass and the lamps' lenses, unlit: dark */
 function glassTint(mat: Material | null): [number, number, number] {
@@ -73,9 +75,10 @@ async function main() {
       const nm = new THREE.Matrix3().getNormalMatrix(m);
       // (a mirrored node turns its triangles inside out)
       const flip = m.determinant() < 0;
-      for (const prim of mesh.listPrimitives()) add(prim, m, nm, flip);
+      const wheel = /^(spin_[lr]|steer_nose)(_m)?$/.test(node.getName());
+      for (const prim of mesh.listPrimitives()) add(prim, m, nm, flip, wheel);
     }
-    function add(prim: Primitive, m: THREE.Matrix4, nm: THREE.Matrix3, flip: boolean) {
+    function add(prim: Primitive, m: THREE.Matrix4, nm: THREE.Matrix3, flip: boolean, wheel: boolean) {
       const mat = prim.getMaterial();
       const P = prim.getAttribute('POSITION'), N = prim.getAttribute('NORMAL'), U = prim.getAttribute('TEXCOORD_0'), C = prim.getAttribute('COLOR_0');
       if (!P || !N) return;
@@ -103,7 +106,7 @@ async function main() {
       const n = I ? I.getCount() : P.getCount();
       for (let k = 0; k + 2 < n; k += 3) {
         const a = I ? I.getScalar(k) : k, b1 = I ? I.getScalar(k + 1) : k + 1, c = I ? I.getScalar(k + 2) : k + 2;
-        b.index.push(base + a, base + (flip ? c : b1), base + (flip ? b1 : c));
+        (wheel ? b.wheels : b.index).push(base + a, base + (flip ? c : b1), base + (flip ? b1 : c));
       }
     }
     if (!atlas) throw new Error(`${id}: no airframe atlas`);
@@ -115,7 +118,7 @@ async function main() {
       if (!prim) continue;
       prim.setMaterial(mat);
       mesh.addPrimitive(prim);
-      console.log(id, name, 'triangles', prim.getIndices()!.getCount() / 3, 'of', p.index.length / 3);
+      console.log(id, name, 'triangles', prim.getIndices()!.getCount() / 3, 'of', (p.index.length + p.wheels.length) / 3);
     }
     node.setMesh(mesh);
     scene.addChild(node);
@@ -145,16 +148,49 @@ async function main() {
   airMat.setBaseColorTexture(base).setOcclusionTexture(orm).setMetallicRoughnessTexture(orm);
   out.getRoot().setExtras({ sources });
   await out.transform(prune({ keepAttributes: true }), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+  for (const mesh of out.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) dropCollapsed(prim);
   const file = path.join(DIR, PARKED_FILE);
-  await io.write(file, out);
+  const bytes = await io.writeBinary(out);
+  if (process.argv.includes('--check')) {
+    if (!fs.readFileSync(file).equals(bytes)) throw new Error('parked.glb differs from the current bake');
+  } else {
+    fs.writeFileSync(file, bytes);
+  }
   console.log(file, fs.statSync(file).size, 'bytes; sources', JSON.stringify(sources));
+}
+
+// Distinct indices can land on a line on meshopt's final position grid.
+// Work on the integers before normalisation, so zero area is exact.
+function dropCollapsed(prim: Primitive) {
+  const pos = prim.getAttribute('POSITION')!.getArray()!;
+  const indices = prim.getIndices()!, a = indices.getArray()!;
+  const tri = new THREE.Triangle();
+  let n = 0;
+  for (let i = 0; i < a.length; i += 3) {
+    tri.a.fromArray(pos, 3 * a[i]);
+    tri.b.fromArray(pos, 3 * a[i + 1]);
+    tri.c.fromArray(pos, 3 * a[i + 2]);
+    if (tri.getArea() === 0) continue;
+    if (n !== i) a.copyWithin(n, i, i + 3);
+    n += 3;
+  }
+  if (n < a.length) {
+    console.log(prim.getMaterial()!.getName(), 'collapsed triangles removed', (a.length - n) / 3);
+    indices.setArray(a.slice(0, n));
+    compactPrimitive(prim);
+  }
 }
 
 /** one part, simplified and compacted, as a primitive */
 function primitive(doc: Document, buffer: ReturnType<Document['createBuffer']>, p: Part, uv: boolean): Primitive | null {
   if (p.index.length < 3) return null;
   const pos = new Float32Array(p.pos);
-  const index = MeshoptSimplifier.simplify(new Uint32Array(p.index), pos, 3, 0, ERROR, ['ErrorAbsolute', 'Prune'])[0];
+  // A 2 cm tolerance is a large bite out of a wheel rim. Preserve its
+  // curvature before merging both index sets into the same draw.
+  const simplify = (faces: number[], error: number) =>
+    MeshoptSimplifier.simplify(new Uint32Array(faces), pos, 3, 0, error, ['ErrorAbsolute', 'Prune'])[0];
+  const body = simplify(p.index, ERROR);
+  const index = p.wheels.length ? new Uint32Array([...body, ...simplify(p.wheels, 0.005)]) : body;
   if (index.length < 3) return null;
   const remap = new Int32Array(pos.length / 3).fill(-1);
   let n = 0;

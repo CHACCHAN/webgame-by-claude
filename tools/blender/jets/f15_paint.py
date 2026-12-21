@@ -306,7 +306,16 @@ def _hash(i, j, k, seed):
 
 
 def noise(x, y, z, seed=1):
-    """value noise 0…1 over space (trilinear, smooth)"""
+    """Value noise on the painted texels, in batches to bound the eight-corner scratch arrays."""
+    out = np.empty_like(x, dtype=np.float32)
+    batch = 65536
+    for start in range(0, len(x), batch):
+        sl = slice(start, start + batch)
+        out[sl] = _noise(x[sl], y[sl], z[sl], seed)
+    return out
+
+
+def _noise(x, y, z, seed):
     with np.errstate(over='ignore'):
         xi, yi, zi = np.floor(x), np.floor(y), np.floor(z)
         fx, fy, fz = x - xi, y - yi, z - zi
@@ -390,7 +399,13 @@ def badge(sh, c, r):
 
 def strip(sh, u0, v0, u1, v1):
     """a formation light strip: a pale panel that glows at night"""
-    sh.fill([(u0, v0), (u1, v0), (u1, v1), (u0, v1)], lin('#c9cfa4'), emit=STRIP)
+    sh.fill([(u0, v0), (u1, v0), (u1, v1), (u0, v1)], lin('#c9cfa4'))
+    # Allow for the 1024 px map's filter footprint. Keep the panel width
+    # and concentrate the same amount of light towards the centre.
+    width = 0.85
+    inset = (v1 - v0) * (1 - width) * 0.5
+    lo, hi = v0 + inset, v1 - inset
+    sh.fill([(u0, lo), (u1, lo), (u1, hi), (u0, hi)], None, emit=tuple(c / width for c in STRIP))
     sh.rect(u0 - 0.012, v0 - 0.012, u1 + 0.012, v1 + 0.012, r=0.01, width=0.008, depth=0.7)
 
 
@@ -503,7 +518,6 @@ def nac_sheet(side, sc, num, aircraft):
         sh.streak(8.34, 2.61, 2.85, 0.24, lin('#161513'), alpha=0.52)
         sh.streak(8.36, 2.61, 1.75, 0.14, lin('#0c0b0a'), alpha=0.62)
         sh.streak(8.42, 2.58, 3.20, 0.30, lin('#2e2a25'), alpha=0.26)
-    strip(sh, 12.75, 2.0, 13.65, 2.06)
     warn = lin(sc['warn'])
     # the intake's danger mark: a slanted bar and the word
     sh.stroke([(6.2, 2.32), (6.62, 2.44)], 0.032, warn)
@@ -758,6 +772,7 @@ def paint(objs, mats, aircraft, variant, seats, cfg, size=4096, keep=(), workdir
     zid = R['zone'][iy, ix]
     zones = R['zones']
     oid = R['obj'][iy, ix]
+    del R, Rl, tris
     onames = [o.name for o in objs]
     n = len(X)
 
@@ -818,11 +833,13 @@ def paint(objs, mats, aircraft, variant, seats, cfg, size=4096, keep=(), workdir
     for top in (True, False):
         m = ((body & flat) | lift) & ((NY >= 0) == top) & (np.abs(NZ) < 0.75)
         jobs.append((lambda t=top: top_sheet(t, sc, num, aircraft), m, 'x', 'top' if top else 'bot', None))
+    # Mark both outside faces. The old offset from the fin centre
+    # selected both faces on the left and neither on the right.
+    outer = NX * X > 0
     for side in (1, -1):
         sm = (NX >= 0) == (side > 0)
         jobs.append((lambda s=side: fus_sheet(s, sc, num, aircraft), body_f & ~flat & sm & (np.abs(NZ) < 0.75), 'd', 'fus' + 'LR'[side < 0], None))
         jobs.append((lambda s=side: nac_sheet(s, sc, num, aircraft), body_n & ~flat & sm & (np.abs(NZ) < 0.75) & (np.abs(X) > 1.2), 'd', 'nac' + 'LR'[side < 0], None))
-        outer = (NX * (np.abs(X) - S.FIN_X)) > 0
         jobs.append((lambda s=side: fin_sheet(s, sc, num, aircraft), fin & sm & (np.abs(NX) > 0.5), 'd', 'fin' + 'LR'[side < 0], outer))
     for make, m, kind, name, marks in jobs:
         if not m.any():
@@ -846,6 +863,8 @@ def paint(objs, mats, aircraft, variant, seats, cfg, size=4096, keep=(), workdir
         dbg *= (1 - 0.8 * sh.line[..., None])
         JA.save(dbg, os.path.join(workdir, f'sheet_{name}.png'), True)
         del sh
+
+    del jobs, f, dark, body_f, body_n, body, flat, lift, fin, outer
 
     # ---- bare titanium aft: engine bays' skin with panel seams, brushed grain and heat-bluing temper sheen
     bare = Z('metal') | (Z('nac', 'deck') & (D > METAL_FROM))
@@ -877,6 +896,20 @@ def paint(objs, mats, aircraft, variant, seats, cfg, size=4096, keep=(), workdir
     base[bare] = ti_col[bare]
     rough[bare] = 0.28 + 0.18 * grain[bare] + 0.18 * w_so[bare, 0] + 0.06 * (cell[bare] - 0.5)
     metal[bare] = 0.86 - 0.25 * w_so[bare, 0]
+
+    del ti_col, ti_lin, ti_raw, cell, grain, heat_n, ht, w_st, w_vi, w_bl, w_so, ti_d, ti_t, ti_seam
+
+    # One aft formation strip per side on the shelf behind the wing.
+    # Projecting it through the nacelle sheet also lit both sides of each pylon.
+    k = Z('deck') & (np.abs(X) > 1.90) & (D > METAL_FROM)
+    sh = Sheet(14.9, 16.0, 2.0, 2.3)
+    strip(sh, 15.0, 2.12, 15.9, 2.18)
+    ln, _, _, rgb, a, em = sh.sample(D[k], Y[k])
+    line[k] = np.maximum(line[k] * (1 - a), ln)
+    base[k] = base[k] * (1 - a[:, None]) + rgb
+    rough[k] += (0.56 - rough[k]) * a
+    metal[k] *= 1 - a
+    emit[k] = em
 
     # ---- weathering of the paint: panel-by-panel tonal shifts, airflow streaks, leading-edge wear, grime in lines
     painted = (camo | Z('radome')) & ~bare
@@ -939,6 +972,12 @@ def paint(objs, mats, aircraft, variant, seats, cfg, size=4096, keep=(), workdir
     base[k] = c[k]
     height[k] -= 0.0025 * sstep(0.90, 0.98, seam)[k] + 0.0012 * tile[k]
 
+    # The flame holder now shows against the recessed back of the liner.
+    base[k & (D < S.NOZ_D0 - 0.48)] *= 0.12
+    base[k & (D > S.NOZ_D0 - 0.46) & (D < S.NOZ_D0 - 0.38)] *= 2.1
+
+    del c, nz_n, seam, sub_seam, t, nt_st, nt_bl, nt_so, p_groove, p_sub, soot, tile
+
     # ---- intake: the white duct greying towards the engine's face (a ring of blades)
     k = Z('duct')
     base[k] *= (0.45 + 0.55 * sstep(9.0, 6.8, D))[k, None]
@@ -963,7 +1002,7 @@ def paint(objs, mats, aircraft, variant, seats, cfg, size=4096, keep=(), workdir
         groove = (rr > r - 0.03) * (sstep(0.006, 0.002, np.abs(xw - 0.035)) + sstep(0.006, 0.002, np.abs(xw - 0.075)) + (sstep(0.006, 0.002, xw) if len(names) == 1 else 0))
         side_rib = (rr < r - 0.04) & (rr > r - 0.14)
         rib_h = side_rib * (0.5 + 0.5 * np.sin(rr * 110)) * 0.0008
-        base[k] *= (1 - 0.52 * groove[k, None]) * (0.88 + 0.22 * noise(ang * 24, rr * 48, X * 36, 51)[k, None])
+        base[k] *= (1 - 0.52 * groove[k, None]) * (0.88 + 0.22 * noise(ang[k] * 24, rr[k] * 48, X[k] * 36, 51)[:, None])
         height[k] += rib_h[k] - 0.0035 * groove[k]
         base[k & (rr < r - 0.03) & (rr > r - 0.05)] *= 1.25
         k = ob & Z('hub')
@@ -977,7 +1016,7 @@ def paint(objs, mats, aircraft, variant, seats, cfg, size=4096, keep=(), workdir
         base[k & (rr < 0.05)] = lin('#8a8d8e')
         metal[k & (rr < 0.05)] = 0.8
     k = Z('strut', 'door') & ~camo
-    base[k] *= (0.92 + 0.12 * noise(X * 32, Y * 32, D * 32, 52)[k, None])
+    base[k] *= (0.92 + 0.12 * noise(X[k] * 32, Y[k] * 32, D[k] * 32, 52)[:, None])
 
     # ---- cockpit: the panel's face, the handles' stripes, the helmet
     k = Z('panel') & (NZ < -0.7) & (np.abs(D - (S.tub_range(seats)[0] + 0.09)) < 0.02)
@@ -994,7 +1033,7 @@ def paint(objs, mats, aircraft, variant, seats, cfg, size=4096, keep=(), workdir
     if aircraft == 'f15j':
         base[k & (np.abs(X) < 0.022) & (NY > 0.1)] = lin('#1c2550')
     k = Z('cushion', 'suit')
-    base[k] *= (0.85 + 0.3 * noise(X * 60, Y * 60, D * 60, 61)[k, None])
+    base[k] *= (0.85 + 0.3 * noise(X[k] * 60, Y[k] * 60, D[k] * 60, 61)[:, None])
 
     # ---- lamps: position lights on the wing tips, the tail light, in their lenses
     tipl = Z('wing') & (np.abs(X) > 6.4) & (D < 13.66)
@@ -1017,15 +1056,26 @@ def paint(objs, mats, aircraft, variant, seats, cfg, size=4096, keep=(), workdir
         out[iy, ix] = a
         return out
 
+    def smaller(a, fillv, edge):
+        # Average complete blocks first, still in linear space. The 4096
+        # bake goes through 2048 for the ORM and directly to 1024 for the
+        # thin formation lights. Keep colour and normal detail at full size.
+        img = full(a, fillv)
+        block = size // edge
+        if block > 1 and size % block == 0:
+            n = size // block
+            img = img.reshape(n, block, n, block, 3).mean(axis=(1, 3))
+        return JA.resize(img, min(edge, size))
+
     files = {}
     files['base'] = JA.save(full(np.clip(base, 0, 1), 0.3), os.path.join(workdir, 'base.png'), True)
     orm = np.stack([aof, np.clip(rough, 0.05, 1), np.clip(metal, 0, 1)], 1)
-    files['orm'] = JA.save(full(orm, 1.0), os.path.join(workdir, 'orm.png'), False)
+    files['orm'] = JA.save(smaller(orm, 1.0, 1536), os.path.join(workdir, 'orm.png'), False)
     hmap = full(height, 0.0)
     nmap = JA.normal_from_height(JA.blur(hmap, 1), 1.0 / (ppm * size), strength=2.6)
     nmap[~fill] = (0.5, 0.5, 1.0)
     files['normal'] = JA.save(nmap, os.path.join(workdir, 'normal.png'), False)
-    files['emit'] = JA.save(full(emit, 0.0), os.path.join(workdir, 'emit.png'), True)
+    files['emit'] = JA.save(smaller(emit, 0.0, 1024), os.path.join(workdir, 'emit.png'), True)
     mat = JA.material('airframe', files, emission=1.0)
     JA.apply(objs, mat, keep=keep)
     print(f'PAINT {aircraft}{"-" + variant if variant else ""}: {n} texels, {ppm * size:.0f} px/m')

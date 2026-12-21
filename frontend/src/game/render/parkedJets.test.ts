@@ -59,10 +59,45 @@ describe('the parked aircraft', () => {
       const glass = fleet.getObjectByName('parked-glass') as THREE.InstancedMesh;
       expect(body.count).toBe(9);
       expect(glass.count).toBe(body.count);
+      // Check the stored grid. Normalising the shorts makes collinear points look slightly non-collinear.
+      const tri = new THREE.Triangle();
+      for (const mesh of [body, glass]) {
+        const p = mesh.geometry.getAttribute('position'), index = mesh.geometry.index!.array;
+        const raw = p instanceof THREE.InterleavedBufferAttribute
+          ? new THREE.InterleavedBufferAttribute(p.data, 3, p.offset)
+          : new THREE.BufferAttribute(p.array, 3);
+        let collapsed = 0;
+        for (let i = 0; i < index.length; i += 3) {
+          if (tri.setFromAttributeAndIndices(raw, index[i], index[i + 1], index[i + 2]).getArea() === 0) collapsed++;
+        }
+        expect(collapsed, mesh.name).toBe(0);
+      }
       const points = body.geometry.attributes.position;
       expect(points.array).toBeInstanceOf(Int16Array);
       expect(points.count).toBeLessThan(25000);
       const f = edwardsFrame(), m = new THREE.Matrix4(), local = new THREE.Matrix4(), p = new THREE.Vector3();
+      // Check the silhouette in the wheel plane, independent of the bay's slope.
+      // The tyre profiles, centres and wheelbase are from f15_shape.py.
+      body.getMatrixAt(0, m);
+      local.copy(spots[0].matrix).invert().multiply(m);
+      for (const x of [0, -1.375, 1.375]) {
+        const r = x ? 0.438 : 0.279, z = x ? -2.71 : 2.71;
+        const tread: THREE.Vector2[] = [];
+        for (let i = 0; i < points.count; i++) {
+          p.fromBufferAttribute(points, i).applyMatrix4(local);
+          if (Math.abs(p.x - x) > (x ? 0.13 : 0.09)) continue;
+          const v = new THREE.Vector2(p.y - r, p.z - z);
+          if (Math.abs(v.length() - r) < 0.003) tread.push(v);
+        }
+        let worst = 0;
+        for (let i = 0; i < 360; i++) {
+          const a = i * Math.PI / 180, dir = new THREE.Vector2(Math.cos(a), Math.sin(a));
+          let reach = -Infinity;
+          for (const v of tread) reach = Math.max(reach, dir.dot(v));
+          worst = Math.max(worst, Math.abs(r - reach));
+        }
+        expect(worst).toBeLessThan(0.003);
+      }
       for (let bay = 0; bay < body.count; bay++) {
         body.getMatrixAt(bay, m);
         local.copy(spots[bay].matrix).invert().multiply(m);

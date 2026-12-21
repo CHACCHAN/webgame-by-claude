@@ -27,6 +27,8 @@ node tools/blender-models.cjs <kind> [id1,id2,...] [--render [出力先ディレ
 複数のIDはカンマ、空白、両方の混在に対応する。たとえば `node tools/blender-models.cjs jets f15c f15j` で
 単座・複座の計4機を作る。IDはすべて `--render` より前に指定し、省略するとその種類の全モデルを作る。
 Pythonの例外は生成時に停止して表示する。途中の種類で失敗した場合は、完了済みのファイルも `git status` で確認する。
+F-15Cの更新後は `npx tsx tools/parked-jets.ts` で駐機用も再生成する。書き込まずに両者の整合を確かめるときは
+`npx tsx tools/parked-jets.ts --check` を使う。GLBのバイト列を比較するため、ツールや圧縮ライブラリの版も揃える。
 
 | `kind` | スクリプト配置先（リポジトリルート基準） | 出力先（`frontend/` 基準） |
 |---|---|---|

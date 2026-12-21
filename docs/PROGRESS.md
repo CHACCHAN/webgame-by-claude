@@ -3922,3 +3922,10 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - `node tools/blender-models.cjs jets f15c f15j` は空白の後のJを黙って飛ばしていた。空白とカンマを併用できる形にし、指定した全スクリプトの有無を出力前に確認して重複を除く。BlenderのPython例外でも成功扱いになり、最適化でGLBがないことしか分からなかったので、生成段階で失敗して例外を出す。
 - 全9種類の既定リスト、空白、カンマ、混在、重複、レンダー指定と不正な入力を隔離先で検査。依存する `prop_kit` を省いたコピーで `ModuleNotFoundError` と失敗を確認。戻して実際に `roadside delineator guardrail,gutter_grate delineator` を実行し、3ファイルとも従来品とバイト一致。全モデルの再生成やレンダー出力の検証はこの変更では行っていない。
+
+## 2026-12-21　v3.6.0 のF-15の吸排気口、脚、編隊灯、駐機用のタイヤ
+
+- F-15C・D・J・DJの自作Blenderモデルの吸気ダクト、ナセル、[噴射口を塞いでいた面](visuals/edwards/23-nozzles-before.jpg)、翼端、尾翼の接合部、座席、脚の支点・扉・[灯具](visuals/edwards/25-intake.jpg)を修正。[現在の噴射口](visuals/edwards/24-nozzles.jpg)。翼下のパイロンの表裏に発光帯が重なったため、[後部の編隊灯](visuals/edwards/26-formation.jpg)は主翼の後ろの外板に片側1本ずつ置いた。位置は自作モデル上での推定。実機の写真による再フィットは未実施。
+- 塗装と法線は2048角を維持し、発光は細い帯の中央へ光量を寄せて1024角とした。球を生成するときの面順を一定にしてUVを揃えた。駐機用は最終量子化で潰れた三角形を削り、車輪の許容誤差だけを20→5 mmにした。駐機9機は引き続き機体とガラスの2描画。4機＋駐機ファイルの計6,230,424→5,446,592 B。隔離先でBlender、最適化、駐機用生成の全工程を再実行し、5ファイルすべてバイト一致。`parked-jets.ts --check` は出力を書き換えずに比較できる。
+- [駐機の変更前](visuals/edwards/27-wheels-before.jpg) と [現在](visuals/edwards/28-wheels.jpg)。側面の輪郭を1度刻みで測り、変更後の機体を通常の20 mmで駐機用にしたときの最大差11.69 mmを、前輪2.48、主輪左右1.41 mm以下に縮小。全27本のタイヤの最下点と駐機場の差は0.15 mm未満。型検査、操作機・駐機39テスト。中間状態の脚はゲーム用の格納動作で、実機の機構そのものの再現までは行っていない。
+- RX 5700 XT、操作機4仕様の15視点を朝はWebGPU、夜はWebGL 2で確認。両方式で `JETS=1 CARS=f15c,f15j` の噴射と路面検査も通過。[屋根の下](visuals/edwards/29-fighter.jpg)と屋外の2区画は、旧版・中間版・最終版の各20枚（上空、脚、前後から、朝と夜）をWebGPUで撮影。

@@ -181,7 +181,7 @@ def canopy_frames(seats=1):
     """the windscreen's bow, the canopy's hoops and sill rails: bands a finger proud of the glass"""
     p = Part('frames')
 
-    def arch(d, r, lean=0.0, n=22, mat='frame'):
+    def arch(d, r, n=NC - 1):
         a, yf, _ = canopy_foot(d, seats)
         yt = canopy_top(d, seats)
         pts = []
@@ -189,8 +189,8 @@ def canopy_frames(seats=1):
             t = math.pi * k / (2 * n)
             x = a * spow(math.cos(t), 2 / 2.5)
             y = yf + (yt - yf) * abs(math.sin(t)) ** (2 / 2.5)
-            pts.append(at(x, y + 0.004, d + lean * (y - yf)))
-        p.tube(pts, r * 0.4, mat, seg=10, cap0=True, cap1=True, ry=r, twist_ref=(0, 0, 1))
+            pts.append(at(x, y + 0.004, d))
+        p.tube(pts, r * 0.4, 'frame', seg=8, cap0=True, cap1=True, ry=r, twist_ref=(0, 0, 1))
 
     arch(BOW, 0.034)
     arch(BOW + 0.07, 0.022)
@@ -202,14 +202,18 @@ def canopy_frames(seats=1):
     a_b, yf_b, _ = canopy_foot(BOW + 0.02, seats)
     yt_b = canopy_top(BOW + 0.02, seats)
     for mx, my in ((0.0, yt_b - 0.06), (a_b * 0.62, yf_b + (yt_b - yf_b) * 0.68), (-a_b * 0.62, yf_b + (yt_b - yf_b) * 0.68)):
-        p.box('frame', mx - 0.032, mx + 0.032, my - 0.014, my + 0.014, ZN - (BOW + 0.055), ZN - (BOW + 0.025), bevel=0.004)
+        p.box('frame', mx - 0.032, mx + 0.032, my - 0.014, my + 0.014, ZN - (BOW + 0.055), ZN - (BOW + 0.025), bevel=0.004, seg=1)
+        # The stems meet the second bow, just inside the glass.
+        d = BOW + 0.07
+        a, yf, _ = canopy_foot(d, seats)
+        y = yf + (canopy_top(d, seats) - yf) * (1 - (abs(mx) / a) ** 2.5) ** 0.4
+        p.cylinder('frame', at(mx, my, BOW + 0.04), at(mx, y, d), 0.006, seg=6)
     for s in (1, -1):
         pts = []
-        for k in range(36):
-            d = WSB + 0.25 + (CAN_GLASS_END - WSB - 0.25) * k / 35
+        for d in [WSB + 0.04, WSB + 0.10, WSB + 0.19] + stations(WSB + 0.3, CAN_GLASS_END, 0.135):
             a, yf, _ = canopy_foot(d, seats)
             pts.append(at(s * (a + 0.002), yf + 0.028, d))
-        p.tube(pts, 0.011, 'frame', seg=10, ry=0.03, twist_ref=(0, 1, 0))
+        p.tube(pts, 0.011, 'frame', seg=8, ry=0.03, twist_ref=(0, 1, 0))
     return finish(p)
 
 
@@ -255,9 +259,19 @@ def nacelles():
     p = Part('nacelles')
     _, (xi, xo, yb, yt, e) = tables(NAC)
     rings = []
-    for d in stations(NAC[0][0], NOZ_D0, 0.4, [r[0] for r in NAC]):
+    for d in stations(8.04, NOZ_D0, 0.4, [r[0] for r in NAC]):
         rings.append(section((xi(d) + xo(d)) / 2, (yb(d) + yt(d)) / 2, (xo(d) - xi(d)) / 2, (yt(d) - yb(d)) / 2, e(d), d, n=32))
-    p.loft(rings, 'nac', closed=True, cap0=True, cap1=True)
+    # Bridge the four corners of the cowl to the rounder section. A bulkhead
+    # here used to cut the diffuser short, hiding its recessed face.
+    corners = [at(x, y, IN_TOP[0]) for x, y in ((IN_XO, IN_TOP[1]), (IN_XI, IN_TOP[1]), (IN_XI, IN_BOT), (IN_XO, IN_BOT))]
+    for j, corner in enumerate(corners):
+        for k in range(8 * j, 8 * j + 8):
+            p.face([corner, rings[0][k], rings[0][(k + 1) % 32]], 'nac')
+        p.face([corner, corners[(j + 1) % 4], rings[0][(8 * j + 8) % 32]], 'nac')
+    # A short recess accepts the liner instead of a cap across the open pipe.
+    for d in (NOZ_D0, NOZ_D0 - 0.62):
+        rings.append(section(ENG_X, ENG_Y, 0.53, 0.53, 2, d, n=32))
+    p.loft(rings, 'nac', closed=True, cap1=True)
     p.mirror_x()
     return finish(p)
 
@@ -273,16 +287,20 @@ def slab():
     p = Part('slab')
     _, (w, yb, yt) = tables(SLAB)
     rings = []
-    ds = stations(SLAB[0][0], SLAB[-1][0], 0.45, [r[0] for r in SLAB])
+    # Behind the bulkhead only the shelves and the centre fairing extend
+    # aft. A full-width deck here bisected both exhausts.
+    ds = stations(SLAB[0][0], NOZ_D0 - 0.67, 0.45, [r[0] for r in SLAB])
     for d in ds:
         rings.append(section(0, (yb(d) + yt(d)) / 2, w(d), (yt(d) - yb(d)) / 2, 9, d, n=40))
     p.loft(rings, 'deck', closed=True, cap0=True, cap1=True)
     # the shelves' ends beside the nozzles
     for s in (1, -1):
         b = []
-        for d, a, h in ((16.9, 0.345, 0.24), (17.35, 0.34, 0.235), (17.6, 0.32, 0.22), (17.8, 0.27, 0.19), (17.9, 0.17, 0.12)):
+        for d, a, h in ((16.16, 0.37, 0.245), (16.9, 0.345, 0.24), (17.35, 0.34, 0.235), (17.6, 0.32, 0.22), (17.8, 0.27, 0.19), (17.9, 0.17, 0.12)):
             b.append(section(s * 1.62, 2.245, a, h, 5, d, n=20))
         p.loft(b, 'metal', closed=True, cap0=True, cap1=True)
+        d, y = STAB_PIVOT
+        p.cylinder('metal', at(s * 1.89, y, d), at(s * 2.08, y, d), 0.046, seg=12)
     # the pointed fairing on each shoulder that runs into the wing's leading edge
     for s in (1, -1):
         b = []
@@ -323,14 +341,14 @@ def intakes():
     # the duct's outline in (d, y): the ramp under the cowl's roof, the throat, the floor behind the lip
     A2, R1, R2, BT, BB, F2 = (5.33, 2.342), (6.9, 2.15), (8.3, 2.09), (IN_BACK, 2.07), (IN_BACK, 1.66), (7.76, 1.655)
     inner = [A2, R1, R2, BT, BB, F2]
-    up, down, fwd, aft = (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)
+    up, down, fwd = (0, 1, 0), (0, -1, 0), (0, 0, 1)
     for s in (1, -1):
         xo, xi = s * IN_XO, s * IN_XI
         xo2, xi2 = xo - s * th, xi + s * th
-        # outside: the two walls, roof, underside, the chin, the end inside the body
+        # outside: the two walls, roof, underside and chin. The back joins the nacelle.
         put(out, [at(xo, y, d) for d, y in side], 'cowl', (s, 0, 0))
         put(out, [at(xi, y, d) for d, y in side], 'cowl', (-s, 0, 0))
-        for (d0, y0), (d1, y1), want in ((A, B, up), (C, D, down), (D, E, (0, -1, 0.6)), (E, F, fwd), (B, C, aft)):
+        for (d0, y0), (d1, y1), want in ((A, B, up), (C, D, down), (D, E, (0, -1, 0.6)), (E, F, fwd)):
             put(out, [at(xi, y0, d0), at(xo, y0, d0), at(xo, y1, d1), at(xi, y1, d1)], 'cowl', want)
         # the mouth's edges: roof lip, side lips, the lower lip's top
         put(out, [at(xi, A[1], A[0]), at(xo, A[1], A[0]), at(xo2, A2[1], A2[0]), at(xi2, A2[1], A2[0])], 'lip', (0, -0.3, 1))
@@ -372,11 +390,25 @@ def foil(part, mat, sts, frame, n=10, p=0.38, mats=None):
         for k in range(n + 1):
             c = (1 - math.cos(math.pi * k / n)) / 2
             f = math.sqrt(max(0.0, 1 - ((p - c) / p) ** 2)) if c <= p else 1 - ((c - p) / (1 - p)) ** 1.6
+            # Keep the last pair of skin samples distinct at the packed
+            # body's ~1.1 mm position step. The edge itself still comes to a point.
+            if 0 < k < n:
+                f = max(f, 0.0025 / t)
             cam = -droop * max(0.0, 1 - c / 0.3) ** 2
             up.append(frame(u, v + cam + t / 2 * f, le + ch * c))
             lo.append(frame(u, v + cam - t / 2 * f, le + ch * c))
         rings.append(up + lo[-2:0:-1])
-    return part.loft(rings, mat, closed=True, cap0=True, cap1=True, mats=mats)
+    part.loft(rings, mat, closed=True, mats=mats)
+    # Close across the thickness. A fan from the centroid folds back on
+    # itself where the outboard section's nose curves below the chord.
+    for ring in (rings[0], rings[-1]):
+        for k in range(n):
+            ids = [k, k + 1, -k - 1, -k]
+            if k == 0:
+                ids.pop()
+            if k == n - 1:
+                ids.pop(2)
+            part.face([ring[i] for i in ids], mat, smooth=False)
 
 
 WING_Y0, WING_DROP = 2.40, 0.03          # the wing's plane at the root, its fall per metre of span (1°, and the tanks' weight)
@@ -411,9 +443,10 @@ STAB_Y = 2.12
 def stab_stations():
     te = lambda u: 18.92 + (u - 1.88) * 0.255
     out = [
-        (1.50, 17.90, 17.96, 0.02), (1.70, 17.86, 18.46, 0.06), (1.96, 17.82, te(1.96), 0.09),
+        # Clear the shelf end, including at the 0.30 rad rotation command.
+        (1.50, 17.93, 17.96, 0.02), (1.70, 17.94, 18.46, 0.06), (1.96, 17.89, te(1.96), 0.09),
         # the root at the shelf's side, the inboard leading edge back to the dog-tooth
-        (1.98, 16.07, te(1.98), 0.13), (2.36, 16.50, te(2.36), 0.12), (2.735, 16.915, te(2.735), 0.11),
+        (2.02, 16.07, te(1.98), 0.13), (2.36, 16.50, te(2.36), 0.12), (2.735, 16.915, te(2.735), 0.11),
         (2.745, 16.60, te(2.745), 0.11), (3.3, 17.20, te(3.3), 0.09), (3.88, 17.82, 19.43, 0.07),
         (4.1, 18.06, 19.04, 0.05), (4.27, 18.24, 18.74, 0.035), (4.34, 18.34, 18.56, 0.02),
     ]
@@ -449,13 +482,18 @@ def fins(asym=True):
         for y in (2.30, FIN_BASE, 3.2, 4.0, 4.8, FIN_TOP):
             ch = fin_te(y) - fin_le(y)
             sts.append((y, fin_le(y), fin_te(y), ch * (0.05 - 0.012 * (y - 2.3) / 3.2)))
-        foil(p, 'fin', sts, lambda u, v, d: at(s * FIN_X + v, u, d), n=12)
+        # The aft lower corner sits above the moving stabilator.
+        foil(p, 'fin', sts, lambda u, v, d: at(s * FIN_X + v, max(u, 2.30 + 0.14 * K.smoothstep(17.6, 18.05, d)), d), n=12)
         # tip: the thick pod (left, C) or the slim rod with its spike; two small fairings on the trailing edge under it
         y = FIN_TOP + 0.045
         if s > 0 and asym:
             prof = [(0.0, -0.30), (0.035, -0.22), (0.075, -0.05), (0.08, 0.3), (0.08, 0.95), (0.065, 1.08), (0.0, 1.13)]
             p.revolve('fin', prof, at(s * FIN_X, y + 0.02, 17.38), axis=(0, 0, -1), seg=18)
         else:
+            # The slim pod sits higher than the large one. Carry the fin's
+            # chord up to the pod instead of leaving daylight underneath it.
+            fairing = [(FIN_TOP - 0.025, 17.465, 18.28, 0.032), (y + 0.045, 17.49, 18.26, 0.039)]
+            foil(p, 'fin', fairing, lambda u, v, d: at(s * FIN_X + v, u, d), n=6)
             prof = [(0.0, -0.42), (0.012, -0.36), (0.018, -0.05), (0.045, 0.02), (0.05, 0.8), (0.035, 0.95), (0.0, 1.0)]
             p.revolve('fin', prof, at(s * FIN_X, y + 0.055, 17.42), axis=(0, 0, -1), seg=14)
         for k, yy in enumerate((FIN_TOP - 0.16, FIN_TOP - 0.36)):
@@ -474,7 +512,10 @@ def nozzles():
     p = Part('nozzles')
     L = NOZ_D1 - NOZ_D0
     M = 60  # exact multiple of 15 petals (4 segments per petal)
-    outer_prof = [(0.585, 0.0), (0.588, 0.10), (0.576, 0.20), (0.570, 0.34), (0.566, 0.45), (0.556, 0.62), (0.548, 0.75), (0.536, 0.90), (0.528, L)]
+    # Return down the inside on the same 60-point lip. The liner has a
+    # closed back and a short sleeve let into the nacelle.
+    outer_prof = [(0.495, -0.54), (0.495, -0.03), (0.57, -0.03), (0.585, 0.0), (0.588, 0.10),
+                  (0.576, 0.20), (0.570, 0.34), (0.556, 0.62), (0.536, 0.90), (0.528, L)]
     for s in (1, -1):
         c = at(s * ENG_X, ENG_Y, NOZ_D0)
         # scalloped 15-petal outer shell (valleys recessed inward so outer bounds & exit radius stay exact)
@@ -490,29 +531,36 @@ def nozzles():
                 rr = r - amp * valley
                 ring.append(at(s * ENG_X + rr * math.cos(a), ENG_Y + rr * math.sin(a), NOZ_D0 + z))
             rings.append(ring)
-        p.loft(rings, 'nozzle', closed=True)
-        inner = [(0.528, L), (0.506, L), (0.50, 0.6), (0.47, 0.1), (0.45, -0.5), (0.0, -0.5)]
-        p.revolve('nozzle_in', inner, c, axis=(0, 0, -1), seg=M, smooth=True, mat_of=lambda k: 'nozzle' if k == 0 else 'nozzle_in')
+        for r, z in ((0.506, L), (0.50, 0.6), (0.47, 0.1), (0.45, -0.5)):
+            rings.append(section(s * ENG_X, ENG_Y, r, r, 2, NOZ_D0 + z, n=M))
+        p.loft(rings, 'nozzle', cap0=True, cap1='nozzle_in',
+               mats=lambda i, j: 'nozzle' if j < len(outer_prof) else 'nozzle_in')
         # concentric afterburner flameholder rings & radial spraybars inside the dark jet pipe
         for rf in (0.34, 0.21):
-            p.revolve('nozzle_in', [(rf + 0.015, -0.44), (rf + 0.015, -0.40), (rf - 0.015, -0.40), (rf - 0.015, -0.44)],
+            p.revolve('nozzle_in', [(rf, -0.44), (rf + 0.015, -0.40), (rf - 0.015, -0.40), (rf, -0.44)],
                       c, axis=(0, 0, -1), seg=24, smooth=False)
         for k in range(6):
             a = math.pi * k / 6
-            dx, dy = math.cos(a) * 0.42, math.sin(a) * 0.42
+            dx, dy = math.cos(a) * 0.464, math.sin(a) * 0.464
             p.cylinder('nozzle_in', at(s * ENG_X - dx, ENG_Y - dy, NOZ_D0 - 0.42),
                        at(s * ENG_X + dx, ENG_Y + dy, NOZ_D0 - 0.42), 0.012, seg=6)
-        # the 15 flaps' actuating links, forward clevis brackets and aft bellcrank lugs
+        # Each actuating link runs from its forward clevis to the aft
+        # lug as one piece. Sink both feet into the petal far enough to
+        # survive simplification of the parked aircraft (20 mm tolerance).
+        # Outside and inside (radius, distance aft), then half the width.
+        link = [((0.555, 0.092), (0.555, 0.128), 0.018),
+                ((0.614, 0.092), (0.589, 0.128), 0.018),
+                ((0.613, 0.420), (0.587, 0.420), 0.013),
+                ((0.575, 0.883), (0.553, 0.847), 0.013),
+                ((0.515, 0.883), (0.515, 0.847), 0.013)]
         for k in range(15):
             a = 2 * math.pi * (k + 0.5) / 15
             dx, dy = math.cos(a), math.sin(a)
-            pts = [at(s * ENG_X + dx * r, ENG_Y + dy * r, NOZ_D0 + z) for r, z in ((0.602, 0.11), (0.600, 0.42), (0.566, 0.87))]
-            p.tube(pts, 0.013, 'nozzle', seg=6, cap0=True, cap1=True)
-            # forward hinge clevis collar & aft flap lug
-            p.cylinder('nozzle', at(s * ENG_X + dx * 0.578, ENG_Y + dy * 0.578, NOZ_D0 + 0.11),
-                       at(s * ENG_X + dx * 0.614, ENG_Y + dy * 0.614, NOZ_D0 + 0.11), 0.018, seg=6)
-            p.cylinder('nozzle', at(s * ENG_X + dx * 0.538, ENG_Y + dy * 0.538, NOZ_D0 + 0.86),
-                       at(s * ENG_X + dx * 0.575, ENG_Y + dy * 0.575, NOZ_D0 + 0.86), 0.013, seg=6)
+            rings = []
+            for outer, inner, w in link:
+                rings.append([at(s * ENG_X + dx * r - dy * u, ENG_Y + dy * r + dx * u, NOZ_D0 + z)
+                              for (r, z), u in ((outer, -w), (outer, w), (inner, w), (inner, -w))])
+            p.loft(rings, 'nozzle', cap0=True, cap1=True, smooth=False, cap_centre=False)
     return finish(p)
 
 
@@ -555,12 +603,18 @@ def details(variant):
             for d, a, h in ((17.3, 0.07, 0.07), (17.75, 0.075, 0.075), (17.95, 0.05, 0.05), (18.05, 0.01, 0.01)):
                 b.append(section(s * 1.62, 2.50, a, h, 2.0, d, n=14))
             p.loft(b, 'radome', closed=True, cap0=True, cap1=True)
+    # A keel and pivot carry the hook between the engines. The centre of
+    # the belly is much higher than the bottoms of the nacelles.
+    keel = [(14.85, 2.04, 0.18), (15.25, 1.44, 0.115), (15.62, 1.47, 0.12), (16.26, 1.93, 0.16)]
+    p.loft([section(0, (yb + 2.15) / 2, w, (2.15 - yb) / 2, 3, d, n=12) for d, yb, w in keel],
+           'metal', cap0=True, cap1=True)
+    p.cylinder('steel', at(-0.105, 1.45, 15.32), at(0.105, 1.45, 15.32), 0.053, seg=12)
     # the arresting hook under the tail, between the engines
     p.tube([at(0, 1.43, 15.3), at(0, 1.405, 16.4), at(0, 1.40, 17.2)], [0.045, 0.04, 0.035], 'steel', seg=12)
     p.box('steel', -0.05, 0.05, 1.35, 1.43, ZN - 17.4, ZN - 17.18, bevel=0.012)
     # the tail's point between the nozzles
     b = []
-    for d, a, h in ((16.6, 0.2, 0.2), (17.0, 0.17, 0.2), (17.3, 0.1, 0.14), (17.45, 0.03, 0.05)):
+    for d, a, h in ((16.18, 0.16, 0.23), (16.6, 0.16, 0.2), (17.0, 0.17, 0.2), (17.3, 0.1, 0.14), (17.45, 0.03, 0.05)):
         b.append(section(0, 2.33, a, h, 2.5, d, n=16))
     p.loft(b, 'metal', closed=True, cap0=True, cap1=True)
     # the gun's fairing at the right wing root (its muzzle is painted)
@@ -575,19 +629,28 @@ def details(variant):
     return finish(p)
 
 
+def sphere(segments, rings, radius):
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=segments, v_segments=rings, radius=radius)
+    # Blender returns the same sphere faces in different orders. The order
+    # reaches Smart UV Project and changes the layout of the whole atlas.
+    for i, face in enumerate(sorted(bm.faces, key=lambda f: tuple(f.calc_center_median()))):
+        face.index = i
+    bm.faces.sort()
+    return bm
+
+
 def lamps():
     """the anti-collision beacons (red, flashing): at each wing root's leading edge and behind the right fin's tip"""
     p = Part('beacons')
     for s in (1, -1):
         c = at(s * 2.32, WING_Y0 + 0.012, 6.85 + 2.32 - 0.012)
-        bm = bmesh.new()
-        bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=10, radius=0.055)
+        bm = sphere(16, 10, 0.055)
         for v in bm.verts:
             v.co = K.B(c[0] + v.co.x, c[1] + v.co.z * 0.7, c[2] - v.co.y * 1.5)
         p.merge(bm, 'beacon', smooth=True)
     c = at(-FIN_X, FIN_TOP + 0.1, 18.43)
-    bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=10, radius=0.046)
+    bm = sphere(16, 10, 0.046)
     for v in bm.verts:
         v.co = K.B(c[0] + v.co.x, c[1] + v.co.z, c[2] - v.co.y)
     p.merge(bm, 'beacon', smooth=True)
@@ -611,12 +674,12 @@ def seat(p, d, y):
     slab_('seat', -0.23, 0.23, 0.0, 0.78, 0.0, 0.09)          # the back
     slab_('seat', -0.175, 0.175, 0.74, 1.01, -0.02, 0.14)     # the ACES II head box
     slab_('cushion', -0.2, 0.2, 0.06, 0.7, 0.09, 0.13)
-    slab_('cushion', -0.13, 0.13, 0.80, 0.99, 0.14, 0.17)
+    slab_('cushion', -0.13, 0.13, 0.80, 0.99, 0.127, 0.17)
     for s in (1, -1):
         slab_('seat', s * 0.23, s * 0.27, -0.1, 0.9, -0.06, 0.02)   # ejection guide rails
         slab_('seat', s * 0.17, s * 0.23, 0.74, 0.98, 0.02, 0.14)   # headbox side cheek guards
         # ACES II canopy-breaker horns atop the headbox + side pitot sensor probes
-        p.cylinder('steel', back(s * 0.13, 1.00, 0.08), back(s * 0.13, 1.06, 0.09), 0.014, seg=8, r2=0.006)
+        p.cylinder('steel', back(s * 0.13, 1.00, 0.08), back(s * 0.13, 1.03, 0.09), 0.014, seg=8, r2=0.006)
         p.cylinder('steel', back(s * 0.18, 0.88, 0.04), back(s * 0.22, 0.88, 0.15), 0.009, seg=8, r2=0.005)
         # thigh bolsters & yellow-black firing handles beside the knees
         slab_('seat', s * 0.21, s * 0.26, -0.02, 0.16, 0.10, 0.42)
@@ -629,11 +692,9 @@ def seat(p, d, y):
 
 def pilot(p, d, y):
     """a pilot from the waist up: flight suit, harness, HGU-55 helmet with visor shroud, MBU-20 mask and hose"""
-    import bmesh as _b
 
     def ball(mat, c, r, seg=16, rings=10):
-        bm = _b.new()
-        _b.ops.create_uvsphere(bm, u_segments=seg, v_segments=rings, radius=1.0)
+        bm = sphere(seg, rings, 1.0)
         for v in bm.verts:
             v.co = K.B(c[0] + v.co.x * r[0], c[1] + v.co.z * r[1], c[2] - v.co.y * r[2])
         p.merge(bm, mat, smooth=True)
@@ -700,27 +761,34 @@ def cockpit(seats=1, crew=True):
 
 # ---------------------------------------------------------------- landing gear
 
-NOSE_HINGE = (0.0, 1.70, WB / 2 + 0.02)
-MAIN_HINGE = (0.95, 1.46, -WB / 2)
+# The hinges are inside the belly. The visible fittings end at the skin.
+# With the earlier low axes the rear of the doors and the side braces
+# were still in view when the rig hid the folded legs.
+NOSE_HINGE = (0.0, 1.82, WB / 2 + 0.02)
+MAIN_HINGE = (0.95, 1.75, -WB / 2)
 MAIN_AXLE_X = 1.22             # the strut's foot; the wheel is on its outside
 STEER_Y = 0.95
 
 
-def wheel(p, c, r, w, r_rim, side=1):
+def wheel(p, c, r, w, r_rim, side=0):
     """a grooved tyre and its dished wheel hub with lug bolts about the X axis through c"""
     hw = w / 2
     g = 0.007  # tread groove depth (outer radius stays exact r for y = 0 ground contact)
     tyre = [(r_rim, -hw * 0.78), (r_rim + (r - r_rim) * 0.45, -hw), (r - 0.032, -hw * 0.92),
-            (r, -hw * 0.62), (r, -hw * 0.34), (r - g, -hw * 0.30), (r - g, -hw * 0.22), (r, -hw * 0.18),
-            (r, hw * 0.18), (r - g, hw * 0.22), (r - g, hw * 0.30), (r, hw * 0.34),
+            (r, -hw * 0.62), (r, -hw * 0.34), (r - g, -hw * 0.26), (r, -hw * 0.18),
+            (r, hw * 0.18), (r - g, hw * 0.26), (r, hw * 0.34),
             (r, hw * 0.62), (r - 0.032, hw * 0.92), (r_rim + (r - r_rim) * 0.45, hw), (r_rim, hw * 0.78)]
+    # Share every point of the bead with the rim. Mismatched segment
+    # counts left gaps and inward-facing hub dishes.
     p.revolve("tyre", tyre, c, axis=(1, 0, 0), seg=48)
     for sg in (1, -1):
-        hub = [(r_rim, sg * hw * 0.78), (r_rim * 0.94, sg * hw * 0.60), (r_rim * 0.86, sg * hw * 0.56),
+        hub = [(r_rim, sg * hw * 0.78), (r_rim * 0.9, sg * hw * 0.57),
                (r_rim * 0.5, sg * hw * 0.48), (r_rim * 0.28, sg * hw * 0.72), (0.0, sg * hw * 0.75)]
-        p.revolve("hub", hub, c, axis=(1, 0, 0), seg=36)
+        p.revolve("hub", hub, c, axis=(1, 0, 0), seg=48)
+        if side and sg != side:
+            continue  # fixed brake on the inside of each main wheel
         # centre axle nut cap + 8 hub tie-bolts
-        p.cylinder('steel', (c[0] + sg * hw * 0.72, c[1], c[2]), (c[0] + sg * (hw * 0.72 + 0.018), c[1], c[2]),
+        p.cylinder('steel', (c[0] + sg * hw * 0.38, c[1], c[2]), (c[0] + sg * (hw * 0.72 + 0.018), c[1], c[2]),
                    r_rim * 0.18, seg=12)
         for k in range(8):
             a = 2 * math.pi * k / 8
@@ -730,39 +798,58 @@ def wheel(p, c, r, w, r_rim, side=1):
                        max(0.008, r_rim * 0.055), seg=6)
 
 
+def finish_wheel(part):
+    # Orient the tyre and both dishes as one closed wheel. Then give
+    # rubber and metal separate UV islands on the exact same bead.
+    finish(part)
+    hub = part.slots.index('hub')
+    bead = [e for e in part.bm.edges if sum(f.material_index == hub for f in e.link_faces) == 1]
+    bmesh.ops.split_edges(part.bm, edges=bead)
+
+
 def nose_gear():
     """three parts: what hangs from the hinge and keeps its heading, what steers (with the wheel), the lamps' lenses"""
     fixed, steer, lens = Part('gear_nose'), Part('steer_nose'), Part('taxilight')
     z = WB / 2
-    hy = NOSE_HINGE[1]
-    fixed.cylinder('strut', (0, hy + 0.06, z), (0, STEER_Y, z), 0.062, seg=18)
+    hy = 1.70
+    fixed.cylinder('strut', (0, NOSE_HINGE[1] + 0.02, z), (0, STEER_Y, z), 0.062, seg=18)
     fixed.cylinder('strut', (0, STEER_Y + 0.07, z), (0, STEER_Y, z), 0.075, seg=18)
     # oleo gland nut & steering actuator collar
     fixed.cylinder('steel', (0, STEER_Y + 0.008, z), (0, STEER_Y - 0.025, z), 0.056, seg=18)
     fixed.cylinder('strut', (-0.075, 1.12, z - 0.05), (0.075, 1.12, z - 0.05), 0.026, seg=12)
-    fixed.tube([(0, 1.12, z + 0.05), (0, 1.42, z + 0.36), (0, hy + 0.04, z + 0.62)], 0.028, 'strut', seg=12)       # the drag brace
+    # Pass the drag brace above the lamp housings.
+    fixed.tube([(0, 1.46, z + 0.02), (0, 1.64, z + 0.24), (0, hy + 0.04, z + 0.62)], 0.028, 'strut', seg=12)
     for s in (1, -1):
         fixed.tube([(s * 0.06, 1.3, z + 0.02), (s * 0.2, hy + 0.05, z - 0.1)], 0.018, 'strut', seg=10)
     # hydraulic conduit down the aft side of the nose strut
     fixed.tube([(0.052, hy, z - 0.04), (0.056, 1.32, z - 0.055), (0.052, STEER_Y + 0.04, z - 0.05)], 0.009, 'steel', seg=8)
-    # the door on the strut's front, a narrow one behind
-    fixed.box('door', -0.2, 0.2, 0.96, 1.62, z + 0.3, z + 0.318, bevel=0.004)
-    fixed.box('door', 0.24, 0.255, 1.28, hy, z - 0.75, z - 0.1, bevel=0.003)
-    fixed.box('door', -0.255, -0.24, 1.28, hy, z - 0.75, z - 0.1, bevel=0.003)
+    # The door carries both lamps. Keep the lens positions used by the
+    # game and set the door behind their rims.
+    fixed.box('door', -0.2, 0.2, 0.99, 1.49, z + 0.078, z + 0.096, bevel=0.004, seg=1)
+    # The side doors travel forward with the leg. Leave room for the
+    # rotating fork and keep their trailing corners inside at full fold.
+    for s in (1, -1):
+        fixed.box('door', s * 0.2475 - 0.0075, s * 0.2475 + 0.0075, 1.28, hy, z - 0.06, z + 0.59, bevel=0.003, seg=1)
     # landing and taxi lamps, one over the other
     for y, r in ((1.36, 0.062), (1.19, 0.052)):
         fixed.cylinder('strut', (0, y, z + 0.03), (0, y, z + 0.115), r + 0.008, seg=18, cap=False)
         fixed.revolve('strut', [(r + 0.008, 0.03), (0.02, 0.0)], (0, y, z), axis=(0, 0, 1), seg=18)
+        fixed.revolve('steel', [(r + 0.007, 0.091), (r + 0.016, 0.091), (r + 0.016, 0.106), (r + 0.007, 0.114),
+                                (r + 0.007, 0.091)], (0, y, z), axis=(0, 0, 1), seg=18)
         lens.revolve('taxilight', [(r + 0.008, 0.115), (r * 0.6, 0.128), (0.0, 0.132)], (0, y, z), axis=(0, 0, 1), seg=18)
     # the steering part: the piston, the scissors behind it, the cranked axle arm, the wheel
-    steer.cylinder('chrome', (0, STEER_Y, z), (0, 0.5, z), 0.04, seg=16)
-    steer.tube([(0, 0.52, z), (0.0, 0.45, z - 0.02), (0.085, 0.36, z - 0.03), (0.115, R_NOSE, z)], [0.045, 0.05, 0.045, 0.04], 'strut', seg=12)
-    steer.cylinder('strut', (0.115, R_NOSE, z), (-0.03, R_NOSE, z), 0.028, seg=12)
-    steer.tube([(0, 0.9, z - 0.05), (0, 0.72, z - 0.2), (0, 0.56, z - 0.06)], 0.018, 'strut', seg=10)
-    steer.cylinder('steel', (-0.032, 0.72, z - 0.2), (0.032, 0.72, z - 0.2), 0.022, seg=10)
+    # Crank outboard above the crown, not through the tyre. The scissors
+    # attach to the piston and the elbow of the fork.
+    steer.cylinder('chrome', (0, STEER_Y, z), (0, 0.62, z), 0.04, seg=16)
+    steer.tube([(0, 0.635, z), (0.07, 0.624, z - 0.01), (0.124, 0.569, z - 0.023),
+                (0.13, 0.48, z - 0.024), (0.12, R_NOSE, z)], [0.045, 0.042, 0.036, 0.034, 0.036], 'strut', seg=12)
+    steer.cylinder('strut', (0.12, R_NOSE, z), (-0.03, R_NOSE, z), 0.028, seg=12)
+    steer.tube([(0, 0.895, z - 0.027), (0, 0.76, z - 0.166), (0, 0.638, z - 0.024)], 0.018, 'strut', seg=10)
+    steer.cylinder('steel', (-0.032, 0.76, z - 0.166), (0.032, 0.76, z - 0.166), 0.022, seg=10)
     wheel(steer, (0, R_NOSE, z), R_NOSE, W_NOSE, 0.14)
-    for q in (fixed, steer, lens):
-        finish(q)
+    finish(fixed)
+    finish_wheel(steer)
+    finish(lens)
     return fixed, steer, lens
 
 
@@ -770,10 +857,10 @@ def main_gear(s):
     """a main leg (s = +1 left): strut, braces and the strut's door on the hinge node; the wheel apart"""
     leg, wh = Part('gear_' + ('l' if s > 0 else 'r')), Part('spin_' + ('l' if s > 0 else 'r'))
     z = -WB / 2
-    hx, hy = MAIN_HINGE[0], MAIN_HINGE[1]
+    hx, hy = MAIN_HINGE[0], 1.46
     foot = (s * MAIN_AXLE_X, 0.46, z)
     mid = (s * (hx + (MAIN_AXLE_X - hx) * 0.55), hy + (0.46 - hy) * 0.55, z)
-    leg.tube([(s * hx, hy + 0.05, z), mid], 0.075, 'strut', seg=18)
+    leg.tube([(s * hx, MAIN_HINGE[1] + 0.02, z), (s * hx, hy + 0.05, z), mid], 0.075, 'strut', seg=18)
     # oleo gland seal collar at the piston transition
     collar0 = tuple(np.array(mid) + (np.array((s * hx, hy + 0.05, z)) - np.array(mid)) * 0.08)
     collar1 = tuple(np.array(mid) - (np.array((s * hx, hy + 0.05, z)) - np.array(mid)) * 0.04)
@@ -784,18 +871,20 @@ def main_gear(s):
     # side brace up to the body's keel, the drag brace forward, the scissors, hydraulic brake line
     leg.tube([(s * 1.1, 0.95, z), (s * 0.7, hy + 0.02, z - 0.02)], 0.03, 'strut', seg=12)
     leg.tube([(s * 1.08, 1.0, z + 0.04), (s * 1.0, hy + 0.02, z + 0.7)], 0.028, 'strut', seg=12)
-    leg.tube([(s * 1.13, 0.86, z - 0.07), (s * 1.19, 0.7, z - 0.2), (s * 1.215, 0.55, z - 0.07)], 0.016, 'strut', seg=10)
+    leg.tube([(s * 1.12, 0.86, z - 0.035), (s * 1.19, 0.7, z - 0.2), (s * 1.20, 0.55, z - 0.03)], 0.016, 'strut', seg=10)
     leg.cylinder('steel', (s * 1.16, 0.7, z - 0.2), (s * 1.22, 0.7, z - 0.2), 0.021, seg=10)
     leg.tube([(s * (hx + 0.06), hy - 0.05, z + 0.06), (s * 1.12, 0.92, z + 0.065), (s * 1.22, 0.55, z + 0.055)], 0.009, 'steel', seg=8)
-    # the door carried by the strut, outside of it
-    leg.box('door', min(s * 1.03, s * 1.05), max(s * 1.03, s * 1.05), 0.8, hy - 0.02, z - 0.34, z + 0.34, bevel=0.004,
+    # The door sits outboard on a short bracket at the collar.
+    mount = s * (1.04 + (hy - mid[1]) * math.tan(0.28))
+    leg.box('strut', min(mid[0], mount), max(mid[0], mount), mid[1] - 0.028, mid[1] + 0.028, z - 0.05, z + 0.05)
+    leg.box('door', min(s * 1.03, s * 1.05), max(s * 1.03, s * 1.05), 0.8, hy - 0.02, z - 0.34, z + 0.34, bevel=0.004, seg=1,
             matrix=_lean(s * 1.04, hy, z, s * 0.28))
-    wheel(wh, (s * TRACK / 2, R_MAIN, z), R_MAIN, W_MAIN, 0.235)
+    wheel(wh, (s * TRACK / 2, R_MAIN, z), R_MAIN, W_MAIN, 0.235, side=s)
     # the brake's housing on the inside of the wheel
-    wh_c = (s * (TRACK / 2 - 0.06), R_MAIN, z)
+    wh_c = (s * (TRACK / 2 - 0.102), R_MAIN, z)
     leg.cylinder('brake', wh_c, (s * (TRACK / 2 - 0.13), R_MAIN, z), 0.17, seg=22)
     finish(leg)
-    finish(wh)
+    finish_wheel(wh)
     return leg, wh
 
 
