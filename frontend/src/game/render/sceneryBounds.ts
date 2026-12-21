@@ -87,3 +87,23 @@ export function placementBounds(mesh: THREE.InstancedMesh, pivot?: THREE.Vector3
   }
   refine(mesh, boxes);
 }
+
+/** A carriage's sphere reaches well past the roof and into the cab view.
+ * Project each frustum plane onto the mesh axes, then test the most
+ * inward corner of the original local box. No change to drawing state. */
+export function boxInView(this: THREE.Mesh, frustum: THREE.Frustum | THREE.FrustumArray) {
+  if (!frustum.intersectsObject(this)) return false;
+  const box = this.geometry.boundingBox;
+  if (!box || !('planes' in frustum)) return true;
+  const { min, max } = box, e = this.matrixWorld.elements;
+  for (const plane of frustum.planes) {
+    const n = plane.normal;
+    const x = n.x * e[0] + n.y * e[1] + n.z * e[2];
+    const y = n.x * e[4] + n.y * e[5] + n.z * e[6];
+    const z = n.x * e[8] + n.y * e[9] + n.z * e[10];
+    const d = n.x * e[12] + n.y * e[13] + n.z * e[14] + plane.constant;
+    // Five centimetres for rounding at the edge of the picture.
+    if (d + x * (x >= 0 ? max.x : min.x) + y * (y >= 0 ? max.y : min.y) + z * (z >= 0 ? max.z : min.z) < -0.05) return false;
+  }
+  return true;
+}

@@ -5,7 +5,7 @@
 //   node tools/perf-frame.cjs [out.json]
 // Env: URL (default http://localhost:4173/; `before@http://…:4174/,after@http://…:4173/` runs every case once per
 // build and round, reversing the order every round to balance clock drift), ROUNDS (2), DURATION (30 s),
-// COURSES / TOD / QUALITY (comma lists; default oboro-downhill, night, high), W / H / DPR (1920×1080 at 1),
+// COURSES / TOD / QUALITY (comma lists; default oboro-downhill, night, high), CAR (r34), W / H / DPR (1920×1080 at 1),
 // VARIANTS (JSON, name → settings merged into the stored ones: every build is run once per variant, e.g.
 // '{"native":{},"quality":{"upscale":true,"upscaleMode":"quality"}}'), CHROME, PW_MODULE, WEBGPU=1 for the Vulkan flags.
 // PROFILE=/tmp/frame writes a DevTools .cpuprofile per case after warm-up. Use an unminified build to keep names.
@@ -23,6 +23,7 @@ if (VARIANTS) {
   for (const b of builds) for (const [name, set] of Object.entries(VARIANTS)) TARGETS.push({ name: builds.length > 1 ? `${b.name}/${name}` : name, url: b.url, set });
 }
 const W = +(process.env.W || 1920), H = +(process.env.H || 1080), DPR = +(process.env.DPR || 1);
+const CAR = process.env.CAR || 'r34';
 const list = (v, all) => (v ? v.split(',') : all);
 const COURSES = list(process.env.COURSES, ['oboro-downhill']);
 const TODS = list(process.env.TOD, ['night']);
@@ -85,14 +86,14 @@ async function run(browser, target, c, round) {
   await page.goto(target.url);
   await page.waitForFunction(() => window.__game && window.__game.phase === 'attract', null, { timeout: 180000 });
   const loadMs = Date.now() - t0;
-  const backend = await page.evaluate(() => {
+  const backend = await page.evaluate((carId) => {
     const g = window.__game;
-    g.startRace({ mode: 'rival', carId: 'r34', rivalLevel: 'ace' });
+    g.startRace({ mode: 'rival', carId, rivalLevel: 'ace' });
     g.autoDrive = true;
     g.countdownT = 0.01;
     const b = g.renderer.backend;
     return b ? (b.isWebGPUBackend ? 'webgpu' : 'webgl2 backend') : 'webgl (old renderer)';
-  });
+  }, CAR);
   await page.waitForFunction(() => window.__game.phase === 'racing', null, { timeout: 180000 });
   // the first seconds compile what the race shows first
   await page.waitForTimeout(4000);
@@ -122,7 +123,7 @@ async function run(browser, target, c, round) {
   const iv = r.ts.slice(1).map((t, i) => t - r.ts[i]).filter((d) => d > 0);
   const mhz = clocks.filter((v) => v);
   return {
-    build: target.name, ...c, backend, loadMs, frames: r.ts.length, distance: Math.round(r.s), phase: r.phase,
+    build: target.name, ...c, car: CAR, backend, loadMs, frames: r.ts.length, distance: Math.round(r.s), phase: r.phase,
     fps: r2((iv.length * 1000) / iv.reduce((a, b) => a + b, 0)),
     frameMs: { p50: r2(pct(iv, 50)), p95: r2(pct(iv, 95)), p99: r2(pct(iv, 99)), max: r2(Math.max(...iv)) },
     cpuMs: { p50: r2(pct(r.cpu, 50)), p95: r2(pct(r.cpu, 95)) },

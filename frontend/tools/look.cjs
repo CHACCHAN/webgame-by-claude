@@ -4,7 +4,8 @@
 //   URL=http://127.0.0.1:4173/ COURSE=kirifuri-lakeside TOD=night,dawn VIEWS=<JSON or @file> node tools/look.cjs <out dir>
 // A view is [label, from, at, optional [station, lateral]]; a point is ['s', s, side, up] in the road's terms (metres along, + = right of the
 // centre line, metres over the road there; `Track.pointAt`), ['w', x, y, z] in the world or ['c', left, up, forward]
-// relative to the player's chassis (up in metres from the nominal road plane). The game starts a time
+// relative to the player's chassis (up in metres from the nominal road plane). On a train use
+// ['t', car, left, up, forward] relative to carriage 0, 1 or 2 at its current point on the curve. The game starts a time
 // attack (HUD hidden), pauses, and holds the camera at each view for FRAMES frames (default 45) before the picture.
 // Env: QUALITY (ultra), W / H / DPR (1600×900 at 1), CAR (hayate), COLOR (hex), SET (JSON merged into the stored settings),
 // QUERY (e.g. '?webgl=1': the WebGL 2 backend), ONLY (labels, comma list), SHARE (town occupancy), PW_MODULE, CHROME.
@@ -80,6 +81,11 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
         }
         const place = (q) => {
           if (q[0] === 'w') return new V(q[1], q[2], q[3]);
+          if (q[0] === 't') {
+            const car = g.player.visual.rig.train?.cars[q[1]];
+            if (!car) throw Error(`Missing train carriage ${q[1]}`);
+            return car.localToWorld(new V(q[2], q[3], q[4]));
+          }
           if (q[0] === 'c') {
             const root = g.player.visual.root;
             return new V(q[1], q[2] - g.player.sim.rideHeight, q[3]).applyQuaternion(root.quaternion).add(root.position);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { describe, expect, it } from 'vitest';
-import { mergedBounds, placementBounds, ribbonBounds } from './sceneryBounds';
+import { boxInView, mergedBounds, placementBounds, ribbonBounds } from './sceneryBounds';
 
 function view(x: number, y = 0, width = 1) {
   const camera = new THREE.OrthographicCamera(-width, width, width, -width, 0.1, 60);
@@ -67,4 +67,29 @@ describe('the empty spaces in a static batch', () => {
     expect(frame.intersectsObject(rotor)).toBe(true);
     expect(rotor.boundingBox?.containsPoint(new THREE.Vector3(4, 70, 0))).toBe(true);
   });
+});
+
+it('culls a long box beside the picture but keeps corners at the edge as the car turns', () => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 20));
+  m.geometry.computeBoundingBox();
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.25, 40);
+  const view = new THREE.Frustum().setFromProjectionMatrix(camera.projectionMatrix);
+  m.position.set(6, 0, -15);
+  m.updateMatrixWorld();
+  expect(m.intersectsFrustum(view)).toBe(true); // sphere
+  expect(boxInView.call(m, view)).toBe(false);
+  const array = new THREE.FrustumArray().setFromArrayCamera(new THREE.ArrayCamera([new THREE.PerspectiveCamera()]));
+  expect(boxInView.call(m, array)).toBe(m.intersectsFrustum(array));
+  m.scale.set(1.5, 1, 0.8);
+  for (let i = 0; i < 32; i++) {
+    m.rotation.set(0.04, i * Math.PI / 16, 0.1);
+    m.position.x = 0;
+    m.updateMatrixWorld();
+    const extent = m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld).max.x;
+    for (const sign of [1, -1]) for (const gap of [-0.01, 0, 0.2]) {
+      m.position.x = sign * (extent + 1 + gap);
+      m.updateMatrixWorld();
+      expect(boxInView.call(m, view)).toBe(gap <= 0);
+    }
+  }
 });

@@ -11,6 +11,7 @@ import { createCarMaterials, type CarRig } from './CarModel';
 import type { HullSource } from './shadowHull';
 import { sharedVehicleTextures } from './bikeTextures';
 import { loadTrainFile } from './trainDelivery';
+import { boxInView } from './sceneryBounds';
 import { accelerateVehicleRaycast } from './vehicleRaycast';
 
 /**
@@ -424,8 +425,7 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
   const pick = (c?: string) => t.liveries.find((l) => liverySwatch(l) === c) ?? (c ? { ...t.liveries[0], band: c, band2: c } : t.liveries[0]);
   let liv = pick(opts.bodyColor);
   const carMats = createCarMaterials(spec, liv.band);
-  const m = materials(t, liv);
-  const all: Record<Mat, THREE.Material> = { ...m, head: carMats.headlight, tail: carMats.taillight };
+  let fallback: (ReturnType<typeof materials> & Record<'head' | 'tail', THREE.Material>) | undefined;
 
   const root = new THREE.Group();
   root.name = `train-${spec.id}`;
@@ -468,6 +468,7 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
         const m = o as THREE.Mesh;
         if (!m.isMesh) return;
         accelerateVehicleRaycast(m); // Mesh.clone does not copy raycast.
+        if (m.constructor === THREE.Mesh && !m.geometry.morphAttributes.position) m.intersectsFrustum = boxInView;
         const own = m.material as THREE.Material;
         let copy = copies.get(own);
         if (!copy) copies.set(own, (copy = lamps ? lightWindows(own) : own.clone()));
@@ -484,6 +485,7 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
       cars.push(car);
       continue;
     }
+    fallback ??= { ...materials(t, liv), head: carMats.headlight, tail: carMats.taillight };
     const parts = new Map<Mat, THREE.BufferGeometry[]>();
     push(parts, 'body', shell(t.width));
     const cab = k === 0 ? 1 : k === TRAIN.cars - 1 ? -1 : 0;
@@ -492,7 +494,7 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
     running(parts, t, [k > 0 ? 1 : 0, k < TRAIN.cars - 1 ? 1 : 0], k === 1);
     for (const [mat, geos] of parts) {
       // drawn at the standard 20 m, stretched to the train's car length
-      const mesh = new THREE.Mesh(mergeGeometries(geos)!.scale(1, 1, trainCars(t)[k].length / TRAIN.pitch), all[mat]);
+      const mesh = new THREE.Mesh(mergeGeometries(geos)!.scale(1, 1, trainCars(t)[k].length / TRAIN.pitch), fallback[mat]);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       car.add(mesh);
@@ -537,7 +539,8 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
     },
     setLivery(color) {
       // a model keeps its own paint (another line's model: the garage builds the train again)
-      if (model) return;
+      const m = fallback;
+      if (!m) return;
       liv = pick(color);
       m.band.color.set(liv.band);
       m.band2.color.set(liv.band2 ?? liv.band);
