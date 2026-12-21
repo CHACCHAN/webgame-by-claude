@@ -52,6 +52,7 @@ def materials(paint='#35b6cf'):
 
 
 # ------------------------------------------------------------------ wheel arches
+ARCH_STEPS = 48
 ARCH_R = {'f': 0.383, 'r': 0.388}       # k13: about 3 cm round the tyres (r 0.352 / 0.360)
 
 
@@ -60,7 +61,7 @@ def arch_outline(axle):
     zc = BD.AXLE if axle == 'f' else -BD.AXLE
     r = ARCH_R[axle]
     pts = []
-    n = 48
+    n = ARCH_STEPS
     a0 = math.radians(-10)
     for k in range(n + 1):
         a = a0 + (math.pi - 2 * a0) * k / n
@@ -83,9 +84,8 @@ def arch_cutters(mats):
 
 def body_shell(body, mats, count):
     shell = BD.shell('shell', mats).build(body, weld=0)
-    whole = shell.copy()
-    whole.data = shell.data.copy()
-    bpy.context.scene.collection.objects.link(whole)
+    # The fitted details use their original uncut projection surface.
+    whole = BD.shell('shell', mats, guide=True).build(weld=0)
     bvh = K.bvh_of(whole)
     K.boolean(shell, arch_cutters(mats))
     K.drop_unused_slots(shell)
@@ -111,7 +111,7 @@ def build_all(root, mats, ffd=True, bare=False):
         cabin(body, mats, count)            # after the fit's field: laid out under the fitted glass
     wheels(root, mats, count)
     if not bare:
-        finish(root, body, mats, count)
+        finish(root, body, shell, mats, count)
     return count
 
 
@@ -413,7 +413,50 @@ def cabin(body, mats, count):
     CC.build(fur, body, mats.mats)
 
 
-def finish(root, body, mats, count):
+def _finish_liners(shell, trim):
+    """Finish the wheel wells after the paint and trim split. This keeps
+    the atlas projection per panel, shared across the new diagonals."""
+    # Both meshes are still in body space, with identical coordinates
+    # along the cut. Keep the liner joined to the floor and sills.
+    skin = {tuple(v.co) for v in shell.vertices}
+    bm = bmesh.new()
+    bm.from_mesh(trim)
+    bm.normal_update()
+    # Each back wall has the whole arc of the cutter as one polygon.
+    backs = [f for f in bm.faces if len(f.verts) > ARCH_STEPS
+             and abs(abs(f.calc_center_median().y) - BD.AXLE) < .1]
+    for back in backs:
+        inner = set(back.verts)
+        sides = [f for e in back.edges for f in e.link_faces
+                 if f != back and max(v.co.z for v in e.verts) > .25]
+        # The two meshes pack on independent 0.31 mm grids. Turn the
+        # liner edge into the skin, keeping the painted opening fixed.
+        for v in {v for f in sides for v in f.verts}:
+            if tuple(v.co) in skin:
+                normal = sum((f.normal for f in v.link_faces if f in sides), Vector())
+                v.co -= normal.normalized() * .0012
+                v.co.x -= math.copysign(.0004, v.co.x)
+        # Fan n-gons from the inner wall. The default tessellation can
+        # join three almost collinear points on a rim or the floor.
+        # Those slivers flip or vanish when packed.
+        for e in back.edges:
+            e.smooth = False
+        for f in sides + [back]:
+            f.smooth = True
+            if len(f.verts) <= 4:
+                continue
+            start = max((v for v in f.verts if v in inner), key=lambda v: v.co.z)
+            vs = list(f.verts)
+            i = vs.index(start)
+            for v in (vs[i:] + vs[:i])[2:-1]:
+                piece, _ = bmesh.utils.face_split(f, start, v)
+                if len(piece.verts) > 3:
+                    f = piece
+    bm.to_mesh(trim)
+    bm.free()
+
+
+def finish(root, body, shell, mats, count):
     """after the body's last deformation (car_common): what hangs under the floor of an electric car (the battery
     case, a drive unit, shafts and arms at each axle), the plain materials into two painted atlases, every corner's
     share of the sky"""
@@ -429,6 +472,7 @@ def finish(root, body, mats, count):
     disc_rgb, disc_orm, disc_nrm = CC.disc_maps()
     rim_atlas.region('disc', disc_rgb, 0.34, 0.92, orm=disc_orm, normal=disc_nrm)
     made = CC.consolidate(root, trim, rim_atlas, own=('tire', 'plate'))
+    _finish_liners(shell.data, next(o.data for o in made if o.parent == body))
     tyres = [o for o in root.children_recursive
              if o.type == 'MESH' and any(mm and mm.name == 'tire' for mm in o.data.materials)]
     CC.bake_ao(root, made + tyres)

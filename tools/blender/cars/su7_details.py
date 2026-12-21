@@ -107,10 +107,11 @@ def resample_closed(poly, step):
     return out
 
 
-def flat_patch(part, bvh, outline, fr, mat, lift=0.003, step=0.02, uvbox=None, holes=()):
+def flat_patch(part, bvh, outline, fr, mat, lift=0.003, step=0.02, uvbox=None, holes=(), substrate=0.0, hem=None):
     """a patch on the surface inside a 2-D outline (any simple polygon, frame fr): constrained Delaunay over the outline
     and a grid of inner points, every vertex projected onto the body along -d and lifted along the normal; UVs planar
-    in the frame, into uvbox (u0, v0, u1, v1). Returns the outline's surface points."""
+    in the frame, into uvbox (u0, v0, u1, v1). Substrate is the height of the panel underneath.
+    For a wrap, hem is the height below which to return the edge to the shell. Returns the surface points."""
     ring = resample_closed(K.ccw(outline), step * 0.7)
     us = [p[0] for p in ring]
     vs = [p[1] for p in ring]
@@ -141,9 +142,11 @@ def flat_patch(part, bvh, outline, fr, mat, lift=0.003, step=0.02, uvbox=None, h
         c = sum((vco[i] for i in t), Vector((0, 0))) / len(t)
         if K.inside((c.x, c.y), ring) and not any(K.inside((c.x, c.y), h) for h in holes):
             keep.append(tuple(t))
-    # where the surface turns away from the projection (a bumper's corner), a flat triangle between surface points cuts
-    # under the curved surface by more than the lift and the paint shows through: such edges are halved (the midpoint
-    # put on the surface) and their triangles split, up to three times
+    # Halve edges whose chord cuts too far into the clearance over the
+    # panel below. Where the valance rolls under the floor the fan also
+    # stretches some edges past the cutoff for missed projections.
+    clearance = lift - substrate
+    limit = 6 * step
     for _ in range(3):
         mid = {}
 
@@ -155,7 +158,8 @@ def flat_patch(part, bvh, outline, fr, mat, lift=0.003, step=0.02, uvbox=None, h
                 if pi is not None and pj is not None and (pi - pj).length > 0.25 * step:
                     q = (vco[i] + vco[j]) * 0.5
                     h = fr.hit(bvh, q.x, q.y, strict=True)
-                    if h[0] is not None and abs((h[0] - (pi + pj) * 0.5).dot(h[1])) > 0.4 * lift:
+                    long_edge = hem is not None and (pi - pj).length > limit
+                    if h[0] is not None and (long_edge or abs((h[0] - (pi + pj) * 0.5).dot(h[1])) > 0.4 * clearance):
                         vco.append(q)
                         hits.append(h)
                         mid[k] = len(vco) - 1
@@ -188,7 +192,7 @@ def flat_patch(part, bvh, outline, fr, mat, lift=0.003, step=0.02, uvbox=None, h
     made = []
     for t in keep:
         # no surface under a corner (off the body), or the corners on different surfaces (a ray past an edge)
-        if any(vmap[i] is None for i in t) or max((surf[t[i]] - surf[t[i - 1]]).length for i in range(3)) > 6 * step:
+        if any(vmap[i] is None for i in t) or max((surf[t[i]] - surf[t[i - 1]]).length for i in range(3)) > limit:
             continue
         try:
             f = part.bm.faces.new([vmap[i] for i in t])
@@ -206,6 +210,14 @@ def flat_patch(part, bvh, outline, fr, mat, lift=0.003, step=0.02, uvbox=None, h
         for f, n in made:
             if f.normal.dot(K.B(*n) - K.B(0, 0, 0)) < 0:
                 f.normal_flip()
+        if hem is not None:
+            # Turn the exposed lower edge into the surface it sits on.
+            back = {v: p - n * .001 for v, (p, n) in zip(vmap, hits) if p is not None and p.y <= hem}
+            for f, _ in made:
+                for loop in f.loops:
+                    a, b = loop.vert, loop.link_loop_next.vert
+                    if loop.edge.is_boundary and a in back and b in back:
+                        part.face([K.G(b.co), K.G(a.co), back[a], back[b]], mat, smooth=False)
         return surf
     out = K.B(*fr.d) - K.B(0, 0, 0)
     # The opposite side and other panels can share this material. Orient
@@ -307,6 +319,9 @@ def _round(path, radius, closed=False):
     return [tuple(v) for v in corners]
 
 
+VALANCE_LIFT = .003
+
+
 def _valance(part, mats, bvh, pts):
     # The end of the tracing is on the side, well ahead of the rearmost
     # point. A horizontal fan can see both corners, including the return at
@@ -315,12 +330,14 @@ def _valance(part, mats, bvh, pts):
     profile = [fr.uv(p) for p in pts[:-1]]
     profile += [fr.uv((pts[-1][0], .206, -1.918))]
     top = _round([(-u, v) for u, v in profile[:0:-1]] + profile, .04)
-    # Below the return the fan would hit the underside past the axle.
-    poly = top + [(top[-1][0], .172), (-.90, .190), (.90, .190), (top[0][0], .172)]
-    flat_patch(part, bvh, poly, fr, mats['trim'], lift=.003, step=.043)
+    # At a fixed bearing the floor turns back into the wheel opening.
+    # Hold the end just behind the arch as it wraps under the car.
+    end = [fr.uv(K.project(bvh, (.9, y, -1.895), (1, 0, 0))[0]) for y in (.195, .188, .182, .176, .172)]
+    poly = top + end + [(-.90, .190), (.90, .190)] + [(-u, v) for u, v in reversed(end)]
+    flat_patch(part, bvh, poly, fr, mats['trim'], lift=VALANCE_LIFT, step=.043, hem=.207)
     moulding(part, bvh, polyline(top, 76), fr,
-             [(-.003, .0004), (.000, .0055), (.005, .008), (.010, .002)],
-             [mats['trim'], mats['trim'], mats['grille']], smooth=True)
+             [(-.0038, -.001), (.000, .0065), (.005, .008), (.010, 0.)],
+             [mats['trim'], mats['trim'], mats['grille']], smooth=True, cap=mats['trim'])
 
 
 def patches(part, mats, bvh):
@@ -348,13 +365,16 @@ def patches(part, mats, bvh):
                     lift = .005
                 elif name in ('blade', 'curtain', 'vent'):
                     outline = _round(outline, .016, closed=True)
-                flat_patch(part, bvh, outline, fr, mats[mat], lift=lift, step=step)
+                flat_patch(part, bvh, outline, fr, mats[mat], lift=lift, step=step,
+                           substrate=VALANCE_LIFT if name == 'insert' else 0.)
                 if name in ('curtain', 'vent', 'blade'):
                     edge = resample_closed(K.ccw(outline), .031)
+                    # Continue the outside roll into the skin. A raised
+                    # edge here left daylight under the whole blade.
                     lip = mats['paint' if name == 'curtain' else 'trim']
                     moulding(part, bvh, edge, fr,
-                             [(-.004, .0003), (0, .007), (.004, .009), (.0075, .002)],
-                             [lip, mats['trim'], mats['grille']], closed=True, smooth=True)
+                             [(-.0046, -.0007), (0, .007), (.004, .009), (.0075, .002)],
+                             [lip, mats['trim'], mats['grille']], closed=True, smooth=True, taper=True)
                 elif name in ('reflector', 'insert'):
                     finish = mats['lens_ruby'] if name == 'reflector' else mats[mat]
                     edge = resample_closed(K.ccw(outline), 0.026)
@@ -374,7 +394,7 @@ def patches(part, mats, bvh):
                 step = .043
                 brim = resample_closed(K.ccw(uv), .038)
                 moulding(part, bvh, brim, fr,
-                         [(-.003, .0005), (0, .0065), (.006, .010), (.014, .002)],
+                         [(-.00375, -.001), (0, .0065), (.006, .010), (.014, .002)],
                          [mats['trim'], mats['trim'], mats['grille']], closed=True, smooth=True)
             flat_patch(part, bvh, uv, fr, mats[mat], lift=lift, step=step)
 
@@ -664,7 +684,7 @@ def headlamps(part, mats, bvh):
                    uvbox=(0, 0, 1, 1) if s > 0 else (1, 0, 0, 1))
 
 
-def moulding(part, bvh, path, fr, section, finishes, closed=False, smooth=False, cap=None):
+def moulding(part, bvh, path, fr, section, finishes, closed=False, smooth=False, cap=None, taper=False):
     """Sweep a small section (across, height above the panel) along a fitted surface."""
     hits = [fr.hit(bvh, u, v, strict=True) for u, v in path]
     rows = []
@@ -674,8 +694,26 @@ def moulding(part, bvh, path, fr, section, finishes, closed=False, smooth=False,
             continue
         a = hits[i - 1][0] if closed or i else p
         b = hits[(i + 1) % len(hits)][0] if closed or i + 1 < len(hits) else p
-        side = n.cross((b or p) - (a or p)).normalized()
-        rows.append([p + side * w + n * h for w, h in section])
+        profile = section
+        if taper and a is not None and b is not None:
+            # Keep the return on this side of a tight turn. The inner
+            # edge must be nearer p than any other sample q of the rim.
+            # Leave 15% of that distance for packing and deformation.
+            side = n.cross((p - a).normalized() + (b - p).normalized()).normalized()
+            span = section[-1][0]
+            width = span
+            for q, _ in hits:
+                if q is None:
+                    continue
+                v = q - p
+                inward = side.dot(v)
+                if inward > 0:
+                    width = min(width, .85 * v.length_squared / (2 * inward))
+            scale = width / span
+            profile = [(w * scale if w > 0 else w, h) for w, h in section]
+        else:
+            side = n.cross((b or p) - (a or p)).normalized()
+        rows.append([p + side * w + n * h for w, h in profile])
     for i in range(0 if closed else 1, len(rows)):
         a, b = rows[i - 1], rows[i]
         if not a or not b or (a[0] - b[0]).length > 0.11:
@@ -717,17 +755,15 @@ def taillamp(part, mats, bvh):
 
 
 # ------------------------------------------------------------------ plates, badges
-def plate(part, mats, c, n, w=0.33, h=0.165):
-    """a Japanese plate (330 x 165 mm), as the game's other cars carry: a thin slab, its face textured"""
+def plate(part, mats, bvh, c, n, w=0.33, h=0.165):
+    """A Japanese plate (330 x 165 mm) with the textured face on its fitted plane."""
     n = Vector(n).normalized()
     ax = Vector((0, 1, 0)).cross(n).normalized()
     ay = n.cross(ax)
     pts = [Vector(c) + ax * u * w / 2 + ay * v * h / 2 for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     front = [p + n * 0.004 for p in pts]
     part.face(front, mats['plate'], smooth=False, uvs=[(0, 0), (1, 0), (1, 1), (0, 1)], out=n)
-    for i in range(4):
-        j = (i + 1) % 4
-        part.face([pts[i], pts[j], front[j], front[i]], mats['trim'], smooth=False)
+    lip = front
     if n.z < 0:
         # A recessed backplate, its rolled rim and the two fasteners above the lettering.
         lip = [c + ax * u * (w / 2 + 0.007) + ay * v * (h / 2 + 0.007)
@@ -738,6 +774,13 @@ def plate(part, mats, c, n, w=0.33, h=0.165):
             # Match the centres at (130, 35) and (382, 35) in su7_textures.plate.
             at = c + n * 0.005 + ax * s * (w * 126 / 512) + ay * (h * 93 / 256)
             part.cylinder(mats['chrome'], at, 0.005, 0.004, axis='z', seg=6, smooth=False)
+    # Return the rim to the bumper. A 4 mm edge alone left daylight
+    # behind both plates. Sink the four corners just inside the skin.
+    # Follow the face winding around the rim so all four sides face out.
+    out = Vector((0, 0, 1 if n.z > 0 else -1))
+    back = [K.project(bvh, p, out)[0] - out * .004 for p in lip]
+    for i in range(4):
+        part.face([back[i - 1], back[i], lip[i], lip[i - 1]], mats['trim'], smooth=False)
 
 
 def plates(part, mats, bvh):
@@ -745,11 +788,7 @@ def plates(part, mats, bvh):
         fr = frame(key)
         p, n = fr.hit(bvh, 0.0, y)
         n = Vector((0, n.y, n.z)).normalized()
-        pp = K.Part('plate')
-        plate(pp, mats, p + n * back, n)
-        ti = pp.slot(mats['trim'])
-        bmesh.ops.recalc_face_normals(pp.bm, faces=[f for f in pp.bm.faces if f.material_index == ti])
-        part.absorb(pp)
+        plate(part, mats, bvh, p + n * back, n)
 
 
 # our own drawing of the marks (no artwork taken): a wide rounded tile with an arch, a stem under it and a stem beside

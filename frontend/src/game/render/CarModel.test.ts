@@ -69,6 +69,26 @@ describe('painted panels', () => {
     }
   });
 
+  it('returns each SU7 plate to the bumper at both side edges', async () => {
+    const scene = await carScene('su7');
+    scene.updateMatrixWorld(true);
+    scene.traverse(o => {
+      if (o instanceof THREE.Mesh) o.material.side = THREE.FrontSide;
+    });
+    for (const side of [-1, 1]) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(-side, 0, 0));
+      for (const [y, z] of [[0.533, 2.475], [0.436, -2.49]]) {
+        for (const dz of [-0.01, 0, 0.01]) {
+          ray.ray.origin.set(0.23 * side, y, z + dz);
+          const edge = ray.intersectObject(scene)[0];
+          expect((edge.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name).toBe('trim');
+          expect(edge.point.x * side).toBeGreaterThan(0.165);
+          expect(edge.point.x * side).toBeLessThan(0.173);
+        }
+      }
+    }
+  });
+
   it('faces the GDB intake out and keeps its rear door plates proud of the paint', async () => {
     const scene = await carScene('raijin');
     scene.updateMatrixWorld(true);

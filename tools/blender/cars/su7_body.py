@@ -254,7 +254,8 @@ def region(zc, seg, yc=0.0, ahead=False):
     if seg <= 1:
         return 'under'
     if seg == 2:
-        return 'sill' if -1.12 < zc < 1.12 else 'under' if yc < 0.2 else 'paint'      # k13: the black sill between the wheels
+        # Run the sill into each cut so the arch itself trims the ends.
+        return 'sill' if abs(zc) < AXLE else 'under' if yc < 0.2 else 'paint'
     return 'paint'
 
 
@@ -288,18 +289,33 @@ def _snap_base(zs, halves):
     return b
 
 
-def shell(name, mats, nu=120, nv=None):
+def _cap(tip, outer):
+    """Loft the next section to the vertical segment between floor and crown.
+    Collapsing x alone folds the turn-under and the crown back on themselves.
+    A short intermediate ring keeps the highlight continuous over the fan."""
+    lo, hi = tip[0][1], max(y for _, y, _ in tip)
+    z0 = tip[0][2]
+    rings = []
+    for t in (0., .65):
+        rings.append([(x * t, K.lerp(max(lo, min(hi, y)), y, t), K.lerp(z0, z, t)) for x, y, z in outer])
+    return rings
+
+
+def shell(name, mats, nu=120, nv=None, guide=False):
     """the closed body shell as a Part, its faces in their regions (region()); ring index j < NV - 1 is the right
     half (x < 0) from the floor centre up, the left half follows from the top centre down. The windscreen's base runs
     through moved vertices (_snap_base); a quad it crosses diagonally is split along that diagonal."""
     part = K.Part(name)
     zs = stations(nu)
-    halves = []
-    for z in zs:
-        half = half_section(z)
-        if z in (zs[0], zs[-1]):
-            half = [(0.0, y) for _, y in half]
-        halves.append([(x, y, z) for x, y in half])
+    halves = [[(x, y, z) for x, y in half_section(z)] for z in zs]
+    if guide:
+        # Preserve the projection surface the fitted trim and plates were laid out on.
+        for end in (0, -1):
+            halves[end] = [(0.0, y, z) for _, y, z in halves[end]]
+    else:
+        halves[:1] = _cap(halves[0], halves[1])
+        halves[-1:] = _cap(halves[-1], halves[-2])[::-1]
+        zs = [r[0][2] for r in halves]
     base = _snap_base(zs, halves)
     rows = []
     for hv in halves:
@@ -349,6 +365,22 @@ def shell(name, mats, nu=120, nv=None):
                 e = part.bm.edges.get((vs[i][j], vs[i + 1][j]))
                 if e is not None:
                     e.smooth = False
+    # The change in slope along a door is smaller than a packed normal step.
+    # Let longer quads interpolate it, retaining the full rings on the sill,
+    # the shoulder, behind the handles and around the central shut line.
+    # Share the same reduction over the flat floor above the battery.
+    if not guide:
+        doors = [j for j in range(n) if ROW[3] < _h(j) < ROW[5] - 1]
+        floor = [j for j in range(n) if _h(j) <= ROW[1]]
+        weld = {}
+        for lo, hi, skin in ((-.56, -.36, doors), (-.24, .56, doors), (-1.06, 1.06, floor)):
+            flat = [i for i, z in enumerate(zs) if lo <= z <= hi]
+            keep = flat[:-1:3] + flat[-1:]
+            for i in flat:
+                k = min(keep, key=lambda j: abs(zs[j] - zs[i]))
+                if i != k:
+                    weld.update({vs[i][j]: vs[k][j] for j in skin})
+        bmesh.ops.weld_verts(part.bm, targetmap=weld)
     bmesh.ops.remove_doubles(part.bm, verts=part.bm.verts, dist=1e-6)
     bmesh.ops.recalc_face_normals(part.bm, faces=part.bm.faces)
     part.bm.normal_update()
