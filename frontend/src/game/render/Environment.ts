@@ -316,17 +316,6 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
   sea.receiveShadow = false;
   group.add(sea);
 
-  // ---- ground skirt: a fogged plane just under the lowest terrain so the sky never shows below the
-  // horizon past the edge of the far terrain grid (dry and lake landscapes; the bay has its sea)
-  const far = terrain.far;
-  let lowest = Infinity;
-  for (let k = 0; k < far.heights.length; k++) lowest = Math.min(lowest, far.heights[k]);
-  const skirtMat = new THREE.MeshBasicMaterial({ color: '#000000', fog: true });
-  const skirt = new THREE.Mesh(new THREE.PlaneGeometry(80000, 80000).rotateX(-Math.PI / 2), skirtMat);
-  skirt.position.set(far.x0 + (far.nx * far.cell) / 2, lowest - 4, far.z0 + (far.nz * far.cell) / 2);
-  skirt.visible = !lf.water || lf.water.w < 20000;
-  group.add(skirt);
-
   // ---- sea of clouds (dawn): a coarse heightmap lets the layer thin out softly where
   // the mountainside rises into it instead of cutting hard lines across the slopes
   const HM = 256, hx0 = terrain.far.x0, hz0 = terrain.far.z0, hSpan = Math.max(terrain.far.nx, terrain.far.nz) * terrain.far.cell;
@@ -401,7 +390,6 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
       // (what the sky gives, whether the light carries it or not: the forest's first pass is coloured by it)
       hemi.userData.sky = p.hemiIntensity;
       fog.color.set(p.fog);
-      skirtMat.color.set(p.fog);
       fog.density = p.fogDensity;
       scene.fog = fog;
       scene.fogNode = aerialPerspective;

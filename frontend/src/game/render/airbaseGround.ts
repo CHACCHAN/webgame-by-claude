@@ -1,6 +1,7 @@
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import { Fn, If, cameraViewMatrix, cross, dFdx, dFdy, dot, sign, abs, atan, attribute, cameraPosition, clamp, float, floor, fract, fwidth, max, min, mix, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
 import { EDWARDS_FIELD, edwardsFrame } from '../track/courseDesign';
+import { distantAir } from './farAir';
 import { fbm, groundNoise, hash2, vnoise, type Float, type Vec2, type Vec3, type Vec4 } from './tslNoise';
 import { wetness } from './weather';
 import { waterFilm } from './wetRoad';
@@ -235,5 +236,6 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far): Mes
   // (the pools under the apron's lamps reach onto the ground beside it)
   mat.userData.lampBeam = 0.6;
   mat.userData.beamBack = GROUND_BACK.desert;
+  if (far) distantAir(mat);
   return mat;
 }

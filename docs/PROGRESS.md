@@ -3911,3 +3911,9 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - `rearGround.ts` で尾灯・制動・後退と炎が舗装を含む地面を照らす。近い最大8光源。既存の街灯シェーダーの拡散光に加え、炎の同じ中心から水膜にも像を返す。街灯、夜の露出と空、全シーンのライト数は維持。後方の物体による遮蔽は向きと距離で近似。発光や寿命は演出値。SU7とU9はこの段階で後退灯を持たない。
 - 朧の同じ姿勢に発火を与えた[旧版](visuals/cars/r34-flash-before.jpg)、[新版](visuals/cars/r34-flash.jpg)、[追走](visuals/cars/r34-flash-chase.jpg)。`REAR=1 node tools/optics.cjs <dir>` で発光面を保ち[路面の制動灯なし](visuals/cars/r34-brake-control.jpg)と[あり](visuals/cars/r34-brake.jpg)、[雨の水膜](visuals/cars/r34-film.jpg)、[H2の上下2本](visuals/cars/ninjah2-side.jpg)。RX 5700 XT、WebGPUとWebGL 2最高で各12台116枚、WebGPU低で6台52枚。比較は静止したテスト用の姿勢。両方式で9台の水膜に実際の口数を追加。中間版の出力WGSLは398本の簡易スコープ検査で指摘0件。
 - `tsc -b`、関連16ファイル160テスト合格。実装途中の同シェーダーと導入前をWebGPU最高・4Kで各9秒、順序を入れ替えて比較。天狼の雨はGPU時間11.64 → 11.85ms、朧の夜14.23 → 14.27ms。平常走行の比較であり、至近で燃焼を画面いっぱいに写した場合や実機スマートフォンの時間は未測定。
+
+## 2026-12-21　v3.6.0 の遠景の山と空の境目
+
+- 天狼のヘアピンで街の上を水平に切っていた暗色の帯は、地形の下に重ねた8万m四方の板がカメラの遠端で途切れる線。板だけを外した版で天狼9枚と、同じ板を表示していた3コースの朝夜30枚を撮影。板と最小標高の走査を廃止した。海はそのまま。
+- 遠い地形にかかる霞は、通常の距離・標高による透過率を用い、散乱光だけを1,350〜6,150mで空の下端（朝焼け、街の光、雲）へ寄せた。遠景グリッドの頂点で計算した透過率と散乱光を一組で渡す。天候・時刻の光量や露出に変更なし。[夜の旧版](visuals/tenrou/ridge-night-before.jpg) と [変更後](visuals/tenrou/ridge-night.jpg)、[朝の旧版](visuals/tenrou/ridge-dawn-before.jpg) と [変更後](visuals/tenrou/ridge-dawn.jpg)、[雨](visuals/tenrou/ridge-rain.jpg)。
+- RX 5700 XT、WebGPU、1920×1080最高、5コース49枚。天狼ヘアピン／序盤／ゴールの水平線付近（y=448〜483、x=1660〜1914／1640〜1899／1380〜1569）で上下1行の輝度差の横方向中央値、その最大値は夜51.7／35.4／51.2から0.6／0.4／1.0へ、雨22.6／21.6／19.1から0.0／0.5／0.7へ。WebGL 2低でも天狼の2地点×3天候を確認。既知のANGLEの性能警告は出る。アプリ型検査と関連15テスト。全高空の視点、実機スマホでの確認は未実施。

@@ -6,6 +6,7 @@ import {
 import { PLATEAU } from '../track/landforms';
 import type { HeightGrid, TerrainData } from '../track/terrain';
 import { lerp, noise2, rng, smoothstep } from '../util/math';
+import { distantAir } from './farAir';
 import { SoilMaterial } from './dielectric';
 import { SKY } from './sky';
 import type { Vec3, Vec4 } from './tslNoise';
@@ -173,6 +174,7 @@ export function lowGround(motorway = false) {
       mat.colorNode = color;
       mat.normalNode = cameraViewMatrix.mul(vec4(normal.add(relief.mul(0.38)), 0)).xyz.normalize();
     }
+    if (far) distantAir(mat);
     return mat as unknown as THREE.MeshStandardMaterial;
   };
   return { near: material(false), far: material(true) };

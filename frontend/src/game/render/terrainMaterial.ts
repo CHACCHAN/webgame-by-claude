@@ -3,6 +3,7 @@ import {
   attribute, bumpMap, cameraPosition, cameraViewMatrix, clamp, dot, float, fract, fwidth, max, mix, normalWorldGeometry, normalize, positionWorld, sign,
   smoothstep, texture, vec2, vec3, vec4,
 } from 'three/tsl';
+import { distantAir } from './farAir';
 import { SoilMaterial } from './dielectric';
 import { HEIGHT_FLOOR, layerTexture, type LayerName } from './surfaceTextures';
 import { SKY } from './sky';
@@ -329,5 +330,6 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     } else nW = nTop;
     mat.normalNode = cameraViewMatrix.mul(vec4(nW, 0)).xyz.normalize();
   }
+  if (far) distantAir(mat);
   return mat;
 }
