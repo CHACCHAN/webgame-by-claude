@@ -408,6 +408,7 @@ def boolean(target, cutters, op='DIFFERENCE', solver='MANIFOLD'):
         vmap = {v: bm.verts.new(v.co) for v in cb.verts}
         for f in cb.faces:
             nf = bm.faces.new([vmap[v] for v in f.verts])
+            nf.smooth = f.smooth
             nf.material_index = remap[f.material_index] if remap else 0
         cb.free()
     me = bpy.data.meshes.new('operand')
@@ -447,7 +448,7 @@ def delete_faces(obj, pred):
     bm.free()
 
 
-def prism3(name, pts, d, a, b, wall, floor, cap=None):
+def prism3(name, pts, d, a, b, wall, floor, cap=None, smooth_wall=False):
     """a closed prism through game points pts (a closed loop), extruded along d from a (inner end: `floor`) to b"""
     part = Part(name)
     d = Vector(d)
@@ -458,6 +459,7 @@ def prism3(name, pts, d, a, b, wall, floor, cap=None):
         j = (i + 1) % n
         f = part.bm.faces.new([lo[i], lo[j], hi[j], hi[i]])
         f.material_index = part.slot(wall)
+        f.smooth = smooth_wall
     f = part.bm.faces.new(list(reversed(lo)))
     f.material_index = part.slot(floor)
     f = part.bm.faces.new(hi)

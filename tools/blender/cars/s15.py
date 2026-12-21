@@ -294,44 +294,82 @@ def backface_check():
         nt.links.new(mix.outputs[0], out.inputs['Surface'])
 
 
-def reshade(shell, lattice):
+def reshade(shell, lattice, rest):
     """the shell's corner normals again (after the displacement field moved it)"""
     me = shell.data
     bm = bmesh.new()
     bm.from_mesh(me)
     cn = corner_normals(bm)
     bm.free()
-    # Transfer the fitted uncut fenders' normals to the arch crowns. The cuts leave
-    # tiny facets next to long triangles. Keep the character line below the arches.
+    # Keep continuous reflections over the doors, glazing and arches.
+    # Do not let the area or triangulation of a cut steer the shading.
     reference = BD.shell(subdiv=2, arches=False)
     coords = np.array([K.G(v.co) for v in reference.verts])
     for v, delta in zip(reference.verts, lattice.displace(coords)):
         v.co += K.B(*delta)
+    reference.normal_update()
+    normals = {v: v.normal.copy() for v in reference.verts}
     bmesh.ops.triangulate(reference, faces=list(reference.faces))
     reference.normal_update()
     tree = BVHTree.FromBMesh(reference)
     reference.faces.ensure_lookup_table()
+
+    def sample(co):
+        pt, _, index, _ = tree.find_nearest(co)
+        vs = reference.faces[index].verts
+        return barycentric_transform(pt, *(v.co for v in vs), *(normals[v] for v in vs)).normalized()
+
     for f in me.polygons:
-        if f.material_index != FT.PAINT:
+        if f.material_index not in (FT.PAINT, FT.GLASS):
             continue
+        glass = f.material_index == FT.GLASS
         for i in f.loop_indices:
-            co = me.vertices[me.loops[i].vertex_index].co
-            x, y, z = K.G(co)
-            r = math.hypot(y - BD.TYRE_R, abs(z) - BD.AXLE_F)
-            if y < .48 or abs(x) < .72 or r > .545 or abs(cn[i][0]) < .75:
+            k = me.loops[i].vertex_index
+            co = me.vertices[k].co.copy()
+            x, y, z = rest[co[:]]
+            # At the shoulder and glass base take the tangent on the
+            # panel's own side of the break, never across the corner.
+            if y < .17:
                 continue
-            pt, _, index, _ = tree.find_nearest(co)
-            vs = reference.faces[index].verts
-            smooth = barycentric_transform(pt, *(v.co for v in vs), *(v.normal for v in vs)).normalized()
-            blend = K.smoothstep(.545, .389, r) * K.smoothstep(.75, .90, abs(cn[i][0])) * K.smoothstep(.48, .57, y)
-            cn[i] = tuple(Vector(cn[i]).lerp(smooth, blend).normalized())
+            if abs(x) > .7:
+                h = y - BD.YW(z)
+                if -.035 < h < .010:
+                    # At the lamps the shoulder runs out and the next
+                    # row of the panel is further down the wing.
+                    end = K.smoothstep(-.16, 0., FT.shoulder_end(z))
+                    co.z -= (.012 + .020 * end) * K.smoothstep(.010 * end, -.010, h) * K.smoothstep(-.035, -.022, h)
+            if glass and abs(x) > .61 and y < BD.Y10(z) + .035:
+                co.z += .025
+            smooth = sample(co)
+            if abs(x) > .70:
+                # The two rows across the turned edge span 90 degrees.
+                radial = K.B(0, BD.TYRE_R - y, math.copysign(BD.AXLE_F, z) - z)
+                d = radial.length - BD.ARCH_R
+                radius = FT.roll_radius(y)
+                if radius and -.001 < d < radius * .7:
+                    angle = math.pi * (.5 if d < radius * .12 else .25)
+                    smooth = (smooth * math.cos(angle) + radial.normalized() * math.sin(angle)).normalized()
+            # Inclination on the folds, including their fade at each end.
+            if y < .69:
+                slope = (FT.pressing(x, y + .001, z) - FT.pressing(x, y - .001, z)) / .002
+                smooth.z -= smooth.dot(slope)
+                smooth.normalize()
+            if smooth.dot(f.normal) > .70:
+                cn[i] = tuple(smooth)
     reference.free()
     me.normals_split_custom_set(cn)
 
 
-def order_faces(mesh):
+def prepare_trim(mesh):
     """Use vertex order for the bevels before consolidation numbers vertices by first use."""
     bm = mesh.bm
+    # The tank bevel and the small ring at the centre of the steering
+    # wheel have edges shorter than one 14-bit position step. Collapse
+    # them before quantization, keeping separate parts separate.
+    narrow = [e for e in bm.edges if e.calc_length() < .00027]
+    if narrow:
+        bmesh.ops.collapse(bm, edges=narrow)
+        bm.normal_update()
     bm.verts.index_update()
     ordered = sorted(bm.faces, key=lambda f: tuple(v.index for v in f.verts))
     rank = {f: i for i, f in enumerate(ordered)}
@@ -348,8 +386,8 @@ def finish(root, body, mats, count):
     ub = HK.Mesh('underbody')
     CC.underbody(ub, 0.20, BD.AXLE_F, BD.AXLE_R, BD.TRACK_F, BD.TRACK_R, BD.TYRE_R, tip=(0.405, 0.275, -2.10),
                  layout='FR', axle='irs', twin=True, twin_gap=0.043, silencer='across')
+    prepare_trim(ub)
     count['underbody'] = ub.tris()
-    order_faces(ub)
     CC.build(ub, body, mats)
     trim = CC.Atlas('trim')
     rim = CC.Atlas('rim', size=2048, fill=('#8a8c8f', 0.32, 0.85))
@@ -424,17 +462,23 @@ def build(o):
     import hayate_kit as HK
     fur = HK.Mesh('furniture')
     PT.furnish(fur)
+    prepare_trim(fur)
     count['furniture'] = fur.tris()
-    order_faces(fur)
     CC.build(fur, body, m.mats)
     PT.wheels(root, m.mats, count)
+    L = None
     if o.get('ffd', True) is not False:
         # the fitted displacement field (fitdata/s15/ffd.json, from the photo silhouettes) on every body mesh
+        rest = [K.G(v.co) for v in shell.data.vertices]
         L = FFD.apply_to_body(body, None if o.get('ffd', True) is True else o['ffd'])
         if L is not None:
-            reshade(shell, L)
+            rest = {v.co[:]: p for v, p in zip(shell.data.vertices, rest)}
             print('FFD', L.seg.tolist(), 'max', round(float(abs(L.c).max()), 4))
     finish(root, body, m.mats, count)
+    if L is not None:
+        # Consolidating the trim changes the loops at every panel joint.
+        # Set the split normals on the final topology.
+        reshade(shell, L, rest)
     for k, v in count.items():
         print(f'TRIS {k} {v}')
     print('TRIS total', sum(count.values()))

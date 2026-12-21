@@ -230,20 +230,6 @@ def optics(p, surf):
     for side in (1, -1):
         for end in (1, -1):
             _optics(p, surf, side, end)
-        # Finish the original bumper joints from the ends of the shell cuts to the
-        # lamp seal and the circular wheel openings.
-        for z0, y0, z1, y1 in ((1.714, .629, 1.745, .645), (1.64, .563, 1.57, .478),
-                               (-1.566, .622, -1.509, .559)):
-            rows = []
-            for t in np.linspace(0., 1., 7):
-                z, y = lerp(z0, z1, t), lerp(y0, y1, t)
-                pt, n = surf.side(z, y, side)
-                if pt is None or abs(pt.x) < .7:
-                    break
-                across = Vector((0., z0 - z1, y1 - y0)).normalized()
-                rows.append([pt + n * .0009 + across * dy for dy in (-.0019, .0019)])
-            if rows:
-                p.grid(rows, 'trim', out=lambda c: (side, 0, 0))
 
 
 def head_units(p, info):
@@ -299,14 +285,16 @@ def plate(p, pt, n, rear):
         return
     s = -1 if rear else 1
     c = pt + Vector((0, 0, s * 0.006))
-    z0, z1 = (c.z - 0.006, c.z) if not rear else (c.z, c.z + 0.006)
     # textured face: u across, v up
     w, h = 0.165, 0.0825
     pts = [(c.x - w * s, c.y - h, c.z + s * 0.0001), (c.x + w * s, c.y - h, c.z + s * 0.0001), (c.x + w * s, c.y + h, c.z + s * 0.0001),
            (c.x - w * s, c.y + h, c.z + s * 0.0001)]
     p.face(pts, 'plate', smooth=False, uvs=[(0, 0), (1, 0), (1, 1), (0, 1)])
-    p.box('trim', c.x - w - 0.008, c.x + w + 0.008, c.y - h - 0.008, c.y + h + 0.008, min(z0, z1) - s * 0.004 - 0.004,
-          max(z0, z1) - s * 0.004 - 0.002 if not rear else min(z0, z1) + 0.004, bevel=0.003)
+    # Seat the plate edge 1 mm into the bracket. The printed face
+    # stays clear on both bumpers, even after quantization.
+    p.grid([pts, [(x, y, z - s * .002) for x, y, z in pts]], 'trim', smooth=False, closed_u=True, flip=True)
+    z0, z1 = sorted((c.z - s * .014, c.z - s * .001))
+    p.box('trim', c.x - w - .008, c.x + w + .008, c.y - h - .008, c.y + h + .008, z0, z1, bevel=.003)
 
 
 # ---------------------------------------------------------------- body fittings
@@ -344,29 +332,45 @@ def mirrors(p, surf):
 
 
 def door_handles(p, surf):
+    # The shoulder curves in both directions. A flat escutcheon at
+    # the centre depth sinks through the door at its lower corners.
     for s in (1, -1):
-        hit, n = surf.side(-0.27, 0.835, s)
-        if hit is None:
-            continue
-        x = hit.x
-        p.oriented_box('trim', (x - s * 0.002, 0.835, -0.27), (0.006, 0.040, 0.125), bevel=0.003)
-        p.oriented_box('paint', (x + s * 0.006, 0.838, -0.27), (0.014, 0.024, 0.115), bevel=0.006)
+        pull = K.Part('pull')
+        pull.oriented_box('trim', (-s * .001, .835, -.27), (.008, .040, .125), bevel=.003)
+        pull.oriented_box('paint', (s * .006, .838, -.27), (.014, .024, .115), bevel=.006)
+        for v in pull.bm.verts:
+            hit, _ = surf.side(-v.co.y, v.co.z, s)
+            v.co.x += hit.x
+        p.merge(pull.bm, mat_of=lambda f: pull.slots[f.material_index])
+
+
+def _blade(p, surf, path, width):
+    """Sweep the existing wiper as one piece. Its narrow lower edge seats
+    in the glass, even between stations and after position quantization."""
+    section = [(-.0015, -.001), (.0015, -.001), (.002, .005), (width / 2, .008),
+               (width / 2, .013), (.003, .016), (-.003, .016), (-width / 2, .013),
+               (-width / 2, .008), (-.002, .005)]
+    hits = [surf.top(x, z) for x, z in path]
+    rows = []
+    for i, (hit, normal) in enumerate(hits):
+        tangent = hits[min(i + 1, len(hits) - 1)][0] - hits[max(i - 1, 0)][0]
+        across = normal.cross(tangent).normalized()
+        rows.append([hit + across * a + normal * h for a, h in section])
+    p.grid(rows, 'trim', closed_u=True)
+    p.face(rows[0][::-1], 'trim', smooth=False)
+    p.face(rows[-1], 'trim', smooth=False)
+    return [hit + n * .012 for hit, n in hits]
 
 
 def wipers(p, surf):
     for x0, x1 in ((-0.50, 0.12), (0.06, 0.62)):
-        pts = []
-        for t in np.linspace(0, 1, 8):
+        path = []
+        for t in np.linspace(0, 1, 13):
             x = lerp(x0, x1, t)
-            z = 0.95 - 0.18 * (abs(x) / 0.70) ** 2.2 - 0.03 - 0.02 * t
-            hit, n = surf.top(x, z)
-            if hit is None:
-                continue
-            pts.append(hit + n * 0.012)
-        for a, b in zip(pts[:-1], pts[1:]):
-            _beam(p, 'trim', a, b, 0.014, 0.010)
-        if pts:
-            _beam(p, 'trim', pts[0] + Vector((0, 0, 0.06)), pts[0], 0.02, 0.016)
+            path.append((x, 0.92 - 0.18 * (abs(x) / 0.70) ** 2.2 - 0.02 * t))
+        blade = _blade(p, surf, path, .014)
+        base, n = surf.top(x0, path[0][1] + .06)
+        _beam(p, 'trim', base - n * .002, blade[0], .020, .016)
     for s in (1, -1):
         hit, n = surf.top(s * 0.24, 1.13)
         if hit is not None:
@@ -375,18 +379,11 @@ def wipers(p, surf):
 
 def rear_wiper(p, surf):
     """the rear wiper along the backlight's base (r48, r30): the pivot just left of the centre, the blade to the left"""
-    pts = []
-    for x in np.linspace(0.06, 0.58, 7):
-        hit, n = surf.top(x, -1.675 + 0.57 * x * x + 0.075)
-        if hit is not None:
-            pts.append(hit + n * 0.012)
-    for a, b in zip(pts[:-1], pts[1:]):
-        _beam(p, 'trim', a, b, 0.012, 0.010)
-    if pts:
-        hit, n = surf.top(0.05, -1.675 + 0.0014 + 0.03)
-        if hit is not None:
-            _beam(p, 'trim', hit + n * 0.010, pts[len(pts) // 2], 0.016, 0.012)
-            p.oriented_box('trim', tuple(hit + n * 0.008), (0.03, 0.02, 0.03), bevel=0.006)
+    path = [(x, -1.60 + 0.57 * x * x) for x in np.linspace(.06, .58, 13)]
+    blade = _blade(p, surf, path, .012)
+    hit, n = surf.top(0.05, -1.675 + 0.0014 + 0.03)
+    _beam(p, 'trim', hit + n * 0.010, blade[len(blade) // 2], 0.016, 0.012)
+    p.oriented_box('trim', tuple(hit + n * 0.008), (0.03, 0.02, 0.03), bevel=0.006)
 
 
 def _frame(n):
@@ -577,9 +574,9 @@ def interior(p, surf):
             pos, _ = surf.side(z, y)
             return point(pos.x - 0.012, y, z)
 
-        def top(x, z):
+        def top(x, z, inset=0.015):
             pos, _ = surf.top(x, z)
-            return point(x, pos.y - 0.015, z)
+            return point(x, pos.y - inset, z)
 
         def span(a, b):
             for l, r, lo, hi in zip(a, a[1:], b, b[1:]):
@@ -593,7 +590,8 @@ def interior(p, surf):
         span(lower, card)
         span([card[0], lower[0]], [point(0.69, 0.82, 0.745), point(0.72, 0.87, 0.758)])
         # Tie the A-pillar to the header, and the lower reveal to the dash.
-        a_post = [top(BD.XRAIL(z) - 0.072, z) for z in (0.80, 0.68, 0.55, 0.40, 0.30)]
+        # Allow for the chord across the lower, steeply curved post.
+        a_post = [top(BD.XRAIL(z) - 0.072, z, 0.023 if .50 < z < .75 else 0.015) for z in (0.80, 0.68, 0.55, 0.40, 0.30)]
         span(upper[:5], a_post)
         sill = [top(x, 0.96 - 0.18 * (x / 0.70) ** 2.2) for x in (0, 0.22, 0.44, 0.60)] + [a_post[0]]
         dash = [point(x, 0.80, 0.78) for x in (0, 0.22, 0.44, 0.60, 0.69)]

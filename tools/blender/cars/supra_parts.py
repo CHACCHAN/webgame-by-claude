@@ -68,8 +68,9 @@ DLO = [(0.315, 0.900), (0.29, 0.915), (0.13, 1.040), (-0.04, 1.170), (-0.10, 1.1
        (-0.80, 0.938), (-0.62, 0.915), (-0.30, 0.902), (0.05, 0.898), (0.27, 0.897)]
 DIVIDER_Z = -0.615      # black divider between the door glass and the quarter glass
 # windscreen (x, z) seen from above; the A-pillar edges follow the side window's front edge, a pillar's width inside
-WINDSCREEN = [(0.0, 0.592), (0.36, 0.578), (0.56, 0.548), (0.640, 0.505), (0.655, 0.455), (0.600, 0.250),
-              (0.545, 0.030), (0.500, -0.040), (0.30, -0.075), (0.0, -0.085)]
+WINDSCREEN = [(0.0, .592), (.30, .580), (.50, .535), (.570, .432), (.586, .383),
+              (.575, .284), (.551, .090), (.536, -.032), (.524, -.060), (.480, -.073),
+              (.30, -.074), (0., -.084)]
 # rear hatch glass (x, z) from above
 # (the bubble hatch reaches down to the deck: its lower corners at (±0.385, 0.93, -1.78), triangulated on n01, n06, n15)
 # (2026-11-10: wider at its lower corners, rays from n15 / n06 onto the body: far corner (0.45, 0.92, -1.79), the lower
@@ -108,33 +109,16 @@ def loft_cutter(name, outer, inner, mat):
     return part.build(weld=0)
 
 
-def _side_x(bvh, z, y, s=1):
-    p, _n = K.project(bvh, (1.4 * s, y, z), (s, 0, 0), back=0.1)
-    return abs(p.x) if p is not None else 0.6
-
-
-def window_outlines(bvh):
-    """the side window (z, y) and, from it, the windscreen (x, z): its A-pillar edge runs a pillar's width inside the
-    side window's front edge"""
-    dlo = K.catmull(DLO, 120)
-    front = K.catmull(DLO[:5], 14, closed=False)
-    edge = []
-    for k, (z, y) in enumerate(front):
-        t = k / (len(front) - 1)
-        xs = _side_x(bvh, z, y)
-        edge.append((xs - 0.012 - 0.052 * t, z + 0.075 - 0.058 * t))
-    ws = [(0.0, 0.592), (0.30, 0.580), (0.50, 0.535)] + edge + [(0.30, -0.074)]
-    ws = K.catmull(_full(ws + [(0.0, -0.084)]), 120)
-    return dlo, ws
-
-
-def window_cutters(mats, bvh):
+def window_cutters(mats):
     cut = mats.cut
     out = []
-    dlo, ws = window_outlines(bvh)
+    dlo = K.catmull(DLO, 120)
+    ws = K.catmull(_full(WINDSCREEN), 140)
     for s in (1, -1):
         outer = [(1.4 * s, y, z) for z, y in dlo]
-        inner = [((_side_x(bvh, z, y, s) - 0.07) * s, y, z) for z, y in dlo]
+        # Limit the depth along the A-pillar. A constant depth cuts into
+        # the windscreen near the roof and unites the two openings.
+        inner = [(BD.smax(.530, .568 + .115 * z, .008) * s, y, z) for z, y in dlo]
         out.append(loft_cutter('cut_dlo', outer, inner, cut))
     out.append(K.prism3('cut_ws', [(x, 1.6, z) for x, z in ws], (0, 1, 0), -0.68, 0.1, cut, cut))
     rg = K.catmull(_full(REAR_GLASS), 100)
@@ -181,7 +165,7 @@ def rings_of(outline, n_rings):
     return out
 
 
-def surface_patch(part, bvh, outline, fr, mat, lift=0.002, n_rings=4, uvbox=None, flat=0.0):
+def surface_patch(part, bvh, outline, fr, mat, lift=0.002, n_rings=4, uvbox=None, flat=0.0, wrap=False):
     """a patch laid on the surface inside a 2-D outline (frame fr), lifted along the normal; UVs planar in the frame,
     mapped into uvbox (u0, v0, u1, v1); flat > 0 blends the patch toward its best plane (lenses)"""
     rs = rings_of(K.ccw(outline), n_rings)
@@ -222,6 +206,18 @@ def surface_patch(part, bvh, outline, fr, mat, lift=0.002, n_rings=4, uvbox=None
             f.smooth = True
             for loop, (u, v) in zip(f.loops, quv):
                 loop[part.uv].uv = uv(u, v)
+    if wrap:
+        # Let the edge enter the panel. Seat the face just inside
+        # the lip so traffic simplification keeps the luminous surface.
+        lip, base = [], []
+        for u, v in rs[0]:
+            p, normal = fr.hit(bvh, u, v)
+            base.append(part.vert(p - normal * .001))
+            lip.append(part.vert(p + normal * (lift + .0006)))
+        for i in range(n):
+            j = (i + 1) % n
+            a, b = uv(*rs[0][i]), uv(*rs[0][j])
+            part.face([base[i], base[j], lip[j], lip[i]], mat, uvs=[a, b, b, a])
     return pts
 
 
@@ -277,6 +273,7 @@ def pocket(name, bvh, outline, fr, depth, wall, floor, n_rings=3, cap=None, scoo
             try:
                 f = part.bm.faces.new(q)
                 f.material_index = fi
+                f.smooth = True
             except ValueError:
                 pass
     c = part.vert(sum((p for p, _ in hits[0]), Vector()) / n + fr.d * 0.12)
@@ -354,17 +351,19 @@ def strip(part, bvh, line, fr, width, mat, lift=0.0015):
         prev = q
 
 
-def lining(shell, mats, bvh, offset=0.024):
+def lining(shell, mats, ref, offset=0.024):
     """the cabin lining: the windowed shell pushed in and turned inside out (door cards, pillars, headliner seen
     through the glass), and the window reveals joining it to the shell"""
     bm = bmesh.new()
     bm.from_mesh(shell.data)
     bm.normal_update()
     src = {v.index: v.co.copy() for v in bm.verts}
+    # Offsetting each cut vertex along the nearest facet normal can
+    # reverse a short edge. Use the same field as the outer panel.
+    direction = _surface_field(ref)
     nrm = {}
     for v in bm.verts:
-        hit = bvh.find_nearest(v.co)
-        normal = hit[1].normalized() if hit[0] is not None else v.normal.copy()
+        normal = direction(v.co) or v.normal.copy()
         if v.co.z > 0.68:
             radial = Vector((v.co.x, 0.12 * v.co.y, v.co.z - 0.53)).normalized()
             if normal.dot(radial) < 0.5:
@@ -376,11 +375,10 @@ def lining(shell, mats, bvh, offset=0.024):
     # different order. Stabilise the reveals before traffic simplification.
     boundary = (e for e in bm.edges if e.is_boundary)
     for e in sorted(boundary, key=lambda edge: sorted(v.index for v in edge.verts)):
-        f = e.link_faces[0]
-        a, b = e.verts
-        # the reveal faces into the opening: away from the face's centre
-        mid = (a.co + b.co) / 2
-        away = mid - f.calc_center_median()
+        # Follow the cut edge in reverse. On a concave cut face the
+        # centre may lie across the opening and flip the reveal.
+        loop = e.link_loops[0]
+        a, b = loop.link_loop_next.vert, loop.vert
         pa, pb = src[a.index], src[b.index]
         qa, qb = pa - nrm[a.index] * offset, pb - nrm[b.index] * offset
         va, vb = reveal.bm.verts.new(pa), reveal.bm.verts.new(pb)
@@ -388,9 +386,7 @@ def lining(shell, mats, bvh, offset=0.024):
         nf = reveal.bm.faces.new([va, vb, wb, wa])
         nf.material_index = reveal.slot(trim)
         nf.smooth = True
-        nf.normal_update()
-        if nf.normal.dot(away) < 0:
-            nf.normal_flip()
+
     for v in bm.verts:
         v.co = v.co - nrm[v.index] * offset
 
@@ -481,10 +477,10 @@ def pocket_cutters(mats, bvh):
     out = []
     under, trim, grille, paint = mats['under'], mats['trim'], mats['grille'], mats['paint']
     for s in (1, -1):
-        for zc, r, xin in ((BD.AXLE, 0.352, 0.50), (-BD.AXLE, 0.358, 0.52)):
-            circ = [(1.4 * s, 0.33 + r * math.sin(a), zc + r * math.cos(a)) for a in
+        for zc, r, xin in ((BD.AXLE, BD.ARCH_F, 0.50), (-BD.AXLE, BD.ARCH_R, 0.52)):
+            circ = [(1.4 * s, BD.ARCH_Y + r * math.sin(a), zc + r * math.cos(a)) for a in
                     (2 * math.pi * k / 64 for k in range(64))]
-            out.append(K.prism3('cut_arch', circ, (s, 0, 0), -(1.4 - xin), 0.1, under, under))
+            out.append(K.prism3('cut_arch', circ, (s, 0, 0), -(1.4 - xin), 0.1, under, under, smooth_wall=True))
         # bumper corner duct (late model): a scoop under the indicator, its lower edge sweeping down inboard toward the
         # mouth (n07: x 0.43 .. 0.66, y 0.30 .. 0.42); body-coloured walls, a dark opening at its back
         fr = Frame((0.555 * s, 0.360, 1.99), (0.50 * s, 0.0, 1.0), e1=(1.0, 0, -0.5 * s))   # e1 inboard on the right: u * s
@@ -495,11 +491,12 @@ def pocket_cutters(mats, bvh):
         fr = Frame((0.88 * s, 0.44, -0.50), (s, 0, 0), e1=(0, 0, -s))     # v up on both sides, u back as u * s
         out.append(pocket('cut_scoop', bvh, K.catmull([(u * s, v) for u, v in SCOOP], 48), fr, 0.03, paint, paint,
                           n_rings=4, scoop=True))
-    # the head lamp recesses: the floor follows the curved wing top but stays below the reflector bowls' rims (set
-    # square to the lamp's axis in supra_details), so no bowl is cut into a C by a rising floor
+    # Follow the wing top but leave 4 mm below the lowest point of
+    # every tilted rim, otherwise the rising floor clips the reflector.
     fr = headlamp_frame(bvh)
-    from supra_details import HEAD_LENSES
-    cap = min(fr.hit(bvh, u, v)[0].dot(fr.d) for (u, v, _r), _px in HEAD_LENSES) - HEAD_DEPTH
+    from supra_details import HEAD_LENSES, HEAD_RAKE, HEAD_LIP
+    cap = min(fr.hit(bvh, u, v)[0].dot(fr.d) + HEAD_LIP - .004 - rake
+              for ((u, v, _r), _), rake in zip(HEAD_LENSES, HEAD_RAKE)) - HEAD_DEPTH
     for mirror in (False, True):
         pk = pocket('cut_head', bvh, headlamp_outline(), fr, HEAD_DEPTH, mats['housing'], mats['housing'], n_rings=6,
                     cap=cap)
@@ -536,43 +533,65 @@ def _round_ends(outline):
     return K.catmull(outline[::3], 90)
 
 
-def _shoulder(bm):
-    """Round the step at the glasshouse's width. The side and deck meet
-    here at different heights. Ease the existing samples apart across the
-    roll so the hatch joint cannot double back on a near-vertical sliver."""
+def _tuck_wells(bm, paint, wall):
+    # The well and the paint are quantised separately. Let the well run
+    # just inside the fender along its opening so rounding cannot expose sky.
+    seam = []
+    folds = {}
+    for edge in bm.edges:
+        if {f.material_index for f in edge.link_faces} != {paint, wall}:
+            continue
+        mid = (edge.verts[0].co + edge.verts[1].co) * .5
+        radius = BD.ARCH_F if mid.y < 0 else BD.ARCH_R
+        if abs(math.hypot(abs(mid.y) - BD.AXLE, mid.z - BD.ARCH_Y) - radius) > .002:
+            continue
+        seam.append(edge)
+        for v in edge.verts:
+            p = v.co
+            radial = Vector((0, p.y - math.copysign(BD.AXLE, p.y), p.z - BD.ARCH_Y))
+            # Near the top the fender turns in. Tuck the liner further
+            # under the ends than the crown so it cannot show on the paint.
+            radial.normalize()
+            folds[tuple(p)] = Vector((-math.copysign(.001, p.x), radial.y * .002, radial.z * .0008))
+    if not seam:
+        return
+    bmesh.ops.split_edges(bm, edges=seam)
     for v in bm.verts:
-        x, y, z = K.G(v.co)
-        if y < .90 or not -1.62 < z < -1.02:
-            continue
-        sec = BD.Section(z)
-        offset = abs(x) - sec.gw
-        if abs(offset) >= .016:
-            continue
-        blend = min(1., (z + 1.62) / .11, (-1.02 - z) / .11)
-        blend = blend * blend * (3 - 2 * blend)
-        roll = K.pchip([(d, sec.top(sec.gw + d)) for d in (-.035, -.016, .016, .035)])
-        offset += blend * .009 * math.tanh(offset / .0018) * (1 - abs(offset) / .016)
-        v.co.x = math.copysign(sec.gw + offset, x)
-        v.co.z += blend * (roll(offset) - y)
+        shift = folds.get(tuple(v.co))
+        if shift is not None and all(f.material_index == wall for f in v.link_faces):
+            v.co += shift
 
 
-def _deck_joint(ob):
-    """Where the last glasshouse station meets the deck, the window roll
-    changes the spacing along the two sections. Shorten the long diagonals
-    across this fold. Keep the window cuts and lining as built."""
+def _panel_joints(ob, wells=False):
+    """Shorten diagonals along cut edges and across the step in sampling
+    at the end of the glasshouse. Thin triangles can reverse when quantised.
+    Keep boundary positions, sharp edges and the separate lining intact."""
     bm = bmesh.new()
     bm.from_mesh(ob.data)
 
-    _shoulder(bm)
+    # The two sides of the panel edge are either paint and a flat
+    # return (recesses), or paint alone (window openings).
+    paint = ob.data.materials.find('paint')
+
+    def skin(f):
+        return f.material_index == paint and f.smooth
+
+    rim = {v for e in bm.edges if sum(map(skin, e.link_faces)) == 1 for v in e.verts}
 
     def joint(f):
+        if skin(f) and any(v in rim for v in f.verts):
+            return True
         return all(v.co.z > .60 for v in f.verts) and min(v.co.y for v in f.verts) < 1.90 < max(v.co.y for v in f.verts)
 
     band = [f for f in bm.faces if joint(f)]
     bmesh.ops.triangulate(bm, faces=band)
     band = [f for f in bm.faces if joint(f)]
-    edges = [e for e in bm.edges if len(e.link_faces) == 2 and all(joint(f) for f in e.link_faces)]
+    around = set(band)
+    edges = [e for e in bm.edges if e.is_manifold and all(f in around for f in e.link_faces)]
+    bm.normal_update()
     bmesh.ops.beautify_fill(bm, faces=band, edges=edges, method='AREA')
+    if wells:
+        _tuck_wells(bm, paint, ob.data.materials.find('under'))
     bm.to_mesh(ob.data)
     bm.free()
 
@@ -587,10 +606,10 @@ def body_shell(body, mats, count):
     ref.data = shell.data.copy()
     K.boolean(shell, pocket_cutters(mats, bvh))
     # windows: holes in the shell; the same pieces of the uncut shell become the glass
-    K.boolean(shell, window_cutters(mats, bvh))
+    K.boolean(shell, window_cutters(mats))
     K.delete_faces(shell, lambda m, c, n: m == '_cut')
     glass = whole
-    K.boolean(glass, window_cutters(mats, bvh), op='INTERSECT')
+    K.boolean(glass, window_cutters(mats), op='INTERSECT')
     K.delete_faces(glass, lambda m, c, n: m == '_cut')
     # Split curved cut faces explicitly and match their winding to the uncut skin.
     bm = bmesh.new()
@@ -610,12 +629,12 @@ def body_shell(body, mats, count):
         p.material_index = 0
         p.use_smooth = True
     glass.parent = body
-    lin, reveal = lining(shell, mats, bvh)
+    lin, reveal = lining(shell, mats, ref)
     lin.parent = body
     rv = reveal.build(body, weld=0)
     surface_normals(glass, ref)
-    _deck_joint(shell)
-    _deck_joint(ref)
+    _panel_joints(shell, wells=True)
+    _panel_joints(ref)
     surface_normals(shell, ref)
     me = ref.data
     bpy.data.objects.remove(ref)
@@ -626,9 +645,8 @@ def body_shell(body, mats, count):
     return shell, glass, bvh
 
 
-def surface_normals(ob, ref, tol=0.0015):
-    """paint faces still lying on the designed surface take its smooth normals (interpolated from the uncut shell), so
-    the cuts' slivers next to arches, openings and windows shade like the panel round them"""
+def _surface_field(ref, tol=math.inf):
+    """Interpolate the panel normals at the closest point of the original surface."""
     from mathutils.bvhtree import BVHTree
     from mathutils.interpolate import poly_3d_calc
     me = ref.data
@@ -637,8 +655,6 @@ def surface_normals(ob, ref, tol=0.0015):
     vn = [v.normal.copy() for v in me.vertices]
     tris = [tuple(t.vertices) for t in me.loop_triangles]
     tree = BVHTree.FromPolygons(co, tris)
-    m = ob.data
-    keep = {i for i, mt in enumerate(m.materials) if mt is not None and mt.name in ('paint', 'trim', 'under', 'glass')}
 
     def smooth_n(p):
         hit = tree.find_nearest(p)
@@ -647,6 +663,17 @@ def surface_normals(ob, ref, tol=0.0015):
         a, b, c = tris[hit[2]]
         w = poly_3d_calc([co[a], co[b], co[c]], hit[0])
         return (vn[a] * w[0] + vn[b] * w[1] + vn[c] * w[2]).normalized()
+
+    return smooth_n
+
+
+def surface_normals(ob, ref, tol=0.0015, materials=('paint', 'trim', 'under', 'glass')):
+    """paint faces still lying on the designed surface take its smooth normals (interpolated from the uncut shell), so
+    the cuts' slivers next to arches, openings and windows shade like the panel round them"""
+    m = ob.data
+    keep = {i for i, mt in enumerate(m.materials) if mt is not None and mt.name in materials}
+
+    smooth_n = _surface_field(ref, tol)
     out = [(0.0, 0.0, 0.0)] * len(m.loops)
     done = 0
     for poly in m.polygons:
@@ -689,7 +716,7 @@ def build_all(root, mats, ffd=True):
     body = K.empty('body', root)
     shell, glass, bvh = body_shell(body, mats, count)
     import supra_details as DT
-    DT.build(body, mats, bvh, K.bvh_of(shell), count)
+    details = DT.build(body, mats, bvh, K.bvh_of(shell), count)
     design = [tuple(K.G(v.co)) for v in shell.data.vertices]
     if NOSE_EXT:
         stretch_nose(body)
@@ -700,6 +727,12 @@ def build_all(root, mats, ffd=True):
     DT.panel_seams(shell, mats, design)
     wheels(root, mats, count)
     finish(root, body, mats, count)
+    # The thin tail lamp covers follow the same curve as the rear panel.
+    surface_normals(details, shell, .004, ('glass',))
+    # Give the panel and glass a common meshopt position grid. Separate
+    # bounds round their shared edges apart, leaving pinholes in the frame.
+    with bpy.context.temp_override(active_object=shell, selected_editable_objects=[shell, glass]):
+        bpy.ops.object.join()
     return count
 
 

@@ -4,6 +4,7 @@ shut lines, the lamp openings, the bumper openings and the plate recesses. Outli
 top projection (game frame) and cut into the faces that face that way (s15_kit.region / groove).
 """
 import math
+from itertools import combinations
 
 import bmesh
 import numpy as np
@@ -20,7 +21,9 @@ PAINT, TRIM, GLASS, CHROME, AMBER, CLEAR, TAIL, INTERIOR, HEAD, CLEAR_IN = range
 
 def mirror_x(poly):
     """a polygon drawn for x >= 0 (u = x) and its mirror image, as one polygon running over both halves"""
-    return list(poly) + [(-u, v) for u, v in reversed(poly)]
+    # A repeated centre point has a zero-length edge. Its offset puts
+    # a triangular tooth of black trim into each end of the glass.
+    return list(poly) + [(-u, v) for u, v in reversed(poly) if u != 0]
 
 
 def both(poly):
@@ -45,22 +48,26 @@ def setmat(faces, idx):
 
 def belt():
     return [(-1.07, 0.984), (-0.95, 0.950), (-0.865, 0.932)] + [
-        (z, BD.Y10(z) + 0.014) for z in np.linspace(-0.75, 0.64, 30)]
+        (z, BD.Y10(z) + 0.014) for z in np.linspace(-0.75, 0.65, 29)]
 
 
 def dlo():
     """the side glass outline (z, y): belt from the A-pillar base back to the quarter glass, up and along the rail"""
     # (measured on a side-on photo: frameless door glass from z 0.65 at the belt, the quarter glass to a point at z -1.08)
-    front = [(0.650, BD.Y10(0.65) + 0.014), (0.600, 0.990), (0.512, 1.098), (0.450, 1.140), (0.397, 1.167), (0.300, 1.198)]
+    # At the rake of the A-pillar a side cut can run over the crown and
+    # right into the windscreen seal. Keep ~40 mm of the rail between cuts.
+    lower = belt()
+    front = [lower[-1], (0.600, 0.986), (0.512, 1.073), (0.450, 1.131), (0.397, 1.165), (0.300, 1.198)]
     top = [(z, BD.YRAIL(z) - 0.028) for z in np.linspace(0.24, -0.62, 20)]
     rear = [(-0.75, 1.183), (-0.865, 1.149), (-0.98, 1.098), (-1.04, 1.050), (-1.083, 1.000)]
-    return front + top + rear + belt()
+    return front + top + rear + lower[:-1]
 
 
 def b_pillar():
     """the black strip between the door glass and the quarter glass (side view)"""
-    # (ends at the glass's top edge, flush under the roof rail)
-    return [(-0.555, BD.YRAIL(-0.555) - 0.028), (-0.615, BD.YRAIL(-0.615) - 0.028), (-0.630, 0.85), (-0.570, 0.85)]
+    # Cross both edges. Stopping at the chord of the curved rail leaves
+    # a sliver of glass over the post. Only glass inside the cut becomes trim.
+    return [(-0.5545, 1.225), (-0.6145, 1.225), (-0.630, 0.85), (-0.570, 0.85)]
 
 
 def windshield():
@@ -161,24 +168,55 @@ def plate_rear():
 
 # ---------------------------------------------------------------- sockets (lamp housings, openings)
 
-def crease(bm, line, proj, side, width, depth, edge, keep=None):
-    """a character line: cut a strip along the line and push one of its edges into the body, so the strip becomes a
-    facet facing down ('low': its lower edge goes in, a shadowed crease under an overhang) or up ('high': a lit step)"""
-    strip = K.groove(bm, line, proj, width, side, keep=keep)
-    vs = {v for f in strip for v in f.verts}
-    if not vs:
-        return strip
-    ys = [K.G(v.co)[1] for v in vs]
-    mid = 0.5 * (min(ys) + max(ys))
+# Centre height, slope, signed width (negative for a downward-facing
+# step), depth. The crease on the doors falls 34 mm from rear to front.
+FOLDS = {
+    'side': [(.4325, -.0185, .012, .006)],
+    'front': [(.268, 0., .014, .010)],
+    'rear': [(.656, 0., -.020, .015), (.518, 0., .010, .005)],
+}
+
+
+def pressing(x, y, z):
+    """Offset of the folded skin, also sampled for its tangent."""
+    if abs(x) > .6 and abs(z) < .91:
+        axis = K.B(-math.copysign(1., x), 0, 0)
+        fade = K.smoothstep(.91, .80, abs(z))
+        folds = FOLDS['side']
+    elif z > 1.6:
+        axis = K.B(0, 0, -1)
+        fade = K.smoothstep(.35, .42, abs(x)) * K.smoothstep(.80, .69, abs(x))
+        folds = FOLDS['front']
+    elif z < -1.95:
+        axis = K.B(0, 0, 1)
+        fade = K.smoothstep(.807, .63, abs(x))
+        folds = FOLDS['rear']
+    else:
+        return Vector()
+    depth = 0.
+    for h, slope, w, amount in folds:
+        dy = y - h - z * slope
+        depth += amount * K.smoothstep(-.75 * w, .75 * w, dy) * K.smoothstep(.067, .75 * abs(w), abs(dy))
+    return axis * (depth * fade)
+
+
+def creases(bm):
+    """Cut supports for the rounded step. Evaluate the same section on
+    the door seams and on the bumper corners as in the middle."""
+    def cut(proj, extent, sides, keep):
+        for h, slope, w, _ in FOLDS[proj]:
+            offsets = (-.75 * w, -.25 * w, .25 * w, .75 * w, math.copysign(.04, w), math.copysign(.067, w))
+            for dy in offsets:
+                line = [(u, h + slope * u + dy) for u in (-extent, extent)]
+                for s in sides:
+                    K.cut_outline(bm, line, proj, s, keep=keep, closed=False)
+
+    cut('side', .91, (1, -1), lambda f: abs(gc(f)[0]) > .6)
+    cut('front', .80, (1,), lambda f: gc(f)[2] > 1.6)
+    cut('rear', .86, (-1,), lambda f: gc(f)[2] < -1.95)
+    for v in bm.verts:
+        v.co += pressing(*K.G(v.co))
     bm.normal_update()
-    for v in vs:
-        x, y, _ = K.G(v.co)
-        if (edge == 'low' and y < mid) or (edge == 'high' and y > mid):
-            # Fade out the bumper folds as the panel turns onto the quarter.
-            # A full-depth step ending abruptly here made a vertical dent in the highlight.
-            fade = K.smoothstep(.807, .63, abs(x)) if proj == 'rear' else 1.
-            v.co -= v.normal * (depth * fade)
-    return strip
 
 
 def socket(bm, faces, direction, depth, shrink=0.0, wall=TRIM, back=TRIM, steps=1, walls=None):
@@ -217,38 +255,101 @@ def socket(bm, faces, direction, depth, shrink=0.0, wall=TRIM, back=TRIM, steps=
     return fill['faces']
 
 
+def roll_radius(y):
+    return .0045 * K.smoothstep(.24, .31, y)
+
+
 def arches(bm):
-    """the wheel wells the arch cutter left: black; the opening's edge rolled into a small lip"""
-    R = BD.ARCH_R
-
-    def rad(p, zc):
-        return math.hypot(p[1] - BD.TYRE_R, p[2] - zc)
-
+    """Roll the painted edge into the black wheel well without changing the opening."""
     well = []
     for f in bm.faces:
-        c = gc(f)
-        if not 0.55 < abs(c[0]) < 0.99:
+        x, y, z = gc(f)
+        if not 0.55 < abs(x) < 0.99:
             continue
-        for zc in (BD.AXLE_F, BD.AXLE_R):
-            vs = [K.G(v.co) for v in f.verts]
-            on_tube = all(abs(rad(p, zc) - R) < 0.004 for p in vs)
-            on_wall = all(abs(abs(p[0]) - 0.6) < 0.002 for p in vs) and rad(c, zc) < R
-            if on_tube or on_wall:
-                well.append(f)
-                break
+        zc = math.copysign(BD.AXLE_F, z)
+        if math.hypot(y - BD.TYRE_R, z - zc) > BD.ARCH_R + .001:
+            continue
+        # The boolean leaves tiny triangles of the wing within a millimetre
+        # of the cylinder too. Only its barrel is parallel to the axle.
+        if abs(gn(f)[0]) < .001 and all(abs(math.hypot(v.co.z - BD.TYRE_R, -v.co.y - zc)
+                                              - BD.ARCH_R) < .0005 for v in f.verts):
+            well.append(f)
+        elif all(abs(abs(v.co.x) - .6) < .00001 for v in f.verts):
+            well.append(f)
     setmat(well, TRIM)
+
+    # A bevel with overlap clamping on the whole boolean cut measured
+    # ~1 micron at the crown. Turn only the visible edge, fading out at
+    # the sill. Make room in the wing for the roll by sliding the points
+    # close to its edge along the skin. Leave the barrel radius alone.
     ws = set(well)
-    edges = [e for e in bm.edges if len(e.link_faces) == 2 and sum(g in ws for g in e.link_faces) == 1]
-    try:
-        res = bmesh.ops.bevel(bm, geom=edges, offset=0.010, offset_type='OFFSET', profile_type='SUPERELLIPSE', segments=2,
-                              profile=0.5, affect='EDGES', clamp_overlap=True)
-        setmat(res['faces'], PAINT)
-    except Exception as ex:   # noqa: BLE001
-        print('arch lip bevel failed', ex)
-    return well
+    rim = [e for e in bm.edges if len(e.link_faces) == 2 and sum(f in ws for f in e.link_faces) == 1]
+    lip = {v for e in rim for v in e.verts}
+    move = {}
+    for v in bm.verts:
+        x, y, z = K.G(v.co)
+        if abs(x) < .72 or y <= .24:
+            continue
+        r = K.B(0, y - BD.TYRE_R, z - math.copysign(BD.AXLE_F, z))
+        if abs(r.length - BD.ARCH_R) > .022:
+            continue
+        n = sum((f.normal for f in v.link_faces if f not in ws), Vector())
+        if abs(n.x) < .5:
+            continue
+        radius = roll_radius(y)
+        along = r.normalized() * (radius * K.smoothstep(.022, .001, r.length - BD.ARCH_R))
+        along.x = -n.dot(along) / n.x
+        move[v] = along, K.B(-math.copysign(radius, x), 0, 0)
+
+    mid, inner = {}, {}
+    for v, (along, across) in move.items():
+        if v in lip:
+            inner[v] = bm.verts.new(v.co + across)
+            mid[v] = bm.verts.new(v.co + (along + across) * (1 - math.sqrt(.5)))
+        v.co += along
+
+    tubes = [f for f in well if any(v in inner for v in f.verts)]
+    loops = [[inner.get(v, v) for v in f.verts] for f in tubes]
+    bmesh.ops.delete(bm, geom=tubes, context='FACES_ONLY')
+    for loop in loops:
+        bm.faces.new(loop).material_index = TRIM
+    for e in rim:
+        a, b = e.verts
+        if a in inner or b in inner:
+            for u, w in (({}, mid), (mid, inner)):
+                quad = [u.get(a, a), u.get(b, b), w.get(b, b), w.get(a, a)]
+                bm.faces.new(list(dict.fromkeys(quad))).material_index = PAINT
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 
 
 # ---------------------------------------------------------------- applying them
+
+def shoulder_end(z):
+    """Distance beyond the shoulder's support, stop just short of each lamp."""
+    return max(z - 1.65, -1.90 - z)
+
+
+def shoulder(bm):
+    """One support below the shoulder. Without it the highlight on the
+    crest runs down the side to the arches and the door crease."""
+    splits = {}
+    for e in list(bm.edges):
+        a, b = e.verts
+        mid = (a.co + b.co) * .5
+        if abs(mid.x) < .70 or shoulder_end(-mid.y) > 0 or mid.z < .46:
+            continue
+        if not any(f.material_index == PAINT for f in e.link_faces):
+            continue
+        ha, hb = (v.co.z - BD.YW(-v.co.y) + .018 for v in (a, b))
+        if min(ha, hb) < -.002 and max(ha, hb) > .002:
+            _, v = bmesh.utils.edge_split(e, a, ha / (ha - hb))
+            for f in e.link_faces:
+                splits.setdefault(f, []).append(v)
+    for f, points in splits.items():
+        if len(points) == 2:
+            bmesh.utils.face_split(f, *points)
+    bm.normal_update()
+
 
 def order_for_dissolve(bm):
     """Recreate the cut shell before assigning UVs and corner normals.
@@ -313,53 +414,53 @@ def cut_all(bm, log=print):
     setmat(K.region(bm, K.offset_poly(bl, -0.035), 'top', 1, keep=upper), GLASS)
     log('glass front/rear')
     # cowl panel (black) between the bonnet's rear edge and the windshield
-    cowl = mirror_x([(x, 0.98 - 0.18 * (x / 0.70) ** 2.2) for x in np.linspace(0, 0.64, 8)] +
-                    [(x, 1.035 - 0.18 * (x / 0.70) ** 2.2) for x in np.linspace(0.64, 0, 8)])
+    cowl = mirror_x([(x, 0.98 - 0.18 * (x / 0.70) ** 2.2) for x in np.linspace(0, 0.62, 9)] +
+                    [(x, 1.039 - 0.18 * (x / 0.70) ** 2.2) for x in np.linspace(0.64, 0, 9)])
     setmat(K.region(bm, cowl, 'top', 1, keep=lambda f: gc(f)[1] > 0.8 and gn(f)[1] > 0.5 and f.material_index == PAINT), TRIM)
     # --- shut lines
-    gaps = []
+    def joint(line, proj, width, s, keep):
+        # A later cut (notably the fuel lid) may split any of these faces.
+        # Set the material now so the new pieces all inherit it.
+        strip = K.groove(bm, line, proj, width, s, keep=keep)
+        setmat((f for f in strip if f.material_index == PAINT), TRIM)
+
     for s in (1, -1):
-        door = [(0.700, BD.Y10(0.70) - 0.004), (0.703, 0.80), (0.706, 0.64), (0.705, 0.45), (0.700, 0.30), (0.685, 0.272), (0.64, 0.262), (-0.56, 0.262), (-0.600, 0.275), (-0.615, 0.32),
-                (-0.618, BD.Y10(-0.618) + 0.0085)]
-        gaps += K.groove(bm, door, 'side', 0.0045, s, keep=lambda f: abs(gc(f)[0]) > 0.6)
-        # front bumper / fender seam (behind the lamp, down to the arch)
-        gaps += K.groove(bm, [(1.725, 0.640), (1.685, 0.598), (1.630, 0.555)], 'side', 0.004, s, keep=lambda f: abs(gc(f)[0]) > 0.6)
-        # rear bumper top line along the side, behind the arch
-        gaps += K.groove(bm, [(-1.545, 0.60), (-1.62, 0.68), (-1.80, 0.713), (-2.05, 0.719), (-2.20, 0.720)], 'side', 0.004, s,
-                         keep=lambda f: abs(gc(f)[0]) > 0.55)
+        door = [(0.637, BD.Y10(0.637) + 0.008), (0.700, BD.Y10(0.70) - 0.004), (0.703, 0.80), (0.706, 0.64),
+                (0.705, 0.45), (0.700, 0.30), (0.685, 0.272), (0.64, 0.262), (-0.56, 0.262),
+                (-0.600, 0.275), (-0.615, 0.32), (-0.618, BD.Y10(-0.618) + 0.0085)]
+        joint(door, 'side', 0.0045, s, keep=lambda f: abs(gc(f)[0]) > 0.6)
+        # Continue the bumper joints on the panel itself, from the lamp
+        # gasket right over the rolled lip. Keep clear of the fuel flap.
+        front = [(1.752, .647), (1.725, .640), (1.685, .598), (1.630, .555), (1.56, .468)]
+        rear = [(-1.49, .537), (-1.545, .60), (-1.62, .68), (-1.80, .713), (-2.05, .720), (-2.20, .720)]
+        if s < 0:
+            rear[2:3] = [(-1.610, .666), (-1.634, .674), (-1.660, .674), (-1.684, .682), (-1.707, .698)]
+        for line in (front, rear):
+            joint(line, 'side', .004, s, keep=lambda f: abs(gc(f)[0]) > .6)
     # bonnet: along the fenders and across the cowl
     for s in (1, -1):
-        line = [(s * (BD.X10(z) - 0.060), z) for z in np.linspace(1.03, 1.70, 13)]
-        gaps += K.groove(bm, line, 'top', 0.0045, 1, keep=upper)
-    gaps += K.groove(bm, [(x, 1.037 - 0.18 * (abs(x) / 0.70) ** 2.2) for x in np.linspace(-0.66, 0.66, 25)], 'top', 0.0045, 1,
-                     keep=lambda f: gc(f)[1] > 0.8 and gn(f)[1] > 0.4)
-    # bonnet front edge (front view) between the lamps
-    # (out to the lamps' blunt inner ends at x ±0.34, lamp review 2026-11-10)
-    gaps += K.groove(bm, [(x, 0.618 - 0.018 * (abs(x) / 0.30) ** 1.5) for x in np.linspace(-0.34, 0.34, 15)], 'front', 0.0045, 1,
-                     keep=lambda f: gc(f)[2] > 1.9)
-    # boot lid: across the deck at the backlight base, along the deck sides, down the rear face round the garnish
-    gaps += K.groove(bm, [(x, -1.708 + 0.57 * x * x) for x in np.linspace(-0.645, 0.645, 25)], 'top', 0.0045,
-                     1, keep=lambda f: gc(f)[1] > 0.85 and gn(f)[1] > 0.3)
-    for s in (1, -1):
-        gaps += K.groove(bm, [(s * 0.645, -1.47), (s * 0.66, -1.95), (s * 0.645, -2.10), (s * 0.60, -2.19)], 'top', 0.0045, 1,
-                         keep=lambda f: gc(f)[1] > 0.85 and gn(f)[1] > 0.3)
+        line = [(s * .635, .885), (s * .681, .870), (s * .714, .870)]
+        line += [(s * (BD.X10(z) - .060), z) for z in np.linspace(.900, 1.88, 17)]
+        joint(line, 'top', .0045, 1, keep=lambda f: gc(f)[1] > .64 and gn(f)[1] > .3)
+    # Cross the inner ends of the lamp gaskets. The lens cuts below
+    # trim the line flush at both ends.
+    nose = [(x, .618 - .018 * (abs(x) / .30) ** 1.5) for x in np.linspace(-.30, .30, 13)]
+    joint([(-.368, .600), *nose, (.368, .600)], 'front', .0045, 1, keep=lambda f: gc(f)[2] > 1.9)
+    # One mitred joint across the deck and along both sides of the lid.
+    deck = [(x, -1.708 + .57 * x * x) for x in np.linspace(-.645, .645, 25)]
+    flank = [(.66, -1.95), (.645, -2.10), (.60, -2.19)]
+    lid = [(-x, z) for x, z in reversed(flank)] + deck + flank
+    joint(lid, 'top', .0045, 1, keep=lambda f: gc(f)[1] > .85 and gn(f)[1] > .3)
     # the boot lid's trailing face runs between the lamps' swept bezels down to the bumper's top line under the lamps
-    gaps += K.groove(bm, [(x, 0.720) for x in np.linspace(-0.84, 0.84, 30)], 'rear', 0.004, -1, keep=lambda f: gc(f)[2] < -2.0)
+    joint([(x, 0.720) for x in np.linspace(-0.84, 0.84, 30)], 'rear', 0.004, -1, keep=lambda f: gc(f)[2] < -2.0)
     # fuel lid (right side)
     fuel = K.round_poly([(-1.683, 0.685), (-1.488, 0.685), (-1.488, 0.815), (-1.683, 0.815)], 0.024, 3)
-    gaps += K.groove(bm, fuel + [fuel[0]], 'side', 0.004, -1, keep=lambda f: gc(f)[0] < -0.6)
-    setmat([f for f in gaps if f.material_index == PAINT], TRIM)
-    # the side's lower character line between the arches, a lit step (r14), and the amber side markers behind the front
-    # arches (triangulated on r10 / r43)
+    joint(fuel + [fuel[0]], 'side', 0.004, -1, keep=lambda f: gc(f)[0] < -0.6)
+    creases(bm)
+    # the amber side markers behind the front arches (triangulated on r10 / r43)
     for s in (1, -1):
-        crease(bm, [(z, 0.4325 - 0.0185 * z) for z in np.linspace(-0.91, 0.91, 40)], 'side', s, 0.012, 0.006, 'high',
-               keep=lambda f: abs(gc(f)[0]) > 0.6)
         mk = K.round_poly([(0.873, 0.533), (0.849, 0.531), (0.836, 0.565), (0.860, 0.567)], 0.006, 2)
         setmat(K.region(bm, mk, 'side', s, keep=lambda f: abs(gc(f)[0]) > 0.6 and 0.75 < gc(f)[2] < 0.95), AMBER)
-    # the chin's crease beside the mouth, under the fog lamp pods: a lit step
-    for s in (1, -1):
-        crease(bm, [(s * x, 0.268) for x in np.linspace(0.35, 0.80, 16)], 'front', 1, 0.014, 0.010, 'high',
-               keep=lambda f: gc(f)[2] > 1.6)
     log('shut lines')
     # --- lamps and openings: sockets; record the lamp centres for the parts
     from mathutils.bvhtree import BVHTree
@@ -416,20 +517,53 @@ def cut_all(bm, log=print):
         ri = K.offset_poly(mir(rev), -0.005)
         K.cut_outline(bm, ri, 'rear', -1, keep=lambda f: f.material_index == CLEAR, min_facing=0.08)
         setmat(K.faces_in(bm, ri, 'rear', -1, keep=lambda f: f.material_index == CLEAR, min_facing=0.08), CLEAR_IN)
-    # rear bumper: the roll under the lamps overhangs a shadowed crease; a fine line at the plate's top; the plate recess
-    rear = lambda f: gc(f)[2] < -1.95 and abs(gc(f)[0]) < 0.86
-    crease(bm, [(x, 0.656) for x in np.linspace(-0.86, 0.86, 40)], 'rear', -1, 0.020, 0.015, 'low', keep=rear)
-    crease(bm, [(x, 0.518) for x in np.linspace(-0.86, 0.86, 40)], 'rear', -1, 0.010, 0.005, 'high', keep=rear)
+    # rear bumper: the plate recess
     pr = K.region(bm, plate_rear(), 'rear', -1, keep=lambda f: gc(f)[2] < -2.0)
-    socket(bm, pr, (0, 0, 1), 0.016, 0.0, wall=PAINT, back=PAINT)
+    backing = socket(bm, pr, (0, 0, 1), 0.016, 0.0, wall=PAINT, back=PAINT)
     bvh = BVHTree.FromBMesh(bm)
     loc, n, _, _ = bvh.ray_cast(K.B(0.0, 0.485, -4.0), K.B(0, 0, 1) - K.B(0, 0, 0))
+    # A stamped recess has a flat back. A single polygon spanning
+    # different depths of the bumper fold can pierce the plate diagonally.
+    for f in backing:
+        for v in f.verts:
+            v.co.y = loc.y
     info['plate_r'] = (Vector(K.G(loc)), Vector(K.G(n)))
     log('lamps and openings')
-    # merge the flat fragments the cuts left (per material), to save triangles
+    # Weld intersections within about one 14-bit position step (0.27 mm)
+    # and discard the resulting single-edge tabs on the closed skin.
+    bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=.00030)
+    tabs = [f for f in bm.faces if len(f.verts) == 3 and sum(e.is_boundary for e in f.edges) == 2]
+    if tabs:
+        bmesh.ops.delete(bm, geom=tabs, context='FACES')
     order_for_dissolve(bm)
     n0 = len(bm.faces)
-    bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(0.8), use_dissolve_boundaries=False, verts=list(bm.verts),
-                             edges=list(bm.edges), delimit={'MATERIAL'})
+    # Keep the transverse sections in the doors and their glazing.
+    # A single n-gon can otherwise stretch for a metre along the belt,
+    # folding through its neighbours when the fitted field is applied.
+    sections = {round(z, 4) for z in BD.stations()}
+
+    def section(e):
+        a, b = (v.co for v in e.verts)
+        return abs(a.y - b.y) < 1e-5 and round(-a.y, 4) in sections and abs(a.x) > .55 and a.z > .24
+
+    bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(1.1), use_dissolve_boundaries=False, verts=list(bm.verts),
+                             edges=[e for e in bm.edges if not section(e)], delimit={'MATERIAL'})
     log(f'dissolve {n0} -> {len(bm.faces)} faces')
+    # Use the same triangles for fitting the details and for export.
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    # At a lamp corner a cut can double back on itself. Triangulating
+    # it makes a pair of opposite faces on the same three vertices.
+    # Drop both sides of that tab before export discards just one.
+    twins = []
+    for e in bm.edges:
+        if len(e.link_faces) > 2:
+            for a, b in combinations(e.link_loops, 2):
+                if a.vert != b.vert and set(a.face.verts) == set(b.face.verts):
+                    twins.extend((a.face, b.face))
+    if twins:
+        bmesh.ops.delete(bm, geom=list(dict.fromkeys(twins)), context='FACES')
+    # Add the support to the final facets. Splitting the undivided
+    # quarter panel instead leaves a long chord over the rear arch.
+    shoulder(bm)
+    log(f'non-manifold: {sum(not e.is_manifold for e in bm.edges)} edges, {sum(not v.is_manifold for v in bm.verts)} vertices')
     return holes

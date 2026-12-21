@@ -13,6 +13,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.geometry import delaunay_2d_cdt
 
 
 def B(x, y, z):
@@ -403,6 +404,47 @@ class Shell:
                 f.material_index = idx
         return inner
 
+    def opening(self, outline, axis, side, select):
+        """Re-triangulate the thin strip of skin around an aperture in projection. Snapping
+        each corner to its closest point can double back at tight turns or cut a chord
+        across them. Keep the surrounding edges and use the actual rim as the inner loop."""
+        lo, hi = np.min(outline, axis=0) - 0.006, np.max(outline, axis=0) + 0.006
+        remove = []
+        for f in self.bm.faces:
+            c = G(f.calc_center_median())
+            if not select(f, c, G(f.normal)):
+                continue
+            for v in f.verts:
+                p = _uv(G(v.co), axis)
+                if lo[0] < p[0] < hi[0] and lo[1] < p[1] < hi[1]:
+                    if inside(outline, *p) or math.dist(p, nearest_on(outline, p)) < 0.006:
+                        remove.append(f)
+                        break
+
+        selected = set(remove)
+        verts = {}
+        edges = []
+        for e in self.bm.edges:
+            if sum(f in selected for f in e.link_faces) == 1:
+                edges.append(tuple(verts.setdefault(v, len(verts)) for v in e.verts))
+        bmesh.ops.delete(self.bm, geom=remove, context='FACES_KEEP_BOUNDARY')
+        ring = list(verts) + [self.bm.verts.new(B(*p)) for p in lay_on(self, outline, axis, side)]
+        plane = [_uv(G(v.co), axis) for v in verts] + outline
+        n = len(outline)
+        edges += [(len(verts) + i, len(verts) + (i + 1) % n) for i in range(n)]
+        coords, _, tris, ids, *_ = delaunay_2d_cdt(plane, edges, [], 1, 1e-7)
+        out = _axis_vec(AXES[axis][2]) * side
+        paint = self.mesh.slot('paint')
+        for t in tris:
+            if inside(outline, *np.mean([coords[i] for i in t], axis=0)):
+                continue
+            face = self.bm.faces.new([ring[ids[i][0]] for i in t])
+            face.material_index = paint
+            face.smooth = True
+            face.normal_update()
+            if np.dot(G(face.normal), out) < 0:
+                face.normal_flip()
+
     def hit(self, origin, direction, dist=10.0):
         loc, nrm, _, _ = self.bvh.ray_cast(B(*origin), B(*direction) - B(0, 0, 0), dist)
         if loc is None:
@@ -461,6 +503,25 @@ def _axis_vec(i):
     v = np.zeros(3)
     v[i] = 1.0
     return v
+
+
+def panel(mesh, shell, outline, axis, side, mat, lift, du, dv, reverse=False):
+    """Tessellate a curved panel in projection while preserving its exact perimeter."""
+    outline = np.asarray(outline)
+    out = _axis_vec(AXES[axis][2]) * (-side if reverse else side)
+    # A regular pitch across the pane avoids the radial creases of a fan at its centre.
+    poly = list(map(tuple, outline))
+    lo, hi = outline.min(axis=0), outline.max(axis=0)
+    points = poly.copy()
+    for row, v in enumerate(np.arange(lo[1] + dv * 0.5, hi[1], dv)):
+        for u in np.arange(lo[0] + du * 0.5 * (1 + row % 2), hi[0], du):
+            if inside(poly, u, v) and math.dist((u, v), nearest_on(poly, (u, v))) > du / 3:
+                points.append((u, v))
+    edges = [(i - 1, i) for i in range(1, len(poly))] + [(len(poly) - 1, 0)]
+    uv, _, tris, *_ = delaunay_2d_cdt(points, edges, [], 1, 1e-7, False)
+    pts = lay_on(shell, uv, axis, side, lift)
+    for i, j, k in tris:
+        mesh.face([pts[i], pts[j], pts[k]], mat, out=out)
 
 
 def patch(mesh, shell, outline, axis, side, mat, lift=0.002, rings=5, uv_box=None, smooth=True):

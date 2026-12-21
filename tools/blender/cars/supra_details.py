@@ -28,7 +28,7 @@ CELLS = {
 }
 
 
-def disc_lens(part, mat, c, n, r, dome=0.006, seg=18, uvbox=(0, 0, 1, 1), up=Vector((0, 1, 0))):
+def disc_lens(part, mat, c, n, r, dome=0.006, seg=18, uvbox=(0, 0, 1, 1), up=Vector((0, 1, 0)), seat=0.):
     """a round domed lens at c facing n"""
     n = Vector(n).normalized()
     a = up - n * up.dot(n)
@@ -44,6 +44,11 @@ def disc_lens(part, mat, c, n, r, dome=0.006, seg=18, uvbox=(0, 0, 1, 1), up=Vec
                      for t in (2 * math.pi * k / seg for k in range(seg))])
     centre = (Vector(c) + n * dome, (0.0, 0.0))
     vs = [[part.vert(p) for p, _ in row] for row in rows]
+    if seat:
+        # Small reflectors and plate bolts have no separate bezel.
+        base = [part.vert(p - n * seat) for p, _ in rows[0]]
+        for j in range(seg):
+            part.face([base[j - 1], base[j], vs[0][j], vs[0][j - 1]], mat, smooth=False)
     cv = part.vert(centre[0])
     idx = part.slot(mat)
 
@@ -88,15 +93,22 @@ def plate(part, mats, c, n, w=0.33, h=0.165, up=Vector((0, 1, 0))):
         pts.append(Vector(c) + ax * u * w / 2 + ay * v * h / 2)
     front = [p + n * t for p in pts]
     part.face(front, mats['plate'], smooth=False, uvs=[(0, 0), (1, 0), (1, 1), (0, 1)], out=n)
+    # The flat plate spans a curved bumper. Return its upper edge to
+    # the bumper above the opening, leaving the lower edge thin.
+    if n.z > 0:
+        pts[2:] = [p - n * .026 for p in pts[2:]]
+        part.face(pts, mats['trim'], smooth=False, out=-n)
     for i in range(4):
         j = (i + 1) % 4
         part.face([pts[i], pts[j], front[j], front[i]], mats['trim'], smooth=False,
                   out=((pts[i] + pts[j]) / 2 - Vector(c)))
     if n.z < 0:
-        oriented_box(part, mats['bezel'], c - n * .003, n, ax, (.345, .177, .010), bevel=.003)
+        oriented_box(part, mats['bezel'], c - n * .011, n, ax, (.345, .177, .026), bevel=.003)
         for side in (-1, 1):
-            bolt = c + ax * (.105 * side) + ay * .062 + n * .005
-            disc_lens(part, mats['satin'], bolt, n, .006, dome=.002, seg=10)
+            # Match the two existing holes in supra_textures.plate
+            # (centres at 130 and 382, 35 down on a 512 by 256 plate).
+            bolt = c + ax * (side * w * 126 / 512) + ay * (h * 93 / 256) + n * .005
+            disc_lens(part, mats['satin'], bolt, n, .006, dome=.002, seg=10, seat=.002)
             oriented_box(part, mats['trim'], c + ax * (.105 * side) + ay * .089 - n * .003, n, ax,
                          (.063, .008, .016), bevel=.003)
 
@@ -108,6 +120,9 @@ def plate(part, mats, c, n, w=0.33, h=0.165, up=Vector((0, 1, 0))):
 HEAD_LENSES = [((-0.058, 0.002, 0.053), (117, 87, 64)), ((0.053, -0.007, 0.043), (270, 81, 52)),
                ((0.163, -0.012, 0.035), (403, 77, 43))]
 
+HEAD_LIP = .026                 # rim height above the seat at the lower edge
+HEAD_RIM_SCALE = 1.08
+HEAD_RAKE = (.060, .036, .019)  # setback of the top of each reflector from its lower edge
 LAMP_TOP = {}       # 3-D points along the head lamp's top edge (left), for the bonnet's shut line
 
 
@@ -182,24 +197,32 @@ def lamp_maps():
     return CC.new_image('headlamp', head), red, CC.new_image('lamps', atlas)
 
 
-def _collar(part, mats, c, n, profile, seg=32):
+def _collar(part, mats, c, n, profile, seg=32, seat=None):
     """Turn a section (radius, height above the lens seat, finish) round a lamp's own axis."""
     up = (Vector((0, 1, 0)) - n * n.y).normalized()
     across = n.cross(up)
     directions = [up * math.cos(math.tau * k / seg) + across * math.sin(math.tau * k / seg) for k in range(seg)]
     prev = None
     for radius, height, finish in profile:
-        row = [part.vert(c + n * height + d * radius) for d in directions]
+        points = [c + n * height + d * radius for d in directions]
+        if seat is not None and prev is None:
+            # Seat the skirt on the curved tail. A flat rim clears the
+            # panel at the ends of the lens, even above the smoked cover.
+            points = [K.project(seat, p, n, back=.05)[0] - n * .001 for p in points]
+        row = [part.vert(p) for p in points]
         if prev:
             for j in range(seg):
                 part.face([prev[j - 1], prev[j], row[j], row[j - 1]], mats[finish])
         prev = row
 
 
-def _seal(part, mats, bvh, fr, outer, inner, edge):
+def _seal(part, mats, bvh, fr, outer, inner, edge, under_glass=False):
     """Roll the lip over a narrow rubber reveal. Both loops follow the same curved panel."""
     rows = []
-    for t, h in ((0., -.001), (.17, .0026), (.43, .004), (.76, .0047), (1., .0027)):
+    # The stop lamp shares the last loop. The smoked cover is quantised
+    # separately, so the lip needs to extend under the glass.
+    seat = (1.11, .002) if under_glass else (1., .003)
+    for t, h in ((0., -.001), (.17, .0026), (.43, .004), (.76, .0047), seat):
         row = []
         for a, b in zip(outer, inner):
             p, n = fr.hit(bvh, *Vector(a).lerp(Vector(b), t))
@@ -225,21 +248,22 @@ def lamps(left, part_r, mats, bvh, bvh_cut):
         n = fr.d
         floor = p - n * HEAD_DEPTH
         box = ((px - pr) / 512, 1 - (py + pr) / 176, (px + pr) / 512, 1 - (py - pr) / 176)
-        OUTLINES[f'hl_e{k}'] = ('disc', floor + n * 0.026, n, r * 1.08)
-        bowl(left, mats['chrome'], floor + n * 0.004, n, r, 0.022, box, seg=28)
-        _tube(left, mats['housing'], floor + n * 0.026, n, r * 1.08, 0.09, seg=28)
-        _collar(left, mats, floor, n, [(1.08 * r, .025, None), (1.075 * r, .027, 'bezel'),
-                                       (1.035 * r, .028, 'satin'), (.986 * r, .026, 'chrome')])
-        if k == 0:
-            disc_lens(left, hl, floor + n * 0.010, n, r * 0.40, dome=0.008, seg=20, uvbox=box)
-        else:
-            # projector: a clear lens in its chrome ring, a little proud of the bowl
-            disc_lens(left, hl, floor + n * 0.012, n, r * 0.62, dome=0.008, seg=20, uvbox=box)
-            _collar(left, mats, floor, n, [(.76 * r, .014, None), (.73 * r, .017, 'bezel'),
-                                           (.66 * r, .018, 'chrome'), (.6 * r, .013, 'bezel')], seg=24)
+        OUTLINES[f'hl_e{k}'] = ('disc', floor + n * HEAD_LIP, n, r * HEAD_RIM_SCALE)
+        _reflector(left, mats, floor, fr, r, k)
+        height, radius = (.010, .40) if k == 0 else (.012, .62)
+        disc_lens(left, hl, floor + n * height, n, r * radius, dome=.008, seg=20, uvbox=box)
     # the black rubber seal round the unit
     rim = [(u * 1.012 + (0.003 if u > 0 else -0.003), v * 1.03 + (0.003 if v > 0 else -0.003)) for u, v in out]
-    _ring_strip(left, bvh, rim, out, fr, mats['trim'], lift=0.0013)
+    # Roll the seal into the recess. The lip must cover the cut even
+    # where the wing's normal points away from the wall of the lamp.
+    rows = []
+    for t, h in ((0., -.001), (.15, .0013), (1.12, .0013), (1.20, -.003)):
+        row = []
+        for a, b in zip(rim, out):
+            p, _ = fr.hit(bvh, *Vector(a).lerp(Vector(b), t))
+            row.append(p + fr.d * h)
+        rows.append(row)
+    left.grid(rows, mats['trim'], closed=True, flip=True)
     OUTLINES['hl'] = ('surf', fr, rim)
     # front indicator (late model): a capsule set in the top of the bumper's corner opening (supra_parts.CORNER_DUCT),
     # amber inboard, clear outboard, in a thin bright rim, a little behind the bumper face
@@ -247,15 +271,22 @@ def lamps(left, part_r, mats, bvh, bvh_cut):
     fr = Frame((0.585, 0.447, 2.0), (0.50, 0.0, 1.0), e1=(1.0, 0.0, -0.5))
     ind = K.resample(K.rounded_rect(-0.012, 0.002, 0.180, 0.054, 0.020, 6), 56, closed=True)
     ind_rim = K.resample(K.rounded_rect(-0.012, 0.002, 0.190, 0.064, 0.025, 6), 56, closed=True)
-    surface_patch(left, bvh, ind, fr, lm, lift=-0.002, uvbox=CELLS['indicator_front'], n_rings=5)
-    _ring_strip(left, bvh, ind_rim, ind, fr, mats['chrome'], lift=-0.0015)
+    # The face extends just under the rim. On a shared edge traffic
+    # simplification collapses the whole lens into the chrome surround.
+    surface_patch(left, bvh, ind, fr, lm, lift=-.002, uvbox=CELLS['indicator_front'], n_rings=4)
+    # Return the rim into the duct wall and close on the lens.
+    outer = [p - n * .0015 for p, n in (fr.hit(bvh, u, v) for u, v in ind_rim)]
+    lip = [(u - .01 * (u + .012), v - .035 * (v - .002)) for u, v in ind]
+    edge = [fr.hit(bvh, u, v) for u, v in lip]
+    left.grid([outer, [p - n * .0014 for p, n in edge], [p - n * .0028 for p, n in edge]], mats['chrome'], closed=True)
+    left.grid([[p - fr.d * .060 for p in outer], outer], mats['housing'], closed=True)
     OUTLINES['ind'] = ('surf', fr, ind_rim)
     # amber side marker on the bumper's flank, side repeater on the front wing
     fr = Frame((0.86, 0.50, 1.72), (1.0, 0.0, 0.35), e1=(0.35, 0, -1))
     surface_patch(left, bvh, K.rounded_rect(0.0, 0.0, 0.085, 0.026, 0.013, 5), fr, lm, lift=0.003,
-                  uvbox=CELLS['amber'])
+                  uvbox=CELLS['amber'], wrap=True)
     fr = Frame((0.88, 0.69, 0.98), (1, 0, 0), e1=(0, 0, -1))
-    surface_patch(left, bvh, K.ellipse(0, 0, 0.034, 0.012, 16), fr, lm, lift=0.0025, uvbox=CELLS['amber'])
+    surface_patch(left, bvh, K.ellipse(0, 0, 0.034, 0.012, 16), fr, lm, lift=0.0025, uvbox=CELLS['amber'], wrap=True)
     # rear clusters: a pill-shaped unit laid flush on the tail, its clear smoked cover (the game's glass) over four round
     # lenses (inboard reverse, two red, outboard amber) in thin bright rings, a black seal round it, the outer end
     # wrapping round the corner (n05, n06, n15: the lenses nearly touch)
@@ -266,9 +297,19 @@ def lamps(left, part_r, mats, bvh, bvh_cut):
     R = 0.044
     fr = Frame(TAIL_C, TAIL_D, e1=TAIL_E1)
     house = K.resample(K.rounded_rect(-0.014, 0.0, 0.472, 0.112, 0.056, 10), 88, closed=True)
-    surface_patch(left, bvh, house, fr, mats['glass'], lift=0.003, n_rings=5)
+    # Pair the upper and lower halves of the capsule. Short columns
+    # follow the tail's wrap without a fan of long facets at either end.
+    columns = []
+    for i in range(len(house) // 2 + 1):
+        a, b = Vector(house[-i]), Vector(house[i])
+        column = []
+        for j in range(7):
+            p, n = fr.hit(bvh, *a.lerp(b, j / 6))
+            column.append(p + n * .003)
+        columns.append(column)
+    left.grid(columns, mats['glass'])
     ring = K.resample(K.rounded_rect(-0.014, 0.0, 0.486, 0.126, 0.063, 10), 88, closed=True)
-    _seal(left, mats, bvh, fr, ring, house, 'bezel')
+    _seal(left, mats, bvh, fr, ring, house, 'bezel', under_glass=True)
     OUTLINES['tl'] = ('surf', fr, ring)
     for k, (u, kind) in enumerate(zip(us, kinds)):
         p, n = fr.hit(bvh, u, 0.0, strict=True)
@@ -279,7 +320,7 @@ def lamps(left, part_r, mats, bvh, bvh_cut):
         colour = {'red': 'ruby', 'reverse': 'satin', 'amber_round': 'honey'}[kind]
         _collar(left, mats, top, n, [(.049, -.005, None), (.048, .0005, 'bezel'),
                                      (.0465, .002, 'satin'), (.045, .0024, 'chrome'),
-                                     (.0431, .002, 'bezel'), (.0418, .0002, colour)], seg=36)
+                                     (.0431, .002, 'bezel'), (.0418, .0002, colour)], seg=36, seat=bvh)
         if kind == 'red':
             disc_lens(part_r, mats['taillight'], top, n, R - 0.001, dome=0.005, seg=28)
         else:
@@ -287,10 +328,11 @@ def lamps(left, part_r, mats, bvh, bvh_cut):
     # the small round reflector at the inner end
     p, n = fr.hit(bvh, -0.238, -0.004, strict=True)
     if p is not None:
-        disc_lens(left, mats['chrome'], p + n * 0.004, n, 0.011, dome=0.002, seg=12)
+        disc_lens(left, mats['chrome'], p + n * 0.004, n, 0.011, dome=0.002, seg=12, seat=.005)
     # red reflector low on the bumper's flank
     fr = Frame((0.84, 0.50, -1.97), (1.0, 0, -0.35), e1=(0.3, 0, 1))
-    surface_patch(left, bvh, K.rounded_rect(0, 0, 0.11, 0.028, 0.012, 4), fr, lm, lift=0.003, uvbox=CELLS['reflector'])
+    surface_patch(left, bvh, K.rounded_rect(0, 0, 0.11, 0.028, 0.012, 4), fr, lm, lift=0.003,
+                  uvbox=CELLS['reflector'], wrap=True)
 
 
 def bezel(part, mat, c, n, r, depth, seg=24):
@@ -309,44 +351,32 @@ def bezel(part, mat, c, n, r, depth, seg=24):
         part.face([front[k], front[j], inner[j], inner[k]], mat, smooth=False, out=n)
 
 
-def bowl(part, mat, c, n, r, depth, uvbox, seg=24):
-    """a concave reflector bowl: its rim at c + n·depth (radius r), its bottom at c; faces look out along n"""
-    n = Vector(n).normalized()
-    a = Vector((0, 1, 0)) - n * n.y
-    a.normalize()
-    b = n.cross(a)
-    u0, v0, u1, v1 = uvbox
-    rings = [(1.0, depth), (0.78, depth * 0.55), (0.52, depth * 0.24), (0.26, depth * 0.06)]
-    rows = []
-    for f, h in rings:
-        rows.append([(Vector(c) + (a * math.cos(t) + b * math.sin(t)) * r * f + n * h, (math.cos(t) * f, math.sin(t) * f))
-                     for t in (2 * math.pi * k / seg for k in range(seg))])
-    rows.append([(Vector(c), (0.0, 0.0))])
-
-    def uv(q):
-        return (u0 + (u1 - u0) * (0.5 + 0.5 * q[1]), v0 + (v1 - v0) * (0.5 + 0.5 * q[0]))
-    for k in range(len(rows) - 1):
-        for i in range(seg):
-            j = (i + 1) % seg
-            if len(rows[k + 1]) > 1:
-                q = [rows[k][i], rows[k][j], rows[k + 1][j], rows[k + 1][i]]
-            else:
-                q = [rows[k][i], rows[k][j], rows[k + 1][0]]
-            f = part.face([p for p, _ in q], mat, uvs=[uv(t) for _, t in q], out=n)
-
-
-def _tube(part, mat, c, n, r, depth, seg=20):
-    """an open tube from the circle (c, radius r, square to n) back along -n by depth, faces outwards"""
-    n = Vector(n).normalized()
-    a = Vector((0, 1, 0)) - n * n.y
-    a.normalize()
-    b = n.cross(a)
-    ring = [(a * math.cos(t) + b * math.sin(t)) for t in (2 * math.pi * k / seg for k in range(seg))]
-    for k in range(seg):
-        j = (k + 1) % seg
-        q = [Vector(c) + ring[k] * r, Vector(c) + ring[j] * r, Vector(c) + ring[j] * r - n * depth,
-             Vector(c) + ring[k] * r - n * depth]
-        part.face(q, mat, smooth=True, out=ring[k])
+def _reflector(part, mats, floor, fr, r, k):
+    """One sweep from the housing wall through the rim and bowl to the bulb shield or projector.
+    Set the top back under the bonnet, keeping the rim planar and round in the lamp frame.
+    The tilt dies away at the lens, which keeps its own height and axis."""
+    # Radius in units of r, height above the floor, fraction of the rim's rake, finish.
+    seg, rim = 28, HEAD_RIM_SCALE
+    profile = [(rim, -.080, 0., None), (rim, HEAD_LIP, 1., 'housing'), (1.075, .027, 1., 'bezel'),
+               (1.035, .028, 1., 'satin'), (1., HEAD_LIP, 1., 'chrome'), (.78, .016, .78, 'chrome')]
+    if k == 0:
+        profile += [(.52, .010, .64, 'chrome'), (.40, .009, .49, 'chrome'),
+                    (.40, .010, 0., 'chrome'), (.38, .009, 0., 'chrome')]
+    else:
+        profile += [(.76, .010, .76, 'chrome'), (.76, .009, 0., 'housing'),
+                    (.73, .011, 0., 'bezel'), (.66, .013, 0., 'chrome'), (.60, .012, 0., 'bezel')]
+    prev = None
+    for radius, height, rake, finish in profile:
+        row = []
+        for j in range(seg):
+            a = math.tau * j / seg
+            v = radius * math.cos(a)
+            h = height - HEAD_RAKE[k] * rake * (.5 + v / (2 * rim))
+            row.append(part.vert(floor + fr.e2 * (r * v) - fr.e1 * (r * radius * math.sin(a)) + fr.d * h))
+        if prev:
+            for j in range(seg):
+                part.face([prev[j - 1], prev[j], row[j], row[j - 1]], mats[finish])
+        prev = row
 
 
 def _disc(part, mat, c, n, r, seg=20):
@@ -373,11 +403,9 @@ def _ring_strip(part, bvh, outer, inner, fr, mat, lift):
     """a band on the surface between two outlines with the same point count"""
     o = [fr.hit(bvh, u, v) for u, v in outer]
     i = [fr.hit(bvh, u, v) for u, v in inner]
-    n = len(outer)
-    for k in range(n):
-        j = (k + 1) % n
-        q = [o[k][0] + o[k][1] * lift, o[j][0] + o[j][1] * lift, i[j][0] + i[j][1] * lift, i[k][0] + i[k][1] * lift]
-        part.face(q, mat, smooth=True, out=o[k][1])
+    # Take the sides of the polished rings back into the metal.
+    rows = [[p + n * h for p, n in loop] for loop, h in ((o, -.001), (o, lift), (i, lift), (i, -.001))]
+    part.grid(rows, mat, closed=True)
 
 
 def emblem(part, mats, bvh, fr, w):
@@ -446,7 +474,7 @@ def wing(part, mats, bvh):
     xb = W['x_top'] - W['rc']                       # the blade's straight part ends here
     yb_end = W['y_le'] - W['sag']
     yc = yb_end - W['rc']                           # corner centre height
-    # the lid under the feet (fitted shell): the uprights go 3 cm below its lowest point there
+    # the lid under the feet (fitted shell): leave 3 cm of travel below its lowest point there
     deck = []
     for z in (-1.56, -1.70, -1.85, -2.0, -2.06):
         p, _ = K.project(bvh, (W['x_foot'], 1.2, z), (0, 1, 0), back=0.5)
@@ -470,8 +498,12 @@ def wing(part, mats, bvh):
         t = 1 - (1 - t) ** 1.6                      # denser towards the foot, where the edges sweep
         y = y_top + (y_bot - y_top) * t
         x_te = W['x_top'] + (W['x_foot'] - W['x_top']) * (y_top - y) / (y_top - y_bot)
-        chord = abs(te_up(y) - le_up(y))
-        path.append((x_te + chord * math.tan(toe(y)), y, 1.0))
+        # Carry the frame on the trailing edge. Following the toed-out
+        # leading edge also rotated the chord in height, doubling it back
+        # through the upright where the toe reaches its limit.
+        path.append((x_te, y, 1.0))
+        if y <= y_bot + .020:                       # at least 1 cm below the lid
+            break
     M = 14
     us = [0.5 * (1 - math.cos(math.pi * k / (M - 1))) for k in range(M)]
     rows = []
@@ -484,15 +516,15 @@ def wing(part, mats, bvh):
         zl = W['z_le'] + (le_up(y) - W['z_le']) * w
         zt = W['z_te'] + (te_up(y) - W['z_te']) * w
         th = W['tb'] + (W['tu'] - W['tb']) * w
-        # the TE's offset along the normal: the blade's angle of attack, the uprights' toe (LE out)
-        tilt = (W['y_te'] - W['y_le']) * (1 - w) - abs(zt - zl) * math.tan(toe(y)) * w
+        tilt = (W['y_te'] - W['y_le']) * (1 - w)
+        sweep = abs(zt - zl) * math.tan(toe(y)) * w
         ring = []
         for u in us:                                # outer / upper surface, LE -> TE
             off = th * _half_thickness(u) + 0.004 * math.sin(math.pi * u) + tilt * u
-            ring.append((x + nx * off, y + ny * off, zl + (zt - zl) * u))
+            ring.append((x + sweep * (1 - u) + nx * off, y + ny * off, zl + (zt - zl) * u))
         for u in reversed(us[1:-1]):                # inner / lower surface, TE -> LE
             off = -th * _half_thickness(u) + 0.004 * math.sin(math.pi * u) + tilt * u
-            ring.append((x + nx * off, y + ny * off, zl + (zt - zl) * u))
+            ring.append((x + sweep * (1 - u) + nx * off, y + ny * off, zl + (zt - zl) * u))
         rows.append(ring)
     left = K.Part('wingL')
     left.grid(rows, mats['paint'], closed=True)
@@ -713,9 +745,15 @@ def mirror(left, mats, bvh):
             f.smooth = True
     bmesh.ops.recalc_face_normals(p.bm, faces=p.bm.faces)
     left.absorb(p)
-    # the glass: a thin bevelled plate set into the housing's flat back
-    left.box(mats['chrome'], ((x0 + x1) / 2 + 0.008, yc, zc - DR + 0.001), ((x1 - x0) * 0.80, H * 0.76, 0.006),
-             bevel=0.002)
+    # The mirror's plate keeps a flat face. Round the corners to stay
+    # inside the housing as it narrows and turn the rim into the back.
+    rows = []
+    for inset, z in ((0., zc), (0., zc - DR), (.002, zc - DR - .002)):
+        edge = K.rounded_rect((x0 + x1) / 2 + .008, yc, (x1 - x0) * .80 - 2 * inset, H * .76 - 2 * inset,
+                              .021 - inset, 5)
+        rows.append([(x, y, z) for x, y in edge])
+    left.grid(rows, mats['chrome'], closed=True, flip=True)
+    left.face(rows[-1], mats['chrome'], smooth=False, out=(0, 0, -1))
     # the arm: it rises from the door skin below the window line (n07, n14: its foot ~5 cm under the housing) up and
     # out into the housing's inner end
     a, b = Vector((0.790, 0.790, 0.300)), Vector((0.875, 0.880, 0.300))
@@ -724,17 +762,52 @@ def mirror(left, mats, bvh):
 
 
 def wipers(part, mats, bvh):
-    for x0, x1 in ((-0.50, 0.10), (0.06, 0.58)):
-        pts = []
-        for k in range(9):
-            x = x0 + (x1 - x0) * k / 8
-            zb = 0.585 - 0.12 * (abs(x) / 0.62) ** 2.2
-            p, n = K.project(bvh, (x, 1.0, zb - 0.03), (0, 1, 0.35), back=1.0)
-            if p is not None:
-                pts.append(p + n * 0.012)
-        for a, b in zip(pts, pts[1:]):
-            d = b - a
-            part.box(mats['trim'], (a + b) / 2, (d.length + 0.004, 0.012, 0.022), rot=_rot_along(d))
+    # Two continuous blades on the glass. Stagger the inner tips where
+    # their spans overlap and bed the lower edges into the windscreen.
+    for x0, x1 in ((-.50, .10), (.06, .58)):
+        rows = []
+        for k in range(13):
+            t = k / 12
+            x = K.lerp(x0, x1, t)
+            z = .477 - .085 * (abs(x) / .55) ** 2.2 - (.032 * t if x0 < 0 else 0)
+            row = []
+            for dz, h in ((-.011, -.0015), (-.008, .014), (.008, .014), (.011, -.0015)):
+                p, n = K.project(bvh, (x, 1., z + dz), (0, 1, 0), back=.5)
+                row.append(p + n * h)
+            rows.append(row)
+        part.grid(rows, mats['trim'], closed=True, smooth=False)
+        part.face(rows[0], mats['trim'], smooth=False, out=(-1, 0, 0))
+        part.face(rows[-1], mats['trim'], smooth=False, out=(1, 0, 0))
+
+
+def intake_bar(det, mats, bvh):
+    # the mouth: one slim body-coloured bar across it, a little inside the opening, black mesh behind
+    # (n07: at half the opening's height, a little inside the lip)
+    # Sweep one section through both jambs. Separate boxes left the ends
+    # hanging short of the walls and a line across each overlap.
+    section = [(-.005, -.009), (.005, -.009), (.005, .009), (-.005, .009)]
+    points = []
+    for k in range(15):
+        x = -.37 + .74 * k / 14
+        p, _ = K.project(bvh, (x, .352, 2.0), (0, 0, 1), back=.6)
+        points.append(Vector((x, .352, p.z - .022)))
+    rows = []
+    for i, p in enumerate(points):
+        a, b = points[max(0, i - 1)], points[min(len(points) - 1, i + 1)]
+        axis = _rot_along(b - a)
+        if 0 < i < len(points) - 1:
+            rows.append([p + axis @ Vector((0, dy, dz)) for dy, dz in section])
+            continue
+        # Keep the end sections (also the lower bound of the mesh with
+        # the headlamps) and taper the returns into the jambs.
+        sign = -1 if i == 0 else 1
+        end = (b - a).length / 2 + .002
+        for extra, scale in ((0., 1.), (.030, .95))[::sign]:
+            x = sign * (end + extra)
+            rows.append([(a + b) / 2 + axis @ Vector((x, dy * scale, dz)) for dy, dz in section])
+    det.grid(rows, mats['paint'], smooth=False, closed=True)
+    det.face(rows[0], mats['paint'], smooth=False, out=(-1, 0, 0))
+    det.face(rows[-1], mats['paint'], smooth=False, out=(1, 0, 0))
 
 
 def _rot_along(d):
@@ -762,7 +835,9 @@ def sail(left, mats, bvh):
         return
     cv = left.vert(cp + cn * 0.003)
     ring = [left.vert(p + n * 0.003) for p, n in pts]
+    base = [left.vert(p - n * .0015) for p, n in pts]
     for k in range(len(ring)):
+        left.face([base[k - 1], base[k], ring[k], ring[k - 1]], mats['trim'], smooth=False)
         f = left.face([ring[k], ring[(k + 1) % len(ring)], cv], mats['trim'])
         if f is not None:
             f.normal_update()
@@ -779,9 +854,10 @@ def scoop_slot(left, mats, bvh_cut):
 
 def handle(left, mats, bvh):
     fr = Frame((0.86, 0.795, -0.54), (1, 0, 0), e1=(0, 0, -1))
-    surface_patch(left, bvh, K.rounded_rect(0, 0, 0.20, 0.042, 0.02, 4), fr, mats['trim'], lift=0.0015, n_rings=2)
+    surface_patch(left, bvh, K.rounded_rect(0, 0, 0.20, 0.042, 0.02, 4), fr, mats['trim'],
+                  lift=0.0015, n_rings=2, wrap=True)
     p, n = fr.hit(bvh, 0.0, 0.004)
-    oriented_box(left, mats['paint'], p + n * 0.012, n, (0, 0, -1), (0.19, 0.026, 0.016), bevel=0.007)
+    oriented_box(left, mats['paint'], p + n * .006, n, (0, 0, -1), (.19, .026, .028), bevel=.007)
 
 
 def exhaust(mats):
@@ -829,7 +905,7 @@ def shut_lines(part, mats, bvh):
     outer = max(top, key=lambda p: p.x)
     inner = min(top, key=lambda p: p.x)
     for s in (1, -1):
-        crest = [(0.600, 0.66), (0.625, 1.00), (0.660, 1.32), (0.700, 1.58), (outer.x - 0.012, outer.z - 0.02)]
+        crest = [(0.600, 0.66), (0.625, 1.00), (0.660, 1.32), (0.700, 1.58), (outer.x - .012, outer.z - .007)]
         strip(part, bvh, [(x * s, -z) for x, z in K.catmull(crest, 30, closed=False)], fr, w, g)
     front = []
     for k in range(25):
@@ -837,10 +913,14 @@ def shut_lines(part, mats, bvh):
         front.append(Vector((x, inner.y + 0.006, inner.z + 0.035 * (1 - (x / inner.x) ** 2))))
     strip3d(part, bvh, front, (0, 0.55, 1.0), w, g)
     # the bumper's seam from each lamp's outer end down to the wheel arch
+    y = .55
+    z = BD.AXLE + math.sqrt(BD.ARCH_F ** 2 - (y - BD.ARCH_Y) ** 2)
+    arch, _ = K.project(bvh, (.9, y, z), (1, 0, 0), back=.3)
     for s in (1, -1):
-        seam = [Vector((outer.x - 0.014, outer.y - 0.028, outer.z)), Vector((outer.x + 0.04, 0.60, outer.z - 0.05)),
-                Vector((0.88, 0.57, 1.66)), Vector((0.89, 0.55, 1.62))]
-        strip3d(part, bvh, [Vector((p[0] * s, p[1], p[2])) for p in K.catmull(seam, 12, closed=False)], (s, 0.3, 0.3), w, g)
+        seam = [Vector((outer.x - .018, outer.y - .025, outer.z)), Vector((outer.x + 0.04, 0.60, outer.z - 0.05)),
+                Vector((0.88, 0.57, 1.66)), arch]
+        curve = [Vector((p[0] * s, p[1], p[2])) for p in K.catmull(seam, 17, closed=False)]
+        strip3d(part, bvh, curve, (s, 0.3, 0.3), w, g)
 
 
 # ------------------------------------------------------------------ interior (RHD)
@@ -894,6 +974,9 @@ def build(body, mats, bvh, bvh_cut, count):
     scoop_slot(left, mats, bvh_cut)
     handle(left, mats, bvh)
     det = K.Part('details')
+    # The sweep starts at the housing. Reserve the chrome slot first
+    # to keep the existing trim atlas and its UVs.
+    det.slot(mats['chrome'])
     det.absorb(left)
     det.absorb(left, mirror=True)
     red_all = K.Part('taillights')
@@ -910,7 +993,10 @@ def build(body, mats, bvh, bvh_cut, count):
     for k in range(1, 18):
         u = .28 * (k / 18 - .5)
         q = [fr.hit(bvh, u + dx, v) for dx, v in ((-.0008, -.010), (.0008, -.010), (.0008, .010), (-.0008, .010))]
-        det.face([p + n * .0042 for p, n in q], mats['ruby'], out=fr.d)
+        # The dividers rise from the lens between cells.
+        top = [p + n * .0042 for p, n in q]
+        det.face(top, mats['ruby'], smooth=False, out=fr.d)
+        det.grid([[p + n * .0015 for p, n in q], top], mats['ruby'], closed=True)
     # the maker's oval badges (our own simple drawing): on the nose under the bonnet's edge (n07, n14) and on the tail
     # panel between the lamps (n05, n06, n15)
     emblem(det, mats, bvh, Frame((0.0, 0.61, 2.08), (0, 0.25, 1.0), e1=(1, 0, 0)), 0.090)
@@ -923,20 +1009,9 @@ def build(body, mats, bvh, bvh_cut, count):
     p, n = K.project(bvh_cut, (0.0, 0.56, -2.1), (0, 0, -1), back=0.6)
     n = Vector((0.0, n.y, n.z)).normalized()
     plate(det, mats, p + n * 0.004, n)
-    # the mouth: one slim body-coloured bar across it, a little inside the opening, black mesh behind
-    # (n07: at half the opening's height, a little inside the lip)
-    for y in (0.352,):
-        pts = []
-        for k in range(15):
-            x = -0.37 + 0.74 * k / 14
-            p, n = K.project(bvh, (x, y, 2.0), (0, 0, 1), back=0.6)
-            if p is not None:
-                pts.append(Vector((x, y, p.z - 0.022)))
-        for a, b in zip(pts, pts[1:]):
-            dd = b - a
-            det.box(mats['paint'], (a + b) / 2, (dd.length + 0.004, 0.010, 0.018), rot=_rot_along(dd))
+    intake_bar(det, mats, bvh)
     wipers(det, mats, bvh)
-    shut_lines(det, mats, bvh_cut)
+    shut_lines(det, mats, bvh)
     inter = K.Part('interior')
     interior(inter, mats)
     import car_common as CC
@@ -946,6 +1021,9 @@ def build(body, mats, bvh, bvh_cut, count):
     count['furniture'] = fur.tris()
     CC.build(fur, body, mats.mats)
     ex = exhaust(mats)
-    for p in (det, red_all, inter, ex):
+    count[det.name] = det.tris()
+    details = det.build(body)
+    for p in (red_all, inter, ex):
         count[p.name] = p.tris()
         p.build(body)
+    return details

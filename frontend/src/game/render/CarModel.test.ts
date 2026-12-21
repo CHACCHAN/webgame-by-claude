@@ -65,7 +65,35 @@ describe('painted panels', () => {
     }
   });
 
-  it('ends the S15 B-pillars at the belt seal, above the painted doors', async () => {
+  it('exposes the two FD projector faces in the upper bumper openings', async () => {
+    const scene = await carScene('shiden');
+    scene.updateMatrixWorld(true);
+    scene.traverse(o => { if (o instanceof THREE.Mesh) o.material.side = THREE.FrontSide; });
+    for (const side of [-1, 1]) {
+      for (const [x, y] of [[0.498, 0.467], [0.524, 0.467], [0.51, 0.449], [0.534, 0.481]]) {
+        const ray = new THREE.Raycaster(new THREE.Vector3(x * side, y, 3), new THREE.Vector3(0, 0, -1));
+        const [lens] = ray.intersectObject(scene);
+        expect((lens.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name).toBe('headlight');
+      }
+    }
+  });
+
+  it('keeps the Supra rear wing feet closed against the hatch', async () => {
+    const scene = await carScene('supra');
+    scene.updateMatrixWorld(true);
+    scene.traverse(o => { if (o instanceof THREE.Mesh) o.material.side = THREE.FrontSide; });
+    for (const side of [-1, 1]) {
+      // The rear face used to turn inside out under the upright. Only the
+      // deck showed through, over 9 cm behind the edge of the foot.
+      const edge = [0.867, 0.88, 0.90, 0.93, 0.96].map(y => {
+        const ray = new THREE.Raycaster(new THREE.Vector3(side * 0.556, y, -3), new THREE.Vector3(0, 0, 1));
+        return ray.intersectObject(scene)[0].point.z;
+      });
+      expect(Math.max(...edge) - Math.min(...edge)).toBeLessThan(0.02);
+    }
+  });
+
+  it('seats the S15 door pulls inside their trim and ends the B-pillars at the belt seal', async () => {
     const scene = await carScene('s15');
     scene.updateMatrixWorld(true);
     for (const side of [-1, 1]) {
@@ -75,6 +103,12 @@ describe('painted panels', () => {
         const ray = new THREE.Raycaster(new THREE.Vector3(1.5 * side, y, z), new THREE.Vector3(-side, 0, 0));
         return (ray.intersectObject(scene)[0]?.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>)?.material.name;
       };
+      // The curved door once buried the lower edge of the handle bezel.
+      for (const z of [-0.285, -0.3, -0.321]) {
+        expect(read(0.81, z)).toBe('trim');
+        expect(read(0.825, z)).toBe('paint');
+        expect(read(0.84, z)).toBe('trim');
+      }
       for (const z of [-0.618, -0.59]) {
         expect(read(0.87, z)).toBe('paint');
         expect(read(0.896, z)).toBe('trim');

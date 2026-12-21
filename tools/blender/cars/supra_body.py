@@ -21,6 +21,8 @@ AXLE = 1.275                # half the wheelbase
 TRACK_F, TRACK_R = 1.52, 1.525
 WHEEL_R = 0.33
 WHEEL_Y = 0.318             # loaded wheel centre height (235/45R17, free radius 0.3216; ground at 0)
+ARCH_Y = .33                # openings above the loaded wheel centres
+ARCH_F, ARCH_R = .352, .358
 
 P = K.pchip
 
@@ -127,8 +129,10 @@ class Section:
             rw = min(RW(z), gw - 0.05)
             yr = hr - min(DR(z), 0.5 * (hr - belt))
             self.cab = (hr, rw, yr, (yr - belt) / (gw - rw))
-        self.belt = belt
         self.gw = gw
+        # Carry the fillet into the bonnet and the rear deck without a step
+        # at the last glasshouse section.
+        self.blend = K_BLEND * K.smoothstep(-1.90, -1.76, z) * K.smoothstep(.69, .51, z)
 
     def lower(self, x):
         """the lower body's top (bonnet / deck / shoulder) at |x|"""
@@ -140,14 +144,16 @@ class Section:
             return -10.0
         hr, rw, yr, slope = self.cab
         x = abs(x)
-        if x > self.gw:
-            return self.belt - 6.0 * (x - self.gw)
         roof = hr - (hr - yr) * (x / rw) ** PR
-        side = yr - (x - rw) * slope
+        # Keep the cabin tangent through the belt. Jumping straight to
+        # a steeper line at gw made a second, backward fold, and counted
+        # the turn twice when distributing the points over the whole door.
+        run = max(0., x - self.gw)
+        side = yr - (x - rw) * slope - 100 * run * run
         return smin(roof, side, K_RAIL)
 
     def top(self, x):
-        return smax(self.lower(x), self.cabin(x)) if self.cab else self.lower(x)
+        return smax(self.lower(x), self.cabin(x), self.blend) if self.cab else self.lower(x)
 
     def polyline(self):
         pts = []
@@ -166,7 +172,7 @@ class Section:
             s, c = math.sin(t), math.cos(t)
             x = (self.Wu + (self.W - self.Wu) * (1 - s) ** K_SHELF) * c ** (2 / self.pu)
             y0 = self.ym + (self.hd - self.ym) * s ** (2 / self.pu)
-            y = smax(y0, self.cabin(x)) if self.cab else y0
+            y = smax(y0, self.cabin(x), self.blend) if self.cab else y0
             pts.append((x, y))
         pts[-1] = (0.0, pts[-1][1])
         # drop repeats

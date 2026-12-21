@@ -79,6 +79,7 @@ def build_car(night=False):
     PARTS.build(root, body, shell, mats, counts)
     FFD.apply(body)
     PARTS.finish(root, body, mats, counts)
+    BODY.smooth_glass(body)
     return root, mats, counts
 
 

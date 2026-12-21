@@ -9,7 +9,7 @@ import bmesh
 import numpy as np
 
 import shiden_shape as SH
-from shiden_surf import B, G, Mesh, Shell, surface, smooth_outline, resample, lay_on, patch
+from shiden_surf import G, Mesh, Shell, surface, smooth_outline, lay_on, panel
 
 ARCH_R = (0.352, 0.356)     # front, rear wheel arch radius (the tyre is 0.31)
 
@@ -160,7 +160,8 @@ def hatch_outline(inset=0.0):
 
 def intake_outline():
     half = SH.INTAKE
-    return [(x, y) for x, y in half] + [(-x, y) for x, y in reversed(half[1:-1])]
+    loop = half + [(-x, y) for x, y in reversed(half[1:-1])]
+    return smooth_outline(loop, 4)
 
 
 def plate_recess_outline():
@@ -205,19 +206,77 @@ def arch_liner(mesh, shell, zc, r, side, depth_x=0.40):
         mesh.face([inner[i], inner[i + 1], (side * depth_x, fy, zc)], 'trim', out=(side, 0, 0))
 
 
-def band(mesh, shell, outer, inner, axis, side, mat='trim'):
-    """a strip between two outlines of equal point count, laid on the shell (the black edge round a pane)"""
-    a = lay_on(shell, outer, axis, side, -0.0005)
-    b = lay_on(shell, inner, axis, side, 0.0035)
-    n = len(a)
-    d = [0.0, 0.0, 0.0]
-    d[{'x': 0, 'y': 1, 'z': 2}[axis]] = side
-    for k in range(n):
-        k2 = (k + 1) % n
-        q = [a[k], a[k2], b[k2], b[k]]
-        if any(p is None for p in q):
-            continue
-        mesh.face([tuple(p) for p in q], mat, out=tuple(d))
+def pane(mesh, shell, outer, inner, axis, side):
+    """Seat the seal outside the cut and lap it under the pane. The two materials
+    are quantised in different frames, so a butt joint would open up again in the GLB.
+    Return the lower edge and the indices of the original stations for the cabin."""
+    stops = [0]
+    outline = np.stack((outer, inner), axis=1)
+    pairs = []
+    for p, q in zip(outline, np.roll(outline, -1, axis=0)):
+        steps = math.ceil(math.dist(p[0], q[0]) / 0.064)
+        pairs.extend(np.linspace(p, q, steps, endpoint=False))
+        stops.append(len(pairs))
+    outside, inside_edge = np.transpose(pairs, (1, 0, 2))
+    skirt = np.array(lay_on(shell, outside, axis, side, -0.004))
+    a = np.array(lay_on(shell, outside, axis, side, 0.003))
+    b = np.array(lay_on(shell, inside_edge, axis, side, 0.0035))
+
+    def unit(v):
+        return v / np.linalg.norm(v, axis=1, keepdims=True)
+
+    normal = unit(b - lay_on(shell, inside_edge, axis, side))
+    tangent = np.roll(b, -1, axis=0) - np.roll(b, 1, axis=0)
+    inward = unit(np.cross(normal, tangent))
+    inward *= np.sign(np.sum(inward * (b - a), axis=1, keepdims=True))
+    bead = b + 0.001 * normal + 0.0008 * inward
+    lip = b - 0.003 * normal + 0.003 * inward
+    out = (side, 0, 0) if axis == 'x' else (0, side, 0)
+    for i in range(len(a)):
+        j = i - 1
+        mesh.face([skirt[j], skirt[i], a[i], a[j]], 'trim', out=-inward[i])
+        mesh.face([a[j], a[i], bead[i], bead[j]], 'trim', out=out)
+        mesh.face([bead[j], bead[i], lip[i], lip[j]], 'trim', out=inward[i])
+
+    panel(mesh, shell, inside_edge, axis, side, 'glass', 0.0035, 0.054, 0.040)
+    return lip, stops
+
+
+def smooth_glass(body):
+    """Average neighbouring normals after the body deformation and trim separation. The short
+    facets near the seal must not break up the reflection, nor borrow it across an A-pillar."""
+    mesh = next(o.data for o in body.children if o.name == 'glass')
+    xyz = np.array([v.co for v in mesh.vertices])
+    normals = np.array([v.normal for v in mesh.vertices])
+    i, j = np.array([e.vertices[:] for e in mesh.edges]).T
+    weights = np.exp(-np.sum((xyz[i] - xyz[j]) ** 2, axis=1) / (2 * 0.043 ** 2))[:, None]
+    for _ in range(2):
+        smoothed = normals.copy()
+        np.add.at(smoothed, i, weights * normals[j])
+        np.add.at(smoothed, j, weights * normals[i])
+        normals = smoothed / np.linalg.norm(smoothed, axis=1, keepdims=True)
+    mesh.normals_split_custom_set_from_vertices(normals.tolist())
+
+
+def door_faces(bm):
+    """Keep the spline stations across the nearly straight flanks. The extra
+    rows between them made the quantised normals alternate in vertical bars."""
+    z0, z1 = SH.regular_stations()[:2]
+
+    def intermediate(v):
+        x, y, z = G(v.co)
+        if not (abs(x) > 0.78 and 0.25 < y < 0.805 and -0.78 < z < 0.51):
+            return False
+        u = (z - z0) / (z1 - z0)
+        return abs(u - round(u)) > 0.2
+
+    edges = [e for e in bm.edges if abs(e.verts[0].co.y - e.verts[1].co.y) < 0.001 and
+             all(intermediate(v) for v in e.verts)]
+    bmesh.ops.dissolve_edges(bm, edges=edges, use_verts=True)
+    # At the transition back to the dense grid, use the centre as the fan
+    # origin. The exporter can triangulate three collinear edge points together.
+    joins = [f for f in bm.faces if len(f.verts) > 4 and any(intermediate(v) for v in f.verts)]
+    bmesh.ops.poke(bm, faces=joins, center_mode='MEAN_WEIGHTED')
 
 
 def build(body, mats, counts, cuts=None):
@@ -229,24 +288,24 @@ def build(body, mats, counts, cuts=None):
             shell.split(arch_outline(zc, r, side), 'x', side,
                         lambda f, c, n, s=side: c[0] * s > 0.45, delete=True)
     # openings: the main intake, the rear plate recess
-    shell.split(intake_outline(), 'z', 1, lambda f, c, n: c[2] > 1.8 and n[2] > 0.2, delete=True)
+    shell.opening(intake_outline(), 'z', 1, lambda f, c, n: c[2] > 1.8 and n[2] > 0.2)
     shell.split(plate_recess_outline(), 'z', -1, lambda f, c, n: c[2] < -1.9 and n[2] < -0.2, mat='paint')   # s14: body colour
-    # glass: the shell is opened under each pane; the pane is laid on the untrimmed surface with a black band
-    # (frit / seal) round it that hides the opening's ragged edge
+    # Place each aperture between the outer skirt of the seal and its inner bead.
     ws = lambda f, c, n: c[1] > 0.75 and -0.15 < c[2] < 0.7 and n[1] > 0.0
-    panes = [(windscreen_outline, (0.0, 0.010, 0.022), 'y', 1, ws)]
+    panes = [(windscreen_outline, 0.016, 0.022, 'y', 1, ws)]
     for side in (1, -1):
         sw = lambda f, c, n, s=side: c[0] * s > 0.35 and c[1] > 0.78 and -0.95 < c[2] < 0.5 and n[0] * s > 0.05
-        panes.append((side_window_outline, (0.0, 0.009, 0.018), 'x', side, sw))
+        panes.append((side_window_outline, 0.014, 0.018, 'x', side, sw))
     hw = lambda f, c, n: c[1] > 0.8 and c[2] < -0.55 and n[1] > -0.2
-    panes.append((hatch_outline, (0.0, 0.02, 0.04), 'y', 1, hw))
+    panes.append((hatch_outline, 0.032, 0.040, 'y', 1, hw))
     glass = Mesh('glass')
-    for fn, (i0, i1, i2), axis, side, sel in panes:
-        shell.split(fn(i1) if i1 else fn(), axis, side, sel, delete=True)
-        band(glass, shell, fn(i0) if i0 else fn(), fn(i2), axis, side)
-        patch(glass, shell, fn(i2), axis, side, 'glass', lift=0.0035, rings=6)
+    shell.seals = {}
+    for fn, inset, edge, axis, side, sel in panes:
+        shell.opening(fn(inset), axis, side, sel)
+        shell.seals[fn, side] = pane(glass, shell, fn(), fn(edge), axis, side)
     if cuts is not None:
         cuts(shell)
+    door_faces(mesh.bm)
     for zc, r in ((SH.ZF, ARCH_R[0]), (SH.ZR, ARCH_R[1])):
         for side in (1, -1):
             arch_liner(mesh, shell, zc, r, side)

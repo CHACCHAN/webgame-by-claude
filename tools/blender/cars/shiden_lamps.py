@@ -11,10 +11,11 @@ import math
 
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
-import shiden_shape as SH
-from shiden_surf import B, G, Mesh, lay_on, patch, ribbon, smooth_outline, inside
+from shiden_details import loft
+from shiden_surf import B, G, Mesh, lay_on, panel, patch, smooth_outline
 
 # ---------------------------------------------------------------- pop-up pods
 
@@ -36,58 +37,18 @@ def lid_outline(s=1, inset=0.0):
     return [(s * x, z) for x, z in pts]
 
 
-def _refine(shell, s, passes=1):
-    """finer faces on the bumper corner, so the lamp and fog openings (4 cm apart) are cut cleanly"""
-    import bmesh
-    for _ in range(passes):
-        edges = set()
-        for f in shell.bm.faces:
-            c = G(f.calc_center_median())
-            n = G(f.normal)
-            if c[2] > 1.6 and n[2] > 0.1 and 0.38 < c[0] * s < 0.78 and 0.20 < c[1] < 0.56:
-                edges.update(f.edges)
-        bmesh.ops.subdivide_edges(shell.bm, edges=list(edges), cuts=1, use_grid_fill=True)
-    shell.bm.normal_update()
-
-
 def cut(shell):
     for s in (1, -1):
-        _refine(shell, s)
         for outline in (combo_outline(s), fog_outline(s)):
-            shell.split(outline, 'z', 1, lambda f, c, n, s=s: c[2] > 1.6 and n[2] > 0.1 and c[0] * s > 0.3,
-                        delete=True, lock=True)
+            shell.opening(outline, 'z', 1, lambda f, c, n, s=s: c[2] > 1.6 and n[2] > 0.1 and c[0] * s > 0.3)
     for s in (1, -1):
-        shell.split(lid_outline(s), 'y', 1, lambda f, c, n, s=s: c[0] * s > 0.35 and c[1] > 0.5 and n[1] > 0.25,
-                    delete=True)
+        shell.opening(lid_outline(s), 'y', 1, lambda f, c, n, s=s: c[0] * s > 0.35 and c[1] > 0.5 and n[1] > 0.25)
 
 
 def _hinge(shell, s):
     """the hinge: along x under the lid's rear edge, 8 mm below the surface"""
     h = shell.hit((s * 0.60, 3.0, HINGE_Z), (0, -1, 0))
     return np.array((s * 0.60, h[0][1] - 0.008, HINGE_Z))
-
-
-def _lid_surface(shell, outline, lift, rings=4):
-    """rings of points on the shell inside `outline` (plan), outermost first; and the centre"""
-    poly = np.asarray(outline, float)
-    c = poly.mean(axis=0)
-    out = []
-    for k in range(rings, 0, -1):
-        pts2 = [tuple(c + (p - c) * (k / rings)) for p in poly]
-        out.append([np.array(p) for p in lay_on(shell, pts2, 'y', 1, lift)])
-    centre = np.array(lay_on(shell, [tuple(c)], 'y', 1, lift)[0])
-    return out, centre
-
-
-def _fan(mesh, rings, centre, mat, out_sign):
-    n = len(rings[0])
-    for j in range(len(rings) - 1):
-        for k in range(n):
-            k2 = (k + 1) % n
-            mesh.face([tuple(rings[j][k]), tuple(rings[j][k2]), tuple(rings[j + 1][k2]), tuple(rings[j + 1][k])],
-                      mat, out=(0, out_sign, 0))
-    for k in range(n):
-        mesh.face([tuple(centre), tuple(rings[-1][k]), tuple(rings[-1][(k + 1) % n])], mat, out=(0, out_sign, 0))
 
 
 def _rot_x(p, h, ang):
@@ -99,15 +60,18 @@ def _rot_x(p, h, ang):
 
 def well(mesh, shell, s):
     """the opening under the lid: black walls down to a floor"""
-    rim = [np.array(p) for p in lay_on(shell, lid_outline(s), 'y', 1, 0.0)]
+    rim = np.array(lay_on(shell, lid_outline(s), 'y', 1))
+    seat = np.array(lay_on(shell, lid_outline(s, -0.002), 'y', 1, -0.001))
+    rim[:, 1] -= 0.002
     c = np.mean(rim, axis=0)
     n = len(rim)
     for k in range(n):
         a, b = rim[k], rim[(k + 1) % n]
+        mesh.face([seat[k], seat[(k + 1) % n], b, a], 'trim', smooth=False, out=(0, 1, 0))
         q = [tuple(a), tuple(b), (b[0], WELL_FLOOR, b[2]), (a[0], WELL_FLOOR, a[2])]
         m = (a + b) / 2
         mesh.face(q, 'trim', out=(c[0] - m[0], 0, c[2] - m[2]))
-    mesh.face([(p[0], WELL_FLOOR, p[2]) for p in rim], 'trim', out=(0, 1, 0))
+    mesh.face([(p[0], WELL_FLOOR, p[2]) for p in rim], 'trim', smooth=False, out=(0, 1, 0))
 
 
 def pod(root_body, shell, mats, counts, s):
@@ -122,23 +86,22 @@ def pod(root_body, shell, mats, counts, s):
 
     # the lid in its closed pose: the shell's own surface inside the outline, a 12 mm thick edge, black underside
     lid = Mesh(f'popup_lid_{side}')
-    top, ctop = _lid_surface(shell, lid_outline(s, 0.003), 0.0)
-    bot, cbot = _lid_surface(shell, lid_outline(s, 0.006), -0.012)
-    _fan(lid, top, ctop, 'paint', 1)
-    _fan(lid, bot, cbot, 'trim', -1)
-    n = len(top[0])
-    cc = np.mean(top[0], axis=0)
-    for k in range(n):
-        k2 = (k + 1) % n
-        a, b = top[0][k], top[0][k2]
-        m = (a + b) / 2
-        lid.face([tuple(a), tuple(b), tuple(bot[0][k2]), tuple(bot[0][k])], 'paint', out=(m[0] - cc[0], 0, m[2] - cc[2]))
+    top = lid_outline(s, 0.005)
+    inside = lid_outline(s, 0.006)
+    bottom = np.array(lay_on(shell, inside, 'y', 1, -0.012))
+    panel(lid, shell, top, 'y', 1, 'paint', 0.0, 0.024, 0.019)
+    panel(lid, shell, inside, 'y', 1, 'trim', -0.012, 0.038, 0.032, reverse=True)
+    # Roll the lip without blending its almost vertical normal across the face.
+    rim = np.array(lay_on(shell, lid_outline(s, 0.003), 'y', 1))
+    shoulder = rim + 0.18 * (bottom - rim)
+    edge = np.stack([lay_on(shell, top, 'y', 1), rim, shoulder, bottom], axis=1)
+    lid.grid(edge, 'paint', closed_u=True, flip=(s > 0))
     # raise it: rotate by −POD_ANGLE about the hinge
     for v in lid.bm.verts:
         v.co = Vector(B(*_rot_x(G(v.co), H, -POD_ANGLE)))
 
     # the lamp unit under the raised lid: a black wedge whose front carries the lens, facing straight ahead
-    raised = [_rot_x(p, H, -POD_ANGLE) for p in bot[0]]
+    raised = [_rot_x(p, H, -POD_ANGLE) for p in bottom]
     raised = np.array(raised)
     zf = raised[:, 2].max()
     # the lid's underside as a plane y = a + b z (least squares over its edge)
@@ -172,18 +135,23 @@ def pod(root_body, shell, mats, counts, s):
         off += w + 0.005
     y_top = lambda z: y_lid(z) - off
     box = Mesh(f'popup_lamp_{side}')
-    corners = {}
-    for xi, x in (('i', x_in), ('o', x_out)):
-        for zi, z in (('f', z_f), ('b', z_b)):
-            corners[xi + zi + 't'] = (x, y_top(z), z)
-            corners[xi + zi + 'b'] = (x, y_b, z)
-    C = corners
-    box.face([C['ift'], C['oft'], C['ofb'], C['ifb']], 'trim', smooth=False, out=(0, 0, 1))      # front (bezel)
-    box.face([C['ibt'], C['obt'], C['obb'], C['ibb']], 'trim', smooth=False, out=(0, 0, -1))
-    box.face([C['ift'], C['oft'], C['obt'], C['ibt']], 'trim', smooth=False, out=(0, 1, 0))
-    box.face([C['ifb'], C['ofb'], C['obb'], C['ibb']], 'trim', smooth=False, out=(0, -1, 0))
-    box.face([C['ift'], C['ibt'], C['ibb'], C['ifb']], 'trim', smooth=False, out=(-s, 0, 0))
-    box.face([C['oft'], C['obt'], C['obb'], C['ofb']], 'trim', smooth=False, out=(s, 0, 0))
+    # Seat the top of the housing in the real underside, including its
+    # transverse curvature. Draw the two rear corners in to clear the well.
+    under = BVHTree.FromBMesh(lid.bm)
+    sections = []
+    for z in np.linspace(z_b, z_f, 9):
+        span = [s * (a[0] + (b[0] - a[0]) * ((z - a[2]) / (b[2] - a[2])))
+                for a, b in zip(raised, np.roll(raised, 1, axis=0)) if (a[2] < z) != (b[2] < z)]
+        xi = max(s * x_in, min(span) + 0.009)
+        xo = min(s * x_out, max(span) - 0.024)
+        base = s * min(xi, s * x_in + max(0, 0.050 - (z - z_b)))
+        sec = [(base, y_b, z), (x_out, y_b, z), (x_out, y_top(z) - 0.002, z)]
+        for x in np.linspace(s * xo, s * xi, 4):
+            hit, _, _, _ = under.ray_cast(B(x, 0, z), B(0, 1, 0))
+            sec.append((x, G(hit)[1] + 0.002, z))
+        sec.append((base, y_top(z), z))
+        sections.append(sec)
+    loft(box, sections, 'trim')
     # the lens: a slightly domed rounded rectangle on the front, texture across it
     yt, yb = y_top(z_f) - 0.010, y_b + 0.012
     xa, xb = x_in + s * 0.010, x_out - s * 0.010
@@ -199,7 +167,13 @@ def pod(root_body, shell, mats, counts, s):
             x = xa + (xb - xa) * u
             grid[i, j] = (x, yb + h * v, z_f + dome)
             uv[i, j] = ((u if s > 0 else 1 - u), v)
-    vs = box.grid(grid, 'popup_lens', uv=uv, flip=(s < 0))
+    box.grid(grid, 'popup_lens', uv=uv, flip=(s < 0))
+    # Turn the lens edge into the bezel. Leave the front and UVs unchanged.
+    rim = [*grid[0], *grid[1:, -1], *grid[-1, -2::-1], *grid[-2:0:-1, 0]]
+    for i, p in enumerate(rim):
+        q = rim[i - 1]
+        box.face([q, p, (*p[:2], z_f - 0.001), (*q[:2], z_f - 0.001)], 'trim',
+                 smooth=False, out=(p[0] - cx, p[1] - cy, 0))
     # make sure the lens faces forward
     box.bm.normal_update()
     for f in box.bm.faces:
@@ -211,7 +185,7 @@ def pod(root_body, shell, mats, counts, s):
         for v in m.bm.verts:
             v.co = Vector(v.co) - Vector(B(*H))
         counts[m.name] = m.tris()
-        m.build(e, mats, weld=1e-6)
+        m.build(e, mats, weld=1e-6, sharp=180 if m is lid else 35)
 
     # check: closed, nothing may stand proud of the body
     worst = -1.0
@@ -381,8 +355,20 @@ def tail_band(m, shell):
     half = np.r_[np.linspace(0, X_ROUND, 27), np.linspace(X_ROUND + 0.014, X_END - 0.018, 7),
                  X_END - 0.010, X_END - 0.004, X_END - 0.001, X_END]
     xs = np.r_[-half[:0:-1], half]
-    rows = [lay_on(shell, [(x, y) for y in np.linspace(*band_edges(x), 5)], 'z', -1, 0.002) for x in xs]
-    m.grid(np.asarray(rows), 'gloss_black', flip=True)
+    # Keep the black surround under the edges of each cover. A second skin
+    # across the optics can come through the lens when traffic is simplified.
+    inner, outer = X_LAMP + 0.014, X_END - 0.012
+    rim = np.sort(np.r_[xs, -outer, -inner, inner, outer])
+    rows = []
+    for x in rim:
+        bot, top = band_edges(x)
+        step = min(0.011, (top - bot) / 4)
+        ys = (bot, bot + step, (bot + top) / 2, top - step, top)
+        rows.append(lay_on(shell, [(x, y) for y in ys], 'z', -1, 0.002))
+    for x, y, a, b in zip(rim, rim[1:], rows, rows[1:]):
+        under_cover = inner < abs((x + y) / 2) < outer
+        for j in ((0, 3) if under_cover else range(4)):
+            m.face([a[j], a[j + 1], b[j + 1], b[j]], 'gloss_black')
     for side in (1, -1):
         tail_cover(m, shell, side)
     # the high-mount stop lamp in the middle of the band (s14)
@@ -403,35 +389,66 @@ def tail_band(m, shell):
         m.face([tuple(p) for p in q], 'trim', smooth=False, out=(0, 0, -1))
 
 
-def pocket(m, shell, outline, depth, wall, back):
-    """a recess behind an opening cut in the shell: walls back along −z, a back face; returns z_back(x, y)"""
-    rim = [np.array(p) for p in lay_on(shell, outline, 'z', 1, 0.0) if p is not None]
-    c = np.mean(rim, axis=0)
-    bk = [np.array((c[0] + (p[0] - c[0]) * 0.93, c[1] + (p[1] - c[1]) * 0.90, p[2] - depth)) for p in rim]
-    n = len(rim)
-    for k in range(n):
-        k2 = (k + 1) % n
-        q = [rim[k], rim[k2], bk[k2], bk[k]]
-        mid = np.mean(q, axis=0)
-        m.face([tuple(p) for p in q], wall, out=(c[0] - mid[0], c[1] - mid[1], 0.0))
-    m.face([tuple(p) for p in bk], back, smooth=False, out=(0, 0, 1))
-    ribbon(m, shell, outline, 'z', 1, 'trim', width=0.006, lift=0.001)
+def pocket(m, shell, outline, depth, mat):
+    """Set the reflectors and the bottom of the recess on the same rake. Across a
+    single lamp the curved bumper recedes by more than the depth of the recess."""
+    rim = np.array(lay_on(shell, outline, 'z', 1))
+    c = rim.mean(axis=0)
+    dx, dy, _ = np.linalg.lstsq(np.c_[rim[:, :2], np.ones(len(rim))], rim[:, 2], rcond=None)[0]
 
     def z_back(x, y):
-        h = shell.hit((x, y, 4.0), (0, 0, -1))
-        return (h[0][2] if h is not None else c[2]) - depth
+        return c[2] - depth + dx * (x - c[0]) + dy * (y - c[1])
+
+    # A continuous black border with its outer edge turned into the paint.
+    normal = np.array((-dx, -dy, 1.0))
+    normal /= np.linalg.norm(normal)
+    across = np.cross(np.roll(rim, -1, axis=0) - np.roll(rim, 1, axis=0), normal)
+    across *= np.sign(c[0]) / np.linalg.norm(across, axis=1, keepdims=True)
+    inner = rim - 0.003 * across + 0.0015 * normal
+    outer = rim + 0.003 * across + 0.0015 * normal
+    skirt = outer + 0.005 * across - 0.010 * normal
+    bk = c[:2] + (rim[:, :2] - c[:2]) * 0.95
+    bk = [(x, y, z_back(x, y)) for x, y in bk]
+    centre = (c[0], c[1], z_back(*c[:2]))
+    for i in range(len(rim)):
+        j = i - 1
+        m.face([skirt[j], skirt[i], outer[i], outer[j]], 'trim', out=across[i])
+        m.face([outer[j], outer[i], inner[i], inner[j]], 'trim', out=normal)
+        m.face([inner[j], inner[i], bk[i], bk[j]], mat, out=-across[i])
+        m.face([bk[j], bk[i], centre], mat, out=normal)
     return z_back
 
 
-def disc(m, z_back, cx, cy, rx, ry, mat, lift, uv=False, n=20):
-    """a flat ellipse standing `lift` in front of a pocket's back"""
-    z = z_back(cx, cy) + lift
-    pts = [(cx + rx * math.cos(2 * math.pi * i / n), cy + ry * math.sin(2 * math.pi * i / n), z) for i in range(n)]
-    uvs = None
-    if uv:   # the headlight map's bowl: centre (300, 66), radius 58 px in 512 × 128
-        uvs = [((300 + 58 * math.cos(2 * math.pi * i / n)) / 512, 1 - (66 + 58 * math.sin(2 * math.pi * i / n)) / 128)
-               for i in range(n)]
-    m.face(pts, mat, smooth=False, uvs=uvs, out=(0, 0, 1))
+def reflector(m, back, cx, cy, rims, n=20):
+    """One continuous profile from the housing to the centre of the lens.
+    Join the rims directly, with a small seat under the separately quantised lens."""
+    dirs = [(math.cos(2 * math.pi * i / n), math.sin(2 * math.pi * i / n)) for i in range(n)]
+
+    def ring(rx, ry, lift):
+        xy = [(cx + rx * x, cy + ry * y) for x, y in dirs]
+        return [(x, y, back(x, y) + lift) for x, y in xy]
+
+    # The headlight map's bowl: centre (300, 66), radius 58 px in 512 × 128.
+    def tex(x, y):
+        return ((300 + 58 * x) / 512, 1 - (66 + 58 * y) / 128)
+
+    rx, ry, _, mat = rims[0]
+    prev = ring(rx, ry, -0.002)
+    for layer, (rx, ry, lift, face) in enumerate(rims):
+        edge = ring(rx - 0.0012, ry - 0.0012, lift - 0.0008) if face == 'headlight' else ring(rx, ry, lift)
+        for i in range(n):
+            j = i - 1
+            m.face([prev[j], prev[i], edge[i], edge[j]], mat, out=(*dirs[i], 0) if layer == 0 else (0, 0, 1))
+        prev, mat = edge, face
+
+    lit = mat == 'headlight'
+    if lit:
+        edge = ring(rx, ry, lift)
+    centre = (cx, cy, back(cx, cy) + lift + (0.002 if lit else 0))
+    for i in range(n):
+        j = i - 1
+        uvs = [tex(*dirs[j]), tex(*dirs[i]), tex(0, 0)] if lit else None
+        m.face([edge[j], edge[i], centre], mat, uvs=uvs, out=(0, 0, 1))
 
 
 def fog_outline(s):
@@ -439,21 +456,6 @@ def fog_outline(s):
     ctrl = [(0.430, 0.255), (0.520, 0.245), (0.650, 0.250), (0.692, 0.272), (0.716, 0.322), (0.716, 0.356),
             (0.600, 0.372), (0.432, 0.388), (0.415, 0.345)]
     return [(s * x, y) for x, y in smooth_outline(ctrl, 4)]
-
-
-def _box(m, c, size, mat):
-    cx, cy, cz = c
-    hx, hy, hz = size[0] / 2, size[1] / 2, size[2] / 2
-    for ax in range(3):
-        for sgn in (-1, 1):
-            q = []
-            for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
-                v = [0, 0, 0]
-                v[ax], v[(ax + 1) % 3], v[(ax + 2) % 3] = sgn, a, b
-                q.append((cx + v[0] * hx, cy + v[1] * hy, cz + v[2] * hz))
-            o = [0, 0, 0]
-            o[ax] = sgn
-            m.face(q, mat, smooth=False, out=tuple(o))
 
 
 def ellipse(cx, cy, rx, ry, n=20):
@@ -468,23 +470,21 @@ def build(body, shell, mats, counts):
         # reflector outboard and a small amber segment at the tip
         # (lamp review 2026-11-10, s08 / s11: behind the clear lens the housing is silver chrome, not black)
         # (s08: the projector's chrome bezel ~10 cm across and the amber bulb's round ~8 cm fill the lens' height)
-        back = pocket(m, shell, combo_outline(s), 0.035, 'lens_clear', 'lens_clear')
-        disc(m, back, s * 0.537, 0.467, 0.045, 0.041, 'chrome', 0.004)
-        disc(m, back, s * 0.537, 0.467, 0.029, 0.027, 'headlight', 0.008, uv=True)
-        disc(m, back, s * 0.649, 0.474, 0.040, 0.037, 'chrome', 0.003)
-        disc(m, back, s * 0.649, 0.474, 0.035, 0.032, 'amber', 0.006)
+        back = pocket(m, shell, combo_outline(s), 0.035, 'lens_clear')
+        reflector(m, back, s * 0.537, 0.467, [(0.045, 0.041, 0.004, 'chrome'), (0.029, 0.027, 0.008, 'headlight')])
+        reflector(m, back, s * 0.649, 0.474, [(0.040, 0.037, 0.003, 'chrome'), (0.035, 0.032, 0.006, 'amber')])
         # fog lamp at the inner end of its corner opening
         # (a chrome-ringed reflector bowl behind clear glass; two dark slats across the opening's outer part)
-        back = pocket(m, shell, fog_outline(s), 0.06, 'trim', 'trim')
-        disc(m, back, s * 0.510, 0.300, 0.049, 0.047, 'gloss_black', 0.008)
-        disc(m, back, s * 0.510, 0.300, 0.044, 0.042, 'chrome', 0.012)
-        disc(m, back, s * 0.510, 0.300, 0.037, 0.035, 'headlight', 0.016, uv=True)
+        back = pocket(m, shell, fog_outline(s), 0.06, 'trim')
+        reflector(m, back, s * 0.510, 0.300, [(0.049, 0.047, 0.008, 'gloss_black'),
+                                              (0.044, 0.042, 0.012, 'chrome'), (0.037, 0.035, 0.016, 'headlight')])
         for y in (0.292, 0.326):
-            xs = np.linspace(0.570, 0.700, 4)
-            for xa, xb in zip(xs[:-1], xs[1:]):
-                xm = (xa + xb) / 2
-                box_z = back(s * xm, y) + 0.030
-                _box(m, (s * xm, y, box_z), (xb - xa + 0.002, 0.009, 0.024), 'gloss_black')
+            # Continuous slats, following the same sweep and seated in the recess.
+            sections = []
+            for x in s * np.linspace(0.570, 0.700, 4):
+                sections.append([(x, y + h, back(x, y + h) + d) for h, d in
+                                 ((-0.0045, -0.003), (0.0045, -0.003), (0.0045, 0.042), (-0.0045, 0.042))])
+            loft(m, sections, 'gloss_black', smooth=False)
         # side marker (amber lozenge, s12) on the front wing, side reflector (red) on the rear quarter
         marker = smooth_outline([(0.774, 0.582), (0.755, 0.597), (0.700, 0.599), (0.680, 0.582), (0.700, 0.566),
                                  (0.755, 0.567)], 4)

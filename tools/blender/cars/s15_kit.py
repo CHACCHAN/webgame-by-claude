@@ -589,7 +589,41 @@ def export_glb(path, root):
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_yup=True, export_apply=True,
                               export_materials='EXPORT', export_extras=True, export_cameras=False, export_lights=False,
                               export_image_format='AUTO')
+    _pack_body(path)
 
+
+def _pack_body(path):
+    """Give both sides of every panel joint the same quantization grid.
+    Combine the rigid body primitives in the GLB, before glTF-Transform
+    joins like materials and quantizes each mesh. A Blender join instead
+    puts the trim's vertex colours on the paint, glass and lenses too.
+    Keep the named exhaust, moving parts and binary accessors untouched.
+    """
+    import json
+    import struct
+
+    with open(path, 'rb') as src:
+        data = src.read()
+    size, = struct.unpack_from('<I', data, 12)
+    doc = json.loads(data[20:20 + size])
+    nodes = doc['nodes']
+    body = next(n for n in nodes if n.get('name') == 'body')
+    parts = {nodes[i]['name']: nodes[i] for i in body['children']}
+    shell = parts['body_shell']
+    for name in ('body_trim', 'body_parts', 'mirrors'):
+        part = parts[name]
+        if any(part.get(k) != shell.get(k) for k in ('matrix', 'translation', 'rotation', 'scale')):
+            raise ValueError(f'{name} is not in shell space')
+        mesh = doc['meshes'][part.pop('mesh')]
+        doc['meshes'][shell['mesh']]['primitives'].extend(mesh['primitives'])
+    # The optimiser prunes the emptied nodes and unused meshes. Repack
+    # only the JSON chunk, keeping the four-byte padding required by GLB.
+    header = json.dumps(doc, separators=(',', ':')).encode()
+    header += b' ' * (-len(header) % 4)
+    with open(path, 'wb') as dst:
+        dst.write(data[:8] + struct.pack('<II', len(data) + len(header) - size, len(header)) + b'JSON')
+        dst.write(header)
+        dst.write(data[20 + size:])
 
 
 def reflect_panels(sc, energy=500.0):

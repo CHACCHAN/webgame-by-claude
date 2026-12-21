@@ -11,7 +11,7 @@ import numpy as np
 
 import shiden_body as BODY
 import shiden_shape as SH
-from shiden_surf import Mesh, lay_on, ribbon, smooth_outline, resample, patch
+from shiden_surf import B, Mesh, lay_on, ribbon, smooth_outline, patch
 
 
 def cut(shell):
@@ -19,13 +19,20 @@ def cut(shell):
     shell.split([(-0.62, -0.2), (0.62, -0.2), (0.62, 0.200), (0.0, 0.203), (-0.62, 0.200)],
                 'z', 1, lambda f, c, n: c[2] > 1.72 and n[2] > 0.2 and n[1] < 0.7, mat='trim')
     # (photo s14: body colour down to y 0.26 behind the plate, the black rising to 0.32 under the reflectors)
-    shell.split([(-0.70, -0.2), (0.70, -0.2), (0.70, 0.325), (0.55, 0.300), (0.40, 0.275), (0.0, 0.262), (-0.40, 0.275),
-                 (-0.55, 0.300), (-0.70, 0.325)], 'z', -1, lambda f, c, n: c[2] < -1.85 and n[2] < -0.2 and n[1] < 0.7,
-                mat='trim')
+    valance = shell.split([(-0.70, -0.2), (0.70, -0.2), (0.70, 0.325), (0.55, 0.300), (0.40, 0.275),
+                           (0.0, 0.262), (-0.40, 0.275), (-0.55, 0.300), (-0.70, 0.325)], 'z', -1,
+                          lambda f, c, n: c[2] < -1.85 and n[2] < -0.2 and n[1] < 0.7, mat='trim')
+    # The long edge under the number plate must stop at the first bend.
+    # Snapping past it puts the following edge back through the paint.
+    for f in valance:
+        for e in f.edges:
+            a, b = sorted(e.verts, key=lambda v: abs(v.co.x))
+            if abs(a.co.x) < 1e-6 and abs(a.co.z - 0.262) < 1e-6 and abs(b.co.x) > 0.40:
+                hit = shell.hit((math.copysign(0.40, b.co.x), 0.275, -3), (0, 0, 1))
+                b.co = B(*hit[0])
     # the air outlets behind the front wheels: the shell is opened, a recess is built into it
     for s in (1, -1):
-        shell.split(outlet_outline(0.0), 'x', s, lambda f, c, n, s=s: c[0] * s > 0.7 and n[0] * s > 0.5 and
-                    0.5 < c[2] < 0.85 and 0.25 < c[1] < 0.53, delete=True)
+        shell.opening(outlet_outline(0.0), 'x', s, lambda f, c, n, s=s: c[0] * s > 0.7 and n[0] * s > 0.5)
     # the underside
     idx = shell.mesh.slot('trim')
     for f in shell.bm.faces:
@@ -105,35 +112,34 @@ def tube_z(m, c, r, z0, z1, mat, n=16, inner=None, mat_in='trim'):
 def intake(m, shell):
     """the duct behind the central mouth: the bumper rolls in round its edge (body colour: the bright lip along the
     bottom in photos r01 / s08), black walls run back to a ribbed core, a black bar crosses it low down"""
-    half = SH.INTAKE
-    outline = [(x, y) for x, y in half] + [(-x, y) for x, y in reversed(half[1:-1])]
-    P = resample(outline, 0.025)
+    P = np.array(BODY.intake_outline())
     n = len(P)
     c2 = P.mean(axis=0)
-    inward = []
-    for k in range(n):
-        t = P[(k + 1) % n] - P[k - 1]
-        d = np.array((-t[1], t[0])) / max(np.linalg.norm(t), 1e-9)
-        inward.append(d if np.dot(d, c2 - P[k]) > 0 else -d)
-    zf = [SH.front_face_z(x, y) + 0.004 for x, y in P]
-    ring = lambda a, b: [(P[k][0] + inward[k][0] * a, P[k][1] + inward[k][1] * a, zf[k] - b) for k in range(n)]
-    rings = [ring(0.0, 0.0), ring(0.003, 0.006), ring(0.005, 0.016)]
+    tangent = np.roll(P, -1, axis=0) - np.roll(P, 1, axis=0)
+    inward = np.column_stack((-tangent[:, 1], tangent[:, 0])) / np.linalg.norm(tangent, axis=1, keepdims=True)
+    zf = np.array(lay_on(shell, P, 'z', 1))[:, 2]
+
+    def ring(inset, depth):
+        return np.column_stack((P + inward * inset, zf - depth))
+
+    rings = [ring(-0.003, 0.004), ring(-0.002, -0.0008), ring(0.001, -0.0005),
+             ring(0.003, 0.006), ring(0.005, 0.016)]
     depth = 0.20
-    zb = min(zf) - depth
+    zb = min(SH.front_face_z(x, y) + 0.004 for x, y in P) - depth
     cy = float(c2[1])
     back = [(p[0] * 0.97, p[1] - (cy - p[1]) * 0.10, zb) for p in rings[-1]]
-    for ra, rb, mat in ((rings[0], rings[1], 'paint'), (rings[1], rings[2], 'paint'), (rings[2], back, 'trim')):
-        for k in range(n):
-            k2 = (k + 1) % n
-            q = [ra[k], ra[k2], rb[k2], rb[k]]
-            mid = np.mean(q, axis=0)
-            m.face(q, mat, out=(-0.2 * mid[0], cy - mid[1], 0.3 if mat == 'paint' else 0.0))
-    m.face(back, 'trim', smooth=False, out=(0, 0, 1))
+    m.grid(np.stack(rings, axis=1), 'paint', closed_u=True)
+    # The liner and paint are quantised separately. Turn the liner under
+    # the lip. The long diagonal of a single back face buckles in the fit.
+    front = ring(0.004, 0.013)
+    for k in range(n):
+        m.face([front[k - 1], front[k], back[k], back[k - 1]], 'trim', out=(*inward[k], 0))
+        m.face([back[k - 1], back[k], (0, cy, zb)], 'trim', smooth=False, out=(0, 0, 1))
     # a mesh-like back: thin dark horizontal ribs
     ys = [p[1] for p in back]
     for j in range(4):
         y = min(ys) + (max(ys) - min(ys)) * (j + 0.5) / 4
-        box(m, (0.0, y, zb + 0.02), (0.62, 0.006, 0.03), 'gloss_black')
+        box(m, (0.0, y, zb + 0.014), (0.62, 0.006, 0.042), 'gloss_black')
     # the bar across the mouth (photo r01: 4 cm under the plate's foot), set back from the face
     box(m, (0.0, 0.262, SH.front_face_z(0.0, 0.262) - 0.06), (0.64, 0.014, 0.02), 'brake')
 
@@ -220,57 +226,83 @@ def wing(m, shell):
             q = [a[k], a[k2], b[k2], b[k]]
             out = np.mean(q, axis=0) - (a.mean(axis=0) + b.mean(axis=0)) / 2
             out[0] = 0
-            m.face([tuple(p) for p in q], 'paint', out=tuple(out))
+            f = m.face([tuple(p) for p in q], 'paint', out=tuple(out))
+            if k in (nsec - 1, nsec):
+                # Don't average the top and bottom normals through the knife edge.
+                for e in f.edges:
+                    if all(abs(v.co.y + WING_LE - chord) < 1e-6 for v in e.verts):
+                        e.smooth = False
     for sec in (S[0], S[-1]):
-        m.face([tuple(p) for p in (sec if sec is S[-1] else sec[::-1])], 'paint', smooth=False,
-               out=(float(np.sign(sec[0][0])), 0, 0))
-    # the arms' tops follow the blade's mean line, 4 mm under it
-    y_blade = lambda z: wing_y(WING_SPAN) + min(1.0, max(0.0, (WING_LE - z) / chord)) * chord * math.tan(WING_AOA) - 0.004
+        # Pair matching chord stations. A fan across the whole thin foil can turn
+        # inside out when the body fit bends the blade tip.
+        for i in range(nsec):
+            cap = [sec[i], sec[i + 1]]
+            if i + 1 < nsec:
+                cap.append(sec[-i - 1])
+            if i > 0:
+                cap.append(sec[-i])
+            m.face([tuple(p) for p in cap], 'paint', smooth=False, out=(np.sign(sec[0][0]), 0, 0))
+
+    # Seat the top of each upright just inside the mean line.
+    y_blade = lambda z: wing_y(WING_SPAN) + min(1.0, max(0.0, (WING_LE - z) / chord)) * chord * math.tan(WING_AOA) - 0.001
     nu = 16
 
     def deck(x, z):
         h = shell.hit((x, 3.0, max(z, STAY_DECK_Z)), (0, -1, 0))
         return h[0][1] if h is not None else 0.82
 
+    def rail(points):
+        # Clamped Catmull-Rom curve, no wrap from the last point to the first.
+        a, b = points[0], points[-1]
+        controls = [a + 0.3 * (a - points[1]), *points, b + 0.3 * (b - points[-2])]
+        return np.array(smooth_outline(controls, 4, False)[4:-4] + [b])
+
+    zmid = sum(STAY_Z[0]) / 2
     for s in (1, -1):
-        zmid = sum(STAY_Z[0]) / 2
-        P = [np.array((s * x, y_blade(zmid) if hgt is None else deck(s * x, zmid) + hgt)) for x, hgt in STAY_PATH]
-        P = [P[0] + (P[0] - P[1]) * 0.3] + P + [P[-1] + (P[-1] - P[-2]) * 0.3]
-        path = []
-        for i in range(1, len(P) - 2):
-            for t in np.linspace(0, 1, 4, endpoint=False):
-                p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
-                path.append(0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t +
-                                   (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
-        path.append(P[-2])
-        n = len(path)
+        # A normal offset through this tight return doubles back through the
+        # upright. Sweep the two sides independently around the same elbow.
+        top, upright, bend, heel, foot, tip = [
+            np.array((x, y_blade(zmid) if hgt is None else deck(s * x, zmid) + hgt)) for x, hgt in STAY_PATH]
+        a, b, c = STAY_T
+        outer = rail([top + (a, 0), upright + (b, 0), bend - (0, b), heel - (0.6 * b, 0.8 * b),
+                      foot - (0, b + 0.004), tip - (0, c + 0.008)])
+        inner = rail([top - (a, 0), top - (a, 0.018), top - (a + 0.006, 0.026),
+                      heel + (-0.008, 0.038), foot + (0, b), tip + (0, c)])
         secs = []
-        for k, c in enumerate(path):
-            u = k / (n - 1)
-            tg = path[min(k + 1, n - 1)] - path[max(k - 1, 0)]
-            tg = tg / np.linalg.norm(tg)
-            across = np.array((-tg[1], tg[0]))                     # in the (x, y) plane
+        for k, (p, q) in enumerate(zip(inner, outer)):
+            u = k / (len(inner) - 1)
             g = min(1.0, u / 0.45)
-            g = g * g * (3 - 2 * g)                                # upright → foot
+            g = g * g * (3 - 2 * g)
             za = STAY_Z[0][0] + (STAY_Z[1][0] - STAY_Z[0][0]) * g
             zb = STAY_Z[0][1] + (STAY_Z[1][1] - STAY_Z[0][1]) * g
-            T = STAY_T[0] + (STAY_T[1] - STAY_T[0]) * g
-            if u > 0.8:                                            # the foot thins to a rounded tip
-                e = (u - 0.8) / 0.2
-                T += (STAY_T[2] - STAY_T[1]) * e
-                f = math.sqrt(max(0.15, 1 - e ** 4))
-                za, zb = (za + zb) / 2 - (zb - za) / 2 * f, (za + zb) / 2 + (zb - za) / 2 * f
             zc, L = (za + zb) / 2, (zb - za) / 2
+            if u > 0.8:
+                L *= math.sqrt(max(0.15, 1 - ((u - 0.8) / 0.2) ** 4))
             sec = []
             for j in range(nu):
                 th = 2 * math.pi * j / nu
                 ca, sa = math.cos(th), math.sin(th)
-                a_ = T * math.copysign(abs(sa) ** 0.7, sa)
+                t = (1 + math.copysign(abs(sa) ** 0.7, sa)) / 2
                 z = zc + L * math.copysign(abs(ca) ** 0.7, ca)
-                tilt = (y_blade(z) - y_blade(zmid)) * (1 - g)          # the top follows the blade's incidence
-                sec.append((c[0] + across[0] * a_, c[1] + across[1] * a_ + tilt, z))
-            secs.append(sec)
-        loft(m, secs, 'paint', caps=True, smooth=True)
+                tilt = (y_blade(z) - y_blade(zmid)) * (1 - g)
+                x, y = (1 - t) * p + t * q
+                sec.append((s * x, y + tilt, z))
+            secs.append(np.array(sec))
+        # Roll the end of the foot into its seat. The old planar cap stood
+        # clear of the deck and left a flat spot facing the rear window.
+        end = secs.pop()
+        start = secs[-1]
+        centre = end.mean(axis=0)
+        centre[1] -= 0.012
+        for a in np.linspace(0, math.pi / 2, 6)[1:-1]:
+            ring = centre + (start - centre) * math.cos(a)
+            ring[:, 0] = start[:, 0] + (centre[0] - start[:, 0]) * math.sin(a)
+            secs.append(ring)
+        loft(m, secs, 'paint', caps=False)
+        for row, c, normal, smooth in [(secs[0], secs[0].mean(axis=0), (0, 1, 0), False),
+                                       (secs[-1], centre, (-s, 0, 0), True)]:
+            for i in range(nu):
+                m.face([row[i - 1], row[i], c], 'paint', smooth=smooth, out=normal)
 
 
 # ---------------------------------------------------------------- mirrors, wipers, handles
@@ -391,7 +423,7 @@ def air_outlet(m, shell):
     outer = outlet_outline(0.003)
     slot = smooth_outline(OUTLET_SLOT, 4)
     cs = np.mean(np.asarray(slot), axis=0)
-    N = 36
+    N = len(outer)
     D1, D2 = 0.030, 0.075
     ts = (0.0, 0.10, 0.25, 0.45, 0.70, 1.0)
     for s in (1, -1):
@@ -400,29 +432,30 @@ def air_outlet(m, shell):
             x = h[0][0] if h is not None else s * 0.86
             return (x - s * depth, y, z)
         rings = [[] for _ in ts]
-        deep = []
-        for k in range(N):
-            ang = 2 * math.pi * k / N
-            d = np.array((math.cos(ang), math.sin(ang)))
-            ro, rs = _ray_poly(cs, d, outer), _ray_poly(cs, d, slot)
+        deep, last = [], []
+        for p in outer:
+            d = p - cs
+            rs = _ray_poly(cs, d, slot)
             for i, t in enumerate(ts):
-                r = ro + (rs - ro) * t
-                depth = -0.0006 if t == 0 else D1 * (1 - (1 - t) ** 2)
+                r = 1 + (rs - 1) * t
+                depth = 0.0007 if t == 0 else D1 * (1 - (1 - t) ** 2)
                 z, y = cs + d * r
                 rings[i].append(at(z, y, depth))
+            z, y = cs + d * rs * 1.035
+            last.append(at(z, y, D1 + 0.001))
             z, y = cs + d * rs * 0.9
             deep.append(at(z, y, D2))
         for i in range(len(ts) - 1):
             for k in range(N):
                 k2 = (k + 1) % N
                 m.face([rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k]], 'paint', out=(s, 0, 0))
-        last = rings[-1]
+        back = np.mean(deep, axis=0)
         for k in range(N):
             k2 = (k + 1) % N
             q = [last[k], last[k2], deep[k2], deep[k]]
             mid = np.mean(q, axis=0)
             m.face(q, 'trim', out=(0.0, cs[1] - mid[1], cs[0] - mid[2]))
-        m.face(deep, 'trim', smooth=False, out=(s, 0, 0))
+            m.face([deep[k], deep[k2], back], 'trim', smooth=False, out=(s, 0, 0))
         # the badge on the wing ahead of the scoop (s12): a chrome-rimmed black shield, a small rotor in it
         shield = smooth_outline([(0.632, 0.601), (0.600, 0.604), (0.566, 0.600), (0.572, 0.576), (0.600, 0.548),
                                  (0.627, 0.576)], 4)
@@ -436,21 +469,24 @@ def air_outlet(m, shell):
 
 def wipers(m, shell):
     """two arms parked along the bottom of the windscreen (towards the left side on this RHD car)"""
-    for x0, x1, zoff in ((-0.42, 0.20, 0.0), (0.10, 0.62, 0.025)):
+    # Keep the pivots fixed. The first tip clears the other arm where their
+    # spans overlap on the screen.
+    for x0, x1, zoff, sweep in ((-0.42, 0.20, 0.0, 0.010), (0.10, 0.62, 0.025, 0.020)):
         pts = []
         for t in np.linspace(0, 1, 9):
             x = x0 + (x1 - x0) * t
-            z = 0.52 - 0.153 * (x / 0.688) ** 2 - 0.05 - zoff - 0.02 * t
+            z = 0.52 - 0.153 * (x / 0.688) ** 2 - 0.05 - zoff - sweep * t
             h = shell.hit((x, 3.0, z), (0, -1, 0))
             pts.append(np.array(h[0]) + (0, 0.016, 0))
-        for a, b in zip(pts[:-1], pts[1:]):
-            d = b - a
+        # A continuous top and a narrow wiping edge following the glass. Share the
+        # section at each bend instead of leaving cracks between the short strips.
+        sections = []
+        for i, p in enumerate(pts):
+            d = pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]
             w = np.cross(d, (0, 1, 0))
             w = w / np.linalg.norm(w) * 0.007
-            q = [a - w, b - w, b + w, a + w]
-            m.face([tuple(p) for p in q], 'trim', smooth=False, out=(0, 1, 0))
-            q2 = [a - w - (0, 0.012, 0), b - w - (0, 0.012, 0), b - w, a - w]
-            m.face([tuple(p) for p in q2], 'trim', smooth=False, out=tuple(-w))
+            sections.append([p - w, p + w, p - (0, 0.013, 0)])
+        loft(m, sections, 'trim', smooth=False)
         # the pivot cap
         p = pts[0]
         box(m, (p[0], p[1] - 0.004, p[2] - 0.01), (0.03, 0.02, 0.03), 'trim')
@@ -608,10 +644,20 @@ def cabin(m, shell):
         for p, q, u, v in zip(a, a[1:], b, b[1:]):
             m.face([p, q, v, u], mat, smooth=False, out=out)
 
-    # Dash and console
-    dash = [[(-0.75, 0.60, 0.45), (0.75, 0.60, 0.45), (0.69, 0.786, 0.42), (-0.69, 0.786, 0.42)],
-            [(-0.75, 0.60, 0.10), (0.75, 0.60, 0.10), (0.75, 0.84, 0.14), (-0.75, 0.84, 0.14)]]
-    loft(m, dash, 'c_dash', smooth=False)
+    # Match the stations of the adjoining panels before the non-linear fit.
+    # Straight chords meeting a subdivided edge leave gaps in the finished car.
+    cowl = (0, 0.22, 0.45, 0.69)
+
+    def dash_section(w, y, z, base):
+        return [(x, 0.60, base) for x in (-0.75, 0, 0.75)] + [
+            (x, y, z) for x in (w, 0.45, 0.22, 0, -0.22, -0.45, -w)]
+
+    dash = [dash_section(0.69, 0.786, 0.42, 0.45), dash_section(0.75, 0.84, 0.14, 0.10)]
+    # The cowl and footwell meet the front of the dash. Only its cabin side needs a cap.
+    loft(m, dash, 'c_dash', smooth=False, caps=False)
+    centre = np.mean(dash[1], axis=0)
+    for i, p in enumerate(dash[1]):
+        m.face([dash[1][i - 1], p, centre], 'c_dash', smooth=False, out=(0, 0, -1))
     m.slot('interior')  # Preserve the trim atlas order ahead of the console and carpet.
     box(m, (0.0, 0.36, -0.15), (0.24, 0.20, 0.95), 'c_plastic')
     for s in (1, -1):
@@ -625,47 +671,69 @@ def cabin(m, shell):
         foot = [at(0.755, 0.24, z) for z in (0.42, -0.81)]
         step = [at(0.71, 0.687, -0.93), at(0.72, 0.50, -0.81), foot[1]]
         strip(floor, foot, 'c_carpet', (0, 1, 0))
-        strip([floor[0], foot[0]], [at(0, 0.62, 0.45), at(0.75, 0.62, 0.45)], 'c_carpet', (0, 0, -1))
+        strip([floor[0], foot[0]], [at(0, 0.60, 0.45), at(0.75, 0.60, 0.45)], 'c_carpet', (0, 0, -1))
         strip([at(0, y, z) for _, y, z in step], step, 'c_carpet', (0, 0, 1))
-        strip([at(0, 0.687, -0.93), step[0]], [at(0, 0.69, -1.71), at(0.63, 0.69, -1.71)],
-              'c_carpet', (0, 1, 0))
-        belt = [at(0.69, 0.786, 0.42), at(0.715, 0.819, 0.10), at(0.72, 0.82, -0.48), at(0.71, 0.825, -0.81)]
+        shelf = [step[0], at(0.688, 0.688, -1.08), at(0.67, 0.689, -1.32),
+                 at(0.648, 0.69, -1.53), at(0.63, 0.69, -1.71)]
+        spine = [at(0, y, z) for _, y, z in shelf[:-1]]
+        strip(spine, shelf[:-1], 'c_carpet', (0, 1, 0))
+        rear = [shelf[-1]] + [at(x, 0.69, -1.71) for x in (0.40, 0.20, 0)]
+        for p, q in zip([shelf[-2]] + rear, rear):
+            m.face([spine[-1], p, q], 'c_carpet', smooth=False, out=(0, 1, 0))
+        belt = [at(0.69, 0.786, 0.42), at(0.70, 0.805, 0.30), at(0.715, 0.819, 0.10),
+                at(0.716, 0.82, 0.0), at(0.718, 0.82, -0.25), at(0.72, 0.82, -0.48),
+                at(0.715, 0.823, -0.68), at(0.71, 0.825, -0.81)]
         m.face(foot + [step[1], belt[0]], 'interior', smooth=False, out=inward)
         for a, b in zip(belt, belt[1:]):
             m.face([step[1], b, a], 'interior', smooth=False, out=inward)
         m.face([step[1], step[0], belt[-1]], 'interior', smooth=False, out=inward)
 
         # Sample the existing seal outlines at their corners and bends.
-        def reveal(outline, stations, side=False):
-            plan = outline if side else [(s * x, z) for x, z in outline]
+        def reveal(curve, inset, stations, side=False):
             axis, sign = ('x', s) if side else ('y', 1)
-            points = [plan[i] for i in stations]
-            lip = lay_on(shell, points, axis, sign, -0.015)
-            rim = lay_on(shell, points, axis, sign, -0.002)
-            strip(lip, rim, 'interior', inward if side else (0, -1, 0))
+            plan = curve(inset) if side else [(s * x, z) for x, z in curve(inset)]
+            lip = lay_on(shell, [plan[i] for i in stations], axis, sign, -0.015)
+            # The inner frame uses fewer stations than the seal. Each half of the
+            # screen and hatch starts at the centreline and walks the same rim.
+            heel, stops = shell.seals[curve, sign]
+            if not side and s < 0:
+                heel = heel[(2 * stops[stations[0]] - np.arange(len(heel))) % len(heel)]
+            heel = np.vstack((heel, heel[0]))
+
+            def face(p, q, r):
+                m.face([q, p, r] if (s > 0) == side else [p, q, r], 'trim')
+
+            for i, (start, end) in enumerate(zip(stations, stations[1:])):
+                rim = heel[stops[start]:stops[end or len(plan)] + 1]
+                mid = len(rim) // 2
+                for k, (p, q) in enumerate(zip(rim, rim[1:])):
+                    face(p, q, lip[i if k < mid else i + 1])
+                face(lip[i + 1], lip[i], rim[mid])
             return dict(zip(stations, lip))
 
-        door = reveal(BODY.side_window_outline(0.013),
-                      (0, 5, 9, 13, 18, 24, 30, 36, 42, 48, 54, 60, 63, 66, 69, 72, 75, 78, 0), True)
-        screen = reveal(BODY.windscreen_outline(0.016), (6, 8, 10, 12, 14, 16, 18, 20, 23, 26))
-        hatch = reveal(BODY.hatch_outline(0.031), (0, 6, 12, 16, 18, 24, 30, 35, 38, 41, 45))
-        sill = [belt[0], at(0.70, 0.805, 0.30), belt[1], at(0.716, 0.82, 0.0),
-                at(0.718, 0.82, -0.25), belt[2], at(0.715, 0.823, -0.68), belt[3]]
-        strip([door[i] for i in (0, 78, 75, 72, 69, 66, 63, 60)], sill, 'interior', (0, 1, 0))
-        strip([screen[i] for i in (6, 8, 10, 12)], [at(x, 0.786, 0.42) for x in (0, 0.22, 0.45, 0.69)],
-              'c_dash', (0, 1, 0))
+        # Follow the turn at the bottom of the A-pillar. A chord straight from 0 to 5
+        # crosses the curved door glass just above the mirror.
+        door = reveal(BODY.side_window_outline, 0.013,
+                      (0, 2, 5, 9, 13, 18, 24, 30, 36, 42, 48, 54, 60, 63, 66, 69, 72, 75, 78, 0), True)
+        screen = reveal(BODY.windscreen_outline, 0.016, (6, 8, 10, 12, 13, 14, 16, 18, 20, 23, 26))
+        hatch = reveal(BODY.hatch_outline, 0.031, (0, 6, 12, 16, 18, 24, 30, 35, 38, 41, 45))
+        strip([door[i] for i in (0, 78, 75, 72, 69, 66, 63, 60)], belt, 'interior', (0, 1, 0))
+        strip([screen[i] for i in (6, 8, 10, 12)], [at(x, 0.786, 0.42) for x in cowl],
+              'c_dash', (0, 0, -1))
         m.face([door[0], screen[12], belt[0]], 'c_dash', smooth=False, out=inward)
         # Close the narrow return behind the foot of the A-pillar.
-        m.face([belt[0], foot[0], at(0.75, 0.62, 0.45)], 'c_dash', smooth=False, out=inward)
+        m.face([belt[0], foot[0], at(0.75, 0.60, 0.45)], 'c_dash', smooth=False, out=inward)
         # A-pillar, rail and header.
-        strip([screen[i] for i in (12, 14, 16, 18, 20)], [door[i] for i in (0, 5, 9, 13, 18)],
+        strip([screen[i] for i in (12, 13, 14, 16, 18, 20)], [door[i] for i in (0, 2, 5, 9, 13, 18)],
               'c_lining', inward)
         bow = [screen[20], door[18], door[24], door[30], door[36], door[42], hatch[12]]
         middle = [screen[26], at(0, 1.109, -0.033), at(0, 1.14, -0.25), at(0, 1.14, -0.49),
                   at(0, 1.10, -0.69), at(0, 1.076, -0.79), hatch[0]]
-        strip(bow, middle, 'c_lining', (0, -1, 0))
+        strip(bow[:-1], middle[:-1], 'c_lining', (0, -1, 0))
         m.face([screen[20], screen[23], screen[26]], 'c_lining', smooth=False, out=(0, -1, 0))
-        m.face([hatch[0], hatch[6], hatch[12]], 'c_lining', smooth=False, out=(0, -1, 0))
+        end = [hatch[0], middle[-2], bow[-2], hatch[12]]
+        for p, q in zip(end, end[1:]):
+            m.face([p, q, hatch[6]], 'c_lining', smooth=False, out=(0, -1, 0))
         # Broad sail panel. Continue the luggage shelf up to the lower hatch seal.
         shoulder = [belt[-1], at(0.70, 0.833, -1.08), at(0.68, 0.824, -1.32),
                     at(0.63, 0.81, -1.53), at(0.60, 0.80, -1.71)]
@@ -673,12 +741,10 @@ def cabin(m, shell):
               'c_lining', inward)
         m.face([door[60], shoulder[1], belt[-1]], 'interior', smooth=False, out=inward)
         strip([hatch[i] for i in (18, 24, 30, 35)], shoulder[1:], 'c_lining', inward)
-        strip(shoulder, [step[0], at(0.688, 0.688, -1.08), at(0.67, 0.689, -1.32),
-                         at(0.648, 0.69, -1.53), at(0.63, 0.69, -1.71)], 'interior', inward)
-        strip([hatch[i] for i in (35, 38, 41, 45)], [at(x, 0.80, -1.71) for x in (0.60, 0.40, 0.20, 0)],
-              'interior', (0, 0, 1))
-        strip([shoulder[-1], at(0, 0.80, -1.71)], [at(0.63, 0.69, -1.71), at(0, 0.69, -1.71)],
-              'interior', (0, 0, 1))
+        strip(shoulder, shelf, 'interior', inward)
+        ledge = [at(x, 0.80, -1.71) for x in (0.60, 0.40, 0.20, 0)]
+        strip([hatch[i] for i in (35, 38, 41, 45)], ledge, 'interior', (0, 0, 1))
+        strip(ledge, rear, 'interior', (0, 0, 1))
 
 
 def furnish(mesh):
@@ -805,6 +871,7 @@ def front_lip(m, shell):
         m.face([up(a, y_in), up(b, y_in), up(d, y_edge), up(c, y_edge)], 'trim', smooth=False, out=(0, 1, 0))
         m.face([up(a, y_bot), up(b, y_bot), up(d, y_bot), up(c, y_bot)], 'trim', smooth=False, out=(0, -1, 0))
         mid = (c + d) / 2 - (a + b) / 2
+        m.face([up(a, y_bot), up(b, y_bot), up(b, y_in), up(a, y_in)], 'trim', smooth=False, out=tuple(-mid))
         m.face([up(c, y_bot), up(d, y_bot), up(d, y_edge), up(c, y_edge)], 'trim', smooth=False, out=tuple(mid))
     for p, q in ((inner[0], outer[0]), (inner[-1], outer[-1])):
         m.face([up(p, y_bot), up(q, y_bot), up(q, y_edge), up(p, y_in)], 'trim', smooth=False,
