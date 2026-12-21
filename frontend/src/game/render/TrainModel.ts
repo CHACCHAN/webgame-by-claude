@@ -4,8 +4,10 @@ import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu
 import { abs, dot, materialColor, materialEmissive, normalGeometry, normalize, positionGeometry, smoothstep, uniform, varying, vec3, vec4 } from 'three/tsl';
 import type { Vec3 } from './tslNoise';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { GhostData } from '../race/Ghost';
+import type { Track } from '../track/Track';
 import type { CarSpec } from '../vehicle/carSpecs';
-import { TrainPath } from './TrainPath';
+import { TrainPath, TrainPoint } from './TrainPath';
 import { liverySwatch, trainBogiePath, trainCars, trainModelKey, trainNoseZ, trainTailZ, type LampPair, type Livery, type TrainInfo } from '../vehicle/trains';
 import { createCarMaterials, type CarRig } from './CarModel';
 import type { HullSource } from './shadowHull';
@@ -102,6 +104,10 @@ export interface TrainRig {
    * last frame lets a maglev see its speed and float (0: a re-placement, it stays as it was)
    */
   update(anchor: THREE.Object3D, dt?: number): void;
+  /** Place a fresh consist on the next grid or respawn pose. */
+  startOnTrack(track: Track): void;
+  /** Before a recorded pose, discard the old trail on a loop or a recorded jump. */
+  replayOnTrack(track: Track, data: GhostData, time: number): void;
   setLivery(color: string): void;
   /** interior lights behind the side windows (0 = off, 1 = night) */
   setInterior(level: number): void;
@@ -109,7 +115,7 @@ export interface TrainRig {
   readonly cars: readonly THREE.Object3D[];
 }
 
-const _d = new THREE.Vector3(), _e = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3();
+const _d = new TrainPoint(), _e = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new TrainPoint();
 const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _c = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 const UP = new THREE.Vector3(0, 1, 0);
@@ -517,8 +523,37 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
   const bogiePath = trainBogiePath(t);
   // a maglev: its speed seen from the anchor's motion, and how high it floats (m; it rises and settles in ~1.5 s)
   const lastHead = new THREE.Vector3();
+  const previous = new THREE.Vector3();
   let kmh = 0, hover = 0, seen = false;
+  let start: Track | undefined;
+  let flat = false;
+  let lastTime = -1;
   const train: TrainRig = {
+    startOnTrack(track) {
+      start = track;
+      flat = !!track.design.flat;
+      kmh = hover = 0;
+      seen = false;
+    },
+    replayOnTrack(track, { intervalMs, frames }, time) {
+      if (time === lastTime) return;
+      // A respawn can be split across several render frames. Check the original
+      // samples, including the interval we just left, so the jump never becomes
+      // a bend. Allow twice the train's rated speed between recorded poses.
+      if (lastTime < 0 || time < lastTime || time - lastTime > 0.25) this.startOnTrack(track);
+      else {
+        const limit = 2 * (t.vmax / 3.6) * (intervalMs / 1000);
+        const end = Math.min(frames.length - 1, Math.ceil((time * 1000) / intervalMs));
+        for (let i = Math.floor((lastTime * 1000) / intervalMs); i < end; i++) {
+          const a = frames[i], b = frames[i + 1];
+          if (Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) > limit) {
+            this.startOnTrack(track);
+            break;
+          }
+        }
+      }
+      lastTime = time;
+    },
     update(anchor, dt = 0) {
       anchor.updateWorldMatrix(true, false);
       _c.setFromMatrixPosition(anchor.matrixWorld);
@@ -526,23 +561,59 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
       if (t.maglev && dt > 0) {
         const moved = seen ? lastHead.distanceTo(_c) : 0;
         // (a respawn or a new race jumps: no speed)
-        kmh = moved > 30 ? 0 : kmh + ((moved / dt) * 3.6 - kmh) * Math.min(1, dt * 4);
+        if (moved > 30) kmh = hover = 0;
+        else kmh += ((moved / dt) * 3.6 - kmh) * Math.min(1, dt * 4);
         const up = hover > 0 ? kmh > t.maglev.lift - 6 : kmh > t.maglev.lift;
         const step = (dt * t.maglev.height) / 1.5;
         hover = up ? Math.min(t.maglev.height, hover + step) : Math.max(0, hover - step);
         lastHead.copy(_c);
         seen = true;
       }
-      path.advance(_c, _f);
+      // The chassis' lateral axis records the bank, limited to the road's cross-slope.
+      const bank = flat ? 0 : THREE.MathUtils.clamp(_x.set(1, 0, 0).transformDirection(anchor.matrixWorld).y, -0.08, 0.08);
+      if (start) {
+        path.startOnTrack(start, _c);
+        start = undefined;
+      }
+      path.advance(_c, _f, bank);
       consist.matrix.copy(anchor.matrixWorld).invert();
       consist.matrixWorldNeedsUpdate = true;
+      let extra = 0, lastLean = 0, clearance = 0;
       cars.forEach((car, k) => {
-        const front = path.at(bogiePath[k][0], _d);
-        const rear = path.at(bogiePath[k][1], _r);
+        const [from, to] = bogiePath[k];
+        const front = path.at(from + extra, _d);
+        const rear = path.at(to + extra, _r);
+        if (t.maglev) {
+          // The L0 shares its bogies at the joints. On a bend the chord is
+          // shorter than the distance along the trail. Sample a little farther
+          // back, once per car, with a soft 60 cm limit even in a hairpin.
+          const shortfall = to - from - front.distanceTo(rear) - 0.001; // ignore the first millimetre
+          if (shortfall > 0) {
+            extra += 0.6 * Math.tanh(shortfall / 0.6);
+            path.at(to + extra, rear);
+          }
+        }
         _z.subVectors(front, rear).normalize();
         _x.crossVectors(UP, _z).normalize();
         _y.crossVectors(_z, _x);
-        _m.makeBasis(_x, _y, _z).setPosition(_e.addVectors(front, rear).multiplyScalar(0.5).addScaledVector(_y, hover));
+        // One rigid body shares the lean of both bogies. The driving bogie alone
+        // would tip all three cars into a bend before they reached it.
+        const lean = (front.bank + rear.bank) * 0.5;
+        if (lean) {
+          _x.addScaledVector(_y, lean).normalize();
+          _y.crossVectors(_z, _x);
+        }
+        // The upper corners swing into each other as the cars lean into a bend.
+        // Allow for their approach at 3 m height (mean lean × sine of the turn),
+        // at most 14 cm per joint. Leave the leading car where it was.
+        if (k) {
+          const turn = previous.z * _z.x - previous.x * _z.z;
+          clearance += THREE.MathUtils.clamp(3 * (lean + lastLean) * 0.5 * turn, 0, 0.14);
+        }
+        previous.copy(_z);
+        lastLean = lean;
+        _e.addVectors(front, rear).multiplyScalar(0.5).addScaledVector(_z, -clearance);
+        _m.makeBasis(_x, _y, _z).setPosition(_e.addScaledVector(_y, hover));
         car.matrix.copy(_m);
         car.matrixWorldNeedsUpdate = true;
       });

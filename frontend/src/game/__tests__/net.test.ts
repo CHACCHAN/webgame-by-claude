@@ -298,8 +298,15 @@ describe('path between packets', () => {
     track.sample(150, pose);
     // carried on from the old place, not half way to the new one
     expect(pose.position.z).toBeCloseTo(1.5, 6);
+    expect(pose.epoch).toBe(0);
     track.sample(200, pose);
     expect(pose.position.z).toBeCloseTo(-50, 6);
+    expect(pose.epoch).toBe(1);
+    track.push(state({ t: 300, age: 0, ep: 1 }));
+    track.sample(250, pose);
+    expect(pose.epoch).toBe(1);
+    track.sample(199, pose);
+    expect(pose.epoch).toBe(0);
   });
 });
 

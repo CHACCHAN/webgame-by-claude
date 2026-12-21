@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CarVisual } from '../render/CarVisual';
+import type { Track } from '../track/Track';
 import { CAR_SPECS, type CarId } from '../vehicle/carSpecs';
 import { COLORS, offeredPaint } from '../vehicle/paints';
 import { specForLivery } from '../vehicle/trains';
@@ -40,6 +41,8 @@ export const paintFor = (carId: CarId, color: string | null | undefined) =>
 interface RemoteCar {
   peer: Peer;
   visual: CarVisual;
+  track: Track;
+  epoch?: number;
   tag: THREE.Sprite;
   /** the car as its packets describe it (`body.rx`: clock, path, corrections) and its solid stand-in (`body.proxy`) */
   body: RemoteBody;
@@ -73,7 +76,7 @@ export class RemoteRacers {
   ) {}
 
   /** Creates cars for the peers, parked on their grid slots until their first state arrives. */
-  setPeers(peers: Peer[], grid: (slot: number) => { position: THREE.Vector3; heading: number }) {
+  setPeers(peers: Peer[], track: Track, grid: (slot: number) => { position: THREE.Vector3; heading: number }) {
     for (const [id, car] of this.cars) if (!peers.some((p) => p.id === id)) this.remove(id, car);
     for (const peer of peers) {
       if (this.cars.has(peer.id)) continue;
@@ -90,8 +93,9 @@ export class RemoteRacers {
       visual.root.add(tag);
       this.root.add(visual.root);
       // a train's cars are placed by its rig, not by the root: without this they stay at the origin until the first state
+      visual.rig.train?.startOnTrack(track);
       visual.refresh();
-      this.cars.set(peer.id, { peer, visual, tag, body: new RemoteBody(this.link.peer(peer.id), _scratch), wheelSpin: 0, gear: 0, fx: { speed: 0 }, exhaust: newExhaustState() });
+      this.cars.set(peer.id, { peer, track, visual, tag, body: new RemoteBody(this.link.peer(peer.id), _scratch), wheelSpin: 0, gear: 0, fx: { speed: 0 }, exhaust: newExhaustState() });
     }
   }
 
@@ -148,6 +152,12 @@ export class RemoteRacers {
       car.wheelSpin += (_pose.speed / CAR_SPECS[car.peer.carId].wheelRadius) * (wallMs / 1000);
       const jet = car.visual.rig.jet;
       const creature = car.visual.rig.creature;
+      // The first packet for a new epoch can precede the displayed
+      // jump by several frames. Discard the train's trail at the jump.
+      if (car.epoch !== _pose.epoch) {
+        car.epoch = _pose.epoch;
+        car.visual.rig.train?.startOnTrack(car.track);
+      }
       car.visual.syncFromPose({
         position: _pose.position, quaternion: _pose.quaternion, steer: _pose.steer,
         wheelRotations: [car.wheelSpin, car.wheelSpin, car.wheelSpin, car.wheelSpin],

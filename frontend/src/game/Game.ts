@@ -1094,6 +1094,7 @@ export class Game {
       rideHeight: sim.rideHeight,
       bodyColor: opts.color,
     });
+    visual.rig.train?.startOnTrack(this.track);
     visual.setHeadlights(this.env.preset.lampsOn > 0.5 ? 1 : 0.6);
     this.root.add(visual.root);
     let ai: AIDriver | undefined;
@@ -1278,6 +1279,9 @@ export class Game {
         this.track.pointAt(at, lateral, visual.root.position);
         visual.refresh();
       }
+    } else if (visual.rig.train) {
+      // The motorway and airfield have a grade even where the road is straight.
+      visual.rig.train.startOnTrack(this.track);
     }
     const p = this.track.pointAt(s, lateral);
     visual.root.position.copy(p);
@@ -1529,7 +1533,7 @@ export class Game {
     if (train !== this.cameraForTrain) this.chase.mode = train ? 'bumper' : 'chase';
     this.cameraForTrain = train;
     if (cfg.online) {
-      this.remotes.setPeers(cfg.online.peers, (slot) => {
+      this.remotes.setPeers(cfg.online.peers, this.track, (slot) => {
         const g = grid!.get(slot)!;
         return { position: this.track.pointAt(g.s, g.lateral), heading: this.track.headingAt(g.s) };
       });
@@ -2233,6 +2237,7 @@ export class Game {
     const s = clamp(Math.min(r.lastSafe.s, r.proj.s) - 4, 5, this.track.length - 20);
     const lat = clamp(this.line.offsetAt(s), -2, 2);
     r.sim.resetOnTrack(s, lat);
+    r.visual.rig.train?.startOnTrack(this.track);
     r.proj.index = -1;
     r.flippedTime = 0;
     // a respawned car may land inside another player's car: ghost them until clear
@@ -2560,7 +2565,8 @@ export class Game {
     else if (this.phase !== 'replay') this.exhaust.flames.clear();
     const alpha = clamp(this.accumulator / PHYSICS_DT, 0, 1);
     for (const r of this.racers()) {
-      r.visual.syncFromSim(r.sim, this.paused ? 1 : alpha, dt);
+      // A parked frame must not read as braking the maglev to a stop.
+      r.visual.syncFromSim(r.sim, this.paused ? 1 : alpha, this.paused && r.sim.spec.train?.maglev ? 0 : dt);
       if (r.departure) {
         r.visual.rig.jet?.setGear(r.departure.gear);
         r.visual.rig.jet?.setPitch(r.departure.elevator);
@@ -2578,7 +2584,9 @@ export class Game {
       const t = this.phase === 'countdown' ? 0 : this.player?.finished ? this.player.finishTime : this.simTime - this.raceStartTime;
       const pose = this.ghost.player.pose(t, _v, _q);
       // ghost frames store the body origin; the visual expects ground-relative pose
-      this.ghost.visual.syncFromPose({ position: _v, quaternion: _q, steer: pose.steer }, dt);
+      const visual = this.ghost.visual;
+      visual.rig.train?.replayOnTrack(this.track, this.ghost.player.data, t);
+      visual.syncFromPose({ position: _v, quaternion: _q, steer: pose.steer }, this.paused && visual.spec.train?.maglev ? 0 : dt);
       // fade the ghost when the player is right on top of it
       if (this.player) {
         const d = this.player.sim.position.distanceTo(_v);
@@ -2793,6 +2801,7 @@ export class Game {
       else _replayVelocity.set(0, 0, 0);
       if (moved < 5) c.wheelRot += (pose.reversing ? -moved : moved) / c.visual.spec.wheelRadius;
       c.last.copy(_v);
+      c.visual.rig.train?.replayOnTrack(this.track, c.player.data, rp.t);
       c.visual.syncFromPose({
         position: _v, quaternion: _q, steer: pose.steer, braking: pose.braking, reversing: pose.reversing,
         ride: pose.ride, wheelRotations: pose.ride ? undefined : [c.wheelRot, c.wheelRot, c.wheelRot, c.wheelRot],

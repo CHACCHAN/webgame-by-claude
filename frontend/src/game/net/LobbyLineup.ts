@@ -164,12 +164,7 @@ export class LobbyLineup {
     const root = visual.root, p = st.spot;
     if (root.position.distanceToSquared(p) < 1e-6 && Math.abs(root.rotation.y - st.heading) < 1e-6) return;
     root.rotation.set(0, st.heading, 0);
-    if (visual.spec.train) {
-      // a train's cars follow the path its leading bogie has driven: a step to another place on the grid would bend
-      // them. A jump of more than its length starts a straight train (as at a respawn): out, and back in
-      root.position.set(p.x, p.y - 1000, p.z);
-      visual.refresh();
-    }
+    visual.rig.train?.startOnTrack(this.track);
     root.position.copy(p);
     visual.refresh();
   }

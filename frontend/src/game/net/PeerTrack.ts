@@ -5,6 +5,8 @@ import type { NetState } from './codec';
 export interface TrackPose {
   position: Vector3;
   quaternion: Quaternion;
+  /** Respawn counter of the pose being presented, including during buffered play. */
+  epoch: number;
   /** m/s, world frame, per wall-clock second */
   velocity: Vector3;
   /** forward speed (m/s), front wheel steer (rad), brake flag, throttle and rpm share: from the nearest packet */
@@ -23,7 +25,7 @@ export interface TrackPose {
 }
 
 export function newPose(): TrackPose {
-  return { position: new Vector3(), quaternion: new Quaternion(), velocity: new Vector3(), speed: 0, steer: 0, brake: false, throttle: 0, rpm: 0, ahead: 0, depart: 0, turret: 0, gunPitch: 0 };
+  return { position: new Vector3(), quaternion: new Quaternion(), epoch: 0, velocity: new Vector3(), speed: 0, steer: 0, brake: false, throttle: 0, rpm: 0, ahead: 0, depart: 0, turret: 0, gunPitch: 0 };
 }
 
 interface Snap {
@@ -121,6 +123,7 @@ export class PeerTrack {
       .addScaledVector(b.vel, 3 * u2 - 2 * u);
     out.quaternion.slerpQuaternions(a.q, b.q, u);
     const near = u < 0.5 ? a : b;
+    out.epoch = near.st.ep;
     out.speed = a.speed + (b.speed - a.speed) * u;
     out.steer = a.st.st + (b.st.st - a.st.st) * u;
     out.brake = near.st.br === 1;
@@ -146,6 +149,7 @@ export class PeerTrack {
     if (stands) out.velocity.set(0, 0, 0);
     else out.velocity.copy(s.vel).addScaledVector(s.acc, hm).multiplyScalar(keep);
     out.quaternion.copy(_q.setFromAxisAngle(s.axis, s.turn * hm)).multiply(s.q);
+    out.epoch = s.st.ep;
     out.speed = stands ? 0 : s.speed * keep;
     out.steer = s.st.st;
     out.brake = s.st.br === 1;
