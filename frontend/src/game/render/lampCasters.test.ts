@@ -4,10 +4,10 @@ import { streetLights } from './fixedProps';
 import { lampCasters } from './lampCasters';
 import { SHADOW_LAYER } from './viewLayers';
 
-function faces(group: THREE.Group) {
+function faces(group: THREE.Group, sources?: readonly THREE.Vector3[]) {
   group.updateMatrixWorld(true);
   const out: THREE.Vector3[][] = [];
-  lampCasters(group, (a, b, c) => out.push([a.clone(), b.clone(), c.clone()]));
+  lampCasters(group, (a, b, c) => out.push([a.clone(), b.clone(), c.clone()]), sources);
   return out;
 }
 
@@ -31,6 +31,24 @@ describe('lampCasters', () => {
     const interleaved = new THREE.InterleavedBuffer(new Float32Array(stride), 4);
     g.setAttribute('position', new THREE.InterleavedBufferAttribute(interleaved, 3, 1));
     expect(faces(root)).toEqual(expected);
+  });
+
+  it('reads interleaved signed shorts exactly on the parked wing inside lamp range', () => {
+    const data = new THREE.InterleavedBuffer(new Int16Array([
+      9, -32768, 127, -12000, 1,
+      8,  32767, 127,   4567, 2,
+      7, -12345, 127,  20000, 3,
+    ]), 5);
+    const p = new THREE.InterleavedBufferAttribute(data, 3, 1, true);
+    const g = new THREE.BufferGeometry().setAttribute('position', p).setIndex([2, 0, 1]);
+    const fleet = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial(), 2);
+    fleet.name = 'parked-airframe';
+    fleet.setMatrixAt(0, new THREE.Matrix4().makeTranslation(1000, 0, 0));
+    fleet.setMatrixAt(1, new THREE.Matrix4().makeRotationY(0.37).setPosition(-2, 1, 3));
+    const world = new THREE.Matrix4();
+    fleet.getMatrixAt(1, world);
+    const expected = [2, 0, 1].map(i => new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(world));
+    expect(faces(new THREE.Group().add(fleet), [new THREE.Vector3(0, 7, 0)])).toEqual([expected]);
   });
 
   it('uses world positions and the live instance count, index and draw range', () => {

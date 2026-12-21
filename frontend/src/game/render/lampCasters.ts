@@ -15,6 +15,16 @@ const solids = new Set([
   'parked-airframe', 'parked-aircraft',
 ]);
 
+// Keep the two array layouts separate in the triangle loop.
+function floatPosition(out: THREE.Vector3, xyz: Float32Array, i: number) {
+  out.set(xyz[i], xyz[i + 1], xyz[i + 2]);
+}
+
+// As in three.js' denormalize, both -32768 and -32767 map to -1. Keep the result in double precision.
+function shortPosition(out: THREE.Vector3, xyz: Int16Array, i: number) {
+  out.set(Math.max(xyz[i] / 32767, -1), Math.max(xyz[i + 1] / 32767, -1), Math.max(xyz[i + 2] / 32767, -1));
+}
+
 /** Once before culling, after updateMatrixWorld. The three world points are borrowed until emit returns. */
 export function lampCasters(group: THREE.Group, emit: (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => void,
                             sources?: readonly THREE.Vector3[]): void {
@@ -25,22 +35,30 @@ export function lampCasters(group: THREE.Group, emit: (a: THREE.Vector3, b: THRE
   // street_light.py: straight shaft up to the bend. Never include the bowl around the light.
   const lampGroups = new Set<THREE.Object3D>();
   const shaft = new THREE.CylinderGeometry(0.05, 0.095, 6.26, 6, 1, true).translate(0, 3.13, 0);
-  function faces(geometry: THREE.BufferGeometry, supports: boolean, signs: boolean, transform: boolean, wings: boolean, limit: number) {
+  function faces(geometry: THREE.BufferGeometry, supports: boolean, signs: boolean, transform: boolean, parked: boolean, limit: number) {
     const p = geometry.getAttribute('position'), index = geometry.index?.array;
     if (!p) return;
-    // The production meshes store xyz triples. Keep the accessor for interleaved and encoded attributes.
+    // Plain xyz triples for the scenery and interleaved normalised shorts for the parked aircraft and service vehicles.
     const xyz = p instanceof THREE.BufferAttribute && p.itemSize === 3 && !p.normalized &&
       p.array instanceof Float32Array ? p.array : null;
+    const interleaved = p instanceof THREE.InterleavedBufferAttribute;
+    const packed = interleaved && p.itemSize === 3 && p.normalized && p.array instanceof Int16Array ? p.array : null;
+    const stride = interleaved ? p.data.stride : 3, offset = interleaved ? p.offset : 0;
     const end = Math.min(index?.length ?? p.count, geometry.drawRange.start + geometry.drawRange.count, limit);
     for (let i = geometry.drawRange.start; i + 2 < end; i += 3) {
+      const ia = index ? index[i] : i, ib = index ? index[i + 1] : i + 1, ic = index ? index[i + 2] : i + 2;
       if (xyz) {
-        a.fromArray(xyz, (index ? index[i] : i) * 3);
-        b.fromArray(xyz, (index ? index[i + 1] : i + 1) * 3);
-        c.fromArray(xyz, (index ? index[i + 2] : i + 2) * 3);
+        floatPosition(a, xyz, ia * 3);
+        floatPosition(b, xyz, ib * 3);
+        floatPosition(c, xyz, ic * 3);
+      } else if (packed) {
+        shortPosition(a, packed, ia * stride + offset);
+        shortPosition(b, packed, ib * stride + offset);
+        shortPosition(c, packed, ic * stride + offset);
       } else {
-        a.fromBufferAttribute(p, index ? index[i] : i);
-        b.fromBufferAttribute(p, index ? index[i + 1] : i + 1);
-        c.fromBufferAttribute(p, index ? index[i + 2] : i + 2);
+        a.fromBufferAttribute(p, ia);
+        b.fromBufferAttribute(p, ib);
+        c.fromBufferAttribute(p, ic);
       }
       if (transform) { a.applyMatrix4(world); b.applyMatrix4(world); c.applyMatrix4(world); }
       if (supports && Math.max(a.y, b.y, c.y) - Math.min(a.y, b.y, c.y) < 2) continue;
@@ -50,7 +68,7 @@ export function lampCasters(group: THREE.Group, emit: (a: THREE.Vector3, b: THRE
       const side = normal.x * normal.x + normal.z * normal.z;
       if (side > normal.y * normal.y) {
         if (signs ? side <= 10 * 10 : side >= 0.01 * 0.01) emit(a, b, c);
-      } else if (wings && Math.abs(normal.y) > 0.003) emit(a, b, c);
+      } else if (parked && Math.abs(normal.y) > 0.003) emit(a, b, c);
     }
   }
   group.traverse((mesh) => {
@@ -80,8 +98,8 @@ export function lampCasters(group: THREE.Group, emit: (a: THREE.Vector3, b: THRE
     const signs = name === 'touge-structures-signs';
     // Aircraft and service vehicles share quantised parts. Reject whole
     // instances outside all light volumes before decoding any triangles.
-    const wings = name === 'parked-airframe' || name === 'parked-aircraft' || name === 'parked-service';
-    const bounded = wings && sources && mesh instanceof THREE.InstancedMesh;
+    const parked = name === 'parked-airframe' || name === 'parked-aircraft' || name === 'parked-service';
+    const bounded = parked && sources && mesh instanceof THREE.InstancedMesh;
     if (bounded && !geometry.boundingSphere) geometry.computeBoundingSphere();
     for (let j = 0; j < count; j++) {
       if (feet) local.makeTranslation(feet.getX(j), feet.getY(j), feet.getZ(j));
@@ -94,7 +112,7 @@ export function lampCasters(group: THREE.Group, emit: (a: THREE.Vector3, b: THRE
         const reach = (LAMP_REACH + bound.radius) ** 2;
         if (!sources.some(p => bound.center.distanceToSquared(p) <= reach)) continue;
       }
-      faces(geometry, supports, signs, transform, wings, end ?? Infinity);
+      faces(geometry, supports, signs, transform, parked, end ?? Infinity);
     }
   });
 }

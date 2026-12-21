@@ -23,11 +23,16 @@ function polygon() {
   return Array.from({ length: 8 }, () => new Vector3());
 }
 
+// Use fixed property reads for every clipped edge.
+function coordinate(v: Vector3, axis: 'x' | 'y' | 'z') {
+  return axis === 'x' ? v.x : axis === 'y' ? v.y : v.z;
+}
+
 /** Sutherland–Hodgman clipping against one half-space. */
 function clip(p: Vector3[], n: number, q: Vector3[], axis: 'x' | 'y' | 'z', sign: number, bias = 0) {
-  let m = 0, a = p[n - 1], da = sign * a[axis] - bias;
+  let m = 0, a = p[n - 1], da = sign * coordinate(a, axis) - bias;
   for (let i = 0; i < n; i++) {
-    const b = p[i], db = sign * b[axis] - bias;
+    const b = p[i], db = sign * coordinate(b, axis) - bias;
     if ((da < 0) !== (db < 0)) q[m++].lerpVectors(a, b, da / (da - db));
     if (db >= 0) q[m++].copy(b);
     da = db;
@@ -38,8 +43,9 @@ function clip(p: Vector3[], n: number, q: Vector3[], axis: 'x' | 'y' | 'z', sign
 
 function raster(a: Vector3, b: Vector3, c: Vector3, depth: Float32Array, start: number) {
   const x0 = Math.ceil(Math.min(a.x, b.x, c.x)), x1 = Math.floor(Math.max(a.x, b.x, c.x));
+  if (x1 < x0) return;
   const y0 = Math.ceil(Math.min(a.y, b.y, c.y)), y1 = Math.floor(Math.max(a.y, b.y, c.y));
-  if (x1 < x0 || y1 < y0) return;
+  if (y1 < y0) return;
   const ax = b.x - a.x, ay = b.y - a.y, bx = c.x - a.x, by = c.y - a.y;
   const det = ax * by - bx * ay;
   if (Math.abs(det) < 1e-8) return;
@@ -74,6 +80,18 @@ function stamp(p: Vector3[], n: number, sx: Vector3[], sz: Vector3[], out: Vecto
       const k = clip(sx, m, sz, 'z', z);
       if (k >= 3) project(sz, k, out, depth, start);
     }
+  }
+}
+
+// Pack one lamp into its channel of a shared tile.
+function packTile(data: Uint8Array, depth: Float32Array, i: number) {
+  const tile = i >> 2, j0 = ((Math.floor(tile / ACROSS) * WIDTH + tile % ACROSS) * TILE * 4) + (i & 3);
+  for (let p = 0; p < N; p++) {
+    const inv = depth[i * N + p];
+    if (inv <= 0) continue;
+    const d = NORMAL[p] / inv;
+    if (d >= LAMP_REACH) continue;
+    data[j0 + (Math.floor(p / TILE) * WIDTH + p % TILE) * 4] = Math.round(d * 255 / LAMP_REACH);
   }
 }
 
@@ -133,7 +151,8 @@ export function buildLampDepth(lights: readonly FieldLamp[], group: Group) {
     for (let z = Math.floor(z0 / CELL); z <= stopZ; z++) for (let x = Math.floor(x0 / CELL); x <= stopX; x++) {
       const list = grid.get(cell(x, z));
       if (!list) continue;
-      for (const i of list) {
+      for (let k = 0; k < list.length; k++) {
+        const i = list[k];
         if (mark[i] === serial) continue;
         mark[i] = serial;
         const src = sources[i];
@@ -148,15 +167,6 @@ export function buildLampDepth(lights: readonly FieldLamp[], group: Group) {
   lampCasters(group, emit, sources);
   lampPlants(group, (x, z) => grid.get(cell(Math.floor(x / CELL), Math.floor(z / CELL))), sources, paint);
   const data = new Uint8Array(Math.ceil(count / (ACROSS * 4)) * TILE * WIDTH * 4).fill(255);
-  for (let i = 0; i < count; i++) {
-    const tile = i >> 2, j0 = ((Math.floor(tile / ACROSS) * WIDTH + tile % ACROSS) * TILE * 4) + (i & 3);
-    for (let p = 0; p < N; p++) {
-      const inv = depth[i * N + p];
-      if (inv <= 0) continue;
-      const d = NORMAL[p] / inv;
-      if (d >= reach) continue;
-      data[j0 + (Math.floor(p / TILE) * WIDTH + p % TILE) * 4] = Math.round(d * 255 / reach);
-    }
-  }
+  for (let i = 0; i < count; i++) packTile(data, depth, i);
   return data;
 }
