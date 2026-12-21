@@ -7,7 +7,7 @@ import { LAMP_REACH } from './lampField';
 // window. The airfield's parked machinery stays in place under the work lights.
 const solids = new Set([
   'town-hotel', 'town-house', 'town-concrete', 'town-f1-concrete', 'town-handrail',
-  'utility-poles', 'transformers', 'street-lights', 'bus-stop', 'vending-machines', 'curve-mirrors',
+  'utility-poles', 'transformers', 'street-lights', 'bus-stop', 'vending-machines', 'curve-mirrors', 'parked-service',
   'touge-structures-solid', 'touge-structures-metal', 'touge-structures-signs', 'torii', 'hokora',
   'roadside-formed', 'roadside-block', 'roadside-shotcrete', 'roadside-steelwork',
   'noise-walls', 'bridge-steel', 'bridge-uprights', 'structures', 'gantries', 'emergency-phones',
@@ -78,9 +78,9 @@ export function lampCasters(group: THREE.Group, emit: (a: THREE.Vector3, b: THRE
     // Keep upright supports but leave the beam and the wide banner out.
     const supports = name === 'roadside-formed' || name === 'touge-structures-metal' || name === 'gantries';
     const signs = name === 'touge-structures-signs';
-    // Large instanced aircraft share one quantised part. Reject whole
+    // Aircraft and service vehicles share quantised parts. Reject whole
     // instances outside all light volumes before decoding any triangles.
-    const wings = name === 'parked-airframe' || name === 'parked-aircraft';
+    const wings = name === 'parked-airframe' || name === 'parked-aircraft' || name === 'parked-service';
     const bounded = wings && sources && mesh instanceof THREE.InstancedMesh;
     if (bounded && !geometry.boundingSphere) geometry.computeBoundingSphere();
     for (let j = 0; j < count; j++) {

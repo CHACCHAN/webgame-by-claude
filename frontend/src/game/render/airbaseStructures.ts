@@ -7,6 +7,7 @@ import { equipment, fireStation, fuelFarm, jetBays, observationPost, parkedEquip
 import { boardingStand, extinguisher, fighterShade, fuelDepot, guardSignal, observationCabin, type Fitting } from './airfieldFrames';
 import { flagCloth, flagFace, foldFlag, windBearing, windSleeve } from './airfieldWind';
 import { LIFT_SLAB } from './airbasePavement';
+import { addServiceVehicles } from './airfieldService';
 import { buildAirbaseScrub, scrubPlants } from './airbaseScrub';
 import type { ShadeCaster } from './farShade';
 import { LED, SODIUM, type Lamp, type SceneryQuality } from './TrackScenery';
@@ -498,7 +499,9 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   // ============================================================================================
   // Each tyre, shell and shadow refers to the same footprint and grade.
   // The tanker's long axis used to be local Z. All five now face -X.
-  for (const vehicle of env.vehicles ?? parkedEquipment(lane)) {
+  const positions = env.vehicles ?? parkedEquipment(lane);
+  const simple = quality.surfaceDetail ? addServiceVehicles(group, positions, LIFT_SLAB, shadows) : positions;
+  for (const vehicle of simple) {
     const { type } = vehicle;
     const root = parkedTransform(vehicle, LIFT_SLAB);
     const part = (bucket: THREE.BufferGeometry[], shape: THREE.BufferGeometry, colour: string,

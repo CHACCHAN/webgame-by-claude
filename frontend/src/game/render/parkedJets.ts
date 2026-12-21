@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { placementBounds } from './sceneryBounds';
 
 /**
  * The aircraft parked on Edwards' apron, from the fighters' own models (scenery: seen from 30 m to a few hundred).
@@ -38,14 +39,6 @@ export const parkedStats = { fetchMs: 0, readMs: 0, types: 0 };
 /** Fetch the baked aircraft (once). A failure leaves the stand-ins. */
 export function loadParkedJets(): Promise<void> {
   return (pending ??= load().catch((e) => console.warn('parked aircraft: the stand-ins', e)));
-}
-
-/**
- * `loadParkedJets`, waited for at most `ms`: on a slow link the course does not wait for scenery (the file goes on
- * loading, and the next build of the course has it).
- */
-export function parkedJetsWithin(ms: number): Promise<void> {
-  return Promise.race([loadParkedJets(), new Promise<void>((r) => setTimeout(r, ms))]);
 }
 
 /** the types that can be drawn from their models (after `loadParkedJets`) */
@@ -150,6 +143,7 @@ export function parkedFromModels(spots: ParkedSpot[]): THREE.Group | null {
       mesh.name = mat.name;
       const m = new THREE.Matrix4();
       places.forEach((s, i) => mesh.setMatrixAt(i, m.multiplyMatrices(s.matrix, p.toModel)));
+      placementBounds(mesh);
       group.add(mesh);
     }
   }

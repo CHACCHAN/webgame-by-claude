@@ -9,6 +9,7 @@ import { CAR_ORDER } from '../vehicle/carSpecs';
 import * as cars from './carAssets';
 import * as environment from './Environment';
 import * as parked from './parkedJets';
+import * as service from './airfieldService';
 import * as props from './props';
 import * as roadside from './roadsideModels';
 import * as surfaces from './surfaceTextures';
@@ -35,7 +36,7 @@ it('overlaps the first downloads with physics and layout, waits before placement
   const models = vi.spyOn(cars, 'loadCarTemplates').mockResolvedValue([]);
   const motorway = vi.spyOn(traffic, 'loadTrafficModels').mockResolvedValue();
   const jets = vi.spyOn(parked, 'loadParkedJets').mockResolvedValue();
-  vi.spyOn(parked, 'parkedJetsWithin').mockResolvedValue();
+  const trucks = vi.spyOn(service, 'loadServiceVehicles').mockResolvedValue();
   const verge = vi.spyOn(roadside, 'loadRoadsideModels').mockResolvedValue();
   const plantsLoad = vi.spyOn(plants, 'loadVegetation').mockResolvedValue();
   const rocks = vi.spyOn(surfaces, 'loadRockPhotos').mockResolvedValue();
@@ -80,6 +81,7 @@ it('overlaps the first downloads with physics and layout, waits before placement
   for (const step of [survey, objects, pictures, place]) expect(step).toHaveBeenCalledTimes(2);
   await game.switchCourse('edwards');
   expect(jets).toHaveBeenCalledOnce();
+  expect(trucks).toHaveBeenCalledOnce();
   expect(verge).toHaveBeenCalledOnce();
   game.releaseKept();
   expect(game['garageOccludersScenery']).toBeNull();
@@ -95,5 +97,10 @@ it('overlaps the first downloads with physics and layout, waits before placement
   await game.switchCourse('kirifuri-lakeside');
   expect(motorway).toHaveBeenLastCalledWith(['raijin', 'r34']);
   expect(models).toHaveBeenCalledExactlyOnceWith(['shiden']);
+  game.releaseKept();
+  game.quality.surfaceDetail = 0;
+  await game.switchCourse('edwards');
+  expect(trucks).toHaveBeenCalledOnce();
+  expect(jets).toHaveBeenCalledOnce();
   game.dispose();
 });

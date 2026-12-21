@@ -42,7 +42,8 @@ import { MOTION, motionCut, motionScene, motionState, type MotionBody } from './
 import { registerRigLights } from './render/coatGlint';
 import { ATTRACT_CAR, ensureVehicleModels, onModelWait, releaseUnusedVehicleModels, vehicleModelKey, vehicleModelReady, type VehicleModel } from './render/vehicleModels';
 import { KIRIFURI_CARS, loadTrafficModels } from './render/trafficModels';
-import { loadParkedJets, parkedJetsWithin, parkedStats } from './render/parkedJets';
+import { loadParkedJets, parkedStats } from './render/parkedJets';
+import { loadServiceVehicles } from './render/airfieldService';
 import { loadRockPhotos, loadSurfaceTextures } from './render/surfaceTextures';
 import { loadProps } from './render/props';
 import { loadRoadsideModels } from './render/roadsideModels';
@@ -284,7 +285,7 @@ const RACE_COMPILE_WAIT = 6000;
 const GARAGE_RUN = 150;
 /** … and its vehicle is built once no other has been asked for this long (ms; a held key repeats every 30–40 ms) */
 const GARAGE_SETTLE = 60;
-/** how long Edwards' load waits for the parked aircraft's models (ms) before it builds the stand-ins instead */
+/** One shared deadline for Edwards' parked aircraft and ground equipment. */
 const PARKED_WAIT = 6000;
 const NET_SEND_INTERVAL = 1 / 30;
 /** the acceleration sent with a state is smoothed over about this long (s): suspension chatter and wall hits are not a trend */
@@ -614,9 +615,8 @@ export class Game {
       course.style === 'autobahn' ? loadTrafficModels(CAR_ORDER) : null,
       course.id === 'kirifuri-lakeside' && surfaceDetail >= 2 ? loadTrafficModels(KIRIFURI_CARS) : null,
     ]);
-    // (Edwards' parked aircraft: their models come in meanwhile, see `buildWorld`; quality low keeps the stand-ins)
-    if (course.style === 'airbase' && surfaceDetail) void loadParkedJets();
-    return { track, terrain, assets };
+    const apron = course.style === 'airbase' && surfaceDetail ? Promise.all([loadParkedJets(), loadServiceVehicles()]) : null;
+    return { track, terrain, assets, apron };
   }
   /** how the last terrain was worked out (threads, ms, why not on workers): for probes */
   readonly terrainJob = terrainStats;
@@ -842,8 +842,8 @@ export class Game {
     const [terrain] = await Promise.all([
       ahead.terrain,
       ahead.assets,
-      // the aircraft parked on Edwards' apron are the fighters' own models (baked copies; quality low: the stand-ins)
-      course.style === 'airbase' && this.quality.surfaceDetail ? parkedJetsWithin(PARKED_WAIT) : null,
+      // On a slow link use whatever has arrived. A later build gets the rest.
+      ahead.apron && Promise.race([ahead.apron, new Promise<void>(r => setTimeout(r, PARKED_WAIT))]),
     ]);
     this.terrain = terrain;
     await this.yieldFrame(0.5, '道路と森を配置中');

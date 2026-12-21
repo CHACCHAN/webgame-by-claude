@@ -52,7 +52,7 @@ const KINDS = {
   props: {
     dir: path.join(BLENDER_DIR, 'props'), out: path.join(MODELS_DIR, 'props'), palette: false, textureSize: 2048, big: {}, outDir: true,
     ids: [
-      'street_light', 'wind_turbine', 'curve_mirror', 'vending_machine', 'torii', 'stone_lantern', 'bus_stop', 'traffic_cone',
+      'airfield_service', 'street_light', 'wind_turbine', 'curve_mirror', 'vending_machine', 'torii', 'stone_lantern', 'bus_stop', 'traffic_cone',
       'utility_pole', 'utility_pole_transformer',
       // the autobahn's (their textures and the sign atlas: ../tools/blender/props/paint_autobahn.py)
       'sign_gantry', 'emergency_phone', 'village_house', 'village_farmhouse', 'village_church',
@@ -139,6 +139,36 @@ function sortTriangles(prim) {
   acc.setArray(out);
 }
 
+// The support vehicles carry just a diffuse colour and three surface values per
+// corner. Keep the source GLB viewable in Blender. Combine the parts only here,
+// after reading the cavity bake from U. The fourth byte pads _ORM for WebGPU.
+function serviceSurfaces(doc) {
+  const surface = doc.createMaterial('service').setMetallicFactor(0).setRoughnessFactor(0.45);
+  const byte = x => Math.round(x * 255);
+  for (const mesh of doc.getRoot().listMeshes()) {
+    for (const p of mesh.listPrimitives()) {
+      const mat = p.getMaterial();
+      const uv = p.getAttribute('TEXCOORD_0');
+      if (!mat || !uv) throw new Error(`Missing service material or cavity bake on ${mesh.getName()}`);
+      const count = uv.getCount();
+      const tint = mat.getBaseColorFactor().slice(0, 3).map(byte);
+      const rough = byte(mat.getRoughnessFactor());
+      const metal = byte(mat.getMetallicFactor());
+      const colours = new Uint8Array(3 * count), orm = new Uint8Array(4 * count);
+      const tmp = [];
+      for (let i = 0; i < count; i++) {
+        const ao = uv.getElement(i, tmp)[0];
+        if (!(ao > 0 && ao <= 1)) throw new Error(`Invalid visibility on ${mesh.getName()}`);
+        colours.set(tint, 3 * i);
+        orm.set([byte(ao), rough, metal, 255], 4 * i);
+      }
+      const channel = (array, type) => doc.createAccessor('', uv.getBuffer()).setType(type).setArray(array).setNormalized(true);
+      p.setMaterial(surface).setAttribute('TEXCOORD_0', null)
+        .setAttribute('COLOR_0', channel(colours, 'VEC3')).setAttribute('_ORM', channel(orm, 'VEC4'));
+    }
+  }
+}
+
 /** the PNG files a nature script left next to its GLB, into the materials that are named for them */
 function addTextures(doc, raw, id) {
   const dir = path.dirname(raw);
@@ -181,6 +211,7 @@ async function optimise(raw, out, id) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
   const doc = await io.read(raw);
   sortByMaterial(doc);
+  if (id === 'airfield_service') serviceSurfaces(doc);
   if (kind.textures) addTextures(doc, raw, id);
   // no accessor dedup before quantisation: two parts of identical geometry (a train's two end cars) would become one
   // mesh shared by both nodes, and join + quantize then distort it (the L0's end cars came out squashed). meshopt's
