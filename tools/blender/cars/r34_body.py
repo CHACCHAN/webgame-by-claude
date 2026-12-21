@@ -199,28 +199,37 @@ def build_shell(mats):
         return 'paint'
 
     part = K.Part('shell')
-    part.grid(F, None, closed_v=True, mats=mat)
+    V = part.grid(F, None, closed_v=True, mats=mat)
+    # On the flat part of each door the station-to-station change in slope is much
+    # smaller than a packed normal step. Use longer quads to interpolate those steps.
+    # Weld to the nearest retained station so the sill and shoulder stay connected.
+    zs = S[:, 0, 2]
+    flat = np.flatnonzero(np.abs(zs) < 0.55)
+    keep = np.linspace(flat[0], flat[-1], 6).round().astype(int)
+    skin = np.flatnonzero((vfull > 4) & (vfull < 9))
+    weld = {}
+    for i in flat:
+        k = keep[np.argmin(np.abs(zs[keep] - zs[i]))]
+        if i != k:
+            weld.update({V[i][j]: V[k][j] for j in skin})
+    bmesh.ops.weld_verts(part.bm, targetmap=weld)
     bmesh.ops.remove_doubles(part.bm, verts=part.bm.verts, dist=1e-5)
     bmesh.ops.recalc_face_normals(part.bm, faces=part.bm.faces)
     obj = part.build(mats, merge_dist=1e-5)
     return obj, (P, named, us, vs, S), mat
 
 
-def rear_bumper(mats):
-    path = SH.rear_bumper_path()
-    n = len(path)
-    full = path + [(-x, z, -nx, nz) for x, z, nx, nz in reversed(path[:-1])]
-    rows = []
-    for i, (x, z, nx, nz) in enumerate(full):
-        k = i if i < n else 2 * (n - 1) - i
-        f = min(1.0, max(0.0, (k - 9) / (n - 12)))
-        prof = SH.rear_bumper_profile(f, x)
-        rows.append([(x + nx * pn, py, z + nz * pn) for pn, py in prof])
-    P = np.array(rows)
+def rear_bumper(mats, uncut):
+    # Sample before cutting the wheel openings. Some of the rim is inside the rear arch.
+    def width(z, y):
+        return uncut.onto(z, y, 'x', 1)[0]
+
+    half = SH.rear_bumper_rows(width)
+    P = np.concatenate([half, half[-2::-1] * (-1, 1, 1)])
     part = K.Part('rear_bumper')
     part.grid(P, 'paint', closed_v=True)
     # caps at both ends (inside the rear arches)
-    for i in (0, len(rows) - 1):
+    for i in (0, len(P) - 1):
         part.face([tuple(p) for p in P[i]], 'paint')
     bmesh.ops.remove_doubles(part.bm, verts=part.bm.verts, dist=1e-6)
     bmesh.ops.recalc_face_normals(part.bm, faces=part.bm.faces)
@@ -293,7 +302,8 @@ CUT_FRONT = True      # False: the nose stays uncut (fitdata tools: lamp / featu
 
 def build(mats, parent, tex):
     shell, grid, classify = build_shell(mats)
-    bumper = rear_bumper(mats)
+    uncut = FIT.Surface(shell)
+    bumper = rear_bumper(mats, uncut)
 
     def arches(which):
         cs = []
@@ -301,7 +311,7 @@ def build(mats, parent, tex):
             for s in (1, -1):
                 cs.append(cylinder_cutter((0, yc, zc), r, s * 0.50, s * 1.3))
         return cs
-    cut(shell, arches((SH.ARCH_F, SH.ARCH_R)) + (FIT.front_cutters(mats, FIT.Surface(shell)) if CUT_FRONT else []))
+    cut(shell, arches((SH.ARCH_F, SH.ARCH_R)) + (FIT.front_cutters(mats, uncut) if CUT_FRONT else []))
     cut(bumper, arches((SH.ARCH_R,)) + FIT.rear_cutters(mats))
     glass = split_material(shell, 'glass', 'glass')
     fit = K.Part('fittings')

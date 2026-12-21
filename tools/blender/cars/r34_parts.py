@@ -283,23 +283,22 @@ def handles(part, surf):
         FIT.patch(part, surf, FIT.resample(rep, 20), 'x', s, 'amber', lift=0.002, rings=2)
 
 
-def door_line(part, surf):
+def door_line(part, surf, stations):
     """the low character line on the doors (y ~0.52) from the front wheel arch to the rear one: a small ridge whose
     upper face tilts up (it catches the sky, a light line on photos) above a long shallow face back into the side"""
-    prof = [(0.540, 0.0006), (0.526, 0.0040), (0.520, 0.0050), (0.503, 0.0016), (0.488, 0.0006)]
-    zs = np.linspace(0.985, -0.985, 67)
+    prof = [(0.540, 0.0006), (0.535, 0.0006), (0.522, 0.0049),
+            (0.519, 0.0050), (0.496, 0.0006), (0.488, 0.0006)]
+    # Match the shell stations across the step into the front wing. Offset along X so
+    # each row stays on its station and the smooth ridge keeps the door seam's UVs.
+    end, fade = 0.985, 0.060
+    zs = np.r_[-end, stations[np.abs(stations) < end - 0.005], end]
+    taper = SH.bump(zs, -end + fade, end - fade, fade)
     for s in (1, -1):
         rows = []
-        for z in zs:
-            e = min(1.0, (0.985 - abs(z)) / 0.06)
-            e = e * e * (3 - 2 * e)
-            rows.append([surf.onto(z, y, 'x', s, 0.0006 + (lift - 0.0006) * e) for y, lift in prof])
-        for i in range(len(rows) - 1):
-            for k in range(len(prof) - 1):
-                q = [rows[i][k], rows[i + 1][k], rows[i + 1][k + 1], rows[i][k + 1]]
-                if any(p is None for p in q):
-                    continue
-                quad(part, q, 'paint', (s, 0.0, 0.0))
+        for z, t in zip(zs, taper):
+            rows.append([surf.onto(z, y, 'x', s) + (s * (0.0006 + t * (lift - 0.0006)), 0, 0)
+                         for y, lift in prof])
+        part.grid(np.array(rows), 'paint', flip=s < 0)
 
 
 def arch_lips(part, surf):
@@ -313,7 +312,16 @@ def arch_lips(part, surf):
             for a in np.radians(np.linspace(-22, 202, 113)):
                 ca, sa = math.cos(a), math.sin(a)
                 at = lambda rad, x: np.array((x, yc + rad * sa, zc + rad * ca))
-                row = [surf.onto(zc + (r + d) * ca, yc + (r + d) * sa, 'x', s, lift) for d, lift in prof]
+                # The foot of the bead has to bridge the sharp roll under the rear sill.
+                # Tuck it back against the panel at the ends, keeping the crown at 4 mm.
+                extra = 0.0
+                if zc < 0:
+                    foot = yc + (r + prof[0][0]) * sa
+                    # 0.235 mm keeps the old length of the details mesh after the fitted
+                    # displacement. Both arches share its position quantisation bounds.
+                    extra = np.interp(foot, (0.205, 0.22, 0.25, 0.34), (0, 0.0015, 0.0015, 0.000235))
+                row = [surf.onto(zc + (r + d) * ca, yc + (r + d) * sa, 'x', s,
+                                 lift + extra * (1 - lift / prof[-1][1])) for d, lift in prof]
                 # not across a vent or a seam: the lip lies on one sheet
                 if any(p is None for p in row) or max(p[0] * s for p in row) - min(p[0] * s for p in row) > 0.016:
                     rows.append(None)
@@ -452,11 +460,18 @@ def rbox(part, mat, centre, size, rot_x=0.0, bevel=0.01):
     part.merge(bm, mat, smooth=True)
 
 
+# Seat the back of the arm rest 20 mm into the door card.
+ARM_REST_X = 0.795
+
+
 def lining(part, grid, classify):
-    """the cabin's inside: the shell's inner face (moved in 2.5 cm, turned inwards) except the glass"""
+    """The inner face of the cabin. Keep the 25 mm reveal by the windows."""
     P, named, us, vs, S = grid
     zs = S[:, 0, 2]
     nr = S.shape[1]
+    # Under the belt line, a 25 mm skin left the arm rests in midair and cast bands
+    # through the paint in low sun. Ease the deeper cards back into the pillars.
+    card = SH.bump(zs, -0.70, 0.56, 0.20)
     rows = [i for i in range(len(us)) if -1.52 < zs[i] < 0.86]
     rows = rows[::2] + ([rows[-1]] if (len(rows) - 1) % 2 else [])
     cols = list(range(4, nr, 2)) + ([nr - 1] if (nr - 1 - 4) % 2 else [])
@@ -476,7 +491,10 @@ def lining(part, grid, classify):
                     p[0] *= sg
                     d = np.array((-p[0], 0.72 - p[1], 0.0))
                     nd = np.linalg.norm(d)
-                    q.append(p + d / max(nd, 1e-6) * 0.025)
+                    inside = p + d / max(nd, 1e-6) * 0.025
+                    if vs[b] <= 10:
+                        inside[0] += (sg * (ARM_REST_X - 0.020) - inside[0]) * card[a]
+                    q.append(inside)
                 c = np.mean(q, axis=0)
                 # grey lining over the belt (roof, pillars), dark door cards under it
                 quad(part, q, 'c_lining' if c[1] > 0.97 else 'interior', np.array((0.0, 0.72, c[2])) - c, smooth=True)
@@ -569,7 +587,7 @@ def furnish(mesh):
     CC.hand_brake(mesh, 0.055, 0.48, -0.38)
     CC.inside_mirror(mesh, 1.217, 0.165)
     for s in (1, -1):
-        CC.arm_rest(mesh, s * 0.795, 0.60, -0.30, 0.22, s)
+        CC.arm_rest(mesh, s * ARM_REST_X, 0.60, -0.30, 0.22, s)
     CC.shelf_speakers(mesh, 0.975, -1.38)
 
 
@@ -592,7 +610,7 @@ def build(mats, parent, shell, bumper, glass, grid, classify):
         frames(d, glass)
     handles(d, surf)
     arch_lips(d, Surfaces(shell, bumper))
-    door_line(d, surf)
+    door_line(d, surf, grid[-1][:, 0, 2])
     out.append(('details', d.build(mats, merge_dist=0)))
     import car_common as CC
     import hayate_kit as HK

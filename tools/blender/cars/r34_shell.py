@@ -476,34 +476,42 @@ def params(P, named, row_density=0.045, col_subdiv=None):
 
 # ---------------------------------------------------------------- the rear bumper (its own closed piece)
 
-def side_x(z, c=6):
-    """the shell's side at column c (no inset) at station z"""
-    flare = 0.030 * float(bump(z, -1.46, -1.20, 0.40)) + 0.018 * float(bump(z, 1.20, 1.46, 0.42))
-    taper = 0.012 * float(np.clip((abs(z) - 1.8) / 0.2, 0, 1))
-    return SIDE_X[c] - taper + flare * FLARE_W.get(c, 0.0)
-
-
-def rear_bumper_path(n_side=10, n_corner=26):
-    """plan outline of the rear bumper's face, left half: from inside the rear arch back to the centre line;
-    [(x, z, nx, nz)] with the outward normal"""
-    a, z0, b, ne = side_x(-2.0) + 0.002, -1.95, 0.36, 3.4
+def rear_bumper_rows(width, n_side=10, n_corner=26):
+    """Left half of the bumper, from inside the rear wheel opening to the centre of the tail.
+    width(z, y) samples the uncut quarter panel in the same frame."""
+    a, z0, b, ne = 0.852, -1.95, 0.36, 3.4
+    rim = 0.592  # top of the side face, just below the 8 mm return
+    turn = 0.15
     pts = []
-    for k in range(n_side):
-        z = -1.62 + (z0 + 1.62) * k / n_side
-        pts.append((side_x(z) + 0.002, z))
-    for k in range(n_corner + 1):
+    for z in np.linspace(-1.50, z0, n_side + 1):
+        # Stand just proud of the quarter. Fade the step into the rolled arch lip.
+        gap = 0.0013 + 0.0017 * _sstep((-z - 1.60) / 0.10)
+        pts.append((width(z, rim) + gap, z))
+    for k in range(1, n_corner + 1):
         th = (math.pi / 2) * k / n_corner
         c, s = max(math.cos(th), 0.0), max(math.sin(th), 0.0)
         pts.append((a * c ** (2 / ne), z0 - b * s ** (2 / ne)))
+    # Fair the start of the superellipse into the taper of the side.
     pts = np.array(pts)
-    out = []
+    blend = (pts[:, 1] < z0) & (pts[:, 1] > z0 - turn)
+    knots = pts[~blend]
+    pts[blend, 0] = pchip(-knots[:, 1], knots[:, 0])(-pts[blend, 1])
+
+    rows = []
     for i, (x, z) in enumerate(pts):
-        p0 = pts[max(0, i - 1)]
-        p1 = pts[min(len(pts) - 1, i + 1)]
-        t = p1 - p0
-        t /= np.linalg.norm(t)
-        out.append((x, z, -t[1], t[0]))        # tangent (dx, dz) turned to the right = outward
-    return out
+        t = pts[min(len(pts) - 1, i + 1)] - pts[max(0, i - 1)]
+        dx, dz = t / np.linalg.norm(t)
+        f = np.clip((i - n_side + 1) / (n_corner - 1), 0.0, 1.0)
+        prof = rear_bumper_profile(f, x)
+        # Follow the quarter down to the rolled edge. Lose its camber before the fins.
+        if z > z0 - turn:
+            weight = _sstep(1 + (z - z0) / turn)
+            station = max(z, z0)
+            top = width(station, rim)
+            # Leave the inside wall vertical.
+            prof[1:-1] = [(p + weight * (width(station, y) - top), y) for p, y in prof[1:-1]]
+        rows.append([(x - dz * p, y, z + dx * p) for p, y in prof])
+    return np.array(rows)
 
 
 def rear_bumper_profile(f, x=0.0):
