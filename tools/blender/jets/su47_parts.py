@@ -70,8 +70,9 @@ def sphere(part, mat, centre, r, seg=12, rings=8, axis=(0, 1, 0), squash=(1, 1, 
             v.co = K.B(*g)
 
 
-def wheel(part, centre, radius, width, rim, seg=44, side=1):
+def wheel(part, centre, radius, width, rim, seg, side=1):
     """a tyre with three tread grooves and a dished hub with lug bolts, about the x axis; `side`: hub open face"""
+    # 36 and 44 sides keep both tyre arcs within one position step (1.38 mm) of a circle.
     w = width / 2
     R = radius
     tyre = [(rim, -w * 0.86), (rim + 0.035, -w * 0.98), (R - 0.07, -w), (R - 0.02, -w * 0.82), (R, -w * 0.58),
@@ -90,11 +91,11 @@ def wheel(part, centre, radius, width, rim, seg=44, side=1):
                   (centre[0] - w * 0.66 * o, centre[1], centre[2]), rim * 0.17, seg=14)
     brake = [(rim, w * 0.86 * o), (rim - 0.02, w * 0.8 * o), (rim - 0.04, w * 0.55 * o), (rim * 0.5, w * 0.62 * o), (0.0, w * 0.62 * o)]
     part.revolve('sw_metal', brake, centre, axis=(1, 0, 0), seg=seg)
-    # wheel bolts: a ring of 10 small heads on the hub
+    # Ten hex heads seated in the hub. Only the outer ends show.
     for k in range(10):
         a = 2 * math.pi * k / 10
         p = (centre[0] - w * 0.22 * o, centre[1] + rim * 0.65 * math.cos(a), centre[2] + rim * 0.65 * math.sin(a))
-        part.cylinder('sw_metal', p, (p[0] - 0.022 * o, p[1], p[2]), 0.013, seg=8)
+        part.revolve('sw_metal', [(0.013, 0.0), (0.013, 0.022), (0.0, 0.022)], p, axis=(-o, 0, 0), seg=6, smooth=False)
 
 
 def link(part, a, b, r, mat='sw_strut', seg=14):
@@ -113,7 +114,6 @@ def nose_gear(leg, wheels):
     """the nose leg (hinge, strut, braces, FOD mudguard, lamps, doors) into `leg`; twin wheels & axle into `wheels`"""
     x, r, z = NOSE_WHEEL
     H = NOSE_HINGE
-    axle = (0.0, r, z)
     knee = (0.0, 1.02, z + 0.115)
     low = (0.0, r + 0.1, z + 0.012)
     link(leg, H, knee, 0.082, 'sw_strut', 20)
@@ -121,14 +121,16 @@ def nose_gear(leg, wheels):
     link(leg, knee, low, 0.052, 'sw_chrome', 18)
     # the axle's block between the wheels
     leg.box('sw_strut', -0.085, 0.085, r - 0.07, r + 0.13, z - 0.075, z + 0.085, bevel=0.02)
-    torque_links(leg, (0.0, 0.98, z + 0.2), (0.0, r + 0.08, z + 0.1), (0.0, 0.0, 0.16))
-    # signature Su-27/Su-47 twin-wheel nose FOD mudguard / spray deflector mounted aft of the wheels
-    M_fod = np.eye(4)
-    M_fod[:3, :3] = K.rot_matrix((1, 0, 0), math.radians(-26.0))
-    M_fod[:3, 3] = (0.0, r + 0.18, z - 0.36)
-    leg.box('sw_strut', -0.34, 0.34, -0.010, 0.010, -0.15, 0.15, matrix=M_fod, bevel=0.004)
+    torque_links(leg, (0.0, 0.98, z + 0.2), (0.0, r + 0.08, z + 0.068), (0.0, 0.0, 0.16))
+    # The spray guard stays on the leg. Arc over the swept tops of both tyres at up to 45° of steer.
+    guard = []
+    for deg in range(-10, 56, 11):
+        a = math.radians(deg)
+        guard.append([(w, r + h * math.cos(a), z - 0.18 - h * math.sin(a))
+                      for w, h in ((-0.39, 0.365), (0.39, 0.365), (0.39, 0.38), (-0.39, 0.38))])
+    leg.loft(guard, 'sw_strut', cap0=True, cap1=True)
     for sx in (-1, 1):
-        link(leg, (0.07 * sx, r + 0.08, z - 0.05), (0.20 * sx, r + 0.16, z - 0.32), 0.014, 'sw_metal', 8)
+        link(leg, (0.0, 0.75, z + 0.06), (0.11 * sx, r + 0.372, z - 0.18), 0.006, 'sw_metal', 8)
     # hydraulic conduit along the aft face of the nose strut
     leg.tube([(0.06, H[1] - 0.08, z + 0.15), (0.068, 1.38, z + 0.05), (0.062, 1.04, z + 0.04)], 0.010, 'sw_metal', seg=8)
     # the drag brace back up into the bay, the retraction jack beside it
@@ -144,20 +146,23 @@ def nose_gear(leg, wheels):
         link(leg, (0.0, 1.34, z + 0.15), (c[0], c[1], c[2] - 0.03), 0.018, 'sw_metal', 10)
     # the bay's doors, hanging open beside the leg
     # (the bay's forward part is shut again once the leg is down: only the pair at the leg stays open)
+    # Follow the keel's slope. The hinge arms start inside the door, the inner skin laps the outer one.
+    door_z = z + 0.62
+    aft, fore = (SH.fb_bottom_y(SH.Z0 - dz, 0.33) for dz in (door_z - 0.5, door_z + 0.5))
+    slope = K.rot_matrix((1, 0, 0), -math.atan(fore - aft))
     for sx in (-1, 1):
         M = np.eye(4)
-        tilt = math.radians(14.0) * sx
-        M[:3, :3] = K.rot_matrix((0, 0, 1), tilt)
-        M[:3, 3] = (0.33 * sx, 1.775, z + 0.62)
-        leg.box('sw_black', -0.010, 0.010, -0.31, 0.0, -0.5, 0.5, matrix=M, bevel=0.004)
-        leg.box('sw_primer', -0.017 * sx - 0.004, -0.017 * sx + 0.004, -0.285, -0.025, -0.47, 0.47, matrix=M)
-        # two hinge arms up into the bay
+        M[:3, :3] = slope @ K.rot_matrix((0, 0, 1), math.radians(14.0) * sx)
+        M[:3, 3] = (0.33 * sx, (aft + fore) / 2 - 0.016, door_z)
+        leg.box('sw_black', -0.010, 0.010, -0.31, 0.0, -0.5, 0.5, matrix=M, bevel=0.004, seg=1)
+        leg.box('sw_primer', -0.012 * sx - 0.005, -0.012 * sx + 0.005, -0.285, -0.025, -0.47, 0.47, matrix=M)
         for dz in (-0.34, 0.34):
-            link(leg, (0.3 * sx, 1.75, z + 0.62 + dz), (0.2 * sx, 1.9, z + 0.62 + dz), 0.016, 'sw_metal', 10)
+            foot = M @ (-0.010 * sx, -0.042, dz, 1)
+            link(leg, foot[:3], (0.2 * sx, 1.9, door_z + dz), 0.016, 'sw_metal', 10)
     # the wheels on their common axle
     wheels.cylinder('sw_metal', (-x - 0.02, r, z), (x + 0.02, r, z), 0.045, seg=16)
     for sx in (-1, 1):
-        wheel(wheels, (x * sx, r, z), r, 0.24, 0.17, seg=44, side=-sx)
+        wheel(wheels, (x * sx, r, z), r, 0.24, 0.17, seg=36, side=-sx)
 
 
 def main_gear(leg, sx):
@@ -179,14 +184,15 @@ def main_gear(leg, sx):
     link(leg, tuple(np.array(H) * 0.6 + np.array(foot) * 0.4), (1.1 * sx, 1.36, z + 0.25), 0.04, 'sw_strut', 14)
     link(leg, tuple(np.array(H) * 0.7 + np.array(foot) * 0.3), (1.62 * sx, 1.5, z + 1.0), 0.032, 'sw_metal', 12)
     leg.cylinder('sw_strut', (H[0], H[1], H[2] - 0.16), (H[0], H[1], H[2] + 0.16), 0.07, seg=14)
-    wheel(leg, (x * sx, r, z), r, 0.34, 0.27, seg=52, side=-sx)
+    wheel(leg, (x * sx, r, z), r, 0.34, 0.27, seg=44, side=-sx)
     # the door carried by the leg, outboard of it
     M = np.eye(4)
-    M[:3, :3] = K.rot_matrix((0, 0, 1), math.radians(-14.0) * sx)
-    M[:3, 3] = (1.9 * sx, 1.47, z + 0.12)
-    leg.box('sw_black', -0.012, 0.012, -0.5, 0.0, -0.5, 0.55, matrix=M, bevel=0.004)
-    leg.box('sw_primer', -0.02 * sx - 0.004, -0.02 * sx + 0.004, -0.47, -0.03, -0.46, 0.51, matrix=M)
-    link(leg, tuple(np.array(H) * 0.75 + np.array(foot) * 0.25), (1.9 * sx, 1.3, z + 0.2), 0.02, 'sw_metal', 10)
+    M[:3, :3] = K.rot_matrix((0, 0, 1), math.radians(-10.0) * sx)
+    M[:3, 3] = (1.90 * sx, 1.47, z + 0.12)
+    leg.box('sw_black', -0.012, 0.012, -0.44, 0.0, -0.5, 0.55, matrix=M, bevel=0.004, seg=1)
+    leg.box('sw_primer', -0.014 * sx - 0.005, -0.014 * sx + 0.005, -0.41, -0.03, -0.46, 0.51, matrix=M)
+    mount = M @ (-0.014 * sx, -0.16, 0.08, 1)
+    link(leg, tuple(np.array(H) * 0.75 + np.array(foot) * 0.25), mount[:3], 0.02, 'sw_metal', 10)
 
 
 def fold_of(hinge, down, stowed):
@@ -251,7 +257,7 @@ def cockpit_skins(atlas):
             yt = np.interp(x, [p[0] for p in reversed(top)], [p[1] for p in reversed(top)])
             y = lerp_(2.62, yt, v)
             row.append((x, y, Z(5.12)))
-            ruv.append((0.37 + x, (y - 2.62)))
+            ruv.append((0.37 * (1 + c), y - 2.62))
         pr.append(row)
         puv.append(ruv)
     skins.append(PanelSkin('panel', panel, pr, puv, out=(0.0, 0.0, -1.0), smooth=False))
@@ -284,14 +290,15 @@ def cockpit_fittings(part, pilot=True):
     back_c = np.array((0.0, FLOOR + 0.24, seat_z - 0.02)) + np.array(up) * 0.5
     part.obox('sw_seat', tuple(back_c), (0.46, 1.0, 0.13), axes=((1, 0, 0), up, fwd), bevel=0.02)
     part.obox('sw_cushion', tuple(back_c + np.array(fwd) * 0.075 - np.array(up) * 0.1), (0.36, 0.66, 0.04), axes=((1, 0, 0), up, fwd), bevel=0.012)
-    head = back_c + np.array(up) * 0.56 + np.array(fwd) * 0.03
+    # Keep the head box behind the helmet and the telescopic tubes retracted under the falling canopy.
+    head = back_c + np.array(up) * 0.46 - np.array(fwd) * 0.024
     part.obox('sw_seat', tuple(head), (0.31, 0.23, 0.21), axes=((1, 0, 0), up, fwd), bevel=0.022)
     part.obox('sw_cushion', tuple(head + np.array(fwd) * 0.108), (0.21, 0.16, 0.032), axes=((1, 0, 0), up, fwd), bevel=0.01)
     for sx in (-1, 1):
         a = back_c + np.array((0.19 * sx, 0, 0)) + np.array(up) * 0.1 - np.array(fwd) * 0.03
         # K-36D twin telescopic stabilization booms with chrome end caps & cheek guards
-        part.cylinder('sw_metal', tuple(a), tuple(a + np.array(up) * 0.70), 0.032, seg=12)
-        part.cylinder('sw_chrome', tuple(a + np.array(up) * 0.69), tuple(a + np.array(up) * 0.75), 0.026, seg=12)
+        part.cylinder('sw_metal', tuple(a), tuple(a + np.array(up) * 0.41), 0.032, seg=12)
+        part.cylinder('sw_chrome', tuple(a + np.array(up) * 0.40), tuple(a + np.array(up) * 0.46), 0.026, seg=12)
         part.obox('sw_seat', tuple(head + np.array((0.165 * sx, 0, 0)) + np.array(fwd) * 0.04), (0.035, 0.20, 0.14),
                   axes=((1, 0, 0), up, fwd), bevel=0.008)
         # thigh bolsters along seat pan
@@ -332,8 +339,9 @@ def pilot_figure(part, seat_z, up, fwd):
     chest = hip + up * 0.36 + fwd * 0.02
     neck = hip + up * 0.60 + fwd * 0.03
     # torso: hips to shoulders
-    part.tube([tuple(hip), tuple(hip + up * 0.2 + fwd * 0.02), tuple(chest), tuple(neck - up * 0.04)], [0.15, 0.155, 0.165, 0.11], 'sw_suit',
-              seg=14, ry=[0.11, 0.115, 0.115, 0.08], twist_ref=tuple(fwd))
+    part.tube([tuple(hip), tuple(hip + up * 0.2 + fwd * 0.02), tuple(chest), tuple(neck - up * 0.09), tuple(neck + up * 0.055)],
+              [0.15, 0.155, 0.165, 0.15, 0.095], 'sw_suit',
+              seg=14, ry=[0.11, 0.115, 0.115, 0.105, 0.08], twist_ref=tuple(fwd))
     part.obox('sw_harness', tuple(chest + fwd * 0.115), (0.2, 0.16, 0.02), axes=((1, 0, 0), tuple(up), tuple(fwd)), bevel=0.008)
     head = neck + up * 0.15 + fwd * 0.03
     sphere(part, 'sw_helmet', tuple(head), 0.142, seg=22, rings=14, squash=(0.95, 1.0, 1.08))
@@ -341,7 +349,7 @@ def pilot_figure(part, seat_z, up, fwd):
     sphere(part, 'sw_helmet', tuple(head + np.array((0.0, 0.052, 0.042))), 0.126, seg=18, rings=8, squash=(0.92, 0.42, 0.72))
     # the visor: a dark band over the face
     sphere(part, 'sw_visor', tuple(head + np.array((0, 0.0, 0.012))), 0.146, seg=22, rings=10, axis=(0, 0, 1), squash=(0.93, 0.86, 1.05),
-           a0=math.radians(108), a1=math.radians(178))
+           a0=math.radians(108))
     # KM-34 oxygen mask, side bayonet straps, and corrugated hose
     part.box('sw_dark', -0.045, 0.045, head[1] - 0.115, head[1] - 0.03, head[2] + 0.1, head[2] + 0.17, bevel=0.02)
     for sx in (-1, 1):
@@ -349,11 +357,12 @@ def pilot_figure(part, seat_z, up, fwd):
     part.tube([(0.0, head[1] - 0.1, head[2] + 0.13), (0.03, head[1] - 0.22, head[2] + 0.12), (0.1, chest[1] - 0.02, chest[2] + 0.12)], 0.02,
               'sw_dark', seg=10)
     for sx in (-1, 1):
-        sh = chest + np.array((0.19 * sx, 0.13, 0.0))
+        sh = chest + up * 0.12 + np.array((0.13 * sx, 0, 0))
         # the left hand on the throttle, the right on the stick
         hand = np.array((0.30, 2.93, Z(5.6))) if sx > 0 else np.array((0.03, FLOOR + 0.42, Z(5.71)))
         elbow = (sh + hand) / 2 + np.array((0.07 * sx, -0.12, -0.03))
-        part.tube([tuple(sh), tuple(elbow), tuple(hand)], [0.058, 0.05, 0.04], 'sw_suit', seg=10)
+        shoulder = sh + np.array((0.055 * sx, -0.018, 0.025))
+        part.tube([tuple(sh), tuple(shoulder), tuple(elbow), tuple(hand)], [0.066, 0.065, 0.05, 0.04], 'sw_suit', seg=10)
         sphere(part, 'sw_glove', tuple(hand), 0.045, seg=12, rings=8)
         # thigh to the knee, shin down to the pedals under the panel
         h0 = hip + np.array((0.1 * sx, -0.02, 0.05))
@@ -375,13 +384,14 @@ def details(part):
         part.box('sw_metal', min(0.0, ax * 0.055) - 0.003 * (1 - abs(ax)), max(0.0, ax * 0.055) + 0.003 * (1 - abs(ax)),
                  tip_y - 0.008 + min(0.0, ay * 0.055) - 0.003 * (1 - abs(ay)),
                  tip_y - 0.008 + max(0.0, ay * 0.055) + 0.003 * (1 - abs(ay)),
-                 Z(0.36), Z(0.28), bevel=0.0015)
+                 Z(0.36), Z(0.28), bevel=0.0018, seg=1)
     # the infra-red search and track ball ahead of the windscreen, set to starboard
     d = 4.02
     x = -0.10
     y = SH.fb_top_y(d, x)
-    sphere(part, 'sw_irst', (x, y + 0.035, Z(d)), 0.115, seg=22, rings=14)
-    part.revolve('sw_black', [(0.138, 0.0), (0.128, 0.042), (0.119, 0.062)], (x, y - 0.03, Z(d)), axis=(0, 1, 0), seg=22)
+    # Only the dome projects above the collar, whose lip overlaps its equator.
+    sphere(part, 'sw_irst', (x, y + 0.035, Z(d)), 0.115, seg=22, rings=8, a0=math.pi * 3 / 7)
+    part.revolve('sw_black', [(0.138, 0.0), (0.128, 0.042), (0.119, 0.062), (0.108, 0.062)], (x, y - 0.03, Z(d)), axis=(0, 1, 0), seg=22)
     # blade antennas: on the spine, under the nose, under the belly
     for (d, top, h) in ((9.6, True, 0.26), (3.7, False, 0.22), (13.0, False, 0.24)):
         y = SH.fb_top_y(d, 0) - 0.02 if top else (SH.fb_bottom_y(d) + 0.02 if d < 12 else SH.DK_BELLY(d) + 0.02)
@@ -405,17 +415,24 @@ def details(part):
         xa = SH.fb_side_x(d_aoa, 2.38) * sx
         part.cylinder('sw_metal', (xa - 0.01 * sx, 2.38, Z(d_aoa)), (xa + 0.065 * sx, 2.38, Z(d_aoa)), 0.010, seg=10, r2=0.006)
         part.box('sw_metal', min(xa + 0.015 * sx, xa + 0.062 * sx), max(xa + 0.015 * sx, xa + 0.062 * sx),
-                 2.374, 2.388, Z(d_aoa + 0.06), Z(d_aoa - 0.005), bevel=0.002)
+                 2.374, 2.388, Z(d_aoa + 0.06), Z(d_aoa - 0.005), bevel=0.002, seg=1)
+    # Each moving root has a fixed bearing and a spindle on the actual pitch axis, inside the root rib.
+    profile = [(0.072, -0.09), (0.061, -0.010), (0.052, -0.005), (0.030, -0.005), (0.030, 0.024)]
+    for surface in (SH.CANARD, SH.STAB):
+        for sx in (-1, 1):
+            root = (sx * surface['root'], surface['y'], Z(surface['pivot']))
+            part.revolve('sw_black', profile, root, axis=(sx, 0, 0), seg=14,
+                         mat_of=lambda k: 'sw_metal' if k == 3 else 'sw_black')
     # navigation lamps: red on the left tip, green on the right, white on the fins' tops
     tip = SH.WING_TIP
     le, c, _ = SH.wing_station(tip - 0.16)
     for sx, name in ((1, 'lamp_red'), (-1, 'lamp_green')):
-        sphere(part, name, ((tip - 0.045) * sx, SH.WING_Y, Z(le + 0.33 * c)), 0.05, seg=16, rings=10, squash=(0.9, 0.55, 3.2))
+        sphere(part, name, ((tip - 0.045) * sx, SH.WING_Y, Z(le + 0.33 * c)), 0.05, seg=16, rings=8, squash=(0.9, 0.55, 3.2))
     b = SH.fin_span() - SH.FIN['cut'] - 0.02
     (fx, fy), _ = SH.fin_frame(b)
     le, c, _ = SH.fin_station(b)
     for sx in (-1, 1):
-        sphere(part, 'lamp_white', (fx * sx, fy, Z(le + c + 0.01)), 0.04, seg=12, rings=8, squash=(0.6, 1.0, 1.6))
+        sphere(part, 'lamp_white', (fx * sx, fy, Z(le + c + 0.01)), 0.04, seg=12, rings=6, squash=(0.6, 1.0, 1.6))
     # one more white lamp under the nose (the lower anti-collision light's place)
     yb = SH.fb_bottom_y(4.9)
-    sphere(part, 'lamp_white', (0.0, yb + 0.01, Z(4.9)), 0.045, seg=12, rings=8, squash=(1.0, 0.5, 1.4))
+    sphere(part, 'lamp_white', (0.0, yb + 0.01, Z(4.9)), 0.045, seg=12, rings=6, squash=(1.0, 0.5, 1.4))

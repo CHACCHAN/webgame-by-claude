@@ -370,7 +370,7 @@ def paint_deck_top(c):
     L, H = c.size
     d0 = SH.DK_STATIONS[0]
     U = lambda d: d - d0
-    frames = [8.3, 9.2, 10.0, 10.8, 11.6, 12.4, 13.3, 14.2, 15.1, 16.0, 16.9, 17.6, 18.4]
+    frames = [8.3, 9.2, 10.0, 10.8, 11.6, SH.SPAR_FRAMES[0], 13.3, SH.SPAR_FRAMES[1], 15.1, 16.0, 16.9, 17.6, 18.4]
     longs = [0.45, 0.85, 1.22, 1.62, 1.88]
     c.cells([0] + [U(d) for d in frames] + [L], [0] + longs + [H], amount=0.08)
     c.grid([U(d) for d in frames], [], rivets=0.05)
@@ -440,6 +440,9 @@ def paint_deck_bottom(c):
     c.path(pts)
     c.line((U(8.3), 1.9), (U(10.4), 1.9))
     c.weather()
+    # Do not encode streaks and gloss in the cutout. Leave a border for filtering at its edges.
+    a, b, x, y = SH.DK_BURIED
+    c.fill(BLACK, BLACK_ROUGH, 0.0, c.box(U(a) + 0.08, x + 0.08, U(b) - 0.08, y - 0.08, soft=0.03))
 
 
 def paint_beaver(c):
@@ -506,12 +509,12 @@ def paint_wing(c, upper):
     x0 = 1.9
     X = lambda x: x - x0
     F = lambda f: f * H
-    ribs = [2.6, 3.3, 4.0, 4.8, 5.6, 6.4, 7.2, 7.9]
-    spars = [0.14, 0.32, 0.55, 0.74]
+    ribs = [SH.FIRST_RIB, 3.3, 4.0, 4.8, 5.6, 6.4, 7.2, 7.9]
+    spars = [0.14, *SH.WING_SPARS, 0.74]
     c.cells([0] + [X(x) for x in ribs] + [L], [0] + [F(f) for f in spars] + [H], amount=0.06)
     # the leading-edge flap's hinge, two spars, the trailing-edge surfaces' hinge line
     c.line((X(3.1), F(0.14)), (X(8.05), F(0.14)), 0.014)
-    for f in (0.32, 0.55):
+    for f in SH.WING_SPARS:
         c.line((X(2.0), F(f)), (X(8.2), F(f)))
         c.dots((X(2.0), F(f) + 0.035), (X(8.2), F(f) + 0.035), 0.05)
     c.line((X(3.75), F(0.74)), (X(8.0), F(0.74)), 0.016)

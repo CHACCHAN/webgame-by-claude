@@ -110,16 +110,13 @@ class Skin:
     """
     rows[j][i]: points (x, y, z) in the game frame; uv[j][i]: (u, v) in metres on `sheet`. A closed ring repeats
     its first point at the end (the seam). `mats(i, j)` may name another material for a quad (the canopy's glass),
-    `skip(i, j)` leaves a quad out (the cockpit's opening), `double(i, j)` gives a quad a second face looking the
-    other way, 5 mm behind it (a canopy frame seen from inside: the game draws one side of a face).
+    `skip(i, j)` leaves a quad out (the cockpit's opening, cells that get their own UVs for lettering).
     `out`: which way the faces look: None = away from each ring's own middle (a loft), 'up' / 'down' / a vector =
     towards it (a sheet), 'in' = towards the ring's middle (a duct).
     """
 
-    def __init__(self, name, sheet, rows, uv, mirror=False, out=None, mat=AIRFRAME, mats=None, skip=None, smooth=True,
-                 double=None):
+    def __init__(self, name, sheet, rows, uv, mirror=False, out=None, mat=AIRFRAME, mats=None, skip=None, smooth=True):
         self.name, self.sheet = name, sheet
-        self.double = double
         self.rows, self.uv = rows, uv
         self.mirror, self.out = mirror, out
         self.mat, self.mats, self.skip, self.smooth = mat, mats, skip, smooth
@@ -175,14 +172,6 @@ class Skin:
                 for loop, k in zip(f.loops, keep):
                     a, b = idx[k]
                     loop[layer].uv = uvs[a][b]
-                if self.double and self.double(i, j):
-                    f.normal_update()
-                    back = [bm.verts.new(v.co - f.normal * 0.005) for v in f.verts]
-                    g = bm.faces.new(back[::-1])
-                    g.material_index, g.smooth = f.material_index, False
-                    for loop, k in zip(g.loops, keep[::-1]):
-                        a, b = idx[k]
-                        loop[layer].uv = uvs[a][b]
         if self.mirror and sign > 0:
             self.emit(part, atlas, -1)
 

@@ -136,8 +136,14 @@ def canopy_point(d, t):
     """t: 0 at the sill … 1 at the top"""
     ws = CN_WS(d)
     ys = fb_top_y(d, ws)
-    top = max(CN_TOP(d), ys + 1e-4)
+    # The windscreen starts in one point. At the other end the fairing runs into the spine.
+    top = CN_TOP(d)
+    if ws == 0 or top <= ys:
+        return (0.0, fb_top_y(d, 0.0), Z(d))
     a = t * math.pi / 2
+    # The sill lies on the faceted fuselage, a little below its analytic section.
+    if t == 0:
+        return (ws, ys - 0.012, Z(d))
     return (ws * max(0.0, math.cos(a)) ** (2 / CN_E), ys + (top - ys) * math.sin(a) ** (2 / CN_E), Z(d))
 
 
@@ -153,8 +159,8 @@ def canopy_skin(atlas):
             return S.AIRFRAME
         return 'glass'
 
-    # the frames beside the glass are seen from inside too
-    return S.Skin('canopy', sheet, rows, uv, mirror=True, mats=mats, double=lambda i, j: j < jg and mats(i, j) == S.AIRFRAME)
+    # The airframe material already shows both sides of the frame through the glass.
+    return S.Skin('canopy', sheet, rows, uv, mirror=True, mats=mats)
 
 
 # ------------------------------------------------------------------------------------------------ lifting surfaces
@@ -236,6 +242,9 @@ def panel_skins(atlas, name, stations, n_chord, v_ref, frame, mirror=True, densi
         ru, rl = [], []
         for k in range(n_chord + 1):
             h = yt[k] * t * c
+            # Short chords still need two distinct skins on the GLB's 1.38 mm position grid.
+            if h > 0:
+                h = max(h, 0.0008)
             ru.append((x + nrm[0] * h, y + nrm[1] * h, Z(le + c * xs[k])))
             rl.append((x - nrm[0] * h, y - nrm[1] * h, Z(le + c * xs[k])))
         up.append(ru)
@@ -254,15 +263,47 @@ def panel_skins(atlas, name, stations, n_chord, v_ref, frame, mirror=True, densi
 def tip_stations(x0, x1, fn, r, extra=()):
     """span stations from x0 to x1, closer together over the rounded tip of radius r"""
     xs = list(extra)
-    for a in (25, 45, 62, 76, 86, 90):
+    # A ring at 86° quantised to one line, laying the upper and lower skins over each other.
+    for a in (25, 45, 62, 77, 90):
         xs.append(x1 - r + r * math.sin(math.radians(a)))
     return [(x, *fn(x)) for x in sorted(set(xs))]
 
 
+# Share the root section with the deck along the exposed part of the wing. The leading edge runs
+# under the shoulder and the trailing edge under the boom, so the ends still tuck into the body.
+WING_SPARS = (0.32, 0.55)   # chord fractions
+SPAR_FRAMES = (12.4, 14.2)  # their ends on the deck, metres from the nose
+FIRST_RIB = 2.6
+WING_CHORD_STEPS = 26
+ROOT_FIRST, ROOT_LAST = 4, 18
+_root_le, _root_chord, _ = wing_station(WING_ROOT)
+WING_JOIN = [_root_le + _root_chord * x for x in aerofoil(WING_CHORD_STEPS)[0][ROOT_FIRST:ROOT_LAST + 1]]
+
+
 def wing_skins(atlas):
-    xs = [1.9, 2.0, 2.12, 2.26, 2.42, 2.58, 2.74, 2.9, 3.06, 3.25, 3.48, 3.7, 3.95, 4.4, 5.0, 5.6, 6.3, 6.9, 7.5, WING_TIP - WING_TIP_R]
+    xs = [1.9, WING_ROOT, 2.12, 2.26, 2.42, 2.58, 2.74, 2.9, 3.06, 3.25, 3.48, 3.7, 3.95, 4.4, 5.0, 5.6, 6.3, 6.9, 7.5, WING_TIP - WING_TIP_R]
     st = tip_stations(1.9, WING_TIP, wing_station, WING_TIP_R, xs)
-    return panel_skins(atlas, 'wing', st, 26, 4.2, lambda s: ((s, WING_Y), (0.0, 1.0, 0.0)))
+    skins = panel_skins(atlas, 'wing', st, WING_CHORD_STEPS, 4.2, lambda s: ((s, WING_Y), (0.0, 1.0, 0.0)))
+    # The two skins share UVs. Carry their spar joints into the deck frames, tapering to zero correction
+    # by the first rib. Keep the hinges fixed and the shift linear across both joints.
+    da, db = SPAR_FRAMES
+
+    def shift(f):
+        t = (_root_le + f * _root_chord - da) / (db - da)
+        return lerp(*WING_SPARS, t) - f
+
+    offsets = [0, shift(0.24), shift(0.62), 0]
+    h = skins[0].sheet.size[1]
+    for x, row in zip(xs, skins[0].uv):
+        if x >= FIRST_RIB:
+            break
+        span = min(1, (FIRST_RIB - x) / (FIRST_RIB - WING_ROOT))
+        for i, (u, v) in enumerate(row):
+            dv = np.interp(v / h, [0.14, 0.24, 0.62, 0.74], offsets)
+            row[i] = (u, v + dv * span * h)
+    for skin in skins:
+        skin.skip = lambda i, j: j == 0 and ROOT_FIRST <= i < ROOT_LAST
+    return skins
 
 
 # the canards on the intakes' shoulders: 47° at the leading edge, a straight trailing edge (derived)
@@ -323,12 +364,16 @@ def fin_station(s):
 
 def fin_skins(atlas):
     b = fin_span()
-    ss = [-FIN['below'], 0.0, 0.5, 1.1, 1.7, 2.3, 2.8, b - FIN['cut'], b - FIN['cut'] * 0.5, b]
+    ss = [-FIN['below'], 0.0, 0.5, 1.1, 1.7, 2.3, 2.8, 3.02, b - FIN['cut'], b - FIN['cut'] * 0.5, b]
     st = [(s, *fin_station(s)) for s in ss]
     skins = panel_skins(atlas, 'fin', st, 18, 2.7, fin_frame, one_sheet=True, u_of=lambda s: s + FIN['below'])
-    # the top closes with a thin rib
-    a, c = skins[0], skins[1]
-    skins.append(S.Skin('fin_top', a.sheet, [a.rows[-1], c.rows[-1]], [a.uv[-1], a.uv[-1]], mirror=True, out=(0.0, 1.0, 0.0)))
+    # The 60 mm top is thinner than one position step. Meet on a common edge, evenly spaced here.
+    (x, y), _ = fin_frame(b)
+    le, chord, _ = fin_station(b)
+    steps = np.linspace(0, 1, len(skins[0].rows[-1]))
+    for skin in skins:
+        skin.rows[-1] = [(x, y, Z(le + chord * s)) for s in steps]
+        skin.uv[-1] = [(b + FIN['below'], s * skin.sheet.size[1]) for s in steps]
     return skins
 
 
@@ -347,7 +392,9 @@ DK_BELLY = Pchip([(5.6, 2.58), (7.0, 2.55), (8.3, 2.47), (9.0, 2.44), (10.0, 2.1
                   (18.0, 2.0), (19.05, 2.28)])
 DK_XI = [0.0, 0.11, 0.22, 0.31, 0.42, 0.54, 0.66, 0.76, 0.84, 0.90, 0.95, 0.98, 1.0]
 DK_STATIONS = [5.6, 5.9, 6.2, 6.5, 6.8, 7.05, 7.3, 7.5, 7.7, 7.85, 8.0, 8.15, 8.3, 8.6, 9.0, 9.5, 10.0, 10.2, 10.35, 10.45,
-               10.6, 10.8, 11.1, 11.5, 12.0, 12.6, 13.2, 14.0, 14.8, 15.6, 16.3, 16.8, 17.15, 17.5, 18.0, 18.5, 19.05]
+               10.6, *WING_JOIN, 16.3, 16.8, 17.15, 17.5, 18.0, 18.5, 19.05]
+# Omit only the rectangle inside each engine trunk, aft of the lip and ahead of the tail (d0, d1, x0, x1).
+DK_BURIED = (9.5, 18.5, 0.84, 1.68)
 TUNNEL = 0.44                    # half width of the belly between the engines
 
 
@@ -389,12 +436,29 @@ def deck_skins(atlas):
         et, eb = dk_edge(d)
         u = d - DK_STATIONS[0]
         # the edge is rounded by one point a little outside its middle
-        rim = (w + 0.35 * (et - eb), (et + eb) / 2, Z(d))
+        edge = w + 0.35 * (et - eb)
+        if d <= CANARD['te']:
+            edge = min(edge, CANARD['root'] - 0.008)  # leave room for the root rib to turn
+        elif d in WING_JOIN:
+            edge = w
+        rim = (edge, (et + eb) / 2, Z(d))
         rt.append([(w * xi, dk_top(d, w * xi), Z(d)) for xi in DK_XI] + [rim])
         ut.append([(u, w * xi) for xi in DK_XI] + [(u, w + 0.05)])
         rb.append([rim] + [(w * xi, dk_bottom(d, w * xi), Z(d)) for xi in reversed(DK_XI)])
         ub.append([(u, w + 0.05)] + [(u, w * xi) for xi in reversed(DK_XI)])
-    skins = [S.Skin('deck_top', top, rt, ut, mirror=True, out='up'), S.Skin('deck_bottom', bot, rb, ub, mirror=True, out='down')]
+
+    # Omit the rolled edge on the common seam. Every vertex there welds to the wing and shares its normal.
+    def joined(j):
+        return WING_JOIN[0] <= DK_STATIONS[j] < WING_JOIN[-1]
+
+    def hidden(i, j):
+        if i == 0:
+            return joined(j)
+        d0, d1, x0, x1 = DK_BURIED
+        return d0 <= DK_STATIONS[j] and DK_STATIONS[j + 1] <= d1 and x0 <= rb[j][i + 1][0] and rb[j][i][0] <= x1
+
+    skins = [S.Skin('deck_top', top, rt, ut, mirror=True, out='up', skip=lambda i, j: i == len(DK_XI) - 1 and joined(j)),
+             S.Skin('deck_bottom', bot, rb, ub, mirror=True, out='down', skip=hidden)]
     # closed at the back (between the engines' fairings and the booms)
     skins.append(S.Skin('deck_end', bot, [rt[-1][:-1], list(reversed(rb[-1][1:]))], [ub[-1][1:], ub[-1][1:]], mirror=True,
                         out=(0.0, 0.0, -1.0)))
@@ -424,7 +488,8 @@ def beaver_skins(atlas):
         rows.append(ring)
     uv = S.loft_uv(rows, [d - BV_STATIONS[0] for d in BV_STATIONS], 1.3)
     end = rows[-1]
-    mid = [(0.0, (p[1] + end[0][1] + end[-1][1]) / 3, p[2]) for p in end]
+    # One fan per half. A row of centres merged into a folded strip in the 25 mm thick tip.
+    mid = [(0.0, (end[0][1] + end[-1][1]) / 2, end[0][2])] * len(end)
     return [S.Skin('beaver', sheet, rows, uv, mirror=True),
             S.Skin('beaver_end', sheet, [end, mid], [uv[-1], uv[-1]], mirror=True, out=(0.0, 0.0, -1.0))]
 
@@ -471,7 +536,11 @@ def nacelle_ring(d, inset=0.0):
     ring = []
     for (ax, ay), (bx, by) in zip(a, b):
         x, y = lerp(ax, bx, s), lerp(ay, by, s)
-        ring.append((x, y, Z(d - rake * (y - m['y0']) / (m['y1'] - m['y0']))))
+        station = d - rake * (y - m['y0']) / (m['y1'] - m['y0'])
+        # Run the duct roof below the shoulder. Otherwise the belly cuts through to the back of the intake.
+        if inset or d == NC_LIP:
+            y = smin(y, dk_bottom(station, x) + 0.020 - inset, 0.12)
+        ring.append((x, y, Z(station)))
     return ring + [ring[0]]
 
 
@@ -517,13 +586,19 @@ def boom_skin(atlas, side):
     rows = []
     for d in ds:
         a = prof(d)
+        seat = smoothstep(16.4, STAB['le'], d) * (1 - smoothstep(19.6, STAB['te'], d))
         ring = []
         for k in range(28):
             t = math.pi + 2 * math.pi * k / 28          # the seam on the inboard side
             c, s = math.cos(t), math.sin(t)
-            ring.append((BOOM_X + a * math.copysign(abs(c) ** 0.9, c), BOOM_Y + 0.88 * a * math.copysign(abs(s) ** 0.9, s), Z(d)))
+            # Carry a little extra width out to the tailplane along the straight side of the boom.
+            x = BOOM_X + a * math.copysign(abs(c) ** 0.9, c)
+            x += seat * max(0, c) ** 4 * (STAB['root'] - 0.008 - BOOM_X - a)
+            ring.append((x, BOOM_Y + 0.88 * a * math.copysign(abs(s) ** 0.9, s), Z(d)))
         rows.append(ring + [ring[0]])
-    uv = S.loft_uv(rows, [d - 15.0 for d in ds], 2.0)
+    # Close the two dielectric tips at their different lengths, leaving the roots buried.
+    rows.append([(BOOM_X, BOOM_Y, Z(end))] * len(rows[-1]))
+    uv = S.loft_uv(rows, [d - 15.0 for d in ds] + [end - 15.0], 2.0)
     return S.Skin(f'boom_{side}', sheet, rows, uv)
 
 
@@ -531,8 +606,10 @@ def boom_skin(atlas, side):
 # The D-30F11's long afterburner nozzle, drawn closed down (military power): the outer flaps narrowing to the exit,
 # inside them the divergent flaps, the throat and the dark of the jet pipe.
 
-NOZZLE_OUT = [(0.745, 0.0), (0.74, 0.07), (0.722, 0.10), (0.712, 0.28), (0.70, 0.5), (0.675, 0.72), (0.65, 0.92), (0.625, 1.09), (0.60, 1.25)]
-NOZZLE_IN = [(0.60, 1.25), (0.575, 1.24), (0.555, 0.9), (0.50, 0.45), (0.55, 0.1), (0.62, -0.25), (0.0, -0.25)]
+# The 80-sided ring slips inside the 40-sided nacelle. Meeting it edge to edge left slits after quantisation.
+NOZZLE_OUT = [(0.72, -0.25), (0.745, 0.0), (0.74, 0.07), (0.722, 0.10), (0.712, 0.28), (0.70, 0.5), (0.675, 0.72), (0.65, 0.92), (0.625, 1.09), (0.60, 1.25)]
+# End the dark liner just aft of the deck bulkhead at NC_END, clear of that plate and inside its 2 m UV sheet.
+NOZZLE_IN = [(0.60, 1.25), (0.575, 1.24), (0.555, 0.9), (0.50, 0.45), (0.565, 0.025), (0.0, 0.025)]
 NOZZLE_EXIT = NC_END + 1.25
 NOZZLE_Y = NC_Y + 0.12                    # = NC_YC(NC_END)
 
@@ -547,7 +624,8 @@ def nozzle_skins(atlas):
         s = 0.0
         for k, (r, a) in enumerate(profile):
             if k:
-                s += math.hypot(r - profile[k - 1][0], a - profile[k - 1][1])
+                # Give the buried sleeve the first centimetre of the outer sheet.
+                s += 0.01 if a == 0 else math.hypot(r - profile[k - 1][0], a - profile[k - 1][1])
             sc_here = 0.0055 if (inner_lip and k == 0) else scallop
             amp = sc_here * smoothstep(0.08, 0.22, a) if r > 0.1 else 0.0
             ring = []

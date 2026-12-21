@@ -53,59 +53,84 @@ GEAR = float(opt('--gear', '0'))
 PILOT = '--no-pilot' not in argv
 ATLAS = int(opt('--atlas', '4096'))
 
-# the numerals on the nose and the mark on the fins: patches a hand above the skin, each side reading its own way
-NOSE_MARK = {'d': (4.75, 5.95), 'y': (2.04, 2.59)}
-FIN_MARK = {'d': (18.62, 19.82), 's': (1.85, 3.05)}
-LIFT = 0.008
+
+class Mark:
+    """A stencil on a mirrored skin. Give just these cells their own UVs so each side reads the right way.
+    A plate above the skin interrupted both the panel lines and the reflections.
+    """
+
+    def __init__(self, atlas, name, skin, j0, j1, i0, i1):
+        # The nose can take one number on the original sheet. A fin's inside shares its sheet and stays plain.
+        self.nose = skin.name == 'forebody'
+        self.copies = 1 if self.nose else 2
+        self.rows = np.array(skin.rows)[j0:j1 + 1, i0:i1 + 1]
+        self.uv = np.array(skin.uv)[j0:j1 + 1, i0:i1 + 1]
+        skip = skin.skip
+        skin.skip = lambda i, j: (j0 <= j < j1 and i0 <= i < i1) or (skip and skip(i, j))
+        w, h = np.ptp(self.uv, axis=(0, 1))
+        self.source = skin.sheet
+        self.sheet = atlas.sheet(name, (self.copies * (w + 0.08), h + 0.04), density=skin.sheet.density)
+
+    def paint(self, atlas, maps):
+        """Translate by whole texels so lines crossing a UV seam keep their height and slope."""
+        scale = self.sheet.scale
+        x, y, width, h = self.sheet.px
+        w = width // self.copies
+        # Leave a border on each copy for the mip levels.
+        centre = (self.uv.min(axis=(0, 1)) + self.uv.max(axis=(0, 1))) / 2
+        u0, v0 = np.rint(centre * scale - (w / 2, h / 2)).astype(int)
+        sx, sy = self.source.px[:2]
+        # Project from the side at 3 × 3 samples per texel. The nose varies in girth and the fin is swept.
+        ss = 3
+        u = (u0 + (np.arange(w * ss) + 0.5) / ss) / scale
+        v = (v0 + (np.arange(h * ss) + 0.5) / ss) / scale
+
+        def sample(values):
+            rows = [np.interp(v, uv[:, 1], a) for uv, a in zip(self.uv, values)]
+            return np.array([np.interp(u, self.uv[:, 0, 0], r) for r in np.array(rows).T])
+
+        d = sample(SH.Z0 - self.rows[:, :, 2])
+        if self.nose:
+            a, b = (d - 4.75) / 1.2, (sample(self.rows[:, :, 1]) - 2.04) / 0.55
+            mask = CC.text_mask('01', 600, 275, height=0.74, font=CC.FONT_BLACK, spacing=1.08)
+        else:
+            a, b = (d - 18.62) / 1.2, (u[None, :] - SH.FIN['below'] - 1.85) / 1.2
+            mask = fin_mark(600)
+        iy = (b * mask.shape[0]).astype(int).clip(0, mask.shape[0] - 1)
+        pad = atlas.pad
+        # Copy before painting the other side on the original.
+        src_x, src_y = sx + u0, sy + v0
+        for k, sign in enumerate((-1, 1)):
+            if k < self.copies:
+                dx, dy = x + k * w, y
+                sheet = self.sheet
+                uv = self.uv + np.array((k * w - u0, -v0)) / scale
+                left = pad if k == 0 else 0
+                right = pad if k + 1 == self.copies else 0
+                src = np.s_[src_y - pad:src_y + h + pad, src_x - left:src_x + w + right]
+                dst = np.s_[dy - pad:dy + h + pad, dx - left:dx + w + right]
+                for img in maps:
+                    img[dst] = img[src]
+            else:
+                dx, dy = src_x, src_y
+                sheet, uv = self.source, self.uv
+            ix = ((a if sign > 0 else 1 - a) * mask.shape[1]).astype(int).clip(0, mask.shape[1] - 1)
+            cov = mask[iy, ix].reshape(h, ss, w, ss).mean(axis=(1, 3))
+            # Feather the stencil before the 2:1 reduction so white edges do not ring against black paint.
+            cov = (cov + PT.box_blur(cov, 1)) / 2
+            # The stencil changes the paint. Keep the dark joints, rivets and variations of gloss under it.
+            tile = maps[0][dy:dy + h, dx:dx + w]
+            shade = 0.4 + 0.6 * np.minimum(1.0, tile.mean(axis=2) / PT.to_srgb(PT.lin(PT.BLACK)).mean())
+            tile += (PT.to_srgb(PT.lin(PT.WHITE)) * shade[..., None] - tile) * cov[..., None]
+            maps[1][dy:dy + h, dx:dx + w, 1] += (0.45 - PT.BLACK_ROUGH) * cov
+            yield S.Skin(self.sheet.name, sheet, self.rows, uv, out=(1.0, 0.0, 0.0)), sign
 
 
-def mark_skins(atlas):
-    num = atlas.sheet('numbers', (NOSE_MARK['d'][1] - NOSE_MARK['d'][0], NOSE_MARK['y'][1] - NOSE_MARK['y'][0]), density=2.2)
-    fin = atlas.sheet('finmark', (FIN_MARK['d'][1] - FIN_MARK['d'][0], FIN_MARK['s'][1] - FIN_MARK['s'][0]), density=1.5)
-    out = []
-    d0, d1 = NOSE_MARK['d']
-    y0, y1 = NOSE_MARK['y']
-    ds, ys = np.linspace(d0, d1, 9), np.linspace(y0, y1, 6)
-    rows, uv_l, uv_r = [], [], []
-    for y in ys:
-        row = []
-        for d in ds:
-            x = SH.fb_side_x(d, y)
-            dx = (SH.fb_side_x(d, y + 0.01) - SH.fb_side_x(d, y - 0.01)) / 0.02
-            n = K.unit((1.0, -dx))
-            row.append((x + LIFT * n[0], y + LIFT * n[1], Z(d)))
-        rows.append(row)
-        uv_l.append([(d - d0, y - y0) for d in ds])
-        uv_r.append([(d1 - d, y - y0) for d in ds])
-    out.append((S.Skin('mark_nose_l', num, rows, uv_l, out=(1.0, 0.0, 0.0)), 1))
-    out.append((S.Skin('mark_nose_r', num, rows, uv_r, out=(1.0, 0.0, 0.0)), -1))
-    d0, d1 = FIN_MARK['d']
-    s0, s1 = FIN_MARK['s']
-    ds, ss = np.linspace(d0, d1, 7), np.linspace(s0, s1, 5)
-    rows, uv_l, uv_r = [], [], []
-    for s in ss:
-        (fx, fy), nrm = SH.fin_frame(s)
-        le, c, t = SH.fin_station(s)
-        row = []
-        for d in ds:
-            xi = min(1.0, max(0.0, (d - le) / c))
-            h = 5 * t * c * (0.2969 * math.sqrt(xi) - 0.1260 * xi - 0.3516 * xi ** 2 + 0.2843 * xi ** 3 - 0.1036 * xi ** 4) + LIFT
-            row.append((fx + nrm[0] * h, fy + nrm[1] * h, Z(d)))
-        rows.append(row)
-        uv_l.append([(d - d0, s - s0) for d in ds])
-        uv_r.append([(d1 - d, s - s0) for d in ds])
-    nrm = SH.fin_frame(0)[1]
-    out.append((S.Skin('mark_fin_l', fin, rows, uv_l, out=nrm), 1))
-    out.append((S.Skin('mark_fin_r', fin, rows, uv_r, out=nrm), -1))
-    return out
-
-
-def polygon_mask(c, pts):
+def polygon_mask(size, pts):
     """coverage of a polygon given in the sheet's metres (3 × 3 samples a pixel)"""
     ss = 3
-    u = (np.arange(c.w * ss, dtype=np.float32) + 0.5) / (c.s * ss)
-    v = (np.arange(c.h * ss, dtype=np.float32) + 0.5) / (c.s * ss)
-    U, V = np.meshgrid(u, v)
+    u = (np.arange(size * ss, dtype=np.float32) + 0.5) / (size * ss / 1.2)
+    U, V = np.meshgrid(u, u)
     inside = np.zeros(U.shape, bool)
     n = len(pts)
     for i in range(n):
@@ -115,29 +140,20 @@ def polygon_mask(c, pts):
         cond = (y0 > V) != (y1 > V)
         xc = (x1 - x0) * (V - y0) / (y1 - y0) + x0
         inside ^= cond & (U < xc)
-    return inside.reshape(c.h, ss, c.w, ss).mean((1, 3)).astype(np.float32)
+    return inside.reshape(size, ss, size, ss).mean((1, 3)).astype(np.float32)
 
 
-def paint_numbers(c):
-    c.weather(amount=0.6)
-    m = CC.text_mask('01', c.w, c.h, height=0.74, font=CC.FONT_BLACK, spacing=1.08)
-    c.fill(PT.WHITE, 0.45, 0.0, m)
-
-
-def paint_finmark(c):
+def fin_mark(size):
     """our own mark: a chevron of two wings over the number"""
-    L, H = c.size
-    c.weather(amount=0.6)
     wing = [(0.14, 0.98), (0.6, 0.66), (1.06, 0.98), (0.97, 1.03), (0.6, 0.80), (0.23, 1.03)]
-    c.fill(PT.WHITE, 0.45, 0.0, polygon_mask(c, [(u * L / 1.2, v * H / 1.2) for u, v in wing]))
-    h = int(c.h * 0.40)
-    m = np.zeros((c.h, c.w), np.float32)
-    m[int(c.h * 0.06):int(c.h * 0.06) + h] = CC.text_mask('01', c.w, h, height=0.86, font=CC.FONT_BLACK, spacing=1.08)
-    c.fill(PT.WHITE, 0.45, 0.0, m)
+    m = polygon_mask(size, wing)
+    y, h = int(size * 0.06), int(size * 0.40)
+    m[y:y + h] = CC.text_mask('01', size, h, height=0.86, font=CC.FONT_BLACK, spacing=1.08)
+    return m
 
 
-def materials(atlas, clay=False):
-    base, orm, nrm = PT.paint_atlas(atlas, {'numbers': paint_numbers, 'finmark': paint_finmark})
+def materials(atlas, maps, clay=False):
+    base, orm, nrm = maps
     if clay:
         base[:] = 0.55
         orm[:] = (1.0, 0.6, 0.0)
@@ -210,9 +226,15 @@ def build():
     boom_l, boom_r = SH.boom_skin(atlas, 'l'), SH.boom_skin(atlas, 'r')
     canard, stab = SH.moving_skins(atlas, 'canard', SH.CANARD), SH.moving_skins(atlas, 'stab', SH.STAB)
     nozzle = SH.nozzle_skins(atlas)
-    marks = mark_skins(atlas)
+    skins = {s.name: s for s in body_skins}
+    # Bound the lettering by the nose frames at d = 4.8 and 5.9 and the fin stations at s = 1.7 and 3.02.
+    marks = [Mark(atlas, 'numbers', skins['forebody'], SH.FB_STATIONS.index(4.8), SH.FB_STATIONS.index(5.9), 7, 14),
+             Mark(atlas, 'finmark', skins['fin_a'], 4, 7, 5, 14)]
     atlas.pack()
-    mats = materials(atlas, clay='--clay' in argv)
+    # The copies take their finish from the original panels after the other sheets have been painted.
+    maps = PT.paint_atlas(atlas, {m.sheet.name: lambda c: None for m in marks})
+    patches = [patch for m in marks for patch in m.paint(atlas, maps)]
+    mats = materials(atlas, maps, clay='--clay' in argv)
 
     root = K.node('su47')
     body = K.node('body', root)
@@ -223,7 +245,7 @@ def build():
         s.emit(part, atlas)
     boom_l.emit(part, atlas, 1)
     boom_r.emit(part, atlas, -1)
-    for s, sign in marks:
+    for s, sign in patches:
         s.emit(part, atlas, sign)
     n = len(part.bm.faces)
     P.cockpit_fittings(part, pilot=PILOT)

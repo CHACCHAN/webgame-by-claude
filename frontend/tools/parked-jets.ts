@@ -2,11 +2,11 @@
  * The aircraft parked on Edwards' apron (render/parkedJets.ts), baked from the fighters' own models into one small
  * file: public/models/jets/parked.glb. Per type (a node named after its id, metres, nose +Z, ground at y = 0 with
  * the gear down, as the source) one mesh of two primitives: `parked-airframe` (the airframe, gear and nozzles; the
- * type's atlas at a quarter of its size in a slot of a shared 3072×1024 atlas: base colour, and occlusion /
+ * type's atlas at a quarter of its area in a 1024-square slot per parked type: base colour, and occlusion /
  * roughness / metalness) and `parked-glass` (the canopy and the lamps' lenses: dark, colour per vertex). Each part is
  * simplified to 2 cm (meshoptimizer; the texture seams kept). No normal map, no lamps: from the course they are below
  * a pixel. The file records the stamp of each source model; a vitest fails when a model changed without this.
- *   npx tsx tools/parked-jets.ts            (after any change of public/models/jets/{f15c,f15j,su47}.glb)
+ *   npx tsx tools/parked-jets.ts            (after any change to a model in PARKED_TYPES, currently f15c)
  */
 import fs from 'node:fs';
 import path from 'node:path';
