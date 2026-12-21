@@ -6,8 +6,8 @@ const sharp = require('sharp');
 
 function reference(enabled) {
   if (!enabled) {
-    for (const [m, draw, before] of window.groundDraws) {
-      m.intersectsFrustum = draw;
+    for (const [m, culled, before] of window.groundDraws) {
+      m.frustumCulled = culled;
       if (before) m.onBeforeRender = before;
     }
     delete window.groundDraws;
@@ -21,26 +21,26 @@ function reference(enabled) {
       // A structure can have tighter per-site bounds. Draw every such batch, including shadow passes.
       if (!m.isMesh || !Object.hasOwn(m, 'intersectsFrustum')) return;
       const steel = m.name === 'roadside-steel-far';
-      watched.push([m, m.intersectsFrustum, steel && m.onBeforeRender]);
+      watched.push([m, m.frustumCulled, steel && m.onBeforeRender]);
       if (steel) {
         // Inactive LODs remain hidden. The index contains the active sections including those outside the view.
         m.geometry.index.clearUpdateRanges();
         m.geometry.index.needsUpdate = true;
         m.onBeforeRender = () => {};
       }
-      m.intersectsFrustum = () => true;
+      m.frustumCulled = false;
       scenery++;
       return;
     }
     meshes++;
     const g = m.geometry, i = g.index;
-    watched.push([m, m.intersectsFrustum]);
+    watched.push([m, m.frustumCulled]);
     total += i.count / 3;
     drawn += Math.min(i.count, g.drawRange.count) / 3;
     i.clearUpdateRanges();
     i.needsUpdate = true;
     g.setDrawRange(0, i.count);
-    m.intersectsFrustum = () => true;
+    m.frustumCulled = false;
   });
   return { meshes, scenery, total, drawn };
 }

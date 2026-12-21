@@ -11,6 +11,8 @@ import { buildLampDepth } from './lampDepth';
 import { LAMP_ACROSS, LAMP_TILE } from './lightAtlas';
 import type { Lamp } from './TrackScenery';
 import { rootingPoint } from './vegetationPlanting';
+import { RainShafts } from '../fx/rainShafts';
+import { fieldCovers, operations } from './airfieldSites';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -53,7 +55,20 @@ it('seats the Edwards signs, lamps and equipment on the drawn ground and joins t
   const walls = (group.getObjectByName('buildings') as THREE.Mesh).geometry.getAttribute('position');
   const fieldLight = layoutLamps(lamps);
   const fittings = lamps.filter(l => l.color.b < 1 && l.color.r < 1);
-  expect(fittings).toHaveLength(6 + 4 + 3);
+  expect(fittings).toHaveLength(6 + 4 + 3 + 4);
+  // The six shade fittings and four lights in the open hangars must
+  // illuminate the concrete without adding a column of indoor rain.
+  const covers = fieldCovers(lane), shafts = new RainShafts();
+  const dry = fittings.filter(l => field.of(l.position.x, l.position.z)[1] > EDWARDS_FIELD.apron.b0);
+  expect(dry).toHaveLength(10);
+  for (const { position: p, color } of dry) {
+    const view = new THREE.Vector3(field.bx, 0, field.bz);
+    const eye = p.clone().addScaledVector(view, -50);
+    shafts.setStreet([{ position: p, color }], new Float32Array());
+    expect(shafts.pick(eye, view)).toBe(1);
+    shafts.setStreet([{ position: p, color }], covers);
+    expect(shafts.pick(eye, view)).toBe(0);
+  }
   expect(fieldLight.most).toBeLessThanOrEqual(FIELD_LAMPS);
   // Use the triangle under each merged foot vertex, or the surface carrying it.
   function check(pos: typeof metal, p: THREE.Vector3, radius: number, top: number, seat?: number) {
@@ -108,7 +123,26 @@ it('seats the Edwards signs, lamps and equipment on the drawn ground and joins t
     }
     expect(nearest, `mast ${i}`).toBe(255);
   }
-  const blockers = ['buildings', 'airbase-metal'].map(name => group.getObjectByName(name)!);
+  const blockers = ['buildings', 'airbase-metal', 'airbase-cladding'].map(name => group.getObjectByName(name)!);
+  const beacon = lights.filter(l => l.anim >= 5 && l.anim < 10);
+  expect(beacon).toHaveLength(3);
+  expect(beacon[1].anim - beacon[0].anim).toBeGreaterThan(0.07);
+  expect(beacon[2].anim - beacon[1].anim).toBeGreaterThan(0.07);
+  const source = new THREE.Vector3().copy(beacon[0]);
+  const panels = (blockers[2] as THREE.Mesh).geometry;
+  expect(panels.attributes.panel.count).toBe(panels.attributes.position.count);
+  expect(panels.attributes.panel.array.every(Number.isFinite)).toBe(true);
+  expect(blockers[2].userData.lampCasterEnd).toBe(panels.index!.count);
+  expect(metal.count).toBeLessThan(0.7 * (blockers[1] as THREE.Mesh).geometry.index!.count);
+  for (const b of [724, 635, 0]) for (const side of [-0.5, 0, 0.5]) {
+    const camera = place(operations.a + side * (operations.b - b), b, 1.2);
+    const ray = new THREE.Raycaster(camera, source.clone().sub(camera).normalize(), 0, camera.distanceTo(source));
+    const hits = ray.intersectObjects([...blockers, group.getObjectByName('tower-glass')!]);
+    // From behind the parked aircraft the intervening hangars and
+    // flagstaff can hide the light. The tower itself must never do so.
+    if (b === 724) expect(hits.every(hit => hit.point.distanceTo(source) > 65)).toBe(true);
+    else expect(hits, `tower beacon b=${b} side=${side}`).toHaveLength(0);
+  }
   for (const distance of [20, 40, 80]) {
     const eye = track.pointAt(hold - distance);
     eye.y += 1.15;

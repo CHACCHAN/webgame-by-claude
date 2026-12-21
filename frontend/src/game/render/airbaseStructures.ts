@@ -2,13 +2,17 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Track } from '../track/Track';
 import { EDWARDS_FIELD, EDWARDS_ROUTE, edwardsFrame, edwardsHeight } from '../track/courseDesign';
-import { rng } from '../util/math';
+import { claddingMaterial, panelCoordinates, type Finish } from './airfieldCladding';
+import { apronMasts, flightLine, hangar, operations, research, sunshade, workshops } from './airfieldSites';
 import { equipment, fireStation, fuelFarm, jetBays, observationPost, parkedEquipment, parkedTransform, type Parked } from './airfieldParking';
-import { boardingStand, extinguisher, fighterShade, fuelDepot, guardSignal, observationCabin, type Fitting } from './airfieldFrames';
+import { accessDock, airHandler, boardingStand, extinguisher, fighterShade, fuelDepot, guardSignal, hallFrame,
+  observationCabin, ribbon, serviceWall, shopDoor, towerGallery, transom, type Fitting } from './airfieldFrames';
 import { flagCloth, flagFace, foldFlag, windBearing, windSleeve } from './airfieldWind';
 import { LIFT_SLAB } from './airbasePavement';
 import { addServiceVehicles } from './airfieldService';
 import { buildAirbaseScrub, scrubPlants } from './airbaseScrub';
+import { cullStructure } from './groundCull';
+import { mergedBounds } from './sceneryBounds';
 import type { ShadeCaster } from './farShade';
 import { LED, SODIUM, type Lamp, type SceneryQuality } from './TrackScenery';
 
@@ -89,11 +93,15 @@ function edgeHousing(top: number, base: number, height: number) {
 }
 
 function colored(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation): THREE.BufferGeometry {
-  const g = geo.index ? geo.toNonIndexed() : geo;
-  // drop UVs on untextured vertex-colored buckets so mergeGeometries never complains about mismatched attributes
-  if (g.getAttribute('uv')) g.deleteAttribute('uv');
+  // Reuse each primitive's indices. The same light housing is placed
+  // hundreds of times. Copy only what will be transformed at each site.
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', geo.attributes.position.clone());
+  g.setAttribute('normal', geo.attributes.normal.clone());
   const c = new THREE.Color(color);
   const n = g.getAttribute('position').count;
+  if (geo.index) g.setIndex(geo.index);
+  else g.setIndex(new THREE.BufferAttribute(Uint16Array.from({ length: n }, (_, i) => i), 1));
   const col = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -106,7 +114,7 @@ function siding(width: number, height: number, detail: number) {
   const g = new THREE.PlaneGeometry(width, height, count, 1);
   if (!detail) return g;
   const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) p.setZ(i, (i % (count + 1)) % 2 ? 0.038 : 0);
+  for (let i = 0; i < p.count; i++) p.setZ(i, (i % (count + 1)) % 2 ? 0.008 : 0);
   const folded = g.toNonIndexed();
   folded.computeVertexNormals();
   return folded;
@@ -233,15 +241,15 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   const L = fld.runway.length;
   const shadows = quality.shadows;
   const detail = quality.surfaceDetail ?? 0;
-  const r = rng(412);
 
-  // Geometry buckets (merged into 6 total draw calls for all static structures & props!)
+  // Merge by finish. Add one batch for the large wall surfaces at medium and above.
   const solid: THREE.BufferGeometry[] = [];
   const metal: THREE.BufferGeometry[] = [];
   const lit: THREE.BufferGeometry[] = [];
   const litCool: THREE.BufferGeometry[] = [];
   const glass: THREE.BufferGeometry[] = [];
   const signs: THREE.BufferGeometry[] = [];
+  const panels: THREE.BufferGeometry[] = [];
 
   const at = (a: number, b: number, up: number) => place(a, b, up);
 
@@ -259,6 +267,19 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     const g = colored(geo, color);
     if (yaw) g.rotateY(yaw);
     g.rotateY(heading).translate(p.x, p.y, p.z);
+    list.push(g);
+  };
+
+  const clad = (
+    finish: Finish, geo: THREE.BufferGeometry, color: THREE.ColorRepresentation,
+    a: number, b: number, up: number, yaw = 0,
+  ) => {
+    const g = colored(geo, color);
+    if (yaw) g.rotateY(yaw);
+    if (detail) panelCoordinates(g, a, b, up, finish);
+    const p = place(a, b, up);
+    g.rotateY(heading).translate(p.x, p.y, p.z);
+    const list = detail ? panels : finish === 'render' ? solid : metal;
     list.push(g);
   };
 
@@ -328,15 +349,15 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   // Both rows of hangars have a barrel roof, a glazed strip under the eaves and vents in the gables.
   // All the parts go into the same two batches as the shell. The side windows reflect the sky, unlit.
   const hangarEnds = (a: number, b: number, w: number, d: number, h: number, rise: number, paint: THREE.Color) => {
-    put(metal, vault(d / 2 + 0.5, rise, w + 1.4), '#666b72', a, b, h);
+    clad('roof', vault(d / 2 + 0.5, rise, w + 1.4), '#666b72', a, b, h);
     for (const s of [-1, 1]) {
       const end = a + s * (w / 2);
       const yaw = s < 0 ? Math.PI : 0;
       const gable = new THREE.CircleGeometry(1, 16, 0, Math.PI).scale(d / 2, rise - 0.62, 1);
-      put(solid, gable, paint.clone().multiplyScalar(0.84), end + s * 0.78, b, h, yaw);
+      clad('sheet', gable, paint.clone().multiplyScalar(0.84), end + s * 0.78, b, h, yaw);
       put(metal, new THREE.BoxGeometry(d + 0.95, 0.64, 1.16), '#444f5b', end + s * 0.38, b, h - 0.1);
-      put(solid, siding(d, h - 2, detail), paint, end + s * 0.09, b, h / 2 + 0.7, yaw);
-      put(solid, new THREE.BoxGeometry(d + 0.24, 2.1, 0.52), '#898377', end, b, 0.72);
+      clad('sheet', siding(d, h - 2, detail), paint, end + s * 0.09, b, h / 2 + 0.7, yaw);
+      clad('render', new THREE.BoxGeometry(d + 0.24, 2.1, 0.52), '#898377', end, b, 0.72);
       // Five structural bays across the end wall. Leave the first one clear below for a service door.
       const bay = (d - 2) / 5;
       for (let j = 0; j <= 5; j++) {
@@ -351,7 +372,7 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
         }
       }
       const door = b - bay * 2;
-      put(metal, new THREE.PlaneGeometry(5, 4.6), '#515964', end + s * 0.37, door, 2.3, yaw);
+      clad('sheet', new THREE.PlaneGeometry(5, 4.6), '#515964', end + s * 0.37, door, 2.3, yaw);
       put(metal, new THREE.BoxGeometry(5.7, 0.42, 1.1), '#363d46', end + s * 0.56, door, 4.75);
       for (const dx of [-5.4, 5.4]) {
         put(metal, new THREE.PlaneGeometry(7.5, 2.6), '#404956', end + s * 0.94, b + dx, h + 3, yaw);
@@ -361,58 +382,69 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     }
   };
 
-  const HW = 96, HD = 62, HH = 19;
-  const hangarB = fld.apron.b1 + 8 + HD / 2;
+  // Use the actual slab as the datum for exterior equipment. The surrounding
+  // soil and its bilinear height are different from the grade of the concrete.
+  const finishes = { metal, concrete: solid, glass, light: lit };
+  function fitting(a: number, b: number, light?: { level: number; s: number }, cool = false): Fitting {
+    const lift = edwardsHeight(a) + LIFT_SLAB - at(a, b, 0).y;
+    return (finish, geometry, color) => {
+      if (finish === 'light' && light) {
+        geometry.computeBoundingBox();
+        const p = geometry.boundingBox!.getCenter(new THREE.Vector3());
+        const position = p.applyAxisAngle(THREE.Object3D.DEFAULT_UP, heading).add(at(a, b, lift));
+        lamps.push({ position, color: LED.clone().multiplyScalar(light.level), s: light.s });
+      }
+      put(cool && finish === 'light' ? litCool : finishes[finish], geometry, color, a, b, lift);
+    };
+  }
+  const fall = (fld.lake - fld.top) / L;
+  function turn(put: Fitting, yaw: number): Fitting {
+    return (kind, geometry, color) => put(kind, geometry.rotateY(yaw), color);
+  }
+
+  const { width: HW, depth: HD, height: HH } = hangar;
+  const hangarB = hangar.front + HD / 2;
   const hangarCells: SignCell[] = [[0, 5], [1, 5], [2, 5], [3, 5], [0, 6], [1, 6]];
 
-  for (let k = 0; k < 6; k++) {
-    const a = fld.apron.a0 + 82 + k * 125;
-    const tone = 0.48 + r() * 0.06;
+  for (const [k, { a, tone, open }] of flightLine.entries()) {
     const wallCol = new THREE.Color(tone * 1.07, tone * 1.01, tone * 0.91);
     const trimCol = '#2a3b52';
-    const open = k === 1 || k === 4;
-    const front = hangarB - HD / 2;
+    const front = hangar.front;
 
-    // Main hangar bay walls (side walls + rear wall; front recessed when open!)
     if (open) {
-      // Recessed glowing interior hangar hall with visible ceiling girders & floor safety stripes
-      put(solid, new THREE.BoxGeometry(HD - 10, HH, HW), wallCol, a, hangarB + 5, HH / 2);
-      // Left & right front return piers
+      const depth = hangar.bayDepth, back = front + depth;
+      clad('sheet', new THREE.BoxGeometry(HD - depth, HH + 0.2, HW), wallCol, a, back + (HD - depth) / 2, HH / 2 - 0.1);
       for (const s of [-1, 1]) {
-        put(solid, new THREE.BoxGeometry(10.5, HH, 8), wallCol, a + s * (HW / 2 - 4), hangarB - HD / 2 + 5.2, HH / 2);
+        clad('sheet', new THREE.BoxGeometry(depth + 0.2, HH + 0.2, 8), wallCol, a + s * (HW / 2 - 4), front + depth / 2, HH / 2 - 0.1);
       }
-      // Header fascia beam above the giant open bay
-      put(solid, new THREE.BoxGeometry(11, 3.8, HW), wallCol, a, hangarB - HD / 2 + 5.2, HH - 1.9);
-      // Shadowed interior, with daylight through the transom and a lit gantry above the workstands.
-      put(solid, new THREE.BoxGeometry(0.6, HH - 4.2, HW - 17), '#55565a', a, front + 9.8, (HH - 4.2) / 2);
-      put(lit, new THREE.PlaneGeometry(HW - 19, 1.65), '#ffdfad', a, front + 9.4, 12.6, -Math.PI / 2);
-      for (let tz = -34; tz <= 34; tz += 17) {
-        put(metal, new THREE.BoxGeometry(0.7, 15, 0.55), '#393d44', a + tz, front + 9.1, 7.5);
-        put(lit, new THREE.BoxGeometry(8.5, 0.35, 1.4), '#fff3d6', a + tz, hangarB - HD / 2 + 5.2, HH - 3.95);
-        put(metal, new THREE.BoxGeometry(9.2, 0.7, 0.45), '#383d44', a + tz, hangarB - HD / 2 + 5.2, HH - 3.5);
+      clad('sheet', new THREE.BoxGeometry(depth + 0.6, 3.8, HW), wallCol, a, front + depth / 2, HH - 1.9);
+      clad('sheet', new THREE.BoxGeometry(0.6, HH - 4.0, HW - 16), '#5d6268', a, back, (HH - 4.4) / 2);
+      transom(fitting(a, back - 0.29), 76.5, 12.6, 1.65, 18, k, detail);
+      hallFrame(fitting(a, front, undefined, true), depth, detail);
+      for (const s of [-1, 1]) {
+        const dock = a + s * 26;
+        accessDock(fitting(dock, front + 12), fall, detail);
+        // Each source represents one bank of high-bay lamps. The emitter
+        // sits just below the diffuser, clear of its shadow.
+        const z = a + s * 17;
+        const station = THREE.MathUtils.clamp(route.startA - z, 0, route.rampLen);
+        lamps.push({ position: place(z, front + 15.7, 13.24), color: LED.clone().multiplyScalar(0.44), s: station });
       }
-      // Interior yellow maintenance workstands & fuselage tail-dock silhouette inside the open bay
-      for (const mz of [-22, 22]) {
-        put(metal, new THREE.BoxGeometry(4.5, 6.2, 7.5), '#d9a416', a + mz, hangarB - HD / 2 + 6.5, 3.1);
-        put(metal, new THREE.BoxGeometry(5.2, 0.4, 8.2), '#3d424b', a + mz, hangarB - HD / 2 + 6.5, 6.3);
-      }
-      put(solid, new THREE.BoxGeometry(8.5, 4.4, 18.0), '#565d68', a, hangarB - HD / 2 + 6.5, 2.6);
-      put(metal, new THREE.BoxGeometry(2.0, 5.5, 0.35), '#424852', a + 6, hangarB - HD / 2 + 6.5, 6.2);
+
       // Stacked sliding door leaves tucked into left/right pockets
       for (const s of [-1, 1]) {
-        put(metal, new THREE.BoxGeometry(2.2, HH - 4.0, 9.5), '#464b54', a + s * (HW / 2 - 4.5), hangarB - HD / 2 - 0.5, (HH - 4.0) / 2);
+        clad('sheet', new THREE.BoxGeometry(2.2, HH - 4.0, 9.5), '#464b54', a + s * (HW / 2 - 4.5), hangarB - HD / 2 - 0.5, (HH - 4.0) / 2);
       }
     } else {
       // Closed hangar shell + recessed multi-leaf corrugated blast doors with vertical seams & transom windows
-      put(solid, new THREE.BoxGeometry(HD, HH, HW), wallCol, a, hangarB, HH / 2);
+      clad('sheet', new THREE.BoxGeometry(HD, HH + 0.4, HW), wallCol, a, hangarB, HH / 2 - 0.2);
       put(metal, new THREE.BoxGeometry(0.9, HH - 4.2, HW * 0.84), '#3d424b', a, hangarB - HD / 2 - 0.35, (HH - 4.2) / 2);
       // Steel sliding leaves with dark kick plates and mullions continuing across the glazing.
       for (let j = 0; j < 8; j++) {
-        put(metal, siding(9.8, 11.3, detail), j % 3 === 1 ? '#757f89' : '#6d7885', a + (j - 3.5) * 10, front - 0.9, 6.55, -Math.PI / 2);
+        clad('sheet', siding(9.8, 11.3, detail), j % 3 === 1 ? '#757f89' : '#6d7885', a + (j - 3.5) * 10, front - 0.9, 6.55, -Math.PI / 2);
         if (j) put(metal, new THREE.BoxGeometry(0.64, HH - 4.2, 0.35), '#333941', a + (j - 4) * 10, front - 0.93, (HH - 4.2) / 2);
       }
-      // Upper clerestory translucent glass strip across doors (glows warmly at night!)
-      put(lit, new THREE.BoxGeometry(0.35, 1.7, HW * 0.80), '#ffe4b2', a, hangarB - HD / 2 - 0.85, HH - 5.4);
+      transom(fitting(a, front - 0.99), 79.6, HH - 5.44, 1.72, 24, k, detail);
       // Personnel doors beside the aircraft opening. The stacked leaves of an open bay hide these.
       for (const s of [-1, 1]) {
         const pier = a + s * 44;
@@ -426,15 +458,18 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     put(solid, new THREE.BoxGeometry(0.6, 1.35, HW + 0.6), trimCol, a, hangarB - HD / 2 - 0.3, HH - 1.2);
     // 2-story crew operations & engineering side annex attached to the hangar flank
     const annexSide = k % 2 === 0 ? -1 : 1;
-    put(solid, new THREE.BoxGeometry(44, 7.2, 11), '#8f897d', a + annexSide * (HW / 2 + 5.5), hangarB + 4, 3.6);
+    clad('render', new THREE.BoxGeometry(44, 7.5, 11), '#8f897d', a + annexSide * (HW / 2 + 5.5), hangarB + 4, 3.45);
     put(solid, new THREE.BoxGeometry(44.6, 0.7, 11.6), trimCol, a + annexSide * (HW / 2 + 5.5), hangarB + 4, 7.3);
-    put(lit, new THREE.BoxGeometry(0.4, 1.5, 7.8), '#ffdfa8', a + annexSide * (HW / 2 + 5.5), hangarB - 18.1, 4.9);
+    const annex = fitting(a + annexSide * (HW / 2 + 5.5), hangarB - 18);
+    ribbon(annex, 7.8, 4.9, 1.5, k, detail);
+    shopDoor(annex, detail);
     for (const y of [2.1, 5.3]) for (const x of [-11, -1, 9, 19]) {
-      put(metal, new THREE.PlaneGeometry(8, 1.55), '#344755', a + annexSide * (HW / 2 + 11.1), hangarB + x, y, annexSide < 0 ? Math.PI : 0);
+      put(metal, new THREE.PlaneGeometry(8, 1.55), '#344755', a + annexSide * (HW / 2 + 11.1), hangarB + x, y, annexSide * Math.PI / 2);
     }
 
     // Barrel-vaulted hangar roof with proud arched external steel ribs & central ventilation monitor
     hangarEnds(a, hangarB, HW, HD, HH, 8.2, wallCol);
+    serviceWall(turn(fitting(a, hangarB + HD / 2), Math.PI), HW, HH, detail, true);
     for (let rz = -42; rz <= 42; rz += 14) {
       put(metal, vault(HD / 2 + 0.84, 8.51, 0.58), '#424852', a + rz, hangarB, HH);
     }
@@ -454,32 +489,30 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   // ============================================================================================
   // 2. MONUMENTAL EDWARDS AIR TRAFFIC CONTROL TOWER (412th OSS)
   // ============================================================================================
-  const towerA = fld.apron.a0 + 395, towerB = fld.apron.b1 + 112, TOWER = 44;
+  const { a: towerA, b: towerB } = operations, TOWER = 44;
   // Multi-tier Base Operations building at tower foot
-  put(solid, new THREE.BoxGeometry(30, 10, 46), '#8b867b', towerA, towerB + 14, 5.0);
+  clad('render', new THREE.BoxGeometry(30, 10.3, 46), '#8b867b', towerA, towerB + 14, 4.85);
   put(solid, new THREE.BoxGeometry(31, 1.1, 47), '#24364e', towerA, towerB + 14, 10.2);
-  put(lit, new THREE.BoxGeometry(0.4, 2.2, 36), '#ffe0aa', towerA, towerB - 1.2, 6.4);
-  put(lit, new THREE.BoxGeometry(0.4, 2.2, 36), '#ffe0aa', towerA, towerB - 1.2, 2.6);
-  // Ribbed tapered tower shaft + external stairwell core + red/white aviation check bands
-  put(solid, new THREE.BoxGeometry(10.5, 16, 10.5), '#9b968a', towerA, towerB, 8);
-  put(solid, new THREE.BoxGeometry(8.6, TOWER - 16, 8.6), '#a8a397', towerA, towerB, 16 + (TOWER - 16) / 2);
+  for (const s of [-1, 1]) {
+    const upper = fitting(towerA + 14 * s, towerB - 1);
+    ribbon(upper, 14, 6.8, 1.89, 6 + s, detail);
+    ribbon(fitting(towerA + 17 * s, towerB - 1), 8, 2.58, 1.74, 9 + s, detail);
+    shopDoor(fitting(towerA + 10 * s, towerB - 1), detail);
+    const flank = turn(fitting(towerA + 23 * s, towerB + 14), s * Math.PI / 2);
+    for (const y of [2.58, 6.8]) ribbon(flank, 24, y, 1.7, 11 + s + Math.floor(y), detail);
+  }
+  // Tapered shaft with four structural ribs
+  clad('render', new THREE.BoxGeometry(10.5, 16, 10.5), '#9b968a', towerA, towerB, 8);
+  clad('render', new THREE.BoxGeometry(8.6, TOWER - 16, 8.6), '#a8a397', towerA, towerB, 16 + (TOWER - 16) / 2);
   for (const s of [-1, 1]) {
     put(solid, new THREE.BoxGeometry(1.1, TOWER - 2, 1.6), '#76726a', towerA + s * 4.5, towerB, (TOWER - 2) / 2);
     put(solid, new THREE.BoxGeometry(1.6, TOWER - 2, 1.1), '#76726a', towerA, towerB + s * 4.5, (TOWER - 2) / 2);
   }
-  // External glazed stairwell elevator shaft on the back/side
-  put(glass, new THREE.BoxGeometry(2.8, TOWER - 4, 3.2), '#8ad4c0', towerA + 5.2, towerB + 1.5, (TOWER - 4) / 2);
   // Sub-cab equipment gallery & cantilevered observation catwalk with steel handrail ring
   put(solid, new THREE.CylinderGeometry(8.8, 6.8, 3.8, 8), '#6b7078', towerA, towerB, TOWER - 1.5);
   put(metal, new THREE.CylinderGeometry(10.2, 10.0, 0.55, 8), '#464b54', towerA, towerB, TOWER + 0.5);
-  put(metal, new THREE.CylinderGeometry(10.1, 10.1, 1.15, 8, 1, true), '#c8ccd2', towerA, towerB, TOWER + 1.25);
-  // Outward-slanted panoramic green-tinted ATC cab glass + 8 dark structural corner mullions
+  towerGallery((finish, g, c) => put(finishes[finish], g, c, towerA, towerB), TOWER, detail);
   put(glass, new THREE.CylinderGeometry(9.4, 7.6, 5.8, 8), '#9ef0d6', towerA, towerB, TOWER + 3.8);
-  for (let i = 0; i < 8; i++) {
-    const ang = (i * Math.PI) / 4 + Math.PI / 8;
-    const mx = Math.cos(ang) * 8.4, mz = Math.sin(ang) * 8.4;
-    put(metal, new THREE.BoxGeometry(0.32, 6.0, 0.32).translate(mx, TOWER + 3.8, mz), '#1e2228', towerA, towerB, 0);
-  }
   // Deep overhanging slanted brow roof + rooftop communications deck
   put(metal, new THREE.CylinderGeometry(10.8, 10.2, 1.1, 8), '#343840', towerA, towerB, TOWER + 7.2);
   put(solid, new THREE.CylinderGeometry(5.6, 6.2, 1.8, 8), '#8a8e94', towerA, towerB, TOWER + 8.6);
@@ -489,10 +522,15 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   put(metal, new THREE.BoxGeometry(3.2, 0.14, 0.14), '#c5cad0', towerA + 2.8, towerB, TOWER + 16.5);
   casters.push({ x: place(towerA, towerB).x, z: place(towerA, towerB).z, r: 9, top: place(towerA, towerB).y + TOWER + 10 });
   mastLamps.push(at(towerA + 2.8, towerB, TOWER + 18.8));
-  // Military airport beacon: double white flash + green flash
-  lights.push({ ...place(towerA, towerB, TOWER + 9.2), color: WHITE, size: 10, anim: 5.0 });
-  lights.push({ ...place(towerA, towerB, TOWER + 9.2), color: WHITE, size: 10, anim: 5.07 });
-  lights.push({ ...place(towerA, towerB, TOWER + 9.2), color: GREEN, size: 10, anim: 5.5 });
+  // Double white flash, then green half a turn later. Sit above the
+  // equipment room, away from the radome. Leave a gap between the whites.
+  const beaconB = towerB - 4.62;
+  put(metal, new THREE.CylinderGeometry(0.26, 0.53, 2.63, 10), '#565d66', towerA, beaconB, TOWER + 10.74);
+  put(metal, new THREE.CylinderGeometry(0.72, 0.72, 0.32, 12), '#373f48', towerA, beaconB, TOWER + 12.16);
+  put(metal, new THREE.CylinderGeometry(0.39, 0.41, 0.45, 12), '#abc2bc', towerA, beaconB, TOWER + 12.54);
+  for (const anim of [5, 5.13, 5.5]) {
+    lights.push({ ...place(towerA, beaconB, TOWER + 12.98), color: anim === 5.5 ? GREEN : WHITE, size: 10, anim });
+  }
 
   // ============================================================================================
   // 3. FLIGHT-LINE SUNSHADES, JET BLAST DEFLECTORS & GROUND SUPPORT EQUIPMENT (GSE)
@@ -536,26 +574,10 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
 
 
   // Parked jets stand at a = apron.a0 + 33 + k * 66 (k = 0..9 except 4), b = lane + 78.
-  // Use the actual slab as the datum for exterior equipment. The surrounding
-  // soil and its bilinear height are different from the grade of the concrete.
-  const finishes = { metal, concrete: solid, glass, light: lit };
-  function fitting(a: number, b: number, light?: { level: number; s: number }): Fitting {
-    const lift = edwardsHeight(a) + LIFT_SLAB - at(a, b, 0).y;
-    return (finish, geometry, color) => {
-      if (finish === 'light' && light) {
-        geometry.computeBoundingBox();
-        const p = geometry.boundingBox!.getCenter(new THREE.Vector3());
-        const position = p.applyAxisAngle(THREE.Object3D.DEFAULT_UP, heading).add(at(a, b, lift));
-        lamps.push({ position, color: LED.clone().multiplyScalar(light.level), s: light.s });
-      }
-      put(finishes[finish], geometry, color, a, b, lift);
-    };
-  }
-  const fall = (fld.lake - fld.top) / L;
   for (const k of jetBays) {
     const a = fld.apron.a0 + 33 + k * 66;
     const b = lane + 78;
-    if (k <= 2) fighterShade(fitting(a, b + 1, { level: 50 / 255, s: route.rampLen }), fall, detail);
+    if (k < sunshade.bays) fighterShade(fitting(a, lane + sunshade.offset, { level: 50 / 255, s: route.rampLen }), fall, detail);
     boardingStand(fitting(a + 9.2, b - 3.2), detail);
     extinguisher(fitting(a - 11.5, b + 5), detail);
   }
@@ -569,19 +591,27 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   put(metal, new THREE.SphereGeometry(0.175, 12, 8), '#c3b79d', fpA, fpB, 22.04);
 
   // ============================================================================================
-  // 4. SUPPORT CAMPUS, FUEL FARM, ARFF FIRE STATION & SOLAR POWER ARRAY
+  // 4. SUPPORT CAMPUS, FUEL FARM & FIRE STATION
   // ============================================================================================
   // Detailed engineering offices & workshops behind the hangars (tiered roofs, AC units, window ribbons)
-  for (let k = 0; k < 10; k++) {
-    const w = 32 + r() * 38, d = 18 + r() * 18, h = 6.5 + r() * 7;
-    const a = fld.apron.a0 - 40 + k * 92 + r() * 20, b = fld.apron.b1 + 165 + r() * 90;
-    if (Math.abs(a - towerA) < 55) continue;
-    const tone = 0.42 + r() * 0.12;
-    put(solid, new THREE.BoxGeometry(d, h, w), new THREE.Color(tone * 1.08, tone * 1.02, tone * 0.92), a, b, h / 2);
+  for (const [i, { a, b, w, d, h, tone }] of workshops.entries()) {
+    const front = b - d / 2;
+    clad('render', new THREE.BoxGeometry(d, h + 0.2, w), new THREE.Color(tone * 1.08, tone * 1.02, tone * 0.92), a, b, h / 2 - 0.1);
+    clad('render', new THREE.BoxGeometry(d + 0.14, 0.79, w + 0.14), '#857d74', a, b, 0.2);
     put(solid, new THREE.BoxGeometry(d + 0.6, 0.7, w + 0.6), '#2a384c', a, b, h + 0.2);
-    put(metal, new THREE.BoxGeometry(4.5, 2.0, 6.0), '#7c828a', a, b, h + 1.2);
-    put(lit, new THREE.BoxGeometry(0.35, 1.5, w * 0.78), '#ffe2b0', a, b - d / 2 - 0.15, h * 0.62);
-    if (h > 9) put(lit, new THREE.BoxGeometry(0.35, 1.5, w * 0.78), '#ffe2b0', a, b - d / 2 - 0.15, h * 0.28);
+    put(solid, new THREE.BoxGeometry(d - 0.3, 0.08, w - 0.3), '#626668', a, b, h + 0.57);
+    const door = fitting(a, front);
+    shopDoor(door, detail);
+    const width = w / 2 - 6.4;
+    for (const s of [-1, 1]) {
+      const side = fitting(a + s * (3.2 + width / 2), front);
+      ribbon(side, width, 2.58, 1.74, 3 * i + 2 + s, detail);
+      if (h > 9) ribbon(side, width, h - 3.2, 1.56, i + 6 + s, detail);
+      const flank = turn(fitting(a + w / 2 * s, b), s * Math.PI / 2);
+      ribbon(flank, d * 0.69, 2.58, 1.74, 5 + i + s, detail);
+      if (h > 9) ribbon(flank, d * 0.69, h - 3.2, 1.56, i + 2 + s, detail);
+    }
+    airHandler(fitting(a + (i % 3 - 1) * 5, b), h + 0.61, detail);
   }
 
   // The fire station backs onto the desert, with four sectional bay doors
@@ -626,7 +656,7 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   }
   for (const side of [-1, 1]) {
     // Ribs above the blockwork, eave gutters, a man door and downpipe.
-    put(solid, siding(27.9, 7.44, detail), '#c2bbae', arffA + side * 22.04, arffB, 4.67, side < 0 ? Math.PI : 0);
+    clad('sheet', siding(27.9, 7.44, detail), '#c2bbae', arffA + side * 22.04, arffB, 4.67, side < 0 ? Math.PI : 0);
     bay(side * 20.36, 0.14, 1.12, 1.48, 0.35, 2.42, '#353939');
     bay(side * 20.36, 0.29, 1.13, 1.18, 0.12, 2.23, '#716f70');
     bay(side * 20.36, 0.36, 1.61, 0.82, 0.06, 0.75, '#42636e', glass);
@@ -684,7 +714,7 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   // Preserve a range in each merged batch for the lamp-depth bake.
   // Everything after the hut is either away from the apron or part of
   // the lattice masts themselves. Their point source sits inside the legs.
-  const lampEnd = (list: THREE.BufferGeometry[]) => list.reduce((n, g) => n + g.attributes.position.count, 0);
+  const lampEnd = (list: THREE.BufferGeometry[]) => list.reduce((n, g) => n + g.index!.count, 0);
   const solidEnd = lampEnd(solid), metalEnd = lampEnd(metal);
   addLatticeMast(rsuA - 18, rsuB + 8, 11.5, LED, 2669);
 
@@ -842,15 +872,16 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   // organisation boards, the radomes / tracking dish / relay tower / hush house / test hangar within 135–185 m of the runway
   // (inside its clear zone), the blast deflectors behind every parked jet, the lakebed's cones and the finish's timing towers,
   // trailers and trucks.
-  for (const [na, nb, nw] of [[4360, 340, 114], [4490, 440, 88], [4240, 420, 66]] as const) {
-    put(solid, new THREE.BoxGeometry(68, 22, nw), '#d4d6d9', na, nb, 11);
+  for (const { a: na, b: nb, w: nw } of research) {
+    clad('sheet', new THREE.BoxGeometry(68, 22.4, nw), '#d4d6d9', na, nb, 10.8);
     put(solid, new THREE.BoxGeometry(69, 2.8, nw + 1.2), '#14448c', na, nb, 20.8);
     hangarEnds(na, nb, nw, 68, 22, 7.57, new THREE.Color('#d4d6d9'));
-    put(metal, new THREE.BoxGeometry(0.8, 17, nw * 0.8), '#434a54', na, nb - 34.2, 8.5);
-    put(lit, new THREE.BoxGeometry(0.4, 2.2, nw * 0.72), '#e8f4ff', na, nb - 34.5, 17.5);
+    clad('sheet', new THREE.BoxGeometry(0.8, 17, nw * 0.8), '#434a54', na, nb - 34.2, 8.5);
+    transom(fitting(na, nb - 34.83, undefined, true), nw * 0.8, 17.9, 1.93, 18, na, detail);
+    serviceWall(turn(fitting(na, nb + 34), Math.PI), nw, 22, detail, false);
     const leaf = nw * 0.8 / 6;
     for (let j = 0; j < 6; j++) {
-      put(metal, new THREE.PlaneGeometry(leaf - 0.48, 15.25), j % 2 ? '#687582' : '#626e7b', na + (j - 2.5) * leaf, nb - 34.72, 8.2, -Math.PI / 2);
+      clad('sheet', new THREE.PlaneGeometry(leaf - 0.48, 15.25), j % 2 ? '#687582' : '#626e7b', na + (j - 2.5) * leaf, nb - 34.72, 8.2, -Math.PI / 2);
     }
     casters.push({ x: place(na, nb).x, z: place(na, nb).z, r: nw / 2, top: place(na, nb).y + 29 });
     roofLamps.push(at(na, nb, 31));
@@ -858,10 +889,13 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   // ============================================================================================
   // 7. APRON & LAKEBED FINISH FLOODLIGHT LATTICE MASTS
   // ============================================================================================
-  // Replace plain sticks with full steel lattice floodlight masts along the apron!
-  for (let a = fld.apron.a0 + 20; a < fld.apron.a1; a += 83) {
+  // Keep the full width of each bay and both service drives clear.
+  for (const a of apronMasts) {
     const s = THREE.MathUtils.clamp(route.startA - a, 0, route.rampLen);
     addLatticeMast(a, fld.apron.b1 - 3, 12.5, SODIUM, s);
+  }
+  for (let a = fld.apron.a0 + 20; a < fld.apron.a1; a += 83) {
+    const s = THREE.MathUtils.clamp(route.startA - a, 0, route.rampLen);
     addLatticeMast(a + 41, fld.apron.b0 - 4, 12.5, SODIUM, s);
   }
 
@@ -915,7 +949,7 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
 
   const nightEmissive = [litMat, litCoolMat, glassMat, signMat];
 
-  const batches: [THREE.BufferGeometry[], THREE.MeshStandardMaterial, string, boolean][] = [
+  const batches: [THREE.BufferGeometry[], THREE.Material, string, boolean][] = [
     [solid, wallMat, 'buildings', true],
     [metal, metalMat, 'airbase-metal', true],
     [lit, litMat, 'lit', false],
@@ -923,13 +957,17 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
     [glass, glassMat, 'tower-glass', false],
     [signs, signMat, 'airbase-signs', false],
   ];
+  if (panels.length) batches.push([panels, claddingMaterial(heading), 'airbase-cladding', true]);
   for (const [list, m, name, casts] of batches) {
     if (!list.length) continue;
     const mesh = new THREE.Mesh(mergeGeometries(list), m);
+    if (list === panels) mesh.userData.lampCasterEnd = mesh.geometry.index!.count;
     if (list === solid || list === metal) mesh.userData.lampCasterEnd = list === solid ? solidEnd : metalEnd;
     mesh.name = name;
     mesh.castShadow = shadows && casts;
     mesh.receiveShadow = casts;
+    if (casts) cullStructure(mesh);
+    else mergedBounds(mesh, list);
     group.add(mesh);
   }
 

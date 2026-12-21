@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sunshade } from './airfieldSites';
 
 // Parts in a local, plumb frame. +X points away from the runway, +Z along 04R.
 // Built directly into the field's existing metal, concrete, glass and lamp batches.
@@ -135,6 +136,136 @@ export function observationCabin(put: Fitting, detail: number) {
   box(trim, 2.87, deck + 0.94, 1.91, 0.08, 0.06, 0.17);
 }
 
+/** A deep window opening with a sill, a sunshade and distinct panes. It
+ * faces the paved yard (-X). Only a few rooms have the lights left on. */
+export function ribbon(put: Fitting, width: number, y: number, h: number, seed: number, detail: number) {
+  const { box } = members(put);
+  const pitch = width / Math.max(1, Math.round(width / 2.4));
+  box('#282d34', -0.06, y, 0, 0.18, h + 0.21, width + 0.12);
+  for (let i = 0; i * pitch < width - 0.01; i++) {
+    const hot = (i + seed * 5) % 9 < 2;
+    const glass = new THREE.PlaneGeometry(pitch - 0.115, h).rotateY(-Math.PI / 2);
+    const colour = ['#334351', '#283743', '#475665', '#324052'][(seed + i) % 4];
+    put(hot ? 'light' : 'metal', glass.translate(-0.17, y, (i + 0.5) * pitch - width / 2), hot ? '#d0c2a8' : colour);
+  }
+  box('#b5b4ab', -0.18, y - h / 2 - 0.09, 0, 0.42, 0.14, width + 0.38);
+  box('#545d62', -0.32, y + h / 2 + 0.09, 0, 0.69, 0.16, width + 0.44);
+  if (detail) box('#9ca09e', -0.25, y + h * 0.21, 0, 0.19, 0.074, width + 0.13);
+}
+
+/** Steel entrance under a shallow projecting hood, at the local floor height. */
+export function shopDoor(put: Fitting, detail: number) {
+  const { box, beam } = members(put);
+  box('#343c43', -0.11, 1.33, 0, 0.28, 2.82, 2.49);
+  box('#9b9c95', -0.62, 0, 0, 1.34, 0.18, 2.75, 'concrete');
+  box('#3c4c5c', -1.03, 2.97, 0, 2.23, 0.24, 3.51);
+  box('#889399', -1.01, 3.1, 0, 2.26, 0.06, 3.54);
+  for (const s of [-1, 1]) {
+    box('#727e84', -0.24, 1.33, s * 0.568, 0.13, 2.53, 1.09);
+    box('#243846', -0.32, 1.65, s * 0.568, 0.04, 1.54, 0.86);
+    if (!detail) continue;
+    box('#9a9e97', -0.32, 0.29, s * 0.568, 0.04, 0.34, 1.05);
+    box('#9f9f9b', -0.37, 1.08, s * 0.16, 0.09, 0.39, 0.052);
+    beam(DARK, [-0.02, 2.12, s * 1.48], [-1.62, 2.9, s * 1.48], 0.092);
+  }
+  box('#ead5b0', -0.92, 2.82, 0, 0.27, 0.09, 1.26, 'light');
+}
+
+/** Open air handler on a raised curb. A black shadow line separates the
+ * sheet metal cap from the louvres. Keep the fan relief for aerial views. */
+export function airHandler(put: Fitting, y: number, detail: number) {
+  const { box } = members(put);
+  box('#44484c', 0, y + 0.08, 0, 4.69, 0.44, 6.45);
+  box('#91958f', 0, y + 1.15, 0, 4.4, 1.73, 6.2);
+  box('#b0b1a9', 0, y + 2.04, 0, 4.53, 0.15, 6.34);
+  box('#3e4950', -2.2, y + 1.2, 0, 0.07, 1.2, 5.64);
+  if (!detail) return;
+  for (let k = 0; k < 5; k++) box('#7d837e', -2.3, y + 0.74 + 0.23 * k, 0, 0.18, 0.078, 5.63);
+  for (const z of [-1.45, 1.45]) {
+    const disc = (r: number, up: number, h: number, colour: string) =>
+      put('metal', new THREE.CylinderGeometry(r, r, h, 16).translate(0, y + up, z), colour);
+    disc(1.21, 2.18, 0.16, '#60696c');
+    disc(1.08, 2.27, 0.06, '#353a3c');
+    disc(0.28, 2.31, 0.047, '#7d8789');
+    for (let k = 0; k < 3; k++) {
+      put('metal', cube.clone().scale(2.17, 0.035, 0.075).rotateY(k * Math.PI / 3).translate(0, y + 2.32, z), '#73797a');
+    }
+  }
+}
+
+
+/** An access dock in the existing open bays. The stair rises along the
+ * length of the building to one end of the deck. Keep that entrance open. */
+export function accessDock(put: Fitting, fall: number, detail: number) {
+  const frame = members(put), { box, beam } = frame;
+  const h = 4.2;
+  box(DARK, 0, h - 0.14, 0, 3.58, 0.28, 4.68);
+  box(SAFETY, 0, h + 0.06, 0.08, 3.53, 0.12, 4.44);
+  box('#697079', 0, h + 0.12, 0, 3.42, 0.04, 4.56);
+  for (const s of [-1, 1]) {
+    const x = s * 1.64;
+    for (const z of [-2.15, 2.15]) {
+      const y = z * fall;
+      box(DARK, x, 0.08 + y, z, 0.48, 0.16, 0.48);
+      box(SAFETY, x, (h + y) / 2, z, 0.19, h - y, 0.19);
+      beam(SAFETY, [x, 1.4, z], [x, h - 0.22, -z], 0.12);
+      beam(SAFETY, [x, 1.5, z], [-x, h - 0.21, z], 0.11);
+      box(DARK, x, 0.75, z, 0.207, 0.24, 0.207);
+    }
+    box(SAFETY, x, 1.23, 0, 0.16, 0.19, 4.46);
+    for (const z of [-2.25, 0, 2.25]) box(RAIL, x, h + 0.68, z, 0.067, 1.11, 0.067);
+    for (const y of detail ? [h + 0.66, h + 1.23] : [h + 1.23]) {
+      box(RAIL, x, y, 0, 0.068, 0.067, 4.56);
+      box(RAIL, s < 0 ? 0.62 : 0, y, 2.25 * s, s < 0 ? 2.05 : 3.3, 0.067, 0.067);
+    }
+  }
+  const size = -8.1 * fall;
+  steps(frame, -1.02, 1.24, -8.1, size, 5.85, h + 0.14 - size, 22, true, detail);
+  for (const x of [-0.4, -1.64]) {
+    box(DARK, x, 0.05 - 4.1 * fall, -4.1, 0.24, 0.101, 0.24);
+    beam(SAFETY, [x, 0.08, -4.1], [x, 2.95, -4.1], 0.09);
+  }
+}
+
+/** Local +X goes into the hall. Frame spans meet the two piers and
+ * carry the high-bay lights just below the bottom chord. */
+export function hallFrame(put: Fitting, depth: number, detail: number) {
+  const { box, beam } = members(put);
+  const iron = '#65696b';
+  for (const x of [3, 16, depth - 2]) {
+    box(iron, x, 14, 0, 0.36, 0.32, 80.2);
+    box(DARK, x, 15.1, 0, 0.38, 0.29, 80.2);
+    if (detail) {
+      for (let j = 0; j < 32; j++) {
+        const z = j * 2.5 - 40;
+        const a = j % 2 ? 15 : 14.1;
+        beam(iron, [x, a, z], [x, 29.1 - a, z + 2.5], 0.1);
+      }
+    }
+  }
+  for (const z of [-34, -17, 0, 17, 34]) {
+    box('#50545a', 15.7, 13.69, z, 0.33, 0.35, 1.2);
+    box(iron, 15.7, 13.54, z, 7.12, 0.18, 0.91);
+    box('#f4f6f9', 15.7, 13.42, z, 6.9, 0.1, 0.7, 'light');
+    box(iron, depth - 0.68, 7.47, z, 0.6, 15.3, 0.46);
+  }
+  // The back wall is a sliding partition. Its meeting rails rise
+  // through the transom and tie the wall to the rear roof frame.
+  for (let k = -9; k <= 9; k++) {
+    const z = 4.25 * k;
+    if (k % 4) box(DARK, depth - 0.47, 7.4, z, 0.17, 15.1, 0.14);
+    if (detail) box('#a79d87', depth - 0.45, 1.1, z, 0.24, 0.16, 4.12);
+  }
+  for (const s of [-1, 1]) {
+    box(DARK, depth - 1.54, 2.17, s * 5, 2.3, 4.6, 8.15);
+    for (let i = 0; i < 4; i++) {
+      box(iron, depth - 2.72, 2.29, s * (2 + i * 2), 0.13, 4.19, 1.94);
+      box('#353942', depth - 2.81, 2.2, s * (2.68 + i * 2), 0.063, 0.52, 0.095);
+    }
+    box(RAIL, depth - 2.86, 4.37, s * 5, 0.13, 0.12, 8.23);
+  }
+}
+
 /** Wheeled maintenance stand beside each canopy. The high end faces the aircraft. */
 export function boardingStand(put: Fitting, detail: number) {
   const frame = members((kind, geo, color) => put(kind, geo.rotateY(Math.PI), color)), { box, beam } = frame;
@@ -180,11 +311,11 @@ export function extinguisher(put: Fitting, detail: number) {
  * run between them. Feet follow the slab grade and the beams stay level. */
 export function fighterShade(put: Fitting, fall: number, detail: number) {
   const { box, beam } = members(put);
-  const slope = 0.064, span = 12.2;
-  const height = (x: number) => 9.38 - slope * Math.abs(x);
+  const slope = 0.064, { span, width } = sunshade;
+  const height = (x: number) => sunshade.ridge - slope * Math.abs(x);
   for (const side of [-1, 1]) {
     const x = span * side, mid = x / 2;
-    const half = cube.clone().scale(Math.hypot(span, slope * span), 0.19, 26.4)
+    const half = cube.clone().scale(Math.hypot(span, slope * span), 0.19, width)
       .rotateZ(-Math.atan(slope) * side).translate(mid, height(mid), 0);
     put('metal', half, '#344963');
     box('#959da4', x, height(x) - 0.04, 0, 0.19, 0.31, 26.46);
@@ -329,4 +460,97 @@ export function fuelDepot(put: Fitting, detail: number) {
     for (const x of [-40.27, -39.18, -38.09]) box(STEEL, x, 3.24, d * 6.115, 0.132, 0.88, 0.079);
     for (let j = 0; j < 3; j++) box('#9b958a', -43.45, 0.065 + j * 0.085, d * (7.1 - j * 0.28), 1.51, 0.24 + j * 0.17, 0.317, 'concrete');
   }
+}
+
+/** One glazing band above the leaves. Individual mullions, glazing bars
+ * and a sill break up what otherwise becomes an 80 metre strip light. */
+export function transom(put: Fitting, width: number, y: number, h: number, bays: number, seed: number, detail: number) {
+  const { box } = members(put);
+  const pitch = width / bays;
+  box('#303941', 0.09, y, 0, 0.32, h + 0.27, width + 0.27);
+  for (let i = 0; i < bays; i++) {
+    const enabled = (i * 7 + seed) % 11 < 6;
+    const panel = new THREE.PlaneGeometry(pitch - 0.19, h).rotateY(-Math.PI / 2);
+    put(enabled ? 'light' : 'metal', panel.translate(-0.095, y, (i + 0.5) * pitch - width / 2),
+      enabled ? '#e8c895' : i % 2 ? '#364857' : '#4c5865');
+    if (detail) box('#3f474d', -0.122, y, (i + 0.5) * pitch - width / 2, 0.115, h + 0.08, 0.093);
+  }
+  box('#697172', -0.13, y - h / 2 - 0.085, 0, 0.36, 0.14, width + 0.41);
+  if (detail) box('#333d43', -0.138, y + h * 0.08, 0, 0.103, 0.096, width);
+}
+
+/** Back of a maintenance hangar. A downpipe runs from each end of the
+ * eaves trough. The two shutters open onto the paved cross-street. */
+export function serviceWall(put: Fitting, width: number, height: number, detail: number, deliveries: boolean) {
+  const { box } = members(put);
+  const bays = Math.round(width / 12), pitch = (width - 1.8) / bays;
+  box('#817e78', -0.06, 0.43, 0, 0.28, 1.42, width, 'concrete');
+  box('#3d454a', -0.29, height - 0.32, 0, 0.85, 0.69, width + 0.94);
+  for (let j = 0; j <= bays; j++) {
+    const z = (j - bays / 2) * pitch;
+    box('#747d82', -0.18, height / 2 - 0.14, z, 0.42, height + 0.08, 0.36);
+    if (j === 0 || j === bays) {
+      box('#464f57', -0.48, height / 2, z, 0.22, height + 0.32, 0.24);
+      if (detail) for (let y = 1.5; y < height; y += 3) box('#8e9397', -0.47, y, z, 0.31, 0.12, 0.33);
+    }
+    if (j === bays) continue;
+    const mid = z + pitch / 2;
+    box('#36434e', -0.066, height - 3.2, mid, 0.23, 2.7, pitch - 1.4);
+    box('#6c7377', -0.15, height - 4.55, mid, 0.56, 0.16, pitch - 1.14);
+    if (detail) {
+      for (const f of [-0.25, 0, 0.25]) box('#797e81', -0.205, height - 3.2, mid + pitch * f, 0.13, 2.71, 0.156);
+      box('#626a70', -0.215, height - 3.1, mid, 0.15, 0.13, pitch - 1.24);
+    }
+  }
+  if (!deliveries) return;
+  for (const s of [-1, 1]) {
+    const z = s * pitch * 2.5;
+    box('#293138', -0.234, 2.37, z, 0.32, 5.1, 6.62);
+    box('#767d82', -0.347, 2.3, z, 0.145, 4.83, 6.18);
+    box('#333d49', -0.72, 5.19, z, 1.78, 0.43, 7.85);
+    if (!detail) continue;
+    for (let i = 1; i < 9; i++) box('#39454f', -0.432, 0.52 * i, z, 0.063, 0.046, 6.23);
+    for (const j of [-1, 0, 1]) box('#23333d', -0.47, 2.33, z + 1.85 * j, 0.08, 0.39, 1.48);
+    for (const j of [-1, 1]) {
+      box('#4c555c', -0.48, 2.29, z + 3.24 * j, 0.38, 4.92, 0.22);
+      box(SAFETY, -1.26, 0.49, z + 3.39 * j, 0.21, 1.4, 0.21);
+      box('#37383a', -1.26, 0.87, z + 3.39 * j, 0.218, 0.19, 0.218);
+    }
+  }
+}
+
+/** Follow the eight edges of the outward leaning control room. A
+ * vertical bar at a fixed radius used to miss the glass at both ends. */
+export function towerGallery(put: Fitting, top: number, detail: number) {
+  const { box, beam } = members(put);
+  const rim = (side: number, radius: number, y: number): Point => {
+    const t = side * Math.PI / 4;
+    return [Math.cos(t) * radius, top + y, Math.sin(t) * radius];
+  };
+  for (let i = 0; i < 8; i++) {
+    beam('#20252b', rim(i, 7.6, 0.8), rim(i, 9.4, 6.85), 0.34);
+    if (detail) {
+      const apothem = Math.cos(Math.PI / 8);
+      beam('#282e34', rim(i + 0.5, 7.6 * apothem, 0.88), rim(i + 0.5, 9.4 * apothem, 6.77), 0.156);
+    }
+    const radius = 9.99;
+    for (const y of [1.32, 1.93]) beam('#bcc1c1', rim(i, radius, y), rim(i + 1, radius, y), 0.092);
+    const count = detail ? 4 : 2;
+    for (let j = 0; j < count; j++) {
+      const a = rim(i, radius, 0), b = rim(i + 1, radius, 0);
+      const x = a[0] + (b[0] - a[0]) * j / count, z = a[2] + (b[2] - a[2]) * j / count;
+      box('#a3a9aa', x, top + 1.34, z, 0.099, 1.276, 0.099);
+    }
+  }
+  // A glazed landing per floor, with its own spandrel. A single glowing
+  // panel down the full height looked like a green navigation light.
+  box('#43515a', 1.5, 24, 5.2, 2.8, 31.96, 3.2);
+  for (let i = 0; i < 8; i++) {
+    const y = 12.4 + i * 3.53;
+    box('#344753', 1.5, y, 5.2, 2.89, 2.44, 3.29);
+    box('#73787a', 1.5, y - 1.27, 5.2, 3.06, 0.19, 3.46);
+    if (i === 1 || i === 4 || i === 7) box('#ffd89e', 1.5, y, 6.88, 2.56, 2.12, 0.045, 'light');
+    if (detail) box('#868987', 1.5, y, 6.94, 0.102, 2.48, 0.128);
+  }
+  box('#626970', 1.5, 39.98, 5.2, 3.1, 0.26, 3.42);
 }

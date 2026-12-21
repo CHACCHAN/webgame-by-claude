@@ -8,7 +8,7 @@ const world = new THREE.Box3();
  * into its bounding sphere. Keep that cheap first test. Each camera can then reject
  * the whole batch if it misses every site, without changing any drawing state.
  */
-function refine(mesh: THREE.Mesh, boxes: THREE.Box3[]) {
+export function refineBounds(mesh: THREE.Mesh, boxes: THREE.Box3[]) {
   if (boxes.length < 2) return;
   mesh.intersectsFrustum = function (frustum) {
     if (!frustum.intersectsObject(this)) return false;
@@ -36,7 +36,7 @@ export function mergedBounds(mesh: THREE.Mesh, pieces: readonly THREE.BufferGeom
     if (!g.boundingBox) g.computeBoundingBox();
     include(boxes, b.copy(g.boundingBox!).expandByScalar(0.05));
   }
-  refine(mesh, boxes);
+  refineBounds(mesh, boxes);
 }
 
 /** A static, indexed ribbon. Always include a whole triangle, even at a bend. */
@@ -49,7 +49,7 @@ export function ribbonBounds(mesh: THREE.Mesh) {
     for (let k = i; k < i + 3; k++) b.expandByPoint(v.fromBufferAttribute(position, index.getX(k)));
     include(boxes, b.expandByScalar(0.05));
   }
-  refine(mesh, boxes);
+  refineBounds(mesh, boxes);
 }
 
 /**
@@ -85,7 +85,7 @@ export function placementBounds(mesh: THREE.InstancedMesh, pivot?: THREE.Vector3
     for (const box of boxes) bounds.union(box);
     mesh.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
   }
-  refine(mesh, boxes);
+  refineBounds(mesh, boxes);
 }
 
 /** A carriage's sphere reaches well past the roof and into the cab view.

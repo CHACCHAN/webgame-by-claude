@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { refineBounds } from './sceneryBounds';
 import { PICTURE_LAYER } from './viewLayers';
 
 const identity = new THREE.Matrix4();
@@ -40,16 +41,35 @@ function bounds(geo: THREE.BufferGeometry, first: number, size: number) {
   return boxes;
 }
 
+function trim(geo: THREE.BufferGeometry, size: number, boxes: THREE.Box3[], view: Pick<THREE.Frustum, 'intersectsBox'>) {
+  let lo = 0, hi = boxes.length;
+  while (lo < hi && !view.intersectsBox(boxes[lo])) lo++;
+  while (hi > lo && !view.intersectsBox(boxes[hi - 1])) hi--;
+  const n = geo.index!.count, start = Math.min(n, lo * size);
+  geo.setDrawRange(start, Math.min(n, hi * size) - start);
+}
+
 /** Strip indices already run along the road. Trim both ends, leaving the order and GPU buffers untouched. */
 export function cullRoad(mesh: THREE.Mesh, size = 384) {
-  const geo = mesh.geometry, n = geo.index!.count, boxes = bounds(geo, 0, size);
-  onView(mesh, (view) => {
-    let lo = 0, hi = boxes.length;
-    while (lo < hi && !view.intersectsBox(boxes[lo])) lo++;
-    while (hi > lo && !view.intersectsBox(boxes[hi - 1])) hi--;
-    const start = Math.min(n, lo * size);
-    geo.setDrawRange(start, Math.min(n, hi * size) - start);
-  });
+  const geo = mesh.geometry, boxes = bounds(geo, 0, size);
+  onView(mesh, view => trim(geo, size, boxes, view));
+}
+
+/** Static indexed batches, in site order. The three shadow views and the picture can all
+ * enqueue the same object before it is drawn. Trim only during the actual draw, using
+ * that camera's projection in mesh space. Keep the complete geometry for baking and rays. */
+export function cullStructure(mesh: THREE.Mesh, size = 384) {
+  const geo = mesh.geometry, boxes = bounds(geo, 0, size);
+  if (boxes.length < 2) return;
+  refineBounds(mesh, boxes);
+  const clip = new THREE.Matrix4(), view = new THREE.Frustum();
+  mesh.onBeforeRender = function (_, _scene, camera) {
+    if (!this.frustumCulled || (camera as THREE.ArrayCamera).isArrayCamera) return;
+    clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.matrixWorld);
+    view.setFromProjectionMatrix(clip, camera.coordinateSystem, camera.reversedDepth);
+    trim(geo, size, boxes, view);
+  };
+  mesh.onAfterRender = () => geo.setDrawRange(0, Infinity);
 }
 
 /** Convert grid rows to full square blocks, followed by the right edge, bottom edge and roadbed triangles.

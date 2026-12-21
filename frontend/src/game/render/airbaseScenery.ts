@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fieldCovers, sunshade } from './airfieldSites';
 import { SpriteNodeMaterial } from 'three/webgpu';
 import { cameraProjectionMatrix, clamp as clampNode, exp, fract, instancedBufferAttribute, max, modelViewMatrix, select, step, texture, uniform, uv, vec4 } from 'three/tsl';
 import type { Track } from '../track/Track';
@@ -114,7 +115,7 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
       lane: -(lane - apronMid),
       leadOff: route.startA - route.rampLen - fld.apron.a0,
       turn: route.turn,
-      spots: { every: 66, depth: 92 },
+      spots: { every: sunshade.pitch, depth: 92 },
       start: route.startA - track.startS - fld.apron.a0,
     },
     runwayNumbers(['04', 'R'], ['22', 'L'], lane, equipment),
@@ -210,7 +211,7 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
     roadMaterial,
     nightEmissive,
     terrainMaterial: terrainMat,
-    covers: new Float32Array(0),
+    covers: fieldCovers(lane),
     roofs: [],
     shadeScene: shadows ? shadeScene(terrain, casters, []) : null,
     update(time, eye) {

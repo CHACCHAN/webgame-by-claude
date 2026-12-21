@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Track } from '../track/Track';
 import { tiles } from './autobahnScenery';
-import { cullPassGround, cullRoad, cullTerrain } from './groundCull';
+import { cullPassGround, cullRoad, cullStructure, cullTerrain } from './groundCull';
 import { clearRoadbed } from './roadside';
 
 function grid(w: number, h: number) {
@@ -118,6 +118,38 @@ describe('one draw per visible ground mesh', () => {
   });
 
   for (const system of [THREE.WebGPUCoordinateSystem, THREE.WebGLCoordinateSystem]) {
+    it(`keeps a separate range for each draw of one static shadow caster (${system})`, () => {
+      const m = grid(1, 32), g = m.geometry;
+      const initial = { ...g.drawRange };
+      m.position.set(7, 2, 9);
+      m.rotateY(Math.PI / 2);
+      m.updateMatrixWorld();
+      cullStructure(m, 12);
+      const view = above(12, 8.5, 1, 1), shadow = above(34, 8.5, 1, 1);
+      for (const camera of [view, shadow]) {
+        camera.coordinateSystem = system;
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld();
+        const vp = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        expect(m.intersectsFrustum(new THREE.Frustum().setFromProjectionMatrix(vp, system))).toBe(true);
+        expect(g.drawRange).toEqual(initial);
+      }
+      const draw = (camera: THREE.Camera) => {
+        const args = [null, null, camera, g, m.material, null] as unknown as Parameters<typeof m.onBeforeRender>;
+        m.onBeforeRender(...args);
+        const range = { ...g.drawRange };
+        m.onAfterRender(...args);
+        expect(g.drawRange).toEqual(initial);
+        expect(g.index!.version).toBe(0);
+        return range;
+      };
+      expect(draw(shadow)).toEqual({ start: 26 * 6, count: 12 });
+      expect(draw(view)).toEqual({ start: 4 * 6, count: 12 });
+      expect(draw(new THREE.ArrayCamera([new THREE.PerspectiveCamera()]))).toEqual(initial);
+      m.frustumCulled = false;
+      expect(draw(view)).toEqual(initial);
+    });
+
     it(`trims road ends at the actual near and far planes without changing strip order (${system})`, () => {
       const g = new THREE.BufferGeometry(), points: number[] = [];
       for (const d of [1, 1, 2.1, 2.2, 30, 30, 13, 13, 15]) {

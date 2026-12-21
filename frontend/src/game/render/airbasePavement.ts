@@ -7,6 +7,7 @@ import type { Track } from '../track/Track';
 import { groundNoise, hash2, vnoise, type Float, type Vec2, type Vec3, type Vec4 } from './tslNoise';
 import { airfieldGrain, crackCoverage } from './airbaseGround';
 import { PARKING, paintParking, yardPoint, type Parked } from './airfieldParking';
+import { hangar, serviceAreas, sunshade, underServiceArea } from './airfieldSites';
 import { wetness } from './weather';
 import { waterFilm } from './wetRoad';
 import { GROUND_BACK, beamBackPerPixel, groundBack, paintBack } from './beamPattern';
@@ -23,6 +24,7 @@ import { GROUND_BACK, beamBackPerPixel, groundBack, paintBack } from './beamPatt
  * Apron: the taxi lane, the lead-off to the taxiway, lead-ins to the parking spots and the game's start line.
  */
 export const PAVE_TAXI = 0, PAVE_RUNWAY = 1, PAVE_APRON = 2, PAVE_SERVICE = 3;
+const HARDSTAND = 4, DRIVE = 5, HALL = 6;
 
 /** The concrete and the taxiways are just above the tyre contacts. Make room
  * under them in the visible ground, leaving the survey and its colliders alone.
@@ -50,7 +52,8 @@ export function pavementBed(g: HeightGrid): HeightGrid {
         (a >= 748 - pad && a <= 816 + pad && b <= 472 + pad) ||
         (a >= 1293 - pad && a <= 1347 + pad && b <= 493 + pad));
       const concrete = yard || Math.abs(b) <= runway.width / 2 + pad ||
-        (a >= apron.a0 - pad && a <= apron.a1 + pad && b >= apron.b0 - pad && b <= apron.b1 + pad);
+        (a >= apron.a0 - pad && a <= apron.a1 + pad && b >= apron.b0 - pad && b <= apron.b1 + pad) ||
+        underServiceArea(a, b, pad);
       const taxi = a <= apron.a1 && b >= -pad && b < apron.b1 + pad && roadDist && roadDist[k] <= 11.5 + pad;
       // At the beginning of the course part of the apron also lies *behind* the
       // first sample. Its closest track height can be 11 cm above the actual slab.
@@ -237,8 +240,11 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
   const pv = attribute('pv', 'vec4') as unknown as Vec4;
   const lat = pv.x as Float, along = pv.y as Float, kind = pv.z as Float, half = pv.w as Float;
   const at = (positionWorld as unknown as Vec3).xz as unknown as Vec2;
-  const wet = wetness as unknown as Float;
+  const { b0, b1 } = EDWARDS_FIELD.apron;
+  const recess = float((b0 + b1) / 2 - hangar.front).sub(lat);
+  const hall = step(HALL - 0.5, kind).mul(smoothstep(-0.25, 2.8, recess));
   const isTaxi = F(step(kind, 0.5)), isRunway = F(step(0.5, kind).mul(step(kind, 1.5))), isApron = F(step(1.5, kind).mul(step(kind, 2.5)));
+  const blacktop = isTaxi.add(step(DRIVE - 0.5, kind).mul(step(kind, DRIVE + 0.5)));
   // a pixel's size on the surface, across and along: what a line's edge is smoothed over
   const aL = F(clamp(fwidth(lat), 0.004, 4)), aA = F(clamp(fwidth(along), 0.004, 40));
   const across = (x: Float, lo: number, hi: number) => F(smoothstep(float(lo).sub(aL), float(lo).add(aL), x).mul(smoothstep(float(hi).add(aL), float(hi).sub(aL), x)));
@@ -251,6 +257,11 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
   const dl = F(lat.sub(marks.lane));
   const p = F(abs(lat));
   const spot = F(abs(fract(along.div(marks.spots.every)).sub(0.5)).mul(marks.spots.every));
+  const canopy = isApron.mul(step(along, sunshade.pitch * sunshade.bays))
+    .mul(smoothstep(sunshade.width / 2, sunshade.width / 2 - 2.5, spot))
+    .mul(smoothstep(sunshade.span, sunshade.span - 2.5, abs(dl.add(sunshade.offset))));
+  const exposed = hall.add(canopy).oneMinus();
+  const wet = F(wetness.mul(exposed));
 
   // ---- the surfaces
   // Concrete, 25 ft squares. Sealant collects dirt and the edges spall unevenly.
@@ -268,7 +279,7 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
   // An occasional corner break, confined to the slab where it started. Worn, dust-filled stretches fade away.
   const crack = Fn(() => {
     const broken = float(0).toVar();
-    If(isTaxi.lessThan(0.5).and(pixel.lessThan(0.19)).and(age.greaterThan(0.46)), () => {
+    If(blacktop.lessThan(0.5).and(pixel.lessThan(0.19)).and(age.greaterThan(0.46)), () => {
       const corner = hash2(cell.add(vec2(11, 37)));
       const offset = abs(xy.sub(step(vec2(0.5), vec2(corner, fract(corner.mul(2)))).mul(SL)));
       const slope = fract(corner.mul(17)).mul(1.15).add(0.56);
@@ -289,17 +300,17 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
   let concrete = V3(vec3(0.33, 0.325, 0.31).mul(max(0.18, tone.add(aggregate).sub(stain).sub(lip.mul(0.29)))));
   concrete = V3(mix(concrete, vec3(0.053, 0.048, 0.042), max(joint.mul(0.72), crack.mul(0.58))));
   const asphalt = V3(vec3(0.068, 0.069, 0.075).mul(n1.mul(0.3).add(0.85).add(aggregate.mul(1.6))));
-  let col = V3(mix(concrete, asphalt, isTaxi));
-  let rough = F(mix(float(0.9), float(0.85), isTaxi).add(aggregate.mul(0.43)).sub(stain.mul(0.2)));
+  let col = V3(mix(concrete, asphalt, blacktop));
+  let rough = F(mix(float(0.9), float(0.85), blacktop).add(aggregate.mul(0.43)).sub(stain.mul(0.2)));
 
   // Windblown fines settle on weathered asphalt, most at the edges where
   // tyres rarely run. On concrete the broken lip is coarser than the sealant.
   const dry = wet.oneMinus();
   const verge = smoothstep(0, 1.6, inside).oneMinus();
   const fines = max(0, n1.mul(0.11).add(n2.sub(0.5).mul(0.13).mul(resolved)).add(verge.mul(dirt).mul(0.35)))
-    .mul(isTaxi).mul(dry);
+    .mul(blacktop).mul(dry);
   col = V3(mix(col, vec3(0.255, 0.2, 0.135), fines));
-  rough = F(rough.add(fines.mul(0.26)).add(lip.mul(0.08).sub(joint.mul(0.055)).mul(isTaxi.oneMinus()).mul(dry)));
+  rough = F(rough.add(fines.mul(0.26)).add(lip.mul(0.08).sub(joint.mul(0.055)).mul(blacktop.oneMinus()).mul(dry)));
 
   // Tyres polish the taxi lane, and deposit rubber in long streaks where the main wheels touch down.
   const L = marks.runwayLength;
@@ -314,24 +325,6 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
   col = V3(mix(col, vec3(0.022, 0.022, 0.024), rubber.mul(0.82)));
   rough = F(mix(rough, float(0.7), rubber));
 
-  // ---- the runway
-  let white: Float = float(0);
-  // centre line: 120 ft stripes, 80 ft gaps, 3 ft wide
-  const dash = stripeCover(along.sub(115), aA, 60.96, 0.6);
-  white = F(max(white, across(p, -1, 0.46).mul(dash).mul(lengthwise(fromEnd, 115, 1e6))));
-  // side stripes
-  white = F(max(white, across(inside, 0.6, 1.5)));
-  // threshold: sixteen bars
-  const bars = F(stripeCover(p.sub(2.6), aL, 5.2, 0.5).mul(across(p, 2.6, 41.6)));
-  white = F(max(white, bars.mul(lengthwise(fromEnd, 6, 51.7))));
-  // aiming points
-  white = F(max(white, across(p, 11, 20).mul(lengthwise(fromEnd, 305, 351))));
-  // touchdown zone: three, two, two, one, one bars a side
-  for (const [atFt, count] of [[500, 3], [1500, 2], [2000, 2], [2500, 1], [3000, 1]] as const) {
-    const s0 = atFt * 0.3048;
-    const group = F(across(p, 11, 11 + count * 3.3 - 1.5).mul(stripeCover(p.sub(11), aL, 3.3, 1.8 / 3.3)));
-    white = F(max(white, group.mul(lengthwise(fromEnd, s0, s0 + 22.9))));
-  }
   // One atlas read. The runway designations face their own ends and the hold box is on the taxiway only.
   const h = F(along.sub(marks.hold));
   const numX = lat.div(NUM_W).mul(0.5).add(0.25);
@@ -342,59 +335,81 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
   // Reuse the same filtered lookup for the loss of skylight under stationary
   // equipment. One band holds three bays. Clamp the transverse coordinate in
   // the clear margin so the shade cannot repeat across the apron.
-  const apron = step(1.5, kind);
+  const apron = step(1.5, kind).mul(step(kind, HARDSTAND - 0.5));
   const row = floor(along.div(PARKING.metres));
   const band = lat.sub(isApron.mul(marks.lane - PARKING.centre)).div(PARKING.depth).clamp(-0.47, 0.47);
   const uv = vec2(fract(along.div(PARKING.metres)), row.add(0.5).sub(band).div(PARKING.bands).oneMinus());
   const ink = texture(numbers, mix(mix(designation, holdUV, isTaxi), uv, apron));
-  const glyph = ink.r;
-  const shade = ink.g.mul(apron);
+  const shade = ink.g.mul(apron).add(hall.mul(smoothstep(0, 26, recess).mul(0.69).add(0.2)));
   // An opaque wheel touches the slab even where the roof and wing already
   // mask most of the sky. Keep its tight footprint out of the broad channel.
   const contact = ink.b.mul(apron).mul(0.87).oneMinus();
   mat.aoNode = shade.mul(0.79).oneMinus();
-  const inBlock = F(step(p, NUM_W / 2 - 0.2).mul(step(NUM_AT + 0.2, fromEnd)).mul(step(fromEnd, NUM_AT + NUM_H - 0.2)));
-  white = F(max(white, glyph.mul(inBlock)));
-  white = F(white.mul(isRunway));
-  // BAK-12 arresting gear (a ≈ 460 m & L - 460 m): the cable's marking, yellow discs 10 ft across, 30 ft apart, across the
-  // runway's whole width (FAA AC 150/5340-1)
-  const bakDist = F(min(abs(along.sub(460)), abs(along.sub(L - 460))));
-  const bakLat = F(fract(lat.div(9.144).add(0.5)).sub(0.5).mul(9.144));
-  const bakDisc = F(smoothstep(1.6, 1.45, vec2(bakDist, bakLat).length()).mul(step(1.6, inside)).mul(isRunway));
 
-  // ---- the taxiway
-  let yellow: Float = bakDisc;
-  // Interrupt both edge lines at the holding position. The centre line
-  // stops a little earlier and resumes beyond the two broken stripes.
-  const centre = across(p, -1, YELLOW_HALF).mul(lengthwise(h, -0.1524, 3.0).oneMinus());
-  const edgeLines = max(across(inside, 0.35, 0.5024), across(inside, 0.6548, 0.8072));
-  const taxiYellow = F(max(centre, edgeLines.mul(lengthwise(h, 0, 2.1).oneMinus())));
-  const solid = F(max(lengthwise(h, 0, 0.3), lengthwise(h, 0.6, 0.9)));
-  const dashed = F(max(lengthwise(h, 1.2, 1.5), lengthwise(h, 1.8, 2.1)).mul(stripeCover(lat, aL, 1.8, 0.5)));
-  const holdBox = F(lengthwise(h, HOLD_FROM, HOLD_FROM + HOLD_L).mul(across(p, HOLD_CENTRE - HOLD_W / 2, HOLD_CENTRE + HOLD_W / 2)).mul(isTaxi));
-  let redPaint = holdBox;
-  white = F(max(white, glyph.mul(holdBox)));
-  yellow = F(max(yellow, max(taxiYellow, max(solid, dashed)).mul(isTaxi)));
-
-  // ---- the apron
-  let lane = across(F(abs(dl)), -1, YELLOW_HALF);
-  // the lead-off to the taxiway: a quarter circle from the lane, then straight to the apron's edge
-  const cA = F(along.sub(marks.leadOff)), cL = F(dl.sub(marks.turn));
-  const onArc = F(step(cA, 0).mul(step(cL, 0)));
-  const arcD = F(abs(vec2(cA, cL).length().sub(marks.turn)));
-  const aBoth = F(max(aL, aA));
-  lane = F(max(lane, smoothstep(aBoth.add(YELLOW_HALF), float(YELLOW_HALF).sub(aBoth), arcD).mul(onArc)));
-  lane = F(max(lane, lengthwise(F(abs(cA.add(marks.turn))), -1, YELLOW_HALF).mul(step(0, cL))));
-  // the parking spots' lead-ins + cross nose-wheel stop bars + red safety clearance boundary line along the flight line!
-  lane = F(max(lane, lengthwise(spot, -1, 0.15).mul(across(dl, -marks.spots.depth, 0))));
-  lane = F(max(lane, lengthwise(spot, -1, 4.2).mul(across(dl, -78.6, -77.6))));
-  // Red flight-line restricted-area safety stripe with crisp white border separating the taxi lane from the parked fighters
-  redPaint = F(max(redPaint, across(dl, -50.2, -49.1).mul(isApron)));
-  white = F(max(white, max(across(dl, -50.5, -50.2), across(dl, -49.1, -48.8)).mul(isApron)));
-  yellow = F(max(yellow, lane.mul(isApron)));
-  // the start line: two crisp white bars across the lane + red/white starting box tick accents
-  const st = F(along.sub(marks.start));
-  white = F(max(white, max(lengthwise(st, -0.9, -0.3), lengthwise(st, 0.3, 0.9)).mul(across(F(abs(dl)), -1, 55)).mul(isApron)));
+  // Kind is constant across each triangle. Resolve the footprint and the
+  // atlas lookup before branching, then shade only that surface's markings.
+  const lines = Fn(() => {
+    const glyph = ink.r.toVar();
+    const result = vec3(0).toVar();
+    If(isRunway.greaterThan(0.5), () => {
+      // centre line: 120 ft stripes, 80 ft gaps, 3 ft wide
+      const dash = stripeCover(along.sub(115), aA, 60.96, 0.6);
+      let white = F(across(p, -1, 0.46).mul(dash).mul(lengthwise(fromEnd, 115, 1e6)));
+      // side stripes
+      white = F(max(white, across(inside, 0.6, 1.5)));
+      // threshold: sixteen bars
+      const bars = F(stripeCover(p.sub(2.6), aL, 5.2, 0.5).mul(across(p, 2.6, 41.6)));
+      white = F(max(white, bars.mul(lengthwise(fromEnd, 6, 51.7))));
+      // aiming points
+      white = F(max(white, across(p, 11, 20).mul(lengthwise(fromEnd, 305, 351))));
+      // touchdown zone: three, two, two, one, one bars a side
+      const stripe = stripeCover(p.sub(11), aL, 3.3, 1.8 / 3.3);
+      for (const [atFt, count] of [[500, 3], [1500, 2], [2000, 2], [2500, 1], [3000, 1]] as const) {
+        const s0 = atFt * 0.3048;
+        const group = F(across(p, 11, 11 + count * 3.3 - 1.5).mul(stripe));
+        white = F(max(white, group.mul(lengthwise(fromEnd, s0, s0 + 22.9))));
+      }
+      const inBlock = F(step(p, NUM_W / 2 - 0.2).mul(step(NUM_AT + 0.2, fromEnd)).mul(step(fromEnd, NUM_AT + NUM_H - 0.2)));
+      white = F(max(white, glyph.mul(inBlock)));
+      // BAK-12 arresting gear (a ≈ 460 m & L - 460 m): the cable's marking, yellow discs 10 ft across, 30 ft apart, across the
+      // runway's whole width (FAA AC 150/5340-1)
+      const bakDist = F(min(abs(along.sub(460)), abs(along.sub(L - 460))));
+      const bakLat = F(fract(lat.div(9.144).add(0.5)).sub(0.5).mul(9.144));
+      const bakDisc = F(smoothstep(1.6, 1.45, vec2(bakDist, bakLat).length()).mul(step(1.6, inside)));
+      result.assign(vec3(white, bakDisc, 0));
+    }).ElseIf(isTaxi.greaterThan(0.5), () => {
+      // Interrupt both edge lines at the holding position. The centre line
+      // stops a little earlier and resumes beyond the two broken stripes.
+      const centre = across(p, -1, YELLOW_HALF).mul(lengthwise(h, -0.1524, 3.0).oneMinus());
+      const edgeLines = max(across(inside, 0.35, 0.5024), across(inside, 0.6548, 0.8072));
+      const taxiYellow = F(max(centre, edgeLines.mul(lengthwise(h, 0, 2.1).oneMinus())));
+      const solid = F(max(lengthwise(h, 0, 0.3), lengthwise(h, 0.6, 0.9)));
+      const dashed = F(max(lengthwise(h, 1.2, 1.5), lengthwise(h, 1.8, 2.1)).mul(stripeCover(lat, aL, 1.8, 0.5)));
+      const holdBox = F(lengthwise(h, HOLD_FROM, HOLD_FROM + HOLD_L).mul(across(p, HOLD_CENTRE - HOLD_W / 2, HOLD_CENTRE + HOLD_W / 2)));
+      result.assign(vec3(glyph.mul(holdBox), max(taxiYellow, max(solid, dashed)), holdBox));
+    }).ElseIf(isApron.greaterThan(0.5), () => {
+      let lane = across(F(abs(dl)), -1, YELLOW_HALF);
+      // the lead-off to the taxiway: a quarter circle from the lane, then straight to the apron's edge
+      const cA = F(along.sub(marks.leadOff)), cL = F(dl.sub(marks.turn));
+      const onArc = F(step(cA, 0).mul(step(cL, 0)));
+      const arcD = F(abs(vec2(cA, cL).length().sub(marks.turn)));
+      const aBoth = F(max(aL, aA));
+      lane = F(max(lane, smoothstep(aBoth.add(YELLOW_HALF), float(YELLOW_HALF).sub(aBoth), arcD).mul(onArc)));
+      lane = F(max(lane, lengthwise(F(abs(cA.add(marks.turn))), -1, YELLOW_HALF).mul(step(0, cL))));
+      // the parking spots' lead-ins + cross nose-wheel stop bars + red safety clearance boundary line along the flight line!
+      lane = F(max(lane, lengthwise(spot, -1, 0.15).mul(across(dl, -marks.spots.depth, 0))));
+      lane = F(max(lane, lengthwise(spot, -1, 4.2).mul(across(dl, -78.6, -77.6))));
+      // Red flight-line restricted-area safety stripe with crisp white border separating the taxi lane from the parked fighters
+      const red = across(dl, -50.2, -49.1);
+      const border = max(across(dl, -50.5, -50.2), across(dl, -49.1, -48.8));
+      // the start line: two crisp white bars across the lane + red/white starting box tick accents
+      const st = F(along.sub(marks.start));
+      const start = max(lengthwise(st, -0.9, -0.3), lengthwise(st, 0.3, 0.9)).mul(across(F(abs(dl)), -1, 55));
+      result.assign(vec3(max(border, start), lane, red));
+    });
+    return result;
+  })();
+  const white = lines.x, yellow = lines.y, redPaint = lines.z;
 
   // paint: worn by the weather and by tyres
   const worn = F(clamp(n2.mul(0.18).add(0.82).add(aggregate.mul(0.55)).sub(joint.mul(float(1).sub(isTaxi)).mul(0.22)), 0, 1)
@@ -414,7 +429,7 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
   const pitch = vec2(fract(age.mul(7.21)), fract(age.mul(15.43))).sub(0.5);
   const fall = dot(xy.div(SL).sub(0.5), pitch).mul(0.31);
   const concretePool = fall.add(lip.mul(0.18)).add(crack.mul(0.09)).add(joint.mul(0.21))
-    .mul(smoothstep(4.5, 1.2, pixel)).mul(isTaxi.oneMinus());
+    .mul(smoothstep(4.5, 1.2, pixel)).mul(blacktop.oneMinus());
   const crown = smoothstep(5.2, 0.15, p).mul(0.115).mul(isRunway);
   const wornPath = streak.sub(0.5).mul(0.12).mul(smoothstep(19, 4, p)).mul(isRunway);
   const water = n1.mul(0.28).add(n2.mul(0.47)).add(0.125).add(fine.mul(0.11))
@@ -434,7 +449,7 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
       const n = normalWorldGeometry.add(vec3(xy.x, 0, xy.y));
       return normalize((cameraViewMatrix.mul(vec4(n, 0)) as unknown as Vec4).xyz);
     };
-    waterFilm(mat as MeshPhysicalNodeMaterial, { puddle, where: contact, bumps: grit, normal });
+    waterFilm(mat as MeshPhysicalNodeMaterial, { puddle, where: contact.mul(exposed), bumps: grit, normal });
   } else mat.roughnessNode = clamp(mix(mix(rough, rough.mul(0.35), wet), float(0.04), puddle), 0.04, 1);
   // what comes back towards a vehicle's own lamps (`beamPattern.ts`): the slabs' grain, the paint's own share
   // (`BEAM.paint`), a third of it from standing water
@@ -536,6 +551,47 @@ export function addServicePavement(out: Out, track: Track) {
       }
     }
     grid(out, profile.length + 1, cols, base);
+  }
+  // Continue the concrete grid past the edge of the apron. Use the same
+  // material and draw as the taxiways without repeating the parking atlas.
+  const { a0, b0, b1 } = EDWARDS_FIELD.apron;
+  for (const { from, to, near, far, asphalt, covered, radius } of serviceAreas) {
+    const base = out.pos.length / 3;
+    if (radius) {
+      // Run both curbs of a branch into the street and its forecourt on
+      // quarter circles. The outside row of each arc is exactly on the
+      // adjoining edge. No overlapping arcs or extra coplanar patches.
+      const row = (b: number, extra: number) => {
+        const half = (to - from) / 2 + extra;
+        for (const d of [-half, 0, half]) {
+          const a = (to + from) / 2 + d, [x, z] = f.at(a, b);
+          out.pos.push(x, edwardsHeight(a) + LIFT_SLAB, z);
+          out.pv.push(d, b, DRIVE, half);
+        }
+      };
+      const arc = 8;
+      for (const end of [near, far]) for (let i = 0; i <= arc; i++) {
+        const t = (end === near ? i : arc - i) * Math.PI / (arc * 2);
+        row(end + (end === near ? radius : -radius) * (1 - Math.cos(t)), radius * (1 - Math.sin(t)));
+      }
+      grid(out, 2 * (arc + 1), 3, base);
+      continue;
+    }
+    const rows = Math.ceil((to - from) / 32) + 1, cols = Math.ceil((far - near) / 32) + 1;
+    for (let r = 0; r < rows; r++) {
+      const a = from + (to - from) * r / (rows - 1);
+      for (let c = 0; c < cols; c++) {
+        const b = far - (far - near) * c / (cols - 1);
+        const [x, z] = f.at(a, b);
+        out.pos.push(x, edwardsHeight(a) + LIFT_SLAB, z);
+        // The concrete shares the apron's joint lattice. Asphalt has its
+        // own crown and width, so dust stays on the two verges.
+        if (!asphalt) out.pv.push((b0 + b1) / 2 - b, a - a0, covered ? HALL : HARDSTAND, (far - near) / 2);
+        else if (to - from > far - near) out.pv.push((near + far) / 2 - b, a, DRIVE, (far - near) / 2);
+        else out.pv.push(a - (from + to) / 2, b, DRIVE, (to - from) / 2);
+      }
+    }
+    grid(out, rows, cols, base);
   }
 }
 
