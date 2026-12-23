@@ -140,7 +140,7 @@ export function Carriage({ of, at, children, className = '', style, ...b }: BoxP
   const was = useRef('');
   useFrame((f) => {
     const t = at(f);
-    if (t !== was.current && el.current) el.current.style.transform = was.current = t;
+    if (t !== was.current && el.current) turn(el.current, (was.current = t));
   });
   return (
     <div className={`mt-region mt-moving ${className}`} style={{ ...place(b, size), ...style }} ref={el}>

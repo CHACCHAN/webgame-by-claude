@@ -3,14 +3,16 @@
 // controls of two phones (844×390 and 667×375 with touch). On a phone real fingers work the controls: the pedals and
 // the steering pad are held, every place of every lever is tried, the vehicle runs on what they ask for.
 //   node tools/meters.cjs <outDir> [ids,…]
-// Output: <outDir>/<layout>/<id>-<stage>.jpg (whole frames; -mt.jpg with the shift buttons) and
+// Output: <outDir>/<layout>/<id>-<tod>-<stage>.jpg (whole frames; mt = with the shift buttons) and
 // <outDir>/<layout>-<kind>.jpg, a sheet per kind with a row per vehicle: the instruments' corner at full size (window)
-// or the whole screen (phones).
-// Exit code 1 on: an error on the page or in the console, a cluster that does not come, lettering that runs out of its
-// box, parts of the race's overlay that lie on each other or outside the screen, a control smaller than 44 px, one that
+// or the whole screen (phones). The sheets in docs/visuals: SHEETS=<their folder> (see there).
+// Exit code 1 on: an error on the page or in the console, a cluster that does not come (or stays plain SVG, without the
+// canvases of meters/stage.ts), lettering that runs out of its box, parts of the race's overlay that lie on each other or outside the screen, a control smaller than 44 px, one that
 // does not do what it is for.
 // Env: URL (http://127.0.0.1:4181/), QUERY (e.g. ?webgl=1), LAYOUTS (window,phone,small), STAGES (idle,mid,top; also brake),
-// TOD (dawn | night | rain, default night; several are dealt out over the vehicles), COURSE (oboro-downhill; the
+// TOD (dawn | night | rain, default night; several are dealt out over the vehicles, with EACH=1 every vehicle is
+// photographed in each of them, by <tod>:<stages> also in some stages only: "night,dawn:mid"), SHEETS (a folder: the
+// sheets go there too, no larger than 500 kB each, as meters-<kind>.jpg), COURSE (oboro-downhill; the
 // fighters' is edwards; shinjuku = the free mode's town, without the fighters: a drive from its start), QUALITY (medium), SET (JSON merged into the stored settings, e.g. '{"autoShift":false}'),
 // PAGES (how many pages work at once: 2). Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview --port 4181`;
 // /api is also aborted in the browser.
@@ -43,7 +45,10 @@ const list = (v, d) => (v ? v.split(',') : d);
 const IDS = list(process.argv[3], all);
 const LAYOUTS = list(process.env.LAYOUTS, ['window', 'phone', 'small']);
 const STAGES = list(process.env.STAGES, ['idle', 'mid', 'top']);
-const TODS = list(process.env.TOD, ['night']);
+const TODS = list(process.env.TOD, ['night']).map((t) => t.split(':')[0]);
+/** the stages of a time of day: all of them, or those named after it */
+const stagesAt = (tod) => list(process.env.TOD, ['night']).find((t) => t.split(':')[0] === tod)?.split(':')[1]?.split('+') ?? STAGES;
+const EACH = process.env.EACH === '1';
 const COURSE = process.env.COURSE || 'oboro-downhill';
 const URL_ = (process.env.URL || 'http://127.0.0.1:4181/') + (process.env.QUERY || '');
 const PAGES = +(process.env.PAGES || 2);
@@ -327,7 +332,7 @@ async function open(browser, { layout, course, tod, set }) {
   return { page, ctx, state, hand: VIEW[layout].hasTouch ? await fingers(ctx, page) : null };
 }
 
-async function vehicle(p, id, { layout, stages, set }, dir) {
+async function vehicle(p, id, { layout, stages, tod }, dir) {
   const { page, state, hand } = p;
   state.step = `${layout} ${id}`;
   await page.evaluate((carId) => {
@@ -357,42 +362,58 @@ async function vehicle(p, id, { layout, stages, set }, dir) {
     state.step = `${layout} ${id} ${stage}`;
     if (hand) await hold(p, ways, stage);
     await page.evaluate(setStage, [stage === 'mt' ? 'mid' : stage, STATS[id].topSpeed, !!hand]);
-    // (the instruments' own start: the lamps' check and the sweep take 1.4 s)
+    // (the instruments' own start: the lamps' check and the sweep take 1.4 s, then their moving parts go on canvases)
     await page.waitForTimeout(stage === stages[0] ? 1650 : 250);
+    if (stage === stages[0] && !(await page.waitForFunction(() => document.querySelector('.hud-br canvas.mt-stage'), null, { timeout: 8000 }).catch(() => null))) fault(`${state.step}: its canvases did not come`);
     for (const t of await page.evaluate(look)) fault(`${state.step}: ${t}`);
-    const file = path.join(dir, `${id}-${stage}.jpg`);
+    const file = path.join(dir, `${id}-${tod}-${stage}.jpg`);
     await page.screenshot({ path: file, type: 'jpeg', quality: 90 });
     const box = await page.evaluate(() => {
       const r = document.querySelector('.hud-br').getBoundingClientRect();
       return [r.left, r.top, r.width, r.height];
     });
-    shots[stage] = { file, box };
+    shots[`${tod} ${stage}`] = { file, box };
   }
   if (hand) await hand.clear();
   return shots;
 }
 
-/** One picture per kind: a row per vehicle, a column per stage. */
+/** One picture per kind: a row per vehicle, a column per stage (and time of day, when each vehicle has several). */
 async function sheet(layout, kind, rows, file) {
   const phone = !!VIEW[layout].hasTouch, margin = 26, size = VIEW[layout].viewport;
-  const stages = [...STAGES, 'mt'].filter((s) => rows.some((r) => r.shots[s]));
+  const cells = (r) => (EACH ? r.shots : Object.fromEntries(Object.entries(r.shots).map(([k, s]) => [k.split(' ')[1], s])));
+  const stages = [...(EACH ? TODS.flatMap((t) => [...STAGES, 'mt'].map((s) => `${t} ${s}`)) : [...STAGES, 'mt'])].filter((s) => rows.some((r) => cells(r)[s]));
   const w = phone ? size.width : Math.max(...rows.flatMap((r) => Object.values(r.shots).map((s) => Math.ceil(s.box[2])))) + 2 * margin;
   const h = phone ? size.height : Math.max(...rows.flatMap((r) => Object.values(r.shots).map((s) => Math.ceil(s.box[3])))) + 2 * margin;
   const parts = [];
   for (const [j, r] of rows.entries())
     for (const [i, stage] of stages.entries()) {
-      const s = r.shots[stage];
+      const s = cells(r)[stage];
       if (!s) continue;
       const img = sharp(s.file);
       const { width: W, height: H } = await img.metadata();
       const tile = phone
         ? await img.resize(w, h).toBuffer()
         : await img.extract({ left: Math.max(0, Math.min(W - w, Math.round(s.box[0] - margin))), top: Math.max(0, Math.min(H - h, Math.round(s.box[1] + s.box[3] + margin - h))), width: w, height: h }).toBuffer();
-      const name = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="260" height="20"><text x="5" y="14" font-family="monospace" font-size="12" fill="#ff0" stroke="#000" stroke-width="3" paint-order="stroke">${r.id} / ${stage} / ${r.tod}</text></svg>`);
+      const name = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="260" height="20"><text x="5" y="14" font-family="monospace" font-size="12" fill="#ff0" stroke="#000" stroke-width="3" paint-order="stroke">${r.id} / ${stage}${EACH ? '' : ` / ${r.tod}`}</text></svg>`);
       parts.push({ input: tile, left: i * w, top: j * h }, { input: name, left: i * w, top: j * h });
     }
-  await sharp({ create: { width: w * stages.length, height: h * rows.length, channels: 3, background: '#000' } }).composite(parts).jpeg({ quality: 90 }).toFile(file);
+  const whole = await sharp({ create: { width: w * stages.length, height: h * rows.length, channels: 3, background: '#000' } }).composite(parts).png({ compressionLevel: 1 }).toBuffer();
+  await sharp(whole).jpeg({ quality: 90 }).toFile(file);
+  if (process.env.SHEETS) await small(whole, path.join(process.env.SHEETS, `meters-${kind}${phone ? `-${layout}` : ''}.jpg`));
   return file;
+}
+
+/** The picture in at most 500 kB: first with less quality, then smaller. */
+async function small(whole, file) {
+  const { width } = await sharp(whole).metadata();
+  for (let scale = 1; ; scale *= 0.9)
+    for (const quality of [84, 78, 72, 66]) {
+      const out = await sharp(whole).resize(Math.round(width * scale)).jpeg({ quality, mozjpeg: true }).toBuffer();
+      if (out.length > 500_000) continue;
+      fs.writeFileSync(file, out);
+      return console.log(`${file}: ${Math.round(out.length / 1000)} kB, quality ${quality}, ${Math.round(scale * 100)} %`);
+    }
 }
 
 async function main() {
@@ -403,8 +424,8 @@ async function main() {
   for (const layout of LAYOUTS) {
     fs.mkdirSync(path.join(OUT, layout), { recursive: true });
     for (const tod of TODS) {
-      const mine = IDS.filter((_, i) => TODS.length === 1 || TODS[i % TODS.length] === tod);
-      for (const [course, ids] of [[COURSE, mine.filter((id) => kindOf(id) !== 'jet')], ['edwards', COURSE === 'shinjuku' ? [] : mine.filter((id) => kindOf(id) === 'jet')]]) if (ids.length) jobs.push({ layout, tod, course, ids, stages: STAGES });
+      const mine = IDS.filter((_, i) => EACH || TODS[i % TODS.length] === tod);
+      for (const [course, ids] of [[COURSE, mine.filter((id) => kindOf(id) !== 'jet')], ['edwards', COURSE === 'shinjuku' ? [] : mine.filter((id) => kindOf(id) === 'jet')]]) if (ids.length) jobs.push({ layout, tod, course, ids, stages: stagesAt(tod) });
       const manual = VIEW[layout].hasTouch ? mine.filter((id) => MANUAL.includes(id)) : [];
       if (manual.length) jobs.push({ layout, tod, course: COURSE, ids: manual, stages: ['mt'], set: { autoShift: false } });
     }

@@ -62,16 +62,17 @@ export function UpTape({ x, y, w, h, from, to, tick, every, k, side, value, text
   );
 }
 
+/** the ladder's figures, in strokes as the glass writes them (with the typeface's it could not go on a canvas: stage.ts) */
+const STROKES: Record<string, string> = { 0: 'M.5,-2.5h1.6l.5,.5v4l-.5,.5h-1.6l-.5,-.5v-4Z', 1: 'M.5,-1.6L1.6,-2.5V2.5', 5: 'M2.5,-2.5H.3V-.4H1.9l.7,.7V1.8l-.7,.7H.6L0,1.9' };
 /** The pitch ladder round the aircraft's axis: it rolls with the horizon and rises as the nose sinks. */
 export function Ladder({ cx, cy, r, k = 6, color = c('hud') }: { cx: number; cy: number; r: number; k?: number; color?: string }) {
   const bar = (p: number) => {
-    const y = -p * k, s = p < 0 ? '3 2' : undefined;
+    const y = -p * k, s = p < 0 ? '3 2' : undefined, t = [...String(Math.abs(p))];
     return (
       <g key={p}>
         <path d={`M-30,${y}H-11M11,${y}H30`} stroke={color} strokeWidth={1.1} strokeDasharray={s} />
         <path d={`M-30,${y}v${p > 0 ? 4 : -4}M30,${y}v${p > 0 ? 4 : -4}`} stroke={color} strokeWidth={1.1} />
-        <Letter x={-33} y={y + 2.6} size={7} anchor="end" color={color}>{Math.abs(p)}</Letter>
-        <Letter x={33} y={y + 2.6} size={7} anchor="start" color={color}>{Math.abs(p)}</Letter>
+        {[-32 - t.length * 3.8, 33].map((x) => <g key={x} fill="none" stroke={color} strokeWidth={0.85} strokeLinejoin="round" strokeLinecap="round">{t.map((d, i) => <path key={i} d={STROKES[d]} transform={`translate(${x + i * 3.8} ${y})`} />)}</g>)}
       </g>
     );
   };

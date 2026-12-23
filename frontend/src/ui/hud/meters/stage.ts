@@ -10,8 +10,9 @@
  * itself is hidden; from then on the transform that would have moved the part moves its picture. What lies over a
  * moving part goes on lying over it: still drawings and lamps without lettering become pictures on the same canvas,
  * anything else (a figure in the middle of a dial) ends that canvas, which stands in the page just before it.
- * A drawing need not know: every `Moving` is taken, and the `Glow`s that follow (not one with lettering in it, or one
- * that is carried by another). If the pictures cannot be made the parts simply stay what they are.
+ * A drawing need not know: every `Moving` is taken and the `Glow`s that follow, and a `Carriage` with all that is on it.
+ * Not one with lettering in it: a picture has not the page's typefaces. If the pictures cannot be made the parts simply
+ * stay what they are.
  */
 
 type Mat = readonly [a: number, b: number, c: number, d: number, e: number, f: number];
@@ -20,51 +21,68 @@ type Rect = readonly [x0: number, y0: number, x1: number, y1: number];
 type Area = { disc: readonly [x: number, y: number, r: number] } | { rects: Rect[] };
 type Part = HTMLElement | SVGSVGElement;
 
-interface Planned {
-  el: Part;
-  /** (none: it may go anywhere on the board) */
-  area?: Area;
-  /** its paint's box at rest (page pixels), its own box, the point it turns about */
-  ink: Rect;
+/** an element with nothing turned (page pixels): its box, the point it turns about */
+interface Place {
+  el: Element;
   own: Rect;
   pivot: readonly [number, number];
+}
+interface Planned extends Place {
+  el: Part;
+  /** the carriages it stands on, the outermost first, and the window on them that cuts it off */
+  by: Place[];
+  cut?: Rect;
+  /** (none: it may go anywhere on the board) */
+  area?: Area;
+  /** its paint's box at rest */
+  ink: Rect;
   /** its drawing's units on the page: x = u.a · units + u.e, y = u.d · units + u.f */
   u: { a: number; d: number; e: number; f: number };
 }
-/** one canvas to be: in `parent`, before `before` (or last in it) */
+/** one canvas to be: in `parent`, before `before` (or last in it), no larger than `within` */
 interface Group {
   parts: Planned[];
+  within: Element;
   parent: Element;
   before: Element | null;
 }
-interface Sprite {
+/** what is moved on a canvas: a part, or a carriage with parts on it */
+interface Mover {
   el: Part;
   sheet: Sheet;
+  /** its size and the point it turns about, in the canvas' pixels */
+  own: readonly [w: number, h: number];
+  pivot: readonly [number, number];
+  /** its transform as it was last written, and what the canvas makes of it */
+  t: string;
+  m: Mat | null;
+}
+interface Sprite extends Mover {
+  by: Mover[];
+  /** (in the canvas' pixels: left, top, width, height) */
+  cut?: Rect;
   pic: ImageBitmap | HTMLCanvasElement;
-  /** the picture's box, its part's size and the pivot, in the canvas' pixels */
+  /** the picture's box, in the canvas' pixels */
   x: number;
   y: number;
   w: number;
   h: number;
-  own: readonly [w: number, h: number];
-  pivot: readonly [number, number];
-  /** the part's transform as it was last written, and what the canvas makes of it */
-  t: string;
-  m: Mat | null;
   alpha: number;
 }
 interface Sheet {
   canvas: HTMLCanvasElement;
   g: CanvasRenderingContext2D;
   sprites: Sprite[];
+  carriages: Mover[];
   dirty: boolean;
 }
 
+const movers = new WeakMap<Element, Mover>();
 const sprites = new WeakMap<Element, Sprite>();
 
-/** Gives a part its transform: on the canvas if it is there, else on the page. */
+/** Gives a part or a carriage its transform: on the canvas if it is there, else on the page. */
 export function turn(el: HTMLElement, t: string) {
-  const s = sprites.get(el);
+  const s = movers.get(el);
   if (!s) return void (el.style.transform = t);
   s.t = t;
   s.m = matrix(t, s.own, s.pivot);
@@ -127,8 +145,11 @@ const shapes = (e: Element) =>
   });
 const has = (e: Element, ...names: string[]) => names.some((n) => e.classList.contains(n));
 const lettered = (e: Element) => !!e.querySelector('text');
-/** a part that is only drawn: nothing in it changes but how much of it shows */
-const still = (e: Element) => (has(e, 'mt-face') || has(e, 'mt-layer')) && !has(e, 'mt-moving', 'mt-window', 'mt-figure', 'mt-live') && !lettered(e);
+/** a part that can be a picture: nothing in it changes but its place and how much of it shows */
+const drawn = (e: Element) => has(e, 'mt-face', 'mt-layer') && !has(e, 'mt-window', 'mt-figure', 'mt-live') && !lettered(e);
+/** a carriage whose whole load can */
+const whole = (e: Element) => [...e.querySelectorAll('.mt-face, .mt-layer')].every(drawn);
+const cuts = (e: Element) => has(e, 'mt-cut', 'mt-clip', 'mt-window');
 
 const meets = (r: Rect, a?: Area) =>
   !a ? true : 'disc' in a
@@ -148,47 +169,61 @@ function sweep(el: Element, [px, py]: readonly [number, number]) {
   return r;
 }
 
-/** `how`: it turns about its pivot, it goes where it likes, or it stays where it is */
-function planned(el: Part, how: 'turns' | 'goes' | 'stays'): Planned | null {
+function placeOf(el: Element): Place {
+  const own = rect(el), [ox, oy] = getComputedStyle(el).transformOrigin.split(' ').map(parseFloat);
+  return { el, own, pivot: [own[0] + ox, own[1] + oy] };
+}
+/** The disc swept by a part that turns, and is turned with the carriages it stands on. */
+function reach(place: Place, by: Place[]): Area {
+  // (from the part's own pivot outwards)
+  const at = [...by, ...(has(place.el, 'mt-moving') ? [place] : [])].map((p) => p.pivot).reverse(), [x, y] = at[at.length - 1];
+  return { disc: [x, y, at.slice(1).reduce((r, p, i) => r + Math.hypot(p[0] - at[i][0], p[1] - at[i][1]), sweep(place.el, at[0]))] };
+}
+
+/** `how`: it turns about its pivot (and those of its carriages), it goes where it likes, or it stays where it is */
+function planned(el: Part, by: Place[], how: 'turns' | 'goes' | 'stays', cut?: Rect): Planned | null {
   const svg = el instanceof SVGSVGElement ? el : el.querySelector('svg');
-  const u = svg?.getScreenCTM(), own = rect(el), rects = shapes(el).map((s) => s.box).filter((r) => r[2] > r[0] || r[3] > r[1]);
+  const u = svg?.getScreenCTM(), place = placeOf(el), { own } = place, rects = shapes(el).map((s) => s.box).filter((r) => r[2] > r[0] || r[3] > r[1]);
   if (!u || !rects.length) return null;
   const ink = rects.reduce((a, r) => [Math.min(a[0], r[0]), Math.min(a[1], r[1]), Math.max(a[2], r[2]), Math.max(a[3], r[3])] as const);
-  const [ox, oy] = how === 'stays' ? [0, 0] : getComputedStyle(el).transformOrigin.split(' ').map(parseFloat);
-  const pivot = [own[0] + ox, own[1] + oy] as const;
   return {
-    el, own, pivot, u: { a: u.a, d: u.d, e: u.e, f: u.f },
+    ...place, el, by, cut, u: { a: u.a, d: u.d, e: u.e, f: u.f },
     // (a plain layer shows nothing outside its box)
     ink: has(el, 'mt-face', 'mt-moving', 'mt-glow') ? ink : [Math.max(ink[0], own[0]), Math.max(ink[1], own[1]), Math.min(ink[2], own[2]), Math.min(ink[3], own[3])],
-    area: how === 'turns' ? { disc: [...pivot, sweep(el, pivot)] } : how === 'stays' ? { rects } : undefined,
+    area: how === 'turns' ? reach(place, by) : how === 'stays' ? { rects } : undefined,
   };
 }
 
 /** The canvases for what stands in `scope` (a board, or a region that cuts off what reaches out of it). */
 function groups(scope: Element, transformOf: (el: Element) => string): Group[] {
   const out: Group[] = [], inner: Element[] = [];
-  // the parts in the order they are painted; a plain region is only a place
-  const list = (e: Element): Element[] =>
-    [...e.children].flatMap((k) => {
+  // the parts in the order they are painted, each with the carriages it is on; a plain region is only a place, one that
+  // cuts off has canvases of its own (on a carriage: a window on the carriage's)
+  type Listed = [el: Part, by: Place[], cut?: Rect];
+  const list = (e: Element, by: Place[] = [], cut?: Rect): Listed[] =>
+    [...e.children].flatMap((k): Listed[] => {
       if (k instanceof HTMLCanvasElement) return [];
-      if (!has(k, 'mt-region') || has(k, 'mt-moving')) return [k];
-      if (!has(k, 'mt-cut', 'mt-clip', 'mt-window')) return list(k);
-      inner.push(k);
-      return [k];
+      if (has(k, 'mt-region')) {
+        const moves = has(k, 'mt-moving');
+        if (by.length || (moves ? whole(k) : !cuts(k))) return list(k, moves ? [...by, placeOf(k)] : by, cuts(k) ? rect(k) : cut);
+        if (!moves) inner.push(k);
+      }
+      return [[k as Part, by, cut]];
     });
+  const turns = (e: Element) => !has(e, 'mt-moving') || /^(rotate|skewX)\([^)]*\)( scaleY\([^)]*\))?$/.test(transformOf(e));
   let now: Group | null = null;
-  for (const el of list(scope) as Part[]) {
-    if (has(el, 'mt-layer') && has(el, 'mt-moving') && !lettered(el)) {
-      const p = planned(el, /^(rotate|skewX)\([^)]*\)( scaleY\([^)]*\))?$/.test(transformOf(el)) ? 'turns' : 'goes');
-      if (p) (now ??= { parts: [], parent: scope, before: null }).parts.push(p);
+  for (const [el, by, cut] of list(scope)) {
+    if (by.length || (has(el, 'mt-layer') && has(el, 'mt-moving') && !lettered(el))) {
+      const p = planned(el, by, [el, ...by.map((b) => b.el)].every(turns) ? 'turns' : 'goes', cut);
+      if (p) (now ??= { parts: [], within: scope, parent: scope, before: null }).parts.push(p);
       continue;
     }
     if (!now) continue;
     const rects = has(el, 'mt-face', 'mt-layer') && !has(el, 'mt-window') ? [...shapes(el).map((s) => s.box), ...[...el.querySelectorAll('text')].map(rect)] : [rect(el)];
     // (a lamp is on or off for a long while; what glows with a pedal changes with it)
     const live = has(el, 'mt-glow') && !has(el, 'mt-lamp');
-    if (!(live && still(el)) && !rects.some((r) => now!.parts.some((p) => meets(r, p.area)))) continue;
-    const p = still(el) ? planned(el, 'stays') : null;
+    if (!(live && drawn(el)) && !rects.some((r) => now!.parts.some((p) => meets(r, p.area)))) continue;
+    const p = drawn(el) && !has(el, 'mt-moving') ? planned(el, by, 'stays') : null;
     if (p) now.parts.push(p);
     else {
       out.push({ ...now, parent: el.parentElement!, before: el });
@@ -274,30 +309,44 @@ export class Stage {
     if (no !== this.turnNo) return;
     this.clear();
     this.dpr = dpr;
-    const board = this.board.getBoundingClientRect();
     for (const { group, boxes, pics } of made) {
       // the canvas covers whatever its parts can reach, on the screen's own pixels
-      const at = group.parent.getBoundingClientRect(), all = [board.left * dpr, board.top * dpr, board.right * dpr, board.bottom * dpr] as const;
+      const at = group.parent.getBoundingClientRect(), all = rect(group.within).map((v) => v * dpr) as unknown as Rect;
+      // (what a region cuts off need not be drawn)
+      const cut = has(group.within, 'mt-board') ? [-Infinity, -Infinity, Infinity, Infinity] : all;
       const reach = group.parts.map(({ area: a }, i): Rect => (!a ? all : 'disc' in a ? [(a.disc[0] - a.disc[2]) * dpr - 2, (a.disc[1] - a.disc[2]) * dpr - 2, (a.disc[0] + a.disc[2]) * dpr + 2, (a.disc[1] + a.disc[2]) * dpr + 2] : boxes[i]));
-      const x0 = Math.floor(Math.min(...reach.map((r) => r[0]))), y0 = Math.floor(Math.min(...reach.map((r) => r[1])));
+      const x0 = Math.floor(Math.max(cut[0], Math.min(...reach.map((r) => r[0])))), y0 = Math.floor(Math.max(cut[1], Math.min(...reach.map((r) => r[1]))));
       const canvas = document.createElement('canvas');
       canvas.className = 'mt-stage';
-      canvas.width = Math.ceil(Math.max(...reach.map((r) => r[2]))) - x0;
-      canvas.height = Math.ceil(Math.max(...reach.map((r) => r[3]))) - y0;
+      canvas.width = Math.ceil(Math.min(cut[2], Math.max(...reach.map((r) => r[2])))) - x0;
+      canvas.height = Math.ceil(Math.min(cut[3], Math.max(...reach.map((r) => r[3])))) - y0;
       Object.assign(canvas.style, { left: `${x0 / dpr - at.left}px`, top: `${y0 / dpr - at.top}px`, width: `${canvas.width / dpr}px`, height: `${canvas.height / dpr}px` });
-      const sheet: Sheet = { canvas, g: canvas.getContext('2d')!, sprites: [], dirty: true };
+      const sheet: Sheet = { canvas, g: canvas.getContext('2d')!, sprites: [], carriages: [], dirty: true };
       // (a canvas whose graphics memory was lost comes back empty)
       canvas.addEventListener('contextrestored', () => (sheet.dirty = true));
-      group.parts.forEach(({ el, own, pivot }, i) => {
-        const b = boxes[i], t = el.style.transform;
+      const mover = ({ el, own: o, pivot: p }: Place): Mover => {
+        const own = [(o[2] - o[0]) * dpr, (o[3] - o[1]) * dpr] as const, pivot = [p[0] * dpr - x0, p[1] * dpr - y0] as const, t = (el as Part).style.transform;
+        return { el: el as Part, sheet, own, pivot, t, m: t ? matrix(t, own, pivot) : null };
+      };
+      // (all that is on a carriage is on one canvas)
+      const carriage = (place: Place) => {
+        const was = sheet.carriages.find((c) => c.el === place.el);
+        if (was) return was;
+        const m = mover(place);
+        sheet.carriages.push(m);
+        movers.set(m.el, m);
+        return m;
+      };
+      group.parts.forEach((part, i) => {
+        const b = boxes[i], { el } = part;
+        const c = part.cut?.map((v, j) => v * dpr - (j % 2 ? y0 : x0));
         const s: Sprite = {
-          el, sheet, pic: pics[i], x: b[0] - x0, y: b[1] - y0, w: b[2] - b[0], h: b[3] - b[1],
-          own: [(own[2] - own[0]) * dpr, (own[3] - own[1]) * dpr], pivot: [pivot[0] * dpr - x0, pivot[1] * dpr - y0],
-          t, m: null, alpha: has(el, 'mt-glow') ? Number(el.style.opacity || 1) : 1,
+          ...mover(part), by: part.by.map(carriage), cut: c && [c[0], c[1], c[2] - c[0], c[3] - c[1]], pic: pics[i], x: b[0] - x0, y: b[1] - y0, w: b[2] - b[0], h: b[3] - b[1],
+          alpha: has(el, 'mt-glow') ? Number(el.style.opacity || 1) : 1,
         };
-        if (t) s.m = matrix(t, s.own, s.pivot);
         sheet.sprites.push(s);
         sprites.set(el, s);
+        movers.set(el, s);
         el.style.visibility = 'hidden';
       });
       group.parent.insertBefore(canvas, group.before);
@@ -311,7 +360,7 @@ export class Stage {
     const moving = [...this.board.querySelectorAll<HTMLElement>('.mt-moving')], were = moving.map((e) => e.style.transform);
     moving.forEach((e) => (e.style.transform = 'none'));
     try {
-      const t = new Map(moving.map((e, i) => [e as Element, sprites.get(e)?.t ?? were[i]]));
+      const t = new Map(moving.map((e, i) => [e as Element, movers.get(e)?.t ?? were[i]]));
       return this.board.getBoundingClientRect().width ? groups(this.board, (e) => t.get(e) ?? '') : [];
     } finally {
       moving.forEach((e, i) => (e.style.transform = were[i]));
@@ -330,23 +379,34 @@ export class Stage {
       const { g, canvas } = sheet;
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, canvas.width, canvas.height);
-      for (const { pic, x, y, w, h, m, alpha } of sheet.sprites) {
+      for (const { pic, x, y, w, h, m, by, cut, alpha } of sheet.sprites) {
         if (!alpha) continue;
         g.globalAlpha = alpha;
-        if (m) g.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
-        else g.setTransform(1, 0, 0, 1, 0, 0);
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        for (const { m } of by) if (m) g.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
+        if (cut) {
+          g.save();
+          g.beginPath();
+          g.rect(...cut);
+          g.clip();
+        }
+        if (m) g.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
         g.drawImage(pic, x, y, w, h);
+        if (cut) g.restore();
       }
     }
   }
 
   /** The parts themselves again. */
   private clear() {
-    for (const { canvas, sprites: all } of this.sheets) {
-      for (const { el, pic, t, alpha } of all) {
+    for (const { canvas, sprites: all, carriages } of this.sheets) {
+      for (const { el, t } of [...all, ...carriages]) {
+        movers.delete(el);
+        if (t) el.style.transform = t;
+      }
+      for (const { el, pic, alpha } of all) {
         sprites.delete(el);
         el.style.visibility = '';
-        if (t) el.style.transform = t;
         if (has(el, 'mt-glow')) el.style.opacity = String(alpha);
         if ('close' in pic) pic.close();
       }
