@@ -87,7 +87,10 @@ worker**, into one of those meshes, whenever it can be made of plain parts:
   shines: `lamp`, `board`, `signal`) drawn by `solidMaterial`;
 - `Walls` (`houses.ts`): upright faces with windows, shop fronts, signs: `facadeMaterial` draws rooms behind glass,
   shutters, everything written, by cell;
-- `Layer` (`paving.ts`): what lies on the ground (paint, kerb stones, manholes, tactile paving), draped on its triangles.
+- `Layer` (`paving.ts`): what lies on the ground (paint, kerb stones, tactile paving, sewer covers in their rows, and
+  where the road was dug up and closed again: `digs`, which follow the kerb), draped on its triangles. A piece carries one
+  number of its own (`shade`); a repair keeps its width and its tone in it, and the ground's material draws the asphalt
+  and the tarred seams from that.
 
 What is drawn from models (trees) or from pictures goes to the main thread as `NearTile.things`.
 
@@ -111,6 +114,11 @@ houses throw shadows, and a list of the cells it can see). The light of shop fro
 house takes of the sky are worked out per tile in the worker (`light.ts`) and read from the light atlas
 (`CityLight.ts`, `render/cityLight.ts`). No light is ever added to the scene for the city (AGENTS.md, "What makes the
 picture stand still").
+
+By day the houses in the sun light the shaded side of a street (`tileShade`: worked out with the sun's shade, again when
+the sun moves), and the eye gets used to the shade: `City.adapt` raises the exposure by up to 1.8 where the ground ahead
+gets little light, within about a second. Without it a shaded street came out four stops under a sunny one, where a
+camera shows two. By night and in rain neither does anything: the night's level is the owner's.
 
 **Signals** follow from the clock alone (`signals.ts`), the server's in the free mode (`roamServerNow()`), so everyone sees
 the same light.

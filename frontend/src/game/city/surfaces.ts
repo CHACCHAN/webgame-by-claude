@@ -194,8 +194,14 @@ export function groundMaterial(detail: number): MeshPhysicalNodeMaterial {
         col.assign(mix(col, vec3(0.085, 0.078, 0.07).mul(studs.mul(0.8).add(0.55)).mul(float(1).sub(rim.mul(0.7))), on));
         rough.assign(mix(rough, float(0.46), on)), metal.assign(on.mul(0.8)), basin.assign(mix(basin, float(0), on)), back.assign(mix(back, float(0.1), on));
       }).ElseIf(mark.equal(MARK.patch), () => {
-        // (inside: newer asphalt; its edge sealed with tar)
-        col.mulAssign(0.7), rough.mulAssign(0.97), basin.assign(basin.mul(0.6));
+        // a cut that has been closed: asphalt of another day, dark while it is new, its long seams sealed with tar
+        const id: N = floor(shade.mul(255).add(0.5)).toVar(), wide: N = id.sub(floor(id.div(16)).mul(16)).toVar(), tone: N = floor(id.div(16)).div(15).toVar();
+        const half: N = select(wide.greaterThan(14.5), float(1.65), wide.mul(0.05).add(0.25));
+        const own: N = lay(asphalt, 2.2, 1.3, vec2(tone.mul(3.7), tone.mul(1.9))).rgb;
+        col.assign(own.mul(vec3(0.98, 0.99, 1.04)).mul(tone.mul(0.95).add(0.72)).mul(slow.r.mul(0.2).add(0.86)).mul(mid.g.mul(0.16).add(0.92)));
+        const seam: N = smoothstep(pu.add(0.02), 0.02, abs(abs(u.add(mid.r.sub(0.5).mul(0.02))).sub(half.sub(0.03)))).mul(smoothstep(0.09, 0.025, pu));
+        col.assign(mix(col, vec3(0.013, 0.013, 0.014), seam.mul(0.85)));
+        rough.assign(mix(float(0.9), float(0.7), seam)), basin.mulAssign(0.8);
       }).ElseIf(mark.equal(MARK.tar), () => {
         const c: N = smoothstep(pu, pu.negate(), abs(u.add(mid.r.sub(0.5).mul(0.03))).sub(shade.mul(0.5))).mul(smoothstep(0.1, 0.03, pu));
         col.assign(mix(col, vec3(0.012, 0.012, 0.013), c.mul(0.9))), rough.assign(mix(rough, float(0.7), c));
