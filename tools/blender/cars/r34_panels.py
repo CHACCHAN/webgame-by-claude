@@ -19,8 +19,10 @@ GAP = Edge(gap=0.0021, r=0.0024, depth=0.011, lip=0.0065)
 DOOR = Edge(gap=0.0022, r=0.0026, depth=0.012, lip=0.0070)
 ARCH = Edge(gap=0.0, r=0.0035, depth=0.024, lip=0.0, seam=False)
 HEM = Edge(gap=0.0, r=0.0030, depth=0.012, lip=0.0, seam=False)
-OPEN = Edge(gap=0.0, r=0.0050, depth=0.0, lip=0.0, seg=4, seam=False)       # the rim of an intake: its walls go on from the roll
+# the rims of the openings: their walls go on from the roll (an Edge each: `walls` finds its run by it)
+GRILLE_RIM, INTAKE_RIM, STERN_RIM = (Edge(gap=0.0, r=0.0050, depth=0.0, lip=0.0, seg=3, seam=False) for _ in range(3))
 RIM = Edge(gap=0.0, r=0.0022, depth=0.0, lip=0.0, seg=3, seam=False)        # the same for a small recess
+RIM_BLINKER, RIM_SCOOP, RIM_SLOT = (Edge(gap=0.0, r=0.0022, depth=0.0, lip=0.0, seg=2, seam=False) for _ in range(3))
 FINE = Edge(gap=0.0014, r=0.0016, depth=0.009, lip=0.0055)                  # between bumper, lip and skirt
 REST = Edge(gap=0.0, r=0.0020, depth=0.006, lip=0.0, seam=False)            # an edge that ends under rubber or another part
 
@@ -129,14 +131,15 @@ def wing(L):
     return pk.panel(SH, WING_CHART, loop)
 
 
-def door(L):
+def door(L, holes=()):
     loop = sk.chain((L['door_front'], DOOR), (L['door_rear'], DOOR), (L['belt'][::-1], REST))
     zz = np.linspace(0.76, -0.68, 200)
     creases = [(side_line(np.stack([zz, R.FOLD_LO(zz)], 1), smooth=False), (-0.007, 0.0)), (side_line(np.stack([zz, R.FOLD_HI(zz)], 1), smooth=False), (0.0, 0.007))]
-    return pk.panel(SH, DOOR_CHART, loop, creases=creases)
+    return pk.panel(SH, DOOR_CHART, loop, holes, creases=creases)
 
 
 def bonnet(L, holes=()):
+    """(holes: the duct of the V-Spec II's bonnet is on the car's left only)"""
     loop = sk.chain((middle((0, 0.6955, 2.2016), (0, 0.9310, 0.946), 200), CUT), (L['bonnet_rear'], GAP), (L['bonnet_side'], GAP), (L['bonnet_lamp'], GAP), (L['bonnet_front'][::-1], GAP))
     zz = np.linspace(0.84, 2.13, 200)
     crease = top_line(np.stack([R.BONNET_CREASE(zz), zz], 1), BO, smooth=False)
@@ -159,8 +162,14 @@ def side_panel(L, holes=()):
     return pk.panel(SH, SIDE_CHART, loop, holes)
 
 
+STOP = sk.rounded([(0.0, 0.9638), (0.0860, 0.9638), (0.0860, 0.9382), (0.0, 0.9382)], [0, 0.007, 0.007, 0], 4)      # the high stop lamp's opening from behind (x, y)
+
+
 def boot(L, holes=()):
-    loop = sk.chain((middle((0, 0.9996, -1.686), (0, 0.7258, -2.2705), 300), CUT), (L['boot_low'], GAP), (L['boot_tail'][::-1], GAP), (L['boot_side'][::-1], GAP), (L['boot_front'][::-1], REST))
+    stop = view_line(STOP, SH, -1)
+    over = np.array([(0, 0.9996, -1.686), (0, 1.0, -1.85), (0, 0.9915, -2.05), (0, 0.980, -2.170), (0, stop[0][1], stop[0][2])])
+    loop = sk.chain((sk.resample(over, 0.004), CUT), (stop, RIM), (upright(SH, 0.9382, 0.7258, -1, 80), CUT), (L['boot_low'], GAP), (L['boot_tail'][::-1], GAP),
+                    (L['boot_side'][::-1], GAP), (L['boot_front'][::-1], REST))
     return pk.panel(SH, BOOT_CHART, loop, holes)
 
 
@@ -201,8 +210,8 @@ def upright(body, y0, y1, side, n=60):
 def front_bumper(L):
     g, i = view_line(GRILLE, NO, 1), view_line(INTAKE, NO, 1)
     loop = sk.chain((L['nose_top'], GAP), (L['lamp_in'], GAP), (L['lamp_low'], GAP), (L['wing_gap'][::-1], GAP), (L['nose_arch'], ARCH), (L['nose_low'][::-1], FINE),
-                    (upright(NO, 0.2330, 0.2575, 1, 8), CUT), (i, OPEN), (upright(NO, 0.4525, 0.5405, 1), CUT), (g, OPEN), (upright(NO, 0.6515, L['nose_top'][0][1], 1, 16), CUT))
-    holes = [[(np.vstack([h, h[:1]]), RIM)] for h in (view_line(BLINKER, NO, 1), view_line(SCOOP, NO, 1))]
+                    (upright(NO, 0.2330, 0.2575, 1, 8), CUT), (i, INTAKE_RIM), (upright(NO, 0.4525, 0.5405, 1), CUT), (g, GRILLE_RIM), (upright(NO, 0.6515, L['nose_top'][0][1], 1, 16), CUT))
+    holes = [[(np.vstack([h, h[:1]]), e)] for h, e in ((view_line(BLINKER, NO, 1), RIM_BLINKER), (view_line(SCOOP, NO, 1), RIM_SCOOP))]
     flat = lambda y, a, b: front_line([(a, y), (b, y)], NO, smooth=False)
     # the shelf before the grille is seen almost edge-on by the chart: rows of its own
     rows = [flat(y, 0.0, 0.352) for y in (0.5120, 0.5225, 0.5290, 0.5330, 0.5365, 0.5390)]
@@ -214,13 +223,13 @@ def front_bumper(L):
 def front_lip(L):
     loop = sk.chain((L['lip_top'], FINE), (L['lip_arch'], ARCH), (L['lip_low'][::-1], HEM), (upright(LI, 0.1630, 0.2330, 1, 20), CUT))
     h = view_line(SLOT, LI, 1)
-    return pk.panel(LI, sk.Globe((0.0, 0.20, 1.36), 1, 0.85), loop, [[(np.vstack([h, h[:1]]), RIM)]])
+    return pk.panel(LI, sk.Globe((0.0, 0.20, 1.36), 1, 0.85), loop, [[(np.vstack([h, h[:1]]), RIM_SLOT)]])
 
 
 def rear_bumper(L):
     o = view_line(STERN_OPEN, ST, -1)
     low = cut(L['boot_low'], lo=0.0, axis=0)
-    loop = sk.chain((o, OPEN), (L['stern_low'], HEM), (L['stern_arch'], ARCH), (L['quarter_gap'], GAP), (L['lamp_floor'][::-1], GAP), (L['stern_corner'][::-1], GAP),
+    loop = sk.chain((o, STERN_RIM), (L['stern_low'], HEM), (L['stern_arch'], ARCH), (L['quarter_gap'], GAP), (L['lamp_floor'][::-1], GAP), (L['stern_corner'][::-1], GAP),
                     (low[::-1], GAP), (upright(ST, R.BOOT_LOW, 0.5780, -1), CUT))
     flat = lambda y, a, b: rear_line([(a, y), (b, y)], ST, smooth=False)
     rows = [flat(y, 0.0, 0.76) for y in (0.6100, R.CREST_R, 0.6290, 0.6350, 0.6400, 0.6470)]

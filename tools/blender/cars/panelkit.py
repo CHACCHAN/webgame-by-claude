@@ -383,11 +383,15 @@ def panel(body, chart, outer, holes=(), creases=(), h=0.075, tol=0.00030, bend=1
 
 # ---------------------------------------------------------------------------------------------------- normals of a raw mesh
 
-def facet(P, T, deg=35.0, flip=False):
-    """area- and angle-weighted normals over a raw mesh, split where faces meet at more than `deg` → (P, N, T)"""
+def facet(P, T, deg=35.0, flip=False, uv=None):
+    """
+    Area- and angle-weighted normals over a raw mesh, split where faces meet at more than `deg` → (P, N, T); with `uv`
+    (per corner: triangles × 3 × 2) → (P, N, T, uv)
+    """
     P, T = np.asarray(P, float), np.asarray(T, int)
     if flip:
         T = T[:, ::-1]
+        uv = None if uv is None else np.asarray(uv)[:, ::-1]
     # one vertex per place
     key = np.round(P / 1e-6).astype(np.int64)
     _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
@@ -424,9 +428,13 @@ def facet(P, T, deg=35.0, flip=False):
     out = unit(out)
     N = np.empty_like(out)
     N[order] = out
-    kk = np.concatenate([corner_v[:, None], np.round(N * 4096).astype(np.int64)], 1)
-    _, f2, inv2 = np.unique(kk, axis=0, return_index=True, return_inverse=True)
-    return X[corner_v[f2]], N[f2], inv2.ravel().reshape(-1, 3)
+    kk = [corner_v[:, None], np.round(N * 4096).astype(np.int64)]
+    if uv is not None:
+        U = np.asarray(uv, float)[ok][fine].reshape(-1, 2)
+        kk.append(np.round(U * 65536).astype(np.int64))
+    _, f2, inv2 = np.unique(np.concatenate(kk, 1), axis=0, return_index=True, return_inverse=True)
+    res = X[corner_v[f2]], N[f2], inv2.ravel().reshape(-1, 3)
+    return res if uv is None else (*res, U[f2])
 
 
 # ---------------------------------------------------------------------------------------------------- solids

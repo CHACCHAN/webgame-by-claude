@@ -1,0 +1,626 @@
+"""
+What is fitted into and onto a body that was cut into panels (panelkit): plates and seals that follow the body, panes
+with their black border, lamps with bowls behind a clear cover, wheels, brakes, raised letters, parts of the older kit
+(car_common builds them as hayate_kit meshes) as plain arrays.
+
+Every function returns (P, N, T) or (P, N, T, uv) in the game's car frame; `Soup.add` (panelkit) takes them.
+"""
+import math
+
+import bpy
+import numpy as np
+
+import panelkit as pk
+import surfkit as sk
+from panelkit import CUT, Edge, dot, unit
+
+FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
+
+
+# ---------------------------------------------------------------------------------------------------- on and under a body
+
+def sunk(body, d):
+    """the body `d` metres further in (d < 0: further out); its function is close to a distance"""
+    return sk.Body(lambda x, y, z: body.f(x, y, z) + d)
+
+
+def arrays(part):
+    return (part.P, part.N, part.T) if isinstance(part, pk.Panel) else part[:3]
+
+
+def lifted(part, body, d):
+    """a part that lies on a body, moved out along the body's normal"""
+    P, N, T = arrays(part)
+    return P + body.normal(P) * d, N, T
+
+
+def turned_in(part):
+    """the same surface seen from the other side"""
+    P, N, T = arrays(part)
+    return P, -N, T[:, ::-1]
+
+
+def loop_of(P, edge):
+    """a closed outline (last point ≠ first) as a one-edge loop for `panel`"""
+    P = np.asarray(P, float)
+    return [(np.vstack([P, P[:1]]), edge)]
+
+
+def inward(body, P):
+    """for a closed line on a body: the direction in the surface to its inside, at every point"""
+    t = unit(np.roll(P, -1, 0) - np.roll(P, 1, 0))
+    n = body.normal(P)
+    s = unit(np.cross(n, t))
+    c = P.mean(0)
+    return s if dot(s, c - P).sum() > 0 else -s
+
+
+def inset(body, P, w, step=0.004):
+    """a closed line on a body moved in by w (a number or one per point); parts that would cross themselves are dropped"""
+    P = sk.resample(np.asarray(P, float), step, closed=True)
+    w = np.broadcast_to(np.asarray(w(P) if callable(w) else w, float), (len(P),))
+    s = inward(body, P)
+    Q = pk.snap(body, P + s * w[:, None])
+    d = sk.to_segments(Q, P, np.roll(P, -1, 0))
+    keep = d > w * 0.965
+    Q = Q[keep]
+    far = np.linalg.norm(Q - np.roll(Q, 1, 0), axis=1) > 1e-5
+    return Q[far]
+
+
+def plaque(body, chart, P, lift=0.001, r=0.0010, depth=None, seg=2, **k):
+    """a plate that follows the body: closed outline P on it, its face `lift` above, the rim rolled over"""
+    e = Edge(gap=0.0, r=r, depth=lift + 0.001 if depth is None else depth, lip=0.0, seg=seg, seam=False)
+    k = {'h': 0.05, 'tol': 0.0003, 'bend': 3.0, 'turn': 24.0, **k}
+    return lifted(pk.panel(body, chart, loop_of(P, e), **k), body, lift)
+
+
+def band(body, chart, outer, inner, lift=0.0, **k):
+    """a flat strip on a body between two closed lines (a pane's black border)"""
+    e = Edge(gap=0.0, r=0.0004, depth=0.0, lip=0.0, seg=1, seam=False)
+    k = {'h': 0.09, 'tol': 0.0004, 'bend': 3.5, 'turn': 26.0, **k}
+    p = pk.panel(body, chart, loop_of(outer, e), [loop_of(inner, e)], **k)
+    return lifted(p, body, lift) if lift else arrays(p)
+
+
+def bead(body, P, w, h, closed=True, sink=0.001, seg=3, thin_=True, deg=50):
+    """a rubber bead along a line on a body: w wide, h high, its top rounded"""
+    P = np.asarray(P, float)
+    if thin_:
+        Q = np.vstack([P, P[:1]]) if closed else P
+        i = pk.thin(Q, body.normal(Q), tol=0.0002, lmax=0.06, turn=14, nturn=14)
+        P = Q[i[:-1]] if closed else Q[i]
+    a = np.linspace(0, math.pi, 2 * seg + 1)
+    k = min(h * 0.9, w / 2)
+    prof = [(w / 2, -sink)] + [(math.copysign(w / 2 - k, math.cos(t)) * (abs(math.cos(t)) > 1e-9) + k * math.cos(t), h - k + k * math.sin(t)) for t in a] + [(-w / 2, -sink)]
+    return pk.sweep(P, body.normal(P), prof, closed=closed, closed_profile=False, caps=False, deg=deg)
+
+
+def polar_plate(c, axis, r, up=(0, 1, 0), n=32, bulge=0.0, rings=3, sx=1.0, sy=1.0):
+    """a round plate (a lens) with a bulge, UV = its own square (0 … 1)"""
+    pr = [(r * math.sin(t), bulge * math.cos(t) ** 1) for t in np.linspace(math.pi / 2, 0.0, rings + 1)]
+    P, N, T, uv = turn(pr, c, axis, n, up, deg=80, sx=sx, sy=sy)
+    e1, e2, a = pk.basis(axis, up)
+    d = P - np.asarray(c, float)
+    return P, N, T, np.stack([0.5 + d @ e1 / (2 * r * sx), 0.5 + d @ e2 / (2 * r * sy)], 1)
+
+
+def closed(loop, step=0.003):
+    """a loop of segments [(points, edge), …] as one closed dense line"""
+    return np.concatenate([sk.resample(np.asarray(p, float), min(step, max(sk.poly_length(np.asarray(p, float)) / 4, 1e-4)))[:-1] for p, _ in loop])
+
+
+def full(H):
+    """a left half line, from the plane of symmetry round to it again → the closed line on both sides"""
+    H = np.asarray(H, float)
+    return np.vstack([H, sk.mirrored(H[1:-1])[::-1]])
+
+
+def half(C):
+    """the left half (x ≥ 0) of a closed line across the plane of symmetry, in the closed line's order"""
+    C = np.asarray(C, float)
+    n = len(C)
+    x = C[:, 0]
+    i = next(k for k in range(n) if x[k] < 0 <= x[(k + 1) % n])
+    C = np.roll(C, -(i + 1), 0)
+    x = C[:, 0]
+    m = next(k for k in range(1, n) if x[k] < 0)
+    at = lambda a, b: a + (b - a) * (a[0] / (a[0] - b[0]))
+    return np.vstack([at(C[-1], C[0]), C[:m], at(C[m - 1], C[m])])
+
+
+def facing(part, d):
+    """the part turned over if it does not look towards d"""
+    P, N, T = part[:3]
+    fn = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]).sum(0)
+    return part if fn @ np.asarray(d, float) >= 0 else (P, -N, T[:, ::-1], *part[3:])
+
+
+def tiled(u0, u1, v0, v1, cell, place, look, margin=0.05):
+    """
+    A surface covered with one picture that repeats every `cell` (metres): place(u, v) → points. Each tile is a quad with
+    the whole picture (an atlas cannot repeat); `margin`: the share of the picture round the tile that repeats it (mips).
+    """
+    def cuts(a, b, c):
+        g = np.unique(np.concatenate([[a, b], np.arange(math.floor(a / c), math.ceil(b / c) + 1) * c]))
+        return g[(g >= a - 1e-9) & (g <= b + 1e-9)]
+    gu, gv = cuts(u0, u1, cell[0]), cuts(v0, v1, cell[1])
+    P, UV, T, b = [], [], [], 0
+    for a0, a1 in zip(gu[:-1], gu[1:]):
+        if a1 - a0 < 1e-6:
+            continue
+        ku = math.floor((a0 + a1) / 2 / cell[0])
+        for b0, b1 in zip(gv[:-1], gv[1:]):
+            if b1 - b0 < 1e-6:
+                continue
+            kv = math.floor((b0 + b1) / 2 / cell[1])
+            U = np.array([a0, a1, a1, a0]); V = np.array([b0, b0, b1, b1])
+            P.append(place(U, V))
+            UV.append(np.stack([margin + (U / cell[0] - ku) * (1 - 2 * margin), margin + (V / cell[1] - kv) * (1 - 2 * margin)], 1))
+            T += [(b, b + 1, b + 2), (b, b + 2, b + 3)]; b += 4
+    P, UV, T = np.concatenate(P), np.concatenate(UV), np.array(T)
+    p, n, t, uv = pk.facet(P, T, 60, uv=UV[T])
+    return facing((p, n, t, uv), look)
+
+
+def disc(body, c, r, n=72, up=(0, 1, 0)):
+    """a circle in the plane that touches the body at c, laid on the body: (points, centre, e1, e2, normal)"""
+    c = np.asarray(c, float)
+    a = body.normal(c[None])[0]
+    e1, e2, a = pk.basis(a, up)
+    t = np.arange(n) * 2 * math.pi / n
+    P = c + r * (np.cos(t)[:, None] * e1 + np.sin(t)[:, None] * e2)
+    return pk.snap(body, P, np.broadcast_to(a, P.shape)), c, e1, e2, a
+
+
+def draped(body, frame, profile, n=48, deg=30.0, vs=None):
+    """
+    A round part under (or on) a curved lens: profile [(radius, height over the body), …] from the rim inwards round the
+    axis of `frame` (what `disc` returns), every ring as far from the body as the profile says. UV: u round, v along
+    the profile or `vs`. The visible side looks out.
+    """
+    _, c, e1, e2, a = frame
+    pr = np.asarray(profile, float)
+    t = np.arange(n + 1) * 2 * math.pi / n
+    ring = np.cos(t)[:, None] * e1 + np.sin(t)[:, None] * e2
+    V = []
+    for r, h in pr:
+        q = c + ring * r
+        q = pk.snap(body, q, np.broadcast_to(a, q.shape)) if r > 1e-6 else np.broadcast_to(c, q.shape)
+        V.append(q + a * h)
+    V = np.stack(V)
+    L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pr, axis=0), axis=1))])
+    v = L / L[-1] if vs is None else np.asarray(vs, float)
+    T = pk.grid_tris(len(pr), n + 1)
+    U = np.stack([np.tile(np.arange(n + 1) / n, len(pr)), np.repeat(v, n + 1)], 1)
+    p, m, tt, uv = pk.facet(V.reshape(-1, 3), T, deg, uv=U[T])
+    return facing((p, m, tt, uv), a)
+
+
+# ---------------------------------------------------------------------------------------------------- turned parts with UVs
+
+def turn(profile, origin, axis, n=48, up=(0, 1, 0), deg=30.0, sx=1.0, sy=1.0, vs=None, arc=(0.0, 2 * math.pi), wave=None, us=1.0):
+    """
+    A profile [(radius, along the axis), …] turned round an axis: normals from the profile itself, split at corners
+    sharper than `deg`; the visible side is on the right of the profile's direction. UV: u = round (× us), v = along the
+    profile (0 … 1) or `vs`. wave: a function (angle, row share) → radius factor (hexagons, facets).
+    """
+    pr = np.asarray(profile, float)
+    e1, e2, a = pk.basis(axis, up)
+    keep = np.concatenate([[True], np.linalg.norm(np.diff(pr, axis=0), axis=1) > 1e-7])
+    pr = pr[keep]
+    L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pr, axis=0), axis=1))])
+    v = (L / L[-1]) if vs is None else np.asarray(vs, float)[keep]
+    d = np.diff(pr, axis=0)
+    ln = np.linalg.norm(d, axis=1)
+    sn = np.stack([d[:, 1], -d[:, 0]], 1) / ln[:, None]                  # each run's normal in (r, axis)
+    rows = []                                                              # (r, a, nr, na, v), None = a break
+    m = len(pr)
+    rows.append((*pr[0], *sn[0], v[0]))
+    for i in range(1, m - 1):
+        if sn[i - 1] @ sn[i] < math.cos(math.radians(deg)):
+            rows += [(*pr[i], *sn[i - 1], v[i]), None, (*pr[i], *sn[i], v[i])]
+        else:
+            w = sn[i - 1] * ln[i] + sn[i] * ln[i - 1]                      # (the nearer point's run counts more)
+            w = w / np.linalg.norm(w)
+            rows.append((*pr[i], *w, v[i]))
+    rows.append((*pr[-1], *sn[-1], v[-1]))
+    th = arc[0] + np.arange(n + 1) * (arc[1] - arc[0]) / n
+    ct, st = np.cos(th), np.sin(th)
+    ring = ct[:, None] * e1 * sx + st[:, None] * e2 * sy
+    ringn = ct[:, None] * e1 / sx + st[:, None] * e2 / sy
+    ringn = unit(ringn)
+    P, N, UV, T, base, last = [], [], [], [], 0, None
+    for q in rows:
+        if q is None:
+            last = None
+            continue
+        r, h, nr, na, vv = q
+        k = np.ones(n + 1) if wave is None else np.asarray(wave(th, vv), float)
+        P.append(np.asarray(origin, float) + ring * (r * k)[:, None] + a * h)
+        N.append(unit(ringn * nr + a * na) if nr or na else np.broadcast_to(a, ring.shape))
+        UV.append(np.stack([(th - arc[0]) / (arc[1] - arc[0]) * us, np.full(n + 1, vv)], 1))
+        if last is not None:
+            i = np.arange(n)
+            A, B, C, D = last + i, last + i + 1, base + i + 1, base + i
+            T += [np.stack([A, B, C], 1), np.stack([A, C, D], 1)]
+        last = base
+        base += n + 1
+    P, N, UV, T = np.concatenate(P), np.concatenate(N), np.concatenate(UV), np.concatenate(T)
+    ar = np.linalg.norm(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), axis=1)
+    return P, N, T[ar > 1e-13], UV
+
+
+def facets(profile, origin, axis, n=12, up=(0, 1, 0), sx=1.0, sy=1.0, phase=0.0):
+    """a turned bowl of flat mirrors: every field its own normal, UV as `turn`"""
+    pr = np.asarray(profile, float)
+    P, N, T, UV = turn(pr, origin, axis, n, up, deg=180, sx=sx, sy=sy, arc=(phase, phase + 2 * math.pi))
+    m = len(pr)
+    V = P.reshape(m, n + 1, 3)
+    U = UV.reshape(m, n + 1, 2)
+    out, uv, tri, nn, b = [], [], [], [], 0
+    for j in range(m - 1):
+        for i in range(n):
+            q = np.array([V[j, i], V[j, i + 1], V[j + 1, i + 1], V[j + 1, i]])
+            f = np.cross(q[2] - q[0], q[3] - q[1])
+            L = np.linalg.norm(f)
+            if L < 1e-12:
+                continue
+            out.append(q); nn.append(np.broadcast_to(f / L, (4, 3))); uv.append([U[j, i], U[j, i + 1], U[j + 1, i + 1], U[j + 1, i]])
+            tri += [(b, b + 1, b + 2), (b, b + 2, b + 3)]; b += 4
+    return np.concatenate(out), np.concatenate(nn), np.array(tri), np.concatenate(uv)
+
+
+def in_cell(uv, x0, y0, x1, y1):
+    """UVs 0 … 1 moved into a part of a texture"""
+    uv = np.clip(np.asarray(uv, float), 0, 1)
+    return np.stack([x0 + uv[:, 0] * (x1 - x0), y0 + uv[:, 1] * (y1 - y0)], 1)
+
+
+# ---------------------------------------------------------------------------------------------------- extrusions, letters
+
+def prism(outline2, a, b, place, r=0.0, seg=2, deg=35.0):
+    """
+    A flat outline (u, v) with thickness: `place(u, v, h)` → points, h from a (hidden end) to b (seen end, rim rolled by r).
+    For ribs, badges, brackets.
+    """
+    Q = np.asarray(outline2, float)
+    if pk.area2(Q) < 0:
+        Q = Q[::-1]
+    t1 = unit(Q - np.roll(Q, 1, 0))
+    t2 = np.roll(t1, -1, 0)
+    left = lambda t: np.stack([-t[:, 1], t[:, 0]], 1)
+    inn = pk.mitre(np.pad(left(t1), ((0, 0), (0, 1))), np.pad(left(t2), ((0, 0), (0, 1))), np.ones(len(Q)), np.ones(len(Q)))[:, :2]
+    sg = 1.0 if b > a else -1.0
+    rows = [(Q, np.full(len(Q), a))]
+    if r > 0:
+        for k in range(seg + 1):
+            w = k / seg * math.pi / 2
+            rows.append((Q + inn * r * (1 - math.cos(w)), np.full(len(Q), b - sg * r * (1 - math.sin(w)))))
+    else:
+        rows.append((Q, np.full(len(Q), b)))
+    V = np.stack([place(q[:, 0], q[:, 1], h) for q, h in rows])
+    side = pk.facet(V.reshape(-1, 3), pk.grid_tris(len(rows), len(Q), False, True), deg)
+    q, h = rows[-1]
+    idx = np.arange(len(q))
+    W, src, T = pk.triangulate(q, np.stack([idx, np.roll(idx, -1)], 1), lambda X: sk.inside(q, X))
+    top = place(W[:, 0], W[:, 1], np.full(len(W), b))
+    f = pk.facet(top, T, 60)
+    # which way round? the top must look away from the hidden end
+    low = place(W[:, 0], W[:, 1], np.full(len(W), a))
+    if dot(f[1].mean(0), (top - low).mean(0)) < 0:
+        f = (f[0], -f[1], f[2][:, ::-1])
+    c = V.reshape(-1, 3).mean(0)
+    if dot(np.cross(side[0][side[2][:, 1]] - side[0][side[2][:, 0]], side[0][side[2][:, 2]] - side[0][side[2][:, 0]]), side[0][side[2]].mean(1) - c).sum() < 0:
+        side = (side[0], -side[1], side[2][:, ::-1])
+    return pk.join([side, f])
+
+
+def letters(text, height, place, h0=-0.001, h1=0.0008, font=FONT, index=0, spacing=1.0, shear=0.0, wide=1.0, res=2, bevel=0.0):
+    """raised letters: capital height `height`, centred on (0, 0); place(u, v, h) → points"""
+    cu = bpy.data.curves.new('letters', 'FONT')
+    cu.body = text
+    cu.font = bpy.data.fonts.load(font, check_existing=True)
+    cu.size = 1.0
+    cu.space_character = spacing
+    cu.shear = shear
+    cu.resolution_u = res
+    cu.extrude = 0.5
+    cu.bevel_depth = 0.0
+    ob = bpy.data.objects.new('letters', cu)
+    bpy.context.scene.collection.objects.link(ob)
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    me.calc_loop_triangles()
+    V = np.array([v.co[:] for v in me.vertices], float).reshape(-1, 3)
+    T = np.array([t.vertices[:] for t in me.loop_triangles], int).reshape(-1, 3)
+    bpy.data.objects.remove(ob)
+    bpy.data.curves.remove(cu)
+    bpy.data.meshes.remove(me)
+    k = height / 0.733                                                     # capital height of the font per unit
+    x, y = V[:, 0] * k * wide, V[:, 1] * k
+    x -= 0.5 * (x.min() + x.max())
+    y -= 0.5 * height
+    h = np.where(V[:, 2] > 0, h1, h0)
+    P = place(x, y, h)
+    p, n, t = pk.facet(P, T, 30)
+    a, b = place(np.zeros(1), np.zeros(1), np.zeros(1))[0], place(np.zeros(1), np.zeros(1), np.full(1, 0.001))[0]
+    e = place(np.full(1, 0.001), np.zeros(1), np.zeros(1))[0] - a
+    f = place(np.zeros(1), np.full(1, 0.001), np.zeros(1))[0] - a
+    if np.cross(e, f) @ (b - a) < 0:
+        n, t = -n, t[:, ::-1]
+    return p, n, t
+
+
+# ---------------------------------------------------------------------------------------------------- the older kit's meshes
+
+def from_mesh(mesh, deg=35.0, uvs=()):
+    """a hayate_kit.Mesh → [(material, part, uv or None)]; uvs: the materials that keep their UVs"""
+    bm = mesh.bm
+    bm.verts.index_update()
+    co = np.array([v.co[:] for v in bm.verts], float).reshape(-1, 3)
+    P = np.stack([co[:, 0], co[:, 2], -co[:, 1]], 1)
+    lay = mesh.uv
+    tri, uv = {}, {}
+    for f in bm.faces:
+        m = mesh.slots[f.material_index]
+        ls = list(f.loops)
+        for i in range(1, len(ls) - 1):
+            c = (ls[0], ls[i], ls[i + 1])
+            tri.setdefault(m, []).append([l.vert.index for l in c])
+            if m in uvs:
+                uv.setdefault(m, []).append([l[lay].uv[:] for l in c])
+    out = []
+    for m, t in tri.items():
+        r = pk.facet(P, np.array(t), deg, uv=np.array(uv[m]) if m in uvs else None)
+        out.append((m, r[:3], r[3] if m in uvs else None))
+    return out
+
+
+def add_mesh(soup, mesh, node='body', group='', deg=35.0, uvs=(), rename=None):
+    for m, part, uv in from_mesh(mesh, deg, uvs):
+        soup.add((rename or {}).get(m, m), part, uv=uv, node=node, group=group)
+
+
+# ---------------------------------------------------------------------------------------------------- moving parts about
+
+def moved(part, R=None, t=(0.0, 0.0, 0.0)):
+    P, N, T = part[:3]
+    if R is not None:
+        R = np.asarray(R, float)
+        P, N = P @ R.T, N @ R.T
+    return (P + np.asarray(t, float), N, T, *part[3:])
+
+
+def round_x(part, n, phase=0.0):
+    """n copies of a part turned round the x axis"""
+    out = []
+    for k in range(n):
+        out.append(moved(part, pk.rot((1, 0, 0), phase + 360.0 * k / n)))
+    r = pk.join([o[:3] for o in out])
+    return r if len(part) == 3 else (*r, np.concatenate([o[3] for o in out]))
+
+
+HALF = np.array([[-1.0, 0, 0], [0, 1, 0], [0, 0, -1.0]])                 # a left wheel's part for the right side (turned, not mirrored)
+
+
+# ---------------------------------------------------------------------------------------------------- wheels
+
+def wheel_star(face, sides, r_in, r_out, n, thick=0.026, roll=0.0045, seam=True, crown=None, **k):
+    """
+    The spokes of a cast wheel as one smooth surface (left wheel, outer side +x): face(r) = how far out the middle of a
+    spoke lies, sides [(r, half angle in degrees)] = the edge of the window beside a spoke from its hub end out to the
+    rim, crown(r) = how far the surface falls towards that edge. One spoke pointing up, repeated n times.
+    """
+    step = 2 * math.pi / n
+    S = sk.Curve(*sides) if not callable(sides) else sides
+    fall = crown or (lambda r: 0.003)
+
+    def f(x, y, z):
+        r = np.hypot(y, z)
+        a = np.arctan2(z, y)
+        a = (a + step / 2) % step - step / 2
+        w = np.radians(np.interp(r, [s[0] for s in sides], [s[1] for s in sides]))
+        q = np.clip(np.abs(a) / w, 0, 1.6)
+        return x - face(r) + fall(r) * q * q
+
+    body = sk.Body(f)
+    pol = lambda r, a: np.stack([np.full(np.shape(a), 0.0), np.asarray(r) * np.cos(a), np.asarray(r) * np.sin(a)], -1)
+
+    def on(P):
+        P = np.array(P, float)
+        P[:, 0] = 0.0
+        O = P + np.array([0.3, 0, 0])
+        return body.shoot(O, np.broadcast_to([-1.0, 0, 0], O.shape), 0.0, 0.4, 40)
+
+    pts = np.array(sides, float)
+    cart = pol(pts[:, 0], np.radians(pts[:, 1]))[:, 1:]
+    cur = sk.through(cart, step=0.0015)
+    right = np.concatenate([np.zeros((len(cur), 1)), cur], 1)
+    left = right * np.array([1, 1, -1.0])
+    a0, a1 = step / 2, math.atan2(cur[-1, 1], cur[-1, 0])
+    inner = pol(np.full(40, r_in), np.linspace(-a0, a0, 40))
+    outer = pol(np.full(24, r_out), np.linspace(a1, -a1, 24))
+    up = lambda s: pol(np.linspace(r_in, pts[0, 0], 12), np.full(12, s * a0))
+    win = Edge(gap=0.0, r=roll, depth=thick, lip=0.0, seg=3, seam=False, to=(-1, 0, 0))
+    hub = Edge(gap=0.0004, r=0.0009, depth=0.004, lip=0.0, seg=2, seam=False) if seam else CUT
+    loop = sk.chain((on(inner), hub), (on(up(1)), CUT), (on(right), win), (on(outer), CUT), (on(left)[::-1], win), (on(up(-1))[::-1], CUT), near=0.003)
+    k = {'h': 0.024, 'tol': 0.0002, 'bend': 3.0, 'turn': 22.0, 'lmin': 0.004, **k}
+    return round_x(arrays(pk.panel(body, sk.Flat('x', 1, 0.3, 0.5), loop, **k)), n), body
+
+
+def caliper(soup, node, r_disc, x_face, thick, mid, half, r_in, material='cal_gold', text=None, text_mat='cal_text', boss=0, seg=26, side=1):
+    """
+    A fixed caliper cast in one piece astride the disc (left wheel, outer side +x): mid = its middle's bearing from the
+    front (degrees, + = up), half = half its length in degrees; two swellings over the pistons, a flat field between them
+    for the maker's name, the bridge open in the middle.
+    """
+    xi = x_face - thick
+    A = np.linspace(-1, 1, seg + 1)
+    ro = r_disc + 0.013
+
+    def section(q, out):
+        """rows (r, x) of one half over the length q −1 … 1"""
+        e = np.abs(q)
+        lo = r_in + 0.030 * sk.ramp(0.62, 1.0, e) ** 1.2
+        hi = ro - 0.014 * sk.ramp(0.72, 1.0, e)
+        swell = 0.0055 * np.exp(-((e - 0.52) / 0.22) ** 2)
+        t = (0.036 + swell - 0.010 * sk.ramp(0.80, 1.0, e))
+        rr = lambda u: lo + (hi - lo) * u
+        prof = [(0.00, 0.0055), (0.00, t * 0.55), (0.05, t * 0.86), (0.14, t), (0.60, t + 0.0010), (0.82, t * 0.94), (0.95, t * 0.74), (1.00, t * 0.40), (1.00, -0.001)]
+        return [(rr(u), (x_face + d) if out else (xi - d)) for u, d in prof]
+
+    for out in (True, False):
+        S = []
+        for q in A:
+            b = math.radians(mid + half * q)
+            row = section(np.float64(q), out)
+            S.append([(x, r * math.sin(b), r * math.cos(b)) for r, x in row])
+        P, N, T = pk.loft(np.array(S), closed=False, deg=42)
+        ends = [pk.polygon(np.array(S[0])), pk.polygon(np.array(S[-1]))]
+        c = np.array(S).reshape(-1, 3).mean(0)
+        parts = []
+        for p, n_, t in [(P, N, T), *ends]:
+            fn = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+            if dot(fn, p[t].mean(1) - c).sum() < 0:
+                n_, t = -n_, t[:, ::-1]
+            parts.append((p, n_, t))
+        soup.add(material, pk.join(parts), node=node)
+    # the bridge over the disc's edge: two arches at the ends, a rib in the middle
+    for a, b in ((-0.98, -0.55), (-0.10, 0.10), (0.55, 0.98)):
+        S = []
+        for q in np.linspace(a, b, 7):
+            t = math.radians(mid + half * q)
+            h = ro - 0.014 * float(sk.ramp(0.72, 1.0, abs(q)))
+            row = [(xi - 0.012, h - 0.010), (xi - 0.012, h - 0.002), (xi - 0.004, h + 0.004), (x_face + 0.004, h + 0.004), (x_face + 0.012, h - 0.002), (x_face + 0.012, h - 0.010)]
+            S.append([(x, r * math.sin(t), r * math.cos(t)) for x, r in row])
+        p, n_, t = pk.loft(np.array(S), closed=True, caps=(True, True), deg=40)
+        c = np.array(S).reshape(-1, 3).mean(0)
+        fn = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+        if dot(fn, p[t].mean(1) - c).sum() < 0:
+            n_, t = -n_, t[:, ::-1]
+        soup.add(material, (p, n_, t), node=node)
+    at = lambda r, deg, x: np.array([x, r * math.sin(math.radians(deg)), r * math.cos(math.radians(deg))])
+    # pads, pins, bleeders
+    for x0, x1 in ((xi - 0.0085, xi - 0.0008), (x_face + 0.0008, x_face + 0.0085)):
+        S = []
+        for q in np.linspace(-0.70, 0.70, 9):
+            t = mid + half * q
+            S.append([at(r_in + 0.010, t, x0), at(r_in + 0.010, t, x1), at(r_disc + 0.002, t, x1), at(r_disc + 0.002, t, x0)])
+        soup.add('pad', pk.loft(np.array(S), True, (True, True), 40), node=node)
+    for q in (-0.36, 0.36):
+        t = mid + half * q
+        soup.add('cal_bolt', pk.tube([at(ro - 0.006, t, xi - 0.030), at(ro - 0.006, t, x_face + 0.030)], 0.0026, 8), node=node)
+    for q in (0.90, -0.90):
+        t = mid + half * q
+        p = at(ro - 0.018, t, x_face + 0.020)
+        soup.add('cal_bolt', pk.tube([p, p + unit(at(1, t, 0)) * 0.020], [0.0045, 0.0040], 6), node=node)
+    for k in range(boss):
+        t = mid + (0 if boss == 1 else half * (-0.5 + k))
+        soup.add(material, turn([(0.024, 0.0), (0.024, 0.006), (0.0215, 0.0085), (0.0, 0.0095)][::1], at((r_in + ro) / 2 - 0.002, t, x_face + 0.034), (1, 0, 0), 20, deg=35)[:3], node=node)
+    if text:
+        r0 = (r_in + ro) / 2 + 0.004
+
+        def place(u, v, h):
+            t = np.radians(mid) - side * u / r0
+            r = r0 + v
+            return np.stack([x_face + 0.0373 + h, r * np.sin(t), r * np.cos(t)], -1)
+
+        soup.add(text_mat, letters(text, 0.0125, place, -0.001, 0.0012, spacing=1.08), node=node)
+
+
+# ---------------------------------------------------------------------------------------------------- pictures (numpy, sRGB 0 … 1, row 0 = bottom)
+
+def grid_uv(w, h):
+    return np.meshgrid((np.arange(w) + 0.5) / w, (np.arange(h) + 0.5) / h)
+
+
+def smooth(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def diamonds(size=256, nx=4, ny=8, wire=0.16):
+    """expanded metal: rhombic holes between slanted strands, tileable: (rgb, height 0 … 1)"""
+    U, V = grid_uv(size, size)
+    a, b = U * nx, V * ny
+    s = np.abs(((a + b) % 1.0) - 0.5) * 2
+    t = np.abs(((a - b) % 1.0) - 0.5) * 2
+    m = np.maximum(s, t)                                                     # 1 on a strand's middle
+    k = smooth(1 - wire * 2.0, 1 - wire * 0.9, m)
+    return k
+
+
+def prisms(w, h, nx, ny, depth=0.35):
+    """a lens of small prisms as a height field (0 … 1), ribs across and up"""
+    U, V = grid_uv(w, h)
+    return 0.5 * (0.5 + 0.5 * np.cos(2 * np.pi * U * nx)) + 0.5 * (0.5 + 0.5 * np.cos(2 * np.pi * V * ny))
+
+
+def _normal(hm, step):
+    """a tangent-space normal picture from heights in metres"""
+    hu = (np.roll(hm, -1, 1) - np.roll(hm, 1, 1)) / (2 * step)
+    hv = (np.roll(hm, -1, 0) - np.roll(hm, 1, 0)) / (2 * step)
+    n = np.stack([-hu, -hv, np.ones_like(hm)], -1)
+    return (n / np.linalg.norm(n, axis=-1, keepdims=True) * 0.5 + 0.5).astype(np.float32)
+
+
+def rgb(hex_colour):
+    h = hex_colour.lstrip('#')
+    return np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)], np.float32)
+
+
+def punched(size, pitch, hole, tile):
+    """a plate with round holes in rows (pitch, hole diameter and the tile's side in metres): 1 = metal"""
+    U, V = grid_uv(size, size)
+    nx, ny = max(1, round(tile / pitch)), 2 * max(1, round(tile / (pitch * 2 * 0.866)))
+    x, y = U * nx, V * ny
+    row = np.floor(y)
+    fx = ((x + 0.5 * (row % 2)) % 1.0 - 0.5) * tile / nx
+    fy = (y % 1.0 - 0.5) * tile / ny
+    return smooth(hole / 2 - 0.0002, hole / 2 + 0.0002, np.hypot(fx, fy))
+
+
+def mesh_look(k, step, high, margin=12, metal='#1a1b1d', deep='#020203'):
+    """(colour, roughness, metalness, orm, normal) of a mesh whose metal is where k = 1, with the picture's own repeat round it"""
+    k = np.pad(k, margin, mode='wrap')
+    col = rgb(deep) + (rgb(metal) - rgb(deep)) * k[..., None]
+    orm = np.stack([0.25 + 0.75 * k, 0.95 - 0.50 * k, 0.2 * k], -1).astype(np.float32)
+    return col.astype(np.float32), 0.5, 0.0, orm, _normal(k * high, step)
+
+
+def ribbed(w, h, nx, ny, colour, metal=0.45, amber=None):
+    """a moulded lens: upright ribs crossed by a few level ones, the mirror behind it, an amber bulb's tint in a part of its width"""
+    U, V = grid_uv(w, h)
+    a, b = (U * nx) % 1.0 - 0.5, (V * ny) % 1.0 - 0.5
+    hm = (0.25 - a * a) * 4 * 0.0009 + (0.25 - b * b) * 4 * 0.0006
+    line = np.maximum(smooth(0.36, 0.5, np.abs(a)) * 0.45, smooth(0.42, 0.5, np.abs(b)) * 0.60)
+    glow = 0.72 + 0.28 * np.cos((U - 0.5) * math.pi) * np.cos((V - 0.5) * math.pi)
+    col = rgb(colour) * (glow * (1 - line))[..., None]
+    if amber:
+        t = (smooth(amber[0] - 0.16, amber[0] + 0.05, U) * 0.75)[..., None]
+        col = col * (1 - t) + rgb('#a5702a') * (glow * (1 - line))[..., None] * t
+    e = smooth(0.0, 0.035, np.minimum(np.minimum(U, 1 - U), np.minimum(V, 1 - V) * h / w * 2))
+    col = col * (0.35 + 0.65 * e)[..., None]
+    orm = np.stack([np.ones_like(U), np.full_like(U, 0.12), np.full_like(U, metal)], -1).astype(np.float32)
+    return col.astype(np.float32), 0.12, metal, orm, _normal(hm, 0.115 / w)
+
+
+def ringed(w, h, rings, colour):
+    """a round lens in polar form (u round, v from its rim to its middle): fine steps, brighter in the middle"""
+    U, V = grid_uv(w, h)
+    s = (V * rings) % 1.0
+    col = rgb(colour) * (0.62 + 0.38 * V + 0.16 * smooth(0.75, 1.0, s) - 0.10)[..., None]
+    orm = np.stack([np.ones_like(U), np.full_like(U, 0.16), np.zeros_like(U)], -1).astype(np.float32)
+    return np.clip(col, 0, 1).astype(np.float32), 0.16, 0.0, orm, _normal(s * 0.0006, 0.04 / h)
+
+
+def stippled(size, n):
+    """a clear dome pressed full of small lenses (its own square)"""
+    U, V = grid_uv(size, size)
+    a, b = (U * n + 0.5 * (np.floor(V * n) % 2)) % 1.0 - 0.5, (V * n) % 1.0 - 0.5
+    d = np.hypot(a, b)
+    hm = np.sqrt(np.clip(0.25 - d * d, 0, 1)) * 0.0022
+    col = rgb('#9aa0a4') * (0.40 + 0.75 * np.clip(1 - d * 1.9, 0, 1))[..., None]
+    orm = np.stack([np.ones_like(U), np.full_like(U, 0.10), np.full_like(U, 0.55)], -1).astype(np.float32)
+    return np.clip(col, 0, 1).astype(np.float32), 0.10, 0.55, orm, _normal(hm, 0.053 / size)
