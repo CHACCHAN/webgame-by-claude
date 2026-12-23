@@ -12,9 +12,15 @@ import { angleOf, arc, band, first, last, marks, segments, spokes, type Scale } 
  * Colours: the vehicle's token set (`--m-…`, theme/tokens.css), through `c('ink')`.
  */
 
+/**
+ * What the instruments may read: what a vehicle being driven has in every mode. Nothing of a race (its clock, its
+ * course, its grid) and nothing of a place: a cluster runs wherever there is a vehicle.
+ */
+export type VehicleHud = Pick<HudState, 'speedKmh' | 'rpm' | 'redline' | 'gear' | 'boost' | 'jet' | 'afterburner' | 'gun' | 'drive'>;
+
 /** One frame as the instruments see it. */
 export interface Frame {
-  hud: HudState;
+  hud: VehicleHud;
   d: DriveHud;
   now: number;
   /** the needles' sweep as the instruments power on: 0…1 and back; −1: they show what is */

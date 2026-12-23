@@ -1505,6 +1505,18 @@ export class Game {
     return true;
   }
 
+  /**
+   * The HUD's vehicle part begins anew for the player's vehicle (whatever is being driven, a race or not): what
+   * `ui/hud/meters` reads and `update` fills every frame.
+   */
+  private switchInstruments(carId: CarId) {
+    const spec = CAR_SPECS[carId];
+    this.hud.turbo = spec.engine.turbo;
+    this.hud.jet = !!spec.jet;
+    this.hud.redline = spec.engine.redline;
+    this.hud.drive.trip = this.hud.drive.time = 0;
+  }
+
   startRace(cfg: RaceConfig) {
     if (!this.needs(this.raceVehicles(cfg), () => this.startRace(cfg))) return;
     this.clearRace();
@@ -1587,13 +1599,10 @@ export class Game {
     this.hud.lastSplitIndex = -1;
     this.hud.driftScore = 0;
     this.hud.driftCombo = 0;
-    this.hud.drive.trip = 0;
     this.hud.corner = null;
     this.cornerIdx = 0;
     this.warnedCorner = -1;
-    this.hud.turbo = CAR_SPECS[cfg.carId].engine.turbo;
-    this.hud.jet = !!CAR_SPECS[cfg.carId].jet;
-    this.hud.redline = CAR_SPECS[cfg.carId].engine.redline;
+    this.switchInstruments(cfg.carId);
     this.topSpeed = 0;
     this.chase.reset();
     this.accumulator = 0;

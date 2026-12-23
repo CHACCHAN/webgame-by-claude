@@ -85,7 +85,7 @@ const mark = (k: IconName | 'N' | 'FI', x: number, y: number, color: string) =>
 
 const PRINT: Print = { ink: c('lcd-ink'), bed: c('lcd'), ghost: c('lcd-ink', 0.07), slant: 6, letters: { wd: 88, wt: 700 } };
 const time = (f: Frame) => {
-  const t = Math.floor(f.hud.raceTime);
+  const t = Math.floor(f.d.time);
   return `${Math.floor(t / 60) % 100}${String(t % 60).padStart(2, '0')}`;
 };
 const Lcd = ({ x, y, w, h }: { x: number; y: number; w: number; h: number }) => (
@@ -130,7 +130,7 @@ function Full() {
           <circle cx={x} cy={y} r={9.4} fill={c(tone, 0.35)} /><circle cx={x} cy={y} r={7.6} fill={c(tone)} />{mark(k, x, y, g('black', 0.75))}
         </Lamp>
       ))}
-      {/* the clock counts the run; the odometer has a figure of its own to begin with */}
+      {/* the clock counts the time on the road; the odometer has a figure of its own to begin with */}
       <Segments x={205.5} y={30.5} n={4} cw={5.6} h={12} pitch={8} t={1.3} slant={6} color={c('lcd-ink')} ghost={c('lcd-ink', 0.07)} value={time} />
       <Segments x={203.5} y={128.5} n={5} cw={5} h={12} pitch={7.3} t={1.2} slant={6} color={c('lcd-ink')} ghost={c('lcd-ink', 0.07)} value={(f) => String(Math.floor(1740 + f.d.trip / 1000))} />
       <Region x={1} y={83} w={68} h={68} of={[-107, -107, 214, 214]}><Small ends={['F', 'E']} icon="fuel" deg={58} /></Region>

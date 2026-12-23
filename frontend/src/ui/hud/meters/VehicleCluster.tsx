@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
-import type { HudState } from '../../../game/Game';
 import type { CarId } from '../../../game/vehicle/carSpecs';
 import { CAR_SPECS } from '../../../game/vehicle/carSpecs';
 import { kindOf, type VehicleKind } from '../../../game/vehicle/kinds';
 import { motionOn } from '../../motion';
-import { Loop, type Frame, type Update } from './kit';
+import { Loop, type Frame, type Update, type VehicleHud } from './kit';
 
 /** What a cluster's drawing is given: `touch` = the compact one between a phone's controls. */
 export interface ClusterProps {
@@ -34,11 +33,12 @@ export async function preloadCluster(id: CarId) {
 const BOOT = { check: 1300, from: 260, sweep: 1150 };
 
 /**
- * The instruments and the operation panel of one vehicle, modelled on the real one's (docs/METERS.md). It reads
- * `game.hud` and nothing else of the game, so it can stand in any mode: give it a vehicle and it runs. The
- * instruments power on when they appear and at every start (`hud.countdown`).
+ * The instruments and the operation panel of one vehicle, modelled on the real one's (docs/METERS.md). It reads the
+ * vehicle's part of `game.hud` (`VehicleHud`) and nothing else of the game, so it stands in any mode, with or without
+ * a course, a clock or a start grid: give it a vehicle and it runs. The instruments power on when they appear and
+ * whenever the vehicle is held on a grid (`drive.hold`). It fills the corner `.hud-br` gives it (theme/hud.css).
  */
-export function VehicleCluster({ game, vehicleId, touch }: { game: { hud: HudState }; vehicleId: CarId; touch: boolean }) {
+export function VehicleCluster({ game, vehicleId, touch }: { game: { hud: VehicleHud }; vehicleId: CarId; touch: boolean }) {
   const spec = CAR_SPECS[vehicleId], kind = kindOf(spec);
   const [set, setSet] = useState<Clusters | undefined>(() => loaded.get(kind));
   const root = useRef<HTMLDivElement>(null);
@@ -56,16 +56,15 @@ export function VehicleCluster({ game, vehicleId, touch }: { game: { hud: HudSta
 
   useEffect(() => {
     if (!set) return;
-    let raf = 0, boot = performance.now(), counting = game.hud.countdown > 0, lit: boolean | null = null, hot: boolean | null = null;
+    let raf = 0, boot = performance.now(), held = game.hud.drive.hold, lit: boolean | null = null, hot: boolean | null = null;
     const f: Frame = { hud: game.hud, d: game.hud.drive, now: 0, sweep: -1, check: false };
     const tick = () => {
       const hud = game.hud;
       f.hud = hud;
       f.d = hud.drive;
       f.now = performance.now();
-      const count = hud.countdown > 0;
-      if (count && !counting) boot = f.now;
-      counting = count;
+      if (f.d.hold && !held) boot = f.now;
+      held = f.d.hold;
       const t = f.now - boot;
       f.check = t < BOOT.check;
       const k = (t - BOOT.from) / BOOT.sweep;

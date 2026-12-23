@@ -48,15 +48,18 @@ export interface DriveHud {
   wings: number;
   /** lamps: 0 off (by day), 1 dipped, 2 main beam */
   lamps: 0 | 1 | 2;
-  /** height of the road under the vehicle in the course's world (m), distance driven since the start (m) */
+  /** height of the road under the vehicle in the world (m) */
   height: number;
+  /** since the vehicle was put on the road: metres driven, seconds passed (they stand while it is held on a grid): the
+   * instruments' own, there in every mode; a race's clock is `HudState.raceTime` */
   trip: number;
+  time: number;
 }
 
 export const emptyDrive = (): DriveHud => ({
   throttle: 0, brake: 0, steer: 0, wheel: 0, handbrake: false, hold: false, auto: true, shifting: false, spin: 0, skid: 0, slide: 0,
   lean: 0, pitch: 0, roll: 0, heading: 0, gLong: 0, gLat: 0, grounded: 4, power: 0, effort: 0, spool: 0, thrust: 0, lift: 0, wings: 0, lamps: 0,
-  height: 0, trip: 0,
+  height: 0, trip: 0, time: 0,
 });
 
 const G = 9.81;
@@ -108,5 +111,6 @@ export function fillDrive(d: DriveHud, sim: VehicleSim, dt: number, seen: { lean
     // (yaw rate + = turning left: the acceleration points left)
     d.gLat = damp(d.gLat, (-sim.yawRate * v) / G, 10, dt);
     d.trip += moving * dt;
+    if (!d.hold) d.time += dt;
   }
 }

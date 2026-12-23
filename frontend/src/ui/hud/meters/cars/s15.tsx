@@ -68,13 +68,13 @@ export const Tach = () => (
       <path d="M0.2,56.2v1.9M-0.5,60.4v1.9" stroke={c('lcd-ink')} strokeWidth={1.7} />
       <circle cx={62} cy={69} r={5.6} fill={c('hub')} stroke={g('white', 0.35)} strokeWidth={1} />
     </Disc>
-    {/* the clock in it runs the race's own time */}
+    {/* the clock in it counts the time on the road */}
     <Segments x={-21} y={52} n={4} cw={8} h={13} t={1.8} pitch={11} color={c('lcd-ink')} ghost={c('lcd-ink', 0.07)} value={clock} />
     <Needle r={86} w={34} scale={tach} value={(f) => f.hud.rpm / 1000}>{needle}</Needle>
   </>
 );
 const clock = (f: Frame) => {
-  const s = Math.floor(f.hud.raceTime);
+  const s = Math.floor(f.d.time);
   return `${String(Math.floor(s / 60)).padStart(2, ' ')}${String(s % 60).padStart(2, '0')}`;
 };
 

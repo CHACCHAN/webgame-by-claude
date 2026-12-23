@@ -42,7 +42,7 @@ export const km = (f: Frame) => (f.d.trip / 1000).toFixed(1);
 /** the slope under the train, in ‰ (+ = up) */
 export const grade = (f: Frame) => Math.round(Math.tan(f.d.pitch) * 100) * 10;
 export const clock = (f: Frame) => {
-  const t = Math.floor(f.hud.raceTime);
+  const t = Math.floor(f.d.time);
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 };
 export const slipping = (f: Frame) => f.d.spin > 0.25;

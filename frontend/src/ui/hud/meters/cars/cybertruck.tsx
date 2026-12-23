@@ -145,7 +145,7 @@ function MaxG({ x, y }: { x: number; y: number }) {
     <Figure
       x={x} y={y} w={48} h={20} size={21} anchor="middle" color={c('ink')} wd={92} wt={600}
       value={(f) => {
-        most.current = f.hud.countdown > 0 ? 0 : Math.max(most.current, Math.hypot(f.d.gLat, f.d.gLong));
+        most.current = f.d.hold ? 0 : Math.max(most.current, Math.hypot(f.d.gLat, f.d.gLong));
         return most.current.toFixed(2);
       }}
     />
