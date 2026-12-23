@@ -256,14 +256,21 @@ function draw(names) {
   R(7, '車両進入禁止', () => { disc(66, '#ffffff'), disc(62, red), fill('#ffffff', 20, 53, 88, 22); });
   R(8, '一方通行', (w, h) => { fill('#ffffff', 0, 0, w, h), fill(blue, 3, 3, w - 6, h - 6); g.fillStyle = '#ffffff', g.beginPath(); for (const [x, y] of [[10, 64], [50, 22], [50, 46], [118, 46], [118, 82], [50, 82], [50, 106]]) g.lineTo(x, y); g.fill(); });
   const walker = (x, y, s, c, child) => { g.save(), g.translate(x, y), g.scale(s, s), (g.strokeStyle = g.fillStyle = c), (g.lineWidth = 8), (g.lineCap = g.lineJoin = 'round'); g.beginPath(), g.arc(0, -36, 7.5, 0, 7), g.fill(); g.beginPath(), g.moveTo(0, -24), g.lineTo(-2, 0), g.lineTo(-14, 26), g.moveTo(-2, 0), g.lineTo(8, 12), g.lineTo(12, 28), g.moveTo(0, -20), g.lineTo(-14, -6), g.moveTo(0, -20), g.lineTo(13, -8), g.stroke(); if (child) fill(c, -11, -22, 10, 14); g.restore(); };
-  R(9, '横断歩道', (w, h) => { fill('#ffffff', 0, 0, w, h), fill(blue, 3, 3, w - 6, h - 6); g.fillStyle = '#ffffff', g.beginPath(), g.moveTo(64, 14), g.lineTo(112, 104), g.lineTo(16, 104), g.fill(); walker(66, 66, 0.86, '#101010'); for (let k = 0; k < 4; k++) fill('#101010', 30 + k * 18, 94, 11, 6); });
+  // (the shapes that are not a disc or a rectangle are drawn whole, their borders along the outlines `street.ts` cuts)
+  const shape = (pts, c) => ((g.fillStyle = c), g.beginPath(), pts.forEach(([x, y]) => g.lineTo(x, y)), g.fill());
+  R(9, '横断歩道', (w, h) => { fill('#ffffff', 0, 0, w, h), shape([[64, 6], [123, 47], [123, 123], [5, 123], [5, 47]], blue), shape([[64, 22], [110, 110], [18, 110]], '#ffffff'); walker(65, 74, 0.86, '#101010'); for (let k = 0; k < 4; k++) fill('#101010', 31 + k * 18, 101, 11, 6); });
   R(10, '車両通行止め', () => { ring(); g.save(), g.translate(64, 64), g.rotate(Math.PI / 4), fill(red, -52, -6.5, 104, 13), g.restore(); });
-  R(11, '自転車', () => { disc(66, '#ffffff'), disc(61, blue); g.strokeStyle = '#ffffff', g.lineWidth = 5, g.lineJoin = 'round'; for (const x of [40, 88]) g.beginPath(), g.arc(x, 76, 17, 0, 7), g.stroke(); g.beginPath(), g.moveTo(40, 76), g.lineTo(54, 50), g.lineTo(80, 50), g.lineTo(62, 76), g.lineTo(40, 76), g.moveTo(54, 50), g.lineTo(62, 76), g.moveTo(80, 50), g.lineTo(88, 76), g.moveTo(80, 50), g.lineTo(77, 40), g.lineTo(86, 38), g.moveTo(48, 44), g.lineTo(60, 44), g.stroke(); });
+  R(11, '自転車及び歩行者専用', () => {
+    disc(66, '#ffffff'), disc(61, blue), walker(52, 44, 0.66, '#ffffff'), walker(77, 50, 0.46, '#ffffff');
+    g.save(), g.translate(64, 92), g.scale(0.62, 0.62), g.translate(-64, -76), (g.strokeStyle = '#ffffff'), (g.lineWidth = 6), (g.lineJoin = 'round');
+    for (const x of [40, 88]) g.beginPath(), g.arc(x, 76, 17, 0, 7), g.stroke();
+    g.beginPath(), g.moveTo(40, 76), g.lineTo(54, 50), g.lineTo(80, 50), g.lineTo(62, 76), g.lineTo(40, 76), g.moveTo(54, 50), g.lineTo(62, 76), g.moveTo(80, 50), g.lineTo(88, 76), g.moveTo(80, 50), g.lineTo(77, 40), g.lineTo(86, 38), g.moveTo(48, 44), g.lineTo(60, 44), g.stroke(), g.restore();
+  });
   const bent = (m) => { ring(); g.save(); if (m) g.translate(128, 0), g.scale(-1, 1); g.strokeStyle = g.fillStyle = blue, g.lineWidth = 13, g.beginPath(), g.moveTo(52, 98), g.lineTo(52, 66), g.quadraticCurveTo(52, 54, 64, 54), g.lineTo(74, 54), g.stroke(), g.beginPath(), g.moveTo(72, 34), g.lineTo(98, 54), g.lineTo(72, 74), g.fill(); g.restore(); g.save(), g.translate(64, 64), g.rotate(m ? -Math.PI / 4 : Math.PI / 4), fill(red, -52, -5, 104, 10), g.restore(); };
   R(12, '右折禁止', () => bent(false));
   R(13, '左折禁止', () => bent(true));
   R(14, '直進', () => { disc(66, '#ffffff'), disc(61, blue); g.fillStyle = '#ffffff', g.beginPath(); for (const [x, y] of [[64, 14], [92, 52], [74, 52], [74, 110], [54, 110], [54, 52], [36, 52]]) g.lineTo(x, y); g.fill(); });
-  R(15, '学校あり', (w, h) => { fill('#0d0d0d', 0, 0, w, h), fill('#f4c20d', 4, 4, w - 8, h - 8); walker(48, 72, 1, '#0d0d0d', true), walker(84, 76, 0.86, '#0d0d0d', true); });
+  R(15, '学校、幼稚園、保育所等あり', (w, h) => { fill('#0d0d0d', 0, 0, w, h), shape([[64, 7], [121, 64], [64, 121], [7, 64]], '#f4c20d'); walker(51, 66, 0.72, '#0d0d0d', true), walker(78, 68, 0.62, '#0d0d0d', true); });
 
   return done();
 }

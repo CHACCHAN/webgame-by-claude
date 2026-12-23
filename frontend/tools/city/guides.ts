@@ -188,6 +188,19 @@ export function guides({ c, courses, js, net, holds, mouths }: Base, S: Stand) {
   return { texts, list };
 }
 
+/**
+ * The names on the plates beside the signals (主要地点, 114 of the order): which controllers show which junction's name.
+ * What is named after a private school, hospital or hall is left out.
+ */
+export function crossingNames({ js }: Base): Record<string, number[]> {
+  const PRIVATE = /民音|東京医大|女子医大|工芸大学|女子大|国際高校|保善|幼稚園|日本青年会館/, out: Record<string, number[]> = {};
+  for (const k of js.cores) {
+    const name = k.name.trim();
+    if (k.signal && name && !PRIVATE.test(name) && !/[A-Za-z]{3}/.test(name)) (out[name] ??= []).push(k.signal);
+  }
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
 /** Stations, parks, shrines, public buildings and streets with a name, for the map and for finding the way. */
 export function places({ c, net }: Base, misc: ReturnType<typeof readOsm>, sights: ReturnType<typeof readOsm>): Place[] {
   const out: Place[] = [], inside = (x: number, z: number) => {

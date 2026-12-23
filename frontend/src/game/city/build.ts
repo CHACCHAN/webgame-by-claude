@@ -6,6 +6,7 @@ import { KERB, RAISE, groundMesh, tileOf, triangulate, type Heights, type Mesh2 
 import { Walls, addBuilding, type HouseOut } from './houses';
 import { Layer, covers, kerbs, paintRoad, tactile } from './paving';
 import { Solids, small, type Buffers } from './mesh';
+import type { Boards } from './signs';
 import { addRun, addThing, type StreetOut } from './street';
 
 /** cells of the ground's raster along a tile's side (50 cm each) */
@@ -26,7 +27,7 @@ export interface NearTile {
   /** lamps, LAMP numbers each (`street.ts`); x, z, radius, height of what stops a vehicle */
   lamps: Float32Array;
   posts: Float32Array;
-  /** what is drawn from models (trees, signs), THING numbers each: PROP, x, y, z (m), the way it faces (rad), its own number */
+  /** what is drawn from models (trees), THING numbers each: PROP, x, y, z (m), the way it faces (rad), its own number */
   things: Float32Array;
   /** the light and the shade in its streets; per lamp the cells it sees and what stands in its light (`light.ts`) */
   light: TileLight;
@@ -58,7 +59,7 @@ export interface Lighting {
   depths: boolean;
 }
 
-export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = { tops: null, key: [0, 1, 0], depths: false }): NearTile | null {
+export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = { tops: null, key: [0, 1, 0], depths: false }, boards: Boards = { guides: [], plates: [] }): NearTile | null {
   const { tile, h } = tileOf(sheet, k);
   if (!tile) return null;
   const seed = Math.imul(sheet.i * 4096 + sheet.j * 64 + k, 0x9e3779b1);
@@ -80,18 +81,18 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   index.set(g.index);
   for (let i = 0; i < layer.index.length; i++) index[g.index.length + i] = layer.index[i] + n;
 
-  const out: HouseOut = { walls: new Walls(), solids: new Solids(), stops: [], glows: [], names: new Map() };
-  for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), true);
-  const things: number[] = [], street: StreetOut = { tall: new Solids(), low: new Solids(), lamps: [], posts: [] };
   const over = (x: number, z: number) => {
     const X = x * 100, Z = z * 100, q = kindAt(X, Z);
     return (h.at(X, Z) + (q < 0 ? 0 : raise[Math.floor(Z / cell) * RASTER + Math.floor(X / cell)])) / 100;
   };
+  const things: number[] = [], walls = new Walls(), street: StreetOut = { tall: new Solids(), low: new Solids(), faces: walls, boards, lamps: [], posts: [] };
+  const out: HouseOut = { walls, solids: new Solids(), low: street.low, stops: [], glows: [], names: new Map() }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
+  for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), land);
   const alive = tile.buildings.length ? tile.buildings.reduce((n, b) => n + life(b.town), 0) / tile.buildings.length : 0.2;
   for (const [i, p] of (tile.props.length ? tile.props : standIns(tile, kindAt)).entries()) {
     if (p.level !== LEVEL.ground) continue;
     const x = p.x / 100, z = p.z / 100, y = over(x, z), a = (p.a / 128) * Math.PI;
-    if (p.t === PROP.tree || p.t === PROP.sign || p.t === PROP.guide) things.push(p.t, x, y, z, a, p.p);
+    if (p.t === PROP.tree) things.push(p.t, x, y, z, a, p.p);
     else addThing(street, { t: p.t, x, y, z, a, p: p.p }, seed ^ (i * 7919), alive);
   }
   for (const [i, r] of tile.runs.entries()) addRun(street, r, over, seed ^ (i * 104729));
@@ -168,8 +169,8 @@ export function buildFar(sheet: Sheet, life: Life): FarSheet {
   for (let k = 0; k < PER * PER; k++) {
     const { tile, h } = tileOf(sheet, k);
     if (!tile) continue;
-    const m = triangulate(tile, h, { fine: 14, coarse: 30, flat: true }), out: HouseOut = { walls: new Walls(), solids: new Solids(), stops: [], glows: [], names: new Map() };
-    for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), false);
+    const m = triangulate(tile, h, { fine: 14, coarse: 30, flat: true }), out: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
+    for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), null);
     parts.push({ ground: groundMesh(m, h, true), out, k });
   }
   const shift = (k: number) => [(k % PER) * TILE, Math.floor(k / PER) * TILE];

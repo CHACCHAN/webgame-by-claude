@@ -3,10 +3,12 @@
 // Yotsuya) its areas are used as they are. Elsewhere only the whole road's outline is known: there every way's
 // cross-section is measured on it, the pavements are taken off the sides by the road's width and lanes as Tokyo builds
 // them, and the corners get their fillets by closing the shape.
-//   CITY_SRC=… CITY_WORK=… npx tsx tools/city/ground.ts     → ground.bin (one byte a cell: LABEL), network.json
+//   CITY_SRC=… CITY_WORK=… npx tsx tools/city/ground.ts     → ground.bin (one byte a cell: LABEL), share.bin, all.bin,
+//   network.json
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { AREA } from './area';
+import { chains, runs } from './edges';
 import { RANK, readNetwork, samples, type Edge } from './network';
 import type { RawBuilding, RoadArea } from './plateau';
 import { Grid, distance } from './raster';
@@ -44,6 +46,7 @@ const N = nx * nz;
 const detailed = new Uint8Array(N);
 for (let k = 0; k < N; k++) detailed[k] = road.data[k] + pavement.data[k] + island.data[k] >= 128 ? 1 : 0;
 const inside = (x: number, z: number) => whole.at(x, z) >= 128;
+const index = (x: number, z: number) => Math.min(nz - 1, Math.max(0, Math.floor((z - AREA.z0) / CELL))) * nx + Math.min(nx - 1, Math.max(0, Math.floor((x - AREA.x0) / CELL)));
 const cast = (x: number, z: number, dx: number, dz: number, max: number) => {
   let last = 0;
   for (let t = 0; t <= max; t += 0.25) {
@@ -72,63 +75,129 @@ const opposite = (e: Edge, p: { x: number; z: number; dx: number; dz: number }) 
   }
   return best === Infinity ? 0 : best;
 };
-const median = (v: number[]) => v.slice().sort((a, b) => a - b)[Math.floor(v.length / 2)];
-const steady = (v: number[], r: number) => {
-  const m = v.map((_, i) => median(v.slice(Math.max(0, i - r), i + r + 1)));
-  return m.map((_, i) => {
-    const w = m.slice(Math.max(0, i - 1), i + 2);
-    return w.reduce((a, b) => a + b, 0) / w.length;
-  });
-};
+const median = (v: number[]) => (v.length ? v.slice().sort((a, b) => a - b)[Math.floor(v.length / 2)] : 0);
 
-const strips = grid(), known = grid();
-let measured = 0;
-for (const e of edges) {
-  if (e.level || e.cls === 'motorway') continue;
-  const at = samples(e.line, 4), left: number[] = [], right: number[] = [];
-  let out = 0;
-  for (const p of at) {
-    if (!inside(p.x, p.z)) out++;
-    // (left of the direction of travel: +z down, +x right → (dz, −dx))
-    const l = cast(p.x, p.z, p.dz, -p.dx, 30), far = opposite(e, p);
-    const r = Math.min(cast(p.x, p.z, -p.dz, p.dx, 40), far ? far / 2 - 0.6 : 40);
-    left.push(l), right.push(Math.max(0, r));
+// ---- buildings on the same grid (for lots, props, what stands in the way)
+const built = grid();
+for (const b of lines<RawBuilding>('buildings.ndjson')) built.fill(b.ring, b.holes);
+
+/** strips: the carriageways; walks: pavements beside them; rests: the foot of the lots where a street has none; more: carriageway beyond the outline */
+const strips = grid(), walks = grid(), rests = grid(), more = grid();
+/** a point of a street's line: where, the unit direction, the edge and the metres along it; what the outline leaves on either side */
+interface Point { x: number; z: number; dx: number; dz: number; k: number; l: number; r: number; far: number; known: boolean }
+/** how far from its run a point may well lie: beside a pavement a kerb runs straighter than the lots behind it (m) */
+const LOOSE = 0.45, TIGHT = 0.2, PRICE = 13, STEP = 2;
+let measured = 0, steps = 0, metres = 0;
+for (const chain of chains(edges.filter((e) => !e.level && e.cls !== 'motorway'))) {
+  const P: Point[] = [], from: number[] = [];
+  for (const [k, { e, back }] of chain.entries()) {
+    from.push(P.length);
+    const at = samples(e.line, STEP);
+    if (back) at.reverse();
+    for (const q of at) {
+      // (left of the way it runs: +z down, +x right → (dz, −dx))
+      const p = back ? { ...q, dx: -q.dx, dz: -q.dz } : q, far = opposite(e, q) * (back ? -1 : 1), known = detailed[index(p.x, p.z)] === 1;
+      P.push({ x: p.x, z: p.z, dx: p.dx, dz: p.dz, k, l: cast(p.x, p.z, p.dz, -p.dx, 40), r: cast(p.x, p.z, -p.dz, p.dx, 40), far, known });
+    }
   }
-  if (out > at.length * (e.cls === 'lane' || e.cls === 'walk' ? 0.4 : 0.85)) continue;
-  const lm = median(left), rm = median(right), total = lm + rm, divided = e.oneway && at.some((p) => opposite(e, p) > 0);
-  const lanes = e.fwd + e.back, need = lanes ? lanes * 3.15 + (divided ? 0.9 : 1.2) : 5.4;
-  // the pavements: what is left over the lanes, from the width at which Tokyo builds them on
-  let sl = 0, sr = 0;
-  if (e.cls !== 'walk' && e.cls !== 'lane') {
-    if (divided) sl = total - need > 1.4 ? Math.min(8, total - need) : 0;
-    else if (total >= 9) sl = sr = Math.min(7, Math.max(1.5, (total - need) / 2));
-    else if (e.sidewalk && e.sidewalk !== 'no' && e.sidewalk !== 'none' && total > 6.5) (sl = e.sidewalk === 'right' ? 0 : 1.5), (sr = e.sidewalk === 'left' ? 0 : 1.5);
-  }
-  const L = steady(left.map((v) => (v > lm + 2.5 ? lm : v)), 3).map((v) => Math.max(1.2, v - sl) + (sl ? 0 : 0.4));
-  const R = steady(right.map((v) => (v > rm + 2.5 ? rm : v)), 3).map((v) => Math.max(1.2, v - sr) + (sr || divided ? 0 : 0.4));
-  const ring: number[] = [];
-  // (run on a little past the ends so that crossing roads meet)
-  at.forEach((p, i) => {
-    const o = i === 0 ? -0.6 : i === at.length - 1 ? 0.6 : 0;
-    ring.push(p.x + p.dx * o + p.dz * L[i], p.z + p.dz * o - p.dx * L[i]);
+  from.push(P.length);
+  // the other carriageway of a divided road begins at the middle between the two lines
+  for (const p of P) if (p.far > 0) p.r = Math.max(0, Math.min(p.r, p.far / 2 - 0.6));
+  else if (p.far < 0) p.l = Math.max(0, Math.min(p.l, -p.far / 2 - 0.6));
+  // the line's bends, taken over a few metres
+  const D = P.map((p, i) => {
+    let x = 0, z = 0;
+    for (let q = Math.max(0, i - 2); q <= Math.min(P.length - 1, i + 2); q++) (x += P[q].dx), (z += P[q].dz);
+    const l = Math.hypot(x, z) || 1;
+    return l > 1 ? [x / l, z / l] : [p.dx, p.dz];
   });
-  for (let i = at.length - 1; i >= 0; i--) {
-    const p = at[i], o = i === 0 ? -0.6 : i === at.length - 1 ? 0.6 : 0;
-    ring.push(p.x + p.dx * o - p.dz * R[i], p.z + p.dz * o + p.dx * R[i]);
+  // ---- per edge: how wide it is, and what of that is pavement
+  const like = (a: Edge, b: Edge) => a.cls === b.cls && a.oneway === b.oneway;
+  const plan = chain.map(({ e }, k) => {
+    // (with what lies within 50 m of it on the same street: a pavement does not come and go with the map's cuts)
+    const [a, b] = [Math.max(0, from[k] - 25), Math.min(P.length, from[k + 1] + 25)], l: number[] = [], r: number[] = [], own: Point[] = P.slice(from[k], from[k + 1]);
+    for (let i = a; i < b; i++) if (like(chain[P[i].k].e, e)) l.push(P[i].l), r.push(P[i].r);
+    const lm = median(l), rm = median(r), total = lm + rm, divided = e.oneway === 1 && own.some((p) => p.far !== 0), side = own.some((p) => p.far > 0) ? 1 : -1;
+    let lanes = e.fwd + e.back;
+    for (let d = 1; !lanes && d < 6; d++) for (const q of [k - d, k + d]) if (!lanes && chain[q] && like(chain[q].e, e)) lanes = chain[q].e.fwd + chain[q].e.back;
+    const need = lanes ? lanes * 3.15 + (divided ? 0.9 : 1.2) : 5.4, back = chain[k].back;
+    // the pavements: what is left over the lanes, from the width at which Tokyo builds them on
+    let sl = 0, sr = 0;
+    if (e.cls !== 'walk' && e.cls !== 'lane') {
+      if (divided) {
+        const w = total - need > 1.4 ? Math.min(8, total - need) : 0;
+        side > 0 ? (sl = w) : (sr = w);
+      } else if (total >= 9) sl = sr = Math.min(7, Math.max(1.5, (total - need) / 2));
+      else if (e.sidewalk && e.sidewalk !== 'no' && e.sidewalk !== 'none' && total > 6.5) {
+        const [one, two] = back ? ['left', 'right'] : ['right', 'left'];
+        (sl = e.sidewalk === one ? 0 : 1.5), (sr = e.sidewalk === two ? 0 : 1.5);
+      }
+    }
+    const outside = own.filter((p) => !inside(p.x, p.z)).length;
+    return { lm, rm, sl, sr, divided, side, off: outside > own.length * (e.cls === 'lane' || e.cls === 'walk' ? 0.4 : 0.85) };
+  });
+  // ---- the runs of either side
+  const edge = (side: 1 | -1) => {
+    const n = P.length, x = new Float64Array(n), z = new Float64Array(n), w = new Float64Array(n), tight = new Float64Array(n);
+    const m = P.map((p) => (side < 0 ? plan[p.k].lm : plan[p.k].rm)), v = P.map((p) => (side < 0 ? p.l : p.r));
+    const nx = D.map((d) => -d[1] * side), nz = D.map((d) => d[0] * side);
+    const lone = v.filter((q, i) => q > 0.3 && Math.abs(q - m[i]) < 2.5).length < 3;
+    for (let i = 0; i < n; i++) {
+      const ok = lone || (v[i] > 0.3 && Math.abs(v[i] - m[i]) < 2.5), q = ok && !lone ? v[i] : m[i], pl = plan[P[i].k];
+      (x[i] = P[i].x + nx[i] * q), (z[i] = P[i].z + nz[i] * q), (w[i] = ok && !(i && P[i].k !== P[i - 1].k) ? 1 : 0);
+      tight[i] = (side < 0 ? pl.sl : pl.sr) > 0 || pl.divided ? LOOSE : TIGHT;
+    }
+    let list = runs(x, z, w, tight, PRICE);
+    // (once more without what lies far off its run: a recess, a corner that is cut)
+    let odd = 0;
+    for (const r of list) for (let i = r.from; i <= r.to; i++) if (w[i] && Math.abs(r.nx * x[i] + r.nz * z[i] - r.c) > 3 * tight[i]) (w[i] = 0), odd++;
+    if (odd) list = runs(x, z, w, tight, PRICE);
+    steps += list.length - 1;
+    const out = new Float64Array(n);
+    for (const r of list) for (let i = r.from; i <= r.to; i++) {
+      const d = r.nx * nx[i] + r.nz * nz[i], t = (r.c - r.nx * P[i].x - r.nz * P[i].z) / (Math.abs(d) < 0.3 ? Infinity : d);
+      out[i] = Math.abs(t - m[i]) < 3 && t > 0 ? t : m[i];
+    }
+    // the pavement's width changes over a few metres, not at the map's cut
+    const s = P.map((p) => (side < 0 ? plan[p.k].sl : plan[p.k].sr)), walk = s.map((q, i) => {
+      if (!q) return 0;
+      let a = 0, b = 0;
+      for (let j = Math.max(0, i - 4); j <= Math.min(n - 1, i + 4); j++) if (s[j]) (a += s[j]), b++;
+      return a / b;
+    });
+    return { at: (i: number, t: number): [number, number] => [P[i].x + nx[i] * t, P[i].z + nz[i] * t], out, walk };
+  };
+  const L = edge(-1), R = edge(1), kerb = (s: typeof L, i: number) => Math.max(1.2, s.out[i] - s.walk[i]);
+  for (let k = 0; k < chain.length; k++) {
+    if (plan[k].off) continue;
+    measured++, (metres += chain[k].e.length);
+    for (let i = from[k]; i + 1 < from[k + 1]; i++) {
+      // (run on a little past the ends so that crossing roads meet)
+      const j = i + 1, a = i === from[k] ? -0.6 : 0, b = j === from[k + 1] - 1 ? 0.6 : 0, on = (p: [number, number], q: number, o: number): [number, number] => [p[0] + D[q][0] * o, p[1] + D[q][1] * o];
+      const quad = (g: Grid, s: typeof L, i0: number, i1: number, j0: number, j1: number) => {
+        const c = [on(s.at(i, i0), i, a), on(s.at(j, j0), j, b), on(s.at(j, j1), j, b), on(s.at(i, i1), i, a)];
+        g.fill(c.flat());
+      };
+      const open = !P[i].known && !P[j].known;
+      for (const s of [L, R]) {
+        const ki = kerb(s, i), kj = kerb(s, j);
+        quad(strips, s, 0, ki, 0, kj);
+        if (!open) continue;
+        quad(more, s, 0, ki, 0, kj);
+        // (a pavement that ends or begins within these two metres: whichever is there)
+        if (s.walk[i] && s.walk[j]) quad(walks, s, ki, s.out[i] + 1.2, kj, s.out[j] + 1.2);
+        else if (!s.walk[i] && !s.walk[j]) quad(rests, s, ki, ki + 1.3, kj, kj + 1.3);
+      }
+    }
   }
-  strips.fill(ring);
-  // the whole width it answers for: road areas no way runs through stay as they are (squares, turning places)
-  const cover: number[] = [];
-  at.forEach((p, i) => cover.push(p.x + p.dz * (Math.max(left[i], lm) + 1), p.z - p.dx * (Math.max(left[i], lm) + 1)));
-  for (let i = at.length - 1; i >= 0; i--) cover.push(at[i].x - at[i].dz * (Math.max(right[i], rm) + 1), at[i].z + at[i].dx * (Math.max(right[i], rm) + 1));
-  known.fill(cover);
-  measured++;
 }
-log(`${measured} cross-sections`);
+log(`${measured} cross-sections over ${(metres / 1000).toFixed(1)} km, ${steps} steps and bends in their edges`);
 
 // ---- fillets: close the carriageway's shape (grow by R, shrink by R) where no survey says better, block by block
 const FILLET = 4, B = 1024, M = 32;
 const label = new Uint8Array(N);
+/** how much of a cell is carriageway, and how much belongs to the road at all (0 … 255): where in the cell a border runs */
+const share = new Uint8Array(N), all = new Uint8Array(N);
 for (let bz = 0; bz < nz; bz += B) for (let bx = 0; bx < nx; bx += B) {
   const x0 = Math.max(0, bx - M), z0 = Math.max(0, bz - M), x1 = Math.min(nx, bx + B + M), z1 = Math.min(nz, bz + B + M), w = x1 - x0, h = z1 - z0;
   const s = new Uint8Array(w * h);
@@ -146,18 +215,34 @@ for (let bz = 0; bz < nz; bz += B) for (let bx = 0; bx < nx; bx += B) {
   }
   for (let j = bz; j < Math.min(nz, bz + B); j++) for (let i = bx; i < Math.min(nx, bx + B); i++) {
     const k = j * nx + i, q = (j - z0) * w + i - x0;
+    const survey = Math.min(255, road.data[k] + pavement.data[k] + island.data[k]), strip = s[q];
+    // (a fillet's edge, as finely as the distances know it)
+    const round = closed ? Math.min(255, Math.max(0, Math.round(128 + ((closed[q] - FILLET + 0.05) / CELL) * 255))) : 0;
+    let v = 0;
     if (detailed[k]) label[k] = road.data[k] >= Math.max(pavement.data[k], island.data[k]) ? LABEL.road : island.data[k] > pavement.data[k] ? LABEL.island : LABEL.pavement;
-    else if (whole.data[k] >= 128) label[k] = !known.data[k] || s[q] >= 128 || (closed && closed[q] > FILLET - 0.05) ? LABEL.road : LABEL.pavement;
+    else if (whole.data[k] >= 128) {
+      if (strip >= 128 || round > 128) label[k] = LABEL.road;
+      else if (walks.data[k] >= 128) label[k] = LABEL.pavement;
+      // (what the outline has beyond a street's straight edge belongs to the lots; road areas no way runs through stay as
+      // they are: squares, turning places)
+      else if (rests.data[k] >= 100) label[k] = LABEL.lot;
+      else (label[k] = LABEL.road), (v = whole.data[k]);
+    } else if (more.data[k] >= 128 && built.data[k] < 64) label[k] = LABEL.road;
+    if (survey) v = road.data[k];
+    else if (more.data[k]) v = Math.max(v, strip, round);
+    else if (whole.data[k]) v = Math.max(v, Math.min(whole.data[k], Math.max(strip, round)));
+    share[k] = label[k] === LABEL.road ? Math.max(128, v) : Math.min(127, v);
+    const paved = survey || whole.data[k];
+    all[k] = label[k] === LABEL.lot ? Math.min(127, paved) : Math.max(128, paved);
   }
 }
 log('labels');
 writeFileSync(path.join(work, 'ground.bin'), label);
+writeFileSync(path.join(work, 'share.bin'), share);
+writeFileSync(path.join(work, 'all.bin'), all);
 writeFileSync(path.join(work, 'whole.bin'), whole.data);
 writeFileSync(path.join(work, 'network.json'), JSON.stringify({ edges, junctions: [...junctions.values()] }));
 
-// ---- buildings on the same grid (for lots, props, what stands in the way)
-const built = grid();
-for (const b of lines<RawBuilding>('buildings.ndjson')) built.fill(b.ring, b.holes);
 writeFileSync(path.join(work, 'built.bin'), built.data);
 const count = [0, 0, 0, 0];
 for (let k = 0; k < N; k++) count[label[k]]++;

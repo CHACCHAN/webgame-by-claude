@@ -2,7 +2,8 @@
 // it, shutters, awnings, lanterns, the way up to the other floors with its tenants' plates, projecting signs, boards on
 // roofs. Built near the player only. What of it is lit also says so to the light on the street (`glows`). DOM-free.
 import { USE, type Building, type Wall } from './format';
-import { FRONT, HAS, type Face, type Look, type Walls } from './houses';
+import { FRONT, HAS } from './fronts';
+import type { Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
 import { BLADES, SHOP, TENANTS, signCell, signUv, type Region } from './signs';
 
@@ -247,7 +248,7 @@ function stairs(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, y0: nu
 }
 
 /** a light on the street: `area` (m²) of `rgb` at (u, y), facing the street */
-function glow(out: number[], f: Plane, u: number, half: number, y: number, o: number, rgb: readonly [number, number, number], area: number) {
+export function glow(out: number[], f: Plane, u: number, half: number, y: number, o: number, rgb: readonly [number, number, number], area: number) {
   // (a sign's mean has its white letters in it: what is seen on the pavement is the colour of its ground)
   const grey = rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11, c = (v: number) => Math.max(0, grey + (v - grey) * 1.6) * area;
   out.push(f.x(u, o), f.z(u, o), f.nx, f.nz, half, Math.max(0.4, y), c(rgb[0]), c(rgb[1]), c(rgb[2]));
