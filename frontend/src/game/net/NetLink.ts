@@ -27,12 +27,20 @@ export class NetLink {
    * race: the game's to judge. Events travel on the same transport as the states, told apart by their first number.
    */
   onEvent: ((from: number, data: number[]) => void) | null = null;
+  /**
+   * Whose clock matters most right now (the free mode: who is near, or raced against): every second clock answer is
+   * for one of those. A packet carries one answer, and with 23 others each would wait 23 packets for the next.
+   */
+  favour: ((id: number) => boolean) | null = null;
   private inner: NetTransport | null = null;
   private transport: NetTransport | null = null;
   private impairment: ImpairConfig | null = null;
   private peers = new Map<number, PeerReceiver>();
   private seq = 0;
+  /** whose clock is answered next: of all, of the favoured, and whether it is their turn */
   private turn = 0;
+  private turnFirst = 0;
+  private first = false;
 
   constructor(
     private now: () => number = () => performance.now(),
@@ -83,6 +91,11 @@ export class NetLink {
     for (const p of this.peers.values()) p.mode = mode;
   }
 
+  /** there is something to send on right now */
+  get connected() {
+    return !!this.transport?.ready;
+  }
+
   /** Sends our car's state. False when there was nothing to send it on. */
   send(state: LocalState) {
     const transport = this.transport;
@@ -94,7 +107,8 @@ export class NetLink {
     // one peer's clock exchange per packet, in turn: with four peers each still gets an answer six times a second
     const heard = [...this.peers.values()].filter((p) => p.lastHeard > 0 && t - p.lastHeard < 2000);
     if (heard.length) {
-      const p = heard[this.turn++ % heard.length];
+      const first = this.favour && (this.first = !this.first) ? heard.filter((p) => this.favour!(p.id)) : [];
+      const p = first.length ? first[this.turnFirst++ % first.length] : heard[this.turn++ % heard.length];
       st.echo = { id: p.id, t: p.lastStamp, hold: t - p.lastHeard };
     }
     transport.send(encodeState(st));

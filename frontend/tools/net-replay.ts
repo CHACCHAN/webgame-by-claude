@@ -9,6 +9,9 @@
 //     players=2 fps=60 seconds=90 seed=1
 //     path=both|new|old           the current code, the code before Phase G (tools/net-legacy.ts), or both
 //     mode=present|buffered       how the current code times the peers (see PeerReceiver.LagMode)
+//     rate=30                     states a second (the free mode sends less to those far away, net/roamRate.ts); a
+//                                 list (rate=30,4,12,1) changes every `hold` seconds (default 4) while they drive
+//     announce=1|0                whether a packet says how long the next may take (the default for any rate but 30)
 //     depart=1                    a fighter goes on past the finish into its take-off (race/Departure.ts), and the
 //                                 numbers are of that part alone: the last `tail` seconds (default 30)
 //     duel=1 [power=0.6 gap=10 runs=6]   instead: two cars, the first (short of power) caught by the second from
@@ -45,6 +48,7 @@ import { ProxyCar } from '../src/game/net/ProxyCar';
 import { newPose } from '../src/game/net/PeerTrack';
 import type { LagMode } from '../src/game/net/PeerReceiver';
 import { ImpairedTransport, type Impairment, type NetTransport, type Timers } from '../src/game/net/transport';
+import { Pacer } from '../src/game/net/roamRate';
 import { LEGACY_SEND_MS, LegacyPeer, LegacyProxyCar, legacyState, type LegacyState } from './net-legacy';
 
 await initRapier();
@@ -62,6 +66,9 @@ const impairment: Impairment = { delay: RTT / 2, jitter: JITTER, loss: LOSS / 10
 const DEPART = num('depart', 0) > 0;
 const DT_MS = PHYSICS_DT * 1000;
 const SEND_INTERVAL = 1 / 30;
+const RATES = (opt.get('rate') ?? '30').split(',').map(Number);
+const ANNOUNCE = opt.has('announce') ? num('announce', 1) > 0 : RATES.some((r) => r !== 30);
+const HOLD = num('hold', 4) * 1000;
 
 const course = COURSES[(process.env.COURSE ?? 'oboro-downhill') as CourseId];
 const track = new Track(course.design);
@@ -458,6 +465,7 @@ class Player {
   readonly legacy = new Map<number, { peer: LegacyPeer; proxy: LegacyProxyCar }>();
   private legacyOut: NetTransport | null = null;
   readonly meters = new Map<number, Meter>();
+  private pacer = new Pacer();
   private sendT = 0;
   private lastFrame = -1;
   /** the local car's position when it is simulated here (duel) */
@@ -519,11 +527,14 @@ class Player {
       if (this.car instanceof Playback) this.world.step();
     });
     if (this.path === 'new') {
+      // the races' steady rate as Game.step sends it, or the free mode's (net/RoamNet.ts)
+      const hit = urgent && !opt.has('nourgent'), steady = RATES.length === 1 && RATES[0] === 30 && !ANNOUNCE;
       this.sendT += dt / 1000;
-      if ((urgent && !opt.has('nourgent')) || this.sendT >= SEND_INTERVAL - 0.002) {
-        this.sendT = urgent && !opt.has('nourgent') ? 0 : Math.min(this.sendT - SEND_INTERVAL, SEND_INTERVAL);
+      const gap = steady ? 0 : this.pacer.due(now, RATES[Math.floor(t / HOLD) % RATES.length], hit);
+      if (steady ? hit || this.sendT >= SEND_INTERVAL - 0.002 : gap) {
+        this.sendT = hit ? 0 : Math.min(this.sendT - SEND_INTERVAL, SEND_INTERVAL);
         const s = this.car.state();
-        const st: LocalState = { at: this.car.stateWall() + this.off, p: v3(s.p), q: [s.q.x, s.q.y, s.q.z, s.q.w], vel: v3(s.vel), w: v3(s.w), acc: opt.has('noacc') ? [0, 0, 0] : v3(s.acc), st: s.steer, s: s.s, br: 0, ep: s.ep, th: 0, rp: 0, ...(s.dep ? { dep: s.dep } : {}) };
+        const st: LocalState = { at: this.car.stateWall() + this.off, p: v3(s.p), q: [s.q.x, s.q.y, s.q.z, s.q.w], vel: v3(s.vel), w: v3(s.w), acc: opt.has('noacc') ? [0, 0, 0] : v3(s.acc), st: s.steer, s: s.s, br: 0, ep: s.ep, th: 0, rp: 0, ...(s.dep ? { dep: s.dep } : {}), ...(gap && ANNOUNCE ? { gap } : {}) };
         this.link.send(st);
       }
     }

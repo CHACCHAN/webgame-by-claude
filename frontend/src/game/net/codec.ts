@@ -38,6 +38,13 @@ export interface NetState {
    */
   tu?: number;
   gp?: number;
+  /**
+   * the longest the next packet may be away (ms), said by a sender that does not send at the races' steady rate (the
+   * free mode sends as often as somebody near needs it, `roamRate.ts`): the receiver carries the car on for that
+   * long (`PeerTrack`). In steps of 20 ms, up to 1.26 s, in the spare bits above the gun's; not said in a race, whose
+   * packets are what they were.
+   */
+  gap?: number;
   /** throttle and engine speed as a share of the redline (for the exhaust) */
   th: number;
   rp: number;
@@ -63,6 +70,10 @@ export function seqDelta(a: number, b: number) {
 /** the turret's bearing in 12 bits and the gun's elevation in 8 (two's complement), above the flags' five bits */
 export const TURRET_STEP = (2 * Math.PI) / 4096;
 export const GUN_STEP = (0.25 * Math.PI) / 180;
+/** the announced gap in 6 bits above those (rounded up: a packet never comes later than it said) */
+export const GAP_STEP = 20;
+const GAP_BIT = 2 ** 25;
+const gapBits = (gap: number) => Math.max(0, Math.min(63, Math.ceil(gap / GAP_STEP))) * GAP_BIT;
 const aimBits = (tu: number, gp: number) => {
   const yaw = ((Math.round(tu / TURRET_STEP) % 4096) + 4096) % 4096;
   const pitch = Math.max(-128, Math.min(127, Math.round(gp / GUN_STEP))) & 255;
@@ -80,7 +91,7 @@ export function encodeState(s: NetState): number[] {
     r(s.vel[0] * 100), r(s.vel[1] * 100), r(s.vel[2] * 100),
     r(s.acc[0] * 100), r(s.acc[1] * 100), r(s.acc[2] * 100),
     r(s.w[0] * 1e3), r(s.w[1] * 1e3), r(s.w[2] * 1e3),
-    r(s.st * 1e3), r(s.s * 10), (s.br ? 1 : 0) | ((s.ep & 3) << 1) | (((s.dep ?? 0) & 3) << 3) | aimBits(s.tu ?? 0, s.gp ?? 0),
+    r(s.st * 1e3), r(s.s * 10), (s.br ? 1 : 0) | ((s.ep & 3) << 1) | (((s.dep ?? 0) & 3) << 3) | aimBits(s.tu ?? 0, s.gp ?? 0) | gapBits(s.gap ?? 0),
     r(s.th * 100), r(s.rp * 100), s.fin === undefined ? -1 : r(s.fin),
   ];
   if (s.echo) out.push(s.echo.id, r(s.echo.t * 10), r(s.echo.hold * 10));
@@ -111,6 +122,8 @@ export function decodeState(a: unknown): NetState | null {
     st.tu = (yaw >= 2048 ? yaw - 4096 : yaw) * TURRET_STEP;
     st.gp = (pitch >= 128 ? pitch - 256 : pitch) * GUN_STEP;
   }
+  const gap = (n[22] >> 25) & 63;
+  if (gap) st.gap = gap * GAP_STEP;
   if (n[25] >= 0) st.fin = n[25];
   if (n.length === FIXED + 3 && n[26] > 0) st.echo = { id: n[26], t: n[27] / 10, hold: n[28] / 10 };
   return st;

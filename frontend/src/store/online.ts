@@ -1,11 +1,12 @@
 import { create } from 'zustand';
-import Pusher, { type PresenceChannel } from 'pusher-js';
+import type Pusher from 'pusher-js';
+import type { PresenceChannel } from 'pusher-js';
 import { api, ApiError, type RoomSetup, type RoomState, type StoredPlayer } from '../api/client';
 import { gameHolder } from '../ui/GameCanvas';
 import { useApp } from './app';
 import { useSettings } from './settings';
-import { parseImpairment, type NetTransport } from '../game/net/transport';
-import { isGunEvent } from '../game/net/gunEvents';
+import { parseImpairment } from '../game/net/transport';
+import { ChannelRelay, openPusher, pageSocket } from './realtime';
 import { hideRoomLineup, lobbyChannel, lobbyRoom, previewCar, showRoomLineup } from './lobby';
 import { heardLoad, LoadTeller, nextAbsent, nextWaits, readLoad, type Waiting } from '../game/net/roomWait';
 import type { CarId } from '../game/vehicle/carSpecs';
@@ -276,6 +277,7 @@ export async function leaveRoom(why: string | null = null) {
   // (closing the connection takes the player out of the room's channel. An unsubscribe before it never got there:
   // pusher-js sends a tick later, on the socket that is closing by then, and the browser logs an error)
   channel = null;
+  relay.use(null);
   pusher?.disconnect();
   pusher = null;
   st().set({ room: null, realtime: 'off', error: why, notice: null, waits: {}, present: null, absent: {} });
@@ -416,26 +418,7 @@ function connectRealtime(code: string) {
         st().set({ realtime: 'failed' });
         return;
       }
-      const port = Number(location.port || (location.protocol === 'https:' ? 443 : 80));
-      pusher = new Pusher(info.key, {
-        cluster: 'local',
-        wsHost: location.hostname,
-        wsPort: port,
-        wssPort: port,
-        forceTLS: location.protocol === 'https:',
-        enabledTransports: ['ws', 'wss'],
-        disableStats: true,
-        channelAuthorization: {
-          endpoint: '/api/broadcasting/auth',
-          transport: 'ajax',
-          customHandler: (params, callback) => {
-            api
-              .channelAuth(onlinePlayer(), params.socketId, params.channelName)
-              .then((auth) => callback(null, auth))
-              .catch((e) => callback(e instanceof Error ? e : new Error(String(e)), null));
-          },
-        },
-      });
+      pusher = openPusher(info.key, pageSocket(), (socketId, name) => api.channelAuth(onlinePlayer(), socketId, name));
       pusher.connection.bind('state_change', (s: { current: string }) => {
         if (s.current === 'connected') st().set({ realtime: channel?.subscribed ? 'live' : 'connecting' });
         if (s.current === 'unavailable' || s.current === 'failed') st().set({ realtime: 'failed', present: null, absent: {} });
@@ -455,7 +438,7 @@ function connectRealtime(code: string) {
         const pct = readLoad(data);
         if (id && pct !== null && st().waits[id]) st().set({ waits: heardLoad(st().waits, id, pct, Date.now()) });
       });
-      bindStates(channel);
+      relay.use(channel);
       lobbyChannel(channel);
     })
     .catch(() => st().set({ realtime: 'failed' }));
@@ -533,36 +516,7 @@ function beginRace(room: RoomState) {
 
 // ---- car states: the transport the engine's NetLink sends and receives on
 
-const STATE_EVENT = 'client-state';
-/**
- * a tank's shot or hit (`game/net/gunEvents.ts`: whole numbers, at most one shot per loading time and one hit per
- * shot from a member; every receiver checks what it hears before anything follows)
- */
-const GUN_WIRE = 'client-gun';
-
-/**
- * Car states as client events on the room's presence channel: Reverb passes each on to the other members with
- * the sender's player id (`user_id`, set by the server from the channel auth, so nobody can speak for another).
- * This object is all the engine sees of the socket (`NetTransport`): a direct connection would be another one.
- */
-const relay: NetTransport = {
-  get ready() {
-    return !!channel?.subscribed;
-  },
-  send(data) {
-    channel?.trigger(isGunEvent(data) ? GUN_WIRE : STATE_EVENT, data);
-  },
-  onReceive: null,
-};
-
-function bindStates(ch: PresenceChannel) {
-  const hear = (data: number[], meta?: { user_id?: string }) => {
-    const id = Number(meta?.user_id);
-    if (id) relay.onReceive?.(id, data);
-  };
-  ch.bind(STATE_EVENT, hear);
-  ch.bind(GUN_WIRE, hear);
-}
+const relay = new ChannelRelay();
 
 /** The game sends its car's state itself, after its physics (`Game.step`), on whatever it is attached to. */
 function startSending() {
