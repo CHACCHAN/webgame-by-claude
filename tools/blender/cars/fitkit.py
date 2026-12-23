@@ -157,6 +157,16 @@ def closed(loop, step=0.003):
     return np.concatenate([sk.resample(np.asarray(p, float), min(step, max(sk.poly_length(np.asarray(p, float)) / 4, 1e-4)))[:-1] for p, _ in loop])
 
 
+def runs(mask):
+    """a closed line cut where `mask` changes: [(value, indices)], each run reaching to the next one's first point"""
+    mask = np.asarray(mask, bool)
+    n = len(mask)
+    cut = np.flatnonzero(mask != np.roll(mask, 1))
+    if not len(cut):
+        return [(bool(mask[0]), np.arange(n))]
+    return [(bool(mask[a]), np.arange(a, (b if b > a else b + n) + 1) % n) for a, b in zip(cut, np.roll(cut, -1))]
+
+
 def full(H):
     """a left half line, from the plane of symmetry round to it again → the closed line on both sides"""
     H = np.asarray(H, float)

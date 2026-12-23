@@ -352,10 +352,12 @@ def boot(soup, L):
 
 # ---------------------------------------------------------------------------------------------------- glass
 
-def pane(soup, body, chart, line, frit, rim=0.004, name='glass', low=0.0016, moulding=0.0085, thick=0.0045, **k):
+def pane(soup, body, chart, line, frit, rim=0.004, name='glass', low=0.0016, moulding=0.0085, thick=0.0045, top=9.0, **k):
     """
     A fixed pane in the closed line of its opening: the glass `low` under the body's surface, its black border (`frit`:
-    a width or a function of the points) on the inner side, the rubber moulding between glass and body.
+    a width or a function of the points) on the inner side, the rubber moulding between glass and body. Above the height
+    `top` the moulding shines like the glass: seen from a driver's height it is flatter than a pixel there, and a dull one
+    broke into dashes between two surfaces that mirror the sky.
     """
     out = fk.inset(body, line, rim)
     p = pk.panel(body, chart, fk.loop_of(out, PANE), **{**dict(h=0.11, tol=0.0004, bend=2.0, turn=22, lmax=0.07), **k})
@@ -365,7 +367,8 @@ def pane(soup, body, chart, line, frit, rim=0.004, name='glass', low=0.0016, mou
     soup.add('frit', fk.band(body, chart, a, b, -low - thick), group='seals')
     if moulding:
         m = fk.inset(body, line, moulding / 2 - 0.0005)
-        soup.add('rubber_seal', fk.bead(body, m, moulding, 0.0012, sink=0.004), group='seals')
+        for high, i in fk.runs(m[:, 1] > top):
+            soup.add('frit' if high else 'rubber_seal', fk.bead(body, m[i], moulding, 0.0012, sink=0.004, closed=len(i) == len(m)), group='seals')
 
 
 def screens(soup, L):
@@ -374,10 +377,10 @@ def screens(soup, L):
     H = np.vstack([L['screen'][:-1], foot])
     H[0, 0] = H[-1, 0] = 0.0
     side = lambda Q: 0.026 + 0.022 * ramp(1.215, 1.250, Q[:, 1]) + 0.080 * ramp(0.960, 0.925, Q[:, 1])
-    pane(soup, HO, sk.Flat('y'), fk.full(H), side, name='glass')
+    pane(soup, HO, sk.Flat('y'), fk.full(H), side, name='glass', top=1.225)
     H = L['rear_glass'].copy()
     H[0, 0] = H[-1, 0] = 0.0
-    pane(soup, SH, sk.Flat('y'), fk.full(H), lambda Q: 0.030 + 0.030 * ramp(1.075, 1.035, Q[:, 1]), name='glass')
+    pane(soup, SH, sk.Flat('y'), fk.full(H), lambda Q: 0.030 + 0.030 * ramp(1.075, 1.035, Q[:, 1]), name='glass', top=1.215)
     # the cowl between bonnet and windscreen: black, with a grille either side
     xs = np.linspace(-0.700, 0.700, 41)
     br = L['bonnet_rear']
