@@ -6,13 +6,15 @@
 // streets (or tracks) side by side at different heights get the top of a wall between them, a kind of ground of its own.
 //   CITY_WORK=… npx tsx tools/city/land.ts   → height.bin (int16, cm, 2 m lattice), sides.bin (the same for streets,
 //                                              tracks and water, going on a little beyond their edges, and where they
-//                                              have to be asked one by one), clear.bin, walls.bin (cells of wall tops)
+//                                              have to be asked one by one), clear.bin, walls.bin (cells of wall tops),
+//                                              lows.json (where a bridge or a ramp is closed down to the ground)
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AREA } from './area';
 import { samples, type Edge, type Rail } from './network';
 import { blur, roughly } from './raster';
+import { SPAN, Strips, groundNodes, place, readSpans, type Laid } from './spans';
 
 const work = process.env.CITY_WORK ?? '.';
 const CELL = 0.5, nx = (AREA.x1 - AREA.x0) / CELL, nz = (AREA.z1 - AREA.z0) / CELL;
@@ -71,6 +73,32 @@ export class Owners {
   }
 }
 
+/**
+ * Where a deck begins: the stretch of a span (`from` … `to`, in samples) that is no bridge yet but a ramp or an abutment,
+ * with walls down to the ground on both sides and nothing under it. Whoever makes the ground leaves it open there.
+ */
+export interface Low {
+  /** the span's place in spans.json */
+  span: number;
+  from: number;
+  to: number;
+}
+/** from this height over the land on a deck stands free (m) */
+const FREE = 3.6;
+/** how far the land stays below the top of what stands free over it (m) */
+const UNDER = 1.1;
+export const readLows = () => JSON.parse(readFileSync(path.join(work, 'lows.json'), 'utf8')) as Low[];
+/** how high the land may reach under the decks at a place (m) */
+export const capOf = (strips: Strips, lows: Low[]) => {
+  const low = new Map<number, Low[]>();
+  for (const l of lows) (low.get(l.span) ?? low.set(l.span, []).get(l.span)!).push(l);
+  return (x: number, z: number) => {
+    let y = Infinity;
+    for (const o of strips.at(x, z, (s) => s.t !== SPAN.tube)) if (o.in > -0.3 && !low.get(o.n)?.some((l) => o.k > l.from - 0.3 && o.k < l.to + 0.1)) y = Math.min(y, o.y - UNDER);
+    return y;
+  };
+};
+
 /** 0 … 1: how far the land beside a street keeps a height of its own there, by the difference (m) */
 export const wall = (d: number) => {
   const t = Math.min(1, Math.max(0, (Math.abs(d) - 0.9) / 0.6));
@@ -85,8 +113,8 @@ export class Sides {
   private readonly clear: Uint8Array;
   private readonly sides: Int16Array;
   private readonly height: Int16Array;
-  /** `kind`: what the ground is at a place (SURFACE) */
-  constructor(private readonly kind: (x: number, z: number) => number, private readonly owners: Owners | null, given?: { clear: Uint8Array; sides: Int16Array; height: Int16Array }) {
+  /** `kind`: what the ground is at a place (SURFACE); `cap`: how high the land may reach there (under a deck) */
+  constructor(private readonly kind: (x: number, z: number) => number, private readonly owners: Owners | null, private readonly cap: (x: number, z: number) => number = () => Infinity, given?: { clear: Uint8Array; sides: Int16Array; height: Int16Array }) {
     const load = (f: string) => new Uint8Array(readFileSync(path.join(work, f)));
     this.meta = JSON.parse(readFileSync(path.join(work, 'dem.json'), 'utf8'));
     this.dem = new Float32Array(load('dem.f32').buffer);
@@ -162,11 +190,44 @@ export class Sides {
       const y = this.of(c, x, z, inx, inz);
       return Number.isNaN(y) ? this.lattice(x + inx * 2, z + inz * 2) : y;
     }
-    const y = this.land(x + inx * 0.5, z + inz * 0.5);
+    const cap = this.cap(x + inx, z + inz), y = Math.min(this.land(x + inx * 0.5, z + inz * 0.5), cap);
     if (o === CLASS.water || o === CLASS.land) return y;
     const s = this.of(o, x, z, -inx, -inz);
-    return Number.isNaN(s) ? y : y + (s - y) * (1 - wall(y - s));
+    return Number.isNaN(s) ? y : Math.min(cap, y + (s - y) * (1 - wall(y - s)));
   }
+}
+
+/** Finds where the bridges' and ramps' beginnings are closed down to the ground. */
+function lowsOf(spans: Laid[], onGround: Set<string>, kind: (x: number, z: number) => number, look: Sides): Low[] {
+  const at = new Map<string, number[]>(), node = (s: Laid, n: number) => `${s.t === SPAN.rail ? 'r' : ''}${n}`, out: Low[] = [];
+  spans.forEach((s, i) => s.t !== SPAN.tube && [s.a, s.b].forEach((n) => (at.get(node(s, n)) ?? at.set(node(s, n), []).get(node(s, n))!).push(i)));
+  /** a span followed from where it leaves the ground as far as it is low; on into those that go on from it */
+  const seen = new Set<string>(), follow = (i: number, fwd: boolean, first: boolean) => {
+    const s = spans[i], n = s.at.length - 1, key = `${i}/${fwd}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    let to = -1;
+    for (let q = 0; q <= n * 4; q++) {
+      const k = fwd ? q / 4 : n - q / 4, p = place(s, k);
+      // what passes below: from side to side of the deck
+      let free = false;
+      if (q > 1 || !first) for (let o = -p.l + 0.3; o <= p.r - 0.3 && !free; o += 0.7) {
+        const c = classOf(kind(p.x - p.dz * o, p.z + p.dx * o));
+        free = c === CLASS.water || (c !== CLASS.land && Math.min(q, 99) * s.at[1].s / 4 > 1.5 && p.y - look.of(c, p.x - p.dz * o, p.z + p.dx * o) > 1.6);
+      }
+      // (the land under it as it is beside it: under a deck the model shows this or that)
+      const land = [-p.l - 2.5, -p.l / 2, 0, p.r / 2, p.r + 2.5].map((o) => look.model(p.x - p.dz * o, p.z + p.dx * o)).sort((a, b) => a - b)[2];
+      if (free || p.y - land > FREE) break;
+      to = q / 4;
+    }
+    if (to > 0) out.push(fwd ? { span: i, from: 0, to } : { span: i, from: n - to, to: n });
+    if (to >= n - 0.01) for (const j of at.get(node(s, fwd ? s.b : s.a))!) if (j !== i) follow(j, node(spans[j], spans[j].a) === node(s, fwd ? s.b : s.a), false);
+  };
+  spans.forEach((s, i) => {
+    if (s.t === SPAN.tube) return;
+    for (const [n, fwd] of [[s.a, true], [s.b, false]] as const) if (onGround.has(node(s, n))) follow(i, fwd, true);
+  });
+  return out;
 }
 
 /** the open ramps to the underpasses: where one is still within a hand of the ground beside it the ground takes its height */
@@ -176,6 +237,7 @@ function make() {
   const t0 = performance.now(), log = (s: string) => console.log(((performance.now() - t0) / 1000).toFixed(1).padStart(6), s);
   const net = JSON.parse(readFileSync(path.join(work, 'network.json'), 'utf8')) as { edges: Edge[] };
   const prof = JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as { y: number[][]; half: [number, number][]; ramps: number[]; rails: (Rail & { y: number[] })[] };
+  const spans = readSpans(work, net.edges, prof.rails), strips = new Strips(spans);
   const surface = new Uint8Array(readFileSync(path.join(work, 'surface.bin')));
   const kind = (x: number, z: number) => {
     const i = Math.floor((x - AREA.x0) / CELL), j = Math.floor((z - AREA.z0) / CELL);
@@ -270,8 +332,8 @@ function make() {
 
   // ---- the land itself
   const owners = new Owners(net.edges, prof.y, prof.ramps, prof.rails);
-  const own = new Float32Array(N), sidesOut = new Int16Array(4 * N).fill(NONE), height = new Int16Array(N), look = new Sides(kind, owners, { clear, sides: sidesOut, height });
-  for (let v = 0; v < GZ; v++) for (let u = 0; u < GX; u++) own[v * GX + u] = look.model(AREA.x0 + u * M, AREA.z0 + v * M);
+  const own = new Float32Array(N), sidesOut = new Int16Array(4 * N).fill(NONE), height = new Int16Array(N), given = { clear, sides: sidesOut, height }, plain = new Sides(kind, owners, undefined, given);
+  for (let v = 0; v < GZ; v++) for (let u = 0; u < GX; u++) own[v * GX + u] = plain.model(AREA.x0 + u * M, AREA.z0 + v * M);
   const land = blur(own, GX, GZ, 1, 2), y = new Float32Array(N);
   // ---- streets side by side at different heights: there each place takes the height of the one it belongs to, and
   // where two such pieces touch the upper one ends in the top of a wall (under a bridge it is the lower one that does:
@@ -291,7 +353,7 @@ function make() {
       if (was !== undefined) return was;
       const c = classOf(surface[k]), x = AREA.x0 + (i + 0.5) * CELL, z = AREA.z0 + (j + 0.5) * CELL;
       let y = NaN;
-      if (c === CLASS.street || c === CLASS.rail) (y = owners.at(c, x, z, kind)), (y = Number.isNaN(y) ? look.model(x, z) : y);
+      if (c === CLASS.street || c === CLASS.rail) (y = owners.at(c, x, z, kind)), (y = Number.isNaN(y) ? plain.model(x, z) : y);
       cells.set(k, y);
       return y;
     };
@@ -324,6 +386,10 @@ function make() {
     if (!Number.isNaN(S[k])) sidesOut[k] = Math.round(S[k] * 100);
     if (!Number.isNaN(R[k])) sidesOut[N + k] = Math.round(R[k] * 100);
   }
+  // where the bridges and ramps begin, and what they leave of the land under them
+  const lows = lowsOf(spans, groundNodes(net.edges, prof.rails, spans), kind, plain), cap = capOf(strips, lows), look = new Sides(kind, owners, cap, given);
+  writeFileSync(path.join(work, 'lows.json'), JSON.stringify(lows));
+  log(`${lows.length} beginnings of bridges and ramps closed down to the ground, ${(lows.reduce((s, l) => s + l.to - l.from, 0) * 4).toFixed(0)} m`);
   let fitted = 0, walls = 0;
   for (let v = 0; v < GZ; v++) for (let u = 0; u < GX; u++) {
     const k = v * GX + u, c = cls[k];
@@ -338,14 +404,16 @@ function make() {
     const d = Math.min(toStreet[k], toRail[k]), x = AREA.x0 + u * M, z = AREA.z0 + v * M, near = built[Math.min(H8 - 1, v >> 2) * W8 + Math.min(W8 - 1, u >> 2)];
     let L = land[k];
     if (near && c === CLASS.land && clear[Math.round((z - meta.z0) / meta.cell) * meta.nx + Math.round((x - meta.x0) / meta.cell)] < 75) (L = look.land(x, z)), fitted++;
-    y[k] = L;
+    // (under a bridge as low as it leaves room for)
+    const most = near ? cap(x, z) : Infinity;
+    y[k] = L = Math.min(L, most);
     // (within 1.5 m of the road its height, from 5.5 m on the land's; not where a wall holds the land)
     if (d >= 5.5) continue;
     const s = toStreet[k] <= toRail[k] ? S[k] : R[k];
     if (Number.isNaN(s)) continue;
     const t = Math.min(1, Math.max(0, (d - 1.5) / 4)), keep = near ? wall(L - s) : 0;
     if (keep > 0.5) walls++;
-    y[k] = L + (s - L) * (1 - t * t * (3 - 2 * t)) * (1 - keep);
+    y[k] = Math.min(most, L + (s - L) * (1 - t * t * (3 - 2 * t)) * (1 - keep));
   }
   log(`the land beside streets, tracks and water found anew at ${fitted} points; at ${walls} it is held by a wall`);
 

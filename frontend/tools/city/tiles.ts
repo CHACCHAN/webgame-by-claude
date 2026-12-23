@@ -1,5 +1,6 @@
 // Step 5: the ground as it goes into the pack: per 128 m tile the borders between its kinds of ground, each once, cut
-// at the tile's sides so that neighbours meet; and the openings the underpasses need. (The bridges' decks: `decks.ts`.)
+// at the tile's sides so that neighbours meet; and the openings the underpasses need, the tunnels' mouths and what a
+// ramp or an abutment stands on. (What lies in them and over them: `floors.ts`.)
 //   CITY_WORK=… npx tsx tools/city/tiles.ts → tiles.ndjson, under.json   (runs itself in parallel shards)
 import { spawn } from 'node:child_process';
 import { closeSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs';
@@ -9,11 +10,13 @@ import { fileURLToPath } from 'node:url';
 import { despeckle, tidy, trace } from './arcs';
 import { AREA, TILE } from './area';
 import { Joints, jointsOf, pieces, steps, type Piece } from './cliffs';
-import { Owners, Sides, WALL } from './land';
+import { Files, boxOf, cover } from './cover';
+import { Owners, Sides, WALL, capOf, readLows } from './land';
 import type { Edge, Rail } from './network';
 import { plots, plotOf, PLOT, type Plot } from './parcels';
 import type { RawBuilding } from './plateau';
 import { Grid } from './raster';
+import { SPAN, Strips, groundNodes, outline, readSpans } from './spans';
 import { openings, underpasses, type Underpass } from './under';
 import type { Border } from '../../src/game/city/format';
 
@@ -21,6 +24,8 @@ const work = process.env.CITY_WORK ?? '.';
 const t0 = performance.now(), log = (s: string) => console.log(((performance.now() - t0) / 1000).toFixed(1).padStart(6), s);
 const CELL = 0.5, nx = (AREA.x1 - AREA.x0) / CELL, nz = (AREA.z1 - AREA.z0) / CELL;
 const TX = (AREA.x1 - AREA.x0) / TILE, TZ = (AREA.z1 - AREA.z0) / TILE;
+/** how deep a tunnel's portal is (m): there the ground over it leaves off */
+export const PORTAL = 3;
 /** how far beyond the ward's border the city is built in full (m) */
 const BEYOND = 330;
 export const LOT = 3, VOID = 10, PLAZA = 11;
@@ -121,13 +126,18 @@ const read = () => ({ edges: (JSON.parse(readFileSync(path.join(work, 'network.j
 
 function shard(k: number, n: number) {
   const on = zone(), mine = blocks().filter((_, i) => i % n === k), [file, shares, alls] = ['surface.bin', 'share.bin', 'all.bin'].map((f) => openSync(path.join(work, f), 'r'));
-  const voids = (JSON.parse(readFileSync(path.join(work, 'under.json'), 'utf8')) as Underpass[]).flatMap((u) => openings(u));
-  const { edges, prof } = read(), joints = new Joints(jointsOf(edges, prof.half, prof.decks)), tops = new Uint32Array(new Uint8Array(readFileSync(path.join(work, 'walls.bin'))).buffer);
+  const { edges, prof } = read(), spans = readSpans(work, edges, prof.rails), lows = readLows(), files = new Files(work), joints = new Joints(jointsOf(spans, groundNodes(edges, prof.rails, spans)));
+  // (a tunnel's mouth: 3 m of the ground over it, as deep as its portal)
+  const voids = [...(JSON.parse(readFileSync(path.join(work, 'under.json'), 'utf8')) as Underpass[]).flatMap((u) => openings(u)), ...spans.filter((s) => s.t === SPAN.tube).flatMap((s) => {
+    const n = s.at.length - 1, d = PORTAL / s.at[1].s;
+    return [outline(s, 0, d, 0.45), outline(s, n - d, n, 0.45)];
+  })];
+  const tops = new Uint32Array(new Uint8Array(readFileSync(path.join(work, 'walls.bin'))).buffer);
   let view: { g: Uint8Array; i0: number; j0: number; w: number; h: number } | null = null;
   const sides = new Sides((x, z) => {
     const { g, i0, j0, w, h } = view!, i = Math.floor((x - AREA.x0) / CELL) - i0, j = Math.floor((z - AREA.z0) / CELL) - j0;
     return i < 0 || j < 0 || i >= w || j >= h ? LOT : g[j * w + i];
-  }, new Owners(edges, prof.y, prof.ramps, prof.rails));
+  }, new Owners(edges, prof.y, prof.ramps, prof.rails), capOf(new Strips(spans), lows));
   // the buildings of these blocks (a line's first corner says whether it is worth reading)
   const boxes = mine.map(([a, b]) => [AREA.x0 + a * BLOCK - 200, AREA.z0 + b * BLOCK - 200]), houses: Plot[] = [];
   for (const line of readFileSync(path.join(work, 'buildings.ndjson'), 'utf8').split('\n')) {
@@ -149,6 +159,12 @@ function shard(k: number, n: number) {
     plots(g, w, h, AREA.x0 + i0 * CELL, AREA.z0 + j0 * CELL, CELL, houses, LOT, (kind) => kind <= 2, PLOT.tarred);
     const v = new Grid(AREA.x0 + i0 * CELL, AREA.z0 + j0 * CELL, CELL, w, h);
     for (const r of voids) v.fill(r);
+    // what ramps and abutments stand on
+    const feet = lows.filter(({ span }) => {
+      const [x0, z0, x1, z1] = boxOf(spans[span]);
+      return x1 > v.x0 && z1 > v.z0 && x0 < v.x0 + w * CELL && z0 < v.z0 + h * CELL;
+    });
+    if (feet.length) cover(files, feet.map((l) => ({ s: spans[l.span], from: l.from, to: l.to })), { i0, j0, w, h }).forEach((c, q) => (v.data[q] = Math.max(v.data[q], c)));
     tidy(g, w, h);
     for (const t of tops) {
       const i = (t % nx) - i0, j = Math.floor(t / nx) - j0;
@@ -168,7 +184,7 @@ function shard(k: number, n: number) {
       parts.set(tj * TX + ti, []);
     }
     // (a kerb or a gutter, else the pavement's outer edge: where in its cells it runs is known)
-    const known = (l: number, r: number) => (l === VOID || r === VOID || l === WALL || r === WALL ? null : l === 0 || r === 0 ? road : l === 1 || r === 1 ? all : null);
+    const known = (l: number, r: number) => (l === VOID || r === VOID ? v.data : l === WALL || r === WALL ? null : l === 0 || r === 0 ? road : l === 1 || r === 1 ? all : null);
     const arcs = trace(g, w, h, known).map((arc) => {
       const pts = new Array<number>(arc.pts.length);
       for (let q = 0; q < pts.length; q += 2) (pts[q] = X0 + arc.pts[q] * CELL), (pts[q + 1] = Z0 + arc.pts[q + 1] * CELL);

@@ -54,8 +54,14 @@ const CLASS: Record<string, RoadClass> = {
 const ON_THE_GROUND = new Set([60719573, 60719576, 101995426, 190617336]);
 /** the underpasses that can be driven: 新宿御苑トンネル and 諏訪通りトンネル; every other way under ground is closed */
 export const UNDERPASS = new Set([24053389, 59339165, 1044092714, 1225125326]);
+/** the expressway's four short tunnels between 千駄ヶ谷 and 赤坂見附, both ways: driven through too */
+export const TUBES = new Set([165913317, 165913327, 165913329, 24636426, 816254801, 816254800, 372483363, 372483362, 23594607]);
 /** the Yamanote's four tracks under 目白通り and its station: a street's bridge over a cutting */
 const OPEN_TRACKS = new Set([709822633, 709822634, 709822728, 709822731]);
+/** passages for a lane through the embankments of the 中央線, where the map draws the tracks as lying on the ground: a bridge each */
+const PASSAGES = new Set([98726946, 169674703, 169674711]);
+/** … and how high the first of them is (m) */
+const LOW: Record<number, number> = { 98726946: 2.8 };
 const LIMIT: Record<RoadClass, number> = { motorway: 60, trunk: 50, primary: 50, secondary: 40, tertiary: 40, street: 30, lane: 20, walk: 10 };
 
 export const lengthOf = (l: number[]) => {
@@ -113,7 +119,7 @@ export function readNetwork(src: string) {
         if (turn) e.turn = turn;
         if (t.sidewalk) e.sidewalk = t.sidewalk;
         if (t.surface) e.surface = t.surface;
-        if (+(t.maxheight ?? 0)) e.height = +t.maxheight;
+        if (+(t.maxheight ?? 0) || LOW[w.id]) e.height = +(t.maxheight ?? 0) || LOW[w.id];
         edges.push(e);
         joint(e.a, part[0], part[1], e.id);
         joint(e.b, part.at(-2)!, part.at(-1)!, e.id);
@@ -140,8 +146,21 @@ export interface Rail {
 
 /** The tracks above ground and in cuttings, one line per track, cut where tracks meet and where a bridge or tunnel begins. */
 export function readRails(src: string): Rail[] {
-  const { ways } = readOsm(path.join(src, 'osm/b_misc.json'));
+  const { ways } = readOsm(path.join(src, 'osm/b_misc.json')), lanes = readOsm(path.join(src, 'osm/b_roads.json')).ways.filter((w) => PASSAGES.has(w.id)).map((w) => w.line);
   const picked = ways.filter((w) => w.tags.railway === 'rail' || w.tags.railway === 'tram');
+  /** where along it a track crosses one of the passages */
+  const passed = (l: number[]) => {
+    let run = 0;
+    for (let i = 0; i + 3 < l.length; i += 2) {
+      const ax = l[i], az = l[i + 1], dx = l[i + 2] - ax, dz = l[i + 3] - az, L = Math.hypot(dx, dz);
+      for (const m of lanes) for (let j = 0; j + 3 < m.length; j += 2) {
+        const ex = m[j + 2] - m[j], ez = m[j + 3] - m[j + 1], D = dx * ez - dz * ex, u = ((m[j] - ax) * ez - (m[j + 1] - az) * ex) / D, v = ((m[j] - ax) * dz - (m[j + 1] - az) * dx) / D;
+        if (D && u >= 0 && u <= 1 && v >= 0 && v <= 1) return run + u * L;
+      }
+      run += L;
+    }
+    return null;
+  };
   const uses = new Map<number, number>(), out: Rail[] = [];
   for (const w of picked) w.nodes.forEach((n, i) => uses.set(n, (uses.get(n) ?? 0) + (i === 0 || i === w.nodes.length - 1 ? 2 : 1)));
   for (const w of picked) {
@@ -153,9 +172,33 @@ export function readRails(src: string): Rail[] {
     for (let i = 1; i < w.nodes.length; i++) {
       if (i < w.nodes.length - 1 && uses.get(w.nodes[i])! < 2) continue;
       const line = w.line.slice(2 * from, 2 * i + 2), length = lengthOf(line);
-      if (length > 0.3) out.push({ id: out.length, a: w.nodes[from], b: w.nodes[i], line, length, name: t.name ?? '', level, main: !t.service, tram: t.railway === 'tram' });
+      const put = (line: number[], level: number, a: number, b: number) => out.push({ id: out.length, a, b, line, length: lengthOf(line), name: t.name ?? '', level, main: !t.service, tram: t.railway === 'tram' });
+      if (length > 0.3) {
+        // (cut 4 m before and behind the middle of a passage)
+        const s = level ? null : passed(line);
+        if (s === null) put(line, level, w.nodes[from], w.nodes[i]);
+        else {
+          const at = [0, Math.max(1, s - 4), Math.min(length - 1, s + 4), length], n = 1e12 + 2 * out.length;
+          put(cutLine(line, at[0], at[1]), 0, w.nodes[from], n), put(cutLine(line, at[1], at[2]), 1, n, n + 1), put(cutLine(line, at[2], at[3]), 0, n + 1, w.nodes[i]);
+        }
+      }
       from = i;
     }
+  }
+  return out;
+}
+
+/** the piece of a line between two distances along it */
+export function cutLine(line: number[], from: number, to: number) {
+  const out: number[] = [];
+  let run = 0;
+  for (let i = 0; i + 3 < line.length; i += 2) {
+    const dx = line[i + 2] - line[i], dz = line[i + 3] - line[i + 1], L = Math.hypot(dx, dz), a = Math.max(0, from - run), b = Math.min(L, to - run);
+    if (L > 0 && a <= b) {
+      if (!out.length) out.push(line[i] + (dx * a) / L, line[i + 1] + (dz * a) / L);
+      if (b > a) out.push(line[i] + (dx * b) / L, line[i + 1] + (dz * b) / L);
+    }
+    run += L;
   }
   return out;
 }

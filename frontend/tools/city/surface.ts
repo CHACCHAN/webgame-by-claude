@@ -20,7 +20,9 @@ const nx = (AREA.x1 - AREA.x0) / CELL, nz = (AREA.z1 - AREA.z0) / CELL, N = nx *
 const net = JSON.parse(readFileSync(path.join(work, 'network.json'), 'utf8')) as { edges: Edge[]; junctions: Junction[] };
 const profiles = JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as { decks: number[]; y: number[][]; rails: (Rail & { y: number[] })[] };
 const label = new Uint8Array(readFileSync(path.join(work, 'ground.bin')));
-const deck = new Uint16Array(new Uint8Array(readFileSync(path.join(work, 'deck.bin'))).buffer);
+const deck = new Uint16Array(new Uint8Array(readFileSync(path.join(work, 'deck.bin'))).buffer), up = readFileSync(path.join(work, 'up.bin'));
+/** a bridge or the expressway over it: the survey knows only that */
+const over = (k: number) => deck[k] > 0 || up[k] >= 128;
 const misc = readOsm(path.join(src, 'osm/b_misc.json'));
 const index = (x: number, z: number) => {
   const i = Math.floor((x - AREA.x0) / CELL), j = Math.floor((z - AREA.z0) / CELL);
@@ -160,7 +162,7 @@ const sections: Section[] = net.edges.map((e) => {
 });
 log('cross-sections');
 
-// ---- under the bridges: the streets that pass there go on as wide as they are on either side
+// ---- under the bridges and viaducts: the streets that pass there go on as wide as they are on either side
 const med = (v: number[]) => (v.length ? v.slice().sort((a, b) => a - b)[Math.floor(v.length / 2)] : 0);
 let under = 0;
 const covered: { e: Edge; l: number; r: number; pl: number; pr: number }[] = [];
@@ -168,7 +170,7 @@ const neighbours = new Map<number, Edge[]>();
 for (const e of net.edges) for (const j of [e.a, e.b]) (neighbours.get(j) ?? neighbours.set(j, []).get(j)!).push(e);
 for (const e of net.edges) {
   if (e.level !== 0 || e.cls === 'walk' || e.cls === 'motorway') continue;
-  const at = samples(e.line, 4), below = at.map((p) => deck[index(p.x, p.z)] ?? 0);
+  const at = samples(e.line, 4), below = at.map((p) => over(index(p.x, p.z)));
   if (!below.some(Boolean)) continue;
   // (its own section where it is in the open, else that of the streets it joins)
   const open = [e, ...neighbours.get(e.a)!, ...neighbours.get(e.b)!].filter((q) => q.level === 0 && q.cls === e.cls);
@@ -176,7 +178,7 @@ for (const e of net.edges) {
   for (const q of open) {
     const s = sections[q.id], same = (q.line.at(-2)! - q.line[0]) * (e.line.at(-2)! - e.line[0]) + (q.line.at(-1)! - q.line[1]) * (e.line.at(-1)! - e.line[1]) > 0;
     samples(q.line, 4).forEach((p, i) => {
-      if (deck[index(p.x, p.z)] || !s.l[i]) return;
+      if (over(index(p.x, p.z)) || !s.l[i]) return;
       v.l.push(same ? s.l[i] : s.r[i]), v.r.push(same ? s.r[i] : s.l[i]), v.pl.push(same ? s.pl[i] : s.pr[i]), v.pr.push(same ? s.pr[i] : s.pl[i]);
     });
   }
@@ -192,7 +194,7 @@ const lay = (grow: (c: (typeof covered)[number]) => [number, number], kind: numb
     if (!g) continue;
     for (let j = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) if (g.data[j * g.nx + i] >= 128) {
       const k = Math.round((g.z0 - AREA.z0) / CELL + j) * nx + Math.round((g.x0 - AREA.x0) / CELL + i);
-      if (deck[k] && out[k] !== S.road) (out[k] = kind), under++;
+      if (over(k) && out[k] !== S.road) (out[k] = kind), under++;
     }
   }
 };

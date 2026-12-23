@@ -4,21 +4,22 @@
 // surveyed deck counts where there is one (`bridges.ts`); without it the profile follows from both ends (the metres
 // beside a bridge where the model has begun to fall into what is crossed are left out) and from the room that what
 // passes below needs. The motorways are solved after the streets, by themselves.
-//   CITY_SRC=… CITY_WORK=… npx tsx tools/city/levels.ts   → profiles.json, deck.bin (0.5 m: which bridge a road cell
-//                                                            belongs to)
+//   CITY_SRC=… CITY_WORK=… npx tsx tools/city/levels.ts   → profiles.json, spans.json (every bridge, viaduct and tube as a
+//                                                            strip), deck.bin (0.5 m: which bridge a road cell belongs to)
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { AREA } from './area';
 import { Survey } from './bridges';
-import { RANK, UNDERPASS, readRails, samples, type Edge, type Junction, type Rail } from './network';
+import { RANK, TUBES, UNDERPASS, readRails, samples, type Edge, type Junction, type Rail } from './network';
 import { Grid } from './raster';
 import { Rows, System } from './solve';
+import { SPAN, lay, outline, smoothed, type Span } from './spans';
 
 const src = process.env.CITY_SRC ?? '.', work = process.env.CITY_WORK ?? '.';
 const t0 = performance.now(), log = (s: string) => console.log(((performance.now() - t0) / 1000).toFixed(1).padStart(6), s);
 const CELL = 0.5, nx = (AREA.x1 - AREA.x0) / CELL, nz = (AREA.z1 - AREA.z0) / CELL;
 const net = JSON.parse(readFileSync(path.join(work, 'network.json'), 'utf8')) as { edges: Edge[]; junctions: Junction[] };
-const whole = new Grid(AREA.x0, AREA.z0, CELL, nx, nz, new Uint8Array(readFileSync(path.join(work, 'whole.bin'))));
+const [whole, bridge, up] = ['whole.bin', 'bridge.bin', 'up.bin'].map((f) => new Grid(AREA.x0, AREA.z0, CELL, nx, nz, new Uint8Array(readFileSync(path.join(work, f)))));
 const meta = JSON.parse(readFileSync(path.join(work, 'dem.json'), 'utf8')) as { x0: number; z0: number; cell: number; nx: number; nz: number };
 const dem = new Float32Array(new Uint8Array(readFileSync(path.join(work, 'dem.f32'))).buffer);
 const survey = Survey.load(work);
@@ -29,11 +30,11 @@ const bilinear = (g: Float32Array, w: number, h: number, u: number, v: number) =
 };
 const ground = (x: number, z: number) => bilinear(dem, meta.nx, meta.nz, (x - meta.x0) / meta.cell, (z - meta.z0) / meta.cell);
 const median = (v: number[]) => v.slice().sort((a, b) => a - b)[Math.floor(v.length / 2)];
-const inRoad = (x: number, z: number) => whole.at(x, z) >= 128;
-const cast = (x: number, z: number, dx: number, dz: number, max: number) => {
+/** how far an area reaches from a place in a direction (m) */
+const cast = (g: Grid, x: number, z: number, dx: number, dz: number, max: number, step = 0.5) => {
   let last = 0;
-  for (let t = 0; t <= max; t += 0.5) {
-    if (inRoad(x + dx * t, z + dz * t)) last = t;
+  for (let t = 0; t <= max; t += step) {
+    if (g.at(x + dx * t, z + dz * t) >= 128) last = t;
     else if (t - last > 0.8) break;
   }
   return last;
@@ -61,8 +62,41 @@ for (const e of edges) {
   });
   const l: number[] = [], r: number[] = [];
   if (e.cls === 'rail') l.push(1.6), r.push(1.6);
-  else if (e.level >= 0) for (const p of at) l.push(cast(p.x, p.z, p.dz, -p.dx, 28)), r.push(cast(p.x, p.z, -p.dz, p.dx, 28));
+  else if (e.level === 0) for (const p of at) l.push(cast(whole, p.x, p.z, p.dz, -p.dx, 28)), r.push(cast(whole, p.x, p.z, -p.dz, p.dx, 28));
   profile.push({ i, at, l: l.length ? median(l) : 4, r: r.length ? median(r) : 4 });
+}
+/**
+ * The strip of a bridge, a viaduct, a railway bridge or a tube, per sample: how far it reaches to the left and right (m),
+ * by the survey's outline of it; and the samples between which there is no outline (there the strip is all there is).
+ */
+const strips = new Map<number, { l: number[]; r: number[]; free: [number, number][] }>();
+const lanesOf = (e: { fwd: number; back: number }) => Math.max(1, e.fwd + e.back);
+for (const e of edges) {
+  const { at } = profile[e.id], even = (w: number) => ({ l: at.map(() => w), r: at.map(() => w), free: [] as [number, number][] });
+  if (e.cls === 'rail') {
+    if (e.level > 0) strips.set(e.id, even(2.2));
+    continue;
+  }
+  if (e.level < 0 && TUBES.has(e.way)) strips.set(e.id, even(Math.max(3.85, lanesOf(e) * 1.625 + 0.6)));
+  if (e.level <= 0 || e.cls === 'walk') continue;
+  const fast = e.cls === 'motorway', half = fast ? lanesOf(e) * 1.625 + 1.35 : lanesOf(e) * 1.625 + (e.cls === 'lane' ? 0.4 : RANK[e.cls] >= 3 && !e.link ? 2.6 : 1), most = fast ? half + 3 : 28;
+  const found = at.map((p) => {
+    for (const g of fast ? [up] : [bridge, whole]) if (g.at(p.x, p.z) >= 128 || (fast && g.at(p.x + p.dz, p.z - p.dx) >= 128 && g.at(p.x - p.dz, p.z + p.dx) >= 128)) return [cast(g, p.x, p.z, p.dz, -p.dx, most, 0.25), cast(g, p.x, p.z, -p.dz, p.dx, most, 0.25)];
+    return null;
+  });
+  // (a side street's mouth, another bridge's outline beside it: what jumps off its usual width does not count)
+  const side = (q: 0 | 1) => {
+    const v = found.map((f) => (f ? f[q] : NaN)), known = v.filter((u) => !Number.isNaN(u)), m = known.length ? median(known) : half;
+    return smoothed(v.map((u) => (Math.abs(u - m) > (fast ? 2.2 : 2) ? NaN : Math.max(u, fast ? half - 1 : 1.4))));
+  };
+  const l = side(0) ?? at.map(() => half), r = side(1) ?? at.map(() => half), free: [number, number][] = [];
+  if (!fast) found.forEach((f, k) => {
+    if (f) return;
+    if (free.at(-1)?.[1] === k - 1) free.at(-1)![1] = k;
+    else free.push([k, k]);
+  });
+  strips.set(e.id, { l, r, free });
+  (profile[e.id].l = median(l)), (profile[e.id].r = median(r));
 }
 const N = px.length;
 log(`${N} heights to find`);
@@ -244,7 +278,7 @@ log(`${tk.length} heights tied to a bigger street's`);
 
 // ---- min Σ w (h − want)² + λ Σ (second differences)² + ties + what bounds demand: conjugate gradients.
 // (a way under ground that is closed is not built: it does not pull at the street above that leads to it)
-const closed = (e: Any) => e.level < 0 && e.cls !== 'rail' && !UNDERPASS.has(e.way);
+const closed = (e: Any) => e.level < 0 && e.cls !== 'rail' && !UNDERPASS.has(e.way) && !TUBES.has(e.way);
 const smooth = (e: Any) => (e.cls === 'motorway' ? 5000 : e.cls === 'rail' ? 2500 : rank(e) >= 4 ? 260 : rank(e) === 3 ? 110 : 40);
 /** second differences along edges and straight on over their junctions (with their real lengths, scaled to STEP) */
 function bending(ok: (e: Any) => boolean) {
@@ -324,9 +358,34 @@ const around = (e: Any, k: number, reach: number) => {
   return out;
 };
 
+/**
+ * What lies side by side on one deck: for the samples of the edges `ok`, the nearest other one of them that runs along
+ * with it so close that their strips touch (`gap` m apart at most)
+ */
+const besides = (ok: (e: Any) => boolean, same: (a: Any, b: Any) => boolean, gap: number) => {
+  const S = 32, cells = new Map<number, [number, number][]>(), key = (x: number, z: number) => (Math.floor(z / S) + 512) * 1024 + Math.floor(x / S) + 512, out: { n: number; a: number; b: number; t: number; e: Any; f: Any; k: number; d: number }[] = [];
+  const list = edges.filter(ok);
+  for (const e of list) profile[e.id].at.forEach((p, k) => k + 1 < profile[e.id].at.length && (cells.get(key(p.x, p.z)) ?? cells.set(key(p.x, p.z), []).get(key(p.x, p.z))!).push([e.id, k]));
+  for (const e of list) profile[e.id].at.forEach((p, k) => {
+    const best = new Map<number, { q: number; t: number; d: number }>();
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) for (const [f, q] of cells.get(key(p.x + a * S, p.z + b * S)) ?? []) {
+      if (f === e.id || !same(e, edges[f])) continue;
+      const A = profile[f].at[q], B = profile[f].at[q + 1], dx = B.x - A.x, dz = B.z - A.z, l2 = dx * dx + dz * dz || 1, t = ((p.x - A.x) * dx + (p.z - A.z) * dz) / l2;
+      if (t < -0.01 || t > 1.01 || Math.abs(dx * p.dx + dz * p.dz) / Math.sqrt(l2) < 0.85) continue;
+      const off = (A.x + dx * t - p.x) * -p.dz + (A.z + dz * t - p.z) * p.dx, s = strips.get(e.id)!, o = strips.get(f)!, back = dx * p.dx + dz * p.dz < 0 ? -1 : 1;
+      if (Math.abs(off) - (off > 0 ? s.r[k] : s.l[k]) - (off * back > 0 ? o.l[q] : o.r[q]) > gap) continue;
+      if (!best.has(f) || best.get(f)!.d > Math.abs(off)) best.set(f, { q, t, d: Math.abs(off) });
+    }
+    const [f, m] = [...best].sort((a, b) => a[1].d - b[1].d)[0] ?? [-1, null];
+    if (m) out.push({ n: profile[e.id].i[k], a: profile[f].i[m.q], b: profile[f].i[m.q + 1], t: m.t, e, f: edges[f], k, d: m.d });
+  });
+  return out;
+};
+const apartBy = (p: { n: number; a: number; b: number; t: number }) => Math.abs(h[p.n] - h[p.a] * (1 - p.t) - h[p.b] * p.t);
+
 // ---- the streets and tracks
 const isStreet = (e: Any) => e.cls !== 'motorway' && !closed(e);
-const rows = bending(isStreet), h = new Float64Array(N);
+const h = new Float64Array(N), rows = bending(isStreet);
 for (let q = 0; q < tk.length; q++) rows.put([tk[q], tp[q], tq[q]], [1, tt[q] - 1, -tt[q]], 0, TIE);
 for (let n = 0; n < N; n++) h[n] = weight[n] > 0.01 ? want[n] : ground(px[n], pz[n]);
 /** a bound: Σ c · h ≥ least, a demand of `to` that weighs nothing until a solution breaks it */
@@ -349,10 +408,16 @@ for (const c of crossings) {
 for (const e of edges) if (e.level > 0 && e.cls !== 'motorway') for (const n of profile[e.id].i.slice(1, -1)) bound(bounds, limits, [n], [1], said[n] - 0.05, e.cls === 'rail' ? 0.02 : 0.6);
 const flat = new Rows(), gates = crossings.filter((c) => edges[c.over].cls !== 'motorway' && edges[c.under].cls !== 'motorway' && edges[c.over].level === edges[c.under].level);
 for (const c of gates) flat.put(ends(c).n, ends(c).c, 0, 0);
-const system = new System([rows, limits, flat], px, pz);
+// (the two carriageways of one bridge)
+const halves = new Rows(), pairs = besides((e) => e.level > 0 && e.cls !== 'rail' && strips.has(e.id) && e.cls !== 'motorway', (a, b) => a.level === b.level && a.name === b.name && a.name !== '', 2.5);
+for (const p of pairs) halves.put([p.n, p.a, p.b], [1, p.t - 1, -p.t], 0, 0);
+const system = new System([rows, limits, flat, halves], px, pz);
 log(`${crossings.length} crossings on two levels; ${(system.size / 1e6).toFixed(1)} million numbers to a solution`);
 system.solve(want, weight, h);
-log('profiles solved');
+let two = 0;
+pairs.forEach((p, k) => apartBy(p) < 2 && ((halves.w[k] = TIE), two++));
+system.solve(want, weight, h);
+log(`profiles solved; ${two} of ${pairs.length} heights tied to the other half of their bridge`);
 // (a bridge that the model does not know as one, over a passage or a covered stream, lies as it says)
 for (const e of edges) if (e.level > 0 && e.cls !== 'motorway' && e.cls !== 'rail') {
   const { i } = profile[e.id], near = [...i].filter((n) => Math.abs(said[n] - h[n]) < 0.9);
@@ -414,7 +479,8 @@ const bounded = (system: System, bounds: Bound[], want: Float64Array, weight: Fl
   system.solve(want, weight, h);
   gates.forEach((c, k) => {
     // a level crossing: the street lies as the rails do (one far over the other: the map does not call it a bridge)
-    if (Math.abs(height(ends(c).n, ends(c).c)) < 1.6) (flat.w[k] = TIE), level++;
+    // (a tram's tracks always lie in the street)
+    if (Math.abs(height(ends(c).n, ends(c).c)) < 1.6 || edges[c.over].tram) (flat.w[k] = TIE), level++;
     else console.log(`     no level crossing at (${c.x.toFixed(0)}, ${c.z.toFixed(0)}): ${edges[c.over].name} ${height(ends(c).n, ends(c).c).toFixed(1)} m over ${edges[c.under].name}`);
   });
   for (const b of bounds) if (b.n.length === 1 && believed.has(b.n[0])) b.least = -Infinity;
@@ -424,43 +490,73 @@ const bounded = (system: System, bounds: Bound[], want: Float64Array, weight: Fl
 // as such a road is built (a second and third level over streets, a first over a valley)
 {
   const want2 = new Float64Array(N), weight2 = new Float64Array(N), fixed = new Set<number>(), high: Bound[] = [], limits2 = new Rows();
-  for (const e of edges) if (isStreet(e)) for (const n of profile[e.id].i) fixed.add(n);
-  const mine = (e: Any) => e.cls === 'motorway' && e.level >= 0, UP = [0, 8.5, 11, 17];
+  // (the streets lie as they were found, those that only pass below too)
+  for (const e of edges) if (isStreet(e)) for (const n of profile[e.id].i) fixed.add(n), (want2[n] = h[n]), (weight2[n] = 1e4);
+  const mine = (e: Any) => e.cls === 'motorway' && (e.level >= 0 || TUBES.has(e.way)), UP = [0, 8.5, 11, 17];
   for (const e of edges) {
     if (!mine(e)) continue;
     const { i, at: line } = profile[e.id];
     for (let k = 0; k < i.length; k++) {
-      const n = i[k], v: number[] = [], p = line[k], land = ground(p.x, p.z);
-      h[n] = fixed.has(n) ? h[n] : land + UP[Math.min(3, e.level)];
+      const n = i[k], v: number[] = [], p = line[k], land = ground(p.x, p.z), end = Math.min(p.s, e.length - p.s);
+      // (a tube under what the model knows there: 6 m for its roof and the ground over it)
+      const guess = e.level < 0 ? land - 6 : land + UP[Math.min(3, e.level)];
+      h[n] = fixed.has(n) ? h[n] : guess;
       for (const o of [-3, 0, 3]) for (const f of survey.at(p.x - p.dz * o, p.z + p.dx * o, (kind) => kind === 'top')) if (f.y > land + 3) {
         v.push(f.y);
         break;
       }
-      if (fixed.has(n)) (want2[n] = h[n]), (weight2[n] = 1e4);
-      else if (e.level > 0 && v.length > 1) (want2[n] = median(v)), (weight2[n] = 1);
-      else if (e.level > 0) weight2[n] < 0.001 && ((want2[n] = land + UP[Math.min(3, e.level)]), (weight2[n] = 0.0015));
-      else (want2[n] = said[n]), (weight2[n] = Math.min(p.s, e.length - p.s) < 12 ? 0.004 : 1);
+      if (fixed.has(n)) continue;
+      if (e.level > 0 && v.length > 1) (want2[n] = median(v)), (weight2[n] = 1);
+      else if (e.level) weight2[n] < 0.001 && ((want2[n] = guess), (weight2[n] = e.level < 0 && end < 16 ? 0 : 0.0015));
+      else if (weight2[n] < 1) (want2[n] = said[n]), (weight2[n] = end < 12 ? 0.004 : 1);
     }
   }
   for (const c of crossings) {
-    const o = edges[c.over], w = edges[c.under], { n, c: k } = ends(c);
-    if (o.cls === 'motorway' && mine(o) && (w.cls !== 'motorway' || mine(w)) && o.level > w.level && !n.slice(0, 2).every((q) => fixed.has(q))) bound(high, limits2, n, k, room(o, w), 2);
+    const o = edges[c.over], w = edges[c.under], { n, c: k } = ends(c), all = [...n.slice(0, 2), ...n.slice(2)];
+    if (o.level <= w.level || all.every((q) => fixed.has(q))) continue;
+    if (o.cls === 'motorway' ? mine(o) && (w.cls !== 'motorway' || mine(w)) : TUBES.has(w.way)) bound(high, limits2, n, k, room(o, w), 2);
   }
-  const system = new System([bending(mine), limits2], px, pz);
+  // both ways of it on one viaduct, a ramp as long as it runs beside the road it leaves: at one height
+  const close = new Map<number, Set<number>>();
+  const meets = (a: Any, b: Any) => {
+    let s = close.get(a.id);
+    if (!s) {
+      s = new Set([a.id]);
+      let front = [a];
+      for (let round = 0; round < 3; round++) front = front.flatMap((e) => [...at.get(e.a)!, ...at.get(e.b)!]).filter((e) => mine(e) && !s!.has(e.id) && (s!.add(e.id), true));
+      close.set(a.id, s);
+    }
+    return s.has(b.id);
+  };
+  const beds = new Rows(), pairs2 = besides((e) => mine(e) && e.level > 0, (a, b) => (a.name === b.name && a.name !== '' && !a.link && !b.link) || meets(a, b), 2.5);
+  for (const p of pairs2) beds.put([p.n, p.a, p.b], [1, p.t - 1, -p.t], 0, 0);
+  const system = new System([bending(mine), limits2, beds], px, pz);
   system.solve(want2, weight2, h);
-  log(`motorways: ${bounded(system, high, want2, weight2)}`);
+  bounded(system, high, want2, weight2);
+  let tied = 0;
+  const far: string[] = [];
+  pairs2.forEach((p, k) => {
+    if (apartBy(p) < (p.e.name === p.f.name && !p.e.link && !p.f.link ? 8 : 3)) (beds.w[k] = TIE), tied++;
+    else if (p.k % 6 === 0) far.push(`${p.e.id}/${p.f.id} ${apartBy(p).toFixed(1)} m (${px[p.n].toFixed(0)}, ${pz[p.n].toFixed(0)})`);
+  });
+  system.solve(want2, weight2, h);
+  log(`motorways: ${bounded(system, high, want2, weight2)}; ${tied} of ${pairs2.length} heights tied to the strip beside; still ${pairs2.filter((p, k) => beds.w[k] && apartBy(p) > 0.3).length} over 0.3 m apart; not tied: ${far.join(', ')}`);
 }
 
 // ---- bridges: the road cells they carry (0.5 m), taken out of the ground
-const deck = new Uint16Array(nx * nz), decks: number[] = [];
+const deck = new Uint16Array(nx * nz), decks: number[] = [], spans: Span[] = [];
+for (const [id, { l, r, free }] of strips) {
+  const e = edges[id], dm = (v: number[]) => v.map((q) => Math.round(q * 10));
+  spans.push({
+    t: e.cls === 'rail' ? SPAN.rail : e.level < 0 ? SPAN.tube : e.cls === 'motorway' ? SPAN.viaduct : SPAN.deck, edge: e.cls === 'rail' ? id - streets : id, level: e.level, a: Math.abs(e.a), b: Math.abs(e.b),
+    y: [...profile[id].i].map((n) => Math.round(h[n] * 100)), l: dm(l), r: dm(r), ...(free.length ? { free } : {}),
+  });
+}
 {
   const one = whole.like();
-  for (const e of edges) {
-    if (e.level <= 0 || e.cls === 'motorway' || e.cls === 'walk' || e.cls === 'rail') continue;
-    const { at, l, r } = profile[e.id];
-    const L = Math.min(l, 22) + 0.4, R = Math.min(r, 22) + 0.4, ring: number[] = [];
-    for (const q of at) ring.push(q.x + q.dz * L, q.z - q.dx * L);
-    for (const q of at.slice().reverse()) ring.push(q.x - q.dz * R, q.z + q.dx * R);
+  for (const s of spans) {
+    if (s.t !== SPAN.deck) continue;
+    const e = edges[s.edge], ring = outline(lay(s, e.line), 0, undefined, 0.6);
     let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity;
     for (let k = 0; k < ring.length; k += 2) (i0 = Math.min(i0, ring[k])), (i1 = Math.max(i1, ring[k])), (j0 = Math.min(j0, ring[k + 1])), (j1 = Math.max(j1, ring[k + 1]));
     const c0 = Math.max(0, Math.floor((i0 - AREA.x0) / CELL)), c1 = Math.min(nx - 1, Math.ceil((i1 - AREA.x0) / CELL)), d0 = Math.max(0, Math.floor((j0 - AREA.z0) / CELL)), d1 = Math.min(nz - 1, Math.ceil((j1 - AREA.z0) / CELL));
@@ -474,9 +570,9 @@ const deck = new Uint16Array(nx * nz), decks: number[] = [];
     }
   }
 }
-log(`${decks.length} bridge edges`);
+log(`${decks.length} bridge edges, ${spans.length} spans`);
 
-
+writeFileSync(path.join(work, 'spans.json'), JSON.stringify(spans));
 writeFileSync(path.join(work, 'deck.bin'), Buffer.from(deck.buffer));
 writeFileSync(path.join(work, 'profiles.json'), JSON.stringify({
   step: STEP, decks, ramps: [...ramps],

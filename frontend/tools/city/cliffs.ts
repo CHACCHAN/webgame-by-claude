@@ -2,8 +2,8 @@
 // kinds of ground carry the height of either side (`Border.y`); the 2 m lattice alone would make a slope of every wall.
 // Also the lines where bridges begin: ground and deck are cut along the same straight line, so nothing gapes there.
 import { AREA } from './area';
-import { samples, type Edge } from './network';
 import { CLASS, M, WALL, classOf, type Sides } from './land';
+import { SPAN, place, type Laid } from './spans';
 
 /** a wall from this height on (m); the land beside a street comes up to it by itself where it is lower (`land.ts`) */
 const STEP = 0.35;
@@ -15,32 +15,30 @@ const FINE = 0.11, FLAT = 0.05, ROUGH = 0.3, UNEVEN = 0.12;
 /** … and the borders inside the blocks (a park's lawn, a temple's gravel), known only to the half metre they were traced on: straight from corner to corner */
 const COARSE = 0.45;
 
-/** the line across a street where its bridge begins */
+/** the line across a street or a track where its bridge begins, or a tube */
 export interface Joint {
-  /** the bridge's edge and which of its ends */
-  edge: number;
+  /** the span (its place in spans.json) and which of its ends */
+  span: number;
   end: 0 | 1;
   x: number;
   z: number;
   /** a unit step off the bridge */
   dx: number;
   dz: number;
-  /** how far the line reaches to the left and right of the edge's own direction (m) */
+  /** how far the line reaches to the left and right of the span's own direction (m) */
   l: number;
   r: number;
 }
-export function jointsOf(edges: Edge[], half: [number, number][], decks: number[]): Joint[] {
-  const at = new Map<number, Edge[]>(), deck = new Set(decks), out: Joint[] = [];
-  for (const e of edges) for (const n of [e.a, e.b]) (at.get(n) ?? at.set(n, []).get(n)!).push(e);
-  for (const id of decks) {
-    const e = edges[id], line = samples(e.line, 4);
+/** where spans begin and end that go on over the ground (or in a tube: another ground); `ground`: the nodes of what lies there */
+export function jointsOf(spans: Laid[], ground: Set<string>): Joint[] {
+  const out: Joint[] = [];
+  spans.forEach((s, span) => {
     for (const end of [0, 1] as const) {
-      const n = end ? e.b : e.a, others = at.get(n)!;
-      if (others.some((o) => o !== e && deck.has(o.id)) || !others.some((o) => o !== e && o.level === 0)) continue;
-      const p = end ? line.at(-1)! : line[0], s = end ? 1 : -1;
-      out.push({ edge: id, end, x: p.x, z: p.z, dx: p.dx * s, dz: p.dz * s, l: half[id][0] / 10, r: half[id][1] / 10 });
+      if (!ground.has(`${s.t === SPAN.rail ? 'r' : ''}${end ? s.b : s.a}`)) continue;
+      const p = place(s, end ? s.at.length - 1 : 0), o = end ? 1 : -1;
+      out.push({ span, end, x: p.x, z: p.z, dx: p.dx * o, dz: p.dz * o, l: p.l, r: p.r });
     }
-  }
+  });
   return out;
 }
 /** the joints by squares of 64 m */
@@ -125,7 +123,25 @@ export function steps(arcs: { left: number; right: number; closed: boolean; pts:
     s.r[i] = sides.side(s.right, s.left, s.x[i], s.z[i], -tz * k, tx * k);
   };
   for (const s of out) {
-    if (s.left === VOID || s.right === VOID || (classOf(s.left) === classOf(s.right) && s.left !== WALL && s.right !== WALL)) continue;
+    if ((s.left === VOID) !== (s.right === VOID)) {
+      // beside an opening (a ramp's foot, a tunnel's mouth) only what the ground itself says counts: the lattice may run
+      // on into something else there
+      const own = s.left === VOID ? s.r : s.l, far = s.left === VOID ? s.l : s.r, n = s.x.length;
+      for (let i = 0; i < n; i++) {
+        if (i % 2 && i < n - 1) continue;
+        find(s, i);
+      }
+      for (let i = 1; i < n - 1; i += 2) own[i] = (own[i - 1] + own[i + 1]) / 2;
+      if (classOf(s.left === VOID ? s.right : s.left) === CLASS.land) even(own, s.closed);
+      for (let i = 0; i < n; i++) {
+        far[i] = own[i];
+        if (Math.abs(own[i] - sides.lattice(s.x[i], s.z[i])) < 0.1) continue;
+        s.told[i] = 2;
+        for (const [a, b] of [[0, 0], [0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]]) broken.add(cell(s.x[i] + a, s.z[i] + b));
+      }
+      continue;
+    }
+    if (s.left === VOID || (classOf(s.left) === classOf(s.right) && s.left !== WALL && s.right !== WALL)) continue;
     const n = s.x.length;
     for (let i = 0; i < n; i += 2) find(s, i);
     if (!s.closed && !(n & 1)) find(s, n - 1);
@@ -139,10 +155,10 @@ export function steps(arcs: { left: number; right: number; closed: boolean; pts:
     }
   }
   for (const s of out) {
-    if (s.left === VOID || s.right === VOID) continue;
-    const n = s.x.length;
+    if (s.left === VOID && s.right === VOID) continue;
+    const n = s.x.length, open = s.left === VOID || s.right === VOID;
     for (let i = 0; i < n; i++) if (broken.has(cell(s.x[i], s.z[i]))) {
-      if (s.told[i] !== 2) find(s, i);
+      if (s.told[i] !== 2 && !open) find(s, i);
       s.told[i] = 1;
     }
   }
