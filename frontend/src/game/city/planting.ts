@@ -164,7 +164,7 @@ export function beds(l: Layer, tile: Tile, trees: readonly Tree[], iron: boolean
 
 /** azaleas along a planting strip: a clipped bank, one bush in the next; THING numbers each */
 export function azaleas(r: Run, y: (x: number, z: number) => number, seed: number, out: number[]) {
-  const n = r.pts.length / 2, wide = Math.max(0.4, r.p / 10 - 0.1), rows = wide > 1 ? 2 : 1, d = new Dice(seed ^ 0x51f), step = 0.68, own = STREET_TREES[TREE.shrub].reach * 2;
+  const n = r.pts.length / 2, wide = Math.max(0.4, r.p / 10 - 0.1), rows = wide > 1 ? 2 : 1, d = new Dice(seed ^ 0x51f), step = 0.62, own = STREET_TREES[TREE.shrub].reach * 2;
   for (let q = 0; q < rows; q++) {
     const side = rows > 1 ? (q - 0.5) * (wide - wide / 2) : 0;
     // (half a bush in from the strip's end)
@@ -174,7 +174,7 @@ export function azaleas(r: Run, y: (x: number, z: number) => number, seed: numbe
       if (L < 1e-3) continue;
       for (; s < run + L - (i === n - 1 ? 0.3 : 0); s += step * d.range(0.92, 1.08)) {
         const u = (s - run) / L, w = side + d.range(-0.05, 0.05), x = ax + dx * u + (dz / L) * w, z = az + dz * u - (dx / L) * w, scale = d.range(0.82, 0.96);
-        out.push(PROP.tree, x, y(x, z), z, d.next() * 2 * Math.PI, TREE.shrub * 8 + 3, scale, Math.min(1.25, Math.max(0.8, (wide / rows + 0.2) / (own * scale))) * d.range(0.95, 1.06), 0, 0);
+        out.push(PROP.tree, x, y(x, z), z, d.next() * 2 * Math.PI, TREE.shrub * 8 + 3, scale, Math.min(1.25, Math.max(0.8, (wide / rows + 0.3) / (own * scale))) * d.range(0.95, 1.06), 0, 0);
       }
       run += L;
     }

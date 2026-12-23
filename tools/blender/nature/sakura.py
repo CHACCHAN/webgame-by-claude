@@ -1,7 +1,7 @@
 """
 Cherry (ソメイヨシノ, Prunus × yedoensis) in summer leaf, as along canals and side streets: a short dark trunk with its
 rows of pale lenticels, parted at a little over man's height into a few crooked limbs that reach out further than the
-tree is tall; a low, wide umbrella of hanging pointed leaves, some of them already yellow.
+tree is tall; a low, wide umbrella of hanging pointed leaves, a few of them already turning.
 
     blender --background --factory-startup --python sakura.py -- --out <file.glb> [--render <dir>]
 """
@@ -18,7 +18,7 @@ from barks import lenticels  # noqa: E402
 from twigs import Twig, along, curve, srgb, unit  # noqa: E402
 
 GREEN, LIGHT, WOOD, STALK = srgb('#35501f'), srgb('#5a7a30'), srgb('#54413a'), srgb('#7d4a36')
-YELLOW, ORANGE = srgb('#b9a13a'), srgb('#b0682c')
+YELLOW = srgb('#8c8b38')
 
 
 def leaf(tw, rng, p, d, size):
@@ -28,9 +28,9 @@ def leaf(tw, rng, p, d, size):
     k = 1 + rng.n(0.12)
     a, b = GREEN * k, LIGHT * k
     x = rng.u()
-    if x < 0.035:
-        # (the cherry sheds its first yellow leaves in high summer)
-        a, b = YELLOW * k, (ORANGE if x < 0.012 else YELLOW) * k
+    if x < 0.012:
+        # (the cherry's first leaves turn in high summer: a few, and dull; brighter ones look like fruit from the street)
+        a = b = YELLOW * k
     e = unit(stalk[-1] - stalk[-2])
     tw.blade(stalk[-1], e, np.array([rng.n(0.32), rng.n(0.32), 1.0]), size, size * rng.u(0.46, 0.54), a, b, shape='drip', fold=rng.u(0.08, 0.35), curl=rng.u(0.0, 0.3),
              segs=7, thickness=0.85)

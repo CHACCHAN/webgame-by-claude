@@ -360,7 +360,7 @@ export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number
   } else if (r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2)) {
     // a clipped hedge: a body with a wavering top, not a ruled box. In a planting strip it is what one sees between the
     // azaleas (`planting.ts`), and from further off instead of them
-    const strip = r.t === RUN.hedge, wide = strip ? Math.max(0.4, r.p / 10 - 0.1) : 0.5, w = strip ? wide * 0.8 : wide, H = strip ? 0.44 : 1.2, k = Math.max(1, Math.round(total / 0.8)), d = new Dice(seed), green = paint(strip ? '#24340f' : '#31481f', STUFF.leaf);
+    const strip = r.t === RUN.hedge, wide = strip ? Math.max(0.4, r.p / 10 - 0.1) : 0.5, w = strip ? wide * 0.75 : wide, H = strip ? 0.38 : 1.2, k = Math.max(1, Math.round(total / 0.8)), d = new Dice(seed), green = paint(strip ? '#24340f' : '#31481f', STUFF.leaf);
     const end = strip ? Math.min(0.3, total * 0.2) : 0;
     // (twice: the body, and a finger over it its outermost leaves, cut out one by one)
     const last: (V3[] | null)[] = [null, null];
