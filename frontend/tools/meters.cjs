@@ -11,13 +11,13 @@
 // or outside the screen, a control smaller than 44 px, one that does not do what it is for.
 // Env: URL (http://127.0.0.1:4181/), QUERY (e.g. ?webgl=1), LAYOUTS (window,phone,small), STAGES (idle,mid,top; also brake),
 // TOD (dawn | night | rain, default night; several are dealt out over the vehicles, with EACH=1 every vehicle is
-// photographed in each of them, by <tod>:<stages> also in some stages only: "night,dawn:mid"), SHEETS (a folder: the
-// sheets go there too, no larger than 500 kB each, as meters-<kind>.jpg and, of a phone, meters-touch.jpg: a vehicle for
-// every form of the touch controls), COURSE (oboro-downhill; the fighters' is edwards; shinjuku = the free mode's town,
+// photographed in each of them, by <tod>:<stages> also in some stages only: "night,dawn:mid"), SHEETS (a folder for the
+// sheets of docs/visuals, tools/meters/sheets.cjs: meters-<group>.jpg of the window, meters-touch.jpg of the phone), COURSE (oboro-downhill; the fighters' is edwards; shinjuku = the free mode's town,
 // without the fighters: a drive from its start), QUALITY (medium), SET (JSON merged into the stored settings, e.g.
 // '{"autoShift":false}'), PAGES (how many pages work at once: 2). Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview --port 4181`;
 // /api is also aborted in the browser.
 const { chromium, executablePath } = require('./browser.cjs');
+const { corner, cornerOf, groupSheet, label, touchSheet } = require('./meters/sheets.cjs');
 const sharp = require('sharp');
 const fs = require('fs');
 const path = require('path');
@@ -38,8 +38,8 @@ const KINDS = {
 };
 /** the ones a player may shift by hand: photographed with the shift buttons too */
 const MANUAL = [...KINDS.car.slice(0, 6), ...KINDS.bike];
-/** meters-touch.jpg: a vehicle for every form the touch controls take, and the stage it is shown in */
-const TOUCH = { hayate: 'mid', r34: 'mt', ninjah2: 'mid', e233: 'mid', keikyu1000: 'brake', e5: 'mid', l0: 'mid', type10: 'mid', m1a2: 'brake', f15j: 'top', su47: 'mid', roach: 'mid' };
+/** the sheets of docs/visuals */
+const GROUPS = { cars: KINDS.car.slice(0, 6), evs: KINDS.car.slice(6), bikes: KINDS.bike, trains: KINDS.train, tanks: KINDS.tank, jets: KINDS.jet, roach: KINDS.creature };
 const kindOf = (id) => Object.keys(KINDS).find((k) => KINDS[k].includes(id));
 const all = Object.values(KINDS).flat();
 const missing = Object.keys(STATS).filter((id) => !all.includes(id));
@@ -387,52 +387,20 @@ async function vehicle(p, id, { layout, stages, tod }, dir) {
 
 /** One picture per kind: a row per vehicle, a column per stage (and time of day, when each vehicle has several). */
 async function sheet(layout, kind, rows, file) {
-  const phone = !!VIEW[layout].hasTouch, margin = 26, size = VIEW[layout].viewport;
+  const phone = !!VIEW[layout].hasTouch, size = VIEW[layout].viewport;
   const cells = (r) => (EACH ? r.shots : Object.fromEntries(Object.entries(r.shots).map(([k, s]) => [k.split(' ')[1], s])));
   const stages = [...(EACH ? TODS.flatMap((t) => [...STAGES, 'mt'].map((s) => `${t} ${s}`)) : [...STAGES, 'mt'])].filter((s) => rows.some((r) => cells(r)[s]));
-  const w = phone ? size.width : Math.max(...rows.flatMap((r) => Object.values(r.shots).map((s) => Math.ceil(s.box[2])))) + 2 * margin;
-  const h = phone ? size.height : Math.max(...rows.flatMap((r) => Object.values(r.shots).map((s) => Math.ceil(s.box[3])))) + 2 * margin;
+  const [w, h] = phone ? [size.width, size.height] : cornerOf(rows.flatMap((r) => Object.values(r.shots)));
   const parts = [];
   for (const [j, r] of rows.entries())
     for (const [i, stage] of stages.entries()) {
       const s = cells(r)[stage];
       if (!s) continue;
-      const img = sharp(s.file);
-      const { width: W, height: H } = await img.metadata();
-      const tile = phone
-        ? await img.resize(w, h).toBuffer()
-        : await img.extract({ left: Math.max(0, Math.min(W - w, Math.round(s.box[0] - margin))), top: Math.max(0, Math.min(H - h, Math.round(s.box[1] + s.box[3] + margin - h))), width: w, height: h }).toBuffer();
+      const tile = phone ? await sharp(s.file).resize(w, h).toBuffer() : await corner(s, w, h);
       parts.push({ input: tile, left: i * w, top: j * h }, { input: label(`${r.id} / ${stage}${EACH ? '' : ` / ${r.tod}`}`), left: i * w, top: j * h });
     }
-  const whole = await sharp({ create: { width: w * stages.length, height: h * rows.length, channels: 3, background: '#000' } }).composite(parts).png({ compressionLevel: 1 }).toBuffer();
-  await sharp(whole).jpeg({ quality: 90 }).toFile(file);
-  if (process.env.SHEETS && !phone) await small(whole, path.join(process.env.SHEETS, `meters-${kind}.jpg`));
+  await sharp({ create: { width: w * stages.length, height: h * rows.length, channels: 3, background: '#000' } }).composite(parts).jpeg({ quality: 90 }).toFile(file);
   return file;
-}
-const label = (text) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="260" height="20"><text x="5" y="14" font-family="monospace" font-size="12" fill="#ff0" stroke="#000" stroke-width="3" paint-order="stroke">${text}</text></svg>`);
-
-/** The whole screen of a phone for every form of the touch controls, three beside each other. */
-async function touchSheet(rows) {
-  const { width: w, height: h } = VIEW.phone.viewport, parts = [], shots = [];
-  for (const [id, stage] of Object.entries(TOUCH)) for (const [k, s] of Object.entries(rows.find((r) => r.id === id && r.layout === 'phone')?.shots ?? {})) if (k.endsWith(` ${stage}`)) shots.push([id, s.file]);
-  if (!shots.length) return;
-  for (const [i, [id, file]] of shots.entries()) {
-    const at = { left: (i % 3) * (w + 6), top: Math.floor(i / 3) * (h + 6) };
-    parts.push({ input: await sharp(file).resize(w, h).toBuffer(), ...at }, { input: label(id), ...at });
-  }
-  await small(await sharp({ create: { width: 3 * (w + 6) - 6, height: Math.ceil(shots.length / 3) * (h + 6) - 6, channels: 3, background: '#000' } }).composite(parts).png({ compressionLevel: 1 }).toBuffer(), path.join(process.env.SHEETS, 'meters-touch.jpg'));
-}
-
-/** The picture in at most 500 kB: first with less quality, then smaller. */
-async function small(whole, file) {
-  const { width } = await sharp(whole).metadata();
-  for (let scale = 1; ; scale *= 0.9)
-    for (const quality of [84, 78, 72, 66]) {
-      const out = await sharp(whole).resize(Math.round(width * scale)).jpeg({ quality, mozjpeg: true }).toBuffer();
-      if (out.length > 500_000) continue;
-      fs.writeFileSync(file, out);
-      return console.log(`${file}: ${Math.round(out.length / 1000)} kB, quality ${quality}, ${Math.round(scale * 100)} %`);
-    }
 }
 
 async function main() {
@@ -470,7 +438,11 @@ async function main() {
       const mine = ids.map((id) => rows.find((r) => r.id === id && r.layout === layout)).filter(Boolean);
       if (mine.length) console.log(`sheet ${await sheet(layout, kind, mine, path.join(OUT, `${layout}-${kind}.jpg`))}`);
     }
-  if (process.env.SHEETS) await touchSheet(rows);
+  if (process.env.SHEETS) {
+    const of = (layout, ids) => ids.map((id) => rows.find((r) => r.id === id && r.layout === layout)).filter(Boolean);
+    for (const [name, ids] of Object.entries(GROUPS)) if (of('window', ids).length) await groupSheet(name, of('window', ids), process.env.SHEETS);
+    await touchSheet(of('phone', all), process.env.SHEETS);
+  }
   console.log(faults.length ? `${faults.length} faults` : `ok: ${rows.length} vehicle × layout runs, no faults`);
   process.exit(faults.length ? 1 : 0);
 }

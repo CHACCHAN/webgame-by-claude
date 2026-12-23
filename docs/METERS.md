@@ -6,7 +6,8 @@ throttles), and on a touch screen the controls themselves take that form. All of
 canvases): no photograph, no maker's mark. This file says how a cluster is made, which real instrument each one
 follows, what was not found and is therefore estimated or invented, and how to photograph and measure them.
 
-Pictures: `docs/visuals/meters-<kind>.jpg` (every vehicle by night and by day), `meters-touch.jpg` (the touch controls).
+Pictures: `docs/visuals/meters-{cars,evs,bikes,trains,tanks,jets,roach}.jpg` (every vehicle on the grid, at mid-range and
+near its limit by night, and once by day) and `meters-touch.jpg` (the touch controls).
 
 ## 1. How a cluster is made
 
@@ -204,7 +205,7 @@ smaller grip and merges of main), a quiet machine, and the GPU's side. To measur
 API_PROXY=http://127.0.0.1:9 npx vite preview --host 127.0.0.1 --port 4181     # in frontend/, on a build
 node tools/meters.cjs <out> [ids]              # every cluster in the game, on the GPU: window and two phones
 TOD=night,dawn:mid EACH=1 LAYOUTS=window SHEETS=../docs/visuals node tools/meters.cjs <out>    # the sheets of docs/visuals
-LAYOUTS=phone STAGES=idle,top,mid,brake SHEETS=../docs/visuals node tools/meters.cjs <out> hayate,r34,ninjah2,e233,keikyu1000,e5,l0,type10,m1a2,f15j,su47,roach    # meters-touch.jpg
+LAYOUTS=phone STAGES=idle,mid,top,brake SHEETS=../docs/visuals node tools/meters.cjs <out> hayate,r34,ninjah2,e233,keikyu1000,e5,l0,type10,m1a2,f15j,su47,roach    # meters-touch.jpg
 COURSE=shinjuku STAGES=idle,mid node tools/meters.cjs <out>                      # the same in the free mode's town
 node tools/meters-cost.cjs [ids]               # what a cluster costs the main thread, with and without it
 npx vite --port 5181  →  /tools/meters/bench.html?ids=r34&stage=mid&lit=1        # one cluster on a bench, fed by hand
