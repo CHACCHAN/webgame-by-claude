@@ -39,7 +39,7 @@ import { RETRO, retroLevel } from './render/retroreflect';
 import { barriersAround, lampStreak, lampsAround, mirrorLamps, showSurroundings } from './render/carSurface';
 import { PROBE, followProbe, makeProbe, probeCut } from './render/reflectionProbe';
 import { REFLECTED, reflectScenery, reflectVehicles } from './render/reflectedScenery';
-import { VEHICLE_SHADE, shadeBodies, type ShadeBody } from './render/vehicleShade';
+import { VEHICLE_SHADE, shadeBodies, shownBody, type ShadeBody } from './render/vehicleShade';
 import { illuminateMist, sunHaze } from './render/sunHaze';
 import { prepareWeather } from './render/weatherTextures';
 import { reflection } from './render/roadReflection';
@@ -1951,7 +1951,12 @@ export class Game {
     // (the ground under its wheels, and about the middle of its body over it)
     _v.copy(visual.root.position).addScaledVector(_f.set(0, 1, 0).applyQuaternion(visual.root.quaternion), -visual.rideHeight);
     this.lights.shown.at.copy(_v);
-    followProbe(_v, own?.sim.velocity ?? null, visual.spec.size.height * 0.62);
+    shownBody.slot = Math.max(0, visual.shadeSlot);
+    shownBody.slots = visual.shadeSlot < 0 ? 0 : visual.shadeSlots;
+    // (a camera held somewhere else, `lookFrom`: the wet ground there mirrors what stands there)
+    const held = this.spy && this.camera.position.distanceTo(_v) > 40 ? this.camera.position : null;
+    if (held) _v.set(held.x, Math.max(this.terrain.heightAt(held.x, held.z), held.y - 2.5), held.z);
+    followProbe(_v, held ? null : (own?.sim.velocity ?? null), visual.spec.size.height * 0.62);
   }
 
   private shadeList: ShadeBody[] = [];

@@ -4,6 +4,7 @@ import { Break, Fn, If, Loop, cross, dot, float, int, max, min, normalize, outpu
 import { probeLight, probeOn, probeTrace, probing } from './reflectionProbe';
 import type { ScreenView } from './screenSpace';
 import type { Float, Vec2, Vec3 } from './tslNoise';
+import { pastShown } from './vehicleShade';
 import { wetness } from './weather';
 
 /**
@@ -18,9 +19,12 @@ import { wetness } from './weather';
  * nearby objects. Reject the sky and compress intense light sources to avoid a duplicate headlamp.
  *
  * With a reflection probe (quality ultra) the film already mirrors what stands round the car (`filmSurroundings.ts`),
- * from the car's place and without the car. There this term puts what the picture itself shows in its place: the
- * mark is the share of the ground the water covers, and what the film took from the cube in that direction is taken
- * away again (`surroundings`), so that the car's dark body stands in the water before the lit wall behind it.
+ * as softly as the water's roughness has it, from the car's place and without the car. There this term adds only
+ * what the cube does not show (`surroundings`): the car itself, whose body the film has left dark, and what stands
+ * nearer along the ray than anything in the cube (pipes, posts, a thing on the move). A shop front the cube holds
+ * gets nothing from here: its image from the picture is a mirror's, not a wet road's, and taking the film's own
+ * away again (the first version) left dark shapes where the two lay a hand apart. The mark is the share of the
+ * ground the water covers.
  */
 export function filmOutput(cover: Float, puddle: Float) {
   const mark = probing() ? cover.clamp(0, 1) : cover.sqrt().mul(puddle.mul(0.5).add(0.5)).clamp(0, 1);
@@ -106,16 +110,21 @@ export function roadReflection(view: ScreenView, scene: TextureNode, surrounding
           const bright = max(max(lit.x, lit.y), lit.z).toVar();
           if (surroundings) {
             const from = inWorld(pos, 1).toVar(), along = normalize(inWorld(ray, 0)).toVar();
-            const held = vec3(0).toVar();
+            const held = vec3(0).toVar(), fresh = float(1).toVar();
             If(probeOn.greaterThan(0), () => {
-              const found = (probeTrace(from, along) as Vec3).toVar();
-              held.assign((probeLight(from, along, found.x, max(found.y, 2.5)) as Vec3).mul(probeOn));
+              const past = (pastShown(from, along, hi.add(1), float(0.03)) as Float).toVar();
+              fresh.assign(past.oneMinus());
+              If(past.greaterThan(0.02), () => {
+                const found = (probeTrace(from, along) as Vec3).toVar();
+                held.assign((probeLight(from, along, found.x, max(found.y, 2.5)) as Vec3).mul(probeOn).mul(past));
+                fresh.assign(max(fresh, smoothstep(0.1, 0.25, found.x.sub(hi).div(hi.add(2)))));
+              });
             });
             // (as bright as the cube has it there, a lamp's face that the cube leaves out held down: `filmImages` draws it)
             const top = max(max(max(held.x, held.y), held.z).mul(1.3), STRANGE);
             const seen = lit.mul(min(1, top.div(max(bright, 1e-4))));
             const f = cosine.oneMinus().pow(5).mul(0.96).add(0.04).mul(gain.div(reflection.gain));
-            light.assign(seen.sub(held).mul(f).mul(weight).mul(smoothstep(0, 0.6, image.a)).mul(min(mark, 1)));
+            light.assign(max(seen.sub(held), vec3(0)).mul(f).mul(weight).mul(fresh).mul(smoothstep(0, 0.6, image.a)).mul(min(mark, 1)));
             return;
           }
           const knee = float(1).div(bright.mul(2.3).add(1));

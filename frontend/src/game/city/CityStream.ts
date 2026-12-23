@@ -5,6 +5,7 @@ import { PER, SHEET, TILE, type CityIndex } from './format';
 import { latticeAt } from './build';
 import type { Answer, Ask, Hello } from './protocol';
 import { boardsOf } from './signs';
+import { probing, reflects } from '../render/reflectionProbe';
 
 /**
  * Which parts of the city are there. Round the player stand tiles of 128 m with everything on them (`near`), beyond
@@ -32,6 +33,8 @@ export interface Near {
   data: NearTile;
   group: THREE.Group;
   low: THREE.Object3D | null;
+  /** it stands in the reflections (`MIRRORED`) */
+  mirrored: boolean;
 }
 interface Far {
   name: string;
@@ -54,6 +57,12 @@ export interface Reach {
 
 /** m: guard pipes, wires and small pieces are drawn on tiles nearer than this */
 const LOW = 110;
+/**
+ * m: with a reflection probe (quality ultra, `render/reflectionProbe.ts`), the tiles nearer than this are in the
+ * reflections as they stand, without their guard pipes and wires; beyond it the sheets' bare bodies are (`farMask`).
+ * All tiles there would cost the main thread 3 ms a frame, these 1.
+ */
+const MIRRORED = 150;
 const COPY = { near: 72, far: 260 };
 const bytesOf = (b: Buffers) => Object.values(b.attributes).reduce((s, a) => s + a.array.byteLength, 0) + b.index.byteLength;
 
@@ -189,9 +198,13 @@ export class CityStream {
   update(eye: THREE.Vector3, ahead: THREE.Vector3, budget = 2_400_000) {
     const now = performance.now();
     this.show(eye, budget);
+    const mirror = probing();
     for (const t of this.near.values()) {
-      const low = t.low;
-      if (low) low.visible = Math.hypot(Math.max(t.x - eye.x, 0, eye.x - t.x - TILE), Math.max(t.z - eye.z, 0, eye.z - t.z - TILE)) < LOW;
+      const low = t.low, d = Math.hypot(Math.max(t.x - eye.x, 0, eye.x - t.x - TILE), Math.max(t.z - eye.z, 0, eye.z - t.z - TILE));
+      if (low) low.visible = d < LOW;
+      // (a little further out than in, so that a tile at that distance does not come and go)
+      const near = mirror && d < MIRRORED + (t.mirrored ? 15 : 0);
+      if (near !== t.mirrored) this.mirror(t, near);
     }
     if (now - this.lastPlan < 90) return;
     this.lastPlan = now;
@@ -267,7 +280,7 @@ export class CityStream {
     ]) if (m) group.add(m);
     group.updateMatrixWorld(true);
     group.matrixAutoUpdate = false;
-    const t: Near = { key: job.key, x, z, sheet: ask.sheet, k: ask.k, data, group, low: group.getObjectByName('city-street-low') ?? null };
+    const t: Near = { key: job.key, x, z, sheet: ask.sheet, k: ask.k, data, group, low: group.getObjectByName('city-street-low') ?? null, mirrored: false };
     this.near.set(job.key, t);
     this.group.add(group);
     this.stats.shown++;
@@ -286,18 +299,30 @@ export class CityStream {
     ]) if (m) group.add(m);
     group.updateMatrixWorld(true);
     group.matrixAutoUpdate = false;
+    if (probing()) reflects(group);
     this.far.set(name, { name, group });
     this.group.add(group);
     this.mask(name);
   }
 
-  /** tells a far sheet which of its tiles stand near */
+  /** tells a far sheet which of its tiles stand near, and which of those are in the reflections (there it draws the others) */
   private mask(sheet: string) {
     const f = this.far.get(sheet);
     if (!f) return;
-    let bits = 0;
-    for (let k = 0; k < PER * PER; k++) if (this.near.has(`${sheet}_${k}`)) bits |= 1 << k;
-    for (const m of f.group.children) m.userData.mask = bits;
+    let bits = 0, mirrored = 0;
+    for (let k = 0; k < PER * PER; k++) {
+      const t = this.near.get(`${sheet}_${k}`);
+      if (t) bits |= 1 << k;
+      if (t?.mirrored) mirrored |= 1 << k;
+    }
+    for (const m of f.group.children) (m.userData.mask = bits), (m.userData.mirrored = mirrored);
+  }
+
+  /** a near tile comes into the reflections or leaves them */
+  private mirror(t: Near, on: boolean) {
+    t.mirrored = on;
+    for (const m of t.group.children) if (m !== t.low) reflects(m, on);
+    this.mask(t.sheet);
   }
 
   private drop(t: Near) {

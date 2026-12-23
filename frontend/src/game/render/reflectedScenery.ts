@@ -44,7 +44,11 @@ interface Grid {
   nz: number;
 }
 
-/** Puts a built course into the reflections: `scenery` and `environment` as they are drawn, `land` its two grids. */
+/**
+ * Puts a built course into the reflections: `scenery` and `environment` as they are drawn, `land` its two grids. What
+ * looks after its own place there says so (`userData.mirrorsItself`: the free mode's town, whose tiles come and go,
+ * `city/CityStream.ts`).
+ */
 export function reflectScenery(scenery: THREE.Object3D, environment: THREE.Object3D, land: { near: Grid; far: Grid }) {
   const group = new THREE.Group();
   group.name = REFLECTED;
@@ -56,7 +60,7 @@ export function reflectScenery(scenery: THREE.Object3D, environment: THREE.Objec
       else for (const part of coarseLand(m, land.far, FAR_STEP, FAR_PARTS)) group.add(standIn(part));
       return;
     }
-    if (LEAVE_OUT.test(o.name)) return;
+    if (o.userData.mirrorsItself || LEAVE_OUT.test(o.name)) return;
     if (m.isMesh && solid(m)) {
       // (the far level is hidden in the picture where the near one is shown: the faces take it everywhere)
       if (o.name.startsWith('roadside-steel-far-')) group.add(standIn(twin(m, m.geometry)));

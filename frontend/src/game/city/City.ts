@@ -5,6 +5,7 @@ import type { Landform } from '../track/landforms';
 import type { TerrainData } from '../track/terrain';
 import type { Track } from '../track/Track';
 import { cityLight } from '../render/cityLight';
+import { probing, reflects } from '../render/reflectionProbe';
 import { volume } from '../render/volumetricLights';
 import { CityLight } from './CityLight';
 import { CityPhysics } from './CityPhysics';
@@ -101,6 +102,9 @@ export class City {
     const group = new THREE.Group();
     group.name = 'city-world';
     group.add(this.stream.group, this.far.group);
+    // (in the reflections of the shown car the tiles come and go with the distance, `CityStream`; the skyline is one draw call)
+    group.userData.mirrorsItself = true;
+    if (probing()) reflects(this.far.group);
     // (the game's own handles on a course's road and ground: nothing here is drawn with them)
     const plain = new THREE.MeshStandardMaterial();
     this.scenery = {
