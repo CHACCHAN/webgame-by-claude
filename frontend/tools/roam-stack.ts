@@ -188,6 +188,7 @@ export class RoamClient {
   epoch = 0;
   private lastFrame = 0;
   private readonly request: Request;
+  private pass: string | undefined;
 
   /** `k`: its number; each has an address of its own (127.0.1.k), as players have: the server's limits go by it */
   constructor(stack: Stack, readonly name: string, k: number, car: CarId, tap: (t: NetTransport) => NetTransport = (t) => t) {
@@ -198,7 +199,7 @@ export class RoamClient {
       {
         api: roamApi(this.request),
         player: () => (player ??= this.request<StoredPlayer>('/players', { method: 'POST', body: JSON.stringify({ name }) }).then(
-          (p) => ((this.id = p.id), p),
+          (p) => ((this.id = p.id), (this.pass = p.token), p),
           (e) => {
             player = null;
             throw e;
@@ -229,6 +230,11 @@ export class RoamClient {
   enter(code?: string) {
     const seat: RoamSeat = { city: 'shinjuku', car_id: this.car, color: null, time_of_day: 'night', ...(code ? { code } : {}) };
     return this.session.enter(seat);
+  }
+
+  /** Anything else of the server's, as this player. */
+  call<T>(path: string, method = 'GET', body?: object) {
+    return this.request<T>(path, { method, body: body && JSON.stringify(body) }, this.pass);
   }
 
   /** The first event of a kind since `from` (an index into `events`), waited for. */

@@ -160,6 +160,17 @@ try {
   check('another vehicle', (await a.session.update({ car_id: 'type10' })) && (await until(() => b.net.peer(a.id)?.car === 'type10' && b.net.peers().length === 1, 3000)));
   check('a fighter is refused', !(await a.session.update({ car_id: 'f15j' as never })), a.view.error);
   a.session.clearError();
+
+  // ---- a battle on one of the game's courses: in a room of the online battles
+  const fromA = a.events.length, fromB = b.events.length;
+  await a.session.ask({ kind: 'course', to: [b.id], time_of_day: 'rain', track_id: 'kirifuri-lakeside' });
+  await b.event('asked', fromB);
+  await b.session.answer(true);
+  const rooms = await Promise.all([a.event('room', fromA), b.event('room', fromB)]);
+  // (A sits in it from the start; B goes in by its code, as `goToCourseBattle` does)
+  const room = await b.call<{ track_id: string; time_of_day: string; host_id: number; players: { id: number; car_id: string }[] }>(`/rooms/${rooms[1].code}/join`, 'POST', { car_id: b.car });
+  check('a battle on a course: the same room for both, A its host', rooms[0].code === rooms[1].code && rooms[0].host && !rooms[1].host && room.host_id === a.id
+    && room.players.map((p) => p.id).join() === [a.id, b.id].join(), `${rooms[0].code} ${room.track_id} ${room.time_of_day} ${room.players.map((p) => p.car_id).join(', ')}`);
   await a.session.update({ car_id: 'u9' });
 
   // ---- Reverb falls over and comes back
