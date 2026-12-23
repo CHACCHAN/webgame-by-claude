@@ -6,11 +6,14 @@ import { closeSync, openSync, readFileSync, readSync, writeFileSync } from 'node
 import path from 'node:path';
 import { cpus } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { cut, despeckle, thin, tidy, trace, type Arc } from './arcs';
+import { despeckle, tidy, trace } from './arcs';
 import { AREA, TILE } from './area';
-import type { Edge } from './network';
+import { Joints, jointsOf, pieces, steps } from './cliffs';
+import { Owners, Sides, WALL } from './land';
+import type { Edge, Rail } from './network';
 import { Grid } from './raster';
 import { openings, underpasses, type Underpass } from './under';
+import type { Border } from '../../src/game/city/format';
 
 const work = process.env.CITY_WORK ?? '.';
 const t0 = performance.now(), log = (s: string) => console.log(((performance.now() - t0) / 1000).toFixed(1).padStart(6), s);
@@ -18,8 +21,6 @@ const CELL = 0.5, nx = (AREA.x1 - AREA.x0) / CELL, nz = (AREA.z1 - AREA.z0) / CE
 const TX = (AREA.x1 - AREA.x0) / TILE, TZ = (AREA.z1 - AREA.z0) / TILE;
 /** how far beyond the ward's border the city is built in full (m) */
 const BEYOND = 330;
-/** thinning of the borders (m) */
-const FINE = 0.11;
 export const LOT = 3, VOID = 10, PLAZA = 11;
 
 export interface TileGround {
@@ -27,19 +28,9 @@ export interface TileGround {
   j: number;
   /** the kind in the tile's middle (what an empty tile is made of) */
   mid: number;
-  /** [left, right, closed, x0, z0, x1, z1, …] in centimetres from the tile's corner */
-  arcs: number[][];
+  /** in centimetres from the tile's corner; heights over the sea */
+  arcs: Border[];
 }
-
-const pack = (a: Arc, ox: number, oz: number, pts: number[], closed: boolean) => {
-  const out = [a.left, a.right, closed ? 1 : 0];
-  let lx = NaN, lz = NaN;
-  for (let k = 0; k < pts.length; k += 2) {
-    const x = Math.min(TILE * 100, Math.max(0, Math.round((pts[k] - ox) * 100))), z = Math.min(TILE * 100, Math.max(0, Math.round((pts[k + 1] - oz) * 100)));
-    if (x !== lx || z !== lz) out.push((lx = x), (lz = z));
-  }
-  return out.length >= 7 ? out : null;
-};
 
 /** the tiles that are built in full */
 export function zone(): Uint8Array {
@@ -66,7 +57,7 @@ export function zone(): Uint8Array {
   return on;
 }
 
-const BLOCK = 1024, MARGIN = 24;
+const BLOCK = 1024, MARGIN = 40;
 const blocks = () => {
   const on = zone(), out: [number, number][] = [], n = BLOCK / TILE;
   for (let b = 0; b < TZ / n; b++) for (let a = 0; a < TX / n; a++) {
@@ -85,9 +76,18 @@ const lattice = () => {
   };
 };
 
+interface Profiles { decks: number[]; ramps: number[]; y: number[][]; half: [number, number][]; rails: (Rail & { y: number[] })[] }
+const read = () => ({ edges: (JSON.parse(readFileSync(path.join(work, 'network.json'), 'utf8')) as { edges: Edge[] }).edges, prof: JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as Profiles });
+
 function shard(k: number, n: number) {
   const on = zone(), mine = blocks().filter((_, i) => i % n === k), [file, shares, alls] = ['surface.bin', 'share.bin', 'all.bin'].map((f) => openSync(path.join(work, f), 'r'));
   const voids = (JSON.parse(readFileSync(path.join(work, 'under.json'), 'utf8')) as Underpass[]).flatMap((u) => openings(u));
+  const { edges, prof } = read(), joints = new Joints(jointsOf(edges, prof.half, prof.decks)), tops = new Uint32Array(new Uint8Array(readFileSync(path.join(work, 'walls.bin'))).buffer);
+  let view: { g: Uint8Array; i0: number; j0: number; w: number; h: number } | null = null;
+  const sides = new Sides((x, z) => {
+    const { g, i0, j0, w, h } = view!, i = Math.floor((x - AREA.x0) / CELL) - i0, j = Math.floor((z - AREA.z0) / CELL) - j0;
+    return i < 0 || j < 0 || i >= w || j >= h ? LOT : g[j * w + i];
+  }, new Owners(edges, prof.y, prof.ramps, prof.rails));
   const out: string[] = [];
   for (const [a, b] of mine) {
     const i0 = Math.max(0, (a * BLOCK - MARGIN) / CELL), i1 = Math.min(nx, ((a + 1) * BLOCK + MARGIN) / CELL), j0 = Math.max(0, (b * BLOCK - MARGIN) / CELL), j1 = Math.min(nz, ((b + 1) * BLOCK + MARGIN) / CELL);
@@ -102,7 +102,12 @@ function shard(k: number, n: number) {
     const v = new Grid(AREA.x0 + i0 * CELL, AREA.z0 + j0 * CELL, CELL, w, h);
     for (const r of voids) v.fill(r);
     tidy(g, w, h);
+    for (const t of tops) {
+      const i = (t % nx) - i0, j = Math.floor(t / nx) - j0;
+      if (i >= 0 && j >= 0 && i < w && j < h) g[j * w + i] = WALL;
+    }
     despeckle(g, w, h, 12);
+    view = { g: g.slice(), i0, j0, w, h };
     for (let q = 0; q < g.length; q++) if (v.data[q] >= 128) g[q] = VOID;
     const X0 = AREA.x0 + i0 * CELL, Z0 = AREA.z0 + j0 * CELL, tiles = new Map<number, TileGround>();
     const T = BLOCK / TILE;
@@ -113,16 +118,29 @@ function shard(k: number, n: number) {
       tiles.set(tj * TX + ti, { i: ti, j: tj, mid: g[mz * w + mx], arcs: [] });
     }
     // (a kerb or a gutter, else the pavement's outer edge: where in its cells it runs is known)
-    for (const arc of trace(g, w, h, (l, r) => (l === VOID || r === VOID ? null : l === 0 || r === 0 ? road : l === 1 || r === 1 ? all : null))) {
-      const p = arc.pts, m = new Array<number>(p.length);
-      for (let q = 0; q < p.length; q += 2) (m[q] = X0 + p[q] * CELL), (m[q + 1] = Z0 + p[q + 1] * CELL);
-      for (const c of cut(m, TILE, AREA.x0, AREA.z0, arc.closed)) {
-        const t = tiles.get(c.j * TX + c.i);
-        if (!t) continue;
-        const whole = arc.closed && c.pts.length === m.length + 2, pts = whole ? c.pts.slice(0, -2) : c.pts;
-        const s = pack(arc, AREA.x0 + c.i * TILE, AREA.z0 + c.j * TILE, [...thin({ ...arc, closed: whole, pts: Float64Array.from(pts) }, FINE).pts], whole);
-        if (s) t.arcs.push(s);
+    const known = (l: number, r: number) => (l === VOID || r === VOID || l === WALL || r === WALL ? null : l === 0 || r === 0 ? road : l === 1 || r === 1 ? all : null);
+    const arcs = trace(g, w, h, known).map((arc) => {
+      const pts = new Array<number>(arc.pts.length);
+      for (let q = 0; q < pts.length; q += 2) (pts[q] = X0 + arc.pts[q] * CELL), (pts[q + 1] = Z0 + arc.pts[q + 1] * CELL);
+      joints.snap(pts, arc.closed);
+      return { left: arc.left, right: arc.right, closed: arc.closed, pts };
+    }).filter(({ pts: p }) => {
+      for (let q = 0; q < p.length; q += 2) if (tiles.has(Math.floor((p[q + 1] - AREA.z0) / TILE) * TX + Math.floor((p[q] - AREA.x0) / TILE))) return true;
+      return false;
+    });
+    for (const s of steps(arcs, sides)) for (const c of pieces(s, TILE, AREA.x0, AREA.z0)) {
+      const t = tiles.get(c.j * TX + c.i), ox = AREA.x0 + c.i * TILE, oz = AREA.z0 + c.j * TILE, cm = (v: number) => Math.min(TILE * 100, Math.max(0, Math.round(v * 100)));
+      if (!t) continue;
+      const e: Border = { left: s.left, right: s.right, closed: c.closed, pts: [] }, y: number[] = [];
+      for (let q = 0; q < c.x.length; q++) {
+        const x = cm(c.x[q] - ox), z = cm(c.z[q] - oz), m = e.pts.length;
+        if (m && x === e.pts[m - 2] && z === e.pts[m - 1]) continue;
+        e.pts.push(x, z);
+        if (c.l && c.r) y.push(Math.round(c.l[q] * 100), Math.round(c.r[q] * 100));
       }
+      if (e.pts.length < 4) continue;
+      if (y.length) e.y = y;
+      t.arcs.push(e);
     }
     for (const t of tiles.values()) out.push(JSON.stringify(t));
   }
@@ -132,9 +150,7 @@ function shard(k: number, n: number) {
 
 if (process.argv[2] === 'shard') shard(+process.argv[3], +process.argv[4]);
 else if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const net = JSON.parse(readFileSync(path.join(work, 'network.json'), 'utf8')) as { edges: Edge[] };
-  const profiles = JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as { decks: number[]; ramps: number[]; y: number[][] };
-  const under = underpasses(net.edges, profiles.ramps, profiles.y, lattice());
+  const { edges, prof } = read(), under = underpasses(edges, prof.ramps, prof.y, lattice());
   writeFileSync(path.join(work, 'under.json'), JSON.stringify(under));
   for (const u of under) log(`${u.name}: ${u.pts.length / 3} samples, structure ${u.body.join('–')}, roofed ${u.roof.map((r) => r.join('–')).join(', ')}, half ${u.half}`);
   const n = Math.min(8, Math.max(2, Math.floor(cpus().length / 2)));
@@ -145,10 +161,14 @@ else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   await Promise.all(jobs);
   const all = Array.from({ length: n }, (_, k) => readFileSync(path.join(work, `tiles.${k}.ndjson`), 'utf8')).join('');
   writeFileSync(path.join(work, 'tiles.ndjson'), all);
-  let arcs = 0, pts = 0, tiles = 0, most = 0;
+  let arcs = 0, pts = 0, tiles = 0, most = 0, told = 0, walls = 0;
   for (const l of all.trim().split('\n')) {
-    const t = JSON.parse(l) as TileGround, p = t.arcs.reduce((s, a) => s + (a.length - 3) / 2, 0);
+    const t = JSON.parse(l) as TileGround, p = t.arcs.reduce((s, a) => s + a.pts.length / 2, 0);
     (arcs += t.arcs.length), (pts += p), tiles++, (most = Math.max(most, p));
+    for (const a of t.arcs) if (a.y) {
+      told += a.pts.length / 2;
+      for (let q = 2; q < a.pts.length; q += 2) if (Math.abs(a.y[q] - a.y[q + 1]) >= 35 && Math.abs(a.y[q - 2] - a.y[q - 1]) >= 35) walls += Math.hypot(a.pts[q] - a.pts[q - 2], a.pts[q + 1] - a.pts[q - 1]) / 100;
+    }
   }
-  log(`${tiles} tiles, ${arcs} borders, ${pts} points (at most ${most} in one)`);
+  log(`${tiles} tiles, ${arcs} borders, ${pts} points (at most ${most} in one); ${(walls / 1000).toFixed(1)} km of them step, ${told} points with heights of their own`);
 }

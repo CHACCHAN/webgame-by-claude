@@ -1,0 +1,205 @@
+// Where the ground steps: retaining walls, river walls, abutments, the mouths of tunnels. There the borders between the
+// kinds of ground carry the height of either side (`Border.y`); the 2 m lattice alone would make a slope of every wall.
+// Also the lines where bridges begin: ground and deck are cut along the same straight line, so nothing gapes there.
+import { AREA } from './area';
+import { samples, type Edge } from './network';
+import { M, WALL, classOf, type Sides } from './land';
+
+/** a wall from this height on (m); the land beside a street comes up to it by itself where it is lower (`land.ts`) */
+const STEP = 0.35;
+/** thinning of the borders: in the plane, in height (m) */
+const FINE = 0.11, FLAT = 0.05;
+
+/** the line across a street where its bridge begins */
+export interface Joint {
+  /** the bridge's edge and which of its ends */
+  edge: number;
+  end: 0 | 1;
+  x: number;
+  z: number;
+  /** a unit step off the bridge */
+  dx: number;
+  dz: number;
+  /** how far the line reaches to the left and right of the edge's own direction (m) */
+  l: number;
+  r: number;
+}
+export function jointsOf(edges: Edge[], half: [number, number][], decks: number[]): Joint[] {
+  const at = new Map<number, Edge[]>(), deck = new Set(decks), out: Joint[] = [];
+  for (const e of edges) for (const n of [e.a, e.b]) (at.get(n) ?? at.set(n, []).get(n)!).push(e);
+  for (const id of decks) {
+    const e = edges[id], line = samples(e.line, 4);
+    for (const end of [0, 1] as const) {
+      const n = end ? e.b : e.a, others = at.get(n)!;
+      if (others.some((o) => o !== e && deck.has(o.id)) || !others.some((o) => o !== e && o.level === 0)) continue;
+      const p = end ? line.at(-1)! : line[0], s = end ? 1 : -1;
+      out.push({ edge: id, end, x: p.x, z: p.z, dx: p.dx * s, dz: p.dz * s, l: half[id][0] / 10, r: half[id][1] / 10 });
+    }
+  }
+  return out;
+}
+/** the joints by squares of 64 m */
+export class Joints {
+  private readonly cells = new Map<number, Joint[]>();
+  constructor(readonly list: Joint[]) {
+    for (const j of list) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+      const k = (Math.floor(j.z / 64) + b) * 1024 + Math.floor(j.x / 64) + a;
+      (this.cells.get(k) ?? this.cells.set(k, []).get(k)!).push(j);
+    }
+  }
+  /** the joint a place lies on (within `near` m), and how far off its line */
+  at(x: number, z: number, near = 0.7): { j: Joint; off: number } | null {
+    let best: { j: Joint; off: number } | null = null;
+    for (const j of this.cells.get(Math.floor(z / 64) * 1024 + Math.floor(x / 64)) ?? []) {
+      const rx = x - j.x, rz = z - j.z, off = rx * j.dx + rz * j.dz, s = j.end ? 1 : -1, side = (rx * -j.dz + rz * j.dx) * s;
+      // (side > 0: to the right of the edge's way)
+      if (Math.abs(off) > near || side > j.r + 1.2 || side < -j.l - 1.2) continue;
+      if (!best || Math.abs(off) < Math.abs(best.off)) best = { j, off };
+    }
+    return best;
+  }
+  /** moves the points of a border that runs along a joint onto its line; returns which are on one */
+  snap(p: number[], closed: boolean): Uint8Array {
+    const n = p.length / 2, on = new Uint8Array(n);
+    if (!this.list.length) return on;
+    for (let i = 0; i < n; i++) {
+      const q = this.at(p[2 * i], p[2 * i + 1]);
+      if (!q) continue;
+      const a = closed ? (i + n - 1) % n : Math.max(0, i - 1), b = closed ? (i + 1) % n : Math.min(n - 1, i + 1), tx = p[2 * b] - p[2 * a], tz = p[2 * b + 1] - p[2 * a + 1], l = Math.hypot(tx, tz) || 1;
+      const end = !closed && (i === 0 || i === n - 1);
+      if (!end && Math.abs(tx * q.j.dx + tz * q.j.dz) / l > 0.72) continue;
+      on[i] = 1;
+    }
+    for (let i = 0; i < n; i++) if (on[i]) {
+      const { j, off } = this.at(p[2 * i], p[2 * i + 1])!;
+      (p[2 * i] -= off * j.dx), (p[2 * i + 1] -= off * j.dz);
+    }
+    return on;
+  }
+}
+
+/** a border with what the steps need: x, z, the heights left and right (m), 1 where they have to be told */
+export interface Stepped {
+  left: number;
+  right: number;
+  closed: boolean;
+  x: Float64Array;
+  z: Float64Array;
+  l: Float64Array;
+  r: Float64Array;
+  told: Uint8Array;
+}
+
+/** Works out where borders (metres, points every half metre or so) step, and which others run too near a step. */
+export function steps(arcs: { left: number; right: number; closed: boolean; pts: number[] }[], sides: Sides): Stepped[] {
+  const broken = new Set<number>(), cell = (x: number, z: number) => Math.floor((z - AREA.z0) / M) * 8192 + Math.floor((x - AREA.x0) / M);
+  const out = arcs.map(({ left, right, closed, pts }): Stepped => {
+    const n = pts.length / 2, s: Stepped = { left, right, closed, x: new Float64Array(n), z: new Float64Array(n), l: new Float64Array(n), r: new Float64Array(n), told: new Uint8Array(n) };
+    for (let i = 0; i < n; i++) (s.x[i] = pts[2 * i]), (s.z[i] = pts[2 * i + 1]);
+    return s;
+  });
+  const find = (s: Stepped, i: number) => {
+    const n = s.x.length, w = 2, a = s.closed ? (i + n - w) % n : Math.max(0, i - w), b = s.closed ? (i + w) % n : Math.min(n - 1, i + w);
+    const tx = s.x[b] - s.x[a], tz = s.z[b] - s.z[a], k = 0.4 / (Math.hypot(tx, tz) || 1);
+    // (left of the way: (dz, −dx))
+    s.l[i] = sides.side(s.left, s.right, s.x[i], s.z[i], tz * k, -tx * k);
+    s.r[i] = sides.side(s.right, s.left, s.x[i], s.z[i], -tz * k, tx * k);
+  };
+  const VOID = 10;
+  for (const s of out) {
+    if (s.left === VOID || s.right === VOID || (classOf(s.left) === classOf(s.right) && s.left !== WALL && s.right !== WALL)) continue;
+    const n = s.x.length;
+    for (let i = 0; i < n; i += 2) find(s, i);
+    if (!s.closed && !(n & 1)) find(s, n - 1);
+    for (let i = 1; i < n - 1 || (s.closed && i < n); i += 2) (s.l[i] = (s.l[i - 1] + s.l[(i + 1) % n]) / 2), (s.r[i] = (s.r[i - 1] + s.r[(i + 1) % n]) / 2);
+    for (let i = 0; i < n; i++) if (Math.abs(s.l[i] - s.r[i]) >= STEP) {
+      s.told[i] = 2;
+      for (const [a, b] of [[0, 0], [0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]]) broken.add(cell(s.x[i] + a, s.z[i] + b));
+    }
+  }
+  for (const s of out) {
+    if (s.left === VOID || s.right === VOID) continue;
+    const n = s.x.length;
+    for (let i = 0; i < n; i++) if (broken.has(cell(s.x[i], s.z[i]))) {
+      if (s.told[i] !== 2) find(s, i);
+      s.told[i] = 1;
+    }
+  }
+  return out;
+}
+
+/** Cuts a stepped border at the squares' sides, splits it where its heights begin and end to be told, and thins it out. */
+export function pieces(s: Stepped, side: number, x0: number, z0: number): { i: number; j: number; closed: boolean; x: number[]; z: number[]; l: number[] | null; r: number[] | null }[] {
+  const out: ReturnType<typeof pieces> = [], n = s.x.length, last = s.closed ? n : n - 1;
+  interface P { x: number; z: number; l: number; r: number; t: number }
+  const at = (i: number): P => ({ x: s.x[i], z: s.z[i], l: s.l[i], r: s.r[i], t: s.told[i] });
+  const mix = (a: P, b: P, t: number): P => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, l: a.t && b.t ? a.l + (b.l - a.l) * t : a.t ? a.l : b.l, r: a.t && b.t ? a.r + (b.r - a.r) * t : a.t ? a.r : b.r, t: a.t && b.t ? 1 : 0 });
+  const cut: { i: number; j: number; p: P[] }[] = [];
+  let now: { i: number; j: number; p: P[] } | null = null;
+  for (let k = 0; k < last; k++) {
+    const a = at(k), b = at((k + 1) % n), ts = [0, 1];
+    for (const [u, v, o] of [[a.x, b.x, x0], [a.z, b.z, z0]]) {
+      if (u === v) continue;
+      const lo = Math.min(u, v), hi = Math.max(u, v);
+      for (let q = Math.floor((lo - o) / side) + 1; o + q * side < hi; q++) {
+        const t = (o + q * side - u) / (v - u);
+        if (t > 1e-9 && t < 1 - 1e-9) ts.push(t);
+      }
+    }
+    ts.sort((p, q) => p - q);
+    for (let q = 0; q + 1 < ts.length; q++) {
+      if (ts[q + 1] - ts[q] < 1e-9) continue;
+      const c = ts[q] === 0 ? a : mix(a, b, ts[q]), d = ts[q + 1] === 1 ? b : mix(a, b, ts[q + 1]);
+      const i = Math.floor(((c.x + d.x) / 2 - x0) / side), j = Math.floor(((c.z + d.z) / 2 - z0) / side);
+      if (!now || i !== now.i || j !== now.j) cut.push((now = { i, j, p: [c] }));
+      now.p.push(d);
+    }
+  }
+  if (s.closed && cut.length > 1) {
+    const a = cut[0], b = cut[cut.length - 1];
+    if (a.i === b.i && a.j === b.j) (a.p = [...b.p, ...a.p.slice(1)]), cut.pop();
+  }
+  for (const { i, j, p } of cut) {
+    const whole = s.closed && cut.length === 1;
+    // runs whose heights are told, and those that lie as the lattice does; they share the point between them
+    const runs: { from: number; to: number; told: boolean }[] = [];
+    for (let k = 0; k + 1 < p.length; k++) {
+      const told = p[k].t === 1 && p[k + 1].t === 1, l = runs.at(-1);
+      if (l && l.told === told) l.to = k + 1;
+      else runs.push({ from: k, to: k + 1, told });
+    }
+    for (const { from, to, told } of runs) {
+      const q = p.slice(from, to + 1), closed = whole && runs.length === 1, keep = slim(q, told, closed), k = closed ? keep.slice(0, -1) : keep;
+      out.push({ i, j, closed, x: k.map((v) => v.x), z: k.map((v) => v.z), l: told ? k.map((v) => v.l) : null, r: told ? k.map((v) => v.r) : null });
+    }
+  }
+  return out;
+}
+
+/** Douglas–Peucker over place and heights; the ends stay (of a closed line also the point farthest from its beginning) */
+function slim<P extends { x: number; z: number; l: number; r: number }>(p: P[], told: boolean, closed: boolean): P[] {
+  const n = p.length, on = new Uint8Array(n), stack: [number, number][] = [];
+  on[0] = on[n - 1] = 1;
+  if (closed) {
+    let far = 0, best = -1;
+    for (let i = 0; i < n; i++) {
+      const d = (p[i].x - p[0].x) ** 2 + (p[i].z - p[0].z) ** 2;
+      if (d > best) (best = d), (far = i);
+    }
+    on[far] = 1, stack.push([0, far], [far, n - 1]);
+  } else stack.push([0, n - 1]);
+  while (stack.length) {
+    const [a, b] = stack.pop()!;
+    if (b - a < 2) continue;
+    const A = p[a], B = p[b], dx = B.x - A.x, dz = B.z - A.z, l2 = dx * dx + dz * dz;
+    let worst = 1, m = -1;
+    for (let i = a + 1; i < b; i++) {
+      const q = p[i], t = l2 > 0 ? Math.min(1, Math.max(0, ((q.x - A.x) * dx + (q.z - A.z) * dz) / l2)) : 0;
+      let e = Math.hypot(q.x - A.x - t * dx, q.z - A.z - t * dz) / FINE;
+      if (told) e = Math.max(e, Math.abs(q.l - A.l - (B.l - A.l) * t) / FLAT, Math.abs(q.r - A.r - (B.r - A.r) * t) / FLAT);
+      if (e > worst) (worst = e), (m = i);
+    }
+    if (m >= 0) (on[m] = 1), stack.push([a, m], [m, b]);
+  }
+  return p.filter((_, i) => on[i]);
+}

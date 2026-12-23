@@ -3,7 +3,7 @@
 // its own coordinates; the ground's material draws it (`ground.material.ts`): the pieces are part of the same mesh.
 // (DOM-free: the city's workers.)
 import { GLYPH_SIZE, KIND, TILE, type Border, type Tile } from './format';
-import type { Mesh2 } from './ground';
+import { tilt, type Mesh2 } from './ground';
 import { Dice } from './mesh';
 
 /** what a piece shows (the ground material's list) */
@@ -72,10 +72,16 @@ export class Layer {
         area += poly[2 * q] * poly[2 * r + 1] - poly[2 * r] * poly[2 * q + 1];
       }
       if (Math.abs(area) < 4) continue;
+      // (beside a step the land's slope is not this triangle's)
+      let own: [number, number, number] | null = null;
+      if (m.own[a] | m.own[b] | m.own[c]) {
+        const v = tilt(m, t), l = Math.hypot(v[0], v[1], v[2]) || 1;
+        own = [v[0] / l, v[1] / l, v[2] / l];
+      }
       for (let q = 0; q < n; q++) {
         const x = poly[2 * q], z = poly[2 * q + 1], u = ((x - ax) * (cz - az) - (z - az) * (cx - ax)) / D, v = ((bx - ax) * (z - az) - (bz - az) * (x - ax)) / D;
         this.pos.push(x / 100, (ya + (yb - ya) * u + (yc - ya) * v + lift) / 100, z / 100);
-        const w = this.normal(x, z);
+        const w = own ?? this.normal(x, z);
         this.nor.push(w[0], w[1], w[2]);
         this.area.push(k, mark, shade, 0);
         this.at.push(uv[0] + uv[1] * x + uv[2] * z, uv[3] + uv[4] * x + uv[5] * z);

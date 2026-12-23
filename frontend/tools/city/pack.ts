@@ -20,7 +20,7 @@ const TX = (AREA.x1 - AREA.x0) / TILE, SX = (AREA.x1 - AREA.x0) / SHEET, SZ = (A
 
 const border = (a: number[]): Border => ({ left: a[0], right: a[1], closed: a[2] === 1, pts: a.slice(3) });
 const tiles = new Map<number, Tile>();
-for (const t of lines<TileGround>('tiles.ndjson')) tiles.set(t.j * TX + t.i, { ...emptyTile(t.mid), borders: t.arcs.map(border) });
+for (const t of lines<TileGround>('tiles.ndjson')) tiles.set(t.j * TX + t.i, { ...emptyTile(t.mid), borders: t.arcs });
 const into = <T extends { i: number; j: number }>(f: string, put: (t: Tile, v: T) => void) => {
   for (const v of lines<T>(f)) {
     const t = tiles.get(v.j * TX + v.i);

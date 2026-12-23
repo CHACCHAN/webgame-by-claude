@@ -6,7 +6,7 @@
 // Lengths are whole centimetres (decimetres where said), places are measured from their tile's north-west corner
 // (+x east, +z south, as everywhere in the game).
 
-export const FORMAT = 1;
+export const FORMAT = 2;
 export const TILE = 128;
 export const SHEET = 512;
 /** tiles along a sheet's side */
@@ -17,8 +17,11 @@ export const POINTS = SHEET / LATTICE + 1;
 /** one step of a stored height (cm) */
 const STEP_Y = 2;
 
-/** what the ground is made of */
-export const KIND = { road: 0, pavement: 1, island: 2, lot: 3, green: 4, wood: 5, dirt: 6, gravel: 7, ballast: 8, water: 9, void: 10, site: 12, air: 15 } as const;
+/**
+ * What the ground is made of. `wall`: the top of a wall between two streets or tracks at different heights; `void`:
+ * open over an underpass; `air`: where a deck ends over what lies below it, `void` there: where it meets the ground
+ */
+export const KIND = { road: 0, pavement: 1, island: 2, lot: 3, green: 4, wood: 5, dirt: 6, gravel: 7, ballast: 8, water: 9, void: 10, site: 12, wall: 13, air: 15 } as const;
 
 export interface Border {
   left: number;
@@ -26,6 +29,11 @@ export interface Border {
   closed: boolean;
   /** x, z (cm) */
   pts: number[];
+  /**
+   * Where the ground steps, or lies too near a step for the lattice to say how high it is: the height of what lies on
+   * the left and on the right at each point (cm over the sea, without what the kinds stand above the land)
+   */
+  y?: number[];
 }
 
 /** one wall of a building, by the outline's points i → i + 1 */
@@ -300,11 +308,30 @@ export class Reader {
   }
 }
 
+const many = <T>(r: Reader, f: () => T): T[] => {
+  const n = r.u(), out = new Array<T>(n);
+  for (let i = 0; i < n; i++) out[i] = f();
+  return out;
+};
+function writeBorder(w: Writer, b: Border) {
+  w.u8((b.left << 4) | b.right), w.u8((b.closed ? 1 : 0) | (b.y ? 2 : 0)), w.points(b.pts);
+  if (!b.y) return;
+  // (the left side from point to point, the right one as its step from the left)
+  for (let i = 0, last = 0, step = 0; i < b.y.length; i += 2) w.s(b.y[i] - last), w.s(b.y[i + 1] - b.y[i] - step), (last = b.y[i]), (step = b.y[i + 1] - b.y[i]);
+}
+function readBorder(r: Reader): Border {
+  const k = r.u8(), f = r.u8(), pts = r.points(), b: Border = { left: k >> 4, right: k & 15, closed: (f & 1) === 1, pts };
+  if (!(f & 2)) return b;
+  b.y = new Array<number>(pts.length);
+  for (let i = 0, l = 0, step = 0; i < pts.length; i += 2) (b.y[i] = l += r.s()), (b.y[i + 1] = l + (step += r.s()));
+  return b;
+}
+
 // ---- a sheet
 function writeTile(w: Writer, t: Tile) {
   w.u8(t.mid);
   w.u(t.borders.length);
-  for (const b of t.borders) w.u8((b.left << 4) | b.right), w.u8(b.closed ? 1 : 0), w.points(b.pts);
+  for (const b of t.borders) writeBorder(w, b);
   w.u(t.buildings.length);
   for (const b of t.buildings) {
     w.u8((b.use << 4) | (b.build << 1) | (b.roofs.length ? 1 : 0));
@@ -334,17 +361,9 @@ function writeTile(w: Writer, t: Tile) {
   w.u(t.runs.length);
   for (const r of t.runs) w.u8((r.t << 2) | r.level), w.u(r.p), w.points(r.pts);
 }
-const many = <T>(r: Reader, f: () => T): T[] => {
-  const n = r.u(), out = new Array<T>(n);
-  for (let i = 0; i < n; i++) out[i] = f();
-  return out;
-};
 function readTile(r: Reader): Tile {
   const mid = r.u8();
-  const borders = many(r, () => {
-    const k = r.u8(), closed = r.u8() === 1;
-    return { left: k >> 4, right: k & 15, closed, pts: r.points() };
-  });
+  const borders = many(r, () => readBorder(r));
   const buildings = many(r, () => {
     const k = r.u8(), storeys = r.u(), base = r.s(), height = r.u(), town = r.u(), ring = r.points(), walls: Wall[] = [];
     for (let i = 0; i < ring.length / 2; i++) {
