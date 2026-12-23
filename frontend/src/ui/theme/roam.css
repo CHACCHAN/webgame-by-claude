@@ -59,13 +59,13 @@
 
 /* top left: who is here, what is said; in a battle its clock and order */
 .rm-tl { position: absolute; left: 2.2vw; top: 2.6vh; display: flex; flex-direction: column; align-items: flex-start; gap: 0.6rem; max-width: 27rem; }
-.rm-status { display: flex; align-items: center; gap: 0.6rem; padding: 0.3rem 1.8rem 0.35rem 0.8rem; font-family: var(--font-jp); font-size: var(--fs-s); background: linear-gradient(90deg, rgb(var(--c-void) / 0.62), rgb(var(--c-void) / 0.34) 70%, rgb(var(--c-void) / 0)); }
+.rm-status { display: flex; align-items: center; gap: 0.6rem; padding: 0.3rem 2.6rem 0.35rem 0.8rem; font-family: var(--font-jp); font-size: var(--fs-s); background: linear-gradient(90deg, rgb(var(--c-void) / 0.66), rgb(var(--c-void) / 0.56) calc(100% - 3.4rem), rgb(var(--c-void) / 0)); }
 .rm-status b { font-weight: 700; }
 .rm-status small { font-size: var(--fs-xs); color: var(--text-2); letter-spacing: 0.04em; }
 .rm-status.solo .live-dot, .rm-status.off .live-dot { background: var(--muted); }
 .rm-status.joining .live-dot, .rm-status.reconnecting .live-dot { background: var(--amber); animation: kf-blink 0.9s steps(2) infinite; animation-play-state: var(--kf-idle); }
 .rm-feed { list-style: none; margin: 0; padding: 0; display: grid; justify-items: start; gap: 0.25rem; font-family: var(--font-jp); font-size: var(--fs-s); }
-.rm-feed li { display: flex; align-items: center; gap: 0.5em; max-width: 27rem; padding: 0.24rem 1.5rem 0.26rem 0.8rem; border-left: 2px solid rgb(var(--c-steel) / 0.7); background: linear-gradient(90deg, rgb(var(--c-void) / 0.6), rgb(var(--c-void) / 0.36) 70%, rgb(var(--c-void) / 0)); animation: var(--kf-slide) var(--t-enter) var(--e-out) both; }
+.rm-feed li { display: flex; align-items: center; gap: 0.5em; max-width: 27rem; padding: 0.24rem 2.4rem 0.26rem 0.8rem; border-left: 2px solid rgb(var(--c-steel) / 0.7); background: linear-gradient(90deg, rgb(var(--c-void) / 0.62), rgb(var(--c-void) / 0.54) calc(100% - 3.2rem), rgb(var(--c-void) / 0)); animation: var(--kf-slide) var(--t-enter) var(--e-out) both; }
 .rm-feed li b { font-weight: 700; white-space: nowrap; }
 .rm-feed li.talk { border-color: var(--text); }
 .rm-feed li.talk span { font-weight: 700; }
@@ -195,7 +195,7 @@
 .rp-row.go { grid-template-columns: 1fr; padding: 0.3rem 0.4rem; }
 .rp-row.go .cta { width: 100%; gap: 0.6rem; }
 .rp-why { margin: 0; padding: 0.4rem 0.7rem; font-size: var(--fs-s); line-height: 1.6; border-left: 2px solid var(--magenta); background: rgb(var(--c-magenta) / 0.12); }
-.rp-none { margin: 0; padding: 0.6rem 0.2rem 0.8rem; font-size: var(--fs-m); line-height: 1.7; color: var(--text-2); }
+.rp-none { margin: 0; padding: 0.6rem 0.2rem 0.8rem; font-size: var(--fs-m); line-height: 1.7; color: var(--text-2); text-wrap: balance; }
 .rm-panel footer { display: flex; gap: 1.2rem; font-size: var(--fs-xs); color: var(--muted); }
 .rm-panel footer span { display: inline-flex; align-items: center; gap: 0.35rem; }
 .rp-say { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; }
@@ -208,7 +208,9 @@
 .roam-map { z-index: 10; background: rgb(var(--c-ink)); overflow: hidden; animation: kf-fade var(--t-fast) linear both; }
 .roam-map > canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .roam-map > canvas:active { cursor: grabbing; }
-.bm-head { position: absolute; left: var(--gutter); top: 2.4rem; display: grid; gap: 0.15rem; pointer-events: none; text-shadow: var(--hud-edge); }
+.bm-head { position: absolute; z-index: 1; left: var(--gutter); top: 2.4rem; display: grid; gap: 0.15rem; pointer-events: none; text-shadow: var(--hud-edge); }
+/* (the streets under the title step back) */
+.bm-head::before { content: ''; position: absolute; z-index: -1; inset: -9rem -11rem -7rem -9rem; background: radial-gradient(closest-side, rgb(var(--c-ink) / 0.94) 38%, rgb(var(--c-ink) / 0)); }
 .bm-head b { font-family: var(--font-name); font-weight: 800; font-size: 3rem; line-height: 1.15; }
 .bm-head span { font-size: var(--fs-l); font-weight: 700; }
 .bm-head em { font-style: normal; font-family: var(--font-display); font-size: 1.5rem; color: var(--amber); font-variant-numeric: tabular-nums; }
@@ -252,8 +254,19 @@
 .touch .rm-near { display: none; }
 .touch .rm-panel { left: 50%; bottom: auto; top: 50%; translate: -50% -50%; }
 .touch .rm-panel footer, .touch .bm-keys { display: none; }
-.touch .rm-guide { display: none; }
+.touch .rm-guide, .touch .rm-card kbd, .touch .rp-say kbd { display: none; }
 .roam-touch .rt-top { top: calc(max(10px, env(safe-area-inset-top)) + 52px); right: max(12px, env(safe-area-inset-right)); display: flex; gap: 6px; }
+/* (the button says that somebody is in reach: there is no line at the bottom as on a desktop) */
+.hud.rm:has(.rm-near.show) ~ .roam-touch .ask { --edge: var(--magenta); --fill: rgb(var(--c-magenta) / 0.34); color: var(--text); }
+/* a card takes the top: the place's names step back, the way's arrow gets small */
+.touch .hud.rm:has(.rm-card) .rm-side { visibility: hidden; }
+.touch .rm-tc:has(.rm-card) .rm-turn { scale: 0.72; transform-origin: 50% 0; }
+.touch .rm-tc:has(.rm-card) .rt-street { display: none; }
+/* in a battle: its goal and its clock beside the map, the order under it, over the thumbs' corner */
+.touch .hud.rm:has(.rm-battle.show) :is(.rm-place, .rm-crossing) { display: none; }
+.touch .rm-battle.show { display: block; }
+.touch .rm-battle .hud-clock { position: absolute; left: calc(9.8rem + 0.7rem); top: calc(-9.8rem - 14px + 34px); }
+.rm-back { position: absolute; z-index: 12; left: max(10px, env(safe-area-inset-left)); bottom: max(4px, env(safe-area-inset-bottom)); min-width: 88px; }
 @media (max-height: 500px) {
   .rm-side { gap: 2px; }
   .rm-street { font-size: 18px; }
@@ -286,8 +299,13 @@
   .bm-card b { font-size: 18px; }
   .bm-tip { bottom: 40px; font-size: 12px; }
   .roam-menu .pause-box { width: 400px; }
-  .roam-menu .menu-list.compact li { padding: 4px 14px; min-height: 34px; }
-  .roam-keys .controls-table td { padding: 2px 8px; }
+  .roam-menu .pause-title { display: none; }
+  .roam-menu .menu-list.compact li { padding: 3px 14px; min-height: 31px; }
+  .touch .roam-menu .pause-box { width: min(720px, 94vw); }
+  .touch .roam-menu .menu-list { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
+  .touch .roam-menu .menu-list.compact li { padding: 4px 14px; min-height: 46px; }
+  .roam-keys .pause-sub { margin-bottom: 2px; }
+  .roam-keys .controls-table td { padding: 1px 8px; }
   .roam-load > .rl-head { top: 7vh; }
   .rl-head .cl-name { font-size: 44px; }
   .roam-load > .rl-facts { top: calc(7vh + 108px); gap: 18px; }

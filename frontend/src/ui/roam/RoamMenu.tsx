@@ -90,9 +90,13 @@ export function RoamMenu({ touch }: { touch: boolean }) {
 }
 
 /** 時間帯・天候 over the running town: the street behind the list changes as the cursor rests; every player has their own. */
-export function RoamSkyPanel() {
+export function RoamSkyPanel({ touch }: { touch: boolean }) {
   const drive = gameHolder.game?.roam;
-  return (
+  const back = () => {
+    drive?.setTime(useSettings.getState().timeOfDay);
+    openPanel('menu');
+  };
+  return (<>
     <ConditionsSelect
       head={<ScreenHead jp="時間帯・天候" en="TIME & WEATHER" note="あなたの画面だけが変わります" />}
       course={COURSES.shinjuku}
@@ -106,12 +110,10 @@ export function RoamSkyPanel() {
         void roam.update({ time_of_day: tod });
         closePanel();
       }}
-      onBack={() => {
-        drive?.setTime(useSettings.getState().timeOfDay);
-        openPanel('menu');
-      }}
+      onBack={back}
     />
-  );
+    {touch && <button type="button" className="touch-back rm-back" onClick={() => (sfx.back(), back())}>◀ 戻る</button>}
+  </>);
 }
 
 /** 別の街へ移る: a town has 24 seats and a code; friends who say theirs drive in the same one. */
@@ -162,7 +164,7 @@ const KEYS: [string, string, string, string][] = [
   ['シフトアップ / ダウン（MT時）', 'E / Q', 'Y / LB', '▲ / ▼'],
   ['道に復帰', 'R', 'Back', '右上 復帰'],
   ['カメラ切替', 'C', '十字キー↑', '右上 CAM'],
-  ['クラクション', 'H', '右スティック押し込み', '—'],
+  ['クラクション', 'H', '右スティック押し込み', 'ホーン'],
   ['対戦を申し込む（近くの人に）', 'B', '十字キー↓', '対戦'],
   ['申し込みを受ける / 断る', 'Y / N', '十字キー→ / ←', 'カードのボタン'],
   ['地図・目的地', 'M', '十字キー→', '左上の地図'],

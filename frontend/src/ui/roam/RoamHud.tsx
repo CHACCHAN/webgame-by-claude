@@ -89,7 +89,7 @@ export function RoamHud({ touch, vehicle }: { touch: boolean; vehicle: CarId }) 
           turnKey = key;
           node.turn.dataset.kind = turn.kind;
           node.turn.dataset.dir = turn.left ? 'left' : 'right';
-          text(node.turnTo, turn.street ? `${turn.street}へ` : TURN_WORD[turn.kind][turn.left ? 0 : 1]);
+          text(node.turnTo, turn.street && turn.kind !== 'back' ? `${turn.street}へ` : TURN_WORD[turn.kind][turn.left ? 0 : 1]);
         }
         text(node.turnIn, turn.distance < 15 ? 'いま' : `${Math.round(turn.distance / 10) * 10} m`);
       }
@@ -153,8 +153,24 @@ export function RoamHud({ touch, vehicle }: { touch: boolean; vehicle: CarId }) 
       show(node.home, r?.phase === 'home' && now < homeUntil);
     };
 
+    // (px) what stands at the top left: a name over a vehicle close by goes under it
+    const corner = { right: 0, bottom: 0, at: -Infinity }, blocks = [q('.rm-side'), q('.rm-tl')];
+    const measure = (now: number) => {
+      if (now < corner.at + 500) return;
+      corner.at = now;
+      corner.right = corner.bottom = 0;
+      const o = el.getBoundingClientRect();
+      for (const b of blocks) {
+        const r = b.getBoundingClientRect();
+        if (r.top - o.top > o.height / 2 || getComputedStyle(b).visibility === 'hidden') continue;
+        corner.right = Math.max(corner.right, r.right - o.left);
+        corner.bottom = Math.max(corner.bottom, r.bottom - o.top);
+      }
+    };
+
     const over = (list: readonly RoamTag[], now: number) => {
       const w = el.clientWidth, h = el.clientHeight, live = new Set<number>();
+      if (list.length) measure(now);
       for (const t of list) {
         live.add(t.id);
         let n = tags.get(t.id);
@@ -175,7 +191,8 @@ export function RoamHud({ touch, vehicle }: { touch: boolean; vehicle: CarId }) 
         text(s, says);
         // near ones in full, further ones smaller and fainter: a crowd must not hide the road
         const k = Math.max(0.72, Math.min(1, 1.06 - t.distance / 520)), a = says ? 1 : (t.hidden ? 0.4 : 1) * (t.rival ? 1 : Math.max(0.55, 1 - t.distance / 600));
-        n.style.transform = `translate(${(t.x * w).toFixed(1)}px, ${(t.y * h).toFixed(1)}px) scale(${k.toFixed(3)})`;
+        const x = t.x * w, y = t.y * h;
+        n.style.transform = `translate(${x.toFixed(1)}px, ${(x - 60 < corner.right && t.distance < 40 ? Math.max(y, corner.bottom + 30) : y).toFixed(1)}px) scale(${k.toFixed(3)})`;
         n.style.opacity = a.toFixed(2);
         n.classList.toggle('rival', t.rival);
       }

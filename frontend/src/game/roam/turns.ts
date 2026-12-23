@@ -22,7 +22,12 @@ const LEAST = 0.5;
  * wide junction (turning right over both carriageways of a street) are one.
  */
 export function turnsOf(line: RouteLine): Turn[] {
-  const turn = (s: number) => wrap(line.sample(s + REACH).heading - line.sample(s - REACH).heading);
+  // (the heading carried on over the whole line: over a gap in a median one turns twice, half a circle in one go, and
+  // that has a side only when it is added up)
+  const step = 2, heads: number[] = [line.sample(0).heading];
+  for (let s = step; s < line.length + step; s += step) heads.push(heads[heads.length - 1] + wrap(line.sample(s).heading - heads[heads.length - 1]));
+  const head = (s: number) => heads[Math.max(0, Math.min(heads.length - 1, Math.round(s / step)))];
+  const turn = (s: number) => head(s + REACH) - head(s - REACH);
   const out: (Turn & { to: number })[] = [];
   // (a corner is seen from `REACH` before it to `REACH` after it, all the way as sharp: its place is the middle of that)
   let from = -1, to = 0, most = 0;
@@ -32,7 +37,7 @@ export function turnsOf(line: RouteLine): Turn[] {
     if (last && from - last.to < 26) {
       last.angle += most;
       last.to = to;
-      const sum = Math.abs(wrap(last.angle));
+      const sum = Math.abs(last.angle);
       if (sum < LEAST) out.pop();
       else last.kind = kindOf(sum);
     } else out.push({ s, x: p.x, z: p.z, angle: most, kind: kindOf(Math.abs(most)), to });

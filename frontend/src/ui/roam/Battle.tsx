@@ -215,17 +215,18 @@ export function AskPanel() {
     if (ok) closePanel();
     else sfx.deny();
   };
-  const step = (d: 1 | -1) => {
+  /** another choice in a row (a finger's tap is on a row the cursor is not on yet) */
+  const step = (d: 1 | -1, k = row) => {
     sfx.tab();
-    if (row === 0) setTo(near.slice(0, ((there.length - 1 + d + most) % most) + 1).map((p) => p.id));
-    if (row === 1) setKind((k) => (k === 'sprint' ? 'course' : 'sprint'));
-    if (row === 2 && kind === 'course') setCourse((c) => (c + d + COURSE_ORDER.length) % COURSE_ORDER.length);
-    if (row === 2 && kind === 'sprint') {
+    if (k === 0) setTo(near.slice(0, ((there.length - 1 + d + most) % most) + 1).map((p) => p.id));
+    if (k === 1) setKind((was) => (was === 'sprint' ? 'course' : 'sprint'));
+    if (k === 2 && kind === 'course') setCourse((c) => (c + d + COURSE_ORDER.length) % COURSE_ORDER.length);
+    if (k === 2 && kind === 'sprint') {
       // (past the last one: other goals)
       if (goal + d >= offers.length || goal + d < 0) setPick((p) => p + 1), setGoal(0);
       else setGoal(goal + d);
     }
-    if (row === 3) setTod((t) => CONDITIONS[(CONDITIONS.findIndex((c) => c.id === t) + d + CONDITIONS.length) % CONDITIONS.length].id);
+    if (k === 3) setTod((t) => CONDITIONS[(CONDITIONS.findIndex((c) => c.id === t) + d + CONDITIONS.length) % CONDITIONS.length].id);
   };
   const toggle = (id: number) => {
     sfx.tab();
@@ -245,9 +246,9 @@ export function AskPanel() {
   );
   const turn = (k: number, children: ReactNode) => (
     <div className="rp-turn">
-      <button type="button" aria-label="前へ" onClick={() => { setRow(k); step(-1); }}>‹</button>
+      <button type="button" aria-label="前へ" onClick={() => { setRow(k); step(-1, k); }}>‹</button>
       <div>{children}</div>
-      <button type="button" aria-label="次へ" onClick={() => { setRow(k); step(1); }}>›</button>
+      <button type="button" aria-label="次へ" onClick={() => { setRow(k); step(1, k); }}>›</button>
     </div>
   );
   return (

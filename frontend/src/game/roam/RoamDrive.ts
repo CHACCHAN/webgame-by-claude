@@ -118,7 +118,8 @@ export class RoamDrive {
   private duel: Duel | null = null;
   private path: Path | null = null;
   private pathSeq = 0;
-  private asked = 0;
+  /** when a way to the waypoint was last looked for */
+  private asked = -Infinity;
   private cuts: Cut[] = [];
   private own: TimeOfDay;
   private t = 0;
@@ -607,7 +608,7 @@ export class RoamDrive {
 
   /** After the camera: the names over the vehicles, whom one can ask, what one hears. */
   look(dt: number) {
-    const { camera, city } = this.stage, h = this.hud, audio = this.stage.audio(), net = this.net, tags = h.tags;
+    const { camera } = this.stage, h = this.hud, audio = this.stage.audio(), net = this.net, tags = h.tags;
     tags.length = 0;
     h.near = null;
     if (!net) return;
@@ -639,7 +640,6 @@ export class RoamDrive {
       tags.push(tag);
     }
     if (audio) this.peers.sound(audio, camera.position);
-    void city;
   }
 
   private seen(p: RoamPeer, over: THREE.Vector3) {

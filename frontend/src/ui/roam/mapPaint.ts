@@ -25,24 +25,50 @@ const CELL = 256;
 const FINER = 4;
 
 interface Pen {
-  /** share of the line's colour, which colour, at least so wide (px), drawn from this scale on */
+  /** the line's colour: laid on solid, or every place where two pieces of a street meet would stand out as a bead */
   ink: string;
-  alpha: number;
+  /** (px) at least so wide */
   least: number;
   /** (m) never wider than this: the pieces inside a junction are as wide as the junction */
   most: number;
+  /** drawn from this scale on */
   from: number;
 }
-const pens = (c: Record<'steel' | 'text' | 'amber', string>): Partial<Record<number, Pen>> => ({
-  [ROAD.walk]: { ink: c.steel, alpha: 0.2, least: 0.8, most: 5, from: 1 },
-  [ROAD.lane]: { ink: c.steel, alpha: 0.32, least: 0.8, most: 6, from: 0.25 },
-  [ROAD.street]: { ink: c.steel, alpha: 0.46, least: 0.9, most: 9, from: 0.2 },
-  [ROAD.tertiary]: { ink: c.steel, alpha: 0.72, least: 1.4, most: 13, from: 0 },
-  [ROAD.secondary]: { ink: c.text, alpha: 0.62, least: 1.8, most: 17, from: 0 },
-  [ROAD.primary]: { ink: c.text, alpha: 0.74, least: 2.3, most: 20, from: 0 },
-  [ROAD.trunk]: { ink: c.text, alpha: 0.84, least: 2.6, most: 22, from: 0 },
-  [ROAD.motorway]: { ink: c.amber, alpha: 0.62, least: 1.5, most: 14, from: 0 },
+/** `t` of a colour laid over another (rgb triplets, as the tokens are) */
+const over = (under: string, ink: string, t: number) => {
+  const a = under.split(' ').map(Number), b = ink.split(' ').map(Number);
+  return a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(' ');
+};
+const pens = (c: Record<'steel' | 'text' | 'amber', string>, land: string): Partial<Record<number, Pen>> => ({
+  [ROAD.walk]: { ink: over(land, c.steel, 0.2), least: 0.8, most: 5, from: 1 },
+  [ROAD.lane]: { ink: over(land, c.steel, 0.32), least: 0.8, most: 6, from: 0.25 },
+  [ROAD.street]: { ink: over(land, c.steel, 0.46), least: 0.9, most: 9, from: 0.2 },
+  [ROAD.tertiary]: { ink: over(land, c.steel, 0.74), least: 1.4, most: 13, from: 0 },
+  [ROAD.secondary]: { ink: over(land, c.text, 0.6), least: 1.8, most: 17, from: 0 },
+  [ROAD.primary]: { ink: over(land, c.text, 0.72), least: 2.3, most: 20, from: 0 },
+  [ROAD.trunk]: { ink: over(land, c.text, 0.8), least: 2.6, most: 22, from: 0 },
+  [ROAD.motorway]: { ink: over(land, c.amber, 0.66), least: 1.5, most: 14, from: 0 },
 });
+
+/** (m) shorter than this, a street may be a piece inside a junction */
+const PIECE = 45;
+/**
+ * The pieces inside a junction are as wide as the whole of it (they are its asphalt): drawn so, every junction is a
+ * lump. They get a little more than what leads into them, enough to close the square between four carriageways.
+ */
+function widths(net: RoamTown['net']): Float32Array {
+  const out = Float32Array.from(net.streets, (_, k) => net.width(k)), into = new Float32Array(net.roads.nodes.length);
+  net.streets.forEach((s, k) => {
+    if (net.length[k] < PIECE) return;
+    into[s.a] = Math.max(into[s.a], out[k]);
+    into[s.b] = Math.max(into[s.b], out[k]);
+  });
+  net.streets.forEach((s, k) => {
+    const w = Math.max(into[s.a], into[s.b]);
+    if (net.length[k] < PIECE && w) out[k] = Math.min(out[k], w * 1.25);
+  });
+  return out;
+}
 
 interface Picture {
   canvas: HTMLCanvasElement;
@@ -62,7 +88,10 @@ export class TownMap {
   private readonly cells = new Map<number, number[]>();
   private readonly boxes = new Map<number, number[]>();
   private readonly c = { ink: token('--c-ink'), land: token('--c-ink-2'), steel: token('--c-steel'), text: token('--c-text'), amber: token('--c-amber'), green: token('--c-green'), cyan: token('--c-cyan'), void: token('--c-void') };
-  private readonly pens = pens(this.c);
+  private readonly land = over(this.c.ink, this.c.land, 0.62);
+  private readonly pens = pens(this.c, this.land);
+  /** (m) each street's width as it is drawn */
+  private readonly wide: Float32Array;
   private readonly wild: HTMLCanvasElement;
   private readonly border = new Path2D();
   private tick = 0;
@@ -82,6 +111,7 @@ export class TownMap {
       for (let i = 0; i < s.line.length; i += 2) (x0 = Math.min(x0, s.line[i])), (x1 = Math.max(x1, s.line[i])), (z0 = Math.min(z0, s.line[i + 1])), (z1 = Math.max(z1, s.line[i + 1]));
       put(this.cells, k, x0 / 10 - 12, z0 / 10 - 12, x1 / 10 + 12, z1 / 10 + 12);
     });
+    this.wide = widths(town.net);
     const b = files.far.boxes;
     for (let k = 0; k < b.length; k += BOX) put(this.boxes, k, b[k] - 20, b[k + 1] - 20, b[k] + 20, b[k + 1] + 20);
     for (const ring of town.ward.border) {
@@ -170,7 +200,7 @@ export class TownMap {
     c.width = c.height = GRID.px;
     const g = c.getContext('2d')!, k = this.c, { far, index } = this.files;
     g.setTransform(scale, 0, 0, scale, -x0 * scale, -z0 * scale);
-    g.fillStyle = `rgb(${k.land} / 0.62)`;
+    g.fillStyle = `rgb(${this.land})`;
     g.fillRect(x0, z0, size, size);
     g.imageSmoothingQuality = 'high';
     g.drawImage(this.wild, far.x0, far.z0, (far.nx - 1) * far.step, (far.nz - 1) * far.step);
@@ -180,7 +210,7 @@ export class TownMap {
     const streets = this.near(this.cells, x0, z0, size), net = this.town.net.streets, by: number[][] = Array.from({ length: 8 }, () => []);
     for (const s of streets) if (net[s].level >= 0) by[net[s].cls].push(s);
     const order = [ROAD.walk, ROAD.lane, ROAD.street, ROAD.tertiary, ROAD.secondary, ROAD.primary, ROAD.trunk] as number[];
-    const wide = (s: number, pen: Pen) => Math.max(pen.least / scale, Math.min(pen.most, this.town.net.width(s)));
+    const wide = (s: number, pen: Pen) => Math.max(pen.least / scale, Math.min(pen.most, this.wide[s]));
     const line = (s: number) => {
       const p = net[s].line;
       g.moveTo(p[0] / 10, p[1] / 10);
@@ -200,7 +230,7 @@ export class TownMap {
         g.beginPath();
         for (const s of list) line(s);
         g.lineWidth = pass === 'edge' ? w + 2.4 / scale : Math.max(w, pen.least / scale);
-        g.strokeStyle = pass === 'edge' ? `rgb(${k.void} / 0.75)` : `rgb(${pen.ink} / ${pen.alpha})`;
+        g.strokeStyle = pass === 'edge' ? `rgb(${k.void} / 0.75)` : `rgb(${pen.ink})`;
         g.stroke();
       }
     };

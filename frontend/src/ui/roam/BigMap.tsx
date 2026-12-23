@@ -45,6 +45,8 @@ class BigSheet {
   private readonly seats = seatColours();
   private readonly font: Record<'jp' | 'name' | 'display', string>;
   private readonly rects: number[] = [];
+  /** what of the page lies on the sheet (css px: x0, y0, x1, y1 each): no name goes under it */
+  covered: number[] = [];
   private readonly quarters: CityFiles['index']['towns'];
   private readonly streets: CityFiles['index']['places'];
 
@@ -101,6 +103,7 @@ class BigSheet {
     if (hud.guide) this.way.draw(g, v, hud.guide.line, hud.guide.seq, hud.guide.s, 4.5, battle ? c.magenta : c.cyan, c.void);
 
     this.rects.length = 0;
+    this.rects.push(...this.covered);
     const seen = (x: number, z: number, pad = 60) => (toScreen(v, x, z, at), at.x > -pad && at.x < w + pad && at.y > -pad && at.y < h + pad);
     /** a name, if its place is free */
     const label = (s: string, x: number, y: number, size: number, font: string, ink: string, { weight = 500, align = 'center' as CanvasTextAlign, space = 0, force = false } = {}) => {
@@ -134,7 +137,7 @@ class BigSheet {
       g.fillRect(at.x - 8, at.y - 5, 16, 10);
       g.fillStyle = `rgb(${found.has(f.id) ? c.amber : c.text})`;
       g.fillRect(at.x - 6.5, at.y - 3.5, 13, 7);
-      keep(at.x, at.y, 8);
+      this.rects.push(at.x - 8, at.y - 5, at.x + 8, at.y + 5);
     }
     for (const f of this.town.finds) if (f.kind !== 'station' && seen(f.x, f.z)) {
       if (v.scale < 0.17 && f.kind === 'sight') continue;
@@ -149,7 +152,11 @@ class BigSheet {
       g.stroke();
       keep(at.x, at.y, 5);
     }
-    for (const f of this.town.finds) if (f.kind === 'station' && seen(f.x, f.z)) label(f.name, at.x, at.y + 15 * big, 13 * big, this.font.jp, `rgb(${c.text})`, { weight: 700 });
+    for (const f of this.town.finds) if (f.kind === 'station' && seen(f.x, f.z)) {
+      // (under the mark, or over it, or beside it: a station's name is what one looks for)
+      const { x, y } = at, size = 13 * big, ink = `rgb(${c.text})`, d = 6 + 9 * big, side = { weight: 700, align: 'left' as const };
+      label(f.name, x, y + d, size, this.font.jp, ink, { weight: 700 }) || label(f.name, x, y - d, size, this.font.jp, ink, { weight: 700 }) || label(f.name, x + 13, y, size, this.font.jp, ink, side);
+    }
     if (v.scale > 0.24) {
       // (the larger quarters first; their names in the face of place names)
       const size = 15 * big, ink = `rgb(${c.text} / 0.72)`;
@@ -221,8 +228,11 @@ function pin(g: CanvasRenderingContext2D, x: number, y: number, ink: string, rim
   g.fill();
 }
 
-export function BigMap() {
-  const canvas = useRef<HTMLCanvasElement>(null), sheet = useRef<BigSheet | null>(null), bar = useRef<HTMLDivElement>(null);
+/** what a tap on a zoom key does, before holding it goes on */
+const TAP = 1.3, HOLD = 220;
+
+export function BigMap({ touch }: { touch: boolean }) {
+  const root = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), sheet = useRef<BigSheet | null>(null), bar = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState<Pick | null>(null);
   const [toGo, setToGo] = useState<number | null>(null);
   const drive = gameHolder.game?.roam ?? null;
@@ -250,22 +260,30 @@ export function BigMap() {
     const el = canvas.current, game = gameHolder.game, city = game?.city;
     if (!el || !game || !city || !drive) return;
     const town = RoamTown.of(city.files), s = (sheet.current = new BigSheet(el, city.files, town, drive));
-    const held = new Set<string>();
-    let raf = 0, last = performance.now(), lastBar = 0, aim = s.view.scale, was: boolean[] | null = null, told = -1;
+    // (key → since when; one let go of before a frame has seen it still counts for that frame)
+    const held = new Map<string, number>(), tapped = new Set<string>();
+    let raf = 0, look = 0, last = performance.now(), lastBar = 0, aim = s.view.scale, was: boolean[] | null = null, told = -1;
     const go = drive.hud.waypoint, known = go && town.finds.find((f) => Math.hypot(f.x - go.x, f.z - go.z) < 1);
     if (go) setPicked({ ...go, kind: known ? KIND[known.kind] : '地点', find: known ?? null });
     const loop = () => {
       raf = requestAnimationFrame(loop);
       const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000), w = el.clientWidth, h = el.clientHeight;
       last = now;
+      if (now > look) {
+        look = now + 250;
+        const o = el.getBoundingClientRect();
+        s.covered = [...(root.current?.querySelectorAll('[data-over]') ?? [])].flatMap((x) => {
+          const r = x.getBoundingClientRect();
+          return [r.left - o.left - 4, r.top - o.top - 4, r.right - o.left + 4, r.bottom - o.top + 4];
+        });
+      }
       // keys and pad move the sheet under the cross
       let dx = 0, dy = 0, dz = 0;
-      if (held.has('ArrowLeft') || held.has('KeyA')) dx += 1;
-      if (held.has('ArrowRight') || held.has('KeyD')) dx -= 1;
-      if (held.has('ArrowUp') || held.has('KeyW')) dy += 1;
-      if (held.has('ArrowDown') || held.has('KeyS')) dy -= 1;
-      if (held.has('KeyE') || held.has('Equal') || held.has('NumpadAdd')) dz += 1;
-      if (held.has('KeyQ') || held.has('Minus') || held.has('NumpadSubtract')) dz -= 1;
+      const down1 = (...keys: string[]) => (keys.some((k) => held.has(k) || tapped.has(k)) ? 1 : 0), long = (...keys: string[]) => (keys.some((k) => now - (held.get(k) ?? now) > HOLD) ? 1 : 0);
+      dx += down1('ArrowLeft', 'KeyA') - down1('ArrowRight', 'KeyD');
+      dy += down1('ArrowUp', 'KeyW') - down1('ArrowDown', 'KeyS');
+      dz += long('KeyE', 'Equal', 'NumpadAdd') - long('KeyQ', 'Minus', 'NumpadSubtract');
+      tapped.clear();
       const pad = Array.from(navigator.getGamepads?.() ?? []).find((p) => p?.connected);
       if (pad) {
         const dead = (a = 0) => (Math.abs(a) < 0.16 ? 0 : a);
@@ -309,7 +327,10 @@ export function BigMap() {
       if (/^(Arrow|Key[WASDQE]|Equal|Minus|Numpad(Add|Subtract))/.test(e.code)) {
         if (e.code.startsWith('Arrow')) e.preventDefault();
         s.cross = true;
-        held.add(e.code);
+        held.set(e.code, performance.now());
+        tapped.add(e.code);
+        const way = /^(KeyE|Equal|NumpadAdd)$/.test(e.code) ? TAP : /^(KeyQ|Minus|NumpadSubtract)$/.test(e.code) ? 1 / TAP : 0;
+        if (way) (mouse.x = el.clientWidth / 2), (mouse.y = el.clientHeight / 2), (aim = Math.min(IN, Math.max(OUT, aim * way)));
       }
     };
     const onWheel = (e: WheelEvent) => {
@@ -387,15 +408,15 @@ export function BigMap() {
     void drive.warp(picked.x, picked.z);
   };
   return (
-    <div className="screen roam-map" data-wipe="none">
+    <div ref={root} className="screen roam-map" data-wipe="none">
       <canvas ref={canvas} />
-      <div className="bm-head">
+      <div className="bm-head" data-over>
         <b>新宿区</b>
         <span>発見 <em>{finds.filter((f) => has.has(f.id)).length}</em> / {finds.length}</span>
         <small>駅 {count('station')}　公園 {count('park')}　名所 {count('sight')}</small>
       </div>
       {picked && !battle ? (
-        <div className="bm-card cut">
+        <div className="bm-card cut" data-over>
           <small>{picked.kind}{picked.find ? (has.has(picked.find.id) ? '・発見済み' : '・未発見') : ''}</small>
           <b>{picked.name}</b>
           <span>{toGo === null ? '道を探しています' : `目的地まで ${metres(toGo)}`}</span>
@@ -405,16 +426,16 @@ export function BigMap() {
           </div>
         </div>
       ) : (
-        <p className="bm-tip">{battle ? '対戦中は目的地を変えられません' : '場所をクリックすると、そこまでの道を案内します'}</p>
+        <p className="bm-tip" data-over>{battle ? '対戦中は目的地を変えられません' : `${touch ? '地図をタップ' : '場所をクリック'}すると、そこまでの道を案内します`}</p>
       )}
-      <div className="bm-tools">
+      <div className="bm-tools" data-over>
         <button type="button" className="mini" onClick={() => say('in')} aria-label="拡大">＋</button>
         <button type="button" className="mini" onClick={() => say('out')} aria-label="縮小">−</button>
         <button type="button" className="mini" onClick={() => say('me')}>現在地</button>
         <button type="button" className="mini" onClick={() => say('all')}>全体</button>
         <button type="button" className="mini" onClick={() => (sfx.back(), closePanel())}>閉じる</button>
       </div>
-      <div className="bm-foot">
+      <div className="bm-foot" data-over>
         <div className="bm-scale" ref={bar} />
         <p className="map-credit">{MAP_NOTE}<br />{MAP_CREDIT}</p>
         <div className="bm-keys">

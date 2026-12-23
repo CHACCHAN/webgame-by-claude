@@ -79,9 +79,9 @@ export function RoamScreen({ touch }: { touch: boolean }) {
       <RoamHud touch={touch} vehicle={driven.carId} />
       {panel === 'ask' && <AskPanel />}
       {panel === 'say' && <SayPanel />}
-      {panel === 'map' && <BigMap />}
+      {panel === 'map' && <BigMap touch={touch} />}
       {panel === 'menu' && <RoamMenu touch={touch} />}
-      {panel === 'sky' && <RoamSkyPanel />}
+      {panel === 'sky' && <RoamSkyPanel touch={touch} />}
       {panel === 'keys' && <RoamKeysPanel touch={touch} />}
       {panel === 'code' && <RoamCodePanel />}
       {touch && panel === 'none' && <TouchControls vehicleId={driven.carId} onPause={() => act('menu')} />}
@@ -90,13 +90,15 @@ export function RoamScreen({ touch }: { touch: boolean }) {
   );
 }
 
-/** the two buttons more that a phone needs (the map opens by a tap on the small one) */
+/** the buttons a phone needs besides the driving's (the map opens by a tap on the small one) */
 function RoamTouch() {
+  const racing = useRoam((s) => !!s.battle);
   return (
     <div className="touch-controls roam-touch">
       <div className="rt-top">
-        <button type="button" className="tc-btn" onClick={() => act('ask')}>対戦</button>
+        {!racing && <button type="button" className="tc-btn ask" onClick={() => act('ask')}>対戦</button>}
         <button type="button" className="tc-btn" onClick={() => act('say')}>定型文</button>
+        <button type="button" className="tc-btn" onClick={() => gameHolder.game?.input.press('KeyH')}>ホーン</button>
       </div>
     </div>
   );

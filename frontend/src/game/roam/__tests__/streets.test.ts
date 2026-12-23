@@ -151,6 +151,9 @@ describe('the corners of a route', () => {
     const over = turnsOf(new RouteLine([[0, 0], [300, 0], [300, 14], [0, 14]]));
     expect(over).toHaveLength(1);
     expect(over[0].kind).toBe('back');
+    // (a little over half a circle is still turning back, and still to the right)
+    const more = turnsOf(new RouteLine([[0, 0], [300, 0], [299, 16], [0, 12]]));
+    expect(more.map((t) => [t.kind, t.angle < 0])).toEqual([['back', true]]);
     expect(turnsOf(new RouteLine([[0, 0], [300, 0], [306, 10], [600, 10]]))).toHaveLength(0);
   });
 });
