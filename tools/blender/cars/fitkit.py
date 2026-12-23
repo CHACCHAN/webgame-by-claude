@@ -107,19 +107,40 @@ def bead(body, P, w, h, closed=True, sink=0.001, seg=3, thin_=True, deg=50):
     return pk.sweep(P, body.normal(P), prof, closed=closed, closed_profile=False, caps=False, deg=deg)
 
 
-def seam_strip(P, N, w=0.010, closed=False):
+def seam_strip(P, N, w=0.010, gap=0.0021, closed=False, lay=None):
     """
     A joint drawn on paint, thinner than a pixel at any distance: a strip w either side of the line P (points just over the
-    paint, N the paint's normals there) that carries the seam texture across. For `Soup.add('paint', …)`: (part, uv).
+    paint, N the paint's normals there) that carries the seam texture across; gap: half the joint's width (up to HALF).
+    lay: puts points on the surface under them, → (points, normals). For `Soup.add('paint', …)`: (part, uv).
     """
     P, N = np.asarray(P, float), pk.unit(N)
     _, s, _ = pk.frames(P, N, closed)
-    V = np.concatenate([P + s * w, P - s * w])
-    T = pk.grid_tris(2, len(P), False, closed)
+    V = np.concatenate([P + s * w, P, P - s * w])
+    T = pk.grid_tris(3, len(P), False, closed)
     if dot(np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]), N[T[:, 0] % len(P)]).sum() < 0:
         T = T[:, ::-1]
-    v = np.repeat(pk.seam_v([w, -w]), len(P))
-    return (V, np.concatenate([N, N]), T), np.stack([np.ones(len(v)), v], 1)
+    v = np.repeat(pk.seam_v([w + pk.HALF - gap, pk.HALF - gap, w + pk.HALF - gap]), len(P))
+    V, N = (V, np.concatenate([N, N, N])) if lay is None else lay(V)
+    return (V, N, T), np.stack([np.ones(len(v)), v], 1)
+
+
+def shade_ring(body, P, w=0.009, lift=0.0008, step=0.004, k=1.0):
+    """
+    The soft shade on the paint round something that stands on it (a handle, a lamp, a foot): a strip of paint w wide outside
+    the closed line P, dark at the line as beside a gap. For `Soup.add('paint', …)`: (part, uv). It takes the place of a black
+    outline a millimetre wide, which comes and goes from pixel to pixel. k: its strength (0 … 1).
+    """
+    P = pk.snap(body, sk.resample(np.asarray(P, float), step, closed=True))
+    out = -inward(body, P)
+    Q = pk.snap(body, P + out * w)
+    N = [body.normal(P), body.normal(Q)]
+    V = np.concatenate([P + N[0] * lift, Q + N[1] * lift])
+    N = np.concatenate(N)
+    T = pk.grid_tris(2, len(P), False, True)
+    if dot(np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]), N[T[:, 0]]).sum() < 0:
+        T = T[:, ::-1]
+    v = np.repeat(pk.seam_v([pk.HALF + 0.0002 + (1 - k) * 0.004, pk.HALF + max(w, 0.0095)]), len(P))
+    return (V, N, T), np.stack([np.ones(len(v)), v], 1)
 
 
 def polar_plate(c, axis, r, up=(0, 1, 0), n=32, bulge=0.0, rings=3, sx=1.0, sy=1.0):
@@ -225,11 +246,12 @@ def draped(body, frame, profile, n=48, deg=30.0, vs=None):
 
 # ---------------------------------------------------------------------------------------------------- turned parts with UVs
 
-def turn(profile, origin, axis, n=48, up=(0, 1, 0), deg=30.0, sx=1.0, sy=1.0, vs=None, arc=(0.0, 2 * math.pi), wave=None, us=1.0):
+def turn(profile, origin, axis, n=48, up=(0, 1, 0), deg=30.0, sx=1.0, sy=1.0, vs=None, arc=(0.0, 2 * math.pi), wave=None, us=1.0, like=None):
     """
     A profile [(radius, along the axis), …] turned round an axis: normals from the profile itself, split at corners
     sharper than `deg`; the visible side is on the right of the profile's direction. UV: u = round (× us), v = along the
-    profile (0 … 1) or `vs`. wave: a function (angle, row share) → radius factor (hexagons, facets).
+    profile (0 … 1) or `vs`. wave: a function (angle, row share) → radius factor (hexagons, facets). like: {run: other run},
+    runs that take another one's normal (a chamfer thinner than a pixel that of the face beside it).
     """
     pr = np.asarray(profile, float)
     e1, e2, a = pk.basis(axis, up)
@@ -240,6 +262,10 @@ def turn(profile, origin, axis, n=48, up=(0, 1, 0), deg=30.0, sx=1.0, sy=1.0, vs
     d = np.diff(pr, axis=0)
     ln = np.linalg.norm(d, axis=1)
     sn = np.stack([d[:, 1], -d[:, 0]], 1) / ln[:, None]                  # each run's normal in (r, axis)
+    if like:
+        own = sn.copy()
+        for i, j in like.items():
+            sn[i] = own[j]
     rows = []                                                              # (r, a, nr, na, v), None = a break
     m = len(pr)
     rows.append((*pr[0], *sn[0], v[0]))
@@ -318,8 +344,8 @@ def over(place, q, h, e=2e-4):
 def prism(outline2, a, b, place, r=0.0, seg=2, deg=35.0, flat=None):
     """
     A flat outline (u, v) with thickness: `place(u, v, h)` → points, h from a (hidden end) to b (seen end, rim rolled by r).
-    For ribs, badges, brackets. The roll belongs to the top up to its middle, then to the side; flat (what stands less than
-    5 mm over h = 0 unless told otherwise): the top's normal throughout.
+    For ribs, badges, brackets. The roll has the top's normal, being thinner than a pixel; flat (what stands less than 5 mm
+    over h = 0 unless told otherwise): the sides too.
     """
     Q = np.asarray(outline2, float)
     if pk.area2(Q) < 0:
@@ -352,7 +378,7 @@ def prism(outline2, a, b, place, r=0.0, seg=2, deg=35.0, flat=None):
     T = np.concatenate([np.stack([c, c + n, c + 2 * n], 1), np.stack([c, c + 2 * n, c + 3 * n], 1)])
     for k in range(len(rows) - 1):
         V = np.concatenate([X[k], X[k + 1], X[k + 1][j], X[k][j]])
-        top_ = flat or (k > 0 and (k - 0.5) / seg >= 0.499)
+        top_ = flat or k > 0
         N = np.concatenate([up, up, up[j], up[j]]) if top_ else np.concatenate([s0, s0, s1, s1])
         fn = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
         t = T if dot(fn, np.concatenate([out, out])).sum() >= 0 else T[:, ::-1]
@@ -429,6 +455,90 @@ def from_mesh(mesh, deg=35.0, uvs=()):
 def add_mesh(soup, mesh, node='body', group='', deg=35.0, uvs=(), rename=None):
     for m, part, uv in from_mesh(mesh, deg, uvs):
         soup.add((rename or {}).get(m, m), part, uv=uv, node=node, group=group)
+
+
+# ---------------------------------------------------------------------------------------------------- door mirrors
+
+class Housing:
+    """
+    A door mirror's housing: a dome over the closed outline of its opening, with a facet cut in below a fold. Its own frame:
+    w outwards along the glass, y up (the car's), d forwards out of the glass; `beta`: how far the glass is turned towards the
+    driver, `at`: (x, z) of w = d = 0. outline: (w, y) points; middle: its (w, y); deep(w, y): the dome's depth; low: the
+    dome's lower half is drawn down to 1 / low of the outline's; fold(w) → y, slope(w): the facet under the fold (its depth
+    falls by `slope` a metre down). `body` is the housing without its back, `outline`: the opening's line in space.
+    """
+
+    def __init__(self, outline, deep, beta, at, middle, fold=None, slope=None, low=1.0, big=1.03, soft=0.009):
+        self.O = np.asarray(outline, float)
+        self.mid = np.asarray(middle, float)
+        self.c, self.s, self.at = math.cos(beta), math.sin(beta), np.asarray(at, float)
+        self.fold = fold
+        poly = sk.Poly(self.O)
+        d = self.O - self.mid
+        a = np.arctan2(d[:, 1], d[:, 0])
+        o = np.argsort(a)
+        a, r = a[o], np.hypot(d[:, 0], d[:, 1])[o]
+        t = np.arange(-24, 97) * 2 * math.pi / 72 - math.pi
+        R = sk.Curve(*zip(t, np.interp((t + math.pi) % (2 * math.pi) - math.pi, np.concatenate([a - 2 * math.pi, a, a + 2 * math.pi]), np.tile(r, 3))))
+
+        def share(w, y):
+            u = y - self.mid[1]
+            u = u * (low + (1 - low) * sk.ramp(-0.03, 0.03, u))
+            v = w - self.mid[0]
+            return np.hypot(v, u) / (big * R(np.arctan2(u, v)))
+
+        def top(w):
+            yf = fold(w)
+            return deep(w, yf) * np.sqrt(np.maximum(1 - share(w, yf) ** 2, 0))
+
+        def f(x, y, z):
+            w, yy, d = np.moveaxis(self.local(np.stack([x, y, z], -1)), -1, 0)
+            d = np.maximum(d, 0)
+            g = (np.sqrt(share(w, yy) ** 2 + (d / np.maximum(deep(w, yy), 0.006)) ** 2 + 1e-9) - 1) * 0.06
+            if fold is not None:
+                m = slope(w)
+                g = sk.smax(g, (d - top(w) + m * (fold(w) - yy)) / np.sqrt(1 + m * m), soft * sk.ramp(0.0, 0.3, m) + 1e-5) * 1.0
+            k = 0.003 + 0.009 * sk.ramp(0.0, -0.035, yy - self.mid[1])
+            return sk.smax(g, poly.sd(w, yy, 0.5) - 0.0011, k)
+        self.body = sk.Body(f)
+        self.outline = self.world(self.O[:, 0], self.O[:, 1], np.zeros(len(self.O)))
+        self.top = top
+
+    def local(self, P):
+        P = np.asarray(P, float)
+        x, z = P[..., 0] - self.at[0], P[..., 2] - self.at[1]
+        return np.stack([x * self.c - z * self.s, P[..., 1], x * self.s + z * self.c], -1)
+
+    def world(self, w, y, d):
+        w, y, d = np.broadcast_arrays(np.asarray(w, float), np.asarray(y, float), np.asarray(d, float))
+        return np.stack([self.at[0] + w * self.c + d * self.s, y, self.at[1] - w * self.s + d * self.c], -1)
+
+
+def add_housing(soup, h, lip=0.0075, sunk_=0.0100, mirror='mirror_chrome', frame='satin_black', **k):
+    """the dome cut along its outline, its lip turned in, the black frame and the glass `sunk_` behind it"""
+    c = h.mid
+    G = sk.Globe(h.world(c[0], c[1], 0.012), 1, 0.13)
+    k = {'h': 0.040, 'tol': 0.0003, 'bend': 2.2, 'turn': 20.0, 'lmin': 0.004, **k}
+    line = pk.snap(h.body, sk.resample(h.outline, 0.004, closed=True))
+    rows = []
+    if h.fold is not None:
+        w = np.linspace(h.O[:, 0].min() + 0.012, h.O[:, 0].max() - 0.012, 60)
+        for o in (-0.014, -0.007, 0.0, 0.007, 0.014):
+            rows.append(pk.snap(h.body, h.world(w, h.fold(w) + o, h.top(w))))
+        rows = [rows]
+    soup.add('paint', arrays(pk.panel(h.body, G, loop_of(line, pk.raw()), creases=rows, **k)), both=True, group='mirror')
+    q = h.local(line)
+    t = unit(np.roll(q, -1, 0) - np.roll(q, 1, 0))[:, :2]
+    n = np.stack([-t[:, 1], t[:, 0]], 1)
+    n = n if (n * (c - q[:, :2])).sum() > 0 else -n
+    row = lambda s, d: h.world(q[:, 0] + n[:, 0] * s, q[:, 1] + n[:, 1] * s, np.full(len(q), d))
+    back = h.world(0.0, 0.0, -1.0) - h.world(0.0, 0.0, 0.0)
+    a = np.linspace(0, math.pi / 2, 4)
+    rows = [row(lip * 0.6 * (1 - math.cos(x)), -lip * 0.6 * math.sin(x)) for x in a] + [row(lip, -lip * 0.6)]
+    soup.add('paint', facing(pk.loft(np.array(rows), True, deg=70), back), both=True, group='mirror')
+    rows = [row(lip, -lip * 0.6), row(lip + 0.0015, sunk_), row(lip + 0.0050, sunk_ + 0.0005)]
+    soup.add(frame, facing(pk.loft(np.array(rows), True, deg=40), back), both=True, group='mirror')
+    soup.add(mirror, facing(pk.polygon(row(lip + 0.0045, sunk_ - 0.0003)), back), both=True, group='mirror')
 
 
 # ---------------------------------------------------------------------------------------------------- moving parts about

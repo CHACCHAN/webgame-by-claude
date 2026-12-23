@@ -44,15 +44,17 @@ def looks(rim, mats):
 
 def rim_part():
     sides = [(0.0800, 30.0), (0.0815, 24.5), (0.0860, 18.2), (0.0920, 14.0)] + [(r, math.degrees(math.asin(w / r))) for r, w in HALF_WIDTH] + [(0.2395, 4.55), (0.2425, 5.4), (0.2440, 6.6)]
-    star, _ = fk.wheel_star(FACE, sides, 0.0745, 0.2443, 6, thick=0.0290, roll=0.0046, crown=lambda r: 0.0040 * np.clip((0.26 - r) / 0.06, 0.45, 1.0), tol=0.0003, bend=5.0, turn=30.0, h=0.034, lmax=0.05)
+    star, _ = fk.wheel_star(FACE, sides, 0.0745, 0.2443, 6, thick=0.0290, roll=0.0046, seam=False, crown=lambda r: 0.0040 * sk.ramp(0.076, 0.105, r) * np.clip((0.26 - r) / 0.06, 0.45, 1.0),
+                            tol=0.0003, bend=5.0, turn=30.0, h=0.034, lmax=0.05)
     out = [('rim', star, None)]
     X = (1, 0, 0)
     shell = [(0.2467, 0.1130), (0.2467, 0.1222), (0.2453, 0.1236), (0.2442, 0.1236), (0.2428, 0.1222), (0.2422, 0.1186), (0.2268, 0.1172), (0.2256, 0.1160), (0.2240, 0.1112), (0.2226, 0.1098)]
-    out.append(('rim', fk.turn(shell, (0, 0, 0), X, 60, deg=32)[:3], None))
+    out.append(('rim', fk.turn(shell, (0, 0, 0), X, 60, deg=32, like={1: 2, 3: 2, 6: 5, 8: 7})[:3], None))
     barrel = [(0.2226, 0.1098), (0.2040, 0.0850), (0.2006, 0.0780), (0.2000, 0.0), (0.2030, -0.0640), (0.2150, -0.0960), (0.2330, -0.1040), (0.2448, -0.1190), (0.2467, -0.1180), (0.2467, -0.1100)]
     out.append(('rim_barrel', fk.turn(barrel, (0, 0, 0), X, 60, deg=32)[:3], None))
     # the hub: a shallow cone, the hexagonal collar, the cap
-    out.append(('rim', fk.turn([(0.0738, 0.0860), (0.0738, 0.0958), (0.0728, 0.0968), (0.0540, 0.0982), (0.0450, 0.0986)], (0, 0, 0), X, 40, deg=30)[:3], None))
+    f0 = float(FACE(0.0750))
+    out.append(('rim', fk.turn([(0.0752, f0 - 0.0002), (0.0700, f0 + 0.0002), (0.0540, 0.0982), (0.0450, 0.0986)], (0, 0, 0), X, 40, deg=60)[:3], None))
     a = np.arange(6) * math.pi / 3 + math.pi / 6
     hexa = np.stack([0.0435 * np.cos(a), 0.0435 * np.sin(a)], 1)
     place = lambda u, v, h: np.stack([np.asarray(h, float) + 0 * np.asarray(u, float), np.asarray(v, float), -np.asarray(u, float)], -1)
@@ -167,10 +169,12 @@ def floor(soup, L):
 def tailpipe(soup, L):
     c, a = np.array(TIP), unit(np.array([0.0, 0.020, -1.0]))
     r = 0.0475
-    prof = [(0.0300, -0.330), (0.0380, -0.300), (r - 0.004, -0.190), (r, -0.165), (r, -0.0040), (r - 0.0006, -0.0012), (r - 0.0018, 0.0), (r - 0.0032, -0.0008), (r - 0.0040, -0.0040)]
+    prof = [(0.0300, -0.330), (0.0380, -0.300), (r - 0.004, -0.190), (r, -0.165), (r, -0.0016), (r - 0.0010, 0.0), (r - 0.0040, 0.0)]
     soup.add('u_exhaust_tip', fk.turn(prof[:4], c, a, 48, deg=40)[:3], group='pipe')
-    soup.add('chrome_tip', fk.turn(prof[3:], c, a, 48, deg=40)[:3], group='pipe')
-    soup.add('u_exhaust', fk.turn([(r - 0.0040, -0.0040), (r - 0.0050, -0.150), (0.0300, -0.200)], c, a, 40, deg=40)[:3], group='pipe')
+    # the rolled end is one bright ring that looks back; the wall behind it goes from metal to soot
+    soup.add('chrome_tip', fk.turn(prof[3:], c, a, 48, deg=40, like={1: 2})[:3], group='pipe')
+    soup.add('u_exhaust_tip', fk.turn([(r - 0.0040, 0.0), (r - 0.0044, -0.022)], c, a, 40, deg=40)[:3], group='pipe')
+    soup.add('u_exhaust', fk.turn([(r - 0.0044, -0.022), (r - 0.0050, -0.150), (0.0300, -0.200)], c, a, 40, deg=40)[:3], group='pipe')
     soup.add('u_seal', fk.turn([(0.0300, -0.200), (0.0, -0.200)], c, a, 24, deg=40)[:3], group='pipe')
 
 

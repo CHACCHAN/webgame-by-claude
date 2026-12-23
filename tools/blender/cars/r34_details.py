@@ -19,7 +19,7 @@ from panelkit import CUT, raw, unit
 SH, HO, NO, ST, BO, LI = R.SHELL, R.HOUSE, R.NOSE, R.STERN, R.HOOD, R.LIP
 ramp = sk.ramp
 
-PANE, HOLE, LAMP_HOLE = raw(), raw(), raw(0.0022, 0.008)
+PANE, HOLE, LAMP_HOLE = raw(), raw(), pk.Edge(gap=0.0)
 
 
 def box(soup, mat, c, size, r=0.002, turn=None, **k):
@@ -156,7 +156,7 @@ def front_lip(soup, L):
     for x0 in (-0.60, -0.36, -0.12, 0.12, 0.36, 0.60):
         i = g(x0)
         c = np.array([C[i, 0] + out[i, 0] * 0.009, y[i] + 0.0085, C[i, 2] + out[i, 1] * 0.009])
-        soup.add('bolt', fk.turn([(0.0085, 0.0), (0.0075, 0.0022), (0.0045, 0.0036), (0.0, 0.0040)], c, (0, 1, 0), 16, up=(0, 0, 1), sx=1.9)[:3], group='front')
+        soup.add('satin_black', fk.turn([(0.0085, 0.0), (0.0075, 0.0022), (0.0, 0.0030)], c, (0, 1, 0), 16, up=(0, 0, 1), sx=1.9, deg=80)[:3], group='front')
 
 
 # ---------------------------------------------------------------------------------------------------- headlamps
@@ -267,7 +267,8 @@ def tail_lamps(soup, L):
         f = fr[k]
         n = 48 if k == 0 else 42
         put = lambda mat, part, group='lamps': soup.add(mat, part[:3], uv=part[3] if len(part) > 3 else None, both=True, group=group)
-        put('rubber_seal', fk.draped(SH, f, [(r + 0.0040, -0.0060), (r + 0.0012, 0.0002), (r - 0.0012, 0.0014), (r - 0.0034, 0.0008), (r - 0.0040, -0.0030)], n, 60))
+        ring = fk.draped(SH, f, [(r + 0.0030, -0.0050), (r + 0.0008, 0.0002), (r - 0.0034, 0.0006), (r - 0.0040, -0.0030)], n, 60)
+        put('rubber_seal', (ring[0], SH.normal(ring[0]), ring[2]))
         put('lamp_cover', fk.draped(SH, f, [(r - 0.0036, -0.0010), (r - 0.0042, 0.0012), (r - 0.0062, 0.0024), (r * 0.80, 0.0042), (r * 0.55, 0.0056), (r * 0.28, 0.0063), (0.0, 0.0065)], n, 60), 'lamp_cover')
         # the ring: a shallow dish of prisms (drawn), a bright lip, the well in the middle
         q = 0.490 if k == 0 else 0.530
@@ -393,7 +394,7 @@ DOOR_GLASS = [(-0.5050, 0.9000), (-0.4960, 0.9700), (-0.4650, 1.1000), (-0.4250,
               (0.2000, 1.1480), (0.3000, 1.0950), (0.4000, 1.0330), (0.5000, 0.9640), (0.5700, 0.9100), (0.5760, 0.8800)]
 QUARTER_GLASS = [(-0.5830, 0.9410), (-0.5700, 0.9880), (-0.5250, 1.1450), (-0.4960, 1.2350), (-0.5100, 1.2420), (-0.6000, 1.2360), (-0.6800, 1.2210), (-0.7550, 1.1880), (-0.8400, 1.1300),
                  (-0.9200, 1.0700), (-0.9800, 1.0180), (-1.0150, 0.9820), (-1.0200, 0.9690), (-1.0080, 0.9620), (-0.8000, 0.9510)]
-PILLAR = [(-0.5900, 0.9250), (-0.5060, 0.9250), (-0.4660, 1.0900), (-0.4240, 1.2440), (-0.4930, 1.2470), (-0.5260, 1.1500)]
+PILLAR = [(-0.5900, 0.9250), (-0.5005, 0.9250), (-0.4915, 0.9700), (-0.4605, 1.1000), (-0.4190, 1.2360), (-0.4170, 1.2460), (-0.4930, 1.2470), (-0.5260, 1.1500)]
 
 
 def side_glass(soup, L):
@@ -412,7 +413,7 @@ def side_glass(soup, L):
     belt = P.side_line(np.stack([zz, np.where(zz > -0.560, R.BELT_Y(zz) - 0.012, R.BELT_Y(zz) + 0.0045)], 1), SH, smooth=False)
     outline = np.vstack([W, belt[1:-1]])
     outline = pk.snap(HO, outline)
-    rim = raw(0.0030, 0.006)
+    rim = raw(0.0030, 0.006, flat=True)
     p = pk.panel(HO, X, fk.loop_of(outline, HOLE), [fk.loop_of(pk.snap(HO, dg_), rim) for dg_ in (dg_in(dg, inn), dg_in(qg, inn))], h=0.09, tol=0.0004, bend=4.0, turn=26)
     put('satin_black', fk.lifted(p, HO, -0.0014))
     # a raised bead along the drip rail and the pillar's cover
@@ -464,7 +465,7 @@ def door(soup, L):
     plate = [(-0.5185, 0.7930), (-0.5160, 0.7905), (-0.2900, 0.7905), (-0.2860, 0.7960), (-0.2860, 0.8075), (-0.2900, 0.8150), (-0.3500, 0.8290), (-0.4200, 0.8362), (-0.5080, 0.8385), (-0.5185, 0.8320)]
     q = fk.dense(sk.rounded(plate, [0.004, 0.004, 0.004, 0.004, 0.004, 0.006, 0.05, 0.05, 0.010, 0.010], 4), 0.003)
     pl = SH.seen(q[:, 0], q[:, 1], 'x', 1, far=1.3)
-    soup.add('satin_black', fk.plaque(SH, X, fk.inset(SH, pl, -0.0020), 0.0024, 0.0008, bend=5.0, lmax=0.06), both=True, group='seals')
+    soup.add('paint', *fk.shade_ring(SH, pl), both=True, group='door')
     z0, z1, foot = -0.4655, -0.3460, 0.7905
     lay = lambda pts: SH.seen(*sk.resample(np.asarray(pts, float), 0.003).T, 'x', 1, far=1.3)
     joint = lay(sk.rounded([(z0, foot), (z0, 0.8318), (z1, 0.8246), (z1, foot)], [0, 0.005, 0.005, 0], 3))
@@ -480,9 +481,13 @@ def door(soup, L):
     soup.add('satin_black', fk.facing(pk.loft(np.array([on_(zz, np.full(12, yy + v), np.full(12, h)) for v, h in ((0.0004, 0.0100), (-0.0006, 0.0040), (0.0020, -0.0030), (0.0120, -0.0060))]), False, deg=60), (0.4, -1, 0)), both=True, group='seals')
     c = on_(np.array([-0.4940]), np.array([0.8150]), np.array([0.0135]))[0]
     n = SH.normal(c[None])[0]
-    soup.add('satin_black', fk.turn([(0.0140, -0.0005), (0.0138, 0.0006), (0.0124, 0.0006)], c, n, 24, deg=35)[:3], both=True, group='seals')
-    soup.add('chrome', fk.turn([(0.0125, -0.002), (0.0123, 0.0012), (0.0105, 0.0020), (0.0085, 0.0010), (0.0, 0.0012)], c, n, 24, deg=35)[:3], both=True, group='door')
-    box(soup, 'satin_black', c + n * 0.0013, (0.0008, 0.0085, 0.0014), 0.0002, both=True, group='seals')
+    # the lock: a satin disc in the plate
+    a = np.arange(32) * 2 * math.pi / 32
+    e1, e2, _ = pk.basis(n)
+    round_ = lambda r, h: c + n * h + r * (np.cos(a)[:, None] * e1 + np.sin(a)[:, None] * e2)
+    soup.add('paint', *fk.seam_strip(round_(0.0128, 0.0003), np.broadcast_to(n, (32, 3)), 0.0050, gap=0.0008, closed=True), both=True, group='door')
+    soup.add('c_metal', pk.polygon(round_(0.0112, 0.0006), n), both=True, group='door')
+    box(soup, 'satin_black', c + n * 0.0008, (0.0010, 0.0090, 0.0022), 0.0002, both=True, group='seals')
 
 
 def fuel_door(soup, L):
@@ -506,7 +511,7 @@ def repeater(soup, L):
     q = 3.2
     o = np.stack([0.8390 + 0.0320 * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** (2 / q), 0.6850 + 0.0155 * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** (2 / q)], 1)
     ln = SH.seen(o[:, 0], o[:, 1], 'x', 1, far=1.3)
-    soup.add('rubber_seal', fk.plaque(SH, sk.Flat('x'), fk.inset(SH, ln, -0.0016), 0.0012, 0.0008, bend=5), both=True, group='seals')
+    soup.add('paint', *fk.shade_ring(SH, ln, step=0.003), both=True, group='wing')
     p = fk.plaque(SH, sk.Flat('x'), ln, 0.0075, 0.0048, seg=4, bend=4)
     uv = np.stack([(p[0][:, 2] - 0.807) / 0.064, (p[0][:, 1] - 0.6695) / 0.031], 1)
     soup.add('lens_side', p, uv=np.clip(uv, 0, 1), both=True, group='lamps')
@@ -539,66 +544,33 @@ def bonnet(soup, L):
 
 # ---------------------------------------------------------------------------------------------------- mirrors
 
-def _mirror_body():
-    """the housing: deep at its foot, blunt at its outer end, its crown falling to the foot, flat behind (r12 from the front, r36 from the side)"""
-    top = sk.Curve((0.700, 0.9750), (0.760, 1.0010), (0.800, 1.0190), (0.840, 1.0300), (0.880, 1.0345), (0.920, 1.0340), (0.960, 1.0260), (1.010, 1.0090))
-    bot = sk.Curve((0.700, 0.9180), (0.760, 0.9110), (0.800, 0.9070), (0.840, 0.9040), (0.880, 0.9030), (0.920, 0.9040), (0.960, 0.9080), (1.010, 0.9160))
-    deep = sk.Curve((0.700, 0.128), (0.760, 0.134), (0.800, 0.136), (0.840, 0.134), (0.880, 0.126), (0.920, 0.113), (0.960, 0.095), (1.010, 0.070))
-    zr = lambda x: 0.3720 + 0.10 * (x - 0.86)                              # the glass looks a little outwards
-
-    def f(x, y, z):
-        c, b = 0.5 * (top(x) + bot(x)), 0.5 * (top(x) - bot(x))
-        xi = 0.7690 + 0.0200 * sk.ramp(0.938, 0.966, y)                    # under the fold the housing runs on towards its foot
-        u = (x - 0.5 * (xi + 0.9880)) / (0.5 * (0.9880 - xi))
-        v = (y - c) / np.maximum(b, 0.01)
-        w = np.maximum(z - zr(x), 0) / deep(x)
-        # the crown slopes to the front, the underside stays level
-        v = v + 0.34 * w * w * sk.ramp(-0.6, 1.0, v)
-        q = (np.abs(u) ** 4.6 + np.abs(v) ** 3.6 + w ** 2.6 + 1e-9) ** (1 / 3.4)
-        # a fold along the lower third
-        g = (y - (bot(x) + 0.36 * (top(x) - bot(x)))) / 0.012
-        q = q + 0.030 * (0.5 - 0.5 * np.tanh(g)) * sk.ramp(0.10, 0.45, w) * sk.ramp(1.0, 0.75, np.abs(u))
-        return sk.smax((q - 1) * 0.060, zr(x) - z, 0.008)
-    return sk.Body(f), zr
+def _housing():
+    """fitted to its outline in r12 and r07 from the front, r36 from the side and r39 from behind (all four within 5 mm)"""
+    B = np.array([(-0.112, 0.930), (-0.106, 0.945), (-0.098, 0.968), (-0.086, 0.992), (-0.066, 1.008), (-0.035, 1.0165), (0.005, 1.0205), (0.045, 1.0200), (0.075, 1.0130), (0.094, 0.9970),
+                  (0.103, 0.972), (0.105, 0.945), (0.100, 0.922), (0.086, 0.908), (0.055, 0.9020), (0.010, 0.8985), (-0.040, 0.8960), (-0.090, 0.9000), (-0.108, 0.912)])
+    w, y = B[:, 0], B[:, 1] - 0.96
+    w = np.where(w < 0, w * 1.2100, w * 0.8699) + 0.014 * y
+    o = sk.through(np.stack([w, 0.96 + y * np.where(y > 0, 1.1505, 0.8590)], 1), step=0.005, closed=True)
+    deep = lambda w, y: (0.0676 - 0.348 * w + 0.61 * w * w) * (1 - 2.21 * (y - 0.96))
+    fold = lambda w: 0.9350 + 0.055 * w                                     # rising outwards (r12)
+    slope = lambda w: 0.987 * ramp(0.100, 0.030, w)
+    return fk.Housing(o, deep, 0.3564, (0.8737, 0.3974), (-0.010, 0.955), fold, slope, low=0.7368)
 
 
-MIRROR, MIRROR_Z = _mirror_body()
+MIRROR = _housing()
 
 
 def mirrors(soup, L):
-    c = np.array([0.8820, 0.9660, 0.4000])
-    # rays from inside: the rim round the glass, a little behind the widest line
-    a = np.arange(96) * 2 * math.pi / 96
-    D = np.stack([np.cos(a), np.sin(a), np.zeros(96)], 1)
-    O = np.stack([np.full(96, c[0]), np.full(96, c[1]), np.full(96, 0.0)], 1)
-    line = []
-    for d, o in zip(D, O):
-        lo, hi = 0.02, 0.16
-        for _ in range(34):
-            m = (lo + hi) / 2
-            p = np.array([o[0] + d[0] * m, o[1] + d[1] * m, 0.0]); p[2] = MIRROR_Z(p[0]) + 0.010
-            lo, hi = (m, hi) if MIRROR(p[None])[0] < 0 else (lo, m)
-        p = np.array([o[0] + d[0] * lo, o[1] + d[1] * lo, 0.0]); p[2] = MIRROR_Z(p[0]) + 0.010
-        line.append(p)
-    line = np.array(line)
-    G = sk.Globe((0.8820, 0.9660, 0.3920), 1, 0.13)
-    soup.add('paint', fk.arrays(pk.panel(MIRROR, G, fk.loop_of(line, raw()), h=0.045, tol=0.0003, bend=3.2, turn=24, lmin=0.005)), both=True, group='mirror')
-    # behind the rim: a narrow painted band, the black frame, the glass
-    k = lambda s, dz: np.stack([c[0] + (line[:, 0] - c[0]) * s, c[1] + (line[:, 1] - c[1]) * s, MIRROR_Z(line[:, 0]) + dz], 1)
-    rows = np.array([line, k(0.990, 0.0030), k(0.965, 0.0000), k(0.935, 0.0004), k(0.925, 0.0060)])
-    soup.add('paint', fk.facing(pk.loft(rows[:4], True, deg=60), (0, 0, -1)), both=True, group='mirror')
-    soup.add('satin_black', fk.facing(pk.loft(np.array([k(0.935, 0.0004), k(0.925, 0.0130), k(0.900, 0.0135)]), True, deg=40), (0, 0, -1)), both=True, group='mirror')
-    soup.add('mirror_chrome', fk.facing(pk.polygon(k(0.905, 0.0125)), (0, 0, -1)), both=True, group='mirror')
-    # the foot: a wedge from the sail into the housing's inner end, falling to the front (r36, r12); the seam between them
+    fk.add_housing(soup, MIRROR)
+    # the foot: from the sail, which it leaves in a fillet, into the housing's inner end, falling to the front (r12, r36)
     S = []
-    for x, z0, zk, z1, yb, yt in ((0.7300, 0.4380, 0.5000, 0.6040, 0.9020, 0.9480), (0.7480, 0.4350, 0.4950, 0.5900, 0.9025, 0.9480), (0.7680, 0.4280, 0.4900, 0.5650, 0.9030, 0.9470),
-                                  (0.7860, 0.4200, 0.4800, 0.5350, 0.9040, 0.9455), (0.8050, 0.4150, 0.4700, 0.5050, 0.9075, 0.9430), (0.8300, 0.4150, 0.4500, 0.4750, 0.9130, 0.9380)):
-        q = sk.rounded([(z0, yb), (z1, yb), (z1, yb + 0.0080), (zk, yt), (z0, yt)], [0.010, 0.005, 0.006, 0.030, 0.010], 4)
+    for x, z0, z1, yb, yt in ((0.7280, 0.4180, 0.5950, 0.9000, 0.9540), (0.7345, 0.4230, 0.5650, 0.9010, 0.9450), (0.7410, 0.4265, 0.5460, 0.9020, 0.9390), (0.7500, 0.4290, 0.5310, 0.9030, 0.9350),
+                              (0.7650, 0.4300, 0.5180, 0.9040, 0.9325), (0.7850, 0.4280, 0.5080, 0.9065, 0.9320), (0.8100, 0.4250, 0.4920, 0.9110, 0.9310)):
+        zk = z1 - 0.62 * (z1 - z0)
+        q = sk.rounded([(z0, yb), (z1, yb), (z1, yb + 0.0110), (zk, yt), (z0, yt)], [0.010, 0.006, 0.010, 0.030, 0.010], 4)
         S.append(np.stack([np.full(len(q), x), q[:, 1], q[:, 0]], 1))
     soup.add('paint', out_of(pk.loft(np.array(S), True, deg=60)), both=True, group='mirror')
     soup.add('paint', fk.facing(pk.polygon(S[-1]), (1, 0, 0)), both=True, group='mirror')
-    ring = S[3] + np.array([0.0015, 0, 0])
-    soup.add('satin_black', pk.tube(ring, 0.0011, 5, closed=True), both=True, group='seals')
     sail = [(0.6150, 0.9070), (0.4130, 1.0240), (0.4040, 1.0210), (0.4230, 0.9830), (0.4430, 0.9460), (0.4470, 0.9040)]
     o = fk.dense(sk.rounded(sail, [0.004, 0.004, 0.004, 0.0, 0.0, 0.004], 4), 0.004)
     ln = HO.seen(o[:, 0], o[:, 1], 'x', 1, far=1.3)
@@ -660,8 +632,9 @@ def wipers(soup, L):
 def rear_wing(soup, L):
     """two feet on the boot, a blade with a lip under it between pods (r36 from the side, r38 from behind, r11 for the feet)"""
     # pods: the side view's outline as a pillow 33 mm thick
-    pod = [(-2.2050, 1.1530), (-2.2015, 1.1660), (-2.1915, 1.1738), (-2.1760, 1.1755), (-2.1400, 1.1695), (-2.0650, 1.1545), (-1.9900, 1.1380), (-1.9400, 1.1225), (-1.9315, 1.1080), (-1.9385, 1.0930), (-1.9600, 1.0855),
-           (-2.0050, 1.0765), (-2.0650, 1.0705), (-2.1100, 1.0728), (-2.1475, 1.0818), (-2.1775, 1.1025), (-2.1970, 1.1320)]
+    pod = [(-2.2000, 1.1460), (-2.1965, 1.1640), (-2.1860, 1.1722), (-2.1640, 1.1734), (-2.1400, 1.1690), (-2.1000, 1.1610), (-2.0600, 1.1530), (-2.0200, 1.1454), (-1.9800, 1.1380), (-1.9480, 1.1326), (-1.9310, 1.1272),
+           (-1.9232, 1.1180), (-1.9250, 1.1085), (-1.9340, 1.0992), (-1.9520, 1.0908), (-1.9800, 1.0830), (-2.0200, 1.0758), (-2.0600, 1.0717), (-2.0880, 1.0706), (-2.1160, 1.0725), (-2.1400, 1.0790), (-2.1600, 1.0895),
+           (-2.1755, 1.1045), (-2.1880, 1.1245)]
     q = np.array(sk.through(pod * 3, step=0.0030, closed=False))
     i, j = (int(np.argmin(np.linalg.norm(q - p, axis=1) + 9.0 * (np.abs(np.arange(len(q)) / len(q) - w) > 0.17))) for p, w in ((pod[0], 0.33), (pod[0], 0.67)))
     o = sk.resample(q[i:j], 0.0095, closed=True)
@@ -675,12 +648,22 @@ def rear_wing(soup, L):
         soup.add('paint', fk.facing(pk.loft(rows, True, deg=60), (s, 0, 0)), both=True, group='wing')
         soup.add('paint', fk.facing(pk.polygon(rows[-1]), (s, 0, 0)), both=True, group='wing')
     # the oval cover with its bolt on the pod's outside
-    a = np.arange(32) * 2 * math.pi / 32
-    cz, cy, rot_ = -2.1590, 1.1270, math.radians(-38)
-    u, v = 0.0390 * np.cos(a), 0.0225 * np.sin(a) * (1 + 0.25 * np.cos(a))
-    ov = np.stack([np.full(32, 0.6720 + t + 0.0004), cy + u * math.sin(rot_) + v * math.cos(rot_), cz + u * math.cos(rot_) - v * math.sin(rot_)], 1)
-    soup.add('paint', *fk.seam_strip(ov, np.broadcast_to([1.0, 0, 0], ov.shape), 0.0080, closed=True), both=True, group='wing')
-    soup.add('satin_black', fk.turn([(0.0070, 0.0), (0.0068, 0.0010), (0.0050, 0.0012), (0.0044, -0.0010), (0.0, -0.0010)], (0.6720 + t, 1.1110, -2.1450), (1, 0, 0), 18, deg=40)[:3], both=True, group='seals')
+    lid = [(-2.1840, 1.1552), (-2.1800, 1.1620), (-2.1680, 1.1640), (-2.1520, 1.1600), (-2.1380, 1.1500), (-2.1260, 1.1340), (-2.1140, 1.1180), (-2.1088, 1.1080), (-2.1112, 1.1008), (-2.1220, 1.0992), (-2.1360, 1.1020),
+           (-2.1520, 1.1100), (-2.1660, 1.1220), (-2.1780, 1.1360), (-2.1840, 1.1480)]
+    ov = sk.through(lid, step=0.005, closed=True)
+    rim, reach = sk.Poly(o), 0.026 * np.array([0.0, 0.12, 0.32, 0.62, 1.0])
+    bulge = lambda z, y: 0.6720 + np.interp(-rim.sd(z, y), reach, [h for _, h in S])
+
+    def lay(V, d=0.0004, e=5e-4):
+        z, y = V[:, 2], V[:, 1]
+        n = np.stack([np.ones(len(V)), (bulge(z, y - e) - bulge(z, y + e)) / (2 * e), (bulge(z - e, y) - bulge(z + e, y)) / (2 * e)], 1)
+        n = unit(n)
+        return np.stack([bulge(z, y), y, z], 1) + n * d, n
+    ov = np.stack([np.zeros(len(ov)), ov[:, 1], ov[:, 0]], 1)
+    soup.add('paint', *fk.seam_strip(ov, np.broadcast_to([1.0, 0, 0], ov.shape), 0.0070, gap=0.0008, closed=True, lay=lay), both=True, group='wing')
+    a = np.arange(18) * math.pi / 9
+    bolt, _ = lay(np.stack([np.zeros(18), 1.1132 + 0.0070 * np.sin(a), -2.1308 + 0.0070 * np.cos(a)], 1), 0.0007)
+    soup.add('satin_black', pk.polygon(bolt, (1, 0, 0)), both=True, group='seals')
     # the blade: a thin wing section, a narrow slot, the lip under its rear edge; both end inside the pods
     xs = np.linspace(-0.668, 0.668, 9)
     dz, dy = -0.0270, 0.0010
@@ -696,24 +679,37 @@ def rear_wing(soup, L):
     rows = np.array([np.stack([np.full(len(lip), x), lip[:, 1] + dy, lip[:, 0] + dz], 1) for x in xs])
     soup.add('paint', out_of(pk.loft(rows, True, deg=40)), group='wing')
     for x in (-0.33, 0.0, 0.33):
-        box(soup, 'satin_black', (x, 1.1300, -2.1120), (0.0050, 0.026, 0.040), 0.0010, group='seals')
-    # the feet: a blade-like upright whose lower end flares into the boot
+        box(soup, 'satin_black', (x, 1.1300, -2.1120), (0.0080, 0.022, 0.022), 0.0010, group='seals')
+    # the feet: an upright 34 mm thick, its rear edge plumb, its front edge leaning back; it stands on a foot plate that runs out
+    # mostly to the inside, with a hollow between them (r36, r38, r39, r11)
+    front = lambda y: np.interp(y, (0.990, 0.999, 1.009, 1.023, 1.037, 1.057, 1.078, 1.098, 1.120), (-1.8945, -1.9000, -1.9120, -1.9240, -1.9340, -1.9480, -1.9610, -1.9750, -1.9900))
+    a = np.arange(40) * 2 * math.pi / 40
+
+    def ring(x0, x1, z0, z1, r):
+        """a rectangle with round corners, 40 points by bearing (the same bearing on every ring)"""
+        q = sk.resample(np.array(sk.rounded([(x0, z0), (x1, z0), (x1, z1), (x0, z1)], r, 6)), 0.001, closed=True)
+        c = np.array([0.4355, 0.5 * (z0 + z1)])
+        d = (q - c) / np.array([1.0, 3.2])                                 # (a long section: bearings by its own shape)
+        b = np.arctan2(d[:, 1], d[:, 0])
+        o = np.argsort(b)
+        b, q = b[o], q[o]
+        b3 = np.concatenate([b - 2 * math.pi, b, b + 2 * math.pi])
+        w = (a + math.pi) % (2 * math.pi) - math.pi
+        return np.stack([np.interp(w, b3, np.tile(q[:, k], 3)) for k in (0, 1)], 1)
+    base = ring(0.3530, 0.4600, -2.1350, -1.8930, 0.012)
+    ground = SH.seen(base[:, 0], base[:, 1], 'y', 1, far=1.12, near=0.7)
     rows = []
-    for t_ in (0.0, 0.05, 0.12, 0.20, 0.30, 0.45, 0.70, 1.0):
-        y = 0.9750 + 0.1230 * t_
-        fl = (1 - min(t_ / 0.32, 1)) ** 2.4
-        zr = np.interp(t_, (0, 0.22, 0.76, 1.0), (-2.1310, -2.1300, -2.1220, -2.1180)) - 0.0180 * fl
-        zf = np.interp(t_, (0, 0.22, 0.76, 1.0), (-1.9300, -1.9290, -1.9790, -1.9980)) + 0.0220 * fl
-        hw = 0.0132 + 0.0250 * fl
-        w = np.arange(24) * 2 * math.pi / 24
-        cz, hz = 0.5 * (zr + zf), 0.5 * (zf - zr)
-        xx = 0.4600 - 0.0150 * t_ + hw * np.sign(np.sin(w)) * np.abs(np.sin(w)) ** 0.85
-        rows.append(np.stack([xx, np.full(24, y), cz + hz * np.cos(w)], 1))
-    rows = np.array(rows)
-    for k in range(3):                                                     # its lowest rows lie on the boot
-        g = SH.seen(rows[k][:, 0], rows[k][:, 2], 'y', 1, far=1.12, near=0.7)
-        rows[k][:, 1] = g[:, 1] + (-0.002, 0.0022, 0.0060)[k]
-    soup.add('paint', out_of(pk.loft(rows, True, deg=60)), both=True, group='wing')
+    for h, k in ((-0.003, 1.0), (0.0030, 1.0), (0.0055, 0.985), (0.0075, 0.86), (0.0110, 0.66), (0.0160, 0.46), (0.0230, 0.29), (0.0330, 0.155), (0.0470, 0.065), (0.0660, 0.015), (0.0880, 0.0), (0.1100, 0.0)):
+        y = 0.9905 + h
+        col = ring(0.4185, 0.4525, -2.1100, float(front(y)), 0.0095)
+        q = col + (base - col) * k
+        g = ground[:, 1] + h if h < 0.02 else (ground[:, 1] + h) * (1 - ramp(0.02, 0.05, h)) + y * ramp(0.02, 0.05, h)
+        g = np.minimum(g, np.interp(q[:, 1], (-2.140, -2.107, -2.035, -2.022, -1.990, -1.950), (1.1230, 1.1120, 1.0940, 1.1120, 1.1080, 1.1050)))
+        rows.append(np.stack([q[:, 0], g, q[:, 1]], 1))
+    q = rows[-1]
+    rows.append(np.stack([q[:, 0], np.interp(q[:, 2], (-2.140, -2.107, -2.035, -2.022, -1.990, -1.950), (1.1230, 1.1120, 1.0940, 1.1120, 1.1080, 1.1050)) + 1e-4, q[:, 2]], 1))
+    soup.add('paint', out_of(pk.loft(np.array(rows), True, deg=75)), both=True, group='wing')
+    soup.add('paint', *fk.shade_ring(SH, ground), both=True, group='boot')
 
 
 def fk_inset2(o, w):

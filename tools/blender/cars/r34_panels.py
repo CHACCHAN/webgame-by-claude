@@ -18,7 +18,7 @@ SH, LO, HO, NO, ST, BO, LI = R.SHELL, R.LOWER, R.HOUSE, R.NOSE, R.STERN, R.HOOD,
 GAP, DOOR = Edge(gap=0.0021), Edge(gap=0.0022)
 FINE, SILL = Edge(gap=0.0014), Edge(gap=0.0006)                             # between bumper, lip and skirt; where the wings stand on the sill's cover
 REST = Edge(gap=0.0)                                                       # an edge that ends under rubber or another part
-ARCH, HEM = raw(0.0035, 0.024), raw(0.0030, 0.012)
+ARCH, HEM = raw(0.0035, 0.024), raw(0.0030, 0.012, flat=True)
 # the rims of the openings: their walls go on from the roll (an Edge each: `walls` finds its run by it)
 GRILLE_RIM, INTAKE_RIM, STERN_RIM = (raw(0.0050) for _ in range(3))
 RIM, RIM_BLINKER, RIM_SCOOP, RIM_SLOT = (raw(0.0022) for _ in range(4))    # the same for small recesses

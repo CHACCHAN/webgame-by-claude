@@ -423,7 +423,7 @@ RB_Z = Rows([
     Row(0.515, lambda x: RB_PLAN(x) - 0.0070),
     Row(0.565, lambda x: RB_PLAN(x) - 0.0055),
     Row(0.604, lambda x: RB_PLAN(x) - 0.0010),
-    Row(CREST_R, lambda x: RB_PLAN(x), crease=0.8, r=0.006),
+    Row(CREST_R, lambda x: RB_PLAN(x), crease=0.8, r=0.013),
     Row(0.632, lambda x: RB_PLAN(x) + 0.0160),
     Row(0.644, lambda x: RB_PLAN(x) + 0.0520),
     Row(0.655, lambda x: RB_PLAN(x) + 0.0950),

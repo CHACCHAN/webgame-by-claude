@@ -59,8 +59,8 @@ class Edge:
     gap with a floor; all of it has the panel's normal and the seam texture's coordinate (SEAM, above).
     Otherwise an edge that shows (an arch, the rim of an opening, a hem): rolled over with radius r in `seg` steps, then a
     flange `depth` deep along `to` (default: straight into the body). A roll of a few millimetres is thinner than a pixel, and
-    normals that turn over it sparkle: its first half has the panel's normal, the second the flange's; `flat`: the panel's
-    normal throughout (for steps of less than 5 mm).
+    normals that turn over it sparkle: it has the panel's normal, the flange its own; `flat`: the panel's normal throughout
+    (for flanges of less than 5 mm and for hems, whose underside would mirror a bright road as a row of dots).
     """
 
     def __init__(self, gap=0.0021, r=0.0, depth=0.004, seg=2, seam=True, to=None, flat=False):
@@ -435,9 +435,7 @@ def panel(body, chart, outer, holes=(), creases=(), h=0.075, tol=None, bend=None
             level = np.array([bool(e is not None and e.flat) for e in E])
             row = [R0 - D * math.sin(a) - N * (r * (1 - math.cos(a)))[:, None] for a in np.linspace(0, math.pi / 2, seg + 1)] if seg else [R0]
             for k in range(seg):
-                mm = face if (k + 0.5) / seg <= 0.501 else side
-                strip(free & ~level, row[k], row[k + 1], mm, mm, d0, d0)
-                strip(free & level, row[k], row[k + 1], face, face, d0, d0)
+                strip(free, row[k], row[k + 1], face, face, d0, d0)
             far = end + to * dp[:, None]
             strip(free & ~level, end, far, side, side, d0, d0)
             strip(free & level, end, far, face, face, d0, d0)
