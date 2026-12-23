@@ -176,6 +176,8 @@ export class LampField extends THREE.Light {
   shade = 0.76;
   /** the share of a lamp's light that goes above its horizontal (`LAMP_CUT`) */
   spill = LAMP_CUT.spill;
+  /** Nothing is lit as if it were nearer to a lamp than this (m): a head is no point, and its own pole stands beside it. */
+  near = 0;
   /** the grid's corner (x, z) and cells per metre */
   readonly frame = new THREE.Vector3(0, 0, 1 / CELL);
   /** what the table's numbers stand for: metres per unit of x / z, the lowest fixture's height, metres per unit of height */
@@ -190,9 +192,10 @@ export class LampField extends THREE.Light {
   }
 
   /** Lamps whose grid, table and depth maps somebody else has written into the texture (the free mode's town). */
-  adopt(lamps: readonly FieldLamp[], l: Pick<FieldLayout, 'x0' | 'z0' | 'cell' | 'yBase' | 'yRange' | 'warm' | 'cool'>, depth: boolean) {
+  adopt(lamps: readonly FieldLamp[], l: Pick<FieldLayout, 'x0' | 'z0' | 'cell' | 'yBase' | 'yRange' | 'warm' | 'cool'>, depth: boolean, near: number) {
     this.shown = lamps;
     this.hasDepth = depth;
+    this.near = near;
     this.frame.set(l.x0, l.z0, 1 / l.cell);
     this.scale.set((FIELD_SIZE * l.cell) / 65535, l.yBase, l.yRange / 65535);
     this.warm.copy(l.warm);
@@ -204,6 +207,7 @@ export class LampField extends THREE.Light {
     const l = fieldLayout(lamps);
     this.shown = lamps;
     this.hasDepth = false;
+    this.near = 0;
     if (this.atlas.lampShadows && lamps.length && baked?.length) {
       this.atlas.put(LAMP_ROW, LAMP_ACROSS * LAMP_TILE, baked);
       this.hasDepth = true;

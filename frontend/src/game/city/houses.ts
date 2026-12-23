@@ -185,6 +185,7 @@ export interface HouseOut {
   stops: number[];
   /** the light its shops and signs throw on the street (`shops.ts`, GLOW numbers each) */
   glows: number[];
+  names: Map<string, number[]>;
 }
 
 /**

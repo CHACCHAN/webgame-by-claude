@@ -73,6 +73,8 @@ export class City {
   private readonly ahead = new THREE.Vector3();
   private readonly last = new THREE.Vector3(NaN, 0, 0);
   private readonly drift = new THREE.Vector3();
+  /** live numbers for a probe */
+  readonly tune = { light: cityLight, facade: FACADE };
 
   constructor(readonly files: CityFiles, track: Track, landform: Landform, private readonly lights: LightRig, readonly quality: CityQuality) {
     const { index, far } = files, detail = Math.max(1, quality.detail);
@@ -151,10 +153,10 @@ export class City {
     const on = p.lampsOn, F = FACADE;
     this.stream.key([key.x, key.y, key.z]);
     cityLight.on = 1;
-    cityLight.glow = p.night ? 1 : 0.25;
+    cityLight.glow = p.night ? 1.9 : 0.5;
     F.lit.value = p.night ? 1 : 0.35;
     F.room.value = p.night ? 0.55 : 0.4;
-    F.sign.value = p.night ? 1.3 : 0.4;
+    F.sign.value = p.night ? 2.2 : 0.4;
     F.shop.value = p.night ? 1 : 0.6;
     F.lens.value = 22 * on;
     F.street.value = 0.12 * on;

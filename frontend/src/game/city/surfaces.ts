@@ -10,7 +10,7 @@ import { citySky } from '../render/cityLight';
 import { receiveVehicleShade } from '../render/vehicleShade';
 import { waterFilm } from '../render/wetRoad';
 import { wetness } from '../render/weather';
-import { KIND } from './format';
+import { GLYPH, KIND } from './format';
 import { FACADE, farMask } from './facade';
 import { SIGNALS_ACROSS } from './SignalLamps';
 import { STUFF } from './mesh';
@@ -40,7 +40,7 @@ export function groundMaterial(detail: number): MeshPhysicalNodeMaterial {
   mat.name = 'city-ground';
   mat.userData.lampBeam = 1;
   const macro = layerTexture('macro'), marksMap = layerTexture('roadmarks'), glyphs = roadGlyphs();
-  const asphalt = layerTexture('asphalt_albedo'), asphaltN = layerTexture('asphalt_normal'), concrete = layerTexture('concrete_c'), concreteN = layerTexture('concrete_n');
+  const asphalt = layerTexture('street_c'), asphaltN = layerTexture('asphalt_normal'), concrete = layerTexture('concrete_c'), concreteN = layerTexture('concrete_n');
   const grass = layerTexture('grass_c'), gravel = layerTexture('gravel_c');
 
   // [albedo, roughness], [slope x, slope z, standing water, how far water covers it], [share of light thrown back (asphalt, line), stones' tops, metal]
@@ -148,7 +148,8 @@ export function groundMaterial(detail: number): MeshPhysicalNodeMaterial {
         const id: N = floor(shade.mul(64).add(0.5)), g: N = vec2(fract(id.div(8)).mul(8).add(clamp(u, 0.01, 0.99)), floor(id.div(8)).add(clamp(v, 0.01, 0.99))).div(vec2(8, 4));
         const c: N = smoothstep(0.35, 0.65, (texture(glyphs, g) as N).r).mul(keep);
         paintIt.assign(c);
-        col.assign(mix(col, white, c));
+        // (speed limits are yellow, the rest is white)
+        col.assign(mix(col, select(id.greaterThan(GLYPH.limit20 - 0.5).and(id.lessThan(GLYPH.limit60 + 0.5)), vec3(0.8, 0.42, 0.03), white), c));
       }).ElseIf(mark.equal(MARK.kerb), () => {
         const j: N = smoothstep(float(0.006).add(pv), 0.004, abs(fract(v.div(0.6)).sub(0.5)).mul(-1).add(0.5).mul(0.6)).mul(smoothstep(0.08, 0.03, pv));
         col.assign(stone.mul(grit.mul(0.6).add(0.7)).mul(slow.r.mul(0.3).add(0.8)).mul(float(1).sub(j.mul(0.55))));

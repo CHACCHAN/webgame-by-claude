@@ -136,8 +136,8 @@ export const LAMP_OF = { green: 0, amber: 1, red: 2, walk: 3, stand: 4 } as cons
 
 function signal(o: StreetOut, q: Placed) {
   const { x, y, z, a, p } = q, reach = p & 7, rest = Math.floor(p / 8), phase = rest & 1, ctl = rest >> 1, out = o.tall, s = Math.sin(a), c = Math.cos(a);
-  // the arm runs over the carriageway, to the right of who looks at the lamps (they drive on the left)
-  const u = [-c, s], H = 6.3, y1 = y + 5.35;
+  // the pole stands at the left kerb of those who look at the lamps: its arm runs to their right, over the carriageway
+  const u = [c, -s], H = 6.3, y1 = y + 5.35;
   out.tube(x, z, y, y + H, 0.1, 0.075, 10, GALV);
   const ex = x + u[0] * (reach + 0.4), ez = z + u[1] * (reach + 0.4);
   if (reach) for (const h of [y1 + 0.55, y1 + 0.1]) bar(out, [x, h - 0.12, z], [ex, h, ez], 0.038, 0.032, 7, GALV);
@@ -146,7 +146,7 @@ function signal(o: StreetOut, q: Placed) {
   out.box(cx + s * 0.05, cz + c * 0.05, y1 + 0.12, y1 + 0.52, W, 0.13, u[0], u[1], paint('#c9cbc8', STUFF.paint), 63);
   const lamps: [number, number][] = [[0.36, LAMP_OF.green], [0, LAMP_OF.amber], [-0.36, LAMP_OF.red]];
   for (const [k, which] of lamps) {
-    // (left as one looks at it is +u: u points to the right of the way the lamps face, which is the viewer's left)
+    // (u points to the viewer's right: the green is on the other end)
     const lx = cx + u[0] * -k + s * 0.12, lz = cz + u[1] * -k + c * 0.12;
     disc(out, lx, y1 + 0.32, lz, s, c, 0.15, 14, signalPaint(ctl, phase, which));
     // its visor

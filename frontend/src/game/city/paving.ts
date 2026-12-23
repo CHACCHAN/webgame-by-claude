@@ -2,7 +2,7 @@
 // the road. Each is cut out of the ground's own triangles, so it lies exactly on them whatever the slope, and carries
 // its own coordinates; the ground's material draws it (`ground.material.ts`): the pieces are part of the same mesh.
 // (DOM-free: the city's workers.)
-import { KIND, TILE, type Border, type Tile } from './format';
+import { GLYPH_SIZE, KIND, TILE, type Border, type Tile } from './format';
 import type { Mesh2 } from './ground';
 import { Dice } from './mesh';
 
@@ -249,16 +249,10 @@ export function paintRoad(l: Layer, t: Tile) {
   }
   for (const g of t.glyphs) {
     if (g.level !== 0) continue;
-    const [w, len] = GLYPH_SIZE[g.g] ?? [150, 400];
-    l.rect(g.x, g.z, (g.a / 128) * Math.PI, w, len, ROAD, MARK.glyph, g.g / 64, 0.5, true);
+    const [w, len] = GLYPH_SIZE[g.g] ?? [1.5, 4];
+    l.rect(g.x, g.z, (g.a / 128) * Math.PI, w * 100, len * 100, ROAD, MARK.glyph, g.g / 64, 0.5, true);
   }
 }
-/** how big each sign on the road is (cm, across and along) */
-export const GLYPH_SIZE: Record<number, [number, number]> = {
-  0: [250, 500], 1: [160, 500], 2: [160, 500], 3: [160, 500], 4: [160, 500], 5: [160, 500], 6: [100, 500], 7: [150, 500], 8: [150, 500], 9: [150, 500], 10: [150, 500], 11: [200, 500],
-  12: [150, 500], 13: [160, 160], 14: [160, 160], 15: [220, 640], 16: [250, 640], 17: [220, 500], 18: [100, 180], 19: [200, 500], 20: [150, 500],
-};
-
 /** cuts a line (cm) into its painted dashes */
 function dashes(pts: number[], on: number, off: number, phase: number, put: (p: number[]) => void) {
   let s = phase % (on + off), piece: number[] = s < on ? [pts[0], pts[1]] : [];

@@ -37,6 +37,7 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
   private beam: N;
   private spill: N;
   private shadow: N;
+  private near: N;
 
   constructor(light: LampField | null = null) {
     super(light);
@@ -46,6 +47,7 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     this.beam = uniform(0).setGroup(renderGroup).onRenderUpdate(() => l.beam);
     this.shadow = uniform(0).setGroup(renderGroup).onRenderUpdate(() => l.hasDepth ? l.shade : 0);
     this.spill = uniform(0).setGroup(renderGroup).onRenderUpdate(() => l.spill);
+    this.near = uniform(0).setGroup(renderGroup).onRenderUpdate(() => l.near);
   }
 
   override setup(builder: NodeBuilder): undefined {
@@ -74,7 +76,7 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
       if (this.light!.atlas.lampShadows) {
         tint = tint.mul(float(1).sub(lampOcclusion(this.light!, to, far, id).mul(this.shadow))).toVar();
       }
-      const fade: N = getDistanceAttenuation({ lightDistance: far, cutoffDistance: float(LAMP_REACH), decayExponent: float(LAMP_DECAY) } as never);
+      const fade: N = getDistanceAttenuation({ lightDistance: far.max(this.near), cutoffDistance: float(LAMP_REACH), decayExponent: float(LAMP_DECAY) } as never);
       // (how far below the lamp's horizontal the pixel lies, as a sine)
       const cut: N = mix(this.spill, 1, smoothstep(0, LAMP_CUT.sine, to.y.div(far.max(1e-3))));
       const through: N = shaded ? lampShade(P, fixture) : null;

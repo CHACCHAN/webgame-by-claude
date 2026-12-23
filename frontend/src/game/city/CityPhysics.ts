@@ -27,6 +27,7 @@ const key = (x: number, z: number) => (Math.floor(x / TILE) + 4096) * 8192 + Mat
 const STAND = 70, GO = 150;
 
 export class CityPhysics extends PhysicsWorld {
+  override readonly wheelsOnly = true;
   private readonly tiles = new Map<number, Ground>();
   /** decks and underpasses (`structures.ts`) */
   readonly levels: Level[] = [];
@@ -116,7 +117,7 @@ export class CityPhysics extends PhysicsWorld {
     return y === null ? null : y + this.raiseAt(g, x, z);
   }
 
-  /** the highest surface at a place that lies under `from` (m) */
+  /** the highest surface at a place that lies under `from` (m); the ground also over it where there is nothing lower */
   surface(x: number, z: number, from: number): number | null {
     let best: number | null = null;
     const h = this.heightAt(x, z);
@@ -125,7 +126,7 @@ export class CityPhysics extends PhysicsWorld {
       const y = l(x, z);
       if (y !== null && y <= from && (best === null || y > best)) best = y;
     }
-    return best;
+    return best ?? h;
   }
 
   private readonly hit: GroundHit = { timeOfImpact: 0, normal: { x: 0, y: 1, z: 0 } };

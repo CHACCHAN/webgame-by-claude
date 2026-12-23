@@ -14,6 +14,23 @@ export interface FrontOut {
   solids: Solids;
   /** GLOW numbers per source of light on the street */
   glows: number[];
+  /** what hangs where already (region and cell → x, z …): the same shop does not stand twice in one view */
+  names: Map<string, number[]>;
+}
+/** the first of a few draws that does not hang within `r` m of here yet */
+function fresh(out: FrontOut, region: Region, f: Plane, u: number, r: number, draw: () => number): number {
+  const x = f.x(u), z = f.z(u);
+  let best = 0, far = -1;
+  for (let k = 0; k < 9; k++) {
+    const i = draw(), at = out.names.get(region + i);
+    let d = 1e9;
+    if (at) for (let j = 0; j < at.length; j += 2) d = Math.min(d, Math.hypot(at[j] - x, at[j + 1] - z));
+    if (d > far) (best = i), (far = d);
+    if (far > r) break;
+  }
+  const key = region + best, at = out.names.get(key);
+  at ? at.push(x, z) : out.names.set(key, [x, z]);
+  return best;
 }
 /** x, z (m from the tile's corner), the way it faces (x, z), its half width, its middle's height over the street, r, g, b × area */
 export const GLOW = 9;
@@ -133,8 +150,8 @@ function opening(out: FrontOut, f: Plane, u0: number, u1: number, y0: number, y1
 function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: number, y0: number, head: number, d: Dice, wall: WallPart, foot: number, G: number, office: boolean, k: number) {
   const { walls, solids, glows } = out, seed = Math.floor(d.next() * 4096), life = l.life, w = u1 - u0, mid = (u0 + u1) / 2;
   const big = b.use === USE.hotel ? SHOP.reception : SHOP.lobby;
-  const kind = office ? big : life > 0.62 ? d.pick(d.chance(0.72) ? NIGHT : DAY) : d.pick(DAY), t = TRADES[kind];
-  const shut = !office && d.chance(life > 0.8 ? 0.06 : life > 0.5 ? 0.16 : 0.42), cell = 2 * kind + d.int(2);
+  const cell = office ? 2 * big + d.int(2) : fresh(out, 'H', f, mid, 75, () => 2 * (life > 0.62 ? d.pick(d.chance(0.72) ? NIGHT : DAY) : d.pick(DAY)) + d.int(2)), kind = cell >> 1, t = TRADES[kind];
+  const shut = !office && d.chance(life > 0.8 ? 0.06 : life > 0.5 ? 0.16 : 0.42);
   const base = shut ? 0.02 : t.base, pane = shut ? PANE.shutter : t.pane, light = shut ? 0 : 1;
   wall(u0, u1, foot, y0 + base), wall(u0, u1, head, G);
   opening(out, f, u0, u1, y0 + base, head, pane === PANE.open ? 0.3 : 0.16, shut ? ALU : t.frame, seed, kind, pane, light);
@@ -222,7 +239,9 @@ function stairs(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, y0: nu
 
 /** a light on the street: `area` (m²) of `rgb` at (u, y), facing the street */
 function glow(out: number[], f: Plane, u: number, half: number, y: number, o: number, rgb: readonly [number, number, number], area: number) {
-  out.push(f.x(u, o), f.z(u, o), f.nx, f.nz, half, Math.max(0.4, y), rgb[0] * area, rgb[1] * area, rgb[2] * area);
+  // (a sign's mean has its white letters in it: what is seen on the pavement is the colour of its ground)
+  const grey = rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11, c = (v: number) => Math.max(0, grey + (v - grey) * 1.6) * area;
+  out.push(f.x(u, o), f.z(u, o), f.nx, f.nz, half, Math.max(0.4, y), c(rgb[0]), c(rgb[1]), c(rgb[2]));
 }
 
 /**
@@ -236,8 +255,9 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
   // ---- between the storeys, clear of the windows
   if (!homes) for (let k = 1; k < Math.min(n, 7); k++) {
     if (!d.chance(life * (k < 3 ? 0.5 : 0.28)) || L < 3.2) continue;
-    const y = l.ground + (k - 1) * H - 0.42, h = Math.min(0.92, H * 0.3), half = Math.min(L / 2 - 0.25, h * 2.05), mid = d.range(half + 0.2, L - half - 0.2), i = 2 * d.pick(night ? NIGHT : DAY) + d.int(2), c = signCell('H', i);
+    const y = l.ground + (k - 1) * H - 0.42, h = Math.min(0.92, H * 0.3), half = Math.min(L / 2 - 0.25, h * 2.05), mid = d.range(half + 0.2, L - half - 0.2);
     if (half < 0.9) continue;
+    const i = fresh(out, 'H', f, mid, 55, () => 2 * d.pick(night ? NIGHT : DAY) + d.int(2)), c = signCell('H', i);
     f.box(solids, mid - half, mid + half, y, y + h, 0, 0.16, DARK, 51), f.board(walls, 'H', i, mid - half, mid + half, y, y + h, 0.165);
     glow(glows, f, mid, half, y + h / 2, 0.16, c.mean, c.lit * 4 * half * h * 0.5);
   }
@@ -245,18 +265,21 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
   if (n >= 3 && L > 3.4 && d.chance(homes ? life * 0.35 : 0.25 + life * 0.7)) {
     const left = d.chance(0.5), u = left ? 0.3 : L - 0.3, W = Math.min(1.15, 0.72 + n * 0.05), t = 0.13, o0 = 0.16, o1 = o0 + W, y0 = Math.max(3.3, l.ground + 0.1), y1 = Math.min(top - 0.4, y0 + (night ? 3 + H * (n - 2) : 2.2 + H * Math.min(2, n - 2)));
     let y = y0;
-    const title = d.pick(night ? BLADES.night : BLADES.day), list = night ? PLATES.night : PLATES.day;
-    let first = true, sum = [0, 0, 0], area = 0;
-    while (y < y1 - 0.6) {
-      const tall = first && y1 - y > W * 2.6, h = tall ? W * 3 : W, i = tall ? title : d.pick(list), r: Region = tall ? 'V' : 'Q';
+    // one shop's long sign, two of them, or the house's tenants: a plate or two for every floor that lets
+    const titles = d.chance(0.8) ? (night && d.chance(0.22) ? 2 : 1) : 0, plates = night ? Math.round((n - 1) * d.pick([0, 0.4, 0.8, 1, 1.5])) : d.int(2), flat = d.range(0.78, 1), list = night ? PLATES.night : PLATES.day;
+    let sum = [0, 0, 0], area = 0, last = -1;
+    for (let k = 0; k < titles + plates && y < y1 - 0.6; k++) {
+      const tall = k < titles && y1 - y > W * 2.6, h = tall ? W * 3 : W * flat, r: Region = tall ? 'V' : 'Q';
       if (y + h > y1 + 0.4) break;
+      let i = tall ? fresh(out, 'V', f, u, 60, () => d.pick(night ? BLADES.night : BLADES.day)) : d.pick(list);
+      while (!tall && i === last) i = d.pick(list);
+      last = tall ? -1 : i;
       const [a, b, c, e] = signUv(r, i), uv: [number, number, number, number] = [a + 0.002, b + 0.002, c - 0.002, e - 0.002], q = u - t - 0.004, s = u + t + 0.004, lit = signCell(r, i).lit;
       walls.board(f.p(q, y, o0), f.p(q, y, o1), f.p(q, y + h, o1), f.p(q, y + h, o0), uv, lit), walls.board(f.p(s, y, o1), f.p(s, y, o0), f.p(s, y + h, o0), f.p(s, y + h, o1), uv, lit);
       const m = signCell(r, i).mean;
       for (let j = 0; j < 3; j++) sum[j] += m[j] * h * W * lit;
       area += h * W;
-      y += h + 0.05, (first = false);
-      if (!night && !tall) break;
+      y += h + 0.05;
     }
     if (area) {
       f.box(solids, u - t, u + t, y0 - 0.05, y, o0 - 0.02, o1 + 0.02, DARK, 59);

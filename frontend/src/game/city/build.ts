@@ -80,7 +80,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   index.set(g.index);
   for (let i = 0; i < layer.index.length; i++) index[g.index.length + i] = layer.index[i] + n;
 
-  const out: HouseOut = { walls: new Walls(), solids: new Solids(), stops: [], glows: [] };
+  const out: HouseOut = { walls: new Walls(), solids: new Solids(), stops: [], glows: [], names: new Map() };
   for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), true);
   const things: number[] = [], street: StreetOut = { tall: new Solids(), low: new Solids(), lamps: [], posts: [] };
   const over = (x: number, z: number) => {
@@ -168,7 +168,7 @@ export function buildFar(sheet: Sheet, life: Life): FarSheet {
   for (let k = 0; k < PER * PER; k++) {
     const { tile, h } = tileOf(sheet, k);
     if (!tile) continue;
-    const m = triangulate(tile, h, { fine: 14, coarse: 30, flat: true }), out: HouseOut = { walls: new Walls(), solids: new Solids(), stops: [], glows: [] };
+    const m = triangulate(tile, h, { fine: 14, coarse: 30, flat: true }), out: HouseOut = { walls: new Walls(), solids: new Solids(), stops: [], glows: [], names: new Map() };
     for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), false);
     parts.push({ ground: groundMesh(m, h, true), out, k });
   }

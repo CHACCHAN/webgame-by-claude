@@ -54,6 +54,7 @@ const UP = new Vector3(0, 1, 0);
 const _v = new Vector3(), _f = new Vector3(), _lat = new Vector3(), _r = new Vector3(), _w = new Vector3();
 const _imp = new Vector3(), _p = new Vector3(), _n = new Vector3(), _away = new Vector3();
 const _q = new Quaternion(), _qs = new Quaternion();
+const bodyGroups = (ground: boolean) => groups(GROUP_CAR, (ground ? GROUP_GROUND : 0) | GROUP_WALL | GROUP_CAR | GROUP_PROXY);
 
 /**
  * Raycast vehicle on top of a Rapier rigid body with a custom, arcade-leaning
@@ -68,6 +69,8 @@ export class VehicleSim {
   private readonly physics: PhysicsWorld;
   private readonly castGround: PhysicsWorld['castGround'];
   private readonly ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+  /** the body meets the ground (always, unless the world is `wheelsOnly`: then once the vehicle is on its side) */
+  private lies: boolean;
 
   input: VehicleInput = emptyInput();
   assist: AssistLevel = 1;
@@ -146,6 +149,7 @@ export class VehicleSim {
     this.physics = physics;
     // (tools and tests put a vehicle on a bare Rapier world: `{ world }`)
     this.castGround = (physics.castGround ?? PhysicsWorld.prototype.castGround).bind(physics);
+    this.lies = !physics.wheelsOnly;
     this.spec = spec;
     if (kindOf(spec) === 'car') this.ride = new RideMotion(spec);
     const { width, height, length } = spec.size;
@@ -190,7 +194,7 @@ export class VehicleSim {
     this.collider = physics.world.createCollider(
       RAPIER.ColliderDesc.roundCuboid(width / 2 - 0.08, height / 2 - 0.08, length / 2 - 0.08, 0.08)
         .setMassProperties(m, { x: 0, y: comY, z: spec.comForward }, inertia, { x: 0, y: 0, z: 0, w: 1 })
-        .setCollisionGroups(groups(GROUP_CAR, GROUP_GROUND | GROUP_WALL | GROUP_CAR | GROUP_PROXY))
+        .setCollisionGroups(bodyGroups(this.lies))
         .setFriction(0.15)
         .setRestitution(0.1),
       this.body,
@@ -337,6 +341,7 @@ export class VehicleSim {
     this.prevPosition.copy(this.position);
     this.prevQuaternion.copy(this.quaternion);
     this.syncState();
+    if (this.physics.wheelsOnly && this.lies !== this.up.y < 0.5) this.collider.setCollisionGroups(bodyGroups((this.lies = !this.lies)));
     if (this.carried) {
       // in the air: only what the gauges, the sound and the camera read
       this.speed = this.forwardSpeed = this.velocity.length();

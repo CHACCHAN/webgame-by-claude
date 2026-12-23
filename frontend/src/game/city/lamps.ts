@@ -12,6 +12,8 @@ const MOST = 255;
 const STEP = 18;
 // (the ward's lamps are LEDs: neutral white over the streets, warm white on the low lamps of lanes and parks)
 const WARM = new THREE.Color('#ffd9ae'), COOL = new THREE.Color('#f6f3ff');
+/** a pole a metre from its own lamp is lit as if it stood here (m) */
+const NEAR = 2.8;
 /** the heights the table can say (m over the sea) */
 const LOW = -20, RANGE = 140, ROW = 768;
 
@@ -125,7 +127,7 @@ export class CityLamps {
       for (let j = 0; j < LAMP_TILE; j++) for (let i = 0, o = 4 * ((Y + j) * ROW + X) + (s & 3), q = h.i * DEPTHS + j * LAMP_TILE; i < LAMP_TILE; i++, o += 4, q++) data[o] = d ? d[q] : 255;
       atlas.patch(X, Y, LAMP_TILE, LAMP_TILE);
     }
-    field.adopt(this.list, { x0: i0 * SIGHT, z0: j0 * SIGHT, cell: SIGHT, yBase: LOW, yRange: RANGE, warm: WARM, cool: COOL }, atlas.lampShadows);
+    field.adopt(this.list, { x0: i0 * SIGHT, z0: j0 * SIGHT, cell: SIGHT, yBase: LOW, yRange: RANGE, warm: WARM, cool: COOL }, atlas.lampShadows, NEAR);
   }
   /** a first layout starts from an empty grid */
   reset() {

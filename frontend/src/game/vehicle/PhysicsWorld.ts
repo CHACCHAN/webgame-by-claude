@@ -30,6 +30,11 @@ export interface GroundHit {
 export class PhysicsWorld {
   readonly world: RAPIER.World;
   readonly track: Track;
+  /**
+   * Only the wheels stand on the ground: a vehicle on its wheels does not touch it with its body (it does once it lies
+   * on its side or roof). For ground with kerbs, whose steps the wheels are carried over and an underside would hit.
+   */
+  readonly wheelsOnly: boolean = false;
 
   /** `bare`: without the road's and its walls' colliders (the free mode's city brings its own ground: `city/CityPhysics.ts`) */
   constructor(track: Track, bare = false) {
