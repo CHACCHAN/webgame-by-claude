@@ -17,6 +17,7 @@ import { leaveRoom } from '../../store/online';
 import { SLOT_COLORS } from '../../game/net/RemoteRacers';
 import { FocusFrame, Hint } from '../kit';
 import { motionOn } from '../motion';
+import { readingBeat } from './beat';
 import { VehicleCluster } from './meters/VehicleCluster';
 
 const CORNER_LABEL = { hairpin: ['ヘアピン', 'HAIRPIN'], tight: ['急カーブ', 'SHARP'], medium: ['カーブ', 'BEND'] } as const;
@@ -219,12 +220,53 @@ export function Hud({ touch }: { touch: boolean }) {
     let lastTime = '', lastGap = '', lastPos = 0, lastProg = -1, lastBar = -1;
     const streaks = Array.from({ length: 46 }, () => ({ a: Math.random() * Math.PI * 2, r: Math.random(), v: 0.6 + Math.random() }));
     let frames = 0, fpsT = performance.now();
-    const loop = () => {
+    // the speed lines' canvas is as large as the window: measured when that changes, never in a frame (there it would
+    // lay the page out again)
+    const lc = refs.lines.current, lg = lc?.getContext('2d');
+    let streaked = false;
+    const fit = new ResizeObserver(([e]) => {
+      if (lc) [lc.width, lc.height] = [Math.round(e.contentRect.width), Math.round(e.contentRect.height)];
+    });
+    if (lc) fit.observe(lc);
+    const mg = refs.map.current?.getContext('2d');
+    let lastMarks = '', beat = -1;
+    const loop = (at: number) => {
+      raf = requestAnimationFrame(loop);
       const h = game.hud;
       const r = refs;
       const now = performance.now();
-      // ---- the grid: the instruments power on once per start
+      frames++;
+      if (now - fpsT > 500) {
+        if (r.fps.current) r.fps.current.textContent = `${Math.round((frames * 1000) / (now - fpsT))} FPS`;
+        frames = 0;
+        fpsT = now;
+      }
+      // speed lines towards the screen edges at high speed
+      const k = Math.max(0, Math.min(1, (h.speedKmh - 115) / 110));
+      if (lc && lg && (k > 0 || streaked)) {
+        const w = lc.width, hh = lc.height;
+        lg.clearRect(0, 0, w, hh);
+        streaked = k > 0;
+        if (k > 0) {
+          const cx = w / 2, cy = hh * 0.46, R = Math.hypot(w, hh) / 2;
+          lg.lineWidth = 1.5;
+          for (const st of streaks) {
+            st.r += st.v * 0.045 * (0.5 + k);
+            if (st.r > 1) { st.r = 0.55; st.a = Math.random() * Math.PI * 2; }
+            const r0 = R * st.r, r1 = r0 + R * 0.12 * k * st.v;
+            lg.strokeStyle = `rgb(${text} / ${((0.05 + 0.13 * k) * (st.r - 0.5) * 2).toFixed(3)})`;
+            lg.beginPath();
+            lg.moveTo(cx + Math.cos(st.a) * r0, cy + Math.sin(st.a) * r0 * 0.75);
+            lg.lineTo(cx + Math.cos(st.a) * r1, cy + Math.sin(st.a) * r1 * 0.75);
+            lg.stroke();
+          }
+        }
+      }
+      // ---- the rest is read, not watched: on the instruments' beat (the count to the start as it comes)
       const counting = h.countdown > 0;
+      if (readingBeat(at) === beat && !counting && !wasCounting) return;
+      beat = readingBeat(at);
+      // ---- the grid: the instruments power on once per start
       if (counting && !booted) {
         booted = true;
         const root = r.root.current;
@@ -238,7 +280,7 @@ export function Hud({ touch }: { touch: boolean }) {
       if (!counting && h.raceTime > 2) booted = false;
       // ---- clock, progress along the course
       const time = formatTime(h.raceTime * 1000);
-      if (r.time.current && time !== lastTime) r.time.current.textContent = lastTime = time;
+      if (r.time.current && time !== lastTime) (r.time.current.firstChild as Text).data = lastTime = time;
       const prog = Math.round(Math.max(0, Math.min(1, h.progress)) * 500) / 500;
       if (r.prog.current && prog !== lastProg) r.prog.current.style.transform = `scaleX(${(lastProg = prog)})`;
       // ---- countdown: READY, 3, 2, 1 with the game's own beeps, GO as the clock starts
@@ -269,8 +311,7 @@ export function Hud({ touch }: { touch: boolean }) {
         // during the countdown and the first seconds of the race, then it fades away
         const show = guideOn && (h.countdown > 0 || h.raceTime < 8);
         r.guide.current.classList.toggle('show', show);
-        const pad = Array.from(navigator.getGamepads?.() ?? []).some((p) => p?.connected);
-        r.guide.current.classList.toggle('pad', pad);
+        if (show) r.guide.current.classList.toggle('pad', Array.from(navigator.getGamepads?.() ?? []).some((p) => p?.connected));
       }
       if (r.drift.current) {
         const show = h.driftCombo > 20;
@@ -334,74 +375,45 @@ export function Hud({ touch }: { touch: boolean }) {
           el.classList.add('show');
         }
       }
-      // speed lines towards the screen edges at high speed
-      const lc = r.lines.current;
-      if (lc) {
-        if (lc.width !== lc.clientWidth || lc.height !== lc.clientHeight) {
-          lc.width = lc.clientWidth;
-          lc.height = lc.clientHeight;
-        }
-        const w = lc.width, hh = lc.height;
-        const lg = lc.getContext('2d')!;
-        lg.clearRect(0, 0, w, hh);
-        const k = Math.max(0, Math.min(1, (h.speedKmh - 115) / 110));
-        if (k > 0) {
-          const cx = w / 2, cy = hh * 0.46, R = Math.hypot(w, hh) / 2;
-          lg.lineWidth = 1.5;
-          for (const st of streaks) {
-            st.r += st.v * 0.045 * (0.5 + k);
-            if (st.r > 1) { st.r = 0.55; st.a = Math.random() * Math.PI * 2; }
-            const r0 = R * st.r, r1 = r0 + R * 0.12 * k * st.v;
-            lg.strokeStyle = `rgb(${text} / ${((0.05 + 0.13 * k) * (st.r - 0.5) * 2).toFixed(3)})`;
-            lg.beginPath();
-            lg.moveTo(cx + Math.cos(st.a) * r0, cy + Math.sin(st.a) * r0 * 0.75);
-            lg.lineTo(cx + Math.cos(st.a) * r1, cy + Math.sin(st.a) * r1 * 0.75);
-            lg.stroke();
-          }
-        }
-      }
       // minimap
-      const cv = r.map.current;
-      if (cv) {
-        const g = cv.getContext('2d')!;
-        g.clearRect(0, 0, cv.width, cv.height);
-        g.drawImage(outline, 0, 0);
-        g.save();
-        g.scale(2, 2);
+      if (mg) {
+        const marks: [x: number, y: number, color: string, rad: number, ring: boolean][] = [];
         const dot = (s01: number | null, color: string, rad: number, ring = false) => {
           if (s01 === null) return;
-          const s = track.startS + Math.max(0, Math.min(1, s01)) * timed;
-          const p = track.pointAt(s);
+          const p = track.pointAt(track.startS + Math.max(0, Math.min(1, s01)) * timed);
           const [x, y] = toMap(p.x, p.z);
-          g.fillStyle = color;
-          g.shadowColor = color;
-          g.shadowBlur = 8;
-          g.beginPath();
-          g.arc(x, y, rad, 0, Math.PI * 2);
-          g.fill();
-          if (ring) {
-            g.shadowBlur = 0;
-            g.strokeStyle = color;
-            g.lineWidth = 1;
-            g.beginPath();
-            g.arc(x, y, rad + 3.5, 0, Math.PI * 2);
-            g.stroke();
-          }
+          marks.push([Math.round(x * 4) / 4, Math.round(y * 4) / 4, color, rad, ring]);
         };
         dot(h.ghostProgress, `rgb(${steel})`, 3.5);
         dot(h.rivalProgress, `rgb(${magenta})`, 4);
         // online: the others, in the paint of their grid slots
         if (h.online) for (const o of h.online) if (!o.me && !o.lost) dot((o.s - track.startS) / timed, SLOT_COLORS[o.slot % SLOT_COLORS.length], 3.5);
         dot(h.progress, `rgb(${cyan})`, 4.5, true);
-        g.restore();
+        // (drawn again once one of them has moved by a quarter of a pixel)
+        const all = marks.join();
+        if (all !== lastMarks) {
+          lastMarks = all;
+          mg.clearRect(0, 0, W * 2, H * 2);
+          mg.drawImage(outline, 0, 0);
+          mg.save();
+          mg.scale(2, 2);
+          for (const [x, y, color, rad, ring] of marks) {
+            mg.fillStyle = mg.shadowColor = color;
+            mg.shadowBlur = 8;
+            mg.beginPath();
+            mg.arc(x, y, rad, 0, Math.PI * 2);
+            mg.fill();
+            if (!ring) continue;
+            mg.shadowBlur = 0;
+            mg.strokeStyle = color;
+            mg.lineWidth = 1;
+            mg.beginPath();
+            mg.arc(x, y, rad + 3.5, 0, Math.PI * 2);
+            mg.stroke();
+          }
+          mg.restore();
+        }
       }
-      frames++;
-      if (now - fpsT > 500) {
-        if (r.fps.current) r.fps.current.textContent = `${Math.round((frames * 1000) / (now - fpsT))} FPS`;
-        frames = 0;
-        fpsT = now;
-      }
-      raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     // the connection numbers of an online race: N, or a tap on the live order
@@ -413,6 +425,7 @@ export function Hud({ touch }: { touch: boolean }) {
     order?.addEventListener('click', toggleNetStats);
     return () => {
       cancelAnimationFrame(raf);
+      fit.disconnect();
       window.removeEventListener('keydown', onKey);
       order?.removeEventListener('click', toggleNetStats);
     };

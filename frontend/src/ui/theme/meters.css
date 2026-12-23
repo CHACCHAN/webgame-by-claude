@@ -9,6 +9,8 @@
 .mt-cut { overflow: hidden; }
 .mt-layer { contain: strict; }
 .mt-layer > svg, .mt-drum svg { display: block; width: 100%; height: 100%; }
+/* (the pictures of what turns: stage.ts) */
+.mt-stage { position: absolute; display: block; }
 /* (a needle's picture may reach a hair over its box) */
 .mt-moving { contain: layout style; will-change: transform; }
 .mt-moving > svg { overflow: visible; }

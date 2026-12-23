@@ -2,13 +2,16 @@ import { createContext, useContext, useEffect, useRef, type CSSProperties, type 
 import type { HudState } from '../../../game/Game';
 import type { DriveHud } from '../../../game/race/driveHud';
 import { angleOf, arc, band, first, last, marks, segments, spokes, type Scale } from './scale';
+import { shine, Stage, turn } from './stage';
 
 /**
  * The parts every cluster is built from. A cluster is a `Board` in its own units (one unit = one CSS pixel at 1080p,
  * scaled with the box it gets): still parts are drawn once, as SVG (`Face`); whatever moves is a small `Layer` of its
- * own over it and is moved by a transform alone, so a turning needle never repaints the dial under it. The parts are
+ * own over it and is moved by a transform alone, so a turning needle never repaints the dial under it (what turns is
+ * soon put on a canvas: stage.ts). The parts are
  * rendered by React once; from then on each one's updater runs in the cluster's single animation frame
- * (`VehicleCluster`) and writes only what has changed.
+ * (`useLoop` in parts.ts) and writes only what has changed: what moves in every frame, what is read (figures, lamps,
+ * counters) 30 times a second, which is still quicker than a real display.
  * Colours: the vehicle's token set (`--m-…`, theme/instruments.css), through `c('ink')`.
  */
 
@@ -29,12 +32,18 @@ export interface Frame {
   check: boolean;
 }
 export type Update = (f: Frame) => void;
+/** The updaters of one loop: what moves, and what is read; and the boards' stages, drawn after them. */
+export interface Updates {
+  moving: Set<Update>;
+  read: Set<Update>;
+  stages: Set<Stage>;
+}
+export const newUpdates = (): Updates => ({ moving: new Set(), read: new Set(), stages: new Set() });
+export const Loop = createContext(newUpdates());
 
-export const Loop = createContext<Set<Update>>(new Set());
-
-/** Runs `fn` in the cluster's animation frame as long as the part is there. */
-export function useFrame(fn: Update) {
-  const set = useContext(Loop);
+/** Runs `fn` in the cluster's animation frame as long as the part is there (`rate` 'read': 30 times a second). */
+export function useFrame(fn: Update, rate: 'moving' | 'read' = 'moving') {
+  const set = useContext(Loop)[rate];
   const latest = useRef(fn);
   latest.current = fn;
   useEffect(() => {
@@ -55,9 +64,19 @@ const Size = createContext<View>([0, 0, 1, 1]);
 
 /** The cluster's own drawing surface, `w` × `h` units. */
 export function Board({ w, h, className = '', children }: { w: number; h: number; className?: string; children: ReactNode }) {
+  const el = useRef<HTMLDivElement>(null);
+  const { stages } = useContext(Loop);
+  useEffect(() => {
+    const stage = new Stage(el.current!);
+    stages.add(stage);
+    return () => {
+      stages.delete(stage);
+      stage.dispose();
+    };
+  }, [stages]);
   return (
     <Size.Provider value={[0, 0, w, h]}>
-      <div className={`mt-board ${className}`} style={{ aspectRatio: `${w} / ${h}`, '--wh': w / h } as CSSProperties}>{children}</div>
+      <div className={`mt-board ${className}`} style={{ aspectRatio: `${w} / ${h}`, '--wh': w / h } as CSSProperties} ref={el}>{children}</div>
     </Size.Provider>
   );
 }
@@ -109,7 +128,7 @@ export function Moving({ at, className = '', ...rest }: Parameters<typeof Layer>
   const was = useRef('');
   useFrame((f) => {
     const t = at(f);
-    if (t !== was.current && el.current) el.current.style.transform = was.current = t;
+    if (t !== was.current && el.current) turn(el.current, (was.current = t));
   });
   return <Layer {...rest} className={`mt-moving ${className}`} ref={el} />;
 }
@@ -136,14 +155,14 @@ export function Glow({ level, className = '', ...rest }: Parameters<typeof Layer
   const was = useRef(-1);
   useFrame((f) => {
     const v = Math.round(Math.max(0, Math.min(1, level(f))) * 20) / 20;
-    if (v !== was.current && el.current) el.current.style.opacity = String((was.current = v));
-  });
+    if (v !== was.current && el.current) shine(el.current, (was.current = v));
+  }, 'read');
   return <Layer {...rest} className={`mt-glow ${className}`} style={{ opacity: 0, ...rest.style }} ref={el} />;
 }
 
 /** A lamp: its lit picture over the unlit one of the face. On while `on`, and at the instruments' lamp check. */
-export function Lamp({ on, still, ...rest }: Parameters<typeof Layer>[0] & { on: (f: Frame) => boolean; still?: boolean }) {
-  return <Glow {...rest} level={(f) => ((f.check && !still) || on(f) ? 1 : 0)} />;
+export function Lamp({ on, still, className = '', ...rest }: Parameters<typeof Layer>[0] & { on: (f: Frame) => boolean; still?: boolean }) {
+  return <Glow {...rest} className={`mt-lamp ${className}`} level={(f) => ((f.check && !still) || on(f) ? 1 : 0)} />;
 }
 
 // ------------------------------------------------------------------------------------------------ dials
@@ -334,9 +353,9 @@ export function Trace({ value, seconds = 20, color = c('live'), fill, line: lw =
     const d = r.v.map((v, i) => `${i ? 'L' : 'M'}${(x0 + (i * b.w) / (n - 1)).toFixed(1)},${(b.y + (1 - v) * b.h).toFixed(1)}`).join('');
     curve.current?.setAttribute('d', d);
     ground.current?.setAttribute('d', `${d}V${b.y + b.h}H${x0.toFixed(1)}Z`);
-  });
+  }, 'read');
   return (
-    <Layer {...b}>
+    <Layer {...b} className="mt-live">
       {fill && <path ref={ground} fill={fill} />}
       <path ref={curve} fill="none" stroke={color} strokeWidth={lw} strokeLinejoin="round" />
     </Layer>
@@ -350,9 +369,13 @@ export function Figure({ value, size, anchor = 'end', it, color, wt, wd, font, g
   const el = useRef<SVGTextElement>(null);
   const was = useRef('');
   useFrame((f) => {
-    const t = value(f);
-    if (t !== was.current && el.current) el.current.textContent = was.current = t;
-  });
+    const t = value(f), text = el.current;
+    if (t === was.current || !text) return;
+    was.current = t;
+    // (into the text that is there: a new one would be built and laid out from nothing)
+    if (text.firstChild) (text.firstChild as Text).data = t;
+    else text.append(t);
+  }, 'read');
   const x = anchor === 'end' ? b.x + b.w : anchor === 'middle' ? b.x + b.w / 2 : b.x;
   const y = b.y + b.h * base;
   return (
@@ -374,11 +397,11 @@ export function Segments({ x, y, n, cw, h, pitch = cw * 1.22, t = cw * 0.2, slan
     if (s === was.current) return;
     for (let i = 0; i < n; i++) if (s[i] !== was.current[i]) els.current[i]?.setAttribute('d', segments(s[i], cw, h, t));
     was.current = s;
-  });
+  }, 'read');
   const lean = Math.tan((slant * Math.PI) / 180) * h;
   const all = segments('8', cw, h, t);
   return (
-    <Layer x={x - 1} y={y - 1} w={(n - 1) * pitch + cw + lean + 2} h={h + 2} className={className}>
+    <Layer x={x - 1} y={y - 1} w={(n - 1) * pitch + cw + lean + 2} h={h + 2} className={`mt-live ${className}`}>
       <g transform={`translate(${x + lean} ${y}) skewX(${-slant})`}>
         {Array.from({ length: n }, (_, i) => (
           <g key={i} transform={`translate(${i * pitch} 0)`}>
@@ -419,7 +442,7 @@ function Drum({ x, y, w, h, size, wt, wd, light, at }: BoxProps & { size: number
   useFrame((f) => {
     const v = at(f);
     if (v !== was.current && el.current) el.current.style.transform = `translateY(${(-(was.current = v) * 100) / 11}%)`;
-  });
+  }, 'read');
   return (
     <div className={`mt-layer mt-window mt-drum${light ? ' light' : ''}`} style={place({ x, y, w, h }, board)}>
       <div ref={el}>

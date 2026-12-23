@@ -2,7 +2,7 @@
  * The instruments on a bench: every cluster by itself, fed by hand instead of by the game (Vite's dev server only, it is
  * not in the build):
  *   npx vite --host 127.0.0.1 --port 5181  →  http://127.0.0.1:5181/tools/meters/bench.html?ids=hayate,s15&stage=mid&lit=1&touch=1
- * `window.bench.set({ ids, stage, lit, touch, hud, drive })` changes it; `tools/meters.cjs --bench` photographs it.
+ * `window.bench.set({ ids, stage, lit, touch, hud, drive })` changes it, `window.bench.hud(id)` is what a cluster reads.
  */
 import { StrictMode, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -58,6 +58,8 @@ function Bench() {
   Object.assign(window, {
     bench: {
       ids: VEHICLE_ORDER,
+      /** what a cluster reads, to be moved from outside (nothing is rendered again) */
+      hud: (id: CarId) => game(id).hud,
       set(v: Partial<View>) {
         Object.assign(view, v);
         for (const id of view.ids) {

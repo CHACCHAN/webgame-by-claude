@@ -12,7 +12,8 @@
 .hud-clock { position: relative; isolation: isolate; min-width: 15.5rem; padding: 0.3rem 1.6rem 0.55rem 0.9rem; }
 .hud-clock::before { content: ''; position: absolute; inset: 0; z-index: -1; border-left: 3px solid var(--cyan); background: linear-gradient(90deg, rgb(var(--c-void) / 0.66), rgb(var(--c-void) / 0.36) 68%, rgb(var(--c-void) / 0)); }
 .hud-label { font-stretch: var(--w-norm); font-weight: 500; font-size: var(--fs-xs); letter-spacing: 0.34em; color: var(--cyan); }
-.hud-time { font-stretch: var(--w-tight); font-weight: 700; font-size: 3.4rem; line-height: 1; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+/* (it changes every frame: its layout is its own) */
+.hud-time { contain: size layout style; height: 1em; font-stretch: var(--w-tight); font-weight: 700; font-size: 3.4rem; line-height: 1; letter-spacing: 0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* the way along the course, with the sector lines */
 .hud-prog { position: relative; height: 4px; margin-top: 0.5rem; background: rgb(var(--c-steel) / 0.32); }
 .hud-prog i { position: absolute; inset: 0; background: var(--cyan); transform-origin: left; transform: scaleX(0); }

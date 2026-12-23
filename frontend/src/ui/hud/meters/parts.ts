@@ -3,7 +3,8 @@ import type { CarId } from '../../../game/vehicle/carSpecs';
 import { CAR_SPECS } from '../../../game/vehicle/carSpecs';
 import { kindOf, type VehicleKind } from '../../../game/vehicle/kinds';
 import { motionOn } from '../../motion';
-import type { Frame, Update, VehicleHud } from './kit';
+import { readingBeat } from '../beat';
+import { newUpdates, type Frame, type VehicleHud } from './kit';
 import type { Way } from './levers';
 
 /**
@@ -99,18 +100,26 @@ export function useParts(id: CarId): KindParts | undefined {
 
 /** how the instruments come alive: the lamps' check, and the needles' sweep to the end and back (ms) */
 const BOOT = { check: 1300, from: 260, sweep: 1150 };
+/** The least time between two updates of what moves (ms): a screen of 120 Hz and more moves the needles in every second
+ * or third of its frames. (What is read has `readingBeat`.) */
+const EVERY = 10.5;
 
 /**
- * One animation frame for all the moving parts under `root`: the set it returns goes into `Loop.Provider`, each part
+ * One animation frame for all the moving parts under `root`: what it returns goes into `Loop.Provider`, each part
  * adds its updater. `boots`: the instruments power on when they appear and whenever the vehicle is held on a grid.
  */
 export function useLoop(game: { hud: VehicleHud }, ready: boolean, root: RefObject<HTMLElement | null>, boots: boolean) {
-  const updates = useMemo(() => new Set<Update>(), []);
+  const updates = useMemo(newUpdates, []);
   useEffect(() => {
     if (!ready) return;
     let raf = 0, boot = boots ? performance.now() : -1e9, held = game.hud.drive.hold, lit: boolean | null = null;
     const f: Frame = { hud: game.hud, d: game.hud.drive, now: 0, sweep: -1, check: false };
-    const tick = () => {
+    let movedAt = -1e9, beat = -1;
+    // (`at`: the screen's own time of the frame, which is regular)
+    const tick = (at: number) => {
+      raf = requestAnimationFrame(tick);
+      if (at - movedAt < EVERY) return;
+      movedAt = at;
       const hud = game.hud;
       f.hud = hud;
       f.d = hud.drive;
@@ -122,9 +131,16 @@ export function useLoop(game: { hud: VehicleHud }, ready: boolean, root: RefObje
       const k = (t - BOOT.from) / BOOT.sweep;
       f.sweep = k >= 0 && k <= 1 && motionOn() ? 0.5 - 0.5 * Math.cos(k * 2 * Math.PI) : -1;
       // the instruments' lighting comes on with the lamps
-      if (hud.drive.lamps > 0 !== lit) root.current?.classList.toggle('lit', (lit = hud.drive.lamps > 0));
-      for (const u of updates) u(f);
-      raf = requestAnimationFrame(tick);
+      if (hud.drive.lamps > 0 !== lit) {
+        root.current?.classList.toggle('lit', (lit = hud.drive.lamps > 0));
+        for (const s of updates.stages) s.relight();
+      }
+      for (const u of updates.moving) u(f);
+      if (readingBeat(at) !== beat) {
+        beat = readingBeat(at);
+        for (const u of updates.read) u(f);
+      }
+      for (const s of updates.stages) s.draw();
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);

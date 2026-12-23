@@ -4,7 +4,8 @@
 // waiting for a busy machine is not in it): each animation-frame callback, and style, layout, paint and commit.
 //   node tools/meters-cost.cjs [ids,…]
 // Env: URL (http://127.0.0.1:4181/), LAYOUT (window = 1920×1080 | phone = 844×390 with touch), SECONDS (4 per case),
-// ROUNDS (2), QUALITY (medium), TOD (night), COURSE (oboro-downhill; the fighters' is edwards), OUT (a JSON file).
+// ROUNDS (2), QUALITY (medium), TOD (night), COURSE (oboro-downhill; the fighters' is edwards), OUT (a JSON file),
+// CSS (rules laid over the build's: tries a change of the layers without building it).
 // Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview --port 4181`.
 const { chromium, executablePath } = require('./browser.cjs');
 const fs = require('fs');
@@ -29,6 +30,7 @@ async function page(browser, course, cluster) {
   });
   await p.goto(URL_);
   await p.waitForFunction(() => window.__game?.phase === 'attract', null, { timeout: 240000 });
+  if (process.env.CSS) await p.addStyleTag({ content: process.env.CSS });
   return p;
 }
 
