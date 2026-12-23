@@ -126,6 +126,8 @@ export class RoamDrive {
   private out = 0;
   private street = { name: '', s: 0, none: 0 };
   private quarter = { name: '', s: 0 };
+  /** put somewhere else: the names of the old place go at once */
+  private jumped = false;
   private lastFrame = 0;
   private hidden = new Map<number, boolean>();
   private tagPool: RoamTag[] = [];
@@ -248,6 +250,8 @@ export class RoamDrive {
   }
 
   private put(at: { x: number; z: number; heading: number }) {
+    const { position: p } = this.stage.car().sim;
+    if (Math.hypot(at.x - p.x, at.z - p.z) > 80) (this.jumped = true), (this.timers.place = 0);
     this.stage.place(at.x, at.z, at.heading);
     this.duel?.run.moved();
     if (this.path) this.path.lost = 0;
@@ -408,8 +412,7 @@ export class RoamDrive {
     if (!b) return;
     const now = this.stage.serverNow(), at = phaseOf(b, me, now);
     if (at.phase === 'over' || at.phase === 'out' || at.phase === 'home') return;
-    const end = b.route.points[b.route.points.length - 1];
-    const fresh: Duel = { b, me, run: new BattleRun(b.route), start: this.stage.toLocal(b.start_at_ms), lined: false, count: 0, phase: at.phase, told: false, goal: this.goalName(end[0], end[1]) };
+    const fresh: Duel = { b, me, run: new BattleRun(b.route), start: this.stage.toLocal(b.start_at_ms), lined: false, count: 0, phase: at.phase, told: false, goal: this.goalOf(b.route) };
     this.duel = fresh;
     this.follow(fresh.run.line);
     const slot = Math.max(0, b.racers.findIndex((r) => r.id === me)), place = gridPlaces(b.racers, b.route.start)[slot];
@@ -424,6 +427,12 @@ export class RoamDrive {
   private mark(d: Duel) {
     if (this.gates.group.parent !== this.stage.root) return;
     this.gates.set(d.b.route, d.run.line, d.goal);
+  }
+
+  /** where a route ends, by name ('': nothing is near) */
+  goalOf(route: { points: readonly (readonly [number, number])[] }) {
+    const end = route.points[route.points.length - 1];
+    return end ? this.goalName(end[0], end[1]) : '';
   }
 
   private goalName(x: number, z: number) {
@@ -539,6 +548,14 @@ export class RoamDrive {
   private names(step: number) {
     const { x, z } = this.hud, h = this.hud, on = this.town.streetAt(x, z, h.heading), name = on?.name ?? '';
     const a = this.street;
+    const near = h.crossing ? this.town.crossingAt(x, z, 130) : this.town.crossingAt(x, z, 70);
+    h.crossing = near?.name ?? '';
+    if (this.jumped) {
+      this.jumped = false;
+      h.street = name;
+      h.town = '';
+      h.placeSeq++;
+    }
     if (name && name !== h.street) {
       a.s = a.name === name ? a.s + step : 0;
       a.name = name;

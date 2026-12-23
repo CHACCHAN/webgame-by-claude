@@ -1,0 +1,295 @@
+/* The free mode (ui/roam/): its loading screen, the instruments over the road, the cards and panels, the maps, the
+   menu. Tokens: tokens.css; hud.css' rules hold here too (what moves per frame is a transform or an opacity, text
+   carries its own dark edge, nothing blurs the scene). The road ahead, the middle of the picture, stays free. */
+
+/* ------------------------------------------------------------- the seats' marks (marks.ts): eight hues in three shapes */
+.seat { --seat: var(--c-seat-0); display: inline-block; flex: none; width: 0.68em; height: 0.68em; background: rgb(var(--seat)); }
+.seat.h1 { --seat: var(--c-seat-1); }
+.seat.h2 { --seat: var(--c-seat-2); }
+.seat.h3 { --seat: var(--c-seat-3); }
+.seat.h4 { --seat: var(--c-seat-4); }
+.seat.h5 { --seat: var(--c-seat-5); }
+.seat.h6 { --seat: var(--c-seat-6); }
+.seat.h7 { --seat: var(--c-seat-7); }
+.seat.lozenge { transform: rotate(45deg); }
+.seat.disc { border-radius: 50%; width: 0.76em; height: 0.76em; }
+.seat.wedge { width: 0.86em; height: 0.8em; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.seat.own { --seat: var(--c-cyan); width: 0.8em; height: 0.9em; clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%); }
+.live-dot { display: inline-block; flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--green); }
+
+/* ------------------------------------------------------------- the way in: the ward as it is built */
+.roam-load { background: rgb(var(--c-void)); }
+.roam-load.boot::after { background: linear-gradient(90deg, rgb(var(--c-void)) 0%, rgb(var(--c-void) / 0.86) 26%, rgb(var(--c-void) / 0) 58%), linear-gradient(0deg, rgb(var(--c-void)) 0%, rgb(var(--c-void) / 0) 22%), var(--tex-scan); }
+.roam-load > .rl-map { position: absolute; z-index: 0; right: 0; top: 0; width: 64vw; height: 100%; opacity: 0; transition: opacity 1.4s linear;
+  -webkit-mask: radial-gradient(ellipse 62% 66% at 50% 48%, rgb(var(--c-black)) 60%, transparent 100%); mask: radial-gradient(ellipse 62% 66% at 50% 48%, rgb(var(--c-black)) 60%, transparent 100%); }
+.roam-load > .rl-map.on { opacity: 1; }
+.roam-load > .rl-head { position: absolute; left: var(--gutter); top: 12vh; animation: var(--kf-slide) 0.8s var(--e-out) both; }
+.rl-head .cl-en { font-family: var(--font-display); font-stretch: var(--w-cond); font-weight: 600; letter-spacing: 0.4em; color: var(--cyan); font-size: var(--fs-m); }
+.rl-head .cl-name { font-family: var(--font-name); font-weight: 800; font-size: clamp(3rem, 7vw, 6rem); line-height: 1.2; text-shadow: var(--glow-cyan-text); white-space: nowrap; }
+.rl-head .cl-tag { color: var(--text-2); letter-spacing: 0.16em; }
+.roam-load > .rl-facts { position: absolute; left: var(--gutter); top: calc(12vh + 14.5rem); margin: 0; display: flex; gap: 2.2rem; animation: var(--kf-rise) var(--t-enter) var(--e-out) both; }
+.rl-facts div { display: grid; gap: 0.1rem; padding-left: 0.8rem; border-left: 2px solid var(--line-hot); }
+.rl-facts dt { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+.rl-facts dd { margin: 0; font-family: var(--font-display); font-stretch: var(--w-cond); font-weight: 700; font-size: 2rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.rl-facts dd small { font-size: 0.5em; font-weight: 500; margin-left: 0.25em; color: var(--text-2); }
+.roam-load > .rl-now { position: absolute; left: var(--gutter); top: calc(12vh + 19.5rem); margin: 0; display: flex; align-items: center; gap: 0.6rem; font-size: var(--fs-m); color: var(--text-2); }
+.rl-name { width: min(34rem, 86vw); padding: 1rem 1.2rem 1.1rem; display: grid; gap: 0.6rem; --edge: var(--line-hot); animation: var(--kf-rise) var(--t-enter) var(--e-out) both; }
+.rl-name label { font-weight: 700; font-size: var(--fs-m); }
+.rl-name label small { display: block; margin-top: 0.15rem; font-weight: 400; font-size: var(--fs-s); color: var(--muted); }
+.map-credit { margin: 0; font-size: max(9px, 0.66rem); line-height: 1.5; color: rgb(var(--c-steel) / 0.9); }
+.roam-load > .map-credit { position: absolute; right: var(--gutter); bottom: 1rem; }
+
+/* ------------------------------------------------------------- the instruments */
+.rm-fade { position: absolute; inset: 0; background: rgb(var(--c-black)); opacity: 0; }
+/* a panel over the whole picture: the instruments under it go */
+.overlay:has(.roam-map, .roam-keys, .cond) .hud.rm > :not(.rm-fade) { visibility: hidden; }
+
+/* names over the vehicles */
+.rm-tags { position: absolute; inset: 0; overflow: hidden; }
+.rm-tag { position: absolute; left: 0; top: 0; translate: -50% -100%; transform-origin: 50% 100%; display: flex; align-items: center; gap: 0.45em; padding: 0.16em 0.6em 0.2em 0.5em; font-family: var(--font-jp); font-size: max(12px, 0.86rem); line-height: 1.35; white-space: nowrap; will-change: transform;
+  background: rgb(var(--c-void) / 0.58); text-shadow: none; }
+.rm-tag::after { content: ''; position: absolute; left: 50%; top: 100%; width: 0; height: 0; margin-left: -0.3em; border: 0.3em solid transparent; border-top-color: rgb(var(--c-void) / 0.58); }
+.rm-tag b { font-weight: 700; }
+.rm-tag em { font-style: normal; font-family: var(--font-display); font-stretch: var(--w-cond); font-variant-numeric: tabular-nums; color: var(--text-2); }
+.rm-tag.rival { background: rgb(var(--c-magenta) / 0.78); }
+.rm-tag.rival::after { border-top-color: rgb(var(--c-magenta) / 0.78); }
+.rm-tag.rival em { color: var(--text); }
+.rt-said { position: absolute; left: 50%; bottom: calc(100% + 0.4em); translate: -50% 0; padding: 0.3em 0.85em; font-weight: 700; font-size: 1.1em; color: var(--void); background: rgb(var(--c-text) / 0.95); }
+.rt-said:empty { display: none; }
+
+/* top left: who is here, what is said; in a battle its clock and order */
+.rm-tl { position: absolute; left: 2.2vw; top: 2.6vh; display: flex; flex-direction: column; align-items: flex-start; gap: 0.6rem; max-width: 27rem; }
+.rm-status { display: flex; align-items: center; gap: 0.6rem; padding: 0.3rem 1.8rem 0.35rem 0.8rem; font-family: var(--font-jp); font-size: var(--fs-s); background: linear-gradient(90deg, rgb(var(--c-void) / 0.62), rgb(var(--c-void) / 0.34) 70%, rgb(var(--c-void) / 0)); }
+.rm-status b { font-weight: 700; }
+.rm-status small { font-size: var(--fs-xs); color: var(--text-2); letter-spacing: 0.04em; }
+.rm-status.solo .live-dot, .rm-status.off .live-dot { background: var(--muted); }
+.rm-status.joining .live-dot, .rm-status.reconnecting .live-dot { background: var(--amber); animation: kf-blink 0.9s steps(2) infinite; animation-play-state: var(--kf-idle); }
+.rm-feed { list-style: none; margin: 0; padding: 0; display: grid; justify-items: start; gap: 0.25rem; font-family: var(--font-jp); font-size: var(--fs-s); }
+.rm-feed li { display: flex; align-items: center; gap: 0.5em; max-width: 27rem; padding: 0.24rem 1.5rem 0.26rem 0.8rem; border-left: 2px solid rgb(var(--c-steel) / 0.7); background: linear-gradient(90deg, rgb(var(--c-void) / 0.6), rgb(var(--c-void) / 0.36) 70%, rgb(var(--c-void) / 0)); animation: var(--kf-slide) var(--t-enter) var(--e-out) both; }
+.rm-feed li b { font-weight: 700; white-space: nowrap; }
+.rm-feed li.talk { border-color: var(--text); }
+.rm-feed li.talk span { font-weight: 700; }
+.rm-feed li.battle { border-color: var(--magenta); }
+.rm-feed li.found { border-color: var(--amber); }
+.rm-feed li.found span { color: var(--amber); font-weight: 700; }
+.rm-feed li.alert { border-color: var(--magenta); }
+.rm-feed li.news span { color: var(--text-2); }
+.rm-battle { display: none; gap: 0.55rem; }
+.rm-battle.show { display: grid; }
+.rm-battle .hud-label { display: flex; justify-content: space-between; }
+.rm-gates { letter-spacing: 0.1em; color: var(--text-2); }
+.rm-battle .hud-prog i { background: var(--magenta); }
+.rm-battle .online-standings { cursor: default; }
+.rm-battle .online-standings i { width: 0.6rem; height: 0.6rem; transform: none; }
+.rm-battle .online-standings i.lozenge { width: 0.55rem; height: 0.55rem; transform: rotate(45deg); }
+.rm-battle .online-standings i.own { width: 0.7rem; height: 0.8rem; }
+
+/* bottom left: the map, the way, the place */
+.rm-bl { position: absolute; left: 2.2vw; bottom: 2.6vh; display: flex; align-items: flex-end; gap: 1.3rem; }
+.rm-map { position: relative; flex: none; width: 15rem; height: 15rem; padding: 0; border: 0; border-radius: 50%; background: rgb(var(--c-ink)); pointer-events: auto; cursor: pointer;
+  box-shadow: 0 0 0 1px var(--line-hot), 0 0 0 0.34rem rgb(var(--c-void) / 0.55), 0 0 0 calc(0.34rem + 1px) rgb(var(--c-steel) / 0.4), 0 0 1.6rem 0.5rem rgb(var(--c-void) / 0.45); }
+.rm-map canvas { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.rm-side { display: grid; gap: 0.3rem; padding-bottom: 0.1rem; max-width: 22rem; }
+.rm-street { font-family: var(--font-name); font-weight: 800; font-size: 2.05rem; line-height: 1.2; letter-spacing: 0.04em; white-space: nowrap; }
+.rm-street:empty, .rm-town:empty, .rm-crossing:empty { display: none; }
+.rm-town { font-family: var(--font-name); font-weight: 700; font-size: 1.12rem; line-height: 1.3; letter-spacing: 0.08em; color: var(--text-2); }
+.rm-crossing { font-family: var(--font-jp); font-size: var(--fs-s); color: var(--text-2); }
+.rm-place.in { animation: var(--kf-slide) 0.5s var(--e-out) both; }
+.rm-way { display: none; align-items: baseline; gap: 0.6rem; margin-bottom: 0.35rem; padding: 0.28rem 1.4rem 0.32rem 0.7rem; border-left: 3px solid var(--cyan); background: linear-gradient(90deg, rgb(var(--c-void) / 0.66), rgb(var(--c-void) / 0.34) 72%, rgb(var(--c-void) / 0)); white-space: nowrap; }
+.rm-way.show { display: flex; }
+.rm-way small { font-family: var(--font-jp); font-size: var(--fs-xs); color: var(--cyan); }
+.rm-way b { font-family: var(--font-jp); font-weight: 700; font-size: var(--fs-m); overflow: hidden; text-overflow: ellipsis; max-width: 13rem; }
+.rm-way em { font-style: normal; font-weight: 700; font-size: var(--fs-l); font-variant-numeric: tabular-nums; }
+
+/* top centre: what waits for an answer, then the way */
+.rm-tc { position: absolute; left: 50%; top: 2.4vh; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 0.7rem; }
+.rm-turn { display: none; align-items: center; gap: 0.9rem; white-space: nowrap; }
+.rm-turn.show { display: flex; animation: var(--kf-pop) 0.25s var(--e-out) both; }
+.rt-arrow { flex: none; width: 4.2rem; height: 4.2rem; padding: 0.35rem; background: var(--cyan); clip-path: polygon(0.7rem 0, 100% 0, 100% calc(100% - 0.7rem), calc(100% - 0.7rem) 100%, 0 100%, 0 0.7rem); }
+.rt-arrow path { fill: none; stroke: var(--void); stroke-width: 8; stroke-linejoin: miter; }
+.rt-arrow g > g { display: none; }
+.rm-turn[data-kind='slight'] .slight, .rm-turn[data-kind='turn'] .turn, .rm-turn[data-kind='sharp'] .sharp, .rm-turn[data-kind='back'] .back { display: inline; }
+.rm-turn[data-dir='right'] .rt-arrow > g { transform: translateX(64px) scaleX(-1); }
+.rt-dist { display: block; font-stretch: var(--w-tight); font-weight: 700; font-size: 2.3rem; line-height: 1; font-variant-numeric: tabular-nums; min-width: 6.4rem; }
+.rt-street { display: block; margin-top: 0.3rem; font-family: var(--font-jp); font-weight: 700; font-size: var(--fs-l); }
+.rm-off { display: none; align-items: center; gap: 0.8rem; padding: 0.4rem 1.2rem 0.45rem 0.7rem; font-family: var(--font-jp); font-weight: 700; font-size: var(--fs-m); background: rgb(var(--c-void) / 0.6); border-left: 3px solid var(--amber); }
+.rm-off.show { display: flex; }
+.rm-off svg { width: 2.4rem; height: 2.4rem; }
+.rm-off path { fill: var(--amber); stroke: var(--void); stroke-width: 1.5; }
+.rm-tc .wrong-way { position: static; translate: none; }
+.rm-outside { display: none; justify-items: center; padding: 0.55rem 1.8rem 0.6rem; font-family: var(--font-jp); font-weight: 700; font-size: var(--fs-l); background: rgb(var(--c-void) / 0.66); border-top: 2px solid var(--amber); }
+.rm-outside.show { display: grid; }
+.rm-outside em { font-style: normal; font-weight: 500; font-size: var(--fs-s); color: var(--text-2); }
+.rm-outside em b { font-family: var(--font-display); font-size: var(--fs-l); color: var(--amber); font-variant-numeric: tabular-nums; }
+.rm-home { display: none; justify-items: center; margin-top: 5vh; padding: 0.5rem 5rem 0.7rem; background: linear-gradient(90deg, rgb(var(--c-void) / 0), rgb(var(--c-void) / 0.66) 24% 76%, rgb(var(--c-void) / 0)); }
+.rm-home.show { display: grid; animation: var(--kf-stamp) 0.45s var(--e-out) both; }
+.rm-home small { font-stretch: var(--w-norm); font-weight: 600; font-size: var(--fs-m); letter-spacing: 0.6em; padding-left: 0.6em; color: var(--cyan); }
+.rm-home b { font-stretch: var(--w-tight); font-weight: 800; font-size: 5rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.rm-home span { font-family: var(--font-jp); font-weight: 700; font-size: var(--fs-l); }
+
+/* bottom centre, under the vehicle: whom one can ask */
+.rm-near { position: absolute; left: 50%; bottom: 4.2vh; translate: -50% 0; display: none; align-items: center; gap: 0.6rem; padding: 0.5rem 1.2rem 0.55rem 0.8rem; font-family: var(--font-jp); font-size: var(--fs-m); color: var(--text); white-space: nowrap; text-shadow: none; --edge: rgb(var(--c-magenta) / 0.65); --c: var(--cut-s); }
+.hud .rm-near { pointer-events: auto; cursor: pointer; }
+.rm-near.show { display: flex; animation: var(--kf-rise) var(--t-fast) var(--e-out) both; }
+.rm-near span { color: var(--text-2); margin-left: -0.25rem; }
+/* the keys of the first seconds: above the map */
+.rm-guide.start-guide { bottom: calc(2.6vh + 16.6rem); }
+.rm-guide kbd { min-width: 4.6rem; }
+
+/* ------------------------------------------------------------- cards at the top: asked, asking, the result */
+.rm-card { --c: var(--cut-m); --fill: rgb(var(--c-ink) / 0.86); position: relative; width: 31rem; padding: 0.8rem 1.2rem 0.9rem; display: grid; gap: 0.6rem; font-family: var(--font-jp); text-shadow: none; pointer-events: auto; animation: var(--kf-drop) var(--t-enter) var(--e-out) both; }
+.rm-card.asked { --edge: rgb(var(--c-magenta) / 0.85); }
+.rm-card.result.done { --edge: rgb(var(--c-amber) / 0.7); }
+.rc-who { display: flex; align-items: center; gap: 0.55rem; font-size: var(--fs-m); }
+.rc-who .seat { font-size: 1.1em; }
+.rc-who b { font-size: var(--fs-l); font-weight: 700; }
+.rc-who span { color: var(--text-2); }
+.rc-who em { margin-left: auto; font-style: normal; font-size: var(--fs-s); color: var(--muted); text-align: right; }
+.rc-what { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 0.9rem; }
+.rc-what small { grid-column: 1 / -1; font-size: var(--fs-xs); letter-spacing: 0.08em; color: var(--magenta); }
+.asking .rc-what small, .result .rc-what small { color: var(--cyan); }
+.rc-what b { font-family: var(--font-name); font-weight: 800; font-size: 1.7rem; line-height: 1.25; }
+.rc-what span { font-size: var(--fs-s); color: var(--text-2); text-align: right; }
+.rc-act { display: flex; align-items: center; gap: 0.6rem; }
+.rc-act .cta { gap: 0.6rem; }
+.rc-act .yes { --edge: var(--cyan); --fill: var(--cyan); color: var(--on-cyan); }
+.rc-act .yes kbd { color: var(--on-cyan); border-color: rgb(var(--c-void) / 0.5); background: transparent; }
+.rm-runs { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 0.7rem; }
+.rm-runs b { font-family: var(--font-display); font-stretch: var(--w-tight); font-weight: 700; font-size: 1.5rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.rm-runs span { flex: 1; max-width: 9rem; height: 4px; background: rgb(var(--c-steel) / 0.32); }
+.rm-runs span i { display: block; height: 100%; background: var(--magenta); transform-origin: left; }
+.asking .rm-runs span i, .result .rm-runs span i { background: var(--cyan); }
+.rc-asked { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.3rem 1.3rem; font-size: var(--fs-m); }
+.rc-asked li { display: flex; align-items: center; gap: 0.45rem; }
+.rc-asked b { font-weight: 700; }
+.rc-asked em { font-style: normal; font-size: var(--fs-s); color: var(--muted); }
+.rc-asked .yes em { color: var(--green); }
+.rc-asked .no em { color: var(--magenta); }
+.rc-times { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.rc-times li { display: grid; grid-template-columns: 1.6rem 1rem 1fr auto 7rem; align-items: center; gap: 0.6rem; padding: 0.2rem 0.5rem; font-size: var(--fs-m); background: rgb(var(--c-ink-2) / 0.4); }
+.rc-times li.me { color: var(--cyan); background: linear-gradient(90deg, rgb(var(--c-cyan) / 0.18), rgb(var(--c-cyan) / 0.04)); }
+.rc-times .pos { font-family: var(--font-display); font-stretch: var(--w-cond); font-weight: 700; font-size: var(--fs-l); text-align: center; }
+.rc-times b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-times small { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 9rem; }
+.rc-times em { font-style: normal; font-family: var(--font-display); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ------------------------------------------------------------- small panels, worked while driving: over the map */
+.rm-panel { --c: var(--cut-m); --fill: rgb(var(--c-ink) / 0.88); position: absolute; left: 2.2vw; bottom: calc(2.6vh + 16.8rem); z-index: 6; width: 28rem; padding: 0.8rem 1rem 0.7rem; display: grid; gap: 0.55rem; animation: var(--kf-rise) var(--t-fast) var(--e-out) both; }
+.rm-panel header { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-l); }
+.rp-x { padding: 0 0.5rem; font-size: 1.4rem; line-height: 1; color: var(--muted); background: none; border: 0; cursor: pointer; }
+.rp-x:hover { color: var(--text); }
+.rp-row { position: relative; z-index: 1; display: grid; grid-template-columns: 7.4rem 1fr; align-items: center; min-height: 3rem; padding: 0.2rem 0.4rem 0.2rem 0.8rem; }
+.rp-label { font-size: var(--fs-s); color: var(--muted); }
+.rp-row.active .rp-label { color: var(--cyan); }
+.rp-turn { display: grid; grid-template-columns: 1.8rem 1fr 1.8rem; align-items: center; text-align: center; }
+.rp-turn button { height: 2.4rem; font-size: 1.3rem; line-height: 1; color: var(--muted); background: none; border: 0; cursor: pointer; }
+.rp-turn button:hover { color: var(--cyan); }
+.rp-turn b { display: block; font-size: var(--fs-m); font-weight: 700; }
+.rp-turn b.name { font-family: var(--font-name); font-weight: 800; font-size: 1.25rem; line-height: 1.25; }
+.rp-turn small { display: block; font-size: var(--fs-xs); color: var(--text-2); }
+.rp-who { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.rp-who button { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.25rem 0.7rem; font: inherit; font-size: var(--fs-s); color: var(--muted); background: rgb(var(--c-ink-2) / 0.5); border: 1px solid var(--line); cursor: pointer; }
+.rp-who button .seat { opacity: 0.5; }
+.rp-who button.on { color: var(--text); border-color: var(--cyan); background: rgb(var(--c-cyan) / 0.16); }
+.rp-who button.on .seat { opacity: 1; }
+.rp-row.go { grid-template-columns: 1fr; padding: 0.3rem 0.4rem; }
+.rp-row.go .cta { width: 100%; gap: 0.6rem; }
+.rp-why { margin: 0; padding: 0.4rem 0.7rem; font-size: var(--fs-s); line-height: 1.6; border-left: 2px solid var(--magenta); background: rgb(var(--c-magenta) / 0.12); }
+.rp-none { margin: 0; padding: 0.6rem 0.2rem 0.8rem; font-size: var(--fs-m); line-height: 1.7; color: var(--text-2); }
+.rm-panel footer { display: flex; gap: 1.2rem; font-size: var(--fs-xs); color: var(--muted); }
+.rm-panel footer span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.rp-say { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; }
+.rp-say button { position: relative; z-index: 1; display: flex; align-items: center; gap: 0.6rem; min-height: 2.5rem; padding: 0.2rem 0.6rem; font: inherit; font-size: var(--fs-m); font-weight: 700; text-align: left; color: var(--text-2); background: rgb(var(--c-ink-2) / 0.35); border: 0; cursor: pointer; }
+.rp-say button.active { color: var(--text); }
+.rp-say button:disabled { opacity: 0.45; cursor: default; }
+.rp-say kbd:empty { visibility: hidden; }
+
+/* ------------------------------------------------------------- the big map */
+.roam-map { z-index: 10; background: rgb(var(--c-ink)); overflow: hidden; animation: kf-fade var(--t-fast) linear both; }
+.roam-map > canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.roam-map > canvas:active { cursor: grabbing; }
+.bm-head { position: absolute; left: var(--gutter); top: 2.4rem; display: grid; gap: 0.15rem; pointer-events: none; text-shadow: var(--hud-edge); }
+.bm-head b { font-family: var(--font-name); font-weight: 800; font-size: 3rem; line-height: 1.15; }
+.bm-head span { font-size: var(--fs-l); font-weight: 700; }
+.bm-head em { font-style: normal; font-family: var(--font-display); font-size: 1.5rem; color: var(--amber); font-variant-numeric: tabular-nums; }
+.bm-head small { font-size: var(--fs-s); color: var(--text-2); }
+.bm-card { --fill: rgb(var(--c-ink) / 0.9); --edge: var(--line-hot); position: absolute; left: var(--gutter); bottom: 6.4rem; width: 23rem; padding: 0.9rem 1.2rem 1rem; display: grid; gap: 0.25rem; }
+.bm-card small { font-size: var(--fs-s); color: var(--amber); }
+.bm-card b { font-family: var(--font-name); font-weight: 800; font-size: 1.8rem; line-height: 1.3; }
+.bm-card span { font-size: var(--fs-m); color: var(--text-2); }
+.bm-card > div { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+.bm-tip { position: absolute; left: var(--gutter); bottom: 6.4rem; margin: 0; padding: 0.4rem 1rem; font-size: var(--fs-m); color: var(--text-2); background: rgb(var(--c-void) / 0.7); border-left: 2px solid var(--line-hot); pointer-events: none; }
+.bm-tools { position: absolute; right: var(--gutter); top: 2.6rem; display: flex; gap: 0.4rem; }
+.bm-foot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 1.6rem; min-height: var(--bar); padding: 0.3rem var(--gutter); background: linear-gradient(0deg, rgb(var(--c-void) / 0.92), rgb(var(--c-void) / 0.6)); border-top: 1px solid var(--line-soft); pointer-events: none; }
+.bm-scale { flex: none; height: 1.35rem; padding-bottom: 0.2rem; font-family: var(--font-display); font-size: var(--fs-xs); line-height: 1.1rem; text-align: center; color: var(--text-2); border: 1px solid var(--text-2); border-top: 0; }
+.bm-foot .map-credit { flex: 1; }
+.bm-keys { display: flex; gap: 1.2rem; font-size: var(--fs-s); color: var(--muted); white-space: nowrap; }
+.bm-keys span { display: inline-flex; align-items: center; gap: 0.4rem; }
+
+/* ------------------------------------------------------------- the menu */
+.roam-menu .pause-box { width: min(31rem, 92vw); }
+.roam-menu .menu-list li { justify-content: space-between; align-items: center; }
+.roam-menu .menu-list em { font-style: normal; font-size: var(--fs-s); color: var(--muted); white-space: nowrap; }
+.roam-menu .menu-list li.active em { color: var(--cyan); }
+.roam-keys .pause-box { width: min(48rem, 94vw); }
+.roam-keys .controls-table { margin-bottom: var(--s-4); }
+.roam-keys .controls-table td { padding: 0.42rem 0.5rem; }
+
+/* the busy mark stands where nothing else does */
+.screen-roam .busy-mark { top: 2.6vh; right: 2.2vw; }
+.touch.screen-roam .busy-mark { top: max(10px, env(safe-area-inset-top)); right: calc(max(12px, env(safe-area-inset-right)) + 200px); padding: 0.6rem; font-size: 14px; }
+.touch.screen-roam .busy-mark span { display: none; }
+
+/* ------------------------------------------------------------- phones: the map goes to the top (the thumbs have the
+   lower corners), the panels to the middle with the hands off the wheel */
+.touch .rm-bl { top: max(10px, env(safe-area-inset-top)); bottom: auto; left: max(14px, env(safe-area-inset-left)); align-items: flex-start; }
+.touch .rm-tl { top: calc(max(10px, env(safe-area-inset-top)) + 9.8rem + 14px); left: max(14px, env(safe-area-inset-left)); }
+.touch .rm-map { width: 9.8rem; height: 9.8rem; }
+.touch .rm-near { display: none; }
+.touch .rm-panel { left: 50%; bottom: auto; top: 50%; translate: -50% -50%; }
+.touch .rm-panel footer, .touch .bm-keys { display: none; }
+.touch .rm-guide { display: none; }
+.roam-touch .rt-top { top: calc(max(10px, env(safe-area-inset-top)) + 52px); right: max(12px, env(safe-area-inset-right)); display: flex; gap: 6px; }
+@media (max-height: 500px) {
+  .rm-side { gap: 2px; }
+  .rm-street { font-size: 18px; }
+  .rm-town { font-size: 12px; }
+  .rm-crossing { font-size: 11px; }
+  .rm-way { margin: 0 0 3px; padding: 2px 12px 3px 7px; gap: 6px; }
+  .rm-way b { font-size: 12px; max-width: 110px; }
+  .rm-way em { font-size: 14px; }
+  .rm-tl { gap: 4px; max-width: 300px; }
+  .rm-status { padding: 2px 16px 3px 8px; font-size: 11px; }
+  .rm-feed { font-size: 11px; }
+  .rm-feed li { padding: 2px 16px 3px 8px; }
+  .rm-tc { top: 8px; gap: 6px; }
+  .rt-arrow { width: 46px; height: 46px; padding: 4px; }
+  .rt-dist { font-size: 24px; min-width: 62px; }
+  .rt-street { margin-top: 2px; font-size: 13px; }
+  .rm-card { width: 360px; padding: 8px 12px 9px; gap: 6px; }
+  .rc-what b { font-size: 18px; }
+  .rm-home { margin-top: 0; }
+  .rm-home b { font-size: 44px; }
+  .rm-panel { width: 400px; padding: 8px 12px; gap: 4px; }
+  .rp-row { min-height: 40px; grid-template-columns: 92px 1fr; }
+  .rp-turn button { height: 38px; }
+  .rp-say button { min-height: 40px; }
+  .bm-head { top: 12px; }
+  .bm-head b { font-size: 26px; }
+  .bm-tools { top: 12px; }
+  .bm-tools .mini { min-height: 38px; }
+  .bm-card { bottom: 40px; width: 250px; padding: 8px 12px 10px; }
+  .bm-card b { font-size: 18px; }
+  .bm-tip { bottom: 40px; font-size: 12px; }
+  .roam-menu .pause-box { width: 400px; }
+  .roam-menu .menu-list.compact li { padding: 4px 14px; min-height: 34px; }
+  .roam-keys .controls-table td { padding: 2px 8px; }
+  .roam-load > .rl-head { top: 7vh; }
+  .rl-head .cl-name { font-size: 44px; }
+  .roam-load > .rl-facts { top: calc(7vh + 108px); gap: 18px; }
+  .rl-facts dd { font-size: 20px; }
+  .roam-load > .rl-now { top: calc(7vh + 156px); }
+  .rl-name { padding: 8px 12px; gap: 5px; width: 400px; }
+  .roam-load .boot-console { width: 400px; }
+  .roam-load > .map-credit { bottom: 4px; max-width: 46vw; text-align: right; }
+}

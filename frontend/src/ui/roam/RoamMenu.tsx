@@ -1,0 +1,153 @@
+import { useState } from 'react';
+import { CAR_SPECS, gearChoice } from '../../game/vehicle/carSpecs';
+import { COURSES } from '../../game/track/courses';
+import { useApp } from '../../store/app';
+import { roam, useRoam } from '../../store/roam';
+import { useSettings } from '../../store/settings';
+import { fullscreenSupported, toggleFullscreen, useFullscreen } from '../fullscreen';
+import { gameHolder } from '../GameCanvas';
+import { FocusFrame, Hint, ScreenHead } from '../kit';
+import { CONDITIONS, ConditionsSelect } from '../screens/RaceSetup';
+import { sfx } from '../sfx';
+import { hoverSelect, useMenuInput } from '../useMenuInput';
+import { changeVehicle, closePanel, closeTown, openPanel } from './link';
+import { TOWN_WORDS } from './RoamFlow';
+import { tell, useRoamUi } from './view';
+
+/** The free mode's pause menu. The town goes on behind it (others drive in it): the vehicle is brought to a halt, that is all. */
+
+let last = 0;
+
+export function RoamMenu({ touch }: { touch: boolean }) {
+  const [i, setI] = useState(last), [leaving, setLeaving] = useState(false);
+  const { carId } = useApp(), full = useFullscreen(), autoShift = useSettings((s) => s.autoShift), time = useSettings((s) => s.timeOfDay);
+  const status = useRoam((s) => s.status), n = useRoam((s) => s.members.length), battle = useRoam((s) => s.battle), self = useRoam((s) => s.selfId), accepts = useRoamUi((s) => s.accepts);
+  const racing = !!battle && battle.status === 'racing' && !!battle.racers.find((r) => r.id === self && r.finish_ms === null && !r.retired);
+  const gears = () => {
+    const auto = !autoShift, game = gameHolder.game;
+    useSettings.getState().set({ autoShift: auto });
+    if (game) game.autoShift = auto;
+    if (game?.playerSim) game.playerSim.autoShift = auto;
+  };
+  const open = () => {
+    useRoamUi.setState({ accepts: !accepts });
+    void roam.update({ accepts: !accepts });
+  };
+  const quit = () => {
+    // (in a battle a second word is asked for: it is given up with this)
+    if (racing && !leaving) return setLeaving(true);
+    void closeTown();
+  };
+  const rows: { id: string; jp: string; now?: string; act: () => void; turns?: boolean }[] = [
+    { id: 'go', jp: '走行に戻る', act: closePanel },
+    { id: 'map', jp: '地図を開く', act: () => openPanel('map') },
+    ...(racing
+      ? [{ id: 'retire', jp: '対戦をリタイアする', act: () => { void roam.retire(); tell('news', '対戦をリタイアしました'); closePanel(); } }]
+      : [
+          { id: 'car', jp: '乗り物を替える', now: CAR_SPECS[carId]?.name, act: changeVehicle },
+          { id: 'sky', jp: '時間帯・天候', now: CONDITIONS.find((c) => c.id === time)?.jp, act: () => openPanel('sky') },
+        ]),
+    ...(gearChoice(CAR_SPECS[carId]) ? [{ id: 'gears', jp: '変速', now: autoShift ? 'AT（自動）' : 'MT（手動）', act: gears, turns: true }] : []),
+    { id: 'accepts', jp: '対戦の申し込み', now: accepts ? '受け付ける' : '受け付けない', act: open, turns: true },
+    { id: 'keys', jp: '操作方法', act: () => openPanel('keys') },
+    ...(fullscreenSupported() ? [{ id: 'full', jp: '全画面表示', now: full ? 'オン' : 'オフ', act: toggleFullscreen, turns: true }] : []),
+    { id: 'quit', jp: leaving ? '対戦を棄権して街を出る' : '街を出る', act: quit },
+  ];
+  const at = Math.min(i, rows.length - 1);
+  const run = (k: number) => {
+    last = rows[k].id === 'go' || rows[k].id === 'quit' || rows[k].id === 'retire' ? 0 : k;
+    (rows[k].turns ? sfx.tab : sfx.confirm)();
+    rows[k].act();
+  };
+  useMenuInput((a) => {
+    if (a === 'up') { setI((at + rows.length - 1) % rows.length); setLeaving(false); sfx.move(); }
+    if (a === 'down') { setI((at + 1) % rows.length); setLeaving(false); sfx.move(); }
+    if ((a === 'left' || a === 'right') && rows[at].turns) run(at);
+    if (a === 'confirm') run(at);
+    if (a === 'back') { sfx.back(); closePanel(); }
+  });
+  return (
+    <div className="screen pause roam-menu" data-wipe="none">
+      <div className="pause-box">
+        <div className="pause-title">MENU</div>
+        <div className="pause-sub">{status === 'online' ? `新宿区・${n}人が走行中（街は動き続けています）` : '新宿区・オフライン走行中'}</div>
+        <div className="focus-box">
+          <ul className="menu-list compact">
+            {rows.map((r, k) => (
+              <li key={r.id} className={k === at ? 'active' : ''} {...hoverSelect(() => setI(k))} onClick={() => { setI(k); run(k); }}>
+                <span className="mi-jp big">{r.jp}</span>
+                {r.now && <em>{r.turns ? `‹ ${r.now} ›` : r.now}</em>}
+              </li>
+            ))}
+          </ul>
+          <FocusFrame on="li.active" deps={[at, rows.length]} kind="row" />
+        </div>
+      </div>
+      {!touch && <Hint items={[['ud', '選択'], ['ok', '決定']]} />}
+    </div>
+  );
+}
+
+/** 時間帯・天候 over the running town: the street behind the list changes as the cursor rests; every player has their own. */
+export function RoamSkyPanel() {
+  const drive = gameHolder.game?.roam;
+  return (
+    <ConditionsSelect
+      head={<ScreenHead jp="時間帯・天候" en="TIME & WEATHER" note="あなたの画面だけが変わります" />}
+      course={COURSES.shinjuku}
+      initial={useSettings.getState().timeOfDay}
+      current={useSettings.getState().timeOfDay}
+      words={TOWN_WORDS}
+      onLook={(tod) => drive?.setTime(tod)}
+      onChoose={(tod) => {
+        useSettings.getState().set({ timeOfDay: tod });
+        drive?.setTime(tod);
+        void roam.update({ time_of_day: tod });
+        closePanel();
+      }}
+      onBack={() => {
+        drive?.setTime(useSettings.getState().timeOfDay);
+        openPanel('menu');
+      }}
+    />
+  );
+}
+
+/** action, keyboard, gamepad, touch screen */
+const KEYS: [string, string, string, string][] = [
+  ['アクセル', 'W / ↑', 'RT / A', '右下 アクセル'],
+  ['ブレーキ・バック', 'S / ↓', 'LT / X', 'ブレーキ'],
+  ['ステアリング', 'A D / ← →', '左スティック', '左下 ◀ ▶'],
+  ['サイドブレーキ', 'Space', 'B / RB', 'サイド'],
+  ['シフトアップ / ダウン（MT時）', 'E / Q', 'Y / LB', '▲ / ▼'],
+  ['道に復帰', 'R', 'Back', '右上 復帰'],
+  ['カメラ切替', 'C', '十字キー↑', '右上 CAM'],
+  ['クラクション', 'H', '右スティック押し込み', '—'],
+  ['対戦を申し込む（近くの人に）', 'B', '十字キー↓', '対戦'],
+  ['申し込みを受ける / 断る', 'Y / N', '十字キー→ / ←', 'カードのボタン'],
+  ['地図・目的地', 'M', '十字キー→', '左上の地図'],
+  ['定型文で話す', 'T', '十字キー←', '定型文'],
+  ['メニュー', 'Esc / P', 'Start', '右上 II'],
+];
+
+export function RoamKeysPanel({ touch }: { touch: boolean }) {
+  useMenuInput((a) => {
+    if (a === 'back' || a === 'confirm') { sfx.back(); openPanel('menu'); }
+  });
+  return (
+    <div className="screen pause roam-keys" data-wipe="none">
+      <div className="pause-box">
+        <div className="pause-sub">フリーモードの操作</div>
+        <table className="controls-table">
+          <thead><tr><th>操作</th>{touch ? <th>タッチ</th> : <><th>キーボード</th><th>ゲームパッド</th></>}</tr></thead>
+          <tbody>
+            {KEYS.map(([what, key, pad, tap]) => (
+              <tr key={what}><td>{what}</td>{touch ? <td>{tap}</td> : <><td><kbd>{key}</kbd></td><td><kbd>{pad}</kbd></td></>}</tr>
+            ))}
+          </tbody>
+        </table>
+        <button type="button" className="cta small" onClick={() => { sfx.back(); openPanel('menu'); }}>戻る</button>
+      </div>
+    </div>
+  );
+}

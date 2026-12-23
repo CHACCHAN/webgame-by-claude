@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { gameHolder } from '../GameCanvas';
 import { useApp } from '../../store/app';
 import { useSettings } from '../../store/settings';
-import { CAR_SPECS, gearChoice } from '../../game/vehicle/carSpecs';
+import { CAR_SPECS, gearChoice, type CarId } from '../../game/vehicle/carSpecs';
 
 type Held = { left: boolean; right: boolean; gas: boolean; brake: boolean; side: boolean };
 
@@ -10,14 +10,15 @@ type Held = { left: boolean; right: boolean; gas: boolean; brake: boolean; side:
  * On-screen controls for phones and tablets during a race: a steering pad on the left (the half under the finger
  * steers; slide across to switch), accelerator, brake and handbrake on the right, shift buttons for MT, back on the
  * road, camera and pause at the top. Several fingers at once; the buttons feed `InputManager.touch`, ramped like the keys.
+ * `vehicleId`: the vehicle driven (without it, the race's); `onPause`: what II opens where it is not a race's pause.
  */
-export function TouchControls() {
+export function TouchControls({ vehicleId, onPause }: { vehicleId?: CarId; onPause?: () => void }) {
   const autoShift = useSettings((s) => s.autoShift);
-  const carId = gameHolder.game?.currentConfig?.carId;
+  const carId = vehicleId ?? gameHolder.game?.currentConfig?.carId;
   const shift = !autoShift && !!carId && gearChoice(CAR_SPECS[carId]);
   // a tank: the right half of the screen aims its gun (a finger's drag), two buttons over the steering pad fire
   // it and take the gunner's sight up or down (a switch: a held button would cost the thumb that steers)
-  const tank = !!carId && !!CAR_SPECS[carId].tank;
+  const tank = !!carId && !!CAR_SPECS[carId].tank && !!gameHolder.game?.hud.gun;
   const [scope, setScope] = useState(false);
   const [firing, setFiring] = useState(false);
   const aimFingers = useRef(new Map<number, { x: number; y: number }>());
@@ -141,7 +142,7 @@ export function TouchControls() {
       <div className="tc-top">
         <button className="tc-btn" {...tap(() => press('KeyR'))} aria-label="back on the road">復帰</button>
         <button className="tc-btn" {...tap(() => press('KeyC'))} aria-label="camera">CAM</button>
-        <button className="tc-btn" {...tap(pause)} aria-label="pause">II</button>
+        <button className="tc-btn" {...tap(onPause ?? pause)} aria-label="pause">II</button>
       </div>
       <div
         className="tc-steer"

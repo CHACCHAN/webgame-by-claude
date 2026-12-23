@@ -875,7 +875,7 @@ export class Game {
     this.track = ahead.track;
     this.corners = findCorners(this.track);
     this.line = new RacingLine(this.track);
-    await this.yieldFrame(0.25, '山の地形を生成中');
+    await this.yieldFrame(0.25, ahead.city ? '街路と建物のデータを読み込み中' : '山の地形を生成中');
     // The track, racing line and road colliders can all be built while the scenery is still arriving.
     this.city = null;
     if (ahead.city) await this.buildCity(await ahead.city, ahead.assets);

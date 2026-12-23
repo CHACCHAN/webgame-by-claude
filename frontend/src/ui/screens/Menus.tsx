@@ -23,6 +23,7 @@ import { login, logout, useAccount } from '../../store/account';
 import { useOnline } from '../../store/online';
 import { useSpeech } from '../../store/voice';
 import { VoiceOffer, VoiceStatus } from './VoiceOffer';
+import { openTown } from '../roam/link';
 
 const TIPS = [
   'ブレーキで荷重を前に移し、ステアを切りながらアクセルを踏むとリアが流れ出します。',
@@ -35,7 +36,7 @@ const TIPS = [
  * The steps the game reports while it builds the world, as a boot log: each label it has sent stays as a line, the
  * one being worked on at the bottom.
  */
-function BootLog() {
+export function BootLog() {
   const loading = useApp((s) => s.loading);
   const lines = useRef<string[]>([]);
   const label = loading?.label ?? '';
@@ -166,6 +167,7 @@ export function ModesScreen() {
     { id: 'rival', label: 'RIVAL BATTLE', jp: 'ライバルバトル', desc: '峠に棲む走り屋と1対1のダウンヒルバトル。先にゴールした方が勝ち。', action: () => { set({ mode: 'rival', ghostChoice: null, afterLoad: 'garage' }); go('courses'); } },
     { id: 'ghost', label: 'GHOST BATTLE', jp: 'ゴーストバトル', desc: 'ランキング上位者や自己ベストの走りを半透明のゴーストで再現。その背中を追え。', action: () => { set({ mode: 'ghost', afterLoad: 'leaderboard' }); go('courses'); } },
     { id: 'online', label: 'ONLINE BATTLE', jp: 'オンライン対戦', desc: '最大5人でルームを作って同時にダウンヒル。ルームコードを友達に伝えて一緒に走ろう。', action: () => { set({ mode: 'online', ghostChoice: null }); go('online'); } },
+    { id: 'roam', label: 'FREE ROAM', jp: 'フリーモード', desc: '東京都新宿区を、実在の街路のまま自由に走る。街で出会った走り屋に、その場で対戦を申し込める。', action: () => { set({ mode: 'time_attack', ghostChoice: null }); void openTown(); } },
     { id: 'cars', group: '見る', label: 'CAR LIST', jp: '車両一覧', desc: '用意されている車の性能と詳細を見る。ドラッグで車をぐるりと見回せる。', action: () => go('cars') },
     { id: 'rank', label: 'RANKING', jp: 'ランキング', desc: 'コースごとのオンラインランキングを確認する。', action: () => { set({ mode: 'time_attack' }); go('leaderboard'); } },
     { id: 'settings', group: '整える', label: 'SETTINGS', jp: '設定', desc: 'グラフィック品質、サウンド、運転アシスト、表示。', action: () => go('settings') },

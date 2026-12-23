@@ -17,6 +17,8 @@ export interface RoamHud {
   street: string;
   town: string;
   placeSeq: number;
+  /** the named junction one is at ('': none near) */
+  crossing: string;
   /** names over the vehicles in the picture, the nearest first */
   tags: RoamTag[];
   /** whom a battle can be asked for now: the nearest in reach who takes requests */
@@ -90,7 +92,7 @@ export interface RoamRow {
 }
 
 export const emptyHud = (): RoamHud => ({
-  x: 0, z: 0, heading: 0, street: '', town: '', placeSeq: 0, tags: [], near: null, guide: null, waypoint: null, outside: null, fade: 0, found: null, race: null,
+  x: 0, z: 0, heading: 0, street: '', town: '', placeSeq: 0, crossing: '', tags: [], near: null, guide: null, waypoint: null, outside: null, fade: 0, found: null, race: null,
 });
 
 /** What a stay in the town leaves behind when the vehicle is changed or a battle is fought elsewhere. */

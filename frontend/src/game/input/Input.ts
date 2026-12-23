@@ -46,6 +46,11 @@ export class InputManager {
   touch = { steer: 0, throttle: 0, brake: 0, handbrake: false, active: false };
   /** the player drives a tank: the pad's triggers and right stick are the gun's */
   gunMode = false;
+  /**
+   * a small panel stands beside the road (the free mode's): the arrow keys and the pad's cross and face buttons are
+   * its; W A S D, Space, the stick, the triggers and RB drive on
+   */
+  panel = false;
   /** set by the touch overlay: a finger's drag since the last frame (px), the two buttons */
   touchGun = { dx: 0, dy: 0, scope: false, fire: false, shot: false };
   /** (`shot`, here and above: the trigger was pulled since the last frame, however briefly: a tap or a click
@@ -175,10 +180,11 @@ export class InputManager {
   /** Call once per frame. */
   poll(dt: number, out: VehicleInput) {
     const t = this.touch.active ? this.touch : null;
-    const left = this.isDown('ArrowLeft', 'KeyA') || (t ? t.steer < -0.5 : false);
-    const right = this.isDown('ArrowRight', 'KeyD') || (t ? t.steer > 0.5 : false);
-    const up = this.isDown('ArrowUp', 'KeyW') || (t ? t.throttle > 0.5 : false);
-    const down = this.isDown('ArrowDown', 'KeyS') || (t ? t.brake > 0.5 : false);
+    const arrow = (code: string) => !this.panel && this.isDown(code);
+    const left = arrow('ArrowLeft') || this.isDown('KeyA') || (t ? t.steer < -0.5 : false);
+    const right = arrow('ArrowRight') || this.isDown('KeyD') || (t ? t.steer > 0.5 : false);
+    const up = arrow('ArrowUp') || this.isDown('KeyW') || (t ? t.throttle > 0.5 : false);
+    const down = arrow('ArrowDown') || this.isDown('KeyS') || (t ? t.brake > 0.5 : false);
     const target = (right ? 1 : 0) - (left ? 1 : 0);
     // keys ramp the steering; releasing returns faster
     const rate = target === 0 ? 7 : Math.sign(target) !== Math.sign(this.steerKey) ? 10 : 4.6;
@@ -214,10 +220,11 @@ export class InputManager {
         // (a tank: the triggers are the gun's; the left stick drives, up for the throttle and down for the brake)
         const sy = this.gunMode ? (pad.axes[1] ?? 0) : 0;
         const push = (v: number) => (v < dead ? 0 : (v - dead) / (1 - dead));
-        out.throttle = Math.max(this.gunMode ? push(-sy) : rt, pad.buttons[0]?.pressed ? 1 : 0);
-        out.brake = Math.max(this.gunMode ? push(sy) : lt, pad.buttons[2]?.pressed ? 1 : 0);
-        out.handbrake = !!(pad.buttons[1]?.pressed || pad.buttons[5]?.pressed);
-        out.shiftUp = out.shiftUp || this.consumePad(3);
+        const face = (n: number) => !this.panel && !!pad.buttons[n]?.pressed;
+        out.throttle = Math.max(this.gunMode ? push(-sy) : rt, face(0) ? 1 : 0);
+        out.brake = Math.max(this.gunMode ? push(sy) : lt, face(2) ? 1 : 0);
+        out.handbrake = face(1) || !!pad.buttons[5]?.pressed;
+        out.shiftUp = out.shiftUp || (!this.panel && this.consumePad(3));
         out.shiftDown = out.shiftDown || this.consumePad(4);
       }
     }
@@ -232,7 +239,7 @@ export class InputManager {
       case 'reset':
         return this.consume('KeyR') || this.consumePad(8);
       case 'camera':
-        return this.consume('KeyC') || this.consumePad(12);
+        return this.consume('KeyC') || (!this.panel && this.consumePad(12));
       case 'confirm':
         return this.consume('Enter') || this.consumePad(0);
       case 'horn':

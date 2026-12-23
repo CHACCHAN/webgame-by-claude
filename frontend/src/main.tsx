@@ -12,6 +12,7 @@ import './ui/theme/picker.css';
 import './ui/theme/about.css';
 import './ui/theme/online.css';
 import './ui/theme/hud.css';
+import './ui/theme/roam.css';
 import { App } from './App';
 import { initAccount } from './store/account';
 

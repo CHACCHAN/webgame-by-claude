@@ -30,6 +30,13 @@ export interface Berth {
   on: OnStreet;
 }
 
+/** a junction with a name on its signals' plates: where people say they are */
+export interface Crossing {
+  name: string;
+  x: number;
+  z: number;
+}
+
 const NO_ROADS: Roads = { names: [''], nodes: [], streets: [], controllers: [] };
 /** open to vehicles */
 const drivable = (s: Street) => s.cls !== ROAD.walk && s.cls !== ROAD.motorway;
@@ -54,6 +61,7 @@ export class RoamTown {
   readonly net: StreetNet;
   readonly planner: SprintPlanner;
   readonly finds: Find[] = [];
+  readonly crossings: Crossing[] = [];
 
   constructor(readonly index: CityIndex, roads: Roads) {
     this.ward = new Ward(index.border, index.towns);
@@ -70,6 +78,26 @@ export class RoamTown {
       had.add(id);
       this.finds.push({ id, name: p.name, kind: p.kind, x: p.x, z: p.z, r: Math.max(45, on.off + (p.kind === 'park' ? 70 : 25)) });
     }
+    // (a junction lies in the middle of the nodes its signals stand at)
+    const at = new Map<number, [x: number, z: number, n: number]>();
+    for (const n of roads.nodes) if (n.signal >= 0) {
+      const a = at.get(n.signal) ?? at.set(n.signal, [0, 0, 0]).get(n.signal)!;
+      a[0] += n.x / 10, a[1] += n.z / 10, a[2]++;
+    }
+    for (const [name, controllers] of Object.entries(index.crossings ?? {})) for (const c of controllers) {
+      const a = at.get(c);
+      if (a) this.crossings.push({ name, x: a[0] / a[2], z: a[1] / a[2] });
+    }
+  }
+
+  /** the named junction one is at (`max` m), or none */
+  crossingAt(x: number, z: number, max: number): Crossing | null {
+    let best: Crossing | null = null, least = max * max;
+    for (const c of this.crossings) {
+      const d = (c.x - x) ** 2 + (c.z - z) ** 2;
+      if (d < least) (least = d), (best = c);
+    }
+    return best;
   }
 
   /**

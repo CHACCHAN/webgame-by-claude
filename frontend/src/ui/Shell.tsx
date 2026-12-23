@@ -32,6 +32,9 @@ const PLACES: Partial<Record<Screen, [string, string]>> = {
 /** the screens of the way to a race, in order (the ghost list only in ghost battles, the rival only in rival battles) */
 const FLOW: Screen[] = ['courses', 'conditions', 'leaderboard', 'garage', 'transmission', 'rivals'];
 
+/** the way into the free mode, in order (AT / MT only where the vehicle leaves the choice) */
+const ROAM_FLOW: Screen[] = ['roamLoad', 'roamCar', 'roamSky', 'roamGear'];
+
 function useTrail(): Crumb[] {
   const { screen, mode, carId, ghostChoice } = useApp();
   const tod = useSettings((s) => s.timeOfDay);
@@ -44,6 +47,16 @@ function useTrail(): Crumb[] {
     if (screen !== 'online') out.push({ en: 'ROOM', jp: room ? `ルーム ${room.code}` : 'ルーム', state: screen === 'onlineRoom' ? 'now' : 'done' });
     if (screen === 'onlineResults') out.push({ en: 'RESULT', jp: 'リザルト', state: 'now' });
     return out;
+  }
+  if (ROAM_FLOW.includes(screen)) {
+    const steps: { screen: Screen; en: string; name: string; chosen: string }[] = [
+      { screen: 'roamLoad', en: 'TOWN', name: '新宿区', chosen: '新宿区' },
+      { screen: 'roamCar', en: 'MACHINE', name: '車両', chosen: CAR_SPECS[carId].name },
+      { screen: 'roamSky', en: 'CONDITIONS', name: '時間帯・天候', chosen: TOD_JP[tod] },
+      ...(gearChoice(CAR_SPECS[carId]) ? [{ screen: 'roamGear' as Screen, en: 'GEARBOX', name: '変速', chosen: '' }] : []),
+    ];
+    const at = steps.findIndex((s) => s.screen === screen);
+    return [{ en: 'MODE', jp: 'フリーモード', state: 'done' }, ...steps.map((s, k): Crumb => ({ en: s.en, jp: k < at ? s.chosen : s.name, state: k < at ? 'done' : k === at ? 'now' : 'todo' }))];
   }
   const flowScreen = screen === 'loading' ? 'courses' : screen;
   const inFlow = FLOW.includes(flowScreen) && !(flowScreen === 'leaderboard' && mode !== 'ghost');
@@ -71,6 +84,7 @@ export function ShellTop() {
   const trail = useTrail();
   const course = COURSES[currentCourseId()];
   useSettings((s) => s.courseId);
+  const inTown = useApp((s) => ROAM_FLOW.includes(s.screen));
   const account = useAccount();
   return (
     <header className="shell-top">
@@ -89,7 +103,7 @@ export function ShellTop() {
             {account.member ? <>PLAYER <b>{account.member.name}</b></> : 'GUEST'}
           </span>
         )}
-        COURSE <b>{course.nameEn}</b>
+        {inTown ? <>CITY <b>SHINJUKU</b></> : <>COURSE <b>{course.nameEn}</b></>}
       </div>
     </header>
   );
