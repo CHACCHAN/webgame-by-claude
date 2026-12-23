@@ -1,0 +1,126 @@
+// Step 6: the streets as a network for the map, the way there and the traffic: every street that touches the built
+// zone with its lanes, its measured cross-section, its heights where it leaves the ground, the signals' controllers and
+// the places where vehicles halt.
+//   CITY_WORK=… CITY_SRC=… npx tsx tools/city/roads.ts → roads.bin, roadindex.json, deckways.json
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { ROAD, HOLD, decodeRoads, encodeRoads, type Roads, type Street } from '../../src/game/city/format';
+import { streetsOf } from './crossings';
+import { arrows } from './lanes';
+import { streetName } from './names';
+import { samples, type Edge } from './network';
+import { edgeAt, nearest } from './strands';
+import { cellOf, json, log, median, tileOf, work } from './streets';
+
+const { c, courses, js, net, holds } = streetsOf(), { edges, junctions } = c;
+const sections = json<Record<string, { l: number[]; r: number[]; pl: number[]; pr: number[] }>>('sections.json');
+const tubes = new Set<number>();
+for (const u of c.under) for (const i of u.edges) tubes.add(i < 0 ? -1 - i : i);
+
+/** in the list: whatever touches the built zone and can be seen: no way under ground but the two underpasses */
+const wanted = (e: Edge) => (e.level >= 0 || tubes.has(e.id)) && samples(e.line, 16).some((p) => {
+  const t = tileOf(p.x, p.z);
+  return t >= 0 && c.zone[t];
+});
+const dm = (v: number) => Math.max(0, Math.round(v * 10));
+const names = [''], nameOf = new Map<string, number>([['', 0]]), index = new Array<number>(edges.length).fill(-1), node = new Map<number, number>();
+const g: Roads = { names, nodes: [], streets: [], controllers: js.controls.map((k) => ({ cycle: k.cycle, offset: k.offset, split: k.split })) };
+const at = (id: number) => {
+  let n = node.get(id);
+  if (n === undefined) {
+    const k = c.joint.get(id)!, core = js.coreOf[k];
+    node.set(id, (n = g.nodes.length));
+    g.nodes.push({ x: Math.round(junctions[k].x * 10), z: Math.round(junctions[k].z * 10), signal: core >= 0 ? js.cores[core].signal : 0 });
+  }
+  return n;
+};
+// (streets close to each other stand close to each other in the file: it packs better, and the map draws by place)
+const order = edges.filter(wanted).sort((p, q) => tileOf(p.line[0], p.line[1]) - tileOf(q.line[0], q.line[1]) || p.id - q.id);
+for (const e of order) {
+  const q = courses[e.id], p = net.on(e.id, e.length / 2), part = p && p.st.parts[p.st.part[nearest(p.st, p.S)]], s = sections[e.id];
+  const name = streetName(e.name);
+  let n = nameOf.get(name);
+  if (n === undefined) nameOf.set(name, (n = names.length)), names.push(name);
+  const line: number[] = [];
+  for (let i = 0; i < e.line.length; i += 2) {
+    const x = Math.round(e.line[i] * 10), z = Math.round(e.line[i + 1] * 10), k = line.length;
+    if (!k || x !== line[k - 2] || z !== line[k - 1]) line.push(x, z);
+  }
+  // the lanes as they are painted; on a street that no strand carries, as mapped
+  let fwd = e.fwd, back = e.back, pl = median(s.pl) / 10, pr = median(s.pr) / 10;
+  if (p && part) {
+    [fwd, back] = part.back ? [part.nb, part.nf] : [part.nf, part.nb];
+    const walk = (v: Float32Array, k: Uint8Array) => {
+      const l: number[] = [];
+      for (let i = part.from; i <= part.to; i++) if (k[i]) l.push(v[i]);
+      return median(l);
+    };
+    const L = walk(p.st.pl, p.st.kl), R = walk(p.st.pr, p.st.kr);
+    [pl, pr] = part.back ? [R, L] : [L, R];
+  }
+  if (e.oneway && !fwd) fwd = 1;
+  const lanes = Math.max(1, fwd + back), wide = e.cls === 'motorway' ? lanes * 1.75 + 1.2 : e.cls === 'walk' && !(q && !q.bare) ? Math.max(3, median(s.l) / 10 + median(s.r) / 10) / 2 : (lanes * 3.1 + 0.8) / 2;
+  const tube = tubes.has(e.id), street: Street = {
+    a: at(e.a), b: at(e.b), cls: ROAD[e.cls], link: e.link, oneway: e.oneway === 1, fwd: Math.min(15, fwd), back: Math.min(15, back),
+    level: tube ? (e.level < 0 ? -1 : 0) : Math.max(0, e.level), limit: e.limit, name: n, line, l: dm(q ? q.wl : wide), r: dm(q ? q.wr : wide), pl: dm(pl), pr: dm(pr),
+    ma: dm(q ? q.ma : 0), mb: dm(q ? q.mb : 0), y: tube || e.level > 0 ? c.y[e.id] : [], turn: [], holds: [],
+  };
+  index[e.id] = g.streets.length;
+  g.streets.push(street);
+}
+// where vehicles halt, and the arrows on the way there
+const arrowsOf = new Map<number, { with?: number[]; against?: number[] }>();
+let lost = 0;
+for (const h of holds) {
+  const p = edgeAt(h.st, h.S), i = index[p.edge];
+  if (i < 0) {
+    lost++;
+    continue;
+  }
+  g.streets[i].holds.push({ at: dm(p.s), back: h.dir < 0 !== p.back, kind: HOLD[h.kind], signal: h.kind === 'signal' ? h.signal : 0, phase: h.phase });
+  if (h.kind !== 'signal') continue;
+  for (const d of [9, 33, 58]) {
+    const S = h.S - h.dir * d, t = arrows(h.st, S, h.dir, h.core >= 0 ? js.cores[h.core] : null), e = S > 0 && S < h.st.s[h.st.n - 1] ? edgeAt(h.st, S) : null;
+    if (!e || !t.length) break;
+    const o = arrowsOf.get(e.edge) ?? arrowsOf.set(e.edge, {}).get(e.edge)!, list = t.map((v) => (v < 0 ? 255 : v));
+    if (h.dir < 0 === e.back) o.with ??= list;
+    else o.against ??= list;
+  }
+}
+for (const s of g.streets) s.holds.sort((p, q) => p.at - q.at);
+for (const [id, o] of arrowsOf) {
+  const s = g.streets[index[id]];
+  if (!s) continue;
+  const a = o.with?.length === s.fwd ? o.with : new Array<number>(s.fwd).fill(255), b = o.against?.length === s.back ? o.against : new Array<number>(s.back).fill(255);
+  if ([...a, ...b].some((v) => v < 255)) s.turn = [...a, ...b];
+}
+const bytes = encodeRoads(g), same = JSON.stringify(decodeRoads(bytes).streets) === JSON.stringify(g.streets);
+if (!same) throw new Error('the streets do not come back as they were written');
+writeFileSync(path.join(work, 'roads.bin'), bytes);
+writeFileSync(path.join(work, 'roadindex.json'), JSON.stringify(index));
+
+// the bridges whose carriageway the ground's labels do not show (they call it pavement): its outline, from the streets
+// before and after it
+const ways: { edge: number; ring: number[] }[] = [];
+for (const st of net.strands) for (const p of st.parts) {
+  if (index[p.q.e.id] < 0 || p.q.e.level <= 0) continue;
+  let wrong = 0, all = 0;
+  for (let i = p.from; i <= p.to; i++) for (let o = -st.l[i] + 0.6; o < st.r[i] - 0.5; o += 0.5) {
+    const k = cellOf(st.x[i] - st.dz[i] * o, st.z[i] + st.dx[i] * o);
+    if (k < 0 || !c.deck[k]) continue;
+    all++;
+    if (c.label[k] === 2 || c.label[k] === 3) wrong++;
+  }
+  if (wrong < 20 || wrong < 0.12 * all) continue;
+  const l: number[] = [], r: number[] = [];
+  for (let i = p.from; i <= p.to; i++) {
+    l.push(st.x[i] + st.dz[i] * st.l[i], st.z[i] - st.dx[i] * st.l[i]);
+    r.unshift(st.x[i] - st.dz[i] * st.r[i], st.z[i] + st.dx[i] * st.r[i]);
+  }
+  ways.push({ edge: p.q.e.id, ring: [...l, ...r].map((v) => Math.round(v * 100) / 100) });
+}
+writeFileSync(path.join(work, 'deckways.json'), JSON.stringify(ways));
+
+const count = (f: (s: Street) => boolean) => g.streets.filter(f).length, all = g.streets.flatMap((s) => s.holds);
+log(`roads.bin ${(bytes.length / 1024).toFixed(0)} kB: ${g.nodes.length} nodes (${g.nodes.filter((n) => n.signal).length} with signals), ${g.streets.length} streets (${count((s) => s.level > 0)} bridges, ${count((s) => s.level < 0)} under ground, ${count((s) => s.cls === ROAD.motorway)} motorway, ${count((s) => s.cls === ROAD.walk)} for people), ${names.length - 1} names, ${g.controllers.length - 1} controllers`);
+log(`${all.length} halts (${all.filter((h) => h.kind === HOLD.signal).length} at signals, ${all.filter((h) => h.kind === HOLD.stop).length} 止まれ, ${all.filter((h) => h.kind === HOLD.yield).length} at crossings; ${lost} outside), arrows on ${count((s) => s.turn.length > 0)} streets, ${ways.length} bridges in deckways.json`);
