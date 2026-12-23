@@ -478,7 +478,7 @@ def door(soup, L):
         p.P = p.P + SH.normal(p.P) * 0.0135
         soup.add('paint', p, both=True, group='door')
     zz, yy = np.linspace(z0 + 0.002, z1 - 0.002, 12), 0.7895
-    soup.add('satin_black', fk.facing(pk.loft(np.array([on_(zz, np.full(12, yy + v), np.full(12, h)) for v, h in ((0.0004, 0.0100), (-0.0006, 0.0040), (0.0020, -0.0030), (0.0120, -0.0060))]), False, deg=60), (0.4, -1, 0)), both=True, group='seals')
+    soup.add('satin_black', fk.facing(pk.loft(np.array([on_(zz, np.full(12, yy + v), np.full(12, h)) for v, h in ((0.0040, 0.0080), (0.0020, 0.0030), (0.0030, -0.0030), (0.0120, -0.0060))]), False, deg=60), (0.4, -1, 0)), both=True, group='seals')
     c = on_(np.array([-0.4940]), np.array([0.8150]), np.array([0.0135]))[0]
     n = SH.normal(c[None])[0]
     # the lock: a satin disc in the plate
@@ -533,7 +533,7 @@ def bonnet(soup, L):
     w, far = pk.walls(b.rings[1], e, down, rows=2, deg=40)
     soup.add('satin_black', w, group='front')
     soup.add('satin_black', fk.facing(pk.polygon(far), (0, 1, 0)), group='front')
-    soup.add('satin_black', fk.band(BO, sk.Flat('y'), fk.inset(BO, ln, -0.0100), fk.inset(BO, ln, 0.0005), 0.0010), group='front')
+    soup.add('satin_black', fk.band(BO, sk.Flat('y'), fk.inset(BO, ln, -0.0100), fk.inset(BO, ln, 0.0028), 0.0010), group='front')
     for s in (1, -1):
         c = BO.seen(np.array([0.2760]), np.array([1.0650]), 'y', 1, far=1.6)[0]
         n = BO.normal(c[None])[0]
@@ -769,7 +769,7 @@ def plates(soup, L):
         c = np.array([0.0, y, z])
         place = lambda u, v, t: c + np.asarray(u)[..., None] * ex + np.asarray(v)[..., None] * up + np.asarray(t)[..., None] * n
         o = lambda a_, b_, r: np.array(sk.rounded([(-a_, -b_), (a_, -b_), (a_, b_), (-a_, b_)], r, 4))
-        soup.add('satin_black', fk.prism(o(w / 2 + 0.006, h / 2 + 0.006, 0.010), -0.010, -0.0005, place, r=0.0015, seg=1), group='plates')
+        soup.add('satin_black', fk.prism(o(w / 2 + 0.006, h / 2 + 0.006, 0.010), -0.010, -0.0005, place, r=0.0015, seg=1, flat=True), group='plates')
         p, nn, t = fk.prism(o(w / 2, h / 2, 0.009), -0.0010, 0.0016, place, r=0.0008, seg=1)
         uv = np.stack([0.5 + (p - c) @ ex / w, 0.5 + (p - c) @ up / h], 1)
         soup.add('plate', (p, nn, t), uv=np.clip(uv, 0, 1), group='plate')

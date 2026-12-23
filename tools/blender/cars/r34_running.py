@@ -64,7 +64,10 @@ def rim_part():
     ang = np.arctan2(hexa[:, 1], hexa[:, 0])
     circ = lambda x, r: np.stack([np.full(m, x), r * np.sin(ang), -r * np.cos(ang)], 1)
     ring += [circ(0.1116, 0.0325), circ(0.1104, 0.0312), circ(0.1080, 0.0308)]
-    out.append(('rim_metal', D.out_of(pk.loft(np.array(ring), True, deg=28)), None))
+    out.append(('rim_metal', D.out_of(pk.loft(np.array(ring[:2]), True, deg=28)), None))
+    out.append(('rim_metal', D.out_of(pk.loft(np.array(ring[-2:]), True, deg=28)), None))
+    P_, _, T_ = D.out_of(pk.loft(np.array(ring[1:-1]), True, deg=28))
+    out.append(('rim_metal', (P_, np.broadcast_to(np.array([1.0, 0, 0]), P_.shape).copy(), T_), None))         # its chamfers are thinner than a pixel
     out.append(('rim_black', fk.turn([(0.0312, 0.1080), (0.0300, 0.1094), (0.0200, 0.1103), (0.0, 0.1106)], (0, 0, 0), X, 36, deg=40)[:3], None))
     # the slots of the cap's seam
     for a in (90, 270):
