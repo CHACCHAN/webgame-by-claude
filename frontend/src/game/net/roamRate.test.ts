@@ -22,6 +22,8 @@ describe('how often a state is sent', () => {
     expect(wantedRates([at(0, { battle: 7 }), at(3000, { battle: 7 }), at(1000, { battle: 8 })])).toEqual([30, 30, 1]);
     expect(wantedRates([at(0, { vx: 0 }), at(20)])).toEqual([RATE.parked, 30]);
     expect(wantedRates([at(0, { vx: 0 }), at(5000)])).toEqual([1, 1]);
+    // (on the grid of a battle the engine is heard)
+    expect(wantedRates([at(0, { vx: 0, battle: 7 }), at(4, { vx: 0, battle: 7 }), at(20, { vx: 0 })])).toEqual([30, 30, RATE.parked]);
   });
 
   it('is shared out in a crowd, so that the channel carries it', () => {

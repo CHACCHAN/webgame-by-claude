@@ -9,7 +9,7 @@
 
 /** metres to the closest of the others … */
 export const RANGE = { near: 60, mid: 200, far: 600 } as const;
-/** … and the states a second somebody at that distance needs. Whoever stands still says so four times a second. */
+/** … and the states a second somebody at that distance needs. Whoever stands still says so four times a second (on a battle's grid in full: the engine is heard there). */
 export const RATE = { near: 30, mid: 12, far: 4, idle: 1, parked: 4 } as const;
 /**
  * messages relayed in a world per second, all players together, that the rates are shared out for: 4000 is what the
@@ -51,7 +51,8 @@ export function wantedRates(all: readonly Placed[]): number[] {
     }
   }
   return all.map((a, i) => {
-    const want = rivals[i] ? RATE.near : rateAt(nearest[i]);
+    if (rivals[i]) return RATE.near;
+    const want = rateAt(nearest[i]);
     return a.vx * a.vx + a.vz * a.vz < STILL * STILL ? Math.min(want, RATE.parked) : want;
   });
 }

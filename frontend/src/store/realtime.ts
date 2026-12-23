@@ -85,17 +85,35 @@ export class ChannelRelay implements NetTransport {
 const ROAM_NEWS = ['roam.member', 'roam.left', 'roam.challenge', 'roam.battle'];
 /** a subscription the server did not answer as it should is tried again after this long (ms) */
 const SUBSCRIBE_AGAIN_MS = 3000;
+/**
+ * a connection that is not made within this time (ms) is begun anew, with half as long again every time (pusher-js
+ * itself waits 15 s after a try that failed at once, then 30, then 60: a restart of the server would leave the whole
+ * city without each other for that long)
+ */
+const CONNECT_AGAIN_MS = 4000, CONNECT_AGAIN_MAX_MS = 30_000;
 
 /** A street scene's channel on a connection of its own (`RoamSession` opens one per stay and closes it). */
 export function roamSocket(pusher: Pusher, name: string, hears: RoamHears): RoamSocket {
   const channel = pusher.subscribe(name) as PresenceChannel;
   const states = new ChannelRelay();
   states.use(channel);
-  let live = false, closed = false;
+  let live = false, closed = false, patience = CONNECT_AGAIN_MS;
+  let trying: ReturnType<typeof setTimeout> | undefined;
   const set = (on: boolean) => {
     if (on === live || closed) return;
     live = on;
     hears.live(on);
+  };
+  const waitForConnection = () => {
+    // (each a little sooner or later than the others: after a restart everybody comes back at once)
+    if (!closed) trying ??= setTimeout(connectAnew, patience * (0.8 + 0.4 * Math.random()));
+  };
+  const connectAnew = () => {
+    trying = undefined;
+    patience = Math.min(CONNECT_AGAIN_MAX_MS, patience * 1.5);
+    pusher.disconnect();
+    pusher.connect();
+    waitForConnection();
   };
   channel.bind('pusher:subscription_succeeded', () => set(true));
   channel.bind('pusher:subscription_error', () => {
@@ -106,10 +124,18 @@ export function roamSocket(pusher: Pusher, name: string, hears: RoamHears): Roam
       if (!closed && !live) pusher.subscribe(name);
     }, SUBSCRIBE_AGAIN_MS);
   });
-  // (pusher-js connects again by itself and subscribes anew)
+  // (once connected pusher-js subscribes anew by itself)
   pusher.connection.bind('state_change', (s: { current: string }) => {
-    if (s.current !== 'connected') set(false);
+    if (s.current === 'connected') {
+      clearTimeout(trying);
+      trying = undefined;
+      patience = CONNECT_AGAIN_MS;
+    } else {
+      set(false);
+      waitForConnection();
+    }
   });
+  if (pusher.connection.state !== 'connected') waitForConnection();
   for (const event of ROAM_NEWS) channel.bind(event, (data: unknown) => closed || hears.event(event, data, 0));
   channel.bind('client-say', (data: unknown, meta?: From) => closed || hears.event('client-say', data, Number(meta?.user_id) || 0));
   return {
@@ -117,6 +143,7 @@ export function roamSocket(pusher: Pusher, name: string, hears: RoamHears): Roam
     send: (event, data) => live && !!channel.trigger(event, data),
     close() {
       closed = true;
+      clearTimeout(trying);
       states.use(null);
       // (closing the connection takes the player off the channel: no unsubscribe before it, see `leaveRoom`)
       pusher.disconnect();
