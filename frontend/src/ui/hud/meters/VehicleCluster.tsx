@@ -15,7 +15,7 @@ export type Clusters = Partial<Record<CarId, ComponentType<ClusterProps>>>;
 /** Each kind's clusters are a chunk of their own, fetched when a vehicle of that kind is first driven. */
 const CHUNKS: Record<VehicleKind, () => Promise<{ clusters: Clusters }>> = {
   car: () => import('./cars'),
-  bike: () => import('./cars'),
+  bike: () => import('./bikes'),
   train: () => import('./cars'),
   tank: () => import('./cars'),
   jet: () => import('./cars'),

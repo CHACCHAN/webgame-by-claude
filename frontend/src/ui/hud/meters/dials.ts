@@ -40,3 +40,16 @@ export const BNR34 = {
   tach: [[0, -123], [3, -86], [4, -57], [5, -28], [6, 1], [7, 32], [8, 62], [9, 93], [10, 123]],
   red: 8, over: 6,
 } satisfies Dials;
+
+/** NSR250R (MC21): both big dials begin at six o'clock; the rev counter's figures do not stand evenly */
+export const NSR = {
+  speed: [[0, -180], [20, -160], [60, -105], [80, -78], [140, 8], [180, 63]],
+  tach: [[0, -180], [1, -172], [2, -155], [3, -136], [4, -118], [5, -97], [6, -75], [7, -57], [8, -38], [9, -20], [10, -2], [11, 16], [12, 37], [13, 58], [14, 82]],
+  red: 12, over: 8,
+} satisfies Dials;
+
+/** Ninja H2: only a rev counter; it begins at five o'clock, squeezed together to 4000, and ends just past twelve */
+export const H2 = { tach: [[0, 151], [4, 203], [8, 255], [12, 312], [16, 375]] as Scale, red: 14 };
+
+/** GSX1300R (1999): twin dials from six o'clock, the speedometer marked to 340 (ticks to 350) */
+export const HAYABUSA = { speed: [[0, -184], [350, 155]], tach: [[0, -184], [13, 122]], red: 11 } satisfies Dials;

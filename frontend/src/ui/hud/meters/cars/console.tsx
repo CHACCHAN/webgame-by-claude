@@ -233,8 +233,11 @@ export const Readout = ({ x = 291, y = 165, print }: { x?: number; y?: number; p
   );
 };
 
-/** Between a phone's controls (228 × 118): the car's rev counter as it is (`of`: the part of it that shows), and the figures. */
-export const Compact = ({ of, panel, edge = c('hood'), print, children }: { of: readonly [number, number, number, number]; panel: string; edge?: string; print: Print; children: ReactNode }) => {
+/**
+ * Between a phone's controls (228 × 118): the vehicle's rev counter as it is (`of`: the part of it that shows), and the
+ * figures. `beside`: what stands beside the gear in the place of the word (134…182 × 75…110).
+ */
+export const Compact = ({ of, panel, edge = c('hood'), print, beside, children }: { of: readonly [number, number, number, number]; panel: string; edge?: string; print: Print; beside?: ReactNode; children: ReactNode }) => {
   const { ink, bed, ghost, gear = ink, slant = 6, letters } = print;
   return (
     <Board w={228} h={118}>
@@ -243,8 +246,9 @@ export const Compact = ({ of, panel, edge = c('hood'), print, children }: { of: 
         <Well x={130} y={7} w={92} h={62} r={5} fill={bed} />
         <Well x={130} y={74} w={92} h={37} r={5} fill={bed} />
         <Letter x={216} y={65} size={8} anchor="end" color={ink} {...letters}>km/h</Letter>
-        <Letter x={138} y={96} size={8.4} anchor="start" color={gear} {...letters}>GEAR</Letter>
+        {!beside && <Letter x={138} y={96} size={8.4} anchor="start" color={gear} {...letters}>GEAR</Letter>}
       </Face>
+      {beside}
       <Region x={2} y={2} w={125} h={114} of={of} className="mt-clip">{children}</Region>
       <Segments x={135} y={13} n={3} cw={20.5} h={39} pitch={28} t={4.8} slant={slant} color={ink} ghost={ghost} value={kmh} />
       <Segments x={188} y={79} n={1} cw={16} h={27} t={4} slant={slant} color={gear} ghost={ghost} value={gearName} />
