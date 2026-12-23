@@ -48,6 +48,8 @@ export interface WheelState {
 
 export type AssistLevel = 0 | 1 | 2;
 
+/** After the green light the automatic keeps first for this long (s): the revs held on the line drop within 0.2 s. */
+const LAUNCH_SETTLE = 0.35;
 const UP = new Vector3(0, 1, 0);
 const _v = new Vector3(), _f = new Vector3(), _lat = new Vector3(), _r = new Vector3(), _w = new Vector3();
 const _imp = new Vector3(), _p = new Vector3(), _n = new Vector3(), _away = new Vector3();
@@ -365,8 +367,12 @@ export class VehicleSim {
     if (inp.hold) {
       // on the grid: brakes on, clutch out. (Holding the brake used to count as asking for reverse after 0.35 s,
       // and in reverse the brake pedal drives: cars backed away from the line before the start.)
+      // First gear stays in: the free-revving engine used to walk the automatic up through every gear, and the revs
+      // left over at the green light would still ask for second, so the shift logic waits until they have dropped.
       this.reverseTimer = 0;
-      if (this.gear === -1) this.gear = 1;
+      this.gear = 1;
+      this.shiftTimer = 0;
+      this.shiftCooldown = this.autoShift ? LAUNCH_SETTLE : 0;
       brake = 1;
     } else if (this.gear === -1) {
       // in reverse the pedals swap roles
@@ -398,7 +404,7 @@ export class VehicleSim {
       this.shiftTimer -= dt;
       throttle *= 0.15;
     }
-    if (this.gear > 0) {
+    if (this.gear > 0 && !inp.hold) {
       if (this.autoShift) {
         const up = this.rpm > spec.engine.redline * 0.95 && this.gear < this.gearCount && this.wheelSpin < 0.4;
         const lowerRpm = this.gear > 1 ? (this.rpm * this.gearRatio(this.gear - 1)) / this.gearRatio() : Infinity;

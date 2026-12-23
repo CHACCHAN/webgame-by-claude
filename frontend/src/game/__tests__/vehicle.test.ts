@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { RAPIER, initRapier, groups, GROUP_GROUND, GROUP_CAR, GROUP_WALL, PHYSICS_DT, PhysicsWorld } from '../vehicle/PhysicsWorld';
 import { VehicleSim, emptyInput, type VehicleInput } from '../vehicle/VehicleSim';
-import { CAR_ORDER, CAR_SPECS, type CarId } from '../vehicle/carSpecs';
+import { CAR_ORDER, CAR_SPECS, VEHICLE_ORDER, type CarId } from '../vehicle/carSpecs';
 import { TRAIN_INFO, TRAIN_ORDER } from '../vehicle/trains';
 import { BIKE_ORDER } from '../vehicle/bikes';
 import { Track } from '../track/Track';
@@ -223,6 +223,29 @@ describe('VehicleSim', () => {
       expect(Math.abs(v.forwardSpeed)).toBeLessThan(0.2);
       if (!CAR_SPECS[car].engine.electric) expect(maxRpm).toBeGreaterThan(3000);
     }
+  });
+
+  it('flat out before the green light every vehicle still starts in first, and no slower for it', () => {
+    const start = (car: CarId, throttle: number, auto: boolean) => {
+      const HELD = 3, gears = new Set<number>(), launch = new Set<number>();
+      const { v } = drive(car, HELD + 4, (t, sim, i) => {
+        sim.autoShift = auto;
+        i.hold = t < HELD;
+        i.handbrake = i.hold;
+        i.throttle = i.hold ? throttle : 1;
+        i.shiftUp = !auto && i.hold;
+        if (t > 0 && t <= HELD) gears.add(sim.gear);
+        else if (t > HELD && t < HELD + 0.35) launch.add(sim.gear);
+      });
+      return { gears: [...gears], launch: [...launch], distance: v.position.z };
+    };
+    for (const car of VEHICLE_ORDER) {
+      const revved = start(car, 1, true), quiet = start(car, 0, true);
+      expect([car, revved.gears, revved.launch]).toEqual([car, [1], [1]]);
+      expect(revved.distance, car).toBeGreaterThan(quiet.distance * 0.98);
+    }
+    // (a manual's lever does nothing on the line either)
+    expect(start('r34', 1, false).gears).toEqual([1]);
   });
 
   it('reverses when braking from standstill', () => {
