@@ -64,6 +64,8 @@ export interface VegetationQuality {
   range: number;
   /** undergrowth (grass, ferns, bamboo grass) per square metre, relative; 0 = none */
   undergrowth: number;
+  /** the verges of a mountain road in single blades of grass (`nearGrass.ts`) */
+  blades?: boolean;
 }
 
 // ------------------------------------------------------------------------------------------------ frame state
