@@ -55,4 +55,4 @@ export function turnsOf(line: RouteLine): Turn[] {
 const kindOf = (a: number): Turn['kind'] => (a < 0.85 ? 'slight' : a < 2 ? 'turn' : a < 2.7 ? 'sharp' : 'back');
 
 /** The next corner after `s` metres (null: none before the end). */
-export const nextTurn = (turns: readonly Turn[], s: number): Turn | null => turns.find((t) => t.s > s + 4) ?? null;
+export const nextTurn = <T extends Turn>(turns: readonly T[], s: number): T | null => turns.find((t) => t.s > s + 4) ?? null;

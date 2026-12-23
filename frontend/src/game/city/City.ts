@@ -73,6 +73,8 @@ export class City {
   private readonly ahead = new THREE.Vector3();
   private readonly last = new THREE.Vector3(NaN, 0, 0);
   private readonly drift = new THREE.Vector3();
+  /** the time of day the signals go by (ms since 1970): the free mode's players share the server's */
+  clock: () => number = Date.now;
   /** live numbers for a probe */
   readonly tune = { light: cityLight, facade: FACADE };
 
@@ -144,7 +146,7 @@ export class City {
     this.last.copy(eye);
     this.ahead.copy(eye).addScaledVector(this.drift, Math.min(1, 110 / Math.max(1e-3, this.drift.length() * 60)) * 60);
     this.stream.update(eye, this.ahead);
-    this.signals.update(Date.now() / 1000);
+    this.signals.update(this.clock() / 1000);
     this.settle(eye);
   }
 

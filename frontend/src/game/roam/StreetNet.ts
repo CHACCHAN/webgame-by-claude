@@ -229,11 +229,18 @@ export class StreetNet {
     return other ? [on, other] : [on];
   }
 
-  /** Where a vehicle stands on a street that it follows in a direction: in the middle of its half of the carriageway. */
+  /**
+   * Where a vehicle stands on a street that it follows in a direction: in the middle of a lane, the left one of two and
+   * of a wide street's one in the middle; on a street without lines a quarter of the way in from its left edge.
+   */
   lane(on: OnStreet, dir: 0 | 1): { x: number; z: number; heading: number } {
-    const s = this.streets[on.street], h = on.heading + (dir ? Math.PI : 0);
-    // (left of the way it goes: with the line that is the side `l`; a one-way street is one's own over its whole width)
-    const side = s.oneway ? (s.r - s.l) / 20 : dir ? s.r / 20 : -s.l / 20;
+    const s = this.streets[on.street], h = on.heading + (dir ? Math.PI : 0), lanes = s.fwd + s.back, own = dir ? s.back : s.fwd;
+    // (to the right of the line; left of the way it goes is, with the line, the side `l`)
+    let side: number;
+    if (own > 0) {
+      const w = (s.l + s.r) / 10 / lanes, k = (own - 1) >> 1;
+      side = dir ? s.r / 10 - (k + 0.5) * w : (k + 0.5) * w - s.l / 10;
+    } else side = s.oneway ? (s.r - s.l) / 20 : dir ? s.r / 20 : -s.l / 20;
     return { x: on.x - Math.cos(on.heading) * side, z: on.z + Math.sin(on.heading) * side, heading: wrap(h) };
   }
 

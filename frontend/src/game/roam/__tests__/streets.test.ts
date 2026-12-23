@@ -49,12 +49,13 @@ describe('the streets as a network', () => {
     expect(net.name(net.nearest(995, 806)!.street)).toBe('大通り');
   });
 
-  it('stands a vehicle on the left half of the road, and over the whole of a one-way street', () => {
-    const on = net.nearest(300, 800)!;
-    // eastbound, left is north
-    expect(net.lane(on, 0)).toMatchObject({ x: 300, z: 796 });
+  it('stands a vehicle in a lane on the left half of the road, and in the middle of a one-way street without lines', () => {
+    const on = net.nearest(300, 800)!, half = net.width(on.street) / 2, lanes = net.streets[on.street].fwd;
+    // eastbound, left is north: of two lanes the outer one
+    expect(lanes).toBe(2);
+    expect(net.lane(on, 0).z).toBeCloseTo(800 - half * 0.75, 9);
     const back = net.lane(on, 1);
-    expect(back.z).toBeCloseTo(804, 9);
+    expect(back.z).toBeCloseTo(800 + half * 0.75, 9);
     expect(deg(wrap(back.heading))).toBe(-90);
     const one = net.nearest(400, 300)!;
     expect(net.streets[one.street].oneway).toBe(true);
