@@ -5,7 +5,7 @@ import { addLandmarks, screened } from './landmarks';
 import { lampDepths, lampSights, tileLight, type TileLight } from './light';
 import { KERB, RAISE, groundMesh, tileOf, triangulate, type Heights, type Mesh2 } from './ground';
 import { Walls, addBuilding, type HouseOut } from './houses';
-import { Layer, covers, kerbs, paintRoad, tactile } from './paving';
+import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
 import { Solids, small, type Buffers } from './mesh';
 import type { Boards } from './signs';
 import { addRun, addThing, type StreetOut } from './street';
@@ -67,6 +67,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const corner: [number, number] = [sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE];
   const m = triangulate(tile, h), g = groundMesh(m, h, false, corner), n = g.kind.length, { kinds, raise } = rasterOf(m);
   const layer = new Layer(m, slopeAt(h)), cell = (TILE * 100) / RASTER;
+  digs(layer, tile.borders, seed);
   covers(layer, tile, seed);
   kerbs(layer, tile.borders, seed);
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)]);
