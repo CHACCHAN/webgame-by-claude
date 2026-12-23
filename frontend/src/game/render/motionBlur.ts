@@ -400,6 +400,8 @@ export interface MotionBlurPasses {
   over(plain: Node<'vec4'>, sampleOnly?: boolean): Node<'vec4'>;
   /** before each render: draw the two passes this frame or not (`motionFrame`'s answer) */
   update(on: boolean): void;
+  /** the blurred picture's size against the output's, from now on */
+  setResolutionScale(scale: number): void;
 }
 
 /**
@@ -616,6 +618,9 @@ export function motionBlur(depth: TextureNode, camera: THREE.PerspectiveCamera, 
     dispose() {
       blurred.dispose();
       tiles.dispose();
+    },
+    setResolutionScale(scale) {
+      (blurred as unknown as { setResolutionScale(scale: number): void }).setResolutionScale(scale);
     },
     update(on) {
       const draw = on || !primed;

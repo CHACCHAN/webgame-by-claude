@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { RenderPipeline, RTTNode, TextureNode, WebGPURenderer, type Node, type NodeBuilder } from 'three/webgpu';
-import { Fn, convertToTexture, luminance, pass, renderOutput, screenUV, smoothstep, texture, uniform, vec4 } from 'three/tsl';
-import { temporalTargets } from './temporalTargets';
+import { Fn, convertToTexture, luminance, pass, renderOutput, rtt, screenUV, smoothstep, texture, uniform, vec4 } from 'three/tsl';
+import { temporalFormats, temporalTargets } from './temporalTargets';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
+import { TAA, TemporalAA } from './temporalAA';
 import { ambientOcclusion, occlusionStrength } from './ambientOcclusion';
 import { scaledTexture } from './screenSpace';
 import { BLOOM, finish, overThreshold, vignetted } from './lens';
@@ -15,7 +16,7 @@ import { shadowProxies, watchShadowPasses, type ShadowPass } from './shadowCompi
 import { ErrorBurst } from './backendChoice';
 import { Upscaler } from '@pmndrs/upscaler';
 import { SceneUpscaler, biasSceneTextures, sceneTextureBias, steadyProjection } from './sceneUpscale';
-import { DynamicResolution, type DrawingRule } from './drawingRatio';
+import { DynamicResolution, scenePlan, type ScenePlan, type SceneRule } from './drawingRatio';
 import { motionBlur, motionFrame, type MotionBlurPasses } from './motionBlur';
 
 /** The renderer every engine module draws with (WebGPU, or its WebGL 2 backend where the browser has no WebGPU). */
@@ -40,7 +41,7 @@ class SmaaInput extends RTTNode {
   }
 }
 
-export interface RenderOptions extends DrawingRule {
+export interface RenderOptions extends SceneRule {
   shadows: boolean;
   bloom: boolean;
   smaa: boolean;
@@ -50,10 +51,13 @@ export interface RenderOptions extends DrawingRule {
   ao: boolean;
   /** the lights' glow in the haze */
   volumetric: boolean;
+  /** anti-aliasing over time where the scene is drawn at the output's size (WebGPU; `render/temporalAA.ts`), instead of SMAA */
+  taa: boolean;
   /**
    * The scene drawn at `renderScale` of the output and brought up to it: over time from jittered frames (WebGPU:
    * FSR 3's upscaler from `@pmndrs/upscaler`, which is also the anti-aliasing; `render/sceneUpscale.ts`) or within
-   * the frame (the WebGL 2 backend: three.js' `FSR1Node`).
+   * the frame (the WebGL 2 backend: three.js' `FSR1Node`). Off, the scene is still drawn smaller, and brought up
+   * the same way, where the output has more pixels than a scene may have (`SCENE_PIXELS`, `drawingRatio.ts`).
    */
   upscale: boolean;
   /** the scene's resolution as a fraction of the output's, per axis (FSR's modes: 1 / 1.5, 1 / 1.7, 1 / 2 …; 1 = temporal anti-aliasing only) */
@@ -79,8 +83,21 @@ const occluded = Fn(([colour, shade]: [Node<'vec4'>, Node<'float'>]) => {
   return vec4(c.rgb.mul(shade.add(lit).min(1)), c.a);
 });
 
+/**
+ * The scene's textures under `TemporalAA`, in mip levels: the jittered frames bring a pixel several samples of a
+ * texture, so it can be read finer than one sample a pixel allows.
+ */
+const TAA_TEXTURE_BIAS = -0.5;
+
 /** the size of the lights' glow in the haze (`volumetricLights`), as a fraction of the output's per axis */
 const VOLUME_SCALE = 0.4;
+
+/** an effect of three.js' that draws at the output's size, drawn at `scale()` of it */
+function sized<T extends { setSize(w: number, h: number): void }>(node: T, scale: () => number): T {
+  const set = node.setSize.bind(node);
+  node.setSize = (w, h) => set(Math.max(1, Math.floor(w * scale())), Math.max(1, Math.floor(h * scale())));
+  return node;
+}
 
 /** which backend the renderer ended up with */
 export type RenderBackend = 'webgpu' | 'webgl2';
@@ -97,9 +114,9 @@ const UPLOAD_SHARE = 4;
 
 /**
  * Owns the canvas' renderer, the scene, the camera and the post-processing chain, and drives the frame loop:
- * `frame(dt)` (the game's update) then the render. Post-processing: scene (HDR) → (the temporal upscaler) → ambient
- * occlusion, the lights' glow in the haze → (the title's and the replay's motion blur, `render/motionBlur.ts`) →
- * bloom, the lens's vignette → tone mapping (AgX), output colour space and the grade → SMAA (→ FSR 1) → the lens's
+ * `frame(dt)` (the game's update) then the render. Post-processing: scene (HDR) → (gathered over time:
+ * `temporalAA.ts`, or the temporal upscaler; `drawingRatio.ts` `scenePlan` says which) → ambient occlusion, the lights' glow in the haze → (the title's and the replay's motion blur, `render/motionBlur.ts`) →
+ * bloom, the lens's vignette → tone mapping (AgX), output colour space and the grade → (without either: SMAA, → FSR 1) → the lens's
  * lateral colour and grain, the dither (`render/lens.ts`).
  */
 export class RenderHost {
@@ -111,6 +128,10 @@ export class RenderHost {
   private closed = false;
   private scenePass!: ReturnType<typeof pass>;
   private upscaler: SceneUpscaler | null = null;
+  private taa: TemporalAA | null = null;
+  private plan: ScenePlan = { mode: 'frame', scale: 1, limit: 1 };
+  /** the passes whose size goes with the plan's, each with its own share of it */
+  private readonly scaledPasses: { node: { setResolutionScale(scale: number): unknown }; share: number; of: 'scale' | 'limit' }[] = [];
   /** the motion blur's passes (with the lens: quality medium and up), drawn only while the blur is on */
   private motion: MotionBlurPasses | null = null;
   /** the temporal upscaler's picture as a texture the motion blur reads (made when the blur's pass is built) */
@@ -173,7 +194,7 @@ export class RenderHost {
       host.timed = timed;
       // (the upscaler's compute passes are not three.js': the tool reads their times from the package's own object,
       // `gpuTimings`; its `settings` and debug views are there for probes as well)
-      if (timed) Object.assign(globalThis, { __upscaler: () => host.upscaler?.upscaler ?? null, __textureBias: sceneTextureBias });
+      if (timed) Object.assign(globalThis, { __host: host, __upscaler: () => host.upscaler?.upscaler ?? null, __textureBias: sceneTextureBias, __taa: TAA });
       host.forPass = compileAtPassDepth(renderer, () => host.scenePass?.renderTarget ?? null);
       host.shadowPasses = watchShadowPasses(renderer);
       renderer.toneMapping = THREE.AgXToneMapping;
@@ -181,7 +202,7 @@ export class RenderHost {
       renderer.shadowMap.enabled = options.shadows;
       renderer.shadowMap.type = THREE.PCFShadowMap;
       host.camera.position.set(0, 600, 0);
-      host.buildPipeline();
+      // (the canvas' size first: how large the scene is drawn goes by it)
       host.resize();
       const parent = canvas.parentElement;
       if (parent && typeof ResizeObserver !== 'undefined') {
@@ -247,7 +268,7 @@ export class RenderHost {
     if (this.closed) return;
     const was = this.options;
     const rebuild = options.bloom !== was.bloom || options.smaa !== was.smaa || options.extraFx !== was.extraFx || options.ao !== was.ao || options.volumetric !== was.volumetric
-      || options.upscale !== was.upscale || (options.upscale && options.renderScale !== was.renderScale);
+      || !this.fits(this.planned(options));
     // compileAsync uses the scene target across frames. Apply only the last change after detaching it.
     if (this.compiling && (rebuild || this.pendingOptions)) {
       this.pendingOptions = options;
@@ -265,11 +286,31 @@ export class RenderHost {
     this.resize(rebuild);
   }
 
+  /** how the scene is drawn with `o` on the canvas as it is */
+  private planned(o: RenderOptions): ScenePlan {
+    const device = this.gpuDevice as GPUDevice | null;
+    return scenePlan(o, this.width, this.height, !!device && Upscaler.isSupported(device));
+  }
+
+  /** whether `plan` can be drawn with the pipeline there is (another size of the scene can: `rescale`) */
+  private fits(plan: ScenePlan) {
+    return plan.mode === this.plan.mode && (plan.mode !== 'frame' || plan.scale < 1 === this.plan.scale < 1);
+  }
+
+  /** the sizes of the passes as `plan` has them (each takes its new size when it is next drawn) */
+  private rescale(plan: ScenePlan) {
+    this.plan = plan;
+    if (plan.mode === 'upscale') sceneTextureBias.value = Math.log2(plan.scale);
+    for (const p of this.scaledPasses) p.node.setResolutionScale(plan[p.of] * p.share);
+  }
+
   private releasePipeline() {
     // In r186 RenderPipeline.dispose frees only its last quad's material. The passes own their targets.
     this.pipeline?.dispose();
     this.upscaler?.dispose();
+    this.taa?.dispose();
     while (this.passes.length) this.passes.pop()!.dispose();
+    this.scaledPasses.length = 0;
   }
 
   private buildPipeline() {
@@ -279,31 +320,47 @@ export class RenderHost {
       this.passes.push(part);
       return part;
     };
-    const scaled = (...args: Parameters<typeof scaledTexture>) => own(scaledTexture(...args));
+    const plan = this.planned(o);
+    this.plan = plan;
+    /** a pass whose size goes with the plan's (`rescale`) */
+    const sizes = <T,>(pass: T, share: number, of: 'scale' | 'limit') => {
+      this.scaledPasses.push({ node: pass as { setResolutionScale(scale: number): unknown }, share, of });
+      return pass;
+    };
+    // (the occlusion and the haze: a share of the picture's size, as far as the scene has the pixels for it)
+    const scaled = (node: Parameters<typeof scaledTexture>[0], scale: number, ...rest: [string, boolean?]) => sizes(own(scaledTexture(node, scale * plan.limit, ...rest)), scale, 'limit');
     beamCones.value = o.volumetric ? 0 : 1;
     const pipeline = new RenderPipeline(this.renderer);
     // tone mapping happens inside the chain (SMAA and the lens effects work on the displayed colours)
     pipeline.outputColorTransform = false;
-    const scenePass = own(pass(this.scene, this.camera));
+    const scenePass = sizes(own(pass(this.scene, this.camera)), 1, 'scale');
     this.scenePass = scenePass;
     this.upscaler = null;
+    this.taa = null;
     // over time where the backend has compute passes and the motion vectors' own blending (WebGPU), else within the frame
-    const temporal = o.upscale && this.backend === 'webgpu' && Upscaler.isSupported(this.gpuDevice as GPUDevice);
-    const spatial = o.upscale && !temporal && o.renderScale < 1;
-    if (temporal || spatial) scenePass.setResolutionScale(o.renderScale);
+    const temporal = plan.mode !== 'frame';
+    const spatial = !temporal && plan.scale < 1;
+    if (plan.scale < 1) scenePass.setResolutionScale(plan.scale);
     const colour = scenePass.getTextureNode('output');
     // Negative scene alpha describes the local water film. Drop it before renderOutput,
     // which treats alpha as coverage and unpremultiplies the colour for tone mapping.
     let hdr: Node<'vec4'> = vec4(colour.rgb, 1);
     if (temporal) {
       scenePass.setMRT(temporalTargets());
+      temporalFormats(scenePass);
       biasSceneTextures();
-      sceneTextureBias.value = Math.log2(o.renderScale);
       // jitters the camera, gathers the frames at the output's resolution and sharpens: everything after it works at full size
-      this.upscaler = new SceneUpscaler(colour, scenePass.getTextureNode('depth'), scenePass.getTextureNode('velocity'), scenePass.getTextureNode('reactive'), this.camera, 1 / o.renderScale, this.timed);
-      this.upscaler.sharpness = o.sharpness;
+      const inputs = [colour, scenePass.getTextureNode('depth'), scenePass.getTextureNode('velocity'), scenePass.getTextureNode('reactive'), this.camera] as const;
+      if (plan.mode === 'taa') {
+        sceneTextureBias.value = TAA_TEXTURE_BIAS;
+        this.taa = new TemporalAA(...inputs);
+      } else {
+        sceneTextureBias.value = Math.log2(plan.scale);
+        this.upscaler = new SceneUpscaler(...inputs, 1 / plan.scale, this.timed);
+        this.upscaler.sharpness = o.sharpness;
+      }
       // (the scene's alpha is of no use after it)
-      hdr = vec4((this.upscaler as unknown as Node<'vec4'>).rgb, 1);
+      hdr = vec4(((this.taa ?? this.upscaler) as unknown as Node<'vec4'>).rgb, 1);
     }
     const depth = scenePass.getTextureNode('depth');
     // (the occlusion goes in where the picture is put together, not in a pass of its own: a full-size pass less)
@@ -326,18 +383,22 @@ export class RenderHost {
     if (lens) {
       // the scene's light as a texture, read along the streaks: the scene pass' own, or the upscaler's picture (the
       // node itself would be built again inside the blur's pass, where it cannot jitter the camera)
-      const source = temporal ? () => (this.upscaled ??= texture(this.upscaler!.upscaler!.outputTexture) as unknown as TextureNode) : () => colour;
+      const taa = this.taa, gathered = taa && texture(taa.picture);
+      const sourceAt = (at: Node<'vec2'>): Node<'vec4'> => gathered ? vec4(taa.light(gathered, at), 1)
+        : temporal ? (this.upscaled ??= texture(this.upscaler!.upscaler!.outputTexture) as unknown as TextureNode).sample(at) : colour.sample(at);
       // Only the composite schedules these passes. When a second material imports the
       // RTT nodes, three calls RTTNode.setup again, invalidating the chain back to
       // the 30k-node volume shader. The blur runs after both surfaces are populated.
       const ao = shade && texture(shade.value);
       const volume = glow && texture(glow.value);
-      this.motion = own(motionBlur(depth, this.camera, (at) => litAt(source().sample(at), at, ao, volume), spatial ? o.renderScale : 1));
+      const blur = own(motionBlur(depth, this.camera, (at) => litAt(sourceAt(at), at, ao, volume), spatial ? plan.scale : 1));
+      if (spatial) sizes(blur, 1, 'scale');
+      this.motion = blur;
       lit = this.motion.over(lit);
-      bloomed = this.motion.over(hdr, true);
+      bloomed = this.motion.over(bloomed, true);
     }
     if (o.bloom) {
-      const halo = own(bloom(bloomed, BLOOM.strength, BLOOM.radius, BLOOM.threshold));
+      const halo = own(sized(bloom(bloomed, BLOOM.strength, BLOOM.radius, BLOOM.threshold), () => this.plan.limit));
       halo.smoothWidth = BLOOM.smooth;
       halo.highPassFn = overThreshold as unknown as typeof halo.highPassFn;
       lit = lit.add(halo);
@@ -349,14 +410,15 @@ export class RenderHost {
     // (the temporal upscaler is the anti-aliasing, and sharpens by itself; FSR 1 wants an anti-aliased picture)
     // (each takes the one before as its texture: `convertToTexture` of an SMAA or FSR node is a copy of its result)
     if (o.smaa && !temporal) {
-      const input = own(new SmaaInput(out, null, null, { depthBuffer: false }));
-      out = picture = own(smaa(input)).getTextureNode() as TextureNode;
+      // (at the scene's size: what FSR 1 enlarges must not have been enlarged before)
+      const input = sizes(own(new SmaaInput(out, null, null, { depthBuffer: false, resolutionScale: plan.scale })), 1, 'scale');
+      out = picture = own(sized(smaa(input), () => this.plan.scale)).getTextureNode() as TextureNode;
     }
     // (three.js' own node, as it is: EASU, then RCAS)
     // (`getTextureNode` is the node's, not in its typings)
     if (spatial) {
       // Make FSR's implicit input RTT explicit when it cannot reuse SMAA's output.
-      const input = picture ?? own(convertToTexture(out));
+      const input = picture ?? sizes(own(rtt(out, null, null, { depthBuffer: false, resolutionScale: plan.scale }) as unknown as TextureNode), 1, 'scale');
       out = picture = (own(fsr1(input, this.sharpness)) as unknown as { getTextureNode(): TextureNode }).getTextureNode();
     }
     // the lateral colour reads the picture at other places: on a path that made none, the picture is put together in a texture of its own
@@ -601,6 +663,12 @@ export class RenderHost {
     if (force || resized || changed) {
       this.renderer.setPixelRatio(this.dynamic.ratio);
       this.renderer.setSize(w, h, false);
+      // … and so do the scene's own pixels: another size of the passes, or another way to make the picture
+      const plan = this.planned(this.options);
+      if (!this.pipeline) this.buildPipeline();
+      else if (this.fits(plan)) this.rescale(plan);
+      else if (this.compiling) this.pendingOptions ??= this.options;
+      else this.buildPipeline();
     }
     if (resized) {
       this.camera.aspect = w / h;
@@ -632,7 +700,7 @@ export class RenderHost {
       if (this.options.volumetric) updateVolume(this.camera);
       if (!this.holding && this.startup !== 'wait') {
         if (this.startup === 'prime') this.startup = 'wait';
-        if (this.upscaler) {
+        if (this.upscaler || this.taa) {
           // the motion vectors' projection: the camera's, here where it carries no jitter (see `steadyProjection`)
           this.camera.updateProjectionMatrix();
           steadyProjection.copy(this.camera.projectionMatrix);
@@ -667,7 +735,7 @@ export class RenderHost {
   private moved() {
     const size = this.renderer.getDrawingBufferSize(_size);
     const up = this.upscaler?.upscaler ?? null;
-    const on = motionFrame(this.camera, size.x, size.y, !!this.motion && (!this.upscaler || !!up?.isReady), up);
+    const on = motionFrame(this.camera, size.x, size.y, !!this.motion && (!this.upscaler || !!up?.isReady), up ?? this.taa);
     if (this.upscaled && up && this.upscaled.value !== up.outputTexture) this.upscaled.value = up.outputTexture;
     this.motion?.update(on);
   }
