@@ -4,6 +4,8 @@
 .mt-board { position: relative; width: 100%; contain: layout; }
 .mt-face, .mt-layer, .mt-region { position: absolute; }
 .mt-face { left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+/* (a dial let into a panel smaller than itself) */
+.mt-clip { overflow: hidden; border-radius: 6.5% / 7%; }
 .mt-layer { contain: strict; }
 .mt-layer > svg, .mt-drum svg { display: block; width: 100%; height: 100%; }
 /* (a needle's picture may reach a hair over its box) */

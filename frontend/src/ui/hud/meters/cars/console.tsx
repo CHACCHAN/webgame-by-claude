@@ -1,5 +1,5 @@
 import { useId, useRef, type ReactNode } from 'react';
-import { c, Face, Figure, Glow, Letter, Moving, type Frame } from '../kit';
+import { c, Board, Face, Figure, Glow, Letter, Moving, Region, Segments, type Frame, type LetterProps } from '../kit';
 
 /**
  * What a car's driver works with, drawn under the dials: the steering wheel, the pedals, the shift lever. All in the
@@ -14,6 +14,13 @@ export const Shade = ({ id, stops, flat, box }: { id: string; stops: [number, st
   <linearGradient id={id} x1={box?.[0] ?? 0} y1={box?.[1] ?? 0} x2={box?.[2] ?? (flat ? 1 : 0)} y2={box?.[3] ?? (flat ? 0 : 1)} gradientUnits={box ? 'userSpaceOnUse' : undefined}>
     {stops.map(([o, color], i) => <stop key={i} offset={o} style={{ stopColor: color }} />)}
   </linearGradient>
+);
+
+/** The same from a middle outwards (fractions of the shape's box, or `box`: cx, cy, r in units). */
+export const Spot = ({ id, stops, at = [0.5, 0.5, 0.5], box }: { id: string; stops: [number, string][]; at?: [number, number, number]; box?: [number, number, number] }) => (
+  <radialGradient id={id} cx={(box ?? at)[0]} cy={(box ?? at)[1]} r={(box ?? at)[2]} gradientUnits={box ? 'userSpaceOnUse' : undefined}>
+    {stops.map(([o, color], i) => <stop key={i} offset={o} style={{ stopColor: color }} />)}
+  </radialGradient>
 );
 
 /** the drawn steering wheel turns this many times the front wheels' angle (a real rack: 13–17; in a drawing this
@@ -198,3 +205,49 @@ export function box(x: number, y: number, w: number, h: number, r: number | [num
   const [a, b, d, e] = typeof r === 'number' ? [r, r, r, r] : r;
   return `M${x + a},${y}H${x + w - b}Q${x + w},${y} ${x + w},${y + b}V${y + h - d}Q${x + w},${y + h} ${x + w - d},${y + h}H${x + e}Q${x},${y + h} ${x},${y + h - e}V${y + a}Q${x},${y} ${x + a},${y}Z`;
 }
+
+/** How a car's figures are printed: the colours of the display it stands for, and its small letters. */
+export interface Print {
+  ink: string;
+  bed: string;
+  ghost?: string;
+  /** the gear, when it has a colour of its own */
+  gear?: string;
+  slant?: number;
+  letters?: Partial<LetterProps>;
+}
+
+/** The figures under the dials, always at the same place: the gear and the speed (141 × 63). */
+export const Readout = ({ x = 291, y = 165, print }: { x?: number; y?: number; print: Print }) => {
+  const { ink, bed, ghost, gear = ink, slant = 6, letters } = print;
+  return (
+    <>
+      <Face>
+        <Well x={x} y={y} w={141} h={63} r={5} fill={bed} />
+        <Letter x={x + 21} y={y + 13.5} size={7.4} color={gear} {...letters}>GEAR</Letter>
+        <Letter x={x + 134} y={y + 13.5} size={7.4} anchor="end" color={ink} {...letters}>km/h</Letter>
+      </Face>
+      <Segments x={x + 10} y={y + 18} n={1} cw={20.5} h={39} t={4.8} slant={slant} color={gear} ghost={ghost} value={gearName} />
+      <Segments x={x + 47} y={y + 18} n={3} cw={20.5} h={39} pitch={28} t={4.8} slant={slant} color={ink} ghost={ghost} value={kmh} />
+    </>
+  );
+};
+
+/** Between a phone's controls (228 × 118): the car's rev counter as it is (`of`: the part of it that shows), and the figures. */
+export const Compact = ({ of, panel, edge = c('hood'), print, children }: { of: readonly [number, number, number, number]; panel: string; edge?: string; print: Print; children: ReactNode }) => {
+  const { ink, bed, ghost, gear = ink, slant = 6, letters } = print;
+  return (
+    <Board w={228} h={118}>
+      <Face>
+        <path d={box(0.5, 0.5, 227, 117, 9)} fill={panel} stroke={edge} strokeWidth={2} />
+        <Well x={130} y={7} w={92} h={62} r={5} fill={bed} />
+        <Well x={130} y={74} w={92} h={37} r={5} fill={bed} />
+        <Letter x={216} y={65} size={8} anchor="end" color={ink} {...letters}>km/h</Letter>
+        <Letter x={138} y={96} size={8.4} anchor="start" color={gear} {...letters}>GEAR</Letter>
+      </Face>
+      <Region x={2} y={2} w={125} h={114} of={of} className="mt-clip">{children}</Region>
+      <Segments x={135} y={13} n={3} cw={20.5} h={39} pitch={28} t={4.8} slant={slant} color={ink} ghost={ghost} value={kmh} />
+      <Segments x={188} y={79} n={1} cw={16} h={27} t={4} slant={slant} color={gear} ghost={ghost} value={gearName} />
+    </Board>
+  );
+};

@@ -145,8 +145,8 @@
   --m-stop: 255 74 54;
   --m-vfd-bed: 6 12 12;
   --m-well: 12 13 14;
-  --m-wheel: 62 64 69;
-  --m-wheel-2: 48 50 54;
+  --m-wheel: 88 91 98;
+  --m-wheel-2: 68 71 77;
   --m-knob: 38 39 42;
   --m-pedal: 150 154 160;
   --m-pedal-2: 84 87 92;
@@ -160,4 +160,228 @@
   --m-ink: 214 255 238;
   --m-yellow: 255 220 110;
   --m-lamp-off: 34 35 37;
+}
+
+.m-s15 {
+  --m-dash: 44 46 50;
+  --m-dash-2: 72 75 80;
+  --m-hood: 24 25 28;
+  --m-hood-2: 66 68 74;
+  --m-pillar: 122 124 126; /* the grey cloth of the pillar's trim */
+  --m-pillar-2: 84 86 89;
+  --m-face: 238 240 242; /* silver-white faces */
+  --m-face-2: 210 213 217;
+  --m-face-3: 168 172 178;
+  --m-ring: 244 246 250;
+  --m-ring-2: 128 132 140;
+  --m-ink: 34 38 66;
+  --m-red: 226 40 34;
+  --m-needle: 236 34 28;
+  --m-hub: 18 18 20;
+  --m-screw: 40 42 48;
+  --m-hole: 40 42 46;
+  --m-lcd: 158 172 146; /* grey-green liquid crystal, dark figures */
+  --m-lcd-ink: 22 28 24;
+  --m-live: 120 220 255;
+  --m-live-2: 120 170 255;
+  --m-stop: 255 74 54;
+  --m-lamp-red: 255 58 44;
+  --m-lamp-amber: 255 168 40;
+  --m-lamp-green: 78 235 120;
+  --m-lamp-blue: 92 150 255;
+  --m-well: 14 15 17;
+  --m-wheel: 74 77 85;
+  --m-wheel-2: 57 60 67;
+  --m-knob: 176 181 189;
+  --m-knob-2: 212 216 222;
+  --m-pedal: 158 162 168;
+  --m-pedal-2: 88 91 97;
+  --m-gate: 98 102 108;
+  --m-gate-ink: 196 200 205;
+}
+.m-s15.lit {
+  --m-face: 62 62 68; /* the faces fall dark, the figures shine through them */
+  --m-face-2: 46 46 52;
+  --m-face-3: 30 30 34;
+  --m-ink: 255 176 92;
+  --m-needle: 255 52 36;
+  --m-red: 255 48 34;
+  --m-screw: 24 24 27;
+  --m-hole: 20 20 22;
+  --m-lcd: 232 138 48;
+  --m-lcd-ink: 34 14 2;
+  --m-pillar: 58 59 62;
+  --m-pillar-2: 36 37 40;
+}
+
+.m-shiden {
+  --m-dash: 32 32 35;
+  --m-dash-2: 62 63 68;
+  --m-hood: 26 26 29;
+  --m-hood-2: 74 75 80;
+  --m-pod: 30 30 33; /* the deep collars of the pods */
+  --m-pod-2: 88 89 94;
+  --m-face: 17 17 19;
+  --m-face-2: 40 40 43;
+  --m-ink: 238 238 236;
+  --m-red: 232 52 36;
+  --m-needle: 240 58 44;
+  --m-hub: 12 12 13;
+  --m-lcd: 44 6 4; /* the red liquid crystal in the speedometer */
+  --m-lcd-ink: 255 76 48;
+  --m-live: 255 122 74;
+  --m-live-2: 255 180 90;
+  --m-stop: 255 60 44;
+  --m-lamp-off: 66 30 24;
+  --m-lamp-red: 255 58 44;
+  --m-lamp-green: 78 235 120;
+  --m-lamp-blue: 92 150 255;
+  --m-well: 12 12 13;
+  --m-wheel: 82 82 89;
+  --m-wheel-2: 62 62 68;
+  --m-knob: 36 36 40;
+  --m-pedal: 146 148 153;
+  --m-pedal-2: 80 82 87;
+  --m-gate: 92 94 100;
+  --m-gate-ink: 190 190 194;
+}
+.m-shiden.lit {
+  --m-ink: 255 132 72; /* lit orange-red */
+  --m-face: 9 8 8;
+  --m-face-2: 22 18 17;
+  --m-pod-2: 48 45 45;
+  --m-needle: 255 64 48;
+  --m-red: 255 48 34;
+  --m-lcd: 74 8 4;
+}
+.m-supra {
+  --m-dash: 40 41 44;
+  --m-dash-2: 84 86 91;
+  --m-pan: 24 25 27;
+  --m-pan-2: 44 45 49;
+  --m-face: 16 16 18;
+  --m-face-2: 36 37 40;
+  --m-ring: 206 210 216;
+  --m-ring-2: 74 77 83;
+  --m-ink: 240 241 238;
+  --m-red: 236 52 38;
+  --m-needle: 255 88 40;
+  --m-hub: 24 24 26;
+  --m-drum: 26 26 28;
+  --m-drum-ink: 238 238 232;
+  --m-lcd: 26 14 4; /* amber fluorescent figures, as the radio and the heater panel of its time have them */
+  --m-live: 255 172 64;
+  --m-live-2: 255 214 130;
+  --m-stop: 255 74 48;
+  --m-lamp-red: 255 58 44;
+  --m-lamp-green: 78 235 120;
+  --m-lamp-blue: 92 150 255;
+  --m-well: 14 14 16;
+  --m-wheel: 85 87 94;
+  --m-wheel-2: 65 67 72;
+  --m-knob: 34 34 37;
+  --m-knob-2: 126 130 137;
+  --m-pedal: 148 151 157;
+  --m-pedal-2: 82 84 90;
+  --m-gate: 94 97 103;
+  --m-gate-ink: 192 194 198;
+}
+.m-supra.lit {
+  --m-ink: 190 255 172; /* lit green, as Toyota's instruments of those years are */
+  --m-face: 9 10 10;
+  --m-face-2: 20 24 21;
+  --m-ring: 120 124 130;
+  --m-ring-2: 44 46 50;
+  --m-dash-2: 52 54 58;
+}
+.m-raijin {
+  --m-dash: 38 39 43;
+  --m-dash-2: 70 72 78;
+  --m-hood: 30 30 34;
+  --m-hood-2: 58 59 64;
+  --m-face: 12 11 12;
+  --m-face-2: 32 29 30;
+  --m-ring: 214 218 224; /* the broad silver rings */
+  --m-ring-2: 150 154 162;
+  --m-ring-3: 104 108 116;
+  --m-ink: 255 98 52; /* red figures, lit from behind day and night */
+  --m-red: 236 28 26;
+  --m-needle: 255 240 206;
+  --m-hub: 20 19 20;
+  --m-lcd: 58 8 6;
+  --m-lcd-ink: 255 88 54;
+  --m-live: 255 116 70;
+  --m-live-2: 255 190 120;
+  --m-stop: 255 60 44;
+  --m-lamp-off: 48 40 40;
+  --m-lamp-red: 255 40 32;
+  --m-lamp-green: 78 235 120;
+  --m-lamp-blue: 92 150 255;
+  --m-stitch: 226 44 40;
+  --m-well: 15 14 16;
+  --m-wheel: 82 82 91;
+  --m-wheel-2: 62 62 70;
+  --m-knob: 34 34 38;
+  --m-pedal: 150 153 159;
+  --m-pedal-2: 84 86 92;
+  --m-gate: 94 97 104;
+  --m-gate-ink: 194 196 200;
+}
+.m-raijin.lit {
+  --m-hood: 74 12 14; /* the arch takes the red of its instruments */
+  --m-hood-2: 168 22 22;
+  --m-ring: 172 152 176;
+  --m-ring-2: 104 86 108;
+  --m-ring-3: 76 60 78;
+  --m-face-2: 26 14 13;
+  --m-dash-2: 58 44 48;
+}
+.m-r34 {
+  --m-dash: 36 37 40;
+  --m-dash-2: 64 66 71;
+  --m-hood: 26 27 30;
+  --m-panel: 146 148 150; /* the titanium-coloured panel */
+  --m-panel-2: 112 114 117;
+  --m-ring: 196 198 200;
+  --m-ring-2: 96 98 102;
+  --m-face: 13 13 15;
+  --m-face-2: 34 34 38;
+  --m-ink: 242 242 240;
+  --m-red: 240 50 36;
+  --m-needle: 255 76 44;
+  --m-hub: 20 20 22;
+  --m-lcd: 148 158 142;
+  --m-lcd-ink: 20 25 22;
+  --m-mfd: 12 22 44; /* the display on the console: white lettering and green bars on blue */
+  --m-mfd-head: 30 58 118;
+  --m-mfd-bed: 6 11 24;
+  --m-mfd-ink: 226 236 250;
+  --m-mfd-bar: 92 236 118;
+  --m-mfd-case: 44 45 49;
+  --m-mfd-key: 28 29 32;
+  --m-live: 92 236 118;
+  --m-live-2: 150 206 255;
+  --m-stop: 255 74 54;
+  --m-lamp-red: 255 58 44;
+  --m-lamp-green: 78 235 120;
+  --m-lamp-blue: 92 150 255;
+  --m-well: 14 15 17;
+  --m-wheel: 82 84 91;
+  --m-wheel-2: 62 64 70;
+  --m-knob: 34 34 38;
+  --m-pedal: 152 155 161;
+  --m-pedal-2: 86 88 94;
+  --m-gate: 96 99 105;
+  --m-gate-ink: 194 197 201;
+}
+.m-r34.lit {
+  --m-ink: 255 178 96;
+  --m-face: 8 8 9;
+  --m-face-2: 20 19 19;
+  --m-panel: 74 75 78;
+  --m-panel-2: 54 55 58;
+  --m-ring: 104 106 110;
+  --m-ring-2: 52 53 56;
+  --m-lcd: 214 128 46;
+  --m-lcd-ink: 32 14 4;
 }

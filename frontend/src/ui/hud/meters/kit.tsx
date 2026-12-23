@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, type CSSProperties, type ReactNode, type Ref } from 'react';
 import type { HudState } from '../../../game/Game';
 import type { DriveHud } from '../../../game/race/driveHud';
-import { angleOf, arc, band, first, last, segments, spokes, type Scale } from './scale';
+import { angleOf, arc, band, first, last, marks, segments, spokes, type Scale } from './scale';
 
 /**
  * The parts every cluster is built from. A cluster is a `Board` in its own units (one unit = one CSS pixel at 1080p,
@@ -131,6 +131,22 @@ export const Ticks = ({ cx, cy, r0, r1, degs, w, color = c('ink'), cap }: { cx: 
   <path d={spokes(cx, cy, r0, r1, degs)} fill="none" stroke={color} strokeWidth={w} strokeLinecap={cap} />
 );
 
+const on = (v: number, step: number) => Math.abs(v / step - Math.round(v / step)) < 1e-4;
+/**
+ * A dial's graduation: `steps` from the finest to the coarsest, each [every, r0, r1, width]; a mark that two steps
+ * share is the coarser one's.
+ */
+export const Graduation = ({ cx = 0, cy = 0, scale, steps, from, to, color, cap }: { cx?: number; cy?: number; scale: Scale; steps: readonly (readonly [number, number, number, number])[]; from?: number; to?: number; color?: string; cap?: 'round' | 'butt' }) => (
+  <>
+    {steps.map(([step, r0, r1, w], i) => (
+      <Ticks
+        key={i} cx={cx} cy={cy} r0={r0} r1={r1} w={w} color={color} cap={cap}
+        degs={marks(scale, step, from, to).filter(({ v }) => !steps.slice(i + 1).some(([s]) => on(v, s))).map((m) => m.deg)}
+      />
+    ))}
+  </>
+);
+
 export const Arc = ({ cx, cy, r, a0, a1, w, color = c('ink'), cap }: { cx: number; cy: number; r: number; a0: number; a1: number; w: number; color?: string; cap?: 'round' | 'butt' }) => (
   <path d={arc(cx, cy, r, a0, a1)} fill="none" stroke={color} strokeWidth={w} strokeLinecap={cap} />
 );
@@ -162,7 +178,7 @@ export const Letter = ({ x, y, it, children, className, ...s }: LetterProps) => 
 );
 
 /** The numerals of a dial, upright around it (`text` turns a value into what is printed; '' = none). */
-export function Numerals({ cx, cy, r, at, text = (v) => String(v), size, ry = r, ...s }: { cx: number; cy: number; r: number; ry?: number; at: { v: number; deg: number }[]; text?: (v: number) => string } & Omit<LetterProps, 'x' | 'y' | 'children'>) {
+export function Numerals({ cx = 0, cy = 0, r, at, text = (v) => String(v), size, ry = r, ...s }: { cx?: number; cy?: number; r: number; ry?: number; at: { v: number; deg: number }[]; text?: (v: number) => string } & Omit<LetterProps, 'x' | 'y' | 'children'>) {
   return (
     <g>
       {at.map(({ v, deg }) => {
@@ -177,7 +193,7 @@ export function Numerals({ cx, cy, r, at, text = (v) => String(v), size, ry = r,
  * A needle on the hub (cx, cy), its picture drawn pointing up from (0, 0), `r` long and `w` wide with everything on
  * it. `value` reads the frame; while the instruments power on it sweeps the whole scale.
  */
-export function Needle({ cx, cy, r, w, scale, over = 4, value, children, className }: { cx: number; cy: number; r: number; w: number; scale: Scale; over?: number; value: (f: Frame) => number; children: ReactNode; className?: string }) {
+export function Needle({ cx = 0, cy = 0, r, w, scale, over = 4, value, children, className }: { cx?: number; cy?: number; r: number; w: number; scale: Scale; over?: number; value: (f: Frame) => number; children: ReactNode; className?: string }) {
   return (
     <Moving
       x={cx - w / 2} y={cy - r} w={w} h={2 * r} view={`${-w / 2} ${-r} ${w} ${2 * r}`} className={className}
@@ -245,9 +261,9 @@ export function Figure({ value, size, anchor = 'end', it, color, wt, wd, font, g
 
 /**
  * Seven-segment figures (LCD, LED, fluorescent): `value` gives the characters, right-aligned in `n` places of
- * `cw` × `h`, `pitch` apart. The unlit segments stay faintly visible (`ghost`).
+ * `cw` × `h`, `pitch` apart. The unlit segments stay faintly visible (`ghost`). `point`: so many places follow a point.
  */
-export function Segments({ x, y, n, cw, h, pitch = cw * 1.22, t = cw * 0.2, slant = 6, value, color = c('live'), ghost = c('live', 0.1), className = '', boot = true }: { x: number; y: number; n: number; cw: number; h: number; pitch?: number; t?: number; slant?: number; value: (f: Frame) => string; color?: string; ghost?: string; className?: string; boot?: boolean }) {
+export function Segments({ x, y, n, cw, h, pitch = cw * 1.22, t = cw * 0.2, slant = 6, value, color = c('live'), ghost = c('live', 0.1), point, className = '', boot = true }: { x: number; y: number; n: number; point?: number; cw: number; h: number; pitch?: number; t?: number; slant?: number; value: (f: Frame) => string; color?: string; ghost?: string; className?: string; boot?: boolean }) {
   const els = useRef<(SVGPathElement | null)[]>([]);
   const was = useRef<string>(' '.repeat(n));
   useFrame((f) => {
@@ -265,6 +281,7 @@ export function Segments({ x, y, n, cw, h, pitch = cw * 1.22, t = cw * 0.2, slan
           <g key={i} transform={`translate(${i * pitch} 0)`}>
             <path d={all} fill={ghost} />
             <path ref={(e) => void (els.current[i] = e)} fill={color} />
+            {point === n - 1 - i && <rect x={(cw + pitch) / 2 - t * 0.6} y={h - t * 1.2} width={t * 1.2} height={t * 1.2} fill={color} />}
           </g>
         ))}
       </g>
