@@ -848,7 +848,7 @@ def emit(soup, nodes, material, atlases, live):
 def seam_image(new_image, w=256, h=64):
     """u: the share of the sky a vertex sees (linear light); v: across the gap (`seam_v`): dark up to the rolled edge"""
     d = ((np.arange(h) + 0.5) / h * (SEAM + HOLD) - HOLD) * 1000                   # mm from the gap's middle
-    line = np.clip((d - 2.4) / 3.8, 0, 1)
+    line = np.clip((d - 2.3) / 3.3, 0, 1)
     line = 0.02 + 0.98 * line * line * (3 - 2 * line)
     u = np.linspace(0, 1, w)
     lin = u[None, :] * line[:, None]

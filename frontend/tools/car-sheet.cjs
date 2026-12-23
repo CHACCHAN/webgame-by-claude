@@ -3,8 +3,8 @@
 //   URL=http://127.0.0.1:4173/ node tools/car-sheet.cjs r34 ../docs/visuals/cars/remodel-r34.jpg
 // Every picture is a cut of 960×540 pixels, 1:1, out of a 1920×1080 frame at quality ultra: what a player at 1080p has
 // on the screen, not a scaled-down beauty shot. By day the car stands at Kirifuri's lake with the morning sun on its
-// left front (s 2270); by night at the same place, its lamps on, a street lamp near by; the garage as the car select
-// has it. The numbers (triangles, draw calls of the frame) go to the console and onto the sheet.
+// left front (s 2270); by night 90 m further on under a street lamp (s 2360), its lamps on; the garage as the car
+// select has it. The numbers (triangles, draw calls of the frame) go to the console and onto the sheet.
 // Views are in the car's own frame (['c', left, up, forward], metres from the ground between the axles; tools/look.cjs);
 // a car whose lamps are elsewhere gets its own targets in CARS.
 // Env: URL, CHROME, PW_MODULE, QUALITY (ultra), COURSE, STATION, ONLY (labels, comma list), RAW=<dir> (keeps the cuts),
@@ -21,7 +21,7 @@ if (!id || !out) {
 }
 const URL_ = process.env.URL || 'http://127.0.0.1:4173/';
 const COURSE = process.env.COURSE || 'kirifuri-lakeside';
-const STATION = +(process.env.STATION || 2270);
+const STATION = +(process.env.STATION || 2270), NIGHT_STATION = +(process.env.NIGHT_STATION || 2360);
 const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
 const W = 1920, H = 1080, CW = 960, CH = 540;
 
@@ -117,7 +117,7 @@ async function pictures(browser, query, tod, views, garage) {
       triangles += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1);
     });
     return { triangles, meshes };
-  }, STATION);
+  }, tod === 'night' ? NIGHT_STATION : STATION);
   const calls = {};
   for (const [label, , from, to] of views) {
     if (ONLY && !ONLY.includes(label)) continue;

@@ -168,7 +168,8 @@ def tailpipe(soup, L):
     c, a = np.array(TIP), unit(np.array([0.0, 0.020, -1.0]))
     r = 0.0475
     prof = [(0.0300, -0.330), (0.0380, -0.300), (r - 0.004, -0.190), (r, -0.165), (r, -0.0040), (r - 0.0006, -0.0012), (r - 0.0018, 0.0), (r - 0.0032, -0.0008), (r - 0.0040, -0.0040)]
-    soup.add('u_exhaust_tip', fk.turn(prof, c, a, 48, deg=40)[:3], group='pipe')
+    soup.add('u_exhaust_tip', fk.turn(prof[:4], c, a, 48, deg=40)[:3], group='pipe')
+    soup.add('chrome_tip', fk.turn(prof[3:], c, a, 48, deg=40)[:3], group='pipe')
     soup.add('u_exhaust', fk.turn([(r - 0.0040, -0.0040), (r - 0.0050, -0.150), (0.0300, -0.200)], c, a, 40, deg=40)[:3], group='pipe')
     soup.add('u_seal', fk.turn([(0.0300, -0.200), (0.0, -0.200)], c, a, 24, deg=40)[:3], group='pipe')
 
