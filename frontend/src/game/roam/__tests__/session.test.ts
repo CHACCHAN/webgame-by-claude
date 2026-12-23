@@ -394,6 +394,26 @@ describe('asking for a battle', () => {
     expect(c.view.battle).toBeNull();
   });
 
+  it('says it in Japanese whatever the server says', async () => {
+    const time = new FakeTime(), s = new FakeStreet(time), api = s.api();
+    let no = { message: '', status: 0 };
+    const a = new Player(s, 1, 'P1', { api: { ...api, ask: () => Promise.reject(Object.assign(new Error(no.message), { status: no.status })) } });
+    void a.enter();
+    await time.run(200);
+    for (const [message, status, shown] of [
+      ['Too Many Attempts.', 429, '操作が多すぎます。少し待ってから、もう一度お試しください'],
+      ['Server Error', 500, 'うまくいきませんでした。もう一度お試しください'],
+      ['混み合っています。もう一度お試しください', 503, '混み合っています。もう一度お試しください'],
+      ['Failed to fetch', 0, 'サーバーに接続できません'],
+    ] as const) {
+      no = { message, status };
+      const asked = a.session.ask(sprint(2));
+      await time.run(200);
+      expect(await asked).toBe(false);
+      expect(a.view).toMatchObject({ status: 'online', busy: false, error: shown });
+    }
+  });
+
   it('says why the server refuses, and nothing changes', async () => {
     const { time, players: [a, b, c] } = await street(3);
     void a.session.ask(sprint(2));

@@ -128,6 +128,8 @@ const FINISH_AGAIN_MS = 2_000;
 const NO_SERVER = 'サーバーに接続できません';
 const TAKEN_OVER = '別の画面でフリーモードに入ったため、この画面は街から出ました';
 const PASS_ENDED = 'ログインまたは名前の登録の期限が切れました。もう一度入り直してください';
+const TOO_MANY = '操作が多すぎます。少し待ってから、もう一度お試しください';
+const FAILED = 'うまくいきませんでした。もう一度お試しください';
 
 const statusOf = (e: unknown) => {
   const s = (e as { status?: unknown } | null)?.status;
@@ -138,7 +140,14 @@ const isRefusal = (e: unknown) => {
   const s = statusOf(e);
   return s >= 400 && s < 500 && s !== 408 && s !== 429;
 };
-const wordsOf = (e: unknown) => (statusOf(e) === 401 ? PASS_ENDED : statusOf(e) && e instanceof Error ? e.message : NO_SERVER);
+const wordsOf = (e: unknown) => {
+  const s = statusOf(e);
+  if (!s) return NO_SERVER;
+  if (s === 401) return PASS_ENDED;
+  if (s === 429) return TOO_MANY;
+  // (what does not come from the game's own server code is in English: "Server Error")
+  return e instanceof Error && /[ぁ-んァ-ヶ一-龠]/.test(e.message) ? e.message : FAILED;
+};
 
 const isOn = (b: RoamBattle) => b.status === 'racing';
 const racerOf = (b: RoamBattle, id: number | null) => b.racers.find((r) => r.id === id);
