@@ -13,6 +13,7 @@ import '@fontsource/zen-kaku-gothic-new/700.css';
 import '@fontsource-variable/saira/wdth.css';
 import '@fontsource/shippori-mincho/700.css';
 import '../../src/ui/theme/tokens.css';
+import '../../src/ui/theme/instruments.css';
 import '../../src/ui/theme/base.css';
 import '../../src/ui/theme/hud.css';
 import '../../src/ui/theme/meters.css';

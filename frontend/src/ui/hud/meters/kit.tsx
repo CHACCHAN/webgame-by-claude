@@ -9,7 +9,7 @@ import { angleOf, arc, band, first, last, marks, segments, spokes, type Scale } 
  * own over it and is moved by a transform alone, so a turning needle never repaints the dial under it. The parts are
  * rendered by React once; from then on each one's updater runs in the cluster's single animation frame
  * (`VehicleCluster`) and writes only what has changed.
- * Colours: the vehicle's token set (`--m-…`, theme/tokens.css), through `c('ink')`.
+ * Colours: the vehicle's token set (`--m-…`, theme/instruments.css), through `c('ink')`.
  */
 
 /**

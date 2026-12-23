@@ -1,5 +1,5 @@
-/* The instrument clusters (hud/meters). Each vehicle's colours are its token set `.m-<id>` in tokens.css; here is only
-   how the parts lie on each other and move. A cluster keeps its own proportions (its board's units) at any width. */
+/* The instrument clusters (hud/meters). Each vehicle's colours are its token set `.m-<id>` in instruments.css; here is
+   only how the parts lie on each other and move. A cluster keeps its own proportions (its board's units) at any width. */
 .vc { text-shadow: none; font-variant-numeric: tabular-nums; }
 .mt-board { position: relative; width: 100%; contain: layout; }
 .mt-face, .mt-layer, .mt-region { position: absolute; }

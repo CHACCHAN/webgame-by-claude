@@ -6,6 +6,7 @@ import '@fontsource-variable/saira/wdth.css';
 import '@fontsource/shippori-mincho/700.css';
 import '@fontsource/shippori-mincho/800.css';
 import './ui/theme/tokens.css';
+import './ui/theme/instruments.css';
 import './ui/theme/base.css';
 import './ui/theme/screens.css';
 import './ui/theme/picker.css';

@@ -165,6 +165,13 @@ function look() {
     if (r.left < box.left - slack || r.right > box.right + slack + lean) out.push(`"${t.textContent}" runs out of its box (${(box.left - r.left).toFixed(1)} left, ${(r.right - box.right).toFixed(1)} right)`);
     else if (!figure && (r.top < box.top - r.height * 0.3 || r.bottom > box.bottom + r.height * 0.3)) out.push(`"${t.textContent}" stands over the edge`);
   }
+  // (a colour its set does not have leaves a part black or unseen)
+  const gone = new Set();
+  for (const el of document.querySelectorAll('.hud-br, .hud-br *, .touch-controls *')) {
+    const named = [...el.attributes].flatMap((a) => a.value.match(/--m-[\w-]+/g) ?? []);
+    for (const n of named) if (!getComputedStyle(el).getPropertyValue(n).trim()) gone.add(n);
+  }
+  for (const n of gone) out.push(`${n} is not among this vehicle's colours`);
   for (const el of document.querySelectorAll('.touch-controls .tc-word, .start-guide span, .start-guide kbd')) if (rect(el) && el.scrollWidth > el.clientWidth + 1) out.push(`"${el.textContent}" does not fit its button`);
   return out;
 }
