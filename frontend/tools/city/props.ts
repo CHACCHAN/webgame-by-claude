@@ -266,7 +266,7 @@ for (const n of misc.nodes) if (n.tags.highway === 'bus_stop') {
 const signs = guides(base, S);
 for (const g of signs.list) note('guide signs', g);
 writeFileSync(path.join(work, 'guides.json'), JSON.stringify(signs.texts, null, 0));
-const named = places(base, misc, readOsm(path.join(work, 'sights.json')));
+const named = places(base, misc, readOsm(path.join(src, 'osm/sights.json')));
 writeFileSync(path.join(work, 'places.json'), JSON.stringify(named, null, 0));
 
 // ---- trees and lamps as mapped

@@ -1,9 +1,6 @@
 // Names on the way: the blue signs over the road before the big junctions (方面及び方向, 108 of the order on road
 // signs) with the places the ways out really lead to, and the named places for the map. No shop's, company's or
 // brand's name is among them.
-//   CITY_WORK/sights.json: OpenStreetMap's shrines, temples, museums and sights, from Overpass by
-//   [out:json][bbox:35.6690,139.6680,35.7350,139.7500]; (nwr["amenity"~"^(place_of_worship|theatre|library|townhall)$"]
-//   ["name"]; nwr["tourism"~"museum|gallery|attraction|viewpoint"]["name"]; nwr["historic"]["name"];); out body geom;
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { PROP, type CityIndex } from '../../src/game/city/format';
