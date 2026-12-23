@@ -1,5 +1,6 @@
 /* The interface's design tokens: every colour, glow, size, corner cut, duration and easing the screens use is named
-   here (component styles hold no literal colour). The look: a tuner's telemetry terminal over the live scene.
+   here (component styles hold no literal colour; the vehicles' instruments have a palette of their own:
+   instruments.css). The look: a tuner's telemetry terminal over the live scene.
    Colours are rgb triplets so that any transparency can be taken from them: rgb(var(--c-cyan) / 0.3). */
 :root {
   /* ---- colour */
