@@ -13,7 +13,7 @@ const SIDE = TILE * 100, N = TILE / LATTICE, CM = LATTICE * 100;
 /** how much a kind of ground stands above the carriageway beside it (m); see `raiseAt` for lots */
 export const RAISE: Record<number, number> = {
   [KIND.road]: 0, [KIND.pavement]: 0.15, [KIND.island]: 0.17, [KIND.lot]: 0.1, [KIND.green]: 0.14, [KIND.wood]: 0.14, [KIND.dirt]: 0.08, [KIND.gravel]: 0.1,
-  [KIND.ballast]: 0.12, [KIND.water]: -0.5, [KIND.void]: 0, [KIND.site]: 0.06, [KIND.air]: 0,
+  [KIND.ballast]: 0.12, [KIND.water]: -0.5, [KIND.void]: 0, [KIND.site]: 0.06, [KIND.air]: 0, [KIND.tarred]: 0.1, [KIND.tiled]: 0.1, [KIND.earth]: 0.1,
 };
 /** a kerb that can be driven over: a lot's edge on a street without pavement */
 const LOW = 0.04;
@@ -57,7 +57,7 @@ export interface GroundMesh {
   lost: number;
 }
 /** a kerb's upright face, among the kinds */
-export const KERB = 14;
+export const KERB = 16;
 
 /** the triangulation itself, kept for laying paint on it */
 export interface Mesh2 {
@@ -223,18 +223,25 @@ export function triangulate(tile: Tile, h: Heights, o: GroundOptions = NEAR): Me
   for (let t = 0; t < T; t++) if (kind[t] === 255) kind[t] = tile.mid;
 
   // ---- how much each kind stands above the land at a border's points
-  const lift = new Map<number, number>();
-  if (!o.flat) for (const e of kept) {
-    const l = edgeKinds[e] >> 4, r = edgeKinds[e] & 15;
-    for (const p of [edges[2 * e], edges[2 * e + 1]]) for (const [a, b] of [[l, r], [r, l]]) {
-      const v = raiseAt(a, b) * 100, k = p * 16 + a, now = lift.get(k);
-      lift.set(k, now === undefined ? v : Math.max(now, v));
+  // (first where they meet the street's own parts: two parcels' border ends at a kerb as low as the kerb is there)
+  const lift = new Map<number, number>(), own = (k: number) => k <= KIND.island || k === KIND.void || k === KIND.water;
+  if (!o.flat) for (const inside of [false, true]) {
+    const set = inside ? new Set(lift.keys()) : null;
+    for (const e of kept) {
+      const l = edgeKinds[e] >> 4, r = edgeKinds[e] & 15;
+      if ((!own(l) && !own(r)) !== inside) continue;
+      for (const p of [edges[2 * e], edges[2 * e + 1]]) for (const [a, b] of [[l, r], [r, l]]) {
+        const v = raiseAt(a, b) * 100, k = p * 16 + a, now = lift.get(k);
+        if (!set?.has(k)) lift.set(k, now === undefined ? v : Math.max(now, v));
+      }
     }
   }
   const raise = (p: number, k: number) => (o.flat ? (k === KIND.water ? -50 : 0) : lift.get(p * 16 + k) ?? RAISE[k] * 100);
   return { x: Float64Array.from(xs), z: Float64Array.from(zs), y: Float64Array.from(ys), tri, kind, raise, borders: tile.borders, lost };
 }
 
+/** what is laid in one piece, and so in one direction: pavements, a forecourt's slabs, a concrete yard */
+const BED: Record<number, number> = { [KIND.pavement]: 1, [KIND.island]: 1, [KIND.tiled]: 2, [KIND.lot]: 3 };
 /**
  * Which way the blocks of each pavement triangle are laid: along the nearest long kerb, handed on from triangle to
  * triangle, so that one stretch of pavement has one direction (−1: no kerb near). In 64 steps of a quarter turn.
@@ -242,14 +249,15 @@ export function triangulate(tile: Tile, h: Heights, o: GroundOptions = NEAR): Me
 function laid(m: Mesh2, flat: boolean): Int16Array {
   const T = m.kind.length, way = new Int16Array(T).fill(-1), size = new Float32Array(T);
   if (flat) return way;
-  const paved = (k: number) => k === KIND.pavement || k === KIND.island;
   let front: number[] = [];
   for (let t = 0; t < T; t++) {
-    if (!paved(m.kind[t])) continue;
+    const bed = BED[m.kind[t]];
+    if (!bed) continue;
     for (let e = 0; e < 3; e++) {
       const o = beside(m, t, e);
-      if (o < 0 || paved(m.kind[o])) continue;
-      const p = m.tri[3 * t + e], q = m.tri[3 * t + ((e + 1) % 3)], dx = m.x[q] - m.x[p], dz = m.z[q] - m.z[p], L = Math.hypot(dx, dz) * (m.kind[o] === KIND.road ? 1.5 : 1);
+      if (o < 0 || BED[m.kind[o]] === bed) continue;
+      // (a parcel's by its side to the street, not by its neighbours')
+      const p = m.tri[3 * t + e], q = m.tri[3 * t + ((e + 1) % 3)], dx = m.x[q] - m.x[p], dz = m.z[q] - m.z[p], L = Math.hypot(dx, dz) * (m.kind[o] === KIND.road || (bed > 1 && m.kind[o] === KIND.pavement) ? 1.5 : bed > 1 ? 0.5 : 1);
       if (L < 300 || L <= size[t]) continue;
       size[t] = L;
       const a = (Math.atan2(dz, dx) + 4 * Math.PI) % (Math.PI / 2);
@@ -257,13 +265,32 @@ function laid(m: Mesh2, flat: boolean): Int16Array {
     }
     if (way[t] >= 0) front.push(t);
   }
+  // (a forecourt or a yard is laid in one direction throughout: the one most of its sides have)
+  const seen = new Uint8Array(T), votes = new Float64Array(64);
+  for (let s = 0; s < T; s++) {
+    const bed = BED[m.kind[s]];
+    if (seen[s] || !bed || bed < 2) continue;
+    const all = [s];
+    seen[s] = 1;
+    votes.fill(0);
+    for (let q = 0; q < all.length; q++) {
+      const t = all[q];
+      if (way[t] >= 0) for (const d of [-1, 0, 1]) votes[(way[t] + d + 64) % 64] += size[t] * (d ? 0.5 : 1);
+      for (let e = 0; e < 3; e++) {
+        const o = beside(m, t, e);
+        if (o >= 0 && !seen[o] && BED[m.kind[o]] === bed) (seen[o] = 1), all.push(o);
+      }
+    }
+    const best = votes.indexOf(Math.max(...votes));
+    for (const t of all) way[t] = best;
+  }
   // (the longest kerbs first: a corner's triangles take the street's direction, not a splinter's)
-  front.sort((a, b) => size[b] - size[a]);
+  front = front.filter((t) => BED[m.kind[t]] === 1).sort((a, b) => size[b] - size[a]);
   while (front.length) {
     const next: number[] = [];
     for (const t of front) for (let e = 0; e < 3; e++) {
       const o = beside(m, t, e);
-      if (o < 0 || way[o] >= 0 || !paved(m.kind[o])) continue;
+      if (o < 0 || way[o] >= 0 || BED[m.kind[o]] !== BED[m.kind[t]]) continue;
       way[o] = way[t];
       next.push(o);
     }
@@ -274,6 +301,8 @@ function laid(m: Mesh2, flat: boolean): Int16Array {
 
 /** the looks of a pavement (`surfaces.ts`): 0 square slabs, 1 small blocks, 2 long slabs, 3 asphalt */
 const LAID = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3];
+/** … and of a forecourt: 0 granite, 1 pale tiles, 2 dark slabs, 3 brown bricks */
+const COURT = [0, 1, 3, 0, 1, 2, 3, 0, 1, 0, 3, 2];
 /** `corner`: the tile's corner in the city (m), for what is laid out over tiles */
 export function groundMesh(m: Mesh2 & { lost: number }, h: Heights, flat = false, corner: [number, number] = [0, 0]): GroundMesh {
   const n = m.x.length, T = m.kind.length, of = new Map<number, number>(), way = laid(m, flat);
@@ -306,7 +335,8 @@ export function groundMesh(m: Mesh2 & { lost: number }, h: Heights, flat = false
     if (k === KIND.void || k === KIND.air) continue;
     // (which blocks: by the neighbourhood, a stretch of some 150 m; plain asphalt in one of twelve)
     const w = Math.max(0, way[t]), cx = corner[0] + m.x[m.tri[3 * t]] / 100, cz = corner[1] + m.z[m.tri[3 * t]] / 100;
-    const s = k === KIND.pavement || k === KIND.island ? LAID[Math.floor(hash(Math.floor((cx + 0.3 * cz) / 170), Math.floor((cz - 0.3 * cx) / 150), 7) * LAID.length)] : 0;
+    const s = k === KIND.pavement || k === KIND.island ? LAID[Math.floor(hash(Math.floor((cx + 0.3 * cz) / 170), Math.floor((cz - 0.3 * cx) / 150), 7) * LAID.length)]
+      : k === KIND.tiled ? COURT[Math.floor(hash(Math.floor((cx + 0.3 * cz) / 46), Math.floor((cz - 0.3 * cx) / 46), 11) * COURT.length)] : 0;
     const a = vertex(m.tri[3 * t], k, w, s), b = vertex(m.tri[3 * t + 1], k, w, s), c = vertex(m.tri[3 * t + 2], k, w, s);
     if (turn) index.push(a, c, b);
     else index.push(a, b, c);
