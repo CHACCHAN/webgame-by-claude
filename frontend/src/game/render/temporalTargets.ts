@@ -62,7 +62,7 @@ export function temporalTargets() {
   // (three.js gives an output as many channels as its texture has; the blending needs the alpha all the same)
   (targets as N).setup = function (this: N, builder: N) {
     const textures = builder.renderer.getRenderTarget().textures as THREE.Texture[];
-    this.members = textures.map((t) => outputs[t.name].convert('vec4'));
+    this.members = textures.map((t, i) => (outputs[t.name] ?? (i ? vec4(0) : output)).convert('vec4'));
   };
   targets.setBlendMode('velocity', AS_THE_MATERIAL);
   targets.setBlendMode('reactive', AS_THE_MATERIAL);

@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import type { NodeBuilder } from 'three/webgpu';
-import { Fn, If, abs, clamp, cos, float, floor, ivec2, max, mix, normalWorldGeometry, positionWorld, renderGroup, select, shadow, sin, smoothstep, step, texture, textureLoad, uniform, vec2, vec3 } from 'three/tsl';
+import { Fn, If, abs, clamp, cos, float, floor, ivec2, max, mix, normalWorld, normalWorldGeometry, positionWorld, renderGroup, select, shadow, sin, smoothstep, step, texture, textureLoad, uniform, vec2, vec3 } from 'three/tsl';
 import { grain } from './grain';
 import type { Vec3, Float } from './tslNoise';
 import type { FarShade } from './farShade';
@@ -85,8 +85,12 @@ export function keyShadowNode(light: THREE.DirectionalLight, shade: FarShade, ma
   return Fn(() => {
     const baked: N = bakedShade(shade, P).toVar();
     const inFar: N = within(map, EDGE).mul(read).toVar(), inNear: N = within(near.map, NEAR_EDGE).mul(share).toVar();
-    // (named before the branches: a variable of three.js' own is set where it is first asked for)
-    (normalWorldGeometry as N).toVar();
+    // three.js keeps the normals in variables of the whole shader and sets each where it is first asked for: in a
+    // branch below, that left every light after this one a normal of zero beyond the map. So they are asked for here,
+    // by an assignment: a `.toVar()` nobody reads is not written into the shader.
+    const normal: N = vec3(0).toVar();
+    normal.assign(normalWorldGeometry);
+    normal.assign(normalWorld);
     const lit: N = float(1).toVar();
     If(inFar.greaterThan(0), () => {
       If(inNear.lessThan(1), () => {
