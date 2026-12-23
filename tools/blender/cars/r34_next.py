@@ -54,6 +54,7 @@ def pictures(trim):
     trim.region('lens_front', *fk.ribbed(320, 192, 26, 5, '#8e948f', amber=(0.93, 1.05)))
     trim.region('lens_clear', *fk.ribbed(256, 144, 22, 3, '#c6cac9'))
     trim.region('lens_red', *fk.ribbed(256, 96, 24, 2, '#52050a', metal=0.0))
+    trim.region('lens_reflex', *fk.ribbed(256, 96, 24, 2, '#52050a', metal=0.0))
     trim.region('lens_side', *fk.ribbed(128, 64, 10, 3, '#c25a08', metal=0.0))
     trim.region('lens_turn', *fk.ringed(256, 128, 5, '#ff8a10'))
     trim.region('lens_stipple', *fk.stippled(192, 15))

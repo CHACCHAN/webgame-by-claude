@@ -317,7 +317,7 @@ def rear_bumper(soup, L):
         soup.add('paint', fk.prism(o, -0.0085, 0.0085, lambda u, v, h: np.stack([x + h, v, u], -1), r=0.0025, seg=2), group='rear_bumper')
         soup.add('paint', fk.prism(o, 0.0085, -0.0085, lambda u, v, h: np.stack([x + h, v, u], -1), r=0.0025, seg=2), group='rear_bumper')
     # reversing lamp on the left, fog lamp on the right, each a block of glass in a black frame
-    for s, mat in ((1, 'lens_clear'), (-1, 'lens_red')):
+    for s, mat in ((1, 'lens_clear'), (-1, 'lens_reflex')):
         xs = np.array([0.205, 0.325])
         z = R.RB_Z(xs, np.full(2, 0.540)) + np.array([0.0100, 0.0070])
         O = np.array([0.265 * s, 0.5400, z.mean()])
