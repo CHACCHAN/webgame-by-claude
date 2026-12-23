@@ -20,9 +20,9 @@ const CLOSE = 2.4;
 /** the ground a car needs across (m): a street that is narrower and used both ways is left to those who live there */
 const PASS = 6, SINGLE = 4.4;
 /** a street between two junctions is part of one junction if no car can stand in it (m), or if the same signals stand at both and it is shorter than this; a junction grows no bigger than `WIDE` across */
-const STAND = 7.5, WITHIN = 14, WIDE = 60;
-/** m before a run's end within which a stop line belongs to that end */
-const BEFORE = 45;
+const STAND = 7.5, WITHIN = 14, WIDE = 70;
+/** m before a run's end within which a stop line belongs to that end; how much of the street behind it belongs to the junction at most */
+const BEFORE = 45, BEHIND = 28;
 
 /** a stretch of street a run is made of, in the order it is driven */
 export interface Piece {
@@ -53,6 +53,10 @@ export interface Run {
   /** where it begins and ends (on the street's line) */
   from: Spot;
   to: Spot;
+  /** a run ends at its signal's stop line; what it goes on for from there to the junction's edge, and the edge */
+  rest: Piece[];
+  mouth: Spot;
+  o2: number[];
   /** junctions (groups of nodes) */
   a: number;
   b: number;
@@ -86,6 +90,8 @@ export interface Web {
   to: Int32Array;
   moveOf: Int32Array;
   way: { at: Int32Array; x: Float64Array; z: Float64Array; s: Float64Array };
+  /** of a way: how far into it its curve begins (m): until there it is still the lane's street, driven at the lane's speed */
+  lead: Float64Array;
   /** of a way: how far to the right of the lane it leads to a vehicle comes out of it (it then moves over, m) */
   aside: Float64Array;
   /** of a way: signal · 2 + phase (0 = none), and how far before it begins the stop line lies */
@@ -131,9 +137,9 @@ const far = (x: number, z: number) => Math.sqrt(x * x + z * z);
 export function lanesOf(s: Street): [number[], number[]] {
   const l = s.l / 10, r = s.r / 10, W = l + r, nf = s.fwd, nb = s.back, fwd: number[] = [], back: number[] = [];
   if (!nf && !nb) {
-    const mid = (r - l) / 2;
-    if (s.oneway) return [[mid], []];
-    return W < 5 ? [[mid], [mid]] : [[(mid - l) / 2], [(mid + r) / 2]];
+    // (nothing is painted: each way on its own half)
+    const mid = (r - l) / 2, half = Math.max(W / 4, 1.1);
+    return s.oneway ? [[mid], []] : [[mid - half], [mid + half]];
   }
   let w: number, left: number, right: number;
   if (nf && nb) {
@@ -177,6 +183,15 @@ export function along(c: Course, s: number, out: Spot = [0, 0, 0, 1]): Spot {
   (out[2] = x / m), (out[3] = z / m), (out[0] = c.x[i - 1] + out[2] * f), (out[1] = c.z[i - 1] + out[3] * f);
   return out;
 }
+/** How far to the right of a course a place lies (m), NaN before its beginning and beyond its end. */
+function offset(c: Course, x: number, z: number): number {
+  let near = 1e18, out = NaN;
+  for (let i = 1; i < c.x.length; i++) {
+    const dx = c.x[i] - c.x[i - 1], dz = c.z[i] - c.z[i - 1], px = x - c.x[i - 1], pz = z - c.z[i - 1], m = c.s[i] - c.s[i - 1] || 1, f = (px * dx + pz * dz) / (m * m), g = Math.min(1, Math.max(0, f)), ex = px - dx * g, ez = pz - dz * g, d = ex * ex + ez * ez;
+    if (d < near) (near = d), (out = (i === 1 && f < 0) || (i === c.x.length - 1 && f > 1) ? NaN : (pz * dx - px * dz) / m);
+  }
+  return out;
+}
 /** A place on a run's piece `s` m from the piece's beginning, on the street's line: x, z and the direction driven. */
 export function placeOn(c: Course, p: Piece, s: number, out: Spot = [0, 0, 0, 1]): Spot {
   const at = p.skip + s;
@@ -207,6 +222,7 @@ interface Way {
   from: number;
   to: number;
   move: Move;
+  lead: number;
   aside: number;
   x: number[];
   z: number[];
@@ -231,6 +247,28 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
     return i;
   };
   const inner = new Array<boolean>(S).fill(false), margin = new Float64Array(2 * S);
+  /** a street's direction: street · 2 + (1 = against its line) */
+  const goes = (d: number) => drives[d >> 1] && !inner[d >> 1] && (!(d & 1) || !streets[d >> 1].oneway);
+  const tail = (d: number) => (d & 1 ? streets[d >> 1].b : streets[d >> 1].a), tip = (d: number) => (d & 1 ? streets[d >> 1].a : streets[d >> 1].b);
+  const offsets = streets.map(lanesOf), lanesIn = (d: number) => offsets[d >> 1][d & 1], sign = (d: number) => (d & 1 ? -1 : 1);
+  /** the last stop line before a direction's end, and how far before it */
+  const lastHold = (d: number): [Street['holds'][number] | null, number] => {
+    const s = streets[d >> 1], L = courses[d >> 1].length;
+    let best: Street['holds'][number] | null = null, near = BEFORE;
+    for (const h of s.holds) if (h.kind !== HOLD.yield && h.back === !!(d & 1)) {
+      const e = d & 1 ? h.at / 10 : L - h.at / 10;
+      if (e < near) (near = e), (best = h);
+    }
+    return [best, near];
+  };
+  /** whether one direction only goes on in another, lane by lane */
+  const flows = (dp: number, dq: number) => {
+    const p = dp >> 1, q = dq >> 1, A = lanesIn(dp), B = lanesIn(dq), sp = streets[p], sq = streets[q];
+    if (A.length !== B.length || (sp.cls === ROAD.motorway) !== (sq.cls === ROAD.motorway) || sp.level !== sq.level) return false;
+    if (lastHold(dp)[0]?.kind === HOLD.stop || A.some((o, k) => Math.abs(o * sign(dp) - B[k] * sign(dq)) > 1.6)) return false;
+    const u = along(courses[p], dp & 1 ? 0 : courses[p].length), v = along(courses[q], dq & 1 ? courses[q].length : 0);
+    return (u[2] * v[2] + u[3] * v[3]) * sign(dp) * sign(dq) >= 0.7;
+  };
   /** the streets' ends at a junction, whichever way they are driven */
   let arms = new Map<number, number[]>();
   const shut = (i: number) => {
@@ -244,10 +282,24 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
     const s = streets[i], one = nodes[s.a].signal, open = courses[i].length - (s.ma + s.mb) / 10;
     if (drives[i] && s.cls !== ROAD.motorway && ((open <= 0.5 && !s.holds.length) || (open < WITHIN && one > 0 && one === nodes[s.b].signal))) shut(i);
   }
-  for (let round = 0, more = true; more && round < 6; round++) {
-    more = false;
+  const count = () => {
     arms = new Map();
     for (let i = 0; i < S; i++) if (drives[i] && !inner[i]) for (const n of [streets[i].a, streets[i].b]) push(arms, root(n), i);
+  };
+  // (what lies between a signal's stop line and the junction's middle has a line of its own now and then)
+  count();
+  for (let i = 0; i < S; i++) {
+    const s = streets[i];
+    if (!drives[i] || inner[i] || s.cls === ROAD.motorway || s.holds.length || courses[i].length > BEHIND) continue;
+    for (const d of s.oneway ? [2 * i] : [2 * i, 2 * i + 1]) {
+      const here = arms.get(root(tail(d)))!, j = here[0] === i ? here[1] : here[0];
+      if (inner[i] || here.length !== 2 || arms.get(root(tip(d)))!.length < 3 || !nodes[tip(d)].signal) continue;
+      if ([2 * j, 2 * j + 1].some((e) => goes(e) && tip(e) === tail(d) && lastHold(e)[0]?.kind === HOLD.signal && lastHold(e)[1] < 3)) shut(i);
+    }
+  }
+  for (let round = 0, more = true; more && round < 6; round++) {
+    more = false;
+    count();
     // where the open street ends before a junction: there is room for what crosses there, and no stop line beyond it
     for (let i = 0; i < S; i++) {
       if (!drives[i] || inner[i]) continue;
@@ -255,50 +307,44 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
       for (const end of [0, 1]) {
         const at = root(end ? s.b : s.a), here = arms.get(at)!, d = along(courses[i], end ? L : 0);
         let m = (end ? s.mb : s.ma) / 10;
+        const most = Math.min(0.45 * L, 28);
         if (here.length > 2) for (const o of here) {
           if (o === i) continue;
           const q = streets[o], e = along(courses[o], root(q.a) === at ? 0 : courses[o].length);
           if (Math.abs(d[2] * e[3] - d[3] * e[2]) > 0.5) m = Math.max(m, Math.max(q.l, q.r) / 10 + 1.2);
+          // (one that leaves another at a flat angle runs on its carriageway for a while)
+          else if (q.level === s.level) for (let u = m + 0.5; u <= most; u += 0.5) {
+            along(courses[i], end ? L - u : u, e);
+            const off = offset(courses[o], e[0], e[1]);
+            if (Number.isNaN(off) || off < -q.l / 10 - 1.2 || off > q.r / 10 + 1.2) break;
+            m = u;
+          }
         }
-        m = Math.min(m, 0.45 * L, 28);
+        m = Math.min(m, most);
         for (const h of s.holds) if (h.kind !== HOLD.yield && h.back === (end === 0)) {
           const e = end ? L - h.at / 10 : h.at / 10;
           if (e < m + 0.3 && e > -1) m = Math.max(0, e - 0.3);
         }
         margin[2 * i + end] = m;
       }
-      const busy = (n: number) => arms.get(root(n))!.length > 2;
+      // (where it only goes on into another street it is a part of that one; not so where the lanes are others there)
+      const busy = (n: number) => {
+        const l = arms.get(root(n))!;
+        if (l.length !== 2) return l.length > 2;
+        const j = l[0] === i ? l[1] : l[0];
+        return ![2 * i, 2 * i + 1].every((d) => !goes(d) || [2 * j, 2 * j + 1].some((e) => goes(e) && (root(tip(d)) === root(n) ? tip(d) === tail(e) && flows(d, e) : tip(e) === tail(d) && flows(e, d))));
+      };
       if (s.cls !== ROAD.motorway && L - margin[2 * i] - margin[2 * i + 1] < STAND && busy(s.a) && busy(s.b) && !s.holds.length && shut(i)) more = true;
     }
   }
-  /** a street's direction: street · 2 + (1 = against its line) */
-  const goes = (d: number) => drives[d >> 1] && !inner[d >> 1] && (!(d & 1) || !streets[d >> 1].oneway);
-  const tail = (d: number) => (d & 1 ? streets[d >> 1].b : streets[d >> 1].a), tip = (d: number) => (d & 1 ? streets[d >> 1].a : streets[d >> 1].b);
 
   // ---- runs
-  const offsets = streets.map(lanesOf), lanesIn = (d: number) => offsets[d >> 1][d & 1], sign = (d: number) => (d & 1 ? -1 : 1);
-  /** the last stop line before a direction's end, and how far before it */
-  const lastHold = (d: number): [Street['holds'][number] | null, number] => {
-    const s = streets[d >> 1], L = courses[d >> 1].length;
-    let best: Street['holds'][number] | null = null, near = BEFORE;
-    for (const h of s.holds) if (h.kind !== HOLD.yield && h.back === !!(d & 1)) {
-      const e = d & 1 ? h.at / 10 : L - h.at / 10;
-      if (e < near) (near = e), (best = h);
-    }
-    return [best, near];
-  };
   /** the direction this one only goes on into, or −1 */
   const next = new Int32Array(2 * S).fill(-1), prior = new Int32Array(2 * S).fill(-1);
   for (const list of arms.values()) {
     if (list.length !== 2 || list[0] === list[1]) continue;
     for (const [p, q] of [[list[0], list[1]], [list[1], list[0]]]) for (const dp of [2 * p, 2 * p + 1]) for (const dq of [2 * q, 2 * q + 1]) {
-      if (!goes(dp) || !goes(dq) || tip(dp) !== tail(dq) || next[dp] >= 0) continue;
-      const A = lanesIn(dp), B = lanesIn(dq), sp = streets[p], sq = streets[q];
-      if (A.length !== B.length || (sp.cls === ROAD.motorway) !== (sq.cls === ROAD.motorway) || sp.level !== sq.level) continue;
-      if (lastHold(dp)[0]?.kind === HOLD.stop || A.some((o, k) => Math.abs(o * sign(dp) - B[k] * sign(dq)) > 1.6)) continue;
-      const u = along(courses[p], dp & 1 ? 0 : courses[p].length), v = along(courses[q], dq & 1 ? courses[q].length : 0);
-      if ((u[2] * v[2] + u[3] * v[3]) * sign(dp) * sign(dq) < 0.7) continue;
-      (next[dp] = dq), (prior[dq] = dp);
+      if (goes(dp) && goes(dq) && tip(dp) === tail(dq) && next[dp] < 0 && flows(dp, dq)) (next[dp] = dq), (prior[dq] = dp);
     }
   }
   const all: Run[] = [], runAt = new Int32Array(2 * S).fill(-1);
@@ -311,11 +357,31 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
       pieces.push({ street: i, back, at, length, skip });
       (at += length), (limit = Math.min(limit, streets[i].limit / 3.6));
     });
-    const last = ds[ds.length - 1], p0 = pieces[0], p1 = pieces[pieces.length - 1], [h, before] = lastHold(last), signal = h?.kind === HOLD.signal ? h : null, cut = margin[2 * (last >> 1) + (last & 1 ? 0 : 1)];
+    const last = ds[ds.length - 1], p0 = pieces[0], p1 = pieces[pieces.length - 1], cut = margin[2 * (last >> 1) + (last & 1 ? 0 : 1)], mouth = placeOn(courses[p1.street], p1, p1.length), rest: Piece[] = [];
+    // the last stop line, on whichever of its streets it lies (a big junction's middle may be a street of its own)
+    let [h, before] = lastHold(last), k = ds.length - 1;
+    for (let more = courses[last >> 1].length; !h && k > 0 && more < BEFORE; more += courses[ds[k] >> 1].length) {
+      const [g, e] = lastHold(ds[--k]);
+      if (g?.kind === HOLD.signal && e + more < BEFORE) (h = g), (before = e + more);
+    }
+    const signal = h?.kind === HOLD.signal ? h : null;
+    let line = h ? Math.max(0, before - cut) : 0;
+    if (signal && line > 0.6 && line < BEHIND) {
+      // what lies behind it belongs to the junction
+      let off = Math.min(line, at - 1) - 0.3;
+      while (off > 0.05) {
+        const p = pieces[pieces.length - 1], d = Math.min(off, p.length);
+        rest.unshift({ ...p, at: 0, length: d, skip: p.skip + p.length - d });
+        (off -= d), (at -= d), (line -= d);
+        if (p.length - d < 0.05 && pieces.length > 1) pieces.pop();
+        else p.length -= d;
+      }
+    }
+    const end = pieces[pieces.length - 1], foot = 2 * end.street + (end.back ? 1 : 0);
     all.push({
       id: all.length, pieces, length: at, cls: Math.min(streets[d0 >> 1].cls, streets[last >> 1].cls), limit, lanes: Math.min(SLOTS, lanesIn(d0).length), first: 0,
-      o0: lanesIn(d0).map((o) => o * sign(d0)), o1: lanesIn(last).map((o) => o * sign(last)), from: placeOn(courses[p0.street], p0, 0), to: placeOn(courses[p1.street], p1, p1.length),
-      a: root(tail(d0)), b: root(tip(last)), rule: signal ? RULE.signal : h ? RULE.stop : RULE.none, signal: signal?.signal ?? 0, phase: signal?.phase ?? 0, line: h ? Math.max(0, before - cut) : 0,
+      o0: lanesIn(d0).map((o) => o * sign(d0)), o1: lanesIn(foot).map((o) => o * sign(foot)), o2: lanesIn(last).map((o) => o * sign(last)), from: placeOn(courses[p0.street], p0, 0), to: placeOn(courses[end.street], end, end.length), rest, mouth,
+      a: root(tail(d0)), b: root(tip(last)), rule: signal ? RULE.signal : h ? RULE.stop : RULE.none, signal: signal?.signal ?? 0, phase: signal?.phase ?? 0, line,
       turn: arrows(streets[last >> 1], !!(last & 1)),
     });
   };
@@ -330,19 +396,16 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
     push(links, s.a, s.b);
     if (!s.oneway) push(links, s.b, s.a);
   });
-  const head = (r: Run) => tail(2 * r.pieces[0].street + (r.pieces[0].back ? 1 : 0)), foot = (r: Run) => {
-    const p = r.pieces[r.pieces.length - 1];
-    return tip(2 * p.street + (p.back ? 1 : 0));
-  };
+  const head = (r: Run) => tail(2 * r.pieces[0].street + (r.pieces[0].back ? 1 : 0)), final = (r: Run) => r.rest[r.rest.length - 1] ?? r.pieces[r.pieces.length - 1], foot = (r: Run) => tip(2 * final(r).street + (final(r).back ? 1 : 0));
   const moves = all.map((r): Move[] => {
     // the nodes of the junction that can be reached from where the run ends
     const seen = [foot(r)], list: Move[] = [];
     for (let i = 0; i < seen.length; i++) for (const n of links.get(seen[i]) ?? []) if (!seen.includes(n)) seen.push(n);
     for (const q of out.get(r.b) ?? []) {
-      if (!seen.includes(head(q)) || (r.cls === ROAD.motorway) !== (q.cls === ROAD.motorway) || r.pieces[r.pieces.length - 1].street === q.pieces[0].street) continue;
-      const f = r.to[2] * q.from[2] + r.to[3] * q.from[3], c = -r.to[3] * q.from[2] + r.to[2] * q.from[3], turn = f > 0.75 ? TURN.ahead : c > 0 ? TURN.right : TURN.left;
+      if (!seen.includes(head(q)) || (r.cls === ROAD.motorway) !== (q.cls === ROAD.motorway) || final(r).street === q.pieces[0].street) continue;
+      const g = r.mouth, f = g[2] * q.from[2] + g[3] * q.from[3], c = -g[3] * q.from[2] + g[2] * q.from[3], turn = f > 0.75 ? TURN.ahead : c > 0 ? TURN.right : TURN.left;
       // (not back along the other carriageway, nor across a big junction into a street that goes on far aside)
-      if (f < -0.8 || (turn === TURN.ahead && Math.abs(beside(r.to, q.from)) > 12 + 0.25 * far(q.from[0] - r.to[0], q.from[1] - r.to[1]))) continue;
+      if (f < -0.8 || (turn === TURN.ahead && Math.abs(beside(g, q.from)) > 12 + 0.25 * far(q.from[0] - g[0], q.from[1] - g[1]))) continue;
       list.push({ from: r, to: q, turn, pairs: [], ways: [] });
     }
     pair(r, list);
@@ -377,7 +440,7 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
 
   // ---- ways
   const ways: Way[] = [];
-  for (const list of mv) for (const m of list) for (const [i, j] of m.pairs) m.ways.push(ways.length), ways.push(curve(m, i, j));
+  for (const list of mv) for (const m of list) for (const [i, j] of m.pairs) m.ways.push(ways.length), ways.push(curve(m, i, j, courses, lanesIn));
 
   // ---- arrays
   const n = lanes + ways.length, fresh = () => new Float64Array(n), W: Web = {
@@ -385,7 +448,7 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
     holdAt: new Int32Array(lanes + 1), holds: { at: new Float64Array(0), kind: new Uint8Array(0), light: new Int32Array(0) },
     from: new Int32Array(n).fill(-1), to: new Int32Array(n).fill(-1), moveOf: new Int32Array(n).fill(-1),
     way: { at: new Int32Array(n + 1), x: new Float64Array(0), z: new Float64Array(0), s: new Float64Array(0) },
-    aside: fresh(), light: new Int32Array(n), ahead: fresh(), wait: fresh().fill(-1),
+    lead: fresh(), aside: fresh(), light: new Int32Array(n), ahead: fresh(), wait: fresh().fill(-1),
     crossAt: new Int32Array(n + 1), cross: null as unknown as Cross, forkAt: new Int32Array(n + 1), fork: null as unknown as Web['fork'],
     moveAt: new Int32Array(runs.length + 1), moves: null as unknown as Web['moves'], inlets: [], outlet: new Uint8Array(runs.length),
   };
@@ -433,7 +496,7 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
   const wx: number[] = [], wz: number[] = [], ws: number[] = [];
   ways.forEach((w, k) => {
     const i = lanes + k, r = w.move.from;
-    (W.length[i] = w.length), (W.speed[i] = w.speed), (W.from[i] = w.from), (W.to[i] = w.to), (W.moveOf[i] = number.get(w.move)!), (W.way.at[i] = wx.length), (W.aside[i] = w.aside);
+    (W.length[i] = w.length), (W.speed[i] = w.speed), (W.from[i] = w.from), (W.to[i] = w.to), (W.moveOf[i] = number.get(w.move)!), (W.way.at[i] = wx.length), (W.lead[i] = w.lead), (W.aside[i] = w.aside);
     (W.light[i] = r.rule === RULE.signal ? 2 * r.signal + r.phase : 0), (W.ahead[i] = r.line);
     for (let u = 0; u < w.x.length; u++) wx.push(w.x[u]), wz.push(w.z[u]), ws.push(w.s[u]);
   });
@@ -482,9 +545,9 @@ function beside(p: Spot, q: Spot) {
   const ux = p[2] + q[2], uz = p[3] + q[3];
   return ((p[0] - q[0]) * uz + (q[1] - p[1]) * ux) / far(ux, uz);
 }
-/** A lane's middle and direction where its run begins (0) or ends (1). */
+/** A lane's middle and direction where its run begins (0) or meets the junction (1). */
 function gate(r: Run, slot: number, end: 0 | 1): Spot {
-  const g = end ? r.to : r.from, o = (end ? r.o1 : r.o0)[slot];
+  const g = end ? r.mouth : r.from, o = (end ? r.o2 : r.o0)[slot];
   return [g[0] - g[3] * o, g[1] + g[2] * o, g[2], g[3]];
 }
 
@@ -502,7 +565,7 @@ function pair(r: Run, list: Move[]) {
     else if (m.turn === TURN.right) on.reverse().forEach((i, u) => u < k && m.pairs.push([i, k - 1 - u]));
     else {
       // ahead: into the lanes that lie in front, each lane its own
-      const ux = r.to[2] + m.to.from[2], uz = r.to[3] + m.to.from[3], q = far(ux, uz), side = (g: Spot) => (-g[0] * uz + g[1] * ux) / q;
+      const ux = r.mouth[2] + m.to.from[2], uz = r.mouth[3] + m.to.from[3], q = far(ux, uz), side = (g: Spot) => (-g[0] * uz + g[1] * ux) / q;
       const A = on.map((i) => side(gate(r, i, 1))), B = Array.from({ length: k }, (_, j) => side(gate(m.to, j, 0))), c = Math.min(on.length, k);
       let best = 1e9, a0 = 0, b0 = 0;
       for (let a = 0; a + c <= on.length; a++) for (let b = 0; b + c <= k; b++) {
@@ -529,13 +592,14 @@ function fill(r: Run, list: Move[]) {
 }
 
 /** The way from one lane to another across a junction. */
-function curve(m: Move, i: number, j: number): Way {
+function curve(m: Move, i: number, j: number, courses: Course[], lanesIn: (d: number) => number[]): Way {
   const r = m.from, p = gate(r, i, 1), q = gate(m.to, j, 0), gap = far(q[0] - p[0], q[1] - p[1]), turn = p[2] * q[3] - p[3] * q[2], f = p[2] * q[2] + p[3] * q[3];
   let aside = 0, ex = q[0], ez = q[1];
   if (m.turn === TURN.ahead) {
-    // beside the way straight on by more than such a short stretch can take: straight on, and over afterwards. After a
-    // long stretch only as far as there are lanes beside it, what is left over is taken in the curve
-    const side = beside(p, q), most = 0.1 * gap + 0.1, o = m.to.o0[j], last = m.to.o0[m.to.lanes - 1], spare = Math.max(0.3, 4 - 0.4 * gap);
+    // beside the way straight on by more than such a short stretch can take: straight on, and over afterwards (a wide
+    // junction is room enough). After a long stretch only as far as there are lanes beside it, what is left over is
+    // taken in the curve
+    const side = beside(p, q), most = Math.max(0.1 * gap + 0.1, (gap * gap) / 90), o = m.to.o0[j], last = m.to.o0[m.to.lanes - 1], spare = Math.max(0.3, 4 - 0.4 * gap);
     if (Math.abs(side) > most) {
       aside = Math.min(last - o + spare, Math.max(m.to.o0[0] - o - spare, -(side - Math.sign(side) * most)));
       (ex += -q[3] * aside), (ez += q[2] * aside);
@@ -550,19 +614,34 @@ function curve(m: Move, i: number, j: number): Way {
   }
   if (f < -0.3 && h0 < 0.3 * d) (h0 = 0.6 * d), (h1 = 0.6 * d);
   const n = d < 1.5 ? 1 : Math.min(28, Math.max(Math.abs(turn) > 0.05 ? 6 : 3, Math.ceil(d / 1.6))), x1 = p[0] + p[2] * h0, z1 = p[1] + p[3] * h0, x2 = ex - q[2] * h1, z2 = ez - q[3] * h1;
+  // from the stop line on: along what is left of the lane
   let length = 0, tight = 1e9;
+  const put = (a: number, b: number) => {
+    const u = x.length;
+    if (u) length += far(a - x[u - 1], b - z[u - 1]);
+    x.push(a), z.push(b), s.push(length);
+  };
+  for (const g of r.rest) {
+    const o = lanesIn(2 * g.street + (g.back ? 1 : 0))[i] * (g.back ? -1 : 1), k = Math.max(1, Math.ceil(g.length / 2.5));
+    for (let u = 0; u < k; u++) {
+      const at = placeOn(courses[g.street], g, (g.length * u) / k);
+      put(at[0] - at[3] * o, at[1] + at[2] * o);
+    }
+  }
+  if (x.length) put(p[0], p[1]);
+  const lead = length, k0 = Math.max(0, x.length - 1);
+  if (x.length) x.pop(), z.pop(), s.pop();
   for (let k = 0; k <= n; k++) {
     const t = k / n, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, e = t * t * t;
-    x.push(a * p[0] + b * x1 + c * x2 + e * ex), z.push(a * p[1] + b * z1 + c * z2 + e * ez);
-    if (k) length += far(x[k] - x[k - 1], z[k] - z[k - 1]);
-    s.push(length);
+    if (k) put(a * p[0] + b * x1 + c * x2 + e * ex, a * p[1] + b * z1 + c * z2 + e * ez);
+    else x.push(p[0]), z.push(p[1]), s.push(length);
     if (k > 1) {
-      const ax = x[k - 1] - x[k - 2], az = z[k - 1] - z[k - 2], bx = x[k] - x[k - 1], bz = z[k] - z[k - 1], w = Math.abs(ax * bz - az * bx);
+      const q = k0 + k, ax = x[q - 1] - x[q - 2], az = z[q - 1] - z[q - 2], bx = x[q] - x[q - 1], bz = z[q] - z[q - 1], w = Math.abs(ax * bz - az * bx);
       if (w > 1e-6) tight = Math.min(tight, (far(ax, az) * far(bx, bz) * far(ax + bx, az + bz)) / (2 * w));
     }
   }
   const side = Math.sqrt(2.1 * tight);
-  return { from: r.first + i, to: m.to.first + j, move: m, aside, x, z, s, length, speed: Math.max(2.2, m.turn === TURN.ahead ? Math.min(r.limit, m.to.limit, side * 1.25) : Math.min(5.8, side)) };
+  return { from: r.first + i, to: m.to.first + j, move: m, lead, aside, x, z, s, length, speed: Math.max(2.2, m.turn === TURN.ahead ? Math.min(r.limit, m.to.limit, side * 1.25) : Math.min(5.8, side)) };
 }
 
 /** what the sharpest bend of a run lets a car drive (m/s) */
@@ -660,6 +739,6 @@ function order(p: { run: Run; turn: number }, q: { run: Run; turn: number }): [n
   // those who turn right let everybody else go; else whoever comes from the left goes first
   if ((p.turn === TURN.right) !== (q.turn === TURN.right)) return q.turn === TURN.right ? first : last;
   if (p.turn === TURN.right) return A.id < B.id ? first : last;
-  if (p.turn !== q.turn && A.to[2] * B.to[2] + A.to[3] * B.to[3] < -0.5) return p.turn === TURN.ahead ? first : last;
-  return -A.to[3] * B.to[2] + A.to[2] * B.to[3] > 0 ? last : first;
+  if (p.turn !== q.turn && A.mouth[2] * B.mouth[2] + A.mouth[3] * B.mouth[3] < -0.5) return p.turn === TURN.ahead ? first : last;
+  return -A.mouth[3] * B.mouth[2] + A.mouth[2] * B.mouth[3] > 0 ? last : first;
 }

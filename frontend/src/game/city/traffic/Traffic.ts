@@ -58,7 +58,7 @@ const SOLID = 42, SOFT = 56, BODIES = 24;
 /** m: nobody sees a car come or go beyond this; nor behind the camera, unless it is this close */
 const SIGHT = 430, CLOSE = 32;
 /** m/s² it brakes with when it must; what it leaves between itself and the one before it, and what it leaves to be able to go round what should not stand there (m) */
-const HARD = 7.5, SOFTLY = 3, STAND = 1.8, ROUND = 4;
+const HARD = 7.5, SOFTLY = 3, STAND = 1.8, ROUND = 5;
 /** m/s: a push that changes its speed by more than this is a hit */
 const HIT = 0.9;
 /** m/s² of a locked wheel along and across */
@@ -99,8 +99,11 @@ export class Car {
   /** SECS × (second, odometer, speed, flags) */
   readonly secs = new Float64Array(SECS * S).fill(-1);
   last = -1;
-  /** it is not told about any more from this second on */
+  /** it is not told about any more from this second on (`out`: it drives out of the map) */
   goneAt = Infinity;
+  out = false;
+  /** in sight still, and nothing is known of it: it stands there with its hazard lights on until nobody looks */
+  lost = false;
   // ---- its line: LINE × (odometer, x, z, dx, dz, free speed, height of the bridge), the newest at `n − 1`
   readonly line = new Float64Array(LINE * L);
   n = 0;
@@ -121,9 +124,11 @@ export class Car {
   /** where the one stands it is going round */
   bx = NaN;
   bz = NaN;
-  /** s it has waited for somebody who is in its way; until when it does not mind other vehicles */
+  /** s it has waited for somebody who is in its way, and for whom; another vehicle it does not wait for, and until when */
   wait = 0;
+  waits: Car | Player | null = null;
   bold = 0;
+  over: Car | null = null;
   horns = 0;
   /** what is left of a turn it was given (rad); how far it is pushed off its line (m) */
   turned = 0;
@@ -231,7 +236,7 @@ export class Traffic {
       if (!wanted(id, this.share)) continue;
       let c = this.cars.get(key);
       if (flags & FLAG.gone) {
-        if (c) c.goneAt = Math.min(c.goneAt, t);
+        if (c) (c.goneAt = Math.min(c.goneAt, t)), (c.out = (flags & FLAG.out) !== 0);
         continue;
       }
       const at = fresh.get(id);
@@ -330,8 +335,9 @@ export class Traffic {
         else if (c.known && !early && c.n > 1) this.appear(c, now);
         continue;
       }
-      const lost = !c.known || now >= c.goneAt;
-      if ((lost || old) && !this.seen(c.x, c.y, c.z)) {
+      const lost = (c.lost = !c.known || now >= c.goneAt);
+      // (where the map ends it drives on for a little, and is gone)
+      if (((lost || old) && !this.seen(c.x, c.y, c.z)) || (lost && c.out && c.o > c.line[((c.n - 1) % LINE) * L] + 20)) {
         this.drop(c);
         continue;
       }
@@ -446,15 +452,15 @@ export class Traffic {
       // (whoever crosses is reckoned with where he will be in a moment)
       this.look(c, reach, p.x + sin * m, p.z + cos * m, sin, cos, p.halfLength + ahead / 2, p.halfWidth, p.speed, p);
     }
-    const bold = this.now < c.bold;
-    if (!bold) for (const q of late || this.now >= (c.epoch + 1) * EPOCH ? this.shown : this.loose) {
-      if (q === c) continue;
+    if (this.now >= c.bold) c.over = null;
+    for (const q of late || this.now >= (c.epoch + 1) * EPOCH ? this.shown : this.loose) {
+      if (q === c || q === c.over) continue;
       const dx = q.x - hx, dz = q.z - hz;
       if (dx * dx + dz * dz > r * r || dx * this.sinOf(c) + dz * this.cosOf(c) < -4) continue;
       const sin = this.sinOf(q), cos = this.cosOf(q), ahead = sin * this.sinOf(c) + cos * this.cosOf(c) < 0.8 ? Math.min(7, q.v * 0.7) : 0;
       this.look(c, reach, q.x + (sin * ahead) / 2, q.z + (cos * ahead) / 2, sin, cos, (q.kind.length + ahead) / 2, q.kind.width / 2, q.v, q);
     }
-    const who = this.who as Car | Player | null, strange = who !== null && (!(who instanceof Car) || who.mode === MODE.loose) && Math.abs(this.lead) < 1, free = this.gap - (strange ? ROUND : STAND), u = Math.max(0, this.lead);
+    const who = this.who as Car | Player | null, strange = who !== null && (!(who instanceof Car) || who.mode === MODE.loose || who.lost) && Math.abs(this.lead) < 1, free = this.gap - (strange ? ROUND : STAND), u = Math.max(0, this.lead);
     // the speed from which it can still stop behind it
     let most = 1e9;
     if (who) most = free <= 0 ? 0 : Math.sqrt(0.25 * SOFTLY * SOFTLY + 2 * SOFTLY * free + u * u) - 0.5 * SOFTLY;
@@ -468,7 +474,7 @@ export class Traffic {
     this.at(c, c.o);
     let want = this.pf * (behind > 3 ? 1.22 : 1.04);
     // (a line that ends: it is told no further)
-    const end = c.line[((c.n - 1) % LINE) * L] - c.o;
+    const end = c.out ? 99 : c.line[((c.n - 1) % LINE) * L] - c.o;
     want = Math.min(want, Math.sqrt(2 * SOFTLY * Math.max(0, end)), this.now < c.goneAt && c.known ? Math.sqrt(c.sv * c.sv + 2 * 1.6 * Math.max(0, behind)) : 99);
     if (c.q0 || c.q1) want = Math.min(want, 4.5);
     // the lights and stop lines its time has taken it over already
@@ -520,9 +526,10 @@ export class Traffic {
     c.bx = c.bz = NaN;
     c.wait += dt;
     if (player && this.gap < 12 && c.wait > 2.2 + 3 * own + 9 * c.horns && c.horns < 2) c.horns++, this.horns.push({ x: c.x, y: c.y, z: c.z, car: c });
-    // two that wait for each other: one of them goes
-    if (!player && who.mode === MODE.late && who.wait > 1 && c.wait > 5 && c.id < who.id) (c.bold = this.now + 3), (c.wait = 0);
-    if (c.wait < 6 + 4 * own || (!player && who.mode !== MODE.loose)) return;
+    c.waits = who;
+    // two that wait for each other (or more of them, in a ring): one of them goes
+    if (!player && who.mode === MODE.late && c.wait > 5 && c.id < who.id && who.wait > 1 && (who.waits === c || (c.wait > 20 && Math.abs(this.sinOf(c) * this.cosOf(who) - this.cosOf(c) * this.sinOf(who)) > 0.5))) (c.over = who), (c.bold = this.now + 3), (c.wait = 0);
+    if (c.wait < 6 + 4 * own || (!player && who.mode !== MODE.loose && !(who.lost && who.v < 0.1))) return;
     c.wait = 5;
     // how much room it takes: beside the box, on the road, and nobody there or coming
     const a = this.way, sin = player ? Math.sin(who.heading) : this.sinOf(who), cos = player ? Math.cos(who.heading) : this.cosOf(who), hl = player ? who.halfLength : who.kind.length / 2, hw = player ? who.halfWidth : who.kind.width / 2;
@@ -530,10 +537,10 @@ export class Traffic {
     while (k < this.ways - 1 && this.pace * (k + 1) < this.gap + hl) k++;
     const dx = a[4 * k + 2], dz = a[4 * k + 3], q = (who.z - a[4 * k + 1]) * dx - (who.x - a[4 * k]) * dz, wide = Math.abs(sin * dz - cos * dx) * hl + Math.abs(sin * dx + cos * dz) * hw + c.kind.width / 2 + 0.6, long = this.gap + 2 * hl + 4;
     for (const side of [q + wide, q - wide]) {
-      if (Math.abs(side) > 4.4 || this.gap < 1.2) continue;
+      if (Math.abs(side) > 4.4 || this.gap < 3) continue;
       if (!this.room(c, side, long, players)) continue;
-      // (the wheels hard over)
-      (c.q0 = Traffic.aside(c, c.o)), (c.q1 = side), (c.qo = c.o), (c.ql = Math.max(4, Math.min(this.gap + 0.8, 2.4 * Math.abs(side - c.q0)))), (c.until = c.o + long + c.kind.length);
+      // (the wheels hard over: its corner has to be past the other's before it is there)
+      (c.q0 = Traffic.aside(c, c.o)), (c.q1 = side), (c.qo = c.o), (c.ql = Math.max(2.5, Math.min(this.gap - 0.3, 2.4 * Math.abs(side - c.q0)))), (c.until = c.o + long + c.kind.length);
       (c.bx = who.x), (c.bz = who.z), (c.wait = 0);
       return;
     }
@@ -636,6 +643,7 @@ export class Traffic {
       // (its time may be round the corner already)
       if (c.so - c.o > 12 && !c.q0 && !c.q1) c.blink = 0;
       if (c.q1 && c.o < c.qo + c.ql) c.blink = c.q1 > c.q0 ? 1 : -1;
+      if (c.lost && !c.out && c.v < 0.3) c.blink = 2;
     }
   }
 

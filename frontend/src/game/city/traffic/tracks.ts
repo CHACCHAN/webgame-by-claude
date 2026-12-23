@@ -3,7 +3,7 @@
 // street that widens before a crossing, an island). Here the lanes are laid between the painted lines and their corners
 // rounded, and the ways across the junctions bent to meet them. Nothing here changes what a vehicle does
 // (`timetable.ts` counts metres along the lane), only where it is seen.
-import { KIND, PER, PROP, SHEET, TILE, type Roads, type Sheet } from '../format';
+import { KIND, PER, PROP, SHEET, TILE, type Roads, type Sheet, type Street } from '../format';
 import { courseOf, lanesOf, placeOn, type Course, type Spot, type Web } from './paths';
 
 /** m between the places at which a lane is laid */
@@ -130,6 +130,22 @@ export function lay(lanes: number[], marks: [number, number][], left: number, ri
   return out;
 }
 
+/** Moves the lanes of a cross-section apart that lie closer than `gap` (m), those that have a painted gap of their own the least. */
+export function spread(at: number[], sure: boolean[], gap: number) {
+  // (the nearest places in the same order with so much between them: neighbours too close are moved as one)
+  const pools: [number, number, number][] = [];
+  at.forEach((a, k) => {
+    const w = sure[k] ? 8 : 1;
+    let p: [number, number, number] = [(a - gap * k) * w, w, 1];
+    for (let q = pools[pools.length - 1]; q && q[0] / q[1] > p[0] / p[1]; q = pools[pools.length - 1]) (p = [p[0] + q[0], p[1] + q[1], p[2] + q[2]]), pools.pop();
+    pools.push(p);
+  });
+  let k = 0;
+  for (const [sum, w, n] of pools) for (let i = 0; i < n; i++, k++) at[k] = sum / w + gap * k;
+}
+
+const cell = (a: number, b: number) => (a + 4096) * 8192 + b + 4096;
+
 /** from which kerb to which the road's surface goes round the middle of a cross-section (m to the right), null = no kerbs there */
 function bed(marks: [number, number][]): [number, number] | null {
   let l = NaN, best: [number, number] | null = null, d = 2;
@@ -196,14 +212,52 @@ interface Laid {
 }
 
 const NOTHING = new Float64Array(2);
+/** m: vehicles beside each other stay this far apart, middle to middle; the cells in which the streets are found */
+const ABREAST = 2.4, CELL = 32;
 
 export class Tracks {
   private readonly courses: (Course | undefined)[] = [];
+  /** per cell the driven streets on the ground with a piece of their line there: street, piece by turns */
+  private readonly round = new Map<number, number[]>();
   private readonly laid = new Map<number, Laid>();
   /** per way across a junction: m it keeps to the right of its curve because of the kerbs, a place every 1.6 m or so */
   private readonly bent = new Map<number, Float64Array>();
 
-  constructor(private readonly web: Web, private readonly roads: Roads, private readonly marks: Marks) {}
+  constructor(private readonly web: Web, private readonly roads: Roads, private readonly marks: Marks) {
+    const driven = new Set<number>();
+    for (const r of web.runs) for (const p of r.pieces) if (roads.streets[p.street].level === 0) driven.add(p.street);
+    for (const i of driven) {
+      const c = this.course(i);
+      for (let k = 1; k < c.x.length; k++) {
+        const x0 = Math.floor(Math.min(c.x[k - 1], c.x[k]) / CELL), x1 = Math.floor(Math.max(c.x[k - 1], c.x[k]) / CELL), z0 = Math.floor(Math.min(c.z[k - 1], c.z[k]) / CELL), z1 = Math.floor(Math.max(c.z[k - 1], c.z[k]) / CELL);
+        for (let b = z0; b <= z1; b++) for (let a = x0; a <= x1; a++) {
+          const at = cell(a, b), l = this.round.get(at);
+          if (l) l.push(i, k);
+          else this.round.set(at, [i, k]);
+        }
+      }
+    }
+  }
+
+  /**
+   * The other streets that run along beside a place of a street whose surface goes from `left` to `right` of it (m):
+   * those whose own surface touches it. How far to the right their line lies, 1 = it goes the same way, and which.
+   */
+  private beside(at: Spot, left: number, right: number, not: Set<number>): [number, number, Street][] {
+    const [x, z, dx, dz] = at, out: [number, number, Street][] = [], seen = new Set<number>(), i = Math.floor(x / CELL), j = Math.floor(z / CELL);
+    for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) {
+      const l = this.round.get(cell(a, b));
+      if (l) for (let u = 0; u < l.length; u += 2) {
+        if (not.has(l[u]) || seen.has(l[u])) continue;
+        const c = this.course(l[u]), k = l[u + 1], ax = c.x[k - 1] - x, az = c.z[k - 1] - z, bx = c.x[k] - x, bz = c.z[k] - z, p = ax * dx + az * dz, q = bx * dx + bz * dz;
+        if (p < 0 === q < 0 || Math.abs(q - p) < 0.9 * (c.s[k] - c.s[k - 1])) continue;
+        const f = p / (p - q), o = (az + (bz - az) * f) * dx - (ax + (bx - ax) * f) * dz, st = this.roads.streets[l[u]], same = q > p, w0 = (same ? st.l : st.r) / 10, w1 = (same ? st.r : st.l) / 10;
+        if (o - w0 > right + 1 || o + w1 < left - 1) continue;
+        seen.add(l[u]), out.push([o, same ? 1 : -1, st]);
+      }
+    }
+    return out;
+  }
 
   /** the sheets a run lies on */
   sheetsOf(run: number): string[] {
@@ -232,7 +286,7 @@ export class Tracks {
     let l = this.laid.get(run);
     if (l) return l;
     const { web, roads } = this, r = web.runs[run], n = Math.max(2, Math.ceil(r.length / STEP) + 1), step = r.length / (n - 1), at: Spot = [0, 0, 0, 1];
-    const px = new Float64Array(n), pz = new Float64Array(n), ox = new Float64Array(n), oz = new Float64Array(n), o = Array.from({ length: r.lanes }, () => new Float64Array(n)), found = o.map((a) => a.slice().fill(NaN)), deck = new Uint8Array(n);
+    const px = new Float64Array(n), pz = new Float64Array(n), ox = new Float64Array(n), oz = new Float64Array(n), o = Array.from({ length: r.lanes }, () => new Float64Array(n)), found = o.map((a) => a.slice().fill(NaN)), apart = o.map((a) => a.slice().fill(NaN)), deck = new Uint8Array(n), own = new Set(r.pieces.map((p) => p.street));
     for (let i = 0, k = 0; i < n; i++) {
       const s = step * i;
       while (k < r.pieces.length - 1 && r.pieces[k + 1].at <= s) k++;
@@ -246,16 +300,28 @@ export class Tracks {
         continue;
       }
       const half = Math.max(st.l, st.r) / 10 + 3, l0 = p.back ? st.r / 10 : st.l / 10, r0 = p.back ? st.l / 10 : st.r / 10;
-      if (!st.fwd && !st.back) {
+      const beside = this.beside(at, -l0, r0, own);
+      if (!st.fwd && !st.back && !beside.length) {
         // no lanes: in the middle between the kerbs, or each way on its own half
         const b = bed(this.marks.across(at[0], at[1], at[2], at[3], half + 2));
-        if (b && r.lanes === 1) found[0][i] = b[0] + (b[1] - b[0]) * (other.length && b[1] - b[0] > 4.6 ? 0.25 : 0.5) - o[0][i];
+        if (b && r.lanes === 1) found[0][i] = (b[0] + b[1]) / 2 - (other.length ? Math.max((b[1] - b[0]) / 4, 1.1) : 0) - o[0][i];
         continue;
       }
-      // (left and right as this run is driven: its own lanes, then those that come towards it)
-      const list = [...mine.map((q) => q * sign), ...other.map((q) => q * sign).reverse()];
-      const got = lay(list, this.marks.across(at[0], at[1], at[2], at[3], half), -l0, r0);
-      for (let u = 0; u < r.lanes; u++) found[u][i] = got[u] - o[u][i];
+      // left and right as this run is driven: its own lanes, those that come towards it, and those of the streets beside
+      // it on the same ground, so that no two are laid between the same lines
+      const list: [number, number][] = [...mine.map((q, u): [number, number] => [q * sign, u]), ...other.map((q): [number, number] => [q * sign, -1])];
+      let from = -l0, to = r0;
+      for (const [b, way, q] of beside) {
+        for (const ways of lanesOf(q)) for (const v of ways) list.push([b + v * way, -1]);
+        (from = Math.min(from, b - (way > 0 ? q.l : q.r) / 10)), (to = Math.max(to, b + (way > 0 ? q.r : q.l) / 10));
+      }
+      list.sort((a, b) => a[0] - b[0]);
+      const net = list.map((q) => q[0]), got = lay(net, this.marks.across(at[0], at[1], at[2], at[3], Math.max(half, -from + 1, to + 1)), from, to), places = got.map((g, k) => (Number.isNaN(g) ? net[k] : g)), before = places.slice();
+      spread(places, got.map((g) => !Number.isNaN(g)), ABREAST);
+      list.forEach(([, u], k) => {
+        if (u >= 0 && !Number.isNaN(got[k])) found[u][i] = places[k] - net[k];
+        else if (u >= 0 && Math.abs(places[k] - before[k]) > 0.05) apart[u][i] = places[k] - net[k];
+      });
     }
     // the corners of the line rounded, its two ends where they are
     const sx = px.slice(), sz = pz.slice(), dx = new Float64Array(n), dz = new Float64Array(n);
@@ -267,8 +333,11 @@ export class Tracks {
       const m = Math.sqrt(x * x + z * z) || 1;
       (dx[i] = x / m), (dz[i] = z / m);
     }
+    const wide = Math.round(16 / step);
     for (let u = 0; u < r.lanes; u++) {
-      const f = found[u];
+      const f = found[u], lines = f.slice();
+      // (what the lines say goes on for a while where there are none; only then does it matter who else is there)
+      for (let i = 0; i < n; i++) if (!Number.isNaN(apart[u][i]) && lines.subarray(Math.max(0, i - wide), i + wide + 1).every(Number.isNaN)) f[i] = apart[u][i];
       // a place without lines takes what its neighbours have; one that differs from both sides is a slip
       const known: number[] = [];
       for (let i = 0; i < n; i++) if (!Number.isNaN(f[i])) known.push(i);

@@ -5,7 +5,7 @@ import { HOLD, ROAD } from '../format';
 import { light } from '../signals';
 import { FLEET } from './fleet';
 import { weave, lanesOf, type Web } from './paths';
-import { Schedule, wanted, type Second } from './schedule';
+import { FIELDS, Schedule, wanted, type Second } from './schedule';
 import { testTown } from './testTown';
 import { EPOCH, Timetable, type Fleet } from './timetable';
 import { Marks } from './tracks';
@@ -196,9 +196,10 @@ describe('two players in one town', () => {
   });
 });
 
-/** the first vehicle that drives freely along an avenue near the middle, and nobody close before it */
+/** the first vehicle that drives freely and straight on along an avenue near the middle, nobody close before it and the next crossing 70 m away */
 function pick(A: Client, now: number) {
-  return A.traffic.shown.filter((c) => c.sv > 9 && c.v > 9 && Math.abs(c.x - 360) < 200 && Math.abs(c.z - 360) < 200 && !A.traffic.shown.some((q) => q !== c && Math.hypot(q.x - c.x, q.z - c.z) < 40 && (q.x - c.x) * Math.sin(c.heading) + (q.z - c.z) * Math.cos(c.heading) > 0)).sort((a, b) => a.key - b.key)[0] ?? (void now, undefined);
+  const left = (c: Car) => 120 - ((((c.x * Math.sin(c.heading) + c.z * Math.cos(c.heading)) % 120) + 120) % 120);
+  return A.traffic.shown.filter((c) => c.sv > 9 && c.v > 9 && left(c) > 70 && Math.abs(Math.sin(2 * c.heading)) < 0.01 && Math.abs(c.x - 360) < 200 && Math.abs(c.z - 360) < 200 && !A.traffic.shown.some((q) => q !== c && Math.hypot(q.x - c.x, q.z - c.z) < 40 && (q.x - c.x) * Math.sin(c.heading) + (q.z - c.z) * Math.cos(c.heading) > 0)).sort((a, b) => a.key - b.key)[0] ?? (void now, undefined);
 }
 const ahead = (c: Car, m: number): Player => ({ x: c.x + Math.sin(c.heading) * m, z: c.z + Math.cos(c.heading) * m, heading: c.heading, speed: 0, halfLength: 2.2, halfWidth: 0.9 });
 
@@ -209,7 +210,7 @@ describe('a player in the traffic', () => {
     for (; !c; t += 0.05) A.tick(t, 0.05), (c = pick(A, t));
     const p = ahead(c, 42);
     let horns = 0, near = 1e9, v = c.v, hardest = 0;
-    for (let i = 0; i < 20 * 9; i++) {
+    for (let i = 0; i < 20 * 13 && !horns; i++) {
       A.tick((t += 0.05), 0.05, [p]);
       horns += A.traffic.horns.length;
       near = Math.min(near, Math.hypot(c.x - p.x, c.z - p.z) - c.kind.length / 2 - 2.2);
@@ -218,7 +219,7 @@ describe('a player in the traffic', () => {
     expect(c.mode).toBe(MODE.late);
     expect(c.v).toBeLessThan(0.1);
     expect(near).toBeGreaterThan(0.8);
-    expect(near).toBeLessThan(5);
+    expect(near).toBeLessThan(6);
     expect(horns).toBeGreaterThan(0);
     expect(hardest).toBeLessThan(8);
     expect(c.brake).toBe(true);
@@ -240,6 +241,40 @@ describe('a player in the traffic', () => {
     expect(past).toBe(true);
     expect(touched).toBe(0);
     expect(Math.hypot(c.x - from.x, c.z - from.z)).toBeGreaterThan(40);
+  });
+});
+
+describe('a vehicle the timetable takes out', () => {
+  it('while somebody looks stands with its hazard lights on, and the others go round it', () => {
+    const A = new Client(360, 360), feed = A.traffic.feed.bind(A.traffic);
+    let t = E * EPOCH + 150, c: Car | undefined;
+    for (; !c; t += 0.05) A.tick(t, 0.05), (c = pick(A, t));
+    const out = c.id;
+    // (what it is told ends well before the light)
+    (c.goneAt = Math.ceil(t)), (c.n -= 2);
+    A.traffic.feed = (s) => {
+      const cars: number[] = [];
+      for (let i = 0; i < s.cars.length; i += FIELDS) if (s.cars[i] !== out) cars.push(...s.cars.subarray(i, i + FIELDS));
+      feed({ ...s, cars: Float64Array.from(cars) });
+    };
+    const late = new Set<Car>();
+    let past = 0;
+    for (let i = 0; i < 20 * 150; i++) {
+      A.tick((t += 0.05), 0.05);
+      if (i < 20 * 12) continue;
+      expect([c.shown, c.v, c.blink]).toEqual([true, 0, 2]);
+      for (const q of A.traffic.shown) {
+        const dx = q.x - c.x, dz = q.z - c.z, s = dx * Math.sin(c.heading) + dz * Math.cos(c.heading);
+        if (q !== c && q.mode === MODE.late && Math.abs(dx * Math.cos(c.heading) - dz * Math.sin(c.heading)) < 1 && s < 0 && s > -12) late.add(q);
+        if (late.has(q) && s > 8) late.delete(q), past++;
+        if (q !== c && Math.abs(dx) < 6 && Math.abs(dz) < 6) expect(overlap(q, c)).toBe(false);
+      }
+    }
+    expect(past).toBeGreaterThan(1);
+    // nobody looks any more
+    A.x += 520;
+    for (let i = 0; i < 5; i++) A.tick((t += 0.1), 0.1);
+    expect(A.traffic.cars.has(c.key)).toBe(false);
   });
 });
 

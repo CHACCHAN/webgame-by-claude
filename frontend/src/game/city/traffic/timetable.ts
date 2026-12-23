@@ -346,11 +346,11 @@ export class Timetable {
 
   private choose() {
     const { web, n, el, s, v, len, temper, fore, last, plan, turned, granted, clear, halt, held, next, guest, guestNext, halted, still } = this;
-    const { length, speed, lanes, moves, slotOf, to, ahead, wait, forkAt, fork, crossAt } = web, safe = Timetable.safe;
+    const { length, speed, lanes, moves, slotOf, from, to, lead: curve, ahead, wait, forkAt, fork, crossAt } = web, safe = Timetable.safe;
     for (let c = 0; c < n; c++) {
       let e = el[c];
       if (e < 0) continue;
-      const vc = v[c], sc = s[c], own = temper[c], V = e < lanes ? speed[e] * (0.88 + 0.26 * own) : speed[e];
+      const vc = v[c], sc = s[c], own = temper[c], V = e < lanes ? speed[e] * (0.88 + 0.26 * own) : sc < curve[e] ? Math.max(speed[e], speed[from[e]] * (0.88 + 0.26 * own)) : speed[e];
       let u: number, why = 0;
       // the speed it would like: quick from rest, slower and slower towards its own
       if (vc >= V) u = Math.max(V, vc - 2);
@@ -372,6 +372,7 @@ export class Timetable {
       // along the way ahead
       let base = -sc, k = 0, at = turned[c];
       if (e >= lanes) {
+        if (sc < curve[e]) u = Math.min(u, safe(curve[e] - sc, vc, speed[e], 1.9));
         if (!clear[c] && wait[e] >= 0) {
           // it waits in the middle of the junction
           if ((a < 0 || clear[a]) && this.free(c, e, base, 0)) (clear[c] = 1), (this.load[to[e]] += len[c] + SPACE);
@@ -429,7 +430,7 @@ export class Timetable {
             }
           }
           k++;
-          u = Math.min(u, safe(end, vc, speed[w], 1.9));
+          u = Math.min(u, safe(end + curve[w], vc, speed[w], 1.9));
           lead ||= leads;
           if (crossAt[w + 1] > crossAt[w]) u = Math.min(u, this.blocked(c, w, end));
           (base = end), (e = w);

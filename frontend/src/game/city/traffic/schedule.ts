@@ -16,8 +16,8 @@ export const NEAR = 600, FAR = 660;
 /** a vehicle's numbers in a second, in this order; `free` = m/s driven there when nothing is in the way, `y` = the height of the bridge or underpass it is on (NaN: on the ground) */
 export const FIELD = { id: 0, type: 1, odo: 2, v: 3, x: 4, z: 5, dx: 6, dz: 7, free: 8, y: 9, flags: 10 } as const;
 export const FIELDS = 11;
-/** `left`, `right`: its indicators; `light`: a light or a stop line holds it; `gone`: the last word about it (out of reach, off the map) */
-export const FLAG = { left: 1, right: 2, light: 4, gone: 8 } as const;
+/** `left`, `right`: its indicators; `light`: a light or a stop line holds it; `gone`: the last word about it (out of reach, taken out); `out`: … because it drives out of the map */
+export const FLAG = { left: 1, right: 2, light: 4, gone: 8, out: 16 } as const;
 /** a vehicle comes with the last `BACK` places it was at (odo, x, z, dx, dz, free, y each, the oldest first), at least `APART` m from each other */
 export const BACK = 24, SPOT = 7, APART = 1;
 /** s an epoch's vehicles are told on after its end in any case, and at most: whoever has them in sight sees them drive off */
@@ -184,7 +184,8 @@ export class Schedule {
         there = Math.hypot(at[0] - x, at[1] - z) < far;
       }
       if (!there) {
-        if (on[c]) (on[c] = 0), cars.push(c, T.type[c], T.odo[c], 0, 0, 0, 0, 1, 0, NaN, FLAG.gone);
+        const last = T.trailEl[c * TRAIL + (T.trail[c] % TRAIL)];
+        if (on[c]) (on[c] = 0), cars.push(c, T.type[c], T.odo[c], 0, 0, 0, 0, 1, 0, NaN, FLAG.gone | (e < 0 && last >= 0 && last < web.lanes && web.outlet[web.runOf[last]] ? FLAG.out : 0));
         continue;
       }
       if (!on[c]) {
