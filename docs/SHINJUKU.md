@@ -87,7 +87,10 @@ worker**, into one of those meshes, whenever it can be made of plain parts:
   shines: `lamp`, `board`, `signal`) drawn by `solidMaterial`;
 - `Walls` (`houses.ts`): upright faces with windows, shop fronts, signs: `facadeMaterial` draws rooms behind glass,
   shutters, everything written, by cell;
-- `Layer` (`paving.ts`): what lies on the ground (paint, kerb stones, manholes, tactile paving), draped on its triangles.
+- `Layer` (`paving.ts`): what lies on the ground (paint, kerb stones, tactile paving, sewer covers in their rows, and
+  where the road was dug up and closed again: `digs`, which follow the kerb), draped on its triangles. A piece carries one
+  number of its own (`shade`); a repair keeps its width and its tone in it, and the ground's material draws the asphalt
+  and the tarred seams from that.
 
 What is drawn from models (trees) or from pictures goes to the main thread as `NearTile.things`.
 
