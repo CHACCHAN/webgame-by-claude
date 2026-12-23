@@ -99,6 +99,15 @@ export const GLYPH = {
   stop: 0, limit20: 1, limit30: 2, limit40: 3, limit50: 4, limit60: 5, ahead: 6, left: 7, right: 8, aheadLeft: 9, aheadRight: 10, leftRight: 11,
   diamond: 12, cross: 13, tee: 14, bus: 15, school: 16, all: 17, bicycle: 18, taxi: 19, slow: 20,
 } as const;
+/**
+ * How big each is on the road: across and along (m), by GLYPH. `a` is the heading of whoever reads it: its foot is
+ * towards them, x, z its middle. The foot of a `tee` is the street that ends there. Speed limits are yellow (道路標示
+ * 105), the rest is white.
+ */
+export const GLYPH_SIZE: readonly (readonly [number, number])[] = [
+  [1.9, 2.2], [1.5, 3.5], [1.5, 3.5], [1.5, 3.5], [1.5, 3.5], [1.5, 3.5], [0.9, 5], [1.2, 5], [1.2, 5], [1.2, 5], [1.2, 5], [1.6, 5],
+  [1.5, 5], [1.3, 1.3], [1.3, 1.3], [1.8, 5], [1.9, 5], [1.8, 5], [0.75, 2.4], [1.8, 5], [1.9, 3.5],
+];
 
 /** things that stand somewhere */
 export interface Prop {
@@ -112,9 +121,13 @@ export interface Prop {
   level: number;
 }
 export const PROP = {
-  /** a vehicle signal on a pole, its lamps towards `a`; p = junction controller · 8 + arm (m, 0–7), the phase in `PHASE` bits */
+  /**
+   * a vehicle signal on a pole at the kerb, its lamps towards `a` (the traffic it is for drives against `a`);
+   * p = controller · 16 + phase · 8 + arm: how far (m, 0–7) the lamps hang out over the road, to the left of `a`;
+   * `signalP`, `signalOf`; what it shows and when: signals.ts
+   */
   signal: 0,
-  /** pedestrian signal, facing `a`; p as signal */
+  /** pedestrian signal at the end of a crossing, facing `a` (across the road, at those who wait on the other side); p as signal, arm 0; the phase is the one in which people walk */
   walkSignal: 1,
   /** street lamp, its arm towards `a`; p: 0 slim LED on a tapered pole (8 m), 1 tall (10 m), 2 double arm on an island, 3 low post in a park or a lane */
   lamp: 2,
@@ -133,6 +146,10 @@ export const PROP = {
   /** a blue guide sign over the road facing `a`; p = index into the city's list of guide signs */
   guide: 9,
 } as const;
+/** the phase's bit in a signal's p */
+export const PHASE = 8;
+export const signalP = (controller: number, phase: 0 | 1, arm = 0) => controller * 16 + phase * PHASE + arm;
+export const signalOf = (p: number) => ({ controller: p >> 4, phase: (p & PHASE ? 1 : 0) as 0 | 1, arm: p & 7 });
 export const TREE = { ginkgo: 0, zelkova: 1, plane: 2, cherry: 3, camphor: 4, evergreen: 5, shrub: 6 } as const;
 export const SIGN = {
   stop: 0, limit20: 1, limit30: 2, limit40: 3, limit50: 4, limit60: 5, noParking: 6, noEntry: 7, oneWay: 8, crossing: 9, noVehicles: 10, oneWayRight: 11,
@@ -429,7 +446,7 @@ export interface Street {
   link: boolean;
   /** only from a to b */
   oneway: boolean;
-  /** lanes with the line and against it */
+  /** lanes with the line and against it (0 and 0: a street without lines, both ways share it) */
   fwd: number;
   back: number;
   /** 0 ground, 1 … bridge, −1 … under ground (−1 of an underpass that can be driven, others are not in the list) */
@@ -448,11 +465,29 @@ export interface Street {
   /** where the open street begins and ends: its distance from either node (dm) */
   ma: number;
   mb: number;
-  /** heights (cm) every ~4 m, for bridges and underpasses only */
+  /** heights (cm) every ~4 m, for bridges, underpasses and the open ramps that lead into them only */
   y: number[];
-  /** turn lanes as signed: one GLYPH arrow per lane with the line, from the left ([] = not signed) */
+  /**
+   * the arrows on the lanes: one GLYPH per lane with the line, from its left, then on a two-way street one per lane
+   * against it, from that traffic's left (255 = no arrow; [] = none are painted)
+   */
   turn: number[];
+  /** where vehicles halt on it, in the order of the line */
+  holds: Hold[];
 }
+/** a stop line: vehicles wait here for a signal, halt for 止まれ, or give way to people on a crossing without signals */
+export interface Hold {
+  /** its place along the line, from `a` (dm) */
+  at: number;
+  /** for the traffic against the line */
+  back: boolean;
+  /** HOLD */
+  kind: number;
+  /** for a signal: its controller and the phase in which this traffic has green */
+  signal: number;
+  phase: 0 | 1;
+}
+export const HOLD = { signal: 0, stop: 1, yield: 2 } as const;
 export interface Node {
   /** dm */
   x: number;
@@ -488,7 +523,7 @@ export function encodeRoads(g: Roads): Uint8Array {
   for (const c of g.controllers) w.u(c.cycle), w.u(c.offset), w.u8(Math.round(c.split * 200));
   w.u(g.streets.length);
   for (const s of g.streets) {
-    w.u(s.a), w.u(s.b), w.u8(s.cls | (s.link ? 8 : 0) | (s.oneway ? 16 : 0) | (s.y.length ? 32 : 0) | (s.turn.length ? 64 : 0)), w.u8((s.fwd << 4) | s.back);
+    w.u(s.a), w.u(s.b), w.u8(s.cls | (s.link ? 8 : 0) | (s.oneway ? 16 : 0) | (s.y.length ? 32 : 0) | (s.turn.length ? 64 : 0) | (s.holds.length ? 128 : 0)), w.u8((s.fwd << 4) | s.back);
     w.s(s.level), w.u(s.limit), w.u(s.name), w.u(s.l), w.u(s.r), w.u(s.pl), w.u(s.pr), w.u(s.ma), w.u(s.mb);
     w.points(s.line, [g.nodes[s.a].x, g.nodes[s.a].z]);
     if (s.y.length) {
@@ -499,6 +534,13 @@ export function encodeRoads(g: Roads): Uint8Array {
     if (s.turn.length) {
       w.u(s.turn.length);
       for (const t of s.turn) w.u8(t);
+    }
+    if (s.holds.length) {
+      w.u(s.holds.length);
+      for (const h of s.holds) {
+        w.u(h.at), w.u8((h.back ? 1 : 0) | (h.phase << 1) | (h.kind << 2));
+        if (h.kind === HOLD.signal) w.u(h.signal);
+      }
     }
   }
   return w.bytes;
@@ -512,10 +554,14 @@ export function decodeRoads(b: Uint8Array): Roads {
   const controllers = many(r, () => ({ cycle: r.u(), offset: r.u(), split: r.u8() / 200 }));
   const streets = many(r, () => {
     const a = r.u(), b2 = r.u(), k = r.u8(), lanes = r.u8(), level = r.s(), limit = r.u(), name = r.u(), l = r.u(), rr = r.u(), pl = r.u(), pr = r.u(), ma = r.u(), mb = r.u();
-    const line = r.points([nodes[a].x, nodes[a].z]), y: number[] = [], turn: number[] = [];
+    const line = r.points([nodes[a].x, nodes[a].z]), y: number[] = [], turn: number[] = [], holds: Hold[] = [];
     if (k & 32) for (let i = 0, n = r.u(), v = 0; i < n; i++) y.push((v += r.s()));
     if (k & 64) for (let i = 0, n = r.u(); i < n; i++) turn.push(r.u8());
-    return { a, b: b2, cls: k & 7, link: (k & 8) !== 0, oneway: (k & 16) !== 0, fwd: lanes >> 4, back: lanes & 15, level, limit, name, line, l, r: rr, pl, pr, ma, mb, y, turn };
+    if (k & 128) for (let i = 0, n = r.u(); i < n; i++) {
+      const at = r.u(), q = r.u8(), kind = q >> 2;
+      holds.push({ at, back: (q & 1) !== 0, kind, signal: kind === HOLD.signal ? r.u() : 0, phase: (q & 2 ? 1 : 0) as 0 | 1 });
+    }
+    return { a, b: b2, cls: k & 7, link: (k & 8) !== 0, oneway: (k & 16) !== 0, fwd: lanes >> 4, back: lanes & 15, level, limit, name, line, l, r: rr, pl, pr, ma, mb, y, turn, holds };
   });
   return { names, nodes, streets, controllers };
 }

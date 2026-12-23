@@ -14,7 +14,7 @@ import { FarView, decodeFar, farHeight, type FarField } from './far';
 import { SHEET, decodeRoads, type CityIndex, type Roads } from './format';
 import { CityLamps } from './lamps';
 import { cityPictures, type CityPictures } from './pictures';
-import { SignalLamps } from './signals';
+import { SignalLamps } from './SignalLamps';
 import { farGroundMaterial, groundMaterial, solidMaterial } from './surfaces';
 import { lifeOf } from './towns';
 

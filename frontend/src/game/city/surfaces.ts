@@ -12,7 +12,7 @@ import { waterFilm } from '../render/wetRoad';
 import { wetness } from '../render/weather';
 import { KIND } from './format';
 import { FACADE, farMask } from './facade';
-import { SIGNALS_ACROSS } from './signals';
+import { SIGNALS_ACROSS } from './SignalLamps';
 import { STUFF } from './mesh';
 import { MARK } from './paving';
 import { roadGlyphs } from './glyphs';

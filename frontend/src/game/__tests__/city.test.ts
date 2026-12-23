@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KIND, POINTS, decodeRoads, decodeSheet, emptyTile, encodeRoads, encodeSheet, type Roads, type Sheet } from '../city/format';
+import { HOLD, KIND, POINTS, decodeRoads, decodeSheet, emptyTile, encodeRoads, encodeSheet, type Roads, type Sheet } from '../city/format';
 
 describe('the city\'s data', () => {
   it('comes back from a sheet as it went in', () => {
@@ -25,7 +25,8 @@ describe('the city\'s data', () => {
   it('comes back from the network as it went in', () => {
     const g: Roads = {
       names: ['', '明治通り'], nodes: [{ x: -100, z: 20, signal: 1 }, { x: 900, z: -400, signal: 0 }], controllers: [{ cycle: 0, offset: 0, split: 0 }, { cycle: 90, offset: 12, split: 0.55 }],
-      streets: [{ a: 0, b: 1, cls: 5, link: false, oneway: false, fwd: 2, back: 2, level: 1, limit: 50, name: 1, line: [-100, 20, 300, 25, 900, -400], l: 72, r: 70, pl: 30, pr: 0, ma: 90, mb: 0, y: [3300, 3310, 3290], turn: [9, 6] }],
+      streets: [{ a: 0, b: 1, cls: 5, link: false, oneway: false, fwd: 2, back: 2, level: 1, limit: 50, name: 1, line: [-100, 20, 300, 25, 900, -400], l: 72, r: 70, pl: 30, pr: 0, ma: 90, mb: 0, y: [3300, 3310, 3290], turn: [9, 6],
+        holds: [{ at: 120, back: true, kind: HOLD.stop, signal: 0, phase: 0 }, { at: 700, back: false, kind: HOLD.signal, signal: 1, phase: 1 }] }],
     };
     expect(decodeRoads(encodeRoads(g))).toEqual(g);
   });
