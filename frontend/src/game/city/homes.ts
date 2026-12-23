@@ -3,10 +3,10 @@
 // yard with its gate, pots of plants; the gallery and the stairs of an apartment house; and what hangs on the flanks of
 // the taller blocks. Near the player only. A window is where the facade's shader draws one: the same dice are thrown
 // here (`windows`). DOM-free, runs in the city's workers.
-import { KIND, USE, type Building, type Wall } from './format';
+import { KIND, USE, isLot, type Building, type Wall } from './format';
 import { FRONT, FRONTS, HAS } from './fronts';
 import type { Face, Look, Walls } from './houses';
-import { Dice, STUFF, hash, paint, type Paint, type Solids, type V3 } from './mesh';
+import { Dice, STUFF, hash, outer, paint, type Paint, type Solids } from './mesh';
 import { Plane, glow } from './shops';
 import { bar } from './street';
 
@@ -59,14 +59,16 @@ const DOORS = ['#4a3222', '#5f432c', '#26282a', '#3a2a22', '#777c7e', '#6b4a30',
 export const homely = (b: Building, l: Look) => (b.use === USE.house || b.use === USE.flats) && !b.roofs.length && b.build !== 3 && l.storeys <= 4 && (l.front === FRONT.siding || l.front === FRONT.mortar || l.front === FRONT.small);
 
 const floorOf = (l: Look, row: number) => (row ? l.ground + (row - 1) * l.storey : 0);
-/** the windows the shader draws into a wall, from storey `from` up */
-function windows(l: Look, f: Plane, face: Face, from: number): Window[] {
+/** the storeys a wall of height `H` has room for (a surveyed roof may end some walls far under the building's own height) */
+const storeysUnder = (l: Look, H: number) => Math.max(1, Math.min(l.storeys, 1 + Math.floor((H + 0.5 - l.ground) / l.storey)));
+/** the windows the shader draws into a wall of height `H`, from storey `from` up */
+function windows(l: Look, f: Plane, face: Face, from: number, H: number): Window[] {
   const [m, , , last] = FRONTS[face.front], bw = f.L / face.bays, out: Window[] = [];
   if (bw - m[0] - m[1] < 0.5) return out;
   for (let row = from; row < face.storeys; row++) for (let col = 0; col < face.bays; col++) {
     if (hash(face.seed * 97 + col, row, 11) > last[3]) continue;
-    const y = floorOf(l, row);
-    out.push({ col, row, u0: col * bw + m[0], u1: (col + 1) * bw - m[1], y0: y + m[2], y1: y + (row ? l.storey : l.ground) - m[3] });
+    const y = floorOf(l, row), y1 = y + (row ? l.storey : l.ground) - m[3];
+    if (y1 < H - 0.1) out.push({ col, row, u0: col * bw + m[0], u1: (col + 1) * bw - m[1], y0: y + m[2], y1 });
   }
   return out;
 }
@@ -117,27 +119,30 @@ function condenser(s: Solids, f: Plane, u: number, y: number, o: number) {
 }
 
 /** leaves: a ball that is not round */
-function bush(s: Solids, x: number, y: number, z: number, r: number, h: number, c: Paint, d: Dice) {
-  const rings = 4, n = 7, o = s.count;
-  for (let j = 0; j <= rings; j++) {
-    const a = (j / rings) * Math.PI, w = Math.sin(a), v = -Math.cos(a);
-    for (let i = 0; i <= n; i++) {
-      const t = ((i % n) / n) * Math.PI * 2 + j * 0.4, k = 0.8 + 0.4 * hash(o, j, i % n), l = Math.hypot(w / r, v / (h / 2));
-      s.vertex(x + Math.cos(t) * w * r * k, y + h / 2 + (v * h * k) / 2, z + Math.sin(t) * w * r * k, (Math.cos(t) * w) / r / l, v / (h / 2) / l, (Math.sin(t) * w) / r / l, c);
+function bush(s: Solids, x: number, y: number, z: number, r: number, h: number, c: Paint) {
+  // (twice: the body, and over it its outermost leaves, cut out one by one)
+  const rings = 5, n = 9, key = s.count;
+  for (const more of [0, 0.03]) {
+    const o = s.count, R = r + more, H = h / 2 + more, col = more ? outer(c) : c;
+    for (let j = 0; j <= rings; j++) {
+      const a = (j / rings) * Math.PI, w = Math.sin(a), v = -Math.cos(a);
+      for (let i = 0; i <= n; i++) {
+        const t = ((i % n) / n) * Math.PI * 2 + j * 0.35, k = 0.84 + 0.32 * hash(key, j, i % n), l = Math.hypot(w / R, v / H);
+        s.vertex(x + Math.cos(t) * w * R * k, y + h / 2 + v * H * k, z + Math.sin(t) * w * R * k, (Math.cos(t) * w) / R / l, v / H / l, (Math.sin(t) * w) / R / l, col);
+      }
+    }
+    for (let j = 0; j < rings; j++) for (let i = 0; i < n; i++) {
+      const p = o + j * (n + 1) + i, q = p + n + 1;
+      if (j) s.index.push3(p, q, p + 1);
+      if (j < rings - 1) s.index.push3(p + 1, q, q + 1);
     }
   }
-  for (let j = 0; j < rings; j++) for (let i = 0; i < n; i++) {
-    const p = o + j * (n + 1) + i, q = p + n + 1;
-    if (j) s.index.push3(p, q, p + 1);
-    if (j < rings - 1) s.index.push3(p + 1, q, q + 1);
-  }
-  void d;
 }
 const POTS = ['#8a4a2f', '#d6d2c6', '#3a3c3e', '#6f5a48', '#5d6b70'].map((c) => paint(c, STUFF.plaster));
 function pot(s: Solids, x: number, y: number, z: number, d: Dice) {
   const r = d.range(0.11, 0.2), h = r * d.range(1.3, 2);
   s.tube(x, z, y, y + h, r * 0.75, r, 8, d.pick(POTS), false);
-  bush(s, x, y + h * 0.8, z, r * d.range(1.1, 1.7), d.range(0.25, 0.85), d.pick(LEAF), d);
+  bush(s, x, y + h * 0.8, z, r * d.range(1.1, 1.7), d.range(0.25, 0.85), d.pick(LEAF));
 }
 
 /** a machine selling drinks: its window lit, the cans in three rows (no maker's name on it) */
@@ -200,7 +205,7 @@ export function dress(out: HomeOut, b: Building, l: Look, sides: Side[], plan: P
   }
   // one side at most gets the stairs for a fire: the longest that is open to the air and away from the street
   let stairs = -1;
-  if (!plan && l.storeys >= 4 && l.storeys <= 12 && d.chance(0.45)) for (const [i, { f, w, shop }] of sides.entries()) if (!shop && !w.street && w.gap >= 4 && f.L > 5.5 && (stairs < 0 || f.L > sides[stairs].f.L)) stairs = i;
+  if (!plan && l.storeys >= 4 && l.storeys <= 12 && d.chance(0.45)) for (const [i, { f, w, shop, top: H }] of sides.entries()) if (!shop && !w.street && w.gap >= 4 && f.L > 5.5 && storeysUnder(l, H) >= 4 && (stairs < 0 || f.L > sides[stairs].f.L)) stairs = i;
   for (const [i, { f, w, face, shop, top: H }] of sides.entries()) {
     const floor = (u: number, o: number) => land.y(f.x(u, o), f.z(u, o)) - f.zero;
     if (w.gap < 2 || f.L < 1.3) continue;
@@ -212,10 +217,10 @@ export function dress(out: HomeOut, b: Building, l: Look, sides: Side[], plan: P
       if (H - y0 > 1.5) low.tube(f.x(u, 0.07), f.z(u, 0.07), f.zero + y0, f.zero + H - 0.1, 0.038, 0.038, 6, pipe, false);
     }
     if (i === gallery) {
-      galleryOf(out, b, l, f, plan!, d, floor, H);
+      galleryOf(out, l, f, plan!, d, floor, H);
       continue;
     }
-    const list = windows(l, f, face, (face.has & HAS.home) !== 0 ? 0 : 1), hung = l.front === FRONT.small || l.front === FRONT.mixed;
+    const list = windows(l, f, face, (face.has & HAS.home) !== 0 ? 0 : 1, H), hung = l.front === FRONT.small || l.front === FRONT.mixed;
     if (i === balcony) balconyOf(out, l, f, face, d);
     for (const q of list) {
       if (plan) {
@@ -250,7 +255,7 @@ export function dress(out: HomeOut, b: Building, l: Look, sides: Side[], plan: P
       // the meters by the corner, a hood over a fan's mouth
       if (d.chance(0.5) && free(f.L - 0.6, f.L - 0.25)) f.box(low, f.L - 0.55, f.L - 0.31, 1.55, 1.85, 0, 0.13, GREY), low.tube(f.x(f.L - 0.43, 0.05), f.z(f.L - 0.43, 0.05), f.zero + 1.85, f.zero + H - 0.3, 0.018, 0.018, 5, GREY, false);
       if (d.chance(0.6)) f.box(low, 0.42, 0.62, l.ground - 0.42, l.ground - 0.2, 0, 0.12, STEEL, 63);
-      if (i === plan.wall) entrance(out, b, l, f, plan, d, floor);
+      if (i === plan.wall) entrance(out, l, f, plan, d, floor);
       else if (w.gap >= 3 && d.chance(0.3)) {
         // the water heater on its flank
         const u = f.L * d.range(0.3, 0.7), y = floor(u, 0.3) + 0.9;
@@ -261,7 +266,7 @@ export function dress(out: HomeOut, b: Building, l: Look, sides: Side[], plan: P
 }
 
 /** the way in: door, step, lamp and eaves; what stands before it; the yard with its wall and gate */
-function entrance(out: HomeOut, b: Building, l: Look, f: Plane, plan: Plan, d: Dice, floor: (u: number, o: number) => number) {
+function entrance(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: (u: number, o: number) => number) {
   const { low, solids, glows } = out, u = plan.u, g = floor(u, 0.6), y = Math.max(0, g) + (d.chance(0.5) ? 0.17 : 0.32), D = plan.yard, tall = 2.08, frame = d.pick([ALU, BRONZE, BLACK]);
   if (y + tall + 0.3 > l.ground + 0.25) return;
   const door = paint(d.pick(DOORS), STUFF.paint), reach = D ? Math.min(0.95, D - 0.1) : 0.8;
@@ -281,7 +286,6 @@ function entrance(out: HomeOut, b: Building, l: Look, f: Plane, plan: Plan, d: D
     return;
   }
   yard(out, l, f, plan, d, floor);
-  void b;
 }
 
 /** the front yard: a wall of blocks, a fence on its foot, a rendered wall or a hedge along the street, the gate, room for a car */
@@ -302,7 +306,10 @@ function yard(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: (u: n
     for (let k = 0; k < n; k++) {
       const s = p + ((q - p) * k) / n, e = p + ((q - p) * (k + 1)) / n, ys = along ? floor(s, o) : floor(at, s), ye = along ? floor(e, o) : floor(at, e), lo = Math.min(ys, ye) - 0.25, hi = Math.max(ys, ye);
       const put = (t: Solids, y0: number, y1: number, w: number, c: Paint) => (along ? f.box(t, s, e, y0, y1, o - w / 2, o + w / 2, c) : f.box(t, at - w / 2, at + w / 2, y0, y1, s, e, c));
-      if (kind >= 0.75) put(solids, lo, hi + high * d.range(0.93, 1.06), 0.5, leaf);
+      if (kind >= 0.75) {
+        const top = hi + high * d.range(0.93, 1.06);
+        put(solids, lo, top, 0.5, leaf), put(low, lo, top + 0.035, 0.57, outer(leaf));
+      }
       else {
         put(solids, lo, hi + high, 0.12, wall), put(solids, hi + high, hi + high + 0.05, 0.16, cope);
         if (kind >= 0.4 && along) rail(low, f, s, e, hi + high + 0.05, o, 0.72, d.chance(0.5) ? BRONZE : STEEL, null);
@@ -327,7 +334,7 @@ function yard(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: (u: n
   if (D > 1) for (let k = 0, n = 1 + d.int(3); k < n; k++) {
     // what grows behind it
     const a = d.range(a0 + 0.5, a1 - 0.5);
-    if (Math.abs(a - u) > 1.1) bush(low, f.x(a, o - 0.45), f.zero + floor(a, o - 0.45) - 0.1, f.z(a, o - 0.45), d.range(0.3, 0.55), d.range(0.8, 2.1), d.pick(LEAF), d);
+    if (Math.abs(a - u) > 1.1) bush(low, f.x(a, o - 0.45), f.zero + floor(a, o - 0.45) - 0.1, f.z(a, o - 0.45), d.range(0.3, 0.55), d.range(0.8, 2.1), d.pick(LEAF));
   }
   if (car) pots(d.int(3), left ? L - 2.8 : 0.3, left ? L - 0.4 : 2.6, 0.3);
 }
@@ -352,7 +359,7 @@ function balconyOf(out: HomeOut, l: Look, f: Plane, face: Face, d: Dice) {
 }
 
 /** an apartment house: its doors along a gallery on every floor, a lamp by each, the stairs of steel at one end */
-function galleryOf(out: HomeOut, b: Building, l: Look, f: Plane, plan: Plan, d: Dice, floor: (u: number, o: number) => number, H: number) {
+function galleryOf(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: (u: number, o: number) => number, H: number) {
   const { low, solids, glows } = out, room = plan.yard ? plan.yard : 3, deep = Math.min(1.15, room - 0.3), units = Math.max(2, Math.round(f.L / 4.2)), step = f.L / units, end = d.chance(0.5), run = 3.7, steel = d.pick([paint('#6b4a3a', STUFF.paint), GREY, paint('#3f5a4d', STUFF.paint), IVORY]), door = paint(d.pick(DOORS), STUFF.paint);
   const out1 = room > deep + 1.1, from = out1 ? 0 : end ? 0 : run, to = out1 ? f.L : end ? f.L - run : f.L;
   for (let row = 0; row < l.storeys; row++) {
@@ -380,7 +387,6 @@ function galleryOf(out: HomeOut, b: Building, l: Look, f: Plane, plan: Plan, d: 
     if (out1) f.box(low, Math.min(e, e + (end ? -0.9 : 0.9)), Math.max(e, e + (end ? -0.9 : 0.9)), y1 - 0.05, y1, deep, o1, steel, 63);
   }
   out.stops.push(f.x(Math.max(a, e), o1), f.z(Math.max(a, e), o1), f.x(Math.min(a, e), o1), f.z(Math.min(a, e), o1), f.zero + g - 0.2, f.zero + g + 2.2);
-  void b;
 }
 
 /** the sides of a taller block: pipes, the kitchens' ducts, the fire stairs */
@@ -402,13 +408,14 @@ function flank(out: HomeOut, b: Building, l: Look, f: Plane, w: Wall, face: Face
   if (stairs) {
     // stairs for a fire: two half flights to a storey, open to the air
     const c = d.pick([GREY, IVORY, paint('#5d6f66', STUFF.paint), paint('#7a4a38', STUFF.paint)]), end = d.chance(0.5), a = end ? f.L - 3.9 : 0.4, e = a + 2.5, g = floor(a, 1);
-    for (let row = 1; row < l.storeys; row++) {
+    const rows = storeysUnder(l, H);
+    for (let row = 1; row < rows; row++) {
       const y0 = row === 1 ? g : floorOf(l, row - 1), y1 = floorOf(l, row), m = (y0 + y1) / 2;
       flight(low, f, a, y0, e, m, 1.12, 2, c), flight(low, f, e, m, a, y1, 0.12, 1, c);
       f.box(low, e, e + 0.95, m - 0.05, m, 0.1, 2.02, c, 63), f.box(low, a - 0.35, a, y1 - 0.05, y1, 0.1, 2.02, c, 63);
       for (const h of [0.55, 1.05]) bar(low, f.p(e + 0.93, m + h, 0.12), f.p(e + 0.93, m + h, 2), 0.02, 0.02, 4, c);
     }
-    for (const u of [a - 0.33, e + 0.93]) for (const o of [0.12, 2]) f.box(solids, u - 0.05, u + 0.05, g - 0.1, floorOf(l, l.storeys - 1) + 1.1, o - 0.05, o + 0.05, c);
+    for (const u of [a - 0.33, e + 0.93]) for (const o of [0.12, 2]) f.box(solids, u - 0.05, u + 0.05, g - 0.1, floorOf(l, rows - 1) + 1.1, o - 0.05, o + 0.05, c);
     out.stops.push(f.x(e + 0.95, 2.02), f.z(e + 0.95, 2.02), f.x(a - 0.35, 2.02), f.z(a - 0.35, 2.02), f.zero + g - 0.2, f.zero + g + 2.2);
   }
 }
@@ -422,10 +429,9 @@ export function machineAt(b: Building, l: Look, planes: Plane[], shops: boolean[
     if (!w.street || w.set > 1 || w.gap < 3 || shops[i] || f.L < 3) continue;
     const u = d.chance(0.5) ? 0.75 : f.L - 0.75;
     if (plan && plan.wall === i && (!plan.open || Math.abs(plan.u - u) < 1.5)) continue;
-    if ([[-0.5, 0.75], [0.5, 0.75], [0, 0.4]].some(([a, o]) => land.kind(f.x(u + a, o), f.z(u + a, o)) !== KIND.lot)) continue;
+    if ([[-0.5, 0.75], [0.5, 0.75], [0, 0.4]].some(([a, o]) => !isLot(land.kind(f.x(u + a, o), f.z(u + a, o))))) continue;
     const y = land.y(f.x(u, 0.4), f.z(u, 0.4)) - f.zero;
     if (Math.abs(y) < 0.7) return { f, u, y };
   }
   return null;
 }
-export type { V3 };

@@ -13,7 +13,7 @@ streams, how it is built and drawn on the player's machine, and what a new part 
 
 | What | From | Licence | What it asks for |
 |---|---|---|---|
-| Outlines, heights, storeys, uses, roofs, the roads' surfaces, bridges | PLATEAU 3D都市モデル 新宿区 2025年度 (CityGML) | PDL 1.0 (compatible with CC BY 4.0) | name the source and that it was processed; never as if the ministry had made it |
+| Outlines, heights, storeys, uses, roofs, the roads' surfaces, bridges | PLATEAU 3D都市モデル 新宿区 2025年度 (CityGML), and the buildings and roads of the squares around it (渋谷区, 中野区, 豊島区, 文京区, 千代田区, 港区 …, by the public catalogue `api.plateauview.mlit.go.jp/datacatalog/citygml/m:<squares>`) | PDL 1.0 (compatible with CC BY 4.0) | name the source and that it was processed; never as if the ministry had made it |
 | Streets, lanes, directions, signals, crossings, rails, parks, names | OpenStreetMap | ODbL 1.0 | "© OpenStreetMap contributors"; the data derived from it (the files under `public/city/`) stays under the ODbL |
 | Heights of the ground | 国土地理院 標高タイル (DEM5A / DEM5B) | 国土地理院コンテンツ利用規約 | name the source and that it was processed |
 
@@ -40,10 +40,10 @@ CITY_SRC=… CITY_WORK=… npx tsx tools/city/drive.ts r34,e231 --km=2      # dr
 | Step | Does |
 |---|---|
 | `extract`, `dem` | the survey's objects as plain JSON lines in the game's metres; the elevation tiles → a 2.5 m grid |
-| `ground` | the kind of ground (`KIND`) of every 25 cm from the surveyed road surfaces, lots, parks, water |
+| `ground` | the kind of ground (`KIND`) of every 25 cm from the surveyed road surfaces, lots, parks, water; the kerbs' and pavements' edges laid as straight runs through the survey's bumps (`edges.ts` → `share.bin`, `all.bin`: how much of a cell lies on the road's side) |
 | `levels` | the ground's heights on a 2 m lattice: streets level across and smooth along, kerbs, bridges and underpasses kept apart |
 | `surface` | what lies under bridges, what is open over an underpass; tidies the edges |
-| `tiles` | the borders between the kinds as polylines, per tile of 128 m |
+| `tiles` | the borders between the kinds as polylines, per tile of 128 m; whose the ground round the buildings is and what covers it (`parcels.ts`: no open data has the parcels, so what lies straight before a front down to the street is that building's, and a gap is halved) |
 | `houses` | outlines, storeys, uses, which walls look on which street, surveyed roofs, the skyline |
 | `roads` | the network: lanes, edges, junctions, signals' controllers, stop lines, turn arrows; `deckways.json` |
 | `marks` | the paint: lines, crossings, stop lines, writing |
@@ -52,6 +52,16 @@ CITY_SRC=… CITY_WORK=… npx tsx tools/city/drive.ts r34,e231 --km=2      # dr
 | `pack` | everything → `public/city/shinjuku`: a gzipped file per sheet, `roads.bin`, `far.bin`, `tops.bin`, `index.json` |
 
 `src/game/city/format.ts` is the one place where the files' content is written down; writer and reader share it.
+
+The pictures are made by scripts of ours, run by hand (`FONTS=<dir of the OFL fonts>`: which ones, in `docs/ASSETS.md`):
+
+| Script | Makes |
+|---|---|
+| `boards.cjs` | the guide signs' and junction plates' faces, from the pack's `index.json`: **run it after every new pack** (`cityStreets.test.ts` fails while the two do not match) → `public/textures/city/boards{,-1k}.webp`, `src/game/city/boards.json` |
+| `signs.cjs` | the shops' signs, tenants' plates, traffic signs (invented names only) |
+| `leaves.cjs` | a tile of azalea leaves: brightness, slopes, which leaves stand outermost |
+
+What the pack weighs, by part and by place: `CITY_WORK=… npx tsx tools/city/weigh.ts [x,z …]`.
 
 **The frame.** Metres, +x east, +z south, y above the sea. Origin 35.7° N, 139.71° E. The city is x −4096 … 4096,
 z −3584 … 3584; a *sheet* is 512 m, a *tile* 128 m (4 × 4 a sheet). In the files: whole centimetres from the tile's

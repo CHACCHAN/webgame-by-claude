@@ -80,8 +80,9 @@ export class City {
     const { index, far } = files, detail = Math.max(1, quality.detail);
     this.signals = new SignalLamps(files.roads?.controllers ?? []);
     const M = {
-      ground: groundMaterial(detail), walls: facadeMaterial({ near: true, ...files.pictures }), solids: solidMaterial(true), street: solidMaterial(true, this.signals.texture),
-      farGround: farGroundMaterial(), farWalls: facadeMaterial({ near: false }), farSolids: solidMaterial(false),
+      ground: groundMaterial(detail), walls: facadeMaterial({ near: true, ...files.pictures }), solids: solidMaterial({ leaves: files.pictures.leaves }),
+      street: solidMaterial({ leaves: files.pictures.leaves, signals: this.signals.texture }), low: solidMaterial({ leaves: files.pictures.leaves, signals: this.signals.texture, cut: true }),
+      farGround: farGroundMaterial(), farWalls: facadeMaterial({ near: false }), farSolids: solidMaterial(),
     };
     this.materials = Object.values(M);
     this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows);
