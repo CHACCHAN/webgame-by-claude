@@ -41,10 +41,13 @@ const of: N = (uniform(0) as N).onObjectUpdate(({ material }: { material: THREE.
 /** metres of the panel in one pixel, seen square on */
 const pixel = (): N => (positionView as N).z.negate().max(0.05).mul(2).div((cameraProjectionMatrix as N).element(1).y.mul(screenSize.y));
 
-/** how far the flakes show singly: whole near by, less and less as more of them share a cell or the panel turns away */
+/**
+ * How far the flakes show singly: whole near by, less and less as more of them share a cell or the panel turns away
+ * (at a flat angle the square cells are slanted into streaks, a panel close under the camera looked furred)
+ */
 const share = (px: N): N => {
   const facing: N = dot(normalViewGeometry, positionViewDirection);
-  return min(single.div(px.mul(CELL)), 1).mul(smoothstep(0.08, 0.45, facing)).mul(of).mul(level);
+  return min(single.div(px.mul(CELL)), 1).mul(smoothstep(0.25, 0.8, facing)).mul(of).mul(level);
 };
 /** a cell's width in pixels */
 const CELL = 1.4;
