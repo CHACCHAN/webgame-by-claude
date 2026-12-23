@@ -458,6 +458,31 @@ describe('asking for a battle', () => {
     expect(status(a)).toEqual(['expired']);
   });
 
+  it('is taken back, or answered, also while an answer to something before is still on its way', async () => {
+    const { time, s, players: [a, b] } = await street(2);
+    // the channel is faster than the server's answers
+    s.lag.answer = 1000;
+    void a.session.ask(sprint(2));
+    await time.run(600);
+    expect(a.view).toMatchObject({ busy: true, asking: { from: 1 } });
+    // (pressed twice: sent once)
+    void a.session.withdraw();
+    void a.session.withdraw();
+    void b.session.update({ color: '#abcdef' });
+    await time.run(2000);
+    expect(a.view).toMatchObject({ busy: false, asking: null, error: null });
+    expect(b.view.asked).toBeNull();
+    expect(s.calls.filter((c) => c === 'withdraw')).toHaveLength(1);
+    // the same for a no while a change of paint is on its way
+    void a.session.ask(sprint(2));
+    await time.run(600);
+    void b.session.update({ color: '#fedcba' });
+    void b.session.answer(false);
+    await time.run(2500);
+    expect(b.view).toMatchObject({ busy: false, asked: null, error: null });
+    expect(s.world(b.view.code!)!.challenges.at(-1)!.status).toBe('refused');
+  });
+
   it('tells of each answer when several are asked', async () => {
     const { time, players: [a, b, c] } = await street(3);
     void a.session.ask(sprint(2, 3));

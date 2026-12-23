@@ -60,11 +60,11 @@ export function AskedCard({ touch }: { touch: boolean }) {
       <div className="rc-who">
         <i className={seatClass(from?.slot ?? 0)} />
         <b>{from?.name ?? '？'}</b>
-        <span>から対戦の申し込み{more > 0 ? `（ほか${more}人も）` : ''}</span>
+        <span>から対戦の申し込み</span>
         <em>{from ? carName(from.car_id) : ''}</em>
       </div>
       <div className="rc-what">
-        <small>{what.kind}</small>
+        <small>{what.kind}{more > 0 ? `・ほか${more}人も招待中` : ''}</small>
         <b>{what.goal}</b>
         <span>{what.far}　{sky(asked.time_of_day)}</span>
       </div>
@@ -138,7 +138,7 @@ export function ResultCard() {
             <i className={r.id === self ? 'seat own' : seatClass(r.slot)} />
             <b>{r.name}</b>
             <small>{carName(r.car_id)}</small>
-            <em>{r.finish_ms !== null ? formatTime(r.finish_ms) : r.retired ? 'リタイア' : '走行中'}</em>
+            <em>{r.finish_ms !== null ? formatTime(r.finish_ms) : r.retired ? 'リタイア' : done ? '勝ち残り' : '走行中'}</em>
           </li>
         ))}
       </ol>
@@ -153,14 +153,15 @@ const Close = () => <div className="rc-act"><button type="button" className="cta
 export function sayYes(): boolean {
   const s = useRoam.getState();
   if (!s.asked) return false;
-  if (!s.busy) sfx.confirm(), void roam.answer(true);
+  sfx.confirm();
+  void roam.answer(true);
   return true;
 }
 /** N, the cross to the left, the button: a request declined, one's own taken back, a result put away. */
 export function sayNo(): boolean {
   const s = useRoam.getState();
-  if (s.asked) return s.busy || (sfx.back(), void roam.answer(false)), true;
-  if (s.asking) return s.busy || (sfx.back(), void roam.withdraw()), true;
+  if (s.asked) return sfx.back(), void roam.answer(false), true;
+  if (s.asking) return sfx.back(), void roam.withdraw(), true;
   if (s.battle && s.battle.status !== 'racing') return sfx.back(), roam.dismiss(), true;
   return false;
 }

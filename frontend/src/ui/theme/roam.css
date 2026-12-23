@@ -142,9 +142,9 @@
 .rm-card.result.done { --edge: rgb(var(--c-amber) / 0.7); }
 .rc-who { display: flex; align-items: center; gap: 0.55rem; font-size: var(--fs-m); }
 .rc-who .seat { font-size: 1.1em; }
-.rc-who b { font-size: var(--fs-l); font-weight: 700; }
-.rc-who span { color: var(--text-2); }
-.rc-who em { margin-left: auto; font-style: normal; font-size: var(--fs-s); color: var(--muted); text-align: right; }
+.rc-who b { flex: none; font-size: var(--fs-l); font-weight: 700; white-space: nowrap; }
+.rc-who span { flex: none; color: var(--text-2); }
+.rc-who em { flex: 1; min-width: 0; font-style: normal; font-size: var(--fs-s); color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rc-what { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 0.9rem; }
 .rc-what small { grid-column: 1 / -1; font-size: var(--fs-xs); letter-spacing: 0.08em; color: var(--magenta); }
 .asking .rc-what small, .result .rc-what small { color: var(--cyan); }

@@ -478,15 +478,15 @@ export class RoamSession {
   }
 
   /** Yes or no to the request that waits (`view.asked`). */
-  answer(accept: boolean) {
+  async answer(accept: boolean) {
     const id = this.view.asked?.id;
-    return id ? this.act((p, code) => this.io.api.answer(p, code, id, accept)) : Promise.resolve(false);
+    return !!id && (await this.idle()) && this.view.asked?.id === id && this.act((p, code) => this.io.api.answer(p, code, id, accept));
   }
 
   /** Takes the player's own request back (`view.asking`). */
-  withdraw() {
+  async withdraw() {
     const id = this.view.asking?.id;
-    return id ? this.act((p, code) => this.io.api.withdraw(p, code, id)) : Promise.resolve(false);
+    return !!id && (await this.idle()) && this.view.asking?.id === id && this.act((p, code) => this.io.api.withdraw(p, code, id));
   }
 
   /** Gives the battle up. */
@@ -540,6 +540,16 @@ export class RoamSession {
     this.saidAt = now;
     this.onEvent({ type: 'said', id: this.view.selfId!, phrase });
     return true;
+  }
+
+  /**
+   * What the player did before has its answer. (The channel is often faster than an answer: one's own request is there to
+   * be taken back while the one that made it still waits.) False: the stay is over.
+   */
+  private async idle(): Promise<boolean> {
+    const { stay } = this;
+    while (this.view.busy && stay === this.stay) await new Promise<void>((r) => this.io.after(50, r));
+    return stay === this.stay;
   }
 
   /** A request of the player's, one at a time. What the server says no to is in `view.error`. */
