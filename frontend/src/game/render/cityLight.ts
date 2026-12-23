@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Fn, If, abs, clamp, exp, float, floor, ivec2, max, mix, normalWorld, positionWorld, renderGroup, smoothstep, textureLoad, uniform, vec2, vec4 } from 'three/tsl';
+import { Fn, If, abs, clamp, exp, float, floor, ivec2, max, mix, normalWorld, positionWorld, renderGroup, smoothstep, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { LightAtlas } from './lightAtlas';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -80,6 +80,8 @@ export function cityLightFrom(atlas: LightAtlas) {
 export const cityGlow = (): N => streetLight(positionWorld, normalWorld).xyz;
 /** a city material's `aoNode`: the sky between the houses */
 export const citySky = (): N => max(streetLight(positionWorld, normalWorld).w, 0.02);
+/** the same for level ground at a point (a tree's crown, per vertex: `vegetation.ts`) */
+export const citySkyAt = (P: N): N => max(streetLight(P, vec3(0, 1, 0)).w, 0.02);
 
 /** 1 where the key light reaches a point past the houses, 0 in their shade (beyond the shadow map: `keyShadowNode`) */
 export const cityShade = Fn(([P]: N[]) => {

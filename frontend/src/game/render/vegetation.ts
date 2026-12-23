@@ -1,6 +1,7 @@
 import { FIXED_VIEW, IMPOSTOR_STRIDE, MAX_VARIANTS, SMALL_STEP, STRIDE, forestInstances, shadowForests, type Chunk } from './forestInstances';
 import * as THREE from 'three';
 import { LeafMaterial } from './dielectric';
+import { citySkyAt } from './cityLight';
 import { DRAW_ORDER, FOREST } from './drawOrder';
 import type { FarShade } from './farShade';
 import { bakedShade } from './keyShadow';
@@ -45,6 +46,12 @@ import { SHADOW_LAYER } from './viewLayers';
  * the sky's light alone (cheap, and it writes the depth and the motion vectors); the second draws the same triangles
  * lit, without a cutout, where the depth is equal: exactly the pixels that are seen. Where a driver rounds the two
  * shaders' depths differently a pixel keeps the first pass' flat colour: no holes.
+ *
+ * The free mode's town (`city/trees.ts`) draws its street trees with the same meshes and shaders in another setting
+ * (`ForestOptions.town`): no hillside, each tree lit by itself, every level in the key's shadow with the houses' shade
+ * in it, the sky as far as it is seen between the houses, the impostors by every light (there are a few hundred, and
+ * the street lamps reach them). Its trees come and go with the tiles while driving (`ForestOptions.pool`, `put` /
+ * `take`): the meshes are there from the start, whatever stands around at the moment.
  */
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -501,7 +508,7 @@ interface InstanceNodes {
  * The instance's two attributes as shader nodes. instA: x, y, z, yaw; instB: height scale, girth, the ground's
  * slope and the tint in one number (`packLook`), lean + 8 × its smallness in steps (`SMALL_STEP`) + seed.
  */
-function instanceNodes(): InstanceNodes {
+function instanceNodes(town = false): InstanceNodes {
   const A: N = attribute('instA', 'vec4'), B: N = attribute('instB', 'vec4');
   const packed: N = floor(B.z);
   const sz: N = floor(packed.div(64));
@@ -519,7 +526,8 @@ function instanceNodes(): InstanceNodes {
   const turn = (v: N): N => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
   const girth: N = B.x.mul(B.y);
   const dist: N = foot.sub(viewer).length();
-  const ground: N = vec3(slope.x, float(1).sub(slope.dot(slope)).max(0.05).sqrt(), slope.y);
+  // (in a town the slope only says which way the crown leans: the street under it is level)
+  const ground: N = town ? vec3(0, 1, 0) : vec3(slope.x, float(1).sub(slope.dot(slope)).max(0.05).sqrt(), slope.y);
   const toViewer: N = viewer.xz.sub(foot.xz);
   const facing: N = toViewer.div(max(toViewer.length(), 0.001));
   // (how far the sun or the moon stands behind the crowns, seen from the viewer: 0 beside or behind the viewer … 1)
@@ -541,6 +549,7 @@ function instanceNodes(): InstanceNodes {
     tint: fract(B.z),
     seed: fract(B.w),
     shade: (far: boolean, first: boolean) => {
+      if (town) return float(1);
       const dim: N = smoothstep(0.05, 0.45, away).mul(far ? 0.72 : 0.6);
       const beyond: N = smoothstep(55, 110, foot.sub(viewer).length());
       const own: N = float(1).sub(far ? dim : dim.mul(beyond));
@@ -632,8 +641,8 @@ const kin = (() => {
 })();
 
 /** what the picture's material and the depth-only one share: where a vertex goes and the cutout */
-function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = false) {
-  const I = instanceNodes();
+function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = false, town = false) {
+  const I = instanceNodes(town);
   const veg: N = attribute('veg', 'vec4');
   const S: N = span;
   const windK: N = kin.wind;
@@ -675,24 +684,32 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
   // glowed against a low sun, and glittered under the moon in the rain)
   // Levels beginning within 60 m already receive the key's shadow (including the
   // atlas). Reserve the four extra reads per vertex for levels without that light.
-  const lit: N = varying(vec2(span.value.x < 60 ? float(1) : I.shade(false, first), smoothstep(50, 110, I.dist)));
+  // z, in a town: the sky its houses leave to this height of the crown.
+  const far: N = smoothstep(50, 110, I.dist);
+  const lit: N = town ? varying(vec3(1, far, streetSky(I, (positionGeometry as N).y))) : varying(vec2(span.value.x < 60 ? float(1) : I.shade(false, first), far));
   // As blades merge in the distance the hillside gives their average normal.
   // Trees blend towards their canopy normal as they approach the impostors.
   const weight = undergrowth ? mix(0.38, 0.69, smoothstep(5, 22, I.dist)) : smoothstep(45, 175, I.lod).mul(0.48);
   const ground: N = varying(vec4((cameraViewMatrix as N).mul(vec4(undergrowth ? I.ground : I.canopy, 0)).xyz, weight));
-  return { I, veg, position, mask, tex, shade: lit.x, far: lit.y, ground };
+  return { I, veg, position, mask, tex, shade: lit.x, far: lit.y, sky: town ? lit.z : null, ground };
 }
+
+/** m: how a crown in a town takes the lamp whose head it grows round (`LampFieldNode`) */
+const LAMP_SOFT = 3.5;
+/** the share of the sky that is seen between a town's houses at `h` m (of the model) up an instance's stem */
+const streetSky = (I: InstanceNodes, h: N): N => citySkyAt(I.foot.add(vec3(0, h.mul((attribute('instB', 'vec4') as N).x), 0)));
 
 /**
  * The material of a level's meshes: bark and foliage from the species' one texture pair (`normals`: it has a normal
  * map). `second`: the lit pass of two (see the file's header): no cutout, only where the first pass left this very depth.
  */
-function plantMaterial(normals: boolean, span: Span, second: boolean, sway: boolean, undergrowth: boolean, tree: boolean, compact: boolean) {
+function plantMaterial(normals: boolean, span: Span, second: boolean, sway: boolean, undergrowth: boolean, tree: boolean, compact: boolean, town = false) {
   // A card covers hundreds of needles or leaves. A grazing GGX highlight over
   // that whole area turned backlit trees white even at very low specular intensity.
   const mat = compact || (tree && !sway) ? new MeshLambertNodeMaterial() : new LeafMaterial();
   mat.side = THREE.DoubleSide;
-  const { I, veg, position, mask, tex, shade, far, ground } = plantNodes(span, undergrowth, tree);
+  const { I, veg, position, mask, tex, shade, far, sky, ground } = plantNodes(span, undergrowth, tree, false, town);
+  if (town) mat.userData.lampSoft = LAMP_SOFT;
   mat.positionNode = position(sway);
   const texN: N = normals ? texture(kin.leafN, uv()) : vec4(0.5, 0.5, 1, 1);
   if (second) {
@@ -717,11 +734,11 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
       .mul(shade),
   );
   mat.colorNode = vec4(albedo, 1);
-  mat.aoNode = ao;
+  mat.aoNode = sky ? ao.mul(sky) : ao;
   const n: N = texN.rgb.mul(2).sub(1);
   mat.normalNode = (mix(normals ? perturb(normalViewGeometry, vec3(n.xy.mul(0.86), n.z), uv()) : normalViewGeometry, ground.xyz, ground.w) as N).normalize();
   if (mat instanceof MeshLambertNodeMaterial) {
-    (mat as N).emissiveNode = canopySky(albedo).mul(through);
+    (mat as N).emissiveNode = sky ? canopySky(albedo).mul(through).mul(sky) : canopySky(albedo).mul(through);
     return mat;
   }
   mat.metalness = 0;
@@ -743,14 +760,14 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
 }
 
 /** The first of a tree level's two passes: the cutout, the depth, the motion vectors, and the colour under the sky's light. */
-function firstMaterial(span: Span, sway: boolean, undergrowth: boolean, tree: boolean) {
+function firstMaterial(span: Span, sway: boolean, undergrowth: boolean, tree: boolean, town = false) {
   const mat = new MeshBasicNodeMaterial();
   mat.side = THREE.DoubleSide;
-  const { I, veg, position, mask, tex, shade } = plantNodes(span, undergrowth, tree, true);
+  const { I, veg, position, mask, tex, shade, sky } = plantNodes(span, undergrowth, tree, true, town);
   mat.positionNode = position(sway);
   mat.maskNode = mask;
   const hue: N = foliageTint(I.tint);
-  mat.colorNode = vec4(byNight(tex.rgb.mul(hue).mul(veg.r.mul(0.8).add(0.2)).mul(mix(1, 0.68, wet)).mul(shade)).mul(skyLight), 1);
+  mat.colorNode = vec4(byNight(tex.rgb.mul(hue).mul(veg.r.mul(0.8).add(0.2)).mul(mix(1, 0.68, wet)).mul(shade)).mul(sky ? skyLight.mul(sky) : skyLight), 1);
   return mat;
 }
 
@@ -835,8 +852,8 @@ function shadowMaterial(reach: Reach, hull: boolean) {
  * where a card is seen. A far hillside is cards many deep, in the order of their distance from the road, not from
  * the viewer: lit in one pass, most of what was lit was then covered.
  */
-function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second' | 'single') {
-  const I = instanceNodes();
+function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second' | 'single', town = false) {
+  const I = instanceNodes(town);
   const B: N = attribute('instB', 'vec4');
   // Half width, height, foot depth and the row's V. The cell size is shared by the species.
   const F: N = attribute('instC', 'vec4'), C: N = kin.cell;
@@ -858,8 +875,8 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
   const position: N = Fn(() => {
     const size: N = I.open.mul(step(S.x.sub(S.y), I.lod));
     // (far away the cards are drawn wider: the crowns of a hillside close into a canopy, where trees a few pixels
-    // wide with the dark ground between them were a grain)
-    const wide: N = mix(1, 1.8, smoothstep(S.x, S.x.add(350), I.dist));
+    // wide with the dark ground between them were a grain; a street's trees stand apart at any distance)
+    const wide: N = town ? float(1) : mix(1, 1.8, smoothstep(S.x, S.x.add(350), I.dist));
     const at: N = I.foot
       .add(right.mul(corner.x.mul(F.x).mul(B.x).mul(B.y).mul(wide)))
       .add(I.axis.mul(corner.y.mul(F.y).add(F.z).mul(B.x)))
@@ -892,7 +909,8 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
   // (a far hillside is a canopy: its trees stand in each other's shade. Lit one by one as if each stood alone they
   // were bright dots on the darker ground, a grain over the whole mountain at dawn)
   // (from where the impostors begin, so that the last mesh level hands over at the same brightness)
-  const canopy: N = mix(1, 0.68, smoothstep(S.x, S.x.add(350), I.dist));
+  const canopy: N = town ? float(1) : mix(1, 0.68, smoothstep(S.x, S.x.add(350), I.dist));
+  const sky: N = town ? varying(streetSky(I, corner.y.mul(F.y).add(F.z))) : null;
   const shelter: N = mix(0.55, 1.16, smoothstep(0.18, 0.89, uv().y));
   const albedo: N = byNight(tex.rgb.mul(mix(vec3(1), hue, 0.85)).mul(mix(1, 0.68, wet)).mul(varying(I.shade(true, pass === 'first').mul(canopy))).mul(shelter));
   if (pass === 'first') {
@@ -911,7 +929,8 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
     mat.depthWrite = false;
   }
   mat.colorNode = vec4(albedo, 1);
-  (mat as N).emissiveNode = canopySky(albedo);
+  (mat as N).emissiveNode = sky ? canopySky(albedo).mul(sky) : canopySky(albedo);
+  if (sky) (mat.aoNode = sky), (mat.userData.lampSoft = LAMP_SOFT);
   // the baked normal is in the view's frame: right, up, towards the viewer
   const basis: N = varying(vec4(right.x, right.z, dir.x, dir.y));
   const n: N = normals ? (texture(kin.impN, coord) as N).rgb.mul(2).sub(1) : vec3(0, 0, 1);
@@ -922,8 +941,8 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
   const flat: N = varying(vec4(I.canopy, smoothstep(S.x.sub(S.y), S.x.add(210), I.lod).mul(0.36).add(0.34)));
   const world: N = mix(own, flat.xyz, flat.w);
   mat.normalNode = (cameraViewMatrix as N).mul(vec4(world, 0)).xyz.normalize();
-  // (a tree this far away is out of the lamps' and the headlights' reach)
-  if (farLights) mat.lightsNode = lights(farLights) as N;
+  // (a tree this far away is out of the lamps' and the headlights' reach; a town's lamps are lit that far and further)
+  if (farLights && !town) mat.lightsNode = lights(farLights) as N;
   return mat;
 }
 
@@ -1012,6 +1031,13 @@ export interface ForestOptions {
   prepass?: boolean;
   /** Short plants rooted across the ground's slope. No shadow mesh. */
   undergrowth?: boolean;
+  /** street trees of the free mode's town instead of a hillside's forest (see the file's header) */
+  town?: boolean;
+  /**
+   * Plants come and go (`put`, `take`): every species has its meshes from the start, for `capacity` plants each
+   * whatever stands around, and its impostors for this many.
+   */
+  pool?: number;
 }
 
 interface LevelMesh {
@@ -1176,13 +1202,16 @@ const STRIDES = [2, 4, 8, 8];
  */
 export class Forest {
   readonly group = new THREE.Group();
-  private readonly chunks: Chunk[];
+  private chunks: (Chunk & { key?: string })[];
   private levels: Level[] = [];
-  private impostorMeshes: { mesh: THREE.Mesh; count: number }[] = [];
+  private impostorMeshes: { mesh: THREE.Mesh; count: number; species: number; geo: THREE.InstancedBufferGeometry; data: THREE.InstancedInterleavedBuffer }[] = [];
+  /** a pool's impostors by who brought them: rows per species */
+  private readonly cards = new Map<string, Float32Array[]>();
   private reach = uniform(0);
   private shadowsAtMap = false;
   private readonly compact: boolean;
   private readonly undergrowth: boolean;
+  private readonly town: boolean;
   private materials = new Map<number, THREE.Material>();
   /** per species: what its meshes hand to the shared shaders */
   private kins: Kin[];
@@ -1190,16 +1219,17 @@ export class Forest {
   private showingAll = true;
   private inReach: Chunk[] = [];
   private cone = { az: 0, half: Math.PI };
-  readonly count: number;
+  count: number;
 
-  constructor(private readonly species: ForestSpecies[], plants: Planted[], opts: ForestOptions) {
+  constructor(private readonly species: ForestSpecies[], plants: Planted[], private readonly opts: ForestOptions) {
     this.compact = !!opts.compact;
     this.undergrowth = !!opts.undergrowth;
+    this.town = !!opts.town;
     this.kins = species.map((sp) => kinOf(sp.model, sp.look));
     const { count, chunks, total, totalCast, impostors, counts, all } = forestInstances(species, plants, opts);
     this.count = count;
     this.chunks = chunks;
-    if (opts.shadows > 0 || !opts.compact) shadowForests.set(this.group, { species, chunks });
+    if (!opts.pool && (opts.shadows > 0 || !opts.compact)) shadowForests.set(this.group, { species, chunks });
 
     // the mesh levels and the shadow level (index 3)
     const [r0, r1, r2] = opts.ranges;
@@ -1240,7 +1270,7 @@ export class Forest {
             fit: tall(shape(sp.model.variants[j])!) / tall(base),
             yaw: one ? sp.look.sharedYaw?.[j] ?? 0 : 0,
           }));
-          const n = batches.reduce((sum, b) => sum + (shadow ? totalCast : total)[b.key], 0);
+          const n = opts.pool ? Infinity : batches.reduce((sum, b) => sum + (shadow ? totalCast : total)[b.key], 0);
           if (!n) return;
           const capacity = Math.min(n, (opts.capacity ?? CAPACITY)[l]);
           const { geo, data } = instanced(base, capacity);
@@ -1255,7 +1285,7 @@ export class Forest {
             mesh.layers.set(SHADOW_LAYER);
           } else {
             // (a level that begins beyond the shadow map's reach, 60 m, takes no shadows: one texture read less)
-            mesh.receiveShadow = opts.receiveShadow !== false && near < 60;
+            mesh.receiveShadow = opts.receiveShadow !== false && (near < 60 || this.town);
             mesh.renderOrder = FIRST + l;
           }
           this.group.add(mesh);
@@ -1277,20 +1307,22 @@ export class Forest {
     this.shadowsAtMap = opts.shadowsAt === 'map';
     this.reach.value = this.shadowsAtMap ? 1e5 : opts.shadows;
 
-    // the impostors: every plant of a species in one mesh that never changes
+    // the impostors: every plant of a species in one mesh that never changes (a pool's: when a part of the town comes or goes)
     if (impostors) {
       const span = uniform(new THREE.Vector4(r2, band(r2), 1e9, 1));
       species.forEach((sp, si) => {
         const n = counts[si];
-        if (!sp.model.imp || !n) return;
-        const { geo } = instanced(impostorQuad(sp.model), n, all[si]);
+        if (!sp.model.imp || !(n || opts.pool)) return;
+        const { geo, data } = instanced(impostorQuad(sp.model), n, opts.pool ? new Float32Array(opts.pool * IMPOSTOR_STRIDE) : all[si]);
         geo.instanceCount = n;
         const mesh = new THREE.Mesh(geo, this.material(si, 13, span));
         mesh.frustumCulled = false;
+        mesh.receiveShadow = this.town;
         mesh.userData.kin = this.kins[si];
         mesh.name = `${sp.model.id}-impostors`;
         mesh.renderOrder = FIRST + 3;
-        if (this.compact) this.group.add(mesh);
+        // (a street's far trees stand side by side, not cards deep on a hillside: one pass)
+        if (this.onePass) this.group.add(mesh);
         else {
           const pre = new THREE.Mesh(geo, this.material(si, 12, span));
           pre.frustumCulled = false;
@@ -1300,8 +1332,59 @@ export class Forest {
           pre.renderOrder = DRAW_ORDER.impostorsFirst;
           this.group.add(pre, mesh);
         }
-        this.impostorMeshes.push({ mesh, count: n });
+        this.impostorMeshes.push({ mesh, count: n, species: si, geo, data });
       });
+    }
+  }
+
+  /** the impostors are cut out and lit in one pass */
+  private get onePass() {
+    return this.compact || this.town;
+  }
+
+  /** Plants that have come to stand here (`ForestOptions.pool`); `key` takes them away again. Drawn as meshes only: `putFar`. */
+  put(key: string, plants: Planted[]) {
+    const { count, chunks } = forestInstances(this.species, plants, { chunk: this.opts.chunk, impostors: false, shadows: this.opts.shadows });
+    this.chunks.push(...chunks.map((c) => ({ ...c, key })));
+    this.count += count;
+    this.pickAgain();
+  }
+  take(key: string) {
+    this.chunks = this.chunks.filter((c) => {
+      if (c.key !== key) return true;
+      for (const set of c.sets.values()) this.count -= set.length / STRIDE;
+      return false;
+    });
+    this.pickAgain();
+  }
+  private pickAgain() {
+    for (const lv of this.levels) lv.at.set(1e9, 0, 0);
+  }
+
+  /** Impostors that have come (a pool's): seen from where the mesh levels end, whether or not their plants stand as meshes. */
+  putFar(key: string, plants: Planted[]) {
+    this.cards.set(key, forestInstances(this.species, plants, { chunk: 1e5, shadows: 0 }).all);
+    this.layCards();
+  }
+  takeFar(key: string) {
+    if (this.cards.delete(key)) this.layCards();
+  }
+  /** (all that is there again: a sheet of the town comes every few seconds, and a species' cards are some ten kB) */
+  private layCards() {
+    for (const m of this.impostorMeshes) {
+      const to = m.data.array as Float32Array;
+      let n = 0;
+      for (const all of this.cards.values()) {
+        const rows = all[m.species], room = Math.min(rows.length, to.length - n);
+        to.set(room < rows.length ? rows.subarray(0, room) : rows, n);
+        n += room;
+      }
+      m.count = m.geo.instanceCount = n / IMPOSTOR_STRIDE;
+      m.mesh.visible = n > 0 || this.showingAll;
+      if (!n) continue;
+      m.data.clearUpdateRanges();
+      m.data.addUpdateRange(0, n);
+      m.data.needsUpdate = true;
     }
   }
 
@@ -1319,10 +1402,10 @@ export class Forest {
     if (!m) {
       // (a shader is built with the textures the nodes hold then: real ones, of this kind)
       kin.use(this.kins[species]);
-      if (level >= 12) m = impostorMaterial(normals, span, this.compact ? 'single' : level === 12 ? 'first' : 'second') as unknown as THREE.Material;
-      else if (level >= 8) m = firstMaterial(span, level === 8, this.undergrowth, !!sp.model.imp) as unknown as THREE.Material;
+      if (level >= 12) m = impostorMaterial(normals, span, this.onePass ? 'single' : level === 12 ? 'first' : 'second', this.town) as unknown as THREE.Material;
+      else if (level >= 8) m = firstMaterial(span, level === 8, this.undergrowth, !!sp.model.imp, this.town) as unknown as THREE.Material;
       else if (level >= 4) m = shadowMaterial(this.reach, level === 5) as unknown as THREE.Material;
-      else m = (rock ? rockMaterial(normals, span) : plantMaterial(normals, span, prepass, level === 0, this.undergrowth, !!sp.model.imp, this.compact)) as unknown as THREE.Material;
+      else m = (rock ? rockMaterial(normals, span) : plantMaterial(normals, span, prepass, level === 0, this.undergrowth, !!sp.model.imp, this.compact, this.town)) as unknown as THREE.Material;
       this.materials.set(key, m);
     }
     return m;
@@ -1340,6 +1423,7 @@ export class Forest {
     if (this.showingAll && !held) {
       this.showingAll = false;
       for (const lv of this.levels) for (const lm of lv.meshes) lm.mesh.visible = lm.n > 0, lm.pre && (lm.pre.visible = lm.n > 0);
+      if (this.opts.pool) for (const m of this.impostorMeshes) m.mesh.visible = m.count > 0;
     }
     for (const lv of this.levels) {
       if (!lv.meshes.length) continue;
@@ -1449,8 +1533,8 @@ export class Forest {
       return { draws, instances, triangles };
     });
     const count = this.impostorMeshes.reduce((s, m) => s + m.count, 0);
-    const passes = this.compact ? 1 : 2;
-    levels.push({ draws: this.impostorMeshes.length * passes, instances: count, triangles: count * 2 * passes });
+    const passes = this.onePass ? 1 : 2;
+    levels.push({ draws: this.impostorMeshes.filter((m) => m.count > 0).length * passes, instances: count, triangles: count * 2 * passes });
     return { plants: this.count, chunks: this.chunks.length, levels };
   }
 }

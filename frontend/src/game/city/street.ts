@@ -358,11 +358,13 @@ export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number
       last = [x, g, z];
     }
   } else if (r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2)) {
-    // clipped azaleas: a body with a wavering top, not a ruled box
-    const w = r.t === RUN.hedge ? Math.max(0.4, r.p / 10 - 0.1) : 0.5, H = r.t === RUN.hedge ? 0.55 : 1.2, k = Math.max(1, Math.round(total / 0.8)), d = new Dice(seed), green = paint('#31481f', STUFF.leaf);
+    // a clipped hedge: a body with a wavering top, not a ruled box. In a planting strip it is what one sees between the
+    // azaleas (`planting.ts`), and from further off instead of them
+    const strip = r.t === RUN.hedge, wide = strip ? Math.max(0.4, r.p / 10 - 0.1) : 0.5, w = strip ? wide * 0.8 : wide, H = strip ? 0.44 : 1.2, k = Math.max(1, Math.round(total / 0.8)), d = new Dice(seed), green = paint(strip ? '#263818' : '#31481f', STUFF.leaf);
+    const end = strip ? Math.min(0.3, total * 0.2) : 0;
     let A: V3[] | null = null;
     for (let i = 0; i <= k; i++) {
-      const [x, z, dx, dz] = at((total * i) / k), g = y(x, z), h = H * d.range(0.86, 1.1), v = w * 0.5 * d.range(0.88, 1.06), px = dz, pz = -dx;
+      const [x, z, dx, dz] = at(end + ((total - 2 * end) * i) / k), g = y(x, z), h = H * d.range(0.86, 1.1), v = w * 0.5 * d.range(0.88, 1.06), px = dz, pz = -dx;
       const B: V3[] = [[x + px * v, g, z + pz * v], [x + px * v * 0.96, g + h * 0.78, z + pz * v * 0.96], [x + px * v * 0.5, g + h, z + pz * v * 0.5], [x - px * v * 0.5, g + h, z - pz * v * 0.5], [x - px * v * 0.96, g + h * 0.78, z - pz * v * 0.96], [x - px * v, g, z - pz * v]];
       if (A) for (let j = 0; j < 5; j++) out.quad(A[j + 1], B[j + 1], B[j], A[j], green);
       if (i === 0 || i === k) {
@@ -370,7 +372,7 @@ export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number
         out.quad(c[0], c[1], c[4], c[5], green), out.quad(c[1], c[2], c[3], c[4], green);
       }
       A = B;
-      if (i % 2 === 0) o.posts.push(x, z, Math.min(0.4, w / 2), 0.5);
+      if (i % 2 === 0) o.posts.push(x, z, Math.min(0.4, wide / 2), 0.5);
     }
   } else if (r.t === RUN.fence) {
     const d = new Dice(seed), blocks = r.p === 0, H = blocks ? d.range(1.1, 1.75) : 1.3, k = Math.max(1, Math.round(total / 2)), col = blocks ? paint(d.pick(['#a7a59d', '#9a948a', '#b8b2a5']), STUFF.block) : r.p === 1 ? paint(d.pick(['#4b4f52', '#8f8f8a', '#5a4a3c']), STUFF.paint) : GREY;

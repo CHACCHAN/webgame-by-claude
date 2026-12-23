@@ -54,8 +54,11 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     const P: N = positionWorld;
     const colour: N = (this as unknown as { colorNode: N }).colorNode;
     const material = builder.material;
-    const userData = material.userData as { lampBeam?: number; lampImage?: boolean };
+    const userData = material.userData as { lampBeam?: number; lampImage?: boolean; lampSoft?: number };
     const pool = Number(userData.lampBeam ?? 0);
+    // A street tree's crown reaches round the lamp's head. It is no wall: what little stands right there is shaded by
+    // the leaves about it and did not burn out white (`userData.lampSoft`, m: as if the lamp hung that far to its side).
+    const soft = Number(userData.lampSoft ?? 0);
     const context = builder.context as unknown as { irradiance: N; lightingModel: { clearcoat?: boolean } };
     const lightsNode = (builder as unknown as { lightsNode: { setupDirectLight(b: NodeBuilder, n: unknown, d: unknown): void } }).lightsNode;
     // A material that shows the lamps as what they are in a mirror (`userData.lampImage`: a car's clear coat and its
@@ -76,7 +79,7 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
       if (this.light!.atlas.lampShadows) {
         tint = tint.mul(float(1).sub(lampOcclusion(this.light!, to, far, id).mul(this.shadow))).toVar();
       }
-      const fade: N = getDistanceAttenuation({ lightDistance: far.max(this.near), cutoffDistance: float(LAMP_REACH), decayExponent: float(LAMP_DECAY) } as never);
+      const fade: N = getDistanceAttenuation({ lightDistance: soft ? far.mul(far).add(soft * soft).sqrt() : far.max(this.near), cutoffDistance: float(LAMP_REACH), decayExponent: float(LAMP_DECAY) } as never);
       // (how far below the lamp's horizontal the pixel lies, as a sine)
       const cut: N = mix(this.spill, 1, smoothstep(0, LAMP_CUT.sine, to.y.div(far.max(1e-3))));
       const through: N = shaded ? lampShade(P, fixture) : null;

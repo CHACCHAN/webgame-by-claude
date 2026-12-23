@@ -5,6 +5,7 @@ import type { Landform } from '../track/landforms';
 import type { TerrainData } from '../track/terrain';
 import type { Track } from '../track/Track';
 import { cityLight } from '../render/cityLight';
+import { vegetationFrame, type VegetationQuality } from '../render/vegetation';
 import { volume } from '../render/volumetricLights';
 import { CityLight } from './CityLight';
 import { CityPhysics } from './CityPhysics';
@@ -17,6 +18,7 @@ import { cityPictures, type CityPictures } from './pictures';
 import { SignalLamps } from './SignalLamps';
 import { farGroundMaterial, groundMaterial, solidMaterial } from './surfaces';
 import { lifeOf } from './towns';
+import { CityTrees } from './trees';
 
 /** what is loaded once for the whole city */
 export interface CityFiles {
@@ -54,6 +56,7 @@ export interface CityQuality {
   detail: number;
   shadows: boolean;
   reach: Reach;
+  vegetation: VegetationQuality;
 }
 
 /**
@@ -69,6 +72,7 @@ export class City {
   readonly lamps: CityLamps;
   readonly signals: SignalLamps;
   readonly light: CityLight;
+  readonly trees: CityTrees;
   private readonly materials: THREE.Material[];
   private readonly ahead = new THREE.Vector3();
   private readonly last = new THREE.Vector3(NaN, 0, 0);
@@ -90,9 +94,12 @@ export class City {
     lights.farShade.leave();
     this.light = new CityLight(lights.atlas);
     this.lamps.reset();
-    this.stream.onNear = (t) => (this.physics.add(t), this.lamps.changed());
-    this.stream.onDrop = (t) => (this.physics.remove(t), this.lamps.changed(), this.light.drop(t));
+    this.trees = new CityTrees(quality.vegetation, lights, quality.reach.near);
+    this.stream.onNear = (t) => (this.physics.add(t), this.trees.add(t), this.lamps.changed());
+    this.stream.onDrop = (t) => (this.physics.remove(t), this.trees.remove(t), this.lamps.changed(), this.light.drop(t));
     this.stream.onShade = (t) => this.light.ground(t);
+    this.stream.onFar = (name, x, z, things) => this.trees.addFar(name, x, z, things);
+    this.stream.onFarDrop = (name) => this.trees.removeFar(name);
     this.far = new FarView(far, SHEET);
 
     const grid = { x0: far.x0, z0: far.z0, cell: far.step, nx: far.nx, nz: far.nz, heights: far.y };
@@ -100,12 +107,12 @@ export class City {
 
     const group = new THREE.Group();
     group.name = 'city-world';
-    group.add(this.stream.group, this.far.group);
+    group.add(this.stream.group, this.far.group, this.trees.group);
     // (the game's own handles on a course's road and ground: nothing here is drawn with them)
     const plain = new THREE.MeshStandardMaterial();
     this.scenery = {
       group, lamps: this.lamps.list as SceneryResult['lamps'], roadMaterial: plain, terrainMaterial: plain, nightEmissive: [], covers: new Float32Array(0), roofs: [],
-      update: (time, eye) => this.update(time, eye),
+      update: (time, eye, view) => this.update(time, eye, view),
     };
   }
 
@@ -135,7 +142,7 @@ export class City {
   }
 
   /** Per frame. The tiles gather round a point ahead of the eye, the way it is going. */
-  private update(_time: number, eye: THREE.Vector3) {
+  private update(time: number, eye: THREE.Vector3, view?: THREE.Camera) {
     if (Number.isNaN(this.last.x)) this.last.copy(eye);
     const moved = this.ahead.subVectors(eye, this.last);
     // (a jump is no direction of travel)
@@ -146,6 +153,8 @@ export class City {
     this.stream.update(eye, this.ahead);
     this.signals.update(Date.now() / 1000);
     this.settle(eye);
+    vegetationFrame(time, eye);
+    this.trees.update(eye, view);
   }
 
   /** the lights of the town at a time of day */

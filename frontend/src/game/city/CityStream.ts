@@ -96,6 +96,9 @@ export class CityStream {
   onDrop: ((t: Near) => void) | null = null;
   /** its shade is another one now (`key`) */
   onShade: ((t: Near) => void) | null = null;
+  /** a sheet has come, its corner (m) and its trees (`FarSheet.things`), or goes */
+  onFar: ((name: string, x: number, z: number, things: Float32Array) => void) | null = null;
+  onFarDrop: ((name: string) => void) | null = null;
 
   constructor(readonly index: CityIndex & { stamp: string }, base: string, life: number[], readonly materials: CityMaterials, readonly reach: Reach, private readonly shadows: boolean) {
     this.hello = { job: 'hello', base, stamp: index.stamp, life, boards: boardsOf(index), key: [0, 1, 0], depths: shadows };
@@ -221,6 +224,7 @@ export class CityStream {
       for (const m of f.group.children) (m as THREE.Mesh).geometry.dispose();
       this.far.delete(f.name);
       this.lands.delete(f.name);
+      this.onFarDrop?.(f.name);
       this.stats.dropped++;
     }
     this.settled();
@@ -289,6 +293,7 @@ export class CityStream {
     this.far.set(name, { name, group });
     this.group.add(group);
     this.mask(name);
+    this.onFar?.(name, i * SHEET, j * SHEET, f.things);
   }
 
   /** tells a far sheet which of its tiles stand near */
