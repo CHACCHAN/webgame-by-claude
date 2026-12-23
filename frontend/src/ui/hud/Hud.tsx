@@ -41,7 +41,7 @@ function updateCornerNote(el: HTMLDivElement | null, c: HudState['corner']) {
     el.classList.remove('show');
     void el.offsetWidth;
   }
-  el.classList.add('show');
+  if (!el.classList.contains('show')) el.classList.add('show');
   const d = el.querySelector('.cn-dist')!;
   const txt = c.dist > 8 ? `${Math.round(c.dist / 10) * 10}m` : '';
   if (d.textContent !== txt) d.textContent = txt;

@@ -84,6 +84,11 @@ export function shine(el: HTMLElement, v: number) {
  * `own`: the size percentages are of.
  */
 export function matrix(t: string, own: readonly [number, number], [px, py]: readonly [number, number]): Mat {
+  // (a needle's, which is nearly every one)
+  if (t.startsWith('rotate(') && t.indexOf(')') === t.length - 1) {
+    const r = (parseFloat(t.slice(7)) * Math.PI) / 180, cos = Math.cos(r), sin = Math.sin(r);
+    return [cos, sin, -sin, cos, px - cos * px + sin * py, py - sin * px - cos * py];
+  }
   let [a, b, c, d, e, f] = [1, 0, 0, 1, 0, 0];
   for (const [, name, args] of t.matchAll(/(\w+)\(([^)]*)\)/g)) {
     const v = args.split(',').map(parseFloat);
@@ -230,8 +235,10 @@ export class Stage {
   private turnNo = 0;
   private timer = 0;
   private dpr = 0;
-  private readonly fit = new ResizeObserver(() => this.sheets.length && this.again(200));
-  private readonly onResize = () => this.sheets.length && this.again(200);
+  /** (until the first pictures are asked for nothing asks for others) */
+  private begun = false;
+  private readonly onResize = () => this.begun && this.again(200);
+  private readonly fit = new ResizeObserver(this.onResize);
 
   constructor(private readonly board: HTMLElement) {
     this.fit.observe(board);
@@ -247,10 +254,11 @@ export class Stage {
 
   /** (nothing is made ahead of time: the lighting usually comes on as the board does) */
   relight() {
-    if (this.sheets.length) this.again();
+    if (this.begun) this.again();
   }
 
   private async make() {
+    this.begun = true;
     const no = ++this.turnNo, dpr = window.devicePixelRatio;
     // (more than the screen's pixels where they are few: a turned picture stays sharp)
     const k = dpr < 2 ? 2 : 1;
