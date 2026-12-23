@@ -263,7 +263,7 @@ export function AskPanel() {
               ))}
             </div>
           ))}
-          {line(1, '種目', turn(1, <><b>{kind === 'sprint' ? '市街スプリント' : 'コースで対戦'}</b><small>{kind === 'sprint' ? '街なかをゴールまで競います' : 'コースへ移って対戦。終わると街へ戻れます'}</small></>))}
+          {line(1, '種目', turn(1, <><b>{kind === 'sprint' ? '市街スプリント' : 'コースで対戦'}</b><small>{kind === 'sprint' ? '街なかをゴールまで競います' : 'コースで競い、街へ戻れます'}</small></>))}
           {line(2, kind === 'sprint' ? 'ゴール' : 'コース', turn(2, kind === 'sprint'
             ? <><b className="name">{offer?.goal.name ?? '見つかりません'}</b><small>{offer ? `${metres(offer.length)}・${about(offer.seconds)}` : ''}</small></>
             : <><b className="name">{c.name}</b><small>{c.tagline}</small></>))}

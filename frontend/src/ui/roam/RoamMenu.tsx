@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CAR_SPECS, gearChoice } from '../../game/vehicle/carSpecs';
 import { COURSES } from '../../game/track/courses';
 import { useApp } from '../../store/app';
@@ -21,7 +21,7 @@ let last = 0;
 export function RoamMenu({ touch }: { touch: boolean }) {
   const [i, setI] = useState(last), [leaving, setLeaving] = useState(false);
   const { carId } = useApp(), full = useFullscreen(), autoShift = useSettings((s) => s.autoShift), time = useSettings((s) => s.timeOfDay);
-  const status = useRoam((s) => s.status), n = useRoam((s) => s.members.length), battle = useRoam((s) => s.battle), self = useRoam((s) => s.selfId), accepts = useRoamUi((s) => s.accepts);
+  const status = useRoam((s) => s.status), code = useRoam((s) => s.code), n = useRoam((s) => s.members.length), battle = useRoam((s) => s.battle), self = useRoam((s) => s.selfId), accepts = useRoamUi((s) => s.accepts);
   const racing = !!battle && battle.status === 'racing' && !!battle.racers.find((r) => r.id === self && r.finish_ms === null && !r.retired);
   const gears = () => {
     const auto = !autoShift, game = gameHolder.game;
@@ -48,6 +48,7 @@ export function RoamMenu({ touch }: { touch: boolean }) {
           { id: 'sky', jp: '時間帯・天候', now: CONDITIONS.find((c) => c.id === time)?.jp, act: () => openPanel('sky') },
         ]),
     ...(gearChoice(CAR_SPECS[carId]) ? [{ id: 'gears', jp: '変速', now: autoShift ? 'AT（自動）' : 'MT（手動）', act: gears, turns: true }] : []),
+    ...(status === 'online' && !racing ? [{ id: 'code', jp: '別の街へ移る', now: `いまの街 ${code}`, act: () => openPanel('code') }] : []),
     { id: 'accepts', jp: '対戦の申し込み', now: accepts ? '受け付ける' : '受け付けない', act: open, turns: true },
     { id: 'keys', jp: '操作方法', act: () => openPanel('keys') },
     ...(fullscreenSupported() ? [{ id: 'full', jp: '全画面表示', now: full ? 'オン' : 'オフ', act: toggleFullscreen, turns: true }] : []),
@@ -110,6 +111,45 @@ export function RoamSkyPanel() {
         openPanel('menu');
       }}
     />
+  );
+}
+
+/** 別の街へ移る: a town has 24 seats and a code; friends who say theirs drive in the same one. */
+export function RoamCodePanel() {
+  const code = useRoam((s) => s.code), busy = useRoam((s) => s.busy), error = useRoam((s) => s.error);
+  const [typed, setTyped] = useState(''), field = useRef<HTMLInputElement>(null);
+  const back = () => (sfx.back(), openPanel('menu'));
+  useEffect(() => {
+    roam.clearError();
+    field.current?.focus({ preventScroll: true });
+  }, []);
+  useMenuInput((a) => {
+    if (a === 'back') back();
+  });
+  const go = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy || !typed) return;
+    if (typed === code) return sfx.deny();
+    sfx.confirm();
+    if (!(await roam.move(typed))) return sfx.deny();
+    tell('news', `街 ${typed} に移りました`);
+    closePanel();
+  };
+  return (
+    <div className="screen pause roam-code" data-wipe="none">
+      <div className="pause-box">
+        <div className="pause-sub">別の街へ移る</div>
+        <p>いまいる街のコードは <b>{code}</b> です。伝えると、同じ街に来てもらえます。友だちのコードを入れると、いまの場所のまま友だちの街へ移ります。</p>
+        <form className="ol-row" onSubmit={(e) => void go(e)}>
+          <input ref={field} className="ol-code" maxLength={8} value={typed} placeholder="ABCDE" autoComplete="off" autoCapitalize="characters" aria-label="街のコード"
+            onChange={(e) => setTyped(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+            onKeyDown={(e) => (e.stopPropagation(), e.key === 'Escape' && back())} onKeyUp={(e) => e.stopPropagation()} />
+          <button className="cta small" type="submit" disabled={busy || !typed}>{busy ? '移動中' : 'この街へ移る'}</button>
+        </form>
+        {error && <p className="rp-why">{error}</p>}
+        <button type="button" className="cta small ghost" onClick={back}>戻る</button>
+      </div>
+    </div>
   );
 }
 

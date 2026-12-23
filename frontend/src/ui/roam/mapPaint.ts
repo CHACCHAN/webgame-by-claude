@@ -13,6 +13,8 @@ import { token } from './marks';
 
 /** where the map's data come from: shown wherever a map is (docs/SHINJUKU.md §1), and in About */
 export const MAP_CREDIT = '出典：国土交通省 PLATEAU（https://www.mlit.go.jp/plateau/）・国土地理院 標高タイルを加工して作成 ／ © OpenStreetMap contributors';
+/** … and that it is a game's: nobody may take it for the ward's own */
+export const MAP_NOTE = 'ゲーム用に作った地図です。実際の道路・施設とは異なるところがあります。';
 
 const GRID: TileGrid = { px: 512, scales: [0.125, 0.25, 0.5, 1, 2] };
 /** pictures kept (1 MB each) */

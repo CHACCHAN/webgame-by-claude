@@ -9,8 +9,8 @@ import { AskPanel, SayPanel, sayNo, sayYes } from './Battle';
 import { BigMap } from './BigMap';
 import { closePanel, openPanel } from './link';
 import { RoamHud } from './RoamHud';
-import { RoamKeysPanel, RoamMenu, RoamSkyPanel } from './RoamMenu';
-import { useRoamUi } from './view';
+import { RoamCodePanel, RoamKeysPanel, RoamMenu, RoamSkyPanel } from './RoamMenu';
+import { useRoamUi, wholePanel } from './view';
 
 /**
  * The town with somebody driving in it: the instruments, the panels over it and the keys that open them. The driving
@@ -18,14 +18,12 @@ import { useRoamUi } from './view';
  * touch: B / ↓ asks for a battle, M / → the map, T / ← a phrase; while a request waits, Y / → and N / ← answer it.
  */
 
-/** the big panels handle their own keys */
-const whole = (p: string) => p === 'menu' || p === 'map' || p === 'sky' || p === 'keys';
-
 function act(what: 'ask' | 'map' | 'say' | 'yes' | 'no' | 'menu') {
   const { panel } = useRoamUi.getState(), hud = gameHolder.game?.roam?.hud;
   if (what === 'yes') return void sayYes();
   if (what === 'no') return void sayNo();
-  if (whole(panel)) return;
+  // (the big panels handle their own keys)
+  if (wholePanel(panel)) return;
   if (what === 'menu') return panel === 'none' ? (sfx.confirm(), openPanel('menu')) : undefined;
   if (panel !== 'none') return void (panel === what && (sfx.back(), closePanel()));
   if (what === 'ask') {
@@ -59,7 +57,7 @@ export function RoamScreen({ touch }: { touch: boolean }) {
       if (!before) return;
       const now = on.map((v, k) => v && !before[k]), { panel: open } = useRoamUi.getState(), s = useRoam.getState();
       if (now[0]) act('menu');
-      if (whole(open)) return;
+      if (wholePanel(open)) return;
       if (now[3] && s.asked) return act('yes');
       if (now[2] && (s.asked || s.asking || (s.battle && s.battle.status !== 'racing'))) return act('no');
       if (open !== 'none') return;
@@ -85,6 +83,7 @@ export function RoamScreen({ touch }: { touch: boolean }) {
       {panel === 'menu' && <RoamMenu touch={touch} />}
       {panel === 'sky' && <RoamSkyPanel />}
       {panel === 'keys' && <RoamKeysPanel touch={touch} />}
+      {panel === 'code' && <RoamCodePanel />}
       {touch && panel === 'none' && <TouchControls vehicleId={driven.carId} onPause={() => act('menu')} />}
       {touch && panel === 'none' && <RoamTouch />}
     </>

@@ -13,7 +13,7 @@ import { seatClass } from './marks';
 import { MiniMap } from './miniMap';
 import { people } from './people';
 import { metres } from './units';
-import { said, useRoamUi } from './view';
+import { said, useRoamUi, wholePanel } from './view';
 
 /**
  * The free mode's instruments over the road: map and place at the bottom left, who else drives here and what goes on
@@ -192,7 +192,7 @@ export function RoamHud({ touch, vehicle }: { touch: boolean; vehicle: CarId }) 
       names(h);
       way(h, kmh);
       race(h.race, now);
-      over(ui.panel === 'map' || ui.panel === 'menu' || ui.panel === 'sky' || ui.panel === 'keys' ? NONE : h.tags, now);
+      over(wholePanel(ui.panel) ? NONE : h.tags, now);
       if (ui.panel !== 'map') map.draw(h, people(), drive.memory.found, kmh, now);
       const near = h.near && ui.panel === 'none' && view.status !== 'solo' && !view.asking && !view.asked && !view.battle ? h.near : null;
       show(node.near, !!near);

@@ -231,6 +231,10 @@
 .roam-menu .menu-list li { justify-content: space-between; align-items: center; }
 .roam-menu .menu-list em { font-style: normal; font-size: var(--fs-s); color: var(--muted); white-space: nowrap; }
 .roam-menu .menu-list li.active em { color: var(--cyan); }
+.roam-code .pause-box { width: min(36rem, 92vw); display: grid; gap: var(--s-3); justify-items: start; }
+.roam-code p { margin: 0; font-size: var(--fs-m); line-height: 1.8; color: var(--text-2); }
+.roam-code p b { font-family: var(--font-display); letter-spacing: 0.16em; color: var(--cyan); }
+.roam-code .ol-row { width: 100%; }
 .roam-keys .pause-box { width: min(48rem, 94vw); }
 .roam-keys .controls-table { margin-bottom: var(--s-4); }
 .roam-keys .controls-table td { padding: 0.42rem 0.5rem; }

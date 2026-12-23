@@ -43,6 +43,18 @@ describe('RoamTown', () => {
     expect(town.streetAt(300, 797, Math.PI / 2)?.name).toBe('大通り');
     expect(town.streetAt(300, 820, 0)).toBeNull();
   });
+
+  it('knows where a named junction is: in the middle of its signals', () => {
+    const roads = fakeRoads(), at = roads.nodes.findIndex((n) => Math.abs(n.x / 10 - 800) < 1 && Math.abs(n.z / 10 - 800) < 1);
+    expect(at).toBeGreaterThanOrEqual(0);
+    roads.nodes[at] = { ...roads.nodes[at], signal: 5 };
+    const named = { ...index, crossings: { 中央五丁目: [5], どこにもない: [7] } } as unknown as CityIndex, t = new RoamTown(named, roads);
+    expect(t.crossings).toEqual([{ name: '中央五丁目', x: roads.nodes[at].x / 10, z: roads.nodes[at].z / 10 }]);
+    expect(t.crossingAt(820, 790, 70)?.name).toBe('中央五丁目');
+    expect(t.crossingAt(900, 790, 70)).toBeNull();
+    // (an older index has none)
+    expect(town.crossings).toEqual([]);
+  });
 });
 
 const dir = new URL('../../../../public/city/shinjuku/', import.meta.url).pathname;

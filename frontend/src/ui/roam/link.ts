@@ -15,7 +15,7 @@ import { backToCity, enterRoam, goToCourseBattle, leaveRoam, onRoam, roam, roamN
 import { currentCourseId, useSettings } from '../../store/settings';
 import { formatTime } from '../format';
 import { sfx } from '../sfx';
-import { said, tell, useRoamUi, type RoamPanel } from './view';
+import { said, tell, useRoamUi, wholePanel, type RoamPanel } from './view';
 
 /**
  * The free mode's screens, the engine (`game.roam`) and the server's side of it (`store/roam.ts`) joined together, and
@@ -34,7 +34,6 @@ export function wireRoam(game: Game) {
     saveFound(CITY, [...game.roamMemory.found]);
     const f = game.roam?.hud.found;
     tell('found', `発見　${find.name}${f ? `　${f.count} / ${f.of}` : ''}`);
-    game.audio?.chime([1047, 1568]);
   };
   game.on((e) => {
     if (e.type === 'phase' && e.phase === 'roam' && game.roam) joinDrive(game.roam);
@@ -137,7 +136,7 @@ const told = new Set<string>();
 // ---------------------------------------------------------------- panels over the world
 
 /** the wheel is let go of only for what covers the road */
-const handsOff = (p: RoamPanel) => p === 'menu' || p === 'map' || p === 'sky' || p === 'keys' || (p !== 'none' && document.querySelector('.app.touch') !== null);
+const handsOff = (p: RoamPanel) => wholePanel(p) || (p !== 'none' && document.querySelector('.app.touch') !== null);
 
 export function openPanel(panel: RoamPanel) {
   const game = gameHolder.game;
