@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RidePose } from '../vehicle/ride';
+import { TyreTrace, type TyrePose, type TyreSource } from './tyreTrace';
 
 export const GHOST_FORMAT = 1;
 export const GHOST_INTERVAL_MS = 50;
@@ -35,6 +36,7 @@ export interface GhostData {
   intervalMs: number;
   frames: GhostFrame[];
   backfires?: RecordedBackfire[];
+  tyres?: TyreTrace;
 }
 
 export interface EncodedGhost {
@@ -48,12 +50,21 @@ export interface EncodedGhost {
 export class GhostRecorder {
   frames: GhostFrame[] = [];
   private backfires: RecordedBackfire[] = [];
+  private tyres?: TyreTrace;
+  private cut = false;
   private nextT = 0;
 
   reset() {
     this.frames = [];
     this.backfires = [];
+    this.tyres = undefined;
+    this.cut = false;
     this.nextT = 0;
+  }
+
+  /** A reset may move only a few metres and fall between two samples. */
+  breakTrail() {
+    this.cut = true;
   }
 
   backfire(time: number, pulse: RecordedBackfire) {
@@ -61,8 +72,11 @@ export class GhostRecorder {
   }
 
   /** raceTime in seconds since GO */
-  sample(raceTime: number, pos: THREE.Vector3, q: THREE.Quaternion, steer: number, braking = false, reversing = false, ride?: RidePose) {
+  sample(raceTime: number, pos: THREE.Vector3, q: THREE.Quaternion, steer: number, braking = false, reversing = false,
+         ride?: RidePose, car?: TyreSource) {
     while (raceTime >= this.nextT) {
+      if (car) (this.tyres ??= new TyreTrace()).write(this.frames.length, pos, car, this.cut);
+      this.cut = false;
       this.frames.push({
         x: pos.x, y: pos.y, z: pos.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w, steer, braking, reversing,
         ride: ride && new RidePose().copy(ride),
@@ -72,7 +86,7 @@ export class GhostRecorder {
   }
 
   data(): GhostData {
-    return { intervalMs: GHOST_INTERVAL_MS, frames: this.frames.slice(), backfires: this.backfires.slice() };
+    return { intervalMs: GHOST_INTERVAL_MS, frames: this.frames.slice(), backfires: this.backfires.slice(), tyres: this.tyres };
   }
 }
 
@@ -100,7 +114,7 @@ export class GhostPlayer {
     return event && t < event.time + event.duration ? event : null;
   }
 
-  pose(t: number, pos: THREE.Vector3, q: THREE.Quaternion, ride?: RidePose) {
+  pose(t: number, pos: THREE.Vector3, q: THREE.Quaternion, ride?: RidePose, tyres?: TyrePose) {
     const f = this.data.frames;
     if (!f.length) return { steer: 0, done: true, braking: false, reversing: false };
     const x = Math.max(0, t) / (this.data.intervalMs / 1000);
@@ -116,6 +130,7 @@ export class GhostPlayer {
       steer: a.steer + (b.steer - a.steer) * k, done: i >= f.length - 1,
       braking: !!a.braking, reversing: !!a.reversing,
       ride: a.ride && b.ride && ride?.interpolate(a.ride, b.ride, k),
+      tyres: tyres && this.data.tyres?.read(i, j, k, pos, tyres),
     };
   }
 }

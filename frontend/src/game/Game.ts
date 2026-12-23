@@ -74,6 +74,8 @@ import { AudioEngine } from './audio/AudioEngine';
 import { coverShare, rainBodyOf } from './audio/rain';
 import { kindOf } from './vehicle/kinds';
 import { GhostPlayer, GhostRecorder, type GhostData, type RecordedBackfire } from './race/Ghost';
+import { tyreTrails } from './fx/tyreTrails';
+import { TyrePose } from './race/tyreTrace';
 import { RidePose } from './vehicle/ride';
 import { clamp, damp, lerp, smoothstep, wrapAngle } from './util/math';
 import { Departure } from './race/Departure';
@@ -267,9 +269,6 @@ const PUFFS = {
   exhaust: { albedo: 0.3, day: '#c4c1bd' },
   gun: { albedo: 0.5, day: '#cfc9c2' },
 };
-/** At 45 m/s each rear tyre leaves a thin puff about every 36 cm. Cap the rate for the runway, so four
- * tyres at top speed plus braking spray can coexist in the shared 700-slot pool. */
-const SPRAY = { rate: 126, maxRate: 144, intensity: 0.061 };
 /**
  * When a vehicle dips its lamps (`updateBeams`): another one's tail end is nearer than `on` m ahead of it (and
  * until it is `off` m away), no further beside its axis than `beside` m + `across` of the way there (the hot spot
@@ -418,7 +417,7 @@ export class Game {
   private recorder = new GhostRecorder();
   private rivalRecorder = new GhostRecorder();
   private replay: {
-    cars: { player: GhostPlayer; visual: CarVisual; wheelRot: number; last: THREE.Vector3; exhaust: ExhaustState }[];
+    cars: { player: GhostPlayer; visual: CarVisual; wheelRot: number; last: THREE.Vector3; exhaust: ExhaustState; tyres: TyrePose }[];
     t: number;
     duration: number;
     proj: TrackProjection;
@@ -2249,8 +2248,8 @@ export class Game {
       this.netVel.copy(r.sim.velocity);
     }
     r.lastSafe = { s, t: this.time };
-    const first = r === this.player ? 0 : 4;
-    for (let i = first; i < first + 4; i++) this.skids.break(i);
+    (r === this.player ? this.recorder : this.rivalRecorder).breakTrail();
+    this.breakTyreFx(r === this.player ? 0 : 4);
   }
 
   private updateCountdown(dt: number) {
@@ -2271,7 +2270,7 @@ export class Game {
 
   /** Per physics step: projection, recording, sector splits and finish detection. */
   private recordFrame(recorder: GhostRecorder, sim: VehicleSim, t: number) {
-    recorder.sample(t, sim.position, sim.quaternion, sim.wheels[0].steer, sim.stopLights, sim.gear === -1, sim.ride?.current);
+    recorder.sample(t, sim.position, sim.quaternion, sim.wheels[0].steer, sim.stopLights, sim.gear === -1, sim.ride?.current, sim);
   }
 
   private raceStep() {
@@ -2560,9 +2559,11 @@ export class Game {
 
   // ------------------------------------------------------------- visuals
   private updateVisuals(dt: number) {
-    if (!this.paused) this.smoke.update(dt);
-    if (!this.paused) this.exhaust.update(dt);
-    else if (this.phase !== 'replay') this.exhaust.flames.clear();
+    if (!this.paused) {
+      this.smoke.update(dt);
+      this.skids.update(dt);
+      this.exhaust.update(dt);
+    } else if (this.phase !== 'replay') this.exhaust.flames.clear();
     const alpha = clamp(this.accumulator / PHYSICS_DT, 0, 1);
     for (const r of this.racers()) {
       // A parked frame must not read as braking the maglev to a stop.
@@ -2573,7 +2574,7 @@ export class Game {
         r.visual.root.visible = r.departure.stage !== 'gone';
       }
       if (!this.paused) {
-        this.emitTyreFx(r, dt);
+        tyreTrails(r.sim, r.visual, this.env.preset.rain, dt, this.smoke, this.skids, r === this.player ? 0 : 4);
         this.emitExhaust(r, dt);
       } else if (r.exhaust.pulse) {
         r.visual.shell.updateWorldMatrix(true, false);
@@ -2734,26 +2735,11 @@ export class Game {
     return bang;
   }
 
-  private emitTyreFx(r: Racer, dt: number) {
-    const sim = r.sim;
-    const isPlayer = r === this.player;
-    const wet = this.env.preset.rain;
-    sim.wheels.forEach((w, i) => {
-      const id = (isPlayer ? 0 : 4) + i;
-      if (wet > 0 && w.grounded && !w.front && sim.speed > 9) {
-        const rate = Math.min(SPRAY.maxRate, wet * (sim.speed / 45) * SPRAY.rate);
-        this.smoke.trail(id, w, sim.velocity, rate, SPRAY.intensity, true, dt);
-      }
-      if (!w.grounded || w.skid < 0.25) {
-        this.skids.break(id);
-        return;
-      }
-      _f.copy(sim.forward);
-      this.skids.add(id, w.contactPoint, w.contactNormal, _f, w.skid);
-      const rate = w.skid * 38 * this.smoke.density;
-      // On soaked pavement a sliding tyre throws a low sheet of water into the wake.
-      this.smoke.trail(id + 8, w, sim.velocity, rate, w.skid * (1 - 0.73 * wet), wet > 0.5, dt);
-    });
+  private breakTyreFx(first: number) {
+    for (let i = first; i < first + 4; i++) {
+      this.smoke.break(i);
+      this.skids.break(i);
+    }
   }
 
   /** Cinematic replay of a finished race from the recorded ghost data. */
@@ -2774,7 +2760,7 @@ export class Game {
       });
       visual.setHeadlights(this.env.preset.lampsOn > 0.5 ? 1 : 0.6);
       this.root.add(visual.root);
-      return { player: new GhostPlayer(data), visual, wheelRot: 0, last: new THREE.Vector3(), exhaust: newExhaustState() };
+      return { player: new GhostPlayer(data), visual, wheelRot: 0, last: new THREE.Vector3(), exhaust: newExhaustState(), tyres: new TyrePose() };
     });
     this.replay = { cars, t: 0, duration: cars[0].player.duration, proj: { index: -1, s: 0, lateral: 0, height: 0 } };
     this.cinematic.reset();
@@ -2788,6 +2774,8 @@ export class Game {
       rp.t = 0;
       rp.proj.index = -1;
       this.exhaust.clear();
+      this.smoke.clear();
+      this.skids.clear();
       for (const c of rp.cars) {
         c.last.set(0, 0, 0);
         c.exhaust = newExhaustState();
@@ -2795,7 +2783,7 @@ export class Game {
       this.cinematic.reset();
     }
     rp.cars.forEach((c, i) => {
-      const pose = c.player.pose(rp.t, _v, _q, _replayRide);
+      const pose = c.player.pose(rp.t, _v, _q, _replayRide, dt > 0 ? c.tyres : undefined);
       const moved = c.last.lengthSq() > 0 ? _v.distanceTo(c.last) : 0;
       if (moved > 0 && dt > 0) _replayVelocity.subVectors(_v, c.last).divideScalar(dt);
       else _replayVelocity.set(0, 0, 0);
@@ -2806,6 +2794,10 @@ export class Game {
         position: _v, quaternion: _q, steer: pose.steer, braking: pose.braking, reversing: pose.reversing,
         ride: pose.ride, wheelRotations: pose.ride ? undefined : [c.wheelRot, c.wheelRot, c.wheelRot, c.wheelRot],
       }, dt);
+      if (dt > 0) {
+        if (!pose.tyres || pose.tyres.startsRun) this.breakTyreFx(i * 4);
+        if (pose.tyres && rp.t > 0) tyreTrails(pose.tyres, c.visual, this.env.preset.rain, dt, this.smoke, this.skids, i * 4);
+      }
       // (a jump back to the start when the replay loops is no speed)
       if (dt > 0 && moved < 5) {
         c.exhaust.time = rp.t;

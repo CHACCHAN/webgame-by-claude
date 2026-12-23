@@ -55,10 +55,10 @@ describe('marked uploads of the particles', () => {
   it('skid marks: every value written is marked', () => {
     const skid = new SkidMarks(2);
     const g = skid.mesh.geometry;
-    const check = watch([g.attributes.position as THREE.BufferAttribute, g.attributes.alpha as THREE.BufferAttribute]);
+    const check = watch([g.attributes.position as THREE.BufferAttribute, g.attributes.trace as THREE.BufferAttribute]);
     let changed = 0;
     for (let f = 0; f < 200; f++) {
-      skid.add(f % 2, v(f * 0.2, 0, 0), v(0, 1, 0), v(1, 0, 0), 0.8);
+      skid.add(f % 2, v(f * 0.2, 0, 0), v(0, 1, 0), 0.8, 0.11, false);
       if (f === 100) skid.break(0);
       changed += check();
     }
@@ -109,17 +109,12 @@ describe('marked uploads of the particles', () => {
 
 describe('a trail left by the tyres', () => {
   function trail(hz: number, spray: boolean, strength = 1, seconds = 0.4) {
-    // Construct before seeding so any internal three identifiers are distinct.
+    // Each pool seeds its own sequence, independent of three.js identifiers.
     const smoke = new TireSmoke();
-    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
-    try {
-      smoke.emit(v(9_015, 32, -3_100), v(20, -1, 8), strength, spray);
-      for (let f = 0; f < Math.round(seconds * hz); f++) smoke.update(1 / hz);
-      const pool = (smoke as unknown as { pool: Pooled }).pool.attributes;
-      return [...pool[0].array.slice(0, 3), pool[1].getX(0), pool[2].getX(0)];
-    } finally {
-      random.mockRestore();
-    }
+    smoke.emit(v(9_015, 32, -3_100), v(20, -1, 8), strength, spray);
+    for (let f = 0; f < Math.round(seconds * hz); f++) smoke.update(1 / hz);
+    const pool = (smoke as unknown as { pool: Pooled }).pool.attributes;
+    return [...pool[0].array.slice(0, 3), pool[1].getX(0), pool[2].getX(0)];
   }
 
   for (const spray of [false, true]) {
@@ -146,22 +141,17 @@ describe('a trail left by the tyres', () => {
   it('preserves count and spacing without grouping weak spray at high frame rates', () => {
     const run = (hz: number) => {
       const smoke = new TireSmoke();
-      const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
       const wheel = { contactPoint: v(0, 0, 0), contactNormal: v(0, 1, 0) };
       const velocity = v(20, 0, 0);
-      try {
-        for (let t = 1; t <= hz / 2; t++) {
-          wheel.contactPoint.x = 20 * t / hz;
-          smoke.update(1 / hz);
-          smoke.trail(1, wheel, velocity, 47, 0.07, true, 1 / hz);
-        }
-        const [p, , a] = (smoke as unknown as { pool: Pooled }).pool.attributes;
-        expect(a.getX(22)).toBeGreaterThan(0);
-        expect(a.getX(23)).toBe(0);
-        return Array.from({ length: 23 }, (_, i) => p.getX(i));
-      } finally {
-        random.mockRestore();
+      for (let t = 1; t <= hz / 2; t++) {
+        wheel.contactPoint.x = 20 * t / hz;
+        smoke.update(1 / hz);
+        smoke.trail(1, wheel, velocity, 47, 0.07, true, 1 / hz);
       }
+      const [p, , a] = (smoke as unknown as { pool: Pooled }).pool.attributes;
+      expect(a.getX(22)).toBeGreaterThan(0);
+      expect(a.getX(23)).toBe(0);
+      return Array.from({ length: 23 }, (_, i) => p.getX(i));
     };
     const fast = run(240), slow = run(20);
     for (let i = 0; i < fast.length; i++) expect(slow[i]).toBeCloseTo(fast[i], 4);
@@ -169,20 +159,15 @@ describe('a trail left by the tyres', () => {
 
   it('spreads multiple births in a long frame across the wheel’s path', () => {
     const smoke = new TireSmoke();
-    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
-    try {
-      smoke.trail(2, { contactPoint: v(100, 0, 0), contactNormal: v(0, 1, 0) }, v(45, 0, 0), 40, 0.25, true, 0.1);
-      const [p, , a] = (smoke as unknown as { pool: Pooled }).pool.attributes;
-      for (let i = 1; i < 4; i++) {
-        expect(p.getX(i)).toBeGreaterThan(p.getX(i - 1) + 0.75);
-        expect(a.getX(i)).toBeGreaterThan(a.getX(i - 1));
-      }
-      expect(p.getX(0)).toBeGreaterThan(95.5);
-      expect(p.getX(3)).toBe(100);
-      expect(a.getX(3)).toBeGreaterThan(0);
-      expect(a.getX(4)).toBe(0);
-    } finally {
-      random.mockRestore();
+    smoke.trail(2, { contactPoint: v(100, 0, 0), contactNormal: v(0, 1, 0) }, v(45, 0, 0), 40, 0.25, true, 0.1);
+    const [p, , a] = (smoke as unknown as { pool: Pooled }).pool.attributes;
+    for (let i = 1; i < 4; i++) {
+      expect(p.getX(i)).toBeGreaterThan(p.getX(i - 1) + 0.75);
+      expect(a.getX(i)).toBeGreaterThan(a.getX(i - 1));
     }
+    expect(p.getX(0)).toBeGreaterThan(95.5);
+    expect(p.getX(3)).toBe(100);
+    expect(a.getX(3)).toBeGreaterThan(0);
+    expect(a.getX(4)).toBe(0);
   });
 });
