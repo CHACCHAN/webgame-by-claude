@@ -86,7 +86,7 @@ final class RoamStreet
      * else in the fullest world with a free one, else in a new one. A seat elsewhere is given up. Coming in is
      * always a new sitting: a battle or a request of the one before is over for them.
      *
-     * @param  array{car_id: string, color: ?string, time_of_day: string}  $as
+     * @param  array{car_id: string, color: ?string, time_of_day: string, accepts: bool}  $as
      * @return array<string, mixed>
      */
     public static function join(Player $player, string $city, ?string $code, array $as): array
@@ -279,21 +279,22 @@ final class RoamStreet
     }
 
     /**
-     * @param  array{car_id: string, color: ?string, time_of_day: string}  $as
+     * @param  array{car_id: string, color: ?string, time_of_day: string, accepts: bool}  $as
      * @return array<string, mixed>
      */
     private function seat(Player $player, array $as): array
     {
         $members = $this->members();
+        $as += ['since_ms' => $this->now, 'seen_at' => now()];
         if ($me = $members->get($player->id)) {
             $this->dropOut($player->id);
-            $me->update($as + ['seen_at' => now(), 'x' => null, 'z' => null]);
+            $me->update($as + ['x' => null, 'z' => null]);
         } else {
             $slot = 0;
             while ($members->contains('slot', $slot)) {
                 $slot++;
             }
-            $me = $this->world->members()->create($as + ['player_id' => $player->id, 'slot' => $slot, 'seen_at' => now()]);
+            $me = $this->world->members()->create($as + ['player_id' => $player->id, 'slot' => $slot]);
         }
         $this->news('roam.member', ['member' => $me->payload()]);
 

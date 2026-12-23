@@ -126,7 +126,7 @@ class RoamTest extends TestCase
         $this->assertEqualsWithDelta(now()->getTimestampMs(), $first->json('server_time_ms'), 1);
         $this->assertSame([[
             'id' => $a->id, 'name' => 'A', 'slot' => 0, 'car_id' => 'raijin', 'color' => '#1e5aa8', 'time_of_day' => 'dawn',
-            'accepts' => true, 'x' => null, 'z' => null, 'wins' => 0, 'losses' => 0,
+            'accepts' => true, 'x' => null, 'z' => null, 'since_ms' => now()->getTimestampMs(), 'wins' => 0, 'losses' => 0,
         ]], $first->json('members'));
 
         [$b, $hb] = $this->player('B');
@@ -207,12 +207,19 @@ class RoamTest extends TestCase
         [$one] = $this->street('A', 'B', 'C');
         config(['game.roam.max_players' => 3]);
         [$d, $hd] = $this->player('D');
-        $two = $this->join($hd)->json('code');
+        $before = $this->join($hd);
+        $two = $before->json('code');
         // somebody leaves the fuller world: a new player would go there, but this one still has a seat
         RoamMember::where('slot', 0)->where('roam_world_id', RoamWorld::where('code', $one)->sole()->id)->delete();
-        $this->join($hd, ['car_id' => 'e231', 'color' => '#80C241'])->assertOk()->assertJsonPath('code', $two)
+        $this->travel(3)->seconds();
+        $this->join($hd, ['car_id' => 'e231', 'color' => '#80C241', 'accepts' => false])->assertOk()->assertJsonPath('code', $two)
             ->assertJsonCount(1, 'members')->assertJsonPath('members.0.id', $d->id)->assertJsonPath('members.0.car_id', 'e231')
-            ->assertJsonPath('members.0.color', '#80c241');
+            ->assertJsonPath('members.0.color', '#80c241')->assertJsonPath('members.0.accepts', false)
+            // a new sitting: the page that had the seat sees by this that another one has it now …
+            ->assertJsonPath('members.0.since_ms', $before->json('members.0.since_ms') + 3000);
+        // … which a beat does not change
+        $this->travel(3)->seconds();
+        $this->postJson("/api/roam/{$two}/beat", [], $hd)->assertOk()->assertJsonPath('members.0.since_ms', $before->json('members.0.since_ms') + 3000);
     }
 
     public function test_the_fighters_stay_out_of_the_city(): void

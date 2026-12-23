@@ -32,6 +32,8 @@ return new class extends Migration
             // where they were at the last report, to 10 m (null: nowhere yet)
             $table->integer('x')->nullable();
             $table->integer('z')->nullable();
+            // when this sitting began (unix epoch ms): a page that finds another number here has been followed by another
+            $table->unsignedBigInteger('since_ms');
             $table->timestamp('seen_at')->index();
             $table->timestamps();
             $table->unique(['roam_world_id', 'slot']);

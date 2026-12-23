@@ -37,12 +37,14 @@ class RoamController extends Controller
             'color' => self::COLOR_RULE,
             'code' => ['sometimes', 'nullable', 'string', 'max:8'],
             'time_of_day' => ['sometimes', 'string', Rule::in(config('game.times_of_day'))],
+            'accepts' => ['sometimes', 'boolean'],
         ], self::messages());
         $code = trim($data['code'] ?? '');
         $seen = RoamStreet::join($this->player($request), $data['city'], $code === '' ? null : $code, [
             'car_id' => $data['car_id'],
             'color' => self::color($data),
             'time_of_day' => $data['time_of_day'] ?? 'night',
+            'accepts' => $data['accepts'] ?? true,
         ]);
 
         return response()->json($seen + ['limits' => [
