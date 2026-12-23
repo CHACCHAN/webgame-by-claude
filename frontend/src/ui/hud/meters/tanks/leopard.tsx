@@ -205,7 +205,7 @@ export const Leopard2 = ({ touch }: ClusterProps) =>
       <Figure x={119} y={10} w={96} h={42} size={50} base={0.93} wd={92} wt={650} color={c('ink')} value={kmh} />
       <Figure x={122} y={52} w={40} h={16} size={15} base={0.86} anchor="start" color={c('live-2')} wt={700} value={(f) => (forward(f) === 'D' ? `G${Math.max(1, f.hud.gear)}` : forward(f))} />
       <Bar x={122} y={73} w={94} h={6} value={(f) => f.hud.rpm / 2800} color={c('live-2')} steps={94} />
-      <Figure x={142} y={95} w={20} h={12} size={12} base={0.84} anchor="start" value={rounds} />
+      <Figure x={145} y={95} w={20} h={12} size={12} base={0.84} anchor="start" value={rounds} />
       <Word x={166} y={84} w={50} h={11} t="GELADEN" on={loaded} size={7.6} wd={92} />
       <Word x={166} y={97} w={50} h={11} t="BEREIT" on={laid} size={7.6} wd={92} />
       <Figure x={122} y={83} w={40} h={12} size={11} base={0.84} anchor="start" value={(f) => `${range(f)} m`} />

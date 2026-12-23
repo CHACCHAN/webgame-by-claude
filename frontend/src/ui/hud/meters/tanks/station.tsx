@@ -160,7 +160,7 @@ export function GunSide({ id, x, y, r, k = 1.6, ink = c('ink'), color = c('live'
   );
 }
 
-/** The next round on its way into the breech: it slides in as it is loaded and stands lit when it is home. */
+/** The next round on its way into the breech: it slides in as it is loaded and stands lit when it is home; none is there once the rack is empty. */
 export function Breech({ x, y, w = 108, round = 'round', lit = 'go' }: { x: number; y: number; w?: number; round?: string; lit?: string }) {
   const id = useId(), h = 20, run = w * 0.56;
   const shell = (fill: string) => (
@@ -177,7 +177,7 @@ export function Breech({ x, y, w = 108, round = 'round', lit = 'go' }: { x: numb
         <rect x={x} y={y + 2.5} width={run + 4} height={15} rx={2} fill={g('black', 0.42)} />
       </Face>
       <Region x={x} y={y} w={run + 40} h={h} of={[x, y, run + 40, h]} className="mt-window">
-        <Moving x={x} y={y} w={56} h={h} at={(f) => `translateX(${Math.round(((loading(f) * (run - 2)) / 56) * 200) / 2}%)`}>{shell(c(round))}</Moving>
+        <Moving x={x} y={y} w={56} h={h} at={(f) => `translateX(${rounds(f) === '0' ? -110 : Math.round(((loading(f) * (run - 2)) / 56) * 200) / 2}%)`}>{shell(c(round))}</Moving>
         <Lamp x={x + run - 2} y={y} w={56} h={h} on={loaded}><g transform={`translate(${run - 2} 0)`}>{shell(c(lit))}</g></Lamp>
       </Region>
       {/* the breech ring and the barrel over it */}

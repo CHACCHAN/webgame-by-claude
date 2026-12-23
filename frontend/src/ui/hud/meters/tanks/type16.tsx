@@ -154,7 +154,7 @@ export const Type16 = ({ touch }: ClusterProps) =>
       <Figure x={119} y={10} w={96} h={42} size={50} base={0.93} wd={92} wt={650} color={c('ink')} value={kmh} />
       <Figure x={122} y={52} w={40} h={16} size={15} base={0.86} anchor="start" color={c('live')} wt={700} value={gear} />
       <Bar x={122} y={73} w={94} h={6} value={(f) => f.hud.rpm / 2280} color={c('needle')} steps={94} />
-      <Figure x={142} y={95} w={20} h={12} size={12} base={0.84} anchor="start" value={rounds} />
+      <Figure x={145} y={95} w={20} h={12} size={12} base={0.84} anchor="start" value={rounds} />
       <Word x={166} y={84} w={50} h={11} t="装填" on={loaded} size={8.6} font="jp" />
       <Word x={166} y={97} w={50} h={11} t="照準" on={laid} size={8.6} font="jp" />
       <Figure x={122} y={83} w={40} h={12} size={11} base={0.84} anchor="start" value={(f) => `${range(f)} m`} />
