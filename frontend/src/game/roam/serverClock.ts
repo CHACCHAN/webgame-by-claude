@@ -1,7 +1,8 @@
 /**
- * The server's clock as this game knows it. Every answer says what time it was there; how far that is off can be told
- * to within half the exchange's round trip. The best exchange so far counts, growing a little worse with time because
- * no two clocks run alike. An exchange that contradicts it (the machine slept, its clock was set) replaces it at once.
+ * The server's clock as this game knows it. Every answer says what time it was there as it left, and how long the
+ * server had worked on it: the rest of the wait is the way there and back, and the clock is known to within half of
+ * that. The best exchange so far counts, growing a little worse with time because no two clocks run alike. An exchange
+ * that contradicts it (the machine slept, its clock was set) replaces it at once.
  *
  * A battle's green light, a request's end and the city's traffic lights are read off it.
  */
@@ -23,9 +24,11 @@ export class ServerClock {
     return this.bound + (this.now() - this.taken) * DRIFT;
   }
 
-  /** An answer asked for at `sent` (ours), said to be of `server` (theirs), here at `arrived` (ours). */
-  sample(sent: number, server: number, arrived: number) {
-    const bound = Math.max(0, arrived - sent) / 2, offset = server - (sent + arrived) / 2;
+  /** An answer asked for at `sent` (ours), here at `arrived` (ours); it left at `server` (theirs) after `took` ms of work. */
+  sample(sent: number, server: number, arrived: number, took = 0) {
+    // (more work than there was waiting: that figure is worth nothing)
+    const worked = took > 0 && took <= arrived - sent ? took : 0;
+    const bound = Math.max(0, arrived - sent - worked) / 2, offset = server - worked / 2 - (sent + arrived) / 2;
     const before = this.bound + (arrived - this.taken) * DRIFT;
     if (this.offset !== null && bound > before && Math.abs(offset - this.offset) <= bound + before + SLACK) return;
     this.offset = offset;

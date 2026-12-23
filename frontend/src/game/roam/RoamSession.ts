@@ -12,7 +12,7 @@ import { WorldBook } from './WorldBook';
  *
  * The mode never depends on it: without a server, or without a live channel, the player is `solo` and drives on alone,
  * and it tries again in the background. Free of the DOM: the API, the channel, the clock and the timers are handed in
- * (`RoamIO`; `store/roam.ts` has the page's, `roam.test.ts` made-up ones, `tools/roam-smoke.ts` real ones in Node).
+ * (`RoamIO`; `store/roam.ts` has the page's, `__tests__/fakeStreet.ts` made-up ones, `tools/roam-stack.ts` real ones in Node).
  */
 
 export type RoamStatus =
@@ -120,6 +120,8 @@ const AGAIN_MS = [5_000, 15_000, 45_000, 120_000, 300_000];
 const NOT_PRUNED_MS = 60_000;
 /** news on their way get so long before the whole is asked for (they overtake each other) */
 const MISSING_MS = 400;
+/** a request for a seat waits no longer than this for the one before it (that may never be answered) */
+const TURN_MS = 5_000;
 /** how often a finish is sent again that did not get through */
 const FINISH_AGAIN_MS = 2_000;
 
@@ -166,6 +168,8 @@ export class RoamSession {
   private strict = true;
   private tries = 0;
   private lastAnswer = -Infinity;
+  /** a request that takes or gives up a seat is on its way (`inTurn`) */
+  private turn: Promise<void> | null = null;
   /** a beat is on its way, and another one is wanted after it (what is asked for may have happened since it left) */
   private beating = false;
   private beatAgain = false;
@@ -200,6 +204,39 @@ export class RoamSession {
     this.tries = 0;
     this.show({ ...NOWHERE, status: 'joining', city: seat.city });
     return this.sitDown(seat.code);
+  }
+
+  /**
+   * To another world, by its code (a friend's). False: it cannot be had (`view.error` says why), and the player stays
+   * where they are; a battle they are in is given up only when it works.
+   */
+  async move(code: string): Promise<boolean> {
+    if (!this.seat || this.view.busy) return false;
+    this.patch({ busy: true, error: null });
+    // (one that is on its way in the background may still change where the player is)
+    await this.turn;
+    const { seat, stay } = this;
+    if (!seat) return false;
+    this.stop('again');
+    this.patch({ busy: true });
+    try {
+      const player = await this.io.player(), world = await this.askForSeat(player, seat, code);
+      if (!world) return false;
+      const from = this.view.code;
+      this.end();
+      this.player = player;
+      this.quiet = false;
+      this.tries = 0;
+      this.show({ ...NOWHERE, status: 'joining', city: seat.city, code: from });
+      this.settleIn(world, player);
+      return true;
+    } catch (e) {
+      if (stay === this.stay) {
+        this.patch({ busy: false, error: wordsOf(e) });
+        if (this.view.status === 'solo') this.tryAgain();
+      }
+      return false;
+    }
   }
 
   /** Out of it: the seat is free again. (Also the last thing a page does that is being closed.) */
@@ -257,23 +294,8 @@ export class RoamSession {
       const player = await this.io.player();
       if (stay !== this.stay) return this.view.status;
       this.player = player;
-      const { code: _, ...rest } = seat;
-      const world = await this.timed(() => this.io.api.join(player, { ...rest, ...(code ? { code } : {}) }));
-      if (stay !== this.stay) {
-        // (left while the answer was on its way: the seat is given back; one who has come in again since has moved it)
-        if (!this.seat) void this.io.api.leave(player, world.code).catch(() => undefined);
-        return this.view.status;
-      }
-      const from = this.view.code;
-      this.seen = null;
-      this.since = world.members.find((m) => m.id === world.me)?.since_ms ?? 0;
-      this.seat = { ...seat, code: world.code };
-      this.patch({ selfId: world.me, limits: world.limits ?? this.view.limits, ...(this.quiet ? {} : { status: 'online', error: null }) });
-      this.take(world);
-      if (from && from !== world.code) this.onEvent({ type: 'moved', from, to: world.code });
-      this.after('beat', this.beatMs, () => void this.beat());
-      this.after('alone', FIRST_LINK_MS, () => this.goSolo());
-      void this.open(world.channel, player);
+      const world = await this.askForSeat(player, seat, code);
+      if (world) this.settleIn(world, player);
     } catch (e) {
       if (stay !== this.stay) return this.view.status;
       // (a world one comes back to can be gone or full by now: any other will do)
@@ -288,6 +310,43 @@ export class RoamSession {
       } else this.goSolo();
     }
     return this.view.status;
+  }
+
+  /** Null: the player has left while the answer was on its way (the seat is given back; who has come in again since has moved it). */
+  private async askForSeat(player: StoredPlayer, seat: RoamSeat, code: string | undefined): Promise<RoamWorld | null> {
+    const { stay } = this, { code: _, ...rest } = seat;
+    const world = await this.inTurn(() => this.timed(() => this.io.api.join(player, { ...rest, ...(code ? { code } : {}) })));
+    if (stay === this.stay) return world;
+    if (!this.seat) void this.inTurn(() => this.io.api.leave(player, world.code)).catch(() => undefined);
+    return null;
+  }
+
+  /** The seat is there: what goes on in this world, and its channel. */
+  private settleIn(world: RoamWorld, player: StoredPlayer) {
+    const from = this.view.code;
+    this.seen = null;
+    this.since = world.members.find((m) => m.id === world.me)?.since_ms ?? 0;
+    this.seat = { ...this.seat!, code: world.code };
+    this.patch({ selfId: world.me, limits: world.limits ?? this.view.limits, ...(this.quiet ? {} : { status: 'online', error: null }) });
+    this.take(world);
+    if (from && from !== world.code) this.onEvent({ type: 'moved', from, to: world.code });
+    this.after('beat', this.beatMs, () => void this.beat());
+    this.after('alone', FIRST_LINK_MS, () => this.goSolo());
+    void this.open(world.channel, player);
+  }
+
+  /**
+   * Requests that take or give up a seat go one after another, also those of an earlier stay: the server would else
+   * be free to do the last one first. (At once when none is on its way: a page that is being closed has no later.)
+   */
+  private inTurn<T>(call: () => Promise<T>): Promise<T> {
+    const wait = this.turn && Promise.race([this.turn, new Promise<void>((r) => this.io.after(TURN_MS, r))]);
+    const run = wait ? wait.then(call) : call();
+    const done: Promise<void> = run.then(() => undefined, () => undefined).then(() => {
+      if (this.turn === done) this.turn = null;
+    });
+    this.turn = done;
+    return run;
   }
 
   private async open(channel: string, player: StoredPlayer) {
@@ -339,11 +398,16 @@ export class RoamSession {
     this.end();
     this.quiet = true;
     this.show({ ...NOWHERE, status: 'solo', error: view.error, city: this.seat?.city ?? null, code: view.code });
+    this.tryAgain();
+  }
+
+  private tryAgain() {
     this.after('again', AGAIN_MS[Math.min(this.tries++, AGAIN_MS.length - 1)], () => void this.sitDown(this.seat?.code));
   }
 
   private giveUpSeat() {
-    if (this.book.code && this.player) void this.io.api.leave(this.player, this.book.code).catch(() => undefined);
+    const { player } = this, { code } = this.book;
+    if (code && player) void this.inTurn(() => this.io.api.leave(player, code)).catch(() => undefined);
   }
 
   /** The end of a stay: nothing of it goes on. */
@@ -519,7 +583,7 @@ export class RoamSession {
     const sent = this.io.now(), stay = this.stay;
     const world = await call();
     const now = this.io.now();
-    this.clock.sample(sent, world.server_time_ms, now);
+    this.clock.sample(sent, world.server_time_ms, now, world.server_took_ms);
     if (stay === this.stay) this.lastAnswer = now;
     return world;
   }

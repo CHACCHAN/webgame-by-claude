@@ -95,7 +95,7 @@ export class FakeStreet {
   private seen(w: World, me: number): RoamWorld {
     const mine = (ids: number[]) => ids.includes(me);
     return JSON.parse(JSON.stringify({
-      code: w.code, city: 'shinjuku', channel: `presence-roam.${w.code}`, rev: w.rev, server_time_ms: this.now, me, members: w.members,
+      code: w.code, city: 'shinjuku', channel: `presence-roam.${w.code}`, rev: w.rev, server_time_ms: this.now, server_took_ms: 0, me, members: w.members,
       challenges: w.challenges.filter((c) => c.status === 'open' || mine([c.from, ...c.to.map((t) => t.id)])),
       battles: w.battles.filter((b) => b.status === 'racing' || mine(b.racers.map((r) => r.id))),
       limits: { max_players: this.max, max_asked: 3, beat_ms: 25_000, ask_ms: 25_000, route: { min_m: 400, max_m: 8000, max_points: 200, max_checkpoints: 24 } },

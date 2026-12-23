@@ -64,6 +64,90 @@ describe('a stay in the free mode', () => {
     expect(b.view.code).not.toBe(a.view.code);
   });
 
+  it('moves to a friend\'s world by its code, and stays where it is when that cannot be had', async () => {
+    const time = new FakeTime(), s = new FakeStreet(time);
+    s.max = 2;
+    const [a, b, c, d] = [1, 2, 3, 4].map((id) => new Player(s, id));
+    for (const p of [a, b, c]) {
+      void p.enter();
+      await time.run(200);
+    }
+    const [one, two] = [a.view.code!, c.view.code!];
+    expect(two).not.toBe(one);
+    for (const p of [a, b, c]) p.told();
+    const wrong = a.session.move('NOPE1');
+    expect(a.view.busy).toBe(true);
+    await time.run(200);
+    expect(await wrong).toBe(false);
+    expect(a.view).toMatchObject({ status: 'online', code: one, error: 'この街は見つかりません。コードを確認してください', busy: false });
+    expect(a.view.members.map((m) => m.id)).toEqual([1, 2]);
+    expect([a.told(), b.told()]).toEqual([[], []]);
+
+    a.views = [];
+    const move = a.session.move(two);
+    // (pressed twice)
+    expect(await a.session.move(two)).toBe(false);
+    await time.run(200);
+    expect(await move).toBe(true);
+    expect(a.view).toMatchObject({ status: 'online', code: two, error: null, busy: false });
+    expect(a.view.members.map((m) => m.id).sort()).toEqual([1, 3]);
+    expect(a.views.some((v) => v.status === 'off')).toBe(false);
+    expect(a.told()).toEqual(['link', 'moved', 'link']);
+    expect([b.told(), c.told()]).toEqual([['left'], ['joined']]);
+    // the seat goes along: a reload of the page's state comes back to the same one
+    expect(a.session.seatNow?.code).toBe(two);
+    // full
+    const full = b.session.move(two);
+    await time.run(200);
+    expect(await full).toBe(false);
+    expect(b.view).toMatchObject({ status: 'online', code: one, error: 'この街は満員です（最大24人）' });
+    expect(await d.session.move(one)).toBe(false);
+
+    // alone: it is tried, and it goes on as before when it does not work
+    s.down = true;
+    void d.enter();
+    await time.run(200);
+    expect(d.view.status).toBe('solo');
+    const none = d.session.move(one);
+    await time.run(200);
+    expect(await none).toBe(false);
+    expect(d.view).toMatchObject({ status: 'solo', error: 'サーバーに接続できません' });
+    s.down = false;
+    const there = d.session.move(one);
+    await time.run(200);
+    expect(await there).toBe(true);
+    expect(d.view).toMatchObject({ status: 'online', code: one });
+    expect(d.view.members.map((m) => m.id).sort()).toEqual([2, 4]);
+  });
+
+  it('keeps going out and coming in again in that order, however the requests travel', async () => {
+    const { time, s, players: [a, b] } = await street(2);
+    s.lag.answer = 600;
+    a.session.leave();
+    s.lag.answer = 20;
+    const back = a.enter();
+    await time.run(1000);
+    expect(await back).toBe('online');
+    expect(a.view.members.map((m) => m.id).sort()).toEqual([1, 2]);
+    expect(s.worlds[0].members.map((m) => m.id).sort()).toEqual([1, 2]);
+    expect(b.told()).toEqual(['left', 'joined']);
+    // in and out and in again before the first answer is there (React mounts a screen twice in development)
+    a.session.leave();
+    await time.run(1000);
+    void a.enter();
+    a.session.leave();
+    void a.enter();
+    await time.run(1000);
+    expect(a.view.status).toBe('online');
+    expect(s.worlds[0].members.map((m) => m.id).sort()).toEqual([1, 2]);
+    await time.run(60_000);
+    expect(a.view.status).toBe('online');
+    // the last thing of a page that is being closed is sent at once
+    s.calls = [];
+    a.session.leave();
+    expect(s.calls).toEqual(['leave']);
+  });
+
   it('goes on alone without a server, and is with the others once there is one', async () => {
     const time = new FakeTime(), s = new FakeStreet(time), a = new Player(s, 1);
     s.down = true;
@@ -419,7 +503,7 @@ describe('phrases', () => {
 
 describe('WorldBook', () => {
   const m = (id: number, over: Partial<RoamMember> = {}): RoamMember => ({ id, name: `P${id}`, slot: id, car_id: 'hayate', color: null, time_of_day: 'night', accepts: true, x: null, z: null, since_ms: 1, wins: 0, losses: 0, ...over });
-  const world = (rev: number, members: RoamMember[], code = 'AAAAA'): RoamWorld => ({ code, city: 'shinjuku', channel: `presence-roam.${code}`, rev, server_time_ms: 0, me: 1, members, challenges: [], battles: [] });
+  const world = (rev: number, members: RoamMember[], code = 'AAAAA'): RoamWorld => ({ code, city: 'shinjuku', channel: `presence-roam.${code}`, rev, server_time_ms: 0, server_took_ms: 0, me: 1, members, challenges: [], battles: [] });
 
   it('lays the news over the last whole, whichever comes first', () => {
     const b = new WorldBook();
@@ -479,6 +563,23 @@ describe('the server\'s clock', () => {
     c.sample(600_000, 601_000 + 3_600_000 + 100, 600_200);
     t = 600_200;
     expect(c.serverNow()).toBe(601_000 + 3_600_000 + 200);
+  });
+
+  it('does not take the server\'s work for the way', () => {
+    // the server is 1000 ahead: 10 ms there, 200 of work, 6 back
+    let t = 216;
+    const c = new ServerClock(() => t);
+    c.sample(0, 1210, 216, 200);
+    expect(Math.abs(c.serverNow() - 1216)).toBeLessThanOrEqual(8);
+    expect(c.error).toBe(8);
+    // (without that figure it would be 102 off)
+    const d = new ServerClock(() => t);
+    d.sample(0, 1210, 216);
+    expect(d.serverNow() - 1216).toBe(102);
+    // one that cannot be is not believed
+    c.sample(300, 1310, 320, 5000);
+    t = 320;
+    expect(c.error).toBeCloseTo(8 + 0.0104, 6);
   });
 });
 

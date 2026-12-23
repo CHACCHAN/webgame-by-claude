@@ -41,15 +41,15 @@ try {
   check('A is told of B', a.view.members.map((m) => m.name).join() === '走り屋A,走り屋B' && JSON.stringify(a.view.members) === JSON.stringify(b.view.members));
   check('both on the channel', await until(() => games.every((g) => g.events.some((e) => e.type === 'link' && e.states)), 5000));
 
-  // ---- towards each other: from 750 m at 60 m/s, past at 5 m, on to the other side
+  // ---- towards each other: from 950 m at 60 m/s, past at 5 m, on to the other side
   const from = now();
-  a.way = (at) => ({ x: -750 + 0.06 * (at - from), z: 0, vx: 60, vz: 0 });
+  a.way = (at) => ({ x: -950 + 0.06 * (at - from), z: 0, vx: 60, vz: 0 });
   b.way = parked(0, 5);
   const bands: Record<string, { from: number; got: number; err: number[]; last: number }> = {};
   each = () => {
     const p = b.net.peer(a.id)!, d = a.way(now()).x, away = Math.abs(d);
     // (the rate looks a second ahead, and the clocks need a packet or two each way first)
-    const band = away > 660 && away < 700 ? '> 600 m' : away > 280 && away < 540 ? '200 – 600 m' : away > 130 && away < 190 ? '60 – 200 m' : away < 50 ? '< 60 m' : null;
+    const band = away > 670 && away < 870 ? '> 600 m' : away > 280 && away < 540 ? '200 – 600 m' : away > 130 && away < 190 ? '60 – 200 m' : away < 50 ? '< 60 m' : null;
     if (!band || d > 50 || !b.net.link.peer(a.id).stats().synced) return;
     const seen = bands[band] ??= { from: now(), got: heard(), err: [], last: 0 };
     seen.last = now();
@@ -87,7 +87,7 @@ try {
   const battle = battles[0].battle;
   check('the same battle for both', JSON.stringify(battles[0].battle) === JSON.stringify(battles[1].battle) && battle.racers.length === 2, `grid ${battle.racers.map((r) => r.name).join(', ')}`);
   const green = games.map((g) => g.session.clock.toLocal(battle.start_at_ms));
-  check('the green light at the same moment', Math.abs(green[0] - green[1]) < 40, `${f(Math.abs(green[0] - green[1]))} ms apart, in ${f((green[0] - now()) / 1000)} s; clocks to ± ${games.map((g) => f(g.session.clock.error)).join(' / ')} ms`);
+  check('the green light at the same moment', Math.abs(green[0] - green[1]) < 20, `${f(Math.abs(green[0] - green[1]))} ms apart, in ${f((green[0] - now()) / 1000)} s; clocks to ± ${games.map((g) => f(g.session.clock.error)).join(' / ')} ms`);
   check('they are rivals to each other', a.net.peer(b.id)!.rival && b.net.peer(a.id)!.rival);
 
   // to the grid, the lights, and off: A at 80 m/s, B at 60
@@ -151,6 +151,10 @@ try {
   check('A refuses, B hears it', (await b.event('settled', n)).challenge.status === 'refused');
   check('asking again at once is not taken', !(await b.session.ask({ kind: 'sprint', to: [a.id], time_of_day: 'dawn', route })), b.view.error);
   b.session.clearError();
+
+  // ---- a friend's code that does not exist: told, and nothing else changes
+  check('a wrong code leaves A where it is', !(await a.session.move('ZZZZZ')) && a.view.status === 'online' && a.view.members.length === 2, a.view.error);
+  a.session.clearError();
 
   // ---- a word, another vehicle
   const said = b.events.length;

@@ -47,7 +47,7 @@ class RoamController extends Controller
             'accepts' => $data['accepts'] ?? true,
         ]);
 
-        return response()->json($seen + ['limits' => [
+        return self::scene($request, $seen + ['limits' => [
             'max_players' => (int) config('game.roam.max_players'),
             'max_asked' => (int) config('game.roam.max_asked'),
             'beat_ms' => (int) config('game.roam.beat_ms'),
@@ -86,7 +86,7 @@ class RoamController extends Controller
     /** Also the last word of a page that is being closed (a `fetch` with `keepalive`). */
     public function leave(Request $request, string $code): JsonResponse
     {
-        return $this->change($request, $code, fn (RoamStreet $s, RoamMember $me) => $s->leave($me));
+        return response()->json(RoamStreet::change($code, $this->player($request), fn (RoamStreet $s, RoamMember $me) => $s->leave($me)));
     }
 
     /**
@@ -141,7 +141,24 @@ class RoamController extends Controller
 
     private function change(Request $request, string $code, \Closure $do): JsonResponse
     {
-        return response()->json(RoamStreet::change($code, $this->player($request), $do));
+        return self::scene($request, RoamStreet::change($code, $this->player($request), $do));
+    }
+
+    /**
+     * The answer, with the time it leaves (all games of a battle start by this clock) and how much of the wait for it
+     * was this server's work: what remains is the way here and back, half of which is what a game does not know
+     * (frontend game/roam/serverClock.ts).
+     *
+     * @param  array<string, mixed>  $seen
+     */
+    private static function scene(Request $request, array $seen): JsonResponse
+    {
+        $since = (float) $request->server('REQUEST_TIME_FLOAT', microtime(true));
+
+        return response()->json($seen + [
+            'server_time_ms' => now()->getTimestampMs(),
+            'server_took_ms' => max(0, (int) round((microtime(true) - $since) * 1000)),
+        ]);
     }
 
     private function player(Request $request): Player

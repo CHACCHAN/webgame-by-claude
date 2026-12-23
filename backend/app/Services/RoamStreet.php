@@ -580,7 +580,6 @@ final class RoamStreet
             'city' => $this->world->city,
             'channel' => 'presence-'.$this->world->channelName(),
             'rev' => $this->world->rev,
-            'server_time_ms' => now()->getTimestampMs(),
             'me' => $playerId,
             'members' => $this->members()->map(fn (RoamMember $m) => $m->payload())->values()->all(),
             'challenges' => $this->world->challenges()->get()

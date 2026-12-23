@@ -124,6 +124,8 @@ class RoamTest extends TestCase
         $this->assertMatchesRegularExpression('/^[A-HJ-NP-Z2-9]{5}$/', $code);
         $this->assertSame("presence-roam.{$code}", $first->json('channel'));
         $this->assertEqualsWithDelta(now()->getTimestampMs(), $first->json('server_time_ms'), 1);
+        $this->assertIsInt($first->json('server_took_ms'));
+        $this->assertThat($first->json('server_took_ms'), $this->logicalAnd($this->greaterThanOrEqual(0), $this->lessThan(20_000)));
         $this->assertSame([[
             'id' => $a->id, 'name' => 'A', 'slot' => 0, 'car_id' => 'raijin', 'color' => '#1e5aa8', 'time_of_day' => 'dawn',
             'accepts' => true, 'x' => null, 'z' => null, 'since_ms' => now()->getTimestampMs(), 'wins' => 0, 'losses' => 0,

@@ -106,7 +106,9 @@ export interface RoamWorld {
   channel: string;
   /** how much has happened in it: one up for each piece of news on the channel (`game/roam/WorldBook.ts`) */
   rev: number;
+  /** the server's clock as the answer left, and how much of the wait for it the server worked (`game/roam/serverClock.ts`) */
   server_time_ms: number;
+  server_took_ms: number;
   me: number;
   members: RoamMember[];
   challenges: RoamChallenge[];
