@@ -28,7 +28,8 @@ export const SHINJUKU_LAND: Landform = {
     // black; a handful of stars; the moon hardly counts next to it. The land's light from above is that sky's.
     night: {
       zenith: '#090a0f', horizon: '#2a2320', fog: '#1f1b1b', fogDensity: 0.00042, haze: 0.0018,
-      keyIntensity: 0.6, hemiSky: '#565059', hemiGround: '#33291f', hemiIntensity: 1.3, hemiLight: 1,
+      // (the moon's light is that of a grey rock: the blue of the passes' nights painted every unlit wall here)
+      keyColor: '#c9ccd2', keyIntensity: 0.42, hemiSky: '#565059', hemiGround: '#33291f', hemiIntensity: 1.3, hemiLight: 1,
       clouds: 0.45, cloudColor: '#2d2726', stars: 0.2, exposure: 1.05,
     },
     // the same light on a closed deck of cloud a few hundred metres up: pale, warm grey
