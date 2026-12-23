@@ -4,16 +4,17 @@ import { newExhaustState, type ExhaustState } from '../fx/Exhaust';
 import { paintFor } from '../net/RemoteRacers';
 import type { RoamPeer } from '../net/RoamNet';
 import { CarVisual } from '../render/CarVisual';
-import { ensureVehicleModels, vehicleModelReady } from '../render/vehicleModels';
+import { ensureVehicleModels, vehicleModelKey, vehicleModelReady } from '../render/vehicleModels';
 import type { Track } from '../track/Track';
 import { CAR_SPECS, type CarId } from '../vehicle/carSpecs';
 import { specForLivery } from '../vehicle/trains';
+import { warmUp } from './warmUp';
 
 /**
  * The other players' vehicles in the town, drawn: up to `most` of those within `reach`, the nearest first. Somebody
- * arriving must never make a frame stand still: the model is fetched in the background, one vehicle is built at a time,
- * and it goes into the scene once its shaders are made (`compile`, as the garage does it). Where they are, whether
- * they can be touched and who they are is `RoamNet`'s.
+ * arriving must never make a frame stand still: the model is fetched in the background, one vehicle is built at a time
+ * and the first of a model in steps (`warmUp.ts`), and it goes into the scene once its shaders are made (`compile`, as
+ * the garage does it). Where they are, whether they can be touched and who they are is `RoamNet`'s.
  */
 
 export interface PeerStage {
@@ -63,6 +64,9 @@ export class RoamPeers {
   private building = false;
   private readonly compiling = new Map<CarVisual, Promise<unknown>>();
   private gone = false;
+  /** the models whose first vehicle has been prepared (`warmUp`) since they were fetched, and who waits for the next frame */
+  private readonly warm = new Set<string>();
+  private waiting: (() => void)[] = [];
   /** built so far, and the longest single build on the main thread (ms): for a probe */
   readonly stats = { built: 0, longest: 0 };
 
@@ -96,7 +100,11 @@ export class RoamPeers {
       if (on) this.pose(d, dt, wallMs, timeScale);
     }
     this.next(wanted);
+    for (const go of this.waiting.splice(0)) go();
   }
+
+  /** the next frame has come */
+  private readonly frame = () => new Promise<void>((r) => this.waiting.push(r));
 
   private pose(d: Drawn, dt: number, wallMs: number, timeScale: number) {
     const v = d.visual!, p = d.peer.pose;
@@ -124,6 +132,7 @@ export class RoamPeers {
       this.building = true;
       const over = () => void (this.building = false);
       if (!vehicleModelReady(model)) {
+        this.warm.delete(vehicleModelKey(d.peer.car, paint));
         void ensureVehicleModels([model], { background: true, stale: () => this.gone || this.all.get(id) !== d }).then(over, over);
         return;
       }
@@ -134,8 +143,17 @@ export class RoamPeers {
 
   private async build(id: number, d: Drawn, paint: string) {
     d.state = 'build';
-    const { stage } = this, t0 = performance.now();
-    const visual = new CarVisual(specForLivery(CAR_SPECS[d.peer.car], paint), { headlights: true, shadows: stage.shadows, rideHeight: stage.rideHeight(d.peer.car), bodyColor: paint });
+    const { stage } = this, spec = specForLivery(CAR_SPECS[d.peer.car], paint), key = vehicleModelKey(d.peer.car, paint);
+    const stale = () => this.gone || this.all.get(id) !== d;
+    let warmed: (() => void) | null = null;
+    if (!this.warm.has(key)) {
+      warmed = await warmUp(spec, paint, stage.shadows, async () => (await this.frame(), !stale()));
+      if (stale()) return warmed();
+      this.warm.add(key);
+    }
+    const t0 = performance.now();
+    const visual = new CarVisual(spec, { headlights: true, shadows: stage.shadows, rideHeight: stage.rideHeight(d.peer.car), bodyColor: paint });
+    warmed?.();
     d.visual = visual;
     // (compiled as it will look, where it will stand)
     visual.setHeadlights(stage.lamps(), true);
@@ -148,7 +166,12 @@ export class RoamPeers {
     if (!Number.isFinite(d.top) || d.top > 6) d.top = 2;
     this.stats.built++;
     this.stats.longest = Math.max(this.stats.longest, performance.now() - t0);
-    const stale = () => this.gone || this.all.get(id) !== d;
+    // (every vertex of a car is read for its shade on the ground, once per model: not in the frame that first shows it)
+    await this.frame();
+    if (stale()) return;
+    void visual.shade;
+    await this.frame();
+    if (stale()) return;
     // (with what it shows only at times beside it: a pop-up lamp's lens, lit)
     const later = visual.laterStates(), group = new THREE.Group().add(visual.root, ...later);
     const run = stage.compile(group, stale);
@@ -244,6 +267,8 @@ export class RoamPeers {
 
   dispose() {
     this.gone = true;
+    // (whoever waits for a frame sees that it is over)
+    for (const go of this.waiting.splice(0)) go();
     for (const [id, d] of this.all) this.remove(id, d);
   }
 }
