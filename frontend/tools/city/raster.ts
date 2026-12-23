@@ -107,6 +107,40 @@ export function area(r: Ring) {
   return s / 2;
 }
 
+/**
+ * How far every cell is from the nearest one that is on (≥ 128), in fifths of a cell and to some 2 %, no further than
+ * `most` cells: two sweeps with a knight's move among the steps, a tenth of the work of `distance`.
+ */
+export function roughly(src: Uint8Array, nx: number, nz: number, most: number): Uint16Array {
+  const d = new Uint16Array(nx * nz), top = most * 5;
+  for (let k = 0; k < d.length; k++) d[k] = src[k] >= 128 ? 0 : top;
+  const sweep = (from: number, to: number, by: number) => {
+    for (let j = from; j !== to; j += by) {
+      const row = j * nx, up = j - by >= 0 && j - by < nz ? row - by * nx : -1, up2 = j - 2 * by >= 0 && j - 2 * by < nz ? row - 2 * by * nx : -1;
+      for (let i = by > 0 ? 0 : nx - 1; i >= 0 && i < nx; i += by) {
+        let v = d[row + i];
+        if (!v) continue;
+        const l = i - by, r = i + by, L = l >= 0 && l < nx, R = r >= 0 && r < nx;
+        if (L) v = Math.min(v, d[row + l] + 5);
+        if (up >= 0) {
+          v = Math.min(v, d[up + i] + 5);
+          if (L) v = Math.min(v, d[up + l] + 7);
+          if (R) v = Math.min(v, d[up + r] + 7);
+          if (l - by >= 0 && l - by < nx) v = Math.min(v, d[up + l - by] + 11);
+          if (r + by >= 0 && r + by < nx) v = Math.min(v, d[up + r + by] + 11);
+        }
+        if (up2 >= 0) {
+          if (L) v = Math.min(v, d[up2 + l] + 11);
+          if (R) v = Math.min(v, d[up2 + r] + 11);
+        }
+        d[row + i] = v;
+      }
+    }
+  };
+  sweep(0, nz, 1), sweep(nz - 1, -1, -1);
+  return d;
+}
+
 const FAR = 1e12;
 /**
  * Distance (m) from every cell of a window to the nearest cell where `on(value)` holds, exact between cell centres

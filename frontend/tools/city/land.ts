@@ -1,0 +1,448 @@
+// The lie of the land: the 2 m lattice of heights the game's ground is made on. A street's ground lies as its profile
+// does, a railway's bed as its tracks do, water at the foot of its banks, and what is left as the elevation model says.
+// The model is a 5 m grid: a wall between two levels is a slope of 5 to 10 m in it. So a height beside a street is
+// taken from the model's points further in on the same piece of land, and where that ends well above or below the
+// street there is a wall between the two and not a slope (`wall`): `tiles.ts` gives such a border two heights. Two
+// streets (or tracks) side by side at different heights get the top of a wall between them, a kind of ground of its own.
+//   CITY_WORK=… npx tsx tools/city/land.ts   → height.bin (int16, cm, 2 m lattice), sides.bin (the same for streets,
+//                                              tracks and water, going on a little beyond their edges, and where they
+//                                              have to be asked one by one), clear.bin, walls.bin (cells of wall tops)
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { AREA } from './area';
+import { samples, type Edge, type Rail } from './network';
+import { blur, roughly } from './raster';
+
+const work = process.env.CITY_WORK ?? '.';
+const CELL = 0.5, nx = (AREA.x1 - AREA.x0) / CELL, nz = (AREA.z1 - AREA.z0) / CELL;
+/** the lattice */
+export const M = 2, GX = (AREA.x1 - AREA.x0) / M + 1, GZ = (AREA.z1 - AREA.z0) / M + 1;
+/** no height known there */
+export const NONE = -32768;
+
+/** the top of a wall between two streets or two tracks (KIND.free in the game's format until now) */
+export const WALL = 13;
+/** the kinds of ground (SURFACE) by who says how high they lie */
+export const CLASS = { land: 0, street: 1, rail: 2, water: 3 } as const;
+export const classOf = (kind: number): number => (kind <= 2 || kind === WALL ? CLASS.street : kind === 8 ? CLASS.rail : kind === 9 ? CLASS.water : CLASS.land);
+
+/** The streets and tracks on the ground one by one: which of them a place belongs to where several lie side by side. */
+export class Owners {
+  private readonly cells = new Map<number, number[]>();
+  /** ax, az, bx, bz, height at a, at b, class, bits: 1 = nothing of it before a, 2 = nothing beyond b */
+  private readonly s: number[] = [];
+  constructor(edges: Edge[], y: number[][], ramps: number[], rails: (Rail & { y: number[] })[]) {
+    const ends = new Set<number>(), deep = new Set(ramps), railEnds = new Set<number>();
+    for (const e of edges) if (e.level) ends.add(e.a), ends.add(e.b);
+    for (const r of rails) if (r.level) railEnds.add(r.a), railEnds.add(r.b);
+    const put = (line: number[], h: number[], cls: number, a: boolean, b: boolean) => {
+      const at = samples(line, 4), R = 30;
+      for (let k = 0; k + 1 < at.length; k++) {
+        const p = at[k], q = at[k + 1], n = this.s.length;
+        this.s.push(p.x, p.z, q.x, q.z, h[k] / 100, h[k + 1] / 100, cls, (a && k === 0 ? 1 : 0) | (b && k + 2 === at.length ? 2 : 0));
+        for (let j = Math.floor((Math.min(p.z, q.z) - R) / 16); j <= Math.floor((Math.max(p.z, q.z) + R) / 16); j++) for (let i = Math.floor((Math.min(p.x, q.x) - R) / 16); i <= Math.floor((Math.max(p.x, q.x) + R) / 16); i++) (this.cells.get(j * 4096 + i) ?? this.cells.set(j * 4096 + i, []).get(j * 4096 + i)!).push(n);
+      }
+    };
+    for (const e of edges) if (!e.level && !deep.has(e.id)) put(e.line, y[e.id], CLASS.street, ends.has(e.a), ends.has(e.b));
+    for (const r of rails) if (!r.level) put(r.line, r.y, CLASS.rail, railEnds.has(r.a), railEnds.has(r.b));
+  }
+  /** the height (m) of the street or track a place belongs to: the nearest that is reached without crossing another's kerb */
+  at(cls: number, x: number, z: number, kind: (x: number, z: number) => number): number {
+    const { s } = this;
+    let best = 34, y = NaN;
+    for (const n of this.cells.get(Math.floor(z / 16) * 4096 + Math.floor(x / 16)) ?? []) {
+      if (s[n + 6] !== cls) continue;
+      const ax = s[n], az = s[n + 1], dx = s[n + 2] - ax, dz = s[n + 3] - az, t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1);
+      if ((t < 0 && s[n + 7] & 1) || (t > 1 && s[n + 7] & 2)) continue;
+      const c = Math.min(1, Math.max(0, t)), ox = ax + dx * c - x, oz = az + dz * c - z, d = Math.hypot(ox, oz);
+      if (d >= best) continue;
+      // (each time the way there leaves the carriageway and comes to one again it is another street's)
+      let cost = d, was = classOf(kind(x, z)) === cls && kind(x, z) !== 0, off = was;
+      for (let q = 0.5; q < d; q += 0.5) {
+        const k = kind(x + (ox * q) / d, z + (oz * q) / d), road = cls === CLASS.rail ? k === 8 : k === 0;
+        if (road && !was && !off) cost += 14;
+        if (road) off = false;
+        was = road;
+      }
+      if (cost < best) (best = cost), (y = s[n + 4] + (s[n + 5] - s[n + 4]) * c);
+    }
+    return y;
+  }
+}
+
+/** 0 … 1: how far the land beside a street keeps a height of its own there, by the difference (m) */
+export const wall = (d: number) => {
+  const t = Math.min(1, Math.max(0, (Math.abs(d) - 0.9) / 0.6));
+  return t * t * (3 - 2 * t);
+};
+
+/** Heights at any place, for each side of a border by itself. */
+export class Sides {
+  private readonly dem: Float32Array;
+  private readonly meta: { x0: number; z0: number; cell: number; nx: number; nz: number };
+  /** how far each of the model's points is from the next piece of ground of another class (dm) */
+  private readonly clear: Uint8Array;
+  private readonly sides: Int16Array;
+  private readonly height: Int16Array;
+  /** `kind`: what the ground is at a place (SURFACE) */
+  constructor(private readonly kind: (x: number, z: number) => number, private readonly owners: Owners, given?: { clear: Uint8Array; sides: Int16Array; height: Int16Array }) {
+    const load = (f: string) => new Uint8Array(readFileSync(path.join(work, f)));
+    this.meta = JSON.parse(readFileSync(path.join(work, 'dem.json'), 'utf8'));
+    this.dem = new Float32Array(load('dem.f32').buffer);
+    this.clear = given?.clear ?? load('clear.bin');
+    this.sides = given?.sides ?? new Int16Array(load('sides.bin').buffer);
+    this.height = given?.height ?? new Int16Array(load('height.bin').buffer);
+  }
+  /** the model as it is (m) */
+  model(x: number, z: number) {
+    const { dem, meta: m } = this, u = (x - m.x0) / m.cell, v = (z - m.z0) / m.cell, i = Math.min(m.nx - 2, Math.max(0, Math.floor(u))), j = Math.min(m.nz - 2, Math.max(0, Math.floor(v)));
+    const a = Math.min(1, Math.max(0, u - i)), b = Math.min(1, Math.max(0, v - j)), k = j * m.nx + i;
+    return (dem[k] * (1 - a) + dem[k + 1] * a) * (1 - b) + (dem[k + m.nx] * (1 - a) + dem[k + m.nx + 1] * a) * b;
+  }
+  /** the lattice as the game reads it (m) */
+  lattice(x: number, z: number) {
+    const h = this.height, u = (x - AREA.x0) / M, v = (z - AREA.z0) / M, i = Math.min(GX - 2, Math.max(0, Math.floor(u))), j = Math.min(GZ - 2, Math.max(0, Math.floor(v))), a = u - i, b = v - j, k = j * GX + i;
+    return ((h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + GX] * (1 - a) + h[k + GX + 1] * a) * b) / 100;
+  }
+  /** whether streets or tracks at different heights meet near a place */
+  mixed(x: number, z: number) {
+    const i = Math.min(GX - 1, Math.max(0, Math.round((x - AREA.x0) / M))), j = Math.min(GZ - 1, Math.max(0, Math.round((z - AREA.z0) / M)));
+    return this.sides[3 * GX * GZ + j * GX + i] === 1;
+  }
+  /**
+   * What a street, a track or water says of a place at its edge or a little beyond (m), NaN where it says nothing.
+   * `inx`, `inz`: a step into it, for where others lie beside it at another height
+   */
+  of(cls: number, x: number, z: number, inx = 0, inz = 0) {
+    if (cls !== CLASS.water && this.mixed(x, z)) {
+      const y = this.owners.at(cls, x + inx, z + inz, this.kind);
+      if (!Number.isNaN(y)) return y;
+    }
+    const u = (x - AREA.x0) / M, v = (z - AREA.z0) / M, i = Math.min(GX - 2, Math.max(0, Math.floor(u))), j = Math.min(GZ - 2, Math.max(0, Math.floor(v))), a = u - i, b = v - j;
+    const s = this.sides, o = (cls - 1) * GX * GZ + j * GX + i;
+    let sum = 0, w = 0;
+    for (const [k, q] of [[o, (1 - a) * (1 - b)], [o + 1, a * (1 - b)], [o + GX, (1 - a) * b], [o + GX + 1, a * b]] as const) if (s[k] !== NONE) (sum += s[k] * q), (w += q);
+    return w > 0.05 ? sum / w / 100 : NaN;
+  }
+  /**
+   * The land at a place at its edge: a plane through the model's points around it that lie on the same piece of land,
+   * the further from its edge the more they count (the model runs two levels into each other over some metres).
+   */
+  land(x: number, z: number) {
+    const { dem, clear, meta: m } = this, u = (x - m.x0) / m.cell, v = (z - m.z0) / m.cell, R = 4;
+    let w0 = 0, wx = 0, wz = 0, wxx = 0, wzz = 0, wxz = 0, wy = 0, wxy = 0, wzy = 0;
+    for (let j = Math.max(0, Math.ceil(v - R)); j <= Math.min(m.nz - 1, v + R); j++) for (let i = Math.max(0, Math.ceil(u - R)); i <= Math.min(m.nx - 1, u + R); i++) {
+      const c = clear[j * m.nx + i];
+      if (!c) continue;
+      const dx = (i - u) * m.cell, dz = (j - v) * m.cell, d2 = dx * dx + dz * dz;
+      if (d2 > 100) continue;
+      // on the same piece of land: nothing else in between
+      let seen = true;
+      const d = Math.sqrt(d2), n = Math.floor(d / 1.4);
+      for (let q = 1; q <= n && seen; q++) seen = classOf(this.kind(x + (dx * (q + 0.3)) / (n + 0.6), z + (dz * (q + 0.3)) / (n + 0.6))) === CLASS.land;
+      if (!seen) continue;
+      const f = Math.min(1, Math.max(0.02, (c / 10 - 0.6) / 3)), w = (f * f) / (1 + d2 / 20) ** 2, y = dem[j * m.nx + i];
+      (w0 += w), (wx += w * dx), (wz += w * dz), (wxx += w * dx * dx), (wzz += w * dz * dz), (wxz += w * dx * dz), (wy += w * y), (wxy += w * dx * y), (wzy += w * dz * y);
+    }
+    if (w0 < 1e-4) return this.model(x, z);
+    // (a slope is believed as far as the points around bear it out)
+    const mx = wx / w0, mz = wz / w0, my = wy / w0, r = w0 * 5, a = wxx - w0 * mx * mx + r, b = wxz - w0 * mx * mz, c = wzz - w0 * mz * mz + r, p = wxy - w0 * mx * my, q = wzy - w0 * mz * my, D = a * c - b * b;
+    const gx = (p * c - q * b) / D, gz = (q * a - p * b) / D;
+    return my - gx * mx - gz * mz;
+  }
+  /** the height of one side of a border (m): what lies there (its kind), what the other side is, a step into this side */
+  side(kind: number, other: number, x: number, z: number, inx: number, inz: number) {
+    const c = classOf(kind), o = classOf(other);
+    if (c !== CLASS.land) {
+      const y = this.of(c, x, z, inx, inz);
+      return Number.isNaN(y) ? this.lattice(x + inx * 2, z + inz * 2) : y;
+    }
+    const y = this.land(x + inx * 0.5, z + inz * 0.5);
+    if (o === CLASS.water || o === CLASS.land) return y;
+    const s = this.of(o, x, z, -inx, -inz);
+    return Number.isNaN(s) ? y : y + (s - y) * (1 - wall(y - s));
+  }
+}
+
+/** the open ramps to the underpasses: where one is still within a hand of the ground beside it the ground takes its height */
+const SINK = 0.3;
+
+function make() {
+  const t0 = performance.now(), log = (s: string) => console.log(((performance.now() - t0) / 1000).toFixed(1).padStart(6), s);
+  const net = JSON.parse(readFileSync(path.join(work, 'network.json'), 'utf8')) as { edges: Edge[] };
+  const prof = JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as { y: number[][]; half: [number, number][]; ramps: number[]; rails: (Rail & { y: number[] })[] };
+  const surface = new Uint8Array(readFileSync(path.join(work, 'surface.bin')));
+  const kind = (x: number, z: number) => {
+    const i = Math.floor((x - AREA.x0) / CELL), j = Math.floor((z - AREA.z0) / CELL);
+    return i < 0 || j < 0 || i >= nx || j >= nz ? 3 : surface[j * nx + i];
+  };
+  const N = GX * GZ, cls = new Uint8Array(N);
+  for (let v = 0; v < GZ; v++) for (let u = 0; u < GX; u++) cls[v * GX + u] = classOf(surface[Math.min(nz - 1, v * 4) * nx + Math.min(nx - 1, u * 4)]);
+
+  // ---- streets and tracks laid on the lattice, a little beyond their edges
+  // (a street takes its height from streets only, not from the embankment beside it, and not from one that ends at the
+  // bridge over it)
+  const ends = new Set<number>(), ramps = new Set(prof.ramps);
+  for (const e of net.edges) if (e.level) ends.add(e.a), ends.add(e.b);
+  const railEnds = new Set<number>();
+  for (const r of prof.rails) if (r.level) railEnds.add(r.a), railEnds.add(r.b);
+  const S = new Float32Array(N), Sw = new Float32Array(N), R = new Float32Array(N), Rw = new Float32Array(N);
+  const lay = (line: number[], y: number[], l: number, r: number, half: number, capA: boolean, capB: boolean, rail: boolean) => {
+    const at = samples(line, 4), to = rail ? R : S, W = rail ? Rw : Sw;
+    for (let k = 0; k + 1 < at.length; k++) {
+      const a = at[k], b = at[k + 1], ha = y[k] / 100, hb = y[k + 1] / 100, dx = b.x - a.x, dz = b.z - a.z, q = dx * dx + dz * dz || 1;
+      const u0 = Math.max(0, Math.ceil((Math.min(a.x, b.x) - half - AREA.x0) / M)), u1 = Math.min(GX - 1, Math.floor((Math.max(a.x, b.x) + half - AREA.x0) / M));
+      const v0 = Math.max(0, Math.ceil((Math.min(a.z, b.z) - half - AREA.z0) / M)), v1 = Math.min(GZ - 1, Math.floor((Math.max(a.z, b.z) + half - AREA.z0) / M));
+      for (let v = v0; v <= v1; v++) for (let u = u0; u <= u1; u++) {
+        const x = AREA.x0 + u * M, z = AREA.z0 + v * M, t = ((x - a.x) * dx + (z - a.z) * dz) / q, c = Math.min(1, Math.max(0, t));
+        if ((k === 0 && t < 0 && !capA) || (k + 2 === at.length && t > 1 && !capB)) continue;
+        const d2 = (x - a.x - c * dx) ** 2 + (z - a.z - c * dz) ** 2;
+        if (d2 > half * half) continue;
+        // (sharp: the own street decides, neighbours only where they are as near; one whose own ground ends before here
+        // hardly counts beside one whose ground this is)
+        const d = Math.sqrt(d2), side = rail ? half : (x - a.x) * -dz + (z - a.z) * dx > 0 ? r : l, f = d <= side + 0.5 ? 1 : Math.max(0.004, (1 - (d - side - 0.5) / 3) ** 3);
+        const w = f / (0.6 + d2) ** 2.5, n = v * GX + u;
+        (to[n] += w * (ha + (hb - ha) * c)), (W[n] += w);
+      }
+    }
+  };
+  for (const e of net.edges) {
+    if (e.level || ramps.has(e.id)) continue;
+    const [l, r] = prof.half[e.id].map((v) => v / 10);
+    lay(e.line, prof.y[e.id], l, r, Math.min(24, Math.max(l, r)) + 7, !ends.has(e.a), !ends.has(e.b), false);
+  }
+  for (const r of prof.rails) if (!r.level) lay(r.line, r.y, 5, 5, 9, !railEnds.has(r.a), !railEnds.has(r.b), true);
+  for (let k = 0; k < N; k++) (S[k] = Sw[k] > 0 ? S[k] / Sw[k] : NaN), (R[k] = Rw[k] > 0 ? R[k] / Rw[k] : NaN);
+  log('streets and tracks laid on the lattice');
+  // what is left of dents where streets of slightly different heights meet: the paved ground is ironed out over a few
+  // metres; a slope stays as it is, and so does a step between two levels
+  for (let round = 0; round < 10; round++) {
+    const y = S.slice();
+    for (let v = 1; v < GZ - 1; v++) for (let u = 1; u < GX - 1; u++) {
+      const k = v * GX + u;
+      if (cls[k] !== CLASS.street) continue;
+      let d = 0;
+      for (const o of [1, GX]) if (cls[k - o] === CLASS.street && cls[k + o] === CLASS.street && Math.abs(y[k - o] - y[k]) < 0.45 && Math.abs(y[k + o] - y[k]) < 0.45) d += y[k - o] - 2 * y[k] + y[k + o];
+      S[k] = y[k] + d * 0.2;
+    }
+  }
+  log('ironed');
+
+  // ---- how far each point is from a street or a bed, how far each of the model's points from the edge of its land
+  const meta = JSON.parse(readFileSync(path.join(work, 'dem.json'), 'utf8')) as { x0: number; z0: number; cell: number; nx: number; nz: number };
+  // (only where the city is built in full is it worth finding out what lies beside the streets)
+  const ward = readFileSync(path.join(work, 'ward.bin')), W8 = (AREA.x1 - AREA.x0) / 8, H8 = (AREA.z1 - AREA.z0) / 8, built = new Uint8Array(W8 * H8);
+  for (let j = 0; j < H8; j++) for (let i = 0; i < W8; i++) if (ward[j * W8 + i]) for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) {
+    const p = i + a * 19, q = j + b * 19;
+    if (p >= 0 && q >= 0 && p < W8 && q < H8) for (let d = -10; d <= 10; d++) for (let c = -10; c <= 10; c += 5) if (p + c >= 0 && q + d >= 0 && p + c < W8 && q + d < H8) built[(q + d) * W8 + p + c] = 1;
+  }
+  const toStreet = new Float32Array(N).fill(1e3), toRail = new Float32Array(N).fill(1e3), clear = new Uint8Array(meta.nx * meta.nz);
+  {
+    const Bk = 512, Mg = 24, per = meta.cell / CELL;
+    for (let bz = 0; bz < nz; bz += Bk) for (let bx = 0; bx < nx; bx += Bk) {
+      let some = false;
+      for (let j = bz >> 4; j < (bz + Bk) >> 4 && !some; j++) for (let i = bx >> 4; i < (bx + Bk) >> 4; i++) if (built[j * W8 + i]) some = true;
+      if (!some) continue;
+      const x0 = Math.max(0, bx - Mg), z0 = Math.max(0, bz - Mg), x1 = Math.min(nx, bx + Bk + Mg), z1 = Math.min(nz, bz + Bk + Mg), w = x1 - x0, hh = z1 - z0;
+      const on = [CLASS.street, CLASS.rail, CLASS.water].map((c) => {
+        const mask = new Uint8Array(w * hh);
+        let any = false;
+        for (let j = 0; j < hh; j++) for (let i = 0, k = j * w; i < w; i++, k++) if (classOf(surface[(z0 + j) * nx + x0 + i]) === c) (mask[k] = 255), (any = true);
+        return any ? roughly(mask, w, hh, 40) : null;
+      }), [ds, dr] = on;
+      for (let v = Math.ceil(bz / 4); v * 4 <= Math.min(nz, bz + Bk) && v < GZ; v++) for (let u = Math.ceil(bx / 4); u * 4 <= Math.min(nx, bx + Bk) && u < GX; u++) {
+        const q = Math.min(hh - 1, v * 4 - z0) * w + Math.min(w - 1, u * 4 - x0);
+        if (ds) toStreet[v * GX + u] = ds[q] / 10;
+        if (dr) toRail[v * GX + u] = dr[q] / 10;
+      }
+      for (let v = Math.ceil(bz / per); v * per <= Math.min(nz, bz + Bk) && v < meta.nz; v++) for (let u = Math.ceil(bx / per); u * per <= Math.min(nx, bx + Bk) && u < meta.nx; u++) {
+        const q = Math.min(hh - 1, v * per - z0) * w + Math.min(w - 1, u * per - x0);
+        clear[v * meta.nx + u] = Math.min(200, ...on.map((d) => (d ? d[q] : 200)));
+      }
+    }
+  }
+  log('distances');
+
+  // ---- the land itself
+  const owners = new Owners(net.edges, prof.y, prof.ramps, prof.rails);
+  const own = new Float32Array(N), sidesOut = new Int16Array(4 * N).fill(NONE), height = new Int16Array(N), look = new Sides(kind, owners, { clear, sides: sidesOut, height });
+  for (let v = 0; v < GZ; v++) for (let u = 0; u < GX; u++) own[v * GX + u] = look.model(AREA.x0 + u * M, AREA.z0 + v * M);
+  const land = blur(own, GX, GZ, 1, 2), y = new Float32Array(N);
+  // ---- streets side by side at different heights: there each place takes the height of the one it belongs to, and
+  // where two such pieces touch the upper one ends in the top of a wall (under a bridge it is the lower one that does:
+  // the foot of its abutment)
+  const mixed = sidesOut.subarray(3 * N), tops: number[] = [];
+  {
+    const deck = new Uint16Array(new Uint8Array(readFileSync(path.join(work, 'deck.bin'))).buffer), list: number[] = [];
+    for (let v = 1; v < GZ - 1; v++) for (let u = 1; u < GX - 1; u++) {
+      const k = v * GX + u, c = cls[k];
+      if ((c !== CLASS.street && c !== CLASS.rail) || !built[Math.min(H8 - 1, v >> 2) * W8 + Math.min(W8 - 1, u >> 2)]) continue;
+      const F = c === CLASS.street ? S : R, y = Number.isNaN(F[k]) ? land[k] : F[k];
+      for (const o of [1, GX]) if (cls[k + o] === c && Math.abs((Number.isNaN(F[k + o]) ? land[k + o] : F[k + o]) - y) > 0.45) list.push(k, k + o);
+    }
+    for (const k of list) for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) if (k + b * GX + a >= 0 && k + b * GX + a < N) mixed[k + b * GX + a] = 1;
+    const cells = new Map<number, number>(), of = (i: number, j: number) => {
+      const k = j * nx + i, was = cells.get(k);
+      if (was !== undefined) return was;
+      const c = classOf(surface[k]), x = AREA.x0 + (i + 0.5) * CELL, z = AREA.z0 + (j + 0.5) * CELL;
+      let y = NaN;
+      if (c === CLASS.street || c === CLASS.rail) (y = owners.at(c, x, z, kind)), (y = Number.isNaN(y) ? look.model(x, z) : y);
+      cells.set(k, y);
+      return y;
+    };
+    for (let v = 0; v < GZ; v++) for (let u = 0; u < GX; u++) {
+      const k = v * GX + u, c = cls[k];
+      if (mixed[k] !== 1) continue;
+      if (c === CLASS.street || c === CLASS.rail) {
+        const y = owners.at(c, AREA.x0 + u * M, AREA.z0 + v * M, kind);
+        if (!Number.isNaN(y)) (c === CLASS.street ? S : R)[k] = y;
+      }
+      for (let j = Math.max(1, v * 4 - 2); j < Math.min(nz - 1, v * 4 + 2); j++) for (let i = Math.max(1, u * 4 - 2); i < Math.min(nx - 1, u * 4 + 2); i++) {
+        const y = of(i, j);
+        if (Number.isNaN(y)) continue;
+        // (two cells wide: a line of one is lost when the borders are drawn)
+        for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const q = of(i + a, j + b);
+          if (Number.isNaN(q) || y - q < 0.5) continue;
+          const low = deck[(j + b) * nx + i + a] > 0;
+          for (const s of low ? [1, 2] : [0, -1]) {
+            const g = (j + b * s) * nx + i + a * s, w = of(i + a * s, j + b * s);
+            if (Math.abs(w - (low ? q : y)) < 0.4) tops.push(g);
+          }
+        }
+      }
+    }
+    log(`${list.length / 2} steps between streets or tracks side by side; ${new Set(tops).size / 4} m² of wall tops`);
+  }
+  let fitted = 0, walls = 0;
+  for (let v = 0; v < GZ; v++) for (let u = 0; u < GX; u++) {
+    const k = v * GX + u, c = cls[k];
+    if (c === CLASS.street) {
+      y[k] = Number.isNaN(S[k]) ? land[k] : S[k];
+      continue;
+    }
+    if (c === CLASS.rail) {
+      y[k] = Number.isNaN(R[k]) ? land[k] : R[k];
+      continue;
+    }
+    const d = Math.min(toStreet[k], toRail[k]), x = AREA.x0 + u * M, z = AREA.z0 + v * M, near = built[Math.min(H8 - 1, v >> 2) * W8 + Math.min(W8 - 1, u >> 2)];
+    let L = land[k];
+    if (near && c === CLASS.land && clear[Math.round((z - meta.z0) / meta.cell) * meta.nx + Math.round((x - meta.x0) / meta.cell)] < 75) (L = look.land(x, z)), fitted++;
+    y[k] = L;
+    // (within 1.5 m of the road its height, from 5.5 m on the land's; not where a wall holds the land)
+    if (d >= 5.5) continue;
+    const s = toStreet[k] <= toRail[k] ? S[k] : R[k];
+    if (Number.isNaN(s)) continue;
+    const t = Math.min(1, Math.max(0, (d - 1.5) / 4)), keep = near ? wall(L - s) : 0;
+    if (keep > 0.5) walls++;
+    y[k] = L + (s - L) * (1 - t * t * (3 - 2 * t)) * (1 - keep);
+  }
+  log(`the land beside streets, tracks and water found anew at ${fitted} points; at ${walls} it is held by a wall`);
+
+  // ---- water: at the foot of its banks. A river here runs in a concrete channel some five metres deep, a pond or a
+  // moat lies as the model has it
+  const wet = new Float32Array(N).fill(NaN);
+  {
+    const seen = new Uint8Array(N), levels: string[] = [];
+    for (let s = 0; s < N; s++) {
+      if (cls[s] !== CLASS.water || seen[s]) continue;
+      const mine: number[] = [s];
+      seen[s] = 1;
+      for (let q = 0; q < mine.length; q++) for (const o of [1, -1, GX, -GX]) {
+        const n = mine[q] + o;
+        if (n >= 0 && n < N && cls[n] === CLASS.water && !seen[n]) (seen[n] = 1), mine.push(n);
+      }
+      // rings from the banks inwards: each point the height of the bank nearest to it, and how wide it is
+      const bank = new Map<number, number>(), ring = new Map<number, number>();
+      let front: number[] = [];
+      for (const n of mine) {
+        let sum = 0, w = 0;
+        for (const o of [1, -1, GX, -GX]) if (n + o >= 0 && n + o < N && cls[n + o] !== CLASS.water) (sum += y[n + o]), w++;
+        if (w) bank.set(n, sum / w), ring.set(n, 1), front.push(n);
+      }
+      let deep = 1;
+      while (front.length) {
+        const next: number[] = [];
+        for (const n of front) for (const o of [1, -1, GX, -GX]) if (cls[n + o] === CLASS.water && !bank.has(n + o)) bank.set(n + o, bank.get(n)!), ring.set(n + o, deep + 1), next.push(n + o);
+        if (next.length) deep++;
+        front = next;
+      }
+      const river = deep * M < 17 && mine.length > 60;
+      const low = mine.map((n) => own[n]).sort((a, b) => a - b), level = low[Math.floor(low.length * 0.2)];
+      for (const n of mine) wet[n] = river ? bank.get(n)! - 4.8 : Math.min(bank.get(n)! - 0.45, Math.max(own[n], level) - 0.2);
+      // (level across, falling along)
+      for (let round = 0; round < (river ? 60 : 200); round++) {
+        const now = mine.map((n) => {
+          let sum = wet[n] * 2, w = 2;
+          for (const o of [1, -1, GX, -GX]) if (cls[n + o] === CLASS.water) (sum += wet[n + o]), w++;
+          return sum / w;
+        });
+        mine.forEach((n, q) => (wet[n] = now[q]));
+      }
+      for (const n of mine) y[n] = wet[n];
+      if (mine.length > 300) levels.push(`${river ? 'river' : 'pond'} ${mine.length * 4} m² (${AREA.x0 + (mine[0] % GX) * M}, ${AREA.z0 + Math.floor(mine[0] / GX) * M}) ${Math.min(...mine.map((n) => wet[n])).toFixed(1)}…${Math.max(...mine.map((n) => wet[n])).toFixed(1)} m`);
+    }
+    // two points on beyond the banks
+    for (let round = 0; round < 3; round++) {
+      const more: [number, number][] = [];
+      for (let k = GX + 1; k < N - GX - 1; k++) if (Number.isNaN(wet[k])) {
+        let sum = 0, w = 0;
+        for (const o of [1, -1, GX, -GX]) if (!Number.isNaN(wet[k + o])) (sum += wet[k + o]), w++;
+        if (w) more.push([k, sum / w]);
+      }
+      for (const [k, v] of more) wet[k] = v;
+    }
+    log(`water: ${levels.join('; ')}`);
+  }
+  for (let k = 0; k < N; k++) {
+    height[k] = Math.round(y[k] * 100);
+    const s = cls[k] === CLASS.street ? y[k] : S[k], r = cls[k] === CLASS.rail ? y[k] : R[k];
+    if (!Number.isNaN(s)) sidesOut[k] = Math.round(s * 100);
+    if (!Number.isNaN(r)) sidesOut[N + k] = Math.round(r * 100);
+    if (!Number.isNaN(wet[k])) sidesOut[2 * N + k] = Math.round(wet[k] * 100);
+  }
+  // ---- the open ramps to the underpasses: where one is still within a hand of the ground beside it the ground takes its
+  // height (it is one surface there); from where it lies deeper it is a structure of its own in an opening
+  for (const id of ramps) {
+    const e = net.edges[id], line = samples(e.line, 4), h = prof.y[id];
+    for (let k = 0; k + 1 < line.length; k++) {
+      const a = line[k], b = line[k + 1], ha = h[k], hb = h[k + 1], dx = b.x - a.x, dz = b.z - a.z, q = dx * dx + dz * dz || 1, half = 6;
+      if (Math.abs(height[Math.round((a.z - AREA.z0) / M) * GX + Math.round((a.x - AREA.x0) / M)] - ha) > (SINK + 0.35) * 100) continue;
+      for (let v = Math.ceil((Math.min(a.z, b.z) - half - AREA.z0) / M); v <= Math.floor((Math.max(a.z, b.z) + half - AREA.z0) / M); v++) for (let u = Math.ceil((Math.min(a.x, b.x) - half - AREA.x0) / M); u <= Math.floor((Math.max(a.x, b.x) + half - AREA.x0) / M); u++) {
+        const x = AREA.x0 + u * M, z = AREA.z0 + v * M, t = ((x - a.x) * dx + (z - a.z) * dz) / q;
+        if (t < 0 || t >= 1) continue;
+        const d = Math.abs((x - a.x) * -dz + (z - a.z) * dx) / Math.sqrt(q), s = Math.min(1, Math.max(0, (half - d) / 2)), n = v * GX + u, more = Math.round((ha + (hb - ha) * t - height[n]) * s);
+        height[n] += more;
+        if (sidesOut[n] !== NONE) sidesOut[n] += more;
+      }
+    }
+  }
+  writeFileSync(path.join(work, 'height.bin'), Buffer.from(height.buffer));
+  writeFileSync(path.join(work, 'sides.bin'), Buffer.from(sidesOut.buffer));
+  writeFileSync(path.join(work, 'clear.bin'), clear);
+  writeFileSync(path.join(work, 'walls.bin'), Buffer.from(Uint32Array.from(new Set(tops)).buffer));
+  // bumps: where the road bends by more than 5 cm over 2 m
+  const found: [number, number, number][] = [], steps: [number, number, number][] = [];
+  let points = 0;
+  for (let v = 1; v < GZ - 1; v++) for (let u = 1; u < GX - 1; u++) {
+    const k = v * GX + u, road = (q: number) => surface[Math.min(nz - 1, Math.floor(q / GX) * 4) * nx + Math.min(nx - 1, (q % GX) * 4)] === 0;
+    if (!road(k)) continue;
+    points++;
+    let d = 0;
+    if (road(k - 1) && road(k + 1)) d = Math.abs(height[k - 1] - 2 * height[k] + height[k + 1]);
+    if (road(k - GX) && road(k + GX)) d = Math.max(d, Math.abs(height[k - GX] - 2 * height[k] + height[k + GX]));
+    if (d > 5) found.push([d, AREA.x0 + u * M, AREA.z0 + v * M]);
+    for (const o of [1, GX]) if (road(k + o) && Math.abs(height[k + o] - height[k]) > 70) steps.push([Math.abs(height[k + o] - height[k]), AREA.x0 + u * M, AREA.z0 + v * M]);
+  }
+  const list = (f: [number, number, number][], n: number, unit: string) => {
+    const shown: typeof f = [];
+    for (const q of f.sort((a, b) => b[0] - a[0])) if (shown.length < n && shown.every((o) => Math.hypot(o[1] - q[1], o[2] - q[2]) > 25)) shown.push(q);
+    console.log('   ', shown.map((q) => `${q[0]} ${unit} (${q[1]}, ${q[2]})`).join(' | '));
+  };
+  log(`${found.length} bumps over 5 cm, ${found.filter((f) => f[0] > 10).length} over 10 cm on ${points} points of road`);
+  list(found, 24, 'cm');
+  log(`${steps.length} steps of the carriageway over 70 cm in 2 m`);
+  list(steps, 60, 'cm');
+}
+if (process.argv[1] === fileURLToPath(import.meta.url)) make();

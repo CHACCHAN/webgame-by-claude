@@ -31,6 +31,8 @@ export interface Edge {
   turn?: string;
   sidewalk?: string;
   surface?: string;
+  /** the clearance signed over it (m) */
+  height?: number;
 }
 
 export interface Junction {
@@ -52,6 +54,8 @@ const CLASS: Record<string, RoadClass> = {
 const ON_THE_GROUND = new Set([60719573, 60719576, 101995426, 190617336]);
 /** the underpasses that can be driven: 新宿御苑トンネル and 諏訪通りトンネル; every other way under ground is closed */
 export const UNDERPASS = new Set([24053389, 59339165, 1044092714, 1225125326]);
+/** the Yamanote's four tracks under 目白通り and its station: a street's bridge over a cutting */
+const OPEN_TRACKS = new Set([709822633, 709822634, 709822728, 709822731]);
 const LIMIT: Record<RoadClass, number> = { motorway: 60, trunk: 50, primary: 50, secondary: 40, tertiary: 40, street: 30, lane: 20, walk: 10 };
 
 export const lengthOf = (l: number[]) => {
@@ -109,6 +113,7 @@ export function readNetwork(src: string) {
         if (turn) e.turn = turn;
         if (t.sidewalk) e.sidewalk = t.sidewalk;
         if (t.surface) e.surface = t.surface;
+        if (+(t.maxheight ?? 0)) e.height = +t.maxheight;
         edges.push(e);
         joint(e.a, part[0], part[1], e.id);
         joint(e.b, part.at(-2)!, part.at(-1)!, e.id);
@@ -141,7 +146,9 @@ export function readRails(src: string): Rail[] {
   for (const w of picked) w.nodes.forEach((n, i) => uses.set(n, (uses.get(n) ?? 0) + (i === 0 || i === w.nodes.length - 1 ? 2 : 1)));
   for (const w of picked) {
     const t = w.tags;
-    const level = t.tunnel && t.tunnel !== 'no' && t.tunnel !== 'building_passage' ? Math.min(-1, +(t.layer ?? -1) || -1) : t.bridge && t.bridge !== 'no' ? Math.max(1, +(t.layer ?? 1) || 1) : 0;
+    // (tracks the map calls covered tunnels run on the ground under a street's deck or a terminal: 新宿駅南口, 目白)
+    const under = t.tunnel && t.tunnel !== 'no' && t.tunnel !== 'building_passage' && t.covered !== 'yes' && !OPEN_TRACKS.has(w.id);
+    const level = under ? Math.min(-1, +(t.layer ?? -1) || -1) : t.bridge && t.bridge !== 'no' ? Math.max(1, +(t.layer ?? 1) || 1) : 0;
     let from = 0;
     for (let i = 1; i < w.nodes.length; i++) {
       if (i < w.nodes.length - 1 && uses.get(w.nodes[i])! < 2) continue;
