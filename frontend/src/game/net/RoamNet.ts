@@ -6,7 +6,7 @@ import { newPose, type TrackPose } from './PeerTrack';
 import type { PeerNetStats } from './PeerReceiver';
 import { ProxyCar } from './ProxyCar';
 import { RemoteBody } from './RemoteBody';
-import { fairRate, Pacer, RANGE, wantedRates, type Placed } from './roamRate';
+import { fairRate, Pacer, RANGE, RELAY_BUDGET, wantedRates, type Placed } from './roamRate';
 import type { NetTransport } from './transport';
 
 /** Who is in the street scene (App\Models\RoamMember; `store/roam.ts` passes the server's list on). */
@@ -95,6 +95,8 @@ export class RoamNet {
   rate = 0;
   wanted = 0;
   cap = Infinity;
+  /** what that limit is shared out from (messages a second; tools/roam-load.ts tries others: everybody has to use the same) */
+  budget = RELAY_BUDGET;
 
   /** `link`: the game's own (`Game.net`), so that its readout (N key) and its impairment (`?netsim=`) work here too */
   constructor(link?: NetLink, private now: () => number = () => performance.now()) {
@@ -205,7 +207,7 @@ export class RoamNet {
     }
     const wants = wantedRates(all);
     this.wanted = wants[0];
-    this.cap = fairRate(wants);
+    this.cap = fairRate(wants, this.budget);
     this.rate = Math.min(this.wanted, this.cap);
   }
 
