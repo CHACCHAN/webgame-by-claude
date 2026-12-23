@@ -6,6 +6,7 @@
 .mt-face { left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
 /* (a dial let into a panel smaller than itself) */
 .mt-clip { overflow: hidden; border-radius: 6.5% / 7%; }
+.mt-cut { overflow: hidden; }
 .mt-layer { contain: strict; }
 .mt-layer > svg, .mt-drum svg { display: block; width: 100%; height: 100%; }
 /* (a needle's picture may reach a hair over its box) */
@@ -22,6 +23,12 @@
 /* (a trip meter's last drum: dark figures on a light one) */
 .mt-drum.light { background: rgb(var(--m-drum-ink)); }
 .mt-drum > div { width: 100%; height: 1100%; will-change: transform; }
+/* (a running scale fades out at the ends of its window instead of cutting its figures) */
+.mt-tape { --fade: transparent, rgb(var(--c-black)) 12%, rgb(var(--c-black)) 88%, transparent; }
+.mt-tape.x { -webkit-mask-image: linear-gradient(90deg, var(--fade)); mask-image: linear-gradient(90deg, var(--fade)); }
+.mt-tape.y { -webkit-mask-image: linear-gradient(var(--fade)); mask-image: linear-gradient(var(--fade)); }
+.mt-tape > div { will-change: transform; }
+.mt-tape svg { display: block; width: 100%; height: 100%; }
 /* the shift point blinks what a vehicle marks `mt-shift` */
 .mt-shift { visibility: hidden; }
 .vc.hot .mt-shift { visibility: visible; animation: kf-blink 0.14s steps(2) infinite; }

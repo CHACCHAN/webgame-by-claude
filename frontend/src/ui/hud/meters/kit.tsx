@@ -245,10 +245,11 @@ export function Bar({ value, dir = 'right', steps = 100, color = c('live'), clas
     const v = Math.round(Math.max(0, Math.min(1, boot && f.sweep >= 0 ? f.sweep : value(f))) * steps) / steps;
     if (v === was.current || !el.current) return;
     was.current = v;
-    const off = (1 - v) * 100 * (dir === 'right' || dir === 'down' ? -1 : 1);
+    // (empty: a little further than the window's edge, or a hair of it shows)
+    const off = (v ? (1 - v) * 100 : 104) * (dir === 'right' || dir === 'down' ? -1 : 1);
     el.current.style.transform = dir === 'right' || dir === 'left' ? `translateX(${off}%)` : `translateY(${off}%)`;
   });
-  const hidden = dir === 'right' ? 'translateX(-100%)' : dir === 'left' ? 'translateX(100%)' : dir === 'down' ? 'translateY(-100%)' : 'translateY(100%)';
+  const hidden = `translate${dir === 'right' || dir === 'left' ? 'X' : 'Y'}(${dir === 'right' || dir === 'down' ? -104 : 104}%)`;
   return (
     <div className={`mt-layer mt-window ${className}`} style={place(b, size)}>
       <i ref={el} style={{ background: color, transform: hidden }} />
@@ -279,6 +280,31 @@ export function Reveal({ value, dir = 'right', steps = 100, className = '', boot
         <div className="mt-edge" ref={still} style={{ transform: at(-sign * 100) }}>
           <svg viewBox={`${b.x} ${b.y} ${b.w} ${b.h}`}>{children}</svg>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A scale that runs behind its window (a head-up display's speed, height and heading): `children` draw the whole strip
+ * from 0 on, `len` units along `dir`; `at` gives the place on it that stands in the window's middle.
+ */
+export function Tape({ dir, len, at, children, className = '', ...b }: BoxProps & { dir: 'x' | 'y'; len: number; at: (f: Frame) => number; children: ReactNode; className?: string }) {
+  const size = useContext(Size);
+  const el = useRef<HTMLDivElement>(null);
+  const was = useRef(NaN);
+  const x = dir === 'x', win = x ? b.w : b.h;
+  useFrame((f) => {
+    const v = Math.round(at(f) * 4) / 4;
+    if (v === was.current || !el.current) return;
+    was.current = v;
+    el.current.style.transform = `translate${x ? 'X' : 'Y'}(${Math.round(((win / 2 - v) / len) * 1e5) / 1e3}%)`;
+  });
+  const along = `${(len / win) * 100}%`;
+  return (
+    <div className={`mt-layer mt-window mt-tape ${dir} ${className}`} style={place(b, size)}>
+      <div ref={el} style={x ? { width: along, height: '100%' } : { width: '100%', height: along }}>
+        <svg viewBox={x ? `0 0 ${len} ${b.h}` : `0 0 ${b.w} ${len}`}>{children}</svg>
       </div>
     </div>
   );

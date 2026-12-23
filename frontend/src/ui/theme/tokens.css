@@ -1025,3 +1025,77 @@
   --m-hull: 26 58 70;
   --m-turret: 48 116 134;
 }
+
+/* fighters: the green of the glass, black dials, then each cockpit's paint */
+.vc-jet {
+  --m-ink: 238 242 242;
+  --m-hud: 108 255 132;
+  --m-live: 108 255 132;
+  --m-go: 84 240 120;
+  --m-warn: 255 186 62;
+  --m-stop: 244 62 48;
+  --m-needle: 248 250 248;
+  --m-face: 15 17 19;
+  --m-face-2: 34 37 40;
+  --m-case: 27 29 31;
+  --m-case-2: 76 80 84;
+  --m-hood: 30 32 34;
+  --m-hood-2: 70 73 76;
+  --m-cap: 40 43 46;
+  --m-key: 62 66 70;
+  --m-steel: 186 192 198;
+  --m-steel-3: 74 79 85;
+  --m-grip: 28 30 32;
+  --m-grip-2: 78 83 88;
+  --m-grip-3: 128 134 140;
+  --m-stick: 40 34 32;
+  --m-stick-2: 104 92 86;
+  --m-pedal: 150 155 160;
+  --m-band: 246 204 40;
+}
+
+.m-f15j {
+  --m-panel: 158 171 182; /* the pale blue-grey of a retired F-15J's cockpit */
+  --m-panel-2: 200 210 218;
+  --m-panel-3: 118 131 143;
+}
+.m-f15j.lit {
+  --m-panel: 104 114 124;
+  --m-panel-2: 140 150 160;
+  --m-panel-3: 72 81 90;
+  --m-ink: 240 246 255;
+}
+
+.m-f15c {
+  --m-panel: 112 126 136; /* a darker, bluer grey */
+  --m-panel-2: 152 166 176;
+  --m-panel-3: 80 92 101;
+  --m-led: 255 196 84;
+  --m-led-bed: 24 14 4;
+}
+.m-f15c.lit {
+  --m-panel: 74 85 93;
+  --m-panel-2: 108 120 128;
+  --m-panel-3: 50 59 66;
+  --m-ink: 206 255 214;
+}
+
+.m-su47 {
+  --m-panel: 116 158 160; /* the turquoise of Soviet cockpits */
+  --m-panel-2: 158 194 194;
+  --m-panel-3: 82 122 126;
+  --m-stripe: 226 234 232;
+  --m-head: 156 172 186; /* the stick's grey-blue head, the levers */
+  --m-head-2: 206 218 228;
+  --m-head-3: 104 120 134;
+  --m-lens: 214 158 40; /* the sight's coated lens */
+  --m-lens-2: 255 226 130;
+  --m-screen: 4 14 8;
+}
+.m-su47.lit {
+  --m-panel: 72 104 108; /* (by night the panel is lit red-white from its hood) */
+  --m-panel-2: 104 138 140;
+  --m-panel-3: 48 76 80;
+  --m-stripe: 164 178 176;
+  --m-ink: 255 232 214;
+}

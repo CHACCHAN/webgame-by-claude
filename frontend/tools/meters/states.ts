@@ -46,7 +46,7 @@ export function benchHud(id: CarId, stage: Stage, lit: boolean): HudState {
   drive.pitch = -0.03;
   drive.roll = 0.02;
   drive.heading = 0.9;
-  drive.height = 512;
+  drive.height = spec.jet ? 702 : 512;
   drive.trip = stage === 'idle' ? 0 : 3864;
   drive.lamps = lit ? 2 : 0;
   if (spec.tank)

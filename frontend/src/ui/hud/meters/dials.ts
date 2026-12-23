@@ -72,3 +72,12 @@ export const LEO2 = { speed: [[0, -130], [80, 130]], tach: [[0, -130], [30, 130]
 export const MCV16 = { speed: [[0, -130], [120, 130]], tach: [[0, -130], [30, 130]], red: 21 } satisfies Dials;
 /** the T-14's half dial on its screen */
 export const T14: Scale = [[0, -105], [90, 105]];
+
+/** The Eagle's round instruments: the airspeed (knots: wide to 300, closer above), the engines' speed (%), the nozzles' opening (%) */
+export const F15_KT: Scale = [[0, 0], [50, 17], [100, 59], [150, 98], [200, 138], [300, 186], [400, 223], [500, 248], [600, 271], [700, 290], [800, 309], [900, 324], [1000, 338]];
+export const F15_RPM: Scale = [[0, 58], [110, 322]];
+export const F15_NOZ: Scale = [[0, 57], [100, 298]];
+/** The Su-27's: the speed (100 km/h), the two-needle rev counter (10 %), the gas temperature (100 °C) */
+export const SU_KMH: Scale = [[0, 0], [1, 11], [2, 40], [3, 75], [4, 112], [5, 146], [6, 173], [8, 216], [10, 250], [12, 281], [14, 307], [16, 332]];
+export const SU_RPM: Scale = [[0, 32], [2, 104], [4, 180], [6, 240], [8, 297], [10, 347], [11, 373]];
+export const SU_EGT: Scale = [[0, -150], [12, 134]];
