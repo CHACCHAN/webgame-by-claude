@@ -112,7 +112,7 @@ export function treesOf(sheet: Sheet, k: number): Tree[] {
       led = Math.min(LEAN, over / 2 / 6);
       (lx += ((x + ox - wall[1]) / wall[0]) * led), (lz += ((z + oz - wall[2]) / wall[0]) * led);
     }
-    const girth = (street ? S.pruned : 1) * Math.max(0.68, Math.min(1, (room + led * 6) / reach)) * d.range(0.95, 1.05);
+    const girth = (street ? S.pruned : 1) * Math.max(0.6, Math.min(1, (room + led * 6) / reach)) * d.range(0.95, 1.05);
     out.push({
       species, x, z, a: (p.a / 128) * Math.PI, p: p.p, scale, girth, lx, lz,
       // (left of the way is (tz, −tx))

@@ -31,12 +31,12 @@ const LOOK: Record<(typeof STREET_TREES)[number]['id'], PlantLook> = {
 const LEAN = 0.025;
 /** m the mesh levels end short of where tiles stand: a tile comes a moment later than it is asked for */
 const LATE = 30;
-/** most trees of a species as impostors: the sheets within reach of the farthest quality hold up to 1 500 (`trees.test.ts` counts them) */
+/** most trees of a species as impostors: the sheets within reach of the farthest quality hold up to 1 500 (`cityTrees.test.ts` counts them) */
 export const FAR_POOL = 2048;
 /** most trees of a species and shape in lod0, of a species in lod1, lod2 and in the shadow map */
-export const NEAR_POOL: [number, number, number, number] = [48, 192, 512, 192];
+export const NEAR_POOL: [number, number, number, number] = [48, 192, 320, 192];
 /** the same for the azaleas */
-const LOW_POOL: [number, number, number, number] = [256, 1024, 3072, 1];
+export const LOW_POOL: [number, number, number, number] = [256, 512, 1024, 1];
 
 /** the models of the street trees, for this quality */
 export const loadStreetTrees = (q: VegetationQuality) => loadVegetation(STREET_TREES.map((t) => t.id), q.tier);

@@ -424,17 +424,42 @@ function foliageFade(I: InstanceNodes, lo: N, hi: N) {
     If(lo.greaterThan(0.0001).or(hi.lessThan(0.9999)), () => {
       const v: N = positionView;
       const p: N = v.xy.div(v.z).mul(210).sub(origin).toVar();
-      const f: N = fract(p).toVar();
-      const x = 0.75487766, y = 0.5698403;
-      const cell: N = floor(p);
-      const grid: N = cell.dot(vec2(x, y));
-      const k: N = fract(vec4(0, x, y, x + y).add(grid)).toVar();
-      const h: N = fract(k.mul(k.add(37)).mul(k.add(k))).toVar();
-      rank.assign(mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y));
+      rank.assign(speckle(p));
     });
     return rank.greaterThanEqual(lo).and(rank.lessThan(hi));
   })();
 }
+
+/** a random number per unit cell of the plane (0 … 1), blended from cell to cell */
+function speckle(p: N): N {
+  const f: N = fract(p).toVar();
+  const x = 0.75487766, y = 0.5698403;
+  const cell: N = floor(p);
+  const grid: N = cell.dot(vec2(x, y));
+  const k: N = fract(vec4(0, x, y, x + y).add(grid)).toVar();
+  const h: N = fract(k.mul(k.add(37)).mul(k.add(k))).toVar();
+  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+
+/** cells of the speckle across a leaf texture: about a leaf each on its twig cards, a few on a bough card */
+const LEAF_GRAIN = 26;
+/**
+ * The cutout in a town, where one passes under the crowns and stops beside them: the shape of a card must not show in
+ * them. A speckle of the size of a leaf breaks up its outline and its thin places, and a card that is seen nearly
+ * edge-on, a blade standing out of the crown's rim, loses its leaves a few at a time as it turns away. `least`: the
+ * opacity a leaf begins at.
+ */
+const streetLeaves = (leaf: N, veg: N, least: N): N =>
+  Fn(() => {
+    const at: N = uv();
+    // (`veg.a` is one number for the whole card, in steps of 1/255)
+    const rank: N = speckle(at.mul(LEAF_GRAIN).add(floor(veg.a.mul(255).add(0.5)).mul(7))).sub(0.5).toVar();
+    const p: N = positionView;
+    const facing: N = p.dFdx().cross(p.dFdy()).normalize().dot(p.normalize()).abs();
+    // (the bark lies in the texture's lowest quarter: wood is round)
+    const turned: N = float(1).sub(smoothstep(0.2, 0.38, facing.add(rank.mul(0.15)))).mul(step(at.y, 0.75));
+    return leaf.greaterThan(least.add(rank.mul(0.4)).add(turned));
+  })();
 
 const remaining = (end: N, band: N, lod: N): N => end.sub(lod).div(band.max(0.001)).saturate();
 
@@ -674,11 +699,11 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
     })();
   // per instance, worked out in the vertex stage: the dither's two thresholds and the cutout's (far cards keep
   // their thin twigs: a mip's alpha is the coverage, and half of it would leave the crown bald)
-  const fade: N = varying(
-    vec3(remaining(S.x, S.y, I.lod), remaining(S.z, S.w, I.lod), mix(0.5, 0.26, smoothstep(5, 50, I.dist))),
-  );
+  const least: N = town ? mix(mix(0.5, 0.45, smoothstep(5, 50, I.dist)), 0.3, smoothstep(60, 170, I.dist)) : mix(0.5, 0.26, smoothstep(5, 50, I.dist));
+  const fade: N = varying(vec3(remaining(S.x, S.y, I.lod), remaining(S.z, S.w, I.lod), least));
   const tex: N = texture(kin.leaf, uv());
-  const mask: N = tex.a.greaterThan(fade.z).and(foliageFade(I, fade.x, fade.y));
+  // (in a town from a sharper mip, which still has the gaps between the leaves)
+  const mask: N = (town ? streetLeaves(tex.bias(-0.7).a, veg, fade.z) : tex.a.greaterThan(fade.z)).and(foliageFade(I, fade.x, fade.y));
   // x: the hillside's shade; y: 0 near … 1 beyond the shadow map's reach, where nothing stands between a tree and
   // the sun in this picture: there the light through the leaves and the wet shine are taken back (a whole forest
   // glowed against a low sun, and glittered under the moon in the rain)
