@@ -10,6 +10,7 @@ import { reflectLandscape } from './landscape';
 import { coatLobe } from './coatLobe';
 import { rainOnCoat } from './rainBeads';
 import { skyRadiance } from './sky';
+import { paintNodes } from './paintFlakes';
 import { probeDiffuse, probeLevel, probeLight, probeLobe, probeReach, probeShare, probing } from './reflectionProbe';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -432,7 +433,14 @@ function mirroring<T extends MeshPhysicalNodeMaterial>(mat: T): T {
 
 /** Paint under a clear coat (the body colour, the two-tone's second colour). */
 export function paintMaterial(params: THREE.MeshPhysicalMaterialParameters): THREE.MeshPhysicalMaterial {
-  return mirroring(new MeshPhysicalNodeMaterial(params as never)) as unknown as THREE.MeshPhysicalMaterial;
+  const mat = new MeshPhysicalNodeMaterial(params as never);
+  // (flakes a pixel wide hold still only where the frames are gathered over time)
+  const fine = probing() ? paintNodes() : null;
+  if (fine) {
+    mat.normalNode = fine.normal;
+    mat.roughnessNode = fine.roughness;
+  }
+  return mirroring(mat) as unknown as THREE.MeshPhysicalMaterial;
 }
 
 /**

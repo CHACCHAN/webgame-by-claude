@@ -28,6 +28,7 @@ import { gpuBytes } from './render/gpuBytes';
 import { buildLampDepth } from './render/lampDepth';
 import { bakeShade } from './render/farShade';
 import { dawnSun } from './track/landforms';
+import { flakes } from './render/paintFlakes';
 import { keyShadow, keyShadowNode } from './render/keyShadow';
 import { LAMP_BEAM, LAMP_CANDELA } from './render/lampField';
 import { registerLampField } from './render/lampFieldNode';
@@ -340,6 +341,8 @@ export class Game {
   readonly occlusion = occlusionStrength;
   /** whether the sun's / moon's shadow map is read (`render/keyShadow.ts`; the time of day sets it): live, for a probe */
   readonly keyShadow = keyShadow;
+  /** the flakes in a metallic or pearl paint, at quality ultra (`render/paintFlakes.ts`), live for a probe */
+  readonly paintFlakes = flakes;
   /** the water on a wet road and the lamps seen in it (`render/wetRoad.ts`): live, for a probe */
   readonly wetRoad = WET_ROAD;
   readonly rearLight = REAR_LIGHT;
