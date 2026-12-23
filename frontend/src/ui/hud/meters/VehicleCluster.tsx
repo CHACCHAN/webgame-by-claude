@@ -17,7 +17,7 @@ const CHUNKS: Record<VehicleKind, () => Promise<{ clusters: Clusters }>> = {
   car: () => import('./cars'),
   bike: () => import('./bikes'),
   train: () => import('./trains'),
-  tank: () => import('./cars'),
+  tank: () => import('./tanks'),
   jet: () => import('./cars'),
   creature: () => import('./cars'),
 };

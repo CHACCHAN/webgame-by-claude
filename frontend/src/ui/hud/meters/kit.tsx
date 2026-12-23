@@ -108,6 +108,22 @@ export function Moving({ at, className = '', ...rest }: Parameters<typeof Layer>
   return <Layer {...rest} className={`mt-moving ${className}`} ref={el} />;
 }
 
+/** A region moved as one by `at`: an assembly with moving parts of its own (a T-bar and the grips that twist on it). */
+export function Carriage({ of, at, children, className = '', style, ...b }: BoxProps & { of: View; at: (f: Frame) => string; children: ReactNode; className?: string; style?: CSSProperties }) {
+  const size = useContext(Size);
+  const el = useRef<HTMLDivElement>(null);
+  const was = useRef('');
+  useFrame((f) => {
+    const t = at(f);
+    if (t !== was.current && el.current) el.current.style.transform = was.current = t;
+  });
+  return (
+    <div className={`mt-region mt-moving ${className}`} style={{ ...place(b, size), ...style }} ref={el}>
+      <Size.Provider value={of}>{children}</Size.Provider>
+    </div>
+  );
+}
+
 /** A layer shown as far as `level` says (0…1, in steps of 1/20). */
 export function Glow({ level, className = '', ...rest }: Parameters<typeof Layer>[0] & { level: (f: Frame) => number }) {
   const el = useRef<HTMLDivElement>(null);

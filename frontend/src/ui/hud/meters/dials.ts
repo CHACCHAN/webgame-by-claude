@@ -66,3 +66,9 @@ export const T90000: Scale = [[0, -125], [130, 125]];
 /** the Shinkansen's: to 360, and the maglev's display to 550 */
 export const E5: Scale = [[0, -120], [360, 120]];
 export const L0: Scale = [[0, -120], [550, 120]];
+
+/** The tanks' round instruments (the others show figures on screens): km/h, and the engine in 100 rpm */
+export const LEO2 = { speed: [[0, -130], [80, 130]], tach: [[0, -130], [30, 130]], red: 26 } satisfies Dials;
+export const MCV16 = { speed: [[0, -130], [120, 130]], tach: [[0, -130], [30, 130]], red: 21 } satisfies Dials;
+/** the T-14's half dial on its screen */
+export const T14: Scale = [[0, -105], [90, 105]];

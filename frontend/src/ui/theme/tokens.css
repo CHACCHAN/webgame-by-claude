@@ -888,3 +888,140 @@
   --m-tyre: 30 32 38;
   --m-body: 240 244 248;
 }
+
+/* tanks: what all five share, then each one's paint and screens */
+.vc-tank {
+  --m-ink: 226 236 240;
+  --m-live: 122 255 186;
+  --m-live-2: 255 214 92;
+  --m-go: 74 226 112;
+  --m-warn: 255 176 52;
+  --m-stop: 238 66 50;
+  --m-screen: 8 12 14;
+  --m-screen-2: 24 32 34;
+  --m-hull: 38 62 58;
+  --m-turret: 66 112 100;
+  --m-round: 214 176 92; /* a cartridge's brass */
+  --m-steel: 176 182 188;
+  --m-steel-2: 112 118 125;
+  --m-steel-3: 66 70 76;
+  --m-grip: 30 30 32;
+  --m-grip-2: 78 80 85;
+  --m-pedal: 160 164 168;
+  --m-pedal-2: 92 96 101;
+}
+
+.m-type10 {
+  --m-panel: 208 199 172; /* ivory paint over steel */
+  --m-panel-2: 236 230 210;
+  --m-panel-3: 168 158 132;
+  --m-housing: 246 243 233;
+  --m-housing-2: 214 208 192;
+  --m-chip: 62 54 46;
+  --m-key: 238 236 228;
+  --m-key-o: 238 142 84;
+  --m-key-y: 240 214 92;
+  --m-key-b: 112 178 220;
+  --m-key-r: 206 60 98;
+  --m-key-g: 168 206 116;
+}
+
+.m-m1a2 {
+  --m-panel: 206 208 202; /* white paint, black displays */
+  --m-panel-2: 238 239 235;
+  --m-panel-3: 156 159 155;
+  --m-housing: 244 244 240;
+  --m-housing-2: 204 206 202;
+  --m-chip: 88 66 52;
+  --m-case: 34 36 38;
+  --m-case-2: 74 77 80;
+  --m-key: 70 73 77;
+  --m-knob: 122 74 52; /* the selector's worn tab */
+  --m-knob-blue: 52 66 84;
+  --m-lens: 74 26 22;
+  --m-lamp-amber: 255 140 44;
+  --m-lamp-yellow: 255 226 60;
+  --m-live: 255 190 84;
+  --m-live-2: 120 236 150;
+  --m-screen: 10 13 16;
+  --m-screen-2: 24 30 36;
+  --m-hull: 60 56 42;
+  --m-turret: 128 114 78;
+}
+
+.m-leopard2a5 {
+  --m-panel: 222 208 164; /* cream paint */
+  --m-panel-2: 244 236 206;
+  --m-panel-3: 178 163 122;
+  --m-chip: 70 58 44;
+  --m-grey: 158 158 152; /* the switch panel */
+  --m-grey-2: 122 122 117;
+  --m-case: 26 27 29;
+  --m-case-2: 58 60 63;
+  --m-dial: 14 15 16;
+  --m-dial-2: 38 40 42;
+  --m-needle: 255 96 44;
+  --m-ink: 240 240 232;
+  --m-yoke: 62 46 40; /* the dark brown yoke */
+  --m-cap: 126 96 78;
+  --m-stroke: 120 140 128;
+  --m-live: 255 78 46;
+  --m-live-2: 96 246 140;
+  --m-led-bed: 26 7 5;
+  --m-rack: 196 184 146;
+}
+.m-leopard2a5.lit {
+  --m-ink: 255 226 178;
+  --m-dial: 30 14 6;
+  --m-dial-2: 64 32 14;
+}
+
+.m-type16 {
+  --m-panel: 104 112 90; /* olive outside the turret, ivory boxes on it */
+  --m-panel-2: 140 148 122;
+  --m-panel-3: 78 85 66;
+  --m-housing: 240 237 224;
+  --m-housing-2: 206 202 186;
+  --m-chip: 44 46 38;
+  --m-case: 24 25 27;
+  --m-case-2: 62 65 69;
+  --m-ring: 86 89 94;
+  --m-dial: 13 14 16;
+  --m-dial-2: 34 36 39;
+  --m-ink: 240 242 236;
+  --m-needle: 255 126 40;
+  --m-live: 255 172 62;
+  --m-live-2: 134 246 156;
+  --m-led-bed: 26 14 4;
+  --m-lcd-bed: 14 20 18;
+  --m-lamp-blue: 92 150 255;
+  --m-drum: 24 24 24;
+  --m-drum-ink: 240 240 232;
+  --m-wheel: 62 64 69;
+  --m-wheel-2: 48 50 55;
+  --m-hull: 52 60 44;
+  --m-turret: 98 112 78;
+}
+.m-type16.lit {
+  --m-ink: 176 255 190;
+  --m-dial: 8 20 14;
+  --m-dial-2: 20 42 30;
+}
+
+.m-t14 {
+  --m-panel: 74 82 80; /* the capsule's grey-green, black frames */
+  --m-panel-2: 124 134 130;
+  --m-panel-3: 50 56 55;
+  --m-case: 27 30 32;
+  --m-case-2: 78 84 88;
+  --m-key: 96 102 108;
+  --m-screen: 5 13 22;
+  --m-screen-2: 14 34 50;
+  --m-ink: 214 232 242;
+  --m-live: 104 226 255;
+  --m-live-2: 255 226 104;
+  --m-needle: 255 196 74;
+  --m-round: 232 178 78;
+  --m-hull: 26 58 70;
+  --m-turret: 48 116 134;
+}
