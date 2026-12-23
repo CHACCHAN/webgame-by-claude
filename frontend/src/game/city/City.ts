@@ -19,6 +19,8 @@ import { SignalLamps } from './SignalLamps';
 import { farGroundMaterial, groundMaterial, solidMaterial } from './surfaces';
 import { lifeOf } from './towns';
 import { CityTrees } from './trees';
+import { Visions } from './Visions';
+import { landmarksOf } from './landmarks';
 
 /** what is loaded once for the whole city */
 export interface CityFiles {
@@ -73,6 +75,7 @@ export class City {
   readonly signals: SignalLamps;
   readonly light: CityLight;
   readonly trees: CityTrees;
+  readonly visions: Visions;
   private readonly materials: THREE.Material[];
   private readonly ahead = new THREE.Vector3();
   private readonly last = new THREE.Vector3(NaN, 0, 0);
@@ -84,8 +87,9 @@ export class City {
     const { index, far } = files, detail = Math.max(1, quality.detail);
     this.signals = new SignalLamps(files.roads?.controllers ?? []);
     const M = {
-      ground: groundMaterial(detail), walls: facadeMaterial({ near: true, ...files.pictures }), solids: solidMaterial(true), street: solidMaterial(true, this.signals.texture),
-      farGround: farGroundMaterial(), farWalls: facadeMaterial({ near: false }), farSolids: solidMaterial(false),
+      ground: groundMaterial(detail), walls: facadeMaterial({ near: true, ...files.pictures }), solids: solidMaterial({ leaves: files.pictures.leaves }),
+      street: solidMaterial({ leaves: files.pictures.leaves, signals: this.signals.texture }), low: solidMaterial({ leaves: files.pictures.leaves, signals: this.signals.texture, cut: true }),
+      farGround: farGroundMaterial(), farWalls: facadeMaterial({ near: false }), farSolids: solidMaterial(),
     };
     this.materials = Object.values(M);
     this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows);
@@ -108,6 +112,8 @@ export class City {
     const group = new THREE.Group();
     group.name = 'city-world';
     group.add(this.stream.group, this.far.group, this.trees.group);
+    this.visions = new Visions(landmarksOf(files.base), files.pictures.visions);
+    if (this.visions.mesh) group.add(this.visions.mesh);
     // (the game's own handles on a course's road and ground: nothing here is drawn with them)
     const plain = new THREE.MeshStandardMaterial();
     this.scenery = {
@@ -152,6 +158,7 @@ export class City {
     this.ahead.copy(eye).addScaledVector(this.drift, Math.min(1, 110 / Math.max(1e-3, this.drift.length() * 60)) * 60);
     this.stream.update(eye, this.ahead);
     this.signals.update(Date.now() / 1000);
+    this.visions.update(Date.now() / 1000);
     this.settle(eye);
     vegetationFrame(time, eye);
     this.trees.update(eye, view);
@@ -166,6 +173,7 @@ export class City {
     F.lit.value = p.night ? 1 : 0.35;
     F.room.value = p.night ? 0.55 : 0.4;
     F.sign.value = p.night ? 2.2 : 0.4;
+    F.vision.value = p.night ? 2.4 : 1.6;
     F.shop.value = p.night ? 1 : 0.6;
     F.lens.value = 22 * on;
     F.street.value = 0.12 * on;
@@ -178,6 +186,7 @@ export class City {
     cityLight.on = 0;
     this.stream.dispose();
     this.far.dispose();
+    this.visions.dispose();
     for (const m of this.materials) m.dispose();
     this.signals.texture.dispose();
   }

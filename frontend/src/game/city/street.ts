@@ -3,7 +3,7 @@
 // usual standard parts. One mesh a tile, so a street full of furniture is one more draw call.
 import { LEVEL, PROP, RUN, type Run } from './format';
 import type { Walls } from './houses';
-import { Dice, STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
+import { Dice, STUFF, outer, paint, type Paint, type Solids, type V3 } from './mesh';
 import { SIGNS, guideUv, plateUv, signUv, type Boards } from './signs';
 
 const GALV = paint('#a3a8aa', STUFF.metal), BROWN = paint('#4a3b30', STUFF.paint), WHITE = paint('#dfe0dc', STUFF.paint), DARK = paint('#2b2d2f', STUFF.paint), GREY = paint('#8c9091', STUFF.paint), CONCRETE = paint('#a29e95', STUFF.concrete);
@@ -263,8 +263,8 @@ function piece(o: StreetOut, q: Placed, seed: number) {
       break;
     }
     case 8: {
-      const d = new Dice(seed);
-      out.box(x, z, y, y + 0.45, 1.5, 0.55, c, -s, paint('#8d8478', STUFF.concrete)), out.box(x, z, y + 0.45, y + 0.72 + d.next() * 0.2, 1.36, 0.42, c, -s, paint('#2f4a22', STUFF.leaf)), o.posts.push(x, z, 0.5, 0.9);
+      const h = 0.72 + new Dice(seed).next() * 0.2, green = paint('#2f4a22', STUFF.leaf);
+      out.box(x, z, y, y + 0.45, 1.5, 0.55, c, -s, paint('#8d8478', STUFF.concrete)), out.box(x, z, y + 0.45, y + h, 1.36, 0.42, c, -s, green), o.low.box(x, z, y + 0.43, y + h + 0.035, 1.43, 0.49, c, -s, outer(green)), o.posts.push(x, z, 0.5, 0.9);
       break;
     }
     default:
@@ -360,18 +360,22 @@ export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number
   } else if (r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2)) {
     // a clipped hedge: a body with a wavering top, not a ruled box. In a planting strip it is what one sees between the
     // azaleas (`planting.ts`), and from further off instead of them
-    const strip = r.t === RUN.hedge, wide = strip ? Math.max(0.4, r.p / 10 - 0.1) : 0.5, w = strip ? wide * 0.8 : wide, H = strip ? 0.44 : 1.2, k = Math.max(1, Math.round(total / 0.8)), d = new Dice(seed), green = paint(strip ? '#263818' : '#31481f', STUFF.leaf);
+    const strip = r.t === RUN.hedge, wide = strip ? Math.max(0.4, r.p / 10 - 0.1) : 0.5, w = strip ? wide * 0.8 : wide, H = strip ? 0.44 : 1.2, k = Math.max(1, Math.round(total / 0.8)), d = new Dice(seed), green = paint('#31481f', STUFF.leaf);
     const end = strip ? Math.min(0.3, total * 0.2) : 0;
-    let A: V3[] | null = null;
+    // (twice: the body, and a finger over it its outermost leaves, cut out one by one)
+    const last: (V3[] | null)[] = [null, null];
     for (let i = 0; i <= k; i++) {
-      const [x, z, dx, dz] = at(end + ((total - 2 * end) * i) / k), g = y(x, z), h = H * d.range(0.86, 1.1), v = w * 0.5 * d.range(0.88, 1.06), px = dz, pz = -dx;
-      const B: V3[] = [[x + px * v, g, z + pz * v], [x + px * v * 0.96, g + h * 0.78, z + pz * v * 0.96], [x + px * v * 0.5, g + h, z + pz * v * 0.5], [x - px * v * 0.5, g + h, z - pz * v * 0.5], [x - px * v * 0.96, g + h * 0.78, z - pz * v * 0.96], [x - px * v, g, z - pz * v]];
-      if (A) for (let j = 0; j < 5; j++) out.quad(A[j + 1], B[j + 1], B[j], A[j], green);
-      if (i === 0 || i === k) {
-        const c = i === 0 ? [...B].reverse() : B;
-        out.quad(c[0], c[1], c[4], c[5], green), out.quad(c[1], c[2], c[3], c[4], green);
+      const [x, z, dx, dz] = at(end + ((total - 2 * end) * i) / k), g = y(x, z), h0 = H * d.range(0.86, 1.1), v0 = w * 0.5 * d.range(0.88, 1.06), px = dz, pz = -dx;
+      for (const shell of [0, 1]) {
+        const h = h0 + shell * 0.035, v = v0 + shell * 0.035, e = i === 0 ? -shell * 0.035 : i === k ? shell * 0.035 : 0, X = x + dx * e, Z = z + dz * e, c = shell ? outer(green) : green, A = last[shell];
+        const B: V3[] = [[X + px * v, g, Z + pz * v], [X + px * v * 0.96, g + h * 0.78, Z + pz * v * 0.96], [X + px * v * 0.5, g + h, Z + pz * v * 0.5], [X - px * v * 0.5, g + h, Z - pz * v * 0.5], [X - px * v * 0.96, g + h * 0.78, Z - pz * v * 0.96], [X - px * v, g, Z - pz * v]];
+        if (A) for (let j = 0; j < 5; j++) out.quad(A[j + 1], B[j + 1], B[j], A[j], c);
+        if (i === 0 || i === k) {
+          const q = i === 0 ? [...B].reverse() : B;
+          out.quad(q[0], q[1], q[4], q[5], c), out.quad(q[1], q[2], q[3], q[4], c);
+        }
+        last[shell] = B;
       }
-      A = B;
       if (i % 2 === 0) o.posts.push(x, z, Math.min(0.4, wide / 2), 0.5);
     }
   } else if (r.t === RUN.fence) {

@@ -131,7 +131,7 @@ export function treeRows(trees: readonly Tree[], y: (x: number, z: number) => nu
 /** m: how wide a pit is and how long along the street, how near its middle comes to the kerb line and how far it stays from it (the blind's blocks run 1.35 m behind) */
 const PIT = { wide: 1, long: 1.3, near: 0.7, far: 0.83 };
 const STONE = paint('#a5a29a', STUFF.concrete);
-const PAVED = (1 << KIND.pavement) | (1 << KIND.lot) | (1 << KIND.island) | (1 << KIND.site);
+const PAVED = (1 << KIND.pavement) | (1 << KIND.lot) | (1 << KIND.tarred) | (1 << KIND.tiled) | (1 << KIND.island) | (1 << KIND.site);
 
 /**
  * What the tile's trees and hedges stand in where the ground is paved: bare soil along a planting strip; for a tree by

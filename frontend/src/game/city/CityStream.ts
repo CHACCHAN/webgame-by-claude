@@ -4,6 +4,7 @@ import type { NearTile } from './build';
 import { PER, SHEET, TILE, type CityIndex } from './format';
 import { latticeAt } from './build';
 import type { Answer, Ask, Hello } from './protocol';
+import { landmarksOf } from './landmarks';
 import { boardsOf } from './signs';
 
 /**
@@ -18,6 +19,8 @@ export interface CityMaterials {
   solids: THREE.Material;
   /** furniture: `solids` with lamps and signals in it */
   street: THREE.Material;
+  /** its small parts, with nets and leaves cut out */
+  low: THREE.Material;
   farGround: THREE.Material;
   farWalls: THREE.Material;
   farSolids: THREE.Material;
@@ -101,7 +104,7 @@ export class CityStream {
   onFarDrop: ((name: string) => void) | null = null;
 
   constructor(readonly index: CityIndex & { stamp: string }, base: string, life: number[], readonly materials: CityMaterials, readonly reach: Reach, private readonly shadows: boolean) {
-    this.hello = { job: 'hello', base, stamp: index.stamp, life, boards: boardsOf(index), key: [0, 1, 0], depths: shadows };
+    this.hello = { job: 'hello', base, stamp: index.stamp, life, boards: { ...boardsOf(index), marks: landmarksOf(base) }, key: [0, 1, 0], depths: shadows };
     this.group.name = 'city';
     this.known = new Set(index.sheets);
     const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4, n = Math.max(1, Math.min(4, cores - 2));
@@ -266,7 +269,7 @@ export class CityStream {
     group.position.set(x, 0, z);
     for (const m of [
       this.mesh(data.walls, M.walls, 'city-walls', -9.2, low, high, TILE, true), this.mesh(data.solids, M.solids, 'city-solids', -9.15, low, high, TILE, true),
-      this.mesh(data.tall, M.street, 'city-street', -9.12, low, high, TILE, true), this.mesh(data.little, M.street, 'city-street-low', -9.1, low, high, TILE, true),
+      this.mesh(data.tall, M.street, 'city-street', -9.12, low, high, TILE, true), this.mesh(data.little, M.low, 'city-street-low', -9.1, low, high, TILE, true),
       this.mesh(data.ground, M.ground, 'city-ground', -9, low, high, TILE, false),
     ]) if (m) group.add(m);
     group.updateMatrixWorld(true);
