@@ -103,9 +103,9 @@ RECIPE = {
     ],
     'envelope': umbrella,
     'leaf': dict(level=3, tips=[2], mode='radial', per_m=3.2, size=0.8, aspect=0.82, angle=42, rise=-0.06, face_up=0.8, face_out=0.65, face_rand=0.6,
-                 bend=0.2, start=0.12, cells=['twig0', 'twig1'], tip_scale=1.0, flex=0.3, clear=2.6, lone=(0.15, 0.42)),
-    'clump1': 3, 'clump2': 2, 'lod1_twigs': 8, 'lod1_grow': 1.0, 'lod2_every': 1, 'lod2_grow': 1.0, 'lod1_branch_r': 0.036, 'lod2_branch_r': 0.06,
-    'clump_pick': 'full', 'clump_mirror': True, 'clump_trim': 14,
+                 bend=0.2, start=0.12, cells=['twig0', 'twig1'], tip_scale=1.0, flex=0.3, clear=2.6, lone=(0.15, 0.42), afloat=0.16),
+    'clump1': 3, 'clump2': 2, 'lod1_twigs': 3, 'lod1_grow': 1.0, 'lod2_every': 1, 'lod2_grow': 1.0, 'lod1_branch_r': 0.036, 'lod2_branch_r': 0.06,
+    'clump_pick': 'full', 'clump_mirror': True, 'clump_trim': 14, 'limb_bark': True,
     'canopy': dict(cell=0.24, soft=0.45, fill=0.36), 'inner_dark': 0.25, 'volume_normal': 0.7,
 }
 

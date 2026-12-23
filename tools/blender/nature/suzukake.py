@@ -84,9 +84,9 @@ RECIPE = {
              droop=-0.3, wiggle=0.15, segs=4, radius_per_m=0.0125, rmin=0.008, tip=0.005, flex=0.35),
     ],
     'leaf': dict(level=2, mode='radial', per_m=3.0, size=0.92, aspect=0.6, angle=30, rise=0.05, face_up=0.5, face_out=0.85, face_rand=0.6,
-                 bend=0.12, start=0.12, cells=['twig0', 'twig1'], tip_scale=0.95, flex=0.3, clear=2.9, lone=(0.15, 0.36)),
-    'clump1': 2, 'clump2': 2, 'lod1_twigs': 4, 'lod1_grow': 1.0, 'lod2_every': 2, 'lod2_grow': 1.35, 'lod1_branch_r': 0.05, 'lod2_branch_r': 0.05,
-    'clump_pick': 'full', 'clump_mirror': True, 'clump_trim': 14,
+                 bend=0.12, start=0.12, cells=['twig0', 'twig1'], tip_scale=0.95, flex=0.3, clear=2.9, lone=(0.15, 0.36), afloat=0.16),
+    'clump1': 2, 'clump2': 2, 'lod1_twigs': 2, 'lod1_grow': 1.0, 'lod2_every': 2, 'lod2_grow': 1.35, 'lod1_branch_r': 0.05, 'lod2_branch_r': 0.05,
+    'clump_pick': 'full', 'clump_mirror': True, 'clump_trim': 14, 'limb_bark': True,
     'canopy': dict(cell=0.22, soft=0.4, fill=0.4), 'inner_dark': 0.26, 'volume_normal': 0.7,
 }
 

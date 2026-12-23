@@ -16,10 +16,11 @@ export interface CityPictures {
   visions: THREE.Texture;
 }
 
-async function picture(url: string, anisotropy: number): Promise<THREE.Texture> {
+/** `numbers`: what its colours say holds where nothing covers them too (a browser's decoder makes them 0 where alpha is) */
+async function picture(url: string, anisotropy: number, numbers = false): Promise<THREE.Texture> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  const t = new THREE.Texture(await createImageBitmap(await res.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none' }));
+  const t = new THREE.Texture(await createImageBitmap(await res.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: numbers ? 'none' : 'default' }));
   t.flipY = false;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = anisotropy;
@@ -66,7 +67,7 @@ export function cityPictures(small: boolean): Promise<CityPictures> {
   if (held && heldSmall === small) return held;
   heldSmall = small;
   const k = small ? '-1k' : '';
-  held = Promise.all([picture(`/textures/city/signs${k}.webp`, 8), picture(`/textures/city/names${k}.webp`, 8), picture(`/textures/city/boards${k}.webp`, 8), picture(`/textures/city/rooms${k}.webp`, 1).catch(plainRooms), picture(`/textures/city/leaves${k}.webp`, 4).then(tiled), picture(`/textures/city/visions${k}.webp`, 8).catch(dark)])
+  held = Promise.all([picture(`/textures/city/signs${k}.webp`, 8), picture(`/textures/city/names${k}.webp`, 8), picture(`/textures/city/boards${k}.webp`, 8), picture(`/textures/city/rooms${k}.webp`, 1).catch(plainRooms), picture(`/textures/city/leaves${k}.webp`, 4, true).then(tiled), picture(`/textures/city/visions${k}.webp`, 8).catch(dark)])
     .then(([signs, names, boards, rooms, leaves, visions]) => ({ signs, names, boards, rooms, leaves, visions }));
   held.catch(() => (held = null));
   return held;

@@ -82,8 +82,8 @@ RECIPE = {
     'envelope': column,
     'leaf': dict(level=2, tips=[1], mode='radial', per_m=6.4, size=0.56, aspect=0.74, angle=42, rise=0.12, face_up=0.45, face_out=0.95, face_rand=0.5,
                  bend=0.12, start=0.25, cells=['twig0', 'twig1'], tip_scale=1.0, flex=0.25, clear=2.3, lone=(0.15, 0.24)),
-    'clump1': 1, 'clump2': 1, 'lod1_twigs': 4, 'lod1_grow': 0.95, 'lod2_every': 1, 'lod2_grow': 1.0, 'lod1_branch_r': 0.035,
-    'clump_pick': 'full', 'clump_mirror': True, 'clump_trim': 14,
+    'clump1': 1, 'clump2': 1, 'lod1_twigs': 2, 'lod1_grow': 0.95, 'lod2_every': 1, 'lod2_grow': 1.0, 'lod1_branch_r': 0.035,
+    'clump_pick': 'full', 'clump_mirror': True, 'clump_trim': 14, 'limb_bark': True,
     'canopy': dict(cell=0.18, soft=0.3, fill=0.5), 'inner_dark': 0.2, 'volume_normal': 0.72,
 }
 

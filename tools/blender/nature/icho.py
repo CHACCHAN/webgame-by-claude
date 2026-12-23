@@ -96,9 +96,9 @@ RECIPE = {
              radius_per_m=0.011, rmin=0.004, tip=0.004, flex=0.3, min=0.25),
     ],
     'leaf': dict(level=2, tips=[1], mode='radial', per_m=3.4, size=0.9, aspect=0.47, angle=34, rise=0.12, face_up=0.4, face_out=0.9, face_rand=0.7,
-                 bend=0.05, start=0.1, cells=['twig0', 'twig1'], tip_scale=1.0, flex=0.25, clear=2.6, lone=(0.15, 0.34)),
+                 bend=0.05, start=0.1, cells=['twig0', 'twig1'], tip_scale=1.0, flex=0.25, clear=2.6, lone=(0.15, 0.34), afloat=0.16),
     'clump1': 2, 'clump2': 2, 'lod1_twigs': 5, 'lod1_grow': 1.0, 'lod2_every': 2, 'lod2_grow': 1.3, 'lod1_branch_r': 0.034,
-    'clump_pick': 'full', 'clump_mirror': True, 'clump_trim': 14,
+    'clump_pick': 'full', 'clump_mirror': True, 'clump_trim': 14, 'limb_bark': True,
     'canopy': dict(cell=0.2, soft=0.34, fill=0.42), 'inner_dark': 0.22, 'volume_normal': 0.7,
 }
 

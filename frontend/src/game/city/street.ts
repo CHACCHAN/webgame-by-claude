@@ -360,13 +360,13 @@ export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number
   } else if (r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2)) {
     // a clipped hedge: a body with a wavering top, not a ruled box. In a planting strip it is what one sees between the
     // azaleas (`planting.ts`), and from further off instead of them
-    const strip = r.t === RUN.hedge, wide = strip ? Math.max(0.4, r.p / 10 - 0.1) : 0.5, w = strip ? wide * 0.8 : wide, H = strip ? 0.44 : 1.2, k = Math.max(1, Math.round(total / 0.8)), d = new Dice(seed), green = paint('#31481f', STUFF.leaf);
+    const strip = r.t === RUN.hedge, wide = strip ? Math.max(0.4, r.p / 10 - 0.1) : 0.5, w = strip ? wide * 0.8 : wide, H = strip ? 0.44 : 1.2, k = Math.max(1, Math.round(total / 0.8)), d = new Dice(seed), green = paint(strip ? '#24340f' : '#31481f', STUFF.leaf);
     const end = strip ? Math.min(0.3, total * 0.2) : 0;
     // (twice: the body, and a finger over it its outermost leaves, cut out one by one)
     const last: (V3[] | null)[] = [null, null];
     for (let i = 0; i <= k; i++) {
       const [x, z, dx, dz] = at(end + ((total - 2 * end) * i) / k), g = y(x, z), h0 = H * d.range(0.86, 1.1), v0 = w * 0.5 * d.range(0.88, 1.06), px = dz, pz = -dx;
-      for (const shell of [0, 1]) {
+      for (const shell of strip ? [0] : [0, 1]) {
         const h = h0 + shell * 0.035, v = v0 + shell * 0.035, e = i === 0 ? -shell * 0.035 : i === k ? shell * 0.035 : 0, X = x + dx * e, Z = z + dz * e, c = shell ? outer(green) : green, A = last[shell];
         const B: V3[] = [[X + px * v, g, Z + pz * v], [X + px * v * 0.96, g + h * 0.78, Z + pz * v * 0.96], [X + px * v * 0.5, g + h, Z + pz * v * 0.5], [X - px * v * 0.5, g + h, Z - pz * v * 0.5], [X - px * v * 0.96, g + h * 0.78, Z - pz * v * 0.96], [X - px * v, g, Z - pz * v]];
         if (A) for (let j = 0; j < 5; j++) out.quad(A[j + 1], B[j + 1], B[j], A[j], c);

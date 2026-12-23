@@ -1,6 +1,6 @@
 import { FIXED_VIEW, IMPOSTOR_STRIDE, MAX_VARIANTS, SMALL_STEP, STRIDE, forestInstances, shadowForests, type Chunk } from './forestInstances';
 import * as THREE from 'three';
-import { LeafMaterial } from './dielectric';
+import { LeafMaterial, ThinLeafMaterial } from './dielectric';
 import { citySkyAt } from './cityLight';
 import { DRAW_ORDER, FOREST } from './drawOrder';
 import type { FarShade } from './farShade';
@@ -116,7 +116,8 @@ const night = uniform(0).setGroup(renderGroup);
  * a probe: `game.canopyFace.value`.
  */
 export const canopyFace = uniform(0.35).setGroup(renderGroup);
-const byNight = (c: N): N => (mix(c, vec3((c as N).dot(vec3(0.3, 0.55, 0.15))), (night as N).mul(0.5)) as N).mul(mix(1, 0.6, night));
+/** a leaf's colour as it is seen at this time of day (`night`); a town's hedges take it too */
+export const byNight = (c: N): N => (mix(c, vec3((c as N).dot(vec3(0.3, 0.55, 0.15))), (night as N).mul(0.5)) as N).mul(mix(1, 0.6, night));
 const foliageTint = (t: N): N => mix(vec3(0.7, 0.83, 0.75), vec3(1.22, 1.12, 0.86), t).mul(kin.tint);
 const WIND = new THREE.Vector2(0.86, 0.51);
 
@@ -731,7 +732,9 @@ const streetSky = (I: InstanceNodes, h: N): N => citySkyAt(I.foot.add(vec3(0, h.
 function plantMaterial(normals: boolean, span: Span, second: boolean, sway: boolean, undergrowth: boolean, tree: boolean, compact: boolean, town = false) {
   // A card covers hundreds of needles or leaves. A grazing GGX highlight over
   // that whole area turned backlit trees white even at very low specular intensity.
-  const mat = compact || (tree && !sway) ? new MeshLambertNodeMaterial() : new LeafMaterial();
+  // (a street's trees are met one by one, often against the sun: each would light up as it changed to the nearest level)
+  const matt = compact || (tree && !sway);
+  const mat = matt ? (town && !compact ? new ThinLeafMaterial() : new MeshLambertNodeMaterial()) : new LeafMaterial();
   mat.side = THREE.DoubleSide;
   const { I, veg, position, mask, tex, shade, far, sky, ground } = plantNodes(span, undergrowth, tree, false, town);
   if (town) mat.userData.lampSoft = LAMP_SOFT;
@@ -762,8 +765,12 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
   mat.aoNode = sky ? ao.mul(sky) : ao;
   const n: N = texN.rgb.mul(2).sub(1);
   mat.normalNode = (mix(normals ? perturb(normalViewGeometry, vec3(n.xy.mul(0.86), n.z), uv()) : normalViewGeometry, ground.xyz, ground.w) as N).normalize();
+  // Three adds this term directly, with no Lambert 1/π. Keep transmission of a thin blade
+  // comparable to its diffuse reflection at most. Wood, roots and inner branches stay in shade.
+  const glow: N = albedo.mul(leaf).mul(through).mul(kin.translucency).mul(mix(0.29, 0.052, far));
   if (mat instanceof MeshLambertNodeMaterial) {
     (mat as N).emissiveNode = sky ? canopySky(albedo).mul(through).mul(sky) : canopySky(albedo).mul(through);
+    if (mat instanceof ThinLeafMaterial) mat.throughNode = glow;
     return mat;
   }
   mat.metalness = 0;
@@ -773,9 +780,7 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
   // (far foliage is dark, and against a low sun or the moon its surface shine was more light than its colour: a
   // hillside of pale dots, whatever the leaves' colour was set to)
   mat.specularIntensityNode = mix(mix(0.36, undergrowth ? 0.14 : 0.25, leaf), 0.08, far).mul(ao);
-  // Three adds this term directly, with no Lambert 1/π. Keep transmission of a thin blade
-  // comparable to its diffuse reflection at most. Wood, roots and inner branches stay in shade.
-  mat.thicknessColorNode = albedo.mul(leaf).mul(through).mul(kin.translucency).mul(mix(0.29, 0.052, far));
+  mat.thicknessColorNode = glow;
   mat.thicknessDistortionNode = float(0.4);
   mat.thicknessAmbientNode = float(0);
   mat.thicknessAttenuationNode = float(1);

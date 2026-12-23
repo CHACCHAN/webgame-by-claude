@@ -128,27 +128,31 @@ def _dashes(rng, h, w, n, around, along):
     return out
 
 
-def _cells(rng, h, w, rows, cols, jitter=0.36, warp=1.6):
-    """upright plates: a wandering brick of `rows` around × `cols` along → (distance to the nearest crack, a number per plate)"""
+def _cells(rng, h, w, rows, cols, jitter=0.36, warp=1.2, same=0.0):
+    """
+    upright plates: a wandering brick of `rows` around × `cols` along → (distance to the nearest crack, a number per
+    plate); `same`: how much fainter the cracks across the trunk are, between two plates of one row
+    """
     cy = (np.arange(rows)[:, None] + 0.5 + rng.uniform(-jitter, jitter, (rows, cols))) / rows * h
     cx = (np.arange(cols)[None, :] + 0.5 * (np.arange(rows)[:, None] % 2) + 0.25 + rng.uniform(-jitter, jitter, (rows, cols))) / cols * w
     tone = rng.uniform(0, 1, (rows, cols))
     yy = np.arange(h)[:, None] + _blobs(rng, h, w, 6, 20) * warp
     xx = np.arange(w)[None, :] + _blobs(rng, h, w, 6, 20) * warp * 3
     sy, sx = h / rows, w / cols
-    f1, f2, t1 = np.full((h, w), 9e9), np.full((h, w), 9e9), np.zeros((h, w))
     iy, ix = np.floor(yy / sy).astype(int), np.floor(xx / sx).astype(int)
+    far, row, own = [], [], []
     for oy in (-1, 0, 1):
         for ox in (-2, -1, 0, 1):
             r, c = (iy + oy) % rows, (ix + ox) % cols
             dy = (yy - cy[r, c] + h / 2) % h - h / 2
             dx = (xx - cx[r, c] + w / 2) % w - w / 2
-            d = np.hypot(dy / sy, dx / sx * 0.8)
-            near = d < f1
-            f2 = np.where(near, f1, np.minimum(f2, d))
-            t1 = np.where(near, tone[r, c], t1)
-            f1 = np.where(near, d, f1)
-    return f2 - f1, t1
+            far.append(np.hypot(dy / sy, dx / sx * 0.8)), row.append(r), own.append(tone[r, c])
+    far, row, own = np.stack(far), np.stack(row), np.stack(own)
+    k = far.argmin(axis=0)[None]
+    first = np.take_along_axis(far, k, 0)
+    far += same * (row == np.take_along_axis(row, k, 0))
+    np.put_along_axis(far, k, np.inf, 0)
+    return far.min(axis=0) - first[0], np.take_along_axis(own, k, 0)[0]
 
 
 def corky(crevice, ridge, pale):
@@ -249,13 +253,13 @@ def camouflage(olive, grey, cream, brown):
     return height, colour
 
 
-def furrowed(crevice, plate, pale, rows=34, cols=20):
-    """narrow upright plates in rows, parted by regular furrows (camphor)"""
+def furrowed(crevice, plate, pale, rows=46, cols=24):
+    """narrow upright strips in rows, parted by long furrows and, less deep, short cracks across (camphor)"""
 
     def height(rng, h, w):
-        gap, tone = _cells(rng, h, w, rows, cols)
-        fine = _blobs(rng, h, w, 0.9, 3) * 0.055
-        return np.clip(np.clip(gap * 2.8, 0, 1) ** 0.7 * (0.6 + 0.22 * tone) + fine + 0.1, 0, 1)
+        gap, tone = _cells(rng, h, w, rows, cols, same=0.13)
+        fine = _blobs(rng, h, w, 0.9, 3) * 0.055 + _blobs(rng, h, w, 1.6, 22) * 0.05
+        return np.clip(np.clip(gap * 2.6, 0, 1) ** 0.7 * (0.51 + 0.19 * tone) + fine + 0.19, 0, 1)
 
     def colour(rng, hgt):
         h, w = hgt.shape

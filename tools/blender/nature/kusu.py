@@ -98,16 +98,16 @@ RECIPE = {
     ],
     'envelope': cloud,
     'leaf': dict(level=3, tips=[2], mode='radial', per_m=3.2, size=0.78, aspect=0.78, angle=46, rise=0.08, face_up=0.7, face_out=0.8, face_rand=0.45,
-                 bend=0.22, start=0.2, cells=['twig0', 'twig1'], tip_scale=1.0, flex=0.25, clear=2.9, lone=(0.15, 0.36)),
-    'clump1': 2, 'clump2': 2, 'lod1_twigs': 5, 'lod1_grow': 1.0, 'lod2_every': 1, 'lod2_grow': 1.05, 'lod1_branch_r': 0.036, 'lod2_branch_r': 0.07,
-    'clump_pick': 'full', 'clump_mirror': True, 'clump_trim': 14,
+                 bend=0.22, start=0.2, cells=['twig0', 'twig1'], tip_scale=1.0, flex=0.25, clear=2.9, lone=(0.15, 0.36), afloat=0.1),
+    'clump1': 2, 'clump2': 2, 'lod1_twigs': 2, 'lod1_grow': 0.92, 'lod2_every': 1, 'lod2_grow': 1.05, 'lod1_branch_r': 0.036, 'lod2_branch_r': 0.07,
+    'clump_pick': 'full', 'clump_mirror': True, 'clump_trim': 14, 'limb_bark': True,
     'canopy': dict(cell=0.22, soft=0.36, fill=0.5), 'inner_dark': 0.2, 'volume_normal': 0.75,
 }
 
-BARK = furrowed('#3b3128', '#786a59', '#988b78')
+BARK = furrowed('#4c4136', '#7a6d5d', '#938775')
 
 SPECIES = dict(id='kusu', seed=91, variants=3, recipe=RECIPE, twigs={'twig0': twig, 'twig1': twig}, twig_ao=0.02, alpha_gain=1.25,
-               bark_height=BARK[0], bark_colour=BARK[1], bark_relief=2.2, veil=0.008, impostor=(192, 256))
+               bark_height=BARK[0], bark_colour=BARK[1], bark_relief=1.7, veil=0.008, impostor=(192, 256))
 
 if __name__ == '__main__':
     K.run(SPECIES)

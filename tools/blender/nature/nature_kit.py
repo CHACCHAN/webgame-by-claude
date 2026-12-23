@@ -20,9 +20,10 @@ cards), colour = (ambient occlusion, sway weight of the branch, flutter weight o
 
 Fields a species may leave out (the forest's trees do; the street trees need them), each explained where it is read:
   recipe: `canopy` (light and shade by the crown's own leaf masses), `clump_pick` / `clump_mirror` / `clump_trim` (the
-  bough sprites), `lod2_branch_r` / `lod2_up` (the far level), a level's `knob` (limbs cut back every winter);
-  recipe['leaf']: `clear` (no leaves below this height), `lone` (no leaves that hang free of the crown), `way` /
-  `shears` / `tip_angle` (a clipped shrub);
+  bough sprites), `lod2_branch_r` / `lod2_up` (the far level), `limb_bark` (the limbs' bark to the scale of their
+  thickness), a level's `knob` (limbs cut back every winter);
+  recipe['leaf']: `clear` (no leaves below this height), `lone` (no leaves that hang free of the crown), `afloat` (nor
+  any that look so from the street), `way` / `shears` / `tip_angle` (a clipped shrub);
   species: `veil` (keeps the bark's relief through the compression of the normal map).
 """
 import math
@@ -121,10 +122,11 @@ class Geo:
         return sum(len(t) for t in self.T)
 
 
-def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0):
+def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0, rings=False):
     """
     A branch: rings of `sides` around the path. Bark: u runs along the branch and turns back every `rep` metres
     (mirrored repeat: the texture needs no wrap and the mesh no seam rings), v once around inside the bark band.
+    `rings`: it turns at rings only, as it does on a trunk with a `collar`.
     """
     pts = np.asarray(pts, float)
     n = len(pts)
@@ -132,7 +134,8 @@ def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0):
     tang /= np.linalg.norm(tang, axis=1, keepdims=True) + 1e-12
     side = perp(tang[0])
     arc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
-    if collar:
+    rings = rings or bool(collar)
+    if rings:
         # Turn the mirrored bark at rings. Folding a repeat midway through a span
         # could map both rings to the same texel, stretching it over metres of trunk.
         steps = max(1, round(rep * (n - 1) / arc[-1]))
@@ -141,7 +144,7 @@ def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0):
         # carry the frame along (no twist)
         side = unit(side - tang[i] * np.dot(side, tang[i]))
         bi = np.cross(tang[i], side)
-        x = i / steps if collar else arc[i] / rep
+        x = i / steps if rings else arc[i] / rep
         u = 1 - abs((x % 2) - 1)
         for k in range(sides + 1):
             a = 2 * math.pi * k / sides
@@ -158,12 +161,12 @@ def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0):
     if collar:
         # Carry the same bark over the root flutes. Keep the seam vertex
         # identical on both sides and let the normals follow the taper.
-        rings = np.reshape(P, (n, sides + 1, 3))
+        around = np.reshape(P, (n, sides + 1, 3))
         angles = np.arange(sides + 1) * (2 * math.pi / sides)
         flutes = (0.5 + 0.5 * np.cos(4 * angles + 0.65 * np.sin(3 * angles))) ** 2
         foot = np.clip(1 - np.maximum(pts[:, 1], 0) / 1.65, 0, 1) ** 2
         scale = 1 + collar * foot[:, None] * (flutes - 0.2)
-        P = pts[:, None] + (rings - pts[:, None]) * scale[:, :, None]
+        P = pts[:, None] + (around - pts[:, None]) * scale[:, :, None]
         along = np.gradient(P[:, :-1], axis=0)
         across = np.roll(P[:, :-1], -1, 1) - np.roll(P[:, :-1], 1, 1)
         N = np.cross(across, along)
@@ -521,7 +524,7 @@ def close_up(geo, cutout, gap):
 
 
 def prune(branch):
-    """what is left bare where leaves were taken away (`clear`, `lone`) goes too: whole branches, and the ends of others"""
+    """what is left bare where leaves were taken away (`clear`, `lone` …) goes too: whole branches, and the ends of others"""
     branch.children = [c for c in branch.children if prune(c)]
     if not (branch.children or branch.sites):
         return False
@@ -537,6 +540,68 @@ def prune(branch):
             branch.rad = np.append(branch.rad[keep], branch.rad[-1])
             branch.arc = np.append(arc[keep], end)
     return True
+
+
+def drop_floating(tree, alpha, gap, views=24, far=14.0, cell=0.04):
+    """
+    Twig cards that are seen to float go (`leaf['afloat']` = the gap that shows, m). The game's town leaves out a card
+    that it sees edge-on (`streetLeaves` in render/vegetation.ts), and a twig thinner than 2 cm is a broken line from
+    across the street: leaves that their twig does hold can hang in the air from one side. Judged from `views`
+    directions at a driver's height, `far` m off, by the leaf texture as it is there; the crown is what hangs together
+    with the trunk.
+    """
+    soft = np.pad(alpha, 2, mode='edge')
+    soft = sum(soft[y:y + alpha.shape[0], x:x + alpha.shape[1]] for y in range(5) for x in range(5)) / 25
+    grid = [((i + 0.5) / 9, (j + 0.5) / 14) for j in range(14) for i in range(9)]
+    leafy = {}
+    for name in {s.cell for s in tree.sites}:
+        px = (np.array([CELLS[name].uv(u, v) for u, v in grid]) * TEX).astype(int)
+        leafy[name] = np.array(grid)[soft[px[:, 1], px[:, 0]] > 0.45] - (0.5, 0)
+    stem = []
+    for b in tree.trunk.walk():
+        for k in np.flatnonzero(np.minimum(b.rad[:-1], b.rad[1:]) > 0.01):
+            n = max(2, math.ceil(np.linalg.norm(b.pts[k + 1] - b.pts[k]) / cell * 1.5))
+            stem.append(b.pts[k] + (b.pts[k + 1] - b.pts[k]) * np.linspace(0, 1, n)[:, None])
+    stem = np.concatenate(stem)
+    foot, mid = np.argmin(stem[:, 1]), np.array([0, stem[:, 1].max() * 0.45, 0])
+    while True:
+        held = [(b, s) for b in tree.trunk.walk() for s in b.sites]
+        leaf = np.concatenate([s.base + s.side * (s.width * leafy[s.cell][:, :1]) + s.axis * (s.length * leafy[s.cell][:, 1:]) for _, s in held])
+        card = np.repeat(np.arange(len(held)), [len(leafy[s.cell]) for _, s in held])
+        heart = np.array([s.base + s.axis * (s.length * 0.5) for _, s in held])
+        nrm = np.cross([s.axis for _, s in held], [s.side for _, s in held])
+        nrm /= np.linalg.norm(nrm, axis=1)[:, None]
+        loose = np.zeros(len(held), bool)
+        for a in 2 * math.pi * np.arange(views) / views:
+            eye = np.array([math.sin(a) * far, 1.5, math.cos(a) * far])
+            f = unit(mid - eye)
+            r = unit(np.array([-f[2], 0, f[0]]))
+            up = np.cross(r, f)
+            to = heart - eye
+            seen = np.abs((nrm * to).sum(axis=1)) > 0.3 * np.linalg.norm(to, axis=1)
+            shown = seen[card]
+            P = np.concatenate([stem, leaf[shown]]) - eye
+            P = np.stack([P @ r, P @ up], axis=1) / (P @ f)[:, None] * far
+            P = ((P - P.min(axis=0)) / cell).astype(int) + 4
+            on = np.zeros(P.max(axis=0) + 5, bool)
+            on[tuple(P.T)] = True
+            for _ in range(round(gap / 2 / cell)):
+                on[1:-1, 1:-1] |= on[:-2, 1:-1] | on[2:, 1:-1] | on[1:-1, :-2] | on[1:-1, 2:]
+            crown, front = np.zeros(on.shape, bool), P[[foot]]
+            while len(front):
+                crown[tuple(front.T)] = True
+                near = (front[:, None] + np.array([(0, 1), (1, 0), (0, -1), (-1, 0)])).reshape(-1, 2)
+                front = np.unique(near[on[tuple(near.T)] & ~crown[tuple(near.T)]], axis=0)
+            fast = np.zeros(len(held), bool)
+            fast[card[shown][crown[tuple(P[len(stem):].T)]]] = True
+            loose |= seen & ~fast
+        if not loose.any():
+            break
+        for (b, s), q in zip(held, loose):
+            if q:
+                b.sites = [x for x in b.sites if x is not s]
+    prune(tree.trunk)
+    tree.sites = [s for b in tree.trunk.walk() for s in b.sites]
 
 
 class Canopy:
@@ -719,6 +784,16 @@ class Tree:
         N = np.where(leaf[:, None], Nv, N)
         return P, N, UV, C, T
 
+    def limb(self, b, rep):
+        """
+        how a branch wears its bark (`tube`'s rep, rings): `rep`, or with the recipe's `limb_bark` as long a piece as is in
+        proportion to its thickness, so that the plates and scars have the trunk's shape on it, turned back at rings
+        """
+        if not self.spec.get('limb_bark'):
+            return rep, False
+        tk = self.spec['trunk']
+        return max(0.4, tk.get('rep', 2.0) * b.rad[0] / tk['radius']), True
+
     def lod0(self):
         g = Geo()
         tk = self.spec['trunk']
@@ -731,7 +806,8 @@ class Tree:
             if b.rad[0] < self.spec.get('twig_r', 0.006):
                 continue
             sides = 6 if b.rad[0] > 0.05 else 5 if b.rad[0] > 0.02 else 3
-            tube(g, b.pts, b.rad, sides, 1.0 if b.rad[0] > 0.04 else 0.5, np.ones(len(b.pts)), b.sway(), b.phase)
+            rep, rings = self.limb(b, 1.0 if b.rad[0] > 0.04 else 0.5)
+            tube(g, b.pts, b.rad, sides, rep, np.ones(len(b.pts)), b.sway(), b.phase, rings=rings)
         for s in self.sites:
             card(g, s.base, s.axis, s.side, s.nrm, s.length, s.width, CELLS[s.cell], 1.0, s.sway, s.phase, s.bend, self.spec['leaf'].get('card_segs', 2), mirror=s.phase > 0.5)
         # (from near a tuft is seen to hang on its own twig)
@@ -791,7 +867,8 @@ class Tree:
                 continue
             k = max(1, (len(b.pts) - 1) // 3)
             idx = sorted(set(list(range(0, len(b.pts), k)) + [len(b.pts) - 1]))
-            tube(g, b.pts[idx], b.rad[idx], 4, 1.0, np.ones(len(idx)), b.sway()[idx], b.phase)
+            rep, rings = self.limb(b, 1.0)
+            tube(g, b.pts[idx], b.rad[idx], 4, rep, np.ones(len(idx)), b.sway()[idx], b.phase, rings=rings)
         for br, sites in self.clumps(sp['clump1']):
             self.clump_cards(g, br, sites, sp.get('lod1_grow', 1.0))
         # a share of the twig cards stays: the outline keeps its ragged edge
@@ -811,7 +888,8 @@ class Tree:
         for b in t.walk():
             if b.level and b.rad[0] >= sp.get('lod2_branch_r', math.inf):
                 idx = [0, len(b.pts) // 2, len(b.pts) - 1]
-                tube(g, b.pts[idx], b.rad[idx] * 1.15, 3, 1.0, np.ones(3), b.sway()[idx], b.phase)
+                rep, rings = self.limb(b, 1.0)
+                tube(g, b.pts[idx], b.rad[idx] * 1.15, 3, rep, np.ones(3), b.sway()[idx], b.phase, rings=rings)
         cl = self.clumps(sp['clump2'])
         every = sp.get('lod2_every', 1)
         # by height, so that what is left out is spread over the crown
@@ -1352,6 +1430,8 @@ def run(species):
     if 'lone' in species['recipe']['leaf']:
         for t in trees:
             t.cutout = col[..., 3]
+            if 'afloat' in t.spec['leaf']:
+                drop_floating(t, t.cutout, t.spec['leaf']['afloat'])
     lods = [(t.lod0(), t.lod1(), t.lod2()) for t in trees]
     rows_c, rows_n, frames = [], [], []
     imp_png = None

@@ -8,6 +8,7 @@ import {
 import { GROUND_BACK, beamBackPerPixel, groundBack, lineBack } from '../render/beamPattern';
 import { layerTexture } from '../render/surfaceTextures';
 import { citySky } from '../render/cityLight';
+import { byNight } from '../render/vegetation';
 import { receiveVehicleShade } from '../render/vehicleShade';
 import { waterFilm } from '../render/wetRoad';
 import { wetness } from '../render/weather';
@@ -296,8 +297,8 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
     const on = (v: N): N => select(level, v.xz, select(east, v.zy, v.xy)).div(LEAVES.side);
     const leaf: N = (texture(close.leaves, on(L)) as N).grad(on(Lx), on(Ly)).toVar(), sprig: N = is(STUFF.sprig), green: N = is(STUFF.leaf).add(sprig).toVar();
     const lit: N = leaf.r.div(LEAVES.mean);
-    // (the topmost are this year's: paler and yellower; under the outer ones it is dark)
-    col = mix(col, paint.mul(lit).mul(mix(vec3(0.92, 0.98, 1), vec3(1.22, 1.12, 0.72), smoothstep(1.1, 1.75, lit))).mul(sprig.mul(0.3).add(0.85)), green);
+    // (the topmost are this year's: paler and yellower; under the outer ones it is dark; by night they darken as the trees' do)
+    col = mix(col, byNight(paint.mul(lit).mul(mix(vec3(0.92, 0.98, 1), vec3(1.22, 1.12, 0.72), smoothstep(1.1, 1.75, lit))).mul(sprig.mul(0.3).add(0.85))), green);
     // (a leaf shines, a hedge does not: what its leaves' slopes scatter goes into the roughness as they get smaller than a pixel)
     const small: N = smoothstep(0.004, 0.03, px);
     rough = mix(rough, mix(float(0.72), float(0.97), small), green);

@@ -164,7 +164,7 @@ export function beds(l: Layer, tile: Tile, trees: readonly Tree[], iron: boolean
 
 /** azaleas along a planting strip: a clipped bank, one bush in the next; THING numbers each */
 export function azaleas(r: Run, y: (x: number, z: number) => number, seed: number, out: number[]) {
-  const n = r.pts.length / 2, wide = Math.max(0.4, r.p / 10 - 0.1), rows = wide > 1 ? 2 : 1, d = new Dice(seed ^ 0x51f), step = 0.82, own = STREET_TREES[TREE.shrub].reach * 2;
+  const n = r.pts.length / 2, wide = Math.max(0.4, r.p / 10 - 0.1), rows = wide > 1 ? 2 : 1, d = new Dice(seed ^ 0x51f), step = 0.68, own = STREET_TREES[TREE.shrub].reach * 2;
   for (let q = 0; q < rows; q++) {
     const side = rows > 1 ? (q - 0.5) * (wide - wide / 2) : 0;
     // (half a bush in from the strip's end)
