@@ -9,3 +9,5 @@ export const LAMP_REACH = 42;
 export const LAMP_LIGHT_DROP = 0.9;
 /** a lamp's depth map: texels along its side (`lampDepth.ts`) */
 export const LAMP_TILE = 94;
+/** a town's streets: what a full texel of the light that sunlit walls send down means, as a share of the sun's (`city/light.ts`) */
+export const BOUNCE_MOST = 0.36;

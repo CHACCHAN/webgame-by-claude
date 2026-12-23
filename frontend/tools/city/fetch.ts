@@ -1,5 +1,6 @@
 // Before the first step: gets the survey and the map the city is made from (docs/SHINJUKU.md says what they are and
-// what their licences ask for). Once; what is there already is left alone.
+// what their licences ask for): the ward's own survey whole, its neighbours' buildings and roads for the squares of the
+// land round it. Once; what is there already is left alone.
 //   CITY_SRC=<empty dir with ~5 GB free> npx tsx tools/city/fetch.ts
 // The ground's heights come later, from `dem.ts`, a few hundred small tiles.
 import { spawnSync } from 'node:child_process';
@@ -7,6 +8,8 @@ import { createWriteStream, existsSync, mkdirSync, renameSync, writeFileSync } f
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { AREA } from './area';
+import { toLatLon } from './geo';
 
 const src = process.env.CITY_SRC;
 if (!src) throw new Error('CITY_SRC names the directory for the downloads');
@@ -30,6 +33,30 @@ const take = (names: string[], into: string, flat: boolean) => {
 };
 take(['bldg', 'brid', 'frn', 'tran', 'veg', 'wtr'].map((t) => `udx/${t}/*.gml`), 'gml', true);
 take(['codelists/*'], '.', false);
+
+// ---- what lies round the ward: the same survey of its neighbours, by the standard grid squares (45″ × 30″) the land
+// covers. A square on a border is whole in the files of either ward, so only the missing ones are asked for.
+const square = (lat: number, lon: number) => {
+  const a = lat * 1.5, b = lon - 100, a2 = (a % 1) * 8, b2 = (b % 1) * 8;
+  return `${Math.floor(a)}${Math.floor(b)}${Math.floor(a2)}${Math.floor(b2)}${Math.floor((a2 % 1) * 10)}${Math.floor((b2 % 1) * 10)}`;
+};
+const squares = new Set<string>();
+for (let i = 0; i <= 32; i++) for (let j = 0; j <= 32; j++) squares.add(square(...toLatLon(AREA.x0 + ((AREA.x1 - AREA.x0) * i) / 32, AREA.z0 + ((AREA.z1 - AREA.z0) * j) / 32)));
+type Listed = { cities: { year: number; files: Record<string, { code: string; url: string }[] | undefined> }[] };
+const missing = [...squares].sort().filter((code) => !have(`gml/${code}_bldg_6697_op.gml`) || !have(`gml/${code}_tran_6697_op.gml`));
+for (let i = 0; i < missing.length; i += 16) {
+  const { cities } = (await (await fetch(`https://api.plateauview.mlit.go.jp/datacatalog/citygml/m:${missing.slice(i, i + 16).join()}`, { headers })).json()) as Listed;
+  cities.sort((a, b) => b.year - a.year);
+  for (const kind of ['bldg', 'tran']) for (const code of missing.slice(i, i + 16)) {
+    const name = `gml/${code}_${kind}_6697_op.gml`, there = cities.flatMap((c) => c.files[kind] ?? []).find((f) => f.code === code);
+    if (have(name) || !there) continue;
+    const res = await fetch(there.url, { headers });
+    if (!res.ok || !res.body) throw new Error(`${there.url}: ${res.status}`);
+    await pipeline(Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0]), createWriteStream(path.join(src, `${name}.part`)));
+    renameSync(path.join(src, `${name}.part`), path.join(src, name));
+    console.log(name);
+  }
+}
 
 // ---- the map: OpenStreetMap by way of Overpass, one question after the other
 const BOX = '35.6690,139.6680,35.7350,139.7500';

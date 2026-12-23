@@ -76,6 +76,8 @@ function wall(ax: number, az: number, bx: number, bz: number): Wall {
   return { gap: cls(median(g), GAP), street: seen ? Math.max(1, cls(median(w), STREET)) : 0, set: seen ? cls(median(f), [1.2, 3, 7]) : 0 };
 }
 
+/** is there a tile that is built in full next to this one? (beyond them low houses stand behind others) */
+const beside = (i: number, j: number) => [-1, 0, 1].some((b) => [-1, 0, 1].some((a) => i + a >= 0 && i + a < TX && !!on[(j + b) * TX + i + a]));
 const on = zone(), out = new Map<number, string[]>(), towns = new Map<string, { n: number; x: number; z: number; xs: number[]; zs: number[] }>(), sky: number[][] = [];
 const names: string[] = [''];
 let kept = 0, over = 0, pushed = 0, roofs = 0, pieces = 0, points = 0, party = 0, walls = 0, dropped = 0, stuck = 0;
@@ -101,8 +103,8 @@ for (const line of readFileSync(path.join(work, 'buildings.ndjson'), 'utf8').tri
     continue;
   }
   const ti = Math.floor((cx - AREA.x0) / TILE), tj = Math.floor((cz - AREA.z0) / TILE), full = ti >= 0 && tj >= 0 && ti < TX && !!on[tj * TX + ti];
-  if (tall >= 24 || A * tall > 60000 || !full) {
-    // for the skyline, and all there is outside the built zone: the box round it, turned as its longest side
+  if (tall >= 24 || A * tall > 60000 || (!full && (tall >= 12 || (tall >= 6 && beside(ti, tj))))) {
+    // for the skyline, and what can be seen from inside the built zone: the box round it, turned as its longest side
     let best = 0, dir = 0;
     for (let i = 0; i < ring.length; i += 2) {
       const j = (i + 2) % ring.length, l = Math.hypot(ring[j] - ring[i], ring[j + 1] - ring[i + 1]);

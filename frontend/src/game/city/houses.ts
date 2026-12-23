@@ -194,6 +194,8 @@ export interface HouseOut {
   /** the light its shops and signs throw on the street (`shops.ts`, GLOW numbers each) */
   glows: number[];
   names: Map<string, number[]>;
+  /** a great screen hangs on this wall: no other signs there */
+  taken?: (f: Plane) => boolean;
 }
 
 /**
@@ -214,14 +216,14 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     faces.push(faceOf(l, b.walls[i], L, b));
   }
   // near the player the ground floors along the streets are built, not drawn: the wall starts over them
-  const starts: number[] = Array(n).fill(foot), planes: Plane[] = [], shops: boolean[] = Array(n).fill(false);
+  const starts: number[] = Array(n).fill(foot), planes: Plane[] = [], shops: boolean[] = Array(n).fill(false), tops = near ? wallTops(b, P, len, zero, top) : [];
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, Math.max(0.01, len[i]));
     planes.push(f);
-    if (!hasFront(b, l, b.walls[i], len[i], faces[i])) continue;
+    if (!hasFront(b, l, b.walls[i], len[i], faces[i]) || tops[i] - zero < l.ground + 0.4) continue;
     shops[i] = true;
     streetFront(out, f, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15);
-    frontSigns(out, f, l, b.walls[i], top - zero, A);
+    if (!out.taken?.(f)) frontSigns(out, f, l, b.walls[i], tops[i] - zero, A);
     // (roof pieces do not quite follow the outline: a ledge closes the slit between the two)
     if (b.roofs.length) f.box(out.solids, 0, len[i], l.ground - 0.04, l.ground + 0.1, -0.7, 0.06, paint(l.colour, STUFF.concrete, 0.8), 63);
     starts[i] = zero + l.ground, faces[i] = { ...faces[i], has: faces[i].has & ~(HAS.shop | HAS.shutter | HAS.lobby) };
@@ -254,6 +256,32 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
 
 /** a wall against the next house that nobody sees from further off (a high one stands over its neighbour's roof) */
 const hidden = (b: Building, wall: number) => b.walls[wall].gap <= 1 && b.height < 120;
+
+/** how high the walls of the outline go: to the lowest of the surveyed roof pieces that end at them, where there are any */
+export function wallTops(b: Building, P: number[], len: number[], zero: number, top: number): number[] {
+  const n = len.length, out = new Array<number>(n).fill(Infinity);
+  if (!b.roofs.length) return out.fill(top);
+  let least = Infinity;
+  /** from (x, z) to the stretch a → a + (ux, uz)·l */
+  const off = (x: number, z: number, ax: number, az: number, ux: number, uz: number, l: number) => {
+    const t = Math.min(l, Math.max(0, (x - ax) * ux + (z - az) * uz));
+    return Math.hypot(x - ax - ux * t, z - az - uz * t);
+  };
+  for (const r of b.roofs) for (let i = 0, m = r.ring.length / 2; i < m; i++) {
+    const j = (i + 1) % m, ax = r.ring[2 * i] / 100, az = r.ring[2 * i + 1] / 100, bx = r.ring[2 * j] / 100, bz = r.ring[2 * j + 1] / 100, L = Math.hypot(bx - ax, bz - az);
+    const y = zero + Math.min(r.y.length > 1 ? r.y[i] : r.y[0], r.y.length > 1 ? r.y[j] : r.y[0]) / 10;
+    least = Math.min(least, y);
+    for (let k = 0; k < n; k++) {
+      // (a step of a few decimetres in the outline is no wall of its own)
+      if (y >= out[k] || L < Math.min(1.5, len[k] * 0.3) || len[k] < 0.1) continue;
+      const q = (k + 1) % n, ux = (P[2 * q] - P[2 * k]) / len[k], uz = (P[2 * q + 1] - P[2 * k + 1]) / len[k];
+      if ((ux * (bx - ax) + uz * (bz - az)) / L < 0.9) continue;
+      const wall = off((ax + bx) / 2, (az + bz) / 2, P[2 * k], P[2 * k + 1], ux, uz, len[k]), edge = off((P[2 * k] + P[2 * q]) / 2, (P[2 * k + 1] + P[2 * q + 1]) / 2, ax, az, (bx - ax) / L, (bz - az) / L, L);
+      if (Math.min(wall, edge) < 0.6) out[k] = y;
+    }
+  }
+  return out.map((y) => (y === Infinity ? least : y));
+}
 
 /** surveyed roof pieces: each an upright block; its walls only where the piece beside it is lower or there is none */
 function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: number[], zero: number, starts: number[], near: boolean, l: Look, shops: boolean[], sides: Side[]) {

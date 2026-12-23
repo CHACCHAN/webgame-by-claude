@@ -37,7 +37,8 @@ export const SHINJUKU_LAND: Landform = {
     dawn: {
       zenith: '#3a6fb5', horizon: '#dbe2ea', horizonAway: '#b4c6dc', belt: '#000000', fog: '#b4c1d0', fogDensity: 0.00026, haze: 0.0008,
       keyColor: '#ffe6c8', keyIntensity: 4.6, hemiSky: '#a9c2e2', hemiGround: '#5a5348', clouds: 0.3, cloudColor: '#dfe3ea', seaOfClouds: 0, lampsOn: 0, exposure: 0.9,
-      grade: { contrast: 1.18, saturation: 1.06, shadows: '#000206', highlights: '#050300' },
+      // (no blue added to the shadows: most of a street is one)
+      grade: { contrast: 1.16, saturation: 1.04, shadows: '#030100', highlights: '#050300' },
     },
   },
   moonDir: [0.45, 0.62, -0.64],

@@ -34,6 +34,8 @@ export const FACADE = {
   sky: uniform(new THREE.Color(0, 0, 0)),
   /** lit signs and shop fronts */
   sign: uniform(1.6), shop: uniform(1.5),
+  /** the great screens of light (`Visions.ts`): by day they have to be seen against the sky */
+  vision: uniform(2),
   /** the street lamps' lenses, and their light on streets too far off for the lamp field */
   lens: uniform(0), street: uniform(0),
   /** a signal's lamp: by day it has to be seen against the sun */
