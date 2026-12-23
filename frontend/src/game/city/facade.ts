@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, exp, float, floor, fract, fwidth, log2, mat4, max, min, mix, normalWorldGeometry, positionLocal, positionWorld, select, sin, smoothstep,
+  Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, ceil, clamp, cos, dFdx, dFdy, exp, exp2, float, floor, fract, fwidth, log2, mat4, max, min, mix, normalWorldGeometry, positionLocal, positionWorld, select, sin, smoothstep,
   step, texture, uint, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
+import { retroreflective } from '../render/retroreflect';
 import { layerTexture } from '../render/surfaceTextures';
 import { wetness } from '../render/weather';
 import { citySky } from '../render/cityLight';
-import { FRONT, HAS } from './houses';
+import { FRONT, FRONTS, HAS } from './fronts';
+import ROOMS from './rooms.json';
 import { PANE } from './shops';
+import { SECOND, THIRD } from './signs';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -36,24 +39,26 @@ export const FACADE = {
   signal: uniform(3),
 };
 
-/** per kind of front: [margin left, right, sill, head], [recess, frame, panes per bay, mirror], [lit, cool, curtains, bays a room takes], [cladding, floor band, roughness, share of bays with a window] */
-const T: Record<number, [number[], number[], number[], number[]]> = {
-  [FRONT.curtain]: [[0.03, 0.03, 0.72, 0.3], [0.06, 0.05, 1, 0.55], [0.5, 0.85, 0.12, 6], [5, 0, 0.18, 1]],
-  [FRONT.ribbon]: [[0.02, 0.02, 0.95, 0.5], [0.12, 0.05, 2, 0.35], [0.5, 0.9, 0.3, 4], [4, 0, 0.5, 1]],
-  [FRONT.office]: [[0.32, 0.32, 0.9, 0.5], [0.2, 0.055, 2, 0.3], [0.45, 0.85, 0.35, 3], [1, 0, 0.55, 1]],
-  [FRONT.flats]: [[0.18, 0.18, 0.06, 0.5], [0.1, 0.05, 2, 0.12], [0.55, 0.25, 0.75, 1], [1, 0.25, 0.6, 1]],
-  [FRONT.small]: [[0.75, 0.75, 0.95, 0.5], [0.16, 0.05, 2, 0.12], [0.5, 0.25, 0.7, 1], [1, 0, 0.6, 0.85]],
-  [FRONT.mixed]: [[0.16, 0.16, 0.8, 0.45], [0.16, 0.055, 2, 0.2], [0.6, 0.6, 0.35, 3], [1, 0, 0.6, 1]],
-  [FRONT.siding]: [[0.55, 0.55, 0.9, 0.45], [0.05, 0.05, 2, 0.12], [0.5, 0.2, 0.75, 1], [2, 0, 0.75, 0.62]],
-  [FRONT.mortar]: [[0.5, 0.5, 0.85, 0.5], [0.05, 0.045, 2, 0.12], [0.45, 0.15, 0.75, 1], [7, 0, 0.9, 0.62]],
-  [FRONT.school]: [[0.12, 0.12, 0.85, 0.3], [0.14, 0.05, 4, 0.15], [0.12, 0.8, 0.3, 3], [0, 0.3, 0.75, 1]],
-  [FRONT.works]: [[0.9, 0.9, 1.3, 0.9], [0.06, 0.05, 2, 0.12], [0.2, 0.7, 0.2, 2], [4, 0, 0.55, 0.5]],
-  [FRONT.hotel]: [[0.62, 0.62, 0.72, 0.5], [0.14, 0.05, 1, 0.3], [0.38, 0.1, 0.8, 1], [1, 0, 0.55, 1]],
-  [FRONT.store]: [[0.9, 0.9, 1, 1.2], [0.1, 0.05, 2, 0.3], [0.5, 0.6, 0.5, 4], [4, 0.2, 0.45, 0.2]],
-  [FRONT.concrete]: [[0.15, 0.15, 1.05, 0.35], [0.45, 0, 1, 0], [0.7, 0.8, 0, 8], [3, 0, 0.85, 1]],
-  [FRONT.blank]: [[1.1, 1.1, 1.1, 0.7], [0.08, 0.045, 1, 0.12], [0.35, 0.3, 0.6, 1], [7, 0, 0.88, 0.3]],
-};
-const TABLE = uniformArray(Array.from({ length: 14 }, (_, k) => T[k]).flat().map((v) => new THREE.Vector4(...(v as [number, number, number, number]))), 'vec4') as N;
+const TABLE = uniformArray(Array.from({ length: 14 }, (_, k) => FRONTS[k]).flat().map((v) => new THREE.Vector4(...(v as [number, number, number, number]))), 'vec4') as N;
+
+/**
+ * The light that comes out of the rooms, from the rooms' picture: [its colour (brightness 1 on average over the kind),
+ * what a white ceiling lamp in it instead of its warm ones makes of that] per room, the eight offices first, then the
+ * sixteen homes; and the mean over each kind, for windows smaller than a pixel.
+ */
+const ROOM = (() => {
+  const lum = ([r, g, b]: number[]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const of = (kind: string) => {
+    const list = ROOMS.filter((r) => r.kind === kind).map((r) => r.mean), level = list.reduce((s, m) => s + lum(m), 0) / list.length;
+    return list.map((m) => ({ mean: m.map((c) => c / level), white: m.map((c) => (lum(m) / c) ** 0.55) }));
+  };
+  const offices = of('office'), homes = of('home'), v = (c: number[]) => new THREE.Vector4(c[0], c[1], c[2], 0);
+  const average = (list: typeof homes, white: number) => [0, 1, 2].map((k) => list.reduce((s, r) => s + r.mean[k] * (1 + (r.white[k] - 1) * white), 0) / list.length);
+  return {
+    mean: uniformArray([...offices, ...homes].map((r) => v(r.mean)), 'vec4') as N, white: uniformArray([...offices, ...homes].map((r) => v(r.white)), 'vec4') as N,
+    office: vec3(...(average(offices, 0) as [number, number, number])) as N, home: vec3(...(average(homes, 0.42) as [number, number, number])) as N,
+  };
+})();
 
 /** 0 … 1 from whole numbers: the same on both backends */
 const rnd = (a: N, b: N = 0, c: N = 0): N => {
@@ -89,6 +94,8 @@ export interface FacadeOptions {
   near: boolean;
   /** the pictures of the signs and the rooms (`pictures.ts`) */
   signs?: THREE.Texture;
+  names?: THREE.Texture;
+  boards?: THREE.Texture;
   rooms?: THREE.Texture;
 }
 
@@ -106,23 +113,30 @@ const intoRoom = (p: N, d: N, size: N): N => {
   const at: N = p.add(d.xy.mul(t)).div(size.xy).sub(0.5), k: N = size.z.div(size.z.add(d.z.mul(t)));
   return clamp(at.mul(k).add(0.5), 0.004, 0.996);
 };
+/** the same, but no nearer to the cell's edge than half a texel of the smaller picture `lod` reads: beyond it lies the next room */
+const inCell = (at: N, lod: N, w: N, h: N): N => {
+  const half: N = exp2(ceil(lod)).mul(0.5), m: N = vec2(half.div(w), half.div(h));
+  return clamp(at, m, vec2(1, 1).sub(m));
+};
 /** a lamp in the picture (it stops at white) shines */
 const shine = (c: N): N => c.mul(smoothstep(0.82, 1, max(c.x, max(c.y, c.z))).mul(2.6).add(1));
 
-export function facadeMaterial({ near, signs, rooms }: FacadeOptions): MeshStandardNodeMaterial {
+export function facadeMaterial({ near, signs, names, boards, rooms }: FacadeOptions): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = near ? 'city-walls' : 'city-walls-far';
   mat.userData.lampBeam = 1;
   if (!near) mat.positionNode = farMask();
   const macro = layerTexture('macro'), concrete = layerTexture('concrete_c');
+  // (a cell of the rooms' picture in pixels: a shop or an office takes a quarter of its width, a home an eighth)
+  const wide = ((rooms?.image as { width?: number } | undefined)?.width ?? 2048) / 4, tall = wide / 2;
 
-  // [albedo, roughness], [emitted, metalness], [normal's slopes along and up, 0, 0]
+  // [albedo, roughness], [emitted, metalness], [normal's slopes along and up, 0, 0], [the share of it that throws headlights back, 0, 0, 0]
   const surface = Fn(() => {
     const wall: N = attribute('wall', 'vec4'), face: N = attribute('face', 'vec4'), grid: N = attribute('grid', 'vec4');
     const u: N = wall.x.toVar(), v: N = wall.y.toVar(), L: N = wall.z;
     const front: N = floor(face.x.add(0.5)).toVar(), seed: N = floor(face.y.add(0.5)).toVar();
     const pu: N = fwidth(u).max(1e-5).toVar(), pv: N = fwidth(v).max(1e-5).toVar();
-    const albedo: N = vec3(0.3, 0.3, 0.3).toVar(), rough: N = float(0.6).toVar(), metal: N = float(0).toVar(), emit: N = vec3(0, 0, 0).toVar(), slope: N = vec2(0, 0).toVar();
+    const albedo: N = vec3(0.3, 0.3, 0.3).toVar(), rough: N = float(0.6).toVar(), metal: N = float(0).toVar(), emit: N = vec3(0, 0, 0).toVar(), slope: N = vec2(0, 0).toVar(), sheeting: N = float(0).toVar();
 
     // ---- the view ray in the wall's own frame: right, up, in
     const nor: N = normalWorldGeometry;
@@ -140,6 +154,8 @@ export function facadeMaterial({ near, signs, rooms }: FacadeOptions): MeshStand
 
       // ---- which bay and storey
       const upper: N = step(ground, v).toVar();
+      // (the storeys that have windows: all but the ground floor, a home's that too)
+      const open: N = max(upper, bit(has, HAS.home)).toVar();
       const bw: N = L.div(bays).toVar();
       const col: N = clamp(floor(u.div(bw)), 0, bays.sub(1)).toVar();
       const row: N = upper.mul(floor(v.sub(ground).div(storey)).add(1)).toVar();
@@ -200,10 +216,11 @@ export function facadeMaterial({ near, signs, rooms }: FacadeOptions): MeshStand
 
       // ---- the windows of the upper floors
       const m0: N = row0.x, m1: N = bw.sub(row0.y), sill: N = row0.z, head: N = h.sub(row0.w);
-      const there: N = step(rnd(cell, row, 11), row3.w).mul(roofed).mul(upper).mul(step(0.5, m1.sub(m0))).toVar();
+      const there: N = step(rnd(cell, row, 11), row3.w).mul(roofed).mul(open).mul(step(0.5, m1.sub(m0))).toVar();
       // (bigger than the pixel: this one's own; smaller: the share of them)
       const blur: N = smoothstep(0.35, 0.9, max(pu.div(bw), pv.div(h))).toVar();
-      const cover: N = train(u, pu, bw, m0, m1).mul(train(v.sub(ground).add(storey.mul(40)), pv, storey, sill, max(head, sill))).mul(upper).mul(roofed).toVar();
+      const over: N = mix(v.add(h.mul(40)), v.sub(ground).add(storey.mul(40)), upper);
+      const cover: N = train(u, pu, bw, m0, m1).mul(train(over, pv, h, sill, max(head, sill))).mul(open).mul(roofed).toVar();
       const share: N = cover.mul(mix(there, row3.w, blur)).toVar();
 
       const litShare: N = row2.x.mul(FACADE.lit);
@@ -211,15 +228,17 @@ export function facadeMaterial({ near, signs, rooms }: FacadeOptions): MeshStand
       const office: N = step(2.5, row2.w);
       const room: N = floor(col.div(row2.w)).toVar();
       const lamp: N = mix(step(rnd(seed.mul(97).add(room), row, 21), litShare), step(rnd(seed, row, 22), litShare).mul(step(rnd(seed.mul(97).add(room), row, 23), 0.88)), office).toVar();
-      const tone: N = clamp(row2.y.add(rnd(seed.mul(97).add(room), mix(row, float(0), office), 24).sub(0.5).mul(0.7)), 0, 1);
+      // which of the picture's rooms it is; some homes have a white ceiling lamp instead of the picture's warm ones
+      const which: N = floor(rnd(seed.mul(97).add(room), row, 31).mul(mix(float(16), float(8), office))).toVar(), known: N = which.add(mix(float(8), float(0), office)).toInt();
+      const tint: N = mix(vec3(1, 1, 1), ROOM.white.element(known).xyz, step(rnd(seed.mul(97).add(room), row, 24), row2.y.add(0.2)).mul(float(1).sub(office))).toVar();
       // (no two rooms are equally bright: a lamp by the bed, a full ceiling of tubes)
-      const strength: N = rnd(seed.mul(97).add(room), row, 25), light: N = mix(vec3(1, 0.64, 0.35), vec3(0.88, 0.96, 1), tone).mul(strength.mul(strength).mul(1.15).add(0.3)).toVar();
+      const strength: N = rnd(seed.mul(97).add(room), row, 25), level: N = strength.mul(strength).mul(1.15).add(0.3).toVar(), light: N = (ROOM.mean.element(known).xyz as N).mul(tint).toVar();
 
       const glass: N = vec3(0, 0, 0).toVar();
       If(share.greaterThan(0.004), () => {
-        const average: N = light.mul(litShare).mul(FACADE.room).mul(0.5).add(FACADE.sky.mul(0.05));
+        const average: N = mix(ROOM.home, ROOM.office, office).mul(litShare).mul(FACADE.room).mul(0.34).add(FACADE.sky.mul(0.05));
         if (!near) {
-          glass.assign(mix(light.mul(lamp).mul(FACADE.room).mul(0.55).add(FACADE.sky.mul(0.05)), average, blur));
+          glass.assign(mix(light.mul(level).mul(lamp).mul(FACADE.room).mul(0.55).add(FACADE.sky.mul(0.05)), average, blur));
           return;
         }
         // where the ray meets the pane, set back in the wall; what of the opening is its side
@@ -235,12 +254,12 @@ export function facadeMaterial({ near, signs, rooms }: FacadeOptions): MeshStand
         // ---- the room behind it: one of the picture's, offices across several bays, a home's behind each window
         const span: N = row2.w.mul(bw), rx: N = gx.add(col.sub(room.mul(row2.w)).mul(bw)).toVar();
         const at: N = intoRoom(vec2(rx, gy), d, vec3(span, h, mix(float(4), float(8), office))).toVar();
-        const which: N = floor(rnd(seed.mul(97).add(room), row, 31).mul(mix(float(16), float(8), office))).toVar();
         const across: N = mix(float(8), float(4), office), at0: N = vec2(fract(which.div(across)), mix(float(6), float(4), office).add(floor(which.div(across))).div(8));
-        const lod: N = log2(max(pu.div(span).mul(mix(float(256), float(512), office)), pv.div(h).mul(256)).max(1)).sub(0.3);
+        const cw: N = mix(float(wide / 2), float(wide), office), lod: N = max(log2(max(pu.div(span).mul(cw), pv.div(h).mul(tall))).sub(0.3), 0).toVar();
+        at.assign(inCell(at, lod, cw, float(tall)));
         const picture: N = shine((texture(rooms!, vec2(at0.x.add(at.x.div(across)), float(1).sub(at0.y).sub(float(1).sub(at.y).div(8)))) as N).level(lod).rgb).toVar();
-        const lampLight: N = light.mul(lamp).mul(FACADE.room).toVar();
-        const seen: N = picture.mul(lampLight.mul(1.7).add(FACADE.sky.mul(0.12))).toVar();
+        const lampLight: N = level.mul(lamp).mul(FACADE.room).toVar();
+        const seen: N = picture.mul(tint).mul(lampLight.mul(1.7).add(FACADE.sky.mul(0.12))).toVar();
 
         // curtains and blinds stand just behind the pane
         const drawn: N = step(rnd(cell, row, 41), row2.z), part: N = rnd(cell, row, 42);
@@ -249,7 +268,7 @@ export function facadeMaterial({ near, signs, rooms }: FacadeOptions): MeshStand
         const fold: N = mix(sin(gx.mul(38).add(part.mul(20))).mul(0.16).add(0.84), smoothstep(0.02, 0.06, pv).mul(0.12).add(sin(gy.mul(80)).mul(0.12).mul(smoothstep(0.05, 0.02, pv))).add(0.84), office);
         const linen: N = mix(vec3(0.72, 0.68, 0.6), vec3(0.62, 0.52, 0.42), step(0.7, part)).mul(fold);
         // (lit from the room's middle: brighter towards the top, darker at the sides)
-        const curtain: N = linen.mul(lampLight.mul(gy.div(h).mul(0.35).add(0.24)).mul(float(1).sub(aside.mul(aside).mul(0.35))).add(FACADE.sky.mul(0.2)));
+        const curtain: N = linen.mul(mix(vec3(1, 1, 1), ROOM.mean.element(known).xyz, 0.6).mul(tint).mul(lampLight).mul(gy.div(h).mul(0.35).add(0.24)).mul(float(1).sub(aside.mul(aside).mul(0.35))).add(FACADE.sky.mul(0.2)));
         seen.assign(mix(seen, curtain, cloth));
         glass.assign(mix(seen, average, blur));
         // (the pane reflects more the flatter one looks at it, and shows less of the room)
@@ -294,12 +313,22 @@ export function facadeMaterial({ near, signs, rooms }: FacadeOptions): MeshStand
     };
     if (!near) wallFace();
     else {
-      const place: N = vec2(u, v), dx: N = dFdx(place).toVar(), dy: N = dFdy(place).toVar();
+      // (set, not only declared: three.js does not see what only `grad` uses and would make it inside the first branch)
+      const place: N = vec2(u, v).toVar(), dx: N = vec2(0, 0).toVar(), dy: N = vec2(0, 0).toVar();
+      dx.assign(dFdx(place)), dy.assign(dFdy(place));
       If(front.equal(FRONT.board), () => {
-        // ---- a board: the picture's cell, lit from within
-        const c: N = (texture(signs!, place) as N).grad(dx, dy).rgb.toVar(), lit: N = face.z;
+        // ---- a board: a cell of one of the three pictures, lit from within; or the sheeting of a traffic sign
+        const c: N = vec3(0).toVar(), lit: N = face.z;
+        If(u.greaterThan(THIRD - 0.5), () => {
+          c.assign((texture(boards!, vec2(u.sub(THIRD), v)) as N).grad(dx, dy).rgb);
+        }).ElseIf(u.greaterThan(SECOND - 0.5), () => {
+          c.assign((texture(names!, vec2(u.sub(SECOND), v)) as N).grad(dx, dy).rgb);
+        }).Else(() => {
+          c.assign((texture(signs!, place) as N).grad(dx, dy).rgb);
+        });
         albedo.assign(c.mul(0.75)), rough.assign(0.32);
-        emit.assign(c.mul(lit).mul(FACADE.sign));
+        emit.assign(c.mul(max(lit, 0)).mul(FACADE.sign));
+        sheeting.assign(step(lit, -0.5));
       }).ElseIf(front.equal(FRONT.pane), () => {
         // ---- a shop's glass front, or its shutter
         const w: N = wall.z, h: N = wall.w, shop: N = floor(face.z.add(0.5)), made: N = floor(face.w.add(0.5)).toVar(), light: N = grid.x;
@@ -307,7 +336,8 @@ export function facadeMaterial({ near, signs, rooms }: FacadeOptions): MeshStand
         const m: N = max(floor(w.div(kit.w).add(0.5)), 1), pitch: N = w.div(m).toVar(), bay: N = floor(u.div(pitch)).toVar(), x: N = u.sub(bay.mul(pitch)).toVar();
         // one room behind the front, or several side by side behind a long one
         const parts: N = max(floor(w.div(7.5).add(0.6)), 1), span: N = w.div(parts), k: N = clamp(floor(u.div(span)), 0, parts.sub(1)), W: N = max(span, 3.6), rx: N = u.sub(k.mul(span)).add(W.sub(span).mul(0.5));
-        const at: N = intoRoom(vec2(rx, v), d, vec3(W, h, 5.5)).toVar(), lod: N = log2(max(pu.div(W).mul(512), pv.div(h).mul(256)).max(1)).sub(0.4);
+        const at: N = intoRoom(vec2(rx, v), d, vec3(W, h, 5.5)).toVar(), lod: N = max(log2(max(pu.div(W).mul(wide), pv.div(h).mul(tall))).sub(0.4), 0).toVar();
+        at.assign(inCell(at, lod, float(wide), float(tall)));
         const picture: N = shine((texture(rooms!, vec2(fract(shop.div(4)).add(at.x.div(4)), float(1).sub(floor(shop.div(4)).add(float(1).sub(at.y)).div(8)))) as N).level(lod).rgb).toVar();
         const seen: N = picture.mul(FACADE.shop.mul(light).mul(1.9).add(FACADE.sky.mul(0.16))).mul(rnd(seed, 61).mul(0.5).add(0.75)).toVar();
         // frames: posts, a rail over the doors, the foot; a lattice of wood before some panes
@@ -334,7 +364,7 @@ export function facadeMaterial({ near, signs, rooms }: FacadeOptions): MeshStand
         });
       }).Else(wallFace);
     }
-    return mat4(vec4(albedo, clamp(rough, 0.05, 1)), vec4(emit, metal), vec4(slope, 0, 0), vec4(0, 0, 0, 0));
+    return mat4(vec4(albedo, clamp(rough, 0.05, 1)), vec4(emit, metal), vec4(slope, 0, 0), vec4(sheeting, 0, 0, 0));
   })().toVar('cityWall') as N;
 
   mat.colorNode = vec4(surface.element(0).xyz, 1);
@@ -343,6 +373,7 @@ export function facadeMaterial({ near, signs, rooms }: FacadeOptions): MeshStand
   mat.metalnessNode = surface.element(1).w;
   if (near) {
     mat.aoNode = citySky();
+    retroreflective(mat, 'sheet', surface.element(3).x);
     const g: N = normalWorldGeometry, s: N = surface.element(2).xy;
     mat.normalNode = (g.add(vec3(g.z, 0, g.x.negate()).mul(s.x)).add(vec3(0, s.y, 0)).normalize() as N).transformDirection(cameraViewMatrix);
   }

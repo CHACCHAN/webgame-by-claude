@@ -83,9 +83,10 @@ export function despeckle(a: Uint8Array, nx: number, nz: number, least: number) 
 
 /**
  * Every border of a raster of kinds. Cells of kind `none` count as one kind like any other; borders that lie on the
- * raster's own edge are not returned.
+ * raster's own edge are not returned. `share`: for a border between two kinds, how much of each cell lies on one side
+ * of it (0 … 255), if that is known: the border is then laid where that is one half, to a few centimetres.
  */
-export function trace(a: Uint8Array, nx: number, nz: number): Arc[] {
+export function trace(a: Uint8Array, nx: number, nz: number, share: (left: number, right: number) => Uint8Array | null = () => null): Arc[] {
   const W = nx + 1;
   const cell = (i: number, j: number) => (i < 0 || j < 0 || i >= nx || j >= nz ? 255 : a[j * nx + i]);
   // cracks leaving a corner: 0 right, 1 down, 2 left, 3 up
@@ -197,6 +198,45 @@ export function trace(a: Uint8Array, nx: number, nz: number): Arc[] {
   };
   for (let k = 0; k < 34; k++) step(0.62), step(-0.645);
   for (let k = 0; k < 2; k++) step(0.5);
+  // ---- onto the place within the cell where the border runs
+  const field = arcs.map((r) => (r.left === 255 || r.right === 255 ? null : share(r.left, r.right)));
+  const at = (f: Uint8Array, x: number, z: number) => {
+    const u = Math.min(nx - 1.001, Math.max(0, x - 0.5)), v = Math.min(nz - 1.001, Math.max(0, z - 0.5)), i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, k = j * nx + i;
+    return (f[k] * (1 - s) + f[k + 1] * s) * (1 - t) + (f[k + nx] * (1 - s) + f[k + nx + 1] * s) * t - 127.5;
+  };
+  /** how far along (ux, uz) from a point the border runs, at most `REACH` cells off */
+  const REACH = 0.9, off = (f: Uint8Array, x: number, z: number, ux: number, uz: number) => {
+    const v = at(f, x, z);
+    for (let d = 0.15; d <= REACH + 1e-6; d += 0.15) for (const q of [d, -d]) {
+      const w = at(f, x + ux * q, z + uz * q);
+      if (v > 0 === w > 0) continue;
+      // (between this step and the one before)
+      const back = q - Math.sign(q) * 0.15, u = at(f, x + ux * back, z + uz * back);
+      return u === w ? q : back + ((q - back) * u) / (u - w);
+    }
+    return 0;
+  };
+  const lay = () => {
+    arcs.forEach((r, n) => old[n].set(r.pts));
+    arcs.forEach((r, n) => {
+      const f = field[n], p = r.pts, o = old[n], m = p.length;
+      if (!f) return;
+      for (let i = r.closed ? 0 : 2; i < (r.closed ? m : m - 2); i += 2) {
+        const b = i === 0 ? m - 2 : i - 2, c = i === m - 2 ? 0 : i + 2, tx = o[c] - o[b], tz = o[c + 1] - o[b + 1], l = Math.hypot(tx, tz);
+        if (l < 1e-6) continue;
+        const d = off(f, o[i], o[i + 1], -tz / l, tx / l);
+        (p[i] = o[i] - (tz / l) * d), (p[i + 1] = o[i + 1] + (tx / l) * d);
+      }
+    });
+    // (a node moves with the line that runs through it)
+    for (const s of straight) {
+      const f = field[s.a] ?? field[s.b], A = old[s.a], B = old[s.b], me = old[s.all[0].arc], k = s.all[0].i, tx = B[s.ib] - A[s.ia], tz = B[s.ib + 1] - A[s.ia + 1], l = Math.hypot(tx, tz);
+      if (!f || l < 1e-6) continue;
+      const d = off(f, me[k], me[k + 1], -tz / l, tx / l);
+      for (const { arc, i } of s.all) (arcs[arc].pts[i] = me[k] - (tz / l) * d), (arcs[arc].pts[i + 1] = me[k + 1] + (tx / l) * d);
+    }
+  };
+  if (field.some(Boolean)) for (let k = 0; k < 3; k++) lay(), step(0.5), step(0.5), k === 2 && lay();
   return arcs.filter((r) => r.left !== 255 && r.right !== 255);
 }
 

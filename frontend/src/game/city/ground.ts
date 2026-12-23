@@ -272,6 +272,8 @@ function laid(m: Mesh2, flat: boolean): Int16Array {
   return way;
 }
 
+/** the looks of a pavement (`surfaces.ts`): 0 square slabs, 1 small blocks, 2 long slabs, 3 asphalt */
+const LAID = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3];
 /** `corner`: the tile's corner in the city (m), for what is laid out over tiles */
 export function groundMesh(m: Mesh2 & { lost: number }, h: Heights, flat = false, corner: [number, number] = [0, 0]): GroundMesh {
   const n = m.x.length, T = m.kind.length, of = new Map<number, number>(), way = laid(m, flat);
@@ -302,9 +304,9 @@ export function groundMesh(m: Mesh2 & { lost: number }, h: Heights, flat = false
   for (let t = 0; t < T; t++) {
     const k = m.kind[t];
     if (k === KIND.void || k === KIND.air) continue;
-    // (which blocks: by the neighbourhood, a stretch of some 150 m)
+    // (which blocks: by the neighbourhood, a stretch of some 150 m; plain asphalt in one of twelve)
     const w = Math.max(0, way[t]), cx = corner[0] + m.x[m.tri[3 * t]] / 100, cz = corner[1] + m.z[m.tri[3 * t]] / 100;
-    const s = k === KIND.pavement || k === KIND.island ? Math.floor(hash(Math.floor((cx + 0.3 * cz) / 170), Math.floor((cz - 0.3 * cx) / 150), 7) * 4) : 0;
+    const s = k === KIND.pavement || k === KIND.island ? LAID[Math.floor(hash(Math.floor((cx + 0.3 * cz) / 170), Math.floor((cz - 0.3 * cx) / 150), 7) * LAID.length)] : 0;
     const a = vertex(m.tri[3 * t], k, w, s), b = vertex(m.tri[3 * t + 1], k, w, s), c = vertex(m.tri[3 * t + 2], k, w, s);
     if (turn) index.push(a, c, b);
     else index.push(a, b, c);

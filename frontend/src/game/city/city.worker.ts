@@ -50,7 +50,7 @@ self.onmessage = async (e: MessageEvent<Hello | Ask>) => {
   try {
     const s = await sheet(m.sheet), high = m.job === 'near' || m.job === 'shade' ? await roofs() : null, t0 = performance.now();
     if (m.job === 'near') {
-      const t = (answer.near = buildNear(s, m.k, life, { tops: high, key: hello.key, depths: hello.depths }));
+      const t = (answer.near = buildNear(s, m.k, life, { tops: high, key: hello.key, depths: hello.depths }, hello.boards));
       if (t) move = [t.ground, t.walls, t.solids, t.tall, t.little].flatMap(buffersOf).concat([t.stops, t.kinds, t.raise, t.lamps, t.posts, t.things, t.sights, ...(t.depths ? [t.depths] : []), ...Object.values(t.light)].map((a) => a.buffer));
     } else if (m.job === 'shade') {
       const { tile, h } = tileOf(s, m.k);

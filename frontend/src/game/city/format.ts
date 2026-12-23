@@ -627,6 +627,8 @@ export interface CityIndex {
   lines: string[];
   /** guide signs over the road: the place each way out leads to, the number of the road ahead (国道20, 都道305), the junction's name */
   guides: { ahead?: string; left?: string; right?: string; route?: string; name?: string }[];
+  /** the junctions with a name on their signals: the controllers (`Roads.controllers`) of each */
+  crossings: Record<string, number[]>;
   /** stations, parks, shrines, public buildings, streets: names for the map and for finding (m; a long street has more than one) */
   places: { name: string; kind: 'station' | 'park' | 'sight' | 'public' | 'street'; x: number; z: number }[];
 }

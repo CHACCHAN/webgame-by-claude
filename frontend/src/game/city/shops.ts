@@ -2,9 +2,10 @@
 // it, shutters, awnings, lanterns, the way up to the other floors with its tenants' plates, projecting signs, boards on
 // roofs. Built near the player only. What of it is lit also says so to the light on the street (`glows`). DOM-free.
 import { USE, type Building, type Wall } from './format';
-import { FRONT, HAS, type Face, type Look, type Walls } from './houses';
+import { FRONT, HAS } from './fronts';
+import type { Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
-import { BLADES, PLATES, SHOP, signCell, signUv, type Region } from './signs';
+import { BLADES, SHOP, TENANTS, signCell, signUv, type Region } from './signs';
 
 /** how a front of glass is made (the shader draws its frames: `facade.ts`) */
 export const PANE = { doors: 0, lattice: 1, shutter: 2, hall: 3, open: 4 } as const;
@@ -31,6 +32,15 @@ function fresh(out: FrontOut, region: Region, f: Plane, u: number, r: number, dr
   const key = region + best, at = out.names.get(key);
   at ? at.push(x, z) : out.names.set(key, [x, z]);
   return best;
+}
+/** `n` tenants of a house of so many floors, none twice, the lowest first: plates of N */
+function tenants(out: FrontOut, f: Plane, u: number, d: Dice, n: number, storeys: number, life: number): number[] {
+  const top = Math.min(9, storeys), list: number[] = [];
+  for (let k = 0; k < n; k++) {
+    const pool = TENANTS[d.chance(life > 0.55 ? 0.8 : 0.12 + life * 0.4) ? 'night' : 'day'][top], i = fresh(out, 'N', f, u, 60, () => d.pick(pool));
+    if (!list.includes(i)) list.push(i);
+  }
+  return list.sort((a, b) => signCell('N', a).floor! - signCell('N', b).floor!);
 }
 /** x, z (m from the tile's corner), the way it faces (x, z), its half width, its middle's height over the street, r, g, b × area */
 export const GLOW = 9;
@@ -226,19 +236,19 @@ function stairs(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, y0: nu
   solids.quad(f.p(mid - q, head - 0.012, -0.7), f.p(mid + q, head - 0.012, -0.7), f.p(mid + q, head - 0.012, -0.4), f.p(mid - q, head - 0.012, -0.4), LENS);
   glow(glows, f, mid, 0.6, 1.4, 0, [0.9, 0.85, 0.72], 1.1);
   if (l.life < 0.25) return;
-  const n = Math.min(5, l.storeys - 1), e = 0.34, room = G + 0.2 - head;
-  if (room < 0.4) return;
-  // over the way in: the plates in a row, or one above the other where the pillar is wide enough
-  const across = Math.max(1, Math.min(n, Math.floor((u1 - u0) / (e + 0.03)))), list = l.life > 0.6 ? PLATES.night : PLATES.day;
-  f.box(solids, u0, u1, head + 0.06, head + 0.06 + e + 0.08, 0, 0.1, STEEL, 51);
-  for (let i = 0; i < across; i++) {
-    const a = mid + (i - (across - 1) / 2) * (e + 0.03);
-    f.board(walls, 'Q', d.pick(list), a - e / 2, a + e / 2, head + 0.1, head + 0.1 + e, 0.105, 0.9);
+  // over the way in: the plates side by side, in as many rows as there is room for
+  const e = 0.32, wide = 2 * e, across = Math.max(1, Math.floor((u1 - u0) / (wide + 0.03))), rows = Math.min(3, Math.floor((G + 0.2 - head) / (e + 0.03)), Math.ceil((l.storeys - 1) / across));
+  if (rows < 1) return;
+  const list = tenants(out, f, mid, d, across * rows, l.storeys, l.life);
+  f.box(solids, u0, u1, head + 0.06, head + 0.11 + rows * (e + 0.03), 0, 0.1, STEEL, 51);
+  for (const [k, i] of list.entries()) {
+    const a = mid + ((k % across) - (across - 1) / 2) * (wide + 0.03), y = head + 0.1 + Math.floor(k / across) * (e + 0.03);
+    f.board(walls, 'N', i, a - e, a + e, y, y + e, 0.105, signCell('N', i).lit * 0.8);
   }
 }
 
 /** a light on the street: `area` (m²) of `rgb` at (u, y), facing the street */
-function glow(out: number[], f: Plane, u: number, half: number, y: number, o: number, rgb: readonly [number, number, number], area: number) {
+export function glow(out: number[], f: Plane, u: number, half: number, y: number, o: number, rgb: readonly [number, number, number], area: number) {
   // (a sign's mean has its white letters in it: what is seen on the pavement is the colour of its ground)
   const grey = rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11, c = (v: number) => Math.max(0, grey + (v - grey) * 1.6) * area;
   out.push(f.x(u, o), f.z(u, o), f.nx, f.nz, half, Math.max(0.4, y), c(rgb[0]), c(rgb[1]), c(rgb[2]));
@@ -257,29 +267,30 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
     if (!d.chance(life * (k < 3 ? 0.5 : 0.28)) || L < 3.2) continue;
     const y = l.ground + (k - 1) * H - 0.42, h = Math.min(0.92, H * 0.3), half = Math.min(L / 2 - 0.25, h * 2.05), mid = d.range(half + 0.2, L - half - 0.2);
     if (half < 0.9) continue;
-    const i = fresh(out, 'H', f, mid, 55, () => 2 * d.pick(night ? NIGHT : DAY) + d.int(2)), c = signCell('H', i);
-    f.box(solids, mid - half, mid + half, y, y + h, 0, 0.16, DARK, 51), f.board(walls, 'H', i, mid - half, mid + half, y, y + h, 0.165);
-    glow(glows, f, mid, half, y + h / 2, 0.16, c.mean, c.lit * 4 * half * h * 0.5);
+    // a long sign as over a shop, or a tenant's plate, half as long
+    const plate = d.chance(0.5), r: Region = plate ? 'N' : 'H', i = plate ? tenants(out, f, mid, d, 1, n, life)[0] : fresh(out, 'H', f, mid, 55, () => 2 * d.pick(night ? NIGHT : DAY) + d.int(2)), c = signCell(r, i), q = plate ? half / 2 : half;
+    f.box(solids, mid - q, mid + q, y, y + h, 0, 0.16, DARK, 51), f.board(walls, r, i, mid - q, mid + q, y, y + h, 0.165);
+    glow(glows, f, mid, q, y + h / 2, 0.16, c.mean, c.lit * 4 * q * h * 0.5);
   }
   // ---- the mast of projecting signs
   if (n >= 3 && L > 3.4 && d.chance(homes ? life * 0.35 : 0.25 + life * 0.7)) {
     const left = d.chance(0.5), u = left ? 0.3 : L - 0.3, W = Math.min(1.15, 0.72 + n * 0.05), t = 0.13, o0 = 0.16, o1 = o0 + W, y0 = Math.max(3.3, l.ground + 0.1), y1 = Math.min(top - 0.4, y0 + (night ? 3 + H * (n - 2) : 2.2 + H * Math.min(2, n - 2)));
     let y = y0;
     // one shop's long sign, two of them, or the house's tenants: a plate or two for every floor that lets
-    const titles = d.chance(0.8) ? (night && d.chance(0.22) ? 2 : 1) : 0, plates = night ? Math.round((n - 1) * d.pick([0, 0.4, 0.8, 1, 1.5])) : d.int(2), flat = d.range(0.78, 1), list = night ? PLATES.night : PLATES.day;
-    let sum = [0, 0, 0], area = 0, last = -1;
-    for (let k = 0; k < titles + plates && y < y1 - 0.6; k++) {
-      const tall = k < titles && y1 - y > W * 2.6, h = tall ? W * 3 : W * flat, r: Region = tall ? 'V' : 'Q';
+    const titles = d.chance(0.7) ? (night && d.chance(0.22) ? 2 : 1) : 0, flat = d.range(0.47, 0.6);
+    const plates = tenants(out, f, u, d, night ? Math.round((n - 1) * d.pick([0.5, 1, 1.5, 2, 2.4])) : d.int(4), n, life);
+    let sum = [0, 0, 0], area = 0;
+    for (let k = 0; k < titles + plates.length && y < y1 - 0.4; k++) {
+      const tall = k < titles && y1 - y > W * 2.6, h = tall ? W * 3 : W * flat, r: Region = tall ? 'V' : 'N';
       if (y + h > y1 + 0.4) break;
-      let i = tall ? fresh(out, 'V', f, u, 60, () => d.pick(night ? BLADES.night : BLADES.day)) : d.pick(list);
-      while (!tall && i === last) i = d.pick(list);
-      last = tall ? -1 : i;
+      if (k < titles && !tall) continue;
+      const i = tall ? fresh(out, 'V', f, u, 60, () => d.pick(night ? BLADES.night : BLADES.day)) : plates[k - titles];
       const [a, b, c, e] = signUv(r, i), uv: [number, number, number, number] = [a + 0.002, b + 0.002, c - 0.002, e - 0.002], q = u - t - 0.004, s = u + t + 0.004, lit = signCell(r, i).lit;
       walls.board(f.p(q, y, o0), f.p(q, y, o1), f.p(q, y + h, o1), f.p(q, y + h, o0), uv, lit), walls.board(f.p(s, y, o1), f.p(s, y, o0), f.p(s, y + h, o0), f.p(s, y + h, o1), uv, lit);
       const m = signCell(r, i).mean;
       for (let j = 0; j < 3; j++) sum[j] += m[j] * h * W * lit;
       area += h * W;
-      y += h + 0.05;
+      y += h + (tall ? 0.05 : 0.025);
     }
     if (area) {
       f.box(solids, u - t, u + t, y0 - 0.05, y, o0 - 0.02, o1 + 0.02, DARK, 59);
