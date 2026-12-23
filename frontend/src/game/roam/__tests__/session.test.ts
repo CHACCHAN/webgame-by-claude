@@ -273,6 +273,87 @@ describe('a stay in the free mode', () => {
     expect(s.worlds).toEqual([]);
   });
 
+  it('asks for no seat any more when the player has left meanwhile, or has got another', async () => {
+    const time = new FakeTime(), s = new FakeStreet(time);
+    // (a guest's pass is looked at by the server first: that takes a moment, and the later question can be answered first)
+    const waits = [300, 300, 100, 90];
+    const a = new Player(s, 1, 'P1', { player: () => time.wait(waits.shift() ?? 0).then(() => a.who) });
+    const b = new Player(s, 2);
+    s.max = 1;
+    void b.enter();
+    void a.enter();
+    await time.run(1000);
+    s.max = 24;
+    const [one, two] = [a.view.code!, b.view.code!];
+    expect(two).not.toBe(one);
+    const gone = a.session.move(two);
+    await time.run(100);
+    a.session.leave();
+    s.calls = [];
+    await time.run(2000);
+    expect(await gone).toBe(false);
+    expect(a.view.status).toBe('off');
+    expect(s.calls).toEqual([]);
+    expect(s.worlds.flatMap((w) => w.members.map((m) => m.id))).toEqual([2]);
+
+    // alone, tried again in the background while the player goes to a friend: the friend's world it is
+    const c = new Player(s, 3);
+    s.max = 1;
+    void c.enter();
+    await time.run(500);
+    s.max = 24;
+    s.down = true;
+    waits.unshift(0);
+    void a.enter(two);
+    await time.run(200);
+    expect(a.view.status).toBe('solo');
+    s.down = false;
+    s.calls = [];
+    s.lag.answer = 40;
+    a.session.retry();
+    const there = a.session.move(c.view.code!);
+    await time.run(1000);
+    expect(await there).toBe(true);
+    expect(s.calls.filter((x) => x === 'join')).toHaveLength(1);
+    await time.run(60_000);
+    expect(a.view).toMatchObject({ status: 'online', code: c.view.code, error: null });
+    expect(c.view.members.map((m) => m.id).sort()).toEqual([1, 3]);
+  });
+
+  it('sits in the vehicle that was picked while the seat was asked for', async () => {
+    const { time, s, players: [b] } = await street(1);
+    const a = new Player(s, 5), c = new Player(s, 6);
+    s.calls = [];
+    void a.enter();
+    await time.run(5);
+    expect(a.view.status).toBe('joining');
+    void a.session.update({ car_id: 's15', color: '#112233' });
+    void a.session.update({ time_of_day: 'rain' });
+    await time.run(500);
+    expect(b.view.members.find((m) => m.id === 5)).toMatchObject({ car_id: 's15', color: '#112233', time_of_day: 'rain', accepts: true });
+    expect(s.calls.filter((x) => x.startsWith('update'))).toHaveLength(1);
+    // also when it had to be another world than the one asked for
+    void c.session.enter({ city: 'shinjuku', car_id: 'hayate', color: '#445566', time_of_day: 'night', code: 'GONE1' }, false);
+    await time.run(5);
+    void c.session.update({ car_id: 'shiden' });
+    await time.run(500);
+    expect(b.view.members.find((m) => m.id === 6)).toMatchObject({ car_id: 'shiden', color: null });
+    // and nothing is said twice when nothing was picked
+    expect(s.calls.filter((x) => x.startsWith('update'))).toHaveLength(1);
+    // to a friend, with another vehicle on the way there
+    s.max = 1;
+    const d = new Player(s, 7);
+    void d.enter();
+    await time.run(500);
+    s.max = 24;
+    const there = a.session.move(d.view.code!);
+    await time.run(5);
+    void a.session.update({ car_id: 'nsr250r' });
+    await time.run(1000);
+    expect(await there).toBe(true);
+    expect(d.view.members.find((m) => m.id === 5)).toMatchObject({ car_id: 'nsr250r', color: null, time_of_day: 'rain' });
+  });
+
   it('beats with its place, faster without a channel', async () => {
     const { time, s, players: [a] } = await street(1);
     s.calls = [];
@@ -605,9 +686,10 @@ describe('the server\'s clock', () => {
 
 describe('api', () => {
   it('asks for the routes the server has', async () => {
-    const seen: string[] = [];
+    const seen: string[] = [], waited: string[] = [];
     const api = roamApi((path, init, token) => {
       seen.push(`${init?.method ?? 'GET'} ${path} ${init?.body ?? ''} ${token ?? ''}`.trim());
+      if (!init?.signal) waited.push(`${init?.method} ${path}`);
       return Promise.resolve({} as never);
     });
     const p = { id: 1, name: 'A', token: 'T' };
@@ -631,5 +713,7 @@ describe('api', () => {
       'POST /roam/AB2CD/battles/8/finish {"time_ms":61234} T',
       'POST /roam/AB2CD/battles/8/retire {} T',
     ]);
+    // (only the last word of a page that is being closed has all the time it takes)
+    expect(waited).toEqual(['DELETE /roam/AB2CD/me']);
   });
 });

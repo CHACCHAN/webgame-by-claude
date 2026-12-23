@@ -139,7 +139,14 @@ export type RoamAsk = { to: number[]; time_of_day: TimeOfDay } & ({ kind: 'sprin
 
 export type Request = <T>(path: string, init?: RequestInit, token?: string) => Promise<T>;
 
-export function roamApi(request: Request) {
+/**
+ * an answer that has not come after this long (ms) is not coming: the network has changed under it, or the machine has
+ * slept. A browser alone waits for minutes, and with it the seat's next beat or the time of somebody who is home
+ */
+const PATIENCE_MS = 15_000;
+
+export function roamApi(call: Request) {
+  const request: Request = (path, init, token) => call(path, { signal: AbortSignal.timeout?.(PATIENCE_MS), ...init }, token);
   const to = (code: string, path: string) => `/roam/${encodeURIComponent(code)}${path}`;
   const send = (method: string, body: object = {}): RequestInit => ({ method, body: JSON.stringify(body) });
   return {
@@ -151,8 +158,8 @@ export function roamApi(request: Request) {
     /** "still here", every `beat_ms`; the answer is the whole world as it is */
     beat: (p: StoredPlayer, code: string, place: { x: number; z: number } | null) =>
       request<RoamWorld>(to(code, '/beat'), send('POST', place ? { x: Math.round(place.x), z: Math.round(place.z) } : {}), p.token),
-    /** (`keepalive`: it arrives although the page is being closed) */
-    leave: (p: StoredPlayer, code: string) => request<{ left: boolean }>(to(code, '/me'), { method: 'DELETE', keepalive: true }, p.token),
+    /** (`keepalive`: it arrives although the page is being closed; nobody waits for its answer) */
+    leave: (p: StoredPlayer, code: string) => call<{ left: boolean }>(to(code, '/me'), { method: 'DELETE', keepalive: true }, p.token),
     ask: (p: StoredPlayer, code: string, ask: RoamAsk) => request<RoamWorld>(to(code, '/challenges'), send('POST', ask), p.token),
     answer: (p: StoredPlayer, code: string, id: number, accept: boolean) =>
       request<RoamWorld>(to(code, `/challenges/${id}/answer`), send('POST', { accept }), p.token),
