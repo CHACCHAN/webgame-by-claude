@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { TempNode, type NodeBuilder } from 'three/webgpu';
-import { Fn, If, clearcoat, clearcoatNormalView, clearcoatRoughness, context, mix, pmremTexture, positionViewDirection, positionWorld, vec3 } from 'three/tsl';
-import { probeLobe, probeOn, probeTrace } from './reflectionProbe';
+import { Fn, If, clearcoat, clearcoatNormalView, clearcoatRoughness, context, max, mix, pmremTexture, positionViewDirection, positionWorld, select, vec3 } from 'three/tsl';
+import { grain, probeLevel, probeLobe, probeOn, probeTrace, reachAgain } from './reflectionProbe';
 import { wetness } from './weather';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -11,8 +11,7 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  * the ground's `envNode`): the walls, trees, houses, signs and lit windows of the cube taken round the shown car instead
  * of a sky over level ground. The car is on that ground and the viewer near it, so what the water ahead shows at a flat
  * angle is what the cube shows a little higher up in the same direction; the ray is followed to the thing itself
- * (`probeTrace`); where the cube cannot see that place (something near the car stands before it) it is the light of the
- * few degrees round it. The lobe is drawn out towards the viewer by the film's roughness as on a real road.
+ * (`probeTrace`). The lobe is drawn out towards the viewer by the film's roughness as on a real road.
  *
  * What the cube does not hold: the shown car and what moves close to it (`roadReflection.ts` puts them in from the
  * picture itself and takes the cube's light away there), and the street lamps' heads (`wetRoad.ts` `filmImages`).
@@ -58,7 +57,8 @@ class FilmSurroundingsNode extends TempNode {
           const D: N = uv.toVar(), P: N = (positionWorld as N).toVar();
           const V: N = (positionViewDirection as N).toVar(), M: N = (clearcoatNormalView as N).toVar();
           const found: N = probeTrace(P, D).toVar();
-          light.assign(mix(light, probeLobe(P, V, M, clearcoatRoughness, found.x, 6, found.y), probeOn));
+          const reach: N = select(found.z.greaterThan(0), found.x, reachAgain(P, D, found.x, max(probeLevel(clearcoatRoughness).sub(1), found.y))).toVar();
+          light.assign(mix(light, probeLobe(P, V, M, clearcoatRoughness, reach, 6, found.y, grain(), found.z), probeOn));
         });
       });
       return light;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CubeRenderTarget, NodeMaterial, QuadMesh } from 'three/webgpu';
-import { Break, Fn, If, Loop, cameraWorldMatrix, cubeTexture, dot, float, int, log2, max, min, renderGroup, select, texture, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { Break, Fn, If, Loop, cameraWorldMatrix, cos, cubeTexture, dot, float, fract, int, log2, max, min, renderGroup, screenCoordinate, select, sin, texture, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { GameRenderer } from './RenderHost';
 import { REFLECTION_LAYER } from './viewLayers';
 
@@ -231,6 +231,7 @@ const _along = new THREE.Vector3(), _to = new THREE.Vector3();
  */
 export function captureProbe(renderer: GameRenderer, scene: THREE.Scene, pass: Pass) {
   const target = pass.renderTarget;
+  if (pass.getMRT()) beat.value = (beat.value + 0.618034) % 1;
   if (!live || !cube || !target || !following || !(PROBE.share > 0)) return;
   if (like !== target || !shot) {
     shot?.dispose();
@@ -333,15 +334,21 @@ export const probeShare = (rootOf: (object: THREE.Object3D) => THREE.Object3D | 
  */
 export function probeReach(P: N, D: N, start: N): N {
   const t: N = float(start).toVar();
-  for (let k = 0; k < 3; k++) {
-    const p: N = P.add(D.mul(t)).toVar();
-    const c: N = middleOf(p.sub(middleOf(D))).toVar();
-    const r: N = float(1).div(max(seen(p.sub(c), float(1)).a, 1 / 3000)).toVar();
-    const q: N = P.sub(c).toVar();
-    const b: N = dot(q, D).toVar();
-    t.assign(max(b.negate().add(max(b.mul(b).sub(dot(q, q)).add(r.mul(r)), 0).sqrt()), 0.02));
-  }
+  for (let k = 0; k < 3; k++) t.assign(reachAgain(P, D, t, float(1)));
   return t;
+}
+
+/**
+ * How far along `D` from `P` the distance is that the pictures show (at the cube's `level`) where the ray has come
+ * `reach` metres. At a blurred level it goes over from a sign to the sky beside it, where the ray's own reach jumps:
+ * a rough image of both would jump with it.
+ */
+export function reachAgain(P: N, D: N, reach: N, level: N): N {
+  const p: N = P.add(D.mul(reach)).toVar();
+  const c: N = middleOf(p.sub(middleOf(D))).toVar();
+  const r: N = float(1).div(max(seen(p.sub(c), level).a, 1 / 3000)).toVar();
+  const q: N = P.sub(c).toVar(), b: N = dot(q, D).toVar();
+  return max(max(b.mul(b).sub(dot(q, q)).add(r.mul(r)), 0).sqrt().sub(b), 0.02);
 }
 
 /** 1 while there is a cube that holds the surroundings of a car (`PROBE.share` over it), for what is not a vehicle's */
@@ -354,10 +361,11 @@ const UNSEEN = 4.5;
 
 /**
  * For a ray from anywhere (the ground far ahead of the car): (how far along it the first thing is that the pictures
- * show there, the least blurred level of the cube to read there). The ray is walked through the pictures' distances as
- * through a depth buffer. It has met something where it goes through what is seen: there both are at one place. Where
- * it only passes behind a thing (a sign, a post, the rail beside the car) the two are apart however fine the step, and
- * it goes on; a ray that ends behind something gets the light round its direction, blurred.
+ * show there, the least blurred level of the cube to read there, 1 if that distance is not to be asked again). The ray
+ * is walked through the pictures' distances as through a depth buffer. It has met something where it goes through what
+ * is seen: there both are at one place. Where it only passes behind a thing (a sign, a post, the rail beside the car)
+ * the two are apart however fine the step, and it goes on. A ray that ends behind something is seen as far as it went
+ * in: what the pictures show beside the thing's outline is the best guess of what goes on behind it.
  */
 export function probeTrace(P: N, D: N): N {
   /** (how far behind what the pictures show in its direction the ray's point is, negative in front of it; how far along the ray that distance from the middle is) */
@@ -369,7 +377,7 @@ export function probeTrace(P: N, D: N): N {
     return vec2(from.length().sub(r), max(b.mul(b).sub(dot(q, q)).add(r.mul(r)), 0).sqrt().sub(b));
   };
   const t: N = float(FIRST).toVar(), before: N = float(0).toVar(), hit: N = float(0).toVar();
-  const off: N = float(-1).toVar();
+  const off: N = float(-1).toVar(), outline: N = float(0).toVar();
   Loop(STEPS, () => {
     const now: N = look(t).toVar();
     If(now.x.greaterThan(0).and(off.lessThanEqual(0)), () => {
@@ -389,6 +397,7 @@ export function probeTrace(P: N, D: N): N {
         hit.assign(hi);
         Break();
       });
+      outline.assign(lo);
     }).ElseIf(now.x.lessThanEqual(0).and(now.y.lessThan(t.mul(WIDER))), () => {
       // before something nearer than the next step: is it what the ray meets? (a sign far ahead is lower than a step
       // is long, and the next point would already be over it)
@@ -402,8 +411,8 @@ export function probeTrace(P: N, D: N): N {
     before.assign(t);
     t.mulAssign(WIDER);
   });
-  // (nothing met: the sky, if that is what is seen at the end; else the ray ended behind something)
-  return select(hit.greaterThan(0), vec2(hit, 0), vec2(600, select(off.lessThan(0), 0, UNSEEN)));
+  // (nothing met: the sky, if that is what is seen at the end; else the ray ended behind something, or began there)
+  return select(hit.greaterThan(0), vec3(hit, 0, 0), select(off.lessThan(0), vec3(600, 0, 0), select(outline.greaterThan(1), vec3(outline, 0, 1), vec3(600, UNSEEN, 0))));
 }
 
 /** the light seen from `P` along `D`, `reach` metres away, at the cube's `level` */
@@ -414,6 +423,14 @@ export function probeLight(P: N, D: N, reach: N, level: N): N {
 
 /** the level of the cube whose texel is as wide as the GGX lobe of a surface of roughness `rough` */
 export const probeLevel = (rough: N): N => max(log2(max(rough.mul(rough), 1e-4)).add(Math.log2(SIZE) + 1.1), 0);
+
+/** goes on from frame to frame while the frames are gathered over time, so that they average the grain; stands still else */
+const beat: N = (uniform(0) as N).setGroup(renderGroup);
+/** a number 0 … 1 from pixel to pixel of the scene pass, evenly spread among neighbours */
+export const grain = (): N => {
+  const p: N = (screenCoordinate as N).xy.floor();
+  return fract(fract(p.x.mul(0.06711056).add(p.y.mul(0.00583715))).mul(52.9829189).add(beat));
+};
 
 /** Hammersley points for the lobe's samples: cos φ, sin φ, u */
 const lobe = (n: number) =>
@@ -432,15 +449,23 @@ const lobe = (n: number) =>
  * The surroundings in a rough metal or paint: `taps` directions of the GGX lobe round the mirror direction, so that at
  * a flat angle the image is drawn out towards the viewer as it is on a real surface. `P` world, `V` to the viewer and
  * `M` the normal in the view's frame; `reach`: as far as the mirror direction's thing; `least`: the least blurred
- * level it may read (`probeTrace`).
+ * level it may read (`probeTrace`); `spin` (0 … 1, `grain()`): turns the directions from pixel to pixel, where
+ * the lobe is wide and what it shows has edges (a lit sign in a wet road came out as so many copies of itself); each
+ * then has its own reach too, but where `fixed` is 1.
  */
-export function probeLobe(P: N, V: N, M: N, rough: N, reach: N, taps = 8, least: N = float(0)): N {
+export function probeLobe(P: N, V: N, M: N, rough: N, reach: N, taps = 8, least: N = float(0), spin: N | null = null, fixed: N = float(0)): N {
   const a2: N = max(rough.mul(rough), 0.002).pow2().toVar();
   const X: N = select(M.y.abs().lessThan(0.9), vec3(0, 1, 0), vec3(1, 0, 0)).cross(M).normalize().toVar();
   const Y: N = M.cross(X).toVar();
   const sum: N = vec4(0).toVar();
-  for (const [c, s, u] of lobe(taps)) {
-    const cos2: N = float(1 - u).div(a2.sub(1).mul(u).add(1)).toVar();
+  if (spin) {
+    const angle: N = spin.mul(Math.PI * 2).toVar(), c: N = cos(angle).toVar(), s: N = sin(angle).toVar(), x: N = X.toVar();
+    X.assign(x.mul(c).add(Y.mul(s)));
+    Y.assign(Y.mul(c).sub(x.mul(s)));
+  }
+  for (const [c, s, v] of lobe(taps)) {
+    const u: N = spin ? min(fract(spin.add(v)), 0.97).toVar() : float(v);
+    const cos2: N = u.oneMinus().div(a2.sub(1).mul(u).add(1)).toVar();
     const cosT: N = cos2.sqrt().toVar(), sinT: N = max(cos2.oneMinus(), 0).sqrt();
     const H: N = X.mul(sinT.mul(c)).add(Y.mul(sinT.mul(s))).add(M.mul(cosT)).toVar();
     const VH: N = max(dot(V, H), 0.02).toVar();
@@ -452,7 +477,10 @@ export function probeLobe(P: N, V: N, M: N, rough: N, reach: N, taps = 8, least:
       const pdf: N = a2.div(k.mul(k).mul(Math.PI)).mul(cosT).div(VH.mul(4));
       const level: N = log2(float((6 * SIZE * SIZE) / (4 * Math.PI * taps)).div(max(pdf, 1e-4))).mul(0.5).add(0.5).clamp(least, Math.log2(SIZE) - 1);
       const dir: N = (cameraWorldMatrix as N).mul(vec4(L, 0)).xyz.normalize();
-      sum.addAssign(vec4(probeLight(P, dir, reach, level), 1).mul(w));
+      if (spin) {
+        const l: N = level.toVar(), d: N = dir.toVar();
+        sum.addAssign(vec4(probeLight(P, d, select(fixed.greaterThan(0), reach, reachAgain(P, d, reach, l)), l), 1).mul(w));
+      } else sum.addAssign(vec4(probeLight(P, dir, reach, level), 1).mul(w));
     });
   }
   return sum.rgb.div(max(sum.a, 1e-3));

@@ -108,7 +108,7 @@ export function roadReflection(view: ScreenView, scene: TextureNode, surrounding
             const from = inWorld(pos, 1).toVar(), along = normalize(inWorld(ray, 0)).toVar();
             const held = vec3(0).toVar();
             If(probeOn.greaterThan(0), () => {
-              const found = (probeTrace(from, along) as Vec2).toVar();
+              const found = (probeTrace(from, along) as Vec3).toVar();
               held.assign((probeLight(from, along, found.x, max(found.y, 2.5)) as Vec3).mul(probeOn));
             });
             // (as bright as the cube has it there, a lamp's face that the cube leaves out held down: `filmImages` draws it)
