@@ -17,6 +17,8 @@ import { cityPictures, type CityPictures } from './pictures';
 import { SignalLamps } from './SignalLamps';
 import { farGroundMaterial, groundMaterial, solidMaterial } from './surfaces';
 import { lifeOf } from './towns';
+import { Visions } from './Visions';
+import { landmarksOf } from './landmarks';
 
 /** what is loaded once for the whole city */
 export interface CityFiles {
@@ -69,6 +71,7 @@ export class City {
   readonly lamps: CityLamps;
   readonly signals: SignalLamps;
   readonly light: CityLight;
+  readonly visions: Visions;
   private readonly materials: THREE.Material[];
   private readonly ahead = new THREE.Vector3();
   private readonly last = new THREE.Vector3(NaN, 0, 0);
@@ -102,6 +105,8 @@ export class City {
     const group = new THREE.Group();
     group.name = 'city-world';
     group.add(this.stream.group, this.far.group);
+    this.visions = new Visions(landmarksOf(files.base), files.pictures.visions);
+    if (this.visions.mesh) group.add(this.visions.mesh);
     // (the game's own handles on a course's road and ground: nothing here is drawn with them)
     const plain = new THREE.MeshStandardMaterial();
     this.scenery = {
@@ -146,6 +151,7 @@ export class City {
     this.ahead.copy(eye).addScaledVector(this.drift, Math.min(1, 110 / Math.max(1e-3, this.drift.length() * 60)) * 60);
     this.stream.update(eye, this.ahead);
     this.signals.update(Date.now() / 1000);
+    this.visions.update(Date.now() / 1000);
     this.settle(eye);
   }
 
@@ -158,6 +164,7 @@ export class City {
     F.lit.value = p.night ? 1 : 0.35;
     F.room.value = p.night ? 0.55 : 0.4;
     F.sign.value = p.night ? 2.2 : 0.4;
+    F.vision.value = p.night ? 2.4 : 1.6;
     F.shop.value = p.night ? 1 : 0.6;
     F.lens.value = 22 * on;
     F.street.value = 0.12 * on;
@@ -170,6 +177,7 @@ export class City {
     cityLight.on = 0;
     this.stream.dispose();
     this.far.dispose();
+    this.visions.dispose();
     for (const m of this.materials) m.dispose();
     this.signals.texture.dispose();
   }
