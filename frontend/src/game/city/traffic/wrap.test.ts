@@ -1,0 +1,40 @@
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { FLEET } from './fleet';
+import { CORNERS, FACES, corner, onBox, readWrap, size, triangles } from './wrap';
+
+const DIR = path.join(__dirname, '../../../../public/models/traffic');
+
+describe('the traffic from afar', () => {
+  const wrap = readWrap(new Uint8Array(fs.readFileSync(path.join(DIR, 'wrap.bin'))));
+
+  it('is made from the models that are there now, and has every kind that drives', () => {
+    const stamp = createHash('sha256');
+    for (const id of wrap.ids) stamp.update(id).update(fs.readFileSync(path.join(DIR, `${id}.glb`)));
+    expect(wrap.stamp, 'run npx tsx tools/traffic-wrap.ts').toBe(stamp.digest('hex'));
+    for (const k of FLEET) expect(wrap.ids, k.id).toContain(k.id);
+  });
+
+  it('is as big as the vehicles are, with its faces outward', () => {
+    for (const [i, id] of wrap.ids.entries()) {
+      const at = (c: number, q: number) => wrap.shape[6 * (i * CORNERS + c) + q] / 1000, all = Array.from({ length: CORNERS }, (_, c) => c), k = FLEET.find((q) => q.id === id);
+      if (!k) continue;
+      const long = Math.max(...all.map((c) => at(c, 2))) - Math.min(...all.map((c) => at(c, 2))), wide = Math.max(...all.map((c) => at(c, 0))) - Math.min(...all.map((c) => at(c, 0)));
+      expect(Math.abs(long - k.length), `${id} is ${long} m long`).toBeLessThan(0.35);
+      expect(Math.abs(wide - k.width), `${id} is ${wide} m wide`).toBeLessThan(0.45);
+    }
+    // on the box itself: every triangle looks away from its middle
+    const b = { w: 1, h: 1, z0: -1, z1: 1 }, p: number[][] = [];
+    for (let f = 0; f < FACES; f++) for (let v = 0; v <= size(f)[1]; v++) for (let u = 0; u <= size(f)[0]; u++) p[corner(f, u, v)] = onBox(f, u / size(f)[0], v / size(f)[1], b);
+    for (const s of [1, 4]) {
+      const t = triangles(s);
+      for (let i = 0; i < t.length; i += 3) {
+        const [a, c, d] = [p[t[i]], p[t[i + 1]], p[t[i + 2]]], e = c.map((x, q) => x - a[q]), g = d.map((x, q) => x - a[q]);
+        const n = [e[1] * g[2] - e[2] * g[1], e[2] * g[0] - e[0] * g[2], e[0] * g[1] - e[1] * g[0]];
+        expect(n[0] * a[0] + n[1] * (a[1] - 0.5) + n[2] * a[2]).toBeGreaterThan(0);
+      }
+    }
+  });
+});

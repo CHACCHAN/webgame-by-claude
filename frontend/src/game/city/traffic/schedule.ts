@@ -35,6 +35,41 @@ export interface Second {
   lines: Float64Array;
 }
 
+/** The timetable as it was at one second: whoever comes to another place is told the last few of them there. */
+class State {
+  t = -1;
+  readonly n: number;
+  readonly type: Uint8Array;
+  readonly el: Int32Array;
+  readonly s: Float64Array;
+  readonly v: Float64Array;
+  readonly odo: Float64Array;
+  readonly trail: Int32Array;
+  readonly trailEl: Int32Array;
+  readonly trailOdo: Float64Array;
+  readonly trailS: Float64Array;
+  readonly shiftAt: Float64Array;
+  readonly shiftLen: Float64Array;
+  readonly shiftBy: Float64Array;
+  readonly held: Uint8Array;
+  /** the move each does next (−1 = none) */
+  readonly to: Int32Array;
+  constructor(T: Timetable) {
+    (this.n = T.n), (this.type = T.type), (this.to = new Int32Array(T.n));
+    (this.el = T.el.slice()), (this.s = T.s.slice()), (this.v = T.v.slice()), (this.odo = T.odo.slice()), (this.trail = T.trail.slice()), (this.trailEl = T.trailEl.slice()), (this.trailOdo = T.trailOdo.slice()), (this.trailS = T.trailS.slice());
+    (this.shiftAt = T.shiftAt.slice()), (this.shiftLen = T.shiftLen.slice()), (this.shiftBy = T.shiftBy.slice()), (this.held = T.held.slice());
+  }
+  take(T: Timetable) {
+    this.t = T.t;
+    this.el.set(T.el), this.s.set(T.s), this.v.set(T.v), this.odo.set(T.odo), this.trail.set(T.trail), this.trailEl.set(T.trailEl), this.trailOdo.set(T.trailOdo), this.trailS.set(T.trailS);
+    this.shiftAt.set(T.shiftAt), this.shiftLen.set(T.shiftLen), this.shiftBy.set(T.shiftBy), this.held.set(T.held);
+    for (let c = 0; c < T.n; c++) this.to[c] = T.move(c);
+    return this;
+  }
+}
+/** how many seconds are kept: those ahead of the clock, the one it is in, the one before that */
+const PAST = AHEAD + 3;
+
 interface Told {
   epoch: number;
   T: Timetable;
@@ -43,9 +78,10 @@ interface Told {
   at: Int32Array;
   /** told about */
   on: Uint8Array;
-  /** lane or way and place a second ago */
-  el: Int32Array;
-  s: Float64Array;
+  /** the last seconds: that of the second t at `t % PAST` */
+  past: State[];
+  /** the last second that was told */
+  said: number;
 }
 
 export class Schedule {
@@ -80,14 +116,16 @@ export class Schedule {
 
   private begin(epoch: number): Told {
     const T = new Timetable(this.web, this.roads.controllers, this.fleet, this.seed, epoch), n = T.n;
-    const told: Told = { epoch, T, back: new Float64Array(n * BACK).fill(NaN), at: new Int32Array(n).fill(-1), on: new Uint8Array(n), el: new Int32Array(n), s: new Float64Array(n) };
+    const told: Told = { epoch, T, back: new Float64Array(n * BACK).fill(NaN), at: new Int32Array(n).fill(-1), on: new Uint8Array(n), past: [], said: -1 };
     this.note(told);
     return told;
   }
-  private step(k: Told) {
-    k.el.set(k.T.el), k.s.set(k.T.s);
+  /** a second further; `from`: seconds before this one nobody will ask for */
+  private step(k: Told, from: number) {
     k.T.step();
     this.note(k);
+    const { t } = k.T;
+    if (t >= from - 1) (k.past[t % PAST] ??= new State(k.T)).take(k.T);
   }
   /** Remembers where each has been, by its odometer. */
   private note(k: Told) {
@@ -103,43 +141,41 @@ export class Schedule {
     }
   }
 
-  /** nothing is told yet: the epoch is still driven up to the present (0 … 1) */
-  get progress() {
-    const k = this.told[this.told.length - 1];
-    return k ? Math.min(1, Math.max(0, (k.T.t - k.epoch * EPOCH + 150) / Math.max(1, this.until - k.epoch * EPOCH + 150))) : 0;
-  }
-  private until = 0;
+  /** the seconds up to `AHEAD` before the clock are not all there yet: call `advance` again */
+  behind = false;
 
   /**
    * The seconds that are due at `now` (told `AHEAD` s before they come) and were not told yet, for whoever is at x, z.
-   * Stops after about `ms` milliseconds; what is left comes with the next call. `keep`: vehicles of the last epoch are
-   * still in sight there.
+   * Stops after about `ms` milliseconds (`behind`); what is left comes with the next call. `keep`: vehicles of the last
+   * epoch are still in sight there. `again`: whoever asks is somewhere else now, or was not told anything yet: he hears
+   * of the second that is and of all that follow. `mute`: drive only, tell later.
    */
-  advance(now: number, x: number, z: number, ms = 1e9, keep = false): Second[] {
-    const until = (this.until = Math.floor(now) + AHEAD), epoch = Math.floor(until / EPOCH), t0 = performance.now(), out: Second[] = [], late = () => performance.now() - t0 > ms, { told } = this;
+  advance(now: number, x: number, z: number, ms = 1e9, { keep = false, again = false, mute = false } = {}): Second[] {
+    const until = Math.floor(now) + AHEAD, epoch = Math.floor(until / EPOCH), t0 = performance.now(), out: Second[] = [], late = () => performance.now() - t0 > ms, { told } = this;
     // (a clock that was set anew, or a machine that slept)
     if (told.some((q) => q.T.t > until + 30 || q.epoch > epoch)) told.length = 0;
     while (told.length && told[0].epoch < epoch - 1) told.shift();
     // an epoch is begun when its first second is due
     if (!told.length || told[told.length - 1].epoch < epoch) told.push(this.begin(epoch));
-    const k = told[told.length - 1], first = Math.max(epoch * EPOCH, Math.floor(now) - 1);
-    // the last epoch's vehicles first: they are being looked at
-    for (const q of told.slice(0, -1)) {
-      while (q.T.t < until && !late()) this.step(q), out.push(this.tell(q, x, z, true));
-      if (q.T.t > (q.epoch + 1) * EPOCH + (keep ? LONGEST : LINGER)) told.splice(told.indexOf(q), 1);
+    if (again) for (const q of told) q.on.fill(0), (q.said = -1);
+    const here = Math.floor(now) - 1;
+    // (the last epoch's vehicles first: they are being looked at)
+    for (const q of [...told]) {
+      const old = q.epoch < epoch, first = Math.max(q.epoch * EPOCH, here);
+      while (q.T.t < until && !late()) this.step(q, first);
+      if (!mute) for (let t = Math.max(first, q.said + 1); t <= q.T.t; t++) {
+        const s = q.past[t % PAST];
+        if (s?.t === t) out.push(this.tell(q, s, x, z, old)), (q.said = t);
+      }
+      if (old && q.T.t > (q.epoch + 1) * EPOCH + (keep ? LONGEST : LINGER)) told.splice(told.indexOf(q), 1);
     }
-    // up to now without a word
-    while (k.T.t < first - 1) {
-      if (late()) return out;
-      this.step(k);
-    }
-    while (k.T.t < until && !late()) this.step(k), out.push(this.tell(k, x, z, false));
+    this.behind = told[told.length - 1].T.t < until;
     return out;
   }
 
-  /** What is to be seen near a place at the timetable's second. */
-  private tell(k: Told, x: number, z: number, old: boolean): Second {
-    const { T, on } = k, { web, mid } = this, cars: number[] = [], born: number[] = [], lines: number[] = [], at: Spot = [0, 0, 0, 1], q: Spot = [0, 0, 0, 1];
+  /** What is to be seen near a place at a second. */
+  private tell(k: Told, T: State, x: number, z: number, old: boolean): Second {
+    const { on } = k, before = k.past[(T.t - 1) % PAST], { web, mid } = this, cars: number[] = [], born: number[] = [], lines: number[] = [], at: Spot = [0, 0, 0, 1], q: Spot = [0, 0, 0, 1];
     for (let c = 0; c < T.n; c++) {
       const e = T.el[c], far = on[c] ? FAR : NEAR;
       let there = e >= 0 && (on[c] === 1 || !old) && Math.hypot(mid[3 * e] - x, mid[3 * e + 1] - z) - mid[3 * e + 2] < far && this.sure(T, c, on[c] ? 0 : 40);
@@ -156,16 +192,17 @@ export class Schedule {
         born.push(c);
         for (let i = BACK - 1; i >= 0; i--) {
           const o = k.at[c] - i < 0 ? NaN : k.back[c * BACK + ((k.at[c] - i) % BACK)], y = this.pose(T, c, o, q);
-          if (Number.isNaN(o) || Number.isNaN(q[0])) born.push(NaN, 0, 0, 0, 1, 0, NaN);
+          // (`back` goes on to the newest second)
+          if (Number.isNaN(o) || o > T.odo[c] || Number.isNaN(q[0])) born.push(NaN, 0, 0, 0, 1, 0, NaN);
           else born.push(o, q[0], q[1], q[2], q[3], this.free, y);
         }
       }
       const y = this.pose(T, c, T.odo[c], at);
       cars.push(c, T.type[c], T.odo[c], T.v[c], at[0], at[1], at[2], at[3], this.free, y, this.flags(T, c));
       // the stop lines it has just passed: one that has fallen behind its time has them before it still
-      const was = k.el[c];
+      const was = before?.t === T.t - 1 ? before.el[c] : -1;
       if (was >= 0 && was < web.lanes) {
-        const s0 = k.s[c], s1 = was === e ? T.s[c] : web.length[was] + 1;
+        const s0 = before.s[c], s1 = was === e ? T.s[c] : web.length[was] + 1;
         for (let i = web.holdAt[was]; i < web.holdAt[was + 1]; i++) {
           const h = web.holds.at[i], kind = web.holds.kind[i];
           if (kind === HOLD.yield || h <= s0 || h > s1) continue;
@@ -177,14 +214,14 @@ export class Schedule {
     return { t: T.t, epoch: k.epoch, cars: Float64Array.from(cars), born: Float64Array.from(born), lines: Float64Array.from(lines) };
   }
   /** where in its trail a lane or way stands (−1 = not any more) */
-  private when(T: Timetable, c: number, e: number) {
+  private when(T: State, c: number, e: number) {
     for (let k = T.trail[c]; k > T.trail[c] - TRAIL && k > 0; k--) if (T.trailEl[c * TRAIL + (k % TRAIL)] === e) return c * TRAIL + (k % TRAIL);
     return -1;
   }
 
   /** Whether the lines of the streets it is on, and was on for the last `back` m, are known; those it comes to next are asked for. */
-  private sure(T: Timetable, c: number, back: number) {
-    const { web } = this, move = T.move(c);
+  private sure(T: State, c: number, back: number) {
+    const { web } = this, move = T.to[c];
     if (move >= 0) this.known(web.moves.to[move]);
     for (let k = T.trail[c]; k > T.trail[c] - TRAIL && k > 0; k--) {
       const i = c * TRAIL + (k % TRAIL), e = T.trailEl[i];
@@ -214,7 +251,7 @@ export class Schedule {
   /** m/s driven where `pose` was asked for last */
   private free = 0;
   /** Where a vehicle's front is (or was) at an odometer reading (NaN if that is longer ago than its trail); returns the height of the bridge or underpass there. */
-  private pose(T: Timetable, c: number, o: number, out: Spot) {
+  private pose(T: State, c: number, o: number, out: Spot) {
     let k = T.trail[c];
     const oldest = Math.max(1, k - TRAIL + 1);
     while (k > oldest && T.trailOdo[c * TRAIL + (k % TRAIL)] > o + 1e-9) k--;
@@ -258,7 +295,7 @@ export class Schedule {
     return l;
   }
 
-  private flags(T: Timetable, c: number) {
+  private flags(T: State, c: number) {
     const { web } = this, e = T.el[c];
     let f: number = T.held[c] === 1 ? FLAG.light : 0;
     // indicators: from 30 m before the junction (道路交通法施行令 21 条) until it is round the corner, and while it moves over
@@ -266,7 +303,7 @@ export class Schedule {
       const t = web.moves.turn[web.moveOf[e]];
       if (t !== TURN.ahead) f |= t === TURN.left ? FLAG.left : FLAG.right;
     } else {
-      const m = T.move(c), t = m < 0 ? TURN.ahead : web.moves.turn[m], q = (T.odo[c] - T.shiftAt[c]) / T.shiftLen[c];
+      const m = T.to[c], t = m < 0 ? TURN.ahead : web.moves.turn[m], q = (T.odo[c] - T.shiftAt[c]) / T.shiftLen[c];
       let line = web.length[e];
       for (let i = web.holdAt[e]; i < web.holdAt[e + 1]; i++) if (web.holds.kind[i] !== HOLD.yield && web.holds.at[i] > T.s[c]) {
         line = web.holds.at[i];

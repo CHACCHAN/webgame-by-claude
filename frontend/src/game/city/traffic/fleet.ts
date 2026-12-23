@@ -24,6 +24,9 @@ export interface Kind {
 
 /** one of the game's cars, `share` of a hundred */
 const car = (id: CarId, share: number): Kind => ({ id, length: CAR_SPECS[id].size.length, width: CAR_SPECS[id].size.width, mass: CAR_SPECS[id].mass + 75, share });
-const CARS = [car('su7', 25), car('raijin', 27), car('hayate', 14), car('s15', 11), car('r34', 9), car('shiden', 6), car('supra', 6), car('cybertruck', 1.5), car('u9', 0.5)];
+export const CARS: Kind[] = [car('su7', 25), car('raijin', 27), car('hayate', 14), car('s15', 11), car('r34', 9), car('shiden', 6), car('supra', 6), car('cybertruck', 1.5), car('u9', 0.5)];
 
-export const FLEET: Kind[] = RELEASED.cityfleet ? CARS : CARS;
+/** the town's own vehicles (switch `cityfleet`) */
+export const TOWN: Kind[] = [];
+
+export const FLEET: Kind[] = RELEASED.cityfleet && TOWN.length ? TOWN : CARS;

@@ -60,7 +60,7 @@ class Client {
   tick(now: number, dt = 1 / 60, players: Player[] = []) {
     if (now - this.asked > 0.25) {
       this.asked = now;
-      for (const s of this.schedule.advance(now, this.x, this.z, 1e9, this.traffic.old)) this.traffic.feed(s);
+      for (const s of this.schedule.advance(now, this.x, this.z, 1e9, { keep: this.traffic.old })) this.traffic.feed(s);
     }
     this.traffic.update(now, dt, new Vector3(this.x, 2, this.z), players, this.camera);
   }
