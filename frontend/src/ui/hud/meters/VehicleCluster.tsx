@@ -16,7 +16,7 @@ export type Clusters = Partial<Record<CarId, ComponentType<ClusterProps>>>;
 const CHUNKS: Record<VehicleKind, () => Promise<{ clusters: Clusters }>> = {
   car: () => import('./cars'),
   bike: () => import('./bikes'),
-  train: () => import('./cars'),
+  train: () => import('./trains'),
   tank: () => import('./cars'),
   jet: () => import('./cars'),
   creature: () => import('./cars'),

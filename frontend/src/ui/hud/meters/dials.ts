@@ -53,3 +53,16 @@ export const H2 = { tach: [[0, 151], [4, 203], [8, 255], [12, 312], [16, 375]] a
 
 /** GSX1300R (1999): twin dials from six o'clock, the speedometer marked to 340 (ticks to 350) */
 export const HAYABUSA = { speed: [[0, -184], [350, 155]], tach: [[0, -184], [13, 122]], red: 11 } satisfies Dials;
+
+/** The commuter trains' speedometers (km/h → degrees); a train has no rev counter, its lever's notches are in cab.tsx */
+export const E209: Scale = [[0, -118], [120, 118]];
+export const E231: Scale = [[0, -118], [160, 118]];
+export const E233: Scale = [[0, -118], [140, 118]];
+export const E235: Scale = [[0, -120], [120, 120]];
+export const KQ1000: Scale = [[0, -120], [140, 120]];
+export const TOBU: Scale = [[0, -120], [120, 120]];
+export const T80000: Scale = [[0, -112], [120, 112]];
+export const T90000: Scale = [[0, -125], [130, 125]];
+/** the Shinkansen's: to 360, and the maglev's display to 550 */
+export const E5: Scale = [[0, -120], [360, 120]];
+export const L0: Scale = [[0, -120], [550, 120]];
