@@ -23,6 +23,10 @@ const wanted = (e: Edge) => (e.level >= 0 || tubes.has(e.id)) && samples(e.line,
   return t >= 0 && c.zone[t];
 });
 const dm = (v: number) => Math.max(0, Math.round(v * 10));
+/** where the open street begins at one of its ends when none was seen on the ground: at the edge of the streets it meets */
+const mouth = (e: Edge, end: number) => Math.max(0, ...junctions[c.joint.get(end)!].edges.map((i) => (i === e.id || !courses[i] || courses[i]!.bare ? 0 : Math.max(courses[i]!.wl, courses[i]!.wr))));
+/** what a street is at least wide (m), where the ground shows less of it */
+const LEAST: Record<string, number> = { walk: 1.6, lane: 2.4, street: 3 };
 const names = [''], nameOf = new Map<string, number>([['', 0]]), index = new Array<number>(edges.length).fill(-1), node = new Map<number, number>();
 const g: Roads = { names, nodes: [], streets: [], controllers: js.controls.map((k) => ({ cycle: k.cycle, offset: k.offset, split: k.split })) };
 const at = (id: number) => {
@@ -58,12 +62,18 @@ for (const e of order) {
     const L = walk(p.st.pl, p.st.kl), R = walk(p.st.pr, p.st.kr);
     [pl, pr] = part.back ? [R, L] : [L, R];
   }
-  if (e.oneway && !fwd) fwd = 1;
+  if (e.oneway) (fwd = Math.max(1, fwd)), (back = 0);
   const lanes = Math.max(1, fwd + back), wide = e.cls === 'motorway' ? lanes * 1.75 + 1.2 : e.cls === 'walk' && !(q && !q.bare) ? Math.max(3, median(s.l) / 10 + median(s.r) / 10) / 2 : (lanes * 3.1 + 0.8) / 2;
+  let l = q ? q.wl : wide, r = q ? q.wr : wide, ma = q ? q.ma : 0, mb = q ? q.mb : 0;
+  const more = (LEAST[e.cls] ?? 5) - l - r;
+  if (more > 0) (l += more / 2), (r += more / 2);
+  // (a street all of which lies in junctions has no open stretch: its two mouths meet)
+  if (ma + mb > e.length && e.length > 20) (ma = Math.min(mouth(e, e.a), 0.45 * e.length)), (mb = Math.min(mouth(e, e.b), 0.45 * e.length));
+  if (ma + mb > e.length) (ma = (e.length * ma) / (ma + mb)), (mb = e.length - ma);
   const tube = tubes.has(e.id), street: Street = {
     a: at(e.a), b: at(e.b), cls: ROAD[e.cls], link: e.link, oneway: e.oneway === 1, fwd: Math.min(15, fwd), back: Math.min(15, back),
-    level: tube ? (e.level < 0 ? -1 : 0) : Math.max(0, e.level), limit: e.limit, name: n, line, l: dm(q ? q.wl : wide), r: dm(q ? q.wr : wide), pl: dm(pl), pr: dm(pr),
-    ma: dm(q ? q.ma : 0), mb: dm(q ? q.mb : 0), y: tube || e.level > 0 ? c.y[e.id] : [], turn: [], holds: [],
+    level: tube ? (e.level < 0 ? -1 : 0) : Math.max(0, e.level), limit: e.limit, name: n, line, l: dm(l), r: dm(r), pl: dm(pl), pr: dm(pr),
+    ma: dm(ma), mb: Math.floor(mb * 10), y: tube || e.level > 0 ? c.y[e.id] : [], turn: [], holds: [],
   };
   index[e.id] = g.streets.length;
   g.streets.push(street);

@@ -142,10 +142,50 @@ for (const t of edges) {
 }
 log(`${ramps.size} edges are tunnel ramps`);
 
-// ---- min Σ w (h − want)² + λ Σ (second differences)²: conjugate gradients
+// ---- a street begins in the middle of the bigger one it leaves: as far as it runs on that one's carriageway it has
+// that one's height (its own fall, to a parking garage or a side slope, would press a dent into the big road)
+const tk: number[] = [], tp: number[] = [], tq: number[] = [], tt: number[] = [], TIE = 12;
+{
+  const S = 32, cells = new Map<number, [number, number][]>(), W = Math.ceil((AREA.x1 - AREA.x0) / S) + 8;
+  const cellAt = (x: number, z: number) => (Math.floor((z - AREA.z0) / S) + 4) * W + Math.floor((x - AREA.x0) / S) + 4;
+  const surface = (e: Any) => e.level === 0 && e.cls !== 'rail' && e.cls !== 'motorway' && e.cls !== 'walk' && !ramps.has(e.id);
+  for (const e of edges) {
+    if (!surface(e) || rank(e) < 2) continue;
+    const { at: p, l, r } = profile[e.id], m = Math.max(l, r);
+    for (let k = 0; k + 1 < p.length; k++) {
+      const x0 = Math.min(p[k].x, p[k + 1].x) - m, x1 = Math.max(p[k].x, p[k + 1].x) + m, z0 = Math.min(p[k].z, p[k + 1].z) - m, z1 = Math.max(p[k].z, p[k + 1].z) + m;
+      for (let z = Math.floor(z0 / S); z <= Math.floor(z1 / S); z++) for (let x = Math.floor(x0 / S); x <= Math.floor(x1 / S); x++) {
+        const c = cellAt((x + 0.5) * S, (z + 0.5) * S);
+        (cells.get(c) ?? cells.set(c, []).get(c)!).push([e.id, k]);
+      }
+    }
+  }
+  for (const e of edges) {
+    if (!surface(e)) continue;
+    const { i, at: p } = profile[e.id];
+    for (let k = 0; k < i.length; k++) {
+      let best = 0, near = Infinity, tie: [number, number, number] | null = null;
+      for (const [f, q] of cells.get(cellAt(p[k].x, p[k].z)) ?? []) {
+        const o = edges[f], R = rank(o);
+        if (R <= rank(e) || R < best) continue;
+        const { i: j, at: s, l, r } = profile[f], dx = s[q + 1].x - s[q].x, dz = s[q + 1].z - s[q].z, L2 = dx * dx + dz * dz || 1, t = Math.min(1, Math.max(0, ((p[k].x - s[q].x) * dx + (p[k].z - s[q].z) * dz) / L2));
+        const ox = p[k].x - s[q].x - t * dx, oz = p[k].z - s[q].z - t * dz, d = Math.hypot(ox, oz), side = ox * -dz + oz * dx > 0 ? r : l;
+        if (d > side || j[q] === i[k] || j[q + 1] === i[k] || (R === best && d >= near)) continue;
+        (best = R), (near = d), (tie = [j[q], j[q + 1], t]);
+      }
+      if (tie) tk.push(i[k]), tp.push(tie[0]), tq.push(tie[1]), tt.push(tie[2]);
+    }
+  }
+}
+log(`${tk.length} heights tied to a bigger street's`);
+
+// ---- min Σ w (h − want)² + λ Σ (second differences)² + ties: conjugate gradients
+// (a way under ground that is closed is not built: it does not pull at the street above that leads to it)
+const closed = (e: Any) => e.level < 0 && e.cls !== 'rail' && !UNDERPASS.has(e.way);
 const ta: number[] = [], tb: number[] = [], tc: number[] = [], tl: number[] = [];
 const smooth = (e: Any) => (e.cls === 'rail' ? 2500 : rank(e) >= 4 ? 260 : rank(e) === 3 ? 110 : 40);
 for (const e of edges) {
+  if (closed(e)) continue;
   const { i } = profile[e.id], l = smooth(e);
   for (let k = 1; k + 1 < i.length; k++) ta.push(i[k - 1]), tb.push(i[k]), tc.push(i[k + 1]), tl.push(l);
 }
@@ -153,6 +193,7 @@ for (const [j, list] of at) {
   const c = nodeOf.get(j)!;
   for (let p = 0; p < list.length; p++) for (let q = p + 1; q < list.length; q++) {
     const e = list[p], f = list[q], pi = profile[e.id].i, qi = profile[f.id].i;
+    if (closed(e) || closed(f)) continue;
     const a = e.a === j ? pi[1] : pi[pi.length - 2], b = f.a === j ? qi[1] : qi[qi.length - 2];
     const ux = px[a] - px[c], uz = pz[a] - pz[c], vx = px[b] - px[c], vz = pz[b] - pz[c], n = Math.hypot(ux, uz) * Math.hypot(vx, vz) || 1;
     if ((ux * vx + uz * vz) / n < -0.85) ta.push(a), tb.push(c), tc.push(b), tl.push(Math.min(smooth(e), smooth(f)));
@@ -171,10 +212,15 @@ const mul = (x: Float64Array, out: Float64Array) => {
     const s = T[q] * (ka[q] * x[A[q]] - (ka[q] + kc[q]) * x[B[q]] + kc[q] * x[C[q]]);
     (out[A[q]] += ka[q] * s), (out[B[q]] -= (ka[q] + kc[q]) * s), (out[C[q]] += kc[q] * s);
   }
+  for (let q = 0; q < tk.length; q++) {
+    const t = tt[q], s = TIE * (x[tk[q]] - (1 - t) * x[tp[q]] - t * x[tq[q]]);
+    (out[tk[q]] += s), (out[tp[q]] -= (1 - t) * s), (out[tq[q]] -= t * s);
+  }
 };
 const h = new Float64Array(N), diag = new Float64Array(N), r = new Float64Array(N), z = new Float64Array(N), p = new Float64Array(N), Ap = new Float64Array(N);
 for (let n = 0; n < N; n++) (h[n] = weight[n] > 0.01 ? want[n] : ground(px[n], pz[n])), (diag[n] = weight[n] + 1e-7);
 for (let q = 0; q < A.length; q++) (diag[A[q]] += T[q] * ka[q] ** 2), (diag[B[q]] += T[q] * (ka[q] + kc[q]) ** 2), (diag[C[q]] += T[q] * kc[q] ** 2);
+for (let q = 0; q < tk.length; q++) (diag[tk[q]] += TIE), (diag[tp[q]] += TIE * (1 - tt[q]) ** 2), (diag[tq[q]] += TIE * tt[q] ** 2);
 mul(h, Ap);
 let rz = 0;
 for (let n = 0; n < N; n++) (r[n] = weight[n] * want[n] + 1e-7 * ground(px[n], pz[n]) - Ap[n]), (z[n] = r[n] / diag[n]), (p[n] = z[n]), (rz += r[n] * z[n]);
@@ -220,22 +266,30 @@ log(`${decks.length} bridge edges`);
 
 // ---- the lattice: 2 m, corner to corner of the area
 const M = 2, gx = (AREA.x1 - AREA.x0) / M + 1, gz = (AREA.z1 - AREA.z0) / M + 1;
-const sum = new Float32Array(gx * gz), wsum = new Float32Array(gx * gz);
+// (a road takes its height from streets only, not from the embankment beside it, and not from a street that ends at the
+// bridge over it; a track's bed takes it from the tracks; the rest from whatever is near)
+const sum = new Float32Array(gx * gz), wsum = new Float32Array(gx * gz), sumRail = new Float32Array(gx * gz), wrail = new Float32Array(gx * gz), onBed = new Uint8Array(gx * gz);
+const open = (id: number) => bridgeEnds.has(nodeOf.get(id)!) || tunnelEnds.has(nodeOf.get(id)!);
 for (const e of edges) {
   if (e.level || e.cls === 'motorway' || ramps.has(e.id)) continue;
-  const { i, at, l, r } = profile[e.id], half = e.cls === 'rail' ? 5 : Math.min(24, Math.max(l, r)) + 7;
+  const rail = e.cls === 'rail', { i, at, l, r } = profile[e.id], half = rail ? 5 : Math.min(24, Math.max(l, r)) + 7;
+  const S = rail ? sumRail : sum, Ws = rail ? wrail : wsum, capA = !open(e.a), capB = !open(e.b);
   for (let k = 0; k + 1 < i.length; k++) {
     const a = at[k], b = at[k + 1], ha = h[i[k]], hb = h[i[k + 1]], dx = b.x - a.x, dz = b.z - a.z, q = dx * dx + dz * dz || 1;
     const u0 = Math.max(0, Math.ceil((Math.min(a.x, b.x) - half - AREA.x0) / M)), u1 = Math.min(gx - 1, Math.floor((Math.max(a.x, b.x) + half - AREA.x0) / M));
     const v0 = Math.max(0, Math.ceil((Math.min(a.z, b.z) - half - AREA.z0) / M)), v1 = Math.min(gz - 1, Math.floor((Math.max(a.z, b.z) + half - AREA.z0) / M));
     for (let v = v0; v <= v1; v++) for (let u = u0; u <= u1; u++) {
       const x = AREA.x0 + u * M, z = AREA.z0 + v * M, t = ((x - a.x) * dx + (z - a.z) * dz) / q, c = Math.min(1, Math.max(0, t));
+      if ((k === 0 && t < 0 && !capA) || (k + 2 === i.length && t > 1 && !capB)) continue;
       const d2 = (x - a.x - c * dx) ** 2 + (z - a.z - c * dz) ** 2;
       if (d2 > half * half) continue;
-      // (sharp: the own street decides, neighbours only where they are as near)
-      const w = 1 / (0.6 + d2) ** 2.5;
-      sum[v * gx + u] += w * (ha + (hb - ha) * c);
-      wsum[v * gx + u] += w;
+      // (sharp: the own street decides, neighbours only where they are as near; one whose own ground ends before here
+      // hardly counts beside one whose ground this is)
+      const d = Math.sqrt(d2), side = rail ? 5 : (x - a.x) * -dz + (z - a.z) * dx > 0 ? r : l, f = d <= side + 0.5 ? 1 : Math.max(0.004, (1 - (d - side - 0.5) / 3) ** 3);
+      const w = f / (0.6 + d2) ** 2.5, n = v * gx + u;
+      S[n] += w * (ha + (hb - ha) * c);
+      Ws[n] += w;
+      if (rail && d2 < 4) onBed[n] = 1;
     }
   }
 }
@@ -267,16 +321,30 @@ const away = new Float32Array(gx * gz).fill(1e3);
 const own = new Float32Array(gx * gz);
 for (let v = 0; v < gz; v++) for (let u = 0; u < gx; u++) own[v * gx + u] = ground(AREA.x0 + u * M, AREA.z0 + v * M);
 const land = blur(own, gx, gz, 1, 2);
-const out = new Int16Array(gx * gz);
+const out = new Int16Array(gx * gz), y0 = new Float32Array(gx * gz), paved = new Uint8Array(gx * gz);
 let far = 0;
 for (let k = 0; k < gx * gz; k++) {
-  const road = wsum[k] > 0 ? sum[k] / wsum[k] : land[k];
+  const cell = Math.min(nz - 1, Math.floor(k / gx) * 4) * nx + Math.min(nx - 1, (k % gx) * 4), street = whole.data[cell] >= 128 && !deck[cell];
+  const road = street && wsum[k] > 0 ? sum[k] / wsum[k] : onBed[k] ? sumRail[k] / wrail[k] : wsum[k] + wrail[k] > 0 ? (sum[k] + sumRail[k]) / (wsum[k] + wrail[k]) : land[k];
   // (within 1.5 m of the road its height, from 5.5 m on the land's)
   const t = Math.min(1, Math.max(0, (away[k] - 1.5) / 4)), s = t * t * (3 - 2 * t);
   const y = road + (land[k] - road) * s;
   if (away[k] < 0.5 && Math.abs(road - land[k]) > 0.6) far++;
-  out[k] = Math.round(y * 100);
+  (y0[k] = y), (paved[k] = street ? 1 : 0);
 }
+// what is left of dents where streets of slightly different heights meet: the paved ground is ironed out over a few
+// metres; a slope stays as it is, and so does a step between two levels
+for (let round = 0; round < 10; round++) {
+  const y = y0.slice();
+  for (let v = 1; v < gz - 1; v++) for (let u = 1; u < gx - 1; u++) {
+    const k = v * gx + u;
+    if (!paved[k]) continue;
+    let d = 0;
+    for (const o of [1, gx]) if (paved[k - o] && paved[k + o] && Math.abs(y[k - o] - y[k]) < 0.45 && Math.abs(y[k + o] - y[k]) < 0.45) d += y[k - o] - 2 * y[k] + y[k + o];
+    y0[k] = y[k] + d * 0.2;
+  }
+}
+for (let k = 0; k < gx * gz; k++) out[k] = Math.round(y0[k] * 100);
 // ---- the open ramps to the underpasses: where one is still within a hand of the ground beside it the ground takes its
 // height (it is one surface there); from where it lies deeper it is a structure of its own in an opening
 export const SINK = 0.3;
@@ -303,6 +371,26 @@ writeFileSync(path.join(work, 'profiles.json'), JSON.stringify({
   half: edges.slice(0, streets).map((e) => [Math.round(profile[e.id].l * 10), Math.round(profile[e.id].r * 10)]),
   rails: rails.map((r) => ({ ...r, y: [...profile[streets + r.id].i].map((n) => Math.round(h[n] * 100)) })),
 }));
+{
+  // bumps: where the road bends by more than 5 cm over 2 m
+  const road = (u: number, v: number) => label[Math.min(nz - 1, v * 4) * nx + Math.min(nx - 1, u * 4)] === 1 && !deck[Math.min(nz - 1, v * 4) * nx + Math.min(nx - 1, u * 4)];
+  const found: [number, number, number][] = [];
+  let points = 0;
+  for (let v = 1; v < gz - 1; v++) for (let u = 1; u < gx - 1; u++) {
+    if (!road(u, v)) continue;
+    points++;
+    const k = v * gx + u;
+    let d = 0;
+    if (road(u - 1, v) && road(u + 1, v)) d = Math.abs(out[k - 1] - 2 * out[k] + out[k + 1]);
+    if (road(u, v - 1) && road(u, v + 1)) d = Math.max(d, Math.abs(out[k - gx] - 2 * out[k] + out[k + gx]));
+    if (d > 5) found.push([d, AREA.x0 + u * M, AREA.z0 + v * M]);
+  }
+  found.sort((a, b) => b[0] - a[0]);
+  log(`${found.length} bumps over 5 cm, ${found.filter((f) => f[0] > 10).length} over 10 cm on ${points} points of road`);
+  const shown: typeof found = [];
+  for (const f of found) if (shown.length < 24 && shown.every((o) => Math.hypot(o[1] - f[1], o[2] - f[2]) > 25)) shown.push(f);
+  console.log('   ', shown.map((f) => `${f[0]} cm (${f[1]}, ${f[2]})`).join(' | '));
+}
 let steep = 0, total = 0;
 const worst: [number, string][] = [];
 for (const e of edges) {

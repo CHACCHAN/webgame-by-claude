@@ -1,11 +1,9 @@
 // Streets that run on into each other, as one: what is painted along a road does not know where the map cuts its lines.
 // A strand has a sample every metre with the carriageway's edges as a kerb would run on past the side streets, its
 // lanes, and where the lines between lanes are broken by a junction.
-import path from 'node:path';
 import type { Core, Streets } from './junctions';
 import { RANK } from './network';
-import { readOsm } from './osm';
-import { cellOf, src, type City, type Course, type Lv } from './streets';
+import { cellOf, osmRoads, type City, type Course, type Lv } from './streets';
 import { AREA } from './area';
 
 export interface Part {
@@ -134,7 +132,7 @@ function lanesOf(q: Course, tags: Record<string, string>, js: Streets, c: City):
   const e = q.e, rank = RANK[e.cls], W = q.wl + q.wr, tagged = +(tags.lanes ?? 0) || 0;
   if (rank < 2 || tags.lane_markings === 'no') return [0, 0];
   if (e.oneway) {
-    let n = tagged || (rank >= 3 ? Math.max(1, Math.floor((W - 0.8) / 3)) : 1);
+    let n = tagged || (rank >= 3 ? Math.min(4, Math.max(1, Math.floor((W - 0.8) / 3))) : 1);
     while (n > 1 && (W - 0.5) / n < 2.5) n--;
     return [n, 0];
   }
@@ -143,7 +141,7 @@ function lanesOf(q: Course, tags: Record<string, string>, js: Streets, c: City):
   if (!tagged) {
     if (rank === 2) return W >= 6.8 ? [1, 1] : [0, 0];
     if (W < 5.4) return [0, 0];
-    f = b = Math.max(1, Math.round((W - 1) / 3.3 / 2));
+    f = b = Math.min(3, Math.max(1, Math.round((W - 1) / 3.3 / 2)));
   } else if (f !== b && !tags['lanes:forward']) {
     // (an odd lane belongs to those who come up to the nearer signals: they turn right from it)
     const at = (id: number) => {
@@ -172,7 +170,7 @@ function lay(l: number, r: number, nf: number, nb: number, ml: boolean, mr: bool
 
 export function strands(c: City, courses: (Course | null)[], js: Streets): Net {
   const { edges, junctions: J } = c;
-  const tags = new Map(readOsm(path.join(src, 'osm/b_roads.json')).ways.map((w) => [w.id, w.tags]));
+  const tags = new Map(osmRoads().ways.map((w) => [w.id, w.tags]));
   const good = (id: number) => {
     const q = courses[id];
     return q && !q.bare && RANK[q.e.cls] >= 2 && q.e.cls !== 'motorway' ? q : null;
@@ -258,7 +256,7 @@ export function strands(c: City, courses: (Course | null)[], js: Streets): Net {
       const cut = [e.a, e.b].map((v) => {
         const k = js.coreOf[c.joint.get(v)!];
         return k >= 0 && breaks(js.cores[k], mine, RANK[e.cls]);
-      });
+      }), k0 = js.coreOf[c.joint.get(e.a)!], within = k0 >= 0 && k0 === js.coreOf[c.joint.get(e.b)!] && e.length < 60;
       for (let i = p ? 1 : 0; i < q.n; i++) {
         const k = back ? q.n - 1 - i : i, o = at + i;
         st.s[o] = s0 + (back ? e.length - q.s[k] : q.s[k]);
@@ -267,10 +265,17 @@ export function strands(c: City, courses: (Course | null)[], js: Streets): Net {
         (st.l0[o] = L), (st.r0[o] = R), (st.kl[o] = KL), (st.kr[o] = KR), (st.ml[o] = back ? q.mr[k] : q.ml[k]), (st.mr[o] = back ? q.ml[k] : q.mr[k]);
         if (!q.inner) (sure[0][o] = KL && L > 0 ? 1 : 0), (sure[1][o] = KR && R > 0 ? 1 : 0);
         const d = q.s[k];
-        st.open[o] = (cut[0] && (q.inner || d < q.ma)) || (cut[1] && (q.inner || d > e.length - q.mb)) ? 0 : 1;
+        st.open[o] = (cut[0] && (q.inner || within || d < q.ma)) || (cut[1] && (q.inner || within || d > e.length - q.mb)) ? 0 : 1;
       }
       (at += q.n - 1), (s0 += e.length);
     }
+    // (a piece inside a junction has the junction's width: its lanes are those of the street before or after it)
+    st.parts.forEach((p, i) => {
+      if (!p.q.inner || p.tags.lanes) return;
+      const sure = (o: Part | undefined) => !!o && (!o.q.inner || !!o.tags.lanes) && o.q.e.oneway === p.q.e.oneway;
+      const o = [1, 2, 3].flatMap((d) => [st.parts[i - d], st.parts[i + d]]).find(sure);
+      (p.nf = o?.nf ?? 0), (p.nb = o?.nb ?? 0);
+    });
     // directions over the joints
     for (let i = 0; i < n; i++) {
       const a = Math.max(0, i - 2), z = Math.min(n - 1, i + 2), dx = st.x[z] - st.x[a], dz = st.z[z] - st.z[a], m = Math.hypot(dx, dz);
@@ -291,11 +296,21 @@ export function strands(c: City, courses: (Course | null)[], js: Streets): Net {
         const to = z;
         while (a >= 0 && !ok[a] && i - a < 40) a--;
         while (z < n && !ok[z] && z - to < 40) z++;
-        const p = a >= 0 && ok[a] ? raw[a] : NaN, q = z < n && ok[z] ? raw[z] : NaN;
-        if (Number.isNaN(p) && Number.isNaN(q)) continue;
+        // what is known for sure: the edge on either bank, and on the bridge wherever a pavement or an island lies beyond it
+        const known = a >= 0 && ok[a] ? [a] : [];
         for (let u = i; u < to; u++) {
-          const v = Number.isNaN(p) ? q : Number.isNaN(q) ? p : p + ((q - p) * (u - a)) / (z - a);
-          if (Math.abs(raw[u] - v) > 0.9 || !ok[u]) (raw[u] = v), (ok[u] = k[u] = 1), (st.ruled[u] = 1);
+          const o = (raw[u] + 0.8) * (w === st.l ? -1 : 1), at = cellOf(st.x[u] - st.dz[u] * o, st.z[u] + st.dx[u] * o);
+          if (ok[u] && !meets[u] && at >= 0 && c.deck[at] && (c.label[at] === 2 || c.label[at] === 3)) known.push(u);
+        }
+        if (z < n && ok[z]) known.push(z);
+        if (!known.length) continue;
+        for (let u = i, g = 0; u < to; u++) {
+          while (g < known.length && known[g] < u) g++;
+          if (known[g] === u) continue;
+          const f = known[g - 1] ?? known[g], h = known[g] ?? f, v = h > f ? raw[f] + ((raw[h] - raw[f]) * (u - f)) / (h - f) : raw[f];
+          // (a side street over a big road's bridge has no edges there)
+          if (raw[u] > v + 5.5 && RANK[st.parts[st.part[u]].q.e.cls] < 3) (ok[u] = k[u] = 0), (st.ruled[u] = 1);
+          else if (Math.abs(raw[u] - v) > 0.9 || !ok[u]) (raw[u] = v), (ok[u] = k[u] = 1), (st.ruled[u] = 1);
         }
       }
       for (let i = 0; i < n; i++) {
@@ -309,6 +324,12 @@ export function strands(c: City, courses: (Course | null)[], js: Streets): Net {
       w.set(even(middle(w, 3), 4));
       // (what stands apart from the run of the kerb is not it)
       for (let i = 0; i < n; i++) if (Math.abs(raw[i] - w[i]) > 0.6) k[i] = 0;
+    }
+    // where neither side has a kerb for longer than a side street is wide, this is the middle of a big junction
+    for (let i = 0, from = 0; i <= n; i++) {
+      if (i < n && !(st.kl[i] && !st.ml[i]) && !(st.kr[i] && !st.mr[i]) && st.lv[i] !== 2) continue;
+      if (i > from && st.s[i - 1] - st.s[from] > 17) st.open.fill(0, from, i);
+      from = i + 1;
     }
     for (const [p, raw, k, side] of [[st.pl, st.l0, st.kl, -1], [st.pr, st.r0, st.kr, 1]] as const) for (let i = 0; i < n; i++) if (k[i] && st.lv[i] !== 2) p[i] = pavement(st, i, raw[i], side);
     const mid = f(), wide = f(), left = f(), right = f();

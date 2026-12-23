@@ -1,7 +1,6 @@
 // Step 5: the ground as it goes into the pack: per 128 m tile the borders between its kinds of ground, each once, cut
-// at the tile's sides so that neighbours meet; the bridges' decks the same way, each group of joined decks by itself;
-// and the openings the underpasses need.
-//   CITY_WORK=… npx tsx tools/city/tiles.ts → tiles.ndjson, decks.json, under.json   (runs itself in parallel shards)
+// at the tile's sides so that neighbours meet; and the openings the underpasses need. (The bridges' decks: `decks.ts`.)
+//   CITY_WORK=… npx tsx tools/city/tiles.ts → tiles.ndjson, under.json   (runs itself in parallel shards)
 import { spawn } from 'node:child_process';
 import { closeSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -9,7 +8,7 @@ import { cpus } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { cut, despeckle, thin, tidy, trace, type Arc } from './arcs';
 import { AREA, TILE } from './area';
-import { samples, type Edge } from './network';
+import type { Edge } from './network';
 import { Grid } from './raster';
 import { openings, underpasses, type Underpass } from './under';
 
@@ -21,7 +20,7 @@ const TX = (AREA.x1 - AREA.x0) / TILE, TZ = (AREA.z1 - AREA.z0) / TILE;
 const BEYOND = 330;
 /** thinning of the borders (m) */
 const FINE = 0.11;
-export const LOT = 3, VOID = 10, PLAZA = 11, AIR = 15;
+export const LOT = 3, VOID = 10, PLAZA = 11;
 
 export interface TileGround {
   i: number;
@@ -125,67 +124,6 @@ function shard(k: number, n: number) {
   writeFileSync(path.join(work, `tiles.${k}.ndjson`), out.join('\n') + '\n');
 }
 
-export interface Deck {
-  /** the cells' window (m) */
-  x0: number;
-  z0: number;
-  x1: number;
-  z1: number;
-  edges: number[];
-  /** as a tile's, from (x0, z0) */
-  arcs: number[][];
-  mid: number;
-}
-
-function decks(net: { edges: Edge[] }, list: number[]): Deck[] {
-  const deck = new Uint16Array(new Uint8Array(readFileSync(path.join(work, 'deck.bin'))).buffer), label = readFileSync(path.join(work, 'ground.bin'));
-  // decks that touch are one: groups by a flood over their windows
-  const up = list.map((_, i) => i), root = (i: number) => {
-    while (up[i] !== i) i = up[i] = up[up[i]];
-    return i;
-  };
-  const box = list.map(() => [1e9, 1e9, -1, -1]);
-  for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) {
-    const d = deck[k];
-    if (!d) continue;
-    const b = box[d - 1];
-    if (i < b[0]) b[0] = i;
-    if (i > b[2]) b[2] = i;
-    if (j < b[1]) b[1] = j;
-    if (j > b[3]) b[3] = j;
-    for (const o of [1, 2, nx, 2 * nx]) {
-      const e = deck[k + o];
-      if (e && e !== d) {
-        const x = root(d - 1), y = root(e - 1);
-        if (x !== y && Math.abs(net.edges[list[d - 1]].level - net.edges[list[e - 1]].level) < 9) up[y] = x;
-      }
-    }
-  }
-  const groups = new Map<number, number[]>();
-  list.forEach((_, i) => (groups.get(root(i)) ?? groups.set(root(i), []).get(root(i))!).push(i));
-  const out: Deck[] = [];
-  for (const g of groups.values()) {
-    const i0 = Math.min(...g.map((d) => box[d][0])) - 4, j0 = Math.min(...g.map((d) => box[d][1])) - 4, i1 = Math.max(...g.map((d) => box[d][2])) + 5, j1 = Math.max(...g.map((d) => box[d][3])) + 5;
-    const w = i1 - i0, h = j1 - j0;
-    if (w <= 9 || h <= 9 || i0 < 0 || j0 < 0 || i1 > nx || j1 > nz) continue;
-    const a = new Uint8Array(w * h).fill(AIR), of = new Set(g.map((d) => d + 1));
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      const k = (j0 + j) * nx + i0 + i;
-      if (of.has(deck[k])) a[j * w + i] = label[k] === 2 ? 1 : label[k] === 3 ? 2 : 0;
-    }
-    tidy(a, w, h);
-    despeckle(a, w, h, 16);
-    const arcs: number[][] = [];
-    for (const arc of trace(a, w, h)) {
-      const t = thin(arc, FINE / CELL), o = [t.left, t.right, t.closed ? 1 : 0];
-      for (let q = 0; q < t.pts.length; q++) o.push(Math.round(t.pts[q] * CELL * 100));
-      arcs.push(o);
-    }
-    out.push({ x0: AREA.x0 + i0 * CELL, z0: AREA.z0 + j0 * CELL, x1: AREA.x0 + i1 * CELL, z1: AREA.z0 + j1 * CELL, edges: g.map((d) => list[d]), arcs, mid: AIR });
-  }
-  return out;
-}
-
 if (process.argv[2] === 'shard') shard(+process.argv[3], +process.argv[4]);
 else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const net = JSON.parse(readFileSync(path.join(work, 'network.json'), 'utf8')) as { edges: Edge[] };
@@ -198,9 +136,6 @@ else if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const c = spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), 'shard', `${k}`, `${n}`], { stdio: 'inherit' });
     c.on('exit', (code) => (code ? bad(new Error(`shard ${k}: ${code}`)) : ok()));
   }));
-  const d = decks(net, profiles.decks);
-  writeFileSync(path.join(work, 'decks.json'), JSON.stringify(d));
-  log(`${d.length} groups of decks (${profiles.decks.length} bridge edges)`);
   await Promise.all(jobs);
   const all = Array.from({ length: n }, (_, k) => readFileSync(path.join(work, `tiles.${k}.ndjson`), 'utf8')).join('');
   writeFileSync(path.join(work, 'tiles.ndjson'), all);
@@ -211,4 +146,3 @@ else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   log(`${tiles} tiles, ${arcs} borders, ${pts} points (at most ${most} in one)`);
 }
-void samples;

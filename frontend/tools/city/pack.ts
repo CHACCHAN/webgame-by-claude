@@ -9,7 +9,8 @@ import { gzipSync } from 'node:zlib';
 import { FORMAT, LATTICE, PER, POINTS, SHEET, TOP_STEP, Writer, decodeSheet, emptyTile, encodeSheet, encodeTops, fill, type Border, type Building, type CityIndex, type Tile, type Under } from '../../src/game/city/format';
 import { AREA, TILE } from './area';
 import type { Rail } from './network';
-import type { Deck as RawDeck, TileGround } from './tiles';
+import type { Deck as RawDeck } from './decks';
+import type { TileGround } from './tiles';
 
 const work = process.env.CITY_WORK ?? '.', dir = process.argv[2] ?? 'public/city/shinjuku';
 const t0 = performance.now(), log = (s: string) => console.log(((performance.now() - t0) / 1000).toFixed(1).padStart(6), s);
@@ -118,7 +119,7 @@ const index: CityIndex & { stamp: string } = {
   format: FORMAT, stamp: '', sheets,
   towns: json('towns.json'),
   border: json<{ outer: number[][] }>('ward.json').outer.map((r) => r.map((v) => Math.round(v * 10) / 10)),
-  decks: json<RawDeck[]>('decks.json').filter((d) => near(d.x0, d.z0) || near(d.x1, d.z1)).map((d) => ({ x0: d.x0, z0: d.z0, x1: d.x1, z1: d.z1, borders: d.arcs.map(border), streets: d.edges.map((e) => of[e]).filter((e) => e !== undefined) })),
+  decks: json<RawDeck[]>('decks.json').filter((d) => near(d.x0, d.z0) || near(d.x1, d.z1)).map((d) => ({ x0: d.x0, z0: d.z0, x1: d.x1, z1: d.z1, borders: d.arcs.map(border), streets: d.edges.map((e) => of[e]).filter((e) => e !== undefined && e >= 0) })),
   under: json<(Under & { edges: number[] })[]>('under.json').map(({ edges: _, ...u }) => ({ ...u, pts: u.pts.map((v) => Math.round(v * 100) / 100) })),
   tracks: profiles.rails.filter((r) => r.level >= 0 && !(r.name === '' && r.length < 12)).filter((r) => near(r.line[0], r.line[1]) || near(r.line.at(-2)!, r.line.at(-1)!)).map((r) => {
     let n = railNames.indexOf(r.name);
