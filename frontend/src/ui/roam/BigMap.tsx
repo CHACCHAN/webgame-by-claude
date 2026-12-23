@@ -426,7 +426,7 @@ export function BigMap({ touch }: { touch: boolean }) {
           </div>
         </div>
       ) : (
-        <p className="bm-tip" data-over>{battle ? '対戦中は目的地を変えられません' : `${touch ? '地図をタップ' : '場所をクリック'}すると、そこまでの道を案内します`}</p>
+        <p className="bm-tip" data-over>{battle ? '対戦中は目的地を変えられません' : <>{touch ? '地図をタップすると' : <><span className="k-key">場所をクリックすると</span><span className="k-pad">場所に合わせて A を押すと</span></>}、そこまでの道を案内します</>}</p>
       )}
       <div className="bm-tools" data-over>
         <button type="button" className="mini" onClick={() => say('in')} aria-label="拡大">＋</button>

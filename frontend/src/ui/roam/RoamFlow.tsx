@@ -199,17 +199,21 @@ export const TOWN_WORDS: Record<TimeOfDay, string> = {
   dawn: '冬の朝。ビルの間から低い日が差し、街灯は消えている。標識も道の先もよく見える。',
 };
 
-/** The sky one drives under: one's own affair (a battle has the asker's). The street behind shows it. */
-export function RoamSkyScreen() {
-  const { go, carId } = useApp();
+/** the vehicle stands beside the screen's panel, whole at every turn of the camera (`right` > 0: on the left of the picture) */
+function useFraming(right: number, zoom: number) {
   useEffect(() => {
     const game = gameHolder.game;
     if (!game) return;
     const before = game.garageFraming;
-    // (the vehicle on the right, clear of the list and the panel under it)
-    game.garageFraming = { right: -2.6, up: 0, zoom: 0.92 };
+    game.garageFraming = { right, up: 0, zoom };
     return () => { game.garageFraming = before; };
-  }, []);
+  }, [right, zoom]);
+}
+
+/** The sky one drives under: one's own affair (a battle has the asker's). The street behind shows it. */
+export function RoamSkyScreen() {
+  const { go, carId } = useApp();
+  useFraming(-2.1, 0.84);
   return (
     <ConditionsSelect
       head={<ScreenHead jp="時間帯・天候" en="TIME & WEATHER" note="新宿・いつでも変えられます" />}
@@ -233,6 +237,7 @@ export function RoamSkyScreen() {
 
 export function RoamGearScreen() {
   const { go } = useApp();
+  useFraming(2.1, 0.88);
   const [i, setI] = useState(useSettings.getState().autoShift ? 0 : 1);
   const choose = (k = i) => {
     sfx.confirm();
