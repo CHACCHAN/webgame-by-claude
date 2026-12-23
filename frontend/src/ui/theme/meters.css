@@ -1,0 +1,23 @@
+/* The instrument clusters (hud/meters). Each vehicle's colours are its token set `.m-<id>` in tokens.css; here is only
+   how the parts lie on each other and move. A cluster keeps its own proportions (its board's units) at any width. */
+.vc { text-shadow: none; font-variant-numeric: tabular-nums; }
+.mt-board { position: relative; width: 100%; contain: layout; }
+.mt-face, .mt-layer, .mt-region { position: absolute; }
+.mt-face { left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+.mt-layer { contain: strict; }
+.mt-layer > svg, .mt-drum svg { display: block; width: 100%; height: 100%; }
+/* (a needle's picture may reach a hair over its box) */
+.mt-moving { contain: layout style; will-change: transform; }
+.mt-moving > svg { overflow: visible; }
+.mt-glow { contain: layout style; }
+.mt-glow > svg { overflow: visible; }
+.mt-figure { contain: layout style; }
+.mt-figure > svg { overflow: visible; }
+.mt-window { overflow: hidden; }
+.mt-window > i { display: block; width: 100%; height: 100%; will-change: transform; }
+/* (a trip meter's last drum: dark figures on a light one) */
+.mt-drum.light { background: rgb(var(--m-drum-ink)); }
+.mt-drum > div { width: 100%; height: 1100%; will-change: transform; }
+/* the shift point blinks what a vehicle marks `mt-shift` */
+.mt-shift { visibility: hidden; }
+.vc.hot .mt-shift { visibility: visible; animation: kf-blink 0.14s steps(2) infinite; }

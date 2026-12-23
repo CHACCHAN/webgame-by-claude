@@ -315,6 +315,11 @@ export class VehicleSim {
     return this.spec.gears.length;
   }
 
+  /** a gear change is under way (the clutch is open and the engine's drive cut) */
+  get shifting() {
+    return this.shiftTimer > 0;
+  }
+
   /** The brake pedal drives the car in reverse. Record the same switch the model displays. */
   get stopLights() {
     return !!this.input.hold || this.input.handbrake || (this.gear === -1 ? this.input.throttle : this.input.brake) > 0.2;

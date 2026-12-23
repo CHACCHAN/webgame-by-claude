@@ -118,3 +118,46 @@
   --stagger: 0ms;
   --t-enter: 160ms;
 }
+
+/* ================================================================ instruments (ui/hud/meters)
+   Every vehicle's cluster has its own colours, as its real instruments have them (docs/METERS.md): `.m-<id>`, and
+   `.lit` when its lamps are on and the instruments are lit from behind. */
+.m-hayate {
+  --m-hood: 21 22 24; /* the dash around the panel, the console */
+  --m-hood-2: 70 73 78;
+  --m-panel: 52 53 56;
+  --m-panel-2: 30 31 33;
+  --m-hub: 38 39 41;
+  --m-ink: 236 240 236;
+  --m-yellow: 250 212 38;
+  --m-red: 240 86 34;
+  --m-needle: 255 108 28;
+  --m-drum: 38 38 38; /* the counters' figures: white on black, the last drum the other way round */
+  --m-drum-ink: 236 236 230;
+  --m-drum-bed: 16 16 17;
+  --m-lamp-off: 78 80 83;
+  --m-lamp-red: 255 58 44;
+  --m-lamp-amber: 255 168 40;
+  --m-lamp-green: 78 235 120;
+  --m-lamp-blue: 92 150 255;
+  --m-live: 96 255 208; /* the digital panel's fluorescent figures */
+  --m-live-2: 96 200 255;
+  --m-stop: 255 74 54;
+  --m-vfd-bed: 6 12 12;
+  --m-well: 12 13 14;
+  --m-wheel: 62 64 69;
+  --m-wheel-2: 48 50 54;
+  --m-knob: 38 39 42;
+  --m-pedal: 150 154 160;
+  --m-pedal-2: 84 87 92;
+  --m-gate: 92 96 101;
+  --m-gate-ink: 186 190 194;
+}
+.m-hayate.lit {
+  --m-panel: 22 23 24;
+  --m-panel-2: 12 12 13;
+  --m-hub: 14 14 15;
+  --m-ink: 214 255 238;
+  --m-yellow: 255 220 110;
+  --m-lamp-off: 34 35 37;
+}
