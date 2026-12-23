@@ -81,3 +81,5 @@ export const F15_NOZ: Scale = [[0, 57], [100, 298]];
 export const SU_KMH: Scale = [[0, 0], [1, 11], [2, 40], [3, 75], [4, 112], [5, 146], [6, 173], [8, 216], [10, 250], [12, 281], [14, 307], [16, 332]];
 export const SU_RPM: Scale = [[0, 32], [2, 104], [4, 180], [6, 240], [8, 297], [10, 347], [11, 373]];
 export const SU_EGT: Scale = [[0, -150], [12, 134]];
+/** The cockroach's kitchen scale, in km/h instead of grams: to 1300, its Mach 1 (1226) just before the end */
+export const ROACH: Scale = [[0, -138], [1300, 138]];

@@ -1,5 +1,5 @@
 import { useId, useMemo, type ReactNode } from 'react';
-import { c, Bar, Board, Carriage, Face, Figure, Glow, Lamp, Letter, Moving, Region, type Frame, type LetterProps } from '../kit';
+import { c, Bar, Board, Carriage, Face, Figure, Lamp, Letter, Moving, Region, type Frame, type LetterProps } from '../kit';
 import { arc, band, polar } from '../scale';
 import { CAR_SPECS, type CarId } from '../../../../game/vehicle/carSpecs';
 import { g, Shade } from '../cars/console';
@@ -243,22 +243,6 @@ export function TBar({ x, y, w, grip = 56, gh = 21, twist = 'right', lever, turn
   );
 }
 
-/** How far the accelerator and the brake are taken: two bars with their names. */
-export const Effort = ({ x, y, w, h = 5, go = 'live', names = ['ACC', 'BRK'], ink = c('ink', 0.8), size = 6.5, gap = 4, name = 22 }: { x: number; y: number; w: number; h?: number; go?: string; names?: [string, string]; ink?: string; size?: number; gap?: number; name?: number }) => (
-  <>
-    <Face>
-      {names.map((t, i) => (
-        <g key={t}>
-          <Letter x={x} y={y + i * (h + gap) + h / 2 + size * 0.36} size={size} anchor="start" color={ink} font={/[^\x00-\x7f]/.test(t) ? 'jp' : 'display'} wt={600}>{t}</Letter>
-          <rect x={x + name} y={y + i * (h + gap)} width={w - name} height={h} rx={1} fill={g('black', 0.5)} />
-        </g>
-      ))}
-    </Face>
-    <Bar x={x + name} y={y} w={w - name} h={h} value={(f) => f.d.throttle} color={c(go)} steps={60} boot={false} />
-    <Bar x={x + name} y={y + h + gap} w={w - name} h={h} value={(f) => Math.max(f.d.brake, f.d.handbrake ? 1 : 0)} color={c('stop')} steps={60} boot={false} />
-  </>
-);
-
 /**
  * The gunner's control: a stick or a pair of handles that leans the way the turret turns and tips as the gun rises or
  * sinks. The picture is drawn around (0, 0), its foot.
@@ -317,8 +301,6 @@ export const Chips = ({ at, color = c('chip', 0.55) }: { at: [number, number, nu
 export const Screws = ({ at, r = 1.5 }: { at: [number, number][]; r?: number }) => (
   <g>{at.map(([x, y], i) => <g key={i}><circle cx={x} cy={y} r={r} fill={c('steel-3')} stroke={g('black', 0.6)} strokeWidth={0.5} /><path d={`M${x - r * 0.6},${y}h${r * 1.2}`} stroke={g('black', 0.8)} strokeWidth={0.5} /></g>)}</g>
 );
-
-export { Glow };
 
 // --------------------------------------------------------------------------------------------- between a phone's controls
 

@@ -2,7 +2,7 @@ import { c, Board, Drums, Face, Lamp, Letter, Needle, Numerals, Pointer, Region,
 import { marks } from '../scale';
 import { AE86 } from '../dials';
 import type { ClusterProps } from '../VehicleCluster';
-import { BigGear, box, braked, g, GATE5, kmh, Pedals, roundKnob, Shade, Shifter, SteeringWheel, Well } from './console';
+import { BigGear, box, braked, Compact, g, GATE5, kmh, Pedals, roundKnob, Shade, Shifter, SteeringWheel, Well } from './console';
 
 /**
  * Sprinter Trueno AE86, the analogue panel: one flat matt sheet with a joint down its middle, two dials without any
@@ -36,7 +36,9 @@ const Speedo = () => (
           <Ticks cx={0} cy={0} r0={62} r1={72} degs={marks(speed, 20, v0, v1).map((m) => m.deg)} w={4.2} color={c(color)} />
         </g>
       ))}
-      <Numerals cx={0} cy={0} r={48.5} at={marks(speed, 20)} size={12} {...WIDE} />
+      {/* (the figures round the top stand close: a little narrower there) */}
+      <Numerals r={47.5} ry={51.5} at={marks(speed, 20).filter(({ v }) => v < 80 || v > 140)} size={11.6} {...WIDE} />
+      <Numerals r={48} ry={51.5} at={marks(speed, 20, 80, 140)} size={11} wt={500} wd={100} />
       <Letter x={41} y={40} size={7.6} {...WIDE}>km/h</Letter>
       <rect x={-24} y={-31} width={48} height={11.4} fill={c('drum-bed')} />
       <rect x={-20} y={20} width={40} height={11.4} fill={c('drum-bed')} />
@@ -129,18 +131,10 @@ function Full() {
 }
 
 /** Between a phone's controls: the rev counter as it is, and the figures. */
-const Compact = () => (
-  <Board w={228} h={118}>
-    <Face>
-      <path d={box(0, 0, 228, 118, 9)} fill={c('panel', 0.9)} stroke={c('hood')} strokeWidth={2} />
-      <Well x={131} y={8} w={90} h={52} r={5} fill={c('vfd-bed')} />
-      <Well x={131} y={65} w={90} h={45} r={5} fill={c('vfd-bed')} />
-      <Letter x={215} y={105} size={8} anchor="end" color={c('live', 0.85)} {...WIDE}>km/h</Letter>
-    </Face>
-    <Region x={2} y={6} w={130} h={106} of={[-78, -78, 156, 127.2]}><Tach /></Region>
-    <Segments x={135} y={14} n={3} cw={21} h={40} pitch={28.5} t={4.8} value={kmh} />
-    <BigGear x={138} y={71} w={34} h={34} />
-  </Board>
+const small = (
+  <Compact of={[-76, -76, 152, 138.6]} panel={c('panel', 0.94)} print={{ ink: c('live'), bed: c('vfd-bed'), letters: { color: c('live', 0.85), ...WIDE } }}>
+    <Tach />
+  </Compact>
 );
 
-export const Ae86 = ({ touch }: ClusterProps) => (touch ? <Compact /> : <Full />);
+export const Ae86 = ({ touch }: ClusterProps) => (touch ? small : <Full />);

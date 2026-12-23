@@ -1099,3 +1099,62 @@
   --m-stripe: 164 178 176;
   --m-ink: 255 232 214;
 }
+
+/* the cockroach: what stands about in a kitchen */
+.m-roach {
+  --m-tile: 206 224 220;
+  --m-grout: 150 168 164;
+  --m-steel: 196 202 208;
+  --m-steel-2: 236 240 244;
+  --m-steel-3: 128 136 144;
+  --m-enamel: 128 188 172; /* the scale's green enamel */
+  --m-enamel-2: 178 222 208;
+  --m-enamel-3: 78 134 120;
+  --m-dial: 252 250 240;
+  --m-dial-2: 222 216 198;
+  --m-print: 28 30 34;
+  --m-needle: 220 34 30;
+  --m-train: 18 104 178;
+  --m-plane: 24 128 92;
+  --m-wood: 232 200 146;
+  --m-wood-2: 204 166 110;
+  --m-wood-3: 142 102 58;
+  --m-grain: 190 148 92;
+  --m-stove: 34 36 40;
+  --m-stove-2: 96 100 106;
+  --m-stove-3: 52 55 60;
+  --m-flame: 66 132 255;
+  --m-flame-2: 176 226 255;
+  --m-plastic: 250 250 248;
+  --m-plastic-2: 206 210 212;
+  --m-button: 74 134 190;
+  --m-lcd: 176 192 168;
+  --m-lcd-2: 140 154 134;
+  --m-seg: 20 28 22;
+  --m-shell: 226 142 84; /* the driver */
+  --m-shell-2: 142 62 28;
+  --m-shell-3: 78 32 16;
+  --m-rim: 226 178 104;
+  --m-leg: 116 52 26;
+  --m-wing: 236 196 132;
+  --m-slipper: 126 26 42;
+  --m-slipper-2: 82 14 28;
+  --m-sole: 150 108 82;
+  --m-gold: 240 206 120;
+  --m-ink: 240 242 244;
+  --m-stop: 226 52 40;
+  --m-live: 226 52 40;
+}
+.m-roach.lit {
+  --m-tile: 74 86 104; /* the kitchen by night, the timer's display lit */
+  --m-grout: 46 54 68;
+  --m-enamel: 82 128 122;
+  --m-enamel-2: 124 170 160;
+  --m-enamel-3: 48 84 80;
+  --m-plastic: 176 182 192;
+  --m-plastic-2: 122 128 140;
+  --m-dial: 250 238 206;
+  --m-dial-2: 206 186 144;
+  --m-lcd: 164 226 150;
+  --m-lcd-2: 122 180 112;
+}
