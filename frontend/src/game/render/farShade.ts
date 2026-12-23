@@ -378,6 +378,12 @@ export class FarShade {
 
   constructor(readonly atlas: LightAtlas) {}
 
+  /** the free mode's town keeps its own light in these rows (`city/CityLight.ts`): the next course writes them anew */
+  leave() {
+    this.scale.w = 0;
+    this.shown = null;
+  }
+
   show(f: ShadeField | null) {
     this.scale.w = f ? 1 : 0;
     if (!f || f === this.shown) return;

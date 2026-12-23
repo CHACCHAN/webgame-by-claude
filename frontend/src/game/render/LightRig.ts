@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { PMREMGenerator } from 'three/webgpu';
 import { BeamLight, KeyLight } from './coatGlint';
 import { keyBias, tentFilter } from './keyShadow';
+import { cityLightFrom } from './cityLight';
 import { FarShade } from './farShade';
 import { LampField } from './lampField';
 import { LightAtlas } from './lightAtlas';
@@ -112,6 +113,7 @@ export class LightRig {
     this.atlas = new LightAtlas(q.shadows);
     this.lamps = new LampField(this.atlas);
     this.farShade = new FarShade(this.atlas);
+    cityLightFrom(this.atlas);
     this.group.name = 'lights';
     const key = this.key;
     key.castShadow = q.shadows;

@@ -21,15 +21,22 @@ export function initRapier() {
 
 export { RAPIER };
 
+export interface GroundHit {
+  timeOfImpact: number;
+  normal: { x: number; y: number; z: number };
+}
+
 /** Rapier world holding the static road/wall colliders. Vehicles add their own bodies. */
 export class PhysicsWorld {
   readonly world: RAPIER.World;
   readonly track: Track;
 
-  constructor(track: Track) {
+  /** `bare`: without the road's and its walls' colliders (the free mode's city brings its own ground: `city/CityPhysics.ts`) */
+  constructor(track: Track, bare = false) {
     this.track = track;
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = PHYSICS_DT;
+    if (bare) return;
 
     const road = buildRoadCollider(track);
     this.world.createCollider(
@@ -57,6 +64,14 @@ export class PhysicsWorld {
           .setCollisionGroups(groups(GROUP_WALL, GROUP_CAR)),
       );
     }
+  }
+
+  /**
+   * What a wheel stands on: the ground straight down (or along the ray) within `max` m, with the way it faces. The
+   * city answers from its survey instead of a collider.
+   */
+  castGround(ray: RAPIER.Ray, max: number, body: RAPIER.RigidBody): GroundHit | null {
+    return this.world.castRayAndGetNormal(ray, max, true, undefined, groups(GROUP_CAR, GROUP_GROUND), undefined, body);
   }
 
   step() {

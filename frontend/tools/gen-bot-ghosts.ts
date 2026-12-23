@@ -4,7 +4,7 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { Track } from '../src/game/track/Track';
-import { ALL_COURSES, COURSES, type CourseId } from '../src/game/track/courses';
+import { ALL_COURSES, COURSES, type RaceCourseId } from '../src/game/track/courses';
 import { PhysicsWorld, PHYSICS_DT, initRapier } from '../src/game/vehicle/PhysicsWorld';
 import { VehicleSim, emptyInput } from '../src/game/vehicle/VehicleSim';
 import { CAR_SPECS, type CarId } from '../src/game/vehicle/carSpecs';
@@ -15,7 +15,7 @@ import { GhostRecorder, encodeGhost } from '../src/game/race/Ghost';
 await initRapier();
 
 type Bot = { name: string; car: CarId; profile: AIProfile; seed: number; power?: number };
-const extras: Record<CourseId, Bot[]> = {
+const extras: Record<RaceCourseId, Bot[]> = {
   'oboro-downhill': [
     { name: '風間 翔', car: 'hayate', profile: { ...AI_PROFILES.legend, gripUse: 0.9, sloppiness: 0.2 }, seed: 4 },
     { name: 'NIGHT_OWL', car: 'raijin', profile: { ...AI_PROFILES.ace, gripUse: 0.78 }, seed: 5 },
@@ -51,7 +51,7 @@ for (const course of ALL_COURSES.map((id) => COURSES[id])) {
   const levels: AILevel[] = ['legend', 'ace', 'rookie'];
   const bots: Bot[] = [
     ...levels.map((l, k) => ({ name: course.rivals[l].name, car: course.rivals[l].car, profile: AI_PROFILES[l], seed: k + 1, power: course.rivals[l].power })),
-    ...extras[course.id],
+    ...extras[course.id as RaceCourseId],
   ];
   console.log(`--- ${course.name}`);
   for (const b of bots) {

@@ -6,6 +6,7 @@
 import Constrainautor from '@kninnug/constrainautor';
 import Delaunator from 'delaunator';
 import { KIND, LATTICE, POINTS, SHEET, TILE, type Border, type Sheet, type Tile } from './format';
+import { hash } from './mesh';
 
 const SIDE = TILE * 100, N = TILE / LATTICE, CM = LATTICE * 100;
 
@@ -49,6 +50,8 @@ export interface GroundMesh {
   normal: Float32Array;
   /** KIND per vertex, the same at all three corners of a triangle; upright faces of kerbs: KERB */
   kind: Uint8Array;
+  /** two numbers per vertex: for pavements the way their blocks are laid (rad) and which kind of blocks (0 … 1) */
+  way: Float32Array;
   index: Uint32Array;
   /** borders that could not be kept as edges (they cross another by a centimetre or two) */
   lost: number;
@@ -232,11 +235,49 @@ export function triangulate(tile: Tile, h: Heights, o: GroundOptions = NEAR): Me
   return { x: Float64Array.from(xs), z: Float64Array.from(zs), y: Float64Array.from(ys), tri, kind, raise, borders: tile.borders, lost };
 }
 
-export function groundMesh(m: Mesh2 & { lost: number }, h: Heights): GroundMesh {
-  const n = m.x.length, T = m.kind.length, of = new Map<number, number>();
-  const pos: number[] = [], nor: number[] = [], kinds: number[] = [], index: number[] = [];
-  const vertex = (p: number, k: number) => {
-    const key = p * 16 + k;
+/**
+ * Which way the blocks of each pavement triangle are laid: along the nearest long kerb, handed on from triangle to
+ * triangle, so that one stretch of pavement has one direction (−1: no kerb near). In 64 steps of a quarter turn.
+ */
+function laid(m: Mesh2, flat: boolean): Int16Array {
+  const T = m.kind.length, way = new Int16Array(T).fill(-1), size = new Float32Array(T);
+  if (flat) return way;
+  const paved = (k: number) => k === KIND.pavement || k === KIND.island;
+  let front: number[] = [];
+  for (let t = 0; t < T; t++) {
+    if (!paved(m.kind[t])) continue;
+    for (let e = 0; e < 3; e++) {
+      const o = beside(m, t, e);
+      if (o < 0 || paved(m.kind[o])) continue;
+      const p = m.tri[3 * t + e], q = m.tri[3 * t + ((e + 1) % 3)], dx = m.x[q] - m.x[p], dz = m.z[q] - m.z[p], L = Math.hypot(dx, dz) * (m.kind[o] === KIND.road ? 1.5 : 1);
+      if (L < 300 || L <= size[t]) continue;
+      size[t] = L;
+      const a = (Math.atan2(dz, dx) + 4 * Math.PI) % (Math.PI / 2);
+      way[t] = Math.round((a / (Math.PI / 2)) * 64) % 64;
+    }
+    if (way[t] >= 0) front.push(t);
+  }
+  // (the longest kerbs first: a corner's triangles take the street's direction, not a splinter's)
+  front.sort((a, b) => size[b] - size[a]);
+  while (front.length) {
+    const next: number[] = [];
+    for (const t of front) for (let e = 0; e < 3; e++) {
+      const o = beside(m, t, e);
+      if (o < 0 || way[o] >= 0 || !paved(m.kind[o])) continue;
+      way[o] = way[t];
+      next.push(o);
+    }
+    front = next;
+  }
+  return way;
+}
+
+/** `corner`: the tile's corner in the city (m), for what is laid out over tiles */
+export function groundMesh(m: Mesh2 & { lost: number }, h: Heights, flat = false, corner: [number, number] = [0, 0]): GroundMesh {
+  const n = m.x.length, T = m.kind.length, of = new Map<number, number>(), way = laid(m, flat);
+  const pos: number[] = [], nor: number[] = [], kinds: number[] = [], index: number[] = [], ways: number[] = [];
+  const vertex = (p: number, k: number, w = 0, s = 0) => {
+    const key = ((p * 16 + k) * 64 + w) * 4 + s;
     let v = of.get(key);
     if (v !== undefined) return v;
     of.set(key, (v = kinds.length));
@@ -247,6 +288,7 @@ export function groundMesh(m: Mesh2 & { lost: number }, h: Heights): GroundMesh 
     if (k === KIND.water) nor.push(0, 1, 0);
     else nor.push(-dx / l, 1 / l, -dz / l);
     kinds.push(k);
+    ways.push((w / 64) * (Math.PI / 2), (s + 0.5) / 4);
     return v;
   };
   // (the triangulation's own way round, checked on the first triangle: up must be the front)
@@ -260,7 +302,10 @@ export function groundMesh(m: Mesh2 & { lost: number }, h: Heights): GroundMesh 
   for (let t = 0; t < T; t++) {
     const k = m.kind[t];
     if (k === KIND.void || k === KIND.air) continue;
-    const a = vertex(m.tri[3 * t], k), b = vertex(m.tri[3 * t + 1], k), c = vertex(m.tri[3 * t + 2], k);
+    // (which blocks: by the neighbourhood, a stretch of some 150 m)
+    const w = Math.max(0, way[t]), cx = corner[0] + m.x[m.tri[3 * t]] / 100, cz = corner[1] + m.z[m.tri[3 * t]] / 100;
+    const s = k === KIND.pavement || k === KIND.island ? Math.floor(hash(Math.floor((cx + 0.3 * cz) / 170), Math.floor((cz - 0.3 * cx) / 150), 7) * 4) : 0;
+    const a = vertex(m.tri[3 * t], k, w, s), b = vertex(m.tri[3 * t + 1], k, w, s), c = vertex(m.tri[3 * t + 2], k, w, s);
     if (turn) index.push(a, c, b);
     else index.push(a, b, c);
   }
@@ -280,14 +325,14 @@ export function groundMesh(m: Mesh2 & { lost: number }, h: Heights): GroundMesh 
     let ox = (z1 - z0) / l, oz = -(x1 - x0) / l;
     if ((m.x[c] / 100 - x0) * ox + (m.z[c] / 100 - z0) * oz > 0) (ox = -ox), (oz = -oz);
     pos.push(x0, (m.y[p] + a1) / 100, z0, x1, (m.y[q] + b1) / 100, z1, x1, (m.y[q] + b0) / 100 - 0.02, z1, x0, (m.y[p] + a0) / 100 - 0.02, z0);
-    for (let i = 0; i < 4; i++) nor.push(ox, 0, oz), kinds.push(KERB);
+    for (let i = 0; i < 4; i++) nor.push(ox, 0, oz), kinds.push(KERB), ways.push(0, 0);
     // (front face outwards: (x1 − x0) × down · out > 0?)
     const front = (z1 - z0) * ox - (x1 - x0) * oz > 0;
     if (front) index.push(v, v + 1, v + 2, v, v + 2, v + 3);
     else index.push(v, v + 2, v + 1, v, v + 3, v + 2);
   }
   void n;
-  return { position: Float32Array.from(pos), normal: Float32Array.from(nor), kind: Uint8Array.from(kinds), index: Uint32Array.from(index), lost: m.lost };
+  return { position: Float32Array.from(pos), normal: Float32Array.from(nor), kind: Uint8Array.from(kinds), way: Float32Array.from(ways), index: Uint32Array.from(index), lost: m.lost };
 }
 
 const twins = new WeakMap<object, Int32Array>();

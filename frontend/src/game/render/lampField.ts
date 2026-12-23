@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LAMP_LIGHT_DROP, LAMP_REACH } from './lampFacts';
 import { LAMP_ROW, LAMP_ACROSS, LAMP_TILE, CELLS_ROW, FIELD_SIZE, FIELD_TABLE, TABLE_ROW, type LightAtlas } from './lightAtlas';
 
 /**
@@ -16,19 +17,15 @@ import { LAMP_ROW, LAMP_ACROSS, LAMP_TILE, CELLS_ROW, FIELD_SIZE, FIELD_TABLE, T
  * The light is one object of the fixed set (`LightRig`); another course writes other numbers into the same texture.
  */
 
-/** a lamp's light to all sides, as a point light: how far it reaches (m), how it falls off, how bright (cd, × the preset's `lampsOn`) */
-export const LAMP_REACH = 42, LAMP_DECAY = 1.7, LAMP_CANDELA = 170;
+/** a lamp's light to all sides, as a point light: how far it reaches (m) and how far under the fixture it hangs (`lampFacts.ts`), how it falls off, how bright (cd, × the preset's `lampsOn`) */
+export { LAMP_REACH, LAMP_LIGHT_DROP };
+export const LAMP_DECAY = 1.7, LAMP_CANDELA = 170;
 /**
  * The pool under a lamp: what its reflector throws down, ∝ cos² of the angle from straight down, as light on a
  * surface (the old light map's numbers: 17 × 55 cos³ / (d² + 4) on level ground, capped where it would saturate).
  * A material takes `userData.lampBeam` of it (the road 1, verges less, anything else none unless it says so).
  */
 export const LAMP_BEAM = 17, BEAM_SHAPE = 55;
-/**
- * The point light hangs this far below the fixture, never right against it: a point light a few cm from the
- * rock-shed ceiling or a cutting made a blinding hot spot that flooded the screen with bloom.
- */
-export const LAMP_LIGHT_DROP = 0.9;
 /**
  * A street lamp is a cut-off luminaire: its reflector throws the light down and to the sides, and next to nothing
  * above its own horizontal. `sine`: the light is whole from this far below the horizontal (the sine of the angle:
@@ -190,6 +187,16 @@ export class LampField extends THREE.Light {
 
   constructor(readonly atlas: LightAtlas) {
     super('#ffffff', 0);
+  }
+
+  /** Lamps whose grid, table and depth maps somebody else has written into the texture (the free mode's town). */
+  adopt(lamps: readonly FieldLamp[], l: Pick<FieldLayout, 'x0' | 'z0' | 'cell' | 'yBase' | 'yRange' | 'warm' | 'cool'>, depth: boolean) {
+    this.shown = lamps;
+    this.hasDepth = depth;
+    this.frame.set(l.x0, l.z0, 1 / l.cell);
+    this.scale.set((FIELD_SIZE * l.cell) / 65535, l.yBase, l.yRange / 65535);
+    this.warm.copy(l.warm);
+    this.cool.copy(l.cool);
   }
 
   /** The lamps of the course that is shown (an empty list: none). Their layout is worked out once per list. */

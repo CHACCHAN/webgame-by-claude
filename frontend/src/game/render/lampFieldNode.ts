@@ -1,5 +1,6 @@
 import { AnalyticLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
 import { Break, If, Loop, ambientOcclusion, cameraViewMatrix, clamp, float, floor, getDistanceAttenuation, int, ivec2, max, min, mix, normalWorld, positionWorld, renderGroup, smoothstep, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { cityGlow } from './cityLight';
 import { BEAM_SHAPE, FIELD_LAMPS, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, LampField } from './lampField';
 import { CELLS_ROW, FIELD_SIZE, TABLE_ROW } from './lightAtlas';
 import { lampOcclusion } from './lampDepthNode';
@@ -91,6 +92,9 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
       }
     });
     if (shaded || material.userData.contactShade) context.irradiance.addAssign(rearIrradiance);
+    // (the free mode's town: what its shops and signs throw on everything, `cityLight.ts`; not dimmed by the shade
+    // from the sky, as above)
+    context.irradiance.addAssign(cityGlow().div(ambientOcclusion));
     if (film) filmImages(model as never);
   }
 }

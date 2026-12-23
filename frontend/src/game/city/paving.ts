@@ -1,0 +1,288 @@
+// What is laid or painted on the ground of a tile: kerb stones, gutters, tactile paving, covers, the lines and signs on
+// the road. Each is cut out of the ground's own triangles, so it lies exactly on them whatever the slope, and carries
+// its own coordinates; the ground's material draws it (`ground.material.ts`): the pieces are part of the same mesh.
+// (DOM-free: the city's workers.)
+import { KIND, TILE, type Border, type Tile } from './format';
+import type { Mesh2 } from './ground';
+import { Dice } from './mesh';
+
+/** what a piece shows (the ground material's list) */
+export const MARK = {
+  none: 0, white: 1, yellow: 2, glyph: 3, kerb: 4, gutter: 5, guide: 6, warn: 7, cover: 8, patch: 9, stripe: 10, tar: 11,
+} as const;
+
+const CELL = 400, ACROSS = Math.ceil((TILE * 100) / CELL);
+
+/** Lays convex pieces on a tile's triangles. Everything in cm from the tile's corner. */
+export class Layer {
+  readonly pos: number[] = [];
+  readonly nor: number[] = [];
+  /** kind of ground, mark, shade (0 … 1: a number of the piece's own), 0 */
+  readonly area: number[] = [];
+  /** the piece's coordinates (m) */
+  readonly at: number[] = [];
+  readonly index: number[] = [];
+  private readonly cells: (number[] | undefined)[] = new Array(ACROSS * ACROSS);
+
+  constructor(private readonly m: Mesh2, private readonly normal: (x: number, z: number) => [number, number, number]) {
+    for (let t = 0; t < m.kind.length; t++) {
+      const k = m.kind[t];
+      if (k === KIND.void || k === KIND.air || k === KIND.water) continue;
+      const a = m.tri[3 * t], b = m.tri[3 * t + 1], c = m.tri[3 * t + 2];
+      const x0 = Math.floor(Math.min(m.x[a], m.x[b], m.x[c]) / CELL), x1 = Math.floor(Math.max(m.x[a], m.x[b], m.x[c]) / CELL);
+      const z0 = Math.floor(Math.min(m.z[a], m.z[b], m.z[c]) / CELL), z1 = Math.floor(Math.max(m.z[a], m.z[b], m.z[c]) / CELL);
+      for (let j = Math.max(0, z0); j <= Math.min(ACROSS - 1, z1); j++) for (let i = Math.max(0, x0); i <= Math.min(ACROSS - 1, x1); i++) (this.cells[j * ACROSS + i] ??= []).push(t);
+    }
+  }
+
+  private seen = new Int32Array(0);
+  private turn = 0;
+  /**
+   * A convex piece `P` (x, z), with coordinates `uv` = o + A · (x, z): [u0, ux, uz, v0, vx, vz], on the ground of the
+   * `kinds` (bits). `lift` (cm) keeps it over what it lies on.
+   */
+  lay(P: number[], uv: ArrayLike<number>, kinds: number, mark: number, shade: number, lift = 0.4) {
+    const m = this.m;
+    if (this.seen.length < m.kind.length) this.seen = new Int32Array(m.kind.length);
+    const turn = ++this.turn;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < P.length; i += 2) (x0 = Math.min(x0, P[i])), (x1 = Math.max(x1, P[i])), (z0 = Math.min(z0, P[i + 1])), (z1 = Math.max(z1, P[i + 1]));
+    const i0 = Math.max(0, Math.floor(x0 / CELL)), i1 = Math.min(ACROSS - 1, Math.floor(x1 / CELL)), j0 = Math.max(0, Math.floor(z0 / CELL)), j1 = Math.min(ACROSS - 1, Math.floor(z1 / CELL));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const t of this.cells[j * ACROSS + i] ?? []) {
+      if (this.seen[t] === turn) continue;
+      this.seen[t] = turn;
+      const k = m.kind[t];
+      if (!((kinds >> k) & 1)) continue;
+      const a = m.tri[3 * t], b = m.tri[3 * t + 1], c = m.tri[3 * t + 2];
+      const ax = m.x[a], az = m.z[a], bx = m.x[b], bz = m.z[b], cx = m.x[c], cz = m.z[c];
+      if (Math.max(ax, bx, cx) <= x0 || Math.min(ax, bx, cx) >= x1 || Math.max(az, bz, cz) <= z0 || Math.min(az, bz, cz) >= z1) continue;
+      const D = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+      if (Math.abs(D) < 1) continue;
+      let poly = P;
+      const s = D > 0 ? 1 : -1;
+      poly = cut(poly, ax, az, bx, bz, s);
+      if (poly.length) poly = cut(poly, bx, bz, cx, cz, s);
+      if (poly.length) poly = cut(poly, cx, cz, ax, az, s);
+      if (poly.length < 6) continue;
+      const ya = m.y[a] + m.raise(a, k), yb = m.y[b] + m.raise(b, k), yc = m.y[c] + m.raise(c, k), o = this.pos.length / 3, n = poly.length / 2;
+      // (splinters the cut leaves are not worth a triangle)
+      let area = 0;
+      for (let q = 0; q < n; q++) {
+        const r = (q + 1) % n;
+        area += poly[2 * q] * poly[2 * r + 1] - poly[2 * r] * poly[2 * q + 1];
+      }
+      if (Math.abs(area) < 4) continue;
+      for (let q = 0; q < n; q++) {
+        const x = poly[2 * q], z = poly[2 * q + 1], u = ((x - ax) * (cz - az) - (z - az) * (cx - ax)) / D, v = ((bx - ax) * (z - az) - (bz - az) * (x - ax)) / D;
+        this.pos.push(x / 100, (ya + (yb - ya) * u + (yc - ya) * v + lift) / 100, z / 100);
+        const w = this.normal(x, z);
+        this.nor.push(w[0], w[1], w[2]);
+        this.area.push(k, mark, shade, 0);
+        this.at.push(uv[0] + uv[1] * x + uv[2] * z, uv[3] + uv[4] * x + uv[5] * z);
+      }
+      for (let q = 1; q + 1 < n; q++) {
+        if (area > 0) this.index.push(o, o + q + 1, o + q);
+        else this.index.push(o, o + q, o + q + 1);
+      }
+    }
+  }
+
+  /** a strip along a line, from `a` to `b` cm to its left; u (m) across from the line, v (m) along */
+  strip(pts: number[], closed: boolean, a: number, b: number, kinds: number, mark: number, shade: number, lift?: number, v0 = 0) {
+    const n = pts.length / 2, m = closed ? n : n - 1;
+    let v = v0;
+    for (let i = 0; i < m; i++) {
+      const j = (i + 1) % n, ax = pts[2 * i], az = pts[2 * i + 1], bx = pts[2 * j], bz = pts[2 * j + 1], L = Math.hypot(bx - ax, bz - az);
+      if (L < 0.5) continue;
+      // (left of the way: up the map when it runs east)
+      const tx = (bx - ax) / L, tz = (bz - az) / L, nx = tz, nz = -tx;
+      // mitred at the joints
+      const p = i > 0 || closed ? miter(pts, n, i, closed) : [nx, nz], q = j < n - 1 || closed ? miter(pts, n, j, closed) : [nx, nz];
+      this.lay([ax + p[0] * a, az + p[1] * a, bx + q[0] * a, bz + q[1] * a, bx + q[0] * b, bz + q[1] * b, ax + p[0] * b, az + p[1] * b],
+        [(-(ax * nx + az * nz)) / 100, nx / 100, nz / 100, v - (ax * tx + az * tz) / 100, tx / 100, tz / 100], kinds, mark, shade, lift);
+      v += L / 100;
+    }
+    return v;
+  }
+
+  /**
+   * a rectangle: its middle (cm), heading (rad: 0 = +z, a quarter turn = +x), width across and length along (cm).
+   * Coordinates in m from the middle (u to the right, v ahead), or 0 … 1 over it with `whole`.
+   */
+  rect(x: number, z: number, a: number, w: number, l: number, kinds: number, mark: number, shade: number, lift?: number, whole = false) {
+    const fx = Math.sin(a), fz = Math.cos(a), rx = -fz, rz = fx, su = whole ? 1 / w : 0.01, sv = whole ? 1 / l : 0.01, o = whole ? 0.5 : 0;
+    const c = (s: number, t: number) => [x + (rx * w * s + fx * l * t) / 2, z + (rz * w * s + fz * l * t) / 2];
+    this.lay([...c(-1, -1), ...c(1, -1), ...c(1, 1), ...c(-1, 1)], [o - (x * rx + z * rz) * su, rx * su, rz * su, o - (x * fx + z * fz) * sv, fx * sv, fz * sv], kinds, mark, shade, lift);
+  }
+}
+
+const miter = (pts: number[], n: number, i: number, closed: boolean): [number, number] => {
+  const a = closed ? (i + n - 1) % n : i - 1, c = closed ? (i + 1) % n : i + 1;
+  const ux = pts[2 * i] - pts[2 * a], uz = pts[2 * i + 1] - pts[2 * a + 1], vx = pts[2 * c] - pts[2 * i], vz = pts[2 * c + 1] - pts[2 * i + 1];
+  const l = Math.hypot(ux, uz) || 1, k = Math.hypot(vx, vz) || 1, nx = uz / l + vz / k, nz = -(ux / l + vx / k), q = Math.hypot(nx, nz);
+  if (q < 0.2) return [uz / l, -ux / l];
+  // (a sharp corner's mitre is held at 1.6 times the strip)
+  const s = Math.min(1.6, 2 / q);
+  return [(nx / q) * s, (nz / q) * s];
+};
+
+/** what of a convex polygon lies on side `s` of the line a → b */
+function cut(P: number[], ax: number, az: number, bx: number, bz: number, s: number): number[] {
+  const out: number[] = [], n = P.length / 2;
+  const d = (x: number, z: number) => s * ((bx - ax) * (z - az) - (bz - az) * (x - ax));
+  let px = P[2 * n - 2], pz = P[2 * n - 1], pd = d(px, pz);
+  for (let i = 0; i < n; i++) {
+    const x = P[2 * i], z = P[2 * i + 1], e = d(x, z);
+    if (e >= 0 !== pd >= 0) {
+      const t = pd / (pd - e);
+      out.push(px + (x - px) * t, pz + (z - pz) * t);
+    }
+    if (e >= 0) out.push(x, z);
+    (px = x), (pz = z), (pd = e);
+  }
+  return out;
+}
+
+const bit = (...k: number[]) => k.reduce((s, v) => s | (1 << v), 0);
+const ROAD = bit(KIND.road), WALK = bit(KIND.pavement), EDGE = bit(KIND.pavement, KIND.island, KIND.lot, KIND.green, KIND.wood, KIND.dirt, KIND.gravel, KIND.site);
+
+/** kerb stones, gutters and the rows of tactile paving, from the borders between road and what lies beside it */
+export function kerbs(l: Layer, borders: Border[], seed: number) {
+  const d = new Dice(seed);
+  for (const b of borders) {
+    const roadLeft = b.left === KIND.road, roadRight = b.right === KIND.road;
+    if (roadLeft === roadRight) continue;
+    const other = roadLeft ? b.right : b.left, pave = other === KIND.pavement, island = other === KIND.island;
+    if (other === KIND.void || other === KIND.air || other === KIND.water || other === KIND.ballast) continue;
+    // (the strips are laid to the left of the way: towards the road when it lies there)
+    const to = roadLeft ? 1 : -1;
+    const strip = (a: number, c: number, kinds: number, mark: number, lift: number) => l.strip(b.pts, b.closed, to * Math.min(a, c), to * Math.max(a, c), kinds, mark, d.next(), lift);
+    if (pave || island) {
+      strip(0, -18, EDGE, MARK.kerb, 0.35);
+      strip(0, pave ? 45 : 30, ROAD, MARK.gutter, 0.35);
+    } else strip(0, 40, ROAD, MARK.gutter, 0.35);
+  }
+}
+
+/**
+ * The yellow blocks that lead the blind: a row along the middle of every pavement wide enough for it, 1.5 m from the
+ * kerb, and two rows of knobs before each crossing. `kindAt`: the ground at a place (cm).
+ */
+export function tactile(l: Layer, t: Tile, kindAt: (x: number, z: number) => number) {
+  for (const b of t.borders) {
+    if ((b.left === KIND.road) === (b.right === KIND.road) || (b.left !== KIND.pavement && b.right !== KIND.pavement)) continue;
+    // (which side of the way the pavement lies on: the left is (tz, −tx))
+    const s = b.left === KIND.pavement ? 1 : -1, n = b.pts.length / 2;
+    let v = 0;
+    for (let i = 0; i + 1 < n + (b.closed ? 1 : 0); i++) {
+      const j = (i + 1) % n, ax = b.pts[2 * i], az = b.pts[2 * i + 1], ex = b.pts[2 * j] - ax, ez = b.pts[2 * j + 1] - az, L = Math.hypot(ex, ez);
+      if (L < 60) continue;
+      const tx = ex / L, tz = ez / L, nx = tz * s, nz = -tx * s, parts = Math.ceil(L / 400);
+      for (let k = 0; k < parts; k++) {
+        const u0 = (L * k) / parts, u1 = (L * (k + 1)) / parts, m = (u0 + u1) / 2, x = ax + tx * m, z = az + tz * m;
+        const at = (d: number) => kindAt(x + nx * d, z + nz * d) === KIND.pavement;
+        if (!at(60) || !at(150) || !at(260)) continue;
+        const p = (u: number, d: number) => [ax + tx * u + nx * d, az + tz * u + nz * d];
+        l.lay([...p(u0, 135), ...p(u1, 135), ...p(u1, 165), ...p(u0, 165)], [(-(ax * nx + az * nz) - 150) / 100, nx / 100, nz / 100, (v * 100 - (ax * tx + az * tz)) / 100, tx / 100, tz / 100], WALK, MARK.guide, 0, 0.5);
+      }
+      v += L / 100;
+    }
+  }
+  for (const b of t.bars) {
+    if (!b.zebra || b.level !== 0) continue;
+    const a = (b.a / 128) * Math.PI, rx = -Math.cos(a), rz = Math.sin(a);
+    for (const s of [1, -1]) {
+      // (from the crossing's end outwards: the first place where the pavement begins)
+      for (let d = b.w / 2 - 100; d < b.w / 2 + 260; d += 15) {
+        const x = b.x + rx * s * d, z = b.z + rz * s * d;
+        if (kindAt(x, z) !== KIND.pavement) continue;
+        l.rect(b.x + rx * s * (d + 62), b.z + rz * s * (d + 62), a, 60, Math.max(120, b.l - 60), WALK, MARK.warn, 0, 0.8);
+        break;
+      }
+    }
+  }
+}
+
+/** iron covers in the carriageway and the pavement, and where the road has been dug up */
+export function covers(l: Layer, tile: Tile, seed: number) {
+  const d = new Dice(seed ^ 0x3c1), n = tile.borders.length ? 14 : 3;
+  for (let i = 0; i < 7; i++) {
+    const x = d.range(300, TILE * 100 - 300), z = d.range(300, TILE * 100 - 300), a = d.next() * 6.28, w = d.range(120, 260), q = d.range(180, 700);
+    l.rect(x, z, a, w, q, ROAD, MARK.patch, d.next(), 0.1);
+    const fx = Math.sin(a), fz = Math.cos(a), rx = -fz, rz = fx;
+    for (const s of [1, -1]) {
+      l.rect(x + (rx * w * s) / 2, z + (rz * w * s) / 2, a, 9, q, ROAD, MARK.tar, 0.03, 0.15);
+      l.rect(x + (fx * q * s) / 2, z + (fz * q * s) / 2, a + Math.PI / 2, 9, w, ROAD, MARK.tar, 0.03, 0.15);
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const x = d.range(100, TILE * 100 - 100), z = d.range(100, TILE * 100 - 100), big = d.chance(0.6), r = big ? 88 : 60;
+    l.rect(x, z, d.next() * 6.28, r, r, ROAD | WALK, MARK.cover, big ? 0.75 : 0.25, 0.3);
+  }
+}
+
+/** the painted lines, crossings and signs of a tile (those on the ground) */
+export function paintRoad(l: Layer, t: Tile) {
+  for (const q of t.lines) {
+    if (q.level !== 0) continue;
+    const mark = q.colour ? MARK.yellow : MARK.white, w = q.width / 2 + 2;
+    if (!q.on) {
+      l.strip(q.pts, false, -w, w, ROAD | WALK, mark, q.width / 100);
+      continue;
+    }
+    dashes(q.pts, q.on * 10, q.off * 10, q.phase * 10, (p) => l.strip(p, false, -w, w, ROAD, mark, q.width / 100));
+  }
+  for (const b of t.bars) {
+    if (b.level !== 0) continue;
+    const a = (b.a / 128) * Math.PI;
+    if (!b.zebra) {
+      // (its thin side is the one the shader draws sharp)
+      l.rect(b.x, b.z, a + Math.PI / 2, b.l + 4, b.w, ROAD, MARK.stripe, b.l / 100);
+      continue;
+    }
+    // stripes 45 cm wide, 45 cm apart, along the way of the traffic
+    const n = Math.max(1, Math.floor((b.w + 45) / 90)), rx = -Math.cos(a), rz = Math.sin(a), first = -((n - 1) * 90) / 2;
+    for (let k = 0; k < n; k++) {
+      const u = first + k * 90;
+      l.rect(b.x + rx * u, b.z + rz * u, a, 49, b.l, ROAD, MARK.stripe, 0.45);
+    }
+  }
+  for (const g of t.glyphs) {
+    if (g.level !== 0) continue;
+    const [w, len] = GLYPH_SIZE[g.g] ?? [150, 400];
+    l.rect(g.x, g.z, (g.a / 128) * Math.PI, w, len, ROAD, MARK.glyph, g.g / 64, 0.5, true);
+  }
+}
+/** how big each sign on the road is (cm, across and along) */
+export const GLYPH_SIZE: Record<number, [number, number]> = {
+  0: [250, 500], 1: [160, 500], 2: [160, 500], 3: [160, 500], 4: [160, 500], 5: [160, 500], 6: [100, 500], 7: [150, 500], 8: [150, 500], 9: [150, 500], 10: [150, 500], 11: [200, 500],
+  12: [150, 500], 13: [160, 160], 14: [160, 160], 15: [220, 640], 16: [250, 640], 17: [220, 500], 18: [100, 180], 19: [200, 500], 20: [150, 500],
+};
+
+/** cuts a line (cm) into its painted dashes */
+function dashes(pts: number[], on: number, off: number, phase: number, put: (p: number[]) => void) {
+  let s = phase % (on + off), piece: number[] = s < on ? [pts[0], pts[1]] : [];
+  for (let i = 2; i < pts.length; i += 2) {
+    let ax = pts[i - 2], az = pts[i - 1];
+    const bx = pts[i], bz = pts[i + 1];
+    let L = Math.hypot(bx - ax, bz - az);
+    const tx = (bx - ax) / (L || 1), tz = (bz - az) / (L || 1);
+    while (L > 1e-6) {
+      const next = s < on ? on - s : on + off - s, step = Math.min(L, next);
+      (ax += tx * step), (az += tz * step), (L -= step);
+      const was = s < on;
+      s += step;
+      if (was) piece.push(ax, az);
+      if (step < next) continue;
+      if (was) {
+        if (piece.length >= 4) put(piece);
+        piece = [];
+      } else {
+        s = 0;
+        piece = [ax, az];
+      }
+      if (s >= on + off) s -= on + off;
+    }
+  }
+  if (piece.length >= 4) put(piece);
+}

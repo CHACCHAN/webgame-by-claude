@@ -66,6 +66,7 @@ export class VehicleSim {
   readonly collider: RAPIER.Collider;
   readonly wheels: WheelState[] = [];
   private readonly physics: PhysicsWorld;
+  private readonly castGround: PhysicsWorld['castGround'];
   private readonly ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
 
   input: VehicleInput = emptyInput();
@@ -143,6 +144,8 @@ export class VehicleSim {
 
   constructor(physics: PhysicsWorld, spec: CarSpec, position: Vector3, heading: number) {
     this.physics = physics;
+    // (tools and tests put a vehicle on a bare Rapier world: `{ world }`)
+    this.castGround = (physics.castGround ?? PhysicsWorld.prototype.castGround).bind(physics);
     this.spec = spec;
     if (kindOf(spec) === 'car') this.ride = new RideMotion(spec);
     const { width, height, length } = spec.size;
@@ -514,7 +517,6 @@ export class VehicleSim {
     }
 
     // ---------------- wheels
-    const world = this.physics.world;
     const restLen = spec.suspension.rest;
     const com = body.worldCom();
     const lin = this.velocity;
@@ -572,15 +574,7 @@ export class VehicleSim {
       ray.origin = { x: origin.x, y: origin.y, z: origin.z };
       ray.dir = { x: dir.x, y: dir.y, z: dir.z };
       const r = w.radius;
-      const hit = world.castRayAndGetNormal(
-        ray,
-        restLen + r,
-        true,
-        undefined,
-        groups(GROUP_CAR, GROUP_GROUND),
-        undefined,
-        body,
-      );
+      const hit = this.castGround(ray, restLen + r, body);
       w.steer = w.front ? steerAngle : 0;
       const prevCompression = w.compression;
       if (!hit) {

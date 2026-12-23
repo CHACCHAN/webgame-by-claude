@@ -39,6 +39,8 @@ const BASE = new Set([...ASPHALT, ...PLAIN, ...ROCKS]);
 /** Match the inputs of roadMaterial, groundMaterial and the structures built for this course. */
 function layersFor(course: CourseInfo, detail: number): SurfaceName[] {
   if (course.style === 'airbase') return [];
+  // (the town's ground and fronts: `city/surfaces.ts`, `city/facade.ts`)
+  if (course.style === 'city') return ['macro', 'roadmarks', 'asphalt_albedo', 'asphalt_normal', 'concrete_c', 'concrete_n', 'grass_c', 'gravel_c'];
   const touge = course.style === 'touge';
   if (!detail) return touge ? ['asphalt_c', 'asphalt_n', 'macro', 'roadmarks'] : ['asphalt_n', 'macro', 'roadmarks'];
   const grass = !touge || course.landform.treeLine < 1000 ? 'grass' : 'moss';

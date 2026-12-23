@@ -4,11 +4,14 @@
 // houses) is built here, near the player only. DOM-free, runs in the city's workers.
 import { USE, type Building, type Wall } from './format';
 import type { Heights } from './ground';
-import { Dice, Floats, Ints, STUFF, Solids, area2, ears, hash, linear, paint, small, type Buffers, type Paint } from './mesh';
+import { Dice, Floats, Ints, STUFF, Solids, area2, ears, hash, linear, paint, small, type Buffers, type Paint, type V3 } from './mesh';
+import { Plane, frontSigns, hasFront, streetFront } from './shops';
 
 /** the kinds of front the shader knows (rows of `FRONTS` in facade.ts) */
 export const FRONT = {
   curtain: 0, ribbon: 1, office: 2, flats: 3, small: 4, mixed: 5, siding: 6, mortar: 7, school: 8, works: 9, hotel: 10, store: 11, concrete: 12, blank: 13,
+  /** not walls: a cell of the signs' picture, a shop's glass front (`shops.ts`) */
+  board: 14, pane: 15,
 } as const;
 /** what a wall has (bits of `grid.z`) */
 export const HAS = { shop: 1, balcony: 2, blank: 4, lively: 8, lobby: 16, shutter: 32 } as const;
@@ -42,6 +45,24 @@ export class Walls {
     }
     this.index.push3(o, o + 1, o + 2);
     this.index.push3(o, o + 2, o + 3);
+  }
+  /** a flat face of another kind, its corners from the bottom left as seen from the front */
+  private plate(p: readonly V3[], wall: readonly number[][], face: readonly number[], grid: readonly number[]) {
+    const [a, b, , d] = p, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz) || 1, o = this.count;
+    for (let i = 0; i < 4; i++) {
+      this.pos.push3(p[i][0], p[i][1], p[i][2]), this.nor.push3(nx / l, ny / l, nz / l);
+      this.wall.push4(wall[i][0], wall[i][1], wall[i][2], wall[i][3]), this.face.push4(face[0], face[1], face[2], face[3]), this.grid.push4(grid[0], grid[1], grid[2], grid[3]);
+    }
+    this.index.push3(o, o + 1, o + 2), this.index.push3(o, o + 2, o + 3);
+  }
+  /** a cell (u0, v0, u1, v1) of the signs' picture, lit from within by `lit` */
+  board(a: V3, b: V3, c: V3, d: V3, [u0, v0, u1, v1]: readonly [number, number, number, number], lit: number) {
+    this.plate([a, b, c, d], [[u0, v0, 0, 0], [u1, v0, 0, 0], [u1, v1, 0, 0], [u0, v1, 0, 0]], [FRONT.board, 0, lit, 0], [1, 1, 0, 0]);
+  }
+  /** a front of glass, `w` × `h` m, with room `cell` of the rooms' picture behind it, made as `pane` says (`PANE`) */
+  pane(a: V3, b: V3, c: V3, d: V3, w: number, h: number, seed: number, cell: number, pane: number, light: number) {
+    this.plate([a, b, c, d], [[0, 0, w, h], [w, 0, w, h], [w, h, w, h], [0, h, w, h]], [FRONT.pane, seed, cell, pane], [light, 1, 0, 0]);
   }
   buffers(): Buffers {
     return {
@@ -94,7 +115,8 @@ export interface Look {
 
 /** What a building looks like: from its use, height, storeys, size and quarter. */
 export function lookOf(b: Building, seed: number, life: number, A: number): Look {
-  const d = new Dice(seed), H = b.height / 10, tall = H > 45;
+  // (the surveyed height is a middle one: a tower on a wide podium has roofs far over it)
+  const d = new Dice(seed), H = Math.max(b.height, ...b.roofs.map((r) => Math.max(...r.y))) / 10, tall = H > 45;
   let n = b.storeys || Math.max(1, Math.round(H / (b.use === USE.house ? 2.9 : 3.5)));
   // (a storey between 2.5 and 5.5 m: what the survey counts and measures do not always agree)
   if (H / n > 5.5) n = Math.max(1, Math.round(H / 4.4));
@@ -161,6 +183,8 @@ export interface HouseOut {
   solids: Solids;
   /** x0, z0, x1, z1, y0, y1 of every wall one can run into (m, from the tile's corner; outside on the left) */
   stops: number[];
+  /** the light its shops and signs throw on the street (`shops.ts`, GLOW numbers each) */
+  glows: number[];
 }
 
 /**
@@ -180,12 +204,23 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     len.push(L);
     faces.push(faceOf(l, b.walls[i], L, b));
   }
-  if (b.roofs.length) pieces(out, b, P, faces, len, zero, foot, near, l);
+  // near the player the ground floors along the streets are built, not drawn: the wall starts over them
+  const starts: number[] = Array(n).fill(foot);
+  if (near) for (let i = 0; i < n; i++) {
+    if (!hasFront(b, l, b.walls[i], len[i], faces[i])) continue;
+    const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, len[i]);
+    streetFront(out, f, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15);
+    frontSigns(out, f, l, b.walls[i], top - zero, A);
+    // (roof pieces do not quite follow the outline: a ledge closes the slit between the two)
+    if (b.roofs.length) f.box(out.solids, 0, len[i], l.ground - 0.04, l.ground + 0.1, -0.7, 0.06, paint(l.colour, STUFF.concrete, 0.8), 63);
+    starts[i] = zero + l.ground, faces[i] = { ...faces[i], has: faces[i].has & ~(HAS.shop | HAS.shutter | HAS.lobby) };
+  }
+  if (b.roofs.length) pieces(out, b, P, faces, len, zero, starts, near, l);
   else {
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
-      if (!near && b.walls[i].gap <= 1) continue;
-      out.walls.add(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], foot, top + parapet, top + parapet, zero, 0, len[i], faces[i]);
+      if (!near && hidden(b, i)) continue;
+      out.walls.add(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], starts[i], top + parapet, top + parapet, zero, 0, len[i], faces[i]);
     }
     const box = pitched ? boxOf(P, A) : null;
     if (box) gable(out.solids, box, top, l, d, near);
@@ -198,11 +233,13 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     if (!over) out.stops.push(ax, az, bx, bz, zero - 1.2, top);
     if (b.roofs.length === 0 && faces[i].has & HAS.balcony) balconies(out.solids, ax, az, bx, bz, len[i], zero, l, d, b.walls[i]);
   }
-  void h;
 }
 
+/** a wall against the next house that nobody sees from further off (a high one stands over its neighbour's roof) */
+const hidden = (b: Building, wall: number) => b.walls[wall].gap <= 1 && b.height < 120;
+
 /** surveyed roof pieces: each an upright block; its walls only where the piece beside it is lower or there is none */
-function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: number[], zero: number, foot: number, near: boolean, l: Look) {
+function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: number[], zero: number, starts: number[], near: boolean, l: Look) {
   const n = P.length / 2, key = (x: number, z: number) => Math.round(x) * 20011 + Math.round(z);
   const edges = new Map<string, number>();
   const heightAt = (r: { ring: number[]; y: number[] }, i: number) => zero + (r.y.length > 1 ? r.y[i] : r.y[0]) / 10;
@@ -228,12 +265,14 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
         const t = Math.min(1, Math.max(0, ((mx - P[2 * k]) * ex + (mz - P[2 * k + 1]) * ez) / el / el)), dist = Math.hypot(P[2 * k] + ex * t - mx, P[2 * k + 1] + ez * t - mz) - dot;
         if (dist < best) (best = dist), (f = k);
       }
-      if (!near && b.walls[f].gap <= 1 && beside === undefined) continue;
+      if (!near && hidden(b, f) && beside === undefined) continue;
       const face = { ...faces[f], bays: Math.max(1, Math.round(L / l.bay)) };
       // (a wall set back from the outline has no shop in it)
       if (best > 0.6) face.has &= ~(HAS.shop | HAS.lobby | HAS.shutter), face.front === FRONT.blank && L > 4 && (face.front = l.front);
+      // (a tower has windows on every side, whatever stands at its foot)
+      if (y[i] - zero > 45 && L > 4) face.front = l.front, face.has &= ~HAS.blank;
       const rim = level && wide > 12 ? 0.5 : 0;
-      out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], beside !== undefined ? beside - 0.1 : foot, y[i] + rim, y[j] + rim, zero, 0, L, face);
+      out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], beside !== undefined ? beside - 0.1 : best > 0.6 && b.build !== 3 ? zero - 1.2 : starts[f], y[i] + rim, y[j] + rim, zero, 0, L, face);
     }
     const t = ears(Q), o = out.solids.count, c = level ? flat : top;
     // the slope of a piece that does not lie level: from three of its corners

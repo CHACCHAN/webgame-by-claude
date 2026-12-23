@@ -174,7 +174,13 @@ export type V3 = [number, number, number];
 /** linear r, g, b and the layer of STUFF */
 export type Paint = [number, number, number, number];
 /** the surfaces solid parts are made of */
-export const STUFF = { concrete: 0, tile: 1, siding: 2, metal: 3, plaster: 4, roofTile: 5, membrane: 6, wood: 7, glass: 8, stone: 9, brick: 10, rust: 11 } as const;
+export const STUFF = {
+  concrete: 0, tile: 1, siding: 2, metal: 3, plaster: 4, roofTile: 5, membrane: 6, wood: 7, glass: 8, stone: 9, brick: 10, rust: 11,
+  /** glossy paint on steel; leaves; a block wall; a wire net (cut out) */
+  paint: 12, leaf: 13, block: 14, net: 15,
+  /** what shines: a street lamp's lens, a lit board, a signal's lamp (colour: controller, phase, which lamp) */
+  lamp: 16, board: 17, signal: 18,
+} as const;
 
 /** '#rrggbb' → linear */
 export const linear = (hex: string): [number, number, number] => {

@@ -218,6 +218,12 @@ export class Writer {
     this.u(p.length / 2);
     for (let i = 0; i < p.length; i += 2) this.s(p[i] - x), this.s(p[i + 1] - z), (x = p[i]), (z = p[i + 1]);
   }
+  /** bytes as they are */
+  put(b: Uint8Array) {
+    this.room(b.length);
+    this.buf.set(b, this.n);
+    this.n += b.length;
+  }
   get bytes() {
     return this.buf.slice(0, this.n);
   }
@@ -231,6 +237,8 @@ export class Reader {
   u() {
     let v = 0, k = 1;
     for (;;) {
+      // (a file of another version must not send a reader round and round)
+      if (this.n >= this.buf.length) throw new Error('the city\'s data ends too early');
       const b = this.buf[this.n++];
       v += (b & 127) * k;
       if (b < 128) return v;
@@ -250,6 +258,9 @@ export class Reader {
     let [x, z] = from;
     for (let i = 0; i < n; i++) (p[2 * i] = x += this.s()), (p[2 * i + 1] = z += this.s());
     return p;
+  }
+  take(n: number) {
+    return this.buf.slice(this.n, (this.n += n));
   }
   get done() {
     return this.n >= this.buf.length;
@@ -361,6 +372,50 @@ export function decodeSheet(b: Uint8Array): Sheet {
   const tiles: (Tile | null)[] = [];
   for (let k = 0; k < PER * PER; k++) tiles.push(r.u8() ? readTile(r) : null);
   return { i: i0, j: j0, y, tiles };
+}
+
+// ---- how high the houses stand, coarsely and for the whole city: what shades a place (`light.ts`)
+export interface Tops {
+  x0: number;
+  z0: number;
+  /** m */
+  cell: number;
+  nx: number;
+  nz: number;
+  /** the height above the sea of the roof over each cell's middle, in steps of `TOP_STEP`; 0 = open */
+  a: Uint8Array;
+}
+/** m */
+export const TOP_STEP = 1.25;
+export function encodeTops(t: Tops): Uint8Array {
+  const w = new Writer();
+  w.u8(FORMAT), w.s(t.x0), w.s(t.z0), w.u(t.cell), w.u(t.nx), w.u(t.nz), w.put(t.a);
+  return w.bytes;
+}
+export function decodeTops(b: Uint8Array): Tops {
+  const r = new Reader(b);
+  if (r.u8() !== FORMAT) throw new Error('the city\'s data is of another version');
+  const x0 = r.s(), z0 = r.s(), cell = r.u(), nx = r.u(), nz = r.u();
+  return { x0, z0, cell, nx, nz, a: r.take(nx * nz) };
+}
+/** calls `put` for every cell of a grid (its corner at 0, `cell` wide) whose middle lies inside an outline */
+export function fill(ring: ArrayLike<number>, cell: number, nx: number, nz: number, put: (i: number, j: number) => void, k = 1, ox = 0, oz = 0) {
+  const n = ring.length / 2;
+  let z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < n; i++) (z0 = Math.min(z0, ring[2 * i + 1])), (z1 = Math.max(z1, ring[2 * i + 1]));
+  const cut: number[] = [];
+  for (let j = Math.max(0, Math.ceil((z0 * k + oz) / cell - 0.5)); j <= Math.min(nz - 1, Math.floor((z1 * k + oz) / cell - 0.5)); j++) {
+    const z = (j + 0.5) * cell;
+    cut.length = 0;
+    for (let i = 0; i < n; i++) {
+      const q = (i + 1) % n, az = ring[2 * i + 1] * k + oz, bz = ring[2 * q + 1] * k + oz;
+      if (az <= z === bz <= z) continue;
+      const ax = ring[2 * i] * k + ox, bx = ring[2 * q] * k + ox;
+      cut.push(ax + ((bx - ax) * (z - az)) / (bz - az));
+    }
+    cut.sort((a, b) => a - b);
+    for (let c = 0; c + 1 < cut.length; c += 2) for (let i = Math.max(0, Math.ceil(cut[c] / cell - 0.5)); i <= Math.min(nx - 1, Math.floor(cut[c + 1] / cell - 0.5)); i++) put(i, j);
+  }
 }
 
 // ---- the streets as a network: the map, the way there, the traffic

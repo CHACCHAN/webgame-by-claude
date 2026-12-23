@@ -428,7 +428,7 @@ export function CoursesScreen() {
  * opened it, which waits hidden under it).
  */
 export function CourseSelect({ head, initial, current, plain, over, confirm = '決定', onChoose, onBack }: { head: ReactNode; initial: CourseId; current?: CourseId; plain?: boolean; over?: boolean; confirm?: string; onChoose: (id: CourseId) => void; onBack: () => void }) {
-  const [i, setI] = useState(Math.max(0, COURSE_ORDER.indexOf(initial)));
+  const [i, setI] = useState(Math.max(0, COURSE_ORDER.findIndex((c) => c === initial)));
   const choose = (id: CourseId) => {
     sfx.confirm();
     onChoose(id);

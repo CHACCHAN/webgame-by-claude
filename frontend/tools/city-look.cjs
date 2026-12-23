@@ -1,0 +1,97 @@
+// Pictures of the free mode's town from where you say, on the GPU, and what it costs there.
+//   URL=http://127.0.0.1:4173/ TOD=night,dawn VIEWS=<JSON or @file> node tools/city-look.cjs <out dir>
+// A view is [label, [x, up, z], [x, up, z], optional {car: [x, z, heading], on: 'road' | 'walk'}]: from, at, metres from
+// the town's origin (+x east, +z south), `up` over the ground there. With `on` the eye goes to the nearest open place of
+// that kind of ground. With `car` the vehicle is put there first (else it stands where it was). Env: QUALITY (ultra), W / H (1600×900), CAR (r34), COLOR, SET (JSON merged into the settings), QUERY
+// ('?webgl=1'), ONLY (labels), COST=1 (GPU and CPU frame times per view).
+// Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted in the browser.
+const { chromium, executablePath } = require('./browser.cjs');
+const fs = require('fs');
+const path = require('path');
+
+const OUT = process.argv[2];
+if (!OUT || !process.env.VIEWS) {
+  console.error('usage: VIEWS=<JSON or @file> [TOD=night,dawn] node tools/city-look.cjs <out dir>');
+  process.exit(1);
+}
+const URL_ = (process.env.URL || 'http://127.0.0.1:4173/') + (process.env.QUERY || '');
+const W = +(process.env.W || 1600), H = +(process.env.H || 900), SET = process.env.SET ? JSON.parse(process.env.SET) : {};
+const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null, COST = !!process.env.COST;
+const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(process.env.VIEWS.slice(1), 'utf8') : process.env.VIEWS);
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const args = ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU'];
+  const browser = await chromium.launch({ executablePath, headless: true, args });
+  const ctx = await browser.newContext({ viewport: { width: W, height: H } });
+  await ctx.route((url) => url.pathname.startsWith('/api/'), (r) => r.abort());
+  const page = await ctx.newPage(), seen = new Set();
+  const say = (kind, t) => {
+    const k = t.slice(0, 160);
+    if (seen.has(k)) return;
+    seen.add(k), console.error(kind, t.slice(0, 1500)), (process.exitCode = 1);
+  };
+  page.on('pageerror', (e) => say('PAGE ERROR', e.stack || e.message));
+  page.on('console', (m) => {
+    const t = m.text();
+    if (/net::ERR_FAILED|Failed to load resource/.test(t)) return;
+    if (m.type() === 'error' || /validation|invalid|pipeline creation failed|THREE\.(TSL|WebGPU)/i.test(t)) say(m.type(), t);
+    else if (m.type() === 'warning') console.warn(t.slice(0, 300));
+  });
+  const tods = (process.env.TOD || 'night').split(',');
+  const settings = { quality: process.env.QUALITY || 'ultra', resolutionScale: 1, timeOfDay: tods[0], masterVolume: 0, sfxVolume: 0, musicVolume: 0, courseId: 'oboro-downhill', controlsGuide: false, cornerGuide: false, showFps: false, ...SET };
+  await page.addInitScript((s) => localStorage.setItem('touge-settings', JSON.stringify({ state: s, version: 1 })), settings);
+  await page.goto(URL_);
+  await page.waitForFunction(() => window.__game && window.__game.phase === 'attract', null, { timeout: 240000 });
+  await page.addStyleTag({ content: '.overlay, .hud, .touch-controls, .grains { display: none !important; }' });
+  const t0 = Date.now();
+  await page.evaluate(async ([car, color]) => {
+    const g = window.__game;
+    await g.switchCourse('shinjuku');
+    g.startRoam({ carId: car, color });
+  }, [process.env.CAR || 'r34', process.env.COLOR]);
+  await page.waitForFunction(() => window.__game.phase === 'roam', null, { timeout: 180000 });
+  console.log(`the town stands after ${((Date.now() - t0) / 1000).toFixed(1)} s`, await page.evaluate(() => (window.__game.renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2')));
+  for (const tod of tods) {
+    await page.evaluate((t) => window.__game.applyTimeOfDay(t), tod);
+    for (const [label, from, at, opt = {}] of VIEWS) {
+      if (ONLY && !ONLY.includes(label)) continue;
+      const info = await page.evaluate(async ([f, a, o, cost]) => {
+        const g = window.__game, V = g.camera.position.constructor, up = (p) => new V(p[0], g.terrain.heightAt(p[0], p[2]) + p[1], p[2]);
+        const frames = (n) => new Promise((r) => { const go = () => (n-- > 0 ? requestAnimationFrame(go) : r()); go(); });
+        g.setPaused(false);
+        g.spy = { from: up(f), at: up(a) };
+        await frames(3);
+        await g.city.gather(f[0], f[2], g.city.quality.reach.near);
+        if (o.on) {
+          const kind = { road: 0, walk: 1 }[o.on], clear = o.on === 'road' ? 1.5 : 0.5, P = g.city.physics;
+          const open = (x, z) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => P.kindAt(x + a * clear, z + b * clear) === kind);
+          search: for (let r = 0; r < 60; r += 0.5) for (let k = 0, n = Math.max(1, Math.round(r * 8)); k < n; k++) {
+            const x = f[0] + r * Math.cos((k / n) * 2 * Math.PI), z = f[2] + r * Math.sin((k / n) * 2 * Math.PI);
+            if (open(x, z)) { f = [x, f[1], z]; break search; }
+          }
+        }
+        g.spy = { from: up(f), at: up(a) };
+        if (o.car) {
+          g.startRoam({ carId: g.player.sim.spec.id, color: g.player.visual.color, at: { x: o.car[0], z: o.car[1], heading: o.car[2] } });
+          g.city.physics.round([{ x: o.car[0], z: o.car[1] }]);
+        }
+        await frames(70);
+        const out = { at: [Math.round(f[0]), Math.round(f[2])], near: g.city.stream.near.size, far: g.city.stream.far.size, lamps: g.city.lamps.list.length, reach: Math.round(g.city.lamps.reach), draws: g.renderer.info.render.drawCalls, triangles: g.renderer.info.render.triangles, errors: g.city.stream.stats.errors, worst: Math.round(g.city.stream.stats.worst) };
+        if (cost) {
+          const t = performance.now();
+          await frames(120);
+          out.ms = +((performance.now() - t) / 120).toFixed(2);
+        }
+        return out;
+      }, [from, at, opt, COST]);
+      const file = path.join(OUT, `${tod}-${label}.jpg`);
+      await page.screenshot({ path: file, type: 'jpeg', quality: 88 });
+      console.log(tod, label, JSON.stringify(info));
+    }
+  }
+  await browser.close();
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
