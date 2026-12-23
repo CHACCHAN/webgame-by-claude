@@ -738,7 +738,10 @@ def fk_inset2(o, w):
 # ---------------------------------------------------------------------------------------------------- what is seen down a gap
 
 def gap_backs(soup, L):
-    """a black strip under every shut line, so that nobody looks through where three gaps meet"""
+    """
+    A strip under every shut line, so that nobody looks through where three gaps meet: the paint's own material in the seam
+    texture's dark half, whose coordinate goes on across the gap at the panels' own pace (panelkit.SEAM).
+    """
     lines = [(SH, L[k]) for k in ('door_front', 'door_rear', 'wing_gap', 'lamp_side', 'foot', 'bonnet_side', 'boot_side', 'boot_tail', 'boot_low', 'tail_seam', 'stern_corner', 'quarter_gap', 'skirt_f', 'lamp_floor')]
     lines += [(BO, L['bonnet_front']), (BO, L['bonnet_lamp']), (NO, L['nose_low']), (HO, L['roof_joint']), (SH, L['bonnet_rear'])]
     for body, q in lines:
@@ -749,7 +752,12 @@ def gap_backs(soup, L):
         q = np.vstack([q[:1] - a * 0.009, q, q[-1:] + b * 0.009])
         n = body.normal(q)
         s = unit(np.cross(n, unit(np.gradient(q, axis=0))))
-        soup.add('u_seal', fk.facing(pk.loft(np.array([q + s * 0.0110 - n * 0.0165, q - s * 0.0110 - n * 0.0165]), False, deg=70), n.sum(0)), both=True, group='seals')
+        P_ = np.concatenate([q + s * 0.0110 - n * 0.0165, q - s * 0.0110 - n * 0.0165])
+        T = pk.grid_tris(2, len(q))
+        if pk.dot(np.cross(P_[T[:, 1]] - P_[T[:, 0]], P_[T[:, 2]] - P_[T[:, 0]]), n[T[:, 0] % len(q)]).sum() < 0:
+            T = T[:, ::-1]
+        v = np.repeat(pk.seam_v([pk.HALF, -pk.HOLD]), len(q))
+        soup.add('paint', (P_, np.concatenate([n, n]), T), np.stack([np.ones(len(v)), v], 1), both=True, group='gaps')
 
 
 # ---------------------------------------------------------------------------------------------------- plates

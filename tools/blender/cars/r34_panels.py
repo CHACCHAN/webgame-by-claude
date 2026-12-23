@@ -24,7 +24,8 @@ GRILLE_RIM, INTAKE_RIM, STERN_RIM = (Edge(gap=0.0, r=0.0050, depth=0.0, lip=0.0,
 RIM = Edge(gap=0.0, r=0.0022, depth=0.0, lip=0.0, seg=3, seam=False)        # the same for a small recess
 RIM_BLINKER, RIM_SCOOP, RIM_SLOT = (Edge(gap=0.0, r=0.0022, depth=0.0, lip=0.0, seg=2, seam=False) for _ in range(3))
 FINE = Edge(gap=0.0014, r=0.0016, depth=0.009, lip=0.0055, seg=2)                  # between bumper, lip and skirt
-REST = Edge(gap=0.0, r=0.0020, depth=0.006, lip=0.0, seg=1, seam=False)            # an edge that ends under rubber or another part
+REST = Edge(gap=0.0, r=0.0020, depth=0.006, lip=0.0, seg=1)                        # an edge that ends under rubber or another part
+SILL = Edge(gap=0.0006, r=0.0018, depth=0.012, lip=0.0, seg=2)                     # where the wings stand on the sill's cover
 
 
 def side_line(pts, body=SH, **k):
@@ -120,13 +121,15 @@ def middle(a, b, n=40):
 WING_CHART = sk.Globe((0.0, 0.52, 1.12), 1, 0.85)
 DOOR_CHART = sk.Around(0.10, 0.58, 0.75)
 SIDE_CHART = sk.Around(0.0, 0.62, 0.80)
+# (the folds of the flanks run along the car: triangles three to five times as long as high follow them with fewer)
+DOOR_LONG, SIDE_LONG = sk.Squeezed(DOOR_CHART, 0.2), sk.Squeezed(SIDE_CHART, 0.3)
 TOP_CHART = sk.Flat('y')
 BOOT_CHART = sk.Across(0.62, -1.72, 0.45)
 TAIL_CHART = sk.Globe((0.30, 0.78, -1.72), -1, 0.55)
 
 
 def wing(L):
-    loop = sk.chain((L['door_front'], DOOR), (cut(L['skirt_f'], lo=0.60, axis=2), HEM), (cut(L['arch_f'], lo=0.30, hi=None, axis=1), ARCH),
+    loop = sk.chain((L['door_front'], DOOR), (cut(L['skirt_f'], lo=0.60, axis=2), SILL), (cut(L['arch_f'], lo=0.30, hi=None, axis=1), ARCH),
                     (L['wing_gap'], GAP), (L['lamp_side'], GAP), (L['bonnet_side'][::-1], GAP), (L['foot'], GAP))
     return pk.panel(SH, WING_CHART, loop)
 
@@ -135,7 +138,7 @@ def door(L, holes=()):
     loop = sk.chain((L['door_front'], DOOR), (L['door_rear'], DOOR), (L['belt'][::-1], REST))
     zz = np.linspace(0.76, -0.68, 200)
     creases = [(side_line(np.stack([zz, R.FOLD_LO(zz)], 1), smooth=False), (-0.007, 0.0)), (side_line(np.stack([zz, R.FOLD_HI(zz)], 1), smooth=False), (0.0, 0.007))]
-    return pk.panel(SH, DOOR_CHART, loop, holes, creases=creases)
+    return pk.panel(SH, DOOR_LONG, loop, holes, creases=creases)
 
 
 def bonnet(L, holes=()):
@@ -156,10 +159,10 @@ def roof(L):
 
 def side_panel(L, holes=()):
     """rear wing, C-pillar, roof rail and A-pillar in one piece round the side windows, with the strip under the rear window"""
-    loop = sk.chain((L['door_rear'][::-1], DOOR), (L['skirt_r'], HEM), (cut(L['arch_r'], lo=0.33, axis=1), ARCH), (L['quarter_gap'], GAP), (L['tail_seam'][::-1], GAP),
+    loop = sk.chain((L['door_rear'][::-1], DOOR), (L['skirt_r'], SILL), (cut(L['arch_r'], lo=0.33, axis=1), ARCH), (L['quarter_gap'], GAP), (L['tail_seam'][::-1], GAP),
                     (L['boot_side'][::-1], GAP), (L['boot_front'][::-1], REST), (middle((0, 0.9996, -1.686), (0, 1.0134, -1.665), 6), CUT), (L['rear_glass'][::-1], REST),
                     (L['roof_joint'][::-1], GAP), (L['screen'], REST), (L['foot'], GAP), (L['window'], REST), (L['belt_q'], REST))
-    return pk.panel(SH, SIDE_CHART, loop, holes)
+    return pk.panel(SH, SIDE_LONG, loop, holes)
 
 
 STOP = sk.rounded([(0.0, 0.9638), (0.0860, 0.9638), (0.0860, 0.9382), (0.0, 0.9382)], [0, 0.007, 0.007, 0], 4)      # the high stop lamp's opening from behind (x, y)
@@ -182,7 +185,7 @@ def lamp_panel(L, holes=()):
 
 NOSE_CHART = sk.Globe((0.0, 0.24, 1.36), 1, 0.85)
 STERN_CHART = sk.Globe((0.0, 0.36, -1.50), -1, 0.75)
-SKIRT_CHART = sk.Around(0.0, 0.62, 0.90)
+SKIRT_CHART = sk.Squeezed(sk.Around(0.0, 0.62, 0.90), 0.2)
 
 # openings seen from the front (x, y), the car's left half, from the middle's lower end round to its upper end
 GRILLE = sk.rounded([(0.0, 0.5405), (0.3300, 0.5408), (0.3315, 0.6460), (0.25, 0.6490), (0.15, 0.6512), (0.0, 0.6515)], [0, 0.009, 0.010, 0.05, 0.05, 0], 5)
@@ -217,7 +220,14 @@ def front_bumper(L):
     rows = [flat(y, 0.0, 0.352) for y in (0.5120, 0.5225, 0.5290, 0.5330, 0.5365, 0.5390)]
     xs = np.linspace(0.385, 0.76, 90)
     rows += [[NO.seen(xs, R.CREST_F(xs) + d, 'z', 1, far=2.7) for d in (-0.0130, -0.0060, 0.0, 0.0060, 0.0130)]]
-    return pk.panel(NO, NOSE_CHART, loop, holes, creases=rows, tol=0.00034)
+    # the brow over the grille, the mask's flank down to the shelf and the step beside the intake: folds of 5–10 mm
+    rows += [[flat(y, 0.0, 0.372) for y in (0.6560, 0.6595, 0.6630, 0.6665, 0.6705, 0.6765, 0.6850)]]
+    y = np.linspace(0.538, 0.690, 60)
+    rows += [pk.beside(NO, NOSE_CHART, NO.seen(R.MASK_X(y) - 0.001, y, 'z', 1, far=2.7), (0.013, 0.008, 0.004, 0.0, -0.004, -0.008, -0.013, -0.019))]
+    y = np.linspace(0.262, 0.500, 80)
+    rows += [pk.beside(NO, NOSE_CHART, NO.seen(R.FB_STEP - 0.093 * (y - 0.40) - 0.001, y, 'z', 1, far=2.7), (0.015, 0.009, 0.004, 0.0, -0.004, -0.008, -0.013, -0.019, -0.025, -0.032))]
+    rows += [[sk.level(NO, y, (0.0, 1.55), 26, 79, 200) for y in (0.2430, 0.2475, 0.2505, 0.2550, 0.2640, 0.2720, 0.2780, 0.2850)]]
+    return pk.panel(NO, NOSE_CHART, loop, holes, creases=rows, tol=0.00060, lmin=0.0045)
 
 
 def front_lip(L):
@@ -239,7 +249,7 @@ def rear_bumper(L):
     yy = R.LEDGE_Y(-1.55 - 0.70 * np.cos(np.radians(180 - bb)) / np.maximum(np.cos(np.radians(180 - bb)), np.sin(np.radians(180 - bb)) / 1.2))
     edge = sk.level(ST, lambda u: np.interp(140 - 39 * u, bb[::-1], yy[::-1]), (0.0, -1.55), 140, 101, 160)
     rows += [(edge, (-0.012, 0.0, 0.010, 0.022))]
-    return pk.panel(ST, STERN_CHART, loop, creases=rows)
+    return pk.panel(ST, sk.Squeezed(STERN_CHART, 0.3), loop, creases=rows, lmin=0.004)
 
 
 def skirt(L):
@@ -254,13 +264,14 @@ def skirt(L):
 
 def skirts(L):
     a, b = skirt(L)
-    return [pk.panel(SH, SKIRT_CHART, a), pk.panel(SH, SKIRT_CHART, b)]
+    return [pk.panel(SH, SKIRT_CHART, a, lmin=0.004), pk.panel(SH, SKIRT_CHART, b, lmin=0.004)]
 
 
 def _skin(make):
     def add(soup, L):
         got = make(L)
         for p in got if isinstance(got, list) else [got]:
+            print('PART', make.__name__, 'normals over 2 deg off on %.1f %% of the area, 99th percentile %.1f deg' % (p.over * 100, np.percentile(p.off, 99)))
             soup.add('paint', p, both=True, group=make.__name__)
     return add
 

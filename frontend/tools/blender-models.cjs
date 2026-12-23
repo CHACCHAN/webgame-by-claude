@@ -51,13 +51,13 @@ const KINDS = {
   cars: { dir: path.join(BLENDER_DIR, 'cars'), out: path.join(MODELS_DIR, 'cars'), palette: false, textureSize: 2048, big: {}, ids: ['hayate', 'raijin', 'shiden', 'supra', 'r34', 's15', 'cybertruck', 'u9', 'su7'] },
   // The remodelled cars that wait for the owner's look (docs/CAR_REMODEL.md), beside the models the game loads:
   // `?nextcars=1` shows them. Their panels are cut finer than the budget allows, so triangles are taken away here within
-  // an error per part (`simplify`: name of the mesh, metres, metres of error a unit of normal counts for; the first
-  // that fits). A glossy panel shows the steps of meshopt's 8-bit normals as facets in its reflections: `fine`.
+  // an error per part (`simplify`: name of the mesh, metres, metres of error a unit of normal counts for, the degrees no
+  // normal may stray by; the first that fits). A glossy panel shows the steps of meshopt's 8-bit normals as facets in its reflections: `fine`.
   nextcars: {
     dir: path.join(BLENDER_DIR, 'cars'), script: '_next', out: path.join(MODELS_DIR, 'cars'), suffix: '.next', palette: false, textureSize: 2048, big: {}, ids: ['r34'], fine: true,
     simplify: [
-      [/_tyre$/, 0, 0], [/^(spin|wheel)_/, 0.00035, 0.006], [/^(cabin|under)$/, 0.0012, 0.006], [/^(seals|wipers|plates|front|rear)$/, 0.0004, 0.006],
-      [/^(lamps|lamp_cover|badge|pipe|plate)$/, 0.00015, 0.01], [/./, 0.00022, 0.02],
+      [/_tyre$/, 0, 0], [/^(spin|wheel)_/, 0.00045, 0.006, 12], [/^(cabin|under)$/, 0.0016, 0.006], [/^(seals|wipers|plates|front|rear)$/, 0.0006, 0.006, 14],
+      [/^(lamps|lamp_cover|badge|pipe|plate)$/, 0.0002, 0.01, 9], [/./, 0.00035, 0.02, 1.2],
     ],
   },
   // the motorcycles: nodes steer / spin_f / spin_r stay apart (render/BikeModel.ts turns and spins them)
@@ -235,15 +235,19 @@ async function writeLite(io, doc, out) {
 
 /**
  * Fewer triangles within `kind.simplify`'s errors. Corners that share a place but not a normal or texture coordinate
- * stay together (meshoptimizer collapses along such seams), so rolled edges and shut lines keep their creases.
+ * (hard edges) stay apart. meshopt weighs a normal's error against the whole neighbourhood, so a small dent slips
+ * through and stands in the reflections of a glossy panel: after each pass every corner of the full mesh is looked up on
+ * the thinned one, and where the normal strays by more than the rule's `turn` degrees the corner is held in the next.
  */
 async function simplify(doc) {
   const { MeshoptSimplifier } = require('meshoptimizer');
   await MeshoptSimplifier.ready;
   let before = 0, after = 0;
   for (const node of doc.getRoot().listNodes()) {
-    const [, error, normal] = kind.simplify.find(([name]) => name.test(node.getName().replace(/\.\d+$/, '')));
+    const name = node.getName().replace(/\.\d+$/, '');
     for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+      const key = `${name}:${prim.getMaterial()?.getName() ?? ''}`;
+      const [, error, normal, turn] = kind.simplify.find(([rule]) => rule.test(name) || rule.test(key));
       const index = new Uint32Array(prim.getIndices().getArray());
       before += index.length / 3;
       after += index.length / 3;
@@ -255,12 +259,71 @@ async function simplify(doc) {
       // (weights count in shares of the mesh's extent, the error in metres)
       const size = MeshoptSimplifier.getScale(pos, 3);
       const weights = [normal, normal, normal, 0.001, 0.001].map((w) => w / size);
-      const [less] = MeshoptSimplifier.simplifyWithAttributes(index, pos, 3, attributes, 5, weights, null, 0, error, ['ErrorAbsolute']);
+      const held = new Uint8Array(n);
+      let less = index;
+      for (let pass = 0; pass < (turn ? 6 : 1); pass++) {
+        [less] = MeshoptSimplifier.simplifyWithAttributes(index, pos, 3, attributes, 5, weights, held, 0, error, ['ErrorAbsolute']);
+        if (!turn || !strays(pos, nor, index, less, turn, error + 0.0002, held)) break;
+      }
       prim.setIndices(prim.getIndices().clone().setArray(less));
       after += (less.length - index.length) / 3;
     }
   }
   console.log(`  TRIS ${before} -> ${after} within the errors of kind.simplify`);
+}
+
+/** marks in `held` the corners whose normal is not met within `turn` degrees on the thinned mesh there; how many are new */
+function strays(pos, nor, index, less, turn, reach, held) {
+  const CELL = 0.012, cells = new Map(), cos = Math.cos((turn * Math.PI) / 180);
+  const key = (x, y, z) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512);
+  const at = (v) => Math.floor(v / CELL);
+  for (let t = 0; t < less.length; t += 3) {
+    const lo = [0, 1, 2].map((k) => at(Math.min(pos[less[t] * 3 + k], pos[less[t + 1] * 3 + k], pos[less[t + 2] * 3 + k]) - reach));
+    const hi = [0, 1, 2].map((k) => at(Math.max(pos[less[t] * 3 + k], pos[less[t + 1] * 3 + k], pos[less[t + 2] * 3 + k]) + reach));
+    for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) {
+      const k = key(x, y, z);
+      if (!cells.has(k)) cells.set(k, []);
+      cells.get(k).push(t);
+    }
+  }
+  let found = 0;
+  for (const i of new Set(index)) {
+    if (held[i]) continue;
+    const p = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
+    let best = -1;
+    for (const t of cells.get(key(at(p[0]), at(p[1]), at(p[2]))) ?? []) {
+      const [w, d] = closest(p, pos, less[t] * 3, less[t + 1] * 3, less[t + 2] * 3);
+      if (d > reach * reach) continue;
+      const m = [0, 1, 2].map((k) => w[0] * nor[less[t] * 3 + k] + w[1] * nor[less[t + 1] * 3 + k] + w[2] * nor[less[t + 2] * 3 + k]);
+      best = Math.max(best, (m[0] * nor[i * 3] + m[1] * nor[i * 3 + 1] + m[2] * nor[i * 3 + 2]) / (Math.hypot(...m) || 1));
+    }
+    if (best < cos) {
+      held[i] = 1;
+      found++;
+    }
+  }
+  return found;
+}
+
+/** the point of a triangle nearest to p: its barycentric weights and the squared distance (Ericson, 5.1.5) */
+function closest(p, pos, a, b, c) {
+  const sub = (i, j) => [pos[i] - pos[j], pos[i + 1] - pos[j + 1], pos[i + 2] - pos[j + 2]];
+  const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  const ab = sub(b, a), ac = sub(c, a), from = (i) => [p[0] - pos[i], p[1] - pos[i + 1], p[2] - pos[i + 2]];
+  const ap = from(a), d1 = dot(ab, ap), d2 = dot(ac, ap);
+  const bp = from(b), d3 = dot(ab, bp), d4 = dot(ac, bp);
+  const cp = from(c), d5 = dot(ab, cp), d6 = dot(ac, cp);
+  const va = d3 * d6 - d5 * d4, vb = d5 * d2 - d1 * d6, vc = d1 * d4 - d3 * d2;
+  let w;
+  if (d1 <= 0 && d2 <= 0) w = [1, 0, 0];
+  else if (d3 >= 0 && d4 <= d3) w = [0, 1, 0];
+  else if (vc <= 0 && d1 >= 0 && d3 <= 0) w = [1 - d1 / (d1 - d3), d1 / (d1 - d3), 0];
+  else if (d6 >= 0 && d5 <= d6) w = [0, 0, 1];
+  else if (vb <= 0 && d2 >= 0 && d6 <= 0) w = [1 - d2 / (d2 - d6), 0, d2 / (d2 - d6)];
+  else if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) w = [0, 1 - (d4 - d3) / (d4 - d3 + d5 - d6), (d4 - d3) / (d4 - d3 + d5 - d6)];
+  else w = [va, vb, vc].map((v) => v / (va + vb + vc));
+  const off = [0, 1, 2].map((k) => p[k] - w[0] * pos[a + k] - w[1] * pos[b + k] - w[2] * pos[c + k]);
+  return [w, dot(off, off)];
 }
 
 /** eight-bit normals for what `render/wheelDraw.ts` joins into two draws (it takes no other layout) */
@@ -304,7 +367,7 @@ async function optimise(raw, out, id) {
   const others = new RegExp(`^(?!(${['Palette', ...big].join('|')})(\\.|$|[A-Z0-9]))..*$`);
   steps.push(F.textureCompress({ encoder: sharp, targetFormat: 'webp', pattern: others, resize: [kind.sizes?.[id] ?? kind.textureSize, kind.sizes?.[id] ?? kind.textureSize], quality: 90 }));
   if (kind.palette) steps.push(F.textureCompress({ encoder: sharp, targetFormat: 'webp', pattern: /^Palette/, lossless: true }));
-  if (kind.simplify) {
+  if (kind.simplify && !process.env.NO_SIMPLIFY) {
     await doc.transform(F.weld());
     await simplify(doc);
   }

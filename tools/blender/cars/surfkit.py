@@ -558,6 +558,19 @@ class Flat:
         return O, np.broadcast_to(D, O.shape)
 
 
+class Squeezed:
+    """a chart whose coordinates are pressed together: triangles laid out in it come out longer along the pressed one"""
+
+    def __init__(self, chart, a=1.0, b=1.0):
+        self.chart, self.k, self.reach = chart, np.array([a, b], float), chart.reach
+
+    def uv(self, P):
+        return self.chart.uv(P) * self.k
+
+    def rays(self, Q):
+        return self.chart.rays(np.asarray(Q, float) / self.k)
+
+
 def mirrored(P):
     """the points of the car's other side"""
     Q = np.array(P, float)

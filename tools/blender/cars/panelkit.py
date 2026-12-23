@@ -21,10 +21,19 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import delaunay_2d_cdt
+from mathutils.kdtree import KDTree
 
 import surfkit as sk
 
-SEAM = 0.018                # the seam's texture runs over this distance from the bottom of the rolled edge
+# The seam's texture runs from the middle of a gap this far out over the panel, and as far as HOLD down the flange and over
+# the strip under the gap, where it is all dark: one coordinate across the whole gap, so that a gap thinner than a pixel is
+# drawn by the texture's smaller levels as an even line instead of a row of dashes. HALF: half a gap.
+SEAM, HOLD, HALF = 0.020, 0.016, 0.0021
+
+
+def seam_v(d):
+    """the distance from the middle of a gap (negative: down into it) → the seam texture's v"""
+    return np.clip((np.asarray(d, float) + HOLD) / (SEAM + HOLD), 0.0, 1.0)
 
 
 def unit(v):
@@ -145,6 +154,18 @@ def chart_points(body, chart, Q, guess=None):
     return P
 
 
+def beside(body, chart, line, offs):
+    """
+    Rows along a fold for `panel`'s creases: a line on the body and the same line moved sideways in the chart by `offs`
+    (the chart's metres). For folds one flank of which the front, side or top view sees edge-on.
+    """
+    line = line[~np.isnan(line).any(1)]
+    Q = chart.uv(line)
+    t = np.gradient(Q, axis=0)
+    n = np.stack([-t[:, 1], t[:, 0]], 1) / np.maximum(np.linalg.norm(t, axis=1), 1e-12)[:, None]
+    return [chart_points(body, chart, Q + n * o, line) if abs(o) < 0.004 else chart_points(body, chart, Q + n * o) for o in offs]
+
+
 def triangulate(Q, C, inside):
     """constrained Delaunay: points, constraint pairs, a test for the triangles' middles → (points, their inputs, triangles)"""
     vs, _, fs, ov, _, _ = delaunay_2d_cdt([Vector((float(a), float(b))) for a, b in Q], [(int(a), int(b)) for a, b in C], [], 0, 1e-6, True)
@@ -164,10 +185,10 @@ def edges_of(T):
 
 
 class Panel:
-    """P, N, T, d (distance from the seam's bottom, SEAM = clear of it); `rings`: the outlines after their rolls"""
+    """P, N, T, d (distance from the gap's middle, SEAM = clear of it, `seam_v`); `rings`: the outlines after their rolls"""
 
 
-FINENESS = dict(tol=0.00042, bend=1.7, turn=24.0, lmax=0.042)            # what `panel` uses where the call does not say
+FINENESS = dict(tol=0.00070, bend=1.5, turn=24.0, lmax=0.042)            # what `panel` uses where the call does not say
 
 
 def panel(body, chart, outer, holes=(), creases=(), h=0.075, tol=None, bend=None, turn=None, lmin=0.0065, rounds=7, lmax=None, limit=16000):
@@ -241,7 +262,7 @@ def panel(body, chart, outer, holes=(), creases=(), h=0.075, tol=None, bend=None
 
     # the row where the seam's texture ends
     for G, E, N, R0, D, n1, n2 in strips:
-        o = np.array([SEAM - e.r * math.pi / 2 if e is not None and e.seam else 0.0 for e in E])
+        o = np.array([SEAM - HALF - e.r * math.pi / 2 if e is not None and e.seam else 0.0 for e in E])
         if not o.any():
             continue
         w = (np.roll(o, 1) > 0) & (o > 0)
@@ -338,21 +359,30 @@ def panel(body, chart, outer, holes=(), creases=(), h=0.075, tol=None, bend=None
     sA, sB = segA[seamed], segB[seamed]
     r_ = np.concatenate([[e.r if e is not None else 0.0 for e in s[1]] for s in strips])[seamed]
     d = sk.to_segments(out.P, sA, sB) if len(sA) else np.full(len(out.P), SEAM)
-    out.d = np.minimum(d + (np.median(r_) * math.pi / 2 if len(r_) else 0), SEAM)
+    out.d = np.minimum(d + (HALF + np.median(r_) * math.pi / 2 if len(r_) else 0), SEAM)
+    fit_normals(body, out)
+    # (the outlines' vertices came first: the rolls start with the very normals the panel ends with)
+    first = np.full(bound, -1)
+    s_ = src[used]
+    first[s_[(s_ >= 0) & (s_ < bound)]] = np.nonzero((s_ >= 0) & (s_ < bound))[0]
     if hand < 0:
         out.T = out.T[:, ::-1]
     # the edges: roll, flange, lip
     out.rings = []
     parts = [(out.P, out.N, out.T, out.d)]
+    begin = 0
     for G, E, N, R0, D, n1, n2 in strips:
+        i = first[begin:begin + len(G)]
+        N0 = np.where((i >= 0)[:, None], out.N[i], body.normal(R0))
+        begin += len(G)
         seg = max([e.seg for e in E if e is not None] or [0])
         r = np.array([e.r if e is not None else 0.0 for e in E])
         r = np.maximum(r, np.roll(r, 1))
         I = unit(D)
-        rr = [(R0, N, r * math.pi / 2)]
+        rr = [(R0, N0, HALF + r * math.pi / 2)]
         for k in range(1, seg + 1):
             a = k / seg * math.pi / 2
-            rr.append((R0 - D * math.sin(a) - N * (r * (1 - math.cos(a)))[:, None], unit(N * math.cos(a) - I * math.sin(a)), r * (math.pi / 2 - a)))
+            rr.append((R0 - D * math.sin(a) - N * (r * (1 - math.cos(a)))[:, None], unit(N * math.cos(a) - I * math.sin(a)), HALF + r * (math.pi / 2 - a)))
         end = rr[-1][0]
         dp = np.array([e.depth if e is not None else 0.0 for e in E]); dp = np.maximum(dp, np.roll(dp, 1))
         lp = np.array([e.lip if e is not None else 0.0 for e in E]); lp = np.maximum(lp, np.roll(lp, 1))
@@ -362,10 +392,10 @@ def panel(body, chart, outer, holes=(), creases=(), h=0.075, tol=None, bend=None
         if dp.any():
             down = end + to * dp[:, None]
             nI = unit(-I - to * dot(-I, to)[:, None])
-            tail.append(((end, nI, np.zeros(len(G))), (down, nI, np.zeros(len(G)))))
+            tail.append(((end, nI, np.full(len(G), HALF)), (down, nI, HALF - dp)))
             ringP.append(down)
             if lp.any():
-                tail.append(((down, -to, np.zeros(len(G))), (down - I * lp[:, None], -to, np.zeros(len(G)))))
+                tail.append(((down, -to, HALF - dp), (down - I * lp[:, None], -to, HALF - dp - lp)))
         on_ = np.array([e is not None for e in E])
         seamy = np.array([e is not None and e.seam for e in E])
         both = seamy | np.roll(seamy, 1)
@@ -393,6 +423,40 @@ def panel(body, chart, outer, holes=(), creases=(), h=0.075, tol=None, bend=None
         P_.append(p[u]); N_.append(n[u]); T_.append(no[t] + b); d_.append(s[u]); b += len(u)
     out.P, out.N, out.T, out.d = np.concatenate(P_), np.concatenate(N_), np.concatenate(T_), np.concatenate(d_)
     return out
+
+
+AT = np.array([(1 / 3, 1 / 3, 1 / 3), (0.80, 0.10, 0.10), (0.10, 0.80, 0.10), (0.10, 0.10, 0.80), (0.46, 0.46, 0.08), (0.46, 0.08, 0.46), (0.08, 0.46, 0.46)])
+
+
+def fit_normals(body, p, rounds=5):
+    """
+    A panel's normals moved until what the triangles interpolate follows the body's own normals (sampled at seven points of
+    each). Taken at the vertices alone, a crease that passes a hair beside them gave its highlight the edge of a saw.
+    On the plane of symmetry a normal stays in it. `p.off`: the angle left between the two at the samples (degrees).
+    """
+    if not len(p.T):
+        return
+    A, N = p.P[p.T], p.N.copy()
+    area = np.linalg.norm(np.cross(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0]), axis=1)
+    X = np.einsum('qk,tkj->tqj', AT, A)
+    want = body.normal(X.reshape(-1, 3)).reshape(X.shape)
+    w = area[:, None, None] * AT[None]                                       # triangle, sample, corner
+    i = np.broadcast_to(p.T[:, None, :], w.shape).ravel()
+    total = np.maximum(np.bincount(i, w.ravel(), len(N)), 1e-12)
+    middle = np.abs(p.P[:, 0]) < 1e-6
+    for _ in range(rounds + 1):
+        got = unit(np.einsum('qk,tkj->tqj', AT, N[p.T]))
+        left = want - got
+        if _ == rounds:
+            break
+        step = np.stack([np.bincount(i, (w * left[:, :, None, j]).ravel(), len(N)) for j in range(3)], 1) / total[:, None]
+        N = N + step
+        N[middle, 0] = 0.0
+        N = unit(N)
+    p.N = N
+    p.off = np.degrees(np.arccos(np.clip(dot(want, got), -1, 1)))
+    a = np.repeat(area[:, None], len(AT), 1).ravel()
+    p.over = float(a[(p.off > 2.0).ravel()].sum() / a.sum())                    # the share of the area that is more than 2° off
 
 
 # ---------------------------------------------------------------------------------------------------- normals of a raw mesh
@@ -690,7 +754,7 @@ class Soup:
         """part: (P, N, T) or a Panel. mirror: put it on the car's other side; both: on both sides"""
         if isinstance(part, Panel):
             P, N, T = part.P, part.N, part.T
-            uv = np.stack([np.ones(len(P)), part.d / SEAM], 1) if uv is None else uv
+            uv = np.stack([np.ones(len(P)), seam_v(part.d)], 1) if uv is None else uv
         else:
             P, N, T = part
             if uv is None and mat == 'paint':                      # clear of any seam
@@ -781,10 +845,10 @@ def emit(soup, nodes, material, atlases, live):
 
 # ---------------------------------------------------------------------------------------------------- the seams' texture and the sky share
 
-def seam_image(new_image, w=256, h=16):
-    """u: the share of the sky a vertex sees (linear light); v: the distance from the bottom of the gap's rolled edge"""
-    v = (np.arange(h) + 0.5) / h * SEAM * 1000                   # mm
-    line = np.clip((v - 0.8) / 3.2, 0, 1)
+def seam_image(new_image, w=256, h=64):
+    """u: the share of the sky a vertex sees (linear light); v: across the gap (`seam_v`): dark up to the rolled edge"""
+    d = ((np.arange(h) + 0.5) / h * (SEAM + HOLD) - HOLD) * 1000                   # mm from the gap's middle
+    line = np.clip((d - 2.4) / 3.8, 0, 1)
     line = 0.02 + 0.98 * line * line * (3 - 2 * line)
     u = np.linspace(0, 1, w)
     lin = u[None, :] * line[:, None]
@@ -875,14 +939,30 @@ def mesh_arrays(o):
 
 
 def shade_paint(objects, bvh, floor=0.42, power=0.8, rays=40):
-    """the sky share into the paint's u (its texture's across)"""
+    """
+    The sky share into the paint's u (its texture's across). What lies in a gap takes the share of the panel beside it: the
+    texture's v darkens it already, and a line a pixel wide must not change with what its middle happens to hit.
+    """
+    edge = float(seam_v(HALF + 0.0036))
+    layers, spots, shares = [], [], []
     for o in objects:
         P, N, _ = mesh_arrays(o)
-        s = sky_share(bvh, P, N, rays)
+        s = np.clip(floor + (1 - floor) * sky_share(bvh, P, N, rays) ** power, 0.004, 0.996)
         layer = o.data.uv_layers.active
         uv = np.empty(len(P) * 2, np.float32); layer.data.foreach_get('uv', uv)
         uv = uv.reshape(-1, 2)
-        uv[:, 0] = np.clip(floor + (1 - floor) * s ** power, 0.004, 0.996)
+        out = uv[:, 1] > edge
+        layers.append((layer, uv, P, s, out))
+        spots.append(P[out]); shares.append(s[out])
+    spots, shares = np.concatenate(spots), np.concatenate(shares)
+    near = KDTree(len(spots))
+    for i, p in enumerate(spots):
+        near.insert(p, i)
+    near.balance()
+    for layer, uv, P, s, out in layers:
+        for i in np.nonzero(~out)[0]:
+            s[i] = shares[near.find(P[i])[1]]
+        uv[:, 0] = s
         layer.data.foreach_set('uv', uv.ravel())
 
 

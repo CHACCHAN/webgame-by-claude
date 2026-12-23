@@ -72,14 +72,17 @@ def lamp_images():
     v = np.clip(V / 0.48, 0, 1.2)                                               # the ring from its rim (0) to the well (1)
     prism = 0.5 + 0.5 * np.cos(2 * math.pi * U * 72)
     step = fk.smooth(0.80, 1.0, (v * 6) % 1.0)
-    a = 1.0 + 0.10 * (prism - 0.5) * fk.smooth(0.10, 0.30, v) + 0.16 * step - 0.16 * (1 - v)
+    glow = np.exp(-((v - 0.52) / 0.34) ** 2)                                    # the reflector behind it lights the ring's middle most
+    a = (0.52 + 0.48 * glow) * (1.0 + 0.16 * (prism - 0.5) * fk.smooth(0.10, 0.30, v) + 0.18 * step)
     a = a * (0.30 + 0.70 * fk.smooth(0.0, 0.06, v))                             # the rim's shadow
-    a = np.where(v > 1.0, 0.55, a)                                              # the well's wall
+    a = np.where(v > 1.0, 0.40, a)                                              # the well's wall
+    # the inner lens: small square prisms, the bulb behind them as a soft spot
     d = np.clip((V - 0.56) / 0.42, 0, 1)
-    grid = np.maximum(np.abs(((d * 9 * np.cos(U * 2 * math.pi)) % 1) - 0.5), np.abs(((d * 9 * np.sin(U * 2 * math.pi)) % 1) - 0.5))
-    b = 0.92 + 0.10 * fk.smooth(0.34, 0.48, grid) - 0.20 * fk.smooth(0.75, 1.0, 1 - d)
-    dark, light = np.array([0.470, 0.030, 0.080]), np.array([0.930, 0.110, 0.150])
-    tail = np.clip(np.where(ring[..., None], dark * a[..., None], light * b[..., None]), 0, 1)
+    cell = lambda t: np.abs(((t * 8) % 1) - 0.5) * 2
+    grid = np.maximum(cell(d * np.cos(U * 2 * math.pi)), cell(d * np.sin(U * 2 * math.pi)))
+    b = (0.36 + 0.64 * np.exp(-(d / 0.46) ** 2)) * (1.10 - 0.42 * fk.smooth(0.55, 1.0, grid))
+    ringed, inner = np.array([0.700, 0.040, 0.070]), np.array([0.640, 0.036, 0.060])
+    tail = np.clip(np.where(ring[..., None], ringed * a[..., None], inner * b[..., None]), 0, 1)
     return head, tail
 
 
