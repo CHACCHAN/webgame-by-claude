@@ -64,7 +64,9 @@ export function groundMaterial(detail: number): MeshPhysicalNodeMaterial {
       const lot: N = select(kind.equal(KIND.tarred), float(1), float(0)).toVar();
       const base: N = lay(asphalt, 2.7, 0.52).rgb.toVar(), g: N = lay(asphaltN, 2.7, 0.52).xy.mul(2).sub(1);
       const wear: N = slow.r.mul(0.7).add(mid.g.mul(0.3)).toVar();
-      col.assign(base.mul(vec3(0.94, 0.98, 1.04)).mul(wear.mul(0.26).add(0.78)));
+      // (a town's asphalt, driven on for years, sends back up to 9 or 10 %, a stretch laid anew 6: the photograph is of new one)
+      const age: N = smoothstep(0.36, 0.62, slow.g.mul(0.75).add(mid.r.mul(0.25)));
+      col.assign(base.mul(vec3(0.98, 0.99, 1.05)).mul(wear.mul(0.26).add(0.78)).mul(age.mul(0.52).add(1)));
       rough.assign(float(0.86).add(wear.sub(0.5).mul(0.14)));
       slope.assign(g.mul(wear.mul(0.4).add(0.9)));
       const cr: N = lay(marksMap, 2.9, 0.9, vec2(mid.r, mid.b).mul(0.08)).toVar();

@@ -1916,6 +1916,7 @@ export class Game {
     lampsAround(this.camera.position);
     this.rain.update(this.time, this.camera.position, _f);
     this.scenery.update(this.time, this.camera.position, this.camera);
+    if (this.city) this.renderer.toneMappingExposure = this.env.preset.exposure * this.city.adapt(this.camera, dt);
     this.updateShade(Math.min(dtRaw, 0.1));
     this.updateMotion(dt);
     this.updateBeams(dt);

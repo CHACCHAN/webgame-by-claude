@@ -17,6 +17,8 @@ import { cityPictures, type CityPictures } from './pictures';
 import { SignalLamps } from './SignalLamps';
 import { farGroundMaterial, groundMaterial, solidMaterial } from './surfaces';
 import { lifeOf } from './towns';
+import { Visions } from './Visions';
+import { landmarksOf } from './landmarks';
 
 /** what is loaded once for the whole city */
 export interface CityFiles {
@@ -56,6 +58,10 @@ export interface CityQuality {
   reach: Reach;
 }
 
+/** the eye in the streets by day (`City.adapt`): where it looks (tangents, m), the light it is at rest in, how far it follows, its bounds */
+const ADAPT = { sides: [-0.4, 0, 0.4], along: [3, 8, 15, 25, 40, 60], even: 2.2, share: 0.5, least: 0.92, most: 1.8 };
+const luma = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
 /**
  * The city as the game's world: the ground under everything (`terrain`), what is drawn (`scenery`), what is driven on
  * (`physics`). Only what lies round the player exists; `update` keeps it that way.
@@ -69,12 +75,18 @@ export class City {
   readonly lamps: CityLamps;
   readonly signals: SignalLamps;
   readonly light: CityLight;
+  readonly visions: Visions;
   private readonly materials: THREE.Material[];
   private readonly ahead = new THREE.Vector3();
   private readonly last = new THREE.Vector3(NaN, 0, 0);
   private readonly drift = new THREE.Vector3();
+  /** what a place gets by day from the sun, the whole sky and walls in the sun; null by night */
+  private day: { sun: number; sky: number; walls: number } | null = null;
+  private readonly seen = new THREE.Vector3(NaN, 0, 0);
+  private readonly look = new THREE.Vector3();
+  private open = 1;
   /** live numbers for a probe */
-  readonly tune = { light: cityLight, facade: FACADE };
+  readonly tune = { light: cityLight, facade: FACADE, adapt: ADAPT };
 
   constructor(readonly files: CityFiles, track: Track, landform: Landform, private readonly lights: LightRig, readonly quality: CityQuality) {
     const { index, far } = files, detail = Math.max(1, quality.detail);
@@ -102,6 +114,8 @@ export class City {
     const group = new THREE.Group();
     group.name = 'city-world';
     group.add(this.stream.group, this.far.group);
+    this.visions = new Visions(landmarksOf(files.base), files.pictures.visions);
+    if (this.visions.mesh) group.add(this.visions.mesh);
     // (the game's own handles on a course's road and ground: nothing here is drawn with them)
     const plain = new THREE.MeshStandardMaterial();
     this.scenery = {
@@ -146,18 +160,41 @@ export class City {
     this.ahead.copy(eye).addScaledVector(this.drift, Math.min(1, 110 / Math.max(1e-3, this.drift.length() * 60)) * 60);
     this.stream.update(eye, this.ahead);
     this.signals.update(Date.now() / 1000);
+    this.visions.update(Date.now() / 1000);
     this.settle(eye);
   }
 
+  /**
+   * By day the eye gets used to the shade between the houses: how much brighter the picture is shown there than out in
+   * the sun (1), from the light on the ground ahead; it follows in about a second. By night 1.
+   */
+  adapt(camera: THREE.Camera, dt: number): number {
+    if (!this.day) return (this.open = 1);
+    const e = camera.position, f = camera.getWorldDirection(this.look), h = Math.hypot(f.x, f.z) || 1, { sun, sky, walls } = this.day;
+    let sum = 0;
+    for (const side of ADAPT.sides) for (const d of ADAPT.along) sum += this.light.day(e.x + ((f.x - side * f.z) / h) * d, e.z + ((f.z + side * f.x) / h) * d, sun, sky, walls);
+    const mean = sum / (ADAPT.sides.length * ADAPT.along.length), to = Math.min(ADAPT.most, Math.max(ADAPT.least, (ADAPT.even / Math.max(0.05, mean)) ** ADAPT.share));
+    // (somewhere else at once: no time to get used to)
+    const jump = !(this.seen.distanceToSquared(e) < 400);
+    this.seen.copy(e);
+    return (this.open = jump ? to : this.open + (to - this.open) * (1 - Math.exp(-dt / (to > this.open ? 0.8 : 0.5))));
+  }
+
   /** the lights of the town at a time of day */
-  dress(p: { lampsOn: number; night: number; rain: number }, key: THREE.Vector3) {
+  dress(p: { lampsOn: number; night: number; rain: number; keyColor: string; keyIntensity: number }, key: THREE.Vector3) {
     const on = p.lampsOn, F = FACADE;
     this.stream.key([key.x, key.y, key.z]);
     cityLight.on = 1;
     cityLight.glow = p.night ? 1.9 : 0.5;
+    // (walls send back four tenths of the sun, a little warmer; the moon's would not be seen)
+    const c = new THREE.Color(p.keyColor);
+    cityLight.bounce.set(c.r * 0.42, c.g * 0.39, c.b * 0.35).multiplyScalar(p.night ? 0 : p.keyIntensity);
+    cityLight.from.set(-key.x, -key.z).normalize();
+    this.day = p.night ? null : { sun: luma(c.r, c.g, c.b) * p.keyIntensity * key.y, sky: 1.5, walls: luma(...cityLight.bounce.toArray()) };
     F.lit.value = p.night ? 1 : 0.35;
     F.room.value = p.night ? 0.55 : 0.4;
     F.sign.value = p.night ? 2.2 : 0.4;
+    F.vision.value = p.night ? 2.4 : 1.6;
     F.shop.value = p.night ? 1 : 0.6;
     F.lens.value = 22 * on;
     F.street.value = 0.12 * on;
@@ -170,6 +207,7 @@ export class City {
     cityLight.on = 0;
     this.stream.dispose();
     this.far.dispose();
+    this.visions.dispose();
     for (const m of this.materials) m.dispose();
     this.signals.texture.dispose();
   }
