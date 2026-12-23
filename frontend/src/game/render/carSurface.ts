@@ -1,7 +1,7 @@
 import { reflectBarriers, showBarriers, type BarrierSurvey } from './barrierReflection';
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, TempNode, type NodeBuilder } from 'three/webgpu';
-import { Fn, cameraViewMatrix, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
+import { Fn, If, cameraViewMatrix, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, select, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import { LAND, groundLight, type Preset } from './Environment';
 import { LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type FieldLamp, type LampField } from './lampField';
 import { lampPool } from './lampFieldNode';
@@ -10,6 +10,7 @@ import { reflectLandscape } from './landscape';
 import { coatLobe } from './coatLobe';
 import { rainOnCoat } from './rainBeads';
 import { skyRadiance } from './sky';
+import { probeDiffuse, probeLevel, probeLight, probeLobe, probeReach, probeShare, probing } from './reflectionProbe';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -17,9 +18,10 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  * What a car's glossy surfaces mirror, worked out per pixel, in the world's own coordinates.
  *
  * The game's one reflection environment (`Environment.buildEnvMap`: the sky over level ground, blurred into
- * a PMREM) knows nothing near the car. A cube map drawn around the car would show what stands there, but it is a
- * second drawing of the scene (every draw call again, every shader built again for another target, the shadow maps
- * drawn again), a face a frame behind the car at speed, and one car's view for all of them. So:
+ * a PMREM) knows nothing near the car. At quality ultra a cube of pictures taken round the shown car does
+ * (`reflectionProbe.ts`): there every material of a vehicle takes its mirror image and its diffuse light from it (`onCarsGround`,
+ * `SurroundingsNode.probed`), as far as the vehicle is near the cube's middle (`Shared.share`). On the other
+ * qualities, and for the vehicles further off, what is mirrored is worked out:
  *  - the street lamps near the camera (`lampsAround`, as far as `NEAR_REACH`: the lamp field's own cells end at
  *    42 m, and it is the lamps far ahead that a roof and a rear window show from behind, at a flat angle and so at
  *    their brightest) are drawn into every clear coat as what a lamp is in a car's body: a streak along the vehicle's
@@ -76,8 +78,17 @@ const planes = new WeakMap<THREE.Object3D, THREE.Vector4>();
  * adding parts.
  */
 export function onCarsGround<T extends THREE.Object3D>(root: T): T {
+  const node = probing() ? surroundings() : null;
   root.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh) roots.set(o, root);
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    roots.set(m, root);
+    if (!node) return;
+    // trim, chrome, rims, discs, tyres, lenses, the cabin: with a probe they stand in the same surroundings as the
+    // paint (three.js' twin of a plain material takes the property over with the others)
+    for (const mat of ([] as THREE.Material[]).concat(m.material) as (THREE.MeshStandardMaterial & { envNode?: unknown })[]) {
+      if (mat.isMeshStandardMaterial || (mat as unknown as MeshPhysicalNodeMaterial).isMeshStandardNodeMaterial) mat.envNode ??= node;
+    }
   });
   return root;
 }
@@ -186,6 +197,8 @@ class Shared {
   readonly at: N = uniformArray(nearAt);
   readonly tint: N = uniformArray(nearTint);
   readonly pmrem = new WeakMap<THREE.Texture, N>();
+  /** how much of the probe's cube the vehicle mirrors (0 … 1, per object); null: the game has none (below quality ultra) */
+  readonly share: N = probing() ? probeShare((o) => roots.get(o)) : null;
   readonly streak: { along: N; across: N; glow: N; wide: N; gain: N; cap: N; reach: N };
 
   constructor(lamps: LampField) {
@@ -241,24 +254,70 @@ class SurroundingsNode extends TempNode {
 
   override setup(builder: NodeBuilder): N {
     const ctx = builder.context as unknown as { getUV?: (n: unknown, b: NodeBuilder) => N; getTextureLevel?: (n: unknown) => N };
-    if (this.kind === 'light' || !ctx.getUV || !ctx.getTextureLevel) return this.blurred(builder);
-    const coat = this.kind === 'coat';
+    if (!ctx.getUV || !ctx.getTextureLevel) return this.blurred(builder);
+    const { share } = this.s;
+    const coat = this.kind === 'coat', diffuse = this.kind === 'light';
     const level: N = coat ? clearcoatRoughness : roughness;
     const glass = builder.material.userData.carGlass === true;
-    if (!glass && !coat) return this.blurred(builder);
+    if (diffuse || (!glass && !coat)) {
+      const environment = this.blurred(builder);
+      if (!share) return environment;
+      const uv: N = ctx.getUV(this, builder);
+      return Fn(() => {
+        const dir: N = uv.toVar(), light: N = vec3(environment).toVar();
+        const V: N = (positionViewDirection as N).toVar(), M: N = (normalView as N).toVar(), P: N = (positionWorld as N).toVar();
+        If(share.greaterThan(0), () => {
+          light.assign(mix(light, diffuse ? probeDiffuse(dir) : this.probed(P, dir, level, V, M), share));
+        });
+        return light;
+      })();
+    }
     const uv: N = ctx.getUV(this, builder);
     const environment = glass ? null : this.blurred(builder);
     // Keep the PMREM for the colour layer and the lower hemisphere of the coat. In particular a
     // bright horizon cannot light the underside of the doors. The pane has its own lit road below.
-    return Fn(() => {
-      const dir: N = uv.toVar();
+    const workedOut = (dir: N): N => {
       const source: N = glass ? this.mirrored(dir, level) : environment;
       const hills = reflectLandscape(positionWorld, dir, level.mul(level).mul(2).add(0.012), sky.ground.mul(LAND), REFLECTION_TAPS);
       const amount = smoothstep(-0.035, 0.055, dir.y);
       const image: N = source.mul(hills.a.mul(amount).oneMinus()).add(hills.rgb.mul(amount));
-      const nearby = reflectBarriers(positionWorld, dir, level, image);
-      return coat ? nearby.add(this.lampStreaks(level)) : nearby;
+      return reflectBarriers(positionWorld, dir, level, image);
+    };
+    return Fn(() => {
+      const dir: N = uv.toVar();
+      let image: N;
+      if (share) {
+        const P: N = (positionWorld as N).toVar();
+        image = vec3(0).toVar();
+        const streaks: N = coat ? this.lampStreaks(level).toVar() : null;
+        If(share.lessThan(1), () => {
+          image.assign(workedOut(dir));
+        });
+        If(share.greaterThan(0), () => {
+          image.assign(mix(image, probeLight(P, dir, this.reach(P, dir), probeLevel(level)), share));
+        });
+        return coat ? image.add(streaks) : image;
+      }
+      image = workedOut(dir);
+      return coat ? image.add(this.lampStreaks(level)) : image;
     })();
+  }
+
+  /** how far from `P` along `D` (world) the probe's pictures show something (m) */
+  private reach(P: N, D: N): N {
+    const height: N = max(dot(groundPlane.xyz, P).add(groundPlane.w), 0.02), dip: N = dot(groundPlane.xyz, D).negate();
+    return probeReach(P, D, select(dip.greaterThan(0.004), min(height.div(max(dip, 0.004)), 400), 400));
+  }
+
+  /** the probe's surroundings in the layer under the coat, in bare metal, plastic or rubber: the lobe as it is, or, where it is wide, one blurred picture */
+  private probed(P: N, D: N, rough: N, V: N, M: N): N {
+    const light: N = vec3(0).toVar();
+    If(rough.lessThan(0.62), () => {
+      light.assign(probeLobe(P, V, M, rough, this.reach(P, D)));
+    }).Else(() => {
+      light.assign(probeLight(P, D, float(30), probeLevel(rough)));
+    });
+    return light;
   }
 
   /**

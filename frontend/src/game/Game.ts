@@ -35,6 +35,8 @@ import { HEADLIGHT, LightRig } from './render/LightRig';
 import { BEAM } from './render/beamPattern';
 import { RETRO, retroLevel } from './render/retroreflect';
 import { barriersAround, lampStreak, lampsAround, mirrorLamps, showSurroundings } from './render/carSurface';
+import { PROBE, followProbe, makeProbe, probeCut } from './render/reflectionProbe';
+import { REFLECTED, reflectScenery, reflectVehicles } from './render/reflectedScenery';
 import { VEHICLE_SHADE, shadeBodies, type ShadeBody } from './render/vehicleShade';
 import { illuminateMist, sunHaze } from './render/sunHaze';
 import { prepareWeather } from './render/weatherTextures';
@@ -118,6 +120,8 @@ export interface QualitySettings {
   vegetation: VegetationQuality;
   /** the ground's, the road's and the roadside's layered materials: 0 = the plain ones, 1–3 = medium to ultra */
   surfaceDetail?: number;
+  /** a cube of pictures of the surroundings, taken round the shown car, for its mirror images (`render/reflectionProbe.ts`) */
+  probe?: boolean;
 }
 
 export interface RaceConfig {
@@ -252,7 +256,7 @@ const CLEAR_SAMPLES = 33, CLEAR_SWING = 1;
 const _clearPass1 = new Uint8Array(CLEAR_SAMPLES);
 const _clearEyes = new Float32Array(CLEAR_SAMPLES * 3);
 /** what the garage camera never counts as standing between it and the vehicle: the land and the road (their own rules), the forest (cleared round the camera), the traffic */
-const NOT_OCCLUDING = new Set(['trees', 'clutter', 'traffic', 'terrain-near', 'terrain-far', 'road']);
+const NOT_OCCLUDING = new Set(['trees', 'clutter', 'traffic', 'terrain-near', 'terrain-far', 'road', REFLECTED]);
 const _tip = new THREE.Vector3(), _replayVelocity = new THREE.Vector3();
 /** tyre grip on a wet road (rain) as a share of the dry grip */
 export const WET_GRIP = 0.8;
@@ -324,6 +328,8 @@ export class Game {
   readonly reflection = reflection;
   readonly town = town;
   readonly sunHaze = sunHaze;
+  /** the cars' mirror images of what stands round them (`render/reflectionProbe.ts`): live, for a probe */
+  readonly reflections = PROBE;
   /** whether the motion blur is drawn now, and with how many vehicles' boxes: for a probe */
   get motionNow() {
     return motionState();
@@ -647,6 +653,7 @@ export class Game {
     lightParticlesBy(this.lights.lamps);
     // (a car's paint and glass show the lamps as a mirror does; the lowest quality keeps the plain environment map)
     if (this.quality.surfaceDetail) mirrorLamps(this.lights.lamps);
+    if (this.quality.probe) makeProbe(this.lights.group);
     // (the sun's / moon's shadow: the map near the camera, the course's baked shade beyond it)
     if (this.quality.shadows) this.lights.key.shadow.shadowNode = keyShadowNode(this.lights.key, this.lights.farShade, this.lights.keyMap);
     // (the trees' shadow meshes are drawn into this light's shadow map only)
@@ -876,6 +883,7 @@ export class Game {
     }
     await this.yieldFrame(0.75, '夜景を灯しています');
     this.env = buildEnvironment(this.terrain, this.lights, this.quality.surfaceDetail ?? 0, shading ?? null, this.scenery.lamps.filter((l) => l.lakefront));
+    if (this.quality.probe) reflectScenery(this.scenery.group, this.env.group, this.terrain);
     this.dryMaterials = {};
     this.vending = vendingSpot.on ? vendingSpot.position.clone() : null;
     this.showWorld();
@@ -1001,6 +1009,7 @@ export class Game {
     if (!PRESETS[tod]) tod = 'night';
     if (tod !== this.timeOfDay) motionCut();
     this.timeOfDay = tod;
+    probeCut();
     this.env.apply(tod, this.scene, this.renderer);
     const envMap = this.env.buildEnvMap(this.renderer);
     this.scene.environment = envMap;
@@ -1833,6 +1842,18 @@ export class Game {
     }
     this.updateFilm();
     updateParticleLight(this.beamCars);
+    if (this.quality.probe) this.followReflections();
+  }
+
+  /** the car whose surroundings are mirrored (`render/reflectionProbe.ts`): the one the camera is with */
+  private followReflections() {
+    const own = this.phase === 'garage' ? null : (this.player ?? this.attractCar);
+    const visual = own?.visual ?? (this.phase === 'garage' ? this.garageCar : this.replay?.cars[0]?.visual);
+    reflectVehicles(visual?.root ?? null, this.drawnVehicles);
+    if (!visual) return followProbe(null);
+    // (the ground under its wheels, and about the middle of its body over it)
+    _v.copy(visual.root.position).addScaledVector(_f.set(0, 1, 0).applyQuaternion(visual.root.quaternion), -visual.rideHeight);
+    followProbe(_v, own?.sim.velocity ?? null, visual.spec.size.height * 0.62);
   }
 
   private shadeList: ShadeBody[] = [];

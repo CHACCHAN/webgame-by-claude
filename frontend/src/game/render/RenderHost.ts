@@ -18,6 +18,8 @@ import { Upscaler } from '@pmndrs/upscaler';
 import { SceneUpscaler, biasSceneTextures, sceneTextureBias, steadyProjection } from './sceneUpscale';
 import { DynamicResolution, scenePlan, type ScenePlan, type SceneRule } from './drawingRatio';
 import { motionBlur, motionFrame, type MotionBlurPasses } from './motionBlur';
+import { captureProbe, probing } from './reflectionProbe';
+import { REFLECTION_LAYER } from './viewLayers';
 
 /** The renderer every engine module draws with (WebGPU, or its WebGL 2 backend where the browser has no WebGPU). */
 export type GameRenderer = WebGPURenderer;
@@ -335,6 +337,12 @@ export class RenderHost {
     pipeline.outputColorTransform = false;
     const scenePass = sizes(own(pass(this.scene, this.camera)), 1, 'scale');
     this.scenePass = scenePass;
+    // (the surroundings' pictures for the cars' mirror images, inside the scene pass' own update: `reflectionProbe.ts`)
+    const draw = scenePass.updateBefore.bind(scenePass);
+    scenePass.updateBefore = (frame) => {
+      draw(frame);
+      captureProbe(this.renderer, this.scene, scenePass);
+    };
     this.upscaler = null;
     this.taa = null;
     // over time where the backend has compute passes and the motion vectors' own blending (WebGPU), else within the frame
@@ -631,6 +639,9 @@ export class RenderHost {
    * 11-18). The frustum is read only while a compile starts (`compileAsync` sorts its objects before it first waits).
    */
   private seeAll<T>(what: THREE.Object3D | null, start: () => T): T {
+    // (and what the car's reflections alone show, the stand-ins of `reflectionProbe.ts`)
+    const layers = this.camera.layers.mask;
+    if (what && probing()) this.camera.layers.enable(REFLECTION_LAYER);
     if (!what) return start();
     const culled: THREE.Object3D[] = [];
     what.traverseVisible((o) => {
@@ -643,6 +654,7 @@ export class RenderHost {
       return start();
     } finally {
       for (const o of culled) o.frustumCulled = true;
+      this.camera.layers.mask = layers;
     }
   }
 
