@@ -374,7 +374,7 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
     preset: PRESETS.night,
     apply(tod, scene, renderer) {
       // (whoever reads the preset afterwards reads the night's own level: the cars' mirror images, the reflection environment)
-      const p = atNightLevel(PRESETS[tod]);
+      const p = atNightLevel({ ...PRESETS[tod], ...lf.looks?.[tod] });
       if (!p.overcast) p.fogDensity *= lf.clearAir ?? 1;
       p.keyDir = new THREE.Vector3(...(tod === 'dawn' ? dawnSun(lf) : lf.moonDir)).normalize();
       rig.preset = p;

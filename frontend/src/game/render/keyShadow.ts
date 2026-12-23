@@ -4,6 +4,7 @@ import { Fn, If, abs, clamp, cos, float, floor, ivec2, max, mix, normalWorldGeom
 import { grain } from './grain';
 import type { Vec3, Float } from './tslNoise';
 import type { FarShade } from './farShade';
+import { cityShade } from './cityLight';
 import { SHADE_SIZE } from './lightAtlas';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -62,7 +63,8 @@ export function bakedShade(shade: FarShade, P: N = positionWorld): N {
 /**
  * The sun's / moon's shadow on anything that takes shadows (`light.shadow.shadowNode`): the shadow map where it
  * reaches, darkened by the land's own shade (the map has no terrain in it), and towards the map's edge the baked
- * shade of land, roofs and trees instead, so that shadows do not end at a line some way ahead of the camera.
+ * shade of land, roofs and trees instead, so that shadows do not end at a line some way ahead of the camera. (In the
+ * free mode's town: its houses' shade, `cityLight.ts`.)
  */
 export function keyShadowNode(light: THREE.DirectionalLight, shade: FarShade, map: KeyMapFrame, near: NearKey | null = null): N {
   const P: N = positionWorld;
@@ -76,7 +78,7 @@ export function keyShadowNode(light: THREE.DirectionalLight, shade: FarShade, ma
   const far: N = shadow(light);
   if (!near) {
     const baked: N = bakedShade(shade, P).toVar();
-    return mix(baked.y, far.mul(baked.x), within(map, EDGE).mul(read));
+    return mix(baked.y.mul(cityShade(P)), far.mul(baked.x), within(map, EDGE).mul(read));
   }
   const close: N = shadow(near.light as unknown as THREE.Light, near.light.shadow);
   const share: N = (uniform(1) as N).setGroup(renderGroup).onRenderUpdate(() => keyShadow.near);
@@ -94,7 +96,7 @@ export function keyShadowNode(light: THREE.DirectionalLight, shade: FarShade, ma
         lit.assign(mix(lit, close, inNear));
       });
     });
-    return mix(baked.y, lit.mul(baked.x), inFar);
+    return mix(baked.y.mul(cityShade(P)), lit.mul(baked.x), inFar);
   })();
 }
 

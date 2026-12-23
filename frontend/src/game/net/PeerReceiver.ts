@@ -42,8 +42,11 @@ export interface PeerNetStats {
   snaps: number;
 }
 
-/** a correction is spread over about this long: a critically damped spring of this rate (1/s) */
+/** a correction is spread over about this long: a critically damped spring of this rate (1/s) … */
 const SETTLE = 18;
+/** … slower for a sender that announces gaps of more than a quarter of a second (`NetState.gap`): this many of the
+ * spring's time constants in one gap. A car a kilometre away is heard once a second and would hop at each packet. */
+const PER_GAP = 5;
 /** further than this the car is not eased over but put there (a respawn seen late, a long stall) */
 const SNAP = 8;
 /** the buffered mode's delay follows the measured one with this time constant (ms), so the picture is not warped */
@@ -76,6 +79,7 @@ export class PeerReceiver {
   private de0 = new Vector3();
   private q0 = new Quaternion();
   private errAt = 0;
+  private settle = SETTLE;
   // statistics: totals for the tools, smoothed values for the readout
   frames = 0;
   aheadFrames = 0;
@@ -122,6 +126,7 @@ export class PeerReceiver {
       if (this.corrections.length > 4096) this.corrections.splice(0, 2048);
     }
     this.errAt = arrival;
+    this.settle = st.gap ? Math.min(SETTLE, (PER_GAP * 1000) / st.gap) : SETTLE;
     return true;
   }
 
@@ -136,7 +141,7 @@ export class PeerReceiver {
   display(local: number, out: TrackPose) {
     if (!this.raw(local, out)) return false;
     const tau = Math.max(0, (local - this.errAt) / 1000);
-    const f = Math.exp(-SETTLE * tau);
+    const f = Math.exp(-this.settle * tau);
     if (f > 1e-4) {
       out.position.add(this.errAtTime(local, _e));
       out.velocity.add(this.errRate(local, _e));
@@ -176,15 +181,15 @@ export class PeerReceiver {
 
   // e(τ) = (e0 + (de0 + ω e0) τ) exp(−ω τ): critically damped, so it neither overshoots nor starts with a kick
   private errAtTime(local: number, out: Vector3) {
-    const tau = Math.max(0, (local - this.errAt) / 1000);
-    return out.copy(this.de0).addScaledVector(this.e0, SETTLE).multiplyScalar(tau).add(this.e0).multiplyScalar(Math.exp(-SETTLE * tau));
+    const tau = Math.max(0, (local - this.errAt) / 1000), w = this.settle;
+    return out.copy(this.de0).addScaledVector(this.e0, w).multiplyScalar(tau).add(this.e0).multiplyScalar(Math.exp(-w * tau));
   }
 
   private errRate(local: number, out: Vector3) {
-    const tau = Math.max(0, (local - this.errAt) / 1000);
-    const k = -SETTLE * tau;
+    const tau = Math.max(0, (local - this.errAt) / 1000), w = this.settle;
+    const k = -w * tau;
     // d/dτ of the above: (de0 − ω (de0 + ω e0) τ) exp(−ω τ)
-    const dx = this.de0.x + k * (this.de0.x + SETTLE * this.e0.x), dy = this.de0.y + k * (this.de0.y + SETTLE * this.e0.y), dz = this.de0.z + k * (this.de0.z + SETTLE * this.e0.z);
-    return out.set(dx, dy, dz).multiplyScalar(Math.exp(-SETTLE * tau));
+    const dx = this.de0.x + k * (this.de0.x + w * this.e0.x), dy = this.de0.y + k * (this.de0.y + w * this.e0.y), dz = this.de0.z + k * (this.de0.z + w * this.e0.z);
+    return out.set(dx, dy, dz).multiplyScalar(Math.exp(-w * tau));
   }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Events\RoomUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\Player;
+use App\Models\RoamMember;
 use App\Models\Room;
 use App\Models\RoomPlayer;
 use App\Support\Vehicles;
@@ -49,19 +50,7 @@ class RoomController extends Controller
         Room::where('updated_at', '<', now()->subMinutes((int) config('game.online.room_ttl_minutes')))->delete();
         $this->leaveAllRooms($player);
 
-        $room = DB::transaction(function () use ($data, $player) {
-            $room = Room::create([
-                'code' => Room::newCode(),
-                'host_player_id' => $player->id,
-                'track_id' => $data['track_id'],
-                'time_of_day' => $data['time_of_day'] ?? 'night',
-                'status' => 'waiting',
-                'race_no' => 0,
-            ]);
-            $room->members()->create(['player_id' => $player->id, 'car_id' => $data['car_id'], 'color' => self::color($data), 'slot' => 0]);
-
-            return $room;
-        });
+        $room = Room::open($player, $data['track_id'], $data['time_of_day'] ?? 'night', $data['car_id'], self::color($data));
 
         return response()->json($room->payload(), 201);
     }
@@ -348,8 +337,9 @@ class RoomController extends Controller
     }
 
     /**
-     * Pusher-protocol authorization for the room's presence channel, signed with the Reverb app
-     * secret; only room members may subscribe (and so send car states to the others).
+     * Pusher-protocol authorization for a presence channel, signed with the Reverb app secret: a room's for its
+     * members, a street scene's of the free mode for those who have a seat in it. Only they may subscribe (and so
+     * send car states to the others).
      */
     public function auth(Request $request): JsonResponse
     {
@@ -357,12 +347,13 @@ class RoomController extends Controller
             'socket_id' => ['required', 'string', 'regex:/^\d+\.\d+$/'],
             'channel_name' => ['required', 'string', 'max:64'],
         ]);
-        if (! preg_match('/^presence-room\.([A-Z0-9]{4,8})$/', $data['channel_name'], $m)) {
+        if (! preg_match('/^presence-(room|roam)\.([A-Z0-9]{4,8})$/', $data['channel_name'], $m)) {
             return response()->json(['message' => 'Unknown channel.'], 403);
         }
         $player = $this->player($request);
-        $room = Room::where('code', $m[1])->first();
-        $member = $room?->memberFor($player);
+        $member = $m[1] === 'roam'
+            ? RoamMember::where('player_id', $player->id)->whereRelation('world', 'code', $m[2])->first()
+            : Room::where('code', $m[2])->first()?->memberFor($player);
         if (! $member) {
             return response()->json(['message' => 'Not a member of this room.'], 403);
         }

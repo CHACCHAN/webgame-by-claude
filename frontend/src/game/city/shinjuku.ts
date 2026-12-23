@@ -1,0 +1,48 @@
+import type { Landform } from '../track/landforms';
+import { lineDesign, type RoutePoint } from './route';
+
+/** where the packed city lies (`tools/city/pack.ts`) */
+export const CITY_BASE = '/city/shinjuku';
+
+/**
+ * 靖国通り, eastbound past 歌舞伎町 (from the survey: the street's own line, heights from the ground): the one road
+ * the game knows of before the city is there. The vehicles are chosen on it (`Game.placeGarage`).
+ */
+const YASUKUNI: RoutePoint[] = [
+  [-622.8, 33.24, 749.1], [-585, 33.39, 762.2], [-547.1, 33.65, 775.1], [-509.2, 33.9, 787.8], [-471.2, 34.16, 800.4], [-433.2, 34.44, 812.9], [-395.2, 34.76, 825.3], [-357.1, 34.89, 837.5],
+  [-319.3, 34.71, 850.7], [-281.6, 34.32, 864], [-243.9, 33.76, 877.3], [-205.9, 33.08, 889.9], [-167.8, 32.36, 902.1], [-128.3, 31.94, 908.2], [-88.7, 32.18, 913.9], [-49.2, 33.24, 919.8],
+  [-9.6, 34.3, 925.9], [30, 35.06, 931], [69.6, 35.27, 936.5], [109.2, 35.09, 942.5], [148.7, 34.55, 948.5], [188.3, 33.9, 954.4], [227.9, 33.43, 960.4], [267.4, 33.24, 966.3], [307, 32.92, 971.6],
+];
+export const SHINJUKU = lineDesign('shinjuku', YASUKUNI, 9.6, { startS: 310, runoff: 200 });
+
+/** Shinjuku's place under the sky. Its ground is surveyed (`CityStream`), so this only says what lies round it. */
+export const SHINJUKU_LAND: Landform = {
+  base: () => 30,
+  relief: () => 0,
+  waterLevel: null,
+  treeLine: 0,
+  // (no town to be seen from afar: one stands in it. Its light on the air is the sky's own colour in `looks`)
+  cities: [],
+  looks: {
+    // A clear night over Tokyo: the air sends the town's light back from everywhere, grey-brown at the horizon, never
+    // black; a handful of stars; the moon hardly counts next to it. The land's light from above is that sky's.
+    night: {
+      zenith: '#090a0f', horizon: '#2a2320', fog: '#1f1b1b', fogDensity: 0.00042, haze: 0.0018,
+      keyIntensity: 0.6, hemiSky: '#565059', hemiGround: '#33291f', hemiIntensity: 1.3, hemiLight: 1,
+      clouds: 0.45, cloudColor: '#2d2726', stars: 0.2, exposure: 1.05,
+    },
+    // the same light on a closed deck of cloud a few hundred metres up: pale, warm grey
+    rain: { zenith: '#1a1817', horizon: '#2c2724', fog: '#211e1e', fogDensity: 0.0017, haze: 0.006, hemiSky: '#524b48', hemiGround: '#2a231d', hemiIntensity: 2.6, cloudColor: '#2e2926', exposure: 1.1 },
+    // a bright winter morning, the sun over the roofs
+    dawn: {
+      zenith: '#3a6fb5', horizon: '#dbe2ea', horizonAway: '#b4c6dc', belt: '#000000', fog: '#b4c1d0', fogDensity: 0.00026, haze: 0.0008,
+      keyColor: '#ffe6c8', keyIntensity: 4.6, hemiSky: '#a9c2e2', hemiGround: '#5a5348', clouds: 0.3, cloudColor: '#dfe3ea', seaOfClouds: 0, lampsOn: 0, exposure: 0.9,
+      grade: { contrast: 1.18, saturation: 1.06, shadows: '#000206', highlights: '#050300' },
+    },
+  },
+  moonDir: [0.45, 0.62, -0.64],
+  dawnSun: [0.8, 0.42, 0.42],
+  cloudLevel: -400,
+  cloudOrigin: [0.31, 0.64],
+  features: { towers: [] },
+};

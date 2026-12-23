@@ -26,7 +26,9 @@ export type SurfaceName =
 export type LayerName =
   | 'asphalt_c' | 'asphalt_n'
   | 'rock_c' | 'rock_n' | 'floor_c' | 'floor_n' | 'moss_c' | 'moss_n' | 'grass_c' | 'grass_n' | 'gravel_c' | 'gravel_n'
-  | 'shotcrete_c' | 'shotcrete_n' | 'concrete_c' | 'concrete_n' | 'blockwall_c' | 'blockwall_n' | 'roadmarks' | 'macro' | 'wiremesh';
+  | 'shotcrete_c' | 'shotcrete_n' | 'concrete_c' | 'concrete_n' | 'blockwall_c' | 'blockwall_n' | 'roadmarks' | 'macro' | 'wiremesh'
+  /** the town's asphalt: the same scan without its stains (tools/city/street-texture.cjs) */
+  | 'street_c';
 
 /** the alpha a colour texture's lowest point has (tools/surface-textures.cjs) */
 export const HEIGHT_FLOOR = 96 / 255;
@@ -39,6 +41,8 @@ const BASE = new Set([...ASPHALT, ...PLAIN, ...ROCKS]);
 /** Match the inputs of roadMaterial, groundMaterial and the structures built for this course. */
 function layersFor(course: CourseInfo, detail: number): SurfaceName[] {
   if (course.style === 'airbase') return [];
+  // (the town's ground and fronts: `city/surfaces.ts`, `city/facade.ts`)
+  if (course.style === 'city') return ['macro', 'roadmarks', 'street_c', 'asphalt_normal', 'concrete_c', 'concrete_n', 'grass_c', 'gravel_c'];
   const touge = course.style === 'touge';
   if (!detail) return touge ? ['asphalt_c', 'asphalt_n', 'macro', 'roadmarks'] : ['asphalt_n', 'macro', 'roadmarks'];
   const grass = !touge || course.landform.treeLine < 1000 ? 'grass' : 'moss';

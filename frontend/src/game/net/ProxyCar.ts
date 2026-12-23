@@ -20,8 +20,10 @@ export class ProxyCar {
   private memory = newSteerMemory();
   /** where the network had the car at the end of the last step: the body's distance from it is what hits did */
   private aim = new Vector3();
+  /** solid again only once the local car's centre is so far away (m) */
+  clearance = 5;
 
-  constructor(private physics: PhysicsWorld, spec: CarSpec, position: Vector3, quaternion: Quaternion) {
+  constructor(private physics: Pick<PhysicsWorld, 'world'>, spec: CarSpec, position: Vector3, quaternion: Quaternion) {
     this.body = physics.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic()
         .setTranslation(position.x, position.y, position.z)
@@ -84,7 +86,7 @@ export class ProxyCar {
   /** Becomes solid again once the ghost time is over and it is clear of the local car. */
   updateGhost(now: number, localCar: Vector3 | null) {
     if (this.collider.isEnabled() || now < this.ghostUntil) return;
-    if (localCar && this.position.distanceTo(localCar) < 5) return;
+    if (localCar && this.position.distanceTo(localCar) < this.clearance) return;
     this.collider.setEnabled(true);
   }
 

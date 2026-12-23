@@ -1,5 +1,6 @@
 import { AnalyticLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
 import { Break, If, Loop, ambientOcclusion, cameraViewMatrix, clamp, float, floor, getDistanceAttenuation, int, ivec2, max, min, mix, normalWorld, positionWorld, renderGroup, smoothstep, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { cityGlow } from './cityLight';
 import { BEAM_SHAPE, FIELD_LAMPS, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, LampField } from './lampField';
 import { CELLS_ROW, FIELD_SIZE, TABLE_ROW } from './lightAtlas';
 import { lampOcclusion } from './lampDepthNode';
@@ -36,6 +37,7 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
   private beam: N;
   private spill: N;
   private shadow: N;
+  private near: N;
 
   constructor(light: LampField | null = null) {
     super(light);
@@ -45,6 +47,7 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     this.beam = uniform(0).setGroup(renderGroup).onRenderUpdate(() => l.beam);
     this.shadow = uniform(0).setGroup(renderGroup).onRenderUpdate(() => l.hasDepth ? l.shade : 0);
     this.spill = uniform(0).setGroup(renderGroup).onRenderUpdate(() => l.spill);
+    this.near = uniform(0).setGroup(renderGroup).onRenderUpdate(() => l.near);
   }
 
   override setup(builder: NodeBuilder): undefined {
@@ -73,7 +76,7 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
       if (this.light!.atlas.lampShadows) {
         tint = tint.mul(float(1).sub(lampOcclusion(this.light!, to, far, id).mul(this.shadow))).toVar();
       }
-      const fade: N = getDistanceAttenuation({ lightDistance: far, cutoffDistance: float(LAMP_REACH), decayExponent: float(LAMP_DECAY) } as never);
+      const fade: N = getDistanceAttenuation({ lightDistance: far.max(this.near), cutoffDistance: float(LAMP_REACH), decayExponent: float(LAMP_DECAY) } as never);
       // (how far below the lamp's horizontal the pixel lies, as a sine)
       const cut: N = mix(this.spill, 1, smoothstep(0, LAMP_CUT.sine, to.y.div(far.max(1e-3))));
       const through: N = shaded ? lampShade(P, fixture) : null;
@@ -91,6 +94,9 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
       }
     });
     if (shaded || material.userData.contactShade) context.irradiance.addAssign(rearIrradiance);
+    // (the free mode's town: what its shops and signs throw on everything, `cityLight.ts`; not dimmed by the shade
+    // from the sky, as above)
+    context.irradiance.addAssign(cityGlow().div(ambientOcclusion));
     if (film) filmImages(model as never);
   }
 }

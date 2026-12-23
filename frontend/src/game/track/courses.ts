@@ -2,6 +2,7 @@ import type { AILevel } from '../ai/AIDriver';
 import type { CarId, RoadCarId } from '../vehicle/carSpecs';
 import { AUTOBAHN, EDWARDS, KIRIFURI_LAKESIDE, OBORO_DOWNHILL, TENROU_SKYLINE, type CourseDesign } from './courseDesign';
 import { BAY, CALDERA, MOJAVE, PLATEAU, RIDGE, type Landform } from './landforms';
+import { SHINJUKU, SHINJUKU_LAND } from '../city/shinjuku';
 import type { JetId } from '../vehicle/jets';
 import type { TankId } from '../vehicle/tanks';
 import { RELEASED } from '../release';
@@ -9,13 +10,16 @@ import type { TrainId } from '../vehicle/trains';
 import type { BikeId } from '../vehicle/bikes';
 import type { VoiceId } from '../audio/speech/text';
 
-export type CourseId = 'oboro-downhill' | 'kirifuri-lakeside' | 'tenrou-skyline' | 'autobahn' | 'edwards';
+export type RaceCourseId = 'oboro-downhill' | 'kirifuri-lakeside' | 'tenrou-skyline' | 'autobahn' | 'edwards';
+/** the places the game can show: the courses, and the town of the free mode (`city/City.ts`), which has no time to beat */
+export type CourseId = RaceCourseId | 'shinjuku';
 
 /**
  * a Japanese mountain pass, a German motorway (no Japanese roadside dressing, motorway structures instead), or an
- * air base in the desert (render/airbaseScenery.ts: aprons, a runway, a dry lake; no roadside at all)
+ * air base in the desert (render/airbaseScenery.ts: aprons, a runway, a dry lake; no roadside at all), or a whole
+ * quarter of a city, streamed (city/City.ts)
  */
-export type CourseStyle = 'touge' | 'autobahn' | 'airbase';
+export type CourseStyle = 'touge' | 'autobahn' | 'airbase' | 'city';
 
 export interface RivalInfo {
   name: string;
@@ -224,13 +228,30 @@ export const COURSES: Record<CourseId, CourseInfo> = {
     music: 'bgm_race_edwards',
     art: '/img/courses/edwards.webp',
   },
+  // the free mode's town: no course (it is in no list of them), a place the game can show like one
+  shinjuku: {
+    id: 'shinjuku',
+    name: '新宿区',
+    nameEn: 'SHINJUKU',
+    style: 'city',
+    keeps: 'left',
+    tagline: '眠らない街を、好きなだけ',
+    description: '測量データから起こした新宿区の全域。どの道を、どこまで走ってもいい。',
+    design: SHINJUKU,
+    landform: SHINJUKU_LAND,
+    surface: { grip: 1, label: '市街地の舗装' },
+    rivals: {} as CourseInfo['rivals'],
+    medals: {} as CourseInfo['medals'],
+    music: 'bgm_race',
+    art: '/img/keyart.webp',
+  },
 };
 
 /** every course there is, shown to players or not yet (tests and tools) */
-export const ALL_COURSES: CourseId[] = ['oboro-downhill', 'kirifuri-lakeside', 'tenrou-skyline', 'autobahn', 'edwards'];
+export const ALL_COURSES: RaceCourseId[] = ['oboro-downhill', 'kirifuri-lakeside', 'tenrou-skyline', 'autobahn', 'edwards'];
 /** the courses a player can choose (Edwards with its fighters once released: `release.ts`) */
-export const COURSE_ORDER: CourseId[] = ALL_COURSES.filter((id) => id !== 'edwards' || RELEASED.edwards);
-export const DEFAULT_COURSE: CourseId = 'oboro-downhill';
+export const COURSE_ORDER: RaceCourseId[] = ALL_COURSES.filter((id) => id !== 'edwards' || RELEASED.edwards);
+export const DEFAULT_COURSE: RaceCourseId = 'oboro-downhill';
 
 /**
  * Medal times of the trains (joke entries) per course: gold = the legend AI's time with that train
@@ -239,7 +260,7 @@ export const DEFAULT_COURSE: CourseId = 'oboro-downhill';
  * spread. The E231 keeps its earlier medals (its runs respawned then). E235, Tobu 30000 and E5 from 2026-11-04 runs,
  * all clean; the L0 from 2026-11-10 runs (no respawn; it floats from 150 km/h, which the passes hardly reach).
  */
-export const TRAIN_MEDALS: Record<CourseId, Record<TrainId, { gold: number; silver: number; bronze: number }>> = {
+export const TRAIN_MEDALS: Record<RaceCourseId, Record<TrainId, { gold: number; silver: number; bronze: number }>> = {
   'oboro-downhill': {
     jr209: { gold: 155_000, silver: 166_000, bronze: 180_000 },
     e231: { gold: 151_500, silver: 162_000, bronze: 175_500 },
@@ -319,7 +340,7 @@ export const TRAIN_MEDALS: Record<CourseId, Record<TrainId, { gold: number; silv
  * a player can beat gold by far. The autobahn's cap lets it run (989 km/h: the AI's corner speeds leave out the
  * downforce; a player can hold Mach 1 for ~5 km there).
  */
-export const ROACH_MEDALS: Record<CourseId, { gold: number; silver: number; bronze: number }> = {
+export const ROACH_MEDALS: Record<RaceCourseId, { gold: number; silver: number; bronze: number }> = {
   'oboro-downhill': { gold: 58_500, silver: 62_500, bronze: 68_000 },
   'kirifuri-lakeside': { gold: 50_000, silver: 53_500, bronze: 58_000 },
   'tenrou-skyline': { gold: 44_000, silver: 47_000, bronze: 51_000 },
@@ -334,7 +355,7 @@ export const ROACH_MEDALS: Record<CourseId, { gold: number; silver: number; bron
  * all clean: no wall touched), silver +7 %, bronze +16 % (as the cockroach's). On the passes the AI keeps to its
  * 223 km/h cap like every vehicle; the autobahn from a standing start.
  */
-export const BIKE_MEDALS: Record<CourseId, Record<BikeId, { gold: number; silver: number; bronze: number }>> = {
+export const BIKE_MEDALS: Record<RaceCourseId, Record<BikeId, { gold: number; silver: number; bronze: number }>> = {
   'oboro-downhill': {
     nsr250r: { gold: 97_500, silver: 104_500, bronze: 113_000 },
     ninjah2: { gold: 84_500, silver: 90_500, bronze: 98_000 },
@@ -369,7 +390,7 @@ export const BIKE_MEDALS: Record<CourseId, Record<BikeId, { gold: number; silver
  * bronze +16 %). On the passes the AI's lap in a tracked one leans on the walls (it brakes as for a car): the gold
  * is within a careful driver's reach. Re-run after a change of the tanks' figures, the physics or a course.
  */
-export const TANK_MEDALS: Record<CourseId, Record<TankId, { gold: number; silver: number; bronze: number }>> = {
+export const TANK_MEDALS: Record<RaceCourseId, Record<TankId, { gold: number; silver: number; bronze: number }>> = {
   'oboro-downhill': {
     type10: { gold: 196_500, silver: 210_500, bronze: 228_000 },
     type16: { gold: 143_000, silver: 153_000, bronze: 166_000 },

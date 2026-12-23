@@ -1,0 +1,271 @@
+// Growing vertex streams for the city's workers, and the few shapes everything is put together from (DOM-free).
+
+/** hash of whole numbers → 0 … 1, the same on every machine */
+export function hash(a: number, b = 0, c = 0) {
+  let h = Math.imul(a | 0, 0x9e3779b1) ^ Math.imul((b | 0) + 0x7f4a7c15, 0x85ebca6b) ^ Math.imul((c | 0) + 0x2545f491, 0xc2b2ae35);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 12;
+  h = Math.imul(h, 0x297a2d39);
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+/** a stream of numbers from one seed */
+export class Dice {
+  private k = 0;
+  constructor(private readonly seed: number) {}
+  next() {
+    return hash(this.seed, ++this.k);
+  }
+  range(a: number, b: number) {
+    return a + (b - a) * this.next();
+  }
+  int(n: number) {
+    return Math.min(n - 1, Math.floor(this.next() * n));
+  }
+  chance(p: number) {
+    return this.next() < p;
+  }
+  pick<T>(l: readonly T[]): T {
+    return l[this.int(l.length)];
+  }
+}
+
+export class Floats {
+  a: Float32Array;
+  n = 0;
+  constructor(size = 1 << 12) {
+    this.a = new Float32Array(size);
+  }
+  private grow(k: number) {
+    const b = new Float32Array(Math.max(this.a.length * 2, this.n + k));
+    b.set(this.a);
+    this.a = b;
+  }
+  push3(x: number, y: number, z: number) {
+    if (this.n + 3 > this.a.length) this.grow(3);
+    this.a[this.n++] = x;
+    this.a[this.n++] = y;
+    this.a[this.n++] = z;
+  }
+  push4(x: number, y: number, z: number, w: number) {
+    if (this.n + 4 > this.a.length) this.grow(4);
+    this.a[this.n++] = x;
+    this.a[this.n++] = y;
+    this.a[this.n++] = z;
+    this.a[this.n++] = w;
+  }
+  get out() {
+    return this.a.slice(0, this.n);
+  }
+}
+export class Ints {
+  a: Uint32Array;
+  n = 0;
+  constructor(size = 1 << 12) {
+    this.a = new Uint32Array(size);
+  }
+  push3(x: number, y: number, z: number) {
+    if (this.n + 3 > this.a.length) {
+      const b = new Uint32Array(this.a.length * 2);
+      b.set(this.a);
+      this.a = b;
+    }
+    this.a[this.n++] = x;
+    this.a[this.n++] = y;
+    this.a[this.n++] = z;
+  }
+  get out() {
+    return this.a.slice(0, this.n);
+  }
+}
+
+/** four small numbers a vertex */
+export class Fours<T extends Uint8Array | Int8Array> {
+  private a: T;
+  n = 0;
+  constructor(private readonly make: new (n: number) => T, size = 1 << 12) {
+    this.a = new make(size);
+  }
+  push(x: number, y: number, z: number, w: number) {
+    if (this.n + 4 > this.a.length) {
+      const b = new this.make(this.a.length * 2);
+      b.set(this.a);
+      this.a = b;
+    }
+    const { a } = this;
+    a[this.n++] = x;
+    a[this.n++] = y;
+    a[this.n++] = z;
+    a[this.n++] = w;
+  }
+  get out(): T {
+    return this.a.slice(0, this.n) as T;
+  }
+}
+
+/** what a worker hands over: plain arrays by attribute name (`:4` marks how many numbers a vertex has) */
+export interface Buffers {
+  attributes: Record<string, { array: Float32Array | Uint8Array | Int8Array | Uint16Array; size: number; normalized?: boolean }>;
+  index: Uint32Array | Uint16Array;
+}
+export const buffersOf = (b: Buffers): ArrayBufferLike[] => [...Object.values(b.attributes).map((a) => a.array.buffer), b.index.buffer];
+/** 16 bit indices where they reach */
+export const small = (index: Uint32Array, vertices: number) => (vertices < 65536 ? Uint16Array.from(index) : index);
+
+const root = (v: number) => Math.round(255 * Math.sqrt(Math.min(1, Math.max(0, v))));
+
+/**
+ * Solid parts in one colour each: position, normal, colour, and what they are made of (`STUFF`): 20 bytes a vertex,
+ * for there are half a million of them round the player. The colour is kept as the square root of its linear value
+ * (`surfaces.ts` squares it again); a signal's lamp keeps its three numbers there instead (`signalPaint`).
+ */
+export class Solids {
+  readonly pos = new Floats();
+  private readonly nor = new Fours(Int8Array);
+  /** √r, √g, √b, stuff */
+  private readonly look = new Fours(Uint8Array);
+  readonly index = new Ints();
+  get count() {
+    return this.pos.n / 3;
+  }
+  vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number, c: Paint) {
+    this.pos.push3(x, y, z);
+    this.nor.push(Math.round(127 * nx), Math.round(127 * ny), Math.round(127 * nz), 0);
+    if (c[3] === STUFF.signal) this.look.push(c[0] & 255, c[1] + 2 * (c[0] >> 8), c[2], c[3]);
+    else this.look.push(root(c[0]), root(c[1]), root(c[2]), c[3]);
+    return this.count - 1;
+  }
+  /** a flat face, its corners counter-clockwise seen from the front */
+  quad(a: V3, b: V3, c: V3, d: V3, paint: Paint) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    (nx /= l), (ny /= l), (nz /= l);
+    const o = this.count;
+    for (const p of [a, b, c, d]) this.vertex(p[0], p[1], p[2], nx, ny, nz, paint);
+    this.index.push3(o, o + 1, o + 2);
+    this.index.push3(o, o + 2, o + 3);
+  }
+  tri(a: V3, b: V3, c: V3, paint: Paint) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    (nx /= l), (ny /= l), (nz /= l);
+    const o = this.count;
+    for (const p of [a, b, c]) this.vertex(p[0], p[1], p[2], nx, ny, nz, paint);
+    this.index.push3(o, o + 1, o + 2);
+  }
+  /**
+   * A box: its middle on the ground plane (x, z), from y0 to y1, `w` along the direction (dx, dz), `d` across it.
+   * `faces`: which to draw (bit 0 +along, 1 −along, 2 left, 3 right, 4 top, 5 bottom).
+   */
+  box(x: number, z: number, y0: number, y1: number, w: number, d: number, dx: number, dz: number, paint: Paint, faces = 0b011111) {
+    const ax = (dx * w) / 2, az = (dz * w) / 2, bx = (-dz * d) / 2, bz = (dx * d) / 2;
+    // corners: a −along −across, b +along −across, c +along +across, d −along +across
+    const p = (s: number, t: number, y: number): V3 => [x + ax * s + bx * t, y, z + az * s + bz * t];
+    if (faces & 1) this.quad(p(1, 1, y0), p(1, -1, y0), p(1, -1, y1), p(1, 1, y1), paint);
+    if (faces & 2) this.quad(p(-1, -1, y0), p(-1, 1, y0), p(-1, 1, y1), p(-1, -1, y1), paint);
+    if (faces & 4) this.quad(p(1, -1, y0), p(-1, -1, y0), p(-1, -1, y1), p(1, -1, y1), paint);
+    if (faces & 8) this.quad(p(-1, 1, y0), p(1, 1, y0), p(1, 1, y1), p(-1, 1, y1), paint);
+    if (faces & 16) this.quad(p(-1, 1, y1), p(1, 1, y1), p(1, -1, y1), p(-1, -1, y1), paint);
+    if (faces & 32) this.quad(p(-1, -1, y0), p(1, -1, y0), p(1, 1, y0), p(-1, 1, y0), paint);
+  }
+  /** an upright round thing of `n` sides */
+  tube(x: number, z: number, y0: number, y1: number, r0: number, r1: number, n: number, paint: Paint, cap = true) {
+    const o = this.count, s = (r0 - r1) / Math.max(0.01, y1 - y0), l = Math.hypot(1, s);
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI * 2, c = Math.cos(a), q = Math.sin(a);
+      this.vertex(x + c * r0, y0, z + q * r0, c / l, s / l, q / l, paint);
+      this.vertex(x + c * r1, y1, z + q * r1, c / l, s / l, q / l, paint);
+    }
+    for (let i = 0; i < n; i++) {
+      const k = o + 2 * i;
+      this.index.push3(k, k + 1, k + 2);
+      this.index.push3(k + 1, k + 3, k + 2);
+    }
+    if (!cap) return;
+    const m = this.vertex(x, y1, z, 0, 1, 0, paint);
+    const first = this.count;
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      this.vertex(x + Math.cos(a) * r1, y1, z + Math.sin(a) * r1, 0, 1, 0, paint);
+    }
+    for (let i = 0; i < n; i++) this.index.push3(m, first + i + 1, first + i);
+  }
+  buffers(): Buffers {
+    const n = this.count;
+    return { attributes: { position: { array: this.pos.out, size: 3 }, normal: { array: this.nor.out, size: 4, normalized: true }, look: { array: this.look.out, size: 4, normalized: true } }, index: small(this.index.out, n) };
+  }
+}
+export type V3 = [number, number, number];
+/** linear r, g, b and the layer of STUFF */
+export type Paint = [number, number, number, number];
+/** the surfaces solid parts are made of */
+export const STUFF = {
+  concrete: 0, tile: 1, siding: 2, metal: 3, plaster: 4, roofTile: 5, membrane: 6, wood: 7, glass: 8, stone: 9, brick: 10, rust: 11,
+  /** glossy paint on steel; leaves; a block wall; a wire net (cut out) */
+  paint: 12, leaf: 13, block: 14, net: 15,
+  /** what shines: a street lamp's lens, a lit board, a signal's lamp (colour: controller, phase, which lamp) */
+  lamp: 16, board: 17, signal: 18,
+} as const;
+
+/** '#rrggbb' → linear */
+export const linear = (hex: string): [number, number, number] => {
+  const v = parseInt(hex.slice(1), 16), f = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return [f((v >> 16) / 255), f(((v >> 8) & 255) / 255), f((v & 255) / 255)];
+};
+export const paint = (hex: string, stuff: number, shade = 1): Paint => {
+  const c = linear(hex);
+  return [c[0] * shade, c[1] * shade, c[2] * shade, stuff];
+};
+
+/** twice the signed area of a ring (x, z): > 0 = clockwise on the map, the way buildings run */
+export const area2 = (r: ArrayLike<number>) => {
+  let s = 0;
+  for (let i = 0, n = r.length; i < n; i += 2) {
+    const j = (i + 2) % n;
+    s += r[i] * r[j + 1] - r[j] * r[i + 1];
+  }
+  return s;
+};
+
+/** Cuts a simple ring (clockwise on the map) into triangles: indices into its points, clockwise too. */
+export function ears(r: ArrayLike<number>): number[] {
+  const n = r.length / 2, out: number[] = [];
+  if (n < 3) return out;
+  const left = Array.from({ length: n }, (_, i) => i);
+  const cross = (a: number, b: number, c: number) => (r[2 * b] - r[2 * a]) * (r[2 * c + 1] - r[2 * a + 1]) - (r[2 * b + 1] - r[2 * a + 1]) * (r[2 * c] - r[2 * a]);
+  let guard = n * n;
+  while (left.length > 3 && guard-- > 0) {
+    let best = -1, size = -Infinity;
+    for (let i = 0; i < left.length; i++) {
+      const a = left[(i + left.length - 1) % left.length], b = left[i], c = left[(i + 1) % left.length], s = cross(a, b, c);
+      if (s <= 0) {
+        if (s === 0) {
+          best = i;
+          size = Infinity;
+          break;
+        }
+        continue;
+      }
+      let free = true;
+      for (const p of left) {
+        if (p === a || p === b || p === c) continue;
+        if (cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0) {
+          free = false;
+          break;
+        }
+      }
+      if (!free) continue;
+      // (the ear with the best corners first: fewer splinters)
+      const e = Math.hypot(r[2 * c] - r[2 * a], r[2 * c + 1] - r[2 * a + 1]), q = s / (e * e + 1);
+      if (q > size) (size = q), (best = i);
+    }
+    if (best < 0) break;
+    if (size !== Infinity) out.push(left[(best + left.length - 1) % left.length], left[best], left[(best + 1) % left.length]);
+    left.splice(best, 1);
+  }
+  if (left.length === 3 && cross(left[0], left[1], left[2]) > 0) out.push(left[0], left[1], left[2]);
+  return out;
+}

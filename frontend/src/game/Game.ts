@@ -26,12 +26,13 @@ import { orderScenery } from './render/drawOrder';
 import { VOLUME_SPOTS, volume, volumeSpot } from './render/volumetricLights';
 import { gpuBytes } from './render/gpuBytes';
 import { buildLampDepth } from './render/lampDepth';
-import { bakeShade } from './render/farShade';
+import { bakeShade, type ShadeScene } from './render/farShade';
 import { dawnSun } from './track/landforms';
 import { flakes } from './render/paintFlakes';
 import { keyShadow, keyShadowNode } from './render/keyShadow';
 import { LAMP_BEAM, LAMP_CANDELA } from './render/lampField';
 import { registerLampField } from './render/lampFieldNode';
+import { LightAtlas } from './render/lightAtlas';
 import { HEADLIGHT, LightRig } from './render/LightRig';
 import { BEAM } from './render/beamPattern';
 import { RETRO, retroLevel } from './render/retroreflect';
@@ -87,6 +88,8 @@ import { COLORS, offeredPaint } from './vehicle/paints';
 import type { TrackProjection } from './track/Track';
 import { trainFaceZ, trainNose } from './render/TrainModel';
 import { specForLivery, trainCars } from './vehicle/trains';
+import { City, openCity, type CityFiles } from './city/City';
+import { CITY_BASE } from './city/shinjuku';
 
 /** A built course: everything `buildWorld` makes. */
 interface World {
@@ -101,11 +104,13 @@ interface World {
   dry: { road?: { roughness: number; color: THREE.Color; normal: number }; terrain?: number };
   /** where the vending machine glows, if the course has one */
   vending: THREE.Vector3 | null;
+  /** the free mode's town (`city/City.ts`), which streams what the others have built once */
+  city: City | null;
   /** what it holds on the GPU, roughly (MB; counted when it is put aside) */
   mb: number;
 }
 
-export type GamePhase = 'loading' | 'attract' | 'garage' | 'countdown' | 'racing' | 'finished' | 'replay';
+export type GamePhase = 'loading' | 'attract' | 'garage' | 'countdown' | 'racing' | 'finished' | 'replay' | 'roam';
 export type RaceMode = 'time_attack' | 'rival' | 'ghost' | 'online';
 
 export interface QualitySettings {
@@ -138,6 +143,14 @@ export interface RaceConfig {
   ghost?: { data: GhostData; label: string; carId: CarId; timeMs: number; splits?: number[] } | null;
   /** online battle: shared green light (performance.now() ms), this client's grid slot, the others */
   online?: { startAt: number; slot: number; peers: Peer[] };
+}
+
+/** driving about the free mode's town */
+export interface RoamConfig {
+  carId: CarId;
+  color?: string;
+  /** where to begin (m, heading in rad); where the vehicle was chosen when left out */
+  at?: { x: number; z: number; heading: number };
 }
 
 export interface RaceResult {
@@ -379,6 +392,8 @@ export class Game {
   /** tyre grip multiplier from the weather (wet roads); the course's own surface multiplies in (`roadGrip`) */
   weatherGrip = 1;
   course!: CourseInfo;
+  /** the town of the free mode while it is shown */
+  city: City | null = null;
   /** the courses that were shown before and are still built, the one left longest ago first */
   private kept = new Map<CourseId, World>();
   /** Outside the cache budget during a return, still using shared textures and geometry. */
@@ -612,6 +627,10 @@ export class Game {
     const course = COURSES[courseId];
     const { surfaceDetail = 0, photoTextures, vegetation } = this.quality;
     const track = new Track(course.design);
+    if (course.style === 'city') {
+      const city = openCity(CITY_BASE, surfaceDetail < 2);
+      return { track, city, terrain: city.then(() => null), assets: Promise.all([title, loadSurfaceTextures(course, Math.max(1, surfaceDetail), photoTextures)]), apron: null };
+    }
     // Queue the worker script before the large pictures. Without workers, start the requests before doing the
     // heights synchronously on this thread.
     const heights = () => buildTerrainParallel(courseId, track, course.landform);
@@ -629,7 +648,7 @@ export class Game {
       course.id === 'kirifuri-lakeside' && surfaceDetail >= 2 ? loadTrafficModels(KIRIFURI_CARS) : null,
     ]);
     const apron = course.style === 'airbase' && surfaceDetail ? Promise.all([loadParkedJets(), loadServiceVehicles()]) : null;
-    return { track, terrain, assets, apron };
+    return { track, city: null, terrain, assets, apron };
   }
   /** how the last terrain was worked out (threads, ms, why not on workers): for probes */
   readonly terrainJob = terrainStats;
@@ -651,6 +670,7 @@ export class Game {
     this.remotes = new RemoteRacers(this.root, (id) => this.rideHeightOf(id), false, this.net);
     // the lights: all of them now, none later (the street lamps are one of them, whatever the course)
     registerLampField(this.renderer);
+    LightAtlas.renderer = () => this.renderer;
     registerRigLights(this.renderer);
     this.lights = new LightRig(this.quality);
     this.camera.layers.enable(PICTURE_LAYER);
@@ -852,6 +872,42 @@ export class Game {
     this.line = new RacingLine(this.track);
     await this.yieldFrame(0.25, '山の地形を生成中');
     // The track, racing line and road colliders can all be built while the scenery is still arriving.
+    this.city = null;
+    if (ahead.city) await this.buildCity(await ahead.city, ahead.assets);
+    else await this.buildCourse(course, ahead);
+    await this.yieldFrame(0.75, '夜景を灯しています');
+    this.env = buildEnvironment(this.terrain, this.lights, this.quality.surfaceDetail ?? 0, this.shading, this.scenery.lamps.filter((l) => l.lakefront));
+    this.shading = null;
+    if (this.quality.probe) reflectScenery(this.scenery.group, this.env.group, this.terrain);
+    this.dryMaterials = {};
+    this.vending = vendingSpot.on ? vendingSpot.position.clone() : null;
+    this.showWorld();
+    ready?.();
+    // (no frame between the world going into the scene and the compile that holds the picture: a frame there built
+    // every shader of the new world at once, on the main thread, and the compile then built them a second time)
+    this.emit({ type: 'loading', progress: 0.92, label: 'シェーダーを準備中' });
+    await this.precompile(true);
+    vegetationHold(false);
+    await this.yieldFrame(1, '準備完了');
+  }
+
+  /** what shades the course just built, on its way to its environment */
+  private shading: ShadeScene | null = null;
+
+  /** The free mode's town: only what lies round the start is made here, the rest while driving (`city/City.ts`). */
+  private async buildCity(files: CityFiles, assets: Promise<unknown>) {
+    await assets;
+    const { surfaceDetail = 0, shadows } = this.quality, near = [170, 170, 260, 340][surfaceDetail] ?? 260, far = [620, 620, 900, 1250][surfaceDetail] ?? 900;
+    vendingSpot.on = false;
+    const city = (this.city = new City(files, this.track, this.course.landform, this.lights, { detail: surfaceDetail, shadows, reach: { near, far } }));
+    this.physics = city.physics;
+    this.terrain = city.terrain;
+    this.scenery = city.scenery;
+    const p = this.track.pointAt(this.track.startS, 0);
+    await city.gather(p.x, p.z, near, (share) => this.emit({ type: 'loading', progress: 0.25 + share * 0.5, label: '街を建てています' }));
+  }
+
+  private async buildCourse(course: CourseInfo, ahead: ReturnType<Game['survey']>) {
     this.physics = new PhysicsWorld(this.track);
     const [terrain] = await Promise.all([
       ahead.terrain,
@@ -859,7 +915,7 @@ export class Game {
       // On a slow link use whatever has arrived. A later build gets the rest.
       ahead.apron && Promise.race([ahead.apron, new Promise<void>(r => setTimeout(r, PARKED_WAIT))]),
     ]);
-    this.terrain = terrain;
+    this.terrain = terrain!;
     await this.yieldFrame(0.5, '道路と森を配置中');
     // (every level of every species stays in the scene until its shader is compiled)
     vegetationHold(true);
@@ -879,26 +935,14 @@ export class Game {
       this.scenery.lampDepth = buildLampDepth(this.scenery.lamps, this.scenery.group);
     }
     const placed = orderScenery(this.scenery.group);
-    if (!placed.road || !placed.land) console.warn(`drawing order: ${courseId} has ${placed.road} road and ${placed.land} land meshes in their places (their names, drawOrder.ts)`);
+    if (!placed.road || !placed.land) console.warn(`drawing order: ${course.id} has ${placed.road} road and ${placed.land} land meshes in their places (their names, drawOrder.ts)`);
     // the shade beyond the shadow map, for the moon of this course and for the morning sun
     const shading = this.scenery.shadeScene;
     if (shading) {
       this.scenery.shades = { moon: bakeShade(shading, _v.set(...this.terrain.landform.moonDir).normalize()), sun: bakeShade(shading, new THREE.Vector3(...dawnSun(this.terrain.landform)).normalize()) };
       this.scenery.shadeScene = null;
     }
-    await this.yieldFrame(0.75, '夜景を灯しています');
-    this.env = buildEnvironment(this.terrain, this.lights, this.quality.surfaceDetail ?? 0, shading ?? null, this.scenery.lamps.filter((l) => l.lakefront));
-    if (this.quality.probe) reflectScenery(this.scenery.group, this.env.group, this.terrain);
-    this.dryMaterials = {};
-    this.vending = vendingSpot.on ? vendingSpot.position.clone() : null;
-    this.showWorld();
-    ready?.();
-    // (no frame between the world going into the scene and the compile that holds the picture: a frame there built
-    // every shader of the new world at once, on the main thread, and the compile then built them a second time)
-    this.emit({ type: 'loading', progress: 0.92, label: 'シェーダーを準備中' });
-    await this.precompile(true);
-    vegetationHold(false);
-    await this.yieldFrame(1, '準備完了');
+    this.shading = shading ?? null;
   }
 
   /** The course in `this.track` … `this.env` goes into the scene, under the time of day that is set. */
@@ -907,7 +951,8 @@ export class Game {
     // the dipped beams' cut-off rises towards the kerb of the course's country (one uniform: no shader changes)
     BEAM.kerb = this.course.keeps === 'right' ? -1 : 1;
     this.rain.setCovers(this.scenery.covers, this.scenery.lamps);
-    this.lights.lamps.show(this.scenery.lamps, this.scenery.lampDepth);
+    if (this.city) this.city.relight();
+    else this.lights.lamps.show(this.scenery.lamps, this.scenery.lampDepth);
     if (this.vending) this.lights.vending.position.copy(this.vending);
     this.lights.vending.intensity = this.vending ? 9 : 0;
     this.applyTimeOfDay(this.timeOfDay);
@@ -925,6 +970,7 @@ export class Game {
     this.env = w.env;
     this.dryMaterials = w.dry;
     this.vending = w.vending;
+    this.city = w.city;
     this.showWorld();
   }
 
@@ -934,12 +980,18 @@ export class Game {
    */
   private leaveWorld() {
     if (!this.scenery) return;
-    const w: World = { course: this.course, track: this.track, corners: this.corners, line: this.line, terrain: this.terrain, physics: this.physics, scenery: this.scenery, env: this.env, dry: this.dryMaterials, vending: this.vending, mb: 0 };
+    const w: World = { course: this.course, track: this.track, corners: this.corners, line: this.line, terrain: this.terrain, physics: this.physics, scenery: this.scenery, env: this.env, dry: this.dryMaterials, vending: this.vending, city: this.city, mb: 0 };
+    this.city = null;
     this.root.remove(w.scenery.group, w.env.group);
     this.scene.environment = null;
     // (the lamps' light and the haze stop pointing into the course that is gone)
     this.lights.lamps.intensity = 0;
     volume.lamps = [];
+    // (the free mode's town is not kept: it is made anew round wherever one comes in, in a few seconds)
+    if (w.city) {
+      this.disposeWorld(w);
+      return;
+    }
     if (this.keepBudget > 0) w.mb = gpuBytes(w.scenery.group, w.env.group) / 1e6;
     this.kept.set(w.course.id, w);
     this.trimKept();
@@ -1006,6 +1058,7 @@ export class Game {
     }
     free.forEach((x) => x.dispose());
     w.env.dispose();
+    w.city?.dispose();
     w.physics.dispose();
   }
 
@@ -1070,6 +1123,7 @@ export class Game {
     this.weatherGrip = lerp(1, WET_GRIP, wet);
     this.audio?.setRain(wet);
     this.lobby?.setLamps(lamps > 0.5 ? 1 : 0.5);
+    this.city?.dress(this.env.preset, this.env.preset.keyDir);
   }
 
   initAudio() {
@@ -1515,6 +1569,20 @@ export class Game {
     return true;
   }
 
+  /** the race camera as the player's vehicle wants it */
+  private cameraFor(carId: CarId) {
+    // a train: the high chase, and its first race starts in the cab view
+    const train = !!CAR_SPECS[carId].train;
+    const t = CAR_SPECS[carId].train;
+    // the cab view sits just behind the nose of the leading car, and never behind its face at the eye's height (the
+    // model's: `trainFaceZ`; the leading bogie, where the sim is, stands half the bogie spacing ahead of the car's origin)
+    const face = t ? trainFaceZ(carId, TRAIN_CAMERA.front.up, vehicleModelKey(carId, this.player!.visual.color)) : null;
+    const cab = t ? Math.max(trainNose(t) - 0.35, face === null ? -Infinity : face - trainCars(t)[0].bogies / 2 + 0.1) : 0;
+    this.chase.profile = t ? { ...TRAIN_CAMERA, front: { ...TRAIN_CAMERA.front, ahead: cab } } : CAR_SPECS[carId].bike ? BIKE_CAMERA : CAR_SPECS[carId].jet ? JET_CAMERA : CAR_SPECS[carId].tank ? TANK_CAMERA : CAR_CAMERA;
+    if (train !== this.cameraForTrain) this.chase.mode = train ? 'bumper' : 'chase';
+    this.cameraForTrain = train;
+  }
+
   startRace(cfg: RaceConfig) {
     if (!this.needs(this.raceVehicles(cfg), () => this.startRace(cfg))) return;
     this.clearRace();
@@ -1535,16 +1603,7 @@ export class Game {
       // without one (the seat's colour is their mark in the tags and the HUD, never a paint)
       color: cfg.online ? paintFor(cfg.carId, cfg.color) : cfg.color,
     });
-    // a train: the high chase, and its first race starts in the cab view
-    const train = !!CAR_SPECS[cfg.carId].train;
-    const t = CAR_SPECS[cfg.carId].train;
-    // the cab view sits just behind the nose of the leading car, and never behind its face at the eye's height (the
-    // model's: `trainFaceZ`; the leading bogie, where the sim is, stands half the bogie spacing ahead of the car's origin)
-    const face = t ? trainFaceZ(cfg.carId, TRAIN_CAMERA.front.up, vehicleModelKey(cfg.carId, this.player.visual.color)) : null;
-    const cab = t ? Math.max(trainNose(t) - 0.35, face === null ? -Infinity : face - trainCars(t)[0].bogies / 2 + 0.1) : 0;
-    this.chase.profile = t ? { ...TRAIN_CAMERA, front: { ...TRAIN_CAMERA.front, ahead: cab } } : CAR_SPECS[cfg.carId].bike ? BIKE_CAMERA : CAR_SPECS[cfg.carId].jet ? JET_CAMERA : CAR_SPECS[cfg.carId].tank ? TANK_CAMERA : CAR_CAMERA;
-    if (train !== this.cameraForTrain) this.chase.mode = train ? 'bumper' : 'chase';
-    this.cameraForTrain = train;
+    this.cameraFor(cfg.carId);
     if (cfg.online) {
       this.remotes.setPeers(cfg.online.peers, this.track, (slot) => {
         const g = grid!.get(slot)!;
@@ -1621,6 +1680,38 @@ export class Game {
 
   restart() {
     if (this.config) this.startRace(this.config);
+  }
+
+  /** Into the town (`switchCourse('shinjuku')` first): no line, no clock, any street. */
+  startRoam(cfg: RoamConfig) {
+    if (!this.city || !this.needs([{ carId: cfg.carId, color: cfg.color }], () => this.startRoam(cfg))) return;
+    this.clearRace();
+    this.config = null;
+    this.player = this.createRacer(cfg.carId, this.track.startS - 14, 0.6, { headlights: true, color: cfg.color });
+    if (cfg.at) this.placeInCity(this.player, cfg.at.x, cfg.at.z, cfg.at.heading);
+    this.cameraFor(cfg.carId);
+    this.player.sim.autoShift = this.autoShift || !gearChoice(this.player.sim.spec);
+    const spec = CAR_SPECS[cfg.carId];
+    this.hud.turbo = spec.engine.turbo;
+    this.hud.jet = false;
+    this.hud.redline = spec.engine.redline;
+    this.hud.online = null;
+    this.hud.corner = null;
+    this.hud.wrongWay = false;
+    this.topSpeed = 0;
+    this.chase.reset();
+    this.accumulator = 0;
+    this.paused = false;
+    void this.precompile();
+    if (this.audio) this.audio.engine('player', this.player.sim.spec);
+    this.setPhase('roam');
+  }
+
+  private placeInCity(r: Racer, x: number, z: number, heading: number) {
+    const y = this.city!.physics.heightAt(x, z) ?? this.terrain.heightAt(x, z);
+    r.sim.reset(_v.set(x, y, z), heading, 0);
+    r.visual.refresh();
+    motionCut();
   }
 
   // ------------------------------------------------------------- guns
@@ -1999,12 +2090,15 @@ export class Game {
     const phase = this.phase;
     // ---- input / AI
     if (this.player) {
-      if (phase === 'racing') {
+      if (phase === 'racing' || phase === 'roam') {
         if (this.player.finished || this.autoDrive) {
           // AI-controlled player (after the finish, or autodrive testing) — see driveAI
         } else {
           this.input.poll(dt, this.player.input);
-          if (this.input.menuPressed('reset')) this.respawn(this.player);
+          if (this.input.menuPressed('reset')) {
+            if (this.city) this.recover(this.player);
+            else this.respawn(this.player);
+          }
           if (this.input.menuPressed('horn')) this.audio?.horn('short');
         }
       } else if (phase === 'countdown') {
@@ -2024,6 +2118,7 @@ export class Game {
     this.accumulator += dt;
     let steps = 0;
     const racers = this.racers();
+    this.city?.physics.round(racers.map((r) => r.sim.position));
     const maxSteps = 8 * Math.ceil(this.timeScale);
     while (this.accumulator >= PHYSICS_DT && steps < maxSteps) {
       this.driveAI(phase);
@@ -2237,8 +2332,22 @@ export class Game {
     return clamp(Math.max(gentle, need / brakes), 0, 1);
   }
 
+  /** In the town: upright again on the ground where it is. */
+  private recover(r: Racer) {
+    const p = r.sim.position, f = r.sim.forward;
+    this.placeInCity(r, p.x, p.z, Math.atan2(f.x, f.z));
+    r.flippedTime = 0;
+    this.breakTyreFx(0);
+  }
+
   private trackRacer(r: Racer, dt: number) {
     const p = r.sim.position;
+    if (this.city) {
+      r.flippedTime = r.sim.isFlipped ? r.flippedTime + dt : 0;
+      const ground = this.terrain.heightAt(p.x, p.z);
+      if (r.flippedTime > 2 || p.y < ground - 14) this.recover(r);
+      return;
+    }
     r.proj = this.track.project(p.x, p.y, p.z, r.proj.index, r.proj);
     const onRoad = Math.abs(r.proj.lateral) < this.track.width[r.proj.index] / 2 + 1 && Math.abs(r.proj.height) < 3;
     const design = this.track.design;
