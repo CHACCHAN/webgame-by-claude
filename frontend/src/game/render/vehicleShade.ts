@@ -601,7 +601,7 @@ export function measureCar(frame: THREE.Object3D, of: THREE.Object3D = frame): S
   let k = 0, y0 = Infinity, y1 = -Infinity, za = Infinity, zb = -Infinity;
   for (const { position, matrix } of parts) {
     // (off the buffer itself: three.js' getters took 25–130 ms for a car's 120 000 vertices, a whole stop of the picture)
-    const own = 'data' in position ? position : null, array = own ? own.data.array : position.array;
+    const own = 'data' in position ? position : null, array = (own ? own.data.array : position.array) as Float32Array | Int16Array;
     const stride = own ? own.data.stride : position.itemSize, e = matrix.elements;
     // (whole numbers stand for −1…1)
     const full = position.normalized ? Math.round(1 / THREE.MathUtils.denormalize(1, array)) : 1, least = position.normalized ? -1 : -Infinity;
