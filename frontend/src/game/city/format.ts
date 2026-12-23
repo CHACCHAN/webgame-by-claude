@@ -41,7 +41,7 @@ export interface Wall {
 }
 
 export interface Building {
-  /** the outline (cm), counter-clockwise seen from above with z down (outside on the left of the way round) */
+  /** the outline (cm), clockwise on a map with north up: outside is on the left of the way round */
   ring: number[];
   /** ground at the building, height of the roof above it (dm) */
   base: number;
@@ -49,7 +49,7 @@ export interface Building {
   storeys: number;
   /** USE */
   use: number;
-  /** 0 timber, 1 quasi-fireproof, 2 fireproof (steel, concrete) */
+  /** 0 timber, 1 quasi-fireproof, 2 fireproof (steel, concrete), 3 stands over a street: open up to 5 m */
   build: number;
   /** its quarter: index into the city's list of names */
   town: number;
