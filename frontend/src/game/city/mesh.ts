@@ -80,6 +80,30 @@ export class Ints {
   }
 }
 
+/** four small numbers a vertex */
+export class Fours<T extends Uint8Array | Int8Array> {
+  private a: T;
+  n = 0;
+  constructor(private readonly make: new (n: number) => T, size = 1 << 12) {
+    this.a = new make(size);
+  }
+  push(x: number, y: number, z: number, w: number) {
+    if (this.n + 4 > this.a.length) {
+      const b = new this.make(this.a.length * 2);
+      b.set(this.a);
+      this.a = b;
+    }
+    const { a } = this;
+    a[this.n++] = x;
+    a[this.n++] = y;
+    a[this.n++] = z;
+    a[this.n++] = w;
+  }
+  get out(): T {
+    return this.a.slice(0, this.n) as T;
+  }
+}
+
 /** what a worker hands over: plain arrays by attribute name (`:4` marks how many numbers a vertex has) */
 export interface Buffers {
   attributes: Record<string, { array: Float32Array | Uint8Array | Int8Array | Uint16Array; size: number; normalized?: boolean }>;
@@ -89,23 +113,27 @@ export const buffersOf = (b: Buffers): ArrayBufferLike[] => [...Object.values(b.
 /** 16 bit indices where they reach */
 export const small = (index: Uint32Array, vertices: number) => (vertices < 65536 ? Uint16Array.from(index) : index);
 
+const root = (v: number) => Math.round(255 * Math.sqrt(Math.min(1, Math.max(0, v))));
+
 /**
- * Solid parts in one colour each: position, normal, colour (0 … 1, linear), and what they are made of
- * (`STUFF`, a layer of the city's surfaces) with places on it in metres.
+ * Solid parts in one colour each: position, normal, colour, and what they are made of (`STUFF`): 20 bytes a vertex,
+ * for there are half a million of them round the player. The colour is kept as the square root of its linear value
+ * (`surfaces.ts` squares it again); a signal's lamp keeps its three numbers there instead (`signalPaint`).
  */
 export class Solids {
   readonly pos = new Floats();
-  readonly nor = new Floats();
-  /** r, g, b, stuff */
-  readonly look = new Floats();
+  private readonly nor = new Fours(Int8Array);
+  /** √r, √g, √b, stuff */
+  private readonly look = new Fours(Uint8Array);
   readonly index = new Ints();
   get count() {
     return this.pos.n / 3;
   }
   vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number, c: Paint) {
     this.pos.push3(x, y, z);
-    this.nor.push3(nx, ny, nz);
-    this.look.push4(c[0], c[1], c[2], c[3]);
+    this.nor.push(Math.round(127 * nx), Math.round(127 * ny), Math.round(127 * nz), 0);
+    if (c[3] === STUFF.signal) this.look.push(c[0] & 255, c[1] + 2 * (c[0] >> 8), c[2], c[3]);
+    else this.look.push(root(c[0]), root(c[1]), root(c[2]), c[3]);
     return this.count - 1;
   }
   /** a flat face, its corners counter-clockwise seen from the front */
@@ -167,14 +195,20 @@ export class Solids {
   }
   buffers(): Buffers {
     const n = this.count;
-    return { attributes: { position: { array: this.pos.out, size: 3 }, normal: { array: this.nor.out, size: 3 }, look: { array: this.look.out, size: 4 } }, index: small(this.index.out, n) };
+    return { attributes: { position: { array: this.pos.out, size: 3 }, normal: { array: this.nor.out, size: 4, normalized: true }, look: { array: this.look.out, size: 4, normalized: true } }, index: small(this.index.out, n) };
   }
 }
 export type V3 = [number, number, number];
 /** linear r, g, b and the layer of STUFF */
 export type Paint = [number, number, number, number];
 /** the surfaces solid parts are made of */
-export const STUFF = { concrete: 0, tile: 1, siding: 2, metal: 3, plaster: 4, roofTile: 5, membrane: 6, wood: 7, glass: 8, stone: 9, brick: 10, rust: 11 } as const;
+export const STUFF = {
+  concrete: 0, tile: 1, siding: 2, metal: 3, plaster: 4, roofTile: 5, membrane: 6, wood: 7, glass: 8, stone: 9, brick: 10, rust: 11,
+  /** glossy paint on steel; leaves; a block wall; a wire net (cut out) */
+  paint: 12, leaf: 13, block: 14, net: 15,
+  /** what shines: a street lamp's lens, a lit board, a signal's lamp (colour: controller, phase, which lamp) */
+  lamp: 16, board: 17, signal: 18,
+} as const;
 
 /** '#rrggbb' → linear */
 export const linear = (hex: string): [number, number, number] => {

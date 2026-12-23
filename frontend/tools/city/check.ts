@@ -1,0 +1,145 @@
+// Holds what the steps wrote against the ground, from the files alone: is every painted spot on a carriageway, does
+// nothing stand on one, in a building, in water, over an opening or in something else?
+//   CITY_WORK=… npx tsx tools/city/check.ts   (LIST=<n> names the worst places)
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { GLYPH_SIZE, PROP, RUN, type Bar, type Glyph, type Line, type Prop, type Run } from '../../src/game/city/format';
+import { AREA, TILE } from './area';
+import { Grid } from './raster';
+import { CELL, cellOf, loadCity, log, json, tileOf, work } from './streets';
+
+const c = loadCity();
+/** the carriageways of bridges that the ground's labels do not show */
+const ways = existsSync(path.join(work, 'deckways.json')) ? json<{ edge: number; ring: number[] }[]>('deckways.json').map(({ ring: r }) => {
+  let a = Infinity, b = -Infinity, u = Infinity, v = -Infinity;
+  for (let i = 0; i < r.length; i += 2) (a = Math.min(a, r[i])), (b = Math.max(b, r[i])), (u = Math.min(u, r[i + 1])), (v = Math.max(v, r[i + 1]));
+  const g = new Grid(Math.floor(a) - 1, Math.floor(u) - 1, CELL, Math.ceil((b - a + 3) / CELL), Math.ceil((v - u + 3) / CELL));
+  g.fill(r);
+  return g;
+}) : [];
+/** 0 = on a carriageway; 1 = on one that deckways.json has to put right first; 2 = beside it */
+const under = c.under.map((u) => ({ u, pts: u.pts, half: u.half }));
+function off(x: number, z: number, level: number): 0 | 1 | 2 {
+  const k = cellOf(x, z);
+  if (k < 0) return 2;
+  if (level === 2) {
+    for (const { pts, half } of under) for (let i = 0; i + 5 < pts.length; i += 3) {
+      const dx = pts[i + 3] - pts[i], dz = pts[i + 4] - pts[i + 1], l = Math.hypot(dx, dz) || 1, t = ((x - pts[i]) * dx + (z - pts[i + 1]) * dz) / l;
+      if (t > -0.3 && t < l + 0.3 && Math.abs((x - pts[i]) * dz - (z - pts[i + 1]) * dx) / l < half + 0.05) return 0;
+    }
+    return 2;
+  }
+  if (level === 1) return !c.deck[k] ? 2 : c.label[k] === 2 || c.label[k] === 3 ? (ways.some((g) => g.at(x, z) >= 100) ? 1 : 2) : 0;
+  return c.surface[k] === 0 && !c.hole(x, z) ? 0 : 2;
+}
+const sum: Record<string, [number, number, number]> = {}, worst: { what: string; x: number; z: number; share: number }[] = [];
+const test = (what: string, spots: Iterable<[number, number]>, level: number) => {
+  const s = (sum[what] ??= [0, 0, 0]);
+  let n = 0, bad = 0, x0 = 0, z0 = 0;
+  for (const [x, z] of spots) {
+    const v = off(x, z, level);
+    s[v]++, n++;
+    if (v === 2) bad++;
+    (x0 = x), (z0 = z);
+  }
+  if (bad > 3 && bad / n > 0.2) worst.push({ what, x: x0, z: z0, share: bad / n });
+};
+function* rect(x: number, z: number, a: number, w: number, l: number): Generator<[number, number]> {
+  const t = (a / 256) * 2 * Math.PI, dx = Math.sin(t), dz = Math.cos(t), nu = Math.max(1, Math.round(l / 0.25)), nv = Math.max(1, Math.round(w / 0.25));
+  for (let u = 0; u < nu; u++) for (let v = 0; v < nv; v++) {
+    const p = ((u + 0.5) / nu - 0.5) * l, q = ((v + 0.5) / nv - 0.5) * w;
+    yield [x + dx * p - dz * q, z + dz * p + dx * q];
+  }
+}
+function* stroke(l: Line, ox: number, oz: number): Generator<[number, number]> {
+  let s = l.on ? l.phase / 10 : 0;
+  const on = l.on / 10, period = on + l.off / 10;
+  for (let k = 2; k < l.pts.length; k += 2) {
+    const ax = l.pts[k - 2] / 100, az = l.pts[k - 1] / 100, dx = l.pts[k] / 100 - ax, dz = l.pts[k + 1] / 100 - az, d = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(d / 0.25));
+    for (let u = 0; u < n; u++) {
+      const f = (u + 0.5) / n;
+      if (!period || (s + d * f) % period < on) for (const v of [-0.5, 0, 0.5]) yield [ox + ax + dx * f - (dz / (d || 1)) * v * (l.width / 100), oz + az + dz * f + (dx / (d || 1)) * v * (l.width / 100)];
+    }
+    s += d;
+  }
+}
+for (const text of readFileSync(path.join(work, 'marks.ndjson'), 'utf8').trim().split('\n')) {
+  const t = JSON.parse(text) as { i: number; j: number; lines: Line[]; bars: Bar[]; glyphs: Glyph[] }, ox = AREA.x0 + t.i * TILE, oz = AREA.z0 + t.j * TILE;
+  for (const l of t.lines) test('lines', stroke(l, ox, oz), l.level);
+  for (const b of t.bars) test(b.zebra ? 'crossings' : 'stop lines', rect(ox + b.x / 100, oz + b.z / 100, b.a, b.w / 100, b.l / 100), b.level);
+  for (const g of t.glyphs) test('writing', rect(ox + g.x / 100, oz + g.z / 100, g.a, GLYPH_SIZE[g.g][0], GLYPH_SIZE[g.g][1]), g.level);
+}
+let all = 0, bad = 0;
+for (const [k, [a, b, d]] of Object.entries(sum)) {
+  (all += a + b + d), (bad += d);
+  log(`${k}: ${a + b + d} spots, off the carriageway ${((100 * d) / (a + b + d)).toFixed(3)} %, on bridges to be put right by deckways.json ${((100 * b) / (a + b + d)).toFixed(3)} %`);
+}
+log(`all paint: ${((100 * bad) / all).toFixed(3)} % off the carriageway`);
+worst.sort((a, b) => b.share - a.share);
+if (process.env.LIST) for (const w of worst.slice(0, +process.env.LIST)) console.log(w.what, w.x.toFixed(1), w.z.toFixed(1), w.share.toFixed(2));
+log(`${worst.length} pieces more than a fifth off`);
+
+// ---- the things
+if (existsSync(path.join(work, 'props.ndjson'))) {
+  const built = readFileSync(path.join(work, 'built.bin')), SOLID = new Set([0, 8, 9, 10, 12]), GROUND: Record<number, string> = { 0: 'a carriageway', 8: 'the tracks', 9: 'water', 10: 'an opening', 12: 'a building site' };
+  /** what is wrong with a place, '' = nothing */
+  const wrong = (x: number, z: number, level: number) => {
+    const k = cellOf(x, z), t = tileOf(x, z);
+    if (k < 0 || t < 0 || !c.zone[t]) return 'nowhere';
+    if (level === 1) return !c.deck[k] ? 'the air' : off(x, z, 1) < 2 ? 'a carriageway' : '';
+    if (level === 2) return 'an underpass';
+    return SOLID.has(c.surface[k]) ? GROUND[c.surface[k]] : built[k] > 127 ? 'a building' : c.hole(x, z) ? 'an opening' : '';
+  };
+  const name = Object.fromEntries(Object.entries(PROP).map(([k, v]) => [v, k])), bad: Record<string, number> = {}, where: string[] = [];
+  const fault = (what: string, x: number, z: number) => ((bad[what] = (bad[what] ?? 0) + 1), where.push(`${what} ${x.toFixed(1)} ${z.toFixed(1)}`));
+  /** half the size of what stands on the ground: along the way it faces, across it (m) */
+  const half = (p: Prop): [number, number] => (p.t === PROP.subway ? [2.5, 1.2] : p.t === PROP.busStop && p.p ? [0.6, 1.8] : p.t === PROP.piece ? ([[0.06, 0.06], [0.25, 0.25], [0.05, 0.05], [0.25, 0.5], [0.3, 0.9], [0.25, 0.7], [0.05, 0.05], [0.45, 0.45], [0.3, 0.3]][p.p] as [number, number]) : p.t === PROP.tree ? [0.18, 0.18] : [0.1, 0.1]);
+  const all: { p: Prop; x: number; z: number; box: [number, number][] }[] = [], cells = new Map<number, number[]>(), cell = (x: number, z: number) => Math.floor(x / 4) * 8192 + Math.floor(z / 4);
+  const inside = (o: (typeof all)[number], x: number, z: number, grow = 0) => {
+    const t = (o.p.a / 256) * 2 * Math.PI, dx = Math.sin(t), dz = Math.cos(t), [a, b] = half(o.p), rx = x - o.x, rz = z - o.z;
+    return Math.abs(rx * dx + rz * dz) <= a + grow && Math.abs(-rx * dz + rz * dx) <= b + grow;
+  };
+  const runs: { r: Run; ox: number; oz: number }[] = [];
+  let most = 0;
+  for (const text of readFileSync(path.join(work, 'props.ndjson'), 'utf8').trim().split('\n')) {
+    const t = JSON.parse(text) as { i: number; j: number; props: Prop[]; runs: Run[] }, ox = AREA.x0 + t.i * TILE, oz = AREA.z0 + t.j * TILE;
+    most = Math.max(most, t.props.length);
+    for (const p of t.props) {
+      const x = ox + p.x / 100, z = oz + p.z / 100, a = (p.a / 256) * 2 * Math.PI, dx = Math.sin(a), dz = Math.cos(a), [u, v] = half(p);
+      if (tileOf(x, z) !== t.j * 64 + t.i) fault('a thing in another tile', x, z);
+      const box = [[0, 0], [u, v], [u, -v], [-u, v], [-u, -v], [u, 0], [-u, 0]].map(([q, w]): [number, number] => [x + dx * q - dz * w, z + dz * q + dx * w]);
+      const w = box.map((q) => wrong(q[0], q[1], p.level)).find((q) => q);
+      if (w) fault(`${name[p.t]} on or in ${w}`, x, z);
+      const n = all.push({ p, x, z, box }) - 1;
+      (cells.get(cell(x, z)) ?? cells.set(cell(x, z), []).get(cell(x, z))!).push(n);
+    }
+    for (const r of t.runs) runs.push({ r, ox, oz });
+  }
+  const round = (x: number, z: number) => [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => cells.get(cell(x + 4 * a, z + 4 * b)) ?? []));
+  all.forEach((o, n) => {
+    for (const m of round(o.x, o.z)) if (m > n && all[m].p.level === o.p.level && (all[m].box.some((q) => inside(o, q[0], q[1], 0.02)) || o.box.some((q) => inside(all[m], q[0], q[1], 0.02)))) fault(`${name[o.p.t]} in ${name[all[m].p.t]}`, o.x, o.z);
+  });
+  const length: Record<string, [number, number]> = {}, kinds = Object.fromEntries(Object.entries(RUN).map(([k, v]) => [v, k]));
+  for (const { r, ox, oz } of runs) {
+    const s = (length[kinds[r.t]] ??= [0, 0]);
+    for (let k = 2; k < r.pts.length; k += 2) {
+      const ax = ox + r.pts[k - 2] / 100, az = oz + r.pts[k - 1] / 100, dx = ox + r.pts[k] / 100 - ax, dz = oz + r.pts[k + 1] / 100 - az, L = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(L / 0.25));
+      let walls = 0;
+      for (let u = 0; u < n; u++) {
+        const x = ax + (dx * (u + 0.5)) / n, z = az + (dz * (u + 0.5)) / n;
+        if (r.t === RUN.wires) {
+          const q = cellOf(x, z);
+          if (built[q] > 150 || c.deck[q]) walls++;
+          continue;
+        }
+        if (wrong(x, z, r.level)) s[1] += L / n;
+        if (r.t !== RUN.fence) for (const m of round(x, z)) if (all[m].p.level === r.level && !(r.t === RUN.hedge && (all[m].p.t === PROP.tree || all[m].p.t === PROP.lamp)) && inside(all[m], x, z, 0.02)) fault(`${kinds[r.t]} through ${name[all[m].p.t]}`, x, z);
+      }
+      s[0] += L;
+      if (walls > 6) fault('wires over a roof or a bridge', ax, az);
+    }
+  }
+  log(`${all.length} things (at most ${most} in one tile), ${runs.length} runs: ${Object.entries(length).map(([k, [a, b]]) => `${k} ${(a / 1000).toFixed(1)} km${k === 'wires' ? '' : ` (${b.toFixed(1)} m on wrong ground)`}`).join(', ')}`);
+  log(where.length ? `${where.length} faults: ${Object.entries(bad).sort((p, q) => q[1] - p[1]).map(([k, v]) => `${k} ${v}`).join(', ')}` : 'no thing stands where it may not');
+  if (process.env.LIST) console.log(where.slice(0, +process.env.LIST).join('\n'));
+}

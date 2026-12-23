@@ -136,13 +136,17 @@ export class Track {
       y += g[i] * DS;
       h += k[i] * DS;
     }
+    if (design.line) {
+      this.follow(design.line);
+      widen.fill(0);
+    }
     const widenSm = movingAverage(widen, 30);
     const bankRaw = new Float64Array(n);
     for (let i = 0; i < n; i++) {
       this.width[i] = widthBase[i] + widenSm[i];
       this.pave[i] = paveBase[i] + widenSm[i];
       // Bank into the corner, capped at ~4.5 degrees.
-      bankRaw[i] = design.flat ? 0 : clamp(k[i] * 3.2, -0.08, 0.08);
+      bankRaw[i] = design.flat || design.line ? 0 : clamp(k[i] * 3.2, -0.08, 0.08);
     }
     const bankSm = movingAverage(bankRaw, 30);
 
@@ -180,6 +184,33 @@ export class Track {
       if (!list) this.grid.set(key, (list = []));
       list.push(i);
     }
+  }
+
+  /** Lays the samples along a given line, evenly, and reads heading and curvature off them. */
+  private follow(line: readonly (readonly [number, number, number])[]) {
+    const n = this.count, run = [0];
+    for (let i = 1; i < line.length; i++) run.push(run[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][2] - line[i - 1][2]));
+    const total = run[run.length - 1];
+    for (let i = 0, k = 1; i < n; i++) {
+      const s = (total * i) / (n - 1);
+      while (k < line.length - 1 && run[k] < s) k++;
+      const a = line[k - 1], b = line[k], f = clamp((s - run[k - 1]) / (run[k] - run[k - 1] || 1), 0, 1);
+      for (let c = 0; c < 3; c++) this.pos[i * 3 + c] = a[c] + (b[c] - a[c]) * f;
+    }
+    const raw = new Float64Array(n);
+    for (let i = 0, last = 0; i < n; i++) {
+      const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2);
+      let h = Math.atan2(this.pos[b * 3] - this.pos[a * 3], this.pos[b * 3 + 2] - this.pos[a * 3 + 2]);
+      // (one unbroken angle: no jump at half a turn)
+      if (i) h += Math.round((last - h) / (2 * Math.PI)) * 2 * Math.PI;
+      raw[i] = last = h;
+    }
+    const h = movingAverage(raw, 5);
+    for (let i = 0; i < n; i++) this.heading[i] = h[i];
+    const bend = new Float64Array(n);
+    for (let i = 0; i < n; i++) bend[i] = (h[Math.min(n - 1, i + 1)] - h[Math.max(0, i - 1)]) / ((Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * DS);
+    const c = movingAverage(bend, 9);
+    for (let i = 0; i < n; i++) this.curvature[i] = c[i];
   }
 
   private cellKey(x: number, z: number) {

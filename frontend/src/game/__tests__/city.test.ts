@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { KIND, POINTS, decodeRoads, decodeSheet, emptyTile, encodeRoads, encodeSheet, type Roads, type Sheet } from '../city/format';
+import { dashed } from '../../../tools/city/lanes';
+import { HOLD, KIND, POINTS, decodeRoads, decodeSheet, emptyTile, encodeRoads, encodeSheet, signalOf, signalP, type Roads, type Sheet } from '../city/format';
+import { ALL_RED, light, walk } from '../city/signals';
 
 describe('the city\'s data', () => {
   it('comes back from a sheet as it went in', () => {
@@ -25,8 +27,67 @@ describe('the city\'s data', () => {
   it('comes back from the network as it went in', () => {
     const g: Roads = {
       names: ['', '明治通り'], nodes: [{ x: -100, z: 20, signal: 1 }, { x: 900, z: -400, signal: 0 }], controllers: [{ cycle: 0, offset: 0, split: 0 }, { cycle: 90, offset: 12, split: 0.55 }],
-      streets: [{ a: 0, b: 1, cls: 5, link: false, oneway: false, fwd: 2, back: 2, level: 1, limit: 50, name: 1, line: [-100, 20, 300, 25, 900, -400], l: 72, r: 70, pl: 30, pr: 0, ma: 90, mb: 0, y: [3300, 3310, 3290], turn: [9, 6] }],
+      streets: [{ a: 0, b: 1, cls: 5, link: false, oneway: false, fwd: 2, back: 2, level: 1, limit: 50, name: 1, line: [-100, 20, 300, 25, 900, -400], l: 72, r: 70, pl: 30, pr: 0, ma: 90, mb: 0, y: [3300, 3310, 3290], turn: [9, 6],
+        holds: [{ at: 120, back: true, kind: HOLD.stop, signal: 0, phase: 0 }, { at: 700, back: false, kind: HOLD.signal, signal: 1, phase: 1 }] }],
     };
     expect(decodeRoads(encodeRoads(g))).toEqual(g);
+  });
+});
+
+describe('the city\'s signals', () => {
+  const controllers = [{ cycle: 90, offset: 0, split: 0.5 }, { cycle: 120, offset: 47, split: 0.62 }, { cycle: 140, offset: 139, split: 0.42 }];
+  it('never let two ways go at once, and give both their turn', () => {
+    for (const c of controllers) for (const p of [0, 1] as const) {
+      const q = p ? 0 : 1, seen = new Set<string>();
+      let since = Infinity;
+      // (from before the clock's zero on, over two rounds)
+      for (let t = -c.cycle; t < c.cycle; t += 0.25) {
+        const mine = light(c, p, t), other = light(c, q, t), people = walk(c, p, t);
+        seen.add(mine), seen.add(people);
+        if (mine !== 'red') expect(other, `${t}`).toBe('red');
+        // people walk beside the traffic of their phase only, and are across before its yellow
+        if (people !== 'stop') expect(mine, `${t}`).toBe('green');
+        if (mine === 'yellow') expect(people).toBe('stop');
+        expect(light(c, p, t + 3 * c.cycle)).toBe(mine);
+        // all is red for a moment before the other way may go
+        since = mine === 'red' ? since + 0.25 : 0;
+        if (other === 'green') expect(since).toBeGreaterThanOrEqual(ALL_RED);
+      }
+      expect([...seen].sort()).toEqual(['blink', 'green', 'red', 'stop', 'walk', 'yellow']);
+    }
+  });
+
+  it('keep controller, phase and arm in one number', () => {
+    for (const [c, p, a] of [[0, 0, 0], [668, 1, 7], [57, 0, 3]] as const) expect(signalOf(signalP(c, p, a))).toEqual({ controller: c, phase: p, arm: a });
+  });
+});
+
+describe('a dashed line across the tiles', () => {
+  it('goes on in the next tile where it stopped in the one before', () => {
+    const pts = [3.3, 5, 90, 31, 170.2, 128, 171, 260.7, 402, 251], on = 5, period = 11, phase = 7.25;
+    /** how far along the line a point on it lies */
+    const at = (x: number, z: number) => {
+      for (let k = 2, s = 0; k < pts.length; k += 2) {
+        const dx = pts[k] - pts[k - 2], dz = pts[k + 1] - pts[k - 1], L = Math.hypot(dx, dz), t = ((x - pts[k - 2]) * dx + (z - pts[k - 1]) * dz) / L;
+        if (t > -1e-6 && t < L + 1e-6 && Math.abs((x - pts[k - 2]) * dz - (z - pts[k - 1]) * dx) / L < 1e-6) return s + t;
+        s += L;
+      }
+      throw new Error(`(${x}, ${z}) is not on the line`);
+    };
+    const pieces = dashed(pts, 128, 0, 0, phase, period);
+    expect(pieces.length).toBeGreaterThan(5);
+    for (const p of pieces) {
+      let s = 0;
+      for (let k = 2; k < p.pts.length; k += 2) {
+        const ax = p.pts[k - 2], az = p.pts[k - 1], dx = p.pts[k] - ax, dz = p.pts[k + 1] - az, L = Math.hypot(dx, dz);
+        for (const f of [0.1, 0.37, 0.5, 0.82]) {
+          const x = ax + dx * f, z = az + dz * f;
+          expect([Math.floor(x / 128), Math.floor(z / 128)]).toEqual([p.i, p.j]);
+          expect((p.phase + s + L * f) % period < on).toBe((phase + at(x, z)) % period < on);
+        }
+        s += L;
+      }
+    }
+    expect(pieces.reduce((s, p) => s + p.length, 0)).toBeCloseTo(at(402, 251), 6);
   });
 });

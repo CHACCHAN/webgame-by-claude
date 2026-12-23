@@ -511,6 +511,9 @@ export const VEHICLE_ORDER: CarId[] = [...CAR_ORDER, ...BIKE_ORDER, ...(RELEASED
 /** what a player may drive on a course (the fighters only at Edwards) */
 export const vehiclesFor = (courseId: string): CarId[] => VEHICLE_ORDER.filter((id) => !CAR_SPECS[id].jet || CAR_SPECS[id].jet!.courses.includes(courseId));
 
+/** what a player may drive in the free mode: whatever runs on every course, i.e. no fighters (the server's rule is `App\Support\Vehicles::inCity`) */
+export const roamVehicles = (): CarId[] => VEHICLE_ORDER.filter((id) => !CAR_SPECS[id].jet);
+
 /** one fixed ratio (trains, the cockroach, electric cars, the fighters, the 10式's HMT) */
 export const singleRatio = (spec: CarSpec) => spec.gears.length === 1;
 

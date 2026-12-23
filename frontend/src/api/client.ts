@@ -3,6 +3,7 @@ import type { CarId } from '../game/vehicle/carSpecs';
 import type { EncodedGhost } from '../game/race/Ghost';
 import type { TimeOfDay } from '../game/render/Environment';
 import { APP_VERSION } from '../version';
+import { roamApi } from './roam';
 
 export const CLIENT_VERSION = APP_VERSION;
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api';
@@ -137,6 +138,8 @@ export interface PlayerProfile {
   member: boolean;
   bests: { track_id: string; car_id: CarId; best_ms: number; runs: number }[];
   best_runs: { run_id: number; track_id: string; car_id: CarId; time_ms: number; sector_ms: number[]; has_ghost: boolean; created_at: string }[];
+  /** battles of the free mode won and lost */
+  battles: { wins: number; losses: number };
 }
 
 export interface RoomMember {
@@ -340,7 +343,10 @@ export const api = {
       request<RoomState>(`/rooms/${encodeURIComponent(code)}/rematch`, { method: 'POST', body: JSON.stringify(to) }, p.token),
   },
 
-  /** Signed authorization for the room's presence channel (Pusher protocol, served by Laravel). */
+  /** The free mode: street scenes of a city, and the battles players ask each other for there. */
+  roam: roamApi(request),
+
+  /** Signed authorization for a presence channel, a room's or a street scene's (Pusher protocol, served by Laravel). */
   channelAuth: (p: StoredPlayer, socketId: string, channelName: string) =>
     request<{ auth: string; channel_data: string }>('/broadcasting/auth', { method: 'POST', body: JSON.stringify({ socket_id: socketId, channel_name: channelName }) }, p.token),
 

@@ -93,6 +93,32 @@ describe('state codec', () => {
     expect(decodeState(encodeState(state({ br: 0, ep: 3 })))!).toMatchObject({ br: 0, ep: 3 });
   });
 
+  it('holds a place anywhere in a city to the millimetre', () => {
+    // (Shinjuku: ±4096 m by ±3584 m, up to a roof or a viaduct 60 m up)
+    for (const p of [[4096.4567, 59.9994, -3584.1235], [-4099.9994, 0.0004, 3589.9996], [0.0005, -2.5, 1234.5678]] as [number, number, number][]) {
+      const back = decodeState(JSON.parse(JSON.stringify(encodeState(state({ p })))))!;
+      for (let i = 0; i < 3; i++) expect(Math.abs(back.p[i] - p[i])).toBeLessThanOrEqual(0.0005 + 1e-9);
+    }
+  });
+
+  it('says how long the next packet may take when it is told to, and in a race nothing of it', () => {
+    const plain = encodeState(state({ tu: 1.2, gp: -0.1, dep: 2 }));
+    // (rounded up to 20 ms: the packet is never later than it says)
+    for (const [gap, said] of [[1000 / 30, 40], [1000 / 12, 100], [250, 260], [1000, 1000], [5000, 1260]]) {
+      const wire = encodeState(state({ tu: 1.2, gp: -0.1, dep: 2, gap }));
+      expect(wire.every(Number.isSafeInteger)).toBe(true);
+      expect(wire.length).toBe(plain.length);
+      const back = decodeState(wire)!;
+      expect(back.gap).toBe(said);
+      expect(said).toBeGreaterThanOrEqual(Math.min(gap, 1260));
+      // the flags and the gun below it are untouched, and an older build reads the same as before
+      expect({ ...back, gap: undefined }).toEqual({ ...decodeState(plain)!, gap: undefined });
+    }
+    expect(decodeState(plain)!.gap).toBeUndefined();
+    expect(encodeState(state({ tu: 1.2, gp: -0.1, dep: 2, gap: 0 }))).toEqual(plain);
+    expect(decodeState(encodeState(state({ gap: 1000 })))!.tu).toBeUndefined();
+  });
+
   it('drops what is not a state of this build', () => {
     const wire = encodeState(state());
     expect(decodeState(null)).toBeNull();
@@ -279,6 +305,21 @@ describe('path between packets', () => {
     expect(a.position.z - state().p[2]).toBeCloseTo(40 * (COAST + (COAST_END - COAST) / 2), 6);
   });
 
+  it('believes a sender who says that the next packet will take longer', () => {
+    // a second between two packets: it drives on for that long and a little more, then stops as the others do
+    expect(coast(1, 1)).toEqual([1, 1]);
+    expect(coast(1.2, 1)[1]).toBe(1);
+    expect(coast(1.2 + COAST_END - COAST, 1)[1]).toBe(0);
+    expect(coast(9, 1)[0]).toBeCloseTo(1.2 + (COAST_END - COAST) / 2, 9);
+    // nothing said, or a gap shorter than what is granted anyway: as in a race
+    for (const dt of [0.1, 0.3, 0.5, 2]) expect(coast(dt, 0.04)).toEqual(coast(dt));
+    const track = new PeerTrack(), pose = newPose();
+    track.push(state({ t: 0, age: 0, p: [0, 0, 0], q: [0, 0, 0, 1], vel: [0, 0, 20], acc: [0, 0, 0], w: [0, 0, 0], gap: 1000 }));
+    track.sample(1000, pose);
+    expect(pose.position.z).toBeCloseTo(20, 9);
+    expect(pose.speed).toBeCloseTo(20, 1);
+  });
+
   it('never lets braking turn the car round', () => {
     const track = new PeerTrack(), pose = newPose();
     // 2 m/s, braking at 10 m/s²: it stands after 0.2 s and 0.2 m
@@ -362,6 +403,23 @@ describe('peer receiver', () => {
     const left = after.position.distanceTo(raw.position);
     expect(left).toBeGreaterThan(0.1);
     expect(left).toBeLessThan(0.25);
+  });
+
+  it('eases the corrections of a car that is rarely heard in more slowly', () => {
+    const left = (gap: number | undefined) => {
+      const rx = new PeerReceiver(2), pose = newPose(), raw = newPose();
+      rx.receive(state({ seq: 0, t: 0, age: 0, p: [0, 0, 0], vel: [0, 0, 20], acc: [0, 0, 0], w: [0, 0, 0], gap }), 0, 1);
+      // it has turned off a metre to the side
+      rx.receive(state({ seq: 1, t: 200, age: 0, p: [1, 0, 4], vel: [0, 0, 20], acc: [0, 0, 0], w: [0, 0, 0], gap }), 200, 1);
+      rx.display(300, pose);
+      rx.raw(300, raw);
+      return pose.position.distanceTo(raw.position);
+    };
+    // as in a race up to four packets a second; one a second: over the time until the next
+    expect(left(1000 / 12)).toBe(left(undefined));
+    expect(left(250)).toBe(left(undefined));
+    expect(left(undefined)).toBeLessThan(0.5);
+    expect(left(1000)).toBeGreaterThan(0.85);
   });
 
   it('puts the car in place after a respawn or a jump, and says so', () => {
@@ -604,6 +662,30 @@ describe('net link', () => {
       }
       expect(l.link.rejected).toBe(0);
     }
+  });
+
+  it('gives those who matter every second clock answer when it is told who does', () => {
+    const time = new FakeTime(), echoes: number[] = [];
+    const end: NetTransport = { ready: true, onReceive: null, send: (d) => void echoes.push(decodeState(d)!.echo!.id) };
+    const link = new NetLink(time.now, time);
+    link.selfId = 1;
+    link.attach(end);
+    time.t = 5;
+    for (let id = 2; id <= 9; id++) {
+      link.peer(id);
+      end.onReceive!(id, encodeState(state({ seq: 0, t: 1, age: 0 })));
+    }
+    const own = { ...state(), at: 0 };
+    // (as in the rooms: in turn; also when nobody of those here matters more than the others)
+    for (const favour of [null, () => false]) {
+      link.favour = favour;
+      for (let k = 0; k < 16; k++) link.send(own);
+      expect(echoes.splice(0)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5, 6, 7, 8, 9]);
+    }
+    link.favour = (id) => id === 4 || id === 8;
+    for (let k = 0; k < 16; k++) link.send(own);
+    expect(echoes.filter((_, k) => k % 2 === 0)).toEqual([4, 8, 4, 8, 4, 8, 4, 8]);
+    expect(echoes.filter((_, k) => k % 2)).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
   it('ignores strangers, itself and other builds', () => {
