@@ -2,7 +2,7 @@
 // bus stops, stairs to the underground, mirrors. What the surveys know stands where they say (OpenStreetMap's trees,
 // lamps, bus stops and entrances, PLATEAU's furniture round the station); the rest is placed by the rules such things
 // follow in Japan, and only where stand.ts finds room for it. Also the names for the map and the blue guide signs.
-//   CITY_WORK=… CITY_SRC=… npx tsx tools/city/props.ts → props.ndjson, places.json, guides.json (reads sights.json too:
+//   CITY_WORK=… CITY_SRC=… npx tsx tools/city/props.ts → props.ndjson, places.json, guides.json, crossings.json (reads sights.json too:
 //   guides.ts says where it comes from)
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -10,7 +10,7 @@ import { PROP, RUN, SIGN, TREE, signalP, type Run } from '../../src/game/city/fo
 import { cut, thin } from './arcs';
 import { AREA, TILE } from './area';
 import { rankAt, runs, streetsOf, type Hold, type Zebra } from './crossings';
-import { guides, places } from './guides';
+import { crossingNames, guides, places } from './guides';
 import { readOsm } from './osm';
 import type { Furniture } from './plateau';
 import { stand, type Face, type Side, type Thing } from './stand';
@@ -266,6 +266,7 @@ for (const n of misc.nodes) if (n.tags.highway === 'bus_stop') {
 const signs = guides(base, S);
 for (const g of signs.list) note('guide signs', g);
 writeFileSync(path.join(work, 'guides.json'), JSON.stringify(signs.texts, null, 0));
+writeFileSync(path.join(work, 'crossings.json'), JSON.stringify(crossingNames(base), null, 0));
 const named = places(base, misc, readOsm(path.join(src, 'osm/sights.json')));
 writeFileSync(path.join(work, 'places.json'), JSON.stringify(named, null, 0));
 
@@ -352,7 +353,7 @@ for (const st of net.strands) for (const side of [-1, 1] as const) {
 }
 
 // ---- poles and wires
-const poles: { st: Strand; list: Thing[] }[] = [];
+const poles: { /** wires along it: 3 on a bigger street, 2 */ p: number; list: Thing[] }[] = [];
 /** may wires hang between two poles: not over roofs, tracks or bridges */
 const clear = (p: Thing, q: Thing) => {
   const L = Math.hypot(q.X - p.X, q.Z - p.Z), n = Math.ceil(L / 0.5);
@@ -367,7 +368,7 @@ const clear = (p: Thing, q: Thing) => {
 };
 for (const st of net.strands) {
   const main: Side = style(st, 'poles') < 0.5 ? -1 : 1, list: Thing[] = [];
-  const flush = () => (list.length > 1 && poles.push({ st, list: list.slice() }), (list.length = 0));
+  const flush = () => (list.length > 1 && poles.push({ p: rankAt(st, Math.floor(st.n / 2)) >= 3 ? 3 : 2, list: list.slice() }), (list.length = 0));
   for (const [a, b] of stretches(st, (i) => wired(st, i) && st.lv[i] === 0)) {
     flush();
     if (b - a < 12) continue;
@@ -388,6 +389,29 @@ for (const st of net.strands) {
   }
   flush();
 }
+// the alleys (the map's service roads, which are on no strand): a pole with a lamp every thirty metres, on whichever side
+// there is room for one; where the cables lie under ground a low lamp instead
+for (const q of courses) {
+  if (!q || q.bare || q.e.cls !== 'lane' || q.e.level || q.e.length < 14) continue;
+  const n = Math.max(1, Math.round(q.e.length / 29)), main: Side = hash('alley', q.e.way) < 0.5 ? -1 : 1, list: Thing[] = [];
+  for (let k = 0; k < n; k++) {
+    let o: Thing | null = null;
+    for (const side of [main, -main] as Side[]) for (const out of [0.3, 0.5, 0.75, 1.1]) for (const slide of [0, 2, -2, 4, -4, 6, -6]) {
+      if (o) continue;
+      const i = Math.round((((k + 0.5) / n) * q.e.length + slide) / (q.e.length / (q.n - 1)));
+      if (i < 1 || i > q.n - 2 || q.lv[i] !== 0 || (side < 0 ? q.ml[i] : q.mr[i])) continue;
+      const d = (side < 0 ? q.l[i] : q.r[i]) + out, x = q.x[i] - q.dz[i] * side * d, z = q.z[i] + q.dx[i] * side * d, cell = cellOf(x, z), buried = BURIED.test(quarter(x, z));
+      if (cell < 0 || (c.surface[cell] !== 3 && c.surface[cell] !== 11 && c.surface[cell] !== 1) || lampNear(x, z, 17) || near(x, z, 14).some((t) => t.t === PROP.pole)) continue;
+      o = put(buried ? PROP.lamp : PROP.pole, x, z, q.dz[i] * side, -q.dx[i] * side, buried ? 3 : 1, { h: buried ? 4 : 11.5 });
+    }
+    note('poles and lamps in alleys', o);
+    if (o?.t === PROP.pole) {
+      if (list.length && !clear(list[list.length - 1], o)) poles.push({ p: 2, list: list.splice(0) });
+      list.push(o);
+    }
+  }
+  if (list.length) poles.push({ p: 2, list });
+}
 const tiles = new Map<number, { i: number; j: number; props: Thing[]; runs: Run[] }>();
 for (let j = 0; j < TZ; j++) for (let i = 0; i < TX; i++) if (c.zone[j * TX + i]) tiles.set(j * TX + i, { i, j, props: [], runs: [] });
 const total: Record<string, number> = {};
@@ -403,7 +427,7 @@ const string = (list: Thing[], p: number) => {
     k = e;
   }
 };
-for (const { st, list } of poles) string(list, rankAt(st, Math.floor(st.n / 2)) >= 3 ? 3 : 2);
+for (const { p, list } of poles) string(list, p);
 // from street to street: a line's end is tied to the nearest pole of another
 {
   const of = new Map<Thing, number>();

@@ -4,6 +4,7 @@ import type { NearTile } from './build';
 import { PER, SHEET, TILE, type CityIndex } from './format';
 import { latticeAt } from './build';
 import type { Answer, Ask, Hello } from './protocol';
+import { boardsOf } from './signs';
 
 /**
  * Which parts of the city are there. Round the player stand tiles of 128 m with everything on them (`near`), beyond
@@ -97,7 +98,7 @@ export class CityStream {
   onShade: ((t: Near) => void) | null = null;
 
   constructor(readonly index: CityIndex & { stamp: string }, base: string, life: number[], readonly materials: CityMaterials, readonly reach: Reach, private readonly shadows: boolean) {
-    this.hello = { job: 'hello', base, stamp: index.stamp, life, key: [0, 1, 0], depths: shadows };
+    this.hello = { job: 'hello', base, stamp: index.stamp, life, boards: boardsOf(index), key: [0, 1, 0], depths: shadows };
     this.group.name = 'city';
     this.known = new Set(index.sheets);
     const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4, n = Math.max(1, Math.min(4, cores - 2));

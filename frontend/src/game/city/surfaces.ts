@@ -233,14 +233,15 @@ export function solidMaterial(near: boolean, signals?: THREE.Texture): MeshStand
   mat.name = signals ? 'city-street' : near ? 'city-solids' : 'city-solids-far';
   mat.userData.lampBeam = 1;
   if (!near) mat.positionNode = farMask();
-  const look: N = attribute('look', 'vec4'), stuff: N = floor(look.w.add(0.5)), g: N = normalWorldGeometry, P: N = positionWorld;
+  // (`Solids`: the colour's square root; or a signal's numbers)
+  const look: N = attribute('look', 'vec4'), stuff: N = floor(look.w.mul(255).add(0.5)), paint: N = look.xyz.mul(look.xyz), g: N = normalWorldGeometry, P: N = positionWorld;
   const is = (k: number): N => step(abs(stuff.sub(k)), 0.5);
   const flat: N = step(0.6, abs(g.y));
   // places on the face in metres: along and up a wall, x and z on a roof
   const q: N = mix(vec2(P.x.mul(g.z).sub(P.z.mul(g.x)), P.y), P.xz, flat);
   const macro = layerTexture('macro'), slow: N = texture(macro, q.div(vec2(11, 17)));
   const metalness: N = is(STUFF.metal).mul(0.35).add(is(STUFF.rust).mul(0.2));
-  let col: N = look.xyz.mul(slow.r.mul(0.36).add(0.8));
+  let col: N = paint.mul(slow.r.mul(0.36).add(0.8));
   let rough: N = float(0.88).sub(is(STUFF.metal).mul(0.4)).sub(is(STUFF.glass).mul(0.76)).sub(is(STUFF.tile).mul(0.3)).sub(is(STUFF.roofTile).mul(0.25)).sub(is(STUFF.paint).mul(0.42));
   if (near) {
     const c: N = texture(layerTexture('concrete_c'), q.div(2.2)).r, px: N = max(fwidth(q.x), fwidth(q.y));
@@ -263,14 +264,14 @@ export function solidMaterial(near: boolean, signals?: THREE.Texture): MeshStand
   if (near) mat.aoNode = citySky();
   if (signals) {
     // what shines: the street lamps' lenses, lit boards, the signals' lamps (their colour numbers are not a colour)
-    const ctl: N = look.x.add(0.5).toInt(), which: N = floor(look.z.add(0.5));
+    const own: N = floor(look.mul(255).add(0.5)), over: N = floor(own.y.div(2)), ctl: N = own.x.add(over.mul(256)).add(0.5).toInt(), which: N = own.z;
     const state: N = (textureLoad(signals, ivec2(ctl.mod(SIGNALS_ACROSS), ctl.div(SIGNALS_ACROSS))) as N).mul(255).add(0.5).floor();
-    const p1: N = step(0.5, look.y), shown: N = mix(state.x, state.y, p1), walk: N = mix(state.z, state.w, p1);
+    const p1: N = own.y.sub(over.mul(2)), shown: N = mix(state.x, state.y, p1), walk: N = mix(state.z, state.w, p1);
     const at = (v: N, k: number): N => step(abs(v.sub(k)), 0.5);
     const on: N = at(which, 0).mul(at(shown, 0)).add(at(which, 1).mul(at(shown, 1))).add(at(which, 2).mul(at(shown, 2))).add(at(which, 3).mul(at(walk, 0))).add(at(which, 4).mul(at(walk, 2)));
     const tone: N = (vec3(0.02, 0.95, 0.62) as N).mul(at(which, 0).add(at(which, 3))).add(vec3(1, 0.62, 0.03).mul(at(which, 1))).add(vec3(1, 0.05, 0.03).mul(at(which, 2).add(at(which, 4))));
     const isSignal: N = is(STUFF.signal);
-    mat.emissiveNode = look.xyz.mul(is(STUFF.lamp)).mul(FACADE.lens as N).add(look.xyz.mul(is(STUFF.board)).mul(FACADE.sign as N)).add(tone.mul(on).mul(isSignal).mul(FACADE.signal as N)) as N;
+    mat.emissiveNode = paint.mul(is(STUFF.lamp)).mul(FACADE.lens as N).add(paint.mul(is(STUFF.board)).mul(FACADE.sign as N)).add(tone.mul(on).mul(isSignal).mul(FACADE.signal as N)) as N;
     mat.colorNode = vec4(mix(col.mul(float(1).sub((wetness as N).mul(0.25))), tone.mul(0.12).add(vec3(0.02, 0.02, 0.02)), isSignal) as N, 1);
   }
   return mat;

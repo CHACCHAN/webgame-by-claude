@@ -1,5 +1,6 @@
 // What the city's main thread and its workers say to each other.
 import type { FarSheet, NearTile } from './build';
+import type { Boards } from './signs';
 
 export interface Hello {
   job: 'hello';
@@ -8,6 +9,8 @@ export interface Hello {
   stamp: string;
   /** how lively each quarter is by night (0 … 1), by its index */
   life: number[];
+  /** what is written on the guide signs and beside the signals */
+  boards: Boards;
   /** the way to the sun or the moon (a unit vector) */
   key: number[];
   /** the lamps throw shadows */
