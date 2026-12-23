@@ -2,7 +2,7 @@
 // what the shops and signs throw on the pavement and the houses opposite, how much of the sky a place sees between the
 // houses, and up to what height the sun or the moon stands behind them. `CityLight` puts the tiles together in the
 // texture the materials read, `render/cityLight.ts` reads it.
-import { LAMP_LIGHT_DROP, LAMP_REACH, LAMP_TILE } from '../render/lampFacts';
+import { BOUNCE_MOST, LAMP_LIGHT_DROP, LAMP_REACH, LAMP_TILE } from '../render/lampFacts';
 import { PER, SHEET, TILE, TOP_STEP, fill, type Sheet, type Tops } from './format';
 import type { Heights } from './ground';
 import { GLOW } from './shops';
@@ -24,7 +24,10 @@ export interface TileLight {
   ground: Uint8Array;
   /** SHADES²: how high the houses round a place stand over it (m) */
   walls: Uint8Array;
-  /** SHADES²: the height over the ground (m) under which the key light is hidden */
+  /**
+   * 2 × SHADES²: the height over the ground (m) under which the key light is hidden; then the light that lit walls
+   * throw on level ground there (√ of a share of `BOUNCE_MOST`, for walls that send back all they get)
+   */
   shade: Uint8Array;
 }
 
@@ -185,22 +188,67 @@ export function tileLight(sheet: Sheet, k: number, h: Heights, glows: readonly n
   return out;
 }
 
-/** how high over the ground the light from `key` (a unit vector towards it) is hidden, every 4 m */
+/** the ways a place looks for lit walls, how far (m), and the cells round a tile that takes */
+const WAYS = Array.from({ length: 16 }, (_, w) => [Math.cos((w / 8) * Math.PI), Math.sin((w / 8) * Math.PI)]), OUT = [2.5, 4.5, 7, 10, 13.5, 18, 24, 32], ROUND = 9;
+/** (the sine squared of a slope) */
+const sin2 = (tan: number) => (tan * tan) / (1 + tan * tan);
+
+/**
+ * How high over the ground the light from `key` (a unit vector towards it) is hidden, every 4 m; and what comes down
+ * there from the walls it falls on: by day the shaded side of a street is lit by the houses in the sun opposite as much
+ * as by the strip of sky over it. (A wall is taken to look back at the place that sees it.)
+ */
 export function tileShade(sheet: Sheet, k: number, h: Heights, tops: Tops | null, key: readonly number[]): Uint8Array {
-  const out = new Uint8Array(SHADES * SHADES), [kx, ky, kz] = key, flat = Math.hypot(kx, kz);
-  if (flat < 0.05 || ky < 0.02) return out.fill(ky < 0.02 ? 255 : 0);
+  const n = SHADES * SHADES, out = new Uint8Array(2 * n), [kx, ky, kz] = key, flat = Math.hypot(kx, kz);
+  if (flat < 0.05 || ky < 0.02) return out.fill(ky < 0.02 ? 255 : 0, 0, n);
   const roofs = new Roofs(sheet, k, tops), ax = kx / flat, az = kz / flat, rise = ky / flat, reach = Math.min(420, 250 / rise);
-  for (let j = 0; j < SHADES; j++) for (let i = 0; i < SHADES; i++) {
-    const x = (i + 0.5) * COARSE, z = (j + 0.5) * COARSE, y = h.at(x * 100, z * 100) / 100;
+  // (up to which height over the sea, the cells round the tile too)
+  const W = SHADES + 2 * ROUND, hidden = new Float32Array(W * W), cell = (v: number) => Math.min(W - 1, Math.max(0, Math.floor(v / COARSE) + ROUND));
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+    const x = (i - ROUND + 0.5) * COARSE, z = (j - ROUND + 0.5) * COARSE;
     let top = 0;
     // (its own house does not hide its walls: those face the light or turn away from it by themselves)
     let d = roofs.at(x, z) > 0 ? 6 : 3;
     while (d < reach) {
-      const t = (d < 40 ? roofs.at(x + ax * d, z + az * d) : roofs.far(x + ax * d, z + az * d)) - y - d * rise;
+      const t = (d < 40 ? roofs.at(x + ax * d, z + az * d) : roofs.far(x + ax * d, z + az * d)) - d * rise;
       if (t > top) top = t;
       d += d < 40 ? 2.5 : 4;
     }
-    out[j * SHADES + i] = Math.min(255, Math.round(top));
+    hidden[j * W + i] = top;
+  }
+  const lit = WAYS.map(([a, b]) => [a, b, -(a * kx + b * kz)]).filter((w) => w[2] > 0.05), back = new Float32Array(n);
+  for (let j = 0; j < SHADES; j++) for (let i = 0; i < SHADES; i++) {
+    const x = (i + 0.5) * COARSE, z = (j + 0.5) * COARSE, y = h.at(x * 100, z * 100) / 100, o = j * SHADES + i;
+    out[o] = Math.min(255, Math.max(0, Math.round(hidden[(j + ROUND) * W + i + ROUND] - y)));
+    if (roofs.at(x, z) > 0) {
+      back[o] = -1;
+      continue;
+    }
+    let sum = 0;
+    for (const [a, b, facing] of lit) {
+      let horizon = 0, px = x, pz = z;
+      for (const d of OUT) {
+        const qx = x + a * d, qz = z + b * d, top = (roofs.at(qx, qz) - y) / d;
+        if (top > horizon) {
+          const low = Math.max(horizon, (hidden[cell(pz) * W + cell(px)] - y) / d);
+          if (top > low) sum += facing * (sin2(top) - sin2(low));
+          horizon = top;
+        }
+        (px = qx), (pz = qz);
+      }
+    }
+    // (each way stands for 2π / 16 of the round, a wall sends its light evenly: / π, ∫ sin · cos = ½ sin²)
+    back[o] = sum / WAYS.length;
+  }
+  for (let j = 0; j < SHADES; j++) for (let i = 0; i < SHADES; i++) {
+    let v = back[j * SHADES + i];
+    if (v < 0) {
+      // (as with the sky's share: the open cells beside it)
+      let m = 0, s = 0;
+      for (let c = Math.max(0, j - 1); c <= Math.min(SHADES - 1, j + 1); c++) for (let a = Math.max(0, i - 1); a <= Math.min(SHADES - 1, i + 1); a++) if (back[c * SHADES + a] >= 0) m++, (s += back[c * SHADES + a]);
+      v = m ? s / m : 0;
+    }
+    out[n + j * SHADES + i] = Math.round(255 * Math.sqrt(Math.min(1, v / BOUNCE_MOST)));
   }
   return out;
 }

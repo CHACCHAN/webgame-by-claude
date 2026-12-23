@@ -12,6 +12,8 @@ export interface CityPictures {
   rooms: THREE.Texture;
   /** a tile of leaves: how bright, which way they are turned (two), whether one is there at the outside */
   leaves: THREE.Texture;
+  /** what the great screens and the gates show (`visions.cjs`) */
+  visions: THREE.Texture;
 }
 
 async function picture(url: string, anisotropy: number): Promise<THREE.Texture> {
@@ -49,6 +51,13 @@ function plainRooms(): THREE.Texture {
   return t;
 }
 
+/** screens that are switched off, should their picture not be there */
+function dark(): THREE.Texture {
+  const t = new THREE.DataTexture(new Uint8Array([6, 6, 7, 255]), 1, 1);
+  t.colorSpace = THREE.SRGBColorSpace, (t.name = 'dark screens'), (t.needsUpdate = true);
+  return t;
+}
+
 let held: Promise<CityPictures> | null = null;
 let heldSmall = false;
 
@@ -57,8 +66,8 @@ export function cityPictures(small: boolean): Promise<CityPictures> {
   if (held && heldSmall === small) return held;
   heldSmall = small;
   const k = small ? '-1k' : '';
-  held = Promise.all([picture(`/textures/city/signs${k}.webp`, 8), picture(`/textures/city/names${k}.webp`, 8), picture(`/textures/city/boards${k}.webp`, 8), picture(`/textures/city/rooms${k}.webp`, 1).catch(plainRooms), picture(`/textures/city/leaves${k}.webp`, 4).then(tiled)])
-    .then(([signs, names, boards, rooms, leaves]) => ({ signs, names, boards, rooms, leaves }));
+  held = Promise.all([picture(`/textures/city/signs${k}.webp`, 8), picture(`/textures/city/names${k}.webp`, 8), picture(`/textures/city/boards${k}.webp`, 8), picture(`/textures/city/rooms${k}.webp`, 1).catch(plainRooms), picture(`/textures/city/leaves${k}.webp`, 4).then(tiled), picture(`/textures/city/visions${k}.webp`, 8).catch(dark)])
+    .then(([signs, names, boards, rooms, leaves, visions]) => ({ signs, names, boards, rooms, leaves, visions }));
   held.catch(() => (held = null));
   return held;
 }

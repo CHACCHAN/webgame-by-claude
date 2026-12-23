@@ -3,10 +3,11 @@
 // A view is [label, [x, up, z], [x, up, z], optional {car: [x, z, heading], on: 'road' | 'walk'}]: from, at, metres from
 // the town's origin (+x east, +z south), `up` over the ground there. With `on` the eye goes to the nearest open place of
 // that kind of ground. With `car` the vehicle is put there first (else it stands where it was). Env: QUALITY (ultra), W / H (1600×900), CAR (r34), COLOR, SET (JSON merged into the settings), QUERY
-// ('?webgl=1'), ONLY (labels), COST=1 (frame time per view), TRY (JSON [[name, js], …]: another picture of each view
+// ('?webgl=1'), ONLY (labels), COST=1 (frame time per view), PASSES=<seconds> (GPU time per pass and view, WebGPU), TRY (JSON [[name, js], …]: another picture of each view
 // after each piece of code, with `g` the game and `t` = `g.city.tune`).
 // Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted in the browser.
 const { chromium, executablePath } = require('./browser.cjs');
+const { instrument } = require('./perf-pass.cjs');
 const fs = require('fs');
 const path = require('path');
 
@@ -15,7 +16,8 @@ if (!OUT || !process.env.VIEWS) {
   console.error('usage: VIEWS=<JSON or @file> [TOD=night,dawn] node tools/city-look.cjs <out dir>');
   process.exit(1);
 }
-const URL_ = (process.env.URL || 'http://127.0.0.1:4173/') + (process.env.QUERY || '');
+const PASSES = +(process.env.PASSES || 0), QUERY = process.env.QUERY || '';
+const URL_ = (process.env.URL || 'http://127.0.0.1:4173/') + QUERY + (PASSES ? `${QUERY ? '&' : '?'}gputime=1` : '');
 const W = +(process.env.W || 1600), H = +(process.env.H || 900), SET = process.env.SET ? JSON.parse(process.env.SET) : {};
 const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null, COST = !!process.env.COST;
 const TRY = process.env.TRY ? JSON.parse(process.env.TRY) : [];
@@ -23,7 +25,7 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  const args = ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU'];
+  const args = ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU', ...(PASSES ? ['--enable-webgpu-developer-features', '--disable-gpu-vsync', '--disable-frame-rate-limit'] : [])];
   const browser = await chromium.launch({ executablePath, headless: true, args });
   const ctx = await browser.newContext({ viewport: { width: W, height: H } });
   await ctx.route((url) => url.pathname.startsWith('/api/'), (r) => r.abort());
@@ -90,6 +92,7 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
       const file = path.join(OUT, `${tod}-${label}.jpg`);
       await page.screenshot({ path: file, type: 'jpeg', quality: 88 });
       console.log(tod, label, JSON.stringify(info));
+      if (PASSES) await passes(page);
       for (const [name, js] of TRY) {
         await page.evaluate(async (code) => {
           new Function('g', 't', code)(window.__game, window.__game.city.tune);
@@ -104,3 +107,18 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
   console.error(e);
   process.exit(1);
 });
+
+/** the GPU's time for each pass of the picture that stands, averaged over PASSES seconds */
+async function passes(page) {
+  await page.evaluate(instrument);
+  await page.waitForTimeout(PASSES * 1000);
+  const { n, rows } = await page.evaluate(() => {
+    const P = window.__pass, b = window.__game.renderer.backend;
+    P.on = false;
+    delete b.beginRender; // (the next view wraps it anew)
+    const most = Math.max(1, ...P.order.map((l) => P.n[l]));
+    return { n: most, rows: P.order.map((l) => [l, P.sum[l] / most, P.n[l] / most]) };
+  });
+  console.log(`  GPU ${rows.reduce((a, r) => a + r[1], 0).toFixed(2)} ms (${n} frames)`);
+  for (const [l, ms, share] of rows.filter((r) => r[1] > 0.02)) console.log(`  ${ms.toFixed(3).padStart(7)} ms  ${l}${share < 0.99 ? `  (${Math.round(share * 100)} % of frames)` : ''}`);
+}

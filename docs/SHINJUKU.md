@@ -60,6 +60,7 @@ The pictures are made by scripts of ours, run by hand (`FONTS=<dir of the OFL fo
 | `boards.cjs` | the guide signs' and junction plates' faces, from the pack's `index.json`: **run it after every new pack** (`cityStreets.test.ts` fails while the two do not match) → `public/textures/city/boards{,-1k}.webp`, `src/game/city/boards.json` |
 | `signs.cjs` | the shops' signs, tenants' plates, traffic signs (invented names only) |
 | `leaves.cjs` | a tile of azalea leaves: brightness, slopes, which leaves stand outermost |
+| `visions.cjs` | the great screens' films and the words on the gates of 歌舞伎町 (`NIGHT=`, `DAWN=`: two pictures of our own courses, from `tools/shots.cjs`) → `visions{,-1k}.webp` |
 
 What the pack weighs, by part and by place: `CITY_WORK=… npx tsx tools/city/weigh.ts [x,z …]`.
 
@@ -90,6 +91,13 @@ worker**, into one of those meshes, whenever it can be made of plain parts:
 
 What is drawn from models (trees) or from pictures goes to the main thread as `NearTile.things`.
 
+**What is only once in the city** (`landmarks.ts`): the great screens at 新宿駅東口, 大ガード西, 高田馬場 and the four gates
+of 歌舞伎町, a list of places by hand. Their steel and the light they throw on the street are made in the tile they stand
+in; their moving pictures are one mesh for the whole city (`Visions.ts`, one draw call). What a screen shows follows from
+the clock, so everyone sees the same. The heights in the list are above the sea and were read off the present pack:
+`cityLandmarks.test.ts` fails when a screen is no longer flat on its wall, or a gate's posts stand on the carriageway,
+after the ground or the houses have changed. No other sign hangs where a screen does.
+
 **Draw calls**: about five a tile, 35–40 near tiles, 30 sheets: ~200. A part that would add one per tile has to be worth
 it; one that would add one per object is out. **Triangles**: 1.0–1.9 M at ultra now.
 
@@ -103,6 +111,11 @@ houses throw shadows, and a list of the cells it can see). The light of shop fro
 house takes of the sky are worked out per tile in the worker (`light.ts`) and read from the light atlas
 (`CityLight.ts`, `render/cityLight.ts`). No light is ever added to the scene for the city (AGENTS.md, "What makes the
 picture stand still").
+
+By day the houses in the sun light the shaded side of a street (`tileShade`: worked out with the sun's shade, again when
+the sun moves), and the eye gets used to the shade: `City.adapt` raises the exposure by up to 1.8 where the ground ahead
+gets little light, within about a second. Without it a shaded street came out four stops under a sunny one, where a
+camera shows two. By night and in rain neither does anything: the night's level is the owner's.
 
 **Signals** follow from the clock alone (`signals.ts`), the server's in the free mode (`roamServerNow()`), so everyone sees
 the same light.
@@ -119,4 +132,6 @@ the same light.
    that); no material per tile, no texture per tile.
 5. Whatever can be hit has a collider (`stops`, `posts`), whatever cannot does not stand in the way.
 6. Look at it: `node tools/city-look.cjs <dir>` (`VIEWS='[["name",[x,y,z],[x,y,z],{"on":"road"}]]'`, `TOD=night,dawn,rain`,
-   `QUALITY=medium`, `COST=1`, `QUERY='webgl=1'`), from the road and from above, and drive it (`tools/city/drive.ts`).
+   `QUALITY=medium`, `COST=1`, `QUERY='?webgl=1'`), from the road and from above, and drive it (`tools/city/drive.ts`).
+   Views from the driver's seat in the proper lane of a street, by its name: `npx tsx tools/city/eyes.ts '<label>:靖国通り@x,z>x,z' …`
+   (`--names=60` lists the names) → JSON for `VIEWS=@<file>`.

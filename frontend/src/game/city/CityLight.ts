@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { GLOW_CELL, GLOW_MOST, GLOW_SIZE, SHADE_CELL, SHADE_CELLS, SHADE_X, cityLight } from '../render/cityLight';
+import { BOUNCE_MOST } from '../render/lampFacts';
 import type { LightAtlas } from '../render/lightAtlas';
 import type { Near } from './CityStream';
 import { TILE } from './format';
@@ -49,16 +50,23 @@ export class CityLight {
     this.glow(t, -1);
     this.send((t.x / GLOW_CELL - MARGIN) & (GLOW_SIZE - 1), (t.z / GLOW_CELL - MARGIN) & (GLOW_SIZE - 1), WIDE, GLOW_SIZE, 0);
   }
-  /** the ground, the houses' height and the shade: again when the light has moved */
+  /** the ground, the houses' height, the shade and the light off lit walls: again when the light has moved */
   ground(t: Near) {
     if (!this.held.has(t.key)) return;
     const l = t.data.light, d = this.atlas.data, x = t.x / SHADE_CELL, z = t.z / SHADE_CELL, M = SHADE_CELLS - 1;
     for (let j = 0; j < SHADES; j++) for (let i = 0; i < SHADES; i++) {
       const o = 4 * (((z + j) & M) * ROW + SHADE_X + ((x + i) & M)), k = j * SHADES + i;
-      (d[o] = l.ground[k]), (d[o + 1] = l.walls[k]), (d[o + 2] = l.shade[k]);
+      (d[o] = l.ground[k]), (d[o + 1] = l.walls[k]), (d[o + 2] = l.shade[k]), (d[o + 3] = l.shade[SHADES * SHADES + k]);
     }
     // (a tile's corner lies on whole eighths of the texture's side: no wrap inside it)
     this.atlas.patch(SHADE_X + (x & M), z & M, SHADES, SHADES);
+  }
+
+  /** by day: the light on level ground at a place, as the materials take it. `sun`, `sky`, `walls`: what each gives where it is whole */
+  day(x: number, z: number, sun: number, sky: number, walls: number): number {
+    const d = this.atlas.data, i = 4 * ((Math.floor(z / GLOW_CELL) & (GLOW_SIZE - 1)) * ROW + (Math.floor(x / GLOW_CELL) & (GLOW_SIZE - 1)));
+    const o = 4 * ((Math.floor(z / SHADE_CELL) & (SHADE_CELLS - 1)) * ROW + SHADE_X + (Math.floor(x / SHADE_CELL) & (SHADE_CELLS - 1))), back = d[o + 3] / 255;
+    return (d[o + 2] < 1.5 ? sun : 0) + (sky * d[i + 3]) / 255 + walls * back * back * BOUNCE_MOST;
   }
 
   private glow(t: Near, sign: number) {
