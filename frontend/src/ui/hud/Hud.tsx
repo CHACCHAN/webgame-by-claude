@@ -16,22 +16,7 @@ import { leaveRoom } from '../../store/online';
 import { SLOT_COLORS } from '../../game/net/RemoteRacers';
 import { FocusFrame, Hint } from '../kit';
 import { motionOn } from '../motion';
-import { EDWARDS_AIR } from '../../game/vehicle/jets';
-
-/**
- * The rev band: a flat arc over the speed, its centre far below the cluster. Angles in degrees from straight up;
- * the band is one path whose length is normalised to 100, so a rev figure is a single dash offset per frame.
- */
-const TACH = { cx: 160, cy: 646, r: 600, half: 13.7 };
-const tachPoint = (deg: number, r = TACH.r) => {
-  const a = (deg * Math.PI) / 180;
-  return [TACH.cx + r * Math.sin(a), TACH.cy - r * Math.cos(a)] as const;
-};
-const tachArc = (f0: number, f1: number, r = TACH.r) => {
-  const [x0, y0] = tachPoint(-TACH.half + f0 * 2 * TACH.half, r);
-  const [x1, y1] = tachPoint(-TACH.half + f1 * 2 * TACH.half, r);
-  return `M${x0.toFixed(1)},${y0.toFixed(1)} A${r},${r} 0 0 1 ${x1.toFixed(1)},${y1.toFixed(1)}`;
-};
+import { VehicleCluster } from './meters/VehicleCluster';
 
 const CORNER_LABEL = { hairpin: ['ヘアピン', 'HAIRPIN'], tight: ['急カーブ', 'SHARP'], medium: ['カーブ', 'BEND'] } as const;
 
@@ -148,11 +133,12 @@ function updateNetStats(el: HTMLPreElement | null, game: Game) {
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 /**
- * The race's instruments. Everything that changes while driving is written straight to the DOM in one animation
- * frame callback (no React state per frame), and only what changed: text when its string differs, the rev band as
- * one dash offset, bars as transforms. Nothing here lays the page out again while the car is moving.
+ * The race's overlay; the vehicle's own instruments are `VehicleCluster` (hud/meters). Everything that changes while
+ * driving is written straight to the DOM in one animation frame callback (no React state per frame), and only what
+ * changed: text when its string differs, bars as transforms. Nothing here lays the page out again while the car is
+ * moving.
  */
-export function Hud() {
+export function Hud({ touch }: { touch: boolean }) {
   const { mode, rivalLevel, ghostChoice, phase } = useApp();
   const showFps = useSettings((s) => s.showFps);
   const guideOn = useSettings((s) => s.controlsGuide !== false);
@@ -163,10 +149,6 @@ export function Hud() {
     root: useRef<HTMLDivElement>(null),
     time: useRef<HTMLDivElement>(null),
     prog: useRef<HTMLElement>(null),
-    speed: useRef<HTMLDivElement>(null),
-    gear: useRef<HTMLDivElement>(null),
-    cluster: useRef<HTMLDivElement>(null),
-    rpmFill: useRef<SVGPathElement>(null),
     splits: useRef<HTMLDivElement>(null),
     countdown: useRef<HTMLDivElement>(null),
     cdBar: useRef<HTMLElement>(null),
@@ -176,7 +158,6 @@ export function Hud() {
     gap: useRef<HTMLDivElement>(null),
     line: useRef<HTMLDivElement>(null),
     map: useRef<HTMLCanvasElement>(null),
-    boost: useRef<HTMLDivElement>(null),
     fps: useRef<HTMLDivElement>(null),
     delta: useRef<HTMLDivElement>(null),
     lines: useRef<HTMLCanvasElement>(null),
@@ -184,19 +165,12 @@ export function Hud() {
     standings: useRef<HTMLOListElement>(null),
     net: useRef<HTMLPreElement>(null),
     guide: useRef<HTMLDivElement>(null),
-    unit: useRef<HTMLDivElement>(null),
   };
-  const [redline, setRedline] = useState(8000);
-  const [turbo, setTurbo] = useState(false);
-  const [jet, setJet] = useState(false);
   const [sectors, setSectors] = useState<number[]>([]);
 
   useEffect(() => {
     const game = gameHolder.game;
     if (!game) return;
-    setRedline(game.hud.redline);
-    setTurbo(game.hud.turbo);
-    setJet(game.hud.jet);
     const track = game.track;
     const timed = track.finishS - track.startS;
     // where the sector lines cross the progress bar (the last one is the finish)
@@ -241,8 +215,7 @@ export function Hud() {
     const deltas: (number | null)[] = [];
     let wasCounting = false, booted = false, goUntil = 0, lastCount = '';
     let typed = { seq: '', at: 0, n: -1 };
-    let lastUnit = 'km/h';
-    let lastGear = '', lastSpeed = '', lastTime = '', lastGap = '', lastPos = 0, hot = false, lastDash = -1, lastProg = -1, lastBoost = -1, lastBar = -1;
+    let lastTime = '', lastGap = '', lastPos = 0, lastProg = -1, lastBar = -1;
     const streaks = Array.from({ length: 46 }, () => ({ a: Math.random() * Math.PI * 2, r: Math.random(), v: 0.6 + Math.random() }));
     let frames = 0, fpsT = performance.now();
     const loop = () => {
@@ -267,33 +240,6 @@ export function Hud() {
       if (r.time.current && time !== lastTime) r.time.current.textContent = lastTime = time;
       const prog = Math.round(Math.max(0, Math.min(1, h.progress)) * 500) / 500;
       if (r.prog.current && prog !== lastProg) r.prog.current.style.transform = `scaleX(${(lastProg = prog)})`;
-      // ---- speed, gear, revs
-      const speed = String(Math.round(h.speedKmh));
-      if (r.speed.current && speed !== lastSpeed) {
-        r.speed.current.textContent = lastSpeed = speed;
-        // four digits (the cockroach at Mach 1) in a smaller face
-        r.speed.current.classList.toggle('wide', h.speedKmh >= 999.5);
-      }
-      // a fighter has no gears: its engines' speed (N2, % of the full dry speed) or AB with the afterburner lit, and
-      // the Mach number beside the unit from Mach 0.5 on
-      const gear = h.jet ? (h.afterburner > 0.5 ? 'AB' : String(Math.min(100, Math.round(h.rpm / 100)))) : h.gear === -1 ? 'R' : h.gear === 0 ? 'N' : String(h.gear);
-      if (r.gear.current && gear !== lastGear) {
-        r.gear.current.textContent = lastGear = gear;
-        r.gear.current.classList.toggle('wide', gear.length > 2);
-        r.gear.current.classList.toggle('ab', gear === 'AB');
-      }
-      if (h.jet && r.unit.current) {
-        const mach = h.speedKmh / 3.6 / EDWARDS_AIR.sound;
-        const unit = mach >= 0.5 ? `km/h ・ M ${mach.toFixed(2)}` : 'km/h';
-        if (unit !== lastUnit) r.unit.current.textContent = lastUnit = unit;
-      }
-      const dash = Math.round((1 - Math.min(1, h.rpm / (h.redline + 500))) * 400) / 4;
-      if (r.rpmFill.current && dash !== lastDash) r.rpmFill.current.style.strokeDashoffset = String((lastDash = dash));
-      // the shift point: the band and the gear turn hot just before the red
-      const isHot = !h.jet && h.rpm > h.redline * 0.93;
-      if (isHot !== hot) r.cluster.current?.classList.toggle('hot', (hot = isHot));
-      const boost = Math.round(h.boost * 50) / 50;
-      if (r.boost.current && boost !== lastBoost) r.boost.current.style.transform = `scaleX(${(lastBoost = boost)})`;
       // ---- countdown: READY, 3, 2, 1 with the game's own beeps, GO as the clock starts
       const cd = r.countdown.current;
       if (cd) {
@@ -472,22 +418,6 @@ export function Hud() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // the rev band's scale: a tick and a figure per 1000 rpm, the red zone, the shift point
-  const span = redline + 500;
-  const ticks = [];
-  for (let i = 0; i * 1000 <= span; i++) {
-    const deg = -TACH.half + ((i * 1000) / span) * 2 * TACH.half;
-    const [x0, y0] = tachPoint(deg, TACH.r + 11);
-    const [x1, y1] = tachPoint(deg, TACH.r + 17);
-    const [tx, ty] = tachPoint(deg, TACH.r + 27);
-    ticks.push(
-      <g key={i} className={i * 1000 >= redline ? 'red' : ''}>
-        <line x1={x0} y1={y0} x2={x1} y2={y1} className="tick" />
-        <text x={tx} y={ty + 3.5} className="tick-label">{i}</text>
-      </g>,
-    );
-  }
-  const [sx, sy] = tachPoint(-TACH.half + ((redline * 0.93) / span) * 2 * TACH.half, TACH.r - 14);
   const rival = mode === 'rival' ? COURSES[currentCourseId()].rivals[rivalLevel] : null;
 
   return (
@@ -588,34 +518,8 @@ export function Hud() {
         <b>+0</b>
         <small>TOTAL <i>0</i></small>
       </div>
-      <div className="hud-br" ref={refs.cluster}>
-        <svg viewBox="0 0 320 76" className="tach">
-          <path d={tachArc(0, 1)} className="tach-bg" />
-          <path d={tachArc(0, 1)} className="tach-off" />
-          <path d={tachArc(redline / span, 1, TACH.r + 10)} className="tach-red" />
-          <path ref={refs.rpmFill} d={tachArc(0, 1)} className="tach-fill" pathLength={100} />
-          {/* the band cut into segments */}
-          <path d={tachArc(0, 1)} className="tach-comb" pathLength={100} />
-          {ticks}
-          <polygon points={`${sx.toFixed(1)},${(sy - 5).toFixed(1)} ${(sx - 4).toFixed(1)},${(sy + 2).toFixed(1)} ${(sx + 4).toFixed(1)},${(sy + 2).toFixed(1)}`} className="tach-shift" />
-        </svg>
-        <div className="speedo">
-          <div className="gear-box">
-            <small>{jet ? 'N2 %' : 'GEAR'}</small>
-            <div className="gear" ref={refs.gear}>1</div>
-          </div>
-          <div className="speed-box">
-            <div className="speed" ref={refs.speed}>0</div>
-            <div className="unit" ref={refs.unit}>km/h</div>
-          </div>
-          {turbo && (
-            <div className="boost">
-              <small>BOOST</small>
-              <div><div ref={refs.boost} /></div>
-            </div>
-          )}
-        </div>
-      </div>
+      {/* speed, gear, revs and the controls, as the vehicle has them (it runs its own frames: hud/meters) */}
+      {gameHolder.game && <VehicleCluster game={gameHolder.game} vehicleId={spec.id} touch={touch} />}
     </div>
   );
 }

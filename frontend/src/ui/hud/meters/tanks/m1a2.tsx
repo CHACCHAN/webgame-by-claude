@@ -135,8 +135,8 @@ function Full() {
       <Plan id={ID} x={333} y={75} s={5.3} />
       <Datum x={393} y={20} w={74} t="RANGE" unit="M" value={range} size={21} base={44} />
       <Datum x={393} y={52} w={74} t="TURRET" unit={undefined} value={(f) => `${traverse(f) < 0 ? 'L' : 'R'} ${Math.abs(Math.round(traverse(f)))}°`} size={17} base={74} color={c('live')} />
-      <Datum x={393} y={82} w={34} t="GUN" value={(f) => `${signed(elevation(f), 1)}°`} size={13} base={114} />
-      <Datum x={433} y={82} w={34} t="ROUNDS" value={rounds} size={22} base={116} />
+      <Datum x={393} y={82} w={41} t="GUN" value={(f) => `${signed(elevation(f), 1)}°`} size={13} base={114} />
+      <Datum x={438} y={82} w={30} t="RDS" value={rounds} size={22} base={116} />
       <Breech x={283} y={126} w={100} />
       <Word x={391} y={128} w={38} h={15} t="LOADED" on={loaded} size={8.4} wd={88} />
       <Word x={432} y={128} w={36} h={15} t="ON TGT" on={laid} size={8.4} wd={88} />

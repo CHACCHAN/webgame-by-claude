@@ -44,9 +44,14 @@ export function VehicleCluster({ game, vehicleId, touch }: { game: { hud: HudSta
   const root = useRef<HTMLDivElement>(null);
   const updates = useMemo(() => new Set<Update>(), []);
   useEffect(() => {
-    let gone = false;
-    void preloadCluster(vehicleId).then((c) => gone || setSet(c));
-    return () => void (gone = true);
+    let gone = false, again = 0;
+    // (the race goes on without its instruments when they do not come: asked for again until they do)
+    const ask = () => void preloadCluster(vehicleId).then((c) => gone || setSet(c), () => gone || (again = window.setTimeout(ask, 1500)));
+    ask();
+    return () => {
+      gone = true;
+      clearTimeout(again);
+    };
   }, [vehicleId]);
 
   useEffect(() => {

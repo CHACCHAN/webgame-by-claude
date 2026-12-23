@@ -120,7 +120,7 @@ function Turret({ slew }: { slew: (f: Frame) => [number, number] }) {
       {/* the breech, the gun from the side, the gunner's grips */}
       <Breech x={258} y={138} w={118} />
       <GunSide id={ID} x={272} y={185} r={42} k={1.3} size={6.6} ink={c('ink', 0.9)} color={c('steel')} />
-      <Figure x={334} y={177} w={40} h={16} size={14} base={0.84} color={c('ink')} value={(f) => `${signed(elevation(f), 1)}°`} />
+      <Figure x={328} y={177} w={48} h={16} size={14} base={0.84} color={c('ink')} value={(f) => `${signed(elevation(f), 1)}°`} />
       <Face><path d="M398,206L402,166H466L470,206Z" fill="url(#t16-ivory)" stroke={g('black', 0.5)} strokeWidth={0.9} /><rect x={420} y={174} width={28} height={15} rx={2} fill={c('lcd-bed')} /><Screws at={[[406, 171], [462, 171], [404, 200], [464, 200]]} r={1.7} /><Letter x={434} y={185} size={8} font="jp" color={c('live-2')}>砲手</Letter></Face>
       {[-1, 1].map((m) => (
         <Moving

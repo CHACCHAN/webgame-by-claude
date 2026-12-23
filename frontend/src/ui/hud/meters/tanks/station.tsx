@@ -328,8 +328,8 @@ export const Compact = ({ id, s, frame, screen = c('screen'), words, value = kmh
       <Figure x={121} y={57} w={30} h={15} size={15} base={0.82} anchor="start" color={c('live-2')} wt={700} font={jp ? 'jp' : 'display'} value={gear} />
       <Face><rect x={121} y={85} width={94} height={6} rx={1} fill={g('white', 0.13)} /><rect x={121 + 94 * 0.92} y={85} width={94 * 0.08} height={6} fill={c('stop', 0.75)} /></Face>
       <Bar x={121} y={85} w={94} h={6} value={(f) => f.hud.rpm / line} color={c('live')} steps={94} />
-      <Figure x={121} y={94} w={46} h={13} size={12} base={0.82} anchor="start" color={c('ink')} wt={600} value={(f) => `${range(f)} m`} />
-      <Figure x={176} y={94} w={39} h={13} size={12} base={0.82} color={c('ink')} wt={600} font={jp ? 'jp' : 'display'} value={(f) => `${words.left} ${rounds(f)}`} />
+      <Figure x={121} y={94} w={45} h={13} size={12} base={0.82} anchor="start" color={c('ink')} wt={600} value={(f) => `${range(f)} m`} />
+      <Figure x={167} y={94} w={48} h={13} size={12} base={0.82} color={c('ink')} wt={600} font={jp ? 'jp' : 'display'} value={(f) => `${words.left} ${rounds(f)}`} />
     </Board>
   );
 };

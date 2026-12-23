@@ -230,7 +230,7 @@ const Screen233 = ({ k }: { k: Notches }) => {
       <Bar x={11} y={62} w={9} h={48} dir="up" value={(f) => bc(f) / 800} color={c('ink')} steps={96} />
       <Face><rect x={59} y={62 + 48 * (1 - (MAIN - 700) / 300) - 4} width={9} height={12} fill={c('red')} /></Face>
       <Region x={100} y={22} w={104} h={94} of={[-125, -125, 250, 226]}><Lines scale={E233} /></Region>
-      <Figure x={128} y={86} w={48} h={26} size={31} base={0.92} it={8} wd={96} wt={650} color={c('ink')} value={kmh} />
+      <Figure x={114} y={86} w={62} h={26} size={31} base={0.92} it={8} wd={96} wt={650} color={c('ink')} value={kmh} />
       <Face><Letter x={180} y={110} size={9} anchor="start" it={8} wt={500}>km/h</Letter></Face>
     </>
   );

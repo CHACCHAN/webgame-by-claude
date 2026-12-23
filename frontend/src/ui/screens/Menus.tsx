@@ -23,6 +23,7 @@ import { login, logout, useAccount } from '../../store/account';
 import { useOnline } from '../../store/online';
 import { useSpeech } from '../../store/voice';
 import { VoiceOffer, VoiceStatus } from './VoiceOffer';
+import { preloadCluster } from '../hud/meters/VehicleCluster';
 
 const TIPS = [
   'ブレーキで荷重を前に移し、ステアを切りながらアクセルを踏むとリアが流れ出します。',
@@ -553,8 +554,9 @@ export async function startRaceFromState(rival?: AILevel) {
   const best = loadCarBests(game.course.id)[app.carId];
   const rivalRecord = rivalLevel && { ...loadRivalRecord(game.course.id, rivalLevel), medal: (best ? medalFor(game.course.id, app.carId, best) : null) ?? ('none' as const) };
   const cfg = { mode: app.mode, carId: app.carId, color, rivalLevel, rivalRecord, ghost };
-  // (the rival's or the ghost's vehicle may still be on its way: the busy mark shows meanwhile)
-  await game.prepareRace(cfg);
+  // (the rival's or the ghost's vehicle may still be on its way: the busy mark shows meanwhile. The instruments come
+  // with it; the race does not wait for ones that fail, `VehicleCluster` asks for them again)
+  await Promise.all([game.prepareRace(cfg), preloadCluster(app.carId).catch(() => undefined)]);
   game.startRace(cfg);
   app.set({ screen: 'race', result: null, rivalLine: null, paused: false });
 }

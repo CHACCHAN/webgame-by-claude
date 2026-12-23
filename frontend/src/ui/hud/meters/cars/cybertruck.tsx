@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { c, Bar, Board, Face, Figure, Glow, Letter, Moving, Trace, type Frame } from '../kit';
+import { c, Bar, Board, Face, Figure, Glow, Letter, Moving, Region, Trace, type Frame } from '../kit';
 import { CAR_SPECS } from '../../../../game/vehicle/carSpecs';
 import { peakPowerKw } from '../../../../game/vehicle/stats';
 import type { ClusterProps } from '../VehicleCluster';
@@ -158,9 +158,9 @@ const Compact = () => (
     <Strip x={9} y={11} h={96} />
     <PowerLine x={34} y={14} h={90} />
     <Prnd x={56} y={26} dx={15} size={13} {...T} />
-    <Speed x={48} y={38} w={102} h={48} anchor="start" color={c('ink')} wd={92} wt={600} />
-    <Face><Letter x={50} y={104} size={11} anchor="start" color={c('dim')} {...T}>km/h</Letter></Face>
-    <Road x={184} y={94} />
+    <Speed x={48} y={40} w={106} h={43} anchor="start" color={c('ink')} wd={92} wt={600} />
+    <Face><Letter x={50} y={102} size={11} anchor="start" color={c('dim')} {...T}>km/h</Letter></Face>
+    <Region x={157} y={46} w={64} h={52} of={[-48, -62, 96, 78]}><Road x={0} y={0} /></Region>
   </Board>
 );
 

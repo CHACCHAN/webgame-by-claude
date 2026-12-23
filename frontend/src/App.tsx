@@ -128,7 +128,7 @@ export function App() {
         {screen === 'onlineRoom' && <OnlineRoomScreen />}
         {screen === 'onlineResults' && <OnlineResultsScreen />}
         {/* one HUD from the grid to the finish (it boots at every start by itself) */}
-        {inRace && (phase === 'countdown' || phase === 'racing' || phase === 'finished') && <Hud key={String(gameHolder.game?.currentConfig?.carId)} />}
+        {inRace && (phase === 'countdown' || phase === 'racing' || phase === 'finished') && <Hud key={String(gameHolder.game?.currentConfig?.carId)} touch={touch} />}
         {/* a tank's gun: its marks, its sight, and the pointer while the race runs */}
         {screen === 'race' && (phase === 'countdown' || phase === 'racing') && !!CAR_SPECS[gameHolder.game?.currentConfig?.carId ?? 'hayate']?.tank && <GunSight touch={touch} />}
         {screen === 'results' && <ResultsScreen />}
