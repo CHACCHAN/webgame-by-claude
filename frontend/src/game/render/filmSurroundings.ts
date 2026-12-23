@@ -59,11 +59,11 @@ class FilmSurroundingsNode extends TempNode {
         If(probeOn.greaterThan(0), () => {
           const D: N = uv.toVar(), P: N = (positionWorld as N).toVar();
           const V: N = (positionViewDirection as N).toVar(), M: N = (clearcoatNormalView as N).toVar();
-          const found: N = probeTrace(P, D).toVar();
+          const spin: N = (grain() as N).toVar(), found: N = probeTrace(P, D, spin).toVar();
           const reach: N = select(found.z.greaterThan(0), found.x, reachAgain(P, D, found.x, max(probeLevel(clearcoatRoughness).sub(1), found.y))).toVar();
           // (the shown car's own body stands before it: dark, and its picture is laid there by `roadReflection.ts`)
           const past: N = pastShown(P, D, min(reach, 60), (clearcoatRoughness as N).mul(clearcoatRoughness).mul(0.7)).toVar();
-          light.assign(mix(light, probeLobe(P, V, M, clearcoatRoughness, reach, 6, found.y, grain(), found.z).mul(past), probeOn));
+          light.assign(mix(light, probeLobe(P, V, M, clearcoatRoughness, reach, 6, found.y, spin, found.z).mul(past), probeOn));
         });
       });
       return light;

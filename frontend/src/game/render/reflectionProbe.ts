@@ -365,8 +365,12 @@ const UNSEEN = 4.5;
  * is seen: there both are at one place. Where it only passes behind a thing (a sign, a post, the rail beside the car)
  * the two are apart however fine the step, and it goes on. A ray that ends behind something is seen as far as it went
  * in: what the pictures show beside the thing's outline is the best guess of what goes on behind it.
+ *
+ * `first` (0 … 1, `grain.ts`): where in the first step's width the walk begins, from pixel to pixel. With the same
+ * steps for all, what is thinner than a step (the shade under a wall's coping, a sign before the wall) was met in one
+ * strip of the ground and missed in the next, and its image in the wet road had a torn edge.
  */
-export function probeTrace(P: N, D: N): N {
+export function probeTrace(P: N, D: N, first: N | null = null): N {
   /** (how far behind what the pictures show in its direction the ray's point is, negative in front of it; how far along the ray that distance from the middle is) */
   const look = (t: N): N => {
     const p: N = P.add(D.mul(t)).toVar();
@@ -375,7 +379,7 @@ export function probeTrace(P: N, D: N): N {
     const r: N = float(1).div(max(seen(from, float(0)).a, 1 / 3000)).toVar(), b: N = dot(q, D).toVar();
     return vec2(from.length().sub(r), max(b.mul(b).sub(dot(q, q)).add(r.mul(r)), 0).sqrt().sub(b));
   };
-  const t: N = float(FIRST).toVar(), before: N = float(0).toVar(), hit: N = float(0).toVar();
+  const t: N = (first ? float(WIDER).pow(first).mul(FIRST) : float(FIRST)).toVar(), before: N = float(0).toVar(), hit: N = float(0).toVar();
   const off: N = float(-1).toVar(), outline: N = float(0).toVar();
   Loop(STEPS, () => {
     const now: N = look(t).toVar();
