@@ -3,7 +3,7 @@ import { c, Bar, Face, Figure, Glow, Graduation, Letter, Moving, Needle, Numeral
 import { angleOf, arc, marks, type Notches } from '../scale';
 import { E5, L0 } from '../dials';
 import { CAR_SPECS } from '../../../../game/vehicle/carSpecs';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { g, Shade, Spot } from '../cars/console';
 import { CabCompact, clock, Desk, grade, km, kmh, lag, lever, notch, NotchWord, Screen, sliding, slipping, useAir, WordLamp } from './cab';
 import { digits } from './jr';
@@ -14,24 +14,25 @@ import { digits } from './jr';
  * is the control room's side of it, with the picture passengers see of the speed. (Sources and estimates, most of the
  * E5's cab among them: docs/METERS.md.)
  */
-const K5 = lever('e5', 13, 7), KL = lever('l0', 10, 7);
+export const K5 = lever('e5', 13, 7), KL = lever('l0', 10, 7);
 const E5_VMAX = CAR_SPECS.e5.train!.vmax, L0_VMAX = CAR_SPECS.l0.train!.vmax, LIFT = CAR_SPECS.l0.train!.maglev!.lift;
 const EB = (k: Notches) => (f: Frame) => notch(f, k) < -k.brake;
 
 // --------------------------------------------------------------------------------------------- E5
 
-/** one handle in its own slot: a plate with the steps on it, a short grip to the side of the hand (112 × 158) */
-const Handle = ({ x, y, steps, at, side, title }: { x: number; y: number; steps: [string, string][]; at: (f: Frame) => number; side: 'left' | 'right'; title: string }) => {
+/** one handle in its own slot: a plate with the steps on it from the top down, a short grip to the side of the hand
+ * (112 × 38 + `run`, the lever's way) */
+export const Handle = ({ x, y, steps, at, side, title, run = 120 }: { x: number; y: number; steps: [string, string][]; at: (f: Frame) => number; side: 'left' | 'right'; title: string; run?: number }) => {
   const id = useId(), left = side === 'left', n = steps.length, sx = left ? x + 70 : x + 38;
-  const y0 = y + 26, p = 120 / (n - 1), row = (v: number) => y0 + v * p;
+  const y0 = y + 26, p = run / (n - 1), row = (v: number) => y0 + v * p;
   const hand = useMemo(() => lag(at, 0.05), [at]);
   const lx = left ? sx + 21 : sx - 21, W = 64;
   return (
     <>
       <Face>
-        <rect x={left ? x + 45 : x} y={y + 14} width={left ? 69 : 66} height={144} rx={4} fill={c('plate')} stroke={g('white', 0.22)} strokeWidth={0.9} />
+        <rect x={left ? x + 45 : x} y={y + 14} width={left ? 69 : 66} height={run + 24} rx={4} fill={c('plate')} stroke={g('white', 0.22)} strokeWidth={0.9} />
         <Letter x={left ? x + 79 : x + 33} y={y + 9.5} size={9} font="jp" wt={700} color={c('ink')}>{title}</Letter>
-        <rect x={sx - 5} y={y0 - 5} width={10} height={130} rx={5} fill={g('black')} stroke={g('white', 0.12)} strokeWidth={0.8} />
+        <rect x={sx - 5} y={y0 - 5} width={10} height={run + 10} rx={5} fill={g('black')} stroke={g('white', 0.12)} strokeWidth={0.8} />
         {steps.map(([t, tone], i) => (
           <g key={i}>
             <path d={`M${left ? sx + 7 : sx - 7},${row(i)}h${left ? 7 : -7}`} stroke={c(tone)} strokeWidth={i === 0 || n < 10 ? 3 : 2.2} />
@@ -56,8 +57,8 @@ const Handle = ({ x, y, steps, at, side, title }: { x: number; y: number; steps:
     </>
   );
 };
-const BRAKE: [string, string][] = [['非常', 'mark-eb'], ...Array.from({ length: 7 }, (_, i): [string, string] => [String(7 - i), i === 0 ? 'mark-b8' : 'mark']), ['緩解', 'mark-n']];
-const POWER: [string, string][] = [['切', 'mark-n'], ...Array.from({ length: 13 }, (_, i): [string, string] => [String(i + 1), 'mark'])];
+export const BRAKE: [string, string][] = [['非常', 'mark-eb'], ...Array.from({ length: 7 }, (_, i): [string, string] => [String(7 - i), i === 0 ? 'mark-b8' : 'mark']), ['緩解', 'mark-n']];
+export const POWER: [string, string][] = [['切', 'mark-n'], ...Array.from({ length: 13 }, (_, i): [string, string] => [String(i + 1), 'mark'])];
 const brakeAt = (f: Frame) => { const n = notch(f, K5); return n < 0 ? 8 + n : 8; };
 const powerAt = (f: Frame) => Math.max(0, notch(f, K5));
 

@@ -1,5 +1,5 @@
 import { c, Bar, Board, Face, Figure, Letter, Moving, type Frame } from '../kit';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { box, g, Shade, Spot } from '../cars/console';
 import { BearingRing, Breech, Chips, Compact, Datum, elevation, forward, Handle, heading, Keys, kmh, laid, loaded, Plan, range, rounds, rpm, Screws, signed, TBar, traverse, Word } from './station';
 
@@ -20,7 +20,7 @@ const housing = (x: number, y: number, w: number, h: number, r = 4) => (
     <path d={`M${x + r},${y + 1.2}h${w - 2 * r}`} stroke={g('white', 0.8)} strokeWidth={1} />
   </g>
 );
-const Defs = () => (
+export const Defs = () => (
   <defs>
     <Shade id="t10-wall" stops={[[0, c('panel-2')], [0.12, c('panel')], [1, c('panel-3')]]} />
     <Shade id="t10-housing" stops={[[0, c('housing')], [1, c('housing-2')]]} />
@@ -38,6 +38,20 @@ const Revs = ({ x, y, w }: { x: number; y: number; w: number }) => (
     </Face>
     <Bar x={x} y={y} w={w} h={7} value={(f) => f.hud.rpm / 2500} color={c('live')} steps={100} />
   </>
+);
+
+/** the T-bar: a half-round head with three knobs, the grips on both sides, accelerator and brake on the right one */
+export const Handlebar = ({ x, y }: { x: number; y: number }) => (
+  <TBar
+    x={x} y={y} w={218} grip={58} lever
+    over={
+      <Face>
+        <path d="M-34,-13H34Q38,-13 38,-9V4Q38,30 0,32Q-38,30 -38,4V-9Q-38,-13 -34,-13Z" fill="url(#t10-housing)" stroke={g('black', 0.5)} strokeWidth={0.9} />
+        {[[-20, 12], [0, 18], [20, 12]].map(([a, b]) => <g key={a}><circle cx={a} cy={b} r={5.4} fill={c('grip')} stroke={g('black', 0.8)} strokeWidth={0.6} /><path d={`M${a},${b - 4}v5`} stroke={g('white', 0.7)} strokeWidth={1.2} /></g>)}
+        <Screws at={[[-31, -8], [31, -8], [-12, -8], [12, -8]]} />
+      </Face>
+    }
+  />
 );
 
 function Full() {
@@ -75,17 +89,7 @@ function Full() {
       <Moving x={18} y={38} w={36} h={36} view="-18 -18 36 36" at={(f) => `rotate(${RANGE[forward(f)]}deg)`}>
         <rect x={-5} y={-14.5} width={10} height={29} rx={4} fill="url(#t10-knob)" stroke={g('black', 0.8)} strokeWidth={0.8} /><path d="M0,-13V-5" stroke={g('white')} strokeWidth={1.8} />
       </Moving>
-      {/* the T-bar */}
-      <TBar
-        x={150} y={169} w={218} grip={58} lever
-        over={
-          <Face>
-            <path d="M-34,-13H34Q38,-13 38,-9V4Q38,30 0,32Q-38,30 -38,4V-9Q-38,-13 -34,-13Z" fill="url(#t10-housing)" stroke={g('black', 0.5)} strokeWidth={0.9} />
-            {[[-20, 12], [0, 18], [20, 12]].map(([x, y]) => <g key={x}><circle cx={x} cy={y} r={5.4} fill={c('grip')} stroke={g('black', 0.8)} strokeWidth={0.6} /><path d={`M${x},${y - 4}v5`} stroke={g('white', 0.7)} strokeWidth={1.2} /></g>)}
-            <Screws at={[[-31, -8], [31, -8], [-12, -8], [12, -8]]} />
-          </Face>
-        }
-      />
+      <Handlebar x={150} y={169} />
       <Face>
         <rect x={10} y={102} width={52} height={20} rx={3} fill={g('black', 0.7)} />
         {(['加速', '制動'] as const).map((t, i) => <Letter key={t} x={14} y={110.2 + i * 8.4} size={6.6} font="jp" anchor="start" color={c('ink', 0.85)}>{t}</Letter>)}

@@ -3,7 +3,7 @@ import { c, Band, Board, Drums, Face, Graduation, Letter, Needle, Numerals, Poin
 import { angleOf, intake, marks } from '../scale';
 import { JZA80, JZA80_BOOST } from '../dials';
 import { Telltale } from '../icons';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { box, Compact, g, GATE6L, Pedals, Readout, Shade, Shifter, Spot, SteeringWheel, type Print } from './console';
 
 /**
@@ -97,7 +97,7 @@ const Rest = ({ name, lo, hi, at }: { name: string; lo: string; hi: string; at: 
   </Dial>
 );
 
-const spokes = (
+export const spokes = (
   <>
     <path d="M-28,-2L-12,-6H12L28,-2L27,5L12,7L8,27H-8L-12,7L-27,5Z" fill={c('wheel-2')} />
     <path d={box(-12.5, -8, 25, 17, [5, 5, 7, 7])} fill={c('wheel')} stroke={g('black', 0.6)} strokeWidth={0.8} />

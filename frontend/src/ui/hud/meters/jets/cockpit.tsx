@@ -24,6 +24,8 @@ export const braking = (f: Frame) => f.d.brake > 0.04 || f.d.hold || f.d.handbra
 
 /** the throttle's way in the simulation: up to 0.85 dry power, beyond it the afterburner */
 export const MIL = 0.85;
+/** where the dry power's stop stands on the quadrant, as a share of its way from idle */
+export const STOP = 0.66;
 /** how far open the nozzles stand (%): wide at idle with the gear down, all but shut at military power, open again as
  * the afterburner builds up (the F100's schedule, from the simulation's spool and afterburner) */
 export const nozzle = (f: Frame) => (f.hud.afterburner > 0.01 ? 12 + 78 * f.hud.afterburner : 82 - 76 * Math.min(1, f.d.spool * 1.08));
@@ -107,9 +109,9 @@ export const Glass = ({ x, y, w, h, r = 8, id }: { x: number; y: number; w: numb
  * The throttle quadrant: two levers in their slots, idle at the back (below), the dry power's stop, the afterburner's
  * range beyond it. (x, y): the quadrant's corner; the slots run from `y0` (full afterburner) to `y1` (idle).
  */
-export function Throttles({ slots, y0, y1, stop = 0.66, w = 8, grip, gw, gh, dry = 'live', wet = 'warn' }: { slots: [number, number]; y0: number; y1: number; stop?: number; w?: number; grip: ReactNode; gw: number; gh: number; dry?: string; wet?: string }) {
+export function Throttles({ slots, y0, y1, stop = STOP, w = 8, grip, gw, gh, dry = 'live', wet = 'warn', at = (f) => f.d.throttle }: { slots: [number, number]; y0: number; y1: number; stop?: number; w?: number; grip: ReactNode; gw: number; gh: number; dry?: string; wet?: string; at?: (f: Frame) => number }) {
   const len = y1 - y0, mid = y1 - len * stop, cx = (slots[0] + slots[1]) / 2;
-  const way = (f: Frame) => (f.d.throttle <= MIL ? (f.d.throttle / MIL) * stop : stop + ((f.d.throttle - MIL) / (1 - MIL)) * (1 - stop));
+  const way = (f: Frame) => { const t = at(f); return t <= MIL ? (t / MIL) * stop : stop + ((t - MIL) / (1 - MIL)) * (1 - stop); };
   return (
     <>
       <Face>

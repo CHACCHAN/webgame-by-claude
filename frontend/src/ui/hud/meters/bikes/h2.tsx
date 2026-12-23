@@ -2,7 +2,7 @@ import { c, Board, Face, Glow, Lamp, Letter, Needle, Region, Reveal, Segments, t
 import { angleOf, band, marks, polar } from '../scale';
 import { H2 } from '../dials';
 import { Icon, telltale, type IconName } from '../icons';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { box, g, gearName, kmh, Shade, Spot } from '../cars/console';
 import { Foot, Grip, Lean, Order, Silencer } from './controls';
 
@@ -128,7 +128,7 @@ const Badge = ({ x, y, t, on }: { x: number; y: number; t: string; on: (f: Frame
 );
 
 /** the H2's one big silencer, on its right */
-const EXHAUST = <Silencer x={11} y={-19.5} r={4} ry={5} />;
+export const EXHAUST = <Silencer x={11} y={-19.5} r={4} ry={5} />;
 const bolt = (x: number, y: number) => <g key={x}><circle cx={x} cy={y} r={7} fill={c('rim')} stroke={g('white', 0.12)} strokeWidth={0.8} /><circle cx={x} cy={y} r={4.6} fill={c('dash')} stroke={g('black', 0.7)} strokeWidth={0.8} /></g>;
 
 function Full() {

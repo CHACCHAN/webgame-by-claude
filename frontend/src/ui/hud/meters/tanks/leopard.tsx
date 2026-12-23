@@ -1,7 +1,7 @@
 import { c, Band, Bar, Board, Face, Figure, Glow, Graduation, Letter, Moving, Needle, Numerals, Region, Segments, type Frame } from '../kit';
 import { angleOf, marks, polar, type Scale } from '../scale';
 import { LEO2 } from '../dials';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { box, g, Pedal, Shade, Spot } from '../cars/console';
 import { Breech, Chips, elevation, forward, GunSide, kmh, laid, loaded, range, rounds, Screws, signed, traverse, useSlew, Word } from './station';
 
@@ -14,7 +14,7 @@ const ID = 'leopard2a5';
 /** what the turret's bustle holds ready for the loader; the other rounds lie in the hull */
 const READY = 15, HULL = 27;
 
-const Defs = () => (
+export const Defs = () => (
   <defs>
     <Shade id="leo-wall" stops={[[0, c('panel-2')], [0.12, c('panel')], [1, c('panel-3')]]} />
     <Shade id="leo-grey" stops={[[0, c('grey')], [1, c('grey-2')]]} />
@@ -117,18 +117,22 @@ function Full() {
           {Array.from({ length: i ? 7 : 5 }, (_, r) => Array.from({ length: i ? 2 : 3 }, (_, k) => <path key={`${r}${k}`} d={(r + k) % 2 ? 'M0,0l4,3' : 'M0,3l4,-3'} transform={`translate(${x + 3.5 + k * 7} ${(i ? 145 : 153) + r * 6.2})`} stroke={g('white', 0.75)} strokeWidth={1.5} strokeLinecap="round" />))}
         </Pedal>
       ))}
-      <Moving x={66} y={108} w={120} h={104} view="-60 -56 120 104" style={{ transformOrigin: '50% 53.85%' }} at={(f) => `rotate(${Math.round(f.d.steer * 27 * 2) / 2}deg)`}>
-        <path d="M-15,20L-12,4H12L15,20Z" fill={c('case')} stroke={g('black')} strokeWidth={0.8} />
-        {([[10, g('black', 0.75)], [8, c('yoke')]] as const).map(([sw, color]) => <path key={sw} d={YOKE} fill="none" stroke={color} strokeWidth={sw} strokeLinejoin="round" />)}
-        <path d="M-15,-41H15M-31,-30L-46,3M-34,24.5H-16M16,24.5H34" fill="none" stroke={g('white', 0.3)} strokeWidth={1.6} strokeLinecap="round" />
-        <path d="M-10,24V2Q-10,-8 0,-8Q10,-8 10,2V24Z" fill={c('case-2')} stroke={g('black')} strokeWidth={0.9} />
-        <circle cy={3} r={6.5} fill={c('cap')} stroke={g('black', 0.7)} strokeWidth={0.8} /><path d="M-3,1.5L3,4.5" stroke={g('black', 0.6)} strokeWidth={1.1} />
-      </Moving>
+      <Yoke x={126} y={164} />
       <Turret slew={slew} />
     </Board>
   );
 }
 const YOKE = 'M-15,-40Q-25,-40 -29,-32L-46,4Q-53,24 -36,26H36Q53,24 46,4L29,-32Q25,-40 15,-40Z';
+/** the steering yoke round its boss (x, y): 120 × 104 with the room it turns in */
+export const Yoke = ({ x, y }: { x: number; y: number }) => (
+  <Moving x={x - 60} y={y - 56} w={120} h={104} view="-60 -56 120 104" style={{ transformOrigin: '50% 53.85%' }} at={(f) => `rotate(${Math.round(f.d.steer * 27 * 2) / 2}deg)`}>
+    <path d="M-15,20L-12,4H12L15,20Z" fill={c('case')} stroke={g('black')} strokeWidth={0.8} />
+    {([[10, g('black', 0.75)], [8, c('yoke')]] as const).map(([sw, color]) => <path key={sw} d={YOKE} fill="none" stroke={color} strokeWidth={sw} strokeLinejoin="round" />)}
+    <path d="M-15,-41H15M-31,-30L-46,3M-34,24.5H-16M16,24.5H34" fill="none" stroke={g('white', 0.3)} strokeWidth={1.6} strokeLinecap="round" />
+    <path d="M-10,24V2Q-10,-8 0,-8Q10,-8 10,2V24Z" fill={c('case-2')} stroke={g('black')} strokeWidth={0.9} />
+    <circle cy={3} r={6.5} fill={c('cap')} stroke={g('black', 0.7)} strokeWidth={0.8} /><path d="M-3,1.5L3,4.5" stroke={g('black', 0.6)} strokeWidth={1.1} />
+  </Moving>
+);
 
 function Turret({ slew }: { slew: (f: Frame) => [number, number] }) {
   return (

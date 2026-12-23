@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { c, Bar, Face, Figure, Glow, Graduation, Lamp, Letter, Needle, Numerals, Region, Segments, type Frame } from '../kit';
 import { angleOf, arc, marks, polar, type Notches, type Scale } from '../scale';
 import { E209, E231, E233, E235 } from '../dials';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { g, Shade, Spot } from '../cars/console';
 import { Bezel, CabCompact, clock, Desk, Effort, Emergency, grade, km, kmh, LeftLever, lever, MAIN, notch, NotchWord, Plate, Pressure, Reverser, Screen, Screw, sliding, slipping, ThreeCars, useAir, Watch, WordLamp } from './cab';
 
@@ -11,7 +11,7 @@ import { Bezel, CabCompact, clock, Desk, Effort, Emergency, grade, km, kmh, Left
  * monitor to their right. The 209 and the E231 have round white meters let into black frames, the E233 the same as
  * white lines on a dark blue screen, the E235 green-filled dials on black. (Sources, estimates: docs/METERS.md.)
  */
-const K209 = lever('jr209', 5, 8), K231 = lever('e231', 5, 8), K233 = lever('e233', 5, 8), K235 = lever('e235', 5, 8);
+export const K209 = lever('jr209', 5, 8), K231 = lever('e231', 5, 8), K233 = lever('e233', 5, 8), K235 = lever('e235', 5, 8);
 
 // --------------------------------------------------------------------------------------------- 209, E231: round meters
 

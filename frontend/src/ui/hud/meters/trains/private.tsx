@@ -3,7 +3,7 @@ import { c, Bar, Face, Figure, Glow, Graduation, Lamp, Letter, Moving, Needle, N
 import { angleOf, arc, marks, polar, type Notches, type Scale } from '../scale';
 import { KQ1000, T80000, T90000, TOBU } from '../dials';
 import { CAR_SPECS } from '../../../../game/vehicle/carSpecs';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { g, Shade, Spot } from '../cars/console';
 import { CabCompact, clock, current, Desk, Effort, Emergency, grade, km, kmh, LeftLever, lever, MAIN, notch, NotchWord, Plate, Pressure, Reverser, Screen, Screw, sliding, slipping, ThreeCars, TLever, useAir, Watch, WordLamp } from './cab';
 import { digits } from './jr';
@@ -13,7 +13,7 @@ import { digits } from './jr';
  * black round meters and rows of white words at Keikyu, a white speedometer with the cab signal's lamps round it on
  * Tobu's 30000 and 50000, screens on the 80000 and 90000. (Sources, and what is estimated: docs/METERS.md.)
  */
-const KQ = lever('keikyu1000', 5, 5), K3 = lever('tobu30000', 4, 7), K5 = lever('tobu50000', 4, 7), K8 = lever('tobu80000', 4, 7), K9 = lever('tobu90000', 4, 7);
+export const KQ = lever('keikyu1000', 5, 5), K3 = lever('tobu30000', 4, 7), K5 = lever('tobu50000', 4, 7), K8 = lever('tobu80000', 4, 7), K9 = lever('tobu90000', 4, 7);
 const vmax = (id: 'tobu30000' | 'tobu50000' | 'tobu80000' | 'tobu90000') => CAR_SPECS[id].train!.vmax;
 const EB = (k: Notches) => (f: Frame) => notch(f, k) < -k.brake;
 const braking = (k: Notches) => (f: Frame) => notch(f, k) < 0 && !EB(k)(f) && f.hud.speedKmh > 8;
@@ -211,7 +211,7 @@ function T30000Full() {
   );
 }
 /** the steps as Tobu writes them: 非常, 7…1, 切, 1…4 */
-const tobu = (n: number) => (n < -7 ? '非常' : n === 0 ? '切' : String(Math.abs(n)));
+export const tobu = (n: number) => (n < -7 ? '非常' : n === 0 ? '切' : String(Math.abs(n)));
 
 function T50000Full() {
   return (

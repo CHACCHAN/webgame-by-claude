@@ -2,7 +2,7 @@ import { c, Arc, Band, Board, Face, Graduation, Letter, Needle, Numerals, Pointe
 import { angleOf, intake, marks } from '../scale';
 import { S15, S15_BOOST } from '../dials';
 import { Icon, Telltale } from '../icons';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { box, Compact, g, GATE6L, Pedals, Readout, Shade, Shifter, Spot, SteeringWheel, type Print } from './console';
 
 /**
@@ -115,7 +115,7 @@ const Boost = () => (
   </>
 );
 
-const spokes = (
+export const spokes = (
   <>
     <path d="M-28,-3L-9,-7L9,-7L28,-3L28,3L10,8L5,28H-5L-10,8L-28,3Z" fill={c('wheel-2')} />
     <circle r={12} cy={0} fill={c('wheel')} stroke={g('black', 0.5)} strokeWidth={0.8} />

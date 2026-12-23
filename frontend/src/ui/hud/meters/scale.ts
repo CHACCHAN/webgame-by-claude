@@ -39,7 +39,7 @@ export function marks(s: Scale, step: number, from = first(s)[0], to = last(s)[0
   const out: { v: number; deg: number }[] = [];
   // (counted, not added up: 0.1 added thirty times is not 3)
   for (let k = Math.ceil(from / step - 1e-6); k * step <= to + 1e-6 * step; k++) {
-    const v = Math.round(k * step * 1e6) / 1e6;
+    const v = Math.round(k * step * 1e6) / 1e6 + 0; // (+ 0: a nought without a sign)
     out.push({ v, deg: angleOf(s, v) });
   }
   return out;

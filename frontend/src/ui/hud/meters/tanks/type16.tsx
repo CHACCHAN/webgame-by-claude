@@ -3,7 +3,7 @@ import { c, Band, Bar, Board, Drums, Face, Figure, Graduation, Lamp, Letter, Mov
 import { angleOf, marks, polar, type Scale } from '../scale';
 import { MCV16 } from '../dials';
 import { Icon } from '../icons';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { box, g, Pedal, Shade, Spot, SteeringWheel } from '../cars/console';
 import { Breech, Chips, elevation, forward, GunSide, kmh, laid, loaded, Plan, range, rounds, Screws, signed, useSlew, Word } from './station';
 
@@ -37,6 +37,15 @@ const Round = ({ scale, step, half, fine, size, unit, zone, eco, value, children
     <Needle r={94} w={44} scale={scale} over={3} value={value}>
       <path d="M-4,13L-1.8,-88H1.8L4,13Z" fill={c('needle')} /><circle r={18} fill={c('grip')} stroke={g('white', 0.16)} strokeWidth={1.5} /><circle r={7} fill={c('grip-2')} />
     </Needle>
+  </>
+);
+
+/** the wheel's spokes and boss, drawn to r = 78 */
+export const wheel = (
+  <>
+    <path d="M-72,-3Q-40,-10 -18,-14L-16,14Q-40,6 -72,7ZM72,-3Q40,-10 18,-14L16,14Q40,6 72,7ZM-7,14L-6,72H6L7,14Z" fill={c('wheel-2')} stroke={g('black', 0.6)} strokeWidth={0.8} />
+    <circle r={24} fill={c('wheel')} stroke={g('black', 0.6)} strokeWidth={1} /><circle r={17} fill="none" stroke={g('white', 0.14)} strokeWidth={1.2} /><path d="M-14,-13A19,19 0 0 1 14,-13" fill="none" stroke={g('white', 0.3)} strokeWidth={1.5} />
+    <path d="M-8,2A8,8 0 0 1 8,2M-3.5,2A3.5,3.5 0 0 1 3.5,2" fill="none" stroke={g('white', 0.3)} strokeWidth={1.4} strokeLinecap="round" />
   </>
 );
 
@@ -83,11 +92,7 @@ function Full() {
       <Figure x={109} y={98} w={24} h={14} size={12.5} base={0.92} color={c('ink')} value={(f) => (f.d.trip / 1000).toFixed(1)} />
       {/* the wheel, only its upper part above the panel's edge */}
       <Region x={8} y={121} w={238} h={88} of={[8, 121, 238, 88]} className="mt-window">
-        <SteeringWheel cx={118} cy={203} r={78} w={7.5}>
-          <path d="M-72,-3Q-40,-10 -18,-14L-16,14Q-40,6 -72,7ZM72,-3Q40,-10 18,-14L16,14Q40,6 72,7ZM-7,14L-6,72H6L7,14Z" fill={c('wheel-2')} stroke={g('black', 0.6)} strokeWidth={0.8} />
-          <circle r={24} fill={c('wheel')} stroke={g('black', 0.6)} strokeWidth={1} /><circle r={17} fill="none" stroke={g('white', 0.14)} strokeWidth={1.2} /><path d="M-14,-13A19,19 0 0 1 14,-13" fill="none" stroke={g('white', 0.3)} strokeWidth={1.5} />
-          <path d="M-8,2A8,8 0 0 1 8,2M-3.5,2A3.5,3.5 0 0 1 3.5,2" fill="none" stroke={g('white', 0.3)} strokeWidth={1.4} strokeLinecap="round" />
-        </SteeringWheel>
+        <SteeringWheel cx={118} cy={203} r={78} w={7.5}>{wheel}</SteeringWheel>
       </Region>
       <Pedal s={{ x: 204, y: 143, w: 20, h: 28, travel: 12 }} amount={(f) => Math.max(f.d.brake, f.d.handbrake ? 1 : 0)} tone="stop" />
       <Pedal s={{ x: 229, y: 133, w: 13, h: 46, travel: 11 }} amount={(f) => f.d.throttle} tone="go" />

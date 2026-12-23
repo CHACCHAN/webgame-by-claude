@@ -3,7 +3,7 @@ import { c, Band, Board, Face, Graduation, Lamp, Letter, Needle, Numerals, Regio
 import { angleOf, marks } from '../scale';
 import { HAYABUSA } from '../dials';
 import { Icon, telltale, type IconName } from '../icons';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { Compact, g, Readout, Shade, Spot, type Print } from '../cars/console';
 import { Foot, Grip, Lean, Order, Silencer } from './controls';
 
@@ -101,7 +101,7 @@ const knob = (x: number, y: number) => (
   </g>
 );
 /** one silencer on each side */
-const EXHAUST = <><Silencer x={11.4} y={-19} r={4} ry={4.6} /><Silencer x={-11.4} y={-19} r={4} ry={4.6} /></>;
+export const EXHAUST = <><Silencer x={11.4} y={-19} r={4} ry={4.6} /><Silencer x={-11.4} y={-19} r={4} ry={4.6} /></>;
 const PLATE = 'M2,94Q32,56 74,32Q130,4 186,4H254Q310,4 366,32Q408,56 438,94V160Q438,166 430,166H10Q2,166 2,160Z';
 
 function Full() {

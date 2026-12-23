@@ -3,7 +3,7 @@ import { c, Bar, Board, Face, Figure, Graduation, Letter, Needle, Numerals, Poin
 import { intake, marks } from '../scale';
 import { BNR34 } from '../dials';
 import { Icon, Telltale } from '../icons';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { box, Compact, g, GATE6L, Pedals, Readout, Shade, Shifter, Spot, SteeringWheel, type Print } from './console';
 
 /**
@@ -119,7 +119,7 @@ const Mfd = () => (
   </>
 );
 
-const spokes = (
+export const spokes = (
   <>
     <path d="M-28,-4L-11,-6H11L28,-4V3L11,6L5,28H-5L-11,6L-28,3Z" fill={c('wheel-2')} />
     <circle r={12.4} fill={c('wheel')} stroke={g('black', 0.6)} strokeWidth={0.8} />

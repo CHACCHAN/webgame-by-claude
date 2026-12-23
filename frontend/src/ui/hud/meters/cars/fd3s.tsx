@@ -3,7 +3,7 @@ import { c, Band, Board, Face, Graduation, Letter, Needle, Numerals, Region, Seg
 import { angleOf, marks } from '../scale';
 import { FD3S } from '../dials';
 import { Icon, Telltale } from '../icons';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { box, Compact, g, GATE5, Pedals, Readout, Shade, Shifter, Spot, SteeringWheel, type Print } from './console';
 
 /**
@@ -83,7 +83,7 @@ const Small = ({ marks: m, at, children }: { marks: [number, string][]; at: numb
   </Pod>
 );
 
-const spokes = (
+export const spokes = (
   <>
     <path d="M-28,-4L-10,-5H10L28,-4V2L11,6L4.5,28H-4.5L-11,6L-28,2Z" fill={c('wheel-2')} />
     {[-20, 20].map((x) => <circle key={x} cx={x} cy={-1} r={1.5} fill={g('black', 0.7)} />)}

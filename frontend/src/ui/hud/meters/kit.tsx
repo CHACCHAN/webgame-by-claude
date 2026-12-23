@@ -57,7 +57,7 @@ const Size = createContext<View>([0, 0, 1, 1]);
 export function Board({ w, h, className = '', children }: { w: number; h: number; className?: string; children: ReactNode }) {
   return (
     <Size.Provider value={[0, 0, w, h]}>
-      <div className={`mt-board ${className}`} style={{ aspectRatio: `${w} / ${h}` }}>{children}</div>
+      <div className={`mt-board ${className}`} style={{ aspectRatio: `${w} / ${h}`, '--wh': w / h } as CSSProperties}>{children}</div>
     </Size.Provider>
   );
 }

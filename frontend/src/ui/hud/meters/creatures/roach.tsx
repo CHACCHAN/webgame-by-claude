@@ -3,7 +3,7 @@ import { motionOn } from '../../../motion';
 import { c, Board, Carriage, Face, Glow, Graduation, Letter, Moving, Needle, Numerals, Pointer, Region, Segments, type Frame } from '../kit';
 import { angleOf, marks, polar } from '../scale';
 import { ROACH } from '../dials';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { box, g, kmh, Shade, Spot } from '../cars/console';
 
 /**
@@ -21,10 +21,10 @@ const MARKS: { v: number; t: string; r: number; tone: string }[] = [
   { v: 900, t: '旅客機', r: 40, tone: 'plane' },
   { v: 1215, t: '音速', r: 42, tone: 'stop' },
 ];
-const jp = { font: 'jp' as const, wt: 700 };
+export const jp = { font: 'jp' as const, wt: 700 };
 const press = (f: Frame) => Math.max(f.d.brake, f.d.handbrake || f.d.hold ? 1 : 0);
 
-const Defs = () => (
+export const Defs = () => (
   <defs>
     <pattern id="rc-tile" width={22} height={22} patternUnits="userSpaceOnUse"><rect width={22} height={22} fill={c('grout')} /><rect x={0.8} y={0.8} width={20.4} height={20.4} rx={1.6} fill={c('tile')} /><path d="M2,19.4V3.4Q2,2 3.4,2H19" fill="none" stroke={g('white', 0.55)} strokeWidth={0.8} /></pattern>
     <Shade id="rc-dusk" stops={[[0, g('black', 0)], [1, g('black', 0.3)]]} />
@@ -100,7 +100,7 @@ const Leg = ({ d, side }: { d: string; side: 1 | -1 }) => (
 );
 
 /** the driver itself from above: it turns with the steering, its legs run with the ground, its feelers feel ahead */
-const Bug = () => {
+export const Bug = () => {
   const run = useRun();
   const gait = (f: Frame, k: 1 | -1) => `translateY(${Math.round(k * Math.sin(run(f) * 0.13) * 4 * 10) / 10}%)`;
   const feel = (f: Frame, side: 1 | -1) => {
@@ -153,7 +153,7 @@ const Bug = () => {
 
 /** the chopping board's grain runs back under the legs; at speed it draws out into lines */
 const GRAIN = 64;
-const Ground = () => {
+export const Ground = () => {
   const run = useRun(), h = 128 + GRAIN;
   return (
     <Carriage x={0} y={-GRAIN} w={108} h={h} of={[0, -GRAIN, 108, h]} at={(f) => `translateY(${Math.round((((run(f) % GRAIN) / h) * 100) * 10) / 10}%)`}>
@@ -172,8 +172,9 @@ const Ground = () => {
     </Carriage>
   );
 };
-const Slipper = () => (
-  <Moving x={24} y={-40} w={60} h={104} view="24 -62 60 104" at={(f) => `translateY(${Math.round((1 - press(f)) ** 1.5 * -100)}%)`}>
+/** the slipper in somebody's hand: it comes down as the brake goes on. `rest`: how far off it waits (% of its length) */
+export const Slipper = ({ rest = 100 }: { rest?: number }) => (
+  <Moving x={24} y={-40} w={60} h={104} view="24 -62 60 104" at={(f) => `translateY(${Math.round((1 - press(f)) ** 1.5 * -rest)}%)`}>
     <path d="M58,-58C74,-58 80,-46 79,-28C78,-8 82,6 80,22C78,38 68,44 58,44C48,44 38,38 36,22C34,6 38,-8 37,-28C36,-46 42,-58 58,-58Z" transform="translate(3 4)" fill={g('black', 0.28)} />
     <path d="M54,-60C70,-60 76,-48 75,-30C74,-10 78,4 76,20C74,36 64,41 54,41C44,41 34,36 32,20C30,4 34,-10 33,-30C32,-48 38,-60 54,-60Z" fill={c('sole')} stroke={g('black', 0.6)} strokeWidth={0.9} />
     <path d="M32.2,-1C38,-8 70,-8 75.8,-1C77,8 77,14 76,20C74,36 64,41 54,41C44,41 34,36 32,20C31,14 31,8 32.2,-1Z" fill="url(#rc-slip)" stroke={g('black', 0.65)} strokeWidth={1} />
@@ -202,7 +203,7 @@ const Chopping = ({ x, y }: { x: number; y: number }) => (
 
 /** the gas ring: the flame is as high as the throttle is open, and the tap under it stands accordingly */
 const FLAMES = 12;
-const Stove = ({ x, y }: { x: number; y: number }) => {
+export const Stove = ({ x, y }: { x: number; y: number }) => {
   const cx = x + 52, cy = y + 47;
   const flame = <path d="M0,-17C4.6,-22 4.2,-28 0,-37C-4.2,-28 -4.6,-22 0,-17Z" fill="url(#rc-flame)" />;
   return (

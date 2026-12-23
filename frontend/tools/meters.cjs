@@ -1,12 +1,15 @@
 // Every vehicle's instruments and controls (ui/hud/meters, ui/hud/TouchControls.tsx) in the real game, on the GPU: on
-// the grid, at mid-range and near the redline (full notch, full thrust), in a window (1920×1080) and between a phone's
-// controls (844×390 with touch).
+// the grid, at mid-range and near the redline (full notch, full thrust), in a window (1920×1080) and between the
+// controls of two phones (844×390 and 667×375 with touch). On a phone real fingers work the controls: the pedals and
+// the steering pad are held, every place of every lever is tried, the vehicle runs on what they ask for.
 //   node tools/meters.cjs <outDir> [ids,…]
-// Output: <outDir>/<layout>/<id>-<stage>.jpg (whole frames) and <outDir>/<layout>-<kind>.jpg, a sheet per kind with a
-// row per vehicle: the instruments' corner at full size (window) or the whole screen (phone).
+// Output: <outDir>/<layout>/<id>-<stage>.jpg (whole frames; -mt.jpg with the shift buttons) and
+// <outDir>/<layout>-<kind>.jpg, a sheet per kind with a row per vehicle: the instruments' corner at full size (window)
+// or the whole screen (phones).
 // Exit code 1 on: an error on the page or in the console, a cluster that does not come, lettering that runs out of its
-// box, parts of the race's overlay that lie on each other or outside the screen.
-// Env: URL (http://127.0.0.1:4181/), QUERY (e.g. ?webgl=1), LAYOUTS (window,phone), STAGES (idle,mid,top; also brake),
+// box, parts of the race's overlay that lie on each other or outside the screen, a control smaller than 44 px, one that
+// does not do what it is for.
+// Env: URL (http://127.0.0.1:4181/), QUERY (e.g. ?webgl=1), LAYOUTS (window,phone,small), STAGES (idle,mid,top; also brake),
 // TOD (dawn | night | rain, default night; several are dealt out over the vehicles), COURSE (oboro-downhill; the
 // fighters' is edwards), QUALITY (medium), SET (JSON merged into the stored settings, e.g. '{"autoShift":false}'),
 // PAGES (how many pages work at once: 2). Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview --port 4181`;
@@ -30,19 +33,22 @@ const KINDS = {
   train: ['jr209', 'e231', 'e233', 'e235', 'keikyu1000', 'tobu30000', 'tobu50000', 'tobu80000', 'tobu90000', 'e5', 'l0'],
   creature: ['roach'],
 };
+/** the ones a player may shift by hand: photographed with the shift buttons too */
+const MANUAL = [...KINDS.car.slice(0, 6), ...KINDS.bike];
 const kindOf = (id) => Object.keys(KINDS).find((k) => KINDS[k].includes(id));
 const all = Object.values(KINDS).flat();
 const missing = Object.keys(STATS).filter((id) => !all.includes(id));
 if (missing.length) console.warn(`not in this tool's lists: ${missing.join(', ')}`);
 const list = (v, d) => (v ? v.split(',') : d);
 const IDS = list(process.argv[3], all);
-const LAYOUTS = list(process.env.LAYOUTS, ['window', 'phone']);
+const LAYOUTS = list(process.env.LAYOUTS, ['window', 'phone', 'small']);
 const STAGES = list(process.env.STAGES, ['idle', 'mid', 'top']);
 const TODS = list(process.env.TOD, ['night']);
 const COURSE = process.env.COURSE || 'oboro-downhill';
 const URL_ = (process.env.URL || 'http://127.0.0.1:4181/') + (process.env.QUERY || '');
 const PAGES = +(process.env.PAGES || 2);
-const VIEW = { window: { viewport: { width: 1920, height: 1080 } }, phone: { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } };
+const hand = (width, height) => ({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+const VIEW = { window: { viewport: { width: 1920, height: 1080 } }, phone: hand(844, 390), small: hand(667, 375) };
 
 const faults = [];
 const fault = (t) => (faults.push(t), console.log(`FAIL ${t}`));
@@ -50,7 +56,7 @@ const fault = (t) => (faults.push(t), console.log(`FAIL ${t}`));
 // ------------------------------------------------------------------------------------------------ in the page
 
 /** Puts the player's vehicle on the course's straightest stretch in the stage's state and stops the game's clock. */
-function setStage([stage, top]) {
+function setStage([stage, top, touch]) {
   const g = window.__game, sim = g.player.sim, spec = sim.spec, t = g.track;
   const step = Object.getPrototypeOf(g).update.bind(g);
   if (stage === 'idle') {
@@ -96,14 +102,15 @@ function setStage([stage, top]) {
     }
     if (stage === 'brake') Object.assign(want, { throttle: 0, brake: 0.6, steer: -0.5 });
   }
+  // (on a phone the fingers ask)
   const poll = g.input.poll;
-  g.input.poll = (dt, out) => Object.assign(out, want, { handbrake: false, shiftUp: false, shiftDown: false });
+  if (!touch) g.input.poll = (dt, out) => Object.assign(out, want, { handbrake: false, shiftUp: false, shiftDown: false });
   sim.resetOnTrack(g.__straight, 0, v);
   if (geared) (sim.gear = gear), (sim.rpm = rpm);
   g.player.proj.index = -1;
   g.chase.reset();
   // engines and motors need time to come up: they get it before the vehicle is put in its place
-  const settle = spec.jet ? 240 : spec.train ? 90 : 0;
+  const settle = spec.jet ? 340 : spec.train ? 90 : 0;
   for (let i = 0; i < settle; i++) step(1 / 60);
   if (settle) {
     const keep = [sim.spool, sim.afterburner, sim.traction];
@@ -112,7 +119,7 @@ function setStage([stage, top]) {
     g.player.proj.index = -1;
     g.chase.reset();
   }
-  if (spec.tank && stage === 'mid') for (let i = 0; i < 40; i++) (g.input.touchGun.dx = -9), (g.input.touchGun.dy = -1.2), step(1 / 60);
+  if (spec.tank && stage === 'mid' && !touch) for (let i = 0; i < 40; i++) (g.input.touchGun.dx = -9), (g.input.touchGun.dy = -1.2), step(1 / 60);
   // (the fast ones get only as many steps as the straight stretch has room for)
   for (let i = 0, n = Math.min(geared && stage === 'top' ? 9 : 16, Math.max(3, Math.ceil(2700 / Math.max(1, v)))); i < n; i++) step(1 / 60);
   g.input.poll = poll;
@@ -125,17 +132,21 @@ function look() {
     const r = el.getBoundingClientRect();
     return r.width > 0.5 && r.height > 0.5 ? r : null;
   };
-  const parts = ['.hud-clock', '.online-standings', '.hud-splits', '.versus', '.ghost-tag', '.minimap-box', '.fps', '.corner-note.show', '.drift', '.start-guide.show', '.hud-br', '.tc-top', '.tc-steer', '.tc-gun', '.tc-pedals'];
-  const boxes = parts.flatMap((s) => [...document.querySelectorAll(s)].map((el) => [s, rect(el)])).filter(([, r]) => r);
+  const targets = ['.tc-btn', '.tc-pedal', '.tc-half', '.tc-lever'];
+  const parts = ['.hud-clock', '.online-standings', '.hud-splits', '.versus', '.ghost-tag', '.minimap-box', '.fps', '.corner-note.show', '.drift', '.start-guide.show', '.hud-br', '.tc-top', '.tc-steer', '.tc-gun', '.tc-cab', '.tc-pedals', ...targets];
+  const boxes = parts.flatMap((s) => [...document.querySelectorAll(s)].map((el) => [s, rect(el), el])).filter(([, r]) => r);
   const by = Object.fromEntries(boxes);
   if (!by['.hud-br']) return ['no cluster'];
   for (const [s, r] of boxes) if (r.left < -0.5 || r.top < -0.5 || r.right > W + 0.5 || r.bottom > H + 0.5) out.push(`${s} leaves the screen (${[r.left, r.top, r.right, r.bottom].map(Math.round)})`);
   for (let i = 0; i < boxes.length; i++)
     for (let j = i + 1; j < boxes.length; j++) {
-      const [a, p] = boxes[i], [b, q] = boxes[j];
+      const [a, p, ea] = boxes[i], [b, q, eb] = boxes[j];
+      if (ea.contains(eb) || eb.contains(ea)) continue;
       const x = Math.min(p.right, q.right) - Math.max(p.left, q.left), y = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
       if (x > 1.5 && y > 1.5) out.push(`${a} and ${b} overlap by ${x.toFixed(0)} × ${y.toFixed(0)} px`);
     }
+  // a thumb's width each
+  for (const [s, r] of boxes) if (targets.includes(s) && Math.min(r.width, r.height) < 44) out.push(`${s} is only ${r.width.toFixed(0)} × ${r.height.toFixed(0)} px`);
   // the middle of the picture is the road's
   const c = by['.hud-br'];
   if (!document.querySelector('.app.touch') && (c.left < W * 0.5 || c.top < H * 0.66)) out.push(`the cluster reaches into the road (${Math.round(c.left)}, ${Math.round(c.top)})`);
@@ -158,9 +169,128 @@ function look() {
   return out;
 }
 
+/** What the controls ask of the vehicle, and where each of them is on the screen. */
+function controls() {
+  const at = (el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  };
+  const one = (s) => (document.querySelector(s) ? at(document.querySelector(s)) : null);
+  // (a lever's way runs over its drawing)
+  const levers = [...document.querySelectorAll('.tc-lever')].map((el) => ({ ...at(el.querySelector('.mt-board') ?? el), along: el.classList.contains('along-x') ? 'x' : 'y' }));
+  return { ask: { ...window.__game.input.touch }, steer: one('.tc-steer'), gas: one('.tc-pedal.gas'), brake: one('.tc-pedal.brake'), side: one('.tc-pedal.side'), way: one('.tc-pedal.way'), up: one('.tc-shift .up'), levers };
+}
+
+// ------------------------------------------------------------------------------------------------ a phone's fingers
+
+/** Fingers on the glass, by name; what they do reaches the page as it does on a phone. */
+async function fingers(ctx, page) {
+  const cdp = await ctx.newCDPSession(page);
+  const down = new Map(), ids = {};
+  const send = (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [...down].map(([name, [x, y]]) => ({ id: (ids[name] ??= Object.keys(ids).length + 1), x, y })) });
+  return {
+    put: (name, x, y) => (down.set(name, [x, y]), send('touchStart')),
+    slide: (name, x, y) => (down.set(name, [x, y]), send('touchMove')),
+    // (the points still sent are the fingers still down)
+    lift: (name) => (down.delete(name) ? send(down.size ? 'touchMove' : 'touchEnd') : undefined),
+    clear: () => (down.size ? (down.clear(), send('touchEnd')) : undefined),
+  };
+}
+
+/** Tries every control of a phone once at a standstill; what is wrong with them comes back, and the levers' ways. */
+async function tryHands(p, id) {
+  const { page, hand } = p, wrong = [];
+  const read = () => page.evaluate(controls);
+  const c = await read(), mid = (r, fx = 0.5, fy = 0.5) => [r.x + r.w * fx, r.y + r.h * fy];
+  const is = async (what, test) => {
+    const { ask } = await read();
+    if (!test(ask)) wrong.push(`${what}: the controls ask for ${JSON.stringify(ask)}`);
+  };
+  for (const [side, sign] of [[0.2, 1], [0.8, -1]]) {
+    await hand.put('steer', ...mid(c.steer, side));
+    await is(`steering at ${side}`, (a) => Math.sign(a.steer) === (sign > 0 ? -1 : 1));
+    await hand.lift('steer');
+  }
+  for (const [key, field] of [['gas', 'throttle'], ['brake', 'brake'], ['side', 'handbrake']]) {
+    if (!c[key]) continue;
+    await hand.put(key, ...mid(c[key]));
+    await is(key, (a) => +a[field] === 1);
+    // slid upwards the finger eases a pedal
+    if (key !== 'side') {
+      await hand.slide(key, c[key].x + c[key].w / 2, c[key].y + c[key].h / 2 - 28 - c[key].h * 0.14);
+      await is(`${key} eased`, (a) => a[field] > 0.6 && a[field] < 0.8);
+    }
+    await hand.lift(key);
+    await is(`${key} let go`, (a) => +a[field] === 0);
+  }
+  // every place on every lever: what each asks for
+  const ways = [];
+  for (const [i, l] of c.levers.entries()) {
+    const at = (u) => (l.along === 'y' ? [l.x + l.w / 2, l.y + l.h * u] : [l.x + l.w * u, l.y + l.h / 2]);
+    const way = [];
+    // (put down off the grip and drawn along from there: the lever is under the finger)
+    await hand.put('lever', ...at(0.995));
+    for (let u = 0.995; u > 0; u -= 0.012) {
+      await hand.slide('lever', ...at(u));
+      const { ask } = await read();
+      way.push({ u, value: ask.throttle - ask.brake });
+    }
+    await hand.lift('lever');
+    ways.push(way);
+    const values = [...new Set(way.map((w) => +w.value.toFixed(3)))].sort((a, b) => a - b);
+    console.log(`  ${id} lever ${i}: ${values.length > 24 ? `${values.length} places, ${values[0]} … ${values.at(-1)}` : values.join(' ')}`);
+    if (values.length < 5) wrong.push(`lever ${i} knows only ${values}`);
+  }
+  const values = ways.flat().map((w) => w.value);
+  if (ways.length && Math.max(...values) !== 1) wrong.push(`the levers reach ${Math.max(...values)} of the power`);
+  if (ways.length && !c.brake && Math.min(...values) !== -1) wrong.push(`the levers reach ${Math.min(...values)} of the brake`);
+  if (c.way) {
+    for (const want of [-1, 1]) {
+      await page.touchscreen.tap(...mid(c.way));
+      await is('the reverser', (a) => a.way === want);
+    }
+  }
+  await restLevers(p, ways);
+  return { wrong, ways };
+}
+
+/** Moves the lever that can to the place that asks for `value` (throttle − brake). */
+async function setLever(p, ways, value) {
+  let best = null;
+  for (const [i, way] of ways.entries()) for (const w of way) if (!best || Math.abs(w.value - value) < Math.abs(best.value - value) - 1e-6) best = { i, ...w };
+  if (!best) return;
+  const l = (await p.page.evaluate(controls)).levers[best.i];
+  // (from a place beside the grip: the lever comes to the finger)
+  const at = (u) => (l.along === 'y' ? [l.x + l.w / 2, l.y + l.h * u] : [l.x + l.w * u, l.y + l.h / 2]);
+  const off = best.u > 0.5 ? 0.02 : 0.98;
+  await p.hand.put('lever', ...at(off));
+  await p.hand.slide('lever', ...at(best.u));
+}
+const restLevers = async (p, ways) => {
+  if (!ways.length) return;
+  await setLever(p, ways, 0);
+  await p.hand.lift('lever');
+};
+
+/** The fingers for a stage: a steady corner under part throttle, flat out, on the brakes. */
+async function hold(p, ways, stage) {
+  await p.hand.clear();
+  const c = await p.page.evaluate(controls), mid = (r, fx = 0.5, fy = 0.5) => [r.x + r.w * fx, r.y + r.h * fy];
+  if (stage === 'idle') return restLevers(p, ways);
+  if (stage === 'mid' || stage === 'mt') await p.hand.put('steer', ...mid(c.steer, 0.8));
+  if (stage === 'brake') {
+    if (c.brake) await p.hand.put('brake', ...mid(c.brake));
+    else await setLever(p, ways, -0.6);
+  } else if (ways.length) await setLever(p, ways, stage === 'top' ? 1 : 0.6);
+  else {
+    await p.hand.put('gas', ...mid(c.gas));
+    if (stage !== 'top') await p.hand.slide('gas', c.gas.x + c.gas.w / 2, c.gas.y + c.gas.h / 2 - 28 - c.gas.h * 0.14);
+  }
+}
+
 // ------------------------------------------------------------------------------------------------ the work
 
-async function open(browser, layout, course, tod) {
+async function open(browser, { layout, course, tod, set }) {
   const ctx = await browser.newContext(VIEW[layout]);
   await ctx.route((url) => url.pathname.startsWith('/api/'), (r) => r.abort());
   const page = await ctx.newPage();
@@ -172,14 +302,15 @@ async function open(browser, layout, course, tod) {
     if (/net::ERR_FAILED|Failed to load resource|GL Driver Message/.test(t)) return;
     if (m.type() === 'error' || /validation error|pipeline creation failed|shader error/i.test(t)) fault(`${state.step}: ${t.slice(0, 300)}`);
   });
-  const settings = { quality: process.env.QUALITY || 'medium', timeOfDay: tod, courseId: course, masterVolume: 0, autoShift: true, showGhost: false, showFps: false, controlsGuide: true, ...JSON.parse(process.env.SET || '{}') };
+  const settings = { quality: process.env.QUALITY || 'medium', timeOfDay: tod, courseId: course, masterVolume: 0, autoShift: true, showGhost: false, showFps: false, controlsGuide: true, ...JSON.parse(process.env.SET || '{}'), ...set };
   await page.addInitScript((s) => localStorage.setItem('touge-settings', JSON.stringify({ state: s, version: 1 })), settings);
   await page.goto(URL_);
   await page.waitForFunction(() => window.__game && window.__game.phase === 'attract', null, { timeout: 240000 });
-  return { page, ctx, state };
+  return { page, ctx, state, hand: VIEW[layout].hasTouch ? await fingers(ctx, page) : null };
 }
 
-async function vehicle({ page, state }, id, layout, dir) {
+async function vehicle(p, id, { layout, stages, set }, dir) {
+  const { page, state, hand } = p;
   state.step = `${layout} ${id}`;
   await page.evaluate((carId) => {
     const g = window.__game;
@@ -189,16 +320,26 @@ async function vehicle({ page, state }, id, layout, dir) {
     window.__app.setState({ screen: 'race' });
   }, id);
   try {
-    await page.waitForFunction((id) => window.__game.phase === 'countdown' && window.__game.currentConfig.carId === id && document.querySelector(`.vc[data-vehicle="${id}"] .mt-board`), id, { timeout: 90000 });
+    await page.waitForFunction((id) => window.__game.phase === 'countdown' && window.__game.currentConfig.carId === id && window.__game.hud.speedKmh < 1 && document.querySelector(`.vc[data-vehicle="${id}"] .mt-board`), id, { timeout: 90000 });
   } catch {
     return fault(`${state.step}: its race or its cluster did not come`);
   }
   const shots = {};
-  for (const stage of STAGES) {
+  let ways = [];
+  if (hand) {
+    await page.waitForFunction(() => document.querySelector('.touch-controls .tc-steer .mt-board'), null, { timeout: 20000 }).catch(() => fault(`${state.step}: its controls did not come`));
+    // (the clock stands still meanwhile: a vehicle under way locks its reverser)
+    await page.evaluate(() => void (window.__game.update = () => {}));
+    const tried = await tryHands(p, id);
+    ways = tried.ways;
+    for (const t of tried.wrong) fault(`${state.step}: ${t}`);
+  }
+  for (const stage of stages) {
     state.step = `${layout} ${id} ${stage}`;
-    await page.evaluate(setStage, [stage, STATS[id].topSpeed]);
+    if (hand) await hold(p, ways, stage);
+    await page.evaluate(setStage, [stage === 'mt' ? 'mid' : stage, STATS[id].topSpeed, !!hand]);
     // (the instruments' own start: the lamps' check and the sweep take 1.4 s)
-    await page.waitForTimeout(stage === 'idle' ? 1650 : 250);
+    await page.waitForTimeout(stage === stages[0] ? 1650 : 250);
     for (const t of await page.evaluate(look)) fault(`${state.step}: ${t}`);
     const file = path.join(dir, `${id}-${stage}.jpg`);
     await page.screenshot({ path: file, type: 'jpeg', quality: 90 });
@@ -208,17 +349,19 @@ async function vehicle({ page, state }, id, layout, dir) {
     });
     shots[stage] = { file, box };
   }
+  if (hand) await hand.clear();
   return shots;
 }
 
 /** One picture per kind: a row per vehicle, a column per stage. */
 async function sheet(layout, kind, rows, file) {
-  const phone = layout === 'phone', margin = 26;
-  const w = phone ? 844 : Math.max(...rows.flatMap((r) => Object.values(r.shots).map((s) => Math.ceil(s.box[2])))) + 2 * margin;
-  const h = phone ? 390 : Math.max(...rows.flatMap((r) => Object.values(r.shots).map((s) => Math.ceil(s.box[3])))) + 2 * margin;
+  const phone = !!VIEW[layout].hasTouch, margin = 26, size = VIEW[layout].viewport;
+  const stages = [...STAGES, 'mt'].filter((s) => rows.some((r) => r.shots[s]));
+  const w = phone ? size.width : Math.max(...rows.flatMap((r) => Object.values(r.shots).map((s) => Math.ceil(s.box[2])))) + 2 * margin;
+  const h = phone ? size.height : Math.max(...rows.flatMap((r) => Object.values(r.shots).map((s) => Math.ceil(s.box[3])))) + 2 * margin;
   const parts = [];
   for (const [j, r] of rows.entries())
-    for (const [i, stage] of STAGES.entries()) {
+    for (const [i, stage] of stages.entries()) {
       const s = r.shots[stage];
       if (!s) continue;
       const img = sharp(s.file);
@@ -229,7 +372,7 @@ async function sheet(layout, kind, rows, file) {
       const name = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="260" height="20"><text x="5" y="14" font-family="monospace" font-size="12" fill="#ff0" stroke="#000" stroke-width="3" paint-order="stroke">${r.id} / ${stage} / ${r.tod}</text></svg>`);
       parts.push({ input: tile, left: i * w, top: j * h }, { input: name, left: i * w, top: j * h });
     }
-  await sharp({ create: { width: w * STAGES.length, height: h * rows.length, channels: 3, background: '#000' } }).composite(parts).jpeg({ quality: 90 }).toFile(file);
+  await sharp({ create: { width: w * stages.length, height: h * rows.length, channels: 3, background: '#000' } }).composite(parts).jpeg({ quality: 90 }).toFile(file);
   return file;
 }
 
@@ -242,17 +385,21 @@ async function main() {
     fs.mkdirSync(path.join(OUT, layout), { recursive: true });
     for (const tod of TODS) {
       const mine = IDS.filter((_, i) => TODS.length === 1 || TODS[i % TODS.length] === tod);
-      for (const [course, ids] of [[COURSE, mine.filter((id) => kindOf(id) !== 'jet')], ['edwards', mine.filter((id) => kindOf(id) === 'jet')]]) if (ids.length) jobs.push({ layout, tod, course, ids });
+      for (const [course, ids] of [[COURSE, mine.filter((id) => kindOf(id) !== 'jet')], ['edwards', mine.filter((id) => kindOf(id) === 'jet')]]) if (ids.length) jobs.push({ layout, tod, course, ids, stages: STAGES });
+      const manual = VIEW[layout].hasTouch ? mine.filter((id) => MANUAL.includes(id)) : [];
+      if (manual.length) jobs.push({ layout, tod, course: COURSE, ids: manual, stages: ['mt'], set: { autoShift: false } });
     }
   }
   const rows = [];
   const worker = async () => {
     for (let job; (job = jobs.shift()); ) {
-      const p = await open(browser, job.layout, job.course, job.tod);
+      const p = await open(browser, job);
       for (const id of job.ids) {
-        const shots = await vehicle(p, id, job.layout, path.join(OUT, job.layout));
-        if (shots) rows.push({ id, layout: job.layout, tod: job.tod, shots });
-        console.log(`${job.layout} ${job.tod} ${id}`);
+        const shots = await vehicle(p, id, job, path.join(OUT, job.layout));
+        const row = rows.find((r) => r.id === id && r.layout === job.layout);
+        if (row) Object.assign(row.shots, shots);
+        else if (shots) rows.push({ id, layout: job.layout, tod: job.tod, shots });
+        console.log(`${job.layout} ${job.tod} ${id}${job.set ? ' MT' : ''}`);
       }
       await p.ctx.close();
     }

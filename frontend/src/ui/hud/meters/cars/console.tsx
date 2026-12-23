@@ -106,6 +106,19 @@ export function Pedals({ x, y, clutch = true }: { x: number; y: number; clutch?:
   );
 }
 
+/** True for `ms` after the gearbox has gone up (`dir` 1) or down (−1) a gear: the hand's or the foot's move for it. */
+export function useShift(dir: 1 | -1, ms: number) {
+  const s = useRef({ gear: NaN, t0: -1e9 });
+  return (f: Frame) => {
+    const k = s.current;
+    if (f.hud.gear !== k.gear) {
+      if ((f.hud.gear - k.gear) * dir > 0) k.t0 = f.now;
+      k.gear = f.hud.gear;
+    }
+    return f.now - k.t0 < ms;
+  };
+}
+
 /** Where each gear lies in the gate: [column, −1 up / 1 down]. */
 export type Gate = Record<string, readonly [number, -1 | 1]>;
 /** five speeds, reverse under fifth */

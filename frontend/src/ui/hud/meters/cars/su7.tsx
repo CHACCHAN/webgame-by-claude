@@ -1,7 +1,7 @@
 import { c, Bar, Board, Face, Figure, Glow, Letter, Region, Reveal, type Frame } from '../kit';
 import { CAR_SPECS } from '../../../../game/vehicle/carSpecs';
 import { peakPowerKw } from '../../../../game/vehicle/stats';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { box, g, Shade, Spot, SteeringWheel } from './console';
 import { FrontWheel, Prnd, selector, Speed, TwoPedals } from './ev';
 
@@ -18,7 +18,7 @@ const T = { wd: 104, wt: 560 } as const;
 /** the head-up display's line on the road */
 const GROUND = 'M44,73Q220,64 396,73';
 
-const wheel = (
+export const wheel = (
   <>
     <path d="M-20,-24.5A31.5,31.5 0 0 1 20,-24.5A31,31 0 0 1 26,16Q23,26 13,26H-13Q-23,26 -26,16A31,31 0 0 1 -20,-24.5Z" fill="none" stroke={c('wheel')} strokeWidth={6} />
     <path d="M-19,-21.5A28,28 0 0 1 19,-21.5" fill="none" stroke={g('white', 0.3)} strokeWidth={1.4} />

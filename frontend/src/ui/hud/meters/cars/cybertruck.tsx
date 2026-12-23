@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { c, Bar, Board, Face, Figure, Glow, Letter, Moving, Region, Trace, type Frame } from '../kit';
 import { CAR_SPECS } from '../../../../game/vehicle/carSpecs';
 import { peakPowerKw } from '../../../../game/vehicle/stats';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { box, g, Shade, SteeringWheel } from './console';
 import { Prnd, selector, Speed, TwoPedals } from './ev';
 
@@ -69,7 +69,7 @@ const Strip = ({ x, y, h }: { x: number; y: number; h: number }) => (
   </>
 );
 
-const wheel = (
+export const wheel = (
   <>
     <path d={box(-46, -31, 92, 62, [19, 19, 17, 17])} fill="none" stroke={c('wheel')} strokeWidth={10} />
     <path d={box(-50, -35, 100, 70, [22, 22, 20, 20])} fill="none" stroke={g('black', 0.5)} strokeWidth={0.9} />

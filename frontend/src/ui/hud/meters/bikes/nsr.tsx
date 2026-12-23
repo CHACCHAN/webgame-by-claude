@@ -3,7 +3,7 @@ import { c, Band, Board, Drums, Face, Graduation, Lamp, Letter, Needle, Numerals
 import { angleOf, marks } from '../scale';
 import { NSR } from '../dials';
 import { telltale } from '../icons';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { Compact, g, Readout, Shade, Spot, type Print } from '../cars/console';
 import { Foot, Grip, Lean, Order, Silencer } from './controls';
 
@@ -145,7 +145,7 @@ function Full() {
   );
 }
 /** both of the MC21's chambers end on its right */
-const CHAMBERS = <><Silencer x={9.5} y={-18.5} r={2.6} /><Silencer x={11.5} y={-24} r={2.6} /></>;
+export const CHAMBERS = <><Silencer x={9.5} y={-18.5} r={2.6} /><Silencer x={11.5} y={-24} r={2.6} /></>;
 const PLATE = 'M150,20Q176,2 214,2Q258,2 280,28L298,56Q352,62 364,100Q368,150 312,156H300L268,166H142Q120,166 124,130L134,60Q134,30 150,20Z';
 
 export const Nsr = ({ touch }: ClusterProps) =>

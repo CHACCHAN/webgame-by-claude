@@ -9,8 +9,9 @@ import { sfx } from '../sfx';
 import { COURSES } from '../../game/track/courses';
 import { currentCourseId } from '../../store/settings';
 import { fullscreenSupported, toggleFullscreen, useFullscreen } from '../fullscreen';
-import { CONTROL_ROWS, Portrait, TANK_ROWS } from '../screens/Menus';
-import { CAR_SPECS, gearChoice } from '../../game/vehicle/carSpecs';
+import { Portrait } from '../screens/Menus';
+import { controlsOf } from '../controls';
+import { CAR_SPECS } from '../../game/vehicle/carSpecs';
 import type { Game, HudState } from '../../game/Game';
 import { leaveRoom } from '../../store/online';
 import { SLOT_COLORS } from '../../game/net/RemoteRacers';
@@ -478,10 +479,7 @@ export function Hud({ touch }: { touch: boolean }) {
       </div>
       {guideOn && (
         <div className="start-guide" ref={refs.guide}>
-          {(spec?.tank
-            ? [...TANK_ROWS, ...CONTROL_ROWS.filter(([a]) => ['ステアリング', 'コースに復帰', 'ポーズ'].includes(a))]
-            : CONTROL_ROWS.filter(([a]) => !a.includes('MT時') || (!autoShift && !!spec && gearChoice(spec)))
-          ).map(([action, key, padKey]) => (
+          {controlsOf(spec, !autoShift).map(([action, key, padKey]) => (
             <div key={action}>
               <kbd className="k-key">{key}</kbd>
               <kbd className="k-pad">{padKey}</kbd>

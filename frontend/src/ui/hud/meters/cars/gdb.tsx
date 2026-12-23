@@ -3,7 +3,7 @@ import { c, Band, Board, Face, Glow, Graduation, Lamp, Letter, Needle, Numerals,
 import { angleOf, intake, marks } from '../scale';
 import { GDB, GDB_BOOST } from '../dials';
 import { Icon, Telltale } from '../icons';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { box, Compact, g, GATE5, Pedals, Readout, Shade, Shifter, Spot, SteeringWheel, type Print } from './console';
 
 /**
@@ -106,7 +106,7 @@ const Boost = () => (
   </>
 );
 
-const spokes = (
+export const spokes = (
   <>
     <path d="M-28,-5L-10,-6H10L28,-5V1L11,5L4.5,28H-4.5L-11,5L-28,1Z" fill={c('wheel-2')} />
     <path d="M-28,-4H-12M12,-4H28" stroke={c('stitch')} strokeWidth={0.8} strokeDasharray="1.6 1.2" />

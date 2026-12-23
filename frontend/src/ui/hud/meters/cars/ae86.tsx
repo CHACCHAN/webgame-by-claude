@@ -1,7 +1,7 @@
 import { c, Board, Drums, Face, Lamp, Letter, Needle, Numerals, Pointer, Region, Segments, Ticks, type Frame } from '../kit';
 import { marks } from '../scale';
 import { AE86 } from '../dials';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { BigGear, box, braked, Compact, g, GATE5, kmh, Pedals, roundKnob, Shade, Shifter, SteeringWheel, Well } from './console';
 
 /**
@@ -80,7 +80,7 @@ const WORDS = [[15, 'BRAKE', 'lamp-red'], [15, 'DOOR', 'lamp-red'], [15, 'REAR',
 const lineOf = (i: number) => 60 + (i % 3) * 15;
 const Word = ({ i, lit }: { i: number; lit?: boolean }) => <Letter x={WORDS[i][0]} y={lineOf(i)} size={7.4} anchor="start" color={c(lit ? WORDS[i][2] : 'lamp-off')} {...WIDE}>{WORDS[i][1]}</Letter>;
 
-const spokes = (
+export const spokes = (
   <>
     <path d="M-27,0H27M0,2V27" stroke={c('wheel-2')} strokeWidth={8.5} />
     <path d="M-27,-4H27" stroke={g('white', 0.2)} strokeWidth={0.8} />

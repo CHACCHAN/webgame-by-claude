@@ -1,6 +1,7 @@
 import { useId, useMemo, type ReactNode } from 'react';
 import { c, Band, Bar, Board, Face, Figure, Glow, Graduation, Lamp, Letter, Moving, Needle, Numerals, Region, type Frame, type LetterProps } from '../kit';
 import { angleOf, marks, notchName, notchOf, type Notches, type Scale } from '../scale';
+import { steps } from '../levers';
 import { CAR_SPECS, type CarId } from '../../../../game/vehicle/carSpecs';
 import { box, g, Shade, Spot } from '../cars/console';
 
@@ -135,8 +136,8 @@ export const NotchWord = ({ x, y, k, w = 72, h = 20, bed = g('black', 0.85) }: {
 
 // --------------------------------------------------------------------------------------------- the controller
 
-/** the lever's places from the emergency brake to full power */
-const places = (k: Notches) => Array.from({ length: k.brake + 2 + k.power }, (_, i) => i - k.brake - 1);
+/** What moves a drawn lever: the train's own notch, or a finger's lever (`at`: the notch it is held at). */
+const handOf = (k: Notches, at?: () => number) => at ?? ((f: Frame) => notch(f, k));
 /** colour of each mark on the plate: JR's (EB red, the last service step orange, the rest white, N green), or the
  * brake steps running from red over orange and yellow to white */
 type Tones = 'jr' | 'fade' | 'plain';
@@ -147,14 +148,17 @@ const tone = (n: number, k: Notches, tones: Tones) =>
   : tones === 'jr' ? c(n === -k.brake ? 'mark-b8' : 'mark')
   : c(-n >= k.brake - 1 ? 'mark-eb' : -n >= k.brake - 3 ? 'mark-b8' : -n >= k.brake - 5 ? 'mark-y' : 'mark');
 
+/** the left hand's controller: its box, and how far along it each notch stands */
+export const LEFT = { w: 170, h: 128, at: (v: number, k: Notches) => 18 + ((v + k.brake + 1) * 140) / (k.brake + 1 + k.power) };
 /**
  * The one-handle controller for the left hand: a pistol grip on a bright stalk that moves along its plate, brakes away
  * from the driver (left), power towards them. In a box of 170 × 128 whose top left is (x, y).
  */
-export function LeftLever({ x, y, k, tones = 'jr', pitch }: { x: number; y: number; k: Notches; tones?: Tones; pitch?: number }) {
-  const id = useId(), n = places(k), p = pitch ?? 140 / (n.length - 1), x0 = x + 18, py = y + 86;
-  const hand = useMemo(() => lag((f) => notch(f, k), 0.05), [k]);
-  const at = (v: number) => x0 + (v + k.brake + 1) * p;
+export function LeftLever({ x, y, k, tones = 'jr', at: held }: { x: number; y: number; k: Notches; tones?: Tones; at?: () => number }) {
+  const id = useId(), n = steps(k), py = y + 86;
+  const now = useMemo(() => handOf(k, held), [k, held]);
+  const hand = useMemo(() => lag(now, 0.05), [now]);
+  const at = (v: number) => x + LEFT.at(v, k);
   const W = 64, H = 78;
   return (
     <>
@@ -171,7 +175,7 @@ export function LeftLever({ x, y, k, tones = 'jr', pitch }: { x: number; y: numb
         </g>
       </Face>
       {n.map((v) => (
-        <Glow key={v} x={at(v) - 6} y={py - 7} w={14} h={27} level={(f) => (notch(f, k) === v ? 1 : 0)}>
+        <Glow key={v} x={at(v) - 6} y={py - 7} w={14} h={27} level={(f) => (now(f) === v ? 1 : 0)}>
           <g transform={`translate(${x + 85} ${py + 20}) skewX(-10) translate(${-x - 85} ${-py - 20})`}>
             <rect x={at(v) - 4.4} y={py - 5.5} width={8.8} height={23} rx={1.5} fill={c(v < -k.brake ? 'stop' : v < 0 ? 'brake' : v === 0 ? 'off' : 'go')} />
             <Letter x={at(v)} y={py + 1.5} size={7} color={g('black')} wd={84} wt={800}>{v < -k.brake ? 'E' : v === 0 ? 'N' : Math.abs(v)}</Letter>
@@ -179,8 +183,8 @@ export function LeftLever({ x, y, k, tones = 'jr', pitch }: { x: number; y: numb
         </Glow>
       ))}
       <Moving
-        x={x0 - 22} y={py + 28 - H} w={W} h={H} view={`-22 ${-H + 2} ${W} ${H}`} style={{ transformOrigin: '34% 97%' }}
-        at={(f) => { const v = hand(f); return `translateX(${Math.round((((v + k.brake + 1) * p - 0) / W) * 400) / 4}%) rotate(${Math.round((v + k.brake / 2 - k.power / 2) * 5) / 10}deg)`; }}
+        x={x - 4} y={py + 28 - H} w={W} h={H} view={`-22 ${-H + 2} ${W} ${H}`} style={{ transformOrigin: '34% 97%' }}
+        at={(f) => { const v = hand(f); return `translateX(${Math.round(((LEFT.at(v, k) - 18) / W) * 400) / 4}%) rotate(${Math.round((v + k.brake / 2 - k.power / 2) * 5) / 10}deg)`; }}
       >
         <defs>
           <Shade id={`${id}s`} flat stops={[[0, c('steel-3')], [0.35, c('steel')], [0.6, c('steel-2')], [1, c('steel-3')]]} />
@@ -197,17 +201,21 @@ export function LeftLever({ x, y, k, tones = 'jr', pitch }: { x: number; y: numb
   );
 }
 
+/** both hands' controller: its box, and how far down it each notch stands (the far steps stand closer together) */
+export const TEE = {
+  w: 132, h: 168,
+  at: (v: number, k: Notches) => { const i = v + k.brake + 1, last = k.brake + 1 + k.power, q = 0.17; return 36 + i * ((124 - q * last * last) / last) + q * i * i; },
+};
 /**
  * The one-handle controller for both hands: a broad black T whose stem moves along a plate with the steps written on
  * both sides, brakes away from the driver (up), power towards them. In a box of 132 × 168.
  */
-export function TLever({ x, y, k, tones = 'fade', names, plate = 'black' }: { x: number; y: number; k: Notches; tones?: Tones; names?: (n: number) => string; plate?: 'black' | 'steel' }) {
-  const id = useId(), n = places(k), cx = x + 66;
-  // the far steps stand closer together
-  const q = 0.17, last = n.length - 1, p = (124 - q * last * last) / last;
-  const row = (v: number) => { const i = v + k.brake + 1; return y + 36 + i * p + q * i * i; };
-  const grow = (v: number) => 0.78 + (0.3 * (v + k.brake + 1)) / last;
-  const hand = useMemo(() => lag((f) => notch(f, k), 0.05), [k]);
+export function TLever({ x, y, k, tones = 'fade', names, plate = 'black', at }: { x: number; y: number; k: Notches; tones?: Tones; names?: (n: number) => string; plate?: 'black' | 'steel'; at?: () => number }) {
+  const id = useId(), n = steps(k), cx = x + 66;
+  const row = (v: number) => y + TEE.at(v, k);
+  const grow = (v: number) => 0.78 + (0.3 * (v + k.brake + 1)) / (n.length - 1);
+  const now = useMemo(() => handOf(k, at), [k, at]);
+  const hand = useMemo(() => lag(now, 0.05), [now]);
   const name = names ?? ((v: number) => (v === 0 ? 'N' : notchName(v, k)));
   const lit = (v: number) => c(v < -k.brake ? 'stop' : v < 0 ? 'brake' : v === 0 ? 'off' : 'go');
   const H = 48;
@@ -230,7 +238,7 @@ export function TLever({ x, y, k, tones = 'fade', names, plate = 'black' }: { x:
       {n.map((v) => {
         const s = grow(v), yy = row(v);
         return (
-          <Glow key={v} x={cx - 46} y={yy - 6} w={92} h={12} level={(f) => (notch(f, k) === v ? 1 : 0)}>
+          <Glow key={v} x={cx - 46} y={yy - 6} w={92} h={12} level={(f) => (now(f) === v ? 1 : 0)}>
             {[-1, 1].map((m) => (
               <g key={m}>
                 <rect x={cx + m * 31 * s - 10 * s} y={yy - 5 * s} width={20 * s} height={9.6 * s} rx={1.5} fill={lit(v)} />

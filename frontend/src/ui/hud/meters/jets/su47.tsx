@@ -1,7 +1,7 @@
 import { c, Board, Face, Figure, Graduation, Lamp, Letter, Moving, Needle, Numerals, Region, Still } from '../kit';
 import { angleOf, arc, marks } from '../scale';
 import { SU_EGT, SU_KMH, SU_RPM } from '../dials';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { box, g, Shade, Spot } from '../cars/console';
 import { braking, Caption, Compact, deg, Glass, HeadingTape, kmh, mach, metres, n2, Rivets, Rudders, Throttles } from './cockpit';
 
@@ -10,7 +10,7 @@ import { braking, Caption, Compact, deg, Glass, HeadingTape, kmh, mach, metres, 
  * white stripe down the middle, round black dials in metric units and Russian, the grey head of the stick over its black
  * grip, the seat's two red loops. The first of the type had its stick in the middle, as here (docs/METERS.md).
  */
-const Defs = () => (
+export const Defs = () => (
   <defs>
     <Shade id="su-wall" stops={[[0, c('panel-2')], [0.16, c('panel')], [1, c('panel-3')]]} />
     <Shade id="su-case" stops={[[0, c('case-2')], [0.09, c('case')], [1, c('case')]]} />
@@ -158,7 +158,7 @@ const Symbols = ({ x, y }: { x: number; y: number }) => {
 };
 
 /** a throttle's handle: grey-blue, ribbed for the fingers, 22 × 36 round (0, 0) */
-const Lever = ({ k }: { k: -1 | 1 }) => (
+export const Lever = ({ k }: { k: -1 | 1 }) => (
   <g transform={`translate(${k * 13} 0)`}>
     <path d="M-10,-12Q-10,-19 -3,-19H3Q10,-19 10,-12V10Q11,18 4,19H-4Q-11,18 -10,10Z" fill="url(#su-lever)" stroke={g('black', 0.85)} strokeWidth={1} />
     <path d="M-7.6,-12Q-7.6,-16.6 -3,-16.6H3" fill="none" stroke={g('white', 0.75)} strokeWidth={1.1} strokeLinecap="round" />
@@ -169,7 +169,7 @@ const Lever = ({ k }: { k: -1 | 1 }) => (
 );
 
 /** the stick: the big grey-blue head with the red button and the trim's cone, the black scaled grip, the rubber boot */
-const Stick = ({ x, y }: { x: number; y: number }) => (
+export const Stick = ({ x, y }: { x: number; y: number }) => (
   <g transform={`translate(${x} ${y})`}>
     {[17, 13.5, 10].map((r, i) => <ellipse key={r} cx={0} cy={-1 - i * 3.2} rx={r} ry={4.4} fill={c('grip')} stroke={g('white', 0.12)} strokeWidth={0.8} />)}
     <path d="M-4.6,-8L-5,-22H6L5.4,-8Z" fill="url(#su-lever)" stroke={g('black', 0.8)} strokeWidth={0.8} />
@@ -181,6 +181,14 @@ const Stick = ({ x, y }: { x: number; y: number }) => (
     <circle cx={7} cy={-66} r={5} fill={c('steel')} stroke={g('black', 0.7)} strokeWidth={0.8} /><circle cx={7} cy={-66} r={2.7} fill={c('head-3')} /><circle cx={6} cy={-67} r={1} fill={g('white', 0.9)} />
     <circle cx={-1} cy={-54.5} r={4} fill={c('grip')} stroke={g('black')} strokeWidth={0.7} /><circle cx={-1} cy={-54.5} r={2} fill={c('grip-2')} />
   </g>
+);
+
+/** one rudder pedal, 30 × 36: narrower at the heel */
+export const pad = (
+  <>
+    <path d="M3,0.5H27Q29.5,0.5 29.5,3L27.5,33Q27.4,35.5 25,35.5H5Q2.6,35.5 2.5,33L0.5,3Q0.5,0.5 3,0.5Z" fill={c('pedal')} stroke={g('black', 0.8)} strokeWidth={0.8} />
+    <path d="M3,2.4h24" stroke={g('white', 0.5)} strokeWidth={1} /><path d="M6,8h18M6.6,13h16.8M7,18h16M7.4,23h15.2M7.8,28h14.4" stroke={g('black', 0.6)} strokeWidth={2.2} strokeLinecap="round" />
+  </>
 );
 
 const Full = () => (
@@ -234,10 +242,7 @@ const Full = () => (
     <Face>
       <path d={box(514, 49, 101, 130, 5)} fill={g('black', 0.66)} stroke={g('black')} strokeWidth={0.8} />
     </Face>
-    <Rudders
-      x={522} y={72} w={30} h={36} gap={25}
-      pad={<><path d="M3,0.5H27Q29.5,0.5 29.5,3L27.5,33Q27.4,35.5 25,35.5H5Q2.6,35.5 2.5,33L0.5,3Q0.5,0.5 3,0.5Z" fill={c('pedal')} stroke={g('black', 0.8)} strokeWidth={0.8} /><path d="M3,2.4h24" stroke={g('white', 0.5)} strokeWidth={1} /><path d="M6,8h18M6.6,13h16.8M7,18h16M7.4,23h15.2M7.8,28h14.4" stroke={g('black', 0.6)} strokeWidth={2.2} strokeLinecap="round" /></>}
-    />
+    <Rudders x={522} y={72} w={30} h={36} gap={25} pad={pad} />
     <Face>
       <Stick x={564} y={162} />
       {/* the ejection seat's handles */}

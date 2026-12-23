@@ -1,7 +1,7 @@
 import { c, Board, Face, Figure, Graduation, Lamp, Letter, Moving, Needle, Numerals, Pointer, Region, type Frame } from '../kit';
 import { marks, type Scale } from '../scale';
 import { F15_KT, F15_NOZ, F15_RPM } from '../dials';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { box, g, Shade, Spot } from '../cars/console';
 import { Bands, braking, Caption, Compact, deg, feet, Glass, HeadingTape, kmh, knots, Ladder, mach, n2, nozzle, Rivets, Rudders, Throttles, UpTape } from './cockpit';
 
@@ -13,7 +13,7 @@ import { Bands, braking, Caption, Compact, deg, feet, Glass, HeadingTape, kmh, k
  */
 type Mark = 'j' | 'c';
 
-const Defs = () => (
+export const Defs = () => (
   <defs>
     <Shade id="f15-wall" stops={[[0, c('panel-2')], [0.16, c('panel')], [1, c('panel-3')]]} />
     <Shade id="f15-case" stops={[[0, c('case-2')], [0.09, c('case')], [1, c('case')]]} />
@@ -176,7 +176,7 @@ const Under = ({ x, y, mk }: { x: number; y: number; mk: Mark }) =>
   );
 
 /** a throttle lever's grip from above: 22 × 34 round (0, 0), the finger lift before it, the thumb's switches on it */
-const Grip = ({ k }: { k: -1 | 1 }) => (
+export const Grip = ({ k }: { k: -1 | 1 }) => (
   <g transform={`translate(${k * 13} 0)`}>
     <rect x={-7} y={-22} width={14} height={8} rx={2} fill={c('steel-3')} stroke={g('black', 0.8)} strokeWidth={0.8} />
     <path d="M-10,-13Q-10,-18 -5,-18H5Q10,-18 10,-13V11Q10,18 3,18H-3Q-10,18 -10,11Z" fill="url(#f15-grip)" stroke={g('black', 0.9)} strokeWidth={1} />
@@ -204,6 +204,14 @@ const Stick = ({ x, y }: { x: number; y: number }) => (
     <circle cx={5.4} cy={-63} r={5.8} fill={c('grip-3')} stroke={g('black', 0.9)} strokeWidth={0.9} /><circle cx={5.4} cy={-63} r={3.2} fill={c('grip-2')} /><circle cx={4.4} cy={-64} r={1.2} fill={g('white', 0.6)} />
     <rect x={-3} y={-55.4} width={7} height={3.6} rx={1.4} fill={c('grip')} stroke={g('black')} strokeWidth={0.5} />
   </g>
+);
+
+/** one rudder pedal, 24 × 30: a plain ribbed plate */
+export const pad = (
+  <>
+    <rect x={0.5} y={0.5} width={23} height={29} rx={2.4} fill={c('pedal')} stroke={g('black', 0.8)} strokeWidth={0.8} />
+    <path d="M2,2.2h20" stroke={g('white', 0.5)} strokeWidth={1} />{[8, 13, 18, 23].map((y) => <path key={y} d={`M3.5,${y}h17`} stroke={g('black', 0.55)} strokeWidth={1.8} />)}
+  </>
 );
 
 const F15 = ({ mk }: { mk: Mark }) => (
@@ -247,7 +255,7 @@ const F15 = ({ mk }: { mk: Mark }) => (
       <path d={box(546, 65, 70, 114, 5)} fill={g('black', 0.72)} stroke={g('black')} strokeWidth={0.8} />
       <Bands id="f15-band" x={549} y={169} w={64} h={7} />
     </Face>
-    <Rudders x={552} y={84} w={24} h={30} gap={10} pad={<><rect x={0.5} y={0.5} width={23} height={29} rx={2.4} fill={c('pedal')} stroke={g('black', 0.8)} strokeWidth={0.8} /><path d="M2,2.2h20" stroke={g('white', 0.5)} strokeWidth={1} />{[8, 13, 18, 23].map((y) => <path key={y} d={`M3.5,${y}h17`} stroke={g('black', 0.55)} strokeWidth={1.8} />)}</>} />
+    <Rudders x={552} y={84} w={24} h={30} gap={10} pad={pad} />
     <Face><Stick x={581} y={166} /></Face>
   </Board>
 );

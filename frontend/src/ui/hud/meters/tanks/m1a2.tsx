@@ -1,5 +1,5 @@
 import { c, Bar, Board, Face, Figure, Glow, Letter, Moving, type Frame } from '../kit';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { box, g, Pedal, Shade, Spot } from '../cars/console';
 import { BearingRing, Breech, Chips, Compact, Datum, elevation, forward, GunSide, heading, kmh, laid, loaded, Plan, range, rounds, Screws, signed, TBar, traverse, useSlew, Word } from './station';
 
@@ -12,7 +12,7 @@ import { BearingRing, Breech, Chips, Compact, Datum, elevation, forward, GunSide
 const ID = 'm1a2';
 const SLOT = ['PVT', 'R', 'N', 'D', 'L'];
 
-const Defs = () => (
+export const Defs = () => (
   <defs>
     <Shade id="m1-wall" stops={[[0, c('panel-2')], [0.12, c('panel')], [1, c('panel-3')]]} />
     <Shade id="m1-white" stops={[[0, c('housing')], [0.5, c('housing')], [1, c('housing-2')]]} />
@@ -67,6 +67,20 @@ const Strip = ({ x, y }: { x: number; y: number }) => {
   );
 };
 
+/** the T-bar: both its grips are the throttle */
+export const Handlebar = ({ x, y }: { x: number; y: number }) => (
+  <TBar
+    x={x} y={y} w={226} grip={62} gh={23} twist="both" turn={15}
+    over={
+      <Face>
+        <path d="M-48,-20H48V9H-48Z" fill="url(#m1-white)" stroke={g('black', 0.55)} strokeWidth={0.9} />
+        <path d="M-46,-18.5H46" stroke={g('white', 0.9)} strokeWidth={1.2} />
+        <Screws at={[[-43, 3], [43, 3]]} r={2.6} />
+      </Face>
+    }
+  />
+);
+
 function Full() {
   const slew = useSlew(ID);
   const slot = (f: Frame) => SLOT.indexOf(forward(f) === 'D' ? 'D' : forward(f));
@@ -97,16 +111,7 @@ function Full() {
       <Figure x={164} y={61} w={43} h={16} size={15} base={0.86} color={c('ink')} value={(f) => `${heading(f)}°`} />
       <Strip x={33} y={92} />
       {/* the T-bar with the selector's slot in its housing */}
-      <TBar
-        x={126} y={150} w={226} grip={62} gh={23} twist="both" turn={15}
-        over={
-          <Face>
-            <path d="M-48,-20H48V9H-48Z" fill="url(#m1-white)" stroke={g('black', 0.55)} strokeWidth={0.9} />
-            <path d="M-46,-18.5H46" stroke={g('white', 0.9)} strokeWidth={1.2} />
-            <Screws at={[[-43, 3], [43, 3]]} r={2.6} />
-          </Face>
-        }
-      />
+      <Handlebar x={126} y={150} />
       <Face>
         {/* the column's fixed part: slot, letters, bolts */}
         <path d="M80,160H172V178Q172,196 150,204H102Q80,196 80,178Z" fill="url(#m1-white)" stroke={g('black', 0.55)} strokeWidth={0.9} />

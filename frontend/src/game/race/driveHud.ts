@@ -65,10 +65,18 @@ export const emptyDrive = (): DriveHud => ({
 const G = 9.81;
 /** speed of the last call, per snapshot (the forward acceleration is its change) */
 const lastSpeed = new WeakMap<DriveHud, number>();
+/** no road and no wall changes a vehicle's speed faster than this (g): it has been put somewhere else */
+const JUMP = 15;
+
+/** A vehicle is put on the road: what its instruments count and smooth begins at nought. */
+export function restartDrive(d: DriveHud) {
+  d.trip = d.time = d.gLong = d.gLat = 0;
+  lastSpeed.delete(d);
+}
 
 /** Fills the snapshot from the simulation; `dt` = seconds of game time since the last call (0 while paused). */
 export function fillDrive(d: DriveHud, sim: VehicleSim, dt: number, seen: { lean: number; wings: number; lamps: DriveHud['lamps'] }) {
-  const inp = sim.input, reverse = sim.gear === -1 && !inp.hold;
+  const inp = sim.input, reverse = sim.gear === -1 && !inp.hold && !inp.way;
   d.throttle = reverse ? inp.brake : inp.throttle;
   d.brake = inp.hold ? 1 : reverse ? inp.throttle : inp.brake;
   d.steer = inp.steer;
@@ -105,9 +113,9 @@ export function fillDrive(d: DriveHud, sim: VehicleSim, dt: number, seen: { lean
   d.lift = sim.liftShare;
   d.height = sim.position.y - sim.rideHeight;
   if (dt > 0) {
-    const was = lastSpeed.get(d) ?? v;
+    const a = (v - (lastSpeed.get(d) ?? v)) / dt / G;
     lastSpeed.set(d, v);
-    d.gLong = damp(d.gLong, Math.max(-3, Math.min(3, (v - was) / dt / G)), 10, dt);
+    d.gLong = damp(d.gLong, Math.abs(a) > JUMP ? 0 : Math.max(-3, Math.min(3, a)), 10, dt);
     // (yaw rate + = turning left: the acceleration points left)
     d.gLat = damp(d.gLat, (-sim.yawRate * v) / G, 10, dt);
     d.trip += moving * dt;

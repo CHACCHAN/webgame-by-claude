@@ -3,7 +3,7 @@ import { marks, type Scale } from '../scale';
 import { Icon, Telltale } from '../icons';
 import { CAR_SPECS } from '../../../../game/vehicle/carSpecs';
 import { peakPowerKw } from '../../../../game/vehicle/stats';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { box, g, Shade, Spot, SteeringWheel } from './console';
 import { FrontWheel, Prnd, Speed, TwoPedals } from './ev';
 
@@ -75,7 +75,7 @@ const Motors = ({ x, y }: { x: number; y: number }) => (
   </>
 );
 
-const wheel = (
+export const wheel = (
   <>
     <path d="M-21,-23A31,31 0 0 1 21,-23A31,31 0 0 1 26,15Q24,25.5 14,25.5H-14Q-24,25.5 -26,15A31,31 0 0 1 -21,-23Z" fill="none" stroke={c('wheel')} strokeWidth={6} />
     <path d="M-20,-20A28,28 0 0 1 20,-20" fill="none" stroke={g('white', 0.28)} strokeWidth={1.4} />

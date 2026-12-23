@@ -1,7 +1,7 @@
 import { c, Bar, Board, Face, Figure, Glow, Graduation, Letter, Moving, Needle, Numerals, Region, type Frame } from '../kit';
 import { angleOf, arc, band, marks } from '../scale';
 import { T14 } from '../dials';
-import type { ClusterProps } from '../VehicleCluster';
+import type { ClusterProps } from '../parts';
 import { box, g, Pedal, Shade, Spot } from '../cars/console';
 import { BearingRing, Breech, Compact, Datum, elevation, forward, Handle, heading, kmh, laid, loaded, Plan, range, rounds, Screws, signed, traverse, Word } from './station';
 
@@ -12,7 +12,7 @@ import { BearingRing, Breech, Compact, Datum, elevation, forward, Handle, headin
  */
 const ID = 't14', RACK = 32;
 
-const Defs = () => (
+export const Defs = () => (
   <defs>
     <Shade id="t14-wall" stops={[[0, c('panel-2')], [0.12, c('panel')], [1, c('panel-3')]]} />
     <Shade id="t14-frame" stops={[[0, c('case-2')], [0.08, c('case')], [1, c('case')]]} />
@@ -70,6 +70,21 @@ const Carousel = ({ x, y, r0, r1 }: { x: number; y: number; r0: number; r1: numb
   );
 };
 
+/** the driver's small wheel round (x, y), the gear on its display: 128 × 84 with the room it turns in */
+export const Wheel = ({ x, y }: { x: number; y: number }) => (
+  <>
+    <Moving x={x - 64} y={y - 44} w={128} h={84} view="-64 -44 128 84" style={{ transformOrigin: '50% 52.4%' }} at={(f) => `rotate(${Math.round(f.d.steer * 36 * 2) / 2}deg)`}>
+      {([[11, g('black', 0.8)], [8.8, c('grip-2')]] as const).map(([sw, color]) => <path key={sw} d="M-34,-24Q-50,-20 -51,-2Q-51,16 -36,22M34,-24Q50,-20 51,-2Q51,16 36,22" fill="none" stroke={color} strokeWidth={sw} strokeLinecap="round" />)}
+      <path d="M-37,-24Q-52,-18 -53,-2M37,-24Q46,-21 49,-10" fill="none" stroke={g('white', 0.28)} strokeWidth={1.5} strokeLinecap="round" />
+      <path d="M-36,-22H36L30,22H-30Z" fill="url(#t14-frame)" stroke={g('black')} strokeWidth={1} /><path d="M-34,-20.5H34" stroke={g('white', 0.3)} strokeWidth={0.9} />
+      <rect x={-19} y={-15} width={38} height={24} rx={2} fill={c('screen')} stroke={g('black')} strokeWidth={1} />
+      {[-26, 26].map((a) => [-9, 3].map((b) => <circle key={`${a}${b}`} cx={a} cy={b} r={3.6} fill={c(b < 0 ? 'go' : 'key')} stroke={g('black')} strokeWidth={0.6} />))}
+      {[-10, 0, 10].map((a) => <rect key={a} x={a - 3.5} y={12.5} width={7} height={5} rx={1.2} fill={c('key')} stroke={g('black')} strokeWidth={0.6} />)}
+    </Moving>
+    <Region x={x - 64} y={y - 44} w={128} h={84} of={[-64, -44, 128, 84]}><Figure x={-19} y={-15} w={38} h={24} size={20} base={0.8} anchor="middle" font="jp" color={c('live-2')} wt={700} value={gear} /></Region>
+  </>
+);
+
 function Full() {
   return (
     <Board w={500} h={210}>
@@ -112,15 +127,7 @@ function Full() {
 
       {/* the wheel: its display shows the gear */}
       <Face><path d="M108,210L112,186H140L144,210Z" fill="url(#t14-frame)" stroke={g('black')} strokeWidth={0.8} /></Face>
-      <Moving x={62} y={130} w={128} h={84} view="-64 -44 128 84" style={{ transformOrigin: '50% 52.4%' }} at={(f) => `rotate(${Math.round(f.d.steer * 36 * 2) / 2}deg)`}>
-        {([[11, g('black', 0.8)], [8.8, c('grip-2')]] as const).map(([sw, color]) => <path key={sw} d="M-34,-24Q-50,-20 -51,-2Q-51,16 -36,22M34,-24Q50,-20 51,-2Q51,16 36,22" fill="none" stroke={color} strokeWidth={sw} strokeLinecap="round" />)}
-        <path d="M-37,-24Q-52,-18 -53,-2M37,-24Q46,-21 49,-10" fill="none" stroke={g('white', 0.28)} strokeWidth={1.5} strokeLinecap="round" />
-        <path d="M-36,-22H36L30,22H-30Z" fill="url(#t14-frame)" stroke={g('black')} strokeWidth={1} /><path d="M-34,-20.5H34" stroke={g('white', 0.3)} strokeWidth={0.9} />
-        <rect x={-19} y={-15} width={38} height={24} rx={2} fill={c('screen')} stroke={g('black')} strokeWidth={1} />
-        {[-26, 26].map((x) => [-9, 3].map((y) => <circle key={`${x}${y}`} cx={x} cy={y} r={3.6} fill={c(y < 0 ? 'go' : 'key')} stroke={g('black')} strokeWidth={0.6} />))}
-        {[-10, 0, 10].map((x) => <rect key={x} x={x - 3.5} y={12.5} width={7} height={5} rx={1.2} fill={c('key')} stroke={g('black')} strokeWidth={0.6} />)}
-      </Moving>
-      <Region x={62} y={130} w={128} h={84} of={[-64, -44, 128, 84]}><Figure x={-19} y={-15} w={38} h={24} size={20} base={0.8} anchor="middle" font="jp" color={c('live-2')} wt={700} value={gear} /></Region>
+      <Wheel x={126} y={174} />
       <Pedal s={{ x: 20, y: 156, w: 27, h: 26, travel: 11 }} amount={(f) => Math.max(f.d.brake, f.d.handbrake ? 1 : 0)} tone="stop" />
       <Pedal s={{ x: 204, y: 148, w: 17, h: 42, travel: 11 }} amount={(f) => f.d.throttle} tone="go" />
       <Face>

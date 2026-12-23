@@ -74,7 +74,7 @@ import { AudioEngine } from './audio/AudioEngine';
 import { coverShare, rainBodyOf } from './audio/rain';
 import { kindOf } from './vehicle/kinds';
 import { GhostPlayer, GhostRecorder, type GhostData, type RecordedBackfire } from './race/Ghost';
-import { emptyDrive, fillDrive, type DriveHud } from './race/driveHud';
+import { emptyDrive, fillDrive, restartDrive, type DriveHud } from './race/driveHud';
 import { tyreTrails } from './fx/tyreTrails';
 import { TyrePose } from './race/tyreTrace';
 import { RidePose } from './vehicle/ride';
@@ -1514,7 +1514,7 @@ export class Game {
     this.hud.turbo = spec.engine.turbo;
     this.hud.jet = !!spec.jet;
     this.hud.redline = spec.engine.redline;
-    this.hud.drive.trip = this.hud.drive.time = 0;
+    restartDrive(this.hud.drive);
   }
 
   startRace(cfg: RaceConfig) {
