@@ -92,7 +92,8 @@ describe('a stay in the free mode', () => {
     expect(a.view).toMatchObject({ status: 'online', code: two, error: null, busy: false });
     expect(a.view.members.map((m) => m.id).sort()).toEqual([1, 3]);
     expect(a.views.some((v) => v.status === 'off')).toBe(false);
-    expect(a.told()).toEqual(['link', 'moved', 'link']);
+    // (what the player has asked for is no news to them)
+    expect(a.told()).toEqual(['link', 'link']);
     expect([b.told(), c.told()]).toEqual([['left'], ['joined']]);
     // the seat goes along: a reload of the page's state comes back to the same one
     expect(a.session.seatNow?.code).toBe(two);

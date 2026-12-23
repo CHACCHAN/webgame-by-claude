@@ -33,6 +33,8 @@
 .rl-facts dd { margin: 0; font-family: var(--font-display); font-stretch: var(--w-cond); font-weight: 700; font-size: 2rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .rl-facts dd small { font-size: 0.5em; font-weight: 500; margin-left: 0.25em; color: var(--text-2); }
 .roam-load > .rl-now { position: absolute; left: var(--gutter); top: calc(12vh + 19.5rem); margin: 0; display: flex; align-items: center; gap: 0.6rem; font-size: var(--fs-m); color: var(--text-2); }
+/* (its two buttons side by side at the end) */
+.roam-load .notice .mini + .mini { margin-left: 0; }
 .rl-name { width: min(34rem, 86vw); padding: 1rem 1.2rem 1.1rem; display: grid; gap: 0.6rem; --edge: var(--line-hot); animation: var(--kf-rise) var(--t-enter) var(--e-out) both; }
 .rl-name label { font-weight: 700; font-size: var(--fs-m); }
 .rl-name label small { display: block; margin-top: 0.15rem; font-weight: 400; font-size: var(--fs-s); color: var(--muted); }

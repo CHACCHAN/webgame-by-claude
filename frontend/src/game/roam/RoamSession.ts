@@ -234,12 +234,12 @@ export class RoamSession {
     try {
       const player = await this.io.player(), world = await this.askForSeat(stay, player, seat, code);
       if (!world) return false;
-      const from = this.view.code;
       this.end();
       this.player = player;
       this.quiet = false;
       this.tries = 0;
-      this.show({ ...NOWHERE, status: 'joining', city: seat.city, code: from });
+      // (without the old code: a move that was wanted is no news, `moved`)
+      this.show({ ...NOWHERE, status: 'joining', city: seat.city });
       this.settleIn(world, player, seat);
       return true;
     } catch (e) {
