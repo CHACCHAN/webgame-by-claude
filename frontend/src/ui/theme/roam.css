@@ -281,6 +281,8 @@
   .rm-status { padding: 2px 16px 3px 8px; font-size: 11px; }
   .rm-feed { font-size: 11px; }
   .rm-feed li { padding: 2px 16px 3px 8px; }
+  /* (a third line would lie on the steering's buttons) */
+  .rm-feed li:nth-child(n + 3) { display: none; }
   .rm-tc { top: 8px; gap: 6px; }
   .rt-arrow { width: 46px; height: 46px; padding: 4px; }
   .rt-dist { font-size: 24px; min-width: 62px; }
