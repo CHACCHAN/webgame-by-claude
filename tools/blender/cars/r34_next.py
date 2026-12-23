@@ -41,7 +41,7 @@ LOOKS = {
     'carbon_cloth': ('#16181a', 0.30, 0.1), 'bolt': ('#a9acaf', 0.30, 1.0), 'chrome': ('#dcdee0', 0.10, 1.0), 'mirror_chrome': ('#dfe3e6', 0.03, 1.0),
     'c_screen': ('#07090c', 0.10, 0.0), 'grille_black': ('#08080a', 0.60, 0.0),
     'badge': ('#d4d7da', 0.16, 1.0), 'badge_red': ('#a30d18', 0.22, 0.1),
-    'lamp_frit': ('#040405', 0.16, 0.0), 'lamp_black': ('#08080a', 0.14, 0.0), 'lamp_silver': ('#a9adb1', 0.36, 0.75), 'lamp_chrome': ('#e6e9ec', 0.07, 1.0),
+    'lamp_frit': ('#040405', 0.16, 0.0), 'lamp_black': ('#0c0d0f', 0.16, 0.2), 'lamp_silver': ('#a9adb1', 0.36, 0.75), 'lamp_chrome': ('#e6e9ec', 0.07, 1.0),
 }
 
 
@@ -55,7 +55,7 @@ def pictures(trim):
     trim.region('lens_clear', *fk.ribbed(256, 144, 22, 3, '#c6cac9'))
     trim.region('lens_red', *fk.ribbed(256, 96, 24, 2, '#52050a', metal=0.0))
     trim.region('lens_side', *fk.ribbed(128, 64, 10, 3, '#c25a08', metal=0.0))
-    trim.region('lens_turn', *fk.ringed(256, 128, 12, '#c8560c'))
+    trim.region('lens_turn', *fk.ringed(256, 128, 5, '#ff8a10'))
     trim.region('lens_stipple', *fk.stippled(192, 15))
 
 
@@ -70,15 +70,16 @@ def lamp_images():
     U, V = fk.grid_uv(512, 512)
     ring = V < 0.545
     v = np.clip(V / 0.48, 0, 1.2)                                               # the ring from its rim (0) to the well (1)
-    prism = 0.5 + 0.5 * np.cos(2 * math.pi * (U * 60 + np.floor(v * 12) * 0.5))
-    a = 0.150 + 0.045 * prism * fk.smooth(0.10, 0.30, v) + 0.050 * fk.smooth(0.80, 1.0, (v * 12) % 1.0)
-    a = a * (0.80 + 0.30 * v)
-    a = np.where(v > 1.0, 0.46, a)
+    prism = 0.5 + 0.5 * np.cos(2 * math.pi * U * 72)
+    step = fk.smooth(0.80, 1.0, (v * 6) % 1.0)
+    a = 1.0 + 0.10 * (prism - 0.5) * fk.smooth(0.10, 0.30, v) + 0.16 * step - 0.16 * (1 - v)
+    a = a * (0.30 + 0.70 * fk.smooth(0.0, 0.06, v))                             # the rim's shadow
+    a = np.where(v > 1.0, 0.55, a)                                              # the well's wall
     d = np.clip((V - 0.56) / 0.42, 0, 1)
-    grid = np.maximum(np.abs(((d * 7 * np.cos(U * 2 * math.pi)) % 1) - 0.5), np.abs(((d * 7 * np.sin(U * 2 * math.pi)) % 1) - 0.5))
-    b = 0.74 + 0.12 * fk.smooth(0.34, 0.48, grid) - 0.16 * (1 - d) ** 3
-    r = np.where(ring, a, b)
-    tail = np.stack([np.clip(r, 0, 1), np.where(ring, 0.006 + 0.03 * a, 0.055 + 0.05 * d), np.where(ring, 0.020 + 0.05 * a, 0.105 + 0.05 * d)], -1)
+    grid = np.maximum(np.abs(((d * 9 * np.cos(U * 2 * math.pi)) % 1) - 0.5), np.abs(((d * 9 * np.sin(U * 2 * math.pi)) % 1) - 0.5))
+    b = 0.92 + 0.10 * fk.smooth(0.34, 0.48, grid) - 0.20 * fk.smooth(0.75, 1.0, 1 - d)
+    dark, light = np.array([0.470, 0.030, 0.080]), np.array([0.930, 0.110, 0.150])
+    tail = np.clip(np.where(ring[..., None], dark * a[..., None], light * b[..., None]), 0, 1)
     return head, tail
 
 

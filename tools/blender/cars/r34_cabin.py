@@ -19,16 +19,16 @@ from panelkit import CUT, Edge
 
 SH, HO = R.SHELL, R.HOUSE
 RAW = Edge(gap=0.0, r=0.0010, depth=0.0, lip=0.0, seg=1, seam=False)
-COARSE = dict(h=0.14, tol=0.0010, bend=6.0, turn=30.0)
+COARSE = dict(h=0.16, tol=0.0016, bend=12.0, turn=40.0, lmax=0.12)
 
 
 def lining(soup, L):
     """headliner, pillars and quarters in one skin 22 mm inside the body, seen from within"""
-    IN = fk.sunk(HO, 0.0220)
+    IN = fk.sunk(SH, 0.0220)
     screen = L['screen'][:-1]
     rear = L['rear_glass']
     m = lambda a, b, n: np.stack([np.zeros(n), np.linspace(a[1], b[1], n), np.linspace(a[2], b[2], n)], 1)
-    foot = P.side_line([(0.700, 0.9000), (0.30, 0.8850), (-0.30, 0.8950), (-0.90, 0.9200), (-1.30, 0.9400), (-1.540, 0.9700)], HO, smooth=False)
+    foot = P.side_line([(0.700, 0.9000), (0.30, 0.8850), (-0.30, 0.8950), (-0.90, 0.9000), (-1.30, 0.8950), (-1.560, 0.8900)], SH, smooth=False)
     k = int(np.argmin(np.abs(rear[:, 2] + 1.52) + np.abs(rear[:, 0] - 0.645)))
     top = rear[:k + 1]
     # over the plane of symmetry, down the screen's edge, back along the belt, up the rear window's edge
@@ -42,23 +42,38 @@ def lining(soup, L):
     hole = [fk.loop_of(fk.inset(HO, o, 0.020), RAW)]
     p = pk.panel(IN, P.SIDE_CHART, loop, hole, **COARSE)
     soup.add('c_lining', fk.turned_in(p), both=True, group='cabin')
+    # from the lining's edge to the panes' black border, round windscreen and rear window
+    for line in (L['screen'], L['rear_glass'][:k + 12]):
+        q = sk.resample(line, 0.03)
+        n = HO.normal(q)
+        s = pk.unit(np.cross(n, pk.unit(np.gradient(q, axis=0))))
+        c = np.array([0.0, 0.0, q[:, 2].mean() + (0.5 if line is L['screen'] else -0.4)])
+        s = np.where((pk.dot(s, c - q) >= 0)[:, None], s, -s)
+        a = pk.snap(IN, q - s * 0.004)
+        b = pk.snap(HO, q + s * 0.014) - n * 0.0085
+        r = pk.loft(np.array([a, b]), False, deg=60)
+        soup.add('c_lining', fk.facing(r, (np.array([0.2, 0.9, -0.4]) - q).sum(0)), both=True, group='cabin')
 
 
 def cards(soup, L):
     """door cards and the rear quarters' trim, 55 mm inside the flank"""
     IN = fk.sunk(SH, 0.0550)
-    zz = np.linspace(0.690, -1.330, 80)
-    top = np.stack([zz, R.BELT_Y(zz) - 0.004], 1)
-    o = np.vstack([top, [(-1.330, 0.60), (-0.960, 0.60), (-0.940, 0.25), (0.690, 0.25)]])
-    q = IN.seen(*np.array(sk.resample(np.vstack([o, o[:1]]), 0.01)[:-1]).T, 'x', 1, far=1.3)
-    p = pk.panel(IN, sk.Flat('x'), fk.loop_of(q, RAW), **COARSE)
-    soup.add('c_plastic', fk.turned_in(p), both=True, group='cabin')
+    for z0, z1, y0, y1, n in ((0.690, -0.945, 0.205, None, 20), (-0.945, -1.330, 0.600, None, 8), (0.790, 0.690, 0.205, 0.720, 3)):
+        zz = np.linspace(z0, z1, n)
+        rows = []
+        for t in np.linspace(0, 1, 11):
+            y = y0 + ((R.BELT_Y(zz) - 0.004 if y1 is None else np.full(n, y1)) - y0) * t
+            q = IN.seen(zz, y, 'x', 1, far=1.3)
+            q[:, 0] = np.where(np.isnan(q[:, 0]), 0.70, q[:, 0])
+            q[:, 1:] = np.stack([y, zz], 1)
+            rows.append(q)
+        soup.add('c_plastic', fk.facing(pk.loft(np.array(rows), False, deg=60), (-1, 0, 0)), both=True, group='cabin')
     # the ledge between card and glass, a cloth panel, the arm rest
     zz = np.linspace(0.62, -1.05, 24)
     a = P.side_line(np.stack([zz, R.BELT_Y(zz) - 0.004], 1), IN, smooth=False)
     b = P.side_line(np.stack([zz, R.BELT_Y(zz) + 0.006], 1), HO, smooth=False)
     soup.add('c_dash', fk.facing(pk.loft(np.array([a[:len(b)], b[:len(a)]]), False, deg=30), (0, 1, 0)), both=True, group='cabin')
-    c = np.array(sk.rounded([(0.44, 0.66), (-0.46, 0.66), (-0.46, 0.80), (0.36, 0.80)], 0.03, 4)[:-1])
+    c = np.array(sk.rounded([(0.44, 0.66), (-0.46, 0.66), (-0.46, 0.80), (0.36, 0.80)], 0.03, 4))
     IN2 = fk.sunk(SH, 0.0565)
     q = IN2.seen(c[:, 0], c[:, 1], 'x', 1, far=1.3)
     soup.add('c_cloth', fk.turned_in(pk.panel(IN2, sk.Flat('x'), fk.loop_of(q, RAW), **COARSE)), both=True, group='cabin')
@@ -67,6 +82,12 @@ def cards(soup, L):
 def dash(soup, L):
     """one moulding from door to door; its section over the car's width: a flat top, a hood before the driver, a pod in the middle"""
     xs = np.unique(np.concatenate([np.linspace(-0.765, 0.765, 41), [-0.60, -0.575, -0.185, -0.16, -0.135, -0.11, 0.11, 0.135]]))
+    # its far end lies under the windscreen's foot
+    def edge(x):
+        ax = min(abs(x), 0.690)
+        q = HO.seen(np.array([ax]), np.array([0.9030 + 0.010 * float(sk.ramp(0.60, 0.69, ax))]), 'z', 1, far=1.6)
+        q = (q - HO.normal(q) * 0.0110)[0]
+        return x, q[1], q[2]
     rows = []
     for x in xs:
         hood = float(sk.bump(-0.615, -0.545, -0.215, -0.150, x))
@@ -77,12 +98,13 @@ def dash(soup, L):
         rise = 0.0500 * hood + 0.0400 * pod
         zs = 0.780 - 0.16 * x * x - 0.10 * x ** 4                                         # where the windscreen stands
         rows.append([(x, 0.470, z0 + 0.115), (x, 0.560, z0 + 0.075), (x, 0.660, z0 + 0.030), (x, 0.740, z0 + 0.012), (x, top + rise - 0.030, z0 + 0.004), (x, top + rise - 0.008, z0 + 0.008),
-                     (x, top + rise, z0 + 0.030), (x, top + rise * 0.97, z0 + 0.085), (x, top + rise * 0.55 + 0.004, z0 + 0.150), (x, top + rise * 0.10 + 0.008, z0 + 0.215), (x, 0.8540, zs - 0.03), (x, 0.8620, zs + 0.03)])
+                     (x, top + rise, z0 + 0.030), (x, top + rise * 0.97, z0 + 0.085), (x, top + rise * 0.55 + 0.004, z0 + 0.150), (x, top + rise * 0.10 + 0.008, z0 + 0.215), (x, 0.8540, zs - 0.03), (x, 0.8620, zs + 0.03),
+                     tuple(edge(x))])
     p = pk.loft(np.array(rows), closed=False, deg=50)
     soup.add('c_dash', fk.facing(p, (0, 1, -0.3)), group='cabin')
     # the instruments in their hood, the display and the gauges under it, vents, the stack
     def face(x0, x1, y0, y1, z, mat, lean=0.20, r=0.010, uv=False):
-        o = np.array(sk.rounded([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], r, 4)[:-1])
+        o = np.array(sk.rounded([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], r, 4))
         q = np.stack([o[:, 0], o[:, 1], z + (o[:, 1] - y0) * lean], 1)
         soup.add(mat, fk.facing(pk.polygon(q), (0, 0.2, -1)), group='cabin')
     face(-0.535, -0.225, 0.755, 0.868, 0.4175, 'c_leather')
@@ -105,11 +127,23 @@ def dash(soup, L):
 def tub(soup, L):
     """floor, bulkheads, the shelf behind the bench"""
     q = lambda pts, mat, look: soup.add(mat, fk.facing(pk.polygon(np.array(pts, float)), look), group='cabin')
-    q([(-0.79, 0.222, 0.80), (0.79, 0.222, 0.80), (0.79, 0.222, -0.95), (-0.79, 0.222, -0.95)], 'c_carpet', (0, 1, 0))
-    q([(-0.79, 0.222, 0.78), (0.79, 0.222, 0.78), (0.79, 0.850, 0.80), (-0.79, 0.850, 0.80)], 'c_plastic', (0, 0, -1))
+    q([(-0.83, 0.222, 0.80), (0.83, 0.222, 0.80), (0.83, 0.222, -0.95), (-0.83, 0.222, -0.95)], 'c_carpet', (0, 1, 0))
+    q([(-0.83, 0.205, 0.78), (0.83, 0.205, 0.78), (0.80, 0.660, 0.79), (0.66, 0.870, 0.80), (-0.66, 0.870, 0.80), (-0.80, 0.660, 0.79)], 'c_plastic', (0, 0, -1))
     q([(-0.52, 0.222, -0.95), (0.52, 0.222, -0.95), (0.52, 0.222, -1.36), (-0.52, 0.222, -1.36)], 'c_carpet', (0, 1, 0))
     q([(-0.80, 0.222, -1.350), (0.80, 0.222, -1.350), (0.80, 0.925, -1.350), (-0.80, 0.925, -1.350)], 'c_plastic', (0, 0, 1))
-    q([(-0.72, 0.928, -1.250), (0.72, 0.928, -1.250), (0.62, 0.945, -1.640), (-0.62, 0.945, -1.640)], 'c_lining', (0, 1, 0))
+    # the shelf behind the bench up to the rear window's foot, as wide as the body leaves it
+    g = L['rear_glass']
+    k = int(np.argmin(np.abs(g[:, 2] + 1.52) + np.abs(g[:, 0] - 0.645)))
+    foot = g[k:][np.argsort(g[k:][:, 0])]
+    u = np.linspace(-1, 1, 13)
+    rows = []
+    for z, y in ((-1.250, 0.9200), (-1.350, 0.9300), (-1.450, 0.9380), (-1.540, 0.9420), (-1.620, 0.9450)):
+        w = float(np.nan_to_num(HO.seen(np.array([z]), np.array([y + 0.02]), 'x', 1, far=1.3)[0, 0], nan=0.70)) - 0.012
+        rows.append(np.stack([u * min(w, 0.79), np.full(13, y), np.full(13, z)], 1))
+    x = u * foot[:, 0].max()
+    n = SH.normal(np.stack([np.abs(x), np.interp(np.abs(x), foot[:, 0], foot[:, 1]), np.interp(np.abs(x), foot[:, 0], foot[:, 2])], 1))
+    rows.append(np.stack([x, np.interp(np.abs(x), foot[:, 0], foot[:, 1]) - 0.0100, np.interp(np.abs(x), foot[:, 0], foot[:, 2]) + 0.0080], 1))
+    soup.add('c_lining', fk.facing(pk.loft(np.array(rows), False, deg=45), (0, 1, 0)), group='cabin')
     for s in (1, -1):
         q([(0.52 * s, 0.222, -0.95), (0.52 * s, 0.600, -0.95), (0.52 * s, 0.600, -1.36), (0.52 * s, 0.222, -1.36)], 'c_plastic', (-s, 0, 0))
         q([(0.52 * s, 0.600, -0.95), (0.80 * s, 0.600, -0.95), (0.80 * s, 0.600, -1.36), (0.52 * s, 0.600, -1.36)], 'c_plastic', (0, 1, 0))
@@ -132,7 +166,7 @@ def furniture(soup, L):
     fk.add_mesh(soup, m, group='cabin', deg=45)
     # belts from the pillars to the seats' shoulders
     for s in (1, -1):
-        a = np.array([(0.690, 1.120, -0.520), (0.640, 1.090, -0.500), (0.545, 0.940, -0.440), (0.560, 0.640, -0.330), (0.600, 0.330, -0.300)]) * [s, 1, 1]
+        a = np.array([(0.585, 1.125, -0.560), (0.580, 1.060, -0.535), (0.535, 0.930, -0.450), (0.560, 0.640, -0.330), (0.600, 0.330, -0.300)]) * [s, 1, 1]
         q = sk.through(a, n=14)
         soup.add('c_leather', pk.sweep(q, (0, 0.2, 1.0), [(-0.022, -0.001), (0.022, -0.001), (0.022, 0.001), (-0.022, 0.001)], deg=40), group='cabin')
 

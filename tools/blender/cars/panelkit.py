@@ -167,12 +167,17 @@ class Panel:
     """P, N, T, d (distance from the seam's bottom, SEAM = clear of it); `rings`: the outlines after their rolls"""
 
 
-def panel(body, chart, outer, holes=(), creases=(), h=0.075, tol=0.00030, bend=1.1, turn=20.0, lmin=0.0065, rounds=7, lmax=0.030, limit=16000):
+FINENESS = dict(tol=0.00042, bend=1.7, turn=24.0, lmax=0.042)            # what `panel` uses where the call does not say
+
+
+def panel(body, chart, outer, holes=(), creases=(), h=0.075, tol=None, bend=None, turn=None, lmin=0.0065, rounds=7, lmax=None, limit=16000):
     """
     One panel of the body. outer / holes: loops [(points on the body, Edge | CUT), …]; creases: [(line on the body,
     (offsets at which more rows run beside it))]; h: the coarsest mesh, refined where the surface leaves the triangles by
-    more than `tol`, the normal by more than `bend`° or turns by more than `turn`° along an edge.
+    more than `tol`, the normal by more than `bend`° or turns by more than `turn`° along an edge. A crease may also be a list
+    of lines with equal counts of points (rows across a sharp fold): they get their vertices at the same stations.
     """
+    tol, bend, turn, lmax = (FINENESS[k] if v is None else v for k, v in (('tol', tol), ('bend', bend), ('turn', turn), ('lmax', lmax)))
     loops = []
     for k, loop in enumerate([outer, *holes]):
         G, E = outline(body, loop, lmax=lmax)
@@ -251,6 +256,15 @@ def panel(body, chart, outer, holes=(), creases=(), h=0.075, tol=0.00030, bend=1
         Q.append(X[ok]); P.append(R1[ok]); C.append(np.stack([no[i[good]], no[j[good]]], 1))
         base += int(ok.sum())
     for item in creases:
+        if isinstance(item, list):
+            rows_ = [np.asarray(l, float) for l in item]
+            ok = ~np.any([np.isnan(l).any(1) for l in rows_], 0)
+            rows_ = [snap(body, l[ok]) for l in rows_]
+            m = rows_[len(rows_) // 2]
+            i = thin(m, body.normal(m), tol=0.0002, lmax=0.045, turn=9, nturn=9)
+            for l in rows_:
+                line(l[i], 0.0035)
+            continue
         L, offs = item if isinstance(item, tuple) else (item, (0.0,))
         L = sk.resample(L, 0.004)
         L = L[~np.isnan(L).any(1)]

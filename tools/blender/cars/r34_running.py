@@ -44,19 +44,19 @@ def looks(rim, mats):
 
 def rim_part():
     sides = [(0.0800, 30.0), (0.0815, 24.5), (0.0860, 18.2), (0.0920, 14.0)] + [(r, math.degrees(math.asin(w / r))) for r, w in HALF_WIDTH] + [(0.2395, 4.55), (0.2425, 5.4), (0.2440, 6.6)]
-    star, _ = fk.wheel_star(FACE, sides, 0.0745, 0.2443, 6, thick=0.0290, roll=0.0046, crown=lambda r: 0.0040 * np.clip((0.26 - r) / 0.06, 0.45, 1.0), tol=0.00022, bend=3.2, turn=24.0, h=0.030)
+    star, _ = fk.wheel_star(FACE, sides, 0.0745, 0.2443, 6, thick=0.0290, roll=0.0046, crown=lambda r: 0.0040 * np.clip((0.26 - r) / 0.06, 0.45, 1.0), tol=0.0003, bend=5.0, turn=30.0, h=0.034, lmax=0.05)
     out = [('rim', star, None)]
     X = (1, 0, 0)
     shell = [(0.2467, 0.1130), (0.2467, 0.1222), (0.2453, 0.1236), (0.2442, 0.1236), (0.2428, 0.1222), (0.2422, 0.1186), (0.2268, 0.1172), (0.2256, 0.1160), (0.2240, 0.1112), (0.2226, 0.1098)]
-    out.append(('rim', fk.turn(shell, (0, 0, 0), X, 72, deg=32)[:3], None))
+    out.append(('rim', fk.turn(shell, (0, 0, 0), X, 60, deg=32)[:3], None))
     barrel = [(0.2226, 0.1098), (0.2040, 0.0850), (0.2006, 0.0780), (0.2000, 0.0), (0.2030, -0.0640), (0.2150, -0.0960), (0.2330, -0.1040), (0.2448, -0.1190), (0.2467, -0.1180), (0.2467, -0.1100)]
-    out.append(('rim_barrel', fk.turn(barrel, (0, 0, 0), X, 72, deg=32)[:3], None))
+    out.append(('rim_barrel', fk.turn(barrel, (0, 0, 0), X, 60, deg=32)[:3], None))
     # the hub: a shallow cone, the hexagonal collar, the cap
-    out.append(('rim', fk.turn([(0.0738, 0.0860), (0.0738, 0.0958), (0.0728, 0.0968), (0.0540, 0.0982), (0.0450, 0.0986)], (0, 0, 0), X, 48, deg=30)[:3], None))
+    out.append(('rim', fk.turn([(0.0738, 0.0860), (0.0738, 0.0958), (0.0728, 0.0968), (0.0540, 0.0982), (0.0450, 0.0986)], (0, 0, 0), X, 40, deg=30)[:3], None))
     a = np.arange(6) * math.pi / 3 + math.pi / 6
     hexa = np.stack([0.0435 * np.cos(a), 0.0435 * np.sin(a)], 1)
     place = lambda u, v, h: np.stack([np.asarray(h, float) + 0 * np.asarray(u, float), np.asarray(v, float), -np.asarray(u, float)], -1)
-    hexa = np.array(sk.rounded(hexa, 0.004, 3)[:-1])
+    hexa = np.array(sk.rounded(hexa, 0.004, 3))
     ring = [np.stack([np.full(len(hexa), x), hexa[:, 1] * k, -hexa[:, 0] * k], 1) for x, k in ((0.0970, 1.0), (0.1095, 1.0), (0.1112, 0.975), (0.1116, 0.93))]
     m = len(hexa)
     ang = np.arctan2(hexa[:, 1], hexa[:, 0])
@@ -83,7 +83,7 @@ def rim_part():
 def wheels(soup, L):
     rim = rim_part()
     t = HK.Mesh('tyre')
-    CC.tyre(t, R_OUT, 0.2286, 0.2520, 0.2286, grooves=4, seg=72)
+    CC.tyre(t, R_OUT, 0.2286, 0.2520, 0.2286, grooves=4, seg=60)
     tyre = fk.from_mesh(t, 48, ('tire',))
     for w in ('fl', 'fr', 'rl', 'rr'):
         right, rear = w[1] == 'r', w[0] == 'r'
@@ -97,7 +97,7 @@ def wheels(soup, L):
             soup.add(mat, fk.moved(part, M), uv=uv, node=f'spin_{w}')
         r, th = (0.1610, 0.022) if rear else (0.1620, 0.030)
         d = HK.Mesh('disc')
-        CC.brake_disc(d, r, 0.0120, thick=th, r_hat=0.088, hat=0.030)
+        CC.brake_disc(d, r, 0.0120, thick=th, r_hat=0.088, hat=0.030, seg=48)
         for mat, part, uv in fk.from_mesh(d, 35, ('disc',)):
             soup.add(mat, fk.moved(part, M), uv=uv, node=f'spin_{w}')
         s = pk.Soup()

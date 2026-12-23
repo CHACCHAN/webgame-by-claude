@@ -15,16 +15,16 @@ from panelkit import CUT, Edge, on
 
 SH, LO, HO, NO, ST, BO, LI = R.SHELL, R.LOWER, R.HOUSE, R.NOSE, R.STERN, R.HOOD, R.LIP
 
-GAP = Edge(gap=0.0021, r=0.0024, depth=0.011, lip=0.0065)
-DOOR = Edge(gap=0.0022, r=0.0026, depth=0.012, lip=0.0070)
-ARCH = Edge(gap=0.0, r=0.0035, depth=0.024, lip=0.0, seam=False)
-HEM = Edge(gap=0.0, r=0.0030, depth=0.012, lip=0.0, seam=False)
+GAP = Edge(gap=0.0021, r=0.0024, depth=0.011, lip=0.0065, seg=2)
+DOOR = Edge(gap=0.0022, r=0.0026, depth=0.012, lip=0.0070, seg=2)
+ARCH = Edge(gap=0.0, r=0.0035, depth=0.024, lip=0.0, seg=2, seam=False)
+HEM = Edge(gap=0.0, r=0.0030, depth=0.012, lip=0.0, seg=2, seam=False)
 # the rims of the openings: their walls go on from the roll (an Edge each: `walls` finds its run by it)
 GRILLE_RIM, INTAKE_RIM, STERN_RIM = (Edge(gap=0.0, r=0.0050, depth=0.0, lip=0.0, seg=3, seam=False) for _ in range(3))
 RIM = Edge(gap=0.0, r=0.0022, depth=0.0, lip=0.0, seg=3, seam=False)        # the same for a small recess
 RIM_BLINKER, RIM_SCOOP, RIM_SLOT = (Edge(gap=0.0, r=0.0022, depth=0.0, lip=0.0, seg=2, seam=False) for _ in range(3))
-FINE = Edge(gap=0.0014, r=0.0016, depth=0.009, lip=0.0055)                  # between bumper, lip and skirt
-REST = Edge(gap=0.0, r=0.0020, depth=0.006, lip=0.0, seam=False)            # an edge that ends under rubber or another part
+FINE = Edge(gap=0.0014, r=0.0016, depth=0.009, lip=0.0055, seg=2)                  # between bumper, lip and skirt
+REST = Edge(gap=0.0, r=0.0020, depth=0.006, lip=0.0, seg=1, seam=False)            # an edge that ends under rubber or another part
 
 
 def side_line(pts, body=SH, **k):
@@ -107,7 +107,7 @@ def lines():
     tail = lambda b: np.interp(b, (97, 100, 103, 106.4, 112.5, 118.3, 124, 130, 134, 138.5), (0.2300, 0.2340, 0.2410, 0.2500, 0.2670, 0.2840, 0.2945, 0.3005, 0.3060, 0.3170))
     L['stern_low'] = sk.level(ST, lambda u: tail(138.5 - u * 41.0), (0.0, -1.55), 138.5, 97.5, 160)      # inside → arch
     L['stern_arch'] = side_line([p for p in R.ARCH_R if p[0] < -1.5], ST)[::-1]                          # up from the bottom
-    L['stern_corner'] = rear_line(sk.rounded([(0.3390, 0.8350), (0.3348, 0.6970), (0.60, 0.6970)], 0.022, 8)[:-1], smooth=False)      # boot gap → lamp floor
+    L['stern_corner'] = rear_line(sk.rounded([(0.3390, 0.8350), (0.3348, 0.6970), (0.60, 0.6970)], [0, 0.022, 0], 8), smooth=False)      # boot gap → lamp floor
     L['skirt_low'] = side_line([(1.02, 0.1950), (-1.05, 0.1950)], smooth=False)
     return L
 
@@ -216,8 +216,8 @@ def front_bumper(L):
     # the shelf before the grille is seen almost edge-on by the chart: rows of its own
     rows = [flat(y, 0.0, 0.352) for y in (0.5120, 0.5225, 0.5290, 0.5330, 0.5365, 0.5390)]
     xs = np.linspace(0.385, 0.76, 90)
-    rows += [(front_line(np.stack([xs, R.CREST_F(xs)], 1), NO, smooth=False), (-0.010, 0.0, 0.010))]
-    return pk.panel(NO, NOSE_CHART, loop, holes, creases=rows, tol=0.00026)
+    rows += [[NO.seen(xs, R.CREST_F(xs) + d, 'z', 1, far=2.7) for d in (-0.0130, -0.0060, 0.0, 0.0060, 0.0130)]]
+    return pk.panel(NO, NOSE_CHART, loop, holes, creases=rows, tol=0.00034)
 
 
 def front_lip(L):
@@ -231,8 +231,10 @@ def rear_bumper(L):
     low = cut(L['boot_low'], lo=0.0, axis=0)
     loop = sk.chain((o, STERN_RIM), (L['stern_low'], HEM), (L['stern_arch'], ARCH), (L['quarter_gap'], GAP), (L['lamp_floor'][::-1], GAP), (L['stern_corner'][::-1], GAP),
                     (low[::-1], GAP), (upright(ST, R.BOOT_LOW, 0.5780, -1), CUT))
-    flat = lambda y, a, b: rear_line([(a, y), (b, y)], ST, smooth=False)
-    rows = [flat(y, 0.0, 0.76) for y in (0.6100, R.CREST_R, 0.6290, 0.6350, 0.6400, 0.6470)]
+    xs = np.linspace(0.0, 0.775, 160)
+    fold = 0.6490 + 0.0045 * sk.ramp(0.40, 0.78, xs)                                                     # where the ledge meets the wall above it
+    across = lambda y: ST.seen(xs, np.broadcast_to(y, xs.shape), 'z', -1, far=2.7)
+    rows = [[across(y) for y in (0.6050, 0.6120, 0.6165, 0.6205, 0.6250, 0.6310, fold - 0.0110, fold - 0.0055, fold - 0.0015, fold + 0.0020, fold + 0.0065, fold + 0.0140)]]
     bb = np.linspace(140, 101, 120)
     yy = R.LEDGE_Y(-1.55 - 0.70 * np.cos(np.radians(180 - bb)) / np.maximum(np.cos(np.radians(180 - bb)), np.sin(np.radians(180 - bb)) / 1.2))
     edge = sk.level(ST, lambda u: np.interp(140 - 39 * u, bb[::-1], yy[::-1]), (0.0, -1.55), 140, 101, 160)

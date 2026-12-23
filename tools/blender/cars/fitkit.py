@@ -40,6 +40,11 @@ def turned_in(part):
     return P, -N, T[:, ::-1]
 
 
+def dense(P, step):
+    """a closed flat outline (last point ≠ first) at even steps, closed the same way"""
+    return sk.resample(np.asarray(P, float), step, closed=True)
+
+
 def loop_of(P, edge):
     """a closed outline (last point ≠ first) as a one-edge loop for `panel`"""
     P = np.asarray(P, float)
