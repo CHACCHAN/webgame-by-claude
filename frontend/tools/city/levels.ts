@@ -13,7 +13,7 @@ import { Survey } from './bridges';
 import { RANK, TUBES, UNDERPASS, readRails, samples, type Edge, type Junction, type Rail } from './network';
 import { Grid } from './raster';
 import { Rows, System } from './solve';
-import { SPAN, lay, outline, smoothed, type Span } from './spans';
+import { SPAN, cuts, lay, outline, smoothed, type Cut, type Span } from './spans';
 
 const src = process.env.CITY_SRC ?? '.', work = process.env.CITY_WORK ?? '.';
 const t0 = performance.now(), log = (s: string) => console.log(((performance.now() - t0) / 1000).toFixed(1).padStart(6), s);
@@ -360,24 +360,25 @@ const around = (e: Any, k: number, reach: number) => {
 
 /**
  * What lies side by side on one deck: for the samples of the edges `ok`, the nearest other one of them that runs along
- * with it so close that their strips touch (`gap` m apart at most)
+ * with it so close that their strips touch (`gap` m apart at most); with `all` every such one. `side`: on which side of
+ * the edge it lies (0 left, 1 right), `own` and `other`: how far either strip reaches towards the other's line
  */
-const besides = (ok: (e: Any) => boolean, same: (a: Any, b: Any) => boolean, gap: number) => {
-  const S = 32, cells = new Map<number, [number, number][]>(), key = (x: number, z: number) => (Math.floor(z / S) + 512) * 1024 + Math.floor(x / S) + 512, out: { n: number; a: number; b: number; t: number; e: Any; f: Any; k: number; d: number }[] = [];
+const besides = (ok: (e: Any) => boolean, same: (a: Any, b: Any) => boolean, gap: number, all = false) => {
+  const S = 32, cells = new Map<number, [number, number][]>(), key = (x: number, z: number) => (Math.floor(z / S) + 512) * 1024 + Math.floor(x / S) + 512, out: { n: number; a: number; b: number; t: number; e: Any; f: Any; k: number; d: number; side: 0 | 1; own: number; other: number }[] = [];
   const list = edges.filter(ok);
   for (const e of list) profile[e.id].at.forEach((p, k) => k + 1 < profile[e.id].at.length && (cells.get(key(p.x, p.z)) ?? cells.set(key(p.x, p.z), []).get(key(p.x, p.z))!).push([e.id, k]));
   for (const e of list) profile[e.id].at.forEach((p, k) => {
-    const best = new Map<number, { q: number; t: number; d: number }>();
+    const best = new Map<number, { q: number; t: number; d: number; side: 0 | 1; own: number; other: number }>();
     for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) for (const [f, q] of cells.get(key(p.x + a * S, p.z + b * S)) ?? []) {
       if (f === e.id || !same(e, edges[f])) continue;
       const A = profile[f].at[q], B = profile[f].at[q + 1], dx = B.x - A.x, dz = B.z - A.z, l2 = dx * dx + dz * dz || 1, t = ((p.x - A.x) * dx + (p.z - A.z) * dz) / l2;
       if (t < -0.01 || t > 1.01 || Math.abs(dx * p.dx + dz * p.dz) / Math.sqrt(l2) < 0.85) continue;
       const off = (A.x + dx * t - p.x) * -p.dz + (A.z + dz * t - p.z) * p.dx, s = strips.get(e.id)!, o = strips.get(f)!, back = dx * p.dx + dz * p.dz < 0 ? -1 : 1;
-      if (Math.abs(off) - (off > 0 ? s.r[k] : s.l[k]) - (off * back > 0 ? o.l[q] : o.r[q]) > gap) continue;
-      if (!best.has(f) || best.get(f)!.d > Math.abs(off)) best.set(f, { q, t, d: Math.abs(off) });
+      const own = off > 0 ? s.r[k] : s.l[k], other = off * back > 0 ? o.l[q] : o.r[q];
+      if (Math.abs(off) - own - other > gap) continue;
+      if (!best.has(f) || best.get(f)!.d > Math.abs(off)) best.set(f, { q, t, d: Math.abs(off), side: off > 0 ? 1 : 0, own, other });
     }
-    const [f, m] = [...best].sort((a, b) => a[1].d - b[1].d)[0] ?? [-1, null];
-    if (m) out.push({ n: profile[e.id].i[k], a: profile[f].i[m.q], b: profile[f].i[m.q + 1], t: m.t, e, f: edges[f], k, d: m.d });
+    for (const [f, m] of [...best].sort((a, b) => a[1].d - b[1].d).slice(0, all ? undefined : 1)) out.push({ n: profile[e.id].i[k], a: profile[f].i[m.q], b: profile[f].i[m.q + 1], t: m.t, e, f: edges[f], k, d: m.d, side: m.side, own: m.own, other: m.other });
   });
   return out;
 };
@@ -543,6 +544,18 @@ const bounded = (system: System, bounds: Bound[], want: Float64Array, weight: Fl
   log(`motorways: ${bounded(system, high, want2, weight2)}; ${tied} of ${pairs2.length} heights tied to the strip beside; still ${pairs2.filter((p, k) => beds.w[k] && apartBy(p) > 0.3).length} over 0.3 m apart; not tied: ${far.join(', ')}`);
 }
 
+// ---- a ramp that has left its viaduct in height but not yet in plan: both strips end between their lines (what lies more
+// than a storey over the other crosses it)
+{
+  const cuts: [number[], number, number][] = [];
+  for (const p of besides((e) => strips.has(e.id) && e.level > 0, (a, b) => (a.cls === 'rail') === (b.cls === 'rail') && (a.cls === 'motorway') === (b.cls === 'motorway'), -0.15, true)) {
+    const d = apartBy(p), s = strips.get(p.e.id)!;
+    if (d >= 0.5 && d < 4.5) cuts.push([p.side ? s.r : s.l, p.k, Math.max(1.2, ((p.d - 0.1) * p.own) / (p.own + p.other))]);
+  }
+  for (const [side, k, w] of cuts) side[k] = Math.min(side[k], w);
+  log(`${cuts.length} places where a strip ends at the one beside it, which lies higher or lower`);
+}
+
 // ---- bridges: the road cells they carry (0.5 m), taken out of the ground
 const deck = new Uint16Array(nx * nz), decks: number[] = [], spans: Span[] = [];
 for (const [id, { l, r, free }] of strips) {
@@ -553,10 +566,11 @@ for (const [id, { l, r, free }] of strips) {
   });
 }
 {
-  const one = whole.like();
-  for (const s of spans) {
+  const one = whole.like(), laid = spans.map((s) => lay(s, edges[s.t === SPAN.rail ? s.edge + streets : s.edge].line)), mm = (v: number) => Math.round(v * 1e5) / 1e5;
+  cuts(laid).forEach((c, k) => (spans[k].cut = laid[k].cut = c.map((q) => ({ x: mm(q.x), z: mm(q.z), dx: mm(q.dx), dz: mm(q.dz), on: q.on })) as [Cut, Cut]));
+  for (const s of laid) {
     if (s.t !== SPAN.deck) continue;
-    const e = edges[s.edge], ring = outline(lay(s, e.line), 0, undefined, 0.6);
+    const e = edges[s.edge], ring = outline(s, 0, undefined, 0.6);
     let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity;
     for (let k = 0; k < ring.length; k += 2) (i0 = Math.min(i0, ring[k])), (i1 = Math.max(i1, ring[k])), (j0 = Math.min(j0, ring[k + 1])), (j1 = Math.max(j1, ring[k + 1]));
     const c0 = Math.max(0, Math.floor((i0 - AREA.x0) / CELL)), c1 = Math.min(nx - 1, Math.ceil((i1 - AREA.x0) / CELL)), d0 = Math.max(0, Math.floor((j0 - AREA.z0) / CELL)), d1 = Math.min(nz - 1, Math.ceil((j1 - AREA.z0) / CELL));

@@ -14,7 +14,8 @@ import { fileURLToPath } from 'node:url';
 import { AREA } from './area';
 import { samples, type Edge, type Rail } from './network';
 import { blur, roughly } from './raster';
-import { SPAN, Strips, groundNodes, place, readSpans, type Laid } from './spans';
+import { Joints, jointsOf } from './cliffs';
+import { Lines, SPAN, Strips, groundNodes, place, readSpans, type Cut, type Laid } from './spans';
 
 const work = process.env.CITY_WORK ?? '.';
 const CELL = 0.5, nx = (AREA.x1 - AREA.x0) / CELL, nz = (AREA.z1 - AREA.z0) / CELL;
@@ -32,22 +33,24 @@ export const classOf = (kind: number): number => (kind <= 2 || kind === WALL ? C
 /** The streets and tracks on the ground one by one: which of them a place belongs to where several lie side by side. */
 export class Owners {
   private readonly cells = new Map<number, number[]>();
-  /** ax, az, bx, bz, height at a, at b, class, bits: 1 = nothing of it before a, 2 = nothing beyond b */
+  /** ax, az, bx, bz, height at a, at b, class, bits: 1 = nothing of it before a, 2 = nothing beyond b, 4 … = 4 × the line it begins at */
   private readonly s: number[] = [];
-  constructor(edges: Edge[], y: number[][], ramps: number[], rails: (Rail & { y: number[] })[]) {
+  private readonly cut: (Cut | null)[] = [null];
+  /** `lines`: where the bridges end that go on from them */
+  constructor(edges: Edge[], y: number[][], ramps: number[], rails: (Rail & { y: number[] })[], lines: Lines) {
     const ends = new Set<number>(), deep = new Set(ramps), railEnds = new Set<number>();
     for (const e of edges) if (e.level) ends.add(e.a), ends.add(e.b);
     for (const r of rails) if (r.level) railEnds.add(r.a), railEnds.add(r.b);
-    const put = (line: number[], h: number[], cls: number, a: boolean, b: boolean) => {
-      const at = samples(line, 4), R = 30;
+    const put = (line: number[], h: number[], cls: number, a: boolean, b: boolean, from: string, to: string) => {
+      const at = samples(line, 4), R = 30, [c0, c1] = lines.ends(from, to, at), n0 = c0 ? this.cut.push(c0) - 1 : 0, n1 = c1 ? this.cut.push(c1) - 1 : 0;
       for (let k = 0; k + 1 < at.length; k++) {
-        const p = at[k], q = at[k + 1], n = this.s.length;
-        this.s.push(p.x, p.z, q.x, q.z, h[k] / 100, h[k + 1] / 100, cls, (a && k === 0 ? 1 : 0) | (b && k + 2 === at.length ? 2 : 0));
+        const p = at[k], q = at[k + 1], n = this.s.length, mine = k < 3 && n0 ? n0 : k + 4 >= at.length && n1 ? n1 : 0;
+        this.s.push(p.x, p.z, q.x, q.z, h[k] / 100, h[k + 1] / 100, cls, (a && k === 0 && !c0 ? 1 : 0) | (b && k + 2 === at.length && !c1 ? 2 : 0) | (4 * mine));
         for (let j = Math.floor((Math.min(p.z, q.z) - R) / 16); j <= Math.floor((Math.max(p.z, q.z) + R) / 16); j++) for (let i = Math.floor((Math.min(p.x, q.x) - R) / 16); i <= Math.floor((Math.max(p.x, q.x) + R) / 16); i++) (this.cells.get(j * 4096 + i) ?? this.cells.set(j * 4096 + i, []).get(j * 4096 + i)!).push(n);
       }
     };
-    for (const e of edges) if (!e.level && !deep.has(e.id)) put(e.line, y[e.id], CLASS.street, ends.has(e.a), ends.has(e.b));
-    for (const r of rails) if (!r.level) put(r.line, r.y, CLASS.rail, railEnds.has(r.a), railEnds.has(r.b));
+    for (const e of edges) if (!e.level && !deep.has(e.id)) put(e.line, y[e.id], CLASS.street, ends.has(e.a), ends.has(e.b), `${e.a}`, `${e.b}`);
+    for (const r of rails) if (!r.level) put(r.line, r.y, CLASS.rail, railEnds.has(r.a), railEnds.has(r.b), `r${r.a}`, `r${r.b}`);
   }
   /** the height (m) of the street or track a place belongs to: the nearest that is reached without crossing another's kerb */
   at(cls: number, x: number, z: number, kind: (x: number, z: number) => number): number {
@@ -57,6 +60,8 @@ export class Owners {
       if (s[n + 6] !== cls) continue;
       const ax = s[n], az = s[n + 1], dx = s[n + 2] - ax, dz = s[n + 3] - az, t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1);
       if ((t < 0 && s[n + 7] & 1) || (t > 1 && s[n + 7] & 2)) continue;
+      const line = this.cut[s[n + 7] >> 2];
+      if (line && (x - line.x) * line.dx + (z - line.z) * line.dz < 0) continue;
       const c = Math.min(1, Math.max(0, t)), ox = ax + dx * c - x, oz = az + dz * c - z, d = Math.hypot(ox, oz);
       if (d >= best) continue;
       // (each time the way there leaves the carriageway and comes to one again it is another street's)
@@ -254,31 +259,33 @@ function make() {
   const railEnds = new Set<number>();
   for (const r of prof.rails) if (r.level) railEnds.add(r.a), railEnds.add(r.b);
   const S = new Float32Array(N), Sw = new Float32Array(N), R = new Float32Array(N), Rw = new Float32Array(N);
-  const lay = (line: number[], y: number[], l: number, r: number, half: number, capA: boolean, capB: boolean, rail: boolean) => {
-    const at = samples(line, 4), to = rail ? R : S, W = rail ? Rw : Sw;
+  const lines = new Lines(spans);
+  const lay = (line: number[], y: number[], l: number, r: number, half: number, capA: boolean, capB: boolean, rail: boolean, from: string, till: string) => {
+    const at = samples(line, 4), to = rail ? R : S, W = rail ? Rw : Sw, [c0, c1] = lines.ends(from, till, at);
     for (let k = 0; k + 1 < at.length; k++) {
+      const c = k < 3 && c0 ? c0 : k + 4 >= at.length ? c1 : null;
       const a = at[k], b = at[k + 1], ha = y[k] / 100, hb = y[k + 1] / 100, dx = b.x - a.x, dz = b.z - a.z, q = dx * dx + dz * dz || 1;
       const u0 = Math.max(0, Math.ceil((Math.min(a.x, b.x) - half - AREA.x0) / M)), u1 = Math.min(GX - 1, Math.floor((Math.max(a.x, b.x) + half - AREA.x0) / M));
       const v0 = Math.max(0, Math.ceil((Math.min(a.z, b.z) - half - AREA.z0) / M)), v1 = Math.min(GZ - 1, Math.floor((Math.max(a.z, b.z) + half - AREA.z0) / M));
       for (let v = v0; v <= v1; v++) for (let u = u0; u <= u1; u++) {
-        const x = AREA.x0 + u * M, z = AREA.z0 + v * M, t = ((x - a.x) * dx + (z - a.z) * dz) / q, c = Math.min(1, Math.max(0, t));
-        if ((k === 0 && t < 0 && !capA) || (k + 2 === at.length && t > 1 && !capB)) continue;
-        const d2 = (x - a.x - c * dx) ** 2 + (z - a.z - c * dz) ** 2;
+        const x = AREA.x0 + u * M, z = AREA.z0 + v * M, t = ((x - a.x) * dx + (z - a.z) * dz) / q, f0 = Math.min(1, Math.max(0, t));
+        if ((k === 0 && t < 0 && !capA && !c0) || (k + 2 === at.length && t > 1 && !capB && !c1) || (c && (x - c.x) * c.dx + (z - c.z) * c.dz < -0.05)) continue;
+        const d2 = (x - a.x - f0 * dx) ** 2 + (z - a.z - f0 * dz) ** 2;
         if (d2 > half * half) continue;
         // (sharp: the own street decides, neighbours only where they are as near; one whose own ground ends before here
         // hardly counts beside one whose ground this is)
         const d = Math.sqrt(d2), side = rail ? half : (x - a.x) * -dz + (z - a.z) * dx > 0 ? r : l, f = d <= side + 0.5 ? 1 : Math.max(0.004, (1 - (d - side - 0.5) / 3) ** 3);
         const w = f / (0.6 + d2) ** 2.5, n = v * GX + u;
-        (to[n] += w * (ha + (hb - ha) * c)), (W[n] += w);
+        (to[n] += w * (ha + (hb - ha) * f0)), (W[n] += w);
       }
     }
   };
   for (const e of net.edges) {
     if (e.level || ramps.has(e.id)) continue;
     const [l, r] = prof.half[e.id].map((v) => v / 10);
-    lay(e.line, prof.y[e.id], l, r, Math.min(24, Math.max(l, r)) + 7, !ends.has(e.a), !ends.has(e.b), false);
+    lay(e.line, prof.y[e.id], l, r, Math.min(24, Math.max(l, r)) + 7, !ends.has(e.a), !ends.has(e.b), false, `${e.a}`, `${e.b}`);
   }
-  for (const r of prof.rails) if (!r.level) lay(r.line, r.y, 5, 5, 9, !railEnds.has(r.a), !railEnds.has(r.b), true);
+  for (const r of prof.rails) if (!r.level) lay(r.line, r.y, 5, 5, 9, !railEnds.has(r.a), !railEnds.has(r.b), true, `r${r.a}`, `r${r.b}`);
   for (let k = 0; k < N; k++) (S[k] = Sw[k] > 0 ? S[k] / Sw[k] : NaN), (R[k] = Rw[k] > 0 ? R[k] / Rw[k] : NaN);
   log('streets and tracks laid on the lattice');
   // what is left of dents where streets of slightly different heights meet: the paved ground is ironed out over a few
@@ -331,7 +338,7 @@ function make() {
   log('distances');
 
   // ---- the land itself
-  const owners = new Owners(net.edges, prof.y, prof.ramps, prof.rails);
+  const owners = new Owners(net.edges, prof.y, prof.ramps, prof.rails, lines);
   const own = new Float32Array(N), sidesOut = new Int16Array(4 * N).fill(NONE), height = new Int16Array(N), given = { clear, sides: sidesOut, height }, plain = new Sides(kind, owners, undefined, given);
   for (let v = 0; v < GZ; v++) for (let u = 0; u < GX; u++) own[v * GX + u] = plain.model(AREA.x0 + u * M, AREA.z0 + v * M);
   const land = blur(own, GX, GZ, 1, 2), y = new Float32Array(N);
@@ -348,6 +355,7 @@ function make() {
       for (const o of [1, GX]) if (cls[k + o] === c && Math.abs((Number.isNaN(F[k + o]) ? land[k + o] : F[k + o]) - y) > 0.45) list.push(k, k + o);
     }
     for (const k of list) for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) if (k + b * GX + a >= 0 && k + b * GX + a < N) mixed[k + b * GX + a] = 1;
+    const joints = new Joints(jointsOf(spans, groundNodes(net.edges, prof.rails, spans)));
     const cells = new Map<number, number>(), of = (i: number, j: number) => {
       const k = j * nx + i, was = cells.get(k);
       if (was !== undefined) return was;
@@ -371,7 +379,8 @@ function make() {
         for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const q = of(i + a, j + b);
           if (Number.isNaN(q) || y - q < 0.5) continue;
-          const low = deck[(j + b) * nx + i + a] > 0;
+          // (at a bridge's end the street goes on to its line and the wall stands under the bridge)
+          const x = AREA.x0 + (i + a + 0.5) * CELL, z = AREA.z0 + (j + b + 0.5) * CELL, line = joints.at(x, z, 1.4), low = line ? line.off < 0.1 : deck[(j + b) * nx + i + a] > 0;
           for (const s of low ? [1, 2] : [0, -1]) {
             const g = (j + b * s) * nx + i + a * s, w = of(i + a * s, j + b * s);
             if (Math.abs(w - (low ? q : y)) < 0.4) tops.push(g);

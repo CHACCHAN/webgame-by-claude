@@ -4,6 +4,7 @@
 import { AREA } from './area';
 import { CLASS, M, WALL, classOf, type Sides } from './land';
 import { SPAN, place, type Laid } from './spans';
+import type { Underpass } from './under';
 
 /** a wall from this height on (m); the land beside a street comes up to it by itself where it is lower (`land.ts`) */
 const STEP = 0.35;
@@ -35,12 +36,22 @@ export function jointsOf(spans: Laid[], ground: Set<string>): Joint[] {
   spans.forEach((s, span) => {
     for (const end of [0, 1] as const) {
       if (!ground.has(`${s.t === SPAN.rail ? 'r' : ''}${end ? s.b : s.a}`)) continue;
-      const p = place(s, end ? s.at.length - 1 : 0), o = end ? 1 : -1;
-      out.push({ span, end, x: p.x, z: p.z, dx: p.dx * o, dz: p.dz * o, l: p.l, r: p.r });
+      // (nothing ends where another goes on from there)
+      const p = place(s, end ? s.at.length - 1 : 0), o = end ? 1 : -1, c = s.cut?.[end] ?? { x: p.x, z: p.z, dx: p.dx * o, dz: p.dz * o, on: 0 }, skew = (p.dx * c.dx + p.dz * c.dz) * o;
+      if (!c.on) out.push({ span, end, x: c.x, z: c.z, dx: c.dx, dz: c.dz, l: p.l / skew, r: p.r / skew });
     }
   });
   return out;
 }
+/** the same for the underpasses (`under.json`): where their open ramps begin; numbered −1 − n */
+export function jointsUnder(under: Pick<Underpass, 'pts' | 'half' | 'body'>[]): Joint[] {
+  return under.flatMap((u, n) => ([0, 1] as const).map((end): Joint => {
+    const k = u.body[end], p = Math.max(0, k - 1), q = Math.min(u.pts.length / 3 - 1, k + 1), dx = u.pts[3 * q] - u.pts[3 * p], dz = u.pts[3 * q + 1] - u.pts[3 * p + 1], o = (end ? 1 : -1) / (Math.hypot(dx, dz) || 1);
+    return { span: -1 - n, end, x: u.pts[3 * k], z: u.pts[3 * k + 1], dx: dx * o, dz: dz * o, l: u.half, r: u.half };
+  }));
+}
+/** how far beyond its strip a joint reaches (m): the survey's outline of a bridge is a little wider (`cover.ts`) */
+export const ASIDE = 2.3;
 /** the joints by squares of 64 m */
 export class Joints {
   private readonly cells = new Map<number, Joint[]>();
@@ -56,7 +67,7 @@ export class Joints {
     for (const j of this.cells.get(Math.floor(z / 64) * 1024 + Math.floor(x / 64)) ?? []) {
       const rx = x - j.x, rz = z - j.z, off = rx * j.dx + rz * j.dz, s = j.end ? 1 : -1, side = (rx * -j.dz + rz * j.dx) * s;
       // (side > 0: to the right of the edge's way)
-      if (Math.abs(off) > near || side > j.r + 1.2 || side < -j.l - 1.2) continue;
+      if (Math.abs(off) > near || side > j.r + ASIDE || side < -j.l - ASIDE) continue;
       if (!best || Math.abs(off) < Math.abs(best.off)) best = { j, off };
     }
     return best;
@@ -92,6 +103,8 @@ export interface Stepped {
   l: Float64Array;
   r: Float64Array;
   told: Uint8Array;
+  /** 1 on a joint: what is built on the other side meets the ground there to the centimetre */
+  on: Uint8Array;
 }
 
 /** heights along a border: the middle one of ±2.5 m, then their mean; the ends stay */
@@ -108,10 +121,10 @@ function even(v: Float64Array, closed: boolean) {
 }
 
 /** Works out where borders (metres, points every half metre or so) step, and which others run too near a step. */
-export function steps(arcs: { left: number; right: number; closed: boolean; pts: number[] }[], sides: Sides): Stepped[] {
+export function steps(arcs: { left: number; right: number; closed: boolean; pts: number[]; on?: Uint8Array }[], sides: Sides): Stepped[] {
   const broken = new Set<number>(), cell = (x: number, z: number) => Math.floor((z - AREA.z0) / M) * 8192 + Math.floor((x - AREA.x0) / M);
-  const out = arcs.map(({ left, right, closed, pts }): Stepped => {
-    const n = pts.length / 2, s: Stepped = { left, right, closed, x: new Float64Array(n), z: new Float64Array(n), l: new Float64Array(n), r: new Float64Array(n), told: new Uint8Array(n) };
+  const out = arcs.map(({ left, right, closed, pts, on }): Stepped => {
+    const n = pts.length / 2, s: Stepped = { left, right, closed, x: new Float64Array(n), z: new Float64Array(n), l: new Float64Array(n), r: new Float64Array(n), told: new Uint8Array(n), on: on ?? new Uint8Array(n) };
     for (let i = 0; i < n; i++) (s.x[i] = pts[2 * i]), (s.z[i] = pts[2 * i + 1]);
     return s;
   });
@@ -135,7 +148,7 @@ export function steps(arcs: { left: number; right: number; closed: boolean; pts:
       if (classOf(s.left === VOID ? s.right : s.left) === CLASS.land) even(own, s.closed);
       for (let i = 0; i < n; i++) {
         far[i] = own[i];
-        if (Math.abs(own[i] - sides.lattice(s.x[i], s.z[i])) < 0.1) continue;
+        if (!s.on[i] && Math.abs(own[i] - sides.lattice(s.x[i], s.z[i])) < 0.1) continue;
         s.told[i] = 2;
         for (const [a, b] of [[0, 0], [0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]]) broken.add(cell(s.x[i] + a, s.z[i] + b));
       }
@@ -180,10 +193,10 @@ export interface Piece {
 /** Cuts a stepped border at the squares' sides, splits it where its heights begin and end to be told, and thins it out. */
 export function pieces(s: Stepped, side: number, x0: number, z0: number): Piece[] {
   const out: Piece[] = [], n = s.x.length, last = s.closed ? n : n - 1;
-  interface P { x: number; z: number; l: number; r: number; t: number }
+  interface P { x: number; z: number; l: number; r: number; t: number; on: number }
   const wild = (k: number) => classOf(k) !== CLASS.street || k === WALL, rough = wild(s.left) && wild(s.right), loose = rough && ![s.left, s.right].some((k) => k === VOID || k === WALL);
-  const at = (i: number): P => ({ x: s.x[i], z: s.z[i], l: s.l[i], r: s.r[i], t: s.told[i] });
-  const mix = (a: P, b: P, t: number): P => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, l: a.t && b.t ? a.l + (b.l - a.l) * t : a.t ? a.l : b.l, r: a.t && b.t ? a.r + (b.r - a.r) * t : a.t ? a.r : b.r, t: a.t && b.t ? 1 : 0 });
+  const at = (i: number): P => ({ x: s.x[i], z: s.z[i], l: s.l[i], r: s.r[i], t: s.told[i], on: s.on[i] });
+  const mix = (a: P, b: P, t: number): P => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, l: a.t && b.t ? a.l + (b.l - a.l) * t : a.t ? a.l : b.l, r: a.t && b.t ? a.r + (b.r - a.r) * t : a.t ? a.r : b.r, t: a.t && b.t ? 1 : 0, on: a.on && b.on ? 1 : 0 });
   const cut: { i: number; j: number; p: P[] }[] = [];
   let now: { i: number; j: number; p: P[] } | null = null;
   for (let k = 0; k < last; k++) {
@@ -227,7 +240,7 @@ export function pieces(s: Stepped, side: number, x0: number, z0: number): Piece[
 }
 
 /** Douglas–Peucker over place and heights; the ends stay (of a closed line also the point farthest from its beginning) */
-function slim<P extends { x: number; z: number; l: number; r: number }>(p: P[], told: boolean, closed: boolean, fine: number, flat: number): P[] {
+function slim<P extends { x: number; z: number; l: number; r: number; on: number }>(p: P[], told: boolean, closed: boolean, fine: number, flat: number): P[] {
   const n = p.length, on = new Uint8Array(n), stack: [number, number][] = [];
   on[0] = on[n - 1] = 1;
   if (closed) {
@@ -246,7 +259,8 @@ function slim<P extends { x: number; z: number; l: number; r: number }>(p: P[], 
     for (let i = a + 1; i < b; i++) {
       const q = p[i], t = l2 > 0 ? Math.min(1, Math.max(0, ((q.x - A.x) * dx + (q.z - A.z) * dz) / l2)) : 0;
       let e = Math.hypot(q.x - A.x - t * dx, q.z - A.z - t * dz) / fine;
-      if (told) e = Math.max(e, Math.abs(q.l - A.l - (B.l - A.l) * t) / flat, Math.abs(q.r - A.r - (B.r - A.r) * t) / flat);
+      if (q.on) e *= fine / 0.02;
+      if (told) e = Math.max(e, Math.max(Math.abs(q.l - A.l - (B.l - A.l) * t), Math.abs(q.r - A.r - (B.r - A.r) * t)) / (q.on ? 0.01 : flat));
       if (e > worst) (worst = e), (m = i);
     }
     if (m >= 0) (on[m] = 1), stack.push([a, m], [m, b]);

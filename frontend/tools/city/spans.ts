@@ -22,6 +22,16 @@ export interface Span {
   r: number[];
   /** stretches (samples) where no survey outlines it: there it is the strip itself */
   free?: [number, number][];
+  /** the lines its two ends are cut along */
+  cut?: [Cut | null, Cut | null];
+}
+/** a line across the end of a span: a place on it (m), a unit step off the span; `on`: 1 where another goes on from there */
+export interface Cut {
+  x: number;
+  z: number;
+  dx: number;
+  dz: number;
+  on: 0 | 1;
 }
 
 /** a span with its places */
@@ -54,12 +64,23 @@ export function along(at: Place[], k: number): [number, number] {
   return l > 0.01 ? [dx / l, dz / l] : [at[k].dx, at[k].dz];
 }
 
+/** how far a skewed end can reach along its strip (samples) */
+const SKEW = 4;
 /** the outline of a strip between two places (samples, may be fractions), `more` metres wider, `past` metres beyond its ends */
 export function outline(s: Laid, from = 0, to = s.at.length - 1, more = 0, past = [0, 0]): number[] {
-  const l: number[] = [], r: number[] = [], put = (k: number, o: number) => {
-    const p = place(s, k);
-    l.push(p.x + p.dz * (p.l + more) + p.dx * o, p.z - p.dx * (p.l + more) + p.dz * o);
-    r.unshift(p.x - p.dz * (p.r + more) + p.dx * o, p.z + p.dx * (p.r + more) + p.dz * o);
+  const n = s.at.length - 1, l: number[] = [], r: number[] = [], put = (k: number, o: number) => {
+    const p = place(s, k), at = (w: number) => {
+      let x = p.x + p.dz * w, z = p.z - p.dx * w;
+      s.cut?.forEach((c, end) => {
+        if (!c) return;
+        // (the end itself on its line, what lies near it not beyond)
+        const own = k === (end ? n : 0), off = (x - c.x) * c.dx + (z - c.z) * c.dz, way = p.dx * c.dx + p.dz * c.dz;
+        if (Math.abs(way) < 0.4 || Math.abs(k - (end ? n : 0)) > SKEW || (!own && off <= 0)) return;
+        (x -= (p.dx * off) / way), (z -= (p.dz * off) / way);
+      });
+      return [x + p.dx * o, z + p.dz * o];
+    };
+    l.push(...at(p.l + more)), r.unshift(...at(-p.r - more));
   };
   put(from, -past[0]);
   if (past[0]) put(from, 0);
@@ -74,6 +95,75 @@ export function place(s: Laid, k: number): { x: number; z: number; dx: number; d
   const i = Math.min(s.at.length - 1, Math.max(0, Math.floor(k))), j = Math.min(s.at.length - 1, i + 1), t = Math.min(1, Math.max(0, k - i)), p = s.at[i], q = s.at[j], [ax, az] = along(s.at, i), [bx, bz] = along(s.at, j);
   const mix = (a: number, b: number) => a + (b - a) * t, dx = mix(ax, bx), dz = mix(az, bz), n = Math.hypot(dx, dz) || 1;
   return { x: mix(p.x, q.x), z: mix(p.z, q.z), dx: dx / n, dz: dz / n, y: mix(s.Y[i], s.Y[j]), l: mix(s.L[i], s.L[j]), r: mix(s.R[i], s.R[j]) };
+}
+
+/** an end of a span for `cuts`: its place, the unit step off it, how far it reaches to the left and right of that step */
+interface Tip { n: number; end: 0 | 1; x: number; z: number; dx: number; dz: number; l: number; r: number; y: number; rail: boolean }
+/**
+ * The lines the spans' ends are cut along. Where one goes on into another both end on the mean of their ways. What ends
+ * at the ground side by side (the halves of a street's bridge, the tracks of a railway) ends along one straight line
+ * through all their ends, however skewed, as long as those lie near enough to one: the abutment they share.
+ */
+export function cuts(spans: Laid[]): [Cut, Cut][] {
+  const tips: Tip[] = spans.flatMap((s, n) => ([0, 1] as const).map((end) => {
+    const p = place(s, end ? s.at.length - 1 : 0), o = end ? 1 : -1;
+    return { n, end, x: p.x, z: p.z, dx: p.dx * o, dz: p.dz * o, l: end ? p.l : p.r, r: end ? p.r : p.l, y: p.y, rail: s.t === SPAN.rail };
+  }));
+  const out = spans.map(() => [] as unknown as [Cut, Cut]), nodes = new Map<string, Tip[]>(), key = (t: Tip) => `${t.rail ? 'r' : ''}${t.end ? spans[t.n].b : spans[t.n].a}`;
+  for (const t of tips) (nodes.get(key(t)) ?? nodes.set(key(t), []).get(key(t))!).push(t);
+  const loose: Tip[] = [];
+  for (const t of tips) {
+    const all = nodes.get(key(t))!;
+    if (!all.some((o) => o.dx * t.dx + o.dz * t.dz < -0.3)) {
+      loose.push(t);
+      continue;
+    }
+    let x = 0, z = 0;
+    for (const o of all) {
+      const d = o.dx * t.dx + o.dz * t.dz;
+      if (Math.abs(d) > 0.5) (x += Math.sign(d) * o.dx), (z += Math.sign(d) * o.dz);
+    }
+    const h = Math.hypot(x, z) || 1;
+    out[t.n][t.end] = { x: t.x, z: t.z, dx: x / h, dz: z / h, on: 1 };
+  }
+  /** one line through the ends of several, null where they do not lie on one */
+  const line = (c: Tip[]): { x: number; z: number; dx: number; dz: number } | null => {
+    let x = 0, z = 0, dx = 0, dz = 0;
+    for (const t of c) (x += t.x / c.length), (z += t.z / c.length), (dx += t.dx), (dz += t.dz);
+    const h = Math.hypot(dx, dz) || 1, u = c.map((t) => ((t.x - x) * -dz + (t.z - z) * dx) / h);
+    (dx /= h), (dz /= h);
+    if (Math.max(...u) - Math.min(...u) > 3.4) {
+      let xx = 0, zz = 0, xz = 0;
+      for (const t of c) (xx += (t.x - x) ** 2), (zz += (t.z - z) ** 2), (xz += (t.x - x) * (t.z - z));
+      const a = 0.5 * Math.atan2(2 * xz, xx - zz), tx = Math.cos(a), tz = Math.sin(a), o = tz * dx - tx * dz < 0 ? -1 : 1;
+      (dx = tz * o), (dz = -tx * o);
+    }
+    for (const t of c) {
+      const cos = t.dx * dx + t.dz * dz;
+      if (Math.abs((t.x - x) * dx + (t.z - z) * dz) > 1 || cos < 0.72 || Math.max(t.l, t.r) * Math.sqrt(1 / (cos * cos) - 1) > 10) return null;
+    }
+    return { x, z, dx, dz };
+  };
+  const links: [number, number, number][] = [];
+  loose.forEach((a, i) => loose.forEach((b, j) => {
+    if (j <= i || a.rail !== b.rail || Math.abs(a.x - b.x) > 60 || Math.abs(a.z - b.z) > 60 || Math.abs(a.y - b.y) > 1.2 || a.dx * b.dx + a.dz * b.dz < 0.85) return;
+    let dx = a.dx + b.dx, dz = a.dz + b.dz;
+    const h = Math.hypot(dx, dz), rx = b.x - a.x, rz = b.z - a.z;
+    (dx /= h), (dz /= h);
+    const off = Math.abs(rx * dx + rz * dz), u = rx * -dz + rz * dx, room = u > 0 ? a.r + b.l : a.l + b.r;
+    if (Math.abs(u) < room + 1.5 && off < Math.max(1.5, Math.min(8, 0.9 * Math.abs(u)))) links.push([off / Math.max(3, Math.abs(u)), i, j]);
+  }));
+  const group = loose.map((t) => [t]);
+  for (const [, i, j] of links.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2])) {
+    if (group[i] === group[j]) continue;
+    const both = [...group[i], ...group[j]];
+    if (line(both)) for (const t of both) group[loose.indexOf(t)] = both;
+  }
+  loose.forEach((t, i) => {
+    const l = group[i].length > 1 ? line(group[i])! : t, d = ((l.x - t.x) * l.dx + (l.z - t.z) * l.dz) / (t.dx * l.dx + t.dz * l.dz);
+    out[t.n][t.end] = { x: t.x + t.dx * d, z: t.z + t.dz * d, dx: l.dx, dz: l.dz, on: 0 };
+  });
+  return out;
 }
 
 /** Values along a line without their holes (NaN: taken from both sides, or the nearest) and jumps: the middle one of five, then the mean of five. */
@@ -104,6 +194,29 @@ export function smoothed(v: number[], rounds = 1): number[] | null {
   return o;
 }
 
+/** The lines at the nodes where bridges end, for what goes on there on the ground. */
+export class Lines {
+  private readonly at = new Map<string, Cut[]>();
+  constructor(spans: Span[]) {
+    for (const s of spans) s.cut?.forEach((c, end) => {
+      if (!c || c.on) return;
+      const k = `${s.t === SPAN.rail ? 'r' : ''}${end ? s.b : s.a}`;
+      (this.at.get(k) ?? this.at.set(k, []).get(k)!).push(c);
+    });
+  }
+  /** by the node and the way what lies on the ground goes off from it: the line it begins at */
+  of(node: string, dx: number, dz: number): Cut | null {
+    let best = 0.5, line: Cut | null = null;
+    for (const c of this.at.get(node) ?? []) if (c.dx * dx + c.dz * dz > best) (best = c.dx * dx + c.dz * dz), (line = c);
+    return line;
+  }
+  /** for both ends of a line of samples between two nodes */
+  ends(a: string, b: string, at: Place[]): [Cut | null, Cut | null] {
+    const n = at.length - 1, [ax, az] = along(at, 0), [bx, bz] = along(at, n);
+    return [this.of(a, ax, az), this.of(b, -bx, -bz)];
+  }
+}
+
 /** Finds the strips near a place. */
 export class Strips {
   private readonly cells = new Map<number, number[]>();
@@ -125,13 +238,15 @@ export class Strips {
   at(x: number, z: number, of: (s: Laid) => boolean = () => true): { n: number; k: number; y: number; in: number; off: number }[] {
     const out: { n: number; k: number; y: number; in: number; off: number }[] = [], c = this.cells.get((Math.floor(z / 16) + 512) * 1024 + Math.floor(x / 16) + 512);
     if (c) for (let q = 0; q < c.length; q += 2) {
-      const s = this.list[c[q]], k = c[q + 1];
+      const s = this.list[c[q]], k = c[q + 1], n = s.at.length - 1;
       if (!of(s)) continue;
       const a = s.at[k], b = s.at[k + 1], dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1, t = ((x - a.x) * dx + (z - a.z) * dz) / l2;
+      const c0 = k < SKEW ? s.cut?.[0] : undefined, c1 = k >= n - SKEW ? s.cut?.[1] : undefined;
+      if ([c0, c1].some((e) => e && (x - e.x) * e.dx + (z - e.z) * e.dz > 0.01)) continue;
       // (in a bend's wedge the nearer of the two pieces)
-      if (t < (k ? -0.6 : 0) || t > (k + 2 < s.at.length ? 1.6 : 1)) continue;
+      if (t < (k ? -0.6 : c0 ? -SKEW : 0) || t > (k + 1 < n ? 1.6 : c1 ? 1 + SKEW : 1)) continue;
       const u = Math.min(1, Math.max(0, t)), off = ((x - a.x) * -dz + (z - a.z) * dx) / Math.sqrt(l2), side = off > 0 ? s.R[k] + (s.R[k + 1] - s.R[k]) * u : s.L[k] + (s.L[k + 1] - s.L[k]) * u;
-      const inside = side - Math.abs(off) - (t < 0 || t > 1 ? 0.01 + Math.abs(t - u) : 0);
+      const inside = side - Math.abs(off) - (t < 0 || t > 1 ? 0.01 + ((!k && c0) || (k + 1 === n && c1) ? 0 : Math.abs(t - u)) : 0);
       if (inside < -this.more) continue;
       const was = out.find((o) => o.n === c[q]), e = { n: c[q], k: k + u, y: s.Y[k] + (s.Y[k + 1] - s.Y[k]) * u, in: inside, off };
       if (!was) out.push(e);

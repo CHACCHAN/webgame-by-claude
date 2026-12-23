@@ -8,6 +8,7 @@ import { RANK, samples, type Edge, type Junction, type Rail } from './network';
 import { isClosed, readOsm, type OsmArea } from './osm';
 import type { RawBuilding, Ring } from './plateau';
 import { Grid, area } from './raster';
+import { Lines, SPAN, lay as laid, outline, type Cut, type Span } from './spans';
 
 export const CELL = 0.5;
 /** what the ground is: written into the pack as they are (src/game/city/format.ts has the same list) */
@@ -83,13 +84,14 @@ paint(areas((t) => t.landuse === 'forest' || t.natural === 'wood' || t.natural =
 paint(areas((t) => t.leisure === 'pitch' || t.leisure === 'playground' || t.leisure === 'track'), S.dirt);
 paint(areas((t) => (t.leisure === 'pitch' || t.leisure === 'track') && /grass|turf/.test(t.surface ?? '')), S.green);
 paint(areas((t) => t.landuse === 'railway'), S.ballast);
-const strip = (line: number[], half: number) => {
-  const at = samples(line, 4), ring: number[] = [];
-  for (const p of at) ring.push(p.x + p.dz * half, p.z - p.dx * half);
-  for (const p of at.reverse()) ring.push(p.x - p.dz * half, p.z + p.dx * half);
-  return { ring };
-};
-paint(profiles.rails.filter((r) => r.level === 0 && !r.tram).map((r) => strip(r.line, 2.3)), S.ballast);
+{
+  // (a track's bed ends where its bridge begins, along the bridge's own line)
+  const lines = new Lines(JSON.parse(readFileSync(path.join(work, 'spans.json'), 'utf8')) as Span[]);
+  paint(profiles.rails.filter((r) => r.level === 0 && !r.tram).map((r) => {
+    const at = samples(r.line, 4), w = at.map(() => 23), back = lines.ends(`r${r.a}`, `r${r.b}`, at).map((c) => c && { ...c, dx: -c.dx, dz: -c.dz }) as [Cut | null, Cut | null];
+    return { ring: outline(laid({ t: SPAN.rail, edge: r.id, level: 0, a: r.a, b: r.b, y: w, l: w, r: w, cut: back }, r.line)) };
+  }), S.ballast);
+}
 paint(areas((t) => t.natural === 'water' || t.waterway === 'riverbank'), S.water);
 // (a railway bridge over water or a street carries no ballast on the ground)
 log('land use');
