@@ -184,6 +184,8 @@ export class RoamSession {
   private beatAgain = false;
   /** a change of the seat that is still to be sent */
   private wanted: SeatChange | null = null;
+  /** on the way to another world (`move`): the old one's channel says the seat is gone before the new one has answered */
+  private moving = false;
   private readonly timers = new Map<string, () => void>();
   /** requests and battles as they were at the last look (id → status), to tell what happened since; null: first look */
   private seen: { members: Map<number, RoamMember>; challenges: Map<number, RoamChallenge>; battles: Map<number, RoamBattle> } | null = null;
@@ -228,6 +230,7 @@ export class RoamSession {
     if (!seat) return false;
     this.stop('again');
     this.patch({ busy: true });
+    this.moving = true;
     try {
       const player = await this.io.player(), world = await this.askForSeat(stay, player, seat, code);
       if (!world) return false;
@@ -241,8 +244,14 @@ export class RoamSession {
       return true;
     } catch (e) {
       if (stay === this.stay) {
+        this.moving = false;
         this.patch({ busy: false, error: wordsOf(e) });
         if (this.view.status === 'solo') this.tryAgain();
+        else {
+          // (the answer may be what got lost, and the old seat with it: then back in, nobody else has taken it)
+          if (!statusOf(e)) this.lastAnswer = -Infinity;
+          void this.beat();
+        }
       }
       return false;
     }
@@ -443,7 +452,7 @@ export class RoamSession {
     this.seen = null;
     this.heardFrom.clear();
     this.lastAnswer = -Infinity;
-    this.beating = this.beatAgain = false;
+    this.beating = this.beatAgain = this.moving = false;
     this.wanted = null;
   }
 
@@ -591,7 +600,7 @@ export class RoamSession {
       const world = await this.timed(() => this.io.api.beat(player, code, this.io.place()));
       if (stay === this.stay) this.take(world);
     } catch (e) {
-      if (stay === this.stay && (statusOf(e) === 403 || statusOf(e) === 404)) this.lost();
+      if (stay === this.stay && (statusOf(e) === 403 || statusOf(e) === 404)) this.moving || this.lost();
       // (401: the pass has ended, nothing to come back with)
       else if (stay === this.stay && statusOf(e) === 401) {
         this.end();
@@ -635,6 +644,7 @@ export class RoamSession {
   private look() {
     const { book } = this, me = this.view.selfId, before = this.seen;
     const self = book.members.find((m) => m.id === me);
+    if (this.moving && self?.since_ms !== this.since) return;
     if (!self) return this.lost();
     if (self.since_ms !== this.since) return this.takenOver();
     this.seen = {

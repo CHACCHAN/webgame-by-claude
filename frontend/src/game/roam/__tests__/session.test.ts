@@ -120,6 +120,46 @@ describe('a stay in the free mode', () => {
     expect(d.view.members.map((m) => m.id).sort()).toEqual([2, 4]);
   });
 
+  it('moves too when the old town tells of the empty seat before the new one has answered, as the channel mostly does', async () => {
+    const time = new FakeTime(), s = new FakeStreet(time);
+    s.max = 2;
+    s.lag = { answer: 300, news: 5 };
+    const [a, b, c] = [1, 2, 3].map((id) => new Player(s, id));
+    for (const p of [a, b, c]) {
+      void p.enter();
+      await time.run(600);
+    }
+    const [one, two] = [a.view.code!, c.view.code!];
+    for (const p of [a, b, c]) p.told();
+    a.views = [];
+    const move = a.session.move(two);
+    await time.run(900);
+    expect(await move).toBe(true);
+    expect(a.view).toMatchObject({ status: 'online', code: two, error: null, busy: false });
+    expect(a.views.some((v) => v.status === 'off')).toBe(false);
+    expect([b.told(), c.told()]).toEqual([['left'], ['joined']]);
+    // (its own town's code: back into the same one, on a new seat)
+    const same = a.session.move(two);
+    await time.run(900);
+    expect(await same).toBe(true);
+    expect(a.view).toMatchObject({ status: 'online', code: two });
+    expect(a.view.members.map((m) => m.id).sort()).toEqual([1, 3]);
+    // the server has moved the seat, its answer gets lost: the player is not thrown out for it
+    a.session.leave();
+    await time.run(900);
+    void a.enter(one);
+    await time.run(900);
+    expect(a.view.code).toBe(one);
+    s.lost = 'join';
+    const lost = a.session.move(two);
+    await time.run(900);
+    expect(await lost).toBe(false);
+    expect(a.views.some((v) => /別の画面/.test(v.error ?? ''))).toBe(false);
+    await time.run(3000);
+    expect(a.view).toMatchObject({ status: 'online', code: one });
+    expect(a.view.members.map((m) => m.id).sort()).toEqual([1, 2]);
+  });
+
   it('keeps going out and coming in again in that order, however the requests travel', async () => {
     const { time, s, players: [a, b] } = await street(2);
     s.lag.answer = 600;
