@@ -5,6 +5,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { describe, expect, it } from 'vitest';
 import { CAR_SPECS, VEHICLE_ORDER } from '../vehicle/carSpecs';
 import { hasExhaust } from '../vehicle/kinds';
+import { NEXT_CARS } from './carAssets';
 import { tailpipes } from './tailpipes';
 
 const engines = VEHICLE_ORDER.filter(id => hasExhaust(CAR_SPECS[id]));
@@ -17,17 +18,17 @@ describe('tailpipes on the shipped models', () => {
     }
   });
 
-  it.each(engines)('finds the inner rim around each %s jet axis', async id => {
+  it.each([...engines.map(id => [id, ''] as const), ...[...NEXT_CARS].map(id => [id, '.next'] as const)])('finds the inner rim around each %s%s jet axis', async (id, version) => {
     const spec = CAR_SPECS[id];
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     loader.register(parser => {
       parser.loadTextureImage = async () => new THREE.Texture();
       return { name: 'testImages' };
     });
-    const file = new URL(`../../../public/models/${spec.bike ? 'bikes' : 'cars'}/${id}.glb`, import.meta.url);
+    const file = new URL(`../../../public/models/${spec.bike ? 'bikes' : 'cars'}/${id}${version}.glb`, import.meta.url);
     const { scene } = await loader.parseAsync(new Uint8Array(readFileSync(file)).buffer, '');
     scene.updateMatrixWorld();
-    for (const { position, axis, radius } of tailpipes(id)) {
+    for (const { position, axis, radius } of tailpipes(id, version !== '')) {
       expect(axis.length()).toBeCloseTo(1, 6);
       expect(axis.z).toBeLessThan(-0.75);
       const across = new THREE.Vector3(0, 1, 0).cross(axis).normalize();

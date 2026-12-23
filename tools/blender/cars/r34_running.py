@@ -92,19 +92,19 @@ def wheels(soup, L):
         spin = pk.rot((1, 0, 0), {'fl': 11.7, 'fr': -23.0, 'rl': 18.5, 'rr': 34.0}[w])
         M = spin if turn is None else turn @ spin
         for mat, part, uv in rim:
-            soup.add(mat, fk.moved(part, M), uv=uv, node=f'spin_{w}')
+            soup.add(mat, fk.moved(part, M), uv=uv, node=f'spin_{w}', group='rim')
         for mat, part, uv in tyre:
-            soup.add(mat, fk.moved(part, M), uv=uv, node=f'spin_{w}')
+            soup.add(mat, fk.moved(part, M), uv=uv, node=f'spin_{w}', group='tyre')
         r, th = (0.1610, 0.022) if rear else (0.1620, 0.030)
         d = HK.Mesh('disc')
         CC.brake_disc(d, r, 0.0120, thick=th, r_hat=0.088, hat=0.030, seg=48)
         for mat, part, uv in fk.from_mesh(d, 35, ('disc',)):
-            soup.add(mat, fk.moved(part, M), uv=uv, node=f'spin_{w}')
+            soup.add(mat, fk.moved(part, M), uv=uv, node=f'spin_{w}', group='rim')
         s = pk.Soup()
         mid, half = (8.0, 27.0) if rear else (8.5, 36.0)
         fk.caliper(s, 'x', r, 0.0120, th, 180 - mid if right else mid, half, 0.098 if rear else 0.095, text='NOCTURNE', side=-1 if right else 1)
         for i in s.items:
-            soup.add(i['mat'], fk.moved((i['P'], i['N'], i['T']), turn), node=f'wheel_{w}')
+            soup.add(i['mat'], fk.moved((i['P'], i['N'], i['T']), turn), node=f'wheel_{w}', group='rim')
 
 
 # ---------------------------------------------------------------------------------------------------- under the body
@@ -168,9 +168,9 @@ def tailpipe(soup, L):
     c, a = np.array(TIP), unit(np.array([0.0, 0.020, -1.0]))
     r = 0.0475
     prof = [(0.0300, -0.330), (0.0380, -0.300), (r - 0.004, -0.190), (r, -0.165), (r, -0.0040), (r - 0.0006, -0.0012), (r - 0.0018, 0.0), (r - 0.0032, -0.0008), (r - 0.0040, -0.0040)]
-    soup.add('u_exhaust_tip', fk.turn(prof, c, a, 48, deg=40)[:3], group='tailpipe')
-    soup.add('u_exhaust', fk.turn([(r - 0.0040, -0.0040), (r - 0.0050, -0.150), (0.0300, -0.200)], c, a, 40, deg=40)[:3], group='tailpipe')
-    soup.add('u_seal', fk.turn([(0.0300, -0.200), (0.0, -0.200)], c, a, 24, deg=40)[:3], group='tailpipe')
+    soup.add('u_exhaust_tip', fk.turn(prof, c, a, 48, deg=40)[:3], group='pipe')
+    soup.add('u_exhaust', fk.turn([(r - 0.0040, -0.0040), (r - 0.0050, -0.150), (0.0300, -0.200)], c, a, 40, deg=40)[:3], group='pipe')
+    soup.add('u_seal', fk.turn([(0.0300, -0.200), (0.0, -0.200)], c, a, 24, deg=40)[:3], group='pipe')
 
 
 PARTS = {f.__name__: f for f in (wheels, liners, floor, tailpipe)}

@@ -193,7 +193,7 @@ def shade_all(made):
     wheels = [o for (n, k, g), o in made.items() if n != 'body']
     bvh = pk.tree([o for (n, k, g), o in made.items() if k not in ('lamp_cover',)], skip=('glass', 'lamp_cover'))
     pk.shade_paint([o for (n, k, g), o in made.items() if k == 'paint'], bvh)
-    pk.shade_parts([o for (n, k, g), o in made.items() if n == 'body' and k not in ('paint', 'glass', 'lamp_cover', 'plate')], lambda o: (bvh, 0.16))
+    pk.shade_parts([o for (n, k, g), o in made.items() if n == 'body' and k not in ('paint', 'glass', 'lamp_cover', 'plate', 'headlight', 'taillight')], lambda o: (bvh, 0.16))
     # a wheel is shaded by itself and the arch over it, evenly round (it turns)
     for o in wheels:
         pk.shade_parts([o], lambda o: (bvh, 0.38))

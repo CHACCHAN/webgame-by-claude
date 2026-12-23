@@ -286,6 +286,8 @@ def rear_bumper(soup, L):
     """the bumper with the plate's recess, the two lamps in it and the back panel behind its lower opening"""
     b = P.rear_bumper(L)
     soup.add('paint', b, both=True, group='rear_bumper')
+    # (from low behind one looks under the back panel at the far side's inner face)
+    behind(soup, SH, b, lambda c: (c[..., 1] < 0.42) & (c[..., 2] > -2.14) & (c[..., 0] > 0.60), 0.012)
     zb = lambda x: R.RB_PLAN(np.abs(x)) + 0.0470
 
     def deep(Q):
@@ -487,13 +489,10 @@ def fuel_door(soup, L):
     line = P.side_line(np.vstack([o, o[:1]]), SH, smooth=False)
     p = P.side_panel(L)
     soup.add('paint', p, group='side_panel')
-    # its own shape in black 20 mm further in round the rear window's corner: nobody looks past the shelf into the boot
-    c = p.P[p.T]
-    ok = ((c[..., 2] > -1.86) & (c[..., 2] < -1.36) & (c[..., 1] > 0.86) & (c[..., 1] < 1.08) & (np.abs(SH(c.reshape(-1, 3)).reshape(-1, 3)) < 2e-4)).all(1)
-    t = p.T[ok]
-    u = np.unique(t)
-    no = np.full(len(p.P), -1); no[u] = np.arange(len(u))
-    soup.add('u_seal', (p.P[u] - SH.normal(p.P[u]) * 0.0200, -SH.normal(p.P[u]), no[t][:, ::-1]), both=True, group='under')
+    # nobody looks past the shelf into the boot, nor under the panel's corner at the arch
+    z, y = lambda c: c[..., 2], lambda c: c[..., 1]
+    behind(soup, SH, p, lambda c: (z(c) > -2.10) & (z(c) < -1.36) & (y(c) > 0.80) & (y(c) < 1.08))
+    behind(soup, SH, p, lambda c: (z(c) > -1.80) & (z(c) < -1.45) & (y(c) > 0.55) & (y(c) < 0.67), 0.012)
     soup.add('paint', P.side_panel(L, [[(line, P.GAP)]]), mirror=True, group='side_panel')
     lid = pk.panel(SH, P.SIDE_CHART, [(line, P.GAP)])
     soup.add('paint', lid, mirror=True, group='side_panel')
@@ -596,6 +595,7 @@ def mirrors(soup, L):
         q = sk.rounded([(z0, yb), (z1, yb), (z1, yb + 0.0080), (zk, yt), (z0, yt)], [0.010, 0.005, 0.006, 0.030, 0.010], 4)
         S.append(np.stack([np.full(len(q), x), q[:, 1], q[:, 0]], 1))
     soup.add('paint', out_of(pk.loft(np.array(S), True, deg=60)), both=True, group='mirror')
+    soup.add('paint', fk.facing(pk.polygon(S[-1]), (1, 0, 0)), both=True, group='mirror')
     ring = S[3] + np.array([0.0015, 0, 0])
     soup.add('satin_black', pk.tube(ring, 0.0011, 5, closed=True), both=True, group='seals')
     sail = [(0.6150, 0.9070), (0.4130, 1.0240), (0.4040, 1.0210), (0.4230, 0.9830), (0.4430, 0.9460), (0.4470, 0.9040)]
@@ -604,6 +604,15 @@ def mirrors(soup, L):
     soup.add('paint', fk.plaque(HO, sk.Flat('x'), ln, 0.0035, 0.0025, bend=4, lmax=0.06), both=True, group='mirror')
     # what shows of it from inside the car
     soup.add('c_plastic', fk.turned_in(fk.plaque(HO, sk.Flat('x'), fk.inset(HO, ln, -0.004), -0.0120, 0.0010, bend=5, lmax=0.06)), both=True, group='cabin')
+
+
+def behind(soup, body, part, where, depth=0.0200, group='under'):
+    """a panel's own shape in black `depth` further in, where(points): what stands behind it is not seen through an opening"""
+    c = part.P[part.T]
+    ok = (where(c) & (np.abs(body(c.reshape(-1, 3)).reshape(-1, 3)) < 3e-4)).all(1)
+    u, t = np.unique(part.T[ok], return_inverse=True)
+    n = body.normal(part.P[u])
+    soup.add('u_seal', (part.P[u] - n * depth, -n, t.reshape(-1, 3)[:, ::-1]), both=True, group=group)
 
 
 def out_of(part):

@@ -1,6 +1,7 @@
 // Our own 3D models, built from numbers by Python scripts in Blender (../tools/blender/) and optimised for the game:
 //   node tools/blender-models.cjs trains [ids]   ../tools/blender/<id>.py          → public/models/trains/<id>.glb
 //   node tools/blender-models.cjs cars [ids]     ../tools/blender/cars/<id>.py     → public/models/cars/<id>.glb
+//   node tools/blender-models.cjs nextcars [ids] ../tools/blender/cars/<id>_next.py → public/models/cars/<id>.next.glb
 //   node tools/blender-models.cjs bikes [ids]    ../tools/blender/bikes/<id>.py    → public/models/bikes/<id>.glb
 //   node tools/blender-models.cjs props [ids]    ../tools/blender/props/<id>.py    → public/models/props/<id>.glb
 //   node tools/blender-models.cjs roadside [ids] ../tools/blender/roadside/<id>.py → public/models/roadside/<id>.glb
@@ -13,6 +14,8 @@
 // vehicle/trains.ts) are built by the same script with `--variant <name>` → <id>-<name>.glb.
 // BLENDER=<path> picks the Blender binary (default: `blender` on PATH; tested with 5.2 LTS). Without ids, all of a kind
 // (KINDS[kind].ids). Separate ids by commas or spaces, before --render.
+//
+// PARTS=<dir> hands a `_next` car's script the parts it finds there (<part>.npz) instead of building them: for work on it.
 //
 // Optimisation (glTF-Transform): meshopt geometry, one mesh per material per node, WebP textures. Trains also merge
 // their solid-colour materials into palette textures (the game keeps a train's materials as they are); cars and props
@@ -46,6 +49,17 @@ const KINDS = {
     },
   },
   cars: { dir: path.join(BLENDER_DIR, 'cars'), out: path.join(MODELS_DIR, 'cars'), palette: false, textureSize: 2048, big: {}, ids: ['hayate', 'raijin', 'shiden', 'supra', 'r34', 's15', 'cybertruck', 'u9', 'su7'] },
+  // The remodelled cars that wait for the owner's look (docs/CAR_REMODEL.md), beside the models the game loads:
+  // `?nextcars=1` shows them. Their panels are cut finer than the budget allows, so triangles are taken away here within
+  // an error per part (`simplify`: name of the mesh, metres, metres of error a unit of normal counts for; the first
+  // that fits). A glossy panel shows the steps of meshopt's 8-bit normals as facets in its reflections: `fine`.
+  nextcars: {
+    dir: path.join(BLENDER_DIR, 'cars'), script: '_next', out: path.join(MODELS_DIR, 'cars'), suffix: '.next', palette: false, textureSize: 2048, big: {}, ids: ['r34'], fine: true,
+    simplify: [
+      [/_tyre$/, 0, 0], [/^(spin|wheel)_/, 0.00035, 0.006], [/^(cabin|under)$/, 0.0012, 0.006], [/^(seals|wipers|plates|front|rear)$/, 0.0004, 0.006],
+      [/^(lamps|lamp_cover|badge|pipe|plate)$/, 0.00015, 0.01], [/./, 0.00022, 0.02],
+    ],
+  },
   // the motorcycles: nodes steer / spin_f / spin_r stay apart (render/BikeModel.ts turns and spins them)
   bikes: { dir: path.join(BLENDER_DIR, 'bikes'), out: path.join(MODELS_DIR, 'bikes'), palette: false, textureSize: 2048, big: {}, ids: ['nsr250r', 'ninjah2', 'hayabusa'] },
   // (a prop's script bakes each of its textures at the size it should have, 2048 px at most: ../tools/blender/props/prop_bake.py)
@@ -98,8 +112,9 @@ if (!Object.hasOwn(KINDS, args[0]) || named.some((id) => !/^[\w-]+$/.test(id) ||
 const kind = KINDS[args[0]];
 const ids = named.length ? [...new Set(named)] : kind.ids;
 // Check the entire selection before overwriting any previously built model.
+const scriptOf = (id) => path.join(kind.dir, `${id}${kind.script ?? ''}.py`);
 for (const id of ids) {
-  const script = path.join(kind.dir, `${id}.py`);
+  const script = scriptOf(id);
   if (!fs.existsSync(script)) throw new Error(`no ${script}`);
 }
 const blender = process.env.BLENDER || 'blender';
@@ -218,6 +233,46 @@ async function writeLite(io, doc, out) {
   await io.write(out, doc);
 }
 
+/**
+ * Fewer triangles within `kind.simplify`'s errors. Corners that share a place but not a normal or texture coordinate
+ * stay together (meshoptimizer collapses along such seams), so rolled edges and shut lines keep their creases.
+ */
+async function simplify(doc) {
+  const { MeshoptSimplifier } = require('meshoptimizer');
+  await MeshoptSimplifier.ready;
+  let before = 0, after = 0;
+  for (const node of doc.getRoot().listNodes()) {
+    const [, error, normal] = kind.simplify.find(([name]) => name.test(node.getName().replace(/\.\d+$/, '')));
+    for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+      const index = new Uint32Array(prim.getIndices().getArray());
+      before += index.length / 3;
+      after += index.length / 3;
+      if (!error) continue;
+      const pos = prim.getAttribute('POSITION').getArray(), nor = prim.getAttribute('NORMAL').getArray();
+      const uv = prim.getAttribute('TEXCOORD_0')?.getArray(), n = pos.length / 3;
+      const attributes = new Float32Array(n * 5);
+      for (let i = 0; i < n; i++) attributes.set([nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], uv?.[i * 2] ?? 0, uv?.[i * 2 + 1] ?? 0], i * 5);
+      // (weights count in shares of the mesh's extent, the error in metres)
+      const size = MeshoptSimplifier.getScale(pos, 3);
+      const weights = [normal, normal, normal, 0.001, 0.001].map((w) => w / size);
+      const [less] = MeshoptSimplifier.simplifyWithAttributes(index, pos, 3, attributes, 5, weights, null, 0, error, ['ErrorAbsolute']);
+      prim.setIndices(prim.getIndices().clone().setArray(less));
+      after += (less.length - index.length) / 3;
+    }
+  }
+  console.log(`  TRIS ${before} -> ${after} within the errors of kind.simplify`);
+}
+
+/** eight-bit normals for what `render/wheelDraw.ts` joins into two draws (it takes no other layout) */
+function coarseWheelNormals(doc) {
+  for (const node of doc.getRoot().listNodes()) if (/^(spin|wheel)_/.test(node.getName())) {
+    for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+      const a = prim.getAttribute('NORMAL');
+      prim.setAttribute('NORMAL', a.clone().setArray(Int8Array.from(a.getArray(), (x) => Math.round(Math.max(-1, Math.min(1, x)) * 127))).setNormalized(true));
+    }
+  }
+}
+
 async function optimise(raw, out, id) {
   const { NodeIO } = require('@gltf-transform/core');
   const { ALL_EXTENSIONS } = require('@gltf-transform/extensions');
@@ -249,11 +304,20 @@ async function optimise(raw, out, id) {
   const others = new RegExp(`^(?!(${['Palette', ...big].join('|')})(\\.|$|[A-Z0-9]))..*$`);
   steps.push(F.textureCompress({ encoder: sharp, targetFormat: 'webp', pattern: others, resize: [kind.sizes?.[id] ?? kind.textureSize, kind.sizes?.[id] ?? kind.textureSize], quality: 90 }));
   if (kind.palette) steps.push(F.textureCompress({ encoder: sharp, targetFormat: 'webp', pattern: /^Palette/, lossless: true }));
-  steps.push(F.meshopt({ encoder: MeshoptEncoder, level: 'high' }));
+  if (kind.simplify) {
+    await doc.transform(F.weld());
+    await simplify(doc);
+  }
+  if (kind.fine) {
+    // (after `join`, which unpacks what is packed)
+    await doc.transform(...steps.splice(0));
+    coarseWheelNormals(doc);
+    steps.push(F.meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 15, quantizeNormal: 11, quantizeTexcoord: 14 }));
+  } else steps.push(F.meshopt({ encoder: MeshoptEncoder, level: 'high' }));
   await doc.transform(...steps);
   // Some recipes can render a plain material without their source PNGs.
   // Do not overwrite a car with blank lenses if its inputs were left behind.
-  if (kind === KINDS.cars) {
+  if (kind === KINDS.cars || kind === KINDS.nextcars) {
     const materials = doc.getRoot().listMaterials();
     for (const role of ['headlight', 'taillight']) {
       const lens = materials.find(m => m.getName() === role);
@@ -273,7 +337,7 @@ async function optimise(raw, out, id) {
 
 (async () => {
   for (const id of ids) {
-    const script = path.join(kind.dir, `${id}.py`);
+    const script = scriptOf(id);
     // the model, then its line variants
     for (const variant of [null, ...(kind.variants?.[id] ?? [])]) {
       const name = variant ? `${id}-${variant}` : id;
@@ -281,9 +345,10 @@ async function optimise(raw, out, id) {
       const raw = kind.outDir ? path.join(tmp, `${id}.glb`) : path.join(tmp, `${name}.raw.glb`);
       // (a nature script renders its sheet from what it has just built: in the same run)
       const sheet = kind.textures && renderDir !== null ? ['--render', path.resolve(renderDir || path.join(os.tmpdir(), `${id}-render`))] : [];
-      const log = build(script, [...(variant ? ['--variant', variant] : []), '--out', kind.outDir ? tmp : raw, ...sheet]).toString();
+      const cached = kind.script && process.env.PARTS ? ['--parts', process.env.PARTS] : [];
+      const log = build(script, [...cached, ...(variant ? ['--variant', variant] : []), '--out', kind.outDir ? tmp : raw, ...sheet]).toString();
       for (const line of log.split('\n')) if (/^(TRIS|MATERIALS|PROP|NATURE|SHEET)/.test(line)) console.log(`  ${line}`);
-      const out = path.join(kind.out, `${name}.glb`);
+      const out = path.join(kind.out, `${name}${kind.suffix ?? ''}.glb`);
       fs.mkdirSync(kind.out, { recursive: true });
       await optimise(raw, out, id);
       fs.rmSync(tmp, { recursive: true, force: true });

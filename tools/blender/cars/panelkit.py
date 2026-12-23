@@ -755,7 +755,9 @@ def emit(soup, nodes, material, atlases, live):
                 uv = np.zeros((len(p), 2))
             P.append(p); N.append(n); T.append(t + b); UV.append(uv); b += len(p)
         P, N, T, UV = np.concatenate(P), np.concatenate(N), np.concatenate(T), np.concatenate(UV)
-        name = f'{node}_{group or key}'
+        # (a mesh of the body must not be named after the node: the game takes `body*` for a part that moves by itself and
+        # leaves it out when it merges the rest, render/mergeParts.ts)
+        name = (group or key) if node == 'body' else f'{node}_{group or key}'
         me = bpy.data.meshes.new(name)
         me.vertices.add(len(P))
         me.vertices.foreach_set('co', B(P).astype(np.float32).ravel())

@@ -317,6 +317,16 @@ const WHEEL_NAMES = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'];
 const LIVE_MATERIALS = new Set(['paint', 'accent', 'glass', 'headlight', 'taillight']);
 
 /**
+ * The clear cover over a remodelled car's lamps (material `lamp_cover`): the panes' shader with next to no tint of its
+ * own, so that the bowls stand behind it as they are and the surroundings mirror in it. (`GlassMaterial` adds the lit
+ * colour whole: it must be near black, or the cover turns milky in the sun.)
+ */
+const lampCover = () => Object.assign(
+  glassMaterial({ color: '#020203', metalness: 0, roughness: 0.03, clearcoat: 1, clearcoatRoughness: 0.02, opacity: 0.05 }),
+  { name: 'lamp_cover' },
+);
+
+/**
  * A single visible refractive (transmission) material makes three.js draw every opaque object a second
  * time each frame into a refraction buffer, which doubled the cost of the whole scene. Small lenses
  * left over from imported models (e.g. turn signals) read the same as plain see-through plastic.
@@ -359,7 +369,7 @@ export function rigFromTemplate(template: THREE.Object3D, spec: CarSpec, opts: {
 
 /** Lamps from the model, exhaust bores from the fitted meshes in tailpipes.ts. */
 export function modelAnchors(root: THREE.Object3D, mats: CarMaterials, spec: CarSpec): CarRig['anchors'] {
-  const anchors = { outlets: tailpipes(spec.id), headlights: [] as THREE.Vector3[], taillights: [] as THREE.Vector3[] };
+  const anchors = { outlets: tailpipes(spec.id, root.userData.remodelled === true), headlights: [] as THREE.Vector3[], taillights: [] as THREE.Vector3[] };
   root.updateMatrixWorld(true);
   root.traverse((o) => {
     if (o.name.startsWith('anchor_headlight')) anchors.headlights.push(o.position.clone());
@@ -405,7 +415,7 @@ export function adoptMaterials(root: THREE.Object3D, spec: CarSpec, bodyColor?: 
         }
         return target;
       }
-      if (!cloned.has(mat)) cloned.set(mat, withoutTransmission(mat.clone()));
+      if (!cloned.has(mat)) cloned.set(mat, mat.name === 'lamp_cover' ? lampCover() : withoutTransmission(mat.clone()));
       return cloned.get(mat)!;
     };
     m.material = Array.isArray(m.material) ? m.material.map(swap) : swap(m.material);
