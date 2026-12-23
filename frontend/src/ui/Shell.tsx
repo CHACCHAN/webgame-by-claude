@@ -7,6 +7,7 @@ import { CAR_SPECS, gearChoice } from '../game/vehicle/carSpecs';
 import { fullscreenSupported, toggleFullscreen, useFullscreen } from './fullscreen';
 import { Notice, PadKey } from './kit';
 import { dismissNotice, useAccount } from '../store/account';
+import { cameFromCity } from '../store/roam';
 
 /**
  * The shell around every menu screen: the trail at the top (where you are, and what was chosen on the way), back
@@ -129,7 +130,7 @@ export function ShellNav({ screen, back }: { screen: Screen; back: boolean }) {
             window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
           }}
         >
-          ◀ {(!over && BACK_LABEL[screen]) || '戻る'}
+          ◀ {(!over && ((screen === 'onlineRoom' || screen === 'onlineResults') && cameFromCity() ? '街へ戻る' : BACK_LABEL[screen])) || '戻る'}
           <kbd className="k-key">Esc</kbd>
           <PadKey name="B" />
         </button>

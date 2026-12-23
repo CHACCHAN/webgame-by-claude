@@ -12,12 +12,12 @@ import { useApp } from '../../store/app';
 import { useSettings } from '../../store/settings';
 import { gameHolder } from '../GameCanvas';
 import { VehiclePicker } from '../garage/VehiclePicker';
-import { FocusFrame, Hint, ScreenHead } from '../kit';
+import { FocusFrame, Hint, Notice, ScreenHead } from '../kit';
 import { BootLog } from '../screens/Menus';
 import { ConditionsSelect, GEARBOXES } from '../screens/RaceSetup';
 import { sfx } from '../sfx';
 import { hoverSelect, useMenuInput } from '../useMenuInput';
-import { closeTown, driveOff, entered, keepVehicle, nameAsked } from './link';
+import { closeTown, driveOff, entered, keepVehicle, nameAsked, tryTownAgain } from './link';
 import { MAP_CREDIT, TownMap } from './mapPaint';
 import { token } from './marks';
 import { useRoamUi } from './view';
@@ -100,7 +100,7 @@ const TIPS = [
 
 export function RoamLoadScreen() {
   const account = useAccount();
-  const name = useRoamUi((s) => s.name);
+  const name = useRoamUi((s) => s.name), failed = useRoamUi((s) => s.failed);
   const [facts, setFacts] = useState<Facts | null>(null);
   const [players, setPlayers] = useState(0);
   const [typed, setTyped] = useState('');
@@ -118,8 +118,8 @@ export function RoamLoadScreen() {
     return () => { here = false; };
   }, []);
   useEffect(() => {
-    if (asked) field.current?.focus({ preventScroll: true });
-  }, [asked]);
+    if (asked && failed === null) field.current?.focus({ preventScroll: true });
+  }, [asked, failed]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     gameHolder.game?.initAudio();
@@ -143,7 +143,7 @@ export function RoamLoadScreen() {
         </dl>
       )}
       {players > 0 && <p className="rl-now"><i className="live-dot" />いま {players}人が走行中</p>}
-      {asked && (
+      {asked && failed === null && (
         <form className="rl-name cut" onSubmit={submit}>
           <label htmlFor="roam-name">走り屋ネーム<small>16文字まで。街ですれ違う人に見える名前です。</small></label>
           <div className="ol-row">
@@ -153,8 +153,13 @@ export function RoamLoadScreen() {
           </div>
         </form>
       )}
-      <BootLog />
-      {!asked && <div className="boot-tip"><b>ヒント</b>{tip}</div>}
+      {failed === null ? <BootLog /> : (
+        <Notice title="街のデータを読み込めませんでした" action={<><button className="mini" onClick={() => tryTownAgain()}>もう一度</button><button className="mini" onClick={() => void closeTown()}>モード選択へ</button></>}>
+          <p>通信の状態を確かめて、もう一度お試しください。</p>
+          <small>{failed}</small>
+        </Notice>
+      )}
+      {!asked && failed === null && <div className="boot-tip"><b>ヒント</b>{tip}</div>}
       <p className="map-credit">{MAP_CREDIT}</p>
     </div>
   );

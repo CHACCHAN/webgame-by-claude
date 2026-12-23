@@ -30,7 +30,12 @@ let wired = false;
 export function wireRoam(game: Game) {
   game.roamNet = roamNet;
   game.roamClock = { serverNow: roamServerNow, toLocal: (ms) => roam.clock.toLocal(ms) };
-  game.roamMemory.onFound = () => saveFound(CITY, [...game.roamMemory.found]);
+  game.roamMemory.onFound = (find) => {
+    saveFound(CITY, [...game.roamMemory.found]);
+    const f = game.roam?.hud.found;
+    tell('found', `発見　${find.name}${f ? `　${f.count} / ${f.of}` : ''}`);
+    game.audio?.chime([1047, 1568]);
+  };
   game.on((e) => {
     if (e.type === 'phase' && e.phase === 'roam' && game.roam) joinDrive(game.roam);
   });
@@ -180,19 +185,30 @@ function loadTown(): Promise<boolean> {
   })());
 }
 
+/** what the loading screen leads on to once the town stands */
+let onward: () => unknown = entered;
+
 /** フリーモード in the mode list. */
 export async function openTown() {
   const app = useApp.getState();
+  onward = entered;
   useRoamUi.setState({ panel: 'none', feed: [], inside: false, driven: null, failed: null });
   app.set({ loading: { progress: 0, label: '' } });
   app.go('roamLoad');
-  if (await loadTown()) entered();
+  if (await loadTown()) onward();
+}
+
+/** The town's files did not come: once more, from the loading screen. */
+export async function tryTownAgain() {
+  useRoamUi.setState({ failed: null });
+  useApp.getState().set({ loading: { progress: 0, label: '' } });
+  if (await loadTown()) onward();
 }
 
 /** The town stands and the guest has a name: on to the vehicle. */
 export function entered() {
   const app = useApp.getState();
-  if (app.screen === 'roamLoad' && !loading && !nameAsked() && gameHolder.game?.city) app.go('roamCar');
+  if (app.screen === 'roamLoad' && onward === entered && !loading && !nameAsked() && gameHolder.game?.city) app.go('roamCar');
 }
 
 /** where a newcomer begins: in some lane within a few hundred metres of the start, so that they do not all stand on one spot */
@@ -283,11 +299,16 @@ export async function returnToTown() {
   useRoamUi.setState({ panel: 'none', feed: [], inside: false, failed: null });
   app.set({ loading: { progress: 0, label: '' }, mode: 'time_attack' });
   app.go('roamLoad');
-  if (!(await loadTown())) return;
-  const { carId } = useApp.getState(), color = paintOf(carId, useApp.getState().carColor);
-  await game.prepareRace({ mode: 'time_attack', carId, color });
-  game.startRoam({ carId, color, at: game.roamMemory.at ?? undefined });
-  useRoamUi.setState({ driven: { carId, color: color ?? null } });
-  void backToCity();
-  app.go('roam');
+  onward = async () => {
+    const { carId } = useApp.getState(), color = paintOf(carId, useApp.getState().carColor);
+    await game.prepareRace({ mode: 'time_attack', carId, color });
+    game.startRoam({ carId, color, at: game.roamMemory.at ?? undefined });
+    useRoamUi.setState({ driven: { carId, color: color ?? null } });
+    void backToCity();
+    app.go('roam');
+  };
+  if (await loadTown()) await onward();
 }
+
+// for probes and the browser tests, as `__app`, `__game` and `__roam` are
+(window as unknown as { __roamUi?: unknown }).__roamUi = { ui: useRoamUi, openTown, driveOff, closeTown, changeVehicle, returnToTown, openPanel, closePanel };

@@ -238,6 +238,8 @@ describe.runIf(existsSync(new URL('roads.bin', pack)))('Shinjuku itself', () => 
       expect(s, `${x} ${z}`).not.toBeNull();
       expect(s!.route.length_m).toBeLessThan(offers[0].length * 1.6 + 600);
       const line = new RouteLine(s!.route.points);
+      // (the way from the middle of the road over to the street's line is no corner)
+      expect(turnsOf(line)[0]?.s ?? Infinity, `first corner from ${x} ${z}`).toBeGreaterThan(30);
       for (let u = 0; u < line.length; u += 25) {
         const p = line.sample(u);
         expect(ward.margin(p.x, p.z), `${Math.round(p.x)} ${Math.round(p.z)}`).toBeGreaterThan(-60);

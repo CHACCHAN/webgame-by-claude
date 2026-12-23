@@ -60,8 +60,8 @@ const TAIL = 5, AHEAD = 70;
 const STRAY = 0.9;
 /** by road (m) */
 const NEAR = 1400, FAR = 5600;
-/** the last corner is at least so far before the finish (m) */
-const RUN_IN = 70;
+/** the last corner is at least so far before the finish (m), the first one so far after the start where that can be had */
+const RUN_IN = 70, RUN_OUT = 60;
 
 /** a rough figure for a drive through these streets by somebody who hurries (s) */
 export const roughly = (length: number, turns: number) => length / 26 + turns * 2.2 + 3;
@@ -225,7 +225,9 @@ export class SprintPlanner {
       await breathe?.();
       const way = this.raceway(site, goal), sprint = way && this.lay(goal, site, way);
       if (!sprint) continue;
-      const cost = site.away + sprint.route.length_m * 0.25;
+      // (no corner right behind the start line, with the whole grid side by side)
+      const first = turnsOf(new RouteLine(sprint.route.points))[0]?.s ?? Infinity;
+      const cost = site.away + sprint.route.length_m * 0.25 + (first < RUN_OUT / 2 ? 1200 : first < RUN_OUT ? 350 : 0);
       if (!best || cost < best.cost) best = { sprint, cost };
     }
     return best?.sprint ?? null;
@@ -244,9 +246,13 @@ export class SprintPlanner {
 
   private lay(goal: Goal, site: Site, way: Way): Sprint | null {
     const points = way.points.slice();
-    // the start line's middle is the road's, not its line's
-    points[0] = [site.start[0], site.start[1]];
+    // the start line's middle is the road's, not its line's: from one to the other within the first metres it would
+    // look like a corner, so the way comes over to its line on the straight behind the start
+    const [sx, sz, look] = site.start;
+    points[0] = [sx, sz];
     if (points.length < 2) return null;
+    const ahead = (p: readonly number[], q: readonly number[]) => Math.abs(wrap(Math.atan2(q[0] - p[0], q[1] - p[1]) - look)) < 0.35;
+    while (points.length > 2 && Math.hypot(points[1][0] - sx, points[1][1] - sz) < 30 && ahead(points[1], points[2])) points.splice(1, 1);
     let line = new RouteLine(points), turns = turnsOf(line);
     // the last corner stands a good way before the finish: else the finish goes on down the street it lies on
     const last = turns[turns.length - 1], short = last ? RUN_IN - (line.length - last.s) : 0;

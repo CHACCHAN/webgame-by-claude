@@ -166,11 +166,11 @@
 .rc-asked .yes em { color: var(--green); }
 .rc-asked .no em { color: var(--magenta); }
 .rc-times { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
-.rc-times li { display: grid; grid-template-columns: 1.6rem 1rem 1fr auto 7rem; align-items: center; gap: 0.6rem; padding: 0.2rem 0.5rem; font-size: var(--fs-m); background: rgb(var(--c-ink-2) / 0.4); }
+.rc-times li { display: grid; grid-template-columns: 1.6rem 1rem auto minmax(0, 1fr) 6.2rem; align-items: center; gap: 0.6rem; padding: 0.2rem 0.5rem; font-size: var(--fs-m); background: rgb(var(--c-ink-2) / 0.4); }
 .rc-times li.me { color: var(--cyan); background: linear-gradient(90deg, rgb(var(--c-cyan) / 0.18), rgb(var(--c-cyan) / 0.04)); }
 .rc-times .pos { font-family: var(--font-display); font-stretch: var(--w-cond); font-weight: 700; font-size: var(--fs-l); text-align: center; }
 .rc-times b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rc-times small { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 9rem; }
+.rc-times small { font-size: var(--fs-xs); color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rc-times em { font-style: normal; font-family: var(--font-display); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ------------------------------------------------------------- small panels, worked while driving: over the map */
