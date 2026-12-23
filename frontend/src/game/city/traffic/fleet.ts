@@ -1,0 +1,29 @@
+// What drives in the town's traffic. Until the owner has seen the sheets of the taxi, the vans, the truck and the bus
+// (`docs/visuals/city-fleet`; release switch `cityfleet`) it is the game's own cars, the everyday ones first.
+//
+// The list is part of the clockwork (`timetable.ts`): everybody must have the same one, or the cars differ.
+import { RELEASED } from '../../release';
+import { CAR_SPECS, type CarId } from '../../vehicle/carSpecs';
+
+export interface Kind {
+  id: string;
+  /** m, over all; the timetable keeps the distances by the length */
+  length: number;
+  width: number;
+  /** kg */
+  mass: number;
+  /** of a hundred */
+  share: number;
+  /** a truck or a bus: keeps to the bigger streets, and brakes with air */
+  heavy?: boolean;
+  /** one of the town's own vehicles (`public/models/traffic/<id>.glb` from tools/blender/traffic), not a car of the game */
+  town?: boolean;
+  /** paints, for the town's own ones; the game's cars take their maker's (`trafficPaints`) */
+  paints?: string[];
+}
+
+/** one of the game's cars, `share` of a hundred */
+const car = (id: CarId, share: number): Kind => ({ id, length: CAR_SPECS[id].size.length, width: CAR_SPECS[id].size.width, mass: CAR_SPECS[id].mass + 75, share });
+const CARS = [car('su7', 25), car('raijin', 27), car('hayate', 14), car('s15', 11), car('r34', 9), car('shiden', 6), car('supra', 6), car('cybertruck', 1.5), car('u9', 0.5)];
+
+export const FLEET: Kind[] = RELEASED.cityfleet ? CARS : CARS;

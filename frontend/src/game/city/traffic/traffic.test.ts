@@ -1,0 +1,339 @@
+import { PerspectiveCamera, Vector3 } from 'three';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { GROUP_CAR, GROUP_PROXY, RAPIER, groups, initRapier } from '../../vehicle/PhysicsWorld';
+import { HOLD, ROAD } from '../format';
+import { light } from '../signals';
+import { FLEET } from './fleet';
+import { weave, lanesOf, type Web } from './paths';
+import { Schedule, wanted, type Second } from './schedule';
+import { testTown } from './testTown';
+import { EPOCH, Timetable, type Fleet } from './timetable';
+import { Marks } from './tracks';
+import { MODE, Traffic, type Build, type Car, type Ground, type Player } from './Traffic';
+
+const roads = testTown(), web = weave(roads), fleet: Fleet = { length: FLEET.map((k) => k.length), share: FLEET.map((k) => k.share), heavy: FLEET.map((k) => !!k.heavy) };
+const builds: Build[] = FLEET.map((k) => ({ nose: k.length / 2, front: k.length / 2 - 0.85, rear: 0.95 - k.length / 2, track: k.width / 2 - 0.12, radius: 0.32, height: 1.4 }));
+const flat: Ground = { surface: () => 0, heightAt: () => 0, kindAt: () => 0 };
+/** an evening far from the clock's zero, as the real one is */
+const E = 1482000;
+
+/** the state's insides, for the test */
+type Inside = { [K in keyof Timetable]: Timetable[K] } & { fore: Int32Array; last: Int32Array };
+
+/** Drives a timetable and counts what must never happen. */
+function watch(web: Web, controllers: typeof roads.controllers, T: Inside, steps: number) {
+  const s = new Float64Array(T.n), v = new Float64Array(T.n), el = new Int32Array(T.n), bad = { overlap: 0, red: 0, stops: 0, passed: 0, moved: 0 };
+  for (let i = 0; i < steps; i++) {
+    s.set(T.s), v.set(T.v), el.set(T.el);
+    T.step();
+    for (let e = 0; e < web.n; e++) for (let q = T.last[e]; q >= 0 && T.fore[q] >= 0; q = T.fore[q]) if (T.s[T.fore[q]] - T.len[T.fore[q]] < T.s[q]) bad.overlap++;
+    for (let c = 0; c < T.n; c++) {
+      if (T.el[c] < 0 || el[c] < 0) continue;
+      if (T.v[c] > 3) bad.moved++;
+      if (el[c] >= web.lanes) continue;
+      for (let h = web.holdAt[el[c]]; h < web.holdAt[el[c] + 1]; h++) {
+        const line = web.holds.at[h], to = T.el[c] === el[c] ? T.s[c] : s[c] + (v[c] + T.v[c]) / 2;
+        if (!(s[c] < line - 1e-9 && to >= line)) continue;
+        if (web.holds.kind[h] === HOLD.stop && v[c] > 4) bad.stops++;
+        if (web.holds.kind[h] !== HOLD.signal) continue;
+        // when within the second it went over the line
+        const dv = T.v[c] - v[c], d = line - s[c], x = Math.abs(dv) < 1e-9 ? d / v[c] : (Math.sqrt(Math.max(0, v[c] * v[c] + 2 * dv * d)) - v[c]) / dv, k = web.holds.light[h];
+        bad.passed++;
+        if (light(controllers[k >> 1], (k & 1) as 0 | 1, T.t - 1 + x) === 'red') bad.red++;
+      }
+    }
+  }
+  return bad;
+}
+
+/** one player's view of the traffic: the worker's part and the main thread's, without a worker */
+class Client {
+  readonly traffic: Traffic;
+  private readonly schedule: Schedule;
+  private asked = -1;
+  constructor(public x: number, public z: number, physics: { world: RAPIER.World } | null = null, share = 1, web_ = web, roads_ = roads, marks = new Marks()) {
+    this.schedule = new Schedule(web_, roads_, fleet, 7, marks);
+    this.traffic = new Traffic(flat, FLEET, builds, roads_.controllers, physics);
+    this.traffic.share = share;
+  }
+  camera: PerspectiveCamera | undefined;
+  tick(now: number, dt = 1 / 60, players: Player[] = []) {
+    if (now - this.asked > 0.25) {
+      this.asked = now;
+      for (const s of this.schedule.advance(now, this.x, this.z, 1e9, this.traffic.old)) this.traffic.feed(s);
+    }
+    this.traffic.update(now, dt, new Vector3(this.x, 2, this.z), players, this.camera);
+  }
+  /** looks around: 0 = +z, a quarter turn = +x */
+  look(heading: number) {
+    const c = (this.camera ??= new PerspectiveCamera(60, 16 / 9, 0.1, 2000));
+    c.position.set(this.x, 2, this.z);
+    c.lookAt(this.x + Math.sin(heading), 2, this.z + Math.cos(heading));
+    c.updateMatrixWorld();
+  }
+  car(key: number) {
+    const c = this.traffic.cars.get(key);
+    return c?.shown ? c : undefined;
+  }
+}
+const overlap = (a: Car, b: Car) => {
+  const s = Math.sin(a.heading), k = Math.cos(a.heading), t = Math.sin(b.heading), u = Math.cos(b.heading), dx = b.x - a.x, dz = b.z - a.z, hl = b.kind.length / 2, hw = b.kind.width / 2, al = a.kind.length / 2, aw = a.kind.width / 2, p = Math.abs(s * t + k * u), q = Math.abs(s * u - k * t);
+  return Math.abs(dx * s + dz * k) < al + p * hl + q * hw - 0.1 && Math.abs(dx * k - dz * s) < aw + q * hl + p * hw - 0.1 && Math.abs(dx * t + dz * u) < hl + p * al + q * aw - 0.1 && Math.abs(dx * u - dz * t) < hw + q * al + p * aw - 0.1;
+};
+
+describe('the timetable', () => {
+  it('lets nobody drive into another, through a red light or over a stop line without slowing', () => {
+    const T = new Timetable(web, roads.controllers, fleet, 7, E, 3) as unknown as Inside, bad = watch(web, roads.controllers, T, 1200);
+    expect(bad.overlap).toBe(0);
+    expect(bad.red).toBe(0);
+    expect(bad.stops).toBe(0);
+    // (and there is traffic)
+    expect(bad.passed).toBeGreaterThan(500);
+    expect(bad.moved).toBeGreaterThan(20000);
+  });
+  it('knows no lane against a one-way street, and drives on the left', () => {
+    for (const r of web.runs) for (const p of r.pieces) {
+      const s = roads.streets[p.street], [fwd, back] = lanesOf(s);
+      expect(s.oneway && p.back).toBe(false);
+      if (s.oneway) continue;
+      // the other direction's lanes lie to the right of its own
+      const sign = p.back ? -1 : 1, own = (p.back ? back : fwd).map((o) => o * sign), other = (p.back ? fwd : back).map((o) => o * sign);
+      expect(Math.max(...own)).toBeLessThanOrEqual(Math.min(...other) + 1e-9);
+    }
+  });
+  it('is the same whoever works it out', () => {
+    const A = new Timetable(web, roads.controllers, fleet, 7, E, 2), B = new Timetable(web, roads.controllers, fleet, 7, E, 2), other = new Timetable(web, roads.controllers, fleet, 8, E, 2);
+    for (let i = 0; i < 400; i++) A.step(), B.step(), other.step();
+    expect(Array.from(A.el)).toEqual(Array.from(B.el));
+    expect(Array.from(A.odo)).toEqual(Array.from(B.odo));
+    expect(Array.from(A.odo)).not.toEqual(Array.from(other.odo));
+  });
+});
+
+describe('two players in one town', () => {
+  it('see the same vehicle at the same place at any moment, whenever they came', () => {
+    const t0 = E * EPOCH + 100.2, A = new Client(340, 370), B = new Client(400, 330);
+    let compared = 0, far = 0, turned = 0, max = 0;
+    // the first has been there for six minutes when the second comes
+    for (let t = t0; t < t0 + 360; t += 0.5) A.tick(t, 0.5);
+    for (let i = 0; i < 1500; i++) {
+      // (their frames do not fall on the same moments, their pictures of a moment are the same)
+      const t = t0 + 360 + 0.0667 * i;
+      A.tick(t - 0.013, 0.013), A.tick(t, 0.05);
+      B.tick(t, 0.0667);
+      for (const a of A.traffic.shown) {
+        const b = B.car(a.key);
+        if (!b) continue;
+        compared++;
+        const d = Math.hypot(a.x - b.x, a.z - b.z);
+        max = Math.max(max, d), (far += d);
+        turned = Math.max(turned, Math.abs(Math.atan2(Math.sin(a.heading - b.heading), Math.cos(a.heading - b.heading))));
+      }
+      // (whoever is near both is there for both)
+      if (i > 100) for (const a of A.traffic.shown) if (Math.hypot(a.x - B.x, a.z - B.z) < 400) expect(B.car(a.key)).toBeDefined();
+    }
+    expect(compared).toBeGreaterThan(100000);
+    expect(max).toBeLessThan(0.01);
+    expect(turned).toBeLessThan(0.005);
+  });
+  it('see them drive smoothly: no jump, no turn on the spot, no two in one place', () => {
+    const t0 = E * EPOCH + 300, A = new Client(360, 360), was = new Map<Car, [number, number, number]>();
+    let jump = 0, spin = 0, inside = 0, n = 0;
+    for (let i = 0; i < 1800; i++) {
+      const dt = 1 / 20, t = t0 + i * dt;
+      A.tick(t, dt);
+      const s = A.traffic.shown;
+      for (const c of s) {
+        const p = was.get(c);
+        if (p) {
+          n++;
+          const d = Math.hypot(c.x - p[0], c.z - p[1]), a = Math.abs(Math.atan2(Math.sin(c.heading - p[2]), Math.cos(c.heading - p[2])));
+          jump = Math.max(jump, d - c.v * dt - 0.12), (spin = Math.max(spin, a - (d * Math.tan(0.78)) / 2.4 - 0.004));
+        }
+        was.set(c, [c.x, c.z, c.heading]);
+      }
+      if (i % 20 === 0) for (let a = 0; a < s.length; a++) for (let b = 0; b < a; b++) if (Math.abs(s[a].x - s[b].x) < 6 && Math.abs(s[a].z - s[b].z) < 6 && overlap(s[a], s[b])) inside++;
+    }
+    expect(n).toBeGreaterThan(100000);
+    expect(jump).toBeLessThan(0.05);
+    expect(spin).toBeLessThan(0.03);
+    expect(inside).toBe(0);
+  });
+  it('with fewer vehicles see some of the same ones', () => {
+    const t = E * EPOCH + 200, A = new Client(360, 360), B = new Client(360, 360, null, 0.4);
+    for (let i = 0; i < 40; i++) A.tick(t + i * 0.25, 0.25), B.tick(t + i * 0.25, 0.25);
+    expect(B.traffic.shown.length).toBeGreaterThan(20);
+    expect(B.traffic.shown.length).toBeLessThan(0.6 * A.traffic.shown.length);
+    for (const b of B.traffic.shown) {
+      const a = A.car(b.key)!;
+      expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(1e-6);
+      expect(wanted(b.id, 0.4) && wanted(b.id, 0.7)).toBe(true);
+    }
+  });
+  it('see the change of an epoch without a gap in the traffic, and nobody vanishes or appears before their eyes', () => {
+    const end = (E + 1) * EPOCH, A = new Client(360, 360), eye = new Vector3(360, 2, 360);
+    let least = 1e9, popped = 0, was = new Set<Car>(), at = new Map<Car, [number, number]>();
+    const inView = (x: number, z: number, h: number) => {
+      const dx = x - eye.x, dz = z - eye.z, d = Math.hypot(dx, dz);
+      return d < 380 && d > 1 && (dx * Math.sin(h) + dz * Math.cos(h)) / d > Math.cos(0.7);
+    };
+    for (let t = end - 40, h = 0; t < end + 240; t += 0.1) {
+      // (a slow look round)
+      A.look((h += 0.02));
+      A.tick(t, 0.1);
+      const now = new Set(A.traffic.shown);
+      if (t > end - 30) {
+        least = Math.min(least, now.size);
+        for (const c of now) if (!was.has(c) && inView(c.x, c.z, h)) popped++;
+        for (const c of was) if (!now.has(c) && inView(...at.get(c)!, h)) popped++;
+      }
+      (was = now), (at = new Map([...now].map((c) => [c, [c.x, c.z]])));
+    }
+    expect(popped).toBe(0);
+    expect(least).toBeGreaterThan(0.4 * was.size);
+    for (const c of A.traffic.shown) expect(c.epoch).toBe(E + 1);
+    expect(A.traffic.old).toBe(false);
+  });
+});
+
+/** the first vehicle that drives freely along an avenue near the middle, and nobody close before it */
+function pick(A: Client, now: number) {
+  return A.traffic.shown.filter((c) => c.sv > 9 && c.v > 9 && Math.abs(c.x - 360) < 200 && Math.abs(c.z - 360) < 200 && !A.traffic.shown.some((q) => q !== c && Math.hypot(q.x - c.x, q.z - c.z) < 40 && (q.x - c.x) * Math.sin(c.heading) + (q.z - c.z) * Math.cos(c.heading) > 0)).sort((a, b) => a.key - b.key)[0] ?? (void now, undefined);
+}
+const ahead = (c: Car, m: number): Player => ({ x: c.x + Math.sin(c.heading) * m, z: c.z + Math.cos(c.heading) * m, heading: c.heading, speed: 0, halfLength: 2.2, halfWidth: 0.9 });
+
+describe('a player in the traffic', () => {
+  it('is not run over: whoever comes brakes, waits, sounds the horn, and is on time again later', () => {
+    const A = new Client(360, 360);
+    let t = E * EPOCH + 150, c: Car | undefined;
+    for (; !c; t += 0.05) A.tick(t, 0.05), (c = pick(A, t));
+    const p = ahead(c, 42);
+    let horns = 0, near = 1e9, v = c.v, hardest = 0;
+    for (let i = 0; i < 20 * 9; i++) {
+      A.tick((t += 0.05), 0.05, [p]);
+      horns += A.traffic.horns.length;
+      near = Math.min(near, Math.hypot(c.x - p.x, c.z - p.z) - c.kind.length / 2 - 2.2);
+      (hardest = Math.max(hardest, (v - c.v) / 0.05)), (v = c.v);
+    }
+    expect(c.mode).toBe(MODE.late);
+    expect(c.v).toBeLessThan(0.1);
+    expect(near).toBeGreaterThan(0.8);
+    expect(near).toBeLessThan(5);
+    expect(horns).toBeGreaterThan(0);
+    expect(hardest).toBeLessThan(8);
+    expect(c.brake).toBe(true);
+    // away: it hurries after its time
+    for (let i = 0; i < 20 * 200 && c.mode !== MODE.time && c.shown; i++) A.tick((t += 0.05), 0.05);
+    if (A.traffic.cars.get(c.key) === c) expect(c.mode).toBe(MODE.time);
+  });
+  it('who stays where he is, is driven round', () => {
+    const A = new Client(360, 360, null, 0.4);
+    let t = E * EPOCH + 150, c: Car | undefined;
+    for (; !c; t += 0.05) A.tick(t, 0.05), (c = pick(A, t));
+    const p = ahead(c, 36), from = { x: c.x, z: c.z }, box = { ...p, kind: { length: 4.4, width: 1.8 } } as unknown as Car;
+    let past = false, touched = 0;
+    for (let i = 0; i < 20 * 60 && !past && c.shown; i++) {
+      A.tick((t += 0.05), 0.05, [p]);
+      if (overlap(box, c)) touched++;
+      past = (c.x - p.x) * Math.sin(p.heading) + (c.z - p.z) * Math.cos(p.heading) > 9;
+    }
+    expect(past).toBe(true);
+    expect(touched).toBe(0);
+    expect(Math.hypot(c.x - from.x, c.z - from.z)).toBeGreaterThan(40);
+  });
+});
+
+describe('a hit', () => {
+  beforeAll(initRapier);
+  /** the player's vehicle as a plain box that slides */
+  const body = (world: RAPIER.World, x: number, z: number, heading: number, v: number, mass = 1400, half = [0.9, 0.5, 2.2]) => {
+    const b = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, 0.8, z).setRotation({ x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) }).setGravityScale(0).setCcdEnabled(true).enabledTranslations(true, false, true).setLinvel(Math.sin(heading) * v, 0, Math.cos(heading) * v));
+    world.createCollider(RAPIER.ColliderDesc.cuboid(half[0], half[1], half[2]).setMass(mass).setCollisionGroups(groups(GROUP_CAR, GROUP_CAR | GROUP_PROXY)), b);
+    return b;
+  };
+  const player = (b: RAPIER.RigidBody, hl = 2.2, hw = 0.9): Player => {
+    const p = b.translation(), q = b.rotation(), h = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.x * q.x + q.y * q.y)), v = b.linvel();
+    return { x: p.x, z: p.z, heading: h, speed: v.x * Math.sin(h) + v.z * Math.cos(h), halfLength: hl, halfWidth: hw, solid: true };
+  };
+  const run = (A: Client, world: RAPIER.World, b: RAPIER.RigidBody | null, t: number, seconds: number, hl?: number, hw?: number, each?: () => void) => {
+    for (let i = 0; i < seconds * 60; i++) {
+      A.tick((t += 1 / 60), 1 / 60, b ? [player(b, hl, hw)] : []);
+      for (let k = 0; k < 2; k++) A.traffic.step(1 / 120), world.step();
+      each?.();
+    }
+    return t;
+  };
+
+  it('pushes it away; it stands with its hazard lights on, and is back in its place when nobody looks', () => {
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    world.timestep = 1 / 120;
+    const A = new Client(360, 360, { world });
+    let t = E * EPOCH + 160, c: Car | undefined;
+    for (; !c; t += 1 / 60) A.tick(t, 1 / 60), (c = pick(A, t));
+    // from the side, a good second later
+    const side = c.heading + Math.PI / 2, at = { x: c.x + Math.sin(c.heading) * c.v * 1.05, z: c.z + Math.cos(c.heading) * c.v * 1.05 };
+    const b = body(world, at.x - Math.sin(side) * 14, at.z - Math.cos(side) * 14, side, 13);
+    // (he comes from where the driver does not look: everybody else is out of this)
+    for (const q of A.traffic.shown) if (q !== c && Math.hypot(q.x - at.x, q.z - at.z) < 25) A.traffic.cars.delete(q.key);
+    let hit = 0, top = 0;
+    t = run(A, world, b, t, 4, 2.2, 0.9, () => {
+      if (c!.mode === MODE.loose) hit++;
+      top = Math.max(top, Math.hypot(c!.vx, c!.vz));
+    });
+    expect(hit).toBeGreaterThan(30);
+    expect(top).toBeGreaterThan(3);
+    expect(top).toBeLessThan(25);
+    expect(c.blink).toBe(2);
+    const v = b.linvel();
+    expect(Math.hypot(v.x, v.z)).toBeLessThan(13);
+    world.removeRigidBody(b);
+    t = run(A, world, null, t, 5);
+    if (c.mode === MODE.loose) {
+      expect(c.v).toBeLessThan(0.05);
+      // it stands there as long as it is looked at
+      const x = c.x, z = c.z;
+      t = run(A, world, null, t, 3);
+      if (c.force >= 2.6) expect(Math.hypot(c.x - x, c.z - z)).toBeLessThan(0.05);
+      // everybody goes away: it is where its time has it, or has left the map
+      A.x += 520;
+      for (let i = 0; i < 20; i++) A.tick((t += 0.1), 0.1);
+      const now = A.traffic.cars.get(c.key);
+      if (now?.shown) expect(now.mode).toBe(MODE.time);
+    }
+  });
+  it('by something heavy that goes through a queue leaves the physics whole', () => {
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    world.timestep = 1 / 120;
+    const A = new Client(360, 360, { world });
+    let t = E * EPOCH + 160;
+    for (let i = 0; i < 60; i++) A.tick((t += 1 / 60), 1 / 60);
+    // a tank of 45 t along the avenue at 60 km/h, against everything
+    const b = body(world, 372, 300, 0, 17, 45000, [1.7, 1.1, 4.7]);
+    let fastest = 0, loose = 0;
+    run(A, world, b, t, 8, 4.7, 1.7, () => {
+      b.setLinvel({ x: 0, y: 0, z: 17 }, true);
+      for (const c of A.traffic.shown) {
+        if (c.mode === MODE.loose) loose = Math.max(loose, 1), (fastest = Math.max(fastest, Math.hypot(c.vx, c.vz)));
+        expect(Number.isFinite(c.x + c.z + c.heading)).toBe(true);
+      }
+    });
+    expect(loose).toBe(1);
+    expect(fastest).toBeLessThan(45);
+  });
+});
+
+describe('the town of the pack', () => {
+  // (the packed survey is not in the repository: this runs where it stands)
+  it('obeys the same rules', async () => {
+    const { existsSync, readFileSync } = await import('node:fs'), { gunzipSync } = await import('node:zlib'), path = 'public/city/shinjuku/roads.bin';
+    if (!existsSync(path)) return;
+    const { decodeRoads } = await import('../format'), real = decodeRoads(gunzipSync(readFileSync(path))), w = weave(real), T = new Timetable(w, real.controllers, fleet, 7, E) as unknown as Inside;
+    expect(T.n).toBeGreaterThan(2500);
+    expect(w.runs.every((r) => r.cls >= ROAD.street)).toBe(true);
+    const bad = watch(w, real.controllers, T, 240);
+    expect([bad.overlap, bad.red]).toEqual([0, 0]);
+    expect(bad.passed).toBeGreaterThan(1000);
+  }, 60000);
+});
+
+void ((s: Second) => s);

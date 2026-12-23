@@ -1,0 +1,290 @@
+// Where a lane really lies: `paths.ts` knows a street by its middle and its width, which is right for who drives where
+// and when; on the ground the lanes are where lines are painted and kerbs stand, now and then two metres beside it (a
+// street that widens before a crossing, an island). Here the lanes are laid between the painted lines and their corners
+// rounded, and the ways across the junctions bent to meet them. Nothing here changes what a vehicle does
+// (`timetable.ts` counts metres along the lane), only where it is seen.
+import { KIND, PER, SHEET, TILE, type Roads, type Sheet } from '../format';
+import { courseOf, lanesOf, placeOn, type Course, type Spot, type Web } from './paths';
+
+/** m between the places at which a lane is laid */
+const STEP = 4;
+/** m: how wide a lane between its lines may be, and how far beside the middle the network has for it */
+const NARROW = 2.1, BROAD = 5, REACH = 3.2;
+
+/** The painted lines along the roads and the kerbs of the sheets round the eye. */
+export class Marks {
+  /** per tile, five numbers a piece: x, z, x, z, and 0 = paint, 1 = kerb with the road on the right of the way from the first to the second end, 2 = on the left */
+  private readonly tiles = new Map<string, Float32Array>();
+  private readonly sheets = new Set<string>();
+
+  has(name: string) {
+    return this.sheets.has(name);
+  }
+  get names() {
+    return this.sheets;
+  }
+  add(name: string, sheet: Sheet) {
+    const [si, sj] = name.split('_').map(Number);
+    this.sheets.add(name);
+    sheet.tiles.forEach((t, k) => {
+      if (!t) return;
+      const i = si * PER + (k % PER), j = sj * PER + Math.floor(k / PER), ox = i * TILE, oz = j * TILE, out: number[] = [];
+      const walk = (pts: number[], closed: boolean, what: number) => {
+        const n = pts.length / 2;
+        for (let u = closed ? 0 : 1; u < n; u++) {
+          const a = 2 * ((u + n - 1) % n), b = 2 * u;
+          out.push(ox + pts[a] / 100, oz + pts[a + 1] / 100, ox + pts[b] / 100, oz + pts[b + 1] / 100, what);
+        }
+      };
+      for (const l of t.lines) if (l.level === 0) walk(l.pts, false, 0);
+      for (const b of t.borders) if ((b.left === KIND.road) !== (b.right === KIND.road)) walk(b.pts, b.closed, b.right === KIND.road ? 1 : 2);
+      this.tiles.set(`${i}_${j}`, Float32Array.from(out));
+    });
+  }
+  drop(name: string) {
+    const [si, sj] = name.split('_').map(Number);
+    this.sheets.delete(name);
+    for (let j = 0; j < PER; j++) for (let i = 0; i < PER; i++) this.tiles.delete(`${si * PER + i}_${sj * PER + j}`);
+  }
+
+  /**
+   * What runs along a road (direction dx, dz) and is met on the way across it at x, z, up to `reach` m to either side:
+   * [m to the right of the place, 0 paint / 1 a kerb with the road on its right / 2 with the road on its left] by turns, from the left.
+   */
+  across(x: number, z: number, dx: number, dz: number, reach: number): [number, number][] {
+    const out: [number, number][] = [], nx = -dz, nz = dx;
+    const i0 = Math.floor((x - reach) / TILE), i1 = Math.floor((x + reach) / TILE), j0 = Math.floor((z - reach) / TILE), j1 = Math.floor((z + reach) / TILE);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const t = this.tiles.get(`${i}_${j}`);
+      if (!t) continue;
+      for (let k = 0; k < t.length; k += 5) {
+        const ax = t[k] - x, az = t[k + 1] - z, bx = t[k + 2] - x, bz = t[k + 3] - z, a = ax * dx + az * dz, b = bx * dx + bz * dz;
+        // (from one side of the cross-section to the other)
+        if (a < 0 === b < 0) continue;
+        const f = a / (a - b), o = (ax + (bx - ax) * f) * nx + (az + (bz - az) * f) * nz;
+        if (o < -reach || o > reach) continue;
+        const ux = bx - ax, uz = bz - az, along = Math.abs(b - a), long = Math.sqrt(ux * ux + uz * uz);
+        // (paint: only what runs along with the road)
+        const what = t[k + 4];
+        if (along < (what ? 0.5 : 0.93) * long) continue;
+        out.push([o, what === 0 ? 0 : (what === 1) === b > a ? 1 : 2]);
+      }
+    }
+    return out.sort((p, q) => p[0] - q[0]);
+  }
+}
+
+/**
+ * Gives each lane of a cross-section (its middle as the network has it, from the left, `side` = 0 with the first
+ * direction, 1 with the other) the gap between two lines that is nearest to it, all in their order. Returns the gaps'
+ * middles, NaN where a lane has none.
+ */
+export function lay(lanes: number[], marks: [number, number][], left: number, right: number): number[] {
+  const n = lanes.length, gaps: number[] = [];
+  // a road's surface lies between a kerb with the road on its right and the next one with the road on its left
+  let open = marks.length && marks[0][1] === 2 ? -1e9 : NaN, last = NaN;
+  if (Number.isNaN(open) && !marks.some((m) => m[1])) open = -1e9;
+  const gap = (a: number, b: number) => {
+    const w = b - a;
+    if (w < NARROW || (a + b) / 2 < left - 1 || (a + b) / 2 > right + 1) return;
+    if (w <= BROAD) gaps.push((a + b) / 2);
+    // (a line that is missing between two)
+    else if (w <= 2 * BROAD - 2) gaps.push(a + w / 4, a + (3 * w) / 4);
+  };
+  for (const [o, what] of marks) {
+    if (what === 1) (open = o), (last = o);
+    else if (Number.isNaN(open)) continue;
+    else {
+      if (!Number.isNaN(last)) gap(last, o);
+      last = o;
+      if (what === 2) (open = NaN), (last = NaN);
+    }
+  }
+  const out = new Array<number>(n).fill(NaN), m = gaps.length;
+  if (!m) return out;
+  // the cheapest way to go through lanes and gaps side by side: take the pair, leave the lane out, leave the gap out
+  const cost: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0)), pick: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = 1; i <= n; i++) (cost[i][0] = i * REACH), (pick[i][0] = 1);
+  for (let j = 1; j <= m; j++) pick[0][j] = 2;
+  for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
+    const d = Math.abs(lanes[i - 1] - gaps[j - 1]), a = d < REACH ? cost[i - 1][j - 1] + d : 1e9, b = cost[i - 1][j] + REACH, c = cost[i][j - 1];
+    cost[i][j] = Math.min(a, b, c);
+    pick[i][j] = a <= b && a <= c ? 0 : c <= b ? 2 : 1;
+  }
+  for (let i = n, j = m; i > 0 || j > 0; ) {
+    const p = pick[i][j];
+    if (p === 0) (out[i - 1] = gaps[j - 1]), i--, j--;
+    else if (p === 1) i--;
+    else j--;
+  }
+  return out;
+}
+
+/** from which kerb to which the road's surface goes round the middle of a cross-section (m to the right), null = no kerbs there */
+function bed(marks: [number, number][]): [number, number] | null {
+  let l = NaN, best: [number, number] | null = null, d = 2;
+  for (const [o, what] of marks) {
+    if (what === 1) l = o;
+    if (what !== 2 || Number.isNaN(l)) continue;
+    const off = Math.max(0, l, -o);
+    if (o - l > 3 && o - l < 16 && off < d) (d = off), (best = [l, o]);
+    l = NaN;
+  }
+  return best;
+}
+
+/** a running mean over ±r places, the ends held */
+function smooth(a: Float64Array, r: number) {
+  const n = a.length, out = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let s = 0;
+    for (let k = -r; k <= r; k++) s += a[Math.min(n - 1, Math.max(0, i + k))];
+    out[i] = s / (2 * r + 1);
+  }
+  return out;
+}
+
+interface Laid {
+  /** m between two places of it */
+  step: number;
+  /** the street's line with its corners rounded: x, z, and the direction there */
+  x: Float64Array;
+  z: Float64Array;
+  dx: Float64Array;
+  dz: Float64Array;
+  /** per lane: m to the right of that line */
+  o: Float64Array[];
+}
+
+export class Tracks {
+  private readonly courses: (Course | undefined)[] = [];
+  private readonly laid = new Map<number, Laid>();
+
+  constructor(private readonly web: Web, private readonly roads: Roads, private readonly marks: Marks) {}
+
+  /** the sheets a run lies on */
+  sheetsOf(run: number): string[] {
+    const r = this.web.runs[run], b = [1e9, 1e9, -1e9, -1e9], out: string[] = [];
+    for (const p of r.pieces) {
+      const c = this.course(p.street);
+      for (let i = 0; i < c.x.length; i++) (b[0] = Math.min(b[0], c.x[i])), (b[1] = Math.min(b[1], c.z[i])), (b[2] = Math.max(b[2], c.x[i])), (b[3] = Math.max(b[3], c.z[i]));
+    }
+    for (let j = Math.floor(b[1] / SHEET); j <= Math.floor(b[3] / SHEET); j++) for (let i = Math.floor(b[0] / SHEET); i <= Math.floor(b[2] / SHEET); i++) out.push(`${i}_${j}`);
+    return out;
+  }
+  /** forgets the lanes (their sheets have gone, or others have come) */
+  forget(run: number) {
+    this.laid.delete(run);
+  }
+  get known() {
+    return this.laid.keys();
+  }
+
+  private course(street: number) {
+    return (this.courses[street] ??= courseOf(this.roads.streets[street]));
+  }
+
+  private lane(run: number): Laid {
+    let l = this.laid.get(run);
+    if (l) return l;
+    const { web, roads } = this, r = web.runs[run], n = Math.max(2, Math.ceil(r.length / STEP) + 1), step = r.length / (n - 1), at: Spot = [0, 0, 0, 1];
+    const px = new Float64Array(n), pz = new Float64Array(n), ox = new Float64Array(n), oz = new Float64Array(n), o = Array.from({ length: r.lanes }, () => new Float64Array(n)), found = o.map((a) => a.slice().fill(NaN));
+    for (let i = 0, k = 0; i < n; i++) {
+      const s = step * i;
+      while (k < r.pieces.length - 1 && r.pieces[k + 1].at <= s) k++;
+      const p = r.pieces[k], st = roads.streets[p.street], both = lanesOf(st), sign = p.back ? -1 : 1;
+      placeOn(this.course(p.street), p, Math.min(p.length, s - p.at), at);
+      (px[i] = at[0]), (pz[i] = at[1]), (ox[i] = at[2]), (oz[i] = at[3]);
+      const mine = both[p.back ? 1 : 0], other = both[p.back ? 0 : 1];
+      for (let u = 0; u < r.lanes; u++) o[u][i] = mine[u] * sign;
+      if (st.level !== 0) continue;
+      const half = Math.max(st.l, st.r) / 10 + 3, l0 = p.back ? st.r / 10 : st.l / 10, r0 = p.back ? st.l / 10 : st.r / 10;
+      if (!st.fwd && !st.back) {
+        // no lanes: in the middle between the kerbs, or each way on its own half
+        const b = bed(this.marks.across(at[0], at[1], at[2], at[3], half + 2));
+        if (b && r.lanes === 1) found[0][i] = b[0] + (b[1] - b[0]) * (other.length && b[1] - b[0] > 4.6 ? 0.25 : 0.5) - o[0][i];
+        continue;
+      }
+      // (left and right as this run is driven: its own lanes, then those that come towards it)
+      const list = [...mine.map((q) => q * sign), ...other.map((q) => q * sign).reverse()];
+      const got = lay(list, this.marks.across(at[0], at[1], at[2], at[3], half), -l0, r0);
+      for (let u = 0; u < r.lanes; u++) found[u][i] = got[u] - o[u][i];
+    }
+    // the corners of the line rounded, its two ends where they are
+    const sx = px.slice(), sz = pz.slice(), dx = new Float64Array(n), dz = new Float64Array(n);
+    for (let i = 1; i < n - 1; i++) (sx[i] = (px[i - 1] + 2 * px[i] + px[i + 1]) / 4), (sz[i] = (pz[i - 1] + 2 * pz[i] + pz[i + 1]) / 4);
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+      let x = sx[b] - sx[a], z = sz[b] - sz[a];
+      if (i === 0 || i === n - 1) (x = ox[i]), (z = oz[i]);
+      const m = Math.sqrt(x * x + z * z) || 1;
+      (dx[i] = x / m), (dz[i] = z / m);
+    }
+    for (let u = 0; u < r.lanes; u++) {
+      const f = found[u];
+      // a place without lines takes what its neighbours have; one that differs from both sides is a slip
+      const known: number[] = [];
+      for (let i = 0; i < n; i++) if (!Number.isNaN(f[i])) known.push(i);
+      const off = new Float64Array(n);
+      if (known.length) {
+        const v = known.map((i, k) => {
+          const w = [f[known[Math.max(0, k - 2)]], f[known[Math.max(0, k - 1)]], f[i], f[known[Math.min(known.length - 1, k + 1)]], f[known[Math.min(known.length - 1, k + 2)]]].sort((a, b) => a - b);
+          return w[2];
+        });
+        for (let i = 0, k = 0; i < n; i++) {
+          while (k < known.length - 1 && known[k + 1] <= i) k++;
+          const a = known[k], b = known[Math.min(known.length - 1, k + 1)];
+          off[i] = i <= a || a === b ? v[k] : v[k] + ((v[k + 1] - v[k]) * (i - a)) / (b - a);
+        }
+      }
+      const w = Math.max(1, Math.round(9 / step)), q = smooth(smooth(off, w), w), base = r.pieces.length > 1 ? smooth(o[u], Math.max(1, Math.round(7 / step))) : o[u];
+      for (let i = 0; i < n; i++) o[u][i] = base[i] + q[i];
+    }
+    this.laid.set(run, (l = { step, x: sx, z: sz, dx, dz, o }));
+    return l;
+  }
+
+  /** The middle of a lane or way, `s` m along it (`shift` m to the right of it), and the direction there. */
+  pose(e: number, s: number, shift: number, out: Spot): Spot {
+    const { web } = this;
+    if (e < web.lanes) return this.onLane(e, s, shift, out);
+    const { way } = web, a = way.at[e], b = way.at[e + 1], L = web.length[e], A = this.end(web.from[e], 1), B = this.end(web.to[e], 0);
+    const at = (q: number): [number, number] => {
+      const t = Math.min(L, Math.max(0, q));
+      let i = a;
+      while (i < b - 2 && way.s[i + 1] < t) i++;
+      const f = b - a < 2 ? 0 : (t - way.s[i]) / (way.s[i + 1] - way.s[i] || 1), g = L > 0 ? t / L : 1, w = g * g * (3 - 2 * g);
+      return [way.x[i] + ((way.x[i + 1] ?? way.x[i]) - way.x[i]) * f + A[0] * (1 - w) + B[0] * w, way.z[i] + ((way.z[i + 1] ?? way.z[i]) - way.z[i]) * f + A[1] * (1 - w) + B[1] * w];
+    };
+    const p = at(s), u = at(s - 0.7), v = at(s + 0.7);
+    let dx = v[0] - u[0], dz = v[1] - u[1];
+    const m = Math.sqrt(dx * dx + dz * dz);
+    // (hardly any way: straight on)
+    if (m < 0.2) {
+      const r = web.runs[web.runOf[web.to[e]]];
+      (dx = r.from[2]), (dz = r.from[3]);
+    } else (dx /= m), (dz /= m);
+    (out[0] = p[0] - dz * shift), (out[1] = p[1] + dx * shift), (out[2] = dx), (out[3] = dz);
+    return out;
+  }
+  private onLane(e: number, s: number, shift: number, out: Spot) {
+    const { web } = this, l = this.lane(web.runOf[e]), o = l.o[web.slotOf[e]], n = l.x.length, q = Math.min(n - 1, Math.max(0, s / l.step)), i = Math.min(n - 2, Math.floor(q)), f = q - i;
+    let dx = l.dx[i] + (l.dx[i + 1] - l.dx[i]) * f, dz = l.dz[i] + (l.dz[i + 1] - l.dz[i]) * f;
+    const m = Math.sqrt(dx * dx + dz * dz) || 1;
+    (dx /= m), (dz /= m);
+    // (between two places a curve through both: the corners of a chain of straight pieces would be seen in the steering)
+    const h = l.step, f2 = f * f, f3 = f2 * f, h0 = 2 * f3 - 3 * f2 + 1, h1 = f3 - 2 * f2 + f, h2 = 3 * f2 - 2 * f3, h3 = f3 - f2, on = o[i] + (o[i + 1] - o[i]) * f + shift;
+    (out[0] = h0 * l.x[i] + h1 * h * l.dx[i] + h2 * l.x[i + 1] + h3 * h * l.dx[i + 1] - dz * on), (out[1] = h0 * l.z[i] + h1 * h * l.dz[i] + h2 * l.z[i + 1] + h3 * h * l.dz[i + 1] + dx * on);
+    // (moving across, it points a little aside)
+    const slope = (o[i + 1] - o[i]) / l.step;
+    (out[2] = dx - dz * slope), (out[3] = dz + dx * slope);
+    const w = Math.sqrt(out[2] * out[2] + out[3] * out[3]);
+    (out[2] /= w), (out[3] /= w);
+    return out;
+  }
+  /** how far a lane's beginning (0) or end (1) lies from where the network has it (x, z) */
+  private end(lane: number, end: 0 | 1): [number, number] {
+    const { web } = this, r = web.runs[web.runOf[lane]], k = web.slotOf[lane], g = end ? r.to : r.from, o = (end ? r.o1 : r.o0)[k], p = this.onLane(lane, end ? r.length : 0, 0, [0, 0, 0, 1]);
+    return [p[0] - (g[0] - g[3] * o), p[1] - (g[1] + g[2] * o)];
+  }
+}
