@@ -599,11 +599,19 @@ export function measureCar(frame: THREE.Object3D, of: THREE.Object3D = frame): S
   walk(of);
   const at = new Float32Array(n * 3), v = new THREE.Vector3();
   let k = 0, y0 = Infinity, y1 = -Infinity, za = Infinity, zb = -Infinity;
-  for (const { position, matrix } of parts)
-    for (let i = 0; i < position.count; i++, k += 3) {
-      v.fromBufferAttribute(position, i).applyMatrix4(matrix).toArray(at, k);
-      y0 = Math.min(y0, v.y), y1 = Math.max(y1, v.y), za = Math.min(za, v.z), zb = Math.max(zb, v.z);
+  for (const { position, matrix } of parts) {
+    // (off the buffer itself: three.js' getters took 25–130 ms for a car's 120 000 vertices, a whole stop of the picture)
+    const own = 'data' in position ? position : null, array = own ? own.data.array : position.array;
+    const stride = own ? own.data.stride : position.itemSize, e = matrix.elements;
+    // (whole numbers stand for −1…1)
+    const full = position.normalized ? Math.round(1 / THREE.MathUtils.denormalize(1, array)) : 1, least = position.normalized ? -1 : -Infinity;
+    for (let i = 0, j = own?.offset ?? 0; i < position.count; i++, j += stride, k += 3) {
+      const px = Math.max(least, array[j] / full), py = Math.max(least, array[j + 1] / full), pz = Math.max(least, array[j + 2] / full);
+      const x = e[0] * px + e[4] * py + e[8] * pz + e[12], y = e[1] * px + e[5] * py + e[9] * pz + e[13], z = e[2] * px + e[6] * py + e[10] * pz + e[14];
+      at[k] = x, at[k + 1] = y, at[k + 2] = z;
+      y0 = Math.min(y0, y), y1 = Math.max(y1, y), za = Math.min(za, z), zb = Math.max(zb, z);
     }
+  }
   if (!(y1 - y0 > 0.3)) return null;
   const yBelt = y0 + CAR_BELT * (y1 - y0), yRoof = y0 + CAR_ROOF * (y1 - y0);
   // what stands above the roof's line, by slices along the car
