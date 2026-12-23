@@ -102,6 +102,8 @@ gates is from memory. Pedals: studs only on the BNR34 (Nissan sold such a set fo
 | `ninjah2` (2015) | one rev counter whose numerals light as the needle passes, measured: [mcnews.com.au](https://www.mcnews.com.au/2015-kawasaki-ninja-h2/) | The supercharger's pressure is worked out from throttle and revs. KTRC lights with wheelspin, KQS while a gear goes in, KEBC with a closed throttle; the KTRC level 1 stands. The other lamps light only at the check. The LCD's figures have seven segments, the real one's fourteen |
 | `hayabusa` (1999) | four dials, the speedometer to 340, measured: [1](https://young-machine.com/2022/01/14/260353/) [2](https://www.autoby.jp/_ct/17668305/p2) [3](https://young-machine.com/2021/05/14/191011/) | That figures and LCDs are lit yellow, and the large readout under the dials, are ours. The clock counts the time on the road. Fuel and water stand still |
 
+The neutral lamps light only at the lamps' check: the game keeps first gear in on the grid.
+
 All three: the handlebar's two ends (the clutch lever comes in while the gearbox changes, the brake lever and the grip
 as they are asked for), the rear brake's pedal, and the machine leaning as far as the simulation leans it.
 

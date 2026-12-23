@@ -126,7 +126,7 @@ function Full() {
         ))}
       </Face>
       {HOLES.map(([x, y, k, tone]) => (
-        <Lamp key={k} x={x - 10} y={y - 10} w={20} h={20} on={k === 'N' ? (f) => f.hud.gear === 0 || f.d.hold : k === 'FI' ? () => false : (telltale[k] ?? (() => false))}>
+        <Lamp key={k} x={x - 10} y={y - 10} w={20} h={20} on={k === 'N' ? (f) => f.hud.gear === 0 : k === 'FI' ? () => false : (telltale[k] ?? (() => false))}>
           <circle cx={x} cy={y} r={9.4} fill={c(tone, 0.35)} /><circle cx={x} cy={y} r={7.6} fill={c(tone)} />{mark(k, x, y, g('black', 0.75))}
         </Lamp>
       ))}

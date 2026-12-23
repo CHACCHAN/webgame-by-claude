@@ -79,7 +79,7 @@ const Lamps = () => (
     <Lamp x={polar(0, 0, R1, 4)[0] - 12} y={polar(0, 0, R1, 4)[1] - 8} w={24} h={15} on={telltale.slip!}>
       <Letter x={polar(0, 0, R1, 4)[0]} y={polar(0, 0, R1, 4)[1] + 3.6} size={10} color={c('lamp-amber')} wd={82} wt={600}>KTRC</Letter>
     </Lamp>
-    <Lamp x={polar(0, 0, R1, 29)[0] - 9} y={polar(0, 0, R1, 29)[1] - 9} w={18} h={18} on={(f) => f.hud.gear === 0 || f.d.hold}>
+    <Lamp x={polar(0, 0, R1, 29)[0] - 9} y={polar(0, 0, R1, 29)[1] - 9} w={18} h={18} on={(f) => f.hud.gear === 0}>
       <Letter x={polar(0, 0, R1, 29)[0]} y={polar(0, 0, R1, 29)[1] + 4.6} size={13} color={c('lamp-green')} wd={100} wt={500}>N</Letter>
     </Lamp>
     {ICONS.map(([a, k, tone]) => {

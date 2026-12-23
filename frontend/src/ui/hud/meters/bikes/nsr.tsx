@@ -87,7 +87,7 @@ const Temp = () => (
 const LAMPS: [string, string, (f: Frame) => boolean][] = [
   ['OIL', 'lamp-red', () => false],
   ['TURN', 'lamp-amber', () => false],
-  ['NEUTRAL', 'lamp-green', (f) => f.hud.gear === 0 || f.d.hold],
+  ['NEUTRAL', 'lamp-green', (f) => f.hud.gear === 0],
   ['HIGH BEAM', 'lamp-blue', telltale.beam!],
   ['SIDE STAND', 'lamp-amber', () => false],
 ];
