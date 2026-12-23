@@ -16,7 +16,7 @@ import { angleOf, arc, band, first, last, marks, segments, spokes, type Scale } 
  * What the instruments may read: what a vehicle being driven has in every mode. Nothing of a race (its clock, its
  * course, its grid) and nothing of a place: a cluster runs wherever there is a vehicle.
  */
-export type VehicleHud = Pick<HudState, 'speedKmh' | 'rpm' | 'redline' | 'gear' | 'boost' | 'jet' | 'afterburner' | 'gun' | 'drive'>;
+export type VehicleHud = Pick<HudState, 'speedKmh' | 'rpm' | 'redline' | 'gear' | 'boost' | 'afterburner' | 'gun' | 'drive'>;
 
 /** One frame as the instruments see it. */
 export interface Frame {

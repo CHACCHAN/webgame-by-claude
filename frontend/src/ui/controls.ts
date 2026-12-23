@@ -53,6 +53,13 @@ const DRIVE: Record<VehicleKind, readonly ControlRow[]> = {
     ['油ですべる', 'Space', 'B / RB', '油'],
   ],
 };
+/** a tank where its gun has nothing to do (the free mode): the pad's triggers drive it as they do a car */
+const UNARMED: readonly ControlRow[] = [
+  ['アクセル', 'W / ↑', 'RT / A', 'アクセル'],
+  ['ブレーキ・後進', 'S / ↓', 'LT / X', 'ブレーキ'],
+  ['操縦ハンドル', 'A D / ← →', '左スティック', '左下 ◀ ▶'],
+  ['駐車ブレーキ', 'Space', 'B / RB', '駐車'],
+];
 /** the gears, where the player shifts */
 const SHIFT: Partial<Record<VehicleKind, ControlRow>> = {
   car: ['シフトアップ / ダウン（MT）', 'E / Q', 'Y / LB', '＋ / −'],
@@ -71,10 +78,13 @@ const HORN: Record<VehicleKind, string> = { car: 'クラクション', bike: '�
 const horn = (kind: VehicleKind): readonly ControlRow[] =>
   HORN[kind] ? [[HORN[kind], 'H', '右スティック押し込み', kind === 'train' ? '警笛' : '—']] : [];
 
-/** What one vehicle is driven with, for the guide at the start: `manual` = the player shifts. */
-export function controlsOf(spec: CarSpec, manual: boolean): readonly ControlRow[] {
+/**
+ * What one vehicle is driven with, for the guide at the start: `manual` = the player shifts; `armed` = a tank's gun
+ * can be used (`game.hud.gun` is there: in a race, not in the free mode).
+ */
+export function controlsOf(spec: CarSpec, manual: boolean, armed = true): readonly ControlRow[] {
   const kind = kindOf(spec), shift = manual && gearChoice(spec) ? SHIFT[kind] : undefined;
-  return [...DRIVE[kind], ...(shift ? [shift] : []), ...horn(kind), ...COMMON];
+  return [...(kind === 'tank' && !armed ? UNARMED : DRIVE[kind]), ...(shift ? [shift] : []), ...horn(kind), ...COMMON];
 }
 
 /** A kind's whole list, for the controls screen. */

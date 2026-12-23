@@ -145,7 +145,7 @@ export function Hud({ touch }: { touch: boolean }) {
   const guideOn = useSettings((s) => s.controlsGuide !== false);
   const autoShift = useSettings((s) => s.autoShift);
   // the race's vehicle (read at each render, as the guide's rows were)
-  const spec = CAR_SPECS[gameHolder.game?.currentConfig?.carId ?? 'hayate'];
+  const spec = CAR_SPECS[gameHolder.game?.driven ?? 'hayate'];
   const refs = {
     root: useRef<HTMLDivElement>(null),
     time: useRef<HTMLDivElement>(null),

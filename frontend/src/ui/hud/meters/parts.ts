@@ -108,7 +108,7 @@ export function useLoop(game: { hud: VehicleHud }, ready: boolean, root: RefObje
   const updates = useMemo(() => new Set<Update>(), []);
   useEffect(() => {
     if (!ready) return;
-    let raf = 0, boot = boots ? performance.now() : -1e9, held = game.hud.drive.hold, lit: boolean | null = null, hot: boolean | null = null;
+    let raf = 0, boot = boots ? performance.now() : -1e9, held = game.hud.drive.hold, lit: boolean | null = null;
     const f: Frame = { hud: game.hud, d: game.hud.drive, now: 0, sweep: -1, check: false };
     const tick = () => {
       const hud = game.hud;
@@ -123,9 +123,6 @@ export function useLoop(game: { hud: VehicleHud }, ready: boolean, root: RefObje
       f.sweep = k >= 0 && k <= 1 && motionOn() ? 0.5 - 0.5 * Math.cos(k * 2 * Math.PI) : -1;
       // the instruments' lighting comes on with the lamps
       if (hud.drive.lamps > 0 !== lit) root.current?.classList.toggle('lit', (lit = hud.drive.lamps > 0));
-      // the shift point
-      const h = !hud.jet && hud.rpm > hud.redline * 0.93;
-      if (h !== hot) root.current?.classList.toggle('hot', (hot = h));
       for (const u of updates) u(f);
       raf = requestAnimationFrame(tick);
     };

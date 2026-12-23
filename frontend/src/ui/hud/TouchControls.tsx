@@ -37,17 +37,17 @@ const Art = memo(function Art({ of: Drawing, at }: { of?: ComponentType<{ at: ()
  * right the pedals or a grip and its lever (a press is full; the finger slid upwards eases it off), or a lever that
  * stays where it is left: a train's master controller in its notches, a fighter's throttle; shift buttons for MT; back
  * on the road, camera and pause at the top. Several fingers at once; everything feeds `InputManager.touch`.
- * `vehicleId`: the vehicle driven; without it the race's.
+ * `vehicleId`: the vehicle driven (without it, the game's); `onPause`: what II opens where it is not a race's pause.
  */
-export function TouchControls({ vehicleId }: { vehicleId?: CarId }) {
+export function TouchControls({ vehicleId, onPause }: { vehicleId?: CarId; onPause?: () => void }) {
   const game = gameHolder.game;
   const autoShift = useSettings((s) => s.autoShift);
-  const id = vehicleId ?? game?.currentConfig?.carId ?? 'hayate';
+  const id = vehicleId ?? game?.driven ?? 'hayate';
   const spec = CAR_SPECS[id], kind = kindOf(spec), words = TOUCH_WORDS[kind];
   const shift = !autoShift && gearChoice(spec);
-  // a tank: the right half of the screen aims its gun (a finger's drag), two buttons over the steering pad fire
-  // it and take the gunner's sight up or down (a switch: a held button would cost the thumb that steers)
-  const tank = !!spec.tank;
+  // a tank whose gun can be used: the right half of the screen aims it (a finger's drag), two buttons over the steering
+  // pad fire it and take the gunner's sight up or down (a switch: a held button would cost the thumb that steers)
+  const armed = !!spec.tank && !!game?.hud.gun;
   const [scope, setScope] = useState(false);
   const [firing, setFiring] = useState(false);
   const aimFingers = useRef(new Map<number, { x: number; y: number }>());
@@ -210,7 +210,7 @@ export function TouchControls({ vehicleId }: { vehicleId?: CarId }) {
   return (
     <Loop.Provider value={updates}>
       <div className={`touch-controls vc-${kind} m-${id}`} data-vehicle={id} ref={root} onContextMenu={(e) => e.preventDefault()}>
-        {tank && (
+        {armed && (
           <div
             className="tc-aim"
             onPointerDown={(e) => aim(e)}
@@ -219,7 +219,7 @@ export function TouchControls({ vehicleId }: { vehicleId?: CarId }) {
             onPointerCancel={(e) => aim(e, true)}
           />
         )}
-        {tank && (
+        {armed && (
           <div className="tc-gun">
             <div className={scope ? 'tc-pedal sight on' : 'tc-pedal sight'} onPointerDown={(e) => (e.preventDefault(), sight())}><Art of={hands?.sight} /><span className="tc-word">照準</span></div>
             <div
@@ -243,7 +243,7 @@ export function TouchControls({ vehicleId }: { vehicleId?: CarId }) {
         <div className="tc-top">
           <button className="tc-btn" {...tap(() => press('KeyR'))} aria-label="back on the road">復帰</button>
           <button className="tc-btn" {...tap(() => press('KeyC'))} aria-label="camera">CAM</button>
-          <button className="tc-btn" {...tap(pause)} aria-label="pause">II</button>
+          <button className="tc-btn" {...tap(onPause ?? pause)} aria-label="pause">II</button>
         </div>
         <div
           className="tc-steer"

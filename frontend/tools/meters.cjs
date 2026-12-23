@@ -11,7 +11,7 @@
 // does not do what it is for.
 // Env: URL (http://127.0.0.1:4181/), QUERY (e.g. ?webgl=1), LAYOUTS (window,phone,small), STAGES (idle,mid,top; also brake),
 // TOD (dawn | night | rain, default night; several are dealt out over the vehicles), COURSE (oboro-downhill; the
-// fighters' is edwards), QUALITY (medium), SET (JSON merged into the stored settings, e.g. '{"autoShift":false}'),
+// fighters' is edwards; shinjuku = the free mode's town, without the fighters: a drive from its start), QUALITY (medium), SET (JSON merged into the stored settings, e.g. '{"autoShift":false}'),
 // PAGES (how many pages work at once: 2). Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview --port 4181`;
 // /api is also aborted in the browser.
 const { chromium, executablePath } = require('./browser.cjs');
@@ -61,6 +61,15 @@ function setStage([stage, top, touch]) {
   const step = Object.getPrototypeOf(g).update.bind(g);
   if (stage === 'idle') {
     g.update = () => {};
+    return;
+  }
+  if (g.city) {
+    // the free mode: down the street from where it stands
+    g.update = () => {};
+    const poll = g.input.poll;
+    if (!touch) g.input.poll = (dt, out) => Object.assign(out, { throttle: stage === 'brake' ? 0 : stage === 'top' ? 1 : 0.7, brake: stage === 'brake' ? 0.6 : 0, steer: 0, handbrake: false, shiftUp: false, shiftDown: false });
+    for (let i = 0; i < (stage === 'brake' ? 20 : 200); i++) step(1 / 60);
+    g.input.poll = poll;
     return;
   }
   if (g.phase === 'countdown') {
@@ -309,10 +318,12 @@ async function open(browser, { layout, course, tod, set }) {
     if (/net::ERR_FAILED|Failed to load resource|GL Driver Message/.test(t)) return;
     if (m.type() === 'error' || /validation error|pipeline creation failed|shader error/i.test(t)) fault(`${state.step}: ${t.slice(0, 300)}`);
   });
-  const settings = { quality: process.env.QUALITY || 'medium', timeOfDay: tod, courseId: course, masterVolume: 0, autoShift: true, showGhost: false, showFps: false, controlsGuide: true, ...JSON.parse(process.env.SET || '{}'), ...set };
+  const town = course === 'shinjuku';
+  const settings = { quality: process.env.QUALITY || 'medium', timeOfDay: tod, courseId: town ? 'oboro-downhill' : course, masterVolume: 0, autoShift: true, showGhost: false, showFps: false, controlsGuide: true, ...JSON.parse(process.env.SET || '{}'), ...set };
   await page.addInitScript((s) => localStorage.setItem('touge-settings', JSON.stringify({ state: s, version: 1 })), settings);
   await page.goto(URL_);
   await page.waitForFunction(() => window.__game && window.__game.phase === 'attract', null, { timeout: 240000 });
+  if (town) await page.evaluate(() => window.__game.switchCourse('shinjuku'));
   return { page, ctx, state, hand: VIEW[layout].hasTouch ? await fingers(ctx, page) : null };
 }
 
@@ -323,11 +334,12 @@ async function vehicle(p, id, { layout, stages, set }, dir) {
     const g = window.__game;
     delete g.update;
     window.__app.setState({ mode: 'time_attack', carId, paused: false, result: null });
-    g.startRace({ mode: 'time_attack', carId });
+    if (g.city) g.startRoam({ carId });
+    else g.startRace({ mode: 'time_attack', carId });
     window.__app.setState({ screen: 'race' });
   }, id);
   try {
-    await page.waitForFunction((id) => window.__game.phase === 'countdown' && window.__game.currentConfig.carId === id && window.__game.hud.speedKmh < 1 && document.querySelector(`.vc[data-vehicle="${id}"] .mt-board`), id, { timeout: 90000 });
+    await page.waitForFunction((id) => ['countdown', 'roam'].includes(window.__game.phase) && window.__game.driven === id && window.__game.hud.speedKmh < 1 && document.querySelector(`.vc[data-vehicle="${id}"] .mt-board`), id, { timeout: 90000 });
   } catch {
     return fault(`${state.step}: its race or its cluster did not come`);
   }
@@ -392,7 +404,7 @@ async function main() {
     fs.mkdirSync(path.join(OUT, layout), { recursive: true });
     for (const tod of TODS) {
       const mine = IDS.filter((_, i) => TODS.length === 1 || TODS[i % TODS.length] === tod);
-      for (const [course, ids] of [[COURSE, mine.filter((id) => kindOf(id) !== 'jet')], ['edwards', mine.filter((id) => kindOf(id) === 'jet')]]) if (ids.length) jobs.push({ layout, tod, course, ids, stages: STAGES });
+      for (const [course, ids] of [[COURSE, mine.filter((id) => kindOf(id) !== 'jet')], ['edwards', COURSE === 'shinjuku' ? [] : mine.filter((id) => kindOf(id) === 'jet')]]) if (ids.length) jobs.push({ layout, tod, course, ids, stages: STAGES });
       const manual = VIEW[layout].hasTouch ? mine.filter((id) => MANUAL.includes(id)) : [];
       if (manual.length) jobs.push({ layout, tod, course: COURSE, ids: manual, stages: ['mt'], set: { autoShift: false } });
     }

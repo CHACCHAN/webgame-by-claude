@@ -29,6 +29,4 @@
 .mt-tape.y { -webkit-mask-image: linear-gradient(var(--fade)); mask-image: linear-gradient(var(--fade)); }
 .mt-tape > div { will-change: transform; }
 .mt-tape svg { display: block; width: 100%; height: 100%; }
-/* the shift point blinks what a vehicle marks `mt-shift` */
-.mt-shift { visibility: hidden; }
-.vc.hot .mt-shift { visibility: visible; animation: kf-blink 0.14s steps(2) infinite; }
+

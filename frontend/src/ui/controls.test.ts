@@ -15,6 +15,9 @@ describe('the controls a player is shown', () => {
     expect(actions(controlsOf(CAR_SPECS.e233, true))).toMatch(/力行.*非常ブレーキ.*警笛/);
     expect(actions(controlsOf(CAR_SPECS.type10, true))).toMatch(/照準.*射撃.*操縦ハンドル/);
     expect(actions(controlsOf(CAR_SPECS.type10, true))).not.toMatch(/シフト/);
+    // (in the free mode its gun has nothing to do, and the pad's triggers drive)
+    expect(actions(controlsOf(CAR_SPECS.type10, true, false))).not.toMatch(/照準|射撃|砲塔/);
+    expect(controlsOf(CAR_SPECS.type10, true, false)[0]).toEqual(controlsOf(CAR_SPECS.hayate, true)[0]);
     // a fighter has neither a horn nor a handbrake to pull
     expect(actions(controlsOf(CAR_SPECS.f15j, true))).not.toMatch(/クラクション|警|サイド|駐車/);
   });

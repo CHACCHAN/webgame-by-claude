@@ -188,9 +188,7 @@ export interface HudState {
   driftCombo: number;
   driftScore: number;
   boost: number;
-  turbo: boolean;
-  /** a fighter: the engine box shows its engines' speed (N2 %) and the afterburner (0…1) instead of a gear */
-  jet: boolean;
+  /** a fighter's (0…1); its `rpm` is the engines' speed (N2, 100 % = 10 000) */
   afterburner: number;
   sectorFlashT: number;
   /** pace note for the next tight bend; null when none is close */
@@ -407,7 +405,7 @@ export class Game {
   hud: HudState = {
     speedKmh: 0, rpm: 0, redline: 8000, gear: 1, raceTime: 0, countdown: 0, splits: [], lastSplitDelta: null, lastSplitIndex: -1,
     progress: 0, rivalProgress: null, rivalLine: null, ghostProgress: null, position: 1, gapMeters: 0, wrongWay: false, driftCombo: 0, driftScore: 0,
-    boost: 0, turbo: false, jet: false, afterburner: 0, sectorFlashT: 0, corner: null, online: null, gun: null, drive: emptyDrive(),
+    boost: 0, afterburner: 0, sectorFlashT: 0, corner: null, online: null, gun: null, drive: emptyDrive(),
   };
 
   private listeners = new Set<Listener>();
@@ -1564,10 +1562,7 @@ export class Game {
    * `ui/hud/meters` reads and `update` fills every frame.
    */
   private switchInstruments(carId: CarId) {
-    const spec = CAR_SPECS[carId];
-    this.hud.turbo = spec.engine.turbo;
-    this.hud.jet = !!spec.jet;
-    this.hud.redline = spec.engine.redline;
+    this.hud.redline = CAR_SPECS[carId].engine.redline;
     restartDrive(this.hud.drive);
   }
 
@@ -3372,6 +3367,11 @@ export class Game {
 
   get playerSim() {
     return this.player?.sim ?? null;
+  }
+
+  /** the vehicle the player has under their hands, in a race or in the free mode (null: none) */
+  get driven(): CarId | null {
+    return this.player?.sim.spec.id ?? null;
   }
 
   /**

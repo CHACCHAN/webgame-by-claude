@@ -24,7 +24,7 @@ export function benchHud(id: CarId, stage: Stage, lit: boolean): HudState {
     gear: stage === 'idle' ? 1 : stage === 'top' ? gears : Math.max(1, Math.ceil(gears * 0.5)),
     raceTime: 40, countdown: 0, splits: [], lastSplitDelta: null, lastSplitIndex: -1, progress: 0.4, rivalProgress: null, rivalLine: null, ghostProgress: null,
     position: 1, gapMeters: 0, wrongWay: false, driftCombo: 0, driftScore: 0,
-    boost: e.turbo && stage !== 'idle' && stage !== 'brake' ? 0.92 : 0, turbo: e.turbo, jet: !!spec.jet, afterburner: spec.jet && stage === 'top' ? 1 : 0,
+    boost: e.turbo && stage !== 'idle' && stage !== 'brake' ? 0.92 : 0, afterburner: spec.jet && stage === 'top' ? 1 : 0,
     sectorFlashT: 0, corner: null, online: null, gun: null, drive,
   };
   drive.throttle = stage === 'idle' || stage === 'brake' ? 0 : stage === 'mid' ? 0.7 : 1;
