@@ -2,7 +2,9 @@
 // poles with their wires, signals, guard pipes, hedges, stops. Each as it is made here in the ward: sizes from the
 // usual standard parts. One mesh a tile, so a street full of furniture is one more draw call.
 import { LEVEL, PROP, RUN, type Run } from './format';
+import type { Walls } from './houses';
 import { Dice, STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
+import { SIGNS, guideUv, plateUv, signUv, type Boards } from './signs';
 
 const GALV = paint('#a3a8aa', STUFF.metal), BROWN = paint('#4a3b30', STUFF.paint), WHITE = paint('#dfe0dc', STUFF.paint), DARK = paint('#2b2d2f', STUFF.paint), GREY = paint('#8c9091', STUFF.paint), CONCRETE = paint('#a29e95', STUFF.concrete);
 const BLACK = paint('#151617', STUFF.paint), YELLOW = paint('#d8a514', STUFF.paint), CREAM = paint('#d9d3c2', STUFF.paint), RED = paint('#a81f1b', STUFF.paint), GLASS = paint('#1b2226', STUFF.glass);
@@ -44,6 +46,9 @@ export interface StreetOut {
   tall: Solids;
   /** what only matters close by: guard pipes, hedges, wires, small pieces */
   low: Solids;
+  /** the faces of traffic signs (the walls' stream: it has the pictures), and which guide signs and names there are */
+  faces: Walls;
+  boards: Boards;
   /** x, y, z of the light, its tone (0 warm … 1 cool), its level per lamp */
   lamps: number[];
   /** x, z, radius, height of what stops a vehicle */
@@ -51,6 +56,11 @@ export interface StreetOut {
 }
 export const LAMP = 5;
 
+/**
+ * How strong a lamp is beside one of a mountain pass (`LAMP_CANDELA`): on a town's street they stand close together on
+ * both sides, and what shines there are the shops and the signs. Per way it is built, then a pole's own small lamp.
+ */
+const POWER = [0.42, 0.52, 0.52, 0.36] as const, POLE_POWER = 0.36;
 /** where a lamp's light comes from, for each way it is built: height, reach of the arm */
 const HEADS = [[8, 1.5], [10, 2.3], [10, 2], [4, 0]] as const;
 
@@ -61,7 +71,7 @@ function lamp(o: StreetOut, q: Placed, tone: number) {
     out.tube(x, z, y + 0.5, y + H - 0.45, 0.055, 0.05, 8, col, false);
     out.tube(x, z, y + H - 0.45, y + H - 0.1, 0.13, 0.15, 10, LENS, false);
     out.tube(x, z, y + H - 0.1, y + H, 0.21, 0.05, 10, col);
-    o.lamps.push(x, y + H - 0.25, z, tone, 0.45);
+    o.lamps.push(x, y + H - 0.25, z, tone, POWER[3]);
     o.posts.push(x, z, 0.09, 3);
     return;
   }
@@ -82,7 +92,7 @@ function lamp(o: StreetOut, q: Placed, tone: number) {
     const hx = x + S * (reach + 0.12), hz = z + C * (reach + 0.12), hy = y + H - 0.07;
     out.box(hx, hz, hy, hy + 0.075, 0.62, 0.25, S, C, GREY);
     out.quad([hx - S * 0.26 + C * 0.1, hy - 0.004, hz - C * 0.26 - S * 0.1], [hx - S * 0.26 - C * 0.1, hy - 0.004, hz - C * 0.26 + S * 0.1], [hx + S * 0.26 - C * 0.1, hy - 0.004, hz + C * 0.26 + S * 0.1], [hx + S * 0.26 + C * 0.1, hy - 0.004, hz + C * 0.26 - S * 0.1], LENS);
-    o.lamps.push(hx, hy - 0.02, hz, tone, p === 0 ? 0.82 : 1);
+    o.lamps.push(hx, hy - 0.02, hz, tone, POWER[p] ?? POWER[0]);
   }
   o.posts.push(x, z, 0.12, 7);
 }
@@ -115,7 +125,7 @@ function pole(o: StreetOut, q: Placed, seed: number) {
     bar(out, [x, hy - 0.25, z], [hx - s * 0.2, hy + 0.05, hz - c * 0.2], 0.025, 0.022, 6, GALV);
     out.box(hx, hz, hy, hy + 0.07, 0.46, 0.17, s, c, GREY);
     out.quad([hx - s * 0.18 + c * 0.07, hy - 0.004, hz - c * 0.18 - s * 0.07], [hx - s * 0.18 - c * 0.07, hy - 0.004, hz - c * 0.18 + s * 0.07], [hx + s * 0.18 - c * 0.07, hy - 0.004, hz + c * 0.18 + s * 0.07], [hx + s * 0.18 + c * 0.07, hy - 0.004, hz + c * 0.18 - s * 0.07], LENS);
-    o.lamps.push(hx, hy - 0.02, hz, 1, 0.4);
+    o.lamps.push(hx, hy - 0.02, hz, 1, POLE_POWER);
   }
   o.posts.push(x, z, 0.19, 6);
 }
@@ -134,6 +144,40 @@ function disc(out: Solids, x: number, y: number, z: number, s: number, c: number
 const signalPaint = (controller: number, phase: number, which: number): Paint => [controller, phase, which, STUFF.signal];
 export const LAMP_OF = { green: 0, amber: 1, red: 2, walk: 3, stand: 4 } as const;
 
+/** a plate `w` × `h` with a cell of the pictures on it, its middle at (r, y) of a post that looks along (s, c): r m to the viewer's right, f m before it; its grey back */
+function plate(o: StreetOut, x: number, y: number, z: number, s: number, c: number, r: number, f: number, w: number, h: number, [u0, v0, u1, v1]: readonly number[]) {
+  const at = (k: number, up: number, d: number): V3 => [x + c * k + s * d, y + up, z - s * k + c * d], a = r - w / 2, b = r + w / 2, k = h / 2;
+  o.faces.sheet([at(a, -k, f), at(b, -k, f), at(b, k, f), at(a, k, f)], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], s, c);
+  o.tall.quad(at(b, -k, f - 0.012), at(a, -k, f - 0.012), at(a, k, f - 0.012), at(b, k, f - 0.012), GREY);
+}
+
+/** a traffic sign on its post, its lower edge over people's heads */
+function sign(o: StreetOut, q: Placed) {
+  const { x, y, z, a, p } = q, form = SIGNS[p];
+  if (!form) return;
+  const { w, h, outline, flip } = form, s = Math.sin(a), c = Math.cos(a), foot = 2.25, [u0, v0, u1, v1] = signUv('R', form.cell), top = y + foot + h, f = 0.045;
+  o.tall.tube(x, z, y, top - (h > 0.5 ? 0.05 : 0), 0.03, 0.03, 8, GALV);
+  const pts = outline.map(([i, j]): V3 => [x + c * (i - 0.5) * w + s * f, y + foot + j * h, z - s * (i - 0.5) * w + c * f]);
+  o.faces.sheet(pts, outline.map(([i, j]) => [flip ? u1 + (u0 - u1) * i : u0 + (u1 - u0) * i, v0 + (v1 - v0) * j] as const), s, c);
+  // its back: the bare plate, a clamp round the post
+  const back = o.tall, n = back.count;
+  for (const v of pts) back.vertex(v[0] - s * 0.008, v[1], v[2] - c * 0.008, -s, 0, -c, GREY);
+  for (let i = 1; i + 1 < pts.length; i++) back.index.push3(n, n + i + 1, n + i);
+  o.posts.push(x, z, 0.05, 3);
+}
+
+/** a blue sign over the road: a post at the kerb, two arms over the carriageway, the board before them */
+function guide(o: StreetOut, q: Placed) {
+  const { x, y, z, a, p } = q, k = o.boards.guides[p] ?? -1, out = o.tall, s = Math.sin(a), c = Math.cos(a), W = 3.6, H = W * (148 / 227), foot = 5, from = 0.55;
+  if (k < 0) return;
+  out.tube(x, z, y, y + 0.05, 0.26, 0.26, 10, GREY), out.tube(x, z, y + 0.05, y + foot + H + 0.12, 0.135, 0.1, 12, GALV);
+  for (const h of [foot + 0.45, foot + H - 0.45]) bar(out, [x, y + h, z], [x + c * (from + W - 0.25), y + h, z - s * (from + W - 0.25)], 0.06, 0.045, 8, GALV);
+  // (stiffeners behind the board)
+  for (const r of [from + 0.6, from + W / 2, from + W - 0.6]) out.box(x + c * r + s * 0.075, z - s * r + c * 0.075, y + foot + 0.08, y + foot + H - 0.08, 0.07, 0.04, c, -s, GALV);
+  plate(o, x, y + foot + H / 2, z, s, c, from + W / 2, 0.11, W, H, guideUv(k));
+  o.posts.push(x, z, 0.16, 7);
+}
+
 function signal(o: StreetOut, q: Placed) {
   const { x, y, z, a, p } = q, reach = p & 7, rest = Math.floor(p / 8), phase = rest & 1, ctl = rest >> 1, out = o.tall, s = Math.sin(a), c = Math.cos(a);
   // the pole stands at the left kerb of those who look at the lamps: its arm runs to their right, over the carriageway
@@ -144,6 +188,9 @@ function signal(o: StreetOut, q: Placed) {
   // the case: three lamps side by side, the green on the left
   const cx = x + u[0] * Math.max(0.75, reach - 0.35), cz = z + u[1] * Math.max(0.75, reach - 0.35), W = 1.12;
   out.box(cx + s * 0.05, cz + c * 0.05, y1 + 0.12, y1 + 0.52, W, 0.13, u[0], u[1], paint('#c9cbc8', STUFF.paint), 63);
+  // the junction's name beside it, towards the post; on a short arm under the lamps
+  const name = o.boards.plates[ctl] ?? -1, r = Math.max(0.75, reach - 0.35);
+  if (name >= 0) reach >= 3 ? plate(o, x, y1 + 0.32, z, s, c, r - W / 2 - 0.86, 0.06, 1.44, 0.356, plateUv(name)) : plate(o, x, y1 - 0.16, z, s, c, r + 0.1, 0.06, 1.44, 0.356, plateUv(name));
   const lamps: [number, number][] = [[0.36, LAMP_OF.green], [0, LAMP_OF.amber], [-0.36, LAMP_OF.red]];
   for (const [k, which] of lamps) {
     // (u points to the viewer's right: the green is on the other end)
@@ -260,6 +307,8 @@ export function addThing(o: StreetOut, q: Placed, seed: number, life: number) {
     case PROP.piece: return piece(o, q, seed);
     case PROP.busStop: return busStop(o, q);
     case PROP.subway: return subway(o, q);
+    case PROP.sign: return sign(o, q);
+    case PROP.guide: return guide(o, q);
     default:
   }
 }
@@ -317,7 +366,7 @@ export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number
       const B: V3[] = [[x + px * v, g, z + pz * v], [x + px * v * 0.96, g + h * 0.78, z + pz * v * 0.96], [x + px * v * 0.5, g + h, z + pz * v * 0.5], [x - px * v * 0.5, g + h, z - pz * v * 0.5], [x - px * v * 0.96, g + h * 0.78, z - pz * v * 0.96], [x - px * v, g, z - pz * v]];
       if (A) for (let j = 0; j < 5; j++) out.quad(A[j + 1], B[j + 1], B[j], A[j], green);
       if (i === 0 || i === k) {
-        const c = i === 0 ? B : [...B].reverse();
+        const c = i === 0 ? [...B].reverse() : B;
         out.quad(c[0], c[1], c[4], c[5], green), out.quad(c[1], c[2], c[3], c[4], green);
       }
       A = B;

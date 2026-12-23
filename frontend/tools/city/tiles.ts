@@ -86,13 +86,18 @@ const lattice = () => {
 };
 
 function shard(k: number, n: number) {
-  const on = zone(), mine = blocks().filter((_, i) => i % n === k), file = openSync(path.join(work, 'surface.bin'), 'r');
+  const on = zone(), mine = blocks().filter((_, i) => i % n === k), [file, shares, alls] = ['surface.bin', 'share.bin', 'all.bin'].map((f) => openSync(path.join(work, f), 'r'));
   const voids = (JSON.parse(readFileSync(path.join(work, 'under.json'), 'utf8')) as Underpass[]).flatMap((u) => openings(u));
   const out: string[] = [];
   for (const [a, b] of mine) {
     const i0 = Math.max(0, (a * BLOCK - MARGIN) / CELL), i1 = Math.min(nx, ((a + 1) * BLOCK + MARGIN) / CELL), j0 = Math.max(0, (b * BLOCK - MARGIN) / CELL), j1 = Math.min(nz, ((b + 1) * BLOCK + MARGIN) / CELL);
-    const w = i1 - i0, h = j1 - j0, g = new Uint8Array(w * h);
-    for (let j = 0; j < h; j++) readSync(file, g, j * w, w, (j0 + j) * nx + i0);
+    const w = i1 - i0, h = j1 - j0;
+    const window = (f: number) => {
+      const g = new Uint8Array(w * h);
+      for (let j = 0; j < h; j++) readSync(f, g, j * w, w, (j0 + j) * nx + i0);
+      return g;
+    };
+    const g = window(file), road = window(shares), all = window(alls);
     for (let q = 0; q < g.length; q++) if (g[q] === PLAZA) g[q] = LOT;
     const v = new Grid(AREA.x0 + i0 * CELL, AREA.z0 + j0 * CELL, CELL, w, h);
     for (const r of voids) v.fill(r);
@@ -107,7 +112,8 @@ function shard(k: number, n: number) {
       const mx = Math.round(((ti + 0.5) * TILE) / CELL) - i0, mz = Math.round(((tj + 0.5) * TILE) / CELL) - j0;
       tiles.set(tj * TX + ti, { i: ti, j: tj, mid: g[mz * w + mx], arcs: [] });
     }
-    for (const arc of trace(g, w, h)) {
+    // (a kerb or a gutter, else the pavement's outer edge: where in its cells it runs is known)
+    for (const arc of trace(g, w, h, (l, r) => (l === VOID || r === VOID ? null : l === 0 || r === 0 ? road : l === 1 || r === 1 ? all : null))) {
       const p = arc.pts, m = new Array<number>(p.length);
       for (let q = 0; q < p.length; q += 2) (m[q] = X0 + p[q] * CELL), (m[q + 1] = Z0 + p[q + 1] * CELL);
       for (const c of cut(m, TILE, AREA.x0, AREA.z0, arc.closed)) {
@@ -120,7 +126,7 @@ function shard(k: number, n: number) {
     }
     for (const t of tiles.values()) out.push(JSON.stringify(t));
   }
-  closeSync(file);
+  for (const f of [file, shares, alls]) closeSync(f);
   writeFileSync(path.join(work, `tiles.${k}.ndjson`), out.join('\n') + '\n');
 }
 

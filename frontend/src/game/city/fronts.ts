@@ -8,6 +8,8 @@ export const FRONT = {
   /** not walls: a cell of the signs' picture, a shop's glass front (`shops.ts`) */
   board: 14, pane: 15,
 } as const;
+/** a board that is lit by nothing of its own and throws headlights back (in the place of a lit one's strength) */
+export const SHEETING = -1;
 /** what a wall has (bits of `grid.z`); `home`: windows on the ground floor too */
 export const HAS = { shop: 1, balcony: 2, blank: 4, lively: 8, lobby: 16, shutter: 32, home: 64 } as const;
 

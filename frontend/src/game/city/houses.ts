@@ -3,7 +3,7 @@
 // by the facade's shader (`facade.ts`). What stands out from a wall or on a roof (balconies, parapets, plant, roofs of
 // houses) is built here, near the player only. DOM-free, runs in the city's workers.
 import { USE, type Building, type Wall } from './format';
-import { FRONT, HAS } from './fronts';
+import { FRONT, HAS, SHEETING } from './fronts';
 import type { Heights } from './ground';
 import { Dice, Floats, Fours, Ints, STUFF, Solids, area2, ears, hash, linear, paint, small, type Buffers, type Paint, type V3 } from './mesh';
 import { buried, dress, homely, machineAt, planHome, vending, type Land, type Side } from './homes';
@@ -52,6 +52,18 @@ export class Walls {
   /** a cell (u0, v0, u1, v1) of the signs' picture, lit from within by `lit` */
   board(a: V3, b: V3, c: V3, d: V3, [u0, v0, u1, v1]: readonly [number, number, number, number], lit: number) {
     this.plate([a, b, c, d], [[u0, v0, 0, 0], [u1, v0, 0, 0], [u1, v1, 0, 0], [u0, v1, 0, 0]], [FRONT.board, 0, lit, 0], [1, 1, 0, 0]);
+  }
+  /**
+   * A painted plate that sends headlights back to them, cut to an outline: its points (m) with their places in the
+   * pictures, counter-clockwise as seen from the front, all facing (nx, 0, nz).
+   */
+  sheet(pts: readonly V3[], uv: readonly (readonly [number, number])[], nx: number, nz: number) {
+    const o = this.count, n = pts.length;
+    for (let i = 0; i < n; i++) {
+      this.pos.push3(pts[i][0], pts[i][1], pts[i][2]), this.nor.push(Math.round(127 * nx), 0, Math.round(127 * nz), 0);
+      this.wall.push4(uv[i][0], uv[i][1], 0, 0), this.face.push4(FRONT.board, 0, SHEETING, 0), this.grid.push4(1, 1, 0, 0);
+    }
+    for (let i = 1; i + 1 < n; i++) this.index.push3(o, o + i, o + i + 1);
   }
   /** a front of glass, `w` × `h` m, with room `cell` of the rooms' picture behind it, made as `pane` says (`PANE`) */
   pane(a: V3, b: V3, c: V3, d: V3, w: number, h: number, seed: number, cell: number, pane: number, light: number) {

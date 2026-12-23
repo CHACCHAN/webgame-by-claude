@@ -138,6 +138,7 @@ const index: CityIndex & { stamp: string } = {
   }),
   lines: railNames,
   guides: existsSync(file('guides.json')) ? json('guides.json') : [],
+  crossings: existsSync(file('crossings.json')) ? json('crossings.json') : {},
   places: existsSync(file('places.json')) ? json('places.json') : [],
 };
 stamp.update(JSON.stringify(index));
