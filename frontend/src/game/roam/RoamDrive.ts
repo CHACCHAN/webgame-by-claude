@@ -12,6 +12,7 @@ import type { CarId } from '../vehicle/carSpecs';
 import type { VehicleInput, VehicleSim } from '../vehicle/VehicleSim';
 import { BattleRun, gridPlaces, phaseOf, standing, type BattlePhase } from './battle';
 import { chauffeur } from './chauffeur';
+import { flashLevel } from './flash';
 import { Gates } from './Gates';
 import { inSight } from './houseSight';
 import { RoamPeers } from './RoamPeers';
@@ -81,10 +82,12 @@ interface Duel {
 }
 
 interface Cut {
-  act: () => void;
+  /** false: there is no reason for it any more, everything stays as it is */
+  act: () => boolean | void;
   place: { x: number; z: number; heading: number } | null;
   done: () => void;
-  stage: 'out' | 'wait';
+  /** 'due': once no lamps flash any more (a yes is seen before one is taken to the grid) */
+  stage: 'due' | 'out' | 'wait';
   at: number;
 }
 
@@ -132,6 +135,8 @@ export class RoamDrive {
   private lastFrame = 0;
   private hidden = new Map<number, boolean>();
   private tagPool: RoamTag[] = [];
+  /** headlights being flashed: whose (null: ours), since when (s) and how often */
+  private flashes = new Map<number | null, { at: number; times: number }>();
   private over = false;
 
   constructor(private readonly stage: RoamStage, readonly memory: RoamMemory) {
@@ -211,7 +216,7 @@ export class RoamDrive {
   /** While a menu lies over the road, or for `auto` driving: the input is set here. True when it was. */
   drive(input: VehicleInput, auto: boolean): boolean {
     const { sim } = this.stage.car();
-    if (this.handsOff || this.cuts.length) {
+    if (this.handsOff || this.cuts.some((c) => c.stage !== 'due')) {
       const slow = Math.abs(sim.forwardSpeed) < 1.5;
       input.steer = 0;
       input.throttle = 0;
@@ -270,20 +275,21 @@ export class RoamDrive {
    * The picture goes dark, `act` happens and the vehicle is put to `place`; it comes back once the ground there stands
    * (`City` builds it round the camera).
    */
-  private cut(act: (() => void) | null, place: Cut['place']): Promise<void> {
-    return new Promise((done) => this.cuts.push({ act: act ?? (() => undefined), place, done, stage: 'out', at: 0 }));
+  private cut(act: Cut['act'] | null, place: Cut['place']): Promise<void> {
+    return new Promise((done) => this.cuts.push({ act: act ?? (() => undefined), place, done, stage: 'due', at: 0 }));
   }
 
   private darkness(real: number) {
     const c = this.cuts[0], now = performance.now();
-    if (!c) {
+    if (c?.stage === 'due' && !this.flashes.size) c.stage = 'out';
+    if (!c || c.stage === 'due') {
       this.hud.fade = Math.max(0, this.hud.fade - real / LIGHTEN);
       return;
     }
     if (c.stage === 'out') {
       this.hud.fade = Math.min(1, this.hud.fade + real / DARKEN);
       if (this.hud.fade < 1) return;
-      c.act();
+      if (c.act() === false) c.place = null;
       if (c.place) this.put(c.place);
       c.stage = 'wait';
       c.at = now;
@@ -418,7 +424,7 @@ export class RoamDrive {
     this.follow(fresh.run.line);
     const slot = Math.max(0, b.racers.findIndex((r) => r.id === me)), place = gridPlaces(b.racers, b.route.start)[slot];
     void this.cut(() => {
-      if (this.duel !== fresh) return;
+      if (this.duel !== fresh) return false;
       this.mark(fresh);
       if (b.time_of_day !== this.stage.time()) this.setSky(b.time_of_day);
       fresh.lined = true;
@@ -451,7 +457,9 @@ export class RoamDrive {
     this.hud.race = null;
     this.gates.set(null, null);
     this.stage.music(false);
-    if (d.lined && this.own !== this.stage.time()) void this.cut(() => this.duel || this.setSky(this.own), null);
+    if (d.lined && this.own !== this.stage.time()) void this.cut(() => {
+      if (!this.duel) this.setSky(this.own);
+    }, null);
     if (this.memory.waypoint) this.route();
   }
 
@@ -507,6 +515,21 @@ export class RoamDrive {
     return this.duel && { id: this.duel.b.id, phase: this.duel.phase, goal: this.duel.goal, lined: this.duel.lined, run: this.duel.run };
   }
 
+  // ------------------------------------------------------------------ headlights flashed
+
+  /** A vehicle flashes its headlights so many times (`flash.ts`): ours (null) or another player's, if it is drawn. */
+  flash(id: number | null, times: number) {
+    this.flashes.set(id, { at: this.t, times });
+  }
+
+  private flashing() {
+    for (const [id, f] of this.flashes) {
+      const level = flashLevel(this.t - f.at, f.times);
+      (id === null ? this.stage.car().visual : this.peers.visual(id))?.flash(level);
+      if (level === null) this.flashes.delete(id);
+    }
+  }
+
   // ------------------------------------------------------------------ every frame
 
   /** Before the camera: `at` (ms, our clock) is the moment our own vehicle is drawn at. `real`: s of the wall clock. */
@@ -518,6 +541,7 @@ export class RoamDrive {
       this.net.frame(at, wallMs, sim.position);
       this.peers.update(this.net.peers(), dt, wallMs, this.stage.timeScale());
     }
+    this.flashing();
     this.darkness(real);
     this.race(now);
     this.guide(real);

@@ -2,6 +2,7 @@ import { gameHolder } from '../GameCanvas';
 import type { Game } from '../../game/Game';
 import type { RoamDrive } from '../../game/roam/RoamDrive';
 import type { RoamEvent } from '../../game/roam/RoamSession';
+import { FLASH, flashTime } from '../../game/roam/flash';
 import { ROAM_PHRASES } from '../../game/roam/phrases';
 import { RoamTown } from '../../game/roam/RoamTown';
 import { COLORS } from '../../game/vehicle/paints';
@@ -45,6 +46,7 @@ export function wireRoam(game: Game) {
     const was = before;
     before = now;
     if (now.battle !== was.battle || now.selfId !== was.selfId) gameHolder.game?.roam?.setBattle(now.battle, now.selfId ?? -1);
+    if (now.asking && now.asking !== was.asking) flashed(now.asking);
     if (now.battles !== was.battles && was.code === now.code) for (const b of now.battles) if (b.id !== now.battle?.id && !was.battles.some((o) => o.id === b.id)) othersRace(b);
     if (now.error && now.error !== was.error && useApp.getState().screen === 'roam') tell('alert', now.error);
   });
@@ -75,8 +77,30 @@ function othersRace(b: RoamBattle) {
   tell('battle', `${names.slice(0, 2).join(' と ')}${names.length > 2 ? ` ほか${names.length - 2}人` : ''} が市街スプリントを開始`);
 }
 
+/** whose lamps have flashed for what (`<request>/<id>`): the news of a request come again with every answer */
+const seen = new Set<string>();
+
+/** A request and every yes are seen on the vehicles too, by the two it is between: three flashes, and two (`flash.ts`). */
+function flashed(c: RoamChallenge) {
+  const self = useRoam.getState().selfId, once = (id: number, times: number) => {
+    const key = `${c.id}/${id}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    gameHolder.game?.roam?.flash(id === self ? null : id, times);
+  };
+  if (c.status === 'open') once(c.from, FLASH.ask);
+  for (const t of c.to) if (t.accept && (t.id === self || c.from === self)) once(t.id, FLASH.yes);
+}
+
+/** 受ける. Our lamps answer once the server has it (when others were asked too, they may still be thinking about it). */
+export async function takeOn() {
+  const { asked, selfId } = useRoam.getState();
+  if (asked && (await roam.answer(true))) flashed({ ...asked, to: asked.to.map((t) => (t.id === selfId ? { ...t, accept: true } : t)) });
+}
+
 function settled(c: RoamChallenge, self: number | null) {
   const audio = gameHolder.game?.audio, mine = c.from === self, asker = nameOf(c.from)?.name ?? '相手';
+  flashed(c);
   if (c.status === 'accepted') return;
   if (mine) {
     if (c.status === 'refused') tell('alert', '対戦の申し込みは断られました');
@@ -100,6 +124,7 @@ function hear(e: RoamEvent) {
     case 'asked':
       // (in the garage nobody answers: the seat takes no requests then, and one that was on its way is declined)
       if (useApp.getState().screen !== 'roam') return void roam.answer(false);
+      flashed(e.challenge);
       return void audio?.chime([784, 1047, 1319]);
     case 'answered':
       if (e.challenge.from === self) (e.accept ? audio?.beep(1320, 0.09, 'triangle', 0.1) : audio?.sweep(520, 300, 0.2, 'triangle', 0.08)), e.accept || tell('battle', 'は今回は見送り', whoIs(e.id));
@@ -264,6 +289,7 @@ export async function closeTown() {
   leaveRoam();
   said.clear();
   told.clear();
+  seen.clear();
   useRoamUi.setState({ panel: 'none', feed: [], inside: false, driven: null });
   if (!game) return;
   game.input.panel = false;
@@ -282,6 +308,8 @@ export async function closeTown() {
 async function toCourseBattle(code: string) {
   const app = useApp.getState();
   closePanel();
+  // (the lamps that said yes are seen first)
+  await new Promise((r) => setTimeout(r, 1000 * flashTime(FLASH.yes)));
   app.set({ mode: 'online', ghostChoice: null });
   if (await goToCourseBattle(code)) return;
   const why = useOnline.getState().error;

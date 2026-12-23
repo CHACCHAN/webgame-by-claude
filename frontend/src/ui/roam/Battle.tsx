@@ -13,7 +13,7 @@ import { FocusFrame } from '../kit';
 import { CONDITIONS } from '../screens/RaceSetup';
 import { sfx } from '../sfx';
 import { hoverSelect } from '../useMenuInput';
-import { closePanel } from './link';
+import { closePanel, takeOn } from './link';
 import { seatClass } from './marks';
 import { about, metres } from './units';
 import { usePanelInput } from './usePanelInput';
@@ -154,7 +154,7 @@ export function sayYes(): boolean {
   const s = useRoam.getState();
   if (!s.asked) return false;
   sfx.confirm();
-  void roam.answer(true);
+  void takeOn();
   return true;
 }
 /** N, the cross to the left, the button: a request declined, one's own taken back, a result put away. */

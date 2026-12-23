@@ -64,6 +64,15 @@ const DAY_BEAM = 0.2;
 export const TAIL_LAMP = { lit: 5, brake: 40 };
 /** headlight level from which pop-up lamps open and position lamps count as "on" (below: daytime) */
 const LIGHTS_ON = 0.75;
+/**
+ * The headlights flashed at somebody (`flash`): the lamps' glow × `glow` (× `rest` between two flashes at night; at
+ * × 2.6 nobody who came the other way saw it, 12-24), the beam's level at night (more than this is a white slab of
+ * the car ahead) and by day (the sun is brighter than the lamps: `DAY_BEAM`), and the glow of a pop-up car's bumper
+ * lamps while its headlamps are folded away.
+ */
+const FLASHED = { glow: 10, rest: 0.4, beam: 1.35, day: 0.6, bumper: 14 };
+/** a lamp that is out but may be lit while somebody drives: three.js keys a shader by whether a number is exactly 0 */
+const OUT = 1e-3;
 /** pop-up pod: width, height, depth (m); hinge angle closed / open (rad, + = folded into the bonnet) */
 const POD = { w: 0.36, h: 0.13, d: 0.25, closed: 1.45, open: -0.06 };
 
@@ -134,6 +143,8 @@ export class CarVisual implements ShadeBody, MotionBody {
   /** dipped (`Game.updateBeams` says when): asked for, and how far the lamps have followed (0 = main beam … 1) */
   private dipAsked = false;
   private dipped = 0;
+  /** the lamps are being flashed: how far the main beam is on now (null: they are not) */
+  private flashed: number | null = null;
   /** how far behind its origin the vehicle ends (m): a train's origin is its leading bogie, three cars ahead of its tail */
   readonly tail: number;
   private beams: THREE.Mesh[] = [];
@@ -392,15 +403,45 @@ export class CarVisual implements ShadeBody, MotionBody {
     if (this.pods.length) {
       this.podTarget = on >= LIGHTS_ON ? 1 : 0;
       if (instant) this.podOpen = this.podTarget;
-      // the bumper lamps of a pop-up car are only parking lamps
-      this.rig.materials.headlight.emissiveIntensity = on >= LIGHTS_ON ? 1.2 : 0;
       this.applyPods();
     } else {
       this.applyBeams(on);
-      this.rig.materials.headlight.emissiveIntensity = 4 * on;
       this.rig.jet?.setLights(on >= LIGHTS_ON ? 1 : 0);
     }
+    this.applyLamps();
     this.setBrakeLights(this.braking, this.rearLights.x > 0);
+  }
+
+  /** the headlamps' own glow: as the time of day has it, or flashed */
+  private applyLamps() {
+    const night = this.lightLevel >= LIGHTS_ON, { headlight } = this.rig.materials;
+    // (the bumper lamps of a pop-up car are only parking lamps, but by day it has no others to flash)
+    if (this.pods.length) headlight.emissiveIntensity = night ? 1.2 : Math.max(OUT, FLASHED.bumper * (this.flashed ?? 0));
+    else headlight.emissiveIntensity = 4 * this.lightLevel * this.flashGlow();
+  }
+
+  /** how much brighter the lamps' faces are for being flashed */
+  private flashGlow() {
+    if (this.flashed === null) return 1;
+    return THREE.MathUtils.lerp(this.lightLevel >= LIGHTS_ON ? FLASHED.rest : 1, FLASHED.glow, this.flashed);
+  }
+
+  /**
+   * The headlights flashed at somebody (パッシング), per frame: `on` 1 = the whole main beam, 0 = dipped between two
+   * flashes (by day: as they were), null = over. The rhythm is the caller's (`roam/flash.ts`). Only numbers of what is
+   * lit anyway change (the lamps' glow, the pooled spot's level, the cones in the haze): no shader is built. A vehicle
+   * without lamps does nothing.
+   */
+  flash(on: number | null) {
+    if (on === this.flashed) return;
+    this.flashed = on;
+    if (this.pods.length) this.applyPods();
+    this.applyLamps();
+  }
+
+  /** how far the lamps are dipped now (0 = main beam … 1): a flash is main beam */
+  private get dipNow() {
+    return this.flashed === null ? this.dipped : (this.lightLevel >= LIGHTS_ON ? 1 : this.dipped) * (1 - this.flashed);
   }
 
   /**
@@ -426,7 +467,7 @@ export class CarVisual implements ShadeBody, MotionBody {
       out.angle = HEADLIGHT.haze.angle;
       out.penumbra = HEADLIGHT.haze.penumbra;
       out.pattern = 1;
-      out.dip = this.dipped;
+      out.dip = this.dipNow;
       out.kink = this.lampKink;
       out.near = this.lampNear;
     }
@@ -462,7 +503,7 @@ export class CarVisual implements ShadeBody, MotionBody {
     lamps.color.copy(this.lampColor);
     lamps.bodyUp.setFromMatrixColumn(this.lampParent.matrixWorld, 1).normalize();
     lamps.near = this.lampNear;
-    lamps.dip = this.dipped;
+    lamps.dip = this.dipNow;
     lamps.kink = this.lampKink;
     lamps.own?.set(this.shadeSlot, this.shadeSlots);
     return intensity;
@@ -486,7 +527,14 @@ export class CarVisual implements ShadeBody, MotionBody {
    * spot's intensity changes)
    */
   private beamNow() {
-    const level = this.lampOrigin ? HEADLIGHT.intensity * this.lampShare * this.beamLevel * (1 + (BEAM.dipLevel - 1) * this.dipped) : 0;
+    let share = this.beamLevel * (1 + (BEAM.dipLevel - 1) * this.dipped);
+    if (this.flashed !== null) {
+      // (by day the lamps are no beam: the flash is one for its length; pop-up lamps throw what they are up for)
+      share = this.lightLevel >= LIGHTS_ON
+        ? this.beamLevel * THREE.MathUtils.lerp(BEAM.dipLevel, FLASHED.beam, this.flashed)
+        : this.beamLevel > 0 ? THREE.MathUtils.lerp(share, FLASHED.day, this.flashed) : 0;
+    }
+    const level = this.lampOrigin ? HEADLIGHT.intensity * this.lampShare * share : 0;
     return this.rig.jet ? level * this.rig.jet.taxiLamp() : level;
   }
 
@@ -556,7 +604,7 @@ export class CarVisual implements ShadeBody, MotionBody {
     }
     // full beam only once the pods are (nearly) up
     const lit = this.lightLevel * THREE.MathUtils.smoothstep(k, 0.6, 1);
-    if (this.podLens) this.podLens.emissiveIntensity = 5 * lit;
+    if (this.podLens) this.podLens.emissiveIntensity = 5 * lit * this.flashGlow();
     this.applyBeams(lit);
   }
 

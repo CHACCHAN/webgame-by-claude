@@ -176,9 +176,10 @@ export class RoamPeers {
     return true;
   }
 
-  /** Whether somebody's vehicle is on the screen now. */
-  shown(id: number) {
-    return !!this.all.get(id)?.visible;
+  /** Somebody's vehicle, while it is drawn. */
+  visual(id: number) {
+    const d = this.all.get(id);
+    return d?.visible ? d.visual : null;
   }
 
   /** Every vehicle in the picture with what its exhaust needs, as `RemoteRacers.forEachExhaust`. */
