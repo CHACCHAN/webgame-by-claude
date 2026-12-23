@@ -61,8 +61,9 @@ for (const [name, ask] of Object.entries(ASK)) {
       console.log(`${file}: ${(text.length / 1e6).toFixed(1)} MB`);
       break;
     }
-    // (429 and 504: the service is busy; it asks to wait)
-    if (go === 4 || (res.status !== 429 && res.status !== 504)) throw new Error(`${name}: ${res.status} ${text.slice(0, 300)}`);
-    await new Promise((r) => setTimeout(r, 30_000 * go));
+    // (the service is busy: it asks to wait, and longer every time)
+    if (go === 6 || ![429, 502, 503, 504].includes(res.status)) throw new Error(`${name}: ${res.status} ${text.slice(0, 300)}`);
+    console.log(`${name}: ${res.status}, once more in ${15 * 2 ** go} s`);
+    await new Promise((r) => setTimeout(r, 15_000 * 2 ** go));
   }
 }

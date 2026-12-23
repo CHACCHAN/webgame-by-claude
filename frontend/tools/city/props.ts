@@ -373,7 +373,7 @@ for (const st of net.strands) {
     if (b - a < 12) continue;
     const step = 27 + 5 * hash('step', st.id, Math.round(a)), n = Math.max(1, Math.round((b - a - 6) / step));
     for (let k = 0; k <= n; k++) {
-      const s = a + 3 + ((b - a - 6) * k) / n, i = nearest(st, s), rank = rankAt(st, i), p = (rank < 3 ? (k % 2 ? 0 : 1) : 1) | (hash('trafo', Math.round(st.x[i]), Math.round(st.z[i])) < 0.3 ? 2 : 0);
+      const s = a + 3 + ((b - a - 6) * k) / n, i = nearest(st, s), rank = rankAt(st, i), p = (rank < 3 && k % 3 === 2 ? 0 : 1) | (hash('trafo', Math.round(st.x[i]), Math.round(st.z[i])) < 0.3 ? 2 : 0);
       let o: Thing | null = null;
       for (const side of [main, -main] as Side[]) if (!o) {
         const slides = [0, 1.5, -1.5, 3, -3, 5, -5, 7, -7].filter((d) => s + d > a && s + d < b && toZebra(st, s + d) > 0.6 && !(halts.get(st) ?? []).some((h) => Math.abs(h.S - s - d) < 0.8));

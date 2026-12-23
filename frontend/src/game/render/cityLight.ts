@@ -50,8 +50,10 @@ const inside = (P: N): N => {
 const before = (P: N, n: N): N => P.xz.add(n.xz.mul(float(1).sub(abs(n.y))).mul(2.3));
 
 /** the light of shops and signs on a surface (irradiance), and the share of the sky it sees */
-const streetLight = Fn(([P, n]: N[]) => {
-  const out: N = vec4(0, 0, 0, 1).toVar();
+const streetLight = Fn(([P, normal]: N[]) => {
+  // (the normal is made here, before the `If`: first made inside, the rest of the shader reads 0 where it is not taken;
+  // `tools/shader-branches.cjs` finds such reads)
+  const out: N = vec4(0, 0, 0, 1).toVar(), n: N = normal.toVar();
   const { on, glow, sky } = u();
   If(on.greaterThan(0.5), () => {
     const share: N = inside(P).toVar();
