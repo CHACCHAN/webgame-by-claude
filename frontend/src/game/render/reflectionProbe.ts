@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CubeRenderTarget, NodeMaterial, QuadMesh } from 'three/webgpu';
-import { Fn, If, cameraWorldMatrix, cubeTexture, dot, float, int, log2, max, min, renderGroup, select, texture, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { Break, Fn, If, Loop, cameraWorldMatrix, cubeTexture, dot, float, int, log2, max, min, renderGroup, select, texture, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { GameRenderer } from './RenderHost';
 import { REFLECTION_LAYER } from './viewLayers';
 
@@ -103,6 +103,8 @@ const taken = FACES.map(() => new THREE.Vector4(0, 0, 0, 0));
 const centres: N = uniformArray(taken).setGroup(renderGroup);
 
 let cube: CubeRenderTarget | null = null;
+/** the game takes the faces (`makeProbe`), not only a post pass that has asked for the cube's texture */
+let live = false;
 let shot: THREE.RenderTarget | null = null;
 /** the target `shot` is a copy of */
 let like: THREE.RenderTarget | null = null;
@@ -124,11 +126,8 @@ const watchers = new Set<(on: boolean) => void>();
 
 /** Makes the probe (once, before the first vehicle's materials): `lights` is the game's fixed set. */
 export function makeProbe(lights: THREE.Object3D) {
-  cube ??= new CubeRenderTarget(SIZE, {
-    type: THREE.HalfFloatType, format: THREE.RGBAFormat, colorSpace: THREE.NoColorSpace, depthBuffer: false,
-    generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
-  });
-  cube.texture.name = 'reflection-probe';
+  cubeTarget();
+  live = true;
   casting = [];
   stale = true;
   lights.traverse((o) => {
@@ -137,8 +136,18 @@ export function makeProbe(lights: THREE.Object3D) {
   });
 }
 
+function cubeTarget() {
+  if (cube) return cube;
+  cube = new CubeRenderTarget(SIZE, {
+    type: THREE.HalfFloatType, format: THREE.RGBAFormat, colorSpace: THREE.NoColorSpace, depthBuffer: false,
+    generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
+  });
+  cube.texture.name = 'reflection-probe';
+  return cube;
+}
+
 /** the game mirrors a probe's cube (quality ultra) */
-export const probing = () => cube !== null;
+export const probing = () => live;
 
 /** `object` and what is under it are drawn in the reflections as in the picture (see the file's header) */
 export function reflects<T extends THREE.Object3D>(object: T, on = true): T {
@@ -222,7 +231,7 @@ const _along = new THREE.Vector3(), _to = new THREE.Vector3();
  */
 export function captureProbe(renderer: GameRenderer, scene: THREE.Scene, pass: Pass) {
   const target = pass.renderTarget;
-  if (!cube || !target || !following || !(PROBE.share > 0)) return;
+  if (!live || !cube || !target || !following || !(PROBE.share > 0)) return;
   if (like !== target || !shot) {
     shot?.dispose();
     like = target;
@@ -306,7 +315,7 @@ const faceOf = (d: N): N => {
 /** where the picture `d` (from the middle) falls into was taken */
 const middleOf = (d: N): N => centres.element(faceOf(d)).xyz;
 let read: N = null;
-const seen = (d: N, level: N): N => (read ??= cubeTexture(cube!.texture, vec3(0, 1, 0))).sample(d).level(level);
+const seen = (d: N, level: N): N => (read ??= cubeTexture(cubeTarget().texture, vec3(0, 1, 0))).sample(d).level(level);
 
 /** how much of the probe a mesh mirrors: all of it near the middle, none far from it (its vehicle's place, `rootOf`) */
 export const probeShare = (rootOf: (object: THREE.Object3D) => THREE.Object3D | undefined): N =>
@@ -335,6 +344,68 @@ export function probeReach(P: N, D: N, start: N): N {
   return t;
 }
 
+/** 1 while there is a cube that holds the surroundings of a car (`PROBE.share` over it), for what is not a vehicle's */
+export const probeOn: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => (following && taken.every((t) => t.w > 0) ? PROBE.share : 0));
+
+/** steps of `probeTrace`: from `FIRST` metres on, each `WIDER` times as far; a crossing is halved `REFINE` times */
+const STEPS = 18, FIRST = 0.7, WIDER = 1.45, REFINE = 4;
+/** the cube's level for a ray whose end the cube cannot see: the light of a few degrees round its direction */
+const UNSEEN = 4.5;
+
+/**
+ * For a ray from anywhere (the ground far ahead of the car): (how far along it the first thing is that the pictures
+ * show there, the least blurred level of the cube to read there). The ray is walked through the pictures' distances as
+ * through a depth buffer. It has met something where it goes through what is seen: there both are at one place. Where
+ * it only passes behind a thing (a sign, a post, the rail beside the car) the two are apart however fine the step, and
+ * it goes on; a ray that ends behind something gets the light round its direction, blurred.
+ */
+export function probeTrace(P: N, D: N): N {
+  /** (how far behind what the pictures show in its direction the ray's point is, negative in front of it; how far along the ray that distance from the middle is) */
+  const look = (t: N): N => {
+    const p: N = P.add(D.mul(t)).toVar();
+    const c: N = middleOf(p.sub(middleOf(D))).toVar();
+    const from: N = p.sub(c).toVar(), q: N = P.sub(c).toVar();
+    const r: N = float(1).div(max(seen(from, float(0)).a, 1 / 3000)).toVar(), b: N = dot(q, D).toVar();
+    return vec2(from.length().sub(r), max(b.mul(b).sub(dot(q, q)).add(r.mul(r)), 0).sqrt().sub(b));
+  };
+  const t: N = float(FIRST).toVar(), before: N = float(0).toVar(), hit: N = float(0).toVar();
+  const off: N = float(-1).toVar();
+  Loop(STEPS, () => {
+    const now: N = look(t).toVar();
+    If(now.x.greaterThan(0).and(off.lessThanEqual(0)), () => {
+      const lo: N = before.toVar(), hi: N = t.toVar(), gap: N = now.x.toVar();
+      // (an index of its own: the loop round it has `i`)
+      const halving = { name: 'halving', start: int(0), end: int(REFINE), type: 'int', condition: '<' } as const;
+      Loop(halving, () => {
+        const mid: N = lo.add(hi).mul(0.5).toVar(), o: N = look(mid).x.toVar();
+        If(o.greaterThan(0), () => {
+          hi.assign(mid);
+          gap.assign(o);
+        }).Else(() => {
+          lo.assign(mid);
+        });
+      });
+      If(gap.lessThan(hi.mul(0.05).add(0.12)), () => {
+        hit.assign(hi);
+        Break();
+      });
+    }).ElseIf(now.x.lessThanEqual(0).and(now.y.lessThan(t.mul(WIDER))), () => {
+      // before something nearer than the next step: is it what the ray meets? (a sign far ahead is lower than a step
+      // is long, and the next point would already be over it)
+      const at: N = now.y.mul(1.012).add(0.02).toVar(), o: N = look(at).x.toVar();
+      If(o.greaterThan(0).and(o.lessThan(at.mul(0.05).add(0.12))), () => {
+        hit.assign(at);
+        Break();
+      });
+    });
+    off.assign(now.x);
+    before.assign(t);
+    t.mulAssign(WIDER);
+  });
+  // (nothing met: the sky, if that is what is seen at the end; else the ray ended behind something)
+  return select(hit.greaterThan(0), vec2(hit, 0), vec2(600, select(off.lessThan(0), 0, UNSEEN)));
+}
+
 /** the light seen from `P` along `D`, `reach` metres away, at the cube's `level` */
 export function probeLight(P: N, D: N, reach: N, level: N): N {
   const p: N = P.add(D.mul(reach)).toVar();
@@ -360,9 +431,10 @@ const lobe = (n: number) =>
 /**
  * The surroundings in a rough metal or paint: `taps` directions of the GGX lobe round the mirror direction, so that at
  * a flat angle the image is drawn out towards the viewer as it is on a real surface. `P` world, `V` to the viewer and
- * `M` the normal in the view's frame; `reach`: as far as the mirror direction's thing.
+ * `M` the normal in the view's frame; `reach`: as far as the mirror direction's thing; `least`: the least blurred
+ * level it may read (`probeTrace`).
  */
-export function probeLobe(P: N, V: N, M: N, rough: N, reach: N, taps = 8): N {
+export function probeLobe(P: N, V: N, M: N, rough: N, reach: N, taps = 8, least: N = float(0)): N {
   const a2: N = max(rough.mul(rough), 0.002).pow2().toVar();
   const X: N = select(M.y.abs().lessThan(0.9), vec3(0, 1, 0), vec3(1, 0, 0)).cross(M).normalize().toVar();
   const Y: N = M.cross(X).toVar();
@@ -378,7 +450,7 @@ export function probeLobe(P: N, V: N, M: N, rough: N, reach: N, taps = 8): N {
       // (a sample stands for 1 / (n · pdf) of the sphere: the level whose texel is about as wide, half a level blurrier)
       const k: N = cos2.mul(a2.sub(1)).add(1);
       const pdf: N = a2.div(k.mul(k).mul(Math.PI)).mul(cosT).div(VH.mul(4));
-      const level: N = log2(float((6 * SIZE * SIZE) / (4 * Math.PI * taps)).div(max(pdf, 1e-4))).mul(0.5).add(0.5).clamp(0, Math.log2(SIZE) - 1);
+      const level: N = log2(float((6 * SIZE * SIZE) / (4 * Math.PI * taps)).div(max(pdf, 1e-4))).mul(0.5).add(0.5).clamp(least, Math.log2(SIZE) - 1);
       const dir: N = (cameraWorldMatrix as N).mul(vec4(L, 0)).xyz.normalize();
       sum.addAssign(vec4(probeLight(P, dir, reach, level), 1).mul(w));
     });

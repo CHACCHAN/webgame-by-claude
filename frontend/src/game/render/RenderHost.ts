@@ -55,6 +55,8 @@ export interface RenderOptions extends SceneRule {
   volumetric: boolean;
   /** anti-aliasing over time where the scene is drawn at the output's size (WebGPU; `render/temporalAA.ts`), instead of SMAA */
   taa: boolean;
+  /** the surroundings' cube (`render/reflectionProbe.ts`) in the post passes that mirror something */
+  probe?: boolean;
   /**
    * The scene drawn at `renderScale` of the output and brought up to it: over time from jittered frames (WebGPU:
    * FSR 3's upscaler from `@pmndrs/upscaler`, which is also the anti-aliasing; `render/sceneUpscale.ts`) or within
@@ -93,6 +95,8 @@ const TAA_TEXTURE_BIAS = -0.5;
 
 /** the size of the lights' glow in the haze (`volumetricLights`), as a fraction of the output's per axis */
 const VOLUME_SCALE = 0.4;
+/** … with a reflection probe, where that pass also has the car's own image in a wet road */
+const VOLUME_SCALE_FULL = 0.5;
 
 /** an effect of three.js' that draws at the output's size, drawn at `scale()` of it */
 function sized<T extends { setSize(w: number, h: number): void }>(node: T, scale: () => number): T {
@@ -371,9 +375,11 @@ export class RenderHost {
       hdr = vec4(((this.taa ?? this.upscaler) as unknown as Node<'vec4'>).rgb, 1);
     }
     const depth = scenePass.getTextureNode('depth');
+    // (a game that takes the probe's faces goes on with them when the quality is changed under way)
+    const probe = o.probe === true || probing();
     // (the occlusion goes in where the picture is put together, not in a pass of its own: a full-size pass less)
     const shade = o.ao ? ambientOcclusion(depth, this.camera, AO, scaled) : null;
-    const glow = o.volumetric ? volumetricLights(depth, colour, this.camera, VOLUME_SCALE, scaled) : null;
+    const glow = o.volumetric ? volumetricLights(depth, colour, this.camera, probe ? VOLUME_SCALE_FULL : VOLUME_SCALE, scaled, probe) : null;
     /** the scene's light seen at `at`: `colour` occluded, and the lights' glow in the haze over it, occluded or not */
     const litAt = (colour: Node<'vec4'>, at: Node<'vec2'>, ao = shade, volume = glow): Node<'vec4'> => {
       let l = ao ? occluded(colour, ao.sample(at).r) : colour;

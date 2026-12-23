@@ -150,9 +150,9 @@ export function updateVolume(camera: THREE.PerspectiveCamera) {
 }
 
 /** The glow as a texture of `scale` times the output's size (HDR colour, to be added to the picture): sample it at the screen's uv. */
-export function volumetricLights(depth: TextureNode, scene: TextureNode, camera: THREE.PerspectiveCamera, scale: number, makeTexture = scaledTexture): TextureNode {
+export function volumetricLights(depth: TextureNode, scene: TextureNode, camera: THREE.PerspectiveCamera, scale: number, makeTexture = scaledTexture, probe = false): TextureNode {
   const view = screenView(depth, camera);
-  const reflection = roadReflection(view, scene);
+  const reflection = roadReflection(view, scene, probe ? camera : null);
   const direct = morningLight(camera);
   const uLampAt = uniformArray(lampAt), uLampColour = uniformArray(lampColour);
   const uSpotAt = uniformArray(spotAt), uSpotAxis = uniformArray(spotAxis), uSpotColour = uniformArray(spotColour);
