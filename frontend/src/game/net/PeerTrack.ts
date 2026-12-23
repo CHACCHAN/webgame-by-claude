@@ -47,12 +47,19 @@ export const COAST = 0.25;
 /** … then slowed to a stop by here: a peer that fell silent must not drive on for ever */
 export const COAST_END = 0.6;
 
-/** Seconds of motion granted `dt` seconds past the newest packet, and the share of the speed left there. */
-export function coast(dt: number): [number, number] {
-  if (dt <= COAST) return [dt, 1];
-  if (dt >= COAST_END) return [(COAST + COAST_END) / 2, 0];
-  const u = (dt - COAST) / (COAST_END - COAST);
-  return [COAST + (dt - COAST) * (1 - u / 2), 1 - u];
+/** a sender that has said when its next packet comes at the latest is believed for that long, and this much more (s) */
+const GRACE = 0.2;
+
+/**
+ * Seconds of motion granted `dt` seconds past the newest packet, and the share of the speed left there. `gap`: how
+ * long the sender said the next packet may take (s; 0: the races' steady rate).
+ */
+export function coast(dt: number, gap = 0): [number, number] {
+  const hold = gap > 0 ? Math.max(COAST, gap + GRACE) : COAST, end = hold + COAST_END - COAST;
+  if (dt <= hold) return [dt, 1];
+  if (dt >= end) return [(hold + end) / 2, 0];
+  const u = (dt - hold) / (end - hold);
+  return [hold + (dt - hold) * (1 - u / 2), 1 - u];
 }
 
 const _v = new Vector3(), _q = new Quaternion();
@@ -140,7 +147,7 @@ export class PeerTrack {
 
   /** A packet's motion carried on for `dt` seconds. */
   private carryOn(s: Snap, dt: number, out: TrackPose) {
-    const [h, keep] = coast(dt);
+    const [h, keep] = coast(dt, (s.st.gap ?? 0) / 1000);
     // braking may bring the car to a stop, never turn it round: from the moment it would stand, it stands
     const along = s.acc.dot(s.vel);
     const stop = along < 0 ? s.vel.lengthSq() / -along : Infinity;

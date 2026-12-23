@@ -46,6 +46,8 @@ class PlayerController extends Controller
             'id' => $player->id,
             'name' => $player->name,
             'member' => $player->isMember(),
+            // street battles of the free mode
+            'battles' => ['wins' => $player->battle_wins, 'losses' => $player->battle_losses],
             'bests' => $bests,
             // the best run per course, with its ghost if it has one (a member on a new machine fetches these)
             'best_runs' => collect(array_keys(config('game.tracks')))->map(fn (string $track) => Run::query()
