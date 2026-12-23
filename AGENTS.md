@@ -18,9 +18,11 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   - `src/game/` engine code, DOM-free where possible so it runs in Node for headless sims:
     `track/` (course design, Track centerline, terrain, road geometry), `vehicle/` (PhysicsWorld, VehicleSim, specs),
     `ai/` (RacingLine, AIDriver), `race/Ghost.ts` (record/playback/codec), `render/` (scenery, environment, car models),
+    `city/` (Shinjuku for the free mode, streamed in tiles: `docs/SHINJUKU.md`),
     `camera/`, `audio/` (WebAudio synth), `fx/`, `Game.ts` (orchestrator, phases).
   - `src/ui/` React screens + HUD; `src/store/` zustand stores; `src/api/client.ts`.
   - `tools/` Node/TS dev scripts that import `../src/` (`sim-run`, `handling-feel`, `plot-track`, `shots`, `gpu-errors`, `blender-models.cjs`, …); `tsconfig.json` splits `tsconfig.app.json` (browser) and `tsconfig.node.json` (Vite/tools/tests).
+  - `tools/city/` the survey of Shinjuku → `public/city/shinjuku/` (its steps, sources and licences: `docs/SHINJUKU.md`).
 - `tools/` top-level offline asset pipelines: `tools/blender/` (3D models & `fitdata/`), `tools/vvvf/` (VVVF YAML), `tools/vvvf-ref/` (C# reference).
 - `e2e/` Playwright tests (`e2e/tsconfig.json`). `Dockerfile` + `docker/rootfs/` (the one non-root `www-data` production image: nginx :8000 + PHP-FPM 8.3 + Reverb + `tts-fetch.sh` + `backup-once.sh`) + `docker/certs/`,
   `charts/touge-nocturne/` (the k3s Helm chart), `.devcontainer/` (the development container),
@@ -275,6 +277,20 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   vehicle before showing it (`Game.showGarage` → `compileObject`, the old one stays meanwhile, `garagePending`,
   4 s fallback; an object compile takes the whole object as in view): whatever reads `garageCar` straight after
   `showGarage` must wait for the vehicle (v2.7.1: first Su-47 270 → 70 ms, first car 185 → 80 ms).
+- **A value used twice in a TSL shader goes into a variable at its first use** (three.js 0.186). First used inside an
+  `If` or on one side of a `select`, it is set there only: the branch beside it and the code after it read 0, and nothing
+  says so (Shinjuku's ground had no normal, so no sun and no moon, beyond its light map; a hedge's mask ate the leaves).
+  Cure: `.toVar()` before the `If`; in a `maskNode` sums, `mix` and `step` instead of `select`; for what goes only into
+  `.grad(…)` a `vec2(0, 0).toVar()` before and `.assign(…)` inside. (A plain number where a node's `.mul` is called
+  fails only at run time: `float(0)`.) After a change of a shader:
+  `PLACES=garage,oboro-downhill,shinjuku TOD=night,rain,dawn node tools/shader-branches.cjs` reads every shader the game
+  builds there and must find no such read.
+- Shinjuku (`src/game/city/`; read `docs/SHINJUKU.md` before touching it or `tools/city/`): workers build the tiles near
+  the player from the packed survey, DOM-free and from the place alone (the same town for everyone); a tile is five merged
+  meshes; no light, material or texture per tile. What stands in the streets keeps to the survey, 道路標識令 and invented
+  names. After a new pack run `tools/city/boards.cjs`, then `city*.test.ts`. Look at it with `tools/city-look.cjs` (views
+  from the driver's seat, by street name: `tools/city/eyes.ts`), drive it without a screen with `tools/city/drive.ts`,
+  weigh it with `tools/city/weigh.ts`.
 - Ground, road and roadside at quality medium and up (`surfaceDetail` 1–3 in `store/settings.ts`; 0 = `low`, the old
   plain path `plainRoadside` / `plainTerrainMaterial`): `render/terrainMaterial.ts` (`groundMaterial`: photo layers
   blended by slope, height and the `surf` vertex attribute), `render/roadMaterial.ts` (`roadSurface`: wear, markings

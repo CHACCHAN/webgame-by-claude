@@ -1,6 +1,7 @@
 // One tile, one sheet or the far view of the city as arrays for the graphics card and the physics (DOM-free: this is
 // what the city's workers run, and what the tools measure).
 import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, SHEET, TILE, type Prop, type Sheet, type Tile, type Tops } from './format';
+import { addLandmarks, screened } from './landmarks';
 import { lampDepths, lampSights, tileLight, type TileLight } from './light';
 import { KERB, RAISE, groundMesh, tileOf, triangulate, type Heights, type Mesh2 } from './ground';
 import { Walls, addBuilding, type HouseOut } from './houses';
@@ -89,7 +90,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     return (h.at(X, Z) + (q < 0 ? 0 : raise[Math.floor(Z / cell) * RASTER + Math.floor(X / cell)])) / 100;
   };
   const things: number[] = [], walls = new Walls(), street: StreetOut = { tall: new Solids(), low: new Solids(), faces: walls, boards, lamps: [], posts: [] };
-  const out: HouseOut = { walls, solids: new Solids(), low: street.low, stops: [], glows: [], names: new Map() }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
+  const out: HouseOut = { walls, solids: new Solids(), low: street.low, stops: [], glows: [], names: new Map(), taken: boards.marks && ((f) => screened(boards.marks!, corner[0], corner[1], f)) }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
   for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), land);
   const alive = tile.buildings.length ? tile.buildings.reduce((n, b) => n + life(b.town), 0) / tile.buildings.length : 0.2;
   for (const [i, p] of (tile.props.length ? tile.props : standIns(tile, kindAt)).entries()) {
@@ -99,6 +100,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     else addThing(street, { t: p.t, x, y, z, a, p: p.p }, seed ^ (i * 7919), alive);
   }
   for (const [i, r] of tile.runs.entries()) addRun(street, r, over, seed ^ (i * 104729));
+  if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over);
   let low = Infinity, high = -Infinity;
   for (let i = 1; i < position.length; i += 3) (low = Math.min(low, position[i])), (high = Math.max(high, position[i]));
   for (const p of [out.walls.pos, out.solids.pos, street.tall.pos]) for (let i = 1; i < p.n; i += 3) (low = Math.min(low, p.a[i])), (high = Math.max(high, p.a[i]));

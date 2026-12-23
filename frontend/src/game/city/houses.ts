@@ -194,6 +194,8 @@ export interface HouseOut {
   /** the light its shops and signs throw on the street (`shops.ts`, GLOW numbers each) */
   glows: number[];
   names: Map<string, number[]>;
+  /** a great screen hangs on this wall: no other signs there */
+  taken?: (f: Plane) => boolean;
 }
 
 /**
@@ -221,7 +223,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     if (!hasFront(b, l, b.walls[i], len[i], faces[i]) || tops[i] - zero < l.ground + 0.4) continue;
     shops[i] = true;
     streetFront(out, f, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15);
-    frontSigns(out, f, l, b.walls[i], tops[i] - zero, A);
+    if (!out.taken?.(f)) frontSigns(out, f, l, b.walls[i], tops[i] - zero, A);
     // (roof pieces do not quite follow the outline: a ledge closes the slit between the two)
     if (b.roofs.length) f.box(out.solids, 0, len[i], l.ground - 0.04, l.ground + 0.1, -0.7, 0.06, paint(l.colour, STUFF.concrete, 0.8), 63);
     starts[i] = zero + l.ground, faces[i] = { ...faces[i], has: faces[i].has & ~(HAS.shop | HAS.shutter | HAS.lobby) };
