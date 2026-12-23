@@ -67,12 +67,14 @@ export const TREE_SETS: Record<CourseStyle, string[]> = {
   autobahn: ['fichte', 'buna', 'birke'],
   // the desert floor and a dry lake: nothing grows where the course runs
   airbase: [],
+  // (a town's trees are streamed with it: `city/`)
+  city: [],
 };
 
 /** bushes and rocks beside the road (`buildClutter`), by the course's style */
-export const COVER_SETS: Record<CourseStyle, string[]> = { touge: ['yabu', 'sasa', 'iwa'], autobahn: ['yabu'], airbase: [] };
+export const COVER_SETS: Record<CourseStyle, string[]> = { touge: ['yabu', 'sasa', 'iwa'], autobahn: ['yabu'], airbase: [], city: [] };
 /** what grows on the ground near the road (ススキ is East Asian: not on a German verge, 12-03) */
-export const UNDER_SETS: Record<CourseStyle, string[]> = { touge: ['kusa', 'susuki', 'shida', 'sasa'], autobahn: ['kusa'], airbase: [] };
+export const UNDER_SETS: Record<CourseStyle, string[]> = { touge: ['kusa', 'susuki', 'shida', 'sasa'], autobahn: ['kusa'], airbase: [], city: [] };
 
 /** the model files a course of this style needs (`undergrowth`: the quality has any) */
 export function vegetationFiles(style: CourseStyle, undergrowth = true) {

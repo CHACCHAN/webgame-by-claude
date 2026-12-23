@@ -100,7 +100,7 @@ describe("the headlights' distribution", () => {
     expect([KIND_TRAITS.bike.kink, KIND_TRAITS.train.kink, KIND_TRAITS.jet.kink]).toEqual([0, 0, 0]);
     // (by the country each course lies in: Japan keeps left, Germany and the United States right)
     const keeps = Object.fromEntries(Object.entries(COURSES).map(([id, c]) => [id, c.keeps]));
-    expect(keeps).toEqual({ 'oboro-downhill': 'left', 'kirifuri-lakeside': 'left', 'tenrou-skyline': 'left', autobahn: 'right', edwards: 'right' });
+    expect(keeps).toEqual({ 'oboro-downhill': 'left', 'kirifuri-lakeside': 'left', 'tenrou-skyline': 'left', autobahn: 'right', edwards: 'right', shinjuku: 'left' });
   });
 
   it("lights the road 15–25 m ahead as a street lamp's pool does, and falls with the square of the distance", () => {

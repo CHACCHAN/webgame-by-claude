@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import { abs, clamp, float, floor, ivec2, max, mix, positionWorld, renderGroup, shadow, smoothstep, texture, textureLoad, uniform, vec2, vec3 } from 'three/tsl';
 import type { Vec3, Float } from './tslNoise';
 import type { FarShade } from './farShade';
+import { cityShade } from './cityLight';
 import { SHADE_SIZE } from './lightAtlas';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -49,7 +50,8 @@ export function bakedShade(shade: FarShade, P: N = positionWorld): N {
 /**
  * The sun's / moon's shadow on anything that takes shadows (`light.shadow.shadowNode`): the shadow map where it
  * reaches, darkened by the land's own shade (the map has no terrain in it), and towards the map's edge the baked
- * shade of land, roofs and trees instead, so that shadows do not end at a line some way ahead of the camera.
+ * shade of land, roofs and trees instead, so that shadows do not end at a line some way ahead of the camera. (In the
+ * free mode's town: its houses' shade, `cityLight.ts`.)
  */
 export function keyShadowNode(light: THREE.DirectionalLight, shade: FarShade, map: KeyMapFrame): N {
   const P: N = positionWorld;
@@ -58,7 +60,7 @@ export function keyShadowNode(light: THREE.DirectionalLight, shade: FarShade, ma
   const off: N = max(abs(rel.dot(uniform(map.x).setGroup(renderGroup))), abs(rel.dot(uniform(map.y).setGroup(renderGroup)))).div(map.half);
   const read: N = (uniform(1) as N).setGroup(renderGroup).onRenderUpdate(() => keyShadow.map);
   const inMap: N = smoothstep(float(1), float(1 - EDGE), off).mul(read);
-  return mix(baked.y, (shadow(light) as N).mul(baked.x), inMap);
+  return mix(baked.y.mul(cityShade(P)), (shadow(light) as N).mul(baked.x), inMap);
 }
 
 /** A world-space bias tied to a texel. At 4096 the previous constant depth offset displaced an

@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\LeaderboardController;
 use App\Http\Controllers\Api\MetaController;
 use App\Http\Controllers\Api\PlayerController;
 use App\Http\Controllers\Api\RivalAiController;
+use App\Http\Controllers\Api\RoamController;
 use App\Http\Controllers\Api\RoomController;
 use App\Http\Controllers\Api\RunController;
 use App\Http\Middleware\AuthenticatePlayer;
@@ -16,6 +17,9 @@ Route::get('/content', [MetaController::class, 'content']);
 
 Route::get('/tracks/{trackId}/leaderboard', [LeaderboardController::class, 'index']);
 Route::get('/runs/{run}/ghost', [RunController::class, 'ghost']);
+
+// the free mode: how many are driving now (for the menu, before anybody has a name)
+Route::get('/roam', [RoamController::class, 'index']);
 
 // a guest: a name and a pass for this sitting
 Route::post('/players', [PlayerController::class, 'store'])->middleware('throttle:10,1');
@@ -60,5 +64,18 @@ Route::middleware(AuthenticatePlayer::class)->group(function () {
         Route::post('/rooms/{code}/finish', [RoomController::class, 'finish']);
         Route::post('/rooms/{code}/rematch', [RoomController::class, 'rematch']);
         Route::post('/broadcasting/auth', [RoomController::class, 'auth']);
+    });
+
+    // the free mode: street scenes of a city, and battles between those who meet there
+    Route::middleware('throttle:roam')->group(function () {
+        Route::post('/roam/join', [RoamController::class, 'join']);
+        Route::patch('/roam/{code}/me', [RoamController::class, 'update']);
+        Route::delete('/roam/{code}/me', [RoamController::class, 'leave']);
+        Route::post('/roam/{code}/beat', [RoamController::class, 'beat']);
+        Route::post('/roam/{code}/challenges', [RoamController::class, 'challenge']);
+        Route::post('/roam/{code}/challenges/{id}/answer', [RoamController::class, 'answer'])->whereNumber('id');
+        Route::delete('/roam/{code}/challenges/{id}', [RoamController::class, 'withdraw'])->whereNumber('id');
+        Route::post('/roam/{code}/battles/{id}/finish', [RoamController::class, 'finish'])->whereNumber('id');
+        Route::post('/roam/{code}/battles/{id}/retire', [RoamController::class, 'retire'])->whereNumber('id');
     });
 });

@@ -96,6 +96,11 @@ export interface CourseDesign {
   verge?: { grip: number; roll: number };
   /** paved rectangles that count as pavement whatever the road's own paved width is there */
   slabs?: Slab[];
+  /**
+   * The centreline itself (x, y, z in m), instead of the one the segments would draw: a street that is there already
+   * (`city/route.ts`). `segs` then only says how long it is (`lineDesign`).
+   */
+  line?: readonly (readonly [number, number, number])[];
 }
 
 const S = (len: number, g: number, tag?: ZoneTag): Seg => ({ len, g, tag });
