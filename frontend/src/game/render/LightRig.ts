@@ -43,9 +43,10 @@ const KEY_DISTANCE = 250;
  * The key light's second map (quality ultra): a square of `half` metres to each side round the shown car, whose
  * shadow, and those of the rails and posts beside it, are thrown a few centimetres to a few metres and are sharp there
  * (a texel of the far map is 5 cm). Its middle lies `ahead` metres before the car; without a car, or with one more
- * than `far` metres from the eye, before the eye.
+ * than `far` metres from the eye, before the eye. (2048 px cost 0.10 ms on a RX 5700 XT, these 0.24 ms: the slit
+ * between a boot lid and its wing is a texel wide there, and in the low sun a row of dots on the road behind the car.)
  */
-const NEAR_MAP = { size: 2048, half: 15, ahead: 4, far: 80 };
+const NEAR_MAP = { size: 4096, half: 15, ahead: 4, far: 80 };
 
 const _f = new THREE.Vector3();
 /** a driver's eye against the lamps (m): above them and behind them (`BeamLight.eye`, `LightRig.driverView`) */
