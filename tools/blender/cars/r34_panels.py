@@ -11,21 +11,17 @@ import numpy as np
 import panelkit as pk
 import r34_surface as R
 import surfkit as sk
-from panelkit import CUT, Edge, on
+from panelkit import CUT, Edge, on, raw
 
 SH, LO, HO, NO, ST, BO, LI = R.SHELL, R.LOWER, R.HOUSE, R.NOSE, R.STERN, R.HOOD, R.LIP
 
-GAP = Edge(gap=0.0021, r=0.0024, depth=0.011, lip=0.0065, seg=2)
-DOOR = Edge(gap=0.0022, r=0.0026, depth=0.012, lip=0.0070, seg=2)
-ARCH = Edge(gap=0.0, r=0.0035, depth=0.024, lip=0.0, seg=2, seam=False)
-HEM = Edge(gap=0.0, r=0.0030, depth=0.012, lip=0.0, seg=2, seam=False)
+GAP, DOOR = Edge(gap=0.0021), Edge(gap=0.0022)
+FINE, SILL = Edge(gap=0.0014), Edge(gap=0.0006)                             # between bumper, lip and skirt; where the wings stand on the sill's cover
+REST = Edge(gap=0.0)                                                       # an edge that ends under rubber or another part
+ARCH, HEM = raw(0.0035, 0.024), raw(0.0030, 0.012)
 # the rims of the openings: their walls go on from the roll (an Edge each: `walls` finds its run by it)
-GRILLE_RIM, INTAKE_RIM, STERN_RIM = (Edge(gap=0.0, r=0.0050, depth=0.0, lip=0.0, seg=3, seam=False) for _ in range(3))
-RIM = Edge(gap=0.0, r=0.0022, depth=0.0, lip=0.0, seg=3, seam=False)        # the same for a small recess
-RIM_BLINKER, RIM_SCOOP, RIM_SLOT = (Edge(gap=0.0, r=0.0022, depth=0.0, lip=0.0, seg=2, seam=False) for _ in range(3))
-FINE = Edge(gap=0.0014, r=0.0016, depth=0.009, lip=0.0055, seg=2)                  # between bumper, lip and skirt
-REST = Edge(gap=0.0, r=0.0020, depth=0.006, lip=0.0, seg=1)                        # an edge that ends under rubber or another part
-SILL = Edge(gap=0.0006, r=0.0018, depth=0.012, lip=0.0, seg=2)                     # where the wings stand on the sill's cover
+GRILLE_RIM, INTAKE_RIM, STERN_RIM = (raw(0.0050) for _ in range(3))
+RIM, RIM_BLINKER, RIM_SCOOP, RIM_SLOT = (raw(0.0022) for _ in range(4))    # the same for small recesses
 
 
 def side_line(pts, body=SH, **k):

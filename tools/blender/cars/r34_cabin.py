@@ -15,10 +15,10 @@ import r34_details as D
 import r34_panels as P
 import r34_surface as R
 import surfkit as sk
-from panelkit import CUT, Edge
+from panelkit import CUT
 
 SH, HO = R.SHELL, R.HOUSE
-RAW = Edge(gap=0.0, r=0.0010, depth=0.0, lip=0.0, seg=1, seam=False)
+RAW = pk.raw()
 COARSE = dict(h=0.16, tol=0.0016, bend=12.0, turn=40.0, lmax=0.12)
 
 

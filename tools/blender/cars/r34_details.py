@@ -14,14 +14,12 @@ import panelkit as pk
 import r34_panels as P
 import r34_surface as R
 import surfkit as sk
-from panelkit import CUT, Edge, unit
+from panelkit import CUT, raw, unit
 
 SH, HO, NO, ST, BO, LI = R.SHELL, R.HOUSE, R.NOSE, R.STERN, R.HOOD, R.LIP
 ramp = sk.ramp
 
-PANE = Edge(gap=0.0, r=0.0012, depth=0.0, lip=0.0, seg=1, seam=False)
-HOLE = Edge(gap=0.0, r=0.0012, depth=0.0, lip=0.0, seg=1, seam=False)
-LAMP_HOLE = Edge(gap=0.0, r=0.0022, depth=0.008, lip=0.0, seg=2, seam=False)
+PANE, HOLE, LAMP_HOLE = raw(), raw(), raw(0.0022, 0.008)
 
 
 def box(soup, mat, c, size, r=0.002, turn=None, **k):
@@ -163,7 +161,7 @@ def front_lip(soup, L):
 
 # ---------------------------------------------------------------------------------------------------- headlamps
 
-COVER = Edge(gap=0.0024, r=0.0016, depth=0.0, lip=0.0, seg=2, seam=False)
+COVER = raw(gap=0.0030)
 LAMP_CHART = sk.Globe((0.30, 0.56, 1.50), 1, 0.8)
 # (x, y, z of the rim's middle, radius of the bowl, outer radius of its frosted ring); the rims look 16.5 degrees outwards
 # (solved from r07, r12 and r29 together)
@@ -199,7 +197,7 @@ def headlamp(soup, L):
         Q = Q[np.linalg.norm(Q - np.roll(Q, 1, 0), axis=1) > 5e-4]
         P_ = HB.shoot(Q + ax * 0.08, np.broadcast_to(-ax, Q.shape), 0.0, 0.25, 80)
         return P_[~np.isnan(P_).any(1)]
-    e = [Edge(gap=0.0, r=0.0012, depth=0.0, lip=0.0, seg=1, seam=False) for _ in range(3)]
+    e = [raw() for _ in range(3)]
     Z = np.array([0.0, 0.0, 1.0])
     holes = [fk.loop_of(eye(BOWL_1, BOWL_1[4] + 0.0010), e[0]), fk.loop_of(eye(BOWL_2, BOWL_2[4] + 0.0010), e[1]), fk.loop_of(eye(CLEARANCE, CLEARANCE[3] + 0.0016, Z, np.array([1.0, 0, 0])), e[2])]
     hs = pk.panel(HB, LAMP_CHART, fk.loop_of(fk.inset(SH, C, lambda Q: wide(Q) - 0.0012), HOLE), holes, h=0.05, tol=0.0005, bend=5.0, turn=28)
@@ -301,7 +299,7 @@ def rear_bumper(soup, L):
             (0.628, 0.3250), (0.628, 0.590)]
     o = np.array(sk.rounded(foot, [0, 0, 0.004, 0.012, 0.03, 0.03, 0.03, 0.03, 0.012, 0.004, 0, 0], 4))
     o = sk.resample(np.vstack([o, o[:1]]), 0.006)[:-1]
-    hem = Edge(gap=0.0, r=0.0030, depth=0.014, lip=0.0, seg=2, seam=False, to=(0, 0, 1))
+    hem = raw(0.0030, 0.014, to=(0, 0, 1))
     soup.add('paint', fk.arrays(pk.panel(BP, sk.Flat('z', -1), fk.loop_of(np.stack([o[:, 0], o[:, 1], zb(o[:, 0])], 1), hem), h=0.12, tol=0.0006, bend=3.0, turn=25)), group='rear_bumper')
     q = np.array([(0.2360, 0.2600), (0.6150, 0.2600), (0.6150, 0.4300), (0.2360, 0.4300)])
     rows = [np.stack([q[:, 0], q[:, 1], np.interp(q[:, 0], (0.2, 0.65), (float(zb(0.2)), float(zb(0.65)))) + 0.004], 1), np.stack([q[:, 0], q[:, 1], np.full(4, -1.9900)], 1)]
@@ -414,8 +412,8 @@ def side_glass(soup, L):
     belt = P.side_line(np.stack([zz, np.where(zz > -0.560, R.BELT_Y(zz) - 0.012, R.BELT_Y(zz) + 0.0045)], 1), SH, smooth=False)
     outline = np.vstack([W, belt[1:-1]])
     outline = pk.snap(HO, outline)
-    Edge_ = Edge(gap=0.0, r=0.0030, depth=0.006, lip=0.0, seg=2, seam=False)
-    p = pk.panel(HO, X, fk.loop_of(outline, HOLE), [fk.loop_of(pk.snap(HO, dg_), Edge_) for dg_ in (dg_in(dg, inn), dg_in(qg, inn))], h=0.09, tol=0.0004, bend=4.0, turn=26)
+    rim = raw(0.0030, 0.006)
+    p = pk.panel(HO, X, fk.loop_of(outline, HOLE), [fk.loop_of(pk.snap(HO, dg_), rim) for dg_ in (dg_in(dg, inn), dg_in(qg, inn))], h=0.09, tol=0.0004, bend=4.0, turn=26)
     put('satin_black', fk.lifted(p, HO, -0.0014))
     # a raised bead along the drip rail and the pillar's cover
     top = W[(W[:, 1] > 0.985)]
@@ -452,7 +450,7 @@ def door(soup, L):
     o = np.stack([mz + 0.0760 * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** 0.75, 0.7965 + 0.0445 * np.sin(a)], 1)
     o = np.vstack([o, [(mz + 0.071, 0.8060), (mz - 0.071, 0.8060)]])
     ln = on_(o[:, 0], o[:, 1], np.zeros(len(o)))
-    e = Edge(gap=0.0, r=0.0045, depth=0.0, lip=0.0, seg=3, seam=False)
+    e = raw(0.0045)
     d = P.door(L, [fk.loop_of(ln, e)])
     soup.add('paint', d, both=True, group='door')
 
@@ -462,20 +460,24 @@ def door(soup, L):
     rows = [q0] + [dish(k, h)(q0) for k, h in ((0.93, 0.0095), (0.82, 0.0140), (0.62, 0.0175), (0.30, 0.0195))]
     soup.add('paint', fk.facing(pk.loft(np.array(rows), True, deg=60), (1, 0, 0)), both=True, group='door')
     soup.add('paint', fk.facing(pk.polygon(rows[-1]), (1, 0, 0)), both=True, group='door')
-    # the plate, its black foot, the flap's joints, the lock
+    # the plate and the flap in it (two panels with a fine joint), their black foot, the lock
     plate = [(-0.5185, 0.7930), (-0.5160, 0.7905), (-0.2900, 0.7905), (-0.2860, 0.7960), (-0.2860, 0.8075), (-0.2900, 0.8150), (-0.3500, 0.8290), (-0.4200, 0.8362), (-0.5080, 0.8385), (-0.5185, 0.8320)]
     q = fk.dense(sk.rounded(plate, [0.004, 0.004, 0.004, 0.004, 0.004, 0.006, 0.05, 0.05, 0.010, 0.010], 4), 0.003)
     pl = SH.seen(q[:, 0], q[:, 1], 'x', 1, far=1.3)
     soup.add('satin_black', fk.plaque(SH, X, fk.inset(SH, pl, -0.0020), 0.0024, 0.0008, bend=5.0, lmax=0.06), both=True, group='seals')
-    soup.add('paint', fk.plaque(SH, X, pl, 0.0135, 0.0040, depth=0.0100, seg=3, bend=3.0, lmax=0.06), both=True, group='door')
-    z0, z1 = -0.4655, -0.3460
+    z0, z1, foot = -0.4655, -0.3460, 0.7905
+    lay = lambda pts: SH.seen(*sk.resample(np.asarray(pts, float), 0.003).T, 'x', 1, far=1.3)
+    joint = lay(sk.rounded([(z0, foot), (z0, 0.8318), (z1, 0.8246), (z1, foot)], [0, 0.005, 0.005, 0], 3))
+    i, j = (int(np.argmin(np.hypot(q[:, 0] - z, q[:, 1] - foot))) for z in (z1, z0))
+    q = np.roll(q, -i, 0)
+    round_ = lay(np.vstack([[(z1, foot)], q[1:(j - i) % len(q)], [(z0, foot)]]))
+    shell, fine = raw(0.0040, 0.0100), pk.Edge(gap=0.0009)
+    for loop in (sk.chain((round_, shell), (joint, fine)), sk.chain((lay([(z0, foot), (z1, foot)]), shell), (joint[::-1], fine))):
+        p = pk.panel(SH, X, loop, h=0.05, tol=0.0003, bend=3.0, lmax=0.06)
+        p.P = p.P + SH.normal(p.P) * 0.0135
+        soup.add('paint', p, both=True, group='door')
     zz, yy = np.linspace(z0 + 0.002, z1 - 0.002, 12), 0.7895
     soup.add('satin_black', fk.facing(pk.loft(np.array([on_(zz, np.full(12, yy + v), np.full(12, h)) for v, h in ((0.0004, 0.0100), (-0.0006, 0.0040), (0.0020, -0.0030), (0.0120, -0.0060))]), False, deg=60), (0.4, -1, 0)), both=True, group='seals')
-    for z in (z0, z1):
-        y = np.linspace(0.7915, 0.8330 if z < -0.4 else 0.8262, 6)
-        soup.add('satin_black', fk.bead(SH, on_(np.full(6, z), y, np.full(6, 0.0134)), 0.0020, 0.0004, closed=False, sink=0.0004, seg=1, thin_=False), both=True, group='seals')
-    zz = np.linspace(z0, z1, 9)
-    soup.add('satin_black', fk.bead(SH, on_(zz, np.interp(zz, (z0, z1), (0.8325, 0.8256)), np.full(9, 0.0128)), 0.0020, 0.0006, closed=False, sink=0.0004, seg=1, thin_=False), both=True, group='seals')
     c = on_(np.array([-0.4940]), np.array([0.8150]), np.array([0.0135]))[0]
     n = SH.normal(c[None])[0]
     soup.add('satin_black', fk.turn([(0.0140, -0.0005), (0.0138, 0.0006), (0.0124, 0.0006)], c, n, 24, deg=35)[:3], both=True, group='seals')
@@ -518,7 +520,7 @@ DUCT = [(0.3510, 1.5510), (0.3300, 1.4800), (0.3130, 1.4280), (0.2990, 1.3900), 
 def bonnet(soup, L):
     o = np.array(sk.rounded(DUCT, [0.004, 0.05, 0.03, 0.003, 0.003, 0.003, 0.003, 0.03, 0.05], 5))
     ln = P.top_line(np.vstack([o, o[:1]]), BO, smooth=False)[:-1]
-    e = Edge(gap=0.0, r=0.0020, depth=0.0, lip=0.0, seg=2, seam=False)
+    e = raw(0.0020)
     b = P.bonnet(L, [fk.loop_of(ln, e)])
     soup.add('paint', b, group='bonnet')
     soup.add('paint', P.bonnet(L), mirror=True, group='bonnet')
@@ -580,8 +582,7 @@ def mirrors(soup, L):
         line.append(p)
     line = np.array(line)
     G = sk.Globe((0.8820, 0.9660, 0.3920), 1, 0.13)
-    front = Edge(gap=0.0, r=0.0008, depth=0.0, lip=0.0, seg=1, seam=False)
-    soup.add('paint', fk.arrays(pk.panel(MIRROR, G, fk.loop_of(line, front), h=0.045, tol=0.0003, bend=3.2, turn=24, lmin=0.005)), both=True, group='mirror')
+    soup.add('paint', fk.arrays(pk.panel(MIRROR, G, fk.loop_of(line, raw()), h=0.045, tol=0.0003, bend=3.2, turn=24, lmin=0.005)), both=True, group='mirror')
     # behind the rim: a narrow painted band, the black frame, the glass
     k = lambda s, dz: np.stack([c[0] + (line[:, 0] - c[0]) * s, c[1] + (line[:, 1] - c[1]) * s, MIRROR_Z(line[:, 0]) + dz], 1)
     rows = np.array([line, k(0.990, 0.0030), k(0.965, 0.0000), k(0.935, 0.0004), k(0.925, 0.0060)])
@@ -678,7 +679,7 @@ def rear_wing(soup, L):
     cz, cy, rot_ = -2.1590, 1.1270, math.radians(-38)
     u, v = 0.0390 * np.cos(a), 0.0225 * np.sin(a) * (1 + 0.25 * np.cos(a))
     ov = np.stack([np.full(32, 0.6720 + t + 0.0004), cy + u * math.sin(rot_) + v * math.cos(rot_), cz + u * math.cos(rot_) - v * math.sin(rot_)], 1)
-    soup.add('satin_black', pk.tube(ov, 0.0009, 4, closed=True), both=True, group='seals')
+    soup.add('paint', *fk.seam_strip(ov, np.broadcast_to([1.0, 0, 0], ov.shape), 0.0080, closed=True), both=True, group='wing')
     soup.add('satin_black', fk.turn([(0.0070, 0.0), (0.0068, 0.0010), (0.0050, 0.0012), (0.0044, -0.0010), (0.0, -0.0010)], (0.6720 + t, 1.1110, -2.1450), (1, 0, 0), 18, deg=40)[:3], both=True, group='seals')
     # the blade: a thin wing section, a narrow slot, the lip under its rear edge; both end inside the pods
     xs = np.linspace(-0.668, 0.668, 9)
@@ -739,8 +740,8 @@ def fk_inset2(o, w):
 
 def gap_backs(soup, L):
     """
-    A strip under every shut line, so that nobody looks through where three gaps meet: the paint's own material in the seam
-    texture's dark half, whose coordinate goes on across the gap at the panels' own pace (panelkit.SEAM).
+    A strip under the floors of the shut lines, so that nobody looks through where three gaps meet: the paint's own material
+    with the seam texture's coordinate on across the gap, as the floors have it (panelkit).
     """
     lines = [(SH, L[k]) for k in ('door_front', 'door_rear', 'wing_gap', 'lamp_side', 'foot', 'bonnet_side', 'boot_side', 'boot_tail', 'boot_low', 'tail_seam', 'stern_corner', 'quarter_gap', 'skirt_f', 'lamp_floor')]
     lines += [(BO, L['bonnet_front']), (BO, L['bonnet_lamp']), (NO, L['nose_low']), (HO, L['roof_joint']), (SH, L['bonnet_rear'])]
@@ -752,11 +753,11 @@ def gap_backs(soup, L):
         q = np.vstack([q[:1] - a * 0.009, q, q[-1:] + b * 0.009])
         n = body.normal(q)
         s = unit(np.cross(n, unit(np.gradient(q, axis=0))))
-        P_ = np.concatenate([q + s * 0.0110 - n * 0.0165, q - s * 0.0110 - n * 0.0165])
+        P_ = np.concatenate([q + s * 0.0050 - n * 0.0046, q - s * 0.0050 - n * 0.0046])
         T = pk.grid_tris(2, len(q))
         if pk.dot(np.cross(P_[T[:, 1]] - P_[T[:, 0]], P_[T[:, 2]] - P_[T[:, 0]]), n[T[:, 0] % len(q)]).sum() < 0:
             T = T[:, ::-1]
-        v = np.repeat(pk.seam_v([pk.HALF, -pk.HOLD]), len(q))
+        v = np.repeat(pk.seam_v([pk.IN_GAP, -pk.IN_GAP]), len(q))
         soup.add('paint', (P_, np.concatenate([n, n]), T), np.stack([np.ones(len(v)), v], 1), both=True, group='gaps')
 
 

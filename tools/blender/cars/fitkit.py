@@ -12,7 +12,7 @@ import numpy as np
 
 import panelkit as pk
 import surfkit as sk
-from panelkit import CUT, Edge, dot, unit
+from panelkit import CUT, dot, unit
 
 FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
 
@@ -75,30 +75,51 @@ def inset(body, P, w, step=0.004):
 
 def plaque(body, chart, P, lift=0.001, r=0.0010, depth=None, seg=2, **k):
     """a plate that follows the body: closed outline P on it, its face `lift` above, the rim rolled over"""
-    e = Edge(gap=0.0, r=r, depth=lift + 0.001 if depth is None else depth, lip=0.0, seg=seg, seam=False)
+    e = pk.raw(r, lift + 0.001 if depth is None else depth, seg=seg, flat=lift < 0.005)
     k = {'h': 0.05, 'tol': 0.0003, 'bend': 3.0, 'turn': 24.0, **k}
     return lifted(pk.panel(body, chart, loop_of(P, e), **k), body, lift)
 
 
 def band(body, chart, outer, inner, lift=0.0, **k):
     """a flat strip on a body between two closed lines (a pane's black border)"""
-    e = Edge(gap=0.0, r=0.0004, depth=0.0, lip=0.0, seg=1, seam=False)
+    e = pk.raw()
     k = {'h': 0.09, 'tol': 0.0004, 'bend': 3.5, 'turn': 26.0, **k}
     p = pk.panel(body, chart, loop_of(outer, e), [loop_of(inner, e)], **k)
     return lifted(p, body, lift) if lift else arrays(p)
 
 
 def bead(body, P, w, h, closed=True, sink=0.001, seg=3, thin_=True, deg=50):
-    """a rubber bead along a line on a body: w wide, h high, its top rounded"""
+    """a rubber bead along a line on a body: w wide, h high, its top rounded; lower than 4 mm: flat, with the body's normal"""
     P = np.asarray(P, float)
     if thin_:
         Q = np.vstack([P, P[:1]]) if closed else P
         i = pk.thin(Q, body.normal(Q), tol=0.0002, lmax=0.06, turn=14, nturn=14)
         P = Q[i[:-1]] if closed else Q[i]
+    if h < 0.004:
+        k = min(h, w * 0.3) / 2
+        N = body.normal(P)
+        _, s, u = pk.frames(P, N, closed)
+        V = np.stack([P + s * a + u * c for a, c in ((w / 2, -sink), (w / 2 - k, h), (k - w / 2, h), (-w / 2, -sink))], 1)
+        return V.reshape(-1, 3), np.repeat(N, 4, 0), pk.grid_tris(len(P), 4, closed, False)[:, ::-1]
     a = np.linspace(0, math.pi, 2 * seg + 1)
     k = min(h * 0.9, w / 2)
     prof = [(w / 2, -sink)] + [(math.copysign(w / 2 - k, math.cos(t)) * (abs(math.cos(t)) > 1e-9) + k * math.cos(t), h - k + k * math.sin(t)) for t in a] + [(-w / 2, -sink)]
     return pk.sweep(P, body.normal(P), prof, closed=closed, closed_profile=False, caps=False, deg=deg)
+
+
+def seam_strip(P, N, w=0.010, closed=False):
+    """
+    A joint drawn on paint, thinner than a pixel at any distance: a strip w either side of the line P (points just over the
+    paint, N the paint's normals there) that carries the seam texture across. For `Soup.add('paint', …)`: (part, uv).
+    """
+    P, N = np.asarray(P, float), pk.unit(N)
+    _, s, _ = pk.frames(P, N, closed)
+    V = np.concatenate([P + s * w, P - s * w])
+    T = pk.grid_tris(2, len(P), False, closed)
+    if dot(np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]), N[T[:, 0] % len(P)]).sum() < 0:
+        T = T[:, ::-1]
+    v = np.repeat(pk.seam_v([w, -w]), len(P))
+    return (V, np.concatenate([N, N]), T), np.stack([np.ones(len(v)), v], 1)
 
 
 def polar_plate(c, axis, r, up=(0, 1, 0), n=32, bulge=0.0, rings=3, sx=1.0, sy=1.0):
@@ -284,45 +305,69 @@ def in_cell(uv, x0, y0, x1, y1):
 
 # ---------------------------------------------------------------------------------------------------- extrusions, letters
 
-def prism(outline2, a, b, place, r=0.0, seg=2, deg=35.0):
+def over(place, q, h, e=2e-4):
+    """the normal of the surface place(u, v, h = const), looking towards growing h"""
+    q = np.asarray(q, float)
+    H = np.full(len(q), float(h))
+    du = place(q[:, 0] + e, q[:, 1], H) - place(q[:, 0] - e, q[:, 1], H)
+    dv = place(q[:, 0], q[:, 1] + e, H) - place(q[:, 0], q[:, 1] - e, H)
+    n = unit(np.cross(du, dv))
+    return n if dot(n, place(q[:, 0], q[:, 1], H + e) - place(q[:, 0], q[:, 1], H)).sum() > 0 else -n
+
+
+def prism(outline2, a, b, place, r=0.0, seg=2, deg=35.0, flat=None):
     """
     A flat outline (u, v) with thickness: `place(u, v, h)` → points, h from a (hidden end) to b (seen end, rim rolled by r).
-    For ribs, badges, brackets.
+    For ribs, badges, brackets. The roll belongs to the top up to its middle, then to the side; flat (what stands less than
+    5 mm over h = 0 unless told otherwise): the top's normal throughout.
     """
     Q = np.asarray(outline2, float)
     if pk.area2(Q) < 0:
         Q = Q[::-1]
+    n = len(Q)
     t1 = unit(Q - np.roll(Q, 1, 0))
     t2 = np.roll(t1, -1, 0)
     left = lambda t: np.stack([-t[:, 1], t[:, 0]], 1)
-    inn = pk.mitre(np.pad(left(t1), ((0, 0), (0, 1))), np.pad(left(t2), ((0, 0), (0, 1))), np.ones(len(Q)), np.ones(len(Q)))[:, :2]
+    inn = pk.mitre(np.pad(left(t1), ((0, 0), (0, 1))), np.pad(left(t2), ((0, 0), (0, 1))), np.ones(n), np.ones(n))[:, :2]
     sg = 1.0 if b > a else -1.0
-    rows = [(Q, np.full(len(Q), a))]
-    if r > 0:
-        for k in range(seg + 1):
-            w = k / seg * math.pi / 2
-            rows.append((Q + inn * r * (1 - math.cos(w)), np.full(len(Q), b - sg * r * (1 - math.sin(w)))))
-    else:
-        rows.append((Q, np.full(len(Q), b)))
-    V = np.stack([place(q[:, 0], q[:, 1], h) for q, h in rows])
-    side = pk.facet(V.reshape(-1, 3), pk.grid_tris(len(rows), len(Q), False, True), deg)
-    q, h = rows[-1]
-    idx = np.arange(len(q))
-    W, src, T = pk.triangulate(q, np.stack([idx, np.roll(idx, -1)], 1), lambda X: sk.inside(q, X))
-    top = place(W[:, 0], W[:, 1], np.full(len(W), b))
-    f = pk.facet(top, T, 60)
-    # which way round? the top must look away from the hidden end
-    low = place(W[:, 0], W[:, 1], np.full(len(W), a))
-    if dot(f[1].mean(0), (top - low).mean(0)) < 0:
-        f = (f[0], -f[1], f[2][:, ::-1])
-    c = V.reshape(-1, 3).mean(0)
-    if dot(np.cross(side[0][side[2][:, 1]] - side[0][side[2][:, 0]], side[0][side[2][:, 2]] - side[0][side[2][:, 0]]), side[0][side[2]].mean(1) - c).sum() < 0:
-        side = (side[0], -side[1], side[2][:, ::-1])
-    return pk.join([side, f])
+    flat = (abs(b) if a * b < 0 else abs(b - a)) < 0.005 if flat is None else flat
+    seg = 0 if r <= 0 else 1 if flat else seg
+    rows = [(Q, a), (Q, b - sg * r)]
+    for k in range(1, seg + 1):
+        w = k / seg * math.pi / 2
+        rows.append((Q + inn * r * (1 - math.cos(w)), b - sg * r * (1 - math.sin(w))))
+    X = [place(q[:, 0], q[:, 1], np.full(n, h)) for q, h in rows]
+    up = sg * over(place, Q, b)
+    i = np.arange(n); j = (i + 1) % n
+    e = unit(X[0][j] - X[0][i])
+    out = unit(np.cross(e, up))
+    if dot(out, place(Q[:, 0] + inn[:, 0] * 1e-4, Q[:, 1] + inn[:, 1] * 1e-4, np.full(n, a)) - X[0]).sum() > 0:
+        out = -out
+    before = np.roll(out, 1, 0)
+    soft = (dot(before, out) > math.cos(math.radians(deg)))[:, None]
+    both_ = unit(before + out)
+    s0, s1 = np.where(soft, both_, out), np.where(soft, both_, before)[j]          # a side's normal at its start and at its end
+    parts = []
+    c = np.arange(n)
+    T = np.concatenate([np.stack([c, c + n, c + 2 * n], 1), np.stack([c, c + 2 * n, c + 3 * n], 1)])
+    for k in range(len(rows) - 1):
+        V = np.concatenate([X[k], X[k + 1], X[k + 1][j], X[k][j]])
+        top_ = flat or (k > 0 and (k - 0.5) / seg >= 0.499)
+        N = np.concatenate([up, up, up[j], up[j]]) if top_ else np.concatenate([s0, s0, s1, s1])
+        fn = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+        t = T if dot(fn, np.concatenate([out, out])).sum() >= 0 else T[:, ::-1]
+        ok = np.linalg.norm(fn, axis=1) > 1e-13
+        parts.append((V, N, t[ok]))
+    q = rows[-1][0]
+    W, _, T = pk.triangulate(q, np.stack([i, j], 1), lambda Z: sk.inside(q, Z))
+    V, N = place(W[:, 0], W[:, 1], np.full(len(W), b)), sg * over(place, W, b)
+    fn = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+    parts.append((V, N, T if dot(fn, N[T[:, 0]]).sum() >= 0 else T[:, ::-1]))
+    return pk.join(parts)
 
 
 def letters(text, height, place, h0=-0.001, h1=0.0008, font=FONT, index=0, spacing=1.0, shear=0.0, wide=1.0, res=2, bevel=0.0):
-    """raised letters: capital height `height`, centred on (0, 0); place(u, v, h) → points"""
+    """raised letters: capital height `height`, centred on (0, 0); place(u, v, h) → points; everything has the ground's normal"""
     cu = bpy.data.curves.new('letters', 'FONT')
     cu.body = text
     cu.font = bpy.data.fonts.load(font, check_existing=True)
@@ -346,15 +391,14 @@ def letters(text, height, place, h0=-0.001, h1=0.0008, font=FONT, index=0, spaci
     x, y = V[:, 0] * k * wide, V[:, 1] * k
     x -= 0.5 * (x.min() + x.max())
     y -= 0.5 * height
-    h = np.where(V[:, 2] > 0, h1, h0)
-    P = place(x, y, h)
-    p, n, t = pk.facet(P, T, 30)
-    a, b = place(np.zeros(1), np.zeros(1), np.zeros(1))[0], place(np.zeros(1), np.zeros(1), np.full(1, 0.001))[0]
-    e = place(np.full(1, 0.001), np.zeros(1), np.zeros(1))[0] - a
-    f = place(np.zeros(1), np.full(1, 0.001), np.zeros(1))[0] - a
-    if np.cross(e, f) @ (b - a) < 0:
-        n, t = -n, t[:, ::-1]
-    return p, n, t
+    T = T[(V[T][..., 2] > 0).any(1)]                                       # (nobody sees their backs)
+    P = place(x, y, np.where(V[:, 2] > 0, h1, h0))
+    N = over(place, np.stack([x, y], 1), h1)
+    fn = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    top = (V[T][..., 2] > 0).all(1)
+    if dot(fn[top], N[T[top][:, 0]]).sum() < 0:
+        T = T[:, ::-1]
+    return P, N, T
 
 
 # ---------------------------------------------------------------------------------------------------- the older kit's meshes
@@ -447,8 +491,8 @@ def wheel_star(face, sides, r_in, r_out, n, thick=0.026, roll=0.0045, seam=True,
     inner = pol(np.full(40, r_in), np.linspace(-a0, a0, 40))
     outer = pol(np.full(24, r_out), np.linspace(a1, -a1, 24))
     up = lambda s: pol(np.linspace(r_in, pts[0, 0], 12), np.full(12, s * a0))
-    win = Edge(gap=0.0, r=roll, depth=thick, lip=0.0, seg=3, seam=False, to=(-1, 0, 0))
-    hub = Edge(gap=0.0004, r=0.0009, depth=0.004, lip=0.0, seg=2, seam=False) if seam else CUT
+    win = pk.raw(roll, thick, to=(-1, 0, 0))
+    hub = pk.raw(0.0, 0.004, gap=0.0004, flat=True) if seam else CUT
     loop = sk.chain((on(inner), hub), (on(up(1)), CUT), (on(right), win), (on(outer), CUT), (on(left)[::-1], win), (on(up(-1))[::-1], CUT), near=0.003)
     k = {'h': 0.024, 'tol': 0.0002, 'bend': 3.0, 'turn': 22.0, 'lmin': 0.004, **k}
     return round_x(arrays(pk.panel(body, sk.Flat('x', 1, 0.3, 0.5), loop, **k)), n), body

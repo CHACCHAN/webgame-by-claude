@@ -2,11 +2,13 @@
 Panels cut out of a body given as a formula (surfkit.Body), and the plain solids that go with them (Blender side).
 
   * `panel()`: a panel is an outline on the body: a mesh as fine as the shape asks (error of the surface and of its
-    normal, creases as edges), the outline moved in by half the gap, a rolled edge and a flange down into the gap.
+    normal, creases as edges), the outline moved in by half the gap, a flange and a floor in the gap.
     Every vertex carries the body's own normal, so a highlight does not know about the triangles.
-  * the seam: a panel's UV is (how much sky the vertex sees, distance from the panel's edge). One small texture
+  * the seam: a panel's UV is (how much sky the vertex sees, distance from the gap's middle). One small texture
     (`panel_seams`) turns them into the shade of the car's own shape on the paint and the dark line of the gap; being
     a texture the line stays closed at any distance, where 4 mm of geometry break into dots.
+  * thin shapes: at 5 m a pixel is 5 mm wide and shows what its middle hits. So nothing thinner than that has a normal
+    of its own: the gaps, rolled edges, low plates and beads take the normal of the large face beside them (`Edge`).
   * `Soup`: all parts as plain arrays with their own normals, per moving node and material; `emit()` makes Blender
     objects of them (plain materials go into the car's atlas, car_common.Atlas).
   * `sweep`, `lathe`, `loft`, `slab`, `bevel_box` ...: seals, rims, bowls, arms. `facet()` gives a raw mesh area-weighted
@@ -25,10 +27,13 @@ from mathutils.kdtree import KDTree
 
 import surfkit as sk
 
-# The seam's texture runs from the middle of a gap this far out over the panel, and as far as HOLD down the flange and over
-# the strip under the gap, where it is all dark: one coordinate across the whole gap, so that a gap thinner than a pixel is
-# drawn by the texture's smaller levels as an even line instead of a row of dashes. HALF: half a gap.
-SEAM, HOLD, HALF = 0.020, 0.016, 0.0021
+# The seam's texture lies across a whole gap: dark in the middle, a soft shade on the panels' edges either side, SEAM out over
+# the panel it belongs to and HOLD over the one opposite. A panel runs flat to its edge, HALF from the middle; the gap's flange
+# and floor carry the same coordinate on between HALF and −HALF at the panel's own pace, with the panel's own normal. So a
+# pixel shows the same whether its middle hits panel, flange or floor, and from afar the texture's smaller levels draw a gap
+# thinner than a pixel as an even, faint line instead of a row of dashes.
+SEAM, HOLD, HALF = 0.020, 0.012, 0.0021
+IN_GAP = HALF - 0.0001                        # the coordinate of what lies in a gap begins a hair below the panel's edge (`shade_paint` tells them by it)
 
 
 def seam_v(d):
@@ -49,13 +54,23 @@ def dot(a, b):
 
 class Edge:
     """
-    How a panel ends along a line: half the gap, the radius of the roll, the depth of the flange and the lip under
-    the gap (so that nobody looks through); `seam`: the gap's dark line is painted along it; `to`: the flange's
-    direction (default: straight into the body).
+    How a panel ends along a line.
+    `seam` (a shut line): the panel runs flat to `gap`, half the gap's width, from the line, goes down by `depth` and closes the
+    gap with a floor; all of it has the panel's normal and the seam texture's coordinate (SEAM, above).
+    Otherwise an edge that shows (an arch, the rim of an opening, a hem): rolled over with radius r in `seg` steps, then a
+    flange `depth` deep along `to` (default: straight into the body). A roll of a few millimetres is thinner than a pixel, and
+    normals that turn over it sparkle: its first half has the panel's normal, the second the flange's; `flat`: the panel's
+    normal throughout (for steps of less than 5 mm).
     """
 
-    def __init__(self, gap=0.0020, r=0.0022, depth=0.010, lip=0.006, seg=3, seam=True, to=None):
-        self.gap, self.r, self.depth, self.lip, self.seg, self.seam, self.to = gap, r, depth, lip, seg, seam, to
+    def __init__(self, gap=0.0021, r=0.0, depth=0.004, seg=2, seam=True, to=None, flat=False):
+        self.gap, self.r, self.depth, self.seam, self.to, self.flat = gap, 0.0 if seam else r, depth, seam, to, flat
+        self.seg = 0 if self.r <= 0 else 1 if flat else seg
+
+
+def raw(r=0.0, depth=0.0, gap=0.0, **k):
+    """the edge of a hole, a pane or a plate that ends as it is (r: rolled over)"""
+    return Edge(gap, r, depth, seam=False, **k)
 
 
 GAP = Edge()
@@ -262,7 +277,7 @@ def panel(body, chart, outer, holes=(), creases=(), h=0.075, tol=None, bend=None
 
     # the row where the seam's texture ends
     for G, E, N, R0, D, n1, n2 in strips:
-        o = np.array([SEAM - HALF - e.r * math.pi / 2 if e is not None and e.seam else 0.0 for e in E])
+        o = np.array([SEAM - HALF if e is not None and e.seam else 0.0 for e in E])
         if not o.any():
             continue
         w = (np.roll(o, 1) > 0) & (o > 0)
@@ -357,9 +372,7 @@ def panel(body, chart, outer, holes=(), creases=(), h=0.075, tol=None, bend=None
     out.P, out.N, out.T = Pv[used], Nv[used], no[T]
     out.hand = hand
     sA, sB = segA[seamed], segB[seamed]
-    r_ = np.concatenate([[e.r if e is not None else 0.0 for e in s[1]] for s in strips])[seamed]
-    d = sk.to_segments(out.P, sA, sB) if len(sA) else np.full(len(out.P), SEAM)
-    out.d = np.minimum(d + (HALF + np.median(r_) * math.pi / 2 if len(r_) else 0), SEAM)
+    out.d = np.minimum(sk.to_segments(out.P, sA, sB) + HALF, SEAM) if len(sA) else np.full(len(out.P), SEAM)
     fit_normals(body, out)
     # (the outlines' vertices came first: the rolls start with the very normals the panel ends with)
     first = np.full(bound, -1)
@@ -367,54 +380,68 @@ def panel(body, chart, outer, holes=(), creases=(), h=0.075, tol=None, bend=None
     first[s_[(s_ >= 0) & (s_ < bound)]] = np.nonzero((s_ >= 0) & (s_ < bound))[0]
     if hand < 0:
         out.T = out.T[:, ::-1]
-    # the edges: roll, flange, lip
+    # the edges
     out.rings = []
     parts = [(out.P, out.N, out.T, out.d)]
     begin = 0
     for G, E, N, R0, D, n1, n2 in strips:
-        i = first[begin:begin + len(G)]
+        n = len(G)
+        i = first[begin:begin + n]
+        begin += n
         N0 = np.where((i >= 0)[:, None], out.N[i], body.normal(R0))
-        begin += len(G)
-        seg = max([e.seg for e in E if e is not None] or [0])
-        r = np.array([e.r if e is not None else 0.0 for e in E])
-        r = np.maximum(r, np.roll(r, 1))
-        I = unit(D)
-        rr = [(R0, N0, HALF + r * math.pi / 2)]
-        for k in range(1, seg + 1):
-            a = k / seg * math.pi / 2
-            rr.append((R0 - D * math.sin(a) - N * (r * (1 - math.cos(a)))[:, None], unit(N * math.cos(a) - I * math.sin(a)), HALF + r * (math.pi / 2 - a)))
-        end = rr[-1][0]
-        dp = np.array([e.depth if e is not None else 0.0 for e in E]); dp = np.maximum(dp, np.roll(dp, 1))
-        lp = np.array([e.lip if e is not None else 0.0 for e in E]); lp = np.maximum(lp, np.roll(lp, 1))
-        to = np.stack([(-n if e is None or e.to is None else unit(np.array(e.to, float))) for e, n in zip(E, N)])
-        ringP = [end]
-        tail = []
-        if dp.any():
-            down = end + to * dp[:, None]
-            nI = unit(-I - to * dot(-I, to)[:, None])
-            tail.append(((end, nI, np.full(len(G), HALF)), (down, nI, HALF - dp)))
-            ringP.append(down)
-            if lp.any():
-                tail.append(((down, -to, HALF - dp), (down - I * lp[:, None], -to, HALF - dp - lp)))
-        on_ = np.array([e is not None for e in E])
-        seamy = np.array([e is not None and e.seam for e in E])
-        both = seamy | np.roll(seamy, 1)
-        pairs = list(zip(rr[:-1], rr[1:])) + tail
-        for (p0, m0, s0), (p1, m1, s1) in pairs:
-            n = len(G)
-            i = np.nonzero(on_)[0]
-            j = (i + 1) % n
-            quad = np.stack([i, i + n, j + n, j], 1)
-            t = np.concatenate([quad[:, [0, 1, 2]], quad[:, [0, 2, 3]]])
+        d0 = np.where(i >= 0, out.d[i], SEAM)
+        own = lambda name, sel: (lambda v: np.maximum(v, np.roll(v, 1)))(np.array([getattr(e, name) if q else 0.0 for e, q in zip(E, sel)], float))
+        seams = np.array([e is not None and e.seam for e in E])
+        free = np.array([e is not None and not e.seam for e in E])
+        wide = mitre(n1, n2, np.ones(n), np.ones(n))                            # one metre in from both sides of every corner
+        I = unit(wide)
+
+        def strip(sel, p0, p1, m0, m1, s0, s1):
+            """quads between two rows of points along the chosen sides; m0, m1: (normals at a side's start, at its end)"""
+            k = np.nonzero(sel)[0]
+            if not len(k):
+                return
+            j, q = (k + 1) % n, len(k)
+            pp = np.concatenate([p0[k], p1[k], p1[j], p0[j]])
+            nn = np.concatenate([m0[0][k], m1[0][k], m1[1][j], m0[1][j]])
+            ss = np.concatenate([s0[k], s1[k], s1[j], s0[j]])
+            c = np.arange(q)
+            t = np.concatenate([np.stack([c, c + q, c + 2 * q], 1), np.stack([c, c + 2 * q, c + 3 * q], 1)])
             if hand < 0:
                 t = t[:, ::-1]
-            pp, nn = np.concatenate([p0, p1]), np.concatenate([m0, m1])
-            ss = np.concatenate([np.where(both, s0, SEAM), np.where(both, s1, SEAM)])
-            ar = np.linalg.norm(np.cross(pp[t[:, 1]] - pp[t[:, 0]], pp[t[:, 2]] - pp[t[:, 0]]), axis=1)
-            t = t[ar > 1e-12]
+            t = t[np.linalg.norm(np.cross(pp[t[:, 1]] - pp[t[:, 0]], pp[t[:, 2]] - pp[t[:, 0]]), axis=1) > 1e-12]
             if len(t):
                 parts.append((pp, nn, t, ss))
-        out.rings.append(dict(P=ringP[0], end=ringP[-1], I=I, N=N, G=G, E=E))
+
+        # shut lines: down, and across the gap to just under the panel opposite
+        if seams.any():
+            dp, gp = own('depth', seams), own('gap', seams)
+            down = R0 - N * dp[:, None]
+            m = (N0, N0)
+            top = np.full(n, IN_GAP)
+            strip(seams, R0, down, m, m, top, np.maximum(HALF - dp, -IN_GAP))
+            strip(seams & (np.array([e.gap if e is not None else 0.0 for e in E]) > 0), down, down - wide * (2 * gp + 0.0004)[:, None], m, m, top, np.full(n, -IN_GAP))
+        # edges that show: the roll, then the flange; corners keep a normal for each side
+        end = R0 - D - N * own('r', free)[:, None]
+        far = end
+        if free.any():
+            r, dp = own('r', free), own('depth', free)
+            to = np.stack([(-m if e is None or e.to is None else unit(np.array(e.to, float))) for e, m in zip(E, N)])
+            soft = (dot(n1, n2) > 0.8)[:, None]
+            out_ = lambda m: unit(-m + to * dot(m, to)[:, None])
+            side = (out_(np.where(soft, I, n2)), out_(np.where(soft, I, n1)))
+            face = (N0, N0)
+            seg = max(e.seg for e, q in zip(E, free) if q)
+            level = np.array([bool(e is not None and e.flat) for e in E])
+            row = [R0 - D * math.sin(a) - N * (r * (1 - math.cos(a)))[:, None] for a in np.linspace(0, math.pi / 2, seg + 1)] if seg else [R0]
+            for k in range(seg):
+                mm = face if (k + 0.5) / seg <= 0.501 else side
+                strip(free & ~level, row[k], row[k + 1], mm, mm, d0, d0)
+                strip(free & level, row[k], row[k + 1], face, face, d0, d0)
+            far = end + to * dp[:, None]
+            strip(free & ~level, end, far, side, side, d0, d0)
+            strip(free & level, end, far, face, face, d0, d0)
+        out.rings.append(dict(P=end, end=far, I=I, N=N, G=G, E=E))
     P_, N_, T_, d_ = [], [], [], []
     b = 0
     for p, n, t, s in parts:
@@ -698,7 +725,7 @@ def plate(P, look, uv=None):
 
 
 def bevel_box(centre, size, r=0.004, seg=2, turn=None):
-    """a box with rounded edges; turn: a 3 × 3 matrix"""
+    """a box with rounded edges (each face keeps its own normal to the middle of the roll); turn: a 3 × 3 matrix"""
     s = np.asarray(size, float) / 2
     r = min(r, s.min() * 0.98)
     g = [np.concatenate([-(s[k] - r) - r * np.cos(np.linspace(0, math.pi / 2, seg + 1)), (s[k] - r) + r * np.sin(np.linspace(0, math.pi / 2, seg + 1))]) for k in range(3)]
@@ -726,6 +753,9 @@ def bevel_box(centre, size, r=0.004, seg=2, turn=None):
         a = np.abs(fn)
         keep.append((f == idx) & (fn[:, k] * sg >= a.max(1) - 1e-9))
     T = T[np.any(keep, 0)]
+    N = np.zeros_like(P)
+    for idx in range(6):
+        N[idx * m * m:(idx + 1) * m * m, idx // 2] = (-1, 1)[idx % 2]
     if turn is not None:
         M = np.asarray(turn, float)
         P, N = P @ M.T, N @ M.T
@@ -846,10 +876,9 @@ def emit(soup, nodes, material, atlases, live):
 # ---------------------------------------------------------------------------------------------------- the seams' texture and the sky share
 
 def seam_image(new_image, w=256, h=64):
-    """u: the share of the sky a vertex sees (linear light); v: across the gap (`seam_v`): dark up to the rolled edge"""
-    d = ((np.arange(h) + 0.5) / h * (SEAM + HOLD) - HOLD) * 1000                   # mm from the gap's middle
-    line = np.clip((d - 2.3) / 3.3, 0, 1)
-    line = 0.02 + 0.98 * line * line * (3 - 2 * line)
+    """u: the share of the sky a vertex sees (linear light); v: across a gap (`seam_v`): dark in it, a soft shade beside it"""
+    a = np.abs((np.arange(h) + 0.5) / h * (SEAM + HOLD) - HOLD) * 1000              # mm from the gap's middle
+    line = np.where(a < HALF * 1000, 0.02, 1 - 0.55 * np.exp(-(a - HALF * 1000) / 2.2))
     u = np.linspace(0, 1, w)
     lin = u[None, :] * line[:, None]
     s = np.where(lin <= 0.0031308, lin * 12.92, 1.055 * np.power(np.maximum(lin, 1e-9), 1 / 2.4) - 0.055)
@@ -943,7 +972,7 @@ def shade_paint(objects, bvh, floor=0.42, power=0.8, rays=40):
     The sky share into the paint's u (its texture's across). What lies in a gap takes the share of the panel beside it: the
     texture's v darkens it already, and a line a pixel wide must not change with what its middle happens to hit.
     """
-    edge = float(seam_v(HALF + 0.0036))
+    edge = float(seam_v((HALF + IN_GAP) / 2))
     layers, spots, shares = [], [], []
     for o in objects:
         P, N, _ = mesh_arrays(o)
