@@ -30,6 +30,8 @@ export interface Relief {
   /** lattice point (0 … N) */
   p(i: number, j: number): number;
   at(x: number, z: number): number;
+  /** whether its height is known at a lattice point (a bridge's deck reaches only so far); without this it is everywhere */
+  has?(i: number, j: number): boolean;
 }
 /**
  * The way up from a surface at a place, from its slope over 4 m. Beside a wall the lattice jumps: there the side counts
@@ -98,8 +100,8 @@ export interface Mesh2 {
   own: Uint8Array;
 }
 
-/** the points of a side that its profile needs (indices 0 … N), to 2 cm */
-function profile(y: (k: number) => number, tolerance: number, out: number[]) {
+/** the points of a side that its profile needs (indices 0 … N), to 2 cm; of a side known in part each stretch by itself, with its ends */
+function profile(y: (k: number) => number, tolerance: number, out: number[], has?: (k: number) => boolean) {
   const go = (a: number, b: number) => {
     let worst = tolerance, at = -1;
     for (let k = a + 1; k < b; k++) {
@@ -111,7 +113,16 @@ function profile(y: (k: number) => number, tolerance: number, out: number[]) {
     out.push(at);
     go(at, b);
   };
-  go(0, N);
+  if (!has) return go(0, N);
+  for (let a = 0; a <= N; a++) {
+    if (!has(a)) continue;
+    let b = a;
+    while (b < N && has(b + 1)) b++;
+    if (a > 0) out.push(a);
+    go(a, b);
+    if (b < N && b > a) out.push(b);
+    a = b;
+  }
 }
 
 export interface GroundOptions {
@@ -142,12 +153,12 @@ export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: G
     if (x === 0) walls[2].push(z);
     if (x === SIDE) walls[3].push(z);
   }
-  for (const [q, [f, put]] of ([
-    [(k: number) => h.p(k, 0), (k: number) => point(k * CM, 0)], [(k: number) => h.p(k, N), (k: number) => point(k * CM, SIDE)],
-    [(k: number) => h.p(0, k), (k: number) => point(0, k * CM)], [(k: number) => h.p(N, k), (k: number) => point(SIDE, k * CM)],
+  for (const [q, [f, put, has]] of ([
+    [(k: number) => h.p(k, 0), (k: number) => point(k * CM, 0), (k: number) => h.has!(k, 0)], [(k: number) => h.p(k, N), (k: number) => point(k * CM, SIDE), (k: number) => h.has!(k, N)],
+    [(k: number) => h.p(0, k), (k: number) => point(0, k * CM), (k: number) => h.has!(0, k)], [(k: number) => h.p(N, k), (k: number) => point(SIDE, k * CM), (k: number) => h.has!(N, k)],
   ] as const).entries()) {
     side.length = 0;
-    profile(f, o.fine, side);
+    profile(f, o.fine, side, h.has && has);
     for (const k of side) if (walls[q].every((w) => Math.abs(w - k * CM) > 70)) put(k);
   }
   // the borders, cut finer where the land bends under them; the lattice cells they pass through take no lattice point
@@ -205,7 +216,7 @@ export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: G
   for (let step = 8; step >= 1; step >>= 1) {
     const s2 = step * 2;
     for (let j = 0; j <= N; j += step) for (let i = 0; i <= N; i += step) {
-      if (i === 0 || j === 0 || i === N || j === N || near[j * (N + 1) + i]) continue;
+      if (i === 0 || j === 0 || i === N || j === N || near[j * (N + 1) + i] || (h.has && !h.has(i, j))) continue;
       const ci = i % s2 !== 0, cj = j % s2 !== 0;
       if (step === 8 ? false : !ci && !cj) continue;
       if (step < 8) {
