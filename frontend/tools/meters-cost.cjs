@@ -104,22 +104,24 @@ async function measure(p, { events, layers }) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ executablePath, headless: true, args: ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU'] });
+  const args = ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU'];
   const all = [];
-  for (const [course, ids] of [[process.env.COURSE || 'oboro-downhill', IDS.filter((i) => !JETS.includes(i))], ['edwards', IDS.filter((i) => JETS.includes(i))]]) {
-    if (!ids.length) continue;
-    for (let round = 0; round < ROUNDS; round++)
-      for (const cluster of round % 2 ? [false, true] : [true, false]) {
-        const p = await page(browser, course, cluster);
+  // (both at once, each in a browser of its own: whatever else the machine does, it does to both)
+  await Promise.all([true, false].map(async (cluster) => {
+    const browser = await chromium.launch({ executablePath, headless: true, args });
+    for (const [course, ids] of [[process.env.COURSE || 'oboro-downhill', IDS.filter((i) => !JETS.includes(i))], ['edwards', IDS.filter((i) => JETS.includes(i))]]) {
+      if (!ids.length) continue;
+      const p = await page(browser, course, cluster);
+      for (let round = 0; round < ROUNDS; round++)
         for (const id of ids) {
           await race(p, id, cluster);
           all.push({ id, how: cluster ? 'with' : 'without', ...(await measure(p, await trace(browser, p, false))) });
           if (!cluster) all.push({ id, how: 'bare', ...(await measure(p, await trace(browser, p, true))) });
         }
-        await p.context().close();
-      }
-  }
-  await browser.close();
+      await p.context().close();
+    }
+    await browser.close();
+  }));
   if (process.env.OUT) fs.writeFileSync(process.env.OUT, JSON.stringify(all, null, 1));
   if (process.env.SHOW) console.log(JSON.stringify(all, null, 1));
   const mean = (id, how, f) => {
