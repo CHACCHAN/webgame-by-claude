@@ -21,7 +21,9 @@ const STEP_Y = 2;
  * What the ground is made of. `wall`: the top of a wall between two streets or tracks at different heights; `void`:
  * open over an underpass; `air`: where a deck ends over what lies below it, `void` there: where it meets the ground
  */
-export const KIND = { road: 0, pavement: 1, island: 2, lot: 3, green: 4, wood: 5, dirt: 6, gravel: 7, ballast: 8, water: 9, void: 10, site: 12, air: 15, wall: 17 } as const;
+export const KIND = { road: 0, pavement: 1, island: 2, lot: 3, green: 4, wood: 5, dirt: 6, gravel: 7, ballast: 8, water: 9, void: 10, tarred: 11, site: 12, tiled: 13, earth: 14, air: 15, wall: 17 } as const;
+/** the ground round the buildings, by what covers it: concrete, asphalt, slabs or tiles, earth and gravel */
+export const isLot = (kind: number) => kind === KIND.lot || kind === KIND.tarred || kind === KIND.tiled || kind === KIND.earth;
 
 export interface Border {
   left: number;

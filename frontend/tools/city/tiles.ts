@@ -8,9 +8,11 @@ import { cpus } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { despeckle, tidy, trace } from './arcs';
 import { AREA, TILE } from './area';
-import { Joints, jointsOf, pieces, steps } from './cliffs';
+import { Joints, jointsOf, pieces, steps, type Piece } from './cliffs';
 import { Owners, Sides, WALL } from './land';
 import type { Edge, Rail } from './network';
+import { plots, plotOf, PLOT, type Plot } from './parcels';
+import type { RawBuilding } from './plateau';
 import { Grid } from './raster';
 import { openings, underpasses, type Underpass } from './under';
 import type { Border } from '../../src/game/city/format';
@@ -30,6 +32,44 @@ export interface TileGround {
   mid: number;
   /** in centimetres from the tile's corner; heights over the sea */
   arcs: Border[];
+}
+
+/**
+ * Of borders given in two versions, the coarse one wherever it meets no other border: a strip narrower than what the
+ * thinning moves would else be crossed by its own far side. Returns the versions taken.
+ */
+export function apart(coarse: number[][], fine: number[][]): { lines: number[][]; kept: number } {
+  const lines = coarse.map((l, k) => (l === fine[k] ? l : l.slice()));
+  let kept = 0;
+  for (let round = 0; round < 6; round++) {
+    // (every segment by the squares of 4 m its box touches)
+    const by = new Map<number, number[]>(), segs: number[] = [], S = 4;
+    lines.forEach((l, a) => {
+      for (let q = 0; q + 3 < l.length; q += 2) {
+        const n = segs.length;
+        segs.push(l[q], l[q + 1], l[q + 2], l[q + 3], a, q >> 1);
+        for (let i = Math.floor(Math.min(l[q], l[q + 2]) / S); i <= Math.floor(Math.max(l[q], l[q + 2]) / S); i++) for (let j = Math.floor(Math.min(l[q + 1], l[q + 3]) / S); j <= Math.floor(Math.max(l[q + 1], l[q + 3]) / S); j++) {
+          const k = (i + 5000) * 16384 + j + 5000;
+          (by.get(k) ?? by.set(k, []).get(k)!).push(n);
+        }
+      }
+    });
+    const bad = new Set<number>(), side = (ax: number, az: number, bx: number, bz: number, x: number, z: number) => (bx - ax) * (z - az) - (bz - az) * (x - ax);
+    for (const cell of by.values()) for (let u = 0; u < cell.length; u++) for (let v = u + 1; v < cell.length; v++) {
+      const p = cell[u], q = cell[v], a = segs[p + 4], b = segs[q + 4];
+      const ca = lines[a] !== fine[a], cb = lines[b] !== fine[b];
+      if ((!ca && !cb) || (a === b && Math.abs(segs[p + 5] - segs[q + 5]) < 2)) continue;
+      const [ax, az, bx, bz] = segs.slice(p, p + 4), [cx, cz, dx, dz] = segs.slice(q, q + 4);
+      // (borders that end at one place touch there; anything past it is a crossing)
+      const e = 1e-6, s1 = side(ax, az, bx, bz, cx, cz), s2 = side(ax, az, bx, bz, dx, dz), s3 = side(cx, cz, dx, dz, ax, az), s4 = side(cx, cz, dx, dz, bx, bz);
+      if (!(((s1 > e && s2 < -e) || (s1 < -e && s2 > e)) && ((s3 > e && s4 < -e) || (s3 < -e && s4 > e)))) continue;
+      if (ca) bad.add(a);
+      if (cb) bad.add(b);
+    }
+    if (!bad.size) break;
+    for (const a of bad) (lines[a] = fine[a]), kept++;
+  }
+  return { lines, kept };
 }
 
 /** the tiles that are built in full */
@@ -57,7 +97,7 @@ export function zone(): Uint8Array {
   return on;
 }
 
-const BLOCK = 1024, MARGIN = 40;
+const BLOCK = 1024, MARGIN = 48;
 const blocks = () => {
   const on = zone(), out: [number, number][] = [], n = BLOCK / TILE;
   for (let b = 0; b < TZ / n; b++) for (let a = 0; a < TX / n; a++) {
@@ -88,7 +128,14 @@ function shard(k: number, n: number) {
     const { g, i0, j0, w, h } = view!, i = Math.floor((x - AREA.x0) / CELL) - i0, j = Math.floor((z - AREA.z0) / CELL) - j0;
     return i < 0 || j < 0 || i >= w || j >= h ? LOT : g[j * w + i];
   }, new Owners(edges, prof.y, prof.ramps, prof.rails));
+  // the buildings of these blocks (a line's first corner says whether it is worth reading)
+  const boxes = mine.map(([a, b]) => [AREA.x0 + a * BLOCK - 200, AREA.z0 + b * BLOCK - 200]), houses: Plot[] = [];
+  for (const line of readFileSync(path.join(work, 'buildings.ndjson'), 'utf8').split('\n')) {
+    const m = /"ring":\[(-?[\d.]+),(-?[\d.]+)/.exec(line);
+    if (m && boxes.some(([x, z]) => +m[1] > x && +m[1] < x + BLOCK + 400 && +m[2] > z && +m[2] < z + BLOCK + 400)) houses.push(plotOf(JSON.parse(line) as RawBuilding));
+  }
   const out: string[] = [];
+  let narrow = 0;
   for (const [a, b] of mine) {
     const i0 = Math.max(0, (a * BLOCK - MARGIN) / CELL), i1 = Math.min(nx, ((a + 1) * BLOCK + MARGIN) / CELL), j0 = Math.max(0, (b * BLOCK - MARGIN) / CELL), j1 = Math.min(nz, ((b + 1) * BLOCK + MARGIN) / CELL);
     const w = i1 - i0, h = j1 - j0;
@@ -99,6 +146,7 @@ function shard(k: number, n: number) {
     };
     const g = window(file), road = window(shares), all = window(alls);
     for (let q = 0; q < g.length; q++) if (g[q] === PLAZA) g[q] = LOT;
+    plots(g, w, h, AREA.x0 + i0 * CELL, AREA.z0 + j0 * CELL, CELL, houses, LOT, (kind) => kind <= 2, PLOT.tarred);
     const v = new Grid(AREA.x0 + i0 * CELL, AREA.z0 + j0 * CELL, CELL, w, h);
     for (const r of voids) v.fill(r);
     tidy(g, w, h);
@@ -110,12 +158,14 @@ function shard(k: number, n: number) {
     view = { g: g.slice(), i0, j0, w, h };
     for (let q = 0; q < g.length; q++) if (v.data[q] >= 128) g[q] = VOID;
     const X0 = AREA.x0 + i0 * CELL, Z0 = AREA.z0 + j0 * CELL, tiles = new Map<number, TileGround>();
+    const parts = new Map<number, { left: number; right: number; c: Piece }[]>();
     const T = BLOCK / TILE;
     for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) {
       const ti = a * T + i, tj = b * T + j;
       if (!on[tj * TX + ti]) continue;
       const mx = Math.round(((ti + 0.5) * TILE) / CELL) - i0, mz = Math.round(((tj + 0.5) * TILE) / CELL) - j0;
       tiles.set(tj * TX + ti, { i: ti, j: tj, mid: g[mz * w + mx], arcs: [] });
+      parts.set(tj * TX + ti, []);
     }
     // (a kerb or a gutter, else the pavement's outer edge: where in its cells it runs is known)
     const known = (l: number, r: number) => (l === VOID || r === VOID || l === WALL || r === WALL ? null : l === 0 || r === 0 ? road : l === 1 || r === 1 ? all : null);
@@ -128,24 +178,34 @@ function shard(k: number, n: number) {
       for (let q = 0; q < p.length; q += 2) if (tiles.has(Math.floor((p[q + 1] - AREA.z0) / TILE) * TX + Math.floor((p[q] - AREA.x0) / TILE))) return true;
       return false;
     });
-    for (const s of steps(arcs, sides)) for (const c of pieces(s, TILE, AREA.x0, AREA.z0)) {
-      const t = tiles.get(c.j * TX + c.i), ox = AREA.x0 + c.i * TILE, oz = AREA.z0 + c.j * TILE, cm = (v: number) => Math.min(TILE * 100, Math.max(0, Math.round(v * 100)));
-      if (!t) continue;
-      const e: Border = { left: s.left, right: s.right, closed: c.closed, pts: [] }, y: number[] = [];
-      for (let q = 0; q < c.x.length; q++) {
-        const x = cm(c.x[q] - ox), z = cm(c.z[q] - oz), m = e.pts.length;
-        if (m && x === e.pts[m - 2] && z === e.pts[m - 1]) continue;
-        e.pts.push(x, z);
-        if (c.l && c.r) y.push(Math.round(c.l[q] * 100), Math.round(c.r[q] * 100));
-      }
-      if (e.pts.length < 4) continue;
-      if (y.length) e.y = y;
-      t.arcs.push(e);
+    for (const s of steps(arcs, sides)) for (const c of pieces(s, TILE, AREA.x0, AREA.z0)) parts.get(c.j * TX + c.i)?.push({ left: s.left, right: s.right, c });
+    for (const [k, t] of tiles) {
+      const list = parts.get(k)!, whole = (c: Piece) => {
+        const p = c.x.flatMap((x, q) => [x, c.z[q]]);
+        return c.closed ? [...p, p[0], p[1]] : p;
+      };
+      // (a patch so small that nothing but a line there and back would be left keeps its shape)
+      const fine = list.map(({ c }) => whole(c)), { lines, kept } = apart(list.map(({ c }, n) => (c.coarse && !(c.closed && c.coarse.length < 8) ? c.coarse : fine[n])), fine);
+      narrow += kept;
+      const ox = AREA.x0 + t.i * TILE, oz = AREA.z0 + t.j * TILE, cm = (v: number) => Math.min(TILE * 100, Math.max(0, Math.round(v * 100)));
+      list.forEach(({ left, right, c }, n) => {
+        const l = c.closed ? lines[n].slice(0, -2) : lines[n], e: Border = { left, right, closed: c.closed, pts: [] }, y: number[] = [];
+        for (let q = 0; q < l.length; q += 2) {
+          const x = cm(l[q] - ox), z = cm(l[q + 1] - oz), m = e.pts.length;
+          if (m && x === e.pts[m - 2] && z === e.pts[m - 1]) continue;
+          e.pts.push(x, z);
+          if (c.l && c.r) y.push(Math.round(c.l[q >> 1] * 100), Math.round(c.r[q >> 1] * 100));
+        }
+        if (e.pts.length < 4) return;
+        if (y.length) e.y = y;
+        t.arcs.push(e);
+      });
+      out.push(JSON.stringify(t));
     }
-    for (const t of tiles.values()) out.push(JSON.stringify(t));
   }
   for (const f of [file, shares, alls]) closeSync(f);
   writeFileSync(path.join(work, `tiles.${k}.ndjson`), out.join('\n') + '\n');
+  if (narrow) log(`part ${k}: ${narrow} borders left fine beside a narrow strip`);
 }
 
 if (process.argv[2] === 'shard') shard(+process.argv[3], +process.argv[4]);

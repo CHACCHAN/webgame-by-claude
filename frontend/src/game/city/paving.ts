@@ -150,7 +150,7 @@ function cut(P: number[], ax: number, az: number, bx: number, bz: number, s: num
 }
 
 const bit = (...k: number[]) => k.reduce((s, v) => s | (1 << v), 0);
-const ROAD = bit(KIND.road), WALK = bit(KIND.pavement), EDGE = bit(KIND.pavement, KIND.island, KIND.lot, KIND.green, KIND.wood, KIND.dirt, KIND.gravel, KIND.site);
+const ROAD = bit(KIND.road), WALK = bit(KIND.pavement), EDGE = bit(KIND.pavement, KIND.island, KIND.lot, KIND.tarred, KIND.tiled, KIND.earth, KIND.green, KIND.wood, KIND.dirt, KIND.gravel, KIND.site);
 
 /** kerb stones, gutters and the rows of tactile paving, from the borders between road and what lies beside it */
 export function kerbs(l: Layer, borders: Border[], seed: number) {

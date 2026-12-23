@@ -18,6 +18,8 @@ export interface CityMaterials {
   solids: THREE.Material;
   /** furniture: `solids` with lamps and signals in it */
   street: THREE.Material;
+  /** its small parts, with nets and leaves cut out */
+  low: THREE.Material;
   farGround: THREE.Material;
   farWalls: THREE.Material;
   farSolids: THREE.Material;
@@ -262,7 +264,7 @@ export class CityStream {
     group.position.set(x, 0, z);
     for (const m of [
       this.mesh(data.walls, M.walls, 'city-walls', -9.2, low, high, TILE, true), this.mesh(data.solids, M.solids, 'city-solids', -9.15, low, high, TILE, true),
-      this.mesh(data.tall, M.street, 'city-street', -9.12, low, high, TILE, true), this.mesh(data.little, M.street, 'city-street-low', -9.1, low, high, TILE, true),
+      this.mesh(data.tall, M.street, 'city-street', -9.12, low, high, TILE, true), this.mesh(data.little, M.low, 'city-street-low', -9.1, low, high, TILE, true),
       this.mesh(data.ground, M.ground, 'city-ground', -9, low, high, TILE, false),
     ]) if (m) group.add(m);
     group.updateMatrixWorld(true);

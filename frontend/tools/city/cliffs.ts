@@ -7,8 +7,13 @@ import { CLASS, M, WALL, classOf, type Sides } from './land';
 
 /** a wall from this height on (m); the land beside a street comes up to it by itself where it is lower (`land.ts`) */
 const STEP = 0.35;
-/** thinning of the borders: in the plane, in height (m); where no street or pavement lies beside the wall, coarser */
+/**
+ * Thinning of the borders: in the plane, in height (m): kerbs, gutters and pavements, whose place in the cells is known;
+ * coarser a wall where no street or pavement lies beside it …
+ */
 const FINE = 0.11, FLAT = 0.05, ROUGH = 0.3, UNEVEN = 0.12;
+/** … and the borders inside the blocks (a park's lawn, a temple's gravel), known only to the half metre they were traced on: straight from corner to corner */
+const COARSE = 0.45;
 
 /** the line across a street where its bridge begins */
 export interface Joint {
@@ -78,6 +83,7 @@ export class Joints {
   }
 }
 
+const VOID = 10;
 /** a border with what the steps need: x, z, the heights left and right (m), 1 where they have to be told */
 export interface Stepped {
   left: number;
@@ -118,7 +124,6 @@ export function steps(arcs: { left: number; right: number; closed: boolean; pts:
     s.l[i] = sides.side(s.left, s.right, s.x[i], s.z[i], tz * k, -tx * k);
     s.r[i] = sides.side(s.right, s.left, s.x[i], s.z[i], -tz * k, tx * k);
   };
-  const VOID = 10;
   for (const s of out) {
     if (s.left === VOID || s.right === VOID || (classOf(s.left) === classOf(s.right) && s.left !== WALL && s.right !== WALL)) continue;
     const n = s.x.length;
@@ -144,11 +149,23 @@ export function steps(arcs: { left: number; right: number; closed: boolean; pts:
   return out;
 }
 
+/** a piece of a border in one square (m); `coarse`: the same line thinned further, x and z in turn, where that may be done (`apart`) */
+export interface Piece {
+  i: number;
+  j: number;
+  closed: boolean;
+  x: number[];
+  z: number[];
+  /** heights left and right, where they are told */
+  l: number[] | null;
+  r: number[] | null;
+  coarse: number[] | null;
+}
 /** Cuts a stepped border at the squares' sides, splits it where its heights begin and end to be told, and thins it out. */
-export function pieces(s: Stepped, side: number, x0: number, z0: number): { i: number; j: number; closed: boolean; x: number[]; z: number[]; l: number[] | null; r: number[] | null }[] {
-  const out: ReturnType<typeof pieces> = [], n = s.x.length, last = s.closed ? n : n - 1;
+export function pieces(s: Stepped, side: number, x0: number, z0: number): Piece[] {
+  const out: Piece[] = [], n = s.x.length, last = s.closed ? n : n - 1;
   interface P { x: number; z: number; l: number; r: number; t: number }
-  const wild = (k: number) => classOf(k) !== CLASS.street || k === WALL, rough = wild(s.left) && wild(s.right);
+  const wild = (k: number) => classOf(k) !== CLASS.street || k === WALL, rough = wild(s.left) && wild(s.right), loose = rough && ![s.left, s.right].some((k) => k === VOID || k === WALL);
   const at = (i: number): P => ({ x: s.x[i], z: s.z[i], l: s.l[i], r: s.r[i], t: s.told[i] });
   const mix = (a: P, b: P, t: number): P => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, l: a.t && b.t ? a.l + (b.l - a.l) * t : a.t ? a.l : b.l, r: a.t && b.t ? a.r + (b.r - a.r) * t : a.t ? a.r : b.r, t: a.t && b.t ? 1 : 0 });
   const cut: { i: number; j: number; p: P[] }[] = [];
@@ -186,16 +203,15 @@ export function pieces(s: Stepped, side: number, x0: number, z0: number): { i: n
       else runs.push({ from: k, to: k + 1, told });
     }
     for (const { from, to, told } of runs) {
-      const q = p.slice(from, to + 1), closed = whole && runs.length === 1, keep = slim(q, told, closed, rough), k = closed ? keep.slice(0, -1) : keep;
-      out.push({ i, j, closed, x: k.map((v) => v.x), z: k.map((v) => v.z), l: told ? k.map((v) => v.l) : null, r: told ? k.map((v) => v.r) : null });
+      const q = p.slice(from, to + 1), closed = whole && runs.length === 1, keep = slim(q, told, closed, told && rough ? ROUGH : FINE, rough ? UNEVEN : FLAT), k = closed ? keep.slice(0, -1) : keep;
+      out.push({ i, j, closed, x: k.map((v) => v.x), z: k.map((v) => v.z), l: told ? k.map((v) => v.l) : null, r: told ? k.map((v) => v.r) : null, coarse: loose && !told ? slim(q, false, closed, COARSE, FLAT).flatMap((v) => [v.x, v.z]) : null });
     }
   }
   return out;
 }
 
 /** Douglas–Peucker over place and heights; the ends stay (of a closed line also the point farthest from its beginning) */
-function slim<P extends { x: number; z: number; l: number; r: number }>(p: P[], told: boolean, closed: boolean, rough: boolean): P[] {
-  const fine = rough ? ROUGH : FINE, flat = rough ? UNEVEN : FLAT;
+function slim<P extends { x: number; z: number; l: number; r: number }>(p: P[], told: boolean, closed: boolean, fine: number, flat: number): P[] {
   const n = p.length, on = new Uint8Array(n), stack: [number, number][] = [];
   on[0] = on[n - 1] = 1;
   if (closed) {
