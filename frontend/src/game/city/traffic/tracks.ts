@@ -3,7 +3,7 @@
 // street that widens before a crossing, an island). Here the lanes are laid between the painted lines and their corners
 // rounded, and the ways across the junctions bent to meet them. Nothing here changes what a vehicle does
 // (`timetable.ts` counts metres along the lane), only where it is seen.
-import { KIND, PER, SHEET, TILE, type Roads, type Sheet } from '../format';
+import { KIND, PER, PROP, SHEET, TILE, type Roads, type Sheet } from '../format';
 import { courseOf, lanesOf, placeOn, type Course, type Spot, type Web } from './paths';
 
 /** m between the places at which a lane is laid */
@@ -11,9 +11,12 @@ const STEP = 4;
 /** m: how wide a lane between its lines may be, and how far beside the middle the network has for it */
 const NARROW = 2.1, BROAD = 5, REACH = 3.2;
 
+/** what stands in the streets on a foot of its own (some of it on the road itself, as the poles at an island's tip) */
+const POSTS = new Set<number>([PROP.signal, PROP.walkSignal, PROP.lamp, PROP.pole, PROP.sign, PROP.piece, PROP.guide, PROP.busStop]);
+
 /** The painted lines along the roads and the kerbs of the sheets round the eye. */
 export class Marks {
-  /** per tile, five numbers a piece: x, z, x, z, and 0 = paint, 1 = kerb with the road on the right of the way from the first to the second end, 2 = on the left */
+  /** per tile, five numbers a piece: x, z, x, z, and 0 = paint, 1 = kerb with the road on the right of the way from the first to the second end, 2 = on the left; a post: x, z, 0, 0, 3 */
   private readonly tiles = new Map<string, Float32Array>();
   private readonly sheets = new Set<string>();
 
@@ -37,6 +40,7 @@ export class Marks {
         }
       };
       for (const l of t.lines) if (l.level === 0) walk(l.pts, false, 0);
+      for (const p of t.props) if (p.level === 0 && POSTS.has(p.t)) out.push(ox + p.x / 100, oz + p.z / 100, 0, 0, 3);
       for (const b of t.borders) if ((b.left === KIND.road) !== (b.right === KIND.road)) walk(b.pts, b.closed, b.right === KIND.road ? 1 : 2);
       this.tiles.set(`${i}_${j}`, Float32Array.from(out));
     });
@@ -49,16 +53,22 @@ export class Marks {
 
   /**
    * What runs along a road (direction dx, dz) and is met on the way across it at x, z, up to `reach` m to either side:
-   * [m to the right of the place, 0 paint / 1 a kerb with the road on its right / 2 with the road on its left] by turns, from the left.
+   * [m to the right of the place, 0 paint / 1 a kerb with the road on its right / 2 with the road on its left] by turns, from the left;
+   * with `posts` also what stands there up to so many metres before and behind the place (3).
    */
-  across(x: number, z: number, dx: number, dz: number, reach: number): [number, number][] {
+  across(x: number, z: number, dx: number, dz: number, reach: number, posts = 0): [number, number][] {
     const out: [number, number][] = [], nx = -dz, nz = dx;
     const i0 = Math.floor((x - reach) / TILE), i1 = Math.floor((x + reach) / TILE), j0 = Math.floor((z - reach) / TILE), j1 = Math.floor((z + reach) / TILE);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const t = this.tiles.get(`${i}_${j}`);
       if (!t) continue;
       for (let k = 0; k < t.length; k += 5) {
-        const ax = t[k] - x, az = t[k + 1] - z, bx = t[k + 2] - x, bz = t[k + 3] - z, a = ax * dx + az * dz, b = bx * dx + bz * dz;
+        const ax = t[k] - x, az = t[k + 1] - z;
+        if (t[k + 4] === 3) {
+          if (Math.abs(ax * dx + az * dz) < posts && Math.abs(ax * nx + az * nz) < reach) out.push([ax * nx + az * nz, 3]);
+          continue;
+        }
+        const bx = t[k + 2] - x, bz = t[k + 3] - z, a = ax * dx + az * dz, b = bx * dx + bz * dz;
         // (from one side of the cross-section to the other)
         if (a < 0 === b < 0) continue;
         const f = a / (a - b), o = (ax + (bx - ax) * f) * nx + (az + (bz - az) * f) * nz;
@@ -133,6 +143,35 @@ function bed(marks: [number, number][]): [number, number] | null {
   return best;
 }
 
+/** m: a vehicle's middle stays this far from a kerb where there is room, and looks this far for one */
+const CLEAR = 1.15, LOOK = 2.8;
+/** How far to the right a vehicle has to go to be clear of the kerbs beside it (0: it is). */
+function away(marks: [number, number][]): number {
+  // the road's surface lies between a kerb with the road on its right and the next one with the road on its left
+  let from = -1e9, best = 1e9, open = true, any = false;
+  const bed = (a: number, b: number) => {
+    const to = b - a < 2 * CLEAR ? (a + b) / 2 : Math.min(b - CLEAR, Math.max(a + CLEAR, 0));
+    if (b - a > 1.9 && Math.abs(to) < Math.abs(best)) best = to;
+  };
+  for (const [o, what] of marks) {
+    if (!what || (what === 3 && !open)) continue;
+    any = true;
+    // (a post on the road: past it on either side)
+    if (what === 3) bed(from, o - 0.1), (from = o + 0.1);
+    else if (what === 1) (from = o), (open = true);
+    else if (open) bed(from, o), (open = false);
+  }
+  if (!any) return 0;
+  if (open) bed(from, 1e9);
+  return Math.abs(best) < LOOK ? best : 0;
+}
+/** … along a way: it goes aside in time, and comes back gently */
+function round(need: Float64Array, r: number) {
+  const n = need.length, held = new Float64Array(n);
+  for (let i = 0; i < n; i++) for (let k = Math.max(0, i - r); k <= Math.min(n - 1, i + r); k++) if (Math.abs(need[k]) > Math.abs(held[i])) held[i] = need[k];
+  return smooth(held, r);
+}
+
 /** a running mean over ±r places, the ends held */
 function smooth(a: Float64Array, r: number) {
   const n = a.length, out = new Float64Array(n);
@@ -156,9 +195,13 @@ interface Laid {
   o: Float64Array[];
 }
 
+const NOTHING = new Float64Array(2);
+
 export class Tracks {
   private readonly courses: (Course | undefined)[] = [];
   private readonly laid = new Map<number, Laid>();
+  /** per way across a junction: m it keeps to the right of its curve because of the kerbs, a place every 1.6 m or so */
+  private readonly bent = new Map<number, Float64Array>();
 
   constructor(private readonly web: Web, private readonly roads: Roads, private readonly marks: Marks) {}
 
@@ -175,6 +218,7 @@ export class Tracks {
   /** forgets the lanes (their sheets have gone, or others have come) */
   forget(run: number) {
     this.laid.delete(run);
+    for (const e of this.bent.keys()) if (this.web.runOf[this.web.from[e]] === run || this.web.runOf[this.web.to[e]] === run) this.bent.delete(e);
   }
   get known() {
     return this.laid.keys();
@@ -188,7 +232,7 @@ export class Tracks {
     let l = this.laid.get(run);
     if (l) return l;
     const { web, roads } = this, r = web.runs[run], n = Math.max(2, Math.ceil(r.length / STEP) + 1), step = r.length / (n - 1), at: Spot = [0, 0, 0, 1];
-    const px = new Float64Array(n), pz = new Float64Array(n), ox = new Float64Array(n), oz = new Float64Array(n), o = Array.from({ length: r.lanes }, () => new Float64Array(n)), found = o.map((a) => a.slice().fill(NaN));
+    const px = new Float64Array(n), pz = new Float64Array(n), ox = new Float64Array(n), oz = new Float64Array(n), o = Array.from({ length: r.lanes }, () => new Float64Array(n)), found = o.map((a) => a.slice().fill(NaN)), deck = new Uint8Array(n);
     for (let i = 0, k = 0; i < n; i++) {
       const s = step * i;
       while (k < r.pieces.length - 1 && r.pieces[k + 1].at <= s) k++;
@@ -197,7 +241,10 @@ export class Tracks {
       (px[i] = at[0]), (pz[i] = at[1]), (ox[i] = at[2]), (oz[i] = at[3]);
       const mine = both[p.back ? 1 : 0], other = both[p.back ? 0 : 1];
       for (let u = 0; u < r.lanes; u++) o[u][i] = mine[u] * sign;
-      if (st.level !== 0) continue;
+      if (st.level !== 0) {
+        deck[i] = 1;
+        continue;
+      }
       const half = Math.max(st.l, st.r) / 10 + 3, l0 = p.back ? st.r / 10 : st.l / 10, r0 = p.back ? st.l / 10 : st.r / 10;
       if (!st.fwd && !st.back) {
         // no lanes: in the middle between the kerbs, or each way on its own half
@@ -239,6 +286,14 @@ export class Tracks {
       }
       const w = Math.max(1, Math.round(9 / step)), q = smooth(smooth(off, w), w), base = r.pieces.length > 1 ? smooth(o[u], Math.max(1, Math.round(7 / step))) : o[u];
       for (let i = 0; i < n; i++) o[u][i] = base[i] + q[i];
+      // off the kerbs
+      const need = new Float64Array(n);
+      let any = false;
+      for (let i = 0; i < n; i++) if (!deck[i]) any = !!(need[i] = away(this.marks.across(sx[i] - dz[i] * o[u][i], sz[i] + dx[i] * o[u][i], dx[i], dz[i], LOOK, step / 2 + 0.6))) || any;
+      if (any) {
+        const by = round(need, Math.max(1, Math.round(5 / step)));
+        for (let i = 0; i < n; i++) o[u][i] += by[i];
+      }
     }
     this.laid.set(run, (l = { step, x: sx, z: sz, dx, dz, o }));
     return l;
@@ -256,16 +311,44 @@ export class Tracks {
       const f = b - a < 2 ? 0 : (t - way.s[i]) / (way.s[i + 1] - way.s[i] || 1), g = L > 0 ? t / L : 1, w = g * g * (3 - 2 * g);
       return [way.x[i] + ((way.x[i + 1] ?? way.x[i]) - way.x[i]) * f + A[0] * (1 - w) + B[0] * w, way.z[i] + ((way.z[i + 1] ?? way.z[i]) - way.z[i]) * f + A[1] * (1 - w) + B[1] * w];
     };
-    const p = at(s), u = at(s - 0.7), v = at(s + 0.7);
-    let dx = v[0] - u[0], dz = v[1] - u[1];
-    const m = Math.sqrt(dx * dx + dz * dz);
-    // (hardly any way: straight on)
-    if (m < 0.2) {
-      const r = web.runs[web.runOf[web.to[e]]];
-      (dx = r.from[2]), (dz = r.from[3]);
-    } else (dx /= m), (dz /= m);
-    (out[0] = p[0] - dz * shift), (out[1] = p[1] + dx * shift), (out[2] = dx), (out[3] = dz);
+    const curve = (q: number): Spot => {
+      const p = at(q), u = at(q - 0.7), v = at(q + 0.7);
+      let dx = v[0] - u[0], dz = v[1] - u[1];
+      const m = Math.sqrt(dx * dx + dz * dz);
+      // (hardly any way: straight on)
+      if (m < 0.2) {
+        const r = web.runs[web.runOf[web.to[e]]];
+        (dx = r.from[2]), (dz = r.from[3]);
+      } else (dx /= m), (dz /= m);
+      return [p[0], p[1], dx, dz];
+    };
+    let bend = this.bent.get(e);
+    if (!bend) this.bent.set(e, (bend = this.bend(e, L, curve)));
+    const p = curve(s), q = (Math.min(L, Math.max(0, s)) / L) * (bend.length - 1);
+    if (bend.length > 2 && L > 0) {
+      const i = Math.min(bend.length - 2, Math.floor(q)), f = q - i, g = f * f * (3 - 2 * f), by = bend[i] + (bend[i + 1] - bend[i]) * g, slope = ((bend[i + 1] - bend[i]) * 6 * f * (1 - f) * (bend.length - 1)) / L, x = p[2] - p[3] * slope, z = p[3] + p[2] * slope, m = Math.sqrt(x * x + z * z);
+      (p[0] -= p[3] * by), (p[1] += p[2] * by), (p[2] = x / m), (p[3] = z / m);
+    }
+    (out[0] = p[0] - p[3] * shift), (out[1] = p[1] + p[2] * shift), (out[2] = p[2]), (out[3] = p[3]);
     return out;
+  }
+  /** what a way across a junction must keep to the right of its curve so that no wheel climbs a kerb; nothing at its ends, where the lanes are clear */
+  private bend(e: number, L: number, curve: (s: number) => Spot) {
+    const { web } = this, up = (lane: number) => web.runs[web.runOf[lane]].pieces.some((p) => this.roads.streets[p.street].level !== 0);
+    if (L < 4 || (up(web.from[e]) && up(web.to[e]))) return NOTHING;
+    const n = Math.ceil(L / 1.6) + 1, need = new Float64Array(n);
+    let any = false;
+    for (let i = 1; i < n - 1; i++) {
+      const p = curve((L * i) / (n - 1));
+      any = !!(need[i] = away(this.marks.across(p[0], p[1], p[2], p[3], LOOK, 1.4))) || any;
+    }
+    if (!any) return NOTHING;
+    const by = round(need, 2);
+    for (let i = 0; i < n; i++) {
+      const g = Math.min(1, (Math.min(i, n - 1 - i) * L) / (n - 1) / 4);
+      by[i] *= g * g * (3 - 2 * g);
+    }
+    return by;
   }
   private onLane(e: number, s: number, shift: number, out: Spot) {
     const { web } = this, l = this.lane(web.runOf[e]), o = l.o[web.slotOf[e]], n = l.x.length, q = Math.min(n - 1, Math.max(0, s / l.step)), i = Math.min(n - 2, Math.floor(q)), f = q - i;

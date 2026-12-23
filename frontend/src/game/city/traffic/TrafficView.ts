@@ -1,0 +1,574 @@
+import * as THREE from 'three';
+import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, type NodeBuilder } from 'three/webgpu';
+import {
+  Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cos, cross, dot, exp, float, int, ivec2, max, min, mix, normalLocal, normalize, positionGeometry, positionLocal, positionPrevious,
+  saturate, select, sin, smoothstep, step, texture, textureLoad, uniform, uniformArray, varying, vec2, vec3, vec4,
+} from 'three/tsl';
+import { lightTransmission } from '../../render/atmosphere';
+import { citySky } from '../../render/cityLight';
+import { DRAW_ORDER } from '../../render/drawOrder';
+import { TRAFFIC_LAMP_GAIN, TRAFFIC_PARTS, loadTrafficModels, trafficModel, trafficShell, type TrafficModel } from '../../render/trafficModels';
+import { VEHICLE_SHADE, measureCar, shadeWeight, type ShadeBody, type ShadeBox } from '../../render/vehicleShade';
+import { CASTER_LAYER } from '../../render/viewLayers';
+import { wetness } from '../../render/weather';
+import type { MovingLamps } from '../../render/wetRoad';
+import { markChanged } from '../../fx/SpritePool';
+import { CAR_SPECS, type CarId } from '../../vehicle/carSpecs';
+import { paintFinishOf, trafficPaints } from '../../vehicle/paints';
+import type { Kind } from './fleet';
+import { roll } from './timetable';
+import { LAY, type Build, type Car } from './Traffic';
+import { COLUMNS, CORNERS, FACES, PX, PY, corner, readWrap, size, texel, triangles, type Wrap } from './wrap';
+
+/**
+ * Draws the town's vehicles: whatever `Traffic.shown` holds, and those that stand parked. A vehicle is a record of
+ * `ROOM` numbers; the meshes differ only in which records they are given:
+ *  - near ones their model (`trafficModels.ts`), a mesh per kind that is there, its wheels turning and steering;
+ *  - from `NEAR` m on all kinds together in one mesh (`wrap.ts`), and once more with a few triangles beyond `FAR`;
+ *  - all of them the same way in the shadow maps;
+ *  - the lamps' glare as one mesh of quads that face the camera, the light of their lamps on the road before them and
+ *    the dark under them as another.
+ * Nothing is made while driving: the meshes, their buffers and their shaders are there from the loading screen on (they
+ * hold one vehicle far below the ground until the first frame), and no light is added to the scene.
+ */
+type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** m: a vehicle is its whole model up to here (and stays it for a little longer), and a handful of triangles from there on */
+const NEAR = 27, KEEP = 31, FAR = 120;
+/** vehicles a mesh can hold: near ones of a kind, all of them */
+const FEW = 14, MANY = 256;
+/** numbers a vehicle: its place + how far its wheels have turned, its axis forward + how far they are steered, its axis to
+ * the left + the head lamps' level, the same three a frame ago + the tail lamps' level, its kind, its indicators; its
+ * paint + how much of a metal that is; nod and lean of the body, the head lamps' tone, how much its tail is lit by the
+ * lamps of the one behind */
+const ROOM = 32;
+/** m: no light on the road is drawn beyond this; a vehicle nearer ahead than this stands in one's lamps */
+const GROUND = 240, AHEAD = 16;
+
+/** the lamps as they are drawn (live numbers for a probe): glare of head lamps, tail lamps, brake lights, indicators; light on the road; the dark under a vehicle */
+export const LAMPS = { head: 2.1, tail: 0.75, brake: 2.6, blink: 1.7, pool: 0.055, red: 0.03, under: 0.74, behind: 1.6 };
+
+export interface TownModels {
+  models: TrafficModel[];
+  wrap: Wrap;
+  picture: ImageBitmap;
+}
+
+/** What the view needs: the kinds' models and their pictures from afar. */
+export async function loadTownModels(fleet: readonly Kind[]): Promise<TownModels> {
+  const ids = fleet.map((k) => k.id as CarId), get = async (file: string) => {
+    const res = await fetch(`/models/traffic/${file}`);
+    if (!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error(`/models/traffic/${file}: ${res.status}`);
+    return res;
+  };
+  const [wrap, picture] = await Promise.all([
+    get('wrap.bin').then((r) => r.arrayBuffer()).then((b) => readWrap(new Uint8Array(b))),
+    get('wrap.webp').then((r) => r.blob()).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })),
+    loadTrafficModels(ids),
+  ]);
+  const models = ids.map((id) => trafficModel(id));
+  const missing = ids.filter((id, i) => !models[i] || !wrap.ids.includes(id));
+  if (missing.length) throw new Error(`no traffic models: ${missing.join()}`);
+  return { models: models as TrafficModel[], wrap, picture };
+}
+
+// ---- the record in the vertex stage
+const data = (name: string): N => attribute(name, 'vec4');
+const vary = (node: N): N => varying(node);
+/** a live number (`LAMPS`) */
+const level = (key: keyof typeof LAMPS): N => (uniform(0) as N).onRenderUpdate(() => LAMPS[key]);
+const at = data('carAt'), fwd = data('carFwd'), left = data('carLeft'), at0 = data('carAt0'), fwd0 = data('carFwd0'), left0 = data('carLeft0'), paint = data('carPaint'), more = data('carMore');
+/** a place in the vehicle's frame (+x left, +y up, +z forward), in the world; and where it was a frame ago */
+const now = (p: N): N => at.xyz.add(left.xyz.mul(p.x)).add(cross(fwd.xyz, left.xyz).mul(p.y)).add(fwd.xyz.mul(p.z));
+const before = (p: N): N => at0.xyz.add(left0.xyz.mul(p.x)).add(cross(fwd0.xyz, left0.xyz).mul(p.y)).add(fwd0.xyz.mul(p.z));
+const turned = (n: N): N => left.xyz.mul(n.x).add(cross(fwd.xyz, left.xyz).mul(n.y)).add(fwd.xyz.mul(n.z));
+const heads: N = left.w, tails: N = at0.w, kind: N = fwd0.w, blink: N = left0.w;
+/** the lamps' level by the end of the vehicle they are at */
+const burning = (z: N): N => mix(tails, heads, step(0, z));
+/** what the dipped lamps of the one behind throw on a vehicle's tail: up to their cut-off, a little under the lamps' height */
+const fromBehind = (n: N, y: N): N => vary(saturate(n.z.negate()).mul(smoothstep(0.95, 0.3, y).add(0.06)).mul(more.w)).mul(level('behind'));
+
+/** Lenses shine by themselves where their lamp burns, and are coloured glass in any case. */
+abstract class Shell extends MeshPhysicalNodeMaterial {
+  /** what a lens looks like with its lamp on, × how bright that burns (0: no lens, or its lamp is off) */
+  protected abstract readonly shine: N;
+  override setupLighting(builder: NodeBuilder) {
+    return (super.setupLighting(builder) as unknown as N).add(this.shine) as never;
+  }
+}
+/** a lens' colour (`skin`: as baked, of a burning lamp): red glass behind (`front` 0), which a camera sees deep red and not pink */
+const shining = (skin: N, front: N, lens: N): N => skin.mul(mix(vec3(0.62, 0.2, 0.14), vec3(1), front)).mul(lens);
+/** … and under other lamps, in part the reflector behind it */
+const GLASS = 0.3;
+
+/** the whole model: vertex colours, wheels that turn */
+class NearMaterial extends Shell {
+  protected readonly shine: N;
+  constructor() {
+    super({ side: THREE.DoubleSide, clearcoatRoughness: 0.06 });
+    this.name = 'town-car';
+    // finish: paint, glass or bright metal, the rest, lens; wheel: its middle, 1 = turns, 2 = turns and is steered
+    const finish = data('carFinish'), wheel = data('carWheel');
+    this.positionNode = Fn((builder: NodeBuilder) => {
+      const a: N = at.w.mul(step(0.5, wheel.w)).toVar(), b: N = fwd.w.mul(step(1.5, wheel.w)).toVar(), ca: N = cos(a).toVar(), sa: N = sin(a).toVar(), cb: N = cos(b).toVar(), sb: N = sin(b).toVar();
+      const spin = (v: N): N => {
+        const y: N = v.y.mul(ca).sub(v.z.mul(sa)), z: N = v.y.mul(sa).add(v.z.mul(ca)).toVar();
+        return vec3(v.x.mul(cb).add(z.mul(sb)), y, z.mul(cb).sub(v.x.mul(sb)));
+      };
+      const p: N = spin(positionLocal.sub(wheel.xyz)).add(wheel.xyz).toVar(), n: N = spin(normalLocal).toVar();
+      // (the body nods and leans on its springs, the wheels stay on the road)
+      p.y.addAssign(p.z.mul(more.x).add(p.x.mul(more.y)).mul(step(wheel.w, 0.5)));
+      normalLocal.assign(turned(n));
+      if (builder.renderer.getMRT()?.has('velocity')) positionPrevious.assign(before(p));
+      return now(p);
+    })();
+    const base: N = attribute('color', 'vec3');
+    const skin: N = vary(base.mul(mix(vec3(1), paint.xyz, finish.x)));
+    this.shine = vary(shining(base, step(0, positionGeometry.z), finish.w.mul(burning(positionGeometry.z))));
+    const wet: N = wetness;
+    this.colorNode = skin.mul(vary(mix(float(1), GLASS, finish.w))) as never;
+    this.metalnessNode = vary(finish.x.mul(paint.w).mul(0.7).add(finish.y.mul(0.5))) as never;
+    this.roughnessNode = vary(finish.x.mul(0.42).add(finish.y.mul(0.16)).add(finish.z.mul(0.72)).add(finish.w.mul(0.2))).mul(float(1).sub(wet.mul(0.25))) as never;
+    this.clearcoatNode = vary(finish.x) as never;
+    this.emissiveNode = skin.mul(fromBehind(attribute('normal', 'vec3'), positionGeometry.y)) as never;
+    this.aoNode = citySky() as never;
+  }
+}
+
+/** all kinds from afar: the corners and what lies on them out of two textures */
+class WrapMaterial extends Shell {
+  protected readonly shine: N;
+  constructor(shape: THREE.Texture, picture: THREE.Texture, rows: number) {
+    super({ side: THREE.DoubleSide });
+    this.name = 'town-car-far';
+    const place: N = data('wrapAt'), which: N = int(kind.add(0.5)), row = (k: number): N => (textureLoad(shape, ivec2(int(place.x.add(0.5)), which.mul(2).add(k)) as N) as N).xyz;
+    this.positionNode = Fn((builder: NodeBuilder) => {
+      const p: N = row(0).toVar();
+      normalLocal.assign(turned(row(1)));
+      if (builder.renderer.getMRT()?.has('velocity')) positionPrevious.assign(before(p));
+      return now(p);
+    })();
+    const column: N = which.mod(COLUMNS).toFloat(), line: N = which.div(COLUMNS).toFloat();
+    const spot: N = vary(vec2(column.mul(PX).add(place.y).div(2 * COLUMNS * PX), line.mul(4 * PY).add(place.z).div(rows * 4 * PY)));
+    const c: N = texture(picture, spot).toVar(), m: N = texture(picture, spot.add(vec2(0.5, 0))).toVar(), rest: N = saturate(float(1).sub(m.r).sub(m.g).sub(m.b));
+    const tint: N = vary(paint);
+    const skin: N = c.rgb.mul(c.rgb).mul(mix(vec3(1), tint.xyz, m.r));
+    // (`place.w`: 0 at the tail … 1 at the nose)
+    const front: N = vary(vec2(step(0.5, place.w), mix(tails, heads, step(0.5, place.w))));
+    this.shine = shining(skin.mul(TRAFFIC_LAMP_GAIN), front.x, m.b.mul(front.y));
+    this.colorNode = skin.mul(mix(float(1), GLASS * TRAFFIC_LAMP_GAIN, m.b)) as never;
+    this.metalnessNode = m.r.mul(tint.w).mul(0.7).add(m.g.mul(0.5)) as never;
+    this.emissiveNode = skin.mul(fromBehind(row(1), row(0).y)) as never;
+    // (paint with its clear coat in one lobe)
+    this.roughnessNode = m.r.mul(0.26).add(m.g.mul(0.16)).add(rest.mul(0.72)).add(m.b.mul(0.2)) as never;
+    this.aoNode = citySky() as never;
+  }
+}
+
+/** a buffer of records and the mesh that draws them */
+class Batch {
+  readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry>;
+  readonly data: Float32Array;
+  n = 0;
+  private readonly buffer: THREE.InstancedInterleavedBuffer;
+  constructor(name: string, base: THREE.BufferGeometry, material: THREE.Material, private readonly room: number, readonly most: number, slots: readonly string[]) {
+    const g = new THREE.InstancedBufferGeometry();
+    g.index = base.index;
+    for (const [k, a] of Object.entries(base.attributes)) g.setAttribute(k, a);
+    this.data = new Float32Array(room * most);
+    this.buffer = new THREE.InstancedInterleavedBuffer(this.data, room, 1);
+    slots.forEach((k, i) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(this.buffer, 4, 4 * i)));
+    // one far below, so that everything there is is built behind the loading screen
+    (this.data[1] = -4000), (this.data[6] = this.data[8] = 1);
+    g.instanceCount = 1;
+    this.mesh = new THREE.Mesh(g, material);
+    this.mesh.name = name;
+    this.mesh.frustumCulled = false;
+    this.mesh.matrixAutoUpdate = false;
+  }
+  /** room for one more: where its numbers go, −1 = full */
+  add() {
+    return this.n < this.most ? this.n++ * this.room : -1;
+  }
+  commit() {
+    this.mesh.visible = this.n > 0;
+    this.mesh.geometry.instanceCount = this.n;
+    if (this.n) markChanged(this.buffer as unknown as THREE.BufferAttribute, 0, this.n * this.room);
+  }
+}
+const RECORD = ['carAt', 'carFwd', 'carLeft', 'carAt0', 'carFwd0', 'carLeft0', 'carPaint', 'carMore'];
+
+/** what the view remembers of a vehicle */
+class Look {
+  readonly record = new Float32Array(ROOM);
+  frame = -2;
+  near = false;
+  head = -1;
+  tail = 0;
+  /** m to whoever is before it in the light of its lamps; how much its own tail is lit, and in which frame that was said */
+  gap = 99;
+  back = 0;
+  lit = 0;
+  litAt = -9;
+  /** 0 … 1: this one has its lamps on by day */
+  readonly early: number;
+  constructor(car: Car, paints: readonly number[][]) {
+    const r = this.record, k = car.epoch * 7 + car.id;
+    r.set(paints[Math.floor(roll(k, 3, 0x7a1) * paints.length)], 24);
+    r[16 + 3] = car.type;
+    // (how warm its lamps are: older ones have bulbs)
+    r[28 + 2] = roll(k, 5, 0x11f);
+    this.early = roll(k, 9, 0x3d);
+  }
+}
+
+/** a vehicle for the shade on the ground (`vehicleShade.ts`): a frame set each frame and its boxes in it */
+class Shade implements ShadeBody {
+  readonly root = new THREE.Object3D();
+  shade: ShadeBox[] = [];
+  shadeSlot = -1;
+  shadeSlots = 0;
+  car: Car | null = null;
+  constructor() {
+    this.root.matrixAutoUpdate = false;
+  }
+}
+
+const _f = new THREE.Vector3(), _l = new THREE.Vector3(), _u = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color(), _sphere = new THREE.Sphere(), _m = new THREE.Matrix4();
+const HEAD_WARM = new THREE.Color(1, 0.86, 0.66), HEAD_COOL = new THREE.Color(0.9, 0.95, 1), TAIL = new THREE.Color(1, 0.055, 0.03), AMBER = new THREE.Color(1, 0.42, 0.05);
+/** s an indicator's round lasts (85 a minute) */
+const BLINK = 0.705;
+
+export class TrafficView {
+  readonly group = new THREE.Group();
+  /** what the traffic must know of each kind's model */
+  readonly builds: Build[] = [];
+  readonly tune = LAMPS;
+  /** live numbers for a probe */
+  readonly count = { near: 0, mid: 0, far: 0, casters: 0, lit: 0 };
+
+  private readonly close: Batch[];
+  private readonly mid: Batch;
+  private readonly away: Batch;
+  private readonly casters: Batch | null;
+  private readonly lamps: Batch;
+  private readonly ground: Batch;
+  private readonly boxes: Omit<ShadeBox, 'node'>[][] = [];
+  private readonly paints: number[][][];
+  private readonly looks = new WeakMap<Car, Look>();
+  private readonly shades = new Map<Car, Shade>();
+  private readonly spare: Shade[] = [];
+  private readonly frustum = new THREE.Frustum();
+  private readonly lampAt: THREE.Vector4[] = [];
+  private readonly trash: { dispose(): void }[] = [];
+  private frame = 0;
+  private cars: readonly Car[] = [];
+  // the time of day
+  private lampsOn = 1;
+  private rain = 0;
+  /** how much of their lamps' light shows on the road (little by day) */
+  private shows = 1;
+
+  /** `near`: where the nearest vehicles are listed for their shade on the ground */
+  constructor(fleet: readonly Kind[], files: TownModels, shadows: boolean, private readonly near: ShadeBody[]) {
+    // (the garage's camera knows the name: traffic does not stand in its way)
+    this.group.name = 'traffic';
+    const { models, wrap, picture } = files, material = new NearMaterial(), row = fleet.map((k) => wrap.ids.indexOf(k.id));
+    this.paints = fleet.map(paintsOf);
+    this.close = models.map((m, i) => this.put(new Batch(`traffic-${m.id}`, this.nearGeometry(m, fleet[i]), material, ROOM, FEW, RECORD), DRAW_ORDER.vehicle));
+    models.forEach((m, i) => this.builds.push(buildOf(m, fleet[i], wheelOf(fleet[i]))));
+    models.forEach((m, i) => {
+      const heads = m.glare.slice(0, 2).sort((a, b) => b.x - a.x), tails = m.glare.slice(2).sort((a, b) => b.x - a.x), half = fleet[i].width / 2 - 0.03, out = (v: THREE.Vector3, by: number) => Math.sign(v.x) * Math.min(half, Math.abs(v.x) + by);
+      for (const v of heads) this.lampAt.push(new THREE.Vector4(v.x, v.y, v.z, 0.5));
+      for (const v of tails) this.lampAt.push(new THREE.Vector4(v.x, v.y, v.z, 0.36));
+      for (const v of heads) this.lampAt.push(new THREE.Vector4(out(v, 0.16), v.y - 0.03, v.z - 0.12, 0.3));
+      for (const v of tails) this.lampAt.push(new THREE.Vector4(out(v, 0.1), v.y - 0.02, v.z + 0.03, 0.3));
+    });
+    // ---- the wrapped ones: the kinds in the fleet's order
+    const shape = new THREE.DataTexture(new Float32Array(CORNERS * 2 * fleet.length * 4), CORNERS, 2 * fleet.length, THREE.RGBAFormat, THREE.FloatType);
+    row.forEach((from, i) => {
+      for (let c = 0; c < CORNERS; c++) for (let q = 0; q < 3; q++) {
+        shape.image.data![4 * (2 * i * CORNERS + c) + q] = wrap.shape[6 * (from * CORNERS + c) + q] / 1000;
+        shape.image.data![4 * ((2 * i + 1) * CORNERS + c) + q] = wrap.shape[6 * (from * CORNERS + c) + 3 + q] / 30000;
+      }
+    });
+    shape.needsUpdate = true;
+    const map = new THREE.Texture(picture as unknown as HTMLImageElement);
+    (map.flipY = false), (map.colorSpace = THREE.NoColorSpace), (map.generateMipmaps = true), (map.minFilter = THREE.LinearMipmapLinearFilter), (map.anisotropy = 4), (map.needsUpdate = true);
+    const body = new WrapMaterial(shape, map, Math.ceil(wrap.ids.length / COLUMNS)), whole = wrapGeometry(1), little = wrapGeometry(4);
+    this.mid = this.put(new Batch('traffic-mid', whole, body, ROOM, MANY, RECORD), DRAW_ORDER.vehicle + 0.02);
+    this.away = this.put(new Batch('traffic-far', little, body, ROOM, MANY, RECORD), DRAW_ORDER.vehicle + 0.04);
+    this.casters = shadows ? this.put(new Batch('traffic-shadow', whole, body, ROOM, MANY, RECORD), 0) : null;
+    if (this.casters) this.casters.mesh.layers.set(CASTER_LAYER), (this.casters.mesh.castShadow = true);
+    for (const b of [...this.close, this.mid]) b.mesh.receiveShadow = shadows;
+    this.lamps = this.put(new Batch('traffic-lamps', lampGeometry(), this.lampMaterial(), ROOM, MANY, RECORD), 3);
+    this.ground = this.put(new Batch('traffic-light', groundGeometry(), this.groundMaterial(), 28, 128, ['carAt', 'carFwd', 'carLeft', 'landA', 'landB', 'landC', 'carSize']), 2);
+    this.trash.push(material, body, shape, map);
+  }
+  private put(b: Batch, order: number) {
+    b.mesh.renderOrder = order;
+    this.group.add(b.mesh);
+    return b;
+  }
+
+  /** the shell with each corner's finish, and which wheel it belongs to */
+  private nearGeometry(m: TrafficModel, k: Kind) {
+    const g = trafficShell(m), p = g.getAttribute('position'), n = p.count, finish = new Uint8Array(n * 4), wheel = new Float32Array(n * 4), r = wheelOf(k);
+    let i = 0;
+    for (const [q, part] of TRAFFIC_PARTS.entries()) for (const end = i + m.parts[part]!.getAttribute('position').count; i < end; i++) finish[4 * i + q] = 255;
+    for (i = 0; i < n; i++) m.tyres.forEach(({ foot, halfWidth }, w) => {
+      const y = p.getY(i) - r, z = p.getZ(i) - foot.z;
+      if (Math.abs(p.getX(i) - foot.x) < halfWidth + 0.035 && y * y + z * z < (r + 0.006) ** 2) wheel.set([foot.x, r, foot.z, w < 2 ? 2 : 1], 4 * i);
+    });
+    g.setAttribute('carFinish', new THREE.BufferAttribute(finish, 4, true));
+    g.setAttribute('carWheel', new THREE.BufferAttribute(wheel, 4));
+    const boxes = measureCar(new THREE.Mesh(g, new THREE.MeshBasicMaterial()))?.map(({ center, half }) => ({ center, half }) as Omit<ShadeBox, 'node'>) ?? [];
+    if (boxes[0] && m.tyres.length === 4) boxes[0].tyres = m.tyres;
+    this.boxes.push(boxes);
+    return g;
+  }
+
+  /** a quad a lamp: heads, tails, indicators in front and behind, left and right each */
+  private lampMaterial() {
+    const mat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide });
+    mat.name = 'town-lamps';
+    const k: N = positionGeometry.z, lamp: N = (uniformArray(this.lampAt) as N).element(int(kind.mul(8).add(k).add(0.5)));
+    const is = (a: number, b: number): N => step(a - 0.5, k).mul(step(k, b + 0.5));
+    const isHead = is(0, 1), isTail = is(2, 3), isBlink = is(4, 7), forward: N = isHead.add(is(4, 5));
+    // (0: left, 1: right; both for the hazard lights)
+    const side: N = k.mod(2), on: N = select(blink.greaterThan(1.5), float(1), select(blink.greaterThan(0.5), side, select(blink.lessThan(-0.5), float(1).sub(side), float(0))));
+    const P: N = now(lamp.xyz).toVar(), to: N = P.sub(cameraPosition).toVar(), ray: N = normalize(to).toVar(), dist: N = (cameraViewMatrix as N).mul(vec4(P, 1)).z.negate().toVar();
+    const facing: N = dot(fwd.xyz.mul(forward.mul(2).sub(1)), ray.negate());
+    // a lamp shines where it faces, an indicator far to the side too
+    const face: N = mix(smoothstep(0.04, 0.7, facing), smoothstep(-0.25, 0.35, facing), isBlink);
+    // tail lamps: lit up to 0.35, braking at 1
+    const bright: N = isHead.mul(heads).mul(level('head')).add(isTail.mul(mix(tails.div(0.35).mul(level('tail')), level('brake'), smoothstep(0.4, 1, tails)))).add(isBlink.mul(on).mul(level('blink')));
+    const px: N = lamp.w.mul(900).div(max(dist, 0.5)), shown: N = bright.mul(face).greaterThan(0.004).and(dist.greaterThan(0.6));
+    // close up the lenses themselves shine (an indicator has none of its own)
+    const glare: N = mix(isHead.mul(0.3).add(isTail.mul(0.08)).add(isBlink.mul(0.9)), float(1), smoothstep(4, 26, dist));
+    const tone: N = mix(vec3(HEAD_COOL.r, HEAD_COOL.g, HEAD_COOL.b), vec3(HEAD_WARM.r, HEAD_WARM.g, HEAD_WARM.b), step(0.62, more.z)).mul(isHead).add(vec3(TAIL.r, TAIL.g, TAIL.b).mul(isTail)).add(vec3(AMBER.r, AMBER.g, AMBER.b).mul(isBlink));
+    const lit: N = vary(tone.mul(bright).mul(face).mul(lightTransmission(P)).mul(saturate(px.div(1.6))).mul(glare)), q: N = vary(positionGeometry.xy);
+    const high: N = select(shown, clamp(px, 1.6, 44).div(1080).mul(2).mul(dist).div((cameraProjectionMatrix as N).element(1).y), float(0));
+    const right: N = (cameraWorldMatrix as N).element(0).xyz, up: N = (cameraWorldMatrix as N).element(1).xyz;
+    // (in front of the lens on the way to the eye)
+    mat.positionNode = P.sub(ray.mul(min(0.14, dist.mul(0.1)))).add(right.mul(positionGeometry.x).add(up.mul(positionGeometry.y)).mul(high));
+    const r2: N = dot(q, q).mul(4);
+    mat.colorNode = vec4(lit.mul(exp(r2.mul(-7)).add(exp(r2.mul(-2.2)).mul(0.35)).mul(saturate(float(1).sub(r2)))), 1) as never;
+    this.trash.push(mat);
+    return mat;
+  }
+
+  /** on the road round a vehicle: the dark under it, the light of its lamps before it, red behind it */
+  private groundMaterial() {
+    const mat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+    mat.name = 'town-light';
+    const heads: N = at.w, tails: N = fwd.w, under: N = left.w, box: N = data('carSize'), land = [data('landA'), data('landB'), data('landC')], row: N = positionGeometry.y, side: N = positionGeometry.x;
+    // the rows: behind it, its tail, its nose, then the places the ground was measured at; its height left and right of the middle at each
+    const pick = (list: N[]): N => list.reduce((s, v, i) => s.add(v.mul(step(i - 0.5, row).mul(step(row, i + 0.5)))), float(0));
+    const z: N = pick([box.y.sub(1.7), box.y, box.x, ...LAY.map((m) => box.x.add(m))]).toVar(), half: N = pick([box.z.add(0.9), box.z.add(0.9), box.z.add(0.9), float(2.7), float(4.7), float(6.6)]).toVar();
+    const l: N = pick([land[0].x, land[0].z, land[1].x, land[1].z, land[2].x, land[2].z]), r: N = pick([land[0].y, land[0].w, land[1].y, land[1].w, land[2].y, land[2].w]), x: N = side.mul(half).toVar();
+    const flat = (v: N): N => normalize(vec3(v.x, 0, v.z)), P: N = at.xyz.add(flat(left).mul(x)).add(flat(fwd).mul(z)).add(vec3(0, l.add(r).mul(0.5).add(l.sub(r).mul(0.5).mul(x)).add(0.025), 0)).toVar();
+    // (towards the eye along the line of sight: the picture is the same, the road does not hide it)
+    mat.positionNode = P.add(cameraPosition.sub(P).mul(0.004));
+    const q: N = vary(vec2(x, z)), size: N = vary(box), clear: N = vary(lightTransmission(P)), lv: N = vary(vec3(heads, tails, under));
+    const dx: N = abs(q.x).sub(size.z.sub(0.22)), dz: N = max(q.y.sub(size.x.sub(0.25)), size.y.add(0.25).sub(q.y)), d: N = max(vec2(dx, dz), 0).length().add(min(max(dx, dz), 0));
+    const dark: N = smoothstep(0.62, -0.3, d).mul(level('under')).mul(lv.z);
+    // (`size.w`: m to the one before it, who stands in the light)
+    const t: N = max(q.y.sub(size.x), 0), wide: N = t.mul(0.2).add(0.72), side2: N = q.x.div(wide).toVar(), beam: N = exp(side2.mul(side2).negate()).mul(smoothstep(0.4, 3.2, t)).mul(smoothstep(15, 8, t)).mul(smoothstep(size.w.add(0.1), size.w.sub(0.9), t)).div(t.mul(t).mul(0.02).add(1));
+    const b: N = max(size.y.sub(q.y), 0), red: N = exp(q.x.mul(q.x).mul(-1.1)).mul(smoothstep(0.02, 0.3, b)).mul(smoothstep(1.7, 0.7, b));
+    const wet: N = wetness;
+    const light: N = vec3(1, 0.95, 0.88).mul(beam.mul(lv.x).mul(level('pool'))).add(vec3(1, 0.06, 0.03).mul(red.mul(lv.y).mul(level('red')))).mul(float(1).sub(wet.mul(0.6)));
+    mat.colorNode = vec4(light.mul(clear), dark.mul(clear)) as never;
+    this.trash.push(mat);
+    return mat;
+  }
+
+  /** the time of day: lamps by night and in the rain, a few by day */
+  dress(p: { lampsOn: number; rain: number }) {
+    (this.lampsOn = p.lampsOn), (this.rain = p.rain), (this.shows = p.lampsOn > 0.5 || p.rain > 0.5 ? 1 : 0.22);
+  }
+
+  /** A frame: `seconds` = the clock everybody shares (the indicators' beat). */
+  update(cars: readonly Car[], seconds: number, dt: number, camera: THREE.Camera | undefined) {
+    const { close, mid, away, casters, lamps, ground, count } = this, prev = this.frame++, night = this.lampsOn > 0.5 || this.rain > 0.5, ease = 1 - Math.exp(-dt / 0.05);
+    if (camera) this.frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
+    for (const b of [...close, mid, away, lamps, ground]) b.n = 0;
+    if (casters) casters.n = 0;
+    this.cars = cars;
+    for (const c of cars) {
+      let l = this.looks.get(c);
+      if (!l) this.looks.set(c, (l = new Look(c, this.paints[c.type])));
+      if (Number.isNaN(c.y)) continue;
+      const r = l.record;
+      // ---- where it is, and where it was
+      if (l.frame === prev) r.copyWithin(12, 0, 3), r.copyWithin(16, 4, 7), r.copyWithin(20, 8, 11);
+      const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), sh = Math.sin(c.heading), ch = Math.cos(c.heading), cr = Math.cos(c.roll), sr = Math.sin(c.roll);
+      _f.set(sh * cp, sp, ch * cp), _l.set(ch, 0, -sh), _u.crossVectors(_f, _l);
+      _l.multiplyScalar(cr).addScaledVector(_u, sr);
+      (r[0] = c.x), (r[1] = c.y), (r[2] = c.z), (r[3] = c.spin), (r[4] = _f.x), (r[5] = _f.y), (r[6] = _f.z), (r[7] = c.steer), (r[8] = _l.x), (r[9] = _l.y), (r[10] = _l.z);
+      if (l.frame !== prev) r.copyWithin(12, 0, 3), r.copyWithin(16, 4, 7), r.copyWithin(20, 8, 11);
+      l.frame = this.frame;
+      // ---- its lamps
+      const on = night || l.early < 0.1 ? 1 : 0, back = c.brake ? 1 : on ? 0.35 : 0;
+      if (l.head < 0) (l.head = on), (l.tail = back);
+      (l.head += (on - l.head) * ease), (l.tail += (back - l.tail) * ease);
+      const phase = (seconds / BLINK + ((c.id * 0.618034) % 1)) % 1;
+      l.back += ((this.frame - l.litAt < 6 ? l.lit : 0) - l.back) * ease;
+      (r[11] = l.head), (r[15] = l.tail), (r[23] = phase < 0.5 ? c.blink : 0), (r[28] = c.nod), (r[29] = c.lean), (r[31] = l.back);
+      // ---- into which meshes it goes
+      if (casters && c.far < 110) push(casters, r);
+      const wide = c.kind.length * 0.5;
+      const seen = !camera || (_sphere.center.set(c.x, c.y + 0.8, c.z), (_sphere.radius = wide + 0.6), this.frustum.intersectsSphere(_sphere));
+      l.near = c.far < (l.near ? KEEP : NEAR) && close[c.type].n < FEW;
+      if (seen) push(l.near ? close[c.type] : c.far < FAR ? mid : away, r), push(lamps, r);
+      if (c.far < GROUND && (c.id + this.frame) % 4 === 0) this.before(c, l, cars);
+      if (c.far < GROUND && (seen || (_sphere.radius = wide + 17, this.frustum.intersectsSphere(_sphere)))) this.light(ground, c, l);
+    }
+    for (const b of [...close, mid, away, lamps, ground]) b.commit();
+    casters?.commit();
+    count.near = close.reduce((s, b) => s + b.n, 0), (count.mid = mid.n), (count.far = away.n), (count.casters = casters?.n ?? 0), (count.lit = ground.n);
+    this.shade(cars);
+  }
+
+  /** Who stands in the light of its lamps, a queue's next one: the light ends there, on his tail. */
+  private before(c: Car, l: Look, cars: readonly Car[]) {
+    const r = l.record, fx = r[4], fz = r[6], half = c.build.nose;
+    let gap = AHEAD, who: Car | null = null;
+    for (const q of cars) {
+      const dx = q.x - c.x, dz = q.z - c.z, s = dx * fx + dz * fz;
+      if (s < half || s > half + AHEAD + 6 || Math.abs(dx * fz - dz * fx) > 1.5 || q === c) continue;
+      const d = s - half - q.kind.length / 2;
+      if (d < gap) (gap = Math.max(0, d)), (who = q);
+    }
+    l.gap = who ? gap : 99;
+    const b = who && this.looks.get(who);
+    if (b && l.head > 0.5) (b.lit = 1 / (1 + (gap * gap) / 14)), (b.litAt = this.frame);
+  }
+
+  /** the ground it lights, and shades */
+  private light(b: Batch, c: Car, l: Look) {
+    const o = b.add();
+    if (o < 0) return;
+    const d = b.data, r = l.record, { build } = c, half = c.kind.length / 2, slot = this.shades.get(c)?.shadeSlot ?? -1;
+    d.set(r.subarray(0, 11), o);
+    (d[o + 3] = l.head * this.shows), (d[o + 7] = l.tail * this.shows);
+    // (the nearest ones' shade the road works out itself)
+    d[o + 11] = (1 - (slot >= 0 ? shadeWeight(slot) : 0)) * Math.min(1, (GROUND - c.far) / 25);
+    // the ground under its axles, and ahead where that is known (m over the middle)
+    const tan = Math.tan(c.pitch), side = Math.tan(c.roll);
+    for (let i = 0; i < 6; i++) {
+      const z = i < 3 ? [-half - 1.7, -half, half][i] : half + LAY[i - 3], k = 2 * (i - 3), known = i > 2 && !Number.isNaN(c.lay[k]);
+      (d[o + 12 + 2 * i] = known ? c.lay[k] - c.y : tan * z + side), (d[o + 13 + 2 * i] = known ? c.lay[k + 1] - c.y : tan * z - side);
+    }
+    (d[o + 24] = build.nose), (d[o + 25] = -half), (d[o + 26] = c.kind.width / 2), (d[o + 27] = l.gap);
+  }
+
+  private readonly nearest: Car[] = [];
+  /** the nearest eight for `vehicleShade.ts` */
+  private shade(cars: readonly Car[]) {
+    const { nearest, near, shades } = this;
+    nearest.length = near.length = 0;
+    for (const c of cars) if (c.far < VEHICLE_SHADE.far && !Number.isNaN(c.y)) {
+      let k = nearest.length;
+      if (k === 10 && nearest[9].far <= c.far) continue;
+      while (k > 0 && nearest[k - 1].far > c.far) k--;
+      nearest.splice(k, 0, c), nearest.length > 10 && nearest.pop();
+    }
+    for (const [c, s] of shades) if (!nearest.includes(c)) (s.car = null), shades.delete(c), this.spare.push(s);
+    for (const c of nearest) {
+      let s = shades.get(c);
+      if (!s) {
+        shades.set(c, (s = this.spare.pop() ?? new Shade()));
+        const { root } = s;
+        (s.car = c), (s.shade = this.boxes[c.type].map((b) => ({ node: root, ...b })));
+      }
+      const r = this.looks.get(c)!.record;
+      _f.fromArray(r, 4), _l.fromArray(r, 8), _u.crossVectors(_f, _l), _p.fromArray(r, 0);
+      s.root.matrix.makeBasis(_l, _u, _f).setPosition(_p);
+      s.root.position.copy(_p), (s.root.matrixWorldNeedsUpdate = true);
+      near.push(s);
+    }
+  }
+
+  /** the lamps near a place, for their images in the wet road */
+  readonly movingLamps: MovingLamps = (eye, reach, add) => {
+    for (const c of this.cars) {
+      if (c.far > reach + 6 || Number.isNaN(c.y)) continue;
+      const l = this.looks.get(c)!, r = l.record;
+      _f.fromArray(r, 4), _l.fromArray(r, 8), _u.crossVectors(_f, _l);
+      for (let k = 0; k < 4; k++) {
+        const v = this.lampAt[8 * c.type + k], front = k < 2, level = front ? l.head : l.tail;
+        if (level < 0.02) continue;
+        _p.fromArray(r, 0).addScaledVector(_l, v.x).addScaledVector(_u, v.y).addScaledVector(_f, v.z);
+        if (_p.distanceTo(eye) > reach) continue;
+        if (front) _c.copy(r[30] > 0.62 ? HEAD_WARM : HEAD_COOL).multiplyScalar(LAMPS.head);
+        else _c.copy(TAIL).multiplyScalar(level > 0.4 ? LAMPS.brake : LAMPS.tail);
+        add(front, _p, front ? _f : _u.copy(_f).negate(), _c, 1);
+        if (!front) _u.crossVectors(_f, _l);
+      }
+    }
+  };
+
+  dispose() {
+    for (const m of this.group.children) (m as THREE.Mesh).geometry.dispose();
+    for (const t of this.trash) t.dispose();
+    this.group.clear();
+  }
+}
+
+function push(b: Batch, r: Float32Array) {
+  const o = b.add();
+  if (o >= 0) b.data.set(r, o);
+}
+
+/** m: the radius of a kind's wheels */
+const wheelOf = (k: Kind) => k.wheel ?? CAR_SPECS[k.id as CarId].wheelRadius;
+
+/** a kind's measures for the traffic, from its model */
+function buildOf(m: TrafficModel, k: Kind, radius: number): Build {
+  const { position } = m.vertices, box = new THREE.Box3().setFromBufferAttribute(position), front = (m.tyres[0].foot.z + m.tyres[1].foot.z) / 2, rear = (m.tyres[2].foot.z + m.tyres[3].foot.z) / 2;
+  return { nose: Math.min(box.max.z, k.length / 2 + 0.2), front, rear, track: Math.abs(m.tyres[0].foot.x - m.tyres[1].foot.x) / 2, radius, height: Math.min(box.max.y, 3.6) };
+}
+
+/** a kind's colours: linear, and how much of a metal the paint is */
+function paintsOf(k: Kind): number[][] {
+  const spec = CAR_SPECS[k.id as CarId], list = k.paints ?? trafficPaints(spec);
+  return list.map((hex) => {
+    const f = k.town ? 'solid' : paintFinishOf(spec, hex).finish;
+    _c.set(hex);
+    return [_c.r, _c.g, _c.b, f === 'metallic' ? 1 : f === 'pearl' ? 0.25 : 0.03];
+  });
+}
+
+/** the wrapped body's corners: their numbers and where each lies in the picture */
+function wrapGeometry(step: number) {
+  const g = new THREE.BufferGeometry(), a = new Float32Array(CORNERS * 4), p = new Float32Array(CORNERS * 3);
+  for (let f = 0; f < FACES; f++) {
+    const [n, m] = size(f);
+    for (let v = 0; v <= m; v++) for (let u = 0; u <= n; u++) {
+      const c = corner(f, u, v), [x, y] = texel(f, u / n, v / m);
+      a.set([c, x, y, f < 3 ? u / n : f === 3 ? 1 : 0], 4 * c);
+    }
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(p.slice(), 3));
+  g.setAttribute('wrapAt', new THREE.BufferAttribute(a, 4));
+  g.setIndex(new THREE.BufferAttribute(triangles(step), 1));
+  return g;
+}
+
+/** eight quads: x, y −½ … ½, z = which lamp */
+function lampGeometry() {
+  const g = new THREE.BufferGeometry(), p: number[] = [], q: number[] = [];
+  for (let k = 0; k < 8; k++) p.push(-0.5, -0.5, k, 0.5, -0.5, k, 0.5, 0.5, k, -0.5, 0.5, k), q.push(4 * k, 4 * k + 1, 4 * k + 2, 4 * k, 4 * k + 2, 4 * k + 3);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)), g.setIndex(q);
+  return g;
+}
+/** a strip of six rows: x −1, 0, 1 across, y = which row */
+function groundGeometry() {
+  const g = new THREE.BufferGeometry(), p: number[] = [], q: number[] = [];
+  for (let k = 0; k < 6; k++) p.push(-1, k, 0, 0, k, 0, 1, k, 0);
+  for (let k = 0; k < 5; k++) for (let i = 0; i < 2; i++) q.push(3 * k + i, 3 * k + i + 1, 3 * k + i + 4, 3 * k + i, 3 * k + i + 4, 3 * k + i + 3);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)), g.setIndex(q);
+  return g;
+}

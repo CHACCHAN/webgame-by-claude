@@ -301,6 +301,68 @@ describe('a hit', () => {
       if (now?.shown) expect(now.mode).toBe(MODE.time);
     }
   });
+  it('that is a touch only lets it drive on after a while, as if nothing had been', () => {
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    world.timestep = 1 / 120;
+    const A = new Client(360, 360, { world });
+    let t = E * EPOCH + 160, c: Car | undefined;
+    for (; !c; t += 1 / 60) A.tick(t, 1 / 60), (c = pick(A, t));
+    // it stops behind somebody who then backs into it, and leaves
+    const p = ahead(c, 42), b = body(world, p.x, p.z, p.heading, 0), go = (v: number) => () => b.setLinvel({ x: Math.sin(p.heading) * v, y: 0, z: Math.cos(p.heading) * v }, true);
+    t = run(A, world, b, t, 9, 2.2, 0.9, go(0));
+    expect([c.mode, c.v]).toEqual([MODE.late, 0]);
+    let hits = 0, was: number = c.mode;
+    const watch = (v: number) => () => {
+      go(v)();
+      if (c!.mode === MODE.loose && was !== MODE.loose) hits++;
+      was = c!.mode;
+    };
+    for (let i = 0; i < 40 && !hits; i++) t = run(A, world, b, t, 0.1, 2.2, 0.9, watch(-2.6));
+    expect(hits).toBe(1);
+    expect(c.force).toBeLessThan(2.6);
+    t = run(A, world, b, t, 5, 2.2, 0.9, watch(12));
+    const at = [c.x, c.z];
+    t = run(A, world, b, t, 12, 2.2, 0.9, watch(12));
+    expect(hits).toBe(1);
+    expect(c.mode).not.toBe(MODE.loose);
+    expect(Math.hypot(c.x - at[0], c.z - at[1])).toBeGreaterThan(20);
+  });
+  it('that stops one on the move is over when it drives on', () => {
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    world.timestep = 1 / 120;
+    const A = new Client(360, 360, { world });
+    let t = E * EPOCH + 160, c: Car | undefined, hits = 1, was: number = MODE.loose;
+    for (; !c; t += 1 / 60) A.tick(t, 1 / 60), (c = pick(A, t));
+    const p = { ...ahead(c, 0), x: c.x + 20, z: c.z + 20, solid: true };
+    const go = (seconds: number) => {
+      for (let i = 0; i < seconds * 60; i++) {
+        A.tick((t += 1 / 60), 1 / 60, [p]);
+        for (let k = 0; k < 2; k++) A.traffic.step(1 / 120), world.step();
+        if (c!.mode === MODE.loose && was !== MODE.loose) hits++;
+        was = c!.mode;
+      }
+    };
+    (was = MODE.time), (hits = 0), go(0.2);
+    expect(c.body).not.toBe(null);
+    (A.traffic as unknown as { knock(c: Car, vx: number, vz: number, w: number, force: number): void }).knock(c, Math.sin(c.heading) * c.v, Math.cos(c.heading) * c.v, 0, 1.2);
+    go(12);
+    expect(hits).toBe(1);
+    expect(c.mode).not.toBe(MODE.loose);
+  });
+  it('is not what a machine sees that is too slow for the physics', () => {
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    world.timestep = 1 / 120;
+    const A = new Client(360, 360, { world }), p = { x: 385, z: 385, heading: 0, speed: 0, halfLength: 2.2, halfWidth: 0.9, solid: true };
+    let bodies = 0, loose = 0;
+    // (frames of a third of a second, of which the physics does a tenth)
+    for (let i = 0, t = E * EPOCH + 160; i < 400; i++) {
+      A.tick((t += 0.33), 0.1, [p]);
+      for (let k = 0; k < 12; k++) A.traffic.step(1 / 120), world.step();
+      (bodies = Math.max(bodies, A.traffic.count.bodies)), (loose += A.traffic.count.loose);
+    }
+    expect(bodies).toBeGreaterThan(4);
+    expect(loose).toBe(0);
+  });
   it('by something heavy that goes through a queue leaves the physics whole', () => {
     const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     world.timestep = 1 / 120;

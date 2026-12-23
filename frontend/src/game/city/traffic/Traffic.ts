@@ -50,7 +50,9 @@ export const MODE = { time: 0, late: 1, loose: 2 } as const;
 /** places kept of the line a vehicle drives along, numbers a place; seconds kept, numbers a second */
 const LINE = 64, L = 7, SECS = 16, S = 4;
 /** m between the places where the ground under a vehicle is measured, and how many of them are kept */
-const KNOT = 1.5, KNOTS = 16;
+const KNOT = 1.5, KNOTS = 32;
+/** m ahead of a vehicle's nose at which the road is measured for the light of its lamps, and how far away that is still done */
+export const LAY = [2.6, 7.5, 15], LAID = 135;
 /** m: closer than this a vehicle has a body, and it keeps it up to there; how many bodies there are */
 const SOLID = 42, SOFT = 56, BODIES = 24;
 /** m: nobody sees a car come or go beyond this; nor behind the camera, unless it is this close */
@@ -134,9 +136,11 @@ export class Car {
   /** s it has stood, how hard it was hit (m/s) */
   stood = 0;
   force = 0;
-  /** nod and lean of the body on its springs (rad) */
+  /** nod and lean of the body on its springs (rad; the wheels stay on the road) */
   nod = 0;
   lean = 0;
+  /** heights of the road `LAY` m ahead of its nose, a metre to the left and to the right of its way (NaN: not known) */
+  readonly lay = new Float32Array(2 * LAY.length).fill(NaN);
 
   // ---- the ground under its line
   readonly hk = new Int32Array(KNOTS).fill(-1);
@@ -160,6 +164,8 @@ interface Body {
   vz: number;
   w: number;
   armed: boolean;
+  /** m others have pushed it lately, in touches that were no hits */
+  push: number;
   /** where the car's own pose is, at the time `since` 0 of this frame, and how fast it goes on from there */
   x: number;
   z: number;
@@ -197,6 +203,8 @@ export class Traffic {
   private open = -1;
   private newest = 0;
   private turn = 0;
+  /** s without a step of the physics (the game is paused): the bodies stay where they were meanwhile */
+  private quiet = 0;
   // the last answer of `at`
   private px = 0;
   private pz = 0;
@@ -303,6 +311,8 @@ export class Traffic {
     this.now = now;
     this.since = 0;
     this.horns.length = 0;
+    // (what they are behind by then is no push)
+    if ((this.quiet += dt) > 0.1) for (const b of this.pool) b.armed = false;
     if (this.told < 0 || !(this.eye.distanceToSquared(eye) < 150 * 150)) this.open = now + 3;
     this.eye.copy(eye);
     this.looks = !!camera;
@@ -342,7 +352,7 @@ export class Traffic {
     count.shown = shown.length;
     count.late = count.loose = 0;
     // the ground is measured anew for a few in every frame (a tile may have come since)
-    for (let i = 0; i < 6 && shown.length; i++) shown[this.turn++ % shown.length].hk.fill(-1);
+    for (let i = 0; i < 3 && shown.length; i++) shown[this.turn++ % shown.length].hk.fill(-1);
     for (const c of shown) {
       if (c.mode !== MODE.loose) this.pose(c, dt);
       c.age += dt;
@@ -611,8 +621,14 @@ export class Traffic {
     c.nod += (THREE.MathUtils.clamp(c.sa * 0.0045, -0.03, 0.02) - c.nod) * ease;
     c.lean += (THREE.MathUtils.clamp(c.v * c.v * curve * 0.004, -0.035, 0.035) - c.lean) * ease;
     c.y = y;
-    c.pitch = Math.atan2((fl + fr - this.yl - this.yr) / 2, base) + c.nod;
-    c.roll = Math.atan2((fl - fr + this.yl - this.yr) / 2, 2 * b.track) + c.lean;
+    c.pitch = Math.atan2((fl + fr - this.yl - this.yr) / 2, base);
+    c.roll = Math.atan2((fl - fr + this.yl - this.yr) / 2, 2 * b.track);
+    // the road before it (as it drives on, these places are the ones under its wheels a moment later)
+    if (c.far < LAID) for (let i = 0; i < LAY.length; i++) {
+      this.level(c, c.o + LAY[i]);
+      const mid = (this.yl + this.yr) / 2, side = (this.yl - this.yr) / (2 * b.track);
+      (c.lay[2 * i] = mid + side), (c.lay[2 * i + 1] = mid - side);
+    }
     // lamps
     c.brake = c.v < 0.25 || c.sa < -0.75;
     c.blink = c.flags & FLAG.left ? -1 : c.flags & FLAG.right ? 1 : 0;
@@ -626,11 +642,12 @@ export class Traffic {
   // ---- hits
   /** It has been hit: from now on it goes where it is pushed. */
   private knock(c: Car, vx: number, vz: number, w: number, force: number) {
-    if (c.mode !== MODE.loose) (c.mode = MODE.loose), (c.force = 0);
+    if (c.mode !== MODE.loose) (c.mode = MODE.loose), (c.force = 0), c.lay.fill(NaN);
     (c.vx = vx), (c.vz = vz), (c.w = THREE.MathUtils.clamp(w, -5, 5)), (c.stood = 0), (c.force = Math.max(c.force, force));
     (c.blink = 2), (c.brake = true);
     const b = c.body;
     if (!b) return;
+    (b.armed = false), (b.push = 0);
     b.collider.setCollisionGroups(LOOSE);
     b.rigid.setLinvel({ x: vx, y: 0, z: vz }, true), b.rigid.setAngvel({ x: 0, y: c.w, z: 0 }, true);
   }
@@ -673,6 +690,12 @@ export class Traffic {
   private again(c: Car) {
     (c.mode = MODE.time), (c.o = c.so), (c.v = c.sv), (c.q0 = c.q1 = c.turned = c.offX = c.offZ = c.wait = c.horns = c.force = c.stood = 0), (c.until = Infinity), (c.bx = c.bz = NaN), (c.age = 0);
     c.hk.fill(-1), (c.hy = NaN);
+    this.tame(c);
+  }
+  /** Its body goes where it drives again. */
+  private tame(c: Car) {
+    const b = c.body;
+    if (b) (b.armed = false), (b.push = 0), b.collider.setCollisionGroups(DRIVEN);
   }
   /** Back onto its line from where it stands, if that is near. */
   private resume(c: Car) {
@@ -690,6 +713,7 @@ export class Traffic {
     if (best > 2 || Math.abs(a) > 0.45 || o > c.so) return;
     (c.mode = MODE.late), (c.o = o), (c.v = 0), (c.q0 = q), (c.q1 = 0), (c.qo = o + 1), (c.ql = 8 + 4 * Math.abs(q)), (c.until = Infinity), (c.turned = a), (c.wait = c.horns = 0), (c.force = 0);
     (c.offX = c.offZ = 0), c.hk.fill(-1);
+    this.tame(c);
   }
   /** locked wheels: what they take off its speed in `dt` */
   private rub(c: Car, dt: number) {
@@ -755,7 +779,7 @@ export class Traffic {
     const rigid = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setGravityScale(0).setCcdEnabled(true).setCanSleep(false).enabledRotations(false, true, false).enabledTranslations(true, false, true));
     const collider = world.createCollider(RAPIER.ColliderDesc.cuboid(1, 1, 1).setFriction(0.25).setRestitution(0.08), rigid);
     collider.setEnabled(false);
-    return { rigid, collider, type: -1, car: null, vx: 0, vz: 0, w: 0, armed: false, x: 0, z: 0, heading: 0 };
+    return { rigid, collider, type: -1, car: null, vx: 0, vz: 0, w: 0, armed: false, push: 0, x: 0, z: 0, heading: 0 };
   }
   private take(b: Body, c: Car) {
     const { kind, build } = c;
@@ -765,7 +789,7 @@ export class Traffic {
       b.collider.setMass(kind.mass);
       b.type = c.type;
     }
-    (b.car = c), (c.body = b), (b.armed = false);
+    (b.car = c), (c.body = b), (b.armed = false), (b.push = 0);
     this.stand(b, c);
     b.collider.setCollisionGroups(c.mode === MODE.loose ? LOOSE : DRIVEN);
     b.collider.setEnabled(true);
@@ -793,6 +817,7 @@ export class Traffic {
   step(dt: number) {
     if (!this.physics) return;
     this.since += dt;
+    this.quiet = 0;
     for (const b of this.pool) {
       const c = b.car;
       if (!c) continue;
@@ -800,7 +825,8 @@ export class Traffic {
       if (c.mode !== MODE.loose) {
         if (b.armed) {
           // what the last step changed was somebody's push
-          const dx = v.x - b.vx, dz = v.z - b.vz, push = Math.hypot(dx, dz) + Math.abs(w - b.w) * 0.8;
+          const d = Math.hypot(v.x - b.vx, v.z - b.vz), push = d + Math.abs(w - b.w) * 0.8;
+          b.push += (d - 0.4 * b.push) * dt;
           if (push > HIT) {
             (c.x = p.x), (c.z = p.z), (c.offX = c.offZ = 0);
             this.knock(c, v.x, v.z, w, push);
@@ -810,8 +836,8 @@ export class Traffic {
           // on along its line; a little push it gives way to, and comes back
           const sin = Math.sin(b.heading), cos = Math.cos(b.heading), t = this.since, x = b.x + sin * c.v * t, z = b.z + cos * c.v * t, ex = x - p.x, ez = z - p.z, e = Math.hypot(ex, ez);
           if (e > 0.5) {
-            // pushed away bit by bit; or it has jumped (its time took it elsewhere)
-            if (b.armed && e < 3) this.knock(c, v.x, v.z, w, 1.2);
+            // pushed away bit by bit; or the frame took longer than the physics did, or its time took it elsewhere
+            if (b.push > 0.25 && e < 3) this.knock(c, v.x, v.z, w, 1.2);
             else this.stand(b, c), (b.armed = false);
             continue;
           }

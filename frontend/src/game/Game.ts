@@ -890,6 +890,9 @@ export class Game {
     this.physics = city.physics;
     this.terrain = city.terrain;
     this.scenery = city.scenery;
+    // (whom the town's traffic must look out for)
+    city.life.vehicles = this.drawnVehicles;
+    city.life.own = () => this.player?.visual ?? this.garageCar;
     const p = this.track.pointAt(this.track.startS, 0);
     await city.gather(p.x, p.z, near, (share) => this.emit({ type: 'loading', progress: 0.25 + share * 0.5, label: '街を建てています' }));
   }
@@ -2101,6 +2104,7 @@ export class Game {
       }
       // the stand-ins of the other players' cars go where those cars are at the moment this step ends at
       if (this.config?.online) this.remotes.stepProxies(this.wall - ((this.accumulator - PHYSICS_DT) / this.timeScale) * 1000, this.wall, this.player?.sim.position ?? null);
+      this.city?.life.step(PHYSICS_DT);
       this.physics.step();
       for (const r of racers) r.sim.postStep(PHYSICS_DT);
       if (this.config?.online && this.player) {
@@ -2149,7 +2153,7 @@ export class Game {
     const pl = this.player;
     if (!pl || this.paused) return;
     const others = this.rival ? [this.rival.sim.collider, ...this.remotes.colliders()] : this.remotes.colliders();
-    for (const c of others) {
+    for (const c of this.city ? [...others, ...this.city.life.colliders()] : others) {
       this.physics.world.contactPair(pl.sim.collider, c, (m) => {
         for (let i = 0; i < m.numContacts(); i++) {
           // pairs are reported a little before the bodies meet (prediction distance): only real contact counts
