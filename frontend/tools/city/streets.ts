@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { AREA, TILE } from './area';
 import { RANK, samples, type Edge, type Junction } from './network';
+import { readOsm } from './osm';
 import { Grid } from './raster';
 import { openings, type Underpass } from './under';
 
@@ -52,8 +53,15 @@ export interface City {
   hole: (x: number, z: number) => boolean;
 }
 
+let mapped: ReturnType<typeof readOsm> | null = null;
+/** the map's ways, read once */
+export const osmRoads = () => (mapped ??= readOsm(path.join(src, 'osm/b_roads.json')));
+
 export function loadCity(): City {
   const net = json<{ edges: Edge[]; junctions: Junction[] }>('network.json'), p = json<{ decks: number[]; y: number[][] }>('profiles.json');
+  // shopping streets that are closed to vehicles for some hours only (新宿三丁目, 歌舞伎町) are streets
+  const hours = new Set(osmRoads().ways.filter((w) => w.tags.highway === 'pedestrian' && /^no @/.test(w.tags['motor_vehicle:conditional'] ?? w.tags['access:conditional'] ?? '')).map((w) => w.id));
+  for (const e of net.edges) if (e.cls === 'walk' && hours.has(e.way)) e.cls = 'street';
   const zone = new Uint8Array(TX * TZ);
   const text = readFileSync(path.join(work, 'tiles.ndjson'), 'utf8');
   for (const m of text.matchAll(/^\{"i":(\d+),"j":(\d+)/gm)) zone[+m[2] * TX + +m[1]] = 1;
@@ -176,7 +184,7 @@ export function measure(c: City): (Course | null)[] {
       q.lv[i] = onDeck ? 1 : 0;
       const [bl, br] = RANK[e.cls] >= 3 ? beside(e, x, z, dx, dz) : [Infinity, Infinity];
       const cast = (side: 1 | -1, far: number) => {
-        const ox = -dz * side, oz = dx * side, max = Math.min(26, far / 2 + 0.25);
+        const ox = -dz * side, oz = dx * side, max = Math.min(26, far - 1.4);
         let t = 0, last = 0;
         while (t < 2.2 && !road(x + ox * t, z + oz * t)) t += 0.25;
         if (t >= 2.2) return [0, 0];
@@ -184,7 +192,7 @@ export function measure(c: City): (Course | null)[] {
           if (road(x + ox * t, z + oz * t)) last = t;
           else if (t - last > 0.6) break;
         }
-        // (as far as the middle between two carriageways that touch: their lines meet there)
+        // (two carriageways that touch, without an island up to the other one's line: they meet in the middle)
         return t >= max && max < 26 ? [far / 2, 1] : [last + 0.12, 0];
       };
       const L = cast(-1, bl), R = cast(1, br);

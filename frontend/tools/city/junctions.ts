@@ -4,7 +4,7 @@
 import path from 'node:path';
 import { RANK, type Edge } from './network';
 import { readOsm, type OsmNode } from './osm';
-import { hash, src, tileOf, type City, type Course } from './streets';
+import { hash, osmRoads, src, tileOf, type City, type Course } from './streets';
 
 export interface Arm {
   edge: number;
@@ -75,6 +75,8 @@ export interface Streets {
   controls: Control[];
   crossings: Crossing[];
   stops: Stop[];
+  /** where a street crosses a railway track on the ground */
+  rails: { edge: number; s: number }[];
 }
 
 const key = (x: number, z: number) => `${Math.round(Math.round(x * 1000) / 10)},${Math.round(Math.round(z * 1000) / 10)}`;
@@ -167,7 +169,8 @@ export function junctions(c: City, courses: (Course | null)[]): Streets {
   const control = new Map<number, number>();
   const make = (x: number, z: number, core: number, size: number, split: number) => {
     // 90 s for a small one, 140 s for the biggest, in steps of ten as they are set
-    controls.push({ x, z, core, cycle: Math.min(140, 90 + 10 * Math.round(size)), offset: Math.floor(hash('offset', Math.round(x), Math.round(z)) * 140), split });
+    const cycle = Math.min(140, 90 + 10 * Math.round(size));
+    controls.push({ x, z, core, cycle, offset: Math.floor(hash('offset', Math.round(x), Math.round(z)) * cycle), split });
     return controls.length - 1;
   };
   for (let i = 0; i < list.length; i++) {
@@ -241,12 +244,25 @@ export function junctions(c: City, courses: (Course | null)[]): Streets {
       add({ edge: p.edge, s: p.s, signal, phase: core?.signal === signal && arm ? arm.phase : 0, core: m ? m.core : -1, end: m ? m.end : 0, made: false });
     }
   }
-  for (const k of cores) if (k.signal) for (const a of k.arms) {
-    const q = courses[a.edge]!;
-    if (a.rank < 3 || q.inner || crossings.some((x) => x.edge === a.edge && x.core === k.id && x.end === a.end)) continue;
-    const s = a.end ? q.e.length - q.mb - 2.6 : q.ma + 2.6;
-    if (s < 3 || s > q.e.length - 3 || q.lv[Math.min(q.n - 1, Math.round(s))] === 2) continue;
-    add({ edge: a.edge, s, signal: k.signal, phase: a.phase, core: k.id, end: a.end, made: true });
+  // (a junction the map knows its crossings of has no others; nor has one that a footbridge leads over)
+  const bridges = osmRoads().ways.filter((w) => /footway|pedestrian|path/.test(w.tags.highway) && w.tags.bridge && w.tags.bridge !== 'no').map((w) => w.line);
+  const place = (edge: number, s: number) => {
+    const q = courses[edge]!, i = Math.min(q.n - 1, Math.round((s / Math.max(1, q.e.length)) * (q.n - 1)));
+    return [q.x[i], q.z[i]] as const;
+  };
+  for (const k of cores) if (k.signal) {
+    const mapped = crossings.filter((x) => x.core === k.id && !x.made).map((x) => place(x.edge, x.s));
+    if (mapped.length > 2 || bridges.some((l) => l.some((_, i) => i % 2 === 0 && Math.hypot(l[i] - k.x, l[i + 1] - k.z) < 35))) continue;
+    for (const a of k.arms) {
+      const q = courses[a.edge]!;
+      if (a.rank < 3 || q.inner || coreOf[joint.get(q.e.a)!] === coreOf[joint.get(q.e.b)!]) continue;
+      const s = a.end ? q.e.length - q.mb - 2.6 : q.ma + 2.6;
+      if (s < 3 || s > q.e.length - 3 || q.lv[Math.min(q.n - 1, Math.round(s))] === 2 || crossings.some((x) => x.edge === a.edge && !x.made && Math.abs(x.s - s) < 28)) continue;
+      // (its own may lie farther in, on the piece between a side street and the junction proper)
+      const [x, z] = place(a.edge, s);
+      if (mapped.some(([u, v]) => (x - u) * a.dx + (z - v) * a.dz > -8 && (x - u) * a.dx + (z - v) * a.dz < 60 && Math.abs((x - u) * a.dz - (z - v) * a.dx) < a.width / 2 + 9)) continue;
+      add({ edge: a.edge, s, signal: k.signal, phase: a.phase, core: k.id, end: a.end, made: true });
+    }
   }
 
   // ---- stops: where the map has the sign, and where a small street meets a bigger one without signals
@@ -282,5 +298,6 @@ export function junctions(c: City, courses: (Course | null)[]): Streets {
       if (bigger || equal) halt({ edge: a.edge, s, dir: a.end ? 1 : -1, made: true });
     }
   }
-  return { cores, coreOf, controls, crossings, stops };
+  const rails = misc.nodes.filter((n) => n.tags.railway === 'level_crossing').flatMap((n) => find(n).filter((p) => courses[p.edge] && drives(edges[p.edge]) && edges[p.edge].level === 0));
+  return { cores, coreOf, controls, crossings, stops, rails };
 }

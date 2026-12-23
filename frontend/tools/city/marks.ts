@@ -260,7 +260,7 @@ const middles = (st: Strand, S: number, dir: 1 | -1): number[] => {
   return out;
 };
 const openAt = (st: Strand, S: number) => S > 0 && S < st.s[st.n - 1] && st.open[nearest(st, S)] === 1;
-for (const h of holds) if (h.kind === 'stop') {
+for (const h of holds) if (h.kind === 'stop' && !h.rail) {
   // 止まれ right before its line, under the driver's eyes
   const S = h.S - h.dir * (STOP / 2 + 0.7 + GLYPH_SIZE[GLYPH.stop][1] / 2), i = nearest(h.st, S), lat = (h.x - h.st.x[nearest(h.st, h.S)]) * -h.st.dz[i] + (h.z - h.st.z[nearest(h.st, h.S)]) * h.st.dx[i];
   if (!write(GLYPH.stop, h.st, S, lat, h.dir)) write(GLYPH.stop, h.st, S, (h.st.r[i] - h.st.l[i]) / 2, h.dir);

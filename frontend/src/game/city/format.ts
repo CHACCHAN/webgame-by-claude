@@ -129,28 +129,41 @@ export const PROP = {
   signal: 0,
   /** pedestrian signal at the end of a crossing, facing `a` (across the road, at those who wait on the other side); p as signal, arm 0; the phase is the one in which people walk */
   walkSignal: 1,
-  /** street lamp, its arm towards `a`; p: 0 slim LED on a tapered pole (8 m), 1 tall (10 m), 2 double arm on an island, 3 low post in a park or a lane */
+  /** street lamp, its arm towards `a` (the road); p: 0 slim LED on a tapered pole (8 m), 1 tall (10 m), 2 double arm on an island, 3 low post in a park or a lane */
   lamp: 2,
-  /** utility pole; p bit 0: a lamp on it, bit 1: a transformer */
+  /** utility pole, `a` towards the road (its lamp hangs that way, its cross-arms lie along the road); p bit 0: a lamp on it, bit 1: a transformer */
   pole: 3,
-  /** a street tree; p = species (TREE) · 8 + size (0–7) */
+  /** a street tree, `a` any way round; p = species (TREE) · 8 + size (0–7: about 5 + size metres high) */
   tree: 4,
-  /** a traffic sign facing `a`; p = SIGN */
+  /** a traffic sign facing `a` (whoever reads it comes from there); p = SIGN */
   sign: 5,
-  /** bus stop, p = 1 with a shelter */
+  /** bus stop facing the road (`a`): a post 0.75 m behind the kerb; p = 1 with a shelter, 4 m along the kerb, x, z the middle of its posts' row 1.55 m behind it, the roof out over the pavement towards the road */
   busStop: 6,
-  /** stairs down to the underground, going down towards `a` */
+  /** stairs down to the underground, going down towards `a`, along the pavement; x, z their middle, room is kept for 5.4 × 2.7 m */
   subway: 7,
-  /** p = 0 bollard, 1 post box, 2 hydrant sign, 3 control cabinet, 4 bicycle rack, 5 bench, 6 traffic mirror, 7 phone box, 8 planter */
+  /**
+   * p = 0 bollard, 1 post box, 2 hydrant sign, 3 control cabinet, 4 bicycle rack (1.8 m), 5 bench (1.4 m), 6 traffic mirror,
+   * 7 phone box, 8 planter. They stand at the kerb; box, cabinet and rack face the pavement (`a` away from the road), the
+   * bench and the phone box the road, the hydrant sign the traffic, a mirror the street that ends before it
+   */
   piece: 8,
-  /** a blue guide sign over the road facing `a`; p = index into the city's list of guide signs */
+  /** a blue guide sign (108) over the road facing `a`: its pole stands at the kerb, its arm reaches to the left of `a`; p = index into the city's list of guide signs */
   guide: 9,
+  /** a level crossing's post at the kerb: the yellow and black cross, two red lamps and the gate, facing `a` (whoever waits); p = the gate's length (dm) · 2 + (1 = it comes down to the right of `a`, 0 = to the left) */
+  gate: 10,
 } as const;
 /** the phase's bit in a signal's p */
 export const PHASE = 8;
 export const signalP = (controller: number, phase: 0 | 1, arm = 0) => controller * 16 + phase * PHASE + arm;
 export const signalOf = (p: number) => ({ controller: p >> 4, phase: (p & PHASE ? 1 : 0) as 0 | 1, arm: p & 7 });
 export const TREE = { ginkgo: 0, zelkova: 1, plane: 2, cherry: 3, camphor: 4, evergreen: 5, shrub: 6 } as const;
+/**
+ * the signs by the order on road signs (道路標識令), as whoever reads them sees them: 330 止まれ (red triangle on its
+ * tip), 323 speed limits, 316 駐車禁止, 303 車両進入禁止, 326-A 一方通行 (`oneWay` its arrow to the left, `oneWayRight` to the
+ * right), 407-A 横断歩道, 302 車両通行止め, 325の3 自転車歩行者専用 (`bicycle`: a pavement where bicycles may ride), 311 指定方向外
+ * 進行禁止 (white arrows on blue for what is allowed: `noRight` ahead and left, `noLeft` ahead and right, `aheadOnly`
+ * ahead), 208 学校あり. Their middle hangs 1.8 to 2.5 m up; two of them may stand less than a metre apart
+ */
 export const SIGN = {
   stop: 0, limit20: 1, limit30: 2, limit40: 3, limit50: 4, limit60: 5, noParking: 6, noEntry: 7, oneWay: 8, crossing: 9, noVehicles: 10, oneWayRight: 11,
   bicycle: 12, noRight: 13, noLeft: 14, aheadOnly: 15, school: 16,
@@ -165,13 +178,16 @@ export interface Run {
   pts: number[];
 }
 export const RUN = {
-  /** guard pipe along a kerb; p: 0 white pipe, 1 brown, 2 rail with a net */
+  /** guard pipe along a kerb (0.42 m behind it); p: 0 white pipe, 1 brown, 2 rail with a net */
   guard: 0,
   /** hedge in a planting strip along a kerb; p = width (dm) */
   hedge: 1,
-  /** wires from pole to pole (points = poles); p = how many bundles */
+  /**
+   * wires from pole to pole (points = poles); p = how many bundles: 3 along a bigger street, 2 along a small one, 1 from
+   * one street's row to another's. A run is in the tile of its first pole, its last point may lie beyond that tile
+   */
   wires: 2,
-  /** a wall or fence at the edge of a lot; p: 0 blocks, 1 railings, 2 hedge, 3 mesh */
+  /** a wall or fence as mapped, at the edge of a lot or a park; p: 0 blocks, 1 railings, 2 hedge, 3 mesh */
   fence: 3,
 } as const;
 
@@ -554,8 +570,8 @@ export interface CityIndex {
   under: Under[];
   tracks: Track[];
   lines: string[];
-  /** guide signs over the road: what they say, by direction */
-  guides: { ahead?: string; left?: string; right?: string; route?: string }[];
-  /** stations, parks, squares …: named places for the map and for finding */
-  places: { name: string; kind: 'station' | 'park' | 'sight' | 'public'; x: number; z: number }[];
+  /** guide signs over the road: the place each way out leads to, the number of the road ahead (国道20, 都道305), the junction's name */
+  guides: { ahead?: string; left?: string; right?: string; route?: string; name?: string }[];
+  /** stations, parks, shrines, public buildings, streets: names for the map and for finding (m; a long street has more than one) */
+  places: { name: string; kind: 'station' | 'park' | 'sight' | 'public' | 'street'; x: number; z: number }[];
 }
