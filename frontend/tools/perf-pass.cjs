@@ -10,6 +10,7 @@
 // Env: URL (default http://localhost:4173/; `a@http://…,b@http://…?x=1` runs each), VARIANTS (JSON, name → settings
 // merged into the stored ones), DURATION (15 s), COURSE / TOD / QUALITY (oboro-downhill, night, ultra), W / H / DPR
 // (1920×1080 at DPR 1), CHROME, PW_MODULE. Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted.
+// The free mode's town is measured by `PASSES=<seconds> node tools/city-look.cjs` (this file's timers, view by view).
 // CAR chooses the vehicle (default r34). FILM=1 measures a held replay frame, three seconds into the side view.
 // That frame retains camera motion, wheel spin and shutter time. FPS then excludes simulation.
 const { chromium, executablePath } = require('./browser.cjs');
@@ -139,7 +140,9 @@ async function run(browser, target) {
   return { name: target.name, tracked: r.tracked, fps: r.frames / seconds, total: passes.reduce((a, p) => a + p.ms, 0), passes, errors };
 }
 
-(async () => {
+module.exports = { instrument };
+
+if (require.main === module) (async () => {
   const browser = await chromium.launch({
     executablePath,
     headless: true,

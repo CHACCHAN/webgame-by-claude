@@ -185,7 +185,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
   // ---- what goes with the trade
   if (t.awning && w > 2.4 && d.chance(0.55)) awning(solids, f, u0, u1, head + 0.08, t.awning);
   if (kind === SHOP.izakaya || kind === SHOP.ramen) {
-    const door = u0 + w * d.range(0.3, 0.7), cloth = paint(d.pick(['#1f2f5c', '#5a1712', '#2c2420', '#23364f']), STUFF.leaf, 1);
+    const door = u0 + w * d.range(0.3, 0.7), cloth = paint(d.pick(['#1f2f5c', '#5a1712', '#2c2420', '#23364f']), STUFF.plaster);
     // noren: strips of cloth before the door
     for (let i = 0; i < 4; i++) {
       const a = door - 0.88 + i * 0.44, q = 0.04 + (i & 1) * 0.02;
@@ -266,7 +266,7 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
   if (!homes) for (let k = 1; k < Math.min(n, 7); k++) {
     if (!d.chance(life * (k < 3 ? 0.5 : 0.28)) || L < 3.2) continue;
     const y = l.ground + (k - 1) * H - 0.42, h = Math.min(0.92, H * 0.3), half = Math.min(L / 2 - 0.25, h * 2.05), mid = d.range(half + 0.2, L - half - 0.2);
-    if (half < 0.9) continue;
+    if (half < 0.9 || y + h > top - 0.2) continue;
     // a long sign as over a shop, or a tenant's plate, half as long
     const plate = d.chance(0.5), r: Region = plate ? 'N' : 'H', i = plate ? tenants(out, f, mid, d, 1, n, life)[0] : fresh(out, 'H', f, mid, 55, () => 2 * d.pick(night ? NIGHT : DAY) + d.int(2)), c = signCell(r, i), q = plate ? half / 2 : half;
     f.box(solids, mid - q, mid + q, y, y + h, 0, 0.16, DARK, 51), f.board(walls, r, i, mid - q, mid + q, y, y + h, 0.165);

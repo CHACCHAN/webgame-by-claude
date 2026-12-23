@@ -3,6 +3,7 @@
 // workers place the signs.
 import drawn from './boards.json';
 import { SIGN, type CityIndex } from './format';
+import type { Landmarks } from './landmarks';
 import cells from './signs.json';
 
 /** x, y, w, h of a region's first cell and how many cells run across (px of 2048, y from the top); N fills the second picture */
@@ -40,6 +41,8 @@ export const plateUv = (k: number) => third((k % 12) * 170, 1332 + Math.floor(k 
 export interface Boards {
   guides: number[];
   plates: number[];
+  /** the screens of light and the gates (`landmarks.ts`) */
+  marks?: Landmarks;
 }
 export function boardsOf({ guides, crossings }: Pick<CityIndex, 'guides' | 'crossings'>): Boards {
   const plates: number[] = [], says = (g: CityIndex['guides'][number]) => [g.ahead, g.left, g.right, g.route].join('/'), there = (drawn.guides as CityIndex['guides']).map(says);
