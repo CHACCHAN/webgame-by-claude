@@ -1,0 +1,222 @@
+// Step 4: what every half metre of ground is made of (SURFACE), what lies under the bridges, and each street's measured
+// cross-section (where its kerbs are, every 4 m), which the markings, the lamps, the parked cars and the traffic use.
+//   CITY_SRC=… CITY_WORK=… npx tsx tools/city/surface.ts → surface.bin (0.5 m, one byte), sections.json, ward.json
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { AREA } from './area';
+import { RANK, samples, type Edge, type Junction, type Rail } from './network';
+import { isClosed, readOsm, type OsmArea } from './osm';
+import type { RawBuilding, Ring } from './plateau';
+import { Grid, area } from './raster';
+
+export const CELL = 0.5;
+/** what the ground is: written into the pack as they are (src/game/city/format.ts has the same list) */
+export const SURFACE = { road: 0, pavement: 1, island: 2, yard: 3, green: 4, wood: 5, dirt: 6, gravel: 7, ballast: 8, water: 9, void: 10, plaza: 11, site: 12 } as const;
+const S = SURFACE;
+
+const src = process.env.CITY_SRC ?? '.', work = process.env.CITY_WORK ?? '.';
+const t0 = performance.now(), log = (s: string) => console.log(((performance.now() - t0) / 1000).toFixed(1).padStart(6), s);
+const nx = (AREA.x1 - AREA.x0) / CELL, nz = (AREA.z1 - AREA.z0) / CELL, N = nx * nz;
+const net = JSON.parse(readFileSync(path.join(work, 'network.json'), 'utf8')) as { edges: Edge[]; junctions: Junction[] };
+const profiles = JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as { decks: number[]; y: number[][]; rails: (Rail & { y: number[] })[] };
+const label = new Uint8Array(readFileSync(path.join(work, 'ground.bin')));
+const deck = new Uint16Array(new Uint8Array(readFileSync(path.join(work, 'deck.bin'))).buffer);
+const misc = readOsm(path.join(src, 'osm/b_misc.json'));
+const index = (x: number, z: number) => {
+  const i = Math.floor((x - AREA.x0) / CELL), j = Math.floor((z - AREA.z0) / CELL);
+  return i < 0 || j < 0 || i >= nx || j >= nz ? -1 : j * nx + i;
+};
+
+// ---- the land's use, coarse first
+const out = new Uint8Array(N).fill(S.yard);
+/** paints `kind` over whatever polygons cover (at least half a cell), where `on` lets it */
+const paint = (rings: { ring: Ring; holes?: Ring[] }[], kind: number, on: (now: number) => boolean = () => true) => {
+  for (const { ring, holes = [] } of rings) {
+    let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+    for (let i = 0; i < ring.length; i += 2) (a = Math.min(a, ring[i])), (b = Math.max(b, ring[i])), (c = Math.min(c, ring[i + 1])), (d = Math.max(d, ring[i + 1]));
+    const i0 = Math.max(0, Math.floor((a - AREA.x0) / CELL)), i1 = Math.min(nx - 1, Math.floor((b - AREA.x0) / CELL)), j0 = Math.max(0, Math.floor((c - AREA.z0) / CELL)), j1 = Math.min(nz - 1, Math.floor((d - AREA.z0) / CELL));
+    if (i1 < i0 || j1 < j0) continue;
+    const g = new Grid(AREA.x0 + i0 * CELL, AREA.z0 + j0 * CELL, CELL, i1 - i0 + 1, j1 - j0 + 1);
+    g.fill(ring, holes);
+    for (let j = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) if (g.data[j * g.nx + i] >= 128) {
+      const k = (j0 + j) * nx + i0 + i;
+      if (on(out[k])) out[k] = kind;
+    }
+  }
+};
+const areas = (f: (t: Record<string, string>) => boolean) => {
+  const l: { ring: Ring; holes?: Ring[] }[] = [];
+  for (const w of misc.ways) if (isClosed(w) && f(w.tags)) l.push({ ring: w.line.slice(0, -2) });
+  for (const a of misc.areas as OsmArea[]) if (f(a.tags)) for (const ring of a.outer) l.push({ ring, holes: a.inner });
+  return l;
+};
+{
+  // round shops, offices and flats the open ground is paved; round houses it is a yard
+  const homes: { ring: Ring }[] = [], works: { ring: Ring }[] = [];
+  const wide = (r: Ring, by: number): Ring => {
+    // (each corner pushed out from the middle of the building: near enough for a yard)
+    const n = r.length / 2, s = area(r) > 0 ? 1 : -1, o: Ring = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i + n - 1) % n, b = (i + 1) % n;
+      let ux = r[2 * i] - r[2 * a], uz = r[2 * i + 1] - r[2 * a + 1], vx = r[2 * b] - r[2 * i], vz = r[2 * b + 1] - r[2 * i + 1];
+      const l = Math.hypot(ux, uz) || 1, m = Math.hypot(vx, vz) || 1;
+      (ux /= l), (uz /= l), (vx /= m), (vz /= m);
+      const mx = uz + vz, mz = -ux - vx, k = Math.max(0.5, (mx * mx + mz * mz) / 2);
+      o.push(r[2 * i] + (s * by * mx) / k, r[2 * i + 1] + (s * by * mz) / k);
+    }
+    return o;
+  };
+  for (const line of readFileSync(path.join(work, 'buildings.ndjson'), 'utf8').trim().split('\n')) {
+    const b = JSON.parse(line) as RawBuilding, small = b.usage === 411 || (b.top - b.base < 10 && Math.abs(area(b.ring)) < 160);
+    (small ? homes : works).push({ ring: wide(b.ring, small ? 2 : 7) });
+  }
+  paint(works, S.plaza);
+  paint(homes, S.yard);
+}
+log('yards and forecourts');
+paint(areas((t) => t.landuse === 'religious' || t.landuse === 'cemetery'), S.gravel);
+paint(areas((t) => t.landuse === 'construction' || t.landuse === 'brownfield'), S.site);
+paint(areas((t) => t.leisure === 'park' || t.leisure === 'garden' || t.landuse === 'grass' || t.landuse === 'flowerbed' || t.landuse === 'recreation_ground' || t.landuse === 'farmland' || t.landuse === 'greenfield'), S.green);
+paint(areas((t) => t.landuse === 'forest' || t.natural === 'wood' || t.natural === 'scrub'), S.wood);
+paint(areas((t) => t.leisure === 'pitch' || t.leisure === 'playground' || t.leisure === 'track'), S.dirt);
+paint(areas((t) => (t.leisure === 'pitch' || t.leisure === 'track') && /grass|turf/.test(t.surface ?? '')), S.green);
+paint(areas((t) => t.landuse === 'railway'), S.ballast);
+const strip = (line: number[], half: number) => {
+  const at = samples(line, 4), ring: number[] = [];
+  for (const p of at) ring.push(p.x + p.dz * half, p.z - p.dx * half);
+  for (const p of at.reverse()) ring.push(p.x - p.dz * half, p.z + p.dx * half);
+  return { ring };
+};
+paint(profiles.rails.filter((r) => r.level === 0 && !r.tram).map((r) => strip(r.line, 2.3)), S.ballast);
+paint(areas((t) => t.natural === 'water' || t.waterway === 'riverbank'), S.water);
+// (a railway bridge over water or a street carries no ballast on the ground)
+log('land use');
+
+// ---- the road's own parts over it; a bridge's stay with the bridge
+let bridged = 0;
+for (let k = 0; k < N; k++) {
+  if (deck[k]) bridged++;
+  else if (label[k]) out[k] = label[k] === 1 ? S.road : label[k] === 2 ? S.pavement : S.island;
+}
+log(`${(bridged / 4).toFixed(0)} m² of bridges`);
+
+// ---- cross-sections, on the labels: where the carriageway a line runs in begins and ends, and the pavements beside it
+export interface Section {
+  /** per sample (4 m): the carriageway's edges left and right of the line, in decimetres (left positive to the left) */
+  l: number[];
+  r: number[];
+  /** pavement widths there (dm, 0 = none) */
+  pl: number[];
+  pr: number[];
+}
+const kindAt = (x: number, z: number, onDeck: boolean) => {
+  const k = index(x, z);
+  return k < 0 ? 0 : !!deck[k] === onDeck || onDeck ? label[k] : 0;
+};
+const byCell = new Map<number, { x: number; z: number; dx: number; dz: number; e: Edge }[]>();
+const bucket = (x: number, z: number) => Math.floor((x - AREA.x0) / 32) * 4096 + Math.floor((z - AREA.z0) / 32);
+for (const e of net.edges) if (e.cls !== 'walk' && RANK[e.cls] >= 3) for (const p of samples(e.line, 6)) {
+  const k = bucket(p.x, p.z);
+  let l = byCell.get(k);
+  if (!l) byCell.set(k, (l = []));
+  l.push({ ...p, e });
+}
+/** the nearest other carriageway beside a line, on its right (+1) or left (−1): its distance (m) */
+const beside = (e: Edge, p: { x: number; z: number; dx: number; dz: number }, side: 1 | -1) => {
+  let best = Infinity;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of byCell.get(bucket(p.x + a * 32, p.z + b * 32)) ?? []) {
+    if (q.e === e || q.e.level !== e.level || Math.abs(q.dx * p.dx + q.dz * p.dz) < 0.9) continue;
+    const rx = q.x - p.x, rz = q.z - p.z, along = rx * p.dx + rz * p.dz, off = (rx * -p.dz + rz * p.dx) * side;
+    if (Math.abs(along) < 4 && off > 2.2 && off < 40) best = Math.min(best, off);
+  }
+  return best;
+};
+const sections: Section[] = net.edges.map((e) => {
+  const s: Section = { l: [], r: [], pl: [], pr: [] };
+  if (e.level < 0 || e.cls === 'motorway') return s;
+  for (const p of samples(e.line, 4)) {
+    const cast = (side: 1 | -1) => {
+      const ox = -p.dz * side, oz = p.dx * side, onDeck = e.level > 0;
+      const max = Math.min(30, RANK[e.cls] >= 3 ? beside(e, p, side) / 2 + 0.25 : 30);
+      let t = 0, road = 0;
+      // (a line that lies on an island or a kerb: the carriageway may begin a little beside it)
+      while (t < 2 && kindAt(p.x + ox * t, p.z + oz * t, onDeck) !== 1) t += 0.25;
+      if (t >= 2) return [0, 0];
+      for (; t < max; t += 0.25) {
+        if (kindAt(p.x + ox * t, p.z + oz * t, onDeck) === 1) road = t;
+        else if (t - road > 0.6) break;
+      }
+      let walk = 0;
+      if (road < max - 0.5) for (let u = road + 0.25; u < road + 14; u += 0.25) {
+        if (kindAt(p.x + ox * u, p.z + oz * u, onDeck) === 2) walk = u - road;
+        else if (u - road - walk > 0.8) break;
+      }
+      return [road, walk];
+    };
+    const L = cast(-1), R = cast(1);
+    s.l.push(Math.round(L[0] * 10)), s.r.push(Math.round(R[0] * 10)), s.pl.push(Math.round(L[1] * 10)), s.pr.push(Math.round(R[1] * 10));
+  }
+  return s;
+});
+log('cross-sections');
+
+// ---- under the bridges: the streets that pass there go on as wide as they are on either side
+const med = (v: number[]) => (v.length ? v.slice().sort((a, b) => a - b)[Math.floor(v.length / 2)] : 0);
+let under = 0;
+const covered: { e: Edge; l: number; r: number; pl: number; pr: number }[] = [];
+const neighbours = new Map<number, Edge[]>();
+for (const e of net.edges) for (const j of [e.a, e.b]) (neighbours.get(j) ?? neighbours.set(j, []).get(j)!).push(e);
+for (const e of net.edges) {
+  if (e.level !== 0 || e.cls === 'walk' || e.cls === 'motorway') continue;
+  const at = samples(e.line, 4), below = at.map((p) => deck[index(p.x, p.z)] ?? 0);
+  if (!below.some(Boolean)) continue;
+  // (its own section where it is in the open, else that of the streets it joins)
+  const open = [e, ...neighbours.get(e.a)!, ...neighbours.get(e.b)!].filter((q) => q.level === 0 && q.cls === e.cls);
+  const v = { l: [] as number[], r: [] as number[], pl: [] as number[], pr: [] as number[] };
+  for (const q of open) {
+    const s = sections[q.id], same = (q.line.at(-2)! - q.line[0]) * (e.line.at(-2)! - e.line[0]) + (q.line.at(-1)! - q.line[1]) * (e.line.at(-1)! - e.line[1]) > 0;
+    samples(q.line, 4).forEach((p, i) => {
+      if (deck[index(p.x, p.z)] || !s.l[i]) return;
+      v.l.push(same ? s.l[i] : s.r[i]), v.r.push(same ? s.r[i] : s.l[i]), v.pl.push(same ? s.pl[i] : s.pr[i]), v.pr.push(same ? s.pr[i] : s.pl[i]);
+    });
+  }
+  covered.push({ e, l: med(v.l) / 10 || 3, r: med(v.r) / 10 || 3, pl: med(v.pl) / 10, pr: med(v.pr) / 10 });
+}
+const lay = (grow: (c: (typeof covered)[number]) => [number, number], kind: number) => {
+  for (const c of covered) {
+    const [L, R] = grow(c), at = samples(c.e.line, 4), ring: number[] = [];
+    if (L + R <= 0) continue;
+    for (const p of at) ring.push(p.x + p.dz * L, p.z - p.dx * L);
+    for (const p of at.reverse()) ring.push(p.x - p.dz * R, p.z + p.dx * R);
+    const g = grid2(ring);
+    if (!g) continue;
+    for (let j = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) if (g.data[j * g.nx + i] >= 128) {
+      const k = Math.round((g.z0 - AREA.z0) / CELL + j) * nx + Math.round((g.x0 - AREA.x0) / CELL + i);
+      if (deck[k] && out[k] !== S.road) (out[k] = kind), under++;
+    }
+  }
+};
+function grid2(ring: Ring) {
+  let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+  for (let i = 0; i < ring.length; i += 2) (a = Math.min(a, ring[i])), (b = Math.max(b, ring[i])), (c = Math.min(c, ring[i + 1])), (d = Math.max(d, ring[i + 1]));
+  const i0 = Math.max(0, Math.floor((a - AREA.x0) / CELL)), i1 = Math.min(nx - 1, Math.floor((b - AREA.x0) / CELL)), j0 = Math.max(0, Math.floor((c - AREA.z0) / CELL)), j1 = Math.min(nz - 1, Math.floor((d - AREA.z0) / CELL));
+  if (i1 < i0 || j1 < j0) return null;
+  const g = new Grid(AREA.x0 + i0 * CELL, AREA.z0 + j0 * CELL, CELL, i1 - i0 + 1, j1 - j0 + 1);
+  g.fill(ring);
+  return g;
+}
+lay((c) => [c.l, c.r], S.road);
+lay((c) => [c.l + c.pl, c.r + c.pr], S.pavement);
+log(`${covered.length} streets pass under bridges (${(under / 4).toFixed(0)} m²)`);
+
+// ---- the ward
+const ward = readOsm(path.join(src, 'osm/bound.json')).areas[0];
+const mask = new Grid(AREA.x0, AREA.z0, 8, (AREA.x1 - AREA.x0) / 8, (AREA.z1 - AREA.z0) / 8);
+for (const r of ward.outer) mask.fill(r, ward.inner);
+writeFileSync(path.join(work, 'ward.json'), JSON.stringify({ outer: ward.outer, inner: ward.inner }));
+writeFileSync(path.join(work, 'ward.bin'), mask.data);
+writeFileSync(path.join(work, 'surface.bin'), out);
+writeFileSync(path.join(work, 'sections.json'), JSON.stringify(sections));
+const count = new Array(13).fill(0);
+for (let k = 0; k < N; k++) count[out[k]]++;
+console.log(Object.entries(S).map(([n, i]) => `${n} ${((count[i] * CELL * CELL) / 1e6).toFixed(2)}`).join('  '), 'km²;  ward', (mask.data.reduce((a, v) => a + (v >= 128 ? 64 : 0), 0) / 1e6).toFixed(2), 'km²');
