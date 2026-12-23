@@ -19,7 +19,7 @@ import { roadGlyphs } from './glyphs';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 /** upright faces (`ground.ts`): a kerb's; a wall's beside a street, over water, beside a railway */
-const KERB_FACE = 14, WALL_FACE = 16, BANK_FACE = 17;
+const KERB_FACE = 16, WALL_FACE = 18, BANK_FACE = 19;
 
 /** 0 … 1 from a cell of a grid (whole numbers, either sign); a `Fn`: its steps need a stack wherever it is used */
 const cellHash = Fn(([c, salt]: N[]) => {

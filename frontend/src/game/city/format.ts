@@ -21,7 +21,7 @@ const STEP_Y = 2;
  * What the ground is made of. `wall`: the top of a wall between two streets or tracks at different heights; `void`:
  * open over an underpass; `air`: where a deck ends over what lies below it, `void` there: where it meets the ground
  */
-export const KIND = { road: 0, pavement: 1, island: 2, lot: 3, green: 4, wood: 5, dirt: 6, gravel: 7, ballast: 8, water: 9, void: 10, site: 12, wall: 13, air: 15 } as const;
+export const KIND = { road: 0, pavement: 1, island: 2, lot: 3, green: 4, wood: 5, dirt: 6, gravel: 7, ballast: 8, water: 9, void: 10, site: 12, air: 15, wall: 17 } as const;
 
 export interface Border {
   left: number;
@@ -314,14 +314,14 @@ const many = <T>(r: Reader, f: () => T): T[] => {
   return out;
 };
 function writeBorder(w: Writer, b: Border) {
-  w.u8((b.left << 4) | b.right), w.u8((b.closed ? 1 : 0) | (b.y ? 2 : 0)), w.points(b.pts);
+  w.u8(b.left | (b.closed ? 64 : 0) | (b.y ? 128 : 0)), w.u8(b.right), w.points(b.pts);
   if (!b.y) return;
   // (the left side from point to point, the right one as its step from the left)
   for (let i = 0, last = 0, step = 0; i < b.y.length; i += 2) w.s(b.y[i] - last), w.s(b.y[i + 1] - b.y[i] - step), (last = b.y[i]), (step = b.y[i + 1] - b.y[i]);
 }
 function readBorder(r: Reader): Border {
-  const k = r.u8(), f = r.u8(), pts = r.points(), b: Border = { left: k >> 4, right: k & 15, closed: (f & 1) === 1, pts };
-  if (!(f & 2)) return b;
+  const k = r.u8(), right = r.u8(), pts = r.points(), b: Border = { left: k & 63, right, closed: (k & 64) !== 0, pts };
+  if (!(k & 128)) return b;
   b.y = new Array<number>(pts.length);
   for (let i = 0, l = 0, step = 0; i < pts.length; i += 2) (b.y[i] = l += r.s()), (b.y[i + 1] = l + (step += r.s()));
   return b;

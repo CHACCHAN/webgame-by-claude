@@ -22,7 +22,7 @@ export const M = 2, GX = (AREA.x1 - AREA.x0) / M + 1, GZ = (AREA.z1 - AREA.z0) /
 export const NONE = -32768;
 
 /** the top of a wall between two streets or two tracks (KIND.free in the game's format until now) */
-export const WALL = 13;
+export const WALL = 17;
 /** the kinds of ground (SURFACE) by who says how high they lie */
 export const CLASS = { land: 0, street: 1, rail: 2, water: 3 } as const;
 export const classOf = (kind: number): number => (kind <= 2 || kind === WALL ? CLASS.street : kind === 8 ? CLASS.rail : kind === 9 ? CLASS.water : CLASS.land);
@@ -127,11 +127,12 @@ export class Sides {
   }
   /**
    * The land at a place at its edge: a plane through the model's points around it that lie on the same piece of land,
-   * the further from its edge the more they count (the model runs two levels into each other over some metres).
+   * the further from its edge the more they count (the model runs two levels into each other over some metres). A strip
+   * too narrow for one of them to be free of that lies as the street beside it does.
    */
   land(x: number, z: number) {
     const { dem, clear, meta: m } = this, u = (x - m.x0) / m.cell, v = (z - m.z0) / m.cell, R = 4;
-    let w0 = 0, wx = 0, wz = 0, wxx = 0, wzz = 0, wxz = 0, wy = 0, wxy = 0, wzy = 0;
+    let w0 = 0, wx = 0, wz = 0, wxx = 0, wzz = 0, wxz = 0, wy = 0, wxy = 0, wzy = 0, free = 0;
     for (let j = Math.max(0, Math.ceil(v - R)); j <= Math.min(m.nz - 1, v + R); j++) for (let i = Math.max(0, Math.ceil(u - R)); i <= Math.min(m.nx - 1, u + R); i++) {
       const c = clear[j * m.nx + i];
       if (!c) continue;
@@ -142,14 +143,17 @@ export class Sides {
       const d = Math.sqrt(d2), n = Math.floor(d / 1.4);
       for (let q = 1; q <= n && seen; q++) seen = classOf(this.kind(x + (dx * (q + 0.3)) / (n + 0.6), z + (dz * (q + 0.3)) / (n + 0.6))) === CLASS.land;
       if (!seen) continue;
+      free = Math.max(free, c / 10);
       const f = Math.min(1, Math.max(0.02, (c / 10 - 0.6) / 3)), w = (f * f) / (1 + d2 / 20) ** 2, y = dem[j * m.nx + i];
       (w0 += w), (wx += w * dx), (wz += w * dz), (wxx += w * dx * dx), (wzz += w * dz * dz), (wxz += w * dx * dz), (wy += w * y), (wxy += w * dx * y), (wzy += w * dz * y);
     }
-    if (w0 < 1e-4) return this.model(x, z);
+    const sure = Math.min(1, Math.max(0, (free - 2.5) / 3)), beside = sure < 1 ? this.of(CLASS.street, x, z) : NaN;
+    if (w0 < 1e-4) return Number.isNaN(beside) ? this.model(x, z) : beside;
     // (a slope is believed as far as the points around bear it out)
     const mx = wx / w0, mz = wz / w0, my = wy / w0, r = w0 * 5, a = wxx - w0 * mx * mx + r, b = wxz - w0 * mx * mz, c = wzz - w0 * mz * mz + r, p = wxy - w0 * mx * my, q = wzy - w0 * mz * my, D = a * c - b * b;
     const gx = (p * c - q * b) / D, gz = (q * a - p * b) / D;
-    return my - gx * mx - gz * mz;
+    const own = my - gx * mx - gz * mz;
+    return Number.isNaN(beside) ? own : beside + (own - beside) * sure;
   }
   /** the height of one side of a border (m): what lies there (its kind), what the other side is, a step into this side */
   side(kind: number, other: number, x: number, z: number, inx: number, inz: number) {
@@ -315,6 +319,11 @@ function make() {
     }
     log(`${list.length / 2} steps between streets or tracks side by side; ${new Set(tops).size / 4} m² of wall tops`);
   }
+  // (what the land asks of the streets and tracks beside it)
+  for (let k = 0; k < N; k++) {
+    if (!Number.isNaN(S[k])) sidesOut[k] = Math.round(S[k] * 100);
+    if (!Number.isNaN(R[k])) sidesOut[N + k] = Math.round(R[k] * 100);
+  }
   let fitted = 0, walls = 0;
   for (let v = 0; v < GZ; v++) for (let u = 0; u < GX; u++) {
     const k = v * GX + u, c = cls[k];
@@ -372,17 +381,22 @@ function make() {
       // (a river is long and narrow, however wide it is where two of them meet)
       const river = mine.length > 60 && (deep * M < 17 || mine.length / banks < 5);
       const low = mine.map((n) => own[n]).sort((a, b) => a - b), level = low[Math.floor(low.length * 0.2)];
-      for (const n of mine) wet[n] = river ? bank.get(n)! - 4.8 : Math.min(bank.get(n)! - 0.45, Math.max(own[n], level) - 0.2);
-      // (level across, falling along)
-      for (let round = 0; round < (river ? 60 : 200); round++) {
-        const now = mine.map((n) => {
-          let sum = wet[n] * 2, w = 2;
-          for (const o of [1, -1, GX, -GX]) if (cls[n + o] === CLASS.water) (sum += wet[n + o]), w++;
-          return sum / w;
-        });
-        mine.forEach((n, q) => (wet[n] = now[q]));
-      }
-      for (const n of mine) y[n] = wet[n];
+      const at = new Map(mine.map((n, q) => [n, q])), beside = Int32Array.from(mine.flatMap((n) => [1, -1, GX, -GX].map((o) => at.get(n + o) ?? -1)));
+      let now = Float64Array.from(mine, (n) => (river ? bank.get(n)! - 4.8 : Math.min(bank.get(n)! - 0.45, Math.max(own[n], level) - 0.2))), next = new Float64Array(now.length);
+      const pass = (rounds: number, of: (q: number) => number) => {
+        for (let round = 0; round < rounds; round++) {
+          for (let q = 0; q < now.length; q++) next[q] = of(q);
+          [now, next] = [next, now];
+        }
+      };
+      // (under the lower of its banks: a ramp or a slope on one side says nothing of the water; level across, falling along)
+      if (river) pass(8, (q) => Math.min(now[q], ...[0, 1, 2, 3].map((o) => (beside[4 * q + o] < 0 ? Infinity : now[beside[4 * q + o]]))));
+      pass(river ? 900 : 200, (q) => {
+        let sum = now[q] * 2, w = 2;
+        for (let o = 4 * q; o < 4 * q + 4; o++) if (beside[o] >= 0) (sum += now[beside[o]]), w++;
+        return sum / w;
+      });
+      mine.forEach((n, q) => (y[n] = wet[n] = now[q]));
       if (mine.length > 300) levels.push(`${river ? 'river' : 'pond'} ${mine.length * 4} m² (${AREA.x0 + (mine[0] % GX) * M}, ${AREA.z0 + Math.floor(mine[0] / GX) * M}) ${Math.min(...mine.map((n) => wet[n])).toFixed(1)}…${Math.max(...mine.map((n) => wet[n])).toFixed(1)} m`);
     }
     // two points on beyond the banks

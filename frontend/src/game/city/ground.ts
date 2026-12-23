@@ -78,7 +78,7 @@ export interface GroundMesh {
   lost: number;
 }
 /** a kerb's upright face, among the kinds, and a wall's: beside a street, over water, beside a railway */
-export const KERB = 14, FACE = 16, BANK = 17, CUT = 18;
+export const KERB = 16, FACE = 18, BANK = 19, CUT = 20;
 /** m: from here on an upright face is a wall */
 const TALL = 0.4;
 
@@ -183,7 +183,7 @@ export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: G
     }
   };
   for (const b of tile.borders) {
-    const n = b.pts.length / 2, kinds = (b.left << 4) | b.right;
+    const n = b.pts.length / 2, kinds = (b.left << 5) | b.right;
     for (let k = 0; k + 1 < n + (b.closed ? 1 : 0); k++) {
       const m = (k + 1) % n;
       segment(b.pts[2 * k], b.pts[2 * k + 1], b.pts[2 * m], b.pts[2 * m + 1], kinds, 0, b.y ? 75 : 55);
@@ -194,7 +194,7 @@ export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: G
       // (from afar a low step is none)
       if (o.flat && Math.abs(l - r) < 60) l = r = (l + r) / 2;
       for (const [y, a, c] of [[l, b.left, b.right], [r, b.right, b.left]]) {
-        const v = y - ys[p] + (o.flat ? 0 : raiseAt(a, c) * 100), q = p * 16 + a, now = told.get(q);
+        const v = y - ys[p] + (o.flat ? 0 : raiseAt(a, c) * 100), q = p * 32 + a, now = told.get(q);
         told.set(q, now === undefined ? v : Math.max(now, v));
       }
     }
@@ -241,7 +241,7 @@ export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: G
   for (const e of kept) {
     const p = edges[2 * e], q = edges[2 * e + 1];
     wall.set(p * n + q, edgeKinds[e]);
-    wall.set(q * n + p, ((edgeKinds[e] & 15) << 4) | (edgeKinds[e] >> 4));
+    wall.set(q * n + p, ((edgeKinds[e] & 31) << 5) | (edgeKinds[e] >> 5));
   }
   const stack: number[] = [];
   for (let e = 0; e < tri.length; e++) {
@@ -250,7 +250,7 @@ export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: G
     // the triangle's third corner: on the left of a → b or on the right
     const o3 = tri[e % 3 === 0 ? e + 2 : e - 1], cross = (xs[b] - xs[a]) * (zs[o3] - zs[a]) - (zs[b] - zs[a]) * (xs[o3] - xs[a]);
     const t = (e / 3) | 0;
-    if (kind[t] === 255) (kind[t] = cross < 0 ? w >> 4 : w & 15), stack.push(t);
+    if (kind[t] === 255) (kind[t] = cross < 0 ? w >> 5 : w & 31), stack.push(t);
   }
   if (!stack.length) kind.fill(tile.mid);
   while (stack.length) {
@@ -268,14 +268,14 @@ export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: G
   // ---- how much each kind stands above the land at a border's points
   const lift = new Map<number, number>();
   if (!o.flat) for (const e of kept) {
-    const l = edgeKinds[e] >> 4, r = edgeKinds[e] & 15;
+    const l = edgeKinds[e] >> 5, r = edgeKinds[e] & 31;
     for (const p of [edges[2 * e], edges[2 * e + 1]]) for (const [a, b] of [[l, r], [r, l]]) {
-      const v = raiseAt(a, b) * 100, k = p * 16 + a, now = lift.get(k);
+      const v = raiseAt(a, b) * 100, k = p * 32 + a, now = lift.get(k);
       lift.set(k, now === undefined ? v : Math.max(now, v));
     }
   }
-  const raise = (p: number, k: number) => told.get(p * 16 + k) ?? (o.flat ? (k === KIND.water ? -50 : 0) : lift.get(p * 16 + k) ?? RAISE[k] * 100), own = new Uint8Array(xs.length);
-  for (const q of told.keys()) own[q >> 4] = 1;
+  const raise = (p: number, k: number) => told.get(p * 32 + k) ?? (o.flat ? (k === KIND.water ? -50 : 0) : lift.get(p * 32 + k) ?? RAISE[k] * 100), own = new Uint8Array(xs.length);
+  for (const q of told.keys()) own[q >> 5] = 1;
   return { x: Float64Array.from(xs), z: Float64Array.from(zs), y: Float64Array.from(ys), tri, kind, raise, own, borders: tile.borders, lost };
 }
 
@@ -323,7 +323,7 @@ export function groundMesh(m: Mesh2 & { lost: number }, h: Relief, flat = false,
   const n = m.x.length, T = m.kind.length, of = new Map<number, number>(), way = laid(m, flat);
   const pos: number[] = [], nor: number[] = [], kinds: number[] = [], index: number[] = [], ways: number[] = [];
   const vertex = (p: number, k: number, w = 0, s = 0) => {
-    const key = ((p * 16 + k) * 64 + w) * 4 + s;
+    const key = ((p * 32 + k) * 64 + w) * 4 + s;
     let v = of.get(key);
     if (v !== undefined) return v;
     of.set(key, (v = kinds.length));

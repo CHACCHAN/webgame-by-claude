@@ -10,6 +10,7 @@ import path from 'node:path';
 import { AREA } from './area';
 import { chains, runs } from './edges';
 import { RANK, readNetwork, samples, type Edge } from './network';
+import { isClosed } from './osm';
 import type { RawBuilding, RoadArea } from './plateau';
 import { Grid, distance } from './raster';
 
@@ -38,8 +39,31 @@ for (const a of lines<RoadArea>('roadareas.ndjson')) {
   else if (a.lod === 2) (a.kind === 2000 || a.kind === 2010 || a.kind === 2020 ? pavement : a.kind >= 3000 && a.kind < 6000 ? island : road).fill(a.ring, a.holes);
 }
 log('survey filled');
-const { edges, junctions } = readNetwork(src);
+const { edges, junctions, misc } = readNetwork(src);
 log(`${edges.length} edges, ${junctions.size} junctions`);
+// The survey draws a motorway's viaduct as a road on the ground. Where one runs over a river (5号池袋線 over the Kanda)
+// the river is what lies there: only what the streets' own bridges cover stays
+{
+  const water = grid(), up = grid(), keep = grid(), wet = (t: Record<string, string>) => t.natural === 'water' || t.waterway === 'riverbank';
+  for (const w of misc.ways) if (isClosed(w) && wet(w.tags)) water.fill(w.line.slice(0, -2));
+  for (const a of misc.areas) if (wet(a.tags)) for (const ring of a.outer) water.fill(ring, a.inner);
+  const strip = (g: Grid, line: number[], half: number) => {
+    const at = samples(line, 4), ring: number[] = [];
+    for (const p of at) ring.push(p.x + p.dz * half, p.z - p.dx * half);
+    for (const p of at.reverse()) ring.push(p.x - p.dz * half, p.z + p.dx * half);
+    g.fill(ring);
+  };
+  for (const e of edges) if (e.cls === 'motorway' ? e.level > 0 : e.level >= 0) strip(e.cls === 'motorway' ? up : keep, e.line, e.cls === 'motorway' ? 10 : e.level ? 13 : 3);
+  let n = 0;
+  for (let k = 0; k < whole.data.length; k++) {
+    // (by shares of a cell: the quay's edge stays a straight line)
+    const open = Math.min(water.data[k], up.data[k], 255 - keep.data[k]);
+    if (!open || !whole.data[k]) continue;
+    for (const g of [whole, road, pavement, island]) g.data[k] = Math.round((g.data[k] * (255 - open)) / 255);
+    n += open / 255;
+  }
+  log(`${(n / 4).toFixed(0)} m² of river under the expressway`);
+}
 
 // ---- cross-sections, on the ground only
 const N = nx * nz;
