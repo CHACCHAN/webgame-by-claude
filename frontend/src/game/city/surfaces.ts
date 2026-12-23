@@ -86,7 +86,7 @@ export function groundMaterial(detail: number): MeshPhysicalNodeMaterial {
       const big = joints(select(style.lessThan(1), float(0.3), select(style.lessThan(2), float(0.2), float(0.6))), select(style.lessThan(1), float(0.3), select(style.lessThan(2), float(0.1), float(0.3))), 0.0035);
       const tone: N = cellRnd(big.cell, 5).toVar();
       const near: N = smoothstep(0.12, 0.03, px);
-      const paint: N = select(style.lessThan(1), vec3(0.36, 0.355, 0.34), select(style.lessThan(2), mix(vec3(0.34, 0.27, 0.22), vec3(0.3, 0.3, 0.3), step(0.62, tone)), vec3(0.42, 0.41, 0.4)));
+      const paint: N = select(style.lessThan(1), vec3(0.265, 0.26, 0.248), select(style.lessThan(2), mix(vec3(0.27, 0.205, 0.165), vec3(0.23, 0.23, 0.228), step(0.62, tone)), vec3(0.3, 0.292, 0.283)));
       col.assign(paint.mul(grain.rgb.mul(0.7).add(0.55)).mul(mix(float(1), tone.mul(0.2).add(0.9), near)));
       // (one in four is asphalt, fine and dark)
       const tar: N = step(3, style);
@@ -139,7 +139,7 @@ export function groundMaterial(detail: number): MeshPhysicalNodeMaterial {
       const worn: N = smoothstep(0.52, 0.72, mid.a.mul(0.45).add(lay(marksMap, 1.3, 0.4).b.mul(0.4)).add(slow.a.mul(0.2))).toVar();
       const keep: N = float(1).sub(worn.mul(0.6)).toVar();
       const white: N = vec3(0.78, 0.78, 0.74), stone: N = vec3(0.47, 0.465, 0.44);
-      const grit: N = lay(concrete, 1.3, 0.1).r;
+      const grit = (): N => lay(concrete, 1.3, 0.1).r;
       If(mark.equal(MARK.white).or(mark.equal(MARK.yellow)).or(mark.equal(MARK.stripe)), () => {
         const c: N = smoothstep(pu.mul(0.6), pu.mul(-0.6), abs(u).sub(shade.mul(0.5))).mul(keep);
         paintIt.assign(c);
@@ -152,13 +152,13 @@ export function groundMaterial(detail: number): MeshPhysicalNodeMaterial {
         col.assign(mix(col, select(id.greaterThan(GLYPH.limit20 - 0.5).and(id.lessThan(GLYPH.limit60 + 0.5)), vec3(0.8, 0.42, 0.03), white), c));
       }).ElseIf(mark.equal(MARK.kerb), () => {
         const j: N = smoothstep(float(0.006).add(pv), 0.004, abs(fract(v.div(0.6)).sub(0.5)).mul(-1).add(0.5).mul(0.6)).mul(smoothstep(0.08, 0.03, pv));
-        col.assign(stone.mul(grit.mul(0.6).add(0.7)).mul(slow.r.mul(0.3).add(0.8)).mul(float(1).sub(j.mul(0.55))));
+        col.assign(stone.mul(grit().mul(0.6).add(0.7)).mul(slow.r.mul(0.3).add(0.8)).mul(float(1).sub(j.mul(0.55))));
         rough.assign(0.82), slope.mulAssign(0.5);
       }).ElseIf(mark.equal(MARK.gutter), () => {
         const j: N = smoothstep(float(0.006).add(pv), 0.004, abs(fract(v.div(0.6)).sub(0.5)).mul(-1).add(0.5).mul(0.6)).mul(smoothstep(0.08, 0.03, pv));
         const drain: N = step(fract(v.div(20)).mul(20), 0.5).mul(step(0.06, abs(u))).mul(step(abs(u), 0.42)).toVar();
         const slots: N = step(0.5, fract(v.mul(24)));
-        col.assign(stone.mul(0.9).mul(grit.mul(0.55).add(0.6)).mul(slow.g.mul(0.45).add(0.62)).mul(float(1).sub(j.mul(0.5))));
+        col.assign(stone.mul(0.9).mul(grit().mul(0.55).add(0.6)).mul(slow.g.mul(0.45).add(0.62)).mul(float(1).sub(j.mul(0.5))));
         col.assign(mix(col, mix(vec3(0.12, 0.115, 0.11), vec3(0.01, 0.01, 0.01), slots.mul(smoothstep(0.03, 0.01, pv))), drain));
         metal.assign(drain.mul(0.6)), rough.assign(mix(float(0.86), float(0.5), drain)), slope.mulAssign(0.5);
         basin.addAssign(0.12);
@@ -169,7 +169,7 @@ export function groundMaterial(detail: number): MeshPhysicalNodeMaterial {
         const knob: N = smoothstep(0.36, 0.26, vec2(fract(f.x.mul(5)).sub(0.5), fract(f.y.mul(5)).sub(0.5)).length());
         const up: N = mix(float(0.4), select(mark.equal(MARK.warn), knob, bars), seen);
         const joint: N = smoothstep(0.035, 0.015, min(min(f.x, float(1).sub(f.x)), min(f.y, float(1).sub(f.y)))).mul(seen);
-        col.assign(vec3(0.62, 0.42, 0.04).mul(up.mul(0.25).add(0.72)).mul(grit.mul(0.4).add(0.75)).mul(float(1).sub(joint.mul(0.6))).mul(float(1).sub(worn.mul(0.3))));
+        col.assign(vec3(0.62, 0.42, 0.04).mul(up.mul(0.25).add(0.72)).mul(grit().mul(0.4).add(0.75)).mul(float(1).sub(joint.mul(0.6))).mul(float(1).sub(worn.mul(0.3))));
         rough.assign(0.8);
       }).ElseIf(mark.equal(MARK.cover), () => {
         // an iron cover: a ring, a rim and its pattern

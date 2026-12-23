@@ -9,6 +9,7 @@ import { wetness } from '../render/weather';
 import { citySky } from '../render/cityLight';
 import { FRONT, HAS } from './houses';
 import { PANE } from './shops';
+import { SECOND } from './signs';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -89,6 +90,7 @@ export interface FacadeOptions {
   near: boolean;
   /** the pictures of the signs and the rooms (`pictures.ts`) */
   signs?: THREE.Texture;
+  names?: THREE.Texture;
   rooms?: THREE.Texture;
 }
 
@@ -109,7 +111,7 @@ const intoRoom = (p: N, d: N, size: N): N => {
 /** a lamp in the picture (it stops at white) shines */
 const shine = (c: N): N => c.mul(smoothstep(0.82, 1, max(c.x, max(c.y, c.z))).mul(2.6).add(1));
 
-export function facadeMaterial({ near, signs, rooms }: FacadeOptions): MeshStandardNodeMaterial {
+export function facadeMaterial({ near, signs, names, rooms }: FacadeOptions): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = near ? 'city-walls' : 'city-walls-far';
   mat.userData.lampBeam = 1;
@@ -294,10 +296,17 @@ export function facadeMaterial({ near, signs, rooms }: FacadeOptions): MeshStand
     };
     if (!near) wallFace();
     else {
-      const place: N = vec2(u, v), dx: N = dFdx(place).toVar(), dy: N = dFdy(place).toVar();
+      // (set, not only declared: three.js does not see what only `grad` uses and would make it inside the first branch)
+      const place: N = vec2(u, v).toVar(), dx: N = vec2(0, 0).toVar(), dy: N = vec2(0, 0).toVar();
+      dx.assign(dFdx(place)), dy.assign(dFdy(place));
       If(front.equal(FRONT.board), () => {
-        // ---- a board: the picture's cell, lit from within
-        const c: N = (texture(signs!, place) as N).grad(dx, dy).rgb.toVar(), lit: N = face.z;
+        // ---- a board: the picture's cell (of the first, or of the second), lit from within
+        const c: N = vec3(0).toVar(), lit: N = face.z;
+        If(u.greaterThan(SECOND - 0.5), () => {
+          c.assign((texture(names!, vec2(u.sub(SECOND), v)) as N).grad(dx, dy).rgb);
+        }).Else(() => {
+          c.assign((texture(signs!, place) as N).grad(dx, dy).rgb);
+        });
         albedo.assign(c.mul(0.75)), rough.assign(0.32);
         emit.assign(c.mul(lit).mul(FACADE.sign));
       }).ElseIf(front.equal(FRONT.pane), () => {
