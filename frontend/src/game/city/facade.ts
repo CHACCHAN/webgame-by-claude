@@ -7,7 +7,7 @@ import {
 import { layerTexture } from '../render/surfaceTextures';
 import { wetness } from '../render/weather';
 import { citySky } from '../render/cityLight';
-import { FRONT, HAS } from './houses';
+import { FRONT, FRONTS, HAS } from './fronts';
 import { PANE } from './shops';
 import { SECOND } from './signs';
 
@@ -37,24 +37,7 @@ export const FACADE = {
   signal: uniform(3),
 };
 
-/** per kind of front: [margin left, right, sill, head], [recess, frame, panes per bay, mirror], [lit, cool, curtains, bays a room takes], [cladding, floor band, roughness, share of bays with a window] */
-const T: Record<number, [number[], number[], number[], number[]]> = {
-  [FRONT.curtain]: [[0.03, 0.03, 0.72, 0.3], [0.06, 0.05, 1, 0.55], [0.5, 0.85, 0.12, 6], [5, 0, 0.18, 1]],
-  [FRONT.ribbon]: [[0.02, 0.02, 0.95, 0.5], [0.12, 0.05, 2, 0.35], [0.5, 0.9, 0.3, 4], [4, 0, 0.5, 1]],
-  [FRONT.office]: [[0.32, 0.32, 0.9, 0.5], [0.2, 0.055, 2, 0.3], [0.45, 0.85, 0.35, 3], [1, 0, 0.55, 1]],
-  [FRONT.flats]: [[0.18, 0.18, 0.06, 0.5], [0.1, 0.05, 2, 0.12], [0.55, 0.25, 0.75, 1], [1, 0.25, 0.6, 1]],
-  [FRONT.small]: [[0.75, 0.75, 0.95, 0.5], [0.16, 0.05, 2, 0.12], [0.5, 0.25, 0.7, 1], [1, 0, 0.6, 0.85]],
-  [FRONT.mixed]: [[0.16, 0.16, 0.8, 0.45], [0.16, 0.055, 2, 0.2], [0.6, 0.6, 0.35, 3], [1, 0, 0.6, 1]],
-  [FRONT.siding]: [[0.55, 0.55, 0.9, 0.45], [0.05, 0.05, 2, 0.12], [0.5, 0.2, 0.75, 1], [2, 0, 0.75, 0.62]],
-  [FRONT.mortar]: [[0.5, 0.5, 0.85, 0.5], [0.05, 0.045, 2, 0.12], [0.45, 0.15, 0.75, 1], [7, 0, 0.9, 0.62]],
-  [FRONT.school]: [[0.12, 0.12, 0.85, 0.3], [0.14, 0.05, 4, 0.15], [0.12, 0.8, 0.3, 3], [0, 0.3, 0.75, 1]],
-  [FRONT.works]: [[0.9, 0.9, 1.3, 0.9], [0.06, 0.05, 2, 0.12], [0.2, 0.7, 0.2, 2], [4, 0, 0.55, 0.5]],
-  [FRONT.hotel]: [[0.62, 0.62, 0.72, 0.5], [0.14, 0.05, 1, 0.3], [0.38, 0.1, 0.8, 1], [1, 0, 0.55, 1]],
-  [FRONT.store]: [[0.9, 0.9, 1, 1.2], [0.1, 0.05, 2, 0.3], [0.5, 0.6, 0.5, 4], [4, 0.2, 0.45, 0.2]],
-  [FRONT.concrete]: [[0.15, 0.15, 1.05, 0.35], [0.45, 0, 1, 0], [0.7, 0.8, 0, 8], [3, 0, 0.85, 1]],
-  [FRONT.blank]: [[1.1, 1.1, 1.1, 0.7], [0.08, 0.045, 1, 0.12], [0.35, 0.3, 0.6, 1], [7, 0, 0.88, 0.3]],
-};
-const TABLE = uniformArray(Array.from({ length: 14 }, (_, k) => T[k]).flat().map((v) => new THREE.Vector4(...(v as [number, number, number, number]))), 'vec4') as N;
+const TABLE = uniformArray(Array.from({ length: 14 }, (_, k) => FRONTS[k]).flat().map((v) => new THREE.Vector4(...(v as [number, number, number, number]))), 'vec4') as N;
 
 /** 0 … 1 from whole numbers: the same on both backends */
 const rnd = (a: N, b: N = 0, c: N = 0): N => {
@@ -142,6 +125,8 @@ export function facadeMaterial({ near, signs, names, rooms }: FacadeOptions): Me
 
       // ---- which bay and storey
       const upper: N = step(ground, v).toVar();
+      // (the storeys that have windows: all but the ground floor, a home's that too)
+      const open: N = max(upper, bit(has, HAS.home)).toVar();
       const bw: N = L.div(bays).toVar();
       const col: N = clamp(floor(u.div(bw)), 0, bays.sub(1)).toVar();
       const row: N = upper.mul(floor(v.sub(ground).div(storey)).add(1)).toVar();
@@ -202,10 +187,11 @@ export function facadeMaterial({ near, signs, names, rooms }: FacadeOptions): Me
 
       // ---- the windows of the upper floors
       const m0: N = row0.x, m1: N = bw.sub(row0.y), sill: N = row0.z, head: N = h.sub(row0.w);
-      const there: N = step(rnd(cell, row, 11), row3.w).mul(roofed).mul(upper).mul(step(0.5, m1.sub(m0))).toVar();
+      const there: N = step(rnd(cell, row, 11), row3.w).mul(roofed).mul(open).mul(step(0.5, m1.sub(m0))).toVar();
       // (bigger than the pixel: this one's own; smaller: the share of them)
       const blur: N = smoothstep(0.35, 0.9, max(pu.div(bw), pv.div(h))).toVar();
-      const cover: N = train(u, pu, bw, m0, m1).mul(train(v.sub(ground).add(storey.mul(40)), pv, storey, sill, max(head, sill))).mul(upper).mul(roofed).toVar();
+      const over: N = mix(v.add(h.mul(40)), v.sub(ground).add(storey.mul(40)), upper);
+      const cover: N = train(u, pu, bw, m0, m1).mul(train(over, pv, h, sill, max(head, sill))).mul(open).mul(roofed).toVar();
       const share: N = cover.mul(mix(there, row3.w, blur)).toVar();
 
       const litShare: N = row2.x.mul(FACADE.lit);

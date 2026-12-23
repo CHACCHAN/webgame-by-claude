@@ -80,13 +80,13 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   index.set(g.index);
   for (let i = 0; i < layer.index.length; i++) index[g.index.length + i] = layer.index[i] + n;
 
-  const out: HouseOut = { walls: new Walls(), solids: new Solids(), stops: [], glows: [], names: new Map() };
-  for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), true);
-  const things: number[] = [], street: StreetOut = { tall: new Solids(), low: new Solids(), lamps: [], posts: [] };
   const over = (x: number, z: number) => {
     const X = x * 100, Z = z * 100, q = kindAt(X, Z);
     return (h.at(X, Z) + (q < 0 ? 0 : raise[Math.floor(Z / cell) * RASTER + Math.floor(X / cell)])) / 100;
   };
+  const things: number[] = [], street: StreetOut = { tall: new Solids(), low: new Solids(), lamps: [], posts: [] };
+  const out: HouseOut = { walls: new Walls(), solids: new Solids(), low: street.low, stops: [], glows: [], names: new Map() }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
+  for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), land);
   const alive = tile.buildings.length ? tile.buildings.reduce((n, b) => n + life(b.town), 0) / tile.buildings.length : 0.2;
   for (const [i, p] of (tile.props.length ? tile.props : standIns(tile, kindAt)).entries()) {
     if (p.level !== LEVEL.ground) continue;
@@ -168,8 +168,8 @@ export function buildFar(sheet: Sheet, life: Life): FarSheet {
   for (let k = 0; k < PER * PER; k++) {
     const { tile, h } = tileOf(sheet, k);
     if (!tile) continue;
-    const m = triangulate(tile, h, { fine: 14, coarse: 30, flat: true }), out: HouseOut = { walls: new Walls(), solids: new Solids(), stops: [], glows: [], names: new Map() };
-    for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), false);
+    const m = triangulate(tile, h, { fine: 14, coarse: 30, flat: true }), out: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
+    for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), null);
     parts.push({ ground: groundMesh(m, h, true), out, k });
   }
   const shift = (k: number) => [(k % PER) * TILE, Math.floor(k / PER) * TILE];
