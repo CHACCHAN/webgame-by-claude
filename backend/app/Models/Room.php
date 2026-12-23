@@ -6,6 +6,7 @@ use App\Support\Vehicles;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class Room extends Model
 {
@@ -28,6 +29,24 @@ class Room extends Model
             } elseif ($room->wasChanged('time_of_day')) {
                 $room->members()->update(['ready' => false]);
             }
+        });
+    }
+
+    /** A new room with its host in the first seat (from the lobby, or a course battle agreed on in the free mode). */
+    public static function open(Player $host, string $trackId, string $timeOfDay, string $carId, ?string $color): self
+    {
+        return DB::transaction(function () use ($host, $trackId, $timeOfDay, $carId, $color) {
+            $room = static::create([
+                'code' => static::newCode(),
+                'host_player_id' => $host->id,
+                'track_id' => $trackId,
+                'time_of_day' => $timeOfDay,
+                'status' => 'waiting',
+                'race_no' => 0,
+            ]);
+            $room->members()->create(['player_id' => $host->id, 'car_id' => $carId, 'color' => $color, 'slot' => 0]);
+
+            return $room;
         });
     }
 
