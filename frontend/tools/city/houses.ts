@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { GAP, STREET, USE, type Building, type Wall } from '../../src/game/city/format';
 import { AREA, TILE } from './area';
+import { Sides } from './land';
 import type { RawBuilding, Ring } from './plateau';
 import { area, simplify } from './raster';
 import { zone } from './tiles';
@@ -23,6 +24,13 @@ const at = (x: number, z: number) => {
 const lattice = (x: number, z: number) => {
   const u = Math.min(gx - 1.001, Math.max(0, (x - AREA.x0) / 2)), v = Math.min((AREA.z1 - AREA.z0) / 2 - 0.001, Math.max(0, (z - AREA.z0) / 2)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * gx + i;
   return ((height[k] * (1 - a) + height[k + 1] * a) * (1 - b) + (height[k + gx] * (1 - a) + height[k + gx + 1] * a) * b) / 100;
+};
+/** the ground just inside a corner; beside a wall the lattice is a slope: there the land on this side of it */
+const sides = new Sides((x, z) => surface[at(x, z)] ?? 3, null);
+const groundAt = (x: number, z: number, cx: number, cz: number) => {
+  const l = Math.hypot(cx - x, cz - z) || 1, px = x + ((cx - x) / l) * Math.min(0.8, l), pz = z + ((cz - z) / l) * Math.min(0.8, l);
+  const i = Math.min(gx - 2, Math.max(0, Math.floor((px - AREA.x0) / 2))), j = Math.min((AREA.z1 - AREA.z0) / 2 - 1, Math.max(0, Math.floor((pz - AREA.z0) / 2))), k = j * gx + i, four = [height[k], height[k + 1], height[k + gx], height[k + gx + 1]];
+  return Math.max(...four) - Math.min(...four) > 60 ? sides.land(px, pz) : lattice(x, z);
 };
 const ROAD = 0, VOID = 10, road = (x: number, z: number) => {
   const k = at(x, z);
@@ -156,7 +164,7 @@ for (const line of readFileSync(path.join(work, 'buildings.ndjson'), 'utf8').tri
     if (moved) pushed++;
   }
   let base = Infinity;
-  for (let i = 0; i < ring.length; i += 2) base = Math.min(base, lattice(ring[i], ring[i + 1]));
+  for (let i = 0; i < ring.length; i += 2) base = Math.min(base, groundAt(ring[i], ring[i + 1], cx, cz));
   base = Math.max(base, b.base - 6);
   const cm = (r: Ring) => r.map((v, i) => Math.round((v - (i % 2 ? AREA.z0 + tj * TILE : AREA.x0 + ti * TILE)) * 100));
   const town = (b.town ?? '').replace(/^東京都/, '').replace(/^新宿区/, '');

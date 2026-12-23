@@ -72,11 +72,13 @@ export interface GroundMesh {
    */
   way: Float32Array;
   index: Uint32Array;
+  /** so many of the indices are what lies and the kerbs; the walls' faces follow (a body meets those as `stops`) */
+  lying: number;
   /** borders that could not be kept as edges (they cross another by a centimetre or two) */
   lost: number;
 }
-/** a kerb's upright face, and a wall's, among the kinds */
-export const KERB = 14, FACE = 16;
+/** a kerb's upright face, among the kinds, and a wall's: beside a street, over water, beside a railway */
+export const KERB = 14, FACE = 16, BANK = 17, CUT = 18;
 /** m: from here on an upright face is a wall */
 const TALL = 0.4;
 
@@ -362,6 +364,7 @@ export function groundMesh(m: Mesh2 & { lost: number }, h: Relief, flat = false,
     else nor[v + 1] = 1;
   }
   // upright faces: every edge between two kinds of which one stands higher
+  const faces: number[] = [];
   for (let t = 0; t < T; t++) for (let e = 0; e < 3; e++) {
     const p = m.tri[3 * t + e], q = m.tri[3 * t + ((e + 1) % 3)], k = m.kind[t];
     if (k === KIND.void || k === KIND.air) continue;
@@ -378,16 +381,19 @@ export function groundMesh(m: Mesh2 & { lost: number }, h: Relief, flat = false,
     if ((m.x[c] / 100 - x0) * ox + (m.z[c] / 100 - z0) * oz > 0) (ox = -ox), (oz = -oz);
     pos.push(x0, (m.y[p] + a1) / 100, z0, x1, (m.y[q] + b1) / 100, z1, x1, (m.y[q] + b0) / 100 - 0.02, z1, x0, (m.y[p] + a0) / 100 - 0.02, z0);
     const high = Math.max(a1 - a0, b1 - b0) / 100, u0 = (x0 * (x1 - x0) + z0 * (z1 - z0)) / l;
-    for (let i = 0; i < 4; i++) nor.push(ox, 0, oz), kinds.push(high > TALL ? FACE : KERB);
+    const face = high <= TALL ? KERB : o === KIND.water ? BANK : o === KIND.ballast || k === KIND.ballast ? CUT : FACE, to = high > TALL ? faces : index;
+    for (let i = 0; i < 4; i++) nor.push(ox, 0, oz), kinds.push(face);
     if (high > TALL) ways.push(u0, (a1 - a0) / 100, u0 + l, (b1 - b0) / 100, u0 + l, 0, u0, 0);
     else ways.push(0, 0, 0, 0, 0, 0, 0, 0);
     // (front face outwards: (x1 − x0) × down · out > 0?)
     const front = (z1 - z0) * ox - (x1 - x0) * oz > 0;
-    if (front) index.push(v, v + 1, v + 2, v, v + 2, v + 3);
-    else index.push(v, v + 2, v + 1, v, v + 3, v + 2);
+    if (front) to.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    else to.push(v, v + 2, v + 1, v, v + 3, v + 2);
   }
   void n;
-  return { position: Float32Array.from(pos), normal: Float32Array.from(nor), kind: Uint8Array.from(kinds), way: Float32Array.from(ways), index: Uint32Array.from(index), lost: m.lost };
+  const lying = index.length;
+  for (const v of faces) index.push(v);
+  return { position: Float32Array.from(pos), normal: Float32Array.from(nor), kind: Uint8Array.from(kinds), way: Float32Array.from(ways), index: Uint32Array.from(index), lying, lost: m.lost };
 }
 
 /** the way up from one triangle as it lies, as long as it is wide (cm²) */

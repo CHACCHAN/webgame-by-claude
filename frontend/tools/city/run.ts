@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), work = process.env.CITY_WORK, src = process.env.CITY_SRC;
 if (!work || !src) throw new Error('CITY_SRC and CITY_WORK name the directories of the downloads and of the intermediates');
-const STEPS = [['extract', 'dem'], ['ground'], ['levels'], ['surface'], ['tiles'], ['houses', 'roads', 'marks', 'props'], ['decks'], ['pack']];
+const STEPS = [['extract', 'dem', 'bridges'], ['ground'], ['levels'], ['surface'], ['land'], ['tiles'], ['houses', 'roads', 'marks', 'props'], ['decks'], ['pack']];
 const out = path.join(here, '../../public/city/shinjuku'), all = STEPS.flat();
 const [first, last] = [process.argv[2] ?? all[0], process.argv[3] ?? 'pack'];
 for (const s of [first, last]) if (!all.includes(s)) throw new Error(`no step ${s}; there are ${all.join(', ')}`);

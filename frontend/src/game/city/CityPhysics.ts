@@ -1,6 +1,6 @@
 import { GROUP_CAR, GROUP_GROUND, GROUP_WALL, PhysicsWorld, RAPIER, groups, type GroundHit } from '../vehicle/PhysicsWorld';
 import type { Track } from '../track/Track';
-import { RASTER } from './build';
+import { RASTER, STEPS } from './build';
 import type { CityStream, Near } from './CityStream';
 import { KIND, LATTICE, POINTS, TILE, PER } from './format';
 
@@ -23,6 +23,8 @@ export type Level = (x: number, z: number) => number | null;
 
 const CELL = TILE / RASTER, N = TILE / LATTICE;
 const key = (x: number, z: number) => (Math.floor(x / TILE) + 4096) * 8192 + Math.floor(z / TILE) + 4096;
+/** cells of the ground nearer than this in height belong together (m): a kerb, not a wall */
+const SAME = 0.4;
 /** colliders stand within this of a vehicle (m), and go beyond that */
 const STAND = 70, GO = 150;
 
@@ -94,7 +96,10 @@ export class CityPhysics extends PhysicsWorld {
   /** the kind of ground at a place (KIND), or −1 where no tile stands */
   kindAt(x: number, z: number) {
     const g = this.groundOf(x, z);
-    return g ? g.t.data.kinds[Math.min(RASTER - 1, Math.floor((z - g.z) / CELL)) * RASTER + Math.min(RASTER - 1, Math.floor((x - g.x) / CELL))] : -1;
+    return g ? g.t.data.kinds[this.cellOf(g, x, z)] & 127 : -1;
+  }
+  private cellOf(g: Ground, x: number, z: number) {
+    return Math.min(RASTER - 1, Math.floor((z - g.z) / CELL)) * RASTER + Math.min(RASTER - 1, Math.floor((x - g.x) / CELL));
   }
 
   /** how far the ground stands above the land here (m), eased between the raster's cells */
@@ -108,11 +113,42 @@ export class CityPhysics extends PhysicsWorld {
     const u = (x - g.x) / LATTICE, v = (z - g.z) / LATTICE, i = Math.min(N - 1, Math.max(0, Math.floor(u))), j = Math.min(N - 1, Math.max(0, Math.floor(v))), a = u - i, b = v - j, k = g.o + j * POINTS + i;
     return ((y[k] * (1 - a) + y[k + 1] * a) * (1 - b) + (y[k + POINTS] * (1 - a) + y[k + POINTS + 1] * a) * b) / 100;
   }
+  /** the height of one cell's middle (m), NaN over an opening */
+  private cellAt(g: Ground, i: number, j: number) {
+    const { kinds, raise } = g.t.data, q = Math.min(RASTER - 1, Math.max(0, j)) * RASTER + Math.min(RASTER - 1, Math.max(0, i));
+    if ((kinds[q] & 127) === KIND.void) return NaN;
+    return (this.landAt(g, g.x + (i + 0.5) * CELL, g.z + (j + 0.5) * CELL) ?? NaN) + raise[q] / 100;
+  }
+  /**
+   * Beside a step in the ground: eased between the cells that lie on this side of it. A wheel at a wall's foot whose
+   * cell already counts as the wall's top takes the cells before it (`from`: how high it can be at all).
+   */
+  private stepAt(g: Ground, x: number, z: number, from: number): number | null {
+    const u = (x - g.x) / CELL, v = (z - g.z) / CELL, ci = Math.min(RASTER - 1, Math.floor(u)), cj = Math.min(RASTER - 1, Math.floor(v));
+    let own = this.cellAt(g, ci, cj);
+    if (!(own <= from)) {
+      let best = -Infinity;
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+        const y = this.cellAt(g, ci + a, cj + b);
+        if (y <= from && y > best) best = y;
+      }
+      if (best > -Infinity) own = best;
+    }
+    if (Number.isNaN(own)) return null;
+    const i = Math.floor(u - 0.5), j = Math.floor(v - 0.5), a = u - 0.5 - i, b = v - 0.5 - j;
+    const at = (p: number, q: number) => {
+      const y = this.cellAt(g, p, q);
+      return Math.abs(y - own) < SAME ? y : own;
+    };
+    return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
+  }
   /** the ground itself (no deck, no underpass), or null: not there, or open over an underpass */
-  heightAt(x: number, z: number): number | null {
+  heightAt(x: number, z: number, from = Infinity): number | null {
     const g = this.groundOf(x, z);
     if (!g) return this.stream.heightAt(x, z);
-    if (this.kindAt(x, z) === KIND.void) return null;
+    const k = g.t.data.kinds[this.cellOf(g, x, z)];
+    if (k & STEPS) return this.stepAt(g, x, z, from);
+    if (k === KIND.void) return null;
     const y = this.landAt(g, x, z);
     return y === null ? null : y + this.raiseAt(g, x, z);
   }
@@ -120,7 +156,7 @@ export class CityPhysics extends PhysicsWorld {
   /** the highest surface at a place that lies under `from` (m); the ground also over it where there is nothing lower */
   surface(x: number, z: number, from: number): number | null {
     let best: number | null = null;
-    const h = this.heightAt(x, z);
+    const h = this.heightAt(x, z, from);
     if (h !== null && h <= from) best = h;
     for (const l of this.levels) {
       const y = l(x, z);

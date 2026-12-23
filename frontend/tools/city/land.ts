@@ -86,7 +86,7 @@ export class Sides {
   private readonly sides: Int16Array;
   private readonly height: Int16Array;
   /** `kind`: what the ground is at a place (SURFACE) */
-  constructor(private readonly kind: (x: number, z: number) => number, private readonly owners: Owners, given?: { clear: Uint8Array; sides: Int16Array; height: Int16Array }) {
+  constructor(private readonly kind: (x: number, z: number) => number, private readonly owners: Owners | null, given?: { clear: Uint8Array; sides: Int16Array; height: Int16Array }) {
     const load = (f: string) => new Uint8Array(readFileSync(path.join(work, f)));
     this.meta = JSON.parse(readFileSync(path.join(work, 'dem.json'), 'utf8'));
     this.dem = new Float32Array(load('dem.f32').buffer);
@@ -115,7 +115,7 @@ export class Sides {
    * `inx`, `inz`: a step into it, for where others lie beside it at another height
    */
   of(cls: number, x: number, z: number, inx = 0, inz = 0) {
-    if (cls !== CLASS.water && this.mixed(x, z)) {
+    if (cls !== CLASS.water && this.owners && this.mixed(x, z)) {
       const y = this.owners.at(cls, x + inx, z + inz, this.kind);
       if (!Number.isNaN(y)) return y;
     }
@@ -361,6 +361,7 @@ function make() {
         for (const o of [1, -1, GX, -GX]) if (n + o >= 0 && n + o < N && cls[n + o] !== CLASS.water) (sum += y[n + o]), w++;
         if (w) bank.set(n, sum / w), ring.set(n, 1), front.push(n);
       }
+      const banks = front.length;
       let deep = 1;
       while (front.length) {
         const next: number[] = [];
@@ -368,7 +369,8 @@ function make() {
         if (next.length) deep++;
         front = next;
       }
-      const river = deep * M < 17 && mine.length > 60;
+      // (a river is long and narrow, however wide it is where two of them meet)
+      const river = mine.length > 60 && (deep * M < 17 || mine.length / banks < 5);
       const low = mine.map((n) => own[n]).sort((a, b) => a - b), level = low[Math.floor(low.length * 0.2)];
       for (const n of mine) wet[n] = river ? bank.get(n)! - 4.8 : Math.min(bank.get(n)! - 0.45, Math.max(own[n], level) - 0.2);
       // (level across, falling along)
