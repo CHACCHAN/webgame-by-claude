@@ -112,6 +112,11 @@ house takes of the sky are worked out per tile in the worker (`light.ts`) and re
 (`CityLight.ts`, `render/cityLight.ts`). No light is ever added to the scene for the city (AGENTS.md, "What makes the
 picture stand still").
 
+By day the houses in the sun light the shaded side of a street (`tileShade`: worked out with the sun's shade, again when
+the sun moves), and the eye gets used to the shade: `City.adapt` raises the exposure by up to 1.8 where the ground ahead
+gets little light, within about a second. Without it a shaded street came out four stops under a sunny one, where a
+camera shows two. By night and in rain neither does anything: the night's level is the owner's.
+
 **Signals** follow from the clock alone (`signals.ts`), the server's in the free mode (`roamServerNow()`), so everyone sees
 the same light.
 
