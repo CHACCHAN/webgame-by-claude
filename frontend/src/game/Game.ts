@@ -114,6 +114,8 @@ export interface QualitySettings {
   shadowMapSize: number;
   treeDensity: number;
   headlightShadows: boolean;
+  /** a second shadow map round the shown car, and shadows that soften with the distance from what throws them (`render/keyShadow.ts`) */
+  contactShadows?: boolean;
   photoTextures: boolean;
   treeLod: number;
   /** the Blender-made vegetation: which set, how far its levels of detail reach, how much undergrowth */
@@ -655,7 +657,7 @@ export class Game {
     if (this.quality.surfaceDetail) mirrorLamps(this.lights.lamps);
     if (this.quality.probe) makeProbe(this.lights.group);
     // (the sun's / moon's shadow: the map near the camera, the course's baked shade beyond it)
-    if (this.quality.shadows) this.lights.key.shadow.shadowNode = keyShadowNode(this.lights.key, this.lights.farShade, this.lights.keyMap);
+    if (this.quality.shadows) this.lights.key.shadow.shadowNode = keyShadowNode(this.lights.key, this.lights.farShade, this.lights.keyMap, this.lights.near);
     // (the trees' shadow meshes are drawn into this light's shadow map only)
     this.lights.key.shadow.camera.layers.enable(SHADOW_LAYER);
     // (the vehicles' shadow hulls: `render/shadowHull.ts`; the headlights' map sees them too, `LightRig`)
@@ -1850,9 +1852,11 @@ export class Game {
     const own = this.phase === 'garage' ? null : (this.player ?? this.attractCar);
     const visual = own?.visual ?? (this.phase === 'garage' ? this.garageCar : this.replay?.cars[0]?.visual);
     reflectVehicles(visual?.root ?? null, this.drawnVehicles);
+    this.lights.shown.on = !!visual;
     if (!visual) return followProbe(null);
     // (the ground under its wheels, and about the middle of its body over it)
     _v.copy(visual.root.position).addScaledVector(_f.set(0, 1, 0).applyQuaternion(visual.root.quaternion), -visual.rideHeight);
+    this.lights.shown.at.copy(_v);
     followProbe(_v, own?.sim.velocity ?? null, visual.spec.size.height * 0.62);
   }
 

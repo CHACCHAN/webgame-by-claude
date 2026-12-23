@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CubeRenderTarget, NodeMaterial, QuadMesh } from 'three/webgpu';
-import { Break, Fn, If, Loop, cameraWorldMatrix, cos, cubeTexture, dot, float, fract, int, log2, max, min, renderGroup, screenCoordinate, select, sin, texture, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { Break, Fn, If, Loop, cameraWorldMatrix, cos, cubeTexture, dot, float, fract, int, log2, max, min, renderGroup, select, sin, texture, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { GameRenderer } from './RenderHost';
 import { REFLECTION_LAYER } from './viewLayers';
 
@@ -120,8 +120,8 @@ const place = new THREE.Vector3(), speed = new THREE.Vector3();
 let following = false, stale = true, turn = 0, height = HEIGHT;
 /** the time a frame takes, for where a face is taken from (s) */
 let frame = 1 / 60, last = 0;
-/** lights whose shadow maps the faces read as they are */
-let casting: THREE.DirectionalLight[] = [];
+/** what has a shadow map (the lights, the key light's near map): the faces read them as they are */
+let casting: { shadow: THREE.LightShadow }[] = [];
 const watchers = new Set<(on: boolean) => void>();
 
 /** Makes the probe (once, before the first vehicle's materials): `lights` is the game's fixed set. */
@@ -132,7 +132,7 @@ export function makeProbe(lights: THREE.Object3D) {
   stale = true;
   lights.traverse((o) => {
     o.layers.enable(REFLECTION_LAYER);
-    if ((o as THREE.Light).isLight && (o as THREE.DirectionalLight).shadow) casting.push(o as THREE.DirectionalLight);
+    if ((o as THREE.DirectionalLight).shadow) casting.push(o as THREE.DirectionalLight);
   });
 }
 
@@ -231,7 +231,6 @@ const _along = new THREE.Vector3(), _to = new THREE.Vector3();
  */
 export function captureProbe(renderer: GameRenderer, scene: THREE.Scene, pass: Pass) {
   const target = pass.renderTarget;
-  if (pass.getMRT()) beat.value = (beat.value + 0.618034) % 1;
   if (!live || !cube || !target || !following || !(PROBE.share > 0)) return;
   if (like !== target || !shot) {
     shot?.dispose();
@@ -424,14 +423,6 @@ export function probeLight(P: N, D: N, reach: N, level: N): N {
 /** the level of the cube whose texel is as wide as the GGX lobe of a surface of roughness `rough` */
 export const probeLevel = (rough: N): N => max(log2(max(rough.mul(rough), 1e-4)).add(Math.log2(SIZE) + 1.1), 0);
 
-/** goes on from frame to frame while the frames are gathered over time, so that they average the grain; stands still else */
-const beat: N = (uniform(0) as N).setGroup(renderGroup);
-/** a number 0 … 1 from pixel to pixel of the scene pass, evenly spread among neighbours */
-export const grain = (): N => {
-  const p: N = (screenCoordinate as N).xy.floor();
-  return fract(fract(p.x.mul(0.06711056).add(p.y.mul(0.00583715))).mul(52.9829189).add(beat));
-};
-
 /** Hammersley points for the lobe's samples: cos φ, sin φ, u */
 const lobe = (n: number) =>
   Array.from({ length: n }, (_, i) => {
@@ -449,7 +440,7 @@ const lobe = (n: number) =>
  * The surroundings in a rough metal or paint: `taps` directions of the GGX lobe round the mirror direction, so that at
  * a flat angle the image is drawn out towards the viewer as it is on a real surface. `P` world, `V` to the viewer and
  * `M` the normal in the view's frame; `reach`: as far as the mirror direction's thing; `least`: the least blurred
- * level it may read (`probeTrace`); `spin` (0 … 1, `grain()`): turns the directions from pixel to pixel, where
+ * level it may read (`probeTrace`); `spin` (0 … 1, `grain.ts`): turns the directions from pixel to pixel, where
  * the lobe is wide and what it shows has edges (a lit sign in a wet road came out as so many copies of itself); each
  * then has its own reach too, but where `fixed` is 1.
  */

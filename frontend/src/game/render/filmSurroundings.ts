@@ -1,7 +1,8 @@
 import type * as THREE from 'three';
 import { TempNode, type NodeBuilder } from 'three/webgpu';
 import { Fn, If, clearcoat, clearcoatNormalView, clearcoatRoughness, context, max, mix, pmremTexture, positionViewDirection, positionWorld, select, vec3 } from 'three/tsl';
-import { grain, probeLevel, probeLobe, probeOn, probeTrace, reachAgain } from './reflectionProbe';
+import { grain } from './grain';
+import { probeLevel, probeLobe, probeOn, probeTrace, reachAgain } from './reflectionProbe';
 import { wetness } from './weather';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any

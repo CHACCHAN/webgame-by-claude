@@ -18,6 +18,7 @@ import { Upscaler } from '@pmndrs/upscaler';
 import { SceneUpscaler, biasSceneTextures, sceneTextureBias, steadyProjection } from './sceneUpscale';
 import { DynamicResolution, scenePlan, type ScenePlan, type SceneRule } from './drawingRatio';
 import { motionBlur, motionFrame, type MotionBlurPasses } from './motionBlur';
+import { nextGrain } from './grain';
 import { captureProbe, probing } from './reflectionProbe';
 import { REFLECTION_LAYER } from './viewLayers';
 
@@ -344,6 +345,7 @@ export class RenderHost {
     // (the surroundings' pictures for the cars' mirror images, inside the scene pass' own update: `reflectionProbe.ts`)
     const draw = scenePass.updateBefore.bind(scenePass);
     scenePass.updateBefore = (frame) => {
+      nextGrain(temporal);
       draw(frame);
       captureProbe(this.renderer, this.scene, scenePass);
     };
@@ -498,7 +500,7 @@ export class RenderHost {
         // frame, from the moment the headlights' map was first drawn (a race's start; the sun's is drawn in the
         // first frame anyway). So every map is drawn in the next frame, in which each of those bind groups is new.
         this.scene.traverse((o) => {
-          const shadow = (o as THREE.DirectionalLight).isLight && o.castShadow ? (o as THREE.DirectionalLight).shadow : null;
+          const shadow = o.castShadow ? (o as THREE.DirectionalLight).shadow : null;
           if (shadow) shadow.needsUpdate = true;
         });
       } finally {
@@ -518,6 +520,13 @@ export class RenderHost {
       // built in that frame, at once: behind the loading screen it is waited for here, or the title would stand
       // still under it. (A tab in the background draws no frame: not waited for longer than a moment.)
       if (hold && !this.closed) {
+        // (every thing that throws a shadow is drawn into the maps in that frame, wherever it stands: those that came
+        // into a map further down the road built their shadow shaders in a race's countdown, four at dawn)
+        const elsewhere: THREE.Object3D[] = [];
+        this.scene.traverseVisible((o) => {
+          if (o.castShadow && o.frustumCulled) elsewhere.push(o);
+        });
+        for (const o of elsewhere) o.frustumCulled = false;
         await new Promise<void>((resolve) => {
           const done = () => {
             this.drawn = null;
@@ -527,6 +536,7 @@ export class RenderHost {
           const late = setTimeout(done, 1500);
           this.drawn = done;
         });
+        for (const o of elsewhere) o.frustumCulled = true;
         // (that frame made the upscaler; its compute pipelines are built off the main thread, and until they are
         // there the scene is shown as it is drawn, small: not what the first picture after the loading screen should be)
         await Promise.race([this.upscaler?.ready(), new Promise((resolve) => setTimeout(resolve, 3000))]);
@@ -581,12 +591,12 @@ export class RenderHost {
   private async compileShadows(what: THREE.Object3D, progress: (() => void) | null) {
     if (!this.renderer.shadowMap.enabled) return;
     const vsm = this.renderer.shadowMap.type === THREE.VSMShadowMap;
-    const lights: THREE.Light[] = [];
+    // (the lights' maps, and the key light's near one, which is not a light's: `LightRig.near`)
+    const maps: THREE.LightShadow[] = [];
     this.scene.traverse((o) => {
-      if ((o as THREE.Light).isLight && o.castShadow && (o as THREE.DirectionalLight).shadow) lights.push(o as THREE.Light);
+      if (o.castShadow && (o as THREE.DirectionalLight).shadow) maps.push((o as THREE.DirectionalLight).shadow);
     });
-    for (const light of lights) {
-      const camera = (light as THREE.DirectionalLight).shadow.camera;
+    for (const { camera } of maps) {
       const pass = this.shadowPasses.get(camera);
       if (!pass) continue;
       const proxies = shadowProxies(what, pass, vsm);
