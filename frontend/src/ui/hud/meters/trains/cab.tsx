@@ -148,25 +148,26 @@ const tone = (n: number, k: Notches, tones: Tones) =>
   : tones === 'jr' ? c(n === -k.brake ? 'mark-b8' : 'mark')
   : c(-n >= k.brake - 1 ? 'mark-eb' : -n >= k.brake - 3 ? 'mark-b8' : -n >= k.brake - 5 ? 'mark-y' : 'mark');
 
-/** the left hand's controller: its box, and how far along it each notch stands */
-export const LEFT = { w: 170, h: 128, at: (v: number, k: Notches) => 18 + ((v + k.brake + 1) * 140) / (k.brake + 1 + k.power) };
+/** the left hand's controller: its box, and how far along it each notch stands on a plate with `run` between its ends */
+export const LEFT = { w: 170, h: 128, run: 140, at: (v: number, k: Notches, run = 140) => 18 + ((v + k.brake + 1) * run) / (k.brake + 1 + k.power) };
 /**
  * The one-handle controller for the left hand: a pistol grip on a bright stalk that moves along its plate, brakes away
- * from the driver (left), power towards them. In a box of 170 × 128 whose top left is (x, y).
+ * from the driver (left), power towards them. In a box of 170 × 128 whose top left is (x, y). On the desk it is a size
+ * smaller than under a finger: at full power the grip leans over the plate's right end, where the meters begin.
  */
-export function LeftLever({ x, y, k, tones = 'jr', at: held }: { x: number; y: number; k: Notches; tones?: Tones; at?: () => number }) {
+export function LeftLever({ x, y, k, tones = 'jr', run = 113, size = 0.88, at: held }: { x: number; y: number; k: Notches; tones?: Tones; run?: number; size?: number; at?: () => number }) {
   const id = useId(), n = steps(k), py = y + 86;
   const now = useMemo(() => handOf(k, held), [k, held]);
   const hand = useMemo(() => lag(now, 0.05), [now]);
-  const at = (v: number) => x + LEFT.at(v, k);
-  const W = 64, H = 78;
+  const at = (v: number) => x + LEFT.at(v, k, run);
+  const W = 64, H = 78, cx = x + 15 + run / 2, lean = `translate(${cx} ${py + 20}) skewX(-10) translate(${-cx} ${-py - 20})`;
   return (
     <>
       <Face>
-        <g transform={`translate(${x + 85} ${py + 20}) skewX(-10) translate(${-x - 85} ${-py - 20})`}>
-          <rect x={x + 3} y={py - 10} width={164} height={44} rx={3} fill={c('plate')} stroke={g('white', 0.18)} strokeWidth={0.8} />
-          <rect x={x + 7} y={py - 7} width={156} height={26} rx={1.5} fill="none" stroke={c('mark', 0.85)} strokeWidth={0.9} />
-          <rect x={x + 9} y={py + 21.5} width={152} height={9} rx={4} fill={g('black')} />
+        <g transform={lean}>
+          <rect x={x + 3} y={py - 10} width={run + 24} height={44} rx={3} fill={c('plate')} stroke={g('white', 0.18)} strokeWidth={0.8} />
+          <rect x={x + 7} y={py - 7} width={run + 16} height={26} rx={1.5} fill="none" stroke={c('mark', 0.85)} strokeWidth={0.9} />
+          <rect x={x + 9} y={py + 21.5} width={run + 12} height={9} rx={4} fill={g('black')} />
           {n.map((v) => {
             const wide = v === 0 || v < -k.brake;
             return <rect key={v} x={at(v) - (wide ? 2.9 : 1.6)} y={py + 4} width={wide ? 5.8 : 3.2} height={13} fill={tone(v, k, tones)} />;
@@ -176,26 +177,28 @@ export function LeftLever({ x, y, k, tones = 'jr', at: held }: { x: number; y: n
       </Face>
       {n.map((v) => (
         <Glow key={v} x={at(v) - 6} y={py - 7} w={14} h={27} level={(f) => (now(f) === v ? 1 : 0)}>
-          <g transform={`translate(${x + 85} ${py + 20}) skewX(-10) translate(${-x - 85} ${-py - 20})`}>
-            <rect x={at(v) - 4.4} y={py - 5.5} width={8.8} height={23} rx={1.5} fill={c(v < -k.brake ? 'stop' : v < 0 ? 'brake' : v === 0 ? 'off' : 'go')} />
+          <g transform={lean}>
+            <rect x={at(v) - 4.2} y={py - 5.5} width={8.4} height={23} rx={1.5} fill={c(v < -k.brake ? 'stop' : v < 0 ? 'brake' : v === 0 ? 'off' : 'go')} />
             <Letter x={at(v)} y={py + 1.5} size={7} color={g('black')} wd={84} wt={800}>{v < -k.brake ? 'E' : v === 0 ? 'N' : Math.abs(v)}</Letter>
           </g>
         </Glow>
       ))}
       <Moving
         x={x - 4} y={py + 28 - H} w={W} h={H} view={`-22 ${-H + 2} ${W} ${H}`} style={{ transformOrigin: '34% 97%' }}
-        at={(f) => { const v = hand(f); return `translateX(${Math.round(((LEFT.at(v, k) - 18) / W) * 400) / 4}%) rotate(${Math.round((v + k.brake / 2 - k.power / 2) * 5) / 10}deg)`; }}
+        at={(f) => { const v = hand(f); return `translateX(${Math.round(((LEFT.at(v, k, run) - 18) / W) * 400) / 4}%) rotate(${Math.round((v + k.brake / 2 - k.power / 2) * 5) / 10}deg)`; }}
       >
         <defs>
           <Shade id={`${id}s`} flat stops={[[0, c('steel-3')], [0.35, c('steel')], [0.6, c('steel-2')], [1, c('steel-3')]]} />
           <Shade id={`${id}g`} stops={[[0, c('grip-2')], [0.4, c('grip')], [1, g('black')]]} />
         </defs>
-        <path d="M-6,0L4,-33H16L6,0Z" fill={`url(#${id}s)`} stroke={g('black', 0.5)} strokeWidth={0.6} />
-        <path d="M-13,-62Q-13,-69 -5,-69H22Q31,-69 32,-61L31,-47Q30,-40 23,-40L19,-30H3L-1,-40Q-11,-44 -12,-52Z" fill={`url(#${id}g)`} stroke={g('black', 0.8)} strokeWidth={0.9} />
-        <path d="M-9,-66H22Q28,-66 29,-61" fill="none" stroke={g('white', 0.4)} strokeWidth={1.2} strokeLinecap="round" />
-        <path d="M-2,-40Q8,-46 22,-41" fill="none" stroke={g('white', 0.14)} strokeWidth={1} />
-        <ellipse cx={33} cy={-55} rx={5} ry={7.5} fill={c('steel-2')} stroke={g('black', 0.6)} strokeWidth={0.7} />
-        <ellipse cx={34.5} cy={-56} rx={3} ry={5} fill={c('steel')} />
+        <g transform={`scale(${size})`}>
+          <path d="M-6,0L4,-33H16L6,0Z" fill={`url(#${id}s)`} stroke={g('black', 0.5)} strokeWidth={0.6} />
+          <path d="M-13,-62Q-13,-69 -5,-69H22Q31,-69 32,-61L31,-47Q30,-40 23,-40L19,-30H3L-1,-40Q-11,-44 -12,-52Z" fill={`url(#${id}g)`} stroke={g('black', 0.8)} strokeWidth={0.9} />
+          <path d="M-9,-66H22Q28,-66 29,-61" fill="none" stroke={g('white', 0.4)} strokeWidth={1.2} strokeLinecap="round" />
+          <path d="M-2,-40Q8,-46 22,-41" fill="none" stroke={g('white', 0.14)} strokeWidth={1} />
+          <ellipse cx={33} cy={-55} rx={5} ry={7.5} fill={c('steel-2')} stroke={g('black', 0.6)} strokeWidth={0.7} />
+          <ellipse cx={34.5} cy={-56} rx={3} ry={5} fill={c('steel')} />
+        </g>
       </Moving>
     </>
   );

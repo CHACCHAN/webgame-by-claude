@@ -109,7 +109,7 @@ const tee = (k: Notches, look: Omit<Parameters<typeof TLever>[0], 'x' | 'y' | 'k
 const WIDE = LEFT.w + 30;
 const left = (k: Notches): Lever => ({
   w: WIDE, h: LEFT.h, along: 'x', way: notched(steps(k), (n) => LEFT.at(n, k) / WIDE), grip: [-20 / WIDE, 36 / WIDE],
-  draw: ({ at }) => <Board w={WIDE} h={LEFT.h}><LeftLever x={0} y={0} k={k} at={at} /></Board>,
+  draw: ({ at }) => <Board w={WIDE} h={LEFT.h}><LeftLever x={0} y={0} k={k} run={LEFT.run} size={1} at={at} /></Board>,
 });
 
 /** the E5's two handles: the lever's way in its drawing, 112 × (38 + `RUN`) */

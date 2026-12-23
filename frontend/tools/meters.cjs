@@ -119,19 +119,21 @@ function setStage([stage, top, touch]) {
   // (on a phone the fingers ask)
   const poll = g.input.poll;
   if (!touch) g.input.poll = (dt, out) => Object.assign(out, want, { handbrake: false, shiftUp: false, shiftDown: false });
-  sim.resetOnTrack(g.__straight, 0, v);
-  if (geared) (sim.gear = gear), (sim.rpm = rpm);
-  g.player.proj.index = -1;
-  g.chase.reset();
-  // engines and motors need time to come up: they get it before the vehicle is put in its place
-  const settle = spec.jet ? 340 : spec.train ? 90 : 0;
-  for (let i = 0; i < settle; i++) step(1 / 60);
-  if (settle) {
-    const keep = [sim.spool, sim.afterburner, sim.traction];
+  const place = () => {
     sim.resetOnTrack(g.__straight, 0, v);
-    [sim.spool, sim.afterburner, sim.traction] = keep;
     g.player.proj.index = -1;
     g.chase.reset();
+  };
+  place();
+  if (geared) (sim.gear = gear), (sim.rpm = rpm);
+  // engines and motors need time to come up: they get it on the same stretch again and again (a fighter is past its
+  // runway's end before its engines are at full power)
+  for (let i = 1, n = spec.jet ? 480 : spec.train ? 90 : 0; i <= n; i++) {
+    step(1 / 60);
+    if (i % 40 && i < n) continue;
+    const keep = [sim.spool, sim.afterburner, sim.traction];
+    place();
+    [sim.spool, sim.afterburner, sim.traction] = keep;
   }
   if (spec.tank && stage === 'mid' && !touch) for (let i = 0; i < 40; i++) (g.input.touchGun.dx = -9), (g.input.touchGun.dy = -1.2), step(1 / 60);
   // (the fast ones get only as many steps as the straight stretch has room for)
