@@ -5,16 +5,17 @@
 //   node tools/meters.cjs <outDir> [ids,…]
 // Output: <outDir>/<layout>/<id>-<tod>-<stage>.jpg (whole frames; mt = with the shift buttons) and
 // <outDir>/<layout>-<kind>.jpg, a sheet per kind with a row per vehicle: the instruments' corner at full size (window)
-// or the whole screen (phones). The sheets in docs/visuals: SHEETS=<their folder> (see there).
+// or the whole screen (phones). The sheets in docs/visuals: SHEETS=<their folder> (docs/METERS.md, section 6).
 // Exit code 1 on: an error on the page or in the console, a cluster that does not come (or stays plain SVG, without the
-// canvases of meters/stage.ts), lettering that runs out of its box, parts of the race's overlay that lie on each other or outside the screen, a control smaller than 44 px, one that
-// does not do what it is for.
+// canvases of meters/stage.ts), lettering that runs out of its box, parts of the race's overlay that lie on each other
+// or outside the screen, a control smaller than 44 px, one that does not do what it is for.
 // Env: URL (http://127.0.0.1:4181/), QUERY (e.g. ?webgl=1), LAYOUTS (window,phone,small), STAGES (idle,mid,top; also brake),
 // TOD (dawn | night | rain, default night; several are dealt out over the vehicles, with EACH=1 every vehicle is
 // photographed in each of them, by <tod>:<stages> also in some stages only: "night,dawn:mid"), SHEETS (a folder: the
-// sheets go there too, no larger than 500 kB each, as meters-<kind>.jpg), COURSE (oboro-downhill; the
-// fighters' is edwards; shinjuku = the free mode's town, without the fighters: a drive from its start), QUALITY (medium), SET (JSON merged into the stored settings, e.g. '{"autoShift":false}'),
-// PAGES (how many pages work at once: 2). Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview --port 4181`;
+// sheets go there too, no larger than 500 kB each, as meters-<kind>.jpg and, of a phone, meters-touch.jpg: a vehicle for
+// every form of the touch controls), COURSE (oboro-downhill; the fighters' is edwards; shinjuku = the free mode's town,
+// without the fighters: a drive from its start), QUALITY (medium), SET (JSON merged into the stored settings, e.g.
+// '{"autoShift":false}'), PAGES (how many pages work at once: 2). Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview --port 4181`;
 // /api is also aborted in the browser.
 const { chromium, executablePath } = require('./browser.cjs');
 const sharp = require('sharp');
@@ -37,6 +38,8 @@ const KINDS = {
 };
 /** the ones a player may shift by hand: photographed with the shift buttons too */
 const MANUAL = [...KINDS.car.slice(0, 6), ...KINDS.bike];
+/** meters-touch.jpg: a vehicle for every form the touch controls take, and the stage it is shown in */
+const TOUCH = { hayate: 'mid', r34: 'mt', ninjah2: 'mid', e233: 'mid', keikyu1000: 'brake', e5: 'mid', l0: 'mid', type10: 'mid', m1a2: 'brake', f15j: 'top', su47: 'mid', roach: 'mid' };
 const kindOf = (id) => Object.keys(KINDS).find((k) => KINDS[k].includes(id));
 const all = Object.values(KINDS).flat();
 const missing = Object.keys(STATS).filter((id) => !all.includes(id));
@@ -366,7 +369,9 @@ async function vehicle(p, id, { layout, stages, tod }, dir) {
     await page.evaluate(setStage, [stage === 'mt' ? 'mid' : stage, STATS[id].topSpeed, !!hand]);
     // (the instruments' own start: the lamps' check and the sweep take 1.4 s, then their moving parts go on canvases)
     await page.waitForTimeout(stage === stages[0] ? 1650 : 250);
-    if (stage === stages[0] && !(await page.waitForFunction(() => document.querySelector('.hud-br canvas.mt-stage'), null, { timeout: 8000 }).catch(() => null))) fault(`${state.step}: its canvases did not come`);
+    // (a board without a turning part, as some have on a phone, needs none)
+    const drawn = () => !!document.querySelector('.hud-br canvas.mt-stage') || ![...document.querySelectorAll('.hud-br .mt-layer.mt-moving')].some((e) => !e.querySelector('text'));
+    if (stage === stages[0] && !(await page.waitForFunction(drawn, null, { timeout: 8000 }).catch(() => null))) fault(`${state.step}: its canvases did not come`);
     for (const t of await page.evaluate(look)) fault(`${state.step}: ${t}`);
     const file = path.join(dir, `${id}-${tod}-${stage}.jpg`);
     await page.screenshot({ path: file, type: 'jpeg', quality: 90 });
@@ -397,13 +402,25 @@ async function sheet(layout, kind, rows, file) {
       const tile = phone
         ? await img.resize(w, h).toBuffer()
         : await img.extract({ left: Math.max(0, Math.min(W - w, Math.round(s.box[0] - margin))), top: Math.max(0, Math.min(H - h, Math.round(s.box[1] + s.box[3] + margin - h))), width: w, height: h }).toBuffer();
-      const name = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="260" height="20"><text x="5" y="14" font-family="monospace" font-size="12" fill="#ff0" stroke="#000" stroke-width="3" paint-order="stroke">${r.id} / ${stage}${EACH ? '' : ` / ${r.tod}`}</text></svg>`);
-      parts.push({ input: tile, left: i * w, top: j * h }, { input: name, left: i * w, top: j * h });
+      parts.push({ input: tile, left: i * w, top: j * h }, { input: label(`${r.id} / ${stage}${EACH ? '' : ` / ${r.tod}`}`), left: i * w, top: j * h });
     }
   const whole = await sharp({ create: { width: w * stages.length, height: h * rows.length, channels: 3, background: '#000' } }).composite(parts).png({ compressionLevel: 1 }).toBuffer();
   await sharp(whole).jpeg({ quality: 90 }).toFile(file);
-  if (process.env.SHEETS) await small(whole, path.join(process.env.SHEETS, `meters-${kind}${phone ? `-${layout}` : ''}.jpg`));
+  if (process.env.SHEETS && !phone) await small(whole, path.join(process.env.SHEETS, `meters-${kind}.jpg`));
   return file;
+}
+const label = (text) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="260" height="20"><text x="5" y="14" font-family="monospace" font-size="12" fill="#ff0" stroke="#000" stroke-width="3" paint-order="stroke">${text}</text></svg>`);
+
+/** The whole screen of a phone for every form of the touch controls, three beside each other. */
+async function touchSheet(rows) {
+  const { width: w, height: h } = VIEW.phone.viewport, parts = [], shots = [];
+  for (const [id, stage] of Object.entries(TOUCH)) for (const [k, s] of Object.entries(rows.find((r) => r.id === id && r.layout === 'phone')?.shots ?? {})) if (k.endsWith(` ${stage}`)) shots.push([id, s.file]);
+  if (!shots.length) return;
+  for (const [i, [id, file]] of shots.entries()) {
+    const at = { left: (i % 3) * (w + 6), top: Math.floor(i / 3) * (h + 6) };
+    parts.push({ input: await sharp(file).resize(w, h).toBuffer(), ...at }, { input: label(id), ...at });
+  }
+  await small(await sharp({ create: { width: 3 * (w + 6) - 6, height: Math.ceil(shots.length / 3) * (h + 6) - 6, channels: 3, background: '#000' } }).composite(parts).png({ compressionLevel: 1 }).toBuffer(), path.join(process.env.SHEETS, 'meters-touch.jpg'));
 }
 
 /** The picture in at most 500 kB: first with less quality, then smaller. */
@@ -453,6 +470,7 @@ async function main() {
       const mine = ids.map((id) => rows.find((r) => r.id === id && r.layout === layout)).filter(Boolean);
       if (mine.length) console.log(`sheet ${await sheet(layout, kind, mine, path.join(OUT, `${layout}-${kind}.jpg`))}`);
     }
+  if (process.env.SHEETS) await touchSheet(rows);
   console.log(faults.length ? `${faults.length} faults` : `ok: ${rows.length} vehicle × layout runs, no faults`);
   process.exit(faults.length ? 1 : 0);
 }
