@@ -385,3 +385,106 @@
   --m-lcd: 214 128 46;
   --m-lcd-ink: 32 14 4;
 }
+
+.m-cybertruck {
+  --m-slab: 206 208 210; /* the bare pale slab of the dash */
+  --m-slab-2: 150 153 156;
+  --m-floor: 44 46 49;
+  --m-strip: 255 255 255;
+  --m-ui: 246 247 248; /* the screen: light by day */
+  --m-ui-2: 228 230 233;
+  --m-card: 255 255 255;
+  --m-ink: 22 24 28;
+  --m-dim: 134 139 147;
+  --m-road: 206 209 214;
+  --m-lane: 96 150 232;
+  --m-steel: 158 163 169;
+  --m-steel-2: 186 190 196;
+  --m-glass: 38 42 48;
+  --m-bar-off: 120 60 60;
+  --m-tyre: 26 27 30;
+  --m-amber: 236 142 30;
+  --m-regen: 36 178 92;
+  --m-live: 60 132 240;
+  --m-stop: 240 40 36;
+  --m-wheel: 52 54 59;
+  --m-wheel-2: 38 40 44;
+  --m-knob: 96 99 105;
+  --m-pedal: 176 180 186;
+  --m-pedal-2: 106 110 116;
+}
+.m-cybertruck.lit {
+  --m-slab: 84 87 91;
+  --m-slab-2: 52 54 58;
+  --m-floor: 24 25 27;
+  --m-ui: 27 28 31; /* dark at night */
+  --m-ui-2: 19 20 22;
+  --m-card: 40 42 46;
+  --m-ink: 240 242 246;
+  --m-dim: 138 143 152;
+  --m-road: 52 55 60;
+  --m-steel: 112 117 124;
+  --m-steel-2: 134 139 146;
+  --m-glass: 12 13 15;
+}
+.m-u9 {
+  --m-dash: 34 27 40; /* violet leather */
+  --m-dash-2: 82 64 92;
+  --m-ambient: 150 118 255;
+  --m-ui: 86 70 178; /* violet light behind the figures */
+  --m-ui-2: 40 32 96;
+  --m-ui-3: 9 8 24;
+  --m-line: 156 146 226;
+  --m-ink: 246 246 255;
+  --m-dim: 176 170 220;
+  --m-live: 122 236 255;
+  --m-lamp-amber: 255 176 60;
+  --m-stop: 255 56 60;
+  --m-body: 216 36 48;
+  --m-body-2: 120 12 24;
+  --m-tyre: 16 15 20;
+  --m-wheel: 98 78 108;
+  --m-wheel-2: 50 41 58;
+  --m-pedal: 164 162 172;
+  --m-pedal-2: 92 88 100;
+}
+.m-u9.lit {
+  --m-ui: 62 50 142;
+  --m-ui-2: 27 21 70;
+  --m-ui-3: 5 4 15;
+  --m-dash: 20 16 25;
+  --m-dash-2: 50 39 57;
+}
+.m-su7 {
+  --m-air: 22 40 52; /* the road's foot through the windscreen, behind the head-up display */
+  --m-dash: 74 84 98;
+  --m-dash-2: 128 140 154;
+  --m-ambient: 90 176 255;
+  --m-hud: 250 252 255;
+  --m-glow: 206 22 34; /* the red light under the low screen */
+  --m-ink: 246 246 248;
+  --m-regen: 84 226 150;
+  --m-ui: 214 219 226;
+  --m-card: 244 246 249;
+  --m-ui-ink: 28 32 40;
+  --m-dim: 158 165 176;
+  --m-body: 32 170 192; /* the launch colour */
+  --m-body-2: 14 104 124;
+  --m-tyre: 24 25 28;
+  --m-lamp-off: 110 26 30;
+  --m-live: 74 172 255;
+  --m-stop: 255 52 46;
+  --m-wheel: 56 61 70;
+  --m-wheel-2: 42 46 54;
+  --m-pedal: 178 183 191;
+  --m-pedal-2: 106 112 122;
+}
+.m-su7.lit {
+  --m-air: 6 11 16;
+  --m-dash: 38 44 52;
+  --m-dash-2: 74 82 93;
+  --m-ui: 24 27 32;
+  --m-card: 38 42 49;
+  --m-ui-ink: 242 245 250;
+  --m-dim: 112 119 130;
+}

@@ -1,4 +1,5 @@
 import type { VehicleSim } from '../vehicle/VehicleSim';
+import { torqueAt } from '../vehicle/carSpecs';
 import { damp } from '../util/math';
 
 /**
@@ -35,6 +36,8 @@ export interface DriveHud {
   gLat: number;
   /** wheels on the ground (0…4) */
   grounded: number;
+  /** what the engine or the motors give (kW): the torque curve at this speed under this much throttle */
+  power: number;
   /** a train: the share of the full tractive effort at the wheels (0…1) */
   effort: number;
   /** a fighter: engine speed above idle (0…1), thrust of all engines (N), lift as a share of the weight (0…1) */
@@ -52,7 +55,7 @@ export interface DriveHud {
 
 export const emptyDrive = (): DriveHud => ({
   throttle: 0, brake: 0, steer: 0, wheel: 0, handbrake: false, hold: false, auto: true, shifting: false, spin: 0, skid: 0, slide: 0,
-  lean: 0, pitch: 0, roll: 0, heading: 0, gLong: 0, gLat: 0, grounded: 4, effort: 0, spool: 0, thrust: 0, lift: 0, wings: 0, lamps: 0,
+  lean: 0, pitch: 0, roll: 0, heading: 0, gLong: 0, gLat: 0, grounded: 4, power: 0, effort: 0, spool: 0, thrust: 0, lift: 0, wings: 0, lamps: 0,
   height: 0, trip: 0,
 });
 
@@ -92,6 +95,7 @@ export function fillDrive(d: DriveHud, sim: VehicleSim, dt: number, seen: { lean
   d.roll = Math.atan2(-sim.right.y, sim.up.y);
   // (+X is east, +Z south)
   d.heading = Math.atan2(sim.forward.x, -sim.forward.z);
+  d.power = d.hold || d.shifting ? 0 : (torqueAt(sim.spec, sim.rpm) * d.throttle * sim.rpm * Math.PI) / 30_000;
   d.effort = sim.spec.train ? sim.traction : 0;
   d.spool = sim.spool;
   d.thrust = sim.thrust;

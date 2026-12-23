@@ -103,7 +103,7 @@ function Full() {
         <Level x={13} y={122} w={46} lo="E" hi="F" name="FUEL" at={0.62} />
         <Level x={347} y={124} w={38} lo="L" hi="H" name="OIL" at={0.5} />
         <Level x={391} y={124} w={38} lo="C" hi="H" name="TEMP" at={0.45} />
-        <path d="M210,20h-5v-3.4l-6.6,6 6.6,6V25.200h5Z M229,20h5v-3.400l6.6,6 -6.6,6V25.200h-5Z" fill={c('lamp-off')} />
+        <path d="M210,20h-5v-3.4l-6.6,6 6.6,6V25.2h5Z M229,20h5v-3.4l6.6,6 -6.6,6V25.2h-5Z" fill={c('lamp-off')} />
         {WORDS.map((_, i) => <Word key={i} i={i} />)}
         <Well x={291} y={165} w={141} h={63} r={5} fill={c('vfd-bed')} />
         <Letter x={426} y={179} size={7.4} anchor="end" color={c('live', 0.85)} {...WIDE}>km/h</Letter>
@@ -115,8 +115,8 @@ function Full() {
         <Lamp key={i} x={WORDS[i][0] - 1} y={lineOf(i) - 8} w={46} h={11} on={(f) => (i === 0 ? braked(f) : i === 3 ? f.d.lamps > 0 : false)}><Word i={i} lit /></Lamp>
       ))}
       <Lamp x={209} y={36} w={20} h={13} on={(f) => f.d.lamps === 2} still>
-        <path d="M218.5,37.5a5.5,4.8 0 0 1 0,9.600h-2.600v-9.600Z" fill={c('lamp-blue')} />
-        <path d="M213.8,38.400h-4.400M213.8,41h-4.400M213.8,43.600h-4.400M213.8,46.200h-4.4" stroke={c('lamp-blue')} strokeWidth={1.1} />
+        <path d="M218.5,37.5a5.5,4.8 0 0 1 0,9.6h-2.6v-9.6Z" fill={c('lamp-blue')} />
+        <path d="M213.8,38.4h-4.4M213.8,41h-4.4M213.8,43.6h-4.4M213.8,46.2h-4.4" stroke={c('lamp-blue')} strokeWidth={1.1} />
       </Lamp>
       <Face><path d={box(7, 9, 426, 145, 5)} fill="url(#ae86-glass)" /></Face>
       <SteeringWheel cx={42} cy={196} r={31}>{spokes}</SteeringWheel>

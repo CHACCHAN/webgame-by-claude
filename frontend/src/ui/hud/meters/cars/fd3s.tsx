@@ -89,7 +89,7 @@ const spokes = (
     {[-20, 20].map((x) => <circle key={x} cx={x} cy={-1} r={1.5} fill={g('black', 0.7)} />)}
     <circle r={11.5} fill={c('wheel')} stroke={g('black', 0.6)} strokeWidth={0.8} />
     <circle r={8.4} fill="none" stroke={g('white', 0.16)} strokeWidth={0.7} />
-    <path d="M-7.5,-7A11,11 0 0 1 7.500,-7" fill="none" stroke={g('white', 0.35)} strokeWidth={1} />
+    <path d="M-7.5,-7A11,11 0 0 1 7.5,-7" fill="none" stroke={g('white', 0.35)} strokeWidth={1} />
   </>
 );
 const knob = (
@@ -112,7 +112,7 @@ function Full() {
         <path d={box(0, 140, 440, 96, [4, 4, 9, 9])} fill="url(#fd-dash)" />
         {/* the hood follows the pods: low over the small gauges, high over the rev counter, down to the speedometer */}
         <path d="M0,162V92C0,58 22,44 56,34C98,22 130,0 206,0C278,0 292,12 336,20C396,30 440,48 440,98V162Z" fill="url(#fd-hood)" />
-        <path d="M2,96C2,60 26,47 58,37C100,25 132,2.500 206,2.500C276,2.500 292,14.500 334,22.500C392,33 438,52 438,98" fill="none" stroke={g('white', 0.15)} strokeWidth={1.3} />
+        <path d="M2,96C2,60 26,47 58,37C100,25 132,2.5 206,2.5C276,2.5 292,14.5 334,22.5C392,33 438,52 438,98" fill="none" stroke={g('white', 0.15)} strokeWidth={1.3} />
         <path d="M0,162Q220,150 440,162" fill="none" stroke={g('black', 0.6)} strokeWidth={1.5} />
         <path d={box(6, 138, 27, 17, 4)} fill={c('lamp-off')} />
         <Letter x={19.5} y={150} size={8.4} color={c('hood')} wt={800} wd={95}>HEAT</Letter>

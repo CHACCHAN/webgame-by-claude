@@ -240,6 +240,61 @@ export function Bar({ value, dir = 'right', steps = 100, color = c('live'), clas
   );
 }
 
+/**
+ * A picture that is uncovered as far as `value` says (0…1): the window's edge and the picture move against each other,
+ * so the picture itself stands still.
+ */
+export function Reveal({ value, dir = 'right', steps = 100, className = '', boot = true, children, ...b }: BoxProps & { value: (f: Frame) => number; dir?: 'right' | 'left' | 'up' | 'down'; steps?: number; className?: string; boot?: boolean; children: ReactNode }) {
+  const size = useContext(Size);
+  const edge = useRef<HTMLDivElement>(null), still = useRef<HTMLDivElement>(null);
+  const was = useRef(-1);
+  const at = (k: number) => (dir === 'right' || dir === 'left' ? `translateX(${k}%)` : `translateY(${k}%)`);
+  const sign = dir === 'right' || dir === 'down' ? -1 : 1;
+  useFrame((f) => {
+    const v = Math.round(Math.max(0, Math.min(1, boot && f.sweep >= 0 ? f.sweep : value(f))) * steps) / steps;
+    if (v === was.current || !edge.current || !still.current) return;
+    was.current = v;
+    edge.current.style.transform = at(sign * (1 - v) * 100);
+    still.current.style.transform = at(-sign * (1 - v) * 100);
+  });
+  return (
+    <div className={`mt-layer mt-window ${className}`} style={place(b, size)}>
+      <div className="mt-edge" ref={edge} style={{ transform: at(sign * 100) }}>
+        <div className="mt-edge" ref={still} style={{ transform: at(-sign * 100) }}>
+          <svg viewBox={`${b.x} ${b.y} ${b.w} ${b.h}`}>{children}</svg>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A value over the last `seconds`, as a line that runs in from the right (`fill`: with the ground under it filled).
+ * Its path is written four times a second, not once a frame.
+ */
+export function Trace({ value, seconds = 20, color = c('live'), fill, line: lw = 1.4, ...b }: BoxProps & { value: (f: Frame) => number; seconds?: number; color?: string; fill?: string; line?: number }) {
+  const curve = useRef<SVGPathElement>(null), ground = useRef<SVGPathElement>(null);
+  const run = useRef({ at: 0, v: [] as number[] });
+  const n = seconds * 4;
+  useFrame((f) => {
+    const r = run.current;
+    if (f.now - r.at < 250) return;
+    r.at = f.now;
+    r.v.push(Math.max(0, Math.min(1, value(f))));
+    if (r.v.length > n) r.v.shift();
+    const x0 = b.x + b.w - (r.v.length - 1) * (b.w / (n - 1));
+    const d = r.v.map((v, i) => `${i ? 'L' : 'M'}${(x0 + (i * b.w) / (n - 1)).toFixed(1)},${(b.y + (1 - v) * b.h).toFixed(1)}`).join('');
+    curve.current?.setAttribute('d', d);
+    ground.current?.setAttribute('d', `${d}V${b.y + b.h}H${x0.toFixed(1)}Z`);
+  });
+  return (
+    <Layer {...b}>
+      {fill && <path ref={ground} fill={fill} />}
+      <path ref={curve} fill="none" stroke={color} strokeWidth={lw} strokeLinejoin="round" />
+    </Layer>
+  );
+}
+
 // ------------------------------------------------------------------------------------------------ figures
 
 /** Lettering that changes: `value` is printed whenever it differs. The box isolates its layout. */

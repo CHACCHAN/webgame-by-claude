@@ -92,7 +92,7 @@ const Mfd = () => (
   <>
     <Face>
       <path d={box(0, 0, 134, 116, [10, 6, 6, 6])} fill={c('mfd-case')} stroke={g('black', 0.8)} strokeWidth={1.4} />
-      <path d="M8,1.500H126" stroke={g('white', 0.22)} strokeWidth={1.2} />
+      <path d="M8,1.5H126" stroke={g('white', 0.22)} strokeWidth={1.2} />
       <rect x={6} y={8} width={122} height={90} rx={2} fill={c('mfd')} stroke={g('black')} strokeWidth={1.6} />
       <rect x={7} y={9} width={120} height={11} fill={c('mfd-head')} />
       <Letter x={11} y={17.4} size={7.6} anchor="start" color={c('mfd-ink')} wd={110}>MULTI FUNCTION DISPLAY</Letter>
@@ -107,7 +107,7 @@ const Mfd = () => (
       {['DISP', 'RETURN', 'MENU', 'MODE'].map((t, i) => (
         <g key={t}>
           <path d={box(9 + i * 25, 102, 21, 9, 2.4)} fill={c('mfd-key')} stroke={g('black', 0.6)} strokeWidth={0.7} />
-          <Letter x={19.5 + i * 25} y={108.400} size={5} color={c('mfd-ink', 0.9)} wd={92}>{t}</Letter>
+          <Letter x={19.5 + i * 25} y={108.4} size={5} color={c('mfd-ink', 0.9)} wd={92}>{t}</Letter>
         </g>
       ))}
       <circle cx={119} cy={106.5} r={5.6} fill={c('mfd-key')} stroke={g('white', 0.2)} strokeWidth={0.8} />
@@ -124,7 +124,7 @@ const spokes = (
     <path d="M-28,-4L-11,-6H11L28,-4V3L11,6L5,28H-5L-11,6L-28,3Z" fill={c('wheel-2')} />
     <circle r={12.4} fill={c('wheel')} stroke={g('black', 0.6)} strokeWidth={0.8} />
     <circle r={9.4} fill="none" stroke={c('ring-2', 0.7)} strokeWidth={0.8} />
-    <path d="M-7.500,-7.500A11.5,11.5 0 0 1 7.500,-7.5" fill="none" stroke={g('white', 0.3)} strokeWidth={1} />
+    <path d="M-7.5,-7.5A11.5,11.5 0 0 1 7.5,-7.5" fill="none" stroke={g('white', 0.3)} strokeWidth={1} />
   </>
 );
 /** leather with a titanium cap */
@@ -132,7 +132,7 @@ const knob = (
   <>
     <circle r={6.6} fill={c('knob')} stroke={g('black', 0.8)} strokeWidth={0.9} />
     <circle r={4.4} fill={c('ring')} stroke={g('black', 0.5)} strokeWidth={0.6} />
-    <path d="M-2.800,-2.600A4,4 0 0 1 2.400,-3" fill="none" stroke={g('white', 0.8)} strokeWidth={0.9} strokeLinecap="round" />
+    <path d="M-2.8,-2.6A4,4 0 0 1 2.4,-3" fill="none" stroke={g('white', 0.8)} strokeWidth={0.9} strokeLinecap="round" />
   </>
 );
 const PRINT: Print = { ink: c('mfd-ink'), bed: c('mfd'), ghost: c('mfd-ink', 0.07), gear: c('mfd-bar'), slant: 9, letters: { it: 9, wd: 104, wt: 620 } };
@@ -148,7 +148,7 @@ function Full() {
         </defs>
         <path d={box(0, 110, 440, 126, [4, 4, 9, 9])} fill="url(#gt-dash)" />
         <path d="M140,160V34C140,14 156,2 184,2H396C424,2 440,14 440,34V160Z" fill={c('hood')} />
-        <path d="M141.500,36C141.500,15 157,3.500 184,3.500H396C423,3.500 438.500,15 438.500,36" fill="none" stroke={g('white', 0.2)} strokeWidth={1.3} />
+        <path d="M141.5,36C141.5,15 157,3.5 184,3.5H396C423,3.5 438.5,15 438.5,36" fill="none" stroke={g('white', 0.2)} strokeWidth={1.3} />
         <path d="M147,154V46C147,24 164,13 190,13H390C416,13 433,24 433,46V154Z" fill="url(#gt-panel)" stroke={g('black', 0.8)} strokeWidth={1.4} />
         <path d="M147,154V46C147,24 164,13 190,13H390C416,13 433,24 433,46V154Z" fill="url(#gt-brush)" />
         <path d={box(279, 128, 22, 20, 3)} fill={g('black', 0.75)} />
@@ -159,8 +159,8 @@ function Full() {
       <Region x={149} y={108} w={42} h={42} of={[-108, -108, 216, 216]}><Small lo="C" hi="H" icon="temp" at={-8} /></Region>
       <Region x={389} y={108} w={42} h={42} of={[-108, -108, 216, 216]}><Small lo="E" hi="F" icon="fuel" at={26} /></Region>
       <Telltale k="brake" x={290} y={133} s={0.62} tone="lamp-red" />
-      <Telltale k="lights" x={284.500} y={142.500} s={0.5} tone="lamp-green" />
-      <Telltale k="beam" x={296} y={142.500} s={0.55} tone="lamp-blue" />
+      <Telltale k="lights" x={284.5} y={142.5} s={0.5} tone="lamp-green" />
+      <Telltale k="beam" x={296} y={142.5} s={0.55} tone="lamp-blue" />
       <SteeringWheel cx={40} cy={198} r={31} w={6}>{spokes}</SteeringWheel>
       <Pedals x={86} y={168} />
       <Shifter x={184} y={196.5} gate={GATE6L} dx={20} dy={13} size={9} knob={knob} />

@@ -1,4 +1,4 @@
-import { CAR_SPECS, type CarId } from '../../src/game/vehicle/carSpecs';
+import { CAR_SPECS, torqueAt, type CarId } from '../../src/game/vehicle/carSpecs';
 import { emptyDrive } from '../../src/game/race/driveHud';
 import type { HudState } from '../../src/game/Game';
 
@@ -34,6 +34,7 @@ export function benchHud(id: CarId, stage: Stage, lit: boolean): HudState {
   drive.handbrake = stage === 'idle';
   drive.lean = spec.bike ? (stage === 'mid' ? -0.6 : stage === 'brake' ? 0.35 : 0) : 0;
   drive.effort = spec.train && stage !== 'idle' && stage !== 'brake' ? drive.throttle : 0;
+  drive.power = (torqueAt(spec, hud.rpm) * drive.throttle * hud.rpm * Math.PI) / 30_000;
   drive.spool = stage === 'idle' ? 0 : 1;
   if (spec.jet) {
     hud.rpm = stage === 'idle' ? 6500 : stage === 'mid' ? 9100 : 10300;

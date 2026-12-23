@@ -65,7 +65,7 @@ export const Tach = () => (
       <rect x={-26} y={49} width={52} height={19} rx={1.5} fill={c('lcd')} stroke={g('black', 0.5)} strokeWidth={1.2} />
       <Letter x={58} y={52} size={6.4} {...IT}>PUSH</Letter>
       <Letter x={57} y={59} size={6.4} {...IT}>RESET</Letter>
-      <path d="M0.2,56.2v1.900M-0.5,60.4v1.9" stroke={c('lcd-ink')} strokeWidth={1.7} />
+      <path d="M0.2,56.2v1.9M-0.5,60.4v1.9" stroke={c('lcd-ink')} strokeWidth={1.7} />
       <circle cx={62} cy={69} r={5.6} fill={c('hub')} stroke={g('white', 0.35)} strokeWidth={1} />
     </Disc>
     {/* the clock in it runs the race's own time */}

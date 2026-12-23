@@ -67,7 +67,7 @@ const Speedo = () => (
       <Letter x={0} y={-34} size={10.5} {...N}>km/h</Letter>
       <rect x={-34} y={42} width={68} height={37} rx={2} fill={c('lcd')} stroke={g('black')} strokeWidth={1.2} />
     </Dial>
-    <Segments x={-19} y={45.500} n={4} cw={8.4} h={13} t={1.7} pitch={11.6} slant={4} color={c('lcd-ink')} ghost={c('lcd-ink', 0.1)} point={1} value={(f) => (f.d.trip / 1000).toFixed(1).replace('.', '')} />
+    <Segments x={-19} y={45.5} n={4} cw={8.4} h={13} t={1.7} pitch={11.6} slant={4} color={c('lcd-ink')} ghost={c('lcd-ink', 0.1)} point={1} value={(f) => (f.d.trip / 1000).toFixed(1).replace('.', '')} />
     <Segments x={-31} y={62} n={6} cw={7.6} h={12} t={1.6} pitch={10.4} slant={4} color={c('lcd-ink')} ghost={c('lcd-ink', 0.1)} value={(f) => `0${48_065 + Math.floor(f.d.trip / 1000)}`} />
     <Needle r={92} w={30} scale={speed} over={GDB.over} value={(f) => f.hud.speedKmh}>{needle}</Needle>
   </>
@@ -111,14 +111,14 @@ const spokes = (
     <path d="M-28,-5L-10,-6H10L28,-5V1L11,5L4.5,28H-4.5L-11,5L-28,1Z" fill={c('wheel-2')} />
     <path d="M-28,-4H-12M12,-4H28" stroke={c('stitch')} strokeWidth={0.8} strokeDasharray="1.6 1.2" />
     <circle r={11.8} fill={c('wheel')} stroke={g('black', 0.6)} strokeWidth={0.8} />
-    <path d="M-7.500,-7.200A11,11 0 0 1 7.500,-7.2" fill="none" stroke={g('white', 0.32)} strokeWidth={1} />
+    <path d="M-7.5,-7.2A11,11 0 0 1 7.5,-7.2" fill="none" stroke={g('white', 0.32)} strokeWidth={1} />
   </>
 );
 const knob = (
   <>
     <circle r={6.6} fill={c('knob')} stroke={g('black', 0.8)} strokeWidth={0.9} />
     <circle r={4.8} fill="none" stroke={c('stitch')} strokeWidth={0.8} strokeDasharray="1.6 1.2" />
-    <ellipse cx={-1.600} cy={-2.600} rx={2.2} ry={1.3} fill={g('white', 0.4)} />
+    <ellipse cx={-1.6} cy={-2.6} rx={2.2} ry={1.3} fill={g('white', 0.4)} />
   </>
 );
 const PRINT: Print = { ink: c('lcd-ink'), bed: c('lcd'), ghost: c('lcd-ink', 0.09), slant: 5, letters: N };

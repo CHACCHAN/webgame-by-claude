@@ -46,8 +46,8 @@ const Speedo = () => (
       <rect x={-34} y={-42} width={68} height={16} fill={g('black')} />
       <rect x={-27} y={28} width={54} height={16} fill={g('black')} />
     </Dial>
-    <Drums x={-33} y={-41.500} n={6} cw={11} h={15} value={(f) => 91_724 + f.d.trip / 1000} size={12.5} wd={92} wt={500} />
-    <Drums x={-26} y={28.500} n={4} cw={13} h={15} value={(f) => f.d.trip / 100} tenth size={12.5} wd={92} wt={500} />
+    <Drums x={-33} y={-41.5} n={6} cw={11} h={15} value={(f) => 91_724 + f.d.trip / 1000} size={12.5} wd={92} wt={500} />
+    <Drums x={-26} y={28.5} n={4} cw={13} h={15} value={(f) => f.d.trip / 100} tenth size={12.5} wd={92} wt={500} />
     <Needle r={92} w={30} scale={speed} over={JZA80.over} value={(f) => f.hud.speedKmh}>{needle}</Needle>
   </>
 );
@@ -101,15 +101,15 @@ const spokes = (
   <>
     <path d="M-28,-2L-12,-6H12L28,-2L27,5L12,7L8,27H-8L-12,7L-27,5Z" fill={c('wheel-2')} />
     <path d={box(-12.5, -8, 25, 17, [5, 5, 7, 7])} fill={c('wheel')} stroke={g('black', 0.6)} strokeWidth={0.8} />
-    <path d="M-9,-6.200H9" stroke={g('white', 0.3)} strokeWidth={0.9} />
-    <path d="M-4,12L-2.500,26M4,12L2.500,26" stroke={g('black', 0.5)} strokeWidth={1.2} />
+    <path d="M-9,-6.2H9" stroke={g('white', 0.3)} strokeWidth={0.9} />
+    <path d="M-4,12L-2.5,26M4,12L2.5,26" stroke={g('black', 0.5)} strokeWidth={1.2} />
   </>
 );
 const knob = (
   <>
     <circle r={6.6} fill={c('knob')} stroke={g('black', 0.8)} strokeWidth={0.9} />
     <circle r={4} fill={c('knob-2')} stroke={g('black', 0.4)} strokeWidth={0.5} />
-    <path d="M-3,-4.600A5.4,5.4 0 0 1 3,-4.6" fill="none" stroke={g('white', 0.5)} strokeWidth={1} strokeLinecap="round" />
+    <path d="M-3,-4.6A5.4,5.4 0 0 1 3,-4.6" fill="none" stroke={g('white', 0.5)} strokeWidth={1} strokeLinecap="round" />
   </>
 );
 const PRINT: Print = { ink: c('live'), bed: c('lcd'), ghost: c('live', 0.08), slant: 7, letters: { wd: 108, wt: 600 } };
@@ -124,7 +124,7 @@ function Full() {
         </defs>
         {/* the cockpit: high over the driver, sweeping down and round to the centre console at the left */}
         <path d="M0,236V120C0,64 40,4 214,4C330,4 440,20 440,86V236Z" fill="url(#jz-dash)" />
-        <path d="M1.500,122C2,66 42,5.500 214,5.500C328,5.500 438,22 438.500,86" fill="none" stroke={g('white', 0.2)} strokeWidth={1.4} />
+        <path d="M1.5,122C2,66 42,5.5 214,5.5C328,5.5 438,22 438.5,86" fill="none" stroke={g('white', 0.2)} strokeWidth={1.4} />
         <path d="M8,154V124C8,72 44,13 214,13C324,13 432,30 432,88V154Q220,166 8,154Z" fill="url(#jz-pan)" stroke={g('black', 0.8)} strokeWidth={1.4} />
       </Face>
       <Region x={11} y={28} w={128} h={128} of={[-110, -110, 220, 220]}><Speedo /></Region>
