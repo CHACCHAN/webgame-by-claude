@@ -18,6 +18,7 @@ import { Upscaler } from '@pmndrs/upscaler';
 import { SceneUpscaler, biasSceneTextures, sceneTextureBias, steadyProjection } from './sceneUpscale';
 import { DynamicResolution, scenePlan, type ScenePlan, type SceneRule } from './drawingRatio';
 import { motionBlur, motionFrame, type MotionBlurPasses } from './motionBlur';
+import { depthOfField, focusFrame, type FocusPasses } from './depthOfField';
 import { nextGrain } from './grain';
 import { captureProbe, probing } from './reflectionProbe';
 import { REFLECTION_LAYER } from './viewLayers';
@@ -58,6 +59,8 @@ export interface RenderOptions extends SceneRule {
   taa: boolean;
   /** the surroundings' cube (`render/reflectionProbe.ts`) in the post passes that mirror something */
   probe?: boolean;
+  /** the garage's, the title's and the replay's lens: what lies before and behind the subject goes soft (`render/depthOfField.ts`) */
+  focus?: boolean;
   /**
    * The scene drawn at `renderScale` of the output and brought up to it: over time from jittered frames (WebGPU:
    * FSR 3's upscaler from `@pmndrs/upscaler`, which is also the anti-aliasing; `render/sceneUpscale.ts`) or within
@@ -122,7 +125,7 @@ const UPLOAD_SHARE = 4;
 /**
  * Owns the canvas' renderer, the scene, the camera and the post-processing chain, and drives the frame loop:
  * `frame(dt)` (the game's update) then the render. Post-processing: scene (HDR) → (gathered over time:
- * `temporalAA.ts`, or the temporal upscaler; `drawingRatio.ts` `scenePlan` says which) → ambient occlusion, the lights' glow in the haze → (the title's and the replay's motion blur, `render/motionBlur.ts`) →
+ * `temporalAA.ts`, or the temporal upscaler; `drawingRatio.ts` `scenePlan` says which) → ambient occlusion, the lights' glow in the haze → (the title's and the replay's motion blur, `render/motionBlur.ts`; their and the garage's depth of field, `render/depthOfField.ts`) →
  * bloom, the lens's vignette → tone mapping (AgX), output colour space and the grade → (without either: SMAA, → FSR 1) → the lens's
  * lateral colour and grain, the dither (`render/lens.ts`).
  */
@@ -141,6 +144,8 @@ export class RenderHost {
   private readonly scaledPasses: { node: { setResolutionScale(scale: number): unknown }; share: number; of: 'scale' | 'limit' }[] = [];
   /** the motion blur's passes (with the lens: quality medium and up), drawn only while the blur is on */
   private motion: MotionBlurPasses | null = null;
+  /** the depth of field's passes, drawn only while the camera has a subject and its lens blurs something */
+  private focus: FocusPasses | null = null;
   /** the temporal upscaler's picture as a texture the motion blur reads (made when the blur's pass is built) */
   private upscaled: TextureNode | null = null;
   /** `?gputime`: the passes' GPU times are asked for (tools/perf-pass.cjs) */
@@ -274,7 +279,7 @@ export class RenderHost {
   configure(options: RenderOptions) {
     if (this.closed) return;
     const was = this.options;
-    const rebuild = options.bloom !== was.bloom || options.smaa !== was.smaa || options.extraFx !== was.extraFx || options.ao !== was.ao || options.volumetric !== was.volumetric
+    const rebuild = options.bloom !== was.bloom || options.smaa !== was.smaa || options.extraFx !== was.extraFx || options.ao !== was.ao || options.volumetric !== was.volumetric || !options.focus !== !was.focus
       || !this.fits(this.planned(options));
     // compileAsync uses the scene target across frames. Apply only the last change after detaching it.
     if (this.compiling && (rebuild || this.pendingOptions)) {
@@ -395,6 +400,7 @@ export class RenderHost {
     // night), or the blurred light while the motion blur is on (a lamp's streak glows as a streak)
     let bloomed: Node<'vec4'> = hdr;
     this.motion = null;
+    this.focus = null;
     this.upscaled = null;
     if (lens) {
       // the scene's light as a texture, read along the streaks: the scene pass' own, or the upscaler's picture (the
@@ -407,11 +413,19 @@ export class RenderHost {
       // the 30k-node volume shader. The blur runs after both surfaces are populated.
       const ao = shade && texture(shade.value);
       const volume = glow && texture(glow.value);
-      const blur = own(motionBlur(depth, this.camera, (at) => litAt(sourceAt(at), at, ao, volume), spatial ? plan.scale : 1));
+      const lightAt = (at: Node<'vec2'>) => litAt(sourceAt(at), at, ao, volume);
+      const blur = own(motionBlur(depth, this.camera, lightAt, spatial ? plan.scale : 1));
       if (spatial) sizes(blur, 1, 'scale');
       this.motion = blur;
       lit = this.motion.over(lit);
       bloomed = this.motion.over(bloomed, true);
+      if (o.focus) {
+        const focus = own(depthOfField(depth, this.camera, (at) => blur.at(lightAt, at), temporal, spatial ? plan.scale : 1));
+        if (spatial) sizes(focus, 1, 'scale');
+        this.focus = focus;
+        lit = focus.over(lit);
+        bloomed = focus.over(bloomed, true);
+      }
     }
     if (o.bloom) {
       const halo = own(sized(bloom(bloomed, BLOOM.strength, BLOOM.radius, BLOOM.threshold), () => this.plan.limit));
@@ -766,6 +780,7 @@ export class RenderHost {
     const on = motionFrame(this.camera, size.x, size.y, !!this.motion && (!this.upscaler || !!up?.isReady), up ?? this.taa);
     if (this.upscaled && up && this.upscaled.value !== up.outputTexture) this.upscaled.value = up.outputTexture;
     this.motion?.update(on);
+    this.focus?.update(focusFrame(this.camera, size.x, size.y, !this.upscaler || !!up?.isReady));
   }
 
   dispose() {

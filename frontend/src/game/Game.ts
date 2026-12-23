@@ -45,6 +45,7 @@ import { prepareWeather } from './render/weatherTextures';
 import { reflection } from './render/roadReflection';
 import { town } from './render/lakesideTown';
 import { MOTION, motionCut, motionScene, motionState, type MotionBody } from './render/motionBlur';
+import { FOCUS, focusScene, focusState } from './render/depthOfField';
 import { registerRigLights } from './render/coatGlint';
 import { ATTRACT_CAR, ensureVehicleModels, onModelWait, releaseUnusedVehicleModels, vehicleModelKey, vehicleModelReady, type VehicleModel } from './render/vehicleModels';
 import { KIRIFURI_CARS, loadTrafficModels } from './render/trafficModels';
@@ -340,6 +341,9 @@ export class Game {
   readonly bloom = BLOOM;
   /** the title's and the replay's motion blur (`render/motionBlur.ts` `MOTION`: shutter, longest streak, hold): live, for a probe */
   readonly motionBlur = MOTION;
+  /** the garage's, the title's and the replay's lens (`render/depthOfField.ts` `FOCUS`: f-numbers, widest blur) and what it does now: live, for a probe */
+  readonly focus = FOCUS;
+  readonly focusNow = focusState;
   /** Gain of local images in wet pavement, for matched photographs. */
   readonly reflection = reflection;
   readonly town = town;
@@ -2013,7 +2017,16 @@ export class Game {
       for (const n of near) list.push(n.body);
     }
     motionScene(this.cinematicView, list, dt);
+    // the lens is focused on the vehicle the film camera is with, or on those that stand in the garage or the waiting room
+    const shown = this.focusList;
+    shown.length = 0;
+    const garage = this.phase === 'garage' && !this.spy;
+    if (garage && this.lobby) this.lobby.addStanding(shown as unknown as ShadeBody[]);
+    else if (garage && this.garageCar) shown.push(this.garageCar);
+    else if (this.cinematicView && list.length) shown.push(list[0]);
+    focusScene(garage ? FOCUS.garage : FOCUS.film, shown);
   }
+  private focusList: MotionBody[] = [];
 
   private beamPool = Array.from({ length: VOLUME_SPOTS }, volumeSpot);
   private beamCars: CarVisual[] = [];
