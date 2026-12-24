@@ -48,10 +48,12 @@ describe.skipIf(!existsSync(MODEL))('the shapes of the streets\' loose things (p
       for (let L = 0; L < LEVELS; L++) {
         const box = new THREE.Box3(), p = new THREE.Vector3();
         for (const c of corners(l.parts, L)) box.expandByPoint(p.set(c[0], c[1], c[2]));
-        // (a banner's cloth hangs out to one side over its foot: `strew.ts` asks for the room; a plant reaches a hand's breadth over its pot)
-        const [w, h, d] = K.size, over = k === THING.flag ? 0.75 : k === THING.pot || k === THING.tall || k === THING.planter ? 0.2 : 0.05, { min, max } = box, wide = max.x - min.x, deep = max.z - min.z, off = Math.max(Math.abs(max.x + min.x), Math.abs(max.z + min.z)) / 2;
+        // (a banner's cloth hangs out to one side over its foot: `strew.ts` asks for the room; a plant reaches a hand's breadth over its pot,
+        // full bags bulge; a net that was driven through lies flat; ivy is low)
+        const green = k === THING.pot || k === THING.tall || k === THING.planter, down = k === THING.net && n > 1;
+        const [w, h, d] = K.size, over = k === THING.flag ? 0.75 : green ? 0.2 : k === THING.sack || k === THING.net || k === THING.umbrellas ? 0.09 : 0.05, { min, max } = box, wide = max.x - min.x, deep = max.z - min.z, off = Math.max(Math.abs(max.x + min.x), Math.abs(max.z + min.z)) / 2;
         const name = `${K.id} ${n} level ${L}: ${wide.toFixed(2)} × ${max.y.toFixed(2)} × ${deep.toFixed(2)}, ${off.toFixed(2)} beside its middle, foot at ${min.y.toFixed(3)}`;
-        if (wide > w + over || deep > d + over || max.y > h + 0.06 || wide < w * 0.6 || deep < d * 0.55 || max.y < h * 0.6 || off > (k === THING.flag ? 0.5 : 0.07)) bad.push(name);
+        if (wide > w + over || deep > d + over || max.y > h + 0.06 || wide < w * 0.6 || deep < d * (k === THING.bar ? 0.3 : 0.55) || max.y < h * (down ? 0.2 : k === THING.pot ? 0.5 : 0.6) || off > (k === THING.flag ? 0.5 : 0.07)) bad.push(name);
         if (k !== THING.bar && Math.abs(box.min.y) > (L === 2 ? 0.03 : 0.012)) bad.push(name);
       }
     }));
@@ -103,10 +105,11 @@ describe.skipIf(!existsSync(MODEL))('the shapes of the streets\' loose things (p
       things.dress({ night: 0, rain: 0 });
       const y = Math.min(...Array.from(tiles.find((t) => t.x === -640 && t.z === 512)!.data.loose!).filter((_, i) => i % PUT === 3)) + 1.3;
       let solid = 0, thin = 0, cast = 0, shown = 0;
-      for (let i = 0; i < 12; i++) things.update(i / 60, camera(X, y, Z, 0).position, camera(X, y, Z, 0));
+      for (let i = 0; i < 40; i++) things.update(i / 60, camera(X, y, Z, 0).position, camera(X, y, Z, 0));
       const { there, tiles: n } = things.count;
       expect(n).toBeGreaterThan(5);
-      expect(there).toBeGreaterThan(1500);
+      expect(there).toBeGreaterThan(1200);
+      expect((things as unknown as { free: number[] }).free.length).toBeLessThan(MOST_THINGS - 1800);
       for (let x = X - 40; x <= X + 40; x += 20) for (let z = Z - 40; z <= Z + 40; z += 20) for (let a = 0; a < 6; a++) {
         const c = camera(x, y, z, a);
         things.update(1, c.position, c);

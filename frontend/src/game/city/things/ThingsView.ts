@@ -35,14 +35,14 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 export const MOST_THINGS = 4096, MOST_DRAWN = 12288, MOST_CAST = 4096, BODIES = 64;
 /** texels a record; records side by side in the texture */
 const TEXELS = 4, SIDE = 64;
-/** numbers a record: where it is + its size; its turn (a quaternion); its colour, which cells its pictures are, m to where it is not drawn any more, 1 + its place among those on the move; half its width and length on the ground, how dark it is under it, its own beat */
+/** numbers a record: where it is + its size; its turn (a quaternion); its colour, which cells its pictures are, m to where it is not drawn any more, 1 + its place among those on the move; half its width and length on the ground, how dark it is under it, its own beat (below 0: a vehicle had it, its plug is pulled and its cloth hangs) */
 export const ROOM = 4 * TEXELS;
 export const REC = { x: 0, y: 1, z: 2, size: 3, qx: 4, qy: 5, qz: 6, qw: 7, colour: 8, cells: 9, far: 10, body: 11, wide: 12, long: 13, dark: 14, beat: 15 } as const;
 /** a thing on the move: where it is and its turn now, the same a frame ago */
 export const MOVE = 16;
 
-/** live numbers for a probe: how dark it is under things; the wind in the banners (m) */
-export const LOOK = { under: 0.62, wind: 0.1 };
+/** live numbers for a probe: how dark it is under things; the wind in the banners (m); how bright a lit stand is against the signs on the houses */
+export const LOOK = { under: 0.62, wind: 0.1, lit: 0.5 };
 
 const spotV: N = varyingProperty('vec4', 'vThingSpot'), toneV: N = varyingProperty('vec4', 'vThingTone'), kindV: N = varyingProperty('vec4', 'vThingKind'), patchV: N = varyingProperty('vec4', 'vThingUnder'), sizeV: N = varyingProperty('vec4', 'vThingSize');
 /** the eye of the scene pass (in a shadow pass the camera is the light) */
@@ -156,12 +156,13 @@ export class ThingsView {
       const rec = this.record(thing), at = rec(0), turn = rec(1), look = rec(2), more = rec(3);
       const flags: N = floor(b.w).toVar(), loose: N = fract(b.w).toVar(), is = (bit: number): N => floor(flags.div(2 ** bit)).mod(2);
       const o: N = vec3(at.xyz).toVar(), q: N = vec4(turn).toVar(), o0: N = vec3(at.xyz).toVar(), q0: N = vec4(turn).toVar();
-      If(look.w.greaterThan(0.5), () => {
+      // (what is bolted to the road stays there when the rest of a post is bent over)
+      If(look.w.greaterThan(0.5).and(is(FLAG.bolt).lessThan(0.5)), () => {
         const s: N = int(look.w.sub(0.5)).toVar(), move = (i: number): N => textureLoad(this.moveTexture, ivec2(int(i), s));
         o.assign(move(0).xyz), q.assign(move(1)), o0.assign(move(2).xyz), q0.assign(move(3));
       });
       // the wind in a banner: it swings out from its pole and ripples, more the further from it
-      const cloth: N = is(FLAG.cloth).mul(loose).toVar(), level: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => LOOK.wind);
+      const whole: N = step(0, more.w).toVar(), cloth: N = is(FLAG.cloth).mul(loose).mul(whole).toVar(), level: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => LOOK.wind);
       const blown = (t: N): N => {
         const s: N = t.add(more.w.mul(40)), gust: N = sin(s.mul(0.53)).mul(0.5).add(sin(s.mul(0.31).add(1.7)).mul(0.5)).add(0.35);
         return sin(s.mul(3.1).sub(a.x.mul(5)).add(a.y.mul(1.7))).mul(0.55).add(gust.mul(1.1)).mul(cloth).mul(level);
@@ -177,7 +178,7 @@ export class ThingsView {
       const root: N = vec3(floor(look.x.div(65536)), floor(look.x.div(256)).mod(256), look.x.mod(256)).div(255);
       toneV.assign(vec4(root.mul(root), is(FLAG.tint)));
       const P: N = spin(q, p).add(o).toVar();
-      kindV.assign(vec4(is(FLAG.leaf), is(FLAG.lit), is(FLAG.retro), saturate(look.z.sub(P.sub(eye).length()).div(look.z.mul(0.13)))));
+      kindV.assign(vec4(is(FLAG.leaf), is(FLAG.lit).mul(whole), is(FLAG.retro), saturate(look.z.sub(P.sub(eye).length()).div(look.z.mul(0.13)))));
       if (builder.renderer.getMRT()?.has('velocity')) positionPrevious.assign(spin(q0, p0).add(o0));
       return P;
     })();
@@ -231,14 +232,15 @@ function material(place: N, [colour, surface]: THREE.Texture[], thin: boolean) {
   mat.positionNode = place;
   const uv: N = spotV.xy, open: N = spotV.z, cut: N = spotV.w, leaf: N = kindV.x, lit: N = kindV.y, there: N = kindV.w;
   const c: N = (texture(colour, uv) as N).toVar(), s: N = (texture(surface, uv) as N).toVar(), wet: N = wetness, metal: N = saturate(s.w.mul(2).sub(1));
-  // its own colour where the picture says so (a leaf's alpha says where it is, and it is all of its own colour)
-  const own: N = c.rgb.mul(mix(vec3(1), toneV.xyz, toneV.w.mul(mix(saturate(c.a.mul(2).sub(1)), float(1), cut)))).toVar();
+  // its own colour where the picture says so (a leaf's alpha and a net's say where it is, and it is all of its own colour)
+  const own: N = c.rgb.mul(mix(vec3(1), toneV.xyz, thin ? toneV.w : toneV.w.mul(mix(saturate(c.a.mul(2).sub(1)), float(1), cut)))).toVar();
   const seen: N = mix(own, byNight(own), leaf).mul(mix(float(0.62), float(1), open)).mul(float(1).sub(wet.mul(0.2).mul(float(1).sub(metal))));
   mat.colorNode = vec4(seen.mul(float(1).sub(lit.mul(0.5))), 1) as never;
-  mat.roughnessNode = saturate(s.z.mul(float(1).sub(wet.mul(0.3)))).max(0.09) as never;
+  // (leaves are dull: a whole plant of cards that mirror the sky is a plant of tin)
+  mat.roughnessNode = max(saturate(s.z.mul(float(1).sub(wet.mul(0.3)))), mix(float(0.09), float(0.82), leaf)) as never;
   mat.metalnessNode = metal as never;
   mat.aoNode = citySky().mul(open) as never;
-  mat.emissiveNode = own.mul(lit).mul(FACADE.sign as N) as never;
+  mat.emissiveNode = own.mul(lit).mul(FACADE.sign as N).mul((uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => LOOK.lit)) as never;
   mat.normalNode = Fn(() => {
     // (its picture's own bumps, turned with it: the picture's axes on the surface from how both change from pixel to pixel)
     const g: N = normalViewGeometry.toVar(), px: N = dFdx(positionView), py: N = dFdy(positionView), ux: N = dFdx(uv).toVar(), uy: N = dFdy(uv).toVar();
