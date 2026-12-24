@@ -124,8 +124,9 @@ export function grouped({ edges, rails, strips, under, zone }: Stock, log: (s: s
   seg.forEach(([n, k], a) => {
     if (!mine[a]) return;
     const { s, t } = strips[n], p = place(s, k + 0.5), m = Math.max(2, Math.ceil((p.l + p.r + 0.8) / 1.4));
-    for (let q = 0; q <= m; q++) {
-      const o = -p.l - 0.4 + ((p.l + p.r + 0.8) * q) / m, x = p.x - p.dz * o, z = p.z + p.dx * o, inside = o > -p.l + 0.2 && o < p.r - 0.2;
+    for (let q = 0; q <= m + 2; q++) {
+      // (the last two just inside its edges: what only touches it is met there)
+      const o = q > m ? (q === m + 1 ? 0.03 - p.l : p.r - 0.03) : -p.l - 0.4 + ((p.l + p.r + 0.8) * q) / m, x = p.x - p.dz * o, z = p.z + p.dx * o, inside = o > -p.l + 0.2 && o < p.r - 0.2;
       for (const h of find.at(x, z, (e) => strips[of.get(e)!].t === t)) {
         const b = first[h.n] + Math.min(strips[h.n].s.at.length - 2, Math.floor(h.k));
         if (h.n === n && Math.abs(h.k - k - 0.5) < 5) continue;
@@ -357,15 +358,23 @@ function heights(g: Group, stock: Stock, blocks: Block[]): Lattice {
     }
   }
   // (a place between two lines takes the more of either the nearer it is to it; a line at which the ground has no edge asks nothing)
-  const more = new Float32Array(w * h), how = new Float32Array(w * h);
+  const more = new Float32Array(w * h), how = new Float32Array(w * h), beside = new Strips(g.runs.map((r) => stock.strips[r.strip].s), 0);
   for (const r of g.runs) for (const e of r.ends) if (e && (!e.ground || e.knots.length > 1)) {
-    const first = e.ground ? e.knots[0][0] : -e.l - 0.4, last = e.ground ? e.knots[e.knots.length - 1][0] : e.r + 0.4;
+    const first = e.ground ? Math.max(e.knots[0][0], -e.l - 0.4) : -e.l - 0.4, last = e.ground ? Math.min(e.knots[e.knots.length - 1][0], e.r + 0.4) : e.r + 0.4;
+    // (what goes on past this line beside it, a ramp by the side of the main deck's end, is not bent with it)
+    const here0 = new Set(g.runs.flatMap((q, n) => (q === r || q.ends.some((o) => o && Math.abs(across(o, e.x, e.z).off) < 0.3 && Math.abs(o.dx * e.dx + o.dz * e.dz) > 0.98) ? [n] : [])));
+    const stays = (x: number, z: number) => {
+      let own = 0, other = 0;
+      for (const o of beside.at(x, z)) if (o.k >= g.runs[o.n].from - 0.1 && o.k <= g.runs[o.n].to + 0.1) here0.has(o.n) ? (own = Math.max(own, o.in)) : (other = Math.max(other, o.in));
+      return Math.min(1, Math.max(0, other - own));
+    };
     const long = (r.to - r.from) * 4, reach = Math.min(16, 0.8 * long), R = Math.max(e.l, e.r) + reach + 6;
     for (let v = Math.max(0, c(e.z - R, AREA.z0) - J0); v <= Math.min(h - 1, c(e.z + R, AREA.z0) - J0); v++) for (let u = Math.max(0, c(e.x - R, AREA.x0) - I0); u <= Math.min(w - 1, c(e.x + R, AREA.x0) - I0); u++) {
       const k = v * w + u, p = across(e, AREA.x0 + (I0 + u) * M, AREA.z0 + (J0 + v) * M);
       const m = Math.min(last, Math.max(first, p.u)), aside = Math.max(0, 1 - Math.max(0, Math.abs(p.u - m) - 1.5) / 4), o = e.end ? 1 : -1, here = l.at(e.x - e.dz * m * o, e.z + e.dx * m * o);
       if (!on[k] || p.off > 6 || p.off < -reach || !aside || Number.isNaN(here)) continue;
-      const f = aside * (p.off >= 0 ? 1 : (1 + p.off / reach) ** 2), much = f / (1.002 - f);
+      const f = aside * (p.off >= 0 ? 1 : (1 + p.off / reach) ** 2) * (1 - stays(AREA.x0 + (I0 + u) * M, AREA.z0 + (J0 + v) * M)), much = f / (1.002 - f);
+      if (f <= 0) continue;
       (more[k] += much * f * (heightOn(e, m) - here)), (how[k] += much);
     }
   }

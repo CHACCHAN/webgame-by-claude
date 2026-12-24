@@ -9,7 +9,7 @@ import { streetsOf } from './crossings';
 import { arrows } from './lanes';
 import { streetName } from './names';
 import { samples, type Edge, type Rail } from './network';
-import { SPAN, readSpans } from './spans';
+import { SPAN, Strips, place, readSpans } from './spans';
 import { edgeAt, nearest } from './strands';
 import { cellOf, json, log, median, tileOf, work } from './streets';
 
@@ -26,10 +26,23 @@ const wanted = (e: Edge) => (e.level >= 0 || tubes.has(e.id)) && samples(e.line,
 const dm = (v: number) => Math.max(0, Math.round(v * 10));
 /** the expressway's edges left and right of its line (m): on a viaduct and in a tube as wide as that is between its walls */
 const fast = new Map<number, [number, number]>();
-for (const s of readSpans(work, edges, json<{ rails: Pick<Rail, 'line'>[] }>('profiles.json').rails)) if ((s.t === SPAN.viaduct || s.t === SPAN.tube) && edges[s.edge].cls === 'motorway') {
-  // (where it is widest another strip begins: a ramp leaves it there)
-  const low = (v: number[]) => v.slice().sort((a, b) => a - b)[v.length >> 2] - 0.3;
-  fast.set(s.edge, [Math.min(6, low(s.L)), Math.min(6, low(s.R))]);
+{
+  const own = readSpans(work, edges, json<{ rails: Pick<Rail, 'line'>[] }>('profiles.json').rails).filter((s) => (s.t === SPAN.viaduct || s.t === SPAN.tube) && edges[s.edge].cls === 'motorway'), all = new Strips(own, 0);
+  for (const s of own) {
+    // as far as one can go to either side at the same height, over the strips beside it too; all along it but for its
+    // narrowest place in twelve
+    const wide = ([-1, 1] as const).map((side) => {
+      const v: number[] = [];
+      for (let k = 0.5; k < s.at.length - 1; k++) {
+        const p = place(s, k);
+        let o = 0.5;
+        while (o < 7 && all.at(p.x - p.dz * side * o, p.z + p.dx * side * o).some((h) => Math.abs(h.y - p.y) < 0.5)) o += 0.25;
+        v.push(o - 0.25);
+      }
+      return v.sort((a, b) => a - b)[Math.floor(v.length / 12)] - 0.3;
+    });
+    fast.set(s.edge, [Math.min(6, wide[0]), Math.min(6, wide[1])]);
+  }
 }
 /** where the open street begins at one of its ends when none was seen on the ground: at the edge of the streets it meets */
 const mouth = (e: Edge, end: number) => Math.max(0, ...junctions[c.joint.get(end)!].edges.map((i) => (i === e.id || !courses[i] || courses[i]!.bare ? 0 : Math.max(courses[i]!.wl, courses[i]!.wr))));
@@ -73,7 +86,7 @@ for (const e of order) {
   if (e.oneway) (fwd = Math.max(1, fwd)), (back = 0);
   const lanes = Math.max(1, fwd + back), wide = e.cls === 'motorway' ? lanes * 1.75 + 1.2 : e.cls === 'walk' && !(q && !q.bare) ? Math.max(3, median(s.l) / 10 + median(s.r) / 10) / 2 : (lanes * 3.1 + 0.8) / 2;
   let [l, r] = fast.get(e.id) ?? (q ? [q.wl, q.wr] : [wide, wide]), ma = q ? q.ma : 0, mb = q ? q.mb : 0;
-  const more = (LEAST[e.cls] ?? 5) - l - r;
+  const more = (e.cls === 'motorway' ? 1.8 + 3 * lanes : LEAST[e.cls] ?? 5) - l - r;
   if (more > 0) (l += more / 2), (r += more / 2);
   // (a street all of which lies in junctions has no open stretch: its two mouths meet)
   if (ma + mb > e.length && e.length > 20) (ma = Math.min(mouth(e, e.a), 0.45 * e.length)), (mb = Math.min(mouth(e, e.b), 0.45 * e.length));

@@ -84,6 +84,79 @@ function look(x: number, z: number, ox: number, oz: number) {
 }
 const median = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1];
 
+/** corners with what they carry (x, z, and a height if they have one) */
+type Corner = number[];
+/** Cuts a ring along the line `u` = (x, z) · n: the pieces of it on the side below. */
+function below(ring: Corner[], nX: number, nZ: number, u: number): Corner[][] {
+  const at = (c: Corner) => c[0] * nX + c[1] * nZ - u, all: { c: Corner; on: number }[] = [];
+  ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length], p = at(a) || 1e-9, q = at(b) || 1e-9;
+    all.push({ c: a, on: -1 });
+    if (p < 0 !== q < 0) all.push({ c: a.map((v, k) => v + ((b[k] - v) * p) / (p - q)), on: 0 });
+  });
+  const cuts = all.map((o, i) => ({ o, i })).filter(({ o }) => o.on === 0).sort((a, b) => a.o.c[0] * -nZ + a.o.c[1] * nX - (b.o.c[0] * -nZ + b.o.c[1] * nX));
+  if (!cuts.length) return at(ring[0]) < 0 ? [ring] : [];
+  // (along the line the pieces' edges run from each odd one to the next)
+  const mate = new Map<number, number>();
+  for (let k = 0; k + 1 < cuts.length; k += 2) mate.set(cuts[k].i, cuts[k + 1].i), mate.set(cuts[k + 1].i, cuts[k].i);
+  const out: Corner[][] = [], done = new Set<number>();
+  all.forEach((o, s) => {
+    if (o.on === 0 || at(o.c) >= 0 || done.has(s)) return;
+    const piece: Corner[] = [];
+    for (let i = s, n = 0; !done.has(i) && n < 4 * all.length; n++) {
+      done.add(i), piece.push(all[i].c);
+      let next = (i + 1) % all.length;
+      if (all[next].on === 0) {
+        piece.push(all[next].c);
+        const m = mate.get(next);
+        if (m === undefined) break;
+        piece.push(all[m].c), (next = (m + 1) % all.length);
+      }
+      i = next;
+    }
+    if (piece.length > 2) out.push(piece);
+  });
+  return out;
+}
+const corners = (r: Ring): Corner[] => Array.from({ length: r.length / 2 }, (_, i) => [r[2 * i], r[2 * i + 1]]);
+/**
+ * A building that a bridge's road runs through without taking up much of it (two houses joined over the street): in
+ * pieces, what stands on either side and what lies over the road, each as high as the surveyed roof over it.
+ */
+function parted(b: RawBuilding, ring: Ring): { b: RawBuilding; ring: Ring; above?: number }[] | null {
+  const box = [1e9, 1e9, -1e9, -1e9];
+  for (let i = 0; i < ring.length; i += 2) (box[0] = Math.min(box[0], ring[i])), (box[1] = Math.min(box[1], ring[i + 1])), (box[2] = Math.max(box[2], ring[i])), (box[3] = Math.max(box[3], ring[i + 1]));
+  const inside = (r: Corner[], x: number, z: number) => {
+    let odd = false;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) odd = !odd;
+    return odd;
+  };
+  const own = corners(ring), met: { x: number; z: number; dx: number; dz: number; deep: number; y: number }[] = [];
+  let cells = 0;
+  for (let z = box[1] + 0.5; z < box[3]; z++) for (let x = box[0] + 0.5; x < box[2]; x++) {
+    if (!inside(own, x, z)) continue;
+    cells++;
+    const o = decks.at(x, z).find((q) => q.in > 0.1 && b.top > q.y + 4.8 && b.base < q.y - 1.6);
+    if (!o) continue;
+    const p = decks.list[o.n].at[Math.min(decks.list[o.n].at.length - 1, Math.round(o.k))];
+    met.push({ x, z, dx: p.dx, dz: p.dz, deep: o.in, y: o.y });
+  }
+  if (met.length < 12 || met.length > 0.25 * cells || Math.max(...met.map((m) => m.deep)) < 2.2) return null;
+  let dx = 0, dz = 0;
+  for (const m of met) {
+    const s = m.dx * met[0].dx + m.dz * met[0].dz < 0 ? -1 : 1;
+    (dx += s * m.dx), (dz += s * m.dz);
+  }
+  const l = Math.hypot(dx, dz) || 1, X = -dz / l, Z = dx / l, u = met.map((m) => m.x * X + m.z * Z), lo = Math.min(...u) - 1, hi = Math.max(...u) + 1, road = Math.max(...met.map((m) => m.y));
+  // (each piece of the ring with the roofs over it, cut the same way)
+  const cut = (c: Corner[]) => [below(c, X, Z, lo), below(c, X, Z, hi).flatMap((q) => below(q, -X, -Z, -lo)), below(c, -X, -Z, -hi)], roofs = (b.roofs ?? []).map((r) => cut(Array.from({ length: r.length / 3 }, (_, i) => [r[3 * i], r[3 * i + 2], r[3 * i + 1]])));
+  return cut(own).flatMap((side, k) => side.map((q) => {
+    const flat = q.flatMap(([x, z]) => [x, z]), over = roofs.flatMap((r) => r[k]).filter((r) => inside(q, r.reduce((t, c) => t + c[0], 0) / r.length, r.reduce((t, c) => t + c[1], 0) / r.length)), tops = over.map((r) => ({ a: Math.abs(area(r.flatMap(([x, z]) => [x, z]))), y: Math.max(...r.map((c) => c[2])) }));
+    const top = tops.length ? Math.max(...tops.filter((t) => t.a > 6 || tops.length === 1).map((t) => t.y), -Infinity) : b.top;
+    return { b: { ...b, top: top > b.base + 2.2 ? Math.min(top, b.top) : b.top, roofs: over.length ? over.map((r) => r.flatMap(([x, z, y]) => [x, y, z])) : undefined }, ring: flat, above: k === 1 ? road : undefined };
+  })).filter((p) => Math.abs(area(p.ring)) > 4 && (p.above === undefined || p.b.top > p.above + 6.5));
+}
+
 function wall(ax: number, az: number, bx: number, bz: number): Wall {
   const L = Math.hypot(bx - ax, bz - az), ox = (bz - az) / (L || 1), oz = -(bx - ax) / (L || 1);
   const n = L < 2 ? 1 : L < 8 ? 3 : Math.min(9, Math.ceil(L / 3)), g: number[] = [], w: number[] = [], f: number[] = [];
@@ -100,7 +173,7 @@ function wall(ax: number, az: number, bx: number, bz: number): Wall {
 const beside = (i: number, j: number) => [-1, 0, 1].some((b) => [-1, 0, 1].some((a) => i + a >= 0 && i + a < TX && !!on[(j + b) * TX + i + a]));
 const on = zone(), out = new Map<number, string[]>(), towns = new Map<string, { n: number; x: number; z: number; xs: number[]; zs: number[] }>(), sky: number[][] = [];
 const names: string[] = [''];
-let kept = 0, over = 0, pushed = 0, roofs = 0, pieces = 0, points = 0, party = 0, walls = 0, dropped = 0, stuck = 0, lowered = 0;
+let kept = 0, over = 0, pushed = 0, roofs = 0, pieces = 0, points = 0, party = 0, walls = 0, dropped = 0, stuck = 0, lowered = 0, split = 0;
 for (const line of readFileSync(path.join(work, 'buildings.ndjson'), 'utf8').trim().split('\n')) {
   const b = JSON.parse(line) as RawBuilding;
   let ring: Ring = simplify(b.ring, b.ring.length > 80 ? 0.12 : 0.06);
@@ -140,6 +213,21 @@ for (const line of readFileSync(path.join(work, 'buildings.ndjson'), 'utf8').tri
     sky.push([Math.round((um * c - vm * s) * 10), Math.round((um * s + vm * c) * 10), Math.round((u1 - u0) * fill * 5), Math.round((v1 - v0) * fill * 5), Math.round(dir * 1000), Math.round(b.base * 10), Math.round(tall * 10), USES[b.usage] ?? USE.other]);
   }
   if (!full) continue;
+  const parts = parted(b, ring);
+  if (parts) split++;
+  for (const p of parts ?? [{ b, ring, above: undefined }]) put(p.b, p.ring, p.above);
+}
+/** one building into the tile it stands in; `above`: the height of the road it is known to stand over */
+function put(b: RawBuilding, ring: Ring, above?: number) {
+  const A = area(ring), tall = b.top - b.base;
+  let cx = 0, cz = 0;
+  for (let i = 0, n = ring.length; i < n; i += 2) {
+    const j = (i + 2) % n, c = ring[i] * ring[j + 1] - ring[j] * ring[i + 1];
+    (cx += (ring[i] + ring[j]) * c), (cz += (ring[i + 1] + ring[j + 1]) * c);
+  }
+  (cx /= 6 * A), (cz /= 6 * A);
+  const ti = Math.floor((cx - AREA.x0) / TILE), tj = Math.floor((cz - AREA.z0) / TILE);
+  if (!on[tj * TX + ti]) return;
   // off the carriageway: what stands in it by a metre or two is pushed back, what lies right across it stands over it
   const n = ring.length / 2;
   let inside = 0, cells = 0, met = 0, deckAt = 0;
@@ -160,14 +248,15 @@ for (const line of readFileSync(path.join(work, 'buildings.ndjson'), 'utf8').tri
   // the same with a bridge: what is mostly on it stands on it, what is mostly under it ends under it, what lies across it
   // stands over its road; of anything else the corners go back from its edge
   let stand = NaN, whole = false;
-  if (met > 0.25 * cells) {
+  if (above !== undefined) (stand = above), (whole = true), over++;
+  else if (met > 0.25 * cells) {
     const y = deckAt / met;
     if (b.base > y - 1.6) stand = y - 0.3;
     else if (b.top < y + 6) (b.top = Math.min(b.top, y - 1.6)), (b.roofs = undefined), lowered++;
     else (stand = y), (whole = true), over++;
     if (b.top - b.base < 2.2) {
       dropped++;
-      continue;
+      return;
     }
   }
   const share = cells ? inside / cells : 0, across = whole || (share > 0.3 && inside * 1 > 12 && A > 40), blocked = (x: number, z: number) => road(x, z) || !Number.isNaN(through(x, z, b.base, b.top));
@@ -254,5 +343,5 @@ const list = names.map((name) => {
   return { name, x: Math.round(x), z: Math.round(z), r: Math.round(median(t.xs.map((v, i) => Math.hypot(v - x, t.zs[i] - z)))) };
 });
 writeFileSync(path.join(work, 'towns.json'), JSON.stringify(list));
-log(`${kept} buildings (${dropped} too small), ${(points / kept).toFixed(1)} corners each; ${pushed} pushed off the road (${stuck} corners could not be), ${over} stand over it, ${lowered} end under a bridge`);
+log(`${kept} buildings (${dropped} too small), ${(points / kept).toFixed(1)} corners each; ${pushed} pushed off the road (${stuck} corners could not be), ${over} stand over it, ${lowered} end under a bridge, ${split} in pieces: a bridge runs through`);
 log(`${roofs} with a surveyed roof in ${pieces} pieces; ${((party / walls) * 100).toFixed(0)} % of ${walls} walls touch the next building; ${sky.length} in the skyline; ${names.length - 1} quarters`);

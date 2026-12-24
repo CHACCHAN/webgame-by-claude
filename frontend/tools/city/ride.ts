@@ -152,7 +152,8 @@ if (process.argv[2] === 'shard') {
     const l = s.l / 10, r = s.r / 10;
     for (const off of l + r > 5 ? [0, l - 1.3, 1.3 - r] : [0]) gone[s.level] = (gone[s.level] ?? 0) + ride(w, s, id, off, faults);
   }
-  process.stdout.write(JSON.stringify({ faults, gone }) + '\n');
+  // (whole: what does not go into the pipe at once is lost when the process ends)
+  await new Promise<void>((ok) => process.stdout.write(JSON.stringify({ faults, gone }) + '\n', () => ok()));
   process.exit(0);
 }
 
