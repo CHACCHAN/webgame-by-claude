@@ -264,7 +264,7 @@ def panel(soup, mat, net, group='', node='body', r=0.0035, depth=0.007, steps=3,
         soup.add(back, pk.facet(low.P, low.triangles(), 40.0, flip=True), node=node, group='liner', both=both, mirror=mirror)
 
 
-def lay(soup, mat, word, net, a, b, height, side=1, high=0.0009, shear=0.18, wide=1.0, group='letters', space=1.0):
+def lay(soup, mat, word, net, a, b, height, side=1, high=0.0009, shear=0.18, wide=1.0, group='letters', space=1.0, font=None):
     """
     a word on a net from a to b (points of the bike's left side, as it is read there; side −1: the same word on the right side, readable again).
     `high`: how far its faces stand proud (raised letters get their walls)
@@ -282,7 +282,7 @@ def lay(soup, mat, word, net, a, b, height, side=1, high=0.0009, shear=0.18, wid
     n = n[0]
     up = pk.unit(np.cross(n, e))
     up = up if up[1] > 0 else -up
-    P, N, T = fk.letters(word, height, lambda u, v, h: np.stack([u, v, h], 1), 0.0, 1.0, shear=shear, wide=wide, res=2, spacing=space)
+    P, N, T = fk.letters(word, height, lambda u, v, h: np.stack([u, v, h], 1), 0.0, 1.0, shear=shear, wide=wide, res=2, spacing=space, font=font or fk.FONT)
     k = np.linalg.norm(b - a) / np.ptp(P[:, 0])
     if abs(k - 1) > 0.25:
         print('LETTERS', word, 'stretched by %.2f' % k)

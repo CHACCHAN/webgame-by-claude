@@ -270,10 +270,13 @@ def rear_end(soup):
     soup.add('plastic_matt', (s.P, N, s.triangles()), group='tray')
 
 
+SLAB = '/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf'               # (upright slabs and heavy stems, as the maker's name has them)
+BLACK = '/usr/share/fonts/opentype/noto/NotoSansCJK-Black.ttc'
+
+
 def letters(soup):
-    """the marks, our own strokes: the maker's name along the lower stripe, the bike's on the blue, a small one on the tank and the nose"""
+    """the marks, laid on the cowl where the photograph of the SE has them: the maker's name along the lower stripe, the bike's on the blue"""
     s = B.panels()['whole']
-    n = K.Net(s.P, s.Q, s.own, {})
 
     def word(mat, text, at, way, height, long, **k):
         way = np.array(way, float) / np.hypot(*way)
@@ -281,5 +284,7 @@ def letters(soup):
         for side in (1, -1):                                                   # (way: along the bike towards its front; read from the front on its left, from behind on its right)
             K.lay(soup, mat, text, s, (0.2, b[1], b[0]), (0.2, a[1], a[0]), height, side, **k)
 
-    word('mark_navy', 'HONDA', (.1425, .2900), (.804, -.593), .0520, .270, high=.0007, shear=0.0, wide=1.2)
-    word('mark_white', 'NSR', (.3650, .5560), (1, -.24), .0300, .105, high=.0007, shear=.25, wide=1.1)
+    word('mark_navy', 'HONDA', (.1350, .3020), (.826, -.564), .0560, .392, high=.0007, shear=0.0, wide=1.12, font=SLAB, space=1.04)
+    word('mark_white', 'NSR', (.4300, .5640), (1, -.20), .0370, .150, high=.0007, shear=.25, wide=1.35, font=BLACK)
+    word('mark_red', 'RC', (.3950, .5390), (1, -.20), .0125, .034, high=.0007, shear=.25, wide=1.3, font=BLACK)
+    word('mark_white', 'VALVE', (.4420, .5296), (1, -.20), .0125, .052, high=.0007, shear=.25, wide=1.0, font=BLACK)
