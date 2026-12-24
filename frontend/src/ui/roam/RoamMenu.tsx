@@ -23,7 +23,7 @@ let last = 0;
 export function RoamMenu({ touch }: { touch: boolean }) {
   const [i, setI] = useState(last), [leaving, setLeaving] = useState(false);
   const { carId } = useApp(), full = useFullscreen(), autoShift = useSettings((s) => s.autoShift), time = useSettings((s) => s.timeOfDay), piece = pieceOf(useSettings((s) => s.stereo));
-  const status = useRoam((s) => s.status), code = useRoam((s) => s.code), n = useRoam((s) => s.members.length), battle = useRoam((s) => s.battle), self = useRoam((s) => s.selfId), accepts = useRoamUi((s) => s.accepts);
+  const status = useRoam((s) => s.status), code = useRoam((s) => s.code), n = useRoam((s) => s.members.length), battle = useRoam((s) => s.battle), asked = useRoam((s) => !!s.asking || !!s.asked || !!s.battle), self = useRoam((s) => s.selfId), accepts = useRoamUi((s) => s.accepts);
   const racing = !!battle && battle.status === 'racing' && !!battle.racers.find((r) => r.id === self && r.finish_ms === null && !r.retired);
   const gears = () => {
     const auto = !autoShift, game = gameHolder.game;
@@ -48,6 +48,7 @@ export function RoamMenu({ touch }: { touch: boolean }) {
       : [
           { id: 'car', jp: '乗り物を替える', now: CAR_SPECS[carId]?.name, act: changeVehicle },
           { id: 'sky', jp: '時間帯・天候', now: CONDITIONS.find((c) => c.id === time)?.jp, act: () => openPanel('sky') },
+          ...(asked ? [] : [{ id: 'photo', jp: 'フォトモード', act: () => openPanel('photo') }]),
         ]),
     ...(gearChoice(CAR_SPECS[carId]) ? [{ id: 'gears', jp: '変速', now: autoShift ? 'AT（自動）' : 'MT（手動）', act: gears, turns: true }] : []),
     ...(status === 'online' && !racing ? [{ id: 'code', jp: '別の街へ移る', now: `いまの街 ${code}`, act: () => openPanel('code') }] : []),
@@ -167,6 +168,7 @@ const OWN: readonly ControlRow[] = [
   ['地図・目的地', 'M', '十字キー→', '左上の地図'],
   ['定型文で話す', 'T', '十字キー←', '定型文'],
   ['カーラジオの次の曲', 'J', '左スティック押し込み', 'メニュー'],
+  ['フォトモード', 'K', 'メニュー', 'メニュー'],
   ['メニュー', 'Esc / P', 'Start', '右上 II'],
 ];
 
