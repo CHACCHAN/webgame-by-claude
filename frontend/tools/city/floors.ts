@@ -9,9 +9,10 @@ import path from 'node:path';
 import { FLOOR, KIND, NONE, SIDE_POINTS, type Border, type Floor, type Line, type Part } from '../../src/game/city/format';
 import { despeckle, tidy, trace } from './arcs';
 import { AREA, TILE } from './area';
-import { bearings } from './bearings';
+import { bearings, type Cells } from './bearings';
 import { ASIDE, Joints, jointsOf, jointsUnder, pieces, type Joint, type Stepped } from './cliffs';
 import { Files, boxOf, cover, windowOf, type Item, type Window } from './cover';
+import { bandsOf, paintExpressway } from './express';
 import { readLows } from './land';
 import type { Edge, Rail } from './network';
 import { Grid } from './raster';
@@ -59,13 +60,15 @@ export interface Stock {
   work: string;
   edges: Edge[];
   rails: (Rail & { y: number[] })[];
+  /** the streets' heights every 4 m along them (cm) */
+  y: number[][];
   strips: Strip[];
   under: Underpass[];
   zone: Uint8Array;
 }
 
 export function readStock(work: string): Stock {
-  const json = <T>(f: string) => JSON.parse(readFileSync(path.join(work, f), 'utf8')) as T, { edges } = json<{ edges: Edge[] }>('network.json'), { rails } = json<{ rails: (Rail & { y: number[] })[] }>('profiles.json');
+  const json = <T>(f: string) => JSON.parse(readFileSync(path.join(work, f), 'utf8')) as T, { edges } = json<{ edges: Edge[] }>('network.json'), { rails, y } = json<{ rails: (Rail & { y: number[] })[]; y: number[][] }>('profiles.json');
   const under = json<Underpass[]>('under.json'), zone = new Uint8Array(TX * TZ), T = { [SPAN.deck]: FLOOR.street, [SPAN.viaduct]: FLOOR.viaduct, [SPAN.rail]: FLOOR.rail, [SPAN.tube]: FLOOR.tunnel } as Record<number, number>;
   for (const m of readFileSync(path.join(work, 'tiles.ndjson'), 'utf8').matchAll(/^\{"i":(\d+),"j":(\d+)/gm)) zone[+m[2] * TX + +m[1]] = 1;
   const strips: Strip[] = readSpans(work, edges, rails).map((s, span) => ({ s, t: T[s.t], span }));
@@ -84,7 +87,7 @@ export function readStock(work: string): Stock {
     for (const [a, b] of u.roof) part(k, a, FLOOR.open), part(a, b, FLOOR.tunnel), (k = b);
     part(k, u.body[1], FLOOR.open);
   });
-  return { work, edges, rails, strips, under, zone };
+  return { work, edges, rails, y, strips, under, zone };
 }
 
 const inZone = (zone: Uint8Array, x: number, z: number, more: number) => {
@@ -418,7 +421,7 @@ function make() {
   knots(groups, grounds, log);
   const ways = new Map<number, Way[]>(), file = path.join(work, 'deckways.json');
   if (existsSync(file)) for (const w of JSON.parse(readFileSync(file, 'utf8')) as { edge: number; ring: number[]; across?: 1 }[]) (ways.get(w.edge) ?? ways.set(w.edge, []).get(w.edge)!).push({ ring: w.ring, across: w.across === 1 });
-  const tile = (i: number, j: number) => tiles.get(j * TX + i) ?? tiles.set(j * TX + i, { i, j, floors: [], parts: [], lines: [] }).get(j * TX + i)!, laid = new Map<number, Lattice>(), area: Record<number, number> = {};
+  const tile = (i: number, j: number) => tiles.get(j * TX + i) ?? tiles.set(j * TX + i, { i, j, floors: [], parts: [], lines: [] }).get(j * TX + i)!, laid = new Map<number, Lattice>(), kinds = new Map<number, Cells[]>(), area: Record<number, number> = {};
   for (const g of groups) {
     const box = [Infinity, Infinity, -Infinity, -Infinity];
     for (const { strip, from, to } of g.runs) for (let k = from; k <= to; k++) {
@@ -431,7 +434,7 @@ function make() {
       if (c) blocks.push(c);
     }
     const l = heights(g, stock, blocks), per = BLOCK / TILE;
-    laid.set(g.id, l);
+    laid.set(g.id, l), kinds.set(g.id, blocks);
     for (const c of blocks) {
       const parts = new Map<number, Border[]>();
       for (const s of borders(g, c, files)) for (const q of pieces(s, TILE, AREA.x0, AREA.z0)) {
@@ -468,7 +471,9 @@ function make() {
     }
   }
   log(`laid: ${Object.entries(FLOOR).map(([k, t]) => `${k} ${(area[t] ?? 0).toFixed(0)} m²`).join(', ')}`);
-  bearings(stock, groups, laid, files, tile, log);
+  const express = bandsOf(stock, files, (x, z) => inZone(stock.zone, x, z, 60));
+  paintExpressway(stock, groups, express, tile, log);
+  bearings(stock, groups, laid, kinds, files, express, tile, log);
   const out = [...tiles.values()].sort((a, b) => a.j - b.j || a.i - b.i);
   writeFileSync(path.join(work, 'floors.ndjson'), out.map((t) => JSON.stringify(t)).join('\n') + '\n');
   const parts = out.flatMap((t) => t.parts), points = out.reduce((s, t) => s + t.floors.reduce((q, f) => q + f.borders.reduce((r, b) => r + b.pts.length / 2, 0), 0), 0);

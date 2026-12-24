@@ -236,7 +236,7 @@ export interface Part {
 export const PART = {
   /** a column from its foot to its head (two points); p = heading (1/256 turns), 0 round or 1 square, its width across the road and along it (dm) */
   pier: 0,
-  /** the beam on top of columns, from end to end along its upper edge; p = its width (dm), its depth at the ends and in the middle (dm) */
+  /** the beam on top of columns, from end to end along its upper edge; p = its width (dm), its depth at the ends and where it is deepest (dm), where that is (0 … 255 along it) */
   beam: 1,
   /** a girder along a deck, its line the upper edge; p = 0 steel box, 1 steel plate, 2 concrete, 3 a truss' or trough's side plate, its width and depth (dm), its paint (GIRDER_PAINT) */
   girder: 2,
@@ -265,6 +265,11 @@ export const PART = {
   platform: 12,
   /** a road closed: a row of barriers across it, end to end; p = heading they face */
   closed: 13,
+  /**
+   * where a ramp comes down its sides are walls: the line of its middle from the wall across its open end to where it
+   * lies on the ground; p = the floor's id, how far it reaches left and right of that way (dm), 1 = with the wall across
+   */
+  bank: 14,
 } as const;
 
 export interface Tile {
