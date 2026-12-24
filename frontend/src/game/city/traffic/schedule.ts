@@ -5,7 +5,7 @@
 // What it says about a vehicle at a second does not depend on when one began to listen, nor on where one stands: two
 // players see the same car at the same place.
 import { HOLD, type Roads } from '../format';
-import { TURN, type Spot, type Web } from './paths';
+import { KEEP, TURN, type Spot, type Web } from './paths';
 import { EPOCH, Timetable, TRAIL, roll, type Fleet } from './timetable';
 import { Tracks, type Marks } from './tracks';
 
@@ -206,7 +206,7 @@ export class Schedule {
         const s0 = before.s[c], s1 = was === e ? T.s[c] : web.length[was] + 1;
         for (let i = web.holdAt[was]; i < web.holdAt[was + 1]; i++) {
           const h = web.holds.at[i], kind = web.holds.kind[i];
-          if (kind === HOLD.yield || h <= s0 || h > s1) continue;
+          if (kind === HOLD.yield || kind === KEEP || h <= s0 || h > s1) continue;
           const i0 = this.when(T, c, was);
           if (i0 >= 0) lines.push(c, T.trailOdo[i0] + h - T.trailS[i0], kind === HOLD.signal ? web.holds.light[i] : -1);
         }

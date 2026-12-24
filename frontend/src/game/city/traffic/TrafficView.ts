@@ -96,8 +96,11 @@ abstract class Shell extends MeshPhysicalNodeMaterial {
     return (super.setupLighting(builder) as unknown as N).add(this.shine) as never;
   }
 }
-/** a lens' colour (`skin`: as baked, of a burning lamp): red glass behind (`front` 0), which a camera sees deep red and not pink */
-const shining = (skin: N, front: N, lens: N): N => skin.mul(mix(vec3(0.62, 0.2, 0.14), vec3(1), front)).mul(lens);
+/**
+ * A lens' colour (`skin`: as baked, of a burning lamp). Behind (`front` 0) red glass: a quarter lit, 0.7 braking, and
+ * hardly any green or blue; the tone mapping makes pink of a brighter red.
+ */
+const shining = (skin: N, front: N, lens: N): N => skin.mul(mix(vec3(0.39, 0.04, 0.04), vec3(1), front)).mul(lens);
 /** … and under other lamps, in part the reflector behind it */
 const GLASS = 0.3;
 

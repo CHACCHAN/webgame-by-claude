@@ -16,7 +16,7 @@
 // Only + − × ÷ √ and whole numbers are used (see `paths.ts`): they give the same bits in every browser.
 import { ALL_RED, YELLOW } from '../signals';
 import { HOLD, type Controller } from '../format';
-import { GIVE, SLOTS, type Web } from './paths';
+import { GIVE, KEEP, SLOTS, STRIPES, type Web } from './paths';
 
 /** s: how long one state of the town's traffic is driven on, and how long before that it is set going */
 export const EPOCH = 1200, WARM = 150;
@@ -298,7 +298,8 @@ export class Timetable {
           for (let i = holdAt[e]; i < holdAt[e + 1]; i++) {
             const d = base + holds.at[i];
             if (d <= 0.001) continue;
-            if (holds.kind[i] === HOLD.signal ? this.stops(holds.light[i], d, vc) : !halted[c] || base > 0) {
+            const what = holds.kind[i], line = what === HOLD.signal || what === KEEP;
+            if (line ? (what !== KEEP && this.stops(holds.light[i], d, vc)) || this.filled(c, e, i, d) : !halted[c] || base > 0) {
               halt[c] = d;
               // what it was granted beyond is given back
               if (granted[c] > at - turned[c]) this.back(c, at - turned[c]);
@@ -319,6 +320,33 @@ export class Timetable {
         } else (base += length[e]), (e = to[e]);
       }
     }
+  }
+  /** Whether the light one comes to next on a lane (behind it on the way of `next`, a move from there) is not green. */
+  private red(lane: number, next = -1): boolean {
+    const { holdAt, holds, length, moves, slotOf, to } = this.web;
+    for (let i = holdAt[lane]; i < holdAt[lane + 1]; i++) if (holds.kind[i] !== KEEP) return holds.kind[i] === HOLD.signal && this.lamp[holds.light[i]] !== 0;
+    const w = next < 0 || length[lane] > 40 ? -1 : moves.way[next * SLOTS + slotOf[lane]];
+    return w >= 0 && this.red(to[w]);
+  }
+  /**
+   * Whether there is no place on a lane for one more of `long` m. Where those on it stand, or will have to, the
+   * crosswalk at its beginning is left free as well (as far as one can stand behind it); `soft`: only then is asked.
+   */
+  private full(lane: number, long: number, soft: boolean, next: number) {
+    const { last, v, load, holds, web } = this, q = last[lane], room = holds[lane] - load[lane] - long - 0.5;
+    if ((q >= 0 && v[q] < 3) || this.red(lane, next)) return room < Math.max(0, Math.min(web.stripes[lane], holds[lane] - long - 0.6));
+    return !soft && room < 0;
+  }
+  /** Whether those ahead of it on its lane leave no place behind the crosswalk of a stop line in the lane's middle, `d` m ahead of it. */
+  private filled(c: number, e: number, i: number, d: number) {
+    const { web, el, s, v, len, fore, last, lamp } = this, { holds, holdAt } = web, at = holds.at[i], end = i + 1 < holdAt[e + 1] ? holds.at[i + 1] : web.length[e];
+    if (end - at < STRIPES + 1 || v[c] * v[c] > 2 * YIELD * d) return false;
+    let calm = i + 1 < holdAt[e + 1] && holds.kind[i + 1] === HOLD.signal && lamp[holds.light[i + 1]] !== 0, near = true, taken = STRIPES + len[c] + LINE;
+    for (let q = el[c] === e ? fore[c] : last[e]; q >= 0 && s[q] - len[q] < end; q = fore[q]) {
+      if (near && s[q] > at) (near = false), (calm ||= v[q] < 3);
+      taken += len[q] + SPACE;
+    }
+    return calm && taken > end - at && taken > STRIPES + len[c] + LINE;
   }
   private wider() {
     const m = this.nearCar.length * 2, i = (a: Int32Array) => {
@@ -345,7 +373,7 @@ export class Timetable {
   }
 
   private choose() {
-    const { web, n, el, s, v, len, temper, fore, last, plan, turned, granted, clear, halt, held, next, guest, guestNext, halted, still } = this;
+    const { web, n, el, s, v, len, temper, fore, last, plan, turned, granted, clear, halt, held, next, guest, guestNext, guestOf, halted, still } = this;
     const { length, speed, lanes, moves, slotOf, from, to, lead: curve, ahead, wait, forkAt, fork, crossAt } = web, safe = Timetable.safe;
     for (let c = 0; c < n; c++) {
       let e = el[c];
@@ -361,9 +389,15 @@ export class Timetable {
       const stand = GAP + 0.9 * own, H = 8 + 2.2 * vc + (vc * vc) / 4;
       // the one ahead on the same lane or way, and whoever is still half in this lane
       const a = fore[c];
-      let lead = false;
+      let lead = false, who = a;
       if (a >= 0) (lead = true), (u = Math.min(u, safe(s[a] - len[a] - sc - stand, vc, v[a], BRAKE)));
       if (e < lanes) for (let g = guest[e]; g >= 0; g = guestNext[g]) if (g !== c && s[g] > sc && el[g] < lanes && web.runOf[el[g]] === web.runOf[e]) u = Math.min(u, safe(s[g] - len[g] - sc - stand, vc, v[g], BRAKE));
+      // (it is itself still half in the lane it leaves: the one ahead there)
+      if (guestOf[c] >= 0 && e < lanes && web.runOf[guestOf[c]] === web.runOf[e]) {
+        let q = last[guestOf[c]];
+        while (q >= 0 && s[q] <= sc) q = fore[q];
+        if (q >= 0) u = Math.min(u, safe(s[q] - len[q] - sc - 1.2, vc, v[q], BRAKE));
+      }
       // a light or a stop line
       if (halt[c] < H + 10) {
         const w = safe(halt[c] - LINE - own, vc, 0, BRAKE);
@@ -438,7 +472,7 @@ export class Timetable {
           const l = to[e];
           if (!lead) {
             const q = last[l];
-            if (q >= 0) (lead = true), (u = Math.min(u, safe(end + s[q] - len[q] - stand, vc, v[q], BRAKE)));
+            if (q >= 0) (lead = true), (who = q), (u = Math.min(u, safe(end + s[q] - len[q] - stand, vc, v[q], BRAKE)));
             for (let g = guest[l]; g >= 0; g = guestNext[g]) if (g !== c && web.runOf[el[g]] === web.runOf[l]) u = Math.min(u, safe(end + s[g] - len[g] - stand, vc, v[g], BRAKE));
           }
           u = Math.min(u, safe(end, vc, speed[l], 1.9));
@@ -446,6 +480,8 @@ export class Timetable {
         }
       }
       if (u < 0.05 && vc < 0.3) u = 0;
+      // (a queue before a light waits for that light)
+      if (!why && who >= 0 && u < 0.2 && v[who] < 0.3 && held[who] === 1) why = 1;
       (next[c] = u), (held[c] = why);
       // it has stood at the stop line
       if (!halted[c] && halt[c] < LINE + own + 1.2 && vc < 0.4) halted[c] = 1;
@@ -543,12 +579,13 @@ export class Timetable {
    * stand again. If it is, it is granted.
    */
   private free(c: number, w: number, d: number, k: number): boolean {
-    const { web, plan, turned, granted, len, load, last, clear, s, chain } = this, { crossAt, to, length, moves, slotOf, holdAt, holds, forkAt, fork, outlet, runOf } = web;
+    const { web, plan, turned, granted, len, load, last, clear, s, chain } = this, { crossAt, to, length, moves, slotOf, holdAt, holds, forkAt, fork, outlet, runOf, light } = web;
     const onIt = this.el[c] === w, room = len[c] + SPACE, tired = this.still[c] >= 25 + (c & 15);
     let m = 0, at = k + (onIt ? 0 : 1);
     for (;;) {
       const l = to[w], busy = crossAt[w + 1] > crossAt[w], short = this.holds[l] < len[c] + 0.5;
-      if ((busy || m) && !short && load[l] + len[c] + 0.5 > this.holds[l]) return false;
+      // (where nothing crosses, over a crosswalk with its light: only behind those who stand)
+      if ((busy || m || light[w]) && !short && this.full(l, len[c], !busy && !m, plan[c * PLAN + ((turned[c] + at) % PLAN)])) return false;
       if (busy) {
         if (!onIt || m) {
           // (not behind one who waits in the middle)
@@ -782,7 +819,9 @@ export class Timetable {
         }
       }
       if (!dir) continue;
-      const l = e + dir;
+      const l = e + dir, over = Math.min(45, Math.max(15, 3.4 * vc)), h = fore[c];
+      // (it is out of its lane before it is up with the one ahead there)
+      if (h >= 0 && s[h] - len[h] - s[c] + (0.5 * over * v[h]) / vc < 0.75 * over + 1.5) continue;
       // is there a gap?
       let a = last[l], b = -1;
       while (a >= 0 && s[a] < s[c]) (b = a), (a = fore[a]);
@@ -798,7 +837,7 @@ export class Timetable {
       (load[e] -= len[c] + SPACE), (load[l] += len[c] + SPACE);
       this.enter(c, l, s[c]);
       this.visit(c, e);
-      (shiftAt[c] = odo[c]), (shiftLen[c] = Math.min(45, Math.max(15, 3.4 * vc))), (shiftBy[c] = -dir * this.width(r.id, slot, dir)), (halted[c] = 0);
+      (shiftAt[c] = odo[c]), (shiftLen[c] = over), (shiftBy[c] = -dir * this.width(r.id, slot, dir)), (halted[c] = 0);
     }
   }
   /** m taken by those who are on a lane */
