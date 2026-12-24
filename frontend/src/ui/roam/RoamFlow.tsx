@@ -16,6 +16,7 @@ import { FocusFrame, Hint, Notice, ScreenHead } from '../kit';
 import { BootLog } from '../screens/Menus';
 import { ConditionsSelect, GEARBOXES } from '../screens/RaceSetup';
 import { sfx } from '../sfx';
+import { ownKeys } from '../heldKeys';
 import { hoverSelect, useMenuInput } from '../useMenuInput';
 import { closeTown, driveOff, entered, keepVehicle, nameAsked, tryTownAgain } from './link';
 import { MAP_CREDIT, TownMap } from './mapPaint';
@@ -98,6 +99,9 @@ const TIPS = [
   '信号は全員に同じ色で見えています。守るかどうかは、あなた次第です。',
 ];
 
+/** from here on one is told that it takes long (ms; on the owner's machine the town stands in 6 to 10 s) */
+const LONG = 30_000;
+
 export function RoamLoadScreen() {
   const account = useAccount();
   const name = useRoamUi((s) => s.name), failed = useRoamUi((s) => s.failed);
@@ -105,6 +109,8 @@ export function RoamLoadScreen() {
   const [players, setPlayers] = useState(0);
   const [typed, setTyped] = useState('');
   const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
+  const [long, setLong] = useState(false);
+  const [keys] = useState(ownKeys);
   const asked = account.known && !account.member && name === null && !loadPlayer();
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -120,6 +126,20 @@ export function RoamLoadScreen() {
   useEffect(() => {
     if (asked && failed === null) field.current?.focus({ preventScroll: true });
   }, [asked, failed]);
+  useEffect(() => {
+    if (failed !== null) return setLong(false);
+    const t = setTimeout(() => setLong(true), LONG);
+    return () => clearTimeout(t);
+  }, [failed]);
+  // (Esc, the pad's B, the shell's ◀ 戻る: the town is called off, or left if it stands already)
+  const leave = () => {
+    sfx.back();
+    void closeTown();
+  };
+  useMenuInput((a) => {
+    if (a === 'back') leave();
+    if (a === 'confirm' && failed !== null) void tryTownAgain();
+  });
   const submit = (e: FormEvent) => {
     e.preventDefault();
     gameHolder.game?.initAudio();
@@ -148,10 +168,13 @@ export function RoamLoadScreen() {
           <label htmlFor="roam-name">走り屋ネーム<small>16文字まで。街ですれ違う人に見える名前です。</small></label>
           <div className="ol-row">
             <input id="roam-name" ref={field} className="ol-name" maxLength={16} value={typed} placeholder="名無しの走り屋" autoComplete="off" onChange={(e) => setTyped(e.target.value)}
-              onKeyDown={(e) => e.stopPropagation()} onKeyUp={(e) => e.stopPropagation()} />
+              onKeyDown={(e) => { e.stopPropagation(); keys(e); if (e.key === 'Escape') leave(); }} onKeyUp={(e) => e.stopPropagation()} />
             <button className="cta small" type="submit">この名前で街へ</button>
           </div>
         </form>
+      )}
+      {long && !asked && failed === null && (
+        <p className="rl-long" role="status"><b>読み込みに時間がかかっています。</b>回線が遅いか、端末が混み合っているようです。このまま待つことも、「戻る」でモード選択へ戻ることもできます。</p>
       )}
       {failed === null ? <BootLog /> : (
         <Notice title="街のデータを読み込めませんでした" action={<><button className="mini" onClick={() => tryTownAgain()}>もう一度</button><button className="mini" onClick={() => void closeTown()}>モード選択へ</button></>}>

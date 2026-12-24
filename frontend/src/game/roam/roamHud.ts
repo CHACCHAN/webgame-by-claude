@@ -95,13 +95,24 @@ export const emptyHud = (): RoamHud => ({
   x: 0, z: 0, heading: 0, street: '', town: '', placeSeq: 0, crossing: '', tags: [], near: null, guide: null, waypoint: null, outside: null, fade: 0, found: null, race: null,
 });
 
+/**
+ * A place to stand. `y`: how high a vehicle's body was there (m over the sea); a bridge's road lies over other ground. Left
+ * out: a street on the land.
+ */
+export interface Spot {
+  x: number;
+  z: number;
+  heading: number;
+  y?: number;
+}
+
 /** What a stay in the town leaves behind when the vehicle is changed or a battle is fought elsewhere. */
 export class RoamMemory {
   waypoint: { x: number; z: number; name: string } | null = null;
   /** ids of the places found (`RoamTown.finds`) */
   readonly found = new Set<string>();
   /** where the vehicle stood last */
-  at: { x: number; z: number; heading: number } | null = null;
+  at: Spot | null = null;
   /** told when something was found */
   onFound: ((find: Find) => void) | null = null;
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WIRE, Wires, type Buffers } from './mesh';
 import type { NearTile } from './build';
-import { PER, SHEET, TILE, type CityIndex } from './format';
+import { OTHER_FORMAT, PER, SHEET, TILE, type CityIndex } from './format';
 import { latticeAt } from './build';
 import type { Answer, Ask, Hello } from './protocol';
 import { landmarksOf } from './landmarks';
@@ -135,6 +135,10 @@ export class CityStream {
   readonly stats = { jobs: 0, ms: 0, worst: 0, shown: 0, dropped: 0, errors: '' };
   /** a worker does not run (its script is gone since the page was opened, or the browser cannot): its sheets never come */
   failed = false;
+  /** what comes is written for a newer game than this page runs (it was open while the game was updated): the town ends where it is built */
+  outdated = false;
+  /** told whenever something of it could not be read for that */
+  onOutdated: (() => void) | null = null;
   /** called when a tile has come or goes (the physics, the furniture) */
   onNear: ((t: Near) => void) | null = null;
   onDrop: ((t: Near) => void) | null = null;
@@ -200,6 +204,7 @@ export class CityStream {
       this.stats.errors = answer.error;
       this.missing.set(job.key, performance.now() + 5000);
       this.asked.delete(job.key);
+      if (answer.error.includes(OTHER_FORMAT)) (this.outdated = true), this.onOutdated?.();
       return;
     }
     if (job.ask.job === 'shade') {

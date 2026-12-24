@@ -8,7 +8,7 @@ import type { RoamStatus } from '../../../game/roam/RoamSession';
 const at = vi.hoisted(() => ({ view: { status: 'online' as string, members: [] as unknown[], code: 'AB2CD' as string | null, battle: null } }));
 vi.mock('../../../store/roam', () => ({ useRoam: (of: (v: typeof at.view) => unknown) => of(at.view) }));
 vi.mock('../link', () => ({}));
-vi.mock('../Battle', () => ({}));
+vi.mock('../Battle', () => ({ useInBattle: () => false }));
 vi.mock('../miniMap', () => ({}));
 vi.mock('../people', () => ({}));
 vi.mock('../../GameCanvas', () => ({}));
