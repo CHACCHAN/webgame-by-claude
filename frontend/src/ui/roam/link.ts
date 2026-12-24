@@ -13,7 +13,7 @@ import { loadFound, loadPlayer, saveFound } from '../../api/client';
 import { useAccount } from '../../store/account';
 import { useApp } from '../../store/app';
 import { leaveRoom, useOnline } from '../../store/online';
-import { backToCity, enterRoam, goToCourseBattle, leaveRoam, onRoam, roam, roamNet, roamServerNow, seatToReturnTo, useRoam } from '../../store/roam';
+import { backToCity, cameFromCity, enterRoam, goToCourseBattle, leaveRoam, onRoam, roam, roamNet, roamServerNow, seatToReturnTo, useRoam } from '../../store/roam';
 import { currentCourseId, useSettings } from '../../store/settings';
 import { formatTime } from '../format';
 import { preloadCluster } from '../hud/meters/VehicleCluster';
@@ -353,6 +353,14 @@ export async function returnToTown() {
     app.go('roam');
   };
   if (await loadTown()) await onward();
+}
+
+/** Out of a room's race before its end: back to the streets it was agreed on in, from any other room to the lobby. */
+export function quitRoom() {
+  if (cameFromCity()) return void returnToTown();
+  void leaveRoom();
+  gameHolder.game?.startAttract();
+  useApp.getState().go('online');
 }
 
 // for probes and the browser tests, as `__app`, `__game` and `__roam` are

@@ -13,12 +13,13 @@ import { Portrait } from '../screens/Menus';
 import { controlsOf } from '../controls';
 import { CAR_SPECS } from '../../game/vehicle/carSpecs';
 import type { Game, HudState } from '../../game/Game';
-import { leaveRoom } from '../../store/online';
+import { cameFromCity } from '../../store/roam';
 import { SLOT_COLORS } from '../../game/net/RemoteRacers';
 import { FocusFrame, Hint } from '../kit';
 import { motionOn } from '../motion';
 import { readingBeat } from './beat';
 import { VehicleCluster } from './meters/VehicleCluster';
+import { quitRoom } from '../roam/link';
 
 const CORNER_LABEL = { hairpin: ['ヘアピン', 'HAIRPIN'], tight: ['急カーブ', 'SHARP'], medium: ['カーブ', 'BEND'] } as const;
 
@@ -549,7 +550,7 @@ export function PauseMenu() {
     ? [
         { label: 'レースに戻る', action: resume },
         ...fsItem,
-        { label: 'リタイアしてルームを出る', action: () => { set({ paused: false }); void leaveRoom(); gameHolder.game?.startAttract(); go('online'); } },
+        { label: cameFromCity() ? 'リタイアして街へ戻る' : 'リタイアしてルームを出る', action: () => { set({ paused: false }); quitRoom(); } },
       ]
     : [
     { label: 'レースに戻る', action: resume },
