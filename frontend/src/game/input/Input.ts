@@ -17,6 +17,20 @@ export interface GunHands {
 
 export const emptyHands = (): GunHands => ({ dx: 0, dy: 0, scope: false, fire: false, recentre: false, zoom: 0 });
 
+/** What the fingers ask on a touch screen (`InputManager.touch`). */
+export interface TouchHands {
+  steer: number;
+  throttle: number;
+  brake: number;
+  handbrake: boolean;
+  way: -1 | 0 | 1;
+  active: boolean;
+}
+export const noTouch = (): TouchHands => ({ steer: 0, throttle: 0, brake: 0, handbrake: false, way: 0, active: false });
+
+/** a value on its way to another, no faster than `up` and `down` a frame; it arrives exactly */
+const towards = (v: number, to: number, up: number, down: number) => (to > v ? Math.min(to, v + up) : Math.max(to, v - down));
+
 /** radians of sight per count of mouse movement, per pixel of a finger's drag, and per second of a pad's stick held over */
 const MOUSE_AIM = 0.0022;
 const TOUCH_AIM = 0.005;
@@ -42,10 +56,16 @@ export class InputManager {
   lastDevice: 'keyboard' | 'gamepad' = 'keyboard';
   private prevPadButtons: boolean[] = [];
   private padPressed = new Set<number>();
-  /** set by the touch overlay (ui/hud/TouchControls.tsx): held buttons, driven like the keys */
-  touch = { steer: 0, throttle: 0, brake: 0, handbrake: false, active: false };
+  /** set by the touch overlay (ui/hud/TouchControls.tsx): the steering held like a key; the pedals as far down as the
+   * finger presses them (0…1); `way`: a train's reverser (`VehicleInput.way`; 0 = none) */
+  touch: TouchHands = noTouch();
   /** the player drives a tank: the pad's triggers and right stick are the gun's */
   gunMode = false;
+  /**
+   * a small panel stands beside the road (the free mode's): the arrow keys and the pad's cross and face buttons are
+   * its; W A S D, Space, the stick, the triggers and RB drive on
+   */
+  panel = false;
   /** set by the touch overlay: a finger's drag since the last frame (px), the two buttons */
   touchGun = { dx: 0, dy: 0, scope: false, fire: false, shot: false };
   /** (`shot`, here and above: the trigger was pulled since the last frame, however briefly: a tap or a click
@@ -175,21 +195,25 @@ export class InputManager {
   /** Call once per frame. */
   poll(dt: number, out: VehicleInput) {
     const t = this.touch.active ? this.touch : null;
-    const left = this.isDown('ArrowLeft', 'KeyA') || (t ? t.steer < -0.5 : false);
-    const right = this.isDown('ArrowRight', 'KeyD') || (t ? t.steer > 0.5 : false);
-    const up = this.isDown('ArrowUp', 'KeyW') || (t ? t.throttle > 0.5 : false);
-    const down = this.isDown('ArrowDown', 'KeyS') || (t ? t.brake > 0.5 : false);
+    const arrow = (code: string) => !this.panel && this.isDown(code);
+    const left = arrow('ArrowLeft') || this.isDown('KeyA') || (t ? t.steer < -0.5 : false);
+    const right = arrow('ArrowRight') || this.isDown('KeyD') || (t ? t.steer > 0.5 : false);
+    // (a key pressed on a device that has both comes before the finger's lever)
+    const up = arrow('ArrowUp') || this.isDown('KeyW'), down = arrow('ArrowDown') || this.isDown('KeyS'), keyed = up || down;
+    const gas = up ? 1 : t && !keyed ? clamp(t.throttle, 0, 1) : 0;
+    const stop = down ? 1 : t && !keyed ? clamp(t.brake, 0, 1) : 0;
     const target = (right ? 1 : 0) - (left ? 1 : 0);
     // keys ramp the steering; releasing returns faster
     const rate = target === 0 ? 7 : Math.sign(target) !== Math.sign(this.steerKey) ? 10 : 4.6;
     this.steerKey = clamp(this.steerKey + clamp(target - this.steerKey, -rate * dt, rate * dt), -1, 1);
-    this.throttleKey = clamp(this.throttleKey + (up ? 8 : -12) * dt, 0, 1);
-    this.brakeKey = clamp(this.brakeKey + (down ? 10 : -14) * dt, 0, 1);
+    this.throttleKey = towards(this.throttleKey, gas, 8 * dt, 12 * dt);
+    this.brakeKey = towards(this.brakeKey, stop, 10 * dt, 14 * dt);
 
     out.steer = this.steerKey;
     out.throttle = this.throttleKey;
     out.brake = this.brakeKey;
     out.handbrake = this.isDown('Space') || !!t?.handbrake;
+    out.way = keyed ? 0 : (t?.way ?? 0);
     out.shiftUp = this.consume('KeyE', 'ShiftRight');
     out.shiftDown = this.consume('KeyQ', 'ControlRight');
 
@@ -214,10 +238,12 @@ export class InputManager {
         // (a tank: the triggers are the gun's; the left stick drives, up for the throttle and down for the brake)
         const sy = this.gunMode ? (pad.axes[1] ?? 0) : 0;
         const push = (v: number) => (v < dead ? 0 : (v - dead) / (1 - dead));
-        out.throttle = Math.max(this.gunMode ? push(-sy) : rt, pad.buttons[0]?.pressed ? 1 : 0);
-        out.brake = Math.max(this.gunMode ? push(sy) : lt, pad.buttons[2]?.pressed ? 1 : 0);
-        out.handbrake = !!(pad.buttons[1]?.pressed || pad.buttons[5]?.pressed);
-        out.shiftUp = out.shiftUp || this.consumePad(3);
+        const face = (n: number) => !this.panel && !!pad.buttons[n]?.pressed;
+        out.throttle = Math.max(this.gunMode ? push(-sy) : rt, face(0) ? 1 : 0);
+        out.brake = Math.max(this.gunMode ? push(sy) : lt, face(2) ? 1 : 0);
+        out.handbrake = face(1) || !!pad.buttons[5]?.pressed;
+        out.way = 0;
+        out.shiftUp = out.shiftUp || (!this.panel && this.consumePad(3));
         out.shiftDown = out.shiftDown || this.consumePad(4);
       }
     }
@@ -232,7 +258,7 @@ export class InputManager {
       case 'reset':
         return this.consume('KeyR') || this.consumePad(8);
       case 'camera':
-        return this.consume('KeyC') || this.consumePad(12);
+        return this.consume('KeyC') || (!this.panel && this.consumePad(12));
       case 'confirm':
         return this.consume('Enter') || this.consumePad(0);
       case 'horn':

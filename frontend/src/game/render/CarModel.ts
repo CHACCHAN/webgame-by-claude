@@ -170,6 +170,9 @@ export const FINISH: Record<Finish, Recipe> = {
   matte: { metalness: 0.02, roughness: 0.8, clearcoat: NO_COAT, clearcoatRoughness: 0.6, ior: 1.5, specularIntensity: 0.7 },
 };
 
+/** how much of a finish's colour comes from flakes one can see singly, close by (`paintFlakes.ts`; the material's `userData.flakes`) */
+const FLAKES: Partial<Record<Finish, number>> = { metallic: 1, pearl: 0.7 };
+
 const WHITE = new THREE.Color(1, 1, 1);
 
 /**
@@ -187,7 +190,8 @@ function flakeRoughness(base: number, color: THREE.Color) {
   return base + (LIGHT_FLAKES.roughness - base) * THREE.MathUtils.smoothstep(l, LIGHT_FLAKES.from, LIGHT_FLAKES.to);
 }
 
-function applyRecipe(mat: THREE.MeshPhysicalMaterial, r: Recipe, sheen: THREE.Color | string = WHITE) {
+function applyRecipe(mat: THREE.MeshPhysicalMaterial, r: Recipe, sheen: THREE.Color | string = WHITE, flakes = 0) {
+  mat.userData.flakes = flakes;
   mat.metalness = r.metalness;
   mat.roughness = r.roughness;
   mat.clearcoat = r.clearcoat;
@@ -212,7 +216,7 @@ export function paintFinish(mat: THREE.MeshPhysicalMaterial, spec: CarSpec, colo
   const f = paintFinishOf(spec, color);
   // (a livery's swatch can be the colour of its stripes, not of the body: `PaintFinish.base`)
   if (f.base) mat.color.set(f.base);
-  applyRecipe(mat, FINISH[f.finish], f.pearl);
+  applyRecipe(mat, FINISH[f.finish], f.pearl, FLAKES[f.finish]);
   if (f.finish === 'metallic') mat.roughness = flakeRoughness(mat.roughness, mat.color);
 }
 
@@ -275,7 +279,7 @@ export function paintParts(root: THREE.Object3D, spec: CarSpec, color: string) {
       else mat.color.copy(p.color);
       const phys = mat as THREE.MeshPhysicalMaterial;
       if (!phys.isMeshPhysicalMaterial || !p.recipe) continue;
-      if (finish) applyRecipe(phys, FINISH[finish]);
+      if (finish) applyRecipe(phys, FINISH[finish], WHITE, FLAKES[finish]);
       else applyRecipe(phys, p.recipe, p.sheen);
       if (finish === 'metallic') phys.roughness = flakeRoughness(phys.roughness, phys.color);
     }

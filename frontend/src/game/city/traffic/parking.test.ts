@@ -1,0 +1,98 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { describe, expect, it } from 'vitest';
+import { KIND, LEVEL, PER, RUN, SHEET, decodeRoads, decodeSheet, emptyTile, type Sheet } from '../format';
+import { CLOSED } from './fleet';
+import { BAY, STAND, STRIPE, groundOf, park, strips } from './parking';
+import { courseOf, lanesOf } from './paths';
+
+/** a yard of 128 × 108 m south of a street, a building in its middle whose front looks at the street, a fence with a gate */
+function yard(): Sheet {
+  const t = emptyTile(KIND.tarred);
+  t.borders.push({ left: KIND.road, right: KIND.tarred, closed: false, pts: [0, 2000, 12800, 2000] });
+  // (outside is on the left of the way round: north, east, south, west)
+  t.buildings.push({ ring: [4000, 5000, 8000, 5000, 8000, 7000, 4000, 7000], base: 0, height: 90, storeys: 3, use: 0, build: 2, town: 0, walls: [3, 0, 0, 0].map((street) => ({ gap: 7, street, set: 1 })), roofs: [] });
+  t.runs.push({ t: RUN.fence, p: 0, level: LEVEL.ground, pts: [0, 2050, 10500, 2050] });
+  const tiles = Array.from({ length: PER * PER }, () => null) as Sheet['tiles'];
+  tiles[0] = t;
+  return { i: 0, j: 0, y: new Int16Array(0), tiles };
+}
+const each = (p: Float32Array, n = STAND) => Array.from({ length: p.length / n }, (_, k) => [...p.subarray(n * k, n * (k + 1))]);
+/** how deep two boxes of a car's size stand in each other (m; < 0 = clear) */
+function into(a: number[], b: number[]) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], half = [2.2, 0.85];
+  let least = Infinity;
+  for (const h of [a[2], a[2] + Math.PI / 2, b[2], b[2] + Math.PI / 2]) {
+    const s = Math.sin(h), c = Math.cos(h), r = (q: number) => half[0] * Math.abs(s * Math.sin(q) + c * Math.cos(q)) + half[1] * Math.abs(s * Math.cos(q) - c * Math.sin(q));
+    least = Math.min(least, r(a[2]) + r(b[2]) - Math.abs(dx * s + dz * c));
+  }
+  return least;
+}
+
+describe('parked vehicles', () => {
+  it('knows what lies on a sheet', () => {
+    const g = groundOf(yard()), at = (x: number, z: number) => g[Math.floor(z * 2) * SHEET * 2 + Math.floor(x * 2)];
+    expect([at(10, 10), at(10, 40), at(60, 60), at(10, 20.4), at(110, 20.4), at(200, 10)]).toEqual([KIND.road, KIND.tarred, 100, 101, KIND.tarred, KIND.void]);
+  });
+
+  it('lays out rows with their backs to something and an aisle before them', () => {
+    const p = park(yard()), cars = each(p.stands), lines = each(p.stripes, STRIPE);
+    expect(lines.length).toBeGreaterThan(25);
+    expect(cars.length).toBeGreaterThan(5);
+    // fewer vehicles than bays, all of them in the yard, none in the building or before its doors
+    expect(cars.length).toBeLessThan(lines.length * 0.5);
+    for (const [x, z] of cars) {
+      expect(z).toBeGreaterThan(22);
+      expect(x > 37.5 && x < 82.5 && z > 47 && z < 72.5).toBe(false);
+    }
+    for (const [ax, az, bx, bz] of lines) expect(Math.hypot(bx - ax, bz - az)).toBeCloseTo(BAY.deep - 0.25, 3);
+    for (let i = 0; i < cars.length; i++) for (let j = 0; j < i; j++) expect(into(cars[i], cars[j])).toBeLessThan(-0.3);
+    // the same ones every time
+    expect(park(yard())).toEqual(p);
+  });
+
+  it('leaves out what cannot be reached, and what lies under a bridge', () => {
+    const s = yard(), t = s.tiles[0]!;
+    t.runs[0].pts = [0, 2050, 12800, 2050];
+    expect(park(s).stands.length).toBe(0);
+    expect(park(yard(), null, [{ pts: [0, 64, 128, 64], r: 60 }]).stands.length).toBe(0);
+  });
+});
+
+const PACK = new URL('../../../../public/city/shinjuku/', import.meta.url).pathname;
+describe.runIf(existsSync(`${PACK}index.json`))('parked vehicles in the town of the pack', () => {
+  it('stand on yards and at kerbs, clear of each other, of the driven lanes and of the railway', () => {
+    // (read in here: a suite that is left out has its body run all the same)
+    const read = (f: string) => new Uint8Array(gunzipSync(readFileSync(PACK + f)));
+    const index = JSON.parse(readFileSync(`${PACK}index.json`, 'utf8')) as { sheets: string[]; tracks: { pts: number[] }[] }, roads = decodeRoads(read('roads.bin')), shut = strips(roads, index.tracks.map((t) => t.pts), CLOSED);
+    let kerbs = 0, all = 0;
+    for (const name of ['1_-1', '1_1', '-2_2', '-2_1', '2_1', '-3_0', '0_2']) {
+      if (!index.sheets.includes(name)) continue;
+      const sheet = decodeSheet(read(`${name}.bin`)), g = groundOf(sheet), p = park(sheet, roads, shut), cars = each(p.stands);
+      all += cars.length;
+      for (const [x, z, a] of cars) {
+        const kinds = new Set<number>();
+        for (const f of [-2, -1, 0, 1, 2]) for (const s of [-0.7, 0, 0.7]) kinds.add(g[Math.floor((z - sheet.j * SHEET + Math.cos(a) * f - Math.sin(a) * s) * 2) * SHEET * 2 + Math.floor((x - sheet.i * SHEET + Math.sin(a) * f + Math.cos(a) * s) * 2)]);
+        expect(kinds.size, `${x},${z}: ${[...kinds]}`).toBe(1);
+        expect([KIND.tarred, KIND.road]).toContain([...kinds][0]);
+        for (const c of CLOSED) if (kinds.has(KIND.road)) expect(Math.hypot(c.x - x, c.z - z)).toBeGreaterThan(c.r);
+        if (!kinds.has(KIND.road)) continue;
+        // at a kerb: whoever drives past has his lane beside it
+        kerbs++;
+        for (const s of roads.streets) {
+          if (s.level || Math.abs(s.line[0] / 10 - x) > 400 || Math.abs(s.line[1] / 10 - z) > 400) continue;
+          const c = courseOf(s), lanes = lanesOf(s);
+          for (let i = 1; i < c.x.length; i++) {
+            const dx = c.x[i] - c.x[i - 1], dz = c.z[i] - c.z[i - 1], L = Math.hypot(dx, dz), f = ((x - c.x[i - 1]) * dx + (z - c.z[i - 1]) * dz) / L;
+            if (f < 0 || f > L) continue;
+            const right = ((z - c.z[i - 1]) * dx - (x - c.x[i - 1]) * dz) / L;
+            if (Math.abs(right) < 6) for (const [k, o] of [...lanes[0], ...lanes[1]].entries()) expect(Math.abs(right - o), `${x},${z} lane ${k}`).toBeGreaterThan(0.92 + 0.95 + 0.3);
+          }
+        }
+      }
+      for (let i = 0; i < cars.length; i++) for (let j = 0; j < i; j++) if (Math.hypot(cars[i][0] - cars[j][0], cars[i][1] - cars[j][1]) < 6) expect(into(cars[i], cars[j])).toBeLessThan(0);
+    }
+    expect(all).toBeGreaterThan(150);
+    expect(kerbs).toBeGreaterThan(3);
+  }, 60000);
+});

@@ -1,7 +1,10 @@
+import type * as THREE from 'three';
 import type { Node, TextureNode } from 'three/webgpu';
 import { Break, Fn, If, Loop, cross, dot, float, int, max, min, normalize, output, reflect, select, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { probeLight, probeOn, probeTrace, waterProbing } from './reflectionProbe';
 import type { ScreenView } from './screenSpace';
 import type { Float, Vec2, Vec3 } from './tslNoise';
+import { pastShown } from './vehicleShade';
 import { wetness } from './weather';
 
 /**
@@ -14,16 +17,27 @@ import { wetness } from './weather';
  * the reflected ray. The atmospheric blur also filters the image. The film already receives the sky, and
  * resolves all the real lamps by their radiance, even off screen (wetRoad.ts). This term only contributes
  * nearby objects. Reject the sky and compress intense light sources to avoid a duplicate headlamp.
+ *
+ * With a reflection probe (quality ultra on WebGPU: `waterProbing`) the film already mirrors what stands round the car
+ * (`filmSurroundings.ts`), as softly as the water's roughness has it, from the car's place and without the car. There
+ * this term adds only what the cube does not show (`surroundings`): the car itself, whose body the film has left dark,
+ * and what stands nearer along the ray than anything in the cube (pipes, posts, a thing on the move). A shop front the
+ * cube holds gets nothing from here: its image from the picture is a mirror's, not a wet road's, and taking the film's
+ * own away again (the first version) left dark shapes where the two lay a hand apart. The mark is the share of the
+ * ground the water covers.
  */
 export function filmOutput(cover: Float, puddle: Float) {
-  const mark = cover.sqrt().mul(puddle.mul(0.5).add(0.5)).clamp(0, 1);
+  const mark = waterProbing() ? cover.clamp(0, 1) : cover.sqrt().mul(puddle.mul(0.5).add(0.5)).clamp(0, 1);
   return vec4(output.rgb, select(cover.greaterThan(0.04), mark.negate(), float(1)));
 }
 
 export const reflection = { gain: 1.85 };
 const gain = uniform(1).onRenderUpdate(() => reflection.gain);
-const STEPS = 15;
-const REFINE = 4;
+/** how a ray is walked: steps, how much wider each is than the last, halvings at the end; the road's distance where the images fade (m) */
+const PLAIN = { steps: 15, wider: 1.405, refine: 4, from: 38, to: 65 };
+const FULL = { steps: 28, wider: 1.185, refine: 5, from: 80, to: 140 };
+/** with a probe: how bright something the cube does not show (a lamp's head) may be in the image: its highlight is the film's own */
+const STRANGE = 0.7;
 
 /** The difference on the side with the smaller depth jump. Neither a silhouette nor a tyre is the road normal. */
 function tangent(view: ScreenView, p: Vec2, centre: Vec3, step: Vec2) {
@@ -34,7 +48,10 @@ function tangent(view: ScreenView, p: Vec2, centre: Vec3, step: Vec2) {
 }
 
 /** Linear depth along the view axis. All vectors are in ScreenView's frame, with z into the frame. */
-export function roadReflection(view: ScreenView, scene: TextureNode) {
+export function roadReflection(view: ScreenView, scene: TextureNode, surroundings: THREE.PerspectiveCamera | null = null) {
+  const way = surroundings ? FULL : PLAIN;
+  const toWorld = surroundings && uniform(surroundings.matrixWorld);
+  const inWorld = (v: Vec3, w: number) => toWorld!.mul(vec4(v.x, v.y.negate(), v.z.negate(), w)).xyz as Vec3;
   const size = vec2(scene.size(int(0)) as unknown as Node<'ivec2'>);
   return Fn(([where]: [Vec2]) => {
     const light = vec3(0).toVar();
@@ -43,7 +60,7 @@ export function roadReflection(view: ScreenView, scene: TextureNode) {
       const p = where.mul(size).floor().add(0.5).div(size).toVar();
       const mark = scene.sample(p).a.negate().toVar();
       const d = view.distance(p).toVar();
-      If(mark.greaterThan(0.025).and(d.lessThan(65)), () => {
+      If(mark.greaterThan(0.025).and(d.lessThan(way.to)), () => {
         const pos = view.point(p, d).toVar();
         const scale = vec2(3).div(size);
         const dx = tangent(view, p, pos, vec2(scale.x, 0));
@@ -58,7 +75,7 @@ export function roadReflection(view: ScreenView, scene: TextureNode) {
         const lo = float(0).toVar(), hi = float(0).toVar();
         const project = (point: Vec3) => point.xy.div(view.half.mul(point.z)).mul(0.5).add(0.5);
         // Short, nearly uniform steps at contact and increasingly wide ones in the distance.
-        Loop(STEPS, () => {
+        Loop(way.steps, () => {
           const now = previous.add(span).toVar();
           const q = pos.add(ray.mul(now)).toVar();
           const uv = project(q).toVar();
@@ -70,10 +87,10 @@ export function roadReflection(view: ScreenView, scene: TextureNode) {
             Break();
           });
           previous.assign(now);
-          span.mulAssign(1.405);
+          span.mulAssign(way.wider);
         });
         If(hi.greaterThan(0), () => {
-          Loop(REFINE, () => {
+          Loop(way.refine, () => {
             const mid = lo.add(hi).mul(0.5).toVar();
             const q = pos.add(ray.mul(mid)).toVar();
             If(q.z.greaterThan(view.distance(project(q))), () => { hi.assign(mid); }).Else(() => { lo.assign(mid); });
@@ -87,10 +104,29 @@ export function roadReflection(view: ScreenView, scene: TextureNode) {
           const tolerance = hi.sub(lo).mul(2.1).add(0.27);
           const valid = smoothstep(0, tolerance, gap).oneMinus().mul(smoothstep(0.07, 0.52, hi.mul(cosine)));
           const edge = float(0.5).sub(max(uv.x.sub(0.5).abs(), uv.y.sub(0.5).abs()));
-          const weight = smoothstep(0, 0.06, edge).mul(smoothstep(38, 65, d).oneMinus()).mul(valid);
+          const weight = smoothstep(0, 0.06, edge).mul(smoothstep(way.from, way.to, d).oneMinus()).mul(valid);
           const image = scene.sample(uv).toVar();
           const lit = max(image.rgb.sub(0.003), vec3(0));
-          const bright = max(max(lit.x, lit.y), lit.z);
+          const bright = max(max(lit.x, lit.y), lit.z).toVar();
+          if (surroundings) {
+            const from = inWorld(pos, 1).toVar(), along = normalize(inWorld(ray, 0)).toVar();
+            const held = vec3(0).toVar(), fresh = float(1).toVar();
+            If(probeOn.greaterThan(0), () => {
+              const past = (pastShown(from, along, hi.add(1), float(0.03)) as Float).toVar();
+              fresh.assign(past.oneMinus());
+              If(past.greaterThan(0.02), () => {
+                const found = (probeTrace(from, along) as Vec3).toVar();
+                held.assign((probeLight(from, along, found.x, max(found.y, 2.5)) as Vec3).mul(probeOn).mul(past));
+                fresh.assign(max(fresh, smoothstep(0.1, 0.25, found.x.sub(hi).div(hi.add(2)))));
+              });
+            });
+            // (as bright as the cube has it there, a lamp's face that the cube leaves out held down: `filmImages` draws it)
+            const top = max(max(max(held.x, held.y), held.z).mul(1.3), STRANGE);
+            const seen = lit.mul(min(1, top.div(max(bright, 1e-4))));
+            const f = cosine.oneMinus().pow(5).mul(0.96).add(0.04).mul(gain.div(reflection.gain));
+            light.assign(max(seen.sub(held), vec3(0)).mul(f).mul(weight).mul(fresh).mul(smoothstep(0, 0.6, image.a)).mul(min(mark, 1)));
+            return;
+          }
           const knee = float(1).div(bright.mul(2.3).add(1));
           const f = cosine.oneMinus().pow(5).mul(0.98).add(0.02).mul(gain).min(0.8);
           // Prevent secondary images of the film, especially its bright street lamp streaks.

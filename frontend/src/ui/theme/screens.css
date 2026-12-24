@@ -211,9 +211,13 @@
 .reload-note { margin-top: var(--s-4); align-items: center; }
 .gpu-note { margin-top: var(--s-4); font-size: var(--fs-xs); color: var(--muted); }
 .credits { margin-top: var(--s-3); font-size: var(--fs-2xs); line-height: 1.7; color: var(--faint); word-break: break-all; }
-.controls-table { width: 100%; border-collapse: collapse; margin-bottom: var(--s-5); }
+.controls-table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: var(--s-4); }
+/* (one set of columns for a kind's rows and for the shared ones under them) */
+.controls-table th:first-child { width: 34%; }
+.controls-note { margin: calc(-1 * var(--s-2)) 0 var(--s-4); padding: 0 0.5rem; font-size: var(--fs-s); line-height: 1.7; color: var(--text-2); }
+.controls-note b { margin-right: 0.8rem; font-size: var(--fs-xs); font-weight: 400; letter-spacing: 0.2em; color: var(--cyan); }
 .controls-table th { text-align: left; font-size: var(--fs-xs); font-weight: 400; letter-spacing: 0.2em; color: var(--cyan); padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--line); }
-.controls-table td { padding: 0.5rem; border-bottom: 1px solid var(--line-soft); font-size: var(--fs-m); }
+.controls-table td { padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--line-soft); font-size: var(--fs-m); }
 .controls-table td:first-child { font-weight: 700; }
 .drift-guide { --c: var(--cut-s); --fill: rgb(var(--c-ink-2) / 0.5); padding: 1rem 1.3rem; font-size: var(--fs-s); line-height: 1.8; }
 .drift-guide h3 { color: var(--cyan); font-size: var(--fs-m); letter-spacing: 0.2em; margin-bottom: 0.5rem; }
@@ -456,8 +460,13 @@
   .sl-group { padding: 6px 2px 2px; }
   .sl-row { padding: 4px 8px 4px 12px; }
   .sl-value { width: 200px; }
-  .controls-table { margin-bottom: 8px; }
-  .controls-table td { padding: 3px 8px; font-size: 12px; }
+  /* (each table finds its own columns: the long names of keys need the room) */
+  .controls-table { table-layout: auto; margin-bottom: 8px; }
+  .controls-table th { padding: 3px 6px; letter-spacing: 0.1em; }
+  .controls-table th:first-child { width: auto; }
+  .controls-table td { padding: 3px 6px; font-size: 12px; }
+  .controls-table kbd { height: auto; min-height: 1.6em; white-space: normal; text-align: left; }
+  .controls-note { margin: 0 0 8px; font-size: 12px; line-height: 1.5; }
   .drift-guide { font-size: 12px; line-height: 1.5; padding: 8px 12px; }
   .drift-guide ol { grid-template-columns: 1fr 1fr; gap: 6px; }
   .lb-table td { padding: 4px 8px; }

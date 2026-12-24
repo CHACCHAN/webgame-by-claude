@@ -1,5 +1,5 @@
 import { CAR_SPECS, type CarId, type RoadCarId } from '../vehicle/carSpecs';
-import { BIKE_MEDALS, COURSES, JET_MEDALS, ROACH_MEDALS, TANK_MEDALS, TRAIN_MEDALS, type CourseId } from '../track/courses';
+import { BIKE_MEDALS, COURSES, JET_MEDALS, ROACH_MEDALS, TANK_MEDALS, TRAIN_MEDALS, type CourseId, type RaceCourseId } from '../track/courses';
 import type { TankId } from '../vehicle/tanks';
 import type { JetId } from '../vehicle/jets';
 import type { TrainId } from '../vehicle/trains';
@@ -26,7 +26,9 @@ export function nextTarget(course: CourseId, car: CarId, bestMs: number | null):
   return null;
 }
 
-function medalsOf(course: CourseId, car: CarId) {
+function medalsOf(at: CourseId, car: CarId) {
+  // (the free mode's town has no medals: nobody asks there)
+  const course = at as RaceCourseId;
   switch (kindOf(CAR_SPECS[car])) {
     case 'creature':
       return ROACH_MEDALS[course];

@@ -11,11 +11,18 @@ class Player extends Model
 {
     protected $fillable = ['name', 'token_hash', 'is_bot', 'oidc_sub', 'token_expires_at', 'save', 'save_rev'];
 
+    /** (the columns' defaults, also on the model just created) */
+    protected $attributes = ['battle_wins' => 0, 'battle_losses' => 0];
+
     protected $hidden = ['token_hash', 'oidc_sub', 'save'];
 
     protected function casts(): array
     {
-        return ['is_bot' => 'boolean', 'token_expires_at' => 'datetime', 'save_rev' => 'integer'];
+        return [
+            'is_bot' => 'boolean', 'token_expires_at' => 'datetime', 'save_rev' => 'integer',
+            // battles in the streets of the free mode (App\Services\RoamStreet)
+            'battle_wins' => 'integer', 'battle_losses' => 'integer',
+        ];
     }
 
     public function runs(): HasMany
@@ -100,7 +107,7 @@ class Player extends Model
 
     /**
      * A guest's records become this member's (a record set before logging in, or the player this browser had
-     * before accounts came from Authentik). Returns how many runs moved.
+     * before accounts came from Authentik), and so do the street battles won and lost. Returns how many runs moved.
      */
     public function claim(Player $guest): int
     {
@@ -108,11 +115,13 @@ class Player extends Model
             return 0;
         }
         $moved = Run::where('player_id', $guest->id)->update(['player_id' => $this->id]);
-        // (a guest sitting in a room stays until the room is over; the pass ends by itself)
-        if (! RoomPlayer::where('player_id', $guest->id)->exists() && ! Room::where('host_player_id', $guest->id)->exists()) {
+        $this->increment('battle_wins', $guest->battle_wins, ['battle_losses' => $this->battle_losses + $guest->battle_losses]);
+        // (a guest sitting in a room or in the free mode stays until that is over; the pass ends by itself)
+        if (! RoomPlayer::where('player_id', $guest->id)->exists() && ! Room::where('host_player_id', $guest->id)->exists()
+            && ! RoamMember::where('player_id', $guest->id)->exists()) {
             $guest->delete();
         } else {
-            $guest->update(['token_hash' => null]);
+            $guest->forceFill(['token_hash' => null, 'battle_wins' => 0, 'battle_losses' => 0])->save();
         }
 
         return $moved;

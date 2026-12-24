@@ -1,7 +1,10 @@
 import type * as THREE from 'three';
-import { abs, clamp, float, floor, ivec2, max, mix, positionWorld, renderGroup, shadow, smoothstep, texture, textureLoad, uniform, vec2, vec3 } from 'three/tsl';
+import type { NodeBuilder } from 'three/webgpu';
+import { Fn, If, abs, clamp, cos, float, floor, ivec2, max, mix, normalWorld, normalWorldGeometry, positionWorld, renderGroup, select, shadow, sin, smoothstep, step, texture, textureLoad, uniform, vec2, vec3 } from 'three/tsl';
+import { grain } from './grain';
 import type { Vec3, Float } from './tslNoise';
 import type { FarShade } from './farShade';
+import { cityShade } from './cityLight';
 import { SHADE_SIZE } from './lightAtlas';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -16,14 +19,25 @@ export interface KeyMapFrame {
 
 /** the shadow map gives way to the baked shade over this share of its half side, at its edge */
 const EDGE = 0.18;
+/** … and the near map to the far one */
+const NEAR_EDGE = 0.2;
+
+/** The square round the shown car that has a map of its own (quality ultra): what throws it is no light, only a place (`LightRig.near`). */
+export interface NearKey {
+  light: THREE.Object3D & { target: THREE.Object3D; shadow: THREE.DirectionalLightShadow };
+  map: KeyMapFrame;
+}
 
 /**
  * `map`: how much of the shadow map is read (1; 0 under closed cloud, `Preset.overcast`: nothing throws a sharp
  * shadow then, the map is not drawn either, and what is left is the baked shade of land, roofs and trees, which is
  * as soft as its cells are wide). Set it to 0 before the map stops being drawn (`Game.applyTimeOfDay`): the map
  * then holds whatever it held.
+ * `soft`: how fast a shadow's edge grows wide with the distance from what throws it (`contactFilter`): the tangent
+ * of half the sun's width in the sky. The real sun has 0.0047; a thin veil over it, as it is at dawn, has more.
+ * `near`: how much of the near map is read (0: the far one everywhere, for a pair).
  */
-export const keyShadow = { map: 1 };
+export const keyShadow = { map: 1, soft: 0.006, near: 1 };
 
 /**
  * How much of the baked shade's light a point gets: x from the land alone, y from the land, the roofs and the trees
@@ -49,16 +63,45 @@ export function bakedShade(shade: FarShade, P: N = positionWorld): N {
 /**
  * The sun's / moon's shadow on anything that takes shadows (`light.shadow.shadowNode`): the shadow map where it
  * reaches, darkened by the land's own shade (the map has no terrain in it), and towards the map's edge the baked
- * shade of land, roofs and trees instead, so that shadows do not end at a line some way ahead of the camera.
+ * shade of land, roofs and trees instead, so that shadows do not end at a line some way ahead of the camera. (In the
+ * free mode's town: its houses' shade, `cityLight.ts`.)
  */
-export function keyShadowNode(light: THREE.DirectionalLight, shade: FarShade, map: KeyMapFrame): N {
+export function keyShadowNode(light: THREE.DirectionalLight, shade: FarShade, map: KeyMapFrame, near: NearKey | null = null): N {
   const P: N = positionWorld;
-  const baked: N = bakedShade(shade, P).toVar();
-  const rel: N = P.sub(uniform(map.at).setGroup(renderGroup));
-  const off: N = max(abs(rel.dot(uniform(map.x).setGroup(renderGroup))), abs(rel.dot(uniform(map.y).setGroup(renderGroup)))).div(map.half);
   const read: N = (uniform(1) as N).setGroup(renderGroup).onRenderUpdate(() => keyShadow.map);
-  const inMap: N = smoothstep(float(1), float(1 - EDGE), off).mul(read);
-  return mix(baked.y, (shadow(light) as N).mul(baked.x), inMap);
+  /** how far inside its square a point is: 1 inside, 0 at its edge */
+  const within = (m: KeyMapFrame, edge: number): N => {
+    const rel: N = P.sub(uniform(m.at).setGroup(renderGroup));
+    const off: N = max(abs(rel.dot(uniform(m.x).setGroup(renderGroup))), abs(rel.dot(uniform(m.y).setGroup(renderGroup)))).div(m.half);
+    return smoothstep(float(1), float(1 - edge), off);
+  };
+  const far: N = shadow(light);
+  if (!near) {
+    const baked: N = bakedShade(shade, P).toVar();
+    return mix(baked.y.mul(cityShade(P)), far.mul(baked.x), within(map, EDGE).mul(read));
+  }
+  const close: N = shadow(near.light as unknown as THREE.Light, near.light.shadow);
+  const share: N = (uniform(1) as N).setGroup(renderGroup).onRenderUpdate(() => keyShadow.near);
+  return Fn(() => {
+    const baked: N = bakedShade(shade, P).toVar();
+    const inFar: N = within(map, EDGE).mul(read).toVar(), inNear: N = within(near.map, NEAR_EDGE).mul(share).toVar();
+    // three.js keeps the normals in variables of the whole shader and sets each where it is first asked for: in a
+    // branch below, that left every light after this one a normal of zero beyond the map. So they are asked for here,
+    // by an assignment: a `.toVar()` nobody reads is not written into the shader.
+    const normal: N = vec3(0).toVar();
+    normal.assign(normalWorldGeometry);
+    normal.assign(normalWorld);
+    const lit: N = float(1).toVar();
+    If(inFar.greaterThan(0), () => {
+      If(inNear.lessThan(1), () => {
+        lit.assign(far);
+      });
+      If(inNear.greaterThan(0), () => {
+        lit.assign(mix(lit, close, inNear));
+      });
+    });
+    return mix(baked.y.mul(cityShade(P)), lit.mul(baked.x), inFar);
+  })();
 }
 
 /** A world-space bias tied to a texel. At 4096 the previous constant depth offset displaced an
@@ -68,6 +111,63 @@ export function keyBias(size: number, half: number, depth: number) {
   const texel = 2 * half / size;
   return { bias: -0.7 * texel / depth, normalBias: texel * 0.42 };
 }
+
+/** points spread evenly over a disc (Vogel's spiral), radius 0 … 1 */
+const disc = (n: number) => Array.from({ length: n }, (_, i) => [Math.cos(i * 2.39996) * Math.sqrt((i + 0.5) / n), Math.sin(i * 2.39996) * Math.sqrt((i + 0.5) / n)] as const);
+
+/**
+ * A shadow as the sun throws it (quality ultra): sharp where a thing stands on the ground, softer the further away
+ * what throws it is (`keyShadow.soft`): a tyre's edge is a line, a tree's crown thirty metres off a blur of a hand's
+ * width. The map says how far off the thrower is (`look` readings round the point, up to `reach` metres away), and
+ * `taps` comparisons spread over a disc of that width.
+ *  - On the ground under a low sun the map's plane stands almost upright over the ground: a point half a metre away
+ *    there is three metres further from the sun. So every reading is compared with the surface's own plane there.
+ *  - Few points turned from pixel to pixel (`grain.ts`), averaged by the anti-aliasing over time. The WebGL 2 backend
+ *    has none, nor can it read a comparing depth texture's own values: it keeps the plain filter.
+ * `size`: the map's side (px), `depth`: what its 0 … 1 stands for (m).
+ */
+export function contactFilter(o: { size: number; depth: number; reach: number; look: number; taps: number }, map: KeyMapFrame) {
+  const x: N = uniform(map.x).setGroup(renderGroup), y: N = uniform(map.y).setGroup(renderGroup);
+  const soft: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => keyShadow.soft);
+  const texel = (2 * map.half) / o.size;
+  return (input: { depthTexture: THREE.DepthTexture; shadowCoord: Vec3 }): N =>
+    Fn((builder: NodeBuilder) => {
+      if (!(builder.renderer as unknown as { backend: { isWebGPUBackend?: boolean } }).backend.isWebGPUBackend) return tentFilter(o.size)(input);
+      const at: N = (input.shadowCoord as N).toVar();
+      const lit = (p: N, z: N): N => (texture(input.depthTexture, p) as N).compare(z);
+      // (a depth texture gets its comparing sampler only if the first node that reads it compares)
+      const middle: N = lit(at.xy, at.z).toVar();
+      // how much further from the light the surface is, per metre along the map's two axes
+      const n: N = normalWorldGeometry, l: N = x.cross(y), facing: N = n.dot(l);
+      const slope: N = vec2(n.dot(x), n.dot(y)).div(max(abs(facing), 0.07).mul(select(facing.lessThan(0), -1, 1))).div(o.depth).toVar();
+      const angle: N = grain().mul(Math.PI * 2).toVar(), c: N = cos(angle).toVar(), s: N = sin(angle).toVar();
+      /** a point of the disc, turned and `wide` metres out: (where in the map, how far from the light the surface is there) */
+      const around = ([u, v]: readonly [number, number], wide: N): N => {
+        const m: N = vec2(c.mul(u).sub(s.mul(v)), s.mul(u).add(c.mul(v))).mul(wide).toVar();
+        return vec3(at.x.add(m.x.div(2 * map.half)), at.y.sub(m.y.div(2 * map.half)), at.z.add(dot2(slope, m))).toVar();
+      };
+      const found: N = float(0).toVar(), gap: N = float(0).toVar();
+      for (const [k, p] of [[0, 0] as const, ...disc(o.look)].entries()) {
+        const q: N = k ? around(p, float(o.reach)) : at;
+        const d: N = q.z.sub((textureLoad(input.depthTexture, ivec2(clamp(q.xy.mul(o.size), 0, o.size - 1) as N)) as N).x).toVar();
+        const blocked: N = step(1e-6, d).toVar();
+        found.addAssign(blocked);
+        gap.addAssign(blocked.mul(d));
+      }
+      const sum: N = middle.toVar();
+      If(found.greaterThan(0), () => {
+        const wide: N = clamp(gap.div(found).mul(o.depth).mul(soft), 0.6 * texel, o.reach).toVar();
+        sum.assign(0);
+        for (const p of disc(o.taps)) {
+          const q: N = around(p, wide);
+          sum.addAssign(lit(q.xy, q.z));
+        }
+        sum.divAssign(o.taps);
+      });
+      return sum;
+    })();
+}
+const dot2 = (a: N, b: N): N => a.x.mul(b.x).add(a.y.mul(b.y));
 
 /** Stable tent PCF for the orthographic sun and moon. Each axis of the 1:2:1 kernel at the receiver's
  * fractional texel f spans four texels of weights 1−f, 2−f, 1+f, f. Merge each pair into one

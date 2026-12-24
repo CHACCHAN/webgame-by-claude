@@ -84,6 +84,8 @@ describe('road car body and wheel motion', () => {
       expect(car.rig.wheels.map(w => w.pivot.position.y)).toEqual(hubs.map((y, i) => y + sample.travel[i]));
       expect(car.rig.wheels.map(w => w.pivot.rotation.y)).toEqual([0.2, 0.2, 0, 0]);
       const rear = new Vector3(), back = new Vector3();
+      // (the lamps throw light behind the car only while the road's are lit)
+      car.setHeadlights(1, true);
       expect(car.tailLamps(rear, back)).toBeGreaterThan(0);
       expect(back.y).toBeCloseTo(Math.sin(sample.pitch), 5);
     } finally { car.dispose(); }

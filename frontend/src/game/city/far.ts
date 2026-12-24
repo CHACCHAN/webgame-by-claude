@@ -1,0 +1,216 @@
+import * as THREE from 'three';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import {
+  Fn, attribute, clamp, cos, float, floor, fract, max, min, mix, normalLocal, normalWorldGeometry, positionGeometry, positionLocal, positionPrevious, sin, smoothstep, step, uint, varying,
+  vec2, vec3, vec4,
+} from 'three/tsl';
+import { FACADE } from './facade';
+import { FORMAT, Reader } from './format';
+import { wetness } from '../render/weather';
+
+type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** the city from far off (`far.bin`): the ground every `step` m and a box for every building tall enough to be seen */
+export interface FarField {
+  x0: number;
+  z0: number;
+  step: number;
+  nx: number;
+  nz: number;
+  /** m */
+  y: Float32Array;
+  /** shares of green, water and street round each point (0 … 1) */
+  green: Float32Array;
+  water: Float32Array;
+  street: Float32Array;
+  /** BOX numbers each: x, z, half length, half depth (m), turn (rad), foot, height (m), use */
+  boxes: Float32Array;
+}
+export const BOX = 8;
+
+export function decodeFar(b: Uint8Array): FarField {
+  const r = new Reader(b);
+  if (r.u8() !== FORMAT) throw new Error('the city\'s data is of another version');
+  const x0 = r.s(), z0 = r.s(), step = r.u(), nx = r.u(), nz = r.u(), n = nx * nz;
+  const y = new Float32Array(n), green = new Float32Array(n), water = new Float32Array(n), street = new Float32Array(n);
+  for (let k = 0, v = 0; k < n; k++) y[k] = (v += r.s()) / 10;
+  for (let k = 0; k < n; k++) {
+    const v = r.u();
+    (green[k] = (v & 7) / 7), (water[k] = ((v >> 3) & 7) / 7), (street[k] = (v >> 6) / 7);
+  }
+  const boxes = new Float32Array(r.u() * BOX);
+  for (let k = 0; k < boxes.length; k += BOX) boxes.set([r.s() / 10, r.s() / 10, r.u() / 10, r.u() / 10, r.s() / 1000, r.s() / 10, r.u() / 10, r.u8()], k);
+  return { x0, z0, step, nx, nz, y, green, water, street, boxes };
+}
+
+/** the far ground's height at a place (m) */
+export function farHeight(f: FarField, x: number, z: number) {
+  const u = Math.min(f.nx - 1.001, Math.max(0, (x - f.x0) / f.step)), v = Math.min(f.nz - 1.001, Math.max(0, (z - f.z0) / f.step)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * f.nx + i, y = f.y;
+  return (y[k] * (1 - a) + y[k + 1] * a) * (1 - b) + (y[k + f.nx] * (1 - a) + y[k + f.nx + 1] * a) * b;
+}
+
+/** a box without a floor, −1 … 1 along x and z, 0 … 1 up */
+function unitBox() {
+  const p: number[] = [], n: number[] = [], q: number[] = [];
+  const face = (c: number[][], nn: number[]) => {
+    const o = p.length / 3;
+    for (const v of c) p.push(...v), n.push(...nn);
+    q.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  };
+  face([[-1, 0, 1], [1, 0, 1], [1, 1, 1], [-1, 1, 1]], [0, 0, 1]);
+  face([[1, 0, -1], [-1, 0, -1], [-1, 1, -1], [1, 1, -1]], [0, 0, -1]);
+  face([[1, 0, 1], [1, 0, -1], [1, 1, -1], [1, 1, 1]], [1, 0, 0]);
+  face([[-1, 0, -1], [-1, 0, 1], [-1, 1, 1], [-1, 1, -1]], [-1, 0, 0]);
+  face([[-1, 1, 1], [1, 1, 1], [1, 1, -1], [-1, 1, -1]], [0, 1, 0]);
+  return { p, n, q };
+}
+
+/**
+ * Everything beyond the sheets: one mesh of ground and one of boxes. The boxes standing in a sheet that is there are
+ * left out (`hide`). A box's windows are a pattern of its storeys, a share of them lit by night: at half a kilometre
+ * and more a window is a pixel or less, and a town at night is made of those.
+ */
+export class FarView {
+  readonly group = new THREE.Group();
+  private readonly boxes: THREE.Mesh;
+  private readonly data: { box: THREE.InstancedBufferAttribute; look: THREE.InstancedBufferAttribute };
+  private readonly sheetOf: Int32Array;
+  private hidden = new Set<number>();
+
+  constructor(readonly field: FarField, private readonly sheet: number) {
+    this.group.name = 'city-far';
+    this.group.add(this.ground());
+    const n = field.boxes.length / BOX, { p, n: nn, q } = unitBox(), g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3));
+    g.setIndex(q);
+    this.data = { box: new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), look: new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4) };
+    g.setAttribute('box', this.data.box);
+    g.setAttribute('look', this.data.look);
+    this.sheetOf = new Int32Array(n);
+    for (let i = 0; i < n; i++) this.sheetOf[i] = this.keyOf(field.boxes[BOX * i], field.boxes[BOX * i + 1]);
+    this.boxes = new THREE.Mesh(g, skylineMaterial());
+    this.boxes.name = 'city-skyline';
+    this.boxes.frustumCulled = false;
+    this.boxes.renderOrder = -8.82;
+    this.boxes.castShadow = false;
+    this.group.add(this.boxes);
+    this.hide([]);
+  }
+
+  private keyOf(x: number, z: number) {
+    return (Math.floor(x / this.sheet) + 512) * 1024 + Math.floor(z / this.sheet) + 512;
+  }
+
+  /** the sheets (names "i_j") that stand: their boxes are not drawn */
+  hide(sheets: Iterable<string>) {
+    const hidden = new Set<number>();
+    for (const s of sheets) {
+      const [i, j] = s.split('_').map(Number);
+      hidden.add((i + 512) * 1024 + j + 512);
+    }
+    if (hidden.size === this.hidden.size && [...hidden].every((k) => this.hidden.has(k)) && (this.boxes.geometry as THREE.InstancedBufferGeometry).instanceCount !== Infinity) return;
+    this.hidden = hidden;
+    const b = this.field.boxes, box = this.data.box.array as Float32Array, look = this.data.look.array as Float32Array;
+    let m = 0;
+    for (let i = 0; i < this.sheetOf.length; i++) {
+      if (hidden.has(this.sheetOf[i])) continue;
+      const o = BOX * i;
+      box.set([b[o], b[o + 1], b[o + 2], b[o + 3]], 4 * m);
+      look.set([b[o + 4], b[o + 5], b[o + 6], b[o + 7] + ((i * 0.6180339) % 1) * 0.99], 4 * m);
+      m++;
+    }
+    (this.boxes.geometry as THREE.InstancedBufferGeometry).instanceCount = m;
+    for (const a of [this.data.box, this.data.look]) a.clearUpdateRanges(), a.addUpdateRange(0, 4 * m), (a.needsUpdate = true);
+  }
+
+  private ground() {
+    const f = this.field, { nx, nz } = f, n = nx * nz, p = new Float32Array(n * 3), c = new Uint8Array(n * 4), q = new Uint32Array((nx - 1) * (nz - 1) * 6);
+    for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) {
+      p.set([f.x0 + i * f.step, f.y[k], f.z0 + j * f.step], 3 * k);
+      c.set([f.green[k] * 255, f.water[k] * 255, f.street[k] * 255, 255], 4 * k);
+    }
+    for (let j = 0, o = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++, o += 6) {
+      const a = j * nx + i;
+      q.set([a, a + nx, a + 1, a + 1, a + nx, a + nx + 1], o);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    g.setAttribute('share', new THREE.BufferAttribute(c, 4, true));
+    g.setIndex(new THREE.BufferAttribute(q, 1));
+    g.computeVertexNormals();
+    const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.94 });
+    mat.name = 'city-ground-skyline';
+    const share: N = attribute('share', 'vec4');
+    // (as far off as this, streets and roofs have run together; by night the streets still glow under their lamps)
+    const col: N = mix(vec3(0.15, 0.148, 0.142), vec3(0.04, 0.055, 0.022), share.x);
+    mat.colorNode = vec4(mix(col, vec3(0.012, 0.02, 0.016), share.y).mul(float(1).sub((wetness as N).mul(0.3))), 1);
+    mat.emissiveNode = vec3(1, 0.86, 0.66).mul(share.z).mul(FACADE.street as N).mul(0.35);
+    // (sunk under the sheets, which lie on the survey itself)
+    mat.positionNode = positionLocal.sub(vec3(0, 1.2, 0));
+    const m = new THREE.Mesh(g, mat);
+    m.name = 'terrain-far';
+    m.receiveShadow = true;
+    return m;
+  }
+
+  dispose() {
+    for (const m of this.group.children as THREE.Mesh[]) m.geometry.dispose(), (m.material as THREE.Material).dispose();
+  }
+}
+
+const rnd = (a: N, b: N, c: N): N => {
+  const h: N = uint(a.toInt()).mul(uint(0x9e3779b1)).bitXor(uint(b.toInt()).mul(uint(0x85ebca6b))).bitXor(uint(c.toInt()).mul(uint(0xc2b2ae35))).toVar();
+  h.assign(h.bitXor(h.shiftRight(uint(15))).mul(uint(0x2c1b3c6d)));
+  h.assign(h.bitXor(h.shiftRight(uint(12))).mul(uint(0x297a2d39)));
+  h.assign(h.bitXor(h.shiftRight(uint(15))));
+  return float(h.shiftRight(uint(8))).div(16777216);
+};
+
+function skylineMaterial() {
+  const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.82 });
+  mat.name = 'city-skyline';
+  const box: N = attribute('box', 'vec4'), look: N = attribute('look', 'vec4'), P: N = positionGeometry;
+  const c: N = cos(look.x), s: N = sin(look.x);
+  const place = (v: N): N => {
+    const x: N = v.x.mul(box.z), z: N = v.z.mul(box.w);
+    return vec3(box.x.add(x.mul(c)).add(z.mul(s)), look.y.add(v.y.mul(look.z)), box.y.sub(x.mul(s)).add(z.mul(c)));
+  };
+  mat.positionNode = Fn(() => {
+    const n: N = normalLocal.toVar();
+    normalLocal.assign(vec3(n.x.mul(c).add(n.z.mul(s)), n.y, n.z.mul(c).sub(n.x.mul(s))));
+    positionPrevious.assign(place(positionPrevious));
+    return place(positionLocal);
+  })();
+  // places on a face in metres from its corner, and its storeys
+  const along: N = varying(mix(P.x.add(1).mul(box.z), P.z.add(1).mul(box.w), step(0.5, (attribute('normal', 'vec3') as N).x.abs()))), up: N = varying(P.y.mul(look.z)), side: N = varying((attribute('normal', 'vec3') as N).dot(vec3(1, 0, 2)).add(3));
+  const seed: N = varying(look.w), use: N = floor(seed), wall: N = step((normalWorldGeometry as N).y, 0.5);
+  const surface = Fn(() => {
+    const r1: N = fract(seed.mul(7.13)).toVar(), r2: N = fract(seed.mul(31.7)).toVar();
+    const office: N = step(use, 2.5).toVar();
+    const bay: N = mix(float(3.6), float(3.2), office), floorH: N = mix(float(2.95), float(3.9), office);
+    const u: N = along.div(bay), v: N = up.div(floorH), cell: N = vec2(floor(u), floor(v)).toVar();
+    // the share of a pixel a window covers, once windows are smaller than pixels
+    const fu: N = u.fwidth().max(1e-4), fv: N = v.fwidth().max(1e-4);
+    const glass: N = mix(float(0.42), float(0.62), r1.mul(office));
+    const train = (x: N, w: N, f: N): N => clamp(min(fract(x), w).sub(max(fract(x).sub(f), 0)).div(f), 0, 1).mul(step(f, 1)).add(w.mul(step(1, f)));
+    const win: N = train(u, glass.add(0.1), fu).mul(train(v, glass, fv)).mul(wall).toVar();
+    const id: N = seed.mul(4096).add(side.mul(131));
+    const lamp: N = rnd(cell.x, cell.y, id).toVar();
+    // offices are lit by the floor, flats by the room
+    const storey: N = rnd(cell.y, id, float(7));
+    const lit: N = mix(step(0.62, lamp), mix(step(0.5, storey), step(0.4, lamp), 0.5), office);
+    const many: N = smoothstep(0.7, 1.6, max(fu, fv));
+    const share: N = mix(lit, mix(float(0.36), float(0.5), office), many);
+    const tone: N = mix(vec3(0.3, 0.29, 0.275), mix(vec3(0.2, 0.17, 0.145), vec3(0.42, 0.41, 0.39), r2), 0.6).mul(r1.mul(0.5).add(0.6));
+    const body: N = mix(tone, vec3(0.03, 0.035, 0.04), win.mul(0.9));
+    const roof: N = vec3(0.2, 0.2, 0.195).mul(r2.mul(0.5).add(0.7));
+    return vec4(mix(roof, body, wall), win.mul(share).mul(0.55));
+  });
+  const S: N = surface().toVar('skylineSurface');
+  mat.colorNode = vec4(S.xyz.mul(float(1).sub((wetness as N).mul(0.2))), 1);
+  const lampTone: N = mix(vec3(1, 0.76, 0.5), vec3(0.88, 0.95, 1), step(0.45, fract(seed.mul(31.7))));
+  mat.emissiveNode = lampTone.mul(S.w).mul(FACADE.room as N).mul(FACADE.lit as N);
+  mat.roughnessNode = mix(float(0.86), float(0.3), S.w);
+  return mat;
+}

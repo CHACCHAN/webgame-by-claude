@@ -14,6 +14,10 @@
 $release = [
     'edwards' => true,
     'tanks' => true,
+    // (the free mode's street trees: nothing the server lists)
+    'citytrees' => false,
+    // (the free mode's traffic: nothing the server lists)
+    'cityfleet' => false,
 ];
 $open = fn (array $list): array => array_filter($list, fn (array $e): bool => ! isset($e['release']) || $release[$e['release']]);
 
@@ -131,6 +135,45 @@ return [
         'start_delay_ms' => 6_000,
         // rooms idle longer than this are removed when new rooms are created
         'room_ttl_minutes' => 120,
+    ],
+
+    // The free mode (App\Services\RoamStreet): players share the streets of a city, `max_players` at most in one
+    // street scene (a "world", with a code friends come in by), and ask whom they meet for a battle
+    'roam' => [
+        // the cities, and the ground each covers: metres from its middle to the east / west and to the south / north
+        'cities' => [
+            'shinjuku' => ['name' => '新宿区', 'half_x' => 4096, 'half_z' => 3584],
+        ],
+        'max_players' => 24,
+        // every game reports itself this often; who is not heard of for `silent_ms` has gone (a tab in the background
+        // still gets its timers once a minute)
+        'beat_ms' => 25_000,
+        'silent_ms' => 90_000,
+        // a battle request: how many can be asked at once, how long it stays open, and how long the asker has to wait
+        // before asking the same player again after a no
+        'max_asked' => 3,
+        'ask_ms' => 25_000,
+        'cooldown_ms' => 30_000,
+        // from the last yes to the green light: everybody is put on the grid, then the countdown
+        'start_delay_ms' => 9_000,
+        // a route through the city (App\Support\RoamRoute)
+        'route' => ['min_m' => 400, 'max_m' => 8_000, 'max_points' => 200, 'max_checkpoints' => 24],
+        // a battle nobody finishes is over a minute after the time the route takes at this speed (m/s); once the first
+        // one is home the others have half of that one's time left, at least `close_ms`
+        'slowest_mps' => 5,
+        'close_ms' => 45_000,
+        // what each vehicle does flat out on the level (km/h): the floor of a time is the route at 1.1 times that. The
+        // figures are the simulation's own (frontend vehicle/vehicleStats.json; a vitest compares them). A vehicle
+        // of App\Support\Vehicles::inCity without a figure here would have no floor: the vitest wants one for each
+        'top_kmh' => [
+            'hayate' => 173, 's15' => 205, 'shiden' => 230, 'supra' => 224, 'raijin' => 222, 'r34' => 225,
+            'cybertruck' => 210, 'u9' => 503, 'su7' => 266,
+            'nsr250r' => 187, 'ninjah2' => 330, 'hayabusa' => 314,
+            'type10' => 71, 'type16' => 100, 'leopard2a5' => 71, 'm1a2' => 68, 't14' => 81,
+            'jr209' => 110, 'e231' => 120, 'e233' => 120, 'e235' => 120, 'keikyu1000' => 130, 'tobu30000' => 120,
+            'tobu50000' => 120, 'tobu80000' => 120, 'tobu90000' => 120, 'e5' => 320, 'l0' => 501,
+            'roach' => 1227,
+        ],
     ],
 
     // Ghost recordings: max decoded payload size (bytes) and sampling bounds.

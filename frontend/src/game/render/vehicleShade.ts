@@ -449,6 +449,26 @@ export function beamShade(P: N, L: N, own: N, lit: N): N {
   return mix(float(1), seen, s.beam).clamp();
 }
 
+/** the vehicle the reflections are taken round (`reflectionProbe.ts`): its first slot in the list and how many (`Game.followReflections`) */
+export const shownBody = { slot: 0, slots: 0 };
+let own: N = null;
+/**
+ * How much of what lies `reach` metres from `P` along `D` (world, unit) is seen past the shown vehicle's own body, for
+ * a mirror image taken from the cube, which does not hold that vehicle. `spread`: half the width of a rough image as a
+ * share of the distance.
+ */
+export function pastShown(P: N, D: N, reach: N, spread: N): N {
+  own ??= (uniform(new THREE.Vector2()) as N).setGroup(renderGroup).onRenderUpdate((_: unknown, self: { value: THREE.Vector2 }) => void self.value.set(shownBody.slot, shownBody.slot + shownBody.slots));
+  const seen: N = float(1).toVar(), d: N = D.mul(reach).toVar();
+  const parts = { name: 'part', start: int(own.x), end: int(own.y), type: 'int', condition: '<' } as const;
+  Loop(parts, ({ part }: Record<string, N>) => {
+    const b = box(part), o: N = b.at(P).toVar();
+    const soft: N = u().edge.add(o.length().mul(spread)).max(1e-3).toVar();
+    seen.mulAssign(mix(float(1), smoothstep(soft.negate(), soft, clearanceNode(o, b.along(d), b.half)), b.weight));
+  });
+  return seen;
+}
+
 let sky: N = null;
 /**
  * The ground's `aoNode`: what the vehicles leave of the sky's light at the pixel. ONE node for every material that
@@ -581,6 +601,21 @@ export function measureBox(frame: THREE.Object3D, of: THREE.Object3D = frame, op
  * between the two heights and count for neither. Null when the model gives no roof (then one box is better).
  */
 export function measureCar(frame: THREE.Object3D, of: THREE.Object3D = frame): ShadeBox[] | null {
+  const steps = measuringCar(frame, of);
+  for (;;) {
+    const s = steps.next();
+    if (s.done) return s.value;
+  }
+}
+
+/** vertices read in one step of `measuringCar` */
+const PIECE = 20_000;
+
+/**
+ * `measureCar` a piece at a time: all of a car's 120 000 vertices at once, by code that has not run before, stopped the
+ * free mode's picture for 50–100 ms when the first car of a model came by. The car must not move meanwhile.
+ */
+export function* measuringCar(frame: THREE.Object3D, of: THREE.Object3D = frame): Generator<void, ShadeBox[] | null> {
   frame.updateWorldMatrix(true, true);
   of.updateWorldMatrix(true, true);
   _inv.copy(frame.matrixWorld).invert();
@@ -597,22 +632,34 @@ export function measureCar(frame: THREE.Object3D, of: THREE.Object3D = frame): S
     for (const c of o.children) walk(c);
   };
   walk(of);
-  const at = new Float32Array(n * 3), v = new THREE.Vector3();
+  const at = new Float32Array(n * 3);
   let k = 0, y0 = Infinity, y1 = -Infinity, za = Infinity, zb = -Infinity;
-  for (const { position, matrix } of parts)
-    for (let i = 0; i < position.count; i++, k += 3) {
-      v.fromBufferAttribute(position, i).applyMatrix4(matrix).toArray(at, k);
-      y0 = Math.min(y0, v.y), y1 = Math.max(y1, v.y), za = Math.min(za, v.z), zb = Math.max(zb, v.z);
+  for (const { position, matrix } of parts) {
+    // (off the buffer itself: three.js' getters took 25–130 ms for a car's 120 000 vertices, a whole stop of the picture)
+    const own = 'data' in position ? position : null, array = (own ? own.data.array : position.array) as Float32Array | Int16Array;
+    const stride = own ? own.data.stride : position.itemSize, e = matrix.elements;
+    // (whole numbers stand for −1…1)
+    const full = position.normalized ? Math.round(1 / THREE.MathUtils.denormalize(1, array)) : 1, least = position.normalized ? -1 : -Infinity;
+    for (let i = 0, j = own?.offset ?? 0; i < position.count; i++, j += stride, k += 3) {
+      if (k && k % (3 * PIECE) === 0) yield;
+      const px = Math.max(least, array[j] / full), py = Math.max(least, array[j + 1] / full), pz = Math.max(least, array[j + 2] / full);
+      const x = e[0] * px + e[4] * py + e[8] * pz + e[12], y = e[1] * px + e[5] * py + e[9] * pz + e[13], z = e[2] * px + e[6] * py + e[10] * pz + e[14];
+      at[k] = x, at[k + 1] = y, at[k + 2] = z;
+      y0 = Math.min(y0, y), y1 = Math.max(y1, y), za = Math.min(za, z), zb = Math.max(zb, z);
     }
+  }
   if (!(y1 - y0 > 0.3)) return null;
   const yBelt = y0 + CAR_BELT * (y1 - y0), yRoof = y0 + CAR_ROOF * (y1 - y0);
   // what stands above the roof's line, by slices along the car
   const bins = Math.max(1, Math.ceil((zb - za) / ROOF_SLICE)), count = new Uint32Array(bins);
   const slice = (z: number) => Math.min(bins - 1, Math.floor((z - za) / ROOF_SLICE));
-  for (let i = 0; i < n * 3; i += 3) if (at[i + 1] >= yRoof) count[slice(at[i + 2])]++;
-  // the body below the belt, and its middle along the car
+  // … and the body below the belt, and its middle along the car
   const low = new THREE.Box3(), top = new THREE.Box3();
-  for (let i = 0; i < n * 3; i += 3) if (at[i + 1] <= yBelt) low.expandByPoint(v.fromArray(at, i));
+  for (let i = 0; i < n * 3; i += 3) {
+    if (i % (3 * PIECE) === 0) yield;
+    if (at[i + 1] >= yRoof) count[slice(at[i + 2])]++;
+    if (at[i + 1] <= yBelt) widen(low, at[i], at[i + 1], at[i + 2]);
+  }
   if (low.isEmpty()) return null;
   const middle = slice((low.min.z + low.max.z) / 2);
   // the run of slices (gaps of up to `ROOF_GAP` bridged) nearest the middle
@@ -635,8 +682,10 @@ export function measureCar(frame: THREE.Object3D, of: THREE.Object3D = frame): S
   // (a run shorter than a quarter of the car: a model too coarse to tell its roof from its wing; all of it then)
   const whole = (best.to - best.from + 1) * ROOF_SLICE < 0.25 * (zb - za);
   for (let i = 0; i < n * 3; i += 3) {
-    v.fromArray(at, i);
-    if (v.y >= yRoof && (whole || (slice(v.z) >= best.from && slice(v.z) <= best.to))) top.expandByPoint(v);
+    if (i % (3 * PIECE) === 0) yield;
+    if (at[i + 1] < yRoof) continue;
+    const z = slice(at[i + 2]);
+    if (whole || (z >= best.from && z <= best.to)) widen(top, at[i], at[i + 1], at[i + 2]);
   }
   if (top.isEmpty()) return null;
   low.min.y = y0;
@@ -645,6 +694,15 @@ export function measureCar(frame: THREE.Object3D, of: THREE.Object3D = frame): S
   top.max.y = y1;
   const box = (b: THREE.Box3): ShadeBox => ({ node: frame, center: b.getCenter(new THREE.Vector3()), half: b.getSize(new THREE.Vector3()).multiplyScalar(0.5) });
   return [box(low), box(top)];
+}
+
+function widen({ min, max }: THREE.Box3, x: number, y: number, z: number) {
+  if (x < min.x) min.x = x;
+  if (y < min.y) min.y = y;
+  if (z < min.z) min.z = z;
+  if (x > max.x) max.x = x;
+  if (y > max.y) max.y = y;
+  if (z > max.z) max.z = z;
 }
 /**
  * A car's belt line and the line above which its roof is looked for, as shares of its height (`measureCar`; the

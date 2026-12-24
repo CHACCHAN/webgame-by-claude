@@ -1,0 +1,128 @@
+// Values a built shader reads where they were never set: three.js (0.186) puts a node that is used more than once into a
+// variable at its first use, and when that first use is inside an `If`, the branch next to it (or what comes after it)
+// reads the variable as 0. No error, no warning: a sign is plain red, a puddle dry. This collects the WGSL of every
+// shader the game builds on the way through the places named and lists such reads.
+//   URL=http://127.0.0.1:4173/ PLACES=garage,oboro-downhill,shinjuku [TOD=night,rain,dawn] node tools/shader-branches.cjs [out dir]
+// PLACES: `garage`, a course's id (a race's start on it; `shinjuku`: the free mode's town). With an out dir the shaders
+// found faulty are written there. Exit 1 when there is one.
+// The cure in the TSL: `.toVar()` before the `If` for whatever two branches share; what is used only by `.grad(…)` is not
+// seen by three.js' analysis and must be set by `.assign(…)` there.
+const fs = require('fs');
+const path = require('path');
+
+const OUT = process.argv[2], URL_ = process.env.URL || 'http://127.0.0.1:4173/';
+const PLACES = (process.env.PLACES || 'garage,oboro-downhill,shinjuku').split(','), TODS = (process.env.TOD || 'night').split(',');
+
+/** the reads of a shader's variables that no write leads to: [variable, line, text] */
+function strayReads(code) {
+  const lines = code.split('\n'), vars = new Set();
+  for (const l of lines) {
+    const m = /^\s*var<private>\s+(\w+)\s*:/.exec(l);
+    if (m) vars.add(m[1]);
+  }
+  const start = lines.findIndex((l) => /^@(fragment|vertex|compute)/.test(l.trim()));
+  if (start < 0) return [];
+  // a block: what is set in it; `other`: what the branch before an `else` set
+  const blocks = [{ set: new Set(), kind: 'main' }], found = [], told = new Set();
+  const known = (v) => blocks.some((b) => b.set.has(v));
+  const close = (chain) => {
+    const b = blocks.pop(), up = blocks[blocks.length - 1];
+    if (!up) return null;
+    if (chain) return { set: b.other ? new Set([...b.set].filter((v) => b.other.has(v))) : b.set, had: true };
+    if (b.kind === 'plain') for (const v of b.set) up.set.add(v);
+    if (b.kind === 'else' && b.other) for (const v of b.set) if (b.other.has(v)) up.set.add(v);
+    // (a loop that never runs sets nothing, but three.js' loops here always do)
+    if (b.kind === 'loop') for (const v of b.set) up.set.add(v);
+    return null;
+  };
+  let body = false;
+  for (let i = start; i < lines.length; i++) {
+    const text = lines[i].trim();
+    if (!body) {
+      if (/->\s*\w[\w<>]*\s*\{$|\)\s*\{$/.test(text)) body = true;
+      continue;
+    }
+    if (!text || text.startsWith('//')) continue;
+    const reads = (s) => {
+      for (const m of s.matchAll(/(?<![\w.])([A-Za-z_]\w*)/g)) {
+        const v = m[1];
+        if (!vars.has(v) || known(v) || told.has(v)) continue;
+        told.add(v), found.push([v, i + 1, text.slice(0, 200)]);
+      }
+    };
+    let m;
+    if ((m = /^\}\s*else\s+if\s*\((.*)\)\s*\{$/.exec(text))) {
+      const last = close(true);
+      reads(m[1]);
+      blocks.push({ set: new Set(), kind: 'else', other: last && last.set, chain: true });
+    } else if (/^\}\s*else\s*\{$/.test(text)) {
+      const last = close(true);
+      blocks.push({ set: new Set(), kind: 'else', other: last && last.set });
+    } else if ((m = /^if\s*\((.*)\)\s*\{$/.exec(text))) reads(m[1]), blocks.push({ set: new Set(), kind: 'if' });
+    else if ((m = /^(?:for|while)\s*\((.*)\)\s*\{$/.exec(text))) reads(m[1]), blocks.push({ set: new Set(), kind: 'loop' });
+    else if (/^loop\s*\{$/.test(text)) blocks.push({ set: new Set(), kind: 'loop' });
+    else if (text === '{') blocks.push({ set: new Set(), kind: 'plain' });
+    else if (/^\}[;,]?$/.test(text)) close(false);
+    else if ((m = /^([A-Za-z_]\w*)((?:\.\w+|\[[^\]]*\])*)\s*=(?!=)\s*(.*)$/.exec(text))) {
+      reads(m[3]);
+      if (vars.has(m[1])) blocks[blocks.length - 1].set.add(m[1]);
+    } else reads(text);
+    if (!blocks.length) break;
+  }
+  return found;
+}
+
+async function main() {
+  const { chromium, executablePath } = require('./browser.cjs');
+  const browser = await chromium.launch({ executablePath, headless: true, args: ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU'] });
+  const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });
+  await ctx.route((url) => url.pathname.startsWith('/api/'), (r) => r.abort());
+  const page = await ctx.newPage();
+  await page.addInitScript((s) => {
+    localStorage.setItem('touge-settings', JSON.stringify({ state: s, version: 1 }));
+    window.__wgsl = [];
+    if (!window.GPUDevice) return;
+    const make = GPUDevice.prototype.createShaderModule;
+    GPUDevice.prototype.createShaderModule = function (d) {
+      window.__wgsl.push([d.label || '', d.code]);
+      return make.call(this, d);
+    };
+  }, { quality: process.env.QUALITY || 'ultra', resolutionScale: 1, timeOfDay: TODS[0], masterVolume: 0, sfxVolume: 0, musicVolume: 0, courseId: 'oboro-downhill', ...(process.env.SET ? JSON.parse(process.env.SET) : {}) });
+  await page.goto(URL_);
+  await page.waitForFunction(() => window.__game && window.__game.phase === 'attract', null, { timeout: 240000 });
+  for (const place of PLACES) {
+    await page.evaluate(async ([p, tods]) => {
+      const g = window.__game, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      if (p === 'garage') return g.showGarage('r34'), wait(3000);
+      await g.switchCourse(p);
+      if (p === 'shinjuku') g.startRoam({ carId: 'r34' });
+      else g.startRace({ mode: 'free', carId: 'r34', timeOfDay: tods[0] });
+      for (let i = 0; i < 600 && !['roam', 'countdown', 'racing'].includes(g.phase); i++) await wait(200);
+      for (const t of tods) g.applyTimeOfDay(t), await wait(3500);
+    }, [place, TODS]);
+    console.log(place, await page.evaluate(() => [window.__game.phase, window.__wgsl.length]));
+  }
+  const all = await page.evaluate(() => window.__wgsl);
+  await browser.close();
+  const seen = new Set();
+  let bad = 0;
+  if (OUT) fs.mkdirSync(OUT, { recursive: true });
+  for (const [label, code] of all) {
+    if (seen.has(code)) continue;
+    seen.add(code);
+    const found = strayReads(code);
+    if (!found.length) continue;
+    bad++;
+    console.log(`\n${label || '(no name)'}: ${found.length} read before they are set`);
+    for (const [v, line, text] of found.slice(0, 8)) console.log(`  ${v} line ${line}: ${text}`);
+    if (OUT) fs.writeFileSync(path.join(OUT, `${bad}-${(label || 'shader').replace(/[^\w-]+/g, '_').slice(0, 60)}.wgsl`), code);
+  }
+  console.log(`\n${seen.size} different shaders, ${bad} with stray reads`);
+  process.exitCode = bad ? 1 : 0;
+}
+
+module.exports = { strayReads };
+if (require.main === module) main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

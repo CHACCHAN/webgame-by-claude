@@ -1,5 +1,6 @@
 /* The interface's design tokens: every colour, glow, size, corner cut, duration and easing the screens use is named
-   here (component styles hold no literal colour). The look: a tuner's telemetry terminal over the live scene.
+   here (component styles hold no literal colour; the vehicles' instruments have a palette of their own:
+   instruments.css). The look: a tuner's telemetry terminal over the live scene.
    Colours are rgb triplets so that any transparency can be taken from them: rgb(var(--c-cyan) / 0.3). */
 :root {
   /* ---- colour */
@@ -14,6 +15,15 @@
   --c-green: 70 255 166; /* ready, ok, faster */
   --c-silver: 205 216 230;
   --c-bronze: 224 142 94;
+  /* the seats of the free mode: eight hues, each in three shapes (ui/roam/marks.ts) */
+  --c-seat-0: 82 156 255;
+  --c-seat-1: 255 96 88;
+  --c-seat-2: 238 242 247;
+  --c-seat-3: 128 226 88;
+  --c-seat-4: 188 134 255;
+  --c-seat-5: 255 154 46;
+  --c-seat-6: 246 226 92;
+  --c-seat-7: 255 142 208;
   --c-white: 255 255 255;
   --c-black: 0 0 0;
   /* the three skies of the conditions cards */

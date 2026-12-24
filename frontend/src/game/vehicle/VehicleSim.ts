@@ -1,7 +1,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { clamp, damp, lerp, smoothstep } from '../util/math';
 import { type CarSpec, torqueAt } from './carSpecs';
-import { kindOf } from './kinds';
+import { kindOf, traitsOf } from './kinds';
 import { RideMotion, TYRE_FORCE_LIFT } from './ride';
 import { TRACTION_RISE } from './vvvf';
 import { bikeLimits } from './bikes';
@@ -18,6 +18,14 @@ export interface VehicleInput {
   shiftDown?: boolean;
   /** held on the line (countdown): brakes on, the engine revs freely, never into reverse */
   hold?: boolean;
+  /**
+   * which way the vehicle is set to go, by a selector of its own (a train's reverser on a touch screen; +1 ahead, −1
+   * back): the two pedals then do the same both ways, and a brake left on asks for nothing. 0 / none: as with the keys,
+   * where the brake held at a standstill goes over into reverse and the pedals swap roles there
+   */
+  way?: -1 | 0 | 1;
+  /** nobody at the controls (the free mode): once it stands it keeps its place, on any hill, until something pushes it */
+  park?: boolean;
 }
 
 export const emptyInput = (): VehicleInput => ({ throttle: 0, brake: 0, steer: 0, handbrake: false });
@@ -54,6 +62,7 @@ const UP = new Vector3(0, 1, 0);
 const _v = new Vector3(), _f = new Vector3(), _lat = new Vector3(), _r = new Vector3(), _w = new Vector3();
 const _imp = new Vector3(), _p = new Vector3(), _n = new Vector3(), _away = new Vector3();
 const _q = new Quaternion(), _qs = new Quaternion();
+const bodyGroups = (ground: boolean) => groups(GROUP_CAR, (ground ? GROUP_GROUND : 0) | GROUP_WALL | GROUP_CAR | GROUP_PROXY);
 
 /**
  * Raycast vehicle on top of a Rapier rigid body with a custom, arcade-leaning
@@ -66,7 +75,10 @@ export class VehicleSim {
   readonly collider: RAPIER.Collider;
   readonly wheels: WheelState[] = [];
   private readonly physics: PhysicsWorld;
+  private readonly castGround: PhysicsWorld['castGround'];
   private readonly ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+  /** the body meets the ground (always, unless the world is `wheelsOnly`: then once the vehicle is on its side) */
+  private lies: boolean;
 
   input: VehicleInput = emptyInput();
   assist: AssistLevel = 1;
@@ -143,6 +155,9 @@ export class VehicleSim {
 
   constructor(physics: PhysicsWorld, spec: CarSpec, position: Vector3, heading: number) {
     this.physics = physics;
+    // (tools and tests put a vehicle on a bare Rapier world: `{ world }`)
+    this.castGround = (physics.castGround ?? PhysicsWorld.prototype.castGround).bind(physics);
+    this.lies = !physics.wheelsOnly;
     this.spec = spec;
     if (kindOf(spec) === 'car') this.ride = new RideMotion(spec);
     const { width, height, length } = spec.size;
@@ -187,7 +202,7 @@ export class VehicleSim {
     this.collider = physics.world.createCollider(
       RAPIER.ColliderDesc.roundCuboid(width / 2 - 0.08, height / 2 - 0.08, length / 2 - 0.08, 0.08)
         .setMassProperties(m, { x: 0, y: comY, z: spec.comForward }, inertia, { x: 0, y: 0, z: 0, w: 1 })
-        .setCollisionGroups(groups(GROUP_CAR, GROUP_GROUND | GROUP_WALL | GROUP_CAR | GROUP_PROXY))
+        .setCollisionGroups(bodyGroups(this.lies))
         .setFriction(0.15)
         .setRestitution(0.1),
       this.body,
@@ -315,9 +330,14 @@ export class VehicleSim {
     return this.spec.gears.length;
   }
 
+  /** a gear change is under way (the clutch is open and the engine's drive cut) */
+  get shifting() {
+    return this.shiftTimer > 0;
+  }
+
   /** The brake pedal drives the car in reverse. Record the same switch the model displays. */
   get stopLights() {
-    return !!this.input.hold || this.input.handbrake || (this.gear === -1 ? this.input.throttle : this.input.brake) > 0.2;
+    return !!this.input.hold || this.input.handbrake || (this.gear === -1 && !this.input.way ? this.input.throttle : this.input.brake) > 0.2;
   }
 
   private gearRatio(g = this.gear) {
@@ -334,6 +354,7 @@ export class VehicleSim {
     this.prevPosition.copy(this.position);
     this.prevQuaternion.copy(this.quaternion);
     this.syncState();
+    if (this.physics.wheelsOnly && this.lies !== this.up.y < 0.5) this.collider.setCollisionGroups(bodyGroups((this.lies = !this.lies)));
     if (this.carried) {
       // in the air: only what the gauges, the sound and the camera read
       this.speed = this.forwardSpeed = this.velocity.length();
@@ -374,11 +395,18 @@ export class VehicleSim {
       this.shiftTimer = 0;
       this.shiftCooldown = this.autoShift ? LAUNCH_SETTLE : 0;
       brake = 1;
+    } else if (inp.way) {
+      // (the selector is moved at a standstill)
+      this.reverseTimer = 0;
+      if (this.gear !== 0 && Math.sign(this.gear) !== inp.way && Math.abs(fwdSpeed) < 0.6) this.gear = inp.way;
     } else if (this.gear === -1) {
       // in reverse the pedals swap roles
       [throttle, brake] = [brake, throttle];
+      throttle *= clamp(8 + (8 * fwdSpeed) / traitsOf(spec).astern, 0, 1);
       if (inp.throttle > 0.1 && fwdSpeed > -1) this.gear = 1;
-    } else if (inp.brake > 0.3 && inp.throttle < 0.1 && fwdSpeed < 0.6) {
+    } else if (!spec.jet && !inp.park && inp.brake > 0.3 && inp.throttle < 0.1 && fwdSpeed < 0.6) {
+      // (a fighter has no reverse: its brakes hold it. The swapped pedals used to run its engines up to full
+      // afterburner under a held brake)
       this.reverseTimer += dt;
       if (this.reverseTimer > 0.35) {
         this.gear = -1;
@@ -514,7 +542,6 @@ export class VehicleSim {
     }
 
     // ---------------- wheels
-    const world = this.physics.world;
     const restLen = spec.suspension.rest;
     const com = body.worldCom();
     const lin = this.velocity;
@@ -572,15 +599,7 @@ export class VehicleSim {
       ray.origin = { x: origin.x, y: origin.y, z: origin.z };
       ray.dir = { x: dir.x, y: dir.y, z: dir.z };
       const r = w.radius;
-      const hit = world.castRayAndGetNormal(
-        ray,
-        restLen + r,
-        true,
-        undefined,
-        groups(GROUP_CAR, GROUP_GROUND),
-        undefined,
-        body,
-      );
+      const hit = this.castGround(ray, restLen + r, body);
       w.steer = w.front ? steerAngle : 0;
       const prevCompression = w.compression;
       if (!hit) {
@@ -916,6 +935,8 @@ export class VehicleSim {
       return;
     }
     this.softenWallHit(dt);
+    if (this.input.park) this.stayPut();
+    else this.stood = null;
     this.syncState();
     const dv = _v.copy(this.velocity).sub(this.lastVel).length() / dt;
     // anything well above braking/cornering accelerations is an impact: 3 g, or a quarter past what the tyres can give
@@ -926,6 +947,27 @@ export class VehicleSim {
     const hard = Math.max(30, tyres * 1.25);
     this.impact = dv > hard ? Math.min(1, (dv - hard) / 120) : 0;
     this.lastVel.copy(this.velocity);
+  }
+
+  /** where it was left standing */
+  private stood: { x: number; z: number } | null = null;
+  /**
+   * `VehicleInput.park`: brakes alone let a vehicle creep down a street (they answer to its speed, the tyres' side grip
+   * to a slip angle), and a train's do not hold it on a real hill at all. Once it stands it is kept on its spot; what
+   * pushes it off is met by the brakes.
+   */
+  private stayPut() {
+    const at = this.body.translation(), v = this.body.linvel(), w = this.body.angvel(), speed = Math.hypot(v.x, v.z);
+    if (!this.stood && speed < 0.15 && Math.abs(w.y) < 0.1 && this.wheels.some((k) => k.grounded)) this.stood = { x: at.x, z: at.z };
+    if (!this.stood) return;
+    if (speed > 0.3 || Math.hypot(this.stood.x - at.x, this.stood.z - at.z) > 0.08) {
+      this.stood = null;
+      return;
+    }
+    // (what one step's pull moved it is taken back: a tenth of a millimetre)
+    this.body.setTranslation({ x: this.stood.x, y: at.y, z: this.stood.z }, true);
+    this.body.setLinvel({ x: 0, y: v.y, z: 0 }, true);
+    this.body.setAngvel({ x: w.x, y: 0, z: w.z }, true);
   }
 
   /** Is the car upside down or on its side? */

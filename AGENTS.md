@@ -18,9 +18,11 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   - `src/game/` engine code, DOM-free where possible so it runs in Node for headless sims:
     `track/` (course design, Track centerline, terrain, road geometry), `vehicle/` (PhysicsWorld, VehicleSim, specs),
     `ai/` (RacingLine, AIDriver), `race/Ghost.ts` (record/playback/codec), `render/` (scenery, environment, car models),
+    `city/` (Shinjuku for the free mode, streamed in tiles: `docs/SHINJUKU.md`),
     `camera/`, `audio/` (WebAudio synth), `fx/`, `Game.ts` (orchestrator, phases).
   - `src/ui/` React screens + HUD; `src/store/` zustand stores; `src/api/client.ts`.
   - `tools/` Node/TS dev scripts that import `../src/` (`sim-run`, `handling-feel`, `plot-track`, `shots`, `gpu-errors`, `blender-models.cjs`, …); `tsconfig.json` splits `tsconfig.app.json` (browser) and `tsconfig.node.json` (Vite/tools/tests).
+  - `tools/city/` the survey of Shinjuku → `public/city/shinjuku/` (its steps, sources and licences: `docs/SHINJUKU.md`).
 - `tools/` top-level offline asset pipelines: `tools/blender/` (3D models & `fitdata/`), `tools/vvvf/` (VVVF YAML), `tools/vvvf-ref/` (C# reference).
 - `e2e/` Playwright tests (`e2e/tsconfig.json`). `Dockerfile` + `docker/rootfs/` (the one non-root `www-data` production image: nginx :8000 + PHP-FPM 8.3 + Reverb + `tts-fetch.sh` + `backup-once.sh`) + `docker/certs/`,
   `charts/touge-nocturne/` (the k3s Helm chart), `.devcontainer/` (the development container),
@@ -275,6 +277,37 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   vehicle before showing it (`Game.showGarage` → `compileObject`, the old one stays meanwhile, `garagePending`,
   4 s fallback; an object compile takes the whole object as in view): whatever reads `garageCar` straight after
   `showGarage` must wait for the vehicle (v2.7.1: first Su-47 270 → 70 ms, first car 185 → 80 ms).
+- **A value used twice in a TSL shader goes into a variable at its first use** (three.js 0.186). First used inside an
+  `If` or on one side of a `select`, it is set there only: the branch beside it and the code after it read 0, and nothing
+  says so (Shinjuku's ground had no normal, so no sun and no moon, beyond its light map; a hedge's mask ate the leaves).
+  Cure: `.toVar()` before the `If`; in a `maskNode` sums, `mix` and `step` instead of `select`; for what goes only into
+  `.grad(…)` a `vec2(0, 0).toVar()` before and `.assign(…)` inside. (A plain number where a node's `.mul` is called
+  fails only at run time: `float(0)`.) After a change of a shader:
+  `PLACES=garage,oboro-downhill,shinjuku TOD=night,rain,dawn node tools/shader-branches.cjs` reads every shader the game
+  builds there and must find no such read.
+- Shinjuku (`src/game/city/`; read `docs/SHINJUKU.md` before touching it or `tools/city/`): workers build the tiles near
+  the player from the packed survey, DOM-free and from the place alone (the same town for everyone); a tile is five merged
+  meshes; no light, material or texture per tile. What stands in the streets keeps to the survey, 道路標識令 and invented
+  names. After a new pack run `tools/city/boards.cjs`, then `city*.test.ts`. Look at it with `tools/city-look.cjs` (views
+  from the driver's seat, by street name: `tools/city/eyes.ts`), drive it without a screen with `tools/city/drive.ts`,
+  weigh it with `tools/city/weigh.ts`.
+  The street trees (`city/planting.ts` in the workers, `city/trees.ts` on the page; sheets in `docs/visuals/city-trees/`)
+  are behind the release switch `citytrees`; the workers learn it from `Hello.planted`. The forest's code draws them
+  (`Forest` with `town: true`) from pools of a fixed size: nothing is made while driving, and `cityTrees.test.ts` counts
+  the pools against the pack. What hung in a tile that goes is let go through `release(group)` (`CityStream.ts`): three.js
+  0.186 keeps every drawn mesh with its arrays until the mesh or its material dispatches `dispose`.
+- Free mode (`src/game/roam/`, `src/ui/roam/`, `store/roam.ts`, `game/net/RoamNet.ts`; server `RoamController`,
+  `Services/RoamStreet.php`, `config/game.php` `roam`: its rules and figures; the file headers say how each part works).
+  `ui/roam/link.ts` is the only place that loads the town, starts a stay (`driveOff`), changes the vehicle, leaves
+  (`closeTown`) or comes back from a course battle (`returnToTown`). Phase `'roam'`; `game.roam` = `RoamDrive`, one per
+  stay; `game.roamMemory` outlives it. The network and the shared clock are injected (`game.roamNet`,
+  `game.roamClock`): engine modules never import the store. `RoamScreen` / `RoamHud` mount instruments, maps and touch
+  buttons themselves; per-frame figures go to the DOM from RoamHud's loop. Keys: `RoamScreen.act`; the pad's cross up is
+  the camera's. A newcomer is built in steps (`RoamPeers` → `warmUp` → compile): an arrival must not cost a frame.
+  Another vehicle starts in the garage's stand (`cityStand`), only the same one where it was left. An untouched
+  vehicle stays where it is (`pedals.ts`, `VehicleSim.stayPut`). `Game.worldless`: a town or course that did not come
+  leaves no world standing. Checks: `tools/roam-smoke.ts`, `tools/roam-stack.ts` (throw-away Laravel + Reverb),
+  `e2e/tests/roam.spec.ts`; `?autodrive=1` = a chauffeur, `window.__roam`, `__roamUi`.
 - Ground, road and roadside at quality medium and up (`surfaceDetail` 1–3 in `store/settings.ts`; 0 = `low`, the old
   plain path `plainRoadside` / `plainTerrainMaterial`): `render/terrainMaterial.ts` (`groundMaterial`: photo layers
   blended by slope, height and the `surf` vertex attribute), `render/roadMaterial.ts` (`roadSurface`: wear, markings
@@ -292,8 +325,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `--render` does not work for this kind: run the script with `--out <dir> --render <dir>`.
   A cut-out or line thinner than a pixel flickers under the upscaler (the rockfall net): dissolve it by `fwidth` of
   its UV, keep thin steel dark.
-- Forest (medium and up; `low` keeps the old trees: `vegetation.tier` `legacy` / `lite` / `full` in `store/settings.ts`): twelve own
-  species (`tools/blender/nature/<id>.py` + `nature_kit.py` → `public/models/nature/<id>.glb`, `.lite.glb` for
+- Forest (`vegetation.tier` in `store/settings.ts`: `compact` on low, `lite` on medium, `full` above): twelve own
+  species for the mountains and seven for Shinjuku's streets (`tools/blender/nature/<id>.py` + `nature_kit.py` → `public/models/nature/<id>.glb`, `.lite.glb` for
   medium; three levels + an impostor atlas each), drawn by `render/vegetation.ts` (`Forest`: chunks, a level per
   distance, levels swapped through a dither in the cutout, impostors as one mesh per species; read its header
   before touching it) and planted by `render/vegetationPlanting.ts` (species by altitude, slope and distance to the
@@ -596,7 +629,7 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `screens.css`, `picker.css`, `online.css`, `hud.css`; parts in `ui/kit.tsx`, the shell around every menu in
   `ui/Shell.tsx`). Colour: tokens only, as rgb triplets (`rgb(var(--c-cyan) / 0.3)`); cyan = focus and live data,
   magenta = rivals, others online, alerts, amber = medals and warnings, green = ready; no literal colour outside
-  `tokens.css`. Shape: a cut panel is one shared rule in `base.css` (`--c` cut, `--edge`, `--fill`): add a new
+  `tokens.css` (and `instruments.css`: the vehicles' dials). Shape: a cut panel is one shared rule in `base.css` (`--c` cut, `--edge`, `--fill`): add a new
   panel's class to that selector list. Type: Saira Variable for Latin and figures (width axis `--w-tight` /
   `--w-cond` / `--w-norm`, tabular figures), Zen Kaku Gothic New, Shippori Mincho for place names; 1rem follows the
   screen's height. Motion: durations and easings are tokens; entrances use `var(--kf-*)` so that `.motion-off` (the
@@ -655,6 +688,15 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `FocusFrame`) and the selected one's description and figures at the bottom left (`.cond-panel`: grip from the
   course's surface × `WET_GRIP`, lamps, sight); nothing may cover the road and the sky there (on a phone the panel
   stands above the two touch buttons).
+- Instruments (12-24; `docs/METERS.md`). `<VehicleCluster game vehicleId touch />` (`ui/hud/meters/`) is the one thing a
+  HUD mounts, inside a parent `.hud`; it reads `game.hud` (`hud.drive`, filled by `race/driveHud.ts`), never a race.
+  `useApp.driven` = whose instruments are up; `preloadCluster(id)` fetches the kind's chunk. Only what the simulation
+  knows moves. **Turn nothing by CSS while driving**: `stage.ts` draws `Moving` / `Needle` / `Carriage` on a canvas (a
+  changed rotation re-sorts the page's layers); lettering in a turning part is drawn as strokes. Figures and lamps
+  change on `readingBeat`. Colours: `theme/instruments.css` only. Touch controls: `hands.tsx` per kind; levers stay
+  where they are left; `VehicleInput.way` = a train's reverser. Key guide: `ui/controls.ts`. A fighter has no reverse.
+  A new vehicle needs its own cluster and its place in the kind's `index.tsx`. Check: `node tools/meters.cjs <out> [ids]`,
+  look at the sheets; cost: `node tools/meters-cost.cjs` at a load under 15.
 - Course select (`Menus.tsx` `CoursesScreen`, 11-12: the owner found the cards with grains under them added-on,
   proposed the sync below and chose this layout; **not too much on it: figures tire**, the owner's word): a list
   (`.crs-list`, the conditions screen's rows), the selected course's words and three figures bottom left
@@ -730,7 +772,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   vehicles out of `VEHICLE_ORDER` / `vehiclesFor`, and the server's `tracks` / `cars` leave out every entry with
   `'release' => '<name>'` (the whole list stays as `catalog` for tests). A check build with an entry on:
   `VITE_<NAME>=1 npm run build`, `<NAME>=1 npx tsx tools/…`, `<NAME>=1 npx vitest run`. `edwards` is on since 11-13,
-  `tanks` since 11-20 (v2.8.0); no entry is off now (`asked` stays for the next one). Backend tests set the switch
+  `tanks` since 11-20 (v2.8.0); `citytrees` (Shinjuku's street trees) and `cityfleet` (its own traffic) are off until
+  the owner has seen their sheets. Backend tests set the switch
   themselves (`TestCase::edwards(bool)`, `tanks(bool)`), so they hold either way.
 - Which vehicle runs where: ONE rule on the server, `App\Support\Vehicles` (`on($track)`, `allowedOn`, `fallback` =
   the course's first vehicle), read from `game.cars.<id>.courses` (none = everywhere); the game's side is
@@ -831,8 +874,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   cockpit, keeps 0.88: `STANDIN_GLASS`): the cockpits are seen. The game's spot light of a fighter is its taxi lamp:
   it goes out as the gear folds (`JetRig.taxiLamp`, intensity only). `thumbs.cjs` waits for a model still loading.
   The aircraft parked on the airfield (`airbaseScenery.ts`) and the course art are still the stand-in. Flames from
-  the nozzles, gear. Sound `audio/JetSound.ts` + worklet `jet.worklet.ts` (`tools/jet-wav.ts` renders it). HUD: N2 % /
-  AB in the gear box, Mach beside km/h from M 0.5. Camera `JET_CAMERA`; garage framing scale 3.8. Medals
+  the nozzles, gear. Sound `audio/JetSound.ts` + worklet `jet.worklet.ts` (`tools/jet-wav.ts` renders it). HUD: their own cockpit
+  (docs/METERS.md). Camera `JET_CAMERA`; garage framing scale 3.8. Medals
   `JET_MEDALS`. Check with `EDWARDS=1`-free tools now (`COURSE=edwards npx tsx tools/sim-run.ts f15j,f15c,su47 legend`).
 - Departure (`race/Departure.ts`): after the finish a fighter is taken over, lined up, in full afterburner rotates
   at `JetInfo.vr`, lifts off at `lof`, gear up, climbs and is gone; from the nose coming up it is carried along a

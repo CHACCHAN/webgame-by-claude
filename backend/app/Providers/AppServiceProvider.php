@@ -25,6 +25,9 @@ class AppServiceProvider extends ServiceProvider
         // online rooms poll and update often; limit per player so friends behind one router are not throttled together
         RateLimiter::for('rooms', fn (Request $request) => Limit::perMinute(240)
             ->by('room:'.($request->attributes->get('player')?->id ?? $request->ip())));
+        // the free mode: a report every 25 s, more only while the socket is down or somebody is being asked for a battle
+        RateLimiter::for('roam', fn (Request $request) => Limit::perMinute(120)
+            ->by('roam:'.($request->attributes->get('player')?->id ?? $request->ip())));
         // the rivals' model: one race asks every few seconds at most; per address (no player is needed to race a rival)
         RateLimiter::for('ai', fn (Request $request) => Limit::perMinute(45)->by('ai:'.$request->ip()));
         // the desk's model (config/desk.php): per address a minute and a day, and all addresses together a day (what

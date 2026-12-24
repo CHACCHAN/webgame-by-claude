@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LAMP_LIGHT_DROP, LAMP_REACH } from './lampFacts';
 import { LAMP_ROW, LAMP_ACROSS, LAMP_TILE, CELLS_ROW, FIELD_SIZE, FIELD_TABLE, TABLE_ROW, type LightAtlas } from './lightAtlas';
 
 /**
@@ -16,19 +17,15 @@ import { LAMP_ROW, LAMP_ACROSS, LAMP_TILE, CELLS_ROW, FIELD_SIZE, FIELD_TABLE, T
  * The light is one object of the fixed set (`LightRig`); another course writes other numbers into the same texture.
  */
 
-/** a lamp's light to all sides, as a point light: how far it reaches (m), how it falls off, how bright (cd, × the preset's `lampsOn`) */
-export const LAMP_REACH = 42, LAMP_DECAY = 1.7, LAMP_CANDELA = 170;
+/** a lamp's light to all sides, as a point light: how far it reaches (m) and how far under the fixture it hangs (`lampFacts.ts`), how it falls off, how bright (cd, × the preset's `lampsOn`) */
+export { LAMP_REACH, LAMP_LIGHT_DROP };
+export const LAMP_DECAY = 1.7, LAMP_CANDELA = 170;
 /**
  * The pool under a lamp: what its reflector throws down, ∝ cos² of the angle from straight down, as light on a
  * surface (the old light map's numbers: 17 × 55 cos³ / (d² + 4) on level ground, capped where it would saturate).
  * A material takes `userData.lampBeam` of it (the road 1, verges less, anything else none unless it says so).
  */
 export const LAMP_BEAM = 17, BEAM_SHAPE = 55;
-/**
- * The point light hangs this far below the fixture, never right against it: a point light a few cm from the
- * rock-shed ceiling or a cutting made a blinding hot spot that flooded the screen with bloom.
- */
-export const LAMP_LIGHT_DROP = 0.9;
 /**
  * A street lamp is a cut-off luminaire: its reflector throws the light down and to the sides, and next to nothing
  * above its own horizontal. `sine`: the light is whole from this far below the horizontal (the sine of the angle:
@@ -44,8 +41,24 @@ export function lampCut(below: number, spill = LAMP_CUT.spill) {
   const t = Math.min(1, Math.max(0, below / LAMP_CUT.sine));
   return spill + (1 - spill) * t * t * (3 - 2 * t);
 }
+/** What a lamp of full output gives level ground `d` m from its foot, `high` m under it: the shader's sum, in its units. */
+export function lampOnGround(d: number, high: number) {
+  const up = high - LAMP_LIGHT_DROP, far = Math.hypot(d, up), r2 = d * d + high * high;
+  const edge = Math.max(0, 1 - (far / LAMP_REACH) ** 4), sine = up / far;
+  return LAMP_CANDELA * far ** -LAMP_DECAY * edge * edge * lampCut(sine) * sine + LAMP_BEAM * Math.min(1, (BEAM_SHAPE * (high / Math.sqrt(r2)) ** 3) / (r2 + 4));
+}
 /** lamps a cell can list */
 export const FIELD_LAMPS = 4;
+/**
+ * A town has a lamp every 15 m on both sides of a street and ten round a junction: with four a cell, the road had
+ * straight edges where the fourth and the fifth changed places. (The light the lost one gave a place is small, but
+ * dry asphalt seen at a flat angle throws ten times as much of a lamp ahead at the eye.) Its cells list eight (on
+ * medium and low four), the last four in the texel `TOWN_SIZE` columns further on: its grid is that many cells along a
+ * side.
+ */
+export const TOWN_LAMPS = 8, TOWN_SIZE = 256;
+/** How much of a lamp's light a fixed object keeps off. (In a town less is left: the next cell, which cannot see the lamp at all, gets none.) */
+const LAMP_SHADE = 0.76, TOWN_SHADE = 0.9;
 /** the smallest cell (m): a long course gets wider ones, so that the grid always covers it */
 const CELL = 8;
 
@@ -176,9 +189,13 @@ export class LampField extends THREE.Light {
   beam = 0;
   hasDepth = false;
   /** Leave some bounced light on the far side of a building or hedge. */
-  shade = 0.76;
+  shade = LAMP_SHADE;
   /** the share of a lamp's light that goes above its horizontal (`LAMP_CUT`) */
   spill = LAMP_CUT.spill;
+  /** Nothing is lit as if it were nearer to a lamp than this (m): a head is no point, and its own pole stands beside it. */
+  near = 0;
+  /** cells along each side of the grid that is shown (`FIELD_SIZE`, or a town's `TOWN_SIZE`) */
+  size = FIELD_SIZE;
   /** the grid's corner (x, z) and cells per metre */
   readonly frame = new THREE.Vector3(0, 0, 1 / CELL);
   /** what the table's numbers stand for: metres per unit of x / z, the lowest fixture's height, metres per unit of height */
@@ -192,11 +209,27 @@ export class LampField extends THREE.Light {
     super('#ffffff', 0);
   }
 
+  /** Lamps whose grid (a town's), table and depth maps somebody else has written into the texture (`CityLamps`). */
+  adopt(lamps: readonly FieldLamp[], l: Pick<FieldLayout, 'x0' | 'z0' | 'cell' | 'yBase' | 'yRange' | 'warm' | 'cool'>, depth: boolean, near: number) {
+    this.shown = lamps;
+    this.hasDepth = depth;
+    this.near = near;
+    this.size = TOWN_SIZE;
+    this.shade = TOWN_SHADE;
+    this.frame.set(l.x0, l.z0, 1 / l.cell);
+    this.scale.set((TOWN_SIZE * l.cell) / 65535, l.yBase, l.yRange / 65535);
+    this.warm.copy(l.warm);
+    this.cool.copy(l.cool);
+  }
+
   /** The lamps of the course that is shown (an empty list: none). Their layout is worked out once per list. */
   show(lamps: readonly FieldLamp[], baked?: Uint8Array) {
     const l = fieldLayout(lamps);
     this.shown = lamps;
     this.hasDepth = false;
+    this.near = 0;
+    this.size = FIELD_SIZE;
+    this.shade = LAMP_SHADE;
     if (this.atlas.lampShadows && lamps.length && baked?.length) {
       this.atlas.put(LAMP_ROW, LAMP_ACROSS * LAMP_TILE, baked);
       this.hasDepth = true;

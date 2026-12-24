@@ -74,7 +74,8 @@ Color with the Displacement map in alpha (from 96 to 255), `<layer>_n.webp` = No
 | `concrete` | Concrete034 | kerbs, gutters, copings, slope frames, rock shed, bridge, the autobahn's structures |
 
 Our own, drawn in code by the same tool (no source images): `blockwall_c/n` (the wall of sloped blocks with its weep
-holes), `shotcrete_n` (the sprayed concrete's lumps), `roadmarks` (cracks, cells, grit for the road's wear),
+holes), `shotcrete_n` (the sprayed concrete's lumps), `cracks` (fatigue cracks, their pieces, grit for the road's wear),
+`roadmarks` (the same in wider cells: quality low's roads, the town's streets),
 `terrain/macro.webp` (slow noises), `terrain/wiremesh.webp` (the rockfall fence's net).
 
 ## Car models (all our own since 2026-11-10; Sketchfab models before)
@@ -329,12 +330,54 @@ the species' proportions are from botanical descriptions and photographs used fo
 | `kusa` | grass tufts | all courses |
 | `susuki` | pampas grass / tall weeds | all courses |
 | `iwa` | four boulders (`iwa.py`: the shape, its three levels and its octahedral colour / normal map all come from one function; no bake) | the three passes |
+| `icho`, `keyaki`, `suzukake`, `sakura`, `kusu`, `shirakashi` | the street trees of Tokyo in summer leaf, pruned as beside a road: ginkgo (イチョウ), zelkova (ケヤキ), plane (プラタナス), cherry (ソメイヨシノ), camphor (クスノキ), evergreen oak (シラカシ); sheets: `docs/visuals/city-trees/` | Shinjuku (release switch `citytrees`) |
+| `tsutsuji` | clipped azalea (ツツジ) of the planting strips | Shinjuku (release switch `citytrees`) |
 
 The old procedural cedar (`treeGeometry`, `makeFoliageTexture`) and the bush / rock lumps (with the ambientCG
 `rock_albedo` / `rock_normal` above) remain for the low quality only.
 
 The Sketchfab models used before (KloWorks, Glowbox 3D, guru2fifa, ditovirnantio, Sahir Virmani, Jamie McFarlane,
 Mikail Karaca; CC BY 4.0) and their import tool were removed.
+
+## Shinjuku, the town of the free mode (2026-12-24)
+
+**Data** (`frontend/public/city/shinjuku/`, made by `frontend/tools/city/`; what is taken from which source and how it
+is worked: `docs/SHINJUKU.md` §1 and §2). Numbers only: outlines, heights, kinds, places, names of streets, stations
+and junctions. No model, texture or photograph of any survey is in the game.
+
+| What | Source | Licence | What it asks for, and where the game does it |
+|---|---|---|---|
+| Buildings, road surfaces, bridges | 国土交通省 PLATEAU 3D都市モデル 新宿区 (2025年度), and 33 squares of the wards around it by the public catalogue (`api.plateauview.mlit.go.jp`) | PDL 1.0 (公共データ利用規約) | source and "加工して作成": the free mode's map, the About screen |
+| Streets, lanes, signals, crossings, rails, names | OpenStreetMap contributors | ODbL 1.0 | "© OpenStreetMap contributors" in the same places; **the files under `public/city/` are a database derived from it and stay under the ODbL** |
+| Heights of the ground | 国土地理院 標高タイル (DEM5A, DEM5B) | 国土地理院コンテンツ利用規約 | source and "加工して作成", same places |
+
+**Pictures** (`frontend/public/textures/city/`, each also at half its size, `-1k`; all own work, invented names, no brands)
+
+| File | Shows | Made by |
+|---|---|---|
+| `signs.webp` | shop fronts', projecting and roof signs; the traffic signs after 道路標識令 | `tools/city/signs.cjs` (drawn in a browser's canvas) |
+| `names.webp` | 128 tenants' plates | same |
+| `boards.webp` | the blue guide signs and the junctions' names, from the data's own index | `tools/city/boards.cjs` |
+| `rooms.webp` | the rooms behind the windows: 16 shops, 8 offices, 16 homes | own Blender models, Cycles: `tools/blender/city/interiors.py` (sheet: `docs/visuals/city/rooms.jpg`) |
+| `leaves.webp` | the hedges' leaves | `tools/city/leaves.cjs` |
+| `visions.webp` | the great screens' six films (two with a picture of our own courses) and the words on 歌舞伎町's gates | `tools/city/visions.cjs` |
+| `../terrain/{512,1024}/street_c.webp` | the town's asphalt | `tools/city/street-texture.cjs` from `asphalt_albedo.webp` (ambientCG Asphalt025C, CC0) with its slow stains divided out |
+
+**The town's traffic and trains** (`frontend/public/models/traffic/`; baked from the game's own models, nothing from
+outside)
+
+| File | What | Made by |
+|---|---|---|
+| `<id>.glb` | the nine road cars, thinned out (also the autobahn's traffic) | `tools/traffic-models.ts` |
+| `wrap.bin`, `wrap.webp` | the same cars for the distance: one box of squares for all, a picture each | `tools/traffic-wrap.ts` |
+| `trains.bin`, `trains.webp`, `trains-skin.webp` | the trains of 山手線, 埼京線, 中央線快速 and 総武線各駅停車, a few thousand triangles a car, one picture for all | `tools/traffic-trains.ts` |
+
+Each file knows the stamp of the models it was made from; a vitest fails when a model changed without it.
+
+The fonts these pictures were drawn with, all SIL OFL 1.1, from npm `@fontsource/*`, used for drawing only (no font
+file of these is shipped beyond the two the interface has anyway): Zen Kaku Gothic New, Shippori Mincho, Dela Gothic
+One, Reggae One, Potta One, Yusei Magic, Kaisei Decol, Yuji Syuku, Mochiy Pop One, Zen Antique, M PLUS Rounded 1c,
+RocknRoll One.
 
 ## Owner-supplied generated assets
 Generated by the owner with ChatGPT (images), Gemini (video) and Suno (music, see below) from the prompts in

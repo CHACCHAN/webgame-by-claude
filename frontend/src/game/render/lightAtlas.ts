@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LAMP_TILE } from './lampFacts';
 
 /**
  * The one texture in which a course's fixed light is kept for the shaders: the far shade (`farShade.ts`), the grid
@@ -16,12 +17,21 @@ export const FIELD_SIZE = 512, FIELD_TABLE = 256;
 export const CELLS_ROW = SHADE_SIZE, TABLE_ROW = SHADE_SIZE + FIELD_SIZE;
 // Octahedral depth maps, one lamp per channel. 8×8 tiles × RGBA
 // carry all 255 lights and keep the entire atlas below 2048 on both axes.
-export const LAMP_ROW = TABLE_ROW + 4, LAMP_ACROSS = 8, LAMP_TILE = 94;
+export const LAMP_ROW = TABLE_ROW + 4, LAMP_ACROSS = 8;
+export { LAMP_TILE };
 const WIDTH = SHADE_SIZE;
+
+/** what `patch` needs of three.js' renderer (0.186: check on an update) */
+interface Uploads {
+  backend: { isWebGPUBackend?: boolean; device?: { queue: { writeTexture(to: unknown, data: Uint8Array, layout: unknown, size: unknown): void } }; get(o: unknown): { texture?: unknown } };
+  _textures: { get(o: unknown): { initialized?: boolean; version?: number } };
+}
 
 export class LightAtlas {
   readonly data: Uint8Array;
   readonly texture: THREE.DataTexture;
+  /** the game's renderer: a changed part goes straight into the texture on the GPU (`patch`) */
+  static renderer: (() => unknown) | null = null;
 
   constructor(readonly lampShadows = false) {
     const height = LAMP_ROW + (lampShadows ? LAMP_ACROSS * LAMP_TILE : 0);
@@ -39,5 +49,19 @@ export class LightAtlas {
     if (width === WIDTH) this.data.set(src, row * WIDTH * 4);
     else for (let r = 0; r < rows; r++) this.data.set(src.subarray(r * width * 4, (r + 1) * width * 4), (row + r) * WIDTH * 4);
     this.texture.needsUpdate = true;
+  }
+
+  /**
+   * A part of `data` has changed: only that goes to the GPU. The whole texture is up to 6 MB, and the free mode's
+   * town changes some of it several times a second. On the WebGL 2 backend the whole goes, as ever.
+   */
+  patch(x: number, y: number, w: number, h: number) {
+    if (w <= 0 || h <= 0) return;
+    const r = LightAtlas.renderer?.() as Uploads | undefined, t = this.texture, known = r?._textures.get(t);
+    // (an upload that has not happened yet carries this part too)
+    if (known && known.version !== t.version) return;
+    const gpu = r?.backend.isWebGPUBackend ? r.backend.get(t).texture : null;
+    if (!gpu || !known?.initialized) t.needsUpdate = true;
+    else r!.backend.device!.queue.writeTexture({ texture: gpu, origin: { x, y } }, this.data, { offset: (y * WIDTH + x) * 4, bytesPerRow: WIDTH * 4, rowsPerImage: h }, { width: w, height: h });
   }
 }

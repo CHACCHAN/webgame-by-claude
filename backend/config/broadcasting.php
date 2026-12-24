@@ -40,9 +40,12 @@ return [
                 'port' => env('REVERB_PORT', 443),
                 'scheme' => env('REVERB_SCHEME', 'https'),
                 'useTLS' => env('REVERB_SCHEME', 'https') === 'https',
+                // (s) a Reverb that hangs with its port open must not hold every request up for the library's 30 s: the
+                // answer carries the state, and the games ask for it again (rooms poll, the free mode has its beat)
+                'timeout' => 4,
             ],
             'client_options' => [
-                // Guzzle client options: https://docs.guzzlephp.org/en/stable/request-options.html
+                'connect_timeout' => 2,
             ],
         ],
 

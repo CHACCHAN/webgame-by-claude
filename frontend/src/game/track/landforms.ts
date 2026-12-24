@@ -1,6 +1,7 @@
 import { fbm, lerp, noise2, ridged, smoothstep } from '../util/math';
 import { EDWARDS_FIELD, edwardsFrame, edwardsHeight } from './courseDesign';
 import { KIRIFURI_F1, KIRIFURI_TOWN } from './kirifuriTown';
+import type { Preset, TimeOfDay } from '../render/Environment';
 
 /** A cluster of town/city lights. */
 export interface CityDef {
@@ -64,6 +65,8 @@ export interface Landform {
   cityGlow?: number;
   /** Extinction scale in clear weather at this elevation. Rain keeps its own profile. */
   clearAir?: number;
+  /** where a place's sky and light are not the mountains': what differs from the common preset, per time of day */
+  looks?: Partial<Record<TimeOfDay, Partial<Preset>>>;
   /** direction towards the moon at night (scenic placement per course) */
   moonDir: [number, number, number];
   /**

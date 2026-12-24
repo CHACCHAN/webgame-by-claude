@@ -1,0 +1,241 @@
+// What moves in the town besides the players: its owner is `City`. The traffic is worked out in a worker from the
+// clock everybody shares (`traffic.worker.ts`), driven here (`Traffic.ts`) and drawn (`TrafficView.ts`); the trains run by
+// a timetable of the same clock (`rails.ts`, `Trains.ts`).
+import * as THREE from 'three';
+import type { RAPIER } from '../../vehicle/PhysicsWorld';
+import type { CarSpec } from '../../vehicle/carSpecs';
+import type { ShadeBody, ShadeBox } from '../../render/vehicleShade';
+import type { MovingLamps } from '../../render/wetRoad';
+import type { CityFiles } from '../City';
+import type { CityPhysics } from '../CityPhysics';
+import { CLOSED, FLEET } from './fleet';
+import { Parked } from './Parked';
+import { Traffic, type Ground, type Player } from './Traffic';
+import { Trains, loadTrainFiles } from './Trains';
+import { TrafficView, loadTownModels } from './TrafficView';
+import type { At, Open, Told } from './traffic.worker';
+
+/** a vehicle of the game in the town (`CarVisual`): the own one, another player's, the one in the garage */
+export interface Vehicle {
+  readonly root: THREE.Object3D;
+  readonly spec: CarSpec;
+  readonly shade: readonly ShadeBox[];
+}
+
+/** the same traffic for everybody: this number is part of it */
+const SEED = 20;
+/** the share of the vehicles there are that a machine shows, by the quality's detail (0 low … 3 ultra): fewer are some of the same */
+const SHARE = [0.4, 0.6, 0.85, 1];
+/** ms between two words to the worker; m the eye moves in a frame when it does not drive but jumps; s the loading screen waits */
+const ASK = 250, JUMP = 150, WAIT = 8;
+const NONE: readonly RAPIER.Collider[] = [];
+
+const _p = new THREE.Vector3(), _q = new THREE.Quaternion();
+
+/** the railway lines trains run on (`index.lines`): nobody drives across them on the ground */
+const RUN = /山手|中央|埼京|総武/;
+
+export class TownLife {
+  readonly group = new THREE.Group();
+  /** null until the vehicles' models are there (and for good when they cannot be had) */
+  traffic: Traffic | null = null;
+  parked: Parked | null = null;
+  view: TrafficView | null = null;
+  trains: Trains | null = null;
+  /** the vehicles near the eye, for their shade on the ground */
+  readonly near: ShadeBody[] = [];
+  /** everybody's vehicles in the picture, and which of them has a body in this physics world (set by `Game`) */
+  vehicles: readonly Vehicle[] = [];
+  own: () => Vehicle | null | undefined = () => null;
+  /** live numbers for a probe */
+  readonly stats = { serial: 0, told: 0, late: 0, lag: 0, error: '', noTrains: '' };
+
+  private worker: Worker | null = null;
+  private serial = 0;
+  private heard = -1;
+  private asked = -1e9;
+  private time = NaN;
+  /** s of the shared clock, evenly from frame to frame */
+  now = NaN;
+  private readonly eye = new THREE.Vector3(NaN, 0, 0);
+  private readonly players: (Player & { of: Vehicle | null })[] = [];
+  private count = 0;
+  private readonly seen = new Map<ShadeBox, { x: number; z: number; v: number; frame: number }>();
+  private frame = 0;
+  private over = false;
+  private dressed = { lampsOn: 1, rain: 0 };
+  private readonly bodies: RAPIER.Collider[] = [];
+  private readonly loaded: Promise<unknown>;
+
+  constructor(files: CityFiles, physics: CityPhysics, farHeight: (x: number, z: number) => number, quality: { detail: number; shadows: boolean }, private readonly clock: () => number) {
+    this.group.name = 'town-life';
+    this.loaded = Promise.all([
+      this.load(files, physics, farHeight, quality).catch((e) => {
+        this.stats.error = String(e);
+        console.warn('no traffic in the town', e);
+      }),
+      this.railway(files, physics, farHeight, quality.shadows).catch((e) => {
+        this.stats.noTrains = String(e);
+        console.warn('no trains in the town', e);
+      }),
+    ]);
+  }
+
+  private async railway({ index }: CityFiles, physics: CityPhysics, farHeight: (x: number, z: number) => number, shadows: boolean) {
+    const files = await loadTrainFiles();
+    if (this.over) return;
+    this.trains = new Trains(files, index.tracks, index.lines, shadows, physics, farHeight);
+    this.trains.dress(this.dressed);
+    this.group.add(this.trains.group);
+  }
+
+  private async load(files: CityFiles, physics: CityPhysics, farHeight: (x: number, z: number) => number, quality: { detail: number; shadows: boolean }) {
+    if (!files.roads) return;
+    const { index } = files, rails = index.tracks.filter((t) => t.main && t.level === 0 && RUN.test(index.lines[t.name] ?? '')).map((t) => t.pts.filter((_, i) => i % 3 < 2));
+    const worker = (this.worker = new Worker(new URL('./traffic.worker.ts', import.meta.url), { type: 'module' }));
+    const early: Told[] = [];
+    worker.onmessage = (e: MessageEvent<Told>) => (this.traffic ? this.hear(e.data) : void early.push(e.data));
+    worker.onerror = (e) => (this.stats.error = e.message || 'worker failed');
+    const open: Open = { job: 'open', base: new URL(files.base, location.href).href, stamp: index.stamp, sheets: index.sheets, closed: CLOSED, rails, tracks: index.tracks.map((t) => t.pts), fleet: { length: FLEET.map((k) => k.length), share: FLEET.map((k) => k.share), heavy: FLEET.map((k) => !!k.heavy) }, seed: SEED };
+    worker.postMessage(open);
+    const models = await loadTownModels(FLEET);
+    if (this.over) return;
+    const view = (this.view = new TrafficView(FLEET, models, quality.shadows, this.near));
+    view.dress(this.dressed);
+    this.group.add(view.group);
+    // (beyond the tiles that stand, the town's coarse ground)
+    const ground: Ground = { surface: (x, z, from) => physics.surface(x, z, from) ?? farHeight(x, z), heightAt: (x, z) => physics.heightAt(x, z) ?? farHeight(x, z), kindAt: (x, z) => physics.kindAt(x, z) };
+    this.traffic = new Traffic(ground, FLEET, view.builds, files.roads.controllers, physics);
+    this.traffic.share = SHARE[Math.min(3, Math.max(0, quality.detail))];
+    this.parked = new Parked(this.traffic, FLEET, view.builds, ground);
+    for (const m of early) this.hear(m);
+  }
+
+  private hear(m: Told) {
+    if (m.error) (this.stats.error = m.error), console.warn('the town\'s traffic', m.error);
+    if (m.parked) this.parked?.tell(m.parked.name, m.parked.stands, m.parked.stripes);
+    if (m.serial !== this.serial || !this.traffic) return;
+    this.heard = m.serial;
+    for (const s of m.seconds) this.traffic.feed(s);
+    this.stats.told = this.traffic.told;
+    this.stats.serial = this.heard;
+  }
+
+  private ask(x: number, z: number) {
+    this.asked = performance.now();
+    this.worker?.postMessage({ job: 'at', serial: this.serial, now: this.now, x, z, keep: this.traffic?.old ?? false } satisfies At);
+  }
+  /** the player is somewhere else at once: everything is told anew for that place */
+  private jump(x: number, z: number) {
+    this.serial++;
+    this.traffic?.clear();
+    this.parked?.clear();
+    this.now = this.clock() / 1000;
+    this.eye.set(x, 0, z);
+    this.ask(x, z);
+  }
+
+  /** the vehicles round a place (the loading screen waits for them, but not for ever) */
+  async gather(x: number, z: number) {
+    const until = performance.now() + WAIT * 1000, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+    await Promise.race([this.loaded, wait(WAIT * 1000)]);
+    if (Number.isNaN(this.now)) this.now = this.clock() / 1000;
+    if (!this.traffic || this.over) return;
+    if (this.heard !== this.serial || !(Math.hypot(this.eye.x - x, this.eye.z - z) < JUMP)) this.jump(x, z);
+    while (this.heard !== this.serial && performance.now() < until && !this.over) await wait(20);
+    if (this.heard !== this.serial) this.stats.late++;
+  }
+
+  /** Per frame: `time` = the game's clock (evenly from frame to frame, unlike the shared one). */
+  update(time: number, eye: THREE.Vector3, camera?: THREE.Camera) {
+    const dt = Number.isNaN(this.time) ? 0 : Math.min(0.1, Math.max(0, time - this.time)), clock = this.clock() / 1000;
+    this.time = time;
+    // on with the frames, and gently towards the shared clock
+    const off = clock - this.now - dt;
+    this.stats.lag = off;
+    if (Math.abs(off) < 1) this.now += dt + Math.min(0.06 * dt, Math.max(-0.06 * dt, off));
+    else {
+      const far = !(Math.abs(off) < 4);
+      this.now = clock;
+      if (far) this.jump(eye.x, eye.z);
+    }
+    const { traffic, view } = this;
+    this.meet(dt);
+    this.trains?.update(this.now, dt, eye, this.players, camera);
+    if (!traffic || !view) return;
+    if (!(Math.hypot(this.eye.x - eye.x, this.eye.z - eye.z) < JUMP)) this.jump(eye.x, eye.z);
+    else if (performance.now() - this.asked > ASK) this.ask(eye.x, eye.z);
+    this.eye.set(eye.x, 0, eye.z);
+    this.parked!.update(time, eye);
+    traffic.update(this.now, dt, eye, this.players, camera);
+    view.update(traffic.shown, this.now, dt, camera);
+    view.stripe(this.parked!);
+  }
+
+  /** The players' vehicles as the traffic sees them: a box each (a train one per car), and how fast it goes. */
+  private meet(dt: number) {
+    const own = this.own() ?? null;
+    this.frame++;
+    this.count = 0;
+    for (const v of this.vehicles) this.box(v, v === own, dt);
+    // (the vehicle that is chosen stands in the street too)
+    if (own && !this.vehicles.includes(own)) this.box(own, true, dt);
+    this.players.length = this.count;
+    for (const [b, s] of this.seen) if (s.frame !== this.frame) this.seen.delete(b);
+  }
+  private box(v: Vehicle, solid: boolean, dt: number) {
+    if (!v.root.visible) return;
+    const cars = v.spec.train ? v.shade.length : 1;
+    for (let k = 0; k < cars; k++) {
+      const b = v.shade[k];
+      if (!b) continue;
+      b.node.updateWorldMatrix(true, false);
+      _p.copy(b.center).applyMatrix4(b.node.matrixWorld);
+      _q.setFromRotationMatrix(b.node.matrixWorld);
+      const fx = 2 * (_q.x * _q.z + _q.w * _q.y), fz = 1 - 2 * (_q.x * _q.x + _q.y * _q.y);
+      let s = this.seen.get(b);
+      const there = !!s;
+      if (!s) this.seen.set(b, (s = { x: _p.x, z: _p.z, v: 0, frame: this.frame }));
+      const l = Math.hypot(fx, fz) || 1, along = ((_p.x - s.x) * fx + (_p.z - s.z) * fz) / l, put = !there || Math.hypot(_p.x - s.x, _p.z - s.z) > 12;
+      // (put somewhere else: that was no speed)
+      if (put) s.v = 0;
+      else if (dt > 1e-4) s.v += (along / dt - s.v) * Math.min(1, dt / 0.08);
+      (s.x = _p.x), (s.z = _p.z), (s.frame = this.frame);
+      const p = (this.players[this.count] ??= { x: 0, z: 0, heading: 0, speed: 0, halfLength: 0, halfWidth: 0, solid: false, put: false, of: null });
+      this.count++;
+      (p.x = _p.x), (p.z = _p.z), (p.heading = Math.atan2(fx, fz)), (p.speed = s.v), (p.halfLength = b.half.z), (p.halfWidth = b.half.x), (p.solid = solid), (p.put = put), (p.of = v);
+    }
+  }
+
+  /** before each step of the physics */
+  step(dt: number) {
+    this.traffic?.step(dt);
+    this.trains?.step(dt);
+  }
+  /** the bodies of vehicles and trains near the player */
+  colliders(): readonly RAPIER.Collider[] {
+    const cars = this.traffic?.colliders() ?? NONE, trains = this.trains?.colliders() ?? NONE;
+    if (!trains.length) return cars;
+    this.bodies.length = 0;
+    for (const c of cars) this.bodies.push(c);
+    for (const c of trains) this.bodies.push(c);
+    return this.bodies;
+  }
+  readonly movingLamps: MovingLamps = (eye, reach, add) => this.view?.movingLamps(eye, reach, add);
+
+  /** the time of day */
+  dress(p: { lampsOn: number; rain: number }) {
+    (this.dressed.lampsOn = p.lampsOn), (this.dressed.rain = p.rain);
+    this.view?.dress(this.dressed);
+    this.trains?.dress(this.dressed);
+  }
+
+  dispose() {
+    this.over = true;
+    this.worker?.terminate();
+    this.traffic?.dispose();
+    this.view?.dispose();
+    this.trains?.dispose();
+    this.traffic = this.view = this.parked = this.trains = null;
+  }
+}

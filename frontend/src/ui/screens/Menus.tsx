@@ -4,7 +4,9 @@ import { enterFullscreen } from '../fullscreen';
 import { gameHolder } from '../GameCanvas';
 import { useApp } from '../../store/app';
 import { useMenuInput, hoverSelect } from '../useMenuInput';
-import { CAR_SPECS, gearChoice } from '../../game/vehicle/carSpecs';
+import { CAR_SPECS, gearChoice, VEHICLE_ORDER } from '../../game/vehicle/carSpecs';
+import { KIND_ORDER, KIND_TRAITS, kindOf, type VehicleKind } from '../../game/vehicle/kinds';
+import { COMMON_CONTROLS, controlsOfKind, TOUCH_NOTE, type ControlRow } from '../controls';
 import type { AILevel } from '../../game/ai/AIDriver';
 import { COURSES, COURSE_ORDER, type CourseId } from '../../game/track/courses';
 import FILMS from './courseFilms.json';
@@ -14,7 +16,6 @@ import { decodeGhost } from '../../game/race/Ghost';
 import { api, loadCarBests, loadLocalBest, loadRivalRecord } from '../../api/client';
 import { medalFor } from '../../game/race/medals';
 import { versionLabel } from '../../version';
-import { RELEASED } from '../../game/release';
 import { formatTime } from '../format';
 import { sfx } from '../sfx';
 import { COLORS } from './Cars';
@@ -23,6 +24,8 @@ import { login, logout, useAccount } from '../../store/account';
 import { useOnline } from '../../store/online';
 import { useSpeech } from '../../store/voice';
 import { VoiceOffer, VoiceStatus } from './VoiceOffer';
+import { openTown } from '../roam/link';
+import { preloadCluster } from '../hud/meters/VehicleCluster';
 
 const TIPS = [
   'ブレーキで荷重を前に移し、ステアを切りながらアクセルを踏むとリアが流れ出します。',
@@ -35,7 +38,7 @@ const TIPS = [
  * The steps the game reports while it builds the world, as a boot log: each label it has sent stays as a line, the
  * one being worked on at the bottom.
  */
-function BootLog() {
+export function BootLog() {
   const loading = useApp((s) => s.loading);
   const lines = useRef<string[]>([]);
   const label = loading?.label ?? '';
@@ -166,6 +169,7 @@ export function ModesScreen() {
     { id: 'rival', label: 'RIVAL BATTLE', jp: 'ライバルバトル', desc: '峠に棲む走り屋と1対1のダウンヒルバトル。先にゴールした方が勝ち。', action: () => { set({ mode: 'rival', ghostChoice: null, afterLoad: 'garage' }); go('courses'); } },
     { id: 'ghost', label: 'GHOST BATTLE', jp: 'ゴーストバトル', desc: 'ランキング上位者や自己ベストの走りを半透明のゴーストで再現。その背中を追え。', action: () => { set({ mode: 'ghost', afterLoad: 'leaderboard' }); go('courses'); } },
     { id: 'online', label: 'ONLINE BATTLE', jp: 'オンライン対戦', desc: '最大5人でルームを作って同時にダウンヒル。ルームコードを友達に伝えて一緒に走ろう。', action: () => { set({ mode: 'online', ghostChoice: null }); go('online'); } },
+    { id: 'roam', label: 'FREE ROAM', jp: 'フリーモード', desc: '東京都新宿区を、実在の街路のまま自由に走る。街で出会った走り屋に、その場で対戦を申し込める。', action: () => { set({ mode: 'time_attack', ghostChoice: null }); void openTown(); } },
     { id: 'cars', group: '見る', label: 'CAR LIST', jp: '車両一覧', desc: '用意されている車の性能と詳細を見る。ドラッグで車をぐるりと見回せる。', action: () => go('cars') },
     { id: 'rank', label: 'RANKING', jp: 'ランキング', desc: 'コースごとのオンラインランキングを確認する。', action: () => { set({ mode: 'time_attack' }); go('leaderboard'); } },
     { id: 'settings', group: '整える', label: 'SETTINGS', jp: '設定', desc: 'グラフィック品質、サウンド、運転アシスト、表示。', action: () => go('settings') },
@@ -428,7 +432,7 @@ export function CoursesScreen() {
  * opened it, which waits hidden under it).
  */
 export function CourseSelect({ head, initial, current, plain, over, confirm = '決定', onChoose, onBack }: { head: ReactNode; initial: CourseId; current?: CourseId; plain?: boolean; over?: boolean; confirm?: string; onChoose: (id: CourseId) => void; onBack: () => void }) {
-  const [i, setI] = useState(Math.max(0, COURSE_ORDER.indexOf(initial)));
+  const [i, setI] = useState(Math.max(0, COURSE_ORDER.findIndex((c) => c === initial)));
   const choose = (id: CourseId) => {
     sfx.confirm();
     onChoose(id);
@@ -553,39 +557,12 @@ export async function startRaceFromState(rival?: AILevel) {
   const best = loadCarBests(game.course.id)[app.carId];
   const rivalRecord = rivalLevel && { ...loadRivalRecord(game.course.id, rivalLevel), medal: (best ? medalFor(game.course.id, app.carId, best) : null) ?? ('none' as const) };
   const cfg = { mode: app.mode, carId: app.carId, color, rivalLevel, rivalRecord, ghost };
-  // (the rival's or the ghost's vehicle may still be on its way: the busy mark shows meanwhile)
-  await game.prepareRace(cfg);
+  // (the rival's or the ghost's vehicle may still be on its way: the busy mark shows meanwhile. The instruments come
+  // with it; the race does not wait for ones that fail, `VehicleCluster` asks for them again)
+  await Promise.all([game.prepareRace(cfg), preloadCluster(app.carId).catch(() => undefined)]);
   game.startRace(cfg);
   app.set({ screen: 'race', result: null, rivalLine: null, paused: false });
 }
-
-/** [action, keyboard, gamepad] — also shown briefly at every race start */
-/** action, keyboard, gamepad, touch screen */
-export const CONTROL_ROWS: [string, string, string, string][] = [
-  ['アクセル', 'W / ↑', 'RT / A', '右下 アクセル'],
-  ['ブレーキ・バック', 'S / ↓', 'LT / X', 'ブレーキ'],
-  ['ステアリング', 'A D / ← →', '左スティック', '左下 ◀ ▶'],
-  ['サイドブレーキ', 'Space', 'B / RB', 'サイド'],
-  ['シフトアップ / ダウン（MT時）', 'E / Q', 'Y / LB', '▲ / ▼'],
-  ['カメラ切替', 'C', '十字キー↑', '右上 CAM'],
-  ['コースに復帰', 'R', 'Back', '右上 復帰'],
-  ['クラクション', 'H', '右スティック押し込み', '—'],
-  ['ポーズ', 'Esc / P', 'Start', '右上 II'],
-  ['全画面表示の切り替え', 'F', '—', '左下 全画面'],
-];
-
-/**
- * a tank's rows: the gun's, and the driving as its pad has it (the triggers are the gun's). The gunner's sight is
- * held on a mouse and a pad (the eye goes to it for a shot and comes back to the road) and switched on a phone
- */
-export const TANK_ROWS: [string, string, string, string][] = [
-  ['砲の照準', 'マウス', '右スティック', '右半分をドラッグ'],
-  ['射撃', '左クリック', 'RT', '射撃'],
-  ['照準器', '右クリック（押す間）', 'LT（押す間）', '照準（切替）'],
-  ['照準器の倍率', 'ホイール', '十字キー← →', '—'],
-  ['砲塔を正面へ', '中クリック', '左スティック押し込み', '—'],
-  ['アクセル / ブレーキ（戦車）', 'W / S', '左スティック↑↓・A / X', 'アクセル / ブレーキ'],
-];
 
 const DRIFT_STEPS = [
   ['減速', 'コーナー手前でしっかり減速し、ステアを切り始める。'],
@@ -594,49 +571,64 @@ const DRIFT_STEPS = [
   ['立ち上がり', '出口が見えたらステアを戻してアクセル全開。'],
 ];
 
+/** the kinds a player can drive now */
+const CONTROL_KINDS = KIND_ORDER.filter((k) => VEHICLE_ORDER.some((id) => kindOf(CAR_SPECS[id]) === k));
+
+/** What everything is driven with, a kind of vehicle at a time (its rows: ../controls.ts), then what all of them share. */
 export function ControlsScreen() {
   const go = useApp((s) => s.go);
+  // (the vehicle chosen last says which kind is asked about first)
+  const [kind, setKind] = useState(() => kindOf(CAR_SPECS[useApp.getState().carId]));
+  const show = (k: VehicleKind) => {
+    if (k === kind) return;
+    sfx.tab();
+    setKind(k);
+  };
+  const step = (d: number) => show(CONTROL_KINDS[(CONTROL_KINDS.indexOf(kind) + d + CONTROL_KINDS.length) % CONTROL_KINDS.length]);
   useMenuInput((a) => {
     if (a === 'back' || a === 'confirm') { sfx.back(); go('modes'); }
+    if (a === 'left' || a === 'prevTab') step(-1);
+    if (a === 'right' || a === 'nextTab') step(1);
   });
-  const rows = CONTROL_ROWS;
+  const table = (head: string, rows: readonly ControlRow[]) => (
+    <table className="controls-table">
+      <thead>
+        <tr><th>{head}</th><th>{kind === 'tank' && head !== '共通' ? 'キーボード・マウス' : 'キーボード'}</th><th>ゲームパッド</th><th>スマホ</th></tr>
+      </thead>
+      <tbody className="stagger">
+        {rows.map(([a, k, p, t]) => (
+          <tr key={a}><td>{a}</td><td><kbd>{k}</kbd></td><td><kbd>{p}</kbd></td><td><kbd>{t}</kbd></td></tr>
+        ))}
+      </tbody>
+    </table>
+  );
   return (
     <div className="screen panel-screen">
       <ScreenHead jp="操作方法" en="CONTROLS" />
       <div className="panel wide controls">
-        <table className="controls-table">
-          <thead>
-            <tr><th>操作</th><th>キーボード</th><th>ゲームパッド</th><th>スマホ</th></tr>
-          </thead>
-          <tbody className="stagger">
-            {rows.map(([a, k, p, t]) => (
-              <tr key={a}><td>{a}</td><td><kbd>{k}</kbd></td><td><kbd>{p}</kbd></td><td><kbd>{t}</kbd></td></tr>
-            ))}
-          </tbody>
-        </table>
-        {RELEASED.tanks && (
-          <table className="controls-table">
-            <thead>
-              <tr><th>戦車</th><th>キーボード・マウス</th><th>ゲームパッド</th><th>スマホ</th></tr>
-            </thead>
-            <tbody className="stagger">
-              {TANK_ROWS.map(([a, k, p, t]) => (
-                <tr key={a}><td>{a}</td><td><kbd>{k}</kbd></td><td><kbd>{p}</kbd></td><td><kbd>{t}</kbd></td></tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <div className="drift-guide">
-          <h3>ドリフトのコツ</h3>
-          <ol>
-            {DRIFT_STEPS.map(([name, text]) => (
-              <li key={name}><b>{name}</b>{text}</li>
-            ))}
-          </ol>
-          <p>運転アシスト「標準」ではカウンターステアとスピン防止が補助されます（設定で変更可）。</p>
+        <div className="tabs" role="tablist">
+          {CONTROL_KINDS.map((k) => (
+            <button key={k} role="tab" aria-selected={k === kind} data-kind={k} className={k === kind ? 'on' : ''} onClick={() => show(k)}>{KIND_TRAITS[k].label}</button>
+          ))}
         </div>
+        <div className="controls-kind" key={kind}>
+          {table(KIND_TRAITS[kind].label, controlsOfKind(kind))}
+          <p className="controls-note"><b>スマホ</b>{TOUCH_NOTE[kind]}</p>
+        </div>
+        {table('共通', COMMON_CONTROLS)}
+        {kind === 'car' && (
+          <div className="drift-guide">
+            <h3>ドリフトのコツ</h3>
+            <ol>
+              {DRIFT_STEPS.map(([name, text]) => (
+                <li key={name}><b>{name}</b>{text}</li>
+              ))}
+            </ol>
+            <p>運転アシスト「標準」ではカウンターステアとスピン防止が補助されます（設定で変更可）。</p>
+          </div>
+        )}
       </div>
-      <Hint items={[['ok', '閉じる']]} />
+      <Hint items={[['lr', '種類'], ['ok', '閉じる']]} />
     </div>
   );
 }

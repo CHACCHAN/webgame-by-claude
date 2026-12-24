@@ -1,0 +1,43 @@
+{
+  "places": {
+    "青山": "Aoyama", "四谷": "Yotsuya", "新宿駅": "Shinjuku Sta.", "中野坂上": "Nakano-sakaue", "渋谷": "Shibuya", "牛込柳町": "Ushigome-yanagicho", "調布": "Chofu", "高田馬場": "Takadanobaba", "要町": "Kanamecho",
+    "練馬": "Nerima", "目白": "Mejiro", "下落合": "Shimo-ochiai", "田無": "Tanashi", "早稲田": "Waseda", "池袋": "Ikebukuro", "新宿": "Shinjuku", "九段下": "Kudanshita", "水道橋": "Suidobashi", "神楽坂": "Kagurazaka",
+    "代々木": "Yoyogi", "四谷三丁目": "Yotsuya 3", "赤坂": "Akasaka", "市ケ谷": "Ichigaya", "中井": "Nakai", "曙橋": "Akebonobashi", "初台": "Hatsudai", "六本木": "Roppongi", "富久町": "Tomihisacho", "北新宿": "Kita-shinjuku",
+    "中野": "Nakano", "小滝橋": "Otakibashi", "江戸川橋": "Edogawabashi", "東新宿": "Higashi-shinjuku", "青梅街道": "Ome-kaido Ave.", "甲州街道": "Koshu-kaido Ave.", "飯田橋": "Iidabashi", "哲学堂": "Tetsugakudo",
+    "大久保": "Okubo", "若松町": "Wakamatsucho", "荻窪": "Ogikubo", "都庁": "Tokyo Met. Gov.", "方南町": "Honancho", "護国寺": "Gokokuji", "半蔵門": "Hanzomon", "西麻布": "Nishi-azabu", "板橋": "Itabashi",
+    "信濃町": "Shinanomachi", "千駄ケ谷": "Sendagaya", "西早稲田": "Nishi-waseda", "春日": "Kasuga", "大塚": "Otsuka", "千石": "Sengoku"
+  },
+  "crossings": {
+    "四谷四丁目東": "Yotsuya 4 East", "中落合四丁目": "Naka-ochiai 4", "荒木町・舟町": "Arakicho / Funamachi", "西落合一丁目": "Nishi-ochiai 1", "南長崎スポーツ公園前": "Minami-nagasaki Sports Park", "高戸橋": "Takatobashi",
+    "面影橋": "Omokagebashi", "権田原": "Gondawara", "東京体育館": "Tokyo Met. Gymnasium", "外苑橋": "Gaienbashi", "上落合二丁目": "Kami-ochiai 2", "蓮華寺下": "Rengeji-shita", "牛込天神町": "Ushigome-tenjincho",
+    "下落合駅前": "Shimo-ochiai Sta.", "神楽坂上": "Kagurazaka-ue", "代々木地域安全センター前": "Yoyogi Community Safety Center", "四谷中学校前": "Yotsuya Junior High School", "学習院初等科前": "Gakushuin Primary School",
+    "南元町": "Minami-motomachi", "大木戸坂下": "Okido-sakashita", "参宮橋": "Sangubashi", "西新宿": "Nishi-shinjuku", "西新宿3丁目": "Nishi-shinjuku 3", "新宿中央公園南": "Shinjuku Central Park South",
+    "幡ヶ谷不動尊入口": "Hatagaya Fudoson", "北新宿一丁目": "Kita-shinjuku 1", "北新宿百人町": "Kita-shinjuku Hyakunincho", "西新宿保健センター": "Nishi-shinjuku Health Center", "上落合一丁目": "Kami-ochiai 1",
+    "落合水再生センター南": "Ochiai Water Reclamation Center South", "南長崎六丁目": "Minami-nagasaki 6", "信濃町駅前": "Shinanomachi Sta.", "牛込北町": "Ushigome-kitamachi", "市ヶ谷田町": "Ichigaya-tamachi",
+    "神楽坂下": "Kagurazaka-shita", "千駄ヶ谷二丁目": "Sendagaya 2", "新宿中央公園前": "Shinjuku Central Park", "初台一丁目東": "Hatsudai 1 East", "清水橋": "Shimizubashi", "向台小学校前": "Mukodai Elementary School",
+    "麹町六丁目": "Kojimachi 6", "総務省統計局角": "Statistics Bureau", "新宿五丁目北": "Shinjuku 5 North", "代々木駅": "Yoyogi Sta.", "区立三中前": "Daisan Junior High School", "伝通院前": "Denzuin", "教育センター前": "Education Center",
+    "小日向": "Kohinata", "小日向神社入口": "Kohinata Shrine", "巻石通り": "Makiishi-dori Ave.", "小桜橋南": "Kozakurabashi South", "都庁南": "Tokyo Met. Gov. South", "議事堂北": "Assembly Bldg. North",
+    "新宿警察署裏": "Shinjuku Police Sta.", "熊野神社前": "Kumano Shrine", "新宿郵便局前": "Shinjuku Post Office", "鬼王神社前": "Kio Shrine", "新宿七丁目": "Shinjuku 7", "新大久保駅前": "Shin-okubo Sta.",
+    "歌舞伎町": "Kabukicho", "新宿六丁目": "Shinjuku 6", "新宿柳通り": "Shinjuku Yanagi-dori Ave.", "新宿三丁目東": "Shinjuku 3 East", "新宿三丁目": "Shinjuku 3", "新宿三丁目西": "Shinjuku 3 West",
+    "花園小学校東": "Hanazono Elementary School East", "新宿一丁目": "Shinjuku 1", "仲通り": "Naka-dori Ave.", "花園小学校前": "Hanazono Elementary School", "左門町": "Samoncho", "無名橋": "Mumeibashi", "大京町": "Daikyocho",
+    "大京町交番前": "Daikyocho Police Box", "四谷見附": "Yotsuya-mitsuke", "新宿四丁目南": "Shinjuku 4 South", "大久保スポーツプラザ入口": "Okubo Sports Plaza", "点字図書館南": "Braille Library South",
+    "市谷本村町": "Ichigaya-honmuracho", "市谷仲之町": "Ichigaya-nakanocho", "国立医療センター前": "National Medical Center", "若松町": "Wakamatsucho", "西新宿二丁目": "Nishi-shinjuku 2",
+    "鳩森小学校西": "Hatomori Elementary School West", "青山二丁目": "Aoyama 2", "鳩森八幡神社前": "Hatomori Hachiman Shrine", "神宮前二丁目": "Jingumae 2", "東京体育館前": "Tokyo Met. Gymnasium", "観音橋": "Kannonbashi",
+    "国立能楽堂前": "National Noh Theatre", "弥生町一丁目": "Yayoicho 1", "西新宿四丁目": "Nishi-shinjuku 4", "中野坂上": "Nakano-sakaue", "東中野四丁目": "Higashi-nakano 4", "成子坂下": "Narukozaka-shita",
+    "北新宿三丁目": "Kita-shinjuku 3", "小滝橋": "Otakibashi", "都庁北": "Tokyo Met. Gov. North", "中央通り東": "Chuo-dori Ave. East", "議事堂南": "Assembly Bldg. South", "新隆慶橋西詰": "Shin-ryukeibashi West",
+    "青原寺駐在所前": "Seigenji Police Box", "上高田一丁目": "Kamitakada 1", "目白坂下": "Mejirozaka-shita", "白桜小学校入口": "Hakuo Elementary School", "飯田橋二丁目": "Iidabashi 2", "中野本町二丁目": "Nakano-honcho 2",
+    "江古田一丁目西": "Egota 1 West", "筑土八幡町": "Tsukudo-hachimancho", "四谷見附北": "Yotsuya-mitsuke North", "小石川後楽園入口": "Koishikawa Korakuen Garden", "新宿中央公園西": "Shinjuku Central Park West",
+    "新宿コズミックセンター前": "Shinjuku Cosmic Center", "早稲田鶴巻町西": "Waseda-tsurumakicho West", "中落合二丁目": "Naka-ochiai 2", "南長崎一丁目": "Minami-nagasaki 1", "飯田橋三丁目": "Iidabashi 3", "西早稲田": "Nishi-waseda",
+    "早稲田鶴巻町東": "Waseda-tsurumakicho East", "鶴巻小前": "Tsurumaki Elementary School", "山吹高校前": "Yamabuki High School", "一休橋入口": "Ikkyubashi", "鶴巻町": "Tsurumakicho", "小桜橋": "Kozakurabashi",
+    "目白台三丁目": "Mejirodai 3", "高田一丁目": "Takada 1", "新宿西戸山中学校北": "Nishi-toyama Junior High School North", "飯田橋": "Iidabashi", "戸塚警察署前": "Totsuka Police Sta.", "四村橋南": "Yomurabashi South",
+    "西江戸川橋": "Nishi-edogawabashi", "江原三丁目": "Ehara 3", "江原三丁目西": "Ehara 3 West", "牛込保健センター": "Ushigome Health Center", "原町三丁目": "Haramachi 3", "小石川運動場前": "Koishikawa Sports Ground",
+    "牛天神下": "Ushitenjin-shita", "西落合三丁目": "Nishi-ochiai 3", "江戸川公園前": "Edogawa Park", "馬場口": "Babaguchi", "新宿駅東口": "Shinjuku Sta. East Exit", "新見附": "Shin-mitsuke", "新宿区役所前": "Shinjuku City Office",
+    "新宿区役所通り": "Shinjuku Kuyakusho-dori Ave.", "新宿西口ロータリー入口": "Shinjuku Sta. West Exit Rotary", "新宿一丁目南": "Shinjuku 1 South", "新宿御苑駅前": "Shinjuku-gyoemmae Sta.", "抜弁天": "Nukebenten",
+    "目白駅前": "Mejiro Sta.", "下落合三丁目": "Shimo-ochiai 3", "外苑前": "Gaiemmae", "赤坂消防署入口": "Akasaka Fire Sta.", "新宿中央公園北": "Shinjuku Central Park North", "弁天町": "Bentencho", "仙寿院": "Senjuin",
+    "新宿御苑南": "Shinjuku Gyoen South", "曙橋南": "Akebonobashi South", "新隆慶橋東詰": "Shin-ryukeibashi East", "目白三丁目": "Mejiro 3", "千駄ヶ谷五丁目": "Sendagaya 5", "新宿五丁目": "Shinjuku 5", "馬場下町": "Babashitacho",
+    "江戸川橋": "Edogawabashi", "山吹町": "Yamabukicho", "諏訪町": "Suwacho", "角筈区民センター前": "Tsunohazu Community Center", "富坂上": "Tomisaka-ue", "安藤坂": "Andozaka", "白鳥橋": "Shiratoribashi",
+    "四谷三丁目北": "Yotsuya 3 North", "西落合交番前": "Nishi-ochiai Police Box", "ラグビー場前": "Rugby Stadium", "大曲": "Omagari", "千駄ヶ谷駅": "Sendagaya Sta.", "紀之国坂": "Kinokunizaka", "青山一丁目": "Aoyama 1",
+    "石切橋": "Ishikiribashi", "古川橋": "Furukawabashi", "神宮前三丁目": "Jingumae 3", "飯田橋職安前": "Iidabashi Job Center", "目白台二丁目": "Mejirodai 2", "高田馬場駅前": "Takadanobaba Sta.", "市谷柳町": "Ichigaya-yanagicho",
+    "大京町北": "Daikyocho North", "市谷薬王寺町": "Ichigaya-yakuojimachi", "信濃町": "Shinanomachi"
+  }
+}

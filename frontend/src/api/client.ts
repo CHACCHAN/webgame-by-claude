@@ -3,6 +3,7 @@ import type { CarId } from '../game/vehicle/carSpecs';
 import type { EncodedGhost } from '../game/race/Ghost';
 import type { TimeOfDay } from '../game/render/Environment';
 import { APP_VERSION } from '../version';
+import { roamApi } from './roam';
 
 export const CLIENT_VERSION = APP_VERSION;
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api';
@@ -76,9 +77,12 @@ async function request<T>(path: string, init: RequestInit = {}, token?: string):
     throw new ApiError('サーバーに接続できません', 0);
   }
   const body = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(body?.message ?? `HTTP ${res.status}`, res.status, body?.errors ?? body);
+  if (!res.ok) throw new ApiError(words(res.status, body?.message), res.status, body?.errors ?? body);
   return body as T;
 }
+/** The server says it in Japanese wherever the game has a rule of its own; its framework's limit does not. */
+const words = (status: number, said?: string) =>
+  status === 429 && !/[^\x00-\x7e]/.test(said ?? '') ? '操作が続いたため、いまは受け付けられません。1分ほど待ってからもう一度お試しください' : said ?? `HTTP ${status}`;
 
 const storage = (kind: 'session' | 'local'): Storage | null => {
   try {
@@ -137,6 +141,8 @@ export interface PlayerProfile {
   member: boolean;
   bests: { track_id: string; car_id: CarId; best_ms: number; runs: number }[];
   best_runs: { run_id: number; track_id: string; car_id: CarId; time_ms: number; sector_ms: number[]; has_ghost: boolean; created_at: string }[];
+  /** battles of the free mode won and lost */
+  battles: { wins: number; losses: number };
 }
 
 export interface RoomMember {
@@ -340,7 +346,10 @@ export const api = {
       request<RoomState>(`/rooms/${encodeURIComponent(code)}/rematch`, { method: 'POST', body: JSON.stringify(to) }, p.token),
   },
 
-  /** Signed authorization for the room's presence channel (Pusher protocol, served by Laravel). */
+  /** The free mode: street scenes of a city, and the battles players ask each other for there. */
+  roam: roamApi(request),
+
+  /** Signed authorization for a presence channel, a room's or a street scene's (Pusher protocol, served by Laravel). */
   channelAuth: (p: StoredPlayer, socketId: string, channelName: string) =>
     request<{ auth: string; channel_data: string }>('/broadcasting/auth', { method: 'POST', body: JSON.stringify({ socket_id: socketId, channel_name: channelName }) }, p.token),
 
@@ -448,6 +457,17 @@ export function saveRivalResult(trackId: string, level: string, playerWon: boole
   progressChanged();
 }
 
+/** The places found in a town of the free mode, by their ids (`game/roam/RoamTown.ts` `finds`). */
+export function loadFound(city: string): string[] {
+  const ids = readJson<unknown>(FOUND + city);
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+}
+
+export function saveFound(city: string, ids: Iterable<string>) {
+  writeJson(FOUND + city, [...ids]);
+  progressChanged();
+}
+
 // -------- the progress as one piece: a member's save data (store/account.ts), without the ghosts (the server has
 // them with the runs: `PlayerProfile.best_runs`)
 export interface Progress {
@@ -457,10 +477,13 @@ export interface Progress {
   /** course → rival level → battles */
   rivals: Record<string, Record<string, RivalRecord>>;
   favourites: string[];
+  /** town of the free mode → ids of the places found there (left out while there are none) */
+  found?: Record<string, string[]>;
 }
 
 const CAR_BESTS = 'touge-car-bests:';
 const RIVALS = 'touge-rivals:';
+const FOUND = 'touge-found:';
 const LOCAL_BEST = 'touge-local-best:';
 const keysWith = (prefix: string) => {
   const out: string[] = [];
@@ -483,6 +506,10 @@ export function readProgress(favourites: string[]): Progress {
     if (Object.keys(bests).length) p.carBests[t] = bests;
   }
   for (const t of keysWith(RIVALS)) p.rivals[t] = readJson<Record<string, RivalRecord>>(RIVALS + t) ?? {};
+  for (const t of keysWith(FOUND)) {
+    const ids = loadFound(t);
+    if (ids.length) (p.found ??= {})[t] = ids;
+  }
   return p;
 }
 
@@ -490,12 +517,13 @@ export function readProgress(favourites: string[]): Progress {
 export function writeProgress(p: Progress) {
   for (const [t, bests] of Object.entries(p.carBests)) writeJson(CAR_BESTS + t, bests);
   for (const [t, r] of Object.entries(p.rivals)) writeJson(RIVALS + t, r);
+  for (const [t, ids] of Object.entries(p.found ?? {})) writeJson(FOUND + t, ids);
 }
 
 /** What a logout leaves behind: nothing of the member (it is all on the server). */
 export function clearProgress() {
   try {
-    for (const prefix of [CAR_BESTS, RIVALS, LOCAL_BEST]) for (const t of keysWith(prefix)) localStorage.removeItem(prefix + t);
+    for (const prefix of [CAR_BESTS, RIVALS, LOCAL_BEST, FOUND]) for (const t of keysWith(prefix)) localStorage.removeItem(prefix + t);
     for (const k of ['touge-local-best', 'touge-car-bests']) localStorage.removeItem(k);
   } catch {
     /* storage unavailable */
@@ -517,13 +545,17 @@ export function asProgress(raw: unknown): Progress {
     }
   }
   if (Array.isArray(o.favourites)) p.favourites = o.favourites.filter((f): f is string => typeof f === 'string').slice(0, 64);
+  for (const [t, ids] of Object.entries(o.found ?? {})) {
+    const known = Array.isArray(ids) ? [...new Set(ids.filter((id): id is string => typeof id === 'string' && id.length <= 12))].slice(0, 1000) : [];
+    if (known.length) (p.found ??= {})[t] = known;
+  }
   return p;
 }
 
 /**
  * Two copies of a member's progress made one (this machine's and the server's, or two machines'): the better time
  * of each vehicle, the larger count of each battle record (the same battles are in both: adding would count them
- * twice), every favourite of either.
+ * twice), every favourite of either, every place found by either.
  */
 export function mergeProgress(a: Progress, b: Progress): Progress {
   const out = asProgress(a);
@@ -540,5 +572,6 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
     }
   }
   out.favourites = [...new Set([...out.favourites, ...b.favourites])];
+  for (const [t, ids] of Object.entries(b.found ?? {})) (out.found ??= {})[t] = [...new Set([...(out.found?.[t] ?? []), ...ids])];
   return out;
 }

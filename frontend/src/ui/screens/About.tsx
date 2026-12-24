@@ -13,6 +13,7 @@ import { versionLabel } from '../../version';
 import { sfx } from '../sfx';
 import { Count, FocusFrame, Hint, ScreenHead } from '../kit';
 import { DeskSection } from './AboutDesk';
+import { MAP_CREDIT } from '../roam/mapPaint';
 import { gpuName } from './aboutFacts';
 
 /**
@@ -105,6 +106,7 @@ const MODES: [string, string, string][] = [
   ['RIVAL BATTLE', 'ライバルバトル', '峠ごとに棲む 3 人の走り屋と 1 対 1。先にゴールした方の勝ち。'],
   ['GHOST BATTLE', 'ゴーストバトル', 'ランキング上位者や自分のベストの走りを、半透明の車で追う。'],
   ['ONLINE BATTLE', 'オンライン対戦', 'ルームコードで集まって、最大 5 人で同時にダウンヒル。'],
+  ['FREE ROAM', 'フリーモード', '東京都新宿区の街路を自由に走り、出会った走り屋に対戦を申し込む。'],
 ];
 
 function GameSection() {
@@ -210,7 +212,7 @@ const QUALITY_JP: Record<QualityLevel, string> = { low: '低', medium: '中', hi
 /** [tag, name, text] */
 const TECH: [string, string, ReactNode][] = [
   ['RENDER', '描画', 'three.js の WebGPURenderer と TSL（ノードマテリアル）で描いています。WebGPU が使えない環境や、動作中に問題が起きたときは、自動で WebGL 2 に切り替わります。'],
-  ['PIPELINE', '画づくり', 'シーン → アンビエントオクルージョン → 霞の中の光 → ブルーム → トーンマッピング（AgX）と時間帯の色調 → SMAA。アップスケーリングは WebGPU では数フレームを重ねる方式、WebGL 2 では FSR 1 です。'],
+  ['PIPELINE', '画づくり', 'シーン → アンビエントオクルージョン → 霞の中の光 → ブルーム → トーンマッピング（AgX）と時間帯の色調 → SMAA（画質「最高」の WebGPU では、数フレームを重ねるアンチエイリアス）。シーンは最大 1080p 相当で描き、それより大きい画面へは WebGPU では数フレームを重ねる方式、WebGL 2 では FSR 1 で拡大します。'],
   ['PHYSICS', '物理', `Rapier の剛体と衝突判定の上に、自前の車両シミュレーションを載せています。毎秒 ${PHYSICS_HZ} 回の固定ステップで計算し、描画はその間を補間します。タイムの計測も同じ刻みです。`],
   ['MODELS', '3D モデル', '車・バイク・電車・沿道の構造物・草木は、すべて Blender の Python スクリプトから作った自作モデルです。地形と道路はコースの設計から計算で作っています。'],
   ['SOUND', 'サウンド', 'エンジン、タイヤ、風、電車の走行音は WebAudio による合成で、録音は使っていません。電車のインバータ音は VVVF Simulator の計算を移植したものです。'],
@@ -297,6 +299,12 @@ function CreditsSection() {
         <div>
           <dt><small>TEXTURES</small>写真テクスチャ</dt>
           <dd>路面・地面・岩肌などの写真テクスチャは <Out href="https://ambientcg.com">ambientCG</Out>（CC0 1.0）。標識、ナンバープレート、空などは計算で描いています。</dd>
+        </div>
+        <div>
+          <dt><small>MAP DATA</small>新宿の街</dt>
+          <dd>
+            {MAP_CREDIT}。フリーモードの街は、建物を <Out href="https://www.mlit.go.jp/plateau/">PLATEAU</Out>、土地の高さを標高タイル、道路と施設を <Out href="https://www.openstreetmap.org/copyright">OpenStreetMap</Out>（ODbL）のデータから作っています。看板の店名は架空です。
+          </dd>
         </div>
         <div>
           <dt><small>GENERATED</small>生成した素材</dt>

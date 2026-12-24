@@ -3,6 +3,7 @@ import { Vector3 } from 'three';
 import { RAPIER, initRapier, groups, GROUP_GROUND, GROUP_CAR, GROUP_WALL, PHYSICS_DT, PhysicsWorld } from '../vehicle/PhysicsWorld';
 import { VehicleSim, emptyInput, type VehicleInput } from '../vehicle/VehicleSim';
 import { CAR_ORDER, CAR_SPECS, VEHICLE_ORDER, type CarId } from '../vehicle/carSpecs';
+import { KIND_TRAITS, kindOf } from '../vehicle/kinds';
 import { TRAIN_INFO, TRAIN_ORDER } from '../vehicle/trains';
 import { BIKE_ORDER } from '../vehicle/bikes';
 import { Track } from '../track/Track';
@@ -252,6 +253,46 @@ describe('VehicleSim', () => {
     const { v } = drive('raijin', 3, (_t, _v, i) => (i.brake = 1));
     expect(v.gear).toBe(-1);
     expect(v.forwardSpeed).toBeLessThan(-1);
+  });
+
+  it('goes backwards no faster than its kind can: the cockroach used to reach 245 m/s, an electric car 70', () => {
+    for (const id of ['raijin', 'cybertruck', 'u9', 'su7', 'nsr250r', 'hayabusa', 'roach'] as CarId[]) {
+      const { v } = drive(id, 15, (_t, _v, i) => (i.brake = 1)), most = KIND_TRAITS[kindOf(CAR_SPECS[id])].astern;
+      expect(v.gear, id).toBe(-1);
+      expect(-v.forwardSpeed, id).toBeGreaterThan(Math.min(1, most * 0.5));
+      expect(-v.forwardSpeed, id).toBeLessThan(most * 1.02);
+    }
+  });
+
+  it('a fighter has no reverse: its brakes hold it, the engines at idle', () => {
+    // (the swapped pedals used to run them up to full afterburner: 46 m/s after 8 s of braking)
+    for (const id of ['f15j', 'su47'] as CarId[]) {
+      const { v } = drive(id, 8, (_t, _v, i) => (i.brake = 1));
+      expect(v.gear, id).toBe(1);
+      expect(Math.abs(v.forwardSpeed), id).toBeLessThan(0.1);
+      expect(v.afterburner, id).toBe(0);
+    }
+  });
+
+  it('with a reverser of its own (`way`) a train goes where that is set, and a brake left on holds it', () => {
+    const still = drive('e233', 4, (_t, _v, i) => Object.assign(i, { brake: 0.84, way: 1 })).v;
+    expect(still.gear).toBe(1);
+    expect(Math.abs(still.forwardSpeed)).toBeLessThan(0.05);
+    // back, under the same handle that drives it forwards
+    const back = drive('e233', 6, (_t, _v, i) => Object.assign(i, { throttle: 1, way: -1 })).v;
+    expect(back.gear).toBe(-1);
+    expect(back.forwardSpeed).toBeLessThan(-2);
+    // the brake stops it there, and the other way is taken at a standstill only
+    const { v } = drive('e233', 14, (t, car, i) => {
+      if (t < 5) Object.assign(i, { throttle: 1, brake: 0, way: -1 });
+      else {
+        const running = car.forwardSpeed < -0.6;
+        Object.assign(i, { throttle: 0, brake: 1, way: 1 });
+        if (running) expect(car.gear).toBe(-1);
+      }
+    });
+    expect(v.gear).toBe(1);
+    expect(Math.abs(v.forwardSpeed)).toBeLessThan(0.05);
   });
 });
 

@@ -44,7 +44,7 @@
 /* (short Japanese copy breaks between phrases where the browser can: no word cut in two at a line's end) */
 .ab-lead, .ab-modes p, .ab-contact p, .desk-empty > p, .desk-card span { word-break: auto-phrase; }
 .ab-lead { grid-column: 1 / -1; max-width: 54rem; font-size: var(--fs-m); line-height: 2; color: var(--text-2); }
-.ab-modes { grid-column: 1 / -1; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.1rem; }
+.ab-modes { grid-column: 1 / -1; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.1rem; }
 .ab-modes small { display: block; font-family: var(--font-display); font-stretch: var(--w-cond); font-weight: 600; font-size: var(--fs-s); letter-spacing: 0.16em; color: var(--cyan); }
 .ab-modes b { display: block; font-size: var(--fs-m); margin: 0.1rem 0 0.3rem; }
 .ab-modes p { font-size: var(--fs-s); line-height: 1.75; color: var(--text-2); }

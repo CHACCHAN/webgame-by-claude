@@ -1,0 +1,202 @@
+/**
+ * The town's traffic in the distance (src/game/city/traffic/wrap.ts): every model in public/models/traffic that drives in
+ * Shinjuku, wrapped in the same box of squares, with a picture of what lies on it.
+ *   npx tsx tools/traffic-wrap.ts            (after tools/traffic-models.ts or a change of one of the town's own vehicles)
+ * Writes public/models/traffic/wrap.bin and wrap.webp. The file knows the stamp of the models it was made from; a vitest
+ * fails when they have changed without it.
+ */
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import sharp from 'sharp';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { CARS, TOWN } from '../src/game/city/traffic/fleet';
+import { COLUMNS, CORNERS, FACES, PX, PY, corner, onBox, packWrap, size, texel } from '../src/game/city/traffic/wrap';
+import { baked } from '../src/game/render/mergeParts';
+
+const DIR = path.join(import.meta.dirname, '../public/models/traffic');
+/** rays a texel each way */
+const FINE = 3;
+type V3 = [number, number, number];
+
+interface Model {
+  p: Float32Array;
+  n: Float32Array;
+  c: Float32Array;
+  /** 0 paint, 1 gloss, 2 matte, 3 lamp */
+  part: Uint8Array;
+}
+
+async function read(file: string): Promise<Model> {
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(new Uint8Array(fs.readFileSync(file)).buffer, '');
+  scene.updateMatrixWorld(true);
+  const p: number[] = [], n: number[] = [], c: number[] = [], part: number[] = [];
+  scene.traverse((o) => {
+    const m = o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+    if (!m.isMesh) return;
+    const g = baked(m.geometry, m.matrixWorld), k = ['paint', 'gloss', 'matte', 'lamp'].indexOf(m.material.name);
+    for (const i of g.index!.array) {
+      p.push(g.attributes.position.getX(i), g.attributes.position.getY(i), g.attributes.position.getZ(i));
+      n.push(g.attributes.normal.getX(i), g.attributes.normal.getY(i), g.attributes.normal.getZ(i));
+      c.push(g.attributes.color.getX(i), g.attributes.color.getY(i), g.attributes.color.getZ(i));
+    }
+    for (let i = 0; i < g.index!.count / 3; i++) part.push(k);
+  });
+  return { p: Float32Array.from(p), n: Float32Array.from(n), c: Float32Array.from(c), part: Uint8Array.from(part) };
+}
+
+/** the nearest triangle on a ray */
+class Tree {
+  private readonly box: number[] = [];
+  private readonly kids: number[] = [];
+  private readonly order: Int32Array;
+  t = 0;
+  u = 0;
+  v = 0;
+  constructor(private readonly p: Float32Array) {
+    const n = p.length / 9, mid = new Float32Array(n * 3);
+    this.order = Int32Array.from({ length: n }, (_, i) => i);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) mid[3 * i + k] = (p[9 * i + k] + p[9 * i + 3 + k] + p[9 * i + 6 + k]) / 3;
+    const build = (a: number, b: number): number => {
+      const id = this.kids.length / 2, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      this.kids.push(0, 0);
+      for (let i = a; i < b; i++) for (let k = 0; k < 9; k++) (lo[k % 3] = Math.min(lo[k % 3], p[9 * this.order[i] + k])), (hi[k % 3] = Math.max(hi[k % 3], p[9 * this.order[i] + k]));
+      this.box.push(...lo, ...hi);
+      if (b - a <= 4) {
+        (this.kids[2 * id] = -a - 1), (this.kids[2 * id + 1] = b);
+        return id;
+      }
+      const k = [0, 1, 2].reduce((q, x) => (hi[x] - lo[x] > hi[q] - lo[q] ? x : q), 0), part = Array.from(this.order.subarray(a, b)).sort((x, y) => mid[3 * x + k] - mid[3 * y + k]);
+      this.order.set(part, a);
+      const m = (a + b) >> 1;
+      (this.kids[2 * id] = build(a, m)), (this.kids[2 * id + 1] = build(m, b));
+      return id;
+    };
+    build(0, n);
+  }
+  hit(o: V3, d: V3, far: number): number {
+    const { p, box, kids, order } = this, inv = d.map((x) => 1 / (Math.abs(x) < 1e-12 ? 1e-12 : x)), stack = [0];
+    let best = -1;
+    this.t = far;
+    while (stack.length) {
+      const id = stack.pop()!;
+      let a = 0, b = this.t;
+      for (let k = 0; k < 3; k++) {
+        const x = (box[6 * id + k] - o[k]) * inv[k], y = (box[6 * id + 3 + k] - o[k]) * inv[k];
+        (a = Math.max(a, Math.min(x, y))), (b = Math.min(b, Math.max(x, y)));
+      }
+      if (a > b) continue;
+      if (kids[2 * id] >= 0) {
+        stack.push(kids[2 * id], kids[2 * id + 1]);
+        continue;
+      }
+      for (let i = -kids[2 * id] - 1; i < kids[2 * id + 1]; i++) {
+        const q = 9 * order[i], e1x = p[q + 3] - p[q], e1y = p[q + 4] - p[q + 1], e1z = p[q + 5] - p[q + 2], e2x = p[q + 6] - p[q], e2y = p[q + 7] - p[q + 1], e2z = p[q + 8] - p[q + 2];
+        const px = d[1] * e2z - d[2] * e2y, py = d[2] * e2x - d[0] * e2z, pz = d[0] * e2y - d[1] * e2x, det = e1x * px + e1y * py + e1z * pz;
+        if (Math.abs(det) < 1e-12) continue;
+        const sx = o[0] - p[q], sy = o[1] - p[q + 1], sz = o[2] - p[q + 2], u = (sx * px + sy * py + sz * pz) / det;
+        if (u < 0 || u > 1) continue;
+        const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, v = (d[0] * qx + d[1] * qy + d[2] * qz) / det;
+        if (v < 0 || u + v > 1) continue;
+        const t = (e2x * qx + e2y * qy + e2z * qz) / det;
+        if (t > 1e-6 && t < this.t) (this.t = t), (this.u = u), (this.v = v), (best = order[i]);
+      }
+    }
+    return best;
+  }
+}
+
+interface Seen {
+  at: V3;
+  normal: V3;
+  color: V3;
+  part: number;
+  /** nothing there: the dark under the vehicle */
+  under: boolean;
+}
+
+async function main() {
+  await MeshoptDecoder.ready;
+  // (the town's own ones are in it as soon as their models are there, switched on or not)
+  const ids = [...CARS, ...TOWN].map((k) => k.id).filter((id, i, a) => a.indexOf(id) === i && fs.existsSync(path.join(DIR, `${id}.glb`)));
+  const rows = Math.ceil(ids.length / COLUMNS), W = COLUMNS * PX, H = rows * 4 * PY, px = new Float32Array(2 * W * H * 3), shape = new Int16Array(ids.length * CORNERS * 6), stamp = createHash('sha256');
+  for (const [type, id] of ids.entries()) {
+    const file = path.join(DIR, `${id}.glb`), m = await read(file), tree = new Tree(m.p), box = new THREE.Box3().setFromArray(m.p);
+    stamp.update(id).update(fs.readFileSync(file));
+    // (mirrors do not make the body wider: the box is the body's)
+    const wide = [...m.p].filter((_, i) => i % 3 === 0).map(Math.abs).sort((a, b) => a - b), b = { w: Math.max(...wide) + 0.03, h: box.max.y + 0.03, z0: box.min.z - 0.03, z1: box.max.z + 0.03 };
+    const body = wide[Math.floor(wide.length * 0.97)], yc = Math.min(1.25, 0.42 * box.max.y), z0 = b.z0 + 0.9 * b.w, z1 = b.z1 - 0.9 * b.w;
+    const look = (face: number, u: number, v: number): Seen => {
+      const q = onBox(face, Math.min(1, Math.max(0, u)), Math.min(1, Math.max(0, v)), b), to: V3 = [0, Math.min(yc, Math.max(0.015, q[1])), Math.min(z1, Math.max(z0, q[2]))];
+      q[1] = Math.max(0.015, q[1]);
+      const d: V3 = [to[0] - q[0], to[1] - q[1], to[2] - q[2]], l = Math.hypot(...d);
+      for (let k = 0; k < 3; k++) d[k] /= l;
+      const t = tree.hit(q, d, l);
+      if (t < 0) return { at: [q[0] + d[0] * 0.06, q[1], q[2] + d[2] * 0.06], normal: [-d[0], -d[1], -d[2]], color: [0.004, 0.004, 0.005], part: 2, under: true };
+      const at: V3 = [q[0] + d[0] * tree.t, q[1] + d[1] * tree.t, q[2] + d[2] * tree.t], w0 = 1 - tree.u - tree.v, mix = (a: Float32Array, k: number) => a[9 * t + k] * w0 + a[9 * t + 3 + k] * tree.u + a[9 * t + 6 + k] * tree.v;
+      const normal: V3 = [mix(m.n, 0), mix(m.n, 1), mix(m.n, 2)], n = Math.hypot(...normal) || 1, turn = normal[0] * d[0] + normal[1] * d[1] + normal[2] * d[2] > 0 ? -1 : 1;
+      // under the sills, between the wheels: what the ray meets there is the far side or the floor
+      const deep = q[1] < 0.35 && (face < 2 ? Math.abs(at[0]) < 0.62 * body : Math.abs(at[2] - q[2]) > 0.75);
+      if (deep) return { at: [face < 2 ? Math.sign(q[0]) * 0.9 * body : at[0], q[1], face < 2 ? at[2] : q[2] - Math.sign(q[2]) * 0.12], normal: [-d[0], -d[1], -d[2]], color: [0.004, 0.004, 0.005], part: 2, under: true };
+      return { at, normal: [(normal[0] / n) * turn, (normal[1] / n) * turn, (normal[2] / n) * turn], color: [mix(m.c, 0), mix(m.c, 1), mix(m.c, 2)], part: m.part[t], under: false };
+    };
+    // ---- the corners: the middle one of the depths round each
+    for (let f = 0; f < FACES; f++) {
+      const [n, k] = size(f);
+      for (let j = 0; j <= k; j++) for (let i = 0; i <= n; i++) {
+        const near: Seen[] = [];
+        for (const a of [-0.3, -0.15, 0, 0.15, 0.3]) for (const c of [-0.3, -0.15, 0, 0.15, 0.3]) near.push(look(f, (i + (i === 0 || i === n ? 0 : a)) / n, (j + (j === 0 || j === k ? 0 : c)) / k));
+        const axis = f < 2 ? 0 : f === 2 ? 1 : 2, out = [...near].sort((p, q) => Math.abs(q.at[axis]) - Math.abs(p.at[axis])), pick = near[12], deep = out[12].at[axis];
+        // (its own place, but no deeper and no further out than most of its neighbours are)
+        const at: V3 = [...pick.at];
+        if (Math.abs(at[axis] - deep) > 0.05) at[axis] = deep;
+        const nn: V3 = [0, 0, 0];
+        for (const s of near) for (let q = 0; q < 3; q++) nn[q] += s.normal[q];
+        const l = Math.hypot(...nn) || 1, o = 6 * (type * CORNERS + corner(f, i, j));
+        for (let q = 0; q < 3; q++) (shape[o + q] = Math.round(at[q] * 1000)), (shape[o + 3 + q] = Math.round((nn[q] / l) * 30000));
+      }
+    }
+    // the faces meet: the same corner has one place
+    const same = new Map<string, number[]>();
+    for (let f = 0; f < FACES; f++) {
+      const [n, k] = size(f);
+      for (let j = 0; j <= k; j++) for (let i = 0; i <= n; i++) if (i === 0 || j === 0 || i === n || j === k) {
+        const key = onBox(f, i / n, j / k, { w: 1, h: 1, z0: -1, z1: 1 }).map((x) => x.toFixed(3)).join();
+        (same.get(key) ?? same.set(key, []).get(key)!).push(6 * (type * CORNERS + corner(f, i, j)));
+      }
+    }
+    for (const list of same.values()) for (let q = 0; q < 6; q++) {
+      const v = Math.round(list.reduce((s, o) => s + shape[o + q], 0) / list.length);
+      for (const o of list) shape[o + q] = v;
+    }
+    // ---- the picture
+    const ox = (type % COLUMNS) * PX, oy = Math.floor(type / COLUMNS) * 4 * PY;
+    for (let f = 0; f < FACES; f++) {
+      const wide2 = f < 3 ? PX : PX / 2;
+      for (let y = 0; y < PY; y++) for (let x = 0; x < wide2; x++) {
+        const c = [0, 0, 0], part = [0, 0, 0, 0];
+        for (let j = 0; j < FINE; j++) for (let i = 0; i < FINE; i++) {
+          const s = look(f, (x + (i + 0.5) / FINE - 0.5) / (wide2 - 1), (y + (j + 0.5) / FINE - 0.5) / (PY - 1));
+          for (let q = 0; q < 3; q++) c[q] += s.color[q];
+          part[s.part]++;
+        }
+        const [tx, ty] = texel(f, x / (wide2 - 1), y / (PY - 1)), o = 3 * ((oy + Math.floor(ty)) * 2 * W + ox + Math.floor(tx)), all = FINE * FINE;
+        for (let q = 0; q < 3; q++) px[o + q] = c[q] / all;
+        (px[o + 3 * W] = part[0] / all), (px[o + 3 * W + 1] = part[1] / all), (px[o + 3 * W + 2] = part[3] / all);
+      }
+    }
+    console.log(`${id}: ${m.part.length} triangles, ${(2 * b.w).toFixed(2)} × ${b.h.toFixed(2)} × ${(b.z1 - b.z0).toFixed(2)} m`);
+  }
+  // (the colours' square root, near enough to what the eye tells apart; the masks as they are)
+  const bytes = Buffer.alloc(px.length);
+  for (let y = 0; y < H; y++) for (let x = 0; x < 2 * W; x++) for (let q = 0; q < 3; q++) {
+    const o = 3 * (y * 2 * W + x) + q, v = Math.min(1, Math.max(0, px[o]));
+    bytes[o] = Math.round(255 * (x < W ? Math.sqrt(v) : v));
+  }
+  await sharp(bytes, { raw: { width: 2 * W, height: H, channels: 3 } }).webp({ nearLossless: true, quality: 60, effort: 6 }).toFile(path.join(DIR, 'wrap.webp'));
+  fs.writeFileSync(path.join(DIR, 'wrap.bin'), packWrap({ ids, shape }, stamp.digest('hex')));
+  console.log(`${ids.length} kinds, ${2 * W} × ${H} px, ${(fs.statSync(path.join(DIR, 'wrap.webp')).size / 1024).toFixed(0)} + ${(fs.statSync(path.join(DIR, 'wrap.bin')).size / 1024).toFixed(0)} kB`);
+}
+void main();

@@ -32,6 +32,7 @@ import { Forest, vegetationFrame, type VegetationQuality } from './vegetation';
 import { shadeScene, type ShadeCaster, type ShadeField, type ShadeScene } from './farShade';
 import { canopyCover, cityWeight, COVER_SETS, loadedSpecies, plantCover, plantTrees, rootingPoint, townWeight, TREE_SETS, turbineClearings, UNDER_SETS, vergeGrowth, viewLimiter } from './vegetationPlanting';
 import { plantBankGrass, type AutobahnBanks } from './vegetationPlantingBank';
+import { BLADE_FOREST, BLADE_LOOK, bladeGrass, sowVerge, type VergeStrip } from './nearGrass';
 import { buildAutobahnScenery } from './autobahnScenery';
 import { GROUND_BACK } from './beamPattern';
 import { plainPavement, receiveVehicleShade, type ShadeBody } from './vehicleShade';
@@ -205,6 +206,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
   let bases: LampBase[];
   const covers: number[] = [];
   let barriers: BarrierSurvey | undefined;
+  let verge: VergeStrip[] | undefined;
   let keepRoot: ReturnType<typeof clearRoadbed>;
   const walls = new WallClearance();
   let roadsideUpdate: ((camera: THREE.Vector3) => void) | null = null;
@@ -213,6 +215,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
     const rs = new Roadside(track, terrain, {
       detail, shadows: quality.shadows, ground: terrainMat,
       cover: (x, y, z) => look.planted ? [townWeight(terrain, x, z), vergeFloor(x, z)] : groundCover(terrain, x, y, z, views),
+      strips: quality.vegetation?.blades,
     });
     for (const l of layRocksheds(rs, sides, covers)) lamps.push({ position: l.position, color: SODIUM.clone(), s: l.s });
     for (const l of layBridges(rs, terrain)) lamps.push({ position: l.position, color: LED.clone(), s: l.s });
@@ -221,6 +224,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
     const built = rs.finish(group, walls);
     nightEmissive.push(...built.nightEmissive);
     barriers = rs.barriers;
+    verge = rs.strips;
     roadsideUpdate = built.update;
     keepRoot = built.keepRoot;
   } else {
@@ -271,7 +275,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
 
   // ------------------------------------------------------------- trees
   group.add(trees);
-  const clutter = buildClutter(track, terrain, quality.treeDensity, surfaceTexture, keepOut, { vegetation: quality.vegetation, views, keepRoot, walls });
+  const clutter = buildClutter(track, terrain, quality.treeDensity, surfaceTexture, keepOut, { vegetation: quality.vegetation, views, keepRoot, walls, verge: verge && { strips: verge, bases } });
   walls.release();
   group.add(clutter);
   const turbines = buildTurbines(terrain, nightEmissive, terrainMat);
@@ -1452,7 +1456,7 @@ export function buildClutter(
   surfaceTexture: (n: SurfaceName, srgb: boolean) => THREE.Texture | null,
   keepOut: { x: number; z: number; r: number }[],
   /** the autobahn's: where along / beside the road (+ = right) clutter may go, and no rocks */
-  opts: { banks?: AutobahnBanks; walls?: WallClearance; keepRoot?: ReturnType<typeof clearRoadbed>; accept?: (s: number, lateral: number) => boolean; rocks?: boolean; vegetation?: VegetationQuality; style?: CourseStyle; views?: (x: number, z: number) => number } = {},
+  opts: { banks?: AutobahnBanks; verge?: { strips: VergeStrip[]; bases: LampBase[] }; walls?: WallClearance; keepRoot?: ReturnType<typeof clearRoadbed>; accept?: (s: number, lateral: number) => boolean; rocks?: boolean; vegetation?: VegetationQuality; style?: CourseStyle; views?: (x: number, z: number) => number } = {},
 ) {
   const group = new THREE.Group();
   group.name = 'clutter';
@@ -1509,6 +1513,10 @@ export function buildClutter(
           prepass: !compact, compact,
         }),
       );
+    }
+    if (veg.blades && opts.verge) {
+      const grass = sowVerge(track, terrain, opts.verge.strips, { keepOut, bases: opts.verge.bases, keepRoot: opts.keepRoot });
+      if (grass.length) forests.push(new Forest([{ model: bladeGrass(), look: BLADE_LOOK }], grass, BLADE_FOREST));
     }
     for (const f of forests) group.add(f.group);
     group.userData.lods = { update: (camera: THREE.Vector3, view?: THREE.Camera) => forests.forEach((f) => f.update(camera, view)), stats: () => forests.map((f) => f.stats()) };

@@ -1,0 +1,172 @@
+// The road network: OpenStreetMap's ways cut at their junctions, with what a street needs to be drawn and driven:
+// lanes, directions, level (bridge / tunnel), and its cross-section measured on the survey's road areas.
+import path from 'node:path';
+import { AREA } from './area';
+import { readOsm, type OsmNode, type OsmWay } from './osm';
+
+export type RoadClass = 'motorway' | 'trunk' | 'primary' | 'secondary' | 'tertiary' | 'street' | 'lane' | 'walk';
+/** how big a road is, for who gives way and what is drawn on the map */
+export const RANK: Record<RoadClass, number> = { motorway: 7, trunk: 6, primary: 5, secondary: 4, tertiary: 3, street: 2, lane: 1, walk: 0 };
+
+export interface Edge {
+  id: number;
+  way: number;
+  cls: RoadClass;
+  /** the class's slip road */
+  link: boolean;
+  a: number;
+  b: number;
+  line: number[];
+  length: number;
+  name: string;
+  /** 1: only from a to b; 0: both ways */
+  oneway: 0 | 1;
+  /** lanes with the line (all of them on a one-way road) and against it; 0 = no marked lanes */
+  fwd: number;
+  back: number;
+  /** 0 on the ground, > 0 a bridge, < 0 a tunnel */
+  level: number;
+  /** km/h */
+  limit: number;
+  turn?: string;
+  sidewalk?: string;
+  surface?: string;
+}
+
+export interface Junction {
+  id: number;
+  x: number;
+  z: number;
+  edges: number[];
+  tags: Record<string, string>;
+}
+
+const CLASS: Record<string, RoadClass> = {
+  motorway: 'motorway', trunk: 'trunk', primary: 'primary', secondary: 'secondary', tertiary: 'tertiary', unclassified: 'street', residential: 'street',
+  living_street: 'street', road: 'street', service: 'lane', pedestrian: 'walk',
+};
+/**
+ * Ways the map calls tunnels that only pass under a bridge or the railway: they are streets on the ground here, open to
+ * the sky on both sides (ふれあい通り under the terrace of the metropolitan government, 新目白通り under the Seibu line).
+ */
+const ON_THE_GROUND = new Set([60719573, 60719576, 101995426, 190617336]);
+/** the underpasses that can be driven: 新宿御苑トンネル and 諏訪通りトンネル; every other way under ground is closed */
+export const UNDERPASS = new Set([24053389, 59339165, 1044092714, 1225125326]);
+const LIMIT: Record<RoadClass, number> = { motorway: 60, trunk: 50, primary: 50, secondary: 40, tertiary: 40, street: 30, lane: 20, walk: 10 };
+
+export const lengthOf = (l: number[]) => {
+  let s = 0;
+  for (let i = 2; i < l.length; i += 2) s += Math.hypot(l[i] - l[i - 2], l[i + 1] - l[i - 1]);
+  return s;
+};
+
+export function readNetwork(src: string) {
+  const { ways } = readOsm(path.join(src, 'osm/b_roads.json'));
+  const misc = readOsm(path.join(src, 'osm/b_misc.json'));
+  const inArea = (x: number, z: number) => x > AREA.x0 - 60 && x < AREA.x1 + 60 && z > AREA.z0 - 60 && z < AREA.z1 + 60;
+  const picked: { w: OsmWay; cls: RoadClass; link: boolean }[] = [];
+  for (const w of ways) {
+    const h = w.tags.highway, link = h.endsWith('_link'), cls = CLASS[link ? h.slice(0, -5) : h];
+    if (!cls || w.tags.area === 'yes' || w.tags.indoor === 'yes' || w.tags.access === 'no') continue;
+    if (cls === 'lane' && (w.tags.service === 'parking_aisle' || w.tags.service === 'driveway' || w.tags.service === 'drive-through' || w.tags.covered === 'yes')) continue;
+    if (cls === 'walk' && w.nodes[0] === w.nodes.at(-1)) continue;
+    let any = false;
+    for (let i = 0; i < w.line.length && !any; i += 2) any = inArea(w.line[i], w.line[i + 1]);
+    if (any) picked.push({ w, cls, link });
+  }
+  const uses = new Map<number, number>();
+  for (const { w } of picked) w.nodes.forEach((n, i) => uses.set(n, (uses.get(n) ?? 0) + (i === 0 || i === w.nodes.length - 1 ? 2 : 1)));
+  const tagged = new Map<number, OsmNode>(misc.nodes.map((n) => [n.id, n]));
+  const edges: Edge[] = [], junctions = new Map<number, Junction>();
+  const joint = (id: number, x: number, z: number, e: number) => {
+    let j = junctions.get(id);
+    if (!j) junctions.set(id, (j = { id, x, z, edges: [], tags: tagged.get(id)?.tags ?? {} }));
+    j.edges.push(e);
+  };
+  for (const { w, cls, link } of picked) {
+    const t = w.tags, reverse = t.oneway === '-1', oneway = t.oneway === 'yes' || reverse || cls === 'motorway' || (t.junction === 'roundabout' && t.oneway !== 'no') ? 1 : 0;
+    const lanes = +(t.lanes ?? 0) || 0;
+    const level = ON_THE_GROUND.has(w.id) ? 0 : t.tunnel && t.tunnel !== 'no' && t.tunnel !== 'building_passage' ? Math.min(-1, +(t.layer ?? -1) || -1) : t.bridge && t.bridge !== 'no' ? Math.max(1, +(t.layer ?? 1) || 1) : 0;
+    const nodes = reverse ? w.nodes.slice().reverse() : w.nodes;
+    const line: number[] = [];
+    for (let i = 0; i < w.nodes.length; i++) {
+      const k = reverse ? w.nodes.length - 1 - i : i;
+      line.push(w.line[2 * k], w.line[2 * k + 1]);
+    }
+    let from = 0;
+    for (let i = 1; i < nodes.length; i++) {
+      if (i < nodes.length - 1 && uses.get(nodes[i])! < 2) continue;
+      const part = line.slice(2 * from, 2 * i + 2), length = lengthOf(part);
+      if (length > 0.3) {
+        const fwdTag = +(t['lanes:forward'] ?? 0) || 0, backTag = +(t['lanes:backward'] ?? 0) || 0;
+        const both = lanes || (cls === 'trunk' || cls === 'primary' || cls === 'secondary' ? 2 : 0);
+        const e: Edge = {
+          id: edges.length, way: w.id, cls, link, a: nodes[from], b: nodes[i], line: part, length, name: t.name ?? '', oneway,
+          fwd: oneway ? lanes || (RANK[cls] >= 4 ? 2 : 1) : fwdTag || Math.ceil(both / 2), back: oneway ? 0 : backTag || Math.floor(both / 2), level,
+          limit: +(t.maxspeed ?? 0) || LIMIT[cls],
+        };
+        const turn = t['turn:lanes'] ?? t['turn:lanes:forward'];
+        if (turn) e.turn = turn;
+        if (t.sidewalk) e.sidewalk = t.sidewalk;
+        if (t.surface) e.surface = t.surface;
+        edges.push(e);
+        joint(e.a, part[0], part[1], e.id);
+        joint(e.b, part.at(-2)!, part.at(-1)!, e.id);
+      }
+      from = i;
+    }
+  }
+  return { edges, junctions, misc, ways };
+}
+
+export interface Rail {
+  id: number;
+  a: number;
+  b: number;
+  line: number[];
+  length: number;
+  /** the line's name (山手線 …), '' for sidings */
+  name: string;
+  level: number;
+  /** running line (not a siding, yard track or crossover) */
+  main: boolean;
+  tram: boolean;
+}
+
+/** The tracks above ground and in cuttings, one line per track, cut where tracks meet and where a bridge or tunnel begins. */
+export function readRails(src: string): Rail[] {
+  const { ways } = readOsm(path.join(src, 'osm/b_misc.json'));
+  const picked = ways.filter((w) => w.tags.railway === 'rail' || w.tags.railway === 'tram');
+  const uses = new Map<number, number>(), out: Rail[] = [];
+  for (const w of picked) w.nodes.forEach((n, i) => uses.set(n, (uses.get(n) ?? 0) + (i === 0 || i === w.nodes.length - 1 ? 2 : 1)));
+  for (const w of picked) {
+    const t = w.tags;
+    const level = t.tunnel && t.tunnel !== 'no' && t.tunnel !== 'building_passage' ? Math.min(-1, +(t.layer ?? -1) || -1) : t.bridge && t.bridge !== 'no' ? Math.max(1, +(t.layer ?? 1) || 1) : 0;
+    let from = 0;
+    for (let i = 1; i < w.nodes.length; i++) {
+      if (i < w.nodes.length - 1 && uses.get(w.nodes[i])! < 2) continue;
+      const line = w.line.slice(2 * from, 2 * i + 2), length = lengthOf(line);
+      if (length > 0.3) out.push({ id: out.length, a: w.nodes[from], b: w.nodes[i], line, length, name: t.name ?? '', level, main: !t.service, tram: t.railway === 'tram' });
+      from = i;
+    }
+  }
+  return out;
+}
+
+/** Places every `step` metres along a line: x, z, the unit direction there, and the distance run. */
+export function samples(line: number[], step: number) {
+  const L = lengthOf(line), n = Math.max(1, Math.round(L / step)), out: { x: number; z: number; dx: number; dz: number; s: number }[] = [];
+  let i = 2, run = 0;
+  for (let k = 0; k <= n; k++) {
+    const s = (L * k) / n;
+    let seg = Math.hypot(line[i] - line[i - 2], line[i + 1] - line[i - 1]);
+    while (run + seg < s - 1e-6 && i + 2 < line.length) {
+      run += seg;
+      i += 2;
+      seg = Math.hypot(line[i] - line[i - 2], line[i + 1] - line[i - 1]);
+    }
+    const t = seg > 0 ? Math.min(1, (s - run) / seg) : 0;
+    out.push({ x: line[i - 2] + (line[i] - line[i - 2]) * t, z: line[i - 1] + (line[i + 1] - line[i - 1]) * t, dx: (line[i] - line[i - 2]) / (seg || 1), dz: (line[i + 1] - line[i - 1]) / (seg || 1), s });
+  }
+  return out;
+}

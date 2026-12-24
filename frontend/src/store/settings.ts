@@ -7,13 +7,14 @@ import { COURSES, DEFAULT_COURSE, type CourseId } from '../game/track/courses';
 import { isTouchDevice } from '../ui/touch';
 import type { BackendPref } from '../game/render/backendChoice';
 import type { DrawingRule } from '../game/render/drawingRatio';
+import { pieceOf, STEREO_OFF } from '../game/roam/stereo';
 
 export type QualityLevel = 'low' | 'medium' | 'high' | 'ultra';
 
 /**
  * How much smaller than the output the scene is drawn, per axis: FSR's modes by their ratios (`native`: full size,
- * FSR 3's Native AA = temporal anti-aliasing only; `ultra`: FSR 1's Ultra Quality, 1.3×; then FSR 3's Quality 1.5×,
- * Balanced 1.7×, Performance 2×).
+ * anti-aliasing over time only; `ultra`: FSR 1's Ultra Quality, 1.3×; then FSR 3's Quality 1.5×, Balanced 1.7×,
+ * Performance 2×). Never more than 1080p's pixels, whatever is asked for (`drawingRatio.ts` `SCENE_PIXELS`).
  */
 export type UpscaleMode = 'native' | 'ultra' | 'quality' | 'balanced' | 'performance';
 export const UPSCALE_SCALE: Record<UpscaleMode, number> = { native: 1, ultra: 1 / 1.3, quality: 1 / 1.5, balanced: 1 / 1.7, performance: 1 / 2 };
@@ -45,6 +46,8 @@ export interface Settings {
    * said yes or no at their first rival battle
    */
   rivalVoice: 'ask' | 'on' | 'off';
+  /** the free mode's car stereo: the id of a piece (game/roam/stereo.ts), `off` for the town's own sound alone */
+  stereo: string;
   controlsGuide: boolean;
   showFps: boolean;
   /** the interface's motion: wipes between screens, counting numbers, the title's idle life (off: plain fades) */
@@ -65,6 +68,7 @@ export function restoreSettings(saved: unknown, defaults: Settings): Settings {
   if (typeof s.upscale !== 'boolean') s.upscale = defaults.upscale;
   if (typeof s.upscaleMode !== 'string' || !Object.hasOwn(UPSCALE_SCALE, s.upscaleMode)) s.upscaleMode = defaults.upscaleMode;
   if (!Number.isFinite(s.resolutionScale) || s.resolutionScale < 0.5 || s.resolutionScale > 1) s.resolutionScale = defaults.resolutionScale;
+  s.stereo = pieceOf(s.stereo).id;
   if (!Number.isFinite(s.sharpness) || s.sharpness < 0 || s.sharpness > 1) s.sharpness = defaults.sharpness;
   return s;
 }
@@ -90,6 +94,7 @@ export const useSettings = create<Settings>()(
       backend: 'auto',
       rivalAi: true,
       rivalVoice: 'ask',
+      stereo: STEREO_OFF,
       controlsGuide: true,
       showFps: false,
       uiMotion: true,
@@ -103,6 +108,8 @@ export const useSettings = create<Settings>()(
 export interface QualityProfile extends QualitySettings, DrawingRule {
   bloom: boolean;
   smaa: boolean;
+  /** anti-aliasing over time instead of SMAA, where it can be had (WebGPU; render/temporalAA.ts) */
+  taa: boolean;
   extraFx: boolean;
   /** ambient occlusion */
   ao: boolean;
@@ -118,6 +125,12 @@ export interface QualityProfile extends QualitySettings, DrawingRule {
    * map, 3 = also the second texture scale against tiling
    */
   surfaceDetail: 0 | 1 | 2 | 3;
+  /** the shown car mirrors what stands round it (render/reflectionProbe.ts; decided when the game is loaded) */
+  probe: boolean;
+  /** the garage's, the title's and the replay's lens has a depth of field (render/depthOfField.ts) */
+  focus: boolean;
+  /** the sun's and the moon's shadows sharp at what throws them and softer further off (render/keyShadow.ts; when the game is loaded) */
+  contactShadows: boolean;
 }
 
 /**
@@ -134,10 +147,10 @@ export const LOW_PIXELS = 0.5;
 export function qualityProfile(level: QualityLevel, scale: number): QualityProfile {
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   const base: Record<QualityLevel, QualityProfile> = {
-    low: { pixelRatio: 0.75 * Math.max(1, dpr), pixelBudget: LOW_PIXELS, pixelFloor: 0.75, shadows: false, shadowMapSize: 1024, treeDensity: 0.45, headlightShadows: false, bloom: false, smaa: false, extraFx: false, ao: false, volumetric: false, photoTextures: false, treeLod: 240, surfaceDetail: 0, vegetation: { tier: 'compact', range: 0.52, undergrowth: 0.19 } },
-    medium: { pixelRatio: 1, shadows: true, shadowMapSize: 1024, treeDensity: 0.7, headlightShadows: false, bloom: true, smaa: true, extraFx: false, ao: false, volumetric: false, photoTextures: true, treeLod: 380, surfaceDetail: 1, vegetation: { tier: 'lite', range: 0.8, undergrowth: 0.5 } },
-    high: { pixelRatio: Math.min(dpr, 1.5), shadows: true, shadowMapSize: 2048, treeDensity: 1, headlightShadows: true, bloom: true, smaa: true, extraFx: true, ao: true, volumetric: true, photoTextures: true, treeLod: 560, surfaceDetail: 2, vegetation: { tier: 'full', range: 1, undergrowth: 1 } },
-    ultra: { pixelRatio: Math.min(dpr, 2), shadows: true, shadowMapSize: 4096, treeDensity: 1.25, headlightShadows: true, bloom: true, smaa: true, extraFx: true, ao: true, volumetric: true, photoTextures: true, treeLod: 720, surfaceDetail: 3, vegetation: { tier: 'full', range: 1.2, undergrowth: 1.4 } },
+    low: { pixelRatio: 0.75 * Math.max(1, dpr), pixelBudget: LOW_PIXELS, pixelFloor: 0.75, shadows: false, shadowMapSize: 1024, treeDensity: 0.45, headlightShadows: false, bloom: false, smaa: false, taa: false, extraFx: false, ao: false, volumetric: false, photoTextures: false, treeLod: 240, surfaceDetail: 0, probe: false, focus: false, contactShadows: false, vegetation: { tier: 'compact', range: 0.52, undergrowth: 0.19 } },
+    medium: { pixelRatio: 1, shadows: true, shadowMapSize: 1024, treeDensity: 0.7, headlightShadows: false, bloom: true, smaa: true, taa: false, extraFx: false, ao: false, volumetric: false, photoTextures: true, treeLod: 380, surfaceDetail: 1, probe: false, focus: false, contactShadows: false, vegetation: { tier: 'lite', range: 0.8, undergrowth: 0.5 } },
+    high: { pixelRatio: Math.min(dpr, 1.5), shadows: true, shadowMapSize: 2048, treeDensity: 1, headlightShadows: true, bloom: true, smaa: true, taa: false, extraFx: true, ao: true, volumetric: true, photoTextures: true, treeLod: 560, surfaceDetail: 2, probe: false, focus: false, contactShadows: false, vegetation: { tier: 'full', range: 1, undergrowth: 1 } },
+    ultra: { pixelRatio: Math.min(dpr, 2), shadows: true, shadowMapSize: 4096, treeDensity: 1.25, headlightShadows: true, bloom: true, smaa: true, taa: true, extraFx: true, ao: true, volumetric: true, photoTextures: true, treeLod: 720, surfaceDetail: 3, probe: true, focus: true, contactShadows: true, vegetation: { tier: 'full', range: 1.2, undergrowth: 1.4, blades: true } },
   };
   const p = base[level];
   // (the resolution scale shrinks whatever the quality would draw: the budget by its square, as it counts pixels)
