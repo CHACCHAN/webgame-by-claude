@@ -15,6 +15,8 @@ export const CELL = 0.5, RIM = 1, SIDE = SHEET + 2 * RIM * TILE, N = SIDE / CELL
 export const BUILT = 100;
 /** the grid what stands there is filed in (m), and how far off it is still known (m) */
 const FILE = 2, REACH = 1.2, F = SIDE / FILE;
+/** m²: rays run a metre from each other: what stands between two of them is seen by both as if it were so much bigger */
+const BETWEEN = 0.2;
 
 /** what stands in the way: walls of houses, guard pipes, hedges, walls and fences of yards, posts and other small things, the walls of stairs and shelters, parked vehicles */
 export const BODY = { wall: 0, rail: 1, hedge: 2, fence: 3, post: 4, low: 5, car: 6 } as const;
@@ -442,7 +444,7 @@ export class Ground {
           const o = 5 * k, wall = type[k] === BODY.wall, ax = b[o] - px, az = b[o + 1] - pz, dx = b[o + 2] - b[o], dz = b[o + 3] - b[o + 1], L = far(dx, dz), m0 = ax * nx + az * nz, e0 = ax * nz - az * nx, m1 = m0 + dx * nx + dz * nz, e1 = e0 + dx * nz - dz * nx;
           const ux = L > 0 ? dx / L : 0, uz = L > 0 ? dz / L : 0, a0 = -(ax * ux + az * uz), a1 = nx * ux + nz * uz, c0 = az * ux - ax * uz, c1 = nx * uz - nz * ux;
           for (let w = 1; w >= 0; w--) {
-            const R = b[o + 4] + (wall ? front[w] : room[w]), h0 = R * R - e0 * e0, h1 = R * R - e1 * e1;
+            const R = b[o + 4] + (wall ? front[w] : room[w]), R2 = R * R + (wall ? 0 : BETWEEN), h0 = R2 - e0 * e0, h1 = R2 - e1 * e1;
             let lo = Infinity, hi = -Infinity;
             if (h0 > 0) (lo = m0 - Math.sqrt(h0)), (hi = m0 + Math.sqrt(h0));
             if (L > 0) {

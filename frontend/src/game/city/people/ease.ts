@@ -9,6 +9,8 @@ import type { Party } from './trips';
 export const NEAREST = 0.55, ROOMY = 0.68;
 /** s people look ahead, and go on keeping clear of who has just passed; m two leave between their lines when they meet */
 const LOOK = 2.2, PASSED = 0.9, CLEAR = 0.78;
+/** m somebody may be pushed off the strip */
+const BESIDE = 0.25;
 /** m kept from posts, rails and walls */
 export const BODIES = 0.28;
 
@@ -34,6 +36,10 @@ export class Crowd {
   head = new Float32Array(0);
   /** on a crossing */
   on = new Uint8Array(0);
+  /** how far he may be pushed the way he faces (m): who waits, to the kerb */
+  room = new Float32Array(0);
+  /** 0 in a door … 1 away from it: how much walls and posts are kept off */
+  off = new Float32Array(0);
   party: Party[] = [];
   /** how far he steps to the left of his line for the others */
   aside = new Float32Array(0);
@@ -43,11 +49,11 @@ export class Crowd {
   clear() {
     (this.n = 0), (this.party.length = 0), this.row.clear();
   }
-  add(id: number, x: number, z: number, tx: number, tz: number, v: number, left: number, right: number, still: number, fx: number, fz: number, mode: number, kind: number, there: number, head: number, on: number, party: Party) {
+  add(id: number, x: number, z: number, tx: number, tz: number, v: number, left: number, right: number, still: number, fx: number, fz: number, mode: number, kind: number, there: number, head: number, on: number, room: number, off: number, party: Party) {
     if (this.n === this.id.length) this.grow();
     const i = this.n++;
     (this.id[i] = id), (this.x[i] = x), (this.z[i] = z), (this.tx[i] = tx), (this.tz[i] = tz), (this.v[i] = v), (this.left[i] = left), (this.right[i] = right), (this.still[i] = still), (this.fx[i] = fx), (this.fz[i] = fz);
-    (this.mode[i] = mode), (this.kind[i] = kind), (this.there[i] = there), (this.head[i] = head), (this.on[i] = on), (this.party[i] = party);
+    (this.mode[i] = mode), (this.kind[i] = kind), (this.there[i] = there), (this.head[i] = head), (this.on[i] = on), (this.room[i] = room), (this.off[i] = off), (this.party[i] = party);
     this.row.set(id, i);
   }
   private grow() {
@@ -57,7 +63,7 @@ export class Crowd {
       return b;
     };
     (this.id = more(this.id)), (this.x = more(this.x)), (this.z = more(this.z)), (this.tx = more(this.tx)), (this.tz = more(this.tz)), (this.v = more(this.v)), (this.left = more(this.left)), (this.right = more(this.right)), (this.still = more(this.still)), (this.fx = more(this.fx)), (this.fz = more(this.fz));
-    (this.mode = more(this.mode)), (this.kind = more(this.kind)), (this.there = more(this.there)), (this.head = more(this.head)), (this.on = more(this.on)), (this.aside = more(this.aside));
+    (this.mode = more(this.mode)), (this.kind = more(this.kind)), (this.there = more(this.there)), (this.head = more(this.head)), (this.on = more(this.on)), (this.room = more(this.room)), (this.off = more(this.off)), (this.aside = more(this.aside));
   }
 
   /** Everybody's pairs within `r` m of each other (two numbers a pair, in `list`): how many numbers. */
@@ -91,36 +97,47 @@ export class Crowd {
 
 const smooth = (f: number) => (f <= 0 ? 0 : f >= 1 ? 1 : f * f * (3 - 2 * f));
 
-/** How far everybody would step aside at this moment for those he meets: `aside`. */
+/**
+ * How far everybody would step aside at this moment for those he meets: `aside`. Two whose lines pass too near to each
+ * other divide between them what is missing: by who walks and who stands, who comes from behind, and how much room each
+ * has beside him; on the side where less is missing, in doubt each to his left.
+ */
 export function give(c: Crowd) {
-  const { n, x, z, tx, tz, v, still, party, aside } = c, sum = new Float32Array(n), all = new Float32Array(n), pairs = c.pairs(6, x, z), { list } = c;
+  const { n, x, z, tx, tz, v, still, party, aside, left, right } = c, sum = new Float32Array(n), all = new Float32Array(n), pairs = c.pairs(6, x, z), { list } = c;
   for (let e = 0; e < pairs; e += 2) {
     const i = list[e], j = list[e + 1];
     if (party[i] === party[j]) continue;
-    const rx = x[j] - x[i], rz = z[j] - z[i], ux = tx[j] * v[j] - tx[i] * v[i], uz = tz[j] * v[j] - tz[i] * v[i], uu = ux * ux + uz * uz, ru = rx * ux + rz * uz;
-    // the moment they are nearest to each other, and how near
-    const when = uu > 0.02 ? -ru / uu : 0;
+    const rx = x[j] - x[i], rz = z[j] - z[i], ux = tx[j] * v[j] - tx[i] * v[i], uz = tz[j] * v[j] - tz[i] * v[i], uu = ux * ux + uz * uz;
+    if (uu < 0.02) continue;
+    // when they are nearest to each other, and how far apart then: across the way the one moves past the other
+    const when = -(rx * ux + rz * uz) / uu;
     if (when > LOOK || when < -PASSED) continue;
-    const mx = rx + ux * when, mz = rz + uz * when, m2 = mx * mx + mz * mz;
-    if (m2 > CLEAR * CLEAR) continue;
-    const w = when > 0 ? smooth((LOOK - when) / (0.55 * LOOK)) : smooth((PASSED + when) / PASSED), along = tx[i] * tx[j] + tz[i] * tz[j], si = 1 - still[i], sj = 1 - still[j];
-    // whose business it is: both when they meet, his who is faster when both go the same way, his who walks when the other stands
-    const faster = v[i] - v[j], a = along > 0.5 ? smooth(0.5 + faster) : 0.5, wi = si * (a + (1 - a) * (1 - sj)), wj = sj * (1 - a + a * (1 - si));
-    for (let k = 0; k < 2; k++) {
-      const p = k ? j : i, share = k ? wj : wi, sx = k ? -mx : mx, sz = k ? -mz : mz;
-      if (share < 0.02) continue;
-      // how far to the left of his line the other will be: past him on the free side; in doubt each keeps to his left
-      const s = sx * tz[p] - sz * tx[p], go = s > 0.12 ? -(CLEAR - s) : CLEAR + s;
-      if (go < CLEAR * 2 && Math.abs(s) < CLEAR) (sum[p] += w * share * go), (all[p] += w);
+    const u = Math.sqrt(uu), ax = uz / u, az = -ux / u, apart = rx * ax + rz * az;
+    if (apart > CLEAR || apart < -CLEAR) continue;
+    // what a step to the left of either does to that; whose business it is: both when they meet, his who is faster when both go the same way
+    const li = tz[i] * ax - tx[i] * az, lj = tz[j] * ax - tx[j] * az, si = 1 - still[i], sj = 1 - still[j], same = tx[i] * tx[j] + tz[i] * tz[j] > 0.5, wi = same ? smooth(0.5 + v[i] - v[j]) : 0.5;
+    if (si + sj < 0.05) continue;
+    let best = 1e9, ei = 0, ej = 0;
+    for (let side = -1; side <= 1; side += 2) {
+      // (side 1: j passes on the far side of i as the axis points, −1: on the near side)
+      const need = CLEAR - side * apart, gi = -side * li, gj = side * lj, Ri = (gi > 0.3 ? gi * left[i] : gi < -0.3 ? -gi * right[i] : 0) * si, Rj = (gj > 0.3 ? gj * left[j] : gj < -0.3 ? -gj * right[j] : 0) * sj;
+      let a = Math.min(Ri, need * wi);
+      const b = Math.min(Rj, need - a);
+      a = Math.min(Ri, need - b);
+      const cost = need + 3 * (need - a - b) + (gi * si * wi + gj * sj * (1 - wi) > 0 ? 0 : 0.22);
+      if (cost < best) (best = cost), (ei = gi > 0.3 || gi < -0.3 ? a / gi : 0), (ej = gj > 0.3 || gj < -0.3 ? b / gj : 0);
     }
+    const w = when > 0 ? smooth((LOOK - when) / (0.55 * LOOK)) : smooth((PASSED + when) / PASSED), p = w * ei, q = w * ej;
+    // (of several demands the bigger ones count for more)
+    (sum[i] += p * Math.abs(p)), (all[i] += Math.abs(p)), (sum[j] += q * Math.abs(q)), (all[j] += Math.abs(q));
   }
-  for (let i = 0; i < n; i++) aside[i] = Math.min(c.left[i], Math.max(-c.right[i], sum[i] / Math.max(1, all[i])));
+  for (let i = 0; i < n; i++) aside[i] = all[i] > 1e-4 ? Math.min(left[i], Math.max(-right[i], sum[i] / all[i])) : 0;
 }
 
 /** Pushes apart who is too near, out of what stands there, and never off the strip: from `x`, `z` (moved in place). `leave`: the way out of what stands within `r` m of a place. */
 export function part(c: Crowd, x: Float64Array, z: Float64Array, leave: (i: number, x: number, z: number, r: number, out: number[]) => void) {
   // (who is near enough now to come too near within the eight rounds)
-  const { n, tx, tz, left, right, still, party, there } = c, px = new Float32Array(n), pz = new Float32Array(n), out = [0, 0], pairs = c.pairs(ROOMY + 0.7, x, z), { list } = c;
+  const { n, tx, tz, left, right, still, party, there, fx, fz, room, off } = c, px = new Float32Array(n), pz = new Float32Array(n), out = [0, 0], pairs = c.pairs(ROOMY + 0.7, x, z), { list } = c;
   for (let q = 0; q < 8; q++) {
     px.fill(0), pz.fill(0);
     for (let e = 0; e < pairs; e += 2) {
@@ -132,15 +149,29 @@ export function part(c: Crowd, x: Float64Array, z: Float64Array, leave: (i: numb
     for (let i = 0; i < n; i++) {
       let u = px[i], w = pz[i];
       const m = Math.sqrt(u * u + w * w);
-      if (m > 0.2) (u *= 0.2 / m), (w *= 0.2 / m);
-      if (m) (x[i] += u), (z[i] += w);
-      if (q % 2 === 0 && !m && q) continue;
-      // across: not off the strip
-      const ex = x[i] - c.x[i], ez = z[i] - c.z[i], o = ex * tz[i] - ez * tx[i], over = still[i] > 0.5 ? 0 : o > left[i] ? left[i] - o : o < -right[i] ? -right[i] - o : 0;
-      if (over) (x[i] += tz[i] * over), (z[i] -= tx[i] * over);
-      if (there[i] < 1) continue;
+      if (!m && q % 2 === 0 && q) continue;
+      // (who walks goes round, he is not held up or pushed on: across his way, to his left when the other is right ahead)
+      const on = (u * tx[i] + w * tz[i]) * (1 - still[i]);
+      if (m) {
+        const over = u * tz[i] - w * tx[i], more = Math.abs(on) > 2 * Math.abs(over) ? 0.5 * Math.abs(on) * (over < -0.02 ? -1 : 1) : 0;
+        (u -= 0.6 * on * tx[i] - more * tz[i]), (w -= 0.6 * on * tz[i] + more * tx[i]);
+        const k = Math.sqrt(u * u + w * w);
+        if (k > 0.2) (u *= 0.2 / k), (w *= 0.2 / k);
+        (x[i] += u), (z[i] += w);
+      }
+      const ex = x[i] - c.x[i], ez = z[i] - c.z[i];
+      if (still[i] <= 0.5) {
+        // across: not off the strip, or where it is narrow a foot's breadth
+        const o = ex * tz[i] - ez * tx[i], L = left[i] + BESIDE, R = right[i] + BESIDE, over = o > L ? L - o : o < -R ? -R - o : 0;
+        if (over) (x[i] += tz[i] * over), (z[i] -= tx[i] * over);
+      } else {
+        // (who waits is not pushed off the kerb)
+        const o = ex * fx[i] + ez * fz[i] - room[i];
+        if (o > 0) (x[i] -= fx[i] * o), (z[i] -= fz[i] * o);
+      }
+      if (off[i] < 0.1) continue;
       (out[0] = 0), (out[1] = 0);
-      leave(i, x[i], z[i], BODIES, out);
+      leave(i, x[i], z[i], BODIES * off[i], out);
       (x[i] += out[0]), (z[i] += out[1]);
     }
   }

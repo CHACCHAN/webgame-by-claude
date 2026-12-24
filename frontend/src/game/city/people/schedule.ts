@@ -4,13 +4,12 @@
 // What it says about somebody depends neither on when one began to listen nor on where one stands: his way follows from
 // the door he came out of (`trips.ts`), and how he gives way from who is within a few metres of him (`ease.ts`).
 import type { Roads, Sheet } from '../format';
-import { SHEET } from '../format';
+import { SHEET, TILE } from '../format';
 import { Crowd, give, part } from './ease';
 import { RIM, Streets, far } from './ground';
 import type { Places } from './places';
-import { FAR, FIELDS, NEAR, TICKS, type Tick } from './told';
+import { FAR, NEAR, TICKS, type Tick } from './told';
 import { Region } from './trips';
-import { TILE } from '../format';
 
 /** m round a place that must be known so that all within FAR are right; what is worked out beyond it, so that the next place needs nothing new */
 const KNOWN = FAR + 15, SPARE = 35;
@@ -74,9 +73,15 @@ export class Cast {
       if (d > FAR || (d > NEAR && !also?.has(id)) || !c.there[i]) continue;
       const p = before.crowd.row.get(id), q = after.crowd.row.get(id), s = ((p === undefined ? 0 : 1) + (q === undefined ? 0 : 1)) / TICKS;
       const vx = s ? ((q === undefined ? X : after.X[q]) - (p === undefined ? X : before.X[p])) / s : 0, vz = s ? ((q === undefined ? Z : after.Z[q]) - (p === undefined ? Z : before.Z[p])) / s : 0, v = Math.sqrt(vx * vx + vz * vz);
-      // (the way he goes, or while he stands the way he looks)
-      const f = Math.min(1, v / 0.5), w = f * f * (3 - 2 * f), hx = (v ? vx / v : 0) * w + c.fx[i] * (1 - w), hz = (v ? vz / v : 0) * w + c.fz[i] * (1 - w);
-      ids.push(id), data.push(X, Z, Math.atan2(hx, hz), v, c.mode[i], c.kind[i], c.there[i], c.head[i]);
+      // (the way he goes; the less he walks the more the way he looks)
+      const f = Math.min(1, v / 0.6) * Math.max(0, 1 - 2 * c.still[i]), w = f * f * (3 - 2 * f), a = Math.atan2(c.fx[i], c.fz[i]);
+      let h = a;
+      if (w > 0 && v > 0) {
+        const e = Math.atan2(vx, vz) - a;
+        h = a + (e - 2 * Math.PI * Math.round(e / (2 * Math.PI))) * w;
+        h -= 2 * Math.PI * Math.round(h / (2 * Math.PI));
+      }
+      ids.push(id), data.push(X, Z, h, v, c.mode[i], c.kind[i], c.there[i], c.head[i]);
     }
     return { t, ids: Uint32Array.from(ids), data: Float32Array.from(data) };
   }
@@ -138,4 +143,3 @@ export class Cast {
   }
 }
 const EMPTY = new Float64Array(0);
-export { FIELDS };

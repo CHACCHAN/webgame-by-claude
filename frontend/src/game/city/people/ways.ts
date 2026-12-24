@@ -9,7 +9,7 @@
 // (see `ground.ts`).
 import { KIND } from '../format';
 import { FRONT, KERB } from './told';
-import { CELL, SIDE, far, type Ground, type Streets } from './ground';
+import { BUILT, CELL, SIDE, far, type Ground, type Streets } from './ground';
 
 /** m between two samples; the outermost places looked at across the line, and the step between them */
 export const STEP = 1;
@@ -26,13 +26,19 @@ const FREE = 1, WIDE = 2, OFF = 4, STOP = 99;
 const ALL = 0, KERBED = 1, ROADWAY = 2;
 /** m: how wide a pavement and a quiet carriageway beside it must be for that */
 const OWN = 1.75, BROAD = 5;
+/** m: the least radius people turn in where there is room */
+const TIGHT = 0.9;
 /** what runs along a line: nothing to walk on, a pavement, the edge of a street in use, a street without traffic */
 export const SORT = { none: 0, pavement: 1, edge: 2, lane: 3 } as const;
 
 /** m: how long a crossing without a light may be over a street in use, and over one nobody drives through; the widest street people cross anywhere */
 const PLAIN = 8.5, QUIET = 14, OVER = 9.5;
-/** LINK.zebra: a crossing (`signal`: controller · 2 + phase of its light, −1 = none); mouth: straight on over a side street; over: across a street nobody drives through; kerb: from its pavement to the carriageway beside it */
-export const LINK = { zebra: 0, mouth: 1, over: 2, kerb: 3 } as const;
+/**
+ * LINK.zebra: a crossing (`signal`: controller · 2 + phase of its light, −1 = none); mouth: straight on over a side street;
+ * over: across a street nobody drives through; kerb: from its pavement to the carriageway beside it; end: out of the end of
+ * a street onto the pavement it stops at (from `g` the way `out`)
+ */
+export const LINK = { zebra: 0, mouth: 1, over: 2, kerb: 3, end: 4 } as const;
 /** a way from one line to another */
 export interface Link {
   kind: number;
@@ -40,6 +46,7 @@ export interface Link {
   g: number;
   h: number;
   signal: number;
+  out: number;
   /** a crossing's ends at the kerbs (at g, at h), how wide it is */
   ax: number;
   az: number;
@@ -117,6 +124,7 @@ export class Ways {
     this.beside();
     for (let r = 0; r < rings; r++) this.strip(r, r >= this.twins ? ROADWAY : this.twin[this.at[r]] >= 0 ? KERBED : ALL);
     this.file();
+    this.ends();
     this.zebras();
     this.mouths();
     this.overs();
@@ -225,6 +233,9 @@ export class Ways {
       let f = p;
       while (f < K && f - p < 6 && (k === KIND.lot || k === KIND.tarred || k === KIND.gravel)) k = kind(++f);
       if (f > K) f = K;
+      // (not with one foot in a garden)
+      const garden = f < K && k !== BUILT && k !== KIND.lot && k !== KIND.tarred && k !== KIND.gravel, off = f === e && garden ? 0.4 : 0;
+      if (garden && f > e) f--;
       // the carriageway: up to its middle where nobody drives; beside a car that passes there is room for this much
       let w = 0;
       for (X = px + ux * (LOW + e * C - CELL / 2), Z = pz + uz * (LOW + e * C - CELL / 2); w < 24 && X >= 0 && Z >= 0 && X < SIDE && Z < SIDE && kinds[Math.floor(Z / CELL) * N + Math.floor(X / CELL)] === KIND.road; w++) (X -= ux * CELL), (Z -= uz * CELL);
@@ -238,7 +249,7 @@ export class Ways {
       if (part !== KERBED || !two) for (let c = e - 1; c >= 0; c--) {
         const o = (e - c - 0.5) * C, a = px + ux * (LOW + c * C), b = pz + uz * (LOW + c * C), q = a < 0 || b < 0 || a >= SIDE || b >= SIDE ? -1 : Math.floor(b / CELL) * N + Math.floor(a / CELL);
         if (o >= mid || q < 0 || kinds[q] !== KIND.road) break;
-        if (busy[q] ? paved || o < 0.2 || o > edge : false) continue;
+        if (busy[q] ? paved || o < Math.max(0.2, off) || o > edge : o < off) continue;
         (sort[row + c] = FREE | WIDE | (busy[q] && p > e ? OFF : 0)), (c0 = c);
       }
       if (c0 === c1) continue;
@@ -280,12 +291,18 @@ export class Ways {
 
   /** The strip people keep to: as wide as it is for a while before and behind, so that nobody weaves between the trees. */
   private even(from: number, n: number, wrap: boolean) {
-    const { a, b, lo, hi } = this, M = 9;
+    const { a, b, lo, hi, nx, nz } = this, M = 9;
     // (the ring's strip with a bit of itself at either end; NONE: a gap)
     const A = new Float32Array(n + 4 * M), B = new Float32Array(n + 4 * M), P = new Float32Array(n + 4 * M), Q = new Float32Array(n + 4 * M);
     for (let i = 0; i < n + 4 * M; i++) {
       const k = i - 2 * M, g = from + (wrap ? ((k % n) + n) % n : k), none = (!wrap && (k < 0 || k >= n)) || a[g] > b[g];
-      (A[i] = none ? NONE : a[g]), (B[i] = none ? NONE : b[g]);
+      if (none) {
+        A[i] = B[i] = NONE;
+        continue;
+      }
+      // (inside a turn the lines draw together: nobody walks where he would have to turn in less than a metre)
+      const p = this.step(g, -2), q = this.step(g, 2), bend = p < 0 || q < 0 ? 0 : ((nz[p] - nz[q]) * nx[g] + (nx[q] - nx[p]) * nz[g]) / (4 * STEP), most = bend > 0.08 ? 1 / bend - TIGHT : 99, least = bend < -0.08 ? 1 / bend + TIGHT : -99;
+      (A[i] = least > a[g] && least < b[g] - 0.5 ? least : a[g]), (B[i] = most < b[g] && most > a[g] + 0.5 ? most : b[g]);
     }
     for (const R of [2, 4, 9]) {
       for (let i = M; i < n + 3 * M; i++) {
@@ -353,7 +370,7 @@ export class Ways {
         if (len > (used ? PLAIN : QUIET) || used > 1) continue;
       }
       const [ka, da] = this.kerb(ax, az, -q.ux, -q.uz), [kb, db] = this.kerb(bx, bz, q.ux, q.uz);
-      this.links.push({ kind: LINK.zebra, g: ends[0], h: ends[1], signal, ax, az, bx, bz, wide, ka, kb, da, db });
+      this.links.push({ kind: LINK.zebra, g: ends[0], h: ends[1], signal, out: 0, ax, az, bx, bz, wide, ka, kb, da, db });
     }
   }
 
@@ -411,12 +428,17 @@ export class Ways {
       }
       if (best < 0) continue;
       const w = (lo[best] + hi[best]) / 2, qx = x[best] + nx[best] * w, qz = z[best] + nz[best] * w, L = far(qx - px, qz - pz);
-      let road = 0, free = true;
-      for (let k = 0; k <= 2 * L && free; k++) {
-        const X = px + ((qx - px) * k) / (2 * L), Z = pz + ((qz - pz) * k) / (2 * L), kind = ground.kindAt(X, Z);
-        if (kind === KIND.road) road += 0.5;
-        free = ground.clear(X, Z) > 0.2 && (kind === KIND.road || kind === KIND.pavement || kind === KIND.tiled || kind === KIND.lot || kind === KIND.tarred);
+      // (how far to either side of the straight line the way is free as well)
+      let road = 0, free = true, wide = 0;
+      for (let d = 0; d <= 2 && free; d += 0.5) for (let side = d ? -1 : 1; side <= 1 && free; side += 2) {
+        for (let k = 0; k <= 2 * L && free; k++) {
+          const X = px + ((qx - px) * k) / (2 * L) + nx[g] * d * side, Z = pz + ((qz - pz) * k) / (2 * L) + nz[g] * d * side, kind = ground.kindAt(X, Z);
+          if (kind === KIND.road && !d) road += 0.5;
+          free = ground.clear(X, Z) > 0.3 && (kind === KIND.road || kind === KIND.pavement || kind === KIND.tiled || kind === KIND.lot || kind === KIND.tarred);
+        }
+        if (free && side > 0) wide = 2 * d;
       }
+      free = wide > 0;
       const use = this.used(px, pz, qx, qz);
       if (!free || use > 1 || road > (use ? PLAIN + 1 : QUIET)) continue;
       // (a painted crossing beside it is the way to take)
@@ -426,7 +448,42 @@ export class Ways {
         const l = this.links[i], ux = l.bx - l.ax, uz = l.bz - l.az;
         painted = far((l.ax + l.bx) / 2 - mx, (l.az + l.bz) / 2 - mz) < 8 && (ux * tx + uz * tz) ** 2 > 0.6 * (ux * ux + uz * uz);
       }
-      if (!painted) this.links.push({ kind: LINK.mouth, g, h: best, signal: -1, ax: px, az: pz, bx: qx, bz: qz, wide: 1.5, ka: 0, kb: 0, da: 0, db: 0 });
+      if (!painted) this.links.push({ kind: LINK.mouth, g, h: best, signal: -1, out: 0, ax: px, az: pz, bx: qx, bz: qz, wide, ka: 0, kb: 0, da: 0, db: 0 });
+    }
+  }
+
+  /** Where a street ends its line turns back along its other side. People do not: they go on to the pavement it stops at, if there is one. */
+  private ends() {
+    const { ground, x, z, nx, nz, a, b, lo, hi } = this;
+    for (let r = 0; r < this.twins; r++) for (let g = this.at[r]; g < this.at[r + 1]; g++) {
+      let k = 4, h = -1;
+      for (; k <= 16; k++) {
+        h = this.step(g, k);
+        if (h < 0) break;
+        const dx = x[h] - x[g], dz = z[h] - z[g];
+        // (the other side lies across the street, not across the block)
+        if (nx[g] * nx[h] + nz[g] * nz[h] < -0.8 && dx * nx[g] + dz * nz[g] < 0 && dx * dx + dz * dz < 110) break;
+      }
+      if (h < 0 || k > 16) continue;
+      const m = this.step(g, k >> 1), ux = nx[m], uz = nz[m], A = this.step(g, -1), B = this.step(h, 1);
+      for (let q = -1; q <= 1; q++) {
+        const e = this.step(m, q);
+        (a[e] = 1), (b[e] = 0);
+      }
+      const to = this.nearest(x[m] + 2.5 * ux, z[m] + 2.5 * uz, 9, -ux, -uz, 0.6);
+      g += k + 3;
+      if (to < 0 || (this.ring[to] === r && Math.abs(to - m) < 40)) continue;
+      const o = (lo[to] + hi[to]) / 2, bx = x[to] + nx[to] * o, bz = z[to] + nz[to] * o;
+      for (const [q, out] of [[A, 1], [B, -1]]) {
+        if (q < 0 || a[q] > b[q]) continue;
+        const w = (lo[q] + hi[q]) / 2, ax = x[q] + nx[q] * w, az = z[q] + nz[q] * w, L = far(bx - ax, bz - az);
+        let free = L < 16;
+        for (let d = 0; d <= L && free; d += 0.4) {
+          const X = ax + ((bx - ax) * d) / L, Z = az + ((bz - az) * d) / L, kind = ground.kindAt(X, Z);
+          free = ground.clear(X, Z) > 0.33 && (kind === KIND.road || kind === KIND.pavement || kind === KIND.tiled || kind === KIND.lot || kind === KIND.tarred || kind === KIND.gravel);
+        }
+        if (free) this.links.push({ kind: LINK.end, g: q, h: to, signal: -1, out, ax, az, bx, bz, wide: 1, ka: 0, kb: 0, da: 0, db: 0 });
+      }
     }
   }
 
@@ -434,13 +491,17 @@ export class Ways {
   private overs() {
     const { ground, x, z, nx, nz, sort, wide, a, b, lo, hi, n } = this;
     for (let g = 3; g < n; g += 7) {
-      if (sort[g] !== SORT.lane || a[g] > b[g] || wide[g] > OVER || wide[g] < 2.5) continue;
+      const p = this.step(g, -4), q = this.step(g, 4);
+      if (sort[g] !== SORT.lane || a[g] > b[g] || wide[g] > OVER || wide[g] < 2.5 || p < 0 || q < 0 || nx[p] * nx[q] + nz[p] * nz[q] < 0.95) continue;
       let h = this.nearest(x[g] - nx[g] * (wide[g] + 0.5), z[g] - nz[g] * (wide[g] + 0.5), 2, -nx[g], -nz[g], 0.8);
       if (h >= 0 && sort[h] !== SORT.lane) h = this.twin[h];
       if (h < 0 || sort[h] !== SORT.lane || a[h] > b[h]) continue;
       const o = (lo[g] + hi[g]) / 2, w = (lo[h] + hi[h]) / 2, ax = x[g] + nx[g] * o, az = z[g] + nz[g] * o, bx = x[h] + nx[h] * w, bz = z[h] + nz[h] * w;
-      if (ground.clear((ax + bx) / 2, (az + bz) / 2) < 0.4 || this.used(ax, az, bx, bz)) continue;
-      this.links.push({ kind: LINK.over, g, h, signal: -1, ax, az, bx, bz, wide: 1, ka: 0, kb: 0, da: 0, db: 0 });
+      // (they cross it slantwise: nothing may stand there for some metres either way)
+      let free = !this.used(ax, az, bx, bz);
+      for (let e = -3; e <= 3 && free; e++) for (let k = 0; k <= 4 && free; k++) free = ground.clear(ax + ((bx - ax) * k) / 4 - nz[g] * e, az + ((bz - az) * k) / 4 + nx[g] * e) > 0.32;
+      if (!free) continue;
+      this.links.push({ kind: LINK.over, g, h, signal: -1, out: 0, ax, az, bx, bz, wide: 1, ka: 0, kb: 0, da: 0, db: 0 });
     }
   }
 
@@ -455,7 +516,7 @@ export class Ways {
       for (let k = -2; k <= 2 && free; k++) for (let o = hi[h]; o <= lo[g] && free; o += 0.3) free = !this.gap(g + k) && !this.gap(h + k) && ground.clear(x[g + k] + nx[g + k] * o, z[g + k] + nz[g + k] * o) > 0.35;
       if (!free) continue;
       const at = (o: number): [number, number] => [x[g] + nx[g] * o, z[g] + nz[g] * o], [ax, az] = at(lo[g]), [bx, bz] = at(hi[h]);
-      this.links.push({ kind: LINK.kerb, g, h, signal: -1, ax, az, bx, bz, wide: 1, ka: 0, kb: 0, da: 0, db: 0 }), (due = g + 6);
+      this.links.push({ kind: LINK.kerb, g, h, signal: -1, out: 0, ax, az, bx, bz, wide: 1, ka: 0, kb: 0, da: 0, db: 0 }), (due = g + 6);
     }
   }
 }

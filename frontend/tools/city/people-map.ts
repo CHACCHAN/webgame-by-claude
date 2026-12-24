@@ -102,7 +102,7 @@ each(SHEET, (i, j) => {
   }
   if (what.has('links')) for (const l of ways.links) {
     if (!mine(l.ax + g.x0, l.az + g.z0)) continue;
-    const c: RGB = l.kind === LINK.zebra ? (l.signal < 0 ? [255, 255, 0] : [0, 255, 120]) : l.kind === LINK.mouth ? [255, 90, 255] : [120, 200, 255];
+    const c: RGB = l.kind === LINK.zebra ? (l.signal < 0 ? [255, 255, 0] : [0, 255, 120]) : l.kind === LINK.mouth ? [255, 90, 255] : l.kind === LINK.end ? [255, 140, 0] : [120, 200, 255];
     line(l.ax + g.x0, l.az + g.z0, l.bx + g.x0, l.bz + g.z0, c);
     line(l.ax + g.x0, l.az + g.z0, ways.x[l.g] + g.x0, ways.z[l.g] + g.z0, c, 0.5), line(l.bx + g.x0, l.bz + g.z0, ways.x[l.h] + g.x0, ways.z[l.h] + g.z0, c, 0.5);
     if (l.kind !== LINK.over) for (const [x, z] of [[l.ax, l.az], [l.bx, l.bz]]) disc(x + g.x0, z + g.z0, 0.3, c);

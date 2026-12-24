@@ -7,7 +7,7 @@
 // (`ground.ts`: a tile more on every side), so what it says does not depend on what else is known.
 //
 // What is decided here is worked out with + − × ÷ and Math.sqrt alone (`traffic/timetable.ts` says why).
-import type { Sheet } from '../format';
+import { KIND as GROUND, SHEET, TILE, type Sheet } from '../format';
 import { ALL_RED, BLINK, WALK_OVER, YELLOW } from '../signals';
 import { roll } from '../traffic/timetable';
 import { Ground, RIM, SIDE, far, type Streets } from './ground';
@@ -15,7 +15,6 @@ import type { Crowd } from './ease';
 import { hourly, type Places } from './places';
 import { KIND, MODE } from './told';
 import { LINK, SORT, Ways, type Link } from './ways';
-import { SHEET, TILE } from '../format';
 
 /** s after its slot has begun nobody of a door is under way any more, nor of a place where one stands; how long before its slot such a party is thought of (it has to come there first) */
 export const LONGEST = 720, STAYED = 900, EARLY = 100;
@@ -29,11 +28,13 @@ const POINT = 0.8;
 const MEAN = 130, HEADS = 1.35;
 /** the share of a door's slots at most in which somebody comes */
 const FULL = 0.8;
-/** the share of a place's people that stand */
-const STANDING = 0.1;
+/** the share of a place's people that stand; the cells (m) of which each may have a place for it, and round the middle of two or three who talk how much they need */
+const STANDING = 0.1, SPOT = 5, ROUND = 0.6;
+/** m inside the wall where the way out of a door begins, for one or two and for more (who walk behind them) */
+const INSIDE = [0.35, 1.35] as const;
 
 /** by LINK: how likely somebody takes one he comes by; how many samples before it and behind it are cut off, so that he turns in time */
-const DRAW = [0.33, 0.75, 0.03, 0.07], CUT = [[3, 2], [0, 0], [2, 3], [2, 2]];
+const DRAW = [0.33, 0.75, 0.03, 0.07, 0.25], CUT = [[4, 4], [0, 0], [2, 3], [2, 2], [0, 4]];
 
 /** where people come from and go to */
 export interface Door {
@@ -53,11 +54,14 @@ export interface Door {
 /** a place where people stand for a while: at a shop's window, at a station's entrance */
 interface Stand {
   g: number;
-  /** across (m from the line), what they do there */
+  /** across (m from the line), what they do there, how far from there others walk past */
   o: number;
   mode: number;
+  past: number;
   station: number;
-  rate: number;
+  /** s from one party to the next at least; its dice */
+  slot: number;
+  key: number;
 }
 interface Leg {
   /** first sample, how many steps, the way along the ring, the link one leaves by (−1: none) and whether from its h */
@@ -89,8 +93,10 @@ export class Party {
   on: Int16Array = SHORT;
   /** seven numbers a leg: begins at (s after `start`), at (m), lasts, long, its pace, from rest, to rest */
   legs: number[] = [];
-  /** by stop (after leg k): what they do, the way they face (x, z) */
-  stops: { mode: number; fx: number; fz: number; circle: boolean }[] = [];
+  /** m from the beginning of the way to the door's face, and from the other door's to its end */
+  deep = 0;
+  /** by stop (after leg k): what they do, the way they face (x, z), how far they may be pushed that way (m: to the kerb) */
+  stops: { mode: number; fx: number; fz: number; circle: boolean; room: number }[] = [];
   /** round all of it (m, city): least x and z, most x and z */
   box = [0, 0, 0, 0];
   /** dice of its own for what does not matter to others */
@@ -122,30 +128,33 @@ export class Party {
     }
     const f = s[b] > s[a] ? Math.min(1, Math.max(0, (d - s[a]) / (s[b] - s[a]))) : 0, x = this.x[a] + (this.x[b] - this.x[a]) * f, z = this.z[a] + (this.z[b] - this.z[a]) * f;
     if ((x + this.x0 - cx) ** 2 + (z + this.z0 - cz) ** 2 > r * r) return;
-    // the way it runs, turning evenly from place to place
-    const p = Math.max(0, a - 1), q = Math.min(n - 1, b + 1), ux = (this.x[b] - this.x[p]) * (1 - f) + (this.x[q] - this.x[a]) * f, uz = (this.z[b] - this.z[p]) * (1 - f) + (this.z[q] - this.z[a]) * f, m = far(ux, uz) || 1, tx = ux / m, tz = uz / m;
-    // how much it stands (0 … 1), and at which stop: a second and a half to gather and to set off again
+    // the way it runs, turning evenly from place to place (for two beside each other over a longer piece: they swing round a corner)
+    const w = heads > 1 ? 2 : 1, p = Math.max(0, a - w), q = Math.min(n - 1, b + w), p1 = Math.max(0, p + 1), q1 = Math.max(0, q - 1), ux = (this.x[q1] - this.x[p]) * (1 - f) + (this.x[q] - this.x[p1]) * f, uz = (this.z[q1] - this.z[p]) * (1 - f) + (this.z[q] - this.z[p1]) * f, m = far(ux, uz) || 1, tx = ux / m, tz = uz / m;
+    // how much it stands (0 … 1), and at which stop: two seconds to gather and to set off again
     let still = 0, i = -1;
-    if (stop) (i = k / 7), (still = soft((e - lasts + 1) / 1.5));
-    if (rest && e < 0.9) (i = k / 7 - 1), (still = Math.max(still, soft((0.9 - e) / 1.5)));
+    if (stop) (i = k / 7), (still = soft((e - lasts + 1.3) / 2.1));
+    if (rest && e < 1.3) (i = k / 7 - 1), (still = Math.max(still, soft((1.3 - e) / 2.1)));
     if (stop && k + 7 < k7) {
       const go = legs[k + 7] - T;
-      if (go < 0.6) still = Math.min(still, soft((go + 0.9) / 1.5));
+      if (go < 0.8) still = Math.min(still, soft((go + 1.3) / 2.1));
     }
-    const at = i >= 0 ? this.stops[i] : null, file = this.file[a] + (this.file[b] - this.file[a]) * f, left = this.left[a] + (this.left[b] - this.left[a]) * f, right = this.right[a] + (this.right[b] - this.right[a]) * f, there = Math.min(1, (t - this.start) / 0.6, (this.end - t) / 0.6), on = this.on[a] && this.on[a] === this.on[b] ? this.on[a] : 0;
+    const at = i >= 0 ? this.stops[i] : null, file = this.file[a] + (this.file[b] - this.file[a]) * f, left = this.left[a] + (this.left[b] - this.left[a]) * f, right = this.right[a] + (this.right[b] - this.right[a]) * f, on = this.on[a] && this.on[a] === this.on[b] ? this.on[a] : 0;
     for (let h = 0; h < heads; h++) {
       // beside each other (the third and fourth behind them), or in file
       const r = roll(key, 0x90, h), r2 = roll(key, 0x91, h), sway = 0.07 * Math.sin(t * (0.7 + 0.5 * r) + 40 * r2);
       let o = 0, l = 0;
       if (heads > 1) (o = (h & 1 ? -0.35 : 0.35) * (heads === 3 && h === 2 ? 0.2 : 1) * (1 - file)), (l = -(h >> 1) * 0.95 + (r - 0.5) * 0.24), (l += (-0.85 * h - l) * file);
       o += sway * (1 - still);
+      // (out of the wall, into the wall: as much of him is there as is before it)
+      const s = Math.min(d + l - this.deep, this.s[n - 1] - this.deep - d - l), there = Math.min(1, (s + 0.1) / 0.7);
+      if (there <= 0) continue;
       let X = tx * l + tz * o, Z = tz * l - tx * o, head = 0, fx = tx, fz = tz;
       if (at && still) {
         (fx = at.fx), (fz = at.fz);
         let px = 0, pz = 0;
         if (at.circle) {
           // round a common middle, each turned to it, now and then to one more than to the other
-          const w = 6.2832 * (h / heads + roll(key, 0x92, 0)) + (r - 0.5) * 0.3, R = heads === 2 ? 0.46 : 0.6;
+          const w = 6.2832 * (h / heads + roll(key, 0x92, 0)) + (r - 0.5) * 0.3, R = heads === 2 ? 0.46 : ROUND;
           (px = Math.sin(w) * R), (pz = Math.cos(w) * R), (fx = -px / R), (fz = -pz / R);
           head = 0.45 * Math.sin(t * (0.23 + 0.2 * r) + 30 * r2) * (heads > 2 ? 1 : 0.5);
         } else {
@@ -156,15 +165,20 @@ export class Party {
           head = (at.mode === MODE.wait ? 0.5 : 0.12) * Math.sin(t * (0.19 + 0.17 * r) + 30 * r2);
         }
         (X += (px - X) * still), (Z += (pz - Z) * still);
+        // (he turns the shorter way round, evenly)
+        const c = tx * fx + tz * fz, side = Math.atan2(tz * fx - tx * fz, c) * still, sn = Math.sin(side), cs = Math.cos(side);
+        (fx = tx * cs + tz * sn), (fz = tz * cs - tx * sn);
       } else if (heads > 1 && !file) {
         // (who walks beside somebody looks at him at times)
         const w = Math.sin(t * (0.11 + 0.05 * r) + 50 * r2);
         head = w > 0.4 ? (o > 0 ? -1 : 1) * 0.7 * soft((w - 0.4) / 0.4) : 0;
       }
-      out.add(this.id + h, x + X + this.x0, z + Z + this.z0, tx, tz, v, Math.max(0, left - o), Math.max(0, right + o), still, fx, fz, still > 0.5 && at ? at.mode : MODE.walk, this.kinds[h], there, head * (at ? still : 1), on ? 1 : 0, this);
+      out.add(this.id + h, x + X + this.x0, z + Z + this.z0, tx, tz, v, Math.max(0, left - o), Math.max(0, right + o), still, fx, fz, still > 0.5 && at ? at.mode : MODE.walk, this.kinds[h], there, head * (at ? still : 1), on ? 1 : 0, at ? at.room : 9, Math.min(1, Math.max(0, s - 0.6)), this);
     }
   }
 }
+/** the kinds of ground people walk on */
+const walked = (k: number) => k === GROUND.road || k === GROUND.pavement || k === GROUND.tiled || k === GROUND.lot || k === GROUND.tarred || k === GROUND.gravel;
 const soft = (f: number) => (f <= 0 ? 0 : f >= 1 ? 1 : f * f * (3 - 2 * f));
 const EMPTY = new Float32Array(0), SHORT = new Int16Array(0);
 
@@ -183,8 +197,9 @@ export class Region {
   readonly stands: Stand[] = [];
   /** by sample: the doors there */
   private readonly at = new Map<number, number[]>();
-  /** the doors on this sheet, that is those people of this region come from */
+  /** the doors and the places to stand on this sheet, that is those people of this region come from */
   private readonly own: number[] = [];
+  private readonly mine: number[] = [];
   /** people a metre of the line, how much of a station's crowd they are; on the average of the next 40 m either way */
   readonly many: Float32Array;
   readonly station: Float32Array;
@@ -193,6 +208,8 @@ export class Region {
   /** steps to where the strip ends, along the line and against it */
   private readonly restOn: Int16Array;
   private readonly restBack: Int16Array;
+  /** by sample: the place where people stand there (index + 1) */
+  private readonly spot: Int32Array;
   private readonly seed: number;
   /** those under way, and up to which second they are thought of */
   readonly parties: Party[] = [];
@@ -205,7 +222,7 @@ export class Region {
     this.ways = new Ways(this.ground, streets);
     this.seed = Math.imul(i + 512, 1024) + j + 512;
     ({ many: this.many, station: this.station } = places.crowd(this.ground, this.ways));
-    (this.restOn = new Int16Array(this.ways.n)), (this.restBack = new Int16Array(this.ways.n));
+    (this.restOn = new Int16Array(this.ways.n)), (this.restBack = new Int16Array(this.ways.n)), (this.spot = new Int32Array(this.ways.n));
     (this.on = this.ahead(1, this.restOn)), (this.back = this.ahead(-1, this.restBack));
     this.open();
     this.stand();
@@ -247,6 +264,11 @@ export class Region {
       else this.at.set(d.g, [doors.length]);
       doors.push(d);
     };
+    // (the way out of it: from half a metre before it on)
+    const clear = (x: number, z: number, ux: number, uz: number, long: number) => {
+      for (let d = 0.8; d < long; d += 0.4) if (ground.clear(x + ux * d, z + uz * d) < 0.3 || !walked(ground.kindAt(x + ux * d, z + uz * d))) return false;
+      return true;
+    };
     for (let r = 0; r < w.twins; r++) for (let g = w.at[r], wait = 2 + 5 * roll(seed, r, 11); g < w.at[r + 1]; g++) {
       if (--wait > 0 || w.a[g] > w.b[g]) continue;
       const px = w.x[g], pz = w.z[g], nx = w.nx[g], nz = w.nz[g], m = ground.front(px, pz, nx, nz, w.hi[g] - 0.2, w.hi[g] + 5);
@@ -254,7 +276,7 @@ export class Region {
       const k = ground.hit, h = ground.houses[ground.house[k]], b = ground.body, dx = b[5 * k + 2] - b[5 * k], dz = b[5 * k + 3] - b[5 * k + 1], L = far(dx, dz);
       // a front to the street, not met at a flat angle, and not its corner
       const X = px + nx * m, Z = pz + nz * m;
-      if (!h.walls[ground.wall[k]]?.street || L < 1.6 || (dx * nx + dz * nz) ** 2 > 0.3 * L * L || Math.min(far(X - b[5 * k], Z - b[5 * k + 1]), far(X - b[5 * k + 2], Z - b[5 * k + 3])) < 0.6) continue;
+      if (!h.walls[ground.wall[k]]?.street || L < 1.6 || !clear(X, Z, -nx, -nz, m - w.hi[g]) || (dx * nx + dz * nz) ** 2 > 0.3 * L * L || Math.min(far(X - b[5 * k], Z - b[5 * k + 1]), far(X - b[5 * k + 2], Z - b[5 * k + 3])) < 0.6) continue;
       add({ g, x: X, z: Z, ux: -nx, uz: -nz, deep: m, rate: 0, station: this.station[g], stairs: false });
       wait = many[g] > 0.12 ? 4 + 3 * roll(seed, g, 12) : 6 + 6 * roll(seed, g, 12);
     }
@@ -293,49 +315,66 @@ export class Region {
     });
   }
 
-  /** The places where people stop: along the fronts, at the inner side of the strip. */
+  /**
+   * The places where people stop: at the inner side of the strips, one at most to a cell of the town's own grid, so that
+   * the regions beside this one find the same ones at the same times (whose walkers go round them: `arc`).
+   */
   private stand() {
-    const { ways: w, stands, seed, many, station } = this;
-    for (let r = 0; r < w.twins; r++) for (let g = w.at[r], due = roll(seed, r, 21), last = -9; g < w.at[r + 1]; g++) {
-      due += many[g] * STANDING * 1.6 * (1 + station[g]);
-      if (due < 1 || g - last < 4 || w.a[g] > w.b[g] || w.sort[g] === SORT.edge || w.hi[g] - w.lo[g] < 1.7) continue;
-      const wall = this.ground.front(w.x[g], w.z[g], w.nx[g], w.nz[g], w.hi[g] - 0.2, w.hi[g] + 2), d = roll(seed, g, 22);
-      // (before a window one looks at it, elsewhere one talks, or reads what the telephone says)
-      const mode = wall > 0 && d < 0.35 ? MODE.look : d < 0.65 ? MODE.talk : MODE.phone;
-      if (this.inside(w.x[g], w.z[g])) stands.push({ g, o: w.hi[g] - (mode === MODE.talk ? 0.45 : 0.05), mode, station: station[g], rate: 1 / (260 + 200 * roll(seed, g, 23)) });
-      (due -= 1), (last = g);
+    const { ground: { x0, z0 }, ways: w, stands, spot, many, station } = this, M = Math.ceil(SIDE / SPOT) + 1, ci = Math.floor(x0 / SPOT), cj = Math.floor(z0 / SPOT);
+    const best = new Int32Array(M * M).fill(-1), least = new Float64Array(M * M).fill(2.5 * 2.5), at = (c: number, k: number, n: number) => (c + 0.3 + 0.4 * n) * SPOT - (k ? z0 : x0);
+    for (let g = 0; g < w.at[w.twins]; g++) {
+      if (w.a[g] > w.b[g] || w.sort[g] === SORT.edge || w.hi[g] - w.lo[g] < 1.7) continue;
+      const i = Math.floor((w.x[g] + x0) / SPOT), j = Math.floor((w.z[g] + z0) / SPOT), k = (j - cj) * M + i - ci, dx = at(i, 0, roll(i, j, 0x21)) - w.x[g], dz = at(j, 1, roll(i, j, 0x22)) - w.z[g], d = dx * dx + dz * dz;
+      if (k >= 0 && k < M * M && d < least[k]) (least[k] = d), (best[k] = g);
     }
+    for (let k = 0; k < M * M; k++) {
+      const g = best[k], i = ci + (k % M), j = cj + Math.floor(k / M);
+      if (g < 0 || roll(i, j, 0x23) >= Math.min(0.85, many[g] * STANDING * 1.6 * (1 + station[g]) * SPOT)) continue;
+      const wall = this.ground.front(w.x[g], w.z[g], w.nx[g], w.nz[g], w.hi[g] - 0.2, w.hi[g] + 2), d = roll(i, j, 0x24);
+      // (before a window one looks at it, elsewhere one talks, or reads what the telephone says)
+      const mode = wall > 0 && d < 0.35 ? MODE.look : d < 0.65 ? MODE.talk : MODE.phone, talk = mode === MODE.talk;
+      const o = Math.max(w.lo[g], Math.min(w.hi[g] - (talk ? 0.35 : 0), w.b[g] - (talk ? ROUND + 0.1 : 0.1)));
+      stands.push({ g, o, mode, past: talk ? ROUND + 0.7 : 0.8, station: station[g], slot: 260 + 200 * roll(i, j, 0x25), key: Math.imul(i, 0x9e3779b1) ^ Math.imul(j, 0x85ebca6b) });
+      if (this.inside(at(i, 0, roll(i, j, 0x21)), at(j, 1, roll(i, j, 0x22)))) this.mine.push(stands.length - 1);
+      for (let q = -2; q <= 2; q++) {
+        const e = w.step(g, q);
+        if (e >= 0) spot[e] = stands.length;
+      }
+    }
+  }
+  /** Whether somebody comes to a place in its slot `k`, and how long he stays there from when on (s of the clock). */
+  private held(s: Stand, k: number, hour: string): readonly [number, number] | null {
+    const n = Math.floor(k % 0x3fffffff), r = (c: number) => roll(s.key, 0x79 + 16 * c, n);
+    if (r(0) >= 0.75 * hourly(hour, s.station)) return null;
+    const lasts = Math.min(s.slot - 60, s.mode === MODE.talk ? 60 + 150 * r(6) : 25 + 130 * r(6) * r(7));
+    return [k * s.slot + 15 + (s.slot - 45 - lasts) * r(8), lasts];
   }
 
   /** Everybody who can be within `r` m of a place at `t` (s of the shared clock), or within `lead` s after it, is in `parties` after this. */
   think(t: number, lead: number, hour: string, x: number, z: number, r: number) {
-    const { parties, doors, stands, own, ways: w, ground: { x0, z0 } } = this, until = t + lead, m = own.length;
-    if (hour !== this.hour || !this.known.length) (parties.length = 0), (this.known = new Float64Array(m + stands.length).fill(-1e18)), (this.hour = hour);
+    const { parties, doors, stands, own, mine, ways: w, ground: { x0, z0 } } = this, until = t + lead, m = own.length;
+    if (hour !== this.hour || !this.known.length) (parties.length = 0), (this.known = new Float64Array(m + mine.length).fill(-1e18)), (this.hour = hour);
     let k = 0;
     for (const p of parties) if (p.end > t - 6) parties[k++] = p;
     parties.length = k;
     const { known } = this, X = x - x0, Z = z - z0, R = (r + AWAY) * (r + AWAY);
-    for (let i = 0; i < m + stands.length; i++) {
+    for (let i = 0; i < m + mine.length; i++) {
       if (known[i] >= until && known[i] < until + 90) continue;
-      const s = i < m ? null : stands[i - m], d = i < m ? doors[own[i]] : null, a = d ? d.x : w.x[s!.g], b = d ? d.z : w.z[s!.g];
+      const s = i < m ? null : stands[mine[i - m]], d = i < m ? doors[own[i]] : null, a = d ? d.x : w.x[s!.g], b = d ? d.z : w.z[s!.g];
       if ((a - X) * (a - X) + (b - Z) * (b - Z) > R) continue;
       const q = d ? own[i] : 0x4000 + i - m;
       // (thought of before, and since then no longer than some seconds ago: on from there)
       const since = Math.max(t - (d ? LONGEST : STAYED), known[i] > until ? -1e18 : known[i]);
       if (known[i] > until) for (let j = parties.length - 1; j >= 0; j--) if (parties[j].source === q) parties.splice(j, 1);
-      if (d) this.slots(q, FULL / d.rate, 0, since, until, FULL * hourly(hour, d.station), (n, at) => this.party(q, n, at, t, hour));
-      else this.slots(q, 1 / s!.rate, EARLY, since, until, 0.75 * hourly(hour, s!.station), (n, at) => this.stay(s!, q, n, at, 1 / s!.rate, t, hour));
+      // (the slots whose time came since the last call, and in which somebody comes)
+      const slot = d ? FULL / d.rate : s!.slot, a0 = since + (d ? 0 : EARLY), b0 = until + (d ? 0 : EARLY), full = d ? FULL * hourly(hour, d.station) : 1, dice = this.seed ^ Math.imul(q, 0x9e3779b1);
+      for (let k = Math.floor(a0 / slot) - 1; k * slot < b0; k++) {
+        const n = Math.floor(k % 0x3fffffff), at = d ? (k + roll(dice, n, 1)) * slot : k * slot;
+        if (at <= a0 || at > b0 || (d && roll(dice, n, 2) >= full)) continue;
+        const when = d ? null : this.held(s!, k, hour), p = d ? this.party(q, n, at, t, hour) : when && this.stay(s!, q, n, when, t, hour);
+        if (p) (p.source = q), parties.push(p);
+      }
       known[i] = until;
-    }
-  }
-  /** Calls `f` for the slots of a source whose time came since the last call and in which somebody comes. */
-  private slots(q: number, slot: number, early: number, since: number, until: number, full: number, f: (k: number, at: number) => Party | null) {
-    const { seed } = this, a = since + early, b = until + early, first = Math.floor(a / slot) - 1;
-    for (let k = first; k * slot < b; k++) {
-      const n = Math.floor(k % 0x3fffffff), at = (k + (early ? 0 : roll(seed ^ Math.imul(q, 0x9e3779b1), n, 1))) * slot;
-      if (at <= a || at > b || roll(seed ^ Math.imul(q, 0x9e3779b1), n, 2) >= full) continue;
-      const p = f(n, at);
-      if (p) (p.source = q), this.parties.push(p);
     }
   }
 
@@ -368,10 +407,10 @@ export class Region {
     const plan = p.v * (55 + 170 * roll(key, 0x78, 1)), legs = this.route(g, roll(key, 0x78, 2) * sum < on ? 1 : -1, plan, key, q);
     if (!legs) return null;
     (p.id = this.name(q, k)), (p.start = at);
-    return this.lay(p, legs, door, null, now) ? p : null;
+    return this.lay(p, legs, door, null, now, hour) ? p : null;
   }
-  /** A party that is at a place where one stands during slot `k` (it begins at `at`). */
-  private stay(s: Stand, q: number, k: number, at: number, slot: number, now: number, hour: string): Party | null {
+  /** A party that stands at a place, `when[1]` s from `when[0]` on. */
+  private stay(s: Stand, q: number, k: number, when: readonly [number, number], now: number, hour: string): Party | null {
     const { ways: w } = this, key = Math.imul(this.seed ^ Math.imul(q, 0x9e3779b1), 0x5bd1e995) ^ k, r = (c: number) => roll(key, 0x79, c), p = new Party(this.ground.x0, this.ground.z0);
     // it comes along the line from a door 12 to 70 m off
     let dir = r(1) < 0.5 ? 1 : -1, from = -1, steps = 0;
@@ -394,9 +433,8 @@ export class Region {
     const on = r(4) < 0.8 ? dir : -dir, legs = this.route(s.g, on, p.v * (30 + 110 * r(5)), key, from, 1);
     if (!legs) return null;
     legs.unshift({ g: this.doors[from].g, n: steps, dir, link: -1, back: false });
-    const lasts = Math.min(slot - 60, s.mode === MODE.talk ? 60 + 150 * r(6) : 25 + 130 * r(6) * r(7));
-    (p.id = this.name(q, k)), (p.start = at + 15 + (slot - 45 - lasts) * r(8));
-    return this.lay(p, legs, this.doors[from], { s, lasts }, now) ? p : null;
+    (p.id = this.name(q, k)), (p.start = when[0]);
+    return this.lay(p, legs, this.doors[from], { s, lasts: when[1] }, now, hour) ? p : null;
   }
 
   /** the last door a route came to: how many legs, steps in the last one, the door */
@@ -424,18 +462,28 @@ export class Region {
       if (!links || since < 6) continue;
       let gone = false;
       for (const k of links) {
-        const l = w.links[k >> 1], from = (k & 1) === 1, to = from ? l.g : l.h, ahead = leg.dir > 0 ? on[g] : back[g], A = on[to], B = back[to];
-        if ((k >> 1 === last && l.kind !== LINK.kerb) || (l.kind === LINK.mouth && (leg.dir > 0) === from)) continue;
+        const l = w.links[k >> 1], from = (k & 1) === 1, to = from ? l.g : l.h, ahead = leg.dir > 0 ? on[g] : back[g];
+        let A = on[to], B = back[to];
+        if ((k >> 1 === last && l.kind !== LINK.kerb) || (l.kind === LINK.mouth && (leg.dir > 0) === from) || (l.kind === LINK.end && !from && leg.dir !== l.out)) continue;
+        if (l.kind === LINK.zebra || (l.kind === LINK.end && !from)) {
+          // (nobody turns back sharply, onto it or off it)
+          const cx = from ? l.ax - l.bx : l.bx - l.ax, cz = from ? l.az - l.bz : l.bz - l.az, most = -0.55 * far(cx, cz), t = w.nx[to] * cz - w.nz[to] * cx;
+          if (leg.dir * (w.nx[g] * cz - w.nz[g] * cx) < most) continue;
+          if (t < most) A = 0;
+          if (-t < most) B = 0;
+        }
         // (rather to where there are more people, and no more than two lights a way)
-        const there = l.kind === LINK.mouth || l.kind === LINK.kerb ? (leg.dir > 0 ? A : B) : l.kind === LINK.over ? (leg.dir > 0 ? B : A) : Math.max(A, B);
+        const there = l.kind === LINK.mouth || l.kind === LINK.kerb ? (leg.dir > 0 ? A : B) : l.kind === LINK.over ? (leg.dir > 0 ? B : A) : l.kind === LINK.end && from ? (l.out > 0 ? B : A) : Math.max(A, B);
         if (!there || (l.signal >= 0 && lights >= most)) continue;
         // (off the carriageway again before it ends, or he has to go in somewhere)
-        const must = l.kind === LINK.kerb && from && (len > plan - 12 || (leg.dir > 0 ? restOn : restBack)[g] < 16);
+        // (and out of a street that ends)
+        const must = (l.kind === LINK.kerb && from && (len > plan - 12 || (leg.dir > 0 ? restOn : restBack)[g] < 16)) || (l.kind === LINK.end && !from);
         const draw = must ? 1 : DRAW[l.kind] * Math.min(1.3, (2 * there) / (there + ahead + 1e-9));
         if (r() >= draw) continue;
         let on2 = leg.dir;
         if (l.kind === LINK.over) on2 = -leg.dir;
-        else if (l.kind === LINK.zebra) {
+        else if (l.kind === LINK.end && from) on2 = -l.out;
+        else if (l.kind === LINK.zebra || l.kind === LINK.end) {
           // (over it: on the way one was going, or back along the other side, as many as go there)
           const cos = w.nx[g] * w.nx[to] + w.nz[g] * w.nz[to] < 0 ? -leg.dir : leg.dir, keep = 0.68 * (cos > 0 ? A : B), other = 0.32 * (cos > 0 ? B : A);
           on2 = r() * (keep + other) < keep ? cos : -cos;
@@ -454,7 +502,7 @@ export class Region {
   }
 
   /** From samples to a line on the ground and a timetable. Null when the party is gone by `now`. */
-  private lay(p: Party, legs: Leg[], from: Door, stand: { s: Stand; lasts: number } | null, now: number): boolean {
+  private lay(p: Party, legs: Leg[], from: Door, stand: { s: Stand; lasts: number } | null, now: number, hour: string): boolean {
     const { ways: w, doors } = this, { v, heads, key } = p, to = doors[this.end.door], controllers = this.streets.roads.controllers;
     // gone long ago whatever happens on the way?
     let steps = 0, held = 0;
@@ -467,7 +515,8 @@ export class Region {
     const r = (c: number) => roll(key, 0x7a, c), left = r(1) < 0.7 ? 0.42 + 0.58 * r(2) : r(2), half = heads > 1 ? 0.36 : 0;
     raw.n = 0;
     const holds: Hold[] = [];
-    put(from.x, from.z, 0, 0, 0), put(from.x + from.ux * 0.7, from.z + from.uz * 0.7, 0, 0, 0);
+    const deep = (p.deep = INSIDE[heads > 2 ? 1 : 0]);
+    put(from.x - from.ux * deep, from.z - from.uz * deep, 0, 0, 0), put(from.x, from.z, 0, 0, 0), put(from.x + from.ux * 0.7, from.z + from.uz * 0.7, 0, 0, 0);
     let clock = p.start, walked = 0;
     legs.forEach((l, q) => {
       const link: Link | null = l.link >= 0 ? w.links[l.link] : null, before = q ? legs[q - 1] : null, was = before && before.link >= 0 ? w.links[before.link] : null, last = q === legs.length - 1;
@@ -476,7 +525,7 @@ export class Region {
       const o0 = w.lo[l.g] + (l.dir > 0 ? left : 1 - left) * (w.hi[l.g] - w.lo[l.g]);
       const cutA = !q ? Math.round(1 + 0.5 * Math.min(6, Math.abs(from.deep - o0))) : was ? CUT[was.kind][1] : 1;
       const cutB = last ? Math.round(1 + 0.5 * Math.min(6, Math.abs(to.deep - o0))) : link ? CUT[link.kind][0] : 1;
-      this.arc(l, Math.min(cutA, Math.floor(l.n / 2)), Math.min(cutB, Math.floor(l.n / 2)), left, half, stay ? stay.s.o : begun ? begun.s.o : NaN, stay ? 1 : begun ? -1 : 0);
+      this.arc(l, Math.min(cutA, Math.floor(l.n / 2)), Math.min(cutB, Math.floor(l.n / 2)), left, half, stay ? stay.s.o : begun ? begun.s.o : NaN, stay ? 1 : begun ? -1 : 0, was?.kind === LINK.mouth ? was.wide / 2 : 9, link?.kind === LINK.mouth ? link.wide / 2 : 9, clock + (walked + (q ? 0 : from.deep)) / v, v, stand?.s, hour);
       walked += l.n;
       if (stay) {
         const g = stay.s.g, o = stay.s.o, x = w.x[g] + w.nx[g] * o, z = w.z[g] + w.nz[g] * o, [tx, tz] = [-w.nz[g] * l.dir, w.nx[g] * l.dir];
@@ -484,11 +533,11 @@ export class Region {
         // (the window is behind the houses' line; who reads stands with his back to it or looks along the street)
         const look = stay.s.mode === MODE.look, side = r(3) < 0.6 ? -1 : 0;
         clock = p.start + stay.lasts - walked / v;
-        holds.push({ at: raw.n - 1, over: 0, link: null, lasts: stay.lasts, wait: 0, mode: stay.s.mode, fx: look ? w.nx[g] : side ? -w.nx[g] : tx, fz: look ? w.nz[g] : side ? -w.nz[g] : tz });
+        holds.push({ at: raw.n - 1, over: 0, link: null, lasts: stay.lasts, wait: 0, room: 9, mode: stay.s.mode, fx: look ? w.nx[g] : side ? -w.nx[g] : tx, fz: look ? w.nz[g] : side ? -w.nz[g] : tz });
       }
       if (link && link.kind === LINK.zebra) {
         const sign = l.back ? -1 : 1, ax = l.back ? link.bx : link.ax, az = l.back ? link.bz : link.az, bx = l.back ? link.ax : link.bx, bz = l.back ? link.az : link.bz, len = far(bx - ax, bz - az), cx = (bx - ax) / len, cz = (bz - az) / len;
-        const room = Math.max(0, link.wide / 2 - 0.45 - half), lane = (2 * left - 1) * room * (0.6 + 0.4 * r(20 + q)), ka = l.back ? link.kb : link.ka, kb = l.back ? link.ka : link.kb;
+        const room = Math.max(0, link.wide / 2 - 0.45 - half), lane = (2 * left - 1) * room * (0.6 + 0.4 * r(20 + q));
         let row = 0.4, lateral = lane;
         const signal = link.signal;
         if (signal >= 0) {
@@ -501,18 +550,26 @@ export class Region {
             clock = go - (walked + 3) / v;
           }
         }
+        // (the kerb is a line of its own: seldom straight, seldom square to the crossing)
         const at = (along: number, side: number, on: number) => put(ax + cx * along + cz * side, az + cz * along - cx * side, room + lane * -1 + 0.2, room + lane + 0.2, 0, on);
-        at(-ka - row, lateral, 0);
-        const hold: Hold = { at: raw.n - 1, over: 0, link, lasts: 0, wait: 0.3 + 0.9 * r(60 + q) + 0.35 * row, mode: r(70 + q) < 0.3 ? MODE.phone : MODE.wait, fx: cx, fz: cz };
-        at(-ka + 0.05, lane, l.link + 1), at(len + kb - 0.05, lane, l.link + 1);
+        const kerb = (x: number, z: number, side: number, d: number) => {
+          let k = -1.5;
+          while (k < 3.5 && this.ground.kindAt(x + cz * side + d * cx * k, z - cx * side + d * cz * k) === GROUND.road) k += 0.25;
+          return k;
+        }, ka = kerb(ax, az, lane, -1), kb = kerb(bx, bz, lane, 1);
+        at(-kerb(ax, az, lateral, -1) - row, lateral, 0);
+        const hold: Hold = { at: raw.n - 1, over: 0, link, lasts: 0, wait: 0.3 + 0.9 * r(60 + q) + 0.35 * row, room: row - 0.25, mode: r(70 + q) < 0.3 ? MODE.phone : MODE.wait, fx: cx, fz: cz };
+        at(-ka + 0.05, lane, l.link + 1);
+        for (let k = 2.4; k > 0; k -= 0.8) if (len + kb - k > 1) at(len + kb - k, lane, l.link + 1);
+        at(len + kb - 0.05, lane, l.link + 1);
         hold.over = raw.n - 1;
         if (signal >= 0) holds.push(hold);
         at(len + kb + 0.8, lane, 0);
         walked += len + 3;
       }
     });
-    put(to.x + to.ux * 0.7, to.z + to.uz * 0.7, 0, 0, 0), put(to.x, to.z, 0, 0, 0);
-    this.draw(p, holds);
+    put(to.x + to.ux * 0.7, to.z + to.uz * 0.7, 0, 0, 0), put(to.x, to.z, 0, 0, 0), put(to.x - to.ux * deep, to.z - to.uz * deep, 0, 0, 0);
+    if (!this.draw(p, holds)) return false;
     // when: from stop to stop
     const { s, n } = p;
     let t = 0, d = 0, rest = 0;
@@ -538,7 +595,7 @@ export class Region {
         // (its time counts from the moment it stands there)
         (p.start -= t), (t += h.lasts);
       }
-      p.stops.push({ mode: h.mode, fx: h.fx, fz: h.fz, circle: h.mode === MODE.talk });
+      p.stops.push({ mode: h.mode, fx: h.fx, fz: h.fz, circle: h.mode === MODE.talk, room: h.room });
     }
     leg(s[n - 1], 0);
     p.end = p.start + t;
@@ -546,13 +603,21 @@ export class Region {
   }
 
   /** The samples of a leg as places: across where the party likes to walk, never beside the strip. */
-  private arc(l: Leg, cutA: number, cutB: number, left: number, half: number, stand: number, end: number) {
-    const { ways: w } = this, n = l.n + 1, u = l.dir > 0 ? left : 1 - left;
+  private arc(l: Leg, cutA: number, cutB: number, left: number, half: number, stand: number, end: number, from: number, to: number, t: number, v: number, own: Stand | undefined, hour: string) {
+    const { ways: w, spot, stands } = this, n = l.n + 1, u = l.dir > 0 ? left : 1 - left;
     let g = l.g;
     for (let i = 0; i < n; i++) {
       ids[i] = g;
       const wide = w.hi[g] - w.lo[g], m = Math.min(half, wide / 2);
       off[i] = w.lo[g] + m + u * (wide - 2 * m);
+      // (round whoever stands there when they come by)
+      const s = spot[g] ? stands[spot[g] - 1] : own;
+      if (s && s !== own) {
+        const top = s.o - s.past - half, at = t + i / v, when = off[i] > top ? this.held(s, Math.floor(at / s.slot), hour) : null;
+        if (when && at > when[0] - 5 && at < when[0] + when[1] + 5) off[i] = Math.max(w.a[g] + m, top);
+      }
+      const near = Math.min(from + 0.5 * i, to + 0.5 * (n - 1 - i));
+      if (near < 4) off[i] = Math.min((w.lo[g] + w.hi[g]) / 2 + Math.max(0, near - m), Math.max((w.lo[g] + w.hi[g]) / 2 - Math.max(0, near - m), off[i]));
       g = w.step(g, l.dir);
     }
     // (to where one stands, or away from there)
@@ -574,12 +639,33 @@ export class Region {
     unfold(first);
   }
 
+  /** Leads a way (`X`, `Z`: n places, `h` m apart) round what it comes too near to; false when it cannot be done, or when it goes over a garden or through a house. */
+  private free(n: number, h: number, deep: number, on: Int16Array) {
+    const { ground } = this, a = Math.ceil((deep + 0.8) / h), b = n - 1 - a, turns = 5;
+    for (let turn = 0; turn <= turns; turn++) {
+      let near = 0;
+      for (let i = a; i <= b; i++) {
+        const k = ground.kindAt(X[i], Z[i]);
+        if (!walked(k) && !(k === GROUND.island && on[i])) return false;
+        (away[0] = 0), (away[1] = 0);
+        const d = ground.leave(X[i], Z[i], 0.3, away);
+        if (d >= 0.29) continue;
+        if (turn === turns && d < 0.13) return false;
+        (X[i] += away[0]), (Z[i] += away[1]), (near = i);
+        for (let e = Math.max(1, i - 2); e <= Math.min(n - 2, i + 2); e++) if (e !== i) (X[e] = (X[e - 1] + 2 * X[e] + X[e + 1]) / 4), (Z[e] = (Z[e - 1] + 2 * Z[e] + Z[e + 1]) / 4);
+      }
+      if (!near) break;
+    }
+    return true;
+  }
+
   /** The rough line made into a way: places at equal distances, the corners rounded. */
-  private draw(p: Party, holds: Hold[]) {
+  private draw(p: Party, holds: Hold[]): boolean {
     const { x, z, l, r, f, on, d } = raw;
     let L = 0;
     d[0] = 0;
     for (let i = 1; i < raw.n; i++) d[i] = L += far(x[i] - x[i - 1], z[i] - z[i - 1]);
+    L = shorten(holds, L);
     const n = Math.min(MOST, Math.max(4, Math.ceil(L / POINT) + 1)), h = L / (n - 1);
     (p.n = n), (p.left = new Float32Array(n)), (p.right = new Float32Array(n)), (p.file = new Float32Array(n)), (p.on = new Int16Array(n));
     for (let i = 0, k = 1; i < n; i++) {
@@ -591,10 +677,11 @@ export class Region {
       p.on[i] = on[k] === on[k - 1] ? on[k] : 0;
     }
     for (const o of holds) (o.at = Math.round(d[o.at] / h)), (o.over = Math.round(d[o.over] / h));
-    for (let q = 0; q < 4; q++) for (let i = 1, a = X[0], b = Z[0]; i < n - 1; i++) {
+    for (let q = 0; q < 6; q++) for (let i = 1, a = X[0], b = Z[0]; i < n - 1; i++) {
       const u = X[i], w = Z[i];
       (X[i] = (a + 2 * u + X[i + 1]) / 4), (Z[i] = (b + 2 * w + Z[i + 1]) / 4), (a = u), (b = w);
     }
+    if (!this.free(n, h, p.deep, p.on)) return false;
     // (in file where it is narrow, and back beside each other: over a few steps)
     for (let q = 0; q < 6; q++) for (let i = 1, a = p.file[0]; i < n - 1; i++) {
       const u = p.file[i];
@@ -610,10 +697,13 @@ export class Region {
       if (x > box[2]) box[2] = x;
       if (z > box[3]) box[3] = z;
     }
+    return true;
   }
 }
 
 interface Hold {
+  /** how far he may be pushed on (m) */
+  room: number;
   /** the place where one stands and where one is over (index into the rough line, then into the way) */
   at: number;
   over: number;
@@ -627,6 +717,7 @@ interface Hold {
 }
 
 // what is worked on (one party after the other)
+const away = [0, 0];
 const MOST = 1200, ids = new Int32Array(MOST), off = new Float64Array(MOST), X = new Float32Array(MOST), Z = new Float32Array(MOST);
 const raw = { n: 0, x: new Float64Array(MOST), z: new Float64Array(MOST), l: new Float64Array(MOST), r: new Float64Array(MOST), f: new Float64Array(MOST), d: new Float64Array(MOST), tx: new Float64Array(MOST), tz: new Float64Array(MOST), on: new Int16Array(MOST) };
 function put(x: number, z: number, l: number, r: number, f: number, on = 0) {
@@ -653,8 +744,32 @@ function unfold(first: number) {
       (x[p] = x[p - 1] + ax * f), (z[p] = z[p - 1] + az * f);
       drop(p + 1, q + 1), (i = p), (cut = true);
     }
-    if (!cut) drop(i + 1, e + 1), i--;
+    if (!cut) drop(i + 1, e + 1);
   }
+}
+/** Where the way turns back sharply (off a crossing, back along the other pavement) its tip is cut off: nobody goes to the end of it and turns on his heel. Returns how long the way is then. */
+function shorten(holds: Hold[], L: number) {
+  const { x, z, d } = raw;
+  for (let i = 1; i < raw.n - 2; i++) {
+    // the farthest place ahead that is near again
+    let e = -1;
+    for (let k = i + 2; k < raw.n - 1 && d[k] - d[i] < 6; k++) if ((x[k] - x[i]) * (x[k] - x[i]) + (z[k] - z[i]) * (z[k] - z[i]) < 1.4 * 1.4 && d[k] - d[i] > 2.6) e = k;
+    if (e < 0) continue;
+    // (not over a place where one waits: that tip is cut from there on)
+    let from = i;
+    for (const h of holds) if (h.at > from && h.at < e) from = h.at;
+    if (e - from < 2) continue;
+    const cut = e - from - 1, less = d[e] - d[from] - far(x[e] - x[from], z[e] - z[from]);
+    drop(from + 1, e);
+    d.copyWithin(from + 1, e, raw.n + cut);
+    for (let k = from + 1; k < raw.n; k++) d[k] -= less;
+    for (const h of holds) {
+      if (h.at > from) h.at = Math.max(from, h.at - cut);
+      if (h.over > from) h.over = Math.max(from + 1, h.over - cut);
+    }
+    (L -= less), (i = from);
+  }
+  return L;
 }
 /** takes the places from a up to b (without it) out of the rough line */
 function drop(a: number, b: number) {
