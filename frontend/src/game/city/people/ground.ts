@@ -73,6 +73,8 @@ export interface Stairs {
 /** radii of what stands in the streets (`street.ts`), by PROP; the pieces by their number */
 const POST: Record<number, number> = { [PROP.signal]: 0.12, [PROP.walkSignal]: 0.07, [PROP.lamp]: 0.12, [PROP.pole]: 0.19, [PROP.tree]: 0.3, [PROP.sign]: 0.05, [PROP.guide]: 0.16, [PROP.gate]: 0.2, [PROP.busStop]: 0.26 };
 const PIECE = [0.07, 0.28, 0.05, 0.45, 0.5, 0.25, 0.1, 0.5, 0.3];
+/** m: so far into the stairs of the underground one still goes */
+export const DOWN = 1.5;
 /** half the length of those that are long (rack, bench, planter): across the way they face */
 const LONG: Record<number, number> = { 4: 0.7, 5: 0.6, 8: 0.5 };
 
@@ -132,7 +134,7 @@ export class Ground {
   /** the window's corner (m, city) */
   readonly x0: number;
   readonly z0: number;
-  /** KIND or BUILT, cell by cell; 1 where the town's traffic drives */
+  /** KIND or BUILT, cell by cell; 1 on the carriageways of the town's traffic, 0 on those nobody drives on (and beside them) */
   readonly kinds = new Uint8Array(N * N).fill(KIND.void);
   readonly busy = new Uint8Array(N * N);
   /** what stands there: BODY, its ends (m from the corner; the same twice: round), its radius, the house it belongs to (index into `houses`, −1) and that house's wall */
@@ -162,7 +164,15 @@ export class Ground {
       if (t) tiles.push({ t, X: p * TILE, Z: q * TILE });
     }
     for (const { t, X, Z } of tiles) this.paint(t, X / CELL, Z / CELL);
-    for (const { t, X, Z } of tiles) for (const b of t.buildings) if (b.build !== 3) fill(b.ring, CELL, N, N, (u, v) => void (this.kinds[v * N + u] = BUILT), 0.01, X, Z);
+    // (houses reach over the border of the tile they are filed in, some by a tile's length: those round the window count too)
+    for (let q = -1; q <= n; q++) for (let p = -1; p <= n; p++) {
+      const ti = i * PER - RIM + p, tj = j * PER - RIM + q, X = p * TILE, Z = q * TILE, out = p < 0 || q < 0 || p === n || q === n;
+      for (const b of sheet(Math.floor(ti / PER), Math.floor(tj / PER))?.tiles[mod(tj, PER) * PER + mod(ti, PER)]?.buildings ?? []) {
+        if (b.build === 3 || (out && !b.ring.some((v, k) => (k & 1 ? v / 100 + Z > 0 && v / 100 + Z < SIDE : v / 100 + X > 0 && v / 100 + X < SIDE)))) continue;
+        fill(b.ring, CELL, N, N, (u, v) => void (this.kinds[v * N + u] = BUILT), 0.01, X, Z);
+        this.build(b, X, Z);
+      }
+    }
     this.trace(tiles);
     const signs: number[] = [], stops: number[] = [], bars: number[] = [];
     for (const { t, X, Z } of tiles) this.stand(t, X, Z, signs, stops, bars);
@@ -171,12 +181,12 @@ export class Ground {
     this.drive(streets);
   }
 
-  /** Marks the carriageways the traffic uses. */
+  /** Marks the carriageways the traffic uses: all but those of the streets it does not (with their corners). */
   private drive(streets: Streets) {
-    const { x0, z0, kinds, busy } = this;
-    for (const [n, s] of streets.roads.streets.entries()) {
-      if (!streets.driven[n] || s.level !== LEVEL.ground || !streets.reaches(n, x0, z0, SIDE, 30)) continue;
-      const l = s.line, R = Math.max(s.l, s.r) / 10 + 0.5;
+    const { x0, z0, kinds, busy } = this, QUIET = 2;
+    for (const mark of [1, QUIET]) for (const [n, s] of streets.roads.streets.entries()) {
+      if (streets.driven[n] !== mark % 2 || s.level !== LEVEL.ground || !streets.reaches(n, x0, z0, SIDE, 30)) continue;
+      const l = s.line, more = mark === QUIET ? 2.5 : 0.5, R = Math.max(s.l, s.r) / 10 + more;
       for (let k = 2; k < l.length; k += 2) {
         const ax = l[k - 2] / 10 - x0, az = l[k - 1] / 10 - z0, dx = l[k] / 10 - x0 - ax, dz = l[k + 1] / 10 - z0 - az, L = dx * dx + dz * dz;
         if (!L) continue;
@@ -187,12 +197,14 @@ export class Ground {
           const pz = (j + 0.5) * CELL - az, mid = dz ? ax + (dx * pz) / dz : ax, e = Math.min(i1, Math.floor((mid + half) / CELL));
           for (let i = Math.max(i0, Math.floor((mid - half) / CELL)); i <= e; i++) {
             if (kinds[j * N + i] !== KIND.road || busy[j * N + i]) continue;
-            const px = (i + 0.5) * CELL - ax, f = Math.min(1, Math.max(0, (px * dx + pz * dz) / L)), ex = px - dx * f, ez = pz - dz * f, r = (ex * dz - ez * dx > 0 ? s.l : s.r) / 10 + 0.5;
-            if (ex * ex + ez * ez < r * r) busy[j * N + i] = 1;
+            const px = (i + 0.5) * CELL - ax, f = Math.min(1, Math.max(0, (px * dx + pz * dz) / L)), ex = px - dx * f, ez = pz - dz * f, r = (ex * dz - ez * dx > 0 ? s.l : s.r) / 10 + more;
+            if (ex * ex + ez * ez < r * r) busy[j * N + i] = mark;
           }
         }
       }
     }
+    // (what belongs to no street is a bay of one that is driven on, but in the lanes that are closed to vehicles)
+    for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) if (busy[k] !== 1) busy[k] = kinds[k] === KIND.road && !busy[k] && !inClosed(x0 + (i + 0.5) * CELL, z0 + (j + 0.5) * CELL) ? 1 : 0;
   }
 
   /** the kinds of a tile: along every row from border to border */
@@ -269,17 +281,17 @@ export class Ground {
   private put(type: number, ax: number, az: number, bx: number, bz: number, r: number, house = -1, wall = 0) {
     this.type.push(type), this.body.push(ax, az, bx, bz, r), this.house.push(house), this.wall.push(wall);
   }
+  /** a house's walls */
+  private build(b: Building, X: number, Z: number) {
+    const p = b.ring, n = p.length / 2, h = this.houses.push(b) - 1;
+    this.corner.push(X, Z);
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      this.put(BODY.wall, X + p[2 * i] / 100, Z + p[2 * i + 1] / 100, X + p[2 * j] / 100, Z + p[2 * j + 1] / 100, 0, h, i);
+    }
+  }
   /** What stands on a tile. */
   private stand(t: Tile, X: number, Z: number, signs: number[], stops: number[], bars: number[]) {
-    for (const b of t.buildings) {
-      if (b.build === 3) continue;
-      const p = b.ring, n = p.length / 2, h = this.houses.push(b) - 1;
-      this.corner.push(X, Z);
-      for (let i = 0; i < n; i++) {
-        const j = (i + 1) % n;
-        this.put(BODY.wall, X + p[2 * i] / 100, Z + p[2 * i + 1] / 100, X + p[2 * j] / 100, Z + p[2 * j + 1] / 100, 0, h, i);
-      }
-    }
     for (const r of t.runs) {
       if (r.level !== LEVEL.ground || r.t === RUN.wires) continue;
       const hedge = r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2), wide = r.t === RUN.hedge ? Math.max(0.4, r.p / 10 - 0.1) / 2 + 0.05 : hedge ? 0.3 : r.t === RUN.guard ? 0.06 : 0.09;
@@ -293,6 +305,8 @@ export class Ground {
         const W = 2.7 / 2, L = 6.4;
         for (const k of [-W, W]) this.put(BODY.low, ...at(k, 0), ...at(k, L), 0.12);
         this.put(BODY.low, ...at(-W, L), ...at(W, L), 0.12);
+        // (and what lies between them from a step or two down on: nobody walks through there)
+        this.put(BODY.low, ...at(0, DOWN + W), ...at(0, L - W), W);
         const [ex, ez] = at(0, 0);
         this.stairs.push({ x: ex, z: ez, dx: s, dz: c });
         continue;
@@ -419,17 +433,31 @@ export class Ground {
     for (let q = this.at[c]; q < this.at[c + 1]; q++) if (this.type[this.list[q]] !== but) d = Math.min(d, this.gap(this.list[q], x, z));
     return this.kinds[Math.floor(z / CELL) * N + Math.floor(x / CELL)] === BUILT && d > 0 ? -d : d;
   }
-  /** The way out of whatever is nearer than `r`: adds to `out` (x, z) how far to go; returns how near it was. */
+  /** The way out of whatever is nearer than `r` (of a house: through its wall): adds to `out` (x, z) how far to go; returns how near it was. */
   leave(x: number, z: number, r: number, out: number[]) {
     if (x < 0 || z < 0 || x >= SIDE || z >= SIDE) return REACH;
     const c = Math.floor(z / FILE) * F + Math.floor(x / FILE), b = this.body;
     let near = REACH;
     for (let q = this.at[c]; q < this.at[c + 1]; q++) {
-      const o = 5 * this.list[q], ax = b[o], az = b[o + 1], dx = b[o + 2] - ax, dz = b[o + 3] - az, px = x - ax, pz = z - az, L = dx * dx + dz * dz, f = L > 0 ? Math.min(1, Math.max(0, (px * dx + pz * dz) / L)) : 0, ex = px - dx * f, ez = pz - dz * f, m = far(ex, ez), d = m - b[o + 4];
+      const k = this.list[q], o = 5 * k, ax = b[o], az = b[o + 1], dx = b[o + 2] - ax, dz = b[o + 3] - az, px = x - ax, pz = z - az, L = dx * dx + dz * dz, f = L > 0 ? Math.min(1, Math.max(0, (px * dx + pz * dz) / L)) : 0, ex = px - dx * f, ez = pz - dz * f, m = far(ex, ez);
+      let d = m - b[o + 4], to = 1;
+      if (d >= r) continue;
+      if (this.type[k] === BODY.wall && f > 0 && f < 1 && ex * dz < ez * dx && this.within(k, x, z)) (d = -m), (to = -1);
       near = Math.min(near, d);
-      if (d < r && m > 1e-6) (out[0] += (ex / m) * (r - d)), (out[1] += (ez / m) * (r - d));
+      if (m > 1e-6) (out[0] += (ex / m) * (r - d) * to), (out[1] += (ez / m) * (r - d) * to);
     }
     return near;
+  }
+  /** whether a place lies inside the house wall `k` belongs to (its walls follow each other in `body`) */
+  private within(k: number, x: number, z: number) {
+    const { type, body: b } = this, on = (q: number) => q > 0 && q < type.length && type[q] === BODY.wall && type[q - 1] === BODY.wall && b[5 * q] === b[5 * q - 3] && b[5 * q + 1] === b[5 * q - 2];
+    let q = k, odd = false;
+    while (on(q)) q--;
+    do {
+      const o = 5 * q, az = b[o + 1], bz = b[o + 3];
+      if (az > z !== bz > z && x < b[o] + ((b[o + 2] - b[o]) * (z - az)) / (bz - az)) odd = !odd;
+    } while (on(++q));
+    return odd;
   }
   /**
    * The first house a ray meets, at most `t1` m on: how far, −1 = none, or something else stands before it (a rail, a

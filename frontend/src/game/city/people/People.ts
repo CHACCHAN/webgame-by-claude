@@ -6,6 +6,8 @@ import type { CityFiles } from '../City';
 import type { CityPhysics } from '../CityPhysics';
 import { PeopleView, loadPeopleFiles } from './PeopleView';
 import { Walkers } from './Walkers';
+import type { Person } from './gait';
+import { lookOf } from './looks';
 import type { Ask, Told } from './told';
 
 /** the share of the people there are that a machine shows, by the quality's detail (0 low … 3 ultra): fewer are some of the same */
@@ -20,6 +22,9 @@ export class People {
   /** null until their files are there (and for good when they cannot be had) */
   view: PeopleView | null = null;
   readonly walkers: Walkers;
+  /** for a sheet or a probe: these are drawn instead of who is really there (`tools/people-sheet.cjs`) */
+  readonly posed: Person[] = [];
+  readonly lookOf = lookOf;
   /** live numbers for a probe; `ms`: what a frame costs the page */
   readonly stats = { serial: 0, told: 0, late: 0, error: '', ms: 0 };
 
@@ -103,7 +108,7 @@ export class People {
     else if (t - this.asked > ASK) this.ask(eye.x, eye.z, now);
     this.eye.set(eye.x, 0, eye.z);
     walkers.update(now, dt, eye);
-    view.update(walkers.shown, now, dt, camera);
+    view.update(this.posed.length ? this.posed : walkers.shown, now, dt, camera);
     this.stats.ms += (performance.now() - t - this.stats.ms) * 0.05;
   }
 

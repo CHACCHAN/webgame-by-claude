@@ -265,11 +265,11 @@ class Figure:
             t = np.clip((q - ts) / (1 - ts), 0, 1)
             w = (t * t * (3 - 2 * t))[..., None]
             air = free + off * (1 - w) + to * w
-            # the toes clear the ground
+            # toes, ball and heel clear the ground
             R = rx(-pitch(q))
-            tip = air[..., 1] + np.einsum('...ij,j->...i', R, self.tip)[..., 1]
+            sole = np.min([np.einsum('...ij,j->...i', R, u)[..., 1] for u in (self.tip, self.ball, self.heel)], axis=0)
             need = clear * np.sin(np.pi * np.clip(t, 0, 1))
-            air[..., 1] += np.maximum(need - tip, 0) * smooth(0, .15, t) * (1 - smooth(.85, 1, t))
+            air[..., 1] += np.maximum(need - air[..., 1] - sole, 0) * smooth(0, .15, t) * (1 - smooth(.93, 1, t))
             standing = (q <= ts)[..., None]
             return np.where(standing, on, air), np.where(q <= ts, tp, np.radians(-24) * (1 - smooth(ts, ts + .10, q)))
 

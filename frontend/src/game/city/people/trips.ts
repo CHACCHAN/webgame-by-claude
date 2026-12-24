@@ -10,7 +10,7 @@
 import { KIND as GROUND, SHEET, TILE, USE, type Sheet } from '../format';
 import { ALL_RED, BLINK, WALK_OVER, YELLOW } from '../signals';
 import { roll } from '../traffic/timetable';
-import { Ground, RIM, SIDE, far, type Streets } from './ground';
+import { BODY, BUILT, DOWN, Ground, RIM, SIDE, far, type Streets } from './ground';
 import type { Crowd } from './ease';
 import { hourly, type Places } from './places';
 import { KIND, MODE } from './told';
@@ -39,9 +39,9 @@ const BEHIND = 5, COURT = 26;
 /** how many more use the stairs of the underground or a station's door than a shop's */
 const STAIRS = 5, STATION = 4;
 /** the share of a place's people that stand; the cells (m) of which each may have a place for it, and round the middle of two or three who talk how much they need */
-const STANDING = 0.1, SPOT = 5, ROUND = 0.6;
-/** m inside the wall where the way out of a door begins; m between two who come through it (one after the other) */
-const INSIDE = 0.35, FILE_OF = 0.85;
+const STANDING = 0.1, SPOT = 5, ROUND = 0.6, ALONE = 3.6;
+/** m inside the wall where the way out of a door begins; m between two who come through it (one after the other); m from door to door at least */
+const INSIDE = 0.35, FILE_OF = 0.85, APART = 2.6;
 
 /** by LINK: how likely somebody takes one he comes by; how many samples before it and behind it are cut off, so that he turns in time */
 const DRAW = [0.55, 0.75, 0.03, 0.07, 0.25], CUT = [[4, 4], [0, 0], [2, 3], [2, 2], [0, 4]];
@@ -299,12 +299,14 @@ export class Region {
       else this.at.set(d.g, [doors.length]);
       doors.push(d);
     };
-    // (the way out of it: from half a metre before it on)
+    // (the way out of it: from half a metre before it on, over no carriageway but the edge its strip lies on)
     const clear = (x: number, z: number, ux: number, uz: number, long: number) => {
       for (let d = 0.8; d < long; d += 0.4) for (let o = -0.45; o < 0.5; o += 0.45) {
-        const k = ground.kindAt(x + ux * d + uz * o, z + uz * d - ux * o);
-        if ((!walked(k) && k !== GROUND.road && d > 1.5) || (!o && (ground.clear(x + ux * d, z + uz * d) < (d > 1.5 ? 0.45 : 0.3) || (!walked(k) && k !== GROUND.road)))) return false;
+        const X = x + ux * d + uz * o, Z = z + uz * d - ux * o, k = ground.kindAt(X, Z), bare = walked(k) || (k === GROUND.road && (d > long - 1.2 || !ground.inUse(X, Z)));
+        if ((!bare && (d > 1.5 || !o)) || (!o && ground.clear(X, Z) < (d > 1.5 ? 0.45 : 0.3))) return false;
       }
+      // (and no post right before it)
+      for (let d = 0.1; d < 0.8; d += 0.3) if (ground.clear(x + ux * d, z + uz * d, BODY.wall) < 0.42 && ground.kindAt(x + ux * d, z + uz * d) !== BUILT) return false;
       return true;
     };
     for (let r = 0; r < w.twins; r++) for (let g = w.at[r], wait = 2 + 5 * roll(seed, r, 11); g < w.at[r + 1]; g++) {
@@ -317,14 +319,18 @@ export class Region {
       // a front to the street, not met at a flat angle, and not its corner
       const X = px + nx * m, Z = pz + nz * m;
       if (!h.walls[ground.wall[k]]?.street || L < 1.6 || !clear(X, Z, -nx, -nz, m - w.hi[g]) || (dx * nx + dz * nz) ** 2 > 0.3 * L * L || Math.min(far(X - b[5 * k], Z - b[5 * k + 1]), far(X - b[5 * k + 2], Z - b[5 * k + 3])) < 0.6) continue;
+      // (in a corner the rays draw together)
+      const near = doors[doors.length - 1];
+      if (near && far(near.x - X, near.z - Z) < APART) continue;
       add({ g, x: X, z: Z, ux: -nx, uz: -nz, deep: m, rate: 0, station: this.station[g], stairs: false }, h.use === USE.transport ? STATION : 1);
       wait = court ? 14 + 10 * roll(seed, g, 12) : many[g] > 0.12 ? 4 + 3 * roll(seed, g, 12) : 6 + 6 * roll(seed, g, 12);
     }
     for (const s of ground.stairs) {
-      // (one comes up out of the open end: onto the strip before it)
+      // (one comes up out of the open end: onto the strip before it, if nothing stands there)
       let best = -1, least = 10 * 10;
       for (let q = 1; q <= 4; q++) {
         const x = s.x - s.dx * q, z = s.z - s.dz * q;
+        if (ground.clear(x, z) < 0.35) break;
         for (const [ux, uz] of [[s.dz, -s.dx], [-s.dz, s.dx], [s.dx, s.dz], [-s.dx, -s.dz]]) {
           const g = w.nearest(x, z, 9, ux, uz, 0.6);
           if (g < 0) continue;
@@ -332,7 +338,7 @@ export class Region {
           if (d < least) (least = d), (best = g);
         }
       }
-      if (best >= 0) add({ g: best, x: s.x + s.dx * 1.2, z: s.z + s.dz * 1.2, ux: -s.dx, uz: -s.dz, deep: 0, rate: 0, station: Math.max(0.8, this.station[best]), stairs: true }, STAIRS);
+      if (best >= 0) add({ g: best, x: s.x + s.dx * (DOWN - 0.3), z: s.z + s.dz * (DOWN - 0.3), ux: -s.dx, uz: -s.dz, deep: 0, rate: 0, station: Math.max(0.8, this.station[best]), stairs: true }, STAIRS);
     }
     // everybody on a metre of the line came out of a door not far from it (36 m either way)
     const share = new Float64Array(doors.length), R = 36;
@@ -399,8 +405,9 @@ export class Region {
   }
 
   /**
-   * The places where people stop: at the inner side of the strips, one at most to a cell of the town's own grid, so that
-   * the regions beside this one find the same ones at the same times (whose walkers go round them: `arc`).
+   * The places where people stop: beside the strips if there is room, else at their inner side; one at most to a cell of
+   * the town's own grid, so that the regions beside this one find the same ones at the same times (whose walkers go round
+   * them: `arc`), and none near another.
    */
   private stand() {
     const { ground: { x0, z0 }, ways: w, stands, spot, many, station } = this, M = Math.ceil(SIDE / SPOT) + 1, ci = Math.floor(x0 / SPOT), cj = Math.floor(z0 / SPOT);
@@ -410,18 +417,31 @@ export class Region {
       const i = Math.floor((w.x[g] + x0) / SPOT), j = Math.floor((w.z[g] + z0) / SPOT), k = (j - cj) * M + i - ci, dx = at(i, 0, roll(i, j, 0x21)) - w.x[g], dz = at(j, 1, roll(i, j, 0x22)) - w.z[g], d = dx * dx + dz * dz;
       if (k >= 0 && k < M * M && d < least[k]) (least[k] = d), (best[k] = g);
     }
+    const found: { s: Stand; x: number; z: number; dice: number; own: boolean }[] = [], row = new Map<number, typeof found>();
     for (let k = 0; k < M * M; k++) {
       const g = best[k], i = ci + (k % M), j = cj + Math.floor(k / M);
       if (g < 0 || roll(i, j, 0x23) >= Math.min(0.85, many[g] * STANDING * 1.6 * (1 + station[g]) * SPOT)) continue;
-      const wall = this.ground.front(w.x[g], w.z[g], w.nx[g], w.nz[g], w.hi[g] - 0.2, w.hi[g] + 2), d = roll(i, j, 0x24);
+      const wall = this.ground.front(w.x[g], w.z[g], w.nx[g], w.nz[g], w.hi[g] - 0.2, w.hi[g] + 4), d = roll(i, j, 0x24);
       // (before a window one looks at it, elsewhere one talks, or reads what the telephone says)
-      const mode = wall > 0 && d < 0.35 ? MODE.look : d < 0.65 ? MODE.talk : MODE.phone, talk = mode === MODE.talk;
-      const o = Math.max(w.lo[g], Math.min(w.hi[g] - (talk ? 0.35 : 0), w.b[g] - (talk ? ROUND + 0.1 : 0.1)));
-      stands.push({ g, o, mode, past: talk ? ROUND + 0.7 : 0.8, station: station[g], slot: 260 + 200 * roll(i, j, 0x25), key: Math.imul(i, 0x9e3779b1) ^ Math.imul(j, 0x85ebca6b) });
-      if (this.inside(at(i, 0, roll(i, j, 0x21)), at(j, 1, roll(i, j, 0x22)))) this.mine.push(stands.length - 1);
-      for (let q = -2; q <= 2; q++) {
-        const e = w.step(g, q);
-        if (e >= 0) spot[e] = stands.length;
+      const mode = wall > 0 && d < 0.35 ? MODE.look : d < 0.65 ? MODE.talk : MODE.phone, talk = mode === MODE.talk, past = talk ? ROUND + 0.7 : 0.8, most = w.b[g] - (talk ? ROUND + 0.1 : 0.1), o = mode === MODE.look ? most : Math.min(most, w.hi[g] + past + 0.6 * roll(i, j, 0x27));
+      // (somebody must get past them)
+      if (o - past < w.lo[g] + 0.1) continue;
+      const q = { s: { g, o, mode, past, station: station[g], slot: 260 + 200 * roll(i, j, 0x25), key: Math.imul(i, 0x9e3779b1) ^ Math.imul(j, 0x85ebca6b) }, x: w.x[g] + w.nx[g] * o, z: w.z[g] + w.nz[g] * o, dice: roll(i, j, 0x26), own: this.inside(at(i, 0, roll(i, j, 0x21)), at(j, 1, roll(i, j, 0x22))) };
+      const cell = Math.floor(q.z / ALONE) * 4096 + Math.floor(q.x / ALONE), beside = row.get(cell);
+      found.push(q);
+      if (beside) beside.push(q);
+      else row.set(cell, [q]);
+    }
+    for (const q of found) {
+      const a = Math.floor(q.x / ALONE), b = Math.floor(q.z / ALONE);
+      let alone = true;
+      for (let j = b - 1; j <= b + 1; j++) for (let i = a - 1; i <= a + 1; i++) for (const p of row.get(j * 4096 + i) ?? []) if (p !== q && p.dice > q.dice && (p.x - q.x) * (p.x - q.x) + (p.z - q.z) * (p.z - q.z) < ALONE * ALONE) alone = false;
+      if (!alone) continue;
+      stands.push(q.s);
+      if (q.own) this.mine.push(stands.length - 1);
+      for (let e = -2; e <= 2; e++) {
+        const g = w.step(q.s.g, e);
+        if (g >= 0) spot[g] = stands.length;
       }
     }
   }
@@ -653,7 +673,7 @@ export class Region {
           }
         }
         // (the kerb is a line of its own: seldom straight, seldom square to the crossing)
-        const at = (along: number, side: number, on: number) => put(ax + cx * along + cz * side, az + cz * along - cx * side, room + lane * -1 + 0.2, room + lane + 0.2, 0, on);
+        const at = (along: number, side: number, on: number) => put(ax + cx * along + cz * side, az + cz * along - cx * side, on ? room - lane + 0.2 : 0.2, on ? room + lane + 0.2 : 0.2, 0, on);
         const kerb = (x: number, z: number, side: number, d: number) => {
           let k = -1.5;
           while (k < 3.5 && this.ground.kindAt(x + cz * side + d * cx * k, z - cx * side + d * cz * k) === GROUND.road) k += 0.25;
@@ -666,7 +686,9 @@ export class Region {
         at(len + kb - 0.05, lane, l.link + 1);
         hold.over = raw.n - 1;
         if (signal >= 0) holds.push(hold);
-        at(len + kb + 0.8, lane, 0);
+        // (on to the strip there, which may be a hand's breadth behind the kerb)
+        const g = legs[q + 1].g;
+        at(len + kb + Math.min(0.8, Math.max(0.1, (w.lo[g] + w.hi[g]) / 2)), lane, 0);
         walked += len + 3;
       }
     });
@@ -711,12 +733,12 @@ export class Region {
     for (let i = 0; i < n; i++) {
       ids[i] = g;
       const wide = w.hi[g] - w.lo[g], m = Math.min(half, wide / 2);
-      off[i] = w.lo[g] + m + u * (wide - 2 * m);
+      off[i] = w.lo[g] + m + u * (wide - 2 * m), cap[i] = 99;
       // (round whoever stands there when they come by)
       const s = spot[g] ? stands[spot[g] - 1] : own;
       if (s && s !== own) {
-        const top = s.o - s.past - half, at = t + i / v, when = off[i] > top ? this.held(s, Math.floor(at / s.slot), hour) : null;
-        if (when && at > when[0] - 5 && at < when[0] + when[1] + 5) off[i] = Math.max(w.a[g] + m, top);
+        const top = s.o - s.past - half, at = t + i / v, when = off[i] > top - 0.4 ? this.held(s, Math.floor(at / s.slot), hour) : null;
+        if (when && at > when[0] - 5 && at < when[0] + when[1] + 5) cap[i] = top;
       }
       const near = Math.min(from + 0.5 * i, to + 0.5 * (n - 1 - i));
       if (near < 4) off[i] = Math.min((w.lo[g] + w.hi[g]) / 2 + Math.max(0, near - m), Math.max((w.lo[g] + w.hi[g]) / 2 - Math.max(0, near - m), off[i]));
@@ -728,7 +750,7 @@ export class Region {
       let p = off[0];
       for (let i = 0; i < n; i++) {
         const o = off[i], f = i < n - 1 ? off[i + 1] : o, a = w.a[ids[i]], b = w.b[ids[i]], m = Math.min(half, (b - a) / 2);
-        off[i] = Math.min(b - m, Math.max(a + m, (p + 2 * o + f) / 4));
+        off[i] = Math.min(b - m, Math.max(a + m, Math.min(cap[i], (p + 2 * o + f) / 4)));
         p = o;
       }
     }
@@ -820,7 +842,7 @@ interface Hold {
 
 // what is worked on (one party after the other)
 const away = [0, 0];
-const MOST = 1200, ids = new Int32Array(MOST), off = new Float64Array(MOST), X = new Float32Array(MOST), Z = new Float32Array(MOST);
+const MOST = 1200, ids = new Int32Array(MOST), off = new Float64Array(MOST), cap = new Float64Array(MOST), X = new Float32Array(MOST), Z = new Float32Array(MOST);
 const raw = { n: 0, x: new Float64Array(MOST), z: new Float64Array(MOST), l: new Float64Array(MOST), r: new Float64Array(MOST), f: new Float64Array(MOST), d: new Float64Array(MOST), tx: new Float64Array(MOST), tz: new Float64Array(MOST), on: new Int16Array(MOST) };
 function put(x: number, z: number, l: number, r: number, f: number, on = 0) {
   if (raw.n >= MOST) return;

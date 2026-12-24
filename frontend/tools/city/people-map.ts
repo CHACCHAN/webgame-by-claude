@@ -63,10 +63,18 @@ each(TILE, (i, j) => {
       dot(c, r, COLOUR[kind] ?? [255, 0, 255]);
     }
   }
-  for (const b of t.buildings) {
+});
+// (houses reach over their tiles' borders)
+for (let j = Math.floor(z0 / TILE) - 2; j <= Math.floor((z0 + w) / TILE) + 2; j++) for (let i = Math.floor(x0 / TILE) - 2; i <= Math.floor((x0 + w) / TILE) + 2; i++) {
+  const ox = i * TILE, oz = j * TILE;
+  for (const b of sheet(Math.floor(i / PER), Math.floor(j / PER))?.tiles[mod(j, PER) * PER + mod(i, PER)]?.buildings ?? []) {
     fill(b.ring, 1 / s, n, n, (p, q) => dot(p, q, b.build === 3 ? [120, 90, 120] : [95, 80, 72], b.build === 3 ? 0.4 : 1), 0.01, ox - x0, oz - z0);
     for (let p = b.ring, m = p.length / 2, k = 0; k < m; k++) line(ox + p[2 * k] / 100, oz + p[2 * k + 1] / 100, ox + p[2 * ((k + 1) % m)] / 100, oz + p[2 * ((k + 1) % m) + 1] / 100, b.walls[k]?.street ? [255, 190, 90] : [50, 40, 36]);
   }
+}
+each(TILE, (i, j) => {
+  const t = sheet(Math.floor(i / PER), Math.floor(j / PER))?.tiles[mod(j, PER) * PER + mod(i, PER)], ox = i * TILE, oz = j * TILE;
+  if (!t) return;
   for (const b of t.bars) {
     const [dx, dz] = heading(b.a), cx = ox + b.x / 100, cz = oz + b.z / 100, half = b.w / 200, deep = b.zebra ? b.l / 200 : 0;
     if (b.level === LEVEL.ground) for (let q = -half + (b.zebra ? 0.2 : 0); q < half; q += b.zebra ? 0.9 : 0.5 / s) for (let u = 0; u < (b.zebra ? 0.45 : 0.01); u += 0.5 / s) line(cx + dz * (q + u) - dx * deep, cz - dx * (q + u) - dz * deep, cx + dz * (q + u) + dx * deep, cz - dx * (q + u) + dz * deep, [250, 250, 250], 0.7);
