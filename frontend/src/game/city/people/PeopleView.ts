@@ -35,7 +35,7 @@ const REACH = [10, 26, 62, 160], OVER = [1, 2.2, 5, 10];
 /** people a level can hold; who does not find room is drawn a level coarser */
 const MOST = [24, 130, 320, 640];
 /** m: who throws a shadow into the maps, who stands in the dark of his feet; so many of them at most */
-const CASTS = 38, SHADES = 70, TRACES = 32, CASTERS = 120, UNDER = 320, UMBRELLAS = 420;
+const CASTS = 38, SHADES = 70, CASTERS = 120, UNDER = 320, UMBRELLAS = 420;
 /** m a shadow reaches from who throws it: outside the picture by more than that nobody is asked for his */
 const THROWN = 4;
 /** numbers a person: his place and the way he faces; look (+ 1024 × the telephone's shape), height, breadth, where the grain begins to show him; the two
@@ -43,14 +43,6 @@ const THROWN = 4;
  * to); his place a frame ago; how far the phases went since then, how far the head is turned, where the grain ends */
 const ROOM = 24;
 const RECORD = ['manAt', 'manIs', 'manDo', 'manArms', 'manWas', 'manMore'];
-/**
- * Marks the ground round who walks as changing, where frames are gathered over time (`underMaterial(true)`). Off: it costs
- * noise there, and the trail feet leave is the gathering's own to cure (`temporalAA.ts`: a pixel whose past belonged to what
- * moved otherwise keeps its age).
- */
-const MARKS = false;
-/** the share of the frame just drawn that the ground gets where feet go by (at least), and the light it takes to say so */
-const TRACE = 0.3, FAINT = 1e-4;
 /** live numbers for a probe: how bright a telephone is and the face over it; how dark it is under the feet */
 export const PEOPLE = { screen: 0.9, face: 0.05, under: 0.62, hollow: 0.65 };
 
@@ -250,18 +242,20 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     const size = vec2(atlas[0], atlas[1]), dx: N = dFdx(spot).toVar(), dy: N = dFdy(spot).toVar(), small: N = cloth.image ? (cloth.image as ImageBitmap).width / atlas[0] : 1;
     const lod: N = clamp(log2(max(max(dot(dx.mul(size), dx.mul(size)), dot(dy.mul(size), dy.mul(size))), 1e-6)).mul(0.5).add(Math.log2(small)).sub(0.4), 0, small < 1 ? 2 : 3).toVar();
     const fold: N = (texture(cloth, spot) as N).level(lod).toVar(), ink: N = (texture(dye, spot) as N).level(lod).toVar();
-    // ---- the folds: a slope in the net's own directions, which the picture's derivatives give
+    const kind = (k: number): N => step(abs(B.w.sub(k)), 0.5);
+    // ---- the folds: a slope in the net's own directions, which the picture's derivatives give (skin lets light through:
+    // what is hollow in a face is hardly half as deep in its shade)
     this.normalNode = Fn(() => {
       const N0: N = normalViewGeometry, q0: N = dFdx(positionView).toVar(), q1: N = dFdy(positionView).toVar(), det: N = dx.x.mul(dy.y).sub(dy.x.mul(dx.y)).toVar(), f: N = sign(det).toVar();
       const du: N = q0.mul(dy.y).sub(q1.mul(dx.y)).mul(f).toVar(), dv: N = q1.mul(dx.x).sub(q0.mul(dy.x)).mul(f).toVar();
       const along: N = du.sub(N0.mul(dot(du, N0))).toVar(), long: N = along.length().toVar();
       const U: N = along.div(max(long, 1e-12)).toVar(), across: N = cross(N0, U).toVar(), V: N = across.mul(sign(dot(across, dv)).add(1e-4)).toVar();
-      const s: N = (texture(cloth, spot) as N).level(lod).xy.mul(2).sub(1).toVar();
+      const s: N = (texture(cloth, spot) as N).level(lod).xy.mul(2).sub(1).mul(float(1).sub(kind(CLOTH.skin).mul(0.45))).toVar();
       const n: N = U.mul(s.x).add(V.mul(s.y)).add(N0.mul(max(float(1).sub(dot(s, s)), 0.04).sqrt()));
       return normalize(mix(N0, n, step(1e-11, long)) as N);
     })() as never;
     // ---- woven patterns, as far as they are not finer than the pixels
-    const kind = (k: number): N => step(abs(B.w.sub(k)), 0.5), px: N = max(dFdx(rest).length(), dFdy(rest).length()).max(1e-5).toVar(), round: N = rest.x.add(rest.z.mul(0.85)).toVar();
+    const px: N = max(dFdx(rest).length(), dFdy(rest).length()).max(1e-5).toVar(), round: N = rest.x.add(rest.z.mul(0.85)).toVar();
     const light: N = dot(A.xyz, vec3(0.2126, 0.7152, 0.0722)).toVar();
     const lines = (v: N, period: number, share: number): N => {
       const w: N = px.div(period), t: N = abs(fract(v.div(period)).sub(0.5)).mul(2);
@@ -274,8 +268,7 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     const own: N = mix(A.xyz, other, stripes.mul(0.85).add(check.mul(0.4)).add(pin.mul(0.16))).mul(worn.mul(0.45).add(1));
     const wet: N = wetness.mul(smoothstep(1.3, 0.15, rest.y).mul(0.6).add(0.25)).toVar();
     // (hollows get less light from all sides, and a fold's bottom from a lamp too)
-    // (skin lets light through: its hollows are half as dark)
-    const hollow: N = min(fold.z.mul(1.1), 1).toVar(), deep: N = mix(float(1), hollow, level('hollow').mul(float(1).sub(kind(CLOTH.skin).mul(0.5)))).toVar();
+    const hollow: N = min(fold.z.mul(1.1), 1).toVar(), deep: N = mix(float(1), hollow, level('hollow').mul(float(1).sub(kind(CLOTH.skin).mul(0.6)))).toVar();
     const skin: N = mix(mix(own, B.xyz, ink.x), C.xyz, ink.y).mul(ink.z.mul(2)).toVar();
     this.colorNode = vec4(skin.mul(deep).mul(float(1).sub(wet.mul(0.32))), 1) as never;
     this.roughnessNode = clamp(A.w.add(ink.y.mul(kind(CLOTH.skin)).mul(-0.1)).mul(float(1).sub(wet.mul(0.35))), 0.2, 1) as never;
@@ -300,13 +293,8 @@ function casterMaterial(fig: Figure) {
   return mat;
 }
 
-/**
- * The dark under somebody's feet: x, y, z, how dark. `trace`: the same place, a little wider, for who walks where frames
- * are gathered over time (`temporalAA.ts`): nothing to be seen, but it says that the ground there changes
- * (`userData.reactive`). The feet go by so near to it that their distance does not tell, and what they covered a moment
- * ago would keep scratches of them.
- */
-function underMaterial(trace: boolean) {
+/** the dark under somebody's feet: x, y, z, how dark */
+function underMaterial() {
   const mat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   mat.name = 'town-people-ground';
   mat.userData.reactive = 0;
@@ -315,10 +303,7 @@ function underMaterial(trace: boolean) {
   const eye: N = cameraPosition.sub(P);
   mat.positionNode = P.add(eye.mul(min(float(0.05).div(max(eye.y, 0.4)), 0.1)));
   const r: N = vary(q).length().div(0.5);
-  if (trace) {
-    (mat.name = 'town-people-trace'), (mat.blending = THREE.AdditiveBlending), (mat.userData.reactive = TRACE / (6 * FAINT));
-    mat.colorNode = vec4(vec3(FAINT), smoothstep(1, 0.7, r).mul(vary(spot.w)) as N) as never;
-  } else mat.colorNode = vec4(vec3(0), smoothstep(1, 0.12, r).mul(vary(spot.w.mul(lightTransmission(P)))).mul(level('under')) as N) as never;
+  mat.colorNode = vec4(vec3(0), smoothstep(1, 0.12, r).mul(vary(spot.w.mul(lightTransmission(P)))).mul(level('under')) as N) as never;
   return mat;
 }
 function underGeometry() {
@@ -436,7 +421,6 @@ export class PeopleView {
   private readonly levels: Batch[];
   private readonly casters: Batch | null;
   private readonly under: Batch;
-  private readonly traces: Batch | null;
   private readonly umbrellas: Batch;
   private readonly foils: Batch;
   private readonly all: Repertoire;
@@ -449,8 +433,8 @@ export class PeopleView {
   frame = 0;
   private rain = 0;
 
-  /** `reach`: × the distances of the levels; `gathers`: the picture is gathered over time */
-  constructor(files: PeopleFiles, { shadows, reach = 1, gathers = false }: { shadows: boolean; reach?: number; gathers?: boolean }) {
+  /** `reach`: × the distances of the levels */
+  constructor(files: PeopleFiles, { shadows, reach = 1 }: { shadows: boolean; reach?: number }) {
     this.group.name = 'people';
     this.reach = reach;
     const { figures } = files;
@@ -460,14 +444,13 @@ export class PeopleView {
     this.triangles = figures.levels.map((l) => l.index.length / 3);
     this.levels = shapes.map((g, l) => this.put(new Batch(`people-${l}`, g, body, ROOM, MOST[l], RECORD), DRAW_ORDER.vehicle + 0.06 + 0.01 * l));
     for (const b of this.levels) b.mesh.receiveShadow = shadows;
-    const thin = casterMaterial(fig), feet = underMaterial(false), trace = MARKS && gathers ? underMaterial(true) : null, closed = umbrellaMaterial(fig, false), foil = umbrellaMaterial(fig, true);
+    const thin = casterMaterial(fig), feet = underMaterial(), closed = umbrellaMaterial(fig, false), foil = umbrellaMaterial(fig, true);
     this.casters = shadows ? this.put(new Batch('people-shadow', shapes[2], thin, ROOM, CASTERS, RECORD), 0) : null;
     if (this.casters) this.casters.mesh.layers.set(CASTER_LAYER), (this.casters.mesh.castShadow = true);
     this.under = this.put(new Batch('people-ground', underGeometry(), feet, 4, UNDER, ['manFeet']), 2.1);
-    this.traces = trace ? this.put(new Batch('people-trace', underGeometry(), trace, 4, UNDER, ['manFeet']), 2.11) : null;
     this.umbrellas = this.put(new Batch('people-umbrellas', umbrellaGeometry(true), closed, ROOM, UMBRELLAS, RECORD), DRAW_ORDER.vehicle + 0.1);
     this.foils = this.put(new Batch('people-umbrellas-clear', umbrellaGeometry(false), foil, ROOM, UMBRELLAS, RECORD), 2.6);
-    this.trash.push(fig, cloth, dye, body, thin, feet, closed, foil, ...(trace ? [trace] : []), ...shapes);
+    this.trash.push(fig, cloth, dye, body, thin, feet, closed, foil, ...shapes);
   }
   private put(b: Batch, order: number) {
     b.mesh.renderOrder = order;
@@ -482,7 +465,7 @@ export class PeopleView {
 
   /** A frame: `now` = the clock everybody shares. */
   update(people: readonly Person[], now: number, dt: number, camera: THREE.Camera | undefined) {
-    const { levels, casters, under, traces, umbrellas, foils, count, reach, rain, planes } = this, prev = this.frame++, farthest = (REACH[3] + OVER[3]) * reach;
+    const { levels, casters, under, umbrellas, foils, count, reach, rain, planes } = this, prev = this.frame++, farthest = (REACH[3] + OVER[3]) * reach;
     if (camera) {
       _frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
       _frustum.planes.forEach(({ normal: n, constant }, k) => planes.set([n.x, n.y, n.z, constant], 4 * k));
@@ -490,7 +473,6 @@ export class PeopleView {
     for (const b of levels) b.n = 0;
     under.n = umbrellas.n = foils.n = count.drawn = 0;
     if (casters) casters.n = 0;
-    if (traces) traces.n = 0;
     for (const p of people) {
       if (p.there <= 0.01 || p.far > farthest) continue;
       const out = camera ? outside(planes, p.x, p.y + MIDDLE, p.z) : 0, seen = out < ROUND, throws = casters !== null && p.far < CASTS && p.there > 0.5 && out < ROUND + THROWN;
@@ -525,20 +507,17 @@ export class PeopleView {
         push(umbrellas, r);
         if (l.umbrella === 1) push(foils, r);
       }
-      if (p.far < SHADES) {
-        spot(under, p, p.there * Math.min(1, (SHADES - p.far) / 15));
-        if (traces && p.far < TRACES && Math.abs(p.speed) > 0.1) spot(traces, p, Math.min(1, (TRACES - p.far) / 8));
-      }
+      if (p.far < SHADES) spot(under, p, p.there * Math.min(1, (SHADES - p.far) / 15));
     }
     for (const b of levels) b.commit();
-    under.commit(), umbrellas.commit(), foils.commit(), casters?.commit(), traces?.commit();
+    under.commit(), umbrellas.commit(), foils.commit(), casters?.commit();
     count.triangles = 0;
     for (let k = 0; k < LEVELS; k++) (count.levels[k] = levels[k].n), (count.triangles += levels[k].n * this.triangles[k]);
     (count.casters = casters?.n ?? 0), (count.umbrellas = umbrellas.n);
   }
 
   dispose() {
-    for (const b of [...this.levels, this.under, this.umbrellas, this.foils, this.casters, this.traces]) b?.mesh.geometry.dispose();
+    for (const b of [...this.levels, this.under, this.umbrellas, this.foils, this.casters]) b?.mesh.geometry.dispose();
     for (const t of this.trash) t.dispose();
   }
 }

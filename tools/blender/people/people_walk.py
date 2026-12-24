@@ -20,6 +20,9 @@ BODY = ['pelvis', 'spine', 'chest', 'thigh_l', 'shin_l', 'foot_l', 'toe_l', 'thi
 ARM = ['upper', 'fore', 'hand', 'hang']
 HEAD = ['neck', 'head']
 
+#: m the head stands higher over the shoulders than it was modelled (the clothes were draped on shoulders a little high)
+RISE = .015
+
 T = np.linspace(0, 1, 21)
 #: per 5 % of a stride from heel contact: the thigh to the vertical (ahead +), the knee's bend, the foot to the ground (toes up +)
 NORM = {
@@ -430,8 +433,8 @@ def clips(joints, sex):
         N, H = f.j['neck'], f.j['head']
         back = np.swapaxes(chest, -1, -2)
         half = rx(np.zeros(n))
-        neck = place(back @ ry(np.radians(0) * p) @ rx(np.full(n, np.radians(6 if 'old' in name else 2))), np.broadcast_to(N, (n, 3)), np.eye(3), N)
-        at = np.einsum('...ij,j->...i', neck[..., :3], H) + neck[..., 3]
+        neck = place(back @ ry(np.radians(0) * p) @ rx(np.full(n, np.radians(6 if 'old' in name else 2))), np.broadcast_to(N + (0, .35 * RISE, 0), (n, 3)), np.eye(3), N)
+        at = np.einsum('...ij,j->...i', neck[..., :3], H) + neck[..., 3] + (0, .65 * RISE, 0)
         head = place(back @ rx(np.radians(1.0) * wave(.12, 2) + np.radians(2 if 'old' in name else 0)) @ half, at, np.eye(3), H)
         heads.append((name, np.stack([neck, head])))
         return l, r
@@ -475,8 +478,8 @@ def clips(joints, sex):
     N, H = f.j['neck'], f.j['head']
 
     def hold(name, nod, yaw=0 * p, tip=0 * p):
-        neck = place(rx(np.radians(nod) * .4 * np.ones(n)) @ ry(np.radians(yaw) * .35), np.broadcast_to(N, (n, 3)), np.eye(3), N)
-        at = np.einsum('...ij,j->...i', neck[..., :3], H) + neck[..., 3]
+        neck = place(rx(np.radians(nod) * .4 * np.ones(n)) @ ry(np.radians(yaw) * .35), np.broadcast_to(N + (0, .35 * RISE, 0), (n, 3)), np.eye(3), N)
+        at = np.einsum('...ij,j->...i', neck[..., :3], H) + neck[..., 3] + (0, .65 * RISE, 0)
         heads.append((name, np.stack([neck, place(ry(np.radians(yaw)) @ rx(np.radians(nod) * np.ones(n)) @ rz(np.radians(tip) * np.ones(n)), at, np.eye(3), H)])))
     hold('phone', 27 + 1.2 * wave(.2, 2), 3 * wave(.35))
     hold('look', 2 + 2 * wave(.1, 2), 26 * np.tanh(1.8 * wave(.2)) + 6 * wave(.3, 3))

@@ -69,8 +69,9 @@ def sheet(stage, out):
     _clear()
     for i, (look, pose) in enumerate(who):
         pose = {k: v for k, v in dict(pose, clip='stand', frame=8).items() if k != 'gaze'}
-        stage.figure(look, at=((2.5 - i % 6) * .43, -.52 * (i // 6) + (.13 if look['sex'] == 'w' else 0), 0), yaw=.5, **pose)
-    _picture(f'{out}/people-heads.jpg', (0, 1.40, 6), (0, 1.30, 0), 2.62, (2000, 940))
+        # (the second row a step up, behind the first)
+        stage.figure(look, at=((2.5 - i % 6) * .43 + .10 * (i // 6), .38 * (i // 6) + (.13 if look['sex'] == 'w' else 0), -.65 * (i // 6)), yaw=.5, **pose)
+    _picture(f'{out}/people-heads.jpg', (0, 1.72, 6), (0, 1.62, 0), 2.80, (2000, 860))
     # one cycle, seen from the side: a man's, a woman's
     _clear()
     for k in range(8):

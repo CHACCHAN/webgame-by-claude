@@ -551,6 +551,9 @@ def top(name, folder):
     at = c.O + c.D * clean[..., None]
     th = TUBES['trunk'].around(c.u)[None]
     side = step(.50, .82, np.abs(np.sin(th))) * step(sh[1] - .36, sh[1] - .25, at[..., 1])
+    # (nor where the hand hangs against the hip: there it goes over into the cuff)
+    cuff = c.hit & (c.P[..., 1] < sh[1] - .22) & C.of_sleeve(sex, cloth, c.P.reshape(-1, 3)).reshape(c.hit.shape)
+    side = np.maximum(side, np.clip(2.2 * blur(cuff.astype(float), 4, 5), 0, 1))
     d = np.where(c.hit, c.r, clean + .040) - clean
     d = np.where(d > .010, .010 + .006 * (1 - np.exp(-np.maximum(d - .010, 0) / .006)), d)
     c.r = c.r * (1 - side) + (clean + blur(d, 3, 2)) * side
@@ -573,8 +576,16 @@ def top(name, folder):
     c = Cover('sleeve', (96, 160), way, .100)
     c.meet((0, cut, mesh), (cut, 1, bare_mesh(sex))) if cut else c.meet(mesh)
     marks = sleeve_marks(sex, paint, c, cloth)
-    c.r = np.minimum(c.r, .095) - .020 * (1 - step(.0, .075, c.v[:, None]))
+    # (and the cuff into the hip: from the elbow on no ring is much wider to one side than to the others)
+    most = np.where(c.v[:, None] > .45, 1.25 * np.median(c.r, 1, keepdims=True), .095)
+    over = step(.0, .010, c.r - most) * (c.v[:, None] > .45)
+    c.r = np.minimum(np.minimum(c.r, most), .095) - .020 * (1 - step(.0, .075, c.v[:, None]))
     c.P = c.O + c.D * c.r[..., None]
+    if over.any():
+        own = c.N
+        c.slopes()
+        over = np.clip(1.5 * blur(over, 2, 2), 0, 1)[..., None]
+        c.N = unit(own * (1 - over) + c.N * over)
     sleeve = Skin(c, marks, turn_in=.012 if not cut else .002, weigh=arm_weights(sex))
     return dict(slot='top', name=name, tubes={'trunk': trunk, 'sleeve': sleeve})
 
@@ -729,6 +740,10 @@ def shoe(name):
     x = lambda z: j['ball'][0] + (z - j['ball'][2]) * .05
     ax = [np.array([x(z), .030, z]) for z in np.linspace(z0, z1, 7)]
     c = Cover('shoe', (112, 96), along(ax, UP), .20).meet((v, q))
+    if kind != 'boot':
+        # (what stands higher than the ankle is inside the trousers: narrower than these are there)
+        a, k = j['ankle'], 1 - .26 * step(.080, .120, c.P[..., 1])
+        c.P[..., 0], c.P[..., 2] = a[0] + (c.P[..., 0] - a[0]) * k, a[2] + (c.P[..., 2] - a[2]) * k
     ink = Ink(c.r.shape)
     y, z = c.P[..., 1], c.P[..., 2]
     thick = {'leather': .026, 'sneaker': .030, 'pump': .022, 'boot': .028}[kind]
@@ -901,9 +916,9 @@ def head(name):
     x, y, z = np.abs(p[..., 0]), p[..., 1], p[..., 2]
     face = (z > .02) & (c.v[:, None] > .2)
     F = lambda d: np.where(face, d, 9)
-    # brows: a soft arch
-    by = .0745 + .0055 * step(.012, .034, x) - .0075 * step(.036, .054, x)
-    thick = (.0037 if m else .0024) * (1 - .5 * step(.034, .054, x))
+    # brows: nearly level, a little higher over the eye's outer half
+    by = (.0762 if m else .0770) + .0024 * step(.012, .038, x) - .0044 * step(.040, .055, x)
+    thick = (.0036 if m else .0023) * (1 - .55 * step(.032, .054, x)) * (.80 + .20 * step(.010, .020, x))
     brow = within(F(np.maximum(np.abs(y - by) - thick, np.abs(x - .032) - .0205)), .0022)
     ink.b = np.maximum(ink.b, brow * ((.80 if m else .66) if not old else .5))
     ink.h += .0008 * brow
@@ -929,8 +944,12 @@ def head(name):
     ink.ao *= 1 - .10 * np.exp(-((x / .0140) ** 2 + ((y + .0220) / .0045) ** 2)) * face
     red = .15 * np.exp(-(((x - .044) / .020) ** 2 + ((y - .022) / .016) ** 2)) + .12 * np.exp(-((x / .011) ** 2 + ((y - .026) / .011) ** 2))
     # lips
-    lip = within(F(np.maximum(np.abs(y + .0062) - .0080 * np.sqrt(np.maximum(1 - (x / .0232) ** 2, 0)), x - .0232)), .0022)
-    ink.c = np.maximum(lip * (.36 if m else .78), red * face)
+    yl = y + .0062
+    upper = .0064 * np.maximum(1 - (x / .0236) ** 1.7, 0) - .0014 * np.exp(-((x / .0042) ** 2))
+    lower = .0076 * np.maximum(1 - (x / .0205) ** 2, 0)
+    lip = within(F(np.where(yl > 0, yl - upper, -yl - lower) + .02 * np.maximum(x - .0225, 0)), .0026)
+    ink.c = np.maximum(lip * (.30 if m else .62) * (1 - .3 * step(.012, .023, x)), red * face)
+    ink.ao *= 1 - .10 * lip * (yl > 0)
     ink.ao *= 1 - .40 * line(F(y + .0062 - .0010 * (x / .0225) ** 2), .0005, .0020) * within(x - .0225, .002)
     # nostrils, the fold under the lower lip
     ink.ao *= 1 - .40 * within(F(np.hypot(x - .0058, (y - .0166) * 1.6) - .0028), .0014) * (z > .085)

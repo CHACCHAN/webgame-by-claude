@@ -72,7 +72,7 @@ export class People {
   }
   private open() {
     if (this.view || !this.made || this.over) return;
-    const detail = Math.min(3, Math.max(0, this.quality.detail)), view = (this.view = new PeopleView(this.made, { shadows: this.quality.shadows, reach: REACH[detail], gathers: detail === 3 }));
+    const detail = Math.min(3, Math.max(0, this.quality.detail)), view = (this.view = new PeopleView(this.made, { shadows: this.quality.shadows, reach: REACH[detail] }));
     this.made = null;
     view.dress(this.dressed);
     this.group.add(view.group);
