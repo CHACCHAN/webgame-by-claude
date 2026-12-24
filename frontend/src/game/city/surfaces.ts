@@ -319,6 +319,20 @@ export interface SolidOptions {
   /** hedges and climbers stand among the town's trees: by night they darken as those do */
   planted?: boolean;
 }
+/** a condenser's fan (`STUFF.fan`) at the place (0 … 1, 0 … 1) of its square: the dark mouth, three blades, the rings of wire before it, its rim */
+const fanFace = Fn(([at, px]: N[]) => {
+  const p: N = at.mul(2).sub(1).toVar(), r: N = p.length().toVar(), a: N = atan(p.y, p.x).toVar(), w: N = px.mul(2).toVar();
+  const ivory: N = vec3(0.686, 0.665, 0.578);
+  const blade: N = smoothstep(-0.25, 0.35, sin(a.mul(3).add(r.mul(2.6)))).mul(smoothstep(0.98, 0.86, r)), hub: N = smoothstep(w, w.negate(), r.sub(0.2));
+  const deep: N = mix(vec3(0.012, 0.013, 0.014), vec3(0.055, 0.058, 0.06), blade).toVar();
+  deep.assign(mix(deep, vec3(0.075, 0.078, 0.08), hub));
+  // (wires of 3 mm, 17 mm apart; where they are thinner than a pixel, their share of it)
+  const line = (off: N, half: number): N => clamp(float(half).sub(off).div(w).add(0.5), 0, 1);
+  const rings: N = line(abs(fract(r.mul(14)).sub(0.5)).div(14), 0.0065), stays: N = line(abs(sin(a.mul(4))).div(4).mul(r), 0.008);
+  const wires: N = mix(max(rings, stays), float(0.2), smoothstep(0.03, 0.08, w)).mul(step(0.12, r));
+  const rim: N = smoothstep(w.negate(), w, r.sub(0.94)), edge: N = smoothstep(0.05, 0.01, abs(r.sub(0.95))).mul(0.35);
+  return mix(mix(deep, ivory.mul(0.72), wires), ivory.mul(float(1).sub(edge)), rim);
+});
 /** solid parts: roofs, balconies, plant, poles …: a colour each and what they are made of (`STUFF`) */
 export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.8 }), near = !!close, signals = close?.signals;
@@ -327,8 +341,9 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
   mat.userData.lampGlint = LAMP_GLINT;
   if (!near) mat.positionNode = farMask();
   // (`Solids`: the colour's square root; or a signal's numbers)
-  const look: N = attribute('look', 'vec4'), stuff: N = floor(look.w.mul(255).add(0.5)), paint: N = look.xyz.mul(look.xyz), g: N = normalWorldGeometry, P: N = positionWorld;
+  const look: N = attribute('look', 'vec4'), stuff: N = floor(look.w.mul(255).add(0.5)), g: N = normalWorldGeometry, P: N = positionWorld;
   const is = (k: number): N => step(abs(stuff.sub(k)), 0.5);
+  const paint: N = mix(look.xyz.mul(look.xyz), close ? fanFace(look.xy, max(fwidth(look.x), fwidth(look.y))) : vec3(0.2, 0.2, 0.19), is(STUFF.fan));
   const flat: N = step(0.6, abs(g.y));
   // places on the face in metres: along and up a wall, x and z on a roof
   const q: N = mix(vec2(P.x.mul(g.z).sub(P.z.mul(g.x)), P.y), P.xz, flat);
@@ -337,7 +352,7 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
   let col: N = paint.mul(slow.r.mul(0.36).add(0.8));
   // (how much smoother the rain makes it: what lies flat holds the water)
   let soaks: N = flat.mul(0.35).add(0.15);
-  let rough: N = float(0.88).sub(is(STUFF.metal).mul(0.4)).sub(is(STUFF.glass).mul(0.76)).sub(is(STUFF.tile).mul(0.3)).sub(is(STUFF.roofTile).mul(0.25)).sub(is(STUFF.paint).mul(0.42));
+  let rough: N = float(0.88).sub(is(STUFF.metal).mul(0.4)).sub(is(STUFF.glass).mul(0.76)).sub(is(STUFF.tile).mul(0.3)).sub(is(STUFF.roofTile).mul(0.25)).sub(is(STUFF.paint).add(is(STUFF.fan)).mul(0.42));
   if (close) {
     const c: N = texture(layerTexture('concrete_c'), q.div(2.2)).r, px: N = max(fwidth(q.x), fwidth(q.y));
     col = col.mul(mix(float(1), c.mul(0.7).add(0.62), is(STUFF.concrete).add(is(STUFF.plaster)).add(is(STUFF.membrane))));
