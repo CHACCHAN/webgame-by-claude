@@ -94,7 +94,7 @@ function tread(geo: THREE.BufferGeometry) {
 }
 
 function part() {
-  return { positions: [] as number[], normals: [] as number[], colors: [] as number[], indices: [] as number[] };
+  return { positions: [] as number[], normals: [] as number[], colors: [] as number[], pods: [] as number[], indices: [] as number[] };
 }
 
 type CarMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
@@ -354,16 +354,16 @@ function panels(
 /** Bake in the same space first. Where two materials share an edge, simplifying them independently
  * can expose the back of a tail lamp through the bonnet. Keep the points selected by the
  * neighbouring piece, including any extra points the trim needs along the edge of glass or paint. */
-function reduceSurfaces(meshes: CarMesh[], popUps: boolean, blockTread: boolean) {
+function reduceSurfaces(meshes: CarMesh[], pods: ReadonlySet<THREE.Object3D>, blockTread: boolean) {
   const lamps: THREE.Box3[] = [];
   // Adjacent materials can have slightly different quantisation grids. Match within a millimetre
   // cell in car space, only across materials. Never round, weld or move the actual vertices here.
   const joints = new Map<string, { material: string; shared: boolean; selected: boolean }>();
   const point = new THREE.Vector3();
-  const layers = meshes.map(({ material: mat, geometry, matrixWorld }) => {
-    const { name } = mat;
+  const layers = meshes.map((from) => {
+    const { material: mat, geometry, matrixWorld } = from, { name } = mat;
     const glass = name === 'glass' || (mat.transparent && mat.opacity < 0.95);
-    const lamp = name === 'popup_lens' ? HEAD : name === 'headlight' ? (popUps ? PARK : HEAD) : name === 'taillight' ? TAIL : null;
+    const lamp = name === 'popup_lens' ? HEAD : name === 'headlight' ? (pods.size ? PARK : HEAD) : name === 'taillight' ? TAIL : null;
     const geo = baked(geometry, matrixWorld);
     let lampError = 0.001;
     if (lamp) {
@@ -384,11 +384,11 @@ function reduceSurfaces(meshes: CarMesh[], popUps: boolean, blockTread: boolean)
       } else if (joint.material !== name) joint.shared = true;
       return joint;
     });
-    return { mat, geo, glass, lamp, lampError, order, links };
+    return { from, mat, geo, glass, lamp, lampError, order, links };
   });
 
   // Simplify lenses and windows first, then the painted panels, then the trim that closes the gaps.
-  const pieces = layers.sort((a, b) => a.order - b.order).map(({ mat, geo, glass, lamp, lampError, links }) => {
+  const pieces = layers.sort((a, b) => a.order - b.order).map(({ from, mat, geo, glass, lamp, lampError, links }) => {
     const { position, normal } = geo.attributes;
     const { name } = mat;
     const input = new Uint32Array(geo.index!.array);
@@ -410,6 +410,8 @@ function reduceSurfaces(meshes: CarMesh[], popUps: boolean, blockTread: boolean)
     function reduce() {
       // A grille is already a shallow, low-poly closure behind an opening.
       if (name === 'grille') return input;
+      // Closed, a pop-up lamp's lid goes on where the bonnet ends. With the rim's normals spread over it, it does not.
+      if (name === 'paint' && pods.has(from)) return simplify(input, 0.0005);
       // Keep individual lugs on the all-terrain tyres.
       if (name === 'tire' && !blockTread) return tread(geo);
       if (name === 'paint' || name === 'trim' || name === 'carbon') return panels(input, xyz, name, lamps, simplify);
@@ -425,7 +427,7 @@ function reduceSurfaces(meshes: CarMesh[], popUps: boolean, blockTread: boolean)
     const revisit = glass || name === 'paint';
     if (revisit) lockJoints();
     const finish = () => revisit && lockJoints() ? reduce() : first;
-    return { mat, geo, glass, lamp, finish };
+    return { from, mat, geo, glass, lamp, finish };
   });
   return pieces.map(({ finish, ...piece }) => ({ ...piece, index: finish() }));
 }
@@ -479,7 +481,10 @@ async function bake(id: CarId, io: NodeIO) {
     if (mesh.material.alphaTest > 0) return;
     meshes.push(mesh);
   });
-  for (const { mat, geo, glass, lamp, index } of reduceSurfaces(meshes, !!rig.popUps, id === 'cybertruck')) {
+  // Pop-up lamps are modelled raised. Mark what folds with them, for the traffic that has its lamps off.
+  const pods = new Set<THREE.Object3D>();
+  for (const hinge of rig.popUps?.hinges ?? []) hinge.traverse((o) => pods.add(o));
+  for (const { from, mat, geo, glass, lamp, index } of reduceSurfaces(meshes, pods, id === 'cybertruck')) {
     const name = mat.name;
     const fixed: TrafficPart | null = name === 'paint' ? 'paint' : lamp ? 'lamp' : glass ? 'gloss' : null;
     const albedo = fixed ? null : await read(mat.map);
@@ -520,6 +525,7 @@ async function bake(id: CarId, io: NodeIO) {
           out.positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
           out.normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
           out.colors.push(colors[3 * i], colors[3 * i + 1], colors[3 * i + 2]);
+          out.pods.push(Number(pods.has(from)));
         }
         out.indices.push(table.get(i)!);
       }
@@ -537,16 +543,22 @@ async function bake(id: CarId, io: NodeIO) {
     return [hub.x, hub.z, measureBox(spin)!.half.x].map(v => +v.toFixed(4));
   });
   const glare = [...rig.anchors.headlights, ...rig.anchors.taillights].map(a => glareAt(a, parts.lamp));
+  // The pods' axis (up, ahead) and the angle that closes them, as on the player's car: one for both, they are mirrored.
+  const [hinge, other] = (rig.popUps?.hinges ?? []).map((h) => h.getWorldPosition(new THREE.Vector3()));
+  if (hinge && Math.hypot(hinge.y - other.y, hinge.z - other.z) > 0.001) throw new Error(`${id}: the lamps' hinges differ`);
+  const fold = hinge && [hinge.y, hinge.z, rig.popUps!.closed].map(v => +v.toFixed(4));
   doc.createScene(id).setExtras({
-    id, source, popUps: !!rig.popUps, feet, glare, headlights: pairs(rig.anchors.headlights), taillights: pairs(rig.anchors.taillights),
+    id, source, popUps: !!rig.popUps, ...(fold && { fold }), feet, glare, headlights: pairs(rig.anchors.headlights), taillights: pairs(rig.anchors.taillights),
   }).addChild(node);
   const vec3 = (a: number[]) => doc.createAccessor().setType('VEC3').setArray(new Float32Array(a)).setBuffer(buffer);
   for (const role of TRAFFIC_PARTS) {
     const { positions, normals, colors, indices } = parts[role];
     if (!indices.length) throw new Error(`${id}: no ${role} triangles`);
-    mesh.addPrimitive(doc.createPrimitive().setMaterial(doc.createMaterial(role))
+    const prim = doc.createPrimitive().setMaterial(doc.createMaterial(role))
       .setAttribute('POSITION', vec3(positions)).setAttribute('NORMAL', vec3(normals)).setAttribute('COLOR_0', vec3(colors))
-      .setIndices(doc.createAccessor().setType('SCALAR').setArray(new Uint32Array(indices)).setBuffer(buffer)));
+      .setIndices(doc.createAccessor().setType('SCALAR').setArray(new Uint32Array(indices)).setBuffer(buffer));
+    if (fold) prim.setAttribute('_POD', doc.createAccessor().setType('SCALAR').setArray(new Uint8Array(parts[role].pods)).setBuffer(buffer));
+    mesh.addPrimitive(prim);
   }
   // One fewer colour bit offsets the added exterior detail. Keep the position grid unchanged.
   await doc.transform(weld(), meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: positionBits, quantizeColor: 11 }));
