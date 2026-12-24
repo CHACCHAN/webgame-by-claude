@@ -16,6 +16,8 @@ export interface Kind {
   share: number;
   /** a truck or a bus: keeps to the bigger streets, and brakes with air */
   heavy?: boolean;
+  /** no engine is heard */
+  electric?: boolean;
   /** one of the town's own vehicles (`public/models/traffic/<id>.glb` from tools/blender/traffic), not a car of the game */
   town?: boolean;
   /** paints, for the town's own ones; the game's cars take their maker's (`trafficPaints`) */
@@ -25,7 +27,7 @@ export interface Kind {
 }
 
 /** one of the game's cars, `share` of a hundred */
-const car = (id: CarId, share: number): Kind => ({ id, length: CAR_SPECS[id].size.length, width: CAR_SPECS[id].size.width, mass: CAR_SPECS[id].mass + 75, share });
+const car = (id: CarId, share: number): Kind => ({ id, length: CAR_SPECS[id].size.length, width: CAR_SPECS[id].size.width, mass: CAR_SPECS[id].mass + 75, share, electric: CAR_SPECS[id].engine.electric });
 export const CARS: Kind[] = [car('su7', 25), car('raijin', 27), car('hayate', 14), car('s15', 11), car('r34', 9), car('shiden', 6), car('supra', 6), car('cybertruck', 1.5), car('u9', 0.5)];
 
 /** quarters nobody drives through: 歌舞伎町's lanes belong to the people on foot */

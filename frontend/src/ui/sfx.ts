@@ -21,6 +21,15 @@ export const sfx = {
     audio()?.sweep(220, 70, 0.22, 'square', 0.13);
     audio()?.hiss(900, 200, 0.16, 0.1);
   },
+  /** a photograph taken: the mirror up, the shutter, the mirror down */
+  shutter: () => {
+    audio()?.hiss(3200, 1500, 0.05, 0.16);
+    audio()?.beep(150, 0.04, 'square', 0.07);
+    setTimeout(() => {
+      audio()?.hiss(2300, 900, 0.07, 0.12);
+      audio()?.beep(110, 0.05, 'square', 0.05);
+    }, 85);
+  },
   /** a letter of the rival's transmission */
   type: () => audio()?.beep(1560 + Math.random() * 240, 0.014, 'square', 0.014),
   /** the HUD powering on at the grid */

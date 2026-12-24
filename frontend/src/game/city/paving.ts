@@ -2,13 +2,17 @@
 // the road. Each is cut out of the ground's own triangles, so it lies exactly on them whatever the slope, and carries
 // its own coordinates; the ground's material draws it (`ground.material.ts`): the pieces are part of the same mesh.
 // (DOM-free: the city's workers.)
-import { GLYPH_SIZE, KIND, TILE, type Border, type Tile } from './format';
-import type { Mesh2 } from './ground';
+import { GLYPH_SIZE, KIND, LEVEL, TILE, type Border, type Tile } from './format';
+import { tilt, type Mesh2 } from './ground';
 import { Dice } from './mesh';
 
 /** what a piece shows (the ground material's list) */
 export const MARK = {
   none: 0, white: 1, yellow: 2, glyph: 3, kerb: 4, gutter: 5, guide: 6, warn: 7, cover: 8, patch: 9, stripe: 10, tar: 11, pit: 12,
+  /** an expansion joint across a deck: a steel comb between two bands of concrete */
+  joint: 13,
+  /** a track, u across from its middle, v along: sleepers and rails in the ballast (shade ≥ 0.5), or the rails alone with their grooves in a road; + 0.25: the trams' wider gauge (`railway.ts`) */
+  track: 14,
 } as const;
 /** what a tree's pit shows (its `shade`): bare soil, or an iron grate with a round opening in its middle (`planting.ts`) */
 export const PIT_SOIL = 0.25, PIT_GRATE = 0.75;
@@ -74,10 +78,16 @@ export class Layer {
         area += poly[2 * q] * poly[2 * r + 1] - poly[2 * r] * poly[2 * q + 1];
       }
       if (Math.abs(area) < 4) continue;
+      // (beside a step the land's slope is not this triangle's)
+      let own: [number, number, number] | null = null;
+      if (m.own[a] | m.own[b] | m.own[c]) {
+        const v = tilt(m, t), l = Math.hypot(v[0], v[1], v[2]) || 1;
+        own = [v[0] / l, v[1] / l, v[2] / l];
+      }
       for (let q = 0; q < n; q++) {
         const x = poly[2 * q], z = poly[2 * q + 1], u = ((x - ax) * (cz - az) - (z - az) * (cx - ax)) / D, v = ((bx - ax) * (z - az) - (bz - az) * (x - ax)) / D;
         this.pos.push(x / 100, (ya + (yb - ya) * u + (yc - ya) * v + lift) / 100, z / 100);
-        const w = this.normal(x, z);
+        const w = own ?? this.normal(x, z);
         this.nor.push(w[0], w[1], w[2]);
         this.area.push(k, mark, shade, 0);
         this.at.push(uv[0] + uv[1] * x + uv[2] * z, uv[3] + uv[4] * x + uv[5] * z);
@@ -188,7 +198,7 @@ export function kerbs(l: Layer, borders: Border[], seed: number) {
  * The yellow blocks that lead the blind: a row along the middle of every pavement wide enough for it, 1.5 m from the
  * kerb, and two rows of knobs before each crossing. `kindAt`: the ground at a place (cm).
  */
-export function tactile(l: Layer, t: Tile, kindAt: (x: number, z: number) => number) {
+export function tactile(l: Layer, t: Pick<Tile, 'borders' | 'bars'>, kindAt: (x: number, z: number) => number, level: number = LEVEL.ground) {
   for (const b of t.borders) {
     if ((b.left === KIND.road) === (b.right === KIND.road) || (b.left !== KIND.pavement && b.right !== KIND.pavement)) continue;
     // (which side of the way the pavement lies on: the left is (tz, −tx))
@@ -209,7 +219,7 @@ export function tactile(l: Layer, t: Tile, kindAt: (x: number, z: number) => num
     }
   }
   for (const b of t.bars) {
-    if (!b.zebra || b.level !== 0) continue;
+    if (!b.zebra || b.level !== level) continue;
     const a = (b.a / 128) * Math.PI, rx = -Math.cos(a), rz = Math.sin(a);
     for (const s of [1, -1]) {
       // (from the crossing's end outwards: the first place where the pavement begins)
@@ -317,10 +327,10 @@ export function covers(l: Layer, tile: Tile, seed: number) {
   }
 }
 
-/** the painted lines, crossings and signs of a tile (those on the ground) */
-export function paintRoad(l: Layer, t: Tile) {
+/** the painted lines, crossings and signs of a tile that lie on the ground (or on its bridges, in its underpasses: `level`) */
+export function paintRoad(l: Layer, t: Pick<Tile, 'lines' | 'bars' | 'glyphs'>, level: number = LEVEL.ground) {
   for (const q of t.lines) {
-    if (q.level !== 0) continue;
+    if (q.level !== level) continue;
     const mark = q.colour ? MARK.yellow : MARK.white, w = q.width / 2 + 2;
     if (!q.on) {
       l.strip(q.pts, false, -w, w, ROAD | WALK, mark, q.width / 100);
@@ -329,7 +339,7 @@ export function paintRoad(l: Layer, t: Tile) {
     dashes(q.pts, q.on * 10, q.off * 10, q.phase * 10, (p) => l.strip(p, false, -w, w, ROAD, mark, q.width / 100));
   }
   for (const b of t.bars) {
-    if (b.level !== 0) continue;
+    if (b.level !== level) continue;
     const a = (b.a / 128) * Math.PI;
     if (!b.zebra) {
       // (its thin side is the one the shader draws sharp)
@@ -344,7 +354,7 @@ export function paintRoad(l: Layer, t: Tile) {
     }
   }
   for (const g of t.glyphs) {
-    if (g.level !== 0) continue;
+    if (g.level !== level) continue;
     const [w, len] = GLYPH_SIZE[g.g] ?? [1.5, 4];
     l.rect(g.x, g.z, (g.a / 128) * Math.PI, w * 100, len * 100, ROAD, MARK.glyph, g.g / 64, 0.5, true);
   }

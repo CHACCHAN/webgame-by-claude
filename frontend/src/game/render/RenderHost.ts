@@ -10,10 +10,11 @@ import { ambientOcclusion, occlusionStrength } from './ambientOcclusion';
 import { scaledTexture } from './screenSpace';
 import { BLOOM, finish, overThreshold, vignetted } from './lens';
 import { graded } from './grade';
-import { beamCones, updateVolume, volumetricLights } from './volumetricLights';
+import { beamCones, updateVolume, volume, volumetricLights } from './volumetricLights';
 import { prepareBindings, compileAtPassDepth, compileHeldScene, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds } from './threeFixes';
 import { shadowProxies, watchShadowPasses, type ShadowPass } from './shadowCompile';
 import { ErrorBurst } from './backendChoice';
+import { refreshOwn } from './ownRefresh';
 import { Upscaler } from '@pmndrs/upscaler';
 import { SceneUpscaler, biasSceneTextures, sceneTextureBias, steadyProjection } from './sceneUpscale';
 import { DynamicResolution, scenePlan, type ScenePlan, type SceneRule } from './drawingRatio';
@@ -202,6 +203,8 @@ export class RenderHost {
       prepareBindings(renderer);
       shareShadowShaders(renderer);
       steadyAsyncBuilds();
+      // (`game.renderer.ownRefresh.on = false`: three.js' own way, for a pair)
+      Object.assign(renderer, { ownRefresh: refreshOwn(renderer) });
       const host = new RenderHost(renderer, canvas, options);
       host.timed = timed;
       // (the upscaler's compute passes are not three.js': the tool reads their times from the package's own object,
@@ -341,7 +344,6 @@ export class RenderHost {
     };
     // (the occlusion and the haze: a share of the picture's size, as far as the scene has the pixels for it)
     const scaled = (node: Parameters<typeof scaledTexture>[0], scale: number, ...rest: [string, boolean?]) => sizes(own(scaledTexture(node, scale * plan.limit, ...rest)), scale, 'limit');
-    beamCones.value = o.volumetric ? 0 : 1;
     const pipeline = new RenderPipeline(this.renderer);
     // tone mapping happens inside the chain (SMAA and the lens effects work on the displayed colours)
     pipeline.outputColorTransform = false;
@@ -719,6 +721,15 @@ export class RenderHost {
     }
   }
 
+  private wanted: ((picture: HTMLCanvasElement) => void)[] = [];
+  /**
+   * The next frame drawn, as a canvas of its own. (WebGPU's canvas holds a picture only until it is shown: it is copied
+   * in the same task it was drawn in.)
+   */
+  snapshot(): Promise<HTMLCanvasElement> {
+    return new Promise((resolve) => this.wanted.push(resolve));
+  }
+
   /** Starts the frame loop: `frame(dt)` with the seconds since the previous frame, then the render. */
   start(frame: (dt: number) => void) {
     this.last = 0;
@@ -741,6 +752,7 @@ export class RenderHost {
       }
       frame(dt);
       if (this.options.volumetric) updateVolume(this.camera);
+      beamCones.value = !this.options.volumetric && volume.cones ? 1 : 0;
       if (!this.holding && this.startup !== 'wait') {
         if (this.startup === 'prime') this.startup = 'wait';
         if (this.upscaler || this.taa) {
@@ -757,6 +769,12 @@ export class RenderHost {
           throw err;
         }
         this.drawn?.();
+        if (this.wanted.length) {
+          const picture = document.createElement('canvas');
+          (picture.width = this.canvas.width), (picture.height = this.canvas.height);
+          picture.getContext('2d')!.drawImage(this.canvas, 0, 0);
+          for (const take of this.wanted.splice(0)) take(picture);
+        }
         if (!busy && !this.compiling && !this.uploading) {
           if (wasNormal && this.dynamic.sample(frameMs)) {
             this.renderer.setPixelRatio(this.dynamic.ratio);

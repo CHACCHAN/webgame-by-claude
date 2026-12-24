@@ -109,12 +109,12 @@ export function planHome(b: Building, l: Look, planes: Plane[], faces: Face[], l
 /** a condenser before the wall, its fan to the street */
 function condenser(s: Solids, f: Plane, u: number, y: number, o: number) {
   f.box(s, u - 0.39, u + 0.39, y + 0.06, y + 0.62, o, o + 0.28, IVORY);
-  const n = 10, c = f.p(u - 0.1, y + 0.34, o + 0.287), k = s.vertex(c[0], c[1], c[2], f.nx, 0, f.nz, DARK);
-  for (let i = 0; i <= n; i++) {
-    const t = (i / n) * Math.PI * 2, q = f.p(u - 0.1 + 0.215 * Math.cos(t), y + 0.34 + 0.215 * Math.sin(t), o + 0.287);
-    s.vertex(q[0], q[1], q[2], f.nx, 0, f.nz, DARK);
+  const k = s.count, r = 0.235;
+  for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+    const q = f.p(u - 0.1 + r * (2 * a - 1), y + 0.34 + r * (2 * b - 1), o + 0.287);
+    s.vertex(q[0], q[1], q[2], f.nx, 0, f.nz, [a, b, 0, STUFF.fan]);
   }
-  for (let i = 0; i < n; i++) s.index.push3(k, k + 1 + i, k + 2 + i);
+  s.index.push3(k, k + 1, k + 2), s.index.push3(k, k + 2, k + 3);
   for (const q of [-0.28, 0.28]) f.box(s, u + q - 0.04, u + q + 0.04, y, y + 0.06, o, o + 0.3, DARK, 11);
 }
 

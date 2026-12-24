@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RELEASED } from '../release';
+import { asset } from '../../files';
 
 /**
  * The pictures the fronts need: everything written in the city (`tools/city/signs.cjs`: the signs, the tenants' names;
@@ -19,7 +20,7 @@ export interface CityPictures {
 
 /** `numbers`: what its colours say holds where nothing covers them too (a browser's decoder makes them 0 where alpha is) */
 async function picture(url: string, anisotropy: number, numbers = false): Promise<THREE.Texture> {
-  const res = await fetch(url);
+  const res = await fetch(asset(url));
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   const t = new THREE.Texture(await createImageBitmap(await res.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: numbers ? 'none' : 'default' }));
   t.flipY = false;

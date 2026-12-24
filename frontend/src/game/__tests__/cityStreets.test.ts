@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { runs } from '../../../tools/city/edges';
 import { LEVEL, PROP, RUN, SIGN, type CityIndex } from '../city/format';
 import { Walls } from '../city/houses';
-import { Solids } from '../city/mesh';
+import { Solids, WIRE, Wires } from '../city/mesh';
 import { SHOP, SIGNS, THIRD, boardsOf, guideUv, plateUv } from '../city/signs';
 import { addRun, addThing, type StreetOut } from '../city/street';
 import ROOMS from '../city/rooms.json';
@@ -85,7 +85,7 @@ describe('the signs along the streets', () => {
     expect(guides).toHaveLength(index.guides.length);
     expect(guides.every((k) => k >= 0)).toBe(true);
     for (const [name, list] of Object.entries(index.crossings)) for (const c of list) expect(plates[c], name).toBeGreaterThanOrEqual(0);
-    for (const uv of [...guides.map(guideUv), ...plates.filter((k) => k >= 0).map(plateUv)]) {
+    for (const uv of [...guides.map((k) => guideUv(k)), ...plates.filter((k) => k >= 0).map(plateUv)]) {
       expect(uv[0]).toBeGreaterThanOrEqual(THIRD);
       expect(uv[2]).toBeLessThanOrEqual(THIRD + 1);
       expect(Math.min(uv[1], uv[3])).toBeGreaterThanOrEqual(0);
@@ -108,7 +108,7 @@ const turned = ({ pos, index }: Solids) => {
   }
   return [...runs].filter(([k, n]) => n > 1 && !runs.has(k.split('>').reverse().join('>'))).length;
 };
-const street = (): StreetOut => ({ tall: new Solids(), low: new Solids(), faces: new Walls(), boards: { guides: [0], plates: [0] }, lamps: [], posts: [] });
+const street = (): StreetOut => ({ tall: new Solids(), low: new Solids(), wires: new Wires(), faces: new Walls(), boards: { guides: [0], plates: [0] }, lamps: [], posts: [] });
 
 describe('what stands along the streets', () => {
   it('has every face turned outward', () => {
@@ -128,5 +128,28 @@ describe('what stands along the streets', () => {
       addRun(o, { t, level: LEVEL.ground, p, pts: [100, 200, 900, 260, 1500, 700] }, (x) => 0.02 * x, 5);
       expect(turned(o.tall) + turned(o.low), `${name} ${p}`).toBe(0);
     }
+  });
+
+  it('hangs its wires from pole to pole, two points a place with the line\'s way and ± its radius', () => {
+    const o = street();
+    addRun(o, { t: RUN.wires, level: LEVEL.ground, p: 3, pts: [0, 0, 3000, 0, 6000, 0] }, () => 2, 5);
+    // (the bars were in the mesh of the small parts, solid: dashes from a few metres on)
+    expect(o.low.count).toBe(0);
+    const { attributes: { position: { array: P }, wire: { array: W } }, index } = o.wires.buffers(), n = P.length / 3;
+    expect([n % 2, W.length, index.length % 6]).toEqual([0, 4 * n, 0]);
+    let lines = 0;
+    for (let i = 0; i < n; i += 2) {
+      expect([0, 1, 2].map((c) => P[3 * i + c])).toEqual([0, 1, 2].map((c) => P[3 * i + 3 + c]));
+      expect(W[4 * i + 3]).toBe(-W[4 * i + 7]), expect(W[4 * i + 7]).toBeGreaterThan(0);
+      expect((W[4 * i + 7] / 127) * WIRE).toBeLessThan(0.035);
+      const way = Math.hypot(W[4 * i], W[4 * i + 1], W[4 * i + 2]);
+      expect(Math.abs(way - 127)).toBeLessThan(1.5);
+      // over the road, under the poles' tops
+      expect(P[3 * i + 1]).toBeGreaterThan(2 + 5), expect(P[3 * i + 1]).toBeLessThan(2 + 11.5);
+      if (P[3 * i] === 0 || P[3 * i] === 30) lines++;
+    }
+    // seven lines leave the first pole; at the second one line ends and the next begins
+    expect(lines).toBe(7 * 3);
+    for (const i of index) expect(i).toBeLessThan(n);
   });
 });

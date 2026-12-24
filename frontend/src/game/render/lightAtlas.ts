@@ -32,6 +32,8 @@ export class LightAtlas {
   readonly texture: THREE.DataTexture;
   /** the game's renderer: a changed part goes straight into the texture on the GPU (`patch`) */
   static renderer: (() => unknown) | null = null;
+  /** a narrow part's rows, one after another */
+  private static rows = new Uint8Array(0);
 
   constructor(readonly lampShadows = false) {
     const height = LAMP_ROW + (lampShadows ? LAMP_ACROSS * LAMP_TILE : 0);
@@ -61,7 +63,16 @@ export class LightAtlas {
     // (an upload that has not happened yet carries this part too)
     if (known && known.version !== t.version) return;
     const gpu = r?.backend.isWebGPUBackend ? r.backend.get(t).texture : null;
-    if (!gpu || !known?.initialized) t.needsUpdate = true;
-    else r!.backend.device!.queue.writeTexture({ texture: gpu, origin: { x, y } }, this.data, { offset: (y * WIDTH + x) * 4, bytesPerRow: WIDTH * 4, rowsPerImage: h }, { width: w, height: h });
+    if (!gpu || !known?.initialized) return void (t.needsUpdate = true);
+    // (the browser hands on everything between the first byte and the last, the rows' other ends too: 8 × a depth map)
+    let from = this.data, offset = (y * WIDTH + x) * 4, bytesPerRow = WIDTH * 4;
+    if (w * 2 < WIDTH) {
+      const all = w * h * 4;
+      if (LightAtlas.rows.length < all) LightAtlas.rows = new Uint8Array(all);
+      from = LightAtlas.rows;
+      for (let j = 0; j < h; j++) from.set(this.data.subarray(offset + j * bytesPerRow, offset + j * bytesPerRow + w * 4), j * w * 4);
+      (offset = 0), (bytesPerRow = w * 4);
+    }
+    r!.backend.device!.queue.writeTexture({ texture: gpu, origin: { x, y } }, from, { offset, bytesPerRow, rowsPerImage: h }, { width: w, height: h });
   }
 }

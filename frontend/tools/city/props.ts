@@ -18,7 +18,7 @@ import { even, nearest, spot, stretches, without, type Strand } from './strands'
 import { TX, TZ, cellOf, hash, log, src, work } from './streets';
 
 const base = streetsOf(), { c, courses, js, net, zebras, holds, byStrand, halts, mouths, gates } = base;
-const S = stand(c, net), { put, roadside, beside, kerb, near, firm, built } = S;
+const S = stand(c, net), { put, roadside, beside, kerb, near, firm, over, built } = S;
 const misc = readOsm(path.join(src, 'osm/b_misc.json'));
 log('ground, buildings and the map\'s things read');
 const count: Record<string, number> = {}, note = (what: string, o: unknown) => (o ? (count[what] = (count[what] ?? 0) + 1) : 0, o);
@@ -561,14 +561,15 @@ function lay(t: number, p: number, pts: number[], half: number, level = 0) {
     }
     run = [];
   };
-  const wide = Math.max(half, 0.1), clear = (t === RUN.guard ? 0.04 : 0.2) + half;
+  const wide = Math.max(half, 0.1), clear = (t === RUN.guard ? 0.04 : 0.2) + half, high = t === RUN.fence ? 2 : 1.1;
   for (let k = 0; k + 3 < pts.length; k += 2) {
     // every hand's breadth of it, on both its sides
     const x = pts[k], z = pts[k + 1], dx = pts[k + 2] - x, dz = pts[k + 3] - z, L = Math.hypot(dx, dz) || 1, n = Math.ceil(L / 0.2), ux = dx / L, uz = dz / L;
     let ok = true;
     for (let u = 0; u <= n && ok; u++) {
       const px = x + (dx * u) / n, pz = z + (dz * u) / n;
-      ok = firm(px, pz, level) && firm(px + uz * wide, pz - ux * wide, level) && firm(px - uz * wide, pz + ux * wide, level);
+      // (nor does one of the ground go through a bridge's deck: what is mapped at its edge is its parapet)
+      ok = firm(px, pz, level) && firm(px + uz * wide, pz - ux * wide, level) && firm(px - uz * wide, pz + ux * wide, level) && (level !== 0 || over(px, pz) > high);
     }
     if (ok) for (const o of near(x + dx / 2, z + dz / 2, L / 2 + 3)) if (o.level === level && !(t === RUN.hedge && LOOSE.has(o.t))) {
       const s = Math.max(0, Math.min(L, (o.X - x) * ux + (o.Z - z) * uz));

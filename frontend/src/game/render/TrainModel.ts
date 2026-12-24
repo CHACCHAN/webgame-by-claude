@@ -15,6 +15,7 @@ import { sharedVehicleTextures } from './bikeTextures';
 import { loadTrainFile } from './trainDelivery';
 import { hasSaloonGlass, loadSaloon, saloon, saloonEnds, saloonLight, saloonMap } from './trainInterior';
 import { boxInView } from './sceneryBounds';
+import { plainValue } from './ownRefresh';
 import { accelerateVehicleRaycast } from './vehicleRaycast';
 
 /**
@@ -337,10 +338,10 @@ const NO_MATRIX4 = new THREE.Matrix4(), NO_MATRIX3 = new THREE.Matrix3(), NO_BAN
 // ONE set of nodes for every train and every showing, the values read from the mesh drawn: a node per material
 // (a uniform per train, per mesh) gave every train a shader of its own at every showing, built again each time it
 // came into the garage (2.2–3.1 s for an E231 or an E5, 12-03; AGENTS.md: per-vehicle values in a TSL node)
-const uToCar = uniform(new THREE.Matrix4()).onObjectUpdate(({ object }) => partOf(object)?.toCar ?? NO_MATRIX4);
-const uToCarN = uniform(new THREE.Matrix3()).onObjectUpdate(({ object }) => partOf(object)?.toCarN ?? NO_MATRIX3);
-const uGlow = uniform(0).onObjectUpdate(({ object }) => partOf(object)?.train.glow ?? 0);
-const uBand = uniform(new THREE.Vector3()).onObjectUpdate(({ object }) => partOf(object)?.train.band ?? NO_BAND);
+const uToCar = plainValue(uniform(new THREE.Matrix4())).onObjectUpdate(({ object }) => partOf(object)?.toCar ?? NO_MATRIX4);
+const uToCarN = plainValue(uniform(new THREE.Matrix3())).onObjectUpdate(({ object }) => partOf(object)?.toCarN ?? NO_MATRIX3);
+const uGlow = plainValue(uniform(0)).onObjectUpdate(({ object }) => partOf(object)?.train.glow ?? 0);
+const uBand = plainValue(uniform(new THREE.Vector3())).onObjectUpdate(({ object }) => partOf(object)?.train.band ?? NO_BAND);
 let detailedGlass: Vec3 | undefined, plainGlass: Vec3 | undefined;
 /** the interior light's emissive (built once, on first use): texels that are dark, face sideways and lie in the window band */
 function windowEmissive() {

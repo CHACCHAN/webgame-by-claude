@@ -285,12 +285,63 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   fails only at run time: `float(0)`.) After a change of a shader:
   `PLACES=garage,oboro-downhill,shinjuku TOD=night,rain,dawn node tools/shader-branches.cjs` reads every shader the game
   builds there and must find no such read.
+- Quality `ultra` since 12-24 (read each file's header first). `taa`, `probe`, `contactShadows`, `focus` and `vegetation.blades`
+  (`store/settings.ts`) are `ultra` only; the road's cracks (`cracks.webp`) and the rock face of steps narrower than the land's grid are
+  medium and up. **Low keeps its look**: `roadMaterial(look, 0)` writes the old shader on the old texture (`roadmarks`, also the town's
+  streets); after a change of that file compare the shader's text at detail 0.
+  - No quality draws more than `SCENE_PIXELS` (1920 × 1080) of scene, whatever the window (`render/drawingRatio.ts` `scenePlan`; the owner's
+    cap). A pass at a share of the picture's size goes through `RenderHost`'s `sizes(…)`, or it keeps its old size when the window changes.
+  - Reflections (`render/reflectionProbe.ts`; its header is the interface): scenery near a road is mirrored in the cars and in the wet road
+    only if it is given to `reflects(…)` or has a `standIn(…)`. Never the shown car, lamp heads, sprites, rain. A group that looks after its
+    own parts sets `userData.mirrorsItself` (the town). What is streamed in later is compiled with the layer on, or a face builds its shader.
+  - `grain()` moves only where frames are gathered over time (WebGPU). On WebGL 2 it stands still, so whatever it dithers must look right
+    without averaging: that is why wet ground mirrors the cube on WebGPU only (`waterProbing`), WebGL 2 keeps quality high's images.
+    A walk along a ray starts at a place jittered by it: equal steps for all pixels tear the image of what is thinner than a step.
+  - The wet film mirrors the cube; the image from the picture (`roadReflection.ts`) adds only what the cube lacks (the car itself, thin
+    things). Never subtract an estimate of the one from the other.
+  - Behind the anti-aliasing over time the depth is still jittered and the picture is not: a pass that takes an edge from the depth weighs the
+    nine texels by where they really lie (`depthOfField.ts`), or the edge flickers.
+  - The mountain road, the land and the town's ground read 16 of 16 textures at ultra: new per-place data goes into the light atlas.
+  - What stands beside a mountain road and must stay free of grass gets a footing in `sowVerge`'s `keepOut` (`nearGrass.ts`).
+  - What every lit material carries (the shadow filter in `keyShadow.ts`, the mirror's rays in `reflectionProbe.ts`) is a `Loop` of the shader,
+    never a `for` of the page: three.js needs its time for every node, and written out they cost a course's load at ultra 7.8 s instead of 5.4 s.
+  - Cost on a busy machine: `perf-pass.cjs` runs one after the other came out up to 1.8× apart (the GPU's clock). Load both builds in one
+    browser, let one page draw 20 frames while the other's loop stands, take the minimum of ten rounds in turn: 17 of 18 equal places came out
+    within ±0.1 ms (load 12–25).
+- TSL (three.js 0.186), besides the values shared by branches above:
+  - `normalWorld`, `positionView`, `modelViewMatrix` … are one variable per shader, set where first asked for: ask before the `If` that uses
+    them. A `.toVar()` nobody reads is not written at all: `const n = vec3(0).toVar(); n.assign(normalWorld)`. (`modelViewMatrix` asked for
+    in a branch made the motion vectors of all paint and glass NaN in dry weather; the upscaler reads the same ones.)
+  - Statements in `shadow.filterNode` go inside their own `Fn(…)()`. A depth texture needs one `.compare()` before any `textureLoad`. Nested
+    `Loop`s need an index `name` of their own.
+  - While shaders compile, the scene's target and outputs stay set between frames: a render outside the frame loop (the environment map)
+    sets the MRT to null round itself.
+  - Normals in 8 bits (meshopt `level: 'high'`) crumple sharp mirror images on flat panels; 16 bits cure it, but for all vehicles at once: the
+    geometry's key does not hold the array's type, so of a mix one is drawn wrong.
+- **What an object brings along to its shader** (`render/ownRefresh.ts`, put into the renderer by `RenderHost`): three.js works
+  out every value of a shader for every object drawn (17 ms a frame in the town); here only the first object of a shader and
+  material does, the others their matrices and own numbers, one at rest nothing. So: a number per object is
+  `perObject((o) => …)`; another value per object (vector, matrix) that touches nothing else is marked `plainValue(…)`; an
+  unmarked `onObjectUpdate` is right too, but costs the whole refresh for each of its objects. A table all objects read is
+  `uniformArray(…).setGroup(renderGroup)`, else every object has a copy and sends it every frame. After a change of any of
+  this, and on a three.js update (what to look at there: the file's header): `node tools/refresh-check.cjs` (`QUERY=?webgl=1`
+  once) must miss nothing; `renderer.ownRefresh.on = false` is three.js' own way, for a pair. On a Rapier update: whether
+  `mapNewSoftBodies` (`PhysicsWorld.ts`) still only looks for torn soft bodies.
 - Shinjuku (`src/game/city/`; read `docs/SHINJUKU.md` before touching it or `tools/city/`): workers build the tiles near
   the player from the packed survey, DOM-free and from the place alone (the same town for everyone); a tile is five merged
   meshes; no light, material or texture per tile. What stands in the streets keeps to the survey, 道路標識令 and invented
   names. After a new pack run `tools/city/boards.cjs`, then `city*.test.ts`. Look at it with `tools/city-look.cjs` (views
   from the driver's seat, by street name: `tools/city/eyes.ts`), drive it without a screen with `tools/city/drive.ts`,
-  weigh it with `tools/city/weigh.ts`.
+  weigh it with `tools/city/weigh.ts`. The pack belongs to the code that reads it: commit both together.
+  Wires go into `StreetOut.wires` (`Wires.line`: ribbons by `render/wireMaterial.ts`), never as solid bars: over the sky
+  those are dashes wherever frames are not gathered over time. What lies millimetres before another face fights with it
+  from 130 m on: `facadeMaterial` moves the boards' pictures towards the eye; do the same for a new kind of such faces.
+  Over the ground floor hang the shops' own signs only (`frontSigns` starts a storey higher; `cityLots.test.ts` finds one
+  before another). A yard steeper than 23° is drawn as a planted bank, from 41° as stone (`surfaces.ts` `BANK`).
+  Bridges, viaducts, cuts and tunnels are grounds of their own over and under the land (`floors.ts`, `structures.ts`): what
+  stands or drives asks `CityPhysics.surface(x, z, from)` (the highest surface not over `from`), never the land's height
+  alone. What is worked out anew while driving is made beside what is shown, a little a frame, and changed over when it is
+  whole (`CityLamps.update`; a frame of the town has 5 ms to spare at most).
   The street trees (`city/planting.ts` in the workers, `city/trees.ts` on the page; sheets in `docs/visuals/city-trees/`)
   are behind the release switch `citytrees`; the workers learn it from `Hello.planted`. The forest's code draws them
   (`Forest` with `town: true`) from pools of a fixed size: nothing is made while driving, and `cityTrees.test.ts` counts
@@ -305,9 +356,45 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   buttons themselves; per-frame figures go to the DOM from RoamHud's loop. Keys: `RoamScreen.act`; the pad's cross up is
   the camera's. A newcomer is built in steps (`RoamPeers` → `warmUp` → compile): an arrival must not cost a frame.
   Another vehicle starts in the garage's stand (`cityStand`), only the same one where it was left. An untouched
-  vehicle stays where it is (`pedals.ts`, `VehicleSim.stayPut`). `Game.worldless`: a town or course that did not come
+  vehicle stays where it is (`pedals.ts`, `VehicleSim.stayPut`). Whom the game puts somewhere, or sends somewhere, it does
+  on a street from which one gets everywhere (`StreetNet.joined`); the town ends 150 m over the ward's border (`Ward.open`),
+  and who is over it, in water or under the land is brought back (`RoamDrive.border`). `Game.worldless`: a town or course that did not come
   leaves no world standing. Checks: `tools/roam-smoke.ts`, `tools/roam-stack.ts` (throw-away Laravel + Reverb),
   `e2e/tests/roam.spec.ts`; `?autodrive=1` = a chauffeur, `window.__roam`, `__roamUi`.
+- Photo mode (`ui/photo/PhotoMode.tsx`, `camera/PhotoCamera.ts`; key K in the town, the pause menu in a single race): `Game.openPhoto` /
+  `closePhoto` hold everything still (`game.photo` is set: no step, no traffic, no HUD loop of the town; what must go on with the wall
+  clock asks for `photo`), and give back the view, the grade, the exposure and the shared clock. In the town the others see the vehicle
+  standing and nobody can ask. The preview's lettering and the file's are one drawing (`photo/frame.ts` `letter`); **a picture of the town
+  always carries its sources** (`PHOTO_CREDIT`). The f-numbers are those of a plate camera (`PLATE`): a small frame blurs nothing at a car's
+  length. `GameCanvas.photograph` draws the one frame at quality low with the pixels of the best quality; `lensBlur` brings the
+  blur's passes to a quality without them. A new kind of thing that moves by itself must stand still while `photo`.
+- Shinjuku's moving life (`src/game/city/traffic/`; owner `TownLife`, made by `City`): **traffic, parked cars and trains
+  are functions of the shared clock and the seed; nothing of them is sent.** A worker drives the whole ward second by
+  second (`paths.ts` lanes and ways out of `Roads`, `timetable.ts` epochs of 20 min, `schedule.ts`, `tracks.ts` = where a
+  lane lies on the ground), `Traffic.ts` draws between two seconds; `rails.ts` is the trains' timetable. In `paths.ts`,
+  `timetable.ts`, `rails.ts` only + − × ÷ and `Math.sqrt` (no sin, hypot, `**`: the last bit differs between browsers and
+  changes who goes first), dice only `roll(a, b, c)`. `SEED`, `FLEET`, `LINES`, this code and the pack are part of the
+  clockwork: two versions see different cars. A lower quality shows a subset (`SHARE`), never other places. What a player
+  does to a car is his machine's own (`MODE.late`, `MODE.loose`), mended out of sight; whoever is put down on the road
+  clears his place (`Player.put`). A train's body goes with the physics' steps (`Steady`), never with the frames: a jump
+  in place is speed to whom it meets. Heights: a line is known 5 s ahead, ground measured past its end is a guess and is
+  dropped when the line goes on (`extend`); on a bridge the ground wins where it lies higher (`COVER`), only underpasses
+  (`FIELD.under`) go below it. Parking (`parking.ts`): only `KIND.tarred` yards and wide quiet kerbs, never before a front,
+  never on ground over 8 % (`STEEP`; asked again of the real ground: `TILT`). Drawing: `Batch` = one geometry + marked
+  records, no mesh per vehicle, no light; the nearest 2–3 are in the road's shade list (`SHADED`), the others have a drawn
+  dark patch; no lamp light on the road by day. Pop-up lamps are modelled raised: `traffic-models.ts` marks what folds (`_POD`, extras
+  `fold`), the near shader closes it while the lamps are off (`carWheel.w` 3), the wrap has it closed. After a change of a car: `tools/traffic-models.ts <id>`, then
+  `tools/traffic-wrap.ts`; of a train of those lines: `tools/traffic-trains.ts` (vitests compare the stamps). Sound:
+  worklet `'city'` (`audio/city.ts`), told 30× a second by `TownSound.ts`, a bed under the vehicle (`CEILING`); after a
+  change `npx tsx tools/city-wav.ts <dir>`. Switch `cityfleet`: the town's own vehicles (`TOWN` in `fleet.ts`). Live:
+  `game.city.life.stats`, `.traffic.count`, `.view.count`, `.trains.count`. A probe that holds the clock must call
+  `life.jump(x, z)` after setting it.
+- **A smooth thing near street lamps needs `userData.lampGlint`** (`render/lampFieldNode.ts` `LAMP_GLINT`: windows, the
+  traffic's coat, trains): the lamps are points, and a point light's highlight at roughness 0.07 is fifty to eighty times
+  as bright as the lamp's own lens is drawn; the bloom makes a white ball of it. It caps each lamp's image in the gloss
+  and the clear coat, and draws the sun's and the headlights' highlight in that coat as wide as on the players' cars
+  (`coatGlint.ts`). What passes a lamp's head at arm's length (a tree's crown, a train on a bridge) needs
+  `userData.lampSoft` (m) as well.
 - Ground, road and roadside at quality medium and up (`surfaceDetail` 1–3 in `store/settings.ts`; 0 = `low`, the old
   plain path `plainRoadside` / `plainTerrainMaterial`): `render/terrainMaterial.ts` (`groundMaterial`: photo layers
   blended by slope, height and the `surf` vertex attribute), `render/roadMaterial.ts` (`roadSurface`: wear, markings
@@ -714,7 +801,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   script, a vitest compares it with the files): **whatever is under `/video/` has a fixed name and is kept for a day
   by browsers and by Cloudflare's edge** (v2.4.1 went out with the old films still served, next to the new tracks),
   so a file there that can change is fetched with a stamp of its content. `/models/`, `/audio/`, `/textures/`, `/img/`
-  are cached 7d with `stale-while-revalidate`; `/assets/` is hashed (`immutable`); `index.html` is `no-cache`.
+  are kept for a week too: ask for a file there with `asset(path)` only (`src/files.ts`; the build works out the stamps:
+  `build/file-stamps.ts`, a vitest finds a plain address); `/assets/` is hashed (`immutable`); `index.html` is `no-cache`.
 - About and the desk (`ui/screens/About.tsx`, `AboutDesk.tsx`, `store/desk.ts`, `ui/theme/about.css`; server
   `DeskController`, `Services/DeskMind.php`, `Services/DeskReports.php`, `config/desk.php`, `config/about.php`). The
   maker's name, note and links are configuration (`ABOUT_*`: `app.about*` in `charts/touge-nocturne/values.yaml` → `/api/content` `about`): never a person's

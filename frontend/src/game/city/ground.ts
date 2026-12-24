@@ -13,20 +13,39 @@ const SIDE = TILE * 100, N = TILE / LATTICE, CM = LATTICE * 100;
 /** how much a kind of ground stands above the carriageway beside it (m); see `raiseAt` for lots */
 export const RAISE: Record<number, number> = {
   [KIND.road]: 0, [KIND.pavement]: 0.15, [KIND.island]: 0.17, [KIND.lot]: 0.1, [KIND.green]: 0.14, [KIND.wood]: 0.14, [KIND.dirt]: 0.08, [KIND.gravel]: 0.1,
-  [KIND.ballast]: 0.12, [KIND.water]: -0.5, [KIND.void]: 0, [KIND.site]: 0.06, [KIND.air]: 0, [KIND.tarred]: 0.1, [KIND.tiled]: 0.1, [KIND.earth]: 0.1,
+  /** (a track's height is that of its rails, which lie on the sleepers a hand over the ballast) */
+  [KIND.ballast]: -0.17, [KIND.water]: -0.5, [KIND.void]: 0, [KIND.site]: 0.06, [KIND.air]: 0, [KIND.tarred]: 0.1, [KIND.tiled]: 0.1, [KIND.earth]: 0.1, [KIND.wall]: 0.2,
 };
 /** a kerb that can be driven over: a lot's edge on a street without pavement */
 const LOW = 0.04;
 /** the height a kind has where it meets another */
 const raiseAt = (kind: number, other: number) => {
-  if (kind === KIND.road || kind === KIND.pavement || kind === KIND.island || kind === KIND.water || kind === KIND.void) return RAISE[kind];
+  if (kind === KIND.road || kind === KIND.pavement || kind === KIND.island || kind === KIND.water || kind === KIND.void || kind === KIND.wall || kind === KIND.ballast) return RAISE[kind];
   if (other === KIND.road || other === KIND.void) return LOW;
   if (other === KIND.pavement) return RAISE[KIND.pavement];
   return other === KIND.water ? RAISE[kind] : 0.1;
 };
 
+/** heights (cm) over a tile at places given in cm from its corner */
+export interface Relief {
+  /** lattice point (0 … N) */
+  p(i: number, j: number): number;
+  at(x: number, z: number): number;
+  /** whether its height is known at a lattice point (a bridge's deck reaches only so far); without this it is everywhere */
+  has?(i: number, j: number): boolean;
+}
+/**
+ * The way up from a surface at a place, from its slope over 4 m. Beside a wall the lattice jumps: there the side counts
+ * that does not.
+ */
+export function upAt(h: Relief, x: number, z: number): [number, number, number] {
+  const y = h.at(x, z), slope = (a: number, b: number) => (Math.abs(a - b) < 45 ? (a + b) / 400 : Math.abs(a) < Math.abs(b) ? a / 200 : b / 200);
+  const dx = slope(h.at(x + 200, z) - y, y - h.at(x - 200, z)), dz = slope(h.at(x, z + 200) - y, y - h.at(x, z - 200)), l = Math.hypot(dx, 1, dz);
+  return [-dx / l, 1 / l, -dz / l];
+}
+
 /** the heights of a sheet read at places of one of its tiles (cm from the tile's corner) */
-export class Heights {
+export class Heights implements Relief {
   private readonly o: number;
   constructor(readonly sheet: Sheet, i: number, j: number) {
     this.o = j * N * POINTS + i * N;
@@ -48,16 +67,23 @@ export interface GroundMesh {
   /** m from the tile's corner */
   position: Float32Array;
   normal: Float32Array;
-  /** KIND per vertex, the same at all three corners of a triangle; upright faces of kerbs: KERB */
+  /** KIND per vertex, the same at all three corners of a triangle; upright faces: KERB, and from 40 cm on FACE */
   kind: Uint8Array;
-  /** two numbers per vertex: for pavements the way their blocks are laid (rad) and which kind of blocks (0 … 1) */
+  /**
+   * two numbers per vertex: for pavements the way their blocks are laid (rad) and which kind of blocks (0 … 1); for a
+   * wall's face the place along it and the height over its foot (m)
+   */
   way: Float32Array;
   index: Uint32Array;
+  /** so many of the indices are what lies and the kerbs; the walls' faces follow (a body meets those as `stops`) */
+  lying: number;
   /** borders that could not be kept as edges (they cross another by a centimetre or two) */
   lost: number;
 }
-/** a kerb's upright face, among the kinds */
-export const KERB = 16;
+/** a kerb's upright face, among the kinds, and a wall's: beside a street, over water, beside a railway */
+export const KERB = 16, FACE = 18, BANK = 19, CUT = 20;
+/** m: from here on an upright face is a wall */
+const TALL = 0.4;
 
 /** the triangulation itself, kept for laying paint on it */
 export interface Mesh2 {
@@ -71,10 +97,12 @@ export interface Mesh2 {
   kind: Uint8Array;
   /** per point and side: how much the kind of a triangle stands above the land at a corner (cm) */
   raise: (point: number, kind: number) => number;
+  /** 1 = the ground steps at this point or near it: its heights are its own, not the lattice's */
+  own: Uint8Array;
 }
 
-/** the points of a side that its profile needs (indices 0 … N), to 2 cm */
-function profile(y: (k: number) => number, tolerance: number, out: number[]) {
+/** the points of a side that its profile needs (indices 0 … N), to 2 cm; of a side known in part each stretch by itself, with its ends */
+function profile(y: (k: number) => number, tolerance: number, out: number[], has?: (k: number) => boolean) {
   const go = (a: number, b: number) => {
     let worst = tolerance, at = -1;
     for (let k = a + 1; k < b; k++) {
@@ -86,7 +114,16 @@ function profile(y: (k: number) => number, tolerance: number, out: number[]) {
     out.push(at);
     go(at, b);
   };
-  go(0, N);
+  if (!has) return go(0, N);
+  for (let a = 0; a <= N; a++) {
+    if (!has(a)) continue;
+    let b = a;
+    while (b < N && has(b + 1)) b++;
+    if (a > 0) out.push(a);
+    go(a, b);
+    if (b < N && b > a) out.push(b);
+    a = b;
+  }
 }
 
 export interface GroundOptions {
@@ -98,7 +135,7 @@ export interface GroundOptions {
 }
 const NEAR: GroundOptions = { fine: 2.5, coarse: 7 };
 
-export function triangulate(tile: Tile, h: Heights, o: GroundOptions = NEAR): Mesh2 & { borders: Border[]; lost: number } {
+export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: GroundOptions = NEAR): Mesh2 & { borders: Border[]; lost: number } {
   const xs: number[] = [], zs: number[] = [], ys: number[] = [], of = new Map<number, number>();
   const point = (x: number, z: number) => {
     const k = z * 20000 + x;
@@ -108,20 +145,28 @@ export function triangulate(tile: Tile, h: Heights, o: GroundOptions = NEAR): Me
   };
   // the tile's square
   for (const [x, z] of [[0, 0], [SIDE, 0], [SIDE, SIDE], [0, SIDE]]) point(x, z);
-  const side: number[] = [];
-  for (const [f, put] of [
-    [(k: number) => h.p(k, 0), (k: number) => point(k * CM, 0)], [(k: number) => h.p(k, N), (k: number) => point(k * CM, SIDE)],
-    [(k: number) => h.p(0, k), (k: number) => point(0, k * CM)], [(k: number) => h.p(N, k), (k: number) => point(SIDE, k * CM)],
-  ] as const) {
+  // (where a wall crosses the side: no lattice point right beside it, the drawn border may lie on its other side)
+  const side: number[] = [], walls: number[][] = [[], [], [], []];
+  for (const b of tile.borders) if (b.y && !b.closed) for (const k of [0, b.pts.length - 2]) {
+    const x = b.pts[k], z = b.pts[k + 1];
+    if (z === 0) walls[0].push(x);
+    if (z === SIDE) walls[1].push(x);
+    if (x === 0) walls[2].push(z);
+    if (x === SIDE) walls[3].push(z);
+  }
+  for (const [q, [f, put, has]] of ([
+    [(k: number) => h.p(k, 0), (k: number) => point(k * CM, 0), (k: number) => h.has!(k, 0)], [(k: number) => h.p(k, N), (k: number) => point(k * CM, SIDE), (k: number) => h.has!(k, N)],
+    [(k: number) => h.p(0, k), (k: number) => point(0, k * CM), (k: number) => h.has!(0, k)], [(k: number) => h.p(N, k), (k: number) => point(SIDE, k * CM), (k: number) => h.has!(N, k)],
+  ] as const).entries()) {
     side.length = 0;
-    profile(f, o.fine, side);
-    for (const k of side) put(k);
+    profile(f, o.fine, side, h.has && has);
+    for (const k of side) if (walls[q].every((w) => Math.abs(w - k * CM) > 70)) put(k);
   }
   // the borders, cut finer where the land bends under them; the lattice cells they pass through take no lattice point
-  const near = new Uint8Array((N + 1) * (N + 1)), edges: number[] = [], edgeKinds: number[] = [];
-  const segment = (ax: number, az: number, bx: number, bz: number, kinds: number, depth: number) => {
+  const near = new Uint8Array((N + 1) * (N + 1)), edges: number[] = [], edgeKinds: number[] = [], told = new Map<number, number>();
+  const segment = (ax: number, az: number, bx: number, bz: number, kinds: number, depth: number, off = 55) => {
     const L = Math.hypot(bx - ax, bz - az);
-    if (L > 150 && depth < 7) {
+    if (L > 150 && depth < 7 && off === 55) {
       const ya = h.at(ax, az), yb = h.at(bx, bz);
       let worst = o.fine, cut = 0;
       const n = Math.min(24, Math.ceil(L / 100));
@@ -146,14 +191,24 @@ export function triangulate(tile: Tile, h: Heights, o: GroundOptions = NEAR): Me
     edgeKinds.push(kinds);
     for (let k = 0, n = Math.ceil(L / 60); k <= n; k++) {
       const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n, i = Math.round(x / CM), j = Math.round(z / CM);
-      if (Math.abs(x - i * CM) < 55 && Math.abs(z - j * CM) < 55) near[j * (N + 1) + i] = 1;
+      if (Math.abs(x - i * CM) < off && Math.abs(z - j * CM) < off) near[j * (N + 1) + i] = 1;
     }
   };
   for (const b of tile.borders) {
-    const n = b.pts.length / 2, kinds = (b.left << 4) | b.right;
+    const n = b.pts.length / 2, kinds = (b.left << 5) | b.right;
     for (let k = 0; k + 1 < n + (b.closed ? 1 : 0); k++) {
       const m = (k + 1) % n;
-      segment(b.pts[2 * k], b.pts[2 * k + 1], b.pts[2 * m], b.pts[2 * m + 1], kinds, 0);
+      segment(b.pts[2 * k], b.pts[2 * k + 1], b.pts[2 * m], b.pts[2 * m + 1], kinds, 0, b.y ? 75 : 55);
+    }
+    if (b.y) for (let k = 0; k < n; k++) {
+      const p = point(b.pts[2 * k], b.pts[2 * k + 1]);
+      let l = b.y[2 * k], r = b.y[2 * k + 1];
+      // (from afar a low step is none)
+      if (o.flat && Math.abs(l - r) < 60) l = r = (l + r) / 2;
+      for (const [y, a, c] of [[l, b.left, b.right], [r, b.right, b.left]]) {
+        const v = y - ys[p] + (o.flat ? 0 : raiseAt(a, c) * 100), q = p * 32 + a, now = told.get(q);
+        told.set(q, now === undefined ? v : Math.max(now, v));
+      }
     }
   }
   // the lattice points the land needs: coarse ones everywhere, finer ones where the coarser would miss it
@@ -162,7 +217,7 @@ export function triangulate(tile: Tile, h: Heights, o: GroundOptions = NEAR): Me
   for (let step = 8; step >= 1; step >>= 1) {
     const s2 = step * 2;
     for (let j = 0; j <= N; j += step) for (let i = 0; i <= N; i += step) {
-      if (i === 0 || j === 0 || i === N || j === N || near[j * (N + 1) + i]) continue;
+      if (i === 0 || j === 0 || i === N || j === N || near[j * (N + 1) + i] || (h.has && !h.has(i, j))) continue;
       const ci = i % s2 !== 0, cj = j % s2 !== 0;
       if (step === 8 ? false : !ci && !cj) continue;
       if (step < 8) {
@@ -193,51 +248,63 @@ export function triangulate(tile: Tile, h: Heights, o: GroundOptions = NEAR): Me
   }
   const tri = del.triangles, twin = del.halfedges, T = tri.length / 3;
 
-  // ---- which kind each triangle is: known beside the borders, handed on from there
-  const kind = new Uint8Array(T).fill(255), wall = new Map<number, number>();
+  // ---- which kind each triangle is: that of its piece of the tile, and a piece is what most of the borders round it say
+  // (by their length: where two run into each other a corner's few centimetres may say something else)
+  const kind = new Uint8Array(T).fill(255), wall = new Map<number, number>(), next = (e: number) => (e % 3 === 2 ? e - 2 : e + 1);
   for (const e of kept) {
     const p = edges[2 * e], q = edges[2 * e + 1];
     wall.set(p * n + q, edgeKinds[e]);
-    wall.set(q * n + p, ((edgeKinds[e] & 15) << 4) | (edgeKinds[e] >> 4));
+    wall.set(q * n + p, ((edgeKinds[e] & 31) << 5) | (edgeKinds[e] >> 5));
   }
-  const stack: number[] = [];
-  for (let e = 0; e < tri.length; e++) {
-    const a = tri[e], b = tri[e % 3 === 2 ? e - 2 : e + 1], w = wall.get(a * n + b);
-    if (w === undefined) continue;
-    // the triangle's third corner: on the left of a → b or on the right
-    const o3 = tri[e % 3 === 0 ? e + 2 : e - 1], cross = (xs[b] - xs[a]) * (zs[o3] - zs[a]) - (zs[b] - zs[a]) * (xs[o3] - xs[a]);
-    const t = (e / 3) | 0;
-    if (kind[t] === 255) (kind[t] = cross < 0 ? w >> 4 : w & 15), stack.push(t);
+  /** the kind a border along a triangle's edge gives it; −1: none runs there */
+  const given = (e: number) => {
+    const a = tri[e], b = tri[next(e)], w = wall.get(a * n + b);
+    if (w === undefined) return -1;
+    // (the triangle's third corner: on the left of a → b or on the right)
+    const c = tri[e % 3 === 0 ? e + 2 : e - 1];
+    return (xs[b] - xs[a]) * (zs[c] - zs[a]) - (zs[b] - zs[a]) * (xs[c] - xs[a]) < 0 ? w >> 5 : w & 31;
+  };
+  // (a border that could not be kept leaves two pieces in one: there only what lies beside a border is sure of itself)
+  const sure: number[] = [], votes = new Float64Array(32);
+  if (lost) for (let e = 0; e < tri.length; e++) {
+    const k = given(e), t = (e / 3) | 0;
+    if (k >= 0 && kind[t] === 255) (kind[t] = k), sure.push(t);
   }
-  if (!stack.length) kind.fill(tile.mid);
-  while (stack.length) {
-    const t = stack.pop()!;
-    for (let k = 0; k < 3; k++) {
-      const e = 3 * t + k, f = twin[e];
-      if (f < 0 || kind[(f / 3) | 0] !== 255) continue;
-      if (wall.has(tri[e] * n + tri[e % 3 === 2 ? e - 2 : e + 1])) continue;
-      kind[(f / 3) | 0] = kind[t];
-      stack.push((f / 3) | 0);
+  for (let q = 0; q < sure.length; q++) for (let e = 3 * sure[q]; e < 3 * sure[q] + 3; e++) {
+    const o = twin[e] < 0 ? -1 : (twin[e] / 3) | 0;
+    if (o >= 0 && kind[o] === 255 && !wall.has(tri[e] * n + tri[next(e)])) (kind[o] = kind[sure[q]]), sure.push(o);
+  }
+  for (let s = 0; s < T; s++) {
+    if (kind[s] !== 255) continue;
+    const all = [s];
+    votes.fill(0);
+    kind[s] = tile.mid;
+    for (let q = 0; q < all.length; q++) for (let e = 3 * all[q]; e < 3 * all[q] + 3; e++) {
+      const k = given(e);
+      if (k >= 0) votes[k] += Math.hypot(xs[tri[next(e)]] - xs[tri[e]], zs[tri[next(e)]] - zs[tri[e]]);
+      else if (twin[e] >= 0 && kind[(twin[e] / 3) | 0] === 255) (kind[(twin[e] / 3) | 0] = tile.mid), all.push((twin[e] / 3) | 0);
     }
+    const most = Math.max(...votes);
+    if (most > 0) for (const t of all) kind[t] = votes.indexOf(most);
   }
-  for (let t = 0; t < T; t++) if (kind[t] === 255) kind[t] = tile.mid;
 
   // ---- how much each kind stands above the land at a border's points
   // (first where they meet the street's own parts: two parcels' border ends at a kerb as low as the kerb is there)
-  const lift = new Map<number, number>(), own = (k: number) => k <= KIND.island || k === KIND.void || k === KIND.water;
+  const lift = new Map<number, number>(), street = (k: number) => k <= KIND.island || k === KIND.void || k === KIND.water || k === KIND.wall;
   if (!o.flat) for (const inside of [false, true]) {
     const set = inside ? new Set(lift.keys()) : null;
     for (const e of kept) {
-      const l = edgeKinds[e] >> 4, r = edgeKinds[e] & 15;
-      if ((!own(l) && !own(r)) !== inside) continue;
+      const l = edgeKinds[e] >> 5, r = edgeKinds[e] & 31;
+      if ((!street(l) && !street(r)) !== inside) continue;
       for (const p of [edges[2 * e], edges[2 * e + 1]]) for (const [a, b] of [[l, r], [r, l]]) {
-        const v = raiseAt(a, b) * 100, k = p * 16 + a, now = lift.get(k);
+        const v = raiseAt(a, b) * 100, k = p * 32 + a, now = lift.get(k);
         if (!set?.has(k)) lift.set(k, now === undefined ? v : Math.max(now, v));
       }
     }
   }
-  const raise = (p: number, k: number) => (o.flat ? (k === KIND.water ? -50 : 0) : lift.get(p * 16 + k) ?? RAISE[k] * 100);
-  return { x: Float64Array.from(xs), z: Float64Array.from(zs), y: Float64Array.from(ys), tri, kind, raise, borders: tile.borders, lost };
+  const raise = (p: number, k: number) => told.get(p * 32 + k) ?? (o.flat ? (k === KIND.water ? -50 : 0) : lift.get(p * 32 + k) ?? RAISE[k] * 100), own = new Uint8Array(xs.length);
+  for (const q of told.keys()) own[q >> 5] = 1;
+  return { x: Float64Array.from(xs), z: Float64Array.from(zs), y: Float64Array.from(ys), tri, kind, raise, own, borders: tile.borders, lost };
 }
 
 /** what is laid in one piece, and so in one direction: pavements, a forecourt's slabs, a concrete yard */
@@ -304,20 +371,20 @@ const LAID = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3];
 /** … and of a forecourt: 0 granite, 1 pale tiles, 2 dark slabs, 3 brown bricks */
 const COURT = [0, 1, 3, 0, 1, 2, 3, 0, 1, 0, 3, 2];
 /** `corner`: the tile's corner in the city (m), for what is laid out over tiles */
-export function groundMesh(m: Mesh2 & { lost: number }, h: Heights, flat = false, corner: [number, number] = [0, 0]): GroundMesh {
+export function groundMesh(m: Mesh2 & { lost: number }, h: Relief, flat = false, corner: [number, number] = [0, 0]): GroundMesh {
   const n = m.x.length, T = m.kind.length, of = new Map<number, number>(), way = laid(m, flat);
   const pos: number[] = [], nor: number[] = [], kinds: number[] = [], index: number[] = [], ways: number[] = [];
   const vertex = (p: number, k: number, w = 0, s = 0) => {
-    const key = ((p * 16 + k) * 64 + w) * 4 + s;
+    const key = ((p * 32 + k) * 64 + w) * 4 + s;
     let v = of.get(key);
     if (v !== undefined) return v;
     of.set(key, (v = kinds.length));
     const x = m.x[p], z = m.z[p];
     pos.push(x / 100, (m.y[p] + m.raise(p, k)) / 100, z / 100);
-    // the land's own slope (over 4 m): the triangles' would show their edges
-    const dx = (h.at(x + 200, z) - h.at(x - 200, z)) / 400, dz = (h.at(x, z + 200) - h.at(x, z - 200)) / 400, l = Math.hypot(dx, 1, dz);
+    // the land's own slope (over 4 m): the triangles' would show their edges; at a step what its triangles say (below)
     if (k === KIND.water) nor.push(0, 1, 0);
-    else nor.push(-dx / l, 1 / l, -dz / l);
+    else if (m.own[p]) nor.push(0, 0, 0);
+    else nor.push(...upAt(h, x, z));
     kinds.push(k);
     ways.push((w / 64) * (Math.PI / 2), (s + 0.5) / 4);
     return v;
@@ -340,8 +407,17 @@ export function groundMesh(m: Mesh2 & { lost: number }, h: Heights, flat = false
     const a = vertex(m.tri[3 * t], k, w, s), b = vertex(m.tri[3 * t + 1], k, w, s), c = vertex(m.tri[3 * t + 2], k, w, s);
     if (turn) index.push(a, c, b);
     else index.push(a, b, c);
+    if (k === KIND.water || !(m.own[m.tri[3 * t]] | m.own[m.tri[3 * t + 1]] | m.own[m.tri[3 * t + 2]])) continue;
+    const w1 = tilt(m, t);
+    for (const [v, p] of [[a, m.tri[3 * t]], [b, m.tri[3 * t + 1]], [c, m.tri[3 * t + 2]]]) if (m.own[p]) (nor[3 * v] += w1[0]), (nor[3 * v + 1] += w1[1]), (nor[3 * v + 2] += w1[2]);
+  }
+  for (let v = 0; v < nor.length; v += 3) {
+    const l = Math.hypot(nor[v], nor[v + 1], nor[v + 2]);
+    if (l > 1e-6) (nor[v] /= l), (nor[v + 1] /= l), (nor[v + 2] /= l);
+    else nor[v + 1] = 1;
   }
   // upright faces: every edge between two kinds of which one stands higher
+  const faces: number[] = [];
   for (let t = 0; t < T; t++) for (let e = 0; e < 3; e++) {
     const p = m.tri[3 * t + e], q = m.tri[3 * t + ((e + 1) % 3)], k = m.kind[t];
     if (k === KIND.void || k === KIND.air) continue;
@@ -357,19 +433,73 @@ export function groundMesh(m: Mesh2 & { lost: number }, h: Heights, flat = false
     let ox = (z1 - z0) / l, oz = -(x1 - x0) / l;
     if ((m.x[c] / 100 - x0) * ox + (m.z[c] / 100 - z0) * oz > 0) (ox = -ox), (oz = -oz);
     pos.push(x0, (m.y[p] + a1) / 100, z0, x1, (m.y[q] + b1) / 100, z1, x1, (m.y[q] + b0) / 100 - 0.02, z1, x0, (m.y[p] + a0) / 100 - 0.02, z0);
-    for (let i = 0; i < 4; i++) nor.push(ox, 0, oz), kinds.push(KERB), ways.push(0, 0);
+    const high = Math.max(a1 - a0, b1 - b0) / 100, u0 = (x0 * (x1 - x0) + z0 * (z1 - z0)) / l;
+    const face = high <= TALL ? KERB : o === KIND.water ? BANK : o === KIND.ballast || k === KIND.ballast ? CUT : FACE, to = high > TALL ? faces : index;
+    for (let i = 0; i < 4; i++) nor.push(ox, 0, oz), kinds.push(face);
+    if (high > TALL) ways.push(u0, (a1 - a0) / 100, u0 + l, (b1 - b0) / 100, u0 + l, 0, u0, 0);
+    else ways.push(0, 0, 0, 0, 0, 0, 0, 0);
     // (front face outwards: (x1 − x0) × down · out > 0?)
     const front = (z1 - z0) * ox - (x1 - x0) * oz > 0;
-    if (front) index.push(v, v + 1, v + 2, v, v + 2, v + 3);
-    else index.push(v, v + 2, v + 1, v, v + 3, v + 2);
+    if (front) to.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    else to.push(v, v + 2, v + 1, v, v + 3, v + 2);
   }
   void n;
-  return { position: Float32Array.from(pos), normal: Float32Array.from(nor), kind: Uint8Array.from(kinds), way: Float32Array.from(ways), index: Uint32Array.from(index), lost: m.lost };
+  const lying = index.length;
+  for (const v of faces) index.push(v);
+  return { position: Float32Array.from(pos), normal: Float32Array.from(nor), kind: Uint8Array.from(kinds), way: Float32Array.from(ways), index: Uint32Array.from(index), lying, lost: m.lost };
+}
+
+/** Calls `put` for every cell of a raster (`n` × `n` over the tile) whose middle lies in triangle `t`: cell, place (cm), weights of the second and third corner. */
+export function overCells(m: Mesh2, t: number, n: number, put: (q: number, x: number, z: number, u: number, v: number) => void) {
+  const step = SIDE / n, a = m.tri[3 * t], b = m.tri[3 * t + 1], c = m.tri[3 * t + 2];
+  const ax = m.x[a], az = m.z[a], bx = m.x[b], bz = m.z[b], cx = m.x[c], cz = m.z[c], D = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+  if (!D) return;
+  for (let j = Math.max(0, Math.ceil(Math.min(az, bz, cz) / step - 0.5)); j <= Math.min(n - 1, Math.floor(Math.max(az, bz, cz) / step - 0.5)); j++) {
+    const z = (j + 0.5) * step;
+    // the stretch of this row inside the triangle
+    let x0 = Infinity, x1 = -Infinity;
+    for (const [px, pz, qx, qz] of [[ax, az, bx, bz], [bx, bz, cx, cz], [cx, cz, ax, az]]) {
+      if (pz === qz || z < Math.min(pz, qz) || z > Math.max(pz, qz)) continue;
+      const x = px + ((qx - px) * (z - pz)) / (qz - pz);
+      (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x));
+    }
+    for (let i = Math.max(0, Math.ceil(x0 / step - 0.5)); i <= Math.min(n - 1, Math.floor(x1 / step - 0.5)); i++) {
+      const x = (i + 0.5) * step;
+      put(j * n + i, x, z, ((x - ax) * (cz - az) - (z - az) * (cx - ax)) / D, ((bx - ax) * (z - az) - (bz - az) * (x - ax)) / D);
+    }
+  }
+}
+/** the lattice may bend this much under a face before the face's own height counts (cm) */
+const BENT = 5;
+/**
+ * How a triangle's surface lies over the lattice (cm): `up` as its kind of ground stands above it, `off` how far the
+ * face itself lies off it. That counts beside a step (`own`), and wherever a corner of the lattice under it is another
+ * street's: the lattice bends there, the face does not.
+ */
+export function standing(m: Mesh2, h: Relief, t: number) {
+  const k = m.kind[t], [a, b, c] = [m.tri[3 * t], m.tri[3 * t + 1], m.tri[3 * t + 2]], own = !!(m.own[a] | m.own[b] | m.own[c]);
+  const ra = m.raise(a, k), rb = m.raise(b, k), rc = m.raise(c, k), ya = m.y[a], yb = m.y[b], yc = m.y[c];
+  return {
+    own,
+    up: (u: number, v: number) => ra + (rb - ra) * u + (rc - ra) * v,
+    off: (x: number, z: number, u: number, v: number) => {
+      const d = ya + (yb - ya) * u + (yc - ya) * v - h.at(x, z);
+      return own || Math.abs(d) > BENT ? d : 0;
+    },
+  };
+}
+
+/** the way up from one triangle as it lies, as long as it is wide (cm²) */
+export function tilt(m: Mesh2, t: number): [number, number, number] {
+  const k = m.kind[t], [a, b, c] = [m.tri[3 * t], m.tri[3 * t + 1], m.tri[3 * t + 2]], y = (p: number) => m.y[p] + m.raise(p, k);
+  const ux = m.x[b] - m.x[a], uy = y(b) - y(a), uz = m.z[b] - m.z[a], vx = m.x[c] - m.x[a], vy = y(c) - y(a), vz = m.z[c] - m.z[a];
+  const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+  return ny < 0 ? [-nx, -ny, -nz] : [nx, ny, nz];
 }
 
 const twins = new WeakMap<object, Int32Array>();
 /** the triangle on the other side of edge `e` of triangle `t`, −1 at the tile's side */
-function beside(m: Mesh2, t: number, e: number) {
+export function beside(m: Mesh2, t: number, e: number) {
   let w = twins.get(m);
   if (!w) {
     const n = m.x.length, seen = new Map<number, number>();

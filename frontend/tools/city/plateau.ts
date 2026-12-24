@@ -40,6 +40,9 @@ export interface RoadArea {
   holes: Ring[];
   /** heights above the sea per point of `ring` (LOD3 only) */
   y?: number[];
+  /** the expressway's own (Road_function 5, 都市高速道路), wherever it runs; how that stretch of road is built if not on plain ground (RoadStructureAttribute_sectionType: 2, 7 viaduct, 3 bridge, 5 underpass, 6 tunnel) */
+  express?: true;
+  built?: number;
 }
 
 export interface Furniture {
@@ -146,12 +149,13 @@ export function* roadAreas(file: string): Generator<RoadArea> {
       }
       return out;
     };
+    const how = +(pick(s, 'uro:sectionType') ?? 1), of = { ...(+(pick(s, 'tran:function') ?? 0) === 5 ? { express: true as const } : {}), ...(how === 1 || how === 4 ? {} : { built: how }) };
     const i1 = s.indexOf('<tran:lod1MultiSurface>');
-    if (i1 >= 0) for (const p of polygons(s.slice(i1, s.indexOf('</tran:lod1MultiSurface>', i1)))) yield { kind: 0, lod: 1, ring: p.ring, holes: p.holes };
+    if (i1 >= 0) for (const p of polygons(s.slice(i1, s.indexOf('</tran:lod1MultiSurface>', i1)))) yield { kind: 0, lod: 1, ring: p.ring, holes: p.holes, ...of };
     for (const a of [...at('TrafficArea'), ...at('AuxiliaryTrafficArea')]) {
       const kind = +(pick(a, 'tran:function') ?? 0);
       const lod = a.includes('<tran:lod3MultiSurface') ? 3 : 2;
-      for (const p of polygons(a)) yield { kind, lod, ring: p.ring, holes: p.holes, ...(lod === 3 ? { y: p.y } : {}) };
+      for (const p of polygons(a)) yield { kind, lod, ring: p.ring, holes: p.holes, ...(lod === 3 ? { y: p.y } : {}), ...of };
     }
   }
 }

@@ -41,6 +41,9 @@ export class PhysicsWorld {
     this.track = track;
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = PHYSICS_DT;
+    // After every step Rapier (0.21) goes over all bodies and colliders seven times, looking for soft bodies that were
+    // torn: 0.3-1 ms a frame in the town, and there are none. (Whatever is removed is taken off its lists at once.)
+    this.world.mapNewSoftBodies = () => {};
     if (bare) return;
 
     const road = buildRoadCollider(track);

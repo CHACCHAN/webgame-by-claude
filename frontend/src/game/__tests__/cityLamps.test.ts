@@ -14,12 +14,17 @@ interface Lamp {
   high: number;
 }
 /** what the shader is told of these lamps when somebody stands at the middle of the place */
-function field(lamps: Lamp[], way: [number, number][] = [[0, 0]], most?: number) {
-  const data = new Uint8Array(ROW * (TABLE_ROW + 4) * 4), frame = { x0: 0, z0: 0 };
+function field(lamps: Lamp[], way: [number, number][] = [[0, 0]], most?: number, share?: number) {
+  const data = new Uint8Array(ROW * (TABLE_ROW + 4) * 4), frame = { x0: 0, z0: 0 }, shown = { calls: 0, early: 0 };
   const near = { key: 't', x: 0, z: 0, data: { lamps: Float32Array.from(lamps.flatMap((l) => [l.x, l.high, l.z, 1, l.level, l.high])), sights: new Uint8Array(lamps.length * SIGHT_BYTES).fill(255), depths: null } };
   const city = new CityLamps({ near: new Map([['t', near]]) } as unknown as CityStream, most);
   city.reset();
-  for (const [x, z] of way) city.update(new THREE.Vector3(x, 0, z), { atlas: { data, lampShadows: false, patch: () => {} }, adopt: (_: unknown, l: { x0: number; z0: number }) => Object.assign(frame, l) } as unknown as LampField);
+  const to = { atlas: { data, lampShadows: false, patch: () => {} }, adopt: (_: unknown, l: { x0: number; z0: number }) => Object.assign(frame, l) } as unknown as LampField;
+  for (const [x, z] of way) for (let before = data.slice(); ; before = data.slice()) {
+    shown.calls++;
+    if (city.update(new THREE.Vector3(x, 0, z), to, share)) break;
+    if (before.some((v, i) => v !== data[i])) shown.early++;
+  }
   const word = (o: number) => (data[o] * 256 + data[o + 1]) / 65535, side = TOWN_SIZE * SIGHT;
   // (a lamp's number in the table is its place in the list plus one)
   const of = (id: number): Lamp => {
@@ -33,7 +38,7 @@ function field(lamps: Lamp[], way: [number, number][] = [[0, 0]], most?: number)
     if (n >= 0) expect(ids.slice(n).some(Boolean), 'a gap ends the shader\'s walk').toBe(false);
     return ids.filter(Boolean).map(of);
   };
-  return { cell, data };
+  return { cell, data, shown };
 }
 const light = (list: Lamp[], x: number, z: number) => list.reduce((s, l) => {
   const d = Math.hypot(x - l.x, z - l.z);
@@ -83,6 +88,15 @@ describe('the lamps round the player', () => {
       // (of two that give a place the same either may be the one it keeps)
       expect(Math.abs(light(p, x, z) - light(q, x, z))).toBeLessThanOrEqual(0.005 * light(q, x, z));
     }
+  });
+
+  it('while driving it is made a few lamps at a time, and what is shown stays whole until the new one is', () => {
+    const way: [number, number][] = [[-100, 0], [-60, 0], [0, 0]], { data, shown } = field(junction, way, undefined, 5), at = field(junction, way);
+    expect(data.every((v, i) => v === at.data[i])).toBe(true);
+    expect(shown.early).toBe(0);
+    // (the first comes at once; then the choice, 24 lamps by fives, and the frame that shows them)
+    expect(shown.calls).toBe(1 + 2 * (1 + 5 + 1));
+    expect(at.shown.calls).toBe(3);
   });
 
   it('a lamp whose light does not reach a place is not listed there, and the table holds what the shader reads', () => {

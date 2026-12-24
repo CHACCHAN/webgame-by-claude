@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { mergeAttributes } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CarId } from '../vehicle/carSpecs';
 import { baked } from './mergeParts';
+import { asset } from '../../files';
 
 /** Textures, vertex shading, simplification and light positions are baked by tools/traffic-models.ts. */
 export type TrafficPart = 'paint' | 'gloss' | 'matte' | 'lamp';
@@ -26,6 +27,9 @@ export interface TrafficModel {
   tyres: { foot: THREE.Vector3; halfWidth: number }[];
   /** pop-up headlamps (the glare is warm halogen) */
   popUps: boolean;
+  /** They are modelled raised. What folds with them (1 per vertex, in the order of `vertices`), and how: the axis across
+   * the car, y and z in metres, and the angle about +X that closes them. */
+  pods: { on: Uint8Array; y: number; z: number; closed: number } | null;
 }
 
 const cache = new Map<CarId, TrafficModel>();
@@ -42,7 +46,7 @@ export async function loadTrafficModels(ids: readonly CarId[]) {
     if (cache.has(id)) return;
     let job = pending.get(id);
     if (!job) {
-      job = loader.loadAsync(`/models/traffic/${id}.glb`)
+      job = loader.loadAsync(asset(`/models/traffic/${id}.glb`))
         .then(({ scene }) => { cache.set(id, readModel(id, scene)); })
         .catch((err) => console.warn(`traffic model ${id} unavailable`, err))
         .finally(() => pending.delete(id));
@@ -53,10 +57,10 @@ export async function loadTrafficModels(ids: readonly CarId[]) {
 }
 
 function readModel(id: CarId, scene: THREE.Group): TrafficModel {
-  const { headlights, taillights, popUps, feet, glare } = scene.userData;
+  const { headlights, taillights, popUps, fold, feet, glare } = scene.userData;
   const tyres = (feet ?? []).map(([x, z, w]: number[]) => ({ foot: new THREE.Vector3(x, 0, z), halfWidth: w }));
   const lights = (pair: number[][]) => pair.map((xyz) => new THREE.Vector3().fromArray(xyz));
-  const parts: TrafficModel['parts'] = {};
+  const parts: TrafficModel['parts'] = {}, marks: Partial<Record<TrafficPart, ArrayLike<number>>> = {};
   scene.updateMatrixWorld(true);
   scene.traverse((o) => {
     const mesh = o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
@@ -70,6 +74,9 @@ function readModel(id: CarId, scene: THREE.Group): TrafficModel {
       for (let i = 0; i < color.length; i++) color[i] *= TRAFFIC_LAMP_GAIN;
     }
     geo.computeBoundingSphere();
+    // Kept beside the attributes: one more on two of the nine would be another shader for them.
+    if (fold) marks[part] = geo.getAttribute('_pod').array;
+    geo.deleteAttribute('_pod');
     parts[part] = geo;
   });
   if (scene.userData.id !== id || TRAFFIC_PARTS.some((p) => !parts[p])) throw new Error(`incomplete traffic car: ${id}`);
@@ -87,8 +94,9 @@ function readModel(id: CarId, scene: THREE.Group): TrafficModel {
       start = end;
     }
   }
+  const pods = fold ? { on: Uint8Array.from(TRAFFIC_PARTS.flatMap((p) => Array.from(marks[p]!))), y: fold[0], z: fold[1], closed: fold[2] } : null;
   return {
-    id, parts, vertices, popUps, tyres,
+    id, parts, vertices, popUps, pods, tyres,
     headlights: lights(headlights), taillights: lights(taillights), glare: lights(glare ?? [...headlights, ...taillights]),
   };
 }

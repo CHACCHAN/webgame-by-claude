@@ -1,5 +1,5 @@
 import { AnalyticLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
-import { Break, If, Loop, ambientOcclusion, cameraViewMatrix, clamp, float, floor, getDistanceAttenuation, int, ivec2, max, min, mix, normalWorld, positionWorld, renderGroup, smoothstep, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Break, If, Loop, abs, ambientOcclusion, cameraViewMatrix, clamp, float, floor, getDistanceAttenuation, int, ivec2, max, min, mix, normalWorld, positionWorld, renderGroup, smoothstep, step, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { cityGlow } from './cityLight';
 import { BEAM_SHAPE, FIELD_LAMPS, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, LampField, TOWN_LAMPS } from './lampField';
 import { CELLS_ROW, FIELD_SIZE, TABLE_ROW } from './lightAtlas';
@@ -9,6 +9,9 @@ import { filmImages, isFilm } from './wetRoad';
 import { rearIrradiance } from './rearGround';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** how bright a lamp's image in a window is at most (its lens is drawn with 22: `City.setLook`) */
+export const LAMP_GLINT = 6;
 
 /**
  * The shader side of `LampField`: the pixel's cell of the grid names up to four lamps (in a town eight), and each of
@@ -55,12 +58,15 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     const P: N = positionWorld;
     const colour: N = (this as unknown as { colorNode: N }).colorNode;
     const material = builder.material;
-    const userData = material.userData as { lampBeam?: number; lampImage?: boolean; lampSoft?: number };
+    const userData = material.userData as { lampBeam?: number; lampImage?: boolean; lampSoft?: number; lampGlint?: number };
     const pool = Number(userData.lampBeam ?? 0);
     // A street tree's crown reaches round the lamp's head. It is no wall: what little stands right there is shaded by
     // the leaves about it and did not burn out white (`userData.lampSoft`, m: as if the lamp hung that far to its side).
     const soft = Number(userData.lampSoft ?? 0);
-    const context = builder.context as unknown as { irradiance: N; lightingModel: { clearcoat?: boolean } };
+    // A window pane or a car's clear coat shows a lamp as a point light's highlight: a spot eighty times as bright as the
+    // lamp's own lens is drawn, and the bloom made a sun of it. (`userData.lampGlint`: the most its image can have)
+    const glint = Number(userData.lampGlint ?? 0);
+    const context = builder.context as unknown as { irradiance: N; lightingModel: { clearcoat?: boolean; clearcoatSpecularDirect: N }; reflectedLight: { directSpecular: N } };
     const lightsNode = (builder as unknown as { lightsNode: { setupDirectLight(b: NodeBuilder, n: unknown, d: unknown): void } }).lightsNode;
     // A material that shows the lamps as what they are in a mirror (`userData.lampImage`: a car's clear coat and its
     // glass, `carSurface.ts`) gets no clear-coat highlight from here: a point light's is one burning pixel in a
@@ -73,8 +79,12 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     const coat = (userData.lampImage === true || film) && model.clearcoat === true;
     // the vehicles' shade (`vehicleShade.ts`: a ground with the pool and the sky's shade as its `aoNode`)
     const shaded = pool > 0 && takesVehicleShade(material);
-    eachLamp(this.light!, P, this.field, (fixture, tint, id) => {
+    // (asked for before the `If` that uses it)
+    const lies: N = (normalWorld as N).y.toVar();
+    eachLamp(this.light!, P, this.field, (fixture, tint, id, hall) => {
       const up: N = fixture.sub(P).toVar();
+      // (a tunnel's lamp hangs over its ceiling: the street that runs a hand over that gets none of it)
+      tint = tint.mul(float(1).sub(step(up.y, 2.6).mul(step(0.4, lies)).mul(hall))).toVar();
       const to: N = up.sub(vec3(0, LAMP_LIGHT_DROP, 0));
       const far: N = to.length().toVar();
       if (this.light!.atlas.lampShadows) {
@@ -85,11 +95,16 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
       const cut: N = mix(this.spill, 1, smoothstep(0, LAMP_CUT.sine, to.y.div(far.max(1e-3))));
       const through: N = shaded ? lampShade(P, fixture) : null;
       if (coat) model.clearcoat = false;
+      const lobes: N[] = glint ? [context.reflectedLight.directSpecular, ...(model.clearcoat ? [model.clearcoatSpecularDirect] : [])] : [], before = lobes.map((lobe) => lobe.toVar());
       lightsNode.setupDirectLight(builder, this, {
         lightDirection: (cameraViewMatrix as N).mul(vec4(to, 0)).xyz.normalize(),
         lightColor: colour.mul(tint).mul(through ? fade.mul(cut).mul(through) : fade.mul(cut)),
       });
       if (coat) model.clearcoat = true;
+      lobes.forEach((lobe, i) => {
+        const image: N = lobe.sub(before[i]).toVar(), over: N = max(max(image.x, image.y), image.z).div(glint);
+        lobe.assign(before[i].add(image.div(over.mul(over).add(1).sqrt())));
+      });
       if (pool > 0) {
         const light: N = lampPool(up, normalWorld, tint).mul(this.beam.mul(pool));
         // (the pool is the lamp's own light, not light from around: the occlusion three.js lays on the sum of
@@ -132,7 +147,7 @@ export function fieldUniforms(l: LampField): FieldUniforms {
  * (`most`: no more than these). The named loop variable must stay distinct from
  * the vehicle boxes' inner loop.
  */
-export function eachLamp(light: LampField, P: N, u: FieldUniforms, visit: (fixture: N, tint: N, id: N) => void, most = TOWN_LAMPS) {
+export function eachLamp(light: LampField, P: N, u: FieldUniforms, visit: (fixture: N, tint: N, id: N, hall: N) => void, most = TOWN_LAMPS) {
   const atlas = light.atlas.texture;
   const { frame, scale, size } = u;
   const cell: N = ivec2(clamp(floor(P.xz.sub(frame.xy).mul(frame.z)) as N, 0, size.sub(1)) as N).add(ivec2(0, CELLS_ROW)).toVar();
@@ -152,7 +167,10 @@ export function eachLamp(light: LampField, P: N, u: FieldUniforms, visit: (fixtu
       const a: N = (textureLoad(atlas, ivec2(id, TABLE_ROW)) as N).toVar();
       const b: N = (textureLoad(atlas, ivec2(id, TABLE_ROW + 1)) as N).toVar();
       const fixture: N = vec3(frame.x.add(a.rg.dot(word).mul(scale.x)), scale.y.add(b.rg.dot(word).mul(scale.z)), frame.y.add(a.ba.dot(word).mul(scale.x))).toVar();
-      visit(fixture, mix(u.warm, u.cool, b.b).mul(b.a).toVar(), id);
+      // (a tone in the middle says: a tunnel's lamp. It is put over the ceiling, for the evenness of a row of them, and
+      // what lies up there gets none of its light: `city/tunnels.ts` `RISE`)
+      const hall: N = step(abs(b.b.sub(0.5)), 0.25), below: N = mix(float(1), smoothstep(1.8, 2.05, fixture.y.sub(P.y)), hall);
+      visit(fixture, mix(u.warm, u.cool, b.b).mul(b.a).mul(below).toVar(), id, hall);
     });
   });
 }
