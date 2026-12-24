@@ -258,56 +258,59 @@ railways wait for a model of theirs.
 ## 5. The loose things of the streets
 
 Bicycles, boards before shops, lit stands, banners, plants, beer crates, barrels, refuse under its net, cones, rubber
-poles, umbrella stands: 21 kinds that stand about and can be knocked over (`src/game/city/things/`). **They are behind the
-release switch `citythings`** (`release.ts`, `config/game.php`; off until the owner has seen `docs/visuals/city/things-sheet.jpg`
-and `things-streets.jpg`): without it a tile holds not a byte of them and nothing is loaded, built or drawn. A check build
-has them with `VITE_CITYTHINGS=1 npm run build`, a tool or a test with `CITYTHINGS=1`; the workers are told with their
-greeting (`Hello.strewn`), `buildNear` takes it as its last argument. At quality low there are none.
+poles, umbrella stands: 21 kinds that stand about and can be knocked over (`src/game/city/things/`). **They are behind
+the release switch `citythings`** (`release.ts`, `config/game.php`; off until the owner has seen
+`docs/visuals/city/things-sheet.jpg` and `things-streets.jpg`): without it a tile holds not a byte of them and nothing
+is loaded, built or drawn. A check build has them with `VITE_CITYTHINGS=1 npm run build`, a tool or a test with
+`CITYTHINGS=1`; the workers are told with their greeting (`Hello.strewn`), `buildNear` takes it as its last argument. At
+quality low there are none.
 
-**Which** (`kinds.ts`: size and weight of each, and where the figures are from). What the ward's streets show; each is as
-large and as heavy as a real one. **Where** (`strew.ts`, in the tiles' workers, from the survey and dice that belong to the
-place: the same for everybody). While the houses are built they tell what is before them (`spots.ts`: doors, panes, gates,
-stairs, places for cars, machines). A thing stands on private ground or reaches at most 0.9 m out from a wall; on a
-pavement else only in the 1.2 m behind the kerb where the poles are, so the middle is free for those who walk; in a lane
-without a pavement it stands up to 0.62 m out on the road, if a car still gets past. Never on tactile paving, a crossing or
-the pavement before it, never before a door, a gate, a garage, a stair, a machine or a stop, never on ground steeper than
-13 %, never through a wall, a pole, a fence or another thing (`Room`), never where one of the town's cars stands parked
-(`Things.parked`). The time of day and the weather switch groups on and off, a lower quality leaves some out: a thing is
-never somewhere else. Refuse is out in the morning only (a few heaps by night where the bars are), boards and lit stands from
-the evening on, umbrella stands when it rains.
+**Which** (`kinds.ts`: size and weight of each, and where the figures are from). What the ward's streets show; each is
+as large and as heavy as a real one. **Where** (`strew.ts`, in the tiles' workers, from the survey and dice that belong
+to the place: the same for everybody). While the houses are built they tell what is before them (`spots.ts`: doors,
+panes, gates, stairs, places for cars, machines). A thing stands on private ground or reaches at most 0.9 m out from a
+wall; on a pavement else only in the 1.2 m behind the kerb where the poles are, so the middle is free for those who
+walk; in a lane without a pavement it stands up to 0.62 m out on the road, if a car still gets past. Never on tactile
+paving, a crossing or the pavement before it, never before a door, a gate, a garage, a stair, a machine or a stop, never
+on ground steeper than 13 %, never through a wall, a pole, a fence or another thing (`Room`), never where one of the
+town's cars stands parked (`Things.parked`). The time of day and the weather switch groups on and off, a lower quality
+leaves some out: a thing is never somewhere else. Refuse is out in the morning only (a few heaps by night where the bars
+are), boards and lit stands from the evening on, umbrella stands when it rains.
 
 @@COUNTS@@
 
 `CITYTHINGS=1 npx tsx tools/city/things.ts` counts them by quarter, `… things.ts 靖国通り 大久保通り` along streets.
 
-**How they are drawn** (`Things.ts`, `ThingsView.ts`, `shapes.ts`). All shapes lie in one table of corners, in pieces of 32
-triangles; a thing is a record of 16 numbers in a texture; a frame's picture is a list of (thing, piece). So whatever stands
-about is four draw calls: what is solid, what is thinner than a pixel or lets light through (spokes, wire, nets: blended, a
-cut-out of them flickers), what throws a shadow, and the dark on the ground. No mesh, material, texture or light per thing
-or per tile, nothing made while driving; three levels of detail; small ones go from 45 m, tall ones at 110 m, pixel by
-pixel. A tile's things have records only while it is within 122 m (`ENTER`, `LEAVE`; `cityThingsView.test.ts` holds the
-densest place against `MOST_THINGS`, `MOST_DRAWN`, `MOST_CAST`). They take the light of their place as the street furniture
-does. A lit stand shines as the signs on the houses do (`FACADE.sign`) and gives no light. The street lamps have no shadow
-maps of what is loose: the ground under a thing is darkened by a soft patch, and by its shade in the light of the one lamp
-that lights its place most (`ThingsView.dark`; height and density of each kind in `UNDER`, `Things.ts`). They are not in the
-cars' mirror images.
+**How they are drawn** (`Things.ts`, `ThingsView.ts`, `shapes.ts`). All shapes lie in one table of corners, in pieces of
+32 triangles; a thing is a record of 16 numbers in a texture; a frame's picture is a list of (thing, piece). So whatever
+stands about is four draw calls: what is solid, what is thinner than a pixel or lets light through (spokes, wire, nets:
+blended, a cut-out of them flickers), what throws a shadow, and the dark on the ground. No mesh, material, texture or
+light per thing or per tile, nothing made while driving; three levels of detail; small ones go from 45 m, tall ones at
+110 m, pixel by pixel. A tile's things have records only while it is within 122 m (`ENTER`, `LEAVE`;
+`cityThingsView.test.ts` holds the densest place against `MOST_THINGS`, `MOST_DRAWN`, `MOST_CAST`). They take the light
+of their place as the street furniture does. A lit stand shines as the signs on the houses do (`FACADE.sign`); its light
+on the pavement is worked into the tile's light map as theirs is, and stays there when the stand has fallen. The street
+lamps have no shadow maps of what is loose: the ground under a thing is darkened by a soft patch, and by its shade in
+the light of the one lamp that lights its place most (`ThingsView.dark`; height and density of each kind in `UNDER`,
+`Things.ts`). They are not in the cars' mirror images.
 
 **Knocked over** (`Shoves.ts`, on Rapier's bodies in the town's own world; its header says why it is made as it is). A
-vehicle never meets a thing with its own body, it would ride up on it or jam: every vehicle pushes a *blade* before it, a
-kinematic body round as its nose, that meets nothing but things (`GROUP_THING`), and what that costs is taken off the
+vehicle never meets a thing with its own body, it would ride up on it or jam: every vehicle pushes a *blade* before it,
+a kinematic body round as its nose, that meets nothing but things (`GROUP_THING`), and what that costs is taken off the
 player's own speed, never more than 1.6 m/s in all. A cone is not felt, a row of bicycles is. Things within reach of a
-vehicle (≤ 64 at once, only near one) have a body that waits outside the physics (disabled, not asleep) and becomes part of it in the
-step in which something touches it; what falls against the next one starts that too. What a vehicle pushes along for longer
-goes under it. Rubber poles bend and come up again. Other players' vehicles and the town's own cars knock things over as
-well, within 45 m of the player. **Nothing of it is sent:** what lies on one's own screen is one's own, and it stands again
-once its place and the place where it lies have been out of sight for 14 s. In the photo mode and in a pause everything
-stands still. What is heard (`knocks.ts`: short knocks by material, worked out, no recordings) goes through the effects' bus
-under the vehicle's own sound.
+vehicle (≤ 64 at once, only near one) have a body that waits outside the physics (disabled, not asleep) and becomes part
+of it in the step in which something touches it; what falls against the next one starts that too. What a vehicle pushes
+along for longer goes under it. Rubber poles bend and come up again. Other players' vehicles and the town's own cars
+knock things over as well, within 45 m of the player. **Nothing of it is sent:** what lies on one's own screen is one's
+own, and it stands again once its place and the place where it lies have been out of sight for 14 s. In the photo mode
+and in a pause everything stands still. What is heard (`knocks.ts`: short knocks by material, worked out, no recordings)
+goes through the effects' bus under the vehicle's own sound.
 
 @@NUMBERS@@
 
-**After a change.** Of a shape: `BLENDER=<bin> node tools/blender-models.cjs things` (`tools/blender/things/`). Of a picture:
-`FONTS=<dir> node tools/city/things-atlas.cjs`. Of a sound: `npx tsx tools/city/knocks-wav.ts [<dir>]`, against the figures of
-`tools/rain-mix.ts`. Of where they stand: `cityThings.test.ts`, `things.ts`. Of what vehicles do: `cityShoves.test.ts`. Look at
-it with `node tools/city/things-sheet.cjs kinds|streets <out.jpg> [<views.json>]` on a build that has them. Live:
-`game.city.things.count`, `.shoves.count`, `.tune` (how dark, how bright a lit stand, the wind).
+**After a change.** Of a shape: `BLENDER=<bin> node tools/blender-models.cjs things` (`tools/blender/things/`). Of a
+picture: `FONTS=<dir> node tools/city/things-atlas.cjs`. Of a sound: `npx tsx tools/city/knocks-wav.ts [<dir>]`, against
+the figures of `tools/rain-mix.ts`. Of where they stand: `cityThings.test.ts`, `things.ts`. Of what vehicles do:
+`cityShoves.test.ts`. Look at it with `node tools/city/things-sheet.cjs kinds|streets <out.jpg> [<views.json>]` on a
+build that has them. Live: `game.city.things.count`, `.shoves.count`, `.tune` (how dark, how bright a lit stand, the
+wind).

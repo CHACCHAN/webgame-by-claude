@@ -33,7 +33,7 @@ const CELLS = [
   ...Array.from({ length: 8 }, (_, i) => [`leaf${i}`, 256, 256]),
   ['spokes', 256, 256], ['mesh', 256, 256], ['bag0', 256, 256], ['bag1', 256, 256], ['net', 256, 256],
   ['crate0', 256, 176], ['crate1', 256, 176], ['crate2', 256, 176], ['crateend', 208, 176], ['cratetop', 176, 144],
-  ['cone', 64, 192], ['cone1', 64, 192], ['post', 64, 192], ['bar', 256, 48], ['bin', 128, 256], ['carton', 192, 128], ['cartontop', 192, 128], ['fish', 192, 80], ['chalkledge', 128, 32],
+  ['cone', 64, 192], ['cone1', 64, 192], ['post', 64, 192], ['bar', 256, 48], ['bin', 128, 256], ['bin1', 128, 256], ['carton', 192, 128], ['cartontop', 192, 128], ['fish', 192, 80], ['chalkledge', 128, 32],
   ...SWATCHES.map((n) => [n, 128, 128]),
 ];
 
@@ -263,8 +263,12 @@ async function draw(at, S, signs) {
   };
   band('cone', '#e0421a', [[0.42, 0.6], [0.74, 0.86]], 0.94), band('cone1', '#eceae6', [], 0.94, 1), band('post', '#e6501c', [[0.3, 0.42], [0.54, 0.66], [0.78, 0.9]], 1);
   each('bar', (u, v, r, gg, b) => { const s = ((u * 9 + v * 0.55) % 1) < 0.5, d = 0.45 * smooth(0.4, 0.9, fbm(u * 24, v * 4, 4, 206)); return { c: mix(s ? [238, 186, 20] : [26, 25, 25], [82, 74, 64], d), a: 1, h: 0, r: 0.5 + 0.2 * d, m: 0 }; });
-  cell('bin', (c, w, h) => { c.fillStyle = '#4b5a63', c.fillRect(0, 0, w, h), (c.fillStyle = '#e9ebe8'), c.fillRect(12, h * 0.2, w - 24, h * 0.3), text(c, 'びん・かん', 18, h * 0.225, w - 36, h * 0.075, 'kaku', '#1f4f9c', { stretch: 1.5 }), text(c, 'ペットボトル', 18, h * 0.315, w - 36, h * 0.07, 'kaku', '#1f4f9c', { stretch: 1.5 }), text(c, '一般のごみは入れないでください', 18, h * 0.42, w - 36, h * 0.035, 'kakub', '#a3130f', { stretch: 1.6 }); });
-  each('bin', (u, v, r, gg, b, i, j) => { const d = 0.5 * smooth(0.45, 0.95, fbm(u * 5, v * 8, 4, 211)) * (0.4 + 0.6 * v); return { c: mix([r, gg, b], [58, 52, 46], d), a: 1, h: 0.3 * hash(i, j, 212), r: 0.5 + 0.2 * d, m: 0 }; });
+  // (the bin beside a drinks machine, two makers': a white plate with a coloured head)
+  for (const [n, what, how, ink] of [['bin', 'びん・かん', 'ペットボトル', '#1f4f9c'], ['bin1', '空き容器入れ', 'びん・かん・ペット', '#a8420c']]) cell(n, (c, w, h) => {
+    c.fillStyle = '#4b5a63', c.fillRect(0, 0, w, h), (c.fillStyle = '#e9ebe8'), c.fillRect(12, h * 0.2, w - 24, h * 0.3), (c.fillStyle = ink), c.fillRect(12, h * 0.2, w - 24, h * 0.125);
+    text(c, what, 18, h * 0.222, w - 36, h * 0.08, 'kaku', '#f4f4ee', { stretch: 1.5 }), text(c, how, 18, h * 0.35, w - 36, h * 0.05, 'kaku', ink, { stretch: 1.5 }), text(c, '一般のごみは入れないでください', 18, h * 0.438, w - 36, h * 0.034, 'kakub', '#a3130f', { stretch: 1.6 });
+  });
+  for (const n of ['bin', 'bin1']) each(n, (u, v, r, gg, b, i, j) => { const d = 0.5 * smooth(0.45, 0.95, fbm(u * 5, v * 8, 4, 211)) * (0.4 + 0.6 * v); return { c: mix([r, gg, b], [58, 52, 46], d), a: 1, h: 0.3 * hash(i, j, 212), r: 0.5 + 0.2 * d, m: 0 }; });
 
   // ------------------------------------------------------------------ leaves: seen from the side, growing up from the foot of the cell
   const leaf = (c, x, y, len, wid, a, tone, { tip = 0.5, vein = true, light = 1, bend = 0 } = {}) => {
