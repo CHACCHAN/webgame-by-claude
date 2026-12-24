@@ -146,7 +146,8 @@ def bonnet(L, holes=()):
 
 
 def lid(L):
-    loop = sk.chain((L['lid_side'], GAP), (cut(L['front_edge'], lo=0.36)[::-1], NOSE), (L['lid_in'][::-1], GAP))
+    side = raw(0.0026, 0.0150, gap=0.0021)                                 # (it stands in the light when it is up: a painted flange, no gap's floor)
+    loop = sk.chain((L['lid_side'], side), (cut(L['front_edge'], lo=0.36)[::-1], NOSE), (L['lid_in'][::-1], side))
     return pk.panel(LO, TOP_CHART, loop)
 
 

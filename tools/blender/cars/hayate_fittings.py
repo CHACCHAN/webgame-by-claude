@@ -323,8 +323,6 @@ def pods(soup, L):
             soup.add(mat, (p, n, t), uv=uv, node=node, group='pods', mirror=node == 'popup_r')
     lid = P.lid(L)
     pod('paint', lid, closed=True)
-    far = lid.rings[0]['end']
-    pod('paint', K.out_of(pk.loft(np.array([far, far - LO.normal(far) * 0.0100]), True, deg=40)), closed=True)
     o = np.array(sk.rounded(SMOKE, [0.0045] * 4, 4))
     line = LO.seen(o[:, 0], o[:, 1], 'z', 1, far=2.6)
     p = pk.panel(LO, FACE, fk.loop_of(fk.dense(line, 0.012), raw(0.0024, 0.0200, seg=2)), h=0.05, tol=0.0003, bend=3.0, turn=24)
@@ -726,7 +724,7 @@ def mirrors(soup, L):
     back = np.vstack([R[:, 0], R[::-1, -1]])
     rim = [back, *(np.column_stack([np.array([0.8530, 0.9405]) + (back[:, :2] - [0.8530, 0.9405]) * np.array(k), back[:, 2] + z]) for k, z in (((0.975, 0.955), -0.0015), ((0.90, 0.83), -0.0005), ((0.885, 0.805), 0.0070)))]
     put(soup, 'bumper_black', fk.facing(pk.loft(np.array(rim), True, deg=40), (0, 0, -1)), 'mirror')
-    put(soup, 'mirror', fk.facing(pk.polygon(rim[-1]), (0, 0, -1)), 'mirror')
+    put(soup, 'mirror_chrome', fk.facing(pk.polygon(rim[-1]), (0, 0, -1)), 'mirror')
     # the triangle
     o = np.array(sk.rounded([(0.5780, 0.8580), (0.5000, 0.9310), (0.4640, 0.9460), (0.3900, 0.8440), (0.5500, 0.8470)], [0.0080, 0.0200, 0.0140, 0.0080, 0.0080], 4))
     ln = HO.seen(o[:, 0], o[:, 1], 'x', 1, far=1.3)
