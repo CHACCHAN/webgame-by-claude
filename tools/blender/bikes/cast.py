@@ -327,6 +327,38 @@ def split(p, g, snap=0.22, rounds=5):
     return out
 
 
+def coarse(parts, tris):
+    """skins that meet, as one net of about so many triangles (Blender's collapse; outside of Blender they stay as they are)"""
+    n = np.cumsum([0] + [len(p[0]) for p in parts])
+    P, T = np.concatenate([p[0] for p in parts]), np.concatenate([p[2] + k for p, k in zip(parts, n)])
+    _, first, inv = np.unique(np.round(P / 0.0004).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+    P, T = P[first], inv.reshape(-1)[T]
+    T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])]
+    try:
+        import rider_next
+        P, T = rider_next.thinned(P, T, tris / len(T))
+    except (ImportError, AttributeError, TypeError):
+        pass
+    f = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    N = np.zeros_like(P)
+    for k in range(3):
+        np.add.at(N, T[:, k], f)
+    return P, unit(N), T
+
+
+def apart(p, deg=9.0):
+    """a skin's faces and its folds: where a corner's normal stands more than `deg` off the triangle's own → ((P, N, T), corners kept) twice"""
+    P, N, T = p
+    f = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    f = f / np.maximum(np.linalg.norm(f, axis=1, keepdims=True), 1e-20)
+    turned = ((N[T] * f[:, None]).sum(-1) < np.cos(np.radians(deg))).any(1)
+    out = []
+    for t in (T[~turned], T[turned]):
+        u, inv = np.unique(t, return_inverse=True)
+        out.append(((P[u], N[u], inv.reshape(-1, 3)), u))
+    return out
+
+
 def parted(p, *looks):
     """one skin in several looks: (key, g), …, (key, None) → [(key, part)]; each g takes from what the ones before it left"""
     out = []

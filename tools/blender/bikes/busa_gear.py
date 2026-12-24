@@ -91,9 +91,9 @@ def brakes(soup):
 
 
 def front(soup):
-    R.fork(soup, F, 0.085, F.at_y(0.735), F.at_y(0.507), F.at_y(0.952))
+    R.fork(soup, F, 0.085, F.at_y(0.735), F.at_y(0.507), F.at_y(0.952) + 0.0255)
     R.yoke(soup, F, F.at_y(0.775), 0.034, 0.0282, mat='yoke_low', stem_r=0.030, web=0.050)
-    R.yoke(soup, F, F.at_y(0.925), 0.021, 0.0282, mat='yoke', stem_r=0.031, web=0.040)
+    R.yoke(soup, F, F.at_y(0.925), 0.021, 0.0282, mat='yoke', stem_r=0.031, web=0.040, step=0.003)
 
 
 def bars(soup):

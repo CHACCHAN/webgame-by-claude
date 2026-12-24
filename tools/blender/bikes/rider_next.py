@@ -21,7 +21,7 @@ class Rider:
 
     live = {'rider_suit', 'rider_helmet', 'rider_visor'}
 
-    def __init__(self, pose, bar, suit, helmet, tris=27000, step=0.0078, seed=7, plain=None):
+    def __init__(self, pose, bar, suit, helmet, tris=20500, step=0.0078, seed=7, plain=None):
         self.pose, self.bar, self.suit_colours, self.helmet_colours, self.tris, self.step, self.seed = pose, bar, suit, helmet, tris, step, seed
         self.small = plain or {}
         self._fig = self.maps = self.cache = None

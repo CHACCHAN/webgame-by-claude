@@ -71,14 +71,16 @@ const KINDS = {
   bikes: { dir: path.join(BLENDER_DIR, 'bikes'), out: path.join(MODELS_DIR, 'bikes'), palette: false, textureSize: 2048, big: {}, ids: ['nsr250r', 'ninjah2', 'hayabusa'] },
   // the remodelled ones that wait for the owner's look, shown by `?nextcars=1` like the cars'
   nextbikes: {
-    dir: path.join(BLENDER_DIR, 'bikes'), script: '_next', out: path.join(MODELS_DIR, 'bikes'), suffix: '.next', palette: false, textureSize: 2048, big: {}, fine: true,
+    dir: path.join(BLENDER_DIR, 'bikes'), script: '_next', out: path.join(MODELS_DIR, 'bikes'), suffix: '.next', palette: false, textureSize: 2048, fine: true,
+    big: { rider_suit_orm: [1024, 88], rider_suit_nrm: [2048, 80], bike_tyre_nrm: [2048, 78] },
     ids: [
       'hayabusa',
     ],
-    // (the cast and turned parts come from nets of 2–6 mm: they are thinned to what a metre's distance shows, 1 px = 0.6 mm; the rider's leathers come thinned)
+    // (the cast and turned parts come from nets of 2–6 mm: they are thinned to what two metres' distance shows, 1 px = 1.2 mm; the rider's leathers come thinned)
     simplify: [
-      [/^(tyre|letters|discs_edge|rider)/, 0, 0], [/^(lamps|lamp_cover|dash|plate)/, 0.0002, 0.01, 9], [/^(screen|nose|flank|tank|seat|tail|guard|hump|panel)/, 0.0004, 0.02, 1.6],
-      [/^(helmet|visor)/, 0.0004, 0.02, 4], [/^liner/, 0.0014, 0.006, 40], [/^(gloves|boots|shells)/, 0.0009, 0.006, 26], [/./, 0.0008, 0.006, 26],
+      [/^(tyre|letters|discs_edge|rider_suit|liner)/, 0, 0], [/^(lamps|lamp_cover|plate)/, 0.0002, 0.01, 9], [/^dash/, 0.0005, 0.008, 16], [/_fold/, 0.0004, 0.004, 18],
+      [/^(screen|nose|flank|tank|seat|tail|guard|hump|scoop|exit|panel|upper|side|belly)/, 0.0006, 0.014, 2.8], [/^(helmet|visor)/, 0.0007, 0.014, 8],
+      [/^(gloves|boots|shells)/, 0.0018, 0.003], [/^(discs|chain|rests|engine|swingarm|frame|silencers)/, 0.0015, 0.004, 42], [/./, 0.0012, 0.004, 38],
     ],
   },
   // (a prop's script bakes each of its textures at the size it should have, 2048 px at most: ../tools/blender/props/prop_bake.py)
@@ -386,8 +388,9 @@ async function optimise(raw, out, id) {
   // the palettes lossless (lossy WebP smears neighbouring colour blocks into each other), the rest as good-quality WebP
   // (a pattern is tried on the name and on the URI, which is empty for embedded images: never match an empty string)
   const big = Object.keys(kind.big);
-  for (const [name, size] of Object.entries(kind.big)) {
-    steps.push(F.textureCompress({ encoder: sharp, targetFormat: 'webp', pattern: new RegExp(`^${name}(\\.|$)`), resize: [size, size], quality: 92 }));
+  for (const [name, wish] of Object.entries(kind.big)) {
+    const [size, quality] = [].concat(wish, 92);
+    steps.push(F.textureCompress({ encoder: sharp, targetFormat: 'webp', pattern: new RegExp(`^${name}(\\.|$)`), resize: [size, size], quality }));
   }
   const others = new RegExp(`^(?!(${['Palette', ...big].join('|')})(\\.|$|[A-Z0-9]))..*$`);
   steps.push(F.textureCompress({ encoder: sharp, targetFormat: 'webp', pattern: others, resize: [kind.sizes?.[id] ?? kind.textureSize, kind.sizes?.[id] ?? kind.textureSize], quality: 90 }));

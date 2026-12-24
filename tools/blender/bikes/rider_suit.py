@@ -105,7 +105,7 @@ class Folds:
             # bent joints
             Fan(B.elbow + fig.tip * 0.012, -w1, w2, 0.0085, 0.027, 0.085, 0.030, 0.165, 1.05, 0.060, 2),
             Fan(B.knee + fig.kneecap * 0.010, -u1, u2, 0.0100, 0.036, 0.155, 0.070, 0.270, 1.25, 0.080, 3),
-            Fan(B.hip - u0 * 0.01, u1, u0, 0.0110, 0.034, 0.120, 0.050, 0.220, 1.05, 0.110, 3),
+            Fan(B.hip - u0 * 0.01, u1, u0, 0.0080, 0.038, 0.120, 0.050, 0.200, 0.95, 0.085, 2),
             Fan(B.shoulder + back * 0.02, w1, -up * 0.8 - x * 0.5, 0.0060, 0.030, 0.100, 0.055, 0.190, 1.10, 0.110, 2),
             Fan(B.shoulder + back * 0.01, w1, -x * 0.9 - back * 0.25 - up * 0.2, 0.0060, 0.030, 0.090, 0.050, 0.160, 1.05, 0.110, 2),
             Fan(v3(0, 0, 0) + s3 + b3 * 0.075, u6, -u0, 0.0060, 0.040, 0.170, 0.105, 0.300, 0.80, 0.200, 3, 0.55),
@@ -128,7 +128,7 @@ class Folds:
         m = np.where(P[..., :1] < 0, -1.0, 1.0)
         Q = P * np.concatenate([m, np.ones_like(m), np.ones_like(m)], -1)
         left = P[..., 0] >= 0
-        h = 0.0008 * noise(P, 0.075, self.seed) + 0.00012 * noise(P, 0.022, self.seed + 1, 40)
+        h = 0.0006 * noise(P, 0.095, self.seed) + 0.00004 * noise(P, 0.022, self.seed + 1, 40)
         for side, on in ((0, left), (1, ~left)):
             if on.any():
                 q = Q[on]
@@ -193,7 +193,7 @@ class Cut:
     def __init__(self, main, light, accent, cloth='#16171a', ribs='#121316', hook='#0c0c0d', thread='#8d9096', seed=3):
         rgb = lambda h: np.array([int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)])
         self.colour = np.stack([rgb(q) for q in (main, light, accent, cloth, ribs, hook)])
-        self.rough = np.array([0.40, 0.42, 0.40, 0.86, 0.58, 0.92])
+        self.rough = np.array([0.47, 0.50, 0.48, 0.86, 0.60, 0.92])
         self.thread, self.seed = rgb(thread), seed
 
     # -- the panels, over (metres round, metres along); the trunk from the hips up, legs and arms from their joints down
@@ -257,7 +257,7 @@ class Cut:
         pleat = np.abs(np.cos(np.pi * L.rib)) ** 0.55
         h = h + np.where(L.ribbed, 0.0032 * (pleat - 0.75) * ramp(0.001, 0.008, e), 0.0)
         cloth = L.k == CLOTH
-        h = h + np.where(cloth, 0.00022 * np.cos(2 * np.pi * x / 0.0042) * np.cos(2 * np.pi * s / 0.0042), 0.00016 * noise(P, 0.013, self.seed, 14))
+        h = h + np.where(cloth, 0.00022 * np.cos(2 * np.pi * x / 0.0042) * np.cos(2 * np.pi * s / 0.0042), 0.000025 * noise(P, 0.011, self.seed, 24))
         if not full:
             return h, None
         c = self.colour[L.k]
@@ -267,6 +267,6 @@ class Cut:
         c = c * np.where(L.ribbed, 0.55 + 0.45 * pleat, 1.0)[:, None]
         # leather that has been worn: a little paler where it rubs, uneven in its shine
         n = noise(P, 0.050, self.seed + 7, 20)
-        c = c * (1 + 0.045 * n)[:, None] + 0.010 * np.maximum(noise(P, 0.021, self.seed + 9, 16) - 0.6, 0)[:, None]
-        rough = self.rough[L.k] + 0.05 * n + 0.10 * np.exp(-(e / 0.004) ** 2)
+        c = c * (1 + 0.030 * n)[:, None]
+        rough = self.rough[L.k] + 0.03 * n + 0.10 * np.exp(-(e / 0.004) ** 2)
         return h, np.concatenate([np.clip(c, 0, 1), np.clip(rough, 0.2, 1)[:, None], np.zeros((len(P), 1))], 1)

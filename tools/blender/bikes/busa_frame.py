@@ -6,6 +6,7 @@ import math
 
 import numpy as np
 
+import busa_body as B
 import busa_gear as G
 import cast as c
 import fitkit as fk
@@ -28,7 +29,7 @@ def frame(soup):
     """the plate over the swingarm's pivot, the spar that runs forward from it under the tank, the seat rail behind"""
     plate = zy((-.232, .728), (-.352, .716), (-.338, .690), (-.318, .652), (-.296, .615), (-.272, .575), (-.258, .530), (-.253, .480), (-.256, .435), (-.246, .400), (-.226, .350), (-.216, .300),
                (-.196, .268), (-.150, .262), (-.112, .285), (-.092, .330), (-.090, .400), (-.092, .470), (-.080, .520), (-.052, .560), (-.050, .640), (-.120, .652), (-.178, .668), (-.214, .698))
-    spar = c.Path([(.205, .605, -.080), (.236, .632, .020), (.244, .668, .110), (.222, .722, .205), (.160, .790, .300), (.085, .846, .372)], up=(0, 1, 0))
+    spar = c.Path([(.150, .598, -.205), (.190, .606, -.105), (.232, .630, .010), (.244, .668, .110), (.222, .722, .205), (.160, .790, .300), (.085, .846, .372)], up=(0, 1, 0))
     T = c.basis(X)
 
     def f(P):
@@ -42,7 +43,7 @@ def frame(soup):
         d = c.smin(d, c.pin(P, (0.150, 0.3975, -0.1700), (0.1845, 0.3975, -0.1700), 0.0275, 0.002), 0.002)
         d = c.smax(d, -c.pin(P, (0.176, 0.5100, -0.1130), (0.230, 0.5100, -0.1130), 0.0185, 0.004), 0.004)
         d = c.smax(d, -c.pin(P, (0.100, 0.5680, -0.2080), (0.230, 0.5680, -0.2080), 0.0125, 0.0), 0.003)
-        bar = c.beam(P, spar, [0.040, 0.044, 0.046, 0.046, 0.044, 0.040], [0.082, 0.088, 0.092, 0.096, 0.100, 0.104], 0.012)
+        bar = c.beam(P, spar, [0.030, 0.038, 0.044, 0.046, 0.046, 0.044, 0.040], [0.080, 0.084, 0.088, 0.092, 0.096, 0.100, 0.104], 0.014)
         d = c.smin(d, bar, 0.030)
         # the weld between casting and spar
         w = np.abs((z + 0.078) * 0.86 + (y - 0.60) * 0.34) - 0.0035
@@ -54,12 +55,45 @@ def frame(soup):
     add('steel', R.hexagon((0.1890, 0.3975, -0.1700), X, 0.0170, 0.0080))
     add('bolt', R.hexagon((0.1700, 0.5100, -0.1130), X, 0.0085, 0.0070, 0.004))
     add('bolt', R.button((0.1690, 0.7070, -0.2970), X, 0.0065, 0.0050))
-    # the rubber pad on the rail between tank and fairing, with its screw
-    add('rubber', _pad((0.2690, 0.6690, 0.1080), X, 0.030, 0.0130, 0.0050))
     # the seat rails of square tube, dark under the bodywork
     for a, b, h in (((0.130, 0.690, -0.330), (0.085, 0.770, -0.930), 0.026), ((0.135, 0.560, -0.300), (0.110, 0.700, -0.660), 0.022)):
         q = np.array([a, b], float)
         add('alloy_dark', pk.sweep(q, (0, 1, 0), sk.rounded([(-h / 2, -h / 2), (h / 2, -h / 2), (h / 2, h / 2), (-h / 2, h / 2)], 0.004, 2)))
+
+
+def cover(soup):
+    """the black moulding that fills the way from the side cowl's upper edge to the tank, over the spar; its pad and screw"""
+    low = B.side(B.TOP)
+    z = np.linspace(0.378, 0.066, 34)
+    low = low[np.argsort(low[:, 2])]
+    a = np.stack([np.interp(z, low[:, 2], low[:, k]) for k in (0, 1, 2)], 1) + (-0.0036, -0.0040, 0.0)
+    up = np.array([(0.148, 0.884, 0.385), (0.170, 0.866, 0.335), (0.1935, 0.8460, 0.295), (0.2120, 0.8230, 0.262), (0.2280, 0.8020, 0.227), (0.2420, 0.7800, 0.184), (0.2520, 0.7580, 0.140), (0.2400, 0.7360, 0.092), (0.2270, 0.7170, 0.055)])[::-1]
+    b = np.stack([np.interp(z, up[:, 2], up[:, k]) for k in (0, 1, 2)], 1)
+    b = np.stack([np.convolve(np.pad(b[:, k], 3, mode='reflect', reflect_type='odd'), np.ones(7) / 7, 'valid') for k in range(3)], 1)
+    t = np.linspace(0, math.pi / 2, 15)
+    e = np.interp(z, [0.07, 0.20, 0.36], [2 / 2.2, 2 / 1.75, 2 / 1.5])[:, None]
+    s, k = np.sin(t)[None] ** e, np.maximum(np.cos(t), 0)[None] ** e
+    P = np.stack([b[:, None, 0] + (a[:, None, 0] - b[:, None, 0]) * k, a[:, None, 1] + (b[:, None, 1] - a[:, None, 1]) * s, np.broadcast_to(z[:, None], s.shape)], -1)
+    # a shallow channel along it, where the moulding steps up to the tank
+    P[..., 1] -= 0.0045 * np.exp(-((s - 0.40) / 0.11) ** 2) * np.minimum(1, (z[:, None] - 0.066) / 0.04)
+    P[..., 0] -= 0.0030 * np.exp(-((s - 0.40) / 0.11) ** 2) * np.minimum(1, (z[:, None] - 0.066) / 0.04)
+    # turned in at its ends and under the tank
+    rear = P[-1:] + (-0.004, -0.004, -0.0025), P[-1:] + (-0.014, -0.012, -0.0020)
+    front = P[:1] + (0.0, -0.010, 0.0040), P[:1] + (0.0, -0.002, 0.0030)
+    P = np.concatenate([*front, P, *rear])
+    P = np.concatenate([P, P[:, -1:] + (-0.006, -0.010, 0.0)], 1)
+    V, N, T = pk.facet(P.reshape(-1, 3), pk.grid_tris(*P.shape[:2]), 42)
+    if (N @ np.array([0.7, 0.7, 0])).mean() < 0:
+        N, T = -N, T[:, ::-1]
+    soup.add('plastic_cover', (V, N, T), group='panel_cover', both=True)
+    Q = P[2:-2, :-1]
+    i, j = 28, 8
+    n = c.unit(np.cross(Q[i, j + 1] - Q[i, j - 1], Q[i + 1, j] - Q[i - 1, j]))
+    n = n if n[0] > 0 else -n
+    soup.add('rubber', _pad(Q[i, j] - n * 0.001, n, 0.031, 0.0150, 0.0060), group='panel_cover', both=True)
+    i, j = 5, 3
+    n = c.unit(np.cross(Q[i, j + 1] - Q[i, j - 1], Q[i + 1, j] - Q[i - 1, j]))
+    soup.add('bolt', R.button(Q[i, j], n if n[0] > 0 else -n, 0.0052, 0.0030, 12), group='panel_cover', both=True)
 
 
 def _pad(at, axis, a, b, h):

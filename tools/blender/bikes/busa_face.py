@@ -21,7 +21,7 @@ from bikeparts import screw
 X, Y, Z = np.eye(3)
 OUT = c.unit(np.array([0.0, 0.45, 0.893]))           # square to the lamp's cover
 DOWN = c.unit(np.array([0.0, -0.893, 0.45]))         # along it, from its top to its foot
-COLS, FIELDS = 12, 13                                # the reflector's mirrors across and down
+COLS, FIELDS = 8, 9                                # the reflector's mirrors across and down
 LENS_S, LENS_R = 0.1580, 0.0290                      # the projector: how far down the cover, its ball
 
 
@@ -96,9 +96,9 @@ def lamp(soup):
                 R_ = Q * (s, 1, 1)
                 n = c.unit(np.cross(R_[1] - R_[0], R_[3] - R_[0]))
                 n = n if n @ OUT > 0 else -n
-                n = c.unit(n + rnd.normal(0, 0.09, 3))
+                n = c.unit(n + rnd.normal(0, 0.055, 3))
                 Ps.append(R_)
-                Ns.append(c.unit(n + (R_ - R_.mean(0)) / 0.0062 * 0.16))
+                Ns.append(c.unit(n + (R_ - R_.mean(0)) / 0.0090 * 0.20))
                 x = np.array([i, i + 1, i + 1, i]) / COLS * s
                 uv.append(np.stack([0.25 + 0.49 * x, 1 - np.array([j, j, j + 1, j + 1]) / FIELDS], 1))
     F = np.arange(len(Ps) * 4).reshape(-1, 4)
@@ -303,8 +303,8 @@ def mirrors(soup):
         P = mid + v[:, :1] * w + v[:, 1:] * up - n * back
         return sk.through(np.concatenate([P, P[:1]]), step=0.005)[:-1]
 
-    soup.add('mirror_shell', pk.tube(outline(-0.0026, 0.0062), 0.0030, 8, closed=True), both=True, group='mirrors')
-    soup.add('mirror_glass', pk.polygon(outline(-0.0044, 0.0052), -n), both=True, group='mirrors')
+    soup.add('mirror_shell', pk.tube(outline(-0.0024, 0.0072), 0.0038, 8, closed=True), both=True, group='mirrors')
+    soup.add('mirror_glass', pk.polygon(outline(-0.0044, 0.0066), -n), both=True, group='mirrors')
     # where the housing turns on its arm: a rubber ring
     k = c.unit(np.array([0.060, 0.020, -0.008]))
     soup.add('rubber', pk.lathe([(0.0125, -0.0030), (0.0165, -0.0022), (0.0172, 0.0), (0.0165, 0.0022), (0.0125, 0.0030)], (0.3010, 1.0440, 0.6190), k, 18), both=True, group='mirrors')
@@ -340,7 +340,7 @@ def dash(soup):
         body = c.smin(body, c.flat2(u, v, [(-0.12, -0.030), (0.12, -0.030), (0.11, 0.050), (0.03, 0.062), (-0.03, 0.062), (-0.11, 0.050)]) - 0.004, 0.02)
         d = c.slab(body, w, -0.050, 0.0, 0.004)
         for x, y, r in DIALS:
-            d = c.smax(d, -np.maximum(np.hypot(u - x, v - y) - r, -0.0075 - w), 0.0015)
+            d = c.smax(d, -np.maximum(np.hypot(u - x, v - y) - r - 0.0045, -0.0075 - w), 0.0015)
         return d
 
     c.cast(soup, 'plastic', f, at - 0.19, at + 0.19, 0.0045, group='dash', name='dash', keep=None)
@@ -353,7 +353,7 @@ def dash(soup):
         d = (q[0] - at)
         uv = np.stack([0.5 + d @ rt / DASH['w'], 0.5 + d @ up / DASH['h']], 1)
         soup.add('dial_face', q, uv, group='dash')
-        soup.add('alloy_dark', pk.lathe([(r - 0.0012, 0.0010), (r + 0.0002, 0.0085), (r + 0.0026, 0.0092), (r + 0.0040, 0.0075)][::-1], c0, out, 40), group='dash')
+        soup.add('alloy_dark', pk.lathe([(r - 0.0012, -0.0004), (r - 0.0002, 0.0085), (r + 0.0014, 0.0098), (r + 0.0050, 0.0098), (r + 0.0072, 0.0086), (r + 0.0078, 0.0060)][::-1], c0, out, 44), group='dash')
         # the needle, at rest
         w0 = math.radians(-90 if r > 0.03 else 215)
         v = np.cos(w0) * rt + np.sin(w0) * up
@@ -438,9 +438,10 @@ def linings(soup):
     BP_ = {'nose': BP.nose, 'flank': BP.flank, 'tail': BP.tail, 'guard': BP.guard}
     for f in BP_.values():
         f(src)
-    for i in src.items:
-        if i['mat'] in ('paint', 'livery_silver'):
-            soup.items.append(dict(mat='plastic_matt', node=i['node'], group='liner', P=i['P'] - i['N'] * 0.0026, N=-i['N'], T=i['T'][:, ::-1], uv=None))
+    for nd in ('body', 'steer'):
+        # (without the rolled edges; far enough behind the paint for a coarse net)
+        parts = [c.apart((i['P'], i['N'], i['T']))[0][0] for i in src.items if i['node'] == nd and i['mat'] in ('paint', 'livery_silver')]
+        soup.add('plastic_matt', c.coarse([(P - N * 0.0050, -N, T[:, ::-1]) for P, N, T in parts], 3000 if nd == 'body' else 700), node=nd, group='liner')
     # under the chin: a tray from one side's edge to the other's, back to the radiator
     chin = B.space(B.CHIN)
     chin = _even(chin, 20)

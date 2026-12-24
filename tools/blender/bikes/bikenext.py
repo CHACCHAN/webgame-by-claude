@@ -21,6 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [p for p in (HERE, os.path.join(os.path.dirname(HERE), 'cars')) if p not in sys.path]
 
 import car_common as CC
+import cast
 import fitkit as fk
 import nextkit as NK
 import panelkit as pk
@@ -37,7 +38,7 @@ LOOKS = {
     'switch': ('#121315', 0.56, 0.0), 'switch_grey': ('#8f9296', 0.5, 0.0), 'switch_red': ('#b3151a', 0.45, 0.0), 'switch_amber': ('#c97a12', 0.4, 0.0), 'reservoir': ('#17181a', 0.40, 0.1),
     'hose': ('#101113', 0.55, 0.0), 'rubber': ('#0d0d0e', 0.80, 0.0), 'sprocket': ('#54565a', 0.42, 0.9), 'chain': ('#8b8172', 0.36, 0.95), 'chain_pin': ('#a39a89', 0.32, 1.0), 'roller': ('#141312', 0.55, 0.5),
     'alloy': ('#a9adb1', 0.40, 0.90), 'alloy_cast': ('#96999d', 0.52, 0.85), 'alloy_dark': ('#37393c', 0.48, 0.7), 'engine': ('#232427', 0.50, 0.55), 'engine_grey': ('#55585c', 0.50, 0.7),
-    'plastic': ('#111214', 0.62, 0.0), 'plastic_matt': ('#0e0f10', 0.78, 0.0), 'plastic_gloss': ('#0c0d0e', 0.28, 0.0), 'dark': ('#060607', 0.92, 0.0),
+    'plastic': ('#111214', 0.62, 0.0), 'plastic_cover': ('#17181a', 0.50, 0.0), 'plastic_matt': ('#0e0f10', 0.78, 0.0), 'plastic_gloss': ('#0c0d0e', 0.28, 0.0), 'dark': ('#060607', 0.92, 0.0),
     'silencer': ('#b9bcbe', 0.30, 1.0), 'silencer_end': ('#8d9093', 0.34, 1.0), 'pipe': ('#1c1b1b', 0.50, 0.6), 'header': ('#8d7f6e', 0.36, 0.95), 'weld': ('#6d665d', 0.5, 0.9), 'clamp': ('#9ea1a4', 0.32, 1.0),
     'seat': ('#141416', 0.72, 0.0), 'mirror_glass': ('#cfd6db', 0.03, 1.0), 'logo_dark': ('#5a2a2c', 0.34, 0.2),
 }
@@ -188,6 +189,23 @@ def write(items, path):
     np.savez(path, **o)
 
 
+def folded(soup, paints):
+    """
+    A panel's rolled edges and folds in a group of their own (`<group>_fold`). Thinned together with the panel its corners lend
+    the panel's own large triangles their turned normals: a ragged light band along every edge.
+    """
+    out = []
+    for i in soup.items:
+        parts = cast.apart((i['P'], i['N'], i['T'])) if i['mat'] in paints else None
+        if parts is None:
+            out.append(i)
+            continue
+        for (p, u), name in zip(parts, (i['group'], (i['group'] or i['mat']) + '_fold')):
+            if len(p[2]):
+                out.append({**i, 'P': p[0], 'N': p[1], 'T': p[2], 'uv': None if i['uv'] is None else i['uv'][u], 'group': name})
+    soup.items = out
+
+
 def build(bike, only=None, cache=None, shade=True):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     t0 = time.time()
@@ -195,6 +213,7 @@ def build(bike, only=None, cache=None, shade=True):
         bike.rider.cache = cache
     soup = make_soup(bike, only, cache)
     live = LIVE | bike.live
+    folded(soup, set(bike.colours))
     mats = materials(bike)
     trim = CC.Atlas('trim')
     used = {i['mat'] for i in soup.items}
@@ -239,7 +258,7 @@ def shade_all(made, low, live):
     return share, bvh
 
 
-def shade_dense(objects, bvh, cell=0.009, power=0.9, rays=20):
+def shade_dense(objects, bvh, cell=0.010, power=0.9, rays=20):
     """
     `panelkit.shade_parts` for nets far denser than the light on them changes: the sky's share is measured at one corner a cell
     and direction (the six sides of a cube) and mixed between them, trilinear in space, by the square of the normal in direction.
@@ -251,9 +270,9 @@ def shade_dense(objects, bvh, cell=0.009, power=0.9, rays=20):
     ax = np.abs(N).argmax(1)
     side = ax * 2 + (N[np.arange(len(N)), ax] < 0)
     code = lambda q, d: ((((q[:, 0] + 512) * 1024 + q[:, 1] + 512) * 1024 + q[:, 2] + 512) * 6 + d)
-    _, first = np.unique(code(np.floor(P / cell * 2).astype(np.int64), side), return_index=True)
-    S = pk.sky_share(bvh, P[first], N[first], rays, 0.55, 0.004)
+    _, first = np.unique(code(np.floor(P / cell).astype(np.int64), side), return_index=True)
     print('SHADE %d corners from %d places' % (len(P), len(first)), flush=True)
+    S = pk.sky_share(bvh, P[first], N[first], rays, 0.55, 0.004)
 
     def corners(P, N):
         g = P / cell - 0.5

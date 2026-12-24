@@ -28,11 +28,11 @@ class Tyre:
         self.R, self.half, self.drop, self.rim, self.v = R, half, drop, rim, v
         self.rc = (half * half + drop * drop) / (2 * drop)
         self.edge = math.asin(min(half / self.rc, 1.0))
-        a = np.linspace(0, self.edge, 8)
+        a = np.linspace(0, self.edge, 6)
         tread = np.stack([self.R - self.rc * (1 - np.cos(a)), self.rc * np.sin(a)], 1)
         e, b = tread[-1] + (-0.0016, 0.0004), np.array([BEAD + 0.0012, rim + 0.0040])
         k = np.array([b[0] + (e[0] - b[0]) * 0.52, half + 0.0005])
-        t = np.linspace(0, 1, 6)[:, None]
+        t = np.linspace(0, 1, 5)[:, None]
         side = e * (1 - t) ** 2 + 2 * k * t * (1 - t) + b * t * t
         half_ = np.concatenate([tread, side, [[BEAD - 0.004, rim - 0.001]]])
         self.profile = np.concatenate([(half_ * (1, -1))[::-1], half_[1:]])
@@ -546,10 +546,11 @@ def chain(soup, x, front, r1, rear, r2, mat='chain', pins='chain_pin', node='bod
     t = (K - J) / np.linalg.norm(K - J, axis=1)[:, None]
     m = np.stack([-t[:, 1], t[:, 0]], 1)
     r, waist = 0.0074, 0.0056
-    a = np.linspace(math.pi / 2, 3 * math.pi / 2, 6)
+    m_ = 4
+    a = np.linspace(math.pi / 2, 3 * math.pi / 2, m_)
     left = np.stack([np.cos(a), np.sin(a)], 1) * r                            # round the first pin
     shape = np.concatenate([[(0.5, waist)], left, [(0.5, -waist)], -left])     # (along: the first number × pitch where it is 0.5)
-    base = np.concatenate([[1], np.zeros(6), [1], np.full(6, 2)]).astype(int)
+    base = np.concatenate([[1], np.zeros(m_), [1], np.full(m_, 2)]).astype(int)
     W = np.linalg.norm(K - J, axis=1)
     o = np.where(base == 2, 1.0, 0.0)[None] * W[:, None] + np.where(base == 1, 0.5 * W[:, None], shape[None, :, 0])
     y = shape[None, :, 1]
@@ -576,13 +577,15 @@ def chain(soup, x, front, r1, rear, r2, mat='chain', pins='chain_pin', node='bod
             mid = V[:h].mean(0)
             if n1 @ (V[tt[h]].mean(0) - mid) < 0:
                 tt = np.concatenate([tt[:h - 2], tt[h - 2:][:, ::-1]])
+            if side != out:                                                    # the plates' thickness only where the chain is seen from
+                tt = tt[:h - 2]
             T.append((tt[None] + (np.arange(len(k_)) * 2 * h)[:, None, None]).reshape(-1, 3) + base_i)
             P.append(V)
             N.append(np.broadcast_to([float(side), 0, 0], V.shape))
             base_i += len(V)
     soup.add(mat, (np.concatenate(P), np.concatenate(N), np.concatenate(T)), node=node, group='chain')
     # rollers: dark, seen from above and below between the plates
-    g = 8
+    g = 6
     a = np.arange(g) / g * 2 * math.pi
     R = np.stack([np.cos(a), np.sin(a)], 1) * 0.0050
     V = (J[:, None] + R[None])[..., ::-1]

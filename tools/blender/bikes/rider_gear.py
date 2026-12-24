@@ -24,8 +24,11 @@ def subset(p, keep):
     return P[u], N[u], inv.reshape(-1, 3)
 
 
-def plate_on(f, at, out, along, size, rise, step=0.0050, power=3.0, ribs=0.0, pitch=0.020, deep=0.004, slope=0.35, soft=0.55):
-    """a hard shell on the skin f = 0 round a place: its outline a rounded box in the plane square to `out`, `along` = its long way"""
+def plate_on(f, at, out, along, size, rise, step=0.0050, power=3.0, ribs=0.0, pitch=0.020, deep=0.004, slope=0.35, soft=0.55, field=None):
+    """
+    a hard shell on the skin f = 0 round a place: its outline a rounded box in the plane square to `out`, `along` = its long way.
+    field: the half sizes of a smaller box on it that has a colour of its own → [inside it, the rest]
+    """
     out = unit(out)
     a = unit(along - out * (along @ out))
     s = np.cross(out, a)
@@ -44,7 +47,10 @@ def plate_on(f, at, out, along, size, rise, step=0.0050, power=3.0, ribs=0.0, pi
     m = max(size) * 1.25 + 0.02
     p = c.skin(d, at - m, at + m, step)
     # what lies under the skin is never seen
-    return subset(p, f(p[0][p[2]].mean(1)) > -deep * 0.6)
+    p = subset(p, f(p[0][p[2]].mean(1)) > -deep * 0.6)
+    if field is None:
+        return p
+    return c.split(p, lambda P: np.maximum(((np.abs((P - at) @ s) / field[0]) ** power + (np.abs((P - at) @ a) / field[1]) ** power) ** (1 / power) - 1, -((P - at) @ out + 0.004) / 0.01) * min(field))
 
 
 # ---------------------------------------------------------------------------------------------------- helmet
@@ -462,13 +468,15 @@ def shells(soup, fig):
     x = v3(1, 0, 0)
     c7, up, back = B.at(1.0)
     out = unit(x * 0.85 + back * 0.62 + up * 0.10)
-    add('rider_plate', fig.cup_at, out, fig.w1, (0.047, 0.056), 0.0085, power=2.6)
-    add('rider_light', fig.cup_at, out, fig.w1, (0.030, 0.038), 0.0122, power=2.6)
+    def two(mats, *a, **kw):
+        for m, p in zip(mats, plate_on(f, *a, **kw)):
+            soup.add(m, p, node='rider', group='shells', both=True)
+
+    two(('rider_light', 'rider_plate'), fig.cup_at, out, fig.w1, (0.047, 0.056), 0.0105, power=2.6, field=(0.029, 0.037), slope=0.45)
     add('rider_plate', B.elbow + fig.w2 * 0.030, fig.elbow_out, fig.w2, (0.027, 0.050), 0.0080, step=0.0044, power=2.6)
     add('slider', B.elbow + fig.w2 * 0.026, fig.elbow_out, fig.w2, (0.017, 0.030), 0.0130, step=0.0040, power=2.6)
     n = unit(fig.kneecap * 0.62 + x * 0.80 - fig.u2 * (x @ fig.u2))
-    add('slider', B.knee + fig.u2 * 0.030, n, fig.u2, (0.042, 0.053), 0.0240, power=3.0)
-    add('slider_light', B.knee + fig.u2 * 0.030, n, fig.u2, (0.027, 0.036), 0.0268, power=3.0)
+    two(('slider_light', 'slider'), B.knee + fig.u2 * 0.030, n, fig.u2, (0.042, 0.053), 0.0250, power=3.0, field=(0.026, 0.035))
     # the neck in its knitted roll, the suit's collar round it
     s0 = 1.035
     p, u, b = B.at(s0)
