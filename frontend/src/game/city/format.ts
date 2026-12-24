@@ -131,7 +131,7 @@ export const PROP = {
   signal: 0,
   /** pedestrian signal at the end of a crossing, facing `a` (across the road, at those who wait on the other side); p as signal, arm 0; the phase is the one in which people walk */
   walkSignal: 1,
-  /** street lamp, its arm towards `a` (the road); p: 0 slim LED on a tapered pole (8 m), 1 tall (10 m), 2 double arm on an island, 3 low post in a park or a lane */
+  /** street lamp, its arm towards `a` (the road); p: 0 slim LED on a tapered pole (8 m), 1 tall (10 m), 2 double arm on an island, 3 low post in a park or a lane, 4 the strong one at a junction's corner (11 m) */
   lamp: 2,
   /** utility pole, `a` towards the road (its lamp hangs that way, its cross-arms lie along the road); p bit 0: a lamp on it, bit 1: a transformer */
   pole: 3,

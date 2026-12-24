@@ -9,7 +9,7 @@ import path from 'node:path';
 import { PROP, RUN, SIGN, TREE, signalP, type Run } from '../../src/game/city/format';
 import { cut, thin } from './arcs';
 import { AREA, TILE } from './area';
-import { rankAt, runs, streetsOf, type Hold, type Zebra } from './crossings';
+import { rankAt, runs, streetsOf, type Hold, type Mouth, type Zebra } from './crossings';
 import { crossingNames, guides, places } from './guides';
 import { readOsm } from './osm';
 import type { Furniture } from './plateau';
@@ -327,6 +327,16 @@ const median = (st: Strand, i: number, side: Side) => {
   }
   return 0;
 };
+// at a junction with signals on a bigger street every corner has a stronger one, its arm towards the middle: what the rules
+// for road lighting ask for, and the brightest place of the street by night
+const opens = new Map<number, { st: Strand; m: Mouth }[]>();
+for (const [st, list] of mouths) for (const m of list) (opens.get(m.core) ?? opens.set(m.core, []).get(m.core)!).push({ st, m });
+for (const k of js.cores) if (k.signal && k.rank >= 3) for (const { st, m } of opens.get(k.id) ?? []) for (const side of [-1, 1] as const) {
+  const i = nearest(st, m.S), q = beside(st, m.S, side, 0.9);
+  if (m.arm.rank < 2 || st.lv[i] !== 0 || meets(st, i, side) || lampNear(q.x, q.z, 13)) continue;
+  const slides = [0, 0.8, 1.6, 2.4, 3.2, 4, 5, 6, 7, 8.5, 10].map((d) => -m.dir * d).filter((d) => toZebra(st, m.S + d) > 0.5);
+  note('lamps at junctions', roadside(PROP.lamp, st, m.S, side, 0.9, 4, (b) => [k.x - b.x, k.z - b.z], { slides, h: 11.4 }));
+}
 for (const st of net.strands) for (const side of [-1, 1] as const) {
   const mid = new Float32Array(st.n);
   for (let i = 0; i < st.n; i++) if (rankAt(st, i) >= 3) mid[i] = median(st, i, side);
@@ -350,6 +360,15 @@ for (const st of net.strands) for (const side of [-1, 1] as const) {
     const slides = SLIDES.filter((d) => toZebra(st, s + d) > 0.8 && s + d > a && s + d < b);
     note('lamps', roadside(PROP.lamp, st, s, side, 0.7, tall ? 1 : 0, inwards, { slides, h: tall ? 10.8 : 8.8 }));
   }
+}
+// and no stretch of a big street lies in the dark: where the openings and crossings left a gap, one stands as near to it as
+// there is room
+for (const st of net.strands) for (let i = 1; i < st.n - 1; i += 2) {
+  if (rankAt(st, i) < 4 || st.lv[i] !== 0) continue;
+  const o = (st.r[i] - st.l[i]) / 2;
+  if (lampNear(st.x[i] - st.dz[i] * o, st.z[i] + st.dx[i] * o, 23)) continue;
+  const slides = [0, 2, -2, 4, -4, 6, -6, 8, -8, 10, -10].filter((d) => toZebra(st, st.s[i] + d) > 0.8);
+  for (const side of [left(runs(st, i, 1) ? 1 : -1), -left(runs(st, i, 1) ? 1 : -1) as Side]) if (note('lamps in gaps', roadside(PROP.lamp, st, st.s[i], side, 0.7, 1, inwards, { slides, h: 10.8 }))) break;
 }
 
 // ---- poles and wires

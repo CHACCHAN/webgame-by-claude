@@ -60,9 +60,9 @@ export const LAMP = 5;
  * How strong a lamp is beside one of a mountain pass (`LAMP_CANDELA`): on a town's street they stand close together on
  * both sides, and what shines there are the shops and the signs. Per way it is built, then a pole's own small lamp.
  */
-const POWER = [0.42, 0.52, 0.52, 0.36] as const, POLE_POWER = 0.36;
+const POWER = [0.44, 0.7, 0.7, 0.36, 1] as const, POLE_POWER = 0.36;
 /** where a lamp's light comes from, for each way it is built: height, reach of the arm */
-const HEADS = [[8, 1.5], [10, 2.3], [10, 2], [4, 0]] as const;
+const HEADS = [[8, 1.5], [10, 2.3], [10, 2], [4, 0], [10.8, 2.6]] as const;
 
 function lamp(o: StreetOut, q: Placed, tone: number) {
   const { x, y, z, a, p } = q, s = Math.sin(a), c = Math.cos(a), [H, reach] = HEADS[p] ?? HEADS[0], out = o.tall, col = p === 3 ? DARK : p === 0 && tone < 0.5 ? BROWN : GALV;
@@ -90,8 +90,9 @@ function lamp(o: StreetOut, q: Placed, tone: number) {
     }
     // the head: a flat LED housing, its lens under it
     const hx = x + S * (reach + 0.12), hz = z + C * (reach + 0.12), hy = y + H - 0.07;
-    out.box(hx, hz, hy, hy + 0.075, 0.62, 0.25, S, C, GREY);
-    out.quad([hx - S * 0.26 + C * 0.1, hy - 0.004, hz - C * 0.26 - S * 0.1], [hx - S * 0.26 - C * 0.1, hy - 0.004, hz - C * 0.26 + S * 0.1], [hx + S * 0.26 - C * 0.1, hy - 0.004, hz + C * 0.26 + S * 0.1], [hx + S * 0.26 + C * 0.1, hy - 0.004, hz + C * 0.26 - S * 0.1], LENS);
+    const L = p === 4 ? 0.37 : 0.26, B = p === 4 ? 0.14 : 0.1;
+    out.box(hx, hz, hy, hy + 0.075, 2 * L + 0.1, 2 * B + 0.05, S, C, GREY);
+    out.quad([hx - S * L + C * B, hy - 0.004, hz - C * L - S * B], [hx - S * L - C * B, hy - 0.004, hz - C * L + S * B], [hx + S * L - C * B, hy - 0.004, hz + C * L + S * B], [hx + S * L + C * B, hy - 0.004, hz + C * L - S * B], LENS);
     o.lamps.push(hx, hy - 0.02, hz, tone, POWER[p] ?? POWER[0]);
   }
   o.posts.push(x, z, 0.12, 7);
