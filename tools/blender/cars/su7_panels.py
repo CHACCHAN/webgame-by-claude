@@ -50,6 +50,32 @@ def parted(loop, *places):
     return out
 
 
+def reaching(P, line, far=0.09, first=False):
+    """a line cut where it meets another one, or carried on straight from its end (its start) to there"""
+    P = sk.resample(P[::-1] if first else P, 0.004)
+    q = sk.resample(line, 0.002)
+    gap = np.linalg.norm(P[:, None] - q[None], axis=2)
+    gap[:len(P) // 2] = 9.0
+    i, j = np.unravel_index(gap.argmin(), gap.shape)
+    if gap[i, j] > 0.0035:
+        d = unit(P[-1] - P[max(0, len(P) - 1 - max(3, len(P) // 12))])
+        way = P[-1] + d * np.arange(0.0, far, 0.001)[:, None]
+        gap = np.linalg.norm(way[:, None] - q[None], axis=2)
+        k, j = np.unravel_index(gap.argmin(), gap.shape)
+        P, i = np.vstack([P, way[4:max(k - 3, 0):4]]), len(P) + 9999
+    P = np.vstack([P[:max(i - 1, 1)], q[j]])
+    return P[::-1] if first else P
+
+
+def spread(X, d=0.012):
+    """a grid carried on straight over its four sides, so that a panel's outline lies inside its sheet"""
+    for axis in (0, 1):
+        X = np.moveaxis(X, axis, 0)
+        a, b = (e + unit(e - f) * d for e, f in ((X[0], X[1]), (X[-1], X[-2])))
+        X = np.moveaxis(np.concatenate([a[None], X, b[None]]), 0, axis)
+    return X
+
+
 def lines():
     L = {}
     hood, turn = Q['hood'][::-1], Q['hood_corner']
@@ -62,9 +88,9 @@ def lines():
     L['door_f'] = on(np.vstack([Q['dff_top'], f[f[:, 1] < 0.70]]), w=0.05)                                       # belt → sill
     L['door_m'] = on(G['DFR'], w=0.06)
     r = G['DRR']
-    L['door_r'] = on(np.vstack([Q['drr_top'], r[r[:, 1] < 0.78]]), w=0.035)                                     # belt → arch
+    L['door_r'] = on(np.vstack([Q['drr_top'], r[r[:, 1] < 0.78]]), w=0.035)                                     # belt → past the arch → sill
     L['sill'] = on(G['SIL'], w=0.10)                                                                           # front → rear
-    L['arch_f'], L['arch_r'] = on(G['ARF'], w=0.08), on(G['ARR'], w=0.08)                                        # front foot → over the top → rear foot
+    L['arch_f'], L['arch_r'] = (on(g[g[:, 1] > 0.235], w=0.08) for g in (G['ARF'], G['ARR']))                                        # front foot → over the top → rear foot
     # ---- the side windows' opening: one closed line from the front tip along the belt, round the rear corner, back along the top
     tip = np.array([0.8390, 0.9515, 0.8720])
     e = Q['win_rear']
@@ -74,7 +100,7 @@ def lines():
     top = np.vstack([e[9:14], t[(t[:, 2] > -1.03) & (t[:, 2] < 0.79)][::-1], tip])
     L['belt'], L['win_top'] = on(low, w=0.05), on(np.vstack([low[-1:], top]), w=0.05)                             # tip → rear corner; … → tip
     # ---- the rail's inner edge beside windscreen, roof and rear window, then their lower edge
-    q, r = Q['rear_side'][::-1], G['RLI']
+    q, r = Q['rear_side'], G['RLI']
     L['rail'] = on(np.vstack([A['WSF'], r[2:-3], q[q[:, 2] < -0.62], G['BSI'][:1]]), w=0.08)                       # pillar's foot → the glass' lower corner
     z = lambda q: q[q[:, 0] > 0.04]
     L['glass_low'] = at_middle(on(np.vstack([[0, 1.0740, -2.0880], z(G['RGB'])]), w=0.05))                        # middle → that corner
@@ -83,8 +109,8 @@ def lines():
     # ---- the tail
     L['boot_side'] = on(np.vstack([G['BSI'][:-1], A['BSC']]), w=0.035)                                           # the glass' corner → the tail's upper corner
     L['flap'] = at_middle(on(np.vstack([[0, 1.0430, -2.1880], G['SPT']]), w=0.05))                               # the wing's front edge
-    L['lip'] = at_middle(on(np.vstack([[0, 0.9880, -2.4050], z(G['DKE'])[:-1], A['BSC']]), w=0.05))                # the tail's edge: middle → corner
-    L['under'] = at_middle(on(np.vstack([[0, 0.9780, -2.4050], z(G['SPU'])]), w=0.05))
+    L['lip'] = at_middle(mk.fair(np.vstack([[0, z(G['DKE'])[0, 1], z(G['DKE'])[0, 2]], z(G['DKE'])[:-1], A['BSC']]), 0.06))                # the tail's edge: middle → corner
+    L['under'] = at_middle(mk.fair(np.vstack([[0, z(G['SPU'])[0, 1], z(G['SPU'])[0, 2]], z(G['SPU'])]), 0.06))
     s = G['TLS']
     split = np.interp(0.0, [0, 1], [0, 1]) + s
     L['split'] = on(split, w=0.05)                                                                             # the lamps' joint, up → down
@@ -109,6 +135,13 @@ def lines():
     L['vent'] = pk.snap(B, mk.fair(sk.rounded(0.5 * (Q['vent'] + Q['vent']), 0.010, 4), 0.008, closed=True), n=6)
     L['handle_f'], L['handle_r'] = (pk.snap(B, mk.fair(Q[k], 0.010, closed=True), n=6) for k in ('handle_f', 'handle_r'))
     L['port'] = pk.snap(B, mk.fair(Q['port'], 0.016, closed=True), n=6)
+    for k, other in (('door_f', 'sill'), ('door_m', 'sill'), ('door_r', 'sill'), ('flap', 'boot_side'), ('cheek', 'arch_f'), ('haunch', 'arch_r'), ('bridge', 'lamp'), ('boot_low', 'lamp_low'), ('split', 'lamp_low'), ('valance_side', 'arch_r'), ('chin', 'arch_f')):
+        L[k] = reaching(L[k], L[other])
+    for k, other in (('cheek', 'lamp'), ('bridge', 'hood'), ('split', 'lamp_up'), ('door_f', 'foot'), ('door_m', 'belt'), ('door_r', 'belt')):
+        L[k] = reaching(L[k], L[other], first=True)
+    a, b = L['arch_f'][-1], L['arch_r'][0]
+    q = L['sill'][:, 2:]
+    L['sill_low'] = np.hstack([L['sill'][:, :1] - 0.030, np.full_like(q, 0.150), q])                              # the black sill's lower edge
     return L
 
 
@@ -157,23 +190,21 @@ def door_front(L):
 
 
 def door_rear(L):
-    _, _, front, _ = arch_parts(L)
     i, j = K.nearest(L['belt'], L['door_m'][0]), K.nearest(L['belt'], L['door_r'][0])
-    a = K.nearest(L['sill'], L['door_m'][-1])
-    k = K.nearest(front, L['door_r'][-1])
-    loop = mk.ring((L['belt'][i:j + 1], REST), (L['door_r'], DOOR), (front[:k + 1], ARCH), (L['sill'][a:], HEM), (L['door_m'], DOOR))
+    a, b = K.nearest(L['sill'], L['door_m'][-1]), K.nearest(L['sill'], L['door_r'][-1])
+    loop = mk.ring((L['belt'][i:j + 1], REST), (L['door_r'], DOOR), (L['sill'][a:b + 1], HEM), (L['door_m'], DOOR))
     return pk.panel(B, B, loop, [[(L['handle_r'], K.FLUSH)]])
 
 
 def side(L, port=True):
     """pillar, roof rail and rear wing, in one piece from the windscreen's foot to the tail lamp"""
     _, _, front, _ = arch_parts(L)
-    k = K.nearest(front, L['door_r'][-1])
     j = K.nearest(L['belt'], L['door_r'][0])
     i = K.nearest(L['lamp_up'], L['split'][0])
     f = K.nearest(L['foot'], A['WSF'])
+    b, e = K.nearest(L['sill'], L['door_r'][-1]), K.nearest(L['sill'], front[0])
     end = on(np.stack([L['boot_side'][-1], 0.5 * (L['boot_side'][-1] + L['lamp_up'][i]), L['lamp_up'][i]]))
-    loop = mk.ring((L['rail'], REST), (L['boot_side'], GAP), (end, GAP), (L['lamp_up'][i:], LAMP), (L['haunch'], GAP), (front[k:], ARCH), (L['door_r'], DOOR), (L['belt'][j:], REST), (L['win_top'], REST), (L['foot'][f:], FINE))
+    loop = mk.ring((L['rail'], REST), (L['boot_side'], GAP), (end, GAP), (L['lamp_up'][i:], LAMP), (L['haunch'], GAP), (front, ARCH), (L['sill'][b:e + 1], HEM), (L['door_r'], DOOR), (L['belt'][j:], REST), (L['win_top'], REST), (L['foot'][f:], FINE))
     return pk.panel(B, B, loop, [[(L['port'], K.FLUSH)]] if port else [])
 
 
@@ -183,31 +214,59 @@ def deck(L):
     return pk.panel(B, B, loop)
 
 
+def tail_sheet(L, name):
+    """
+    The sheet is rounder at the tail's edge than the car: the flap's top and the field below are laid as grids that follow
+    the sheet and reach the traced edge itself.
+    """
+    if name == 'wing':
+        k = K.nearest(L['boot_side'], L['flap'][-1])
+        a, b, end, out = L['flap'], L['lip'], L['boot_side'][k:], (0, 1, -0.2)
+    else:
+        i = K.nearest(L['lamp_up'], L['split'][0])
+        a, b, end, out = L['lamp_up'][:i + 1], L['under'], None, (0, 0, -1)
+    n, m = 60, 24
+    p, q = mk.even(a, n), mk.even(b, n)
+    t = np.linspace(0, 1, m)[:, None, None]
+    X = p[None] * (1 - t) + q[None] * t
+    if end is not None:                                                     # the side runs along the boot's joint, not straight across
+        w = np.linspace(0, 1, n)[None, :, None] ** 4
+        X += (mk.even(end, m)[:, None] - X[:, -1:]) * w
+    Y = pk.snap(B, X.reshape(-1, 3), n=6).reshape(X.shape)
+    Y += (q[None] - Y[-1:]) * t ** 2 + (p[None] - Y[:1]) * (1 - t) ** 4
+    Y[:, 0, 0] = 0.0
+    return mk.woven(spread(Y), out)
+
+
 def wing(L):
     """the flap that rises at speed, down to the tail's edge"""
     k = K.nearest(L['boot_side'], L['flap'][-1])
-    loop = mk.ring((middle(L['lip'][0], L['flap'][0], B, 'y'), CUT), (L['flap'], GAP), (L['boot_side'][k:], GAP), (L['lip'], LIP))
-    return pk.panel(B, B, loop)
+    W = tail_sheet(L, 'wing')
+    lay = lambda P: pk.snap(W, P, n=4)
+    loop = mk.ring((mk.middle(L['lip'][0], L['flap'][0], W, 'y'), CUT), (lay(L['flap']), GAP), (lay(L['boot_side'][k:]), GAP), (lay(L['lip']), LIP))
+    return pk.panel(W, W, loop)
 
 
 def boot(L):
     """the field with the maker's name between the tail's edge and the lamps"""
     i = K.nearest(L['lamp_up'], L['split'][0])
-    end = on(np.stack([L['under'][-1], 0.5 * (L['under'][-1] + L['lamp_up'][i]), L['lamp_up'][i]]))
-    loop = mk.ring((middle(L['under'][0], L['lamp_up'][0], B, 1), CUT), (L['lamp_up'][:i + 1], LAMP), (end, GAP), (L['under'], HEM))
-    return pk.panel(B, B, loop)
+    W = tail_sheet(L, 'boot')
+    lay = lambda P: pk.snap(W, P, n=4)
+    end = lay(np.linspace(L['under'][-1], L['lamp_up'][i], 12))
+    loop = mk.ring((mk.middle(L['under'][0], L['lamp_up'][0], W, -1), CUT), (lay(L['lamp_up'][:i + 1]), LAMP), (end, GAP), (lay(L['under']), HEM))
+    return pk.panel(W, W, loop)
 
 
 def boot_low(L):
     i = K.nearest(L['lamp_low'], L['boot_low'][-1])
-    loop = mk.ring((middle(L['lamp_low'][0], L['boot_low'][0], B, 1), CUT), (L['boot_low'], GAP), (L['lamp_low'][:i + 1], LAMP))
+    loop = mk.ring((middle(L['lamp_low'][0], L['boot_low'][0], B, -1), CUT), (L['boot_low'], GAP), (L['lamp_low'][:i + 1], LAMP))
     return pk.panel(B, B, loop)
 
 
 def bumper(L):
     _, _, _, rear = arch_parts(L)
     i = K.nearest(L['lamp_low'], L['boot_low'][-1])
-    loop = mk.ring((middle(L['boot_low'][0], L['valance'][0], B, 1), CUT), (L['valance'], ROLL), (L['valance_side'], HEM), (rear, ARCH), (L['haunch'], GAP), (L['lamp_low'][i:], LAMP), (L['boot_low'], GAP))
+    loop = mk.ring((middle(L['boot_low'][0], L['valance'][0], B, -1), CUT), (L['valance'], ROLL), (L['valance_side'], HEM), (rear, ARCH), (L['haunch'], GAP), (L['lamp_low'][i:], LAMP), (L['boot_low'], GAP))
     return pk.panel(B, B, loop, [[(L['vent_r'], ROLL)]])
 
 
