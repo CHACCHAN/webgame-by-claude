@@ -35,13 +35,16 @@ const LOOKS: Record<ThingName, readonly Look[]> = {
   pot: [pot('clay', 'low', 'leaf0'), pot('clay', 'low', 'leaf1'), pot('glazed', 'low', 'leaf2', '#23395c'), pot('square', 'low', 'leaf0', '#cfcdc4'), pot('glazed', 'low', 'leaf5', '#31463a'), pot('square', 'low', 'leaf6', '#5a3a28'), pot('clay', 'ivy', 'leaf7'), pot('glazed', 'low', 'leaf4', '#b9b4a4')],
   tall: [pot('tub', 'shrub', 'leaf4', '#8e8b84'), pot('tub', 'shrub', 'leaf3', '#4a3426'), pot('tub', 'shrub', 'leaf5', '#2b2c2d')],
   planter: [pot('trough', 'row', 'leaf6', '#8a4a30'), pot('trough', 'row', 'leaf1', '#c8c6bc'), pot('trough', 'row', 'leaf0', '#4d3626'), pot('trough', 'row', 'leaf6', '#5d6b5a')],
-  crate: [['#d19a12', 'crate0'], ['#a3231a', 'crate1'], ['#1f4a92', 'crate0'], ['#b9551a', 'crate1']].map(([colour, to]) => ({ parts: ['crate'], colour, swap: ['crate0', to as Cell] })),
+  // (yellow with red letters, cream with a red plate, red with white ones: what stands before Tokyo's bars; two are empty)
+  crate: [['#e0a80c', 'crate0', true], ['#d8caa4', 'crate2', true], ['#b0241a', 'crate1', true], ['#e0a80c', 'crate0', false], ['#d8caa4', 'crate2', false]].map(([colour, to, full]) => ({ parts: full ? ['crate', 'bottles'] : ['crate'], colour: colour as string, swap: ['crate0', to as Cell] })),
   keg: [{ parts: ['keg'], colour: PLAIN }],
   bucket: ['#2a5fa6', '#8d959b', '#4c7f6c'].map((colour) => ({ parts: ['bucket'], colour })),
   sack: [['sack0', 'bag0'], ['sack1', 'bag0'], ['sack0', 'bag1'], ['sack1', 'bag1']].map(([part, to]) => ({ parts: [part], colour: PLAIN, swap: ['bag0', to as Cell] })),
-  net: ['#2c62b0', '#3c8f5c'].map((colour) => ({ parts: ['net'], colour })),
+  // (the last two: the same as they lie once a vehicle has been through them, `Shoves.ts`)
+  net: ['net', 'fallen'].flatMap((part) => ['#2c62b0', '#3c8f5c'].map((colour) => ({ parts: [part], colour }))),
   box: [{ parts: ['foam'], colour: PLAIN }],
-  cone: [{ parts: ['cone'], colour: PLAIN }],
+  // (with the white bands at every site; before a private gate also the plain ones)
+  cone: [{ parts: ['cone'], colour: PLAIN }, ...['#c2200c', '#e2a80e'].map((colour): Look => ({ parts: ['cone'], colour, swap: ['cone', 'cone1'] }))],
   bar: [{ parts: ['bar'], colour: PLAIN }],
   post: [{ parts: ['post'], colour: PLAIN }],
   umbrellas: ['#26304a', '#5a2328', '#4a4d50'].map((colour) => ({ parts: ['rack', 'umbrellas'], colour })),

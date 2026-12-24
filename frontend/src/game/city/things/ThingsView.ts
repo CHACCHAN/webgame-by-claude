@@ -250,7 +250,8 @@ function material(place: N, [colour, surface]: THREE.Texture[], thin: boolean) {
   else {
     // (a leaf's edge as sharp as its pixels are small; from pixel to pixel fewer of a thing towards where it ends)
     mat.maskNode = mix(float(1), step(0.42, c.a), cut).mul(step(grain(), there)).greaterThan(0.5) as never;
-    retroreflective(mat, 'sheet', kindV.z);
+    // (of a cone's or a post's skin only the white bands are sheeting)
+    retroreflective(mat, 'sheet', kindV.z.mul(smoothstep(0.25, 0.5, c.b)));
   }
   return mat;
 }

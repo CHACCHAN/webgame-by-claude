@@ -189,7 +189,7 @@ def bars(g, L):
         # the lever before the grip, its clamp
         pivot = side((0.205, 1.043, 0.186), s)
         g.box(pivot, (0.024, 0.024, 0.03), 'black' if L == 0 else 'alu', bevel=0.005 if L == 0 else 0)
-        g.tube(spline([side(p, s) for p in ((0.21, 1.032, 0.198), (0.262, 1.02, 0.176), (0.298, 1.008, 0.10), (0.303, 1.004, 0.02))], (8, 3)[L]), 0.0062, (6, 3)[L], 'alu', flat=0.55)
+        g.tube(spline([side(p, s) for p in ((0.21, 1.032, 0.198), (0.254, 1.02, 0.176), (0.279, 1.008, 0.10), (0.283, 1.004, 0.02))], (8, 3)[L]), 0.0062, (6, 3)[L], 'alu', flat=0.55)
     both(half)
     if L == 0:
         # the cables: the front brake's, the rear one's, the bell

@@ -32,6 +32,7 @@ LIT = 8       # shines by itself when the lamps are on
 CLOTH = 16    # moves in the wind, by its `loose` weight
 LEAF = 32     # lit through
 RETRO = 64    # throws headlights back
+BOLT = 128    # stays where it is when the rest is bent over
 
 UP = np.array([0.0, 1.0, 0.0])
 

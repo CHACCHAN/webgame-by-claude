@@ -5,8 +5,8 @@
 //
 // What a street in Shinjuku shows, and what is held to here:
 //   - A thing stands on private ground or within `FRONT` (0.9 m) of a wall; on a pavement else only in the strip along
-//     the kerb where the poles are (`KERB`). In a lane without a pavement pots, crates and the morning's refuse stand up
-//     to `LANE` out on the road, as they do. The strip between belongs to those who walk (`../people/told.ts`).
+//     the kerb where the poles are (`KERB`). In a lane without a pavement they stand up to `LANE` out on the road, as
+//     they do. The strip between belongs to those who walk (`../people/told.ts`).
 //   - Never on tactile paving, a crossing or the pavement before it, before a door, a gate, a garage, a stair or a
 //     machine, never on ground steeper than `STEEP`, never through a wall, a pole, a fence or another thing (`Room`).
 //   - How much stands there goes by the quarter (`towns.ts`) and the house: lanes of bars and old wooden houses are
@@ -25,15 +25,18 @@ import type { HouseSpot, ShopSpot, Spots } from './spots';
 export const FRONT = 0.9, KERB = 1.2, LANE = 0.62;
 /** m a metre: the steepest ground a thing is left on */
 export const STEEP = 0.13;
-/** m: what is left free between the things at the walls and the kerb's strip */
-const WALK = 1.3;
+/** m: what is left free between the things at the walls and the kerb, where a pavement is narrow */
+const WALK = 1.05;
 /** m: nothing nearer than this to the tile's side: what stands beyond it is the next tile's, and unknown here */
 const SIDE = 0.8;
 /** most a tile holds */
 export const MOST = 420;
 
+/** a refuse bag gives way to the next: what it takes of the ground; how it sits, one side or another to the wall */
+const SACK = [0.48, 0.44] as const, slack = (d: Dice) => (d.int(4) * Math.PI) / 2 + d.range(-0.22, 0.22);
+
 const bit = (...k: number[]) => k.reduce((s, v) => s | (1 << v), 0);
-const OWN = bit(KIND.lot, KIND.tiled, KIND.earth, KIND.tarred), PAVED = bit(KIND.pavement), ROAD = bit(KIND.road);
+const OWN = bit(KIND.lot, KIND.tiled, KIND.earth, KIND.tarred), PAVED = bit(KIND.pavement), ROAD = bit(KIND.road), FOOT = OWN | PAVED | ROAD;
 
 /** the ground as it is drawn: its kind and height at a place (m from the tile's corner), from its own triangles */
 export class Ground {
@@ -81,9 +84,9 @@ export class Ground {
   }
 }
 
-/** a rectangle on the ground: its middle, sine and cosine of its heading, half its width (across) and its length (ahead) */
-interface Rect { x: number; z: number; s: number; c: number; w: number; l: number }
-const rect = (x: number, z: number, turn: number, w: number, l: number): Rect => ({ x, z, s: Math.sin(turn), c: Math.cos(turn), w: w / 2, l: l / 2 });
+/** a rectangle on the ground: its middle, sine and cosine of its heading, half its width (across) and its length (ahead); when it is taken */
+interface Rect { x: number; z: number; s: number; c: number; w: number; l: number; when: number }
+const rect = (x: number, z: number, turn: number, w: number, l: number, when: number = WHEN.always): Rect => ({ x, z, s: Math.sin(turn), c: Math.cos(turn), w: w / 2, l: l / 2, when });
 /** whether two of them lie apart, by the sides of the one */
 const apart = (a: Rect, b: Rect) => {
   const dx = b.x - a.x, dz = b.z - a.z, r = dx * a.c - dz * a.s, f = dx * a.s + dz * a.c, c = Math.abs(a.c * b.c + a.s * b.s), s = Math.abs(a.s * b.c - a.c * b.s);
@@ -106,7 +109,7 @@ class Chains {
     }
   }
 }
-/** what is taken already: rectangles nothing may stand in, walls, posts, and what lies on the ground that must stay clear */
+/** what is taken already (a rectangle by day or by night only, it may be): rectangles nothing may stand in, walls, posts, and what lies on the ground that must stay clear */
 class Room {
   private readonly rects: Rect[] = [];
   private readonly walls: number[] = [];
@@ -161,7 +164,7 @@ class Room {
     const { rects, walls, posts, rectsAt, wallsAt, postsAt } = this, w = Math.abs(r.c) * r.w + Math.abs(r.s) * r.l, l = Math.abs(r.s) * r.w + Math.abs(r.c) * r.l;
     for (let j = cell(r.z - l), j1 = cell(r.z + l), i0 = cell(r.x - w), i1 = cell(r.x + w); j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const q = j * ACROSS + i;
-      for (let e = rectsAt.head[q]; e >= 0; e = rectsAt.next[e]) if (overlap(rects[rectsAt.item[e]], r)) return false;
+      for (let e = rectsAt.head[q]; e >= 0; e = rectsAt.next[e]) if (rects[rectsAt.item[e]].when & r.when && overlap(rects[rectsAt.item[e]], r)) return false;
       for (let e = wallsAt.head[q]; e >= 0; e = wallsAt.next[e]) {
         const n = wallsAt.item[e];
         if (crosses(r, walls[n], walls[n + 1], walls[n + 2], walls[n + 3])) return false;
@@ -206,15 +209,15 @@ function crosses(r: Rect, ax: number, az: number, bx: number, bz: number) {
 }
 
 /** how often a trade puts these out: a board or a poster by its door */
-const BOARD: Partial<Record<number, number>> = { [SHOP.ramen]: 0.5, [SHOP.izakaya]: 0.6, [SHOP.cafe]: 0.8, [SHOP.clothes]: 0.4, [SHOP.books]: 0.3, [SHOP.salon]: 0.65, [SHOP.flowers]: 0.35, [SHOP.bakery]: 0.65 };
+const BOARD: Partial<Record<number, number>> = { [SHOP.ramen]: 0.7, [SHOP.izakaya]: 0.8, [SHOP.cafe]: 0.95, [SHOP.clothes]: 0.55, [SHOP.books]: 0.55, [SHOP.salon]: 0.85, [SHOP.flowers]: 0.7, [SHOP.bakery]: 0.85 };
 /** banners: how often, which cloth, up to how many */
-const FLAG: Partial<Record<number, readonly [number, number, number]>> = { [SHOP.ramen]: [0.4, 0, 2], [SHOP.drugs]: [0.45, 1, 3], [SHOP.izakaya]: [0.16, 2, 1], [SHOP.electronics]: [0.5, 3, 3], [SHOP.parlour]: [0.85, 4, 5], [SHOP.arcade]: [0.35, 5, 2], [SHOP.store]: [0.2, 6, 2] };
+const FLAG: Partial<Record<number, readonly [number, number, number]>> = { [SHOP.ramen]: [0.55, 0, 3], [SHOP.drugs]: [0.65, 1, 4], [SHOP.izakaya]: [0.28, 2, 2], [SHOP.electronics]: [0.75, 3, 4], [SHOP.parlour]: [0.95, 4, 7], [SHOP.arcade]: [0.5, 5, 3], [SHOP.store]: [0.4, 6, 3] };
 /** plants */
-const PLANT: Partial<Record<number, number>> = { [SHOP.cafe]: 0.6, [SHOP.salon]: 0.6, [SHOP.clothes]: 0.3, [SHOP.bakery]: 0.4, [SHOP.reception]: 0.6, [SHOP.flowers]: 1, [SHOP.izakaya]: 0.15 };
+const PLANT: Partial<Record<number, number>> = { [SHOP.cafe]: 0.8, [SHOP.salon]: 0.75, [SHOP.clothes]: 0.45, [SHOP.bakery]: 0.55, [SHOP.reception]: 0.75, [SHOP.flowers]: 1, [SHOP.izakaya]: 0.3, [SHOP.ramen]: 0.15, [SHOP.books]: 0.2 };
 /** crates and barrels */
-const POUR: Partial<Record<number, number>> = { [SHOP.izakaya]: 0.6, [SHOP.ramen]: 0.3, [SHOP.reception]: 0.12 };
+const POUR: Partial<Record<number, number>> = { [SHOP.izakaya]: 0.8, [SHOP.ramen]: 0.5, [SHOP.reception]: 0.2 };
 /** bicycles */
-const RIDE: Partial<Record<number, number>> = { [SHOP.store]: 0.4, [SHOP.drugs]: 0.4, [SHOP.books]: 0.35, [SHOP.bakery]: 0.35, [SHOP.cafe]: 0.2, [SHOP.ramen]: 0.25, [SHOP.izakaya]: 0.2, [SHOP.salon]: 0.15, [SHOP.bank]: 0.2, [SHOP.flowers]: 0.3, [SHOP.arcade]: 0.25, [SHOP.parlour]: 0.25 };
+const RIDE: Partial<Record<number, number>> = { [SHOP.store]: 0.6, [SHOP.drugs]: 0.6, [SHOP.books]: 0.5, [SHOP.bakery]: 0.5, [SHOP.cafe]: 0.3, [SHOP.ramen]: 0.4, [SHOP.izakaya]: 0.35, [SHOP.salon]: 0.25, [SHOP.bank]: 0.35, [SHOP.flowers]: 0.4, [SHOP.arcade]: 0.4, [SHOP.parlour]: 0.45 };
 /** when it rains, a stand for umbrellas */
 const WET: Partial<Record<number, number>> = { [SHOP.store]: 0.9, [SHOP.drugs]: 0.8, [SHOP.ramen]: 0.7, [SHOP.izakaya]: 0.75, [SHOP.cafe]: 0.8, [SHOP.books]: 0.8, [SHOP.salon]: 0.6, [SHOP.bank]: 0.8, [SHOP.clothes]: 0.5, [SHOP.bakery]: 0.5, [SHOP.arcade]: 0.5, [SHOP.parlour]: 0.7, [SHOP.reception]: 0.6, [SHOP.electronics]: 0.5 };
 /** m to the next house, at least (`Wall.gap`) */
@@ -311,7 +314,7 @@ class Strewer {
     for (const s of spots.shops) this.shop(s);
     for (const m of spots.machines) this.bins(m.f, m.u);
     for (const h of spots.houses) this.house(h);
-    for (const p of spots.pots) this.pot(p.f, p.u, p.o);
+    this.pots();
     this.racks();
     this.sites();
     this.islands();
@@ -332,10 +335,10 @@ class Strewer {
   private put(name: keyof typeof THING, x: number, z: number, turn: number, d: Dice, q: Ask = {}): number {
     const kind = THING[name], K = KINDS[kind], scale = q.scale ?? 1, on = q.on ?? OWN | PAVED, [w, l] = q.room ?? [K.size[0] * scale, K.size[2] * scale], share = q.share ?? d.next(), look = q.look ?? 0;
     if (this.out.length >= MOST * PUT || Math.min(x, z, TILE - x, TILE - z) < SIDE) return -1;
-    const s = Math.sin(turn), c = Math.cos(turn), g = this.ground, up = q.lift ?? 0, r = rect(x, z, turn, w, l), { high } = this;
+    const s = Math.sin(turn), c = Math.cos(turn), g = this.ground, up = q.lift ?? 0, when = q.when ?? WHEN.always, r = rect(x, z, turn, w, l, when), { high } = this;
     if (!up && !this.room.free(r)) return -1;
     // the ground under it: at its corners and between them, one plane, nowhere what it must not stand on
-    const n = Math.max(1, Math.ceil(w / 0.4)), m = Math.max(1, Math.ceil(l / 0.4));
+    const n = Math.max(2, Math.ceil(w / 0.4)), m = Math.max(2, Math.ceil(l / 0.4));
     for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
       const a = w * (i / n - 0.5), b = l * (j / m - 0.5), px = x + c * a + s * b, pz = z - s * a + c * b, k = g.kind(px, pz);
       if (k < 0 || !((on >> k) & 1) || (!up && !this.room.clear(px, pz))) return -1;
@@ -347,18 +350,18 @@ class Strewer {
     for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) if (Math.abs(y(i, j) - foot - pitch * l * (j / m - 0.5) - roll * w * (i / n - 0.5)) > 0.03) return -1;
     if (!this.a.open(x, z, foot)) return -1;
     if (!up) this.room.take(r);
-    this.out.push(kind, look, x, foot + up, z, turn, pitch, roll, q.when ?? WHEN.always, share, scale, up);
+    this.out.push(kind, look, x, foot + up, z, turn, pitch, roll, when, share, scale, up);
     return this.out.length / PUT - 1;
   }
 
   /** before a wall: `u` along it, `o` out of it (its middle), `turn` against the way the wall faces */
   private before(f: Plane, name: keyof typeof THING, u: number, o: number, turn: number, d: Dice, q: Ask = {}): number {
-    const K = KINDS[THING[name]], scale = q.scale ?? 1, deep = (Math.abs(Math.cos(turn)) * K.size[2] + Math.abs(Math.sin(turn)) * K.size[0]) * scale, out = o + deep / 2;
-    if (out + 0.1 > (this.gaps.get(f) ?? 0) || !this.near(f, u, out, q.on)) return -1;
-    return this.put(name, f.x(u, o), f.z(u, o), Math.atan2(f.nx, f.nz) + turn, d, q);
+    const K = KINDS[THING[name]], scale = q.scale ?? 1, on = q.on ?? FOOT, deep = (Math.abs(Math.cos(turn)) * K.size[2] + Math.abs(Math.sin(turn)) * K.size[0]) * scale, out = o + deep / 2;
+    if (out + 0.1 > (this.gaps.get(f) ?? 0) || !this.near(f, u, out, on)) return -1;
+    return this.put(name, f.x(u, o), f.z(u, o), Math.atan2(f.nx, f.nz) + turn, d, q.on ? q : { ...q, on });
   }
-  /** may something reach `out` m from this wall? On a pavement only as far as `FRONT`, and the way past it stays free */
-  private near(f: Plane, u: number, out: number, on = OWN | PAVED): boolean {
+  /** may something reach `out` m from this wall? On a pavement only as far as `FRONT`, and the way past it stays free; in a lane `LANE` out on the road */
+  private near(f: Plane, u: number, out: number, on: number): boolean {
     const g = this.ground;
     if (out <= 0.35) return true;
     let own = true, road = 0;
@@ -399,8 +402,11 @@ class Strewer {
     const { f, u0, u1, door, life } = s, kind = s.cell >> 1, d = this.dice(f.x(u0), f.z(u0), 2), w = u1 - u0, side = d.chance(0.5) ? 1 : -1;
     if (s.hall) return this.hall(s, d);
     if (s.shut) {
-      // before a shutter: a bicycle left there, in the morning a bag or two
-      if (d.chance(0.22)) this.cycles(f, u0 + 0.95, u1 - 0.95, 1, d);
+      // before a shutter: a bicycle left there; or cones and a bar, so that none is; in the morning bags
+      const r = d.next();
+      if (r < 0.3) this.cycles(f, u0 + 0.95, u1 - 0.95, 1 + d.int(2), d);
+      else if (r < 0.3 + 0.22 * life) this.barred(f, u0 + 0.35, u1 - 0.35, d);
+      if (life > 0.6 && d.chance(0.35)) this.bags(f, d.range(u0 + 0.3, u1 - 0.6), 2 + d.int(4), d, WHEN.dawn);
       return;
     }
     const beside = (k: number, m: number) => door + k * m, inside = (u: number, half: number) => u - half > u0 - 0.1 && u + half < u1 + 0.1;
@@ -426,12 +432,13 @@ class Strewer {
     }
     // ---- plants
     if (d.chance(PLANT[kind] ?? 0)) {
-      if (kind === SHOP.flowers) for (let u = u0 + 0.3; u < u1 - 0.3; u += d.range(0.36, 0.5)) this.pot(f, u, d.range(0.24, 0.4));
+      if (kind === SHOP.flowers) for (const o of [0.24, 0.62]) this.row(f, u0 + 0.1, u1 - 0.1, o, 40, d);
       else if (d.chance(0.5)) for (const k of d.chance(0.5) ? [1, -1] : [side]) this.before(f, 'tall', beside(k, 1.08), 0.3, d.next() * 6.28, d, { look: d.int(3), scale: d.range(0.85, 1.1) });
       else for (let i = 0, u = side > 0 ? u0 + 0.4 : u1 - 0.4, n = 1 + d.int(3); i < n; i++, u += side * 0.72) this.before(f, 'planter', u, 0.2, d.range(-0.04, 0.04), d, { look: d.int(4) });
     }
     // ---- what bars and kitchens put out: crates, barrels, a tub, boxes
     if (d.chance((POUR[kind] ?? 0) * (0.35 + 0.65 * life))) this.crates(f, side > 0 ? u0 + 0.28 : u1 - 0.28, side, 1 + d.int(3), d, kind === SHOP.izakaya);
+    if (life > 0.6 && d.chance(((POUR[kind] ?? 0) + 0.1) * life)) this.bags(f, side > 0 ? u1 - 1.2 : u0 + 0.4, 2 + d.int(5), d, WHEN.dawn);
     // ---- bicycles of who has come, or works there
     if (d.chance((RIDE[kind] ?? 0.12) * (life > 0.95 ? 0.7 : 1.15))) for (const k of [side, -side]) if (this.cycles(f, k > 0 ? door + 1.72 : u0 + 0.75, k > 0 ? u1 - 0.75 : door - 1.72, 1 + d.int(3), d)) break;
     // ---- when it rains, a stand for the umbrellas right by the door
@@ -440,24 +447,36 @@ class Strewer {
 
   /** a banner: its foot, and the room its cloth takes, which hangs to the right of the pole for whoever reads it */
   private flag(f: Plane, u: number, turn: number, d: Dice, q: Ask) {
-    const t = Math.atan2(f.nx, f.nz) + turn, cloth = rect(f.x(u, 0.36) + 0.43 * Math.cos(t), f.z(u, 0.36) - 0.43 * Math.sin(t), t, 0.46, 0.1);
+    const t = Math.atan2(f.nx, f.nz) + turn, cloth = rect(f.x(u, 0.36) + 0.43 * Math.cos(t), f.z(u, 0.36) - 0.43 * Math.sin(t), t, 0.46, 0.1, q.when);
     if (this.room.free(cloth) && this.before(f, 'flag', u, 0.36, turn, d, q) >= 0) this.room.take(cloth);
+  }
+
+  /** cones along a wall with bars between them: nobody is to leave his bicycle there */
+  private barred(f: Plane, u0: number, u1: number, d: Dice) {
+    const n = Math.min(4, Math.floor((u1 - u0) / 2)), share = d.next(), look = d.chance(0.6) ? 0 : 1 + d.int(2);
+    if (n < 1) return;
+    let last = false;
+    for (let i = 0, u = (u0 + u1) / 2 - n; i <= n; i++, u += 2) {
+      const there = this.before(f, 'cone', u, 0.42, d.range(-0.3, 0.3), d, { look, share, on: OWN | PAVED }) >= 0;
+      if (there && last) this.before(f, 'bar', u - 1, 0.42, 0, d, { share, on: OWN | PAVED, lift: BAR_UP });
+      last = there;
+    }
   }
 
   /** an office's hall: a pair of plants by the door, or nothing */
   private hall(s: ShopSpot, d: Dice) {
-    if (!d.chance(s.life > 0.3 && s.life < 0.8 ? 0.3 : 0.12)) return;
+    if (!d.chance(s.life > 0.3 && s.life < 0.8 ? 0.4 : 0.2)) return;
     const look = d.int(3), scale = d.range(0.95, 1.12), share = d.next();
     for (const k of [1, -1]) this.before(s.f, 'tall', s.door + k * 1.35, 0.36, 0, d, { look, scale, share });
   }
 
   /** a stack of beer crates against the wall, barrels beside it */
   private crates(f: Plane, u: number, way: number, n: number, d: Dice, kegs: boolean) {
-    const on = OWN | PAVED | ROAD, look = d.int(4), share = d.next();
+    const on = FOOT, look = d.int(5), share = d.next();
     for (let i = 0; i < n; i++, u += way * 0.47) {
       const high = 1 + d.int(i ? 2 : 4), turn = d.range(-0.05, 0.05);
       let y = 0;
-      for (let k = 0; k < high; k++, y += 0.3) if (this.before(f, 'crate', u, 0.22, turn + d.range(-0.05, 0.05), d, { on, look: d.chance(0.75) ? look : d.int(4), share, lift: y }) < 0) break;
+      for (let k = 0; k < high; k++, y += 0.3) if (this.before(f, 'crate', u, 0.22, turn + d.range(-0.05, 0.05), d, { on, look: d.chance(0.75) ? look : d.int(5), share, lift: y }) < 0) break;
     }
     if (kegs && d.chance(0.6)) for (let i = 0, m = 1 + d.int(3); i < m; i++, u += way * 0.27) this.before(f, 'keg', u, 0.16, d.next() * 6.28, d, { on, share });
     if (d.chance(0.45)) this.before(f, 'bucket', u + way * 0.12, 0.3, d.next() * 6.28, d, { on, look: d.int(3), share: Math.max(share, d.next()) });
@@ -470,12 +489,27 @@ class Strewer {
     for (const k of d.chance(0.5) ? [1, -1] : [-1, 1]) if (this.before(f, 'bin', u + k * 0.76, 0.24, d.range(-0.04, 0.04), d, { look: d.int(2), share: 0 }) >= 0) return;
   }
 
-  /** one pot of a row (`look`: which plant) */
-  private pot(f: Plane, u: number, o: number) {
-    const d = this.dice(f.x(u), f.z(u), 4), r = d.next(), on = OWN | PAVED | ROAD;
-    if (r < 0.12) return void this.before(f, 'tall', u, Math.max(o, 0.24), d.next() * 6.28, d, { on, look: d.int(3), scale: d.range(0.7, 0.95) });
-    if (r < 0.24) return void this.before(f, 'planter', u, Math.max(0.16, Math.min(o, 0.22)), d.range(-0.06, 0.06), d, { on, look: d.int(4) });
-    this.before(f, 'pot', u, o, d.next() * 6.28, d, { on, look: d.int(8), scale: d.range(0.68, 1.12) });
+  /** one pot of a row, `u` its near side (`look`: which plant); says where the next one's begins */
+  private pot(f: Plane, u: number, o: number, d: Dice): number {
+    const r = d.next(), on = FOOT, name = r < 0.12 ? 'tall' : r < 0.24 ? 'planter' : 'pot', scale = name === 'tall' ? d.range(0.7, 0.95) : name === 'pot' ? d.range(0.68, 1.12) : 1, w = KINDS[THING[name]].size[0] * scale;
+    this.before(f, name, u + w / 2, Math.max(o, name === 'tall' ? 0.24 : 0.16), name === 'planter' ? d.range(-0.06, 0.06) : d.next() * 6.28, d, { on, look: d.int(name === 'tall' ? 3 : name === 'planter' ? 4 : 8), scale });
+    return u + w;
+  }
+  /** pots side by side along a wall, `n` at most, here and there a hand between them */
+  private row(f: Plane, u0: number, u1: number, o: number, n: number, d: Dice) {
+    for (let u = u0, i = 0; i < n && u < u1 - 0.3; i++, u += d.chance(0.2) ? d.range(0.15, 0.4) : d.range(0.01, 0.07)) u = this.pot(f, u, o + d.range(-0.02, 0.04), d);
+  }
+  /** the pots before the houses: where each house has them, but none in another; often a few more than it said */
+  private pots() {
+    const { pots } = this.spots;
+    for (let i = 0; i < pots.length; ) {
+      const { f } = pots[i], us: number[] = [], o = pots[i].o;
+      for (; i < pots.length && pots[i].f === f; i++) us.push(pots[i].u);
+      us.sort((a, b) => a - b);
+      const d = this.dice(f.x(us[0]), f.z(us[0]), 4);
+      let at = 0.1;
+      for (const u of us) for (let k = 0, n = d.chance(0.35) ? 2 : 1; k < n && at < f.L - 0.3; k++) at = this.pot(f, Math.max(at, k ? 0 : u - 0.18), o, d) + 0.03;
+    }
   }
 
   // ---- bicycles
@@ -529,12 +563,14 @@ class Strewer {
         // beside where the car would stand, their front wheels to the house
         const [u0, u1] = yard.car, left = u0 > 0;
         for (let i = 0, u = left ? u0 + 0.35 : u1 - 0.35, n = 1 + d.int(2); i < n; i++, u += left ? 0.66 : -0.66) this.before(f, d.chance(0.35) ? 'mama' : 'bicycle', u, 1.05, Math.PI + d.range(-0.08, 0.08), d, { look: d.int(8), on: OWN, room: [0.6, 1.84] });
-      } else if (d.chance(flats ? 0.75 : 0.42)) {
+      } else if (d.chance(flats ? 0.85 : 0.6)) {
         const n = flats ? 2 + d.int(4) : 1 + d.int(2), left = plan.u < f.L / 2;
         // (an apartment house keeps them between the doors under its gallery, or in a row before it)
         if (!this.cycles(f, left ? plan.u + 1.9 : 0.95, left ? f.L - 0.95 : plan.u - 1.9, n, d)) this.cycles(f, left ? 0.95 : plan.u + 1.9, left ? plan.u - 1.9 : f.L - 0.95, n, d);
       }
     }
+    // ---- a cone before the place for the car: nobody else is to stand there
+    if (yard?.car && d.chance(0.14)) this.before(planes[plan!.wall], 'cone', (yard.car[0] + yard.car[1]) / 2, Math.max(0.3, yard.deep - 0.75), d.next() * 6.28, d, { on: OWN, look: d.int(3) });
     // ---- the walls without a shop or a door
     for (const [i, f] of planes.entries()) {
       const w = b.walls[i];
@@ -542,25 +578,27 @@ class Strewer {
       const e = this.dice(f.x(0), f.z(0), 7);
       if (w.street >= 1 && w.set <= 1 && w.street <= 2 && l.life > 0.55 && (b.use === USE.shop || b.use === USE.mixed || b.use === USE.office) && l.storeys <= 9) {
         // a kitchen's back wall on a lane
-        if (e.chance(0.5 * l.life)) this.crates(f, e.range(0.4, Math.max(0.5, f.L - 1.5)), 1, 1 + e.int(3), e, e.chance(0.5));
-        if (e.chance(0.35 * l.life)) this.bags(f, e.range(0.5, Math.max(0.6, f.L - 0.6)), 2 + e.int(4), e, l.life > 0.8 ? WHEN.dawn | WHEN.dark : WHEN.dawn);
-      } else if (w.street >= 1 && w.set <= 2 && flats && e.chance(0.45)) this.cycles(f, 0.95, f.L - 0.95, 2 + e.int(5), e);
-      else if (home && w.gap >= 2 && w.gap <= 4 && e.chance(0.22)) this.cycles(f, 0.95, f.L - 0.95, 1, e);
+        if (e.chance(0.7 * l.life)) this.crates(f, e.range(0.4, Math.max(0.5, f.L - 1.5)), 1, 1 + e.int(3), e, e.chance(0.5));
+        else if (e.chance(0.4 * l.life)) this.barred(f, 0.5, f.L - 0.5, e);
+        if (e.chance(0.5 * l.life)) this.bags(f, e.range(0.5, Math.max(0.6, f.L - 0.6)), 2 + e.int(4), e, l.life > 0.8 ? WHEN.dawn | WHEN.dark : WHEN.dawn);
+      } else if (w.street >= 1 && w.set <= 2 && flats && e.chance(0.6)) this.cycles(f, 0.95, f.L - 0.95, 2 + e.int(5), e);
+      else if (home && w.gap >= 2 && w.gap <= 4 && e.chance(0.3)) this.cycles(f, 0.95, f.L - 0.95, 1, e);
       // old wooden houses have their rows of pots round the corner too
-      if (home && w.street >= 1 && w.set === 0 && l.front === FACE.mortar && e.chance(0.5)) for (let u = e.range(0.3, 1), n = 2 + e.int(5), k = 0; k < n && u < f.L - 0.3; k++, u += e.range(0.36, 0.55)) this.pot(f, u, e.range(0.2, 0.28));
+      if (home && w.street >= 1 && w.set <= 1 && e.chance(l.front === FACE.mortar ? 0.65 : 0.3)) {
+        const u = e.range(0.2, Math.max(0.3, f.L - 2.5));
+        this.row(f, u, f.L - 0.1, 0.24, 2 + e.int(6), e);
+      }
     }
     // ---- an old shopfront's pots, though nobody sells there any more
     if (!home && l.storeys <= 3 && l.life < 0.75 && b.use !== USE.office) for (const [i, f] of planes.entries()) {
-      if (!h.shops[i] || !d.chance(0.35)) continue;
-      const from = d.chance(0.5);
-      for (let k = 0, n = 2 + d.int(4), u = from ? 0.3 : f.L - 0.3; k < n; k++, u += (from ? 1 : -1) * d.range(0.36, 0.5)) this.pot(f, u, d.range(0.2, 0.3));
+      if (h.shops[i] && d.chance(0.45)) this.row(f, d.chance(0.5) ? 0.1 : Math.max(0.1, f.L - 2.2), f.L - 0.1, 0.24, 2 + d.int(5), d);
     }
   }
 
   /** a heap of refuse bags against a wall, without a net */
   private bags(f: Plane, u: number, n: number, d: Dice, when: number) {
     const share = d.next();
-    for (let i = 0; i < n; i++) this.before(f, 'sack', u + (i >> 1) * 0.47 + (i & 1) * 0.2, i & 1 ? 0.62 : 0.25, d.next() * 6.28, d, { on: OWN | PAVED | ROAD, look: d.int(4), when, share, scale: d.range(0.8, 1.08), room: [0.42, 0.36] });
+    for (let i = 0; i < n; i++) this.before(f, 'sack', u + (i >> 1) * 0.5 + (i & 1) * 0.2, i & 1 ? 0.67 : 0.29, slack(d), d, { on: FOOT, look: d.int(4), when, share, scale: d.range(0.8, 1.05), room: SACK });
   }
 
   // ---- along the kerb
@@ -606,7 +644,7 @@ class Strewer {
       } else {
         const w = this.wallAt(x, z);
         if (!w) continue;
-        for (const m of [1.6, -1.6, 2.4, -2.4]) if (this.lane2(w, m) && this.refuse(w.x + w.tx * m + w.nx * 0.58, w.z + w.tz * m + w.nz * 0.58, w.tx, w.tz, d, OWN | PAVED | ROAD)) {
+        for (const m of [1.6, -1.6, 2.4, -2.4, 3.4, -3.4]) if (this.lane2(w, m) && this.refuse(w.x + w.tx * m + w.nx * 0.58, w.z + w.tz * m + w.nz * 0.58, w.tx, w.tz, d, FOOT)) {
           points.push([x, z]);
           break;
         }
@@ -615,11 +653,11 @@ class Strewer {
     // ---- by night in the quarters of bars: heaps of bags at the poles' feet, waiting for the lorry
     if (alive > 0.8) for (const p of poles) {
       const x = p.x / 100, z = p.z / 100, d = this.dice(x, z, 10), k = this.kerbAt(x, z);
-      if (!k || !d.chance(0.3)) continue;
+      if (!k || !d.chance(0.45)) continue;
       const [ax, az, tx, tz, nx, nz] = k, s = (x - ax) * tx + (z - az) * tz, way = d.chance(0.5) ? 1 : -1, share = d.next();
       for (let i = 0, n = 2 + d.int(5); i < n; i++) {
-        const along = s + way * (0.5 + (i >> 1) * 0.44 + (i & 1) * 0.2), out = i & 1 ? 0.92 : 0.5;
-        this.put('sack', ax + tx * along + nx * out, az + tz * along + nz * out, d.next() * 6.28, d, { on: PAVED, look: d.int(4), when: WHEN.dark | WHEN.dawn, share, scale: d.range(0.8, 1.1), room: [0.42, 0.36] });
+        const along = s + way * (0.5 + (i >> 1) * 0.5 + (i & 1) * 0.2), out = i & 1 ? 0.92 : 0.5;
+        this.put('sack', ax + tx * along + nx * out, az + tz * along + nz * out, Math.atan2(nx, nz) + slack(d), d, { on: PAVED, look: d.int(4), when: WHEN.dark | WHEN.dawn, share, scale: d.range(0.8, 1.05), room: SACK });
       }
     }
     // ---- bicycles left along the guard pipes, where many go out and few look
@@ -629,8 +667,8 @@ class Strewer {
         const ax = r.pts[j - 2] / 100, az = r.pts[j - 1] / 100, dx = r.pts[j] / 100 - ax, dz = r.pts[j + 1] / 100 - az, L = Math.hypot(dx, dz);
         if (L < 4) continue;
         const d = this.dice(ax, az, 11 + i), k = this.kerbAt(ax + dx / 2, az + dz / 2);
-        if (!k || !d.chance(Math.min(0.5, L * 0.012) * (alive > 0.95 ? 0.6 : 1))) continue;
-        const [, , , , nx, nz] = k, n = 1 + d.int(4), way = d.chance(0.5) ? 0 : Math.PI;
+        if (!k || !d.chance(Math.min(0.75, L * 0.03) * (alive > 0.95 ? 0.7 : 1))) continue;
+        const [, , , , nx, nz] = k, n = 1 + d.int(5), way = d.chance(0.5) ? 0 : Math.PI;
         for (let q = 0, s = d.range(1.2, Math.max(1.3, L - 1.9 * n)); q < n && s < L - 1; q++, s += d.range(1.9, 2.15)) this.put(d.chance(0.15) ? 'mama' : 'bicycle', ax + (dx / L) * s + nx * 0.36, az + (dz / L) * s + nz * 0.36, Math.atan2(dx, dz) + way + d.range(-0.05, 0.05), d, { on: PAVED, look: d.int(8), room: [0.5, 1.84], when: WHEN.dry | (d.chance(0.6) ? WHEN.rain : 0) });
       }
     }

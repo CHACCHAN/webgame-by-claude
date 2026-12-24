@@ -6,38 +6,116 @@ import math
 
 import numpy as np
 
-from thing_kit import CUT, RETRO, SHIFT, TINT, Geo, spline, spot, smooth, turn, unit
+from thing_kit import BOLT, CUT, RETRO, SHIFT, TINT, Geo, spline, spot, smooth, turn, unit
+
+
+#: the window in each side of a crate: left, top, right, foot as shares of the side (the painter of the picture has the
+#: same numbers: from a few metres on the bottles behind it are only painted), and how much its corners are cut (m)
+WINDOW, CUT_OFF = (0.20, 0.14, 0.80, 0.47), 0.018
+CRATE = (0.448, 0.314, 0.365)
+
+
+def _wall(g, w, h, cell, flags, t):
+    """a crate's side about its foot's middle, seen from +z: a panel with a window in it, `t` thick, its inner face too"""
+    l, up, r, lo = WINDOW
+    xs = [-w / 2, w * (l - 0.5), w * (r - 0.5), w / 2]
+    ys = [h, h * (1 - up), h * (1 - lo), 0.0]
+    c = CUT_OFF
+    uv = lambda x, y: (0.5 + x / w, 1 - y / h)
+    # outside and inside: over, under, beside the window, and its four corners
+    for side in (1, -1):
+        z = 0.0 if side > 0 else -t
+        f = flags if side > 0 else TINT
+        def face(P):
+            P = P if side > 0 else P[::-1]
+            Q = np.array([(x, y, z) for x, y in P])
+            U = spot(cell if side > 0 else 'crateend', *np.array([uv(x, y) if side > 0 else (0.05, 0.02 + 0.03 * y / h) for x, y in P]).T)
+            k = np.arange(1, len(P) - 1)
+            fan = lambda A: np.stack([np.repeat(A[:1], len(k), 0), A[k], A[k + 1]], 1)
+            g.tris(fan(Q), np.broadcast_to([0, 0, float(side)], (len(k), 3, 3)), fan(U), f)
+        face([(xs[0], ys[0]), (xs[0], ys[1]), (xs[3], ys[1]), (xs[3], ys[0])])
+        face([(xs[0], ys[2]), (xs[0], ys[3]), (xs[3], ys[3]), (xs[3], ys[2])])
+        face([(xs[0], ys[1]), (xs[0], ys[2]), (xs[1], ys[2]), (xs[1], ys[1])])
+        face([(xs[2], ys[1]), (xs[2], ys[2]), (xs[3], ys[2]), (xs[3], ys[1])])
+        face([(xs[1], ys[1]), (xs[1], ys[1] - c), (xs[1] + c, ys[1])])
+        face([(xs[2], ys[1]), (xs[2] - c, ys[1]), (xs[2], ys[1] - c)])
+        face([(xs[1], ys[2]), (xs[1] + c, ys[2]), (xs[1], ys[2] + c)])
+        face([(xs[2], ys[2]), (xs[2], ys[2] + c), (xs[2] - c, ys[2])])
+    # the window's own edges
+    ring = [(xs[1] + c, ys[1]), (xs[1], ys[1] - c), (xs[1], ys[2] + c), (xs[1] + c, ys[2]), (xs[2] - c, ys[2]), (xs[2], ys[2] + c), (xs[2], ys[1] - c), (xs[2] - c, ys[1])]
+    for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1]):
+        g.quad((x1, y1, 0), (x1, y1, -t), (x0, y0, -t), (x0, y0, 0), 'crateend', TINT, rect=(0.1, 0.02, 0.9, 0.05))
 
 
 def crate(g, L):
-    """for 20 large bottles, 448 × 314 × 365 mm: ribbed walls, a grip in each, the bottles' necks just under its rim"""
-    w, h, d = 0.448, 0.314, 0.365
-    b = (0.006, 0, 0)[L]
+    """for 20 large bottles, 448 × 314 × 365 mm: posts at its corners, a rim, in each side a window over the maker's name"""
+    w, h, d = CRATE
     lip = 0.007 if L == 0 else 0.0
     F = TINT | SHIFT
     x, z = w / 2 - lip, d / 2 - lip
-    sides = {'front': ('crate0', F), 'back': ('crate0', F), 'left': ('crateend', TINT), 'right': ('crateend', TINT)}
-    g.box((0, h / 2, 0), (2 * x, h, 2 * z), 'crateend', TINT, bevel=b, faces=sides, skip=('top',))
+    t = 0.011
     if L == 0:
-        # rims at its head and foot, and the four corner posts, proud of the walls
-        for y, t in ((h - 0.013, 0.026), (0.016, 0.022)):
+        for turned, wide, off, cell, f in ((0, 2 * x, z, 'crate0', F), (2, 2 * x, z, 'crate0', F), (1, 2 * z, x, 'crateend', TINT), (3, 2 * z, x, 'crateend', TINT)):
+            R = turn(0, turned * math.pi / 2)
+            with g.at(R @ np.array([0, 0, off]), R):
+                _wall(g, wide, h, cell, f, t)
+        plain = (0.05, 0.02, 0.95, 0.06)
+        # what stands proud of the walls: a rim at its head and foot, a belt under the windows, the four corner posts
+        for y, high in ((h - 0.013, 0.026), (0.013, 0.022), (h * (1 - 0.505), 0.009)):
             for s in (1, -1):
-                g.box((0, y, s * (d / 2 - 0.006)), (w, t, 0.012), 'crateend', TINT, bevel=0.003, rect=(0.05, 0.02, 0.95, 0.06))
-                g.box((s * (w / 2 - 0.006), y, 0), (0.012, t, d - 0.02), 'crateend', TINT, bevel=0.003, rect=(0.05, 0.02, 0.95, 0.06))
-    t = 0.013
-    # the rim from above, the walls inside down to the necks
+                g.box((0, y, s * (d / 2 - 0.0045)), (w, high, 0.009), 'crateend', TINT, bevel=0.0025, rect=plain)
+                g.box((s * (w / 2 - 0.0045), y, 0), (0.009, high, d - 0.018), 'crateend', TINT, bevel=0.0025, rect=plain)
+        for sx in (1, -1):
+            for sz in (1, -1):
+                g.box((sx * (w / 2 - 0.015), h / 2, sz * (d / 2 - 0.004)), (0.024, h - 0.05, 0.008), 'crateend', TINT, bevel=0.002, rect=plain, skip=('top', 'bottom'))
+                g.box((sx * (w / 2 - 0.004), h / 2, sz * (d / 2 - 0.015)), (0.008, h - 0.05, 0.024), 'crateend', TINT, bevel=0.002, rect=plain, skip=('top', 'bottom'))
+        # its floor, and the walls between the bottles
+        g.quad((-x, 0.012, -z), (-x, 0.012, z), (x, 0.012, z), (x, 0.012, -z), 'crateend', TINT, rect=(0.1, 0.6, 0.9, 0.85), N=(0, 1, 0))
+        for k in range(1, 5):
+            a = -0.205 + 0.082 * k
+            g.quad((a, 0.15, z), (a, 0.012, z), (a, 0.012, -z), (a, 0.15, -z), 'crateend', TINT, rect=(0.1, 0.6, 0.9, 0.85), two=True)
+        for k in range(1, 4):
+            a = -0.164 + 0.082 * k
+            g.quad((-x, 0.15, a), (-x, 0.012, a), (x, 0.012, a), (x, 0.15, a), 'crateend', TINT, rect=(0.1, 0.6, 0.9, 0.85), two=True)
+    else:
+        sides = {'front': ('crate0', F), 'back': ('crate0', F), 'left': ('crateend', TINT), 'right': ('crateend', TINT)}
+        g.box((0, h / 2, 0), (w, h, d), 'crateend', TINT, faces=sides, skip=('top', 'bottom'))
+    # the rim from above, and from a few metres on the walls inside down to the bottles
     o = [(-w / 2, d / 2), (w / 2, d / 2), (w / 2, -d / 2), (-w / 2, -d / 2)]
-    i = [(-w / 2 + t, d / 2 - t), (w / 2 - t, d / 2 - t), (w / 2 - t, -d / 2 + t), (-w / 2 + t, -d / 2 + t)]
-    deep = 0.032
+    e = lip + t
+    i = [(-w / 2 + e, d / 2 - e), (w / 2 - e, d / 2 - e), (w / 2 - e, -d / 2 + e), (-w / 2 + e, -d / 2 + e)]
+    deep = 0.14 if L < 2 else 0.004
     for k in range(4):
         m = (k + 1) % 4
-        a, c, e, f = (o[k][0], h, o[k][1]), (o[m][0], h, o[m][1]), (i[m][0], h, i[m][1]), (i[k][0], h, i[k][1])
-        g.quad(f, a, c, e, 'crateend', TINT, rect=(0.1, 0.02, 0.9, 0.05), N=(0, 1, 0))
-        if L < 2:
-            p, q = (i[k][0], h - deep, i[k][1]), (i[m][0], h - deep, i[m][1])
-            g.quad(e, q, p, f, 'crateend', TINT, rect=(0.1, 0.02, 0.9, 0.1), open_=np.array([[0.9, 0.9], [0.4, 0.4]]))
-    y = h - (deep if L < 2 else 0.004)
-    g.quad((i[3][0], y, i[3][1]), (i[0][0], y, i[0][1]), (i[1][0], y, i[1][1]), (i[2][0], y, i[2][1]), 'cratetop', rect=(0, 0, 1, 1), N=(0, 1, 0), open_=0.75)
+        a, c, q, f = (o[k][0], h, o[k][1]), (o[m][0], h, o[m][1]), (i[m][0], h, i[m][1]), (i[k][0], h, i[k][1])
+        g.quad(f, a, c, q, 'crateend', TINT, rect=(0.1, 0.02, 0.9, 0.05), N=(0, 1, 0))
+        if L == 1:
+            p, r = (i[k][0], h - deep, i[k][1]), (i[m][0], h - deep, i[m][1])
+            g.quad(q, r, p, f, 'crateend', TINT, rect=(0.1, 0.02, 0.9, 0.06), open_=np.array([[0.9, 0.9], [0.3, 0.3]]))
+    if L:
+        y = h - deep
+        g.quad((i[3][0], y, i[3][1]), (i[0][0], y, i[0][1]), (i[1][0], y, i[1][1]), (i[2][0], y, i[2][1]), 'cratetop', rect=(0, 0, 1, 1), N=(0, 1, 0), open_=0.75 if L == 2 else 0.35)
+
+
+def bottles(g, L):
+    """the empties in a crate: 633 ml, 287 mm high, ⌀ 75 mm; two are missing"""
+    if L == 2:
+        return
+    w, h, d = CRATE
+    if L == 1:
+        y, e = h - 0.034, 0.018
+        g.quad((-w / 2 + e, y, -d / 2 + e), (-w / 2 + e, y, d / 2 - e), (w / 2 - e, y, d / 2 - e), (w / 2 - e, y, -d / 2 + e), 'cratetop', N=(0, 1, 0), open_=0.8)
+        return
+    for i in range(5):
+        for j in range(4):
+            if (i * 7 + j * 3) % 11 == 4:
+                continue
+            outer = i in (0, 4) or j in (0, 3)
+            c = (-0.164 + 0.082 * i, 0.012, -0.123 + 0.082 * j)
+            prof = [(0.0365, 0.125), (0.0365, 0.170), (0.0300, 0.200), (0.0175, 0.236), (0.0145, 0.262), (0.0150, 0.287)] if outer else [(0.0240, 0.218), (0.0150, 0.250), (0.0150, 0.287)]
+            g.lathe(prof, 7 if outer else 6, 'bottle', sharp=70, centre=c)
+            a = np.linspace(0, 2 * math.pi, 6, endpoint=False)
+            g.fan(np.stack([c[0] + 0.0150 * np.sin(a), np.full(6, c[1] + 0.287), c[2] + 0.0150 * np.cos(a)], 1), (0, 1, 0), 'black', open_=0.4)
 
 
 def keg(g, L):
@@ -153,6 +231,8 @@ def sack(g, L, seed=3, slump=0.0, size=1.0):
     g.grid(P, 'bag0', SHIFT, uv=U)
 
 
+#: the two bags: seed, how far slumped, size
+BAGS = ((3, 0.0, 1.0), (8, 0.9, 0.92))
 #: the bags under a net (`HEAP` in strew.ts, the same numbers): m to its left, ahead, size
 HEAP = ((-0.68, 0.16, 1), (-0.22, 0.2, 1.08), (0.26, 0.17, 0.98), (0.7, 0.14, 1.04), (-0.45, -0.22, 0.94), (0.03, -0.24, 1), (0.5, -0.22, 0.96))
 
@@ -162,13 +242,13 @@ def _over(x, z):
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
     top = np.zeros(x.shape)
-    for seed, slump in ((3, 0.0), (8, 0.9)):
+    for bag in BAGS:
         q = Geo()
-        sack(q, 0, seed, slump)
+        sack(q, 0, *bag)
         V = q.arrays()[0].reshape(-1, 3)
         for k, (bx, bz, s) in enumerate(HEAP):
             # (a little stouter than it is: its sides bulge out under what is seen of it from above)
-            W = (V * [1.09 * s, 1.015 * s, 1.09 * s]) @ turn(0, k * 1.7).T + [bx, 0, bz]
+            W = (V * [1.15 * s, 1.02 * s, 1.15 * s]) @ turn(0, k * 1.7).T + [bx, 0, bz]
             tree = BVHTree.FromPolygons([Vector(v) for v in W], [(3 * i, 3 * i + 1, 3 * i + 2) for i in range(len(W) // 3)], all_triangles=True)
             lo, hi = W.min(0), W.max(0)
             for j, i in np.argwhere((x > lo[0]) & (x < hi[0]) & (z > lo[2]) & (z < hi[2])):
@@ -214,11 +294,16 @@ def net(g, L):
         cut = np.maximum(0, fine[..., 1] - _sample(P, u, v)[..., 1])
         for j in range(1, nz):
             for i in range(1, nx):
-                P[j, i, 1] += 0.5 * cut[np.ix_(np.abs(v - j) < 1, np.abs(u - i) < 1)].max()
+                by = np.ix_(np.abs(v - j) < 1, np.abs(u - i) < 1)
+                P[j, i, 1] = min(P[j, i, 1] + 0.5 * cut[by].max(), max(P[j, i, 1], fine[..., 1][by].max() + 0.02))
     # (its hem is no ruler's line)
     P[..., 2] += 0.03 * np.sin(P[..., 0] * 5.1) * np.abs(P[..., 2]) / 0.525
     P[..., 0] += 0.03 * np.sin(P[..., 2] * 7.0 + 1.0) * np.abs(P[..., 0]) / 1.05
-    # its picture eight times along it, four times across
+    _meshed(g, P, nx, nz)
+
+
+def _meshed(g, P, nx, nz):
+    """the net's picture eight times along it, four times across"""
     for j0 in range(4):
         for i0 in range(8):
             i, j = np.linspace(i0 * nx / 8, (i0 + 1) * nx / 8, max(1, round(nx / 8)) + 1), np.linspace(j0 * nz / 4, (j0 + 1) * nz / 4, max(1, round(nz / 4)) + 1)
@@ -226,6 +311,28 @@ def net(g, L):
             N = _sample(_normals(P), i, j)
             s, t = np.meshgrid(np.linspace(0, 1, len(i)), np.linspace(0, 1, len(j)))
             g.grid(Q, 'net', TINT_NET, N=unit(N), uv=spot('net', s, t), two=True)
+
+
+def _heap(nx, nz):
+    """the net as it lies once a vehicle has been through it: drawn together, in low folds"""
+    u, v = np.meshgrid(np.linspace(-1, 1, nx + 1), np.linspace(-1, 1, nz + 1))
+    x = 0.74 * u + 0.10 * np.sin(4.1 * v + 2.0 * u) + 0.05 * np.sin(9.0 * u + 3.0 * v)
+    z = 0.36 * v + 0.08 * np.sin(3.7 * u + 1.0) + 0.05 * np.sin(8.3 * u - 2.2 * v)
+    folds = 0.03 + 0.07 * np.abs(np.sin(5.2 * u + 2.4 * v + 0.8 * np.sin(3.0 * v))) + 0.05 * np.abs(np.sin(8.8 * v - 3.1 * u))
+    return np.stack([x, 0.012 + smooth(0.0, 0.3, 1 - np.maximum(np.abs(u), np.abs(v))) * folds, z], -1)
+
+
+def fallen(g, L):
+    nx, nz = ((40, 20), (16, 8), (8, 4))[L]
+    _meshed(g, _heap(nx, nz), nx, nz)
+
+
+def fallen_hem(g, L):
+    if L == 2:
+        return
+    P = _heap(40, 20)[::1 if L == 0 else 2, ::1 if L == 0 else 2]
+    rim = np.concatenate([P[0], P[1:, -1], P[-1, -2::-1], P[-2::-1, 0]])
+    g.tube(rim, 0.0085, (5, 3)[L], 'rope')
 
 
 TINT_NET = TINT
@@ -312,24 +419,28 @@ def carton(g, L):
 
 
 # ---- road works
+SKIN = 0.94
+
+
 def cone(g, L):
     """a traffic cone, 700 mm on a foot of 380 mm, and the rubber ring that weighs it down"""
     seg = (24, 12, 6)[L]
     b = (0.010, 0, 0)[L]
-    g.box((0, 0.015, 0), (0.38, 0.030, 0.38), 'orange', bevel=b)
+    F, plain = TINT | SHIFT, (0.1, 0.955, 0.9, 0.99)
+    g.box((0, 0.015, 0), (0.38, 0.030, 0.38), 'cone', F, bevel=b, rect=plain if not b else (0.1, 0.95, 0.9, 0.975))
     prof = [(0.150, 0.030), (0.140, 0.038), (0.1335, 0.050), (0.030, 0.688), (0.024, 0.698), (0.0, 0.700)] if L == 0 else [(0.142, 0.03), (0.030, 0.69), (0.0, 0.70)]
-    p = np.array(prof)
     # (the white bands throw headlights back: they are strips of their own)
     bands = ((0.42, 0.60), (0.74, 0.86))
     hs = sorted({0.0, 1.0, *[v for q in bands for v in q]})
-    y0, y1 = p[-3 if L == 0 else 0][1] if False else 0.05, 0.688
+    y0, y1 = 0.05, 0.688
     at = lambda f: (np.interp(y0 + (y1 - y0) * f, [0.05, 0.688], [0.1335, 0.030]), y0 + (y1 - y0) * f)
     for a, c in zip(hs[:-1], hs[1:]):
         white = any(abs(a - q[0]) < 1e-6 for q in bands)
-        g.lathe([at(a), at(c)], seg, 'cone', RETRO if white else 0, down=(1 - c, 1 - a))
+        # (`SKIN` of the cell is the cone's skin, below that the plain plastic)
+        g.lathe([at(a), at(c)], seg, 'cone', F | (RETRO if white else 0), down=(SKIN * (1 - c), SKIN * (1 - a)))
     if L < 2:
-        g.lathe([(0.152, 0.029), (0.140, 0.036), (0.1335, 0.050)], seg, 'orange', sharp=60)
-        g.lathe([(0.030, 0.688), (0.024, 0.698), (0.0, 0.700)], seg, 'orange', sharp=60)
+        g.lathe([(0.152, 0.029), (0.140, 0.036), (0.1335, 0.050)], seg, 'cone', F, sharp=60, down=(0.955, 0.99))
+        g.lathe([(0.030, 0.688), (0.024, 0.698), (0.0, 0.700)], seg, 'cone', F, sharp=60, down=(0.955, 0.99))
         # 2 kg of rubber over it
         g.lathe([(0.182, 0.031), (0.187, 0.040), (0.182, 0.062), (0.168, 0.070), (0.142, 0.070), (0.130, 0.062)], seg, 'tyre', sharp=50, repeat=4 if L == 0 else 1)
     else:
@@ -353,7 +464,7 @@ def bar(g, L):
 def post(g, L):
     """車線分離標: a rubber pole of ⌀ 80 mm, 800 mm high, on a foot bolted to the road"""
     seg = (18, 10, 5)[L]
-    g.lathe([(0.098, 0.0), (0.100, 0.010), (0.092, 0.026), (0.058, 0.040), (0.048, 0.060)] if L == 0 else [(0.10, 0.0), (0.092, 0.026), (0.045, 0.06)], seg, 'orange', sharp=50)
+    g.lathe([(0.098, 0.0), (0.100, 0.010), (0.092, 0.026), (0.058, 0.040), (0.048, 0.060)] if L == 0 else [(0.10, 0.0), (0.092, 0.026), (0.045, 0.06)], seg, 'orange', BOLT, sharp=50)
     bands = ((0.30, 0.42), (0.54, 0.66), (0.78, 0.90))
     hs = sorted({0.0, 1.0, *[v for q in bands for v in q]})
     at = lambda f: (0.044 - 0.007 * f, 0.05 + 0.735 * f)
@@ -364,4 +475,4 @@ def post(g, L):
     if L == 0:
         for k in range(3):
             q = k * 2.094 + 0.5
-            g.lathe([(0.011, 0.0), (0.011, 0.034), (0.0, 0.036)], 6, 'galva', centre=(0.078 * math.sin(q), 0, 0.078 * math.cos(q)), sharp=30)
+            g.lathe([(0.011, 0.0), (0.011, 0.034), (0.0, 0.036)], 6, 'galva', BOLT, centre=(0.078 * math.sin(q), 0, 0.078 * math.cos(q)), sharp=30)

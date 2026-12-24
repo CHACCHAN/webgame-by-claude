@@ -11,7 +11,7 @@ import { LOOKS_OF, PARTS } from './looks';
 /** triangles in a piece; pieces side by side in the table; levels of detail; pieces there can be */
 export const PIECE = 32, ACROSS = 10, LEVELS = 3, MOST_PIECES = 4096;
 /** what a triangle is told apart by (`thing_kit.py`): the bits of its flags */
-export const FLAG = { tint: 0, cut: 1, shift: 2, lit: 3, cloth: 4, leaf: 5, retro: 6 } as const;
+export const FLAG = { tint: 0, cut: 1, shift: 2, lit: 3, cloth: 4, leaf: 5, retro: 6, bolt: 7 } as const;
 /** texels a corner, numbers a texel */
 const TEXELS = 2, WIDTH = 3 * PIECE * TEXELS * ACROSS;
 

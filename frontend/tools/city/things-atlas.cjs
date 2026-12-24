@@ -32,8 +32,8 @@ const CELLS = [
   ...Array.from({ length: 7 }, (_, i) => [`flag${i}`, 128, 384]),
   ...Array.from({ length: 8 }, (_, i) => [`leaf${i}`, 256, 256]),
   ['spokes', 256, 256], ['mesh', 256, 256], ['bag0', 256, 256], ['bag1', 256, 256], ['net', 256, 256],
-  ['crate0', 256, 176], ['crate1', 256, 176], ['crateend', 208, 176], ['cratetop', 176, 144],
-  ['cone', 64, 192], ['post', 64, 192], ['bar', 256, 48], ['bin', 128, 256], ['carton', 192, 128], ['cartontop', 192, 128], ['fish', 192, 80], ['chalkledge', 128, 32],
+  ['crate0', 256, 176], ['crate1', 256, 176], ['crate2', 256, 176], ['crateend', 208, 176], ['cratetop', 176, 144],
+  ['cone', 64, 192], ['cone1', 64, 192], ['post', 64, 192], ['bar', 256, 48], ['bin', 128, 256], ['carton', 192, 128], ['cartontop', 192, 128], ['fish', 192, 80], ['chalkledge', 128, 32],
   ...SWATCHES.map((n) => [n, 128, 128]),
 ];
 
@@ -147,7 +147,7 @@ async function draw(at, S, signs) {
   const metal = (name, tone, rough, stain, seedOf, brushed = 0) => each(name, (u, v, r, gg, b, i, j) => { const rust = smooth(0.62, 0.86, fbm(u * 9, v * 9, 4, seedOf)) * stain, s = brushed * (hash(i, 0, seedOf) - 0.5); return { c: mix(mul(hex(tone), 0.9 + 0.12 * fbm(u * 4, v * 14, 3, seedOf + 3) + s * 0.1), [92, 58, 36], rust), a: 1, h: s * 0.5 + rust * 0.8 * hash(i, j, 1), r: rough + 0.14 * fbm(u * 12, v * 12, 3, seedOf + 6) + rust * 0.45, m: 1 - rust }; });
   metal('chrome', '#d2d5d8', 0.12, 0.5, 21), metal('alu', '#b9bdc0', 0.34, 0, 31, 1), metal('galva', '#9ba0a2', 0.42, 0.18, 41), metal('steel', '#c4c8ca', 0.26, 0, 51, 0.6);
   const plastic = (name, tone, rough, dirt, seedOf) => each(name, (u, v, r, gg, b, i, j) => { const f = fbm(u * 5, v * 5, 4, seedOf), s = smooth(0.5, 0.95, f) * dirt, scratch = ridge(u * 7 + v * 3, v * 40, 2, seedOf + 4) > 0.965 ? 0.06 : 0; return { c: mul(mix(hex(tone), [70, 62, 52], s), 0.94 + 0.12 * fbm(u * 19, v * 19, 2, seedOf + 1) + scratch), a: 1, h: 0.12 * hash(i, j, seedOf) - scratch * 6, r: rough + 0.2 * f + s * 0.2, m: 0 }; });
-  plastic('black', '#1d1e20', 0.42, 0.25, 61), plastic('grey', '#6c7073', 0.45, 0.3, 65), plastic('white', '#d4d5d0', 0.4, 0.42, 69), plastic('orange', '#e2461a', 0.48, 0.34, 73), plastic('lid', '#7d868c', 0.44, 0.35, 77);
+  plastic('black', '#1d1e20', 0.42, 0.25, 61), plastic('grey', '#6c7073', 0.45, 0.3, 65), plastic('white', '#d4d5d0', 0.4, 0.42, 69), plastic('orange', '#e2461a', 0.48, 0.34, 73), plastic('lid', '#d3d7d9', 0.44, 0.35, 77);
   each('tyre', (u, v, r, gg, b, i, j) => { const e = Math.abs(v - 0.5) * 2, tread = e < 0.62 ? 0.5 + 0.5 * Math.sin((u * 26 + (v > 0.5 ? e : -e) * 2.4) * Math.PI * 2) : 0, wall = e > 0.7 && e < 0.86 ? 1 : 0; return { c: mul(mix([32, 32, 33], [86, 80, 72], 0.35 * fbm(u * 6, v * 9, 3, 81) + (e < 0.5 ? 0.22 : 0)), 0.8 + 0.25 * tread + 0.1 * wall), a: 1, h: 1.6 * smooth(0.3, 0.7, tread), r: 0.86, m: 0 }; });
   each('saddle', (u, v, r, gg, b, i, j) => ({ c: mul([34, 33, 34], 0.85 + 0.4 * fbm(u * 9, v * 9, 3, 85)), a: 1, h: 0.8 * ridge(u * 22, v * 22, 2, 86), r: 0.5 + 0.15 * fbm(u * 4, v * 4, 2, 87), m: 0 }));
   each('brown', (u, v, r, gg, b, i, j) => ({ c: mul([96, 58, 34], 0.75 + 0.5 * fbm(u * 7, v * 7, 4, 88)), a: 1, h: 0.8 * ridge(u * 20, v * 20, 2, 89), r: 0.52, m: 0 }));
@@ -211,23 +211,36 @@ async function draw(at, S, signs) {
   });
 
   // ------------------------------------------------------------------ crates, boxes
-  const crate = (name, W, brand, mark) => {
+  // (`WINDOW` in `yard.py` has the same numbers: from a few metres on the bottles behind it are only painted)
+  const WINDOW = [0.2, 0.14, 0.8, 0.47];
+  const crate = (name, W, { brand, ink: tone = '#ffffff', plate }) => {
     const ink = layer(name, (c, w, h) => {
-      if (brand) text(c, brand, w * 0.14, h * 0.42, w * 0.72, h * 0.3, 'dela', '#fff', { stretch: 1.6 });
-      mark?.(c, w, h);
+      if (plate) (c.fillStyle = plate), c.beginPath(), c.roundRect(w * 0.12, h * 0.55, w * 0.76, h * 0.34, 4), c.fill();
+      if (brand) text(c, brand, w * 0.16, h * 0.59, w * 0.68, h * 0.26, 'dela', tone, { stretch: 1.6 });
+    });
+    // the bottles behind the window: brown necks, broad shoulders, the next row darker between them
+    const glass = layer(name, (c, w, h) => {
+      c.fillStyle = '#0a0705', c.fillRect(0, 0, w, h);
+      const mm = w / (448 * W), y = (up) => h - up * (h / 314);
+      for (const [row, dim] of [[0.5, 0.45], [0, 1]]) for (let k = -1; k < 6; k++) {
+        const x = (18 + 82 * (k + 0.5 + row)) * mm, q = c.createLinearGradient(x - 36 * mm, 0, x + 36 * mm, 0), t = (f) => `rgb(${[78, 36, 14].map((v) => Math.round(Math.min(255, v * f * dim))).join()})`;
+        q.addColorStop(0, t(0.35)), q.addColorStop(0.3, t(1.9)), q.addColorStop(0.42, t(0.9)), q.addColorStop(0.8, t(0.6)), q.addColorStop(1, t(0.25));
+        (c.fillStyle = q), c.beginPath(), c.moveTo(x - 14 * mm, y(296)), c.lineTo(x - 15 * mm, y(258)), c.quadraticCurveTo(x - 20 * mm, y(236), x - 36 * mm, y(196)), c.lineTo(x - 37 * mm, y(140)), c.lineTo(x + 37 * mm, y(140)), c.lineTo(x + 36 * mm, y(196)), c.quadraticCurveTo(x + 20 * mm, y(236), x + 15 * mm, y(258)), c.lineTo(x + 14 * mm, y(296)), c.fill();
+      }
     });
     each(name, (u, v, r, gg, b, i, j) => {
-      const w = at[name][2], k = 4 * (j * w + i), print = ink[k + 3] / 255, x = u * W;
-      // ribs up its sides, a rim at its head and its foot, the grip through its wall
-      const rib = smooth(0.80, 0.92, Math.abs(((x * 18) % 1) - 0.5) * 2) * (v > 0.36 && v < 0.78 ? 0 : 1), rim = v < 0.07 || v > 0.93 || (v > 0.8 && v < 0.84) ? 1 : 0, edge = u < 0.035 || u > 0.965 ? 1 : 0, relief = Math.max(rib, rim, edge);
-      const grip = Math.abs(u - 0.5) < 0.17 && Math.abs(v - 0.2) < 0.075, dirt = smooth(0.45, 0.95, fbm(x * 6, v * 5, 4, 181)) * (0.3 + 0.7 * v), wear = 0.5 * smooth(0.7, 0.9, fbm(x * 22, v * 22, 3, 183)) * relief;
-      if (grip) return { c: grey(18), a: own(0), h: -6, r: 0.9, m: 0 };
-      return { c: mix(mix(grey(226 * (0.72 + 0.28 * relief) * (0.92 + 0.1 * fbm(x * 9, v * 9, 2, 185))), [66, 58, 50], 0.55 * dirt), [240, 240, 238], 0.85 * print), a: own((1 - 0.92 * print) * (1 - 0.5 * dirt) * (1 - wear)), h: 4 * relief + 0.8 * print, r: 0.46 + 0.3 * dirt, m: 0 };
+      const w = at[name][2], k = 4 * (j * w + i), print = ink[k + 3] / 255, [l, t, e, f] = WINDOW, ax = (0.018 / 0.448) / W, ay = 0.018 / 0.314;
+      // the window, its corners cut
+      const inx = Math.min(u - l, e - u) / ax, iny = Math.min(v - t, f - v) / ay, inside = inx > 0 && iny > 0 && (inx > 1 || iny > 1 || inx + iny > 1);
+      if (inside) return { c: mul([glass[k], glass[k + 1], glass[k + 2]], Math.min(1, 0.35 + 0.3 * iny)), a: own(0), h: -6, r: 0.3, m: 0 };
+      const x = u * W, post = u < 0.055 / W || u > 1 - 0.055 / W ? 1 : 0, rim = v < 0.08 || v > 0.93 ? 1 : 0, belt = Math.abs(v - 0.505) < 0.016 ? 1 : 0, frame = Math.max(inx > -0.6 && iny > -0.6 ? 1 : 0, 0), rib = v < 0.5 && !frame && Math.abs(((x * 26) % 1) - 0.5) > 0.36 ? 0.7 : 0, relief = Math.max(post, rim, belt, frame * 0.8, rib);
+      const dirt = smooth(0.45, 0.95, fbm(x * 6, v * 5, 4, 181)) * (0.3 + 0.7 * v), wear = 0.5 * smooth(0.7, 0.9, fbm(x * 22, v * 22, 3, 183)) * relief, scratch = print * (1 - 0.45 * smooth(0.64, 0.82, fbm(x * 30, v * 12, 3, 187)));
+      return { c: mix(mix(grey(232 * (0.86 + 0.14 * relief) * (0.92 + 0.1 * fbm(x * 9, v * 9, 2, 185))), [66, 58, 50], 0.5 * dirt), [ink[k], ink[k + 1], ink[k + 2]], 0.92 * scratch), a: own((1 - scratch) * (1 - 0.45 * dirt) * (1 - wear)), h: 4 * relief + 0.6 * print, r: 0.42 + 0.3 * dirt, m: 0 };
     });
   };
-  const bird = (c, w, h) => { (c.fillStyle = '#fff'), c.save(), c.translate(w * 0.5, h * 0.86), c.scale(0.8, 0.8), c.beginPath(), c.moveTo(-26, 4), c.quadraticCurveTo(-6, -16, 8, -2), c.quadraticCurveTo(24, -14, 34, -8), c.quadraticCurveTo(18, 0, 12, 8), c.quadraticCurveTo(-2, 14, -26, 4), c.fill(), c.restore(); };
-  crate('crate0', 1, '雷鳥麦酒', bird), crate('crate1', 1, '峠麦酒'), crate('crateend', 0.82, '');
-  cell('cratetop', (c, w, h) => { c.fillStyle = '#1a1512', c.fillRect(0, 0, w, h); for (let x = 0; x < 5; x++) for (let y = 0; y < 4; y++) { const X = ((x + 0.5) * w) / 5, Y = ((y + 0.5) * h) / 4, q = c.createRadialGradient(X - 4, Y - 4, 2, X, Y, 15); q.addColorStop(0, '#6a3a18'), q.addColorStop(0.75, '#2a1206'), q.addColorStop(1, '#120803'); (c.fillStyle = q), c.beginPath(), c.arc(X, Y, 15.5, 0, 7), c.fill(); if (rnd() < 0.12) continue; (c.fillStyle = pick(['#c9a94e', '#d8d4c8', '#c9a94e', '#8f1a14'])), c.beginPath(), c.arc(X, Y, 6.5, 0, 7), c.fill(), (c.strokeStyle = 'rgba(0,0,0,0.5)'), (c.lineWidth = 1.5), c.stroke(); } });
+  crate('crate0', 1, { brand: '雷鳥麦酒', ink: '#b3140e' }), crate('crate1', 1, { brand: '峠麦酒' }), crate('crate2', 1, { brand: '雷鳥麦酒', plate: '#b3140e' }), crate('crateend', 0.815, {});
+  // from above: empties in their places, the walls between them
+  cell('cratetop', (c, w, h) => { c.fillStyle = '#0c0a09', c.fillRect(0, 0, w, h); const X = w / 5, Y = h / 4; (c.strokeStyle = '#4c4436'), (c.lineWidth = 2); for (let k = 1; k < 5; k++) c.beginPath(), c.moveTo(k * X, 0), c.lineTo(k * X, h), c.stroke(); for (let k = 1; k < 4; k++) c.beginPath(), c.moveTo(0, k * Y), c.lineTo(w, k * Y), c.stroke(); for (let x = 0; x < 5; x++) for (let y = 0; y < 4; y++) { if ((x * 7 + y * 3) % 11 === 4) continue; const p = (x + 0.5) * X, q = (y + 0.5) * Y, o = c.createRadialGradient(p - 4, q - 4, 2, p, q, 15); o.addColorStop(0, '#7a4218'), o.addColorStop(0.7, '#321606'), o.addColorStop(1, '#120803'), (c.fillStyle = o), c.beginPath(), c.arc(p, q, 14.5, 0, 7), c.fill(), (c.strokeStyle = '#8a5426'), (c.lineWidth = 2), c.beginPath(), c.arc(p, q, 5.4, 0, 7), c.stroke(), (c.fillStyle = '#050302'), c.beginPath(), c.arc(p, q, 4, 0, 7), c.fill(); } });
   each('cratetop', () => ({ a: 1, h: 0, r: 0.3, m: 0 }));
   cell('fish', (c, w, h) => { c.fillStyle = '#e4e6e3', c.fillRect(0, 0, w, h), text(c, '活魚', w * 0.12, h * 0.18, w * 0.3, h * 0.6, 'dela', '#1c4f9c'), text(c, '雷鳥水産', w * 0.5, h * 0.3, w * 0.38, h * 0.34, 'kaku', '#1c4f9c'); });
   each('fish', (u, v, r, gg, b, i, j) => ({ c: mul([r, gg, b], 0.9 + 0.1 * hash(i >> 1, j >> 1, 191) - 0.14 * smooth(0.55, 0.95, fbm(u * 6, v * 3, 3, 192))), a: 1, h: 1.2 * hash(i >> 2, j >> 2, 193), r: 0.75, m: 0 }));
@@ -238,11 +251,17 @@ async function draw(at, S, signs) {
   each('cartontop', (u, v, r, gg, b, i, j) => ({ c: mul([r, gg, b], board(u, v)), a: 1, h: 0.6 * Math.sin(u * 300) + (r > 220 ? 2 : 0), r: 0.86, m: 0 }));
 
   // ------------------------------------------------------------------ cones, poles, the bin
-  const band = (name, orange, bands) => each(name, (u, v, r, gg, b, i, j) => {
-    const y = 1 - v, white = bands.some(([p, q]) => y > p && y < q), dirt = smooth(0.4, 0.95, fbm(u * 6, v * 9, 4, 201)) * (0.35 + 0.65 * smooth(0.5, 0, y)), scuff = smooth(0.7, 0.8, fbm(u * 18, v * 40, 3, 203)) * 0.5;
-    return { c: mix(mul(white ? [226, 228, 226] : hex(orange), 0.92 + 0.1 * noise(u * 9, v * 30, 204)), [52, 46, 42], 0.5 * dirt + 0.35 * scuff), a: 1, h: white ? 0.6 : 0, r: (white ? 0.34 : 0.5) + 0.25 * dirt, m: 0 };
-  });
-  band('cone', '#e0421a', [[0.42, 0.6], [0.74, 0.86]]), band('post', '#e6501c', [[0.3, 0.42], [0.54, 0.66], [0.78, 0.9]]);
+  /** a cone's or a pole's skin from its tip down to `foot`; below that the plain plastic of what it stands on. `own`: takes the thing's colour */
+  const band = (name, orange, bands, foot, takes = 0) => {
+    // (its left edge meets its right one at the back of the cone)
+    const round = (u, v, a, b, o, s) => fbm(u * a, v * b, o, s) * (1 - u) + fbm((u - 1) * a, v * b, o, s) * u;
+    each(name, (u, v) => {
+      const y = v < foot ? 1 - v / foot : 0, white = bands.some(([p, q]) => y > p && y < q), dirt = smooth(0.4, 0.8, round(u, v, 6, 9, 4, 201)) * (0.35 + 0.65 * smooth(0.5, 0, y)), scuff = smooth(0.62, 0.76, round(u, v, 18, 40, 3, 203)) * 0.5, soil = 0.5 * dirt + 0.35 * scuff;
+      // (what takes the thing's colour gets darker with the dirt, never the picture's grey)
+      return { c: mix(mul(white ? [226, 228, 226] : hex(orange), 0.92 + 0.1 * round(u, v, 9, 30, 2, 204)), takes ? [118, 110, 102] : [52, 46, 42], takes ? 0.7 * soil : soil), a: own(takes * (1 - 0.12 * dirt)), h: white ? 0.6 : 0, r: (white ? 0.34 : 0.5) + 0.25 * dirt, m: 0 };
+    });
+  };
+  band('cone', '#e0421a', [[0.42, 0.6], [0.74, 0.86]], 0.94), band('cone1', '#eceae6', [], 0.94, 1), band('post', '#e6501c', [[0.3, 0.42], [0.54, 0.66], [0.78, 0.9]], 1);
   each('bar', (u, v, r, gg, b) => { const s = ((u * 9 + v * 0.55) % 1) < 0.5, d = 0.45 * smooth(0.4, 0.9, fbm(u * 24, v * 4, 4, 206)); return { c: mix(s ? [238, 186, 20] : [26, 25, 25], [82, 74, 64], d), a: 1, h: 0, r: 0.5 + 0.2 * d, m: 0 }; });
   cell('bin', (c, w, h) => { c.fillStyle = '#4b5a63', c.fillRect(0, 0, w, h), (c.fillStyle = '#e9ebe8'), c.fillRect(12, h * 0.2, w - 24, h * 0.3), text(c, 'びん・かん', 18, h * 0.225, w - 36, h * 0.075, 'kaku', '#1f4f9c', { stretch: 1.5 }), text(c, 'ペットボトル', 18, h * 0.315, w - 36, h * 0.07, 'kaku', '#1f4f9c', { stretch: 1.5 }), text(c, '一般のごみは入れないでください', 18, h * 0.42, w - 36, h * 0.035, 'kakub', '#a3130f', { stretch: 1.6 }); });
   each('bin', (u, v, r, gg, b, i, j) => { const d = 0.5 * smooth(0.45, 0.95, fbm(u * 5, v * 8, 4, 211)) * (0.4 + 0.6 * v); return { c: mix([r, gg, b], [58, 52, 46], d), a: 1, h: 0.3 * hash(i, j, 212), r: 0.5 + 0.2 * d, m: 0 }; });
@@ -257,11 +276,11 @@ async function draw(at, S, signs) {
     c.restore();
   };
   const vary = (t, k = 0.16) => { const l = 1 + range(-k, k), y = range(-0.07, 0.07); return [t[0] * l * (1 + y), t[1] * l, t[2] * l * (1 - y)]; };
-  const foliage = (name, back, body, { rough = 0.55, tint = 0 } = {}) => {
-    const p = layer(name, body), [, , w, h] = at[name];
-    // (what is drawn, and beyond its edges the leaves' mean colour: no dark fringe in the smaller mips)
-    each(name, (u, v, r, gg, b, i, j) => { const k = 4 * (j * w + i), a = p[k + 3] / 255; return { c: a > 0.02 ? [p[k], p[k + 1], p[k + 2]] : back, a: Math.max(0.01, a), h: ((p[k] + p[k + 1]) / 100) * a, r: rough, m: 0 }; });
-    void h;
+  const foliage = (name, back, body, { rough = 0.55, hangs = false } = {}) => {
+    // (drawn a little smaller than its cell: what a neighbour has at its edge comes in with the smaller copies of the picture)
+    const p = layer(name, (c, w, h) => { c.translate(w / 2, hangs ? 0 : h), c.scale(0.92, 0.95), c.translate(-w / 2, hangs ? 0 : -h), body(c, w, h); }), [, , w, h] = at[name];
+    // (what is drawn, and beyond its edges the leaves' mean colour: no dark fringe in the smaller copies)
+    each(name, (u, v, r, gg, b, i, j) => { const k = 4 * (j * w + i), a = (p[k + 3] / 255) * smooth(1, 6, Math.min(i, w - 1 - i, j, h - 1 - j)); return { c: p[k + 3] > 5 ? [p[k], p[k + 1], p[k + 2]] : back, a: Math.max(0.01, a), h: ((p[k] + p[k + 1]) / 100) * a, r: rough, m: 0 }; });
   };
   const stem = (c, pts, w, tone) => { (c.strokeStyle = tone), (c.lineWidth = w), (c.lineCap = 'round'), c.beginPath(), c.moveTo(...pts[0]), pts.slice(1).forEach((p) => c.lineTo(...p)), c.stroke(); };
   // 0: box, azalea: a dense head of small leaves
@@ -279,9 +298,21 @@ async function draw(at, S, signs) {
   foliage('leaf2', [96, 118, 58], (c, w, h) => {
     for (let k = 0; k < 46; k++) { const s = (k / 45) * 2 - 1, up = range(0.55, 0.95) * h, x1 = w / 2 + s * w * range(0.3, 0.5), y1 = h - up * (1 - 0.55 * Math.abs(s)), cx = w / 2 + s * w * 0.16, cy = h - up, t = vary([92, 124, 52], 0.2), W = range(6, 10); for (const [q, m] of [[W, 0.78], [W * 0.36, 1.75]]) { c.strokeStyle = `rgb(${t.map((v) => Math.min(255, v * m * (0.7 + 0.4 * (k / 46)))).join()})`; const n = 14; for (let i = 0; i < n; i++) { const f = (e) => { const u = e / n; return [(1 - u) ** 2 * (w / 2 + s * 6) + 2 * u * (1 - u) * cx + u * u * x1, (1 - u) ** 2 * h + 2 * u * (1 - u) * cy + u * u * y1]; }; (c.lineWidth = q * (1 - (i / n) * 0.86)), (c.lineCap = 'round'), c.beginPath(), c.moveTo(...f(i)), c.lineTo(...f(i + 1)), c.stroke(); } } }
   });
-  // 3: a small conifer's feathers, yellow green outside
-  foliage('leaf3', [92, 112, 40], (c, w, h) => {
-    for (let k = 0; k < 300; k++) { const f = k / 300, y = h * (0.06 + 0.92 * rnd()), half = w * 0.45 * Math.min(1, 1.25 * (y / h) ** 0.8), x = w / 2 + range(-1, 1) * half, a = ((x - w / 2) / half) * 1.05 + range(-0.3, 0.3), len = range(16, 30), t = mix([44, 66, 26], [168, 186, 70], f * f * range(0.6, 1)); c.save(), c.translate(x, y + 8), c.rotate(a); (c.strokeStyle = `rgb(${t.join()})`), (c.lineCap = 'round'); for (let m = 0; m < 9; m++) { const p = -len * (m / 9), l = 9 * (1 - m / 11); (c.lineWidth = 2.3), c.beginPath(), c.moveTo(-l * 0.8, p - l * 0.7), c.lineTo(0, p), c.lineTo(l * 0.8, p - l * 0.7), c.stroke(); } c.restore(); }
+  // 3: a goldcrest: thin upright sprays set with scales, dark within, yellow at their tips
+  foliage('leaf3', [80, 98, 38], (c, w, h) => {
+    c.lineCap = 'round';
+    for (let k = 0; k < 900; k++) {
+      const f = k / 900, y = h * (0.06 + 0.98 * rnd() ** 0.85), half = w * 0.46 * Math.min(1, 1.3 * (y / h) ** 0.8), side = range(-1, 1), a = side * 0.7 + range(-0.35, 0.35), len = range(20, 38), t = mix([34, 52, 24], [172, 186, 74], f * f * range(0.35, 1)), curl = range(-0.25, 0.25);
+      c.save(), c.translate(w / 2 + side * half * (0.3 + 0.7 * Math.sqrt(f)), y + 8), c.rotate(a);
+      const at = (u) => [curl * len * u * u, -len * u];
+      for (let m = 0; m < 15; m++) {
+        // (a twig to one side, then to the other, each its own length)
+        const u = m / 15, [x0, y0] = at(u), l = len * 0.3 * (1 - 0.75 * u) * range(0.5, 1.1), e = (m & 1 ? 1 : -1) * range(0.45, 0.95), q = (0.62 + 0.55 * u) * range(0.75, 1.2);
+        (c.strokeStyle = `rgb(${t.map((v) => Math.round(Math.min(255, v * q))).join()})`), (c.lineWidth = range(1, 1.9)), c.beginPath(), c.moveTo(x0, y0), c.quadraticCurveTo(x0 + Math.sin(e) * l * 0.7, y0 - Math.cos(e) * l * 0.35, x0 + Math.sin(e * 0.6) * l, y0 - Math.cos(e * 0.6) * l), c.stroke();
+      }
+      (c.strokeStyle = `rgb(${t.map((v) => Math.round(Math.min(255, v * 1.12))).join()})`), (c.lineWidth = 1.5), c.beginPath(), c.moveTo(...at(0.45)), c.lineTo(...at(0.75)), c.lineTo(...at(1.12)), c.stroke();
+      c.restore();
+    }
   });
   // 4: olive: narrow grey leaves on thin twigs
   foliage('leaf4', [104, 116, 82], (c, w, h) => {
@@ -300,7 +331,7 @@ async function draw(at, S, signs) {
   // 7: ivy: hangs down (the cell's head is the rim of its pot)
   foliage('leaf7', [72, 100, 54], (c, w, h) => {
     for (let k = 0; k < 17; k++) { let x = w * (0.06 + 0.88 * ((k + range(0.1, 0.9)) / 17)), y = 0; const end = h * range(0.42, 0.98); let from = [x, y]; while (y < end) { (x += range(-6, 6)), (y += 9), stem(c, [from, [x, y]], 1.6, '#5a6a3a'), (from = [x, y]); const s = range(9, 16), t = vary([74, 110, 56], 0.22), a = range(-0.8, 0.8); c.save(), c.translate(x + range(-7, 7), y), c.rotate(a), (c.fillStyle = '#cfd6b0'), c.beginPath(); const star = (r) => { for (const [p, q] of [[0, 1.05], [0.42, 0.42], [1, 0.5], [0.52, -0.1], [0.62, -0.66], [0, -0.4], [-0.62, -0.66], [-0.52, -0.1], [-1, 0.5], [-0.42, 0.42]]) c.lineTo(p * r * 0.72, q * r); }; star(s), c.fill(), (c.fillStyle = `rgb(${t.map((v) => v * range(0.7, 1.15)).join()})`), c.beginPath(), star(s * 0.84), c.fill(), c.restore(); } }
-  });
+  }, { hangs: true });
 
   // ------------------------------------------------------------------ boards: what is on offer, in chalk or in print
   const chalk = (i, body) => {
