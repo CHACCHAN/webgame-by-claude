@@ -187,6 +187,11 @@ export function turnDial(step: 1 | -1 = 1): Piece {
 
 // ---------------------------------------------------------------- into the town and out of it
 
+/**
+ * Where the vehicle was left, if it is the same one that comes back. Another would not always fit there (a train where
+ * a motorcycle stood at a wall could not move): it starts where the garage has shown it, in a lane wide enough.
+ */
+const whereLeft = (game: Game, carId: CarId) => (useRoamUi.getState().driven?.carId === carId ? (game.roamMemory.at ?? undefined) : undefined);
 const paintOf = (carId: CarId, color: string | null) => (color && COLORS[carId].includes(color) ? color : undefined);
 
 /** a guest has to say how they want to be called, once in a sitting (members are known, a pass has a name already) */
@@ -270,7 +275,7 @@ export async function driveOff() {
     await ready(game, carId, color);
     if (ui.inside) void roam.update({ car_id: carId, color: color ?? null, accepts: ui.accepts });
     else void enterRoam({ city: CITY, car_id: carId, color: color ?? null, time_of_day: timeOfDay, accepts: ui.accepts }, ui.name ?? undefined);
-    game.startRoam({ carId, color, at: ui.inside ? (game.roamMemory.at ?? undefined) : firstPlace(game) });
+    game.startRoam({ carId, color, at: ui.inside ? whereLeft(game, carId) : firstPlace(game) });
     useRoamUi.setState({ inside: false, driven: { carId, color: color ?? null } });
     closePanel();
     app.go('roam');
@@ -341,7 +346,7 @@ export async function returnToTown() {
   onward = async () => {
     const { carId } = useApp.getState(), color = paintOf(carId, useApp.getState().carColor);
     await ready(game, carId, color);
-    game.startRoam({ carId, color, at: game.roamMemory.at ?? undefined });
+    game.startRoam({ carId, color, at: whereLeft(game, carId) });
     useRoamUi.setState({ driven: { carId, color: color ?? null } });
     void backToCity();
     app.go('roam');
