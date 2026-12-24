@@ -209,6 +209,8 @@ export class InputManager {
     this.throttleKey = towards(this.throttleKey, gas, 8 * dt, 12 * dt);
     this.brakeKey = towards(this.brakeKey, stop, 10 * dt, 14 * dt);
 
+    // (a finger on the glass takes over from a pad that lies there)
+    if (t && (t.steer || t.throttle || t.brake || t.handbrake)) this.lastDevice = 'keyboard';
     out.steer = this.steerKey;
     out.throttle = this.throttleKey;
     out.brake = this.brakeKey;
