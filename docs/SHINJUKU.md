@@ -292,8 +292,8 @@ What stands on a tile (128 m × 128 m), morning / night / rain: 歌舞伎町 158
 
 **How they are drawn** (`Things.ts`, `ThingsView.ts`, `shapes.ts`). All shapes lie in one table of corners, in pieces of
 32 triangles; a thing is a record of 16 numbers in a texture; a frame's picture is a list of (thing, piece). So whatever
-stands about is four draw calls: what is solid, what is thinner than a pixel or lets light through (spokes, wire, nets:
-blended, a cut-out of them flickers), what throws a shadow, and the dark on the ground. No mesh, material, texture or
+stands about is three draw calls: what is solid, what is thinner than a pixel or lets light through (spokes, wire, nets:
+blended, a cut-out of them flickers) and the dark on the ground; and one in every shadow map. No mesh, material, texture or
 light per thing or per tile, nothing made while driving; three levels of detail; small ones go from 45 m, tall ones at
 110 m, pixel by pixel. A tile's things have records only while it is within 122 m (`ENTER`, `LEAVE`;
 `cityThingsView.test.ts` holds the densest place against `MOST_THINGS`, `MOST_DRAWN`, `MOST_CAST`). They take the light
@@ -306,7 +306,7 @@ the light of the one lamp that lights its place most (`ThingsView.dark`; height 
 **Knocked over** (`Shoves.ts`, on Rapier's bodies in the town's own world; its header says why it is made as it is). A
 vehicle never meets a thing with its own body, it would ride up on it or jam: every vehicle pushes a *blade* before it,
 a kinematic body round as its nose, that meets nothing but things (`GROUP_THING`), and what that costs is taken off the
-player's own speed, never more than 1.6 m/s in all. A cone is not felt, a row of bicycles is. Things within reach of a
+player's own speed, at most 1.6 m/s at a time. A cone is not felt, a row of bicycles is. Things within reach of a
 vehicle (≤ 64 at once, only near one) have a body that waits outside the physics (disabled, not asleep) and becomes part
 of it in the step in which something touches it; what falls against the next one starts that too. What a vehicle pushes
 along for longer goes under it. Rubber poles bend and come up again. Other players' vehicles and the town's own cars
@@ -315,7 +315,19 @@ own, and it stands again once its place and the place where it lies have been ou
 and in a pause everything stands still. What is heard (`knocks.ts`: short knocks by material, worked out, no recordings)
 goes through the effects' bus under the vehicle's own sound.
 
-@@NUMBERS@@
+What a vehicle loses (`cityShoves.test.ts` holds the bounds): a car of 1.5 t at 12 m/s 0.04 m/s to a cone, 0.2 to a
+bicycle; to twelve bicycles abreast 0.5 m/s at 6 as at 15 m/s, a motorcycle 0.3 to 0.5, a train or a tank less than 0.1;
+to a row of twelve it meets end on at 10 m/s the car 1.6, the motorcycle 3.3 in all. No vehicle tilts, jams or is
+stopped, at Mach 1 neither. Loudest quarter second from the chase camera, dB(A): refuse bags −37, a cone −34, a bicycle
+−34, crates −33, a lit stand −32, twelve bicycles at 50 km/h −27, under the car's own −23 to −25 under power.
+
+What it costs (12-25, RX 5700 XT, ultra, 1920 × 1080, five dense streets, the things there and gone in turn): 0.2 to
+0.5 ms of a frame's 6 to 10 ms on the graphics card. On the page, timed where it is done: 0.1 to 0.35 ms for the list of
+what is in the picture, 0.3 to 0.7 ms for the four to six draw calls, on a machine with twenty other jobs, where every
+draw call took 70 to 110 µs instead of 30; while twelve bicycles fall at once each step of the physics takes 0.55 ms
+longer there. (A profile that finds more under their first draw call has the town's shadow maps in it: three.js draws
+those inside whichever call comes first.) 1.5 MB are fetched with the town, not before; a worker's first tiles take 4 %
+longer.
 
 **After a change.** Of a shape: `BLENDER=<bin> node tools/blender-models.cjs things` (`tools/blender/things/`). Of a
 picture: `FONTS=<dir> node tools/city/things-atlas.cjs`. Of a sound: `npx tsx tools/city/knocks-wav.ts [<dir>]`, against
