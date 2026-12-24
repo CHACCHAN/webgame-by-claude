@@ -70,9 +70,11 @@ const streetLight = Fn(([P, normal]: N[]) => {
       const over: N = P.y.sub(b.x.mul(255 * GROUND_STEP)).toVar(), high: N = max(over, 0).toVar();
       // (signs hang up to three storeys high; a wall gets more of their light than the ground, a ceiling little)
       const turned: N = mix(float(1.9), float(1), abs(n.y)).mul(clamp(n.y.mul(0.8).add(1), 0.25, 1));
+      // (… and the top of a roof or a deck over them hardly any)
+      const topped: N = float(1).sub(smoothstep(2.8, 3.8, over).mul(smoothstep(0.35, 0.75, n.y)).mul(0.85));
       // (nothing of it gets down into a tunnel)
       const down: N = smoothstep(-4, -2, over);
-      out.xyz.assign(a.xyz.mul(a.xyz).mul(GLOW_MOST).mul(glow).mul(turned).mul(exp(max(high.sub(4.5), 0).div(-7))).mul(share).mul(down));
+      out.xyz.assign(a.xyz.mul(a.xyz).mul(GLOW_MOST).mul(glow).mul(turned).mul(topped).mul(exp(max(high.sub(4.5), 0).div(-7))).mul(share).mul(down));
       const open: N = smoothstep(0, 1, clamp(high.div(max(b.y.mul(255), 3)), 0, 1)).toVar();
       // (what lit walls send: from the side, so an upright face turned to them gets about twice what the ground gets,
       // one turned away hardly any)

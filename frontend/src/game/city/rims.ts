@@ -17,11 +17,14 @@ export interface Rim {
   /** the way outwards at each point, as long as the mitre asks */
   nx: number[];
   nz: number[];
+  /** … and what lies beyond the edge there: how high (m; `rims` only) */
+  low?: number[];
 }
 
 /** the lines along which `from` ends at `to` (kinds of ground) */
 export function rims(m: Mesh2, from: (k: number) => boolean, to: (k: number) => boolean): Rim[] {
-  const at = new Map<number, { p: number; q: number; k: number; done: boolean }[]>(), all: { p: number; q: number; k: number; done: boolean }[] = [];
+  type Edge = { p: number; q: number; k: number; o: number; done: boolean };
+  const at = new Map<number, Edge[]>(), all: Edge[] = [];
   let turn = 0;
   for (let t = 0; t < m.kind.length; t++) {
     const k = m.kind[t];
@@ -34,7 +37,7 @@ export function rims(m: Mesh2, from: (k: number) => boolean, to: (k: number) => 
       // (all triangles run the same way round; the surface's side is the left: (dz, −dx))
       if (!turn) turn = Math.sign((m.x[c] - m.x[p]) * (m.z[q] - m.z[p]) - (m.z[c] - m.z[p]) * (m.x[q] - m.x[p]));
       if (turn < 0) [p, q] = [q, p];
-      const edge = { p, q, k, done: false };
+      const edge = { p, q, k, o: m.kind[o], done: false };
       all.push(edge);
       (at.get(p) ?? at.set(p, []).get(p)!).push(edge);
     }
@@ -43,11 +46,11 @@ export function rims(m: Mesh2, from: (k: number) => boolean, to: (k: number) => 
   // (those that begin somewhere first, then the rings)
   for (const first of [...all.filter((e) => !ends.has(e.p)), ...all]) {
     if (first.done) continue;
-    const x: number[] = [], z: number[] = [], y: number[] = [];
+    const x: number[] = [], z: number[] = [], y: number[] = [], low: number[] = [], beyond = (p: number, o: number) => (m.y[p] + m.raise(p, o)) / 100;
     let e = first, last = first;
     for (;;) {
       e.done = true;
-      x.push(m.x[e.p] / 100), z.push(m.z[e.p] / 100), y.push(base(e.p, e.k));
+      x.push(m.x[e.p] / 100), z.push(m.z[e.p] / 100), y.push(base(e.p, e.k)), low.push(beyond(e.p, e.o));
       last = e;
       // (at a tunnel's mouth the road's edge ends at the foot of what the bank's edge is the top of: two rims)
       const here = base(e.q, e.k), next = at.get(e.q)?.find((n) => !n.done && Math.abs(base(n.p, n.k) - here) < JUMP);
@@ -55,8 +58,8 @@ export function rims(m: Mesh2, from: (k: number) => boolean, to: (k: number) => 
       e = next;
     }
     const closed = last.q === first.p && Math.abs(y[0] - base(last.q, last.k)) < JUMP;
-    if (!closed) x.push(m.x[last.q] / 100), z.push(m.z[last.q] / 100), y.push(base(last.q, last.k));
-    out.push(mitred({ closed, x, z, y, nx: [], nz: [] }));
+    if (!closed) x.push(m.x[last.q] / 100), z.push(m.z[last.q] / 100), y.push(base(last.q, last.k)), low.push(beyond(last.q, last.o));
+    out.push(mitred({ closed, x, z, y, nx: [], nz: [], low }));
   }
   return out;
 }

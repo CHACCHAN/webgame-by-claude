@@ -168,7 +168,12 @@ export function rail(out: Solids, r: Rim, from: number, to: number, y: (i: numbe
 export function railings(out: Solids, r: Rim, from: number, to: number, h: number, c: Paint) {
   const n = r.x.length, at = (i: number, up: number): V3 => [r.x[i % n] - r.nx[i % n] * 0.13, r.y[i % n] + up, r.z[i % n] - r.nz[i % n] * 0.13];
   for (let i = from; i <= to; i++) for (const [up, w] of [[h, 0.05], [h * 0.76, 0.028], [h * 0.52, 0.028]]) bar(out, at(i, up), at(i + 1, up), w, w, 6, c);
-  for (const [x, z, b, dx, dz] of along(r, from, to, (i) => r.y[i], 2)) out.box(x + dz * 0.13, z - dx * 0.13, b + 0.2, b + h, 0.1, 0.07, dx, dz, c, 0b011111);
+  // a post at either end and every 2 m or so between them (at the tile's side the next tile's go on)
+  const end = (i: number) => ([r.x[i % n], r.z[i % n]].some((v) => v < 0.02 || v > TILE - 0.02) ? 1 : 0.1);
+  let L = 0;
+  for (let i = from; i <= to; i++) L += Math.hypot(r.x[(i + 1) % n] - r.x[i % n], r.z[(i + 1) % n] - r.z[i % n]);
+  const a = end(from), room = L - a - end(to + 1), some = room > 0.3;
+  for (const [x, z, b, dx, dz] of along(r, from, to, (i) => r.y[i], some ? room / Math.max(1, Math.round(room / 2)) : 2, some ? a : L / 2)) out.box(x + dz * 0.13, z - dx * 0.13, b + 0.2, b + h, 0.1, 0.07, dx, dz, c, 0b011111);
 }
 /** a net on posts over a wall, against what falls on the tracks below */
 export function netting(out: Solids, r: Rim, from: number, to: number, y0: number, y1: number) {

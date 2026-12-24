@@ -1,6 +1,7 @@
 // One tile, one sheet or the far view of the city as arrays for the graphics card and the physics (DOM-free: this is
 // what the city's workers run, and what the tools measure).
 import { RELEASED } from '../release';
+import { addBanks } from './banks';
 import { FLOOR, KIND, LATTICE, LEVEL, PER, POINTS, PROP, RUN, SHEET, TILE, TREE, type Border, type Prop, type Run, type Sheet, type Tile, type Tops } from './format';
 import { addParts, addPartsFar, joints } from './bridges';
 import { feetOf } from './covers';
@@ -133,7 +134,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const above = (x: number, z: number) => (land.kind(x, z) === KIND.void ? null : over(x, z)), roof = roofUnder(above), at = (y: number) => put(() => y);
   addStructures(out, { m, at: above }, floors, tile.parts, daylight), addPortals(out, fronts, roof), addClosed(out, street, tile.parts, at);
   const lamps = street.lamps.length;
-  addParts(out, street, tile.parts, land.kind, seed, at), addRailway(out, street, tile.parts, m, at);
+  addParts(out, street, tile.parts, land.kind, seed, at), addRailway(out, street, tile.parts, m, at), addBanks(out, m, lies);
   const halls = addLights(street, tile.parts, roof, (x, z, y) => {
     for (const v of lies.at(x, z, (t) => t === FLOOR.tunnel)) if (Math.abs(v - y) < 1) return v;
     return y;

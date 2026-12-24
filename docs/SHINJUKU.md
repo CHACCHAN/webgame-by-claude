@@ -205,6 +205,10 @@ piece), near by the rails' heads stand out as bodies.
 - **Under the ground** a track goes on in the pack with `level` −1, for the trains only; a front with dark openings
   stands before it (`PART.burrow`).
 
+**The rivers** (`src/game/city/banks.ts`). 神田川 and 妙正寺川 run in channels some five metres deep. Along the top of their
+walls stands a kerb of concrete with railings on it that holds a vehicle, wherever the water lies more than 1.4 m under
+the bank; it is open where a bridge comes in at the bank's height and goes on under one that passes high over it.
+
 **Light.** 255 street lamps at a time are in the lamp field (`lamps.ts`; the nearest, each with a small depth map so that
 houses throw shadows, and a list of the cells it can see). Its grid is the town's own: 256 × 256 cells of 4 m round the
 player, and a cell lists the eight lamps that light it most (four on medium and low; a course's: the four nearest). With four, straight edges
