@@ -186,6 +186,11 @@ draws them). Two side by side are two floors with one front (`PART.portal`): a w
 held above it. Walls and ceiling are `STUFF.lining`: instead of a colour a point of them says how much daylight reaches it
 (`daylightOf`, half of it 6 m behind a mouth) and how high over the road it lies. The clear height is 4.9 m (`CLEAR`); where
 the model has the land lower than a tunnel's roof it is raised to it (`lidded` in `land.ts`).
+- **Mouths** (`under.ts`): a tunnel that goes straight into a bank (`STRAIGHT`) has its roof where the bank lies over the
+  whole road, and is open in front of it until nothing of the bank lies over the road any more, however askew that stands;
+  where the map ends the tunnel while it is still under the bank its mouth reaches into the street before it (`ON`). Beside
+  the open ramp of an underpass the lanes of the street next to it end at the ramp's wall (`streets.ts`). The pit of the
+  station's west exit has upright walls (`stepped` in `land.ts`: the elevation model draws them as a slope of ten metres).
 - **Light**: rows of lights along both sides under the ceiling, a lamp of the town's lamp field every 12 m for them. They
   burn by day too (`INDOOR` in `City.ts`), and light nothing over the ceiling (`hall` in `lampFieldNode.ts`: the street
   above lies two metres over them). A hall is as wide as its floor, not as its way (`rowAt`: how far the floor reaches to
@@ -214,11 +219,17 @@ piece), near by the rails' heads stand out as bodies.
 walls stands a kerb of concrete with railings on it that holds a vehicle, wherever the water lies more than 1.4 m under
 the bank; it is open where a bridge comes in at the bank's height and goes on under one that passes high over it. The same
 kerb stands where a street runs along the top of any other wall of more than 1.4 m, over yards or over tracks, unless a
-house stands at its foot.
+house stands at its foot. In the elevation model the channel reaches metres into the bank here and there: along a river such
+notches are filled from the bank round them (`banked` in `land.ts`). At 飯田橋 the bed lies up to 4.5 m under the height of the
+sea: a height of 0 that says "nothing there" (`light.ts` `peak`) must never be compared with the ground's.
 
 **Open yards.** The elevation model has heaps under parked cars and where houses have gone since. `land.ts` lays every open
 yard anew (`evened`): it keeps the way the yard slopes and loses its swellings; the ground may lie up to 4 m off the model
 there. Where a yard has two levels the wall between them stays as a planted bank.
+
+**Stairs to the underground** (`PROP.subway`, `STAIRS`): their place is the middle of their mouth, and they go down 6.4 m from
+there along the pavement. `props.ts` puts one only where all of that and a step before the mouth is free, turned the other
+way if need be; `check.ts` counts those that go down into each other.
 
 **Light.** 255 street lamps at a time are in the lamp field (`lamps.ts`; the nearest, each with a small depth map so that
 houses throw shadows, and a list of the cells it can see). Its grid is the town's own: 256 × 256 cells of 4 m round the
