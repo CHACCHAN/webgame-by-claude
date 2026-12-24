@@ -47,8 +47,8 @@ const ROOM = 32;
 const GROUND = 240, AHEAD = 16;
 /** m: … nor the dark under one that is parked beyond this */
 const DARK = 80;
-/** the shade of so many, and so near (m), is worked out by the road itself (a loop in every pixel of it, `vehicleShade.ts`); the others have that dark patch */
-const SHADED = 5, SHADED_TO = 60;
+/** the shade of so many (by the quality's detail), and so near (m), is worked out by the road itself: a loop in every pixel of it, `vehicleShade.ts`; the others have that dark patch */
+const SHADED = [2, 3, 4, 5], SHADED_TO = 60;
 
 /** the lamps as they are drawn (live numbers for a probe): glare of head lamps, tail lamps, brake lights, indicators; light on the road; the dark under a vehicle */
 export const LAMPS = { head: 2.1, tail: 0.75, brake: 2.6, blink: 1.7, pool: 0.055, red: 0.03, under: 0.74, behind: 1.6 };
@@ -245,11 +245,12 @@ export class TrafficView {
   // the time of day
   private lampsOn = 1;
   private rain = 0;
-  /** how much of their lamps' light shows on the road (little by day) */
+  /** how much of their lamps' light shows on the road: none by day (ten lux in a street that has thousands) */
   private shows = 1;
 
   /** `near`: where the nearest vehicles are listed for their shade on the ground */
-  constructor(fleet: readonly Kind[], files: TownModels, shadows: boolean, private readonly near: ShadeBody[]) {
+  constructor(fleet: readonly Kind[], files: TownModels, { detail, shadows }: { detail: number; shadows: boolean }, private readonly near: ShadeBody[]) {
+    this.shaded = SHADED[Math.min(3, Math.max(0, detail))];
     // (the garage's camera knows the name: traffic does not stand in its way)
     this.group.name = 'traffic';
     const { models, wrap, picture } = files, material = new NearMaterial(), row = fleet.map((k) => wrap.ids.indexOf(k.id));
@@ -404,7 +405,7 @@ export class TrafficView {
 
   /** the time of day: lamps by night and in the rain, a few by day */
   dress(p: { lampsOn: number; rain: number }) {
-    (this.lampsOn = p.lampsOn), (this.rain = p.rain), (this.shows = p.lampsOn > 0.5 || p.rain > 0.5 ? 1 : 0.22);
+    (this.lampsOn = p.lampsOn), (this.rain = p.rain), (this.shows = p.lampsOn > 0.5 || p.rain > 0.5 ? 1 : 0);
   }
 
   /** A frame: `seconds` = the clock everybody shares (the indicators' beat). */
@@ -486,15 +487,16 @@ export class TrafficView {
   }
 
   private readonly nearest: Car[] = [];
-  /** the nearest eight for `vehicleShade.ts` */
+  private readonly shaded: number;
+  /** the nearest ones for `vehicleShade.ts` */
   private shade(cars: readonly Car[]) {
-    const { nearest, near, shades } = this;
+    const { nearest, near, shades, shaded } = this;
     nearest.length = near.length = 0;
     for (const c of cars) if (c.far < SHADED_TO && !Number.isNaN(c.y)) {
       let k = nearest.length;
-      if (k === SHADED && nearest[k - 1].far <= c.far) continue;
+      if (k === shaded && nearest[k - 1].far <= c.far) continue;
       while (k > 0 && nearest[k - 1].far > c.far) k--;
-      nearest.splice(k, 0, c), nearest.length > SHADED && nearest.pop();
+      nearest.splice(k, 0, c), nearest.length > shaded && nearest.pop();
     }
     for (const [c, s] of shades) if (!nearest.includes(c)) (s.car = null), shades.delete(c), this.spare.push(s);
     for (const c of nearest) {

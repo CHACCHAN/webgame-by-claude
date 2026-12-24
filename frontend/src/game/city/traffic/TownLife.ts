@@ -106,7 +106,7 @@ export class TownLife {
     worker.postMessage(open);
     const models = await loadTownModels(FLEET);
     if (this.over) return;
-    const view = (this.view = new TrafficView(FLEET, models, quality.shadows, this.near));
+    const view = (this.view = new TrafficView(FLEET, models, quality, this.near));
     view.dress(this.dressed);
     this.group.add(view.group);
     // (beyond the tiles that stand, the town's coarse ground)
