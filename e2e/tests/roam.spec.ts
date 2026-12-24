@@ -22,6 +22,16 @@ const town = (page: Page) => page.evaluate(() => {
   return { phase: g.phase, status: v.status, code: v.code as string, members: v.members.length, asked: !!v.asked, battle: v.battle?.status ?? null, at: h ? [h.x, h.z] as [number, number] : null, race: h?.race?.phase ?? null };
 });
 
+/** which parts of the town's loading screen lie over each other */
+const overlaps = (page: Page) => page.evaluate(() => {
+  const parts = ['.rl-head', '.rl-facts', '.rl-now', '.rl-name', '.boot-console', '.map-credit'].flatMap((name) => {
+    const box = document.querySelector(`.roam-load ${name}`)?.getBoundingClientRect();
+    return box?.width ? [{ name, box }] : [];
+  });
+  const over = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+  return parts.flatMap((p, i) => parts.slice(i + 1).filter((q) => over(p.box, q.box)).map((q) => `${p.name} ${q.name}`));
+});
+
 /** A player without a game: in the town, saying where they are, asking and answering. */
 async function apiPlayer(request: APIRequestContext, name: string) {
   const { id, token } = await (await request.post('/api/players', { data: { name } })).json();
@@ -89,6 +99,15 @@ test('free mode: into Shinjuku, the menu, the map, a sprint against somebody, an
   // the map's sources are named as soon as one is shown; a guest says who they are while the town is built
   await expect(page.locator('.map-credit')).toContainText('国土交通省 PLATEAU');
   await expect(page.locator('.map-credit')).toContainText('© OpenStreetMap contributors');
+  // (on a phone held sideways too the form has a place of its own)
+  await expect(page.locator('.rl-facts')).toHaveCount(1, slow);
+  const size = page.viewportSize()!;
+  for (const [width, height] of [[844, 390], [740, 360]]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator('.rl-name')).toBeVisible();
+    await expect.poll(() => overlaps(page), { timeout: 30_000 }).toEqual([]);
+  }
+  await page.setViewportSize(size);
   await page.locator('#roam-name').fill(`RG${tag}`);
   await page.locator('#roam-name').press('Enter');
   // everything but the fighters
