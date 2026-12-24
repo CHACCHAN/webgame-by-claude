@@ -133,7 +133,8 @@ export interface GroundOptions {
   /** leave the kerbs flat (far tiles) */
   flat?: boolean;
 }
-const NEAR: GroundOptions = { fine: 2.5, coarse: 7 };
+// (wheels follow the lattice itself: with 2.5 cm here they stood up to 4 cm over the drawn street or in it)
+const NEAR: GroundOptions = { fine: 1.2, coarse: 7 };
 
 export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: GroundOptions = NEAR): Mesh2 & { borders: Border[]; lost: number } {
   const xs: number[] = [], zs: number[] = [], ys: number[] = [], of = new Map<number, number>();
