@@ -74,7 +74,8 @@ Color with the Displacement map in alpha (from 96 to 255), `<layer>_n.webp` = No
 | `concrete` | Concrete034 | kerbs, gutters, copings, slope frames, rock shed, bridge, the autobahn's structures |
 
 Our own, drawn in code by the same tool (no source images): `blockwall_c/n` (the wall of sloped blocks with its weep
-holes), `shotcrete_n` (the sprayed concrete's lumps), `roadmarks` (cracks, cells, grit for the road's wear),
+holes), `shotcrete_n` (the sprayed concrete's lumps), `cracks` (fatigue cracks, their pieces, grit for the road's wear),
+`roadmarks` (the same in wider cells: quality low's roads, the town's streets),
 `terrain/macro.webp` (slow noises), `terrain/wiremesh.webp` (the rockfall fence's net).
 
 ## Car models (all our own since 2026-11-10; Sketchfab models before)

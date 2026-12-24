@@ -250,33 +250,56 @@ async function shotcreteLumps(size) {
 }
 
 /**
- * The road's marks, one tile (laid over about 1.6 m): R = fatigue cracks, the net that breaks up under the wheels (pieces of
- * a hand's width, crumbs beside the joints, open here and closed there, never a whole net), G = the pieces' ids, B = fine grit.
+ * The road's marks: R = cracks, G = the ids of the pieces between them (patches of resurfacing take them), B = fine grit.
+ * `roadmarks` (quality low's roads, the town's streets): thin lines of a cellular pattern, 5 cells across, broken up.
+ * `cracks` (the other roads; a tile is laid over about 1.6 m): fatigue cracks, the net that breaks up under the wheels:
+ * pieces of a hand's width, crumbs beside the joints, open here and closed there, never a whole net.
  */
+const MARKS = {
+  roadmarks(u, v) {
+    // warp so the cracks wander
+    const wu = u + (fbm(u, v, 12, 3, 31) - 0.5) * 0.06, wv = v + (fbm(u, v, 12, 3, 37) - 0.5) * 0.06;
+    const w = worley(wu, wv, 5, 11);
+    const edge = w.f2 - w.f1;
+    const w2 = worley(wu, wv, 13, 19);
+    const fine = w2.f2 - w2.f1;
+    // main cracks 6–9 mm wide, hairlines off them
+    const main = smooth(0.016, 0.004, edge);
+    const hair = smooth(0.02, 0.004, fine) * smooth(0.3, 0.05, edge) * 0.7;
+    return [Math.max(main, hair), w.id];
+  },
+  cracks(u, v, size) {
+    // (how much of a line of half width `w` lies in a texel `d` from its middle, all in tiles)
+    const covered = (d, w) => Math.max(0, Math.min(d + 0.5 / size, w) - Math.max(d - 0.5 / size, -w)) * size;
+    // the cracks go round the stones and wander over the slab
+    const wu = u + (fbm(u, v, 5, 6, 31) - 0.5) * 0.17, wv = v + (fbm(u, v, 5, 6, 37) - 0.5) * 0.17;
+    const w = worley(wu, wv, 7, 11), crumbs = worley(wu, wv, 23, 19);
+    const edge = (w.f2 - w.f1) / 14, crumb = (crumbs.f2 - crumbs.f1) / 46;
+    // a crack stands open for a while (up to 4 mm), closes to a hair, and ends
+    const open = fbm(u, v, 9, 3, 61), there = smooth(0.4, 0.5, fbm(u, v, 6, 3, 71));
+    const main = covered(edge, 0.00035 + 0.0009 * smooth(0.4, 0.75, open)) * there;
+    const hair = covered(crumb, 0.0003) * smooth(0.026, 0.006, edge) * smooth(0.5, 0.62, open) * 0.8;
+    return [Math.min(1, Math.max(main, hair)), w.id];
+  },
+};
 async function roadMarks(size) {
-  const rgb = Buffer.alloc(size * size * 3);
-  // (how much of a line of half width `w` lies in a texel `d` from its middle, all in tiles)
-  const covered = (d, w) => Math.max(0, Math.min(d + 0.5 / size, w) - Math.max(d - 0.5 / size, -w)) * size;
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) {
-      const u = (x + 0.5) / size, v = (y + 0.5) / size;
-      // the cracks go round the stones and wander over the slab
-      const wu = u + (fbm(u, v, 5, 6, 31) - 0.5) * 0.17, wv = v + (fbm(u, v, 5, 6, 37) - 0.5) * 0.17;
-      const w = worley(wu, wv, 7, 11), crumbs = worley(wu, wv, 23, 19);
-      const edge = (w.f2 - w.f1) / 14, crumb = (crumbs.f2 - crumbs.f1) / 46;
-      // a crack stands open for a while (up to 4 mm), closes to a hair, and ends
-      const open = fbm(u, v, 9, 3, 61), there = smooth(0.4, 0.5, fbm(u, v, 6, 3, 71));
-      const main = covered(edge, 0.00035 + 0.0009 * smooth(0.4, 0.75, open)) * there;
-      const hair = covered(crumb, 0.0003) * smooth(0.026, 0.006, edge) * smooth(0.5, 0.62, open) * 0.8;
-      const o = (y * size + x) * 3;
-      rgb[o] = Math.round(Math.min(1, Math.max(main, hair)) * 255);
-      rgb[o + 1] = Math.round(w.id * 255);
-      rgb[o + 2] = Math.round(fbm(u, v, 128, 3, 51) * 255);
-    }
   const dir = path.join(OUT, String(size));
-  const file = path.join(dir, 'roadmarks.webp');
-  await sharp(rgb, { raw: { width: size, height: size, channels: 3 } }).webp({ quality: 90, effort: 6, smartSubsample: true }).toFile(file);
-  return fs.statSync(file).size;
+  let sum = 0;
+  for (const [name, pattern] of Object.entries(MARKS)) {
+    const rgb = Buffer.alloc(size * size * 3);
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const u = (x + 0.5) / size, v = (y + 0.5) / size;
+        const [crack, id] = pattern(u, v, size), o = (y * size + x) * 3;
+        rgb[o] = Math.round(crack * 255);
+        rgb[o + 1] = Math.round(id * 255);
+        rgb[o + 2] = Math.round(fbm(u, v, 128, 3, 51) * 255);
+      }
+    const file = path.join(dir, `${name}.webp`);
+    await sharp(rgb, { raw: { width: size, height: size, channels: 3 } }).webp({ quality: 90, effort: 6, smartSubsample: true }).toFile(file);
+    sum += fs.statSync(file).size;
+  }
+  return sum;
 }
 
 /** rockfall net: eight diamonds of wire across the tile (laid over 1 m by `netMaterial`), alpha = wire */

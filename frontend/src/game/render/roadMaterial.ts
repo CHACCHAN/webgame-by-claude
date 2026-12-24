@@ -99,10 +99,13 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
   const mB = texture(macro, flow) as unknown as Vec4;
 
   // A tile holds seven pieces of fatigue cracking across: a hand's width to 25 cm each. The offset
-  // breaks the periodic join between neighbouring tiles.
+  // breaks the periodic join between neighbouring tiles. (Quality low keeps its simpler road: a net of
+  // wide cells, joints that wander, no single cracks.)
+  const low = detail === 0;
+  const cracks = layerTexture(low ? 'roadmarks' : 'cracks');
   const offset = vec2(mA.g, mB.b).mul(0.19);
-  const marks = texture(layerTexture('roadmarks'), at.mul(vec2(0.64, 0.57)).add(offset)) as unknown as Vec4;
-  const marks2 = texture(layerTexture('roadmarks'), vec2(lat.mul(0.8).add(s.mul(0.6)), s.mul(0.8).sub(lat.mul(0.6))).div(1.38).sub(offset)) as unknown as Vec4;
+  const marks = texture(cracks, at.mul(low ? vec2(0.42, 0.31) : vec2(0.64, 0.57)).add(offset)) as unknown as Vec4;
+  const marks2 = texture(cracks, vec2(lat.mul(0.8).add(s.mul(0.6)), s.mul(0.8).sub(lat.mul(0.6))).div(low ? 2.08 : 1.38).sub(offset)) as unknown as Vec4;
 
   // ---- asphalt
   const scan = touge ? asphaltScan(at) : null;
@@ -139,11 +142,18 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
   // meet: one in every 47 m, somewhere in its first half. (Until 12-24 a noise over the lane moved the joint by up to
   // nine metres: the newer asphalt ended in long tongues.)
   const lane = (touge && !paving ? step(0, lat).mul(1.9) : float(0)) as Float;
-  const meets = (k: Float) => hash2(vec2(k, lane.add(8.6))).mul(0.5).add(k).mul(47) as Float;
-  const laid = floor(s.div(47)) as Float, since = s.sub(meets(laid)) as Float;
-  const sec = laid.sub(step(since, 0)) as Float;
-  const newer = step(0.6, hash2(vec2(sec, lane.add(3.7)))) as Float;
-  const secEdge = min(abs(since), meets(laid.add(1)).sub(s)).add(marks.b.sub(0.5).mul(0.012)) as Float;
+  let sec: Float, newer: Float, secEdge: Float;
+  if (low) {
+    sec = s.div(47).add(mB.r.mul(0.4)) as Float;
+    newer = step(0.6, hash2(vec2(floor(sec), 3.7))) as Float;
+    secEdge = min(fract(sec), float(1).sub(fract(sec))).mul(47) as Float;
+  } else {
+    const meets = (k: Float) => hash2(vec2(k, lane.add(8.6))).mul(0.5).add(k).mul(47) as Float;
+    const laid = floor(s.div(47)) as Float, since = s.sub(meets(laid)) as Float;
+    sec = laid.sub(step(since, 0)) as Float;
+    newer = step(0.6, hash2(vec2(sec, lane.add(3.7)))) as Float;
+    secEdge = min(abs(since), meets(laid.add(1)).sub(s)).add(marks.b.sub(0.5).mul(0.012)) as Float;
+  }
   const alongPixel = fwidth(s);
   const acrossPixel = fwidth(lat);
   // The seal is only centimetres wide. When it is subpixel, fade it out instead of
@@ -195,9 +205,9 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
   // paving and beside the outer wheel track. Where a section was looked after, those are sealed with a band of tar.
   const old = float(1).sub(fresh.mul(0.95)) as Float;
   const gateA = smoothstep(0.61, 0.78, mA.b) as Float, gateB = smoothstep(0.64, 0.86, mA.a.mul(0.7).add(mB.g.mul(0.3))) as Float;
-  const tread = (paving ? float(1) : smoothstep(0.12, 0.5, polish)) as Float;
-  let crack = max(marks.r.mul(gateA), marks2.r.mul(gateB)).mul(tread).mul(old) as Float;
-  if (touge && !paving) {
+  let crack = max(marks.r.mul(gateA), marks2.r.mul(gateB)).mul(old) as Float;
+  if (!low && !paving) crack = crack.mul(smoothstep(0.12, 0.5, polish)) as Float;
+  if (!low && touge && !paving) {
     /** the share of a pixel (`f` m wide) that a line of half width `w` covers, `d` from its middle */
     const covers = (d: Float, w: Float, f: Float) => max(min(d.add(f.mul(0.5)), w).sub(max(d.sub(f.mul(0.5)), float(0).sub(w))), 0).div(f) as Float;
     const across = max(acrossPixel, 0.0015) as Float, along = max(alongPixel, 0.0015) as Float;
@@ -222,12 +232,18 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
       tar = max(tar, covers(d, band, f).mul(there).mul(old).mul(looked).mul(0.9)) as Float;
     }
   }
+  let open = crack;
+  if (low) {
+    const sealed = smoothstep(0.62, 0.8, mB.b) as Float;
+    tar = max(tar, crack.mul(sealed)) as Float;
+    open = crack.mul(float(1).sub(sealed)) as Float;
+  }
 
   // ---- paint
   let paint: Float = float(0);
   if (touge) {
     const aa = max(acrossPixel, 0.001);
-    const uneven = marks.b.sub(0.5).mul(0.01).add(marks2.b.sub(0.5).mul(0.008));
+    const uneven = marks.b.sub(0.5).mul(low ? 0.016 : 0.01).add(marks2.b.sub(0.5).mul(low ? 0.012 : 0.008));
     const line = (d: Float, half: number) => smoothstep(aa.add(half), float(half).sub(aa), d.add(uneven)) as Float;
     // stretches where the lines were redone: bright and whole, the old line still showing beside the new
     const redone = step(0.62, hash2(vec2(floor(s.div(83).add(0.3)), 9.1))) as Float;
@@ -254,10 +270,10 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
 
   // tar and open cracks go over everything
   col = mix(col, vec3(0.012, 0.012, 0.013), tar.mul(0.92)) as unknown as Vec3;
-  col = col.mul(float(1).sub(crack.mul(0.62))) as unknown as Vec3;
+  col = col.mul(float(1).sub(open.mul(low ? 0.55 : 0.62))) as unknown as Vec3;
   // The sealant is dusted with sand. A smooth black strip casts a white streak
   // across a dry lane in the rising sun, as bright as a crack filled with water.
-  rough = mix(mix(rough, marks.b.mul(0.08).add(0.74), tar), float(0.97), crack) as Float;
+  rough = mix(mix(rough, marks.b.mul(0.08).add(0.74), tar), float(0.97), open) as Float;
 
   // a manhole cover now and then: cast iron in a square of newer asphalt
   let iron: Float = float(0);
