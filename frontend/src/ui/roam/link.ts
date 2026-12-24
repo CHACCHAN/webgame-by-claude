@@ -217,7 +217,8 @@ function loadTown(): Promise<boolean> {
       return true;
     } catch (e) {
       console.error('the town could not be loaded', e);
-      useRoamUi.setState({ failed: e instanceof Error ? e.message : String(e) });
+      // (a request nobody answered: each browser has its own English words for it)
+      useRoamUi.setState({ failed: e instanceof TypeError ? 'サーバーに接続できません' : e instanceof Error ? e.message : String(e) });
       return false;
     } finally {
       loading = null;

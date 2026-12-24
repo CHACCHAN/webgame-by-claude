@@ -59,6 +59,19 @@ describe('who plays', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it('says why a request was refused in the player\'s language', async () => {
+    const refused = async (status: number, body: unknown) => {
+      vi.stubGlobal('fetch', async () => json(status, body));
+      return api.auth.me().then(() => null, (e: Error) => e.message);
+    };
+    // (the framework's own limit speaks English, the game's rules do not)
+    expect(await refused(429, { message: 'Too Many Attempts.' })).toMatch(/1分ほど待って/);
+    expect(await refused(429, { message: '本日のAI窓口の利用回数に達しました。' })).toBe('本日のAI窓口の利用回数に達しました。');
+    expect(await refused(409, { message: 'このルームは満員です' })).toBe('このルームは満員です');
+    // (the proxy answering for a server that is down: `OnlineError` knows it by this)
+    expect(await refused(502, null)).toBe('HTTP 502');
+  });
+
   it('a guest is the name typed: a pass for the sitting, kept nowhere but in the page', async () => {
     expect(loadPlayer()).toBeNull();
     const p = await api.ensurePlayer('a');
