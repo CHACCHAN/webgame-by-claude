@@ -24,7 +24,9 @@ const street = (species: number, size = 6) => {
   for (let x = 600; x < 12600; x += 900) t.props.push({ t: PROP.tree, x, z: KERB + 100, a: (x * 7) & 255, p: species * 8 + size, level: LEVEL.ground });
   return t;
 };
-const near = (s: Sheet, k = K) => buildNear(s, k, () => 0.5)!;
+/** a tile and a sheet with their trees, or as they are while those are not open (`release.ts` `citytrees`) */
+const near = (s: Sheet, planted = true) => buildNear(s, K, () => 0.5, undefined, undefined, planted)!;
+const far = (s: Sheet, planted = true) => buildFar(s, () => 0.5, planted);
 const rows = (a: Float32Array) => Array.from({ length: a.length / THING }, (_, i) => Array.from(a.subarray(i * THING, (i + 1) * THING)));
 
 describe('the trees along a street (city/planting.ts)', () => {
@@ -47,11 +49,11 @@ describe('the trees along a street (city/planting.ts)', () => {
   it('are the same up close and in the far sheet, each with a post for its stem', () => {
     const tile = street(TREE.zelkova);
     tile.props.push({ t: PROP.tree, x: 700, z: KERB + 180, a: 0, p: TREE.shrub * 8 + 3, level: LEVEL.ground });
-    const sheet = sheetOf(tile), one = near(sheet), all = rows(one.things), trees = all.filter((r) => r[5] >> 3 !== TREE.shrub), far = rows(buildFar(sheet, () => 0.5).things);
-    expect([all.length, trees.length, far.length]).toEqual([15, 14, 14]);
+    const sheet = sheetOf(tile), one = near(sheet), all = rows(one.things), trees = all.filter((r) => r[5] >> 3 !== TREE.shrub), afar = rows(far(sheet).things);
+    expect([all.length, trees.length, afar.length]).toEqual([15, 14, 14]);
     const dx = (K % PER) * TILE, dz = Math.floor(K / PER) * TILE;
     trees.forEach((r, i) => {
-      const f = far[i];
+      const f = afar[i];
       expect([f[1] - dx, f[3] - dz]).toEqual([expect.closeTo(r[1], 3), expect.closeTo(r[3], 3)]);
       // (its place on the ground differs by the kerb's height only)
       expect(Math.abs(f[2] - r[2])).toBeLessThan(0.2);
@@ -98,6 +100,48 @@ describe('the trees along a street (city/planting.ts)', () => {
         expect(off + STREET_TREES[TREE.shrub].reach * scale * girth).toBeLessThan(wide / 2 + 0.33);
       }
     }
+  });
+});
+
+describe('a town whose trees are not open yet (release.ts `citytrees`)', () => {
+  const lamp = { t: PROP.lamp, x: 300, z: KERB + 70, a: 128, p: 0, level: LEVEL.ground };
+  const strip = { t: RUN.hedge, p: 12, level: LEVEL.ground, pts: [2000, KERB + 100, 10000, KERB + 100] };
+  const hedged = (trees: boolean) => {
+    const t = street(TREE.zelkova);
+    if (!trees) t.props.length = 0;
+    t.props.push(lamp), t.runs.push(strip);
+    return sheetOf(t);
+  };
+  /** the height and the width of the hedge's body, and in how many quads it is made */
+  const hedge = (t: ReturnType<typeof near>) => {
+    const p = t.little.attributes.position.array, ground = t.ground.attributes.position.array, at: number[] = [];
+    let top = -Infinity, g = -Infinity;
+    for (let i = 0; i < ground.length; i += 3) g = Math.max(g, ground[i + 1]);
+    for (let i = 0; i < p.length; i += 3) if (p[i] > 22 && p[i] < 98 && Math.abs(p[i + 2] - (KERB + 100) / 100) < 0.8) at.push(p[i + 2]), (top = Math.max(top, p[i + 1]));
+    return { tall: top - g, wide: Math.max(...at) - Math.min(...at), corners: at.length };
+  };
+
+  it('has nothing of a tree: no plant, pit, stone or trunk, up close or from afar', () => {
+    const off = near(hedged(true), false), none = near(hedged(false), false), on = near(hedged(true));
+    expect(off.things).toHaveLength(0);
+    for (const part of ['ground', 'walls', 'solids', 'tall', 'little', 'posts', 'stops', 'lamps', 'light'] as const) expect(off[part], part).toEqual(none[part]);
+    const marks = (t: typeof off) => new Set(t.ground.attributes.area.array.filter((_, i) => i % 4 === 1));
+    expect(marks(off).has(MARK.pit)).toBe(false);
+    expect(marks(on).has(MARK.pit)).toBe(true);
+    // (the lamp's and the hedge's are left)
+    expect(on.posts.length - off.posts.length).toBe(4 * 14);
+    const a = far(hedged(true), false), b = far(hedged(false), false);
+    expect(a.things).toHaveLength(0);
+    for (const part of ['ground', 'walls', 'solids'] as const) expect(a[part], part).toEqual(b[part]);
+  });
+
+  it('keeps its hedges as whole bodies with their outer leaves', () => {
+    const off = hedge(near(hedged(true), false)), on = hedge(near(hedged(true)));
+    // (a clipped bank of half a metre; among azaleas it is lower, narrower and one shell)
+    expect(off.tall).toBeGreaterThan(0.55), expect(off.tall).toBeLessThan(0.66);
+    expect(off.wide).toBeGreaterThan(1.05), expect(off.wide).toBeLessThan(1.26);
+    expect(on.tall).toBeLessThan(0.45), expect(on.wide).toBeLessThan(0.9);
+    expect(off.corners).toBeGreaterThan(1.9 * on.corners);
   });
 });
 
@@ -177,11 +221,11 @@ describe('the trees as they are drawn (city/trees.ts)', () => {
     expect(drawn()).toEqual([0, 0]);
     const a = tile('a', 0, 0, TREE.zelkova), b = tile('b', TILE, 0, TREE.ginkgo);
     t.add(a), t.add(b);
-    t.addFar('s', -TILE, 0, buildFar(sheetOf(street(TREE.zelkova)), () => 0.5).things);
+    t.addFar('s', -TILE, 0, far(sheetOf(street(TREE.zelkova))).things);
     t.update(c.position, c);
-    const [n, far] = drawn();
+    const [n, cards] = drawn();
     expect(n).toBeGreaterThan(14);
-    expect(far).toBe(14);
+    expect(cards).toBe(14);
     t.remove(a), t.remove(b), t.removeFar('s');
     t.update(c.position, c);
     expect(drawn()).toEqual([0, 0]);

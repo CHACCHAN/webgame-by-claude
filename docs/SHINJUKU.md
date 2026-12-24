@@ -106,7 +106,10 @@ from one pool per species and level, filled in marked ranges as tiles come and g
 while driving. The car's reflections (quality ultra) show their impostors. The pools' sizes (`FAR_POOL`, `NEAR_POOL`,
 `LOW_POOL`) are counted against the packed city by `cityTrees.test.ts`: a denser survey needs larger ones. The models
 are `tools/blender/nature/{icho,keyaki,suzukake,sakura,kusu,shirakashi,tsutsuji}.py`, their pictures
-`docs/visuals/city-trees/`.
+`docs/visuals/city-trees/`. **They are behind the release switch `citytrees`** (`release.ts`; off until the owner has
+seen the pictures): without it nothing of them is loaded, built or drawn, the hedges are whole bodies and `things` is
+empty. A check build has them with `VITE_CITYTREES=1 npm run build`, a tool with `CITYTREES=1 npx tsx tools/city/…`; the
+workers are told with their greeting (`Hello.planted`), `buildNear` and `buildFar` take it as their last argument.
 
 **What is only once in the city** (`landmarks.ts`): the great screens at 新宿駅東口, 大ガード西, 高田馬場 and the four gates
 of 歌舞伎町, a list of places by hand. Their steel and the light they throw on the street are made in the tile they stand

@@ -32,10 +32,11 @@ describe('the release switch', () => {
   it('is the same on both sides: the client\'s lists and the server\'s', () => {
     const client = readFileSync(new URL('../release.ts', import.meta.url), 'utf8');
     const server = readFileSync(new URL('../../../../backend/config/game.php', import.meta.url), 'utf8');
-    for (const name of ['edwards', 'tanks']) {
-      const c = new RegExp(`${name}: (true|false)\\b`).exec(client), s = new RegExp(`'${name}' => (true|false)`).exec(server);
+    for (const name of Object.keys(RELEASED)) {
+      const c = new RegExp(`\\b${name}: (true|false|asked\\('${name.toUpperCase()}'\\))`).exec(client), s = new RegExp(`'${name}' => (true|false)`).exec(server);
       expect(c && s, name).toBeTruthy();
-      expect(c![1], name).toBe(s![1]);
+      // (what is there only in a build that asks for it is closed)
+      expect(c![1] === 'true', name).toBe(s![1] === 'true');
     }
   });
 

@@ -35,9 +35,9 @@ const cellRnd = (c: N, salt = 0): N => cellHash(c, uint(salt));
 /**
  * The city's ground in one material: carriageways, pavements, lots, planted ground, and on them what is laid or
  * painted (`paving.ts`), which is part of the same mesh and only says so in its vertices. In rain it carries the
- * roads' film of water (`render/wetRoad.ts`).
+ * roads' film of water (`render/wetRoad.ts`). `planted`: there are trees' pits and planting strips in it.
  */
-export function groundMaterial(detail: number): MeshPhysicalNodeMaterial {
+export function groundMaterial(detail: number, planted: boolean): MeshPhysicalNodeMaterial {
   const mat = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = 'city-ground';
   mat.userData.lampBeam = 1;
@@ -154,7 +154,7 @@ export function groundMaterial(detail: number): MeshPhysicalNodeMaterial {
       const keep: N = float(1).sub(worn.mul(0.6)).toVar();
       const white: N = vec3(0.78, 0.78, 0.74), stone: N = vec3(0.47, 0.465, 0.44);
       const grit = (): N => lay(concrete, 1.3, 0.1).r;
-      If(mark.equal(MARK.white).or(mark.equal(MARK.yellow)).or(mark.equal(MARK.stripe)), () => {
+      const laid = If(mark.equal(MARK.white).or(mark.equal(MARK.yellow)).or(mark.equal(MARK.stripe)), () => {
         const c: N = smoothstep(pu.mul(0.6), pu.mul(-0.6), abs(u).sub(shade.mul(0.5))).mul(keep);
         paintIt.assign(c);
         col.assign(mix(col, select(mark.equal(MARK.yellow), vec3(0.8, 0.42, 0.03), white), c));
@@ -203,7 +203,11 @@ export function groundMaterial(detail: number): MeshPhysicalNodeMaterial {
         const seam: N = smoothstep(pu.add(0.02), 0.02, abs(abs(u.add(mid.r.sub(0.5).mul(0.02))).sub(half.sub(0.03)))).mul(smoothstep(0.09, 0.025, pu));
         col.assign(mix(col, vec3(0.013, 0.013, 0.014), seam.mul(0.85)));
         rough.assign(mix(float(0.9), float(0.7), seam)), basin.mulAssign(0.8);
-      }).ElseIf(mark.equal(MARK.pit), () => {
+      }).ElseIf(mark.equal(MARK.tar), () => {
+        const c: N = smoothstep(pu, pu.negate(), abs(u.add(mid.r.sub(0.5).mul(0.03))).sub(shade.mul(0.5))).mul(smoothstep(0.1, 0.03, pu));
+        col.assign(mix(col, vec3(0.012, 0.012, 0.013), c.mul(0.9))), rough.assign(mix(rough, float(0.7), c));
+      });
+      if (planted) laid.ElseIf(mark.equal(MARK.pit), () => {
         // a planting strip or a tree's pit: trodden soil, moss where nobody steps; or an iron grate over it: bars with
         // bridges between them, a frame, a round opening for the stem
         const g: N = lay(gravel, 0.8, 0.4).g, moss: N = smoothstep(0.5, 0.72, mid.g.mul(0.6).add(slow.a.mul(0.4)));
@@ -215,9 +219,6 @@ export function groundMaterial(detail: number): MeshPhysicalNodeMaterial {
         col.assign(mix(soil.mul(float(1).sub(grate.mul(0.75))), vec3(0.075, 0.064, 0.055).mul(grit().mul(0.6).add(0.7)), iron));
         rough.assign(mix(float(0.96), float(0.6), iron)), metal.assign(iron.mul(0.5)), slope.mulAssign(float(1).sub(grate));
         basin.mulAssign(0.4), cover.assign(0.35), back.assign(mix(float(GROUND_BACK.verge), float(0.1), iron));
-      }).ElseIf(mark.equal(MARK.tar), () => {
-        const c: N = smoothstep(pu, pu.negate(), abs(u.add(mid.r.sub(0.5).mul(0.03))).sub(shade.mul(0.5))).mul(smoothstep(0.1, 0.03, pu));
-        col.assign(mix(col, vec3(0.012, 0.012, 0.013), c.mul(0.9))), rough.assign(mix(rough, float(0.7), c));
       });
       slope.mulAssign(float(1).sub(paintIt.mul(0.6)));
       rough.assign(mix(rough, 0.66, paintIt));
@@ -267,6 +268,8 @@ export interface SolidOptions {
   signals?: THREE.Texture;
   leaves: THREE.Texture;
   cut?: boolean;
+  /** hedges and climbers stand among the town's trees: by night they darken as those do */
+  planted?: boolean;
 }
 /** solid parts: roofs, balconies, plant, poles …: a colour each and what they are made of (`STUFF`) */
 export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
@@ -303,8 +306,9 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
     const on = (v: N): N => select(level, v.xz, select(east, v.zy, v.xy)).div(LEAVES.side);
     const leaf: N = (texture(close.leaves, on(L)) as N).grad(on(Lx), on(Ly)).toVar(), sprig: N = is(STUFF.sprig), green: N = is(STUFF.leaf).add(sprig).toVar();
     const lit: N = leaf.r.div(LEAVES.mean);
-    // (the topmost are this year's: paler and yellower; under the outer ones it is dark; by night they darken as the trees' do)
-    col = mix(col, byNight(paint.mul(lit).mul(mix(vec3(0.92, 0.98, 1), vec3(1.22, 1.12, 0.72), smoothstep(1.1, 1.75, lit))).mul(sprig.mul(0.3).add(0.85))), green);
+    // (the topmost are this year's: paler and yellower; under the outer ones it is dark)
+    const grown: N = paint.mul(lit).mul(mix(vec3(0.92, 0.98, 1), vec3(1.22, 1.12, 0.72), smoothstep(1.1, 1.75, lit))).mul(sprig.mul(0.3).add(0.85));
+    col = mix(col, close.planted ? byNight(grown) : grown, green);
     // (a leaf shines, a hedge does not: what its leaves' slopes scatter goes into the roughness as they get smaller than a pixel)
     const small: N = smoothstep(0.004, 0.03, px);
     rough = mix(rough, mix(float(0.72), float(0.97), small), green);

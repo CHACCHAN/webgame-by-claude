@@ -1,5 +1,6 @@
 // One tile, one sheet or the far view of the city as arrays for the graphics card and the physics (DOM-free: this is
 // what the city's workers run, and what the tools measure).
+import { RELEASED } from '../release';
 import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, RUN, SHEET, TILE, TREE, type Prop, type Sheet, type Tile, type Tops } from './format';
 import { addLandmarks, screened } from './landmarks';
 import { lampDepths, lampSights, tileLight, type TileLight } from './light';
@@ -62,7 +63,8 @@ export interface Lighting {
   depths: boolean;
 }
 
-export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = { tops: null, key: [0, 1, 0], depths: false }, boards: Boards = { guides: [], plates: [] }): NearTile | null {
+/** `planted`: with its trees and azaleas and what they stand in; without them its hedges are plain bodies and `things` is empty */
+export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = { tops: null, key: [0, 1, 0], depths: false }, boards: Boards = { guides: [], plates: [] }, planted = RELEASED.citytrees): NearTile | null {
   const { tile, h } = tileOf(sheet, k);
   if (!tile) return null;
   const seed = Math.imul(sheet.i * 4096 + sheet.j * 64 + k, 0x9e3779b1);
@@ -79,10 +81,10 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     const X = x * 100, Z = z * 100, q = kindAt(X, Z);
     return (h.at(X, Z) + (q < 0 ? 0 : raise[Math.floor(Z / cell) * RASTER + Math.floor(X / cell)])) / 100;
   };
-  const things: number[] = [], walls = new Walls(), street: StreetOut = { tall: new Solids(), low: new Solids(), faces: walls, boards, lamps: [], posts: [] };
-  const trees = treesOf(sheet, k);
+  const things: number[] = [], walls = new Walls(), street: StreetOut = { tall: new Solids(), low: new Solids(), faces: walls, boards, lamps: [], posts: [], planted };
+  const trees = planted ? treesOf(sheet, k) : [];
   // (two tiles by two: a quarter has its pits alike)
-  beds(layer, tile, trees, hash(Math.floor(corner[0] / (2 * TILE)), Math.floor(corner[1] / (2 * TILE)), 77) < 0.5, kindAt, over, street.low);
+  if (planted) beds(layer, tile, trees, hash(Math.floor(corner[0] / (2 * TILE)), Math.floor(corner[1] / (2 * TILE)), 77) < 0.5, kindAt, over, street.low);
   treeRows(trees, over, things);
   for (const t of trees) street.posts.push(t.x, t.z, STREET_TREES[t.species].stem * t.scale * t.girth, t.species === TREE.shrub ? 0.5 : 2.5);
   const extra = layer.pos.length / 3, total = n + extra;
@@ -105,7 +107,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   }
   for (const [i, r] of tile.runs.entries()) {
     addRun(street, r, over, seed ^ (i * 104729));
-    if (r.t === RUN.hedge && r.level === LEVEL.ground) azaleas(r, over, seed ^ (i * 104729), things);
+    if (planted && r.t === RUN.hedge && r.level === LEVEL.ground) azaleas(r, over, seed ^ (i * 104729), things);
   }
   if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over);
   let low = Infinity, high = -Infinity;
@@ -190,8 +192,8 @@ export interface FarSheet {
   high: number;
 }
 
-/** a whole sheet, plain: bare bodies on a coarse ground; every vertex says which of the 16 tiles it belongs to */
-export function buildFar(sheet: Sheet, life: Life): FarSheet {
+/** a whole sheet, plain: bare bodies on a coarse ground; every vertex says which of the 16 tiles it belongs to (`planted`: as `buildNear`'s) */
+export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees): FarSheet {
   const parts: { ground: ReturnType<typeof groundMesh>; out: HouseOut; k: number }[] = [], things: number[] = [];
   let low = Infinity, high = -Infinity;
   for (let k = 0; k < PER * PER; k++) {
@@ -201,7 +203,7 @@ export function buildFar(sheet: Sheet, life: Life): FarSheet {
     for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), null);
     parts.push({ ground: groundMesh(m, h, true), out, k });
     // (as high as a pavement stands: from afar nobody sees which ground it is)
-    treeRows(treesOf(sheet, k).filter((t) => t.species !== TREE.shrub), (x, z) => h.at(x * 100, z * 100) / 100 + 0.12, things, (k % PER) * TILE, Math.floor(k / PER) * TILE);
+    if (planted) treeRows(treesOf(sheet, k).filter((t) => t.species !== TREE.shrub), (x, z) => h.at(x * 100, z * 100) / 100 + 0.12, things, (k % PER) * TILE, Math.floor(k / PER) * TILE);
   }
   const shift = (k: number) => [(k % PER) * TILE, Math.floor(k / PER) * TILE];
   const merge = (of: (p: (typeof parts)[0]) => Buffers): Buffers => {

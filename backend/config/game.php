@@ -14,6 +14,8 @@
 $release = [
     'edwards' => true,
     'tanks' => true,
+    // (the free mode's street trees: nothing the server lists)
+    'citytrees' => false,
 ];
 $open = fn (array $list): array => array_filter($list, fn (array $e): bool => ! isset($e['release']) || $release[$e['release']]);
 

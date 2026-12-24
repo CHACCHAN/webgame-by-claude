@@ -15,6 +15,8 @@ export interface Hello {
   key: number[];
   /** the lamps throw shadows */
   depths: boolean;
+  /** the streets have their trees and azaleas (`release.ts` `citytrees`: a worker does not know how the page was built) */
+  planted: boolean;
 }
 export type Ask = { id: number } & ({ job: 'near'; sheet: string; k: number } | { job: 'shade'; sheet: string; k: number } | { job: 'far'; sheet: string } | { job: 'land'; sheet: string });
 export interface Land {

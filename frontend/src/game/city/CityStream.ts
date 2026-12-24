@@ -125,8 +125,8 @@ export class CityStream {
   onFar: ((name: string, x: number, z: number, things: Float32Array) => void) | null = null;
   onFarDrop: ((name: string) => void) | null = null;
 
-  constructor(readonly index: CityIndex & { stamp: string }, base: string, life: number[], readonly materials: CityMaterials, readonly reach: Reach, private readonly shadows: boolean) {
-    this.hello = { job: 'hello', base, stamp: index.stamp, life, boards: { ...boardsOf(index), marks: landmarksOf(base) }, key: [0, 1, 0], depths: shadows };
+  constructor(readonly index: CityIndex & { stamp: string }, base: string, life: number[], readonly materials: CityMaterials, readonly reach: Reach, private readonly shadows: boolean, planted: boolean) {
+    this.hello = { job: 'hello', base, stamp: index.stamp, life, boards: { ...boardsOf(index), marks: landmarksOf(base) }, key: [0, 1, 0], depths: shadows, planted };
     this.group.name = 'city';
     this.known = new Set(index.sheets);
     const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4, n = Math.max(1, Math.min(4, cores - 2));

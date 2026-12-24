@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RELEASED } from '../release';
 import type { LightRig } from '../render/LightRig';
 import type { SceneryResult } from '../render/TrackScenery';
 import type { Landform } from '../track/landforms';
@@ -79,7 +80,8 @@ export class City {
   readonly lamps: CityLamps;
   readonly signals: SignalLamps;
   readonly light: CityLight;
-  readonly trees: CityTrees;
+  /** null while they are not open to players (`release.ts` `citytrees`) */
+  readonly trees: CityTrees | null;
   readonly visions: Visions;
   private readonly materials: THREE.Material[];
   private readonly ahead = new THREE.Vector3();
@@ -96,26 +98,26 @@ export class City {
   readonly tune = { light: cityLight, facade: FACADE, adapt: ADAPT };
 
   constructor(readonly files: CityFiles, track: Track, landform: Landform, private readonly lights: LightRig, readonly quality: CityQuality) {
-    const { index, far } = files, detail = Math.max(1, quality.detail);
+    const { index, far } = files, detail = Math.max(1, quality.detail), planted = RELEASED.citytrees, leaves = files.pictures.leaves;
     this.signals = new SignalLamps(files.roads?.controllers ?? []);
     const M = {
-      ground: groundMaterial(detail), walls: facadeMaterial({ near: true, ...files.pictures }), solids: solidMaterial({ leaves: files.pictures.leaves }),
-      street: solidMaterial({ leaves: files.pictures.leaves, signals: this.signals.texture }), low: solidMaterial({ leaves: files.pictures.leaves, signals: this.signals.texture, cut: true }),
+      ground: groundMaterial(detail, planted), walls: facadeMaterial({ near: true, ...files.pictures }), solids: solidMaterial({ leaves, planted }),
+      street: solidMaterial({ leaves, planted, signals: this.signals.texture }), low: solidMaterial({ leaves, planted, signals: this.signals.texture, cut: true }),
       farGround: farGroundMaterial(), farWalls: facadeMaterial({ near: false }), farSolids: solidMaterial(),
     };
     this.materials = Object.values(M);
-    this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows);
+    this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows, planted);
     this.physics = new CityPhysics(track, this.stream);
     this.lamps = new CityLamps(this.stream);
     lights.farShade.leave();
     this.light = new CityLight(lights.atlas);
     this.lamps.reset();
-    this.trees = new CityTrees(quality.vegetation, lights, quality.reach.near);
-    this.stream.onNear = (t) => (this.physics.add(t), this.trees.add(t), this.lamps.changed());
-    this.stream.onDrop = (t) => (this.physics.remove(t), this.trees.remove(t), this.lamps.changed(), this.light.drop(t));
+    this.trees = planted ? new CityTrees(quality.vegetation, lights, quality.reach.near) : null;
+    this.stream.onNear = (t) => (this.physics.add(t), this.trees?.add(t), this.lamps.changed());
+    this.stream.onDrop = (t) => (this.physics.remove(t), this.trees?.remove(t), this.lamps.changed(), this.light.drop(t));
     this.stream.onShade = (t) => this.light.ground(t);
-    this.stream.onFar = (name, x, z, things) => this.trees.addFar(name, x, z, things);
-    this.stream.onFarDrop = (name) => this.trees.removeFar(name);
+    this.stream.onFar = (name, x, z, things) => this.trees?.addFar(name, x, z, things);
+    this.stream.onFarDrop = (name) => this.trees?.removeFar(name);
     this.far = new FarView(far, SHEET);
 
     const grid = { x0: far.x0, z0: far.z0, cell: far.step, nx: far.nx, nz: far.nz, heights: far.y };
@@ -123,7 +125,8 @@ export class City {
 
     const group = new THREE.Group();
     group.name = 'city-world';
-    group.add(this.stream.group, this.far.group, this.trees.group);
+    group.add(this.stream.group, this.far.group);
+    if (this.trees) group.add(this.trees.group);
     this.visions = new Visions(landmarksOf(files.base), files.pictures.visions);
     if (this.visions.mesh) group.add(this.visions.mesh);
     // (in the reflections of the shown car the tiles come and go with the distance, `CityStream`; the skyline and the
@@ -177,8 +180,10 @@ export class City {
     this.signals.update(now);
     this.visions.update(now);
     this.settle(eye);
-    vegetationFrame(time, eye);
-    this.trees.update(eye, view);
+    if (this.trees) {
+      vegetationFrame(time, eye);
+      this.trees.update(eye, view);
+    }
   }
 
   /**
