@@ -2182,11 +2182,12 @@ export class Game {
     if (first) cars.unshift(first);
     // A vehicle dips its lamps while another is in its beam, as a driver does (nobody follows on main beam: the
     // car ahead stood in the hot spot as a white slab, the reviews of 12-16). Ghosts are not in this list: nobody
-    // dips for one.
+    // dips for one. In the town everybody drives on dipped beams all the time, as one does between street lamps.
+    const town = !!this.roam && this.phase !== 'garage';
     for (const a of cars) {
       const reach = a.dipping ? DIP.off : DIP.on;
-      let on = false;
-      if (this.phase !== 'garage') {
+      let on = town;
+      if (this.phase !== 'garage' && !town) {
         _beamFwd.set(0, 0, 1).applyQuaternion(a.root.quaternion);
         for (const b of cars) {
           if (b === a || !b.root.visible) continue;
@@ -2257,6 +2258,7 @@ export class Game {
           // AI-controlled player (after the finish, or autodrive testing) — see driveAI
         } else {
           this.input.poll(dt, this.player.input);
+          this.roam?.idle(this.player.input);
           if (this.input.menuPressed('reset')) {
             if (this.roam) this.roam.recover();
             else this.respawn(this.player);
