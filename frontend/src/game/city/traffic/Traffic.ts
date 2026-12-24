@@ -51,9 +51,11 @@ export interface Build {
 export const MODE = { time: 0, late: 1, loose: 2, parked: 3 } as const;
 
 /** places kept of the line a vehicle drives along, numbers a place; seconds kept, numbers a second */
-const LINE = 64, L = 7, SECS = 16, S = 4;
+const LINE = 64, L = 8, SECS = 16, S = 4;
 /** m between the places where the ground under a vehicle is measured, and how many of them are kept */
 const KNOT = 1.5, KNOTS = 32;
+/** m of ground over a carriageway that make a tunnel of it (4.5 m for the vehicles, and what carries the ground) */
+const COVER = 6;
 /** m ahead of a vehicle's nose at which the road is measured for the light of its lamps, and how far away that is still done */
 export const LAY = [2.6, 7.5, 15], LAID = 135;
 /** m: closer than this a vehicle has a body, and it keeps it up to there; how many bodies there are */
@@ -66,6 +68,8 @@ const HARD = 7.5, SOFTLY = 3, STAND = 1.8, ROUND = 5;
 const HIT = 0.9;
 /** m that are free before and behind somebody who is put down on the road, and beside him */
 const FREE = { ahead: 9, behind: 3, beside: 0.35 };
+/** rad: a vehicle that would stand parked more tilted than this is not there (`parking.ts` looks for level ground: `STEEP`) */
+const TILT = 0.1;
 /** s a parked vehicle that was hit has its hazard lights on */
 const ALARM = 25;
 /** m/s² of a locked wheel along and across */
@@ -111,7 +115,7 @@ export class Car {
   out = false;
   /** in sight still, and nothing is known of it: it stands there with its hazard lights on until nobody looks */
   lost = false;
-  // ---- its line: LINE × (odometer, x, z, dx, dz, free speed, height of the bridge), the newest at `n − 1`
+  // ---- its line: LINE × (odometer, x, z, dx, dz, free speed, height of the bridge or underpass, 1 = that of an underpass), the newest at `n − 1`
   readonly line = new Float64Array(LINE * L);
   n = 0;
   /** stop lines it has to pass if it is late: 8 × (odometer, light) */
@@ -229,6 +233,7 @@ export class Traffic {
   private pdz = 1;
   private pf = 0;
   private py = NaN;
+  private pu = 0;
 
   constructor(private readonly ground: Ground, private readonly fleet: readonly Kind[], private readonly builds: readonly Build[], private readonly controllers: readonly Controller[], private readonly physics: { world: RAPIER.World } | null = null) {}
 
@@ -259,23 +264,23 @@ export class Traffic {
         this.cars.set(key, (c = new Car(key, epoch, id, type, this.fleet[type], this.builds[type])));
         for (let k = 0; k < BACK; k++) {
           const b = at + k * SPOT;
-          if (!Number.isNaN(born[b])) this.extend(c, born[b], born[b + 1], born[b + 2], born[b + 3], born[b + 4], born[b + 5], born[b + 6]);
+          if (!Number.isNaN(born[b])) this.extend(c, born[b], born[b + 1], born[b + 2], born[b + 3], born[b + 4], born[b + 5], born[b + 6], born[b + 7]);
         }
       } else if (!c) continue;
       const o = cars[i + FIELD.odo], k = (t & (SECS - 1)) * S;
       (c.secs[k] = t), (c.secs[k + 1] = o), (c.secs[k + 2] = cars[i + FIELD.v]), (c.secs[k + 3] = flags), (c.last = t);
-      if (!c.n || o - Traffic.end(c) >= APART) this.extend(c, o, cars[i + FIELD.x], cars[i + FIELD.z], cars[i + FIELD.dx], cars[i + FIELD.dz], cars[i + FIELD.free], cars[i + FIELD.y]);
+      if (!c.n || o - Traffic.end(c) >= APART) this.extend(c, o, cars[i + FIELD.x], cars[i + FIELD.z], cars[i + FIELD.dx], cars[i + FIELD.dz], cars[i + FIELD.free], cars[i + FIELD.y], cars[i + FIELD.under]);
     }
     for (let i = 0; i < lines.length; i += 3) {
       const c = this.cars.get(epoch * 8192 + lines[i]);
       if (c) (c.halts[2 * (c.halt & 7)] = lines[i + 1]), (c.halts[2 * (c.halt++ & 7) + 1] = lines[i + 2]);
     }
   }
-  private extend(c: Car, o: number, x: number, z: number, dx: number, dz: number, free: number, y: number) {
+  private extend(c: Car, o: number, x: number, z: number, dx: number, dz: number, free: number, y: number, under: number) {
     const a = c.line, end = Traffic.end(c), i = (c.n++ % LINE) * L;
     // the ground past the end of its line was measured straight on: it may turn off there
     for (let k = 0; k < KNOTS; k++) if (c.hk[k] * KNOT > end) c.hk[k] = -1;
-    (a[i] = o), (a[i + 1] = x), (a[i + 2] = z), (a[i + 3] = dx), (a[i + 4] = dz), (a[i + 5] = free), (a[i + 6] = y);
+    (a[i] = o), (a[i + 1] = x), (a[i + 2] = z), (a[i + 3] = dx), (a[i + 4] = dz), (a[i + 5] = free), (a[i + 6] = y), (a[i + 7] = under);
   }
 
   /** the odometer reading its line is known up to */
@@ -302,7 +307,7 @@ export class Traffic {
     const i = (k % LINE) * L, d = o - a[i];
     if (k === n - 1 || d < 0) {
       // before the first place or past the last one: straight on
-      (this.pdx = a[i + 3]), (this.pdz = a[i + 4]), (this.px = a[i + 1] + this.pdx * d), (this.pz = a[i + 2] + this.pdz * d), (this.pf = a[i + 5]), (this.py = a[i + 6]);
+      (this.pdx = a[i + 3]), (this.pdz = a[i + 4]), (this.px = a[i + 1] + this.pdx * d), (this.pz = a[i + 2] + this.pdz * d), (this.pf = a[i + 5]), (this.py = a[i + 6]), (this.pu = a[i + 7]);
       return;
     }
     const j = ((k + 1) % LINE) * L, h = a[j] - a[i], f = d / h, f2 = f * f, f3 = f2 * f, h1 = (f3 - 2 * f2 + f) * h, h2 = 3 * f2 - 2 * f3, h0 = 1 - h2, h3 = (f3 - f2) * h;
@@ -310,7 +315,7 @@ export class Traffic {
     this.pz = h0 * a[i + 2] + h1 * a[i + 4] + h2 * a[j + 2] + h3 * a[j + 4];
     const g0 = (6 * f2 - 6 * f) / h, g1 = 3 * f2 - 4 * f + 1, g3 = 3 * f2 - 2 * f, dx = g0 * (a[i + 1] - a[j + 1]) + g1 * a[i + 3] + g3 * a[j + 3], dz = g0 * (a[i + 2] - a[j + 2]) + g1 * a[i + 4] + g3 * a[j + 4], m = Math.hypot(dx, dz) || 1;
     (this.pdx = dx / m), (this.pdz = dz / m);
-    this.pf = f < 0.5 ? a[i + 5] : a[j + 5];
+    (this.pf = f < 0.5 ? a[i + 5] : a[j + 5]), (this.pu = f < 0.5 ? a[i + 7] : a[j + 7]);
     const y0 = a[i + 6], y1 = a[j + 6];
     this.py = Number.isNaN(y0) ? (f > 0.5 ? y1 : NaN) : Number.isNaN(y1) ? (f < 0.5 ? y0 : NaN) : y0 + (y1 - y0) * f;
   }
@@ -372,6 +377,12 @@ export class Traffic {
     }
     const driven = shown.length;
     for (const c of this.parked) {
+      if (c.mode === MODE.parked && Number.isNaN(c.y)) this.wheels(c, 1);
+      // (the ground there is not what the survey's lattice says: nobody would have left it so)
+      if (c.mode === MODE.parked && Math.max(Math.abs(c.pitch), Math.abs(c.roll)) > TILT && this.ground.kindAt(c.x, c.z) >= 0) {
+        this.drop(c);
+        continue;
+      }
       shown.push(c);
       if (c.mode === MODE.loose) loose.push(c);
     }
@@ -633,14 +644,16 @@ export class Traffic {
     const i = k & (KNOTS - 1);
     if (c.hk[i] === k) return i;
     this.onLine(c, k * KNOT);
-    const { px: x, pz: z, pdx: dx, pdz: dz, py: deck } = this, w = c.build.track;
+    const { px: x, pz: z, pdx: dx, pdz: dz, py: deck, pu: under } = this, w = c.build.track;
     // (under a bridge: the road it has come by, not the deck above)
     const from = !Number.isNaN(deck) ? deck + 1.4 : !Number.isNaN(c.hy) ? c.hy + 1.6 : (this.ground.heightAt(x, z) ?? 1e4) + 0.6;
     let l = this.ground.surface(x + dz * w, z - dx * w, from), r = this.ground.surface(x - dz * w, z + dx * w, from);
     if (!Number.isNaN(deck)) {
-      // (a bridge that is not there yet)
-      if (l === null || Math.abs(l - deck) > 1.4) l = deck;
-      if (r === null || Math.abs(r - deck) > 1.4) r = deck;
+      // a bridge that is not there yet, and the ground over an underpass: its own height. Where the ground lies over a
+      // "bridge" and leaves no room for a tunnel, the road is on the ground
+      const low = deck - 1.4, high = deck + (under ? 1.4 : COVER);
+      if (l === null || l < low || l > high) l = deck;
+      if (r === null || r < low || r > high) r = deck;
     }
     const y = l ?? r ?? c.hy;
     (c.hl[i] = l ?? y), (c.hr[i] = r ?? y), (c.hk[i] = k);
