@@ -46,4 +46,11 @@ describe('the ground and the houses beyond the sheets (city/far.ts)', () => {
     expect(drawn(v).ground.size).toBe(all), expect(drawn(v).boxes.size).toBe(all);
     v.dispose();
   });
+
+  it('the ground is sunk as an object, not by its material: the frame before has it at the same height', () => {
+    // (a place moved in the material alone counts as moving in every frame: 1.2 m, 2 px at half a kilometre)
+    const m = new FarView(field()).group.getObjectByName('terrain-far') as THREE.Mesh;
+    expect((m.material as { positionNode?: unknown }).positionNode).toBeNull();
+    expect(m.position.y).toBe(-1.2);
+  });
 });

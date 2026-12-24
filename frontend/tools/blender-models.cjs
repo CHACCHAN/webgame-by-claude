@@ -1,18 +1,22 @@
 // Our own 3D models, built from numbers by Python scripts in Blender (../tools/blender/) and optimised for the game:
 //   node tools/blender-models.cjs trains [ids]   ../tools/blender/<id>.py          → public/models/trains/<id>.glb
 //   node tools/blender-models.cjs cars [ids]     ../tools/blender/cars/<id>.py     → public/models/cars/<id>.glb
+//   node tools/blender-models.cjs nextcars [ids] ../tools/blender/cars/<id>_next.py → public/models/cars/<id>.next.glb
 //   node tools/blender-models.cjs bikes [ids]    ../tools/blender/bikes/<id>.py    → public/models/bikes/<id>.glb
 //   node tools/blender-models.cjs props [ids]    ../tools/blender/props/<id>.py    → public/models/props/<id>.glb
 //   node tools/blender-models.cjs roadside [ids] ../tools/blender/roadside/<id>.py → public/models/roadside/<id>.glb
 //   node tools/blender-models.cjs creatures      ../tools/blender/creatures/roach.py → public/models/roach/roach.glb
 //   node tools/blender-models.cjs jets [ids]     ../tools/blender/jets/<id>.py     → public/models/jets/<id>.glb
 //   node tools/blender-models.cjs tanks [ids]    ../tools/blender/tanks/<id>.py    → public/models/tanks/<id>.glb
+//   node tools/blender-models.cjs traffic [ids]  ../tools/blender/traffic/<id>.py  → public/models/traffic/<id>.glb (then tools/traffic-wrap.ts)
 //   node tools/blender-models.cjs nature [ids]   ../tools/blender/nature/<id>.py   → public/models/nature/<id>.glb + <id>.lite.glb + <id>.low.glb (except iwa)
 //   … --render [dir]   also renders each model's check views with its script (default dir: /tmp/<id>-render)
 // A train's line variants (`variants`: the same model painted and signed for another line, `Livery.variant` in
 // vehicle/trains.ts) are built by the same script with `--variant <name>` → <id>-<name>.glb.
 // BLENDER=<path> picks the Blender binary (default: `blender` on PATH; tested with 5.2 LTS). Without ids, all of a kind
 // (KINDS[kind].ids). Separate ids by commas or spaces, before --render.
+//
+// PARTS=<dir> hands a `_next` car's script the parts it finds there (<part>.npz) instead of building them: for work on it.
 //
 // Optimisation (glTF-Transform): meshopt geometry, one mesh per material per node, WebP textures. Trains also merge
 // their solid-colour materials into palette textures (the game keeps a train's materials as they are); cars and props
@@ -46,6 +50,23 @@ const KINDS = {
     },
   },
   cars: { dir: path.join(BLENDER_DIR, 'cars'), out: path.join(MODELS_DIR, 'cars'), palette: false, textureSize: 2048, big: {}, ids: ['hayate', 'raijin', 'shiden', 'supra', 'r34', 's15', 'cybertruck', 'u9', 'su7'] },
+  // The remodelled cars that wait for the owner's look (docs/CAR_REMODEL.md), beside the models the game loads:
+  // `?nextcars=1` shows them. Their panels are cut finer than the budget allows, so triangles are taken away here within
+  // an error per part (`simplify`: name of the mesh, metres, metres of error a unit of normal counts for, the degrees no
+  // normal may stray by; the first that fits). A glossy panel shows the steps of meshopt's 8-bit normals as facets in its reflections: `fine`.
+  nextcars: {
+    dir: path.join(BLENDER_DIR, 'cars'), script: '_next', out: path.join(MODELS_DIR, 'cars'), suffix: '.next', palette: false, textureSize: 2048, big: {}, fine: true,
+    ids: [
+      'r34',
+      's15',
+      'supra',
+      'raijin',
+    ],
+    simplify: [
+      [/_tyre$/, 0, 0], [/^(spin|wheel)_/, 0.00045, 0.006, 12], [/^(cabin|under)$/, 0.0016, 0.006], [/^(seals|wipers|plates|front|rear)$/, 0.0006, 0.006, 14],
+      [/^(lamps|lamp_cover|badge|pipe|plate)$/, 0.0002, 0.01, 9], [/./, 0.00035, 0.02, 1.2],
+    ],
+  },
   // the motorcycles: nodes steer / spin_f / spin_r stay apart (render/BikeModel.ts turns and spins them)
   bikes: { dir: path.join(BLENDER_DIR, 'bikes'), out: path.join(MODELS_DIR, 'bikes'), palette: false, textureSize: 2048, big: {}, ids: ['nsr250r', 'ninjah2', 'hayabusa'] },
   // (a prop's script bakes each of its textures at the size it should have, 2048 px at most: ../tools/blender/props/prop_bake.py)
@@ -72,6 +93,10 @@ const KINDS = {
   // (uniqueNames: materials of different names stay apart: track_l and track_r are the same material twice, and the game
   // tells the two tracks apart by name)
   tanks: { dir: path.join(BLENDER_DIR, 'tanks'), out: path.join(MODELS_DIR, 'tanks'), palette: false, textureSize: 2048, big: {}, uniqueNames: true, ids: ['type10', 'type16', 'leopard2a5', 'm1a2', 't14'] },
+  // what drives in the free mode's town (src/game/city/traffic/TrafficView.ts; ../tools/blender/traffic/traffic_kit.py): one
+  // mesh of the four parts paint, gloss, matte and lamp, one texture whose alpha says how much of a place is paint, how
+  // much of it glows or how bright it burns: its colours count where the alpha is 0 too (`exact`)
+  traffic: { dir: path.join(BLENDER_DIR, 'traffic'), out: path.join(MODELS_DIR, 'traffic'), palette: false, textureSize: 2048, big: {}, exact: true, ids: ['taxi', 'keivan', 'hatchback', 'minivan', 'truck', 'bus'] },
   creatures: { dir: path.join(BLENDER_DIR, 'creatures'), out: path.join(MODELS_DIR, 'roach'), palette: false, textureSize: 2048, big: {}, resample: true, ids: ['roach'] },
   // trees, bushes, undergrowth, rocks (../tools/blender/nature/nature_kit.py): the script writes the geometry (every level
   // of detail a node) and its textures as PNG files next to it, which `textures` puts into the materials by name
@@ -102,8 +127,9 @@ if (!Object.hasOwn(KINDS, args[0]) || named.some((id) => !/^[\w-]+$/.test(id) ||
 const kind = KINDS[args[0]];
 const ids = named.length ? [...new Set(named)] : kind.ids;
 // Check the entire selection before overwriting any previously built model.
+const scriptOf = (id) => path.join(kind.dir, `${id}${kind.script ?? ''}.py`);
 for (const id of ids) {
-  const script = path.join(kind.dir, `${id}.py`);
+  const script = scriptOf(id);
   if (!fs.existsSync(script)) throw new Error(`no ${script}`);
 }
 const blender = process.env.BLENDER || 'blender';
@@ -222,6 +248,124 @@ async function writeLite(io, doc, out) {
   await io.write(out, doc);
 }
 
+/** a vehicle of the town's traffic: its corners and its texture in fewer bits, nothing merged or renamed */
+async function writeTraffic(io, doc, out) {
+  const sharp = require('sharp');
+  const F = require('@gltf-transform/functions');
+  const { MeshoptEncoder } = require('meshoptimizer');
+  for (const tex of doc.getRoot().listTextures()) {
+    tex.setImage(await sharp(Buffer.from(tex.getImage())).webp({ quality: 90, alphaQuality: 95, smartSubsample: true, exact: true, effort: 6 }).toBuffer()).setMimeType('image/webp');
+  }
+  // ('medium': 'high' has 8 bits for a normal, and what flat panels mirror crumples)
+  await doc.transform(F.meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 14, quantizeNormal: 12, quantizeTexcoord: 14, quantizeColor: 8 }));
+  await io.write(out, doc);
+}
+
+/**
+ * Fewer triangles within `kind.simplify`'s errors. Corners that share a place but not a normal or texture coordinate
+ * (hard edges) stay apart. meshopt weighs a normal's error against the whole neighbourhood, so a small dent slips
+ * through and stands in the reflections of a glossy panel: after each pass every corner of the full mesh is looked up on
+ * the thinned one, and where the normal strays by more than the rule's `turn` degrees the corner is held in the next. So
+ * it is where the texture coordinate strays: a shut line's shade (panelkit's `seam_v`) ran 30 cm into the S15's doors.
+ */
+async function simplify(doc) {
+  const { MeshoptSimplifier } = require('meshoptimizer');
+  await MeshoptSimplifier.ready;
+  let before = 0, after = 0;
+  for (const node of doc.getRoot().listNodes()) {
+    const name = node.getName().replace(/\.\d+$/, '');
+    for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+      const key = `${name}:${prim.getMaterial()?.getName() ?? ''}`;
+      const [, error, normal, turn] = kind.simplify.find(([rule]) => rule.test(name) || rule.test(key));
+      const index = new Uint32Array(prim.getIndices().getArray());
+      before += index.length / 3;
+      after += index.length / 3;
+      if (!error) continue;
+      const pos = prim.getAttribute('POSITION').getArray(), nor = prim.getAttribute('NORMAL').getArray();
+      const uv = prim.getAttribute('TEXCOORD_0')?.getArray(), n = pos.length / 3;
+      const attributes = new Float32Array(n * 5);
+      for (let i = 0; i < n; i++) attributes.set([nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], uv?.[i * 2] ?? 0, uv?.[i * 2 + 1] ?? 0], i * 5);
+      // (weights count in shares of the mesh's extent, the error in metres)
+      const size = MeshoptSimplifier.getScale(pos, 3);
+      const weights = [normal, normal, normal, 0.002, 0.002].map((w) => w / size);
+      const held = new Uint8Array(n);
+      let less = index;
+      for (let pass = 0; pass < (turn ? 6 : 1); pass++) {
+        [less] = MeshoptSimplifier.simplifyWithAttributes(index, pos, 3, attributes, 5, weights, held, 0, error, ['ErrorAbsolute']);
+        if (!turn || !strays(pos, nor, uv, index, less, turn, error + 0.0002, held)) break;
+      }
+      prim.setIndices(prim.getIndices().clone().setArray(less));
+      after += (less.length - index.length) / 3;
+    }
+  }
+  console.log(`  TRIS ${before} -> ${after} within the errors of kind.simplify`);
+}
+
+/** marks in `held` the corners whose normal (within `turn` degrees) and texture coordinate are not met on the thinned mesh there; how many are new */
+function strays(pos, nor, uv, index, less, turn, reach, held) {
+  const CELL = 0.012, STRAY = 0.06, cells = new Map(), cos = Math.cos((turn * Math.PI) / 180);
+  const key = (x, y, z) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512);
+  const at = (v) => Math.floor(v / CELL);
+  for (let t = 0; t < less.length; t += 3) {
+    const lo = [0, 1, 2].map((k) => at(Math.min(pos[less[t] * 3 + k], pos[less[t + 1] * 3 + k], pos[less[t + 2] * 3 + k]) - reach));
+    const hi = [0, 1, 2].map((k) => at(Math.max(pos[less[t] * 3 + k], pos[less[t + 1] * 3 + k], pos[less[t + 2] * 3 + k]) + reach));
+    for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) {
+      const k = key(x, y, z);
+      if (!cells.has(k)) cells.set(k, []);
+      cells.get(k).push(t);
+    }
+  }
+  let found = 0;
+  for (const i of new Set(index)) {
+    if (held[i]) continue;
+    const p = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
+    let best = -1;
+    for (const t of cells.get(key(at(p[0]), at(p[1]), at(p[2]))) ?? []) {
+      const [w, d] = closest(p, pos, less[t] * 3, less[t + 1] * 3, less[t + 2] * 3);
+      if (d > reach * reach) continue;
+      if (uv && [0, 1].some((k) => Math.abs(w[0] * uv[less[t] * 2 + k] + w[1] * uv[less[t + 1] * 2 + k] + w[2] * uv[less[t + 2] * 2 + k] - uv[i * 2 + k]) > STRAY)) continue;
+      const m = [0, 1, 2].map((k) => w[0] * nor[less[t] * 3 + k] + w[1] * nor[less[t + 1] * 3 + k] + w[2] * nor[less[t + 2] * 3 + k]);
+      best = Math.max(best, (m[0] * nor[i * 3] + m[1] * nor[i * 3 + 1] + m[2] * nor[i * 3 + 2]) / (Math.hypot(...m) || 1));
+    }
+    if (best < cos) {
+      held[i] = 1;
+      found++;
+    }
+  }
+  return found;
+}
+
+/** the point of a triangle nearest to p: its barycentric weights and the squared distance (Ericson, 5.1.5) */
+function closest(p, pos, a, b, c) {
+  const sub = (i, j) => [pos[i] - pos[j], pos[i + 1] - pos[j + 1], pos[i + 2] - pos[j + 2]];
+  const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  const ab = sub(b, a), ac = sub(c, a), from = (i) => [p[0] - pos[i], p[1] - pos[i + 1], p[2] - pos[i + 2]];
+  const ap = from(a), d1 = dot(ab, ap), d2 = dot(ac, ap);
+  const bp = from(b), d3 = dot(ab, bp), d4 = dot(ac, bp);
+  const cp = from(c), d5 = dot(ab, cp), d6 = dot(ac, cp);
+  const va = d3 * d6 - d5 * d4, vb = d5 * d2 - d1 * d6, vc = d1 * d4 - d3 * d2;
+  let w;
+  if (d1 <= 0 && d2 <= 0) w = [1, 0, 0];
+  else if (d3 >= 0 && d4 <= d3) w = [0, 1, 0];
+  else if (vc <= 0 && d1 >= 0 && d3 <= 0) w = [1 - d1 / (d1 - d3), d1 / (d1 - d3), 0];
+  else if (d6 >= 0 && d5 <= d6) w = [0, 0, 1];
+  else if (vb <= 0 && d2 >= 0 && d6 <= 0) w = [1 - d2 / (d2 - d6), 0, d2 / (d2 - d6)];
+  else if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) w = [0, 1 - (d4 - d3) / (d4 - d3 + d5 - d6), (d4 - d3) / (d4 - d3 + d5 - d6)];
+  else w = [va, vb, vc].map((v) => v / (va + vb + vc));
+  const off = [0, 1, 2].map((k) => p[k] - w[0] * pos[a + k] - w[1] * pos[b + k] - w[2] * pos[c + k]);
+  return [w, dot(off, off)];
+}
+
+/** eight-bit normals for what `render/wheelDraw.ts` joins into two draws (it takes no other layout) */
+function coarseWheelNormals(doc) {
+  for (const node of doc.getRoot().listNodes()) if (/^(spin|wheel)_/.test(node.getName())) {
+    for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+      const a = prim.getAttribute('NORMAL');
+      prim.setAttribute('NORMAL', a.clone().setArray(Int8Array.from(a.getArray(), (x) => Math.round(Math.max(-1, Math.min(1, x)) * 127))).setNormalized(true));
+    }
+  }
+}
+
 async function optimise(raw, out, id) {
   const { NodeIO } = require('@gltf-transform/core');
   const { ALL_EXTENSIONS } = require('@gltf-transform/extensions');
@@ -231,6 +375,7 @@ async function optimise(raw, out, id) {
   await MeshoptEncoder.ready;
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
   const doc = await io.read(raw);
+  if (kind.exact) return writeTraffic(io, doc, out);
   sortByMaterial(doc);
   if (id === 'airfield_service') serviceSurfaces(doc);
   if (kind.textures) addTextures(doc, raw, id);
@@ -253,11 +398,20 @@ async function optimise(raw, out, id) {
   const others = new RegExp(`^(?!(${['Palette', ...big].join('|')})(\\.|$|[A-Z0-9]))..*$`);
   steps.push(F.textureCompress({ encoder: sharp, targetFormat: 'webp', pattern: others, resize: [kind.sizes?.[id] ?? kind.textureSize, kind.sizes?.[id] ?? kind.textureSize], quality: 90 }));
   if (kind.palette) steps.push(F.textureCompress({ encoder: sharp, targetFormat: 'webp', pattern: /^Palette/, lossless: true }));
-  steps.push(F.meshopt({ encoder: MeshoptEncoder, level: 'high' }));
+  if (kind.simplify && !process.env.NO_SIMPLIFY) {
+    await doc.transform(F.weld());
+    await simplify(doc);
+  }
+  if (kind.fine) {
+    // (after `join`, which unpacks what is packed)
+    await doc.transform(...steps.splice(0));
+    coarseWheelNormals(doc);
+    steps.push(F.meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 15, quantizeNormal: 11, quantizeTexcoord: 14 }));
+  } else steps.push(F.meshopt({ encoder: MeshoptEncoder, level: 'high' }));
   await doc.transform(...steps);
   // Some recipes can render a plain material without their source PNGs.
   // Do not overwrite a car with blank lenses if its inputs were left behind.
-  if (kind === KINDS.cars) {
+  if (kind === KINDS.cars || kind === KINDS.nextcars) {
     const materials = doc.getRoot().listMaterials();
     for (const role of ['headlight', 'taillight']) {
       const lens = materials.find(m => m.getName() === role);
@@ -277,7 +431,7 @@ async function optimise(raw, out, id) {
 
 (async () => {
   for (const id of ids) {
-    const script = path.join(kind.dir, `${id}.py`);
+    const script = scriptOf(id);
     // the model, then its line variants
     for (const variant of [null, ...(kind.variants?.[id] ?? [])]) {
       const name = variant ? `${id}-${variant}` : id;
@@ -285,9 +439,10 @@ async function optimise(raw, out, id) {
       const raw = kind.outDir ? path.join(tmp, `${id}.glb`) : path.join(tmp, `${name}.raw.glb`);
       // (a nature script renders its sheet from what it has just built: in the same run)
       const sheet = kind.textures && renderDir !== null ? ['--render', path.resolve(renderDir || path.join(os.tmpdir(), `${id}-render`))] : [];
-      const log = build(script, [...(variant ? ['--variant', variant] : []), '--out', kind.outDir ? tmp : raw, ...sheet]).toString();
+      const cached = kind.script && process.env.PARTS ? ['--parts', process.env.PARTS] : [];
+      const log = build(script, [...cached, ...(variant ? ['--variant', variant] : []), '--out', kind.outDir ? tmp : raw, ...sheet]).toString();
       for (const line of log.split('\n')) if (/^(TRIS|MATERIALS|PROP|NATURE|SHEET)/.test(line)) console.log(`  ${line}`);
-      const out = path.join(kind.out, `${name}.glb`);
+      const out = path.join(kind.out, `${name}${kind.suffix ?? ''}.glb`);
       fs.mkdirSync(kind.out, { recursive: true });
       await optimise(raw, out, id);
       fs.rmSync(tmp, { recursive: true, force: true });

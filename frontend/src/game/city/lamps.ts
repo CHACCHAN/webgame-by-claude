@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FIELD_LAMPS, TOWN_LAMPS, TOWN_SIZE as SIZE, lampOnGround, type FieldLamp, type LampField } from '../render/lampField';
+import { FIELD_LAMPS, TOWN_LAMPS, TOWN_SIZE as SIZE, UNDER_LAMPS, lampOnGround, type FieldLamp, type LampField } from '../render/lampField';
 import { LAMP_REACH } from '../render/lampFacts';
 import { CELLS_ROW, FIELD_TABLE, LAMP_ACROSS, LAMP_ROW, LAMP_TILE, TABLE_ROW } from '../render/lightAtlas';
 import type { CityStream, Near } from './CityStream';
@@ -19,12 +19,14 @@ const WARM = new THREE.Color('#ffd9ae'), COOL = new THREE.Color('#f6f3ff');
 const NEAR = 2.8;
 /** the heights the table can say (m over the sea) */
 const LOW = -20, RANGE = 140;
-/** texels in a row of the light texture, and of the grid in it */
-const ROW = 768, SIDE = 2 * SIZE;
+/** texels in a row of the light texture, and of the grid in it (a cell has three, `SIZE` apart) */
+const ROW = 768, SIDE = 3 * SIZE;
+/** places a cell's list has at most */
+const PLACES = TOWN_LAMPS + UNDER_LAMPS;
 /** a lamp further off than this (m) would light cells outside the grid */
 const FAR = (SIZE / 2 - 2) * SIGHT - LAMP_REACH;
 /** where a cell's k-th lamp stands (bytes from the cell's texel) */
-const slot = (k: number) => (k < FIELD_LAMPS ? k : 4 * SIZE + k - FIELD_LAMPS);
+const slot = (k: number) => 4 * SIZE * Math.floor(k / FIELD_LAMPS) + (k % FIELD_LAMPS);
 
 /**
  * How little of a lamp's light reaches the ground, by quarter metres from its foot: 2600 for each time it is e times
@@ -55,8 +57,10 @@ interface Work {
   /** the new grid's first cell */
   i0: number;
   j0: number;
-  /** the lamps before this one are in it */
+  /** the lamps before this one are in it: first those of the streets, then (from `MOST` on) those of the tunnels */
   next: number;
+  /** a cell's third texel is in use */
+  under: boolean;
   /** the cells it uses: x0, y0, x1, y1 */
   used: [number, number, number, number];
   list: FieldLamp[];
@@ -83,15 +87,16 @@ export class CityLamps {
   reach = 0;
   private readonly slots: (Held | null)[] = Array(MOST).fill(null);
   private readonly slotOf = new Map<string, number>();
-  /** the grid that is being made: two texels a cell, `slot` bytes apart */
+  /** the grid that is being made: three texels a cell, `slot` bytes apart */
   private readonly grid = new Uint8Array(SIZE * SIDE * 4);
   /** per cell and place in its list: how little that lamp gives it */
-  private readonly weak = new Uint16Array(SIZE * SIZE * TOWN_LAMPS);
-  /** the cells that are shown: x0, y0, x1, y1 */
+  private readonly weak = new Uint16Array(SIZE * SIZE * PLACES);
+  /** the cells that are shown: x0, y0, x1, y1; and whether any of them has a third texel */
   private used = [0, 0, 0, 0];
+  private under = false;
   private work: Work | null = null;
 
-  /** `most`: lamps a cell lists (four fill its first texel, and the shader's walk ends there) */
+  /** `most`: lamps a cell lists (four fill its first texel, and the shader's walk ends there), and `UNDER_LAMPS` more over a tunnel */
   constructor(private readonly stream: CityStream, private readonly most = TOWN_LAMPS) {}
 
   /** tiles have come or gone */
@@ -108,11 +113,14 @@ export class CityLamps {
       this.work = this.choose(focus);
       if (share < MOST) return false;
     }
-    const w = this.work, whole = w.next >= MOST;
+    const w = this.work, all = 2 * MOST, whole = w.next >= all;
     if (field) {
-      for (let n = 0; n < share && w.next < MOST; w.next++) if (this.slots[w.next]) this.fill(w, w.next), n++;
+      for (let n = 0; n < share && w.next < all; w.next++) {
+        const s = w.next % MOST, h = this.slots[s];
+        if (h && (this.tone(h) === INDOORS) === w.next >= MOST) this.fill(w, s), n++;
+      }
       // (what shows it has a frame of its own)
-      if (w.next < MOST || (share < MOST && !whole)) return false;
+      if (w.next < all || (share < MOST && !whole)) return false;
       this.write(field, w);
     }
     this.list = w.list, this.halls = w.halls;
@@ -150,7 +158,7 @@ export class CityLamps {
     const list: FieldLamp[] = [], halls: FieldLamp[] = [];
     for (const h of this.slots) if (h) (this.tone(h) === INDOORS ? halls : list).push({ position: new THREE.Vector3(h.x, h.y, h.z), color: (this.tone(h) < 0.5 ? WARM : COOL).clone().multiplyScalar(h.t.data.lamps[h.i * LAMP + 4]) });
     this.grid.fill(0), this.weak.fill(65535);
-    return { i0: Math.floor(focus.x / SIGHT) - SIZE / 2, j0: Math.floor(focus.z / SIGHT) - SIZE / 2, next: 0, used: [SIZE, SIZE, 0, 0], list, halls };
+    return { i0: Math.floor(focus.x / SIGHT) - SIZE / 2, j0: Math.floor(focus.z / SIGHT) - SIZE / 2, next: 0, under: false, used: [SIZE, SIZE, 0, 0], list, halls };
   }
   private tone(h: Held) {
     return h.t.data.lamps[h.i * LAMP + 3];
@@ -159,7 +167,7 @@ export class CityLamps {
   /** one lamp into the lists of the cells it lights */
   private fill(w: Work, s: number) {
     const h = this.slots[s]!, { i0, j0, used } = w, { grid, weak } = this, bits = h.t.data.sights, first = h.i * SIGHT_BYTES;
-    const a = sightFrom(h.x) - i0, c = sightFrom(h.z) - j0, lack = lackOf(h.t.data.lamps[h.i * LAMP + 5]), less = dim(h.t.data.lamps[h.i * LAMP + 4]), last = this.most - 1;
+    const a = sightFrom(h.x) - i0, c = sightFrom(h.z) - j0, lack = lackOf(h.t.data.lamps[h.i * LAMP + 5]), less = dim(h.t.data.lamps[h.i * LAMP + 4]), last = this.most - 1, hall = this.tone(h) === INDOORS;
     (used[0] = Math.min(used[0], a)), (used[1] = Math.min(used[1], c)), (used[2] = Math.max(used[2], a + SIGHTS)), (used[3] = Math.max(used[3], c + SIGHTS));
     for (let j = 0; j < SIGHTS; j++) {
       const Y = c + j, dz = (Y + j0 + 0.5) * SIGHT - h.z;
@@ -169,13 +177,39 @@ export class CityLamps {
         if (!(bits[first + (q >> 3)] & (1 << (q & 7))) || X < 1 || X >= SIZE - 1) continue;
         const dx = (X + i0 + 0.5) * SIGHT - h.x, d = Math.sqrt(dx * dx + dz * dz);
         if (d > LAMP_REACH) continue;
-        const v = lack[Math.round(d * 4)] + less, e = TOWN_LAMPS * (Y * SIZE + X), o = 4 * (Y * SIDE + X);
+        const v = Math.min(65534, lack[Math.round(d * 4)] + less), e = PLACES * (Y * SIZE + X), o = 4 * (Y * SIDE + X);
         let k = last;
-        if (v >= weak[e + k]) continue;
+        if (hall) {
+          k = this.room(e, o, v);
+          if (k < 0) continue;
+          if (k >= 2 * FIELD_LAMPS) w.under = true;
+        } else if (v >= weak[e + k]) continue;
         while (k > 0 && weak[e + k - 1] > v) (weak[e + k] = weak[e + k - 1]), (grid[o + slot(k)] = grid[o + slot(k - 1)]), k--;
         (weak[e + k] = v), (grid[o + slot(k)] = s + 1);
       }
     }
+  }
+
+  /**
+   * A place for a tunnel's lamp in the list of a cell, which its road shares with the street over it (those lamps are in
+   * already): behind them while there is one, else the weakest of the tunnel's goes, or of the street's as long as those
+   * have more than half. −1: there are enough, all stronger. What stands behind the place moves up.
+   */
+  private room(e: number, o: number, v: number): number {
+    const { grid, weak, most } = this, all = most + UNDER_LAMPS;
+    let n = 0, own = 0, last = -1;
+    for (; n < all; n++) {
+      const id = grid[o + slot(n)];
+      if (!id) break;
+      if (this.tone(this.slots[id - 1]!) === INDOORS) own++, (last = n);
+    }
+    if (n < all && own < most) return n;
+    let gone = last;
+    if (own >= most || own >= all / 2) {
+      if (v >= weak[e + last]) return -1;
+    } else for (gone = n - 1; this.tone(this.slots[grid[o + slot(gone)] - 1]!) === INDOORS; ) gone--;
+    for (; gone < n - 1; gone++) (weak[e + gone] = weak[e + gone + 1]), (grid[o + slot(gone)] = grid[o + slot(gone + 1)]);
+    return n - 1;
   }
 
   /** the new grid, the table and the depth maps of the lamps that are new, straight into the light texture */
@@ -199,9 +233,13 @@ export class CityLamps {
     this.used = now;
     if (both.length) {
       const [x0, y0] = [0, 1].map((k) => Math.min(...both.map((r) => r[k]))), [x1, y1] = [2, 3].map((k) => Math.max(...both.map((r) => r[k])));
-      for (let j = y0; j < y1; j++) data.set(this.grid.subarray(4 * (j * SIDE + x0), 4 * (j * SIDE + SIZE + x1)), 4 * ((CELLS_ROW + j) * ROW + x0));
+      // (few places have a tunnel under them: the third texels go by themselves)
+      const third = w.under || this.under;
+      for (let j = y0; j < y1; j++) data.set(this.grid.subarray(4 * (j * SIDE + x0), 4 * (j * SIDE + (third ? 2 : 1) * SIZE + x1)), 4 * ((CELLS_ROW + j) * ROW + x0));
       atlas.patch(x0, CELLS_ROW + y0, SIZE + x1 - x0, y1 - y0);
+      if (third) atlas.patch(2 * SIZE + x0, CELLS_ROW + y0, x1 - x0, y1 - y0);
     }
+    this.under = w.under;
     atlas.patch(0, TABLE_ROW, FIELD_TABLE, 2);
     if (atlas.lampShadows) for (let s = 0; s < MOST; s++) {
       const h = this.slots[s];
@@ -217,6 +255,7 @@ export class CityLamps {
   /** the texture may hold something else's lamps: the next layout is made from nothing, and at once */
   reset() {
     this.used = [0, 0, SIZE, SIZE];
+    this.under = true;
     this.at.set(1e9, 0, 0);
     for (const h of this.slots) if (h) h.drawn = false;
   }

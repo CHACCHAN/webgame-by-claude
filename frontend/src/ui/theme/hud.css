@@ -289,6 +289,12 @@
      as it is made) */
   .online-standings:has(li:nth-child(3)) ~ .hud-splits { display: none; }
   .hud-tc { top: 6px; }
+  /* (narrow, or it ran into the drift score at the map's side; the sign and the colour say who is ahead) */
+  .split-flash { gap: 8px; padding: 1px 1.6rem; }
+  .split-flash small { letter-spacing: 0.1em; }
+  .split-flash b { font-size: 24px; }
+  .split-flash em { font-size: 18px; }
+  .split-flash i { display: none; }
   .versus .pos { font-size: 26px; min-width: 44px; }
   .minimap { width: 132px; height: 84px; }
   .touch .hud-br { max-width: 240px; }

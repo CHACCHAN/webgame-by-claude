@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PER, SHEET, TILE, type Sheet } from '../city/format';
 import { Heights } from '../city/ground';
-import { COARSE, SHADES, tileShade } from '../city/light';
+import { COARSE, SHADES, tileLight, tileShade } from '../city/light';
 
 /** a flat sheet with one house in its first tile: x 20 … 108 m, z 74 … 84 m, 20 m high */
 function town(): Sheet {
@@ -27,6 +27,18 @@ describe('the light between the houses by day', () => {
     expect(further).toBeLessThan(near);
     expect(at(out, TILE / 2, 94, 1)).toBe(0);
     expect(at(out, TILE / 2, 10, 1)).toBe(0);
+  });
+  it('comes down to a river whose bed lies under the height of the sea', () => {
+    // (0 says "no roof" and "no deck": seen from 3 m under the sea that was a lid at 3 m, and the water stood black by day)
+    const points = SHEET / 2 + 1, bare = (y: number) => {
+      const tiles = Array.from({ length: PER * PER }, (_, k) => (k ? null : { buildings: [], floors: [] })), sheet = { i: 0, j: 0, y: new Int16Array(points * points).fill(y), tiles } as unknown as Sheet;
+      return tileLight(sheet, 0, new Heights(sheet, 0, 0), [], null, [0, 0.42, -flat]);
+    };
+    for (const y of [1500, -300]) {
+      const light = bare(y);
+      expect(Math.min(...light.sky)).toBe(255);
+      expect(Math.max(...light.shade)).toBe(0);
+    }
   });
   it('has neither without a sun', () => {
     const none = tileShade(sheet, 0, new Heights(sheet, 0, 0), null, [0, 0, -1]);

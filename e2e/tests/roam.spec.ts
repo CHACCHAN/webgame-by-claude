@@ -22,10 +22,13 @@ const town = (page: Page) => page.evaluate(() => {
   return { phase: g.phase, status: v.status, code: v.code as string, members: v.members.length, asked: !!v.asked, battle: v.battle?.status ?? null, at: h ? [h.x, h.z] as [number, number] : null, race: h?.race?.phase ?? null };
 });
 
-/** which parts of the town's loading screen lie over each other */
+/** which parts of the town's loading screen lie over each other, each at the end of its entrance (while the page is busy
+    no frame is drawn, and an entrance stands at its first one) */
 const overlaps = (page: Page) => page.evaluate(() => {
   const parts = ['.rl-head', '.rl-facts', '.rl-now', '.rl-name', '.boot-console', '.map-credit'].flatMap((name) => {
-    const box = document.querySelector(`.roam-load ${name}`)?.getBoundingClientRect();
+    const part = document.querySelector(`.roam-load ${name}`);
+    part?.getAnimations().forEach((a) => a.finish());
+    const box = part?.getBoundingClientRect();
     return box?.width ? [{ name, box }] : [];
   });
   const over = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
@@ -104,8 +107,8 @@ test('free mode: into Shinjuku, the menu, the map, a sprint against somebody, an
   const size = page.viewportSize()!;
   for (const [width, height] of [[844, 390], [740, 360]]) {
     await page.setViewportSize({ width, height });
-    await expect(page.locator('.rl-name')).toBeVisible();
-    await expect.poll(() => overlaps(page), { timeout: 30_000 }).toEqual([]);
+    await expect(page.locator('.rl-name')).toBeVisible(slow);
+    await expect.poll(() => overlaps(page), slow).toEqual([]);
   }
   await page.setViewportSize(size);
   await page.locator('#roam-name').fill(`RG${tag}`);

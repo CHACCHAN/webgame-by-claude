@@ -6,7 +6,7 @@
  *  - the murmur: everything that drives round here at once, and the ward's hum behind it. Dark broadband noise, its own
  *    in each ear over a shared rumble.
  *  - the vehicles next to one: tyres on asphalt (a hiss on a wet one) and a little of the engine, each on its side,
- *    higher as it comes and lower as it goes.
+ *    higher as it comes and lower as it goes; a truck's or a bus' diesel, and the air that leaves its brakes when it halts.
  *  - trains: the roar of the wheels and the rails' joints under the axles; on a bridge the girders sound too, low and
  *    much louder.
  *  - the crossings' birds while people have green: one call each way, the two ends of the crossing answering each other.
@@ -24,7 +24,7 @@ export const CARS = 5, TRAINS = 2, BIRDS = 2, HORNS = 2;
 /**
  * What there is to hear, as numbers (`Scene`): the murmur (its sound pressure in units of one car at 50 km/h, 7.5 m
  * away), how wet the road is, then for each
- *  - car: who it is (0 = nobody), m away, side (−1 left … 1 right), m/s, m/s it comes nearer, 1 = has a combustion engine
+ *  - car: who it is (0 = nobody), m away, side (−1 left … 1 right), m/s, m/s it comes nearer, its engine (`ENGINES`)
  *  - train: who, m to the nearest part of it, side, m/s, 1 = that part is on a bridge, m its front is past the rail joint
  *    there, how many cars
  *  - bird: which crossing, m, side, s since the people's green began, 1 = カッコー, 0 = ピヨ
@@ -35,6 +35,14 @@ export const AT = { murmur: 0, wet: 1, cars: 2, trains: 2 + CARS * PER.car, bird
 export const SCENE = AT.horns + HORNS * PER.horn;
 export type Scene = Float32Array;
 
+/** what drives it: 0 = no engine that is heard, 1 = a car's, 2 = a truck's diesel, 3 = a bus'. How loud it is and its tyres are, its pitch, m/s from gear to gear, how much it knocks */
+const ENGINES = [
+  { loud: 0, tyres: 1, pitch: 1, gear: 6.2, knock: 0 },
+  { loud: 1, tyres: 1, pitch: 1, gear: 6.2, knock: 0 },
+  { loud: 2.2, tyres: 1.4, pitch: 0.84, gear: 4.4, knock: 1 },
+  { loud: 2.7, tyres: 1.6, pitch: 0.7, gear: 5, knock: 0.7 },
+] as const;
+
 /** m of a train's car, and where its axles are from its front (two bogies 13.8 m apart, 2.1 m between a bogie's axles) */
 const CAR_LENGTH = 20, AXLES = [2.05, 4.15, 15.85, 17.95];
 /** s between two calls of a crossing's birds */
@@ -43,7 +51,7 @@ const CALL = 1.5;
 const DEAF = 0.4;
 
 /** the parts' levels, and what the ward hums by itself in the murmur's units */
-const LEVEL = { murmur: 0.034, tyres: 0.036, spray: 0.025, engine: 0.017, roar: 0.03, bridge: 0.26, joint: 0.9, bird: 0.0105, horn: 0.05 };
+const LEVEL = { murmur: 0.034, tyres: 0.036, spray: 0.025, engine: 0.017, air: 0.07, roar: 0.03, bridge: 0.26, joint: 0.9, bird: 0.0105, horn: 0.05 };
 const HUM = 0.11;
 /** what comes together never comes near the own engine: above this (−32 dB(A)) three more are heard as one */
 const CEILING = 0.025, RATIO = 3;
@@ -96,12 +104,16 @@ class CarVoice extends Voice {
   phase = 0;
   lp = 0;
   wet = 0;
+  /** what is left of the air that leaves its brakes */
+  sigh = 0;
   readonly hum: Band;
+  readonly knock: Band;
+  readonly hiss: Band;
   readonly tread: Band;
   readonly spray: Band;
   constructor(rate: number) {
     super();
-    (this.hum = new Band(rate, 190, 0.6)), (this.tread = new Band(rate, 950, 0.55)), (this.spray = new Band(rate, 3600, 0.5));
+    (this.hum = new Band(rate, 190, 0.6)), (this.tread = new Band(rate, 950, 0.55)), (this.spray = new Band(rate, 3600, 0.5)), (this.knock = new Band(rate, 1250, 0.8)), (this.hiss = new Band(rate, 4300, 0.6));
   }
 }
 class TrainVoice extends Voice {
@@ -203,7 +215,8 @@ export class CitySynth {
       const i = AT.cars + k * PER.car, id = a[i];
       if (!id) return c.aim(0, 0);
       // (a new one takes the place over: it begins at nothing)
-      if (id !== c.id) (c.id = id), (c.l = c.r = 0), (c.v = a[i + 3]);
+      if (id !== c.id) (c.id = id), (c.l = c.r = 0), (c.v = a[i + 3]), (c.sigh = 0);
+      else if (a[i + 5] > 1 && c.v >= 0.3 && a[i + 3] < 0.3) c.sigh = 1;
       const d = a[i + 1];
       c.aim(7.5 / Math.max(2.5, d), a[i + 2] * Math.min(1, d / 5));
       (c.v = a[i + 3]), (c.pitch = 1 / (1 - Math.max(-60, Math.min(60, a[i + 4])) / 343)), (c.engine = a[i + 5]), (c.air = onePole(11000 / (1 + d / 22), this.rate)), (c.wet = this.wet);
@@ -264,17 +277,20 @@ export class CitySynth {
     // ---- the vehicles next to one
     for (const c of this.cars) {
       if (c.still) continue;
-      const w = Math.min(2, c.v / 13.9), tyres = LEVEL.tyres * w * Math.sqrt(w), wet = LEVEL.spray * w * w * c.wet, engine = LEVEL.engine * c.engine * (0.45 + 0.55 * Math.min(1, c.v / 9));
+      const own = ENGINES[c.engine] ?? ENGINES[1], w = Math.min(2, c.v / 13.9), tyres = LEVEL.tyres * own.tyres * w * Math.sqrt(w), wet = LEVEL.spray * own.tyres * w * w * c.wet, engine = LEVEL.engine * own.loud * (0.45 + 0.55 * Math.min(1, c.v / 9));
       // firing frequency: idling, then up through the gears
-      const f = c.v < 0.7 ? 27 : 38 + 30 * ((c.v % 6.2) / 6.2) + c.v * 0.9, step = (2 * Math.PI * f * c.pitch) / rate;
+      const f = own.pitch * (c.v < 0.7 ? 27 : 38 + 30 * ((c.v % own.gear) / own.gear) + c.v * 0.9), step = (2 * Math.PI * f * c.pitch) / rate, gone = Math.exp(-1 / (0.13 * rate));
       for (let i = 0; i < n; i++) {
         const x = this.n();
         c.lp += (c.tread.run(x) * 2.2 * tyres + c.spray.run(x) * 2 * wet - c.lp) * c.air;
         let y = c.lp + c.hum.run(x) * tyres * 0.9;
         if (engine) {
           c.phase += step;
-          y += (Math.sin(c.phase) + 0.55 * Math.sin(2 * c.phase + 0.6) + 0.3 * Math.sin(3 * c.phase + 1.9) + 0.22 * Math.sin(4.5 * c.phase)) * engine * (1 + 0.35 * x);
+          const fire = Math.sin(c.phase);
+          y += (fire + 0.55 * Math.sin(2 * c.phase + 0.6) + 0.3 * Math.sin(3 * c.phase + 1.9) + 0.22 * Math.sin(4.5 * c.phase)) * engine * (1 + 0.35 * x);
+          if (own.knock) y += c.knock.run(fire > 0 ? x * fire * fire * fire * fire : 0) * engine * own.knock * 2.6;
         }
+        if (c.sigh > 1e-3) (y += c.hiss.run(x) * c.sigh * LEVEL.air), (c.sigh *= gone);
         c.l += (c.tl - c.l) * near;
         c.r += (c.tr - c.r) * near;
         L[i] += y * c.l;

@@ -36,6 +36,8 @@ const towards = (v: number, to: number, up: number, down: number) => (to > v ? M
 const MOUSE_AIM = 0.0022;
 const TOUCH_AIM = 0.005;
 const PAD_AIM = 1.7;
+/** the pad's face buttons and its cross, which work a small panel */
+const PANEL_PAD = new Set([0, 1, 2, 3, 12, 13, 14, 15]);
 
 /**
  * Keyboard + gamepad + touch input with analogue-like smoothing for keys (and touch buttons) so that
@@ -43,7 +45,7 @@ const PAD_AIM = 1.7;
  *
  * A tank's gun (`gunMode`, set by the game while the player drives one): the mouse while the pointer is locked to
  * the page (movement = the sight, left button = fire, right button held = the gunner's sight, middle = turret to
- * the front, wheel = magnification); a pad's right stick, RT = fire, LT = sight, R3 = front, d-pad left / right =
+ * the front, wheel = magnification); a pad's right stick, RT = fire, LT = sight, L3 = front, d-pad left / right =
  * magnification, and the pad then drives with the left stick alone (up = throttle, down = brake) or A / X, since
  * the triggers are the gun's; the touch overlay through `touchGun`.
  */
@@ -66,7 +68,19 @@ export class InputManager {
    * a small panel stands beside the road (the free mode's): the arrow keys and the pad's cross and face buttons are
    * its; W A S D, Space, the stick, the triggers and RB drive on
    */
-  panel = false;
+  get panel() {
+    return this.panelUp;
+  }
+  set panel(up: boolean) {
+    if (this.panelUp && !up) this.handedBack = true;
+    this.panelUp = up;
+  }
+  private panelUp = false;
+  /** A menu or a panel has had the hands since the last poll. What went down for it is its own until it is let go of:
+   * B closes a menu and is the handbrake, the space bar takes a line of it and is the handbrake too. */
+  private handedBack = false;
+  private lent = new Set<number>();
+  private spaceWas = false;
   /** set by the touch overlay: a finger's drag since the last frame (px), the two buttons */
   touchGun = { dx: 0, dy: 0, scope: false, fire: false, shot: false };
   /** (`shot`, here and above: the trigger was pulled since the last frame, however briefly: a tap or a click
@@ -159,9 +173,11 @@ export class InputManager {
   };
   private onUp = (e: KeyboardEvent) => {
     this.keys.delete(e.code);
+    if (e.code === 'Space') this.spaceWas = false;
   };
   private onBlur = () => {
     this.keys.clear();
+    this.spaceWas = false;
   };
 
   isDown(...codes: string[]) {
@@ -195,7 +211,10 @@ export class InputManager {
 
   /** Call once per frame. */
   poll(dt: number, out: VehicleInput) {
-    const t = this.touch.active ? this.touch : null;
+    const t = this.touch.active ? this.touch : null, { handedBack } = this;
+    this.handedBack = false;
+    if (handedBack && !this.spaceWas) this.keys.delete('Space');
+    this.spaceWas = this.isDown('Space');
     const arrow = (code: string) => !this.panel && this.isDown(code);
     const left = arrow('ArrowLeft') || this.isDown('KeyA') || (t ? t.steer < -0.5 : false);
     const right = arrow('ArrowRight') || this.isDown('KeyD') || (t ? t.steer > 0.5 : false);
@@ -217,9 +236,10 @@ export class InputManager {
     out.brake = this.brakeKey;
     out.handbrake = this.isDown('Space') || !!t?.handbrake;
     out.way = keyed ? 0 : (t?.way ?? 0);
-    // (a gear change asked for stands until a physics step has taken it: `Game.step`)
+    // (a gear change asked for stands until a physics step has taken it: `Game.step`. Never a Ctrl key: with W held down
+    // for the throttle it is the browser's "close this tab", which no page can take from it)
     out.shiftUp = this.consume('KeyE', 'ShiftRight') || !!out.shiftUp;
-    out.shiftDown = this.consume('KeyQ', 'ControlRight') || !!out.shiftDown;
+    out.shiftDown = this.consume('KeyQ') || !!out.shiftDown;
 
     // gamepad (standard mapping)
     const pad = padInHand();
@@ -227,7 +247,8 @@ export class InputManager {
     if (pad) {
       const buttons = pad.buttons.map((b) => b.pressed);
       buttons.forEach((b, i) => {
-        if (b && !this.prevPadButtons[i]) this.padPressed.add(i);
+        if (!b) this.lent.delete(i);
+        else if (!this.prevPadButtons[i]) (handedBack || (this.panel && PANEL_PAD.has(i)) ? this.lent : this.padPressed).add(i);
       });
       this.prevPadButtons = buttons;
       const sx = pad.axes[0] ?? 0;
@@ -243,12 +264,12 @@ export class InputManager {
         // (a tank: the triggers are the gun's; the left stick drives, up for the throttle and down for the brake)
         const sy = this.gunMode ? (pad.axes[1] ?? 0) : 0;
         const push = (v: number) => (v < dead ? 0 : (v - dead) / (1 - dead));
-        const face = (n: number) => !this.panel && !!pad.buttons[n]?.pressed;
+        const on = (n: number) => !!pad.buttons[n]?.pressed && !this.lent.has(n), face = (n: number) => !this.panel && on(n);
         out.throttle = Math.max(this.gunMode ? push(-sy) : rt, face(0) ? 1 : 0);
         out.brake = Math.max(this.gunMode ? push(sy) : lt, face(2) ? 1 : 0);
-        out.handbrake = face(1) || !!pad.buttons[5]?.pressed;
+        out.handbrake = face(1) || on(5);
         out.way = 0;
-        out.shiftUp = out.shiftUp || (!this.panel && this.consumePad(3));
+        out.shiftUp = out.shiftUp || this.consumePad(3);
         out.shiftDown = out.shiftDown || this.consumePad(4);
       }
     }
@@ -263,7 +284,7 @@ export class InputManager {
       case 'reset':
         return this.consume('KeyR') || this.consumePad(8);
       case 'camera':
-        return this.consume('KeyC') || (!this.panel && this.consumePad(12));
+        return this.consume('KeyC') || this.consumePad(12);
       case 'confirm':
         return this.consume('Enter') || this.consumePad(0);
       case 'horn':
@@ -271,8 +292,10 @@ export class InputManager {
     }
   }
 
+  /** The hands come back to the vehicle: from a menu, a panel, the grid before. */
   clearPressed() {
     this.pressed.clear();
     this.padPressed.clear();
+    this.handedBack = true;
   }
 }

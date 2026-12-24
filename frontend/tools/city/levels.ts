@@ -524,6 +524,11 @@ const bounded = (system: System, bounds: Bound[], want: Float64Array, weight: Fl
 }
 // ---- the motorways: held by the streets they leave and join, by the survey, on the ground by the model; else as high up
 // as such a road is built (a second and third level over streets, a first over a valley)
+/**
+ * Ramps out of a closed tunnel in the middle of a street, on the ground as far as their viaduct: by the model that begins
+ * two metres down in their cut, and the ground would lie over it. They are up to the street beside them by there.
+ */
+const RISING = new Set([190617385, 190617387]);
 {
   const want2 = new Float64Array(N), weight2 = new Float64Array(N), fixed = new Set<number>(), high: Bound[] = [], limits2 = new Rows();
   // (the streets lie as they were found, those that only pass below too)
@@ -544,8 +549,18 @@ const bounded = (system: System, bounds: Bound[], want: Float64Array, weight: Fl
       if (fixed.has(n)) continue;
       if (e.level > 0 && v.length > 1) (want2[n] = median(v)), (weight2[n] = 1);
       else if (e.level) weight2[n] < 0.001 && ((want2[n] = guess), (weight2[n] = e.level < 0 && end < 16 ? 0 : 0.0015));
-      else if (weight2[n] < 1) (want2[n] = said[n]), (weight2[n] = end < 12 ? 0.004 : 1);
+      else if (weight2[n] < 1) (want2[n] = said[n]), (weight2[n] = RISING.has(e.way) ? (k ? 0.0004 : 0.004) : end < 12 ? 0.004 : 1);
     }
+  }
+  for (const e of edges) if (RISING.has(e.way)) for (const [node, k] of [[e.a, 0], [e.b, profile[e.id].i.length - 1]] as const) {
+    if (at.get(node)!.every((o) => o.level < 1)) continue;
+    const p = profile[e.id].at[k], n = profile[e.id].i[k];
+    let best = 20;
+    for (const o of edges) if (isStreet(o) && !o.level) profile[o.id].at.forEach((q, i) => {
+      const d = Math.hypot(q.x - p.x, q.z - p.z);
+      if (d < best) (best = d), (want2[n] = h[profile[o.id].i[i]]), (weight2[n] = 1);
+    });
+    log(`a ramp out of a tunnel is up to the street by its viaduct: ${want2[n].toFixed(2)} (${p.x.toFixed(0)}, ${p.z.toFixed(0)}), the model says ${said[n].toFixed(2)}`);
   }
   for (const c of crossings) {
     const o = edges[c.over], w = edges[c.under], { n, c: k } = ends(c), all = [...n.slice(0, 2), ...n.slice(2)];

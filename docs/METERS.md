@@ -129,6 +129,9 @@ The cabs follow the photographs in the Japanese Wikipedia's articles (Wikimedia 
 | `e5` | the speedometer with the digital ATC's limit round it | P13 B7 非常 | the cab's layout and its two handles are from memory: no usable photograph was found |
 | `l0` | the passengers' display ("km / km/h", the violet guideway): [mynavi](https://news.mynavi.jp/article/20221023-linear), [traicy](https://www.traicy.com/posts/20261001383439/) | 10 up, 7 down (ours) | there is no driver: the control room's screens are ours. Wheels or levitation follow the simulation's 150 km/h |
 
+Every desk has the reverser 前 切 後 (the simulation's reverse gear moves it; on the E5's and the Keikyu's its place is
+ours); in the L0's control room the word 後進 lights instead.
+
 For all: the brake cylinder's pressure follows the brake that is asked for (400 kPa at full service); the main
 reservoir stands at 830 kPa, the control voltage at 100 V, the line at 1.5 kV; the green lamp or arc of the cab signal
 is the train's own top speed; the clock counts the time on the road; ‰ (from the body's pitch) and the word 力行 /
