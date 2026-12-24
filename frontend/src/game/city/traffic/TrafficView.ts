@@ -366,8 +366,9 @@ export class TrafficView {
     const flat = (v: N): N => normalize(vec3(v.x, 0, v.z)), P: N = at.xyz.add(flat(left).mul(x)).add(flat(fwd).mul(z)).add(vec3(0, l.add(r).mul(0.5).add(l.sub(r).mul(0.5).mul(x)).add(0.005), 0)).toVar();
     // Towards the eye along the line of sight until it is 7 cm higher: the picture is the same, and the road does not hide
     // it (its long triangles lie up to 4 cm over or under the ground the vehicles stand on: what lay 2 cm up was gone there).
-    const eye: N = cameraPosition.sub(P);
-    mat.positionNode = P.add(eye.mul(min(float(0.07).div(max(eye.y, 0.5)), 0.12)));
+    // Who is under that road (it lies on a bridge) sees nothing of it: moved towards them it hung as a black board under the deck.
+    const eye: N = cameraPosition.sub(P), high: N = dot(eye, cross(fwd.xyz, left.xyz));
+    mat.positionNode = P.add(eye.mul(min(float(0.07).div(max(high, 0.5)), 0.12).mul(step(0, high))));
     const q: N = vary(vec2(x, z)), size: N = vary(box), clear: N = vary(lightTransmission(P)), lv: N = vary(vec3(heads, tails, under));
     const dx: N = abs(q.x).sub(size.z.sub(0.22)), dz: N = max(q.y.sub(size.x.sub(0.25)), size.y.add(0.25).sub(q.y)), d: N = max(vec2(dx, dz), 0).length().add(min(max(dx, dz), 0));
     // (as the road works it out for the nearest: dark up to the outline, d = 0.22, and a faint band beside it)
