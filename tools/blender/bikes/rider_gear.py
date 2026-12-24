@@ -477,16 +477,16 @@ def shells(soup, fig):
     add('slider', B.elbow + fig.w2 * 0.026, fig.elbow_out, fig.w2, (0.017, 0.030), 0.0130, step=0.0040, power=2.6)
     n = unit(fig.kneecap * 0.62 + x * 0.80 - fig.u2 * (x @ fig.u2))
     two(('slider_light', 'slider'), B.knee + fig.u2 * 0.030, n, fig.u2, (0.042, 0.053), 0.0250, power=3.0, field=(0.026, 0.035))
-    # the neck in its knitted roll, the suit's collar round it
+    # the neck in its knitted roll, the suit's collar round it (with the helmet: the rider's own eye stands between them)
     s0 = 1.035
     p, u, b = B.at(s0)
     a = np.linspace(0, 2 * math.pi, 41)[:-1]
     w, bk, fr = (np.interp(s0, fig._t, k) for k in fig._trunk[:3])
     ring = p + (np.sin(a) * w * 1.02)[:, None] * x + (np.cos(a) * np.where(np.cos(a) > 0, bk, fr) * 1.02)[:, None] * b
-    soup.add('collar', pk.tube(ring, 0.0085, 8, closed=True), node='rider', group='shells')
+    soup.add('collar', pk.tube(ring, 0.0085, 8, closed=True), node='head', group='shells')
     foot, head = B.at(0.985)[0], B.skull + B.neck * -0.052
     neck = lambda q: c.cone(q, foot, head, 0.0610, 0.0640) + 0.0012 * np.cos((q - foot) @ B.neck * 2 * math.pi / 0.013)
-    soup.add('collar', c.skin(neck, np.minimum(foot, head) - 0.08, np.maximum(foot, head) + 0.08, 0.0055, lambda m: ((m - foot) @ B.neck > -0.02) & ((head - m) @ B.neck > 0.0)), node='rider', group='shells')
+    soup.add('collar', c.skin(neck, np.minimum(foot, head) - 0.08, np.maximum(foot, head) + 0.08, 0.0055, lambda m: ((m - foot) @ B.neck > -0.02) & ((head - m) @ B.neck > 0.0)), node='head', group='shells')
 
 
 def covered(fig, bar):

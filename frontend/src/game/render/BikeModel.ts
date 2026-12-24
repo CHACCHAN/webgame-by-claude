@@ -34,6 +34,7 @@ const templates = new VehicleTemplates();
 export const NEXT_BIKES: ReadonlySet<BikeId> = new Set<BikeId>([
   'hayabusa',
   'ninjah2',
+  'nsr250r',
 ]);
 const next = typeof location !== 'undefined' && new URLSearchParams(location.search).get('nextcars') === '1';
 const SAME = new THREE.Matrix4();
