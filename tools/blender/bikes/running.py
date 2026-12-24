@@ -80,7 +80,7 @@ def tyre_maps(sizes, text_mask, w=1024, h=512):
             shift = 0.0 if side > 0 else pitch / 2
             for a0, a1, sweep, wide, at in ((0.10, 0.88, 0.135, 0.0062, 0.0), (0.46, 1.04, 0.060, 0.0050, 0.52)):
                 k = (A / t.tread - a0) / (a1 - a0)
-                way = sweep * np.clip(k, -0.1, 1.1) ** 1.35 if False else sweep * np.sign(k) * np.abs(k) ** 1.30
+                way = sweep * np.sign(k) * np.abs(k) ** 1.30
                 line = S - shift - at * pitch + (way if not front else -way)
                 d = np.abs((line / pitch + 0.5) % 1.0 - 0.5) * pitch
                 slope = sweep * 1.30 * np.abs(k) ** 0.30 / ((a1 - a0) * t.tread)
@@ -108,8 +108,7 @@ def tyre_maps(sizes, text_mask, w=1024, h=512):
             mid = side * (t.tread + (t.width / 2 - t.tread) * 0.42)
             r0 = int((mid / t.width + 0.5) * h - rows / 2)
             for word, x0, x1 in words:
-                m = text_mask(word, int((x1 - x0) * w) * 2, rows * 2, bold=True) if side else 0
-                m = m.reshape(rows, 2, -1, 2).mean((1, 3))
+                m = text_mask(word, int((x1 - x0) * w) * 2, rows * 2).reshape(rows, 2, -1, 2).mean((1, 3))
                 if side > 0:                                                     # read from outside: the wheel's top away from the axle
                     m = m[:, ::-1]
                 m = m[::1] if side > 0 else m[::-1]

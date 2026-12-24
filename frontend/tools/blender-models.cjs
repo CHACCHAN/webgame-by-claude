@@ -3,6 +3,7 @@
 //   node tools/blender-models.cjs cars [ids]     ../tools/blender/cars/<id>.py     → public/models/cars/<id>.glb
 //   node tools/blender-models.cjs nextcars [ids] ../tools/blender/cars/<id>_next.py → public/models/cars/<id>.next.glb
 //   node tools/blender-models.cjs bikes [ids]    ../tools/blender/bikes/<id>.py    → public/models/bikes/<id>.glb
+//   node tools/blender-models.cjs nextbikes [ids] ../tools/blender/bikes/<id>_next.py → public/models/bikes/<id>.next.glb
 //   node tools/blender-models.cjs props [ids]    ../tools/blender/props/<id>.py    → public/models/props/<id>.glb
 //   node tools/blender-models.cjs roadside [ids] ../tools/blender/roadside/<id>.py → public/models/roadside/<id>.glb
 //   node tools/blender-models.cjs creatures      ../tools/blender/creatures/roach.py → public/models/roach/roach.glb
@@ -16,6 +17,7 @@
 // (KINDS[kind].ids). Separate ids by commas or spaces, before --render.
 //
 // PARTS=<dir> hands a `_next` car's script the parts it finds there (<part>.npz) instead of building them: for work on it.
+// A `_next` bike's keeps its parts there; with ONLY=<part>,… it makes those anew and takes the others as they are.
 //
 // Optimisation (glTF-Transform): meshopt geometry, one mesh per material per node, WebP textures. Trains also merge
 // their solid-colour materials into palette textures (the game keeps a train's materials as they are); cars and props
@@ -67,6 +69,17 @@ const KINDS = {
   },
   // the motorcycles: nodes steer / spin_f / spin_r stay apart (render/BikeModel.ts turns and spins them)
   bikes: { dir: path.join(BLENDER_DIR, 'bikes'), out: path.join(MODELS_DIR, 'bikes'), palette: false, textureSize: 2048, big: {}, ids: ['nsr250r', 'ninjah2', 'hayabusa'] },
+  // the remodelled ones that wait for the owner's look, shown by `?nextcars=1` like the cars'
+  nextbikes: {
+    dir: path.join(BLENDER_DIR, 'bikes'), script: '_next', out: path.join(MODELS_DIR, 'bikes'), suffix: '.next', palette: false, textureSize: 2048, big: {}, fine: true,
+    ids: [
+      'hayabusa',
+    ],
+    simplify: [
+      [/^(tyre|chain|letters|discs_edge)/, 0, 0], [/^(lamps|lamp_cover|dash|plate)/, 0.0002, 0.01, 9], [/^(screen|nose|flank|tank|seat|tail|guard|hump|panel)/, 0.00035, 0.02, 1.2],
+      [/^rider/, 0, 0], [/./, 0.00045, 0.006, 14],
+    ],
+  },
   // (a prop's script bakes each of its textures at the size it should have, 2048 px at most: ../tools/blender/props/prop_bake.py)
   props: {
     dir: path.join(BLENDER_DIR, 'props'), out: path.join(MODELS_DIR, 'props'), palette: false, textureSize: 2048, big: {}, outDir: true,
@@ -391,7 +404,7 @@ async function optimise(raw, out, id) {
   await doc.transform(...steps);
   // Some recipes can render a plain material without their source PNGs.
   // Do not overwrite a car with blank lenses if its inputs were left behind.
-  if (kind === KINDS.cars || kind === KINDS.nextcars) {
+  if ([KINDS.cars, KINDS.nextcars, KINDS.nextbikes].includes(kind)) {
     const materials = doc.getRoot().listMaterials();
     for (const role of ['headlight', 'taillight']) {
       const lens = materials.find(m => m.getName() === role);
@@ -419,7 +432,7 @@ async function optimise(raw, out, id) {
       const raw = kind.outDir ? path.join(tmp, `${id}.glb`) : path.join(tmp, `${name}.raw.glb`);
       // (a nature script renders its sheet from what it has just built: in the same run)
       const sheet = kind.textures && renderDir !== null ? ['--render', path.resolve(renderDir || path.join(os.tmpdir(), `${id}-render`))] : [];
-      const cached = kind.script && process.env.PARTS ? ['--parts', process.env.PARTS] : [];
+      const cached = kind.script && process.env.PARTS ? ['--parts', process.env.PARTS, ...(process.env.ONLY ? ['--only', process.env.ONLY] : [])] : [];
       const log = build(script, [...cached, ...(variant ? ['--variant', variant] : []), '--out', kind.outDir ? tmp : raw, ...sheet]).toString();
       for (const line of log.split('\n')) if (/^(TRIS|MATERIALS|PROP|NATURE|SHEET)/.test(line)) console.log(`  ${line}`);
       const out = path.join(kind.out, `${name}${kind.suffix ?? ''}.glb`);

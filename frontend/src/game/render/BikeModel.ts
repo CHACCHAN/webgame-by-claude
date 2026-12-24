@@ -5,9 +5,9 @@ import type { WheelState } from '../vehicle/VehicleSim';
 import type { CarSpec } from '../vehicle/carSpecs';
 import { adoptMaterials, createCarMaterials, modelAnchors, schemePartNames, type CarMaterials, type CarRig } from './CarModel';
 import { damp, clamp, smoothstep, wrapAngle } from '../util/math';
-import { mergeRigidParts } from './mergeParts';
+import { baked, mergeRigidParts } from './mergeParts';
 import { BIKE_MOVED, type HullSource } from './shadowHull';
-import { BIKE_ORDER, BIKE_SPECS } from '../vehicle/bikes';
+import { BIKE_ORDER, BIKE_SPECS, type BikeId } from '../vehicle/bikes';
 import { mergeBikeParts } from './bikeFinishes';
 import { bikeTextures } from './bikeTextures';
 
@@ -24,6 +24,29 @@ import { bikeTextures } from './bikeTextures';
  */
 const templates = new VehicleTemplates();
 
+/**
+ * Remodelled bikes (tools/blender/bikes/<id>_next.py, docs/CAR_REMODEL.md) that wait for the owner's look: built as
+ * `<id>.next.glb` beside the model the game loads and shown in its place with `?nextcars=1`, like the cars'
+ * (`NEXT_CARS` in carAssets.ts). Once the owner has taken one it becomes `<id>.glb` and leaves this list.
+ */
+export const NEXT_BIKES: ReadonlySet<BikeId> = new Set<BikeId>([
+  'hayabusa',
+]);
+const next = typeof location !== 'undefined' && new URLSearchParams(location.search).get('nextcars') === '1';
+const SAME = new THREE.Matrix4();
+
+/** what a loaded bike's scene becomes before the rigs clone it */
+export function prepareBike(id: BikeId, scene: THREE.Object3D, remodelled = false) {
+  // (its measured places are its own: `tailpipes`)
+  scene.userData.remodelled = remodelled;
+  mergeBikeParts(scene, id, schemePartNames(BIKE_SPECS[id]));
+  // the panels' sixteen-bit normals must not meet a pipeline made for eight bits (carAssets.ts `prepareCar`)
+  if (remodelled) scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && m.geometry.attributes.normal?.array instanceof Int16Array) m.geometry = baked(m.geometry, SAME);
+  });
+}
+
 export async function loadBikeModels(ids: string[]) {
   const todo = ids.filter((id) => !templates.has(id));
   if (!todo.length) return;
@@ -35,9 +58,10 @@ export async function loadBikeModels(ids: string[]) {
   await Promise.all(
     todo.map(async (id) => {
       try {
-        const gltf = await loader.loadAsync(`/models/bikes/${id}.glb`);
         const bike = BIKE_ORDER.find((key) => key === id);
-        if (bike) mergeBikeParts(gltf.scene, bike, schemePartNames(BIKE_SPECS[bike]));
+        const remodelled = next && !!bike && NEXT_BIKES.has(bike);
+        const gltf = await loader.loadAsync(`/models/bikes/${id}${remodelled ? '.next' : ''}.glb`);
+        if (bike) prepareBike(bike, gltf.scene, remodelled);
         else mergeRigidParts(gltf.scene, { seeThrough: false });
         templates.set(id, gltf.scene);
       } catch {
@@ -166,6 +190,7 @@ export function buildBike(spec: CarSpec, opts: { bodyColor?: string; procedural?
   if (tpl) {
     const scene = tpl.clone(true);
     useVehicleTemplate(tpl, root);
+    root.userData.remodelled = tpl.userData.remodelled === true;
     hullSources = [{ template: tpl, clone: scene, moved: BIKE_MOVED }];
     mats = adoptMaterials(scene, spec, opts.bodyColor);
     model.add(scene);
