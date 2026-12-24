@@ -21,7 +21,7 @@ FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
 
 def sunk(body, d):
     """the body `d` metres further in (d < 0: further out); its function is close to a distance"""
-    return sk.Body(lambda x, y, z: body.f(x, y, z) + d)
+    return body.sunk(d) if hasattr(body, 'sunk') else sk.Body(lambda x, y, z: body.f(x, y, z) + d)
 
 
 def arrays(part):
