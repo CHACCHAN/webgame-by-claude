@@ -113,10 +113,14 @@ export class RoamTown {
   /**
    * The nearest lane to a place that a vehicle can be put down in (null: no street within `max` m), one that leads on
    * into the town. `heading`: rather one that goes that way. `wide`: a street the longest and the widest vehicles stand
-   * on as well. `width`: the vehicle's (m), it stands clear of the kerbs; `least`: the street's at least.
+   * on as well. `width`: the vehicle's (m), it stands clear of the kerbs; `least`: the street's at least. (A piece wider
+   * than it is long is no street: it joins some inside a junction, and what it has for a width is the junction's.)
    */
   berth(x: number, z: number, { max = 600, heading, wide = false, inside = false, width, least = 0 }: BerthOptions = {}): Berth | null {
-    const fits = (s: Street, k: number) => drivable(s) && s.level === 0 && this.net.joined(k) && this.net.width(k) >= (wide ? 5 : least) && (!wide || s.cls >= ROAD.street);
+    const fits = (s: Street, k: number) => {
+      const w = this.net.width(k);
+      return drivable(s) && s.level === 0 && this.net.joined(k) && w >= (wide ? 5 : least) && w < this.net.length[k] && (!wide || s.cls >= ROAD.street);
+    };
     for (const reach of [Math.min(120, max), max]) {
       const on = this.net.nearest(x, z, { max: reach, heading, only: fits });
       if (!on) continue;

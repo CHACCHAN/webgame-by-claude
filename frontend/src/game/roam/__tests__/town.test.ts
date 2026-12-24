@@ -47,6 +47,19 @@ describe('RoamTown', () => {
     expect(t.berth(300, 402, { ...size, least: 30 })).toBeNull();
   });
 
+  it('puts nobody down on a piece that only joins streets inside a junction', () => {
+    // (5 m long, with the junction's own width: the kerbs' corners are where its lanes would be)
+    const roads = fakeRoads(), end = roads.nodes.push({ ...roads.nodes[0], x: 2030, z: 4040 }) - 1;
+    const piece = roads.streets.push({ ...roads.streets[0], a: 19, b: end, cls: ROAD.tertiary, line: [2000, 4000, 2030, 4040], l: 160, r: 160 }) - 1;
+    const t = new RoamTown({ ...index } as CityIndex, roads);
+    expect(t.net.joined(piece)).toBe(true);
+    for (const of of [{}, { wide: true }, { width: 3.24, least: 3.54 }]) {
+      const b = t.berth(204, 405, of)!;
+      expect(b.on.street).not.toBe(piece);
+      expect(Math.hypot(b.x - 200, b.z - 400)).toBeGreaterThan(8);
+    }
+  });
+
   it('leads to the street nearest to a place, and to the next best where no way leads to that one', () => {
     const w = town.lead(300, 803, Math.PI / 2, { x: 1405, z: 1190 })!, end = w.points[w.points.length - 1];
     expect(end[0]).toBeCloseTo(1400, 1);
