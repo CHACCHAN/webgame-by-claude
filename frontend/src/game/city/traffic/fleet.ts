@@ -17,6 +17,8 @@ export interface Kind {
   share: number;
   /** … among those that stand in the car parks, if that is another number (a taxi stands in its yard) */
   parks?: number;
+  /** it waits at the kerbs of the quarters that live by night for those who want to go home */
+  waits?: boolean;
   /** a truck or a bus: the streets it keeps to; its engine is a diesel and its brakes let air off */
   heavy?: Heavy;
   /** no engine is heard */
@@ -35,13 +37,15 @@ export const CARS: Kind[] = [car('su7', 25), car('raijin', 27), car('hayate', 14
 
 /** quarters nobody drives through: 歌舞伎町's lanes belong to the people on foot */
 export const CLOSED = [{ x: -650, z: 625, r: 140 }, { x: -542, z: 364, r: 156 }];
+/** … and those that live by night (歌舞伎町, 新宿二丁目, 荒木町): who brings people there and fetches them fills the through streets, and taxis wait at their kerbs */
+export const NIGHT = [{ x: -525, z: 490, r: 330 }, { x: -135, z: 1090, r: 170 }, { x: 1172, z: 1086, r: 200 }];
 
 /**
  * The town's own vehicles (switch `cityfleet`; tools/blender/traffic), as they fill its streets on a weekday's evening. A
  * colour named twice is twice as frequent.
  */
 export const TOWN: Kind[] = [
-  { id: 'taxi', town: true, length: 4.4, width: 1.695, mass: 1480, share: 33, parks: 0, wheel: 0.3, paints: ['#181a30'] },
+  { id: 'taxi', town: true, length: 4.4, width: 1.695, mass: 1480, share: 33, parks: 0, waits: true, wheel: 0.3, paints: ['#181a30'] },
   { id: 'keivan', town: true, length: 3.395, width: 1.475, mass: 1000, share: 14, wheel: 0.268, paints: ['#e9eae8', '#e9eae8', '#e9eae8', '#a9adb0'] },
   { id: 'hatchback', town: true, length: 4, width: 1.695, mass: 1100, share: 20, wheel: 0.305, paints: ['#e3e4e3', '#e3e4e3', '#121315', '#121315', '#a7abae', '#5c6064', '#7a1216', '#24406b'] },
   { id: 'minivan', town: true, length: 4.69, width: 1.695, mass: 1750, share: 17, wheel: 0.318, paints: ['#e4e4e1', '#e4e4e1', '#e4e4e1', '#101113', '#101113', '#101113', '#9ea2a6', '#4a4d52'] },

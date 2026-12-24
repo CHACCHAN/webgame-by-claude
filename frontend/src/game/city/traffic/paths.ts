@@ -58,6 +58,8 @@ export interface Run {
   length: number;
   /** ROAD */
   cls: number;
+  /** 0 … 1: how much a street of the third class is one that people drive through (`like`) */
+  through: number;
   /** m/s */
   limit: number;
   lanes: number;
@@ -242,6 +244,8 @@ export interface WebOptions {
   stops?: readonly number[];
   /** people walk in this town: whoever turns off at a signal lets those over who set out with him */
   walkers?: boolean;
+  /** quarters that live by night: their through streets are sought after */
+  nights?: readonly { x: number; z: number; r: number }[];
 }
 /** where a street lies across rails: the middle, the street's direction there, half of what it takes up along the street and across it (m) */
 export interface Bed {
@@ -255,6 +259,19 @@ export interface Bed {
 
 /** what a lane of a class carries at an ordinary evening hour (vehicles an hour): what the turns are weighed by */
 export const FLOW = [0, 0, 9, 110, 300, 520, 640, 900];
+/**
+ * m between the kerbs: a street of the third class that is driven both ways (or one way in two lanes) is a back street up to
+ * the first width, and from the second on as good as the next class: 区役所通り is one, and full of taxis every night
+ */
+const THROUGH = [6, 8];
+/**
+ * What one that is as wide as the second weighs at a turn. More than the next class does: nobody comes to it but by turning
+ * off a bigger one (at 300 such streets held four vehicles a kilometre of lane, at this what `CROWD` asks for); and how many
+ * times that in a quarter that lives by night.
+ */
+const SOUGHT = 500, NIGHTLY = 4;
+/** what a table by ROAD says of a run's lanes: a through street is on its way to the next class */
+export const like = (r: Pick<Run, 'cls' | 'through'>, table: readonly number[]) => table[r.cls] + (table[Math.min(r.cls + 1, ROAD.motorway)] - table[r.cls]) * r.through;
 
 interface Move {
   from: Run;
@@ -443,8 +460,13 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
       }
     }
     const end = pieces[pieces.length - 1], foot = 2 * end.street + (end.back ? 1 : 0);
+    let wide = 0, far = 0, shared = true;
+    for (const p of pieces) {
+      const s = streets[p.street];
+      (wide += ((s.l + s.r) / 10) * p.length), (far += p.length), (shared &&= !s.oneway || s.fwd > 1);
+    }
     all.push({
-      id: all.length, pieces, length: at, cls: Math.min(streets[d0 >> 1].cls, streets[last >> 1].cls), limit, lanes: Math.min(SLOTS, lanesIn(d0).length), first: 0,
+      id: all.length, pieces, length: at, cls: Math.min(streets[d0 >> 1].cls, streets[last >> 1].cls), through: shared && Math.min(streets[d0 >> 1].cls, streets[last >> 1].cls) === ROAD.tertiary ? Math.min(1, Math.max(0, (wide / far - THROUGH[0]) / (THROUGH[1] - THROUGH[0]))) : 0, limit, lanes: Math.min(SLOTS, lanesIn(d0).length), first: 0,
       o0: lanesIn(d0).map((o) => o * sign(d0)), o1: lanesIn(foot).map((o) => o * sign(foot)), o2: lanesIn(last).map((o) => o * sign(last)), from: placeOn(courses[p0.street], p0, 0), to: placeOn(courses[end.street], end, end.length), rest, mouth,
       a: root(tail(d0)), b: root(tip(last)), rule: signal ? RULE.signal : h ? RULE.stop : RULE.none, signal: signal?.signal ?? 0, phase: signal?.phase ?? 0, line,
       turn: arrows(streets[last >> 1], !!(last & 1)),
@@ -554,6 +576,7 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
   if (opts.stops) calls(W, opts.stops, streets, courses);
   W.inlets = [true, false].map((ground) => Int32Array.from(runs.filter((r) => (r.cls !== ROAD.motorway) === ground && isBorder[r.id][0] && !fed[r.id]).map((r) => r.id)));
   // moves
+  const sought = ({ from: a, to: b }: Run) => SOUGHT * (opts.nights?.some((q) => far((a[0] + b[0]) / 2 - q.x, (a[1] + b[1]) / 2 - q.z) < q.r) ? NIGHTLY : 1);
   const mTo: number[] = [], mTurn: number[] = [], mWeight: number[] = [], mWay: number[] = [], number = new Map<Move, number>();
   for (const r of runs) {
     W.moveAt[r.id] = mTo.length;
@@ -562,7 +585,7 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
       number.set(m, mTo.length);
       // (one way a lane: where a lane begins in front, its neighbour's second way leads there)
       m.pairs.forEach(([i], u) => line[i] < 0 && (line[i] = lanes + m.ways[u]));
-      let w = FLOW[m.to.cls] * m.to.lanes;
+      let w = (FLOW[m.to.cls] + (sought(m.to) - FLOW[m.to.cls]) * m.to.through) * m.to.lanes;
       if (m.turn === TURN.left) w *= 0.8;
       // right turns wait for those who come towards them: few where they have no lane of their own
       if (m.turn === TURN.right) w *= r.rule !== RULE.signal ? 0.35 : r.lanes === 1 && r.cls >= ROAD.tertiary ? 0.3 : 0.6;

@@ -17,7 +17,7 @@
 import { ALL_RED, YELLOW } from '../signals';
 import { HOLD, type Controller } from '../format';
 import type { LevelCrossings } from './crossings';
-import { GIVE, KEEP, RAILS, SLOTS, STRIPES, TURNS, type Web } from './paths';
+import { GIVE, KEEP, RAILS, SLOTS, STRIPES, TURNS, like, type Web } from './paths';
 
 /** s: how long one state of the town's traffic is driven on, and how long before that it is set going */
 export const EPOCH = 1200, WARM = 150;
@@ -37,7 +37,7 @@ const HURRY = 6;
 const PATIENT = 0.45, TOES = 1, REACH = 9;
 /** m/s²: what a bus brakes with for a stop, and what it would have to for one it lets pass; s more that it stands there at most */
 const SOFT = 1.3, HARD = 2.2, MORE = 7;
-/** vehicles a kilometre of lane, by ROAD: how a big evening looks */
+/** vehicles a kilometre of lane, by ROAD (`like`: a wide street of the third class is as full as one of the next): how a big evening looks */
 const CROWD = [0, 0, 1, 3.5, 7, 10, 10, 9];
 
 /** what a truck or a bus keeps to */
@@ -199,7 +199,7 @@ export class Timetable {
     // ---- who is there, and where he stands at first
     const at: [number, number][] = [];
     for (const r of web.runs) for (let k = 0; k < r.lanes; k++) {
-      const lane = r.first + k, want = (r.length / 1000) * CROWD[r.cls] * crowd * (0.6 + 0.8 * roll(S, lane, 1)), m = Math.min(Math.floor(r.length / 12), Math.floor(want + roll(S, lane, 2)));
+      const lane = r.first + k, want = (r.length / 1000) * like(r, CROWD) * crowd * (0.6 + 0.8 * roll(S, lane, 1)), m = Math.min(Math.floor(r.length / 12), Math.floor(want + roll(S, lane, 2)));
       // (from the front backwards)
       for (let i = m - 1; i >= 0; i--) at.push([lane, ((i + 0.55 + 0.3 * roll(S, lane, 3 + i)) * r.length) / m]);
     }
@@ -254,7 +254,7 @@ export class Timetable {
     // (how much comes in at each end of the map)
     this.inletSum = web.inlets.map((list) => {
       let a = 0;
-      return Array.from(list, (r) => (a += web.runs[r].lanes * CROWD[web.runs[r].cls]));
+      return Array.from(list, (r) => (a += web.runs[r].lanes * like(web.runs[r], CROWD)));
     });
   }
 

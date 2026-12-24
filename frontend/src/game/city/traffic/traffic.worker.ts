@@ -4,7 +4,7 @@
 import { SHEET, decodeRoads, decodeSheet, type Roads, type Sheet } from '../format';
 import stops from './busStops.json';
 import { LevelCrossings, cut, type Crossing } from './crossings';
-import { park, strips, type Strip } from './parking';
+import { park, rank, strips, type Strip } from './parking';
 import { weave } from './paths';
 import { NEAR, Schedule, type Second } from './schedule';
 import type { Fleet } from './timetable';
@@ -22,6 +22,9 @@ export interface Open {
   rails: number[][];
   /** the level crossings that shut for their trains: those streets are driven (empty: they are not, `rails`) */
   crossings: Crossing[];
+  /** quarters that live by night; whether taxis wait at their kerbs (`rank`) */
+  nights: { x: number; z: number; r: number }[];
+  ranks: boolean;
   /** people walk in the town: whoever turns off at a signal lets them over first (`WebOptions.walkers`) */
   walkers: boolean;
   /** all the railway's tracks (x, z, y): nobody parks on them */
@@ -157,8 +160,9 @@ self.onmessage = async (e: MessageEvent<Open | At>) => {
   for (const s of m.sheets) there.add(s);
   try {
     const roads = decodeRoads(await bytes('roads.bin'));
-    const { closed, rails, crossings } = m, ways = crossings.length ? cut(roads, crossings) : roads;
-    schedule = new Schedule(weave(ways, { closed, rails, crossings, walkers: m.walkers, stops: m.fleet.heavy?.some((h) => h?.calls) ? stops : undefined }), ways, m.fleet, m.seed, marks, sheet, crossings.length ? new LevelCrossings(crossings) : null);
+    if (m.ranks) rank(roads, m.nights);
+    const { closed, rails, crossings, nights } = m, ways = crossings.length ? cut(roads, crossings) : roads;
+    schedule = new Schedule(weave(ways, { closed, rails, crossings, nights, walkers: m.walkers, stops: m.fleet.heavy?.some((h) => h?.calls) ? stops : undefined }), ways, m.fleet, m.seed, marks, sheet, crossings.length ? new LevelCrossings(crossings) : null);
     (streets = roads), (shut = strips(roads, m.tracks, m.closed));
     wake();
   } catch (err) {

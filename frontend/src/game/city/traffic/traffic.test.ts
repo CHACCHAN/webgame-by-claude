@@ -4,7 +4,7 @@ import { GROUP_CAR, GROUP_PROXY, RAPIER, groups, initRapier } from '../../vehicl
 import { HOLD, ROAD } from '../format';
 import { light } from '../signals';
 import { FLEET, fleetOf, TOWN } from './fleet';
-import { weave, lanesOf, type Web } from './paths';
+import { like, weave, lanesOf, type Web } from './paths';
 import { FIELDS, Schedule, wanted, type Second } from './schedule';
 import { testTown } from './testTown';
 import { EPOCH, TRAIL, Timetable, type Fleet } from './timetable';
@@ -126,6 +126,29 @@ describe('the timetable', () => {
     expect(Array.from(A.el)).toEqual(Array.from(B.el));
     expect(Array.from(A.odo)).toEqual(Array.from(B.odo));
     expect(Array.from(A.odo)).not.toEqual(Array.from(other.odo));
+  });
+});
+
+describe('streets of the third class', () => {
+  it('are as full as those of the next when they are wide and driven both ways, and sought after where one lives by night', () => {
+    // the first row, 6, 7 and 9 m from kerb to kerb
+    const row = (wide: number, oneway = false) => {
+      const town = testTown();
+      for (const s of town.streets) if (s.line[1] < 200 && s.line[3] < 200 && s.line[1] > -200 && s.line[3] > -200) (s.cls = ROAD.tertiary), (s.l = s.r = 5 * wide), (s.fwd = 1), (s.back = oneway ? 0 : 1), (s.oneway = oneway);
+      return town;
+    }, table = [0, 0, 1, 3.5, 7, 10, 10, 9], full = (town: typeof roads, nights?: { x: number; z: number; r: number }[]) => {
+      const w = weave(town, { nights }), own = w.runs.filter((r) => r.cls === ROAD.tertiary).map((r) => Math.round(1000 * like(r, table)) / 1000);
+      // (what turning off a bigger street into one of them weighs)
+      const off = w.runs.flatMap((r) => (r.cls === ROAD.tertiary ? [] : Array.from({ length: w.moveAt[r.id + 1] - w.moveAt[r.id] }, (_, k) => w.moveAt[r.id] + k))).find((m) => w.runs[w.moves.to[m]].cls === ROAD.tertiary)!;
+      return [Math.min(...own), Math.max(...own), w.moves.weight[off]];
+    };
+    expect(full(row(6)).slice(0, 2)).toEqual([3.5, 3.5]);
+    expect(full(row(7)).slice(0, 2)).toEqual([5.25, 5.25]);
+    expect(full(row(9)).slice(0, 2)).toEqual([7, 7]);
+    expect(full(row(9, true)).slice(0, 2)).toEqual([3.5, 3.5]);
+    expect(full(row(9))[2] / full(row(6))[2]).toBeCloseTo(500 / 110, 6);
+    expect(full(row(9), [{ x: 360, z: 0, r: 900 }])[2]).toBeCloseTo(4 * full(row(9))[2], 6);
+    for (const r of web.runs) expect(like(r, table)).toBe(table[r.cls]);
   });
 });
 

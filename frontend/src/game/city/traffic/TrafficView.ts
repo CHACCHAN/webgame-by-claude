@@ -93,7 +93,8 @@ const at = data('carAt'), fwd = data('carFwd'), left = data('carLeft'), at0 = da
 const now = (p: N): N => at.xyz.add(left.xyz.mul(p.x)).add(cross(fwd.xyz, left.xyz).mul(p.y)).add(fwd.xyz.mul(p.z));
 const before = (p: N): N => at0.xyz.add(left0.xyz.mul(p.x)).add(cross(fwd0.xyz, left0.xyz).mul(p.y)).add(fwd0.xyz.mul(p.z));
 const turned = (n: N): N => left.xyz.mul(n.x).add(cross(fwd.xyz, left.xyz).mul(n.y)).add(fwd.xyz.mul(n.z));
-const heads: N = left.w, tails: N = at0.w, kind: N = fwd0.w, blink: N = left0.w;
+// (the head lamps' level; −1: a taxi that waits, its position lamps on and what glows by night as bright as ever)
+const heads: N = max(left.w, left.w.mul(-0.12)), aglow: N = abs(left.w), tails: N = at0.w, kind: N = fwd0.w, blink: N = left0.w;
 /** the lamps' level by the end of the vehicle they are at */
 const burning = (z: N): N => mix(tails, heads, step(0, z));
 /** what the dipped lamps of the one behind throw on a vehicle's tail: up to their cut-off, a little under the lamps' height */
@@ -228,7 +229,7 @@ class TownMaterial extends Shell {
     const turns: N = select(blink.greaterThan(1.5), float(1), select(blink.greaterThan(0.5), right, select(blink.lessThan(-0.5), float(1).sub(right), float(0))));
     const white: N = mix(vec3(HEAD_COOL.r, HEAD_COOL.g, HEAD_COOL.b), vec3(HEAD_WARM.r, HEAD_WARM.g, HEAD_WARM.b), step(0.62, more.z)).mul(2.3);
     const lamp: N = mix(vec3(0.75, 0.045, 0.03), white, front).mul(says.x.mul(burning(z)).add(says.y.mul(smoothstep(0.4, 1, tails)))).add(vec3(AMBER.r, AMBER.g, AMBER.b).mul(says.z.mul(turns).mul(1.5)));
-    const glows: N = finish.y.add(finish.z).mul(says.y.mul(heads).mul(level('cabin')).add(says.z)).mul(own.glow);
+    const glows: N = finish.y.add(finish.z).mul(says.y.mul(aglow).mul(level('cabin')).add(says.z)).mul(own.glow);
     // (single numbers go to the pixels four at a time: WebGPU hands a fragment shader sixteen things, one more and the
     // vehicle is not drawn at all) how much it glows, glass, roughness, and: grained black plastic throws half as much
     // light back as a smooth thing, else it is brown in a low sun
@@ -271,7 +272,7 @@ class WrapMaterial extends Shell {
     // (`place.w`: 0 at the tail … 1 at the nose)
     const front: N = vary(vec2(step(0.5, place.w), mix(tails, heads, step(0.5, place.w))));
     // (what glows by night and what always does: 1 − the alpha of either half, on the town's own vehicles only; on a taxi while it is free)
-    const glow: N = vary(vec2(heads.mul(level('cabin')), float(1).sub(taken.mul(four(0).w))).mul(level('glow')));
+    const glow: N = vary(vec2(aglow.mul(level('cabin')), float(1).sub(taken.mul(four(0).w))).mul(level('glow')));
     this.shine = shining(skin.mul(TRAFFIC_LAMP_GAIN), front.x, m.b.mul(front.y)).add(c.rgb.mul(c.rgb).mul(float(1).sub(c.a).mul(glow.x).add(float(1).sub(m.a).mul(glow.y))));
     this.image = mirrored(max(m.r, m.g), 2.5);
     this.colorNode = skin.mul(mix(float(1), GLASS * TRAFFIC_LAMP_GAIN, m.b)) as never;
@@ -290,7 +291,8 @@ class Look {
   readonly record = new Float32Array(ROOM);
   frame = -2;
   near = false;
-  head = -1;
+  /** NaN: not said yet */
+  head = NaN;
   tail = 0;
   /** m to whoever is before it in the light of its lamps; how much its own tail is lit, and in which frame that was said */
   gap = 99;
@@ -305,6 +307,8 @@ class Look {
     r[16 + 3] = car.type;
     // (how warm its lamps are: older ones have bulbs)
     r[28 + 2] = roll(k, 5, 0x11f);
+    // (one that waits is free: `taken`)
+    if (car.home?.waits) r[28 + 2] = (Math.floor(r[28 + 2] * 13.7) + ((r[28 + 2] * 13.7) % 1) * (0.98 - TAKEN / 100)) / 13.7;
     this.early = roll(k, 9, 0x3d);
   }
 }
@@ -568,8 +572,8 @@ export class TrafficView {
       }
       l.frame = this.frame;
       // ---- its lamps
-      const on = !parked && (night || c.indoors || l.early < 0.1) ? 1 : 0, back = c.brake ? 1 : on ? 0.35 : 0;
-      if (l.head < 0) (l.head = on), (l.tail = back);
+      const waits = c.mode === MODE.parked && c.home!.waits && night, on = waits ? -1 : !parked && (night || c.indoors || l.early < 0.1) ? 1 : 0, back = c.brake ? 1 : on ? 0.35 : 0;
+      if (Number.isNaN(l.head)) (l.head = on), (l.tail = back);
       (l.head += (on - l.head) * ease), (l.tail += (back - l.tail) * ease);
       const phase = (seconds / BLINK + ((c.id * 0.618034) % 1)) % 1;
       l.back += ((this.frame - l.litAt < 6 ? l.lit : 0) - l.back) * ease;
@@ -581,7 +585,7 @@ export class TrafficView {
       l.near = c.far < this.from[c.type] + (l.near ? KEEP : 0) && close[c.type].n < FEW;
       if (seen) push(l.near ? close[c.type] : c.far < FAR ? mid : away, r);
       if (seen && roofs && c.type === this.roofed && !l.near) push(roofs, r);
-      if (seen && (!parked || c.blink)) push(lamps, r);
+      if (seen && (!parked || waits || c.blink)) push(lamps, r);
       if (!parked && c.far < GROUND && (c.id + this.frame) % 4 === 0) this.before(c, l, cars);
       if (c.far < (parked ? DARK : GROUND) && (seen || (_sphere.radius = wide + 17, this.frustum.intersectsSphere(_sphere)))) this.light(ground, c, l);
     }
@@ -612,7 +616,7 @@ export class TrafficView {
     if (o < 0) return;
     const d = b.data, r = l.record, { build } = c, half = c.kind.length / 2, slot = this.shades.get(c)?.shadeSlot ?? -1;
     d.set(r.subarray(0, 11), o);
-    (d[o + 3] = l.head * this.shows), (d[o + 7] = l.tail * this.shows);
+    (d[o + 3] = Math.max(0, l.head) * this.shows), (d[o + 7] = l.tail * this.shows);
     // (the nearest ones' shade the road works out itself)
     d[o + 11] = (1 - (slot >= 0 ? shadeWeight(slot) : 0)) * Math.min(1, (GROUND - c.far) / 25);
     // the ground under its axles, and ahead where that is known (m over the middle)

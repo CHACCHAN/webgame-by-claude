@@ -173,8 +173,8 @@ export class Car {
 
   body: Body | null = null;
 
-  /** `home`: where it stands parked (it has no time then) */
-  constructor(readonly key: number, readonly epoch: number, readonly id: number, readonly type: number, readonly kind: Kind, readonly build: Build, readonly home: { x: number; z: number; heading: number } | null = null) {
+  /** `home`: where it stands parked (it has no time then); `waits`: a taxi, its driver at the wheel */
+  constructor(readonly key: number, readonly epoch: number, readonly id: number, readonly type: number, readonly kind: Kind, readonly build: Build, readonly home: { x: number; z: number; heading: number; waits?: boolean } | null = null) {
     if (home) (this.mode = MODE.parked), (this.shown = true), (this.x = home.x), (this.z = home.z), (this.heading = home.heading), (this.age = 9);
   }
 }
