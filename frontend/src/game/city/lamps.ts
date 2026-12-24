@@ -5,6 +5,7 @@ import { CELLS_ROW, FIELD_TABLE, LAMP_ACROSS, LAMP_ROW, LAMP_TILE, TABLE_ROW } f
 import type { CityStream, Near } from './CityStream';
 import { DEPTHS, SIGHT, SIGHTS, SIGHT_BYTES, sightFrom } from './light';
 import { LAMP } from './street';
+import { INDOORS } from './tunnels';
 
 /** how many lamps the field's table holds */
 const MOST = 255;
@@ -59,6 +60,7 @@ interface Work {
   /** the cells it uses: x0, y0, x1, y1 */
   used: [number, number, number, number];
   list: FieldLamp[];
+  halls: FieldLamp[];
 }
 
 /**
@@ -70,7 +72,11 @@ interface Work {
  * a second), and takes its place when it is whole.
  */
 export class CityLamps {
+  /** those in the streets; and those of the tunnels, which hang over the ceiling they shine from: nobody may draw these */
   list: FieldLamp[] = [];
+  halls: FieldLamp[] = [];
+  /** by day only the tunnels' burn (`changed` after a change) */
+  day = false;
   private readonly at = new THREE.Vector3(1e9, 0, 0);
   private stale = true;
   /** the furthest lamp that is lit (m) */
@@ -109,7 +115,7 @@ export class CityLamps {
       if (w.next < MOST || (share < MOST && !whole)) return false;
       this.write(field, w);
     }
-    this.list = w.list;
+    this.list = w.list, this.halls = w.halls;
     this.work = null;
     return true;
   }
@@ -122,6 +128,7 @@ export class CityLamps {
     for (const t of this.stream.near.values()) {
       const l = t.data.lamps;
       for (let i = 0; i < l.length; i += LAMP) {
+        if (this.day && l[i + 3] !== INDOORS) continue;
         const d = (t.x + l[i] - focus.x) ** 2 + (t.z + l[i + 2] - focus.z) ** 2;
         if (d < FAR * FAR) all.push({ d, t, i: i / LAMP });
       }
@@ -140,10 +147,10 @@ export class CityLamps {
       this.slotOf.set(key, s);
       this.slots[s] = { t, i, x: t.x + l[i * LAMP], y: l[i * LAMP + 1], z: t.z + l[i * LAMP + 2], drawn: false };
     }
-    const list: FieldLamp[] = [];
-    for (const h of this.slots) if (h) list.push({ position: new THREE.Vector3(h.x, h.y, h.z), color: (this.tone(h) < 0.5 ? WARM : COOL).clone().multiplyScalar(h.t.data.lamps[h.i * LAMP + 4]) });
+    const list: FieldLamp[] = [], halls: FieldLamp[] = [];
+    for (const h of this.slots) if (h) (this.tone(h) === INDOORS ? halls : list).push({ position: new THREE.Vector3(h.x, h.y, h.z), color: (this.tone(h) < 0.5 ? WARM : COOL).clone().multiplyScalar(h.t.data.lamps[h.i * LAMP + 4]) });
     this.grid.fill(0), this.weak.fill(65535);
-    return { i0: Math.floor(focus.x / SIGHT) - SIZE / 2, j0: Math.floor(focus.z / SIGHT) - SIZE / 2, next: 0, used: [SIZE, SIZE, 0, 0], list };
+    return { i0: Math.floor(focus.x / SIGHT) - SIZE / 2, j0: Math.floor(focus.z / SIGHT) - SIZE / 2, next: 0, used: [SIZE, SIZE, 0, 0], list, halls };
   }
   private tone(h: Held) {
     return h.t.data.lamps[h.i * LAMP + 3];
@@ -184,7 +191,8 @@ export class CityLamps {
       if (!h) continue;
       const o = table + 4 * (s + 1), b = o + 4 * ROW;
       put(o, (h.x - i0 * SIGHT) / side), put(o + 2, (h.z - j0 * SIGHT) / side), put(b, (h.y - LOW) / RANGE);
-      (data[b + 2] = this.tone(h) < 0.5 ? 0 : 255), (data[b + 3] = Math.round(255 * Math.min(1, h.t.data.lamps[h.i * LAMP + 4])));
+      const tone = this.tone(h);
+      (data[b + 2] = tone === INDOORS ? 128 : tone < 0.5 ? 0 : 255), (data[b + 3] = Math.round(255 * Math.min(1, h.t.data.lamps[h.i * LAMP + 4])));
     }
     // what the old one or the new one uses, from the first texel of its first cell to the second of its last
     const now = [Math.max(0, w.used[0]), Math.max(0, w.used[1]), Math.min(SIZE, w.used[2]), Math.min(SIZE, w.used[3])], both = [this.used, now].filter((r) => r[2] > r[0] && r[3] > r[1]);

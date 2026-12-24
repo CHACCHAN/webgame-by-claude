@@ -234,6 +234,8 @@ export const STUFF = {
   sprig: 19,
   /** a condenser's fan behind its wires, on a square (colour: the place on it, 0 … 1 each way) */
   fan: 20,
+  /** a tunnel's lining (what stands in place of its colour: `tunnels.ts`); the pane of a light in there */
+  lining: 21, tube: 22,
 } as const;
 /** the paint of a plant's outermost leaves */
 export const outer = (c: Paint): Paint => [c[0], c[1], c[2], STUFF.sprig];

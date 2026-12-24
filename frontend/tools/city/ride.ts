@@ -2,6 +2,7 @@
 // the ground go on, without a hole and without a step, at the height the network says, and does nothing stand in the way
 // that a vehicle would run into? `drive.ts` drives a vehicle along a few of them; this looks at all of them.
 //   npx tsx tools/city/ride.ts [--pack=<dir>] [--list=12] [--level=1] [--near=x,z,r] [--walk] [--out=<all faults.json>] [--workers=8]
+// `--tracks`: along the railway's tracks instead, which have to lie on the ground or a bridge at the height the trains run at.
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -10,16 +11,29 @@ import { gunzipSync } from 'node:zlib';
 import { buildNear, latticeAt } from '../../src/game/city/build';
 import { CityPhysics } from '../../src/game/city/CityPhysics';
 import type { CityStream, Near } from '../../src/game/city/CityStream';
-import { KIND, PER, SHEET, TILE, decodeRoads, decodeSheet, type Sheet, type Street } from '../../src/game/city/format';
+import { PER, SHEET, TILE, decodeRoads, decodeSheet, type CityIndex, type Sheet, type Street } from '../../src/game/city/format';
 import { SHINJUKU } from '../../src/game/city/shinjuku';
 import { Track } from '../../src/game/track/Track';
 import { initRapier } from '../../src/game/vehicle/PhysicsWorld';
 
 const opt = (n: string, d: string) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
-const PACK = opt('pack', path.join(path.dirname(fileURLToPath(import.meta.url)), '../../public/city/shinjuku')), SHARDS = Math.max(1, +opt('workers', '8')), WALK = process.argv.includes('--walk');
+const PACK = opt('pack', path.join(path.dirname(fileURLToPath(import.meta.url)), '../../public/city/shinjuku')), SHARDS = Math.max(1, +opt('workers', '8')), WALK = process.argv.includes('--walk'), TRACKS = process.argv.includes('--tracks');
 
 /** a place where something is wrong, on street `s` */
 interface Fault { what: string; x: number; z: number; y: number; by: number; s: number; level: number; off: number; text: string }
+/** what is ridden, and how a fault on it is called; `least`: how far off its height counts (m) */
+type Way = Pick<Street, 'line' | 'y' | 'l' | 'r' | 'level' | 'cls' | 'ma' | 'mb'>;
+const ways = (): { list: Way[]; call: (id: number) => string } => {
+  if (!TRACKS) {
+    const roads = decodeRoads(gunzipSync(readFileSync(`${PACK}/roads.bin`)));
+    return { list: roads.streets, call: (id) => `class ${roads.streets[id].cls} street ${id} ${roads.names[roads.streets[id].name] ?? ''}` };
+  }
+  const { tracks, lines } = JSON.parse(readFileSync(`${PACK}/index.json`, 'utf8')) as CityIndex;
+  return {
+    list: tracks.map(({ pts, level }) => ({ line: pts.filter((_, i) => i % 3 < 2).map((v) => v * 10), y: pts.filter((_, i) => i % 3 === 2).map((v) => v * 100), l: 0, r: 0, level, cls: 1, ma: 0, mb: 0 })),
+    call: (id) => `track ${id} ${lines[tracks[id].name] || 'a siding'}${tracks[id].main ? '' : ' (siding)'}`,
+  };
+};
 
 /** the streamer's part the physics needs, a few dozen tiles at a time; what stands in them by place */
 class World {
@@ -93,7 +107,7 @@ const cross = (ax: number, az: number, bx: number, bz: number, cx: number, cz: n
 };
 
 /** along one street, `off` m to the left of its line */
-function ride(w: World, s: Street, id: number, off: number, faults: Fault[]): number {
+function ride(w: World, s: Way, id: number, off: number, faults: Fault[]): number {
   const n = s.line.length / 2, run = [0], P: { x: number; z: number; dx: number; dz: number; s: number }[] = [];
   for (let i = 1; i < n; i++) run.push(run[i - 1] + Math.hypot(s.line[2 * i] - s.line[2 * i - 2], s.line[2 * i + 1] - s.line[2 * i - 1]) / 10);
   const L = run[n - 1], from = off ? Math.min(L / 2, Math.max(8, s.ma / 10 + 2)) : 0, to = off ? Math.max(L / 2, L - Math.max(8, s.mb / 10 + 2)) : L;
@@ -124,7 +138,7 @@ function ride(w: World, s: Street, id: number, off: number, faults: Fault[]): nu
         (y = null), (last = null);
         continue;
       }
-      if (t !== null && Math.abs(now - t) > 0.6 && !off) say('off', p, now, now - t, `the network says ${t.toFixed(1)}`);
+      if (t !== null && Math.abs(now - t) > (TRACKS ? 0.3 : 0.6) && !off) say('off', p, now, now - t, `the network says ${t.toFixed(1)}`);
       if (y !== null && last && Math.hypot(p.x - last.x, p.z - last.z) < 1.2) {
         if (Math.abs(now - y) > 0.24) say('step', p, now, now - y);
         const seen = new Set<string>(), mx = (p.x + last.x) / 2, mz = (p.z + last.z) / 2;
@@ -148,10 +162,10 @@ function ride(w: World, s: Street, id: number, off: number, faults: Fault[]): nu
 
 if (process.argv[2] === 'shard') {
   await initRapier();
-  const roads = decodeRoads(gunzipSync(readFileSync(`${PACK}/roads.bin`))), w = new World(), k = +process.argv[3], only = opt('level', ''), near = opt('near', '').split(',').map(Number), faults: Fault[] = [], gone: Record<number, number> = {};
+  const w = new World(), k = +process.argv[3], only = opt('level', ''), near = opt('near', '').split(',').map(Number), faults: Fault[] = [], gone: Record<number, number> = {};
   w.physics = new CityPhysics(new Track(SHINJUKU), w as unknown as CityStream);
   // (street by street, those of one neighbourhood together)
-  const place = (s: Street) => Math.floor(s.line[1] / 10 / 256) * 1000 + Math.floor(s.line[0] / 10 / 256), list = roads.streets.map((s, id) => ({ s, id })).filter(({ s }) => (WALK || s.cls > 0) && (only === '' || Math.abs(s.level) >= +only) && (near.length < 3 || Math.hypot(s.line[0] / 10 - near[0], s.line[1] / 10 - near[1]) < near[2])).sort((a, b) => place(a.s) - place(b.s) || a.id - b.id);
+  const place = (s: Way) => Math.floor(s.line[1] / 10 / 256) * 1000 + Math.floor(s.line[0] / 10 / 256), list = ways().list.map((s, id) => ({ s, id })).filter(({ s }) => (WALK || s.cls > 0) && (only === '' || Math.abs(s.level) >= +only) && (near.length < 3 || Math.hypot(s.line[0] / 10 - near[0], s.line[1] / 10 - near[1]) < near[2])).sort((a, b) => place(a.s) - place(b.s) || a.id - b.id);
   for (const { s, id } of list.slice(Math.floor((k * list.length) / SHARDS), Math.floor(((k + 1) * list.length) / SHARDS))) {
     // (streets under the ground that no underpass of ours are, are not in the list)
     const l = s.l / 10, r = s.r / 10;
@@ -173,7 +187,7 @@ const t0 = performance.now(), parts = await Promise.all(Array.from({ length: SHA
 for (const p of parts) for (const [l, m] of Object.entries(p.gone)) gone[l] = (gone[l] ?? 0) + m;
 console.log(`${((performance.now() - t0) / 1000).toFixed(0)} s; metres ridden by level: ${Object.entries(gone).map(([l, m]) => `${l}: ${m.toFixed(0)}`).join(', ')}`);
 if (opt('out', '')) writeFileSync(opt('out', ''), JSON.stringify(faults));
-const names = decodeRoads(gunzipSync(readFileSync(`${PACK}/roads.bin`))), LIST = +opt('list', '12');
+const { call } = ways(), LIST = +opt('list', '12');
 for (const what of ['hole', 'off', 'step', 'wall', 'post']) for (const deck of [false, true]) {
   const list = faults.filter((f) => f.what === what && (f.level !== 0) === deck).sort((a, b) => Math.abs(b.by) - Math.abs(a.by)), at: { f: Fault; n: number; x1: number; z1: number }[] = [];
   for (const f of list) {
@@ -182,6 +196,5 @@ for (const what of ['hole', 'off', 'step', 'wall', 'post']) for (const deck of [
     else at.push({ f, n: 1, x1: f.x, z1: f.z });
   }
   console.log(`${what.padEnd(5)} ${deck ? 'over or under the ground' : 'on the ground           '}: ${String(list.length).padStart(5)} spots at ${at.length} places`);
-  for (const { f, n } of at.sort((a, b) => (what === 'step' || what === 'off' ? Math.abs(b.f.by) - Math.abs(a.f.by) : b.n - a.n)).slice(0, LIST)) console.log(`      (${f.x.toFixed(1)}, ${f.z.toFixed(1)}) y ${f.y.toFixed(1)}${f.by ? ` ${f.by > 0 ? '+' : ''}${f.by.toFixed(2)} m` : ''}, ${n} spots, L${f.level} class ${names.streets[f.s].cls} street ${f.s} ${names.names[names.streets[f.s].name] ?? ''} off ${f.off.toFixed(1)} ${f.text}`);
+  for (const { f, n } of at.sort((a, b) => (what === 'step' || what === 'off' ? Math.abs(b.f.by) - Math.abs(a.f.by) : b.n - a.n)).slice(0, LIST)) console.log(`      (${f.x.toFixed(1)}, ${f.z.toFixed(1)}) y ${f.y.toFixed(1)}${f.by ? ` ${f.by > 0 ? '+' : ''}${f.by.toFixed(2)} m` : ''}, ${n} spots, L${f.level} ${call(f.s)} off ${f.off.toFixed(1)} ${f.text}`);
 }
-void KIND;

@@ -282,7 +282,8 @@ export class TownMap {
   private rails(g: CanvasRenderingContext2D, index: CityFiles['index'], x0: number, z0: number, size: number, scale: number) {
     g.beginPath();
     for (const t of index.tracks) {
-      if (!t.main) continue;
+      // (not those in a tunnel)
+      if (!t.main || t.level < 0) continue;
       let near = false;
       for (let n = 0; n < t.pts.length && !near; n += 3) near = t.pts[n] > x0 - 200 && t.pts[n] < x0 + size + 200 && t.pts[n + 1] > z0 - 200 && t.pts[n + 1] < z0 + size + 200;
       if (!near) continue;

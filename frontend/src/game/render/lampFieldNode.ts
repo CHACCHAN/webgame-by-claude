@@ -1,5 +1,5 @@
 import { AnalyticLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
-import { Break, If, Loop, ambientOcclusion, cameraViewMatrix, clamp, float, floor, getDistanceAttenuation, int, ivec2, max, min, mix, normalWorld, positionWorld, renderGroup, smoothstep, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Break, If, Loop, abs, ambientOcclusion, cameraViewMatrix, clamp, float, floor, getDistanceAttenuation, int, ivec2, max, min, mix, normalWorld, positionWorld, renderGroup, smoothstep, step, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { cityGlow } from './cityLight';
 import { BEAM_SHAPE, FIELD_LAMPS, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, LampField, TOWN_LAMPS } from './lampField';
 import { CELLS_ROW, FIELD_SIZE, TABLE_ROW } from './lightAtlas';
@@ -79,8 +79,12 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     const coat = (userData.lampImage === true || film) && model.clearcoat === true;
     // the vehicles' shade (`vehicleShade.ts`: a ground with the pool and the sky's shade as its `aoNode`)
     const shaded = pool > 0 && takesVehicleShade(material);
-    eachLamp(this.light!, P, this.field, (fixture, tint, id) => {
+    // (asked for before the `If` that uses it)
+    const lies: N = (normalWorld as N).y.toVar();
+    eachLamp(this.light!, P, this.field, (fixture, tint, id, hall) => {
       const up: N = fixture.sub(P).toVar();
+      // (a tunnel's lamp hangs over its ceiling: the street that runs a hand over that gets none of it)
+      tint = tint.mul(float(1).sub(step(up.y, 2.6).mul(step(0.4, lies)).mul(hall))).toVar();
       const to: N = up.sub(vec3(0, LAMP_LIGHT_DROP, 0));
       const far: N = to.length().toVar();
       if (this.light!.atlas.lampShadows) {
@@ -143,7 +147,7 @@ export function fieldUniforms(l: LampField): FieldUniforms {
  * (`most`: no more than these). The named loop variable must stay distinct from
  * the vehicle boxes' inner loop.
  */
-export function eachLamp(light: LampField, P: N, u: FieldUniforms, visit: (fixture: N, tint: N, id: N) => void, most = TOWN_LAMPS) {
+export function eachLamp(light: LampField, P: N, u: FieldUniforms, visit: (fixture: N, tint: N, id: N, hall: N) => void, most = TOWN_LAMPS) {
   const atlas = light.atlas.texture;
   const { frame, scale, size } = u;
   const cell: N = ivec2(clamp(floor(P.xz.sub(frame.xy).mul(frame.z)) as N, 0, size.sub(1)) as N).add(ivec2(0, CELLS_ROW)).toVar();
@@ -163,7 +167,10 @@ export function eachLamp(light: LampField, P: N, u: FieldUniforms, visit: (fixtu
       const a: N = (textureLoad(atlas, ivec2(id, TABLE_ROW)) as N).toVar();
       const b: N = (textureLoad(atlas, ivec2(id, TABLE_ROW + 1)) as N).toVar();
       const fixture: N = vec3(frame.x.add(a.rg.dot(word).mul(scale.x)), scale.y.add(b.rg.dot(word).mul(scale.z)), frame.y.add(a.ba.dot(word).mul(scale.x))).toVar();
-      visit(fixture, mix(u.warm, u.cool, b.b).mul(b.a).toVar(), id);
+      // (a tone in the middle says: a tunnel's lamp. It is put over the ceiling, for the evenness of a row of them, and
+      // what lies up there gets none of its light: `city/tunnels.ts` `RISE`)
+      const hall: N = step(abs(b.b.sub(0.5)), 0.25), below: N = mix(float(1), smoothstep(1.8, 2.05, fixture.y.sub(P.y)), hall);
+      visit(fixture, mix(u.warm, u.cool, b.b).mul(b.a).mul(below).toVar(), id, hall);
     });
   });
 }
