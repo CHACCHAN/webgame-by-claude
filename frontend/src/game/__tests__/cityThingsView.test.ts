@@ -95,7 +95,7 @@ describe.skipIf(!existsSync(MODEL))('the shapes of the streets\' loose things (p
     };
 
     it('have room for as many as stand where most of them do, and give everything back', () => {
-      // (counted over the whole pack: 2929 within 142 m of -627, 627, the most there are anywhere)
+      // (counted over the whole pack: 2938 within 142 m of -627, 627, the most there are anywhere)
       const things = new Things(files(), { detail: 3, shadows: true }), tiles: Near[] = [], X = -627, Z = 627;
       for (let I = -8; I <= -2; I++) for (let J = 2; J <= 7; J++) tiles.push(near(I, J));
       const all = tiles.reduce((s, t) => s + t.data.loose!.length / PUT, 0);
