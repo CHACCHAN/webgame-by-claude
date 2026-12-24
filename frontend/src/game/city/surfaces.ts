@@ -20,7 +20,8 @@ import { MARK } from './paving';
 import { roadGlyphs } from './glyphs';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
-const KERB_FACE = 16;
+/** upright faces (`ground.ts`): a kerb's; a wall's beside a street, over water, beside a railway */
+const KERB_FACE = 16, WALL_FACE = 18, BANK_FACE = 19;
 
 /** 0 … 1 from a cell of a grid (whole numbers, either sign); a `Fn`: its steps need a stack wherever it is used */
 const cellHash = Fn(([c, salt]: N[]) => {
@@ -130,10 +131,31 @@ export function groundMaterial(detail: number, planted: boolean): MeshPhysicalNo
       rough.assign(0.12);
       slope.assign(vec2(mid.r, mid.g).sub(0.5).mul(0.1));
       cover.assign(0), back.assign(0);
-    }).ElseIf(kind.equal(KERB_FACE), () => {
+    }).ElseIf(kind.equal(KERB_FACE).or(kind.equal(KIND.wall)), () => {
       const g: N = lay(concrete, 1.3).rgb;
       col.assign(g.mul(vec3(0.44, 0.44, 0.42)).mul(slow.r.mul(0.3).add(0.75)));
       back.assign(0.5);
+    }).ElseIf(kind.greaterThan(WALL_FACE - 0.5), () => {
+      // ---- retaining walls, river walls: `at` = metres along and over the foot
+      const u: N = at.x.toVar(), v: N = at.y.toVar(), w: N = px.mul(0.7).toVar(), near: N = smoothstep(0.07, 0.02, px).toVar();
+      const q: N = vec2(u, v), wide: N = texture(macro, q.div(vec2(7, 11))).grad(dFdx(q).div(vec2(7, 11)), dFdy(q).div(vec2(7, 11))).toVar(), fine: N = texture(concrete, q.div(1.7)).grad(dFdx(q).div(1.7), dFdy(q).div(1.7)).r.toVar();
+      // (one wall is one kind of wall: by the place, some 60 m)
+      const pick: N = cellRnd(floor(p.add(vec2(p.y, p.x).mul(0.2)).div(60)), 11).toVar(), bank: N = step(abs(kind.sub(BANK_FACE)), 0.5).toVar();
+      // blocks laid on their corners (間知石), or cast concrete with the marks of its forms, a joint every 9 m
+      const s: N = vec2(u.add(v), v.sub(u)).div(0.44).toVar(), stone: N = floor(s).toVar(), e: N = min(min(fract(s.x), float(1).sub(fract(s.x))), min(fract(s.y), float(1).sub(fract(s.y)))).mul(0.31).toVar();
+      const seam: N = smoothstep(float(0.014).add(w), 0.008, e).mul(near), tone: N = cellRnd(stone, 3);
+      const blocks: N = vec3(0.23, 0.225, 0.21).mul(tone.mul(0.4).add(0.78)).mul(smoothstep(0, 0.09, e).mul(0.3).add(0.7)).mul(float(1).sub(seam.mul(0.55)));
+      const form: N = vec2(u.div(1.8), v.div(0.9)), f: N = min(min(fract(form.x), float(1).sub(fract(form.x))).mul(1.8), min(fract(form.y), float(1).sub(fract(form.y))).mul(0.9));
+      const tie: N = vec2(fract(u.div(0.6)).sub(0.5).mul(0.6), fract(v.div(0.45)).sub(0.5).mul(0.45)).length(), gap: N = abs(fract(u.div(9)).sub(0.5)).mul(-1).add(0.5).mul(9);
+      const cast: N = vec3(0.3, 0.297, 0.285).mul(float(1).sub(smoothstep(float(0.006).add(w), 0.003, f).mul(near).mul(0.3))).mul(float(1).sub(smoothstep(0.02, 0.013, tie).mul(smoothstep(0.03, 0.01, px)).mul(0.5))).mul(float(1).sub(smoothstep(float(0.012).add(w), 0.008, gap).mul(near).mul(0.6)));
+      col.assign(mix(cast, blocks, step(pick, 0.45).mul(float(1).sub(bank))));
+      // weep holes with what has run out of them, rain's streaks from above, damp at the foot
+      const hole: N = vec2(fract(u.div(2)).sub(0.5).mul(2), fract(v.div(1.5)).sub(0.4).mul(1.5)).toVar(), run: N = smoothstep(0.09, 0.02, abs(hole.x)).mul(smoothstep(0.9, 0, hole.y.negate())).mul(step(hole.y, 0));
+      col.mulAssign(float(1).sub(run.mul(0.35)).mul(float(1).sub(smoothstep(0.036, 0.028, hole.length()).mul(0.9))));
+      const streak: N = texture(macro, vec2(u.div(2.3), v.div(26))).grad(vec2(dFdx(u).div(2.3), dFdx(v).div(26)), vec2(dFdy(u).div(2.3), dFdy(v).div(26))).g;
+      col.mulAssign(fine.mul(0.7).add(0.62).mul(float(1).sub(smoothstep(0.45, 0.8, streak).mul(0.42))).mul(wide.r.mul(0.35).add(0.8)));
+      col.assign(mix(col, col.mul(vec3(0.62, 0.72, 0.5)), smoothstep(1.4, 0.1, v).mul(mix(float(0.45), float(0.9), bank))));
+      rough.assign(0.93), cover.assign(0), back.assign(0.5);
     }).Else(() => {
       // ---- concrete round a building: floated by hand, cut into bays of some three metres, stained by tyres and rain
       const a: N = at.x, c: N = cos(a), s: N = sin(a), q: N = vec2(p.x.mul(c).add(p.y.mul(s)), p.y.mul(c).sub(p.x.mul(s))).div(vec2(3.1, 2.7)).toVar();
@@ -252,7 +274,7 @@ export function farGroundMaterial(): MeshStandardNodeMaterial {
   const kind: N = floor((attribute('area', 'vec4') as N).x.mul(255).add(0.5)), p: N = positionWorld.xz, slow: N = texture(macro, p.div(61)), mid: N = texture(macro, p.div(17));
   const is = (k: number): N => step(abs(kind.sub(k)), 0.5);
   const col: N = vec3(0.105, 0.105, 0.108).mul(is(KIND.road)).add(vec3(0.13, 0.13, 0.133).mul(is(KIND.tarred))).add(vec3(0.24, 0.235, 0.225).mul(is(KIND.pavement).add(is(KIND.island)).add(is(KIND.tiled)))).add(vec3(0.045, 0.062, 0.024).mul(is(KIND.green).add(is(KIND.wood))))
-    .add(vec3(0.012, 0.02, 0.016).mul(is(KIND.water))).add(vec3(0.15, 0.115, 0.09).mul(is(KIND.ballast).add(is(KIND.gravel)).add(is(KIND.dirt)).add(is(KIND.site)).add(is(KIND.earth)))).add(vec3(0.17, 0.165, 0.155).mul(is(KIND.lot))).add(vec3(0.24, 0.235, 0.225).mul(is(KERB_FACE)));
+    .add(vec3(0.012, 0.02, 0.016).mul(is(KIND.water))).add(vec3(0.15, 0.115, 0.09).mul(is(KIND.ballast).add(is(KIND.gravel)).add(is(KIND.dirt)).add(is(KIND.site)).add(is(KIND.earth)))).add(vec3(0.17, 0.165, 0.155).mul(is(KIND.lot))).add(vec3(0.24, 0.235, 0.225).mul(is(KERB_FACE).add(is(KIND.wall)))).add(vec3(0.2, 0.197, 0.187).mul(step(WALL_FACE - 0.5, kind)));
   const seen: N = col.mul(slow.r.mul(0.4).add(mid.g.mul(0.3)).add(0.62)).mul(float(1).sub((wetness as N).mul(0.35))), street: N = is(KIND.road).add(is(KIND.pavement)).add(is(KIND.island)).add(is(KERB_FACE)).add(is(KIND.lot).add(is(KIND.tarred)).add(is(KIND.tiled)).add(is(KIND.earth)).mul(0.35));
   mat.colorNode = vec4(seen, 1);
   // (the lamp field does not reach this far: its streets' light by itself)

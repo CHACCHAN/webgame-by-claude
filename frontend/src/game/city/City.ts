@@ -15,7 +15,7 @@ import { CityPhysics } from './CityPhysics';
 import { CityStream, type Reach } from './CityStream';
 import { FACADE, facadeMaterial } from './facade';
 import { FarView, decodeFar, farHeight, type FarField } from './far';
-import { SHEET, decodeRoads, type CityIndex, type Roads } from './format';
+import { decodeRoads, type CityIndex, type Roads } from './format';
 import { CityLamps } from './lamps';
 import { cityPictures, type CityPictures } from './pictures';
 import { SignalLamps } from './SignalLamps';
@@ -122,10 +122,10 @@ export class City {
     this.stream.onShade = (t) => this.light.ground(t);
     this.stream.onFar = (name, x, z, things) => this.trees?.addFar(name, x, z, things);
     this.stream.onFarDrop = (name) => this.trees?.removeFar(name);
-    this.far = new FarView(far, SHEET);
+    this.far = new FarView(far);
 
     const grid = { x0: far.x0, z0: far.z0, cell: far.step, nx: far.nx, nz: far.nz, heights: far.y };
-    this.terrain = { near: grid, far: grid, landform, heightAt: (x, z) => this.stream.heightAt(x, z) ?? farHeight(far, x, z), roadDistAt: () => 1e6 };
+    this.terrain = { near: grid, far: grid, landform, heightAt: (x, z) => this.heightAt(x, z), roadDistAt: () => 1e6 };
 
     this.life = new TownLife(files, this.physics, (x, z) => farHeight(far, x, z), quality, () => this.clock());
 
@@ -148,6 +148,18 @@ export class City {
     };
   }
 
+  /**
+   * The ground at a place, as whoever looks sees it: on a bridge the bridge, in an underpass its road, and under the
+   * earth beside one nothing that would lift a camera through the roof.
+   */
+  private heightAt(x: number, z: number) {
+    const y = this.stream.heightAt(x, z) ?? farHeight(this.files.far, x, z), eye = this.last.y + 1.5, floor = this.physics.floorUnder(x, z, eye);
+    if (y <= eye) return floor !== null && floor > y ? floor : y;
+    return floor ?? (this.under ? this.last.y - 2 : y);
+  }
+  /** the eye is in a cut or a tunnel */
+  private under = false;
+
   /** everything within `r` of a place there (the loading screen waits for it) */
   async gather(x: number, z: number, r: number, progress?: (share: number) => void) {
     const eye = new THREE.Vector3(x, this.terrain.heightAt(x, z), z);
@@ -165,7 +177,7 @@ export class City {
   }
 
   private settle(eye: THREE.Vector3) {
-    this.far.hide(this.stream.far.keys());
+    this.far.hide(this.stream.far.values());
     this.light.update(eye, this.stream.near.values());
     if (this.lamps.update(eye, this.lights.lamps)) this.scenery.lamps = volume.lamps = this.lamps.list as SceneryResult['lamps'];
   }
@@ -178,6 +190,8 @@ export class City {
   /** Per frame. The tiles gather round a point ahead of the eye, the way it is going. */
   private update(time: number, eye: THREE.Vector3, camera?: THREE.Camera) {
     if (Number.isNaN(this.last.x)) this.last.copy(eye);
+    const ground = this.stream.heightAt(eye.x, eye.z);
+    this.under = ground !== null && eye.y < ground - 1 && this.physics.floorUnder(eye.x, eye.z, eye.y) !== null;
     const moved = this.ahead.subVectors(eye, this.last);
     // (a jump is no direction of travel)
     if (moved.lengthSq() < 400) this.drift.lerp(moved, 0.04);

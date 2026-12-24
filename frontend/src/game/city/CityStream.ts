@@ -42,6 +42,8 @@ export interface Near {
 interface Far {
   name: string;
   group: THREE.Group;
+  /** a bit per tile it has (`FarSheet.tiles`) */
+  tiles: number;
 }
 interface Job {
   id: number;
@@ -320,7 +322,7 @@ export class CityStream {
     group.updateMatrixWorld(true);
     group.matrixAutoUpdate = false;
     if (probing()) reflects(group);
-    this.far.set(name, { name, group });
+    this.far.set(name, { name, group, tiles: f.tiles });
     this.group.add(group);
     this.mask(name);
     this.onFar?.(name, i * SHEET, j * SHEET, f.things);

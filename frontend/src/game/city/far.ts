@@ -5,7 +5,7 @@ import {
   vec2, vec3, vec4,
 } from 'three/tsl';
 import { FACADE } from './facade';
-import { FORMAT, Reader } from './format';
+import { FORMAT, PER, Reader, TILE } from './format';
 import { wetness } from '../render/weather';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -66,18 +66,24 @@ function unitBox() {
 }
 
 /**
- * Everything beyond the sheets: one mesh of ground and one of boxes. The boxes standing in a sheet that is there are
- * left out (`hide`). A box's windows are a pattern of its storeys, a share of them lit by night: at half a kilometre
+ * Everything beyond the sheets: one mesh of ground and one of boxes. The boxes and the ground where a sheet is there
+ * are left out (`hide`), tile by tile: the coarse ground would lie over a river's channel or a cutting, but where the
+ * town is not built (the sheet has no tile) it is all there is. A box's windows are a pattern of its storeys, a share of them lit by night: at half a kilometre
  * and more a window is a pixel or less, and a town at night is made of those.
  */
 export class FarView {
   readonly group = new THREE.Group();
   private readonly boxes: THREE.Mesh;
   private readonly data: { box: THREE.InstancedBufferAttribute; look: THREE.InstancedBufferAttribute };
-  private readonly sheetOf: Int32Array;
+  private readonly tileOf: Int32Array;
   private hidden = new Set<number>();
+  /** the sheets it was last told of */
+  private there: string[] = [];
+  /** the ground's triangles tile by tile: a tile's place in the index, and the whole index */
+  private readonly patches = new Map<number, [number, number]>();
+  private lands!: { index: THREE.BufferAttribute; all: Uint32Array };
 
-  constructor(readonly field: FarField, private readonly sheet: number) {
+  constructor(readonly field: FarField) {
     this.group.name = 'city-far';
     this.group.add(this.ground());
     const n = field.boxes.length / BOX, { p, n: nn, q } = unitBox(), g = new THREE.InstancedBufferGeometry();
@@ -87,8 +93,8 @@ export class FarView {
     this.data = { box: new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), look: new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4) };
     g.setAttribute('box', this.data.box);
     g.setAttribute('look', this.data.look);
-    this.sheetOf = new Int32Array(n);
-    for (let i = 0; i < n; i++) this.sheetOf[i] = this.keyOf(field.boxes[BOX * i], field.boxes[BOX * i + 1]);
+    this.tileOf = new Int32Array(n);
+    for (let i = 0; i < n; i++) this.tileOf[i] = this.keyOf(field.boxes[BOX * i], field.boxes[BOX * i + 1]);
     this.boxes = new THREE.Mesh(g, skylineMaterial());
     this.boxes.name = 'city-skyline';
     this.boxes.frustumCulled = false;
@@ -99,22 +105,32 @@ export class FarView {
   }
 
   private keyOf(x: number, z: number) {
-    return (Math.floor(x / this.sheet) + 512) * 1024 + Math.floor(z / this.sheet) + 512;
+    return (Math.floor(x / TILE) + 512) * 1024 + Math.floor(z / TILE) + 512;
   }
 
-  /** the sheets (names "i_j") that stand: their boxes are not drawn */
-  hide(sheets: Iterable<string>) {
+  /** the sheets that stand ("i_j"), a bit of `tiles` for each tile they have: there neither boxes nor ground are drawn */
+  hide(sheets: Iterable<{ name: string; tiles: number }>) {
+    const list = [...sheets];
+    if (list.length === this.there.length && list.every((s, i) => s.name === this.there[i]) && (this.boxes.geometry as THREE.InstancedBufferGeometry).instanceCount !== Infinity) return;
+    this.there = list.map((s) => s.name);
     const hidden = new Set<number>();
-    for (const s of sheets) {
-      const [i, j] = s.split('_').map(Number);
-      hidden.add((i + 512) * 1024 + j + 512);
+    for (const { name, tiles } of list) {
+      const [i, j] = name.split('_').map(Number);
+      for (let k = 0; k < PER * PER; k++) if ((tiles >> k) & 1) hidden.add((i * PER + (k % PER) + 512) * 1024 + j * PER + Math.floor(k / PER) + 512);
     }
-    if (hidden.size === this.hidden.size && [...hidden].every((k) => this.hidden.has(k)) && (this.boxes.geometry as THREE.InstancedBufferGeometry).instanceCount !== Infinity) return;
+    const { index, all } = this.lands, q = index.array as Uint32Array;
+    for (const [k, [from, count]] of this.patches) {
+      if (hidden.has(k) === this.hidden.has(k)) continue;
+      if (hidden.has(k)) q.fill(0, from, from + count);
+      else q.set(all.subarray(from, from + count), from);
+      index.addUpdateRange(from, count);
+      index.needsUpdate = true;
+    }
     this.hidden = hidden;
     const b = this.field.boxes, box = this.data.box.array as Float32Array, look = this.data.look.array as Float32Array;
     let m = 0;
-    for (let i = 0; i < this.sheetOf.length; i++) {
-      if (hidden.has(this.sheetOf[i])) continue;
+    for (let i = 0; i < this.tileOf.length; i++) {
+      if (hidden.has(this.tileOf[i])) continue;
       const o = BOX * i;
       box.set([b[o], b[o + 1], b[o + 2], b[o + 3]], 4 * m);
       look.set([b[o + 4], b[o + 5], b[o + 6], b[o + 7] + ((i * 0.6180339) % 1) * 0.99], 4 * m);
@@ -130,14 +146,21 @@ export class FarView {
       p.set([f.x0 + i * f.step, f.y[k], f.z0 + j * f.step], 3 * k);
       c.set([f.green[k] * 255, f.water[k] * 255, f.street[k] * 255, 255], 4 * k);
     }
-    for (let j = 0, o = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++, o += 6) {
-      const a = j * nx + i;
-      q.set([a, a + nx, a + 1, a + 1, a + nx, a + nx + 1], o);
+    const cells = new Map<number, number[]>();
+    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const k = this.keyOf(f.x0 + (i + 0.5) * f.step, f.z0 + (j + 0.5) * f.step);
+      (cells.get(k) ?? cells.set(k, []).get(k)!).push(j * nx + i);
+    }
+    let o = 0;
+    for (const [k, list] of cells) {
+      this.patches.set(k, [o, list.length * 6]);
+      for (const a of list) q.set([a, a + nx, a + 1, a + 1, a + nx, a + nx + 1], o), (o += 6);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(p, 3));
     g.setAttribute('share', new THREE.BufferAttribute(c, 4, true));
-    g.setIndex(new THREE.BufferAttribute(q, 1));
+    this.lands = { index: new THREE.BufferAttribute(q, 1), all: q.slice() };
+    g.setIndex(this.lands.index);
     g.computeVertexNormals();
     const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.94 });
     mat.name = 'city-ground-skyline';
@@ -146,7 +169,7 @@ export class FarView {
     const col: N = mix(vec3(0.15, 0.148, 0.142), vec3(0.04, 0.055, 0.022), share.x);
     mat.colorNode = vec4(mix(col, vec3(0.012, 0.02, 0.016), share.y).mul(float(1).sub((wetness as N).mul(0.3))), 1);
     mat.emissiveNode = vec3(1, 0.86, 0.66).mul(share.z).mul(FACADE.street as N).mul(0.35);
-    // (sunk under the sheets, which lie on the survey itself)
+    // (sunk at the sheets' edges, which lie on the survey itself)
     mat.positionNode = positionLocal.sub(vec3(0, 1.2, 0));
     const m = new THREE.Mesh(g, mat);
     m.name = 'terrain-far';

@@ -64,7 +64,7 @@ describe('the great signs of the town', () => {
 
   it.runIf(there)('stand with their posts beside the carriageway, a lorry fits under them', () => {
     for (const g of marks.gates) for (const e of [-1, 1]) {
-      const x = g.x + g.nz * e * g.half, z = g.z - g.nx * e * g.half, p = place(x, z), { tile, h } = tileOf(p.sheet, p.k), { kinds, raise } = rasterOf(triangulate(tile!, h)), q = Math.floor((p.z / TILE) * RASTER) * RASTER + Math.floor((p.x / TILE) * RASTER);
+      const x = g.x + g.nz * e * g.half, z = g.z - g.nx * e * g.half, p = place(x, z), { tile, h } = tileOf(p.sheet, p.k), { kinds, raise } = rasterOf(triangulate(tile!, h), h), q = Math.floor((p.z / TILE) * RASTER) * RASTER + Math.floor((p.x / TILE) * RASTER);
       expect(kinds[q], `${g.name}: ground under the post ${e}`).not.toBe(KIND.road);
       const y = (h.at(p.x * 100, p.z * 100) + raise[q]) / 100;
       expect(Math.abs(y - g.y), `${g.name}: height of the ground`).toBeLessThan(0.45);

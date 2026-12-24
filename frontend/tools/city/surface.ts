@@ -4,10 +4,11 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { AREA } from './area';
-import { RANK, samples, type Edge, type Junction, type Rail } from './network';
+import { RANK, UNDERPASS, samples, type Edge, type Junction, type Rail } from './network';
 import { isClosed, readOsm, type OsmArea } from './osm';
 import type { RawBuilding, Ring } from './plateau';
 import { Grid, area } from './raster';
+import { Lines, SPAN, lay as laid, outline, type Cut, type Span } from './spans';
 
 export const CELL = 0.5;
 /** what the ground is: written into the pack as they are (src/game/city/format.ts has the same list) */
@@ -18,9 +19,11 @@ const src = process.env.CITY_SRC ?? '.', work = process.env.CITY_WORK ?? '.';
 const t0 = performance.now(), log = (s: string) => console.log(((performance.now() - t0) / 1000).toFixed(1).padStart(6), s);
 const nx = (AREA.x1 - AREA.x0) / CELL, nz = (AREA.z1 - AREA.z0) / CELL, N = nx * nz;
 const net = JSON.parse(readFileSync(path.join(work, 'network.json'), 'utf8')) as { edges: Edge[]; junctions: Junction[] };
-const profiles = JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as { decks: number[]; y: number[][]; rails: (Rail & { y: number[] })[] };
+const profiles = JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as { decks: number[]; ramps: number[]; y: number[][]; half: [number, number][]; rails: (Rail & { y: number[] })[] };
 const label = new Uint8Array(readFileSync(path.join(work, 'ground.bin')));
-const deck = new Uint16Array(new Uint8Array(readFileSync(path.join(work, 'deck.bin'))).buffer);
+const deck = new Uint16Array(new Uint8Array(readFileSync(path.join(work, 'deck.bin'))).buffer), up = readFileSync(path.join(work, 'up.bin'));
+/** a bridge or the expressway over it: the survey knows only that */
+const over = (k: number) => deck[k] > 0 || up[k] >= 128;
 const misc = readOsm(path.join(src, 'osm/b_misc.json'));
 const index = (x: number, z: number) => {
   const i = Math.floor((x - AREA.x0) / CELL), j = Math.floor((z - AREA.z0) / CELL);
@@ -81,13 +84,14 @@ paint(areas((t) => t.landuse === 'forest' || t.natural === 'wood' || t.natural =
 paint(areas((t) => t.leisure === 'pitch' || t.leisure === 'playground' || t.leisure === 'track'), S.dirt);
 paint(areas((t) => (t.leisure === 'pitch' || t.leisure === 'track') && /grass|turf/.test(t.surface ?? '')), S.green);
 paint(areas((t) => t.landuse === 'railway'), S.ballast);
-const strip = (line: number[], half: number) => {
-  const at = samples(line, 4), ring: number[] = [];
-  for (const p of at) ring.push(p.x + p.dz * half, p.z - p.dx * half);
-  for (const p of at.reverse()) ring.push(p.x - p.dz * half, p.z + p.dx * half);
-  return { ring };
-};
-paint(profiles.rails.filter((r) => r.level === 0 && !r.tram).map((r) => strip(r.line, 2.3)), S.ballast);
+{
+  // (a track's bed ends where its bridge begins, along the bridge's own line)
+  const lines = new Lines(JSON.parse(readFileSync(path.join(work, 'spans.json'), 'utf8')) as Span[]);
+  paint(profiles.rails.filter((r) => r.level === 0 && !r.tram).map((r) => {
+    const at = samples(r.line, 4), w = at.map(() => 23), back = lines.ends(`r${r.a}`, `r${r.b}`, at).map((c) => c && { ...c, dx: -c.dx, dz: -c.dz }) as [Cut | null, Cut | null];
+    return { ring: outline(laid({ t: SPAN.rail, edge: r.id, level: 0, a: r.a, b: r.b, y: w, l: w, r: w, cut: back }, r.line)) };
+  }), S.ballast);
+}
 paint(areas((t) => t.natural === 'water' || t.waterway === 'riverbank'), S.water);
 // (a railway bridge over water or a street carries no ballast on the ground)
 log('land use');
@@ -99,6 +103,72 @@ for (let k = 0; k < N; k++) {
   else if (label[k]) out[k] = label[k] === 1 ? S.road : label[k] === 2 ? S.pavement : S.island;
 }
 log(`${(bridged / 4).toFixed(0)} m² of bridges`);
+{
+  // where a motorway lies on the ground (a ramp's foot, the open pit between two tunnels) the survey may know nothing of
+  // it: its own strip, from the line where its bridge or its tunnel ends to the next one
+  const lines = new Lines(JSON.parse(readFileSync(path.join(work, 'spans.json'), 'utf8')) as Span[]), was = out.slice();
+  paint(net.edges.filter((e) => e.cls === 'motorway' && e.level === 0).map((e) => {
+    const at = samples(e.line, 4), [l, r] = profiles.half[e.id].map((v) => Math.min(v, 47)), back = lines.ends(`${e.a}`, `${e.b}`, at).map((c) => c && { ...c, dx: -c.dx, dz: -c.dz }) as [Cut | null, Cut | null];
+    return { ring: outline(laid({ t: SPAN.viaduct, edge: e.id, level: 0, a: e.a, b: e.b, y: at.map(() => 0), l: at.map(() => l), r: at.map(() => r), cut: back }, e.line)) };
+  }), S.road, (now) => now !== S.water);
+  let more = 0;
+  for (let k = 0; k < N; k++) if (was[k] !== out[k]) more++;
+  log(`${(more / 4).toFixed(0)} m² of motorways on the ground that the survey does not show`);
+}
+
+{
+  // over an underpass' tunnel the survey shows the carriageway that runs below: what lies there is none, unless a street
+  // of the ground runs there too. It is what lies beside it
+  const m = JSON.parse(readFileSync(path.join(work, 'dem.json'), 'utf8')) as { x0: number; z0: number; cell: number; nx: number; nz: number }, dem = new Float32Array(new Uint8Array(readFileSync(path.join(work, 'dem.f32'))).buffer), ramps = new Set(profiles.ramps);
+  /** the lowest the land lies within a step or two (the model runs the two levels at a tunnel's mouth into each other) */
+  const low = (x: number, z: number) => {
+    const i = Math.round((x - m.x0) / m.cell), j = Math.round((z - m.z0) / m.cell);
+    let y = Infinity;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) y = Math.min(y, dem[(j + b) * m.nx + i + a]);
+    return y;
+  };
+  const far = (l: number[], x: number, z: number) => {
+    let d = Infinity;
+    for (let i = 0; i + 3 < l.length; i += 2) {
+      const dx = l[i + 2] - l[i], dz = l[i + 3] - l[i + 1], t = Math.min(1, Math.max(0, ((x - l[i]) * dx + (z - l[i + 1]) * dz) / (dx * dx + dz * dz || 1)));
+      d = Math.min(d, Math.hypot(l[i] + dx * t - x, l[i + 1] + dz * t - z));
+    }
+    return d;
+  };
+  const wrong = new Set<number>(), R = 16;
+  for (const e of net.edges) if (e.level < 0 && UNDERPASS.has(e.way)) {
+    const at = samples(e.line, 4), x0 = Math.min(...at.map((p) => p.x)) - R - 20, x1 = Math.max(...at.map((p) => p.x)) + R + 20, z0 = Math.min(...at.map((p) => p.z)) - R - 20, z1 = Math.max(...at.map((p) => p.z)) + R + 20;
+    const streets = net.edges.filter((o) => o.level === 0 && o.cls !== 'walk' && !ramps.has(o.id) && o.line.some((v, i) => !(i & 1) && v > x0 && v < x1 && o.line[i + 1] > z0 && o.line[i + 1] < z1)).map((o) => ({ line: o.line, w: Math.min(Math.max(...profiles.half[o.id]) / 10, (o.fwd + o.back) * 1.75 + 2) + 1.5 }));
+    at.forEach((p, n) => {
+      const y = profiles.y[e.id][n] / 100;
+      for (let j = Math.floor((p.z - R - AREA.z0) / CELL); j <= (p.z + R - AREA.z0) / CELL; j++) for (let i = Math.floor((p.x - R - AREA.x0) / CELL); i <= (p.x + R - AREA.x0) / CELL; i++) {
+        const k = j * nx + i, x = AREA.x0 + (i + 0.5) * CELL, z = AREA.z0 + (j + 0.5) * CELL;
+        if (out[k] > S.island || deck[k] || wrong.has(k) || Math.hypot(x - p.x, z - p.z) > R || low(x, z) - y < 2.6 || streets.some((o) => far(o.line, x, z) < o.w)) continue;
+        wrong.add(k);
+      }
+    });
+  }
+  let front = [...wrong], left = front.length;
+  const turned = new Map<number, number>();
+  while (left > 0) {
+    const next: number[] = [], now = new Map<number, number>();
+    for (const k of front) {
+      const o = [1, -1, nx, -nx].map((d) => k + d).find((q) => (wrong.has(q) ? turned.has(q) : out[q] > S.island && out[q] !== S.water));
+      if (o === undefined) next.push(k);
+      else now.set(k, turned.get(o) ?? out[o]);
+    }
+    if (!now.size) break;
+    for (const [k, v] of now) turned.set(k, v);
+    (front = next), (left = front.length);
+  }
+  for (const k of wrong) out[k] = turned.get(k) ?? S.plaza;
+  // (and the way down to it is one, whatever the survey shows of its mouth)
+  for (const id of ramps) for (const p of samples(net.edges[id].line, 1)) for (let o = -3.4; o <= 3.4; o += 0.4) {
+    const k = Math.floor((p.z + p.dx * o - AREA.z0) / CELL) * nx + Math.floor((p.x - p.dz * o - AREA.x0) / CELL);
+    if (!deck[k] && out[k] !== S.water) out[k] = S.road;
+  }
+  log(`${(wrong.size / 4).toFixed(0)} m² over tunnels that are no street`);
+}
 
 // ---- cross-sections, on the labels: where the carriageway a line runs in begins and ends, and the pavements beside it
 export interface Section {
@@ -160,7 +230,7 @@ const sections: Section[] = net.edges.map((e) => {
 });
 log('cross-sections');
 
-// ---- under the bridges: the streets that pass there go on as wide as they are on either side
+// ---- under the bridges and viaducts: the streets that pass there go on as wide as they are on either side
 const med = (v: number[]) => (v.length ? v.slice().sort((a, b) => a - b)[Math.floor(v.length / 2)] : 0);
 let under = 0;
 const covered: { e: Edge; l: number; r: number; pl: number; pr: number }[] = [];
@@ -168,7 +238,7 @@ const neighbours = new Map<number, Edge[]>();
 for (const e of net.edges) for (const j of [e.a, e.b]) (neighbours.get(j) ?? neighbours.set(j, []).get(j)!).push(e);
 for (const e of net.edges) {
   if (e.level !== 0 || e.cls === 'walk' || e.cls === 'motorway') continue;
-  const at = samples(e.line, 4), below = at.map((p) => deck[index(p.x, p.z)] ?? 0);
+  const at = samples(e.line, 4), below = at.map((p) => over(index(p.x, p.z)));
   if (!below.some(Boolean)) continue;
   // (its own section where it is in the open, else that of the streets it joins)
   const open = [e, ...neighbours.get(e.a)!, ...neighbours.get(e.b)!].filter((q) => q.level === 0 && q.cls === e.cls);
@@ -176,7 +246,7 @@ for (const e of net.edges) {
   for (const q of open) {
     const s = sections[q.id], same = (q.line.at(-2)! - q.line[0]) * (e.line.at(-2)! - e.line[0]) + (q.line.at(-1)! - q.line[1]) * (e.line.at(-1)! - e.line[1]) > 0;
     samples(q.line, 4).forEach((p, i) => {
-      if (deck[index(p.x, p.z)] || !s.l[i]) return;
+      if (over(index(p.x, p.z)) || !s.l[i]) return;
       v.l.push(same ? s.l[i] : s.r[i]), v.r.push(same ? s.r[i] : s.l[i]), v.pl.push(same ? s.pl[i] : s.pr[i]), v.pr.push(same ? s.pr[i] : s.pl[i]);
     });
   }
@@ -192,7 +262,7 @@ const lay = (grow: (c: (typeof covered)[number]) => [number, number], kind: numb
     if (!g) continue;
     for (let j = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) if (g.data[j * g.nx + i] >= 128) {
       const k = Math.round((g.z0 - AREA.z0) / CELL + j) * nx + Math.round((g.x0 - AREA.x0) / CELL + i);
-      if (deck[k] && out[k] !== S.road) (out[k] = kind), under++;
+      if (over(k) && out[k] !== S.road) (out[k] = kind), under++;
     }
   }
 };

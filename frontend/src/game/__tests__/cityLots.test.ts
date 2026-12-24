@@ -50,7 +50,7 @@ describe('the ground round the buildings (tools/city/parcels.ts)', () => {
   it('keeps two parcels\' border at a kerb as low as the kerb', () => {
     const sheet = { y: new Int16Array(POINTS * POINTS), tiles: [] } as unknown as Sheet, S = 12800;
     const m = triangulate({
-      mid: KIND.lot, buildings: [], lines: [], bars: [], glyphs: [], props: [], runs: [],
+      mid: KIND.lot,
       borders: [
         { left: KIND.road, right: KIND.lot, closed: false, pts: [0, 3000, 6000, 3000] }, { left: KIND.road, right: KIND.tiled, closed: false, pts: [6000, 3000, S, 3000] },
         { left: KIND.tiled, right: KIND.lot, closed: false, pts: [6000, 3000, 6000, S] },
