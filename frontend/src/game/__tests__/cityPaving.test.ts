@@ -82,7 +82,7 @@ describe('where the road has been dug up', () => {
 
 describe('at the edge of a tile', () => {
   const up = (): [number, number, number] => [0, 1, 0], SIDE = 12800;
-  const m: Mesh2 = { x: Float64Array.of(0, SIDE, SIDE, 0), z: Float64Array.of(0, 0, SIDE, SIDE), y: new Float64Array(4), tri: Uint32Array.of(0, 1, 2, 0, 2, 3), kind: Uint8Array.of(KIND.road, KIND.road), raise: () => 0 };
+  const m: Mesh2 = { x: Float64Array.of(0, SIDE, SIDE, 0), z: Float64Array.of(0, 0, SIDE, SIDE), y: new Float64Array(4), tri: Uint32Array.of(0, 1, 2, 0, 2, 3), kind: Uint8Array.of(KIND.road, KIND.road), raise: () => 0, own: new Uint8Array(4) };
   /** what lies at a place (cm), of one mark */
   const covered = (l: Layer, mark: number, x: number, z: number) => {
     for (let i = 0; i < l.index.length; i += 3) {
