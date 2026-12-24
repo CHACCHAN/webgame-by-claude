@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Color, Matrix3, Texture } from 'three';
+import { Color, Matrix3, Mesh, MeshBasicMaterial, Texture } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
-import { prepareBindings, compileHeldScene } from './threeFixes';
+import { compileHeldScene, forgetShaders, keepShaders, prepareBindings } from './threeFixes';
 
 // Exercise three's installed clone, initial upload and shared-group paths. These
 // internal classes have no type declarations. Only the GPU backend is a stub.
@@ -36,6 +36,35 @@ describe('reusing shaders after a vehicle is evicted', () => {
     expect(uploads).toEqual([current, current, next, next]);
     for (const binding of first.bindings) expect(binding.texture).toBe(current);
     for (const binding of second.bindings) expect(binding.texture).toBe(next);
+  });
+});
+
+describe('shaders nobody draws with any more', () => {
+  it('keeps them, but for those of materials that were made for a world and went with it', async () => {
+    const { default: NodeManager } = await internal('nodes/NodeManager');
+    const nodes = new NodeManager({}, {});
+    const renderer = { _nodes: nodes } as unknown as WebGPURenderer;
+    keepShaders(renderer);
+    const light = new MeshBasicMaterial();
+    const draw = (key: number, material: MeshBasicMaterial, inShadowMap = false) => {
+      const drawn = { isRenderObject: true, initialCacheKey: key, object: new Mesh(undefined, material), material: inShadowMap ? light : material };
+      const state = nodes.nodeBuilderCache.get(key) ?? { usedTimes: 0 };
+      state.usedTimes++;
+      nodes.nodeBuilderCache.set(key, state);
+      nodes.get(drawn).nodeBuilderState = state;
+      return drawn;
+    };
+    const [car, street, wall] = [new MeshBasicMaterial(), new MeshBasicMaterial(), new MeshBasicMaterial()];
+    // (a street's shaders are kept while the town goes on: what is dropped and streamed in again finds them)
+    for (const gone of [draw(1, car), draw(2, street), draw(3, street, true)]) nodes.delete(gone);
+    expect([...nodes.nodeBuilderCache.keys()]).toEqual([1, 2, 3]);
+    const again = draw(2, street), shared = draw(4, wall), other = draw(4, car);
+    nodes.delete(again);
+    nodes.delete(shared);
+    forgetShaders(renderer, [street, wall]);
+    expect([...nodes.nodeBuilderCache.keys()]).toEqual([1, 4]);
+    nodes.delete(other);
+    expect([...nodes.nodeBuilderCache.keys()]).toEqual([1, 4]);
   });
 });
 
