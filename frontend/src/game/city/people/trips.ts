@@ -8,13 +8,13 @@
 //
 // What is decided here is worked out with + − × ÷ and Math.sqrt alone (`traffic/timetable.ts` says why).
 import { KIND as GROUND, SHEET, TILE, USE, type Sheet } from '../format';
-import { ALL_RED, BLINK, WALK_OVER, YELLOW } from '../signals';
+import { BLINK } from '../signals';
 import { roll } from '../traffic/timetable';
 import { BODY, BUILT, DOWN, Ground, RIM, SIDE, far, type Streets } from './ground';
 import type { Crowd } from './ease';
 import { hourly, type Places } from './places';
 import { KIND, MODE } from './told';
-import { LINK, SORT, Ways, walked, type Link } from './ways';
+import { HALT, LINK, SORT, Ways, green, walked, type Link } from './ways';
 
 /** s after its slot has begun nobody of a door is under way any more, nor of a place where one stands; how long before its slot such a party is thought of (it has to come there first) */
 export const LONGEST = 720, STAYED = 900, EARLY = 100;
@@ -34,8 +34,10 @@ const TRIES = 12;
 const FULL = 0.8;
 /** how many cross no crossing with a light on their way (fewer from a station), and one at most (the others two); s the longest red lasts */
 const NONE = 0.5, ONCE = 0.88, RED = 140;
-/** m of pavement whose people have come together at a crossing by the end of the red */
-const CROWD = 60;
+/** people a metre of the pavements on both sides from which on a crossing draws them, and at which it draws them most; how many of who come by take it then */
+const DRAWS = [0.15, 0.5], KEEN = 0.9;
+/** so many who meet on a crossing go in lanes, every other one for those who come the other way; m from lane to lane */
+const CROWD = 8, LANE = 0.74;
 /** m behind the strip a door is still one of its own; that of a big house (its forecourt between) */
 const BEHIND = 5, COURT = 26;
 /** how many more use the stairs of the underground or a station's door than a shop's */
@@ -224,13 +226,22 @@ const spot = { x: 0, z: 0, tx: 0, tz: 0, left: 0, right: 0, file: 0, on: 0 };
 const soft = (f: number) => (f <= 0 ? 0 : f >= 1 ? 1 : f * f * (3 - 2 * f));
 const EMPTY = new Float32Array(0), SHORT = new Int16Array(0);
 
-/** when somebody who comes to a crossing at `t` and needs `need` s to get over may step off (s of the clock); −1 = never */
-export function stepOff(c: { cycle: number; offset: number; split: number }, phase: number, t: number, need: number) {
-  const first = c.cycle * c.split, from = phase ? first : 0, end = (phase ? c.cycle - first : first) - YELLOW - ALL_RED - WALK_OVER;
+/** when somebody who comes to a crossing at `t` and needs `need` s to get over may step off (s of the clock); −1 = never. `on`: he is on his way over already (and goes on while it blinks) */
+export function stepOff(c: { cycle: number; offset: number; split: number }, phase: number, t: number, need: number, on = false) {
+  const from = phase ? c.cycle * c.split : 0, end = green(c, phase);
   if (need > end || end < BLINK + 2) return -1;
   const at = (((t + c.offset - from) % c.cycle) + c.cycle) % c.cycle;
-  return at + need <= end && at < end - BLINK ? t : t + c.cycle - at;
+  return at + need <= end && (on || at < end - BLINK) ? t : t + c.cycle - at;
 }
+/** a piece of a crossing with a light of its own (m from the kerb one comes from) */
+interface Part {
+  signal: number;
+  from: number;
+  to: number;
+}
+/** a crossing's pieces, seen from the end one comes from; whether one can wait between them */
+const partsOf = ({ signal, then }: Link, back: boolean, len: number): Part[] => (signal < 0 ? [] : !then ? [{ signal, from: 0, to: len }] : back ? [{ signal: then.signal, from: 0, to: len - then.to }, { signal, from: len - then.from, to: len }] : [{ signal, from: 0, to: then.from }, { signal: then.signal, from: then.to, to: len }]);
+const halts = ({ then }: Link) => then !== undefined && then.to - then.from >= HALT;
 
 export class Region {
   readonly ground: Ground;
@@ -245,6 +256,10 @@ export class Region {
   /** people a metre of the line, how much of a station's crowd they are; on the average of the next 40 m either way */
   readonly many: Float32Array;
   readonly station: Float32Array;
+  /** by link: how much a crossing with a light draws the people (0 … 1: from full pavement to full pavement), how fast one has to walk to get over (m/s); by its ends: people a second who come to cross there by night */
+  private readonly full: Float32Array;
+  private readonly brisk: Float32Array;
+  readonly come: Float32Array;
   private readonly on: Float32Array;
   private readonly back: Float32Array;
   /** steps to where the strip ends, along the line and against it */
@@ -266,6 +281,14 @@ export class Region {
     ({ many: this.many, station: this.station } = places.crowd(this.ground, this.ways));
     (this.restOn = new Int16Array(this.ways.n)), (this.restBack = new Int16Array(this.ways.n)), (this.spot = new Int32Array(this.ways.n));
     (this.on = this.ahead(1, this.restOn)), (this.back = this.ahead(-1, this.restBack));
+    const { links } = this.ways, { controllers } = streets.roads;
+    (this.full = new Float32Array(links.length)), (this.brisk = new Float32Array(links.length)), (this.come = new Float32Array(2 * links.length));
+    links.forEach((l, i) => {
+      if (l.signal < 0) return;
+      const parts = partsOf(l, false, far(l.bx - l.ax, l.bz - l.az)), needs = (from: number, to: number, s: number) => (to - from + 1.2) / (s - 5.5), greens = parts.map((p) => green(controllers[p.signal >> 1], p.signal & 1));
+      this.full[i] = Math.min(1, Math.max(0, (Math.min(Math.max(this.on[l.g], this.back[l.g]), Math.max(this.on[l.h], this.back[l.h])) - DRAWS[0]) / (DRAWS[1] - DRAWS[0]))) * (halts(l) ? 0.5 : 1);
+      this.brisk[i] = halts(l) ? Math.max(...parts.map((p, k) => needs(p.from, p.to, greens[k]))) : needs(0, parts[parts.length - 1].to, Math.min(...greens));
+    });
     this.open();
     this.stand();
     this.ground.forget();
@@ -376,7 +399,7 @@ export class Region {
    */
   private flow() {
     const { ways: w, doors, many } = this, M = SIDE / COUNT, E = SIDE / GROUP, cell = (g: number) => Math.floor(w.z[g] / COUNT) * M + Math.floor(w.x[g] / COUNT);
-    const want = new Float64Array(M * M), got = new Float64Array(M * M), over = new Float64Array(E * E), all = new Float64Array(E * E), at = [0], cells: number[] = [], secs: number[] = [];
+    const want = new Float64Array(M * M), got = new Float64Array(M * M), over = new Float64Array(E * E), all = new Float64Array(E * E), at = [0], cells: number[] = [], secs: number[] = [], cross: number[] = [];
     for (let g = 0; g < w.n; g++) if (w.a[g] <= w.b[g] && w.x[g] > 0 && w.z[g] > 0 && w.x[g] < SIDE && w.z[g] < SIDE) want[cell(g)] += many[g] * (1 - STANDING);
     const spend = (c: number, s: number) => {
       const k = cells.length - 1;
@@ -394,6 +417,7 @@ export class Region {
           for (let i = 0; i < l.n; i++) spend(cell(g), 1 / PACE / tries[q]), (g = w.step(g, l.dir));
           // (at a light as long as one waits there on the average)
           if (l.link >= 0 && w.links[l.link].signal >= 0) spend(cell(g), (0.25 * RED) / tries[q]);
+          if (l.link >= 0 && w.links[l.link].kind === LINK.zebra) cross.push(q, 2 * l.link + (l.back ? 1 : 0));
         }
       }
       at.push(cells.length);
@@ -412,6 +436,7 @@ export class Region {
         if (all[e] > 0) d.rate *= over[e] / all[e];
       }
     }
+    for (let k = 0; k < cross.length; k += 2) this.come[cross[k + 1]] += (doors[cross[k]].rate * HEADS) / tries[cross[k]];
   }
 
   /**
@@ -513,7 +538,7 @@ export class Region {
   /** Which way somebody goes who steps out of door `q` at `at` and walks `v` m/s; null when there is none, or when he is gone by `now` whatever it is. */
   private way(q: number, key: number, v: number, at: number, now: number) {
     const { g, station } = this.doors[q], on = this.on[g], sum = on + this.back[g], lights = roll(key, 0x78, 3), most = lights < NONE - 0.3 * station ? 0 : lights < ONCE ? 1 : 2, plan = v * (55 + 170 * roll(key, 0x78, 1));
-    if (!sum || at + (1.35 * (1.35 * plan + 60) + 60) / v + most * RED < now) return null;
+    if (!sum || at + (1.35 * (1.35 * plan + 60) + 60) / v + (most + 1) * RED < now) return null;
     return this.route(g, roll(key, 0x78, 2) * sum < on ? 1 : -1, plan, key, q, most);
   }
   /** A party that steps out of door `q` at `at`; null when it finds no way or is gone by `now`. */
@@ -566,7 +591,7 @@ export class Region {
     };
     for (const l of plan.legs) {
       steps += l.n;
-      if (l.link >= 0) (steps += 20), (held += w.links[l.link].signal >= 0 ? controllers[w.links[l.link].signal >> 1].cycle : 0);
+      if (l.link >= 0) (steps += 20), (held += w.links[l.link].signal >= 0 ? controllers[w.links[l.link].signal >> 1].cycle * (halts(w.links[l.link]) ? 2.2 : 1) : 0);
       for (let i = 0; i < l.n; i += 8) see(w.step(l.g, l.dir * i));
       see(w.step(l.g, l.dir * l.n));
     }
@@ -611,12 +636,14 @@ export class Region {
         }
         // (rather to where there are more people, and no more than two lights a way)
         const there = l.kind === LINK.mouth || l.kind === LINK.kerb ? (leg.dir > 0 ? A : B) : l.kind === LINK.over ? (leg.dir > 0 ? B : A) : l.kind === LINK.end && from ? (l.out > 0 ? B : A) : Math.max(A, B);
-        if (!there || (l.signal >= 0 && lights >= most)) continue;
+        // (one more than that where it draws them: from one full pavement to another)
+        const full = this.full[k >> 1], stops = halts(l) ? 2 : 1;
+        if (!there || (l.signal >= 0 && lights + stops > most + (full && r() < full ? 1 : 0))) continue;
         // (off the carriageway again before it ends, or he has to go in somewhere)
         // (and out of a street that ends)
         const must = (l.kind === LINK.kerb && from && (len > plan - 12 || (leg.dir > 0 ? restOn : restBack)[g] < 16)) || (l.kind === LINK.end && !from);
         const draw = must ? 1 : DRAW[l.kind] * Math.min(1.3, (2 * there) / (there + ahead + 1e-9));
-        if (r() >= draw) continue;
+        if (r() >= draw + (KEEN - draw) * full) continue;
         let on2 = leg.dir;
         if (l.kind === LINK.over) on2 = -leg.dir;
         else if (l.kind === LINK.end && from) on2 = -l.out;
@@ -624,7 +651,7 @@ export class Region {
           // (over it: on the way one was going, or back along the other side, as many as go there)
           const cos = w.nx[g] * w.nx[to] + w.nz[g] * w.nz[to] < 0 ? -leg.dir : leg.dir, keep = 0.68 * (cos > 0 ? A : B), other = 0.32 * (cos > 0 ? B : A);
           on2 = r() * (keep + other) < keep ? cos : -cos;
-          if (l.signal >= 0) lights++;
+          if (l.signal >= 0) lights += stops;
         }
         (leg.link = k >> 1), (leg.back = from), (last = k >> 1), (since = 0);
         legs.push({ g: to, n: 0, dir: on2, link: -1, back: false }), (g = to), (gone = true);
@@ -640,75 +667,15 @@ export class Region {
 
   /** From samples to a line on the ground and a timetable. False when the party is gone by `now`, or cannot go that way. */
   private lay(p: Party, now: number, hour: string): boolean {
-    const { ways: w } = this, { v, heads, key } = p, { legs, from, to, stand } = p.plan!, controllers = this.streets.roads.controllers;
+    const plan = p.plan!;
     p.plan = null;
-    // most keep to the left, not all
-    const r = (c: number) => roll(key, 0x7a, c), left = r(1) < 0.7 ? 0.42 + 0.58 * r(2) : r(2), half = heads > 1 ? 0.36 : 0;
-    raw.n = 0;
-    const holds: Hold[] = [];
-    const deep = (p.deep = INSIDE + FILE_OF * (heads - 1));
-    p.stairs = (from.stairs ? 1 : 0) | (to.stairs ? 2 : 0);
-    put(from.x - from.ux * deep, from.z - from.uz * deep, 0, 0, 1), put(from.x, from.z, 0, 0, 1), put(from.x + from.ux * 0.7, from.z + from.uz * 0.7, 0, 0, 1);
-    let clock = p.start, walked = 0;
-    legs.forEach((l, q) => {
-      const link: Link | null = l.link >= 0 ? w.links[l.link] : null, before = q ? legs[q - 1] : null, was = before && before.link >= 0 ? w.links[before.link] : null, last = q === legs.length - 1;
-      const stay = stand && q === 0 ? stand : null, begun = stand && q === 1 ? stand : null;
-      // (the turns are cut short: out of a door, off a crossing, towards either)
-      const o0 = w.lo[l.g] + (l.dir > 0 ? left : 1 - left) * (w.hi[l.g] - w.lo[l.g]);
-      const cutA = !q ? Math.round(1 + 0.5 * Math.min(6, Math.abs(from.deep - o0))) : was ? CUT[was.kind][1] : 1;
-      const cutB = last ? Math.round(1 + 0.5 * Math.min(6, Math.abs(to.deep - o0))) : link ? CUT[link.kind][0] : 1;
-      this.arc(l, Math.min(cutA, Math.floor(l.n / 2)), Math.min(cutB, Math.floor(l.n / 2)), left, half, stay ? stay.s.o : begun ? begun.s.o : NaN, stay ? 1 : begun ? -1 : 0, was?.kind === LINK.mouth ? was.wide / 2 : 9, link?.kind === LINK.mouth ? link.wide / 2 : 9, clock + (walked + (q ? 0 : from.deep)) / v, v, stand?.s, hour);
-      walked += l.n;
-      if (stay) {
-        const g = stay.s.g, o = stay.s.o, x = w.x[g] + w.nx[g] * o, z = w.z[g] + w.nz[g] * o, [tx, tz] = [-w.nz[g] * l.dir, w.nx[g] * l.dir];
-        put(x, z, 0.1, 0.1, 0);
-        // (the window is behind the houses' line; who reads stands with his back to it or looks along the street)
-        const look = stay.s.mode === MODE.look, side = r(3) < 0.6 ? -1 : 0;
-        clock = p.start + stay.lasts - walked / v;
-        holds.push({ at: raw.n - 1, over: 0, link: null, lasts: stay.lasts, wait: 0, room: 9, mode: stay.s.mode, fx: look ? w.nx[g] : side ? -w.nx[g] : tx, fz: look ? w.nz[g] : side ? -w.nz[g] : tz });
-      }
-      if (link && link.kind === LINK.zebra) {
-        const sign = l.back ? -1 : 1, ax = l.back ? link.bx : link.ax, az = l.back ? link.bz : link.az, bx = l.back ? link.ax : link.bx, bz = l.back ? link.az : link.bz, len = far(bx - ax, bz - az), cx = (bx - ax) / len, cz = (bz - az) / len;
-        const room = Math.max(0, link.wide / 2 - 0.45 - half);
-        let lane = (2 * left - 1) * room * (0.6 + 0.4 * r(20 + q)), row = 0.4, lateral = lane;
-        const signal = link.signal;
-        if (signal >= 0) {
-          // where one waits: the first at the kerb, who comes later behind them, over the whole width
-          const c = controllers[signal >> 1], there = clock + (walked + 3) / v, go = stepOff(c, signal & 1, there, len / v + 1.5);
-          if (go > there) {
-            const red = c.cycle * 0.6, rank = (this.many[l.g] * CROWD * Math.max(0, red - (go - there))) / red + 0.8 * r(30 + q), wide = Math.max(2, Math.floor((link.wide + 0.6) / 0.85));
-            row = 0.45 + 0.85 * Math.min(Math.max(0, Math.floor((sign > 0 ? link.da : link.db) / 0.85) - 1), Math.floor(rank / wide)) + 0.3 * r(40 + q);
-            // (each where there is room yet: by the golden section, who comes next to him is far beside him; many of them also stand beside the crossing)
-            const e = rank * 0.618034 + 0.12 * r(50 + q), u = 2 * (e - Math.floor(e)) - 1;
-            // (over it they go beside each other as they stood)
-            (lateral = (link.wide / 2 + Math.min(1.2, 0.2 + rank * 0.03)) * u), (lane = room * (0.6 * u + 0.4 * (2 * left - 1)));
-            clock = go - (walked + 3) / v;
-          }
-        }
-        // (the kerb is a line of its own: seldom straight, seldom square to the crossing)
-        const at = (along: number, side: number, on: number) => put(ax + cx * along + cz * side, az + cz * along - cx * side, on ? room - lane + 0.2 : 0.2, on ? room + lane + 0.2 : 0.2, 0, on);
-        const kerb = (x: number, z: number, side: number, d: number) => {
-          let k = -1.5;
-          while (k < 3.5 && this.ground.kindAt(x + cz * side + d * cx * k, z - cx * side + d * cz * k) === GROUND.road) k += 0.25;
-          return k;
-        }, ka = kerb(ax, az, lane, -1), kb = kerb(bx, bz, lane, 1);
-        at(-kerb(ax, az, lateral, -1) - row, lateral, 0);
-        const hold: Hold = { at: raw.n - 1, over: 0, link, lasts: 0, wait: 0.3 + 0.9 * r(60 + q) + 0.35 * row, room: row - 0.25, mode: r(70 + q) < 0.3 ? MODE.phone : MODE.wait, fx: cx, fz: cz };
-        at(-ka + 0.05, lane, l.link + 1);
-        for (let k = 2.4; k > 0; k -= 0.8) if (len + kb - k > 1) at(len + kb - k, lane, l.link + 1);
-        at(len + kb - 0.05, lane, l.link + 1);
-        hold.over = raw.n - 1;
-        if (signal >= 0) holds.push(hold);
-        // (on to the strip there, which may be a hand's breadth behind the kerb)
-        const g = legs[q + 1].g;
-        at(len + kb + Math.min(0.8, Math.max(0.1, (w.lo[g] + w.hi[g]) / 2)), lane, 0);
-        walked += len + 3;
-      }
-    });
-    put(to.x + to.ux * 0.7, to.z + to.uz * 0.7, 0, 0, 1), put(to.x, to.z, 0, 0, 1), put(to.x - to.ux * deep, to.z - to.uz * deep, 0, 0, 1);
-    if (!this.draw(p, holds)) return false;
+    // (who has a long crossing before him walks as fast as its light wants it)
+    for (const l of plan.legs) if (l.link >= 0) p.v = Math.min(1.75, Math.max(p.v, this.brisk[l.link]));
+    // (where something stands in a corner he goes round that corner, he does not cut it)
+    const holds = this.line(p, plan, hour, false) ?? this.line(p, plan, hour, true);
+    if (!holds) return false;
     // when: from stop to stop
-    const { s, n } = p;
+    const { v, s, n } = p;
     let t = 0, d = 0, rest = 0;
     const leg = (upTo: number, stop: number) => {
       const D = upTo - d, a = rest / (2 * START), b = stop / (2 * STOP), full = v * v * (a + b);
@@ -718,14 +685,15 @@ export class Region {
     };
     for (const h of holds) {
       const at = s[h.at], far = at - d, arrive = t + far / v + (rest * v) / (2 * START);
-      if (h.link) {
-        const c = controllers[h.link.signal >> 1], need = (s[h.over] - at + (p.heads > 2 ? 0.95 : 0)) / v + 0.6, begins = p.start + arrive, go = stepOff(c, h.link.signal & 1, begins, need + 0.4);
+      if (h.parts) {
+        // (from where he waits to the kerb, and what who walks behind him needs)
+        const lead = Math.max(0, s[h.over] - at - h.parts[h.parts.length - 1].to), more = (p.heads > 1 ? 0.95 * ((p.heads - 1) >> (p.file[h.over] > 0.5 ? 0 : 1)) : 0) / v + 0.6, begins = p.start + arrive, go = this.leave(h.parts, begins, v, lead, more + 0.4);
         if (go === begins) continue;
         if (go < 0) return false;
         leg(at, 1);
         const off = Math.max(go - p.start, t) + h.wait;
         // (whoever is held up behind the others goes only if it is still enough)
-        t = stepOff(c, h.link.signal & 1, p.start + off, need + v / (2 * START)) - p.start;
+        t = this.leave(h.parts, p.start + off, v, lead, more + v / (2 * START)) - p.start;
         if (t < off) t = off;
       } else {
         leg(at, 1);
@@ -737,6 +705,110 @@ export class Region {
     leg(s[n - 1], 0);
     p.end = p.start + t;
     return p.end > now - 4;
+  }
+  /** A party's line on the ground, and where on it it may have to stop; null when nobody can go that way. `tight`: the corners are not cut. */
+  private line(p: Party, { legs, from, to, stand }: Plan, hour: string, tight: boolean): Hold[] | null {
+    const { ways: w } = this, { heads, key, v } = p, controllers = this.streets.roads.controllers;
+    // most keep to the left, not all
+    const r = (c: number) => roll(key, 0x7a, c), left = r(1) < 0.7 ? 0.42 + 0.58 * r(2) : r(2), half = heads > 1 ? 0.36 : 0;
+    raw.n = 0;
+    const holds: Hold[] = [], cut = (samples: number) => (tight ? Math.min(1, samples) : samples);
+    const deep = (p.deep = INSIDE + FILE_OF * (heads - 1)), out = (d: Door) => (d.stairs ? DOWN + 0.6 : 0.7);
+    p.stairs = (from.stairs ? 1 : 0) | (to.stairs ? 2 : 0);
+    // (up the stairs and clear of the walls beside them)
+    put(from.x - from.ux * deep, from.z - from.uz * deep, 0, 0, 1), put(from.x, from.z, 0, 0, 1), put(from.x + from.ux * out(from), from.z + from.uz * out(from), 0, 0, 1);
+    let clock = p.start, walked = 0;
+    legs.forEach((l, q) => {
+      const link: Link | null = l.link >= 0 ? w.links[l.link] : null, before = q ? legs[q - 1] : null, was = before && before.link >= 0 ? w.links[before.link] : null, last = q === legs.length - 1;
+      const stay = stand && q === 0 ? stand : null, begun = stand && q === 1 ? stand : null;
+      // (the turns are cut short: out of a door, off a crossing, towards either)
+      const o0 = w.lo[l.g] + (l.dir > 0 ? left : 1 - left) * (w.hi[l.g] - w.lo[l.g]);
+      const cutA = cut(!q ? Math.round(1 + 0.5 * Math.min(6, Math.abs(from.deep - o0))) : was ? CUT[was.kind][1] : 1);
+      const cutB = cut(last ? Math.round(1 + 0.5 * Math.min(6, Math.abs(to.deep - o0))) : link ? CUT[link.kind][0] : 1);
+      this.arc(l, Math.min(cutA, Math.floor(l.n / 2)), Math.min(cutB, Math.floor(l.n / 2)), left, half, stay ? stay.s.o : begun ? begun.s.o : NaN, stay ? 1 : begun ? -1 : 0, was?.kind === LINK.mouth ? was.wide / 2 : 9, link?.kind === LINK.mouth ? link.wide / 2 : 9, clock + (walked + (q ? 0 : from.deep)) / v, v, stand?.s, hour);
+      walked += l.n;
+      if (stay) {
+        const g = stay.s.g, o = stay.s.o, x = w.x[g] + w.nx[g] * o, z = w.z[g] + w.nz[g] * o, [tx, tz] = [-w.nz[g] * l.dir, w.nx[g] * l.dir];
+        put(x, z, 0.1, 0.1, 0);
+        // (the window is behind the houses' line; who reads stands with his back to it or looks along the street)
+        const look = stay.s.mode === MODE.look, side = r(3) < 0.6 ? -1 : 0;
+        clock = p.start + stay.lasts - walked / v;
+        holds.push({ at: raw.n - 1, over: 0, parts: null, lasts: stay.lasts, wait: 0, room: 9, mode: stay.s.mode, fx: look ? w.nx[g] : side ? -w.nx[g] : tx, fz: look ? w.nz[g] : side ? -w.nz[g] : tz });
+      }
+      if (link && link.kind === LINK.zebra) {
+        const sign = l.back ? -1 : 1, ax = l.back ? link.bx : link.ax, az = l.back ? link.bz : link.az, bx = l.back ? link.ax : link.bx, bz = l.back ? link.az : link.bz, len = far(bx - ax, bz - az), cx = (bx - ax) / len, cz = (bz - az) / len;
+        // how many come to cross here, and from the other side; a crowd goes over in lanes, theirs between ours, more of them to the left
+        const end = 2 * l.link + (l.back ? 1 : 0), hours = hourly(hour, this.station[l.g]), come = this.come[end] * hours, parts = partsOf(link, l.back, len), halt = halts(link), first = halt ? parts.slice(0, 1) : parts;
+        const crowd = (come + this.come[end ^ 1] * hours) * (parts.length ? RED : 30) > CROWD, lanes = Math.floor((link.wide + 0.4) / LANE), room = crowd ? (lanes * LANE) / 2 : Math.max(0, link.wide / 2 - 0.45 - half);
+        const across = (u: number) => {
+          if (!crowd) return room * (0.6 * u + 0.4 * (2 * left - 1));
+          const own = (lanes + (sign > 0 ? 0 : 1)) & 1, t = Math.min(1, Math.max(-1, 0.7 * u + 0.4 * (2 * left - 1)));
+          let k = 2 * Math.round(((sign * t + 1) * lanes * 0.5 - own) / 2) + own;
+          while (k > lanes) k -= 2;
+          return sign * (Math.max(k, own) * LANE - room) + 0.16 * (r(80 + q) - 0.5);
+        };
+        let lane = crowd ? across(2 * r(20 + q) - 1) : (2 * left - 1) * room * (0.6 + 0.4 * r(20 + q)), row = 0.4, lateral = lane, rank = 0;
+        const wide = Math.max(2, Math.floor((link.wide + 0.6) / 0.85));
+        if (parts.length) {
+          // where one waits: the first at the kerb, who comes later behind them, over the whole width
+          const c = controllers[parts[0].signal >> 1], there = clock + (walked + 3) / v, go = this.leave(first, there, v, 0, 1.5);
+          if (go > there) {
+            rank = come * Math.max(0, c.cycle - green(c, parts[0].signal & 1) + BLINK - (go - there)) + 0.8 * r(30 + q);
+            row = 0.45 + 0.85 * Math.min(Math.max(0, Math.floor((sign > 0 ? link.da : link.db) / 0.85) - 1), Math.floor(rank / wide)) + 0.3 * r(40 + q);
+            // (each where there is room yet: by the golden section, who comes next to him is far beside him; many of them also stand beside the crossing)
+            const e = rank * 0.618034 + (rank < 1 ? 1 : 0.12) * r(50 + q), u = 2 * (e - Math.floor(e)) - 1;
+            // (over it they go beside each other as they stood)
+            (lateral = (link.wide / 2 + Math.min(1.6, 0.2 + rank * 0.035)) * u), (lane = across(u));
+            clock = go - (walked + 3) / v;
+          }
+        }
+        // (the kerb is a line of its own: seldom straight, seldom square to the crossing)
+        const at = (along: number, side: number, on: number) => put(ax + cx * along + cz * side, az + cz * along - cx * side, on ? room - lane + 0.2 : 0.2, on ? room + lane + 0.2 : 0.2, crowd && on ? 1 : 0, on);
+        const kerb = (x: number, z: number, side: number, d: number) => {
+          let k = -1.5;
+          while (k < 3.5 && this.ground.kindAt(x + cz * side + d * cx * k, z - cx * side + d * cz * k) === GROUND.road) k += 0.25;
+          return k;
+        }, ka = kerb(ax, az, lane, -1), kb = kerb(bx, bz, lane, 1);
+        at(-kerb(ax, az, lateral, -1) - row, lateral, 0);
+        const mode = r(70 + q) < 0.3 ? MODE.phone : MODE.wait, hold: Hold = { at: raw.n - 1, over: 0, parts: first, lasts: 0, wait: 0.3 + 0.9 * r(60 + q) + 0.35 * row, room: row - 0.25, mode, fx: cx, fz: cz };
+        at(-ka + 0.05, lane, l.link + 1);
+        if (halt) {
+          // (on the island he waits again, if the second light says so: behind who came before him)
+          const [p, { signal, from, to }] = parts, back = 0.4 + 0.85 * Math.min(Math.max(0, Math.floor((from - p.to) / 0.85) - 1), Math.floor(rank / wide)) + 0.2 * r(41 + q);
+          at(p.to + 0.2, lane, l.link + 1), (hold.over = raw.n - 1), holds.push(hold);
+          at(from - back, lane, l.link + 1), holds.push({ ...hold, at: raw.n - 1, parts: [{ signal, from: 0, to: to - from }], wait: 0.3 + 0.7 * r(61 + q) + 0.35 * back, room: back - 0.25 });
+        }
+        for (let k = 2.4; k > 0; k -= 0.8) if (len + kb - k > 1) at(len + kb - k, lane, l.link + 1);
+        at(len + kb - 0.05, lane, l.link + 1);
+        if (parts.length && !halt) holds.push(hold);
+        if (parts.length) holds[holds.length - 1].over = raw.n - 1;
+        // (on to the strip there, which may be a hand's breadth behind the kerb)
+        const g = legs[q + 1].g;
+        at(len + kb + Math.min(0.8, Math.max(0.1, (w.lo[g] + w.hi[g]) / 2)), lane, 0);
+        walked += len + 3;
+      }
+    });
+    put(to.x + to.ux * out(to), to.z + to.uz * out(to), 0, 0, 1), put(to.x, to.z, 0, 0, 1), put(to.x - to.ux * deep, to.z - to.uz * deep, 0, 0, 1);
+    return this.draw(p, holds, tight) ? holds : null;
+  }
+
+  /**
+   * When somebody who is before a crossing at `t` may set off (s of the clock), so that he goes over each part of it in the
+   * time of its light and need not stop between them; `lead`: m from where he is to the kerb, `more`: s to spare. −1 = never.
+   */
+  private leave(parts: readonly Part[], t: number, v: number, lead: number, more: number) {
+    const { controllers } = this.streets.roads;
+    for (let n = 0; n < 5; n++) {
+      let go = t;
+      for (let k = 0; k < parts.length; k++) {
+        const { signal, from, to } = parts[k], at = k ? go + (lead + from) / v : go, q = stepOff(controllers[signal >> 1], signal & 1, at, (k ? to - from : lead + to) / v + more, k > 0);
+        if (q < 0) return -1;
+        if (q > at) go += q - at;
+      }
+      if (go - t < 1e-3) return t;
+      t = go;
+    }
+    return -1;
   }
 
   /** The samples of a leg as places: across where the party likes to walk, never beside the strip. */
@@ -797,7 +869,7 @@ export class Region {
   }
 
   /** The rough line made into a way: places at equal distances, the corners rounded. */
-  private draw(p: Party, holds: Hold[]): boolean {
+  private draw(p: Party, holds: Hold[], tight: boolean): boolean {
     const { x, z, l, r, f, on, d } = raw;
     let L = 0;
     dense(holds);
@@ -815,7 +887,7 @@ export class Region {
       p.on[i] = on[k] === on[k - 1] ? on[k] : 0;
     }
     for (const o of holds) (o.at = Math.round(d[o.at] / h)), (o.over = Math.round(d[o.over] / h));
-    for (let q = 0; q < 6; q++) for (let i = 1, a = X[0], b = Z[0]; i < n - 1; i++) {
+    for (let q = tight ? 4 : 0; q < 6; q++) for (let i = 1, a = X[0], b = Z[0]; i < n - 1; i++) {
       const u = X[i], w = Z[i];
       (X[i] = (a + 2 * u + X[i + 1]) / 4), (Z[i] = (b + 2 * w + Z[i + 1]) / 4), (a = u), (b = w);
     }
@@ -854,7 +926,8 @@ interface Hold {
   /** the place where one stands and where one is over (index into the rough line, then into the way) */
   at: number;
   over: number;
-  link: Link | null;
+  /** what he goes over from there, each with its light (null: he only stands there, for `lasts` s) */
+  parts: Part[] | null;
   lasts: number;
   /** s after the light has changed */
   wait: number;

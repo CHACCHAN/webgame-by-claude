@@ -147,7 +147,10 @@ export function rules(survey: Survey, cast: Cast, ticks: readonly Tick[]) {
   const links: { mouth: boolean; signal: number; ax: number; az: number; ux: number; uz: number; long: number; wide: number }[] = [];
   for (const r of cast.regions.values()) for (const l of r?.ways.links ?? []) if (l.kind === LINK.zebra || l.kind === LINK.mouth) {
     const long = Math.hypot(l.bx - l.ax, l.bz - l.az);
-    links.push({ mouth: l.kind === LINK.mouth, signal: l.signal, ax: l.ax + r!.ground.x0, az: l.az + r!.ground.z0, ux: (l.bx - l.ax) / long, uz: (l.bz - l.az) / long, long, wide: l.kind === LINK.mouth ? 3.2 : l.wide + 0.7 });
+    const ux = (l.bx - l.ax) / long, uz = (l.bz - l.az) / long, part = (signal: number, from: number, to: number) => void links.push({ mouth: l.kind === LINK.mouth, signal, ax: l.ax + r!.ground.x0 + ux * from, az: l.az + r!.ground.z0 + uz * from, ux, uz, long: to - from, wide: l.kind === LINK.mouth ? 3.2 : l.wide + 0.7 });
+    // (each half of a long one by its own light)
+    if (l.then) part(l.signal, 0, l.then.from), part(l.then.signal, l.then.to, long);
+    else part(l.signal, 0, long);
   }
   // (through a door one goes through the wall)
   const doors = new Map<number, number[]>(), cellOf = (x: number, z: number) => Math.floor(z) * 65536 + Math.floor(x);

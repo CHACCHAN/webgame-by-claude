@@ -10,6 +10,7 @@
 import { KIND } from '../format';
 import { FRONT, KERB } from './told';
 import { BUILT, CELL, SIDE, far, type Ground, type Streets } from './ground';
+import { ALL_RED, WALK_OVER, YELLOW } from '../signals';
 
 /** m between two samples; the outermost places looked at across the line, and the step between them */
 export const STEP = 1;
@@ -30,13 +31,19 @@ const OWN = 1.75, BROAD = 5;
 const DRIVE = 9;
 /** samples: in a tarred yard wider than this vehicles can stand right behind its edge (`traffic/parking.ts`: a bay is 5.2 m deep) */
 const BAYS = 5;
+/** s the people of a phase have from the beginning of their green to the end of its blinking */
+export const green = (c: { cycle: number; split: number }, phase: number) => (phase ? c.cycle - c.cycle * c.split : c.cycle * c.split) - YELLOW - ALL_RED - WALK_OVER;
+/** m/s: so fast everybody goes over a long crossing who has to */
+export const BRISK = 1.25;
 /** m: the least radius people turn in where there is room */
 const TIGHT = 0.9;
 /** what runs along a line: nothing to walk on, a pavement, the edge of a street in use, a street without traffic */
 export const SORT = { none: 0, pavement: 1, edge: 2, lane: 3 } as const;
 
-/** m: how long a crossing without a light may be over a street in use, and over one nobody drives through; the widest street people cross anywhere */
-const PLAIN = 8.5, QUIET = 14, OVER = 9.5;
+/** m: how long a way over a side street in use may be, over one nobody drives through, a painted crossing without a light over either; the widest street people cross anywhere */
+const PLAIN = 8.5, QUIET = 14, PAINTED = 16, OVER = 9.5;
+/** m: how deep an island in the middle of a carriageway is at most, over which a crossing goes on; and at least, for people to wait on it */
+export const ISLE = 9, HALT = 1.6;
 /**
  * LINK.zebra: a crossing (`signal`: controller · 2 + phase of its light, −1 = none); mouth: straight on over a side street;
  * over: across a street nobody drives through; kerb: from its pavement to the carriageway beside it; end: out of the end of
@@ -62,6 +69,8 @@ export interface Link {
   kb: number;
   da: number;
   db: number;
+  /** a crossing whose two halves follow lights of their own: that of the second half (from g's end), and the edges of the island between them (m from that end) */
+  then?: { signal: number; from: number; to: number };
 }
 
 export class Ways {
@@ -384,50 +393,68 @@ export class Ways {
     };
     for (let k = 0; k < zebras.length; k++) {
       if (done[k]) continue;
-      const q = zebras[k], parts = [k], reach: number[] = [], ends: number[] = [];
+      const q = zebras[k], parts = [k], reach: number[] = [], ends: number[] = [], on = (o: (typeof zebras)[0]) => (o.x - q.x) * q.ux + (o.z - q.z) * q.uz;
       done[k] = 1;
       for (const d of [-1, 1]) {
         let out = q.half, g = end(k, d);
-        for (let hops = 0; g < 0 && hops < 3; hops++) {
-          // on over the island
+        for (let hops = 0; hops < 3; hops++) {
+          // on over the island (which may have an edge of its own to walk along)
           let next = -1, least = 12;
           const px = q.x + d * q.ux * out, pz = q.z + d * q.uz * out;
+          if (g >= 0 && !this.isle(px, pz, d * q.ux, d * q.uz)) break;
           zebras.forEach((o, i) => {
             if (done[i] || (o.ux * q.ux + o.uz * q.uz) ** 2 < 0.9) return;
-            const on = ((o.x - px) * q.ux + (o.z - pz) * q.uz) * d, off = (o.x - px) * q.uz - (o.z - pz) * q.ux;
-            if (on - o.half > -1 && on - o.half < least && off * off < 6.25) (least = on - o.half), (next = i);
+            const m = ((o.x - px) * q.ux + (o.z - pz) * q.uz) * d - o.half, off = (o.x - px) * q.uz - (o.z - pz) * q.ux;
+            if (m > -1 && m < least && off * off < 6.25) (least = m), (next = i);
           });
           if (next < 0) break;
           const o = zebras[next];
           (done[next] = 1), parts.push(next);
-          out = ((o.x - q.x) * q.ux + (o.z - q.z) * q.uz) * d + o.half;
+          out = on(o) * d + o.half;
           g = end(next, (o.ux * q.ux + o.uz * q.uz) * d > 0 ? 1 : -1);
         }
         ends.push(g), reach.push(out);
       }
       if (ends[0] < 0 || ends[1] < 0 || ends[0] === ends[1]) continue;
       const ax = q.x - q.ux * reach[0], az = q.z - q.uz * reach[0], bx = q.x + q.ux * reach[1], bz = q.z + q.uz * reach[1], len = reach[0] + reach[1], wide = Math.min(...parts.map((p) => zebras[p].wide));
-      let signal = -1, least = 7 * 7;
-      for (const l of lights) {
-        if ((l.fx * q.ux + l.fz * q.uz) ** 2 < 0.75) continue;
-        const d = Math.min((l.x - ax) ** 2 + (l.z - az) ** 2, (l.x - bx) ** 2 + (l.z - bz) ** 2);
-        if (d < least) (least = d), (signal = l.controller * 2 + l.phase);
+      // (each part follows the light at one of its ends)
+      const lit = (o: (typeof zebras)[0]) => {
+        let signal = -1, least = 7 * 7;
+        for (const l of lights) {
+          if ((l.fx * q.ux + l.fz * q.uz) ** 2 < 0.75) continue;
+          const d = Math.min((l.x - o.x + o.ux * o.half) ** 2 + (l.z - o.z + o.uz * o.half) ** 2, (l.x - o.x - o.ux * o.half) ** 2 + (l.z - o.z - o.uz * o.half) ** 2);
+          if (d < least) (least = d), (signal = l.controller * 2 + l.phase);
+        }
+        return signal >= 0 && streets.roads.controllers[signal >> 1]?.cycle ? signal : -1;
+      };
+      let signal = -1, then: Link['then'], edge = 0, many = 0;
+      for (const o of parts.map((p) => zebras[p]).sort((a, b) => on(a) - on(b))) {
+        const s = lit(o), m = on(o) + reach[0];
+        if (s >= 0 && signal >= 0 && s !== (then?.signal ?? signal)) (then = { signal: s, from: edge, to: m - o.half }), many++;
+        if (signal < 0) signal = s;
+        edge = m + o.half;
       }
-      if (signal < 0 || !streets.roads.controllers[signal >> 1]?.cycle) {
-        signal = -1;
-        const used = this.used(ax, az, bx, bz);
-        if (len > (used ? PLAIN : QUIET) || used > 1) continue;
-      }
+      if (many > 1 || (signal < 0 && (len > PAINTED || this.used(ax, az, bx, bz) > 1))) continue;
+      // (two lights, and nowhere to wait between: a way over only where they agree)
+      if (then && then.to - then.from < HALT && !together(streets.roads.controllers, signal, then.signal, then.from, len)) continue;
       // (a post in the middle says nothing about the room beside it)
       const behind = (x: number, z: number, ux: number, uz: number) => {
         const [k, d] = this.kerb(x, z, ux, uz), o = 0.3 * wide;
         return [k, Math.max(d, this.kerb(x + uz * o, z - ux * o, ux, uz)[1], this.kerb(x - uz * o, z + ux * o, ux, uz)[1])];
       };
       const [ka, da] = behind(ax, az, -q.ux, -q.uz), [kb, db] = behind(bx, bz, q.ux, q.uz);
-      this.links.push({ kind: LINK.zebra, g: ends[0], h: ends[1], signal, out: 0, ax, az, bx, bz, wide, ka, kb, da, db });
+      this.links.push({ kind: LINK.zebra, g: ends[0], h: ends[1], signal, out: 0, ax, az, bx, bz, wide, ka, kb, da, db, then });
     }
   }
 
+  /** Whether behind a crossing's end, the way (ux, uz), a carriageway begins again before long. */
+  private isle(x: number, z: number, ux: number, uz: number) {
+    const { ground } = this;
+    let k = 0;
+    while (k < 2 && ground.kindAt(x + ux * k, z + uz * k) === KIND.road) k += 0.25;
+    for (const end = k + ISLE; k < end; k += 0.25) if (ground.kindAt(x + ux * k, z + uz * k) === KIND.road) return true;
+    return false;
+  }
   /** From a crossing's end the way (ux, uz) to the houses: how far to the kerb, and how much room there is behind it. */
   private kerb(x: number, z: number, ux: number, uz: number): [number, number] {
     const { ground } = this;
@@ -576,6 +603,14 @@ export class Ways {
   }
 }
 const NONE = 1e6;
+/** Whether one gets over both halves of a crossing (`m` of its `len` m belong to the first) without a stop, either way and in every round of the lights. */
+function together(all: Streets['roads']['controllers'], a: number, b: number, m: number, len: number) {
+  const A = all[a >> 1], B = all[b >> 1], C = A.cycle;
+  if (B.cycle !== C) return false;
+  // (when the second half's people may go, seen from when the first's may)
+  const from = (c: typeof A, s: number) => (s & 1 ? C * c.split : 0) - c.offset, late = from(B, b) - from(A, a), d = late - C * Math.round(late / C), ea = green(A, a & 1), eb = d + green(B, b & 1), p = m / BRISK, q = (len - m) / BRISK;
+  return Math.min(ea - p, eb - p - q) - Math.max(0, d - p) > 4 && Math.min(eb - q, ea - p - q) - Math.max(d, -q) > 4;
+}
 /** the kinds of ground beside the carriageways people walk on */
 export const walked = (kind: number) => kind === KIND.pavement || kind === KIND.tiled || kind === KIND.lot || kind === KIND.gravel;
 
