@@ -79,6 +79,7 @@ import { AudioEngine } from './audio/AudioEngine';
 import { coverShare, rainBodyOf } from './audio/rain';
 import { kindOf } from './vehicle/kinds';
 import { GhostPlayer, GhostRecorder, type GhostData, type RecordedBackfire } from './race/Ghost';
+import { emptyDrive, fillDrive, restartDrive, type DriveHud } from './race/driveHud';
 import { tyreTrails } from './fx/tyreTrails';
 import { TyrePose } from './race/tyreTrace';
 import { RidePose } from './vehicle/ride';
@@ -195,9 +196,7 @@ export interface HudState {
   driftCombo: number;
   driftScore: number;
   boost: number;
-  turbo: boolean;
-  /** a fighter: the engine box shows its engines' speed (N2 %) and the afterburner (0…1) instead of a gear */
-  jet: boolean;
+  /** a fighter's (0…1); its `rpm` is the engines' speed (N2, 100 % = 10 000) */
   afterburner: number;
   sectorFlashT: number;
   /** pace note for the next tight bend; null when none is close */
@@ -206,13 +205,15 @@ export interface HudState {
   online: { id: number; name: string; slot: number; me: boolean; s: number; finMs: number | null; lost: boolean }[] | null;
   /** a tank's gun (null in anything else) */
   gun: GunHud | null;
+  /** what the instruments and the drawn controls show of the vehicle (race/driveHud.ts) */
+  drive: DriveHud;
 }
 
 /**
  * A tank's gun as the HUD shows it: `loaded` 0…1 (1 = a round is in; `reload` s to go), `ammo` rounds left;
  * `scope`: the gunner's sight is in use, at `zoom`×; `range` (m) the fire control works with (`lased`: the laser's,
  * else the battle-sight range); `off`: how far the gun is from where it is being laid (rad); `bearing`: the turret
- * off the hull (rad, + = left). `sight` / `mark`: where the line of sight ends and where the round would be at that
+ * off the hull (rad, + = left), `elevation`: the gun over the turret ring's plane (rad). `sight` / `mark`: where the line of sight ends and where the round would be at that
  * range, on the screen (0…1 from the top left; `on`: in the picture).
  */
 export interface GunHud {
@@ -225,6 +226,7 @@ export interface GunHud {
   lased: boolean;
   off: number;
   bearing: number;
+  elevation: number;
   sight: { x: number; y: number; on: boolean };
   mark: { x: number; y: number; on: boolean };
 }
@@ -418,7 +420,7 @@ export class Game {
   hud: HudState = {
     speedKmh: 0, rpm: 0, redline: 8000, gear: 1, raceTime: 0, countdown: 0, splits: [], lastSplitDelta: null, lastSplitIndex: -1,
     progress: 0, rivalProgress: null, rivalLine: null, ghostProgress: null, position: 1, gapMeters: 0, wrongWay: false, driftCombo: 0, driftScore: 0,
-    boost: 0, turbo: false, jet: false, afterburner: 0, sectorFlashT: 0, corner: null, online: null, gun: null,
+    boost: 0, afterburner: 0, sectorFlashT: 0, corner: null, online: null, gun: null, drive: emptyDrive(),
   };
 
   private listeners = new Set<Listener>();
@@ -1573,6 +1575,15 @@ export class Game {
     return true;
   }
 
+  /**
+   * The HUD's vehicle part begins anew for the player's vehicle (whatever is being driven, a race or not): what
+   * `ui/hud/meters` reads and `update` fills every frame.
+   */
+  private switchInstruments(carId: CarId) {
+    this.hud.redline = CAR_SPECS[carId].engine.redline;
+    restartDrive(this.hud.drive);
+  }
+
   /** the race camera as the player's vehicle wants it */
   private cameraFor(carId: CarId) {
     // a train: the high chase, and its first race starts in the cab view
@@ -1663,9 +1674,7 @@ export class Game {
     this.hud.corner = null;
     this.cornerIdx = 0;
     this.warnedCorner = -1;
-    this.hud.turbo = CAR_SPECS[cfg.carId].engine.turbo;
-    this.hud.jet = !!CAR_SPECS[cfg.carId].jet;
-    this.hud.redline = CAR_SPECS[cfg.carId].engine.redline;
+    this.switchInstruments(cfg.carId);
     this.topSpeed = 0;
     this.chase.reset();
     this.accumulator = 0;
@@ -1695,10 +1704,7 @@ export class Game {
     if (cfg.at) this.placeInCity(this.player, cfg.at.x, cfg.at.z, cfg.at.heading);
     this.cameraFor(cfg.carId);
     this.player.sim.autoShift = this.autoShift || !gearChoice(this.player.sim.spec);
-    const spec = CAR_SPECS[cfg.carId];
-    this.hud.turbo = spec.engine.turbo;
-    this.hud.jet = false;
-    this.hud.redline = spec.engine.redline;
+    this.switchInstruments(cfg.carId);
     this.hud.online = null;
     this.hud.corner = null;
     this.hud.wrongWay = false;
@@ -1755,7 +1761,7 @@ export class Game {
     this.gunIn.stabilised = this.gunIn.recentre = false;
     Object.assign(this.gunPrev, { yaw: 0, pitch: 0, sYaw: 0, sPitch: 0, wYaw: c?.world.yaw ?? 0, wPitch: c?.world.pitch ?? 0 });
     this.hud.gun = c
-      ? { loaded: 1, reload: 0, ammo: c.gun.ammo, scope: false, zoom: 1, range: c.range, lased: false, off: 0, bearing: 0, sight: { x: 0.5, y: 0.5, on: false }, mark: { x: 0.5, y: 0.5, on: false } }
+      ? { loaded: 1, reload: 0, ammo: c.gun.ammo, scope: false, zoom: 1, range: c.range, lased: false, off: 0, bearing: 0, elevation: 0, sight: { x: 0.5, y: 0.5, on: false }, mark: { x: 0.5, y: 0.5, on: false } }
       : null;
   }
 
@@ -1885,6 +1891,7 @@ export class Game {
     h.lased = c.lased;
     h.off = c.off;
     h.bearing = c.gun.yaw;
+    h.elevation = c.gun.pitch;
     this.camera.updateMatrixWorld();
     const place = (o: { x: number; y: number; on: boolean }, v: THREE.Vector3) => {
       v.project(this.camera);
@@ -2807,6 +2814,8 @@ export class Game {
       this.hud.gear = sim.gear;
       this.hud.boost = sim.boost;
       this.hud.afterburner = sim.afterburner;
+      const seen = this.player.visual;
+      fillDrive(this.hud.drive, sim, this.paused ? 0 : dt, { lean: seen.lean, wings: seen.flight, lamps: this.env.preset.lampsOn > 0.5 ? (seen.dipping ? 1 : 2) : 0 });
       // camera shake and contact bookkeeping must run with or without sound
       if (!this.paused) this.carContactFeedback(dt);
       if (this.audio && !this.paused) {
@@ -3405,6 +3414,11 @@ export class Game {
 
   get playerSim() {
     return this.player?.sim ?? null;
+  }
+
+  /** the vehicle the player has under their hands, in a race or in the free mode (null: none) */
+  get driven(): CarId | null {
+    return this.player?.sim.spec.id ?? null;
   }
 
   /**

@@ -612,7 +612,7 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `screens.css`, `picker.css`, `online.css`, `hud.css`; parts in `ui/kit.tsx`, the shell around every menu in
   `ui/Shell.tsx`). Colour: tokens only, as rgb triplets (`rgb(var(--c-cyan) / 0.3)`); cyan = focus and live data,
   magenta = rivals, others online, alerts, amber = medals and warnings, green = ready; no literal colour outside
-  `tokens.css`. Shape: a cut panel is one shared rule in `base.css` (`--c` cut, `--edge`, `--fill`): add a new
+  `tokens.css` (and `instruments.css`: the vehicles' dials). Shape: a cut panel is one shared rule in `base.css` (`--c` cut, `--edge`, `--fill`): add a new
   panel's class to that selector list. Type: Saira Variable for Latin and figures (width axis `--w-tight` /
   `--w-cond` / `--w-norm`, tabular figures), Zen Kaku Gothic New, Shippori Mincho for place names; 1rem follows the
   screen's height. Motion: durations and easings are tokens; entrances use `var(--kf-*)` so that `.motion-off` (the
@@ -671,6 +671,15 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `FocusFrame`) and the selected one's description and figures at the bottom left (`.cond-panel`: grip from the
   course's surface × `WET_GRIP`, lamps, sight); nothing may cover the road and the sky there (on a phone the panel
   stands above the two touch buttons).
+- Instruments (12-24; `docs/METERS.md`). `<VehicleCluster game vehicleId touch />` (`ui/hud/meters/`) is the one thing a
+  HUD mounts, inside a parent `.hud`; it reads `game.hud` (`hud.drive`, filled by `race/driveHud.ts`), never a race.
+  `useApp.driven` = whose instruments are up; `preloadCluster(id)` fetches the kind's chunk. Only what the simulation
+  knows moves. **Turn nothing by CSS while driving**: `stage.ts` draws `Moving` / `Needle` / `Carriage` on a canvas (a
+  changed rotation re-sorts the page's layers); lettering in a turning part is drawn as strokes. Figures and lamps
+  change on `readingBeat`. Colours: `theme/instruments.css` only. Touch controls: `hands.tsx` per kind; levers stay
+  where they are left; `VehicleInput.way` = a train's reverser. Key guide: `ui/controls.ts`. A fighter has no reverse.
+  A new vehicle needs its own cluster and its place in the kind's `index.tsx`. Check: `node tools/meters.cjs <out> [ids]`,
+  look at the sheets; cost: `node tools/meters-cost.cjs` at a load under 15.
 - Course select (`Menus.tsx` `CoursesScreen`, 11-12: the owner found the cards with grains under them added-on,
   proposed the sync below and chose this layout; **not too much on it: figures tire**, the owner's word): a list
   (`.crs-list`, the conditions screen's rows), the selected course's words and three figures bottom left
@@ -847,8 +856,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   cockpit, keeps 0.88: `STANDIN_GLASS`): the cockpits are seen. The game's spot light of a fighter is its taxi lamp:
   it goes out as the gear folds (`JetRig.taxiLamp`, intensity only). `thumbs.cjs` waits for a model still loading.
   The aircraft parked on the airfield (`airbaseScenery.ts`) and the course art are still the stand-in. Flames from
-  the nozzles, gear. Sound `audio/JetSound.ts` + worklet `jet.worklet.ts` (`tools/jet-wav.ts` renders it). HUD: N2 % /
-  AB in the gear box, Mach beside km/h from M 0.5. Camera `JET_CAMERA`; garage framing scale 3.8. Medals
+  the nozzles, gear. Sound `audio/JetSound.ts` + worklet `jet.worklet.ts` (`tools/jet-wav.ts` renders it). HUD: their own cockpit
+  (docs/METERS.md). Camera `JET_CAMERA`; garage framing scale 3.8. Medals
   `JET_MEDALS`. Check with `EDWARDS=1`-free tools now (`COURSE=edwards npx tsx tools/sim-run.ts f15j,f15c,su47 legend`).
 - Departure (`race/Departure.ts`): after the finish a fighter is taken over, lined up, in full afterburner rotates
   at `JetInfo.vr`, lifts off at `lof`, gear up, climbs and is gone; from the nose coming up it is carried along a

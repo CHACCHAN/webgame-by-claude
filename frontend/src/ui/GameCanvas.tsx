@@ -134,7 +134,7 @@ function startGame(host: RenderHost) {
       const app = useApp.getState();
       if (e.type === 'loading') app.set({ loading: { progress: e.progress, label: e.label } });
       if (e.type === 'phase') {
-        app.set({ phase: e.phase });
+        app.set({ phase: e.phase, driven: game.driven });
         if (e.phase === 'attract' && app.screen === 'boot') app.set({ screen: 'title', loading: null });
       }
       if (e.type === 'busy') app.set({ busy: e.label });

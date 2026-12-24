@@ -67,6 +67,7 @@
 | [docs/ASSETS.md](./ASSETS.md) | 自作モデル一覧・素材出典・クレジット・ライセンス台帳 |
 | [docs/ASSET_REQUESTS.md](./ASSET_REQUESTS.md) | オーナーに渡した素材（画像・音楽）の依頼プロンプト |
 | [docs/TANK_FIGURES.md](./TANK_FIGURES.md) | 戦車 5 両の諸元照合メモ |
+| [docs/METERS.md](./METERS.md) | 32 車種の計器と操作部: 手本にした実車、推定と創作、作り方、撮り方と測り方 |
 
 <details>
 <summary>開発履歴（詳細作業ログ）</summary>
