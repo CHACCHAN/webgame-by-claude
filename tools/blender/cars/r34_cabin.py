@@ -14,6 +14,7 @@ import panelkit as pk
 import r34_details as D
 import r34_panels as P
 import r34_surface as R
+import skinkit as K
 import surfkit as sk
 from panelkit import CUT
 
@@ -159,7 +160,7 @@ def furniture(soup, L):
     CC.steering_wheel(m, (-0.37, 0.80 + dy, 0.345), tilt=22.0, R=0.180)
     CC.gear_lever(m, 0.0, 0.46 + dy, 0.14)
     CC.hand_brake(m, 0.055, 0.46 + dy, -0.38)
-    CC.inside_mirror(m, 1.205 + dy, 0.165)
+    K.inside_mirror(soup, m, R.HOUSE, 1.205 + dy, 0.165)
     for s in (1, -1):
         CC.arm_rest(m, s * 0.775, 0.60 + dy, -0.30, 0.22, s)
     CC.shelf_speakers(m, 0.938, -1.42)

@@ -418,7 +418,7 @@ def side_glass(soup, L):
     outline = pk.snap(HO, outline)
     rim = raw(0.0030, 0.006, flat=True)
     p = pk.panel(HO, X, fk.loop_of(outline, HOLE), [fk.loop_of(pk.snap(HO, dg_), rim) for dg_ in (dg_in(dg, inn), dg_in(qg, inn))], h=0.09, tol=0.0004, bend=4.0, turn=26)
-    put('satin_black', fk.lifted(p, HO, -0.0014))
+    put('frame_black', fk.lifted(p, HO, -0.0014))
     # a raised bead along the drip rail and the pillar's cover
     top = W[(W[:, 1] > 0.985)]
     put('rubber_seal', fk.bead(HO, pk.snap(HO, fk_shift(top, HO, 0.0050)), 0.0085, 0.0022, closed=False, sink=0.002))
