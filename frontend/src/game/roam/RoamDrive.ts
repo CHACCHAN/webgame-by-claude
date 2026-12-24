@@ -19,7 +19,7 @@ import { inSight, standsFree } from './houseSight';
 import { rest, stand } from './pedals';
 import { RoamPeers } from './RoamPeers';
 import { RoamTown, type Berth } from './RoamTown';
-import { emptyHud, type RoamHud, type RoamMemory, type RoamRow, type RoamTag } from './roamHud';
+import { emptyHud, type RoamHud, type RoamMemory, type RoamRow, type RoamTag, type Spot } from './roamHud';
 import { RouteLine } from './route';
 import type { Goal, Offer, Sprint } from './sprint';
 import { ROOM, wrap } from './StreetNet';
@@ -45,7 +45,7 @@ export interface RoamStage {
   audio(): AudioEngine | null;
   car(): { sim: VehicleSim; visual: CarVisual; input: VehicleInput };
   /** the player's vehicle put on the ground somewhere, standing: everybody is told, nobody is solid at once */
-  place(x: number, z: number, heading: number): void;
+  place(at: Spot): void;
   compile(o: THREE.Object3D, stale: () => boolean): Promise<unknown> | null;
   rideHeight(car: CarId): number;
   /** the vehicles' lamps at this time of day; 1 by night, 0 by day */
@@ -86,7 +86,7 @@ interface Duel {
 interface Cut {
   /** false: there is no reason for it any more, everything stays as it is */
   act: () => boolean | void;
-  place: { x: number; z: number; heading: number } | null;
+  place: Spot | null;
   /** its ground could not be had: it leads back to where one was */
   back: boolean;
   /** `there`: at the place it was made for */
@@ -275,8 +275,12 @@ export class RoamDrive {
   }
 
   /** no ground has come to a place (a slow line, a lost one): nothing would carry a vehicle there */
-  private bare(at: { x: number; z: number }) {
-    return this.stage.city.physics.heightAt(at.x, at.z) === null;
+  private bare(at: Spot) {
+    return this.ground(at) === null;
+  }
+  private ground({ x, z, y }: Spot) {
+    const { physics } = this.stage.city;
+    return y === undefined ? physics.heightAt(x, z) : physics.surface(x, z, y + 0.5);
   }
 
   /**
@@ -300,8 +304,8 @@ export class RoamDrive {
     return first;
   }
   /** no wall and no post is where the vehicle's body would be (nor known to be: their colliders stand round it only) */
-  private free(at: { x: number; z: number; heading: number }) {
-    const { physics } = this.stage.city, { sim } = this.stage.car(), y = physics.heightAt(at.x, at.z);
+  private free(at: Spot) {
+    const { physics } = this.stage.city, { sim } = this.stage.car(), y = this.ground(at);
     return y === null || standsFree(physics.world, sim.collider.shape, { x: at.x, y: y + sim.rideHeight + 0.05, z: at.z }, at.heading);
   }
   /** what a street has to have for this vehicle (a tank is wider than many an alley) */
@@ -310,10 +314,10 @@ export class RoamDrive {
     return { width, least: width + ROOM };
   }
 
-  private put(at: { x: number; z: number; heading: number }) {
+  private put(at: Spot) {
     const { position: p } = this.stage.car().sim;
     if (Math.hypot(at.x - p.x, at.z - p.z) > 80) (this.jumped = true), (this.timers.place = 0);
-    this.stage.place(at.x, at.z, at.heading);
+    this.stage.place(at);
     this.duel?.run.moved();
     if (this.path) this.path.lost = 0;
   }
@@ -622,9 +626,9 @@ export class RoamDrive {
       this.timers.find = 0.5;
       this.find();
     }
-    if ((this.timers.at -= real) <= 0 && !this.cuts.length && !sim.isFlipped && this.town.ward.open(h.x, h.z) && this.stage.city.physics.heightAt(h.x, h.z) !== null) {
-      this.timers.at = 1;
-      this.memory.at = { x: h.x, z: h.z, heading: h.heading };
+    if ((this.timers.at -= real) <= 0 && !this.cuts.length && !sim.isFlipped && this.town.ward.open(h.x, h.z)) {
+      const at = { x: h.x, z: h.z, heading: h.heading, y: sim.position.y };
+      if (!this.bare(at)) (this.timers.at = 1), (this.memory.at = at);
     }
   }
 

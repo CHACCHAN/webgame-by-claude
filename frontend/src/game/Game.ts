@@ -98,7 +98,7 @@ import { City, openCity, orOff, type CityFiles } from './city/City';
 import type { RoamNet } from './net/RoamNet';
 import { openWay } from './roam/houseSight';
 import { RoamDrive, type RoamStage } from './roam/RoamDrive';
-import { RoamMemory } from './roam/roamHud';
+import { RoamMemory, type Spot } from './roam/roamHud';
 import { RoamTown } from './roam/RoamTown';
 import { CITY_BASE } from './city/shinjuku';
 import { loadStreetTrees } from './city/trees';
@@ -165,7 +165,7 @@ export interface RoamConfig {
   carId: CarId;
   color?: string;
   /** where to begin (m, heading in rad); where the player stood last, or the vehicle was chosen, when left out */
-  at?: { x: number; z: number; heading: number };
+  at?: Spot;
 }
 
 export interface RaceResult {
@@ -1820,7 +1820,7 @@ export class Game {
     this.roam = new RoamDrive(this.roamStage(city), this.roamMemory);
     this.roam.connect(this.roamNet);
     this.chase.openWay = (from, to) => openWay(this.physics.world, from, to);
-    this.placeInCity(at.x, at.z, at.heading);
+    this.placeInCity(at);
     this.switchInstruments(cfg.carId);
     this.hud.online = null;
     this.hud.corner = null;
@@ -1856,7 +1856,7 @@ export class Game {
       city, root: this.root, camera: this.camera, track: this.track, shadows: this.quality.shadows, detail: this.quality.surfaceDetail ?? 0,
       audio: () => this.audio,
       car: () => this.player!,
-      place: (x, z, heading) => this.placeInCity(x, z, heading),
+      place: (at) => this.placeInCity(at),
       compile: (o, stale) => this.compileObject?.(o, stale) ?? null,
       rideHeight: (car) => this.rideHeightOf(car),
       lamps,
@@ -1879,9 +1879,9 @@ export class Game {
   }
 
   /** The player's vehicle put down in the town, standing (a start, R, a grid, a station): the others put it there too. */
-  private placeInCity(x: number, z: number, heading: number) {
-    const r = this.player!;
-    r.sim.reset(_v.set(x, this.city!.physics.heightAt(x, z) ?? this.terrain.heightAt(x, z), z), heading, 0);
+  private placeInCity({ x, z, heading, y }: Spot) {
+    const r = this.player!, { physics } = this.city!, ground = y === undefined ? physics.heightAt(x, z) : physics.surface(x, z, y + 0.5);
+    r.sim.reset(_v.set(x, ground ?? this.terrain.heightAt(x, z), z), heading, 0);
     r.visual.rig.train?.startOnTrack(this.track);
     r.visual.refresh();
     r.flippedTime = 0;

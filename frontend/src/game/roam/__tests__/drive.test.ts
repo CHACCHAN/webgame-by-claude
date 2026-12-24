@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KIND, type CityIndex } from '../../city/format';
 import { RoamDrive, type RoamStage } from '../RoamDrive';
-import { RoamMemory } from '../roamHud';
+import { RoamMemory, type Spot } from '../roamHud';
 import { fakePlaces, fakeRoads } from './fakeTown';
 
 // The drive through the town as the game runs it, on the made-up streets, without a page.
@@ -21,7 +21,7 @@ const index = { towns: [], border: [[-50, -50, 1650, -50, 1650, 1650, -50, 1650]
 /** `ground`: where there is any; `coming`: what is not there is on its way (else it could not be had); `house`: where a body would stand in one */
 function start(x: number, z: number, ground: (x: number, z: number) => boolean = () => true, coming = () => false, width = 1.6, roads = fakeRoads(), house: (x: number, z: number) => boolean = () => false) {
   const sim = { position: new THREE.Vector3(x, 0.5, z), forward: new THREE.Vector3(1, 0, 0), velocity: new THREE.Vector3(), isFlipped: false, spec: { id: 'hayate', size: { width } }, rideHeight: 0.4, collider: { shape: {} } };
-  const placed: [number, number][] = [], memory = new RoamMemory(), heightAt = (px: number, pz: number) => (ground(px, pz) ? 0 : null);
+  const placed: [number, number][] = [], spots: Spot[] = [], memory = new RoamMemory(), heightAt = (px: number, pz: number) => (ground(px, pz) ? 0 : null);
   const physics = { heightAt, surface: heightAt, kindAt: () => 0 as number, floorUnder: (_x: number, _z: number, _from: number): number | null => null, townAt: () => 0, world: { intersectionWithShape: (p: THREE.Vector3) => (house(p.x, p.z) ? {} : null) } };
   const stage = {
     city: {
@@ -31,9 +31,10 @@ function start(x: number, z: number, ground: (x: number, z: number) => boolean =
     root: new THREE.Group(), camera: new THREE.PerspectiveCamera(), track: {}, shadows: false, detail: 0,
     audio: () => null, car: () => ({ sim, visual: { flash() {} }, input: {} }), compile: () => marks.compile, rideHeight: () => 0, lamps: () => 1, night: () => 1,
     time: () => 'night', setTime() {}, timeScale: () => 1, serverNow: () => 0, toLocal: (ms: number) => ms, music() {},
-    place(px: number, pz: number) {
-      placed.push([px, pz]);
-      sim.position.set(px, 0.5, pz);
+    place(at: Spot) {
+      placed.push([at.x, at.z]);
+      spots.push(at);
+      sim.position.set(at.x, 0.5, at.z);
       sim.isFlipped = false;
     },
   };
@@ -46,7 +47,7 @@ function start(x: number, z: number, ground: (x: number, z: number) => boolean =
       vi.advanceTimersByTime(1000 / 60);
     }
   };
-  return { drive, sim, placed, memory, run, physics };
+  return { drive, sim, placed, spots, memory, run, physics };
 }
 
 describe('back onto the road', () => {
@@ -167,16 +168,29 @@ describe('back onto the road', () => {
 });
 
 describe('a bridge over the river', () => {
-  // (its road at 0, the water 6 m under it)
+  // (its road at 0, the water 6 m under it; further off than x = 1000 no ground has come yet)
   const river = () => {
-    const d = start(300, 402);
-    return Object.assign(d.physics, { kindAt: () => KIND.water, floorUnder: (_x: number, _z: number, from: number) => (from >= 0 ? 0 : null) }), d;
+    const d = start(300, 402), here = (x: number) => x < 1000;
+    return Object.assign(d.physics, {
+      kindAt: () => KIND.water, heightAt: (x: number) => (here(x) ? -6 : null),
+      floorUnder: (x: number, _z: number, from: number) => (here(x) && from >= 0 ? 0 : null), surface: (x: number, _z: number, from: number) => (here(x) ? (from >= 0 ? 0 : -6) : null),
+    }), d;
   };
 
   it('carries whoever stands on it, for as long as they like', () => {
     const { placed, run } = river();
     run(6);
     expect(placed).toEqual([]);
+  });
+
+  it('has them back on its road after a battle elsewhere or a jump that came to nothing, not in the water under it', async () => {
+    const { drive, spots, memory, run } = river();
+    run(2);
+    expect(memory.at).toMatchObject({ x: 300, z: 402, y: 0.5 });
+    const there = drive.warp(1560, 790);
+    run(3);
+    expect(await there).toBe(false);
+    expect(spots.at(-1)).toMatchObject({ x: 300, z: 402, y: 0.5 });
   });
 
   it('… and whoever fell into the water under it is brought back to a street', () => {
