@@ -94,14 +94,16 @@ def furniture(soup, L):
     t = np.radians(tilt)
     d, u = np.array([0.0, np.sin(t), -np.cos(t)]), np.array([1.0, 0, 0])
     v = np.cross(d, u)
-    for q in w.bm.verts:                                                    # a circle drawn into a flattened square
-        p = np.array(q.co) - c
+    for q in w.bm.verts:                                                    # a circle drawn into a flattened square (the mesh is in Blender's axes)
+        p = np.array([q.co[0], q.co[2], -q.co[1]]) - c
         a, b, h = p @ u, p @ v, p @ d
         r = np.hypot(a, b)
         if h < -0.03 or r < 1e-6:
             continue
         k = (abs(a / r) ** 4 + abs(b / r) ** 4) ** -0.25
-        q.co = c + u * a * (1 + (k * 1.02 - 1) * min(1, r / 0.10)) + v * b * (1 + (k * 0.80 - 1) * min(1, r / 0.10)) + d * h
+        s = min(1.0, r / 0.10)
+        g = c + u * a * (1 + (k * 1.02 - 1) * s) + v * b * (1 + (k * 0.80 - 1) * s) + d * h
+        q.co = (g[0], -g[2], g[1])
     fk.add_mesh(soup, w, group='cabin', deg=45)
     K.inside_mirror(soup, m, S.Planes('screen'), 1.5710, 0.6000, foot=1.6300)
     fk.add_mesh(soup, m, group='cabin', deg=45)

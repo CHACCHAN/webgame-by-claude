@@ -59,15 +59,15 @@ def bar(p, q, front, back, deep, n=4):
 def rim_part():
     X, parts = (1, 0, 0), []
     add = lambda mat, part: parts.append((mat, part[:3], None))
-    # the plate round the hub: a corner of two points on every lobe, a notch between two lobes
+    # the plate round the hub: a broad trunk on every lobe, up to where it splits, a notch between two lobes
     plan, bevel, foot = [], [], []
     for k in range(LOBES):
         a = AXIS + STEP * k
-        for r, da in ((0.0960, -0.5 * STEP), (0.1330, -10.2), (0.1330, 10.2)):
-            plan.append(spot(r - 0.0060, a + da * 0.97))
+        for r, da in ((0.0960, -0.5 * STEP), (0.1180, -13.0), (0.1650, -7.2), (0.1650, 7.2), (0.1180, 13.0)):
+            plan.append(spot(r - 0.0060, a + da * 0.97, 0.0004))
             bevel.append(spot(r, a + da, 0.0080))
             foot.append(spot(r + 0.0010, a + da, 0.0400))
-    hole = [spot(0.0400, 360 * i / 21 + AXIS - 0.5 * STEP) for i in range(21)]
+    hole = [spot(0.0400, 360 * i / 35 + AXIS - 0.5 * STEP, 0.0004) for i in range(35)]
     close = lambda q: np.array([*q, q[0]])
     add('rim', fk.facing(pk.loft(np.array([close(hole), close(plan)]), False, deg=15), X))
     add('rim', fk.facing(pk.loft(np.array([close(plan), close(bevel)]), False, deg=15), X))
@@ -78,9 +78,9 @@ def rim_part():
     for k in range(LOBES):
         a = AXIS + STEP * k
         for s in (-1, 1):
-            add('rim', bar((0.1180, a + 6.1 * s), (0.2520, a + 12.9 * s), (0.0085, 0.0085), (0.0150, 0.0140), (0.040, 0.046)))
+            add('rim', bar((0.1150, a + 6.1 * s), (0.2520, a + 12.6 * s), (0.0140, 0.0135), (0.0205, 0.0195), (0.040, 0.046)))
         # the pocket's floor between the prongs, set back
-        q = np.array([spot(0.1300, a - 8, 0.0110), spot(0.1300, a + 8, 0.0110), spot(0.1540, a + 7, 0.0180), spot(0.1540, a - 7, 0.0180)])
+        q = np.array([spot(0.1620, a - 7, 0.0080), spot(0.1620, a + 7, 0.0080), spot(0.2000, a + 6, 0.0280), spot(0.2000, a - 6, 0.0280)])
         add('rim', fk.facing(pk.polygon(q), X))
     for k in range(6):                                                      # six nuts in their wells
         c = spot(0.0698, 60 * k + 30)
@@ -199,13 +199,14 @@ def core(soup, L):
     def o(x0, x1, y0, y1, z0, z1):
         top = np.array([(x0, y1, z0), (x0, y1, z1), (x1, y1, z1), (x1, y1, z0)])
         soup.add('u_seal', pk.slab(top, np.array([0, y0 - y1, 0]), back=True), group='under')
-    o(-0.480, 0.480, 0.310, 0.640, 1.150, 2.560)
+    o(-0.480, 0.480, 0.310, 0.490, 1.150, 1.400)                            # (the cabin's floor lies at 0.500 up to 1.380)
+    o(-0.480, 0.480, 0.310, 0.640, 1.400, 2.560)
     o(-0.550, 0.550, 0.330, 0.640, -2.900, -1.080)
     for s in (1, -1):
         side = lambda x0, x1, *r: o(*sorted((s * x0, s * x1)), *r)
         side(0.480, 0.960, 0.310, 0.600, 2.330, 2.420)
-        side(0.480, 0.930, 0.322, 0.600, 1.060, 1.130)
-        side(0.550, 0.930, 0.322, 0.600, -1.080, -1.010)
+        side(0.480, 0.930, 0.322, 0.490, 1.060, 1.130)
+        side(0.550, 0.930, 0.322, 0.490, -1.080, -1.010)
 
 
 PARTS = {f.__name__: f for f in (wheels, houses, floor, core)}
