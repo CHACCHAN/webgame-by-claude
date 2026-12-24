@@ -1,5 +1,5 @@
 // What drives in the town's traffic. Until the owner has seen the sheets of the taxi, the vans, the truck and the bus
-// (`docs/visuals/city-fleet`; release switch `cityfleet`) it is the game's own cars, the everyday ones first.
+// (`docs/visuals/city/fleet-<id>.jpg`; release switch `cityfleet`) it is the game's own cars, the everyday ones first.
 //
 // The list is part of the clockwork (`timetable.ts`): everybody must have the same one, or the cars differ.
 import { RELEASED } from '../../release';
@@ -14,6 +14,8 @@ export interface Kind {
   mass: number;
   /** of a hundred */
   share: number;
+  /** … among those that stand in the car parks, if that is another number (a taxi stands in its yard) */
+  parks?: number;
   /** a truck or a bus: keeps to the bigger streets, and brakes with air */
   heavy?: boolean;
   /** no engine is heard */
@@ -33,7 +35,12 @@ export const CARS: Kind[] = [car('su7', 25), car('raijin', 27), car('hayate', 14
 /** quarters nobody drives through: 歌舞伎町's lanes belong to the people on foot */
 export const CLOSED = [{ x: -650, z: 625, r: 140 }, { x: -542, z: 364, r: 156 }];
 
-/** the town's own vehicles (switch `cityfleet`) */
-export const TOWN: Kind[] = [];
+/**
+ * The town's own vehicles (switch `cityfleet`; tools/blender/traffic), as they fill its streets on a weekday's evening. A
+ * colour named twice is twice as frequent.
+ */
+export const TOWN: Kind[] = [
+  { id: 'taxi', town: true, length: 4.4, width: 1.695, mass: 1480, share: 100, parks: 0.01, wheel: 0.3, paints: ['#181a30'] },
+];
 
 export const FLEET: Kind[] = RELEASED.cityfleet && TOWN.length ? TOWN : CARS;

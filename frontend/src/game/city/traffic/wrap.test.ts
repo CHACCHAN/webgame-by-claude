@@ -2,30 +2,34 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FLEET } from './fleet';
+import { CARS, TOWN } from './fleet';
 import { CORNERS, FACES, corner, onBox, readWrap, size, triangles } from './wrap';
 
 const DIR = path.join(__dirname, '../../../../public/models/traffic');
 
-describe('the traffic from afar', () => {
-  const wrap = readWrap(new Uint8Array(fs.readFileSync(path.join(DIR, 'wrap.bin'))));
+describe.each([['wrap', CARS], ['town', TOWN]] as const)('the traffic from afar (%s)', (name, fleet) => {
+  const wrap = readWrap(new Uint8Array(fs.readFileSync(path.join(DIR, `${name}.bin`))));
 
   it('is made from the models that are there now, and has every kind that drives', () => {
     const stamp = createHash('sha256');
     for (const id of wrap.ids) stamp.update(id).update(fs.readFileSync(path.join(DIR, `${id}.glb`)));
-    expect(wrap.stamp, 'run npx tsx tools/traffic-wrap.ts').toBe(stamp.digest('hex'));
-    for (const k of FLEET) expect(wrap.ids, k.id).toContain(k.id);
+    expect(wrap.stamp, `run npx tsx tools/traffic-wrap.ts ${name}`).toBe(stamp.digest('hex'));
+    for (const k of fleet) expect(wrap.ids, k.id).toContain(k.id);
   });
 
-  it('is as big as the vehicles are, with its faces outward', () => {
-    for (const [i, id] of wrap.ids.entries()) {
-      const at = (c: number, q: number) => wrap.shape[6 * (i * CORNERS + c) + q] / 1000, all = Array.from({ length: CORNERS }, (_, c) => c), k = FLEET.find((q) => q.id === id);
-      if (!k) continue;
+  it('is as big as the vehicles are', () => {
+    for (const k of fleet) {
+      const i = wrap.ids.indexOf(k.id), at = (c: number, q: number) => wrap.shape[6 * (i * CORNERS + c) + q] / 1000, all = Array.from({ length: CORNERS }, (_, c) => c);
       const long = Math.max(...all.map((c) => at(c, 2))) - Math.min(...all.map((c) => at(c, 2))), wide = Math.max(...all.map((c) => at(c, 0))) - Math.min(...all.map((c) => at(c, 0)));
-      expect(Math.abs(long - k.length), `${id} is ${long} m long`).toBeLessThan(0.35);
-      expect(Math.abs(wide - k.width), `${id} is ${wide} m wide`).toBeLessThan(0.45);
+      expect(Math.abs(long - k.length), `${k.id} is ${long} m long`).toBeLessThan(0.35);
+      expect(Math.abs(wide - k.width), `${k.id} is ${wide} m wide`).toBeLessThan(0.45);
     }
-    // on the box itself: every triangle looks away from its middle
+  });
+});
+
+describe('the box the vehicles are wrapped in', () => {
+  it('has its faces outward', () => {
+    // (every triangle looks away from its middle)
     const b = { w: 1, h: 1, z0: -1, z1: 1 }, p: number[][] = [];
     for (let f = 0; f < FACES; f++) for (let v = 0; v <= size(f)[1]; v++) for (let u = 0; u <= size(f)[0]; u++) p[corner(f, u, v)] = onBox(f, u / size(f)[0], v / size(f)[1], b);
     for (const s of [1, 4]) {
