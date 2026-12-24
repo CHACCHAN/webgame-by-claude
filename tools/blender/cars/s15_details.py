@@ -380,11 +380,11 @@ def side_glass(soup, L):
     belt = K.side_line(np.stack([zz, S.BELT_Y(zz) - 0.012], 1), HO, smooth=False)
     o = np.vstack([W[:k], joint(HO, -0.0075), belt])
     p = pk.panel(HO, X, fk.loop_of(o, HOLE), [fk.loop_of(fk.inset(HO, side(dg, HO), 0.005), rim)], h=0.09, tol=0.0004, bend=4.0, turn=26)
-    put(soup, 'satin_black', fk.lifted(p, HO, -0.0014), 'seals')
+    put(soup, 'frame_black', fk.lifted(p, HO, -0.0014), 'seals')
     bq = L['belt_q']
     o = np.vstack([W[k:], bq[(bq[:, 2] > -1.076) & (bq[:, 2] < -0.588)], joint(SH, -0.0070)[::-1]])
     p = pk.panel(SH, X, fk.loop_of(o, HOLE), [fk.loop_of(fk.inset(SH, side(qg, SH), 0.005), rim)], h=0.09, tol=0.0004, bend=4.0, turn=26)
-    put(soup, 'satin_black', fk.lifted(p, SH, -0.0010), 'seals')
+    put(soup, 'frame_black', fk.lifted(p, SH, -0.0010), 'seals')
     # the weatherstrip on the rail, the moulding along the door's upper edge
     top = W[(W[:, 1] > 0.930)]
     put(soup, 'rubber_seal', fk.bead(HO, K.shifted(top, HO, 0.0085), 0.0150, 0.0030, closed=False, sink=0.002), 'seals')
@@ -564,7 +564,7 @@ def gap_backs(soup, L):
     lines = [(SH, L[k]) for k in ('foot', 'boot_side', 'boot_low')] + [(SH, L['door'], (0.009, 0.009), 0.012), (SH, joint, (0.0, 0.009), 0.012), (SH, K.cut(step, hi=-1.632, axis=2), (0.009, 0.0), 0.012)]
     lines += [(SH, L['bonnet_side']), (SH, L['wing_gap'], (-0.012, 0.0)), (SH, K.cut(L['joint'], lo=0.224, axis=1), (0.004, 0.0)), (LO, L['bonnet_rear'])]
     lines += [(SH, ring('lamp_top', 'lamp_side', 'lamp_low', 'lamp_in'), (0.0, 0.0), 0.010), (SH, ring('tail_in', 'tail_out', 'tail_low'), (0.0, 0.0), 0.010)]
-    K.gap_backs(soup, lines, stops=(ring('lamp_top', 'lamp_side', 'lamp_low', 'lamp_in'), ring('tail_in', 'tail_out', 'tail_low')))
+    K.gap_backs(soup, lines, stops=(ring('lamp_top', 'lamp_side', 'lamp_low', 'lamp_in'), ring('tail_in', 'tail_out', 'tail_low')), arches=(L['arch_f'], L['arch_r']))
 
 
 PARTS = {f.__name__: f for f in (front_bumper, headlamp, tail_lamps, rear_bumper, boot, screens, side_glass, door, side_panel, repeater, badges, bonnet, mirrors, wipers, plates, gap_backs)}

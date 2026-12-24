@@ -132,7 +132,7 @@ def furniture(soup, L):
     CC.steering_wheel(m, (-0.37, 0.780, 0.262), tilt=22.0, R=0.182)
     CC.gear_lever(m, 0.0, 0.430, 0.110)
     CC.hand_brake(m, 0.055, 0.430, -0.320)
-    CC.inside_mirror(m, 1.118, 0.130)
+    K.inside_mirror(soup, m, S.HOUSE, 1.092, 0.120, foot=1.1465, field=(0.060, 0.046))       # glued to the glass (n14, r11)
     for s in (1, -1):
         CC.arm_rest(m, s * 0.775, 0.585, -0.32, 0.24, s)
     fk.add_mesh(soup, m, group='cabin', deg=45)

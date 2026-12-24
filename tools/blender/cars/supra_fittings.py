@@ -411,13 +411,13 @@ def side_glass(soup, L):
     belt = K.side_line(np.stack([zz, S.BELT(zz) - 0.0110], 1), HO, smooth=False)
     o = np.vstack([W[:k], joint(HO, 0.0014), belt])
     p = pk.panel(HO, X, fk.loop_of(o, HOLE), [fk.loop_of(fk.inset(HO, pk.snap(HO, dg), 0.0045), rim)], h=0.09, tol=0.0004, bend=4.0, turn=26)
-    put(soup, 'satin_black', fk.lifted(p, HO, -0.0014), 'seals')
+    put(soup, 'frame_black', fk.lifted(p, HO, -0.0014), 'seals')
     bq = L['belt_q']
     o = np.vstack([W[k:], bq[(bq[:, 2] < -0.6660)][1:], joint(SH, -0.0014)[::-1]])
     p = pk.panel(SH, X, fk.loop_of(o, HOLE), [fk.loop_of(fk.inset(SH, pk.snap(SH, qg), 0.0045), rim)], h=0.09, tol=0.0004, bend=4.0, turn=26)
-    put(soup, 'satin_black', fk.lifted(p, SH, -0.0010), 'seals')
+    put(soup, 'frame_black', fk.lifted(p, SH, -0.0010), 'seals')
     yy = np.linspace(W[k, 1] + 0.012, 0.8720, 30)
-    under(soup, HO, joint(HO, 0.0), 0.0120, 0.0062, 'satin_black', 'seals')
+    under(soup, HO, joint(HO, 0.0), 0.0120, 0.0062, 'frame_black', 'seals')
     # the weatherstrip on the rail, the moulding along the door's upper edge
     rail = W[(W[:, 1] > 0.915) & (W[:, 2] > -0.975)]
     put(soup, 'rubber_seal', fk.bead(HO, K.shifted(rail[rail[:, 2] > -0.640], HO, 0.0085), 0.0150, 0.0030, closed=False, sink=0.002), 'seals')
@@ -623,9 +623,9 @@ def gap_backs(soup, L):
     lamp, tail = ring('lamp_top', 'lamp_side', 'lamp_low', 'lamp_in'), ring('tail_top', 'tail_out', 'tail_low')
     lines = [(SH, L[k]) for k in ('foot', 'hatch_front', 'hatch_side', 'quarter_joint', 'bonnet_side')] + [(LO, L['bonnet_rear'])]
     lines += [(SH, K.cut(L[k], lo=S.SILL_LOW + 0.010, axis=1)) for k in ('joint', 'sill_end')]
-    lines += [(SH, L['door'], (0.009, 0.009), 0.012), (SH, L['stern_joint'], (0.0, 0.009), 0.012), (SH, K.cut(L['hatch_low'], lo=0.0)), (SH, L['wing_gap'], (-0.012, 0.0))]
+    lines += [(SH, L['door'], (0.009, 0.009), 0.012), (SH, L['stern_joint'], (0.0, 0.009), 0.012), (SH, K.cut(L['hatch_low'], lo=0.0)), (SH, L['wing_gap'], (0.0, 0.0))]
     lines += [(SH, lamp, (0.0, 0.0), 0.010), (SH, tail, (0.0, 0.0), 0.010)]
-    K.gap_backs(soup, lines, stops=(lamp, tail))
+    K.gap_backs(soup, lines, stops=(lamp, tail), arches=(L['arch_f'], L['arch_r']))
 
 
 PARTS = {f.__name__: f for f in (front_bumper, chin, headlamp, tail_lamps, rear_bumper, hatch, spoiler, screens, side_glass, door, cover, quarter, bonnet, mirrors, wipers, plates, gap_backs)}
