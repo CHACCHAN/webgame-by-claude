@@ -459,12 +459,12 @@ describe('a stay in the free mode', () => {
     void a.session.update({ car_id: 's15', color: '#112233', accepts: false });
     await time.run(500);
     expect(a.view).toMatchObject({ status: 'online', busy: false, error: 'サーバーに接続できません' });
-    // (what is picked meanwhile counts more)
-    void a.session.update({ accepts: true });
+    // (the last word on each thing counts, whichever of them got no answer)
+    void a.session.update({ time_of_day: 'rain', accepts: true });
     await time.run(500);
     s.down = false;
     await time.run(10_000);
-    expect(b.view.members.find((m) => m.id === 1)).toMatchObject({ car_id: 's15', color: '#112233', accepts: true });
+    expect(b.view.members.find((m) => m.id === 1)).toMatchObject({ car_id: 's15', color: '#112233', time_of_day: 'rain', accepts: true });
     s.calls = [];
     await time.run(60_000);
     expect(s.calls.filter((c) => c.startsWith('update'))).toEqual([]);
@@ -582,6 +582,27 @@ describe('asking for a battle', () => {
     await time.run(2500);
     expect(b.view).toMatchObject({ busy: false, asked: null, error: null });
     expect(s.world(b.view.code!)!.challenges.at(-1)!.status).toBe('refused');
+  });
+
+  it('can be given up also while an answer to something before is still on its way', async () => {
+    const { time, s, players: [a, b] } = await street(2);
+    void a.session.ask(sprint(2));
+    await time.run(100);
+    void b.session.answer(true);
+    await time.run(100);
+    s.lag.answer = 1000;
+    void b.session.update({ accepts: false });
+    const up = b.session.retire();
+    await time.run(2500);
+    expect(await up).toBe(true);
+    expect(s.world(b.view.code!)!.battles[0].racers.map((r) => r.retired)).toEqual([false, true]);
+    // (not twice, and not without a server)
+    expect(await b.session.retire()).toBe(false);
+    s.down = true;
+    const lost = a.session.retire();
+    await time.run(2500);
+    expect(await lost).toBe(false);
+    expect(a.view.battle!.racers[0].retired).toBe(false);
   });
 
   it('tells of each answer when several are asked', async () => {

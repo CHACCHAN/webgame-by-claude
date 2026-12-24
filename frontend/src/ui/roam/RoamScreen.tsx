@@ -7,7 +7,7 @@ import { TouchControls } from '../hud/TouchControls';
 import { noteInput } from '../inputDevice';
 import { PhotoMode } from '../photo/PhotoMode';
 import { sfx } from '../sfx';
-import { AskPanel, SayPanel, sayNo, sayYes } from './Battle';
+import { AskedCard, AskPanel, SayPanel, sayNo, sayYes } from './Battle';
 import { BigMap } from './BigMap';
 import { closePanel, openPanel, turnDial } from './link';
 import { RoamHud } from './RoamHud';
@@ -99,6 +99,7 @@ export function RoamScreen({ touch }: { touch: boolean }) {
       {panel === 'keys' && <RoamKeysPanel touch={touch} />}
       {panel === 'code' && <RoamCodePanel />}
       {panel === 'photo' && <PhotoMode touch={touch} onClose={closePanel} />}
+      {wholePanel(panel) && panel !== 'photo' && <div className="rm-tc rm-over"><AskedCard touch={touch} /></div>}
       {touch && panel === 'none' && <TouchControls vehicleId={driven.carId} onPause={() => act('menu')} />}
       {touch && panel === 'none' && <RoamTouch horn={!CAR_SPECS[driven.carId].train} />}
     </>
