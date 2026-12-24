@@ -159,3 +159,42 @@ it('gives the scene the same outputs whichever way its frames are gathered, or t
   expect(host['scenePass'].getMRT() === outputs).toBe(true);
   host.dispose();
 });
+
+/** a host whose frame loop is run by hand, over the part of a renderer that a frame changes */
+function looped(options: RenderOptions, dpr: number) {
+  vi.stubGlobal('Image', class {});
+  vi.stubGlobal('devicePixelRatio', dpr);
+  let loop!: (ms: number) => void, target: unknown = null, mrt: unknown = null;
+  const renderer = {
+    backend: {}, shadowMap: {}, xr: { enabled: false }, toneMapping: THREE.AgXToneMapping, toneMappingExposure: 1, outputColorSpace: THREE.SRGBColorSpace, _callDepth: -1, autoClear: true, autoClearColor: true,
+    setAnimationLoop: (f: typeof loop) => { loop = f; }, setPixelRatio: vi.fn(), setSize() {}, dispose() {}, render() {},
+    getRenderTarget: () => target, setRenderTarget: (t: unknown) => { target = t; }, getMRT: () => mrt, setMRT: (m: unknown) => { mrt = m; },
+    getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0, getRenderObjectFunction: () => null, setRenderObjectFunction() {}, getPixelRatio: () => 1,
+    getClearColor: (c: THREE.Color) => c, getClearAlpha: () => 1, setClearColor() {}, getScissorTest: () => false, setScissorTest() {}, getDrawingBufferSize: (v: THREE.Vector2) => v.set(1280, 720),
+  };
+  const canvas = { parentElement: { clientWidth: 1280, clientHeight: 720 } };
+  const host = Reflect.construct(RenderHost, [renderer, canvas, options]) as RenderHost;
+  host['resize']();
+  return { host, renderer, frame: () => loop(16) };
+}
+
+it('goes with the screen: a CSS pixel that has become another number of its pixels', () => {
+  const rule = () => qualityProfile('ultra', 1);
+  vi.stubGlobal('window', { devicePixelRatio: 1 });
+  const ultra = { ...low, ...rule(), taa: false };
+  const { host, renderer, frame } = looped(ultra, 1);
+  host.start(() => {}, rule);
+  frame();
+  expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1);
+  // (the window dragged to a screen at 200 %; what else was asked for stays)
+  host.configure({ ...ultra, focus: false });
+  vi.stubGlobal('window', { devicePixelRatio: 2 });
+  vi.stubGlobal('devicePixelRatio', 2);
+  frame();
+  expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(2);
+  expect(host['options'].focus).toBe(false);
+  const calls = renderer.setPixelRatio.mock.calls.length;
+  frame();
+  expect(renderer.setPixelRatio).toHaveBeenCalledTimes(calls);
+  host.dispose();
+});

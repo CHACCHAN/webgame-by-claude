@@ -17,7 +17,7 @@ import { ErrorBurst } from './backendChoice';
 import { refreshOwn } from './ownRefresh';
 import { Upscaler } from '@pmndrs/upscaler';
 import { SceneUpscaler, biasSceneTextures, sceneTextureBias, steadyProjection } from './sceneUpscale';
-import { DynamicResolution, scenePlan, type ScenePlan, type SceneRule } from './drawingRatio';
+import { DynamicResolution, scenePlan, type DrawingRule, type ScenePlan, type SceneRule } from './drawingRatio';
 import { motionBlur, motionFrame, type MotionBlurPasses } from './motionBlur';
 import { depthOfField, focusFrame, type FocusPasses } from './depthOfField';
 import { nextGrain } from './grain';
@@ -737,9 +737,14 @@ export class RenderHost {
     return new Promise((resolve) => this.wanted.push(resolve));
   }
 
-  /** Starts the frame loop: `frame(dt)` with the seconds since the previous frame, then the render. */
-  start(frame: (dt: number) => void) {
+  /**
+   * Starts the frame loop: `frame(dt)` with the seconds since the previous frame, then the render. `rule`: how many
+   * pixels are drawn, asked again when a CSS pixel has become another number of the screen's (the window dragged to
+   * another screen, the browser's zoom).
+   */
+  start(frame: (dt: number) => void, rule?: () => DrawingRule) {
     this.last = 0;
+    let dpr = globalThis.devicePixelRatio;
     let prevWall = 0;
     let prevNormal = false;
     void this.renderer.setAnimationLoop((ms: number) => {
@@ -756,6 +761,11 @@ export class RenderHost {
       if (compiling) {
         this.renderer.setRenderTarget(null);
         this.renderer.setMRT(null);
+      }
+      if (rule && dpr !== globalThis.devicePixelRatio) {
+        dpr = globalThis.devicePixelRatio;
+        const { pixelRatio, pixelBudget, pixelFloor } = rule();
+        this.configure({ ...(this.pendingOptions ?? this.options), pixelRatio, pixelBudget, pixelFloor });
       }
       frame(dt);
       if (this.options.volumetric) updateVolume(this.camera);
