@@ -298,6 +298,29 @@ test('a key held down acts once: one screen further, the pause menu opened and n
   await expect(page.locator('.pause-title')).toBeHidden();
 });
 
+test('the instruments are whole after the window has changed its size', async ({ page }) => {
+  await prepare(page);
+  await page.goto('/');
+  await waitForTitle(page);
+  await race(page, 'su7');
+  await page.evaluate(() => (window as any).__game.setPaused(true));
+  // (what moves is on canvases, and what lies over it: they are made anew for another size)
+  const fresh = page.locator('.mt-stage:not([data-seen])');
+  const painted = async () => {
+    await expect(fresh).not.toHaveCount(0, { timeout: 30_000 });
+    return fresh.evaluateAll((all) => all.reduce((n, c) => {
+      const { width, height, dataset } = c as HTMLCanvasElement;
+      dataset.seen = '1';
+      return n + (c as HTMLCanvasElement).getContext('2d')!.getImageData(0, 0, width, height).data.filter((v, i) => i % 4 === 3 && v > 8).length;
+    }, 0));
+  };
+  const before = await painted();
+  await page.setViewportSize({ width: 1100, height: 660 });
+  await painted();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  expect(await painted()).toBeGreaterThan(before * 0.98);
+});
+
 test('a start pressed twice begins one race, and leaving the screen takes it back', async ({ page }) => {
   await prepare(page);
   await page.goto('/');
