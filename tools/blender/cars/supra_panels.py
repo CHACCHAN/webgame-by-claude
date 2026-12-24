@@ -12,9 +12,10 @@ import skinkit as K
 import supra_surface as S
 import surfkit as sk
 from panelkit import CUT, Edge, raw, unit
-from skinkit import ARCH, DOOR, FINE, GAP, HEM, REST, cut, over, parted, rear_line, side_line, space_line, top_line, upright, view_line
+from skinkit import DOOR, FINE, GAP, HEM, REST, cut, over, parted, rear_line, side_line, space_line, top_line, upright, view_line
 
 SH, LO, HO = S.SHELL, S.LOWER, S.HOUSE
+ARCH = raw(0.0035, 0.024, to=(-1.0, 0.20, 0.0))                            # its flange level into the body: along the skin's normal it came down onto the tyre
 
 MOUTH_RIM = raw(0.0100, 0.0200)                                            # the mouth's round edge
 BROW, CHIN = raw(0.0045, 0.0160), raw(0.0040, 0.0160)                      # the bonnet's front edge and the bumper's top under it
