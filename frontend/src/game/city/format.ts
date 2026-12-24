@@ -6,7 +6,14 @@
 // Lengths are whole centimetres (decimetres where said), places are measured from their tile's north-west corner
 // (+x east, +z south, as everywhere in the game).
 
+/**
+ * The number the pack carries (`index.json` and the first byte of every file). One more with every pack that a game of
+ * before would misread, or whose files do not belong to the index of the one before: a page left open while the game
+ * is updated then reads nothing of it (`OTHER_FORMAT`), and is loaded anew.
+ */
 export const FORMAT = 3;
+/** what is thrown over data of another `FORMAT` */
+export const OTHER_FORMAT = 'the city\'s data is of another version';
 export const TILE = 128;
 export const SHEET = 512;
 /** tiles along a sheet's side */
@@ -552,7 +559,7 @@ export function encodeSheet(s: Sheet): Uint8Array {
 
 export function decodeSheet(b: Uint8Array): Sheet {
   const r = new Reader(b);
-  if (r.u8() !== FORMAT) throw new Error('the city\'s data is of another version');
+  if (r.u8() !== FORMAT) throw new Error(OTHER_FORMAT);
   const i0 = r.s(), j0 = r.s(), n = POINTS, y = new Int16Array(n * n);
   for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) y[k] = r.s() + (i && j ? y[k - 1] + y[k - n] - y[k - n - 1] : i ? y[k - 1] : j ? y[k - n] : 0);
   for (let k = 0; k < y.length; k++) y[k] *= STEP_Y;
@@ -581,7 +588,7 @@ export function encodeTops(t: Tops): Uint8Array {
 }
 export function decodeTops(b: Uint8Array): Tops {
   const r = new Reader(b);
-  if (r.u8() !== FORMAT) throw new Error('the city\'s data is of another version');
+  if (r.u8() !== FORMAT) throw new Error(OTHER_FORMAT);
   const x0 = r.s(), z0 = r.s(), cell = r.u(), nx = r.u(), nz = r.u();
   return { x0, z0, cell, nx, nz, a: r.take(nx * nz) };
 }
@@ -717,7 +724,7 @@ export function encodeRoads(g: Roads): Uint8Array {
 }
 export function decodeRoads(b: Uint8Array): Roads {
   const r = new Reader(b);
-  if (r.u8() !== FORMAT) throw new Error('the city\'s data is of another version');
+  if (r.u8() !== FORMAT) throw new Error(OTHER_FORMAT);
   const names = many(r, () => r.text());
   let x = 0, z = 0;
   const nodes = many(r, () => ({ x: (x += r.s()), z: (z += r.s()), signal: r.u() }));

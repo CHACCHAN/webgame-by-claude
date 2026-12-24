@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RoamBattle, RoamChallenge } from '../../../api/roam';
 import type { Game } from '../../../game/Game';
+import { OTHER_FORMAT } from '../../../game/city/format';
 import type { RoamEvent, RoamView } from '../../../game/roam/RoamSession';
 
 // The ways into the free mode, across and out of it (`link.ts`), with a made-up game, session and room.
@@ -71,7 +72,7 @@ beforeEach(() => {
   at.view = { asking: null, asked: null, battle: null, members: [] };
   at.room = at.back = null;
   at.game = {
-    city: { files: {} }, track: { startS: 0, pointAt: () => ({ x: 0, z: 0 }) }, roamMemory: { found: new Set(), at: null }, input: { clearPressed: () => {} },
+    city: { files: {}, stream: {} }, track: { startS: 0, pointAt: () => ({ x: 0, z: 0 }) }, roamMemory: { found: new Set(), at: null }, input: { clearPressed: () => {} },
     initAudio: () => {}, startAttract: () => void at.log.push('the title\'s drive'),
     prepareRace: ({ carId }: { carId: string }) => wait(carId), switchCourse: (id: string) => (at.log.push(`course ${id}`), wait('course')),
     startRoam: ({ carId }: { carId: string }) => void at.log.push(`drives ${carId}`),
@@ -158,6 +159,66 @@ describe('the town that is still on its way', () => {
     await settle();
     expect(screen()).toBe('modes');
     expect(at.log).not.toContain('drives r34');
+  });
+});
+
+describe('a page that was open while the game was updated', () => {
+  const reload = vi.fn(), kept = new Map<string, string>();
+  beforeEach(() => {
+    vi.useFakeTimers();
+    reload.mockClear();
+    kept.clear();
+    vi.stubGlobal('location', { reload });
+    vi.stubGlobal('sessionStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  const turned = () => vi.advanceTimersByTimeAsync(5000);
+
+  it('is loaded anew, once, when the town is of the new version, and says so first', async () => {
+    Object.assign(at.game as object, { switchCourse: async () => { throw new Error(OTHER_FORMAT); } });
+    void link.openTown();
+    await vi.advanceTimersByTimeAsync(100);
+    expect([useApp.getState().loading?.label, useRoamUi.getState().failed, reload.mock.calls.length]).toEqual([expect.stringContaining('更新されました'), null, 0]);
+    await turned();
+    expect(reload).toHaveBeenCalledOnce();
+    // (it did not help: no second time, but a word)
+    void link.openTown();
+    await turned();
+    expect(reload).toHaveBeenCalledOnce();
+    expect(useRoamUi.getState().failed).toContain('版が合いません');
+  });
+
+  it('drives on in the town, is told, and is loaded anew on the way out', async () => {
+    const stream = { outdated: false, onOutdated: null as (() => void) | null };
+    Object.assign((at.game as { city: object }).city, { stream });
+    const drive = { setBattle() {} };
+    Object.assign(at.game as object, { roam: drive, on: (f: (e: object) => void) => f({ type: 'phase', phase: 'roam' }), tune() {} });
+    link.wireRoam(at.game as Game);
+    stream.outdated = true;
+    for (let k = 0; k < 5; k++) stream.onOutdated!();
+    expect(useRoamUi.getState().feed.map((l) => l.text)).toEqual([expect.stringContaining('更新されました')]);
+    expect(reload).not.toHaveBeenCalled();
+    void link.closeTown();
+    await turned();
+    expect(reload).toHaveBeenCalledOnce();
+    expect(at.log).not.toContain('course oboro-downhill');
+  });
+
+  it('says in its own words why the town did not come', async () => {
+    const why = async (e: Error) => {
+      Object.assign(at.game as object, { switchCourse: async () => { throw e; } });
+      void link.openTown();
+      await turned();
+      return useRoamUi.getState().failed;
+    };
+    expect(await why(new Error('https://a.host/city/shinjuku/index.json: 503'))).toBe('データを受け取れませんでした（503）');
+    expect(await why(new TypeError('Failed to fetch'))).toBe('サーバーに接続できません');
+    expect(await why(new SyntaxError('Unexpected token <'))).toBe('データを受け取れませんでした');
+    expect(await why(new Error('地面と建物が届きませんでした'))).toBe('地面と建物が届きませんでした');
   });
 });
 

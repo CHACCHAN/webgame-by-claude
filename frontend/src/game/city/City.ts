@@ -16,7 +16,7 @@ import { CityPhysics } from './CityPhysics';
 import { CityStream, LOW, type Reach } from './CityStream';
 import { FACADE, facadeMaterial } from './facade';
 import { FarView, decodeFar, farHeight, type FarField } from './far';
-import { decodeRoads, type CityIndex, type Roads } from './format';
+import { decodeRoads, FORMAT, OTHER_FORMAT, type CityIndex, type Roads } from './format';
 import { A_FRAME, CityLamps } from './lamps';
 import { WIRE } from './mesh';
 import { cityPictures, type CityPictures } from './pictures';
@@ -54,6 +54,7 @@ export async function openCity(base: string, small = false, off?: AbortSignal): 
   const res = await fetch(`${base}/index.json`, { cache: 'no-cache', signal: off });
   if (!res.ok) throw new Error(`${res.url}: ${res.status}`);
   const index = (await res.json()) as CityFiles['index'], v = `?v=${index.stamp}`;
+  if (index.format !== FORMAT) throw new Error(OTHER_FORMAT);
   const [pictures, far, roads] = await Promise.all([
     drawn,
     fetch(`${base}/far.bin${v}`, { signal: off }).then(unzip).then(decodeFar),
@@ -207,6 +208,7 @@ export class City {
     void this.stream.whole(x, z, r).then(() => (there = true));
     while (!there || (bare() && more-- > 0)) {
       off?.throwIfAborted();
+      if (this.stream.outdated) throw new Error(OTHER_FORMAT);
       if (this.stream.failed) throw new Error('街を建てるプログラムがありません。ゲームが更新されたときは、ページを読み込み直してください');
       this.stream.update(eye, eye, 60e6);
       const [left, all] = this.stream.progress(x, z, r);
