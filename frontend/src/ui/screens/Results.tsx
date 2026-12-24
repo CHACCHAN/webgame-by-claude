@@ -15,6 +15,8 @@ import { useAccount } from '../../store/account';
 import { sfx } from '../sfx';
 import { Count, FocusFrame, Notice, Typed } from '../kit';
 import { motionOn } from '../motion';
+import { PhotoMode } from '../photo/PhotoMode';
+import { useTouch } from '../touch';
 
 type SubmitState = { kind: 'idle' } | { kind: 'need-name' } | { kind: 'sending' } | { kind: 'done'; res: SubmitResult } | { kind: 'error'; msg: string };
 
@@ -300,16 +302,30 @@ export function ReplayOverlay() {
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, []);
+  const [photo, setPhoto] = useState(false), touch = useTouch();
+  const shoot = () => (sfx.confirm(), setPhoto(true));
   useMenuInput((a) => {
+    if (a === 'optionX') shoot();
     if (a === 'back' || a === 'confirm') { sfx.back(); go('results'); }
-  });
+  }, !photo);
+  // (its key in the town)
+  useEffect(() => {
+    if (photo) return;
+    const onKey = (e: KeyboardEvent) => void (e.code === 'KeyK' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && shoot());
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [photo]);
+  if (photo) return <PhotoMode touch={touch} onClose={() => setPhoto(false)} />;
   return (
     <div className="screen replay" data-wipe="none" onClick={() => go('results')}>
       <div className="letterbox top" />
       <div className="letterbox bottom" />
       <div className="replay-tag"><i /> REPLAY <span ref={timeRef} /></div>
       <div className="replay-hint">
-        <kbd className="k-key">Esc</kbd><kbd className="k-key">Enter</kbd><kbd className="k-pad pad">B</kbd> クリックでも結果に戻る
+        <button type="button" className="mini" tabIndex={-1} onClick={(e) => (e.stopPropagation(), shoot())}>
+          {!touch && <><kbd className="k-key">K</kbd><kbd className="k-pad pad">X</kbd></>}フォトモード
+        </button>
+        {touch ? '画面をタップすると結果に戻ります' : <><kbd className="k-key">Esc</kbd><kbd className="k-key">Enter</kbd><kbd className="k-pad pad">B</kbd> クリックでも結果に戻る</>}
       </div>
     </div>
   );

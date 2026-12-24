@@ -374,6 +374,8 @@ outside)
 | `<id>.glb` | the nine road cars, thinned out (also the autobahn's traffic) | `tools/traffic-models.ts` |
 | `wrap.bin`, `wrap.webp` | the same cars for the distance: one box of squares for all, a picture each | `tools/traffic-wrap.ts` |
 | `trains.bin`, `trains.webp`, `trains-skin.webp` | the trains of 山手線, 埼京線, 中央線快速 and 総武線各駅停車, a few thousand triangles a car, one picture for all | `tools/traffic-trains.ts` |
+| `taxi`, `keivan`, `hatchback`, `minivan`, `truck`, `bus` `.glb` | the town's own vehicles (switch `cityfleet`), 6,500–7,100 triangles, one texture each; firms, routes and plates invented | `tools/blender/traffic/<id>.py` |
+| `town.bin`, `town.webp` | the same six for the distance | `tools/traffic-wrap.ts town` |
 
 Each file knows the stamp of the models it was made from; a vitest fails when a model changed without it.
 The town's sound is synthesised while it plays (`src/game/audio/city.ts`): no recording, no file.
