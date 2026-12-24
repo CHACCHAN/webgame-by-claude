@@ -1,13 +1,15 @@
 // One tile, one sheet or the far view of the city as arrays for the graphics card and the physics (DOM-free: this is
 // what the city's workers run, and what the tools measure).
-import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, RUN, SHEET, TILE, type Border, type Prop, type Run, type Sheet, type Tile, type Tops } from './format';
+import { RELEASED } from '../release';
+import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, RUN, SHEET, TILE, TREE, type Border, type Prop, type Run, type Sheet, type Tile, type Tops } from './format';
 import { Floors, storeys, type FloorCells } from './floors';
 import { addLandmarks, screened } from './landmarks';
 import { lampDepths, lampSights, tileLight, type TileLight } from './light';
 import { KERB, RAISE, groundMesh, overCells, standing, tileOf, triangulate, upAt, type GroundMesh, type GroundOptions, type Mesh2, type Relief } from './ground';
 import { Walls, addBuilding, type HouseOut } from './houses';
 import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
-import { Solids, small, type Buffers } from './mesh';
+import { Solids, hash, small, type Buffers } from './mesh';
+import { azaleas, beds, treeRows, treesOf, STREET_TREES, type Tree } from './planting';
 import type { Boards } from './signs';
 import { addRun, addThing, type StreetOut } from './street';
 import { addStructures } from './structures';
@@ -39,7 +41,7 @@ export interface NearTile {
   lamps: Float32Array;
   posts: Float32Array;
   feet: Float32Array;
-  /** what is drawn from models (trees), THING numbers each: PROP, x, y, z (m), the way it faces (rad), its own number */
+  /** what is drawn from models (trees, the azaleas of the planting strips): THING numbers each (`planting.ts`) */
   things: Float32Array;
   /** the light and the shade in its streets; per lamp the cells it sees and what stands in its light (`light.ts`) */
   light: TileLight;
@@ -53,8 +55,6 @@ export interface NearTile {
   high: number;
 }
 
-export const THING = 6;
-
 /** 0 … 1 how lively the quarter of a building is by night, by its town's index */
 export type Life = (town: number) => number;
 
@@ -65,7 +65,8 @@ export interface Lighting {
   depths: boolean;
 }
 
-export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = { tops: null, key: [0, 1, 0], depths: false }, boards: Boards = { guides: [], plates: [] }): NearTile | null {
+/** `planted`: with its trees and azaleas and what they stand in; without them its hedges are plain bodies and `things` is empty */
+export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = { tops: null, key: [0, 1, 0], depths: false }, boards: Boards = { guides: [], plates: [] }, planted = RELEASED.citytrees): NearTile | null {
   const { tile, h } = tileOf(sheet, k);
   if (!tile) return null;
   const seed = Math.imul(sheet.i * 4096 + sheet.j * 64 + k, 0x9e3779b1);
@@ -78,7 +79,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
   tactile(layer, tile, kindAt);
   paintRoad(layer, tile);
-  const floors = storeys(tile, corner, seed), lies = new Floors(floors), ground = joined([{ g, layer }, ...floors]);
+  const floors = storeys(tile, corner, seed), lies = new Floors(floors);
 
   const over = (x: number, z: number) => {
     const X = x * 100, Z = z * 100;
@@ -87,22 +88,32 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     // (beside a step the lattice is a slope: there the cell's middle says how high it is)
     return ((kinds[q] & STEPS ? h.at((i + 0.5) * cell, (j + 0.5) * cell) : h.at(X, Z)) + raise[q]) / 100;
   };
-  const things: number[] = [], walls = new Walls(), street: StreetOut = { tall: new Solids(), low: new Solids(), faces: walls, boards, lamps: [], posts: [] };
-  const out: HouseOut = { walls, solids: new Solids(), low: street.low, stops: [], glows: [], names: new Map(), taken: boards.marks && ((f) => screened(boards.marks!, corner[0], corner[1], f)) }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
-  for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), land);
-  const alive = tile.buildings.length ? tile.buildings.reduce((n, b) => n + life(b.town), 0) / tile.buildings.length : 0.2;
+  const things: number[] = [], walls = new Walls(), street: StreetOut = { tall: new Solids(), low: new Solids(), faces: walls, boards, lamps: [], posts: [], planted };
   const feet: number[] = [], put = (y: (x: number, z: number) => number) => {
     for (let i = feet.length; i < street.posts.length / 4; i++) feet.push(y(street.posts[4 * i], street.posts[4 * i + 1]));
   };
+  const trees = planted ? rooted(treesOf(sheet, k), lies, over, (x, z) => kindAt(x * 100, z * 100)) : [];
+  // (two tiles by two: a quarter has its pits alike)
+  if (planted) beds(layer, tile, trees, hash(Math.floor(corner[0] / (2 * TILE)), Math.floor(corner[1] / (2 * TILE)), 77) < 0.5, kindAt, over, street.low);
+  treeRows(trees, over, things);
+  for (const t of trees) street.posts.push(t.x, t.z, STREET_TREES[t.species].stem * t.scale * t.girth, t.species === TREE.shrub ? 0.5 : 2.5);
+  put(over);
+  // (all that is laid on the ground lies on it now)
+  const ground = joined([{ g, layer }, ...floors]);
+
+  const out: HouseOut = { walls, solids: new Solids(), low: street.low, stops: [], glows: [], names: new Map(), taken: boards.marks && ((f) => screened(boards.marks!, corner[0], corner[1], f)) }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
+  for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), land);
+  const alive = tile.buildings.length ? tile.buildings.reduce((n, b) => n + life(b.town), 0) / tile.buildings.length : 0.2;
   for (const [i, p] of (tile.props.length ? tile.props : standIns(tile, kindAt)).entries()) {
+    if (p.t === PROP.tree) continue;
     const x = p.x / 100, z = p.z / 100, y = p.level === LEVEL.ground ? over(x, z) : lies.standing(p.level, x, z), a = (p.a / 128) * Math.PI;
     if (y === null || (p.level === LEVEL.ground && land.kind(x, z) === KIND.void) || (lies.above(x, z, y + 1.5) ?? Infinity) < y + 1.2 + tall(p)) continue;
-    if (p.t === PROP.tree) things.push(p.t, x, y, z, a, p.p);
-    else addThing(street, { t: p.t, x, y, z, a, p: p.p }, seed ^ (i * 7919), alive), put(() => y);
+    addThing(street, { t: p.t, x, y, z, a, p: p.p }, seed ^ (i * 7919), alive), put(() => y);
   }
   for (const [i, r] of tile.runs.entries()) {
     const on = r.level === LEVEL.ground ? over : (x: number, z: number) => lies.standing(r.level, x, z) ?? over(x, z);
     for (const q of r.t === RUN.wires ? clear(r, lies, over) : [r]) addRun(street, { ...q, level: LEVEL.ground }, on, seed ^ (i * 104729));
+    if (planted && r.t === RUN.hedge) azaleas(r, on, seed ^ (i * 104729), things);
     put(on);
   }
   addStructures(out, { m, at: (x, z) => (land.kind(x, z) === KIND.void ? null : over(x, z)) }, floors);
@@ -145,8 +156,11 @@ function joined(list: readonly { g: GroundMesh; layer: Layer | null }[]): { buff
   return { buffers: { attributes: { position: { array: position, size: 3 }, normal: { array: normal, size: 3 }, area: { array: area, size: 4, normalized: true }, at: { array: at, size: 2 } }, index: small(index, total) }, solid, points };
 }
 
+/** the trees that have the room to stand: none over a cut in the ground, none whose crown would come through a deck */
+const rooted = (trees: Tree[], lies: Floors, y: (x: number, z: number) => number, kind: (x: number, z: number) => number) =>
+  !lies.list.length ? trees : trees.filter((t) => kind(t.x, t.z) !== KIND.void && (lies.above(t.x, t.z, y(t.x, t.z) + 1.5) ?? Infinity) > y(t.x, t.z) + 0.5 + STREET_TREES[t.species].tall * t.scale);
 /** how high a thing is that could come through a deck over it (m) */
-const tall = (p: Prop) => (p.t === PROP.pole ? 13 : p.t === PROP.tree ? 6 + (p.p & 7) : p.t === PROP.lamp ? [8, 10, 10, 4, 11][p.p] ?? 8 : p.t === PROP.guide ? 7 : p.t === PROP.signal ? 6 : 3);
+const tall = (p: Prop) => (p.t === PROP.pole ? 13 : p.t === PROP.lamp ? [8, 10, 10, 4, 11][p.p] ?? 8 : p.t === PROP.guide ? 7 : p.t === PROP.signal ? 6 : 3);
 /** a row of wires without the stretches that would pass through a deck */
 function clear(r: Run, lies: Floors, y: (x: number, z: number) => number): Run[] {
   if (!lies.list.length) return [r];
@@ -237,14 +251,16 @@ export interface FarSheet {
   ground: Buffers;
   walls: Buffers;
   solids: Buffers;
+  /** its trees (no shrubs), as `NearTile.things`: the same trees with the same numbers, m from the sheet's corner */
+  things: Float32Array;
   low: number;
   high: number;
 }
 
 const AFAR: GroundOptions = { fine: 14, coarse: 30, flat: true };
-/** a whole sheet, plain: bare bodies on a coarse ground; every vertex says which of the 16 tiles it belongs to */
-export function buildFar(sheet: Sheet, life: Life): FarSheet {
-  const parts: { ground: ReturnType<typeof groundMesh>; out: HouseOut; k: number }[] = [];
+/** a whole sheet, plain: bare bodies on a coarse ground; every vertex says which of the 16 tiles it belongs to (`planted`: as `buildNear`'s) */
+export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees): FarSheet {
+  const parts: { ground: ReturnType<typeof groundMesh>; out: HouseOut; k: number }[] = [], things: number[] = [];
   let low = Infinity, high = -Infinity;
   for (let k = 0; k < PER * PER; k++) {
     const { tile, h } = tileOf(sheet, k);
@@ -252,12 +268,14 @@ export function buildFar(sheet: Sheet, life: Life): FarSheet {
     const m = triangulate(tile, h, AFAR), out: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
     for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), null);
     const floors = storeys(tile, [0, 0], 0, AFAR);
-    if (floors.length) {
-      const { kinds } = rasterOf(m, h), step = TILE / RASTER;
-      addStructures(out, { m, at: (x, z) => (kinds[Math.min(RASTER - 1, Math.max(0, Math.floor(z / step))) * RASTER + Math.min(RASTER - 1, Math.max(0, Math.floor(x / step)))] & 127) === KIND.void ? null : h.at(x * 100, z * 100) / 100 }, floors, true);
-    }
+    const kinds = floors.length ? rasterOf(m, h).kinds : null, cell = (v: number) => Math.min(RASTER - 1, Math.max(0, Math.floor((v * RASTER) / TILE)));
+    const kind = (x: number, z: number) => (kinds ? kinds[cell(z) * RASTER + cell(x)] & 127 : -1);
+    if (floors.length) addStructures(out, { m, at: (x, z) => (kind(x, z) === KIND.void ? null : h.at(x * 100, z * 100) / 100) }, floors, true);
     parts.push({ ground: groundMesh(m, h, true), out, k });
     for (const f of floors) parts.push({ ground: f.g, out: { ...out, walls: new Walls(), solids: new Solids() }, k });
+    // (as high as a pavement stands: from afar nobody sees which ground it is)
+    const over = (x: number, z: number) => h.at(x * 100, z * 100) / 100 + 0.12;
+    if (planted) treeRows(rooted(treesOf(sheet, k), new Floors(floors), over, kind).filter((t) => t.species !== TREE.shrub), over, things, (k % PER) * TILE, Math.floor(k / PER) * TILE);
   }
   const shift = (k: number) => [(k % PER) * TILE, Math.floor(k / PER) * TILE];
   const merge = (of: (p: (typeof parts)[0]) => Buffers): Buffers => {
@@ -282,7 +300,7 @@ export function buildFar(sheet: Sheet, life: Life): FarSheet {
     for (let i = 0; i < n; i++) area[4 * i] = g.kind[i];
     return { attributes: { position: { array: g.position, size: 3 }, normal: { array: g.normal, size: 3 }, area: { array: area, size: 4, normalized: true } }, index: g.index };
   });
-  return { ground, walls: merge((p) => p.out.walls.buffers()), solids: merge((p) => p.out.solids.buffers()), low, high };
+  return { ground, walls: merge((p) => p.out.walls.buffers()), solids: merge((p) => p.out.solids.buffers()), things: Float32Array.from(things), low, high };
 }
 
 /** the height of the ground's lattice at a place of a sheet (m from the sheet's corner → m) */

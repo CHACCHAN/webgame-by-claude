@@ -1,11 +1,14 @@
 import * as THREE from 'three';
+import { RELEASED } from '../release';
 import type { LightRig } from '../render/LightRig';
 import type { SceneryResult } from '../render/TrackScenery';
 import type { Landform } from '../track/landforms';
 import type { TerrainData } from '../track/terrain';
 import type { Track } from '../track/Track';
 import { cityLight } from '../render/cityLight';
+import { FIELD_LAMPS, TOWN_LAMPS } from '../render/lampField';
 import { probing, reflects } from '../render/reflectionProbe';
+import { vegetationFrame, type VegetationQuality } from '../render/vegetation';
 import { volume } from '../render/volumetricLights';
 import { CityLight } from './CityLight';
 import { CityPhysics } from './CityPhysics';
@@ -19,6 +22,7 @@ import { SignalLamps } from './SignalLamps';
 import { farGroundMaterial, groundMaterial, solidMaterial } from './surfaces';
 import { lifeOf } from './towns';
 import { TownLife } from './traffic/TownLife';
+import { CityTrees } from './trees';
 import { Visions } from './Visions';
 import { landmarksOf } from './landmarks';
 
@@ -58,6 +62,7 @@ export interface CityQuality {
   detail: number;
   shadows: boolean;
   reach: Reach;
+  vegetation: VegetationQuality;
 }
 
 /** the eye in the streets by day (`City.adapt`): where it looks (tangents, m), the light it is at rest in, how far it follows, its bounds */
@@ -77,6 +82,8 @@ export class City {
   readonly lamps: CityLamps;
   readonly signals: SignalLamps;
   readonly light: CityLight;
+  /** null while they are not open to players (`release.ts` `citytrees`) */
+  readonly trees: CityTrees | null;
   readonly visions: Visions;
   /** the traffic */
   readonly life: TownLife;
@@ -95,23 +102,26 @@ export class City {
   readonly tune = { light: cityLight, facade: FACADE, adapt: ADAPT };
 
   constructor(readonly files: CityFiles, track: Track, landform: Landform, private readonly lights: LightRig, readonly quality: CityQuality) {
-    const { index, far } = files, detail = Math.max(1, quality.detail);
+    const { index, far } = files, detail = Math.max(1, quality.detail), planted = RELEASED.citytrees, leaves = files.pictures.leaves;
     this.signals = new SignalLamps(files.roads?.controllers ?? []);
     const M = {
-      ground: groundMaterial(detail), walls: facadeMaterial({ near: true, ...files.pictures }), solids: solidMaterial({ leaves: files.pictures.leaves }),
-      street: solidMaterial({ leaves: files.pictures.leaves, signals: this.signals.texture }), low: solidMaterial({ leaves: files.pictures.leaves, signals: this.signals.texture, cut: true }),
+      ground: groundMaterial(detail, planted), walls: facadeMaterial({ near: true, ...files.pictures }), solids: solidMaterial({ leaves, planted }),
+      street: solidMaterial({ leaves, planted, signals: this.signals.texture }), low: solidMaterial({ leaves, planted, signals: this.signals.texture, cut: true }),
       farGround: farGroundMaterial(), farWalls: facadeMaterial({ near: false }), farSolids: solidMaterial(),
     };
     this.materials = Object.values(M);
-    this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows);
+    this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows, planted);
     this.physics = new CityPhysics(track, this.stream);
-    this.lamps = new CityLamps(this.stream);
+    this.lamps = new CityLamps(this.stream, detail > 1 ? TOWN_LAMPS : FIELD_LAMPS);
     lights.farShade.leave();
     this.light = new CityLight(lights.atlas);
     this.lamps.reset();
-    this.stream.onNear = (t) => (this.physics.add(t), this.lamps.changed());
-    this.stream.onDrop = (t) => (this.physics.remove(t), this.lamps.changed(), this.light.drop(t));
+    this.trees = planted ? new CityTrees(quality.vegetation, lights, quality.reach.near) : null;
+    this.stream.onNear = (t) => (this.physics.add(t), this.trees?.add(t), this.lamps.changed());
+    this.stream.onDrop = (t) => (this.physics.remove(t), this.trees?.remove(t), this.lamps.changed(), this.light.drop(t));
     this.stream.onShade = (t) => this.light.ground(t);
+    this.stream.onFar = (name, x, z, things) => this.trees?.addFar(name, x, z, things);
+    this.stream.onFarDrop = (name) => this.trees?.removeFar(name);
     this.far = new FarView(far, SHEET);
 
     const grid = { x0: far.x0, z0: far.z0, cell: far.step, nx: far.nx, nz: far.nz, heights: far.y };
@@ -122,6 +132,7 @@ export class City {
     const group = new THREE.Group();
     group.name = 'city-world';
     group.add(this.stream.group, this.far.group, this.life.group);
+    if (this.trees) group.add(this.trees.group);
     this.visions = new Visions(landmarksOf(files.base), files.pictures.visions);
     if (this.visions.mesh) group.add(this.visions.mesh);
     // (in the reflections of the shown car the tiles come and go with the distance, `CityStream`; the skyline and the
@@ -193,6 +204,10 @@ export class City {
     this.visions.update(now);
     this.settle(eye);
     this.life.update(time, eye, camera);
+    if (this.trees) {
+      vegetationFrame(time, eye);
+      this.trees.update(eye, camera);
+    }
   }
 
   /**
