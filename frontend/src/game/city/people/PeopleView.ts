@@ -149,7 +149,11 @@ class Figure {
       const self: N = step(30.5, bone).mul(float(1).sub(body)).toVar(), m = this.bone(column, bone.mul(float(1).sub(self)), phase);
       rows.forEach((r, q) => r.addAssign(mix(m[q], unit[q], self).mul(w)));
     };
-    const all = (column: N, phase: N, by: N) => ['x', 'y', 'z'].forEach((k) => If(shares[k].greaterThan(0.004), () => add(bones[k], column, phase, shares[k].mul(by))));
+    const all = (column: N, phase: N, by: N) => {
+      // (made before the three `If`s that read it)
+      const much: N = by.toVar();
+      for (const k of ['x', 'y', 'z']) If(shares[k].greaterThan(0.004), () => add(bones[k], column, phase, shares[k].mul(much)));
+    };
     all(a, does.y, float(1).sub(second));
     If(second.greaterThan(0.002), () => all(b, does.w, second));
     // ---- the chest carries the arms and the head

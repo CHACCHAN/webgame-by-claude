@@ -287,9 +287,9 @@ const GARAGE_FIT_MAX = 4;
 const CLEAR_SAMPLES = 33, CLEAR_SWING = 1;
 const _clearPass1 = new Uint8Array(CLEAR_SAMPLES);
 const _clearEyes = new Float32Array(CLEAR_SAMPLES * 3);
-/** what the garage camera never counts as standing between it and the vehicle: the land and the road (their own rules), the forest (cleared round the camera), the traffic */
+/** what the garage camera never counts as standing between it and the vehicle: the land and the road (their own rules), the forest (cleared round the camera), the traffic, the people */
 const NOT_OCCLUDING = new Set([
-  'trees', 'clutter', 'traffic', 'terrain-near', 'terrain-far', 'road', REFLECTED,
+  'trees', 'clutter', 'traffic', 'town-people', 'terrain-near', 'terrain-far', 'road', REFLECTED,
   'city-ground', 'city-wires', 'city-ground-far', 'city-walls-far', 'city-solids-far',
 ]);
 const _tip = new THREE.Vector3(), _replayVelocity = new THREE.Vector3(), _houseFrom = new THREE.Vector3();
