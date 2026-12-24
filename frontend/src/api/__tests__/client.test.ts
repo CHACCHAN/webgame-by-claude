@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, asProgress, legacyToken, loadCarBests, loadGuest, loadPlayer, loadRivalRecord, mergeProgress, readProgress, resetGuest, saveCarBest, saveRivalResult, type Progress } from '../client';
+import { api, asProgress, legacyToken, loadCarBests, loadFound, loadGuest, loadPlayer, loadRivalRecord, mergeProgress, readProgress, resetGuest, saveCarBest, saveFound, saveRivalResult, type Progress } from '../client';
 import { mergeFavourites } from '../../store/account';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -89,7 +89,9 @@ describe('who plays', () => {
     saveRivalResult('oboro-downhill', 'ace', true);
     expect(loadCarBests('oboro-downhill')).toEqual({ hayate: 150_000 });
     expect(loadRivalRecord('oboro-downhill', 'ace')).toEqual({ wins: 1, losses: 0 });
-    expect(readProgress([]).carBests).toEqual({ 'oboro-downhill': { hayate: 150_000 } });
+    saveFound('shinjuku', ['aa']);
+    expect(loadFound('shinjuku')).toEqual(['aa']);
+    expect(readProgress([])).toMatchObject({ carBests: { 'oboro-downhill': { hayate: 150_000 } }, found: { shinjuku: ['aa'] } });
     expect(local.store.size + session.store.size).toBe(0);
 
     // what the browser kept from before is not a guest's to see
@@ -136,6 +138,15 @@ describe("a member's save data", () => {
     );
     // (neither copy is changed)
     expect(a.carBests.oboro.hayate).toBe(150_000);
+  });
+
+  it('places found in the town of the free mode are kept with it, either copy\'s', () => {
+    const a = p({ found: { shinjuku: ['aa', 'bb'] } }), b = p({ found: { shinjuku: ['bb', 'cc'] } });
+    expect(mergeProgress(a, b).found).toEqual({ shinjuku: ['aa', 'bb', 'cc'] });
+    // a save of before the free mode has none, and gets none
+    expect('found' in mergeProgress(p({}), p({}))).toBe(false);
+    expect(mergeProgress(p({}), b).found).toEqual({ shinjuku: ['bb', 'cc'] });
+    expect(asProgress({ found: { shinjuku: ['aa', 3, 'aa', 'x'.repeat(40)], nowhere: 'no list' } }).found).toEqual({ shinjuku: ['aa'] });
   });
 
   it('whatever the server holds is read safely', () => {

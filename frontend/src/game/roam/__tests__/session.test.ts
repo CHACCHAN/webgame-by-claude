@@ -92,7 +92,8 @@ describe('a stay in the free mode', () => {
     expect(a.view).toMatchObject({ status: 'online', code: two, error: null, busy: false });
     expect(a.view.members.map((m) => m.id).sort()).toEqual([1, 3]);
     expect(a.views.some((v) => v.status === 'off')).toBe(false);
-    expect(a.told()).toEqual(['link', 'moved', 'link']);
+    // (what the player has asked for is no news to them)
+    expect(a.told()).toEqual(['link', 'link']);
     expect([b.told(), c.told()]).toEqual([['left'], ['joined']]);
     // the seat goes along: a reload of the page's state comes back to the same one
     expect(a.session.seatNow?.code).toBe(two);
@@ -118,6 +119,46 @@ describe('a stay in the free mode', () => {
     expect(await there).toBe(true);
     expect(d.view).toMatchObject({ status: 'online', code: one });
     expect(d.view.members.map((m) => m.id).sort()).toEqual([2, 4]);
+  });
+
+  it('moves too when the old town tells of the empty seat before the new one has answered, as the channel mostly does', async () => {
+    const time = new FakeTime(), s = new FakeStreet(time);
+    s.max = 2;
+    s.lag = { answer: 300, news: 5 };
+    const [a, b, c] = [1, 2, 3].map((id) => new Player(s, id));
+    for (const p of [a, b, c]) {
+      void p.enter();
+      await time.run(600);
+    }
+    const [one, two] = [a.view.code!, c.view.code!];
+    for (const p of [a, b, c]) p.told();
+    a.views = [];
+    const move = a.session.move(two);
+    await time.run(900);
+    expect(await move).toBe(true);
+    expect(a.view).toMatchObject({ status: 'online', code: two, error: null, busy: false });
+    expect(a.views.some((v) => v.status === 'off')).toBe(false);
+    expect([b.told(), c.told()]).toEqual([['left'], ['joined']]);
+    // (its own town's code: back into the same one, on a new seat)
+    const same = a.session.move(two);
+    await time.run(900);
+    expect(await same).toBe(true);
+    expect(a.view).toMatchObject({ status: 'online', code: two });
+    expect(a.view.members.map((m) => m.id).sort()).toEqual([1, 3]);
+    // the server has moved the seat, its answer gets lost: the player is not thrown out for it
+    a.session.leave();
+    await time.run(900);
+    void a.enter(one);
+    await time.run(900);
+    expect(a.view.code).toBe(one);
+    s.lost = 'join';
+    const lost = a.session.move(two);
+    await time.run(900);
+    expect(await lost).toBe(false);
+    expect(a.views.some((v) => /別の画面/.test(v.error ?? ''))).toBe(false);
+    await time.run(3000);
+    expect(a.view).toMatchObject({ status: 'online', code: one });
+    expect(a.view.members.map((m) => m.id).sort()).toEqual([1, 2]);
   });
 
   it('keeps going out and coming in again in that order, however the requests travel', async () => {
@@ -456,6 +497,31 @@ describe('asking for a battle', () => {
     expect([status(a), status(b)]).toEqual([['expired'], ['expired']]);
     await time.run(60_000);
     expect(status(a)).toEqual(['expired']);
+  });
+
+  it('is taken back, or answered, also while an answer to something before is still on its way', async () => {
+    const { time, s, players: [a, b] } = await street(2);
+    // the channel is faster than the server's answers
+    s.lag.answer = 1000;
+    void a.session.ask(sprint(2));
+    await time.run(600);
+    expect(a.view).toMatchObject({ busy: true, asking: { from: 1 } });
+    // (pressed twice: sent once)
+    void a.session.withdraw();
+    void a.session.withdraw();
+    void b.session.update({ color: '#abcdef' });
+    await time.run(2000);
+    expect(a.view).toMatchObject({ busy: false, asking: null, error: null });
+    expect(b.view.asked).toBeNull();
+    expect(s.calls.filter((c) => c === 'withdraw')).toHaveLength(1);
+    // the same for a no while a change of paint is on its way
+    void a.session.ask(sprint(2));
+    await time.run(600);
+    void b.session.update({ color: '#fedcba' });
+    void b.session.answer(false);
+    await time.run(2500);
+    expect(b.view).toMatchObject({ busy: false, asked: null, error: null });
+    expect(s.world(b.view.code!)!.challenges.at(-1)!.status).toBe('refused');
   });
 
   it('tells of each answer when several are asked', async () => {

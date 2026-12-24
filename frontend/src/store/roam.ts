@@ -105,6 +105,8 @@ export function backToCity(): Promise<RoamStatus> {
 
 /** there is a city to go back to (the rooms' results show a way there) */
 export const cameFromCity = () => back !== null;
+/** the seat one left for it: what was driven there, under which sky */
+export const seatToReturnTo = () => back;
 
 // ---- the page comes and goes
 

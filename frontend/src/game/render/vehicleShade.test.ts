@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { SHADE_BODIES, SHADE_FADE, clearance, measureBox, measureCar, shadeBodies, shadeCount, shadeTyre, shadeWeight, skyShade, type ShadeBody } from './vehicleShade';
+import { SHADE_BODIES, SHADE_FADE, clearance, measureBox, measureCar, measuringCar, shadeBodies, shadeCount, shadeTyre, shadeWeight, skyShade, type ShadeBody } from './vehicleShade';
 import { CAR_SPECS } from '../vehicle/carSpecs';
 
 /** the least over the segment of the box's distance as it grows (each side pushed out alike), by brute force */
@@ -121,6 +121,14 @@ describe('vehicle shade', () => {
     const coarse = new THREE.Group();
     coarse.add(new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.8, 4.5).translate(0, 0.4, 0)), new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.56, 2.2).translate(0, 1.08, 0)));
     expect(r(measureCar(coarse)![1].half)).toEqual([0.7, 0.27, 1.1]);
+    // and the same a piece at a time
+    const fine = new THREE.Group();
+    fine.add(new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.8, 4.5, 60, 60, 60).translate(0, 0.4, 0)), new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.56, 2.2, 40, 40, 40).translate(0, 1.08, 0)));
+    const steps = measuringCar(fine);
+    let n = 0, s = steps.next();
+    for (; !s.done; s = steps.next()) n++;
+    expect(n).toBeGreaterThan(3);
+    expect(s.value).toEqual(measureCar(fine));
   });
 
   it("measures a car once per model, whatever its ride height (the race's copies measure for the race's cars)", async () => {

@@ -454,6 +454,17 @@ export function saveRivalResult(trackId: string, level: string, playerWon: boole
   progressChanged();
 }
 
+/** The places found in a town of the free mode, by their ids (`game/roam/RoamTown.ts` `finds`). */
+export function loadFound(city: string): string[] {
+  const ids = readJson<unknown>(FOUND + city);
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+}
+
+export function saveFound(city: string, ids: Iterable<string>) {
+  writeJson(FOUND + city, [...ids]);
+  progressChanged();
+}
+
 // -------- the progress as one piece: a member's save data (store/account.ts), without the ghosts (the server has
 // them with the runs: `PlayerProfile.best_runs`)
 export interface Progress {
@@ -463,10 +474,13 @@ export interface Progress {
   /** course → rival level → battles */
   rivals: Record<string, Record<string, RivalRecord>>;
   favourites: string[];
+  /** town of the free mode → ids of the places found there (left out while there are none) */
+  found?: Record<string, string[]>;
 }
 
 const CAR_BESTS = 'touge-car-bests:';
 const RIVALS = 'touge-rivals:';
+const FOUND = 'touge-found:';
 const LOCAL_BEST = 'touge-local-best:';
 const keysWith = (prefix: string) => {
   const out: string[] = [];
@@ -489,6 +503,10 @@ export function readProgress(favourites: string[]): Progress {
     if (Object.keys(bests).length) p.carBests[t] = bests;
   }
   for (const t of keysWith(RIVALS)) p.rivals[t] = readJson<Record<string, RivalRecord>>(RIVALS + t) ?? {};
+  for (const t of keysWith(FOUND)) {
+    const ids = loadFound(t);
+    if (ids.length) (p.found ??= {})[t] = ids;
+  }
   return p;
 }
 
@@ -496,12 +514,13 @@ export function readProgress(favourites: string[]): Progress {
 export function writeProgress(p: Progress) {
   for (const [t, bests] of Object.entries(p.carBests)) writeJson(CAR_BESTS + t, bests);
   for (const [t, r] of Object.entries(p.rivals)) writeJson(RIVALS + t, r);
+  for (const [t, ids] of Object.entries(p.found ?? {})) writeJson(FOUND + t, ids);
 }
 
 /** What a logout leaves behind: nothing of the member (it is all on the server). */
 export function clearProgress() {
   try {
-    for (const prefix of [CAR_BESTS, RIVALS, LOCAL_BEST]) for (const t of keysWith(prefix)) localStorage.removeItem(prefix + t);
+    for (const prefix of [CAR_BESTS, RIVALS, LOCAL_BEST, FOUND]) for (const t of keysWith(prefix)) localStorage.removeItem(prefix + t);
     for (const k of ['touge-local-best', 'touge-car-bests']) localStorage.removeItem(k);
   } catch {
     /* storage unavailable */
@@ -523,13 +542,17 @@ export function asProgress(raw: unknown): Progress {
     }
   }
   if (Array.isArray(o.favourites)) p.favourites = o.favourites.filter((f): f is string => typeof f === 'string').slice(0, 64);
+  for (const [t, ids] of Object.entries(o.found ?? {})) {
+    const known = Array.isArray(ids) ? [...new Set(ids.filter((id): id is string => typeof id === 'string' && id.length <= 12))].slice(0, 1000) : [];
+    if (known.length) (p.found ??= {})[t] = known;
+  }
   return p;
 }
 
 /**
  * Two copies of a member's progress made one (this machine's and the server's, or two machines'): the better time
  * of each vehicle, the larger count of each battle record (the same battles are in both: adding would count them
- * twice), every favourite of either.
+ * twice), every favourite of either, every place found by either.
  */
 export function mergeProgress(a: Progress, b: Progress): Progress {
   const out = asProgress(a);
@@ -546,5 +569,6 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
     }
   }
   out.favourites = [...new Set([...out.favourites, ...b.favourites])];
+  for (const [t, ids] of Object.entries(b.found ?? {})) (out.found ??= {})[t] = [...new Set([...(out.found?.[t] ?? []), ...ids])];
   return out;
 }
