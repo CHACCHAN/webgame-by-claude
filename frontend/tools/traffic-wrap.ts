@@ -35,10 +35,17 @@ async function read(file: string): Promise<Model> {
   const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(new Uint8Array(fs.readFileSync(file)).buffer, '');
   scene.updateMatrixWorld(true);
   const p: number[] = [], n: number[] = [], c: number[] = [], part: number[] = [];
+  // Pop-up lamps are modelled raised. From afar they are down: whoever drives with them shows a glare there, not a box.
+  const [y0, z0, closed] = (scene.userData.fold as number[] | undefined) ?? [0, 0, 0], cos = Math.cos(closed), sin = Math.sin(closed);
   scene.traverse((o) => {
     const m = o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
     if (!m.isMesh) return;
-    const g = baked(m.geometry, m.matrixWorld), k = ['paint', 'gloss', 'matte', 'lamp'].indexOf(m.material.name);
+    const g = baked(m.geometry, m.matrixWorld), k = ['paint', 'gloss', 'matte', 'lamp'].indexOf(m.material.name), pod = g.attributes._pod;
+    const fold = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i: number, y1: number, z1: number) => {
+      const y = a.getY(i) - y1, z = a.getZ(i) - z1;
+      a.setY(i, y1 + y * cos - z * sin), a.setZ(i, z1 + y * sin + z * cos);
+    };
+    if (pod) for (let i = 0; i < pod.count; i++) if (pod.getX(i)) fold(g.attributes.position, i, y0, z0), fold(g.attributes.normal, i, 0, 0);
     for (const i of g.index!.array) {
       p.push(g.attributes.position.getX(i), g.attributes.position.getY(i), g.attributes.position.getZ(i));
       n.push(g.attributes.normal.getX(i), g.attributes.normal.getY(i), g.attributes.normal.getZ(i));
@@ -136,7 +143,8 @@ async function main() {
       const d: V3 = [to[0] - q[0], to[1] - q[1], to[2] - q[2]], l = Math.hypot(...d);
       for (let k = 0; k < 3; k++) d[k] /= l;
       const t = tree.hit(q, d, l);
-      if (t < 0) return { at: [q[0] + d[0] * 0.06, q[1], q[2] + d[2] * 0.06], normal: [-d[0], -d[1], -d[2]], color: DARK, part: 2, under: true };
+      // (the box is as wide as the mirrors: what lies under the body stays under it)
+      if (t < 0) return { at: [Math.sign(q[0]) * Math.min(Math.abs(q[0] + d[0] * 0.06), 0.9 * body), q[1], q[2] + d[2] * 0.06], normal: [-d[0], -d[1], -d[2]], color: DARK, part: 2, under: true };
       const at: V3 = [q[0] + d[0] * tree.t, q[1] + d[1] * tree.t, q[2] + d[2] * tree.t], w0 = 1 - tree.u - tree.v, mix = (a: Float32Array, k: number) => a[9 * t + k] * w0 + a[9 * t + 3 + k] * tree.u + a[9 * t + 6 + k] * tree.v;
       const normal: V3 = [mix(m.n, 0), mix(m.n, 1), mix(m.n, 2)], n = Math.hypot(...normal) || 1, turn = normal[0] * d[0] + normal[1] * d[1] + normal[2] * d[2] > 0 ? -1 : 1;
       // under the sills, between the wheels: what the ray meets there is the far side or the floor
@@ -185,7 +193,8 @@ async function main() {
         const c = [0, 0, 0], part = [0, 0, 0, 0];
         for (let j = 0; j < FINE; j++) for (let i = 0; i < FINE; i++) {
           const s = look(f, (x + (i + 0.5) / FINE - 0.5) / (wide2 - 1), (y + (j + 0.5) / FINE - 0.5) / (PY - 1));
-          for (let q = 0; q < 3; q++) c[q] += s.color[q];
+          // (paint is counted, not mixed in: it gets its colour in the game, and white at an edge made a light seam there)
+          if (s.part) for (let q = 0; q < 3; q++) c[q] += s.color[q];
           part[s.part]++;
         }
         const [tx, ty] = texel(f, x / (wide2 - 1), y / (PY - 1)), o = 3 * ((oy + Math.floor(ty)) * 2 * W + ox + Math.floor(tx)), all = FINE * FINE;
