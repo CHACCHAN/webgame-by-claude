@@ -1,7 +1,7 @@
 import { AnalyticLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
 import { Break, If, Loop, ambientOcclusion, cameraViewMatrix, clamp, float, floor, getDistanceAttenuation, int, ivec2, max, min, mix, normalWorld, positionWorld, renderGroup, smoothstep, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { cityGlow } from './cityLight';
-import { BEAM_SHAPE, FIELD_LAMPS, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, LampField } from './lampField';
+import { BEAM_SHAPE, FIELD_LAMPS, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, LampField, TOWN_LAMPS } from './lampField';
 import { CELLS_ROW, FIELD_SIZE, TABLE_ROW } from './lightAtlas';
 import { lampOcclusion } from './lampDepthNode';
 import { lampShade, takesVehicleShade } from './vehicleShade';
@@ -11,7 +11,8 @@ import { rearIrradiance } from './rearGround';
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /**
- * The shader side of `LampField`: the pixel's cell of the grid names up to four lamps, and each of them lights it
+ * The shader side of `LampField`: the pixel's cell of the grid names up to four lamps (in a town eight), and each of
+ * them lights it
  *  - downwards and to the sides as a point light with a reflector over it does (the same fall-off and cut-off as
  *    three.js' own, through the material's lighting model: diffuse, the wet road's shine, a car's paint under its
  *    coat), from a little under the fixture; above the lamp's own horizontal next to nothing (`LAMP_CUT`);
@@ -103,6 +104,7 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
 
 /** what a shader needs of a `LampField` besides its texture, as uniforms that follow it */
 export interface FieldUniforms {
+  size: N;
   frame: N;
   scale: N;
   warm: N;
@@ -111,6 +113,7 @@ export interface FieldUniforms {
 
 export function fieldUniforms(l: LampField): FieldUniforms {
   return {
+    size: uniform(l.size).setGroup(renderGroup).onRenderUpdate(() => l.size),
     frame: uniform(l.frame).setGroup(renderGroup),
     scale: uniform(l.scale).setGroup(renderGroup),
     warm: uniform(l.warm).setGroup(renderGroup),
@@ -122,20 +125,26 @@ export function fieldUniforms(l: LampField): FieldUniforms {
  * Look up a world position in the lamp grid, then visit only its active entries.
  * Keep the lookup and table walk together. A particle used to read its world
  * coordinates as indices, so a street lamp rarely lit the rain beneath it.
- * One copy of the lighting model in the shader covers up to four lamps. The
- * named loop variable must stay distinct from the vehicle boxes' inner loop.
+ * One copy of the lighting model in the shader covers all of a cell's lamps
+ * (`most`: no more than these). The named loop variable must stay distinct from
+ * the vehicle boxes' inner loop.
  */
-export function eachLamp(light: LampField, P: N, u: FieldUniforms, visit: (fixture: N, tint: N, id: N) => void) {
+export function eachLamp(light: LampField, P: N, u: FieldUniforms, visit: (fixture: N, tint: N, id: N) => void, most = TOWN_LAMPS) {
   const atlas = light.atlas.texture;
-  const { frame, scale } = u;
-  const cell: N = ivec2(clamp(floor(P.xz.sub(frame.xy).mul(frame.z)) as N, 0, FIELD_SIZE - 1) as N).add(ivec2(0, CELLS_ROW));
+  const { frame, scale, size } = u;
+  const cell: N = ivec2(clamp(floor(P.xz.sub(frame.xy).mul(frame.z)) as N, 0, size.sub(1)) as N).add(ivec2(0, CELLS_ROW)).toVar();
   const ids: N = (textureLoad(atlas, cell) as N).mul(255).add(0.5).toVar();
   const word: N = vec2(255 * 256, 255);
   If(ids.x.greaterThan(1), () => {
     // r186 supports named indices. @types/three currently types the callback as just { i }.
-    const slots = { name: 'lamp', start: int(0), end: int(FIELD_LAMPS), type: 'int', condition: '<' } as const;
+    const slots = { name: 'lamp', start: int(0), end: int(most), type: 'int', condition: '<' } as const;
     Loop(slots, ({ lamp }: Record<string, N>) => {
-      const id: N = int(ids.element(lamp)).toVar();
+      // (a course's list ends with its texel, a town's goes on in another)
+      if (most > FIELD_LAMPS) If(lamp.equal(FIELD_LAMPS), () => {
+        If(size.greaterThan(FIELD_SIZE - 1), () => { Break(); });
+        ids.assign((textureLoad(atlas, cell.add(ivec2(int(size), 0))) as N).mul(255).add(0.5));
+      });
+      const id: N = int(ids.element(lamp.bitAnd(FIELD_LAMPS - 1))).toVar();
       If(id.equal(0), () => { Break(); });
       const a: N = (textureLoad(atlas, ivec2(id, TABLE_ROW)) as N).toVar();
       const b: N = (textureLoad(atlas, ivec2(id, TABLE_ROW + 1)) as N).toVar();

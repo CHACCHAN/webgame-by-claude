@@ -49,12 +49,12 @@ export interface StreetOut {
   /** the faces of traffic signs (the walls' stream: it has the pictures), and which guide signs and names there are */
   faces: Walls;
   boards: Boards;
-  /** x, y, z of the light, its tone (0 warm … 1 cool), its level per lamp */
+  /** x, y, z of the light, its tone (0 warm … 1 cool), its level, how high it hangs over the ground, per lamp */
   lamps: number[];
   /** x, z, radius, height of what stops a vehicle */
   posts: number[];
 }
-export const LAMP = 5;
+export const LAMP = 6;
 
 /**
  * How strong a lamp is beside one of a mountain pass (`LAMP_CANDELA`): on a town's street they stand close together on
@@ -71,7 +71,7 @@ function lamp(o: StreetOut, q: Placed, tone: number) {
     out.tube(x, z, y + 0.5, y + H - 0.45, 0.055, 0.05, 8, col, false);
     out.tube(x, z, y + H - 0.45, y + H - 0.1, 0.13, 0.15, 10, LENS, false);
     out.tube(x, z, y + H - 0.1, y + H, 0.21, 0.05, 10, col);
-    o.lamps.push(x, y + H - 0.25, z, tone, POWER[3]);
+    o.lamps.push(x, y + H - 0.25, z, tone, POWER[3], H - 0.25);
     o.posts.push(x, z, 0.09, 3);
     return;
   }
@@ -93,7 +93,7 @@ function lamp(o: StreetOut, q: Placed, tone: number) {
     const L = p === 4 ? 0.37 : 0.26, B = p === 4 ? 0.14 : 0.1;
     out.box(hx, hz, hy, hy + 0.075, 2 * L + 0.1, 2 * B + 0.05, S, C, GREY);
     out.quad([hx - S * L + C * B, hy - 0.004, hz - C * L - S * B], [hx - S * L - C * B, hy - 0.004, hz - C * L + S * B], [hx + S * L - C * B, hy - 0.004, hz + C * L + S * B], [hx + S * L + C * B, hy - 0.004, hz + C * L - S * B], LENS);
-    o.lamps.push(hx, hy - 0.02, hz, tone, POWER[p] ?? POWER[0]);
+    o.lamps.push(hx, hy - 0.02, hz, tone, POWER[p] ?? POWER[0], hy - 0.02 - y);
   }
   o.posts.push(x, z, 0.12, 7);
 }
@@ -126,7 +126,7 @@ function pole(o: StreetOut, q: Placed, seed: number) {
     bar(out, [x, hy - 0.25, z], [hx - s * 0.2, hy + 0.05, hz - c * 0.2], 0.025, 0.022, 6, GALV);
     out.box(hx, hz, hy, hy + 0.07, 0.46, 0.17, s, c, GREY);
     out.quad([hx - s * 0.18 + c * 0.07, hy - 0.004, hz - c * 0.18 - s * 0.07], [hx - s * 0.18 - c * 0.07, hy - 0.004, hz - c * 0.18 + s * 0.07], [hx + s * 0.18 - c * 0.07, hy - 0.004, hz + c * 0.18 + s * 0.07], [hx + s * 0.18 + c * 0.07, hy - 0.004, hz + c * 0.18 - s * 0.07], LENS);
-    o.lamps.push(hx, hy - 0.02, hz, 1, POLE_POWER);
+    o.lamps.push(hx, hy - 0.02, hz, 1, POLE_POWER, hy - 0.02 - y);
   }
   // advertisements: wrapped round it between 1.2 and 3.2 m, twice the same picture; hung from it, over 4.5 m on the road's
   // side (what the towns' rules on outdoor advertising allow a pole)

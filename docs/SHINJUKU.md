@@ -112,8 +112,11 @@ meet colliders: walls (`stops`), posts, and the ground's mesh once a vehicle lie
 (`PhysicsWorld.wheelsOnly`). Colliders stand within 70 m of the simulated vehicles only (`CityPhysics.round`).
 
 **Light.** 255 street lamps at a time are in the lamp field (`lamps.ts`; the nearest, each with a small depth map so that
-houses throw shadows, and a list of the cells it can see). The light of shop fronts and signs on the street and what a
-house takes of the sky are worked out per tile in the worker (`light.ts`) and read from the light atlas
+houses throw shadows, and a list of the cells it can see). Its grid is the town's own: 256 × 256 cells of 4 m round the
+player, and a cell lists the eight lamps that light it most (four on medium and low; a course's: the four nearest). With four, straight edges
+crossed the junctions: the lamp a cell had no room for gave it hardly any light, but dry asphalt at a flat angle throws
+some ten times as much of a lamp ahead at the eye as it scatters. The light of shop fronts and signs on the street and
+what a house takes of the sky are worked out per tile in the worker (`light.ts`) and read from the light atlas
 (`CityLight.ts`, `render/cityLight.ts`). No light is ever added to the scene for the city (AGENTS.md, "What makes the
 picture stand still").
 Where the lamps stand is `tools/city/props.ts`'s: along every street by its class, and as Tokyo lights its big ones: at

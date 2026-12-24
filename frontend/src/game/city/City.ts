@@ -5,6 +5,7 @@ import type { Landform } from '../track/landforms';
 import type { TerrainData } from '../track/terrain';
 import type { Track } from '../track/Track';
 import { cityLight } from '../render/cityLight';
+import { FIELD_LAMPS, TOWN_LAMPS } from '../render/lampField';
 import { probing, reflects } from '../render/reflectionProbe';
 import { volume } from '../render/volumetricLights';
 import { CityLight } from './CityLight';
@@ -105,7 +106,7 @@ export class City {
     this.materials = Object.values(M);
     this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows);
     this.physics = new CityPhysics(track, this.stream);
-    this.lamps = new CityLamps(this.stream);
+    this.lamps = new CityLamps(this.stream, detail > 1 ? TOWN_LAMPS : FIELD_LAMPS);
     lights.farShade.leave();
     this.light = new CityLight(lights.atlas);
     this.lamps.reset();
