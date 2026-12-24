@@ -21,7 +21,7 @@ from panelkit import unit
 
 SH, HO = S.SHELL, S.HOUSE
 CORNER = (0.440, None, -1.667)                                             # the rear window's lower corner
-HOLD = 0.690                                                               # the luggage floor's height
+HOLD = 0.716                                                               # the luggage floor's height
 
 
 def lining(soup, L):
@@ -33,11 +33,11 @@ def lining(soup, L):
 
 
 def cards(soup, L):
-    K.cards(soup, SH, HO, S.BELT, (0.560, -0.730, 0.215), [(-0.730, -1.020, 0.300)], [(0.12, 0.600), (-0.56, 0.580), (-0.64, 0.750), (0.10, 0.760)])
+    K.cards(soup, SH, HO, S.BELT, (0.390, -0.730, 0.215), [(-0.730, -1.020, 0.300)], [(0.12, 0.600), (-0.56, 0.580), (-0.64, 0.750), (0.10, 0.760)])
     # beside the luggage floor: from the floor up to the lining's foot
     zz, inn = np.linspace(-1.000, -1.655, 14), fk.sunk(SH, 0.0400)
-    rows = [np.nan_to_num(inn.seen(zz, np.full(14, y), 'x', 1, far=1.3), nan=0.70) for y in (0.640, 0.720, 0.800, 0.866)]
-    for q, y in zip(rows, (0.640, 0.720, 0.800, 0.866)):
+    rows = [np.nan_to_num(inn.seen(zz, np.full(14, y), 'x', 1, far=1.3), nan=0.60) for y in (0.712, 0.760, 0.815, 0.866)]
+    for q, y in zip(rows, (0.712, 0.760, 0.815, 0.866)):
         q[:, 1:] = np.stack([np.full(14, y), zz], 1)
     soup.add('c_lining', fk.facing(pk.loft(np.array(rows), False, deg=60), (-1, 0, 0)), both=True, group='cabin')
 
@@ -92,7 +92,7 @@ def tub(soup, L):
     q([(-0.770, 0.220, -0.850), (0.770, 0.220, -0.850), (0.775, 0.480, -0.900), (-0.775, 0.480, -0.900)], 'c_carpet', (0, 0, 1))
     u = np.linspace(-1, 1, 15)
     wide = lambda y, z, m: min(float(np.nan_to_num(SH.seen(np.array([z]), np.array([y]), 'x', 1, far=1.3)[0, 0], nan=0.74)) - 0.050, m)
-    rows = [np.stack([u * wide(y, z, 0.775), np.full(15, y), np.full(15, z)], 1) for y, z in ((0.480, -0.898), (0.500, -1.060), (0.640, -1.120), (HOLD - 0.008, -1.145), (HOLD, -1.170), (HOLD, -1.350), (HOLD, -1.500), (HOLD, -1.625))]
+    rows = [np.stack([u * wide(y, z, 0.775), np.full(15, y), np.full(15, z)], 1) for y, z in ((0.480, -0.898), (0.500, -1.060), (0.660, -1.120), (HOLD - 0.008, -1.145), (HOLD, -1.170), (HOLD, -1.350), (HOLD, -1.500), (HOLD, -1.625))]
     g = L['glass']
     k = K.nearest(g, CORNER)
     low = g[k:][np.argsort(g[k:][:, 0])]

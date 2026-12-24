@@ -671,15 +671,18 @@ def tail_wing(soup, L):
     wall = lambda y: (lambda z: (OUT(z) - tuck(y), y))
     for t in (90, 66, 44, 22):
         rows.append(ring(wall(1.0), (1, 0, 0), front(1.0), rear(1.0), (0, 1, 0), math.radians(t)))
-    for y in (1.0, 0.985, 0.965, 0.945, 0.925, 0.905):
+    for y in (1.0, 0.985, 0.968, 0.952):
         rows.append(ring(wall(y), (1, 0, 0), front(y), rear(y)))
     lying = lambda x: (lambda z: (x, deck(np.full(np.shape(z), x), z) + 0.45 * float(FOOT_H(x)) - 0.0020))
-    for t in (16, 32, 48, 64, 80):                                          # the elbow: the sections fan round it
-        r, k = math.radians(t), t / 90
-        u, v = wall(0.900), lying(0.592)
-        mix = lambda z, k=k, u=u, v=v: tuple((1 - k) * np.asarray(p) + k * np.asarray(q) for p, q in zip(u(z), v(z)))
-        rows.append(ring(mix, (math.cos(r), -math.sin(r), 0), (1 - k) * front(0.900) + k * float(FOOT_F(0.592)), (1 - k) * rear(0.900) + k * float(FOOT_R(0.592))))
-    for x in (0.575, 0.550, 0.520, 0.485, 0.450, 0.415, 0.385, 0.360, 0.340, 0.325):
+    for t in (0, 14, 28, 42, 56, 70, 84):                                   # the elbow: the sections fan round the middle of the fillet inside it
+        r = math.radians(t)
+        c, d = math.cos(r), math.sin(r)
+
+        def bent(z):
+            x = OUT(z) - tuck(0.92) - 0.0450 + 0.0720 * (c - 1) + 0.0450
+            return x, 0.9380 - (0.9380 - deck(x, z) - 0.45 * FOOT_H(x) + 0.0020) * d
+        rows.append(ring(bent, (c, -d, 0), (1 - d) * front(0.938) + d * float(FOOT_F(0.560)), (1 - d) * rear(0.938) + d * float(FOOT_R(0.560))))
+    for x in (0.520, 0.490, 0.460, 0.430, 0.405, 0.380, 0.358, 0.340, 0.325):
         rows.append(ring(lying(x), (0, -1, 0), float(FOOT_F(x)), float(FOOT_R(x))))
     rows = [r for r in rows if np.isfinite(r).all()]
     e = rows[-1]
