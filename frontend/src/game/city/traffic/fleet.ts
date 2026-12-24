@@ -4,6 +4,7 @@
 // The list is part of the clockwork (`timetable.ts`): everybody must have the same one, or the cars differ.
 import { RELEASED } from '../../release';
 import { CAR_SPECS, type CarId } from '../../vehicle/carSpecs';
+import type { Fleet, Heavy } from './timetable';
 
 export interface Kind {
   id: string;
@@ -16,8 +17,8 @@ export interface Kind {
   share: number;
   /** … among those that stand in the car parks, if that is another number (a taxi stands in its yard) */
   parks?: number;
-  /** a truck or a bus: keeps to the bigger streets, and brakes with air */
-  heavy?: boolean;
+  /** a truck or a bus: the streets it keeps to; its engine is a diesel and its brakes let air off */
+  heavy?: Heavy;
   /** no engine is heard */
   electric?: boolean;
   /** one of the town's own vehicles (`public/models/traffic/<id>.glb` from tools/blender/traffic), not a car of the game */
@@ -44,6 +45,10 @@ export const TOWN: Kind[] = [
   { id: 'keivan', town: true, length: 3.395, width: 1.475, mass: 1000, share: 14, wheel: 0.268, paints: ['#e9eae8', '#e9eae8', '#e9eae8', '#a9adb0'] },
   { id: 'hatchback', town: true, length: 4, width: 1.695, mass: 1100, share: 20, wheel: 0.305, paints: ['#e3e4e3', '#e3e4e3', '#121315', '#121315', '#a7abae', '#5c6064', '#7a1216', '#24406b'] },
   { id: 'minivan', town: true, length: 4.69, width: 1.695, mass: 1750, share: 17, wheel: 0.318, paints: ['#e4e4e1', '#e4e4e1', '#e4e4e1', '#101113', '#101113', '#101113', '#9ea2a6', '#4a4d52'] },
+  { id: 'truck', town: true, length: 6.2, width: 1.9, mass: 4500, share: 11, wheel: 0.37, paints: ['#e2e4e3'], heavy: { streets: [4, 7], bend: 6.5, pull: 0.65 } },
 ];
 
 export const FLEET: Kind[] = RELEASED.cityfleet && TOWN.length ? TOWN : CARS;
+
+/** what the timetable needs to know of a fleet */
+export const fleetOf = (kinds: readonly Kind[]): Fleet => ({ length: kinds.map((k) => k.length), share: kinds.map((k) => k.share), heavy: kinds.map((k) => k.heavy) });

@@ -226,7 +226,9 @@ class WrapMaterial extends Shell {
       if (builder.renderer.getMRT()?.has('velocity')) positionPrevious.assign(before(p));
       return now(p);
     })();
-    const column: N = which.mod(COLUMNS).toFloat(), line: N = which.div(COLUMNS).toFloat();
+    // (of some kinds one can tell from here too which one it is: by the same dice as from near, `TownMaterial`)
+    const others: N = four(1).w, nth: N = floor(fract(more.z.mul(7.13)).mul(others.mod(16))), seen: N = int(mix(which.toFloat(), floor(others.div(16)).add(nth).sub(1), step(0.5, nth)).add(0.5));
+    const column: N = seen.mod(COLUMNS).toFloat(), line: N = seen.div(COLUMNS).toFloat();
     const spot: N = vary(vec2(column.mul(PX).add(place.y).div(2 * COLUMNS * PX), line.mul(4 * PY).add(place.z).div(rows * 4 * PY)));
     const c: N = texture(picture, spot).toVar(), m: N = texture(picture, spot.add(vec2(0.5, 0))).toVar(), rest: N = saturate(float(1).sub(m.r).sub(m.g).sub(m.b));
     const tint: N = vary(paint);
@@ -360,12 +362,13 @@ export class TrafficView {
         shape.image.data![4 * (2 * i * CORNERS + c) + q] = wrap.shape[6 * (from * CORNERS + c) + q] / 1000;
         shape.image.data![4 * ((2 * i + 1) * CORNERS + c) + q] = wrap.shape[6 * (from * CORNERS + c) + 3 + q] / 30000;
       }
-      if (i === this.roofed) for (let c = 0; c < CORNERS; c++) shape.image.data![4 * (2 * i * CORNERS + c) + 3] = 1;
+      const [first, n] = wrap.looks?.[fleet[i].id] ?? [0, 0];
+      for (let c = 0; c < CORNERS; c++) (shape.image.data![4 * (2 * i * CORNERS + c) + 3] = i === this.roofed ? 1 : 0), (shape.image.data![4 * ((2 * i + 1) * CORNERS + c) + 3] = 16 * first + n);
     });
     shape.needsUpdate = true;
     const map = new THREE.Texture(picture as unknown as HTMLImageElement);
     (map.flipY = false), (map.colorSpace = THREE.NoColorSpace), (map.generateMipmaps = true), (map.minFilter = THREE.LinearMipmapLinearFilter), (map.anisotropy = 4), (map.needsUpdate = true);
-    const body = new WrapMaterial(shape, map, Math.ceil(wrap.ids.length / COLUMNS)), whole = wrapGeometry(1), little = wrapGeometry(4);
+    const body = new WrapMaterial(shape, map, picture.height / (4 * PY)), whole = wrapGeometry(1), little = wrapGeometry(4);
     this.mid = this.put(new Batch('traffic-mid', whole, body, ROOM, MANY, RECORD), DRAW_ORDER.vehicle + 0.02);
     this.away = this.put(new Batch('traffic-far', little, body, ROOM, MANY, RECORD), DRAW_ORDER.vehicle + 0.04);
     this.casters = shadows ? this.put(new Batch('traffic-shadow', whole, body, ROOM, MANY, RECORD), 0) : null;

@@ -35,7 +35,8 @@ describe("the town's own vehicles", () => {
   it.each(TOWN)('$id has the size the traffic reckons with and stands on its four wheels', (k) => {
     const m = trafficModel(k.id)!, { position, color, uv } = m.vertices, box = new THREE.Box3().setFromBufferAttribute(position);
     expect(m.skin).toBeTruthy();
-    expect(Math.abs(box.max.z - box.min.z - k.length)).toBeLessThan(0.1);
+    // (a truck's and a bus' mirrors stand out before their noses)
+    expect(Math.abs(box.max.z - box.min.z - k.length)).toBeLessThan(k.heavy ? 0.2 : 0.1);
     // (the mirrors stand out at the sides)
     expect(box.max.x - box.min.x).toBeGreaterThan(k.width - 0.01);
     expect(box.max.x - box.min.x).toBeLessThan(k.width + 0.75);

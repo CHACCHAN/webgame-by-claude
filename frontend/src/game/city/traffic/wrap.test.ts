@@ -15,6 +15,13 @@ describe.each([['wrap', CARS], ['town', TOWN]] as const)('the traffic from afar 
     for (const id of wrap.ids) stamp.update(id).update(fs.readFileSync(path.join(DIR, `${id}.glb`)));
     expect(wrap.stamp, `run npx tsx tools/traffic-wrap.ts ${name}`).toBe(stamp.digest('hex'));
     for (const k of fleet) expect(wrap.ids, k.id).toContain(k.id);
+    // (and a picture of each that can be told from the others of its kind)
+    let next = wrap.ids.length;
+    for (const id of wrap.ids) {
+      const b = fs.readFileSync(path.join(DIR, `${id}.glb`)), n = (JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()).scenes[0].extras?.looks as number | undefined) ?? 1;
+      expect(wrap.looks?.[id], id).toEqual(n > 1 ? [next, n] : undefined);
+      next += n - 1;
+    }
   });
 
   it('is as big as the vehicles are', () => {
