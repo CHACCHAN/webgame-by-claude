@@ -423,7 +423,9 @@ if (ALL) {
     else if (to === k) await new Promise<void>((ok) => process.stdout.write(JSON.stringify({ id: j.id, name: j.w.name, x: j.line[0][0], z: j.line[0][1], d: drive(j.id, j.line) }) + '\n', () => ok()));
   }
 } else {
-  const from = opt('from', '-430,830').split(',').map(Number) as [number, number], way = stroll(roads, from, +opt('km', '2') * 1000, +opt('seed', '1')), line = smooth(way.line);
+  const from = opt('from', '-430,830').split(',').map(Number) as [number, number], way = stroll(roads, from, +opt('km', '2') * 1000, +opt('seed', '1')), all = smooth(way.line), town = new Tiles();
+  // (a street may lead out of what is built: the free mode turns a player back there)
+  const out = all.findIndex(([x, z]) => !town.built(x, z)), line = out < 0 ? all : all.slice(0, Math.max(8, out - 16));
   console.log(`${(line.length / 1000).toFixed(2)} km: ${way.names.join(' → ')}`);
   for (const id of cars) {
     const d = drive(id, line);
