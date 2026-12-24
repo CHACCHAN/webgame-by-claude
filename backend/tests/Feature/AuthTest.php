@@ -276,4 +276,17 @@ class AuthTest extends TestCase
         $this->asMember($a)->putJson('/api/players/me/save', ['rev' => 2, 'save' => 'text'], self::HEADER)->assertUnprocessable();
         $this->assertSame(1, Player::count());
     }
+
+    public function test_a_page_from_before_a_deploy_does_not_wipe_out_what_it_does_not_know_of_a_save(): void
+    {
+        $this->fakeAuthentik();
+        $new = $this->logIn();
+        $this->asMember($new)->putJson('/api/players/me/save', ['rev' => 0, 'save' => ['v' => 1, 'favourites' => ['hayate'], 'found' => ['shinjuku' => ['tocho', 'gyoen']]]], self::HEADER)->assertOk();
+
+        // a page still open on another machine: it knows nothing of the places found, and writes its whole save
+        $old = $this->logIn();
+        $this->asMember($old)->putJson('/api/players/me/save', ['rev' => 1, 'save' => ['v' => 1, 'favourites' => []]], self::HEADER)->assertOk();
+        $this->asMember($new)->getJson('/api/players/me/save')->assertOk()
+            ->assertExactJson(['rev' => 2, 'save' => ['v' => 1, 'favourites' => [], 'found' => ['shinjuku' => ['tocho', 'gyoen']]]]);
+    }
 }

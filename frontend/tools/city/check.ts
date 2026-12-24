@@ -3,7 +3,7 @@
 //   CITY_WORK=… npx tsx tools/city/check.ts   (LIST=<n> names the worst places)
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { GLYPH_SIZE, PART, PROP, RUN, type Bar, type Glyph, type Line, type Part, type Prop, type Run } from '../../src/game/city/format';
+import { GLYPH_SIZE, PART, PROP, RUN, STAIRS, type Bar, type Glyph, type Line, type Part, type Prop, type Run } from '../../src/game/city/format';
 import { AREA, TILE } from './area';
 import { samples } from './network';
 import { Grid } from './raster';
@@ -94,7 +94,7 @@ if (existsSync(path.join(work, 'props.ndjson'))) {
   const name = Object.fromEntries(Object.entries(PROP).map(([k, v]) => [v, k])), bad: Record<string, number> = {}, where: string[] = [];
   const fault = (what: string, x: number, z: number) => ((bad[what] = (bad[what] ?? 0) + 1), where.push(`${what} ${x.toFixed(1)} ${z.toFixed(1)}`));
   /** half the size of what stands on the ground: along the way it faces, across it (m) */
-  const half = (p: Prop): [number, number] => (p.t === PROP.subway ? [2.5, 1.2] : p.t === PROP.busStop && p.p ? [0.6, 1.8] : p.t === PROP.piece ? ([[0.06, 0.06], [0.25, 0.25], [0.05, 0.05], [0.25, 0.5], [0.3, 0.9], [0.25, 0.7], [0.05, 0.05], [0.45, 0.45], [0.3, 0.3]][p.p] as [number, number]) : p.t === PROP.tree ? [0.18, 0.18] : [0.1, 0.1]);
+  const half = (p: Prop): [number, number] => (p.t === PROP.subway ? [STAIRS.long / 2, STAIRS.wide / 2 - 0.1] : p.t === PROP.busStop && p.p ? [0.6, 1.8] : p.t === PROP.piece ? ([[0.06, 0.06], [0.25, 0.25], [0.05, 0.05], [0.25, 0.5], [0.3, 0.9], [0.25, 0.7], [0.05, 0.05], [0.45, 0.45], [0.3, 0.3]][p.p] as [number, number]) : p.t === PROP.tree ? [0.18, 0.18] : [0.1, 0.1]);
   const all: { p: Prop; x: number; z: number; box: [number, number][] }[] = [], cells = new Map<number, number[]>(), cell = (x: number, z: number) => Math.floor(x / 4) * 8192 + Math.floor(z / 4);
   const inside = (o: (typeof all)[number], x: number, z: number, grow = 0) => {
     const t = (o.p.a / 256) * 2 * Math.PI, dx = Math.sin(t), dz = Math.cos(t), [a, b] = half(o.p), rx = x - o.x, rz = z - o.z;
@@ -106,8 +106,10 @@ if (existsSync(path.join(work, 'props.ndjson'))) {
     const t = JSON.parse(text) as { i: number; j: number; props: Prop[]; runs: Run[] }, ox = AREA.x0 + t.i * TILE, oz = AREA.z0 + t.j * TILE;
     most = Math.max(most, t.props.length);
     for (const p of t.props) {
-      const x = ox + p.x / 100, z = oz + p.z / 100, a = (p.a / 256) * 2 * Math.PI, dx = Math.sin(a), dz = Math.cos(a), [u, v] = half(p);
-      if (tileOf(x, z) !== t.j * 64 + t.i) fault('a thing in another tile', x, z);
+      const a = (p.a / 256) * 2 * Math.PI, dx = Math.sin(a), dz = Math.cos(a), [u, v] = half(p), on = p.t === PROP.subway ? STAIRS.long / 2 : 0;
+      if (tileOf(ox + p.x / 100, oz + p.z / 100) !== t.j * 64 + t.i) fault('a thing in another tile', ox + p.x / 100, oz + p.z / 100);
+      // (the stairs' place is that of their mouth)
+      const x = ox + p.x / 100 + dx * on, z = oz + p.z / 100 + dz * on;
       const box = [[0, 0], [u, v], [u, -v], [-u, v], [-u, -v], [u, 0], [-u, 0]].map(([q, w]): [number, number] => [x + dx * q - dz * w, z + dz * q + dx * w]);
       const w = box.map((q) => wrong(q[0], q[1], p.level)).find((q) => q);
       if (w) fault(`${name[p.t]} on or in ${w}`, x, z);
@@ -120,6 +122,11 @@ if (existsSync(path.join(work, 'props.ndjson'))) {
   all.forEach((o, n) => {
     for (const m of round(o.x, o.z)) if (m > n && all[m].p.level === o.p.level && (all[m].box.some((q) => inside(o, q[0], q[1], 0.02)) || o.box.some((q) => inside(all[m], q[0], q[1], 0.02)))) fault(`${name[o.p.t]} in ${name[all[m].p.t]}`, o.x, o.z);
   });
+  // (… which are longer than the cells: two of them may go down into each other from further apart)
+  const stairs = all.filter((o) => o.p.t === PROP.subway), lined = (o: (typeof all)[number]) => [-1, -0.5, 0, 0.5, 1].map((f): [number, number] => [o.x + (Math.sin((o.p.a / 128) * Math.PI) * STAIRS.long * f) / 2, o.z + (Math.cos((o.p.a / 128) * Math.PI) * STAIRS.long * f) / 2]);
+  stairs.forEach((o, n) => stairs.slice(n + 1).forEach((m) => {
+    if (Math.hypot(o.x - m.x, o.z - m.z) < STAIRS.long + 2 && [...m.box, ...lined(m)].some((q) => inside(o, q[0], q[1], 0.3))) fault('stairs into stairs', o.x, o.z);
+  }));
   const length: Record<string, [number, number]> = {}, kinds = Object.fromEntries(Object.entries(RUN).map(([k, v]) => [v, k]));
   for (const { r, ox, oz } of runs) {
     const s = (length[kinds[r.t]] ??= [0, 0]);

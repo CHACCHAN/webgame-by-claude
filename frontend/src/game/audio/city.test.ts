@@ -21,7 +21,7 @@ const rms = (x: Float32Array, from = 0, to = x.length / RATE) => Math.sqrt(x.sub
 describe('the town as it is heard', () => {
   it('stays under the vehicle one drives, whatever comes together', () => {
     // (dB(A) in the same bus, tools/rain-mix.ts: a car under power −23 … −25, coasting −27 … −31)
-    const most: Record<string, [number, number]> = { quiet: [-62, -54], avenue: [-46, -40], pass: [-36, -31], 'pass-wet': [-35, -29.5], idling: [-57, -50], 'train-beside': [-45, -38], 'train-bridge': [-37, -30], cuckoo: [-53, -45], piyo: [-54, -45], horn: [-37, -31], all: [-33, -28.5] };
+    const most: Record<string, [number, number]> = { quiet: [-62, -54], avenue: [-46, -40], pass: [-36, -31], 'pass-wet': [-35, -29.5], idling: [-57, -50], truck: [-36, -31], bus: [-36, -31], 'bus-halts': [-39, -33], 'idling-truck': [-51, -44], 'idling-bus': [-51, -44], 'train-beside': [-45, -38], 'train-bridge': [-37, -30], cuckoo: [-53, -45], piyo: [-54, -45], horn: [-37, -31], all: [-33, -28.5] };
     for (const name of Object.keys(SCENES)) {
       const { L, R } = render(name), { peak } = loudness(L, R);
       expect(L.every(Number.isFinite) && R.every(Number.isFinite), name).toBe(true);
@@ -55,6 +55,25 @@ describe('the town as it is heard', () => {
       return n;
     };
     expect(tone(20)).toBeGreaterThan(tone(-20) * 1.05);
+  });
+
+  it('knows a truck and a bus from a car: louder, deeper, and air leaves their brakes when they halt', () => {
+    const idle = (engine: number) => {
+      const { L, R } = play(4, (_, s) => s.set([1, 5, 0, 0, 0, engine], AT.cars));
+      return levels(L.subarray(RATE), R.subarray(RATE)).dBA;
+    };
+    expect(idle(2) - idle(1)).toBeGreaterThan(4);
+    expect(idle(3) - idle(1)).toBeGreaterThan(4);
+    // braking to a stand 5 m away at t = 3: how much louder the hiss is in that quarter of a second than a second later
+    const sigh = (engine: number) => {
+      const { L } = play(5, (t, s) => s.set([1, 5, 0, Math.max(0, 1.6 * (3 - t)), 0, engine], AT.cars));
+      let was = 0;
+      const high = L.map((x) => { const y = x - was; was = x; return y; });
+      return rms(high, 2.8, 3.05) / rms(high, 4, 4.25);
+    };
+    expect(sigh(1)).toBeLessThan(1.5);
+    expect(sigh(2)).toBeGreaterThan(2);
+    expect(sigh(3)).toBeGreaterThan(2);
   });
 
   it('has the joints of the rails under every axle, and a bridge that sounds', () => {

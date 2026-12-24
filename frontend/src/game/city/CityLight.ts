@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { GLOW_CELL, GLOW_MOST, GLOW_SIZE, SHADE_CELL, SHADE_CELLS, SHADE_X, cityLight } from '../render/cityLight';
+import { GLOW_CELL, GLOW_MOST, GLOW_SIZE, GROUND_STEP, SHADE_CELL, SHADE_CELLS, SHADE_X, cityLight } from '../render/cityLight';
 import { BOUNCE_MOST } from '../render/lampFacts';
 import type { LightAtlas } from '../render/lightAtlas';
 import type { Near } from './CityStream';
@@ -67,6 +67,17 @@ export class CityLight {
     const d = this.atlas.data, i = 4 * ((Math.floor(z / GLOW_CELL) & (GLOW_SIZE - 1)) * ROW + (Math.floor(x / GLOW_CELL) & (GLOW_SIZE - 1)));
     const o = 4 * ((Math.floor(z / SHADE_CELL) & (SHADE_CELLS - 1)) * ROW + SHADE_X + (Math.floor(x / SHADE_CELL) & (SHADE_CELLS - 1))), back = d[o + 3] / 255;
     return (d[o + 2] < 1.5 ? sun : 0) + (sky * d[i + 3]) / 255 + walls * back * back * BOUNCE_MOST;
+  }
+
+  /** the ground's height as the light takes it (m; ¼ m steps) */
+  groundAt(x: number, z: number): number {
+    return this.atlas.data[4 * ((Math.floor(z / SHADE_CELL) & (SHADE_CELLS - 1)) * ROW + SHADE_X + (Math.floor(x / SHADE_CELL) & (SHADE_CELLS - 1)))] * GROUND_STEP;
+  }
+
+  /** by night: the light of shops and signs on level ground at a place, as the materials take it */
+  night(x: number, z: number): number {
+    const d = this.atlas.data, i = 4 * ((Math.floor(z / GLOW_CELL) & (GLOW_SIZE - 1)) * ROW + (Math.floor(x / GLOW_CELL) & (GLOW_SIZE - 1)));
+    return ((0.2126 * d[i] ** 2 + 0.7152 * d[i + 1] ** 2 + 0.0722 * d[i + 2] ** 2) / 65025) * GLOW_MOST * cityLight.glow;
   }
 
   private glow(t: Near, sign: number) {

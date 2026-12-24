@@ -17,6 +17,9 @@ export const token = (name: string) => getComputedStyle(document.documentElement
 /** the seats' colours for the canvases, in the order of their hues */
 export const seatColours = () => Array.from({ length: HUES }, (_, k) => token(`--c-seat-${k}`));
 
+/** how much larger a map's names and marks are than on a screen of 1080 lines: they grow with the page's lettering (base.css) */
+export const growth = () => Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16);
+
 /** the mark on a canvas, `r` px from its middle to its edge, with a dark rim so that it stands on any street */
 export function drawSeat(g: CanvasRenderingContext2D, x: number, y: number, r: number, slot: number, colours: readonly string[], rim: string, alpha = 1) {
   g.beginPath();

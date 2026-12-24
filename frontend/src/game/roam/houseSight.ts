@@ -30,3 +30,8 @@ export function inSight(world: RAPIER.World, from: Vector3, to: Vector3): boolea
   ray.dir = { x: d.x / far, y: d.y / far, z: d.z / far };
   return world.castRay(ray, far, true, undefined, WALLS, undefined, undefined, isWall) === null;
 }
+
+/** nothing that stands (a wall, a post) is where a vehicle's body would be: with its middle `at`, upright, looking along `heading` */
+export function standsFree(world: RAPIER.World, body: RAPIER.Shape, at: { x: number; y: number; z: number }, heading: number): boolean {
+  return world.intersectionWithShape(at, { x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) }, body, undefined, WALLS) === null;
+}

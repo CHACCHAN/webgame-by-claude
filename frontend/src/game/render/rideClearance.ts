@@ -17,6 +17,7 @@ const NEXT_ARCH: typeof ARCH = {
   s15: [0.048, 0.036],
   supra: [0.042, 0.028],
   hayate: [0.038, 0.090],
+  raijin: [0.042, 0.031],
 };
 
 // Round the first contact over 6 mm. The slope grows from 0 to 1.

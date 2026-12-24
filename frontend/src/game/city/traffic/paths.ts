@@ -15,6 +15,9 @@ export const TURN = { left: 0, ahead: 1, right: 2 } as const;
 export const RULE = { none: 0, signal: 1, stop: 2 } as const;
 /** lanes a run has at most */
 export const SLOTS = 8;
+/** m/s²: what a bend is driven with; m/s: the fastest anybody turns off at a junction */
+const GRIP = 2.1;
+export const TURNS = 5.8;
 /** m: two ways whose middles come closer than this cannot be used at once */
 const CLOSE = 2.4;
 /** the ground a car needs across (m): a street that is narrower and used both ways is left to those who live there */
@@ -102,6 +105,8 @@ export interface Web {
   lead: Float64Array;
   /** of a way: how far to the right of the lane it leads to a vehicle comes out of it (it then moves over, m) */
   aside: Float64Array;
+  /** m: the tightest bend of a lane or way (its radius): not every truck gets round there */
+  tight: Float64Array;
   /** of a way: signal · 2 + phase (0 = none), and how far before it begins the stop line lies */
   light: Int32Array;
   ahead: Float64Array;
@@ -237,6 +242,7 @@ interface Way {
   s: number[];
   length: number;
   speed: number;
+  tight: number;
 }
 
 export function weave(roads: Roads, opts: WebOptions = {}): Web {
@@ -473,7 +479,7 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
     holdAt: new Int32Array(lanes + 1), holds: { at: new Float64Array(0), kind: new Uint8Array(0), light: new Int32Array(0) }, stripes: new Float64Array(lanes),
     from: new Int32Array(n).fill(-1), to: new Int32Array(n).fill(-1), moveOf: new Int32Array(n).fill(-1),
     way: { at: new Int32Array(n + 1), x: new Float64Array(0), z: new Float64Array(0), s: new Float64Array(0) },
-    lead: fresh(), aside: fresh(), light: new Int32Array(n), ahead: fresh(), wait: fresh().fill(-1),
+    lead: fresh(), aside: fresh(), tight: fresh(), light: new Int32Array(n), ahead: fresh(), wait: fresh().fill(-1),
     crossAt: new Int32Array(n + 1), cross: null as unknown as Cross, forkAt: new Int32Array(n + 1), fork: null as unknown as Web['fork'],
     moveAt: new Int32Array(runs.length + 1), moves: null as unknown as Web['moves'], inlets: [], outlet: new Uint8Array(runs.length),
   };
@@ -496,10 +502,10 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
       else if (!mine.some((h) => h[0] < s && h[0] > s - 12)) mine.push([s - STRIPES + 2.3, KEEP, 0]);
     }
     mine.sort((a, b) => a[0] - b[0]);
-    const v = Math.min(r.limit, bendSpeed(r, courses));
+    const bend = bendOf(r, courses), v = Math.min(r.limit, Math.sqrt(GRIP * Math.max(4, bend)));
     for (let k = 0; k < r.lanes; k++) {
       const i = r.first + k;
-      (W.length[i] = r.length), (W.speed[i] = v), (W.runOf[i] = r.id), (W.slotOf[i] = k), (W.holdAt[i] = hAt.length);
+      (W.length[i] = r.length), (W.speed[i] = v), (W.tight[i] = bend), (W.runOf[i] = r.id), (W.slotOf[i] = k), (W.holdAt[i] = hAt.length);
       W.stripes[i] = first;
       for (const h of mine) hAt.push(h[0]), hKind.push(h[1]), hLight.push(h[2]);
     }
@@ -531,7 +537,7 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
   const wx: number[] = [], wz: number[] = [], ws: number[] = [];
   ways.forEach((w, k) => {
     const i = lanes + k, r = w.move.from;
-    (W.length[i] = w.length), (W.speed[i] = w.speed), (W.from[i] = w.from), (W.to[i] = w.to), (W.moveOf[i] = number.get(w.move)!), (W.way.at[i] = wx.length), (W.lead[i] = w.lead), (W.aside[i] = w.aside);
+    (W.length[i] = w.length), (W.speed[i] = w.speed), (W.from[i] = w.from), (W.to[i] = w.to), (W.moveOf[i] = number.get(w.move)!), (W.way.at[i] = wx.length), (W.lead[i] = w.lead), (W.aside[i] = w.aside), (W.tight[i] = w.tight);
     (W.light[i] = r.rule === RULE.signal ? 2 * r.signal + r.phase : 0), (W.ahead[i] = r.line);
     for (let u = 0; u < w.x.length; u++) wx.push(w.x[u]), wz.push(w.z[u]), ws.push(w.s[u]);
   });
@@ -711,13 +717,13 @@ function curve(m: Move, i: number, j: number, courses: Course[], lanesIn: (d: nu
       if (w > 1e-6) tight = Math.min(tight, (far(ax, az) * far(bx, bz) * far(ax + bx, az + bz)) / (2 * w));
     }
   }
-  const side = Math.sqrt(2.1 * tight);
-  return { from: r.first + i, to: m.to.first + j, move: m, lead, aside, x, z, s, length, speed: Math.max(2.2, m.turn === TURN.ahead ? Math.min(r.limit, m.to.limit, side * 1.25) : Math.min(5.8, side)) };
+  const side = Math.sqrt(GRIP * tight);
+  return { from: r.first + i, to: m.to.first + j, move: m, lead, aside, x, z, s, length, tight, speed: Math.max(2.2, m.turn === TURN.ahead ? Math.min(r.limit, m.to.limit, side * 1.25) : Math.min(TURNS, side)) };
 }
 
-/** what the sharpest bend of a run lets a car drive (m/s) */
-function bendSpeed(r: Run, courses: Course[]) {
-  let v = 99;
+/** the radius of a run's sharpest bend (m) */
+function bendOf(r: Run, courses: Course[]) {
+  let tight = 1e9;
   for (const p of r.pieces) {
     const c = courses[p.street], n = c.s.length, a = p.back ? c.length - p.skip - p.length : p.skip, b = a + p.length;
     for (let i = 1; i < n - 1; i++) {
@@ -725,11 +731,11 @@ function bendSpeed(r: Run, courses: Course[]) {
       const u = c.s[i] - c.s[i - 1], w = c.s[i + 1] - c.s[i], ux = (c.x[i] - c.x[i - 1]) / u, uz = (c.z[i] - c.z[i - 1]) / u, vx = (c.x[i + 1] - c.x[i]) / w, vz = (c.z[i + 1] - c.z[i]) / w, dot = ux * vx + uz * vz;
       if (dot > 0.985) continue;
       // the corner is driven round over the shorter of its legs (at most 9 m of it)
-      const leg = Math.min(9, u / 2 + 2, w / 2 + 2), radius = (leg * (1 + dot)) / Math.max(1e-3, Math.abs(ux * vz - uz * vx));
-      v = Math.min(v, Math.sqrt(2.1 * Math.max(4, radius)));
+      const leg = Math.min(9, u / 2 + 2, w / 2 + 2);
+      tight = Math.min(tight, (leg * (1 + dot)) / Math.max(1e-3, Math.abs(ux * vz - uz * vx)));
     }
   }
-  return v;
+  return tight;
 }
 
 /** Which ways cross or join, where, and who gives way; where one waits inside; which ways leave a lane together. */

@@ -176,10 +176,11 @@ export class FarView {
     const col: N = mix(vec3(0.15, 0.148, 0.142), vec3(0.04, 0.055, 0.022), share.x);
     mat.colorNode = vec4(mix(col, vec3(0.012, 0.02, 0.016), share.y).mul(float(1).sub((wetness as N).mul(0.3))), 1);
     mat.emissiveNode = vec3(1, 0.86, 0.66).mul(share.z).mul(FACADE.street as N).mul(0.35);
-    // (sunk at the sheets' edges, which lie on the survey itself)
-    mat.positionNode = positionLocal.sub(vec3(0, 1.2, 0));
     const m = new THREE.Mesh(g, mat);
     m.name = 'terrain-far';
+    // (sunk at the sheets' edges, which lie on the survey itself: the object, since what a material moves counts as
+    // moving in every frame, and the ground at rest was gathered as if it sank 1.2 m a frame)
+    m.position.y = -1.2;
     m.receiveShadow = true;
     return m;
   }

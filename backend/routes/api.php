@@ -21,11 +21,14 @@ Route::get('/runs/{run}/ghost', [RunController::class, 'ghost']);
 // the free mode: how many are driving now (for the menu, before anybody has a name)
 Route::get('/roam', [RoamController::class, 'index']);
 
+// (`throttle:<requests>,<minutes>,<name>`: without a name of its own every limit counts the requests of all the others
+// of an address too, and the saves and runs of a house were a reason to turn a new guest away)
+
 // a guest: a name and a pass for this sitting
-Route::post('/players', [PlayerController::class, 'store'])->middleware('throttle:10,1');
+Route::post('/players', [PlayerController::class, 'store'])->middleware('throttle:10,1,players');
 
 // members: the login through Authentik (config/authentik.php)
-Route::middleware('throttle:30,1')->group(function () {
+Route::middleware('throttle:30,1,auth')->group(function () {
     Route::get('/auth/login', [AuthController::class, 'login']);
     Route::get('/auth/callback', [AuthController::class, 'callback']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
@@ -41,15 +44,15 @@ Route::middleware('throttle:ai')->group(function () {
 // the desk (About → AI窓口): a chat with a model behind the server (503 when there is none) and a plain report form;
 // the reports have their own limit per address inside (DeskController::keep), the form a coarse one against floods
 Route::post('/desk/chat', [DeskController::class, 'chat'])->middleware('throttle:desk');
-Route::post('/desk/report', [DeskController::class, 'report'])->middleware('throttle:60,1');
+Route::post('/desk/report', [DeskController::class, 'report'])->middleware('throttle:60,1,report');
 
 Route::middleware(AuthenticatePlayer::class)->group(function () {
     Route::get('/players/me', [PlayerController::class, 'show']);
-    Route::patch('/players/me', [PlayerController::class, 'update'])->middleware('throttle:20,1');
-    Route::post('/runs', [RunController::class, 'store'])->middleware('throttle:30,1');
-    Route::post('/auth/claim', [AuthController::class, 'claim'])->middleware('throttle:10,1');
+    Route::patch('/players/me', [PlayerController::class, 'update'])->middleware('throttle:20,1,name');
+    Route::post('/runs', [RunController::class, 'store'])->middleware('throttle:30,1,runs');
+    Route::post('/auth/claim', [AuthController::class, 'claim'])->middleware('throttle:10,1,claim');
     Route::get('/players/me/save', [PlayerController::class, 'save']);
-    Route::put('/players/me/save', [PlayerController::class, 'storeSave'])->middleware('throttle:30,1');
+    Route::put('/players/me/save', [PlayerController::class, 'storeSave'])->middleware('throttle:30,1,save');
 
     // online battle rooms
     Route::middleware('throttle:rooms')->group(function () {
@@ -68,7 +71,7 @@ Route::middleware(AuthenticatePlayer::class)->group(function () {
 
     // the free mode: street scenes of a city, and battles between those who meet there
     Route::middleware('throttle:roam')->group(function () {
-        Route::post('/roam/join', [RoamController::class, 'join']);
+        Route::post('/roam/join', [RoamController::class, 'join'])->middleware('throttle:roam-join');
         Route::patch('/roam/{code}/me', [RoamController::class, 'update']);
         Route::delete('/roam/{code}/me', [RoamController::class, 'leave']);
         Route::post('/roam/{code}/beat', [RoamController::class, 'beat']);
