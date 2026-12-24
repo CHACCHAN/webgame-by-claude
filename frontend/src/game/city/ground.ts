@@ -13,13 +13,14 @@ const SIDE = TILE * 100, N = TILE / LATTICE, CM = LATTICE * 100;
 /** how much a kind of ground stands above the carriageway beside it (m); see `raiseAt` for lots */
 export const RAISE: Record<number, number> = {
   [KIND.road]: 0, [KIND.pavement]: 0.15, [KIND.island]: 0.17, [KIND.lot]: 0.1, [KIND.green]: 0.14, [KIND.wood]: 0.14, [KIND.dirt]: 0.08, [KIND.gravel]: 0.1,
-  [KIND.ballast]: 0.12, [KIND.water]: -0.5, [KIND.void]: 0, [KIND.site]: 0.06, [KIND.air]: 0, [KIND.tarred]: 0.1, [KIND.tiled]: 0.1, [KIND.earth]: 0.1, [KIND.wall]: 0.2,
+  /** (a track's height is that of its rails, which lie on the sleepers a hand over the ballast) */
+  [KIND.ballast]: -0.17, [KIND.water]: -0.5, [KIND.void]: 0, [KIND.site]: 0.06, [KIND.air]: 0, [KIND.tarred]: 0.1, [KIND.tiled]: 0.1, [KIND.earth]: 0.1, [KIND.wall]: 0.2,
 };
 /** a kerb that can be driven over: a lot's edge on a street without pavement */
 const LOW = 0.04;
 /** the height a kind has where it meets another */
 const raiseAt = (kind: number, other: number) => {
-  if (kind === KIND.road || kind === KIND.pavement || kind === KIND.island || kind === KIND.water || kind === KIND.void || kind === KIND.wall) return RAISE[kind];
+  if (kind === KIND.road || kind === KIND.pavement || kind === KIND.island || kind === KIND.water || kind === KIND.void || kind === KIND.wall || kind === KIND.ballast) return RAISE[kind];
   if (other === KIND.road || other === KIND.void) return LOW;
   if (other === KIND.pavement) return RAISE[KIND.pavement];
   return other === KIND.water ? RAISE[kind] : 0.1;

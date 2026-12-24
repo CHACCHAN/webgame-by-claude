@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { mergeAttributes } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CarId } from '../vehicle/carSpecs';
 import { baked } from './mergeParts';
+import { asset } from '../../files';
 
 /** Textures, vertex shading, simplification and light positions are baked by tools/traffic-models.ts. */
 export type TrafficPart = 'paint' | 'gloss' | 'matte' | 'lamp';
@@ -45,7 +46,7 @@ export async function loadTrafficModels(ids: readonly CarId[]) {
     if (cache.has(id)) return;
     let job = pending.get(id);
     if (!job) {
-      job = loader.loadAsync(`/models/traffic/${id}.glb`)
+      job = loader.loadAsync(asset(`/models/traffic/${id}.glb`))
         .then(({ scene }) => { cache.set(id, readModel(id, scene)); })
         .catch((err) => console.warn(`traffic model ${id} unavailable`, err))
         .finally(() => pending.delete(id));

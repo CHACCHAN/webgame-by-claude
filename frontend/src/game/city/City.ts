@@ -6,7 +6,7 @@ import type { Landform } from '../track/landforms';
 import type { TerrainData } from '../track/terrain';
 import type { Track } from '../track/Track';
 import { cityLight } from '../render/cityLight';
-import { FIELD_LAMPS, TOWN_LAMPS } from '../render/lampField';
+import { FIELD_LAMPS, LAMP_BEAM, LAMP_CANDELA, TOWN_LAMPS } from '../render/lampField';
 import { probing, reflects } from '../render/reflectionProbe';
 import { vegetationFrame, type VegetationQuality } from '../render/vegetation';
 import { volume } from '../render/volumetricLights';
@@ -70,6 +70,8 @@ export interface CityQuality {
 
 /** the eye in the streets by day (`City.adapt`): where it looks (tangents, m), the light it is at rest in, how far it follows, its bounds */
 const ADAPT = { sides: [-0.4, 0, 0.4], along: [3, 8, 15, 25, 40, 60], even: 2.2, share: 0.5, least: 0.92, most: 1.8 };
+/** the tunnels' lamps by day, beside their light by night; and what the eye takes a place in there for (as `CityLight.day` counts) */
+const INDOOR = { lamps: 0.6, light: 1.2 };
 const luma = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
 /**
@@ -104,7 +106,10 @@ export class City {
   private readonly look = new THREE.Vector3();
   private open = 1;
   /** live numbers for a probe */
-  readonly tune = { light: cityLight, facade: FACADE, adapt: ADAPT };
+  readonly tune = { light: cityLight, facade: FACADE, adapt: ADAPT, indoor: INDOOR };
+  /** told what keeps the rain off (the ceilings of the tunnels that are here) and which lamps it falls past, whenever that changes */
+  onCovers: (covers: Float32Array, lamps: SceneryResult['lamps']) => void = () => {};
+  private covered = '';
 
   constructor(readonly files: CityFiles, track: Track, landform: Landform, private readonly lights: LightRig, readonly quality: CityQuality) {
     const { index, far } = files, detail = Math.max(1, quality.detail), planted = RELEASED.citytrees, leaves = files.pictures.leaves;
@@ -123,8 +128,8 @@ export class City {
     this.light = new CityLight(lights.atlas);
     this.lamps.reset();
     this.trees = planted ? new CityTrees(quality.vegetation, lights, quality.reach.near) : null;
-    this.stream.onNear = (t) => (this.physics.add(t), this.trees?.add(t), this.lamps.changed());
-    this.stream.onDrop = (t) => (this.physics.remove(t), this.trees?.remove(t), this.lamps.changed(), this.light.drop(t));
+    this.stream.onNear = (t) => (this.physics.add(t), this.trees?.add(t), this.lamps.changed(), this.roofed());
+    this.stream.onDrop = (t) => (this.physics.remove(t), this.trees?.remove(t), this.lamps.changed(), this.light.drop(t), this.roofed());
     this.stream.onShade = (t) => this.light.ground(t);
     this.stream.onFar = (name, x, z, things) => this.trees?.addFar(name, x, z, things);
     this.stream.onFarDrop = (name) => this.trees?.removeFar(name);
@@ -165,8 +170,33 @@ export class City {
     if (y <= eye) return floor !== null && floor > y ? floor : y;
     return floor ?? (this.under ? this.last.y - 2 : y);
   }
-  /** the eye is in a cut or a tunnel */
+  /** the eye is in a cut or a tunnel; in a tunnel */
   private under = false;
+  private inside = false;
+
+  /** the ceilings of the tunnels that are here now */
+  private roofed() {
+    const near = [...this.stream.near.values()].filter((t) => t.data.roofs.length), key = near.map((t) => t.key).join(' ');
+    if (key === this.covered) return;
+    this.covered = key;
+    const all: number[] = [];
+    // (nine numbers each: four corners x, z, then the height)
+    for (const { x, z, data: { roofs } } of near) roofs.forEach((v, i) => all.push(v + (i % 9 === 8 ? 0 : (i % 9) % 2 ? z : x)));
+    this.scenery.covers = Float32Array.from(all);
+    this.onCovers(this.scenery.covers, this.scenery.lamps);
+  }
+  /**
+   * Whose glow in the air and whose image in paint is drawn: the lamps of the streets; in a tunnel its own, without a
+   * glow (its lights are drawn, what lights the road from over its ceiling is not to be seen there).
+   */
+  private shining() {
+    const { list, halls } = this.lamps, field = this.lights.lamps;
+    this.scenery.lamps = volume.lamps = (this.inside ? [] : list) as SceneryResult['lamps'];
+    field.shown = this.inside ? halls : list;
+    // (by day the streets' are off: the field works for the tunnels only)
+    if (this.lamps.day) (field.intensity = halls.length ? LAMP_CANDELA * INDOOR.lamps : 0), (field.beam = halls.length ? LAMP_BEAM * INDOOR.lamps : 0);
+    this.onCovers(this.scenery.covers, this.scenery.lamps);
+  }
 
   /** everything within `r` of a place there (the loading screen waits for it) */
   async gather(x: number, z: number, r: number, progress?: (share: number) => void) {
@@ -188,7 +218,7 @@ export class City {
   private settle(eye: THREE.Vector3, lamps?: number) {
     this.far.hide(this.stream.far.values());
     this.light.update(eye, this.stream.near.values());
-    if (this.lamps.update(eye, this.lights.lamps, lamps)) this.scenery.lamps = volume.lamps = this.lamps.list as SceneryResult['lamps'];
+    if (this.lamps.update(eye, this.lights.lamps, lamps)) this.shining();
   }
   /** shows, while a loading screen's compile looks, what may only turn up on the way */
   holdParts(on: boolean) {
@@ -204,6 +234,8 @@ export class City {
     if (Number.isNaN(this.last.x)) this.last.copy(eye);
     const ground = this.stream.heightAt(eye.x, eye.z);
     this.under = ground !== null && eye.y < ground - 1 && this.physics.floorUnder(eye.x, eye.z, eye.y) !== null;
+    const inside = this.under && this.physics.indoors(eye.x, eye.z, eye.y);
+    if (inside !== this.inside) (this.inside = inside), this.shining();
     const moved = this.ahead.subVectors(eye, this.last);
     // (a jump is no direction of travel)
     if (moved.lengthSq() < 400) this.drift.lerp(moved, 0.04);
@@ -231,7 +263,10 @@ export class City {
     if (!this.day) return (this.open = 1);
     const e = camera.position, f = camera.getWorldDirection(this.look), h = Math.hypot(f.x, f.z) || 1, { sun, sky, walls } = this.day;
     let sum = 0;
-    for (const side of ADAPT.sides) for (const d of ADAPT.along) sum += this.light.day(e.x + ((f.x - side * f.z) / h) * d, e.z + ((f.z + side * f.x) / h) * d, sun, sky, walls);
+    for (const side of ADAPT.sides) for (const d of ADAPT.along) {
+      const x = e.x + ((f.x - side * f.z) / h) * d, z = e.z + ((f.z + side * f.x) / h) * d;
+      sum += this.physics.indoors(x, z, e.y) ? INDOOR.light : this.light.day(x, z, sun, sky, walls);
+    }
     const mean = sum / (ADAPT.sides.length * ADAPT.along.length), to = Math.min(ADAPT.most, Math.max(ADAPT.least, (ADAPT.even / Math.max(0.05, mean)) ** ADAPT.share));
     // (somewhere else at once: no time to get used to)
     const jump = !(this.seen.distanceToSquared(e) < 400);
@@ -260,6 +295,12 @@ export class City {
     F.lens.value = 22 * on;
     F.street.value = 0.12 * on;
     F.signal.value = p.night ? 6 : 3;
+    // (a tunnel's lights burn day and night)
+    const day = on < 0.2;
+    F.bounced.value = 0.2 * (day ? INDOOR.lamps : 1);
+    F.tube.value = 7;
+    if (day !== this.lamps.day) (this.lamps.day = day), this.lamps.changed();
+    this.shining();
     if (p.night) F.sky.value.setRGB(0, 0, 0);
     else F.sky.value.setRGB(0.32, 0.4, 0.52);
   }

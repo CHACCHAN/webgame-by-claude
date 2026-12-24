@@ -2,6 +2,7 @@
 // lanes, directions, level (bridge / tunnel), and its cross-section measured on the survey's road areas.
 import path from 'node:path';
 import { AREA } from './area';
+import { bendWays } from './curves';
 import { readOsm, type OsmNode, type OsmWay } from './osm';
 
 export type RoadClass = 'motorway' | 'trunk' | 'primary' | 'secondary' | 'tertiary' | 'street' | 'lane' | 'walk';
@@ -49,15 +50,18 @@ const CLASS: Record<string, RoadClass> = {
 };
 /**
  * Ways the map calls tunnels that only pass under a bridge or a terrace: they are streets on the ground here, open to
- * the sky on both sides (ふれあい通り under the terrace of the metropolitan government).
+ * the sky on both sides (ふれあい通り under the terrace of the metropolitan government; two streets of 千駄ヶ谷 under the
+ * 中央線's viaduct).
  */
-const ON_THE_GROUND = new Set([60719573, 60719576]);
-/** the underpasses that can be driven: 新宿御苑トンネル, 諏訪通りトンネル, 新目白通り under 山手通り; every other way under ground is closed */
-export const UNDERPASS = new Set([24053389, 59339165, 1044092714, 1225125326, 101995426, 190617336]);
+const ON_THE_GROUND = new Set([60719573, 60719576, 214116577, 214108460]);
+/** the underpasses that can be driven: 新宿御苑トンネル, 諏訪通りトンネル, 新目白通り under 山手通り, 千駄ヶ谷トンネル; every other way under ground is closed */
+export const UNDERPASS = new Set([24053389, 59339165, 1044092714, 1225125326, 101995426, 190617336, 161682828]);
 /** … and those of them that go straight on over the ground while the other street comes up to a bridge over them: no ramps lead down to them */
-export const STRAIGHT = new Set([101995426, 190617336]);
+export const STRAIGHT = new Set([101995426, 190617336, 161682828]);
 /** the expressway's four short tunnels between 千駄ヶ谷 and 赤坂見附, both ways: driven through too */
 export const TUBES = new Set([165913317, 165913327, 165913329, 24636426, 816254801, 816254800, 372483363, 372483362, 23594607]);
+/** a yard's way over the expressway's cut at 赤坂, which the survey outlines as a lid 40 m wide: built as wide as the way is */
+export const SLIM = new Set([816254805]);
 /** the Yamanote's four tracks under 目白通り and its station: a street's bridge over a cutting */
 const OPEN_TRACKS = new Set([709822633, 709822634, 709822728, 709822731]);
 /** passages for a lane through the embankments of the 中央線, where the map draws the tracks as lying on the ground: a bridge each */
@@ -159,8 +163,38 @@ export function readNetwork(src: string) {
       from = i;
     }
   }
+  bendWays(edges);
+  alignMouths(edges, junctions);
+  for (const e of edges) if (e.cls === 'motorway') e.length = lengthOf(e.line);
   return { edges, junctions, misc, ways };
 }
+
+/**
+ * Where two of the expressway's tunnels open side by side and the map has one of them end a few metres before the other,
+ * the longer one is cut to the other's length: one front for both, with no ground left standing between their mouths.
+ */
+export function alignMouths(edges: Pick<Edge, 'id' | 'way' | 'level' | 'a' | 'b' | 'line'>[], junctions: ReadonlyMap<number, Pick<Junction, 'x' | 'z' | 'edges'>>) {
+  const byId = new Map(edges.map((e) => [e.id, e])), tips = edges.filter((e) => e.level < 0 && TUBES.has(e.way)).flatMap((e) => ([0, 1] as const).map((end) => {
+    const l = e.line, i = end ? l.length - 2 : 0, j = end ? l.length - 4 : 2, d = Math.hypot(l[i] - l[j], l[i + 1] - l[j + 1]) || 1;
+    return { e, end, x: l[i], z: l[i + 1], dx: (l[i] - l[j]) / d, dz: (l[i + 1] - l[j + 1]) / d };
+  }));
+  for (const [n, p] of tips.entries()) for (const q of tips.slice(n + 1)) {
+    const rx = q.x - p.x, rz = q.z - p.z, h = Math.hypot(p.dx + q.dx, p.dz + q.dz) || 1, more = (rx * (p.dx + q.dx) + rz * (p.dz + q.dz)) / h;
+    if (p.e === q.e || Math.hypot(rx, rz) > 14 || p.dx * q.dx + p.dz * q.dz < 0.9 || Math.abs(more) < 0.3) continue;
+    const { e, end } = more > 0 ? q : p, node = end ? e.b : e.a, j = junctions.get(node), beside = j?.edges.filter((k) => k !== e.id);
+    if (!j || beside?.length !== 1) continue;
+    const o = byId.get(beside[0])!;
+    if (o.level < 0) continue;
+    const L = lengthOf(e.line), cut = Math.abs(more), off = end ? cutLine(e.line, L - cut, L) : cutLine(e.line, 0, cut);
+    e.line = end ? cutLine(e.line, 0, L - cut) : cutLine(e.line, cut, L);
+    // (the open stretch goes on as far as the tunnel no longer does; both run the same way through the node, or not)
+    const inwards = end ? off : pairs(off).reverse().flat(), before = pairs(inwards).reverse().flat();
+    o.line = o.a === node ? [...inwards.slice(0, -2), ...o.line] : [...o.line, ...before.slice(2)];
+    (j.x = inwards[0]), (j.z = inwards[1]);
+    for (const t of [p, q]) if (t.e === e && t.end === end) (t.x = j.x), (t.z = j.z);
+  }
+}
+const pairs = (l: readonly number[]) => Array.from({ length: l.length / 2 }, (_, i) => [l[2 * i], l[2 * i + 1]]);
 
 export interface Rail {
   id: number;

@@ -801,7 +801,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   script, a vitest compares it with the files): **whatever is under `/video/` has a fixed name and is kept for a day
   by browsers and by Cloudflare's edge** (v2.4.1 went out with the old films still served, next to the new tracks),
   so a file there that can change is fetched with a stamp of its content. `/models/`, `/audio/`, `/textures/`, `/img/`
-  are cached 7d with `stale-while-revalidate`; `/assets/` is hashed (`immutable`); `index.html` is `no-cache`.
+  are kept for a week too: ask for a file there with `asset(path)` only (`src/files.ts`; the build works out the stamps:
+  `build/file-stamps.ts`, a vitest finds a plain address); `/assets/` is hashed (`immutable`); `index.html` is `no-cache`.
 - About and the desk (`ui/screens/About.tsx`, `AboutDesk.tsx`, `store/desk.ts`, `ui/theme/about.css`; server
   `DeskController`, `Services/DeskMind.php`, `Services/DeskReports.php`, `config/desk.php`, `config/about.php`). The
   maker's name, note and links are configuration (`ABOUT_*`: `app.about*` in `charts/touge-nocturne/values.yaml` → `/api/content` `about`): never a person's

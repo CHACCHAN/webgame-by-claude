@@ -6,6 +6,7 @@ import path from 'node:path';
 import { PROP, type CityIndex } from '../../src/game/city/format';
 import { AREA } from './area';
 import { rankAt, type Hold, type streetsOf } from './crossings';
+import { FAST_SIGNS } from './exits';
 import { toCity } from './geo';
 import { streetName } from './names';
 import { RANK } from './network';
@@ -167,9 +168,10 @@ export function guides({ c, courses, js, net, holds, mouths }: Base, S: Stand) {
     wanted.push({ h, text, worth: rank * 2 + Math.max(best.left, best.right) * 2 + n + (home(k.x, k.z) ? 2 : 0) + 0.5 * hash('guide', Math.round(h.x), Math.round(h.z)) });
   }
   wanted.sort((a, b) => b.worth - a.worth);
-  const texts: GuideText[] = [], list: Thing[] = [], done: { h: Hold; text: GuideText }[] = [];
+  // (the expressway's come first: `floors.ts` has put those up already)
+  const texts: GuideText[] = [...FAST_SIGNS], list: Thing[] = [], done: { h: Hold; text: GuideText }[] = [];
   for (const { h, text } of wanted) {
-    if (texts.length >= 80) break;
+    if (texts.length >= 81) break;
     const { st, dir } = h;
     // (one sign for one junction, and not the same words again a little farther on)
     const said = (t: GuideText) => `${t.ahead}/${t.left}/${t.right}`;

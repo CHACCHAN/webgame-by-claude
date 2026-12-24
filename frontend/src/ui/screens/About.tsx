@@ -15,6 +15,7 @@ import { Count, FocusFrame, Hint, ScreenHead } from '../kit';
 import { DeskSection } from './AboutDesk';
 import { MAP_CREDIT } from '../roam/mapPaint';
 import { gpuName } from './aboutFacts';
+import { asset } from '../../files';
 
 /**
  * ABOUT (main menu): what the game is, who made it, what it is built with, whose work it stands on, and the desk
@@ -142,7 +143,7 @@ function GameSection() {
       <Heading jp="コース" en="COURSES" />
       <ul className="ab-courses">
         {[...COURSE_ORDER, 'shinjuku' as const].map((id) => (
-          <li key={id} className="ab-course" style={{ '--art': `url(${COURSES[id].art})` } as CSSProperties}>
+          <li key={id} className="ab-course" style={{ '--art': `url(${asset(COURSES[id].art)})` } as CSSProperties}>
             <small>{id === 'shinjuku' ? 'FREE ROAM' : COURSES[id].nameEn}</small>
             <b>{COURSES[id].name}</b>
             <span>{COURSES[id].tagline}</span>

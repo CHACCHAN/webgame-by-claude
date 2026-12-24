@@ -6,6 +6,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { equipment, parkedTransform, type Equipment, type Parked } from './airfieldParking';
 import { placementBounds } from './sceneryBounds';
 import { wetness } from './weather';
+import { asset } from '../../files';
 
 type Model = { part: THREE.BufferGeometry; local: THREE.Matrix4 };
 const types = Object.keys(equipment) as Equipment[];
@@ -18,7 +19,7 @@ let loading: Promise<void> | undefined;
 export function loadServiceVehicles() {
   if (!loading) {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    loading = loader.loadAsync('/models/props/airfield_service.glb').then(({ scene }) => {
+    loading = loader.loadAsync(asset('/models/props/airfield_service.glb')).then(({ scene }) => {
       scene.updateMatrixWorld(true);
       for (const type of types) {
         const m = scene.getObjectByName(type);

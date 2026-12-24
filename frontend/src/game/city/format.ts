@@ -234,38 +234,57 @@ export interface Part {
   pts: number[];
 }
 export const PART = {
-  /** a column from its foot to its head (two points); p = heading (1/256 turns), 0 round or 1 square, its width across the road and along it (dm) */
+  /** a column from its foot to its head (two points); p = heading (1/256 turns), 0 round or 1 square, its width across the road and along it (dm), 0 concrete or 1 in a jacket of steel, 1 = it stands on the asphalt, on a base of its own */
   pier: 0,
-  /** the beam on top of columns, from end to end along its upper edge; p = its width (dm), its depth at the ends and in the middle (dm) */
+  /** the beam on top of columns, from end to end along its upper edge; p = its width (dm), its depth at the ends and where it is deepest (dm), where that is (0 … 255 along it), 0 concrete or 1 steel */
   beam: 1,
   /** a girder along a deck, its line the upper edge; p = 0 steel box, 1 steel plate, 2 concrete, 3 a truss' or trough's side plate, its width and depth (dm), its paint (GIRDER_PAINT) */
   girder: 2,
-  /** a lamp; p = heading of its arm, 0 on a viaduct's edge, 1 under a tunnel's roof */
+  /** a lamp; p = heading of its arm, 0 on a viaduct's edge; or, over the middle of a tunnel's road: heading of the road, 1, half that road's width (dm), known to the tiles beside its own too */
   lamp: 3,
   /** an expansion joint across a floor, from edge to edge; p = the floor's id */
   joint: 4,
   /** a barrier between the two directions; p = 0 concrete, 1 a steel rail; its height (dm) */
   barrier: 5,
   /**
-   * a tunnel's mouth: the middle of the road there; p = heading into the tunnel, half its width (dm), the ceiling over
-   * the road, the wall's top over it (cm), how deep the wall is (cm)
+   * the front of a tunnel, or of two side by side: the middle between its outer walls at the mouths' line; p = heading
+   * into the tunnel, how deep the portal is (dm; 0: it stands right under the edge of the street above), then per opening
+   * from where to where it goes to the right of that middle (dm) and how much higher its road lies than the point (cm).
+   * Known to every tile some of its daylight reaches
    */
   portal: 6,
   /** a sign with the clearance over the road, its middle; p = heading (it faces that way), the clearance (dm) */
   clearance: 7,
-  /** two rails and what they lie on; p = gauge (cm), 0 on ballast, 1 on a bridge's sleepers, 2 in a street; */
+  /** a track's rails, the points their upper edge between them; p = gauge (cm), 1 = on a bridge */
   rails: 8,
   /** a mast of the overhead line, foot; p = heading across the tracks, its height (dm), 0 a pole, 1 a lattice */
   mast: 9,
-  /** the beam between two masts; p = 0 a tube, 1 a lattice */
+  /** what holds the wires over the tracks, from end to end: p = 0 a tube between two masts, 1 a lattice, 2 the bracket of a single mast (its first point); then per wire where it hangs (0 … 255 along it), how far below it the contact wire is (1/20 m) and how far over that the messenger wire (cm) */
   span: 10,
-  /** overhead wire along a track: the contact wire's points; p = the hangers' height (dm) */
+  /** overhead wire along a track: the contact wire's points; p = 1 with a messenger wire: then per point how far over it that is (cm); 0 the contact wire alone (a tram's) */
   wire: 11,
-  /** a platform's edge line … (its outline, closed); p = 1 with a roof */
+  /** a platform: rows across it, each its left and its right edge; p = 1 where a track runs along the left edges, the right ones, 1 with a roof, the platform's whole length (dm), then per row how far along it is (dm) */
   platform: 12,
-  /** a road closed: a row of barriers across it, end to end; p = heading they face */
+  /** where a road ends at a tunnel that is not open: its middle; p = heading of the way out (what closes it faces that way), half the road's width (dm), the height of the wall behind (dm; 0: none, there it is barriers only) */
   closed: 13,
+  /**
+   * where a ramp comes down its sides are walls: the line of its middle from the wall across its open end to where it
+   * lies on the ground; p = the floor's id, how far it reaches left and right of that way (dm), 1 = with the wall across
+   */
+  bank: 14,
+  /** how a bridge's edges are closed (EDGE); p = the floor's id, which; its point says nothing */
+  edge: 15,
+  /** noise panels on the wall along a viaduct's edge (the deck on the left of the line); p = their height over the road (dm), 1 = the topmost metre lets the light through */
+  screen: 16,
+  /** the drums before the nose of a ramp; p = heading of the traffic that comes towards them */
+  nose: 17,
+  /** a sign over the expressway's lanes, its post at the deck's edge; p = heading it faces, index into the city's guide signs, 0 the whole board of that cell, 1 its upper one, 2 its lower one */
+  guide: 18,
+  /** where tracks go into a tunnel: the middle of its front, at the rails' height; p = heading into it, then per opening from where to where it goes to the right of that middle (dm) and how much higher its rails lie than the point (cm) */
+  burrow: 19,
 } as const;
+/** what closes the edges of a bridge: a wall with a rail on it, railings, a wall with a net on it (over tracks) */
+export const EDGE = { wall: 0, railings: 1, net: 2 } as const;
 
 export interface Tile {
   /** the kind of ground in its middle: what a tile without borders is made of */
@@ -749,7 +768,15 @@ export interface CityIndex {
   tracks: Track[];
   lines: string[];
   /** guide signs over the road: the place each way out leads to, the number of the road ahead (国道20, 都道305), the junction's name */
-  guides: { ahead?: string; left?: string; right?: string; route?: string; name?: string }[];
+  guides: {
+    ahead?: string;
+    left?: string;
+    right?: string;
+    route?: string;
+    name?: string;
+    /** an expressway's, white on green; none: the board as above, two: two low boards in one cell ("name|what|how far or an arrow") */
+    fast?: string[];
+  }[];
   /** the junctions with a name on their signals: the controllers (`Roads.controllers`) of each */
   crossings: Record<string, number[]>;
   /** stations, parks, shrines, public buildings, streets: names for the map and for finding (m; a long street has more than one) */

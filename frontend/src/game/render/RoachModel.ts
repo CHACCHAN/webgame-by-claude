@@ -4,6 +4,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { CarSpec } from '../vehicle/carSpecs';
 import type { CreatureInfo } from '../vehicle/roach';
 import { createCarMaterials, type CarRig } from './CarModel';
+import { asset } from '../../files';
 
 /**
  * The giant cockroach (joke entry): our own model with a skinned scuttle cycle (public/models/roach/roach.glb, built
@@ -20,7 +21,7 @@ export async function loadRoachModel() {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   try {
-    const gltf = await loader.loadAsync('/models/roach/roach.glb');
+    const gltf = await loader.loadAsync(asset('/models/roach/roach.glb'));
     const clip = gltf.animations[0] ?? null;
     // the wings are posed by the game (flight): the cycle must not hold them, should an export have keyed them
     if (clip) clip.tracks = clip.tracks.filter((t) => !WING_BONE.test(t.name.split('.')[0]));
