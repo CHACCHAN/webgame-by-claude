@@ -443,8 +443,8 @@ def car(k, kind):
             for z in (c - AXLE, c + AXLE):
                 m.box(wall[s], *sorted((s * 0.98, s * 1.215)), 0.270, 0.605, z - 0.19, z + 0.19, bevel=0.03, seg=1)
                 # a wheel: its flange, its tread, its dished face
-                ring = lambda r, x: [(s * x, WHEEL + r * math.cos(2 * math.pi * i / 18), z + r * math.sin(2 * math.pi * i / 18)) for i in range(18)]
-                m.loft(skin['wheel'], [ring(WHEEL + 0.028, 0.520), ring(WHEEL + 0.026, 0.548), ring(WHEEL, 0.560), ring(WHEEL - 0.004, 0.655), ring(WHEEL - 0.075, 0.655), ring(WHEEL - 0.110, 0.620), ring(0.120, 0.640)])
+                ring = lambda r, x: [(s * x, WHEEL + r * math.cos(2 * math.pi * i / 14), z + r * math.sin(2 * math.pi * i / 14)) for i in range(14)]
+                m.loft(skin['wheel'], [ring(WHEEL + 0.028, 0.535), ring(WHEEL, 0.560), ring(WHEEL - 0.004, 0.655), ring(WHEEL - 0.075, 0.655), ring(0.120, 0.630)])
             with m.at(move(s * 0.96, 0, c)):
                 m.lathe(skin['rubber'], [(0.24, 0.70), (0.275, 0.76), (0.275, 0.86), (0.22, 0.935)], seg=14)
             # the brakes' and the dampers' rods, the sand's pipe before the outer wheel
@@ -613,8 +613,8 @@ def main():
     import subprocess
     import tempfile
 
+    import traffic_kit as T  # (first: it knows where the props' kit lies)
     import prop_kit as K
-    import traffic_kit as T
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     opt = {a.lstrip('-'): b for a, b in zip(argv[::2], argv[1::2])}
     if 'out' not in opt:

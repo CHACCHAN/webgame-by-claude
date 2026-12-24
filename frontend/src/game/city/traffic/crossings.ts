@@ -218,11 +218,33 @@ export class LevelCrossings {
   when(i: number, t: number): Readonly<Shut> {
     const l = this.last[i];
     if (t >= l.from && t < l.next) return l;
-    // every train that shuts it from a while ago to a while ahead, the times that lie next to each other made one
-    const { spans } = this, { passes } = this.list[i];
+    // every train that shuts it from a while ago to a while ahead, the times that lie next to each other made one. So long
+    // a while that the gaps before and after what is asked for are seen in it: many trains may follow each other closely.
+    for (let back = 2.5, ahead = 1.5, tries = 0; tries < 8; tries++) {
+      const n = this.trains(this.list[i].passes, t, back, ahead), { spans } = this;
+      let first = true;
+      (l.from = -Infinity), (l.to = -Infinity), (l.next = Infinity);
+      for (let k = 0; k < n; k++) {
+        const { from, to } = spans[k];
+        if (k > 0 && from <= l.to + SPARE) l.to = Math.max(l.to, to);
+        else if (from <= t) (first = k === 0), (l.from = from), (l.to = to);
+        else {
+          l.next = from;
+          break;
+        }
+      }
+      if (!first && l.next < Infinity) break;
+      if (first) back += 2;
+      if (l.next === Infinity) ahead += 2;
+    }
+    return l;
+  }
+  /** Fills `spans` with the times trains shut a crossing, from `back` of their intervals ago to `ahead` of them on, in order; how many. */
+  private trains(passes: readonly Pass[], t: number, back: number, ahead: number) {
+    const { spans } = this;
     let n = 0;
     for (const p of passes) {
-      const a = t - 2.5 * p.every - p.to, b = t + 1.5 * p.every - p.from;
+      const a = t - back * p.every - p.to, b = t + ahead * p.every - p.from;
       for (let k = Math.floor((a - p.offset - LATE) / p.every); k * p.every + p.offset - LATE <= b; k++) {
         const s = leaves(p, k), q = (spans[n++] ??= { from: 0, to: 0 });
         (q.from = s + p.from), (q.to = s + p.to);
@@ -230,17 +252,7 @@ export class LevelCrossings {
     }
     // (they are few: put in order as they come)
     for (let a = 1; a < n; a++) for (let b = a; b > 0 && spans[b].from < spans[b - 1].from; b--) [spans[b - 1], spans[b]] = [spans[b], spans[b - 1]];
-    (l.from = -Infinity), (l.to = -Infinity), (l.next = Infinity);
-    for (let k = 0; k < n; k++) {
-      const { from, to } = spans[k];
-      if (from <= l.to + SPARE && l.to > -Infinity) l.to = Math.max(l.to, to);
-      else if (from <= t) (l.from = from), (l.to = to);
-      else {
-        l.next = from;
-        break;
-      }
-    }
-    return l;
+    return n;
   }
 
   /** whether nobody may go onto it: from the bell's first stroke until the last train is clear (−1, what `at` says where there is none: never shut) */
