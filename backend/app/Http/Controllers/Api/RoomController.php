@@ -47,7 +47,6 @@ class RoomController extends Controller
         $this->offered($data['car_id'], $data['track_id']);
         $player = $this->player($request);
 
-        Room::where('updated_at', '<', now()->subMinutes((int) config('game.online.room_ttl_minutes')))->delete();
         $this->leaveAllRooms($player);
 
         $room = Room::open($player, $data['track_id'], $data['time_of_day'] ?? 'night', $data['car_id'], self::color($data));

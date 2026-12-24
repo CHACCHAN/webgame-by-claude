@@ -561,6 +561,13 @@ class RoamTest extends TestCase
             ->assertJsonPath('time_of_day', 'dawn')->assertJsonPath('status', 'waiting')->assertJsonPath('players.0.car_id', 'supra')->assertJsonPath('players.0.color', '#ff0000');
         $this->postJson("/api/rooms/{$room}/join", ['car_id' => 'hayate'], $h[1])->assertOk()->assertJsonCount(2, 'players');
         $this->assertSame(1, Room::count());
+
+        // both close their games there; the next course battle clears the room away, as a new room of the menu does
+        $this->travel(config('game.online.room_ttl_minutes') + 1)->minutes();
+        [$code, $p, $h] = $this->street('D', 'E');
+        $this->ask($code, $h[0], [$p[1]->id], ['kind' => 'course', 'route' => null, 'track_id' => 'oboro-downhill'])->assertOk();
+        $this->postJson("/api/roam/{$code}/challenges/".RoamChallenge::where('status', 'open')->sole()->id.'/answer', ['accept' => true], $h[1])->assertOk();
+        $this->assertSame([$p[0]->id], Room::pluck('host_player_id')->all());
     }
 
     public function test_a_route_has_to_be_one(): void
