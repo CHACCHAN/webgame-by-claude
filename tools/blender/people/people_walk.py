@@ -104,6 +104,15 @@ def place(R, at, bind_R, bind_at):
     return np.concatenate([M, (at - np.einsum('...ij,j->...i', M, bind_at))[..., None]], -1)
 
 
+# how far from the body's axis the skirts hang when nobody pushes them (m; measured on the draped ones, the nearest of
+# each set), by height over the ground, for the bearings 0, 45, 90, 135 and 180 degrees from straight ahead; the first set
+# is hinged for skirts that end over or at the knee, the second for those that end below it
+HANG = {
+    .48: ((.45, .55, .65, .75, .85), ((.071, .078, .085, .089, .088), (.092, .108, .114, .113, .110), (.160, .148, .162, .170, .166), (.154, .144, .155, .160, .160), (.112, .117, .118, .127, .130))),
+    .21: ((.25, .35, .45, .55, .65, .75, .85), ((.055, .066, .071, .078, .083, .092, .096), (.078, .085, .092, .105, .110, .117, .114), (.148, .160, .166, .168, .170, .174, .169), (.137, .146, .154, .151, .169, .173, .162), (.111, .121, .112, .120, .128, .138, .132))),
+}
+
+
 class Figure:
     def __init__(self, joints, sole=.022):
         self.j = {k: np.asarray(v, float) for k, v in joints.items()}
@@ -155,13 +164,14 @@ class Figure:
         """
         j, out = self.j, []
         waist = j['spine'][1] - .03
+        heights, hang = HANG[hem]
         for i in range(8):
             a = i * math.pi / 4
             n, t = np.array([math.sin(a), 0, math.cos(a)]), np.array([math.cos(a), 0, -math.sin(a)])
             hinge = np.array([0, waist, 0]) + n * (.145, 0, .10)
             d0 = float(n @ (hinge * (1, 0, 1)))
-            # how the cloth hangs at rest: a hand's breadth wider at the seat than at the waist
-            rest = math.atan(.025 * max(n[2], 0) ** 2 + .056 * n[0] ** 2 + .083 * max(-n[2], 0) ** 2)
+            # how the cloth hangs at rest
+            still = np.array(hang[min(i, 8 - i)])
             need = np.zeros(frames)
             for side, L in ((1, legs[0]), (-1, legs[1])):
                 hip = np.einsum('...ij,j->...i', P[..., :3], j['hip'] * (side, 1, 1)) + P[..., 3]
@@ -172,8 +182,12 @@ class Figure:
                     drop = np.maximum(waist - b[..., 1], .05)
                     # (what is below the hem touches nothing)
                     firm = smooth(hem - .05, hem + .03, b[..., 1])
-                    near = 1 - smooth(.09, .20, np.abs(b @ t))
-                    need = np.maximum(need, near * firm * (np.arctan((b @ n + r + .012 - d0) / drop) - rest))
+                    side_ = np.maximum(.09, .42 * (b @ n))
+                    near = 1 - smooth(0, .11, np.abs(b @ t) - side_)
+                    rest = np.arctan((np.interp(b[..., 1], heights, still) - d0) / drop)
+                    # (a long one lies on the calf in a fold, not in a line)
+                    fold = .03 * (hem < .3) * (1 - smooth(.35, .5, b[..., 1]))
+                    need = np.maximum(need, near * firm * (np.arctan((b @ n + r + .012 + fold - d0) / drop) - rest))
             need = loose * np.clip(need, 0, 1.0)
             # (out at once, back with the cloth's own weight; over a few strides so that the round closes)
             y, k, track = need[0], 1 - math.exp(-1 / (.09 * frames)), []
@@ -410,7 +424,7 @@ def clips(joints, sex):
 
     def add(name, stride, speed, made, loose=1.0):
         (P, S, C), (l, r), chest = made
-        rows = [P, S, C] + [l[b] for b in ('thigh', 'shin', 'foot', 'toe')] + [r[b] for b in ('thigh', 'shin', 'foot', 'toe')] + f.skirt(P, (l, r), n, loose=loose) + f.skirt(P, (l, r), n, loose=loose, hem=.32)
+        rows = [P, S, C] + [l[b] for b in ('thigh', 'shin', 'foot', 'toe')] + [r[b] for b in ('thigh', 'shin', 'foot', 'toe')] + f.skirt(P, (l, r), n, loose=loose) + f.skirt(P, (l, r), n, loose=loose, hem=.21)
         body.append((name, stride, speed, np.stack(rows)))
         # the head that keeps level over a turning chest
         N, H = f.j['neck'], f.j['head']

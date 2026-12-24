@@ -51,7 +51,7 @@ export interface Figures {
   clips: Uint16Array;
   columns: number;
   frames: number;
-  /** columns from a clip's first to its left arm's; to its right arm's; to its head's */
+  /** columns from a clip's first to its left arm's; from a left arm's to the right one's; from a clip's first to its head's */
   arms: number;
   right: number;
   neck: number;
@@ -70,10 +70,14 @@ export function readFigures(bytes: Uint8Array): Figures {
   const raw = (name: string) => {
     const b = h.blocks.find((q) => q.name === name);
     if (!b) throw new Error(`people.bin: no ${name}`);
-    const at = from + b.at, make = { i2: Int16Array, u2: Uint16Array, f2: Uint16Array, i1: Int8Array, u1: Uint8Array }[b.type];
-    if (!make) throw new Error(`people.bin: ${name} of type ${b.type}`);
+    const at = from + b.at, wide = b.type.endsWith('2') ? 2 : 1;
     // (the file may lie at any byte of its buffer)
-    return new make(bytes.buffer.slice(at, at + b.count * make.BYTES_PER_ELEMENT));
+    const q = (bytes.buffer as ArrayBuffer).slice(at, at + b.count * wide);
+    if (b.type === 'i2') return new Int16Array(q);
+    if (b.type === 'i1') return new Int8Array(q);
+    if (b.type === 'u1') return new Uint8Array(q);
+    if (b.type === 'u2' || b.type === 'f2') return new Uint16Array(q);
+    throw new Error(`people.bin: ${name} of type ${b.type}`);
   };
   // ---- where everything lies: level by level, slot by slot, shape by shape (one more in front: nothing)
   const tubes = h.tubes, of = (slot: string) => tubes.filter((t) => t.slot === slot), size = (t: Header['tubes'][number], l: number) => t.rings[l] * (t.columns[l] + 1);

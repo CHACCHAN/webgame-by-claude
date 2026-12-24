@@ -25,4 +25,5 @@ export const RELEASED = {
   tanks: true,
   citytrees: asked('CITYTREES'),
   cityfleet: asked('CITYFLEET'),
+  citypeople: asked('CITYPEOPLE'),
 };

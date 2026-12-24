@@ -44,10 +44,14 @@ def trunk_rings(a, b, c):
 #: a head's rings from under the chin to the crown: close together where the mouth, the nose and the eyes are
 FACE = [.16 + .84 * (e + 56) / 146 for e in (-56, -48, -41, -35, -30, -26, -22, -17, -12, -7, -2, 3, 8, 13, 19, 26, 34, 43, 53, 64, 77, 90)]
 
+#: how far along the hair's rings the opening of the face ends
+SPLIT = .615
+
 SLOTS = ['head', 'hair', 'top', 'hand_l', 'hand_r', 'bottom', 'skirt', 'shoes', 'bag', 'face', 'thing']
 TUBES = {
     'head': Tube('head', [even(4, 0, .16) + FACE[1:], even(3, 0, .16) + FACE[2::2], [0, .16, .35, .55, .8, 1], [0, .2, .5, .8, 1]], [32, 16, 8, 6], power=.58),
-    'hair': Tube('hair', [[-.05] + even(17), [-.05] + even(9), even(5), even(4)], [26, 14, 8, 6], sheet=True),
+    # (the opening of the face closes at `SPLIT`: a ring just over that and one just under it, else its top is a notch)
+    'hair': Tube('hair', [[-.05, 0, .08, .16, .24, .32, .40, .47, .53, SPLIT - .025, SPLIT + .025, .69, .74, .79, .84, .89, .95, 1], [-.05, 0, .16, .32, .47, SPLIT - .025, SPLIT + .03, .76, .88, 1], [0, .32, SPLIT - .025, SPLIT + .04, 1], [0, .45, SPLIT + .04, 1]], [26, 14, 8, 6], sheet=True),
     'tail': Tube('hair', [even(9), even(5), even(3), [0, 1]], [8, 6, 4, 3]),
     'trunk': Tube('top', [trunk_rings(11, 7, True), trunk_rings(6, 4, True), [0, .2, .4, .6, .76, .92, 1], [0, .3, .62, 1]], [30, 16, 10, 6]),
     # (dense over the shoulder; between the 6th and the 7th thirteenth a short sleeve ends)

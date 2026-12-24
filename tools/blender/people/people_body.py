@@ -198,7 +198,9 @@ def head(f, sex, k=1.0, features=True, old=False):
         f.cut(K.limb([at(-.0235, -.0022, .0885), at(-.010, -.0036, .0985), at(0, -.0042, .1000), at(.010, -.0036, .0985), at(.0235, -.0022, .0885)], np.full((5, 3), r(.0009))), .0025)
         f.cut(e((0, -.0215, .0960), (.016, .0050, .0075)), .008)
         if old:
-            both(f, K.rod(at(.017, .021, .100), at(.031, -.006, .089), r(.0030)), .008)
+            # (a crease from the nose's wing to the corner of the mouth)
+            for s in (1, -1):
+                f.cut(K.rod(at(s * .0185, .0215, .0985), at(s * .0315, -.0010, .0885), r(.0012)), .0060)
         # ears: a shell with its bowl
         for s in (1, -1):
             t = K.rot('y', -s * .42) @ K.rot('x', -.16)

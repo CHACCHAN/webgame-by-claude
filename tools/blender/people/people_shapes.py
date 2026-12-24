@@ -14,7 +14,7 @@ import people_body as B  # noqa: E402
 import people_clothes as C  # noqa: E402
 import people_kit as K  # noqa: E402
 import people_walk as W  # noqa: E402
-from people_fit import TUBES, Cover, Skin, blur, unit  # noqa: E402
+from people_fit import SPLIT, TUBES, Cover, Skin, blur, unit  # noqa: E402
 
 SOLE = B.SOLE
 #: what moves a vertex: the body's bones, an arm's (relative to the chest), the head's (relative to the chest); 31 = the chest itself
@@ -917,10 +917,10 @@ def head(name):
         beard = step(.030, .004, y) * face * (1 - lip) * step(-.075, -.050, y)
         ink.b = np.maximum(ink.b, beard * (.10 if kind == 'young' else .17))
     if old:
-        for q in (.092, .101, .110):
-            ink.seam(F(np.where(x < .040, y - q - .03 * x, 9)), .0010, .12)
+        for q in (.093, .102, .111):
+            ink.seam(F(np.hypot(y - q - .03 * x - .0012 * np.sin(x * 160 + q * 900), .16 * np.maximum(x - .018, 0))), .0006, .05)
         ink.bright *= 1 + .05 * noise(c.r.shape, (20, 26), 3)
-        ink.seam(F(np.where((ex > .014) & (ex < .026), ey - .3 * (ex - .014), 9)), .0008, .12)
+        ink.seam(F(np.hypot(ey - .3 * (ex - .014), .3 * np.maximum(np.abs(ex - .020) - .005, 0))), .0006, .07)
     # under the hair the skin is the hair's colour
     th, g = arc(P, sex)
     opening = K.curve([q[0] for q in HAIRLINE], [q[1] for q in HAIRLINE])(g)
@@ -937,16 +937,19 @@ TOP = .1 * np.pi / 2
 
 
 def hair_way(sex, low, opening):
-    """low: the lowest edge, one number or (before, beside, behind)"""
+    """low: the lowest edge, one number or (before, beside, behind); the opening of the face closes at `SPLIT`"""
     h0 = head_middle(sex)
     op = K.curve([q[0] for q in opening], [q[1] for q in opening])
     ends = K.curve([0, .5, 1], [low, low, low] if np.ndim(low) == 0 else low)
-    rows = lambda v, u: ends(np.clip(1 - np.abs(np.asarray(u, float) - .5) * 2, 0, 1))
+    top = opening[-1][0]
+
+    def rise(v, u):
+        lo = ends(np.clip(1 - np.abs(np.asarray(u, float) - .5) * 2, 0, 1))
+        return np.where(v < SPLIT, lo + (top - lo) * v / SPLIT, top + (TOP - top) * (v - SPLIT) / (1 - SPLIT))
 
     def way(v, u):
-        lo = rows(v, u)
-        g = lo + (TOP - lo) * v
-        a = op(g)
+        g = rise(v, u)
+        a = np.where(v < SPLIT - 1e-6, op(g), 0)
         th = a + u * (2 * np.pi - 2 * a)
         e = np.maximum(g, 0) / .10
         D = level(th) * np.cos(e)[..., None] + UP * np.sin(e)[..., None]
@@ -954,9 +957,8 @@ def hair_way(sex, low, opening):
         return O, D
 
     def place(v, u):
-        lo = rows(v, u)
-        g = lo + (TOP - lo) * v
-        return op(g) * (1 - 2 * u) + 2 * np.pi * u, g
+        g = rise(v, u)
+        return np.where(v < SPLIT - 1e-6, op(g), 0) * (1 - 2 * u) + 2 * np.pi * u, g
     way.place = place
     return way
 

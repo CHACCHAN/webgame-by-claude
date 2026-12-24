@@ -42,8 +42,8 @@ export interface Look {
 const MANY = [320, 304, 112, 144, 24, 120];
 const FROM = MANY.map((_, i) => MANY.slice(0, i).reduce((s, n) => s + n, 0));
 export const LOOKS = MANY.reduce((s, n) => s + n, 0);
-/** texels a look has: three a slot */
-export const WORN = 3 * SLOTS.length;
+/** texels a look has: three a slot, and his umbrella */
+export const WORN = 3 * SLOTS.length + 1;
 
 /** which of the outfits somebody wears, all his life */
 export const lookOf = (id: number, kind: number) => FROM[kind] + Math.floor(roll(id, 0x10c, kind) * MANY[kind]);
@@ -100,7 +100,8 @@ function shaded(hex: string, by: number) {
 
 /** the outfit number `i` */
 export function makeLook(i: number): Look {
-  const kind = FROM.findLastIndex((f) => i >= f);
+  let kind = MANY.length - 1;
+  while (i < FROM[kind]) kind--;
   let n = 0;
   // (one dice after the other: a change further down leaves what is above it alone)
   const r = () => roll(i, ++n, 0x5b1), of = <T>(list: Bag<T>) => draw(list, r()), odds = (p: number) => r() < p;
@@ -219,19 +220,23 @@ const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) 
 
 /**
  * All looks as the shader reads them: a row a look, three RGBA bytes a slot: colour A and the shape's number, colour B
- * and the roughness, colour C and the cloth. Colours as the square root of their linear value.
+ * and the roughness, colour C and the cloth; last the umbrella's colour and its sort (+ 4 in the left hand, + 8 in a
+ * woman's). Colours as the square root of their linear value.
  */
 export function wardrobe(looks: readonly Look[], figures: Figures) {
-  const out = new Uint8Array(WORN * looks.length * 4);
-  looks.forEach((l, i) => SLOTS.forEach((slot, s) => {
-    const w = l.wear[slot];
-    if (!w) return;
-    const o = 4 * (i * WORN + 3 * s);
-    [w.a, w.b, w.c].forEach((hex, k) => {
-      const v = parseInt(hex.slice(1), 16);
-      for (let q = 0; q < 3; q++) out[o + 4 * k + q] = Math.round(255 * Math.sqrt(linear(((v >> (16 - 8 * q)) & 255) / 255)));
+  const out = new Uint8Array(WORN * looks.length * 4), colour = (hex: string, o: number) => {
+    const v = parseInt(hex.slice(1), 16);
+    for (let q = 0; q < 3; q++) out[o + q] = Math.round(255 * Math.sqrt(linear(((v >> (16 - 8 * q)) & 255) / 255)));
+  };
+  looks.forEach((l, i) => {
+    SLOTS.forEach((slot, s) => {
+      const w = l.wear[slot], o = 4 * (i * WORN + 3 * s);
+      if (!w) return;
+      colour(w.a, o), colour(w.b, o + 4), colour(w.c, o + 8);
+      (out[o + 3] = figures.shape(slot, w.shape)), (out[o + 7] = Math.round(255 * w.rough)), (out[o + 11] = 16 * w.cloth);
     });
-    (out[o + 3] = figures.shape(slot, w.shape)), (out[o + 7] = Math.round(255 * w.rough)), (out[o + 11] = 16 * w.cloth);
-  }));
+    const o = 4 * ((i + 1) * WORN - 1);
+    colour(l.shade, o), (out[o + 3] = l.umbrella + (l.right === 'carry' ? 4 : 0) + (l.sex === 'w' ? 8 : 0));
+  });
   return out;
 }
