@@ -30,7 +30,15 @@ def seen(p, axis, side, far):
 def lines():
     """every line of the left side in space, once"""
     W, L = S.LINES, {}
-    ln = lambda *parts, **k: space_line(np.vstack([np.array(p, float).reshape(-1, 3) for p in parts]), SH, **k)
+
+    def ln(*parts, **k):
+        P = np.vstack([np.array(p, float).reshape(-1, 3) for p in parts])
+        keep = [0]
+        for i in range(1, len(P)):                                          # where two parts meet a point may stand twice
+            if np.linalg.norm(P[i] - P[keep[-1]]) > 0.004:
+                keep.append(i)
+        return space_line(P[keep], SH, **k)
+
     L['gap_f'] = ln(W['DOFR'])                                              # window's front corner → sill
     L['gap_r'] = ln(W['DORR'])                                              # window's rear corner → down → forwards over the sill
     L['window'] = ln(W['WINT'])                                             # rear corner → over the top → front corner
