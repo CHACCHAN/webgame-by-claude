@@ -63,10 +63,12 @@ class Edge:
     flange `depth` deep along `to` (default: straight into the body). A roll of a few millimetres is thinner than a pixel, and
     normals that turn over it sparkle: it has the panel's normal, the flange its own; `flat`: the panel's normal throughout
     (for flanges of less than 5 mm and for hems, whose underside would mirror a bright road as a row of dots).
+    `dim`: such an edge beside another panel's (a bonnet's rounded front over the bumper): roll and flange grow dark towards
+    the gap by the seam texture, as a groove between two rounded edges does.
     """
 
-    def __init__(self, gap=0.0021, r=0.0, depth=0.004, seg=2, seam=True, to=None, flat=False):
-        self.gap, self.r, self.depth, self.seam, self.to, self.flat = gap, 0.0 if seam else r, depth, seam, to, flat
+    def __init__(self, gap=0.0021, r=0.0, depth=0.004, seg=2, seam=True, to=None, flat=False, dim=False):
+        self.gap, self.r, self.depth, self.seam, self.to, self.flat, self.dim = gap, 0.0 if seam else r, depth, seam, to, flat, dim
         self.seg = 0 if self.r <= 0 else 1 if flat else seg
 
 
@@ -454,12 +456,14 @@ def panel(body, chart, outer, holes=(), creases=(), h=0.075, tol=None, bend=None
             face = (N0, N0)
             seg = max(e.seg for e, q in zip(E, free) if q)
             level = np.array([bool(e is not None and e.flat) for e in E])
+            dim = np.array([bool(e is not None and e.dim) for e in E])
+            fade = lambda f: np.where(dim, f, d0)
             row = [R0 - D * math.sin(a) - N * (r * (1 - math.cos(a)))[:, None] for a in np.linspace(0, math.pi / 2, seg + 1)] if seg else [R0]
             for k in range(seg):
-                strip(free, row[k], row[k + 1], face, face, d0, d0)
+                strip(free, row[k], row[k + 1], face, face, *(fade(LIT + (HALF - LIT) * q / seg) for q in (k, k + 1)))
             far = end + to * dp[:, None]
-            strip(free & ~level, end, far, side, side, d0, d0)
-            strip(free & level, end, far, face, face, d0, d0)
+            strip(free & ~level, end, far, side, side, fade(IN_GAP), fade(-IN_GAP))
+            strip(free & level, end, far, face, face, fade(IN_GAP), fade(-IN_GAP))
         out.rings.append(dict(P=end, end=far, I=I, N=N, G=G, E=E))
     P_, N_, T_, d_ = [], [], [], []
     b = 0
