@@ -411,9 +411,12 @@ export class Game {
   private kept = new Map<CourseId, World>();
   /** Outside the cache budget during a return, still using shared textures and geometry. */
   private readonly restoring = new Set<World>();
-  /** no world stands: the first is not built yet, or the last one asked for did not come (then what is left of the
-   * fields below is of the world before, which is kept or freed: it must not be left a second time) */
-  private worldless = true;
+  /** the environment of the world left last. While it is still `env`, no world stands: the next one is on its way or
+   * did not come, and what the fields hold is of the world before, which must not be left a second time. */
+  private leftEnv?: Game['env'];
+  private get worldless() {
+    return this.env === this.leftEnv;
+  }
   private vending: THREE.Vector3 | null = null;
   /**
    * Courses stay built besides the one shown (coming back to one is then a matter of a second instead of a
@@ -985,7 +988,6 @@ export class Game {
     this.lights.vending.intensity = this.vending ? 9 : 0;
     this.applyTimeOfDay(this.timeOfDay);
     this.chase.reset();
-    this.worldless = false;
   }
 
   private enterWorld(w: World) {
@@ -997,6 +999,7 @@ export class Game {
     this.physics = w.physics;
     this.scenery = w.scenery;
     this.env = w.env;
+    this.leftEnv = undefined;
     this.dryMaterials = w.dry;
     this.vending = w.vending;
     this.city = w.city;
@@ -1015,7 +1018,7 @@ export class Game {
       this.city = null;
       return;
     }
-    this.worldless = true;
+    this.leftEnv = this.env;
     const w: World = { course: this.course, track: this.track, corners: this.corners, line: this.line, terrain: this.terrain, physics: this.physics, scenery: this.scenery, env: this.env, dry: this.dryMaterials, vending: this.vending, city: this.city, mb: 0 };
     this.city = null;
     this.root.remove(w.scenery.group, w.env.group);
