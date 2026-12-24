@@ -59,6 +59,12 @@ def upright(body, y0, y1, side, n=60):
     return body.seen(np.zeros(n), y, 'z', side, far=2.7)
 
 
+def over(body, z0, z1, n=120):
+    """the plane of symmetry on a body from z0 to z1, seen from above"""
+    z = np.linspace(z0, z1, n)
+    return body.seen(np.zeros(n), z, 'y', 1, far=1.6)
+
+
 def middle(a, b, n=40):
     """the plane of symmetry between two points on it (a straight guide: `outline` lays it on the body)"""
     return np.stack([np.zeros(n), np.linspace(a[1], b[1], n), np.linspace(a[2], b[2], n)], 1)
