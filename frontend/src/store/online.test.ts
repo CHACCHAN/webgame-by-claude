@@ -11,7 +11,7 @@ const page = vi.hoisted(() => {
 vi.mock('../ui/GameCanvas', () => ({ gameHolder: page.holder }));
 vi.mock('./realtime', async (original) => ({ ...(await original<typeof import('./realtime')>()), openPusher: () => Promise.reject(new Error('no socket here')) }));
 
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
 import { useApp } from './app';
 import { joinRoom, leaveRoom, startOnlineRace, useOnline } from './online';
 
@@ -30,6 +30,8 @@ const answer = (change: () => void = () => undefined, there = 20, back = 20) => 
   return structuredClone(now);
 };
 let game: { startRace: ReturnType<typeof vi.fn>; showLobby: ReturnType<typeof vi.fn> };
+/** what the game tells the page */
+let tell: ((e: unknown) => void)[];
 
 beforeEach(() => {
   vi.useFakeTimers({ now: 1_700_000_000_000 });
@@ -39,8 +41,9 @@ beforeEach(() => {
   } as unknown as RoomState;
   const nothing = () => undefined;
   game = { startRace: vi.fn(), showLobby: vi.fn() };
+  tell = [];
   page.holder.game = {
-    ...game, course: { id: 'oboro-downhill' }, timeOfDay: 'night', on: nothing, initAudio: nothing, applyTimeOfDay: nothing, showGarage: nothing,
+    ...game, course: { id: 'oboro-downhill' }, timeOfDay: 'night', on: (f: (e: unknown) => void) => void tell.push(f), initAudio: nothing, applyTimeOfDay: nothing, showGarage: nothing,
     remotes: { standings: () => [], clear: nothing }, net: { attach: nothing, impaired: null, setMode: nothing },
   };
   vi.spyOn(api, 'realtime').mockResolvedValue({ enabled: false } as never);
@@ -73,6 +76,39 @@ describe('a room of the online battles', () => {
     expect(game.startRace).toHaveBeenCalledOnce();
     const { startAt } = game.startRace.mock.calls[0][0].online;
     expect(Math.abs(startAt - (room.start_at_ms! - AHEAD))).toBeLessThan(25);
+  });
+
+  it('brings the finish to the server also when the connection was gone just then', async () => {
+    await enter();
+    void startOnlineRace();
+    await vi.advanceTimersByTimeAsync(200);
+    const crossed = (change: () => void) => answer(change)();
+    const finish = vi.spyOn(api.rooms, 'finish').mockRejectedValueOnce(new ApiError('サーバーに接続できません', 0)).mockRejectedValueOnce(new ApiError('Service Unavailable', 503))
+      .mockImplementation((_, __, ___, timeMs) => crossed(() => void (room.players[0].finish_ms = timeMs)));
+    // (the page goes to the results at the line: ui/GameCanvas.tsx)
+    useApp.setState({ screen: 'onlineResults' });
+    for (const f of tell) f({ type: 'finish', result: { mode: 'online', timeMs: 201_234 } });
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(useOnline.getState().room!.players[0].finish_ms).toBe(201_234);
+    expect(useOnline.getState().error).toBeNull();
+    expect(finish.mock.calls.map((c) => c.slice(1))).toEqual(Array(3).fill(['ABCD', 1, 201_234]));
+    // the next race has a time of its own: nothing of this one goes there
+    Object.assign(room, { status: 'racing', race_no: 2, start_at_ms: Math.floor(serverNow()) + 6000 });
+    room.players[0].finish_ms = null;
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(finish).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not ask again for a time the server refuses', async () => {
+    await enter();
+    void startOnlineRace();
+    await vi.advanceTimersByTimeAsync(200);
+    const finish = vi.spyOn(api.rooms, 'finish').mockRejectedValue(new ApiError('このレースはもう終わっています', 409));
+    useApp.setState({ screen: 'onlineResults' });
+    for (const f of tell) f({ type: 'finish', result: { mode: 'online', timeMs: 5 } });
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(finish).toHaveBeenCalledOnce();
+    expect(useOnline.getState().error).toBe('このレースはもう終わっています');
   });
 
   it('has a plain car for a member in a vehicle of a newer build than this page\'s', async () => {

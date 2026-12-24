@@ -86,6 +86,9 @@ let pusher: Pusher | null = null;
 let channel: PresenceChannel | null = null;
 let pollTimer = 0;
 let startedRace = 0;
+/** the own time in the room's race, until the server has it */
+let driven: { race: number; timeMs: number } | null = null;
+let tellingTime = false;
 const hookedGames = new WeakSet<Game>();
 /** the game is building a course for the room (`loadRoomCourse`) */
 let following = false;
@@ -472,6 +475,7 @@ export function applyRoom(room: RoomState) {
     for (const r of game.remotes.standings()) if (!room.players.some((p) => p.id === r.id)) game.remotes.removePeer(r.id);
   }
   if (room.status === 'waiting') void followRoom();
+  if (room.status === 'racing') void reportFinish();
 }
 
 /**
@@ -501,6 +505,7 @@ function beginRace(room: RoomState) {
   const me = room.players.find((p) => p.id === player?.id);
   if (!game || !player || !me || !room.start_at_ms) return;
   startedRace = room.race_no;
+  driven = null;
   if (game.timeOfDay !== room.time_of_day) game.applyTimeOfDay(room.time_of_day);
   const startAt = clock.toLocal(room.start_at_ms);
   // (every vehicle in the paint its member picked: the game draws it if the vehicle offers it, else the vehicle's default)
@@ -557,9 +562,31 @@ function stopLoops() {
   if (pollTimer) clearInterval(pollTimer);
   pollTimer = 0;
   startedRace = 0;
+  driven = null;
 }
 
-/** Posts the local finish time once the car crosses the line. */
+/**
+ * Tells the server the own finish time: at the line, and again with the poll's answer while the server has not got
+ * it (the connection was gone just then, the server was being renewed). Not again what it has refused.
+ */
+async function reportFinish() {
+  const room = st().room;
+  const player = st().player;
+  if (!driven || tellingTime || !room || !player || room.race_no !== driven.race || self()?.finish_ms != null) return;
+  const { race, timeMs } = driven;
+  tellingTime = true;
+  try {
+    const now = await api.rooms.finish(player, room.code, race, timeMs);
+    st().set({ error: null });
+    applyRoom(now);
+  } catch (e) {
+    if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) driven = null;
+    st().set({ error: message(e) });
+  } finally {
+    tellingTime = false;
+  }
+}
+
 function hookGame() {
   const game = gameHolder.game;
   if (!game || hookedGames.has(game)) return;
@@ -569,11 +596,8 @@ function hookGame() {
     if (e.type === 'loading' && following) tellLoad(e.progress);
     if (e.type !== 'finish' || e.result.mode !== 'online') return;
     const room = st().room;
-    const player = st().player;
-    if (!room || !player) return;
-    void api.rooms
-      .finish(player, room.code, room.race_no, e.result.timeMs)
-      .then(applyRoom)
-      .catch((err) => st().set({ error: message(err) }));
+    if (!room) return;
+    driven = { race: room.race_no, timeMs: e.result.timeMs };
+    void reportFinish();
   });
 }
