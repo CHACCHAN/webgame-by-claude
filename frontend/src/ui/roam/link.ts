@@ -372,7 +372,7 @@ export async function returnToTown() {
     await ready(game, carId, color);
     game.startRoam({ carId, color, at: whereLeft(game, carId) });
     useRoamUi.setState({ driven: { carId, color: color ?? null } });
-    void backToCity();
+    void backToCity(useRoamUi.getState().accepts);
     app.go('roam');
   };
   if (await loadTown()) await onward();

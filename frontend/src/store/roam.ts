@@ -96,11 +96,14 @@ export async function goToCourseBattle(code: string): Promise<boolean> {
   return useOnline.getState().room?.code === code;
 }
 
-/** Back to the streets after a battle on a course: to the same world if it has a free seat, else to another. */
-export function backToCity(): Promise<RoamStatus> {
+/**
+ * Back to the streets after a battle on a course: to the same world if it has a free seat, else to another. `accepts`:
+ * whether requests are welcome (the seat one left took none, if the battle began while one was in the garage).
+ */
+export function backToCity(accepts: boolean): Promise<RoamStatus> {
   const seat = back;
   back = null;
-  return seat ? roam.enter(seat, false) : Promise.resolve(roam.view.status);
+  return seat ? roam.enter({ ...seat, accepts }, false) : Promise.resolve(roam.view.status);
 }
 
 /** there is a city to go back to (the rooms' results show a way there) */

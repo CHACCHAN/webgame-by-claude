@@ -17,6 +17,8 @@ const at = vi.hoisted(() => {
     view: {} as Partial<RoamView>,
     room: null as { code: string } | null,
     back: null as { car_id: string; color: string | null } | null,
+    /** … and whether the seat one comes back to takes requests */
+    welcome: undefined as boolean | undefined,
     hold: (name: string) => new Promise<void>((r) => gates.set(name, r)),
     release: (name: string) => (gates.get(name)?.(), gates.delete(name)),
     held: new Set<string>(),
@@ -50,7 +52,7 @@ vi.mock('../../../store/roam', () => ({
   roamNet: {}, roamServerNow: () => 0, onRoam: (f: (e: RoamEvent) => void) => void (at.hear = f),
   enterRoam: async (seat: { car_id: string }) => void at.log.push(`into the town with ${seat.car_id}`),
   leaveRoam: () => void at.log.push('out of the town'),
-  backToCity: async () => void (at.back = null),
+  backToCity: async (accepts: boolean) => void ((at.back = null), (at.welcome = accepts)),
   cameFromCity: () => at.back !== null, seatToReturnTo: () => at.back,
   goToCourseBattle: async () => true,
 }));
@@ -216,5 +218,17 @@ describe('a battle on a course that was agreed on in the town', () => {
     await settle();
     expect(screen()).toBe('roam');
     expect(at.log).toEqual(['leaves the room', 'course shinjuku', 'drives r34']);
+  });
+
+  it('leads back to a seat that takes requests as the player has it, also when it began while one was in the garage', async () => {
+    // (the seat takes none there, and that is the seat one leaves for the room)
+    for (const accepts of [true, false]) {
+      useRoamUi.setState({ accepts });
+      at.back = { car_id: 'r34', color: null };
+      void link.returnToTown();
+      await settle();
+      expect(at.welcome).toBe(accepts);
+    }
+    useRoamUi.setState({ accepts: true });
   });
 });
