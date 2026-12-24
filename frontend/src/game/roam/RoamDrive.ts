@@ -86,13 +86,17 @@ interface Cut {
   /** false: there is no reason for it any more, everything stays as it is */
   act: () => boolean | void;
   place: { x: number; z: number; heading: number } | null;
-  done: () => void;
+  /** its ground could not be had: it leads back to where one was */
+  back: boolean;
+  /** `there`: at the place it was made for */
+  done: (there: boolean) => void;
   /** 'due': once no lamps flash any more (a yes is seen before one is taken to the grid) */
   stage: 'due' | 'out' | 'wait';
   at: number;
 }
 
-const DARKEN = 0.28, LIGHTEN = 0.5, WAIT = 7000;
+/** ms the dark lasts at most until the houses stand, and until a place is given up whose ground does not come (a slow line) */
+const DARKEN = 0.28, LIGHTEN = 0.5, WAIT = 7000, WAIT_GROUND = 40_000;
 /** the ground has to stand within so much of where one is put (m) */
 const GROUND = 110;
 /** s outside the town (`Ward.open`) until one is brought back; at once so far beyond the ward's border (m), or so near the end of the land */
@@ -255,13 +259,16 @@ export class RoamDrive {
       at = b && Math.cos(b.heading - on.heading) > 0 ? { x: b.x, z: b.z, heading: b.heading } : on;
     } else at = this.berthHere(p.x, p.z, h);
     at ??= { x: p.x, z: p.z, heading: h };
-    if (Math.hypot(at.x - p.x, at.z - p.z) > 150) void this.cut(null, at);
-    else this.put(this.grounded(at));
+    const far = (q: { x: number; z: number }) => Math.hypot(q.x - p.x, q.z - p.z) > 150;
+    // (no ground has come to there: rather where there was some last)
+    if (!far(at) && this.bare(at) && this.memory.at) at = this.memory.at;
+    if (far(at)) void this.cut(null, at);
+    else this.put(at);
   }
 
-  /** Where no ground has come to (the line is lost) nothing would carry a vehicle: then where there was some last. */
-  private grounded(at: { x: number; z: number; heading: number }) {
-    return this.stage.city.physics.heightAt(at.x, at.z) === null ? (this.memory.at ?? at) : at;
+  /** no ground has come to a place (a slow line, a lost one): nothing would carry a vehicle there */
+  private bare(at: { x: number; z: number }) {
+    return this.stage.city.physics.heightAt(at.x, at.z) === null;
   }
 
   private berthHere(x: number, z: number, heading: number): Berth | null {
@@ -276,20 +283,18 @@ export class RoamDrive {
     if (this.path) this.path.lost = 0;
   }
 
-  /** Somewhere else in the town, through the dark (a station on the map). Resolves when one is there. */
+  /** Somewhere else in the town, through the dark (a station on the map). Resolves when one is there; false: one is not. */
   async warp(x: number, z: number): Promise<boolean> {
     const at = this.town.berth(x, z, { max: 700, wide: true, inside: true }) ?? this.town.berthInside(x, z);
-    if (!at || this.duel) return false;
-    await this.cut(null, at);
-    return true;
+    return !!at && !this.duel && this.cut(null, at);
   }
 
   /**
    * The picture goes dark, `act` happens and the vehicle is put to `place`; it comes back once the ground there stands
-   * (`City` builds it round the camera).
+   * (`City` builds it round the camera). Where none comes one is taken back to where there was some.
    */
-  private cut(act: Cut['act'] | null, place: Cut['place']): Promise<void> {
-    return new Promise((done) => this.cuts.push({ act: act ?? (() => undefined), place, done, stage: 'due', at: 0 }));
+  private cut(act: Cut['act'] | null, place: Cut['place']): Promise<boolean> {
+    return new Promise((done) => this.cuts.push({ act: act ?? (() => undefined), place, back: false, done, stage: 'due', at: 0 }));
   }
 
   private darkness(real: number) {
@@ -308,12 +313,21 @@ export class RoamDrive {
       c.at = now;
       return;
     }
-    if (c.place && now - c.at < WAIT && (now - c.at < 60 || this.stage.city.stream.progress(c.place.x, c.place.z, GROUND)[0])) return;
+    const s = now - c.at, coming = !!c.place && (s < 60 || this.stage.city.stream.progress(c.place.x, c.place.z, GROUND)[0] > 0);
+    // no ground: it is waited for while it is on its way, else where there was some last (what could not be had is asked
+    // for again). A grid's place holds the vehicle until the green light, and whoever goes on to one does not wait here.
+    if (c.place && !this.duel && this.cuts.length < 2 && this.bare(c.place)) {
+      if (c.back || !this.memory.at || (coming && s < WAIT_GROUND)) return;
+      this.put((c.place = this.memory.at));
+      c.back = true;
+      c.at = now;
+      return;
+    }
+    if (coming && s < WAIT) return;
     // (on the ground as it is now, which may lie a little higher than the one known from far)
-    // (a grid's place holds the vehicle until the green light: its ground may still come)
-    if (c.place) this.put(this.duel ? c.place : this.grounded(c.place));
+    if (c.place) this.put(c.place);
     this.cuts.shift();
-    c.done();
+    c.done(!c.back);
   }
 
   // ------------------------------------------------------------------ the way
@@ -698,7 +712,8 @@ export class RoamDrive {
 
   dispose() {
     this.over = true;
-    for (const c of this.cuts) c.done();
+    // (the stay is over: nobody is to be told that a place was not reached)
+    for (const c of this.cuts) c.done(true);
     this.cuts = [];
     this.connect(null);
     this.peers.dispose();

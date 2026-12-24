@@ -42,7 +42,9 @@
 .roam-load > .map-credit { position: absolute; right: var(--gutter); bottom: 1rem; }
 
 /* ------------------------------------------------------------- the instruments */
-.rm-fade { position: absolute; inset: 0; background: rgb(var(--c-black)); opacity: 0; }
+.rm-fade { position: absolute; inset: 0; display: grid; place-content: center; background: rgb(var(--c-black)); opacity: 0; }
+.rm-fade span { visibility: hidden; font-family: var(--font-jp); font-size: var(--fs-m); color: var(--text-2); }
+.rm-fade span.show { visibility: visible; }
 /* a panel over the whole picture: the instruments under it go */
 .overlay:has(.roam-map, .roam-keys, .cond) .hud.rm > :not(.rm-fade) { visibility: hidden; }
 

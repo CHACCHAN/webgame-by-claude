@@ -49,7 +49,7 @@ export function RoamHud({ touch, vehicle }: { touch: boolean; vehicle: CarId }) 
     const town = RoamTown.of(city.files), q = <T extends Element = HTMLElement>(s: string) => el.querySelector<T & HTMLElement>(s)!;
     const map = new MiniMap(q<HTMLCanvasElement>('.rm-map canvas'), city.files, town);
     const node = {
-      fade: q('.rm-fade'), tags: q('.rm-tags'), street: q('.rm-street'), town: q('.rm-town'), crossing: q('.rm-crossing'), place: q('.rm-place'), way: q('.rm-way'), wayName: q('.rm-way b'), wayTo: q('.rm-way em'), wayWhat: q('.rm-way small'),
+      fade: q('.rm-fade'), wait: q('.rm-fade span'), tags: q('.rm-tags'), street: q('.rm-street'), town: q('.rm-town'), crossing: q('.rm-crossing'), place: q('.rm-place'), way: q('.rm-way'), wayName: q('.rm-way b'), wayTo: q('.rm-way em'), wayWhat: q('.rm-way small'),
       turn: q('.rm-turn'), turnIn: q('.rt-dist'), turnTo: q('.rt-street'), off: q('.rm-off'), offArrow: q('.rm-off svg'), wrong: q('.wrong-way'), out: q('.rm-outside'), outIn: q('.rm-outside b'),
       near: q('.rm-near'), nearWho: q('.rm-near b'), nearSeat: q('.rm-near i.seat'), battle: q('.rm-battle'), clock: q('.rm-battle .hud-time'), gates: q('.rm-gates'), rows: q('.rm-battle ol'), prog: q('.rm-battle .hud-prog i'),
       count: q('.countdown'), bar: q('.countdown i > i'), home: q('.rm-home'), homeTime: q('.rm-home b'), homePlace: q('.rm-home span'), guide: q('.rm-guide'),
@@ -58,7 +58,7 @@ export function RoamHud({ touch, vehicle }: { touch: boolean; vehicle: CarId }) 
     /** a text is written only when it is another one */
     const text = (n: HTMLElement, s: string) => had.get(n) !== s && (had.set(n, s), (n.textContent = s));
     const show = (n: HTMLElement, on: boolean) => n.classList.contains('show') !== on && n.classList.toggle('show', on);
-    let raf = 0, placeSeq = -1, turnKey = '', wasRacing = false, goUntil = 0, homeUntil = 0, homeOf = -1, lastCount = '', lastBar = -1, lastFade = -1, lastProg = -1, rowsKey = '', nearId = -1, wantTurn = false;
+    let raf = 0, placeSeq = -1, turnKey = '', wasRacing = false, goUntil = 0, homeUntil = 0, homeOf = -1, lastCount = '', lastBar = -1, lastFade = -1, lastProg = -1, rowsKey = '', nearId = -1, wantTurn = false, lit = performance.now();
     const born = performance.now(), tags = new Map<number, HTMLDivElement>();
 
     const names = (h: Numbers) => {
@@ -219,6 +219,8 @@ export function RoamHud({ touch, vehicle }: { touch: boolean; vehicle: CarId }) 
       const h = drive.hud, now = performance.now(), ui = useRoamUi.getState(), view = useRoam.getState(), kmh = game.hud.speedKmh;
       const fade = Math.round(h.fade * 50) / 50;
       if (fade !== lastFade) node.fade.style.opacity = String((lastFade = fade));
+      if (fade < 1) lit = now;
+      show(node.wait, now - lit > 2500);
       names(h);
       way(h, kmh);
       race(h.race, now);
@@ -236,7 +238,8 @@ export function RoamHud({ touch, vehicle }: { touch: boolean; vehicle: CarId }) 
 
   return (
     <div className={`hud rm${panel === 'none' ? '' : ' paneled'}`} ref={root}>
-      <div className="rm-fade" />
+      {/* (the ground of a place far off can be long in coming: `RoamDrive.darkness`) */}
+      <div className="rm-fade"><span>街を読み込んでいます</span></div>
       <div className="rm-tags" aria-hidden />
       <div className="rm-tl">
         <div className="rm-battle">
