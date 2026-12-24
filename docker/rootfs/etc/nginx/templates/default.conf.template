@@ -82,6 +82,21 @@ server {
         try_files $uri =404;
     }
 
+    # The free mode's city: a file per sheet, asked for with the stamp of its pack (?v=…) …
+    location /city/ {
+        expires 7d;
+        add_header Cache-Control "public, max-age=604800, stale-while-revalidate=86400";
+        include /etc/nginx/snippets/security-headers.conf;
+        try_files $uri =404;
+    }
+
+    # … and the index that says which stamp that is: never an old one
+    location ~ ^/city/[^/]+/index\.json$ {
+        add_header Cache-Control "no-cache";
+        include /etc/nginx/snippets/security-headers.conf;
+        try_files $uri =404;
+    }
+
     # Static images & garage thumbnails
     location /img/ {
         expires 7d;
