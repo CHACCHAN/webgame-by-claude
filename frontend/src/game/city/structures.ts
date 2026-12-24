@@ -182,12 +182,12 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
         return near.some((y) => Math.abs(y - e.y) < LEVEL) ? 'level' : 'edge';
       };
       for (const { what, from, to } of runs(r, beyond)) {
+        if (what === 'level') continue;
         if (t === FLOOR.tunnel) {
           sweep(out, r, from, to, (i) => [[0, roof(r.x[i], r.z[i], r.y[i])], [0, r.y[i] - 0.2]], LINING);
           for (let i = from; i <= to; i++) stop(o, r, i % r.x.length, 0, r.y[i % r.x.length] - 0.4, r.y[i % r.x.length] + 3);
           continue;
         }
-        if (what === 'level') continue;
         if (t === FLOOR.open) {
           // (the ground's own rim draws the wall where the ground is open there: this one is for where it is not)
           for (let i = from; i <= to; i++) stop(o, r, i % r.x.length, 0, r.y[i % r.x.length] - 0.4, r.y[i % r.x.length] + 1.2);

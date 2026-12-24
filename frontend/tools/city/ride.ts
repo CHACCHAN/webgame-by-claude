@@ -1,9 +1,9 @@
 // Goes along every street of a pack, at every level and on its outer lanes too, and asks what a vehicle would ask: does
 // the ground go on, without a hole and without a step, at the height the network says, and does nothing stand in the way
 // that a vehicle would run into? `drive.ts` drives a vehicle along a few of them; this looks at all of them.
-//   npx tsx tools/city/ride.ts [--pack=<dir>] [--list=12] [--level=1] [--near=x,z,r] [--walk]
+//   npx tsx tools/city/ride.ts [--pack=<dir>] [--list=12] [--level=1] [--near=x,z,r] [--walk] [--out=<all faults.json>]
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
@@ -167,6 +167,7 @@ const t0 = performance.now(), parts = await Promise.all(Array.from({ length: SHA
 }))), faults = parts.flatMap((p) => p.faults), gone: Record<string, number> = {};
 for (const p of parts) for (const [l, m] of Object.entries(p.gone)) gone[l] = (gone[l] ?? 0) + m;
 console.log(`${((performance.now() - t0) / 1000).toFixed(0)} s; metres ridden by level: ${Object.entries(gone).map(([l, m]) => `${l}: ${m.toFixed(0)}`).join(', ')}`);
+if (opt('out', '')) writeFileSync(opt('out', ''), JSON.stringify(faults));
 const names = decodeRoads(gunzipSync(readFileSync(`${PACK}/roads.bin`))), LIST = +opt('list', '12');
 for (const what of ['hole', 'off', 'step', 'wall', 'post']) for (const deck of [false, true]) {
   const list = faults.filter((f) => f.what === what && (f.level !== 0) === deck).sort((a, b) => Math.abs(b.by) - Math.abs(a.by)), at: { f: Fault; n: number; x1: number; z1: number }[] = [];

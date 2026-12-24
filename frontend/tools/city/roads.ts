@@ -29,17 +29,16 @@ const fast = new Map<number, [number, number]>();
 {
   const own = readSpans(work, edges, json<{ rails: Pick<Rail, 'line'>[] }>('profiles.json').rails).filter((s) => (s.t === SPAN.viaduct || s.t === SPAN.tube) && edges[s.edge].cls === 'motorway'), all = new Strips(own, 0);
   for (const s of own) {
-    // as far as one can go to either side at the same height, over the strips beside it too; all along it but for its
-    // narrowest place in twelve
+    // as far as one can go to either side at the same height, over the strips beside it too, all along it
     const wide = ([-1, 1] as const).map((side) => {
       const v: number[] = [];
       for (let k = 0.5; k < s.at.length - 1; k++) {
         const p = place(s, k);
         let o = 0.5;
-        while (o < 7 && all.at(p.x - p.dz * side * o, p.z + p.dx * side * o).some((h) => Math.abs(h.y - p.y) < 0.5)) o += 0.25;
+        while (o < 7 && all.at(p.x - p.dz * side * o, p.z + p.dx * side * o).some((h) => Math.abs(h.y - p.y) < 0.3)) o += 0.25;
         v.push(o - 0.25);
       }
-      return v.sort((a, b) => a - b)[Math.floor(v.length / 12)] - 0.3;
+      return Math.min(...v) - 0.3;
     });
     fast.set(s.edge, [Math.min(6, wide[0]), Math.min(6, wide[1])]);
   }

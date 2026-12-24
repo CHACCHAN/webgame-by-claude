@@ -553,6 +553,11 @@ const bounded = (system: System, bounds: Bound[], want: Float64Array, weight: Fl
     if (d >= 0.5 && d < 4.5) cuts.push([p.side ? s.r : s.l, p.k, Math.max(1.2, ((p.d - 0.1) * p.own) / (p.own + p.other))]);
   }
   for (const [side, k, w] of cuts) side[k] = Math.min(side[k], w);
+  // (what sticks out for a sample or two is no road: there only no neighbour was found)
+  for (const [id, s] of strips) if (edges[id].cls === 'motorway') for (const side of [s.l, s.r]) {
+    const n = side.length, was = side.slice(), least = (k: number) => Math.min(was[k], was[k + 1], was[k + 2]);
+    if (n > 4) for (let k = 0; k < n; k++) side[k] = Math.max(...[k - 2, k - 1, k].filter((q) => q >= 0 && q + 2 < n).map(least));
+  }
   log(`${cuts.length} places where a strip ends at the one beside it, which lies higher or lower`);
 }
 

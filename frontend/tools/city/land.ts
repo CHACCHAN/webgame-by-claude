@@ -264,6 +264,10 @@ export class Sides {
     const own = my - gx * mx - gz * mz;
     return Number.isNaN(beside) ? own : beside + (own - beside) * sure;
   }
+  /** the land's height where a bridge or an underpass ends at it: its street's, as wide as that is */
+  held(x: number, z: number, y: number) {
+    return this.ends ? this.ends.hold(CLASS.rail, x, z, this.ends.hold(CLASS.street, x, z, y)) : y;
+  }
   /** the height of one side of a border (m): what lies there (its kind), what the other side is, a step into this side */
   side(kind: number, other: number, x: number, z: number, inx: number, inz: number) {
     const c = classOf(kind), o = classOf(other);
@@ -272,7 +276,7 @@ export class Sides {
       // (a wall's top under a bridge stays under it)
       return kind === WALL ? Math.min(h, this.cap(x + inx, z + inz)) : h;
     }
-    const cap = this.cap(x + inx, z + inz), y = Math.min(this.land(x + inx * 0.5, z + inz * 0.5), cap);
+    const cap = this.cap(x + inx, z + inz), y = Math.min(this.held(x, z, this.land(x + inx * 0.5, z + inz * 0.5)), cap);
     if (o === CLASS.water || o === CLASS.land) return y;
     const s = this.of(o, x, z, -inx, -inz);
     return Number.isNaN(s) ? y : Math.min(cap, y + (s - y) * (1 - wall(y - s)));
@@ -501,8 +505,9 @@ function make() {
     const d = Math.min(toStreet[k], toRail[k]), x = AREA.x0 + u * M, z = AREA.z0 + v * M, near = built[Math.min(H8 - 1, v >> 2) * W8 + Math.min(W8 - 1, u >> 2)];
     let L = land[k];
     if (near && c === CLASS.land && clear[Math.round((z - meta.z0) / meta.cell) * meta.nx + Math.round((x - meta.x0) / meta.cell)] < 75) (L = look.land(x, z)), fitted++;
-    // (under a bridge as low as it leaves room for)
+    // (under a bridge as low as it leaves room for, at its end as high as it is)
     const most = near ? cap(x, z) : Infinity;
+    if (near && c === CLASS.land) L = look.held(x, z, L);
     y[k] = L = Math.min(L, most);
     // (within 1.5 m of the road its height, from 5.5 m on the land's; not where a wall holds the land)
     if (d >= 5.5) continue;
@@ -600,7 +605,7 @@ function make() {
     }
   }
   // ---- the underpasses, and the ground where they come up to it
-  const under = underpasses(net.edges, prof.ramps, prof.y, (x, z) => look.lattice(x, z)), mouths = jointsUnder(under), up = new Ends(mouths, [], [], [], [], under);
+  const under = underpasses(net.edges, prof.ramps, prof.y, (x, z) => look.lattice(x, z), (x, z) => kind(x, z) === 0), mouths = jointsUnder(under), up = new Ends(mouths, [], [], [], [], under);
   for (const u of under) log(`${u.name}: ${u.pts.length / 3} samples, structure ${u.body.join('–')}, roofed ${u.roof.map((r) => r.join('–')).join(', ')}, half ${u.half}`);
   for (const j of mouths) for (let v = Math.ceil((j.z - 20 - AREA.z0) / M); v <= (j.z + 20 - AREA.z0) / M; v++) for (let u = Math.ceil((j.x - 20 - AREA.x0) / M); u <= (j.x + 20 - AREA.x0) / M; u++) {
     const k = v * GX + u;

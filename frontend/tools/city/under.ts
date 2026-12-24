@@ -24,7 +24,8 @@ export interface Underpass {
   edges: number[];
 }
 
-export function underpasses(edges: Edge[], ramps: number[], y: number[][], lattice: (x: number, z: number) => number): Underpass[] {
+/** `lattice`: the ground's height; `street`: whether a street lies on the ground there */
+export function underpasses(edges: Edge[], ramps: number[], y: number[][], lattice: (x: number, z: number) => number, street: (x: number, z: number) => boolean): Underpass[] {
   const mine = new Map<number, Edge>();
   for (const e of edges) if ((e.level < 0 && UNDERPASS.has(e.way)) || ramps.includes(e.id)) mine.set(e.id, e);
   const at = new Map<number, Edge[]>();
@@ -78,9 +79,12 @@ export function underpasses(edges: Edge[], ramps: number[], y: number[][], latti
     if (!roof.length) continue;
     // (short gaps between two roofs are roofed too: a dip of the ground above, not an opening)
     for (let q = roof.length - 1; q > 0; q--) if (roof[q][0] - roof[q - 1][1] < 18) roof[q - 1][1] = roof[q][1], roof.splice(q, 1);
-    let from = roof[0][0], to = roof.at(-1)![1];
-    while (from > 0 && deep[from - 1] > SINK) from--;
-    while (to < n && deep[to + 1] > SINK) to++;
+    // (it ends where the ground has come down to it and is a street there)
+    let from = roof[0][0], to = roof.at(-1)![1], more = 6;
+    const bare = (k: number) => !street(pts[3 * k], pts[3 * k + 1]) && more-- > 0;
+    while (from > 0 && (deep[from - 1] > SINK || bare(from))) from--;
+    more = 6;
+    while (to < n && (deep[to + 1] > SINK || bare(to))) to++;
     const lanes = t.fwd + t.back;
     out.push({ name: t.name, pts, half: Math.max(3.6, lanes * 1.625 + 0.6), fwd: t.fwd, back: t.back, roof, body: [from, to], edges: chain.map(({ e, fwd }) => (fwd ? e.id : -1 - e.id)) });
   }

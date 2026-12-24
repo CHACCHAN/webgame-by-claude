@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { PROP, type Prop } from '../../src/game/city/format';
 import { AREA, TILE } from './area';
-import { samples, type Rail } from './network';
+import type { Rail } from './network';
+import { SPAN, Strips, readSpans } from './spans';
 import { nearest, spot, type Net, type Strand } from './strands';
 import { TX, cellOf, json, tileOf, turn, work, type City } from './streets';
 
@@ -37,32 +38,14 @@ export function stand(c: City, net: Net) {
   const lattice = new Int16Array(new Uint8Array(readFileSync(path.join(work, 'height.bin'))).buffer), gx = (AREA.x1 - AREA.x0) / 2 + 1;
   /** the ground's height (m) */
   const height = (x: number, z: number) => lattice[Math.min((AREA.z1 - AREA.z0) / 2, Math.max(0, Math.round((z - AREA.z0) / 2))) * gx + Math.min(gx - 1, Math.max(0, Math.round((x - AREA.x0) / 2)))] / 100;
-  // ---- what passes overhead: the bridges' decks and the railway's
-  const decks = c.decks.map((id) => samples(c.edges[id].line, 4).map((p, k) => ({ x: p.x, z: p.z, y: (c.y[id][k] ?? 0) / 100 })));
-  const rails = new Map<number, number>(), key = (x: number, z: number) => Math.floor(z - AREA.z0) * 9000 + Math.floor(x - AREA.x0);
-  for (const r of json<{ rails: (Rail & { y: number[] })[] }>('profiles.json').rails) if (r.level > 0) {
-    const at = samples(r.line, 1), n = r.y.length - 1;
-    for (const p of at) {
-      const f = (p.s / r.length) * n, k = Math.min(n, Math.floor(f)), y = (r.y[k] * (1 - (f - k)) + (r.y[k + 1] ?? r.y[k]) * (f - k)) / 100;
-      for (let o = -2.5; o <= 2.5; o += 0.5) {
-        const q = key(p.x - p.dz * o, p.z + p.dx * o);
-        rails.set(q, Math.min(rails.get(q) ?? Infinity, y));
-      }
-    }
-  }
+  // ---- what passes overhead: bridges, the expressway, the railway's decks
+  const decks = new Strips(readSpans(work, c.edges, json<{ rails: Rail[] }>('profiles.json').rails).filter((s) => s.t !== SPAN.tube), 0.5);
   /** free height over the ground there (m), Infinity under the open sky */
   const over = (x: number, z: number) => {
     let h = Infinity;
-    const k = cellOf(x, z), d = k < 0 ? 0 : c.deck[k], g = height(x, z);
-    if (d) {
-      let best = Infinity;
-      for (const p of decks[d - 1]) {
-        const v = (p.x - x) ** 2 + (p.z - z) ** 2;
-        if (v < best) (best = v), (h = p.y - g - 1.5);
-      }
-    }
-    const r = rails.get(key(x, z));
-    return r === undefined ? h : Math.min(h, r - g - 1.4);
+    const g = height(x, z);
+    for (const o of decks.at(x, z)) if (o.y > g - 0.5) h = Math.min(h, o.y - g - 1.5);
+    return h;
   };
   /** firm ground: 0 = on the ground, 1 = on a bridge's pavement */
   const firm = (x: number, z: number, level: number) => {
