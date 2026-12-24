@@ -950,6 +950,10 @@ export class Game {
     city.life.vehicles = this.drawnVehicles;
     city.life.own = () => this.player?.visual ?? this.garageCar;
     city.life.audio = () => this.audio;
+    // (what stands loose in the streets: whom it meets, whose vehicle feels it)
+    city.things?.meet({
+      world: city.physics.world, surface: (x, z, from) => city.physics.surface(x, z, from), vehicles: () => city.life.vehicles, own: () => city.life.own(), body: () => this.player?.sim.body, cars: () => city.life.traffic?.shown ?? [],
+    }, () => this.audio);
     const p = this.track.pointAt(this.track.startS, 0);
     await city.gather(p.x, p.z, near, (share) => this.emit({ type: 'loading', progress: 0.25 + share * 0.5, label: '街を建てています' }));
     this.wallsRound(p);
@@ -2378,6 +2382,7 @@ export class Game {
       if (this.config?.online) this.remotes.stepProxies(moment, this.wall, this.player?.sim.position ?? null);
       this.roam?.beforeStep(moment, this.wall);
       this.city?.life.step(PHYSICS_DT);
+      this.city?.things?.step(PHYSICS_DT);
       this.physics.step();
       for (const r of racers) r.sim.postStep(PHYSICS_DT);
       if ((this.config?.online || this.roam) && this.player) {
@@ -2945,6 +2950,7 @@ export class Game {
       this.exhaust.update(dt);
     } else if (this.phase !== 'replay') this.exhaust.flames.clear();
     const alpha = clamp(this.accumulator / PHYSICS_DT, 0, 1);
+    if (this.city?.things) this.city.things.alpha = this.paused ? 1 : alpha;
     for (const r of this.racers()) {
       // A parked frame must not read as braking the maglev to a stop.
       r.visual.syncFromSim(r.sim, this.paused ? 1 : alpha, this.paused && r.sim.spec.train?.maglev ? 0 : dt);

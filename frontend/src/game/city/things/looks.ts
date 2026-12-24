@@ -48,7 +48,7 @@ const LOOKS: Record<ThingName, readonly Look[]> = {
   bar: [{ parts: ['bar'], colour: PLAIN }],
   post: [{ parts: ['post'], colour: PLAIN }],
   umbrellas: ['#26304a', '#5a2328', '#4a4d50'].map((colour) => ({ parts: ['rack', 'umbrellas'], colour })),
-  bin: ['#7f909c', '#b8bcbb'].map((colour) => ({ parts: ['bin'], colour })),
+  bin: ['#bccbd8', '#ffffff'].map((colour) => ({ parts: ['bin'], colour })),
   carton: [{ parts: ['carton'], colour: PLAIN }],
 };
 

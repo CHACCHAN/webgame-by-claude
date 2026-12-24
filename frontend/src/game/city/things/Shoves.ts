@@ -39,8 +39,8 @@ export interface Around {
   body(): RAPIER.RigidBody | null | undefined;
   /** the town's traffic, as it is drawn */
   cars(): readonly Car[];
-  /** something was knocked: what it is made of, its weight (kg), how hard (m/s), where */
-  heard?(made: number, kg: number, hard: number, x: number, y: number, z: number): void;
+  /** something was knocked: which kind and look, its weight (kg), how hard (m/s), where */
+  heard?(kind: number, look: number, kg: number, hard: number, x: number, y: number, z: number): void;
 }
 
 const { abs, atan2, cos, hypot, max, min, sin } = Math;
@@ -345,14 +345,12 @@ export class Shoves {
     const key = this.hullKey(kind, look), known = this.hulls.get(key);
     if (known) return known;
     let h = hullOf(this.things.files.shapes, kind, look);
-    {
-      const made = new RAPIER.ConvexPolyhedron(h).intoRaw() as { free(): void } | undefined;
-      // (an outline without a volume is none: a box then)
-      if (made) made.free();
-      else {
-        const [w, t, l] = KINDS[kind].size;
-        h = Float32Array.from([0, 1].flatMap((b) => [[-w, -l], [-w, l], [w, l], [w, -l]].flatMap(([x, z]) => [x * 0.48, b * t, z * 0.48])));
-      }
+    const made = new RAPIER.ConvexPolyhedron(h).intoRaw() as { free(): void } | undefined;
+    // (an outline without a volume is none: a box then)
+    if (made) made.free();
+    else {
+      const [w, t, l] = KINDS[kind].size;
+      h = Float32Array.from([0, 1].flatMap((b) => [[-w, -l], [-w, l], [w, l], [w, -l]].flatMap(([x, z]) => [x * 0.48, b * t, z * 0.48])));
     }
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     h.forEach((v, i) => ((lo[i % 3] = min(lo[i % 3], v)), (hi[i % 3] = max(hi[i % 3], v))));
@@ -474,7 +472,7 @@ export class Shoves {
       p.quiet -= dt;
       if (jump > LOUD && p.quiet <= 0) {
         rigid.translation(_t);
-        around.heard?.(KINDS[things.kind[p.s]].made, p.kg, jump, _t.x, _t.y, _t.z);
+        around.heard?.(things.kind[p.s], things.look[p.s], p.kg, jump, _t.x, _t.y, _t.z);
         p.quiet = 0.07 + 0.08 * things.beat(p.s);
       }
       // (nothing flies faster than what hit it could have thrown it)
@@ -575,10 +573,11 @@ export class Shoves {
       }
     }
   }
-  /** whoever goes from before a thing to behind it in a step pushes nothing: it is thrown */
+  /** whoever goes from before a thing to behind it in a step pushes nothing: it is thrown, and he is past it */
   private fling(p: Slot, m: Mover, s: number, c: number) {
     const o = p.s * ROOM, { records } = this.things.view, speed = hypot(m.vx, m.vz), way = m.vx * s + m.vz * c < 0 ? -1 : 1, u = (records[o] - m.x) * c - (records[o + 2] - m.z) * s, v = min(speed, FASTEST) * 0.7 * way, k = this.things.beat(p.s), side = max(-1, min(1, u / m.w)) * 0.4 * abs(v);
     p.rigid.setLinvel({ x: s * v + c * side, y: abs(v) * 0.12 * k, z: c * v - s * side }, true), p.rigid.setAngvel({ x: c * 9 * k * way, y: 6 * (k - 0.5), z: -s * 9 * k * way }, true);
+    (p.under = true), p.hull.setCollisionGroups(PASSED);
   }
 
   /** what the things took of the own vehicle's momentum (kg m/s, > 0: ahead) */
@@ -696,7 +695,7 @@ export class Shoves {
       if (!p.moving) {
         this.start(p);
         const o = s * ROOM, { records } = things.view;
-        this.around.heard?.(MADE.rubber, p.kg, 3, records[o], records[o + 1], records[o + 2]);
+        this.around.heard?.(things.kind[s], things.look[s], p.kg, 3, records[o], records[o + 1], records[o + 2]);
       }
       if (hypot(a[0], a[1]) < deep || a[0] * dx + a[1] * dz < 0) (a[0] = dx * deep), (a[1] = dz * deep);
       a[2] = a[3] = 0;

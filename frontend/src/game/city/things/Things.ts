@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { Near } from '../CityStream';
 import { TILE } from '../format';
 import { AT, KINDS, PUT, THING, WHEN, type ThingName } from './kinds';
+import type { AudioEngine } from '../../audio/AudioEngine';
+import { Knocks } from './knocks';
 import { CELL, LOOKS_OF } from './looks';
 import { REACH, type Pieces, type ThingFiles } from './shapes';
 import { Shoves, type Around } from './Shoves';
@@ -80,8 +82,9 @@ export class Things {
   readonly far = new Float32Array(MOST_THINGS);
   /** those that are not in their places */
   readonly lie = new Set<number>();
-  /** what vehicles do to them; null: nothing (`meet`) */
+  /** what vehicles do to them, and what is heard of it; null: nothing (`meet`) */
   shoves: Shoves | null = null;
+  knocks: Knocks | null = null;
   /** how far the picture is between the physics' last two steps (`Game`) */
   alpha = 1;
   private readonly next = new Int16Array(MOST_THINGS).fill(-1);
@@ -164,8 +167,9 @@ export class Things {
   // ------------------------------------------------------------- what a vehicle does to them
 
   /** from now on vehicles knock them over */
-  meet(around: Around) {
-    this.shoves = new Shoves(this, around);
+  meet(around: Around, audio: () => AudioEngine | null = () => null) {
+    const knocks = (this.knocks = new Knocks(audio));
+    this.shoves = new Shoves(this, { heard: (...what) => knocks.hear(...what), ...around });
   }
   /** Before each step of the physics. */
   step(dt: number) {
@@ -273,6 +277,7 @@ export class Things {
     if (next) this.enter(next);
     if (camera) frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     this.shoves?.update(Math.min(0.1, Math.max(0, time - this.time)) || 0, this.alpha, eye, camera ? frustum : null);
+    this.knocks?.update(eye, camera);
     this.time = time;
     if (this.fresh) (this.fresh = false), view.recorded();
     view.frame(eye, time);

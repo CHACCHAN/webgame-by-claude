@@ -51,6 +51,8 @@ const TIMES = { dawn: '朝', night: '夜', rain: '雨' };
   });
   await page.waitForFunction(() => window.__game.phase === 'roam', null, { timeout: 180000 });
   if (!(await page.evaluate(() => !!window.__game.city.things))) throw new Error('this build shows no loose things: VITE_CITYTHINGS=1');
+  // (the camera behind the vehicle sets its angle of view anew in every frame)
+  await page.evaluate((fov) => (Object.defineProperty(window.__game.camera, 'fov', { get: () => fov, set() {}, configurable: true }), window.__game.camera.updateProjectionMatrix()), what === 'kinds' ? 35 : 55);
   /** the picture as it stands, with its label */
   const shoot = async (label, name) => {
     await page.evaluate((t) => (document.getElementById('tag').textContent = t), label);
@@ -89,7 +91,6 @@ const TIMES = { dawn: '朝', night: '夜', rain: '雨' };
           things.add((g.__sheet = { key: 'sheet', x: tx, z: tz, data: { loose: Float32Array.from(loose) } }));
           const [ex, ez] = at(0, -off), [ax, az] = at(0, 0.2), base = y(...at(0, 0));
           g.spy = { from: new V(ex, base + up, ez), at: new V(ax, base + 0.52, az) };
-          (g.camera.fov = 35), g.camera.updateProjectionMatrix();
           await frames(50);
           return { fov: g.camera.fov, draws: g.renderer.info.render.drawCalls, ...things.count };
         }, [X, Z, HEAD, off, up, row.map(([k, ...r]) => [NAMES.indexOf(k), ...r])]);
@@ -114,7 +115,6 @@ const TIMES = { dawn: '朝', night: '夜', rain: '雨' };
           }
         }
         g.spy = { from: up(f), at: up(a) };
-        (g.camera.fov = 55), g.camera.updateProjectionMatrix();
         await frames(90);
         return { at: f.map((v) => +v.toFixed(1)), ...g.city.things.count };
       }, [tod, from, at, on]);
