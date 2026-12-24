@@ -1,0 +1,316 @@
+"""
+What kitchens, households and builders put out: beer crates, barrels, tubs, refuse bags and the net over them, boxes, the
+bin beside a drinks machine, cones and their bars, the rubber poles on a traffic island. Sizes: `kinds.ts`.
+"""
+import math
+
+import numpy as np
+
+from thing_kit import CUT, RETRO, SHIFT, TINT, spline, spot, smooth, turn, unit
+
+
+def crate(g, L):
+    """for 20 large bottles, 448 × 314 × 365 mm: ribbed walls, a grip in each, the bottles' necks just under its rim"""
+    w, h, d = 0.448, 0.314, 0.365
+    b = (0.006, 0, 0)[L]
+    lip = 0.007 if L == 0 else 0.0
+    F = TINT | SHIFT
+    x, z = w / 2 - lip, d / 2 - lip
+    sides = {'front': ('crate0', F), 'back': ('crate0', F), 'left': ('crateend', TINT), 'right': ('crateend', TINT)}
+    g.box((0, h / 2, 0), (2 * x, h, 2 * z), 'crateend', TINT, bevel=b, faces=sides, skip=('top',))
+    if L == 0:
+        # rims at its head and foot, and the four corner posts, proud of the walls
+        for y, t in ((h - 0.013, 0.026), (0.016, 0.022)):
+            for s in (1, -1):
+                g.box((0, y, s * (d / 2 - 0.006)), (w, t, 0.012), 'crateend', TINT, bevel=0.003, rect=(0.05, 0.02, 0.95, 0.06))
+                g.box((s * (w / 2 - 0.006), y, 0), (0.012, t, d - 0.02), 'crateend', TINT, bevel=0.003, rect=(0.05, 0.02, 0.95, 0.06))
+    t = 0.013
+    # the rim from above, the walls inside down to the necks
+    o = [(-w / 2, d / 2), (w / 2, d / 2), (w / 2, -d / 2), (-w / 2, -d / 2)]
+    i = [(-w / 2 + t, d / 2 - t), (w / 2 - t, d / 2 - t), (w / 2 - t, -d / 2 + t), (-w / 2 + t, -d / 2 + t)]
+    deep = 0.032
+    for k in range(4):
+        m = (k + 1) % 4
+        a, c, e, f = (o[k][0], h, o[k][1]), (o[m][0], h, o[m][1]), (i[m][0], h, i[m][1]), (i[k][0], h, i[k][1])
+        g.quad(f, a, c, e, 'crateend', TINT, rect=(0.1, 0.02, 0.9, 0.05), N=(0, 1, 0))
+        if L < 2:
+            p, q = (i[k][0], h - deep, i[k][1]), (i[m][0], h - deep, i[m][1])
+            g.quad(e, q, p, f, 'crateend', TINT, rect=(0.1, 0.02, 0.9, 0.1), open_=np.array([[0.9, 0.9], [0.4, 0.4]]))
+    y = h - (deep if L < 2 else 0.004)
+    g.quad((i[3][0], y, i[3][1]), (i[0][0], y, i[0][1]), (i[1][0], y, i[1][1]), (i[2][0], y, i[2][1]), 'cratetop', rect=(0, 0, 1, 1), N=(0, 1, 0), open_=0.75)
+
+
+def keg(g, L):
+    """a steel barrel for beer, ⌀ 235 × 470 mm: two hoops to roll on, a collar with grips, the valve in its head"""
+    seg = (28, 12, 6)[L]
+    r = 0.112
+    if L == 0:
+        q = [(0.094, 0.002), (0.106, 0.0), (0.109, 0.006), (0.108, 0.030), (0.100, 0.042), (0.104, 0.052), (r, 0.066), (r, 0.142), (0.1175, 0.149), (0.1175, 0.163), (r, 0.170), (r, 0.290), (0.1175, 0.297), (0.1175, 0.311), (r, 0.318), (r, 0.386), (0.103, 0.402), (0.100, 0.410), (0.107, 0.420), (0.109, 0.462), (0.106, 0.470), (0.101, 0.468), (0.100, 0.424), (0.085, 0.416), (0.0, 0.424)]
+    elif L == 1:
+        q = [(0.106, 0.0), (0.108, 0.03), (r, 0.06), (r, 0.145), (0.117, 0.156), (r, 0.168), (r, 0.292), (0.117, 0.304), (r, 0.316), (r, 0.39), (0.104, 0.41), (0.108, 0.465), (0.100, 0.468), (0.098, 0.424), (0.0, 0.424)]
+    else:
+        q = [(0.108, 0.0), (0.114, 0.06), (0.114, 0.39), (0.108, 0.468), (0.095, 0.44), (0.0, 0.43)]
+    g.lathe(q, seg, 'steel', sharp=34, repeat=1)
+    if L < 2:
+        g.lathe([(0.031, 0.418), (0.031, 0.436), (0.026, 0.441), (0.0, 0.441)], (14, 7)[L], 'black', sharp=30)
+        # the grips cut through the collar
+        for k in (0, math.pi):
+            with g.at((0, 0, 0), turn(0, k + 0.4)):
+                a = np.linspace(-0.42, 0.42, (7, 3)[L])
+                P = np.stack([np.stack([0.1098 * np.sin(a), np.full(len(a), y), 0.1098 * np.cos(a)], 1) for y in (0.453, 0.430)])
+                g.grid(P, 'black', open_=np.full(P.shape[:2], 0.3))
+
+
+def bucket(g, L):
+    """a lidded tub for kitchen waste, 75 l: ⌀ 0.5 × 0.64 m, two grips, a lid that locks under them"""
+    seg = (28, 14, 7)[L]
+    body = [(0.0, 0.0), (0.186, 0.0), (0.192, 0.008), (0.199, 0.10), (0.202, 0.104), (0.208, 0.20), (0.220, 0.40), (0.224, 0.404), (0.232, 0.515), (0.244, 0.520), (0.246, 0.545)] if L == 0 else [(0.188, 0.0), (0.208, 0.20), (0.232, 0.52), (0.246, 0.545)] if L == 1 else [(0.188, 0.0), (0.24, 0.54)]
+    g.lathe(body, seg, 'lid', TINT_FLAT, sharp=30)
+    top = [(0.232, 0.532), (0.258, 0.532), (0.260, 0.556), (0.252, 0.566), (0.236, 0.570), (0.222, 0.592), (0.160, 0.612), (0.075, 0.618), (0.0, 0.618)] if L == 0 else [(0.258, 0.532), (0.260, 0.558), (0.222, 0.592), (0.10, 0.617), (0.0, 0.618)] if L == 1 else [(0.258, 0.535), (0.22, 0.592), (0.0, 0.62)]
+    g.lathe(top, seg, 'lid', TINT_FLAT, sharp=34)
+    if L < 2:
+        # the lid's grip
+        g.tube(spline([(-0.062, 0.612, 0), (-0.052, 0.636, 0), (0, 0.642, 0), (0.052, 0.636, 0), (0.062, 0.612, 0)], (10, 4)[L]), 0.0085, (7, 4)[L], 'lid', TINT_FLAT)
+        for s in (1, -1):
+            g.tube(spline([(s * 0.232, 0.47, 0.062), (s * 0.268, 0.478, 0.05), (s * 0.272, 0.48, 0), (s * 0.268, 0.478, -0.05), (s * 0.232, 0.47, -0.062)], (10, 4)[L]), 0.0075, (7, 4)[L], 'lid', TINT_FLAT)
+            g.box((s * 0.262, 0.545, 0), (0.014, 0.075, 0.055), 'lid', TINT_FLAT, bevel=0.004 if L == 0 else 0)
+
+
+#: (a plastic whose picture has no weight of its own in it takes the thing's colour whole: the page multiplies)
+TINT_FLAT = TINT
+
+
+def bin_(g, L):
+    """the box for empty bottles and tins beside a drinks machine: 0.38 × 0.38 × 1.05 m, two round holes in its slanted head"""
+    w, d = 0.372, 0.372
+    b = (0.016, 0.010, 0)[L]
+    g.box((0, 0.42, 0), (w, 0.80, d), 'grey', TINT_FLAT, bevel=b, faces={'front': ('bin', 0)}, skip=('top',))
+    g.box((0, 0.012, 0), (w - 0.03, 0.024, d - 0.03), 'black', skip=('top',))
+    # its head: higher behind than in front
+    y0, yf, yb = 0.815, 0.945, 1.05
+    x, z = w / 2, d / 2
+    s = np.linspace(-1, 1, 2)
+    corners = lambda k, e=0.0: [(-x - e, k, z + e), (x + e, k, z + e)]
+    F, B = [(-x, y0, z), (x, y0, z), (x, yf, z), (-x, yf, z)], [(-x, y0, -z), (x, y0, -z), (x, yb, -z), (-x, yb, -z)]
+    g.quad(F[3], F[0], F[1], F[2], 'grey', TINT_FLAT)
+    g.quad(B[2], B[1], B[0], B[3], 'grey', TINT_FLAT)
+    g.quad(F[2], F[1], B[1], B[2], 'grey', TINT_FLAT)
+    g.quad(B[3], B[0], F[0], F[3], 'grey', TINT_FLAT)
+    up = unit(np.cross(np.subtract(F[3], B[3]), np.subtract(B[2], B[3])))
+    g.quad(B[3], F[3], F[2], B[2], 'grey', TINT_FLAT)
+    if L < 2:
+        g.box((0, y0 + 0.004, 0), (w + 0.012, 0.018, d + 0.012), 'black', bevel=0.004 if L == 0 else 0)
+        a = math.atan2(yb - yf, d)
+        for k in (1, -1):
+            with g.at((k * 0.088, (yf + yb) / 2 + 0.002, 0.012), turn(a)):
+                n = (18, 8)[L]
+                g.lathe([(0.066, 0.0), (0.064, 0.007), (0.054, 0.007), (0.052, -0.004)], n, 'black', sharp=30)
+                c = [(0.053 * math.sin(q), 0.0005, 0.053 * math.cos(q)) for q in np.linspace(0, 2 * math.pi, n, endpoint=False)]
+                g.fan(c, (0, 1, 0), 'black', open_=0.12)
+
+
+# ---- refuse
+def _noise(a, y, seed):
+    """a bag's bulges: slow ones round it, creases down from its knot"""
+    r = np.random.default_rng(seed)
+    out = np.zeros(np.broadcast(a, y).shape)
+    for k, amp in ((2, 0.10), (3, 0.075), (5, 0.045), (7, 0.028), (11, 0.018)):
+        p, q, s = r.uniform(0, 6.28), r.uniform(0, 6.28), r.uniform(2.0, 9.0)
+        out += amp * np.sin(k * a + p + 1.3 * np.sin(y * s + q)) * (0.6 + 0.4 * np.sin(y * s * 1.7 + q))
+    return out
+
+
+def bag_shape(seed, slump):
+    """r(angle, t) and y(t) of a bag: t = 0 its foot's middle … 1 the end of its ears"""
+    prof = np.array([(0.0, 0.0), (0.12, 0.0), (0.195, 0.012), (0.236, 0.055), (0.250, 0.115), (0.244, 0.175), (0.215, 0.238), (0.160, 0.285), (0.090, 0.318), (0.034, 0.345), (0.030, 0.362), (0.052, 0.392), (0.066, 0.418)])
+    prof = prof * [1 + 0.10 * slump, 1 - 0.16 * slump]
+    return prof
+
+
+def sack(g, L, seed=3, slump=0.0, size=1.0):
+    n = (22, 11, 6)[L]
+    prof = bag_shape(seed, slump)
+    if L == 0:
+        t = np.linspace(0, 1, 21)
+    else:
+        t = np.linspace(0, 1, 9) if L == 1 else np.array([0, 0.2, 0.45, 0.72, 1.0])
+    s = np.linspace(0, 1, len(prof))
+    r, y = np.interp(t, s, prof[:, 0]), np.interp(t, s, prof[:, 1])
+    a = np.linspace(0, 2 * math.pi, n + 1)
+    A, Y = np.meshgrid(a, y)
+    R = np.repeat(r[:, None], n + 1, 1)
+    up = Y / prof[:, 1].max()
+    bulge = _noise(A, Y, seed) * smooth(0.0, 0.10, Y) * smooth(0.90, 0.72, up)
+    ears = 0.55 * np.sin(2 * A + 0.7) * smooth(0.86, 1.0, up)
+    pleats = 0.10 * np.sin(9 * A + 1.0) * smooth(0.62, 0.86, up) if L == 0 else 0
+    R = R * (1 + bulge * 1.5 + ears + pleats)
+    lean = 0.05 * smooth(0.3, 1.0, up)
+    P = np.stack([R * np.sin(A) * 1.02 + lean, Y * (1 + 0.5 * bulge) , R * np.cos(A) * 0.90 - 0.4 * lean], -1) * size
+    # (v = 0 at the knot's ears, as it is painted)
+    P = P[::-1]
+    v = 1 - (np.concatenate([[0], np.cumsum(np.hypot(np.diff(r), np.diff(y)))]) / np.hypot(np.diff(r), np.diff(y)).sum())[::-1]
+    U = spot('bag0', np.broadcast_to(np.linspace(0, 1, n + 1), (len(t), n + 1)), np.broadcast_to(1 - (1 - v)[:, None], (len(t), n + 1)))
+    g.grid(P, 'bag0', SHIFT, uv=U)
+
+
+#: the bags under a net (`HEAP` in strew.ts, the same numbers): m to its left, ahead, size
+HEAP = ((-0.68, 0.16, 1), (-0.22, 0.2, 1.08), (0.26, 0.17, 0.98), (0.7, 0.14, 1.04), (-0.45, -0.22, 0.94), (0.03, -0.24, 1), (0.5, -0.22, 0.96))
+
+
+def _drape(nx, nz):
+    """how high the net lies: over the bags, tight between them, down to the ground at its hem"""
+    x, z = np.meshgrid(np.linspace(-1.05, 1.05, nx + 1), np.linspace(-0.525, 0.525, nz + 1))
+    floor = np.full(x.shape, 0.012)
+    for bx, bz, s in HEAP:
+        d = np.hypot((x - bx) / 1.02, (z - bz) / 0.92) / s
+        # a bag's upper side, and its knot
+        dome = np.where(d < 0.262, 0.115 + 0.225 * np.sqrt(np.clip(1 - (d / 0.262) ** 2, 0, 1)), 0)
+        knot = 0.435 * np.clip(1 - d / 0.115, 0, 1) ** 0.6 * (d < 0.115) + 0.0
+        floor = np.maximum(floor, s * np.maximum(dome, np.where(d < 0.10, 0.34 + 0.09 * (1 - d / 0.10), 0)))
+        del knot
+    y = floor.copy()
+    hem = (np.abs(x) > 1.0) | (np.abs(z) > 0.50)
+    for _ in range(420):
+        m = y.copy()
+        m[1:-1, 1:-1] = 0.25 * (y[2:, 1:-1] + y[:-2, 1:-1] + y[1:-1, 2:] + y[1:-1, :-2]) - 0.0035
+        m[0, 1:-1], m[-1, 1:-1] = 0.5 * (y[0, 2:] + y[0, :-2]), 0.5 * (y[-1, 2:] + y[-1, :-2])
+        y = np.maximum(m, floor + 0.010)
+        y[hem] = 0.012
+    return x, y, z
+
+
+def net(g, L):
+    """the ward's net against the crows over seven bags"""
+    nx, nz = ((42, 21), (20, 10), (8, 4))[L]
+    fine = _drape(42, 21)
+    ix, iz = np.round(np.linspace(0, 42, nx + 1)).astype(int), np.round(np.linspace(0, 21, nz + 1)).astype(int)
+    P = np.stack([a[np.ix_(iz, ix)] for a in fine], -1)
+    # (its hem is no ruler's line)
+    P[..., 2] += 0.03 * np.sin(P[..., 0] * 5.1) * np.abs(P[..., 2]) / 0.525
+    P[..., 0] += 0.03 * np.sin(P[..., 2] * 7.0 + 1.0) * np.abs(P[..., 0]) / 1.05
+    # its picture eight times along it, four times across
+    for j0 in range(4):
+        for i0 in range(8):
+            i, j = np.linspace(i0 * nx / 8, (i0 + 1) * nx / 8, max(1, round(nx / 8)) + 1), np.linspace(j0 * nz / 4, (j0 + 1) * nz / 4, max(1, round(nz / 4)) + 1)
+            Q = _sample(P, i, j)
+            N = _sample(_normals(P), i, j)
+            s, t = np.meshgrid(np.linspace(0, 1, len(i)), np.linspace(0, 1, len(j)))
+            g.grid(Q, 'net', TINT_NET, N=unit(N), uv=spot('net', s, t), two=True)
+
+
+TINT_NET = TINT
+
+
+def _normals(P):
+    from thing_kit import sheet_normals
+    return sheet_normals(P)
+
+
+def _sample(P, i, j):
+    """a grid's places between its own"""
+    i0, j0 = np.clip(np.floor(i).astype(int), 0, P.shape[1] - 2), np.clip(np.floor(j).astype(int), 0, P.shape[0] - 2)
+    u, v = (i - i0)[None, :, None], (j - j0)[:, None, None]
+    get = lambda a, b: P[np.ix_(j0 + a, i0 + b)]
+    return (get(0, 0) * (1 - u) + get(0, 1) * u) * (1 - v) + (get(1, 0) * (1 - u) + get(1, 1) * u) * v
+
+
+def net_hem(g, L):
+    """the weighted cord along its edge"""
+    if L == 2:
+        return
+    q = np.array([(-1.05, -0.525), (0, -0.525), (1.05, -0.525), (1.05, 0), (1.05, 0.525), (0, 0.525), (-1.05, 0.525), (-1.05, 0), (-1.05, -0.525)])
+    n = (48, 20)[L]
+    s = np.linspace(0, len(q) - 1, n + 1)
+    x, z = np.interp(s, np.arange(len(q)), q[:, 0]), np.interp(s, np.arange(len(q)), q[:, 1])
+    z2 = z + 0.03 * np.sin(x * 5.1) * np.abs(z) / 0.525
+    x2 = x + 0.03 * np.sin(z * 7.0 + 1.0) * np.abs(x) / 1.05
+    g.tube(np.stack([x2, np.full(n + 1, 0.011), z2], 1), 0.0085, (5, 3)[L], 'rope')
+
+
+def foam(g, L):
+    """a fishmonger's box of foamed polystyrene, 560 × 360 × 200 mm"""
+    w, h, d = 0.56, 0.20, 0.36
+    b = (0.012, 0, 0)[L]
+    sides = {'front': ('fish', 0), 'back': ('fish', 0)}
+    g.box((0, 0.072, 0), (w - 0.012, 0.144, d - 0.012), 'foam', bevel=b, faces=sides if L < 2 else None)
+    g.box((0, 0.172, 0), (w, 0.056, d), 'foam', bevel=b)
+    if L == 0:
+        g.box((0, 0.2005, 0), (w - 0.09, 0.005, d - 0.09), 'foam', bevel=0.002)
+        # its tape
+        g.box((0, 0.1005, 0), (0.05, 0.202, d + 0.002), 'cartontop', rect=(0.1, 0.45, 0.2, 0.55), bevel=0.011, skip=('left', 'right'))
+
+
+def carton(g, L):
+    """cardboard laid flat and tied up: a pile of 20 cm"""
+    r = np.random.default_rng(5)
+    n = (7, 4, 1)[L]
+    y = 0.0
+    for k in range(n):
+        t = 0.2 / n
+        w, d = 0.62 - r.uniform(0, 0.05) * (n > 1), 0.46 - r.uniform(0, 0.05) * (n > 1)
+        x, z, a = (r.uniform(-0.012, 0.012), r.uniform(-0.012, 0.012), r.uniform(-0.03, 0.03)) if n > 1 else (0, 0, 0)
+        e = r.uniform(0.05, 0.9)
+        g.box((x, y + t / 2, z), (w, t - (0.004 if L == 0 else 0), d), 'cartontop', rot=turn(0, a), rect=(0.02, 0.02, 0.98, 0.98),
+              faces={s: ('carton', 0, (0.0, 0.86, 1.0, 0.98)) for s in ('front', 'back', 'left', 'right')} if e else None, skip=() if k in (0, n - 1) else ('bottom',))
+        y += t
+    if L < 2:
+        q = 0.0032
+        for x in (-0.14, 0.14):
+            g.tube([(x, 0.0, 0.234), (x, 0.2, 0.234), (x, 0.2035, 0.226), (x, 0.2035, -0.226), (x, 0.2, -0.234), (x, 0.0, -0.234)], q, (4, 3)[L], 'foam')
+        g.tube([(0.314, 0.0, 0), (0.314, 0.2, 0), (0.306, 0.2035, 0), (-0.306, 0.2035, 0), (-0.314, 0.2, 0), (-0.314, 0.0, 0)], q, (4, 3)[L], 'foam')
+
+
+# ---- road works
+def cone(g, L):
+    """a traffic cone, 700 mm on a foot of 380 mm, and the rubber ring that weighs it down"""
+    seg = (24, 12, 6)[L]
+    b = (0.010, 0, 0)[L]
+    g.box((0, 0.015, 0), (0.38, 0.030, 0.38), 'orange', bevel=b)
+    prof = [(0.150, 0.030), (0.140, 0.038), (0.1335, 0.050), (0.030, 0.688), (0.024, 0.698), (0.0, 0.700)] if L == 0 else [(0.142, 0.03), (0.030, 0.69), (0.0, 0.70)]
+    p = np.array(prof)
+    # (the white bands throw headlights back: they are strips of their own)
+    bands = ((0.42, 0.60), (0.74, 0.86))
+    hs = sorted({0.0, 1.0, *[v for q in bands for v in q]})
+    y0, y1 = p[-3 if L == 0 else 0][1] if False else 0.05, 0.688
+    at = lambda f: (np.interp(y0 + (y1 - y0) * f, [0.05, 0.688], [0.1335, 0.030]), y0 + (y1 - y0) * f)
+    for a, c in zip(hs[:-1], hs[1:]):
+        white = any(abs(a - q[0]) < 1e-6 for q in bands)
+        g.lathe([at(a), at(c)], seg, 'cone', RETRO if white else 0, down=(1 - c, 1 - a))
+    if L < 2:
+        g.lathe([(0.152, 0.029), (0.140, 0.036), (0.1335, 0.050)], seg, 'orange', sharp=60)
+        g.lathe([(0.030, 0.688), (0.024, 0.698), (0.0, 0.700)], seg, 'orange', sharp=60)
+        # 2 kg of rubber over it
+        g.lathe([(0.182, 0.031), (0.187, 0.040), (0.182, 0.062), (0.168, 0.070), (0.142, 0.070), (0.130, 0.062)], seg, 'tyre', sharp=50, repeat=4 if L == 0 else 1)
+    else:
+        g.lathe([(0.185, 0.031), (0.180, 0.068), (0.13, 0.068)], seg, 'tyre')
+
+
+def bar(g, L):
+    """the bar between two cones, 2 m of ⌀ 34 mm, a ring at each end that hangs over a cone's tip"""
+    n = (10, 6, 3)[L]
+    x = 0.93
+    for k in range(3 if L < 2 else 1):
+        m = 3 if L < 2 else 1
+        a, b = -x + 2 * x * k / m, -x + 2 * x * (k + 1) / m
+        g.tube([(a, 0.0375, 0), (b, 0.0375, 0)], 0.017, n, 'bar', SHIFT * 0, caps=(k == 0, k == m - 1))
+    if L < 2:
+        for s in (1, -1):
+            a = np.linspace(0, 2 * math.pi, (14, 8)[L])
+            g.tube(np.stack([s * (x + 0.036) + 0.034 * np.cos(a), np.full(len(a), 0.0375), 0.034 * np.sin(a)], 1), 0.0062, (6, 3)[L], 'black', caps=(False, False))
+
+
+def post(g, L):
+    """車線分離標: a rubber pole of ⌀ 80 mm, 800 mm high, on a foot bolted to the road"""
+    seg = (18, 10, 5)[L]
+    g.lathe([(0.098, 0.0), (0.100, 0.010), (0.092, 0.026), (0.058, 0.040), (0.048, 0.060)] if L == 0 else [(0.10, 0.0), (0.092, 0.026), (0.045, 0.06)], seg, 'orange', sharp=50)
+    bands = ((0.30, 0.42), (0.54, 0.66), (0.78, 0.90))
+    hs = sorted({0.0, 1.0, *[v for q in bands for v in q]})
+    at = lambda f: (0.044 - 0.007 * f, 0.05 + 0.735 * f)
+    for a, c in zip(hs[:-1], hs[1:]):
+        white = any(abs(a - q[0]) < 1e-6 for q in bands)
+        g.lathe([at(a), at(c)], seg, 'post', RETRO if white else 0, down=(1 - c, 1 - a))
+    g.lathe([(0.037, 0.785), (0.030, 0.797), (0.0, 0.80)] if L < 2 else [(0.037, 0.785), (0.0, 0.80)], seg, 'orange', sharp=60)
+    if L == 0:
+        for k in range(3):
+            q = k * 2.094 + 0.5
+            g.lathe([(0.011, 0.0), (0.011, 0.034), (0.0, 0.036)], 6, 'galva', centre=(0.078 * math.sin(q), 0, 0.078 * math.cos(q)), sharp=30)
