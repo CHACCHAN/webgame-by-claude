@@ -256,7 +256,12 @@ export class RoamDrive {
     } else at = this.berthHere(p.x, p.z, h);
     at ??= { x: p.x, z: p.z, heading: h };
     if (Math.hypot(at.x - p.x, at.z - p.z) > 150) void this.cut(null, at);
-    else this.put(at);
+    else this.put(this.grounded(at));
+  }
+
+  /** Where no ground has come to (the line is lost) nothing would carry a vehicle: then where there was some last. */
+  private grounded(at: { x: number; z: number; heading: number }) {
+    return this.stage.city.physics.heightAt(at.x, at.z) === null ? (this.memory.at ?? at) : at;
   }
 
   private berthHere(x: number, z: number, heading: number): Berth | null {
@@ -305,7 +310,8 @@ export class RoamDrive {
     }
     if (c.place && now - c.at < WAIT && (now - c.at < 60 || this.stage.city.stream.progress(c.place.x, c.place.z, GROUND)[0])) return;
     // (on the ground as it is now, which may lie a little higher than the one known from far)
-    if (c.place) this.put(c.place);
+    // (a grid's place holds the vehicle until the green light: its ground may still come)
+    if (c.place) this.put(this.duel ? c.place : this.grounded(c.place));
     this.cuts.shift();
     c.done();
   }
@@ -567,7 +573,7 @@ export class RoamDrive {
       this.timers.find = 0.5;
       this.find();
     }
-    if ((this.timers.at -= real) <= 0 && !this.cuts.length && !sim.isFlipped && this.town.ward.open(h.x, h.z)) {
+    if ((this.timers.at -= real) <= 0 && !this.cuts.length && !sim.isFlipped && this.town.ward.open(h.x, h.z) && this.stage.city.physics.heightAt(h.x, h.z) !== null) {
       this.timers.at = 1;
       this.memory.at = { x: h.x, z: h.z, heading: h.heading };
     }

@@ -56,4 +56,21 @@ describe('back onto the road', () => {
     expect(drive.state.cuts).toBe(0);
     expect(drive.hud.fade).toBe(0);
   });
+
+  it('is never where no ground has come to: rather back to where there was some', async () => {
+    // (the line is lost: the next sheet of the town does not come)
+    const { drive, sim, placed, memory, run } = start(950, 797, (x) => x < 1000);
+    run(0.1);
+    sim.position.x = 1010;
+    run(1.5);
+    expect(memory.at).toMatchObject({ x: 950, z: 797 });
+    drive.recover();
+    expect(placed.at(-1)).toEqual([950, 797]);
+    // a station on the map: dark for a while, then one stands where one was
+    const there = drive.warp(1560, 790);
+    run(8);
+    await there;
+    expect(placed.at(-1)).toEqual([950, 797]);
+    expect(drive.hud.fade).toBe(0);
+  });
 });
