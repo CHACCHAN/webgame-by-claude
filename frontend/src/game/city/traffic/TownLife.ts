@@ -63,7 +63,8 @@ export class TownLife {
   /** s of the shared clock, evenly from frame to frame */
   now = NaN;
   private readonly eye = new THREE.Vector3(NaN, 0, 0);
-  private readonly players: (Player & { of: Vehicle | null })[] = [];
+  /** a box each (a train one per car), for this frame */
+  readonly players: (Player & { of: Vehicle | null })[] = [];
   private count = 0;
   private readonly seen = new Map<ShadeBox, { x: number; z: number; v: number; frame: number }>();
   private frame = 0;
@@ -211,7 +212,7 @@ export class TownLife {
       (s.x = _p.x), (s.z = _p.z), (s.frame = this.frame);
       const p = (this.players[this.count] ??= { x: 0, z: 0, heading: 0, speed: 0, halfLength: 0, halfWidth: 0, solid: false, put: false, of: null });
       this.count++;
-      (p.x = _p.x), (p.z = _p.z), (p.heading = Math.atan2(fx, fz)), (p.speed = s.v), (p.halfLength = b.half.z), (p.halfWidth = b.half.x), (p.solid = solid), (p.put = put), (p.of = v);
+      (p.x = _p.x), (p.y = _p.y), (p.z = _p.z), (p.heading = Math.atan2(fx, fz)), (p.speed = s.v), (p.halfLength = b.half.z), (p.halfWidth = b.half.x), (p.solid = solid), (p.put = put), (p.of = v);
     }
   }
 

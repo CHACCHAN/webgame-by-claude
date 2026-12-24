@@ -2343,7 +2343,7 @@ export class Game {
             if (this.roam) this.roam.recover();
             else this.respawn(this.player);
           }
-          if (this.input.menuPressed('horn')) this.audio?.horn('short');
+          if (this.input.menuPressed('horn')) this.audio?.horn('short'), this.city?.people?.horn(this.player.sim.position.x, this.player.sim.position.z);
         }
       } else if (phase === 'countdown' || phase === 'roam') {
         // allow revving on the line, but hold the car

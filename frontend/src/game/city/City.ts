@@ -248,7 +248,7 @@ export class City {
     this.visions.update(now);
     this.settle(eye, A_FRAME);
     this.life.update(time, eye, camera);
-    this.people?.update(this.life.now, eye, camera);
+    this.people?.update(this.life.now, eye, camera, this.life);
     if (this.trees) {
       vegetationFrame(time, eye);
       this.trees.update(eye, camera);

@@ -32,9 +32,9 @@ export interface Body {
 }
 
 /** m a cell of the grid the vehicles are entered in, cells a side round the eye, entries there is room for */
-const CELL = 8, CELLS = 64, ROOM = 6000;
-/** s people look ahead: before the traffic (it keeps to its lights and its lanes), before a player: the faster, the longer */
-const TIMED = 1.3, LOOK = 1.5, LOOKS = 0.03, FARTHEST = 2.4;
+const CELL = 4, CELLS = 112, ROOM = 12000;
+/** s people look ahead: before the traffic (it keeps to its lights and its lanes); before a player on a carriageway: the faster, the longer; before who drives where no vehicle belongs: longer, the broader it is (s a metre) */
+const TIMED = 1.3, LOOK = 1.45, LOOKS = 0.025, FARTHEST = 1.9, WILD = 2.1, BROAD = 0.6;
 /** m kept free beside the traffic, beside a player's vehicle, more of it with every m/s, at most; m nobody is nearer than while he is there */
 const BESIDE = 0.34, KEEP = 0.42, MORE = 0.025, WIDEST = 0.95;
 export const SKIN = 0.27;
@@ -46,6 +46,9 @@ const CATCH = 0.6, OVER = 1.5;
 const HORN = 2.6, COMES = 4;
 /** m of height between somebody and a vehicle's middle over which they have nothing to do with each other (a bridge) */
 const STOREY = 2.6;
+
+/** m a side of the cells the people are sorted into */
+const HALL = 8;
 
 /** eight ways to go, from straight ahead to the left (sine, cosine) */
 const C = Math.SQRT1_2, WAYS = [[0, 1], [1, 0], [-1, 0], [C, C], [-C, C], [C, -C], [-C, -C], [0, -1]] as const;
@@ -117,6 +120,8 @@ export class Aside {
   readonly vehicles: Vehicle[] = [];
   private readonly known = new Map<object, Vehicle>();
   private readonly head = new Int16Array(CELLS * CELLS).fill(-1);
+  /** the same for those alone that keep to no timetable */
+  private readonly wild = new Int16Array(CELLS * CELLS).fill(-1);
   private readonly next = new Int16Array(ROOM);
   private readonly who = new Int16Array(ROOM);
   private entries = 0;
@@ -141,7 +146,7 @@ export class Aside {
   begin(x: number, z: number) {
     this.frame++;
     this.vehicles.length = this.entries = 0;
-    this.head.fill(-1);
+    this.head.fill(-1), this.wild.fill(-1);
     (this.x0 = (Math.floor(x / CELL) - CELLS / 2) * CELL), (this.z0 = (Math.floor(z / CELL) - CELLS / 2) * CELL);
   }
   /**
@@ -164,7 +169,8 @@ export class Aside {
     }
     (v.x = x), (v.y = y), (v.z = z), (v.heading = heading), (v.halfLength = halfLength), (v.halfWidth = halfWidth), (v.timed = timed), (v.frame = this.frame);
     // ---- how one reckons with it
-    v.ahead = timed ? TIMED : Math.min(FARTHEST, LOOK + LOOKS * v.speed);
+    const kind = timed || !this.ground.kindAt ? GROUND.road : this.ground.kindAt(x, z);
+    v.ahead = timed ? TIMED : kind !== GROUND.road && kind >= 0 ? WILD + BROAD * halfWidth : Math.min(FARTHEST, LOOK + LOOKS * v.speed);
     v.keep = timed ? BESIDE : Math.min(WIDEST, KEEP + MORE * v.speed);
     // (it slows down, or it gathers speed: how far it comes in that time)
     const T = v.ahead, far = v.gain < -0.4 && v.speed < -v.gain * T ? (v.speed * v.speed) / (-2 * v.gain) : v.speed * T + (Math.max(-9, Math.min(4, v.gain)) * T * T) / 2, f = v.speed > 0.05 ? Math.max(0, far) / (v.speed * T) : 1;
@@ -180,8 +186,9 @@ export class Aside {
     const m = Math.sqrt(halfLength * halfLength + halfWidth * halfWidth) + v.keep + 2.5, ex = x + v.ux * v.ahead, ez = z + v.uz * v.ahead;
     const i0 = Math.max(0, Math.floor((Math.min(x, ex) - m - this.x0) / CELL)), i1 = Math.min(CELLS - 1, Math.floor((Math.max(x, ex) + m - this.x0) / CELL)), j0 = Math.max(0, Math.floor((Math.min(z, ez) - m - this.z0) / CELL)), j1 = Math.min(CELLS - 1, Math.floor((Math.max(z, ez) + m - this.z0) / CELL));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      if (this.entries === ROOM) return;
+      if (this.entries > ROOM - 2) return;
       (this.who[this.entries] = n), (this.next[this.entries] = this.head[j * CELLS + i]), (this.head[j * CELLS + i] = this.entries++);
+      if (!timed) (this.who[this.entries] = n), (this.next[this.entries] = this.wild[j * CELLS + i]), (this.wild[j * CELLS + i] = this.entries++);
     }
   }
   /** all of them have been said */
@@ -198,9 +205,9 @@ export class Aside {
   }
 
   /** the first entry of a place's cell in the grid: −1 = no vehicle has anything to do with it */
-  at(x: number, z: number) {
-    const i = Math.floor((x - this.x0) / CELL), j = Math.floor((z - this.z0) / CELL);
-    return i < 0 || j < 0 || i >= CELLS || j >= CELLS ? -1 : this.head[j * CELLS + i];
+  at(x: number, z: number, of = this.head) {
+    const i = (x - this.x0) * (1 / CELL), j = (z - this.z0) * (1 / CELL);
+    return i >= 0 && j >= 0 && i < CELLS && j < CELLS ? of[(j | 0) * CELLS + (i | 0)] : -1;
   }
 
   /**
@@ -212,6 +219,8 @@ export class Aside {
     const rx = x - v.x, rz = z - v.z, along = rx * v.sin + rz * v.cos, across = rx * v.cos - rz * v.sin, gx = ux - vx, gz = uz - vz, da = gx * v.sin + gz * v.cos, dc = gx * v.cos - gz * v.sin, L = v.halfLength, W = v.halfWidth;
     let t = 0, step = ahead / 3.5, n = 4;
     this.gap = 1e9;
+    // (it goes by on that side: most of who is near a road)
+    if (v.turn < 0.04 && v.turn > -0.04 && (across > 0 ? across + (dc < 0 ? dc * ahead : 0) : (dc > 0 ? -dc * ahead : 0) - across) > W + keep) return;
     if (da > 0.7 || da < -0.7) {
       const s = da < 0 ? L : -L, enter = (s - along) / da, leave = (-s - along) / da;
       if (leave < 0 || enter > ahead) return;
@@ -237,11 +246,11 @@ export class Aside {
     return d > STOREY || d < -STOREY;
   }
 
-  /** whether somebody on his way at (x, z), at that velocity, will have to mind a vehicle (`entry`: `at` of his place); `every`: also the traffic on time */
-  threatened(entry: number, x: number, y: number, z: number, vx: number, vz: number, every: boolean) {
-    for (let e = entry; e >= 0; e = this.next[e]) {
+  /** whether somebody on his way at (x, z), at that velocity, will have to mind a vehicle; `every`: also the traffic on time */
+  threatened(x: number, y: number, z: number, vx: number, vz: number, every: boolean) {
+    for (let e = this.at(x, z, every ? this.head : this.wild); e >= 0; e = this.next[e]) {
       const v = this.vehicles[this.who[e]];
-      if ((v.timed && !every) || Aside.apart(v, y)) continue;
+      if (Aside.apart(v, y)) continue;
       this.pass(v, x, z, vx, vz, v.ahead, v.ux, v.uz, v.uv);
       if (this.gap < v.keep * 0.8) return true;
     }
@@ -260,6 +269,10 @@ export class Aside {
     return best;
   }
   nearest: Vehicle | null = null;
+  /** s until what `threatened` found */
+  get soon() {
+    return this.when;
+  }
 
   /**
    * Whether a vehicle reaches somebody within the next `soon` s whatever he does now: he has the velocity he has, and what
@@ -278,15 +291,26 @@ export class Aside {
   }
 
   // ---- somebody who has to
-  /** Who is near him (`all`: everybody), so that he does not walk into anybody. */
+  /** Everybody by where he is, now and then: for `lookRound` (the cells repeat every 512 m). */
+  sort(all: readonly Body[]) {
+    const { folk, after } = this, n = Math.min(all.length, after.length);
+    folk.fill(-1);
+    for (let i = 0; i < n; i++) {
+      const c = ((Math.floor(all[i].z / HALL) & 63) << 6) | (Math.floor(all[i].x / HALL) & 63);
+      (after[i] = folk[c]), (folk[c] = i);
+    }
+  }
+  private readonly folk = new Int16Array(4096).fill(-1);
+  private readonly after = new Int16Array(4096);
+
+  /** Who is near him (`all`: everybody, as they were sorted), so that he does not walk into anybody. */
   lookRound(o: Own, self: Body, all: readonly Body[]) {
     let n = 0, worst = 0, at = 0;
-    const { near } = o, d2 = this.d2;
-    for (let i = 0; i < all.length; i++) {
-      const b = all[i], dx = b.x - o.x;
-      if (dx > 2.6 || dx < -2.6) continue;
-      const dz = b.z - o.z;
-      if (dz > 2.6 || dz < -2.6 || b === self || b.there < 0.1) continue;
+    const { near } = o, d2 = this.d2, i0 = Math.floor((o.x - 3) / HALL), i1 = Math.floor((o.x + 3) / HALL), j0 = Math.floor((o.z - 3) / HALL), j1 = Math.floor((o.z + 3) / HALL);
+    for (let j = j0; j <= j1; j++) for (let h = i0; h <= i1; h++) for (let i = this.folk[((j & 63) << 6) | (h & 63)]; i >= 0; i = this.after[i]) {
+      if (i >= all.length) continue;
+      const b = all[i], dx = b.x - o.x, dz = b.z - o.z;
+      if (dx > 2.6 || dx < -2.6 || dz > 2.6 || dz < -2.6 || b === self || b.there < 0.1) continue;
       const d = dx * dx + dz * dz;
       if (n < NEAR) {
         if (d > worst || !n) (worst = d), (at = n);
@@ -308,7 +332,7 @@ export class Aside {
     const lag = change / (2 * HARD), x = o.x - cx * lag, z = o.z - cz * lag;
     for (const v of this.mind) {
       this.pass(v, x, z, ux, uz, v.ahead, v.ux, v.uz, v.uv);
-      if (this.gap < v.keep) cost += (5 * (v.keep - this.gap + 0.15)) / (this.when + 0.3);
+      if (this.gap < v.keep) cost += (5 * (v.keep - this.gap + 0.15) + (this.gap < SKIN + 0.08 ? 9 : 0)) / (this.when + 0.3);
     }
     for (let k = 0; k < o.n; k++) {
       const b = o.near[k]!, rx = b.x - o.x, rz = b.z - o.z, qx = b.vx - ux, qz = b.vz - uz, q = qx * qx + qz * qz, t = q > 1e-4 ? Math.max(0, Math.min(1, -(rx * qx + rz * qz) / q)) : 0, ax = rx + qx * t, az = rz + qz * t, d = ax * ax + az * az;
@@ -317,7 +341,7 @@ export class Aside {
     return cost;
   }
   /** what the ground says to that (1e3: he cannot go there) */
-  private footing(o: Own, ux: number, uz: number, home: boolean, y: number) {
+  private footing(o: Own, ux: number, uz: number, home: boolean, danger: boolean, y: number) {
     const g = this.ground, l = Math.sqrt(ux * ux + uz * uz);
     if (l < 0.05) return 0;
     const far = Math.min(2.2, l * 0.7) + 0.25, n = Math.ceil(far / 0.4);
@@ -329,7 +353,8 @@ export class Aside {
       if (!here) shut = false;
       const kind = g.kindAt ? g.kindAt(x, z) : GROUND.pavement;
       if (kind === GROUND.water || kind === GROUND.void || kind === GROUND.ballast || kind === GROUND.air) return 1e3;
-      if (kind === GROUND.road && !o.road && !home) cost = Math.max(cost, 2.6);
+      // (onto a carriageway only who has to)
+      if (kind === GROUND.road && !o.road && !home) cost = Math.max(cost, danger ? 0.7 : 2.6);
       else if (kind === GROUND.green || kind === GROUND.wood) cost = Math.max(cost, 1.2);
     }
     // (a wall's edge, a flight of steps)
@@ -343,7 +368,7 @@ export class Aside {
   think(o: Own, sx: number, sz: number, wx: number, wz: number, y: number) {
     const g = this.ground, { mind, tx, tz, cost } = this;
     o.road = g.kindAt ? g.kindAt(o.x, o.z) === GROUND.road : false;
-    const home = g.kindAt ? g.kindAt(sx, sz) === GROUND.road : false;
+    let home = g.kindAt ? g.kindAt(sx, sz) === GROUND.road : false;
     // ---- what is there to mind: from where he is, and from where he ought to be
     mind.length = 0;
     for (let e = this.at(o.x, o.z); e >= 0 && mind.length < 6; e = this.next[e]) {
@@ -381,6 +406,8 @@ export class Aside {
       const far = (x: number, z: number) => Math.sqrt(x * x + z * z) + Math.sqrt((ex - x) * (ex - x) + (ez - z) * (ez - z)), shut = (x: number, z: number) => (g.closed?.(o.x + x, o.z + z) ? 40 : 0) + (g.kindAt && !o.road && g.kindAt(o.x + x, o.z + z) === GROUND.road ? 3 : 0);
       const isLeft = far(lx, lz) + shut(lx, lz) < far(qx, qz) + shut(qx, qz), x = isLeft ? lx : qx, z = isLeft ? lz : qz, d = Math.sqrt(x * x + z * z) || 1, s = Math.max(1.3, W + 0.2) / d;
       (dx = x * s), (dz = z * s);
+      // (there is no other way: over the road, if nothing comes)
+      home ||= g.kindAt !== undefined && g.kindAt(o.x + x, o.z + z) === GROUND.road;
       break;
     }
     // ---- his wish, if there is nothing against it
@@ -389,7 +416,7 @@ export class Aside {
     put(dx, dz);
     const free = Math.sqrt((dx - o.vx) * (dx - o.vx) + (dz - o.vz) * (dz - o.vz)) * 0.35 + 0.02;
     let danger = false;
-    if (cost[0] > free || this.footing(o, dx, dz, home, y) > 0) {
+    if (cost[0] > free || this.footing(o, dx, dz, home, false, y) > 0) {
       put(0, 0), put(o.ux, o.uz);
       (cost[2] -= 0.25);
       // (whether it is urgent: as he goes now he would be too near before long)
@@ -413,7 +440,7 @@ export class Aside {
       for (let i = 1; i < n; i++) if (cost[i] < cost[best]) best = i;
       // (what has been asked for already, or needs no ground)
       if (asked[best] || cost[best] > 900) break;
-      (asked[best] = 1), (cost[best] += this.footing(o, tx[best], tz[best], home, y));
+      (asked[best] = 1), (cost[best] += this.footing(o, tx[best], tz[best], home, danger, y));
     }
     if (cost[best] > 900) (o.ux = 0), (o.uz = 0);
     else (o.ux = tx[best]), (o.uz = tz[best]);

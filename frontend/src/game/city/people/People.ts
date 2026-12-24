@@ -4,8 +4,11 @@
 import * as THREE from 'three';
 import type { CityFiles } from '../City';
 import type { CityPhysics } from '../CityPhysics';
+import { MODE } from '../traffic/Traffic';
+import type { TownLife } from '../traffic/TownLife';
 import { PeopleView, loadPeopleFiles, type PeopleFiles } from './PeopleView';
 import { Walkers } from './Walkers';
+import { Closed } from './closed';
 import type { Person } from './gait';
 import { lookOf } from './looks';
 import type { Ask, Told } from './told';
@@ -16,6 +19,8 @@ const SHARE = [0.2, 0.5, 0.8, 1];
 const REACH = [0.6, 0.75, 0.9, 1];
 /** ms between two words to the worker; m the eye moves in a frame when it does not drive but jumps; s the loading screen waits */
 const ASK = 250, JUMP = 150, WAIT = 5;
+/** s of the clock that are no frame but a leap; m from the eye (east and south) within which vehicles are minded */
+const LEAP = 2.5, MINDED = 190;
 
 export class People {
   readonly group = new THREE.Group();
@@ -42,11 +47,14 @@ export class People {
   private dressed = { night: 1, rain: 0 };
   private readonly loaded: Promise<unknown>;
   private made: PeopleFiles | null = null;
+  /** the way the eye looks */
+  private readonly to = { x: 0, z: 1 };
 
   constructor(files: CityFiles, physics: CityPhysics, farHeight: (x: number, z: number) => number, private readonly quality: { detail: number; shadows: boolean }) {
     this.group.name = 'town-people';
     const detail = Math.min(3, Math.max(0, quality.detail));
-    this.walkers = new Walkers({ surface: (x, z, from) => physics.surface(x, z, from) ?? farHeight(x, z) });
+    const closed = new Closed((x, z) => physics.tileAt(x, z), (x, z) => physics.heightAt(x, z));
+    this.walkers = new Walkers({ surface: (x, z, from) => physics.surface(x, z, from) ?? farHeight(x, z), kindAt: (x, z) => physics.kindAt(x, z), closed: closed.at });
     this.walkers.share = SHARE[detail];
     this.loaded = this.load(files, detail).catch((e) => {
       this.stats.error = String(e);
@@ -107,18 +115,45 @@ export class People {
     if (this.heard !== this.serial) this.stats.late++;
   }
 
-  /** Per frame: `now` = the clock everybody shares, evenly from frame to frame (`TownLife.now`). */
-  update(now: number, eye: THREE.Vector3, camera?: THREE.Camera) {
+  /**
+   * Per frame: `now` = the clock everybody shares, evenly from frame to frame (`TownLife.now`; while it stands, so do they);
+   * `life`: the vehicles they get out of the way of.
+   */
+  update(now: number, eye: THREE.Vector3, camera?: THREE.Camera, life?: Pick<TownLife, 'players' | 'traffic'>) {
     const { view, walkers } = this;
     if (!view || Number.isNaN(now)) return;
     const t = performance.now(), dt = Number.isNaN(this.time) ? 0 : Math.min(0.1, Math.max(0, now - this.time));
+    // (the clock is somewhere else at once: it was held, for a photo, or put right)
+    const leaps = Math.abs(now - this.time) > LEAP;
     this.time = now;
-    if (!(Math.hypot(this.eye.x - eye.x, this.eye.z - eye.z) < JUMP)) this.jump(eye.x, eye.z, now);
+    if (leaps || !(Math.hypot(this.eye.x - eye.x, this.eye.z - eye.z) < JUMP)) this.jump(eye.x, eye.z, now);
     else if (t - this.asked > ASK) this.ask(eye.x, eye.z, now);
     this.eye.set(eye.x, 0, eye.z);
-    walkers.update(now, dt, eye);
+    this.meet(eye, dt, life);
+    if (camera) (this.to.x = -camera.matrixWorld.elements[8]), (this.to.z = -camera.matrixWorld.elements[10]);
+    walkers.update(now, dt, eye, camera ? this.to : undefined);
     view.update(this.posed.length ? this.posed : walkers.shown, now, dt, camera);
     this.stats.ms += (performance.now() - t - this.stats.ms) * 0.05;
+  }
+
+  /** the vehicles near the eye, as those on foot see them */
+  private meet(eye: THREE.Vector3, dt: number, life?: Pick<TownLife, 'players' | 'traffic'>) {
+    const { aside } = this.walkers;
+    aside.begin(eye.x, eye.z);
+    if (life) {
+      for (const p of life.players) aside.add(p, p.x, p.y ?? NaN, p.z, p.heading, p.speed, p.halfLength, p.halfWidth, false, dt);
+      const { traffic } = life;
+      if (traffic) {
+        // (nobody has to mind what stands parked: their ways lead round it)
+        for (const c of traffic.shown) if (c.mode !== MODE.parked && Math.abs(c.x - eye.x) < MINDED && Math.abs(c.z - eye.z) < MINDED) aside.add(c, c.x, c.y, c.z, c.heading, c.v, c.kind.length / 2, c.kind.width / 2, c.mode !== MODE.loose, dt);
+        for (const h of traffic.horns) this.walkers.horn(h.x, h.z);
+      }
+    }
+    aside.end();
+  }
+  /** a horn is sounded at a place */
+  horn(x: number, z: number) {
+    this.walkers.horn(x, z);
   }
 
   /** the time of day */

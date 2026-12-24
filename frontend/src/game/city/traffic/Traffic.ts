@@ -21,6 +21,8 @@ import { EPOCH } from './timetable';
 export interface Player {
   x: number;
   z: number;
+  /** the middle of its box */
+  y?: number;
   /** 0 = +z, a quarter turn = +x */
   heading: number;
   /** m/s along the heading (< 0 backwards) */

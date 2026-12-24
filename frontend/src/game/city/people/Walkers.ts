@@ -24,7 +24,7 @@ const CLIMB = 1.2, OVER = 60;
 /** m from the eye beyond which who is not in the picture is moved in every fourth frame only; frames over which the next half second is prepared */
 const APART = 25, TURNS = 24;
 /** who can go by himself at a time */
-const POOL = 200;
+const POOL = 320;
 /** s before a vehicle would touch somebody that he begins to go out of the picture; s that takes; s until he may be back, m from the eye where he then may be seen to come */
 const SOON = 0.3, VANISH = 0.2, LATER = 4, UNSEEN = 48;
 /** m from his place, s by himself after which somebody does not find his way back any more */
@@ -65,19 +65,40 @@ class Walker implements Person, Body {
   from = 0;
   until = -1;
   glance = 0;
-  // ---- what is told of him, and the half second each is of (more than 32 bits hold)
-  readonly told = new Float32Array(RING * STEP);
-  readonly when = new Float64Array(RING).fill(-1);
+  /** the last half second that was told of him */
   last = -1;
-  /** this half second and which it is; the next one, if it is worked out already */
-  now = new Float64Array(PIECE);
+  /** the half second he is in, and the next one if that is worked out already (−1 = not); which of his two pieces is the first of these (0, 1) */
   k = -1;
-  next = new Float64Array(PIECE);
   l = -1;
+  side = 0;
   /** the frame he was drawn in when he was looked at last */
   mark: number | undefined = undefined;
-  constructor(readonly id: number, readonly kind: number) {
+  /** `slot`: his place in the tables below */
+  constructor(readonly id: number, readonly kind: number, readonly slot: number) {
     this.look = lookOf(id, kind);
+  }
+}
+
+/** The numbers of all of them side by side: what is told (by half seconds, and which each is of: more than 32 bits hold), and two pieces each. */
+class Tables {
+  told = new Float32Array(0);
+  when = new Float64Array(0);
+  pieces = new Float64Array(0);
+  private readonly empty: number[] = [];
+  private size = 0;
+  take(): number {
+    if (!this.empty.length) {
+      const n = Math.max(1024, Math.ceil(this.size * 1.5)), { told, when, pieces } = this;
+      (this.told = new Float32Array(n * RING * STEP)).set(told), (this.when = new Float64Array(n * RING)).set(when), (this.pieces = new Float64Array(n * 2 * PIECE)).set(pieces);
+      for (let s = n - 1; s >= this.size; s--) this.empty.push(s);
+      this.size = n;
+    }
+    const s = this.empty.pop()!;
+    this.when.fill(-1, s * RING, (s + 1) * RING);
+    return s;
+  }
+  give(slot: number) {
+    this.empty.push(slot);
   }
 }
 
@@ -93,6 +114,7 @@ export class Walkers {
   /** live numbers for a probe: who goes by himself now, who is out of the picture */
   readonly count = { aside: 0, gone: 0 };
   private readonly all = new Map<number, Walker>();
+  private readonly tables = new Tables();
   private readonly free: Own[] = Array.from({ length: POOL }, () => new Own());
   /** s this has gone on for (it stands while the shared clock stands) */
   private time = 0;
@@ -112,19 +134,22 @@ export class Walkers {
       let w = this.all.get(id);
       if (!w) {
         if (this.share < 1 && roll(id, 0x5a, 0x71) >= this.share) continue;
-        this.all.set(id, (w = new Walker(id, data[i * FIELDS + FIELD.kind])));
+        this.all.set(id, (w = new Walker(id, data[i * FIELDS + FIELD.kind], this.tables.take())));
         this.shown.push(w);
       }
-      const o = k * STEP, { told } = w;
+      const { told, when } = this.tables, r = w.slot * RING + k, o = r * STEP;
       for (let j = 0, q = i * FIELDS; j < FIELDS; j++) told[o + j] = data[q + j];
-      (told[o + HEIGHT] = NaN), (w.when[k] = t), (w.last = Math.max(w.last, t));
+      (told[o + HEIGHT] = NaN), (when[r] = t), (w.last = Math.max(w.last, t));
       if (w.k === t || w.k === t - 1) w.k = -1;
       if (w.l === t || w.l === t - 1) w.l = -1;
     }
   }
   /** the player is somewhere else at once */
   clear() {
-    for (const w of this.shown) if (w.own) this.release(w);
+    for (const w of this.shown) {
+      if (w.own) this.release(w);
+      this.tables.give(w.slot);
+    }
     this.all.clear();
     this.shown.length = 0;
     this.told = -1;
@@ -147,9 +172,10 @@ export class Walkers {
     const { shown, aside, count } = this, u = now * TICKS, k = Math.floor(u), f = u - k, turn = this.turn++;
     this.time += dt;
     count.aside = count.gone = 0;
+    if ((turn & 7) === 0) aside.sort(shown);
     for (let n = Math.ceil(shown.length / TURNS); n > 0; n--) {
-      const w = shown[this.ready++ % shown.length], i = (k + 1) % RING, j = (k + 2) % RING;
-      if (w.l !== k + 1 && w.when[i] === k + 1 && w.when[j] === k + 2) this.piece(w, k + 1, w.next), (w.l = k + 1);
+      const w = shown[this.ready++ % shown.length], { when } = this.tables, s = w.slot * RING;
+      if (w.l !== k + 1 && when[s + ((k + 1) % RING)] === k + 1 && when[s + ((k + 2) % RING)] === k + 2) this.piece(w, k + 1, 1 - w.side), (w.l = k + 1);
     }
     for (let i = shown.length - 1; i >= 0; i--) {
       const w = shown[i], unseen = w.drawnAt === w.mark;
@@ -158,10 +184,8 @@ export class Walkers {
       // ---- his half second
       let known = true;
       if (w.k !== k) {
-        if (w.l === k) {
-          const c = w.now;
-          (w.now = w.next), (w.next = c), (w.k = k), (w.l = -1);
-        } else if (this.piece(w, k, w.now)) w.k = k;
+        if (w.l === k) (w.side = 1 - w.side), (w.k = k), (w.l = -1);
+        else if (this.piece(w, k, w.side)) w.k = k;
         else known = false;
       }
       if (!known) {
@@ -173,21 +197,22 @@ export class Walkers {
           continue;
         }
       }
-      const c = w.now;
+      const c = this.tables.pieces, p = (w.slot * 2 + w.side) * PIECE;
       let x = w.x, z = w.z, vx = 0, vz = 0, there = 0, faces = w.heading;
       if (known) {
-        (x = ((c[X + 3] * f + c[X + 2]) * f + c[X + 1]) * f + c[X]), (z = ((c[Z + 3] * f + c[Z + 2]) * f + c[Z + 1]) * f + c[Z]);
-        (vx = ((3 * c[X + 3] * f + 2 * c[X + 2]) * f + c[X + 1]) * TICKS), (vz = ((3 * c[Z + 3] * f + 2 * c[Z + 2]) * f + c[Z + 1]) * TICKS);
-        (there = c[THERE] + c[THERE + 1] * f), (there = there < 0 ? 0 : there > 1 ? 1 : there), (faces = c[HEAD] + c[HEAD + 1] * f);
+        const x1 = c[p + X + 1], x2 = c[p + X + 2], x3 = c[p + X + 3], z1 = c[p + Z + 1], z2 = c[p + Z + 2], z3 = c[p + Z + 3];
+        (x = ((x3 * f + x2) * f + x1) * f + c[p + X]), (z = ((z3 * f + z2) * f + z1) * f + c[p + Z]);
+        (vx = ((3 * x3 * f + 2 * x2) * f + x1) * TICKS), (vz = ((3 * z3 * f + 2 * z2) * f + z1) * TICKS);
+        (there = c[p + THERE] + c[p + THERE + 1] * f), (there = there < 0 ? 0 : there > 1 ? 1 : there), (faces = c[p + HEAD] + c[p + HEAD + 1] * f);
       } else there = 1;
-      const entry = aside.at(x, z);
-      if (w.own === null && !w.gone && there > 0.02 && entry >= 0 && aside.threatened(entry, x, w.y, z, vx, vz, ((i + turn) & 1) === 0)) this.take(w, x, z, vx, vz, faces);
-      const o = w.own, does = known ? c[f < 0.5 ? DOES : DOES + 1] : MODE.wait;
+      // (the traffic is minded in every fourth frame, a player in all of them)
+      if (w.own === null && !w.gone && there > 0.02 && aside.threatened(x, w.y, z, vx, vz, ((i + turn) & 3) === 0)) this.take(w, x, z, vx, vz, faces);
+      const o = w.own, does = known ? c[p + (f < 0.5 ? DOES : DOES + 1)] : MODE.wait;
       if (o === null) {
-        (w.x = x), (w.z = z), (w.y = c[Y] + c[Y + 1] * f), (w.vx = vx), (w.vz = vz), (w.heading = faces), (w.mode = does), (w.speed = Math.sqrt(vx * vx + vz * vz) * c[SIGN]);
+        (w.x = x), (w.z = z), (w.y = c[p + Y] + c[p + Y + 1] * f), (w.vx = vx), (w.vz = vz), (w.heading = faces), (w.mode = does), (w.speed = Math.sqrt(vx * vx + vz * vz) * c[p + SIGN]);
       } else {
         count.aside++;
-        this.lead(w, o, x, z, vx, vz, faces, does, dt, entry);
+        this.lead(w, o, x, z, vx, vz, faces, does, dt);
       }
       const ex = w.x - eye.x, ey = (w.y - eye.y) * 0.8, ez = w.z - eye.z;
       w.far = Math.sqrt(ex * ex + ey * ey + ez * ez);
@@ -199,18 +224,18 @@ export class Walkers {
             if (w.own) this.release(w);
             w.since = this.time;
           }
-        } else if (((i + turn) & 15) < 4 && this.time - w.since > LATER && entry < 0 && (w.far > UNSEEN || (to !== undefined && ex * to.x + ez * to.z < -2))) w.gone = false;
+        } else if (((i + turn) & 15) < 4 && this.time - w.since > LATER && aside.at(x, z) < 0 && (w.far > UNSEEN || (to !== undefined && ex * to.x + ez * to.z < -2))) w.gone = false;
       } else if (w.out < 1) w.out = Math.min(1, w.out + dt * 1.6);
       w.there = there * w.out;
       // ---- what he looks at
-      w.head = known ? c[FACE] + c[FACE + 1] * f : 0;
+      w.head = known ? c[p + FACE] + c[p + FACE + 1] * f : 0;
       if (w.until > this.time || w.glance !== 0 || w.own !== null) this.looks(w, dt);
     }
   }
 
-  /** a half second of somebody from the two ticks round it; false when neither is told */
-  private piece(w: Walker, k: number, c: Float64Array): boolean {
-    const m = k % RING, n = (k + 1) % RING, a = w.when[m] === k, b = w.when[n] === k + 1, d = w.told;
+  /** a half second of somebody from the two ticks round it, into one of his pieces; false when neither is told */
+  private piece(w: Walker, k: number, side: number): boolean {
+    const { told: d, when, pieces: c } = this.tables, s = w.slot * RING, m = s + (k % RING), n = s + ((k + 1) % RING), a = when[m] === k, b = when[n] === k + 1, o = (w.slot * 2 + side) * PIECE;
     if (!a && !b) return false;
     // (somebody of whom only one of the two is told comes or goes where nobody sees him)
     const p = (a ? m : n) * STEP, q = (b ? n : m) * STEP, x0 = d[p + FIELD.x], z0 = d[p + FIELD.z], x1 = d[q + FIELD.x], z1 = d[q + FIELD.z], h0 = d[p + FIELD.heading], turn = wrap(d[q + FIELD.heading] - h0), v0 = d[p + FIELD.speed] / TICKS, v1 = d[q + FIELD.speed] / TICKS;
@@ -218,13 +243,13 @@ export class Walkers {
     if (Number.isNaN(d[q + HEIGHT])) d[q + HEIGHT] = this.height(w, x1, z1, d[q + FIELD.mode]);
     // ---- a smooth way through both places, at the speeds told
     const s0 = Math.sin(h0) * v0, c0 = Math.cos(h0) * v0, s1 = Math.sin(h0 + turn) * v1, c1 = Math.cos(h0 + turn) * v1;
-    (c[X] = x0), (c[X + 1] = s0), (c[X + 2] = 3 * (x1 - x0) - 2 * s0 - s1), (c[X + 3] = 2 * (x0 - x1) + s0 + s1);
-    (c[Z] = z0), (c[Z + 1] = c0), (c[Z + 2] = 3 * (z1 - z0) - 2 * c0 - c1), (c[Z + 3] = 2 * (z0 - z1) + c0 + c1);
-    (c[Y] = d[p + HEIGHT]), (c[Y + 1] = d[q + HEIGHT] - c[Y]), (c[HEAD] = h0), (c[HEAD + 1] = turn);
-    (c[FACE] = d[p + FIELD.head]), (c[FACE + 1] = d[q + FIELD.head] - c[FACE]);
-    (c[THERE] = a && b ? d[p + FIELD.there] : 0), (c[THERE + 1] = a && b ? d[q + FIELD.there] - c[THERE] : 0);
-    (c[DOES] = d[p + FIELD.mode] % DECK), (c[DOES + 1] = d[q + FIELD.mode] % DECK);
-    c[SIGN] = (x1 - x0) * Math.sin(h0 + turn / 2) + (z1 - z0) * Math.cos(h0 + turn / 2) < 0 ? -1 : 1;
+    (c[o + X] = x0), (c[o + X + 1] = s0), (c[o + X + 2] = 3 * (x1 - x0) - 2 * s0 - s1), (c[o + X + 3] = 2 * (x0 - x1) + s0 + s1);
+    (c[o + Z] = z0), (c[o + Z + 1] = c0), (c[o + Z + 2] = 3 * (z1 - z0) - 2 * c0 - c1), (c[o + Z + 3] = 2 * (z0 - z1) + c0 + c1);
+    (c[o + Y] = d[p + HEIGHT]), (c[o + Y + 1] = d[q + HEIGHT] - d[p + HEIGHT]), (c[o + HEAD] = h0), (c[o + HEAD + 1] = turn);
+    (c[o + FACE] = d[p + FIELD.head]), (c[o + FACE + 1] = d[q + FIELD.head] - d[p + FIELD.head]);
+    (c[o + THERE] = a && b ? d[p + FIELD.there] : 0), (c[o + THERE + 1] = a && b ? d[q + FIELD.there] - d[p + FIELD.there] : 0);
+    (c[o + DOES] = d[p + FIELD.mode] % DECK), (c[o + DOES + 1] = d[q + FIELD.mode] % DECK);
+    c[o + SIGN] = (x1 - x0) * Math.sin(h0 + turn / 2) + (z1 - z0) * Math.cos(h0 + turn / 2) < 0 ? -1 : 1;
     return true;
   }
   private height(w: Walker, x: number, z: number, mode: number) {
@@ -234,13 +259,14 @@ export class Walkers {
     const { shown } = this, w = shown[i], end = shown.pop()!;
     if (end !== w) shown[i] = end;
     this.all.delete(w.id);
+    this.tables.give(w.slot);
   }
 
   // ---- by himself
   private take(w: Walker, x: number, z: number, vx: number, vz: number, heading: number) {
     const o = this.free.pop();
-    // (more than there is room for: he goes out of the picture at once)
-    if (!o) return this.vanish(w);
+    // (more of them than there is room for: he is gone when it comes to that)
+    if (!o) return this.aside.soon < 0.5 ? this.vanish(w) : undefined;
     (o.x = x), (o.z = z), (o.vx = o.ux = vx), (o.vz = o.uz = vz), (o.heading = heading), (o.y = w.y), (o.due = o.look = o.age = o.calm = 0), (o.n = 0), (o.from = null);
     w.own = o;
   }
@@ -255,7 +281,7 @@ export class Walkers {
   }
 
   /** A frame of somebody who goes by himself; (x, z), (vx, vz), `faces`, `does`: what he would be doing. */
-  private lead(w: Walker, o: Own, x: number, z: number, vx: number, vz: number, faces: number, does: number, dt: number, entry: number) {
+  private lead(w: Walker, o: Own, x: number, z: number, vx: number, vz: number, faces: number, does: number, dt: number) {
     const { aside } = this;
     (o.age += dt), (o.calm += dt);
     if ((o.look -= dt) <= 0) (o.look = 0.2), this.lookRound(w, o, x, z);
@@ -285,7 +311,7 @@ export class Walkers {
     // ---- he is back, or he will not be
     if (w.gone) return;
     const rx = o.vx - vx, rz = o.vz - vz;
-    if (e < 0.04 && o.calm > 0.3 && rx * rx + rz * rz < 0.06 && Math.abs(wrap(o.heading - faces)) < 0.2 && !(entry >= 0 && aside.threatened(entry, x, w.y, z, vx, vz, true))) this.release(w);
+    if (e < 0.04 && o.calm > 0.3 && rx * rx + rz * rz < 0.06 && Math.abs(wrap(o.heading - faces)) < 0.2 && !aside.threatened(x, w.y, z, vx, vz, true)) this.release(w);
     else if ((e > ASTRAY || o.age > LONG) && (w.drawnAt === w.mark || e > 2 * ASTRAY)) this.vanish(w);
   }
   /** who is round him; and who comes towards somebody who has to stand where nobody expects him minds him too */
@@ -308,8 +334,8 @@ export class Walkers {
     const heard = w.until > this.time && w.from <= this.time, from = o && o.calm < 1.4 ? o.from : null;
     if (heard || from) {
       const a = wrap(Math.atan2((heard ? w.hx : from!.x) - w.x, (heard ? w.hz : from!.z) - w.z) - w.heading);
-      // (what is right behind him he does not see)
-      if (Math.abs(a) < 2.7) aim = Math.max(-1.2, Math.min(1.2, a)) - w.head;
+      // (to what is right behind him over the shoulder he looks over already)
+      aim = (Math.abs(a) > 2.6 && w.glance !== 0 ? 1.2 * Math.sign(w.glance) : Math.max(-1.2, Math.min(1.2, a))) - w.head;
     }
     w.glance += (aim - w.glance) * Math.min(1, dt * 7);
     if (aim === 0 && Math.abs(w.glance) < 0.01) w.glance = 0;
