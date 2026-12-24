@@ -340,7 +340,7 @@ export function Standing() {
       {status === 'reconnecting' && <span>通信が途切れました。つなぎ直しています</span>}
       {status === 'solo' && <span>オフライン走行中。つながりしだい、ほかの人が見えるようになります</span>}
       {/* (the seat was taken over from another page, or the pass has ended: nothing tries again by itself) */}
-      {status === 'off' && <span>オフライン走行中。街に入り直すと、ほかの人が見えるようになります</span>}
+      {status === 'off' && <span>オフライン走行中。フリーモードに入り直すと、ほかの人が見えるようになります</span>}
     </div>
   );
 }

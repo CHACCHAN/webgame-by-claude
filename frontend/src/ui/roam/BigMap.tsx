@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CityFiles } from '../../game/city/City';
+import { padInHand } from '../../game/input/pads';
 import { bearing, fitBox, toScreen, toWorld, within, zoomAt, type MapView } from '../../game/roam/mapView';
 import type { RoamDrive } from '../../game/roam/RoamDrive';
 import { RoamTown, type Find } from '../../game/roam/RoamTown';
@@ -285,7 +286,7 @@ export function BigMap({ touch }: { touch: boolean }) {
       dy += down1('ArrowUp', 'KeyW') - down1('ArrowDown', 'KeyS');
       dz += long('KeyE', 'Equal', 'NumpadAdd') - long('KeyQ', 'Minus', 'NumpadSubtract');
       tapped.clear();
-      const pad = Array.from(navigator.getGamepads?.() ?? []).find((p) => p?.connected);
+      const pad = padInHand();
       if (pad) {
         const dead = (a = 0) => (Math.abs(a) < 0.16 ? 0 : a);
         const b = (n: number) => !!pad.buttons[n]?.pressed, v = (n: number) => pad.buttons[n]?.value ?? 0;

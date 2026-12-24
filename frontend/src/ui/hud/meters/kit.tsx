@@ -1,7 +1,7 @@
-import { createContext, useContext, useEffect, useRef, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, type CSSProperties, type ReactNode, type Ref } from 'react';
 import type { HudState } from '../../../game/Game';
 import type { DriveHud } from '../../../game/race/driveHud';
-import { angleOf, arc, band, first, last, marks, segments, spokes, type Scale } from './scale';
+import { angleOf, arc, band, curve, first, last, marks, segments, spokes, type Scale } from './scale';
 import { shine, Stage, turn } from './stage';
 
 /**
@@ -336,28 +336,24 @@ export function Tape({ dir, len, at, children, className = '', ...b }: BoxProps 
 }
 
 /**
- * A value over the last `seconds`, as a line that runs in from the right (`fill`: with the ground under it filled).
- * Its path is written four times a second, not once a frame.
+ * A value over the last `seconds` of the drive, as a line that runs in from the right (`fill`: with the ground under it
+ * filled). Its path is written four times a second, not once a frame.
  */
 export function Trace({ value, seconds = 20, color = c('live'), fill, line: lw = 1.4, ...b }: BoxProps & { value: (f: Frame) => number; seconds?: number; color?: string; fill?: string; line?: number }) {
-  const curve = useRef<SVGPathElement>(null), ground = useRef<SVGPathElement>(null);
-  const run = useRef({ at: 0, v: [] as number[] });
-  const n = seconds * 4;
+  const line = useRef<SVGPathElement>(null), ground = useRef<SVGPathElement>(null);
+  const n = seconds * 4, take = useMemo(() => curve(n), [n]);
   useFrame((f) => {
-    const r = run.current;
-    if (f.now - r.at < 250) return;
-    r.at = f.now;
-    r.v.push(Math.max(0, Math.min(1, value(f))));
-    if (r.v.length > n) r.v.shift();
-    const x0 = b.x + b.w - (r.v.length - 1) * (b.w / (n - 1));
-    const d = r.v.map((v, i) => `${i ? 'L' : 'M'}${(x0 + (i * b.w) / (n - 1)).toFixed(1)},${(b.y + (1 - v) * b.h).toFixed(1)}`).join('');
-    curve.current?.setAttribute('d', d);
+    const run = take(f.d.time, Math.max(0, Math.min(1, value(f))));
+    if (!run) return;
+    const x0 = b.x + b.w - (run.length - 1) * (b.w / (n - 1));
+    const d = run.map((v, i) => `${i ? 'L' : 'M'}${(x0 + (i * b.w) / (n - 1)).toFixed(1)},${(b.y + (1 - v) * b.h).toFixed(1)}`).join('');
+    line.current?.setAttribute('d', d);
     ground.current?.setAttribute('d', `${d}V${b.y + b.h}H${x0.toFixed(1)}Z`);
   }, 'read');
   return (
     <Layer {...b} className="mt-live">
       {fill && <path ref={ground} fill={fill} />}
-      <path ref={curve} fill="none" stroke={color} strokeWidth={lw} strokeLinejoin="round" />
+      <path ref={line} fill="none" stroke={color} strokeWidth={lw} strokeLinejoin="round" />
     </Layer>
   );
 }

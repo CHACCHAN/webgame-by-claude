@@ -153,6 +153,19 @@ describe('a request that was on its way', () => {
   });
 });
 
+describe('the photo mode over the town', () => {
+  it('takes no requests for as long as it is open, and leaves alone who takes none anyway', () => {
+    link.openPanel('photo');
+    link.closePanel();
+    expect(at.log).toEqual(['update {"accepts":false}', 'update {"accepts":true}']);
+    useRoamUi.setState({ accepts: false });
+    link.openPanel('photo');
+    link.closePanel();
+    expect(at.log).toHaveLength(2);
+    useRoamUi.setState({ accepts: true });
+  });
+});
+
 describe('the list of skies over the town', () => {
   it('leaves the sky that was chosen, whoever closes it', () => {
     const seen: string[] = [];

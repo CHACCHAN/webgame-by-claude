@@ -49,7 +49,7 @@ flowchart LR
 
 | 観点 | 採用理由 |
 |---|---|
-| **オンライン対戦（Reverb）の整合性** | Laravel Reverb は Redis pub/sub を入れず単一プロセスで部屋状態（最大 5 人）を保持する設計。`replicas: 1` ＋ `strategy: Recreate` により、再デプロイ時のスプリットブレインを防ぎます。 |
+| **オンライン対戦（Reverb）の整合性** | Laravel Reverb は Redis pub/sub を入れず単一プロセスで接続を保持する設計（対戦の部屋は最大 5 人、フリーモードの街は 1 場面 24 人）。`replicas: 1` ＋ `strategy: Recreate` により、再デプロイ時のスプリットブレインを防ぎます。 |
 | **nginx ↔ PHP-FPM / Reverb 通信** | 同一コンテナ内の `127.0.0.1:9000` / `127.0.0.1:8080` で直結するため、Docker/Kubernetes 間の DNS 解決キャッシュ起因の 502 が原理的に発生しません。 |
 | **イメージ運用の簡素化** | アプリ本体・`tts-fetch` initContainer・日次 `backup` CronJob の 3 つを **単一の GHCR イメージ**（`ghcr.io/<owner>/touge-nocturne:<version>`）で賄えます。 |
 | **PVC（ReadWriteOnce）との相性** | k3s 標準の `local-path` ストレージ（RWO）でも、単一アプリ Pod 前提で素直にマウントできます。 |
@@ -65,10 +65,11 @@ flowchart LR
 | `/` | nginx 静的配信 | React 19 SPA（`index.html`、`no-cache`） |
 | `/assets/` | nginx 静的配信 | ハッシュ付き JS/CSS/WASM（`immutable`, 1 年キャッシュ） |
 | `/models/`, `/audio/`, `/textures/`, `/img/` | nginx 静的配信 | 3D モデル（`model/gltf-binary`）・音声・テクスチャ・画像（7 日キャッシュ + `stale-while-revalidate`、未存在時は 404） |
+| `/city/` | nginx 静的配信 | フリーモードの街（新宿区）のデータ（7 日キャッシュ、`index.json` は `no-cache`、未存在時は 404） |
 | `/tts/` | nginx → PVC (`tts`) | Supertonic 3 音声モデル（ONNX 約 400 MB、未配置時は 404 でテキスト表示に自動縮退） |
 | `/video/` | nginx 静的配信 | コース紹介動画・ローディング映像（1 日キャッシュ） |
 | `/api/` | PHP-FPM `127.0.0.1:9000` | Laravel 13 API（ランキング・ゴースト・対戦ルーム・Authentik 認証・LLM 中継・AI 窓口） |
-| `/app/` | Reverb `127.0.0.1:8080` | Pusher プロトコル WebSocket（30 Hz 車両状態同期・待機ロビー） |
+| `/app/` | Reverb `127.0.0.1:8080` | Pusher プロトコル WebSocket（30 Hz 車両状態同期・待機ロビー・フリーモード）。同時接続は nginx が 1 アドレス 100、全体 900 までに抑える（Reverb は 1024 個目で落ちるため） |
 | `/up` | PHP-FPM `127.0.0.1:9000` | Laravel 組み込みヘルスチェック（Kubernetes `livenessProbe` 対象：DB 瞬断で Pod を殺さない） |
 | `/api/health` | PHP-FPM → DB 疎通確認 | Kubernetes `startupProbe` / `readinessProbe` 対象 |
 

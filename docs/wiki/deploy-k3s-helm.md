@@ -32,7 +32,7 @@
 | `image.repository` | `ghcr.io/<owner>/touge-nocturne` | GitHub Release 時に自動設定される GHCR イメージ |
 | `image.tag` | `""`（`Chart.appVersion`） | 明示指定しない限りチャート版と一致 |
 | `imagePullSecrets` | `[]` | GHCR が private の場合にプル用 Secret 名を指定 |
-| `realIpFrom` | `"10.42.0.0/16"` | `CF-Connecting-IP` を信頼する送信元 CIDR（k3s 既定 Pod CIDR） |
+| `realIpFrom` | `"10.42.0.0/16"` | `CF-Connecting-IP` を信頼する送信元 CIDR（k3s 既定 Pod CIDR）。`cloudflared` の Pod を含まないと全員が 1 アドレス扱いになり、API の回数制限と WebSocket の同時接続（1 アドレス 100）を全員で分け合ってしまう |
 | `app.url` | `"http://localhost"` | 本番公開 URL（Authentik コールバックやリンク生成に使用） |
 
 ### データベース・バックアップ・永続化
@@ -143,7 +143,7 @@ kubectl -n touge exec deploy/touge-nocturne -- php /var/www/backend/artisan desk
 |---|---|
 | オンライン対戦が繋がらない／再デプロイ後に切れる | `REVERB_APP_KEY` / `REVERB_APP_SECRET` が Secret に固定されているか、`replicas: 1` になっているか、`kubectl logs deploy/touge-nocturne` で Reverb のログを確認。 |
 | ライバルの音声が鳴らずテキストのみになる | `tts-fetch` initContainer のログ（`kubectl -n touge logs deploy/touge-nocturne -c tts-fetch`）を確認。`/tts/supertonic-3/onnx/tts.json` が 200 で返れば正常。 |
-| レート制限で全プレイヤーが同一 IP 扱いになる | `realIpFrom` が k3s の `cloudflared` Pod の IP レンジ（既定 `10.42.0.0/16`）をカバーしているか確認。 |
+| レート制限や WebSocket の同時接続の上限で、全プレイヤーが同一 IP 扱いになる | `realIpFrom` が k3s の `cloudflared` Pod の IP レンジ（既定 `10.42.0.0/16`）をカバーしているか確認。 |
 | `ImagePullBackOff` になる | GHCR のパッケージ可視性（public / private）および `imagePullSecrets` の設定を確認。 |
 
 ---
