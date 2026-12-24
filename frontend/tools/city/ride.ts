@@ -106,8 +106,8 @@ const cross = (ax: number, az: number, bx: number, bz: number, cx: number, cz: n
   return u >= 0 && u <= 1 && v >= 0 && v <= 1;
 };
 
-/** along one street, `off` m to the left of its line */
-function ride(w: World, s: Way, id: number, off: number, faults: Fault[]): number {
+/** along one street, `off` m to the left of its line. `apart`: how often the network's height is so many cm off the ground, by what it is */
+function ride(w: World, s: Way, id: number, off: number, faults: Fault[], apart: number[][]): number {
   const n = s.line.length / 2, run = [0], P: { x: number; z: number; dx: number; dz: number; s: number }[] = [];
   for (let i = 1; i < n; i++) run.push(run[i - 1] + Math.hypot(s.line[2 * i] - s.line[2 * i - 2], s.line[2 * i + 1] - s.line[2 * i - 1]) / 10);
   const L = run[n - 1], from = off ? Math.min(L / 2, Math.max(8, s.ma / 10 + 2)) : 0, to = off ? Math.max(L / 2, L - Math.max(8, s.mb / 10 + 2)) : L;
@@ -138,6 +138,7 @@ function ride(w: World, s: Way, id: number, off: number, faults: Fault[]): numbe
         (y = null), (last = null);
         continue;
       }
+      if (t !== null && !off) apart[s.level ? 1 : 0][Math.min(200, Math.round(Math.abs(now - t) * 100))]++;
       if (t !== null && Math.abs(now - t) > (TRACKS ? 0.3 : 0.6) && !off) say('off', p, now, now - t, `the network says ${t.toFixed(1)}`);
       if (y !== null && last && Math.hypot(p.x - last.x, p.z - last.z) < 1.2) {
         if (Math.abs(now - y) > 0.24) say('step', p, now, now - y);
@@ -162,21 +163,21 @@ function ride(w: World, s: Way, id: number, off: number, faults: Fault[]): numbe
 
 if (process.argv[2] === 'shard') {
   await initRapier();
-  const w = new World(), k = +process.argv[3], only = opt('level', ''), near = opt('near', '').split(',').map(Number), faults: Fault[] = [], gone: Record<number, number> = {};
+  const w = new World(), k = +process.argv[3], only = opt('level', ''), near = opt('near', '').split(',').map(Number), faults: Fault[] = [], gone: Record<number, number> = {}, apart = [0, 1].map(() => new Array<number>(201).fill(0));
   w.physics = new CityPhysics(new Track(SHINJUKU), w as unknown as CityStream);
   // (street by street, those of one neighbourhood together)
   const place = (s: Way) => Math.floor(s.line[1] / 10 / 256) * 1000 + Math.floor(s.line[0] / 10 / 256), list = ways().list.map((s, id) => ({ s, id })).filter(({ s }) => (WALK || s.cls > 0) && (only === '' || Math.abs(s.level) >= +only) && (near.length < 3 || Math.hypot(s.line[0] / 10 - near[0], s.line[1] / 10 - near[1]) < near[2])).sort((a, b) => place(a.s) - place(b.s) || a.id - b.id);
   for (const { s, id } of list.slice(Math.floor((k * list.length) / SHARDS), Math.floor(((k + 1) * list.length) / SHARDS))) {
     // (streets under the ground that no underpass of ours are, are not in the list)
     const l = s.l / 10, r = s.r / 10;
-    for (const off of l + r > 5 ? [0, l - 1.3, 1.3 - r] : [0]) gone[s.level] = (gone[s.level] ?? 0) + ride(w, s, id, off, faults);
+    for (const off of l + r > 5 ? [0, l - 1.3, 1.3 - r] : [0]) gone[s.level] = (gone[s.level] ?? 0) + ride(w, s, id, off, faults, apart);
   }
   // (whole: what does not go into the pipe at once is lost when the process ends)
-  await new Promise<void>((ok) => process.stdout.write(JSON.stringify({ faults, gone }) + '\n', () => ok()));
+  await new Promise<void>((ok) => process.stdout.write(JSON.stringify({ faults, gone, apart }) + '\n', () => ok()));
   process.exit(0);
 }
 
-const t0 = performance.now(), parts = await Promise.all(Array.from({ length: SHARDS }, (_, k) => new Promise<{ faults: Fault[]; gone: Record<number, number> }>((ok, bad) => {
+const t0 = performance.now(), parts = await Promise.all(Array.from({ length: SHARDS }, (_, k) => new Promise<{ faults: Fault[]; gone: Record<number, number>; apart: number[][] }>((ok, bad) => {
   const c = spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), 'shard', `${k}`, ...process.argv.slice(2)], { stdio: ['ignore', 'pipe', 'inherit'] }), out: Buffer[] = [];
   c.stdout.on('data', (b: Buffer) => out.push(b));
   c.on('close', (code) => {
@@ -186,6 +187,14 @@ const t0 = performance.now(), parts = await Promise.all(Array.from({ length: SHA
 }))), faults = parts.flatMap((p) => p.faults), gone: Record<string, number> = {};
 for (const p of parts) for (const [l, m] of Object.entries(p.gone)) gone[l] = (gone[l] ?? 0) + m;
 console.log(`${((performance.now() - t0) / 1000).toFixed(0)} s; metres ridden by level: ${Object.entries(gone).map(([l, m]) => `${l}: ${m.toFixed(0)}`).join(', ')}`);
+for (const k of [0, 1]) {
+  const n = parts.reduce((sum, p) => sum.map((v, i) => v + p.apart[k][i]), new Array<number>(201).fill(0)), all = n.reduce((a, b) => a + b, 0), at = (share: number) => {
+    let i = 0;
+    for (let left = all * share; i < 200 && (left -= n[i]) > 0; i++);
+    return i;
+  };
+  if (all) console.log(`the network's height ${k ? 'over or under the ground' : 'on the ground'}: ${at(0.5)} cm off the driven one at half of ${all} places, ${at(0.95)} cm at 95 %, ${at(0.99)} cm at 99 %, over 10 cm at ${((100 * n.slice(11).reduce((a, b) => a + b, 0)) / all).toFixed(2)} %`);
+}
 if (opt('out', '')) writeFileSync(opt('out', ''), JSON.stringify(faults));
 const { call } = ways(), LIST = +opt('list', '12');
 for (const what of ['hole', 'off', 'step', 'wall', 'post']) for (const deck of [false, true]) {
