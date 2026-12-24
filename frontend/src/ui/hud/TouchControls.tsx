@@ -54,9 +54,9 @@ export function TouchControls({ vehicleId, onPause }: { vehicleId?: CarId; onPau
   const held = useRef<Held>({ ...IDLE });
   const [lit, setLit] = useState<Held>(IDLE);
   const steerFingers = useRef(new Map<number, number>());
-  /** how far down the finger holds each pedal (0…1), and where it came down */
+  /** how far down the finger holds each pedal (0…1), and which one each finger is on, where it came down */
   const down = useRef({ gas: 0, brake: 0 });
-  const from = useRef(new Map<number, number>());
+  const from = useRef(new Map<number, { key: 'gas' | 'brake' | 'side'; y: number }>());
 
   const hands = useParts(id)?.hands[id], levers = hands?.levers;
   const root = useRef<HTMLDivElement>(null);
@@ -80,6 +80,7 @@ export function TouchControls({ vehicleId, onPause }: { vehicleId?: CarId; onPau
   useEffect(() => {
     // (the drawings change what stands under a finger: whatever was held is let go)
     Object.assign(held.current, IDLE);
+    from.current.clear();
     const set = (start: number) => {
       if (levers && (kept.id !== id || kept.start !== start)) {
         Object.assign(kept, { id, start, at: [...(hands.rest ?? levers.map(() => 0))], way: 1 });
@@ -150,14 +151,15 @@ export function TouchControls({ vehicleId, onPause }: { vehicleId?: CarId; onPau
   };
   const release = (key: 'gas' | 'brake' | 'side') => (e: PointerEvent<HTMLDivElement>) => {
     from.current.delete(e.pointerId);
-    held.current[key] = false;
+    // (it stays down under a second finger)
+    held.current[key] = [...from.current.values()].some((f) => f.key === key);
     apply();
   };
   const hold = (key: 'gas' | 'brake' | 'side') => ({
     onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
-      from.current.set(e.pointerId, e.clientY);
+      from.current.set(e.pointerId, { key, y: e.clientY });
       held.current[key] = true;
       if (key !== 'side') down.current[key] = 1;
       // (the wheel brakes of a fighter take its throttle back to idle)
@@ -165,7 +167,7 @@ export function TouchControls({ vehicleId, onPause }: { vehicleId?: CarId; onPau
       apply();
     },
     onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
-      const y0 = from.current.get(e.pointerId);
+      const y0 = from.current.get(e.pointerId)?.y;
       if (y0 === undefined || key === 'side') return;
       down.current[key] = eased(y0 - e.clientY, e.currentTarget.clientHeight);
       apply();

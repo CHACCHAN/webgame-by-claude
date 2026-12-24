@@ -73,6 +73,15 @@ test('phone: menus by taps, back button, a race driven with the touch controls',
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await page.waitForFunction(() => (window as any).__game.player.input.throttle === 0, null, { timeout: 10_000 });
 
+  // two fingers on the accelerator: it stays down under the one that is still there
+  const one = { ...(await centre('.tc-pedal.gas', 0.3)), id: 1 }, two = { ...(await centre('.tc-pedal.gas', 0.7)), id: 2 };
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [one] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [one, two] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [two] });
+  expect(await page.evaluate(() => (window as any).__game.input.touch.throttle)).toBe(1);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  expect(await page.evaluate(() => (window as any).__game.input.touch.throttle)).toBe(0);
+
   await tap('.tc-btn', 'II');
   await expect(page.locator('.pause-box')).toBeVisible();
   expect(errors).toEqual([]);
