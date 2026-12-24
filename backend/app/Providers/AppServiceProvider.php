@@ -14,7 +14,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // The relay needs no database, but every five seconds it looks into the cache for a word to restart (nobody here
+        // gives it: the pod's entrypoint starts the relay). In the database that ended it whenever the database was away
+        // for a moment, and everybody's races and the free mode with it.
+        if ($this->app->runningConsoleCommand('reverb:start')) {
+            config(['cache.default' => 'array']);
+        }
     }
 
     /**
