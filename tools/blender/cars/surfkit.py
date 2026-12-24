@@ -311,6 +311,13 @@ class Rows:
         return out.reshape(shape)
 
 
+def Sheet(stations, table, span=None, step=0.005):
+    """a surface f(s, t) as one table: {t: (the values at the stations s)}, natural cubics both ways (a `Rows` without creases)"""
+    s = [float(v) for v in stations]
+    lo, hi = span or (s[0] - 0.05, s[-1] + 0.05)
+    return Rows([Row(t, Curve(*zip(s, v))) for t, v in sorted(table.items())], span=(lo, hi), step=step)
+
+
 class Profile:
     """height over distance as straight runs with rounded corners: [(d, h), …], r one radius (length) or one a corner"""
 
