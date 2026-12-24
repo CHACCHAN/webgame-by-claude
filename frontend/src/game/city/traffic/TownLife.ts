@@ -110,7 +110,7 @@ export class TownLife {
     view.dress(this.dressed);
     this.group.add(view.group);
     // (beyond the tiles that stand, the town's coarse ground)
-    const ground: Ground = { surface: (x, z, from) => physics.surface(x, z, from) ?? farHeight(x, z), heightAt: (x, z) => physics.heightAt(x, z) ?? farHeight(x, z), kindAt: (x, z) => physics.kindAt(x, z) };
+    const ground: Ground = { surface: (x, z, from) => physics.surface(x, z, from) ?? farHeight(x, z), heightAt: (x, z) => physics.heightAt(x, z) ?? farHeight(x, z), kindAt: (x, z) => physics.kindAt(x, z), indoors: (x, z, y) => physics.indoors(x, z, y) };
     this.traffic = new Traffic(ground, FLEET, view.builds, files.roads.controllers, physics);
     this.traffic.share = SHARE[Math.min(3, Math.max(0, quality.detail))];
     this.parked = new Parked(this.traffic, FLEET, view.builds, ground);

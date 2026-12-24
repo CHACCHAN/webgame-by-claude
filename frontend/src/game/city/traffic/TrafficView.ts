@@ -533,7 +533,7 @@ export class TrafficView {
       }
       l.frame = this.frame;
       // ---- its lamps
-      const on = !parked && (night || l.early < 0.1) ? 1 : 0, back = c.brake ? 1 : on ? 0.35 : 0;
+      const on = !parked && (night || c.indoors || l.early < 0.1) ? 1 : 0, back = c.brake ? 1 : on ? 0.35 : 0;
       if (l.head < 0) (l.head = on), (l.tail = back);
       (l.head += (on - l.head) * ease), (l.tail += (back - l.tail) * ease);
       const phase = (seconds / BLINK + ((c.id * 0.618034) % 1)) % 1;

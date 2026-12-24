@@ -250,6 +250,20 @@ describe('two players in one town', () => {
     expect(heights(-1, -3)).toEqual([-3]);
     expect(heights(0, -3)).toEqual([-3]);
   });
+  it('see them with their lamps on in a tunnel', () => {
+    const A = new Client(360, 360, null, 1, web, roads, new Marks(), { ...flat, indoors: (_, z, y) => y > 0 && z > 300 });
+    const since = new Map<Car, number>();
+    let within = 0;
+    // (each is asked every 16th frame: 9 m at 60 km/h)
+    for (let i = 0, t = E * EPOCH + 100; i < 240; i++) {
+      A.tick((t += 1 / 30), 1 / 30);
+      for (const c of A.traffic.shown) {
+        if (!since.has(c)) since.set(c, i);
+        if (i - since.get(c)! > 16 && Math.abs(c.z - 300) > 12) expect(c.indoors).toBe(c.z > 300), (within += +c.indoors);
+      }
+    }
+    expect(within).toBeGreaterThan(500);
+  });
   it('with fewer vehicles see some of the same ones', () => {
     const t = E * EPOCH + 200, A = new Client(360, 360), B = new Client(360, 360, null, 0.4);
     for (let i = 0; i < 40; i++) A.tick(t + i * 0.25, 0.25), B.tick(t + i * 0.25, 0.25);

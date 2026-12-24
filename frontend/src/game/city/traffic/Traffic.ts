@@ -37,6 +37,8 @@ export interface Ground {
   heightAt(x: number, z: number): number | null;
   /** KIND at a place, −1 = not known */
   kindAt(x: number, z: number): number;
+  /** whether a place at the height `y` (m) is in a tunnel */
+  indoors?(x: number, z: number, y: number): boolean;
 }
 /** a model's measures: from its origin to its nose, to the front and the rear axle (m, + ahead), half the distance between left and right wheels, a wheel's radius, its height */
 export interface Build {
@@ -95,6 +97,8 @@ export class Car {
   brake = false;
   /** −1 left, 1 right, 2 both (hazard lights), 0 none */
   blink = 0;
+  /** in a tunnel, where everybody has his lamps on by day too */
+  indoors = false;
   /** m from the camera */
   far = 0;
   /** how long it has been shown (s; the lamps come up over a moment) */
@@ -405,6 +409,8 @@ export class Traffic {
       else if (c.mode !== MODE.loose) this.pose(c, dt);
       c.age += dt;
       c.far = Math.hypot(c.x - eye.x, (Number.isNaN(c.y) ? eye.y : c.y) - eye.y, c.z - eye.z);
+      // (each is asked every 16th frame)
+      if (!c.home && (c.id + this.turn) % 16 === 0) c.indoors = this.ground.indoors?.(c.x, c.z, c.y + 1) ?? false;
       if (c.mode === MODE.late) count.late++;
       else if (c.mode === MODE.loose) count.loose++;
     }
