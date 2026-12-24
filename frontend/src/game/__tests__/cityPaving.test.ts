@@ -15,7 +15,7 @@ function street(): { m: Mesh2; borders: Border[] } {
     tri.push(o, o + 1, o + 2, o, o + 2, o + 3), kind.push(k, k);
   };
   quad(-HALF, HALF, KIND.road), quad(HALF, HALF + 300, KIND.pavement), quad(-HALF - 300, -HALF, KIND.pavement);
-  const m = { x: Float64Array.from(x), z: Float64Array.from(z), y: new Float64Array(x.length), tri: Uint32Array.from(tri), kind: Uint8Array.from(kind), raise: () => 0 };
+  const m = { x: Float64Array.from(x), z: Float64Array.from(z), y: new Float64Array(x.length), tri: Uint32Array.from(tri), kind: Uint8Array.from(kind), raise: () => 0, own: new Uint8Array(x.length) };
   return {
     m,
     borders: [
@@ -82,7 +82,7 @@ describe('where the road has been dug up', () => {
 
 describe('at the edge of a tile', () => {
   const up = (): [number, number, number] => [0, 1, 0], SIDE = 12800;
-  const m: Mesh2 = { x: Float64Array.of(0, SIDE, SIDE, 0), z: Float64Array.of(0, 0, SIDE, SIDE), y: new Float64Array(4), tri: Uint32Array.of(0, 1, 2, 0, 2, 3), kind: Uint8Array.of(KIND.road, KIND.road), raise: () => 0 };
+  const m: Mesh2 = { x: Float64Array.of(0, SIDE, SIDE, 0), z: Float64Array.of(0, 0, SIDE, SIDE), y: new Float64Array(4), tri: Uint32Array.of(0, 1, 2, 0, 2, 3), kind: Uint8Array.of(KIND.road, KIND.road), raise: () => 0, own: new Uint8Array(4) };
   /** what lies at a place (cm), of one mark */
   const covered = (l: Layer, mark: number, x: number, z: number) => {
     for (let i = 0; i < l.index.length; i += 3) {

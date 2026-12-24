@@ -19,6 +19,8 @@ import { baked } from '../src/game/render/mergeParts';
 const DIR = path.join(import.meta.dirname, '../public/models/traffic');
 /** rays a texel each way */
 const FINE = 3;
+/** the dark under a vehicle: as dark as the road is there, not black; m it draws in on its way down to the ground (straight down it stood round the car like a box, seen from above) */
+const DARK: [number, number, number] = [0.014, 0.014, 0.016], DRAWN_IN = 0.26;
 type V3 = [number, number, number];
 
 interface Model {
@@ -33,10 +35,17 @@ async function read(file: string): Promise<Model> {
   const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(new Uint8Array(fs.readFileSync(file)).buffer, '');
   scene.updateMatrixWorld(true);
   const p: number[] = [], n: number[] = [], c: number[] = [], part: number[] = [];
+  // Pop-up lamps are modelled raised. From afar they are down: whoever drives with them shows a glare there, not a box.
+  const [y0, z0, closed] = (scene.userData.fold as number[] | undefined) ?? [0, 0, 0], cos = Math.cos(closed), sin = Math.sin(closed);
   scene.traverse((o) => {
     const m = o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
     if (!m.isMesh) return;
-    const g = baked(m.geometry, m.matrixWorld), k = ['paint', 'gloss', 'matte', 'lamp'].indexOf(m.material.name);
+    const g = baked(m.geometry, m.matrixWorld), k = ['paint', 'gloss', 'matte', 'lamp'].indexOf(m.material.name), pod = g.attributes._pod;
+    const fold = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i: number, y1: number, z1: number) => {
+      const y = a.getY(i) - y1, z = a.getZ(i) - z1;
+      a.setY(i, y1 + y * cos - z * sin), a.setZ(i, z1 + y * sin + z * cos);
+    };
+    if (pod) for (let i = 0; i < pod.count; i++) if (pod.getX(i)) fold(g.attributes.position, i, y0, z0), fold(g.attributes.normal, i, 0, 0);
     for (const i of g.index!.array) {
       p.push(g.attributes.position.getX(i), g.attributes.position.getY(i), g.attributes.position.getZ(i));
       n.push(g.attributes.normal.getX(i), g.attributes.normal.getY(i), g.attributes.normal.getZ(i));
@@ -134,12 +143,13 @@ async function main() {
       const d: V3 = [to[0] - q[0], to[1] - q[1], to[2] - q[2]], l = Math.hypot(...d);
       for (let k = 0; k < 3; k++) d[k] /= l;
       const t = tree.hit(q, d, l);
-      if (t < 0) return { at: [q[0] + d[0] * 0.06, q[1], q[2] + d[2] * 0.06], normal: [-d[0], -d[1], -d[2]], color: [0.004, 0.004, 0.005], part: 2, under: true };
+      // (the box is as wide as the mirrors: what lies under the body stays under it)
+      if (t < 0) return { at: [Math.sign(q[0]) * Math.min(Math.abs(q[0] + d[0] * 0.06), 0.9 * body), q[1], q[2] + d[2] * 0.06], normal: [-d[0], -d[1], -d[2]], color: DARK, part: 2, under: true };
       const at: V3 = [q[0] + d[0] * tree.t, q[1] + d[1] * tree.t, q[2] + d[2] * tree.t], w0 = 1 - tree.u - tree.v, mix = (a: Float32Array, k: number) => a[9 * t + k] * w0 + a[9 * t + 3 + k] * tree.u + a[9 * t + 6 + k] * tree.v;
       const normal: V3 = [mix(m.n, 0), mix(m.n, 1), mix(m.n, 2)], n = Math.hypot(...normal) || 1, turn = normal[0] * d[0] + normal[1] * d[1] + normal[2] * d[2] > 0 ? -1 : 1;
       // under the sills, between the wheels: what the ray meets there is the far side or the floor
       const deep = q[1] < 0.35 && (face < 2 ? Math.abs(at[0]) < 0.62 * body : Math.abs(at[2] - q[2]) > 0.75);
-      if (deep) return { at: [face < 2 ? Math.sign(q[0]) * 0.9 * body : at[0], q[1], face < 2 ? at[2] : q[2] - Math.sign(q[2]) * 0.12], normal: [-d[0], -d[1], -d[2]], color: [0.004, 0.004, 0.005], part: 2, under: true };
+      if (deep) return { at: [face < 2 ? Math.sign(q[0]) * 0.9 * body : at[0], q[1], face < 2 ? at[2] : q[2] - Math.sign(q[2]) * 0.12], normal: [-d[0], -d[1], -d[2]], color: DARK, part: 2, under: true };
       return { at, normal: [(normal[0] / n) * turn, (normal[1] / n) * turn, (normal[2] / n) * turn], color: [mix(m.c, 0), mix(m.c, 1), mix(m.c, 2)], part: m.part[t], under: false };
     };
     // ---- the corners: the middle one of the depths round each
@@ -152,6 +162,10 @@ async function main() {
         // (its own place, but no deeper and no further out than most of its neighbours are)
         const at: V3 = [...pick.at];
         if (Math.abs(at[axis] - deep) > 0.05) at[axis] = deep;
+        if (j === 0 && f !== 2 && near.filter((s) => s.under).length > 12) {
+          at[axis] -= Math.sign(at[axis]) * DRAWN_IN;
+          if (i === 0 || i === n) at[2 - axis] -= Math.sign(at[2 - axis]) * DRAWN_IN;
+        }
         const nn: V3 = [0, 0, 0];
         for (const s of near) for (let q = 0; q < 3; q++) nn[q] += s.normal[q];
         const l = Math.hypot(...nn) || 1, o = 6 * (type * CORNERS + corner(f, i, j));
@@ -179,7 +193,8 @@ async function main() {
         const c = [0, 0, 0], part = [0, 0, 0, 0];
         for (let j = 0; j < FINE; j++) for (let i = 0; i < FINE; i++) {
           const s = look(f, (x + (i + 0.5) / FINE - 0.5) / (wide2 - 1), (y + (j + 0.5) / FINE - 0.5) / (PY - 1));
-          for (let q = 0; q < 3; q++) c[q] += s.color[q];
+          // (paint is counted, not mixed in: it gets its colour in the game, and white at an edge made a light seam there)
+          if (s.part) for (let q = 0; q < 3; q++) c[q] += s.color[q];
           part[s.part]++;
         }
         const [tx, ty] = texel(f, x / (wide2 - 1), y / (PY - 1)), o = 3 * ((oy + Math.floor(ty)) * 2 * W + ox + Math.floor(tx)), all = FINE * FINE;

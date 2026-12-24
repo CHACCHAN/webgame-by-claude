@@ -12,7 +12,7 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /**
  * How a light of the rig shows in a car's clear coat and glass (the materials with `userData.lampImage`,
- * `carSurface.ts`).
+ * `carSurface.ts`, and the town's traffic, `userData.lampGlint`).
  *
  * three.js' lights are points without a size, and a coat is as smooth as the renderer lets a surface be: the
  * highlight was a pixel or two of enormous brightness, which the bloom made into a white ball on the rear window
@@ -100,7 +100,8 @@ function softGlint(builder: NodeBuilder, light: { coat: CoatGlint }, plain: () =
     model.clearcoatSpecularDirect.addAssign(lightColor.mul(facing).mul(lobe).mul(film()));
     return;
   }
-  if (builder.material.userData.lampImage !== true || model.clearcoat !== true) return plain();
+  const { lampImage, lampGlint } = builder.material.userData as { lampImage?: boolean; lampGlint?: number };
+  if ((lampImage !== true && !lampGlint) || model.clearcoat !== true) return plain();
   // (the lighting model reads the flag while the light's nodes are made: off for this light only)
   model.clearcoat = false;
   plain();

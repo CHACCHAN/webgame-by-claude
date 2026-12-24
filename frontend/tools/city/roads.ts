@@ -8,7 +8,8 @@ import { ROAD, HOLD, decodeRoads, encodeRoads, type Roads, type Street } from '.
 import { streetsOf } from './crossings';
 import { arrows } from './lanes';
 import { streetName } from './names';
-import { samples, type Edge } from './network';
+import { samples, type Edge, type Rail } from './network';
+import { SPAN, Strips, place, readSpans } from './spans';
 import { edgeAt, nearest } from './strands';
 import { cellOf, json, log, median, tileOf, work } from './streets';
 
@@ -23,6 +24,43 @@ const wanted = (e: Edge) => (e.level >= 0 || tubes.has(e.id)) && samples(e.line,
   return t >= 0 && c.zone[t];
 });
 const dm = (v: number) => Math.max(0, Math.round(v * 10));
+/** the expressway's edges left and right of its line (m): on a viaduct and in a tube as wide as that is between its walls */
+const fast = new Map<number, [number, number]>();
+{
+  const own = readSpans(work, edges, json<{ rails: Pick<Rail, 'line'>[] }>('profiles.json').rails).filter((s) => (s.t === SPAN.viaduct || s.t === SPAN.tube) && edges[s.edge].cls === 'motorway'), all = new Strips(own, 0);
+  for (const s of own) {
+    // as far as one can go to either side at the same height, over the strips beside it too, all along it
+    const wide = ([-1, 1] as const).map((side) => {
+      const v: number[] = [];
+      for (let k = 0.5; k < s.at.length - 1; k++) {
+        const p = place(s, k);
+        let o = 0.5;
+        while (o < 7 && all.at(p.x - p.dz * side * o, p.z + p.dx * side * o).some((h) => Math.abs(h.y - p.y) < 0.3)) o += 0.25;
+        v.push(o - 0.25);
+      }
+      return Math.min(...v) - 0.3;
+    });
+    fast.set(s.edge, [Math.min(6, wide[0]), Math.min(6, wide[1])]);
+  }
+  // on the ground: as far as the road goes, or half-way to the carriageway of the other direction
+  const ground = edges.filter((e) => e.cls === 'motorway' && e.level === 0).map((e) => ({ e, at: samples(e.line, 2) }));
+  for (const { e, at } of ground) {
+    const others = ground.filter((o) => o.e !== e).flatMap((o) => o.at), wide = [6, 6];
+    for (const p of at) {
+      if (Math.min(p.s, e.length - p.s) < Math.min(8, e.length / 3)) continue;
+      const near = others.filter((o) => Math.abs(o.x - p.x) < 14 && Math.abs(o.z - p.z) < 14 && o.dx * p.dx + o.dz * p.dz < -0.5);
+      ([-1, 1] as const).forEach((side, q) => {
+        let o = 0.5;
+        for (; o < 6.3; o += 0.25) {
+          const x = p.x - p.dz * side * o, z = p.z + p.dx * side * o, k = cellOf(x, z);
+          if (k < 0 || c.surface[k] !== 0 || near.some((n) => Math.hypot(n.x - x, n.z - z) < o)) break;
+        }
+        wide[q] = Math.min(wide[q], o - 0.55);
+      });
+    }
+    fast.set(e.id, [Math.max(1.2, wide[0]), Math.max(1.2, wide[1])]);
+  }
+}
 /** where the open street begins at one of its ends when none was seen on the ground: at the edge of the streets it meets */
 const mouth = (e: Edge, end: number) => Math.max(0, ...junctions[c.joint.get(end)!].edges.map((i) => (i === e.id || !courses[i] || courses[i]!.bare ? 0 : Math.max(courses[i]!.wl, courses[i]!.wr))));
 /** what a street is at least wide (m), where the ground shows less of it */
@@ -64,8 +102,8 @@ for (const e of order) {
   }
   if (e.oneway) (fwd = Math.max(1, fwd)), (back = 0);
   const lanes = Math.max(1, fwd + back), wide = e.cls === 'motorway' ? lanes * 1.75 + 1.2 : e.cls === 'walk' && !(q && !q.bare) ? Math.max(3, median(s.l) / 10 + median(s.r) / 10) / 2 : (lanes * 3.1 + 0.8) / 2;
-  let l = q ? q.wl : wide, r = q ? q.wr : wide, ma = q ? q.ma : 0, mb = q ? q.mb : 0;
-  const more = (LEAST[e.cls] ?? 5) - l - r;
+  let [l, r] = fast.get(e.id) ?? (q ? [q.wl, q.wr] : [wide, wide]), ma = q ? q.ma : 0, mb = q ? q.mb : 0;
+  const more = (e.cls === 'motorway' ? 1.8 + 3 * lanes : LEAST[e.cls] ?? 5) - l - r;
   if (more > 0) (l += more / 2), (r += more / 2);
   // (a street all of which lies in junctions has no open stretch: its two mouths meet)
   if (ma + mb > e.length && e.length > 20) (ma = Math.min(mouth(e, e.a), 0.45 * e.length)), (mb = Math.min(mouth(e, e.b), 0.45 * e.length));
@@ -110,24 +148,33 @@ writeFileSync(path.join(work, 'roads.bin'), bytes);
 writeFileSync(path.join(work, 'roadindex.json'), JSON.stringify(index));
 
 // the bridges whose carriageway the ground's labels do not show (they call it pavement): its outline, from the streets
-// before and after it
-const ways: { edge: number; ring: number[] }[] = [];
+// before and after it; and the stretches (`across`) where what lies across all of a bridge is the pavement or the
+// island of the street below
+const ways: { edge: number; ring: number[]; across?: 1 }[] = [];
 for (const st of net.strands) for (const p of st.parts) {
   if (index[p.q.e.id] < 0 || p.q.e.level <= 0) continue;
-  let wrong = 0, all = 0;
-  for (let i = p.from; i <= p.to; i++) for (let o = -st.l[i] + 0.6; o < st.r[i] - 0.5; o += 0.5) {
-    const k = cellOf(st.x[i] - st.dz[i] * o, st.z[i] + st.dx[i] * o);
-    if (k < 0 || !c.deck[k]) continue;
-    all++;
-    if (c.label[k] === 2 || c.label[k] === 3) wrong++;
+  const ring = (from: number, to: number, across?: 1) => {
+    const l: number[] = [], r: number[] = [];
+    for (let i = from; i <= to; i++) {
+      l.push(st.x[i] + st.dz[i] * st.l[i], st.z[i] - st.dx[i] * st.l[i]);
+      r.unshift(st.x[i] - st.dz[i] * st.r[i], st.z[i] + st.dx[i] * st.r[i]);
+    }
+    ways.push({ edge: p.q.e.id, ring: [...l, ...r].map((v) => Math.round(v * 100) / 100), across });
+  };
+  let wrong = 0, all = 0, from = -1;
+  for (let i = p.from; i <= p.to + 1; i++) {
+    let w = 0, n = 0;
+    for (let o = -st.l[i] + 0.6; i <= p.to && o < st.r[i] - 0.5; o += 0.5) {
+      const k = cellOf(st.x[i] - st.dz[i] * o, st.z[i] + st.dx[i] * o);
+      if (k < 0 || !c.deck[k]) continue;
+      n++;
+      if (c.label[k] === 2 || c.label[k] === 3) w++;
+    }
+    (wrong += w), (all += n);
+    if (n && w > 0.4 * n) from = from < 0 ? i : from;
+    else if (from >= 0) ring(Math.max(p.from, from - 2), Math.min(p.to, i + 1), 1), (from = -1);
   }
-  if (wrong < 20 || wrong < 0.12 * all) continue;
-  const l: number[] = [], r: number[] = [];
-  for (let i = p.from; i <= p.to; i++) {
-    l.push(st.x[i] + st.dz[i] * st.l[i], st.z[i] - st.dx[i] * st.l[i]);
-    r.unshift(st.x[i] - st.dz[i] * st.r[i], st.z[i] + st.dx[i] * st.r[i]);
-  }
-  ways.push({ edge: p.q.e.id, ring: [...l, ...r].map((v) => Math.round(v * 100) / 100) });
+  if (wrong >= 20 && wrong >= 0.12 * all) ring(p.from, p.to);
 }
 writeFileSync(path.join(work, 'deckways.json'), JSON.stringify(ways));
 

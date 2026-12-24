@@ -942,6 +942,7 @@ export class Game {
     // (whom the town's traffic must look out for)
     city.life.vehicles = this.drawnVehicles;
     city.life.own = () => this.player?.visual ?? this.garageCar;
+    city.life.audio = () => this.audio;
     const p = this.track.pointAt(this.track.startS, 0);
     await city.gather(p.x, p.z, near, (share) => this.emit({ type: 'loading', progress: 0.25 + share * 0.5, label: '街を建てています' }));
     this.wallsRound(p);
@@ -3592,10 +3593,10 @@ export class Game {
    */
   private precompile(loading = false) {
     if (!loading || !this.env) return this.precompileScene(loading);
-    // (behind the loading screen: with what only another time of day shows)
-    this.env.holdParts(true);
-    const env = this.env;
-    return this.precompileScene(true).finally(() => env.holdParts(false));
+    // (behind the loading screen: with what only another time of day or another street shows)
+    const { env, city } = this;
+    env.holdParts(true), city?.holdParts(true);
+    return this.precompileScene(true).finally(() => (env.holdParts(false), city?.holdParts(false)));
   }
 
   private precompileScene(loading: boolean) {

@@ -49,8 +49,8 @@
 .ab-modes b { display: block; font-size: var(--fs-m); margin: 0.1rem 0 0.3rem; }
 .ab-modes p { font-size: var(--fs-s); line-height: 1.75; color: var(--text-2); }
 /* the courses: their pictures, dimmed, under their names */
-.ab-courses { grid-column: 1 / -1; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.6rem; }
-.ab-course { --c: var(--cut-s); position: relative; isolation: isolate; min-height: 7.6rem; display: flex; flex-direction: column; justify-content: flex-end; padding: 0.7rem 0.9rem 0.75rem; }
+.ab-courses { grid-column: 1 / -1; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
+.ab-course { --c: var(--cut-s); position: relative; isolation: isolate; min-height: 5.8rem; display: flex; flex-direction: column; justify-content: flex-end; padding: 0.7rem 0.9rem 0.75rem; }
 .ab-course::before { content: ''; position: absolute; inset: 0; z-index: -2; background: var(--art) center / cover no-repeat; }
 .ab-course::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgb(var(--c-void) / 0.25), rgb(var(--c-void) / 0.9)), var(--tex-scan); }
 .ab-course small { font-family: var(--font-display); font-stretch: var(--w-cond); font-weight: 600; font-size: var(--fs-2xs); letter-spacing: 0.24em; color: var(--cyan); }

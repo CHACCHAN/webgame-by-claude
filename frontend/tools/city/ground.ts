@@ -4,7 +4,7 @@
 // cross-section is measured on it, the pavements are taken off the sides by the road's width and lanes as Tokyo builds
 // them, and the corners get their fillets by closing the shape.
 //   CITY_SRC=… CITY_WORK=… npx tsx tools/city/ground.ts     → ground.bin (one byte a cell: LABEL), share.bin, all.bin,
-//   network.json
+//   whole.bin, up.bin (the expressway's viaducts), bridge.bin (the surveyed outlines of other bridges), network.json
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { AREA } from './area';
@@ -32,14 +32,55 @@ const lines = function* <T>(f: string) {
 const t0 = performance.now(), log = (s: string) => console.log(((performance.now() - t0) / 1000).toFixed(1).padStart(6), s);
 
 // ---- the survey
-const whole = grid(), road = grid(), pavement = grid(), island = grid();
+const whole = grid(), road = grid(), pavement = grid(), island = grid(), bridge = grid(), fast: RoadArea[] = [];
+/** which grid a part of a road belongs to, by the survey's codes */
+const partOf = (kind: number) => (kind === 2000 || kind === 2010 || kind === 2020 ? pavement : kind >= 3000 && kind < 6000 ? island : road);
 for (const a of lines<RoadArea>('roadareas.ndjson')) {
-  if (a.lod === 1) whole.fill(a.ring, a.holes);
-  else if (a.lod === 2) (a.kind === 2000 || a.kind === 2010 || a.kind === 2020 ? pavement : a.kind >= 3000 && a.kind < 6000 ? island : road).fill(a.ring, a.holes);
+  if (a.express) fast.push(a);
+  else if (a.lod === 1) {
+    whole.fill(a.ring, a.holes);
+    // (what the survey calls a bridge or a viaduct: the outline of its deck)
+    if (a.built === 2 || a.built === 3 || a.built === 7) bridge.fill(a.ring, a.holes);
+  } else if (a.lod === 2) partOf(a.kind).fill(a.ring, a.holes);
 }
 log('survey filled');
 const { edges, junctions } = readNetwork(src);
 log(`${edges.length} edges, ${junctions.size} junctions`);
+// The survey draws the expressway as a road like any other, wherever it runs. What of it stands on piers or runs in a tube
+// (it says which: `built` 6) is not the ground: there the land (or the river, or the street the survey left out below) goes on. Its outline is kept:
+// it says how wide the viaducts and their ramps are.
+const up = grid();
+{
+  const S = 32, cells = new Map<number, { x: number; z: number; level: number }[]>(), key = (x: number, z: number) => Math.floor(z / S) * 4096 + Math.floor(x / S);
+  for (const e of edges) if (e.cls === 'motorway' && e.level >= 0) for (const p of samples(e.line, 3)) (cells.get(key(p.x, p.z)) ?? cells.set(key(p.x, p.z), []).get(key(p.x, p.z))!).push({ x: p.x, z: p.z, level: e.level });
+  const levelAt = (x: number, z: number) => {
+    let best = 48 * 48, level = 1;
+    for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) for (const q of cells.get(key(x + a * S, z + b * S)) ?? []) {
+      const d = (q.x - x) ** 2 + (q.z - z) ** 2;
+      if (d < best) (best = d), (level = q.level);
+    }
+    return level;
+  };
+  const known = new Map<number, number>(), count = [0, 0];
+  for (const a of fast) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let q = 0; q < a.ring.length; q += 2) (x0 = Math.min(x0, a.ring[q])), (x1 = Math.max(x1, a.ring[q])), (z0 = Math.min(z0, a.ring[q + 1])), (z1 = Math.max(z1, a.ring[q + 1]));
+    const i0 = Math.max(0, Math.floor((x0 - AREA.x0) / CELL)), i1 = Math.min(nx - 1, Math.floor((x1 - AREA.x0) / CELL)), j0 = Math.max(0, Math.floor((z0 - AREA.z0) / CELL)), j1 = Math.min(nz - 1, Math.floor((z1 - AREA.z0) / CELL));
+    if (i1 < i0 || j1 < j0 || a.lod === 3 || a.built === 5 || a.built === 6) continue;
+    const g = new Grid(AREA.x0 + i0 * CELL, AREA.z0 + j0 * CELL, CELL, i1 - i0 + 1, j1 - j0 + 1);
+    g.fill(a.ring, a.holes);
+    for (let j = 0, q = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++, q++) {
+      if (!g.data[q]) continue;
+      const k = (j0 + j) * nx + i0 + i;
+      let level = known.get(k);
+      if (level === undefined) known.set(k, (level = levelAt(g.x0 + (i + 0.5) * CELL, g.z0 + (j + 0.5) * CELL)));
+      if (a.lod === 1) count[level ? 1 : 0] += g.data[q] / 255;
+      const to = level === 0 ? (a.lod === 1 ? whole : partOf(a.kind)) : a.lod === 1 ? up : null;
+      if (to) to.data[k] = Math.min(255, to.data[k] + g.data[q]);
+    }
+  }
+  log(`the expressway: ${(count[0] / 4).toFixed(0)} m² on the ground, ${(count[1] / 4).toFixed(0)} m² on viaducts`);
+}
 
 // ---- cross-sections, on the ground only
 const N = nx * nz;
@@ -241,6 +282,8 @@ writeFileSync(path.join(work, 'ground.bin'), label);
 writeFileSync(path.join(work, 'share.bin'), share);
 writeFileSync(path.join(work, 'all.bin'), all);
 writeFileSync(path.join(work, 'whole.bin'), whole.data);
+writeFileSync(path.join(work, 'up.bin'), up.data);
+writeFileSync(path.join(work, 'bridge.bin'), bridge.data);
 writeFileSync(path.join(work, 'network.json'), JSON.stringify({ edges, junctions: [...junctions.values()] }));
 
 writeFileSync(path.join(work, 'built.bin'), built.data);

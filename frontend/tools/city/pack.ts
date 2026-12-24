@@ -6,10 +6,10 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { FORMAT, LATTICE, PER, POINTS, SHEET, TOP_STEP, Writer, decodeSheet, emptyTile, encodeSheet, encodeTops, fill, type Border, type Building, type CityIndex, type Tile, type Under } from '../../src/game/city/format';
+import { FORMAT, LATTICE, PER, POINTS, SHEET, TOP_STEP, Writer, decodeSheet, emptyTile, encodeSheet, encodeTops, fill, type Building, type CityIndex, type Tile, type Under } from '../../src/game/city/format';
 import { AREA, TILE } from './area';
 import type { Rail } from './network';
-import type { Deck as RawDeck } from './decks';
+import type { TileFloors } from './floors';
 import type { TileGround } from './tiles';
 
 const work = process.env.CITY_WORK ?? '.', dir = process.argv[2] ?? 'public/city/shinjuku';
@@ -18,9 +18,8 @@ const file = (f: string) => path.join(work, f), json = <T>(f: string) => JSON.pa
 const lines = <T>(f: string): T[] => (existsSync(file(f)) ? readFileSync(file(f), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as T) : []);
 const TX = (AREA.x1 - AREA.x0) / TILE, SX = (AREA.x1 - AREA.x0) / SHEET, SZ = (AREA.z1 - AREA.z0) / SHEET;
 
-const border = (a: number[]): Border => ({ left: a[0], right: a[1], closed: a[2] === 1, pts: a.slice(3) });
 const tiles = new Map<number, Tile>();
-for (const t of lines<TileGround>('tiles.ndjson')) tiles.set(t.j * TX + t.i, { ...emptyTile(t.mid), borders: t.arcs.map(border) });
+for (const t of lines<TileGround>('tiles.ndjson')) tiles.set(t.j * TX + t.i, { ...emptyTile(t.mid), borders: t.arcs });
 const into = <T extends { i: number; j: number }>(f: string, put: (t: Tile, v: T) => void) => {
   for (const v of lines<T>(f)) {
     const t = tiles.get(v.j * TX + v.i);
@@ -30,6 +29,7 @@ const into = <T extends { i: number; j: number }>(f: string, put: (t: Tile, v: T
 into<{ i: number; j: number; b: Building[] }>('houses.ndjson', (t, v) => (t.buildings = v.b));
 into<{ i: number; j: number } & Pick<Tile, 'lines' | 'bars' | 'glyphs'>>('marks.ndjson', (t, v) => ((t.lines = v.lines), (t.bars = v.bars), (t.glyphs = v.glyphs)));
 into<{ i: number; j: number } & Pick<Tile, 'props' | 'runs'>>('props.ndjson', (t, v) => ((t.props = v.props), (t.runs = v.runs)));
+into<TileFloors>('floors.ndjson', (t, v) => ((t.floors = v.floors.map((f) => ({ ...f, y: Int16Array.from(f.y) }))), (t.parts = v.parts), t.lines.push(...v.lines)));
 
 const height = new Int16Array(new Uint8Array(readFileSync(file('height.bin'))).buffer), gx = (AREA.x1 - AREA.x0) / LATTICE + 1;
 mkdirSync(dir, { recursive: true });
@@ -107,7 +107,6 @@ log(`${sheets.length} sheets, ${(bytes / 1e6).toFixed(2)} MB (median ${(sizes.so
 if (existsSync(file('roads.bin'))) log(`streets: ${(save('roads.bin', readFileSync(file('roads.bin'))) / 1e3).toFixed(0)} kB`);
 
 // ---- the index
-const of = existsSync(file('roadindex.json')) ? json<Record<string, number>>('roadindex.json') : {};
 const profiles = json<{ rails: (Rail & { y: number[] })[] }>('profiles.json');
 const near = (x: number, z: number) => {
   const i = Math.floor((x - AREA.x0) / TILE), j = Math.floor((z - AREA.z0) / TILE);
@@ -119,7 +118,6 @@ const index: CityIndex & { stamp: string } = {
   format: FORMAT, stamp: '', sheets,
   towns: json('towns.json'),
   border: json<{ outer: number[][] }>('ward.json').outer.map((r) => r.map((v) => Math.round(v * 10) / 10)),
-  decks: json<RawDeck[]>('decks.json').filter((d) => near(d.x0, d.z0) || near(d.x1, d.z1)).map((d) => ({ x0: d.x0, z0: d.z0, x1: d.x1, z1: d.z1, borders: d.arcs.map(border), streets: d.edges.map((e) => of[e]).filter((e) => e !== undefined && e >= 0) })),
   under: json<(Under & { edges: number[] })[]>('under.json').map(({ edges: _, ...u }) => ({ ...u, pts: u.pts.map((v) => Math.round(v * 100) / 100) })),
   tracks: profiles.rails.filter((r) => r.level >= 0 && !(r.name === '' && r.length < 12)).filter((r) => near(r.line[0], r.line[1]) || near(r.line.at(-2)!, r.line.at(-1)!)).map((r) => {
     let n = railNames.indexOf(r.name);
@@ -144,4 +142,4 @@ const index: CityIndex & { stamp: string } = {
 stamp.update(JSON.stringify(index));
 index.stamp = stamp.digest('hex').slice(0, 12);
 writeFileSync(path.join(dir, 'index.json'), JSON.stringify(index));
-log(`index: ${(gzipSync(JSON.stringify(index)).length / 1e3).toFixed(0)} kB gzipped; ${index.decks.length} decks, ${index.tracks.length} tracks; stamp ${index.stamp}; ${(bytes / 1e6).toFixed(2)} MB in all`);
+log(`index: ${(gzipSync(JSON.stringify(index)).length / 1e3).toFixed(0)} kB gzipped; ${index.tracks.length} tracks; stamp ${index.stamp}; ${(bytes / 1e6).toFixed(2)} MB in all`);

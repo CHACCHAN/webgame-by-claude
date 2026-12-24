@@ -1,9 +1,10 @@
 // What moves in the town besides the players: its owner is `City`. The traffic is worked out in a worker from the
 // clock everybody shares (`traffic.worker.ts`), driven here (`Traffic.ts`) and drawn (`TrafficView.ts`); the trains run by
-// a timetable of the same clock (`rails.ts`, `Trains.ts`).
+// a timetable of the same clock (`rails.ts`, `Trains.ts`). What is heard of all that: `TownSound.ts`.
 import * as THREE from 'three';
 import type { RAPIER } from '../../vehicle/PhysicsWorld';
 import type { CarSpec } from '../../vehicle/carSpecs';
+import type { AudioEngine } from '../../audio/AudioEngine';
 import type { ShadeBody, ShadeBox } from '../../render/vehicleShade';
 import type { MovingLamps } from '../../render/wetRoad';
 import type { CityFiles } from '../City';
@@ -11,6 +12,7 @@ import type { CityPhysics } from '../CityPhysics';
 import { CLOSED, FLEET } from './fleet';
 import { Parked } from './Parked';
 import { Traffic, type Ground, type Player } from './Traffic';
+import { TownSound } from './TownSound';
 import { Trains, loadTrainFiles } from './Trains';
 import { TrafficView, loadTownModels } from './TrafficView';
 import type { At, Open, Told } from './traffic.worker';
@@ -42,11 +44,14 @@ export class TownLife {
   parked: Parked | null = null;
   view: TrafficView | null = null;
   trains: Trains | null = null;
+  readonly sound: TownSound;
   /** the vehicles near the eye, for their shade on the ground */
   readonly near: ShadeBody[] = [];
   /** everybody's vehicles in the picture, and which of them has a body in this physics world (set by `Game`) */
   vehicles: readonly Vehicle[] = [];
   own: () => Vehicle | null | undefined = () => null;
+  /** what it is heard through (set by `Game`; there is none before the player's first touch) */
+  audio: () => AudioEngine | null = () => null;
   /** live numbers for a probe */
   readonly stats = { serial: 0, told: 0, late: 0, lag: 0, error: '', noTrains: '' };
 
@@ -69,6 +74,7 @@ export class TownLife {
 
   constructor(files: CityFiles, physics: CityPhysics, farHeight: (x: number, z: number) => number, quality: { detail: number; shadows: boolean }, private readonly clock: () => number) {
     this.group.name = 'town-life';
+    this.sound = new TownSound(files.roads);
     this.loaded = Promise.all([
       this.load(files, physics, farHeight, quality).catch((e) => {
         this.stats.error = String(e);
@@ -100,7 +106,7 @@ export class TownLife {
     worker.postMessage(open);
     const models = await loadTownModels(FLEET);
     if (this.over) return;
-    const view = (this.view = new TrafficView(FLEET, models, quality.shadows, this.near));
+    const view = (this.view = new TrafficView(FLEET, models, quality, this.near));
     view.dress(this.dressed);
     this.group.add(view.group);
     // (beyond the tiles that stand, the town's coarse ground)
@@ -162,14 +168,16 @@ export class TownLife {
     const { traffic, view } = this;
     this.meet(dt);
     this.trains?.update(this.now, dt, eye, this.players, camera);
-    if (!traffic || !view) return;
-    if (!(Math.hypot(this.eye.x - eye.x, this.eye.z - eye.z) < JUMP)) this.jump(eye.x, eye.z);
-    else if (performance.now() - this.asked > ASK) this.ask(eye.x, eye.z);
-    this.eye.set(eye.x, 0, eye.z);
-    this.parked!.update(time, eye);
-    traffic.update(this.now, dt, eye, this.players, camera);
-    view.update(traffic.shown, this.now, dt, camera);
-    view.stripe(this.parked!);
+    if (traffic && view) {
+      if (!(Math.hypot(this.eye.x - eye.x, this.eye.z - eye.z) < JUMP)) this.jump(eye.x, eye.z);
+      else if (performance.now() - this.asked > ASK) this.ask(eye.x, eye.z);
+      this.eye.set(eye.x, 0, eye.z);
+      this.parked!.update(time, eye);
+      traffic.update(this.now, dt, eye, this.players, camera);
+      view.update(traffic.shown, this.now, dt, camera);
+      view.stripe(this.parked!);
+    }
+    if (camera) this.sound.update(this.audio(), this.now, dt, eye, camera, traffic, this.trains, this.dressed);
   }
 
   /** The players' vehicles as the traffic sees them: a box each (a train one per car), and how fast it goes. */
@@ -233,6 +241,7 @@ export class TownLife {
   dispose() {
     this.over = true;
     this.worker?.terminate();
+    this.sound.dispose();
     this.traffic?.dispose();
     this.view?.dispose();
     this.trains?.dispose();
