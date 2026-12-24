@@ -92,3 +92,23 @@ describe('a building whose surveyed roof lies under its own height', () => {
     expect(hung).toBeGreaterThan(200);
   });
 });
+
+describe('what stands on a flat roof', () => {
+  it('stands on it, not over the corner an L leaves open', () => {
+    // 20 × 20 m without its south-east quarter, six storeys
+    const L = [0, 0, 2000, 0, 2000, 1000, 1000, 1000, 1000, 2000, 0, 2000], wall = { gap: 7, street: 0, set: 0 }, sheet = { y: new Int16Array(POINTS * POINTS), tiles: [] } as unknown as Sheet;
+    let there = 0;
+    for (let k = 0; k < 60; k++) {
+      const at = 1000 * k, out: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
+      addBuilding(out, { ring: L.map((v) => v + at), base: 0, height: 210, storeys: 6, use: USE.office, build: 2, town: 0, walls: L.filter((_, i) => i % 2).map(() => wall), roofs: [] }, new Heights(sheet, 0, 0), 0.5, { kind: () => KIND.pavement, y: () => 0 });
+      const o = at / 100, p = out.solids.pos;
+      // (over the parapet)
+      for (let i = 0; i < p.n; i += 3) if (p.a[i + 1] > 22) {
+        there++;
+        const x = p.a[i] - o, z = p.a[i + 2] - o;
+        expect(x > -0.01 && z > -0.01 && x < 20.01 && z < 20.01 && !(x > 10.01 && z > 10.01), `${x.toFixed(1)}, ${z.toFixed(1)}`).toBe(true);
+      }
+    }
+    expect(there).toBeGreaterThan(1000);
+  });
+});

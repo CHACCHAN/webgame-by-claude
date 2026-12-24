@@ -398,8 +398,12 @@ export interface MotionBlurPasses {
   dispose(): void;
   /** `plain` while the blur is off; the blurred scene light (with the occlusion and the haze's glow) while it is on */
   over(plain: Node<'vec4'>, sampleOnly?: boolean): Node<'vec4'>;
+  /** the same at a place (uv) of one's own, for a pass that is drawn after them; `plain(at)`: the scene's light there */
+  at(plain: (at: Node<'vec2'>) => Node<'vec4'>, at: Node<'vec2'>): Node<'vec4'>;
   /** before each render: draw the two passes this frame or not (`motionFrame`'s answer) */
   update(on: boolean): void;
+  /** the blurred picture's size against the output's, from now on */
+  setResolutionScale(scale: number): void;
 }
 
 /**
@@ -613,9 +617,22 @@ export function motionBlur(depth: TextureNode, camera: THREE.PerspectiveCamera, 
         });
         return c;
       })(),
+    at: (plain, at) =>
+      Fn(() => {
+        const p: N = vec2(at).toVar(), c: N = vec4(0).toVar();
+        If(s.on.greaterThan(0.5), () => {
+          c.assign((result as N).sample(p));
+        }).Else(() => {
+          c.assign(plain(p));
+        });
+        return c;
+      })(),
     dispose() {
       blurred.dispose();
       tiles.dispose();
+    },
+    setResolutionScale(scale) {
+      (blurred as unknown as { setResolutionScale(scale: number): void }).setResolutionScale(scale);
     },
     update(on) {
       const draw = on || !primed;

@@ -79,7 +79,7 @@ flowchart LR
 ### フロントエンド（`frontend/`）
 - **フレームワーク / ビルド**: Vite 8 + React 19 + TypeScript 7 + Zustand 5
 - **3D 描画**: Three.js `0.186`（`WebGPURenderer`＋TSL ノードマテリアル。WebGPU 非対応環境や実行時デバイスロスト時は自動で WebGL 2 へフォールバック）
-  - ポストプロセス: 自前アンビエントオクルージョン → 霧中ライト（街灯・ヘッドライト）→ Bloom → AgX トーンマップ＆時刻グレード → SMAA / FSR 3 系テンポラルアップスケーラー（`@pmndrs/upscaler`、WebGL 2 は `FSR1Node`）
+  - ポストプロセス: 自前アンビエントオクルージョン → 霧中ライト（街灯・ヘッドライト）→ Bloom → AgX トーンマップ＆時刻グレード → SMAA（画質「最高」の WebGPU は自前のテンポラル AA `render/temporalAA.ts`）。シーンは最大 1920×1080 画素（`drawingRatio.ts` `scenePlan`）で、大きい画面へは FSR 3 系テンポラルアップスケーラー（`@pmndrs/upscaler`、WebGL 2 は `FSR1Node`）で拡大
   - 画質「低」は上限 0.5 MP＋動的解像度降格（`DynamicResolution`）
 - **物理**: `@dimforge/rapier3d-compat`（DOM 非依存のため `npx tsx` で Node ヘッドレス走行シムが可能）
 - **音声**: WebAudio 合成（エンジン・タイヤ・雨・ジェット・戦車砲・虫羽音・VVVF-Simulator 忠実移植 AudioWorklet＋畳み込み IR）

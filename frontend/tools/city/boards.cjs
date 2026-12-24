@@ -22,8 +22,9 @@ if (missing.length) {
   console.error(`romaji.json has no reading for: ${missing.join(' ')}`);
   process.exit(1);
 }
-// the picture: 9 × 9 guide signs of 227 × 148, under them 12 × 17 plates of 170 × 42 (`signs.ts` has the same numbers)
-if (guides.length > 81 || names.length > 204) throw new Error(`${guides.length} guide signs, ${names.length} plates: more than the picture holds`);
+// the picture: 9 × 9 guide signs of 227 × 148, under them 12 × 17 plates of 170 × 42, the last for the underground's way in
+// (`signs.ts` has the same numbers)
+if (guides.length > 81 || names.length > 203) throw new Error(`${guides.length} guide signs, ${names.length} plates: more than the picture holds`);
 
 function draw({ guides, names, ROMAJI }) {
   const S = 2048, canvas = document.createElement('canvas');
@@ -75,6 +76,9 @@ function draw({ guides, names, ROMAJI }) {
     text(n, 85, 25.5, 18.5, 152, KANJI, BLUE), text(ROMAJI.crossings[n], 85, 35.5, 6.6, 154, LATIN, BLUE);
     g.restore();
   });
+  // over the stairs to the underground: white on blue, lit from within
+  g.save(), g.translate(11 * 170, 1332 + 16 * 42), g.fillStyle = BLUE, g.fillRect(0, 0, 170, 42);
+  text('地下鉄 入口', 85, 26, 20, 150, KANJI, WHITE), text('Subway', 85, 36.5, 7, 150, LATIN, WHITE), g.restore();
   const small = document.createElement('canvas');
   small.width = small.height = 1024;
   const s = small.getContext('2d');
@@ -91,7 +95,7 @@ function draw({ guides, names, ROMAJI }) {
   page.on('pageerror', (e) => (console.error(e.stack), (process.exitCode = 1)));
   await page.goto(`file://${page0}`);
   // (the font comes in pieces by range of characters: all that are drawn have to be there before)
-  const chars = [...new Set([...guides.flatMap((s) => Object.values(s).filter(Boolean)), ...names, ...Object.values(ROMAJI).flatMap((r) => Object.values(r)), '国道都道東京0123456789'].join(''))].join('');
+  const chars = [...new Set([...guides.flatMap((s) => Object.values(s).filter(Boolean)), ...names, ...Object.values(ROMAJI).flatMap((r) => Object.values(r)), '国道都道東京地下鉄入口Subway0123456789'].join(''))].join('');
   await page.evaluate(async (t) => {
     for (const w of [700, 800]) if (!(await document.fonts.load(`${w} 40px "M PLUS Rounded 1c"`, t)).length) throw new Error('no font');
   }, chars);

@@ -440,7 +440,12 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
       // by hand, `hemiGround`: lit by nothing, and brighter than the night's land once the night is dark)
       groundLight(rig.preset, envScene.groundMat.color).multiplyScalar(LAND);
       lights.pmrem ??= new PMREMGenerator(renderer);
+      // (while shaders are compiled the renderer keeps the scene pass' three outputs between frames, `RenderHost.aim`:
+      // a time of day set just then, a race's start, built this map's shaders for outputs its target does not have)
+      const outputs = renderer.getMRT();
+      renderer.setMRT(null);
       lights.envTarget = lights.pmrem.fromScene(envScene.scene, 0.02, 1, 12000, lights.envTarget ? { renderTarget: lights.envTarget } : {});
+      renderer.setMRT(outputs);
       return lights.envTarget.texture;
     },
     holdParts(on) {

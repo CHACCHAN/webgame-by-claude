@@ -1,0 +1,1043 @@
+/* The instruments' palette (ui/hud/meters): the one place besides tokens.css that holds literal colours, and nothing
+   but the vehicles' clusters and touch controls reads them. tokens.css stays the interface's own palette.
+   Every vehicle has a set of its own, coloured as its real instruments are (docs/METERS.md): `.m-<id>`, and `.lit`
+   for when its lamps are on and the instruments are lit from behind. What a kind shares is in `.vc-train`,
+   `.vc-tank`, `.vc-jet`. rgb triplets, as in tokens.css; read as `c('ink')` in kit.tsx and as
+   `rgb(var(--m-ink))` in meters.css. */
+.m-hayate {
+  --m-hood: 21 22 24; /* the dash around the panel, the console */
+  --m-hood-2: 70 73 78;
+  --m-panel: 52 53 56;
+  --m-panel-2: 30 31 33;
+  --m-hub: 38 39 41;
+  --m-ink: 236 240 236;
+  --m-yellow: 250 212 38;
+  --m-red: 240 86 34;
+  --m-needle: 255 108 28;
+  --m-drum: 38 38 38; /* the counters' figures: white on black, the last drum the other way round */
+  --m-drum-ink: 236 236 230;
+  --m-drum-bed: 16 16 17;
+  --m-lamp-off: 78 80 83;
+  --m-lamp-red: 255 58 44;
+  --m-lamp-amber: 255 168 40;
+  --m-lamp-green: 78 235 120;
+  --m-lamp-blue: 92 150 255;
+  --m-live: 96 255 208; /* the digital panel's fluorescent figures */
+  --m-live-2: 96 200 255;
+  --m-stop: 255 74 54;
+  --m-vfd-bed: 6 12 12;
+  --m-well: 12 13 14;
+  --m-wheel: 88 91 98;
+  --m-wheel-2: 68 71 77;
+  --m-knob: 38 39 42;
+  --m-pedal: 150 154 160;
+  --m-pedal-2: 84 87 92;
+  --m-gate: 92 96 101;
+  --m-gate-ink: 186 190 194;
+}
+.m-hayate.lit {
+  --m-panel: 22 23 24;
+  --m-panel-2: 12 12 13;
+  --m-hub: 14 14 15;
+  --m-ink: 214 255 238;
+  --m-yellow: 255 220 110;
+  --m-lamp-off: 34 35 37;
+}
+
+.m-s15 {
+  --m-dash: 44 46 50;
+  --m-dash-2: 72 75 80;
+  --m-hood: 24 25 28;
+  --m-hood-2: 66 68 74;
+  --m-pillar: 122 124 126; /* the grey cloth of the pillar's trim */
+  --m-pillar-2: 84 86 89;
+  --m-face: 238 240 242; /* silver-white faces */
+  --m-face-2: 210 213 217;
+  --m-face-3: 168 172 178;
+  --m-ring: 244 246 250;
+  --m-ring-2: 128 132 140;
+  --m-ink: 34 38 66;
+  --m-red: 226 40 34;
+  --m-needle: 236 34 28;
+  --m-hub: 18 18 20;
+  --m-screw: 40 42 48;
+  --m-hole: 40 42 46;
+  --m-lcd: 158 172 146; /* grey-green liquid crystal, dark figures */
+  --m-lcd-ink: 22 28 24;
+  --m-live: 120 220 255;
+  --m-live-2: 120 170 255;
+  --m-stop: 255 74 54;
+  --m-lamp-red: 255 58 44;
+  --m-lamp-amber: 255 168 40;
+  --m-lamp-green: 78 235 120;
+  --m-lamp-blue: 92 150 255;
+  --m-well: 14 15 17;
+  --m-wheel: 74 77 85;
+  --m-wheel-2: 57 60 67;
+  --m-knob: 176 181 189;
+  --m-knob-2: 212 216 222;
+  --m-pedal: 158 162 168;
+  --m-pedal-2: 88 91 97;
+  --m-gate: 98 102 108;
+  --m-gate-ink: 196 200 205;
+}
+.m-s15.lit {
+  --m-face: 62 62 68; /* the faces fall dark, the figures shine through them */
+  --m-face-2: 46 46 52;
+  --m-face-3: 30 30 34;
+  --m-ink: 255 176 92;
+  --m-needle: 255 52 36;
+  --m-red: 255 48 34;
+  --m-screw: 24 24 27;
+  --m-hole: 20 20 22;
+  --m-lcd: 232 138 48;
+  --m-lcd-ink: 34 14 2;
+  --m-pillar: 58 59 62;
+  --m-pillar-2: 36 37 40;
+}
+
+.m-shiden {
+  --m-dash: 32 32 35;
+  --m-dash-2: 62 63 68;
+  --m-hood: 26 26 29;
+  --m-hood-2: 74 75 80;
+  --m-pod: 30 30 33; /* the deep collars of the pods */
+  --m-pod-2: 88 89 94;
+  --m-face: 17 17 19;
+  --m-face-2: 40 40 43;
+  --m-ink: 238 238 236;
+  --m-red: 232 52 36;
+  --m-needle: 240 58 44;
+  --m-hub: 12 12 13;
+  --m-lcd: 44 6 4; /* the red liquid crystal in the speedometer */
+  --m-lcd-ink: 255 76 48;
+  --m-live: 255 122 74;
+  --m-live-2: 255 180 90;
+  --m-stop: 255 60 44;
+  --m-lamp-off: 66 30 24;
+  --m-lamp-red: 255 58 44;
+  --m-lamp-green: 78 235 120;
+  --m-lamp-blue: 92 150 255;
+  --m-well: 12 12 13;
+  --m-wheel: 82 82 89;
+  --m-wheel-2: 62 62 68;
+  --m-knob: 36 36 40;
+  --m-pedal: 146 148 153;
+  --m-pedal-2: 80 82 87;
+  --m-gate: 92 94 100;
+  --m-gate-ink: 190 190 194;
+}
+.m-shiden.lit {
+  --m-ink: 255 132 72; /* lit orange-red */
+  --m-face: 9 8 8;
+  --m-face-2: 22 18 17;
+  --m-pod-2: 48 45 45;
+  --m-needle: 255 64 48;
+  --m-red: 255 48 34;
+  --m-lcd: 74 8 4;
+}
+.m-supra {
+  --m-hood: 20 21 23; /* the edge of a phone's panel */
+  --m-dash: 40 41 44;
+  --m-dash-2: 84 86 91;
+  --m-pan: 24 25 27;
+  --m-pan-2: 44 45 49;
+  --m-face: 16 16 18;
+  --m-face-2: 36 37 40;
+  --m-ring: 206 210 216;
+  --m-ring-2: 74 77 83;
+  --m-ink: 240 241 238;
+  --m-red: 236 52 38;
+  --m-needle: 255 88 40;
+  --m-hub: 24 24 26;
+  --m-drum: 26 26 28;
+  --m-drum-ink: 238 238 232;
+  --m-lcd: 26 14 4; /* amber fluorescent figures, as the radio and the heater panel of its time have them */
+  --m-live: 255 172 64;
+  --m-live-2: 255 214 130;
+  --m-stop: 255 74 48;
+  --m-lamp-red: 255 58 44;
+  --m-lamp-green: 78 235 120;
+  --m-lamp-blue: 92 150 255;
+  --m-well: 14 14 16;
+  --m-wheel: 85 87 94;
+  --m-wheel-2: 65 67 72;
+  --m-knob: 34 34 37;
+  --m-knob-2: 126 130 137;
+  --m-pedal: 148 151 157;
+  --m-pedal-2: 82 84 90;
+  --m-gate: 94 97 103;
+  --m-gate-ink: 192 194 198;
+}
+.m-supra.lit {
+  --m-ink: 190 255 172; /* lit green, as Toyota's instruments of those years are */
+  --m-face: 9 10 10;
+  --m-face-2: 20 24 21;
+  --m-ring: 120 124 130;
+  --m-ring-2: 44 46 50;
+  --m-dash-2: 52 54 58;
+}
+.m-raijin {
+  --m-dash: 38 39 43;
+  --m-dash-2: 70 72 78;
+  --m-hood: 30 30 34;
+  --m-hood-2: 58 59 64;
+  --m-face: 12 11 12;
+  --m-face-2: 32 29 30;
+  --m-ring: 214 218 224; /* the broad silver rings */
+  --m-ring-2: 150 154 162;
+  --m-ring-3: 104 108 116;
+  --m-ink: 255 98 52; /* red figures, lit from behind day and night */
+  --m-red: 236 28 26;
+  --m-needle: 255 240 206;
+  --m-hub: 20 19 20;
+  --m-lcd: 58 8 6;
+  --m-lcd-ink: 255 88 54;
+  --m-live: 255 116 70;
+  --m-live-2: 255 190 120;
+  --m-stop: 255 60 44;
+  --m-lamp-off: 48 40 40;
+  --m-lamp-red: 255 40 32;
+  --m-lamp-green: 78 235 120;
+  --m-lamp-blue: 92 150 255;
+  --m-stitch: 226 44 40;
+  --m-well: 15 14 16;
+  --m-wheel: 82 82 91;
+  --m-wheel-2: 62 62 70;
+  --m-knob: 34 34 38;
+  --m-pedal: 150 153 159;
+  --m-pedal-2: 84 86 92;
+  --m-gate: 94 97 104;
+  --m-gate-ink: 194 196 200;
+}
+.m-raijin.lit {
+  --m-hood: 74 12 14; /* the arch takes the red of its instruments */
+  --m-hood-2: 168 22 22;
+  --m-ring: 172 152 176;
+  --m-ring-2: 104 86 108;
+  --m-ring-3: 76 60 78;
+  --m-face-2: 26 14 13;
+  --m-dash-2: 58 44 48;
+}
+.m-r34 {
+  --m-dash: 36 37 40;
+  --m-dash-2: 64 66 71;
+  --m-hood: 26 27 30;
+  --m-panel: 146 148 150; /* the titanium-coloured panel */
+  --m-panel-2: 112 114 117;
+  --m-ring: 196 198 200;
+  --m-ring-2: 96 98 102;
+  --m-face: 13 13 15;
+  --m-face-2: 34 34 38;
+  --m-ink: 242 242 240;
+  --m-red: 240 50 36;
+  --m-needle: 255 76 44;
+  --m-hub: 20 20 22;
+  --m-lcd: 148 158 142;
+  --m-lcd-ink: 20 25 22;
+  --m-mfd: 12 22 44; /* the display on the console: white lettering and green bars on blue */
+  --m-mfd-head: 30 58 118;
+  --m-mfd-bed: 6 11 24;
+  --m-mfd-ink: 226 236 250;
+  --m-mfd-bar: 92 236 118;
+  --m-mfd-case: 44 45 49;
+  --m-mfd-key: 28 29 32;
+  --m-live: 92 236 118;
+  --m-live-2: 150 206 255;
+  --m-stop: 255 74 54;
+  --m-lamp-red: 255 58 44;
+  --m-lamp-green: 78 235 120;
+  --m-lamp-blue: 92 150 255;
+  --m-well: 14 15 17;
+  --m-wheel: 82 84 91;
+  --m-wheel-2: 62 64 70;
+  --m-knob: 34 34 38;
+  --m-pedal: 152 155 161;
+  --m-pedal-2: 86 88 94;
+  --m-gate: 96 99 105;
+  --m-gate-ink: 194 197 201;
+}
+.m-r34.lit {
+  --m-ink: 255 178 96;
+  --m-face: 8 8 9;
+  --m-face-2: 20 19 19;
+  --m-panel: 74 75 78;
+  --m-panel-2: 54 55 58;
+  --m-ring: 104 106 110;
+  --m-ring-2: 52 53 56;
+  --m-lcd: 214 128 46;
+  --m-lcd-ink: 32 14 4;
+}
+
+.m-cybertruck {
+  --m-slab: 206 208 210; /* the bare pale slab of the dash */
+  --m-slab-2: 150 153 156;
+  --m-floor: 44 46 49;
+  --m-strip: 255 255 255;
+  --m-ui: 246 247 248; /* the screen: light by day */
+  --m-ui-2: 228 230 233;
+  --m-card: 255 255 255;
+  --m-ink: 22 24 28;
+  --m-dim: 134 139 147;
+  --m-road: 206 209 214;
+  --m-lane: 96 150 232;
+  --m-steel: 158 163 169;
+  --m-steel-2: 186 190 196;
+  --m-glass: 38 42 48;
+  --m-bar-off: 120 60 60;
+  --m-tyre: 26 27 30;
+  --m-amber: 236 142 30;
+  --m-regen: 36 178 92;
+  --m-live: 60 132 240;
+  --m-stop: 240 40 36;
+  --m-wheel: 52 54 59;
+  --m-wheel-2: 38 40 44;
+  --m-knob: 96 99 105;
+  --m-pedal: 176 180 186;
+  --m-pedal-2: 106 110 116;
+}
+.m-cybertruck.lit {
+  --m-slab: 84 87 91;
+  --m-slab-2: 52 54 58;
+  --m-floor: 24 25 27;
+  --m-ui: 27 28 31; /* dark at night */
+  --m-ui-2: 19 20 22;
+  --m-card: 40 42 46;
+  --m-ink: 240 242 246;
+  --m-dim: 138 143 152;
+  --m-road: 52 55 60;
+  --m-steel: 112 117 124;
+  --m-steel-2: 134 139 146;
+  --m-glass: 12 13 15;
+}
+.m-u9 {
+  --m-dash: 34 27 40; /* violet leather */
+  --m-dash-2: 82 64 92;
+  --m-ambient: 150 118 255;
+  --m-ui: 86 70 178; /* violet light behind the figures */
+  --m-ui-2: 40 32 96;
+  --m-ui-3: 9 8 24;
+  --m-line: 156 146 226;
+  --m-ink: 246 246 255;
+  --m-dim: 176 170 220;
+  --m-live: 122 236 255;
+  --m-lamp-amber: 255 176 60;
+  --m-stop: 255 56 60;
+  --m-body: 216 36 48;
+  --m-body-2: 120 12 24;
+  --m-tyre: 16 15 20;
+  --m-wheel: 98 78 108;
+  --m-wheel-2: 50 41 58;
+  --m-pedal: 164 162 172;
+  --m-pedal-2: 92 88 100;
+}
+.m-u9.lit {
+  --m-ui: 62 50 142;
+  --m-ui-2: 27 21 70;
+  --m-ui-3: 5 4 15;
+  --m-dash: 20 16 25;
+  --m-dash-2: 50 39 57;
+}
+.m-su7 {
+  --m-air: 22 40 52; /* the road's foot through the windscreen, behind the head-up display */
+  --m-dash: 74 84 98;
+  --m-dash-2: 128 140 154;
+  --m-ambient: 90 176 255;
+  --m-hud: 250 252 255;
+  --m-glow: 206 22 34; /* the red light under the low screen */
+  --m-ink: 246 246 248;
+  --m-regen: 84 226 150;
+  --m-ui: 214 219 226;
+  --m-card: 244 246 249;
+  --m-ui-ink: 28 32 40;
+  --m-dim: 158 165 176;
+  --m-body: 32 170 192; /* the launch colour */
+  --m-body-2: 14 104 124;
+  --m-tyre: 24 25 28;
+  --m-lamp-off: 110 26 30;
+  --m-live: 74 172 255;
+  --m-stop: 255 52 46;
+  --m-wheel: 56 61 70;
+  --m-wheel-2: 42 46 54;
+  --m-pedal: 178 183 191;
+  --m-pedal-2: 106 112 122;
+}
+.m-su7.lit {
+  --m-air: 6 11 16;
+  --m-dash: 38 44 52;
+  --m-dash-2: 74 82 93;
+  --m-ui: 24 27 32;
+  --m-card: 38 42 49;
+  --m-ui-ink: 242 245 250;
+  --m-dim: 112 119 130;
+}
+
+.m-nsr250r {
+  --m-foam: 38 36 35; /* the black foam the instruments stand in */
+  --m-rim: 26 26 28;
+  --m-rim-2: 70 71 75;
+  --m-face: 48 49 51; /* dark grey faces */
+  --m-face-2: 88 90 93;
+  --m-ink: 240 240 236;
+  --m-red: 214 38 34;
+  --m-needle: 236 226 196; /* cream needles on pale blue-grey hubs */
+  --m-hub: 188 204 212;
+  --m-screw: 84 86 90;
+  --m-drum: 30 30 30;
+  --m-drum-ink: 236 236 230;
+  --m-box: 34 35 38;
+  --m-led: 24 5 5; /* the red figures of a shift indicator */
+  --m-live: 255 62 44;
+  --m-live-2: 255 150 90;
+  --m-stop: 255 74 54;
+  --m-lamp-off: 62 62 66;
+  --m-lamp-red: 255 58 44;
+  --m-lamp-amber: 255 168 40;
+  --m-lamp-green: 78 235 120;
+  --m-lamp-blue: 92 150 255;
+  --m-well: 14 14 16;
+  --m-metal: 214 218 222;
+  --m-metal-2: 152 157 163;
+  --m-metal-3: 92 96 102;
+  --m-cup: 226 220 196; /* the brake fluid in its cup */
+  --m-rubber: 26 26 28;
+  --m-tyre: 26 26 29;
+  --m-suit: 226 229 234;
+  --m-suit-2: 176 182 192;
+  --m-body: 214 34 40;
+  --m-helmet: 240 242 246;
+}
+.m-nsr250r.lit {
+  --m-face: 22 21 19;
+  --m-face-2: 42 39 34;
+  --m-ink: 255 214 150; /* bulbs behind the faces */
+  --m-hub: 132 142 146;
+  --m-foam: 22 21 20;
+}
+
+.m-ninjah2 {
+  --m-dash: 20 21 23;
+  --m-dash-2: 46 48 52;
+  --m-rim: 40 42 45;
+  --m-rim-2: 92 95 100;
+  --m-face: 7 6 7;
+  --m-face-2: 30 28 30;
+  --m-ink: 232 234 238;
+  --m-numeral: 242 62 54; /* red figures, dark until the needle has passed */
+  --m-red: 214 34 32;
+  --m-cream: 238 216 168;
+  --m-needle: 226 40 36;
+  --m-hub: 24 24 26;
+  --m-lcd: 14 70 160; /* the blue reverse LCD */
+  --m-lcd-2: 40 122 216;
+  --m-white: 244 248 255;
+  --m-ghost: 8 52 128;
+  --m-live: 104 214 70;
+  --m-live-2: 170 236 120;
+  --m-stop: 255 70 54;
+  --m-lamp-off: 60 61 64;
+  --m-lamp-red: 255 74 30;
+  --m-lamp-amber: 255 170 30;
+  --m-lamp-green: 108 232 150;
+  --m-lamp-blue: 130 190 255;
+  --m-yoke: 74 77 82;
+  --m-yoke-2: 116 120 126;
+  --m-yoke-3: 40 42 46;
+  --m-metal: 206 210 216;
+  --m-metal-2: 146 151 158;
+  --m-metal-3: 84 88 94;
+  --m-cup: 40 41 44;
+  --m-box: 26 27 30;
+  --m-rubber: 24 24 26;
+  --m-tyre: 26 26 29;
+  --m-suit: 164 170 178;
+  --m-suit-2: 118 124 132;
+  --m-body: 92 190 60;
+  --m-helmet: 214 220 228;
+}
+
+.m-hayabusa {
+  --m-plate: 92 94 98; /* grey with a carbon pattern */
+  --m-plate-2: 140 143 148;
+  --m-plate-3: 60 62 66;
+  --m-rim: 38 39 42;
+  --m-rim-2: 110 112 118;
+  --m-face: 13 13 15;
+  --m-face-2: 52 54 60;
+  --m-ink: 238 240 242;
+  --m-band: 232 96 84; /* the light red band of the rev counter */
+  --m-red: 236 60 40;
+  --m-needle: 255 74 44;
+  --m-hub: 20 20 22;
+  --m-hole: 28 29 32;
+  --m-lcd: 176 184 170; /* grey by day, yellow at night */
+  --m-lcd-ink: 24 26 26;
+  --m-live: 255 176 58;
+  --m-live-2: 255 214 130;
+  --m-stop: 255 72 52;
+  --m-lamp-red: 255 58 60;
+  --m-lamp-green: 60 226 140;
+  --m-lamp-blue: 90 160 255;
+  --m-well: 20 20 22;
+  --m-metal: 212 215 220;
+  --m-metal-2: 156 160 166;
+  --m-metal-3: 92 96 102;
+  --m-cup: 224 218 194;
+  --m-box: 30 31 34;
+  --m-rubber: 26 26 28;
+  --m-tyre: 26 26 29;
+  --m-suit: 208 206 200;
+  --m-suit-2: 152 150 146;
+  --m-body: 196 124 52; /* the first year's copper */
+  --m-helmet: 232 228 218;
+}
+.m-hayabusa.lit {
+  --m-ink: 255 236 140;
+  --m-plate: 44 45 48;
+  --m-plate-2: 84 86 90;
+  --m-plate-3: 28 29 31;
+  --m-face: 8 8 9;
+  --m-face-2: 26 26 28;
+  --m-band: 250 92 78;
+  --m-lcd: 252 206 26;
+}
+
+/* what every cab's desk is made of; a type's own set below says what differs */
+.vc-train {
+  --m-panel: 38 39 42;
+  --m-panel-2: 78 80 85;
+  --m-desk: 72 75 79;
+  --m-desk-2: 112 116 121;
+  --m-desk-3: 48 50 54;
+  --m-bezel: 20 20 22;
+  --m-steel: 206 210 214;
+  --m-steel-2: 158 163 169;
+  --m-steel-3: 92 96 101;
+  --m-grip: 22 22 24;
+  --m-grip-2: 74 76 81;
+  --m-plate: 16 16 18;
+  --m-plate-2: 24 24 27;
+  --m-plate-3: 14 14 16;
+  --m-mark: 238 240 240;
+  --m-mark-eb: 236 52 38;
+  --m-mark-b8: 244 128 34;
+  --m-mark-y: 240 202 60;
+  --m-mark-n: 60 214 88;
+  --m-alarm: 214 26 52;
+  --m-watch: 214 196 146;
+  --m-lamp: 246 246 236;
+  --m-lamp-off: 92 93 90;
+  --m-lamp-ink: 30 30 30;
+  --m-knob-g: 40 92 66;
+  --m-ink: 236 240 244;
+  --m-word: 244 247 250;
+  /* what the lever says */
+  --m-go: 92 226 122;
+  --m-brake: 255 178 56;
+  --m-off: 214 222 230;
+  --m-stop: 244 48 40;
+}
+
+.m-jr209, .m-e231 {
+  --m-face: 238 237 226; /* white faces, cream under the lamps */
+  --m-face-2: 252 252 246;
+  --m-face-3: 220 218 204;
+  --m-dial: 24 24 26;
+  --m-red: 222 40 34;
+  --m-needle: 22 22 24;
+  --m-boss: 214 216 216;
+  --m-step: 244 210 70;
+  --m-mon: 6 12 10; /* the monitor: green and white on black */
+  --m-mon-ink: 214 232 220;
+  --m-mon-a: 70 206 120;
+  --m-mon-b: 236 250 238;
+  --m-mon-c: 255 184 72;
+}
+.m-jr209 {
+  --m-panel: 58 58 58;
+  --m-panel-2: 96 96 95;
+  --m-desk: 50 51 53;
+  --m-desk-2: 92 93 95;
+  --m-desk-3: 32 33 35;
+  --m-mon-ink: 246 214 160; /* (the older train's: amber) */
+  --m-mon-a: 236 150 44;
+  --m-mon-b: 255 196 96;
+  --m-mon-c: 255 226 150;
+  --m-mon: 16 10 4;
+}
+.m-e231 {
+  --m-panel: 44 49 55;
+  --m-panel-2: 88 95 103;
+  --m-desk: 118 124 130;
+  --m-desk-2: 168 174 180;
+  --m-desk-3: 82 87 92;
+}
+.m-jr209.lit, .m-e231.lit {
+  --m-face: 255 236 184;
+  --m-face-2: 255 247 214;
+  --m-face-3: 232 208 148;
+}
+
+.m-e233 {
+  --m-panel: 46 46 46;
+  --m-panel-2: 92 92 90;
+  --m-desk: 140 141 134; /* a light grey desk */
+  --m-desk-2: 184 185 178;
+  --m-desk-3: 96 97 92;
+  --m-lcd: 14 18 34;
+  --m-lcd-2: 30 40 78;
+  --m-strip: 44 56 104;
+  --m-dial-bed: 34 42 66;
+  --m-bar-bed: 46 54 80;
+  --m-red: 236 52 44;
+  --m-mon: 8 10 22;
+  --m-mon-ink: 232 238 250;
+  --m-mon-a: 44 58 128;
+  --m-mon-b: 86 170 255;
+  --m-mon-car: 40 140 226;
+  --m-mon-cell: 46 52 74;
+}
+
+.m-e235 {
+  --m-panel: 30 38 42;
+  --m-panel-2: 78 92 98;
+  --m-desk: 196 208 214; /* white desk, black front */
+  --m-desk-2: 232 240 244;
+  --m-desk-3: 140 152 158;
+  --m-face: 54 184 128; /* green-filled dials */
+  --m-face-2: 104 224 164;
+  --m-dial: 8 26 20;
+  --m-red: 224 60 40;
+  --m-mon: 8 12 12;
+  --m-mon-ink: 226 236 232;
+  --m-mon-a: 46 104 214;
+  --m-mon-b: 255 214 96;
+  --m-mon-door: 238 200 106;
+  --m-mon-cyan: 92 208 196;
+  --m-mon-cell: 44 54 52;
+}
+
+.m-keikyu1000 {
+  --m-panel: 46 46 47; /* a dark hood over a champagne desk */
+  --m-panel-2: 92 91 90;
+  --m-desk: 158 150 138;
+  --m-desk-2: 206 198 184;
+  --m-desk-3: 108 102 93;
+  --m-face: 16 16 18; /* black faces, white figures */
+  --m-face-2: 50 50 54;
+  --m-face-3: 10 10 11;
+  --m-dial: 240 240 236;
+  --m-needle: 244 244 240;
+  --m-boss: 226 226 220;
+  --m-red: 226 44 38;
+  --m-word-bed: 60 58 50;
+  --m-mon: 12 10 8;
+  --m-mon-ink: 240 234 222;
+  --m-mon-b: 255 122 60;
+}
+.m-keikyu1000.lit {
+  --m-dial: 255 232 176;
+  --m-face: 20 17 13;
+  --m-face-2: 46 40 30;
+}
+
+.m-tobu30000, .m-tobu50000 {
+  --m-face: 238 238 230;
+  --m-face-2: 253 253 248;
+  --m-face-3: 218 218 208;
+  --m-dial: 26 26 30;
+  --m-needle: 34 36 44;
+  --m-red: 224 44 38;
+  --m-ring: 34 32 30;
+  --m-strip: 18 18 22;
+  --m-mon: 6 8 10;
+  --m-mon-ink: 224 232 236;
+  --m-mon-a: 116 226 96;
+  --m-mon-b: 246 226 92;
+  --m-mon-key: 28 72 186;
+  --m-mon-go: 92 210 240;
+}
+.m-tobu30000 {
+  --m-panel: 74 70 64; /* a brownish grey desk, everything older */
+  --m-panel-2: 122 116 106;
+  --m-desk: 96 91 82;
+  --m-desk-2: 142 135 122;
+  --m-desk-3: 62 58 52;
+  --m-mon: 14 12 6;
+  --m-mon-ink: 240 226 180;
+  --m-mon-a: 240 190 70;
+  --m-mon-b: 255 206 96;
+  --m-mon-key: 60 48 16;
+  --m-mon-go: 255 206 96;
+}
+.m-tobu50000 {
+  --m-panel: 90 92 98;
+  --m-panel-2: 138 141 148;
+  --m-desk: 62 63 68;
+  --m-desk-2: 110 112 118;
+  --m-desk-3: 40 41 45;
+  --m-ring: 58 46 38;
+  --m-strip: 22 26 58; /* dark blue lamp strips */
+}
+.m-tobu30000.lit, .m-tobu50000.lit {
+  --m-face: 255 238 190;
+  --m-face-2: 255 249 220;
+  --m-face-3: 232 212 154;
+}
+
+.m-tobu80000 {
+  --m-panel: 54 58 62;
+  --m-panel-2: 104 109 114;
+  --m-desk: 70 74 78;
+  --m-desk-2: 118 123 128;
+  --m-desk-3: 46 49 52;
+  --m-lcd: 58 62 66; /* a grey screen with a white dial */
+  --m-lcd-2: 84 88 92;
+  --m-face: 226 234 242;
+  --m-face-2: 248 252 255;
+  --m-dial: 34 36 40;
+  --m-dial-ring: 70 74 80;
+  --m-dial-hub: 214 220 226;
+  --m-needle: 240 152 48;
+  --m-red: 240 152 48;
+  --m-mode: 44 86 142;
+  --m-mode-off: 74 78 83;
+  --m-mon: 34 38 46;
+  --m-mon-ink: 238 244 250;
+  --m-mon-bar: 24 26 30;
+  --m-mon-a: 40 66 112;
+  --m-mon-cell: 26 32 44;
+  --m-mon-line: 92 160 220;
+  --m-mon-b: 238 244 250;
+}
+
+.m-tobu90000 {
+  --m-panel: 50 52 57; /* an anthracite desk, steel plates */
+  --m-panel-2: 98 101 108;
+  --m-desk: 66 68 74;
+  --m-desk-2: 112 115 122;
+  --m-desk-3: 42 44 49;
+  --m-plate-2: 176 180 184;
+  --m-plate-3: 142 146 150;
+  --m-dial-bed: 34 38 46;
+  --m-red: 226 48 44;
+  --m-knob-g: 22 150 78;
+  --m-mon: 8 9 11;
+  --m-mon-ink: 238 242 246;
+  --m-mon-a: 60 132 236;
+  --m-mon-b: 238 242 246;
+  --m-mon-cell: 40 50 74;
+  --m-mon-door: 214 222 232;
+}
+
+.m-e5 {
+  --m-panel: 36 40 46;
+  --m-panel-2: 84 92 102;
+  --m-desk: 88 94 102;
+  --m-desk-2: 138 146 154;
+  --m-desk-3: 58 62 68;
+  --m-lcd: 8 14 24;
+  --m-lcd-2: 22 38 62;
+  --m-dial-bed: 22 34 52;
+  --m-needle: 255 196 74;
+  --m-body: 30 150 112; /* its own green, white and pink */
+  --m-band: 232 66 138;
+  --m-mon: 10 16 24;
+  --m-mon-ink: 236 244 250;
+  --m-mon-a: 24 84 118;
+  --m-mon-cell: 24 34 46;
+  --m-mon-b: 236 244 250;
+}
+
+.m-l0 {
+  --m-panel: 34 38 46; /* no driver: the control room's screens */
+  --m-panel-2: 78 88 104;
+  --m-desk: 52 58 68;
+  --m-desk-2: 92 102 118;
+  --m-desk-3: 34 38 46;
+  --m-live: 58 190 255; /* the blue figures of the display in the cars */
+  --m-band: 255 158 66;
+  --m-mon: 8 12 26;
+  --m-mon-ink: 238 242 252;
+  --m-mon-a: 22 58 168;
+  --m-mon-b: 58 190 255;
+  --m-sky: 250 246 255;
+  --m-wall: 96 78 124; /* the violet of the guideway's walls on it */
+  --m-wall-2: 176 158 206;
+  --m-track: 150 134 178;
+  --m-line: 226 214 246;
+  --m-guide: 120 130 146;
+  --m-coil: 120 214 160;
+  --m-tyre: 30 32 38;
+  --m-body: 240 244 248;
+}
+
+/* tanks: what all five share, then each one's paint and screens */
+.vc-tank {
+  --m-ink: 226 236 240;
+  --m-live: 122 255 186;
+  --m-live-2: 255 214 92;
+  --m-go: 74 226 112;
+  --m-warn: 255 176 52;
+  --m-stop: 238 66 50;
+  --m-screen: 8 12 14;
+  --m-screen-2: 24 32 34;
+  --m-hull: 38 62 58;
+  --m-turret: 66 112 100;
+  --m-round: 214 176 92; /* a cartridge's brass */
+  --m-steel: 176 182 188;
+  --m-steel-2: 112 118 125;
+  --m-steel-3: 66 70 76;
+  --m-grip: 30 30 32;
+  --m-grip-2: 78 80 85;
+  --m-pedal: 160 164 168;
+  --m-pedal-2: 92 96 101;
+}
+
+.m-type10 {
+  --m-panel: 208 199 172; /* ivory paint over steel */
+  --m-panel-2: 236 230 210;
+  --m-panel-3: 168 158 132;
+  --m-housing: 246 243 233;
+  --m-housing-2: 214 208 192;
+  --m-chip: 62 54 46;
+  --m-key: 238 236 228;
+  --m-key-o: 238 142 84;
+  --m-key-y: 240 214 92;
+  --m-key-b: 112 178 220;
+  --m-key-r: 206 60 98;
+  --m-key-g: 168 206 116;
+}
+
+.m-m1a2 {
+  --m-panel: 206 208 202; /* white paint, black displays */
+  --m-panel-2: 238 239 235;
+  --m-panel-3: 156 159 155;
+  --m-housing: 244 244 240;
+  --m-housing-2: 204 206 202;
+  --m-chip: 88 66 52;
+  --m-case: 34 36 38;
+  --m-case-2: 74 77 80;
+  --m-key: 70 73 77;
+  --m-knob: 122 74 52; /* the selector's worn tab */
+  --m-knob-blue: 52 66 84;
+  --m-lens: 74 26 22;
+  --m-lamp-amber: 255 140 44;
+  --m-lamp-yellow: 255 226 60;
+  --m-live: 255 190 84;
+  --m-live-2: 120 236 150;
+  --m-screen: 10 13 16;
+  --m-screen-2: 24 30 36;
+  --m-hull: 60 56 42;
+  --m-turret: 128 114 78;
+}
+
+.m-leopard2a5 {
+  --m-panel: 222 208 164; /* cream paint */
+  --m-panel-2: 244 236 206;
+  --m-panel-3: 178 163 122;
+  --m-chip: 70 58 44;
+  --m-grey: 158 158 152; /* the switch panel */
+  --m-grey-2: 122 122 117;
+  --m-case: 26 27 29;
+  --m-case-2: 58 60 63;
+  --m-dial: 14 15 16;
+  --m-dial-2: 38 40 42;
+  --m-needle: 255 96 44;
+  --m-ink: 240 240 232;
+  --m-yoke: 62 46 40; /* the dark brown yoke */
+  --m-cap: 126 96 78;
+  --m-stroke: 120 140 128;
+  --m-live: 255 78 46;
+  --m-live-2: 96 246 140;
+  --m-led-bed: 26 7 5;
+  --m-rack: 196 184 146;
+}
+.m-leopard2a5.lit {
+  --m-ink: 255 226 178;
+  --m-dial: 30 14 6;
+  --m-dial-2: 64 32 14;
+}
+
+.m-type16 {
+  --m-panel: 104 112 90; /* olive outside the turret, ivory boxes on it */
+  --m-panel-2: 140 148 122;
+  --m-panel-3: 78 85 66;
+  --m-housing: 240 237 224;
+  --m-housing-2: 206 202 186;
+  --m-chip: 44 46 38;
+  --m-case: 24 25 27;
+  --m-case-2: 62 65 69;
+  --m-ring: 86 89 94;
+  --m-dial: 13 14 16;
+  --m-dial-2: 34 36 39;
+  --m-ink: 240 242 236;
+  --m-needle: 255 126 40;
+  --m-live: 255 172 62;
+  --m-live-2: 134 246 156;
+  --m-led-bed: 26 14 4;
+  --m-lcd-bed: 14 20 18;
+  --m-lamp-blue: 92 150 255;
+  --m-drum: 24 24 24;
+  --m-drum-ink: 240 240 232;
+  --m-wheel: 62 64 69;
+  --m-wheel-2: 48 50 55;
+  --m-hull: 52 60 44;
+  --m-turret: 98 112 78;
+}
+.m-type16.lit {
+  --m-ink: 176 255 190;
+  --m-dial: 8 20 14;
+  --m-dial-2: 20 42 30;
+}
+
+.m-t14 {
+  --m-panel: 74 82 80; /* the capsule's grey-green, black frames */
+  --m-panel-2: 124 134 130;
+  --m-panel-3: 50 56 55;
+  --m-case: 27 30 32;
+  --m-case-2: 78 84 88;
+  --m-key: 96 102 108;
+  --m-screen: 5 13 22;
+  --m-screen-2: 14 34 50;
+  --m-ink: 214 232 242;
+  --m-live: 104 226 255;
+  --m-live-2: 255 226 104;
+  --m-needle: 255 196 74;
+  --m-round: 232 178 78;
+  --m-hull: 26 58 70;
+  --m-turret: 48 116 134;
+}
+
+/* fighters: the green of the glass, black dials, then each cockpit's paint */
+.vc-jet {
+  --m-ink: 238 242 242;
+  --m-hud: 108 255 132;
+  --m-live: 108 255 132;
+  --m-go: 84 240 120;
+  --m-warn: 255 186 62;
+  --m-stop: 244 62 48;
+  --m-needle: 248 250 248;
+  --m-face: 15 17 19;
+  --m-face-2: 34 37 40;
+  --m-case: 27 29 31;
+  --m-case-2: 76 80 84;
+  --m-hood: 30 32 34;
+  --m-hood-2: 70 73 76;
+  --m-cap: 40 43 46;
+  --m-key: 62 66 70;
+  --m-steel: 186 192 198;
+  --m-steel-3: 74 79 85;
+  --m-grip: 28 30 32;
+  --m-grip-2: 78 83 88;
+  --m-grip-3: 128 134 140;
+  --m-stick: 40 34 32;
+  --m-stick-2: 104 92 86;
+  --m-pedal: 150 155 160;
+  --m-band: 246 204 40;
+}
+
+.m-f15j {
+  --m-panel: 158 171 182; /* the pale blue-grey of a retired F-15J's cockpit */
+  --m-panel-2: 200 210 218;
+  --m-panel-3: 118 131 143;
+}
+.m-f15j.lit {
+  --m-panel: 104 114 124;
+  --m-panel-2: 140 150 160;
+  --m-panel-3: 72 81 90;
+  --m-ink: 240 246 255;
+}
+
+.m-f15c {
+  --m-panel: 112 126 136; /* a darker, bluer grey */
+  --m-panel-2: 152 166 176;
+  --m-panel-3: 80 92 101;
+  --m-led: 255 196 84;
+  --m-led-bed: 24 14 4;
+}
+.m-f15c.lit {
+  --m-panel: 74 85 93;
+  --m-panel-2: 108 120 128;
+  --m-panel-3: 50 59 66;
+  --m-ink: 206 255 214;
+}
+
+.m-su47 {
+  --m-panel: 116 158 160; /* the turquoise of Soviet cockpits */
+  --m-panel-2: 158 194 194;
+  --m-panel-3: 82 122 126;
+  --m-stripe: 226 234 232;
+  --m-head: 156 172 186; /* the stick's grey-blue head, the levers */
+  --m-head-2: 206 218 228;
+  --m-head-3: 104 120 134;
+  --m-lens: 214 158 40; /* the sight's coated lens */
+  --m-lens-2: 255 226 130;
+  --m-screen: 4 14 8;
+}
+.m-su47.lit {
+  --m-panel: 72 104 108; /* (by night the panel is lit red-white from its hood) */
+  --m-panel-2: 104 138 140;
+  --m-panel-3: 48 76 80;
+  --m-stripe: 164 178 176;
+  --m-ink: 255 232 214;
+}
+
+/* the cockroach: what stands about in a kitchen */
+.m-roach {
+  --m-tile: 206 224 220;
+  --m-grout: 150 168 164;
+  --m-steel: 196 202 208;
+  --m-steel-2: 236 240 244;
+  --m-steel-3: 128 136 144;
+  --m-enamel: 128 188 172; /* the scale's green enamel */
+  --m-enamel-2: 178 222 208;
+  --m-enamel-3: 78 134 120;
+  --m-dial: 252 250 240;
+  --m-dial-2: 222 216 198;
+  --m-print: 28 30 34;
+  --m-needle: 220 34 30;
+  --m-train: 18 104 178;
+  --m-plane: 24 128 92;
+  --m-wood: 232 200 146;
+  --m-wood-2: 204 166 110;
+  --m-wood-3: 142 102 58;
+  --m-grain: 190 148 92;
+  --m-stove: 34 36 40;
+  --m-stove-2: 96 100 106;
+  --m-stove-3: 52 55 60;
+  --m-flame: 66 132 255;
+  --m-flame-2: 176 226 255;
+  --m-plastic: 250 250 248;
+  --m-plastic-2: 206 210 212;
+  --m-button: 74 134 190;
+  --m-lcd: 176 192 168;
+  --m-lcd-2: 140 154 134;
+  --m-seg: 20 28 22;
+  --m-shell: 226 142 84; /* the driver */
+  --m-shell-2: 142 62 28;
+  --m-shell-3: 78 32 16;
+  --m-rim: 226 178 104;
+  --m-leg: 116 52 26;
+  --m-wing: 236 196 132;
+  --m-slipper: 126 26 42;
+  --m-slipper-2: 82 14 28;
+  --m-sole: 150 108 82;
+  --m-gold: 240 206 120;
+  --m-ink: 240 242 244;
+  --m-stop: 226 52 40;
+  --m-live: 226 52 40;
+}
+.m-roach.lit {
+  --m-tile: 74 86 104; /* the kitchen by night, the timer's display lit */
+  --m-grout: 46 54 68;
+  --m-enamel: 82 128 122;
+  --m-enamel-2: 124 170 160;
+  --m-enamel-3: 48 84 80;
+  --m-plastic: 176 182 192;
+  --m-plastic-2: 122 128 140;
+  --m-dial: 250 238 206;
+  --m-dial-2: 206 186 144;
+  --m-lcd: 164 226 150;
+  --m-lcd-2: 122 180 112;
+}

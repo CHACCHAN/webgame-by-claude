@@ -4,11 +4,12 @@ import {
   Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, ceil, clamp, cos, dFdx, dFdy, exp, exp2, float, floor, fract, fwidth, log2, mat4, max, min, mix, normalWorldGeometry, positionLocal, positionWorld, select, sin, smoothstep,
   step, texture, uint, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
+import { whileProbing } from '../render/reflectionProbe';
 import { retroreflective } from '../render/retroreflect';
 import { layerTexture } from '../render/surfaceTextures';
 import { wetness } from '../render/weather';
 import { citySky } from '../render/cityLight';
-import { FRONT, FRONTS, HAS } from './fronts';
+import { FRONT, FRONTS, HAS, SKIN } from './fronts';
 import ROOMS from './rooms.json';
 import { PANE } from './shops';
 import { SECOND, THIRD } from './signs';
@@ -83,9 +84,13 @@ const train = (x: N, w: N, p: N, a: N, b: N): N => {
 
 const bit = (flags: N, b: number): N => step(0.5, fract(floor(flags.div(b).add(0.001)).mul(0.5)));
 
-/** a sheet's tiles that are shown near are left out of the far picture (`userData.mask`, a bit per tile) */
+/** the reflections' faces are being drawn (`render/reflectionProbe.ts`): fewer tiles stand near there */
+let mirroring = false;
+whileProbing((on) => void (mirroring = on));
+
+/** a sheet's tiles that are shown near are left out of the far picture (`userData.mask`, `.mirrored` in the reflections; a bit per tile) */
 export const farMask = () => {
-  const mask: N = uniform(0).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => object?.userData.mask ?? 0);
+  const mask: N = uniform(0).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => (mirroring ? object?.userData.mirrored : object?.userData.mask) ?? 0);
   const k: N = uint(attribute('tile', 'vec4').x.mul(255).add(0.5));
   const gone: N = uint(mask).shiftRight(k).bitAnd(uint(1)).greaterThan(uint(0));
   return select(gone, vec3(0, -9000, 0), positionLocal) as N;
@@ -172,8 +177,11 @@ export function facadeMaterial({ near, signs, names, boards, rooms }: FacadeOpti
       const slow: N = texture(macro, vec2(u.div(17), v.div(23)).add(seed.mul(0.37))).toVar();
       const run: N = texture(macro, vec2(u.div(2.1), v.div(37)).add(seed.mul(0.71))).toVar();
       albedo.mulAssign(slow.r.mul(0.2).add(0.88));
+      const age: N = rnd(seed, 3).mul(0.75).add(0.25).toVar();
       if (near) {
-        const joint = (x: N, p: number, w: number, px: N): N => float(1).sub(train(x, px, float(p), float(w), float(p)));
+        const joint = (x: N, p: number | N, w: number, px: N): N => float(1).sub(train(x, px, float(p), float(w), float(p)));
+        /** the height over some floor's level */
+        const up: N = v.sub(ground).add(storey.mul(40)).toVar();
         If(clad.equal(1), () => {
           // small glazed tiles, two in a row with a joint between
           const row2: N = floor(v.div(0.05)), odd: N = fract(row2.mul(0.5)).mul(0.1);
@@ -181,8 +189,10 @@ export function facadeMaterial({ near, signs, names, boards, rooms }: FacadeOpti
           const tone: N = rnd(floor(u.add(odd).div(0.1)).add(4096), row2.add(4096), seed);
           albedo.mulAssign(mix(1, tone.mul(0.16).add(0.92), seen));
           const j: N = max(joint(u.add(odd), 0.1, 0.007, pu), joint(v, 0.05, 0.007, pv));
-          albedo.mulAssign(float(1).sub(j.mul(0.45)));
-          rough.assign(mix(rough, 0.9, j));
+          // (the wall can move at every floor and every other bay: a sealed joint)
+          const wide: N = max(joint(up, storey, 0.016, pv), joint(u, bw.mul(2), 0.016, pu));
+          albedo.mulAssign(float(1).sub(j.mul(0.45)).mul(float(1).sub(wide.mul(0.3))));
+          rough.assign(mix(rough, 0.9, max(j, wide)));
         }).ElseIf(clad.equal(2), () => {
           const j: N = max(joint(v, 0.152, 0.01, pv).mul(0.8), joint(u, 3.03, 0.012, pu));
           albedo.mulAssign(float(1).sub(j.mul(0.5)));
@@ -197,11 +207,30 @@ export function facadeMaterial({ near, signs, names, boards, rooms }: FacadeOpti
           albedo.mulAssign(float(1).sub(j.mul(0.55)));
           rough.addAssign(run.b.sub(0.5).mul(0.14));
         }).ElseIf(clad.equal(7), () => {
-          const c: N = texture(concrete, vec2(u, v).div(3.1).add(0.3)).r;
-          albedo.mulAssign(c.mul(0.35).add(0.8));
+          const c: N = texture(concrete, vec2(u, v).div(3.1).add(0.3)).r.toVar(), skin: N = floor(has.div(HAS.skin)).toVar();
+          If(skin.equal(SKIN.panels), () => {
+            const j: N = max(joint(u, 0.6, 0.01, pu).mul(0.8), joint(up, storey, 0.016, pv)), tone: N = rnd(floor(u.div(0.6)).add(4096), row, seed);
+            albedo.mulAssign(c.mul(0.2).add(0.9).mul(mix(1, tone.mul(0.07).add(0.965), smoothstep(0.3, 0.1, pu))).mul(float(1).sub(j.mul(0.42))));
+          }).ElseIf(skin.equal(SKIN.sprayed), () => {
+            const j: N = max(joint(up, storey, 0.022, pv), joint(u, bw, 0.02, pu));
+            albedo.mulAssign(c.mul(0.3).add(0.85).mul(float(1).sub(j.mul(0.4))));
+          }).ElseIf(skin.equal(SKIN.cast), () => {
+            // (the forms' joints, a joint at every storey, the holes their ties have left)
+            const j: N = max(max(joint(u, 1.8, 0.008, pu), joint(up, 0.9, 0.008, pv)).mul(0.6), joint(up, storey, 0.02, pv));
+            const tie: N = vec2(fract(u.div(0.6)).sub(0.5).mul(0.6), fract(up.div(0.45)).sub(0.5).mul(0.45)).length();
+            albedo.mulAssign(c.mul(0.75).add(0.58).mul(float(1).sub(j.mul(0.5))).mul(float(1).sub(smoothstep(0.018, 0.011, tie).mul(smoothstep(0.022, 0.008, max(pu, pv))).mul(0.6))));
+          }).ElseIf(skin.equal(SKIN.sheets), () => {
+            // (ribs every 13 cm, a lap every nine of them, a row of sheets every 2.4 m)
+            const rib: N = fract(u.div(0.13)).toVar(), seen: N = smoothstep(0.06, 0.015, pu);
+            slope.x.assign(smoothstep(0.08, 0.16, rib).sub(smoothstep(0.24, 0.32, rib)).sub(smoothstep(0.58, 0.66, rib)).add(smoothstep(0.74, 0.82, rib)).mul(-0.55).mul(seen));
+            albedo.mulAssign(float(1).sub(max(joint(u, 1.17, 0.012, pu), joint(up, 2.4, 0.014, pv)).mul(0.4)).mul(smoothstep(0.24, 0.32, rib).mul(smoothstep(0.66, 0.58, rib)).mul(seen).mul(0.12).add(0.94)));
+            albedo.assign(mix(albedo, vec3(0.16, 0.085, 0.05), smoothstep(0.62, 0.82, run.b.mul(0.65).add(slow.g.mul(0.35))).mul(age).mul(0.75)));
+            rough.assign(0.5);
+          }).Else(() => {
+            albedo.mulAssign(c.mul(0.35).add(0.8));
+          });
         });
-        // rain has run down from the top and from under the windows; the foot is splashed
-        const age: N = rnd(seed, 3).mul(0.75).add(0.25);
+        // rain has run down from the top; the foot is splashed
         const streak: N = smoothstep(0.5, 0.85, run.g.mul(0.72).add(slow.b.mul(0.28))).mul(age);
         const foot: N = smoothstep(0.9, 0, v.add(run.r.sub(0.5).mul(0.7))).mul(age);
         albedo.mulAssign(float(1).sub(streak.mul(select(clad.equal(5), float(0.08), float(0.3)))).mul(float(1).sub(foot.mul(0.35))));
@@ -223,7 +252,22 @@ export function facadeMaterial({ near, signs, names, boards, rooms }: FacadeOpti
       const blur: N = smoothstep(0.35, 0.9, max(pu.div(bw), pv.div(h))).toVar();
       const over: N = mix(v.add(h.mul(40)), v.sub(ground).add(storey.mul(40)), upper);
       const cover: N = train(u, pu, bw, m0, m1).mul(train(over, pv, h, sill, max(head, sill))).mul(open).mul(roofed).toVar();
-      const share: N = cover.mul(mix(there, row3.w, blur)).toVar();
+      const share: N = cover.mul(mix(there, row3.w, blur)).toVar(), mark: N = float(0).toVar();
+      if (near) {
+        // ---- what the rain washes off a sill runs down the wall from its ends
+        const under: N = step(fy, sill).toVar(), its: N = row.add(1).sub(under).toVar(), drop: N = select(under.greaterThan(0.5), sill.sub(fy), h.sub(fy).add(sill)).toVar();
+        const sills: N = step(rnd(cell, its, 11), row3.w).mul(step(its, storeys.sub(0.5))).mul(open).mul(step(0.5, m1.sub(m0))).mul(select(clad.greaterThan(3.5).and(clad.lessThan(5.5)), float(0), float(1)));
+        const ends: N = smoothstep(0.12, 0.01, abs(fx.sub(m0).sub(0.06))).add(smoothstep(0.12, 0.01, abs(m1.sub(fx).sub(0.06)))), between: N = step(m0, fx).mul(step(fx, m1));
+        const wash: N = exp(drop.div(-1.1)).mul(ends).mul(0.5).add(exp(drop.div(-0.4)).mul(between).mul(0.2)).mul(run.r.mul(1.3).add(0.25)).mul(sills).mul(age);
+        albedo.mulAssign(float(1).sub(clamp(wash, 0, 0.65)));
+        // ---- beside a window the round hood of the room's fan, and what has run out of it
+        const q: N = vec2(fx.sub(m0).add(0.27), fy.sub(h).add(0.44)).toVar(), off: N = q.length().toVar();
+        const hood: N = step(0.49, m0).mul(step(row2.w, 2.5)).mul(step(rnd(cell, row, 51), 0.6)).mul(roofed).mul(open).mul(smoothstep(0.07, 0.025, max(pu, pv))).toVar();
+        const soot: N = smoothstep(0.06, 0.01, abs(q.x)).mul(step(q.y, -0.05)).mul(exp(q.y.add(0.05).div(0.8))).mul(0.45).mul(age).add(smoothstep(0.13, 0.075, vec2(q.x.sub(0.015), q.y.add(0.05)).length()).mul(0.4));
+        albedo.mulAssign(float(1).sub(soot.mul(hood)));
+        const disc: N = smoothstep(float(0.075).add(pu.mul(0.5)), float(0.075).sub(pu.mul(0.5)), off).mul(hood);
+        albedo.assign(mix(albedo, mix(vec3(0.03, 0.03, 0.03), vec3(0.42, 0.42, 0.41), smoothstep(-0.045, -0.02, q.y)), disc)), rough.assign(mix(rough, 0.4, disc));
+      }
 
       const litShare: N = row2.x.mul(FACADE.lit);
       // offices are lit floor by floor, homes one by one
@@ -284,13 +328,19 @@ export function facadeMaterial({ near, signs, names, boards, rooms }: FacadeOpti
         albedo.assign(mix(albedo, steel, clear.mul(frame)));
         rough.assign(mix(rough, 0.45, clear.mul(frame)));
         share.assign(clear.mul(float(1).sub(frame)));
+        // the way in for the fire brigade: from the third floor to 31 m a red triangle on a pane every ten metres
+        const every: N = max(floor(float(10).div(bw).add(0.5)), 1), its: N = step(abs(col.sub(every.mul(floor(col.div(every)))).sub(floor(rnd(seed, 53).mul(every)))), 0.5);
+        const t: N = vec2(gx.sub(m0).sub(pw.mul(0.5)), gy.sub(max(sill, 0.5)).sub(0.42)).toVar();
+        const in3: N = min(float(0.058).sub(t.y), t.y.add(0.115).mul(0.5).sub(abs(t.x).mul(0.866)));
+        mark.assign(smoothstep(pu.mul(-0.5), pu.mul(0.5), in3).mul(its).mul(bit(has, HAS.street)).mul(step(1.5, row)).mul(step(v, 31)).mul(share).mul(smoothstep(0.12, 0.05, pu)));
       });
       // glass: dark, smooth, a coated one mirrors like metal
       const mirror: N = row1.w;
       albedo.assign(mix(albedo, mix(vec3(0.012, 0.014, 0.015), vec3(0.32, 0.38, 0.42), mirror), share));
       metal.assign(mix(metal, mirror, share));
       rough.assign(mix(rough, 0.07, share));
-      emit.addAssign(glass.mul(share).mul(float(1).sub(mirror.mul(0.35))));
+      emit.addAssign(glass.mul(share).mul(float(1).sub(mirror.mul(0.35))).mul(float(1).sub(mark)));
+      albedo.assign(mix(albedo, vec3(0.5, 0.012, 0.014), mark)), metal.mulAssign(float(1).sub(mark)), rough.assign(mix(rough, 0.35, mark)), sheeting.assign(mark.mul(0.35));
       // (further off than the lamp field reaches: the street's light on the lower storeys)
       if (!near) emit.addAssign(albedo.mul(FACADE.street).mul(exp(v.max(0).div(-13))).mul(0.8));
 

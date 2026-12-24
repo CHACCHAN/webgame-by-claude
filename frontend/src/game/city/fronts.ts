@@ -10,8 +10,13 @@ export const FRONT = {
 } as const;
 /** a board that is lit by nothing of its own and throws headlights back (in the place of a lit one's strength) */
 export const SHEETING = -1;
-/** what a wall has (bits of `grid.z`); `home`: windows on the ground floor too */
-export const HAS = { shop: 1, balcony: 2, blank: 4, lively: 8, lobby: 16, shutter: 32, home: 64 } as const;
+/**
+ * What a wall has (bits of `grid.z`). `home`: windows on the ground floor too. `street`: looks on a street, so its upper
+ * floors carry the fire brigade's marks. Over them, from `skin` on, what a blank wall is made of (`SKIN`).
+ */
+export const HAS = { shop: 1, balcony: 2, blank: 4, lively: 8, lobby: 16, shutter: 32, home: 64, street: 128, skin: 256 } as const;
+/** a side wall: mortar; panels of light concrete 60 cm wide; concrete with sprayed paint, jointed by storey and bay; cast concrete as it came out of the forms; ribbed sheets */
+export const SKIN = { mortar: 0, panels: 1, sprayed: 2, cast: 3, sheets: 4 } as const;
 
 /** per kind of front: [margin left, right, sill, head], [recess, frame, panes per bay, mirror], [lit, cool, curtains, bays a room takes], [cladding, floor band, roughness, share of bays with a window] */
 export const FRONTS: Record<number, [number[], number[], number[], number[]]> = {

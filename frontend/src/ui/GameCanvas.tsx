@@ -134,7 +134,7 @@ function startGame(host: RenderHost) {
       const app = useApp.getState();
       if (e.type === 'loading') app.set({ loading: { progress: e.progress, label: e.label } });
       if (e.type === 'phase') {
-        app.set({ phase: e.phase });
+        app.set({ phase: e.phase, driven: game.driven });
         if (e.phase === 'attract' && app.screen === 'boot') app.set({ screen: 'title', loading: null });
       }
       if (e.type === 'busy') app.set({ busy: e.label });
@@ -155,7 +155,7 @@ function startGame(host: RenderHost) {
 const renderOptions = (s: Pick<Settings, 'quality' | 'resolutionScale' | 'upscale' | 'upscaleMode' | 'sharpness'>): RenderOptions => {
   const p = qualityProfile(s.quality, s.resolutionScale);
   return {
-    pixelRatio: p.pixelRatio, pixelBudget: p.pixelBudget, pixelFloor: p.pixelFloor, shadows: p.shadows, bloom: p.bloom, smaa: p.smaa, extraFx: p.extraFx, ao: p.ao, volumetric: p.volumetric,
+    pixelRatio: p.pixelRatio, pixelBudget: p.pixelBudget, pixelFloor: p.pixelFloor, shadows: p.shadows, bloom: p.bloom, smaa: p.smaa, extraFx: p.extraFx, ao: p.ao, volumetric: p.volumetric, taa: p.taa, probe: p.probe, focus: p.focus,
     upscale: s.upscale ?? false, renderScale: UPSCALE_SCALE[s.upscaleMode] ?? 1, sharpness: s.sharpness ?? 0,
   };
 };

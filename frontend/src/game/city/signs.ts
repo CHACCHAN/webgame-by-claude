@@ -6,8 +6,11 @@ import { SIGN, type CityIndex } from './format';
 import type { Landmarks } from './landmarks';
 import cells from './signs.json';
 
-/** x, y, w, h of a region's first cell and how many cells run across (px of 2048, y from the top); N fills the second picture */
-const REGION = { H: [0, 0, 512, 128, 4], V: [0, 1024, 128, 384, 16], W: [0, 1408, 512, 256, 4], Q: [0, 1664, 128, 128, 16], R: [0, 1920, 128, 128, 16], N: [0, 0, 256, 128, 8] } as const;
+/**
+ * x, y, w, h of a region's first cell and how many cells run across (px of 2048, y from the top): fascias, projecting signs,
+ * roof boards, the discs over a hydrant and a bus stop, the plate under the hydrant's, a pole's advertisement, a timetable, traffic signs; N (tenants) fills the second picture
+ */
+const REGION = { H: [0, 0, 512, 128, 4], V: [0, 1024, 128, 384, 16], W: [0, 1408, 512, 256, 4], K: [0, 1664, 128, 128, 1], A: [128, 1664, 64, 128, 8], E: [640, 1664, 96, 256, 14], T: [1984, 1664, 64, 128, 1], R: [0, 1920, 128, 128, 16], N: [0, 0, 256, 128, 8] } as const;
 /** a place in the second picture has this much more in u, one in the third that much (`facade.ts`) */
 export const SECOND = 2, THIRD = 4;
 export type Region = keyof typeof REGION;
@@ -21,7 +24,7 @@ export interface SignCell {
   /** N: the floor on it (−1: the first below the ground) */
   floor?: number;
 }
-const byRegion: Record<Region, SignCell[]> = { H: [], V: [], W: [], Q: [], R: [], N: [] };
+const byRegion: Record<Region, SignCell[]> = { H: [], V: [], W: [], K: [], A: [], E: [], T: [], R: [], N: [] };
 // (a white board is lit no brighter than a coloured one is: at one strength for all, the white ones burn out)
 for (const c of cells as SignCell[]) byRegion[c.r][c.i] = { ...c, lit: c.lit * Math.min(1, 0.34 / Math.max(0.01, 0.2126 * c.mean[0] + 0.7152 * c.mean[1] + 0.0722 * c.mean[2])) };
 export const signCell = (r: Region, i: number) => byRegion[r][i];
@@ -37,6 +40,8 @@ const third = (x: number, y: number, w: number, h: number): Uv => [THIRD + x / 2
 /** a guide sign over the road, the plate with a junction's name: by their place in the third picture */
 export const guideUv = (k: number) => third((k % 9) * 227, Math.floor(k / 9) * 148, 227, 148);
 export const plateUv = (k: number) => third((k % 12) * 170, 1332 + Math.floor(k / 12) * 42, 170, 42);
+/** the last plate: the board over the stairs to the underground */
+export const SUBWAY = 203;
 /** what the third picture shows for this city: per guide sign of its index, and per controller the junction's plate (−1: none) */
 export interface Boards {
   guides: number[];
@@ -58,7 +63,7 @@ const corner = (pts: readonly (readonly [number, number])[], r: number) => pts.f
   const p = to(a), q = to(b), m = [(p[0] + q[0]) / 4 + x / 2, (p[1] + q[1]) / 4 + y / 2] as const;
   return [p, m, q];
 });
-const DISC = Array.from({ length: 18 }, (_, i) => [0.5 + 0.5 * Math.cos((i / 18) * 2 * Math.PI), 0.5 + 0.5 * Math.sin((i / 18) * 2 * Math.PI)] as const);
+export const DISC = Array.from({ length: 18 }, (_, i) => [0.5 + 0.5 * Math.cos((i / 18) * 2 * Math.PI), 0.5 + 0.5 * Math.sin((i / 18) * 2 * Math.PI)] as const);
 export interface SignForm {
   /** its cell in region R, mirrored or not; the cell's width and height on the plate (m) */
   cell: number;
