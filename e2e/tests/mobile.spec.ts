@@ -123,3 +123,38 @@ test('phone: a train begun again from the pause menu has its lever at rest and i
   await page.waitForFunction(() => (window as any).__game.phase === 'countdown', null, { timeout: 120_000 });
   await expect.poll(asked).toEqual({ throttle: 0, brake: 0, way: 1 });
 });
+
+test('phone: what a race in a tank writes on the screen keeps clear of the buttons and of each other', async ({ page }) => {
+  await prepare(page);
+  await page.goto('/');
+  await waitForTitle(page);
+  await page.evaluate(() => {
+    const w = window as any;
+    w.__app.setState({ mode: 'time_attack', carId: 'type10', carColor: null });
+    w.__game.startRace({ mode: 'time_attack', carId: 'type10' });
+    w.__app.setState({ screen: 'race' });
+  });
+  await page.waitForFunction(() => (window as any).__game.phase === 'racing' && (window as any).__game.hud.raceTime > 1, null, { timeout: 120_000 });
+  // everything at once: two sectors behind, a bend ahead
+  await page.evaluate(() => {
+    const g = (window as any).__game;
+    g.paused = true;
+    g.hud.splits = [61_234, 122_345];
+    g.hud.lastSplitIndex = 1;
+    g.hud.lastSplitDelta = null;
+    g.hud.corner = { seq: 99, kind: 'hairpin', dir: 1, dist: 120 };
+  });
+  await expect(page.locator('.corner-note.show')).toBeVisible();
+  await page.waitForTimeout(600);
+  const over = await page.evaluate(() => {
+    const seen = ['.hud-clock', '.hud-splits', '.corner-note', '.gun-read', '.hud-br', '.minimap-box', '.tc-top', '.tc-steer', '.tc-gun', '.tc-pedals']
+      .map((sel) => ({ sel, el: document.querySelector(sel)! }))
+      .filter(({ el }) => Number(getComputedStyle(el).opacity) > 0.05)
+      .map(({ sel, el }) => ({ sel, r: el.getBoundingClientRect() }))
+      .filter(({ r }) => r.width > 0);
+    return seen.flatMap((a, i) => seen.slice(i + 1)
+      .filter((b) => Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 2 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 2)
+      .map((b) => `${a.sel} over ${b.sel}`));
+  });
+  expect(over).toEqual([]);
+});
