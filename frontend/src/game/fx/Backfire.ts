@@ -28,9 +28,9 @@ const eye = Fn(() => {
 
 const flame = Fn(() => {
   const p = varying(local);
-  const dir = p.sub(varying(eye).setInterpolation('flat', 'either')).normalize().toVar();
-  const parameters = varying(pulse).setInterpolation('flat', 'either');
-  const t = varying(nozzle.w).setInterpolation('flat', 'either');
+  const dir = p.sub(varying(eye).setInterpolation('flat')).normalize().toVar();
+  const parameters = varying(pulse).setInterpolation('flat');
+  const t = varying(nozzle.w).setInterpolation('flat');
   const radius2 = dot(p.xy, p.xy);
   const a = dot(dir.xy, dir.xy).max(1e-7).toVar();
   const b = dot(p.xy, dir.xy).toVar();
