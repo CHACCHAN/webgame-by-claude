@@ -67,7 +67,7 @@ import { LobbyLineup } from './net/LobbyLineup';
 import { LINEUP_VIEW, type LineupEntry } from './net/lineup';
 import { CinematicCamera } from './camera/CinematicCamera';
 import { PhotoCamera } from './camera/PhotoCamera';
-import { coursePlace, townPlace } from './camera/photoPlace';
+import { coursePlace, hiddenBehind, townPlace } from './camera/photoPlace';
 import { BIKE_CAMERA, CAR_CAMERA, ChaseCamera, JET_CAMERA, TANK_CAMERA, TRAIN_CAMERA } from './camera/ChaseCamera';
 import { HIDDEN_OK, clearSwing, fitFraming, hiddenShare, roadsideOccluders, swingSamples, vehicleHull, type Framing, type Occluder, type ScreenBox } from './camera/garageFit';
 import { traitsOf } from './vehicle/kinds';
@@ -289,7 +289,10 @@ const CLEAR_SAMPLES = 33, CLEAR_SWING = 1;
 const _clearPass1 = new Uint8Array(CLEAR_SAMPLES);
 const _clearEyes = new Float32Array(CLEAR_SAMPLES * 3);
 /** what the garage camera never counts as standing between it and the vehicle: the land and the road (their own rules), the forest (cleared round the camera), the traffic */
-const NOT_OCCLUDING = new Set(['trees', 'clutter', 'traffic', 'terrain-near', 'terrain-far', 'road', REFLECTED]);
+const NOT_OCCLUDING = new Set([
+  'trees', 'clutter', 'traffic', 'terrain-near', 'terrain-far', 'road', REFLECTED,
+  'city-ground', 'city-wires', 'city-ground-far', 'city-walls-far', 'city-solids-far',
+]);
 const _tip = new THREE.Vector3(), _replayVelocity = new THREE.Vector3(), _houseFrom = new THREE.Vector3();
 /** where the garage's camera stands in the town, off the street's way (rad), in the order they are preferred */
 const CITY_VIEWS = [-0.75, 0.75, -2.35, 2.35];
@@ -2127,7 +2130,10 @@ export class Game {
     }
     subject.root.visible = true;
     const { preset } = this.env, light = preset.night ? null : preset.keyDir, land = (x: number, z: number) => this.terrain.heightAt(x, z);
-    this.photo = new PhotoCamera(subject, camera, city ? townPlace(city.physics, land, (from, to) => openWay(this.physics.world, from, to), light) : coursePlace(land, this.scenery.covers, subject.root.position, light));
+    const place = city ? townPlace(city.physics, land, (from, to) => openWay(this.physics.world, from, to), light) : coursePlace(land, this.scenery.covers, subject.root.position, light);
+    // (of a train the leading car is what the picture is of)
+    place.hidden = hiddenBehind((subject.spec.train && subject.root.getObjectByName('car0')) || subject.root, city?.stream.group ?? this.scenery.group, (o) => NOT_OCCLUDING.has(o.name));
+    this.photo = new PhotoCamera(subject, camera, place);
     volume.cones = false;
     motionCut();
     return true;
