@@ -362,8 +362,9 @@ class Region:
 
 # What a corner's colour says (the vehicles' textures hold the colours): paint, gloss, matte: 1, then how much the glowing
 # part of the texture there (1 - its alpha) shines by night and always; lamps: how much of it burns with the position
-# lamp, with the brake only, with the indicator.
-PLAIN, NIGHT, ALWAYS = (1, 0, 0), (1, 1, 0), (1, 0, 1)
+# lamp, with the brake only, with the indicator. FOLD: paint inside a wheel arch's edge, where little light gets (the game's
+# street lamps throw no shadow in there).
+PLAIN, NIGHT, ALWAYS, FOLD = (1, 0, 0), (1, 1, 0), (1, 0, 1), (0.25, 0, 0)
 STEADY, BRAKE, BLINK, UNLIT = (1, 0, 0), (0, 1, 0), (0, 0, 1), (0, 0, 0)
 
 

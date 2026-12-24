@@ -385,6 +385,11 @@ def side_windows(pen, names, picture=None, frame=None, posts=(), seal=0.012, top
             pen.line(r, 0.012 if picture is not None else 2 * seal, 0.004, 1.0, closed=True)
 
 
+def sealed(pen, outline):
+    """a dark joint round a lamp, wide enough that no texel of paint reaches into it: what says 'paint' beside it says 'burns' within"""
+    pen.line(outline, 0.013, 0.006, 0.0, closed=True)
+
+
 def head_lamps(art, picture, box, burns, gain=1.15, name='head'):
     """
     The lamps in front: the picture of what is in them runs round the corner (`Art.round_corner`: box in m along from the edge
@@ -394,7 +399,7 @@ def head_lamps(art, picture, box, burns, gain=1.15, name='head'):
     for pen, chart, k, sides in art.charts():
         to = art.round_corner(chart, 'front')
         for r in art.d.outline_of(name, chart):
-            pen.fill(r, 0.03), pen.picture(picture, box, r, to, gain=gain, a=0.04), pen.line(r, 0.007, 0.006, 0.0, closed=True)
+            sealed(pen, r), pen.fill(r, 0.03), pen.picture(picture, box, r, to, gain=gain, a=0.04), pen.line(r, 0.007, 0.006, 0.0, closed=True)
         for poly, a, soft in burns:
             p = art.d.corner([(*c[:2], c[2] if len(c) > 2 else 0) for c in poly], 'front')[k]
             for m in sides if p is not None else ():
@@ -407,7 +412,7 @@ def tail_lamps(art, glass, a, bits, turn=((0.30, 0.085, 0.008), 1.0), name='tail
     """behind: a ground of red glass (its colour, how bright it burns), what shows in it [(x0, y0, x1, y1, colour, burns[, radius, soft])] in m along from the edge and heights, the indicator's own part `turn`"""
     for pen, chart, k, sides in art.charts():
         for r in art.d.outline_of(name, chart):
-            pen.fill(r, glass, a)
+            sealed(pen, r), pen.fill(r, glass, a)
         for x0, y0, x1, y1, colour, burn, *more in bits:
             r, soft = [*more, *(0.006, 0.002)[len(more):]]
             p = art.d.corner([(x0, y0, r), (x1, y0, r), (x1, y1, r), (x0, y1, r)], 'rear')[k]
@@ -425,7 +430,7 @@ def small_lamps(art):
     for name, colour, a in (('stop', (0.13, 0.004, 0.005), 1.0), ('reflector', (0.23, 0.008, 0.008), 0.0), ('blinker', (0.36, 0.12, 0.012), 0.9)):
         for pen, chart, _, _ in art.charts():
             for r in art.d.outline_of(name, chart):
-                pen.fill(r, colour, a), pen.line(r, 0.004, 0.007, 0.0, closed=True)
+                sealed(pen, r), pen.fill(r, colour, a), pen.line(r, 0.004, 0.007, 0.0, closed=True)
 
 
 def dots(pen, s, colour, box, rows=21, size=22, font='Medium', a=0.0, off=None, lines=None):

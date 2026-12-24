@@ -72,7 +72,7 @@ def surfaces(ob, colour, night):
             nt.links.new(math_('MULTIPLY', math_('MULTIPLY', t.outputs['Alpha'], sep.outputs['Red']), math_('ADD', math_('MULTIPLY', front, 5.0), 1.6)), p.inputs['Emission Strength'])
         elif kind in ('gloss', 'matte'):
             nt.links.new(t.outputs['Color'], p.inputs['Emission Color'])
-            glow = math_('ADD', math_('MULTIPLY', sep.outputs['Green'], 1.0 if night else 0.0), sep.outputs['Blue'])
+            glow = math_('ADD', math_('MULTIPLY', sep.outputs['Green'], 8.0 if night else 0.0), sep.outputs['Blue'])   # (`LAMPS.cabin` in TrafficView.ts)
             nt.links.new(math_('MULTIPLY', math_('MULTIPLY', math_('SUBTRACT', 1.0, t.outputs['Alpha']), glow), 3.0), p.inputs['Emission Strength'])
 
 

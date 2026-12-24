@@ -52,8 +52,8 @@ const DARK = 80;
 /** the shade of so many (by the quality's detail), and so near (m), is worked out by the road itself: a loop in every pixel of it, `vehicleShade.ts` (0.3 ms each in a queue at 1080p); the others have that dark patch */
 const SHADED = [2, 2, 3, 3], SHADED_TO = 60;
 
-/** the lamps as they are drawn (live numbers for a probe): glare of head lamps, tail lamps, brake lights, indicators; light on the road; the dark under a vehicle; what glows on the town's own (a taxi's lamp and display, a bus' boards and windows) */
-export const LAMPS = { head: 2.1, tail: 0.75, brake: 2.6, blink: 1.7, pool: 0.055, red: 0.03, under: 0.95, behind: 1.6, glow: 1.5 };
+/** the lamps as they are drawn (live numbers for a probe): glare of head lamps, tail lamps, brake lights, indicators; light on the road; the dark under a vehicle; what glows on the town's own (a taxi's lamp and display, a bus' boards), and how much brighter a lit cabin is than its windows by day */
+export const LAMPS = { head: 2.1, tail: 0.75, brake: 2.6, blink: 1.7, pool: 0.055, red: 0.03, under: 0.95, behind: 1.6, glow: 1.5, cabin: 8 };
 /** of a hundred taxis so many have a fare: 賃走, and no light on the roof */
 const TAKEN = 45;
 
@@ -165,7 +165,8 @@ const taken: N = step(1 - TAKEN / 100, fract(more.z.mul(13.7)));
 /**
  * One of the town's own vehicles from near. What lies on it is in its texture (`TrafficModel.skin`): paint is added where
  * the texture leaves room for it, and the corners' colours say when a place glows or burns (on what is matt or glass: by
- * night, always; on lamps: with the position lamps, with the brake, with the indicator) and how matt a matt one is.
+ * night, always; on lamps: with the position lamps, with the brake, with the indicator), how matt a matt one is and how much
+ * light gets to paint.
  */
 class TownMaterial extends Shell {
   protected readonly shine: N;
@@ -190,21 +191,22 @@ class TownMaterial extends Shell {
       return now(p);
     })();
     const nth: N = mix(floor(fract(more.z.mul(7.13)).mul(wheel.z)), taken, step(4.5, wheel.w)).mul(step(3.5, wheel.w));
-    const t: N = own.map.sample(vary(uv().add(wheel.xy.mul(nth)))).toVar(), f: N = vary(finish), tint: N = vary(paint), wet: N = wetness;
-    const skin: N = t.rgb.add(tint.xyz.mul(t.a.mul(f.x)));
+    const t: N = own.map.sample(vary(uv().add(wheel.xy.mul(nth)))).toVar(), f: N = vary(vec2(finish.x, mix(float(1), says.x, finish.x))), tint: N = vary(paint), wet: N = wetness;
+    // (f.x: here is paint; f.y: how much light gets there, less in the fold of a wheel arch's edge)
+    const skin: N = t.rgb.add(tint.xyz.mul(t.a.mul(f.x))).mul(f.y);
     // ---- lamps: red behind, white in front, amber on the side it turns to
     const z: N = positionGeometry.z, front: N = step(0, z), right: N = step(positionGeometry.x, 0);
     const turns: N = select(blink.greaterThan(1.5), float(1), select(blink.greaterThan(0.5), right, select(blink.lessThan(-0.5), float(1).sub(right), float(0))));
     const white: N = mix(vec3(HEAD_COOL.r, HEAD_COOL.g, HEAD_COOL.b), vec3(HEAD_WARM.r, HEAD_WARM.g, HEAD_WARM.b), step(0.62, more.z)).mul(2.3);
     const lamp: N = mix(vec3(0.75, 0.045, 0.03), white, front).mul(says.x.mul(burning(z)).add(says.y.mul(smoothstep(0.4, 1, tails)))).add(vec3(AMBER.r, AMBER.g, AMBER.b).mul(says.z.mul(turns).mul(1.5)));
-    const glows: N = finish.y.add(finish.z).mul(says.y.mul(heads).add(says.z)).mul(own.glow);
+    const glows: N = finish.y.add(finish.z).mul(says.y.mul(heads).mul(level('cabin')).add(says.z)).mul(own.glow);
     this.shine = vary(lamp.mul(finish.w)).mul(t.a).add(t.rgb.mul(float(1).sub(t.a)).mul(vary(glows)));
     this.colorNode = skin as never;
     this.metalnessNode = t.a.mul(f.x).mul(tint.w).mul(0.7) as never;
     this.roughnessNode = vary(finish.x.mul(0.42).add(finish.y.mul(0.07)).add(finish.z.mul(says.x.mul(0.5).add(0.24))).add(finish.w.mul(0.12))).mul(float(1).sub(wet.mul(0.25))) as never;
     // (grained black plastic throws half as much light back as a smooth thing: else it is brown in a low sun)
     this.specularIntensityNode = vary(float(1).sub(finish.z.mul(0.55))) as never;
-    this.clearcoatNode = f.x as never;
+    this.clearcoatNode = f.x.mul(f.y) as never;
     this.emissiveNode = skin.mul(fromBehind(attribute('normal', 'vec3'), positionGeometry.y)) as never;
     this.aoNode = citySky() as never;
   }
@@ -233,7 +235,7 @@ class WrapMaterial extends Shell {
     // (`place.w`: 0 at the tail … 1 at the nose)
     const front: N = vary(vec2(step(0.5, place.w), mix(tails, heads, step(0.5, place.w))));
     // (what glows by night and what always does: 1 − the alpha of either half, on the town's own vehicles only; on a taxi while it is free)
-    const glow: N = vary(vec2(heads, float(1).sub(taken.mul(four(0).w))).mul(level('glow')));
+    const glow: N = vary(vec2(heads.mul(level('cabin')), float(1).sub(taken.mul(four(0).w))).mul(level('glow')));
     this.shine = shining(skin.mul(TRAFFIC_LAMP_GAIN), front.x, m.b.mul(front.y)).add(c.rgb.mul(c.rgb).mul(float(1).sub(c.a).mul(glow.x).add(float(1).sub(m.a).mul(glow.y))));
     this.colorNode = skin.mul(mix(float(1), GLASS * TRAFFIC_LAMP_GAIN, m.b)) as never;
     this.metalnessNode = m.r.mul(tint.w).mul(0.7).add(m.g.mul(0.5)) as never;

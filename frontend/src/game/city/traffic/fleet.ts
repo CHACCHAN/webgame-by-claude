@@ -40,7 +40,8 @@ export const CLOSED = [{ x: -650, z: 625, r: 140 }, { x: -542, z: 364, r: 156 }]
  * colour named twice is twice as frequent.
  */
 export const TOWN: Kind[] = [
-  { id: 'taxi', town: true, length: 4.4, width: 1.695, mass: 1480, share: 100, parks: 0.01, wheel: 0.3, paints: ['#181a30'] },
+  { id: 'taxi', town: true, length: 4.4, width: 1.695, mass: 1480, share: 33, parks: 0, wheel: 0.3, paints: ['#181a30'] },
+  { id: 'keivan', town: true, length: 3.395, width: 1.475, mass: 1000, share: 14, wheel: 0.268, paints: ['#e9eae8', '#e9eae8', '#e9eae8', '#a9adb0'] },
 ];
 
 export const FLEET: Kind[] = RELEASED.cityfleet && TOWN.length ? TOWN : CARS;

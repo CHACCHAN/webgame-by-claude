@@ -235,10 +235,17 @@ describe('two players in one town', () => {
   });
 });
 
-/** the first vehicle that drives freely and straight on along an avenue near the middle, nobody close before it and the next crossing 70 m away */
+/** the first vehicle that drives freely and straight on along an avenue near the middle, nobody close before it and the next crossing 70 m away; and that keeps to its lane (another one, five seconds ahead, sees that) */
 function pick(A: Client, now: number) {
   const left = (c: Car) => 120 - ((((c.x * Math.sin(c.heading) + c.z * Math.cos(c.heading)) % 120) + 120) % 120);
-  return A.traffic.shown.filter((c) => c.sv > 9 && c.v > 9 && left(c) > 70 && Math.abs(Math.sin(2 * c.heading)) < 0.01 && Math.abs(c.x - 360) < 200 && Math.abs(c.z - 360) < 200 && !A.traffic.shown.some((q) => q !== c && Math.hypot(q.x - c.x, q.z - c.z) < 40 && (q.x - c.x) * Math.sin(c.heading) + (q.z - c.z) * Math.cos(c.heading) > 0)).sort((a, b) => a.key - b.key)[0] ?? (void now, undefined);
+  const free = A.traffic.shown.filter((c) => c.sv > 9 && c.v > 9 && left(c) > 70 && Math.abs(Math.sin(2 * c.heading)) < 0.01 && Math.abs(c.x - 360) < 200 && Math.abs(c.z - 360) < 200 && !A.traffic.shown.some((q) => q !== c && Math.hypot(q.x - c.x, q.z - c.z) < 40 && (q.x - c.x) * Math.sin(c.heading) + (q.z - c.z) * Math.cos(c.heading) > 0)).sort((a, b) => a.key - b.key);
+  if (!free.length) return undefined;
+  const later = new Client(360, 360);
+  later.tick(now + 5);
+  return free.find((c) => {
+    const q = later.car(c.key);
+    return q && Math.abs((q.x - c.x) * Math.cos(c.heading) - (q.z - c.z) * Math.sin(c.heading)) < 0.3;
+  });
 }
 const ahead = (c: Car, m: number): Player => ({ x: c.x + Math.sin(c.heading) * m, z: c.z + Math.cos(c.heading) * m, heading: c.heading, speed: 0, halfLength: 2.2, halfWidth: 0.9 });
 

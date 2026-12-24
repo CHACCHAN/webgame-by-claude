@@ -373,7 +373,7 @@ class Kit:
                 j = i
                 while j < len(black) and black[j] == black[i]:
                     j += 1
-                m.loft(self.skin('matte', 'dark') if black[i] else self.skin('paint', sheet), [[tuple(q) for q in out[i:j + 1]], deep[i:j + 1]], close=False, cap0=False, cap1=False)
+                m.loft(self.skin('matte', 'dark') if black[i] else self.skin('paint', sheet, FOLD), [[tuple(q) for q in out[i:j + 1]], deep[i:j + 1]], close=False, cap0=False, cap1=False)
                 i = j
         return self.take(m, mirror=True)
 
