@@ -258,7 +258,8 @@ export function RoamHud({ touch, vehicle }: { touch: boolean; vehicle: CarId }) 
         </ol>
       </div>
       <div className="rm-tc">
-        <AskedCard touch={touch} />
+        {/* (over a panel that covers the road it lies on top of that: `RoamScreen`) */}
+        {!wholePanel(panel) && <AskedCard touch={touch} />}
         <AskingPlate />
         <ResultCard />
         <div className="rm-turn">

@@ -136,13 +136,18 @@ test('free mode: into Shinjuku, the menu, the map, a sprint against somebody, an
   expect(plan).not.toBeNull();
   const { at } = await town(page), self = await page.evaluate(() => (window as any).__roam.store.getState().selfId as number);
   await other.beat(me.code, at![0] + 10, at![1]);
+  // (with the map open: what is asked lies over it)
+  await page.keyboard.press('KeyM');
+  await expect(page.locator('.roam-map')).toBeVisible(slow);
   const asked = await other.ask(me.code, self, plan);
   expect(asked.status, JSON.stringify(asked.body)).toBe(200);
   await expect(page.locator('.rm-card.asked')).toContainText(`RO${tag}`, { timeout: 60_000 });
   await expect(page.locator('.rm-card.asked')).toContainText('市街スプリント');
+  await page.locator('.rm-card.asked .yes').click({ trial: true });
   await page.keyboard.press('KeyY');
   // on the grid behind the start line, under the asker's sky, and away by the server's clock
   await expect.poll(async () => (await town(page)).battle, slow).toBe('racing');
+  await expect(page.locator('.roam-map')).toHaveCount(0);
   await expect(page.locator('.rm-battle.show .online-standings li')).toHaveCount(2, slow);
   await expect.poll(async () => (await town(page)).race, slow).toBe('racing');
   expect(await page.evaluate(() => (window as any).__game.timeOfDay)).toBe('dawn');

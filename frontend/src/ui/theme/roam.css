@@ -105,6 +105,9 @@
 
 /* top centre: what waits for an answer, then the way */
 .rm-tc { position: absolute; left: 50%; top: 2.4vh; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 0.7rem; }
+/* (asked while a panel covers the road: on top of that; the pad's cross is the panel's meanwhile) */
+.rm-over { z-index: 11; }
+.rm-tc.rm-over .k-pad { display: none; }
 .rm-turn { display: none; align-items: center; gap: 0.9rem; white-space: nowrap; }
 .rm-turn.show { display: flex; animation: var(--kf-pop) 0.25s var(--e-out) both; }
 .rt-arrow { flex: none; width: 4.2rem; height: 4.2rem; padding: 0.35rem; background: var(--cyan); clip-path: polygon(0.7rem 0, 100% 0, 100% calc(100% - 0.7rem), calc(100% - 0.7rem) 100%, 0 100%, 0 0.7rem); }

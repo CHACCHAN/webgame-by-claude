@@ -6,7 +6,7 @@ import { gameHolder } from '../GameCanvas';
 import { TouchControls } from '../hud/TouchControls';
 import { noteInput } from '../inputDevice';
 import { sfx } from '../sfx';
-import { AskPanel, SayPanel, sayNo, sayYes } from './Battle';
+import { AskedCard, AskPanel, SayPanel, sayNo, sayYes } from './Battle';
 import { BigMap } from './BigMap';
 import { closePanel, openPanel, turnDial } from './link';
 import { RoamHud } from './RoamHud';
@@ -89,6 +89,7 @@ export function RoamScreen({ touch }: { touch: boolean }) {
       {panel === 'sky' && <RoamSkyPanel touch={touch} />}
       {panel === 'keys' && <RoamKeysPanel touch={touch} />}
       {panel === 'code' && <RoamCodePanel />}
+      {wholePanel(panel) && <div className="rm-tc rm-over"><AskedCard touch={touch} /></div>}
       {touch && panel === 'none' && <TouchControls vehicleId={driven.carId} onPause={() => act('menu')} />}
       {touch && panel === 'none' && <RoamTouch horn={!CAR_SPECS[driven.carId].train} />}
     </>
