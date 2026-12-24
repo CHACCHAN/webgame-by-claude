@@ -528,11 +528,16 @@ export function CourseLoadingScreen() {
   );
 }
 
-/** Kick off a race using the current app state. */
+/** the start asked for last: a race takes up to some seconds to prepare, and one pressed again would begin twice */
+let start = 0;
+
+/** Kick off a race using the current app state (unless the screen it was asked for on is left meanwhile). */
 export async function startRaceFromState(rival?: AILevel) {
   const app = useApp.getState();
   const game = gameHolder.game;
   if (!game) return;
+  const mine = ++start;
+  app.set({ busy: 'スタートの準備をしています' });
   let ghost = null;
   try {
     if (app.mode === 'ghost' && app.ghostChoice) {
@@ -559,7 +564,12 @@ export async function startRaceFromState(rival?: AILevel) {
   const cfg = { mode: app.mode, carId: app.carId, color, rivalLevel, rivalRecord, ghost };
   // (the rival's or the ghost's vehicle may still be on its way: the busy mark shows meanwhile. The instruments come
   // with it; the race does not wait for ones that fail, `VehicleCluster` asks for them again)
-  await Promise.all([game.prepareRace(cfg), preloadCluster(app.carId).catch(() => undefined)]);
+  try {
+    await Promise.all([game.prepareRace(cfg), preloadCluster(app.carId).catch(() => undefined)]);
+  } finally {
+    if (mine === start) app.set({ busy: null });
+  }
+  if (mine !== start || useApp.getState().screen !== app.screen) return;
   game.startRace(cfg);
   app.set({ screen: 'race', result: null, rivalLine: null, paused: false });
 }

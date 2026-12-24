@@ -294,6 +294,42 @@ test('a key held down acts once: one screen further, the pause menu opened and n
   await expect(page.locator('.pause-title')).toBeHidden();
 });
 
+test('a start pressed twice begins one race, and leaving the screen takes it back', async ({ page }) => {
+  await prepare(page);
+  await page.goto('/');
+  await waitForTitle(page);
+  await page.evaluate(() => {
+    const w = window as any, g = w.__game, prepareRace = g.prepareRace.bind(g), startRace = g.startRace.bind(g);
+    // (preparing takes as long as on a machine that has not seen the vehicles yet)
+    g.prepareRace = async (cfg: unknown) => {
+      await new Promise((r) => setTimeout(r, 1500));
+      return prepareRace(cfg);
+    };
+    w.__starts = 0;
+    g.startRace = (cfg: unknown) => {
+      w.__starts++;
+      startRace(cfg);
+    };
+    w.__app.setState({ mode: 'time_attack', carId: 'hayate', carColor: null, screen: 'transmission' });
+  });
+  const starts = () => page.evaluate(() => (window as any).__starts);
+  await expect(page.locator('.choice-card.active')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.cta', { hasText: 'この車に決定' })).toBeVisible();
+  await page.waitForTimeout(4000);
+  expect(await starts()).toBe(0);
+  await page.locator('.cta', { hasText: 'この車に決定' }).click();
+  await expect(page.locator('.choice-card.active')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.busy-mark')).toContainText('スタートの準備');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => (window as any).__game.phase === 'countdown', null, { timeout: 120_000 });
+  await page.waitForTimeout(2500);
+  expect(await starts()).toBe(1);
+});
+
 test('the accelerator held over the finish line writes nothing into the name field', async ({ page }) => {
   await prepare(page);
   await page.goto('/?autodrive=1&timescale=4');
