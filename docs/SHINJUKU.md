@@ -272,16 +272,18 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
 - **Where one can walk** (`ways.ts`, in `people.worker.ts`). Along the edge of every carriageway runs a line, a sample a
   metre, and across it the strip that is free: on a pavement from the poles at the kerb to the house fronts (0.5 m kept
   from the one, 0.9 m from the other: `KERB`, `FRONT` in `told.ts`; what stands loosely in the streets stays within
-  these), a hand's breadth off the edge in a street without one, up to the middle where nobody drives through. Links lead
-  from strip to strip: painted crossings with their lights, straight on over a side street, across a quiet one. What
-  stands in the way is known at its true size (`ground.ts`: walls, rails, hedges, fences, poles, stairs, parked cars).
+  these; where a pavement is narrow people go nearer to both, and 1.2 m of it are enough for them to stay off the road),
+  a hand's breadth off the edge in a street without one, up to the middle where nobody drives through. Links lead from
+  strip to strip: painted crossings with their lights, straight on over a side street, across a quiet one. What stands in
+  the way is known at its true size (`ground.ts`: walls, rails, hedges, fences, poles, stairs, parked cars).
 - **Who walks there** (`trips.ts`). At every door dice name when a party of one to four comes out, to which door it goes,
   how fast and by which way; from that and from the lights follows where they are at any second. Nobody has to be walked
   there, so everybody works out the same, whenever he begins to listen. How they give way to each other (`ease.ts`) is a
   function of the moment too. What decides who is where is made of + − × ÷ and `Math.sqrt` only (`traffic/timetable.ts`).
 - **How many** (`places.ts`): persons a square metre of the strip, by how lively the quarter is (`towns.ts`), by the
   street's class, round the stations (`SPOTS`) and along the streets that are full on a Saturday night (`FULL`, by their
-  names). Half as many in the rain; at dawn hardly any but near a station.
+  names); on the open squares before the stations people wait for each other, talk and look at their telephones
+  (`SQUARES`). Half as many in the rain; at dawn hardly any but near a station.
 - **On the page** (`Walkers.ts`) somebody follows a curve through the half seconds that were told of him (`told.ts`: 5 s
   ahead, to 200 m round the player). While the clock stands (the photo mode) nobody moves.
 - **Vehicles** (`aside.ts`). Nobody can be hit. People look 1.3 to 2.4 s ahead; whom a vehicle would come too near to goes

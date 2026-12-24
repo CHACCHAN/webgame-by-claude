@@ -169,6 +169,7 @@ export class People {
     this.over = true;
     this.worker?.terminate();
     this.view?.dispose();
-    this.view = null;
+    this.view = this.made = null;
+    this.walkers.clear();
   }
 }
