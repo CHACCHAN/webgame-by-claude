@@ -1,12 +1,12 @@
 // Drives vehicles along the free mode's streets without a browser: does the ground carry them, what do kerbs, bridges
 // and underpasses do to them, do they get stuck?
 //   npx tsx tools/city/drive.ts [vehicles] [--km=2] [--kmh=60] [--from=x,z] [--seed=1] [--pack=<dir>] [--log] [--trace=<g>]
-//   npx tsx tools/city/drive.ts [vehicles] --structures [--kmh=60] [--near=x,z,r]
+//   npx tsx tools/city/drive.ts [vehicles] --structures [--kmh=60] [--near=x,z,r] [--workers=8]
 // A vehicle follows the road network, keeping left, turning at every few junctions. Printed: distance, mean speed, the
 // hardest knocks (g, upwards on the body), the share of time with a wheel in the air, contacts with walls, places
 // where it hung. --trace: the steps round the first knocks harder than that, wheel by wheel.
 // --structures: instead over every bridge, along every viaduct and through every underpass, from the street before it to
-// the street after it, in eight processes; the ways on which something went wrong are named.
+// the street after it, in `--workers` processes (~0.55 GB each); the ways on which something went wrong are named.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -393,7 +393,7 @@ const told = (d: Drive) => [
   d.hitAt.length && `   hit ${d.hitAt.join(' | ')}`,
 ].filter(Boolean).join('\n');
 
-const SHARDS = 8, ALL = process.argv.includes('--structures');
+const SHARDS = Math.max(1, +opt('workers', '8')), ALL = process.argv.includes('--structures');
 if (ALL && !process.env.SHARD && !TRACE && !LOG) {
   // every way with every vehicle, shared out over some processes
   const t0 = performance.now(), parts = await Promise.all(Array.from({ length: SHARDS }, (_, k) => new Promise<string>((ok, bad) => {

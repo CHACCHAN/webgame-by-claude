@@ -1,7 +1,7 @@
 // Goes along every street of a pack, at every level and on its outer lanes too, and asks what a vehicle would ask: does
 // the ground go on, without a hole and without a step, at the height the network says, and does nothing stand in the way
 // that a vehicle would run into? `drive.ts` drives a vehicle along a few of them; this looks at all of them.
-//   npx tsx tools/city/ride.ts [--pack=<dir>] [--list=12] [--level=1] [--near=x,z,r] [--walk] [--out=<all faults.json>]
+//   npx tsx tools/city/ride.ts [--pack=<dir>] [--list=12] [--level=1] [--near=x,z,r] [--walk] [--out=<all faults.json>] [--workers=8]
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -16,7 +16,7 @@ import { Track } from '../../src/game/track/Track';
 import { initRapier } from '../../src/game/vehicle/PhysicsWorld';
 
 const opt = (n: string, d: string) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
-const PACK = opt('pack', path.join(path.dirname(fileURLToPath(import.meta.url)), '../../public/city/shinjuku')), SHARDS = 8, WALK = process.argv.includes('--walk');
+const PACK = opt('pack', path.join(path.dirname(fileURLToPath(import.meta.url)), '../../public/city/shinjuku')), SHARDS = Math.max(1, +opt('workers', '8')), WALK = process.argv.includes('--walk');
 
 /** a place where something is wrong, on street `s` */
 interface Fault { what: string; x: number; z: number; y: number; by: number; s: number; level: number; off: number; text: string }

@@ -244,7 +244,7 @@ function shard(k: number, n: number) {
 
 if (process.argv[2] === 'shard') shard(+process.argv[3], +process.argv[4]);
 else if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const n = Math.min(8, Math.max(2, Math.floor(cpus().length / 2)));
+  const n = +(process.env.CITY_WORKERS || Math.min(8, Math.max(2, Math.floor(cpus().length / 2))));
   const jobs = Array.from({ length: n }, (_, k) => new Promise<void>((ok, bad) => {
     const c = spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), 'shard', `${k}`, `${n}`], { stdio: 'inherit' });
     c.on('exit', (code) => (code ? bad(new Error(`shard ${k}: ${code}`)) : ok()));
