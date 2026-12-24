@@ -9,12 +9,13 @@ import path from 'node:path';
 import { FLOOR, KIND, NONE, SIDE_POINTS, type Border, type Floor, type Line, type Part } from '../../src/game/city/format';
 import { despeckle, tidy, trace } from './arcs';
 import { AREA, TILE } from './area';
-import { Pieces, bearings, type Cells } from './bearings';
+import { Pieces, Under, bearings, type Cells } from './bearings';
 import { ASIDE, Joints, jointsOf, jointsUnder, pieces, type Joint, type Stepped } from './cliffs';
 import { Files, boxOf, cover, windowOf, type Item, type Window } from './cover';
 import { bandsOf, paintExpressway } from './express';
 import { readLows } from './land';
 import type { Edge, Rail } from './network';
+import { railway } from './railway';
 import { Grid } from './raster';
 import { SPAN, Strips, along, groundNodes, place, readSpans, type Laid } from './spans';
 import type { TileGround } from './tiles';
@@ -286,6 +287,7 @@ export class Lattice {
 }
 
 const BLOCK = 512, MARGIN = 48;
+/** `share`: how much of each cell the strips take, drawn out a little beyond the lines */
 interface Block { a: number; b: number; v: Window; kinds: Uint8Array; share: Uint8Array }
 /** a carriageway on a bridge the labels do not show (`deckways.json`); `across`: neither pavement nor island is in it */
 interface Way { ring: number[]; across: boolean }
@@ -328,7 +330,8 @@ function cells(g: Group, box: number[], stock: Stock, files: Files, ways: Map<nu
       if (kinds[k] === KIND.air && more[k] >= 128 && off > -0.4 && off < 1.6 && u > -e.l - ASIDE && u < e.r + ASIDE) kinds[k] = KIND.void;
     }
   }
-  return { a, b, v, kinds, share };
+  // (its sides run on as they are to the lines it ends at: what lies beyond them counts)
+  return { a, b, v, kinds, share: more };
 }
 
 /** a floor's heights: its strips' profiles laid out to both sides, ironed, and bent to meet the ground at its lines */
@@ -486,6 +489,8 @@ function make() {
     return ((lattice[k] * (1 - a) + lattice[k + 1] * a) * (1 - b) + (lattice[k + GX] * (1 - a) + lattice[k + GX + 1] * a) * b) / 100;
   };
   tunnels(stock, groups, laid, ground, new Pieces(stock.zone, tile), log);
+  const decks = new Strips(stock.strips.filter((s) => s.t <= FLOOR.rail).map((s) => s.s), 3);
+  railway(stock, new Under(files, stock, decks), decks, new Pieces(stock.zone, tile), process.env.CITY_SRC, log);
   const out = [...tiles.values()].sort((a, b) => a.j - b.j || a.i - b.i);
   writeFileSync(path.join(work, 'floors.ndjson'), out.map((t) => JSON.stringify(t)).join('\n') + '\n');
   const parts = out.flatMap((t) => t.parts), points = out.reduce((s, t) => s + t.floors.reduce((q, f) => q + f.borders.reduce((r, b) => r + b.pts.length / 2, 0), 0), 0);

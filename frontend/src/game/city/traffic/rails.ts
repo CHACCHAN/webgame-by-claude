@@ -97,7 +97,7 @@ function join(w: Walk, q: Piece, last: boolean) {
     const k = 3 * (last ? n - 1 - i : i);
     if (i === 0 && w.pts.length) continue;
     w.pts.push(q.pts[k], q.pts[k + 1], q.pts[k + 2]);
-    w.on.push(q.level > 0 ? 1 : 0);
+    w.on.push(q.level > 0 ? 1 : q.level < 0 ? 2 : 0);
   }
   const e = 3 * (last ? 0 : n - 1);
   w.end = [q.pts[e], q.pts[e + 1], q.pts[e + 2]];

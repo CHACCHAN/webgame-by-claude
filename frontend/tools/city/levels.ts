@@ -414,13 +414,46 @@ for (const c of gates) flat.put(ends(c).n, ends(c).c, 0, 0);
 // (the two carriageways of one bridge)
 const halves = new Rows(), pairs = besides((e) => e.level > 0 && e.cls !== 'rail' && strips.has(e.id) && e.cls !== 'motorway', (a, b) => a.level === b.level && a.name === b.name && a.name !== '', 2.5);
 for (const p of pairs) halves.put([p.n, p.a, p.b], [1, p.t - 1, -p.t], 0, 0);
-const system = new System([rows, limits, flat, halves], px, pz);
+// (tracks side by side on one bed)
+const beds = new Rows(), abreast: { n: number; a: number; b: number; t: number }[] = [];
+{
+  const S = 16, cells = new Map<number, [number, number][]>(), key = (x: number, z: number) => (Math.floor(z / S) + 512) * 1024 + Math.floor(x / S) + 512, list = edges.filter((e) => e.cls === 'rail' && e.level === 0);
+  for (const e of list) profile[e.id].at.forEach((p, k) => k + 1 < profile[e.id].at.length && (cells.get(key(p.x, p.z)) ?? cells.set(key(p.x, p.z), []).get(key(p.x, p.z))!).push([e.id, k]));
+  for (const e of list) profile[e.id].at.forEach((p, k) => {
+    for (const side of [1, -1]) {
+      let best: (typeof abreast)[number] | null = null, near = 5.6;
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) for (const [f, q] of cells.get(key(p.x + a * S, p.z + b * S)) ?? []) {
+        if (f === e.id || !!edges[f].tram !== !!e.tram) continue;
+        const A = profile[f].at[q], B = profile[f].at[q + 1], dx = B.x - A.x, dz = B.z - A.z, l2 = dx * dx + dz * dz || 1, t = ((p.x - A.x) * dx + (p.z - A.z) * dz) / l2;
+        if (t < -0.01 || t > 1.01 || Math.abs(dx * p.dx + dz * p.dz) / Math.sqrt(l2) < 0.97) continue;
+        const off = ((A.x + dx * t - p.x) * -p.dz + (A.z + dz * t - p.z) * p.dx) * side;
+        if (off > 0.05 && off < near) (near = off), (best = { n: profile[e.id].i[k], a: profile[f].i[q], b: profile[f].i[q + 1], t });
+      }
+      if (best) abreast.push(best), beds.put([best.n, best.a, best.b], [1, best.t - 1, -best.t], 0, 0);
+    }
+  });
+}
+const system = new System([rows, limits, flat, halves, beds], px, pz);
 log(`${crossings.length} crossings on two levels; ${(system.size / 1e6).toFixed(1)} million numbers to a solution`);
 system.solve(want, weight, h);
+{
+  // a track climbs far less than the model does where a street's deck, a forecourt or a station lies over it: what the
+  // model shows well over the track's own course is none of its ground
+  const own = weight.slice(), tracks = edges.filter((e) => e.cls === 'rail' && e.level === 0).flatMap((e) => [...profile[e.id].i]).filter((n) => own[n] > 0.004);
+  let left = 0;
+  for (let round = 0; round < 5; round++) {
+    left = 0;
+    for (const n of tracks) (weight[n] = said[n] - h[n] > (round < 2 ? 1 : 0.6) ? 0.002 : own[n]), (left += weight[n] < own[n] ? 1 : 0);
+    system.solve(want, weight, h);
+  }
+  log(`${left} of ${tracks.length} heights along the tracks are of something that lies over them`);
+}
 let two = 0;
 pairs.forEach((p, k) => apartBy(p) < 2 && ((halves.w[k] = TIE), two++));
+let level = 0;
+abreast.forEach((p, k) => apartBy(p) < 1.3 && ((beds.w[k] = 2), level++));
 system.solve(want, weight, h);
-log(`profiles solved; ${two} of ${pairs.length} heights tied to the other half of their bridge`);
+log(`profiles solved; ${two} of ${pairs.length} heights tied to the other half of their bridge, ${level} of ${abreast.length} to the track beside`);
 // (a bridge that the model does not know as one, over a passage or a covered stream, lies as it says)
 for (const e of edges) if (e.level > 0 && e.cls !== 'motorway' && e.cls !== 'rail') {
   const { i } = profile[e.id], near = [...i].filter((n) => Math.abs(said[n] - h[n]) < 0.9);

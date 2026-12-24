@@ -32,7 +32,9 @@ const HALFWAY = 6;
 export const daylightOf = (fronts: readonly Front[]) => (x: number, z: number): number => {
   let best = 0;
   for (const { x: X, z: Z, dx, dz, open } of fronts) {
-    const px = x - X, pz = z - Z, in_ = Math.max(0, px * dx + pz * dz), u = pz * dx - px * dz, side = Math.max(0, open[0].from - u, u - open[open.length - 1].to);
+    const px = x - X, pz = z - Z, along = px * dx + pz * dz, in_ = Math.max(0, along), u = pz * dx - px * dz, side = Math.max(0, open[0].from - u, u - open[open.length - 1].to);
+    // (a place before a mouth lies in the tunnel that ends across from it: that one has a mouth of its own)
+    if (along < -3) continue;
     best = Math.max(best, 1 / (1 + (in_ * in_ + side * side) / (HALFWAY * HALFWAY)));
   }
   return best;

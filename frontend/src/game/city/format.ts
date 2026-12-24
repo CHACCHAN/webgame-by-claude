@@ -255,15 +255,15 @@ export const PART = {
   portal: 6,
   /** a sign with the clearance over the road, its middle; p = heading (it faces that way), the clearance (dm) */
   clearance: 7,
-  /** two rails and what they lie on; p = gauge (cm), 0 on ballast, 1 on a bridge's sleepers, 2 in a street; */
+  /** a track's rails, the points their upper edge between them; p = gauge (cm), 1 = on a bridge */
   rails: 8,
   /** a mast of the overhead line, foot; p = heading across the tracks, its height (dm), 0 a pole, 1 a lattice */
   mast: 9,
-  /** the beam between two masts; p = 0 a tube, 1 a lattice */
+  /** what holds the wires over the tracks, from end to end: p = 0 a tube between two masts, 1 a lattice, 2 the bracket of a single mast (its first point); then per wire where it hangs (0 … 255 along it), how far below it the contact wire is (1/20 m) and how far over that the messenger wire (cm) */
   span: 10,
-  /** overhead wire along a track: the contact wire's points; p = the hangers' height (dm) */
+  /** overhead wire along a track: the contact wire's points; p = 1 with a messenger wire: then per point how far over it that is (cm); 0 the contact wire alone (a tram's) */
   wire: 11,
-  /** a platform's edge line … (its outline, closed); p = 1 with a roof */
+  /** a platform: rows across it, each its left and its right edge; p = 1 where a track runs along the left edges, the right ones, 1 with a roof, the platform's whole length (dm), then per row how far along it is (dm) */
   platform: 12,
   /** where a road ends at a tunnel that is not open: its middle; p = heading of the way out (what closes it faces that way), half the road's width (dm), the height of the wall behind (dm; 0: none, there it is barriers only) */
   closed: 13,
@@ -280,6 +280,8 @@ export const PART = {
   nose: 17,
   /** a sign over the expressway's lanes, its post at the deck's edge; p = heading it faces, index into the city's guide signs, 0 the whole board of that cell, 1 its upper one, 2 its lower one */
   guide: 18,
+  /** where tracks go into a tunnel: the middle of its front, at the rails' height; p = heading into it, then per opening from where to where it goes to the right of that middle (dm) and how much higher its rails lie than the point (cm) */
+  burrow: 19,
 } as const;
 /** what closes the edges of a bridge: a wall with a rail on it, railings, a wall with a net on it (over tracks) */
 export const EDGE = { wall: 0, railings: 1, net: 2 } as const;

@@ -113,13 +113,15 @@ const near = (x: number, z: number) => {
   for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (tiles.has((j + b) * TX + i + a)) return true;
   return false;
 };
+/** the lines whose trains go on through their tunnels (the others' tracks under the ground lead nowhere here) */
+const CARRIED = /^中央(本|緩行)線$/;
 const railNames: string[] = [''];
 const index: CityIndex & { stamp: string } = {
   format: FORMAT, stamp: '', sheets,
   towns: json('towns.json'),
   border: json<{ outer: number[][] }>('ward.json').outer.map((r) => r.map((v) => Math.round(v * 10) / 10)),
   under: json<(Under & { edges: number[] })[]>('under.json').map(({ edges: _, ...u }) => ({ ...u, pts: u.pts.map((v) => Math.round(v * 100) / 100) })),
-  tracks: profiles.rails.filter((r) => r.level >= 0 && !(r.name === '' && r.length < 12)).filter((r) => near(r.line[0], r.line[1]) || near(r.line.at(-2)!, r.line.at(-1)!)).map((r) => {
+  tracks: profiles.rails.filter((r) => (r.level >= 0 || CARRIED.test(r.name)) && !(r.name === '' && r.length < 12)).filter((r) => near(r.line[0], r.line[1]) || near(r.line.at(-2)!, r.line.at(-1)!)).map((r) => {
     let n = railNames.indexOf(r.name);
     if (n < 0) n = railNames.push(r.name) - 1;
     // (heights were found at even steps along the line: the line is taken at the same places)
