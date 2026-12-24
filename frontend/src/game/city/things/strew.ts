@@ -44,21 +44,27 @@ export class Ground {
   private readonly from = new Uint32Array(Ground.N * Ground.N + 1);
   private readonly list: Uint32Array;
   constructor(private readonly m: Mesh2) {
-    const { N } = Ground, step = (TILE * 100) / N, n = m.kind.length, box = new Int16Array(4 * n), clamp = (v: number) => Math.min(N - 1, Math.max(0, Math.floor(v / step)));
-    for (let t = 0; t < n; t++) {
-      const a = m.tri[3 * t], b = m.tri[3 * t + 1], c = m.tri[3 * t + 2], { x, z } = m;
-      box[4 * t] = clamp(Math.min(x[a], x[b], x[c])), box[4 * t + 1] = clamp(Math.max(x[a], x[b], x[c])), box[4 * t + 2] = clamp(Math.min(z[a], z[b], z[c])), box[4 * t + 3] = clamp(Math.max(z[a], z[b], z[c]));
-      for (let j = box[4 * t + 2]; j <= box[4 * t + 3]; j++) for (let i = box[4 * t]; i <= box[4 * t + 1]; i++) this.from[j * N + i + 1]++;
+    const { N } = Ground, { x, z, tri } = m, { from } = this, n = m.kind.length, step = (TILE * 100) / N, box = new Uint8Array(4 * n);
+    const cell = (v: number) => (v < step ? 0 : Math.min(N - 1, (v / step) | 0));
+    for (let t = 0, p = 0; t < n; t++, p += 3) {
+      const a = tri[p], b = tri[p + 1], c = tri[p + 2], xa = x[a], xb = x[b], xc = x[c], za = z[a], zb = z[b], zc = z[c], o = 4 * t;
+      const i0 = (box[o] = cell(xa < xb ? (xa < xc ? xa : xc) : xb < xc ? xb : xc)), i1 = (box[o + 1] = cell(xa > xb ? (xa > xc ? xa : xc) : xb > xc ? xb : xc));
+      const j0 = (box[o + 2] = cell(za < zb ? (za < zc ? za : zc) : zb < zc ? zb : zc)), j1 = (box[o + 3] = cell(za > zb ? (za > zc ? za : zc) : zb > zc ? zb : zc));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) from[j * N + i + 1]++;
     }
-    for (let i = 0; i < N * N; i++) this.from[i + 1] += this.from[i];
-    this.list = new Uint32Array(this.from[N * N]);
-    const at = this.from.slice(0, N * N);
-    for (let t = 0; t < n; t++) for (let j = box[4 * t + 2]; j <= box[4 * t + 3]; j++) for (let i = box[4 * t]; i <= box[4 * t + 1]; i++) this.list[at[j * N + i]++] = t;
+    for (let i = 0; i < N * N; i++) from[i + 1] += from[i];
+    const list = (this.list = new Uint32Array(from[N * N])), at = from.slice(0, N * N);
+    for (let t = 0, o = 0; t < n; t++, o += 4) for (let j = box[o + 2], i0 = box[o], i1 = box[o + 1], j1 = box[o + 3]; j <= j1; j++) for (let i = i0; i <= i1; i++) list[at[j * N + i]++] = t;
   }
   /** the triangle found last, and where in it */
   private last = 0;
   private u = 0;
   private v = 0;
+  /** the triangle whose corners' heights (cm) these are */
+  private known = -1;
+  private ya = 0;
+  private yb = 0;
+  private yc = 0;
   /** the kind of ground at a place, −1 outside of the tile */
   kind(X: number, Z: number): number {
     if (X < 0 || Z < 0 || X >= TILE || Z >= TILE) return -1;
@@ -71,8 +77,11 @@ export class Ground {
   }
   /** the height (m) of the place asked for last */
   get y(): number {
-    const { y, tri, kind } = this.m, t = this.last, k = kind[t], [a, b, c] = [tri[3 * t], tri[3 * t + 1], tri[3 * t + 2]], ya = y[a] + this.m.raise(a, k), yb = y[b] + this.m.raise(b, k), yc = y[c] + this.m.raise(c, k);
-    return (ya + (yb - ya) * this.u + (yc - ya) * this.v) / 100;
+    if (this.known !== this.last) {
+      const { m, last } = this, { y, tri } = m, k = m.kind[last], a = tri[3 * last], b = tri[3 * last + 1], c = tri[3 * last + 2];
+      (this.known = last), (this.ya = y[a] + m.raise(a, k)), (this.yb = y[b] + m.raise(b, k)), (this.yc = y[c] + m.raise(c, k));
+    }
+    return (this.ya + (this.yb - this.ya) * this.u + (this.yc - this.ya) * this.v) / 100;
   }
   private within(t: number, px: number, pz: number): boolean {
     const { x, z, tri } = this.m, a = tri[3 * t], b = tri[3 * t + 1], c = tri[3 * t + 2], ax = x[a], az = z[a], ex = x[b] - ax, ez = z[b] - az, fx = x[c] - ax, fz = z[c] - az, D = ex * fz - ez * fx;
@@ -87,6 +96,8 @@ export class Ground {
 /** a rectangle on the ground: its middle, sine and cosine of its heading, half its width (across) and its length (ahead); when it is taken */
 interface Rect { x: number; z: number; s: number; c: number; w: number; l: number; when: number }
 const rect = (x: number, z: number, turn: number, w: number, l: number, when: number = WHEN.always): Rect => ({ x, z, s: Math.sin(turn), c: Math.cos(turn), w: w / 2, l: l / 2, when });
+/** the same round a stretch from a to b, `w` wide and `more` longer than it */
+const along = (ax: number, az: number, dx: number, dz: number, L: number, w: number, more: number): Rect => ({ x: ax + dx / 2, z: az + dz / 2, s: dx / L, c: dz / L, w: w / 2, l: (L + more) / 2, when: WHEN.always });
 /** whether two of them lie apart, by the sides of the one */
 const apart = (a: Rect, b: Rect) => {
   const dx = b.x - a.x, dz = b.z - a.z, r = dx * a.c - dz * a.s, f = dx * a.s + dz * a.c, c = Math.abs(a.c * b.c + a.s * b.s), s = Math.abs(a.s * b.c - a.c * b.s);
@@ -114,7 +125,7 @@ class Room {
   private readonly rects: Rect[] = [];
   private readonly walls: number[] = [];
   private readonly posts: number[] = [];
-  /** the edges of the triangles of tactile paving and crossings: per edge its normal (inwards) and what lies on it */
+  /** the triangles of tactile paving and crossings: their corners (x, z), run round the same way */
   private readonly laid: number[] = [];
   private readonly rectsAt = new Chains();
   private readonly wallsAt = new Chains();
@@ -125,11 +136,12 @@ class Room {
     this.rectsAt.add(this.rects.push(r) - 1, r.x - w, r.z - l, r.x + w, r.z + l);
   }
   wall(ax: number, az: number, bx: number, bz: number) {
-    const n = this.walls.length, j0 = cell(Math.min(az, bz)), j1 = cell(Math.max(az, bz)), part = (z: number) => ax + (bx - ax) * Math.min(1, Math.max(0, (z - az) / (bz - az)));
+    const n = this.walls.length, j0 = cell(Math.min(az, bz)), j1 = cell(Math.max(az, bz));
     this.walls.push(ax, az, bx, bz);
+    if (j0 === j1) return this.wallsAt.add(n, Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz));
     // (row by row: a long wall aslant is in the cells it runs through)
-    if (j0 === j1) this.wallsAt.add(n, Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz));
-    else for (let j = j0; j <= j1; j++) {
+    const part = (z: number) => ax + (bx - ax) * Math.min(1, Math.max(0, (z - az) / (bz - az)));
+    for (let j = j0; j <= j1; j++) {
       const p = part(j * CELL), q = part((j + 1) * CELL), z = (j + 0.5) * CELL;
       this.wallsAt.add(n, Math.min(p, q), z, Math.max(p, q), z);
     }
@@ -145,8 +157,9 @@ class Room {
     for (let t = 0; t < index.length; t += 3) {
       const i = index[t], mark = area[4 * i + 1];
       if (mark !== MARK.guide && mark !== MARK.warn && mark !== MARK.stripe) continue;
-      const j = index[t + 1], k = index[t + 2], ax = pos[3 * i], az = pos[3 * i + 2], bx = pos[3 * j], bz = pos[3 * j + 2], cx = pos[3 * k], cz = pos[3 * k + 2], s = (bx - ax) * (cz - az) - (bz - az) * (cx - ax) > 0 ? 1 : -1, n = laid.length;
-      edge(laid, ax, az, bx, bz, s), edge(laid, bx, bz, cx, cz, s), edge(laid, cx, cz, ax, az, s);
+      const j = index[t + 1], k = index[t + 2], ax = pos[3 * i], az = pos[3 * i + 2], bx = pos[3 * j], bz = pos[3 * j + 2], cx = pos[3 * k], cz = pos[3 * k + 2], n = laid.length;
+      if ((bx - ax) * (cz - az) - (bz - az) * (cx - ax) > 0) laid.push(ax, az, bx, bz, cx, cz);
+      else laid.push(ax, az, cx, cz, bx, bz);
       this.laidAt.add(n, Math.min(ax, bx, cx) - CLEAR, Math.min(az, bz, cz) - CLEAR, Math.max(ax, bx, cx) + CLEAR, Math.max(az, bz, cz) + CLEAR);
     }
   }
@@ -154,8 +167,8 @@ class Room {
   clear(x: number, z: number) {
     const { laid } = this, { head, next, item } = this.laidAt;
     for (let e = head[cell(z) * ACROSS + cell(x)]; e >= 0; e = next[e]) {
-      const n = item[e];
-      if (laid[n] * x + laid[n + 1] * z >= laid[n + 2] && laid[n + 3] * x + laid[n + 4] * z >= laid[n + 5] && laid[n + 6] * x + laid[n + 7] * z >= laid[n + 8]) return false;
+      const n = item[e], ax = laid[n], az = laid[n + 1], bx = laid[n + 2], bz = laid[n + 3], cx = laid[n + 4], cz = laid[n + 5];
+      if (inside(ax, az, bx, bz, x, z) && inside(bx, bz, cx, cz, x, z) && inside(cx, cz, ax, az, x, z)) return false;
     }
     return true;
   }
@@ -187,23 +200,27 @@ class Room {
 }
 /** m: kept from a post, and from the yellow blocks and the stripes of a crossing */
 const POST = 0.06, CLEAR = 0.12;
-/** an edge as the line a point must not have passed: n·p ≥ d, `CLEAR` outside of it (`s`: which side is inside) */
-function edge(to: number[], ax: number, az: number, bx: number, bz: number, s: number) {
-  const L = Math.hypot(bx - ax, bz - az) || 1, nx = (-s * (bz - az)) / L, nz = (s * (bx - ax)) / L;
-  to.push(nx, nz, nx * ax + nz * az - CLEAR);
+/** is a place inside of the edge from a to b, or `CLEAR` outside of it at most? (squared: no root for each) */
+function inside(ax: number, az: number, bx: number, bz: number, x: number, z: number) {
+  const ex = bx - ax, ez = bz - az, o = ex * (z - az) - ez * (x - ax);
+  return o >= 0 || o * o <= CLEAR * CLEAR * (ex * ex + ez * ez);
 }
 /** does a wall run through the rectangle? */
 function crosses(r: Rect, ax: number, az: number, bx: number, bz: number) {
-  const pa = (ax - r.x) * r.c - (az - r.z) * r.s, qa = (ax - r.x) * r.s + (az - r.z) * r.c, pb = (bx - r.x) * r.c - (bz - r.z) * r.s, qb = (bx - r.x) * r.s + (bz - r.z) * r.c;
+  // (its ends across and ahead of the rectangle's middle; most lie wholly on one side of it)
+  const pa = (ax - r.x) * r.c - (az - r.z) * r.s, pb = (bx - r.x) * r.c - (bz - r.z) * r.s;
+  if ((pa >= r.w && pb >= r.w) || (pa <= -r.w && pb <= -r.w)) return false;
+  const qa = (ax - r.x) * r.s + (az - r.z) * r.c, qb = (bx - r.x) * r.s + (bz - r.z) * r.c;
+  if ((qa >= r.l && qb >= r.l) || (qa <= -r.l && qb <= -r.l)) return false;
   let t0 = 0, t1 = 1;
-  for (const [p, q, h] of [[pa, pb, r.w], [qa, qb, r.l]]) {
-    const d = q - p;
-    if (Math.abs(d) < 1e-9) {
-      if (Math.abs(p) >= h) return false;
-      continue;
-    }
-    const a = (-h - p) / d, b = (h - p) / d;
-    (t0 = Math.max(t0, Math.min(a, b))), (t1 = Math.min(t1, Math.max(a, b)));
+  const d = pb - pa, e = qb - qa;
+  if (Math.abs(d) >= 1e-9) {
+    const p = (-r.w - pa) / d, q = (r.w - pa) / d;
+    (t0 = Math.max(t0, Math.min(p, q))), (t1 = Math.min(t1, Math.max(p, q)));
+  }
+  if (Math.abs(e) >= 1e-9) {
+    const p = (-r.l - qa) / e, q = (r.l - qa) / e;
+    (t0 = Math.max(t0, Math.min(p, q))), (t1 = Math.min(t1, Math.max(p, q)));
   }
   return t0 < t1;
 }
@@ -294,8 +311,8 @@ class Strewer {
       if (r.level !== LEVEL.ground || r.t === RUN.wires) continue;
       const half = r.t === RUN.hedge ? Math.max(0.3, r.p / 20) : 0.05;
       for (let i = 2; i < r.pts.length; i += 2) {
-        const ax = r.pts[i - 2] / 100, az = r.pts[i - 1] / 100, dx = r.pts[i] / 100 - ax, dz = r.pts[i + 1] / 100 - az, L = Math.hypot(dx, dz);
-        if (L > 0.05) room.take(rect(ax + dx / 2, az + dz / 2, Math.atan2(dx, dz), 2 * half + 0.06, L + 0.1));
+        const ax = r.pts[i - 2] / 100, az = r.pts[i - 1] / 100, dx = r.pts[i] / 100 - ax, dz = r.pts[i + 1] / 100 - az, L = Math.sqrt(dx * dx + dz * dz);
+        if (L > 0.05) room.take(along(ax, az, dx, dz, L, 2 * half + 0.06, 0.1));
       }
     }
     for (const b of tile.borders) {
@@ -333,9 +350,9 @@ class Strewer {
   }
   /** Sets one down, if there is room: its middle, the way it faces. Says where in the list it is, −1 where it could not stand. */
   private put(name: keyof typeof THING, x: number, z: number, turn: number, d: Dice, q: Ask = {}): number {
-    const kind = THING[name], K = KINDS[kind], scale = q.scale ?? 1, on = q.on ?? OWN | PAVED, [w, l] = q.room ?? [K.size[0] * scale, K.size[2] * scale], share = q.share ?? d.next(), look = q.look ?? 0;
+    const kind = THING[name], K = KINDS[kind], scale = q.scale ?? 1, on = q.on ?? OWN | PAVED, w = q.room ? q.room[0] : K.size[0] * scale, l = q.room ? q.room[1] : K.size[2] * scale, share = q.share ?? d.next(), look = q.look ?? 0;
     if (this.out.length >= MOST * PUT || Math.min(x, z, TILE - x, TILE - z) < SIDE) return -1;
-    const s = Math.sin(turn), c = Math.cos(turn), g = this.ground, up = q.lift ?? 0, when = q.when ?? WHEN.always, r = rect(x, z, turn, w, l, when), { high } = this;
+    const s = Math.sin(turn), c = Math.cos(turn), g = this.ground, up = q.lift ?? 0, when = q.when ?? WHEN.always, r: Rect = { x, z, s, c, w: w / 2, l: l / 2, when }, { high } = this;
     if (!up && !this.room.free(r)) return -1;
     // the ground under it: at its corners and between them, one plane, nowhere what it must not stand on
     const n = Math.max(2, Math.ceil(w / 0.4)), m = Math.max(2, Math.ceil(l / 0.4));

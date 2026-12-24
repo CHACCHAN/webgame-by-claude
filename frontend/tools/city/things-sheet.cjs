@@ -1,22 +1,32 @@
 // The two sheets of the loose things in Shinjuku's streets (`src/game/city/things/`), in the game's own picture, on the
 // GPU and on a build with `VITE_CITYTHINGS=1`:
 //   URL=http://127.0.0.1:4173/ node tools/city/things-sheet.cjs kinds <out.jpg>     every kind close to, by day and by night
-//   URL=… node tools/city/things-sheet.cjs streets <out.jpg> <views.json>           streets without and with them
+//   URL=… node tools/city/things-sheet.cjs streets <out.jpg> [views.json]           six streets without and with them
 // A view is [label, time of day, [x, up, z], [x, up, z], optional 'road' | 'walk']: from, at (m), and the ground the eye
 // goes to the nearest open place of. Env: QUALITY (ultra), SET (JSON merged into the settings), QUERY ('?webgl=1'),
-// ONLY=<rows, from 0>, AT=x,z,heading (where the kinds are laid out), RAW=<dir> (also keeps the single pictures).
+// ONLY=<rows, from 0>, AT=x,z,heading (where the kinds are laid out by day and by night), RAW=<dir> (also keeps the
+// single pictures).
 const { chromium, executablePath } = require('../browser.cjs');
 const sharp = require('sharp');
 const fs = require('fs');
 const path = require('path');
 
 const [what, OUT, list] = process.argv.slice(2);
-if (!['kinds', 'streets'].includes(what) || !OUT || (what === 'streets' && !list)) {
-  console.error('usage: node tools/city/things-sheet.cjs kinds <out.jpg> | streets <out.jpg> <views.json>');
+if (!['kinds', 'streets'].includes(what) || !OUT) {
+  console.error('usage: node tools/city/things-sheet.cjs kinds <out.jpg> | streets <out.jpg> [views.json]');
   process.exit(1);
 }
 const W = 1280, H = 720, SET = process.env.SET ? JSON.parse(process.env.SET) : {}, RAW = process.env.RAW, ONLY = process.env.ONLY?.split(',').map(Number);
-const [X, Z, HEAD] = (process.env.AT || '-571.5,751.5,-2.92').split(',').map(Number);
+/** where the kinds are laid out: the first in the morning's sun (西新宿一丁目), the second among lit shops (歌舞伎町一丁目) */
+const PLACE = process.env.AT ? Array(2).fill(process.env.AT.split(',').map(Number)) : [[-998, 726, 5.11], [-571.5, 751.5, -2.92]];
+const STREETS = [
+  ['新宿二丁目', 'dawn', [-154.7, 1.35, 1140.9], [-188.9, 1.1, 1120.3]],
+  ['上落合三丁目', 'dawn', [-2474.8, 1.35, -1370.3], [-2514.8, 1.1, -1371.1]],
+  ['歌舞伎町二丁目', 'night', [-603.6, 1.35, 373.6], [-564.4, 1.1, 381.8]],
+  ['新宿三丁目', 'night', [-739.3, 1.35, 811.4], [-756.9, 1.1, 847.3]],
+  ['大久保一丁目', 'rain', [-618.3, 1.35, -127.3], [-621.5, 1.1, -87.4]],
+  ['百人町一丁目', 'rain', [-1136.3, 1.35, 15.6], [-1128.8, 1.1, -23.7]],
+];
 
 /** the kinds in rows, as they stand together in a street: [kind, look, m to the right, m away, turned by, m up, size]; how far the eye stands off, and how high */
 const ROWS = [
@@ -63,21 +73,21 @@ const TIMES = { dawn: '朝', night: '夜', rain: '雨' };
   const rows = [];
   if (what === 'kinds') {
     const now = ROWS.filter((_, i) => !ONLY || ONLY.includes(i));
-    await page.evaluate(async ([x, z, head]) => {
-      const g = window.__game, V = g.camera.position.constructor, frames = (n) => new Promise((r) => { const go = () => (n-- > 0 ? requestAnimationFrame(go) : r()); go(); }), y = g.terrain.heightAt(x, z);
-      g.setPaused(false), (g.spy = { from: new V(x, y + 2, z), at: new V(x + Math.sin(head), y + 1.5, z + Math.cos(head)) });
-      await frames(3);
-      await g.city.gather(x, z, g.city.quality.reach.near);
-      await frames(60);
-      // the town's own things and what drives and is parked there make room; the car stands behind the row, for its size
-      for (const { t } of [...g.city.things.tiles.values()]) g.city.things.remove(t);
-      g.city.life.group.visible = false;
-      const [cx, cz] = [x + Math.sin(head) * 3.4, z + Math.cos(head) * 3.4];
-      g.startRoam({ carId: 'r34', at: { x: cx, z: cz, heading: head + Math.PI / 2 } }), g.city.physics.round([{ x: cx, z: cz }]);
-    }, [X, Z, HEAD]);
     const shots = now.map(() => []);
-    for (const tod of ['dawn', 'night']) {
+    for (const [k, tod] of ['dawn', 'night'].entries()) {
       await page.evaluate((t) => window.__game.applyTimeOfDay(t), tod);
+      await page.evaluate(async ([x, z, head]) => {
+        const g = window.__game, V = g.camera.position.constructor, frames = (n) => new Promise((r) => { const go = () => (n-- > 0 ? requestAnimationFrame(go) : r()); go(); }), y = g.terrain.heightAt(x, z);
+        g.setPaused(false), (g.spy = { from: new V(x, y + 2, z), at: new V(x + Math.sin(head), y + 1.5, z + Math.cos(head)) });
+        await frames(3);
+        await g.city.gather(x, z, g.city.quality.reach.near);
+        await frames(60);
+        // the town's own things and what drives and is parked there make room; the car stands behind the row, for its size
+        for (const { t } of [...g.city.things.tiles.values()]) g.city.things.remove(t);
+        g.city.life.group.visible = false;
+        const [cx, cz] = [x + Math.sin(head) * 3.4, z + Math.cos(head) * 3.4];
+        g.startRoam({ carId: 'r34', at: { x: cx, z: cz, heading: head + Math.PI / 2 } }), g.city.physics.round([{ x: cx, z: cz }]);
+      }, PLACE[k]);
       for (const [i, [name, off, up, row]] of now.entries()) {
         const info = await page.evaluate(async ([x, z, head, off, up, row]) => {
           const g = window.__game, V = g.camera.position.constructor, frames = (n) => new Promise((r) => { const go = () => (n-- > 0 ? requestAnimationFrame(go) : r()); go(); });
@@ -93,14 +103,14 @@ const TIMES = { dawn: '朝', night: '夜', rain: '雨' };
           g.spy = { from: new V(ex, base + up, ez), at: new V(ax, base + 0.52, az) };
           await frames(50);
           return { fov: g.camera.fov, draws: g.renderer.info.render.drawCalls, ...things.count };
-        }, [X, Z, HEAD, off, up, row.map(([k, ...r]) => [NAMES.indexOf(k), ...r])]);
+        }, [...PLACE[k], off, up, row.map(([kind, ...r]) => [NAMES.indexOf(kind), ...r])]);
         console.log(tod, name, JSON.stringify(info));
         shots[i].push(await shoot(`${name}  ${TIMES[tod]}`, `kinds-${i}-${tod}`));
       }
     }
     rows.push(...shots);
   } else {
-    for (const [n, [label, tod, from, at, on]] of JSON.parse(fs.readFileSync(list, 'utf8')).entries()) {
+    for (const [n, [label, tod, from, at, on]] of (list ? JSON.parse(fs.readFileSync(list, 'utf8')) : STREETS).entries()) {
       if (ONLY && !ONLY.includes(n)) continue;
       const info = await page.evaluate(async ([tod, f, a, on]) => {
         const g = window.__game, V = g.camera.position.constructor, up = (p) => new V(p[0], g.terrain.heightAt(p[0], p[2]) + p[1], p[2]), frames = (n) => new Promise((r) => { const go = () => (n-- > 0 ? requestAnimationFrame(go) : r()); go(); });
