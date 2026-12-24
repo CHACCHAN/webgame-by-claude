@@ -1750,6 +1750,13 @@ export class Game {
     this.hud.driftScore = 0;
     this.hud.driftCombo = 0;
     this.hud.corner = null;
+    // (`updateRace` fills these from the green light on: until then a race begun again showed the last one's)
+    this.hud.wrongWay = false;
+    this.wrongWayT = 0;
+    this.hud.progress = this.hud.gapMeters = 0;
+    this.hud.position = 1;
+    this.hud.rivalProgress = this.rival ? 0 : null;
+    this.hud.ghostProgress = this.ghost ? 0 : null;
     this.cornerIdx = 0;
     this.warnedCorner = -1;
     this.switchInstruments(cfg.carId);

@@ -127,4 +127,21 @@ describe('what the driver’s hands do before, at and after the green light', ()
     expect(sim.gear).toBe(4);
     game.autoShift = true;
   });
+
+  it('nothing of the race before stands on the screen when it is begun again', async () => {
+    await start({ mode: 'rival', rivalLevel: 'rookie' });
+    green();
+    // round, and off the wrong way
+    const { sim, proj } = game['player']!;
+    sim.resetOnTrack(400, 0);
+    proj.index = -1;
+    sim.reset(game.track.pointAt(400), game.track.headingAt(400) + Math.PI, 10);
+    run(1.5);
+    expect(game.hud).toMatchObject({ wrongWay: true, position: 1 });
+    expect(game.hud.gapMeters).toBeGreaterThan(300);
+    game.restart();
+    run(0.5);
+    expect(game.phase).toBe('countdown');
+    expect(game.hud).toMatchObject({ wrongWay: false, progress: 0, rivalProgress: 0, ghostProgress: null, position: 1, gapMeters: 0 });
+  });
 });
