@@ -333,6 +333,9 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   names. After a new pack run `tools/city/boards.cjs`, then `city*.test.ts`. Look at it with `tools/city-look.cjs` (views
   from the driver's seat, by street name: `tools/city/eyes.ts`), drive it without a screen with `tools/city/drive.ts`,
   weigh it with `tools/city/weigh.ts`. The pack belongs to the code that reads it: commit both together.
+  Wires go into `StreetOut.wires` (`Wires.line`: ribbons by `render/wireMaterial.ts`), never as solid bars: over the sky
+  those are dashes wherever frames are not gathered over time. What lies millimetres before another face fights with it
+  from 130 m on: `facadeMaterial` moves the boards' pictures towards the eye; do the same for a new kind of such faces.
   Bridges, viaducts, cuts and tunnels are grounds of their own over and under the land (`floors.ts`, `structures.ts`): what
   stands or drives asks `CityPhysics.surface(x, z, from)` (the highest surface not over `from`), never the land's height
   alone. What is worked out anew while driving is made beside what is shown, a little a frame, and changed over when it is
@@ -370,7 +373,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   (`FIELD.under`) go below it. Parking (`parking.ts`): only `KIND.tarred` yards and wide quiet kerbs, never before a front,
   never on ground over 8 % (`STEEP`; asked again of the real ground: `TILT`). Drawing: `Batch` = one geometry + marked
   records, no mesh per vehicle, no light; the nearest 2–3 are in the road's shade list (`SHADED`), the others have a drawn
-  dark patch; no lamp light on the road by day. After a change of a car: `tools/traffic-models.ts <id>`, then
+  dark patch; no lamp light on the road by day. Pop-up lamps are modelled raised: `traffic-models.ts` marks what folds (`_POD`, extras
+  `fold`), the near shader closes it while the lamps are off (`carWheel.w` 3), the wrap has it closed. After a change of a car: `tools/traffic-models.ts <id>`, then
   `tools/traffic-wrap.ts`; of a train of those lines: `tools/traffic-trains.ts` (vitests compare the stamps). Sound:
   worklet `'city'` (`audio/city.ts`), told 30× a second by `TownSound.ts`, a bed under the vehicle (`CEILING`); after a
   change `npx tsx tools/city-wav.ts <dir>`. Switch `cityfleet`: the town's own vehicles (`TOWN` in `fleet.ts`). Live:
