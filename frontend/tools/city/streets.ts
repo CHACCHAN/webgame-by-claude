@@ -152,6 +152,8 @@ export function measure(c: City): (Course | null)[] {
   };
   const tubes = new Map<number, Underpass>();
   for (const u of c.under) for (const i of u.edges) tubes.set(i < 0 ? -1 - i : i, u);
+  /** the underpass whose mouth reaches into the street before it (`under.ts` ON), at a place on that street's line */
+  const mouth = (x: number, z: number) => c.under.find(({ pts }) => [0, pts.length - 24].some((k) => [0, 1, 2, 3, 4, 5, 6, 7].some((i) => Math.hypot(pts[k + 3 * i] - x, pts[k + 3 * i + 1] - z) < 1.3)));
   for (const e of edges) {
     if (!wanted(e)) continue;
     const tube = tubes.get(e.id);
@@ -177,9 +179,10 @@ export function measure(c: City): (Course | null)[] {
     };
     for (let i = 0; i < n; i++) {
       const x = q.x[i], z = q.z[i], dx = q.dx[i], dz = q.dz[i];
-      if (tube && (e.level < 0 || c.hole(x, z))) {
+      const below = e.level < 0 ? tube : !onDeck && c.hole(x, z) ? tube ?? mouth(x, z) : undefined;
+      if (below) {
         q.lv[i] = 2;
-        q.l[i] = q.r[i] = tube.half;
+        q.l[i] = q.r[i] = below.half;
         q.kl[i] = q.kr[i] = 1;
         continue;
       }
