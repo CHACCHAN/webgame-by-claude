@@ -5,7 +5,7 @@ import { Fn, If, cameraViewMatrix, context, clearcoatNormalView, clearcoatRoughn
 import { LAND, groundLight, type Preset } from './Environment';
 import { cityFronts, cityOpen } from './cityLight';
 import { LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type FieldLamp, type LampField } from './lampField';
-import { lampPool } from './lampFieldNode';
+import { LAMP_GLINT, lampPool } from './lampFieldNode';
 import { wetness } from './weather';
 import { reflectLandscape } from './landscape';
 import { coatLobe } from './coatLobe';
@@ -524,5 +524,8 @@ export function glassMaterial(params: THREE.MeshPhysicalMaterialParameters): THR
   mat.opacityNode = paneOpacity();
   // (the whole mirror image of the surroundings, not only the lamps: `SurroundingsNode.setup`)
   mat.userData.carGlass = true;
+  // Under the coat the pane still has the lamps' point highlights: where a curved side window met one, a white ball
+  // with a halo over half the car. Its image stops growing where it does in a house's window.
+  mat.userData.lampGlint = LAMP_GLINT;
   return mirroring(mat) as unknown as THREE.MeshPhysicalMaterial;
 }
