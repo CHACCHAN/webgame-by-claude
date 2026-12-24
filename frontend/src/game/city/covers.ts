@@ -17,11 +17,12 @@ export interface Foot {
   /** set for one in a tunnel */
   hall?: Hall;
 }
-/** the walls a tunnel's lamp hangs between: the way they run, how far each is from it (m) */
+/** the walls a tunnel's lamp hangs between: the way they run, how far the one on its left and the one on its right are from it (m) */
 export interface Hall {
   dx: number;
   dz: number;
-  half: number;
+  left: number;
+  right: number;
 }
 
 export class Covers {

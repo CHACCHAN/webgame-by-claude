@@ -139,7 +139,7 @@ describe('a tunnel from inside (src/game/city/tunnels.ts)', () => {
       expect(tone).toBe(INDOORS);
       expect(power).toBeGreaterThan(0.2);
       expect([hall.dx, hall.dz].map((v) => Math.abs(Math.round(v * 1e6) / 1e6))).toEqual([1, 0]);
-      expect(hall.half).toBeCloseTo(3.8, 6);
+      expect([hall.left, hall.right]).toEqual([3.8, 3.8]);
     }
     const down = facing(s.tall).filter((f) => f.y < -0.9);
     expect(down).toHaveLength(5 * 4 * 2);

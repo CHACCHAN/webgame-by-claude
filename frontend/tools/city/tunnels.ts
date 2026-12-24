@@ -6,13 +6,15 @@ import { FLOOR, PART } from '../../src/game/city/format';
 import type { Pieces } from './bearings';
 import type { Group, Lattice, Stock } from './floors';
 import { TUBES, UNDERPASS } from './network';
-import { SPAN, outline, place, type Laid } from './spans';
+import { SPAN, Strips, outline, place, type Laid } from './spans';
 import type { Underpass } from './under';
 
 /** a light every so many metres along a carriageway, and how far from a mouth the first one hangs (m) */
 const EVERY = 12, FIRST = 4;
-/** nearer to a light of another way than this none is hung (m) */
-const TWICE = 5;
+/** two ways in one hall whose middles are nearer to each other than this have one row of lights between them (m) */
+const TWICE = 5.5;
+/** no hall is looked for further from a way's middle than this (m) */
+const WIDE = 18;
 /** how deep a tunnel's portal is where the road runs into it on the ground (m): so far the land over it leaves off, and the portal's own roof lies there */
 export const PORTAL = 3;
 /** two mouths side by side nearer to each other than this are one front (m), if neither lies further back than the other by more than `FLUSH` */
@@ -91,23 +93,55 @@ export function closedOf({ edges, work }: Pick<Stock, 'edges' | 'work'>, near: (
   return out;
 }
 
+/**
+ * The light over a place of a way in a tunnel: two that run into one another, or side by side with no wall between them,
+ * lie in one hall. It hangs in the middle of its own part of that (`o` m to the right of the way), knows how far the
+ * hall's walls are to its left and right, and has fittings on those it is next to (`walls`: 1 left, 2 right). Null where
+ * another way's row lights this one too.
+ */
+function rowAt(stock: Stock, g: Group, strip: number, p: ReturnType<typeof place>, inside: (x: number, z: number) => boolean): { o: number; left: number; right: number; walls: number } | null {
+  const reach = (side: 1 | -1, own: number) => {
+    let o = own;
+    while (o < WIDE && inside(p.x - p.dz * side * (o + 0.25), p.z + p.dx * side * (o + 0.25))) o += 0.25;
+    return o;
+  };
+  const L = reach(-1, p.l), R = reach(1, p.r), rows: number[] = [];
+  // the ways that pass here in this hall, each at its place across it; the first of those that lie close has the lights
+  for (const { strip: n, from, to } of [...g.runs].sort((a, b) => a.strip - b.strip || a.from - b.from)) {
+    const { at } = stock.strips[n].s;
+    let near = 2.6, u = n === strip ? 0 : NaN;
+    if (n !== strip) for (let k = Math.max(0, Math.ceil(from)); k <= Math.min(at.length - 1, to); k++) {
+      const x = at[k].x - p.x, z = at[k].z - p.z, v = Math.abs(x * p.dx + z * p.dz), w = z * p.dx - x * p.dz;
+      if (v < near && w > -L && w < R) (near = v), (u = w);
+    }
+    if (Number.isNaN(u) || rows.some((o) => Math.abs(o - u) < TWICE)) {
+      if (n === strip && !rows.includes(0)) return null;
+      continue;
+    }
+    rows.push(u);
+  }
+  const a = Math.max(-L, ...rows.filter((u) => u < 0).map((u) => u / 2)), b = Math.min(R, ...rows.filter((u) => u > 0).map((u) => u / 2)), o = (a + b) / 2;
+  return { o, left: L + o, right: R - o, walls: +(a === -L) + 2 * +(b === R) };
+}
+
 /** the lights along the tunnels, their mouths and the closed ends of streets, as pieces of the tiles they lie in; `ground`: its height, `kind`: what it is */
 export function tunnels(stock: Stock, groups: readonly Group[], laid: ReadonlyMap<number, Lattice>, ground: (x: number, z: number) => number, out: Pieces, log: (s: string) => void) {
   let long = 0;
-  const lamps: { x: number; z: number; strip: number }[] = [];
+  let lamps = 0, shared = 0;
+  const strips = new Strips(stock.strips.map((s) => s.s), 1);
   for (const g of groups) {
     if (g.t !== FLOOR.tunnel) continue;
-    const l = laid.get(g.id)!;
+    const l = laid.get(g.id)!, inside = (x: number, z: number) => strips.at(x, z).some((h) => h.in > 0 && g.runs.some((r) => r.strip === h.n && h.k > r.from - 0.1 && h.k < r.to + 0.1));
     for (const { strip, from, to } of g.runs) {
       const { s } = stock.strips[strip], step = s.at[1].s, len = (to - from) * step, n = Math.max(1, Math.round((len - 2 * FIRST) / EVERY) + 1);
       long += len;
       for (let i = 0; i < n; i++) {
-        const p = place(s, from + (n > 1 ? FIRST + (i * (len - 2 * FIRST)) / (n - 1) : len / 2) / step), o = (p.r - p.l) / 2, x = p.x - p.dz * o, z = p.z + p.dx * o, y = l.at(x, z);
-        // (where two ways run into one another one row is enough)
-        if (lamps.some((o) => o.strip !== strip && Math.hypot(o.x - x, o.z - z) < TWICE)) continue;
+        const p = place(s, from + (n > 1 ? FIRST + (i * (len - 2 * FIRST)) / (n - 1) : len / 2) / step), row = rowAt(stock, g, strip, p, inside);
+        if (!row) continue;
+        const { o, left, right, walls } = row, x = p.x - p.dz * o, z = p.z + p.dx * o, y = l.at(x, z);
         // (the walls beside it ask it which way the road runs, in the next tile too)
-        out.spread(PART.lamp, [turn(p.dx, p.dz), 1, ((p.l + p.r) / 2) * 10], [x, z, Number.isNaN(y) ? p.y : y], EVERY);
-        lamps.push({ x, z, strip });
+        out.spread(PART.lamp, [turn(p.dx, p.dz), 1, left * 10, right * 10, walls], [x, z, Number.isNaN(y) ? p.y : y], EVERY);
+        lamps++, (shared += +(left + right > p.l + p.r + 0.4));
       }
     }
   }
@@ -142,5 +176,5 @@ export function tunnels(stock: Stock, groups: readonly Group[], laid: ReadonlyMa
     else d = 0;
     out.put(PART.closed, [turn(-c.dx, -c.dz), c.half * 10, high > 2.4 ? Math.min(60, high * 10) : 0], [c.x + c.dx * Math.max(0, d - 0.4), c.z + c.dz * Math.max(0, d - 0.4), y]);
   }
-  log(`tunnels: ${long.toFixed(0)} m of road, ${lamps.length} lights, ${all.length} fronts: ${said.join(', ')}; ${shut.length} closed ends, ${walled} of them at a wall`);
+  log(`tunnels: ${long.toFixed(0)} m of road, ${lamps} lights (${shared} of them in halls wider than their way), ${all.length} fronts: ${said.join(', ')}; ${shut.length} closed ends, ${walled} of them at a wall`);
 }

@@ -289,8 +289,8 @@ export function lampSights(sheet: Sheet, k: number, h: Heights, tops: Tops | nul
         if (far > LAMP_REACH) continue;
         const base = foot ? foot.y + foot.gx * dx + foot.gz * dz : floor;
         if (foot?.hall) {
-          const { dx: ax, dz: az, half } = foot.hall;
-          see = Math.abs(dz * ax - dx * az) < half + 2 && Math.abs(dx * ax + dz * az) < ALONG && (covers.near(cx + ox, cz + oz, base, 2.5) !== false || Math.abs((covers.cutAt(cx + ox, cz + oz) || h.at(cx * 100, cz * 100) / 100) - base) < 1.5);
+          const { dx: ax, dz: az, left, right } = foot.hall, side = dz * ax - dx * az;
+          see = side > -left - 2 && side < right + 2 && Math.abs(dx * ax + dz * az) < ALONG && (covers.near(cx + ox, cz + oz, base, 2.5) !== false || Math.abs((covers.cutAt(cx + ox, cz + oz) || h.at(cx * 100, cz * 100) / 100) - base) < 1.5);
           continue;
         }
         // (what lies lower than its deck beside it stays dark; beyond the sheet the deck is taken to go on a little)
@@ -346,9 +346,9 @@ export function lampDepths(sheet: Sheet, k: number, h: Heights, lamps: readonly 
     const X = lamps[l * LAMP], Y = lamps[l * LAMP + 1] - LAMP_LIGHT_DROP, Z = lamps[l * LAMP + 2], foot = feet?.get(l);
     if (foot?.hall) {
       // in a tunnel its light ends behind the walls and under the road
-      const { dx, dz, half } = foot.hall, { fall, long, ux, uz } = LOOK;
+      const { dx, dz, left, right } = foot.hall, { fall, long, ux, uz } = LOOK;
       for (let p = 0; p < DEPTHS; p++) {
-        const side = Math.abs(uz[p] * dx - ux[p] * dz), slope = fall[p] + foot.gx * ux[p] + foot.gz * uz[p], t = Math.min(side > 0.01 ? (half + 1) / side : Infinity, slope > 0.02 ? (Y - foot.y + UNDER) / slope : Infinity);
+        const side = uz[p] * dx - ux[p] * dz, slope = fall[p] + foot.gx * ux[p] + foot.gz * uz[p], t = Math.min(Math.abs(side) > 0.01 ? ((side > 0 ? right : left) + 1) / Math.abs(side) : Infinity, slope > 0.02 ? (Y - foot.y + UNDER) / slope : Infinity);
         out[l * DEPTHS + p] = Math.min(255, Math.round((t * long[p] * 255) / LAMP_REACH));
       }
       continue;

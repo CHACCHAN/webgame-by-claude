@@ -11,6 +11,8 @@ import { cellOf, loadCity, log, measure, work, type City, type Course, type Lv }
 
 /** the clear space between a crossing and its stop line, and that line's thickness (m) */
 export const CLEAR = 2, STOP = 0.45;
+/** a line without a crossing before it keeps so far from the edge of the street that crosses there (m) */
+const ROOM = 1.5;
 
 export interface Zebra {
   st: Strand;
@@ -387,6 +389,19 @@ export function crossings(c: City, courses: (Course | null)[], js: Streets, net:
     return h;
   };
   const before = (z: Zebra, dir: 1 | -1) => z.S - dir * (z.l / 2 + CLEAR + STOP / 2);
+  // (without a crossing before it a line stands back from the street that crosses there: who waits must not stand in it)
+  const clearOf = (st: Strand, S: number, dir: 1 | -1) => {
+    for (let q = 0; q <= 18; q += 0.5) {
+      const at = S - dir * q, i = nearest(st, at);
+      if (!inside(st, at)) break;
+      const free = [-st.l[i] + 0.6, 0, st.r[i] - 0.6].every((o) => {
+        const p = spot(st, at, o);
+        return !net.near(p.x, p.z, 24).some((n) => n.st !== st && (n.st.lv[n.i] ?? 0) === (st.lv[i] ?? 0) && Math.abs(n.st.dx[n.i] * st.dx[i] + n.st.dz[n.i] * st.dz[i]) < 0.85 && n.o > -n.st.l[n.i] - ROOM && n.o < n.st.r[n.i] + ROOM);
+      });
+      if (free) return at;
+    }
+    return S;
+  };
   for (const [st, list] of mouths) for (const m of list.slice().sort((a, b) => a.dir * a.S - b.dir * b.S)) {
     const k = js.cores[m.core];
     if (!k.signal || !m.arm.into) continue;
@@ -394,7 +409,7 @@ export function crossings(c: City, courses: (Course | null)[], js: Streets, net:
     const e = courses[m.arm.edge]!.e, from = js.coreOf[c.joint.get(m.arm.end ? e.a : e.b)!];
     if (e.length < 45 && from >= 0 && js.cores[from].signal === k.signal) continue;
     const z = (byStrand.get(st) ?? []).filter((o) => (m.S - o.S) * m.dir > -7 && (m.S - o.S) * m.dir < (o.signal === k.signal ? 20 : 13)).sort((a, b) => Math.abs(a.S - m.S) - Math.abs(b.S - m.S))[0] ?? null;
-    const S = z ? before(z, m.dir) : m.S - m.dir * 1.4;
+    const S = z ? before(z, m.dir) : clearOf(st, m.S - m.dir * 1.4, m.dir);
     // (no line inside the junction before this one)
     if (inside(st, S) && st.open[nearest(st, S)] && !list.some((o) => o.dir !== m.dir && (o.S - S) * m.dir > -0.5 && (m.S - o.S) * m.dir > 0)) halt(st, S, m.dir, 'signal', k.signal, m.arm.phase, k.id, z);
   }

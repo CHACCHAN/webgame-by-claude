@@ -8,7 +8,9 @@
 //                                              tracks and water, going on a little beyond their edges, and where they
 //                                              have to be asked one by one), clear.bin, walls.bin (cells of wall tops),
 //                                              lows.json (where a bridge or a ramp is closed down to the ground),
-//                                              under.json (the underpasses: `under.ts`)
+//                                              under.json (the underpasses: `under.ts`), banks.bin (where an open
+//                                              yard falls like a bank: `yards.ts`), model.f32 (the elevation model with
+//                                              the hill cut off sharply at the tunnels' mouths)
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,8 +19,9 @@ import { samples, type Edge, type Rail } from './network';
 import { blur, roughly } from './raster';
 import { Joints, jointsOf, jointsUnder, type Joint } from './cliffs';
 import { Lines, SPAN, Strips, groundNodes, lay as laid, mouths, place, readSpans, type Cut, type Laid } from './spans';
-import { PORTAL } from './tunnels';
+import { PORTAL, mouthsOf } from './tunnels';
 import { underpasses, type Underpass } from './under';
+import { banksOf, evened, openYards } from './yards';
 
 const work = process.env.CITY_WORK ?? '.';
 const CELL = 0.5, nx = (AREA.x1 - AREA.x0) / CELL, nz = (AREA.z1 - AREA.z0) / CELL;
@@ -212,6 +215,8 @@ export const wall = (d: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** a strip of land between a street and tracks narrower than this is one with the street (m) */
+const STRIP = 5.3;
 const ROUND = Array.from({ length: 12 }, (_, i) => [Math.cos((i * Math.PI) / 6), Math.sin((i * Math.PI) / 6)] as const);
 
 /** Heights at any place, for each side of a border by itself. */
@@ -226,7 +231,7 @@ export class Sides {
   constructor(private readonly kind: (x: number, z: number) => number, private readonly owners: Owners | null, private readonly ends: Ends | null = null, private readonly cap: (x: number, z: number) => number = () => Infinity, given?: { clear: Uint8Array; sides: Int16Array; height: Int16Array }) {
     const load = (f: string) => new Uint8Array(readFileSync(path.join(work, f)));
     this.meta = JSON.parse(readFileSync(path.join(work, 'dem.json'), 'utf8'));
-    this.dem = new Float32Array(load('dem.f32').buffer);
+    this.dem = new Float32Array(load('model.f32').buffer);
     this.clear = given?.clear ?? load('clear.bin');
     this.sides = given?.sides ?? new Int16Array(load('sides.bin').buffer);
     this.height = given?.height ?? new Int16Array(load('height.bin').buffer);
@@ -269,9 +274,10 @@ export class Sides {
   /**
    * The land at a place at its edge: a plane through the model's points around it that lie on the same piece of land,
    * the further from its edge the more they count (the model runs two levels into each other over some metres). A strip
-   * too narrow for one of them to be free of that lies as the street or the track beside it does.
+   * too narrow for one of them to be free of that lies as the street or the track beside it does. (`on`: the same for
+   * paved ground so far from any street's line that none of them says how high it is)
    */
-  land(x: number, z: number) {
+  land(x: number, z: number, on: number = CLASS.land) {
     const { dem, clear, meta: m } = this, u = (x - m.x0) / m.cell, v = (z - m.z0) / m.cell, R = 4;
     let w0 = 0, wx = 0, wz = 0, wxx = 0, wzz = 0, wxz = 0, wy = 0, wxy = 0, wzy = 0, free = 0;
     for (let j = Math.max(0, Math.ceil(v - R)); j <= Math.min(m.nz - 1, v + R); j++) for (let i = Math.max(0, Math.ceil(u - R)); i <= Math.min(m.nx - 1, u + R); i++) {
@@ -282,13 +288,13 @@ export class Sides {
       // on the same piece of land: nothing else in between
       let seen = true;
       const d = Math.sqrt(d2), n = Math.floor(d / 1.4);
-      for (let q = 1; q <= n && seen; q++) seen = classOf(this.kind(x + (dx * (q + 0.3)) / (n + 0.6), z + (dz * (q + 0.3)) / (n + 0.6))) === CLASS.land;
+      for (let q = 1; q <= n && seen; q++) seen = classOf(this.kind(x + (dx * (q + 0.3)) / (n + 0.6), z + (dz * (q + 0.3)) / (n + 0.6))) === on;
       if (!seen) continue;
       free = Math.max(free, c / 10);
       const f = Math.min(1, Math.max(0.02, (c / 10 - 0.6) / 3)), w = (f * f) / (1 + d2 / 20) ** 2, y = dem[j * m.nx + i];
       (w0 += w), (wx += w * dx), (wz += w * dz), (wxx += w * dx * dx), (wzz += w * dz * dz), (wxz += w * dx * dz), (wy += w * y), (wxy += w * dx * y), (wzy += w * dz * y);
     }
-    const sure = Math.min(1, Math.max(0, (free - 2.5) / 3)), by = sure < 1 ? this.nearest(x, z) : 0, first = by ? this.of(by, x, z) : NaN;
+    const sure = Math.min(1, Math.max(0, (free - 2.5) / 3)), by = sure < 1 && on === CLASS.land ? this.nearest(x, z) : 0, first = by ? this.of(by, x, z) : NaN;
     const beside = by && Number.isNaN(first) ? this.of(by === CLASS.rail ? CLASS.street : CLASS.rail, x, z) : first;
     if (w0 < 1e-4) return Number.isNaN(beside) ? this.model(x, z) : beside;
     // (a slope is believed as far as the points around bear it out)
@@ -297,8 +303,12 @@ export class Sides {
     const own = my - gx * mx - gz * mz;
     return Number.isNaN(beside) ? own : beside + (own - beside) * sure;
   }
-  /** what lies nearest to a strip of land: a street or a track */
+  /**
+   * What lies nearest to a strip of land: a street or a track. Where one runs along each of its sides it lies as the
+   * street does, as far as the bed: there stands the wall that holds the tracks (or that the street is held by).
+   */
   private nearest(x: number, z: number) {
+    let first = 0, near = 0;
     for (let r = 0.75; r < 6; r += 0.75) {
       let rail = 0, street = 0;
       for (const [a, b] of ROUND) {
@@ -306,9 +316,12 @@ export class Sides {
         if (c === CLASS.rail) rail++;
         else if (c === CLASS.street) street++;
       }
-      if (rail || street) return rail > street ? CLASS.rail : CLASS.street;
+      if (!first && (rail || street)) (first = rail > street ? CLASS.rail : CLASS.street), (near = r);
+      if (first === CLASS.street) return first;
+      if (first && street && near + r < STRIP) return CLASS.street;
+      if (first && near + r >= STRIP) break;
     }
-    return CLASS.street;
+    return first || CLASS.street;
   }
   /** the land's height where a bridge or an underpass ends at it: its street's, as wide as that is */
   held(x: number, z: number, y: number) {
@@ -318,7 +331,7 @@ export class Sides {
   side(kind: number, other: number, x: number, z: number, inx: number, inz: number) {
     const c = classOf(kind), o = classOf(other);
     if (c !== CLASS.land) {
-      const y = this.of(c, x, z, inx, inz), h = Number.isNaN(y) ? this.lattice(x + inx * 2, z + inz * 2) : y;
+      const y = this.of(c, x, z, inx, inz), h = Number.isNaN(y) ? this.land(x + inx, z + inz, c) : y;
       // (a wall's top under a bridge stays under it)
       return kind === WALL ? Math.min(h, this.cap(x + inx, z + inz)) : h;
     }
@@ -363,6 +376,32 @@ function lowsOf(spans: Laid[], onGround: Set<string>, kind: (x: number, z: numbe
   return out;
 }
 
+/** how far on either side of a tunnel's mouth the model is taken for blurred, and how far beside its walls (m) */
+const FAR = 14, ASIDE = 10;
+/**
+ * The elevation model at the mouths of the expressway's tunnels: its five metre grid runs the road and the hill over it
+ * into each other, a heap before the portal and a hollow behind it. Behind a mouth's line the land lies no lower than
+ * `FAR` m further in, before it no higher than so far out.
+ */
+export function sharp(dem: Float32Array, m: { x0: number; z0: number; cell: number; nx: number; nz: number }, mouths: readonly { x: number; z: number; dx: number; dz: number; l: number; r: number }[]): Float32Array {
+  const out = dem.slice(), at = (x: number, z: number) => {
+    const u = Math.min(m.nx - 1.001, Math.max(0, (x - m.x0) / m.cell)), v = Math.min(m.nz - 1.001, Math.max(0, (z - m.z0) / m.cell)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * m.nx + i;
+    return (dem[k] * (1 - a) + dem[k + 1] * a) * (1 - b) + (dem[k + m.nx] * (1 - a) + dem[k + m.nx + 1] * a) * b;
+  }, best = new Map<number, { off: number; y: number }>();
+  for (const { x, z, dx, dz, l, r } of mouths) {
+    const R = FAR + ASIDE + Math.max(l, r);
+    for (let j = Math.max(0, Math.ceil((z - R - m.z0) / m.cell)); j <= Math.min(m.nz - 1, (z + R - m.z0) / m.cell); j++) for (let i = Math.max(0, Math.ceil((x - R - m.x0) / m.cell)); i <= Math.min(m.nx - 1, (x + R - m.x0) / m.cell); i++) {
+      // (v in under the hill, u to the right of the way in)
+      const X = m.x0 + i * m.cell - x, Z = m.z0 + j * m.cell - z, v = X * dx + Z * dz, u = Z * dx - X * dz, off = Math.max(0, -l - u, u - r), k = j * m.nx + i, s = v < 0 ? -FAR : FAR;
+      if (Math.abs(v) >= FAR || off > ASIDE || (best.get(k)?.off ?? Infinity) <= off) continue;
+      const y = at(x - dz * u + dx * s, z + dx * u + dz * s);
+      best.set(k, { off, y: v < 0 ? Math.min(dem[k], y) : Math.max(dem[k], y) });
+    }
+  }
+  for (const [k, { y }] of best) out[k] = y;
+  return out;
+}
+
 /** the open ramps to the underpasses: where one is still within a hand of the ground beside it the ground takes its height */
 const SINK = 0.3;
 
@@ -372,6 +411,7 @@ function make() {
   const prof = JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as { y: number[][]; half: [number, number][]; ramps: number[]; rails: (Rail & { y: number[] })[] };
   const spans = readSpans(work, net.edges, prof.rails), strips = new Strips(spans);
   const surface = new Uint8Array(readFileSync(path.join(work, 'surface.bin')));
+  writeFileSync(path.join(work, 'model.f32'), Buffer.from(sharp(new Float32Array(new Uint8Array(readFileSync(path.join(work, 'dem.f32'))).buffer), JSON.parse(readFileSync(path.join(work, 'dem.json'), 'utf8')), mouthsOf(spans, [])).buffer));
   const kind = (x: number, z: number) => {
     const i = Math.floor((x - AREA.x0) / CELL), j = Math.floor((z - AREA.z0) / CELL);
     return i < 0 || j < 0 || i >= nx || j >= nz ? 3 : surface[j * nx + i];
@@ -581,20 +621,20 @@ function make() {
   const lows = lowsOf(spans, groundNodes(net.edges, prof.rails, spans), kind, plain, (x, z, y) => passing.at(x, z).some((o) => o.in > 0 && y - o.y > FREE)), cap = capOf(strips, lows), look = new Sides(kind, owners, meets, cap, given);
   writeFileSync(path.join(work, 'lows.json'), JSON.stringify(lows));
   log(`${lows.length} beginnings of bridges and ramps closed down to the ground, ${(lows.reduce((s, l) => s + l.to - l.from, 0) * 4).toFixed(0)} m`);
-  let fitted = 0, walls = 0;
+  let fitted = 0, walls = 0, paved = 0;
   for (let v = 0; v < GZ; v++) for (let u = 0; u < GX; u++) {
-    const k = v * GX + u, c = cls[k];
-    if (c === CLASS.street) {
-      y[k] = Number.isNaN(S[k]) ? land[k] : S[k];
+    const k = v * GX + u, c = cls[k], x = AREA.x0 + u * M, z = AREA.z0 + v * M, near = built[Math.min(H8 - 1, v >> 2) * W8 + Math.min(W8 - 1, u >> 2)];
+    const edge = near && clear[Math.round((z - meta.z0) / meta.cell) * meta.nx + Math.round((x - meta.x0) / meta.cell)] < 75;
+    if (c === CLASS.street || c === CLASS.rail) {
+      // (paved ground off the streets: over a river's wall the model has begun to fall)
+      const own = c === CLASS.street ? S[k] : R[k];
+      if (Number.isNaN(own) && edge) paved++;
+      y[k] = !Number.isNaN(own) ? own : edge ? look.land(x, z, c) : land[k];
       continue;
     }
-    if (c === CLASS.rail) {
-      y[k] = Number.isNaN(R[k]) ? land[k] : R[k];
-      continue;
-    }
-    const d = Math.min(toStreet[k], toRail[k]), x = AREA.x0 + u * M, z = AREA.z0 + v * M, near = built[Math.min(H8 - 1, v >> 2) * W8 + Math.min(W8 - 1, u >> 2)];
+    const d = Math.min(toStreet[k], toRail[k]);
     let L = land[k];
-    if (near && c === CLASS.land && clear[Math.round((z - meta.z0) / meta.cell) * meta.nx + Math.round((x - meta.x0) / meta.cell)] < 75) (L = look.land(x, z)), fitted++;
+    if (edge && c === CLASS.land) (L = look.land(x, z)), fitted++;
     // (under a bridge as low as it leaves room for, at its end as high as it is)
     const most = near ? cap(x, z) : Infinity;
     if (near && c === CLASS.land) L = look.held(x, z, L);
@@ -607,7 +647,7 @@ function make() {
     if (keep > 0.5) walls++;
     y[k] = Math.min(most, L + (s - L) * (1 - t * t * (3 - 2 * t)) * (1 - keep));
   }
-  log(`the land beside streets, tracks and water found anew at ${fitted} points; at ${walls} it is held by a wall`);
+  log(`the land beside streets, tracks and water found anew at ${fitted} points, paved ground off the streets at ${paved}; at ${walls} it is held by a wall`);
   log(`${lidded(spans, y, (k) => cls[k] === CLASS.land, cap)} points of land raised over the expressway's tunnels`);
 
   // ---- water: at the foot of its banks. A river here runs in a concrete channel some five metres deep, a pond or a
@@ -703,6 +743,29 @@ function make() {
     if (cls[k] !== CLASS.street) continue;
     height[k] = Math.round(up.hold(CLASS.street, AREA.x0 + u * M, AREA.z0 + v * M, height[k] / 100) * 100);
     if (sidesOut[k] !== NONE) sidesOut[k] = height[k];
+  }
+  // ---- the open yards: evened out, and planted where they fall steeply; what lies near a bridge or a tunnel is left as it is
+  {
+    const YARD = 3, PLAZA = 11, at = new Uint8Array(N), still = new Uint8Array(N), hold = (x: number, z: number, r: number) => {
+      for (let v = Math.max(0, Math.ceil((z - r - AREA.z0) / M)); v <= Math.min(GZ - 1, (z + r - AREA.z0) / M); v++) for (let u = Math.max(0, Math.ceil((x - r - AREA.x0) / M)); u <= Math.min(GX - 1, (x + r - AREA.x0) / M); u++) if (Math.hypot(AREA.x0 + u * M - x, AREA.z0 + v * M - z) <= r) still[v * GX + u] = 1;
+    };
+    for (const s of spans) s.at.forEach((p, q) => hold(p.x, p.z, Math.max(s.L[Math.min(q, s.L.length - 1)], s.R[Math.min(q, s.R.length - 1)]) + 6));
+    for (const { pts, half } of under) for (let q = 0; q < pts.length; q += 3) hold(pts[q], pts[q + 1], half + 8);
+    for (let v = 0; v < GZ; v++) for (let u = 0; u < GX; u++) {
+      const s = surface[Math.min(nz - 1, v * 4) * nx + Math.min(nx - 1, u * 4)];
+      if (built[Math.min(H8 - 1, v >> 2) * W8 + Math.min(W8 - 1, u >> 2)]) at[v * GX + u] = s === PLAZA ? YARD : s;
+    }
+    const open = openYards(work, at, GX, M, YARD), was = Float32Array.from(height, (h) => h / 100);
+    for (let k = 0; k < N; k++) if (still[k]) open[k] = 0;
+    const now = evened(was, open, GX, M), banks = banksOf(now, open, GX, M);
+    let n = 0, moved = 0, most = 0, green = 0;
+    for (let k = 0; k < N; k++) if (open[k]) {
+      const d = Math.abs(now[k] - was[k]);
+      n++, (moved += +(d > 0.1)), (most = Math.max(most, d)), (green += +(banks[k] > 127));
+      height[k] = Math.round(now[k] * 100);
+    }
+    writeFileSync(path.join(work, 'banks.bin'), banks);
+    log(`open yards: ${n * M * M} m², ${moved * M * M} m² of them moved by more than 10 cm (at most ${most.toFixed(2)} m), ${green * M * M} m² of banks`);
   }
   writeFileSync(path.join(work, 'under.json'), JSON.stringify(under));
   writeFileSync(path.join(work, 'height.bin'), Buffer.from(height.buffer));
