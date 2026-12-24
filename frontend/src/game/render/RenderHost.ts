@@ -20,7 +20,7 @@ import { DynamicResolution, scenePlan, type ScenePlan, type SceneRule } from './
 import { motionBlur, motionFrame, type MotionBlurPasses } from './motionBlur';
 import { depthOfField, focusFrame, type FocusPasses } from './depthOfField';
 import { nextGrain } from './grain';
-import { captureProbe, probing } from './reflectionProbe';
+import { captureProbe, probeOnWater, probing } from './reflectionProbe';
 import { REFLECTION_LAYER } from './viewLayers';
 
 /** The renderer every engine module draws with (WebGPU, or its WebGL 2 backend where the browser has no WebGPU). */
@@ -382,8 +382,9 @@ export class RenderHost {
       hdr = vec4(((this.taa ?? this.upscaler) as unknown as Node<'vec4'>).rgb, 1);
     }
     const depth = scenePass.getTextureNode('depth');
-    // (a game that takes the probe's faces goes on with them when the quality is changed under way)
-    const probe = o.probe === true || probing();
+    // (the wet ground's images, `roadReflection.ts`: the cube's too where frames are gathered over time. A game that takes
+    // the probe's faces goes on with them when the quality is changed under way)
+    const probe = probeOnWater(this.backend === 'webgpu') && (o.probe === true || probing());
     // (the occlusion goes in where the picture is put together, not in a pass of its own: a full-size pass less)
     const shade = o.ao ? ambientOcclusion(depth, this.camera, AO, scaled) : null;
     const glow = o.volumetric ? volumetricLights(depth, colour, this.camera, probe ? VOLUME_SCALE_FULL : VOLUME_SCALE, scaled, probe) : null;

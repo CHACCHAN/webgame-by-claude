@@ -411,6 +411,12 @@ export class Game {
   private kept = new Map<CourseId, World>();
   /** Outside the cache budget during a return, still using shared textures and geometry. */
   private readonly restoring = new Set<World>();
+  /** the environment of the world left last. While it is still `env`, no world stands: the next one is on its way or
+   * did not come, and what the fields hold is of the world before, which must not be left a second time. */
+  private leftEnv?: Game['env'];
+  private get worldless() {
+    return this.env === this.leftEnv;
+  }
   private vending: THREE.Vector3 | null = null;
   /**
    * Courses stay built besides the one shown (coming back to one is then a matter of a second instead of a
@@ -654,7 +660,7 @@ export class Game {
     const track = new Track(course.design);
     if (course.style === 'city') {
       const city = openCity(CITY_BASE, surfaceDetail < 2);
-      return { track, city, terrain: city.then(() => null), assets: Promise.all([title, loadSurfaceTextures(course, Math.max(1, surfaceDetail), photoTextures)]), apron: null };
+      return { track, city, terrain: Promise.resolve(null), assets: Promise.all([title, loadSurfaceTextures(course, Math.max(1, surfaceDetail), photoTextures)]), apron: null };
     }
     // Queue the worker script before the large pictures. Without workers, start the requests before doing the
     // heights synchronously on this thread.
@@ -862,7 +868,7 @@ export class Game {
    * time it takes to check its shaders; else it is built. The course that is left is kept in its place.
    */
   async switchCourse(courseId: CourseId) {
-    if (this.course?.id === courseId) return;
+    if (this.course?.id === courseId && !this.worldless) return;
     this.clearRace();
     this.setPhase('loading');
     // (taken out before the course that is left goes in: making room for that one must not free this one)
@@ -999,6 +1005,7 @@ export class Game {
     this.physics = w.physics;
     this.scenery = w.scenery;
     this.env = w.env;
+    this.leftEnv = undefined;
     this.dryMaterials = w.dry;
     this.vending = w.vending;
     this.city = w.city;
@@ -1010,7 +1017,14 @@ export class Game {
    * physics world, the terrain) while `keepCourses` allows; the one left longest ago is freed for it.
    */
   private leaveWorld() {
-    if (!this.scenery) return;
+    if (this.worldless) {
+      // (a town that was only half there)
+      this.city?.dispose();
+      this.city?.physics.dispose();
+      this.city = null;
+      return;
+    }
+    this.leftEnv = this.env;
     const w: World = { course: this.course, track: this.track, corners: this.corners, line: this.line, terrain: this.terrain, physics: this.physics, scenery: this.scenery, env: this.env, dry: this.dryMaterials, vending: this.vending, city: this.city, mb: 0 };
     this.city = null;
     this.root.remove(w.scenery.group, w.env.group);
@@ -2206,7 +2220,9 @@ export class Game {
       a.dip(on, dt);
     }
     this.lights.beams(cars);
-    rearLightSources(this.phase === 'garage' ? [] : cars, cam, this.exhaust.flames);
+    // (by day neither a lens nor a flame adds anything on the road: some ten lux against the sky's thousands)
+    const dark = this.phase !== 'garage' && this.env.preset.lampsOn > 0.5;
+    rearLightSources(dark ? cars : [], cam, dark ? this.exhaust.flames : undefined);
     if (this.course.style === 'airbase') jetLightSources(cars, cam);
     const spots = volume.spots;
     spots.length = 0;

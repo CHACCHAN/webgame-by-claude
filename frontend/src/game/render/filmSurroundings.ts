@@ -9,11 +9,11 @@ import { wetness } from './weather';
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /**
- * What the water on a wet ground mirrors with a reflection probe (quality ultra; `wetRoad.ts` `waterFilm` puts it into
- * the ground's `envNode`): the walls, trees, houses, signs and lit windows of the cube taken round the shown car instead
- * of a sky over level ground. The car is on that ground and the viewer near it, so what the water ahead shows at a flat
- * angle is what the cube shows a little higher up in the same direction; the ray is followed to the thing itself
- * (`probeTrace`). The lobe is drawn out towards the viewer by the film's roughness as on a real road.
+ * What the water on a wet ground mirrors with a reflection probe (quality ultra on WebGPU: `waterProbing`; `wetRoad.ts`
+ * `waterFilm` puts it into the ground's `envNode`): the walls, trees, houses, signs and lit windows of the cube taken
+ * round the shown car instead of a sky over level ground. The car is on that ground and the viewer near it, so what the
+ * water ahead shows at a flat angle is what the cube shows a little higher up in the same direction; the ray is followed
+ * to the thing itself (`probeTrace`). The lobe is drawn out towards the viewer by the film's roughness as on a real road.
  *
  * What the cube does not hold: the shown car (its body keeps the cube's light off the water here, `pastShown`, and
  * `roadReflection.ts` lays its image there from the picture itself, as that of thin things the cube leaves out), and

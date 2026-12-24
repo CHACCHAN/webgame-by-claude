@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import type { Node, TextureNode } from 'three/webgpu';
 import { Break, Fn, If, Loop, cross, dot, float, int, max, min, normalize, output, reflect, select, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { probeLight, probeOn, probeTrace, probing } from './reflectionProbe';
+import { probeLight, probeOn, probeTrace, waterProbing } from './reflectionProbe';
 import type { ScreenView } from './screenSpace';
 import type { Float, Vec2, Vec3 } from './tslNoise';
 import { pastShown } from './vehicleShade';
@@ -18,16 +18,16 @@ import { wetness } from './weather';
  * resolves all the real lamps by their radiance, even off screen (wetRoad.ts). This term only contributes
  * nearby objects. Reject the sky and compress intense light sources to avoid a duplicate headlamp.
  *
- * With a reflection probe (quality ultra) the film already mirrors what stands round the car (`filmSurroundings.ts`),
- * as softly as the water's roughness has it, from the car's place and without the car. There this term adds only
- * what the cube does not show (`surroundings`): the car itself, whose body the film has left dark, and what stands
- * nearer along the ray than anything in the cube (pipes, posts, a thing on the move). A shop front the cube holds
- * gets nothing from here: its image from the picture is a mirror's, not a wet road's, and taking the film's own
- * away again (the first version) left dark shapes where the two lay a hand apart. The mark is the share of the
+ * With a reflection probe (quality ultra on WebGPU: `waterProbing`) the film already mirrors what stands round the car
+ * (`filmSurroundings.ts`), as softly as the water's roughness has it, from the car's place and without the car. There
+ * this term adds only what the cube does not show (`surroundings`): the car itself, whose body the film has left dark,
+ * and what stands nearer along the ray than anything in the cube (pipes, posts, a thing on the move). A shop front the
+ * cube holds gets nothing from here: its image from the picture is a mirror's, not a wet road's, and taking the film's
+ * own away again (the first version) left dark shapes where the two lay a hand apart. The mark is the share of the
  * ground the water covers.
  */
 export function filmOutput(cover: Float, puddle: Float) {
-  const mark = probing() ? cover.clamp(0, 1) : cover.sqrt().mul(puddle.mul(0.5).add(0.5)).clamp(0, 1);
+  const mark = waterProbing() ? cover.clamp(0, 1) : cover.sqrt().mul(puddle.mul(0.5).add(0.5)).clamp(0, 1);
   return vec4(output.rgb, select(cover.greaterThan(0.04), mark.negate(), float(1)));
 }
 
