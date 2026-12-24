@@ -107,9 +107,9 @@ describe('the trains\' ways', () => {
 
 const PACK = new URL('../../../../public/city/shinjuku/index.json', import.meta.url).pathname;
 describe.runIf(existsSync(PACK))('the trains of the pack', () => {
-  const index = JSON.parse(readFileSync(PACK, 'utf8')) as { tracks: Track[]; lines: string[] }, ways = railways(index.tracks, index.lines);
-
   it('run through the whole town on every line, on its tracks', () => {
+    // (read in here: a suite that is left out has its body run all the same)
+    const index = JSON.parse(readFileSync(PACK, 'utf8')) as { tracks: Track[]; lines: string[] }, ways = railways(index.tracks, index.lines);
     expect(ways.length).toBe(2 * LINES.length);
     sound(ways);
     const cells = new Set<string>();

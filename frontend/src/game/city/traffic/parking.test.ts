@@ -61,10 +61,10 @@ describe('parked vehicles', () => {
 
 const PACK = new URL('../../../../public/city/shinjuku/', import.meta.url).pathname;
 describe.runIf(existsSync(`${PACK}index.json`))('parked vehicles in the town of the pack', () => {
-  const read = (f: string) => new Uint8Array(gunzipSync(readFileSync(PACK + f)));
-  const index = JSON.parse(readFileSync(`${PACK}index.json`, 'utf8')) as { sheets: string[]; tracks: { pts: number[] }[] }, roads = decodeRoads(read('roads.bin')), shut = strips(roads, index.tracks.map((t) => t.pts), CLOSED);
-
   it('stand on yards and at kerbs, clear of each other, of the driven lanes and of the railway', () => {
+    // (read in here: a suite that is left out has its body run all the same)
+    const read = (f: string) => new Uint8Array(gunzipSync(readFileSync(PACK + f)));
+    const index = JSON.parse(readFileSync(`${PACK}index.json`, 'utf8')) as { sheets: string[]; tracks: { pts: number[] }[] }, roads = decodeRoads(read('roads.bin')), shut = strips(roads, index.tracks.map((t) => t.pts), CLOSED);
     let kerbs = 0, all = 0;
     for (const name of ['1_-1', '1_1', '-2_2', '-2_1', '2_1', '-3_0', '0_2']) {
       if (!index.sheets.includes(name)) continue;
