@@ -358,6 +358,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   (`Forest` with `town: true`) from pools of a fixed size: nothing is made while driving, and `cityTrees.test.ts` counts
   the pools against the pack. What hung in a tile that goes is let go through `release(group)` (`CityStream.ts`): three.js
   0.186 keeps every drawn mesh with its arrays until the mesh or its material dispatches `dispose`.
+  The lamps' grid is flat (4 m cells, twelve lamps each): a tunnel's low, close lamps once took every place of the cells they
+  share with the street above, and a dark square lay on it. Each side keeps half at least (`city/lamps.ts` `room`).
   By night the town is lit by its shops and signs, the lamps only fill in (`cityLight.glow` in `City.ts` against `POWER` in
   `street.ts`; to weigh them, one kind of light at a time: a lamp field has two parts, `intensity` and `beam`), and the moon
   not at all: where a preset's `keyIntensity` is 0 its shadow map is neither read nor drawn (−1.6 ms). What mirrors
@@ -442,7 +444,7 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `audio/city.ts`. In a tunnel everybody has the lamps on by day too (`Ground.indoors`). A probe that looks for crosswalks leaves
   out lanes with `level` ≠ 0.
 - **A smooth thing near street lamps needs `userData.lampGlint`** (`render/lampFieldNode.ts` `LAMP_GLINT`: windows, the
-  traffic's coat, trains): the lamps are points, and a point light's highlight at roughness 0.07 is fifty to eighty times
+  cars' glass, the traffic's coat, trains): the lamps are points, and a point light's highlight at roughness 0.07 is fifty to eighty times
   as bright as the lamp's own lens is drawn; the bloom makes a white ball of it. It caps each lamp's image in the gloss
   and the clear coat, and draws the sun's and the headlights' highlight in that coat as wide as on the players' cars
   (`coatGlint.ts`). What passes a lamp's head at arm's length (a tree's crown, a train on a bridge) needs
