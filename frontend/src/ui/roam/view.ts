@@ -16,6 +16,8 @@ export interface FeedLine {
   kind: 'talk' | 'news' | 'found' | 'battle' | 'alert';
   who: { name: string; slot: number } | null;
   text: string;
+  /** a line about the same thing takes the place of the one before it */
+  about?: string;
 }
 
 interface RoamUi {
@@ -43,8 +45,8 @@ const LINES = 5;
 let n = 0;
 
 /** A line in the feed; it goes by itself. */
-export function tell(kind: FeedLine['kind'], text: string, who: FeedLine['who'] = null) {
-  const line: FeedLine = { n: ++n, kind, who, text };
-  useRoamUi.setState((s) => ({ feed: [...s.feed, line].slice(-LINES) }));
+export function tell(kind: FeedLine['kind'], text: string, who: FeedLine['who'] = null, about?: string) {
+  const line: FeedLine = { n: ++n, kind, who, text, about };
+  useRoamUi.setState((s) => ({ feed: [...s.feed.filter((l) => !about || l.about !== about), line].slice(-LINES) }));
   setTimeout(() => useRoamUi.setState((s) => (s.feed.includes(line) ? { feed: s.feed.filter((l) => l !== line) } : s)), KEEP[kind]);
 }
