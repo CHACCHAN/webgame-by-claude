@@ -36,6 +36,9 @@ def bank(v, w, r):
     return 1 - (1 - q) ** 2
 
 
+BLUNT = 0.011
+
+
 class Fairing:
     """the nose and the flanks: a skin, and depths laid along its normal"""
 
@@ -47,6 +50,8 @@ class Fairing:
 
     def __call__(self, x, y, z):
         f = self.f
+        # the middle plane's profile is the one of the lamp's clear cover, which stands out of the paint: the paint itself is blunt there
+        x = np.sqrt(x * x + BLUNT * BLUNT)
         d = f.front(y) - z
         u = np.sqrt(np.maximum(d, 1e-9))
         w = f.skin(y, u)
@@ -107,8 +112,8 @@ def crease(x, y, z):
     """the sharp fold beside the lamp, from the screen's corner down to the lamp's flank, and the shoulder outside of it"""
     s = (x - CREASE(y)) * 1.2
     k = sk.ramp(0.805, 0.885, y) * sk.ramp(1.042, 0.985, y) * sk.ramp(0.50, 0.60, z)
-    r = 0.0070
-    return k * (0.0074 * np.exp(-(np.sqrt(s * s + r * r) - r) / 0.017) - 0.0040 * np.exp(-((s - 0.040) / 0.027) ** 2))
+    r = 0.0090
+    return k * (0.0078 * np.exp(-(np.sqrt(s * s + r * r) - r) / 0.017) - 0.0040 * np.exp(-((s - 0.040) / 0.027) ** 2))
 
 
 # the recess with the air intake and the indicator, seen from the side (z, y): its rim, the lens, the way in for the air
@@ -130,15 +135,25 @@ def dense(pts, step=0.002):
 OVAL_P = sk.Poly(dense(OVAL, 0.007))
 
 
+def oval_ring(d):
+    """the recess' rim moved inwards by d, over (z, y)"""
+    q = dense(OVAL, 0.003)
+    t = np.gradient(np.concatenate([q[-1:], q, q[:1]]), axis=0)[1:-1]
+    n = np.stack([-t[:, 1], t[:, 0]], 1) / np.linalg.norm(t, axis=1, keepdims=True)
+    if OVAL_P.sd(*(q + n * 0.004)[:1].T, far=0.25)[0] > 0:
+        n = -n
+    return q + n * d
+
+
 def bowl(x, y, z):
     """the recess' depth under the skin: a step round its rim, a channel from the chin back to the intake"""
     d = -OVAL_P.sd(z, y, far=0.25)                                               # inwards from the rim
-    e = 0.012 * bank(d, 0.016, 0.0006) + 0.007 * bank(d - 0.010, 0.030, 0.004)
+    e = 0.012 * bank(d, 0.016, 0.0026) + 0.007 * bank(d - 0.010, 0.030, 0.004)
     # the channel: deeper and deeper from the chin back to the mesh, which stands across it from its floor out to the lens
     a = sk.ramp(0.905, 0.812, z) * sk.ramp(0.768, 0.806, z)
     m = np.interp(z, [0.76, 0.80, 0.84, 0.88], [0.784, 0.778, 0.752, 0.724])
     h = np.interp(z, [0.76, 0.80, 0.84, 0.88], [0.040, 0.038, 0.030, 0.018])
-    e = e + 0.036 * a * np.exp(-(np.abs(y - m) / h) ** 3) * bank(d - 0.003, 0.022, 0.003)
+    e = e + 0.036 * a * np.exp(-(np.abs(y - m) / h) ** 3) * bank(d - 0.003, 0.028, 0.004)
     return np.where(d > -0.004, e, 0.0)
 
 
@@ -169,11 +184,12 @@ SHUT = [(0.528, 0.8425), (0.531, 0.822), (0.5435, 0.788), (0.556, 0.760), (0.565
 CHIN = [(0.205, 0.632, 0.738), (0.186, 0.6485, 0.765), (0.165, 0.660, 0.790), (0.137, 0.667, 0.818), (0.108, 0.672, 0.845), (0.080, 0.675, 0.868), (0.052, 0.678, 0.888), (0.026, 0.683, 0.906), (0.0, 0.686, 0.914)]
 SCREEN_BASE = [(0.0, 0.985, 0.773), (0.020, 0.987, 0.770), (0.039, 0.991, 0.763), (0.061, 1.000, 0.744), (0.087, 1.011, 0.718), (0.119, 1.024, 0.694), (0.153, 1.038, 0.672), (0.183, 1.050, 0.652)]
 MIRROR_FOOT = [(0.183, 1.050, 0.652), (0.205, 1.036, 0.644), (0.226, 1.012, 0.642), (0.243, 0.985, 0.648), (0.254, 0.960, 0.656), (0.260, 0.942, 0.658)]
-LAMP = [(0.0, 0.946, 0.806), (0.020, 0.9455, 0.806), (0.040, 0.943, 0.806), (0.060, 0.938, 0.805), (0.074, 0.930, 0.806), (0.081, 0.917, 0.811), (0.0805, 0.900, 0.821), (0.077, 0.880, 0.832), (0.071, 0.858, 0.844), (0.0635, 0.834, 0.857), (0.055, 0.808, 0.872),
-        (0.0455, 0.782, 0.887), (0.0355, 0.758, 0.901), (0.024, 0.737, 0.911), (0.012, 0.724, 0.918), (0.0, 0.720, 0.920)]
+LAMP_TOP = [(0.0, 0.929, 0.821), (0.015, 0.9325, 0.815), (0.032, 0.9355, 0.808), (0.050, 0.9373, 0.801), (0.0660, 0.9385, 0.797)]                       # under the cowl's brow, to a sharp corner
+LAMP_SIDE = [(0.0660, 0.9385, 0.797), (0.0690, 0.922, 0.806), (0.0708, 0.902, 0.816), (0.0708, 0.885, 0.825), (0.0688, 0.865, 0.835), (0.0645, 0.845, 0.850), (0.0578, 0.820, 0.868), (0.0475, 0.790, 0.888),
+             (0.0365, 0.765, 0.903), (0.0245, 0.744, 0.915), (0.0125, 0.732, 0.919), (0.0, 0.7285, 0.920)]
 # where the two colours of a two-tone bike meet (the 1999 model's copper and silver), over (z, y)
 TONE_NOSE = [(0.581, 0.8685), (0.607, 0.856), (0.635, 0.836), (0.662, 0.8165), (0.690, 0.8025), (0.704, 0.7965)]                                          # cockpit's edge → the recess
-TONE_CHIN = [(0.794, 0.7055), (0.802, 0.692), (0.809, 0.676), (0.815, 0.655)]                                                                             # the recess → the chin's edge
+TONE_CHIN = [(0.788, 0.7170), (0.794, 0.7055), (0.802, 0.692), (0.809, 0.676), (0.815, 0.655)]                                                                             # the recess → the chin's edge
 TONE_WEDGE = [(0.772, 0.640), (0.735, 0.657), (0.696, 0.666), (0.662, 0.683), (0.629, 0.711), (0.600, 0.728), (0.567, 0.7385), (0.534, 0.7445), (0.520, 0.744), (0.5115, 0.738), (0.5125, 0.728), (0.520, 0.722),
               (0.538, 0.714), (0.576, 0.678), (0.6035, 0.639), (0.631, 0.606), (0.653, 0.5785), (0.690, 0.548)]                                            # the copper blade that points back from the wheel's arch
 TONE_FIELD = [(0.279, 0.7285), (0.300, 0.7195), (0.318, 0.7115), (0.335, 0.7055)]                                                                            # from the flank's upper edge to where the intake's overhang begins

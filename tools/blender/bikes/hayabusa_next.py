@@ -14,6 +14,8 @@ sys.path[:0] = [p for p in (HERE, os.path.join(os.path.dirname(HERE), 'cars')) i
 import numpy as np
 
 import bikenext as B
+import busa_face as FA
+import busa_frame as FR
 import busa_gear as G
 import busa_panels as BP
 import fitkit as fk
@@ -22,21 +24,26 @@ SIZES = [(G.TYRE_F, True, [('KAGURA SV56', 0.05, 0.36), ('120/70ZR17', 0.42, 0.6
          (G.TYRE_R, False, [('KAGURA SV56', 0.05, 0.36), ('190/50ZR17', 0.42, 0.62), ('TUBELESS RADIAL', 0.68, 0.96)])]
 
 
-def lamps():
-    U, V = fk.grid_uv(256, 256)
-    head = np.stack([0.7 + 0 * U] * 3, -1).astype(np.float32)
-    tail = np.stack([0.45 + 0 * U, 0.02 + 0 * U, 0.02 + 0 * U], -1).astype(np.float32)
-    return head, tail
-
-
 def pictures(trim):
     import running as R
+    import nextkit as NK
     trim.region('disc', *R.disc_picture(0.1245, 0.160))
+    trim.region('core', *NK.core())
+    trim.region('dial_face', *FA.dial_picture())
 
 
-PARTS = {'nose': BP.nose, 'flank': BP.flank, 'tank': BP.tank, 'seat': BP.seat, 'tail': BP.tail, 'guard': BP.guard, 'screen': BP.screen,
-         'wheels': G.wheels, 'discs': G.discs, 'feet': G.feet, 'brakes': G.brakes, 'front': G.front, 'bars': G.bars, 'drive': G.drive}
-BIKE = B.Bike('hayabusa', {'paint': '#b9845f', 'livery_silver': '#c8c3ba'}, G.F, G.REAR, PARTS, lamps, SIZES, pictures=pictures)
+def materials(m, material):
+    """the marks' own material: a paint scheme may give them another colour"""
+    m['logo2'] = material('logo2', '#5e2c30', 0.32, 0.25, coat=0.0)
+
+
+LOOKS = {'logo3': ('#d8d5ce', 0.35, 0.3), 'mirror_shell': ('#131416', 0.42, 0.0), 'lamp_silver': ('#c9ccd0', 0.16, 1.0), 'lamp_chrome': ('#dfe2e6', 0.07, 1.0), 'lamp_black': ('#0b0b0c', 0.55, 0.0),
+         'needle': ('#e2542a', 0.4, 0.0), 'lens_turn_solid': ('#d9730c', 0.12, 0.0)}
+PARTS = {'nose': BP.nose, 'flank': BP.flank, 'tank': BP.tank, 'seat': BP.seat, 'tail': BP.tail, 'guard': BP.guard,
+         'lamp': FA.lamp, 'screen': FA.screen, 'mirrors': FA.mirrors, 'dash': FA.dash, 'liner': FA.linings, 'filler': FA.filler, 'screws': FA.screws, 'letters': FA.letters,
+         'wheels': G.wheels, 'discs': G.discs, 'feet': G.feet, 'brakes': G.brakes, 'front': G.front, 'bars': G.bars, 'drive': G.drive,
+         'frame': FR.frame, 'swingarm': FR.swingarm, 'rests': FR.rests, 'exhaust': FR.exhaust, 'engine': FR.engine, 'radiator': FR.radiator, 'plastics': FR.plastics, 'plate': FR.plate, 'indicators': FR.indicators}
+BIKE = B.Bike('hayabusa', {'paint': '#b9845f', 'livery_silver': '#c8c3ba'}, G.F, G.REAR, PARTS, lambda: (FA.lamp_pictures(), FA.tail_picture()), SIZES, looks=LOOKS, pictures=pictures, live=('logo2',), materials=materials)
 
 if __name__ == '__main__':
     B.main(BIKE)

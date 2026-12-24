@@ -34,32 +34,102 @@ def crossed(line, *others, near=0.004):
     return [line[a:b + 1] for a, b in zip(at, at[1:])]
 
 
+RIM_OUT = -0.0045
+
+
+def ring_with(q):
+    """a closed line over (z, y) and its inward normals"""
+    q = np.array(q)
+    t = np.roll(q, -1, 0) - np.roll(q, 1, 0)
+    n = np.stack([-t[:, 1], t[:, 0]], 1) / np.linalg.norm(t, axis=1, keepdims=True)
+    return q, n if B.OVAL_P.sd(*(q + n * 0.004)[:1].T, far=0.25)[0] < 0 else -n
+
+
+def sunk_in(z, y, lift=0.0):
+    """a place of the recess: the cowl's own skin there, moved in towards the bike's middle (as one sees it from the side, nothing overhangs)"""
+    S = B.BODY.seen(z, y, 'x', 1, far=0.6, near=-0.02)
+    return S - np.array([1.0, 0, 0]) * ((B.bowl(0 * z, y, z) - lift) / np.maximum(B.BODY.normal(S)[:, 0], 0.45))[:, None]
+
+
+def rings(q, n, depths, middle, steps, lift=0.0):
+    """rows round a closed line: first at depths inside of it, then drawn together onto a middle line (its two ends)"""
+    rows = [q + n * d for d in depths]
+    a, b = (np.asarray(m, float) for m in middle)
+    e = b - a
+    last = rows[-1]
+    t = np.clip((last - a) @ e / (e @ e), 0.0, 1.0)
+    m = a + t[:, None] * e
+    rows += [last * (1 - k) + m * k for k in steps]
+    R_ = np.stack(rows)
+    r, c = R_.shape[:2]
+    P = sunk_in(R_[..., 0].ravel(), R_[..., 1].ravel(), lift).reshape(r, c, 3)
+    du = np.roll(P, -1, 1) - np.roll(P, 1, 1)
+    dv = np.gradient(P, axis=0)
+    N = np.cross(du, dv)
+    N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-12)
+    # (at the middle line the rows run together: the normal of the row before)
+    N[-1] = N[-2]
+    if N[..., 0].mean() < 0:
+        N = -N
+    i = np.arange(c)
+    j = np.roll(i, -1)
+    T = np.concatenate([np.concatenate([np.stack([k * c + i, k * c + j, (k + 1) * c + j], 1), np.stack([k * c + i, (k + 1) * c + j, (k + 1) * c + i], 1)]) for k in range(r - 1)])
+    P, N = P.reshape(-1, 3), N.reshape(-1, 3)
+    f = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    keep = np.linalg.norm(f, axis=1) > 1e-10
+    T, f = T[keep], f[keep]
+    bad = (f * N[T].sum(1)).sum(1) < 0
+    T[bad] = T[bad][:, ::-1]
+    return P, N, T, c
+
+
+def recess(soup, q, n):
+    """the recess in the cowl: a rolled rim, a trough from the chin back to the intake's mesh, the indicator's seat"""
+    depths = (RIM_OUT, -0.0030, -0.0015, 0.0, 0.0013, 0.0026, 0.0042, 0.0062, 0.0088, 0.0118)
+    P, N, T, c = rings(q, n, depths, ((0.872, 0.721), (0.704, 0.838)), (0.16, 0.34, 0.52, 0.70, 0.86, 1.0))
+    b = B.BODY
+    N[:c] = b.normal(P[:c])
+    band = T.min(1) // c
+    m = np.arange(len(T))
+    # the second colour ends on the rim
+    z, y = (q + n * -0.003).T
+    s = silver(np.stack([0 * z, y, z], 1))
+    who = np.where(band < 3, s[T.min(1) % c], False)
+    seam = lambda P: np.stack([np.ones(len(P)), np.full(len(P), pk.seam_v(np.array([1.0]))[0])], 1)
+    for mat, k in (('paint', ~who), ('livery_silver', who)):
+        if k.any():
+            u, inv = np.unique(T[k], return_inverse=True)
+            soup.add(mat, (P[u], N[u], inv.reshape(-1, 3)), seam(P[u]), both=True, group='nose')
+    print('PART recess', len(T), 'triangles')
+    # the mesh across the way in
+    w = B.dense(B.INTAKE, 0.004)
+    t = np.roll(w, -1, 0) - np.roll(w, 1, 0)
+    k = np.stack([-t[:, 1], t[:, 0]], 1) / np.linalg.norm(t, axis=1, keepdims=True)
+    P, N, T, c = rings(w, k * 0, (0.0,), ((0.795, 0.752), (0.772, 0.815)), (0.35, 0.7, 1.0), lift=0.0030)
+    K.put(soup, 'mesh', (P, N, T, np.stack([(P[:, 0] - P[:, 0].min()) / 0.088, (P[:, 1] - 0.735) / 0.094], 1)), 'intake')
+
+
 def nose(soup):
     """the cowl round the lamp up to the screen and back to the first shut line"""
     b = B.BODY
     chart = sk.Globe((0.0, 0.80, 0.42), 1, 0.45)
-    base, foot, rim, chin, lamp = (B.space(getattr(B, n)) for n in ('SCREEN_BASE', 'MIRROR_FOOT', 'RIM', 'CHIN', 'LAMP'))
+    base, foot, rim, chin, brow, lamp = (B.space(getattr(B, n)) for n in ('SCREEN_BASE', 'MIRROR_FOOT', 'RIM', 'CHIN', 'LAMP_TOP', 'LAMP_SIDE'))
     shut = B.side(B.SHUT)
     under_screen = raw(0.0015, 0.005, flat=True)
     lens = Edge(gap=0.0012, depth=0.006)
     tones = [B.side(l) for l in (B.TONE_NOSE, B.TONE_CHIN, B.TONE_WEDGE)]
     each = lambda line, edge: [(l, edge) for l in crossed(line, *tones)]
-    loop = sk.chain((base, under_screen), (foot, B.ROLL), *each(rim, B.ROLL), *each(shut, B.JOINT), *each(chin, B.ROLL), (centre(chin[-1], lamp[-1]), CUT), (lamp[::-1], lens), (centre(lamp[0], base[0]), CUT))
-    oval = B.side(B.dense(B.OVAL, 0.003), smooth=False)
+    loop = sk.chain((base, under_screen), (foot, B.ROLL), *each(rim, B.ROLL), *each(shut, B.JOINT), *each(chin, B.ROLL), (centre(chin[-1], lamp[-1]), CUT), (lamp[::-1], lens), (brow[::-1], lens), (centre(brow[0], base[0]), CUT))
     fold = B.fold_line()
-    p = pk.panel(b, chart, loop, holes=[[(np.concatenate([oval, oval[:1]]), raw(0.0022, 0.005))]],
-                 creases=[(fold, (-0.018, -0.0095, 0.0, 0.0095, 0.019, 0.036)), *[(t, (0.0,)) for t in tones]], h=0.05, tol=0.0005, bend=1.6, lmax=0.03)
+    # one moulding with the recess round the indicator: the cowl ends just outside of its rolled rim, where the recess' own net begins
+    rim_ = ring_with(B.oval_ring(0.0))
+    out_ = np.array([rim_[0][i] + rim_[1][i] * RIM_OUT for i in range(len(rim_[0]))])
+    meet = b.seen(out_[:, 0], out_[:, 1], 'x', 1, far=0.6, near=-0.02)
+    p = pk.panel(b, chart, loop, holes=[[(np.concatenate([meet, meet[:1]]), CUT)]],
+                 creases=[(fold, (-0.018, -0.0105, -0.0062, -0.0030, 0.0, 0.0030, 0.0062, 0.0105, 0.019, 0.036)), *[(t, (0.0,)) for t in tones]], h=0.05, tol=0.0005, bend=1.6, lmax=0.03)
     split_tones(soup, p, silver, 'nose')
-    # the recess: channel, intake, indicator
+    recess(soup, *rim_)
     c2 = sk.Flat('x', 1, 0.6, 0.6)
-    lensline = B.side(B.dense(B.LENS, 0.002), B.BOWL, smooth=False)
-    mesh = B.side(B.dense(B.INTAKE, 0.002), B.BOWL, smooth=False)
-    ov = B.side(B.dense(B.OVAL, 0.003), B.BOWL, smooth=False)
-    q = pk.panel(B.BOWL, c2, [(np.concatenate([ov, ov[:1]]), CUT)], h=0.016, tol=0.0004, bend=2.0, lmax=0.02)
-    split_tones(soup, q, lambda P: np.zeros(len(P), bool), 'recess')
-    net = fk.sunk(B.BOWL, -0.0008)
-    m = pk.panel(net, c2, [(np.concatenate([mesh, mesh[:1]]), CUT)], h=0.02, tol=0.0006, bend=6, lmax=0.02)
-    K.put(soup, 'mesh', (m.P, m.N, m.T, np.stack([(m.P[:, 0] - m.P[:, 0].min()) / 0.088, (m.P[:, 1] - 0.735) / 0.094], 1)), 'intake')
     # the indicator: a tall lens as far out as the cowl beside it
     face = fk.sunk(b, 0.0045)
     ln = B.side(B.dense(B.LENS, 0.002), face, smooth=False)
@@ -68,6 +138,7 @@ def nose(soup):
     K.put(soup, 'lens_turn', (i.P, i.N, i.T, np.stack([(i.P[:, 2] - z0) / (z1 - z0), (i.P[:, 1] - y0) / (y1 - y0)], 1)), 'indicator')
 
 
+RIM_TONE = 0.0006                 # how far inside the recess' rim its colour begins
 WEDGE = sk.Poly(np.concatenate([sk.through(np.array(B.TONE_WEDGE), step=0.003), np.array([(0.70, 0.50), (0.80, 0.55), (0.80, 0.62)])]))
 _field = np.concatenate([sk.through(np.array(B.TONE_FIELD), step=0.003), [(z, B.SCOOP_TOP(z) - 0.012) for z in np.linspace(0.345, 0.452, 12)], [(B.SCOOP_EDGE(y) - 0.010, y) for y in np.linspace(0.65, 0.572, 9)],
                          sk.through(np.array(B.TONE_CRESCENT), step=0.003), np.array([(-0.20, 0.50), (-0.20, 0.80), (0.268, 0.80)])])
@@ -78,9 +149,9 @@ def silver(P):
     """which places of the nose and the flank have the second colour"""
     z, y = P[:, 2], P[:, 1]
     # everything behind the line cockpit → recess → chin, but the blade and the field round the intake
-    line = np.concatenate([[(0.560, 0.95)], sk.through(np.array(B.TONE_NOSE), step=0.004), [(0.706, 0.772), (0.724, 0.748), (0.748, 0.728), (0.780, 0.716)], sk.through(np.array(B.TONE_CHIN), step=0.004), [(0.82, 0.55), (0.30, 0.0), (-0.40, 0.0), (-0.40, 0.95)]])
+    line = np.concatenate([[(0.560, 0.95)], sk.through(np.array(B.TONE_NOSE), step=0.004), [(0.735, 0.785), (0.775, 0.750)], sk.through(np.array(B.TONE_CHIN), step=0.004), [(0.82, 0.55), (0.30, 0.0), (-0.40, 0.0), (-0.40, 0.95)]])
     back = sk.inside(line, np.stack([z, y], 1))
-    return back & (WEDGE.sd(z, y) > 0) & (FIELD.sd(z, y) > 0)
+    return back & (WEDGE.sd(z, y) > 0) & (FIELD.sd(z, y) > 0) & (B.OVAL_P.sd(z, y, far=0.25) > -RIM_TONE)
 
 
 def flank(soup):
@@ -272,14 +343,3 @@ def guard(soup):
     loop = sk.chain((np.array(front), B.ROLL), (low, B.ROLL), (np.array(back), B.ROLL), (np.array(end), B.ROLL), (mid, CUT))
     p = pk.panel(b, chart, loop, h=0.045, tol=0.0005, bend=1.6, lmax=0.03)
     soup.add('paint', p, both=True, group='guard', node='steer')
-
-
-def screen(soup):
-    b = B.SCREEN
-    P = b.seen(*np.meshgrid(np.linspace(-0.19, 0.19, 40), np.linspace(0.99, 1.17, 24)), 'z', 1) if False else None
-    s, t = np.meshgrid(np.linspace(0.985, 1.172, 26), np.linspace(0, 0.50, 40), indexing='ij')
-    P = B.SCREEN_F.point(s.ravel(), t.ravel())
-    N = b.normal(P)
-    T = pk.grid_tris(26, 40)
-    P, N, T = K.wound(P, N, T)
-    soup.add('glass', (P, N, T), both=True, group='screen')

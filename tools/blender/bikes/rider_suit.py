@@ -12,7 +12,7 @@ import numpy as np
 from rider_form import ramp, unit, v3
 
 
-def noise(P, size, seed, waves=40):
+def noise(P, size, seed, waves=24):
     """a smooth value of about ±1: a few dozen plane waves of about `size` from crest to crest"""
     r = np.random.RandomState(seed)
     K = unit(r.normal(size=(waves, 3))) * (2 * np.pi / size) * r.uniform(0.7, 1.4, (waves, 1))
@@ -36,18 +36,25 @@ class Fan:
         self.half = float(np.arccos(np.clip(a @ b, -1, 1))) / 2 * open
 
     def __call__(self, P, seed):
+        """→ height, how much of a say it has there"""
         V = P - self.o
         u, v, q = V @ self.i, V @ self.j, V @ self.x
         rho, phi = np.hypot(u, v), np.arctan2(v, u)
+        on = (rho > self.near * 0.6) & (rho < self.far) & (np.abs(phi) < self.half * 1.12)
+        out, say = np.zeros(len(P)), np.zeros(len(P))
+        if on.any():
+            out[on], say[on] = self._folds(P[on], u[on], v[on], q[on], rho[on], phi[on], seed)
+        return out, say
+
+    def _folds(self, P, u, v, q, rho, phi, seed):
         s = self.reach * phi
         r = np.random.RandomState(seed)
         turn = 2 * np.pi * s / self.wave + r.uniform(0, 6.28) + 1.1 * noise(P, 0.10, seed + 1) + 0.35 * noise(P, 0.04, seed + 2)
         for _ in range(self.forks):                                      # two rolls run into one
             turn = turn + r.choice((-1, 1)) * np.arctan2(q - r.uniform(-0.6, 0.6) * self.side, s - r.uniform(-0.7, 0.7) * self.reach * self.half)
-        high = self.amp * (1 + 0.45 * noise(P, 0.075, seed + 3))
-        high = high * ramp(self.near * 0.6, self.near * 1.5, rho) * (1 - ramp(self.far * 0.72, self.far, rho))
-        high = high * ramp(self.half * 1.12, self.half * 0.72, np.abs(phi)) * (1 - ramp(0.55, 1.0, np.abs(q - self.mid) / self.side) * 0.75)
-        return high * ((0.5 + 0.5 * np.cos(turn)) ** self.soft - 0.42)
+        say = ramp(self.near * 0.6, self.near * 1.5, rho) * (1 - ramp(self.far * 0.72, self.far, rho))
+        say = say * ramp(self.half * 1.12, self.half * 0.72, np.abs(phi)) * (1 - ramp(0.55, 1.0, np.abs(q - self.mid) / self.side) * 0.75)
+        return self.amp * (1 + 0.45 * noise(P, 0.075, seed + 3)) * say * ((0.5 + 0.5 * np.cos(turn)) ** self.soft - 0.42), say
 
 
 class Drag:
@@ -60,6 +67,15 @@ class Drag:
         self.amp, self.n, self.apart, self.wide = amp, n, apart, wide
 
     def __call__(self, P, seed):
+        V = P - self.a
+        t, c = V @ self.u / self.L, V @ self.c
+        on = (t > -0.12) & (t < 1.12) & (np.abs(c) < self.n * self.apart)
+        out = np.zeros(len(P))
+        if on.any():
+            out[on] = self._ridges(P[on], seed)
+        return out, np.zeros(len(P))
+
+    def _ridges(self, P, seed):
         r = np.random.RandomState(seed)
         V = P - self.a
         t, c, d = V @ self.u / self.L, V @ self.c, V @ self.d
@@ -112,10 +128,145 @@ class Folds:
         m = np.where(P[..., :1] < 0, -1.0, 1.0)
         Q = P * np.concatenate([m, np.ones_like(m), np.ones_like(m)], -1)
         left = P[..., 0] >= 0
-        h = 0.0008 * noise(P, 0.075, self.seed) + 0.00022 * noise(P, 0.022, self.seed + 1, 60)
+        h = 0.0008 * noise(P, 0.075, self.seed) + 0.00012 * noise(P, 0.022, self.seed + 1, 40)
         for side, on in ((0, left), (1, ~left)):
             if on.any():
                 q = Q[on]
-                g = sum(p(q, self.seed + 31 * k + 1009 * side) for k, p in enumerate(self.parts))
+                g, w = np.zeros(len(q)), np.zeros(len(q))
+                for k, p in enumerate(self.parts):
+                    a, b = p(q, self.seed + 31 * k + 1009 * side)
+                    g += a
+                    w += b
+                g = g / np.maximum(w, 1.0)
                 h[on] += g * ramp(0.0, 0.03, np.abs(q[..., 0]))          # the two sides' dice meet in the middle
         return h
+
+
+# ---------------------------------------------------------------------------------------------------- how the suit is cut
+
+MAIN, LIGHT, ACCENT, CLOTH, RIBS, HOOK = range(6)
+
+
+class Layers:
+    """panels laid over one another: which one a place shows, how far the nearest seam in sight is"""
+
+    def __init__(self, n):
+        self.k, self.seam, self.rib, self.dots = np.zeros(n, int), np.full(n, 0.5), np.zeros(n), np.zeros(n, bool)
+        self.ribbed = np.zeros(n, bool)
+
+    def patch(self, d, label, rib=None, dots=False):
+        """d: the distance from its edge (m, negative inside)"""
+        on = d < 0
+        self.k[on] = label
+        self.seam = np.where(on, -d, np.minimum(self.seam, d))
+        self.ribbed[on], self.dots[on] = rib is not None, dots
+        if rib is not None:
+            self.rib[on] = rib[on]
+        return self
+
+    def line(self, d):
+        self.seam = np.minimum(self.seam, np.abs(d))
+        return self
+
+
+def _poly(u, v, pts):
+    from cast import flat2
+    return flat2(u, v, pts)
+
+
+def _oval(u, v, c, r):
+    a, b = (u - c[0]) / r[0], (v - c[1]) / r[1]
+    q = np.hypot(a, b)
+    return (q - 1) * min(r)
+
+
+def _between(s, a, b):
+    return np.maximum(a - s, s - b)
+
+
+class Cut:
+    """
+    The panels of a one-piece racing suit: colours main, light, accent (hex); everything else follows. `height` gives how far
+    a place stands off the leather (m: seams, stitches, pleats, holes) and what it looks like (colour, roughness, metalness).
+    """
+
+    def __init__(self, main, light, accent, cloth='#16171a', ribs='#121316', hook='#0c0c0d', thread='#8d9096', seed=3):
+        rgb = lambda h: np.array([int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)])
+        self.colour = np.stack([rgb(q) for q in (main, light, accent, cloth, ribs, hook)])
+        self.rough = np.array([0.40, 0.42, 0.40, 0.86, 0.58, 0.92])
+        self.thread, self.seed = rgb(thread), seed
+
+    # -- the panels, over (metres round, metres along); the trunk from the hips up, legs and arms from their joints down
+    def trunk(self, L, x, s, b, r):
+        a = np.abs(x)
+        L.patch(_poly(a, s, [(0.168, 0.00), (0.31, 0.00), (0.31, 0.37), (0.225, 0.385), (0.186, 0.27)]), CLOTH)
+        L.patch(_poly(a, s, [(-0.3, 0.012), (0.094, 0.012), (0.101, 0.16), (0.116, 0.30), (0.118, 0.395), (-0.3, 0.395)]), MAIN, dots=False)
+        L.patch(np.maximum(a - 0.080, _between(s, 0.034, 0.128)), RIBS, rib=s / 0.0135)
+        L.patch(_poly(a, s, [(0.0915, 0.012), (0.1035, 0.012), (0.111, 0.16), (0.126, 0.30), (0.127, 0.41), (0.1135, 0.41), (0.1130, 0.30), (0.0985, 0.16)]), LIGHT)
+        L.patch(0.398 + 0.030 * np.minimum(a / 0.16, 1.4) - s, LIGHT)
+        L.patch(np.maximum(0.428 + 0.030 * np.minimum(a / 0.16, 1.4) - s, s - (0.452 + 0.030 * np.minimum(a / 0.16, 1.4))), ACCENT)
+        wide = 0.082 - 0.020 * ramp(0.39, 0.60, s)
+        q = np.hypot(np.maximum(a - wide + 0.03, 0), np.maximum(np.abs(s - 0.490) - 0.100, 0)) - 0.03
+        L.patch(q, MAIN)
+        L.patch(np.maximum(a - 0.021, np.abs(s - 0.490) - 0.128), LIGHT)
+        L.patch(0.553 - s, CLOTH)
+        return L
+
+    def leg(self, L, x, s, b, r):
+        t = np.abs(b)
+        L.patch(np.maximum((2.20 - t) * r, _between(s, 0.300, 0.640)), CLOTH, rib=None)
+        L.patch(np.maximum(np.maximum(b + 0.95, -2.55 - b) * r, s - 0.27), CLOTH)
+        L.patch(_poly(x, s, [(0.052, -0.06), (0.185, -0.06), (0.176, 0.20), (0.128, 0.335), (0.074, 0.305), (0.056, 0.17)]), LIGHT)
+        L.patch(_poly(x, s, [(0.090, -0.06), (0.130, -0.06), (0.122, 0.21), (0.103, 0.268), (0.090, 0.21)]), ACCENT)
+        L.patch(np.maximum(np.abs(x) - 0.069, _between(s, 0.268, 0.352)), RIBS, rib=s / 0.0140)
+        L.patch(_oval(x, s, (0.006, 0.448), (0.080, 0.090)), MAIN)
+        L.patch(_oval(x, s, (0.040, 0.462), (0.046, 0.056)), HOOK)
+        L.patch(_poly(x, s, [(0.012, 0.565), (0.098, 0.555), (0.088, 0.80), (0.026, 0.80)]), LIGHT)
+        L.patch(_poly(x, s, [(0.040, 0.560), (0.066, 0.558), (0.062, 0.80), (0.048, 0.80)]), ACCENT)
+        L.line(np.where(_between(s, 0.62, 0.90) < 0, (b + 1.95) * r, 0.5))
+        return L
+
+    def arm(self, L, x, s, b, r):
+        t = np.abs(b)
+        L.patch(np.maximum((2.05 - t) * r, _between(s, 0.055, 0.470)), CLOTH)
+        L.patch(np.maximum((t - 2.05) * r, _between(s, 0.082, 0.178)), LIGHT)
+        L.patch(np.maximum((t - 2.05) * r, _between(s, 0.112, 0.146)), ACCENT)
+        L.patch(np.maximum(np.abs(x) - 0.054, _between(s, 0.196, 0.262)), RIBS, rib=s / 0.0130)
+        L.patch(_oval(x, s, (0.0, 0.338), (0.055, 0.072)), MAIN)
+        L.patch(_poly(x, s, [(-0.030, 0.425), (0.030, 0.425), (0.024, 0.62), (-0.022, 0.62)]), LIGHT)
+        L.patch(_poly(x, s, [(-0.010, 0.425), (0.010, 0.425), (0.008, 0.62), (-0.008, 0.62)]), ACCENT)
+        L.line(s - 0.018)
+        return L
+
+    def height(self, suit, ch, P, full):
+        part, side = ch['part'], bool(ch['side'])
+        chart, x, s, b = suit.place(part, P, side)
+        r = chart.turn(s) / np.pi
+        L = getattr(self, part)(Layers(len(P)), x, s, b, r)
+        # where two parts are sewn together
+        Q = np.concatenate([np.abs(P[:, :1]), P[:, 1:]], 1)
+        f = suit.fig
+        d = np.sort(np.stack([f.trunk(Q), f.leg(Q), np.minimum(f.arm(Q), f.cup(Q))], 1), axis=1)
+        L.line((d[:, 1] - d[:, 0]) * 0.75)
+        e = L.seam
+        h = -0.0013 * np.exp(-(e / 0.0013) ** 2) + 0.0006 * ramp(0.0, 0.004, e) * (1 - ramp(0.004, 0.011, e))
+        run = (x + s) / 0.0048
+        stitch = np.maximum(np.exp(-((e - 0.0038) / 0.0007) ** 2), 0.8 * np.exp(-((e - 0.0066) / 0.0007) ** 2)) * (np.cos(2 * np.pi * run) > -0.45)
+        stitch = np.where(L.k == HOOK, 0, stitch)
+        h = h + 0.0005 * stitch
+        pleat = np.abs(np.cos(np.pi * L.rib)) ** 0.55
+        h = h + np.where(L.ribbed, 0.0032 * (pleat - 0.75) * ramp(0.001, 0.008, e), 0.0)
+        cloth = L.k == CLOTH
+        h = h + np.where(cloth, 0.00022 * np.cos(2 * np.pi * x / 0.0042) * np.cos(2 * np.pi * s / 0.0042), 0.00016 * noise(P, 0.013, self.seed, 14))
+        if not full:
+            return h, None
+        c = self.colour[L.k]
+        c = c * (1 - 0.60 * np.exp(-(e / 0.0014) ** 2))[:, None]
+        t = (0.55 * stitch * (L.k != CLOTH))[:, None]
+        c = c * (1 - t) + self.thread * t
+        c = c * np.where(L.ribbed, 0.55 + 0.45 * pleat, 1.0)[:, None]
+        # leather that has been worn: a little paler where it rubs, uneven in its shine
+        n = noise(P, 0.050, self.seed + 7, 20)
+        c = c * (1 + 0.045 * n)[:, None] + 0.010 * np.maximum(noise(P, 0.021, self.seed + 9, 16) - 0.6, 0)[:, None]
+        rough = self.rough[L.k] + 0.05 * n + 0.10 * np.exp(-(e / 0.004) ** 2)
+        return h, np.concatenate([np.clip(c, 0, 1), np.clip(rough, 0.2, 1)[:, None], np.zeros((len(P), 1))], 1)
