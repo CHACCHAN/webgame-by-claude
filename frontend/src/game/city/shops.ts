@@ -6,6 +6,7 @@ import { FRONT, HAS } from './fronts';
 import type { Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
 import { BLADES, SHOP, TENANTS, signCell, signUv, type Region } from './signs';
+import type { Spots } from './things/spots';
 
 /** how a front of glass is made (the shader draws its frames: `facade.ts`) */
 export const PANE = { doors: 0, lattice: 1, shutter: 2, hall: 3, open: 4 } as const;
@@ -17,6 +18,8 @@ export interface FrontOut {
   glows: number[];
   /** what hangs where already (region and cell → x, z …): the same shop does not stand twice in one view */
   names: Map<string, number[]>;
+  /** where loose things may stand before it (`things/`): there the lit stands are among them */
+  spots?: Spots;
 }
 /** the first of a few draws that does not hang within `r` m of here yet */
 function fresh(out: FrontOut, region: Region, f: Plane, u: number, r: number, draw: () => number): number {
@@ -162,6 +165,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
   const big = b.use === USE.hotel ? SHOP.reception : SHOP.lobby;
   const cell = office ? 2 * big + d.int(2) : fresh(out, 'H', f, mid, 75, () => 2 * (life > 0.62 ? d.pick(d.chance(0.72) ? NIGHT : DAY) : d.pick(DAY)) + d.int(2)), kind = cell >> 1, t = TRADES[kind];
   const shut = !office && d.chance(life > 0.8 ? 0.06 : life > 0.5 ? 0.16 : 0.42);
+  const told = out.spots?.shop(f, u0, u1, cell, shut, office, life);
   const base = shut ? 0.02 : t.base, pane = shut ? PANE.shutter : t.pane, light = shut ? 0 : 1;
   wall(u0, u1, foot, y0 + base), wall(u0, u1, head, G);
   opening(out, f, u0, u1, y0 + base, head, pane === PANE.open ? 0.3 : 0.16, shut ? ALU : t.frame, seed, kind, pane, light);
@@ -186,6 +190,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
   if (t.awning && w > 2.4 && d.chance(0.55)) awning(solids, f, u0, u1, head + 0.08, t.awning);
   if (kind === SHOP.izakaya || kind === SHOP.ramen) {
     const door = u0 + w * d.range(0.3, 0.7), cloth = paint(d.pick(['#1f2f5c', '#5a1712', '#2c2420', '#23364f']), STUFF.plaster);
+    if (told) told.door = door;
     // noren: strips of cloth before the door
     for (let i = 0; i < 4; i++) {
       const a = door - 0.88 + i * 0.44, q = 0.04 + (i & 1) * 0.02;
@@ -204,7 +209,8 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
   if (life > 0.5 && d.chance(0.5) && w > 2.6) {
     // a lit stand before the door
     const a = d.chance(0.5) ? u0 + 0.35 : u1 - 0.35, i = d.pick(BLADES.night), y1 = y0 + 0.1, W = 0.42, H = 1.26, o = 0.55;
-    stand(walls, solids, f, a, y1, W, H, o, i);
+    if (out.spots) out.spots.lit.push({ f, u: a, o, sign: i });
+    else stand(walls, solids, f, a, y1, W, H, o, i);
     glow(glows, f, a, 0.2, 0.8, o, signCell('V', i).mean, 0.7);
   }
 }
@@ -230,6 +236,7 @@ function awning(s: Solids, f: Plane, u0: number, u1: number, y: number, colours:
 /** the way up to the other floors: a lit recess with a lift's door, the tenants' plates beside it */
 function stairs(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, y0: number, head: number, d: Dice, wall: WallPart, foot: number, G: number) {
   const { walls, solids, glows } = out, deep = 1.1;
+  out.spots?.keep(f, u0, u1, 1.4);
   wall(u0, u1, foot, y0), wall(u0, u1, head, G);
   opening(out, f, u0, u1, y0, head, deep, paint(d.pick(['#a9a397', '#8d8880', '#b9b0a0']), STUFF.tile), Math.floor(d.next() * 4096), SHOP.lobby, PANE.hall, 0.8);
   const mid = (u0 + u1) / 2, q = 0.16;
