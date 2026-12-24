@@ -204,7 +204,7 @@ class Round:
 
     def __call__(self, x, y, z):
         h = y - self.y0 - self.tilt * z
-        return np.hypot(x, h) - self.skin(np.arctan2(h, x), z)
+        return np.hypot(x, h) - self.skin(np.clip(np.arctan2(h, x), *self.skin.s), z)                 # (round on beyond the range: no holes at the axis)
 
     def point(self, s, t):
         r = self.skin(s, t)
@@ -230,7 +230,7 @@ class Torus:
     def __call__(self, x, y, z):
         h, l = y - self.axle[0], z - self.axle[1]
         q = np.hypot(h, l) - self.core
-        return np.hypot(x, q) - self.skin(np.arctan2(q, x), np.arctan2(h, l))
+        return np.hypot(x, q) - self.skin(np.clip(np.arctan2(q, x), *self.skin.s), np.clip(np.arctan2(h, l), *self.skin.t))
 
     def point(self, s, t):
         r = self.skin(s, t)
