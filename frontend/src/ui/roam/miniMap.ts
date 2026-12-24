@@ -33,16 +33,17 @@ export class MiniMap {
   }
 
   draw(h: RoamHud, others: readonly Person[], found: ReadonlySet<string>, kmh: number, now: number) {
-    const { canvas, g, c } = this, dpr = Math.min(2, window.devicePixelRatio || 1), size = Math.round(canvas.clientWidth * dpr);
+    const { canvas, g, c } = this, wide = canvas.clientWidth / 240, sharp = Math.min(2, window.devicePixelRatio || 1), size = Math.round(canvas.clientWidth * sharp);
     if (!size) return;
     if (canvas.width !== size) canvas.width = canvas.height = size;
-    const dt = Math.min(0.2, (now - this.last) / 1000), battle = !!h.race, want = (NEAR + (FAR - NEAR) * Math.min(1, (kmh / FAST) ** 1.2)) * (battle ? 0.86 : 1) * (canvas.clientWidth / 240) ** 0.5;
+    const dt = Math.min(0.2, (now - this.last) / 1000), battle = !!h.race, want = (NEAR + (FAR - NEAR) * Math.min(1, (kmh / FAST) ** 1.2)) * (battle ? 0.86 : 1) * wide ** 0.5;
     this.last = now;
     this.scale += (want - this.scale) * Math.min(1, dt * 1.6);
-    const R = size / 2, own = R * 1.24, v: MapView = { x: h.x, z: h.z, scale: this.scale * dpr, turn: headingUp(h.heading), cx: R, cy: own };
+    const R = size / 2, own = R * 1.24, v: MapView = { x: h.x, z: h.z, scale: this.scale * sharp, turn: headingUp(h.heading), cx: R, cy: own };
     this.map.draw(g, v, size, size);
     this.map.work();
-    const rim = R - 9 * dpr, at = { x: 0, y: 0 };
+    // (marks and letters: larger with the map on a very large screen)
+    const dpr = sharp * Math.max(1, wide), rim = R - 9 * dpr, at = { x: 0, y: 0 };
     // a place, or where the line from the vehicle to it leaves the map
     const place = (x: number, z: number, r = rim) => {
       toScreen(v, x, z, at);
