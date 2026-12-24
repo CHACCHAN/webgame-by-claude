@@ -361,6 +361,13 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   and who is over it, in water or under the land is brought back (`RoamDrive.border`). `Game.worldless`: a town or course that did not come
   leaves no world standing. Checks: `tools/roam-smoke.ts`, `tools/roam-stack.ts` (throw-away Laravel + Reverb),
   `e2e/tests/roam.spec.ts`; `?autodrive=1` = a chauffeur, `window.__roam`, `__roamUi`.
+- Photo mode (`ui/photo/PhotoMode.tsx`, `camera/PhotoCamera.ts`; key K in the town, the pause menu in a single race): `Game.openPhoto` /
+  `closePhoto` hold everything still (`game.photo` is set: no step, no traffic, no HUD loop of the town; what must go on with the wall
+  clock asks for `photo`), and give back the view, the grade, the exposure and the shared clock. In the town the others see the vehicle
+  standing and nobody can ask. The preview's lettering and the file's are one drawing (`photo/frame.ts` `letter`); **a picture of the town
+  always carries its sources** (`PHOTO_CREDIT`). The f-numbers are those of a plate camera (`PLATE`): a small frame blurs nothing at a car's
+  length. `GameCanvas.photograph` draws the one frame at quality low with the pixels of the best quality; `lensBlur` brings the
+  blur's passes to a quality without them. A new kind of thing that moves by itself must stand still while `photo`.
 - Shinjuku's moving life (`src/game/city/traffic/`; owner `TownLife`, made by `City`): **traffic, parked cars and trains
   are functions of the shared clock and the seed; nothing of them is sent.** A worker drives the whole ward second by
   second (`paths.ts` lanes and ways out of `Roads`, `timetable.ts` epochs of 20 min, `schedule.ts`, `tracks.ts` = where a

@@ -6,8 +6,8 @@ import type { CarId } from '../../game/vehicle/carSpecs';
  * a guest goes by. How the stay stands (members, requests, the battle) is `store/roam.ts`; where one is, `game.roam.hud`.
  */
 
-/** over the world, which never stops: the pause menu, the map, asking for a battle, a phrase, the sky, the controls, a friend's town */
-export type RoamPanel = 'none' | 'menu' | 'map' | 'ask' | 'say' | 'sky' | 'keys' | 'code';
+/** over the world, which never stops (but for the photo mode's own picture of it): the pause menu, the map, asking for a battle, a phrase, the sky, the controls, a friend's town, a photograph */
+export type RoamPanel = 'none' | 'menu' | 'map' | 'ask' | 'say' | 'sky' | 'keys' | 'code' | 'photo';
 /** those that cover the road and take every key: the vehicle rolls to a halt */
 export const wholePanel = (p: RoamPanel) => p !== 'none' && p !== 'ask' && p !== 'say';
 
