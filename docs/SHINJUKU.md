@@ -103,9 +103,10 @@ They travel as numbers (`THING` each) with the near tile and with the far sheet,
 tree is the same one on both sides of the change. `CityTrees` draws them with the forest's meshes and shaders
 (`render/vegetation.ts`, `town: true`: the light between the houses, no hillside, leaves that let the light through)
 from one pool per species and level, filled in marked ranges as tiles come and go: no mesh, buffer or shader is made
-while driving. The pools' sizes (`FAR_POOL`, `NEAR_POOL`, `LOW_POOL`) are counted against the packed city by
-`cityTrees.test.ts`: a denser survey needs larger ones. The models are `tools/blender/nature/{icho,keyaki,suzukake,
-sakura,kusu,shirakashi,tsutsuji}.py`, their pictures `docs/visuals/city-trees/`.
+while driving. The car's reflections (quality ultra) show their impostors. The pools' sizes (`FAR_POOL`, `NEAR_POOL`,
+`LOW_POOL`) are counted against the packed city by `cityTrees.test.ts`: a denser survey needs larger ones. The models
+are `tools/blender/nature/{icho,keyaki,suzukake,sakura,kusu,shirakashi,tsutsuji}.py`, their pictures
+`docs/visuals/city-trees/`.
 
 **What is only once in the city** (`landmarks.ts`): the great screens at 新宿駅東口, 大ガード西, 高田馬場 and the four gates
 of 歌舞伎町, a list of places by hand. Their steel and the light they throw on the street are made in the tile they stand

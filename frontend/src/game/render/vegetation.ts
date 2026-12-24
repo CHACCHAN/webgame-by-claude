@@ -798,8 +798,9 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
   }
   mat.metalness = 0;
   mat.envMapIntensity = 0.3;
-  // (wet leaves shine, but not as mirrors: at 0.3 a forest in the rain glittered white under the moon)
-  mat.roughnessNode = mix(mix(0.92, 0.79, leaf), 0.5, wet.mul(0.85).mul(float(1).sub(far)));
+  // (wet leaves shine, but not as mirrors: at 0.3 a forest in the rain glittered white under the moon, and at 0.5 the
+  // boughs of a street's tree beside a lamp stood white)
+  mat.roughnessNode = mix(mix(0.92, 0.79, leaf), town ? 0.68 : 0.5, wet.mul(0.85).mul(float(1).sub(far)));
   // (far foliage is dark, and against a low sun or the moon its surface shine was more light than its colour: a
   // hillside of pale dots, whatever the leaves' colour was set to)
   mat.specularIntensityNode = mix(mix(0.36, undergrowth ? 0.14 : 0.25, leaf), 0.08, far).mul(ao);

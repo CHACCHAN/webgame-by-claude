@@ -68,6 +68,7 @@ const LOW = 110;
 const MIRRORED = 150;
 const COPY = { near: 72, far: 260 };
 const bytesOf = (b: Buffers) => Object.values(b.attributes).reduce((s, a) => s + a.array.byteLength, 0) + b.index.byteLength;
+
 /**
  * What hangs under `group` goes for good. three.js (0.186) keeps what it knows of every object it has drawn, its arrays
  * with it, until the object or its material says `dispose`; the city's materials live as long as the city, so without
