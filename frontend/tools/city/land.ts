@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AREA } from './area';
-import { PIT, pitStrip, samples, type Edge, type Rail } from './network';
+import { PIT, PIT_WALL, pitOf, pitStrip, samples, type Edge, type Rail } from './network';
 import { blur, roughly } from './raster';
 import { Joints, jointsOf, jointsUnder, type Joint } from './cliffs';
 import { Lines, SPAN, Strips, groundNodes, lay as laid, mouths, place, readSpans, type Cut, type Laid } from './spans';
@@ -462,6 +462,28 @@ export function banked(dem: Float32Array, m: { nx: number; nz: number }, river: 
   return out;
 }
 
+/** over how many of the model's points a wall between two levels is blurred in it */
+const BLUR = 3;
+/**
+ * The elevation model round a pit with upright walls: what lies under `level` becomes its floor, what lies over it the
+ * ground round it, and nothing is left of the slope the model has in between. `box`: x0, z0, x1, z1.
+ */
+export function stepped(dem: Float32Array, m: { x0: number; z0: number; cell: number; nx: number; nz: number }, box: readonly [number, number, number, number], level: number): Float32Array {
+  const out = dem.slice(), at = (v: number, o: number) => Math.round((v - o) / m.cell);
+  for (let j = Math.max(BLUR, at(box[1], m.z0)); j <= Math.min(m.nz - 1 - BLUR, at(box[3], m.z0)); j++) for (let i = Math.max(BLUR, at(box[0], m.x0)); i <= Math.min(m.nx - 1 - BLUR, at(box[2], m.x0)); i++) {
+    const k = j * m.nx + i, low = dem[k] < level;
+    let y = dem[k], both = false;
+    for (let b = -BLUR; b <= BLUR; b++) for (let a = -BLUR; a <= BLUR; a++) {
+      if (a * a + b * b > BLUR * BLUR + 1) continue;
+      const q = dem[k + b * m.nx + a];
+      if (q < level !== low) both = true;
+      else y = low ? Math.min(y, q) : Math.max(y, q);
+    }
+    if (both) out[k] = y;
+  }
+  return out;
+}
+
 /** the open ramps to the underpasses: where one is still within a hand of the ground beside it the ground takes its height */
 const SINK = 0.3;
 
@@ -480,10 +502,12 @@ function make() {
   const rivers = riversOf(cls, GX);
   {
     const raw = new Float32Array(new Uint8Array(readFileSync(path.join(work, 'dem.f32'))).buffer), m = JSON.parse(readFileSync(path.join(work, 'dem.json'), 'utf8')) as { x0: number; z0: number; cell: number; nx: number; nz: number };
-    const model = banked(sharp(raw, m, mouthsOf(spans, [])), m, (i, j) => {
+    let model = banked(sharp(raw, m, mouthsOf(spans, [])), m, (i, j) => {
       const u = Math.round((m.x0 + i * m.cell - AREA.x0) / M), v = Math.round((m.z0 + j * m.cell - AREA.z0) / M);
       return u >= 0 && v >= 0 && u < GX && v < GZ && rivers[v * GX + u] === 1;
     });
+    const pit = pitOf(net.edges, prof.y);
+    if (pit) model = stepped(model, m, pit.box, pit.y + PIT_WALL);
     let more = 0;
     for (let k = 0; k < raw.length; k++) if (model[k] - raw[k] > 0.3) more++;
     writeFileSync(path.join(work, 'model.f32'), Buffer.from(model.buffer));

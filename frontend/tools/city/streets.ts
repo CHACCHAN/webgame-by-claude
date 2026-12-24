@@ -169,9 +169,11 @@ export function measure(c: City): (Course | null)[] {
       (q.dx[i] = dx / m), (q.dz[i] = dz / m);
     }
     const onDeck = e.level > 0;
+    // (beside the open ramp of an underpass the carriageway ends at the ramp's wall: the survey, from above, shows one road)
+    const ramp = !onDeck && !tube && at.some((p, i) => i % 3 === 0 && [-9, -6, -3, 0, 3, 6, 9].some((o) => c.hole(p.x - p.dz * o, p.z + p.dx * o)));
     const road = (x: number, z: number) => {
       const k = cellOf(x, z);
-      return k >= 0 && (onDeck ? deck[k] !== 0 && label[k] === 1 : surface[k] === 0);
+      return k >= 0 && (onDeck ? deck[k] !== 0 && label[k] === 1 : surface[k] === 0 && !(ramp && c.hole(x, z)));
     };
     for (let i = 0; i < n; i++) {
       const x = q.x[i], z = q.z[i], dx = q.dx[i], dz = q.dz[i];
