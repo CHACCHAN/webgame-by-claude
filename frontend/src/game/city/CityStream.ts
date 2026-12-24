@@ -59,6 +59,18 @@ export interface Reach {
 const LOW = 110;
 const COPY = { near: 72, far: 260 };
 const bytesOf = (b: Buffers) => Object.values(b.attributes).reduce((s, a) => s + a.array.byteLength, 0) + b.index.byteLength;
+/**
+ * What hangs under `group` goes for good. three.js (0.186) keeps what it knows of every object it has drawn, its arrays
+ * with it, until the object or its material says `dispose`; the city's materials live as long as the city, so without
+ * this every tile ever passed stayed in memory.
+ */
+function release(group: THREE.Object3D) {
+  group.traverse((o) => {
+    if (!(o as THREE.Mesh).isMesh) return;
+    (o as unknown as THREE.EventDispatcher<{ dispose: object }>).dispatchEvent({ type: 'dispose' });
+    (o as THREE.Mesh).geometry.dispose();
+  });
+}
 
 /** the arrays as a mesh's geometry */
 function geometryOf(b: Buffers, cx: number, cz: number, low: number, high: number, r: number): THREE.BufferGeometry {
@@ -224,7 +236,7 @@ export class CityStream {
       const [i, j] = f.name.split('_').map(Number), dx = Math.max(i * SHEET - eye.x, 0, eye.x - (i + 1) * SHEET), dz = Math.max(j * SHEET - eye.z, 0, eye.z - (j + 1) * SHEET);
       if (Math.hypot(dx, dz) <= far + COPY.far) continue;
       this.group.remove(f.group);
-      for (const m of f.group.children) (m as THREE.Mesh).geometry.dispose();
+      release(f.group);
       this.far.delete(f.name);
       this.lands.delete(f.name);
       this.onFarDrop?.(f.name);
@@ -311,7 +323,7 @@ export class CityStream {
   private drop(t: Near) {
     this.onDrop?.(t);
     this.group.remove(t.group);
-    t.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    release(t.group);
     this.near.delete(t.key);
     this.stats.dropped++;
     this.mask(t.sheet);
@@ -356,7 +368,7 @@ export class CityStream {
   dispose() {
     for (const w of this.workers) w.terminate();
     for (const t of [...this.near.values()]) this.drop(t);
-    for (const f of this.far.values()) for (const m of f.group.children) (m as THREE.Mesh).geometry.dispose();
+    for (const f of this.far.values()) release(f.group);
     this.far.clear();
     this.group.clear();
   }
