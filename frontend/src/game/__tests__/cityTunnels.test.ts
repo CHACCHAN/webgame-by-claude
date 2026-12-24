@@ -6,6 +6,7 @@ import { lidded } from '../../../tools/city/land';
 import { alignMouths, type Edge, type Junction } from '../../../tools/city/network';
 import { SPAN, lay, type Laid } from '../../../tools/city/spans';
 import { fronts, hull, mouthsOf, portals, PORTAL } from '../../../tools/city/tunnels';
+import { UNDER_STEP, openings, underpasses } from '../../../tools/city/under';
 import { buildNear, latticeAt } from '../city/build';
 import { storeys } from '../city/floors';
 import { FLOOR, KIND, LEVEL, NONE, PART, PER, POINTS, PROP, SHEET, SIDE_POINTS, TILE, decodeSheet, emptyTile, type CityIndex, type Floor, type Part, type Sheet } from '../city/format';
@@ -73,6 +74,21 @@ describe('the tunnels of the map (tools/city/network.ts, tunnels.ts, land.ts)', 
     }
     // where one goes on into another there is none
     expect(mouthsOf([tube(0, 1, 2, [0, 0, 80, 0]), tube(0, 2, 3, [80, 0, 160, 0])], []).map((m) => m.x)).toEqual([0, 160]);
+  });
+  it('that go straight into a bank are open until it lies over the whole road, however askew it stands', () => {
+    // a street at 10 m under a hill at 17 m whose sides cross it at 45 degrees
+    const line = [0, 0, 100, 0], hill = (x: number, z: number) => (x > 30 + z && x < 70 + z ? 17 : 10), e = edge({ id: 0, level: -1, way: 161682828, line, cls: 'street', fwd: 1 }), y = [Array.from({ length: 26 }, () => 1000)];
+    const [u] = underpasses([e], [], y, hill, () => true), w = u.half + 0.45, at = (k: number) => u.pts[3 * k], over = (k: number) => [-w, 0, w].map((z) => hill(at(k), z) - 10);
+    expect(Math.min(...over(u.roof[0][0]))).toBeGreaterThan(2.5);
+    expect(Math.min(...over(u.roof[0][1]))).toBeGreaterThan(2.5);
+    expect(Math.max(...over(u.body[0] - 1), ...over(u.body[1] + 1))).toBe(0);
+    // (the ground is open over all that lies before the roof: no wall of the hill is left standing in the road)
+    const holes = openings(u), first = holes[0].filter((_, i) => !(i & 1));
+    expect(holes).toHaveLength(2);
+    expect(Math.min(...first)).toBeLessThanOrEqual(30 - w + UNDER_STEP);
+    expect(Math.max(...first)).toBeGreaterThanOrEqual(30 + w - 0.01);
+    // … and it is the portal's own depth, not an open cut
+    expect(mouthsOf([], [u]).every((m) => m.deep > 0)).toBe(true);
   });
   it('an outline round points has no hollow', () => {
     const h = hull([0, 0, 4, 0, 4, 4, 0, 4, 2, 1, 1, 2]);

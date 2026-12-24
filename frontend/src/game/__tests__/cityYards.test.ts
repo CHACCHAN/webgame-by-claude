@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { banksOf, evened } from '../../../tools/city/yards';
-import { sharp } from '../../../tools/city/land';
+import { CLASS, banked, riversOf, sharp } from '../../../tools/city/land';
 
 const W = 80, H = 60, CELL = 2;
 /** a field of heights, the outermost points held */
@@ -58,5 +58,39 @@ describe('the elevation model at a tunnel’s mouth (tools/city/land.ts)', () =>
     expect(at(98, 20)).toBe(dem[10 * m.nx + 49]);
     expect(at(140, 60)).toBe(dem[30 * m.nx + 70]);
     expect(at(60, 60)).toBe(dem[30 * m.nx + 30]);
+  });
+});
+
+describe('the banks of the rivers in the elevation model (tools/city/land.ts)', () => {
+  // land at 15 m with a river 10 m wide in it, five metres deep; its grid runs the two into each other here and there
+  const m = { nx: 60, nz: 40 }, river = (_i: number, j: number) => j >= 18 && j < 22, k = (i: number, j: number) => j * m.nx + i, land = () => Float32Array.from({ length: m.nx * m.nz }, (_, n) => (river(n % m.nx, Math.floor(n / m.nx)) ? 10 : 15));
+  it('lose the notches the channel left in them, wherever these lie along it', () => {
+    const dem = land();
+    for (const i of [10, 11, 25, 40]) (dem[k(i, 17)] = 11.5), (dem[k(i, 16)] = 13.5);
+    for (let i = 0; i < m.nx; i++) dem[k(i, 22)] = 12.5;
+    const out = banked(dem, m, river);
+    for (let i = 3; i < m.nx - 3; i++) for (const j of [15, 16, 17, 22, 23]) expect(out[k(i, j)]).toBeCloseTo(15, 3);
+    // (the river stays where it is)
+    expect(out[k(25, 20)]).toBe(10);
+  });
+  it('keep what is wide, a slope, and what lies away from the river', () => {
+    const dem = land();
+    // a yard 30 m long at 12.5 m beside the river, a cellar away from it, and the other bank a slope of 10 %
+    for (let i = 20; i < 32; i++) for (let j = 6; j < 18; j++) dem[k(i, j)] = 12.5;
+    dem[k(45, 8)] = 9;
+    for (let j = 22; j < m.nz; j++) for (let i = 0; i < m.nx; i++) dem[k(i, j)] = 15 + (j - 22) * 0.25;
+    const out = banked(dem, m, river);
+    for (const j of [14, 15, 16, 17]) expect(out[k(26, j)]).toBe(12.5);
+    expect(out[k(45, 8)]).toBe(9);
+    for (const j of [22, 23, 24, 26]) expect(Math.abs(out[k(30, j)] - dem[k(30, j)])).toBeLessThan(0.51);
+  });
+  it('are those of what is long and narrow: a pond has none', () => {
+    const W2 = 120, cls = new Uint8Array(W2 * 80);
+    for (let i = 4; i < 110; i++) for (let j = 10; j < 16; j++) cls[j * W2 + i] = CLASS.water;
+    for (let i = 20; i < 60; i++) for (let j = 34; j < 70; j++) cls[j * W2 + i] = CLASS.water;
+    const rivers = riversOf(cls, W2);
+    expect(rivers[12 * W2 + 50]).toBe(1);
+    expect(rivers[50 * W2 + 40]).toBe(0);
+    expect(rivers[2 * W2 + 2]).toBe(0);
   });
 });

@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AREA } from './area';
-import { samples, type Edge, type Rail } from './network';
+import { PIT, pitStrip, samples, type Edge, type Rail } from './network';
 import { blur, roughly } from './raster';
 import { Joints, jointsOf, jointsUnder, type Joint } from './cliffs';
 import { Lines, SPAN, Strips, groundNodes, lay as laid, mouths, place, readSpans, type Cut, type Laid } from './spans';
@@ -41,7 +41,7 @@ export const classOf = (kind: number): number => (kind <= 2 || kind === WALL ? C
 /** The streets and tracks on the ground one by one: which of them a place belongs to where several lie side by side. */
 export class Owners {
   private readonly cells = new Map<number, number[]>();
-  /** ax, az, bx, bz, height at a, at b, class, bits: 1 = nothing of it before a, 2 = nothing beyond b, 4 … = 4 × the line it begins at */
+  /** ax, az, bx, bz, height at a, at b, class, bits: 1 = nothing of it before a, 2 = nothing beyond b, 4 … = 4 × the line it begins at; how far it reaches */
   private readonly s: number[] = [];
   private readonly cut: (Cut | null)[] = [null];
   /** `lines`: where the bridges end that go on from them; `joints`: the abutments there */
@@ -49,15 +49,15 @@ export class Owners {
     const ends = new Set<number>(), deep = new Set(ramps), railEnds = new Set<number>();
     for (const e of edges) if (e.level) ends.add(e.a), ends.add(e.b);
     for (const r of rails) if (r.level) railEnds.add(r.a), railEnds.add(r.b);
-    const put = (line: number[], h: number[], cls: number, a: boolean, b: boolean, from: string, to: string) => {
+    const put = (line: number[], h: number[], cls: number, a: boolean, b: boolean, from: string, to: string, far = 34) => {
       const at = samples(line, 4), R = 30, [c0, c1] = lines.ends(from, to, at), n0 = c0 ? this.cut.push(c0) - 1 : 0, n1 = c1 ? this.cut.push(c1) - 1 : 0;
       for (let k = 0; k + 1 < at.length; k++) {
         const p = at[k], q = at[k + 1], n = this.s.length, mine = k < 3 && n0 ? n0 : k + 4 >= at.length && n1 ? n1 : 0;
-        this.s.push(p.x, p.z, q.x, q.z, h[k] / 100, h[k + 1] / 100, cls, (a && k === 0 && !c0 ? 1 : 0) | (b && k + 2 === at.length && !c1 ? 2 : 0) | (4 * mine));
+        this.s.push(p.x, p.z, q.x, q.z, h[k] / 100, h[k + 1] / 100, cls, (a && k === 0 && !c0 ? 1 : 0) | (b && k + 2 === at.length && !c1 ? 2 : 0) | (4 * mine), far);
         for (let j = Math.floor((Math.min(p.z, q.z) - R) / 16); j <= Math.floor((Math.max(p.z, q.z) + R) / 16); j++) for (let i = Math.floor((Math.min(p.x, q.x) - R) / 16); i <= Math.floor((Math.max(p.x, q.x) + R) / 16); i++) (this.cells.get(j * 4096 + i) ?? this.cells.set(j * 4096 + i, []).get(j * 4096 + i)!).push(n);
       }
     };
-    for (const e of edges) if (!e.level && !deep.has(e.id)) put(e.line, y[e.id], CLASS.street, ends.has(e.a), ends.has(e.b), `${e.a}`, `${e.b}`);
+    for (const e of edges) if (!e.level && !deep.has(e.id)) put(e.line, y[e.id], CLASS.street, ends.has(e.a), ends.has(e.b), `${e.a}`, `${e.b}`, PIT.has(e.way) ? pitStrip(e) + 0.6 : undefined);
     for (const r of rails) if (!r.level) put(r.line, r.y, CLASS.rail, railEnds.has(r.a), railEnds.has(r.b), `r${r.a}`, `r${r.b}`);
   }
   /** the height (m) of the street or track a place belongs to: the nearest that is reached without crossing another's kerb */
@@ -71,7 +71,7 @@ export class Owners {
       const line = this.cut[s[n + 7] >> 2];
       if (line && (x - line.x) * line.dx + (z - line.z) * line.dz < 0) continue;
       const c = Math.min(1, Math.max(0, t)), ox = ax + dx * c - x, oz = az + dz * c - z, d = Math.hypot(ox, oz);
-      if (d >= best) continue;
+      if (d >= best || d > s[n + 8]) continue;
       // (each time the way there leaves the carriageway and comes to one again it is another street's)
       let cost = d, was = own === lane, off = !was && classOf(own) === cls;
       for (let q = 0.5; q < d; q += 0.5) {
@@ -402,6 +402,66 @@ export function sharp(dem: Float32Array, m: { x0: number; z0: number; cell: numb
   return out;
 }
 
+/**
+ * The rivers among the water of a lattice (`cls`, `w` points a row): long and narrow, however wide one is where two of
+ * them meet. They run in channels of concrete here; what is left are ponds and moats.
+ */
+export function riversOf(cls: Uint8Array, w: number): Uint8Array {
+  const N = cls.length, out = new Uint8Array(N), seen = new Uint8Array(N), by = [1, -1, w, -w], wet = (k: number) => k >= 0 && k < N && cls[k] === CLASS.water;
+  for (let s = 0; s < N; s++) {
+    if (!wet(s) || seen[s]) continue;
+    const mine: number[] = [s];
+    seen[s] = 1;
+    for (let q = 0; q < mine.length; q++) for (const o of by) {
+      const n = mine[q] + o;
+      if (wet(n) && !seen[n]) (seen[n] = 1), mine.push(n);
+    }
+    // (rings from the banks inwards: how many there are says how wide it is)
+    let front = mine.filter((n) => by.some((o) => !wet(n + o))), deep = 1;
+    const banks = front.length, done = new Set(front);
+    while (front.length) {
+      const next: number[] = [];
+      for (const n of front) for (const o of by) if (wet(n + o) && !done.has(n + o)) done.add(n + o), next.push(n + o);
+      if (next.length) deep++;
+      front = next;
+    }
+    if (mine.length > 60 && (deep * M < 17 || mine.length / banks < 5)) for (const n of mine) out[n] = 1;
+  }
+  return out;
+}
+
+/** how far from a river the model is mended, and how far apart two places on its bank may lie to fill what is between them (the model's points) */
+const BANK = 3, HOLLOW = [-2, -1, 0, 1, 2].flatMap((b) => [-2, -1, 0, 1, 2].flatMap((a) => (a * a + b * b <= 5 ? [[a, b]] : [])));
+/**
+ * The elevation model beside the rivers: its five metre grid runs the channel and the land along it into each other, and
+ * the tops of the walls came out as a row of notches. A hollow at a bank that is no wider than some ten metres is filled
+ * to what lies around it on land. `river`: whether a place is one.
+ */
+export function banked(dem: Float32Array, m: { nx: number; nz: number }, river: (i: number, j: number) => boolean): Float32Array {
+  const { nx: w, nz: h } = m, wet = new Uint8Array(w * h), out = dem.slice(), near = new Set<number>(), wide = new Map<number, number>();
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (river(i, j)) wet[j * w + i] = 1;
+  const each = (k: number, r: number, f: (n: number) => void) => {
+    const i = k % w, j = (k - i) / w;
+    for (let b = Math.max(0, j - r); b <= Math.min(h - 1, j + r); b++) for (let a = Math.max(0, i - r); a <= Math.min(w - 1, i + r); a++) if (!wet[b * w + a]) f(b * w + a);
+  };
+  for (let k = 0; k < wet.length; k++) if (wet[k]) each(k, BANK, (n) => near.add(n)), each(k, BANK + 2, (n) => wide.set(n, 0));
+  const round = (k: number, f: (n: number) => void) => {
+    const i = k % w, j = (k - i) / w;
+    for (const [a, b] of HOLLOW) if (i + a >= 0 && i + a < w && j + b >= 0 && j + b < h && !wet[(j + b) * w + i + a]) f((j + b) * w + i + a);
+  };
+  for (const k of wide.keys()) {
+    let y = -Infinity;
+    round(k, (n) => (y = Math.max(y, dem[n])));
+    wide.set(k, y);
+  }
+  for (const k of near) {
+    let y = Infinity;
+    round(k, (n) => (y = Math.min(y, wide.get(n) ?? Infinity)));
+    out[k] = Math.max(dem[k], y);
+  }
+  return out;
+}
+
 /** the open ramps to the underpasses: where one is still within a hand of the ground beside it the ground takes its height */
 const SINK = 0.3;
 
@@ -411,13 +471,24 @@ function make() {
   const prof = JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as { y: number[][]; half: [number, number][]; ramps: number[]; rails: (Rail & { y: number[] })[] };
   const spans = readSpans(work, net.edges, prof.rails), strips = new Strips(spans);
   const surface = new Uint8Array(readFileSync(path.join(work, 'surface.bin')));
-  writeFileSync(path.join(work, 'model.f32'), Buffer.from(sharp(new Float32Array(new Uint8Array(readFileSync(path.join(work, 'dem.f32'))).buffer), JSON.parse(readFileSync(path.join(work, 'dem.json'), 'utf8')), mouthsOf(spans, [])).buffer));
   const kind = (x: number, z: number) => {
     const i = Math.floor((x - AREA.x0) / CELL), j = Math.floor((z - AREA.z0) / CELL);
     return i < 0 || j < 0 || i >= nx || j >= nz ? 3 : surface[j * nx + i];
   };
   const N = GX * GZ, cls = new Uint8Array(N);
   for (let v = 0; v < GZ; v++) for (let u = 0; u < GX; u++) cls[v * GX + u] = classOf(surface[Math.min(nz - 1, v * 4) * nx + Math.min(nx - 1, u * 4)]);
+  const rivers = riversOf(cls, GX);
+  {
+    const raw = new Float32Array(new Uint8Array(readFileSync(path.join(work, 'dem.f32'))).buffer), m = JSON.parse(readFileSync(path.join(work, 'dem.json'), 'utf8')) as { x0: number; z0: number; cell: number; nx: number; nz: number };
+    const model = banked(sharp(raw, m, mouthsOf(spans, [])), m, (i, j) => {
+      const u = Math.round((m.x0 + i * m.cell - AREA.x0) / M), v = Math.round((m.z0 + j * m.cell - AREA.z0) / M);
+      return u >= 0 && v >= 0 && u < GX && v < GZ && rivers[v * GX + u] === 1;
+    });
+    let more = 0;
+    for (let k = 0; k < raw.length; k++) if (model[k] - raw[k] > 0.3) more++;
+    writeFileSync(path.join(work, 'model.f32'), Buffer.from(model.buffer));
+    log(`the model mended at the tunnels' mouths and along the rivers: ${more} of its points raised by more than 0.3 m`);
+  }
 
   // ---- streets and tracks laid on the lattice, a little beyond their edges
   // (a street takes its height from streets only, not from the embankment beside it, and not from one that ends at the
@@ -451,7 +522,7 @@ function make() {
   for (const e of net.edges) {
     if (e.level || ramps.has(e.id)) continue;
     const [l, r] = prof.half[e.id].map((v) => v / 10);
-    lay(e.line, prof.y[e.id], l, r, Math.min(24, Math.max(l, r)) + 7, !ends.has(e.a), !ends.has(e.b), false, `${e.a}`, `${e.b}`);
+    lay(e.line, prof.y[e.id], l, r, PIT.has(e.way) ? pitStrip(e) + 0.6 : Math.min(24, Math.max(l, r)) + 7, !ends.has(e.a), !ends.has(e.b), false, `${e.a}`, `${e.b}`);
   }
   for (const r of prof.rails) if (!r.level) lay(r.line, r.y, 5, 5, 9, !railEnds.has(r.a), !railEnds.has(r.b), true, `r${r.a}`, `r${r.b}`);
   for (let k = 0; k < N; k++) (S[k] = Sw[k] > 0 ? S[k] / Sw[k] : NaN), (R[k] = Rw[k] > 0 ? R[k] / Rw[k] : NaN);
@@ -663,24 +734,20 @@ function make() {
         const n = mine[q] + o;
         if (n >= 0 && n < N && cls[n] === CLASS.water && !seen[n]) (seen[n] = 1), mine.push(n);
       }
-      // rings from the banks inwards: each point the height of the bank nearest to it, and how wide it is
-      const bank = new Map<number, number>(), ring = new Map<number, number>();
+      // rings from the banks inwards: each point the height of the bank nearest to it
+      const bank = new Map<number, number>();
       let front: number[] = [];
       for (const n of mine) {
         let sum = 0, w = 0;
         for (const o of [1, -1, GX, -GX]) if (n + o >= 0 && n + o < N && cls[n + o] !== CLASS.water) (sum += y[n + o]), w++;
-        if (w) bank.set(n, sum / w), ring.set(n, 1), front.push(n);
+        if (w) bank.set(n, sum / w), front.push(n);
       }
-      const banks = front.length;
-      let deep = 1;
       while (front.length) {
         const next: number[] = [];
-        for (const n of front) for (const o of [1, -1, GX, -GX]) if (cls[n + o] === CLASS.water && !bank.has(n + o)) bank.set(n + o, bank.get(n)!), ring.set(n + o, deep + 1), next.push(n + o);
-        if (next.length) deep++;
+        for (const n of front) for (const o of [1, -1, GX, -GX]) if (cls[n + o] === CLASS.water && !bank.has(n + o)) bank.set(n + o, bank.get(n)!), next.push(n + o);
         front = next;
       }
-      // (a river is long and narrow, however wide it is where two of them meet)
-      const river = mine.length > 60 && (deep * M < 17 || mine.length / banks < 5);
+      const river = rivers[s] === 1;
       const low = mine.map((n) => own[n]).sort((a, b) => a - b), level = low[Math.floor(low.length * 0.2)];
       const at = new Map(mine.map((n, q) => [n, q])), beside = Int32Array.from(mine.flatMap((n) => [1, -1, GX, -GX].map((o) => at.get(n + o) ?? -1)));
       let now = Float64Array.from(mine, (n) => (river ? bank.get(n)! - 4.8 : Math.min(bank.get(n)! - 0.45, Math.max(own[n], level) - 0.2))), next = new Float64Array(now.length);

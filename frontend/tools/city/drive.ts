@@ -16,7 +16,7 @@ import { Vector3 } from 'three';
 import { buildNear, latticeAt } from '../../src/game/city/build';
 import { CityPhysics } from '../../src/game/city/CityPhysics';
 import type { CityStream, Near } from '../../src/game/city/CityStream';
-import { PER, SHEET, TILE, decodeRoads, decodeSheet, type Roads, type Sheet } from '../../src/game/city/format';
+import { KIND, PER, SHEET, TILE, decodeRoads, decodeSheet, type Roads, type Sheet } from '../../src/game/city/format';
 import { SHINJUKU } from '../../src/game/city/shinjuku';
 import { Track } from '../../src/game/track/Track';
 import { CAR_SPECS, type CarId } from '../../src/game/vehicle/carSpecs';
@@ -375,6 +375,8 @@ function drive(id: CarId, way: Spot[]): Drive {
     if (slow > 4 || off > 14 || sim.isFlipped) {
       hung.push(`${where()}${p.x.toFixed(0)},${p.z.toFixed(0)}${sim.isFlipped ? ' on its roof' : off > 14 ? ' off the way' : ''}`);
       (slow = 0), (at = Math.min(way.length - 5, at + 12));
+      // (a bend cut over the water beside a bridge is no place to put it down)
+      while (at < way.length - 5 && way[at][2] === null && physics.kindAt(way[at][0], way[at][1]) === KIND.water) at++;
       ready({ x: way[at][0], z: way[at][1] });
       sim.reset(new Vector3(way[at][0], road(way[at]), way[at][1]), heading(at), 0);
       last.set(0, 0, 0);

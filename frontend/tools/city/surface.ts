@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { AREA } from './area';
 import { despeckle, tidy } from './arcs';
-import { CHUO, PIT, RANK, UNDERPASS, samples, type Edge, type Junction, type Rail } from './network';
+import { CHUO, PIT, RANK, pitStrip, UNDERPASS, samples, type Edge, type Junction, type Rail } from './network';
 import { isClosed, readOsm, type OsmArea } from './osm';
 import type { RawBuilding, Ring } from './plateau';
 import { Grid, area } from './raster';
@@ -149,7 +149,7 @@ log(`${(bridged / 4).toFixed(0)} m² of bridges`);
     return { ring: outline(laid({ t: SPAN.viaduct, edge: e.id, level: 0, a: e.a, b: e.b, y: at.map(() => 0), l: at.map(() => l), r: at.map(() => r), cut: back }, e.line)) };
   }), S.road, (now) => now !== S.water);
   paint(net.edges.filter((e) => PIT.has(e.way) && e.level === 0).map((e) => {
-    const at = samples(e.line, 4), half = at.map(() => Math.max(1, e.fwd + e.back) * 16 + 6);
+    const at = samples(e.line, 4), half = at.map(() => pitStrip(e) * 10);
     return { ring: outline(laid({ t: SPAN.viaduct, edge: e.id, level: 0, a: e.a, b: e.b, y: at.map(() => 0), l: half, r: half, cut: [null, null] }, e.line)) };
   }), S.road, (now) => now !== S.water);
   let more = 0;
@@ -210,6 +210,28 @@ log(`${(bridged / 4).toFixed(0)} m² of bridges`);
     if (!deck[k] && out[k] !== S.water) out[k] = S.road;
   }
   log(`${(wrong.size / 4).toFixed(0)} m² over tunnels that are no street`);
+
+  // the open pit before the station's west exit: to the survey, which looks from above, its floor and the streets round
+  // it are one road. What lies down there and is none of its streets is a yard, so that the pit has walls
+  const pits = net.edges.filter((e) => PIT.has(e.way) && e.level === 0), px = pits.flatMap((e) => e.line.filter((_, i) => !(i & 1))), pz = pits.flatMap((e) => e.line.filter((_, i) => i & 1));
+  if (pits.length) {
+    const x0 = Math.min(...px) - 45, x1 = Math.max(...px) + 45, z0 = Math.min(...pz) - 45, z1 = Math.max(...pz) + 45, y = pits.reduce((s, e) => s + profiles.y[e.id][0] / 100, 0) / pits.length;
+    const streets = net.edges.filter((o) => o.level === 0 && o.cls !== 'walk' && !PIT.has(o.way) && !ramps.has(o.id) && o.line.some((v, i) => !(i & 1) && v > x0 && v < x1 && o.line[i + 1] > z0 && o.line[i + 1] < z1)).map((o) => ({ line: o.line, w: (o.fwd + o.back) * 1.75 + 1.5 }));
+    let floor = 0;
+    for (let j = Math.floor((z0 - AREA.z0) / CELL); j <= (z1 - AREA.z0) / CELL; j++) for (let i = Math.floor((x0 - AREA.x0) / CELL); i <= (x1 - AREA.x0) / CELL; i++) {
+      const k = j * nx + i, x = AREA.x0 + (i + 0.5) * CELL, z = AREA.z0 + (j + 0.5) * CELL, u = (x - m.x0) / m.cell, v = (z - m.z0) / m.cell, a = Math.floor(u), b = Math.floor(v), n = b * m.nx + a;
+      if (out[k] > S.island || deck[k]) continue;
+      if (pits.some((e) => far(e.line, x, z) < pitStrip(e))) {
+        label[k] = 1;
+        continue;
+      }
+      // (halfway up the wall in the model's blurred slope)
+      const high = (dem[n] * (1 - u + a) + dem[n + 1] * (u - a)) * (1 - v + b) + (dem[n + m.nx] * (1 - u + a) + dem[n + m.nx + 1] * (u - a)) * (v - b);
+      if (high > y + 3.3 || streets.some((o) => far(o.line, x, z) < o.w)) continue;
+      (out[k] = S.plaza), (label[k] = 0), floor++;
+    }
+    log(`${(floor / 4).toFixed(0)} m² of the station's pit that are no street`);
+  }
 }
 
 // ---- cross-sections, on the labels: where the carriageway a line runs in begins and ends, and the pavements beside it

@@ -38,7 +38,7 @@ export function mouthsOf(spans: readonly Laid[], under: readonly Pick<Underpass,
   }
   for (const { pts, half, roof, body } of under) for (const [a, b] of roof) for (const end of [0, 1] as const) {
     // (a short piece of open road before the roof is the portal's own depth)
-    const k = end ? b : a, open = end ? body[1] - b : a - body[0], q = open <= 3 ? (end ? body[1] : body[0]) : k, n = pts.length / 3 - 1, i = Math.max(0, q - 1), j = Math.min(n, q + 1), l = Math.hypot(pts[3 * j] - pts[3 * i], pts[3 * j + 1] - pts[3 * i + 1]) || 1, o = (end ? -1 : 1) / l;
+    const k = end ? b : a, open = end ? body[1] - b : a - body[0], q = open <= 5 ? (end ? body[1] : body[0]) : k, n = pts.length / 3 - 1, i = Math.max(0, q - 1), j = Math.min(n, q + 1), l = Math.hypot(pts[3 * j] - pts[3 * i], pts[3 * j + 1] - pts[3 * i + 1]) || 1, o = (end ? -1 : 1) / l;
     const x = pts[3 * q], z = pts[3 * q + 1], dx = (pts[3 * j] - pts[3 * i]) * o, dz = (pts[3 * j + 1] - pts[3 * i + 1]) * o, w = half + WALL, X = pts[3 * k], Z = pts[3 * k + 1];
     out.push({ x, z, dx, dz, l: half, r: half, y: pts[3 * q + 2], deep: q === k ? 0 : Math.hypot(X - x, Z - z), ring: [x + dz * w, z - dx * w, X + dz * w, Z - dx * w, X - dz * w, Z + dx * w, x - dz * w, z + dx * w] });
   }

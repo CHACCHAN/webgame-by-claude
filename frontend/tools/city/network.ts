@@ -58,6 +58,8 @@ const ON_THE_GROUND = new Set([60719573, 60719576, 214116577, 214108460]);
 export const CHUO = new Set([230395551, 26959788, 264976793, 230395552]);
 /** … and that loop, on the ground there: the survey takes the pit for a yard */
 export const PIT = new Set([264976789, 1365718073]);
+/** how far such a street reaches to either side of its line (m): the pit's floor beside it is no street */
+export const pitStrip = (e: Pick<Edge, 'fwd' | 'back'>) => Math.max(1, e.fwd + e.back) * 1.6 + 0.6;
 /**
  * The underpasses that can be driven: 新宿御苑トンネル, 諏訪通りトンネル, 新目白通り under 山手通り, 千駄ヶ谷トンネル, 甲州街道 under
  * 山手通り at 初台, 明治通り's bypass beside 新宿御苑, 中央通り; every other way under ground is closed

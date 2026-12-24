@@ -71,7 +71,15 @@ export function underpasses(edges: Edge[], ramps: number[], y: number[][], latti
     for (let k = 0; k <= n; k++) deep.push(lattice(pts[3 * k], pts[3 * k + 1]) - pts[3 * k + 2]);
     // (a street that goes straight on under a bridge has no ramps: all of it that has something over it lies under the
     // roof but for its mouths, where one looks at the portal's wall)
-    const straight = chain.every(({ e }) => e.level < 0), over = deep.flatMap((d, k) => (d >= OVER ? [k] : []));
+    const lanes = t.fwd + t.back, half = Math.max(3.6, lanes * 1.625 + 0.6);
+    const straight = chain.every(({ e }) => e.level < 0);
+    /** the least and the most that lies over the road there, from wall to wall (a bank may meet the road askew) */
+    const across = deep.map((d, k) => {
+      const p = Math.max(0, k - 1), q = Math.min(n, k + 1), dx = pts[3 * q] - pts[3 * p], dz = pts[3 * q + 1] - pts[3 * p + 1], l = (half + 0.45) / (Math.hypot(dx, dz) || 1);
+      const all = [d, ...[1, -1].map((o) => lattice(pts[3 * k] + dz * l * o, pts[3 * k + 1] - dx * l * o) - pts[3 * k + 2])];
+      return { least: Math.min(...all), most: Math.max(...all) };
+    });
+    const over = across.flatMap((d, k) => (d.least >= OVER ? [k] : [])), rise = across.flatMap((d, k) => (d.most >= OVER - 1 ? [k] : []));
     const roof: [number, number][] = straight ? [[Math.max(1, over[0] ?? 1), Math.min(n - 1, over.at(-1) ?? n - 1)]] : [];
     for (let k = 0, from = -1; !straight && k <= n + 1; k++) {
       const on = k <= n && deep[k] >= COVER;
@@ -91,9 +99,8 @@ export function underpasses(edges: Edge[], ramps: number[], y: number[][], latti
     more = 6;
     while (to < n && (deep[to + 1] > SINK || bare(to))) to++;
     // (a tunnel straight into a bank is open before its roof as far as the portal is deep: the land rises there)
-    if (straight) (from = Math.max(0, Math.min(from, roof[0][0] - 2))), (to = Math.min(n, Math.max(to, roof.at(-1)![1] + 2)));
-    const lanes = t.fwd + t.back;
-    out.push({ name: t.name, pts, half: Math.max(3.6, lanes * 1.625 + 0.6), fwd: t.fwd, back: t.back, roof, body: [from, to], edges: chain.map(({ e, fwd }) => (fwd ? e.id : -1 - e.id)) });
+    if (straight) (from = Math.max(0, Math.min(from, roof[0][0] - 2, Math.max(rise[0] ?? n, roof[0][0] - 5)))), (to = Math.min(n, Math.max(to, roof.at(-1)![1] + 2, Math.min(rise.at(-1) ?? 0, roof.at(-1)![1] + 5))));
+    out.push({ name: t.name, pts, half, fwd: t.fwd, back: t.back, roof, body: [from, to], edges: chain.map(({ e, fwd }) => (fwd ? e.id : -1 - e.id)) });
   }
   return out;
 }
