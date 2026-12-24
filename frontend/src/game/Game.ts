@@ -933,6 +933,9 @@ export class Game {
     this.terrain = city.terrain;
     this.scenery = city.scenery;
     city.clock = () => this.roamClock.serverNow();
+    // (whom the town's traffic must look out for)
+    city.life.vehicles = this.drawnVehicles;
+    city.life.own = () => this.player?.visual ?? this.garageCar;
     const p = this.track.pointAt(this.track.startS, 0);
     await city.gather(p.x, p.z, near, (share) => this.emit({ type: 'loading', progress: 0.25 + share * 0.5, label: '街を建てています' }));
     this.wallsRound(p);
@@ -2182,11 +2185,12 @@ export class Game {
     if (first) cars.unshift(first);
     // A vehicle dips its lamps while another is in its beam, as a driver does (nobody follows on main beam: the
     // car ahead stood in the hot spot as a white slab, the reviews of 12-16). Ghosts are not in this list: nobody
-    // dips for one.
+    // dips for one. In the town everybody drives on dipped beams all the time, as one does between street lamps.
+    const town = !!this.roam && this.phase !== 'garage';
     for (const a of cars) {
       const reach = a.dipping ? DIP.off : DIP.on;
-      let on = false;
-      if (this.phase !== 'garage') {
+      let on = town;
+      if (this.phase !== 'garage' && !town) {
         _beamFwd.set(0, 0, 1).applyQuaternion(a.root.quaternion);
         for (const b of cars) {
           if (b === a || !b.root.visible) continue;
@@ -2257,6 +2261,7 @@ export class Game {
           // AI-controlled player (after the finish, or autodrive testing) — see driveAI
         } else {
           this.input.poll(dt, this.player.input);
+          this.roam?.idle(this.player.input);
           if (this.input.menuPressed('reset')) {
             if (this.roam) this.roam.recover();
             else this.respawn(this.player);
@@ -2294,6 +2299,7 @@ export class Game {
       const moment = this.wall - ((this.accumulator - PHYSICS_DT) / this.timeScale) * 1000;
       if (this.config?.online) this.remotes.stepProxies(moment, this.wall, this.player?.sim.position ?? null);
       this.roam?.beforeStep(moment, this.wall);
+      this.city?.life.step(PHYSICS_DT);
       this.physics.step();
       for (const r of racers) r.sim.postStep(PHYSICS_DT);
       if ((this.config?.online || this.roam) && this.player) {
@@ -2345,7 +2351,7 @@ export class Game {
     const pl = this.player;
     if (!pl || this.paused) return;
     const others = this.roam ? this.roam.colliders : this.rival ? [this.rival.sim.collider, ...this.remotes.colliders()] : this.remotes.colliders();
-    for (const c of others) {
+    for (const c of this.city ? [...others, ...this.city.life.colliders()] : others) {
       this.physics.world.contactPair(pl.sim.collider, c, (m) => {
         for (let i = 0; i < m.numContacts(); i++) {
           // pairs are reported a little before the bodies meet (prediction distance): only real contact counts

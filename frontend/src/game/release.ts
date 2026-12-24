@@ -10,6 +10,8 @@
  * `citytrees`: Shinjuku's street trees and the azaleas along its kerbs (city/trees.ts, city/planting.ts;
  * tools/blender/nature): off until the owner has seen the sheets in docs/visuals/city-trees. Until then its streets
  * have none: no tree, pit or trunk, and the hedges are plain bodies.
+ * `cityfleet`: the town's own traffic (taxi, minivan, kei van, truck, bus, hatchback; tools/blender/traffic): off until
+ * the owner has seen the sheets in docs/visuals/city-fleet. Until then the game's own cars drive in Shinjuku.
  */
 /** A check build's switch (`VITE_<NAME>=1` / `<NAME>=1`), for the next entry that is not open yet. */
 export const asked = (name: string): boolean => {
@@ -22,4 +24,5 @@ export const RELEASED = {
   edwards: true,
   tanks: true,
   citytrees: asked('CITYTREES'),
+  cityfleet: asked('CITYFLEET'),
 };

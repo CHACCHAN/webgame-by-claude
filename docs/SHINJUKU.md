@@ -131,6 +131,10 @@ houses throw shadows, and a list of the cells it can see). The light of shop fro
 house takes of the sky are worked out per tile in the worker (`light.ts`) and read from the light atlas
 (`CityLight.ts`, `render/cityLight.ts`). No light is ever added to the scene for the city (AGENTS.md, "What makes the
 picture stand still").
+Where the lamps stand is `tools/city/props.ts`'s: along every street by its class, and as Tokyo lights its big ones: at
+every corner of a signalled junction of streets of class `tertiary` and up a tall strong lamp (`PROP.lamp`, p 4) whose arm
+points to the middle, and nowhere on a street of class `secondary` and up more than 23 m to the next lamp. (With the
+survey's own lamps alone the middle of 新宿五丁目 and stretches of 靖国通り were as dark as a mountain road.)
 
 By day the houses in the sun light the shaded side of a street (`tileShade`: worked out with the sun's shade, again when
 the sun moves), and the eye gets used to the shade: `City.adapt` raises the exposure by up to 1.8 where the ground ahead

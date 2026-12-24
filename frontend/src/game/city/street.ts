@@ -7,7 +7,7 @@ import { Dice, STUFF, outer, paint, type Paint, type Solids, type V3 } from './m
 import { DISC, SIGNS, SUBWAY, guideUv, plateUv, signUv, type Boards } from './signs';
 
 const GALV = paint('#a3a8aa', STUFF.metal), BROWN = paint('#4a3b30', STUFF.paint), WHITE = paint('#dfe0dc', STUFF.paint), DARK = paint('#2b2d2f', STUFF.paint), GREY = paint('#8c9091', STUFF.paint), CONCRETE = paint('#a29e95', STUFF.concrete);
-const BLACK = paint('#151617', STUFF.paint), YELLOW = paint('#d8a514', STUFF.paint), CREAM = paint('#d9d3c2', STUFF.paint), RED = paint('#a81f1b', STUFF.paint), GLASS = paint('#1b2226', STUFF.glass);
+const BLACK = paint('#151617', STUFF.paint), CABLE = paint('#151617', STUFF.wire), YELLOW = paint('#d8a514', STUFF.paint), CREAM = paint('#d9d3c2', STUFF.paint), RED = paint('#a81f1b', STUFF.paint), GLASS = paint('#1b2226', STUFF.glass);
 /** a lamp's lens: how bright it is comes from the time of day */
 const LENS: Paint = [1, 0.98, 0.94, STUFF.lamp];
 
@@ -376,7 +376,7 @@ export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number
         let last: V3 = [ax + u[0] * side, ya + h, az + u[1] * side];
         for (let j = 1; j <= N; j++) {
           const t = j / N, to: V3 = [ax + (bx - ax) * t + u[0] * side, ya + (yb - ya) * t + h - sag * 4 * t * (1 - t), az + (bz - az) * t + u[1] * side];
-          bar(out, last, to, w, w, 3, BLACK);
+          bar(out, last, to, w, w, 3, CABLE);
           last = to;
         }
       }
