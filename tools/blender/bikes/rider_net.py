@@ -6,7 +6,7 @@ folds finer than the net, the light the valleys and the armpits lose.
 
   suit = Suit(fig, folds, cut)          cut: what the leathers look like (`Cut`)
   net = suit.net(step)                  → P, N, T; `suit.thinned` may put another one over it (Blender's decimation)
-  mesh = suit.charted(P, T)             → vertices split along the charts' borders, uv, normals
+  mesh = suit.charted(P, N, T)          → cut along the seams between trunk, legs and arms: vertices, uv, normals
   maps = suit.bake(mesh, sky)           → colour, normal, ORM (h, w, 3), row 0 = bottom
 """
 import math
@@ -106,10 +106,19 @@ class Straight:
 
 
 # where the charts lie in the picture (metres): (left, bottom), the way along runs to the right; × −1: it runs to the left
-PLACES = {('trunk', 0): (0.105, 0.580, 1), ('leg', 0): (0.800, 0.330, 1), ('leg', 1): (1.690, 0.880, -1), ('arm', 0): (1.745, 0.980, 1), ('arm', 1): (1.745, 0.615, 1)}
+PLACES = {('trunk', 0): (0.105, 0.580, 1), ('leg', 0): (0.800, 0.330, 1), ('leg', 1): (1.690, 0.868, -1), ('arm', 0): (1.765, 0.980, 1), ('arm', 1): (1.765, 0.612, 1)}
+# what the trunk's chart draws out more than DRAWN times (the shoulders before and behind the armhole, the seat) is laid flat along
+# the nearest of these directions (told for the left side) into the free corner FREE of the picture
+FLAT = ((0.137, 0.500, 0.855), (0.575, 0.792, -0.206), (-0.308, -0.749, 0.587), (0.052, -0.727, -0.685))
+SEAT = (0.0, -0.314, -0.949)
+FREE, DRAWN = (1.435, 0.010, 2.350, 0.415), 1.7
 
 
 class Suit:
+    # the share of the folds' height that is in the net itself: its triangles are half a fold wide, and a fold in full height
+    # on so few of them looks crumpled; the light on it comes from the picture, which has all of it
+    IN_NET = 0.62
+
     def __init__(self, fig, folds, cut):
         self.fig, self.folds, self.cut = fig, folds, cut
         B = fig.bones
@@ -119,7 +128,7 @@ class Suit:
 
     # ------------------------------------------------------------------ the net
     def surface(self, P):
-        return self.fig.all(P) - self.folds.height(P)
+        return self.fig.all(P) - self.IN_NET * self.folds.height(P)
 
     def net(self, step=0.009, gone=None):
         """gone(P): places the helmet, the gloves and the boots cover"""
@@ -146,11 +155,23 @@ class Suit:
         return P, unit(grad(f, P)), unit(grad(self.fig.all, P))
 
     # ------------------------------------------------------------------ charts
-    def part(self, P):
-        """which part of the suit a place belongs to: 0 trunk, 1 leg, 2 arm"""
+    def between(self, P):
+        """< 0 on the trunk, > 0 on a limb; < 0 on a leg, > 0 on an arm"""
         Q = np.concatenate([np.abs(P[:, :1]), P[:, 1:]], 1)
         f = self.fig
-        return np.stack([f.trunk(Q), f.leg(Q), np.minimum(f.arm(Q), f.cup(Q))], 1).argmin(1)
+        leg, arm = f.leg(Q), np.minimum(f.arm(Q), f.cup(Q))
+        return f.trunk(Q) - np.minimum(leg, arm), leg - arm
+
+    def cut_up(self, P, N, T):
+        """the net cut along the seams between its parts, so that a border is the seam's line and not the triangles' zigzag
+        → (name, side, (P, N, T)) for every part"""
+        trunk, limbs = c.split((P, N, T), lambda P: self.between(P)[0], snap=0.3)
+        legs, arms = c.split(limbs, lambda P: self.between(P)[1])
+        out = [('trunk', 0, trunk)]
+        for name, p in (('leg', legs), ('arm', arms)):
+            right, left = c.split(p, lambda P: P[:, 0])
+            out += [(name, 0, left), (name, 1, right)]
+        return out
 
     def place(self, name, P, right):
         """points of one part, told on their own side → texel places (x, y) in metres of the picture"""
@@ -159,35 +180,80 @@ class Suit:
         x, s, b = ch.at(Q)
         return ch, x, s, b
 
-    def charted(self, P, N, NS, T):
-        mid = P[T].mean(1)
-        part = self.part(mid)
-        right = mid[:, 0] < 0
+    def charted(self, P, N, T):
         out = []
-        for name, k in (('trunk', 0), ('leg', 1), ('arm', 2)):
-            for side in ((0,) if name == 'trunk' else (0, 1)):
-                t = T[(part == k) & (True if name == 'trunk' else right == bool(side))]
-                if not len(t):
-                    continue
-                u, inv = np.unique(t, return_inverse=True)
-                t = inv.reshape(-1, 3)
-                ch, x, s, b = self.place(name, P[u], bool(side))
-                turn = 2 * ch.turn(s)
-                # a triangle across the cut at the back of the chart: its corners on the far side are taken one turn on
-                X = x[t]
-                far = X - X[:, :1]
-                shift = np.where(far > turn[t] / 2, -1, np.where(far < -turn[t] / 2, 1, 0))
-                key = t * 3 + shift + 1
-                w, inv = np.unique(key, return_inverse=True)
-                vi, sh = w // 3, w % 3 - 1
-                U, V = ch.uv(x[vi] + sh * turn[vi], s[vi])
-                ox, oy, way = PLACES[(name, side)]
-                uv = np.stack([(ox + way * V) * DENS / W, (oy + way * U) * DENS / H], 1)
-                t = inv.reshape(-1, 3)
-                out.append(dict(P=P[u][vi], N=N[u][vi], NS=NS[u][vi], T=t, uv=uv, part=name, side=side))
-                if uv.min() < 0 or uv.max() > 1:
-                    print('SUIT', name, side, 'leaves its picture: %s … %s' % (np.round(uv.min(0), 3), np.round(uv.max(0), 3)))
+        for name, side, (p, _, t) in self.cut_up(P, N, T):
+            if not len(t):
+                continue
+            p, n, ns = self.settle(p, 1)
+            ch, x, s, b = self.place(name, p, bool(side))
+            turn = 2 * ch.turn(s)
+            # a triangle across the cut at the back of the chart: its corners on the far side are taken one turn on
+            X = x[t]
+            far = X - X[:, :1]
+            shift = np.where(far > turn[t] / 2, -1, np.where(far < -turn[t] / 2, 1, 0))
+            key = t * 3 + shift + 1
+            w, inv = np.unique(key, return_inverse=True)
+            vi, sh = w // 3, w % 3 - 1
+            U, V = ch.uv(x[vi] + sh * turn[vi], s[vi])
+            ox, oy, way = PLACES[(name, side)]
+            uv = np.stack([(ox + way * V) * DENS / W, (oy + way * U) * DENS / H], 1)
+            q = dict(P=p[vi], N=n[vi], NS=ns[vi], T=inv.reshape(-1, 3), uv=uv, part=name, side=side)
+            out += [q] if name != 'trunk' else self.flattened(q)
+            if uv.min() < 0 or uv.max() > 1:
+                print('SUIT', name, side, 'leaves its picture: %s … %s' % (np.round(uv.min(0), 3), np.round(uv.max(0), 3)))
         return out
+
+    def flattened(self, q):
+        """the trunk's chart → what stays of it, and its drawn-out places as flat pieces of their own"""
+        P, T = q['P'], q['T']
+        A = P[T]
+        n = np.cross(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0])
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-15)
+        mid = A.mean(1)
+        wide = drawn(A, q['uv'][T] * (W, H) / DENS)
+        ways = [(unit(v3(*d) * (s, 1, 1)), s) for d in FLAT for s in (1, -1)] + [(unit(v3(*SEAT)), 0)]
+        up = self.fig.spine_of(mid)[0]
+        k = np.stack([(n @ d) - 2.0 * ((np.sign(mid[:, 0]) != s) | (up < 0.60) if s else (up > 0.12)) for d, s in ways], 1)
+        best = k.argmax(1)
+        label = np.where((wide > DRAWN) & (1 / np.maximum(k.max(1), 1e-3) < wide), best, -1)
+        # single triangles go with their neighbours
+        E = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), axis=1)
+        o = np.lexsort(E.T)
+        same = (E[o][1:] == E[o][:-1]).all(1)
+        a, b = o[:-1][same] % len(T), o[1:][same] % len(T)
+        for _ in range(4):
+            votes = np.zeros((len(T), len(ways) + 1), int)
+            np.add.at(votes, (a, label[b]), 1)
+            np.add.at(votes, (b, label[a]), 1)
+            top = votes.argmax(1)
+            label = np.where(votes.max(1) >= 2, np.where(top == len(ways), -1, top), label)
+        pieces, sizes = [], []
+        for i, (d, s) in enumerate(ways):
+            t = T[label == i]
+            if not len(t):
+                continue
+            u, inv = np.unique(t, return_inverse=True)
+            e = unit(np.cross(v3(0, 1, 0), d))
+            m = np.stack([P[u] @ e, P[u] @ np.cross(d, e)], 1)
+            if np.ptp(m[:, 1]) > np.ptp(m[:, 0]):
+                m = np.stack([m[:, 1], -m[:, 0]], 1)
+            m -= m.min(0)
+            pieces.append((u, inv.reshape(-1, 3), m))
+            sizes.append(m.max(0))
+        for size in (1.0, 0.94, 0.88, 0.82, 0.76, 0.70, 0.60, 0.50):
+            at = shelves([m * size for m in sizes], FREE)
+            if at is not None:
+                break
+        else:
+            raise ValueError('the flat pieces of the suit do not fit')
+        print('SUIT %d flat pieces at %.2f of the size' % (len(pieces), size))
+        out = []
+        for (u, t, m), o in zip(pieces, at):
+            out.append(dict(P=P[u], N=q['N'][u], NS=q['NS'][u], T=t, uv=(m * size + o) * DENS / (W, H), part='trunk', side=0))
+        t = T[label == -1]
+        u, inv = np.unique(t, return_inverse=True)
+        return [dict(P=P[u], N=q['N'][u], NS=q['NS'][u], T=inv.reshape(-1, 3), uv=q['uv'][u], part='trunk', side=0)] + out
 
     # ------------------------------------------------------------------ the pictures
     def bake(self, charts, sky=None, threads=4):
@@ -247,9 +313,53 @@ class Suit:
             done[y, x] = True
         twice = int((cover > 1).sum())
         print('SUIT %.1f %% of the picture used, %d texels twice' % (100 * done.mean(), twice), flush=True)
-        for A in (rgb, orm, nrm):
-            spread(A, done.copy(), PAD)
-        return rgb, nrm, orm
+        out = []
+        for A in (rgb, nrm, orm):
+            on = done.copy()
+            spread(A, on, PAD)
+            out.append(filled(A, on))
+        return out
+
+
+def drawn(A, B):
+    """how many times longer a triangle's skin A (n, 3, 3) is than its picture B (n, 3, 2), in the direction where it is most"""
+    e1, e2, d1, d2 = A[:, 1] - A[:, 0], A[:, 2] - A[:, 0], B[:, 1] - B[:, 0], B[:, 2] - B[:, 0]
+    n = np.cross(e1, e2)
+    L = np.maximum(np.linalg.norm(e1, axis=1), 1e-12)
+    X = e1 / L[:, None]
+    Y = np.cross(n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-18), X)
+    J = np.stack([np.stack([L, (e2 * X).sum(1)], 1), np.stack([0 * L, (e2 * Y).sum(1)], 1)], 1)
+    D = np.stack([d1, d2], 2)
+    D[np.abs(np.linalg.det(D)) < 1e-12] = np.eye(2) * 1e-6
+    return np.linalg.svd(J @ np.linalg.inv(D), compute_uv=False)[:, 0]
+
+
+def shelves(sizes, box, gap=0.009):
+    """places for rectangles in a box (x0, y0, x1, y1), the highest first, row by row; None: no room"""
+    x, y, row, at = box[0], box[1], 0.0, [None] * len(sizes)
+    for i in sorted(range(len(sizes)), key=lambda i: -sizes[i][1]):
+        w, h = sizes[i]
+        if x + w > box[2]:
+            x, y, row = box[0], y + row + gap, 0.0
+        if y + h > box[3] or x + w > box[2]:
+            return None
+        at[i], x, row = np.array([x, y]), x + w + gap, max(row, h)
+    return at
+
+
+def filled(A, on):
+    """the unused texels take the mean of the used ones around them: a dark ground would show at the borders from afar"""
+    A, w = A * on[..., None], on.astype(np.float32)[..., None]
+    low = []
+    a, k = A.copy(), w
+    while min(a.shape[:2]) > 1:
+        low.append((a, k))
+        a, k = (np.add.reduceat(np.add.reduceat(m, np.arange(0, m.shape[0], 2), 0), np.arange(0, m.shape[1], 2), 1) for m in (a * 1.0, k))
+    a = a / np.maximum(k, 1e-6)
+    for b, k in low[::-1]:
+        up = np.repeat(np.repeat(a, 2, 0), 2, 1)[:b.shape[0], :b.shape[1]]
+        a = np.where(k > 0, b / np.maximum(k, 1e-6), up)
+    return a
 
 
 def raster(uv, T):

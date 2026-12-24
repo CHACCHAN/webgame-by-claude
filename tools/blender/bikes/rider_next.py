@@ -51,9 +51,9 @@ class Rider:
         P, N, T = s.net(self.step, RG.covered(self.fig, self.bar))
         n = len(T)
         P, T = thinned(P, T, self.tris / max(n, 1))
-        P, N, NS = s.settle(P)
+        P, N, _ = s.settle(P)
         print('SUIT', n, '->', len(T))
-        for c in s.charted(P, N, NS, T):
+        for c in s.charted(P, N, T):
             soup.items.append(dict(mat='rider_suit', node='rider', group='rider_suit', P=c['P'], N=c['N'], T=c['T'], uv=c['uv'], NS=c['NS'], chart=np.array([('trunk', 'leg', 'arm').index(c['part']), c['side']])))
         maps = s.bake(self.charts(soup.items))
         self.maps = {k: (np.clip(m, 0, 1) * 255 + 0.5).astype(np.uint8) for k, m in zip(('base', 'nrm', 'orm'), maps)}

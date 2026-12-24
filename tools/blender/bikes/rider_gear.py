@@ -111,13 +111,13 @@ def rim_of(z):
 def helmet_body(q):
     x, y, z = np.abs(q[:, 0]), q[:, 1], q[:, 2]
     s = shell(q)
-    # a duck's tail over the nape, ending in a step the air leaves by, a second, lower one under it (each is let into the
-    # shell by a millimetre and a half, so that it ends in a clean line where it runs out)
+    # a duck's tail over the nape, ending in a step the air leaves by, a second, lower one under it (each dives into the
+    # shell where it runs out, so that it ends in a clean line)
     side = 1 - ramp(0.052, 0.098, x)
-    h = 0.0190 * ramp(0.122, 0.046, y) ** 1.3 * side * ramp(0.035, -0.060, z) - 0.0030
-    d = c.smin(s, c.smax(s - h, (0.040 + 1.6 * x * x) - y, 0.0030), 0.0040)
-    h = 0.0090 * ramp(-0.015, -0.070, y) * (1 - ramp(0.042, 0.080, x)) * ramp(0.02, -0.06, z) - 0.0030
-    d = c.smin(d, c.smax(s - h, (-0.076 + 1.2 * x * x) - y, 0.0020), 0.0040)
+    h = 0.0205 * ramp(0.122, 0.046, y) ** 1.3 * side * ramp(0.035, -0.060, z) - 0.0045
+    d = c.smin(s, c.smax(s - h, (0.040 + 1.6 * x * x) - y, 0.0050), 0.0055)
+    h = 0.0105 * ramp(-0.015, -0.070, y) * (1 - ramp(0.042, 0.080, x)) * ramp(0.02, -0.06, z) - 0.0045
+    d = c.smin(d, c.smax(s - h, (-0.076 + 1.2 * x * x) - y, 0.0040), 0.0055)
     return c.smax(d, rim_of(z) - y, 0.012)
 
 
@@ -185,7 +185,7 @@ def helmet(soup, fig):
         for q in [p] + ([(p[0] * (-1, 1, 1), p[1] * (-1, 1, 1), p[2][:, ::-1])] if both else []):
             soup.items.append(dict(mat=mat, node='head', group=group, P=at + q[0] @ M, N=q[1] @ M, T=q[2], uv=None if uv is None else uv(q[0])))
 
-    p = c.skin(helmet_body, (-0.150, -0.150, -0.215), (0.150, 0.150, 0.185), 0.0046)
+    p = c.skin(helmet_body, (-0.150, -0.150, -0.215), (0.150, 0.150, 0.185), 0.0036)
     for mat, q in c.parted(p, ('gone', port), ('helmet_dark', lambda q: np.maximum(q[:, 1] - rim_of(q[:, 2]) - 0.0050, shell(q) + 0.0010)), ('rider_helmet', None)):
         if mat != 'gone':
             add(mat, q, uv=helmet_uv if mat == 'rider_helmet' else None)

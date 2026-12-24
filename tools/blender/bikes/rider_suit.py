@@ -106,8 +106,8 @@ class Folds:
             Fan(B.elbow + fig.tip * 0.012, -w1, w2, 0.0085, 0.027, 0.085, 0.030, 0.165, 1.05, 0.060, 2),
             Fan(B.knee + fig.kneecap * 0.010, -u1, u2, 0.0100, 0.036, 0.155, 0.070, 0.270, 1.25, 0.080, 3),
             Fan(B.hip - u0 * 0.01, u1, u0, 0.0080, 0.038, 0.120, 0.050, 0.200, 0.95, 0.085, 2),
-            Fan(B.shoulder + back * 0.02, w1, -up * 0.8 - x * 0.5, 0.0060, 0.030, 0.100, 0.055, 0.190, 1.10, 0.110, 2),
-            Fan(B.shoulder + back * 0.01, w1, -x * 0.9 - back * 0.25 - up * 0.2, 0.0060, 0.030, 0.090, 0.050, 0.160, 1.05, 0.110, 2),
+            Fan(B.shoulder + back * 0.02, w1, -up * 0.8 - x * 0.5, 0.0048, 0.037, 0.100, 0.055, 0.190, 1.10, 0.110, 2),
+            Fan(B.shoulder + back * 0.01, w1, -x * 0.9 - back * 0.25 - up * 0.2, 0.0048, 0.036, 0.090, 0.050, 0.160, 1.05, 0.110, 2),
             Fan(v3(0, 0, 0) + s3 + b3 * 0.075, u6, -u0, 0.0060, 0.040, 0.170, 0.105, 0.300, 0.80, 0.200, 3, 0.55),
             # rings: over the boot, over the glove, under the shoulder's armour
             Fan(B.ankle - u2 * 0.215 + fig.kneecap * 0.30, -u2 * 0.35 - fig.kneecap, u2 * 0.35 - fig.kneecap, 0.0045, 0.030, 0.30, 0.10, 0.50, 0.75, 0.10, 2, 0.5),
@@ -167,6 +167,12 @@ class Layers:
     def line(self, d):
         self.seam = np.minimum(self.seam, np.abs(d))
         return self
+
+
+def weave(P, size=0.0048):
+    """the stretch cloth's knit, told in space: as fine where a chart is drawn out as anywhere else"""
+    a, b, c = np.cos(2 * np.pi / size * P).T
+    return 0.00016 * (a * b + b * c + c * a)
 
 
 def _poly(u, v, pts):
@@ -257,7 +263,7 @@ class Cut:
         pleat = np.abs(np.cos(np.pi * L.rib)) ** 0.55
         h = h + np.where(L.ribbed, 0.0032 * (pleat - 0.75) * ramp(0.001, 0.008, e), 0.0)
         cloth = L.k == CLOTH
-        h = h + np.where(cloth, 0.00022 * np.cos(2 * np.pi * x / 0.0042) * np.cos(2 * np.pi * s / 0.0042), 0.000025 * noise(P, 0.011, self.seed, 24))
+        h = h + np.where(cloth, weave(P), 0.000025 * noise(P, 0.011, self.seed, 24))
         if not full:
             return h, None
         c = self.colour[L.k]

@@ -251,22 +251,96 @@ def friction_ring(soup, node, x, r0, r1, thick=0.005, look='disc', eighths=8, m=
         soup.add('disc_edge', (P, N, T), None, node=node, group='discs')
 
 
-def carrier(soup, node, x, r0, r_bob, n=8, thick=0.005, arm=0.013, window=(0.060, 0.103), mat='carrier', out=1, phase=0.0, bobbins=True, bolts=(5, 0.046), step=0.003, y_arms=False):
-    """the middle of a floating disc: a plate with a window between every two arms, a bobbin at every arm's end"""
+def zipped(outer, inner, middle):
+    """the flat ring between two closed lines (points in the plane, both counterclockwise, both seen whole from `middle`)
+    as triangles; the outer line's points come first"""
+    n, m = len(outer), len(inner)
+    turn = lambda p: np.unwrap(np.arctan2(*((np.vstack([p, p[:1]]) - middle).T[::-1])))
+    a, b = turn(outer), turn(inner)
+    k = int(np.argmin(np.abs(np.angle(np.exp(1j * (b[:-1] - a[0]))))))
+    b = np.concatenate([b[k:-1], b[:k + 1] + 2 * math.pi])
+    b = b + 2 * math.pi * round((a[0] - b[0]) / (2 * math.pi))
+    T, i, j = [], 0, 0
+    while i < n or j < m:
+        if j >= m or (i < n and a[i + 1] <= b[j + 1]):
+            T.append((i % n, (i + 1) % n, n + (j + k) % m))
+            i += 1
+        else:
+            T.append((i % n, n + (j + 1 + k) % m, n + (j + k) % m))
+            j += 1
+    return np.array(T)
+
+
+def carrier(soup, node, x, r0, r_bob, n=8, thick=0.005, arm=0.013, window=(0.060, 0.103), mat='carrier', out=1, phase=0.0, bobbins=True, bolts=(5, 0.046), bevel=0.0009, soft=0.006):
+    """the middle of a floating disc: a plate with a window between every two arms, a bobbin at every arm's end. Cut as lines in
+    its plane (y, z): the face, a bevel, the wall, the back"""
     s = 2 * math.pi / n
+    polar = lambda r, a: np.stack([r * np.cos(a), r * np.sin(a)], 1)
+    # one arm's share of the outer line, from the middle of a window to the middle of the next: the edge swells round the bobbin
+    b = np.concatenate([[-0.5], -np.array([0.30, 0.165, 0.115, 0.075, 0.035]), [0], np.array([0.035, 0.075, 0.115, 0.165, 0.30])]) * s
+    ro = r_bob - 0.004
+    swell = r_bob * np.cos(b) + np.sqrt(np.maximum(0.0095 ** 2 - (r_bob * np.sin(b)) ** 2, 0))
+    r = np.where(np.abs(r_bob * np.sin(b)) < 0.0095, np.maximum(ro, swell), ro)
+    # the window between arm 0 and arm 1: two arcs and the arms' sides, its corners rounded
+    h = arm / 2
+    side = lambda q: math.asin(min(h / q, 1))
+    arc = lambda q, a, z: polar(np.full(3, q), np.linspace(a, z, 3))
+    w = np.concatenate([arc(window[1], side(window[1]), s - side(window[1])), arc(window[0], s - side(window[0]), side(window[0]))])
+    w = np.asarray(sk.rounded(w, [soft, 0, soft, soft, 0, soft], 3))
+    turned = lambda p, a: p @ np.array([[math.cos(a), math.sin(a)], [-math.sin(a), math.cos(a)]])
 
-    def f(P):
-        r, a = np.hypot(P[:, 1], P[:, 2]), np.arctan2(P[:, 2], P[:, 1]) - phase
-        b = (a + s / 2) % s - s / 2                                            # 0 on an arm
-        d = np.maximum(r - (r_bob - 0.004), r0 - r)
-        d = c.smin(d, np.hypot(r * np.cos(b) - r_bob, r * np.sin(b)) - 0.0095, 0.008)
-        w = np.abs(b) if not y_arms else np.abs(np.abs(b) - s * 0.0)
-        hole = c.smax(c.smax(arm / 2 - np.sin(np.minimum(w, math.pi / 2)) * r, r - window[1], 0.012), window[0] - r, 0.010)
-        d = np.maximum(d, -hole)
-        return c.slab(d, P[:, 0], x - thick / 2, x + thick / 2, 0.0011)
+    def inset(p, e, closed=True):
+        """the closed line moved to its left by e (counterclockwise: inwards)"""
+        d = np.roll(p, -1, 0) - np.roll(p, 1, 0)
+        d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-12)
+        return p + np.stack([-d[:, 1], d[:, 0]], 1) * e
 
-    R = r_bob + 0.013
-    c.cast(soup, mat, f, (x - thick, -R, -R), (x + thick, R, R), step, node=node, group='discs', name=f'{node} carrier')
+    outer = np.concatenate([turned(polar(r, b), k * s) for k in range(n)])
+    hole = polar(np.full(4 * n, r0), (np.arange(4 * n) - 2) / (4 * n) * 2 * math.pi)
+    windows = [turned(w, k * s) for k in range(n)]
+    put = lambda p, at: np.stack([np.full(len(p), at), *turned(p, phase).T], 1)
+    front, back = x + out * thick / 2, x - out * thick / 2
+
+    def face(at, e, normal):
+        o, i, ws = inset(outer, e), inset(hole, -e), [inset(q, -e) for q in windows]
+        P, T, count = [], [], 0
+        m = len(b)
+        for k in range(n):
+            # the sector round window k: along the outer line from arm k to arm k + 1, in along that arm, back along the hole
+            run = np.take(o, np.arange(k * m + 6, k * m + 6 + m + 1), 0, mode='wrap')
+            near = np.take(i, np.arange(k * 4 + 2, k * 4 + 7), 0, mode='wrap')[::-1]
+            ring = np.concatenate([run, near])
+            t = zipped(ring, ws[k], ws[k].mean(0))
+            P += [ring, ws[k]]
+            T.append(t + count)
+            count += len(ring) + len(ws[k])
+        P, T = put(np.concatenate(P), at), np.concatenate(T)
+        a, b_, c_ = (P[T[:, q]] for q in range(3))
+        if (np.cross(b_ - a, c_ - a)[:, 0].sum()) * normal < 0:
+            T = T[:, ::-1]
+        return P, np.broadcast_to([normal, 0.0, 0.0], P.shape).copy(), T
+
+    def wall(p, q, at, to, nx):
+        """a strip between two closed lines, its light from the lines' own normals leaning by nx"""
+        d = np.roll(p, -1, 0) - np.roll(p, 1, 0)
+        d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-12)
+        n2 = np.stack([d[:, 1], -d[:, 0]], 1)
+        N = np.concatenate([np.full((len(p), 1), nx), turned(n2, phase) * math.sqrt(1 - nx * nx)], 1)
+        i = np.arange(len(p))
+        j = (i + 1) % len(p)
+        P = np.concatenate([put(p, at), put(q, to)])
+        T = np.concatenate([np.stack([i, j, j + len(p)], 1), np.stack([i, j + len(p), i + len(p)], 1)])
+        g = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+        N = np.concatenate([N, N])
+        if (g * N[T[:, 0]]).sum() < 0:
+            T = T[:, ::-1]
+        return P, N, T
+
+    soup.add(mat, face(front, bevel, out), node=node, group='discs')
+    soup.add(mat, face(back, 0.0, -out), node=node, group='discs')
+    for p in [outer] + [q[::-1] for q in [hole] + windows]:
+        soup.add(mat, wall(inset(p, bevel), p, front, front - out * bevel, out * 0.70), node=node, group='discs')
+        soup.add(mat, wall(p, p, front - out * bevel, back, 0.0), node=node, group='discs')
     for k in range(n if bobbins else 0):
         a = phase + k * s
         at = np.array([x, math.cos(a) * r_bob, math.sin(a) * r_bob])

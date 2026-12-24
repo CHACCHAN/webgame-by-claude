@@ -79,8 +79,9 @@ const KINDS = {
     // (the cast and turned parts come from nets of 2–6 mm: they are thinned to what two metres' distance shows, 1 px = 1.2 mm; the rider's leathers come thinned)
     simplify: [
       [/^(tyre|letters|discs_edge|rider_suit|liner)/, 0, 0], [/^(lamps|lamp_cover|plate)/, 0.0002, 0.01, 9], [/^dash/, 0.0005, 0.008, 16], [/_fold/, 0.0004, 0.004, 18],
-      [/^(screen|nose|flank|tank|seat|tail|guard|hump|scoop|exit|panel|upper|side|belly)/, 0.0006, 0.014, 2.8], [/^(helmet|visor)/, 0.0007, 0.014, 8],
-      [/^(gloves|boots|shells)/, 0.0018, 0.003], [/^(discs|chain|rests|engine|swingarm|frame|silencers)/, 0.0015, 0.004, 42], [/./, 0.0012, 0.004, 38],
+      [/^(screen|nose|flank|tank|seat|tail|guard|hump|scoop|exit|panel|upper|side|belly)/, 0.0006, 0.014, 2.8], [/^(helmet|visor)/, 0.0009, 0.010, 14],
+      [/^gloves/, 0.0012, 0.003, 45], [/^shells/, 0.0010, 0.004, 40], [/^boots/, 0.0017, 0.003, 45], [/^mirrors/, 0.0012, 0.006, 30], [/^discs/, 0.0008, 0.004, 40],
+      [/^(chain|rests|engine|swingarm|frame|silencers|yokes)/, 0.0024, 0.003, 55], [/./, 0.0015, 0.003, 45],
     ],
   },
   // (a prop's script bakes each of its textures at the size it should have, 2048 px at most: ../tools/blender/props/prop_bake.py)
