@@ -286,7 +286,9 @@ export function paintExpressway(stock: Stock, groups: Group[], { bands, find }: 
         if (m % 2) continue;
         // (from the ramp's edge back to the main line's, as far as it is wide)
         const f = on(o, q!.k * o.step - way * dir * gap), a = f.c + (side * o.lanes * f.w) / 2, to = new Set([...floorAt(ways, p.S), ...floorAt(floors(o).map(([a, b, floor]) => ({ a, b, floor })), q!.k * o.step)]);
-        for (const floor of to) put('wedges', [f.x - f.dz * a, f.z + f.dx * a, x, z], STRIPE, 0, floor, p.b.e.level < 0);
+        // (its square ends stay inside the two lines)
+        const x0 = f.x - f.dz * a, z0 = f.z + f.dx * a, long = Math.hypot(x - x0, z - z0) || 1, u = Math.min(0.3, 0.16 / long);
+        for (const floor of to) put('wedges', [x0 + (x - x0) * u, z0 + (z - z0) * u, x - (x - x0) * u, z - (z - z0) * u], STRIPE, 0, floor, p.b.e.level < 0);
         if (gap > 2.2) tip = { x: (f.x - f.dz * a + x) / 2, z: (f.z + f.dx * a + z) / 2, dx: p.dx, dz: p.dz, floor: [...to][0] };
       }
       // (a ramp that leaves, not one that joins)

@@ -406,7 +406,7 @@ export function bearings(stock: Stock, groups: Group[], laid: Map<number, Lattic
             const at = a + 0.9 + ((b - a - 1.8) * i) / (m - 1);
             for (const e of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) {
               const X = p.x - p.dz * (at + e), Z = p.z + p.dx * (at + e);
-              if (at + e < a + 0.5 || at + e > b - 0.5 || !ground.free(X, Z, p.dx, p.dz, size, size, y)) continue;
+              if (at + e < a + 0.5 || at + e > b - 0.5 || !(l.at(X, Z) - ground.height(X, Z) > 3.2) || !ground.free(X, Z, p.dx, p.dz, size, size, y)) continue;
               feet.push([X, Z]);
               break;
             }
@@ -546,16 +546,31 @@ function furnish(groups: Group[], laid: Map<number, Lattice>, { bands, find }: E
       step((last = m));
     }
     flush();
-    // ---- on the ground a wall along its outer edges
+    // ---- on the ground a wall along its outer edges: before the foot of a bank, never on top of it
     if (b.strip < 0) for (const side of [-1, 1]) {
-      who = null;
+      let feet: { x: number; z: number; y: number }[] = [];
+      const done = () => {
+        const at = feet;
+        feet = [];
+        if (at.length > 1) out.line(PART.barrier, [0, 9], at.flatMap((q) => [q.x, q.z]), (x, z) => {
+          let best = Infinity, y = 0;
+          for (let i = 0; i + 1 < at.length; i++) {
+            const p = at[i], q = at[i + 1], dx = q.x - p.x, dz = q.z - p.z, t = Math.min(1, Math.max(0, ((x - p.x) * dx + (z - p.z) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(p.x + dx * t - x, p.z + dz * t - z);
+            if (d < best) (best = d), (y = p.y + (q.y - p.y) * t);
+          }
+          return y;
+        }, 1);
+      };
       for (let k = 0; k < b.at.length; k++) {
-        const q = on(b, k * b.step), o = q.c + side * ((b.lanes * q.w) / 2 + 1.1), x = q.x - q.dz * o, z = q.z + q.dx * o;
+        const q = on(b, k * b.step), lane = (b.lanes * q.w) / 2, spot = (d: number) => [q.x - q.dz * (q.c + side * (lane + d)), q.z + q.dx * (q.c + side * (lane + d))] as const, road = ground.height(...spot(-0.6));
+        let d = 0.3;
+        while (d < 1.1 && Math.abs(ground.height(...spot(d + 0.1)) - road) < 0.25) d += 0.1;
+        const [x, z] = spot(d), h = ground.height(x, z);
         const taken = find.at(x, z).some((h) => bands[h.n] !== b && bands[h.n].row !== b.row && Math.abs(h.y - q.y) < 1.5 && Math.abs(h.off - bands[h.n].c[Math.round(h.k)]) < (bands[h.n].lanes * bands[h.n].w[Math.round(h.k)]) / 2 + 2.4);
-        if (taken || ground.built(x, z) || ground.over(x, z, q.y) < 1.5) flush();
-        else run.push(x, z);
+        if (taken || ground.built(x, z) || ground.over(x, z, q.y) < 1.5) done();
+        else feet.push({ x, z, y: Math.abs(h - road) < 0.25 ? h : road });
       }
-      flush();
+      done();
     }
     // ---- lamps along the outer edge
     if (b.e.level < 0) continue;

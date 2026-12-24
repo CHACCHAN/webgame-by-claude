@@ -194,7 +194,7 @@ function sign(o: StreetOut, q: Placed) {
 
 /** a sign over the road: a post at the kerb, two arms over the carriageway, the board before them; `half`: one of the two low ones in its cell */
 export function guide(o: StreetOut, q: Placed, half = 0) {
-  const { x, y, z, a, p } = q, k = o.boards.guides[p] ?? -1, out = o.tall, s = Math.sin(a), c = Math.cos(a), W = 3.6, H = W * ((half ? 74 : 148) / 227), foot = half ? 5.2 : 5, from = 0.55, inset = half ? 0.25 : 0.45;
+  const { x, y, z, a, p } = q, k = o.boards.guides[p] ?? -1, out = o.tall, s = Math.sin(a), c = Math.cos(a), W = half ? 4.7 : 3.6, H = W * ((half ? 74 : 148) / 227), foot = half ? 5.2 : 5, from = 0.55, inset = half ? 0.25 : 0.45;
   if (k < 0) return;
   out.tube(x, z, y, y + 0.05, 0.26, 0.26, 10, GREY), out.tube(x, z, y + 0.05, y + foot + H + 0.12, 0.135, 0.1, 12, GALV);
   for (const h of [foot + inset, foot + H - inset]) bar(out, [x, y + h, z], [x + c * (from + W - 0.25), y + h, z - s * (from + W - 0.25)], 0.06, 0.045, 8, GALV);
