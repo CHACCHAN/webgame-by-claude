@@ -1,4 +1,5 @@
 import type { GLTFLoaderPlugin, GLTFParser } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { asset } from '../../files';
 
 export type TrainFiles = Record<string, [common: string, version: string, size: number]>;
 declare const __TRAIN_FILES__: TrainFiles;
@@ -60,7 +61,7 @@ export async function loadTrainFile(key: string, textures: (parser: GLTFParser) 
     line,
   ]).then(([{ GLTFLoader }, { MeshoptDecoder }, bytes]) => {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    if (!bytes || !common) return loader.register(textures).loadAsync(directory + key + '.glb');
+    if (!bytes || !common) return loader.register(textures).loadAsync(asset(directory + key + '.glb'));
     loader.register((parser) => {
       const body = parser.json.buffers[2];
       if (body?.uri !== uri || body.byteLength !== size) throw new Error(`Wrong body for ${key}`);

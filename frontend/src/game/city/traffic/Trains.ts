@@ -15,6 +15,7 @@ import type { Track } from '../format';
 import { Batch } from './batch';
 import { BOGIES, CAR, STEP, Steady, heard, leaves, railways, run, spot, trains, type Heard, type Run, type Train, type Way } from './rails';
 import { PART, SIDE, readTrains, type CarMesh, type TrainCars } from './trainCars';
+import { asset } from '../../../files';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -40,7 +41,7 @@ export interface TrainFiles {
 /** the models' file and pictures, and the saloon behind their windows (which may stay away: then the windows are plainly lit) */
 export async function loadTrainFiles(): Promise<TrainFiles> {
   const get = async (file: string) => {
-    const res = await fetch(`/models/traffic/${file}`);
+    const res = await fetch(asset(`/models/traffic/${file}`));
     if (!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error(`/models/traffic/${file}: ${res.status}`);
     return res;
   };
