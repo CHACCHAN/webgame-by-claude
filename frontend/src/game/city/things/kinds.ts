@@ -29,7 +29,7 @@ export const MADE = { plastic: 0, steel: 1, wood: 2, sack: 3, cycle: 4, clay: 5,
 
 export interface Kind {
   id: string;
-  /** m: its width (to the right), height and length (ahead) as it stands, at size 1 */
+  /** m: its width (across), height and length (ahead) as it stands, at size 1 */
   size: readonly [number, number, number];
   /** how high over its foot its weight lies (a share of its height) */
   heart: number;
@@ -92,7 +92,7 @@ export const AT = {
   x: 2, y: 3, z: 4,
   /** the way it faces (rad, 0 = +z, a quarter turn = +x) */
   turn: 5,
-  /** how the ground rises under it, ahead and to its right (m a metre) */
+  /** how the ground rises under it, ahead and to its left, +x (m a metre) */
   pitch: 6, roll: 7,
   /** `WHEN` bits */
   when: 8,

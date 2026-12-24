@@ -22,7 +22,6 @@ const cycle = (colour: string, dark: boolean, front: 'basket' | 'hamper' | null)
 const mama = (colour: string, dark = true): Look => ({ parts: ['bicycle', 'hamper', 'child', 'guard'], colour, swap: dark ? ['steel', 'black'] : undefined });
 const pot = (pot_: string, plant: string, leaf: Cell, colour = PLAIN): Look => ({ parts: [pot_, plant], colour, swap: ['leaf0', leaf] });
 const board = (part: string) => Array.from({ length: 16 }, (_, i): Look => ({ parts: [part], colour: PLAIN, swap: ['board0', `board${i}` as Cell] }));
-const flag = (cloth: string) => Array.from({ length: 8 }, (_, i): Look => ({ parts: ['flag', cloth], colour: PLAIN, swap: ['flag0', `flag${Math.min(i, 6)}` as Cell] }));
 
 /** by kind, then by look */
 const LOOKS: Record<ThingName, readonly Look[]> = {
@@ -32,8 +31,7 @@ const LOOKS: Record<ThingName, readonly Look[]> = {
   board: board('board'),
   poster: board('poster'),
   lit: Array.from({ length: 16 }, (_, i) => ({ parts: ['lit'], colour: PLAIN, swap: ['lit0', `lit${i}` as Cell] })),
-  // (from 8 on the cloth hangs to the pole's other side)
-  flag: [...flag('cloth'), ...flag('cloth2')],
+  flag: Array.from({ length: 7 }, (_, i) => ({ parts: ['flag', 'cloth'], colour: PLAIN, swap: ['flag0', `flag${i}` as Cell] })),
   pot: [pot('clay', 'low', 'leaf0'), pot('clay', 'low', 'leaf1'), pot('glazed', 'low', 'leaf2', '#23395c'), pot('square', 'low', 'leaf0', '#cfcdc4'), pot('glazed', 'low', 'leaf5', '#31463a'), pot('square', 'low', 'leaf6', '#5a3a28'), pot('clay', 'ivy', 'leaf7'), pot('glazed', 'low', 'leaf4', '#b9b4a4')],
   tall: [pot('tub', 'shrub', 'leaf4', '#8e8b84'), pot('tub', 'shrub', 'leaf3', '#4a3426'), pot('tub', 'shrub', 'leaf5', '#2b2c2d')],
   planter: [pot('trough', 'row', 'leaf6', '#8a4a30'), pot('trough', 'row', 'leaf1', '#c8c6bc'), pot('trough', 'row', 'leaf0', '#4d3626'), pot('trough', 'row', 'leaf6', '#5d6b5a')],

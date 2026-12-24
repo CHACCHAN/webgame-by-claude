@@ -97,6 +97,7 @@ import { RoamDrive, type RoamStage } from './roam/RoamDrive';
 import { RoamMemory } from './roam/roamHud';
 import { RoamTown } from './roam/RoamTown';
 import { CITY_BASE } from './city/shinjuku';
+import { loadThings } from './city/things/shapes';
 import { loadStreetTrees } from './city/trees';
 import { RELEASED } from './release';
 
@@ -662,7 +663,7 @@ export class Game {
     const track = new Track(course.design);
     if (course.style === 'city') {
       const city = openCity(CITY_BASE, surfaceDetail < 2);
-      return { track, city, terrain: Promise.resolve(null), assets: Promise.all([title, loadSurfaceTextures(course, Math.max(1, surfaceDetail), photoTextures), RELEASED.citytrees && loadStreetTrees(vegetation)]), apron: null };
+      return { track, city, terrain: Promise.resolve(null), assets: Promise.all([title, loadSurfaceTextures(course, Math.max(1, surfaceDetail), photoTextures), RELEASED.citytrees && loadStreetTrees(vegetation), RELEASED.citythings && surfaceDetail && loadThings()]), apron: null };
     }
     // Queue the worker script before the large pictures. Without workers, start the requests before doing the
     // heights synchronously on this thread.
@@ -934,7 +935,8 @@ export class Game {
     // (every level of every tree stays in the scene until its shader is compiled)
     vegetationHold(RELEASED.citytrees);
     vendingSpot.on = false;
-    const city = (this.city = new City(files, this.track, this.course.landform, this.lights, { detail: surfaceDetail, shadows, reach: { near, far }, vegetation }));
+    const things = RELEASED.citythings && surfaceDetail ? await loadThings() : null;
+    const city = (this.city = new City(files, this.track, this.course.landform, this.lights, { detail: surfaceDetail, shadows, reach: { near, far }, vegetation, things }));
     this.physics = city.physics;
     this.terrain = city.terrain;
     this.scenery = city.scenery;

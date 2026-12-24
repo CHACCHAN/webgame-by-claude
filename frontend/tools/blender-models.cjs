@@ -8,6 +8,7 @@
 //   node tools/blender-models.cjs jets [ids]     ../tools/blender/jets/<id>.py     → public/models/jets/<id>.glb
 //   node tools/blender-models.cjs tanks [ids]    ../tools/blender/tanks/<id>.py    → public/models/tanks/<id>.glb
 //   node tools/blender-models.cjs nature [ids]   ../tools/blender/nature/<id>.py   → public/models/nature/<id>.glb + <id>.lite.glb + <id>.low.glb (except iwa)
+//   node tools/blender-models.cjs things         ../tools/blender/things/things.py → public/models/things/things.glb
 //   … --render [dir]   also renders each model's check views with its script (default dir: /tmp/<id>-render)
 // A train's line variants (`variants`: the same model painted and signed for another line, `Livery.variant` in
 // vehicle/trains.ts) are built by the same script with `--variant <name>` → <id>-<name>.glb.
@@ -72,6 +73,10 @@ const KINDS = {
   // (uniqueNames: materials of different names stay apart: track_l and track_r are the same material twice, and the game
   // tells the two tracks apart by name)
   tanks: { dir: path.join(BLENDER_DIR, 'tanks'), out: path.join(MODELS_DIR, 'tanks'), palette: false, textureSize: 2048, big: {}, uniqueNames: true, ids: ['type10', 'type16', 'leopard2a5', 'm1a2', 't14'] },
+  // the small loose things of Shinjuku's streets (src/game/city/things/): every part of every thing a node at three levels
+  // of detail in one file, without a picture (tools/city/things-atlas.cjs paints the one they share); what a corner needs
+  // is in its colour
+  things: { dir: path.join(BLENDER_DIR, 'things'), out: path.join(MODELS_DIR, 'things'), palette: false, textureSize: 2048, big: {}, outDir: true, keepAttributes: true, ids: ['things'] },
   creatures: { dir: path.join(BLENDER_DIR, 'creatures'), out: path.join(MODELS_DIR, 'roach'), palette: false, textureSize: 2048, big: {}, resample: true, ids: ['roach'] },
   // trees, bushes, undergrowth, rocks (../tools/blender/nature/nature_kit.py): the script writes the geometry (every level
   // of detail a node) and its textures as PNG files next to it, which `textures` puts into the materials by name
@@ -243,7 +248,7 @@ async function optimise(raw, out, id) {
     : [F.dedup({ propertyTypes: [PropertyType.MESH, PropertyType.TEXTURE, PropertyType.MATERIAL, PropertyType.SKIN] })];
   if (kind.resample) steps.push(F.resample());
   if (kind.palette) steps.push(F.palette({ min: 5 }));
-  steps.push(F.join({ keepNamed: !kind.joinNamed }), F.weld(), F.prune(kind.textures ? { keepAttributes: true } : {}), F.sparse());
+  steps.push(F.join({ keepNamed: !kind.joinNamed }), F.weld(), F.prune(kind.textures || kind.keepAttributes ? { keepAttributes: true } : {}), F.sparse());
   // the palettes lossless (lossy WebP smears neighbouring colour blocks into each other), the rest as good-quality WebP
   // (a pattern is tried on the name and on the URI, which is empty for embedded images: never match an empty string)
   const big = Object.keys(kind.big);

@@ -81,7 +81,7 @@ export class Ground {
   }
 }
 
-/** a rectangle on the ground: its middle, sine and cosine of its heading, half its width (to the right) and its length (ahead) */
+/** a rectangle on the ground: its middle, sine and cosine of its heading, half its width (across) and its length (ahead) */
 interface Rect { x: number; z: number; s: number; c: number; w: number; l: number }
 const rect = (x: number, z: number, turn: number, w: number, l: number): Rect => ({ x, z, s: Math.sin(turn), c: Math.cos(turn), w: w / 2, l: l / 2 });
 /** whether two of them lie apart, by the sides of the one */
@@ -422,7 +422,7 @@ class Strewer {
     const flag = FLAG[kind];
     if (flag && d.chance(flag[0])) {
       const n = 1 + d.int(flag[2]), when = WHEN.dry | (d.chance(0.3) ? WHEN.rain : 0), share = d.next();
-      for (let i = 0, u = side > 0 ? u1 - 0.35 : u0 + 0.35; i < n; i++, u -= side * d.range(1.15, 1.3)) this.before(f, 'flag', u, 0.36, d.range(-0.12, 0.12), d, { look: flag[1], when, share: share * 0.5 + 0.5 * d.next() });
+      for (let i = 0, u = side > 0 ? u1 - 0.7 : u0 + 0.3; i < n; i++, u -= side * d.range(1.15, 1.3)) this.flag(f, u, d.range(-0.12, 0.12), d, { look: flag[1], when, share: share * 0.5 + 0.5 * d.next() });
     }
     // ---- plants
     if (d.chance(PLANT[kind] ?? 0)) {
@@ -436,6 +436,12 @@ class Strewer {
     if (d.chance((RIDE[kind] ?? 0.12) * (life > 0.95 ? 0.7 : 1.15))) for (const k of [side, -side]) if (this.cycles(f, k > 0 ? door + 1.72 : u0 + 0.75, k > 0 ? u1 - 0.75 : door - 1.72, 1 + d.int(3), d)) break;
     // ---- when it rains, a stand for the umbrellas right by the door
     if (w > 2.2 && d.chance(WET[kind] ?? 0.3)) for (const k of [side, -side]) if (inside(beside(k, 1.08), 0.27) && this.before(f, 'umbrellas', beside(k, 1.08), 0.23, 0, d, { look: d.int(3), when: WHEN.rain }) >= 0) break;
+  }
+
+  /** a banner: its foot, and the room its cloth takes, which hangs to the right of the pole for whoever reads it */
+  private flag(f: Plane, u: number, turn: number, d: Dice, q: Ask) {
+    const t = Math.atan2(f.nx, f.nz) + turn, cloth = rect(f.x(u, 0.36) + 0.43 * Math.cos(t), f.z(u, 0.36) - 0.43 * Math.sin(t), t, 0.46, 0.1);
+    if (this.room.free(cloth) && this.before(f, 'flag', u, 0.36, turn, d, q) >= 0) this.room.take(cloth);
   }
 
   /** an office's hall: a pair of plants by the door, or nothing */
@@ -567,7 +573,7 @@ class Strewer {
     if (this.out.length > (MOST - HEAP.length - 4) * PUT) return false;
     const turn = Math.atan2(-tz, tx), net = this.put('net', x, z, turn, d, { when: WHEN.dawn, on, look: d.int(2), share: 0 });
     if (net < 0) return false;
-    // (under the net, where its bumps are: `tools/blender/things/net.py` drapes it over these)
+    // (under the net, where its bumps are: `tools/blender/things/yard.py` drapes it over these)
     const g = this.ground, s = Math.sin(turn), c = Math.cos(turn), pitch = this.out[net * PUT + AT.pitch], roll = this.out[net * PUT + AT.roll];
     for (const [k, [r, f, scale]] of HEAP.entries()) {
       const px = x + c * r + s * f, pz = z - s * r + c * f, a = k * 1.7, look = (k * 3 + d.int(4)) % 4;
@@ -709,5 +715,5 @@ class Strewer {
   }
 }
 
-/** the bags under a net: m to its right, ahead, their size (the net's model is draped over these) */
+/** the bags under a net: m to its left (+x), ahead, their size (the net's model is draped over these) */
 export const HEAP: readonly (readonly [number, number, number])[] = [[-0.68, 0.16, 1], [-0.22, 0.2, 1.08], [0.26, 0.17, 0.98], [0.7, 0.14, 1.04], [-0.45, -0.22, 0.94], [0.03, -0.24, 1], [0.5, -0.22, 0.96]];

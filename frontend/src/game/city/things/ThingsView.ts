@@ -1,0 +1,256 @@
+import * as THREE from 'three';
+import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type NodeBuilder } from 'three/webgpu';
+import {
+  Fn, If, abs, attribute, cross, dFdx, dFdy, dot, float, floor, fract, int, inverseSqrt, ivec2, max, min, mix, normalLocal, normalViewGeometry, positionGeometry, positionPrevious, positionView, renderGroup, saturate, sin, smoothstep, step, texture,
+  textureLoad, uniform, varyingProperty, vec2, vec3, vec4,
+} from 'three/tsl';
+import { markChanged } from '../../fx/SpritePool';
+import { lightTransmission } from '../../render/atmosphere';
+import { citySky } from '../../render/cityLight';
+import { DRAW_ORDER } from '../../render/drawOrder';
+import { grain } from '../../render/grain';
+import { LAMP_GLINT } from '../../render/lampFieldNode';
+import { retroreflective } from '../../render/retroreflect';
+import { byNight } from '../../render/vegetation';
+import { CASTER_LAYER } from '../../render/viewLayers';
+import { wetness } from '../../render/weather';
+import { FACADE } from '../facade';
+import { ACROSS, FLAG, PIECE, type ThingFiles } from './shapes';
+
+/**
+ * Draws the small loose things of the streets. A thing is a record of `ROOM` numbers in a texture; a frame's picture is a
+ * list of (thing, piece of a shape), one number each, and the corners of the pieces come out of the shapes' table
+ * (`shapes.ts`). So whatever stands about is four draw calls:
+ *  - what is solid or cut out (leaves) and, from the same list's shorter twin, what of it throws a shadow;
+ *  - what is thinner than a pixel or lets light through (spokes, wire, a net, film): blended, for a cut-out of it
+ *    flickers wherever frames are not gathered over time;
+ *  - the dark under each thing.
+ * No light is added: a lit stand shines as the town's signs do (`FACADE.sign`). Which things, at which level of detail,
+ * is `Things.ts`'s business. Buffers and shaders are there from the loading screen on; each list always holds one piece
+ * of record 0, far below the ground, so that its shaders are among those built there.
+ */
+type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** things there can be at once (records), pieces a list can hold, things on the move at once */
+export const MOST_THINGS = 4096, MOST_DRAWN = 12288, MOST_CAST = 4096, BODIES = 64;
+/** texels a record; records side by side in the texture */
+const TEXELS = 4, SIDE = 64;
+/** numbers a record: where it is + its size; its turn (a quaternion); its colour, which cells its pictures are, m to where it is not drawn any more, 1 + its place among those on the move; half its width and length on the ground, how dark it is under it, its own beat */
+export const ROOM = 4 * TEXELS;
+export const REC = { x: 0, y: 1, z: 2, size: 3, qx: 4, qy: 5, qz: 6, qw: 7, colour: 8, cells: 9, far: 10, body: 11, wide: 12, long: 13, dark: 14, beat: 15 } as const;
+/** a thing on the move: where it is and its turn now, the same a frame ago */
+export const MOVE = 16;
+
+/** live numbers for a probe: how dark it is under things; the wind in the banners (m) */
+export const LOOK = { under: 0.62, wind: 0.1 };
+
+const spotV: N = varyingProperty('vec4', 'vThingSpot'), toneV: N = varyingProperty('vec4', 'vThingTone'), kindV: N = varyingProperty('vec4', 'vThingKind'), patchV: N = varyingProperty('vec4', 'vThingUnder'), sizeV: N = varyingProperty('vec4', 'vThingSize');
+/** the eye of the scene pass (in a shadow pass the camera is the light) */
+const eyeAt = new THREE.Vector3(), eye: N = (uniform(eyeAt) as N).setGroup(renderGroup);
+const clock: N = (uniform(0) as N).setGroup(renderGroup), clockWas: N = (uniform(0) as N).setGroup(renderGroup);
+/** v turned by a quaternion */
+const spin = (q: N, v: N): N => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
+
+/** one list of (thing, piece): a number each, thing · 4096 + piece */
+export class List {
+  readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry>;
+  readonly picks: Float32Array;
+  n = 0;
+  private readonly buffer: THREE.InstancedBufferAttribute;
+  constructor(name: string, base: THREE.BufferGeometry, material: THREE.Material, readonly most: number) {
+    const g = new THREE.InstancedBufferGeometry();
+    g.index = base.index;
+    for (const [k, a] of Object.entries(base.attributes)) g.setAttribute(k, a);
+    this.picks = new Float32Array(most);
+    g.setAttribute('pick', (this.buffer = new THREE.InstancedBufferAttribute(this.picks, 1)));
+    g.instanceCount = 1;
+    this.mesh = new THREE.Mesh(g, material);
+    this.mesh.name = name;
+    this.mesh.frustumCulled = false;
+    this.mesh.matrixAutoUpdate = false;
+  }
+  /** the pieces of a thing, as many as there is room for */
+  add(thing: number, pieces: Uint16Array) {
+    const base = thing * 4096, { picks } = this;
+    let { n } = this;
+    for (let i = 0, k = Math.min(pieces.length, this.most - n); i < k; i++) picks[n++] = base + pieces[i];
+    this.n = n;
+  }
+  commit() {
+    if (!this.n) this.picks[this.n++] = 0;
+    this.mesh.geometry.instanceCount = this.n;
+    markChanged(this.buffer, 0, this.n);
+  }
+}
+
+/** 96 corners without a place: their numbers */
+function corners() {
+  const g = new THREE.BufferGeometry(), p = new Float32Array(9 * PIECE);
+  for (let i = 0; i < 3 * PIECE; i++) p[3 * i] = i;
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(9 * PIECE), 3));
+  return g;
+}
+function quad() {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1], 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  return g;
+}
+
+export class ThingsView {
+  readonly group = new THREE.Group();
+  readonly solid: List;
+  readonly thin: List;
+  readonly under: List;
+  readonly casters: List | null;
+  readonly records = new Float32Array(MOST_THINGS * ROOM);
+  readonly moves = new Float32Array(BODIES * MOVE);
+  private readonly recordTexture: THREE.DataTexture;
+  private readonly moveTexture: THREE.DataTexture;
+  private readonly trash: { dispose(): void }[] = [];
+
+  constructor(files: ThingFiles, { shadows }: { shadows: boolean }) {
+    const { shapes } = files, data = (a: Float32Array, w: number, h: number) => {
+      const t = new THREE.DataTexture(a, w, h, THREE.RGBAFormat, THREE.FloatType);
+      t.needsUpdate = true;
+      this.trash.push(t);
+      return t;
+    };
+    const table = data(shapes.table, shapes.width, shapes.height);
+    this.recordTexture = data(this.records, SIDE * TEXELS, MOST_THINGS / SIDE);
+    this.moveTexture = data(this.moves, MOVE / 4, BODIES);
+    // (record 0 stands for nothing: a place far below)
+    this.records.set([0, -4000, 0, 1, 0, 0, 0, 1, 0xffffff, 2048 * 4097, 1, 0, 0.1, 0.1, 0, 0]);
+    const picture = (b: ImageBitmap, space: THREE.ColorSpace) => {
+      const t = new THREE.Texture(b as unknown as HTMLImageElement);
+      (t.flipY = false), (t.colorSpace = space), (t.generateMipmaps = true), (t.minFilter = THREE.LinearMipmapLinearFilter), (t.anisotropy = 4), (t.needsUpdate = true);
+      this.trash.push(t);
+      return t;
+    };
+    const pictures = [picture(files.colour, THREE.SRGBColorSpace), picture(files.surface, THREE.NoColorSpace)], base = corners(), flat = quad();
+    const place = this.place(table), solid = material(place, pictures, false), thin = material(place, pictures, true), dark = this.dark();
+    this.group.name = 'things';
+    const put = (l: List, order: number) => ((l.mesh.renderOrder = order), this.group.add(l.mesh), l);
+    this.solid = put(new List('things', base, solid, MOST_DRAWN), DRAW_ORDER.vehicle + 0.06);
+    this.thin = put(new List('things-thin', base, thin, MOST_DRAWN / 2), 1.6);
+    this.under = put(new List('things-under', flat, dark, MOST_THINGS / 2), 1.4);
+    this.casters = shadows ? put(new List('things-shadow', base, solid, MOST_CAST), 0) : null;
+    if (this.casters) this.casters.mesh.layers.set(CASTER_LAYER), (this.casters.mesh.castShadow = true);
+    this.solid.mesh.receiveShadow = this.thin.mesh.receiveShadow = shadows;
+    this.trash.push(solid, thin, dark);
+  }
+
+  /** a record's texel */
+  private record(thing: N) {
+    const at: N = ivec2(thing.mod(SIDE).mul(TEXELS), thing.div(SIDE)).toVar();
+    return (k: number): N => (textureLoad(this.recordTexture, at.add(ivec2(k, 0))) as N).toVar();
+  }
+
+  /** the vertex stage: a corner of a piece of a thing, in the world */
+  private place(table: THREE.Texture): N {
+    return Fn((builder: NodeBuilder) => {
+      const n: N = int((attribute('pick', 'float') as N).add(0.5)).toVar(), thing: N = n.div(4096).toVar(), piece: N = n.mod(4096).toVar(), k: N = int(positionGeometry.x.add(0.5));
+      const c: N = ivec2(piece.mod(ACROSS).mul(6 * PIECE).add(k.mul(2)), piece.div(ACROSS)).toVar();
+      const a: N = (textureLoad(table, c) as N).toVar(), b: N = (textureLoad(table, c.add(ivec2(1, 0))) as N).toVar();
+      const rec = this.record(thing), at = rec(0), turn = rec(1), look = rec(2), more = rec(3);
+      const flags: N = floor(b.w).toVar(), loose: N = fract(b.w).toVar(), is = (bit: number): N => floor(flags.div(2 ** bit)).mod(2);
+      const o: N = vec3(at.xyz).toVar(), q: N = vec4(turn).toVar(), o0: N = vec3(at.xyz).toVar(), q0: N = vec4(turn).toVar();
+      If(look.w.greaterThan(0.5), () => {
+        const s: N = int(look.w.sub(0.5)).toVar(), move = (i: number): N => textureLoad(this.moveTexture, ivec2(int(i), s));
+        o.assign(move(0).xyz), q.assign(move(1)), o0.assign(move(2).xyz), q0.assign(move(3));
+      });
+      // the wind in a banner: it swings out from its pole and ripples, more the further from it
+      const cloth: N = is(FLAG.cloth).mul(loose).toVar(), level: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => LOOK.wind);
+      const blown = (t: N): N => {
+        const s: N = t.add(more.w.mul(40)), gust: N = sin(s.mul(0.53)).mul(0.5).add(sin(s.mul(0.31).add(1.7)).mul(0.5)).add(0.35);
+        return sin(s.mul(3.1).sub(a.x.mul(5)).add(a.y.mul(1.7))).mul(0.55).add(gust.mul(1.1)).mul(cloth).mul(level);
+      };
+      const p: N = vec3(a.x, a.y, a.z.add(blown(clock))).mul(at.w).toVar(), p0: N = vec3(a.x, a.y, a.z.add(blown(clockWas))).mul(at.w).toVar();
+      // the normal: two numbers of 12 bits, an octahedron unfolded
+      const e: N = vec2(floor(a.w.div(4096)), a.w.mod(4096)).div(4095 / 2).sub(1).toVar(), up: N = float(1).sub(abs(e.x)).sub(abs(e.y)).toVar(), fold: N = max(up.negate(), 0).toVar();
+      const nrm: N = vec3(e.x.sub(step(0, e.x).mul(2).sub(1).mul(fold)), e.y.sub(step(0, e.y).mul(2).sub(1).mul(fold)), up).normalize().toVar();
+      normalLocal.assign(spin(q, nrm));
+      // (another cell of the picture: by so many of its 2048 px)
+      const cell: N = vec2(floor(look.y.div(4096)), look.y.mod(4096)).sub(2048).div(2048).mul(is(FLAG.shift));
+      spotV.assign(vec4(b.xy.add(cell), b.z, is(FLAG.cut)));
+      const root: N = vec3(floor(look.x.div(65536)), floor(look.x.div(256)).mod(256), look.x.mod(256)).div(255);
+      toneV.assign(vec4(root.mul(root), is(FLAG.tint)));
+      const P: N = spin(q, p).add(o).toVar();
+      kindV.assign(vec4(is(FLAG.leaf), is(FLAG.lit), is(FLAG.retro), saturate(look.z.sub(P.sub(eye).length()).div(look.z.mul(0.13)))));
+      if (builder.renderer.getMRT()?.has('velocity')) positionPrevious.assign(spin(q0, p0).add(o0));
+      return P;
+    })();
+  }
+
+  /** the dark under a thing: a soft patch on the ground it stands on */
+  private dark() {
+    const mat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+    mat.name = 'things-under';
+    mat.userData.reactive = 0;
+    const SOFT = 0.17;
+    mat.positionNode = Fn(() => {
+      const rec = this.record(int((attribute('pick', 'float') as N).div(4096).add(0.5)).toVar()), at = rec(0), turn = rec(1), look = rec(2), more = rec(3);
+      const half: N = more.xy.mul(at.w).toVar(), p: N = positionGeometry.xz.mul(half.add(SOFT)).toVar();
+      const P: N = spin(turn, vec3(p.x, 0.004, p.y)).add(at.xyz).toVar(), to: N = eye.sub(P).toVar();
+      patchV.assign(vec4(p, more.z.mul(lightTransmission(P)).mul(smoothstep(look.z.mul(0.62), look.z.mul(0.42), to.length())), 0)), sizeV.assign(vec4(half, 0, 0));
+      // (towards the eye along the line of sight: the picture is the same, and the ground's own triangles do not hide it)
+      return P.add(to.mul(min(float(0.035).div(max(to.y, 0.4)), 0.05)));
+    })();
+    const out: N = abs(patchV.xy).sub(sizeV.xy.sub(0.05)), d: N = max(out, 0).length().add(min(max(out.x, out.y), 0)), level: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => LOOK.under);
+    const soft: N = smoothstep(SOFT, -0.1, d);
+    mat.colorNode = vec4(vec3(0), soft.mul(soft).mul(patchV.z).mul(level)) as never;
+    return mat;
+  }
+
+  /** things came, went or settled */
+  recorded() {
+    this.recordTexture.needsUpdate = true;
+  }
+  moved() {
+    this.moveTexture.needsUpdate = true;
+  }
+  /** once a frame, before the lists are shown: where the scene is looked at from, the wind's clock */
+  frame(at: THREE.Vector3, time: number) {
+    eyeAt.copy(at);
+    (clockWas.value = Math.abs(time - clock.value) < 0.5 ? clock.value : time), (clock.value = time);
+  }
+
+  dispose() {
+    for (const m of this.group.children) (m as THREE.Mesh).geometry.dispose();
+    for (const t of this.trash) t.dispose();
+    this.group.clear();
+  }
+}
+
+function material(place: N, [colour, surface]: THREE.Texture[], thin: boolean) {
+  const mat = new MeshStandardNodeMaterial(thin ? { transparent: true, depthWrite: false } : {});
+  mat.name = thin ? 'things-thin' : 'things';
+  mat.userData.lampBeam = 1;
+  mat.userData.lampGlint = LAMP_GLINT;
+  mat.positionNode = place;
+  const uv: N = spotV.xy, open: N = spotV.z, cut: N = spotV.w, leaf: N = kindV.x, lit: N = kindV.y, there: N = kindV.w;
+  const c: N = (texture(colour, uv) as N).toVar(), s: N = (texture(surface, uv) as N).toVar(), wet: N = wetness, metal: N = saturate(s.w.mul(2).sub(1));
+  // its own colour where the picture says so (a leaf's alpha says where it is, and it is all of its own colour)
+  const own: N = c.rgb.mul(mix(vec3(1), toneV.xyz, toneV.w.mul(mix(saturate(c.a.mul(2).sub(1)), float(1), cut)))).toVar();
+  const seen: N = mix(own, byNight(own), leaf).mul(mix(float(0.62), float(1), open)).mul(float(1).sub(wet.mul(0.2).mul(float(1).sub(metal))));
+  mat.colorNode = vec4(seen.mul(float(1).sub(lit.mul(0.5))), 1) as never;
+  mat.roughnessNode = saturate(s.z.mul(float(1).sub(wet.mul(0.3)))).max(0.09) as never;
+  mat.metalnessNode = metal as never;
+  mat.aoNode = citySky().mul(open) as never;
+  mat.emissiveNode = own.mul(lit).mul(FACADE.sign as N) as never;
+  mat.normalNode = Fn(() => {
+    // (its picture's own bumps, turned with it: the picture's axes on the surface from how both change from pixel to pixel)
+    const g: N = normalViewGeometry.toVar(), px: N = dFdx(positionView), py: N = dFdy(positionView), ux: N = dFdx(uv).toVar(), uy: N = dFdy(uv).toVar();
+    const a: N = cross(py, g).toVar(), b: N = cross(g, px).toVar(), t: N = a.mul(ux.x).add(b.mul(uy.x)).toVar(), w: N = a.mul(ux.y).add(b.mul(uy.y)).toVar();
+    const k: N = inverseSqrt(max(max(dot(t, t), dot(w, w)), 1e-20)), n: N = s.xy.mul(2).sub(1).toVar();
+    return g.add(t.mul(k.mul(n.x))).sub(w.mul(k.mul(n.y))).normalize();
+  })() as never;
+  if (thin) mat.opacityNode = c.a.mul(there) as never;
+  else {
+    // (a leaf's edge as sharp as its pixels are small; from pixel to pixel fewer of a thing towards where it ends)
+    mat.maskNode = mix(float(1), step(0.42, c.a), cut).mul(step(grain(), there)).greaterThan(0.5) as never;
+    retroreflective(mat, 'sheet', kindV.z);
+  }
+  return mat;
+}

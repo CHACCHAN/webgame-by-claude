@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 
-from thing_kit import CUT, RETRO, SHIFT, TINT, spline, spot, smooth, turn, unit
+from thing_kit import CUT, RETRO, SHIFT, TINT, Geo, spline, spot, smooth, turn, unit
 
 
 def crate(g, L):
@@ -157,34 +157,64 @@ def sack(g, L, seed=3, slump=0.0, size=1.0):
 HEAP = ((-0.68, 0.16, 1), (-0.22, 0.2, 1.08), (0.26, 0.17, 0.98), (0.7, 0.14, 1.04), (-0.45, -0.22, 0.94), (0.03, -0.24, 1), (0.5, -0.22, 0.96))
 
 
-def _drape(nx, nz):
+def _over(x, z):
+    """how high the bags reach over these places: either shape, for the game lays now the one, now the other"""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    top = np.zeros(x.shape)
+    for seed, slump in ((3, 0.0), (8, 0.9)):
+        q = Geo()
+        sack(q, 0, seed, slump)
+        V = q.arrays()[0].reshape(-1, 3)
+        for k, (bx, bz, s) in enumerate(HEAP):
+            # (a little stouter than it is: its sides bulge out under what is seen of it from above)
+            W = (V * [1.09 * s, 1.015 * s, 1.09 * s]) @ turn(0, k * 1.7).T + [bx, 0, bz]
+            tree = BVHTree.FromPolygons([Vector(v) for v in W], [(3 * i, 3 * i + 1, 3 * i + 2) for i in range(len(W) // 3)], all_triangles=True)
+            lo, hi = W.min(0), W.max(0)
+            for j, i in np.argwhere((x > lo[0]) & (x < hi[0]) & (z > lo[2]) & (z < hi[2])):
+                at = tree.ray_cast(Vector((x[j, i], 2, z[j, i])), Vector((0, -1, 0)))[0]
+                if at:
+                    top[j, i] = max(top[j, i], at[1])
+    return top
+
+
+def _drape(nx, nz, fine=4):
     """how high the net lies: over the bags, tight between them, down to the ground at its hem"""
-    x, z = np.meshgrid(np.linspace(-1.05, 1.05, nx + 1), np.linspace(-0.525, 0.525, nz + 1))
-    floor = np.full(x.shape, 0.012)
-    for bx, bz, s in HEAP:
-        d = np.hypot((x - bx) / 1.02, (z - bz) / 0.92) / s
-        # a bag's upper side, and its knot
-        dome = np.where(d < 0.262, 0.115 + 0.225 * np.sqrt(np.clip(1 - (d / 0.262) ** 2, 0, 1)), 0)
-        knot = 0.435 * np.clip(1 - d / 0.115, 0, 1) ** 0.6 * (d < 0.115) + 0.0
-        floor = np.maximum(floor, s * np.maximum(dome, np.where(d < 0.10, 0.34 + 0.09 * (1 - d / 0.10), 0)))
-        del knot
+    x, z = np.meshgrid(np.linspace(-1.05, 1.05, nx * fine + 1), np.linspace(-0.525, 0.525, nz * fine + 1))
+    top = np.pad(_over(x, z), fine)
+    # (the highest thing round each of its places: a knot's ears are thinner than its mesh here)
+    floor = np.array([[top[j * fine:(j + 2) * fine + 1, i * fine:(i + 2) * fine + 1].max() for i in range(nx + 1)] for j in range(nz + 1)])
+    x, z = x[::fine, ::fine], z[::fine, ::fine]
+    floor = np.maximum(floor + 0.006, 0.012)
     y = floor.copy()
     hem = (np.abs(x) > 1.0) | (np.abs(z) > 0.50)
     for _ in range(420):
         m = y.copy()
         m[1:-1, 1:-1] = 0.25 * (y[2:, 1:-1] + y[:-2, 1:-1] + y[1:-1, 2:] + y[1:-1, :-2]) - 0.0035
         m[0, 1:-1], m[-1, 1:-1] = 0.5 * (y[0, 2:] + y[0, :-2]), 0.5 * (y[-1, 2:] + y[-1, :-2])
-        y = np.maximum(m, floor + 0.010)
+        y = np.maximum(m, floor)
         y[hem] = 0.012
     return x, y, z
+
+
+_FINE = []
 
 
 def net(g, L):
     """the ward's net against the crows over seven bags"""
     nx, nz = ((42, 21), (20, 10), (8, 4))[L]
-    fine = _drape(42, 21)
-    ix, iz = np.round(np.linspace(0, 42, nx + 1)).astype(int), np.round(np.linspace(0, 21, nz + 1)).astype(int)
-    P = np.stack([a[np.ix_(iz, ix)] for a in fine], -1)
+    if not _FINE:
+        _FINE.append(np.stack(_drape(42, 21), -1))
+    fine = _FINE[0]
+    ti, tj = np.linspace(0, 42, nx + 1), np.linspace(0, 21, nz + 1)
+    P = _sample(fine, ti, tj)
+    # (a coarser one still lies over the bags: its corners are lifted by what it cuts off beside them)
+    u, v = np.linspace(0, nx, 43), np.linspace(0, nz, 22)
+    for _ in range(4 if L else 0):
+        cut = np.maximum(0, fine[..., 1] - _sample(P, u, v)[..., 1])
+        for j in range(1, nz):
+            for i in range(1, nx):
+                P[j, i, 1] += 0.5 * cut[np.ix_(np.abs(v - j) < 1, np.abs(u - i) < 1)].max()
     # (its hem is no ruler's line)
     P[..., 2] += 0.03 * np.sin(P[..., 0] * 5.1) * np.abs(P[..., 2]) / 0.525
     P[..., 0] += 0.03 * np.sin(P[..., 2] * 7.0 + 1.0) * np.abs(P[..., 0]) / 1.05
@@ -240,24 +270,45 @@ def foam(g, L):
         g.box((0, 0.1005, 0), (0.05, 0.202, d + 0.002), 'cartontop', rect=(0.1, 0.45, 0.2, 0.55), bevel=0.011, skip=('left', 'right'))
 
 
+def _tight(at, far):
+    """a string down a pile's side: from edge to edge of the sheets that stick out furthest (heights, how far each reaches)"""
+    out = [len(at) - 1]
+    while out[-1] > 0:
+        i = out[-1]
+        # (the next edge below it touches is the one the string turns least inwards to)
+        out.append(max(range(i), key=lambda k: (far[k] - far[i]) / (at[i] - at[k])))
+    return [(at[i], far[i]) for i in out]
+
+
 def carton(g, L):
     """cardboard laid flat and tied up: a pile of 20 cm"""
     r = np.random.default_rng(5)
     n = (7, 4, 1)[L]
-    y = 0.0
+    t = 0.2 / n
+    sheets = []
     for k in range(n):
-        t = 0.2 / n
         w, d = 0.62 - r.uniform(0, 0.05) * (n > 1), 0.46 - r.uniform(0, 0.05) * (n > 1)
         x, z, a = (r.uniform(-0.012, 0.012), r.uniform(-0.012, 0.012), r.uniform(-0.03, 0.03)) if n > 1 else (0, 0, 0)
-        e = r.uniform(0.05, 0.9)
-        g.box((x, y + t / 2, z), (w, t - (0.004 if L == 0 else 0), d), 'cartontop', rot=turn(0, a), rect=(0.02, 0.02, 0.98, 0.98),
-              faces={s: ('carton', 0, (0.0, 0.86, 1.0, 0.98)) for s in ('front', 'back', 'left', 'right')} if e else None, skip=() if k in (0, n - 1) else ('bottom',))
-        y += t
+        g.box((x, t * (k + 0.5), z), (w, t - (0.004 if L == 0 else 0), d), 'cartontop', rot=turn(0, a), rect=(0.02, 0.02, 0.98, 0.98),
+              faces={s: ('carton', 0, (0.0, 0.86, 1.0, 0.98)) for s in ('front', 'back', 'left', 'right')}, skip=() if k in (0, n - 1) else ('bottom',))
+        sheets.append((x, z, w / 2, d / 2, a))
     if L < 2:
-        q = 0.0032
-        for x in (-0.14, 0.14):
-            g.tube([(x, 0.0, 0.234), (x, 0.2, 0.234), (x, 0.2035, 0.226), (x, 0.2035, -0.226), (x, 0.2, -0.234), (x, 0.0, -0.234)], q, (4, 3)[L], 'foam')
-        g.tube([(0.314, 0.0, 0), (0.314, 0.2, 0), (0.306, 0.2035, 0), (-0.306, 0.2035, 0), (-0.314, 0.2, 0), (-0.314, 0.0, 0)], q, (4, 3)[L], 'foam')
+        q = 0.0026
+        at = [0.0] + [t * (k + 0.98) for k in range(n)]
+        def loop(reach, place):
+            # over the pile and down both sides
+            sides = []
+            for sign in (1, -1):
+                far = [reach(s, sign) + 0.6 * q for s in sheets]
+                sides.append(_tight(at, [far[0]] + far))
+            over = [place(f, y) for y, f in reversed(sides[0])] + [place(-f, y) for y, f in sides[1]]
+            top = over.index(place(sides[0][0][1], sides[0][0][0]))
+            over[top] = tuple(np.add(over[top], (0, 0.0026, 0)))
+            over[top + 1] = tuple(np.add(over[top + 1], (0, 0.0026, 0)))
+            g.tube(over, q, (4, 3)[L], 'foam')
+        for x0 in (-0.14, 0.14):
+            loop(lambda s, sign: sign * s[1] + s[3] - sign * (x0 - s[0]) * math.sin(s[4]), lambda f, y: (x0, y, f))
+        loop(lambda s, sign: sign * s[0] + s[2] + sign * (0 - s[1]) * math.sin(s[4]), lambda f, y: (f, y, 0.0))
 
 
 # ---- road works
