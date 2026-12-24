@@ -267,6 +267,17 @@ export class StreetNet {
     };
   }
 
+  /** … and only how long they are (m): the shape of the way to each of some dozens of places takes as long as the search */
+  lengthsFrom(from: OnStreet, limit: number, opts: WayOptions = {}): (to: OnStreet) => number | null {
+    this.search(from, [], limit, opts);
+    const round = this.round;
+    return (to) => {
+      if (round !== this.round) throw new Error('another search has been made since');
+      const end = this.arrive(from, to, opts);
+      return end === null ? null : this.measure(from, to, end.state);
+    };
+  }
+
   /** what a metre of a street costs, Infinity where this search does not go */
   private weigh(k: number, opts: WayOptions) {
     const s = this.streets[k];
@@ -395,6 +406,20 @@ export class StreetNet {
     return state & 1 ? s.a : s.b;
   }
 
+  /** the length of what `trace` lays out */
+  private measure(from: OnStreet, to: OnStreet, end: number): number {
+    if (end < 0) return Math.abs(to.s - from.s);
+    let sum = this.fromItsStart(to, this.end(end)) ? to.s : this.length[to.street] - to.s;
+    for (let e = end; e >= 0; e = this.from[e]) sum += this.from[e] >= 0 ? this.length[e >> 1] : e & 1 ? from.s : this.length[e >> 1] - from.s;
+    return sum;
+  }
+
+  /** whether a place's street is entered at its line's beginning, coming from a node (one that begins and ends there is a loop: the shorter way round) */
+  private fromItsStart(to: OnStreet, node: number) {
+    const s = this.streets[to.street];
+    return s.a === node && (s.b !== node || s.oneway || to.s <= this.length[to.street] / 2);
+  }
+
   private trace(from: OnStreet, to: OnStreet, end: number): Way {
     const states: number[] = [];
     for (let e = end; e >= 0; e = this.from[e]) states.push(e);
@@ -432,9 +457,7 @@ export class StreetNet {
         const k = e >> 1, len = this.length[k];
         piece(k, (e & 1) as 0 | 1, i ? (e & 1 ? len : 0) : from.s, e & 1 ? 0 : len);
       });
-      const at = this.end(last), s = this.streets[to.street], len = this.length[to.street];
-      // (a street that begins and ends at the same node is a loop: the shorter way round)
-      const fromA = s.a === at && (s.b !== at || s.oneway || to.s <= len / 2);
+      const fromA = this.fromItsStart(to, this.end(last)), len = this.length[to.street];
       piece(to.street, fromA ? 0 : 1, fromA ? 0 : len, to.s);
     }
     return { points, length, legs };

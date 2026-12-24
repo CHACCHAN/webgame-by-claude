@@ -193,6 +193,13 @@ describe('a sprint', () => {
     expect(planner.offers(100, 800, 1)).toHaveLength(1);
   });
 
+  it('knows how long the ways are without laying them out', () => {
+    const from = net.nearest(130, 790)!, places = [[1560, 790], [30, 830], [830, 1560], [790, 40], [420, 1190], [160, 800]].map(([x, z]) => net.nearest(x, z)!);
+    const long = places.map(net.waysFrom(from, 9000)).map((w) => w?.length ?? null), short = places.map(net.lengthsFrom(from, 9000));
+    expect(long.filter((m) => m !== null).length).toBeGreaterThan(4);
+    long.forEach((m, i) => (m === null ? expect(short[i]).toBeNull() : expect(short[i]).toBeCloseTo(m, 0)));
+  });
+
   it('is laid as the server takes it, from the grid to the goal', async () => {
     const planner = new SprintPlanner(net, fakePlaces, inside), goal = planner.goals.find((g) => g.name === '東の駅')!;
     let breaths = 0;

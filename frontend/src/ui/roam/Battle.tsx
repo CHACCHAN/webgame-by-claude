@@ -181,7 +181,13 @@ export function AskPanel() {
   const [to, setTo] = useState<number[]>(() => near.slice(0, 1).map((p) => p.id));
   const [kind, setKind] = useState<'sprint' | 'course'>('sprint');
   const [pick, setPick] = useState(0);
-  const offers = useMemo<Offer[]>(() => drive?.offers(pick) ?? [], [drive, pick]);
+  // (worked out right after the panel has come up, not in the same moment: some 20–50 ms)
+  const [found, setFound] = useState<{ pick: number; list: Offer[] } | null>(null);
+  useEffect(() => {
+    const t = setTimeout(() => setFound({ pick, list: drive?.offers(pick) ?? [] }), 30);
+    return () => clearTimeout(t);
+  }, [drive, pick]);
+  const offers = found?.pick === pick ? found.list : null;
   const [goal, setGoal] = useState(0);
   const [course, setCourse] = useState(() => Math.max(0, COURSE_ORDER.indexOf(currentCourseId() as never)));
   const [tod, setTod] = useState<TimeOfDay>(useSettings.getState().timeOfDay);
@@ -194,7 +200,7 @@ export function AskPanel() {
     roam.clearError();
     return () => void (here.current = false);
   }, []);
-  const there = to.filter((id) => members.some((m) => m.id === id)), offer = offers[goal] ?? null;
+  const there = to.filter((id) => members.some((m) => m.id === id)), offer = offers?.[goal] ?? null;
 
   const send = async () => {
     if (planning || !there.length || !drive) return sfx.deny();
@@ -205,10 +211,10 @@ export function AskPanel() {
     let ok = false;
     if (kind === 'course') ok = await roam.ask({ kind: 'course', to: there, time_of_day: tod, track_id: COURSE_ORDER[course] });
     else {
-      const plan = offer ? await drive.plan(offer.goal, there) : null;
+      const chosen = offer ?? drive.offers(pick)[goal], plan = chosen ? await drive.plan(chosen.goal, there) : null;
       if (!here.current) return;
       if (plan) ok = await roam.ask({ kind: 'sprint', to: there, time_of_day: tod, route: plan.route });
-      else setWhy(offer ? NO_PLACE : NO_ROUTE);
+      else setWhy(chosen ? NO_PLACE : NO_ROUTE);
     }
     if (!here.current) return;
     setPlanning(false);
@@ -223,6 +229,7 @@ export function AskPanel() {
     if (k === 2 && kind === 'course') setCourse((c) => (c + d + COURSE_ORDER.length) % COURSE_ORDER.length);
     if (k === 2 && kind === 'sprint') {
       // (past the last one: other goals)
+      if (!offers) return;
       if (goal + d >= offers.length || goal + d < 0) setPick((p) => p + 1), setGoal(0);
       else setGoal(goal + d);
     }
@@ -267,7 +274,7 @@ export function AskPanel() {
           ))}
           {line(1, '種目', turn(1, <><b>{kind === 'sprint' ? '市街スプリント' : 'コースで対戦'}</b><small>{kind === 'sprint' ? '街なかをゴールまで競います' : 'コースで競い、街へ戻れます'}</small></>))}
           {line(2, kind === 'sprint' ? 'ゴール' : 'コース', turn(2, kind === 'sprint'
-            ? <><b className="name">{offer?.goal.name ?? '見つかりません'}</b><small>{offer ? `${metres(offer.length)}・${about(offer.seconds)}` : ''}</small></>
+            ? <><b className="name">{offer?.goal.name ?? (offers ? '見つかりません' : '…')}</b><small>{offer ? `${metres(offer.length)}・${about(offer.seconds)}` : ''}</small></>
             : <><b className="name">{c.name}</b><small>{c.tagline}</small></>))}
           {line(3, '時間帯・天候', turn(3, <b>{sky(tod)}</b>))}
           <div className={`rp-row go${row === 4 ? ' active' : ''}`} {...hoverSelect(() => setRow(4))}>

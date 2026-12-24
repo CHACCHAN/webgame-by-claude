@@ -99,8 +99,9 @@ export class RoamPeers {
       if (on !== d.visible) d.visual.root.visible = d.visible = on;
       if (on) this.pose(d, dt, wallMs, timeScale);
     }
-    this.next(wanted);
+    // (whoever waits for the next frame goes on; what begins in this one waits for the one after it)
     for (const go of this.waiting.splice(0)) go();
+    this.next(wanted);
   }
 
   /** the next frame has come */
@@ -167,11 +168,10 @@ export class RoamPeers {
     this.stats.built++;
     this.stats.longest = Math.max(this.stats.longest, performance.now() - t0);
     // (every vertex of a car is read for its shade on the ground, once per model: not in the frame that first shows it)
-    await this.frame();
-    if (stale()) return;
-    void visual.shade;
-    await this.frame();
-    if (stale()) return;
+    const pause = async () => (await this.frame(), !stale());
+    if (!(await pause())) return;
+    await visual.measureShade(pause);
+    if (stale() || !(await pause())) return;
     // (with what it shows only at times beside it: a pop-up lamp's lens, lit)
     const later = visual.laterStates(), group = new THREE.Group().add(visual.root, ...later);
     const run = stage.compile(group, stale);

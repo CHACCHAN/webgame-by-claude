@@ -191,17 +191,17 @@ export class SprintPlanner {
   offers(x: number, z: number, count = 6, pick = 0): Offer[] {
     const from = this.net.nearest(x, z, { max: 400, only: drivable });
     if (!from) return [];
-    const reach = this.net.waysFrom(from, FAR * 1.5), all: (Offer & { angle: number; rank: number })[] = [];
+    const reach = this.net.lengthsFrom(from, FAR * 1.5), all: (Offer & { angle: number; rank: number })[] = [];
     this.goals.forEach((goal, i) => {
       const crow = Math.hypot(goal.x - x, goal.z - z);
       if (crow < 700 || crow > FAR) return;
-      const way = goal.on.map(reach).reduce((a, b) => (a && (!b || a.length <= b.length) ? a : b), null);
-      if (!way || way.length < NEAR || way.length > FAR) return;
+      const length = Math.min(...goal.on.map((on) => reach(on) ?? Infinity));
+      if (length < NEAR || length > FAR) return;
       // (the known ones first, and then any)
       const known = goal.kind === 'station' ? 0 : goal.kind === 'public' ? 0.1 : goal.kind === 'park' ? 0.35 + Math.min(0.5, i * 0.004) : 0.3;
-      const middling = Math.abs(way.length - 2800) / 2800;
+      const middling = Math.abs(length - 2800) / 2800;
       const chance = ((Math.sin((i + 1) * 12.9898 + pick * 78.233) * 43758.5453) % 1 + 1) % 1;
-      all.push({ goal, length: way.length, seconds: roughly(way.length, way.length / 450), angle: Math.atan2(goal.x - x, goal.z - z), rank: known + middling * 0.4 + chance * 0.9 });
+      all.push({ goal, length, seconds: roughly(length, length / 450), angle: Math.atan2(goal.x - x, goal.z - z), rank: known + middling * 0.4 + chance * 0.9 });
     });
     all.sort((a, b) => a.rank - b.rank);
     const out: typeof all = [];
