@@ -850,11 +850,49 @@ class RoamTest extends TestCase
 
     public function test_a_game_that_asks_without_end_is_stopped_but_not_who_shares_its_address(): void
     {
+        $this->freezeTime();
         [$code, , $h] = $this->street('A', 'B');
         for ($n = 1; $n < 120; $n++) {
+            if ($n % 40 === 0) {
+                $this->travel(10)->seconds();
+            }
             $this->postJson("/api/roam/{$code}/beat", [], $h[0])->assertOk();
         }
         $this->postJson("/api/roam/{$code}/beat", [], $h[0])->assertTooManyRequests();
         $this->postJson("/api/roam/{$code}/beat", [], $h[1])->assertOk();
+    }
+
+    /** Everything about a world goes one after another, so what one house may ask for stays well below what can be done. */
+    public function test_a_crowd_of_guests_from_one_address_does_not_keep_the_others_waiting(): void
+    {
+        $this->freezeTime();
+        [$code, , $h] = $this->street('A', 'B', 'C', 'D', 'E');
+        $served = 0;
+        for ($n = 0; $n < 200; $n++) {
+            $served += $this->postJson("/api/roam/{$code}/beat", [], $h[$n % 5])->isOk() ? 1 : 0;
+        }
+        $this->assertSame(60 - 5, $served);
+        // another house does not notice, and this one is heard again in a moment
+        [, $other] = $this->player('F');
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.2'])->join($other)->assertOk();
+        $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])->travel(10)->seconds();
+        $this->postJson("/api/roam/{$code}/beat", [], $h[0])->assertOk();
+    }
+
+    public function test_coming_in_again_and_again_has_a_limit_of_its_own(): void
+    {
+        $this->freezeTime();
+        [, $h] = $this->player('A');
+        for ($n = 0; $n < 20; $n++) {
+            $code = $this->join($h)->assertOk()->json('code');
+        }
+        $this->join($h)->assertTooManyRequests();
+        // (what goes on in the street is not touched by that)
+        $this->postJson("/api/roam/{$code}/beat", [], $h)->assertOk();
+        // others of the same address come in, a whole street scene at once
+        $guests = fn (int $n) => count(array_filter(range(1, $n), fn (int $k) => $this->join($this->player("G{$k}")[1])->isOk()));
+        $this->assertSame(4, $guests(10));
+        $this->travel(10)->seconds();
+        $this->assertSame(24, $guests(30));
     }
 }

@@ -71,7 +71,7 @@ Route::middleware(AuthenticatePlayer::class)->group(function () {
 
     // the free mode: street scenes of a city, and battles between those who meet there
     Route::middleware('throttle:roam')->group(function () {
-        Route::post('/roam/join', [RoamController::class, 'join']);
+        Route::post('/roam/join', [RoamController::class, 'join'])->middleware('throttle:roam-join');
         Route::patch('/roam/{code}/me', [RoamController::class, 'update']);
         Route::delete('/roam/{code}/me', [RoamController::class, 'leave']);
         Route::post('/roam/{code}/beat', [RoamController::class, 'beat']);
