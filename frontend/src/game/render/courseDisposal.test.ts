@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import { qualityProfile } from '../../store/settings';
 import { Game } from '../Game';
+import { orOff } from '../city/City';
 import { COURSES } from '../track/courses';
+import { Track } from '../track/Track';
 import { pavementMaterial } from './airbasePavement';
 import { gpuBytes } from './gpuBytes';
 import { roadMaterial } from './roadMaterial';
@@ -75,6 +77,37 @@ it('leaves a world once when the next one does not come, asks for that one again
   // (and it can be left again)
   await expect(game.switchCourse('shinjuku')).rejects.toThrow('no data');
   expect(game.keptCourses.map((c) => c.id)).toEqual(['autobahn']);
+});
+
+it('calls a town off that is on its way: at once, with what there was of it given back, and the course left is there again', async () => {
+  const { game, attach } = fixture();
+  vi.stubGlobal('location', { href: 'http://town/' });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry());
+  game.keepBudget = 500;
+  attach('autobahn', mesh);
+  let half: { dispose(): void; physics: { dispose(): void } } | null = null;
+  const never = new Promise<never>(() => {});
+  Object.assign(game, { async yieldFrame() {} });
+  // on a line that brings nothing any more: before its files are there, and with half of the town standing
+  for (const stage of ['files', 'streets']) {
+    Object.assign(game, { survey: () => ({ track: new Track(COURSES.shinjuku.design), city: stage === 'files' ? never : Promise.resolve({}), assets: Promise.resolve() }) });
+    if (stage === 'streets') Object.assign(game, { buildCity: (_: unknown, __: unknown, off: AbortSignal) => {
+      game.city = (half = { dispose: vi.fn(), physics: { dispose: vi.fn() } }) as unknown as Game['city'];
+      return orOff(never, off);
+    } });
+    const off = new AbortController(), load = game.switchCourse('shinjuku', off.signal);
+    let end = '';
+    load.then(() => (end = 'open'), () => (end = 'called off'));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(end).toBe('');
+    off.abort();
+    await load.catch(() => {});
+    expect(end).toBe('called off');
+    await game.switchCourse('autobahn');
+    expect([game.course.id, game.city, game.scenery.group.children]).toEqual(['autobahn', null, [mesh]]);
+  }
+  expect(half!.dispose).toHaveBeenCalledOnce();
+  expect(half!.physics.dispose).toHaveBeenCalledOnce();
 });
 
 it('lets go of the built shaders of a town with the town', () => {

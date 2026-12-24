@@ -120,6 +120,47 @@ describe('out onto the street', () => {
   });
 });
 
+describe('the town that is still on its way', () => {
+  /** the engine's side of it: it comes when the test lets it, or ends as soon as it is called off */
+  const slowly = () => Object.assign(at.game as object, { switchCourse: (id: string, off?: AbortSignal) => {
+    at.log.push(`course ${id}`);
+    return id === 'shinjuku' ? Promise.race([at.hold('course'), new Promise((_, no) => off!.addEventListener('abort', () => (at.log.push('called off'), no(off!.reason))))]) : Promise.resolve();
+  } });
+
+  it('is called off by going back, before the next world begins, and nobody is told that it failed', async () => {
+    slowly();
+    void link.openTown();
+    await settle();
+    expect(screen()).toBe('roamLoad');
+    void link.closeTown();
+    expect(screen()).toBe('loading');
+    await settle();
+    expect(screen()).toBe('modes');
+    expect(at.log).toEqual(['course shinjuku', 'out of the town', 'called off', 'course oboro-downhill', 'the title\'s drive']);
+    expect(useRoamUi.getState().failed).toBeNull();
+    // (and it can be asked for again)
+    void link.openTown();
+    await settle();
+    at.release('course');
+    await settle();
+    expect(screen()).toBe('roamCar');
+  });
+
+  it('puts nobody on its streets who left while the vehicle was got ready', async () => {
+    at.back = { car_id: 'r34', color: null };
+    at.held.add('r34');
+    void link.returnToTown();
+    await settle();
+    expect(screen()).toBe('roamLoad');
+    void link.closeTown();
+    await settle();
+    at.release('r34');
+    await settle();
+    expect(screen()).toBe('modes');
+    expect(at.log).not.toContain('drives r34');
+  });
+});
+
 describe('a battle that begins', () => {
   it('fetches one out of the garage, in the vehicle the others know', async () => {
     useRoamUi.setState({ driven: { carId: 'r34', color: null } });

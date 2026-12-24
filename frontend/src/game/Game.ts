@@ -94,7 +94,7 @@ import { COLORS, offeredPaint } from './vehicle/paints';
 import type { TrackProjection } from './track/Track';
 import { trainFaceZ, trainNose } from './render/TrainModel';
 import { specForLivery, trainCars } from './vehicle/trains';
-import { City, openCity, type CityFiles } from './city/City';
+import { City, openCity, orOff, type CityFiles } from './city/City';
 import type { RoamNet } from './net/RoamNet';
 import { openWay } from './roam/houseSight';
 import { RoamDrive, type RoamStage } from './roam/RoamDrive';
@@ -665,12 +665,12 @@ export class Game {
    * A course laid out and its terrain on the way: the heights are worked out on the other cores
    * (`track/terrainJob.ts`) while this thread goes on with whatever does not need them.
    */
-  private survey(courseId: CourseId, title?: Promise<void>) {
+  private survey(courseId: CourseId, title?: Promise<void>, off?: AbortSignal) {
     const course = COURSES[courseId];
     const { surfaceDetail = 0, photoTextures, vegetation } = this.quality;
     const track = new Track(course.design);
     if (course.style === 'city') {
-      const city = openCity(CITY_BASE, surfaceDetail < 2);
+      const city = openCity(CITY_BASE, surfaceDetail < 2, off);
       return { track, city, terrain: Promise.resolve(null), assets: Promise.all([title, loadSurfaceTextures(course, Math.max(1, surfaceDetail), photoTextures), RELEASED.citytrees && loadStreetTrees(vegetation)]), apron: null };
     }
     // Queue the worker script before the large pictures. Without workers, start the requests before doing the
@@ -734,7 +734,7 @@ export class Game {
     this.chase = new ChaseCamera(this.camera, (x, z, y) => this.city?.physics.surface(x, z, y + 3) ?? this.terrain.heightAt(x, z));
     // the title's car is made with the world, under the loading screen, and its shaders built in the world's compile:
     // made with the title, the title's first frame built them (0.5 s of standing picture, 11-18)
-    await this.buildWorld(courseId, () => this.startAttract(false), ahead);
+    await this.buildWorld(courseId, () => this.startAttract(false), undefined, ahead);
     this.setPhase('attract');
   }
 
@@ -877,8 +877,13 @@ export class Game {
   /**
    * Shows another course: one that was shown before and is still kept (`keepCourses`) comes back as it was, in the
    * time it takes to check its shaders; else it is built. The course that is left is kept in its place.
+   *
+   * One at a time: the next is asked for only when this one has ended. `off` calls the town off while it is on its way
+   * (its files may take minutes on a slow line): this then rejects at once, no world stands, and the next `switchCourse`
+   * gives back what there was of the town. From the moment it stands in the scene it is finished instead (nothing may
+   * be freed under a compile): some seconds, and it is left as any other.
    */
-  async switchCourse(courseId: CourseId) {
+  async switchCourse(courseId: CourseId, off?: AbortSignal) {
     if (this.course?.id === courseId && !this.worldless) return;
     this.clearRace();
     this.setPhase('loading');
@@ -900,12 +905,12 @@ export class Game {
       await this.yieldFrame(1, '準備完了');
     } else {
       this.leaveWorld();
-      await this.buildWorld(courseId);
+      await this.buildWorld(courseId, undefined, off);
     }
   }
 
   /** `ready`: whatever else goes into the scene with the world (before its compile) */
-  private async buildWorld(courseId: CourseId, ready?: () => void, ahead = this.survey(courseId)) {
+  private async buildWorld(courseId: CourseId, ready?: () => void, off?: AbortSignal, ahead = this.survey(courseId, undefined, off)) {
     const course = COURSES[courseId];
     this.course = course;
     await this.yieldFrame(0.12, `${course.name} を測量中`);
@@ -915,9 +920,10 @@ export class Game {
     await this.yieldFrame(0.25, ahead.city ? '街路と建物のデータを読み込み中' : '山の地形を生成中');
     // The track, racing line and road colliders can all be built while the scenery is still arriving.
     this.city = null;
-    if (ahead.city) await this.buildCity(await ahead.city, ahead.assets);
+    if (ahead.city) await this.buildCity(await orOff(ahead.city, off), ahead.assets, off);
     else await this.buildCourse(course, ahead);
     await this.yieldFrame(0.75, '夜景を灯しています');
+    off?.throwIfAborted();
     this.env = buildEnvironment(this.terrain, this.lights, this.quality.surfaceDetail ?? 0, this.shading, this.scenery.lamps.filter((l) => l.lakefront));
     this.leftEnv = undefined;
     this.shading = null;
@@ -938,8 +944,9 @@ export class Game {
   private shading: ShadeScene | null = null;
 
   /** The free mode's town: only what lies round the start is made here, the rest while driving (`city/City.ts`). */
-  private async buildCity(files: CityFiles, assets: Promise<unknown>) {
-    await assets;
+  private async buildCity(files: CityFiles, assets: Promise<unknown>, off?: AbortSignal) {
+    // (the pictures are every course's: they go on coming, whoever leaves)
+    await orOff(assets, off);
     const { surfaceDetail = 0, shadows, vegetation } = this.quality, near = [170, 170, 260, 340][surfaceDetail] ?? 260, far = [620, 620, 900, 1250][surfaceDetail] ?? 900;
     // (every level of every tree stays in the scene until its shader is compiled)
     vegetationHold(RELEASED.citytrees);
@@ -955,7 +962,7 @@ export class Game {
     city.life.own = () => this.player?.visual ?? this.garageCar;
     city.life.audio = () => this.audio;
     const p = this.track.pointAt(this.track.startS, 0);
-    await city.gather(p.x, p.z, near, (share) => this.emit({ type: 'loading', progress: 0.25 + share * 0.5, label: '街を建てています' }));
+    await city.gather(p.x, p.z, near, (share) => this.emit({ type: 'loading', progress: 0.25 + share * 0.5, label: '街を建てています' }), off);
     this.wallsRound(p);
   }
 
@@ -1033,7 +1040,8 @@ export class Game {
    */
   private leaveWorld() {
     if (this.worldless) {
-      // (a town that was only half there)
+      // (a town that was only half there; the levels of its trees were held in the scene for a compile that never came)
+      vegetationHold(false);
       this.city?.dispose();
       this.city?.physics.dispose();
       this.city = null;

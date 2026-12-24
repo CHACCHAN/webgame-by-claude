@@ -23,12 +23,12 @@ class Builder {
 }
 
 /** loading the town at the middle of its only sheet: how it ends */
-function loading() {
+function loading(off?: AbortSignal) {
   const plain = new THREE.MeshBasicMaterial(), materials = new Proxy({}, { get: () => plain }) as CityMaterials;
   const stream = new CityStream({ sheets: ['0_0'], towns: [], guides: [], stamp: 't' } as unknown as CityIndex & { stamp: string }, 'http://town/', [], materials, { near: 170, far: 620 }, false, false);
   const city = { stream, terrain: { heightAt: () => 0 }, physics: { heightAt: (x: number, z: number) => stream.heightAt(x, z) }, life: { gather: async () => {} }, settle: vi.fn() };
   let end: 'open' | string | null = null;
-  City.prototype.gather.call(city as unknown as City, SHEET / 2, SHEET / 2, 170).then(() => (end = 'open'), (e: Error) => (end = e.message));
+  City.prototype.gather.call(city as unknown as City, SHEET / 2, SHEET / 2, 170, undefined, off).then(() => (end = 'open'), (e: Error) => (end = e.message));
   return () => end;
 }
 
@@ -52,6 +52,16 @@ describe('a town whose parts do not come', () => {
     for (const w of workers) w.onerror?.({});
     await vi.advanceTimersByTimeAsync(300);
     expect(end()).toContain('読み込み直して');
+  });
+
+  it('can be called off, however slowly they come', async () => {
+    answer = () => null;
+    const off = new AbortController(), end = loading(off.signal);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(end()).toBe(null);
+    off.abort(new Error('called off'));
+    await vi.advanceTimersByTimeAsync(40);
+    expect(end()).toBe('called off');
   });
 
   it('is not opened without the ground one would stand on', async () => {

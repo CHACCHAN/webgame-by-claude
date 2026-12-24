@@ -213,13 +213,16 @@ export const nameAsked = () => {
 };
 
 let loading: Promise<boolean> | null = null;
+/** calls the town that is on its way off */
+let callOff: AbortController | null = null;
 
-/** The town built behind its loading screen; false: its files could not be had (`failed` says why). */
+/** The town built behind its loading screen; false: its files could not be had (`failed` says why), or it was called off. */
 function loadTown(): Promise<boolean> {
   return (loading ??= (async () => {
-    const game = gameHolder.game!;
+    const game = gameHolder.game!, { signal } = (callOff = new AbortController());
     try {
-      await game.switchCourse(CITY);
+      await game.switchCourse(CITY, signal);
+      if (signal.aborted) return false;
       const city = game.city;
       if (!city) throw new Error('街のデータがありません');
       const town = RoamTown.of(city.files);
@@ -228,6 +231,7 @@ function loadTown(): Promise<boolean> {
       for (const id of loadFound(CITY)) game.roamMemory.found.add(id);
       return true;
     } catch (e) {
+      if (signal.aborted) return false;
       console.error('the town could not be loaded', e);
       // (a request nobody answered: each browser has its own English words for it)
       useRoamUi.setState({ failed: e instanceof TypeError ? 'サーバーに接続できません' : e instanceof Error ? e.message : String(e) });
@@ -323,7 +327,7 @@ export function keepVehicle() {
   void driveOff();
 }
 
-/** Out of the town, back to the mode list. */
+/** Out of the town, back to the mode list; also from its loading screen, however far it has come. */
 export async function closeTown() {
   const app = useApp.getState(), game = gameHolder.game;
   leaveRoam();
@@ -333,8 +337,11 @@ export async function closeTown() {
   useRoamUi.setState({ panel: 'none', feed: [], inside: false, driven: null });
   if (!game) return;
   game.input.panel = false;
-  app.set({ loading: { progress: 0, label: '' } });
+  app.set({ loading: { progress: 0, label: '街を出ています' } });
   app.go('loading');
+  // (a town still on its way: the next world may begin only when that load has come to its end)
+  callOff?.abort();
+  await loading;
   try {
     await game.switchCourse(currentCourseId());
     game.startAttract();
@@ -370,6 +377,8 @@ export async function returnToTown() {
   onward = async () => {
     const { carId } = useApp.getState(), color = paintOf(carId, useApp.getState().carColor);
     await ready(game, carId, color);
+    // (the way out was taken meanwhile)
+    if (useApp.getState().screen !== 'roamLoad') return;
     game.startRoam({ carId, color, at: whereLeft(game, carId) });
     useRoamUi.setState({ driven: { carId, color: color ?? null } });
     void backToCity(useRoamUi.getState().accepts);
