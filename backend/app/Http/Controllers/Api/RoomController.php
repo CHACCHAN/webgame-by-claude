@@ -414,23 +414,32 @@ class RoomController extends Controller
 
     private function removeMember(Room $room, Player $player): void
     {
-        $room->members()->where('player_id', $player->id)->delete();
-        $next = $room->members()->first();
-        if (! $next) {
-            $room->delete();
+        // (the room as it is once its row is held: a host and the next in line who leave at the same moment would
+        // otherwise hand it to one of the two, and nobody who stays could start any more)
+        $room = DB::transaction(function () use ($room, $player) {
+            $room = Room::whereKey($room->id)->lockForUpdate()->first();
+            $room?->members()->where('player_id', $player->id)->delete();
+            $next = $room?->members()->first();
+            if (! $next) {
+                $room?->delete();
 
-            return;
+                return null;
+            }
+            $changes = [];
+            if ($room->host_player_id === $player->id) {
+                $changes['host_player_id'] = $next->player_id;
+            }
+            if ($room->status === 'racing' && $room->members()->whereNull('finish_ms')->doesntExist()) {
+                $changes['status'] = 'finished';
+            }
+            $room->update($changes);
+            $room->touch();
+
+            return $room;
+        });
+        if ($room) {
+            $this->broadcastRoom($room);
         }
-        $changes = [];
-        if ($room->host_player_id === $player->id) {
-            $changes['host_player_id'] = $next->player_id;
-        }
-        if ($room->status === 'racing' && $room->members()->whereNull('finish_ms')->doesntExist()) {
-            $changes['status'] = 'finished';
-        }
-        $room->update($changes);
-        $room->touch();
-        $this->broadcastRoom($room);
     }
 
     /** Why the host cannot start yet (a message for the host), or null when everyone is loaded and every guest ready. */
