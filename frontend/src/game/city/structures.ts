@@ -178,13 +178,20 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
     };
     if (t === FLOOR.tunnel) ceiling(out, s.m, (p) => roof(s.m.x[p] / 100, s.m.z[p] / 100, s.m.y[p] / 100), LINING);
     else if (isDeck(t)) ceiling(out, s.m, (p) => s.m.y[p] / 100 - DECK[t].thick, UNDER);
+    // what lies beside each edge: something level with it, or a drop, or a bank
+    const beyond = (r: Rim) => (i: number) => {
+      const e = mid(r, i), x = e.x + e.nx * 0.55, z = e.z + e.nz * 0.55, near = [land.at(x, z), all.below(x, z, e.y + LEVEL, others), all.above(x, z, e.y - LEVEL, others)].filter((y): y is number => y !== null);
+      return near.some((y) => Math.abs(y - e.y) < LEVEL) ? 'level' : 'edge';
+    };
+    // (where it should go on over the ground and nothing level lies there it is closed)
+    if (!far) for (const r of rims(s.m, solid, open)) for (const { what, from, to } of runs(r, beyond(r))) {
+      const e = mid(r, from % r.x.length);
+      if (what === 'level' || Math.min(e.x, e.z) < 0.6 || Math.max(e.x, e.z) > TILE - 0.6) continue;
+      sweep(out, r, from, to, (i) => parapet(r.y[i], 1.05), SIDE, true);
+      for (let i = from; i <= to; i++) stop(o, r, i % r.x.length, -BROAD, r.y[i % r.x.length] - 0.4, r.y[i % r.x.length] + 1.45);
+    }
     for (const r of rims(s.m, solid, air)) {
-      // what lies beside each edge: something level with it, or a drop, or a bank
-      const beyond = (i: number) => {
-        const e = mid(r, i), x = e.x + e.nx * 0.55, z = e.z + e.nz * 0.55, near = [land.at(x, z), all.below(x, z, e.y + LEVEL, others), all.above(x, z, e.y - LEVEL, others)].filter((y): y is number => y !== null);
-        return near.some((y) => Math.abs(y - e.y) < LEVEL) ? 'level' : 'edge';
-      };
-      for (const { what, from, to } of runs(r, beyond)) {
+      for (const { what, from, to } of runs(r, beyond(r))) {
         if (what === 'level') continue;
         if (t === FLOOR.tunnel) {
           sweep(out, r, from, to, (i) => [[0, roof(r.x[i], r.z[i], r.y[i])], [0, r.y[i] - 0.2]], LINING);

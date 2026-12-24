@@ -16,7 +16,7 @@ import { AREA } from './area';
 import { samples, type Edge, type Rail } from './network';
 import { blur, roughly } from './raster';
 import { Joints, jointsOf, jointsUnder, type Joint } from './cliffs';
-import { Lines, SPAN, Strips, groundNodes, place, readSpans, type Cut, type Laid } from './spans';
+import { Lines, SPAN, Strips, groundNodes, lay as laid, place, readSpans, type Cut, type Laid } from './spans';
 import { underpasses, type Underpass } from './under';
 
 const work = process.env.CITY_WORK ?? '.';
@@ -284,7 +284,7 @@ export class Sides {
 }
 
 /** Finds where the bridges' and ramps' beginnings are closed down to the ground. */
-function lowsOf(spans: Laid[], onGround: Set<string>, kind: (x: number, z: number) => number, look: Sides): Low[] {
+function lowsOf(spans: Laid[], onGround: Set<string>, kind: (x: number, z: number) => number, look: Sides, lane: (x: number, z: number, y: number) => boolean): Low[] {
   const at = new Map<string, number[]>(), node = (s: Laid, n: number) => `${s.t === SPAN.rail ? 'r' : ''}${n}`, out: Low[] = [];
   spans.forEach((s, i) => s.t !== SPAN.tube && [s.a, s.b].forEach((n) => (at.get(node(s, n)) ?? at.set(node(s, n), []).get(node(s, n))!).push(i)));
   /** a span followed from where it leaves the ground as far as it is low; on into those that go on from it */
@@ -299,7 +299,8 @@ function lowsOf(spans: Laid[], onGround: Set<string>, kind: (x: number, z: numbe
       let free = false;
       if (q > 1 || !first) for (let o = -p.l + 0.3; o <= p.r - 0.3 && !free; o += 0.7) {
         const c = classOf(kind(p.x - p.dz * o, p.z + p.dx * o));
-        free = c === CLASS.water || (c !== CLASS.land && Math.min(q, 99) * s.at[1].s / 4 > 1.5 && p.y - look.of(c, p.x - p.dz * o, p.z + p.dx * o) > 1.6);
+        // (a street's lanes too, whatever the survey calls the ground there)
+        free = c === CLASS.water || (c !== CLASS.land && Math.min(q, 99) * s.at[1].s / 4 > 1.5 && p.y - look.of(c, p.x - p.dz * o, p.z + p.dx * o) > 1.6) || lane(p.x - p.dz * o, p.z + p.dx * o, p.y);
       }
       // (the land under it as it is beside it: under a deck the model shows this or that)
       const land = [-p.l - 2.5, -p.l / 2, 0, p.r / 2, p.r + 2.5].map((o) => look.model(p.x - p.dz * o, p.z + p.dx * o)).sort((a, b) => a - b)[2];
@@ -437,7 +438,7 @@ function make() {
   // ---- streets side by side at different heights: there each place takes the height of the one it belongs to, and
   // where two such pieces touch the upper one ends in the top of a wall (under a bridge it is the lower one that does:
   // the foot of its abutment)
-  const mixed = sidesOut.subarray(3 * N), tops: number[] = [];
+  const mixed = sidesOut.subarray(3 * N), tops: number[] = [], lanes = net.edges.filter((e) => !e.level && e.cls !== 'walk').map((s) => ({ s, w: ramps.has(s.id) ? 4 : Math.max(1.5, (s.fwd + s.back) * 1.5 - 0.6) }));
   {
     const deck = new Uint16Array(new Uint8Array(readFileSync(path.join(work, 'deck.bin'))).buffer), list: number[] = [];
     for (let v = 1; v < GZ - 1; v++) for (let u = 1; u < GX - 1; u++) {
@@ -470,7 +471,7 @@ function make() {
         // (two cells wide: a line of one is lost when the borders are drawn)
         for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const q = of(i + a, j + b);
-          if (Number.isNaN(q) || y - q < 0.5) continue;
+          if (Number.isNaN(q) || y - q < 0.75) continue;
           // (at a bridge's end the street goes on to its line and the wall stands under the bridge)
           const x = AREA.x0 + (i + a + 0.5) * CELL, z = AREA.z0 + (j + b + 0.5) * CELL, line = abutments.at(x, z, 1.4), low = line ? line.off < 0.1 : deck[(j + b) * nx + i + a] > 0;
           for (const s of low ? [1, 2] : [0, -1]) {
@@ -480,7 +481,15 @@ function make() {
         }
       }
     }
-    log(`${list.length / 2} steps between streets or tracks side by side; ${new Set(tops).size / 4} m² of wall tops`);
+    // (none in a lane, whatever the survey makes of the place: there one drives)
+    const was = new Set(tops), near = new Set<number>(), block = (i: number, j: number) => (j >> 5) * 1024 + (i >> 5);
+    for (const g of was) for (const b of [-16, 16]) for (const a of [-16, 16]) near.add(block((g % nx) + a, Math.floor(g / nx) + b));
+    for (const { s, w } of lanes) for (const p of samples(s.line, 0.5)) {
+      if (!near.has(block(Math.floor((p.x - AREA.x0) / CELL), Math.floor((p.z - AREA.z0) / CELL)))) continue;
+      for (let o = -w; o <= w; o += 0.4) was.delete(Math.floor((p.z + p.dx * o - AREA.z0) / CELL) * nx + Math.floor((p.x - p.dz * o - AREA.x0) / CELL));
+    }
+    log(`${list.length / 2} steps between streets or tracks side by side; ${was.size / 4} m² of wall tops, ${(new Set(tops).size - was.size) / 4} m² more left out of the lanes`);
+    (tops.length = 0), was.forEach((g) => tops.push(g));
   }
   // (what the land asks of the streets and tracks beside it)
   for (let k = 0; k < N; k++) {
@@ -488,7 +497,8 @@ function make() {
     if (!Number.isNaN(R[k])) sidesOut[N + k] = Math.round(R[k] * 100);
   }
   // where the bridges and ramps begin, and what they leave of the land under them
-  const lows = lowsOf(spans, groundNodes(net.edges, prof.rails, spans), kind, plain), cap = capOf(strips, lows), look = new Sides(kind, owners, meets, cap, given);
+  const passing = new Strips(lanes.filter(({ s }) => !ramps.has(s.id)).map(({ s, w }) => laid({ t: SPAN.deck, edge: s.id, level: 0, a: s.a, b: s.b, y: prof.y[s.id], l: prof.y[s.id].map(() => w * 10), r: prof.y[s.id].map(() => w * 10) }, s.line)), 0);
+  const lows = lowsOf(spans, groundNodes(net.edges, prof.rails, spans), kind, plain, (x, z, y) => passing.at(x, z).some((o) => o.in > 0 && y - o.y > FREE)), cap = capOf(strips, lows), look = new Sides(kind, owners, meets, cap, given);
   writeFileSync(path.join(work, 'lows.json'), JSON.stringify(lows));
   log(`${lows.length} beginnings of bridges and ramps closed down to the ground, ${(lows.reduce((s, l) => s + l.to - l.from, 0) * 4).toFixed(0)} m`);
   let fitted = 0, walls = 0;

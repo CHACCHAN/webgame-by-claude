@@ -10,6 +10,8 @@ import { SPAN, outline, type Laid } from './spans';
 const CELL = 0.5, nx = (AREA.x1 - AREA.x0) / CELL, nz = (AREA.z1 - AREA.z0) / CELL;
 /** two strips closer to each other than twice this are one deck (m) */
 const CLOSE = 1.3;
+/** as far as this to both sides of its line a bridge is there, whatever outline the survey gives it (m) */
+const CORE = 2.4;
 
 export interface Item {
   s: Laid;
@@ -73,7 +75,9 @@ export function cover(files: Files, items: Item[], v: Window): Uint8Array {
     for (const { s, from = 0, to = s.at.length - 1, past = [0, 0] } of decks) {
       const strip = fresh(), wide = fresh();
       strip.fill(outline(s, from, to, 0.4, past)), wide.fill(outline(s, from, to, 1.6, past));
-      for (let k = 0; k < out.length; k++) if (wide.data[k]) out[k] = Math.max(out[k], Math.min(strip.data[k], whole[k]), Math.min(wide.data[k], bridge[k]));
+      const core = fresh();
+      core.fill(outline({ ...s, L: s.L.map((l) => Math.min(l, CORE)), R: s.R.map((r) => Math.min(r, CORE)) }, from, to, 0, past));
+      for (let k = 0; k < out.length; k++) if (wide.data[k]) out[k] = Math.max(out[k], core.data[k], Math.min(strip.data[k], whole[k]), Math.min(wide.data[k], bridge[k]));
     }
   }
   return out;

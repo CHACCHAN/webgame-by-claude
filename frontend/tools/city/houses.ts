@@ -8,10 +8,10 @@ import path from 'node:path';
 import { GAP, STREET, USE, type Building, type Wall } from '../../src/game/city/format';
 import { AREA, TILE } from './area';
 import { Sides } from './land';
-import type { Edge, Rail } from './network';
+import { RANK, type Edge, type Rail } from './network';
 import type { RawBuilding, Ring } from './plateau';
 import { area, simplify } from './raster';
-import { SPAN, Strips, readSpans } from './spans';
+import { SPAN, Strips, lay, readSpans } from './spans';
 import { zone } from './tiles';
 
 const work = process.env.CITY_WORK ?? '.';
@@ -38,10 +38,14 @@ const ROAD = 0, VOID = 10, road = (x: number, z: number) => {
   const k = at(x, z);
   return k >= 0 && (surface[k] === ROAD || surface[k] === VOID || surface[k] === 2);
 };
-/** the streets' bridges and the expressway */
-const decks = (() => {
-  const { edges } = JSON.parse(readFileSync(path.join(work, 'network.json'), 'utf8')) as { edges: Edge[] }, { rails } = JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as { rails: Rail[] };
-  return new Strips(readSpans(work, edges, rails).filter((s) => s.t === SPAN.deck || s.t === SPAN.viaduct), 0);
+/** the streets' bridges and the expressway; the carriageways of the streets on the ground */
+const { decks, streets } = (() => {
+  const { edges } = JSON.parse(readFileSync(path.join(work, 'network.json'), 'utf8')) as { edges: Edge[] }, { rails, y, half, ramps } = JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as { rails: Rail[]; y: number[][]; half: [number, number][]; ramps: number[] };
+  const low = new Set(ramps), wide = (e: Edge, dm: number) => y[e.id].map(() => Math.min(dm, Math.max(1, e.fwd + e.back) * 17.5 + 10));
+  return {
+    decks: new Strips(readSpans(work, edges, rails).filter((s) => s.t === SPAN.deck || s.t === SPAN.viaduct), 0),
+    streets: new Strips(edges.filter((e) => !e.level && RANK[e.cls] >= RANK.street && !low.has(e.id)).map((e) => lay({ t: SPAN.deck, edge: e.id, level: RANK[e.cls], a: e.a, b: e.b, y: y[e.id], l: wide(e, half[e.id][0]), r: wide(e, half[e.id][1]) }, e.line)), 0),
+  };
 })();
 /** the road of a bridge that runs through what stands from `lo` to `hi` at a place: its height, NaN where none does */
 const through = (x: number, z: number, lo: number, hi: number) => {
@@ -120,8 +124,9 @@ function below(ring: Corner[], nX: number, nZ: number, u: number): Corner[][] {
 }
 const corners = (r: Ring): Corner[] => Array.from({ length: r.length / 2 }, (_, i) => [r[2 * i], r[2 * i + 1]]);
 /**
- * A building that a bridge's road runs through without taking up much of it (two houses joined over the street): in
- * pieces, what stands on either side and what lies over the road, each as high as the surveyed roof over it.
+ * A building that a street, on a bridge or on the ground, runs through without taking up much of it (two houses joined
+ * over the street): in pieces, what stands on either side and what lies over the road, each as high as the surveyed
+ * roof over it.
  */
 function parted(b: RawBuilding, ring: Ring): { b: RawBuilding; ring: Ring; above?: number }[] | null {
   const box = [1e9, 1e9, -1e9, -1e9];
@@ -131,14 +136,14 @@ function parted(b: RawBuilding, ring: Ring): { b: RawBuilding; ring: Ring; above
     for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) odd = !odd;
     return odd;
   };
-  const own = corners(ring), met: { x: number; z: number; dx: number; dz: number; deep: number; y: number }[] = [];
+  const own = corners(ring), met: { x: number; z: number; dx: number; dz: number; deep: number; y: number }[] = [], high = b.top - b.base > 8;
   let cells = 0;
   for (let z = box[1] + 0.5; z < box[3]; z++) for (let x = box[0] + 0.5; x < box[2]; x++) {
     if (!inside(own, x, z)) continue;
     cells++;
-    const o = decks.at(x, z).find((q) => q.in > 0.1 && b.top > q.y + 4.8 && b.base < q.y - 1.6);
+    const d = decks.at(x, z).find((q) => q.in > 0.1 && b.top > q.y + 4.8 && b.base < q.y - 1.6), o = d ?? streets.at(x, z).find((q) => q.in > 0.1 && b.top > q.y + 4.8 && (high || streets.list[q.n].level > RANK.street));
     if (!o) continue;
-    const p = decks.list[o.n].at[Math.min(decks.list[o.n].at.length - 1, Math.round(o.k))];
+    const { at } = (d ? decks : streets).list[o.n], p = at[Math.min(at.length - 1, Math.round(o.k))];
     met.push({ x, z, dx: p.dx, dz: p.dz, deep: o.in, y: o.y });
   }
   if (met.length < 12 || met.length > 0.25 * cells || Math.max(...met.map((m) => m.deep)) < 2.2) return null;
