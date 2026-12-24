@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Player;
 use App\Models\Run;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class GameApiTest extends TestCase
@@ -84,6 +85,14 @@ class GameApiTest extends TestCase
             $this->register();
         }
         $this->postJson('/api/players', ['name' => 'Driver'])->assertTooManyRequests();
+    }
+
+    public function test_what_the_limits_counted_for_visitors_of_before_goes(): void
+    {
+        $row = fn (string $key, int $in) => ['key' => $key, 'value' => 'i:3;', 'expiration' => now()->getTimestamp() + $in];
+        DB::table('cache')->insert([$row('somebody-of-last-week', -7 * 86_400), $row('somebody-of-last-week:timer', -7 * 86_400), $row('somebody-now', 40)]);
+        $this->postJson('/api/players', ['name' => 'Next'])->assertCreated();
+        $this->assertSame(['somebody-now'], DB::table('cache')->pluck('key')->all());
     }
 
     public function test_rejects_invalid_names(): void
