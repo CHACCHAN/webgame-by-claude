@@ -19,7 +19,7 @@ const src = process.env.CITY_SRC ?? '.', work = process.env.CITY_WORK ?? '.';
 const t0 = performance.now(), log = (s: string) => console.log(((performance.now() - t0) / 1000).toFixed(1).padStart(6), s);
 const nx = (AREA.x1 - AREA.x0) / CELL, nz = (AREA.z1 - AREA.z0) / CELL, N = nx * nz;
 const net = JSON.parse(readFileSync(path.join(work, 'network.json'), 'utf8')) as { edges: Edge[]; junctions: Junction[] };
-const profiles = JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as { decks: number[]; y: number[][]; rails: (Rail & { y: number[] })[] };
+const profiles = JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as { decks: number[]; y: number[][]; half: [number, number][]; rails: (Rail & { y: number[] })[] };
 const label = new Uint8Array(readFileSync(path.join(work, 'ground.bin')));
 const deck = new Uint16Array(new Uint8Array(readFileSync(path.join(work, 'deck.bin'))).buffer), up = readFileSync(path.join(work, 'up.bin'));
 /** a bridge or the expressway over it: the survey knows only that */
@@ -103,6 +103,18 @@ for (let k = 0; k < N; k++) {
   else if (label[k]) out[k] = label[k] === 1 ? S.road : label[k] === 2 ? S.pavement : S.island;
 }
 log(`${(bridged / 4).toFixed(0)} m² of bridges`);
+{
+  // where a motorway lies on the ground (a ramp's foot, the open pit between two tunnels) the survey may know nothing of
+  // it: its own strip, from the line where its bridge or its tunnel ends to the next one
+  const lines = new Lines(JSON.parse(readFileSync(path.join(work, 'spans.json'), 'utf8')) as Span[]), was = out.slice();
+  paint(net.edges.filter((e) => e.cls === 'motorway' && e.level === 0).map((e) => {
+    const at = samples(e.line, 4), [l, r] = profiles.half[e.id].map((v) => Math.min(v, 47)), back = lines.ends(`${e.a}`, `${e.b}`, at).map((c) => c && { ...c, dx: -c.dx, dz: -c.dz }) as [Cut | null, Cut | null];
+    return { ring: outline(laid({ t: SPAN.viaduct, edge: e.id, level: 0, a: e.a, b: e.b, y: at.map(() => 0), l: at.map(() => l), r: at.map(() => r), cut: back }, e.line)) };
+  }), S.road, (now) => now !== S.water);
+  let more = 0;
+  for (let k = 0; k < N; k++) if (was[k] !== out[k]) more++;
+  log(`${(more / 4).toFixed(0)} m² of motorways on the ground that the survey does not show`);
+}
 
 // ---- cross-sections, on the labels: where the carriageway a line runs in begins and ends, and the pavements beside it
 export interface Section {

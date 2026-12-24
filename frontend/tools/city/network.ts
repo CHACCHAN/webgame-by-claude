@@ -62,6 +62,12 @@ const OPEN_TRACKS = new Set([709822633, 709822634, 709822728, 709822731]);
 const PASSAGES = new Set([98726946, 169674703, 169674711]);
 /** … and how high the first of them is (m) */
 const LOW: Record<number, number> = { 98726946: 2.8 };
+/** a street on a bank that the map calls a bridge from end to end, though its other carriageway lies on the ground: it is one from here to there (x, z, x, z) */
+const BANKS: Record<number, [number, number, number, number]> = { 154125435: [135.6, 250, 148.6, 250] };
+/** a drive on the upper level of 都庁通り that the map draws without its bridge */
+const ON_THE_DECK = new Map([[384908616, 1]]);
+/** a yard's way on a deck inside 新宿駅: nothing drives there */
+const INDOORS = new Set([1214841279]);
 const LIMIT: Record<RoadClass, number> = { motorway: 60, trunk: 50, primary: 50, secondary: 40, tertiary: 40, street: 30, lane: 20, walk: 10 };
 
 export const lengthOf = (l: number[]) => {
@@ -70,6 +76,26 @@ export const lengthOf = (l: number[]) => {
   return s;
 };
 
+/** a way cut in three: a bridge only between two places on it */
+function banked(w: OsmWay, [ax, az, bx, bz]: [number, number, number, number]): OsmWay[] {
+  const n = w.nodes.length, at = (x: number, z: number) => {
+    let best = Infinity, s = 0;
+    for (let i = 0, run = 0; i + 1 < n; i++) {
+      const px = w.line[2 * i], pz = w.line[2 * i + 1], dx = w.line[2 * i + 2] - px, dz = w.line[2 * i + 3] - pz, l = Math.hypot(dx, dz), t = Math.min(1, Math.max(0, ((x - px) * dx + (z - pz) * dz) / (l * l || 1))), d = Math.hypot(px + dx * t - x, pz + dz * t - z);
+      if (d < best) (best = d), (s = run + t * l);
+      run += l;
+    }
+    return s;
+  };
+  const L = lengthOf(w.line), [s0, s1] = [at(ax, az), at(bx, bz)].sort((p, q) => p - q), cut = [0, s0, s1, L], ends = [w.nodes[0], 2e13 + 2 * (w.id % 1e9), 2e13 + 2 * (w.id % 1e9) + 1, w.nodes[n - 1]], run = [0];
+  for (let i = 1; i < n; i++) run.push(run[i - 1] + Math.hypot(w.line[2 * i] - w.line[2 * i - 2], w.line[2 * i + 1] - w.line[2 * i - 1]));
+  return [0, 1, 2].map((k) => {
+    const inner = w.nodes.map((_, i) => i).filter((i) => run[i] > cut[k] + 0.01 && run[i] < cut[k + 1] - 0.01), line = cutLine(w.line, cut[k], cut[k + 1]), { bridge, layer, ...plain } = w.tags;
+    void bridge, void layer;
+    return { ...w, nodes: [ends[k], ...inner.map((i) => w.nodes[i]), ends[k + 1]], line: [line[0], line[1], ...inner.flatMap((i) => [w.line[2 * i], w.line[2 * i + 1]]), line.at(-2)!, line.at(-1)!], tags: k === 1 ? w.tags : plain };
+  });
+}
+
 export function readNetwork(src: string) {
   const { ways } = readOsm(path.join(src, 'osm/b_roads.json'));
   const misc = readOsm(path.join(src, 'osm/b_misc.json'));
@@ -77,12 +103,13 @@ export function readNetwork(src: string) {
   const picked: { w: OsmWay; cls: RoadClass; link: boolean }[] = [];
   for (const w of ways) {
     const h = w.tags.highway, link = h.endsWith('_link'), cls = CLASS[link ? h.slice(0, -5) : h];
-    if (!cls || w.tags.area === 'yes' || w.tags.indoor === 'yes' || w.tags.access === 'no') continue;
+    // (closed but for some hours of the week: MOA番街's streets)
+    if (!cls || w.tags.area === 'yes' || w.tags.indoor === 'yes' || (w.tags.access === 'no' && !w.tags['motor_vehicle:conditional'])) continue;
     if (cls === 'lane' && (w.tags.service === 'parking_aisle' || w.tags.service === 'driveway' || w.tags.service === 'drive-through' || w.tags.covered === 'yes')) continue;
     if (cls === 'walk' && w.nodes[0] === w.nodes.at(-1)) continue;
     let any = false;
     for (let i = 0; i < w.line.length && !any; i += 2) any = inArea(w.line[i], w.line[i + 1]);
-    if (any) picked.push({ w, cls, link });
+    if (any) for (const part of w.id in BANKS ? banked(w, BANKS[w.id]) : [w]) picked.push({ w: part, cls: INDOORS.has(w.id) ? 'walk' : cls, link });
   }
   const uses = new Map<number, number>();
   for (const { w } of picked) w.nodes.forEach((n, i) => uses.set(n, (uses.get(n) ?? 0) + (i === 0 || i === w.nodes.length - 1 ? 2 : 1)));
@@ -96,7 +123,7 @@ export function readNetwork(src: string) {
   for (const { w, cls, link } of picked) {
     const t = w.tags, reverse = t.oneway === '-1', oneway = t.oneway === 'yes' || reverse || cls === 'motorway' || (t.junction === 'roundabout' && t.oneway !== 'no') ? 1 : 0;
     const lanes = +(t.lanes ?? 0) || 0;
-    const level = ON_THE_GROUND.has(w.id) ? 0 : t.tunnel && t.tunnel !== 'no' && t.tunnel !== 'building_passage' ? Math.min(-1, +(t.layer ?? -1) || -1) : t.bridge && t.bridge !== 'no' ? Math.max(1, +(t.layer ?? 1) || 1) : 0;
+    const level = ON_THE_GROUND.has(w.id) ? 0 : ON_THE_DECK.has(w.id) ? ON_THE_DECK.get(w.id)! : t.tunnel && t.tunnel !== 'no' && t.tunnel !== 'building_passage' ? Math.min(-1, +(t.layer ?? -1) || -1) : t.bridge && t.bridge !== 'no' ? Math.max(1, +(t.layer ?? 1) || 1) : 0;
     const nodes = reverse ? w.nodes.slice().reverse() : w.nodes;
     const line: number[] = [];
     for (let i = 0; i < w.nodes.length; i++) {

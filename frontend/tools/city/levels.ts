@@ -556,6 +556,26 @@ const bounded = (system: System, bounds: Bound[], want: Float64Array, weight: Fl
   log(`${cuts.length} places where a strip ends at the one beside it, which lies higher or lower`);
 }
 
+// ---- a street on the ground beside a bridge's end, already lower than it (the survey's outline knows one road there):
+// the bridge ends at that street's edge
+{
+  const S = 32, cells = new Map<number, [Any, number][]>(), key = (x: number, z: number) => (Math.floor(z / S) + 512) * 1024 + Math.floor(x / S) + 512;
+  for (const e of edges) if (e.level === 0 && isStreet(e) && e.cls !== 'walk' && e.cls !== 'rail') profile[e.id].at.forEach((p, k) => (cells.get(key(p.x, p.z)) ?? cells.set(key(p.x, p.z), []).get(key(p.x, p.z))!).push([e, k]));
+  let n = 0;
+  for (const [id, s] of strips) {
+    const e = edges[id];
+    if (e.level <= 0 || e.cls === 'rail' || e.cls === 'motorway') continue;
+    profile[id].at.forEach((p, k) => {
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) for (const [f, q] of cells.get(key(p.x + a * S, p.z + b * S)) ?? []) {
+        const o = profile[f.id].at[q], dx = o.x - p.x, dz = o.z - p.z, off = dx * -p.dz + dz * p.dx, dy = Math.abs(h[profile[id].i[k]] - h[profile[f.id].i[q]]), side = off > 0 ? s.r : s.l, w = Math.max(1.2, Math.abs(off) - lanesOf(f) * 1.625 - 0.6);
+        if (Math.abs(dx * p.dx + dz * p.dz) > 3 || Math.abs(o.dx * p.dx + o.dz * p.dz) < 0.85 || dy < 0.5 || dy > 4.5 || side[k] <= w) continue;
+        (side[k] = w), n++;
+      }
+    });
+  }
+  log(`${n} places where a bridge ends at a lower street beside it`);
+}
+
 // ---- bridges: the road cells they carry (0.5 m), taken out of the ground
 const deck = new Uint16Array(nx * nz), decks: number[] = [], spans: Span[] = [];
 for (const [id, { l, r, free }] of strips) {

@@ -84,10 +84,20 @@ export class Joints {
       if (!end && Math.abs(tx * q.j.dx + tz * q.j.dz) / l > 0.72) continue;
       on[i] = 1;
     }
-    for (let i = 0; i < n; i++) if (on[i]) {
-      const { j, off } = this.at(p[2 * i], p[2 * i + 1])!;
-      (p[2 * i] -= off * j.dx), (p[2 * i + 1] -= off * j.dz);
+    // (a border comes in steps of half a metre: on the line it must not run back and forth, or its sides change places)
+    let from = 0, own: Joint | null = null, u: number[] = [];
+    const lay = () => {
+      if (!own || u.length < 3) return;
+      const a = u[0], b = u[u.length - 1], lo = Math.min(a, b), hi = Math.max(a, b), mid = u.slice(1, -1).map((v) => Math.min(hi, Math.max(lo, v))).sort((v, w) => (a < b ? v - w : w - v));
+      mid.forEach((v, q) => (p[2 * (from + 1 + q)] = own!.x - own!.dz * v, p[2 * (from + 1 + q) + 1] = own!.z + own!.dx * v));
+    };
+    for (let i = 0; i < n; i++) {
+      const j = on[i] ? this.at(p[2 * i], p[2 * i + 1])! : null;
+      if (j) (p[2 * i] -= j.off * j.j.dx), (p[2 * i + 1] -= j.off * j.j.dz);
+      if ((j?.j ?? null) !== own) lay(), (own = j?.j ?? null), (from = i), (u = []);
+      if (j) u.push((p[2 * i] - j.j.x) * -j.j.dz + (p[2 * i + 1] - j.j.z) * j.j.dx);
     }
+    lay();
     return on;
   }
 }
@@ -129,8 +139,14 @@ export function steps(arcs: { left: number; right: number; closed: boolean; pts:
     return s;
   });
   const find = (s: Stepped, i: number) => {
-    const n = s.x.length, w = 2, a = s.closed ? (i + n - w) % n : Math.max(0, i - w), b = s.closed ? (i + w) % n : Math.min(n - 1, i + w);
-    const tx = s.x[b] - s.x[a], tz = s.z[b] - s.z[a], k = 0.4 / (Math.hypot(tx, tz) || 1);
+    const n = s.x.length;
+    let tx = 0, tz = 0;
+    // (points moved onto a bridge's line may lie on one another)
+    for (let w = 2; w < 7 && Math.hypot(tx, tz) < 0.5; w++) {
+      const a = s.closed ? (i + n - w) % n : Math.max(0, i - w), b = s.closed ? (i + w) % n : Math.min(n - 1, i + w);
+      (tx = s.x[b] - s.x[a]), (tz = s.z[b] - s.z[a]);
+    }
+    const k = 0.4 / (Math.hypot(tx, tz) || 1);
     // (left of the way: (dz, −dx))
     s.l[i] = sides.side(s.left, s.right, s.x[i], s.z[i], tz * k, -tx * k);
     s.r[i] = sides.side(s.right, s.left, s.x[i], s.z[i], -tz * k, tx * k);

@@ -8,8 +8,10 @@ import path from 'node:path';
 import { GAP, STREET, USE, type Building, type Wall } from '../../src/game/city/format';
 import { AREA, TILE } from './area';
 import { Sides } from './land';
+import type { Edge, Rail } from './network';
 import type { RawBuilding, Ring } from './plateau';
 import { area, simplify } from './raster';
+import { SPAN, Strips, readSpans } from './spans';
 import { zone } from './tiles';
 
 const work = process.env.CITY_WORK ?? '.';
@@ -35,6 +37,16 @@ const groundAt = (x: number, z: number, cx: number, cz: number) => {
 const ROAD = 0, VOID = 10, road = (x: number, z: number) => {
   const k = at(x, z);
   return k >= 0 && (surface[k] === ROAD || surface[k] === VOID || surface[k] === 2);
+};
+/** the streets' bridges and the expressway */
+const decks = (() => {
+  const { edges } = JSON.parse(readFileSync(path.join(work, 'network.json'), 'utf8')) as { edges: Edge[] }, { rails } = JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as { rails: Rail[] };
+  return new Strips(readSpans(work, edges, rails).filter((s) => s.t === SPAN.deck || s.t === SPAN.viaduct), 0);
+})();
+/** the road of a bridge that runs through what stands from `lo` to `hi` at a place: its height, NaN where none does */
+const through = (x: number, z: number, lo: number, hi: number) => {
+  for (const o of decks.at(x, z)) if (o.in > 0.1 && hi > o.y - 1.2 && lo < o.y + 4.8) return o.y;
+  return NaN;
 };
 const USES: Record<number, number> = {
   401: USE.office, 402: USE.shop, 403: USE.hotel, 404: USE.shop, 411: USE.house, 412: USE.flats, 413: USE.mixed, 414: USE.mixed, 415: USE.works, 421: USE.public, 422: USE.school,
@@ -88,7 +100,7 @@ function wall(ax: number, az: number, bx: number, bz: number): Wall {
 const beside = (i: number, j: number) => [-1, 0, 1].some((b) => [-1, 0, 1].some((a) => i + a >= 0 && i + a < TX && !!on[(j + b) * TX + i + a]));
 const on = zone(), out = new Map<number, string[]>(), towns = new Map<string, { n: number; x: number; z: number; xs: number[]; zs: number[] }>(), sky: number[][] = [];
 const names: string[] = [''];
-let kept = 0, over = 0, pushed = 0, roofs = 0, pieces = 0, points = 0, party = 0, walls = 0, dropped = 0, stuck = 0;
+let kept = 0, over = 0, pushed = 0, roofs = 0, pieces = 0, points = 0, party = 0, walls = 0, dropped = 0, stuck = 0, lowered = 0;
 for (const line of readFileSync(path.join(work, 'buildings.ndjson'), 'utf8').trim().split('\n')) {
   const b = JSON.parse(line) as RawBuilding;
   let ring: Ring = simplify(b.ring, b.ring.length > 80 ? 0.12 : 0.06);
@@ -130,7 +142,7 @@ for (const line of readFileSync(path.join(work, 'buildings.ndjson'), 'utf8').tri
   if (!full) continue;
   // off the carriageway: what stands in it by a metre or two is pushed back, what lies right across it stands over it
   const n = ring.length / 2;
-  let inside = 0, cells = 0;
+  let inside = 0, cells = 0, met = 0, deckAt = 0;
   {
     let a = 1e9, c = -1e9, d = 1e9, e = -1e9;
     for (let i = 0; i < ring.length; i += 2) (a = Math.min(a, ring[i])), (c = Math.max(c, ring[i])), (d = Math.min(d, ring[i + 1])), (e = Math.max(e, ring[i + 1]));
@@ -140,18 +152,32 @@ for (const line of readFileSync(path.join(work, 'buildings.ndjson'), 'utf8').tri
       for (let i = 0, j = n - 1; i < n; j = i++) if (ring[2 * i + 1] > z !== ring[2 * j + 1] > z && x < ((ring[2 * j] - ring[2 * i]) * (z - ring[2 * i + 1])) / (ring[2 * j + 1] - ring[2 * i + 1]) + ring[2 * i]) odd = !odd;
       if (!odd) continue;
       cells++;
-      const k = at(x, z);
+      const k = at(x, z), y = through(x, z, b.base, b.top);
       if (k >= 0 && surface[k] === ROAD && !deck[k]) inside++;
+      if (!Number.isNaN(y)) met++, (deckAt += y);
     }
   }
-  const share = cells ? inside / cells : 0, across = share > 0.3 && inside * 1 > 12 && A > 40;
-  if (across) over++;
-  else if (share > 0) {
+  // the same with a bridge: what is mostly on it stands on it, what is mostly under it ends under it, what lies across it
+  // stands over its road; of anything else the corners go back from its edge
+  let stand = NaN, whole = false;
+  if (met > 0.25 * cells) {
+    const y = deckAt / met;
+    if (b.base > y - 1.6) stand = y - 0.3;
+    else if (b.top < y + 6) (b.top = Math.min(b.top, y - 1.6)), (b.roofs = undefined), lowered++;
+    else (stand = y), (whole = true), over++;
+    if (b.top - b.base < 2.2) {
+      dropped++;
+      continue;
+    }
+  }
+  const share = cells ? inside / cells : 0, across = whole || (share > 0.3 && inside * 1 > 12 && A > 40), blocked = (x: number, z: number) => road(x, z) || !Number.isNaN(through(x, z, b.base, b.top));
+  if (across) over += whole ? 0 : 1;
+  else if (share > 0 || (met && Number.isNaN(stand))) {
     // each corner that stands on the carriageway goes back towards the inside
     let moved = false;
     for (let i = 0; i < n; i++) {
       const p = (i + n - 1) % n, q = (i + 1) % n, x = ring[2 * i], z = ring[2 * i + 1];
-      if (!road(x, z)) continue;
+      if (!blocked(x, z)) continue;
       const ux = x - ring[2 * p], uz = z - ring[2 * p + 1], vx = ring[2 * q] - x, vz = ring[2 * q + 1] - z, ul = Math.hypot(ux, uz) || 1, vl = Math.hypot(vx, vz) || 1;
       // (inwards: to the right of both edges)
       let ix = -uz / ul - vz / vl, iz = ux / ul + vx / vl;
@@ -159,7 +185,7 @@ for (const line of readFileSync(path.join(work, 'buildings.ndjson'), 'utf8').tri
       if (l < 0.2) continue;
       (ix /= l), (iz /= l);
       let t = 0.25;
-      while (t <= 2 && road(x + ix * t, z + iz * t)) t += 0.25;
+      while (t <= 2 && blocked(x + ix * t, z + iz * t)) t += 0.25;
       if (t <= 2) (ring[2 * i] = x + ix * t), (ring[2 * i + 1] = z + iz * t), (moved = true);
       else stuck++;
     }
@@ -167,7 +193,7 @@ for (const line of readFileSync(path.join(work, 'buildings.ndjson'), 'utf8').tri
   }
   let base = Infinity;
   for (let i = 0; i < ring.length; i += 2) base = Math.min(base, groundAt(ring[i], ring[i + 1], cx, cz));
-  base = Math.max(base, b.base - 6);
+  base = Number.isNaN(stand) ? Math.max(base, b.base - 6) : stand;
   const cm = (r: Ring) => r.map((v, i) => Math.round((v - (i % 2 ? AREA.z0 + tj * TILE : AREA.x0 + ti * TILE)) * 100));
   const town = (b.town ?? '').replace(/^東京都/, '').replace(/^新宿区/, '');
   let ty = names.indexOf(town);
@@ -228,5 +254,5 @@ const list = names.map((name) => {
   return { name, x: Math.round(x), z: Math.round(z), r: Math.round(median(t.xs.map((v, i) => Math.hypot(v - x, t.zs[i] - z)))) };
 });
 writeFileSync(path.join(work, 'towns.json'), JSON.stringify(list));
-log(`${kept} buildings (${dropped} too small), ${(points / kept).toFixed(1)} corners each; ${pushed} pushed off the road (${stuck} corners could not be), ${over} stand over it`);
+log(`${kept} buildings (${dropped} too small), ${(points / kept).toFixed(1)} corners each; ${pushed} pushed off the road (${stuck} corners could not be), ${over} stand over it, ${lowered} end under a bridge`);
 log(`${roofs} with a surveyed roof in ${pieces} pieces; ${((party / walls) * 100).toFixed(0)} % of ${walls} walls touch the next building; ${sky.length} in the skyline; ${names.length - 1} quarters`);

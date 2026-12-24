@@ -140,7 +140,7 @@ export function cuts(spans: Laid[]): [Cut, Cut][] {
     }
     for (const t of c) {
       const cos = t.dx * dx + t.dz * dz;
-      if (Math.abs((t.x - x) * dx + (t.z - z) * dz) > 1 || cos < 0.72 || Math.max(t.l, t.r) * Math.sqrt(1 / (cos * cos) - 1) > 10) return null;
+      if (Math.abs((t.x - x) * dx + (t.z - z) * dz) > 1 || cos < 0.72 || Math.max(t.l, t.r) * Math.sqrt(1 / (cos * cos) - 1) > 14) return null;
     }
     return { x, z, dx, dz };
   };
@@ -151,7 +151,7 @@ export function cuts(spans: Laid[]): [Cut, Cut][] {
     const h = Math.hypot(dx, dz), rx = b.x - a.x, rz = b.z - a.z;
     (dx /= h), (dz /= h);
     const off = Math.abs(rx * dx + rz * dz), u = rx * -dz + rz * dx, room = u > 0 ? a.r + b.l : a.l + b.r;
-    if (Math.abs(u) < room + 1.5 && off < Math.max(1.5, Math.min(8, 0.9 * Math.abs(u)))) links.push([off / Math.max(3, Math.abs(u)), i, j]);
+    if (Math.abs(u) < room + 1.5 && off < Math.max(1.5, Math.min(11, 0.9 * Math.abs(u)))) links.push([off / Math.max(3, Math.abs(u)), i, j]);
   }));
   const group = loose.map((t) => [t]);
   for (const [, i, j] of links.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2])) {

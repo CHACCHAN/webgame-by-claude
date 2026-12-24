@@ -18,10 +18,13 @@ import { Grid } from './raster';
 import { SPAN, Strips, along, groundNodes, place, readSpans, type Laid } from './spans';
 import type { TileGround } from './tiles';
 import type { Underpass } from './under';
+import { untangle } from './untangle';
 
 const CELL = 0.5, M = 2, TX = (AREA.x1 - AREA.x0) / TILE, TZ = (AREA.z1 - AREA.z0) / TILE, GX = (AREA.x1 - AREA.x0) / M + 1;
 /** two surfaces nearer to each other in height than this are one floor (m) */
-const ONE = 1.2;
+const ONE = 0.8;
+/** the ground at a line where a floor begins belongs to the floor's street within this height (m) */
+const NEAR = 1.1;
 
 /** a strip with what its floor is */
 export interface Strip {
@@ -33,8 +36,10 @@ export interface Strip {
 /** a line across where a floor ends: at the ground, or where it goes on as another floor */
 export interface End extends Joint {
   ground: boolean;
-  /** the height there (m); at the ground its own, by how far along the line (m to the right of the strip's way) */
+  /** the height there (m), and how much it changes per metre along the line (m to the right of the strip's way) where that lies askew */
   y: number;
+  lean: number;
+  /** at the ground its own heights, by how far along the line */
   knots: [number, number][];
 }
 /** a stretch of a strip (samples) in one floor */
@@ -125,7 +130,8 @@ export function grouped({ edges, rails, strips, under, zone }: Stock, log: (s: s
         const b = first[h.n] + Math.min(strips[h.n].s.at.length - 2, Math.floor(h.k));
         if (h.n === n && Math.abs(h.k - k - 0.5) < 5) continue;
         if (Math.abs(h.y - p.y) < ONE) same.push([a, b]), (busy[a] = busy[b] = 1);
-        else if (inside && h.in > 0.2) apart.push([a, b, x, z, h.y - p.y]);
+        // (two that only touch are apart too: a wall stands between them)
+        else if ((inside && h.in > 0.2) || (o > -p.l - 0.1 && o < p.r + 0.1 && h.in > -0.9 && Math.abs(h.y - p.y) < 6)) apart.push([a, b, x, z, h.y - p.y]);
       }
     }
   });
@@ -155,7 +161,10 @@ export function grouped({ edges, rails, strips, under, zone }: Stock, log: (s: s
   const ground = groundNodes(edges, rails, strips.filter((s) => s.span >= 0).map((s) => s.s)), grounds = [...jointsOf(strips.filter((s) => s.span >= 0).map((s) => s.s), ground), ...jointsUnder(under)];
   const joint = (n: number, end: 0 | 1): End | null => {
     const { s, span } = strips[n], j = span < 0 && [s.a, s.b][end] !== -1 ? undefined : grounds.find((q) => q.span === span && q.end === end);
-    return j ? { ...j, ground: true, y: s.Y[end ? s.Y.length - 1 : 0], knots: [] } : null;
+    if (!j) return null;
+    const e = end ? s.Y.length - 1 : 0, k = Math.min(3, s.Y.length - 1), q = end ? e - k : k, p = s.at[e], o = s.at[q], l = Math.hypot(p.x - o.x, p.z - o.z) || 1, up = (s.Y[e] - s.Y[q]) / l, side = end ? 1 : -1;
+    // (along the line it goes a little with the strip's way or against it)
+    return { ...j, ground: true, y: s.Y[e], lean: up * (((p.x - o.x) / l) * -j.dz * side + ((p.z - o.z) / l) * j.dx * side), knots: [] };
   };
   /** the line at a node where floors meet that are not one: across the mean of their ways */
   const seam = (n: number, end: 0 | 1): End | null => {
@@ -168,7 +177,7 @@ export function grouped({ edges, rails, strips, under, zone }: Stock, log: (s: s
       (x += q.dx * d), (z += q.dz * d), (l = Math.max(l, d * out > 0 ? q.l : q.r)), (r = Math.max(r, d * out > 0 ? q.r : q.l)), (y = Math.max(y, q.y));
     }
     const h = Math.hypot(x, z) || 1, c = me.cut?.[end] ?? { x: p.x, z: p.z, dx: x / h, dz: z / h };
-    return { span: n, end, x: c.x, z: c.z, dx: c.dx, dz: c.dz, l, r, ground: false, y, knots: [] };
+    return { span: n, end, x: c.x, z: c.z, dx: c.dx, dz: c.dz, l, r, ground: false, y, lean: 0, knots: [] };
   };
   const groups = new Map<number, Group>();
   let cuts = 0;
@@ -191,7 +200,7 @@ export function grouped({ edges, rails, strips, under, zone }: Stock, log: (s: s
         if (!mine[first[n] + (end ? q : q - 1)]) return null;
         const p = place(s, q), o = end ? 1 : -1;
         cuts++;
-        return { span: n, end, x: p.x, z: p.z, dx: p.dx * o, dz: p.dz * o, l: p.l, r: p.r, ground: false, y: p.y, knots: [] };
+        return { span: n, end, x: p.x, z: p.z, dx: p.dx * o, dz: p.dz * o, l: p.l, r: p.r, ground: false, y: p.y, lean: 0, knots: [] };
       };
       g.runs.push({ strip: n, from: k, to: e, ends: [line(k, 0), line(e, 1)] });
       k = e;
@@ -225,13 +234,16 @@ export function knots(groups: Group[], tiles: Iterable<TileGround>, log: (s: str
       }
     }
   }
-  let none = 0;
+  let none = 0, other = 0;
   for (const e of all) {
-    e.knots.sort((p, q) => p[0] - q[0]);
+    // (what lies far over or under the street there is not its ground: a river's bank, the lane that passes below)
+    const near = e.knots.filter(([u, y]) => Math.abs(y - e.y - e.lean * u) < NEAR);
+    if (near.length < e.knots.length) other++;
+    e.knots = near.sort((p, q) => p[0] - q[0]);
     e.knots = e.knots.filter((k, i) => !i || k[0] - e.knots[i - 1][0] > 0.004);
     if (e.knots.length < 2) none++;
   }
-  log(`${all.length} lines where floors meet the ground, ${none} without an edge there; the ground lies ${Math.max(...all.filter((e) => e.knots.length > 1).map((e) => Math.max(...e.knots.map((k) => Math.abs(k[1] - e.y))))).toFixed(2)} m off the street's profile at most`);
+  log(`${all.length} lines where floors meet the ground, ${none} without an edge there, ${other} beside ground of another level; it lies ${Math.max(...all.filter((e) => e.knots.length > 1).map((e) => Math.max(...e.knots.map((k) => Math.abs(k[1] - e.y - e.lean * k[0]))))).toFixed(2)} m off the street's profile at most`);
 }
 /** a place by a line: how far beyond it (off the floor), how far along it to the right of the strip's way */
 export const across = (e: Joint, x: number, z: number) => {
@@ -241,7 +253,7 @@ export const across = (e: Joint, x: number, z: number) => {
 /** the height on a line (m) */
 export const heightOn = (e: End, u: number) => {
   const k = e.knots;
-  if (k.length < 2) return e.y;
+  if (k.length < 2) return e.y + e.lean * u;
   if (u <= k[0][0]) return k[0][1];
   for (let i = 1; i < k.length; i++) if (u <= k[i][0]) return k[i - 1][1] + ((k[i][1] - k[i - 1][1]) * (u - k[i - 1][0])) / (k[i][0] - k[i - 1][0] || 1);
   return k[k.length - 1][1];
@@ -433,7 +445,7 @@ function make() {
           const p = i * n + u - l.i0, q = j * n + v - l.j0, h = p < 0 || q < 0 || p >= l.w || q >= l.h ? NaN : l.y[q * l.w + p];
           y.push(Number.isNaN(h) ? NONE : Math.round(h * 100));
         }
-        tile(i, j).floors.push({ t: g.t, id: g.id, mid, borders: b, lines: [], y });
+        tile(i, j).floors.push({ t: g.t, id: g.id, mid, borders: untangle(b).borders, lines: [], y });
       }
       for (let j = 0; j < BLOCK / CELL; j++) for (let i = 0; i < BLOCK / CELL; i++) {
         const k = (j + c.b * (BLOCK / CELL) - c.v.j0) * c.v.w + i + c.a * (BLOCK / CELL) - c.v.i0, q = i + c.a * (BLOCK / CELL) - c.v.i0;

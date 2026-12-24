@@ -18,6 +18,7 @@ import type { RawBuilding } from './plateau';
 import { Grid } from './raster';
 import { Lines, SPAN, Strips, groundNodes, outline, readSpans } from './spans';
 import { openings, underpasses, type Underpass } from './under';
+import { untangle } from './untangle';
 import type { Border } from '../../src/game/city/format';
 
 const work = process.env.CITY_WORK ?? '.';
@@ -150,7 +151,7 @@ function shard(k: number, n: number) {
     if (m && boxes.some(([x, z]) => +m[1] > x && +m[1] < x + BLOCK + 400 && +m[2] > z && +m[2] < z + BLOCK + 400)) houses.push(plotOf(JSON.parse(line) as RawBuilding));
   }
   const out: string[] = [];
-  let narrow = 0;
+  let narrow = 0, knots = 0;
   for (const [a, b] of mine) {
     const i0 = Math.max(0, (a * BLOCK - MARGIN) / CELL), i1 = Math.min(nx, ((a + 1) * BLOCK + MARGIN) / CELL), j0 = Math.max(0, (b * BLOCK - MARGIN) / CELL), j1 = Math.min(nz, ((b + 1) * BLOCK + MARGIN) / CELL);
     const w = i1 - i0, h = j1 - j0;
@@ -221,12 +222,14 @@ function shard(k: number, n: number) {
         if (y.length) e.y = y;
         t.arcs.push(e);
       });
+      const free = untangle(t.arcs);
+      (t.arcs = free.borders), (knots += free.cut);
       out.push(JSON.stringify(t));
     }
   }
   for (const f of [file, shares, alls]) closeSync(f);
   writeFileSync(path.join(work, `tiles.${k}.ndjson`), out.join('\n') + '\n');
-  if (narrow) log(`part ${k}: ${narrow} borders left fine beside a narrow strip`);
+  log(`part ${k}: ${narrow} borders left fine beside a narrow strip, ${knots} points put in where two met`);
 }
 
 if (process.argv[2] === 'shard') shard(+process.argv[3], +process.argv[4]);

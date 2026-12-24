@@ -1693,8 +1693,8 @@ export class Game {
     this.setPhase('roam');
   }
 
-  private placeInCity(r: Racer, x: number, z: number, heading: number) {
-    const y = this.city!.physics.heightAt(x, z) ?? this.terrain.heightAt(x, z);
+  private placeInCity(r: Racer, x: number, z: number, heading: number, under?: number) {
+    const { physics } = this.city!, y = (under === undefined ? physics.heightAt(x, z) : physics.surface(x, z, under)) ?? this.terrain.heightAt(x, z);
     r.sim.reset(_v.set(x, y, z), heading, 0);
     r.visual.refresh();
     motionCut();
@@ -2305,10 +2305,10 @@ export class Game {
     return clamp(Math.max(gentle, need / brakes), 0, 1);
   }
 
-  /** In the town: upright again on the ground where it is. */
+  /** In the town: upright again on the ground, the bridge or the tunnel's road it was on. */
   private recover(r: Racer) {
     const p = r.sim.position, f = r.sim.forward;
-    this.placeInCity(r, p.x, p.z, Math.atan2(f.x, f.z));
+    this.placeInCity(r, p.x, p.z, Math.atan2(f.x, f.z), p.y + 1.5);
     r.flippedTime = 0;
     this.breakTyreFx(0);
   }
