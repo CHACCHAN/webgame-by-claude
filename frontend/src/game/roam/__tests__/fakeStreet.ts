@@ -60,6 +60,8 @@ export class FakeStreet {
   drop: ((name: string) => boolean) | null = null;
   /** the next answer to a call of this name does not arrive (what it asked for has been done) */
   lost: string | null = null;
+  /** the next call that begins so is refused */
+  refuses: string | null = null;
   calls: string[] = [];
   /** the server's clock is so far ahead of the games' */
   offset = 5_000_000;
@@ -145,6 +147,7 @@ export class FakeStreet {
       // (what the server refuses with travels back like an answer)
       let out: T | null = null, no: unknown = null;
       try {
+        if (this.refuses && name.startsWith(this.refuses)) throw ((this.refuses = null), new Refusal('それはできません', 422));
         out = f();
       } catch (e) {
         no = e;

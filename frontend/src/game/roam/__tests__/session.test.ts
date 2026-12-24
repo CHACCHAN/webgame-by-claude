@@ -435,6 +435,38 @@ describe('a stay in the free mode', () => {
     await time.run(500);
     expect(a.view.members.find((m) => m.id === 1)).toMatchObject({ car_id: 'nsr250r', color: '#445566', accepts: false });
   });
+
+  it('sends a change that got no answer once more with the next beat, and one that was refused not', async () => {
+    const { time, s, players: [a, b] } = await street(2), mine = () => b.view.members[0], sent = () => s.calls.filter((c) => c.startsWith('update'));
+    void a.session.update({ accepts: false });
+    await time.run(200);
+    expect(mine().accepts).toBe(false);
+    // the photo mode is closed, or the garage left, while the line is dead for a moment
+    s.down = true;
+    const told = a.session.update({ car_id: 's15', color: '#112233', accepts: true });
+    await time.run(200);
+    expect(await told).toBe(false);
+    s.down = false;
+    s.calls = [];
+    await time.run(30_000);
+    expect(mine()).toMatchObject({ car_id: 's15', color: '#112233', accepts: true });
+    expect(sent()).toHaveLength(1);
+    // (the last word on each thing counts, whichever of them got no answer)
+    s.down = true;
+    void a.session.update({ car_id: 'shiden', time_of_day: 'rain' });
+    await time.run(200);
+    s.down = false;
+    void a.session.update({ car_id: 'hayate' });
+    await time.run(30_000);
+    expect(mine()).toMatchObject({ car_id: 'hayate', color: null, time_of_day: 'rain', accepts: true });
+    // the server says no: that is the end of it
+    s.refuses = 'update';
+    void a.session.update({ car_id: 'r34' });
+    await time.run(200);
+    s.calls = [];
+    await time.run(60_000);
+    expect(sent()).toEqual([]);
+  });
 });
 
 describe('asking for a battle', () => {

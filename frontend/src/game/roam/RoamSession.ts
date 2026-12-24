@@ -300,7 +300,12 @@ export class RoamSession {
       else {
         const send = this.wanted;
         this.wanted = null;
-        if (!(await this.act((p, code) => this.io.api.update(p, code, send)))) return false;
+        // (what gets no answer goes along with the next beat: the others would see the seat as it was for the whole stay)
+        const again = (e: unknown) => {
+          if (stay === this.stay && !isRefusal(e)) this.wanted = { ...send, ...this.wanted };
+          throw e;
+        };
+        if (!(await this.act((p, code) => this.io.api.update(p, code, send).catch(again)))) return false;
       }
     }
     return true;
@@ -598,7 +603,10 @@ export class RoamSession {
     this.beating = true;
     try {
       const world = await this.timed(() => this.io.api.beat(player, code, this.io.place()));
-      if (stay === this.stay) this.take(world);
+      if (stay === this.stay) {
+        this.take(world);
+        if (this.wanted) void this.update({});
+      }
     } catch (e) {
       if (stay === this.stay && (statusOf(e) === 403 || statusOf(e) === 404)) this.moving || this.lost();
       // (401: the pass has ended, nothing to come back with)
