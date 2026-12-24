@@ -797,6 +797,9 @@ def rot(axis, deg):
 
 # ---------------------------------------------------------------------------------------------------- everything built
 
+PAINTS = ('paint', 'accent')                                             # the live colours that carry the seams' texture
+
+
 class Soup:
     """parts as arrays: (node, material) → P, N, T, uv; `group` names what belongs together (its own object)"""
 
@@ -810,7 +813,7 @@ class Soup:
             uv = np.stack([np.ones(len(P)), seam_v(part.d)], 1) if uv is None else uv
         else:
             P, N, T = part
-            if uv is None and mat == 'paint':                      # clear of any seam
+            if uv is None and mat in PAINTS:                       # clear of any seam
                 uv = np.ones((len(P), 2))
         P, N, T = np.asarray(P, float), np.asarray(N, float), np.asarray(T, int)
         for m in ((False, True) if both else (mirror,)):
