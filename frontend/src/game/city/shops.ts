@@ -262,9 +262,9 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
   const { walls, solids, glows } = out, d = new Dice(l.seed * 131 + Math.round(f.L * 100) + 7), L = f.L, life = l.life, H = l.storey, n = l.storeys;
   if (life < 0.2 || n < 2 || l.front === FRONT.curtain || l.front === FRONT.siding || l.front === FRONT.school || l.front === FRONT.concrete) return;
   const homes = l.balcony, night = life > 0.55;
-  // ---- between the storeys, clear of the windows
-  if (!homes) for (let k = 1; k < Math.min(n, 7); k++) {
-    if (!d.chance(life * (k < 3 ? 0.5 : 0.28)) || L < 3.2) continue;
+  // ---- between the storeys, clear of the windows (over the ground floor hang the shops' own: `streetFront`)
+  if (!homes) for (let k = 2; k < Math.min(n, 7); k++) {
+    if (!d.chance(life * (k < 4 ? 0.5 : 0.28)) || L < 3.2) continue;
     const y = l.ground + (k - 1) * H - 0.42, h = Math.min(0.92, H * 0.3), half = Math.min(L / 2 - 0.25, h * 2.05), mid = d.range(half + 0.2, L - half - 0.2);
     if (half < 0.9 || y + h > top - 0.2) continue;
     // a long sign as over a shop, or a tenant's plate, half as long

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { CubeRenderTarget, NodeMaterial, QuadMesh } from 'three/webgpu';
-import { Break, Fn, If, Loop, cameraWorldMatrix, cos, cubeTexture, dot, float, fract, int, log2, max, min, renderGroup, select, sin, texture, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { Break, Fn, If, Loop, cameraWorldMatrix, cos, cubeTexture, dot, float, floor, fract, int, log2, max, min, renderGroup, select, sin, texture, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { GameRenderer } from './RenderHost';
 import { REFLECTION_LAYER } from './viewLayers';
+import { perObject } from './ownRefresh';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -329,7 +330,7 @@ const seen = (d: N, level: N): N => (read ??= cubeTexture(cubeTarget().texture, 
 
 /** how much of the probe a mesh mirrors: all of it near the middle, none far from it (its vehicle's place, `rootOf`) */
 export const probeShare = (rootOf: (object: THREE.Object3D) => THREE.Object3D | undefined): N =>
-  (uniform(0) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => {
+  perObject((object) => {
     const root = object ? (rootOf(object) ?? object) : null;
     if (!root || taken[0].w === 0) return 0;
     const e = root.matrixWorld.elements;
@@ -342,8 +343,8 @@ export const probeShare = (rootOf: (object: THREE.Object3D) => THREE.Object3D | 
  * of the distance seen where it points, three times. `start`: a first guess (the ground, where the ray goes down).
  */
 export function probeReach(P: N, D: N, start: N): N {
-  const t: N = float(start).toVar();
-  for (let k = 0; k < 3; k++) t.assign(reachAgain(P, D, t, float(1)));
+  const t: N = float(start).toVar(), from: N = P.toVar(), way: N = D.toVar(), range: N = { start: 0, end: 3, name: 'again', type: 'int', condition: '<' };
+  Loop(range, () => t.assign(reachAgain(from, way, t, float(1))));
   return t;
 }
 
@@ -437,57 +438,46 @@ export function probeLight(P: N, D: N, reach: N, level: N): N {
 /** the level of the cube whose texel is as wide as the GGX lobe of a surface of roughness `rough` */
 export const probeLevel = (rough: N): N => max(log2(max(rough.mul(rough), 1e-4)).add(Math.log2(SIZE) + 1.1), 0);
 
-/** Hammersley points for the lobe's samples: cos φ, sin φ, u */
-const lobe = (n: number) =>
-  Array.from({ length: n }, (_, i) => {
-    const phi = ((i + 0.5) / n) * Math.PI * 2;
-    let bits = i, v = 0, f = 0.5;
-    while (bits) {
-      v += f * (bits & 1);
-      bits >>= 1;
-      f /= 2;
-    }
-    return [Math.cos(phi), Math.sin(phi), Math.min(0.97, v + 0.5 / n)] as const;
-  });
-
 /**
  * The surroundings in a rough metal or paint: `taps` directions of the GGX lobe round the mirror direction, so that at
  * a flat angle the image is drawn out towards the viewer as it is on a real surface. `P` world, `V` to the viewer and
  * `M` the normal in the view's frame; `reach`: as far as the mirror direction's thing; `least`: the least blurred
  * level it may read (`probeTrace`); `spin` (0 … 1, `grain.ts`): turns the directions from pixel to pixel, where
  * the lobe is wide and what it shows has edges (a lit sign in a wet road came out as so many copies of itself); each
- * then has its own reach too, but where `fixed` is 1.
+ * then has its own reach too, but where `fixed` is 1. `taps`: at most 8 (three bits of the point's number are used).
+ * (A loop of the shader: written out sample by sample, the paints, lamps, glass and wet ground of one course took the
+ * page over a second longer to make.)
  */
 export function probeLobe(P: N, V: N, M: N, rough: N, reach: N, taps = 8, least: N = float(0), spin: N | null = null, fixed: N = float(0)): N {
   const a2: N = max(rough.mul(rough), 0.002).pow2().toVar();
   const X: N = select(M.y.abs().lessThan(0.9), vec3(0, 1, 0), vec3(1, 0, 0)).cross(M).normalize().toVar();
-  const Y: N = M.cross(X).toVar();
+  const Y: N = M.cross(X).toVar(), eye: N = V.toVar(), from: N = P.toVar(), far: N = float(reach).toVar(), finest: N = float(least).toVar();
   const sum: N = vec4(0).toVar();
-  if (spin) {
-    const angle: N = spin.mul(Math.PI * 2).toVar(), c: N = cos(angle).toVar(), s: N = sin(angle).toVar(), x: N = X.toVar();
-    X.assign(x.mul(c).add(Y.mul(s)));
-    Y.assign(Y.mul(c).sub(x.mul(s)));
-  }
-  for (const [c, s, v] of lobe(taps)) {
-    const u: N = spin ? min(fract(spin.add(v)), 0.97).toVar() : float(v);
+  // Hammersley's points: a full turn in even steps, and i / 2, 4, 8 … mirrored at the point
+  const turn = (Math.PI * 2) / taps, c = Math.cos(turn), s = Math.sin(turn);
+  const angle: N = (spin ? spin.mul(Math.PI * 2) : float(0)).add(turn / 2).toVar(), way: N = vec2(cos(angle), sin(angle)).toVar();
+  const range: N = { start: 0, end: taps, name: 'ray', type: 'int', condition: '<' };
+  Loop(range, ({ ray }: Record<string, N>) => {
+    const i: N = float(ray).toVar(), half = (n: number): N => fract(floor(i.div(n)).mul(0.5)).div(n);
+    const v: N = min(half(1).add(half(2)).add(half(4)).add(0.5 / taps), 0.97);
+    const u: N = (spin ? min(fract(spin.add(v)), 0.97) : v).toVar();
     const cos2: N = u.oneMinus().div(a2.sub(1).mul(u).add(1)).toVar();
-    const cosT: N = cos2.sqrt().toVar(), sinT: N = max(cos2.oneMinus(), 0).sqrt();
-    const H: N = X.mul(sinT.mul(c)).add(Y.mul(sinT.mul(s))).add(M.mul(cosT)).toVar();
-    const VH: N = max(dot(V, H), 0.02).toVar();
-    const L: N = H.mul(VH.mul(2)).sub(V).toVar();
+    const cosT: N = cos2.sqrt().toVar(), sinT: N = max(cos2.oneMinus(), 0).sqrt().toVar();
+    const H: N = X.mul(sinT.mul(way.x)).add(Y.mul(sinT.mul(way.y))).add(M.mul(cosT)).toVar();
+    const VH: N = max(dot(eye, H), 0.02).toVar();
+    const L: N = H.mul(VH.mul(2)).sub(eye).toVar();
     const w: N = max(dot(M, L), 0).toVar();
     If(w.greaterThan(0), () => {
       // (a sample stands for 1 / (n · pdf) of the sphere: the level whose texel is about as wide, half a level blurrier)
-      const k: N = cos2.mul(a2.sub(1)).add(1);
+      const k: N = cos2.mul(a2.sub(1)).add(1).toVar();
       const pdf: N = a2.div(k.mul(k).mul(Math.PI)).mul(cosT).div(VH.mul(4));
-      const level: N = log2(float((6 * SIZE * SIZE) / (4 * Math.PI * taps)).div(max(pdf, 1e-4))).mul(0.5).add(0.5).clamp(least, Math.log2(SIZE) - 1);
-      const dir: N = (cameraWorldMatrix as N).mul(vec4(L, 0)).xyz.normalize();
-      if (spin) {
-        const l: N = level.toVar(), d: N = dir.toVar();
-        sum.addAssign(vec4(probeLight(P, d, select(fixed.greaterThan(0), reach, reachAgain(P, d, reach, l)), l), 1).mul(w));
-      } else sum.addAssign(vec4(probeLight(P, dir, reach, level), 1).mul(w));
+      const level: N = log2(float((6 * SIZE * SIZE) / (4 * Math.PI * taps)).div(max(pdf, 1e-4))).mul(0.5).add(0.5).clamp(finest, Math.log2(SIZE) - 1).toVar();
+      const d: N = (cameraWorldMatrix as N).mul(vec4(L, 0)).xyz.normalize().toVar();
+      const reached: N = spin ? select(fixed.greaterThan(0), far, reachAgain(from, d, far, level)) : far;
+      sum.addAssign(vec4(probeLight(from, d, reached, level), 1).mul(w));
     });
-  }
+    way.assign(vec2(way.x.mul(c).sub(way.y.mul(s)), way.x.mul(s).add(way.y.mul(c))));
+  });
   return sum.rgb.div(max(sum.a, 1e-3));
 }
 

@@ -1,9 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { KIND, LEVEL, PER, RUN, SHEET, decodeRoads, decodeSheet, emptyTile, type Sheet } from '../format';
+import { latticeAt } from '../build';
+import { KIND, LEVEL, PER, POINTS, RUN, SHEET, decodeRoads, decodeSheet, emptyTile, type Sheet } from '../format';
 import { CLOSED } from './fleet';
-import { BAY, STAND, STRIPE, groundOf, park, strips } from './parking';
+import { BAY, STAND, STEEP, STRIPE, groundOf, park, strips } from './parking';
 import { courseOf, lanesOf } from './paths';
 
 /** a yard of 128 × 108 m south of a street, a building in its middle whose front looks at the street, a fence with a gate */
@@ -18,6 +19,12 @@ function yard(): Sheet {
   return { i: 0, j: 0, y: new Int16Array(0), tiles };
 }
 const each = (p: Float32Array, n = STAND) => Array.from({ length: p.length / n }, (_, k) => [...p.subarray(n * k, n * (k + 1))]);
+/** the same yard on other ground: `h` = its height (m) at a place */
+function on(h: (x: number, z: number) => number): Sheet {
+  const s = yard(), y = new Int16Array(POINTS * POINTS), step = SHEET / (POINTS - 1);
+  for (let j = 0; j < POINTS; j++) for (let i = 0; i < POINTS; i++) y[j * POINTS + i] = Math.round(100 * h(i * step, j * step));
+  return { ...s, y };
+}
 /** how deep two boxes of a car's size stand in each other (m; < 0 = clear) */
 function into(a: number[], b: number[]) {
   const dx = b[0] - a[0], dz = b[1] - a[1], half = [2.2, 0.85];
@@ -51,6 +58,19 @@ describe('parked vehicles', () => {
     expect(park(yard())).toEqual(p);
   });
 
+  it('leaves nobody on a slope or on a step of the ground', () => {
+    const level = park(yard()), count = (h: (x: number, z: number) => number) => park(on(h)).stands.length / STAND;
+    // (6 % is a yard like others; 10 % is none, whichever way it slopes)
+    expect(park(on((x) => 20 + 0.06 * x))).toEqual(level);
+    expect(park(on((_, z) => 20 - 0.06 * z))).toEqual(level);
+    expect([count((x) => 0.1 * x), count((_, z) => 0.1 * z), park(on((x) => 0.1 * x)).stripes.length]).toEqual([0, 0, 0]);
+    // a wall of a metre across the yard: on both sides of it, none over it, and no bay whose way in goes over it
+    const p = park(on((_, z) => (z < 90 ? 1 : 0))), cars = each(p.stands);
+    expect(cars.length).toBeGreaterThan(3);
+    for (const [, z] of cars) expect(z < 87.6 || z > 92.4).toBe(true);
+    for (const [, az, , bz] of each(p.stripes, STRIPE)) expect(Math.min(az, bz) > 90 || Math.max(az, bz) < 88.1).toBe(true);
+  });
+
   it('leaves out what cannot be reached, and what lies under a bridge', () => {
     const s = yard(), t = s.tiles[0]!;
     t.runs[0].pts = [0, 2050, 12800, 2050];
@@ -71,6 +91,8 @@ describe.runIf(existsSync(`${PACK}index.json`))('parked vehicles in the town of 
       const sheet = decodeSheet(read(`${name}.bin`)), g = groundOf(sheet), p = park(sheet, roads, shut), cars = each(p.stands);
       all += cars.length;
       for (const [x, z, a] of cars) {
+        const h = (f: number, r: number) => latticeAt(sheet.y, x - sheet.i * SHEET + Math.sin(a) * f + Math.cos(a) * r, z - sheet.j * SHEET + Math.cos(a) * f - Math.sin(a) * r), fl = h(1.3, 0.75), fr = h(1.3, -0.75), rl = h(-1.3, 0.75), rr = h(-1.3, -0.75);
+        expect(Math.max(Math.abs(fl + fr - rl - rr) / 5.2, Math.abs(fl + rl - fr - rr) / 3), `the slope at ${x},${z}`).toBeLessThan(STEEP + 0.01);
         const kinds = new Set<number>();
         for (const f of [-2, -1, 0, 1, 2]) for (const s of [-0.7, 0, 0.7]) kinds.add(g[Math.floor((z - sheet.j * SHEET + Math.cos(a) * f - Math.sin(a) * s) * 2) * SHEET * 2 + Math.floor((x - sheet.i * SHEET + Math.sin(a) * f + Math.cos(a) * s) * 2)]);
         expect(kinds.size, `${x},${z}: ${[...kinds]}`).toBe(1);

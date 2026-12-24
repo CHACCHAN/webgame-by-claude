@@ -13,6 +13,8 @@ import { token } from './marks';
 
 /** where the map's data come from: shown wherever a map is (docs/SHINJUKU.md §1), and in About */
 export const MAP_CREDIT = '出典：国土交通省 PLATEAU（https://www.mlit.go.jp/plateau/）・国土地理院 標高タイルを加工して作成 ／ © OpenStreetMap contributors';
+/** … and, short enough for its corner, in every photograph of the town (`ui/photo/`) */
+export const PHOTO_CREDIT = '出典：国土交通省 PLATEAU・国土地理院標高タイルを加工／© OpenStreetMap contributors';
 /** … and that it is a game's: nobody may take it for the ward's own */
 export const MAP_NOTE = 'ゲーム用に作った地図です。実際の道路・施設とは異なるところがあります。';
 
@@ -280,7 +282,8 @@ export class TownMap {
   private rails(g: CanvasRenderingContext2D, index: CityFiles['index'], x0: number, z0: number, size: number, scale: number) {
     g.beginPath();
     for (const t of index.tracks) {
-      if (!t.main) continue;
+      // (not those in a tunnel)
+      if (!t.main || t.level < 0) continue;
       let near = false;
       for (let n = 0; n < t.pts.length && !near; n += 3) near = t.pts[n] > x0 - 200 && t.pts[n] < x0 + size + 200 && t.pts[n + 1] > z0 - 200 && t.pts[n + 1] < z0 + size + 200;
       if (!near) continue;

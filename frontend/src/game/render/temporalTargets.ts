@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BlendMode, type Node, type NodeBuilder } from 'three/webgpu';
-import { Fn, cameraProjectionMatrix, luminance, modelViewMatrix, mrt, output, positionLocal, positionPrevious, uniform, varying, vec3, vec4, velocity } from 'three/tsl';
+import { Fn, cameraProjectionMatrix, luminance, modelViewMatrix, mrt, output, positionLocal, positionPrevious, renderGroup, uniform, varying, vec3, vec4, velocity } from 'three/tsl';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -8,9 +8,17 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  * three.js' motion vector worked out per vertex as far as it goes: its own multiplies three pairs of matrices in
  * every fragment. (And by a matrix of the shader's own that is made where it is first asked for: a material that
  * asked for it inside a branch had it zero outside, `rainBeads.ts`.) The node keeps its matrices and their updates.
+ * The projection is one value for the whole picture (`renderGroup`): three.js puts it into every object's own block,
+ * and each of them was sent anew whenever the lens moved, that is at every change of speed.
  */
+const lenses = new WeakMap<THREE.Matrix4, N>();
+const lens = (m: THREE.Matrix4): N => {
+  let node = lenses.get(m);
+  if (!node) lenses.set(m, (node = (uniform(m) as N).setGroup(renderGroup)));
+  return node;
+};
 (velocity as N).setup = function (this: N) {
-  const projection: N = this.projectionMatrix === null ? cameraProjectionMatrix : uniform(this.projectionMatrix);
+  const projection: N = this.projectionMatrix === null ? cameraProjectionMatrix : lens(this.projectionMatrix);
   const now: N = varying(projection.mul((modelViewMatrix as N).mul(vec4(positionLocal, 1))).xyw);
   const before: N = varying(this.previousProjectionMatrix.mul(this.previousCameraViewMatrix.mul(this.previousModelWorldMatrix.mul(vec4(positionPrevious, 1)))).xyw);
   return now.xy.div(now.z).sub(before.xy.div(before.z));

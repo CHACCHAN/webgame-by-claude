@@ -6,7 +6,7 @@
 // Lengths are whole centimetres (decimetres where said), places are measured from their tile's north-west corner
 // (+x east, +z south, as everywhere in the game).
 
-export const FORMAT = 1;
+export const FORMAT = 3;
 export const TILE = 128;
 export const SHEET = 512;
 /** tiles along a sheet's side */
@@ -17,8 +17,11 @@ export const POINTS = SHEET / LATTICE + 1;
 /** one step of a stored height (cm) */
 const STEP_Y = 2;
 
-/** what the ground is made of */
-export const KIND = { road: 0, pavement: 1, island: 2, lot: 3, green: 4, wood: 5, dirt: 6, gravel: 7, ballast: 8, water: 9, void: 10, tarred: 11, site: 12, tiled: 13, earth: 14, air: 15 } as const;
+/**
+ * What the ground is made of. `wall`: the top of a wall between two streets or tracks at different heights; `void`:
+ * open over an underpass; `air`: where a deck ends over what lies below it, `void` there: where it meets the ground
+ */
+export const KIND = { road: 0, pavement: 1, island: 2, lot: 3, green: 4, wood: 5, dirt: 6, gravel: 7, ballast: 8, water: 9, void: 10, tarred: 11, site: 12, tiled: 13, earth: 14, air: 15, wall: 17 } as const;
 /** the ground round the buildings, by what covers it: concrete, asphalt, slabs or tiles, earth and gravel */
 export const isLot = (kind: number) => kind === KIND.lot || kind === KIND.tarred || kind === KIND.tiled || kind === KIND.earth;
 
@@ -28,6 +31,11 @@ export interface Border {
   closed: boolean;
   /** x, z (cm) */
   pts: number[];
+  /**
+   * Where the ground steps, or lies too near a step for the lattice to say how high it is: the height of what lies on
+   * the left and on the right at each point (cm over the sea, without what the kinds stand above the land)
+   */
+  y?: number[];
 }
 
 /** one wall of a building, by the outline's points i → i + 1 */
@@ -193,6 +201,91 @@ export const RUN = {
   fence: 3,
 } as const;
 
+/** a lattice point where a floor is not */
+export const NONE = -32768;
+/** the points of a tile's height lattice along its side */
+export const SIDE_POINTS = TILE / LATTICE + 1;
+/** what a floor is: a street's bridge, the expressway's viaduct, a railway bridge, a road in an open cut, one in a tunnel */
+export const FLOOR = { street: 0, viaduct: 1, rail: 2, open: 3, tunnel: 4 } as const;
+/**
+ * A second ground over or under the first: a bridge's deck, an underpass' road. Made like the ground itself, from
+ * borders between kinds (`air` round its edge, `void` where it meets the ground or another floor: both carry the same
+ * heights there) and a lattice of heights.
+ */
+export interface Floor {
+  /** FLOOR */
+  t: number;
+  /** its number in the city: the same in every tile it runs through */
+  id: number;
+  mid: number;
+  borders: Border[];
+  /** painted on this floor alone (the expressway's lines) */
+  lines: Line[];
+  /** SIDE_POINTS² heights (cm), NONE where it does not reach */
+  y: Int16Array;
+}
+/**
+ * A piece of a bridge, a tunnel or a railway: `p` its numbers, `pts` its points x, z, y (cm; y over the sea). It is in
+ * the tile of its first point (long ones are cut at the tiles' sides), its other points may lie beyond.
+ */
+export interface Part {
+  t: number;
+  p: number[];
+  pts: number[];
+}
+export const PART = {
+  /** a column from its foot to its head (two points); p = heading (1/256 turns), 0 round or 1 square, its width across the road and along it (dm), 0 concrete or 1 in a jacket of steel, 1 = it stands on the asphalt, on a base of its own */
+  pier: 0,
+  /** the beam on top of columns, from end to end along its upper edge; p = its width (dm), its depth at the ends and where it is deepest (dm), where that is (0 … 255 along it), 0 concrete or 1 steel */
+  beam: 1,
+  /** a girder along a deck, its line the upper edge; p = 0 steel box, 1 steel plate, 2 concrete, 3 a truss' or trough's side plate, its width and depth (dm), its paint (GIRDER_PAINT) */
+  girder: 2,
+  /** a lamp; p = heading of its arm, 0 on a viaduct's edge; or, over the middle of a tunnel's road: heading of the road, 1, half that road's width (dm), known to the tiles beside its own too */
+  lamp: 3,
+  /** an expansion joint across a floor, from edge to edge; p = the floor's id */
+  joint: 4,
+  /** a barrier between the two directions; p = 0 concrete, 1 a steel rail; its height (dm) */
+  barrier: 5,
+  /**
+   * the front of a tunnel, or of two side by side: the middle between its outer walls at the mouths' line; p = heading
+   * into the tunnel, how deep the portal is (dm; 0: it stands right under the edge of the street above), then per opening
+   * from where to where it goes to the right of that middle (dm) and how much higher its road lies than the point (cm).
+   * Known to every tile some of its daylight reaches
+   */
+  portal: 6,
+  /** a sign with the clearance over the road, its middle; p = heading (it faces that way), the clearance (dm) */
+  clearance: 7,
+  /** a track's rails, the points their upper edge between them; p = gauge (cm), 1 = on a bridge */
+  rails: 8,
+  /** a mast of the overhead line, foot; p = heading across the tracks, its height (dm), 0 a pole, 1 a lattice */
+  mast: 9,
+  /** what holds the wires over the tracks, from end to end: p = 0 a tube between two masts, 1 a lattice, 2 the bracket of a single mast (its first point); then per wire where it hangs (0 … 255 along it), how far below it the contact wire is (1/20 m) and how far over that the messenger wire (cm) */
+  span: 10,
+  /** overhead wire along a track: the contact wire's points; p = 1 with a messenger wire: then per point how far over it that is (cm); 0 the contact wire alone (a tram's) */
+  wire: 11,
+  /** a platform: rows across it, each its left and its right edge; p = 1 where a track runs along the left edges, the right ones, 1 with a roof, the platform's whole length (dm), then per row how far along it is (dm) */
+  platform: 12,
+  /** where a road ends at a tunnel that is not open: its middle; p = heading of the way out (what closes it faces that way), half the road's width (dm), the height of the wall behind (dm; 0: none, there it is barriers only) */
+  closed: 13,
+  /**
+   * where a ramp comes down its sides are walls: the line of its middle from the wall across its open end to where it
+   * lies on the ground; p = the floor's id, how far it reaches left and right of that way (dm), 1 = with the wall across
+   */
+  bank: 14,
+  /** how a bridge's edges are closed (EDGE); p = the floor's id, which; its point says nothing */
+  edge: 15,
+  /** noise panels on the wall along a viaduct's edge (the deck on the left of the line); p = their height over the road (dm), 1 = the topmost metre lets the light through */
+  screen: 16,
+  /** the drums before the nose of a ramp; p = heading of the traffic that comes towards them */
+  nose: 17,
+  /** a sign over the expressway's lanes, its post at the deck's edge; p = heading it faces, index into the city's guide signs, 0 the whole board of that cell, 1 its upper one, 2 its lower one */
+  guide: 18,
+  /** where tracks go into a tunnel: the middle of its front, at the rails' height; p = heading into it, then per opening from where to where it goes to the right of that middle (dm) and how much higher its rails lie than the point (cm) */
+  burrow: 19,
+} as const;
+/** what closes the edges of a bridge: a wall with a rail on it, railings, a wall with a net on it (over tracks) */
+export const EDGE = { wall: 0, railings: 1, net: 2 } as const;
+
 export interface Tile {
   /** the kind of ground in its middle: what a tile without borders is made of */
   mid: number;
@@ -203,8 +296,10 @@ export interface Tile {
   glyphs: Glyph[];
   props: Prop[];
   runs: Run[];
+  floors: Floor[];
+  parts: Part[];
 }
-export const emptyTile = (mid = KIND.lot as number): Tile => ({ mid, borders: [], buildings: [], lines: [], bars: [], glyphs: [], props: [], runs: [] });
+export const emptyTile = (mid = KIND.lot as number): Tile => ({ mid, borders: [], buildings: [], lines: [], bars: [], glyphs: [], props: [], runs: [], floors: [], parts: [] });
 
 export interface Sheet {
   i: number;
@@ -302,11 +397,30 @@ export class Reader {
   }
 }
 
+const many = <T>(r: Reader, f: () => T): T[] => {
+  const n = r.u(), out = new Array<T>(n);
+  for (let i = 0; i < n; i++) out[i] = f();
+  return out;
+};
+function writeBorder(w: Writer, b: Border) {
+  w.u8(b.left | (b.closed ? 64 : 0) | (b.y ? 128 : 0)), w.u8(b.right), w.points(b.pts);
+  if (!b.y) return;
+  // (the left side from point to point, the right one as its step from the left)
+  for (let i = 0, last = 0, step = 0; i < b.y.length; i += 2) w.s(b.y[i] - last), w.s(b.y[i + 1] - b.y[i] - step), (last = b.y[i]), (step = b.y[i + 1] - b.y[i]);
+}
+function readBorder(r: Reader): Border {
+  const k = r.u8(), right = r.u8(), pts = r.points(), b: Border = { left: k & 63, right, closed: (k & 64) !== 0, pts };
+  if (!(k & 128)) return b;
+  b.y = new Array<number>(pts.length);
+  for (let i = 0, l = 0, step = 0; i < pts.length; i += 2) (b.y[i] = l += r.s()), (b.y[i + 1] = l + (step += r.s()));
+  return b;
+}
+
 // ---- a sheet
 function writeTile(w: Writer, t: Tile) {
   w.u8(t.mid);
   w.u(t.borders.length);
-  for (const b of t.borders) w.u8((b.left << 4) | b.right), w.u8(b.closed ? 1 : 0), w.points(b.pts);
+  for (const b of t.borders) writeBorder(w, b);
   w.u(t.buildings.length);
   for (const b of t.buildings) {
     w.u8((b.use << 4) | (b.build << 1) | (b.roofs.length ? 1 : 0));
@@ -321,12 +435,7 @@ function writeTile(w: Writer, t: Tile) {
       for (const v of r.y) w.s(v - y), (y = v);
     }
   }
-  w.u(t.lines.length);
-  for (const l of t.lines) {
-    w.u8(l.colour | (l.level << 1) | (l.on ? 8 : 0)), w.u(l.width);
-    if (l.on) w.u(l.on), w.u(l.off), w.u(l.phase);
-    w.points(l.pts);
-  }
+  writeLines(w, t.lines);
   w.u(t.bars.length);
   for (const b of t.bars) w.u8((b.zebra ? 1 : 0) | (b.level << 1)), w.s(b.x), w.s(b.z), w.u8(b.a), w.u(b.w), w.u(b.l);
   w.u(t.glyphs.length);
@@ -335,18 +444,50 @@ function writeTile(w: Writer, t: Tile) {
   for (const p of t.props) w.u8((p.t << 2) | p.level), w.s(p.x), w.s(p.z), w.u8(p.a), w.u(p.p);
   w.u(t.runs.length);
   for (const r of t.runs) w.u8((r.t << 2) | r.level), w.u(r.p), w.points(r.pts);
+  w.u(t.floors.length);
+  for (const f of t.floors) {
+    w.u8(f.t), w.u(f.id), w.u8(f.mid), w.u(f.borders.length);
+    for (const b of f.borders) writeBorder(w, b);
+    writeLines(w, f.lines);
+    // (runs without heights and with them in turn; a height as its step from what its neighbours before make likely)
+    const n = SIDE_POINTS, { y } = f;
+    for (let k = 0, on = false; k < y.length; on = !on) {
+      let e = k;
+      while (e < y.length && (y[e] !== NONE) === on) e++;
+      w.u(e - k);
+      if (on) for (let q = k; q < e; q++) w.s(y[q] - guess(y, q, n));
+      k = e;
+    }
+  }
+  w.u(t.parts.length);
+  for (const p of t.parts) {
+    w.u8(p.t), w.u(p.p.length);
+    for (const v of p.p) w.s(v);
+    w.u(p.pts.length / 3);
+    for (let i = 0; i < p.pts.length; i++) w.s(p.pts[i] - (i > 2 ? p.pts[i - 3] : 0));
+  }
 }
-const many = <T>(r: Reader, f: () => T): T[] => {
-  const n = r.u(), out = new Array<T>(n);
-  for (let i = 0; i < n; i++) out[i] = f();
-  return out;
+function writeLines(w: Writer, lines: Line[]) {
+  w.u(lines.length);
+  for (const l of lines) {
+    w.u8(l.colour | (l.level << 1) | (l.on ? 8 : 0)), w.u(l.width);
+    if (l.on) w.u(l.on), w.u(l.off), w.u(l.phase);
+    w.points(l.pts);
+  }
+}
+const readLines = (r: Reader): Line[] => many(r, () => {
+  const k = r.u8(), width = r.u(), dash = (k & 8) !== 0;
+  const on = dash ? r.u() : 0, off = dash ? r.u() : 0, phase = dash ? r.u() : 0;
+  return { colour: k & 1, width, on, off, phase, level: (k >> 1) & 3, pts: r.points() };
+});
+/** a floor's height as the ones before it make it likely: the plane through three of them, else the nearest */
+const guess = (y: Int16Array, k: number, n: number) => {
+  const l = k % n ? y[k - 1] : NONE, u = k >= n ? y[k - n] : NONE, c = k % n && k >= n ? y[k - n - 1] : NONE;
+  return l !== NONE && u !== NONE && c !== NONE ? l + u - c : l !== NONE ? l : u !== NONE ? u : 0;
 };
 function readTile(r: Reader): Tile {
   const mid = r.u8();
-  const borders = many(r, () => {
-    const k = r.u8(), closed = r.u8() === 1;
-    return { left: k >> 4, right: k & 15, closed, pts: r.points() };
-  });
+  const borders = many(r, () => readBorder(r));
   const buildings = many(r, () => {
     const k = r.u8(), storeys = r.u(), base = r.s(), height = r.u(), town = r.u(), ring = r.points(), walls: Wall[] = [];
     for (let i = 0; i < ring.length / 2; i++) {
@@ -360,11 +501,7 @@ function readTile(r: Reader): Tile {
     }) : [];
     return { ring, base, height, storeys, use: k >> 4, build: (k >> 1) & 3, town, walls, roofs };
   });
-  const lines = many(r, () => {
-    const k = r.u8(), width = r.u(), dash = (k & 8) !== 0;
-    const on = dash ? r.u() : 0, off = dash ? r.u() : 0, phase = dash ? r.u() : 0;
-    return { colour: k & 1, width, on, off, phase, level: (k >> 1) & 3, pts: r.points() };
-  });
+  const lines = readLines(r);
   const bars = many(r, () => {
     const k = r.u8();
     return { zebra: (k & 1) === 1, x: r.s(), z: r.s(), a: r.u8(), w: r.u(), l: r.u(), level: k >> 1 };
@@ -381,7 +518,22 @@ function readTile(r: Reader): Tile {
     const k = r.u8(), p = r.u();
     return { t: k >> 2, p, level: k & 3, pts: r.points() };
   });
-  return { mid, borders, buildings, lines, bars, glyphs, props, runs };
+  const floors = many(r, (): Floor => {
+    const t = r.u8(), id = r.u(), mid = r.u8(), borders = many(r, () => readBorder(r)), lines = readLines(r), n = SIDE_POINTS, y = new Int16Array(n * n).fill(NONE);
+    for (let k = 0, on = false; k < y.length; on = !on) {
+      const e = k + r.u();
+      if (e > y.length) throw new Error('a floor reaches beyond its tile');
+      if (on) for (; k < e; k++) y[k] = r.s() + guess(y, k, n);
+      k = e;
+    }
+    return { t, id, mid, borders, lines, y };
+  });
+  const parts = many(r, (): Part => {
+    const t = r.u8(), p = many(r, () => r.s()), pts = new Array<number>(3 * r.u());
+    for (let i = 0; i < pts.length; i++) pts[i] = r.s() + (i > 2 ? pts[i - 3] : 0);
+    return { t, p, pts };
+  });
+  return { mid, borders, buildings, lines, bars, glyphs, props, runs, floors, parts };
 }
 
 export function encodeSheet(s: Sheet): Uint8Array {
@@ -584,17 +736,6 @@ export function decodeRoads(b: Uint8Array): Roads {
   return { names, nodes, streets, controllers };
 }
 
-/** a group of joined bridge decks (metres from the city's origin) */
-export interface Deck {
-  x0: number;
-  z0: number;
-  x1: number;
-  z1: number;
-  /** as a tile's borders, from (x0, z0) */
-  borders: Border[];
-  /** the streets it carries (indices into `Roads.streets`) */
-  streets: number[];
-}
 export interface Under {
   name: string;
   /** x, z, y (m) every 2 m */
@@ -623,12 +764,19 @@ export interface CityIndex {
   towns: { name: string; x: number; z: number; r: number }[];
   /** the ward's border (m) */
   border: number[][];
-  decks: Deck[];
   under: Under[];
   tracks: Track[];
   lines: string[];
   /** guide signs over the road: the place each way out leads to, the number of the road ahead (国道20, 都道305), the junction's name */
-  guides: { ahead?: string; left?: string; right?: string; route?: string; name?: string }[];
+  guides: {
+    ahead?: string;
+    left?: string;
+    right?: string;
+    route?: string;
+    name?: string;
+    /** an expressway's, white on green; none: the board as above, two: two low boards in one cell ("name|what|how far or an arrow") */
+    fast?: string[];
+  }[];
   /** the junctions with a name on their signals: the controllers (`Roads.controllers`) of each */
   crossings: Record<string, number[]>;
   /** stations, parks, shrines, public buildings, streets: names for the map and for finding (m; a long street has more than one) */

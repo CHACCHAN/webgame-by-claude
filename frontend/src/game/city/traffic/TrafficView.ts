@@ -5,10 +5,11 @@ import {
   saturate, select, sin, smoothstep, step, texture, textureLoad, uniform, uniformArray, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { lightTransmission } from '../../render/atmosphere';
-import { citySky } from '../../render/cityLight';
+import { trafficSky } from '../../render/cityLight';
 import { DRAW_ORDER } from '../../render/drawOrder';
+import { LAMP_GLINT } from '../../render/lampFieldNode';
 import { TRAFFIC_LAMP_GAIN, TRAFFIC_PARTS, loadTrafficModels, trafficModel, trafficShell, type TrafficModel } from '../../render/trafficModels';
-import { VEHICLE_SHADE, measureCar, shadeWeight, type ShadeBody, type ShadeBox } from '../../render/vehicleShade';
+import { measureCar, shadeWeight, type ShadeBody, type ShadeBox } from '../../render/vehicleShade';
 import { CASTER_LAYER } from '../../render/viewLayers';
 import { wetness } from '../../render/weather';
 import type { MovingLamps } from '../../render/wetRoad';
@@ -20,6 +21,7 @@ import { roll } from './timetable';
 import type { Parked } from './Parked';
 import { LAY, MODE, type Build, type Car } from './Traffic';
 import { COLUMNS, CORNERS, FACES, PX, PY, corner, readWrap, size, texel, triangles, type Wrap } from './wrap';
+import { asset } from '../../../files';
 
 /**
  * Draws the town's vehicles: whatever `Traffic.shown` holds, and those that stand parked. A vehicle is a record of
@@ -47,9 +49,11 @@ const ROOM = 32;
 const GROUND = 240, AHEAD = 16;
 /** m: … nor the dark under one that is parked beyond this */
 const DARK = 80;
+/** the shade of so many (by the quality's detail), and so near (m), is worked out by the road itself: a loop in every pixel of it, `vehicleShade.ts` (0.3 ms each in a queue at 1080p); the others have that dark patch */
+const SHADED = [2, 2, 3, 3], SHADED_TO = 60;
 
 /** the lamps as they are drawn (live numbers for a probe): glare of head lamps, tail lamps, brake lights, indicators; light on the road; the dark under a vehicle */
-export const LAMPS = { head: 2.1, tail: 0.75, brake: 2.6, blink: 1.7, pool: 0.055, red: 0.03, under: 0.74, behind: 1.6 };
+export const LAMPS = { head: 2.1, tail: 0.75, brake: 2.6, blink: 1.7, pool: 0.055, red: 0.03, under: 0.95, behind: 1.6 };
 
 export interface TownModels {
   models: TrafficModel[];
@@ -60,7 +64,7 @@ export interface TownModels {
 /** What the view needs: the kinds' models and their pictures from afar. */
 export async function loadTownModels(fleet: readonly Kind[]): Promise<TownModels> {
   const ids = fleet.map((k) => k.id as CarId), get = async (file: string) => {
-    const res = await fetch(`/models/traffic/${file}`);
+    const res = await fetch(asset(`/models/traffic/${file}`));
     if (!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error(`/models/traffic/${file}: ${res.status}`);
     return res;
   };
@@ -107,23 +111,26 @@ const shining = (skin: N, front: N, lens: N): N => skin.mul(mix(vec3(0.39, 0.04,
 /** … and under other lamps, in part the reflector behind it */
 const GLASS = 0.3;
 
-/** the whole model: vertex colours, wheels that turn */
+/** the whole model: vertex colours, wheels that turn, pop-up lamps that are down while they are off */
 class NearMaterial extends Shell {
   protected readonly shine: N;
   constructor() {
     super({ side: THREE.DoubleSide, clearcoatRoughness: 0.06 });
     this.name = 'town-car';
-    // finish: paint, glass or bright metal, the rest, lens; wheel: its middle, 1 = turns, 2 = turns and is steered
+    this.userData.lampGlint = LAMP_GLINT;
+    // finish: paint, glass or bright metal, the rest, lens; wheel: its middle, 1 = turns, 2 = turns and is steered;
+    // 3 = no wheel but a pop-up lamp's pod: the angle that closes it (it is modelled raised), its axis' y and z
     const finish = data('carFinish'), wheel = data('carWheel');
     this.positionNode = Fn((builder: NodeBuilder) => {
-      const a: N = at.w.mul(step(0.5, wheel.w)).toVar(), b: N = fwd.w.mul(step(1.5, wheel.w)).toVar(), ca: N = cos(a).toVar(), sa: N = sin(a).toVar(), cb: N = cos(b).toVar(), sb: N = sin(b).toVar();
+      const pod: N = step(2.5, wheel.w).toVar(), down: N = wheel.x.mul(float(1).sub(heads));
+      const a: N = mix(at.w.mul(step(0.5, wheel.w)), down, pod).toVar(), b: N = fwd.w.mul(step(1.5, wheel.w).sub(pod)).toVar(), ca: N = cos(a).toVar(), sa: N = sin(a).toVar(), cb: N = cos(b).toVar(), sb: N = sin(b).toVar();
       const spin = (v: N): N => {
         const y: N = v.y.mul(ca).sub(v.z.mul(sa)), z: N = v.y.mul(sa).add(v.z.mul(ca)).toVar();
         return vec3(v.x.mul(cb).add(z.mul(sb)), y, z.mul(cb).sub(v.x.mul(sb)));
       };
       const p: N = spin(positionLocal.sub(wheel.xyz)).add(wheel.xyz).toVar(), n: N = spin(normalLocal).toVar();
       // (the body nods and leans on its springs, the wheels stay on the road)
-      p.y.addAssign(p.z.mul(more.x).add(p.x.mul(more.y)).mul(step(wheel.w, 0.5)));
+      p.y.addAssign(p.z.mul(more.x).add(p.x.mul(more.y)).mul(step(wheel.w, 0.5).add(pod)));
       normalLocal.assign(turned(n));
       if (builder.renderer.getMRT()?.has('velocity')) positionPrevious.assign(before(p));
       return now(p);
@@ -137,7 +144,7 @@ class NearMaterial extends Shell {
     this.roughnessNode = vary(finish.x.mul(0.42).add(finish.y.mul(0.16)).add(finish.z.mul(0.72)).add(finish.w.mul(0.2))).mul(float(1).sub(wet.mul(0.25))) as never;
     this.clearcoatNode = vary(finish.x) as never;
     this.emissiveNode = skin.mul(fromBehind(attribute('normal', 'vec3'), positionGeometry.y)) as never;
-    this.aoNode = citySky() as never;
+    this.aoNode = trafficSky() as never;
   }
 }
 
@@ -147,6 +154,7 @@ class WrapMaterial extends Shell {
   constructor(shape: THREE.Texture, picture: THREE.Texture, rows: number) {
     super({ side: THREE.DoubleSide });
     this.name = 'town-car-far';
+    this.userData.lampGlint = LAMP_GLINT;
     const place: N = data('wrapAt'), which: N = int(kind.add(0.5)), row = (k: number): N => (textureLoad(shape, ivec2(int(place.x.add(0.5)), which.mul(2).add(k)) as N) as N).xyz;
     this.positionNode = Fn((builder: NodeBuilder) => {
       const p: N = row(0).toVar();
@@ -158,7 +166,8 @@ class WrapMaterial extends Shell {
     const spot: N = vary(vec2(column.mul(PX).add(place.y).div(2 * COLUMNS * PX), line.mul(4 * PY).add(place.z).div(rows * 4 * PY)));
     const c: N = texture(picture, spot).toVar(), m: N = texture(picture, spot.add(vec2(0.5, 0))).toVar(), rest: N = saturate(float(1).sub(m.r).sub(m.g).sub(m.b));
     const tint: N = vary(paint);
-    const skin: N = c.rgb.mul(c.rgb).mul(mix(vec3(1), tint.xyz, m.r));
+    // (the picture is black where there is paint)
+    const skin: N = c.rgb.mul(c.rgb).add(tint.xyz.mul(m.r));
     // (`place.w`: 0 at the tail … 1 at the nose)
     const front: N = vary(vec2(step(0.5, place.w), mix(tails, heads, step(0.5, place.w))));
     this.shine = shining(skin.mul(TRAFFIC_LAMP_GAIN), front.x, m.b.mul(front.y));
@@ -167,7 +176,7 @@ class WrapMaterial extends Shell {
     this.emissiveNode = skin.mul(fromBehind(row(1), row(0).y)) as never;
     // (paint with its clear coat in one lobe)
     this.roughnessNode = m.r.mul(0.26).add(m.g.mul(0.16)).add(rest.mul(0.72)).add(m.b.mul(0.2)) as never;
-    this.aoNode = citySky() as never;
+    this.aoNode = trafficSky() as never;
   }
 }
 
@@ -243,11 +252,12 @@ export class TrafficView {
   // the time of day
   private lampsOn = 1;
   private rain = 0;
-  /** how much of their lamps' light shows on the road (little by day) */
+  /** how much of their lamps' light shows on the road: none by day (ten lux in a street that has thousands) */
   private shows = 1;
 
   /** `near`: where the nearest vehicles are listed for their shade on the ground */
-  constructor(fleet: readonly Kind[], files: TownModels, shadows: boolean, private readonly near: ShadeBody[]) {
+  constructor(fleet: readonly Kind[], files: TownModels, { detail, shadows }: { detail: number; shadows: boolean }, private readonly near: ShadeBody[]) {
+    this.shaded = SHADED[Math.min(3, Math.max(0, detail))];
     // (the garage's camera knows the name: traffic does not stand in its way)
     this.group.name = 'traffic';
     const { models, wrap, picture } = files, material = new NearMaterial(), row = fleet.map((k) => wrap.ids.indexOf(k.id));
@@ -289,7 +299,7 @@ export class TrafficView {
     return b;
   }
 
-  /** the shell with each corner's finish, and which wheel it belongs to */
+  /** the shell with each corner's finish, and which wheel or pop-up lamp it belongs to */
   private nearGeometry(m: TrafficModel, k: Kind) {
     const g = trafficShell(m), p = (g.getAttribute('position') as THREE.BufferAttribute).clone(), at = g.getAttribute('normal'), n = p.count, finish = new Uint8Array(n * 4), wheel = new Float32Array(n * 4), r = wheelOf(k);
     let i = 0;
@@ -303,11 +313,14 @@ export class TrafficView {
       const y = p.getY(i) - r, z = p.getZ(i) - foot.z;
       if (Math.abs(p.getX(i) - foot.x) < halfWidth + 0.035 && y * y + z * z < (r + 0.006) ** 2) wheel.set([foot.x, r, foot.z, w < 2 ? 2 : 1], 4 * i);
     });
+    const { pods } = m;
+    if (pods) for (i = 0; i < n; i++) if (pods.on[i]) wheel.set([pods.closed, pods.y, pods.z, 3], 4 * i);
     g.setAttribute('carFinish', new THREE.BufferAttribute(finish, 4, true));
     g.setAttribute('carWheel', new THREE.BufferAttribute(wheel, 4));
-    const boxes = measureCar(new THREE.Mesh(g, new THREE.MeshBasicMaterial()))?.map(({ center, half }) => ({ center, half }) as Omit<ShadeBox, 'node'>) ?? [];
-    if (boxes[0] && m.tyres.length === 4) boxes[0].tyres = m.tyres;
-    this.boxes.push(boxes);
+    // (one box a car and not its body and its roof: the road works out every box for every lamp near it, and the roofs
+    // were half of that, 0.8 ms in a queue at 1080p; the top of the one is where its shadow is as long as the two's behind the car)
+    const [body, roof] = measureCar(new THREE.Mesh(g, new THREE.MeshBasicMaterial())) ?? [], up = 0.35 * (roof?.half.y ?? 0);
+    this.boxes.push(body ? [{ center: body.center.setY(body.center.y + up), half: body.half.setY(body.half.y + up), tyres: m.tyres.length === 4 ? m.tyres : undefined }] : []);
     return g;
   }
 
@@ -350,12 +363,15 @@ export class TrafficView {
     const pick = (list: N[]): N => list.reduce((s, v, i) => s.add(v.mul(step(i - 0.5, row).mul(step(row, i + 0.5)))), float(0));
     const z: N = pick([box.y.sub(1.7), box.y, box.x, ...LAY.map((m) => box.x.add(m))]).toVar(), half: N = pick([box.z.add(0.9), box.z.add(0.9), box.z.add(0.9), float(2.7), float(4.7), float(6.6)]).toVar();
     const l: N = pick([land[0].x, land[0].z, land[1].x, land[1].z, land[2].x, land[2].z]), r: N = pick([land[0].y, land[0].w, land[1].y, land[1].w, land[2].y, land[2].w]), x: N = side.mul(half).toVar();
-    const flat = (v: N): N => normalize(vec3(v.x, 0, v.z)), P: N = at.xyz.add(flat(left).mul(x)).add(flat(fwd).mul(z)).add(vec3(0, l.add(r).mul(0.5).add(l.sub(r).mul(0.5).mul(x)).add(0.025), 0)).toVar();
-    // (towards the eye along the line of sight: the picture is the same, the road does not hide it)
-    mat.positionNode = P.add(cameraPosition.sub(P).mul(0.004));
+    const flat = (v: N): N => normalize(vec3(v.x, 0, v.z)), P: N = at.xyz.add(flat(left).mul(x)).add(flat(fwd).mul(z)).add(vec3(0, l.add(r).mul(0.5).add(l.sub(r).mul(0.5).mul(x)).add(0.005), 0)).toVar();
+    // Towards the eye along the line of sight until it is 7 cm higher: the picture is the same, and the road does not hide
+    // it (its long triangles lie up to 4 cm over or under the ground the vehicles stand on: what lay 2 cm up was gone there).
+    const eye: N = cameraPosition.sub(P);
+    mat.positionNode = P.add(eye.mul(min(float(0.07).div(max(eye.y, 0.5)), 0.12)));
     const q: N = vary(vec2(x, z)), size: N = vary(box), clear: N = vary(lightTransmission(P)), lv: N = vary(vec3(heads, tails, under));
     const dx: N = abs(q.x).sub(size.z.sub(0.22)), dz: N = max(q.y.sub(size.x.sub(0.25)), size.y.add(0.25).sub(q.y)), d: N = max(vec2(dx, dz), 0).length().add(min(max(dx, dz), 0));
-    const dark: N = smoothstep(0.62, -0.3, d).mul(level('under')).mul(lv.z);
+    // (as the road works it out for the nearest: dark up to the outline, d = 0.22, and a faint band beside it)
+    const dark: N = mix(smoothstep(1.1, 0.2, d).mul(0.22), 1, smoothstep(0.6, 0.15, d)).mul(level('under')).mul(lv.z);
     // (`size.w`: m to the one before it, who stands in the light)
     const t: N = max(q.y.sub(size.x), 0), wide: N = t.mul(0.2).add(0.72), side2: N = q.x.div(wide).toVar(), beam: N = exp(side2.mul(side2).negate()).mul(smoothstep(0.4, 3.2, t)).mul(smoothstep(15, 8, t)).mul(smoothstep(size.w.add(0.1), size.w.sub(0.9), t)).div(t.mul(t).mul(0.02).add(1));
     const b: N = max(size.y.sub(q.y), 0), red: N = exp(q.x.mul(q.x).mul(-1.1)).mul(smoothstep(0.02, 0.3, b)).mul(smoothstep(1.7, 0.7, b));
@@ -402,7 +418,7 @@ export class TrafficView {
 
   /** the time of day: lamps by night and in the rain, a few by day */
   dress(p: { lampsOn: number; rain: number }) {
-    (this.lampsOn = p.lampsOn), (this.rain = p.rain), (this.shows = p.lampsOn > 0.5 || p.rain > 0.5 ? 1 : 0.22);
+    (this.lampsOn = p.lampsOn), (this.rain = p.rain), (this.shows = p.lampsOn > 0.5 || p.rain > 0.5 ? 1 : 0);
   }
 
   /** A frame: `seconds` = the clock everybody shares (the indicators' beat). */
@@ -484,15 +500,16 @@ export class TrafficView {
   }
 
   private readonly nearest: Car[] = [];
-  /** the nearest eight for `vehicleShade.ts` */
+  private readonly shaded: number;
+  /** the nearest ones for `vehicleShade.ts` */
   private shade(cars: readonly Car[]) {
-    const { nearest, near, shades } = this;
+    const { nearest, near, shades, shaded } = this;
     nearest.length = near.length = 0;
-    for (const c of cars) if (c.far < VEHICLE_SHADE.far && !Number.isNaN(c.y)) {
+    for (const c of cars) if (c.far < SHADED_TO && !Number.isNaN(c.y)) {
       let k = nearest.length;
-      if (k === 10 && nearest[9].far <= c.far) continue;
+      if (k === shaded && nearest[k - 1].far <= c.far) continue;
       while (k > 0 && nearest[k - 1].far > c.far) k--;
-      nearest.splice(k, 0, c), nearest.length > 10 && nearest.pop();
+      nearest.splice(k, 0, c), nearest.length > shaded && nearest.pop();
     }
     for (const [c, s] of shades) if (!nearest.includes(c)) (s.car = null), shades.delete(c), this.spare.push(s);
     for (const c of nearest) {

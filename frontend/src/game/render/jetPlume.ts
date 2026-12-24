@@ -5,6 +5,7 @@ import {
   modelWorldMatrixInverse, positionGeometry, positionLocal, positionWorld, sin, smoothstep, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { lightTransmission } from './atmosphere';
+import { plainValue } from './ownRefresh';
 
 export interface FlameState {
   ab: number;
@@ -21,9 +22,9 @@ const RESIDUAL = 1.08;
 
 const state = (o: THREE.Object3D | null) => o?.userData.flame as FlameState | undefined;
 // The same nodes serve both engines, all aircraft and every showing of them.
-const power = uniform(0).onObjectUpdate(({ object }) => state(object)?.ab ?? 0);
-const dry = uniform(0).onObjectUpdate(({ object }) => state(object)?.mil ?? 0);
-const time = uniform(0).onObjectUpdate(({ object }) => state(object)?.time ?? 0);
+const power = plainValue(uniform(0)).onObjectUpdate(({ object }) => state(object)?.ab ?? 0);
+const dry = plainValue(uniform(0)).onObjectUpdate(({ object }) => state(object)?.mil ?? 0);
+const time = plainValue(uniform(0)).onObjectUpdate(({ object }) => state(object)?.time ?? 0);
 
 // At military power only the pipe and its immediate vicinity glow.
 // Collapse the proxy entirely for parked or stopped engines.

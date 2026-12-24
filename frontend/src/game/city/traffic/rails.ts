@@ -26,6 +26,8 @@ export interface Line {
   stops: Stop[];
 }
 
+/** (`** 2` may differ in the last bit from one engine to the next) */
+const sq = (x: number) => x * x;
 const at = (x: number, z: number, stay = 30): Stop => ({ x, z, stay });
 const TAKADANOBABA = at(-525, -1432), YOYOGI = at(-741, 1801);
 /** The JR's lines through the town. (The Seibu, Odakyu and Keio lines wait for a train of theirs: none is run that is not.) */
@@ -82,7 +84,7 @@ interface Walk {
 function outward(p: number[], last: boolean): [number, number] {
   const n = p.length, a = last ? n - 3 : 0, d = last ? -3 : 3;
   let b = a + d;
-  while (b + d >= 0 && b + d < n && (p[b] - p[a]) ** 2 + (p[b + 1] - p[a + 1]) ** 2 < 100) b += d;
+  while (b + d >= 0 && b + d < n && sq(p[b] - p[a]) + sq(p[b + 1] - p[a + 1]) < 100) b += d;
   const x = p[a] - p[b], z = p[a + 1] - p[b + 1], l = Math.sqrt(x * x + z * z) || 1;
   return [x / l, z / l];
 }
@@ -95,7 +97,7 @@ function join(w: Walk, q: Piece, last: boolean) {
     const k = 3 * (last ? n - 1 - i : i);
     if (i === 0 && w.pts.length) continue;
     w.pts.push(q.pts[k], q.pts[k + 1], q.pts[k + 2]);
-    w.on.push(q.level > 0 ? 1 : 0);
+    w.on.push(q.level > 0 ? 1 : q.level < 0 ? 2 : 0);
   }
   const e = 3 * (last ? 0 : n - 1);
   w.end = [q.pts[e], q.pts[e + 1], q.pts[e + 2]];
@@ -108,7 +110,7 @@ function onward(w: Walk, pieces: Piece[]): boolean {
   for (const q of pieces) for (const last of [false, true]) {
     if (q.used) continue;
     const k = last ? q.pts.length - 3 : 0;
-    if ((q.pts[k] - w.end[0]) ** 2 + (q.pts[k + 1] - w.end[1]) ** 2 > JOIN * JOIN) continue;
+    if (sq(q.pts[k] - w.end[0]) + sq(q.pts[k + 1] - w.end[1]) > JOIN * JOIN) continue;
     const [ox, oz] = outward(q.pts, last), d = -(ox * w.dx + oz * w.dz);
     if (d > most) (most = d), (best = q), (turned = last);
   }
@@ -129,7 +131,7 @@ function miss(w: Walk, q: Piece, last: boolean) {
 /** across a gap: a curve that leaves and arrives as the tracks do */
 function over(w: Walk, q: Piece, last: boolean) {
   const k = last ? q.pts.length - 3 : 0, [x0, z0, y0] = w.end, x1 = q.pts[k], z1 = q.pts[k + 1], y1 = q.pts[k + 2], [ox, oz] = outward(q.pts, last);
-  const d = Math.sqrt((x1 - x0) ** 2 + (z1 - z0) ** 2), n = Math.ceil(d / STEP);
+  const d = Math.sqrt(sq(x1 - x0) + sq(z1 - z0)), n = Math.ceil(d / STEP);
   for (let i = 1; i <= n; i++) {
     const t = i / n, a = t * t * (3 - 2 * t), b = t * (1 - t) * (1 - t) * d, c = t * t * (t - 1) * d;
     w.pts.push(x0 + (x1 - x0) * a + w.dx * b - ox * c, z0 + (z1 - z0) * a + w.dz * b - oz * c, y0 + (y1 - y0) * t);
@@ -145,7 +147,7 @@ export function sew(tracks: readonly Track[], names: readonly string[], line: Pi
   for (let n = 0; n < 2; n++) {
     let best: Piece | null = null, turned = false, near = 200 * 200;
     for (const q of pieces) for (const last of [false, true]) {
-      const k = last ? q.pts.length - 3 : 0, d = (q.pts[k] - line.from[0]) ** 2 + (q.pts[k + 1] - line.from[1]) ** 2;
+      const k = last ? q.pts.length - 3 : 0, d = sq(q.pts[k] - line.from[0]) + sq(q.pts[k + 1] - line.from[1]);
       if (!q.used && d < near) (near = d), (best = q), (turned = last);
     }
     if (!best) return [];
@@ -179,7 +181,7 @@ function even(p: number[], on: number[]): Pick<Way, 'p' | 'on'> {
   const out: number[] = [p[0], p[1], p[2]], kind: number[] = [on[0]];
   let left = STEP;
   for (let i = 3; i < p.length; i += 3) {
-    let x = p[i - 3], z = p[i - 2], y = p[i - 1], d = Math.sqrt((p[i] - x) ** 2 + (p[i + 1] - z) ** 2);
+    let x = p[i - 3], z = p[i - 2], y = p[i - 1], d = Math.sqrt(sq(p[i] - x) + sq(p[i + 1] - z));
     while (d >= left) {
       const f = left / d;
       (x += (p[i] - x) * f), (z += (p[i + 1] - z) * f), (y += (p[i + 2] - y) * f), (d -= left), (left = STEP);
@@ -225,14 +227,14 @@ function time(line: Line, dir: number, w: Pick<Way, 'p' | 'on'>): Way {
   const stops = line.stops.map((q) => {
     let best = 0, d = Infinity;
     for (let i = 0; i < n; i++) {
-      const e = (p[3 * i] - q.x) ** 2 + (p[3 * i + 1] - q.z) ** 2;
+      const e = sq(p[3 * i] - q.x) + sq(p[3 * i + 1] - q.z);
       if (e < d) (d = e), (best = i);
     }
     return { s: best * STEP, stay: q.stay, d };
   }).filter((q) => q.d < 80 * 80 && q.s > half * STEP && q.s < (n - 1 - half) * STEP).sort((a, b) => a.s - b.s).map(({ s, stay }) => ({ s, stay }));
   for (const q of stops) v[q.s / STEP] = 0;
-  for (let i = 1; i < n; i++) v[i] = Math.min(v[i], Math.sqrt(v[i - 1] ** 2 + 2 * START * STEP));
-  for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * BRAKE * STEP));
+  for (let i = 1; i < n; i++) v[i] = Math.min(v[i], Math.sqrt(sq(v[i - 1]) + 2 * START * STEP));
+  for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(sq(v[i + 1]) + 2 * BRAKE * STEP));
   // (`t`: when it comes to a place; where it stands it leaves `stay` later)
   for (let i = 1; i < n; i++) t[i] = t[i - 1] + (stops.find((q) => q.s === (i - 1) * STEP)?.stay ?? 0) + (2 * STEP) / (v[i - 1] + v[i]);
   return { line, dir, p, on, v, t, stops, offset: 0 };
@@ -248,7 +250,7 @@ export function railways(tracks: readonly Track[], names: readonly string[], lin
     const [a, b] = both, k = 3 * (a.on.length >> 1), x = a.p[k], z = a.p[k + 1], dx = a.p[k + 3] - x, dz = a.p[k + 4] - z;
     let d = Infinity, side = 0;
     for (let q = 0; q < b.p.length; q += 3) {
-      const e = (b.p[q] - x) ** 2 + (b.p[q + 1] - z) ** 2;
+      const e = sq(b.p[q] - x) + sq(b.p[q + 1] - z);
       if (e < d) (d = e), (side = (b.p[q] - x) * -dz + (b.p[q + 1] - z) * dx);
     }
     const ways = side > 0 ? [time(line, 0, a), time(line, 1, round(b))] : [time(line, 0, b), time(line, 1, round(a))];
@@ -319,3 +321,71 @@ export function spot(w: Way, s: number, out: Float64Array, o = 0) {
 }
 /** what is under it: 0 ballast, 1 a bridge, 2 a tunnel or a station */
 export const under = (w: Way, s: number) => w.on[Math.max(0, Math.min(w.on.length - 1, Math.round(s / STEP)))];
+
+/** a train as it is heard: the part of it that is nearest */
+export interface Heard {
+  /** the same for as long as it runs */
+  id: number;
+  x: number;
+  z: number;
+  /** m from the listener to that part, m/s */
+  d: number;
+  v: number;
+  /** 1: that part is on a bridge */
+  bridge: number;
+  /** m its front is past the joint of the rails that is nearest to that part */
+  past: number;
+  cars: number;
+}
+/** m from one joint of the rails to the next */
+const RAIL = 25;
+const _e = new Float64Array(6);
+/** The trains within `reach` m of somebody that are not under the ground (`deep`: by way and place), the nearest first; how many. */
+export function heard(ways: readonly Way[], list: readonly Train[], deep: readonly Uint8Array[], eye: { x: number; y: number; z: number }, reach: number, out: Heard[]): number {
+  let n = 0;
+  for (const t of list) {
+    const w = ways[t.way], half = (w.line.cars * CAR) / 2, long = (w.on.length - 1) * STEP;
+    spot(w, t.s, _e);
+    if (Math.hypot(_e[0] - eye.x, _e[1] - eye.z) > reach + half) continue;
+    let d = reach, s = -1;
+    for (let a = Math.max(0, t.s - half), end = Math.min(long, t.s + half); a < end; a += CAR / 2) {
+      if (deep[t.way][Math.round(a / STEP)]) continue;
+      const b = Math.min(end, a + CAR / 2);
+      spot(w, a, _e), spot(w, b, _e, 3);
+      const dx = _e[3] - _e[0], dz = _e[4] - _e[1], f = Math.max(0, Math.min(1, ((eye.x - _e[0]) * dx + (eye.z - _e[1]) * dz) / (dx * dx + dz * dz || 1)));
+      const e = Math.hypot(_e[0] + dx * f - eye.x, _e[1] + dz * f - eye.z, _e[2] + (_e[5] - _e[2]) * f - eye.y);
+      if (e < d) (d = e), (s = a + (b - a) * f);
+    }
+    if (s < 0) continue;
+    const h = (out[n] ??= { id: 0, x: 0, z: 0, d: 0, v: 0, bridge: 0, past: 0, cars: 0 });
+    spot(w, s, _e);
+    (h.id = 1 + t.way + ways.length * (t.k % 65536)), (h.x = _e[0]), (h.z = _e[1]), (h.d = d), (h.v = t.v), (h.bridge = under(w, s) === 1 ? 1 : 0), (h.past = t.s + half - RAIL * Math.round(s / RAIL)), (h.cars = w.line.cars);
+    // (they are few: each is put into its place among them)
+    for (let k = n++; k > 0 && out[k - 1].d > h.d; k--) (out[k] = out[k - 1]), (out[k - 1] = h);
+  }
+  return n;
+}
+
+/** the bodies' clock is so much faster or slower than the real one while it is off; further off than this (s) it jumps */
+const EASE = 0.15, LOST = 0.4;
+/**
+ * The moment the trains' bodies stand at: it runs with the physics' steps and only eases after the frames' clock. A frame
+ * is now one step and now eight; bodies that followed the frames went at several times the train's speed in some steps,
+ * and whoever they met flew off at that (a tank at 280 km/h, 15 m high).
+ */
+export class Steady {
+  time = NaN;
+  private due = NaN;
+  /** A frame at `now` (s of the shared clock). True: the bodies are put where the trains are now, at once (`free`: there are none yet). */
+  frame(now: number, free: boolean): boolean {
+    this.due = now;
+    if (!free && Math.abs(now - this.time) < LOST) return false;
+    this.time = now;
+    return true;
+  }
+  /** a step of the physics */
+  step(dt: number): number {
+    this.due += dt;
+    return (this.time += dt + Math.min(EASE * dt, Math.max(-EASE * dt, this.due - this.time - dt)));
+  }
+}

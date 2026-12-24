@@ -26,6 +26,7 @@ import { useSpeech } from '../../store/voice';
 import { VoiceOffer, VoiceStatus } from './VoiceOffer';
 import { openTown } from '../roam/link';
 import { preloadCluster } from '../hud/meters/VehicleCluster';
+import { asset } from '../../files';
 
 const TIPS = [
   'ブレーキで荷重を前に移し、ステアを切りながらアクセルを踏むとリアが流れ出します。',
@@ -78,12 +79,15 @@ export function BootLog() {
   );
 }
 
+/** (invisible when the file is absent) */
+const KEY_ART = `url(${asset('/img/keyart.webp')})`;
+
 export function BootScreen() {
   const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
   return (
     <div className="screen boot">
       <video className="boot-video" src="/video/loading_loop.mp4" poster="/video/loading_poster.webp" autoPlay muted loop playsInline />
-      <div className="boot-art" />
+      <div className="boot-art" style={{ backgroundImage: KEY_ART }} />
       <div className="boot-mark">
         <div className="logo-kanji">峠</div>
         <div className="logo-sub">TOUGE NOCTURNE</div>
@@ -276,7 +280,7 @@ export function Portrait({ src, className = '' }: { src: string; className?: str
   const [ok, setOk] = useState(true);
   return (
     <div className={`portrait ${className} ${ok ? '' : 'missing'}`}>
-      {ok ? <img src={src} alt="" onError={() => setOk(false)} draggable={false} /> : <div className="silhouette" />}
+      {ok ? <img src={asset(src)} alt="" onError={() => setOk(false)} draggable={false} /> : <div className="silhouette" />}
     </div>
   );
 }
@@ -386,7 +390,7 @@ function CourseRun({ id }: { id: CourseId }) {
     };
   }, [id, lost]);
   return (
-    <div className="crs-run" ref={box} style={{ backgroundImage: `url(${COURSES[id].art})` }}>
+    <div className="crs-run" ref={box} style={{ backgroundImage: `url(${asset(COURSES[id].art)})` }}>
       {!lost && <video src={filmFile(id, 'mp4')} poster={filmFile(id, 'jpg')} muted loop playsInline autoPlay={moving} preload={moving ? 'auto' : 'none'} onError={() => setFailed(id)} />}
       {!lost && <span className="run-cap">CPU ドライバーの走行</span>}
     </div>
@@ -508,7 +512,7 @@ export function CourseLoadingScreen() {
   const host = !!room && room.host_id === useOnline.getState().player?.id;
   return (
     <div className="screen boot course-loading">
-      <div className="boot-art" style={{ backgroundImage: `url(${c.art}), url(/img/keyart.webp)` }} />
+      <div className="boot-art" style={{ backgroundImage: `url(${asset(c.art)}), ${KEY_ART}` }} />
       {/* the course gathers out of grains as it is built (ui/fx/Cloud.tsx) */}
       <div className="cl-relief" data-cloud={`course:${c.id}`} data-cloud-fill={(0.15 + 0.85 * progress).toFixed(2)} aria-hidden />
       <div className="boot-mark">

@@ -3,7 +3,9 @@
 //   FONTS=<dir> node tools/city/boards.cjs [out dir]     (default public/textures/city) → boards.webp, boards-1k.webp and
 //   src/game/city/boards.json (what is on which cell; a test compares it with the index)
 // The signs are those of the Japanese order (道路標識令): 108 (方面及び方向: the places the ways out lead to, white on blue,
-// Latin letters under the characters, the number of the road ahead on its marker) and 114 (主要地点: blue on white).
+// Latin letters under the characters, the number of the road ahead on its marker) and 114 (主要地点: blue on white), and
+// the expressway's in white on green (`fast`: like 108, or two low boards in a cell: a ramp's name with 出口 and how far it
+// is or the arrow to it, or where the way straight on leads).
 // The readings are in `romaji.json`. FONTS holds the unpacked npm package @fontsource/m-plus-rounded-1c (SIL Open Font
 // License 1.1), as for `signs.cjs`.
 const fs = require('node:fs');
@@ -16,8 +18,8 @@ if (!FONTS) {
   process.exit(1);
 }
 const index = JSON.parse(fs.readFileSync(path.join(__dirname, '../../public/city/shinjuku/index.json'), 'utf8')), ROMAJI = require('./romaji.json');
-const guides = index.guides.map(({ ahead, left, right, route }) => ({ ahead, left, right, route })), names = Object.keys(index.crossings);
-const missing = [...new Set(guides.flatMap((g) => [g.ahead, g.left, g.right]).filter((n) => n && !ROMAJI.places[n])), ...names.filter((n) => !ROMAJI.crossings[n])];
+const guides = index.guides.map(({ ahead, left, right, route, fast }) => ({ ahead, left, right, route, fast })), names = Object.keys(index.crossings);
+const missing = [...new Set(guides.flatMap((g) => [g.ahead, g.left, g.right, ...(g.fast ?? []).map((t) => t.split('|')[0])]).filter((n) => n && !ROMAJI.places[n])), ...names.filter((n) => !ROMAJI.crossings[n])];
 if (missing.length) {
   console.error(`romaji.json has no reading for: ${missing.join(' ')}`);
   process.exit(1);
@@ -30,7 +32,7 @@ function draw({ guides, names, ROMAJI }) {
   const S = 2048, canvas = document.createElement('canvas');
   canvas.width = canvas.height = S;
   const g = canvas.getContext('2d');
-  const BLUE = '#0b4b9c', WHITE = '#f4f6f6', KANJI = '800 100px "M PLUS Rounded 1c"', LATIN = '700 100px "M PLUS Rounded 1c"';
+  const BLUE = '#0b4b9c', GREEN = '#0b6b46', WHITE = '#f4f6f6', KANJI = '800 100px "M PLUS Rounded 1c"', LATIN = '700 100px "M PLUS Rounded 1c"';
   g.fillStyle = BLUE, g.fillRect(0, 0, S, S);
 
   /** a line of text `h` high (its characters, not what hangs below), as wide as it is or squeezed into `w`, its middle at x; y = its foot */
@@ -41,10 +43,31 @@ function draw({ guides, names, ROMAJI }) {
   };
   const poly = (pts, fill) => ((g.fillStyle = fill), g.beginPath(), pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))), g.closePath(), g.fill());
 
+  /** a low board of the expressway, 360 × 117 cm: name, what, how far or the arrow */
+  const low = (t) => {
+    const [name, what, note] = t.split('|'), way = { '↖': [-1, -1], '↗': [1, -1], '↑': [0, -1] }[note], right = note === '↗';
+    g.beginPath(), g.rect(0, 0, 360, 117.4), g.clip(), g.fillStyle = GREEN, g.fillRect(0, 0, 360, 118);
+    g.strokeStyle = WHITE, g.lineWidth = 3.4, g.beginPath(), g.roundRect(5, 5, 350, 107, 11), g.stroke();
+    // (the arrow stands on the side it points to)
+    if (way) {
+      const l = Math.hypot(...way), [dx, dy] = way.map((v) => v / l), x = right ? 316 : 44, y = 60, bar = 7.5;
+      const at = (f, r) => [x + dx * f - dy * r, y + dy * f + dx * r];
+      poly([at(-34, -bar), at(8, -bar), at(8, bar), at(-34, bar)], WHITE), poly([at(38, 0), at(6, -23), at(6, 23)], WHITE);
+    }
+    const from = way && !right ? 84 : 18, to = way && right ? 276 : 342, box = what ? 74 : 0, far = way ? 0 : 92, x = (from + to - box - far) / 2, w = to - from - box - far - 12;
+    text(name, x, 66, 40, w, KANJI, WHITE), text(ROMAJI.places[name], x, 94, 16, w, LATIN, WHITE);
+    if (box) {
+      const bx = to - far - box + 3;
+      g.fillStyle = WHITE, g.beginPath(), g.roundRect(bx, 24, 66, 70, 6), g.fill(), text(what, bx + 33, 62, 29, 58, KANJI, GREEN), text('EXIT', bx + 33, 85, 14, 56, LATIN, GREEN);
+    }
+    if (far) text(note, to - 42, 78, 34, 84, LATIN, WHITE);
+  };
   guides.forEach((s, i) => {
     // a board of 360 × 235 cm; everything on it in cm
     g.save(), g.translate((i % 9) * 227, Math.floor(i / 9) * 148);
     g.beginPath(), g.rect(0, 0, 227, 148), g.clip(), g.scale(227 / 360, 148 / 235);
+    if (s.fast?.length) return s.fast.forEach((t, k) => (g.save(), g.translate(0, k * 117.5), low(t), g.restore())), g.restore();
+    if (s.fast) g.fillStyle = GREEN, g.fillRect(0, 0, 360, 235);
     g.strokeStyle = WHITE, g.lineWidth = 3.4, g.beginPath(), g.roundRect(5, 5, 350, 225, 12), g.stroke();
     const cx = 180, cy = 146, bar = 13;
     // the arrows: the way one comes from, and the ways on
@@ -95,7 +118,7 @@ function draw({ guides, names, ROMAJI }) {
   page.on('pageerror', (e) => (console.error(e.stack), (process.exitCode = 1)));
   await page.goto(`file://${page0}`);
   // (the font comes in pieces by range of characters: all that are drawn have to be there before)
-  const chars = [...new Set([...guides.flatMap((s) => Object.values(s).filter(Boolean)), ...names, ...Object.values(ROMAJI).flatMap((r) => Object.values(r)), '国道都道東京地下鉄入口Subway0123456789'].join(''))].join('');
+  const chars = [...new Set([...guides.flatMap((s) => Object.values(s).flat().filter(Boolean)), ...names, ...Object.values(ROMAJI).flatMap((r) => Object.values(r)), '国道都道東京地下鉄入口出SubwayEXITm0123456789'].join(''))].join('');
   await page.evaluate(async (t) => {
     for (const w of [700, 800]) if (!(await document.fonts.load(`${w} 40px "M PLUS Rounded 1c"`, t)).length) throw new Error('no font');
   }, chars);
@@ -105,5 +128,5 @@ function draw({ guides, names, ROMAJI }) {
   fs.mkdirSync(OUT, { recursive: true });
   for (const [name, url] of [['boards', p.big], ['boards-1k', p.small]]) fs.writeFileSync(path.join(OUT, `${name}.webp`), Buffer.from(url.split(',')[1], 'base64'));
   fs.writeFileSync(path.join(__dirname, '../../src/game/city/boards.json'), `{\n  "guides": [\n${guides.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ],\n  "crossings": ${JSON.stringify(names)}\n}\n`);
-  console.log(`${guides.length} guide signs, ${names.length} plates; ${['boards', 'boards-1k'].map((f) => `${f} ${(fs.statSync(path.join(OUT, `${f}.webp`)).size / 1e3).toFixed(0)} kB`).join(', ')}`);
+  console.log(`${guides.length} guide signs (${guides.filter((s) => s.fast).length} of the expressway), ${names.length} plates; ${['boards', 'boards-1k'].map((f) => `${f} ${(fs.statSync(path.join(OUT, `${f}.webp`)).size / 1e3).toFixed(0)} kB`).join(', ')}`);
 })();

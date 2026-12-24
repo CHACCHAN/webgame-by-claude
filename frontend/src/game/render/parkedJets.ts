@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { placementBounds } from './sceneryBounds';
+import { asset } from '../../files';
 
 /**
  * The aircraft parked on Edwards' apron, from the fighters' own models (scenery: seen from 30 m to a few hundred).
@@ -51,7 +52,7 @@ async function load() {
   const { MeshoptDecoder } = await import('three/examples/jsm/libs/meshopt_decoder.module.js');
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const gltf = await loader.loadAsync(`/models/jets/${PARKED_FILE}`);
+  const gltf = await loader.loadAsync(asset(`/models/jets/${PARKED_FILE}`));
   parkedStats.fetchMs = Math.round(performance.now() - t0);
   const t1 = performance.now();
   gltf.scene.updateMatrixWorld(true);

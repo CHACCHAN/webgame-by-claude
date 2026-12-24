@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, TempNode, type NodeBuilder } from 'three/webgpu';
 import { Fn, If, cameraViewMatrix, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, select, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import { LAND, groundLight, type Preset } from './Environment';
+import { cityOpen } from './cityLight';
 import { LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type FieldLamp, type LampField } from './lampField';
 import { lampPool } from './lampFieldNode';
 import { wetness } from './weather';
@@ -10,6 +11,7 @@ import { reflectLandscape } from './landscape';
 import { coatLobe } from './coatLobe';
 import { rainOnCoat } from './rainBeads';
 import { skyRadiance } from './sky';
+import { plainValue } from './ownRefresh';
 import { paintNodes } from './paintFlakes';
 import { probeDiffuse, probeLevel, probeLight, probeLobe, probeReach, probeShare, probing } from './reflectionProbe';
 
@@ -101,7 +103,7 @@ const _n = new THREE.Vector3(), _o = new THREE.Vector3();
  * point its wheels stand on (`onCarsGround`). A mesh nobody spoke for has its ground far below, which mirrors as
  * land in the haze.
  */
-const groundPlane: N = (uniform(new THREE.Vector4(0, 1, 0, 1e4)) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => {
+const groundPlane: N = plainValue(uniform(new THREE.Vector4(0, 1, 0, 1e4)) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => {
   const root = object ? roots.get(object) : undefined;
   if (!root) return NO_CAR;
   const e = root.matrixWorld.elements;
@@ -115,7 +117,7 @@ const groundPlane: N = (uniform(new THREE.Vector4(0, 1, 0, 1e4)) as N).onObjectU
 const NO_AXIS = new THREE.Vector3(0, 0, 1);
 const axes = new WeakMap<THREE.Object3D, THREE.Vector3>();
 /** the vehicle's length (+Z of its root, world), along which its panels curve least (`onCarsGround`) */
-const lengthAxis: N = (uniform(new THREE.Vector3(0, 0, 1)) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => {
+const lengthAxis: N = plainValue(uniform(new THREE.Vector3(0, 0, 1)) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => {
   const root = object ? roots.get(object) : undefined;
   if (!root) return NO_AXIS;
   const e = root.matrixWorld.elements;
@@ -195,8 +197,8 @@ class Shared {
   /** a lamp's light to all sides (colour × candela) and the strength of the pool under it, as the lamp field has them now */
   readonly lampLight: N;
   readonly beam: N;
-  readonly at: N = uniformArray(nearAt);
-  readonly tint: N = uniformArray(nearTint);
+  readonly at: N = uniformArray(nearAt).setGroup(renderGroup);
+  readonly tint: N = uniformArray(nearTint).setGroup(renderGroup);
   readonly pmrem = new WeakMap<THREE.Texture, N>();
   /** how much of the probe's cube the vehicle mirrors (0 … 1, per object); null: the game has none (below quality ultra) */
   readonly share: N = probing() ? probeShare((o) => roots.get(o)) : null;
@@ -250,7 +252,8 @@ class SurroundingsNode extends TempNode {
     if (!env) return vec3(0);
     let node = this.s.pmrem.get(env);
     if (!node) this.s.pmrem.set(env, (node = pmremTexture(env)));
-    return node;
+    // (it is the open sky: little of that is left in a tunnel)
+    return node.mul(cityOpen(positionWorld).mul(0.8).add(0.2));
   }
 
   override setup(builder: NodeBuilder): N {

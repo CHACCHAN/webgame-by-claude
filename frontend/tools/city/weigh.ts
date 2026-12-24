@@ -17,7 +17,7 @@ if (!places.length) places.push([-600, 660], [870, 0], [-1750, -880], [-1630, 11
 const read = (name: string) => new Uint8Array(gunzipSync(readFileSync(path.join(PACK, name))));
 const towns = (JSON.parse(readFileSync(path.join(PACK, 'index.json'), 'utf8')) as { towns: { name: string }[] }).towns.map((t) => lifeOf(t.name)), tops = decodeTops(read('tops.bin')), sheets = new Map<string, Sheet>();
 const bytes = (b: Buffers) => Object.values(b.attributes).reduce((s, a) => s + a.array.byteLength, b.index.byteLength);
-const PARTS = ['ground', 'walls', 'solids', 'tall', 'little'] as const;
+const PARTS = ['ground', 'walls', 'solids', 'tall', 'little', 'wires'] as const;
 console.log(`${'place'.padEnd(14)} tiles  median ms  worst   ${PARTS.map((p) => p.padEnd(16)).join('')}rest kB   all kB`);
 for (const [x, z] of places) {
   const ms: number[] = [], kb = PARTS.map(() => 0), tri = PARTS.map(() => 0);

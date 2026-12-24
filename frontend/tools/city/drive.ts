@@ -1,9 +1,13 @@
 // Drives vehicles along the free mode's streets without a browser: does the ground carry them, what do kerbs, bridges
 // and underpasses do to them, do they get stuck?
 //   npx tsx tools/city/drive.ts [vehicles] [--km=2] [--kmh=60] [--from=x,z] [--seed=1] [--pack=<dir>] [--log] [--trace=<g>]
+//   npx tsx tools/city/drive.ts [vehicles] --structures [--kmh=60] [--near=x,z,r] [--workers=8]
 // A vehicle follows the road network, keeping left, turning at every few junctions. Printed: distance, mean speed, the
 // hardest knocks (g, upwards on the body), the share of time with a wheel in the air, contacts with walls, places
 // where it hung. --trace: the steps round the first knocks harder than that, wheel by wheel.
+// --structures: instead over every bridge, along every viaduct and through every underpass, from the street before it to
+// the street after it, in `--workers` processes (~0.55 GB each); the ways on which something went wrong are named.
+import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,6 +50,11 @@ class Tiles {
   heightAt(x: number, z: number) {
     const i = Math.floor(x / SHEET), j = Math.floor(z / SHEET), s = this.sheet(`${i}_${j}`);
     return s ? latticeAt(s.y, x - i * SHEET, z - j * SHEET) : null;
+  }
+  /** whether the town is built there */
+  built(x: number, z: number) {
+    const i = Math.floor(x / TILE), j = Math.floor(z / TILE), a = Math.floor(i / PER), b = Math.floor(j / PER);
+    return !!this.sheet(`${a}_${b}`)?.tiles[(j - b * PER) * PER + (i - a * PER)];
   }
   round(x: number, z: number, r = 90) {
     for (let j = Math.floor((z - r) / TILE); j <= Math.floor((z + r) / TILE); j++) for (let i = Math.floor((x - r) / TILE); i <= Math.floor((x + r) / TILE); i++) {
@@ -107,14 +116,52 @@ function dice(seed: number) {
   return () => ((s = Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x9e3779b9), ((s ^= s >>> 13) >>> 0) / 4294967296);
 }
 
-/** a way through the network, x, z …, on the left lane */
-function stroll(g: Roads, from: [number, number], metres: number, seed: number): { line: [number, number][]; names: string[] } {
-  const rnd = dice(seed), at = g.nodes.map(() => [] as { s: number; away: boolean }[]);
+type Step = { s: number; away: boolean };
+/** a place on a way: x, z, and how high the street lies there where it is not on the ground (null) */
+type Spot = [x: number, z: number, y: number | null];
+/** one street of a way, on its left lane */
+function lane(g: Roads, step: Step, whole = false): { pts: Spot[]; length: number; h: number; from: number } {
+  const s = g.streets[step.s], pts: [number, number][] = [], run = [0], out: Spot[] = [];
+  for (let k = 0; k < s.line.length; k += 2) {
+    // (where it does not lie on the ground every few metres: between two corners its height goes up and down)
+    const x = s.line[k] / 10, z = s.line[k + 1] / 10, [px, pz] = pts[pts.length - 1] ?? [x, z], more = s.y.length > 1 ? Math.floor(Math.hypot(x - px, z - pz) / 6) : 0;
+    for (let i = 1; i <= more; i++) pts.push([px + ((x - px) * i) / (more + 1), pz + ((z - pz) * i) / (more + 1)]);
+    pts.push([x, z]);
+  }
+  const n = pts.length;
+  if (!step.away) pts.reverse();
+  for (let k = 1; k < n; k++) run.push(run[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+  const left = (step.away ? s.l : s.r) / 10, right = (step.away ? s.r : s.l) / 10, off = s.oneway ? (left - right) / 2 : left * 0.5, all = run[n - 1];
+  const cut = whole ? 0 : Math.min(8, Math.hypot(pts[n - 1][0] - pts[0][0], pts[n - 1][1] - pts[0][1]) * 0.3), height = (u: number) => {
+    if (s.y.length < 2) return null;
+    const f = Math.max(0, Math.min(1, u / (all || 1))) * (s.y.length - 1), i = Math.min(s.y.length - 2, Math.floor(f)), y = (s.y[i] + (s.y[i + 1] - s.y[i]) * (f - i)) / 100;
+    return y;
+  };
+  for (let k = 0; k < n; k++) {
+    const a = pts[Math.max(0, k - 1)], b = pts[Math.min(n - 1, k + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    let [x, z] = pts[k];
+    // (the ends lie in the middle of a junction: kept clear of it, the corner is rounded by the driver)
+    if (cut && k === 0 && n > 1) (x += ((pts[1][0] - x) / Math.hypot(pts[1][0] - x, pts[1][1] - z)) * cut), (z += ((pts[1][1] - pts[0][1]) / Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])) * cut);
+    else if (cut && k === n - 1 && n > 1) (x += ((pts[n - 2][0] - x) / Math.hypot(pts[n - 2][0] - x, pts[n - 2][1] - z)) * cut), (z += ((pts[n - 2][1] - pts[n - 1][1]) / Math.hypot(pts[n - 2][0] - pts[n - 1][0], pts[n - 2][1] - pts[n - 1][1])) * cut);
+    out.push([x + ((b[1] - a[1]) / L) * off, z - ((b[0] - a[0]) / L) * off, height(step.away ? run[k] : all - run[k])]);
+  }
+  return { pts: out, length: all, h: Math.atan2(pts[n - 1][0] - pts[n - 2][0], pts[n - 1][1] - pts[n - 2][1]), from: Math.atan2(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]) };
+}
+/** the streets that can be entered at each node */
+const entries = (g: Roads) => {
+  const at = g.nodes.map(() => [] as Step[]);
   g.streets.forEach((s, i) => {
     if (s.level < 0 && !s.y.length) return;
     at[s.a].push({ s: i, away: true });
     if (!s.oneway) at[s.b].push({ s: i, away: false });
   });
+  return at;
+};
+const turned = (a: number, b: number) => Math.abs(a - b - Math.PI * 2 * Math.round((a - b) / (Math.PI * 2)));
+
+/** a way through the network on the left lane */
+function stroll(g: Roads, from: [number, number], metres: number, seed: number): { line: Spot[]; names: string[] } {
+  const rnd = dice(seed), at = entries(g);
   let best = 0, near = Infinity;
   g.streets.forEach((s, i) => {
     for (let k = 0; k < s.line.length; k += 2) {
@@ -122,38 +169,20 @@ function stroll(g: Roads, from: [number, number], metres: number, seed: number):
       if (d < near && s.cls >= 2) (near = d), (best = i);
     }
   });
-  const line: [number, number][] = [], names: string[] = [];
-  type Step = { s: number; away: boolean };
+  const line: Spot[] = [], names: string[] = [];
   let step: Step | null = { s: best, away: true }, run = 0;
   const seen = new Map<number, number>();
   while (step && run < metres) {
-    const now: Step = step, s: Roads['streets'][number] = g.streets[now.s], n = s.line.length / 2, pts: [number, number][] = [];
-    for (let k = 0; k < n; k++) pts.push([s.line[2 * k] / 10, s.line[2 * k + 1] / 10]);
-    if (!step.away) pts.reverse();
-    seen.set(step.s, (seen.get(step.s) ?? 0) + 1);
+    const now: Step = step, s: Roads['streets'][number] = g.streets[now.s], { pts, length, h } = lane(g, now);
+    seen.set(now.s, (seen.get(now.s) ?? 0) + 1);
     if (g.names[s.name] && names[names.length - 1] !== g.names[s.name]) names.push(g.names[s.name]);
-    const left = (step.away ? s.l : s.r) / 10, right = (step.away ? s.r : s.l) / 10, off = s.oneway ? (left - right) / 2 : left * 0.5;
-    const cut = Math.min(8, Math.hypot(pts[pts.length - 1][0] - pts[0][0], pts[pts.length - 1][1] - pts[0][1]) * 0.3);
-    let gone = 0, all = 0;
-    for (let k = 1; k < n; k++) all += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
-    for (let k = 0; k < n; k++) {
-      if (k) gone += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
-      const a = pts[Math.max(0, k - 1)], b = pts[Math.min(n - 1, k + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      let [x, z] = pts[k];
-      // (the ends lie in the middle of a junction: kept clear of it, the corner is rounded by the driver)
-      if (k === 0 && n > 1) (x += ((pts[1][0] - x) / Math.hypot(pts[1][0] - x, pts[1][1] - z)) * cut), (z += ((pts[1][1] - pts[0][1]) / Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])) * cut);
-      else if (k === n - 1 && n > 1) (x += ((pts[n - 2][0] - x) / Math.hypot(pts[n - 2][0] - x, pts[n - 2][1] - z)) * cut), (z += ((pts[n - 2][1] - pts[n - 1][1]) / Math.hypot(pts[n - 2][0] - pts[n - 1][0], pts[n - 2][1] - pts[n - 1][1])) * cut);
-      line.push([x + ((b[1] - a[1]) / L) * off, z - ((b[0] - a[0]) / L) * off]);
-    }
-    run += all;
-    const end: number = step.away ? s.b : s.a, h = Math.atan2(pts[n - 1][0] - pts[n - 2][0], pts[n - 1][1] - pts[n - 2][1]);
+    line.push(...pts);
+    run += length;
     let pick: Step | null = null, low = Infinity;
-    for (const o of at[end]) {
-      if (o.s === step.s) continue;
+    for (const o of at[now.away ? s.b : s.a]) {
+      if (o.s === now.s) continue;
       const q = g.streets[o.s], m = q.line.length, first = o.away ? [q.line[0], q.line[1], q.line[2], q.line[3]] : [q.line[m - 2], q.line[m - 1], q.line[m - 4], q.line[m - 3]];
-      const w = Math.atan2(first[2] - first[0], first[3] - first[1]);
-      let d = Math.abs(w - h);
-      if (d > Math.PI) d = 2 * Math.PI - d;
+      const d = turned(Math.atan2(first[2] - first[0], first[3] - first[1]), h);
       if (d > 2.3) continue;
       const cost = d + rnd() * 1.4 + (seen.get(o.s) ?? 0) * 2 + (q.cls < 2 ? 0.7 : 0);
       if (cost < low) (low = cost), (pick = o);
@@ -163,68 +192,157 @@ function stroll(g: Roads, from: [number, number], metres: number, seed: number):
   return { line, names };
 }
 
+/** a way with no more than `reach` metres on the ground before and after what is not */
+function trimmed(line: Spot[], reach: number): Spot[] {
+  const off = (from: number, by: 1 | -1) => {
+    let i = from, run = 0;
+    for (; i + by >= 0 && i + by < line.length; i += by) {
+      const L = Math.hypot(line[i + by][0] - line[i][0], line[i + by][1] - line[i][1]), f = (reach - run) / (L || 1);
+      if (run + L >= reach) return { i, p: [line[i][0] + (line[i + by][0] - line[i][0]) * f, line[i][1] + (line[i + by][1] - line[i][1]) * f, line[i][2]] as Spot };
+      run += L;
+    }
+    return { i, p: line[i] };
+  };
+  const first = line.findIndex((p) => p[2] !== null);
+  if (first < 0) return line;
+  let last = line.length - 1;
+  while (line[last][2] === null) last--;
+  const a = off(first, -1), b = off(last, 1);
+  return [a.p, ...line.slice(a.i, b.i + 1), b.p];
+}
+
+/** the ways over, along and through what does not lie on the ground, straight on, from the streets before to those after */
+function structures(g: Roads): { line: Spot[]; name: string; at: Step }[] {
+  const out: { line: Spot[]; name: string; at: Step }[] = [], away = entries(g), seen = new Set<number>();
+  const back = g.nodes.map(() => [] as Step[]);
+  g.streets.forEach((s, i) => {
+    if (s.level < 0 && !s.y.length) return;
+    back[s.b].push({ s: i, away: true });
+    if (!s.oneway) back[s.a].push({ s: i, away: false });
+  });
+  const known = new Map<number, ReturnType<typeof lane>>(), of = (o: Step) => {
+    const key = 2 * o.s + (o.away ? 1 : 0);
+    return known.get(key) ?? known.set(key, lane(g, o, true)).get(key)!;
+  };
+  g.streets.forEach((first, i) => {
+    if (!first.level || seen.has(i) || first.cls < 1) return;
+    // (a lane by a river ends at a house: only as much of it as brings a vehicle up to speed)
+    const way: Step[] = [{ s: i, away: true }], reach = first.cls < 3 ? 18 : 70;
+    for (const ahead of [true, false]) for (let run = 0; run < reach;) {
+      const end = ahead ? way[way.length - 1] : way[0], s = g.streets[end.s], q = of(end);
+      let pick: Step | null = null, low = first.cls < 3 ? 0.4 : 0.7;
+      for (const o of (ahead ? away : back)[ahead === end.away ? s.b : s.a]) {
+        if (way.some((w) => w.s === o.s) || g.streets[o.s].cls < 1) continue;
+        const d = turned(ahead ? of(o).from : of(o).h, ahead ? q.h : q.from) + (g.streets[o.s].level ? 0 : 0.05);
+        if (d < low) (low = d), (pick = o);
+      }
+      if (!pick) break;
+      if (ahead) way.push(pick);
+      else way.unshift(pick);
+      run = g.streets[pick.s].level ? 0 : run + of(pick).length;
+    }
+    for (const w of way) if (g.streets[w.s].level) seen.add(w.s);
+    out.push({ line: trimmed(way.flatMap((w) => of(w).pts), reach), name: [...new Set(way.map((w) => g.names[g.streets[w.s].name]).filter(Boolean))].join(', '), at: way.find((w) => g.streets[w.s].level)! });
+  });
+  return out;
+}
+
 /** the line every metre, its corners rounded */
-function smooth(line: [number, number][]): [number, number][] {
+function smooth(line: Spot[]): Spot[] {
+  const mix = (a: Spot, b: Spot, u: number): Spot => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] === null || b[2] === null ? (u < 0.5 ? a : b)[2] : a[2] + (b[2] - a[2]) * u];
   let pts = line;
   for (let r = 0; r < 3; r++) {
-    const out: [number, number][] = [pts[0]];
+    const out: Spot[] = [pts[0]];
     for (let i = 0; i + 1 < pts.length; i++) {
       const [a, b] = [pts[i], pts[i + 1]];
       if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.4) continue;
-      out.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+      out.push(mix(a, b, 0.25), mix(a, b, 0.75));
     }
     out.push(pts[pts.length - 1]);
     pts = out;
   }
-  const out: [number, number][] = [pts[0]];
+  const out: Spot[] = [pts[0]];
   let left = 1;
   for (let i = 1; i < pts.length; i++) {
-    let [ax, az] = pts[i - 1];
-    const [bx, bz] = pts[i];
-    let L = Math.hypot(bx - ax, bz - az);
-    while (L >= left) (ax += ((bx - ax) / L) * left), (az += ((bz - az) / L) * left), out.push([ax, az]), (L = Math.hypot(bx - ax, bz - az)), (left = 1);
+    let a = pts[i - 1];
+    const b = pts[i];
+    let L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    while (L >= left) (a = mix(a, b, left / L)), out.push(a), (L = Math.hypot(b[0] - a[0], b[1] - a[1])), (left = 1);
     left -= L;
   }
   return out;
 }
 
-await initRapier();
-const roads = decodeRoads(gunzipSync(readFileSync(`${PACK}/roads.bin`)));
-const from = opt('from', '-430,830').split(',').map(Number) as [number, number], cap = +opt('kmh', '60') / 3.6, LOG = process.argv.includes('--log'), TRACE = +opt('trace', '0');
-const way = stroll(roads, from, +opt('km', '2') * 1000, +opt('seed', '1')), path1 = smooth(way.line);
-console.log(`${(path1.length / 1000).toFixed(2)} km: ${way.names.join(' → ')}`);
-const heading = (i: number) => Math.atan2(path1[Math.min(path1.length - 1, i + 1)][0] - path1[Math.max(0, i - 1)][0], path1[Math.min(path1.length - 1, i + 1)][1] - path1[Math.max(0, i - 1)][1]);
-/** the speed each metre allows (m/s) */
-const pace = (lat: number) => {
-  const v = path1.map((_, i) => {
-    let d = Math.abs(heading(Math.min(path1.length - 1, i + 3)) - heading(Math.max(0, i - 3)));
-    if (d > Math.PI) d = 2 * Math.PI - d;
-    return Math.min(cap, Math.max(2.5, Math.sqrt(lat / Math.max(1e-4, d / 6))));
-  });
-  for (let i = v.length - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * 3.2));
-  return v;
-};
+/** the stretches of a line that lie in the town, up to a little before the parapet that closes a road at its edge */
+function within(line: Spot[], tiles: Tiles): Spot[][] {
+  const out: Spot[][] = [], EDGE = 16;
+  for (let i = 0, from = -1; i <= line.length; i++) {
+    const on = i < line.length && tiles.built(line[i][0], line[i][1]);
+    if (on && from < 0) from = i;
+    if (on || from < 0) continue;
+    const part = line.slice(from ? from + EDGE : 0, i < line.length ? i - EDGE : i);
+    if (part.length > 40 && part.some((p) => p[2] !== null)) out.push(part);
+    from = -1;
+  }
+  return out;
+}
 
-for (const id of cars) {
-  const spec = CAR_SPECS[id], tiles = new Tiles(), track = new Track(SHINJUKU), physics = new CityPhysics(track, tiles as unknown as CityStream);
+/** what a drive was like */
+interface Drive {
+  km: number;
+  s: number;
+  worst: number;
+  /** ms with more than 1.6 g on the body */
+  hard: number;
+  air: number;
+  tilt: number;
+  hits: number;
+  hung: string[];
+  falls: number;
+  knocks: { g: number; x: number; z: number; v: number }[];
+  hitAt: string[];
+  /** the first place where it was under the ground */
+  fell: string;
+  /** ms of work for a simulated second */
+  cost: number;
+}
+
+const cap = +opt('kmh', '60') / 3.6, LOG = process.argv.includes('--log'), TRACE = +opt('trace', '0'), track = new Track(SHINJUKU);
+
+/** one vehicle along a way */
+function drive(id: CarId, way: Spot[]): Drive {
+  const heading = (i: number) => Math.atan2(way[Math.min(way.length - 1, i + 1)][0] - way[Math.max(0, i - 1)][0], way[Math.min(way.length - 1, i + 1)][1] - way[Math.max(0, i - 1)][1]);
+  /** the speed each metre allows (m/s) */
+  const pace = (lat: number) => {
+    const v = way.map((_, i) => Math.min(cap, Math.max(2.5, Math.sqrt(lat / Math.max(1e-4, turned(heading(Math.min(way.length - 1, i + 3)), heading(Math.max(0, i - 3))) / 6)))));
+    for (let i = v.length - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * 3.2));
+    return v;
+  };
+  const spec = CAR_SPECS[id], tiles = new Tiles(), physics = new CityPhysics(track, tiles as unknown as CityStream);
   tiles.physics = physics;
-  tiles.round(path1[2][0], path1[2][1]);
-  const y0 = physics.heightAt(path1[2][0], path1[2][1]) ?? 0, sim = new VehicleSim(physics, spec, new Vector3(path1[2][0], y0, path1[2][1]), heading(2)), v = pace(spec.train || spec.tank ? 2.2 : 4.5), input = emptyInput();
+  tiles.round(way[2][0], way[2][1]);
+  // (what lies round the start, before it is asked how high the road is there)
+  const ready = (p: { x: number; z: number }) => (tiles.round(p.x, p.z), physics.round([p as Vector3]), physics.round([p as Vector3]));
+  ready({ x: way[2][0], z: way[2][1] });
+  /** where the road lies there: on the ground, or as high as the street does */
+  const road = ([x, z, y]: Spot) => (y === null ? physics.heightAt(x, z) : physics.surface(x, z, y + 1)) ?? y ?? 0;
+  const sim = new VehicleSim(physics, spec, new Vector3(way[2][0], road(way[2]), way[2][1]), heading(2)), v = pace(spec.train || spec.tank ? 2.2 : 4.5), input = emptyInput();
   sim.assist = 1, (sim.autoShift = true);
-  let at = 2, t = 0, air = 0, hits = 0, lastHit = -9, hang = 0, worst = 0, tilt = 0, falls = 0, slow = 0, off = 0, last = new Vector3();
-  const knocks: { g: number; x: number; z: number; v: number }[] = [], hung: string[] = [], hitAt: string[] = [];
-  const past: string[] = [];
-  let show = 0, shown = 0;
-  const t0 = performance.now();
-  while (at < path1.length - 4 && t < 900) {
+  let at = 2, t = 0, air = 0, hits = 0, lastHit = -9, worst = 0, tilt = 0, falls = 0, slow = 0, off = 0, hard = 0, last = new Vector3();
+  /** `*`: on what is not on the ground, or less than 12 m from it */
+  const where = () => (way.slice(Math.max(0, at - 12), at + 12).some((q) => q[2] !== null) ? '*' : '');
+  const knocks: Drive['knocks'] = [], hung: string[] = [], hitAt: string[] = [], past: string[] = [];
+  let show = 0, shown = 0, fell = '';
+  const t0 = performance.now(), most = Math.max(900, (way.length / cap) * 3);
+  while (at < way.length - 4 && t < most) {
     const p = sim.position;
-    if (Math.round(t / PHYSICS_DT) % 30 === 0) tiles.round(p.x, p.z), physics.round([p]), physics.round([p]);
+    if (Math.round(t / PHYSICS_DT) % 30 === 0) ready(p);
     // where it is on the way
-    for (let k = at, low = Infinity; k < Math.min(path1.length, at + 25); k++) {
-      const d = Math.hypot(path1[k][0] - p.x, path1[k][1] - p.z);
+    for (let k = at, low = Infinity; k < Math.min(way.length, at + 25); k++) {
+      const d = Math.hypot(way[k][0] - p.x, way[k][1] - p.z);
       if (d < low) (low = d), (at = k), (off = d);
     }
-    const speed = sim.forwardSpeed, look = Math.max(4 + spec.wheelbase * 0.5, speed * 0.55), aim = path1[Math.min(path1.length - 1, at + Math.round(look))], f = sim.forward;
+    const speed = sim.forwardSpeed, look = Math.max(4 + spec.wheelbase * 0.5, speed * 0.55), aim = way[Math.min(way.length - 1, at + Math.round(look))], f = sim.forward;
     const dx = aim[0] - p.x, dz = aim[1] - p.z, D = Math.hypot(dx, dz) || 1, side = (dx * -f.z + dz * f.x) / D;
     // (+ = to the right of where it looks)
     const want = Math.atan((2 * spec.wheelbase * side) / D);
@@ -246,28 +364,72 @@ for (const id of cars) {
       if (Math.abs(up) > TRACE && t > 0.3 && !show && shown < 6) (show = 5), shown++, console.log(`-- knock ${up.toFixed(1)} g`), past.slice(0, -1).forEach((l) => console.log(l));
       if (show) console.log(past[past.length - 1]), show--;
     }
-    if (Math.abs(up) > 1.6 && t > 0.3) knocks.push({ g: up, x: p.x, z: p.z, v: speed });
+    if (Math.abs(up) > 1.6 && t > 0.3) knocks.push({ g: up, x: p.x, z: p.z, v: speed }), (hard += PHYSICS_DT * 1000);
     if (t > 0.3) worst = Math.max(worst, Math.abs(up));
     if (sim.wheels.some((w) => !w.grounded)) air += PHYSICS_DT;
     tilt = Math.max(tilt, Math.acos(Math.min(1, sim.up.y)));
     // (the first moments: it is being set down on its wheels)
-    if (sim.impact > 0.15 && t > 0.3 && t - lastHit > 0.5) hits++, (lastHit = t), hitAt.length < 6 && hitAt.push(`${p.x.toFixed(0)},${p.z.toFixed(0)} (${touching(physics, sim)}; ${nearest(tiles, p.x, p.z)}; ground ${(physics.heightAt(p.x, p.z) ?? NaN).toFixed(1)}, car ${p.y.toFixed(1)})`);
-    if (p.y < (physics.heightAt(p.x, p.z) ?? p.y) - 3) falls++;
+    if (sim.impact > 0.15 && t > 0.3 && t - lastHit > 0.5) hits++, (lastHit = t), hitAt.length < 6 && hitAt.push(`${where()}${p.x.toFixed(0)},${p.z.toFixed(0)} (${touching(physics, sim)}; ${nearest(tiles, p.x, p.z)}; ground ${(physics.surface(p.x, p.z, p.y + 1) ?? NaN).toFixed(1)}, car ${p.y.toFixed(1)})`);
+    if (p.y < (physics.surface(p.x, p.z, (way[at][2] ?? physics.heightAt(p.x, p.z) ?? p.y) + 1) ?? p.y) - 3) falls++, (fell ||= `${where()}${p.x.toFixed(0)},${p.z.toFixed(0)}`);
     slow = speed < 0.6 ? slow + PHYSICS_DT : 0;
     if (slow > 4 || off > 14 || sim.isFlipped) {
-      hung.push(`${p.x.toFixed(0)},${p.z.toFixed(0)}${sim.isFlipped ? ' on its roof' : off > 14 ? ' off the way' : ''}`);
-      hang++, (slow = 0), (at = Math.min(path1.length - 5, at + 12));
-      tiles.round(path1[at][0], path1[at][1]);
-      sim.reset(new Vector3(path1[at][0], physics.surface(path1[at][0], path1[at][1], 1e4) ?? p.y, path1[at][1]), heading(at), 0);
+      hung.push(`${where()}${p.x.toFixed(0)},${p.z.toFixed(0)}${sim.isFlipped ? ' on its roof' : off > 14 ? ' off the way' : ''}`);
+      (slow = 0), (at = Math.min(way.length - 5, at + 12));
+      ready({ x: way[at][0], z: way[at][1] });
+      sim.reset(new Vector3(way[at][0], road(way[at]), way[at][1]), heading(at), 0);
       last.set(0, 0, 0);
-      if (hang > 25) break;
+      if (hung.length > 25) break;
     }
-    if (LOG && Math.round(t / PHYSICS_DT) % 240 === 0) console.log(t.toFixed(0), `${p.x.toFixed(0)},${p.z.toFixed(0)}`, `${(speed * 3.6).toFixed(0)} km/h`, `off ${off.toFixed(1)}`);
+    if (LOG && Math.round(t / PHYSICS_DT) % 240 === 0) console.log(t.toFixed(0), `${p.x.toFixed(0)},${p.z.toFixed(0)}`, `${(speed * 3.6).toFixed(0)} km/h`, `off ${off.toFixed(1)}`, `y ${p.y.toFixed(1)}${way[at][2] === null ? '' : ` of ${way[at][2]!.toFixed(1)}`}`);
   }
-  knocks.sort((a, b) => Math.abs(b.g) - Math.abs(a.g));
-  console.log(`${id.padEnd(8)} ${((at / 1000)).toFixed(2)} km in ${t.toFixed(0)} s (${((at / t) * 3.6).toFixed(0)} km/h), hardest knock ${worst.toFixed(1)} g, over 1.6 g ${(knocks.length * PHYSICS_DT * 1000).toFixed(0)} ms, a wheel in the air ${((air / t) * 100).toFixed(1)} %, tilt ${((tilt * 180) / Math.PI).toFixed(0)}°, walls hit ${hits}, hung ${hang}, under the ground ${falls}; ${((performance.now() - t0) / t).toFixed(1)} ms a simulated second`);
-  if (knocks[0]) console.log('   knocks', knocks.filter((k, i) => i === 0 || knocks.slice(0, i).every((q) => Math.hypot(q.x - k.x, q.z - k.z) > 4)).slice(0, 5).map((k) => `${k.g.toFixed(1)} g at ${k.x.toFixed(0)},${k.z.toFixed(0)} (${(k.v * 3.6).toFixed(0)} km/h)`).join(' | '));
-  if (hung.length) console.log('   hung', hung.slice(0, 8).join(' | '));
-  if (hitAt.length) console.log('   hit', hitAt.join(' | '));
   physics.dispose();
+  knocks.sort((a, b) => Math.abs(b.g) - Math.abs(a.g));
+  return { km: at / 1000, s: t, worst, hard, air, tilt: (tilt * 180) / Math.PI, hits, hung, falls, fell, knocks: knocks.filter((k, i) => i === 0 || knocks.slice(0, i).every((q) => Math.hypot(q.x - k.x, q.z - k.z) > 4)).slice(0, 5), hitAt, cost: (performance.now() - t0) / t };
+}
+const told = (d: Drive) => [
+  d.knocks[0] && `   knocks ${d.knocks.map((k) => `${k.g.toFixed(1)} g at ${k.x.toFixed(0)},${k.z.toFixed(0)} (${(k.v * 3.6).toFixed(0)} km/h)`).join(' | ')}`,
+  d.fell && `   fell at ${d.fell}`,
+  d.hung.length && `   hung ${d.hung.slice(0, 8).join(' | ')}`,
+  d.hitAt.length && `   hit ${d.hitAt.join(' | ')}`,
+].filter(Boolean).join('\n');
+
+const SHARDS = Math.max(1, +opt('workers', '8')), ALL = process.argv.includes('--structures');
+if (ALL && !process.env.SHARD && !TRACE && !LOG) {
+  // every way with every vehicle, shared out over some processes
+  const t0 = performance.now(), parts = await Promise.all(Array.from({ length: SHARDS }, (_, k) => new Promise<string>((ok, bad) => {
+    let s = '';
+    const p = spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], { env: { ...process.env, SHARD: `${k}` }, stdio: ['ignore', 'pipe', 'inherit'] });
+    p.stdout.on('data', (d: Buffer) => (s += d)), p.on('exit', (code) => (code ? bad(new Error(`part ${k} ended with ${code}`)) : ok(s)));
+  }))), all = parts.flatMap((s) => s.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as { id: CarId; name: string; x: number; z: number; d: Drive }));
+  for (const id of cars) {
+    const mine = all.filter((a) => a.id === id), sum = (f: (d: Drive) => number) => mine.reduce((s, a) => s + f(a.d), 0), bad = mine.filter(({ d }) => d.hung.length || d.falls || d.hits || d.worst > 6).sort((a, b) => b.d.hung.length - a.d.hung.length || b.d.falls - a.d.falls || b.d.hits - a.d.hits || b.d.worst - a.d.worst);
+    console.log(`${id.padEnd(8)} ${mine.length} ways, ${sum((d) => d.km).toFixed(1)} km in ${sum((d) => d.s).toFixed(0)} s: hardest knock ${Math.max(...mine.map((a) => a.d.worst)).toFixed(1)} g, over 1.6 g ${sum((d) => d.hard).toFixed(0)} ms, a wheel in the air ${((sum((d) => d.air) / sum((d) => d.s)) * 100).toFixed(1)} %, tilt ${Math.max(...mine.map((a) => a.d.tilt)).toFixed(0)}°, walls hit ${sum((d) => d.hits)}, hung ${sum((d) => d.hung.length)}, under the ground ${sum((d) => d.falls)}; trouble on ${bad.length} ways`);
+    for (const { name, x, z, d } of bad.slice(0, +opt('list', '12'))) console.log(`  (${x.toFixed(0)}, ${z.toFixed(0)}) ${name || '-'}: ${d.km.toFixed(2)} km, ${d.worst.toFixed(1)} g, hung ${d.hung.length}, hit ${d.hits}, under the ground ${d.falls}\n${told(d)}`);
+  }
+  console.log(`${((performance.now() - t0) / 1000).toFixed(0)} s`);
+  process.exit(0);
+}
+await initRapier();
+const roads = decodeRoads(gunzipSync(readFileSync(`${PACK}/roads.bin`)));
+if (ALL) {
+  const [nx, nz, nr] = opt('near', '0,0,1e9').split(',').map(Number), k = +(process.env.SHARD ?? -1);
+  const town = new Tiles(), jobs = structures(roads).map((w) => ({ ...w, x: roads.streets[w.at.s].line[0] / 10, z: roads.streets[w.at.s].line[1] / 10 })).filter((w) => Math.hypot(w.x - nx, w.z - nz) < nr).flatMap((w) => within(smooth(w.line), town).flatMap((line) => cars.map((id) => ({ id, w, line }))));
+  // (the longest first, each to who has the least so far)
+  const load = new Array<number>(SHARDS).fill(0);
+  for (const j of jobs.sort((a, b) => b.line.length - a.line.length)) {
+    const to = load.indexOf(Math.min(...load));
+    load[to] += j.line.length;
+    if (k < 0) console.log(`${j.id} ${j.w.name || '-'}: ${(j.line.length / 1000).toFixed(2)} km from ${j.line[0][0].toFixed(0)},${j.line[0][1].toFixed(0)}`), console.log(told(drive(j.id, j.line)));
+    else if (to === k) await new Promise<void>((ok) => process.stdout.write(JSON.stringify({ id: j.id, name: j.w.name, x: j.line[0][0], z: j.line[0][1], d: drive(j.id, j.line) }) + '\n', () => ok()));
+  }
+} else {
+  const from = opt('from', '-430,830').split(',').map(Number) as [number, number], way = stroll(roads, from, +opt('km', '2') * 1000, +opt('seed', '1')), all = smooth(way.line), town = new Tiles();
+  // (a street may lead out of what is built: the free mode turns a player back there)
+  const out = all.findIndex(([x, z]) => !town.built(x, z)), line = out < 0 ? all : all.slice(0, Math.max(8, out - 16));
+  console.log(`${(line.length / 1000).toFixed(2)} km: ${way.names.join(' → ')}`);
+  for (const id of cars) {
+    const d = drive(id, line);
+    console.log(`${id.padEnd(8)} ${d.km.toFixed(2)} km in ${d.s.toFixed(0)} s (${((d.km * 3600) / d.s).toFixed(0)} km/h), hardest knock ${d.worst.toFixed(1)} g, over 1.6 g ${d.hard.toFixed(0)} ms, a wheel in the air ${((d.air / d.s) * 100).toFixed(1)} %, tilt ${d.tilt.toFixed(0)}°, walls hit ${d.hits}, hung ${d.hung.length}, under the ground ${d.falls}; ${d.cost.toFixed(1)} ms a simulated second`);
+    if (told(d)) console.log(told(d));
+  }
 }
