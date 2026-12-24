@@ -1,6 +1,6 @@
 import { GROUP_CAR, GROUP_GROUND, GROUP_WALL, PhysicsWorld, RAPIER, groups, type GroundHit } from '../vehicle/PhysicsWorld';
 import type { Track } from '../track/Track';
-import { RASTER } from './build';
+import { QUARTERS, RASTER } from './build';
 import type { CityStream, Near } from './CityStream';
 import { KIND, LATTICE, POINTS, TILE, PER } from './format';
 
@@ -95,6 +95,12 @@ export class CityPhysics extends PhysicsWorld {
   kindAt(x: number, z: number) {
     const g = this.groundOf(x, z);
     return g ? g.t.data.kinds[Math.min(RASTER - 1, Math.floor((z - g.z) / CELL)) * RASTER + Math.min(RASTER - 1, Math.floor((x - g.x) / CELL))] : -1;
+  }
+
+  /** the quarter a place belongs to (index into `CityIndex.towns`), 0 where it is not known */
+  townAt(x: number, z: number) {
+    const g = this.groundOf(x, z), step = TILE / QUARTERS;
+    return g ? g.t.data.towns[Math.min(QUARTERS - 1, Math.floor((z - g.z) / step)) * QUARTERS + Math.min(QUARTERS - 1, Math.floor((x - g.x) / step))] : 0;
   }
 
   /** how far the ground stands above the land here (m), eased between the raster's cells */

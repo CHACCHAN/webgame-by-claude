@@ -6,7 +6,7 @@ import { gameHolder } from '../ui/GameCanvas';
 import { useApp } from './app';
 import { useSettings } from './settings';
 import { parseImpairment } from '../game/net/transport';
-import { ChannelRelay, openPusher, pageSocket } from './realtime';
+import { ChannelRelay, hangUp, openPusher, pageSocket } from './realtime';
 import { hideRoomLineup, lobbyChannel, lobbyRoom, previewCar, showRoomLineup } from './lobby';
 import { heardLoad, LoadTeller, nextAbsent, nextWaits, readLoad, type Waiting } from '../game/net/roomWait';
 import type { CarId } from '../game/vehicle/carSpecs';
@@ -278,7 +278,7 @@ export async function leaveRoom(why: string | null = null) {
   // pusher-js sends a tick later, on the socket that is closing by then, and the browser logs an error)
   channel = null;
   relay.use(null);
-  pusher?.disconnect();
+  if (pusher) hangUp(pusher);
   pusher = null;
   st().set({ room: null, realtime: 'off', error: why, notice: null, waits: {}, present: null, absent: {} });
   gameHolder.game?.remotes.clear();

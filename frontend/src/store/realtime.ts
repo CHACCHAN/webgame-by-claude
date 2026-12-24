@@ -42,6 +42,12 @@ export function openPusher(key: string, at: SocketAt, authorize: (socketId: stri
   });
 }
 
+/**
+ * Ends a connection, a tick from now: pusher-js hands a message to the socket a tick after it was given one, and a
+ * state sent right before the end went to a socket that was closing by then (the browser logs an error for that).
+ */
+export const hangUp = (pusher: Pick<Pusher, 'disconnect'>) => void setTimeout(() => pusher.disconnect(), 0);
+
 const STATE_EVENT = 'client-state';
 /**
  * a tank's shot or hit (`game/net/gunEvents.ts`: whole numbers, at most one shot per loading time and one hit per
@@ -146,7 +152,7 @@ export function roamSocket(pusher: Pusher, name: string, hears: RoamHears): Roam
       clearTimeout(trying);
       states.use(null);
       // (closing the connection takes the player off the channel: no unsubscribe before it, see `leaveRoom`)
-      pusher.disconnect();
+      hangUp(pusher);
     },
   };
 }

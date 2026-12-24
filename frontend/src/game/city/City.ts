@@ -174,8 +174,9 @@ export class City {
     this.last.copy(eye);
     this.ahead.copy(eye).addScaledVector(this.drift, Math.min(1, 110 / Math.max(1e-3, this.drift.length() * 60)) * 60);
     this.stream.update(eye, this.ahead);
-    this.signals.update(this.clock() / 1000);
-    this.visions.update(this.clock() / 1000);
+    const now = this.clock() / 1000;
+    this.signals.update(now);
+    this.visions.update(now);
     this.settle(eye);
     this.life.update(time, eye, camera);
   }

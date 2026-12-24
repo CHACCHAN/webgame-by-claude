@@ -5,11 +5,13 @@
 // API falling over, and the way out. About a minute; exit code 1 when something is not as it should be.
 //
 //   npx tsx tools/roam-smoke.ts            DB=pgsql:<name with "test" in it>  LOG=1 prints what the server said
+import type { StoredPlayer } from '../src/api/client';
 import type { RoamBattle } from '../src/api/roam';
+import { roamApi } from '../src/api/roam';
 import { BattleRun, gridPlaces, phaseOf, standing } from '../src/game/roam/battle';
 import { ROAM_PHRASES } from '../src/game/roam/phrases';
 import { routeFrom, RouteLine } from '../src/game/roam/route';
-import { now, parked, quantile, RoamClient, sleep, startStack, until } from './roam-stack';
+import { now, parked, quantile, requester, RoamClient, sleep, startStack, until } from './roam-stack';
 
 let failed = 0;
 const check = (what: string, ok: boolean, detail: unknown = '') => {
@@ -155,6 +157,25 @@ try {
   // ---- a friend's code that does not exist: told, and nothing else changes
   check('a wrong code leaves A where it is', !(await a.session.move('ZZZZZ')) && a.view.status === 'online' && a.view.members.length === 2, a.view.error);
   a.session.clearError();
+
+  // ---- a friend's code: this town is filled up, so that the friend gets one of their own; there and back again
+  const one = a.view.code!, crowd: (() => Promise<unknown>)[] = [];
+  for (let k = 0; k < 22; k++) {
+    const request = requester(stack.api, `127.0.2.${k + 1}`), api = roamApi(request);
+    const who = await request<StoredPlayer>('/players', { method: 'POST', body: JSON.stringify({ name: `通行人${k + 1}` }) });
+    await api.join(who, { city: 'shinjuku', car_id: 'hayate', color: null, time_of_day: 'night' });
+    crowd.push(() => api.leave(who, one));
+  }
+  const friend = new RoamClient(stack, '走り屋C', 60, 's15');
+  await friend.enter();
+  check('24 fill a town, the next one gets another', await until(() => a.view.members.length === 24, 5000) && friend.view.code !== one, `${one} ${a.view.members.length}, ${friend.view.code} ${friend.view.members.length}`);
+  const there = await a.session.move(friend.view.code!);
+  check('A moves to the friend by the code', there && a.view.status === 'online' && a.view.code === friend.view.code && a.view.members.length === 2, a.view.error ?? a.view.code);
+  check('and is heard there', await until(() => (friend.frame(), !!friend.net.peer(a.id) && friend.view.members.length === 2), 5000) && !b.view.members.some((m) => m.id === a.id));
+  check('and comes back', (await a.session.move(one)) && a.view.code === one && (await until(() => b.view.members.some((m) => m.id === a.id), 3000)), a.view.error ?? '');
+  friend.leave();
+  for (const leave of crowd) await leave();
+  check('the crowd is gone', await until(() => a.view.members.length === 2 && b.view.members.length === 2, 5000), a.view.members.length);
 
   // ---- a word, another vehicle
   const said = b.events.length;

@@ -36,7 +36,8 @@ export function useMenuInput(handler: (a: MenuAction) => void, enabled = true) {
     };
     window.addEventListener('keydown', onKey);
     let raf = 0;
-    let prev: Record<string, boolean> = {};
+    // null: not looked yet. What is held as a screen opens has opened it: one press of A on the title went on through five screens
+    let prev: Record<string, boolean> | null = null;
     let repeatT = 0;
     const poll = () => {
       const pad = Array.from(navigator.getGamepads?.() ?? []).find((p) => p && p.connected);
@@ -55,7 +56,8 @@ export function useMenuInput(handler: (a: MenuAction) => void, enabled = true) {
           optionSort: !!pad.buttons[8]?.pressed,
         };
         const now = performance.now();
-        for (const k of Object.keys(st)) {
+        if (!prev) repeatT = now;
+        else for (const k of Object.keys(st)) {
           if (st[k] && (!prev[k] || (['up', 'down', 'left', 'right'].includes(k) && now - repeatT > 220))) {
             repeatT = now;
             noteInput('pad');
@@ -63,7 +65,7 @@ export function useMenuInput(handler: (a: MenuAction) => void, enabled = true) {
           }
         }
         prev = st;
-      }
+      } else prev ??= {}; // (one that appears later does so with its first press)
       raf = requestAnimationFrame(poll);
     };
     raf = requestAnimationFrame(poll);
