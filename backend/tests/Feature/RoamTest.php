@@ -774,12 +774,13 @@ class RoamTest extends TestCase
         $this->assertSame([0, 0], [RoamChallenge::count(), RoamBattle::count()]);
     }
 
-    public function test_a_game_that_asks_without_end_is_stopped(): void
+    public function test_a_game_that_asks_without_end_is_stopped_but_not_who_shares_its_address(): void
     {
-        [$code, , $h] = $this->street('A');
+        [$code, , $h] = $this->street('A', 'B');
         for ($n = 1; $n < 120; $n++) {
             $this->postJson("/api/roam/{$code}/beat", [], $h[0])->assertOk();
         }
         $this->postJson("/api/roam/{$code}/beat", [], $h[0])->assertTooManyRequests();
+        $this->postJson("/api/roam/{$code}/beat", [], $h[1])->assertOk();
     }
 }

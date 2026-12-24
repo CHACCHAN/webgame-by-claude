@@ -55,6 +55,25 @@ class GameApiTest extends TestCase
         $this->withToken('bogus')->getJson('/api/players/me')->assertUnauthorized();
     }
 
+    public function test_a_players_limit_is_their_own_not_their_addresss(): void
+    {
+        $ask = fn (string $token): int => $this->withToken($token)->getJson('/api/rooms/ZZZZ')->status();
+        $a = $this->register('A');
+        for ($n = 0; $n < 240; $n++) {
+            $this->assertSame(404, $ask($a));
+        }
+        $this->assertSame(429, $ask($a));
+        // the others behind the same router (or of the same mobile network) go on, up to what no house full of players
+        // needs: anybody can be many guests
+        foreach (['B', 'C', 'D', 'E'] as $name) {
+            $token = $this->register($name);
+            for ($n = 0; $n < 240; $n++) {
+                $this->assertSame(404, $ask($token), $name);
+            }
+        }
+        $this->assertSame(429, $ask($this->register('F')));
+    }
+
     public function test_rejects_invalid_names(): void
     {
         $this->postJson('/api/players', ['name' => ''])->assertUnprocessable();
