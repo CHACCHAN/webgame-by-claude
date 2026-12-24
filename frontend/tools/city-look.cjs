@@ -4,7 +4,8 @@
 // the town's origin (+x east, +z south), `up` over the ground there. With `on` the eye goes to the nearest open place of
 // that kind of ground. With `car` the vehicle is put there first (else it stands where it was). Env: QUALITY (ultra), W / H (1600×900), CAR (r34), COLOR, SET (JSON merged into the settings), QUERY
 // ('?webgl=1'), ONLY (labels), COST=1 (frame time per view), PASSES=<seconds> (GPU time per pass and view, WebGPU), TRY (JSON [[name, js], …]: another picture of each view
-// after each piece of code, with `g` the game and `t` = `g.city.tune`).
+// after each piece of code, with `g` the game and `t` = `g.city.tune`), PICK='x,y x,y' (what stands at these pixels: the
+// nearest faces with their mesh, distance, place, and a wall's `face` and `grid`).
 // Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted in the browser.
 const { chromium, executablePath } = require('./browser.cjs');
 const { instrument } = require('./perf-pass.cjs');
@@ -19,6 +20,7 @@ if (!OUT || !process.env.VIEWS) {
 const PASSES = +(process.env.PASSES || 0), QUERY = process.env.QUERY || '';
 const URL_ = (process.env.URL || 'http://127.0.0.1:4173/') + QUERY + (PASSES ? `${QUERY ? '&' : '?'}gputime=1` : '');
 const W = +(process.env.W || 1600), H = +(process.env.H || 900), SET = process.env.SET ? JSON.parse(process.env.SET) : {};
+const PICK = (process.env.PICK || '').split(' ').filter(Boolean).map((p) => p.split(',').map(Number));
 const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null, COST = !!process.env.COST;
 const TRY = process.env.TRY ? JSON.parse(process.env.TRY) : [];
 const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(process.env.VIEWS.slice(1), 'utf8') : process.env.VIEWS);
@@ -93,6 +95,7 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
       await page.screenshot({ path: file, type: 'jpeg', quality: 88 });
       console.log(tod, label, JSON.stringify(info));
       if (PASSES) await passes(page);
+      for (const [x, y] of PICK) console.log(`  at ${x},${y}:`, (await page.evaluate(pick, [(x / W) * 2 - 1, 1 - (y / H) * 2])).map((h) => `\n    ${h}`).join(''));
       for (const [name, js] of TRY) {
         await page.evaluate(async (code) => {
           new Function('g', 't', code)(window.__game, window.__game.city.tune);
@@ -107,6 +110,29 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
   console.error(e);
   process.exit(1);
 });
+
+/** in the page: the nearest faces of the city's meshes behind a place in the picture (−1 … 1), both sides of them */
+function pick([nx, ny]) {
+  const g = window.__game, cam = g.camera, V = cam.position.constructor, hits = [], to = new V(nx, ny, 0.5).unproject(cam).sub(cam.position).normalize();
+  g.city.scenery.group.traverseVisible((m) => {
+    const p = m.geometry?.attributes.position, q = m.geometry?.index;
+    if (!m.isMesh || m.isInstancedMesh || !p || !q || p.isInstancedBufferAttribute) return;
+    const back = m.matrixWorld.clone().invert(), o = cam.position.clone().applyMatrix4(back), d = to.clone().transformDirection(back), P = p.array, S = p.isInterleavedBufferAttribute ? p.data.stride : p.itemSize;
+    for (let i = m.geometry.drawRange.start, end = Math.min(q.count, i + m.geometry.drawRange.count); i + 2 < end; i += 3) {
+      const a = q.array[i] * S, b = q.array[i + 1] * S, c = q.array[i + 2] * S;
+      const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+      const hx = d.y * vz - d.z * vy, hy = d.z * vx - d.x * vz, hz = d.x * vy - d.y * vx, det = ux * hx + uy * hy + uz * hz;
+      if (Math.abs(det) < 1e-9) continue;
+      const sx = o.x - P[a], sy = o.y - P[a + 1], sz = o.z - P[a + 2], u = (sx * hx + sy * hy + sz * hz) / det;
+      if (u < 0 || u > 1) continue;
+      const kx = sy * uz - sz * uy, ky = sz * ux - sx * uz, kz = sx * uy - sy * ux, v = (d.x * kx + d.y * ky + d.z * kz) / det, t = (vx * kx + vy * ky + vz * kz) / det;
+      if (v < 0 || u + v > 1 || t < 0.05) continue;
+      const of = (n) => { const A = m.geometry.attributes[n]; return A ? ` ${n} ${[0, 1, 2, 3].map((e) => +(A.isInterleavedBufferAttribute || A.itemSize > e ? A.getComponent(q.array[i], e) : 0).toFixed(2)).join(' ')}` : ''; };
+      hits.push([t, `${t.toFixed(1)} m ${det > 0 ? 'front' : 'back'} ${m.name || m.parent.name} (${m.material.name}) at ${cam.position.clone().addScaledVector(to, t).toArray().map((e) => e.toFixed(1)).join(', ')}${of('face')}${of('grid')}${of('area')}`]);
+    }
+  });
+  return hits.sort((a, b) => a[0] - b[0]).slice(0, 5).map((h) => h[1]);
+}
 
 /** the GPU's time for each pass of the picture that stands, averaged over PASSES seconds */
 async function passes(page) {

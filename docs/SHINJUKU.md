@@ -58,7 +58,7 @@ The pictures are made by scripts of ours, run by hand (`FONTS=<dir of the OFL fo
 | Script | Makes |
 |---|---|
 | `boards.cjs` | the guide signs' and junction plates' faces, from the pack's `index.json`: **run it after every new pack** (`cityStreets.test.ts` fails while the two do not match) → `public/textures/city/boards{,-1k}.webp`, `src/game/city/boards.json` |
-| `signs.cjs` | the shops' signs, tenants' plates, traffic signs (invented names only) |
+| `signs.cjs` | the shops' signs, tenants' plates, traffic signs, the advertisements on poles and under hydrant signs, timetables (invented names only) |
 | `leaves.cjs` | a tile of azalea leaves: brightness, slopes, which leaves stand outermost |
 | `visions.cjs` | the great screens' films and the words on the gates of 歌舞伎町 (`NIGHT=`, `DAWN=`: two pictures of our own courses, from `tools/shots.cjs`) → `visions{,-1k}.webp` |
 
@@ -86,7 +86,9 @@ worker**, into one of those meshes, whenever it can be made of plain parts:
 - `Solids` (`mesh.ts`): boxes, tubes, quads with a colour and a stuff (`STUFF`: concrete, metal, wood, tile …, and what
   shines: `lamp`, `board`, `signal`) drawn by `solidMaterial`;
 - `Walls` (`houses.ts`): upright faces with windows, shop fronts, signs: `facadeMaterial` draws rooms behind glass,
-  shutters, everything written, by cell;
+  shutters, everything written, by cell. A wall without windows is made as its house would have it (`SKIN` in
+  `fronts.ts`: panels, sprayed or cast concrete, mortar, ribbed sheets); what stands on a flat roof is put where the
+  whole of it lies inside the outline;
 - `Layer` (`paving.ts`): what lies on the ground (paint, kerb stones, tactile paving, sewer covers in their rows, and
   where the road was dug up and closed again: `digs`, which follow the kerb), draped on its triangles. A piece carries one
   number of its own (`shade`); a repair keeps its width and its tone in it, and the ground's material draws the asphalt
@@ -146,6 +148,6 @@ the same light.
    that); no material per tile, no texture per tile.
 5. Whatever can be hit has a collider (`stops`, `posts`), whatever cannot does not stand in the way.
 6. Look at it: `node tools/city-look.cjs <dir>` (`VIEWS='[["name",[x,y,z],[x,y,z],{"on":"road"}]]'`, `TOD=night,dawn,rain`,
-   `QUALITY=medium`, `COST=1`, `QUERY='?webgl=1'`), from the road and from above, and drive it (`tools/city/drive.ts`).
+   `QUALITY=medium`, `COST=1`, `QUERY='?webgl=1'`, `PICK='x,y'` = which mesh and place is behind that pixel), from the road and from above, and drive it (`tools/city/drive.ts`).
    Views from the driver's seat in the proper lane of a street, by its name: `npx tsx tools/city/eyes.ts '<label>:靖国通り@x,z>x,z' …`
    (`--names=60` lists the names) → JSON for `VIEWS=@<file>`.

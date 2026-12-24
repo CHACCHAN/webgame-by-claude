@@ -17,5 +17,5 @@
     "resolveJsonModule": true,
     "useDefineForClassFields": true
   },
-  "include": ["vite.config.ts", "tools/**/*.ts", "src/**/*.test.ts", "src/**/__tests__/**/*.ts"]
+  "include": ["vite.config.ts", "tools/**/*.ts", "tools/**/*.tsx", "src/**/*.test.ts", "src/**/__tests__/**/*.ts"]
 }

@@ -70,10 +70,10 @@ export function groundMaterial(detail: number): MeshPhysicalNodeMaterial {
       rough.assign(float(0.86).add(wear.sub(0.5).mul(0.14)));
       slope.assign(g.mul(wear.mul(0.4).add(0.9)));
       const cr: N = lay(marksMap, 2.9, 0.9, vec2(mid.r, mid.b).mul(0.08)).toVar();
-      const crack: N = cr.r.mul(smoothstep(0.58, 0.8, slow.b.add(lot.mul(0.16)))).toVar();
+      const crack: N = cr.r.mul(smoothstep(0.64, 0.9, slow.b.mul(0.7).add(mid.b.mul(0.3)).add(lot.mul(0.18)))).toVar();
       col.mulAssign(lot.mul(mid.g.mul(0.3).add(0.12)).add(1));
       const sealed: N = step(0.5, mid.a);
-      col.mulAssign(float(1).sub(crack.mul(mix(float(0.55), float(0.8), sealed))));
+      col.mulAssign(float(1).sub(crack.mul(mix(float(0.45), float(0.75), sealed))));
       rough.assign(mix(rough, mix(float(0.97), float(0.7), sealed), crack));
       basin.assign(slow.g.mul(0.62).add(mid.r.mul(0.38)));
       tops.assign(clamp(dot(base, vec3(0.2126, 0.7152, 0.0722)).sub(0.04).div(0.12), 0, 1));

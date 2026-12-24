@@ -88,10 +88,12 @@ export function GunSight({ touch }: { touch: boolean }) {
     };
     const loop = () => {
       raf = requestAnimationFrame(loop);
-      const g = gameHolder.game?.hud.gun, root = refs.root.current;
+      const hud = gameHolder.game?.hud, g = hud?.gun, root = refs.root.current;
       if (!root) return;
       root.classList.toggle('none', !g);
-      if (!g) return;
+      if (!hud || !g) return;
+      // (on a phone its figures stand where READY … GO does)
+      root.classList.toggle('hold', hud.countdown > 0 || hud.raceTime < 0.9);
       const w = root.clientWidth, h = root.clientHeight;
       root.classList.toggle('scope', g.scope);
       const ready = g.loaded >= 1, laid = g.off < LAID;

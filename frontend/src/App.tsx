@@ -14,6 +14,7 @@ import { ConditionsScreen, TransmissionScreen } from './ui/screens/RaceSetup';
 import { CarsScreen } from './ui/screens/Cars';
 import { TouchControls } from './ui/hud/TouchControls';
 import { GunSight } from './ui/hud/GunSight';
+import { VehicleCluster } from './ui/hud/meters/VehicleCluster';
 import { CAR_SPECS } from './game/vehicle/carSpecs';
 import { useTouch } from './ui/touch';
 import { toggleFullscreen } from './ui/fullscreen';
@@ -37,6 +38,7 @@ export function App() {
   const screen = useApp((s) => s.screen);
   const paused = useApp((s) => s.paused);
   const phase = useApp((s) => s.phase);
+  const driven = useApp((s) => s.driven);
   const touch = useTouch();
   const uiMotion = useSettings((s) => s.uiMotion !== false);
   const overlay = useRef<HTMLDivElement>(null);
@@ -128,9 +130,12 @@ export function App() {
         {screen === 'onlineRoom' && <OnlineRoomScreen />}
         {screen === 'onlineResults' && <OnlineResultsScreen />}
         {/* one HUD from the grid to the finish (it boots at every start by itself) */}
-        {inRace && (phase === 'countdown' || phase === 'racing' || phase === 'finished') && <Hud key={String(gameHolder.game?.currentConfig?.carId)} />}
+        {inRace && (phase === 'countdown' || phase === 'racing' || phase === 'finished') && <Hud key={driven} touch={touch} />}
+        {/* the free mode: the same instruments and controls, with no race around them */}
+        {phase === 'roam' && driven && gameHolder.game && <div className="hud"><VehicleCluster key={driven} game={gameHolder.game} vehicleId={driven} touch={touch} /></div>}
+        {touch && phase === 'roam' && driven && !paused && <TouchControls vehicleId={driven} />}
         {/* a tank's gun: its marks, its sight, and the pointer while the race runs */}
-        {screen === 'race' && (phase === 'countdown' || phase === 'racing') && !!CAR_SPECS[gameHolder.game?.currentConfig?.carId ?? 'hayate']?.tank && <GunSight touch={touch} />}
+        {screen === 'race' && (phase === 'countdown' || phase === 'racing') && driven && CAR_SPECS[driven].tank && <GunSight touch={touch} />}
         {screen === 'results' && <ResultsScreen />}
         {screen === 'replay' && <ReplayOverlay />}
         {screen === 'race' && paused && <PauseMenu />}
