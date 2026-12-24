@@ -411,13 +411,13 @@ def side_glass(soup, L):
     belt = K.side_line(np.stack([zz, S.BELT(zz) - 0.0110], 1), HO, smooth=False)
     o = np.vstack([W[:k], joint(HO, 0.0014), belt])
     p = pk.panel(HO, X, fk.loop_of(o, HOLE), [fk.loop_of(fk.inset(HO, pk.snap(HO, dg), 0.0045), rim)], h=0.09, tol=0.0004, bend=4.0, turn=26)
-    put(soup, 'satin_black', fk.lifted(p, HO, -0.0014), 'seals')
+    put(soup, 'frame_black', fk.lifted(p, HO, -0.0014), 'seals')
     bq = L['belt_q']
     o = np.vstack([W[k:], bq[(bq[:, 2] < -0.6660)][1:], joint(SH, -0.0014)[::-1]])
     p = pk.panel(SH, X, fk.loop_of(o, HOLE), [fk.loop_of(fk.inset(SH, pk.snap(SH, qg), 0.0045), rim)], h=0.09, tol=0.0004, bend=4.0, turn=26)
-    put(soup, 'satin_black', fk.lifted(p, SH, -0.0010), 'seals')
+    put(soup, 'frame_black', fk.lifted(p, SH, -0.0010), 'seals')
     yy = np.linspace(W[k, 1] + 0.012, 0.8720, 30)
-    under(soup, HO, joint(HO, 0.0), 0.0120, 0.0062, 'satin_black', 'seals')
+    under(soup, HO, joint(HO, 0.0), 0.0120, 0.0062, 'frame_black', 'seals')
     # the weatherstrip on the rail, the moulding along the door's upper edge
     rail = W[(W[:, 1] > 0.915) & (W[:, 2] > -0.975)]
     put(soup, 'rubber_seal', fk.bead(HO, K.shifted(rail[rail[:, 2] > -0.640], HO, 0.0085), 0.0150, 0.0030, closed=False, sink=0.002), 'seals')
@@ -538,94 +538,70 @@ def bonnet(soup, L):
         put(soup, 'paint', part, 'bonnet', uv=uv, both=False)
 
 
-# fitted to its outlines in six photos (n14, r11, n07 from the front, r12, n01 from the side, n06 the opening from behind)
-MIRROR_RIM = [(-0.0770, 0.9041), (-0.0722, 0.8855), (-0.0593, 0.8714), (-0.0412, 0.8651), (-0.0218, 0.8654), (-0.0024, 0.8660), (0.0169, 0.8668), (0.0363, 0.8684), (0.0556, 0.8702), (0.0748, 0.8729), (0.0940, 0.8755), (0.1128, 0.8799),
-              (0.1286, 0.8909), (0.1392, 0.9069), (0.1430, 0.9258), (0.1430, 0.9452), (0.1371, 0.9633), (0.1212, 0.9737), (0.1019, 0.9752), (0.0826, 0.9759), (0.0632, 0.9766), (0.0438, 0.9771), (0.0244, 0.9770), (0.0051, 0.9763),
-              (-0.0143, 0.9753), (-0.0337, 0.9743), (-0.0527, 0.9714), (-0.0682, 0.9601), (-0.0763, 0.9428), (-0.0770, 0.9235)]
-# the arm the housing runs out to at its inner end: its middle and half widths (across, along the car) over the height
-ARM_X = sk.Curve((0.868, 0.8328), (0.885, 0.8427), (0.905, 0.8475), (0.935, 0.8520), (0.965, 0.8548))
-ARM_Z = sk.Curve((0.868, 0.3249), (0.885, 0.3192), (0.905, 0.3108), (0.935, 0.3001), (0.965, 0.2897))
-ARM_A = sk.Curve((0.868, 0.0233), (0.885, 0.0313), (0.905, 0.0310), (0.935, 0.0283), (0.965, 0.0241))
-ARM_C = sk.Curve((0.868, 0.0338), (0.885, 0.0325), (0.905, 0.0309), (0.935, 0.0284), (0.965, 0.0295))
+# the door mirror, fitted to its outlines in five photos (n14, r11, n07 from the front, r12 from the side, n06 the opening from behind). The opening
+# (metres outwards along the glass, height):
+MIRROR_RIM = [(-0.0544, 0.9013), (-0.0521, 0.8898), (-0.0459, 0.8800), (-0.0364, 0.8731), (-0.0251, 0.8701), (-0.0134, 0.8690), (-0.0017, 0.8684), (0.0100, 0.8688), (0.0217, 0.8698),
+              (0.0333, 0.8721), (0.0447, 0.8748), (0.0558, 0.8785), (0.0658, 0.8846), (0.0739, 0.8931), (0.0796, 0.9033), (0.0824, 0.9147), (0.0828, 0.9264), (0.0828, 0.9382),
+              (0.0825, 0.9499), (0.0789, 0.9610), (0.0716, 0.9701), (0.0614, 0.9759), (0.0498, 0.9776), (0.0381, 0.9769), (0.0264, 0.9761), (0.0146, 0.9754), (0.0029, 0.9749),
+              (-0.0089, 0.9744), (-0.0206, 0.9739), (-0.0323, 0.9730), (-0.0429, 0.9682), (-0.0506, 0.9594), (-0.0542, 0.9483), (-0.0544, 0.9366), (-0.0544, 0.9248), (-0.0544, 0.9130)]
+# from there the housing is one smooth tube (`fitkit.spout`) round the bend into the joint's ring. Round the tube (`fitkit.around`; 0 = the bend's outer side): how
+# far it keeps to its way out of the rim and up from the joint, how far its middle stands out, how much it widens, how the way up from the joint leans outwards
+MIRROR_RUN = dict(out=(0.0539, 0.0740, 0.0098, -0.0083, 0.0013, -0.0032, -0.0021), up=(0.1011, 0.0164, -0.0583, -0.0046, 0.0244, 0.0047, -0.0038),
+                  belly=(-0.0594, -0.0312, -0.0106, -0.0222, -0.0075), wide=(0.2257, 0.0856, 0.0137), lean=(-0.3563, 0.0064, -0.3559))
+PIVOT, FOLD = (0.834, 0.327), math.radians(-2.5)                             # the two mirrors of the photographed car stand 5 degrees apart: ours half way between
 JOINT = lambda x, z: 0.8709 - 0.34 * (x - 0.8343) + 0.33 * (z - 0.3265)     # the joint between housing and foot (its height)
 # the foot's outline on the door: from its front inner corner along the outer side to the tip, back along the shoulder's top
-FOOT = [(0.8120, 0.8606, 0.3880), (0.8275, 0.8450, 0.3935), (0.8345, 0.8290, 0.3760), (0.8393, 0.8156, 0.3425), (0.8411, 0.8120, 0.3250), (0.8408, 0.8118, 0.3110), (0.8388, 0.8145, 0.2910), (0.8364, 0.8180, 0.2740), (0.8320, 0.8256, 0.2570),
-        (0.8260, 0.8380, 0.2500), (0.8060, 0.8635, 0.2750), (0.7970, 0.8660, 0.3100), (0.8000, 0.8655, 0.3500)]
-
-
-def _housing():
-    deep = sk.Curve((-0.100, 0.0869), (-0.060, 0.0940), (0.000, 0.0999), (0.040, 0.0989), (0.070, 0.0776), (0.095, 0.0349), (0.140, 0.0349))
-    h = fk.Housing(sk.through(np.array(MIRROR_RIM), step=0.005, closed=True), lambda w, y: deep(np.clip(w, -0.110, 0.135)), math.radians(24.9), (0.9001, 0.2247), (0.0, 0.9209), full=1.55)
-    dome = h.body.f
-
-    def arm(x, y, z):
-        y_ = np.clip(y, 0.850, 0.975)
-        a, c = ARM_A(y_), ARM_C(y_)
-        q = np.sqrt(((x - ARM_X(y_)) / a) ** 2 + ((z - ARM_Z(y_)) / c) ** 2 + 1e-9)
-        return sk.smax((q - 1) * np.minimum(a, c), y - 0.9620, 0.020)
-    h.body = sk.Body(lambda x, y, z: sk.smin(dome(x, y, z), sk.smax(arm(x, y, z), 0.8440 - y, 0.004), 0.030))
-    return h
-
-
-MIRROR = _housing()
+FOOT = [(0.8120, 0.8606, 0.3755), (0.8275, 0.8450, 0.3805), (0.8345, 0.8290, 0.3650), (0.8393, 0.8156, 0.3385), (0.8411, 0.8120, 0.3250), (0.8408, 0.8118, 0.3110), (0.8388, 0.8145, 0.2910), (0.8364, 0.8180, 0.2740), (0.8320, 0.8256, 0.2570),
+        (0.8260, 0.8380, 0.2500), (0.8060, 0.8635, 0.2750), (0.7970, 0.8660, 0.3080), (0.8000, 0.8655, 0.3430)]
 
 
 def mirrors(soup, L):
     """the housing swoops down at its inner end to a joint; the foot under it is a collar that spreads onto the door's shoulder, drawn out rearwards"""
-    a = np.arange(40) * 2 * math.pi / 40
-    body = MIRROR.body
+    t = np.arange(64) * math.pi / 32
+    c, s = math.cos(FOLD), math.sin(FOLD)
+    turned = lambda x, z: (x * c + z * s, z * c - x * s)
+    about = lambda x, z: np.add(PIVOT, np.stack(turned(x - PIVOT[0], z - PIVOT[1]), -1))
 
-    def march(o, d, far):
-        """the first place where the rays from o (inside) along d leave the housing"""
-        s = np.linspace(0, far, 80)
-        f = np.stack([body(o + d * v) for v in s])
-        k = np.argmax(f > 0, 0)
-        ok = (f > 0).any(0)
-        lo, hi = s[np.maximum(k - 1, 0)], s[k]
-        for _ in range(24):
-            m = 0.5 * (lo + hi)
-            up = body(o + d * m[:, None]) > 0
-            lo, hi = np.where(up, lo, m), np.where(up, m, hi)
-        return np.where(ok[:, None], o + d * hi[:, None], np.nan)
-
-    def ring(out):
-        y = np.full(40, 0.8709)
-        for _ in range(6):
-            q = np.stack([ARM_X(y) + (ARM_A(y) + out) * np.cos(a), y, ARM_Z(y) + (ARM_C(y) + out) * np.sin(a)], 1)
-            y = np.clip(JOINT(q[:, 0], q[:, 2]), 0.852, 0.890)
-        return q
-    c = ring(0.0).mean(0)
-    # the neck: from 4 mm under the joint up to where the housing's skin begins, as one patch
-    low = ring(-0.0020) - [0, 0.0040, 0]
-    o = np.array([float(ARM_X(0.8890)), 0.8890, float(ARM_Z(0.8890))])
-    d = unit(ring(0.0) - c)
-    top = march(np.broadcast_to(o, d.shape), d, 0.052)
-    under_ = march(o + d * 0.050, np.broadcast_to([0, -1.0, 0], d.shape), 0.045)
-    top = np.where(np.isnan(top), under_, top)
-    for _ in range(2):
-        top = pk.snap(body, 0.25 * np.roll(top, 1, 0) + 0.5 * top + 0.25 * np.roll(top, -1, 0))
-    V = np.array([low] + [pk.snap(body, ring(0.0) + (top - ring(0.0)) * k) for k in (0.0, 0.25, 0.5, 0.75, 1.0)])
-    put(soup, 'paint', K.wound(V, body.normal(V.reshape(-1, 3)).reshape(V.shape), pk.grid_tris(len(V), 40, False, True)), 'mirror')
-    fk.add_housing(soup, MIRROR, chart=sk.Globe((0.934, 0.9230, 0.2440), 1, 0.13), holes=[fk.loop_of(top, pk.CUT)], tol=0.0005, turn=26.0, bend=2.8)
+    def ring(out, drop=0.0):
+        q = about(0.8321 + (0.0154 + out) * np.sin(t), 0.3191 + (0.0318 + out) * np.cos(t))
+        return np.stack([q[:, 0], JOINT(q[:, 0], q[:, 1]) - drop, q[:, 1]], 1)
+    O = np.array(MIRROR_RIM)
+    h = fk.Housing(O, lambda w, y: 0.1 + 0 * w, math.radians(-6.2) + FOLD, about(0.9134, 0.1818), (0.0142, 0.9240))
+    O = sk.resample(np.vstack([O, O[:1]]), 0.0008)[:-1]
+    m, r = np.array([0.0142, O[:, 1].mean()]), 0.5 * np.ptp(O, axis=0)
+    d = (O - m) / r
+    a, k = np.arctan2(d[:, 1], d[:, 0]), math.radians(37.4) - t
+    i = np.argsort(a)
+    e = np.stack([np.cos(k), np.sin(k)], 1)
+    q = m + e * r * np.interp((k + math.pi) % (2 * math.pi) - math.pi, np.concatenate([a[i] - 2 * math.pi, a[i], a[i] + 2 * math.pi]), np.tile(np.hypot(*d[i].T), 3))[:, None]
+    w, y, f = (h.world(*v) - h.world(0, 0, 0) for v in np.eye(3))
+    run = {k: fk.around(v, t) for k, v in MIRROR_RUN.items()}
+    x, z = turned(run['lean'], 0.023)
+    V = fk.spout(h.world(q[:, 0], q[:, 1], 0 * t), f + run['wide'][:, None] * (e[:, :1] * w + e[:, 1:] * y), ring(0.0), unit(np.stack([x, 1 + 0 * t, z], 1)), run['out'], run['up'], run['belly'])
+    fk.add_housing(soup, h, lip=0.0045, shell=np.concatenate([V, [ring(-0.0010, 0.0016), ring(-0.0024, 0.0050)]]))
     # its rim lies round the arm; under it the collar runs down to its outline on the door, a little hollow on the way
     J = ring(0.0010) - [0, 0.0010, 0]
     B = sk.through(np.array(FOOT), step=0.002, closed=True)
     b0, j0 = np.array([0.8190, 0.3220]), J.mean(0)[[0, 2]]
     b = np.arctan2((B[:, 2] - b0[1]) / 0.0715, (B[:, 0] - b0[0]) / 0.0220)
-    j = np.arctan2((J[:, 2] - j0[1]) / 0.0335, (J[:, 0] - j0[0]) / 0.0243)
+    j = np.arctan2((J[:, 2] - j0[1]) / 0.0328, (J[:, 0] - j0[0]) / 0.0164)
     k = np.argsort(b)
     b, B = b[k], B[k]
     B = np.stack([np.interp(j, np.concatenate([b - 2 * math.pi, b, b + 2 * math.pi]), np.tile(B[:, i], 3)) for i in range(3)], 1)
     B = pk.snap(SH, B)
     n = SH.normal(B)
-    rows = [ring(-0.0020), ring(0.0004), J]
-    for t in (0.10, 0.26, 0.44, 0.62, 0.80, 0.93, 1.0):
-        rows.append(np.stack([J[:, 0] + (B[:, 0] - J[:, 0]) * t ** 1.6, J[:, 1] + (B[:, 1] - J[:, 1]) * t, J[:, 2] + (B[:, 2] - J[:, 2]) * t ** 1.6], 1))
+    rows = [J]
+    for g in (0.10, 0.26, 0.44, 0.62, 0.80, 0.93, 1.0):
+        rows.append(J + (B - J) * [g ** 1.6, g, g ** 1.6])
     rows.append(B - n * 0.0050)
-    V = np.array(rows)
-    p = K.out_of(pk.loft(V, True, deg=60))
-    v = np.interp(JOINT(p[0][:, 0], p[0][:, 2]) - p[0][:, 1], (0.0006, 0.0100), pk.seam_v([pk.HALF + 0.0002, pk.SEAM]))
-    put(soup, 'paint', p, 'mirror', uv=np.stack([np.ones(len(v)), v], 1))
+    p = K.out_of(pk.loft(np.array(rows), True, deg=60))
+    shade = lambda P: np.stack([np.ones(len(P)), np.interp(JOINT(P[:, 0], P[:, 2]) - P[:, 1], (0.0006, 0.0100), pk.seam_v([pk.HALF + 0.0002, pk.SEAM]))], 1)
+    put(soup, 'paint', p, 'mirror', uv=shade(p[0]))
+    # the collar's rim, a millimetre wide, shines as the collar beside it does: with a normal of its own it was a string of white dots
+    top = p[1][np.argmin(((p[0][None] - J[:, None]) ** 2).sum(-1), 1)]
+    Q = np.array([ring(-0.0020), ring(0.0004), J])
+    p = K.wound(Q, np.broadcast_to(top, Q.shape).copy(), pk.grid_tris(3, len(J), False, True))
+    put(soup, 'paint', p, 'mirror', uv=shade(p[0]))
     part, uv = fk.shade_ring(SH, B, w=0.0085, step=0.004)
     put(soup, 'paint', part, 'door', uv=uv)
 
@@ -651,9 +627,9 @@ def gap_backs(soup, L):
     lamp, tail = ring('lamp_top', 'lamp_side', 'lamp_low', 'lamp_in'), ring('tail_top', 'tail_out', 'tail_low')
     lines = [(SH, L[k]) for k in ('foot', 'hatch_front', 'hatch_side', 'quarter_joint', 'bonnet_side')] + [(LO, L['bonnet_rear'])]
     lines += [(SH, K.cut(L[k], lo=S.SILL_LOW + 0.010, axis=1)) for k in ('joint', 'sill_end')]
-    lines += [(SH, L['door'], (0.009, 0.009), 0.012), (SH, L['stern_joint'], (0.0, 0.009), 0.012), (SH, K.cut(L['hatch_low'], lo=0.0)), (SH, L['wing_gap'], (-0.012, 0.0))]
+    lines += [(SH, L['door'], (0.009, 0.009), 0.012), (SH, L['stern_joint'], (0.0, 0.009), 0.012), (SH, K.cut(L['hatch_low'], lo=0.0)), (SH, L['wing_gap'], (0.0, 0.0))]
     lines += [(SH, lamp, (0.0, 0.0), 0.010), (SH, tail, (0.0, 0.0), 0.010)]
-    K.gap_backs(soup, lines, stops=(lamp, tail))
+    K.gap_backs(soup, lines, stops=(lamp, tail), arches=(L['arch_f'], L['arch_r']))
 
 
 PARTS = {f.__name__: f for f in (front_bumper, chin, headlamp, tail_lamps, rear_bumper, hatch, spoiler, screens, side_glass, door, cover, quarter, bonnet, mirrors, wipers, plates, gap_backs)}

@@ -17,6 +17,7 @@ import { samples, type Edge, type Rail } from './network';
 import { blur, roughly } from './raster';
 import { Joints, jointsOf, jointsUnder, type Joint } from './cliffs';
 import { Lines, SPAN, Strips, groundNodes, lay as laid, mouths, place, readSpans, type Cut, type Laid } from './spans';
+import { PORTAL } from './tunnels';
 import { underpasses, type Underpass } from './under';
 
 const work = process.env.CITY_WORK ?? '.';
@@ -25,6 +26,8 @@ const CELL = 0.5, nx = (AREA.x1 - AREA.x0) / CELL, nz = (AREA.z1 - AREA.z0) / CE
 export const M = 2, GX = (AREA.x1 - AREA.x0) / M + 1, GZ = (AREA.z1 - AREA.z0) / M + 1;
 /** no height known there */
 export const NONE = -32768;
+/** so high over a tunnel's road the land lies at least: its clear height, its roof, and some earth (m) */
+const LID = 5.35;
 
 /** the top of a wall between two streets or two tracks (KIND.free in the game's format until now) */
 export const WALL = 17;
@@ -176,11 +179,40 @@ export const capOf = (strips: Strips, lows: Low[]) => {
   };
 };
 
+/**
+ * The earth over the expressway's tunnels: along an edge of theirs the model lies lower than their roofs stand here and
+ * there (a cut beside the road, a yard dug into the slope). It is raised to them, as far as a metre beyond their walls,
+ * and runs out over two more. Returns how many points that are.
+ */
+export function lidded(spans: readonly Laid[], y: Float32Array | Float64Array, free: (k: number) => boolean, cap: (x: number, z: number) => number): number {
+  const tubes = new Strips(spans.filter((s) => s.t === SPAN.tube), 3.5), seen = new Set<number>();
+  let n = 0;
+  for (const s of tubes.list) for (const a of s.at) for (let v = Math.ceil((a.z - 14 - AREA.z0) / M); v <= (a.z + 14 - AREA.z0) / M; v++) for (let u = Math.ceil((a.x - 14 - AREA.x0) / M); u <= (a.x + 14 - AREA.x0) / M; u++) {
+    const k = v * GX + u;
+    if (u < 0 || v < 0 || u >= GX || v >= GZ || seen.has(k)) continue;
+    seen.add(k);
+    if (!free(k)) continue;
+    const x = AREA.x0 + u * M, z = AREA.z0 + v * M;
+    let to = y[k];
+    for (const o of tubes.at(x, z)) {
+      const { at } = tubes.list[o.n], from = o.k * at[1].s;
+      // (before its mouths, and where the portal's own roof lies, the land is what it is)
+      if (from < PORTAL - 0.5 || (at.length - 1) * at[1].s - from < PORTAL - 0.5) continue;
+      to = Math.max(to, y[k] + (o.y + LID - y[k]) * Math.min(1, Math.max(0, (o.in + 3) / 2)));
+    }
+    to = Math.min(to, Math.max(y[k], cap(x, z)));
+    if (to > y[k]) (y[k] = to), n++;
+  }
+  return n;
+}
+
 /** 0 … 1: how far the land beside a street keeps a height of its own there, by the difference (m) */
 export const wall = (d: number) => {
   const t = Math.min(1, Math.max(0, (Math.abs(d) - 0.9) / 0.6));
   return t * t * (3 - 2 * t);
 };
+
+const ROUND = Array.from({ length: 12 }, (_, i) => [Math.cos((i * Math.PI) / 6), Math.sin((i * Math.PI) / 6)] as const);
 
 /** Heights at any place, for each side of a border by itself. */
 export class Sides {
@@ -237,7 +269,7 @@ export class Sides {
   /**
    * The land at a place at its edge: a plane through the model's points around it that lie on the same piece of land,
    * the further from its edge the more they count (the model runs two levels into each other over some metres). A strip
-   * too narrow for one of them to be free of that lies as the street beside it does.
+   * too narrow for one of them to be free of that lies as the street or the track beside it does.
    */
   land(x: number, z: number) {
     const { dem, clear, meta: m } = this, u = (x - m.x0) / m.cell, v = (z - m.z0) / m.cell, R = 4;
@@ -256,13 +288,27 @@ export class Sides {
       const f = Math.min(1, Math.max(0.02, (c / 10 - 0.6) / 3)), w = (f * f) / (1 + d2 / 20) ** 2, y = dem[j * m.nx + i];
       (w0 += w), (wx += w * dx), (wz += w * dz), (wxx += w * dx * dx), (wzz += w * dz * dz), (wxz += w * dx * dz), (wy += w * y), (wxy += w * dx * y), (wzy += w * dz * y);
     }
-    const sure = Math.min(1, Math.max(0, (free - 2.5) / 3)), beside = sure < 1 ? this.of(CLASS.street, x, z) : NaN;
+    const sure = Math.min(1, Math.max(0, (free - 2.5) / 3)), by = sure < 1 ? this.nearest(x, z) : 0, first = by ? this.of(by, x, z) : NaN;
+    const beside = by && Number.isNaN(first) ? this.of(by === CLASS.rail ? CLASS.street : CLASS.rail, x, z) : first;
     if (w0 < 1e-4) return Number.isNaN(beside) ? this.model(x, z) : beside;
     // (a slope is believed as far as the points around bear it out)
     const mx = wx / w0, mz = wz / w0, my = wy / w0, r = w0 * 5, a = wxx - w0 * mx * mx + r, b = wxz - w0 * mx * mz, c = wzz - w0 * mz * mz + r, p = wxy - w0 * mx * my, q = wzy - w0 * mz * my, D = a * c - b * b;
     const gx = (p * c - q * b) / D, gz = (q * a - p * b) / D;
     const own = my - gx * mx - gz * mz;
     return Number.isNaN(beside) ? own : beside + (own - beside) * sure;
+  }
+  /** what lies nearest to a strip of land: a street or a track */
+  private nearest(x: number, z: number) {
+    for (let r = 0.75; r < 6; r += 0.75) {
+      let rail = 0, street = 0;
+      for (const [a, b] of ROUND) {
+        const c = classOf(this.kind(x + a * r, z + b * r));
+        if (c === CLASS.rail) rail++;
+        else if (c === CLASS.street) street++;
+      }
+      if (rail || street) return rail > street ? CLASS.rail : CLASS.street;
+    }
+    return CLASS.street;
   }
   /** the land's height where a bridge or an underpass ends at it: its street's, as wide as that is */
   held(x: number, z: number, y: number) {
@@ -562,6 +608,7 @@ function make() {
     y[k] = Math.min(most, L + (s - L) * (1 - t * t * (3 - 2 * t)) * (1 - keep));
   }
   log(`the land beside streets, tracks and water found anew at ${fitted} points; at ${walls} it is held by a wall`);
+  log(`${lidded(spans, y, (k) => cls[k] === CLASS.land, cap)} points of land raised over the expressway's tunnels`);
 
   // ---- water: at the foot of its banks. A river here runs in a concrete channel some five metres deep, a pond or a
   // moat lies as the model has it

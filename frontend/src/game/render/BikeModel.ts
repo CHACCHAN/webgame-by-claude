@@ -10,6 +10,7 @@ import { BIKE_MOVED, type HullSource } from './shadowHull';
 import { BIKE_ORDER, BIKE_SPECS, type BikeId } from '../vehicle/bikes';
 import { mergeBikeParts } from './bikeFinishes';
 import { bikeTextures } from './bikeTextures';
+import { asset } from '../../files';
 
 /**
  * The motorcycles: our own models (public/models/bikes/<id>.glb, tools/blender/bikes/<id>.py) or a procedural
@@ -61,7 +62,7 @@ export async function loadBikeModels(ids: string[]) {
       try {
         const bike = BIKE_ORDER.find((key) => key === id);
         const remodelled = next && !!bike && NEXT_BIKES.has(bike);
-        const gltf = await loader.loadAsync(`/models/bikes/${id}${remodelled ? '.next' : ''}.glb`);
+        const gltf = await loader.loadAsync(asset(`/models/bikes/${id}${remodelled ? '.next' : ''}.glb`));
         if (bike) prepareBike(bike, gltf.scene, remodelled);
         else mergeRigidParts(gltf.scene, { seeThrough: false });
         templates.set(id, gltf.scene);

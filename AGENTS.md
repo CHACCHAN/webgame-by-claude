@@ -361,6 +361,13 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   and who is over it, in water or under the land is brought back (`RoamDrive.border`). `Game.worldless`: a town or course that did not come
   leaves no world standing. Checks: `tools/roam-smoke.ts`, `tools/roam-stack.ts` (throw-away Laravel + Reverb),
   `e2e/tests/roam.spec.ts`; `?autodrive=1` = a chauffeur, `window.__roam`, `__roamUi`.
+- Photo mode (`ui/photo/PhotoMode.tsx`, `camera/PhotoCamera.ts`; key K in the town, the pause menu in a single race): `Game.openPhoto` /
+  `closePhoto` hold everything still (`game.photo` is set: no step, no traffic, no HUD loop of the town; what must go on with the wall
+  clock asks for `photo`), and give back the view, the grade, the exposure and the shared clock. In the town the others see the vehicle
+  standing and nobody can ask. The preview's lettering and the file's are one drawing (`photo/frame.ts` `letter`); **a picture of the town
+  always carries its sources** (`PHOTO_CREDIT`). The f-numbers are those of a plate camera (`PLATE`): a small frame blurs nothing at a car's
+  length. `GameCanvas.photograph` draws the one frame at quality low with the pixels of the best quality; `lensBlur` brings the
+  blur's passes to a quality without them. A new kind of thing that moves by itself must stand still while `photo`.
 - Shinjuku's moving life (`src/game/city/traffic/`; owner `TownLife`, made by `City`): **traffic, parked cars and trains
   are functions of the shared clock and the seed; nothing of them is sent.** A worker drives the whole ward second by
   second (`paths.ts` lanes and ways out of `Roads`, `timetable.ts` epochs of 20 min, `schedule.ts`, `tracks.ts` = where a
@@ -794,7 +801,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   script, a vitest compares it with the files): **whatever is under `/video/` has a fixed name and is kept for a day
   by browsers and by Cloudflare's edge** (v2.4.1 went out with the old films still served, next to the new tracks),
   so a file there that can change is fetched with a stamp of its content. `/models/`, `/audio/`, `/textures/`, `/img/`
-  are cached 7d with `stale-while-revalidate`; `/assets/` is hashed (`immutable`); `index.html` is `no-cache`.
+  are kept for a week too: ask for a file there with `asset(path)` only (`src/files.ts`; the build works out the stamps:
+  `build/file-stamps.ts`, a vitest finds a plain address); `/assets/` is hashed (`immutable`); `index.html` is `no-cache`.
 - About and the desk (`ui/screens/About.tsx`, `AboutDesk.tsx`, `store/desk.ts`, `ui/theme/about.css`; server
   `DeskController`, `Services/DeskMind.php`, `Services/DeskReports.php`, `config/desk.php`, `config/about.php`). The
   maker's name, note and links are configuration (`ABOUT_*`: `app.about*` in `charts/touge-nocturne/values.yaml` → `/api/content` `about`): never a person's

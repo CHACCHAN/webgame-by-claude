@@ -23,6 +23,7 @@ import supra_cabin  # noqa: E402
 import supra_fittings as F  # noqa: E402
 import supra_panels as P  # noqa: E402
 import supra_running  # noqa: E402
+import supra_surface as S  # noqa: E402
 from fitkit import grid_uv, rgb, smooth  # noqa: E402
 
 LOOKS = {
@@ -81,8 +82,8 @@ def lamps():
 
 PARTS = {**P.PARTS, **F.PARTS, **supra_running.PARTS, **supra_cabin.PARTS}       # (the panels with openings are made by supra_fittings)
 
-CAR = NK.Car('supra', '#eeeeee', {'fl': (0.760, 1.275), 'fr': (-0.760, 1.275), 'rl': (0.760, -1.275), 'rr': (-0.760, -1.275)}, 0.3300, P.lines, PARTS, lamps, supra_running.looks,
-             lift=0.012, looks=LOOKS, pictures=pictures, own=('lens_clear',))
+CAR = NK.Car('supra', '#eeeeee', {'fl': (0.760, 1.275), 'fr': (-0.760, 1.275), 'rl': (0.7625, -1.275), 'rr': (-0.7625, -1.275)}, 0.3180, P.lines, PARTS, lamps, supra_running.looks,
+             lift=S.LIFT, pitch=S.PITCH, looks=LOOKS, pictures=pictures, own=('lens_clear',))
 
 if __name__ == '__main__':
     NK.main(CAR)

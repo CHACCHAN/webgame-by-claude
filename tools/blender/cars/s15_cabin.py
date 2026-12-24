@@ -111,7 +111,7 @@ def furniture(soup, L):
     CC.steering_wheel(m, (-0.37, 0.775, 0.310), tilt=21.0, R=0.180)
     CC.gear_lever(m, 0.0, 0.430, 0.160)
     CC.hand_brake(m, 0.055, 0.430, -0.300)
-    CC.inside_mirror(m, 1.120, 0.225)
+    K.inside_mirror(soup, m, S.HOUSE, 1.120, 0.225)
     for s in (1, -1):
         CC.arm_rest(m, s * 0.735, 0.585, -0.30, 0.22, s)
     CC.shelf_speakers(m, 0.912, -1.400)

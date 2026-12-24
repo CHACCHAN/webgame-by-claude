@@ -26,6 +26,7 @@ LOOKS = {
     'carbon_cloth': ('#16181a', 0.30, 0.1), 'bolt': ('#a9acaf', 0.30, 1.0), 'chrome': ('#dcdee0', 0.10, 1.0), 'chrome_tip': ('#bdb7ae', 0.28, 1.0), 'mirror_chrome': ('#dfe3e6', 0.03, 1.0),
     'c_screen': ('#07090c', 0.10, 0.0), 'grille_black': ('#08080a', 0.60, 0.0), 'radiator': ('#1b1c1e', 0.60, 0.45), 'core_alloy': ('#7b7e81', 0.45, 0.85),
     'badge': ('#d4d7da', 0.16, 1.0), 'badge_red': ('#a30d18', 0.22, 0.1),
+    'frame_black': ('#070708', 0.74, 0.0),                                  # the surrounds of the side windows: dull, or a low sun draws them lighter than the paint
     'lamp_frit': ('#040405', 0.16, 0.0), 'lamp_black': ('#0c0d0f', 0.16, 0.2), 'lamp_silver': ('#a9adb1', 0.36, 0.75), 'lamp_chrome': ('#e6e9ec', 0.07, 1.0),
 }
 
@@ -36,14 +37,16 @@ class Car:
     ground), lines() → the lines every part gets, parts {name: function(soup, L)}, looks {material: (colour, roughness,
     metalness)}, pictures(atlas): its own small pictures, lamps() → (headlight, taillight) images, rim(atlas, materials): the
     wheels' looks and the tyre's material, disc: disc_maps' arguments, plate: the plate's picture, lettering() → `lettered(…)`,
-    pivots {node: place} of what moves besides the wheels (pop-up lamps), own: names in `pictures` which the car draws itself.
+    pivots {node: place} of what moves besides the wheels (pop-up lamps), own: names in `pictures` which the car draws itself,
+    pitch: how the body stands on its wheels against the surfaces' frame (radians, positive: nose up), extras {node: {name:
+    value}}: what the game reads from a node's own properties (a pop-up lamp's `popupClosed`).
     """
 
-    def __init__(self, name, paint, wheels, y, lines, parts, lamps, rim, lift=0.0, looks=None, pictures=None, disc=None, plate=None, live=(), materials=None, lettering=None, pivots=None, own=()):
+    def __init__(self, name, paint, wheels, y, lines, parts, lamps, rim, lift=0.0, looks=None, pictures=None, disc=None, plate=None, live=(), materials=None, lettering=None, pivots=None, own=(), pitch=0.0, extras=None):
         self.name, self.paint, self.wheels, self.y, self.lines, self.parts, self.lamps, self.rim, self.lift = name, paint, wheels, y, lines, parts, lamps, rim, lift
         self.looks, self.pictures, self.disc = looks or {}, pictures, disc or dict(drilled=False, slotted=False)
         self.plate = plate or os.path.join(os.path.dirname(HERE), 'textures', name, 'plate.png')
-        self.live, self.materials, self.lettering, self.pivots, self.own = set(live), materials, lettering, pivots or {}, set(own)
+        self.live, self.materials, self.lettering, self.pivots, self.own, self.pitch, self.extras = set(live), materials, lettering, pivots or {}, set(own), pitch, extras or {}
 
 
 def lettered(marks, h=128):
@@ -187,7 +190,7 @@ def build(car, cached=None, shade=True):
     """the whole car into the scene → (root, materials, objects)"""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     soup = make_soup(car, cached)
-    soup.move(car.lift)
+    soup.move(car.lift, pitch=car.pitch)
     live = LIVE | car.live
     mats = materials(car)
     trim = CC.Atlas('trim')
@@ -215,6 +218,9 @@ def build(car, cached=None, shade=True):
         a = at[it['node']]
         if it['mat'] not in live and it['mat'] not in a.where:
             a.swatch(it['mat'], *known[it['mat']])
+    for node, values in car.extras.items():
+        for k, v in values.items():
+            nodes[node][k] = v
     made = pk.emit(soup, nodes, lambda n: mats[n], at, live)
     bpy.context.view_layer.update()
     print('TRIS total', soup.tris(), 'in', len(made), 'meshes')
@@ -227,9 +233,9 @@ def build(car, cached=None, shade=True):
 
 def shade_all(made):
     """the share of the sky every point sees: into the paint's texture coordinate and the other parts' vertex colour"""
-    dark = ('paint', 'glass', 'lamp_cover', 'plate', 'headlight', 'taillight')
+    dark = pk.PAINTS + ('glass', 'lamp_cover', 'plate', 'headlight', 'taillight', 'popup_lens')
     bvh = pk.tree([o for (n, k, g), o in made.items() if k != 'lamp_cover'], skip=('glass', 'lamp_cover'))
-    share = pk.shade_paint([o for (n, k, g), o in made.items() if k == 'paint'], bvh)
+    share = pk.shade_paint([o for (n, k, g), o in made.items() if k in pk.PAINTS], bvh)
     pk.shade_parts([o for (n, k, g), o in made.items() if not n.startswith(('wheel', 'spin')) and k not in dark], lambda o: (bvh, 0.16))
     # a wheel is shaded by itself and the arch over it, evenly round (it turns)
     for (n, k, g), o in made.items():

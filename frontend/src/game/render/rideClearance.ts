@@ -15,6 +15,7 @@ const ARCH: Partial<Record<CarId, readonly [front: number, rear: number]>> = {
 const NEXT_ARCH: typeof ARCH = {
   r34: [0.024, 0.030],
   s15: [0.048, 0.036],
+  supra: [0.042, 0.028],
 };
 
 // Round the first contact over 6 mm. The slope grows from 0 to 1.

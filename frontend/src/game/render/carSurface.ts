@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, TempNode, type NodeBuilder } from 'three/webgpu';
 import { Fn, If, cameraViewMatrix, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, select, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import { LAND, groundLight, type Preset } from './Environment';
+import { cityOpen } from './cityLight';
 import { LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type FieldLamp, type LampField } from './lampField';
 import { lampPool } from './lampFieldNode';
 import { wetness } from './weather';
@@ -251,7 +252,8 @@ class SurroundingsNode extends TempNode {
     if (!env) return vec3(0);
     let node = this.s.pmrem.get(env);
     if (!node) this.s.pmrem.set(env, (node = pmremTexture(env)));
-    return node;
+    // (it is the open sky: little of that is left in a tunnel)
+    return node.mul(cityOpen(positionWorld).mul(0.8).add(0.2));
   }
 
   override setup(builder: NodeBuilder): N {

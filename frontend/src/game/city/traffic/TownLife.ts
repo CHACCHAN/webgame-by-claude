@@ -102,7 +102,7 @@ export class TownLife {
     const early: Told[] = [];
     worker.onmessage = (e: MessageEvent<Told>) => (this.traffic ? this.hear(e.data) : void early.push(e.data));
     worker.onerror = (e) => (this.stats.error = e.message || 'worker failed');
-    const open: Open = { job: 'open', base: new URL(files.base, location.href).href, stamp: index.stamp, sheets: index.sheets, closed: CLOSED, rails, tracks: index.tracks.map((t) => t.pts), fleet: { length: FLEET.map((k) => k.length), share: FLEET.map((k) => k.share), heavy: FLEET.map((k) => !!k.heavy) }, seed: SEED };
+    const open: Open = { job: 'open', base: new URL(files.base, location.href).href, stamp: index.stamp, sheets: index.sheets, closed: CLOSED, rails, tracks: index.tracks.filter((t) => t.level >= 0).map((t) => t.pts), fleet: { length: FLEET.map((k) => k.length), share: FLEET.map((k) => k.share), heavy: FLEET.map((k) => !!k.heavy) }, seed: SEED };
     worker.postMessage(open);
     const models = await loadTownModels(FLEET);
     if (this.over) return;

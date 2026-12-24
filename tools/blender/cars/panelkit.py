@@ -63,10 +63,12 @@ class Edge:
     flange `depth` deep along `to` (default: straight into the body). A roll of a few millimetres is thinner than a pixel, and
     normals that turn over it sparkle: it has the panel's normal, the flange its own; `flat`: the panel's normal throughout
     (for flanges of less than 5 mm and for hems, whose underside would mirror a bright road as a row of dots).
+    `dim`: such an edge beside another panel's (a bonnet's rounded front over the bumper): roll and flange grow dark towards
+    the gap by the seam texture, as a groove between two rounded edges does.
     """
 
-    def __init__(self, gap=0.0021, r=0.0, depth=0.004, seg=2, seam=True, to=None, flat=False):
-        self.gap, self.r, self.depth, self.seam, self.to, self.flat = gap, 0.0 if seam else r, depth, seam, to, flat
+    def __init__(self, gap=0.0021, r=0.0, depth=0.004, seg=2, seam=True, to=None, flat=False, dim=False):
+        self.gap, self.r, self.depth, self.seam, self.to, self.flat, self.dim = gap, 0.0 if seam else r, depth, seam, to, flat, dim
         self.seg = 0 if self.r <= 0 else 1 if flat else seg
 
 
@@ -454,12 +456,14 @@ def panel(body, chart, outer, holes=(), creases=(), h=0.075, tol=None, bend=None
             face = (N0, N0)
             seg = max(e.seg for e, q in zip(E, free) if q)
             level = np.array([bool(e is not None and e.flat) for e in E])
+            dim = np.array([bool(e is not None and e.dim) for e in E])
+            fade = lambda f: np.where(dim, f, d0)
             row = [R0 - D * math.sin(a) - N * (r * (1 - math.cos(a)))[:, None] for a in np.linspace(0, math.pi / 2, seg + 1)] if seg else [R0]
             for k in range(seg):
-                strip(free, row[k], row[k + 1], face, face, d0, d0)
+                strip(free, row[k], row[k + 1], face, face, *(fade(LIT + (HALF - LIT) * q / seg) for q in (k, k + 1)))
             far = end + to * dp[:, None]
-            strip(free & ~level, end, far, side, side, d0, d0)
-            strip(free & level, end, far, face, face, d0, d0)
+            strip(free & ~level, end, far, side, side, fade(IN_GAP), fade(-IN_GAP))
+            strip(free & level, end, far, face, face, fade(IN_GAP), fade(-IN_GAP))
         out.rings.append(dict(P=end, end=far, I=I, N=N, G=G, E=E))
     P_, N_, T_, d_ = [], [], [], []
     b = 0
@@ -793,6 +797,9 @@ def rot(axis, deg):
 
 # ---------------------------------------------------------------------------------------------------- everything built
 
+PAINTS = ('paint', 'accent')                                             # the live colours that carry the seams' texture
+
+
 class Soup:
     """parts as arrays: (node, material) → P, N, T, uv; `group` names what belongs together (its own object)"""
 
@@ -806,7 +813,7 @@ class Soup:
             uv = np.stack([np.ones(len(P)), seam_v(part.d)], 1) if uv is None else uv
         else:
             P, N, T = part
-            if uv is None and mat == 'paint':                      # clear of any seam
+            if uv is None and mat in PAINTS:                       # clear of any seam
                 uv = np.ones((len(P), 2))
         P, N, T = np.asarray(P, float), np.asarray(N, float), np.asarray(T, int)
         for m in ((False, True) if both else (mirror,)):
@@ -817,9 +824,14 @@ class Soup:
     def tris(self, mat=None):
         return sum(len(i['T']) for i in self.items if mat is None or i['mat'] == mat)
 
-    def move(self, dy=0.0, nodes=('body',)):
+    def move(self, dy=0.0, nodes=('body',), pitch=0.0):
+        """lifts what hangs on the nodes; pitch (radians): turned about the car's x axis first, positive raises the nose"""
+        c, s = math.cos(pitch), math.sin(pitch)
+        turn = lambda A: np.stack([A[:, 0], c * A[:, 1] + s * A[:, 2], c * A[:, 2] - s * A[:, 1]], 1)
         for i in self.items:
             if i['node'] in nodes:
+                if pitch:
+                    i['P'], i['N'] = turn(i['P']), turn(i['N'])
                 i['P'] = i['P'] + np.array([0, dy, 0])
 
 

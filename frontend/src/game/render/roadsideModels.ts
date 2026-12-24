@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { asset } from '../../files';
 
 /**
  * The roadside's modules, our own: built by Blender scripts (tools/blender/roadside/<id>.py → `node
@@ -70,7 +71,7 @@ export async function loadRoadsideModels() {
   await Promise.all(
     IDS.filter((id) => !parts.has(id)).map(async (id) => {
       try {
-        const gltf = await loader.loadAsync(`/models/roadside/${id}.glb`);
+        const gltf = await loader.loadAsync(asset(`/models/roadside/${id}.glb`));
         gltf.scene.updateMatrixWorld(true);
         const part: RoadsidePart = new Map();
         gltf.scene.traverse((o) => {

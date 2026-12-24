@@ -46,6 +46,7 @@ import { reflection } from './render/roadReflection';
 import { town } from './render/lakesideTown';
 import { MOTION, motionCut, motionScene, motionState, type MotionBody } from './render/motionBlur';
 import { FOCUS, focusScene, focusState } from './render/depthOfField';
+import { LOOKS, setGrade } from './render/grade';
 import { registerRigLights } from './render/coatGlint';
 import { ATTRACT_CAR, ensureVehicleModels, onModelWait, releaseUnusedVehicleModels, vehicleModelKey, vehicleModelReady, type VehicleModel } from './render/vehicleModels';
 import { KIRIFURI_CARS, loadTrafficModels } from './render/trafficModels';
@@ -64,6 +65,8 @@ import { footprint, onlineGrid } from './net/grid';
 import { LobbyLineup } from './net/LobbyLineup';
 import { LINEUP_VIEW, type LineupEntry } from './net/lineup';
 import { CinematicCamera } from './camera/CinematicCamera';
+import { PhotoCamera } from './camera/PhotoCamera';
+import { coursePlace, townPlace } from './camera/photoPlace';
 import { BIKE_CAMERA, CAR_CAMERA, ChaseCamera, JET_CAMERA, TANK_CAMERA, TRAIN_CAMERA } from './camera/ChaseCamera';
 import { HIDDEN_OK, clearSwing, fitFraming, hiddenShare, roadsideOccluders, swingSamples, vehicleHull, type Framing, type Occluder, type ScreenBox } from './camera/garageFit';
 import { traitsOf } from './vehicle/kinds';
@@ -139,6 +142,8 @@ export interface QualitySettings {
   surfaceDetail?: number;
   /** a cube of pictures of the surroundings, taken round the shown car, for its mirror images (`render/reflectionProbe.ts`) */
   probe?: boolean;
+  /** the lens' blur in the garage, the title and the replay (`render/depthOfField.ts`) */
+  focus?: boolean;
 }
 
 export interface RaceConfig {
@@ -939,6 +944,7 @@ export class Game {
     this.terrain = city.terrain;
     this.scenery = city.scenery;
     city.clock = () => this.roamClock.serverNow();
+    city.onCovers = (covers, lamps) => this.rain.setCovers(covers, lamps);
     // (whom the town's traffic must look out for)
     city.life.vehicles = this.drawnVehicles;
     city.life.own = () => this.player?.visual ?? this.garageCar;
@@ -1754,7 +1760,7 @@ export class Game {
     this.topSpeed = 0;
     this.chase.reset();
     this.accumulator = 0;
-    this.paused = false;
+    this.setPaused(false);
     // the race's lights (headlamp spots and their shadows) change every material's shader: compile them all in
     // the background during the countdown rather than each the first time it comes into view (mid-race hitches)
     void this.precompile();
@@ -1797,7 +1803,7 @@ export class Game {
     this.hud.wrongWay = false;
     this.topSpeed = 0;
     this.accumulator = 0;
-    this.paused = false;
+    this.setPaused(false);
     void this.precompile();
     if (this.audio) {
       this.cruise();
@@ -2064,32 +2070,84 @@ export class Game {
 
   setPaused(p: boolean) {
     this.paused = p;
-    if (p) this.audio?.silenceDriving();
-    if (this.audio) this.audio.sfx.gain.value = p ? 0 : 1;
+    this.audio?.hold(p);
+  }
+
+  /** the photo mode's camera, while it is on */
+  photo: PhotoCamera | null = null;
+  /** the game was paused already when it was opened */
+  private photoPaused = false;
+
+  /**
+   * The photo mode: everything stands still as it is at this moment, and a still camera goes round the player's vehicle
+   * (`ui/photo/PhotoMode.tsx` works it). In the free mode, where only this machine's town stands still (its shared clock is
+   * held; to the others the vehicle stands where it is), and in a race that can be paused. False: not here.
+   */
+  openPhoto(): boolean {
+    const pl = this.player, { city } = this;
+    if (this.photo) return true;
+    if (!pl || !(this.phase === 'roam' || this.paused) || this.config?.online) return false;
+    this.photoPaused = this.paused;
+    this.setPaused(true);
+    if (city) {
+      const now = this.roamClock.serverNow();
+      city.clock = () => now;
+    }
+    pl.visual.root.visible = true;
+    const { preset } = this.env, light = preset.night ? null : preset.keyDir, land = (x: number, z: number) => this.terrain.heightAt(x, z);
+    this.photo = new PhotoCamera(pl.visual, this.camera, city ? townPlace(city.physics, land, (from, to) => openWay(this.physics.world, from, to), light) : coursePlace(land, this.scenery.covers, pl.sim.position, light));
+    volume.cones = false;
+    motionCut();
+    return true;
+  }
+
+  /** … and on from where everything stood. */
+  closePhoto() {
+    if (!this.photo) return;
+    this.photo = null;
+    volume.cones = true;
+    setGrade(this.env.preset.grade);
+    this.renderer.toneMappingExposure = this.env.preset.exposure;
+    this.camera.fov = this.chase.fovBase;
+    this.camera.updateProjectionMatrix();
+    this.chase.reset();
+    motionCut();
+    if (this.city) this.city.clock = () => this.roamClock.serverNow();
+    // (somebody may have driven to where we stood)
+    if (this.roam) this.roamNet?.ghostAll(this.wall + 1500);
+    this.input.clearPressed();
+    this.setPaused(this.photoPaused);
   }
 
   // ------------------------------------------------------------- loop
   update(dtRaw: number) {
     if (this.phase === 'loading') return;
-    const dt = Math.min(dtRaw, 0.1) * this.timeScale;
+    const { photo } = this, frame = Math.min(dtRaw, 0.1), dt = photo ? 0 : frame * this.timeScale;
     this.time += dt;
     const real = performance.now(), next = this.wall + dtRaw * 1000;
     this.wall = Math.abs(real - next) > 50 ? real : next + (real - next) * 0.05;
 
-    if (this.input.menuPressed('camera')) this.chase.cycle();
+    if (!photo && this.input.menuPressed('camera')) this.chase.cycle();
     if (this.hud.rivalLine && this.time > this.lineUntil) this.hud.rivalLine = null;
 
     if (!this.paused) {
       this.step(dt, dtRaw);
+    } else if (photo && this.roam && this.player) {
+      // (the others go on: to them the vehicle stands there)
+      this.roam.send({ ...this.localState(this.player), at: this.wall, vel: [0, 0, 0], acc: [0, 0, 0], w: [0, 0, 0], th: 0, br: 1 }, false);
     }
     this.updateVisuals(dt);
+    if (photo && !this.spy) {
+      photo.place(frame);
+      setGrade(this.env.preset.grade, LOOKS[photo.look]);
+    }
     this.env.update(this.time, this.camera.position, this.camera.getWorldDirection(_f));
     lampsAround(this.camera.position);
     this.player?.visual.bare(this.camera.position);
     this.rain.update(this.time, this.camera.position, _f);
     this.scenery.update(this.time, this.camera.position, this.camera);
-    if (this.city) this.renderer.toneMappingExposure = this.env.preset.exposure * this.city.adapt(this.camera, dt);
-    this.updateShade(Math.min(dtRaw, 0.1));
+    if (this.city || photo) this.renderer.toneMappingExposure = this.env.preset.exposure * (this.city?.adapt(this.camera, frame) ?? 1) * 2 ** (photo?.ev ?? 0);
+    this.updateShade(frame);
     this.updateMotion(dt);
     this.updateBeams(dt);
     if (this.quality.surfaceDetail) {
@@ -2115,7 +2173,7 @@ export class Game {
     // (a camera held somewhere else, `lookFrom`: the wet ground there mirrors what stands there)
     const held = this.spy && this.camera.position.distanceTo(_v) > 40 ? this.camera.position : null;
     if (held) _v.set(held.x, Math.max(this.terrain.heightAt(held.x, held.z), held.y - 2.5), held.z);
-    followProbe(_v, held ? null : (own?.sim.velocity ?? null), visual.spec.size.height * 0.62);
+    followProbe(_v, held || this.photo ? null : (own?.sim.velocity ?? null), visual.spec.size.height * 0.62);
   }
 
   private shadeList: ShadeBody[] = [];
@@ -2176,10 +2234,12 @@ export class Game {
     const shown = this.focusList;
     shown.length = 0;
     const garage = this.phase === 'garage' && !this.spy;
+    if (this.photo && this.player) return shown.push(this.player.visual), focusScene(this.photo.opening, shown);
     if (garage && this.lobby) this.lobby.addStanding(shown as unknown as ShadeBody[]);
     else if (garage && this.garageCar) shown.push(this.garageCar);
     else if (this.cinematicView && list.length) shown.push(list[0]);
-    focusScene(garage ? FOCUS.garage : FOCUS.film, shown);
+    // (the photo mode may have brought the lens' passes to a quality that has none: `ui/GameCanvas.tsx` `lensBlur`)
+    focusScene(!this.quality.focus ? 0 : garage ? FOCUS.garage : FOCUS.film, shown);
   }
   private focusList: MotionBody[] = [];
 
@@ -2919,13 +2979,13 @@ export class Game {
       // states): the others at that same moment
       this.remotes.update(this.wall - (PHYSICS_DT / this.timeScale) * 1000, dt);
     }
-    this.roam?.frame(dt, dt / this.timeScale, this.wall - (PHYSICS_DT / this.timeScale) * 1000);
+    if (!this.photo) this.roam?.frame(dt, dt / this.timeScale, this.wall - (PHYSICS_DT / this.timeScale) * 1000);
     if (!this.paused) this.others((visual, fx, state, distance) => {
       if (distance > 60) return;
       _v.set(0, 0, 1).applyQuaternion(visual.root.quaternion).multiplyScalar(fx.speed);
       this.puff(visual, state, _v, dt, fx.th, fx.rp);
     });
-    const sighted = this.gunVisual(this.paused ? 1 : alpha);
+    const sighted = !this.photo && this.gunVisual(this.paused ? 1 : alpha);
     if (!sighted) this.chase.leaveSight();
 
     // ---- camera
@@ -2936,7 +2996,7 @@ export class Game {
     else if (this.phase === 'replay' && this.replay) this.updateReplay(this.paused ? 0 : dt);
     else if (this.phase === 'garage' && (this.garageCar || this.lobby)) this.garageCamera(dt);
     else if (this.player?.departure && this.player.departure.stage !== 'roll') this.departureCamera(dt, this.player);
-    else if (this.player) {
+    else if (this.player && !this.photo) {
       const sim = this.player.sim;
       const v = this.player.visual.root;
       this.lights.driverView = this.player.visual;
@@ -2960,7 +3020,7 @@ export class Game {
       this.camera.position.copy(this.spy.from);
       this.camera.lookAt(this.spy.at);
     }
-    this.roam?.look(dt / this.timeScale);
+    if (!this.photo) this.roam?.look(dt / this.timeScale);
     if (this.gunnery) {
       this.gunHud();
       if (!this.paused) this.gunFx?.update(dt, this.gunnery.shells.live, alpha, this.camera.position);
