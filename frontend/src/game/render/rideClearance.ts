@@ -11,6 +11,13 @@ const ARCH: Partial<Record<CarId, readonly [front: number, rear: number]>> = {
   supra: [0.049, 0.051], raijin: [0.078, 0.100], r34: [0.061, 0.044],
   cybertruck: [0.051, 0.095], u9: [0.118, 0.039], su7: [0.027, 0.040],
 };
+// The remodelled cars' own (carAssets.ts `NEXT_CARS`): their arches stand as close to the tyre as the real cars' do.
+const NEXT_ARCH: typeof ARCH = {
+  r34: [0.024, 0.030],
+  s15: [0.048, 0.036],
+  supra: [0.042, 0.028],
+  raijin: [0.042, 0.031],
+};
 
 // Round the first contact over 6 mm. The slope grows from 0 to 1.
 const BAND = 0.003;
@@ -28,7 +35,7 @@ function relief(drop: number, difference: number) {
  * Use the same instantaneous pose in live play and on a replay seek. */
 export function poseShell(rig: CarRig, id: CarId, p: RidePose, steer: number) {
   const { body, wheels } = rig;
-  const arch = rig.fromModel && ARCH[id];
+  const arch = rig.fromModel && (rig.root.userData.remodelled ? NEXT_ARCH : ARCH)[id];
   if (!arch) {
     body.rotation.set(p.pitch, 0, p.roll);
     return;
