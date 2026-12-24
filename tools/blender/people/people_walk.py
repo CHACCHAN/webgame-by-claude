@@ -16,7 +16,7 @@ import numpy as np
 
 FRAMES = 32
 #: bones moved in the figure's frame; those of an arm and of the head, relative to the chest
-BODY = ['pelvis', 'spine', 'chest', 'thigh_l', 'shin_l', 'foot_l', 'toe_l', 'thigh_r', 'shin_r', 'foot_r', 'toe_r'] + [f'skirt_{i}' for i in range(8)]
+BODY = ['pelvis', 'spine', 'chest', 'thigh_l', 'shin_l', 'foot_l', 'toe_l', 'thigh_r', 'shin_r', 'foot_r', 'toe_r'] + [f'skirt_{i}' for i in range(8)] + [f'long_{i}' for i in range(8)]
 ARM = ['upper', 'fore', 'hand', 'hang']
 HEAD = ['neck', 'head']
 
@@ -148,10 +148,10 @@ class Figure:
         at = at + np.einsum('...ij,j->...i', spine_R, j['chest'] - j['spine'])
         return P, S, place(chest_R, at, np.eye(3), j['chest'])
 
-    def skirt(self, P, legs, frames, loose=1.0):
+    def skirt(self, P, legs, frames, loose=1.0, hem=.48):
         """
-        Eight hinges round the waist, each with its panel of cloth: a leg that comes nearer pushes the panel out at once
-        (it never goes through), and it falls back a moment later.
+        Eight hinges round the waist, each with its panel of cloth down to `hem` m over the ground: a leg that comes nearer
+        pushes the panel out at once (it never goes through), and it falls back a moment later.
         """
         j, out = self.j, []
         waist = j['spine'][1] - .03
@@ -165,12 +165,15 @@ class Figure:
             need = np.zeros(frames)
             for side, L in ((1, legs[0]), (-1, legs[1])):
                 hip = np.einsum('...ij,j->...i', P[..., :3], j['hip'] * (side, 1, 1)) + P[..., 3]
-                for s, r, firm in ((.35, .086, 1), (.65, .074, 1), (1.0, .060, 1), (1.3, .056, .6), (1.65, .048, .5)):
+                for s in np.linspace(.3, 1.95, 12):
+                    r = np.interp(s, [.3, .65, 1, 1.35, 1.7, 2], [.088, .076, .062, .062, .050, .040])
                     p = hip * (1 - s) + L['knee_at'] * s if s <= 1 else L['knee_at'] * (2 - s) + L['ankle_at'] * (s - 1)
                     b = np.einsum('...ji,...j->...i', P[..., :3], p - P[..., 3])
                     drop = np.maximum(waist - b[..., 1], .05)
+                    # (what is below the hem touches nothing)
+                    firm = smooth(hem - .05, hem + .03, b[..., 1])
                     near = 1 - smooth(.09, .20, np.abs(b @ t))
-                    need = np.maximum(need, near * firm * (np.arctan((b @ n + r + .008 - d0) / drop) - rest))
+                    need = np.maximum(need, near * firm * (np.arctan((b @ n + r + .012 - d0) / drop) - rest))
             need = loose * np.clip(need, 0, 1.0)
             # (out at once, back with the cloth's own weight; over a few strides so that the round closes)
             y, k, track = need[0], 1 - math.exp(-1 / (.09 * frames)), []
@@ -407,7 +410,7 @@ def clips(joints, sex):
 
     def add(name, stride, speed, made, loose=1.0):
         (P, S, C), (l, r), chest = made
-        rows = [P, S, C] + [l[b] for b in ('thigh', 'shin', 'foot', 'toe')] + [r[b] for b in ('thigh', 'shin', 'foot', 'toe')] + f.skirt(P, (l, r), n, loose=loose)
+        rows = [P, S, C] + [l[b] for b in ('thigh', 'shin', 'foot', 'toe')] + [r[b] for b in ('thigh', 'shin', 'foot', 'toe')] + f.skirt(P, (l, r), n, loose=loose) + f.skirt(P, (l, r), n, loose=loose, hem=.32)
         body.append((name, stride, speed, np.stack(rows)))
         # the head that keeps level over a turning chest
         N, H = f.j['neck'], f.j['head']

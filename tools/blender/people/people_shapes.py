@@ -42,14 +42,15 @@ def shares(cls, *pairs):
     return np.broadcast_to(np.asarray(cls, int), (n,)).copy(), b, w / np.maximum(w.sum(1), 1e-9)[:, None]
 
 
-def panels(p):
-    """the two hinges of the skirt nearest to a place, and how it is shared between them"""
+def panels(p, long):
+    """the two hinges of the skirt nearest to a place, and how it is shared between them (`long`: one that ends under the knee)"""
     a = (np.arctan2(p[:, 0] / .145, (p[:, 2] + .01) / .10) / (math.pi / 4)) % 8
     i = np.floor(a).astype(int) % 8
-    return BONE['skirt_0'] + i, BONE['skirt_0'] + (i + 1) % 8, a - np.floor(a)
+    first = BONE['long_0' if long else 'skirt_0']
+    return first + i, first + (i + 1) % 8, a - np.floor(a)
 
 
-def body_weights(sex, swing=.6):
+def body_weights(sex, swing=.6, long=False):
     """a top's trunk, a skirt: chest, spine, pelvis; below the waist the hinges take over"""
     j = B.JOINTS[sex]
     ys, yc, hip, sh = j['spine'][1], j['chest'][1], j['hip'][1], j['shoulder']
@@ -58,7 +59,7 @@ def body_weights(sex, swing=.6):
         y = p[:, 1]
         chest, pelvis = step(ys + .05, yc + .03, y), 1 - step(ys - .08, ys + .05, y)
         fall = swing * step(ys - .03, hip - .07, y)
-        a, b, t = panels(p)
+        a, b, t = panels(p, long)
         spine = np.clip(1 - chest - pelvis, 0, 1)
         cls, bones, w = shares(CLASS['body'], (BONE['chest'], chest), (BONE['spine'], spine), (BONE['pelvis'], pelvis * (1 - fall)), (a, pelvis * fall * (1 - t)), (b, pelvis * fall * t))
         # round the armhole it goes with the arm
@@ -218,12 +219,17 @@ class Ink:
 
 # ---- tops
 
-def trunk_way(sex, kind):
+def waist(sex):
+    """where trousers and skirts end"""
+    return B.JOINTS[sex]['spine'][1] - .010
+
+
+def trunk_way(sex, kind, tucked=False):
     t, j = C.TOPS[f'{sex}:{kind}'], B.JOINTS[sex]
     rows = np.array(C._HULL[sex])
     ys = rows[:, 0] + SOLE
     mid = lambda y: np.interp(y, ys, (rows[:, 2] + rows[:, 3]) / 2)
-    hem, chest = t['hem'] + .004, j['shoulder'][1] - (.13 if sex == 'm' else .115)
+    hem, chest = waist(sex) - .012 if tucked else t['hem'] + .004, j['shoulder'][1] - (.13 if sex == 'm' else .115)
     c0 = np.array([0, chest, mid(chest)])
     n, stands = j['neck'], 'collar' in t
 
@@ -252,8 +258,8 @@ def trunk_way(sex, kind):
     return way
 
 
-def trunk_limit(sex, kind, room=.030):
-    """how far out a trunk's own cloth can lie: what is further is the inside of a sleeve"""
+def trunk_hull(sex, kind):
+    """the trunk's own solid as a tailor's dummy has it: body and ease, shoulders, collar, without sleeves; a distance"""
     t, j, m = C.TOPS[f'{sex}:{kind}'], B.JOINTS[sex], sex == 'm'
     rows = np.array(C._HULL[sex])
     ys = rows[:, 0] + SOLE
@@ -264,17 +270,20 @@ def trunk_limit(sex, kind, room=.030):
     solid += [rod[0], B.mirror(rod)[0], K.ball(n + (0, .02, -.0), .095 if not t.get('hood') else .15)[0]]
     if t.get('hood'):
         solid.append(K.egg(n + (0, -.03, -.075), (.12, .11, .08))[0])
+    return lambda p: np.min([f(p[..., 0], p[..., 1], p[..., 2]) for f in solid], 0)
 
-    def limit(O, D):
-        a, b = O[::2, ::2], D[::2, ::2]
-        far, on = np.zeros(a.shape[:2]), np.ones(a.shape[:2], bool)
-        for r in np.arange(.01, .42, .008):
-            p = a + b * r
-            d = np.min([f(p[..., 0], p[..., 1], p[..., 2]) for f in solid], 0)
-            on &= d < room
-            far = np.where(on, r, far)
-        return np.repeat(np.repeat(far, 2, 0), 2, 1)[:O.shape[0], :O.shape[1]] + .004
-    return limit
+
+def reach(hull, O, D, room, top=.42, by=.008):
+    """how far a ray goes until it is `room` m (a number, or a function of the place) outside the hull"""
+    far, last, on = np.full(O.shape[:-1], .01), np.full(O.shape[:-1], -.05), np.ones(O.shape[:-1], bool)
+    for r in np.arange(.01 + by, top, by):
+        p = O + D * r
+        d = hull(p) - (room(p) if callable(room) else room)
+        go = on & (d < 0)
+        end = on & ~go
+        far = np.where(go, r, np.where(end, r - by + by * np.clip(-last / np.maximum(d - last, 1e-6), 0, 1), far))
+        last, on = d, go
+    return far
 
 
 def sleeve_way(sex, kind):
@@ -531,16 +540,31 @@ def top(name, folder):
     mesh = (d['v'], d['q'])
     j, t = B.JOINTS[sex], C.TOPS[f'{sex}:{cloth}']
     paint = 'wcoat' if name == 'w:coat' else kind
-    c = Cover('trunk', (240, 224), trunk_way(sex, cloth), .5, trunk_limit(sex, cloth)).meet(mesh)
-    if kind in ('shirt', 'blouse'):
-        # tucked in: over the belt it falls a little, below it lies inside
-        w = j['spine'][1] - .005
-        y = c.O[..., 1]
-        c.r = c.r - .030 * (1 - step(w - .045, w + .005, y)) + .008 * np.exp(-((y - w - .045) / .035) ** 2)
-        c.P = c.O + c.D * c.r[..., None]
+    tucked = kind in ('shirt', 'blouse')
+    hull = trunk_hull(sex, cloth)
+    # (by the shoulder what is further out than that is the inside of a sleeve; below, a loose garment hangs as it likes)
+    sh = j['shoulder']
+    room = lambda p: .030 + .085 * (1 - step(sh[1] - .42, sh[1] - .27, p[..., 1]))
+    c = Cover('trunk', (240, 224), trunk_way(sex, cloth, tucked), .5, lambda O, D: reach(hull, O, D, room)).meet(mesh)
+    # Under the arms the cloth has no side of its own (there it goes over into the sleeve): the dummy's, a little wider.
+    clean = reach(hull, c.O, c.D, 0)
+    at = c.O + c.D * clean[..., None]
+    th = TUBES['trunk'].around(c.u)[None]
+    side = step(.50, .82, np.abs(np.sin(th))) * step(sh[1] - .36, sh[1] - .25, at[..., 1])
+    d = np.where(c.hit, c.r, clean + .040) - clean
+    d = np.where(d > .010, .010 + .006 * (1 - np.exp(-np.maximum(d - .010, 0) / .006)), d)
+    c.r = c.r * (1 - side) + (clean + blur(d, 3, 2)) * side
+    if tucked:
+        # it falls a little over the belt and goes in behind it
+        w, y = waist(sex), c.O[..., 1]
+        low = c.v[:, None] < .60
+        c.r = c.r + low * (.007 * np.exp(-((y - w - .050) / .030) ** 2) - .020 * (1 - step(w - .006, w + .024, y)))
+    c.P = c.O + c.D * c.r[..., None]
+    cloth_n = c.N
+    c.slopes()
+    c.N = unit(cloth_n * (1 - side)[..., None] + c.N * side[..., None])
     marks = top_marks(sex, paint, c, cloth)
     # (over the shoulder the trunk dives under the head of the sleeve, and the sleeve under the trunk: one line, the seam)
-    sh = j['shoulder']
     dive = step(sh[0] - .024, sh[0] + .012, np.abs(c.P[..., 0])) * step(sh[1] - .10, sh[1] - .04, c.P[..., 1])
     c.r = c.r - .022 * dive
     c.P = c.O + c.D * c.r[..., None]
@@ -550,6 +574,7 @@ def top(name, folder):
     c.meet((0, cut, mesh), (cut, 1, bare_mesh(sex))) if cut else c.meet(mesh)
     marks = sleeve_marks(sex, paint, c, cloth)
     c.r = np.minimum(c.r, .095) - .020 * (1 - step(.0, .075, c.v[:, None]))
+    c.P = c.O + c.D * c.r[..., None]
     sleeve = Skin(c, marks, turn_in=.012 if not cut else .002, weigh=arm_weights(sex))
     return dict(slot='top', name=name, tubes={'trunk': trunk, 'sleeve': sleeve})
 
@@ -581,6 +606,10 @@ def middle(O, D):
     return np.where(D[..., 0] < -1e-3, (x - .0025) / np.maximum(-D[..., 0], 1e-3), .30)
 
 
+#: how wide a trouser leg ends: to its sides, before, behind (m from the middle of the ankle); how high over it that begins
+HEMS = {'m:slacks': (.061, .084, .070, .20), 'm:jeans': (.060, .080, .068, .17), 'm:wide': (.088, .108, .092, .24), 'w:slim': (.0455, .060, .054, .17), 'w:flow': (.098, .118, .104, .26)}
+
+
 def bottom(name, folder):
     sex, kind = name.split(':')
     j = B.JOINTS[sex]
@@ -594,7 +623,7 @@ def bottom(name, folder):
     if not bare:
         c = Cover('seat', (224, 64), seat_way(sex), .34).meet(mesh)
         # (what is worn over it lies outside it)
-        c.r = c.r - .009 * step(j['hip'][1] - .01, j['hip'][1] + .06, c.O[..., 1])
+        c.r = c.r - .012 * step(j['hip'][1] - .03, j['hip'][1] + .05, c.O[..., 1])
         c.P = c.O + c.D * c.r[..., None]
         ink = Ink(c.r.shape)
         x, y = c.P[..., 0], c.P[..., 1]
@@ -617,11 +646,24 @@ def bottom(name, folder):
         if kind == 'jeans':
             ink.bright *= 1 + .10 * np.exp(-((th - .55) / .35) ** 2) + .10 * np.exp(-((th + .55) / .35) ** 2)
         tubes['seat'] = Skin(c, ink.marks(), weigh=leg_weights(sex))
-    c = Cover('leg', (128, 256), leg_way(sex, low), .30, middle, gaps='far').meet(mesh)
+    c = Cover('leg', (128, 256), leg_way(sex, low), .30, middle, gaps=.22).meet(mesh)
+    y, th = c.O[..., 1], c.u[None] * 2 * np.pi - np.pi
+    if not bare:
+        # Its end hangs over the shoe as it was cut (draped, it lay crumpled on top of it): straight down from the calf.
+        a, before, behind, high = HEMS[name]
+        t = 1 / np.sqrt((np.sin(th) / a) ** 2 + (np.cos(th) / np.where(np.cos(th) > 0, before, behind)) ** 2)
+        k = 1 - step(low + .02, high, y)
+        # (it breaks over the instep: two soft folds)
+        t = t + .0045 * np.exp(-(th / .9) ** 2) * np.sin((y - low) * 2 * np.pi / .062) * step(low + .01, low + .04, y) * step(low + .16, low + .08, y)
+        cloth_n = c.N
+        c.r = c.r * (1 - k) + t * k
+        c.P = c.O + c.D * c.r[..., None]
+        c.slopes()
+        c.N = unit(cloth_n * (1 - k)[..., None] + c.N * k[..., None])
     c.r = np.minimum(c.r, middle(c.O, c.D))
+    c.P = c.O + c.D * c.r[..., None]
     ink = Ink(c.r.shape)
     y = c.P[..., 1]
-    th = c.u[None] * 2 * np.pi - np.pi
     if bare:
         # socks to under the knee; their edge
         high = j['knee'][1] - .075
@@ -656,7 +698,7 @@ def skirt(name, folder):
         y = lo + (hi - lo) * v
         return np.stack([0 * y, y, mid(y)], -1), level(u * 2 * np.pi - np.pi)
     c = Cover('skirt', (320, 160), way, .45).meet((d['v'], d['q']))
-    c.r = c.r - .007 * step(j['hip'][1] + .02, j['spine'][1] - .03, c.O[..., 1])
+    c.r = c.r - .012 * step(j['hip'][1] - .05, j['hip'][1] + .04, c.O[..., 1])
     c.P = c.O + c.D * c.r[..., None]
     ink, y = Ink(c.r.shape), c.P[..., 1]
     th = c.u[None] * 2 * np.pi - np.pi
@@ -671,7 +713,7 @@ def skirt(name, folder):
         a = (np.arctan2(c.P[..., 0], c.P[..., 2] + .02) * pleats / (2 * np.pi)) % 1
         if kind == 'pleats':
             ink.ao *= 1 - .30 * np.exp(-(((a + .5) % 1 - .5) / .10) ** 2) * step(hi - .10, low + .10, y)
-    return dict(slot='skirt', name=name, tubes={'skirt': Skin(c, ink.marks(), turn_in=.010, tight=.20, weigh=body_weights(sex, 1.0))})
+    return dict(slot='skirt', name=name, tubes={'skirt': Skin(c, ink.marks(), turn_in=.010, tight=.20, weigh=body_weights(sex, 1.0, kind in ('flare', 'long')))})
 
 
 # ---- shoes and hands
@@ -824,6 +866,8 @@ def skull(sex, features=True, old=False, trunk=True, _kept={}):
 
 #: where hair grows, as half the opening of the face (rad) by the height over the head's middle (m of arc)
 HAIRLINE = [(-.120, 2.60), (-.078, 2.25), (-.035, 1.95), (-.014, 1.46), (.008, 1.30), (.040, 1.02), (.058, .80), (.068, .55), (.073, .0)]
+#: … and where a short cut stands off the skin: over the ear and behind it
+OVER_EAR = [(-.082, 2.42), (-.045, 2.12), (.010, 1.99), (.024, 1.88), (.034, 1.44), (.044, 1.16), (.056, .90), (.066, .60), (.072, .0)]
 
 
 def arc(P, sex):
@@ -880,7 +924,8 @@ def head(name):
     # under the hair the skin is the hair's colour
     th, g = arc(P, sex)
     opening = K.curve([q[0] for q in HAIRLINE], [q[1] for q in HAIRLINE])(g)
-    grown = step(-.05, .06, np.abs(th) - opening) * (g > -.10) * (p[..., 1] > -.045)
+    # (it ends in single hairs, not in a line)
+    grown = step(-.05, .06, np.abs(th) - opening + .085 * noise(c.r.shape, (9, 88), 17) + .045 * noise(c.r.shape, (14, 128), 18)) * (g > -.10) * (p[..., 1] > -.045)
     ear = np.exp(-((np.abs(th) - 1.66) / .22) ** 2) * within(np.abs(g + .006) - .034, .004)
     ink.b = np.maximum(ink.b, grown * (1 - ear) * (.96 if not old else .62))
     return dict(slot='head', name=name, tubes={'head': Skin(c, ink.marks(), closed=(False, True), tight=.24, weigh=head_weights(sex))})
@@ -925,18 +970,18 @@ def by_side(th, front, side, back):
 #: Each: lowest edge, the opening of the face by height, thickness (m) before, beside, behind by height, locks (how many,
 #: how deep), how far the lower part falls free, seed
 HAIR = {
-    'm:short': dict(low=-.080, open=HAIRLINE[1:], g=(-.08, -.02, .03, .07, .11, TOP), front=(.004, .004, .006, .010, .024, .026), side=(.001, .005, .011, .018, .025, .026), back=(.001, .006, .014, .021, .026, .026), locks=(17, .0022), seed=1),
-    'm:parted': dict(low=-.080, open=HAIRLINE[1:], g=(-.08, -.02, .03, .07, .11, TOP), front=(.004, .004, .008, .020, .034, .030), side=(.001, .005, .012, .020, .028, .030), back=(.001, .006, .015, .022, .027, .030), locks=(13, .0018), seed=2, part=.45),
-    'm:messy': dict(low=-.090, open=[(-.090, 2.10), (-.05, 1.72), (-.028, 1.32), (.0, 1.12), (.030, .92), (.040, .60), (.046, .0)], g=(-.09, -.02, .03, .07, .11, TOP), front=(.006, .010, .013, .020, .034, .036), side=(.004, .014, .022, .028, .034, .036), back=(.004, .013, .022, .029, .034, .036), locks=(12, .0060), seed=3),
-    'm:thin': dict(low=-.080, open=[(-.080, 2.25), (-.035, 1.95), (-.014, 1.46), (.008, 1.34), (.060, 1.10), (.085, .85), (.100, .0)], g=(-.08, -.02, .03, .07, .11, TOP), front=(.002, .003, .003, .003, .004, .004), side=(.001, .005, .009, .008, .005, .004), back=(.001, .006, .011, .010, .006, .004), locks=(20, .0012), seed=4),
+    'm:short': dict(low=-.082, open=OVER_EAR, g=(-.08, -.02, .03, .07, .11, TOP), front=(.004, .004, .006, .014, .028, .030), side=(.001, .004, .008, .014, .024, .030), back=(.001, .004, .011, .019, .027, .030), locks=(17, .0030), seed=1),
+    'm:parted': dict(low=-.082, open=OVER_EAR, g=(-.08, -.02, .03, .07, .11, TOP), front=(.004, .004, .008, .020, .036, .034), side=(.001, .004, .009, .016, .028, .034), back=(.001, .005, .013, .021, .029, .034), locks=(13, .0022), seed=2, part=.45),
+    'm:messy': dict(low=-.090, open=[(-.090, 2.30), (-.050, 2.05), (-.018, 1.90), (.002, 1.62), (.014, 1.26), (.028, .98), (.037, .64), (.043, .0)], g=(-.09, -.02, .03, .07, .11, TOP), front=(.006, .010, .013, .020, .034, .036), side=(.004, .014, .022, .028, .034, .036), back=(.004, .013, .022, .029, .034, .036), locks=(12, .0060), seed=3),
+    'm:thin': dict(low=-.080, open=[(-.080, 2.40), (-.045, 2.12), (.010, 1.99), (.024, 1.88), (.034, 1.50), (.060, 1.14), (.085, .85), (.100, .0)], g=(-.08, -.02, .03, .07, .11, TOP), front=(.002, .003, .003, .003, .004, .004), side=(.001, .005, .009, .008, .005, .004), back=(.001, .006, .011, .010, .006, .004), locks=(20, .0012), seed=4),
     'w:bob': dict(low=-.118, open=[(-.118, .86), (-.06, .78), (.0, .80), (.030, .72), (.040, .42), (.046, .0)], g=(-.12, -.04, .02, .07, .11, TOP), front=(.012, .014, .014, .018, .022, .022), side=(.014, .020, .022, .022, .022, .022), back=(.012, .024, .026, .024, .022, .022), locks=(15, .0024), seed=5, falls=.9),
     'w:medium': dict(low=(-.165, -.128, -.190), open=[(-.185, 1.05), (-.12, .84), (-.04, .82), (.020, .92), (.050, .84), (.062, .50), (.071, .0)], g=(-.19, -.10, -.02, .06, .11, TOP), front=(.012, .012, .012, .012, .022, .024), side=(.022, .020, .020, .021, .024, .024), back=(.034, .026, .026, .025, .024, .024), locks=(12, .0042), seed=6, falls=.9, part=-.35),
     'w:long': dict(low=-.330, open=[(-.330, 1.95), (-.22, 1.72), (-.14, 1.22), (-.06, .82), (.020, .84), (.036, .56), (.046, .0)], g=(-.33, -.22, -.13, -.04, .05, TOP), front=(.012, .012, .012, .012, .016, .023), side=(.012, .010, .012, .019, .021, .023), back=(.068, .054, .028, .026, .024, .023), locks=(13, .0032), seed=7, falls=.95),
-    'w:tied': dict(low=-.062, open=[(-.062, 2.60), (-.030, 2.02), (-.012, 1.50), (.008, 1.26), (.040, 1.00), (.060, .74), (.072, .0)], g=(-.06, -.02, .03, .07, .11, TOP), front=(.003, .004, .006, .009, .014, .015), side=(.002, .006, .009, .011, .014, .015), back=(.004, .008, .012, .015, .015, .015), locks=(24, .0012), seed=8, tail='pony'),
-    'w:bun': dict(low=-.062, open=[(-.062, 2.60), (-.030, 2.02), (-.012, 1.50), (.008, 1.26), (.040, 1.00), (.060, .74), (.072, .0)], g=(-.06, -.02, .03, .07, .11, TOP), front=(.003, .004, .007, .012, .017, .017), side=(.002, .006, .010, .013, .016, .017), back=(.004, .008, .012, .016, .017, .017), locks=(22, .0014), seed=9, tail='bun'),
+    'w:tied': dict(low=-.062, open=[(-.062, 2.60), (-.030, 2.10), (.008, 1.98), (.022, 1.86), (.032, 1.40), (.044, 1.04), (.060, .74), (.072, .0)], g=(-.06, -.02, .03, .07, .11, TOP), front=(.003, .004, .006, .009, .014, .015), side=(.002, .006, .009, .011, .014, .015), back=(.004, .008, .012, .015, .015, .015), locks=(24, .0012), seed=8, tail='pony'),
+    'w:bun': dict(low=-.062, open=[(-.062, 2.60), (-.030, 2.10), (.008, 1.98), (.022, 1.86), (.032, 1.40), (.044, 1.04), (.060, .74), (.072, .0)], g=(-.06, -.02, .03, .07, .11, TOP), front=(.003, .004, .007, .012, .017, .017), side=(.002, .006, .010, .013, .016, .017), back=(.004, .008, .012, .016, .017, .017), locks=(22, .0014), seed=9, tail='bun'),
     'w:perm': dict(low=-.088, open=[(-.088, 1.95), (-.05, 1.50), (-.02, 1.20), (.02, 1.00), (.052, .80), (.064, .45), (.072, .0)], g=(-.09, -.02, .03, .07, .11, TOP), front=(.008, .012, .016, .022, .030, .032), side=(.010, .024, .030, .032, .032, .032), back=(.010, .024, .032, .034, .033, .032), locks=(11, .0070), seed=10, curls=1),
-    'm:cap': dict(low=-.080, open=HAIRLINE[1:], g=(-.08, -.02, .03, .07, .11, TOP), front=(.004, .004, .008, .016, .022, .024), side=(.001, .006, .012, .016, .022, .024), back=(.001, .007, .015, .018, .023, .024), locks=(17, .0018), seed=11, tail='visor', cap=.034),
-    'w:beanie': dict(low=-.160, open=[(-.160, 1.10), (-.10, .86), (-.03, .86), (.030, .90), (.046, .62), (.054, .0)], g=(-.16, -.06, .02, .05, .11, TOP), front=(.010, .010, .010, .016, .022, .036), side=(.016, .018, .020, .024, .026, .036), back=(.020, .022, .024, .026, .030, .038), locks=(12, .0030), seed=12, falls=.9, cap=.036, knit=1),
+    'm:cap': dict(low=-.082, open=OVER_EAR[:4] + [(.031, 1.55), (.037, 1.1), (.042, .6), (.045, .0)], g=(-.08, -.02, .03, .07, .11, TOP), front=(.004, .004, .008, .016, .022, .024), side=(.001, .006, .012, .016, .022, .024), back=(.001, .007, .015, .018, .023, .024), locks=(17, .0018), seed=11, tail='visor', cap=.034),
+    'w:beanie': dict(low=-.160, open=[(-.160, 1.10), (-.10, .86), (-.03, .86), (.020, .92), (.030, .74), (.036, .45), (.039, .0)], g=(-.16, -.06, .02, .05, .11, TOP), front=(.010, .010, .010, .016, .022, .036), side=(.016, .018, .020, .024, .026, .036), back=(.020, .022, .024, .026, .030, .038), locks=(12, .0030), seed=12, falls=.9, cap=.036, knit=1),
 }
 
 
@@ -990,7 +1035,9 @@ def hair(name):
     # the edges lie on the skin
     rim = np.minimum(u, 1 - u)
     if hat is None:
-        close = step(.0, .045, rim) * (1 if q.get('falls') else step(0, .06, v))
+        # (over the forehead by the height above the hairline, at the temples by the way from it)
+        crown = q['open'][-1][0]
+        close = np.maximum(step(.0, .045, rim), step(crown - .004, crown + (.022 if not q.get('falls') else .010), g)) * (1 if q.get('falls') else step(0, .06, v))
         r = np.where(g > -.02, skin + .0015 + (r - skin - .0015) * np.maximum(close, step(-.02, -.06, g)), r)
     c.lay(np.maximum(r, skin + .001))
     # single hairs, as far as a texel shows them
@@ -1020,13 +1067,13 @@ def hair(name):
 def tail(sex, kind, seed):
     h0 = head_middle(sex)
     if kind == 'visor':
-        p = [h0 + (0, .044, .076), h0 + (0, .046, .110), h0 + (0, .040, .140), h0 + (0, .030, .166)]
+        p = [h0 + (0, .056, .062), h0 + (0, .048, .096), h0 + (0, .039, .134), h0 + (0, .028, .172)]
         way = along(p, UP)
-        wide = K.curve([0, .3, .7, .92, 1], [.078, .080, .066, .036, .004])
+        wide = K.curve([0, .35, .62, .82, .94, 1], [.078, .083, .078, .058, .030, .004])
 
         def r(v, u):
             th = u * 2 * np.pi - np.pi
-            a, b = wide(v * np.ones_like(u)), .0042
+            a, b = wide(v * np.ones_like(u)), .0040
             return 1 / np.sqrt((np.sin(th) / a) ** 2 + (np.cos(th) / b) ** 2)
         # (it bows down to its sides)
         base = way
@@ -1035,7 +1082,7 @@ def tail(sex, kind, seed):
             O, D = base(v, u)
             th = u * 2 * np.pi - np.pi
             x = r(v, u) * np.sin(th)
-            O = O + np.stack([0 * x, -2.6 * x ** 2, 0 * x], -1)
+            O = O + np.stack([0 * x, -2.8 * x ** 2, 0 * x], -1)
             return O, D
         c = Cover('tail', (64, 64), bowed).lay(r)
         ink = Ink(c.r.shape)
@@ -1213,7 +1260,8 @@ def bag(name):
         left = [((.075, y1 - .025, back - .010), (0, .5, -1)), ((.088, y1 + .032, back * .45), (.1, 1, -.2)), ((.096, y1 + .018, .028), (.2, 1, .5))]
         for x, yy in ((.112, 1.345), (.122, 1.250), (.142, 1.165)):
             left.append(on_trunk(sex, x * s_, yy * (1 if sex == 'm' else .928) + SOLE, 1, .042))
-        left.append((np.array([(.196 if sex == 'm' else .176), y1 - .325, -.010]), np.array([1.0, 0, 0])))
+        left.append((np.array([(.206 if sex == 'm' else .186), y1 - .300, .030]), np.array([1.0, 0, .3])))
+        left.append((np.array([(.206 if sex == 'm' else .186), y1 - .345, -.050]), np.array([1.0, 0, -.3])))
         left.append((np.array([.120, y1 - .375, back - .004]), np.array([0, 0, -1.0])))
         for p, n_ in left:
             pts.append(np.asarray(p, float)), out.append(np.asarray(n_, float))

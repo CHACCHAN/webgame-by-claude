@@ -41,13 +41,17 @@ def trunk_rings(a, b, c):
     return [-.05] + even(a, 0, .60) + even(b + 1, .60, .92)[1:] + ([.96, 1.0] if c else [1.0]) + [1.05]
 
 
+#: a head's rings from under the chin to the crown: close together where the mouth, the nose and the eyes are
+FACE = [.16 + .84 * (e + 56) / 146 for e in (-56, -48, -41, -35, -30, -26, -22, -17, -12, -7, -2, 3, 8, 13, 19, 26, 34, 43, 53, 64, 77, 90)]
+
 SLOTS = ['head', 'hair', 'top', 'hand_l', 'hand_r', 'bottom', 'skirt', 'shoes', 'bag', 'face', 'thing']
 TUBES = {
-    'head': Tube('head', [even(4, 0, .16) + even(21, .16, 1)[1:], even(3, 0, .16) + even(10, .16, 1)[1:], [0, .16, .35, .55, .8, 1], [0, .2, .5, .8, 1]], [26, 14, 8, 6], power=.45),
+    'head': Tube('head', [even(4, 0, .16) + FACE[1:], even(3, 0, .16) + FACE[2::2], [0, .16, .35, .55, .8, 1], [0, .2, .5, .8, 1]], [32, 16, 8, 6], power=.58),
     'hair': Tube('hair', [[-.05] + even(17), [-.05] + even(9), even(5), even(4)], [26, 14, 8, 6], sheet=True),
     'tail': Tube('hair', [even(9), even(5), even(3), [0, 1]], [8, 6, 4, 3]),
     'trunk': Tube('top', [trunk_rings(11, 7, True), trunk_rings(6, 4, True), [0, .2, .4, .6, .76, .92, 1], [0, .3, .62, 1]], [30, 16, 10, 6]),
-    'sleeve': Tube('top', [even(14) + [1.05], even(8) + [1.05], [0, .16, .38, .56, .78, 1], [0, .2, .55, 1]], [12, 8, 5, 4], mirrored=True),
+    # (dense over the shoulder; between the 6th and the 7th thirteenth a short sleeve ends)
+    'sleeve': Tube('top', [[0, .03, .06, .09, .125, .165, .22, .29, .375, 6 / 13, 7 / 13, .65, .77, .89, 1, 1.05], [0, .045, .09, .16, .30, 6 / 13, 7 / 13, .75, 1, 1.05], [0, .08, .24, 6 / 13, 7 / 13, 1], [0, .2, .5, 1]], [12, 8, 5, 4], mirrored=True),
     'palm': Tube('hand', [even(9), even(5), [0, .5, 1], [0, 1]], [10, 6, 4, 3], mirrored=True),
     'thumb': Tube('hand', [even(5), even(3), [0, 1], [0, 1]], [6, 4, 3, 3], mirrored=True),
     'seat': Tube('bottom', [even(7), even(4), even(3), [0, 1]], [28, 16, 10, 6]),
@@ -72,7 +76,7 @@ class Cover:
     looks (arrays that broadcast). `meet` finds a surface with them, `lay` takes the distances as given.
     """
 
-    def __init__(self, tube, size, way, far=.5, limit=None, gaps='fill'):
+    def __init__(self, tube, size, way, far=.5, limit=None, gaps=0.0):
         self.name, self.tube, (self.w, self.h) = tube, TUBES[tube], size
         rows = np.arange(self.h) + .5
         self.v = np.clip((rows - INSIDE) / (self.h - 2 * INSIDE), 0, 1)
@@ -121,10 +125,11 @@ class Cover:
         # (a sheet's normal may look to its other side)
         flip = np.sum(N * self.D, -1) < 0
         N[flip] *= -1
-        self.missed = float(np.isnan(r).mean())
-        if self.gaps == 'far':
-            # (where only the limit stopped a ray, the limit is the surface)
-            r = np.where(np.isnan(r) & (far < self.far * .98), far, r)
+        self.hit = ~np.isnan(r)
+        self.missed = float(1 - self.hit.mean())
+        if self.gaps:
+            # (above this row: where only the limit stopped a ray, the limit is the surface)
+            r = np.where(~self.hit & (far < self.far * .98) & (self.v[:, None] < self.gaps), far, r)
         r = fill(r, not self.tube.sheet)
         self.r, self.N = r, unit(N)
         self.P = self.O + self.D * r[..., None]
@@ -202,18 +207,32 @@ def blur(a, down, across, closed=True):
     return a[..., 0] if flat else a
 
 
-def bilinear(a, row, col, closed=True):
-    """a (rows × columns × c) between its texels"""
+def gather(a, rows, soft, cols, across, closed=True, odd=True):
+    """
+    Soft samples of a square (rows × columns × c) at rows and columns between its texels: gaussian means, `soft` rows wide
+    (one width a row) and `across` columns. Over its ends it goes on mirrored (`odd`: turned about the end, as places do).
+    """
     h, w = a.shape[:2]
-    row = np.clip(row, 0, h - 1)
-    if not closed:
-        col = np.clip(col, 0, w - 1)
-    i, k = np.minimum(np.floor(row).astype(int), h - 2), np.floor(col).astype(int)
-    if not closed:
-        k = np.minimum(k, w - 2)
-    f, g = (row - i)[..., None], (col - k)[..., None]
-    k0, k1 = k % w, (k + 1) % w
-    return a[i, k0] * (1 - f) * (1 - g) + a[i + 1, k0] * f * (1 - g) + a[i, k1] * (1 - f) * g + a[i + 1, k1] * f * g
+
+    def on(x, i, size):
+        """what stands at the index i, also outside"""
+        k = np.clip(np.where(i < 0, -i, np.where(i > size - 1, 2 * (size - 1) - i, i)), 0, size - 1)
+        out = (i < 0) | (i > size - 1)
+        e = np.where(i < 0, 0, size - 1)
+        return np.where(out.reshape(out.shape + (1,) * (x.ndim - 1)), 2 * x[e] - x[k] if odd else x[k], x[k])
+    first = []
+    for at, s in zip(rows, soft):
+        n = int(np.ceil(3 * s)) + 1
+        i = np.arange(int(np.floor(at)) - n + 1, int(np.floor(at)) + n + 1)
+        g = np.exp(-.5 * ((i - at) / s) ** 2)
+        first.append(np.tensordot(g / g.sum(), on(a, i, h), (0, 0)))
+    b, across, out = np.stack(first, 1), max(across, .5), []
+    for at in cols:
+        n = int(np.ceil(3 * across)) + 1
+        i = np.arange(int(np.floor(at)) - n + 1, int(np.floor(at)) + n + 1)
+        g = np.exp(-.5 * ((i - at) / across) ** 2)
+        out.append(np.tensordot(g / g.sum(), b[i % w] if closed else on(b, i, w), (0, 0)))
+    return np.stack(out, 1)
 
 
 class Skin:
@@ -232,19 +251,16 @@ class Skin:
         """vertices (rings × (columns + 1)): place, normal, u, v"""
         R, r, round_ = np.array(self.tube.rings[l], float), self.cover, not self.tube.sheet
         n = self.tube.columns[l]
-        u = np.arange(n + 1) / n
-        gap = np.gradient(np.clip(R, 0, 1)).mean() * r.h
-        rs = blur(r.r, min(gap * self.tight, 9), r.w / n * self.tight, round_)
-        ns = blur(r.N, min(gap * .35, 9), r.w / n * .35, round_)
-        v = np.clip(R, 0, 1)
-        O, D = r.rays(v[:, None], u[None, :])
-        at = np.broadcast_to(self.row(v)[:, None], (len(R), n + 1)), np.broadcast_to((u * r.w - .5)[None], (len(R), n + 1))
-        rad = bilinear(rs[..., None], *at, round_)[..., 0]
+        u, v = np.arange(n + 1) / n, np.clip(R, 0, 1)
+        at, col = self.row(v), u * r.w - .5
+        gap = np.abs(np.gradient(at)) if len(at) > 2 else np.full(len(at), r.h)
+        # (the places themselves are smoothed, not the rays' lengths: two rows' rays may start at different points)
+        P = gather(r.P, at, np.clip(gap * self.tight, .5, 9), col, r.w / n * self.tight, round_, True)
+        N = gather(r.N, at, np.clip(gap * .35, .5, 9), col, r.w / n * .35, round_, False)
         if round_:
-            # (a ring of few corners is smaller than the round it stands for)
-            rad = rad * (2 / (1 + np.cos(np.pi / n))) ** (.9 if n < 9 else .5)
-        P = O + D * rad[..., None]
-        N = bilinear(ns, *at, round_)
+            # (a ring of few corners is smaller than the round it stands for, and so is a smoothed one)
+            mid = P[:, :-1].mean(1, keepdims=True)
+            P = mid + (P - mid) * (2 / (1 + np.cos(np.pi / n))) ** (.9 if n < 9 else .5) * np.exp(.5 * (2 * np.pi / n * self.tight) ** 2)
         for end, k in ((0, 0), (1, -1)):
             if self.closed[end]:
                 P[k], N[k] = P[k].mean(0), N[k].mean(0)
@@ -254,7 +270,7 @@ class Skin:
             along = unit(P[nb] - P[k])
             P[i] = P[k] - N[k] * self.turn_in + along * .030
             N[i] = -N[k]
-        uv = np.stack([np.broadcast_to(u[None], (len(R), n + 1)), np.broadcast_to(np.where(R < 0, 1.2 / r.h, np.where(R > 1, 1 - 1.2 / r.h, (self.row(v) + .5) / r.h))[:, None], (len(R), n + 1))], -1)
+        uv = np.stack([np.broadcast_to(u[None], (len(R), n + 1)), np.broadcast_to(np.where(R < 0, 1.2 / r.h, np.where(R > 1, 1 - 1.2 / r.h, (at + .5) / r.h))[:, None], (len(R), n + 1))], -1)
         return dict(P=P, N=unit(N), uv=uv, v=np.broadcast_to(v[:, None], (len(R), n + 1)), u=np.broadcast_to(u[None], (len(R), n + 1)))
 
     def bake(self):
@@ -298,7 +314,11 @@ class Skin:
         to = np.where(z > .25, np.minimum(long, .95), .95) / long
         x, y = x * to, y * to
         # hollows: how far the surface lies under its own mean, and what the marks say
-        h = r.r - blur(r.r, 7, 7, round_)
+        mean = blur(r.P, 7, 7, round_)
+        if round_:
+            mid = mean.mean(1, keepdims=True)
+            mean = mid + (mean - mid) * np.exp(.5 * (2 * np.pi / r.w * 7) ** 2)
+        h = np.sum((r.P - mean) * r.N, -1)
         if 'h' in m:
             q = np.broadcast_to(m['h'], r.r.shape)
             h = h + 1.5 * (q - blur(q, 5, 5, round_))
