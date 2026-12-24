@@ -1,9 +1,10 @@
 // What drives in the town's traffic. Until the owner has seen the sheets of the taxi, the vans, the truck and the bus
-// (`docs/visuals/city-fleet`; release switch `cityfleet`) it is the game's own cars, the everyday ones first.
+// (`docs/visuals/city/fleet-<id>.jpg`; release switch `cityfleet`) it is the game's own cars, the everyday ones first.
 //
 // The list is part of the clockwork (`timetable.ts`): everybody must have the same one, or the cars differ.
 import { RELEASED } from '../../release';
 import { CAR_SPECS, type CarId } from '../../vehicle/carSpecs';
+import type { Fleet, Heavy } from './timetable';
 
 export interface Kind {
   id: string;
@@ -14,8 +15,10 @@ export interface Kind {
   mass: number;
   /** of a hundred */
   share: number;
-  /** a truck or a bus: keeps to the bigger streets, and brakes with air */
-  heavy?: boolean;
+  /** … among those that stand in the car parks, if that is another number (a taxi stands in its yard) */
+  parks?: number;
+  /** a truck or a bus: the streets it keeps to; its engine is a diesel and its brakes let air off */
+  heavy?: Heavy;
   /** no engine is heard */
   electric?: boolean;
   /** one of the town's own vehicles (`public/models/traffic/<id>.glb` from tools/blender/traffic), not a car of the game */
@@ -33,7 +36,20 @@ export const CARS: Kind[] = [car('su7', 25), car('raijin', 27), car('hayate', 14
 /** quarters nobody drives through: 歌舞伎町's lanes belong to the people on foot */
 export const CLOSED = [{ x: -650, z: 625, r: 140 }, { x: -542, z: 364, r: 156 }];
 
-/** the town's own vehicles (switch `cityfleet`) */
-export const TOWN: Kind[] = [];
+/**
+ * The town's own vehicles (switch `cityfleet`; tools/blender/traffic), as they fill its streets on a weekday's evening. A
+ * colour named twice is twice as frequent.
+ */
+export const TOWN: Kind[] = [
+  { id: 'taxi', town: true, length: 4.4, width: 1.695, mass: 1480, share: 33, parks: 0, wheel: 0.3, paints: ['#181a30'] },
+  { id: 'keivan', town: true, length: 3.395, width: 1.475, mass: 1000, share: 14, wheel: 0.268, paints: ['#e9eae8', '#e9eae8', '#e9eae8', '#a9adb0'] },
+  { id: 'hatchback', town: true, length: 4, width: 1.695, mass: 1100, share: 20, wheel: 0.305, paints: ['#e3e4e3', '#e3e4e3', '#121315', '#121315', '#a7abae', '#5c6064', '#7a1216', '#24406b'] },
+  { id: 'minivan', town: true, length: 4.69, width: 1.695, mass: 1750, share: 17, wheel: 0.318, paints: ['#e4e4e1', '#e4e4e1', '#e4e4e1', '#101113', '#101113', '#101113', '#9ea2a6', '#4a4d52'] },
+  { id: 'truck', town: true, length: 6.2, width: 1.9, mass: 4500, share: 11, wheel: 0.37, paints: ['#e2e4e3'], heavy: { streets: [4, 7], bend: 6.5, pull: 0.65 } },
+  { id: 'bus', town: true, length: 10.5, width: 2.49, mass: 11000, share: 5, wheel: 0.478, paints: ['#e6e2d3'], heavy: { streets: [5, 6], bend: 10, pull: 0.55 } },
+];
 
 export const FLEET: Kind[] = RELEASED.cityfleet && TOWN.length ? TOWN : CARS;
+
+/** what the timetable needs to know of a fleet */
+export const fleetOf = (kinds: readonly Kind[]): Fleet => ({ length: kinds.map((k) => k.length), share: kinds.map((k) => k.share), heavy: kinds.map((k) => k.heavy) });

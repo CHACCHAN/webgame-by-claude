@@ -379,7 +379,9 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   standing and nobody can ask. The preview's lettering and the file's are one drawing (`photo/frame.ts` `letter`); **a picture of the town
   always carries its sources** (`PHOTO_CREDIT`). The f-numbers are those of a plate camera (`PLATE`): a small frame blurs nothing at a car's
   length. `GameCanvas.photograph` draws the one frame at quality low with the pixels of the best quality; `lensBlur` brings the
-  blur's passes to a quality without them. A new kind of thing that moves by itself must stand still while `photo`.
+  blur's passes to a quality without them. A new kind of thing that moves by itself must stand still while `photo`. It closes
+  only once the shutter has closed. Its first view asks `hiddenBehind` (`camera/photoPlace.ts`, the garage's sum) from which corner the
+  vehicle is seen whole: what is no obstacle there goes into `NOT_OCCLUDING` (`Game.ts`).
 - Shinjuku's moving life (`src/game/city/traffic/`; owner `TownLife`, made by `City`): **traffic, parked cars and trains
   are functions of the shared clock and the seed; nothing of them is sent.** A worker drives the whole ward second by
   second (`paths.ts` lanes and ways out of `Roads`, `timetable.ts` epochs of 20 min, `schedule.ts`, `tracks.ts` = where a
@@ -401,6 +403,17 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   change `npx tsx tools/city-wav.ts <dir>`. Switch `cityfleet`: the town's own vehicles (`TOWN` in `fleet.ts`). Live:
   `game.city.life.stats`, `.traffic.count`, `.view.count`, `.trains.count`. A probe that holds the clock must call
   `life.jump(x, z)` after setting it.
+- The town's own vehicles (switch `cityfleet`; six: taxi, kei van, hatchback, minivan, 2 t truck, route bus):
+  `tools/blender/traffic/<id>.py` on a shared kit (`traffic_shape` a body from numbers, `traffic_kit` mesh and GLB,
+  `traffic_paint` the texture, `traffic_scenes` wheels, lamps, cabin; `traffic_studio` only takes check pictures). Build:
+  `BLENDER=<bin> node tools/blender-models.cjs traffic [ids]`, then `npx tsx tools/traffic-wrap.ts town` (a vitest compares the
+  stamps; after a change of one of the first four kit files all six again). Contract: parts paint / gloss / matte / lamp, one
+  texture. The corner's colour says what glows only by night, always, or folds; the texture's alpha how much is paint, or how
+  bright it burns. Plates, 空車 / 賃走, firms and routes are pictures one step apart in the texture; `looks` = how many the
+  distance tells apart. `heavy` in `fleet.ts` (streets, tightest bend, pull) keeps trucks and buses on ways that fit (`routes` /
+  `astray` in `timetable.ts`); with the switch off the cars' timetable stays the same to the bit. Sound: `ENGINES` in
+  `audio/city.ts`. In a tunnel everybody has the lamps on by day too (`Ground.indoors`). A probe that looks for crosswalks leaves
+  out lanes with `level` ≠ 0.
 - **A smooth thing near street lamps needs `userData.lampGlint`** (`render/lampFieldNode.ts` `LAMP_GLINT`: windows, the
   traffic's coat, trains): the lamps are points, and a point light's highlight at roughness 0.07 is fifty to eighty times
   as bright as the lamp's own lens is drawn; the bloom makes a white ball of it. It caps each lamp's image in the gloss
@@ -731,8 +744,9 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `tokens.css` (and `instruments.css`: the vehicles' dials). Shape: a cut panel is one shared rule in `base.css` (`--c` cut, `--edge`, `--fill`): add a new
   panel's class to that selector list. Type: Saira Variable for Latin and figures (width axis `--w-tight` /
   `--w-cond` / `--w-norm`, tabular figures), Zen Kaku Gothic New, Shippori Mincho for place names; 1rem follows the
-  screen's height. Motion: durations and easings are tokens; entrances use `var(--kf-*)` so that `.motion-off` (the
-  setting UI アニメーション, or reduced motion) swaps them for fades; screen changes go through `ui/motion.ts`
+  screen's height (12 px to 48 px, so 4K shows the same layout). Motion: durations and easings are tokens; entrances use
+  `var(--kf-*)` so that `.motion-off` (the setting UI アニメーション, or reduced motion) swaps them for fades (an endless
+  animation gets `none` there, only the busy mark blinks); screen changes go through `ui/motion.ts`
   `useScreenWipe` (the incoming screen is uncovered by a **mask, never a clip path**: a clip path takes the pointer
   away for the wipe's 240 ms); figures count through `data-count`; `FocusFrame` is the moving focus marker; what must
   move while the main thread is blocked (the busy mark, the boot bar) is a CSS transform / opacity animation only.
@@ -793,9 +807,20 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   knows moves. **Turn nothing by CSS while driving**: `stage.ts` draws `Moving` / `Needle` / `Carriage` on a canvas (a
   changed rotation re-sorts the page's layers); lettering in a turning part is drawn as strokes. Figures and lamps
   change on `readingBeat`. Colours: `theme/instruments.css` only. Touch controls: `hands.tsx` per kind; levers stay
-  where they are left; `VehicleInput.way` = a train's reverser. Key guide: `ui/controls.ts`. A fighter has no reverse.
+  where they are left within a drive and are at rest at the next (`hud.drive.start` counts the drives); `VehicleInput.way` = a
+  train's reverser. What runs by itself on an instrument goes by `drive.time`, not by `f.now` (it stands in the pause and on the grid).
+  `stage.ts` makes its pictures anew at every change of size or lighting. Key guide: `ui/controls.ts`. A fighter has no reverse.
   A new vehicle needs its own cluster and its place in the kind's `index.tsx`. Check: `node tools/meters.cjs <out> [ids]`,
   look at the sheets; cost: `node tools/meters-cost.cjs` at a load under 15.
+- Keys, pads and what is held down (12-24). Presses are cleared at every start and when the game goes on (`InputManager.clearPressed`: a gear
+  asked for on the grid once started the race in third); a gear change stands until a physics step has taken it, however short the frame
+  (`race/driversHands.test.ts` drives `Game.step` in Node). `keyup` is heard in the capture phase: a text field that keeps its key events to
+  itself must not leave a pedal down. A key's repeats belong to whoever saw it pressed (`ui/heldKeys.ts`: `pressedHere`; `ownKeys` for a field
+  that takes the focus by itself), else the key that drove over the line writes into the next screen. Whoever reads a gamepad asks
+  `padInHand()` (`input/pads.ts`: with two connected the one last used). Never a Ctrl key for driving (Ctrl+W closes the page). What is
+  worked while the drive goes on (the free mode's panels, the menu of an online race) takes `usePanelInput` and sets `input.panel`, never
+  `useMenuInput`. What went down for a menu stays the menu's until it is let go of (`clearPressed` and `panel = false` say when the hands
+  come back; B closes a menu and is the handbrake).
 - Course select (`Menus.tsx` `CoursesScreen`, 11-12: the owner found the cards with grains under them added-on,
   proposed the sync below and chose this layout; **not too much on it: figures tire**, the owner's word): a list
   (`.crs-list`, the conditions screen's rows), the selected course's words and three figures bottom left
