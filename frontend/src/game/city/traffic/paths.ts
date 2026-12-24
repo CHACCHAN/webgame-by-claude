@@ -32,6 +32,8 @@ export const STRIPES = 6.4;
 const UNSAID = 8.5;
 /** a kind of its own among the stop lines (HOLD): there is no line, but a crosswalk behind it on which nobody comes to a halt */
 export const KEEP = 3;
+/** … and one before the rails of a level crossing (`crossings.ts`): one halts there in any case and goes on when it is open; `light` = the crossing */
+export const RAILS = 4;
 
 /** a stretch of street a run is made of, in the order it is driven */
 export interface Piece {
@@ -91,7 +93,7 @@ export interface Web {
   /** of a lane: its run and its place in it from the left */
   runOf: Int32Array;
   slotOf: Int32Array;
-  /** of a lane: its stop lines [first, last) in `holds` (HOLD or KEEP); `light` = signal · 2 + phase */
+  /** of a lane: its stop lines [first, last) in `holds` (HOLD, KEEP or RAILS); `light` = signal · 2 + phase, or the level crossing */
   holdAt: Int32Array;
   holds: { at: Float64Array; kind: Uint8Array; light: Int32Array };
   /** of a lane: how far into it the crosswalk at its beginning reaches (m), on which nobody comes to a halt */
@@ -110,6 +112,8 @@ export interface Web {
   /** of a way: signal · 2 + phase (0 = none), and how far before it begins the stop line lies */
   light: Int32Array;
   ahead: Float64Array;
+  /** of a way: the level crossing it leads over, + 1 (0 = none) */
+  rails: Int32Array;
   /** of a way: how far into it a vehicle that has to give way there may go (m; −1 = it waits before the junction) */
   wait: Float64Array;
   /** of a way: what it crosses [first, last) */
@@ -218,6 +222,17 @@ export interface WebOptions {
   closed?: { x: number; z: number; r: number }[];
   /** railway lines on the ground that trains run on (x, z, x, z …): nobody drives over them */
   rails?: ArrayLike<number>[];
+  /** the level crossings that shut for their trains, and where they lie: the streets are cut there already (`crossings.ts`, `cut`) */
+  crossings?: readonly Bed[];
+}
+/** where a street lies across rails: the middle, the street's direction there, half of what it takes up along the street and across it (m) */
+export interface Bed {
+  x: number;
+  z: number;
+  dx: number;
+  dz: number;
+  deep: number;
+  wide: number;
 }
 
 /** what a lane of a class carries at an ordinary evening hour (vehicles an hour): what the turns are weighed by */
@@ -275,11 +290,12 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
     }
     return [best, near];
   };
+  const halts = (h: Street['holds'][number] | null) => h?.kind === HOLD.stop || h?.kind === RAILS;
   /** whether one direction only goes on in another, lane by lane */
   const flows = (dp: number, dq: number) => {
     const p = dp >> 1, q = dq >> 1, A = lanesIn(dp), B = lanesIn(dq), sp = streets[p], sq = streets[q];
     if (A.length !== B.length || (sp.cls === ROAD.motorway) !== (sq.cls === ROAD.motorway) || sp.level !== sq.level) return false;
-    if (lastHold(dp)[0]?.kind === HOLD.stop || A.some((o, k) => Math.abs(o * sign(dp) - B[k] * sign(dq)) > 1.6)) return false;
+    if (halts(lastHold(dp)[0]) || A.some((o, k) => Math.abs(o * sign(dp) - B[k] * sign(dq)) > 1.6)) return false;
     const u = along(courses[p], dp & 1 ? 0 : courses[p].length), v = along(courses[q], dq & 1 ? courses[q].length : 0);
     return (u[2] * v[2] + u[3] * v[3]) * sign(dp) * sign(dq) >= 0.7;
   };
@@ -479,7 +495,7 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
     holdAt: new Int32Array(lanes + 1), holds: { at: new Float64Array(0), kind: new Uint8Array(0), light: new Int32Array(0) }, stripes: new Float64Array(lanes),
     from: new Int32Array(n).fill(-1), to: new Int32Array(n).fill(-1), moveOf: new Int32Array(n).fill(-1),
     way: { at: new Int32Array(n + 1), x: new Float64Array(0), z: new Float64Array(0), s: new Float64Array(0) },
-    lead: fresh(), aside: fresh(), tight: fresh(), light: new Int32Array(n), ahead: fresh(), wait: fresh().fill(-1),
+    lead: fresh(), aside: fresh(), tight: fresh(), light: new Int32Array(n), ahead: fresh(), rails: new Int32Array(n), wait: fresh().fill(-1),
     crossAt: new Int32Array(n + 1), cross: null as unknown as Cross, forkAt: new Int32Array(n + 1), fork: null as unknown as Web['fork'],
     moveAt: new Int32Array(runs.length + 1), moves: null as unknown as Web['moves'], inlets: [], outlet: new Uint8Array(runs.length),
   };
@@ -490,7 +506,7 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
     for (const p of r.pieces) for (const h of streets[p.street].holds) {
       if (h.back !== p.back || h.kind === HOLD.yield) continue;
       const at = p.at + (p.back ? courses[p.street].length - h.at / 10 : h.at / 10) - p.skip;
-      if (at > 0.2 && at <= r.length + 1.5) mine.push([Math.min(at, r.length), h.kind, h.kind === HOLD.signal ? 2 * h.signal + h.phase : 0]);
+      if (at > 0.2 && at <= r.length + 1.5) mine.push([Math.min(at, r.length), h.kind, h.kind === HOLD.signal ? 2 * h.signal + h.phase : h.kind === RAILS ? h.signal : 0]);
     }
     if (r.rule === RULE.signal && !mine.some((h) => h[1] === HOLD.signal && h[0] > r.length - 1.5)) mine.push([r.length - r.line, HOLD.signal, 2 * r.signal + r.phase]);
     // the crosswalks of the other direction's stop lines: at its beginning, where it comes out of a junction, and on the way
@@ -540,6 +556,15 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
     (W.length[i] = w.length), (W.speed[i] = w.speed), (W.from[i] = w.from), (W.to[i] = w.to), (W.moveOf[i] = number.get(w.move)!), (W.way.at[i] = wx.length), (W.lead[i] = w.lead), (W.aside[i] = w.aside), (W.tight[i] = w.tight);
     (W.light[i] = r.rule === RULE.signal ? 2 * r.signal + r.phase : 0), (W.ahead[i] = r.line);
     for (let u = 0; u < w.x.length; u++) wx.push(w.x[u]), wz.push(w.z[u]), ws.push(w.s[u]);
+    // (over the rails: it comes past the crossing's middle)
+    opts.crossings?.forEach((c, no) => {
+      for (let u = 1; u < w.x.length; u++) {
+        const ax = w.x[u - 1] - c.x, az = w.z[u - 1] - c.z, bx = w.x[u] - c.x, bz = w.z[u] - c.z, a = ax * c.dx + az * c.dz, b = bx * c.dx + bz * c.dz;
+        if (a * b > 0 || a === b) continue;
+        const f = a / (a - b), side = (az + (bz - az) * f) * c.dx - (ax + (bx - ax) * f) * c.dz;
+        if (side * side < (c.wide + 1) * (c.wide + 1)) W.rails[i] = no + 1;
+      }
+    });
   });
   W.way.at[n] = wx.length;
   (W.way.x = Float64Array.from(wx)), (W.way.z = Float64Array.from(wz)), (W.way.s = Float64Array.from(ws));

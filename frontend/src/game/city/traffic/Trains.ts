@@ -11,9 +11,8 @@ import { DRAW_ORDER } from '../../render/drawOrder';
 import { LAMP_GLINT } from '../../render/lampFieldNode';
 import { loadSaloon, saloon, saloonEnds, saloonLight, saloonMap } from '../../render/trainInterior';
 import { GROUP_CAR, GROUP_PROXY, RAPIER, groups } from '../../vehicle/PhysicsWorld';
-import type { Track } from '../format';
 import { Batch } from './batch';
-import { BOGIES, CAR, STEP, Steady, heard, leaves, railways, run, spot, trains, type Heard, type Run, type Train, type Way } from './rails';
+import { BOGIES, CAR, STEP, Steady, heard, leaves, run, spot, trains, type Heard, type Run, type Train, type Way } from './rails';
 import { PART, SIDE, readTrains, type CarMesh, type TrainCars } from './trainCars';
 import { asset } from '../../../files';
 
@@ -173,10 +172,10 @@ export class Trains {
   /** the moment the bodies stand at */
   private readonly steady = new Steady();
 
-  constructor(files: TrainFiles, tracks: readonly Track[], names: readonly string[], shadows: boolean, private readonly physics: { world: RAPIER.World } | null, ground: (x: number, z: number) => number) {
+  constructor(files: TrainFiles, ways: readonly Way[], shadows: boolean, private readonly physics: { world: RAPIER.World } | null, ground: (x: number, z: number) => number) {
     this.group.name = 'trains';
     const { cars, picture, skin } = files, models = [...new Set(cars.liveries.map((l) => l.model))];
-    this.ways = railways(tracks, names).filter((w) => cars.liveries.some((l) => l.id === w.line.model));
+    this.ways = ways.filter((w) => cars.liveries.some((l) => l.id === w.line.model));
     this.square = this.ways.map((w) => cars.liveries.findIndex((l) => l.id === w.line.model));
     this.model = this.square.map((k) => models.indexOf(cars.liveries[k].model));
     this.deep = this.ways.map((w) => w.on.map((on, i) => (on === 2 && ground(w.p[3 * i], w.p[3 * i + 1]) > w.p[3 * i + 2] + 2.5 ? 1 : 0)));

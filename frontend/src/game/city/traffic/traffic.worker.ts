@@ -2,6 +2,7 @@
 // (`schedule.ts`) and fetches the sheets whose painted lines say where the lanes lie. What it says about a place is the
 // same on every machine; `TownLife.ts` only tells it where the player is and what time it is.
 import { SHEET, decodeRoads, decodeSheet, type Roads, type Sheet } from '../format';
+import { LevelCrossings, cut, type Crossing } from './crossings';
 import { park, strips, type Strip } from './parking';
 import { weave } from './paths';
 import { NEAR, Schedule, type Second } from './schedule';
@@ -18,6 +19,8 @@ export interface Open {
   /** quarters nobody drives through; railway lines that cross streets on the ground */
   closed: { x: number; z: number; r: number }[];
   rails: number[][];
+  /** the level crossings that shut for their trains: those streets are driven (empty: they are not, `rails`) */
+  crossings: Crossing[];
   /** all the railway's tracks (x, z, y): nobody parks on them */
   tracks: number[][];
   fleet: Fleet;
@@ -151,7 +154,8 @@ self.onmessage = async (e: MessageEvent<Open | At>) => {
   for (const s of m.sheets) there.add(s);
   try {
     const roads = decodeRoads(await bytes('roads.bin'));
-    schedule = new Schedule(weave(roads, { closed: m.closed, rails: m.rails }), roads, m.fleet, m.seed, marks, sheet);
+    const { closed, rails, crossings } = m, ways = crossings.length ? cut(roads, crossings) : roads;
+    schedule = new Schedule(weave(ways, { closed, rails, crossings }), ways, m.fleet, m.seed, marks, sheet, crossings.length ? new LevelCrossings(crossings) : null);
     (streets = roads), (shut = strips(roads, m.tracks, m.closed));
     wake();
   } catch (err) {

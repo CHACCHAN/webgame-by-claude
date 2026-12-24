@@ -5,7 +5,8 @@
 // What it says about a vehicle at a second does not depend on when one began to listen, nor on where one stands: two
 // players see the same car at the same place.
 import { HOLD, type Roads } from '../format';
-import { KEEP, TURN, type Spot, type Web } from './paths';
+import type { LevelCrossings } from './crossings';
+import { KEEP, RAILS, TURN, type Spot, type Web } from './paths';
 import { EPOCH, Timetable, TRAIL, roll, type Fleet } from './timetable';
 import { Tracks, type Marks } from './tracks';
 
@@ -31,7 +32,7 @@ export interface Second {
   cars: Float64Array;
   /** for those who are new: the id, then BACK places */
   born: Float64Array;
-  /** stop lines passed within the second before: id, odometer there, signal · 2 + phase (−1 = a stop sign) */
+  /** stop lines passed within the second before: id, odometer there, signal · 2 + phase (−1 = a stop sign, −2 − n = before level crossing n) */
   lines: Float64Array;
 }
 
@@ -91,7 +92,7 @@ export class Schedule {
   private readonly mid: Float32Array;
 
   /** `sheet`: asks for a sheet's marks and says whether there is nothing to wait for (it does not exist) */
-  constructor(private readonly web: Web, private readonly roads: Roads, private readonly fleet: Fleet, private readonly seed: number, private readonly marks: Marks, private readonly sheet: (name: string) => boolean = () => true) {
+  constructor(private readonly web: Web, private readonly roads: Roads, private readonly fleet: Fleet, private readonly seed: number, private readonly marks: Marks, private readonly sheet: (name: string) => boolean = () => true, private readonly crossings: LevelCrossings | null = null) {
     this.tracks = new Tracks(web, roads, marks);
     this.mid = new Float32Array(3 * web.n);
     const box = [0, 0, 0, 0], open = () => ((box[0] = box[1] = 1e9), (box[2] = box[3] = -1e9)), add = (x: number, z: number) => {
@@ -115,7 +116,7 @@ export class Schedule {
   }
 
   private begin(epoch: number): Told {
-    const T = new Timetable(this.web, this.roads.controllers, this.fleet, this.seed, epoch), n = T.n;
+    const T = new Timetable(this.web, this.roads.controllers, this.fleet, this.seed, epoch, 1, this.crossings), n = T.n;
     const told: Told = { epoch, T, back: new Float64Array(n * BACK).fill(NaN), at: new Int32Array(n).fill(-1), on: new Uint8Array(n), past: [], said: -1 };
     this.note(told);
     return told;
@@ -208,7 +209,7 @@ export class Schedule {
           const h = web.holds.at[i], kind = web.holds.kind[i];
           if (kind === HOLD.yield || kind === KEEP || h <= s0 || h > s1) continue;
           const i0 = this.when(T, c, was);
-          if (i0 >= 0) lines.push(c, T.trailOdo[i0] + h - T.trailS[i0], kind === HOLD.signal ? web.holds.light[i] : -1);
+          if (i0 >= 0) lines.push(c, T.trailOdo[i0] + h - T.trailS[i0], kind === HOLD.signal ? web.holds.light[i] : kind === RAILS ? -2 - web.holds.light[i] : -1);
         }
       }
     }

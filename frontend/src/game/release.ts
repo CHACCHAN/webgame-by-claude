@@ -12,6 +12,9 @@
  * have none: no tree, pit or trunk, and the hedges are plain bodies.
  * `cityfleet`: the town's own traffic (taxi, minivan, kei van, truck, bus, hatchback; tools/blender/traffic): off until
  * the owner has seen the sheets in docs/visuals/city-fleet. Until then the game's own cars drive in Shinjuku.
+ * `cityline`: the private railway line along Shinjuku's north with its commuter train, and the level crossings that shut
+ * for it (city/traffic/rails.ts, crossings.ts; tools/blender/traffic/commuter.py): off until the owner has seen the train's
+ * sheet (docs/visuals/city/train-commuter.jpg). Until then no train runs there and the crossings' arms stand up.
  */
 /** A check build's switch (`VITE_<NAME>=1` / `<NAME>=1`), for the next entry that is not open yet. */
 export const asked = (name: string): boolean => {
@@ -25,4 +28,5 @@ export const RELEASED = {
   tanks: true,
   citytrees: asked('CITYTREES'),
   cityfleet: asked('CITYFLEET'),
+  cityline: asked('CITYLINE'),
 };

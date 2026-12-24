@@ -5,7 +5,8 @@
 //
 // For people on foot: `LevelCrossings.at(x, z)` is the crossing a place lies on (or −1), `shut(i, t)` whether nobody may
 // step onto it at `t`; `Crossing.dx, dz, deep, wide` say how it lies.
-import type { Roads } from '../format';
+import { HOLD, ROAD, type Roads, type Street } from '../format';
+import { RAILS, along, courseOf } from './paths';
 import { CAR, LATE, STEP, leaves, type Way } from './rails';
 
 /**
@@ -129,6 +130,71 @@ export function levelCrossings(roads: Roads, ways: readonly Way[]): Crossing[] {
   });
 }
 
+/** m: no piece of a street shorter than this is left over beside a crossing; the stop line stands so far before the gate where the survey has none; within this of the gate its own is the crossing's */
+const REST = 1.2, LINE = 2, OWN = 6;
+
+/**
+ * The streets as the lanes' module wants them (`weave`): cut where they lead over rails, so that what lies between the two
+ * gates is a junction's middle, in which nobody stands, with a stop line on either side (`RAILS`). A street's first piece
+ * keeps its number, the others come behind all streets.
+ */
+export function cut(roads: Roads, list: readonly Pick<Crossing, 'over'>[]): Roads {
+  const streets = roads.streets.slice(), nodes = roads.nodes.slice(), on = new Map<number, (Over & { no: number })[]>();
+  list.forEach((c, no) => {
+    for (const o of c.over) (on.get(o.street) ?? on.set(o.street, []).get(o.street)!).push({ ...o, no });
+  });
+  for (const [i, zones] of on) {
+    const s = roads.streets[i], c = courseOf(s), L = c.length;
+    if (s.cls < ROAD.street || s.level !== 0) continue;
+    zones.sort((p, q) => p.from - q.from);
+    // the pieces: from where to where, between which nodes, over which crossing (−1 = none)
+    const parts: { a: number; b: number; m: number; n: number; no: number }[] = [], node = (at: number) => {
+      const [x, z] = along(c, at);
+      return nodes.push({ x: 10 * x, z: 10 * z, signal: 0 }) - 1;
+    };
+    let at = 0, last = s.a;
+    for (const { from, to, no } of zones) {
+      const a = from < at + REST ? at : from, b = to > L - REST ? L : Math.max(to, a + REST);
+      if (b <= a) continue;
+      const m = a > at ? node(a) : last, n = b < L ? node(b) : s.b;
+      if (a > at) parts.push({ a: at, b: a, m: last, n: m, no: -1 });
+      parts.push({ a, b, m, n, no }), (at = b), (last = n);
+    }
+    if (at < L) parts.push({ a: at, b: L, m: last, n: s.b, no: -1 });
+    parts.forEach((p, k) => {
+      const long = p.b - p.a, line = [...along(c, p.a).slice(0, 2).map((v) => 10 * v)], first = k === 0, end = k === parts.length - 1, half = 5 * long;
+      for (let u = 1; u < c.s.length - 1; u++) if (c.s[u] > p.a + 0.05 && c.s[u] < p.b - 0.05) line.push(s.line[2 * u], s.line[2 * u + 1]);
+      line.push(...along(c, p.b).slice(0, 2).map((v) => 10 * v));
+      const q: Street = { ...s, a: p.m, b: p.n, line, ma: p.no >= 0 ? half : first ? s.ma : 0, mb: p.no >= 0 ? half : end ? s.mb : 0, holds: [] };
+      // (the arrows lie before the street's own ends)
+      if (s.turn.length) q.turn = p.no >= 0 ? [] : s.turn.map((g, u) => ((u < s.fwd ? end : first) ? g : 255));
+      if (s.y.length > 1) q.y = Array.from({ length: Math.max(2, Math.ceil(long / 4) + 1) }, (_, u, n = Math.max(2, Math.ceil(long / 4) + 1)) => {
+        const f = ((p.a + (long * u) / (n - 1)) / L) * (s.y.length - 1), j = Math.min(s.y.length - 2, Math.floor(f));
+        return s.y[j] + (s.y[j + 1] - s.y[j]) * (f - j);
+      });
+      if (p.no < 0) {
+        // its stop lines, but for those of the crossings beside it, which are of another kind
+        const before = parts[k - 1]?.no ?? -1, after = parts[k + 1]?.no ?? -1;
+        for (const h of s.holds) {
+          const d = h.at / 10;
+          if (d < p.a - (first ? 1e9 : 0) || d > p.b + (end ? 1e9 : 0) || (h.kind === HOLD.stop && ((after >= 0 && !h.back && d > p.b - OWN) || (before >= 0 && h.back && d < p.a + OWN)))) continue;
+          q.holds.push({ ...h, at: h.at - 10 * p.a });
+        }
+        const halt = (back: boolean, no: number, gate: number) => {
+          const own = s.holds.find((h) => h.kind === HOLD.stop && h.back === back && Math.abs(h.at / 10 - gate) < OWN), d = own ? own.at / 10 : back ? gate + LINE : gate - LINE;
+          q.holds.push({ at: 10 * (Math.min(p.b - 0.3, Math.max(p.a + 0.3, d)) - p.a), back, kind: RAILS, signal: no, phase: 0 });
+        };
+        if (after >= 0) halt(false, after, p.b);
+        if (before >= 0 && !s.oneway) halt(true, before, p.a);
+        q.holds.sort((g, h) => g.at - h.at);
+      }
+      if (first) streets[i] = q;
+      else streets.push(q);
+    });
+  }
+  return { ...roads, streets, nodes };
+}
+
 /** a time a crossing is shut, by the shared clock (s): the bell begins, the last train is clear */
 export interface Shut {
   from: number;
@@ -180,6 +246,10 @@ export class LevelCrossings {
   /** whether nobody may go onto it: from the bell's first stroke until the last train is clear */
   shut(i: number, t: number) {
     return t < this.when(i, t).to;
+  }
+  /** whether its bell begins within `s` s: who is on the way over it then is caught by the arms */
+  soon(i: number, t: number, s: number) {
+    return t + s >= (this.when(i, t) as Shut & { next: number }).next;
   }
 
   /** How far down its arms are, 0 … 1: those one drives in under, or the ones one drives out under (`exit`). */

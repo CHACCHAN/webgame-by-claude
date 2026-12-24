@@ -43,14 +43,14 @@ export const JR: Line[] = [
 ];
 /**
  * The private line along the ward's north (高田馬場, 下落合, 中井) and beside the JR's to its terminus: it runs on the ground,
- * over a dozen level crossings (`crossings.ts`). Its train is the town's own (tools/blender/traffic/commuter.py), so it
- * waits for the owner's word with the town's other vehicles (switch `cityfleet`).
+ * over a dozen level crossings (`crossings.ts`). Its train is the town's own (tools/blender/traffic/commuter.py): until the
+ * owner has seen it, line and crossings are behind the switch `cityline`.
  */
 export const LOCAL: Line = {
   id: 'local', names: /^西武(鉄道)?新宿線/, from: [-899, 523], rest: 120, model: 'commuter', cars: 8, top: 85, every: 300,
   stops: [at(-3354, -1757, 25), at(-2133, -1679, 25), at(-1296, -1775, 25), at(-558, -1350, 40)],
 };
-export const LINES: Line[] = RELEASED.cityfleet ? [...JR, LOCAL] : JR;
+export const LINES: Line[] = RELEASED.cityline ? [...JR, LOCAL] : JR;
 
 /** m between two places of a way that are kept; a car's length and the distance of its bogies */
 export const STEP = 4, CAR = 20, BOGIES = 13.8;
