@@ -37,6 +37,8 @@ export interface Ground {
   heightAt(x: number, z: number): number | null;
   /** KIND at a place, −1 = not known */
   kindAt(x: number, z: number): number;
+  /** whether a place at the height `y` (m) is in a tunnel */
+  indoors?(x: number, z: number, y: number): boolean;
 }
 /** a model's measures: from its origin to its nose, to the front and the rear axle (m, + ahead), half the distance between left and right wheels, a wheel's radius, its height */
 export interface Build {
@@ -95,6 +97,8 @@ export class Car {
   brake = false;
   /** −1 left, 1 right, 2 both (hazard lights), 0 none */
   blink = 0;
+  /** in a tunnel, where everybody has his lamps on by day too */
+  indoors = false;
   /** m from the camera */
   far = 0;
   /** how long it has been shown (s; the lamps come up over a moment) */
@@ -412,6 +416,8 @@ export class Traffic {
       else if (c.mode !== MODE.loose) this.pose(c, dt);
       c.age += dt;
       c.far = Math.hypot(c.x - eye.x, (Number.isNaN(c.y) ? eye.y : c.y) - eye.y, c.z - eye.z);
+      // (each is asked every 16th frame)
+      if (!c.home && (c.id + this.turn) % 16 === 0) c.indoors = this.ground.indoors?.(c.x, c.z, c.y + 1) ?? false;
       if (c.mode === MODE.late) count.late++;
       else if (c.mode === MODE.loose) count.loose++;
     }
@@ -796,11 +802,11 @@ export class Traffic {
     const b = c.body;
     if (b) (b.armed = false), (b.push = 0), b.collider.setCollisionGroups(DRIVEN);
   }
-  /** Back onto its line from where it stands, if that is near. */
+  /** Back onto its line from where it stands, if that is near (locked wheels carry it over 20 m on from where it was hit). */
   private resume(c: Car) {
     const half = c.build.nose;
     let best = 1e9, o = 0;
-    for (let s = c.o - 12; s <= c.o + 12; s += 0.4) {
+    for (let s = c.o - 12; s <= c.o + 28; s += 0.4) {
       this.at(c, s - half);
       const d = Math.hypot(this.px - c.x, this.pz - c.z);
       if (d < best) (best = d), (o = s);
