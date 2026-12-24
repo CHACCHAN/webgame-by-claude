@@ -338,8 +338,6 @@ def rear_bumper(soup, L):
     put(soup, 'paint', part, 'rear_bumper', both=False, uv=uv)
 
 
-# the letters on the lid, in our own strokes: millimetres right of the car's middle and over their base line, as seen from behind
-SCRIPT = [[(-395, 24), (-389, 0), (-377, 18), (-370, 0), (-353, 24)], [(-353, 0), (-346, 24), (-326, 24), (-321, 19), (-325, 13), (-349, 12)], [(-336, 12), (-325, 0)], [(-311, 24), (-292, 0)], [(-281, 24), (-321, 0)]]
 
 
 def boot(soup, L):
@@ -349,10 +347,11 @@ def boot(soup, L):
     put(soup, 'chrome', fk.turn([(0.0155, -0.002), (0.0152, 0.0016), (0.0136, 0.0028), (0.0112, 0.0022), (0.0104, 0.0006)], c, n, 30, deg=35)[:3], 'rear', both=False)
     put(soup, 'c_metal', fk.turn([(0.0104, 0.0006), (0.0094, 0.0014), (0.0, 0.0015)], c, n, 24, deg=35)[:3], 'rear', both=False)
     box(soup, 'satin_black', c + n * 0.0015, (0.0018, 0.0096, 0.0010), 0.0002, group='rear')
-    for q in SCRIPT:
-        q = np.array(q, float) * 0.001
-        K.stroke(soup, 'badge', SH, behind(np.stack([-q[:, 0], 0.7100 + q[:, 1]], 1)), 0.0048, 0.0014, step=0.0032)
-    o = np.array([(0.2790, 0.6920), (0.3960, 0.6920), (0.3960, 0.7030), (0.2790, 0.7030)])
+    def place(u, v, h):
+        q = behind(np.stack([0.3375 - u, 0.7245 + v], 1))
+        return q + SH.normal(q) * np.asarray(h)[..., None]
+    put(soup, 'badge', fk.letters('WRX', 0.0290, place, -0.0010, 0.0016, spacing=1.16, shear=0.24, wide=1.28), 'badge', both=False)
+    o = np.array([(0.2830, 0.6900), (0.3930, 0.6900), (0.3930, 0.7025), (0.2830, 0.7025)])
     put(soup, 'badge', fk.plaque(SH, BACK, behind(fk.dense(sk.rounded(o, 0.0020, 3), 0.004)), 0.0014, 0.0008, bend=4.0)[:3], 'badge', both=False)
 
 
@@ -457,7 +456,11 @@ def scoop(soup, L):
     rows = [a, a + (q - a) * [0.10, 0.10, 0] + [0, 0, 0.0026], a + (q - a) * [0.38, 0.38, 0] + [0, 0, 0.0040], a + (q - a) * [0.72, 0.72, 0] + [0, 0, 0.0026], q]
     put(soup, 'paint', patch(np.array(rows), (0.0, 0.86, 1.30)), 'scoop')
     far = np.stack([q[:, 0] * 0.94, 0.9200 + (q[:, 1] - 0.9200) * 0.80, q[:, 2] - 0.1500], 1)
-    put(soup, 'satin_black', K.into(pk.loft(np.array([q, q + (far - q) * 0.08, far]), False, deg=50), (0.0, 0.9150, 1.52)), 'front')
+    put(soup, 'grille_black', K.into(pk.loft(np.array([q, q + (far - q) * 0.08, far]), False, deg=50), (0.0, 0.9150, 1.52)), 'front')
+    x, z = np.meshgrid(np.linspace(-0.2360, 0.2360, 17), np.linspace(1.3800, 1.4880, 7))
+    g = LO.seen(np.abs(x.ravel()), z.ravel(), 'y', 1, far=1.6)
+    g[:, 0] = x.ravel()
+    put(soup, 'grille_black', fk.facing((g + [0, 0.0030, 0], np.broadcast_to([0.0, 1.0, 0.0], g.shape), pk.grid_tris(7, 17, False, False)), (0, 1, 0)), 'front', both=False)
     # the lower lip: a roll, a groove, a second fold on the bonnet
     xs = np.concatenate([np.linspace(0.0, 0.2200, 12), np.linspace(0.2320, 0.2780, 7)])
     zl = np.interp(xs, (0.0, 0.10, 0.20, 0.2430, 0.2780), (1.4960, 1.4930, 1.4830, 1.4720, 1.4660))
@@ -471,12 +474,12 @@ def scoop(soup, L):
     V2 = np.array(rows)
     put(soup, 'paint', fk.facing(pk.loft(V2, False, deg=45), (0, 0.5, 1)), 'scoop')
     # the back of the duct, four upright fins in it
-    put(soup, 'u_seal', fk.facing(pk.polygon(arr((-0.215, 0.875, 1.385), (0.215, 0.875, 1.385), (0.215, 0.9560, 1.385), (-0.215, 0.9560, 1.385))), (0, 0, 1)), 'front', both=False)
+    put(soup, 'grille_black', fk.facing(pk.polygon(arr((-0.215, 0.875, 1.385), (0.215, 0.875, 1.385), (0.215, 0.9560, 1.385), (-0.215, 0.9560, 1.385))), (0, 0, 1)), 'front', both=False)
     for x in (0.0600, 0.1650):
         ys = np.linspace(0.8860, 0.9440, 8)
         z0 = 1.4980 + 0.030 * ((ys - 0.886) / 0.058) ** 0.7 - 0.10 * x * x
         path = np.stack([x + 0.010 * np.sin(math.pi * (ys - 0.886) / 0.058), ys, z0], 1)
-        put(soup, 'satin_black', pk.sweep(path, (0, 0, 1), [(-0.0016, -0.0500), (0.0016, -0.0500), (0.0016, 0.0), (-0.0016, 0.0)], deg=40), 'front')
+        put(soup, 'satin_black', pk.sweep(path + [0, 0, -0.0220], (0, 0, 1), [(-0.0012, -0.0400), (0.0012, -0.0400), (0.0012, 0.0), (-0.0012, 0.0)], deg=40), 'front')
     part, uv = foot_shade(V[:, -1])
     put(soup, 'paint', part, 'bonnet', uv=uv)
 
@@ -528,6 +531,13 @@ def screens(soup, L):
     H = np.vstack([H[H[:, 0] >= 0], [H[-1]]]) if H[-1, 0] > 0 else H
     H[0, 0] = H[-1, 0] = 0.0
     K.pane(soup, SH, Y, fk.full(H), lambda Q: 0.024 + 0.014 * ramp(-1.500, -1.640, Q[:, 2]), top=1.270)
+    # the gutter between it and the lid
+    low = from_middle(L['rear_glass'])
+    low = low[K.nearest(low, (0.637, None, -1.500)):][::-1]
+    b = L['boot_front'][:K.nearest(L['boot_front'], (0.6170, None, -1.6470))]
+    xs = np.linspace(-0.6150, 0.6150, 43)
+    p, q = (np.stack([xs, *(np.interp(np.abs(xs), e[:, 0], e[:, k]) for k in (1, 2))], 1) for e in (low, b))
+    put(soup, 'rubber_seal', fk.facing(pk.loft(np.array([p + [0, -0.0070, 0.0140], p + [0, -0.0160, -0.0010], q + [0, -0.0180, 0.0010], q + [0, -0.0070, -0.0140]]), False, deg=30), (0, 1, 0)), 'seals', both=False)
     # the cowl: a black tray that rises to the glass
     xs = np.unique(np.concatenate([np.linspace(-0.700, 0.700, 41), [-0.7270, -0.7150, 0.7150, 0.7270]]))
     ax = np.abs(xs)
@@ -797,11 +807,17 @@ def plates(soup, L):
 def gap_backs(soup, L):
     ring = lambda *names: (lambda q: np.vstack([q, q[1:4]]))(np.vstack([L[k][:-1] for k in names]))
     lamp, tail = ring('lamp_top', 'lamp_out', 'lamp_low'), ring('tail_top', 'tail_out', 'tail_low')
-    lines = [(SH, L[k]) for k in ('foot', 'boot_front', 'bonnet_side', 'wing_joint', 'tail_joint', 'nose_joint', 'wing_tip')] + [(LO, L['bonnet_rear'])]
+    lines = [(SH, L[k]) for k in ('foot', 'boot_front', 'wing_joint', 'tail_joint', 'wing_tip')] + [(LO, L['bonnet_rear'])]
     lines += [(SH, L[k], (0.0, 0.009)) for k in ('gap_f', 'gap_m')] + [(SH, L['gap_r'], (0.0, 0.0))]
     lines += [(SH, K.cut(L['boot_low'], lo=0.0)), (SH, L['boot_gap']), (SH, np.vstack([L['cover'], L['cover'][1:4]]))]
-    lines += [(SH, lamp, (0.0, 0.0), 0.010), (SH, tail, (0.0, 0.0), 0.010)]
+    lines += [(SH, L['nose_joint'], (-0.0040, 0.009)), (SH, L['bonnet_side'], (-0.0040, 0.009))]
     K.gap_backs(soup, lines, stops=(lamp, tail), arches=(L['arch_f'], L['arch_r']))
+    K.gap_backs(soup, [(SH, lamp, (0.0, 0.0), 0.010), (SH, tail, (0.0, 0.0), 0.010)], width=0.0080)
+    for c in (L['tail_low'][-1], L['lamp_top'][0]):
+        put(soup, 'u_seal', fk.turn([(0.0220, -0.0085), (0.0, -0.0085)], c, SH.normal(c[None])[0], 16)[:3], 'gaps')
+    for k, z in (('skirt_f', 1), ('skirt_r', -1)):                           # the skirt's ends
+        q = L[k][L[k][:, 1] > 0.1920] - [0.0015, 0, 0.0030 * z]
+        put(soup, 'satin_black', fk.facing(pk.polygon(np.vstack([q, [(0.730, q[-1, 1], q[-1, 2]), (0.730, q[0, 1], q[0, 2])]])), (0, 0, z)), 'gaps')
     under(soup, SH, K.cut(L['sill'], -0.88, 0.80, 2), 0.0140, 0.0120)
 
 

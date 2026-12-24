@@ -1,0 +1,105 @@
+"""
+Subaru Impreza WRX STI (GDB, 2002-11 … 2003-09), the remodelled one: panels cut out of an implicit surface (surfkit,
+panelkit), the rest fitted into and onto them (fitkit, skinkit). No outside model, no photo pixels; docs/ASSETS.md lists what
+was measured where.
+
+  blender -t 4 --background --factory-startup --python tools/blender/cars/raijin_next.py -- --out <file.glb> [--parts <dir>]
+
+Modules: raijin_surface (the surfaces and lines), raijin_panels (the skin), raijin_fittings (lamps, openings, bonnet scoop,
+rear wing, glass, mirrors), raijin_running (wheels, brakes, liners, underside), raijin_cabin (what is seen through the glass).
+The GLB's contract: render/CarModel.ts. (raijin.py and the other raijin_* modules build the present model.)
+"""
+import math
+import os
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import numpy as np  # noqa: E402
+
+import fitkit as fk  # noqa: E402
+import nextkit as NK  # noqa: E402
+import raijin_cabin  # noqa: E402
+import raijin_fittings as F  # noqa: E402
+import raijin_panels as P  # noqa: E402
+import raijin_running  # noqa: E402
+import raijin_surface as S  # noqa: E402
+import surfkit as sk  # noqa: E402
+from fitkit import grid_uv, rgb, smooth  # noqa: E402
+
+LOOKS = {
+    'lamp_dark': ('#26282b', 0.28, 0.5), 'lamp_window': ('#cfd2cf', 0.30, 0.0), 'lens_ball_clear': ('#dfe5e8', 0.08, 0.2), 'lens_ball_amber': ('#c06a14', 0.14, 0.0),
+    'lamp_clear': ('#5a0a0e', 0.16, 0.0),                                  # the high stop lamp (rearOptics.ts reads this name on this car as a stop lamp)
+    'badge_blue': ('#14306f', 0.18, 0.1),
+    'c_panel': ('#85878a', 0.42, 0.50), 'c_cloth': ('#1b1c1f', 0.96, 0.0), 'c_cloth2': ('#27478c', 0.96, 0.0), 'c_lining': ('#7b7c79', 0.98, 0.0),
+}
+
+
+def indicator():
+    """the amber field in the headlamp: upright ribs over a mirror that runs with the field, bright round the bulb"""
+    U, V = grid_uv(256, 136)
+    a = (U * 24) % 1.0 - 0.5
+    row = np.floor(V * 4 + 0.6 * U)
+    cell = np.random.default_rng(7).uniform(0.70, 1.0, (8, 24))[row.astype(int) % 8, np.minimum((U * 24).astype(int), 23)]
+    glow = 0.62 + 0.38 * np.exp(-((U - 0.62) / 0.30) ** 2 - ((V - 0.62) / 0.35) ** 2)
+    col = rgb('#dd7a12') * (glow * cell * (1 - 0.26 * smooth(0.32, 0.5, np.abs(a))))[..., None]
+    orm = np.stack([np.ones_like(U), np.full_like(U, 0.12), np.full_like(U, 0.15)], -1).astype(np.float32)
+    return np.clip(col, 0, 1).astype(np.float32), 0.12, 0.15, orm, fk._normal((0.25 - a * a) * 0.0014, 0.163 / 256)
+
+
+def pictures(trim):
+    trim.region('core', *NK.core())
+    trim.region('lens_amber', *indicator())
+
+
+def lamps():
+    """what the game lights: the headlamp's fluted bowl (lower half) with the inner lens (upper half); the tail's red field with its round lens and the clear chamber"""
+    U, V = grid_uv(256, 256)
+    x, y = U * 2 - 1, (V - 0.25) * 4
+    r = np.hypot(x * 1.05, y)
+    rng = np.random.default_rng(31)
+    f = rng.uniform(0.62, 1.0, (6, 14))
+    rib = np.abs((U * 14) % 1.0 - 0.5)
+    step = np.abs((V * 2 * 6) % 1.0 - 0.5)
+    bowl = f[np.minimum((V * 2 * 6).astype(int) % 6, 5), np.minimum((U * 14).astype(int), 13)] * (1 - 0.34 * smooth(0.30, 0.5, rib)) * (1 - 0.18 * smooth(0.40, 0.5, step)) * (0.52 + 0.44 * np.exp(-((r - 0.10) / 0.60) ** 2))
+    y = (V - 0.75) * 4
+    r = np.hypot(x, y)
+    ball = (0.14 + 0.30 * np.exp(-(x * x * 0.8 + (y - 0.10) ** 2 * 1.2) / 0.35) + 0.46 * np.exp(-((x + 0.38) ** 2 + (y - 0.46) ** 2) / 0.030) + 0.26 * smooth(0.55, 0.86, y) * (1 - smooth(0.86, 0.98, r))) * (1 - 0.65 * smooth(0.86, 1.0, r))
+    head = np.where((V < 0.5)[..., None], NK.grey(bowl), np.clip(ball, 0, 1)[..., None] * np.array([0.92, 0.97, 1.0]))
+
+    U, V = grid_uv(768, 384)                                               # (metres along the lamp and up: raijin_fittings.lens_uv)
+    s, h = U * 0.545 - 0.225, 0.150 - (1 - V) * 0.265
+    along = lambda x: np.interp(x, F._o[:, 0], F._l) - F.ALONG0
+    X, Y = np.interp(s + F.ALONG0, F._l, F._o[:, 0]), h + 0.7720
+    d = sk.Poly(np.array(F.WHITE)).sd(X.ravel(), Y.ravel(), 0.6).reshape(X.shape)
+    clear = 1 - smooth(-0.0012, 0.0006, d)
+    # the red field: small prisms, brighter in front of its bulb, dark lines where its chambers part
+    a, b = (s / 0.0036) % 1.0 - 0.5, (h / 0.0036) % 1.0 - 0.5
+    line = 0.24 * np.maximum(smooth(0.28, 0.5, np.abs(a)), smooth(0.28, 0.5, np.abs(b)))
+    glow = 0.56 + 0.30 * np.exp(-((s - 0.020) / 0.085) ** 2 - ((h + 0.020) / 0.040) ** 2) + 0.16 * np.exp(-((s - 0.170) / 0.060) ** 2 - ((h + 0.010) / 0.060) ** 2)
+    red = glow * (1 - line)
+    (cx, cy), rb = F.BRAKE
+    q = np.hypot(s - along(cx), h - (cy - 0.7720)) / rb                    # the round lens: rings, a bright middle, a dark rim
+    ring = 0.5 + 0.5 * np.cos(q * 2 * math.pi * 11)
+    lens = (0.55 + 0.42 * np.exp(-(q / 0.42) ** 2)) * (0.80 + 0.20 * ring)
+    red = np.where(q < 1, lens, red) * (1 - 0.72 * np.exp(-((q - 1.0) / 0.028) ** 2))
+    tail = np.stack([0.60 * red, 0.024 * red + 0.012 * red ** 3, 0.045 * red], -1)
+    # the clear chamber: two mirrors round their bulbs, faint upright facets
+    m = np.zeros_like(s)
+    for (bx, by), _ in F.BULBS:
+        e = np.hypot((s - along(bx)) * 0.9, (h - (by - 0.7720)) * 1.1)
+        m = np.maximum(m, 0.34 * np.exp(-(e / 0.016) ** 2) + 0.30 * np.exp(-((e - 0.030) / 0.010) ** 2))
+    g = np.random.default_rng(12).uniform(0.86, 1.0, 64)[np.clip((s / 0.0085 + 26).astype(int), 0, 63)]
+    white = (0.50 + m) * g * (1 - 0.35 * smooth(-0.007, 0.0, d))
+    tail = tail * (1 - clear[..., None]) + np.stack([white, white, white * 0.99], -1) * clear[..., None]
+    return np.clip(head, 0, 1).astype(np.float32), np.clip(tail, 0, 1).astype(np.float32)
+
+
+PARTS = {**P.PARTS, **F.PARTS, **raijin_running.PARTS, **raijin_cabin.PARTS}    # (the panels with openings are made by raijin_fittings)
+
+CAR = NK.Car('raijin', '#1d4fa8', {'fl': (0.7425, 1.2625), 'fr': (-0.7425, 1.2625), 'rl': (0.7400, -1.2625), 'rr': (-0.7400, -1.2625)}, 0.3200, P.lines, PARTS, lamps, raijin_running.looks,
+             lift=S.LIFT, looks=LOOKS, pictures=pictures)
+
+if __name__ == '__main__':
+    NK.main(CAR)

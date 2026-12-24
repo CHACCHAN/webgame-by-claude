@@ -66,8 +66,8 @@ def lines():
     zz = np.linspace(S.SILL_ENDS[0], S.SILL_ENDS[1], 200)
     L['skirt_top'] = side_line(np.stack([zz, np.full(200, S.SILL_TOP - 0.0022)], 1), SI, smooth=False)                    # front → rear
     L['skirt_low'] = side_line(np.stack([zz, np.full(200, 0.1980)], 1), SI, smooth=False)
-    yy = np.linspace(0.300, 0.190, 40)
-    L['skirt_f'], L['skirt_r'] = (side_line(np.stack([np.full(40, z), yy], 1), SI, smooth=False) for z in S.SILL_ENDS)
+    yy = np.linspace(0.300, 0.190, 80)
+    L['skirt_f'], L['skirt_r'] = (side_line(np.stack([np.full(80, z), yy], 1), SI, smooth=False) for z in S.SILL_ENDS)
     return L
 
 
@@ -113,7 +113,10 @@ def door_r(L, holes=()):
 
 def skirt(L):
     loop = sk.chain((L['skirt_f'], END), (L['skirt_low'], HEM), (L['skirt_r'][::-1], END), (L['skirt_top'][::-1], DOOR))
-    return pk.panel(SI, SILL_CHART, loop, lmin=0.004)
+    row = lambda line, d, z0, z1, n: SI.seen(np.linspace(z0, z1, n), line(np.linspace(z0, z1, n)) + d, 'x', 1, far=1.3)
+    creases = [[row(S.SILL_CREST, d, 0.780, -0.874, 90) for d in (0.0055, 0.0016, -0.0016)],
+               [row(line, d, -0.250, -0.874, 40) for line, d in ((S.SILL_WEDGE, 0.0016), (S.SILL_WEDGE, -0.0016), (S.SILL_BAND, 0.0016), (S.SILL_BAND, -0.0016))]]
+    return pk.panel(SI, SILL_CHART, loop, creases=creases, lmin=0.003)
 
 
 def quarter(L, holes=()):

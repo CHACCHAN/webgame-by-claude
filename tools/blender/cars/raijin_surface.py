@@ -279,16 +279,32 @@ def shell(x, y, z):
     return smin(lower(x, y, z), house(x, y, z), PILLAR(z))
 
 
-SILL_X = Curve((0.170, 0.7700), (0.185, 0.8080), (0.200, 0.8340), (0.210, 0.8440), (0.222, 0.8490), (0.236, 0.8500), (0.250, 0.8460), (0.262, 0.8380), (0.272, 0.8260), (0.2865, 0.8000), (0.300, 0.7740))      # the side skirt's section: half width over height
-SILL_ENDS = (0.8900, -0.8980)
+# the side skirt (n043, o130 turned square on): a broad face that looks up down to a crest; behind the door's middle a wedge opens under the crest and a
+# second band runs out below it. Heights of the crest, the wedge's foot and the band's lower edge over z
+SILL_CREST = Curve((-0.900, 0.2650), (-0.870, 0.2645), (-0.600, 0.2590), (-0.400, 0.2535), (-0.200, 0.2490), (0.000, 0.2435), (0.200, 0.2385), (0.400, 0.2350), (0.600, 0.2325), (0.800, 0.2350), (0.870, 0.2385), (0.900, 0.2395))
+SILL_WEDGE = Curve((-0.900, 0.2475), (-0.870, 0.2475), (-0.500, 0.2465), (-0.300, 0.2452), (-0.190, 0.2447))
+SILL_BAND = Curve((-0.900, 0.2265), (-0.870, 0.2270), (-0.700, 0.2300), (-0.500, 0.2355), (-0.300, 0.2385), (-0.190, 0.2415))
+SILL_ENDS = (0.8930, -0.8800)
+
+
+def sill_x(y, z):
+    """the skirt's half width at a height"""
+    k = ramp(-0.170, -0.230, z)                                             # 1 where the wedge is
+    yc = SILL_CREST(z)
+    yw, yb = yc - 0.0020 + (SILL_WEDGE(np.minimum(z, -0.19)) - yc + 0.0020) * k, yc - 0.0040 + (SILL_BAND(np.minimum(z, -0.19)) - yc + 0.0040) * k
+    xc = 0.8500 - 0.0065 * ramp(-0.10, -0.87, z)
+    xw, xb = xc - 0.55 * (yc - yw - 0.0020 * (1 - k)) * k, xc + (0.8500 - xc) * k
+    up = xc + (yc - y) * (xc - 0.7990) / (0.2905 - yc)
+    return np.where(y >= yc, up, np.where(y >= yw, xc + (yc - y) / (yc - yw) * (xw - xc), np.where(y >= yb, xw + (yw - y) / (yw - yb) * (xb - xw), xb - (yb - y) * 0.80)))
 
 
 def sill(x, y, z):
-    """the side skirt: a broad face that looks up, a crest, turned under; its front end is a facet turned ahead"""
-    w = SILL_X(np.clip(y, 0.165, 0.305))
-    dw = (SILL_X(np.clip(y + 0.002, 0.165, 0.305)) - SILL_X(np.clip(y - 0.002, 0.165, 0.305))) / 0.004
+    y0 = np.clip(y, 0.165, 0.305)
+    w = sum(sill_x(np.clip(y0 + d, 0.165, 0.305), z) for d in (-0.0016, -0.0008, 0.0, 0.0008, 0.0016)) / 5
+    dw = (sill_x(y0 + 0.002, z) - sill_x(y0 - 0.002, z)) / 0.004
     f = (x - w) / np.sqrt(1 + dw * dw)
-    return smax(f, (x - w + 0.42 * (z - 0.800 - 0.90 * (0.2900 - y))) * 0.80, 0.006)
+    f = smax(f, (y - 0.2900) * 0.79 + (z - 0.800) * 0.61, 0.003)            # its front end slants down and forward; ahead of it the wing's foot goes on
+    return smin(f, x - 0.8020 + 0.10 * np.maximum(0.2700 - y, 0) ** 1.0, 0.003)
 
 
 LOWER = Body(lower)
