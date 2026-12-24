@@ -28,6 +28,9 @@ const ONE = 0.8;
 /** the ground at a line where a floor begins belongs to the floor's street within this height (m) */
 const NEAR = 1.1;
 
+/** the road of an open cut is so much wider than what lies between its walls (m) */
+const UNDER = 0.7;
+
 /** a strip with what its floor is */
 export interface Strip {
   s: Laid;
@@ -81,7 +84,8 @@ export function readStock(work: string): Stock {
         const p = Math.max(0, k - 1), q = Math.min(u.pts.length / 3 - 1, k + 1), dx = u.pts[3 * q] - u.pts[3 * p], dz = u.pts[3 * q + 1] - u.pts[3 * p + 1], l = Math.hypot(dx, dz) || 1;
         at.push({ x: u.pts[3 * k], z: u.pts[3 * k + 1], dx: dx / l, dz: dz / l, s: (k - a) * 2 }), Y.push(u.pts[3 * k + 2]);
       }
-      const w = at.map(() => u.half);
+      // (an open one goes on under the edge of the ground: its walls stand there)
+      const w = at.map(() => u.half + (t === FLOOR.open ? UNDER : 0));
       strips.push({ t, span: -1 - n, s: { t: SPAN.tube, edge: -1, level: -1, a: a === u.body[0] ? -1 : -2, b: b === u.body[1] ? -1 : -2, y: [], l: [], r: [], at, Y, L: w, R: w } });
     };
     let k = u.body[0];

@@ -90,6 +90,8 @@ export function underpasses(edges: Edge[], ramps: number[], y: number[][], latti
     while (from > 0 && (deep[from - 1] > SINK || bare(from))) from--;
     more = 6;
     while (to < n && (deep[to + 1] > SINK || bare(to))) to++;
+    // (a tunnel straight into a bank is open before its roof as far as the portal is deep: the land rises there)
+    if (straight) (from = Math.max(0, Math.min(from, roof[0][0] - 2))), (to = Math.min(n, Math.max(to, roof.at(-1)![1] + 2)));
     const lanes = t.fwd + t.back;
     out.push({ name: t.name, pts, half: Math.max(3.6, lanes * 1.625 + 0.6), fwd: t.fwd, back: t.back, roof, body: [from, to], edges: chain.map(({ e, fwd }) => (fwd ? e.id : -1 - e.id)) });
   }

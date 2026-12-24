@@ -398,11 +398,11 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
     const between = (v: N, every: number): N => min(fract(v.div(every)), float(1).sub(fract(v.div(every)))).mul(every);
     const board: N = smoothstep(float(0.92).sub(px), float(0.92).add(px), high).mul(smoothstep(float(3.2).add(px), float(3.2).sub(px), high)).mul(float(1).sub(lid));
     const seam: N = max(smoothstep(float(0.008).add(px), 0.004, between(q.x, 1.5)), smoothstep(float(0.008).add(px), 0.004, abs(high.sub(2.06)))).mul(smoothstep(0.12, 0.03, px));
-    const form: N = max(smoothstep(float(0.012).add(px), 0.006, between(q.x, 9)), smoothstep(float(0.012).add(px), 0.006, between(q.y, 9)).mul(lid)).mul(smoothstep(0.12, 0.03, px));
+    const form: N = smoothstep(float(0.012).add(px), 0.006, between(q.x, 9)).mul(float(1).sub(lid)).mul(smoothstep(0.12, 0.03, px));
     const soot: N = texture(macro, q.div(vec2(5.3, 2.1)).add(0.2)).g.mul(0.6).add(slow.b.mul(0.4)).toVar(), low: N = smoothstep(1.9, 0.7, high).mul(float(1).sub(lid));
-    const bare: N = mix(vec3(0.125, 0.122, 0.115), vec3(0.27, 0.262, 0.245), max(step(0.92, high), lid)).mul(c.mul(0.8).add(0.55)).mul(float(1).sub(form.mul(0.5)));
+    const bare: N = mix(vec3(0.125, 0.122, 0.115), vec3(0.29, 0.282, 0.264), max(step(0.92, high), lid)).mul(c.mul(0.5).add(0.72)).mul(float(1).sub(form.mul(0.5)));
     const panel: N = vec3(0.56, 0.545, 0.49).mul(float(1).sub(seam.mul(0.55)));
-    const skin: N = mix(bare, panel, board).mul(float(1).sub(smoothstep(0.35, 0.8, soot).mul(0.42))).mul(float(1).sub(low.mul(0.22))).toVar();
+    const skin: N = mix(bare, panel, board).mul(float(1).sub(smoothstep(0.3, 0.85, soot).mul(mix(float(0.28), float(0.16), lid)))).mul(float(1).sub(low.mul(0.22))).toVar();
     col = mix(col, skin, lined);
     rough = mix(rough, mix(float(0.93), float(0.62), board), lined);
     wet = wet.mul(float(1).sub(lined));

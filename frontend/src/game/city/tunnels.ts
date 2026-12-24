@@ -10,7 +10,7 @@ import type { Rim } from './rims';
 import { LAMP, addThing, type StreetOut } from './street';
 
 /** the clear height of a tunnel; what is left of the earth over its roof (m) */
-export const CLEAR = 4.9, COVER = 0.35;
+export const CLEAR = 4.9, COVER = 0.15;
 /** where a tunnel's ceiling is over a place of its road (m over the sea) */
 export type Roof = (x: number, z: number, y: number) => number;
 export const roofUnder = (land: (x: number, z: number) => number | null): Roof => (x, z, y) => {
@@ -37,6 +37,21 @@ export const daylightOf = (fronts: readonly Front[]) => (x: number, z: number): 
   }
   return best;
 };
+
+/** does a part of a tile belong to it? (some are told to those beside it too) */
+const mine = (x: number, z: number) => x >= 0 && z >= 0 && x < TILE && z < TILE;
+/** the way the tunnels run at a place (a unit step): along the lights nearest to it */
+export function waysOf(parts: readonly Part[]): (x: number, z: number) => { dx: number; dz: number } | null {
+  const all = parts.filter((q) => q.t === PART.lamp && q.p[1]).map(({ p, pts }) => ({ x: pts[0] / 100, z: pts[1] / 100, dx: Math.sin((p[0] / 128) * Math.PI), dz: Math.cos((p[0] / 128) * Math.PI) }));
+  return (x, z) => {
+    let best = null, far = Infinity;
+    for (const l of all) {
+      const d = Math.hypot(l.x - x, l.z - z);
+      if (d < far) (far = d), (best = l);
+    }
+    return best;
+  };
+}
 
 /** heights over the road are told to the lining in so many metres, from `LOW` on */
 export const HIGH = 8, LOW = -0.5;
@@ -72,7 +87,7 @@ const PIER = 0.6, PROUD = 0.35, HEAD = 0.95;
 /** Draws the portals whose middle lies in this tile. */
 export function addPortals(o: { solids: Solids; low: Solids; stops: number[] }, fronts: readonly Front[], roof: Roof, far = false) {
   for (const { x, y, z, dx, dz, deep, open } of fronts) {
-    if (x < 0 || z < 0 || x >= TILE || z >= TILE) continue;
+    if (!mine(x, z)) continue;
     const at = (u: number, v: number): [number, number] => [x - dz * u + dx * v, z + dx * u + dz * v];
     // (`box` runs to the right along the front; its left side looks into the tunnel, its right one out of it)
     const box = (u0: number, u1: number, v0: number, v1: number, y0: number, y1: number, c: Paint, faces: number) => o.solids.box(...at((u0 + u1) / 2, (v0 + v1) / 2), y0, y1, u1 - u0, v1 - v0, -dz, dx, c, faces);
@@ -110,17 +125,17 @@ const TUBE = paint('#fff4e2', STUFF.tube), CASE = paint('#8b8f8e', STUFF.metal);
 export function addLights(street: StreetOut, parts: readonly Part[], roof: Roof, road: Roof): Map<number, Hall> {
   const halls = new Map<number, Hall>(), out = street.tall, { off, l, w, d } = FITTING;
   for (const { t, p, pts } of parts) {
-    if (t !== PART.lamp || !p[1]) continue;
+    if (t !== PART.lamp || !p[1] || !mine(pts[0] / 100, pts[1] / 100)) continue;
     const a = (p[0] / 128) * Math.PI, dx = Math.sin(a), dz = Math.cos(a), half = p[2] / 10, x = pts[0] / 100, z = pts[1] / 100, y = pts[2] / 100, top = roof(x, z, y) + RISE;
     for (const u of [off - half, half - off]) for (const v of [-3, 3]) {
       const at = (r: number, f: number): [number, number, number] => {
         const X = x - dz * (u + r) + dx * (v + f), Z = z + dx * (u + r) + dz * (v + f);
         return [X, Z, roof(X, Z, road(X, Z, y)) - 0.02];
       };
-      const c = [at(-w / 2, -l / 2), at(w / 2, -l / 2), at(w / 2, l / 2), at(-w / 2, l / 2)], under = Math.min(...c.map((q) => q[2])) - d, corner = (i: number, h: number): V3 => [c[i][0], h, c[i][1]];
+      const c = [at(-w / 2, -l / 2), at(-w / 2, l / 2), at(w / 2, l / 2), at(w / 2, -l / 2)], under = Math.min(...c.map((q) => q[2])) - d, corner = (i: number, h: number): V3 => [c[i][0], h, c[i][1]];
       // (the pane it shines through; its case; seen from below the corners run that way round)
       out.quad(corner(0, under), corner(1, under), corner(2, under), corner(3, under), TUBE);
-      for (let i = 0; i < 4; i++) out.quad(corner((i + 1) % 4, under), corner(i, under), corner(i, under + d + 0.05), corner((i + 1) % 4, under + d + 0.05), i % 2 ? CASE : TUBE);
+      for (let i = 0; i < 4; i++) out.quad(corner((i + 1) % 4, under), corner(i, under), corner(i, under + d + 0.05), corner((i + 1) % 4, under + d + 0.05), i % 2 ? TUBE : CASE);
     }
     halls.set(street.lamps.length / LAMP, { dx, dz, half });
     street.lamps.push(x, top, z, INDOORS, POWER, top - y);
@@ -171,7 +186,7 @@ export function addClosed(o: { solids: Solids; low: Solids; stops: number[] }, s
 export function roofsOf(parts: readonly Part[], roof: Roof): number[] {
   const out: number[] = [];
   for (const { t, p, pts } of parts) {
-    if (t !== PART.lamp || !p[1]) continue;
+    if (t !== PART.lamp || !p[1] || !mine(pts[0] / 100, pts[1] / 100)) continue;
     const a = (p[0] / 128) * Math.PI, dx = Math.sin(a), dz = Math.cos(a), w = p[2] / 10 + 0.8, x = pts[0] / 100, z = pts[1] / 100, l = 6.6;
     for (const [u, v] of [[-w, -l], [w, -l], [w, l], [-w, l]]) out.push(x - dz * u + dx * v, z + dx * u + dz * v);
     out.push(roof(x, z, pts[2] / 100));

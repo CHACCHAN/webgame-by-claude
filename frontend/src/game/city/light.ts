@@ -289,7 +289,7 @@ export function lampSights(sheet: Sheet, k: number, h: Heights, tops: Tops | nul
         const base = foot ? foot.y + foot.gx * dx + foot.gz * dz : floor;
         if (foot?.hall) {
           const { dx: ax, dz: az, half } = foot.hall;
-          see = Math.abs(dz * ax - dx * az) < half + 2 && Math.abs(dx * ax + dz * az) < ALONG && (covers.near(cx + ox, cz + oz, base, 2.5) === true || Math.abs((covers.cutAt(cx + ox, cz + oz) || h.at(cx * 100, cz * 100) / 100) - base) < 1.5);
+          see = Math.abs(dz * ax - dx * az) < half + 2 && Math.abs(dx * ax + dz * az) < ALONG && (covers.near(cx + ox, cz + oz, base, 2.5) !== false || Math.abs((covers.cutAt(cx + ox, cz + oz) || h.at(cx * 100, cz * 100) / 100) - base) < 1.5);
           continue;
         }
         // (what lies lower than its deck beside it stays dark; beyond the sheet the deck is taken to go on a little)

@@ -524,9 +524,11 @@ function furnish(groups: Group[], laid: Map<number, Lattice>, { bands, find }: E
       let o = 0;
       const beside = find.at(p.x, p.z).filter((h) => bands[h.n] !== b && Math.abs(h.y - p.y) < 0.6).map((h) => {
         const q = bands[h.n], [ex, ez] = along(q.at, Math.min(q.at.length - 1, Math.round(h.k))), t = on(q, h.k * q.step);
-        return { q, side: (t.x - p.x) * -dz + (t.z - p.z) * dx, way: dx * ex + dz * ez };
+        return { q, side: (t.x - p.x) * -dz + (t.z - p.z) * dx, way: dx * ex + dz * ez, t };
       }).filter((h) => Math.abs(h.side) > 1.5);
-      for (const { q, side, way } of beside) {
+      for (const { q, side, way, t } of beside) {
+        // (two tunnels have their walls between them)
+        if (g?.t === FLOOR.tunnel && !isOn(g, t.x, t.z)) continue;
         if (way > -0.5 || b.n > q.n || Math.abs(side) > 13 || Math.abs(side) < 5 || beside.some((h) => h.side * side > 0 && Math.abs(h.side) < Math.abs(side) - 0.5)) continue;
         if (!o || Math.abs(side / 2) < Math.abs(o)) o = side / 2;
       }
@@ -581,9 +583,12 @@ function furnish(groups: Group[], laid: Map<number, Lattice>, { bands, find }: E
       });
       return left ? 1 : -1;
     };
-    const every = b.e.link ? 34 : 40, first = every * (0.5 + Math.floor(b.s0 / every)) - b.s0;
-    for (let S = first < 2 ? first + every : first; S < len - 2; S += every) for (const d of [0, 5, -5, 9, -9]) {
-      const at = S + d, side = outer(Math.min(b.at.length - 1, Math.max(0, Math.round(at / b.step)))) as 1 | -1, p = at < 2 || at > len - 2 ? null : edge(b, at, side, 11, 0.12);
+    const every = b.e.link ? 34 : 40, first = every * (0.5 + Math.floor(b.s0 / every)) - b.s0, spots: number[] = [];
+    for (let S = first < 2 ? first + every : first; S < len - 2; S += every) spots.push(S);
+    // (a short piece in the open between two tunnels has one)
+    if (!spots.length && b.strip < 0 && len > 24) spots.push(len / 2);
+    for (const S of spots) for (const [d, turned] of [[0, 1], [5, 1], [-5, 1], [9, 1], [-9, 1], [0, -1], [7, -1], [-7, -1], [13, 1], [-13, 1]]) {
+      const at = S + d, side = (outer(Math.min(b.at.length - 1, Math.max(0, Math.round(at / b.step)))) * turned) as 1 | -1, p = at < 2 || at > len - 2 ? null : edge(b, at, side, 11, 0.12);
       if (!p) continue;
       const q = on(b, at);
       out.put(PART.lamp, [turn(q.dz * side, -q.dx * side), 0], [p.x, p.z, p.y]), lamps.push([p.x, p.z]);

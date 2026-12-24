@@ -240,7 +240,7 @@ export const PART = {
   beam: 1,
   /** a girder along a deck, its line the upper edge; p = 0 steel box, 1 steel plate, 2 concrete, 3 a truss' or trough's side plate, its width and depth (dm), its paint (GIRDER_PAINT) */
   girder: 2,
-  /** a lamp; p = heading of its arm, 0 on a viaduct's edge; or, over the middle of a tunnel's road: heading of the road, 1, half that road's width (dm) */
+  /** a lamp; p = heading of its arm, 0 on a viaduct's edge; or, over the middle of a tunnel's road: heading of the road, 1, half that road's width (dm), known to the tiles beside its own too */
   lamp: 3,
   /** an expansion joint across a floor, from edge to edge; p = the floor's id */
   joint: 4,

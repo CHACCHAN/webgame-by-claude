@@ -11,6 +11,8 @@ import type { Underpass } from './under';
 
 /** a light every so many metres along a carriageway, and how far from a mouth the first one hangs (m) */
 const EVERY = 12, FIRST = 4;
+/** nearer to a light of another way than this none is hung (m) */
+const TWICE = 5;
 /** how deep a tunnel's portal is where the road runs into it on the ground (m): so far the land over it leaves off, and the portal's own roof lies there */
 export const PORTAL = 3;
 /** two mouths side by side nearer to each other than this are one front (m), if neither lies further back than the other by more than `FLUSH` */
@@ -91,7 +93,8 @@ export function closedOf({ edges, work }: Pick<Stock, 'edges' | 'work'>, near: (
 
 /** the lights along the tunnels, their mouths and the closed ends of streets, as pieces of the tiles they lie in; `ground`: its height, `kind`: what it is */
 export function tunnels(stock: Stock, groups: readonly Group[], laid: ReadonlyMap<number, Lattice>, ground: (x: number, z: number) => number, out: Pieces, log: (s: string) => void) {
-  let long = 0, lamps = 0;
+  let long = 0;
+  const lamps: { x: number; z: number; strip: number }[] = [];
   for (const g of groups) {
     if (g.t !== FLOOR.tunnel) continue;
     const l = laid.get(g.id)!;
@@ -100,8 +103,11 @@ export function tunnels(stock: Stock, groups: readonly Group[], laid: ReadonlyMa
       long += len;
       for (let i = 0; i < n; i++) {
         const p = place(s, from + (n > 1 ? FIRST + (i * (len - 2 * FIRST)) / (n - 1) : len / 2) / step), o = (p.r - p.l) / 2, x = p.x - p.dz * o, z = p.z + p.dx * o, y = l.at(x, z);
-        out.put(PART.lamp, [turn(p.dx, p.dz), 1, ((p.l + p.r) / 2) * 10], [x, z, Number.isNaN(y) ? p.y : y]);
-        lamps++;
+        // (where two ways run into one another one row is enough)
+        if (lamps.some((o) => o.strip !== strip && Math.hypot(o.x - x, o.z - z) < TWICE)) continue;
+        // (the walls beside it ask it which way the road runs, in the next tile too)
+        out.spread(PART.lamp, [turn(p.dx, p.dz), 1, ((p.l + p.r) / 2) * 10], [x, z, Number.isNaN(y) ? p.y : y], EVERY);
+        lamps.push({ x, z, strip });
       }
     }
   }
@@ -136,5 +142,5 @@ export function tunnels(stock: Stock, groups: readonly Group[], laid: ReadonlyMa
     else d = 0;
     out.put(PART.closed, [turn(-c.dx, -c.dz), c.half * 10, high > 2.4 ? Math.min(60, high * 10) : 0], [c.x + c.dx * Math.max(0, d - 0.4), c.z + c.dz * Math.max(0, d - 0.4), y]);
   }
-  log(`tunnels: ${long.toFixed(0)} m of road, ${lamps} lights, ${all.length} fronts: ${said.join(', ')}; ${shut.length} closed ends, ${walled} of them at a wall`);
+  log(`tunnels: ${long.toFixed(0)} m of road, ${lamps.length} lights, ${all.length} fronts: ${said.join(', ')}; ${shut.length} closed ends, ${walled} of them at a wall`);
 }

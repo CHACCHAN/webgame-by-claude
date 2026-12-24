@@ -7,7 +7,7 @@ import { Floors, isDeck, type Storey } from './floors';
 import type { Mesh2 } from './ground';
 import { STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
 import { rims, runs, sweep, type Rim, type Section } from './rims';
-import { CLEAR, lined, lining, roofUnder } from './tunnels';
+import { CLEAR, lined, lining, roofUnder, waysOf } from './tunnels';
 
 export interface StructureOut {
   solids: Solids;
@@ -94,9 +94,19 @@ function divided(r: Rim, banks: readonly Bank[]): Rim {
   return q;
 }
 
+/** what `of` says of the points of a rim's edges `from` … `to`; where it says nothing (at a corner, on the tile's side) as at the point nearest along it that has something */
+function told(r: Rim, from: number, to: number, of: (i: number) => number | null): (i: number) => number | null {
+  const n = r.x.length, list = Array.from({ length: to - from + 2 }, (_, q) => of((from + q) % n));
+  const all = list.map((v, q) => {
+    for (let d = 0; v === null && d < list.length; d++) v = list[q - d] ?? list[q + d] ?? null;
+    return v;
+  });
+  return (i) => all[(((i - from) % n) + n) % n];
+}
+
 /** `parts`: what the city's data says of these floors' edges; `light`: how much daylight gets to a place in a tunnel; `far`: seen from afar only, without the inner sides */
 export function addStructures(o: StructureOut, land: Land, list: readonly Storey[], parts: readonly Part[] = [], light: (x: number, z: number) => number = () => 0, far = false) {
-  const all = new Floors(list), out = o.solids, roof = roofUnder((x, z) => land.at(x, z));
+  const all = new Floors(list), out = o.solids, roof = roofUnder((x, z) => land.at(x, z)), way = waysOf(parts);
   const parapet = (top: number, h: number): Section => [[0, top], [0, top + h], [-BROAD, top + h], [-BROAD, top - 0.05]];
   for (const s of list) {
     const { t, id } = s.floor, { m } = s, others = (_: number, n: number) => n !== id;
@@ -130,7 +140,12 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
         const e = mid(r, i);
         return banks.some((b) => inBank(b, e.x, e.z));
       };
-      for (const { what, from, to } of runs(r, (i) => (lies(i) === 'level' ? 'level' : held(i) ? 'bank' : 'edge'))) {
+      // (a tunnel has a wall along both its sides, whatever lies level behind it: another tunnel does)
+      const along = (i: number) => {
+        const e = mid(r, i), w = t === FLOOR.tunnel ? way(e.x, e.z) : null;
+        return w !== null && Math.abs(e.nz * w.dx - e.nx * w.dz) > 0.7;
+      };
+      for (const { what, from, to } of runs(r, (i) => (along(i) ? 'edge' : lies(i) === 'level' ? 'level' : held(i) ? 'bank' : 'edge'))) {
         if (what === 'level') continue;
         if (t === FLOOR.tunnel) {
           if (far) sweep(out, r, from, to, (i) => [[0, roof(r.x[i], r.z[i], r.y[i])], [0, r.y[i] - 0.2]], DARK);
@@ -168,26 +183,29 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
       const level = all.below(x, z, e.y + LEVEL), near = level !== null && level > e.y - LEVEL;
       if (near && Math.abs(level! - e.y) < STEP + 0.02) return 'none';
       if (near) return level! > e.y ? 'abutment' : 'step';
-      if (under !== null) return all.below(e.x - e.nx * 0.8, e.z - e.nz * 0.8, e.y - 2, (t) => !isDeck(t)) !== null ? 'portal' : 'wall';
+      if (under !== null) return all.below(e.x - e.nx * 0.8, e.z - e.nz * 0.8, e.y - 2, (t) => t === FLOOR.tunnel) !== null ? 'portal' : 'wall';
       return deck !== null ? 'abutment' : 'hole';
     };
     for (const { what: w, from, to } of runs(r, what)) {
       if (w === 'none') continue;
-      const n = r.x.length, floor = (i: number, up: boolean) => {
-        const x = r.x[i] + r.nx[i] * 0.45, z = r.z[i] + r.nz[i] * 0.45;
-        return (up ? all.above(x, z, r.y[i] - 0.02) : all.below(x, z, r.y[i] + 0.02)) ?? r.y[i];
-      };
+      const n = r.x.length, own = told(r, from, to, (i) => {
+        for (const d of [0.45, 0.9, 1.6]) {
+          const x = r.x[i] + r.nx[i] * d, z = r.z[i] + r.nz[i] * d, y = w === 'abutment' ? all.above(x, z, r.y[i] - 0.02) : all.below(x, z, r.y[i] + 0.02);
+          if (y !== null) return y;
+        }
+        return null;
+      }), floor = (i: number) => own(i) ?? r.y[i];
       if (w === 'abutment') {
         const top = (i: number) => {
-          const y = floor(i, true);
+          const y = floor(i);
           return Math.max(r.y[i], y - (y - r.y[i] < LEVEL ? 0 : DECK[FLOOR.street].thick - 0.1));
         };
         sweep(out, r, from, to, (i) => [[0.02, top(i)], [0.02, r.y[i] - 0.3]], WALL);
         // (a step that a wheel climbs is no wall)
         for (let i = from; i <= to; i++) if (top(i % n) - r.y[i % n] > LEVEL) stop(o, r, i % n, 0.02, r.y[i % n] - 0.3, top(i % n));
-      } else if (w === 'step') sweep(out, r, from, to, (i) => [[0, floor(i, false) - 0.05], [0, r.y[i]]], WALL);
+      } else if (w === 'step') sweep(out, r, from, to, (i) => [[0, floor(i) - 0.05], [0, r.y[i]]], WALL);
       else {
-        const foot = (i: number) => (w === 'hole' ? r.y[i] - 0.5 : w === 'portal' ? floor(i, false) + CLEAR - 0.1 : floor(i, false) - 0.2);
+        const foot = (i: number) => (w === 'hole' ? r.y[i] - 0.5 : w === 'portal' ? floor(i) + CLEAR - 0.1 : floor(i) - 0.2);
         sweep(out, r, from, to, (i) => [[0, foot(i)], [0, r.y[i]]], WALL);
         sweep(out, r, from, to, (i) => parapet(r.y[i], 0.9), WALL, true);
         for (let i = from; i <= to; i++) stop(o, r, i % n, 0, w === 'wall' ? foot(i % n) : r.y[i % n] - 0.4, r.y[i % n] + 1.1);
