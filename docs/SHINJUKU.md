@@ -194,11 +194,12 @@ the model has the land lower than a tunnel's roof it is raised to it (`lidded` i
 height, which the trains of `traffic/rails.ts` ride at; the ballast lies 17 cm below (`RAISE`), a road that crosses is level
 with the rails. Sleepers and rails are drawn by the ground's material (`MARK.track`, so a track costs two triangles a
 piece), near by the rails' heads stand out as bodies.
-- **The overhead line**: masts beside the tracks every 45 m at most, nearer in a bend, on ground that is free, never within
-  2 m of any track's middle (`BESIDE`); a beam over tracks up to 14 m apart, a bracket over a single one. Where a deck lies
+- **The overhead line**: masts beside the tracks about every 45 m (`STEP`, `MOST`), nearer in a bend, on ground that is free,
+  never within 2 m of any track's middle (`BESIDE`); a beam over tracks up to 14 m apart, a bracket over a single one. Where a deck lies
   over the tracks the wire hangs lower and goes through without a mast. Wires go into `StreetOut.wires`.
 - **Platforms** come from the map's outlines, cut into rows across the track they lie along (`platform`); the edge is set
-  back to 1.6 m from the track's middle. Where the survey shows the platform's shed as a building, that building stands.
+  back to 1.6 m from the track's middle. A house of the survey that is nothing but a platform's shed (`shedsOf`) is left out
+  of the pack (`floors` writes `sheds.json`, `pack` reads it): the platform has a roof of its own, and light under it.
 - **Fences** run along the ballast's edge (`fences`), not where a street crosses: there stand the crossing's posts with
   their crossed boards, lamps and bars (`PROP.gate`). The bars stay up: they do not follow the trains.
 - **Under the ground** a track goes on in the pack with `level` −1, for the trains only; a front with dark openings

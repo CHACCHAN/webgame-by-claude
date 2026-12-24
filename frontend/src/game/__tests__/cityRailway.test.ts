@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { Tracks, chains, platform, type Line } from '../../../tools/city/railway';
+import { AREA } from '../../../tools/city/area';
+import { Tracks, chains, platform, shedsOf, type Line, type Row } from '../../../tools/city/railway';
 import { buildNear, latticeAt } from '../city/build';
 import { KIND, PART, PER, POINTS, PROP, SHEET, TILE, decodeSheet, emptyTile, type CityIndex, type Part, type Sheet } from '../city/format';
 import { RAISE } from '../city/ground';
@@ -55,6 +56,17 @@ describe('the tracks as lines (tools/city/railway.ts)', () => {
     const all = t.across(30, 0, 1, 0, 20);
     expect(all.map((q) => +q.o.toFixed(3))).toEqual([0, 4]);
     expect(t.across(30, 0, -1, 0, 20).map((q) => +q.o.toFixed(3))).toEqual([-4, 0]);
+  });
+  it('know a platform\'s shed among the houses of the survey', () => {
+    const run: Row[] = [0, 20, 40, 60, 80, 100].map((x) => ({ l: [x + 10, 10, 31], r: [x + 10, 16, 31], lt: true, rt: true, tram: false }));
+    const i = -AREA.x0 / TILE, j = -AREA.z0 / TILE, box = (x0: number, z0: number, x1: number, z1: number) => [x0, z0, x1, z0, x1, z1, x0, z1].map((v) => v * 100);
+    const houses = [{ i, j, b: [
+      { ring: box(20, 10.5, 90, 15.5), base: 300, height: 55 }, // on it, a storey high
+      { ring: box(20, 10.5, 90, 15.5), base: 300, height: 220 }, // a house over the station
+      { ring: box(20, 12, 90, 30), base: 300, height: 55 }, // beside it for the most part
+      { ring: box(20, 40, 90, 50), base: 300, height: 55 },
+    ] }];
+    expect(shedsOf([run], houses)).toEqual([[i, j, 0]]);
   });
   it('have platforms beside them at the room a train needs', () => {
     const t = new Tracks(chains([track({ id: 0 }), track({ id: 1, a: 5, b: 6, line: [0, 9, 100, 9] })]));
