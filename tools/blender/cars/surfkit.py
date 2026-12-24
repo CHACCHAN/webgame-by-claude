@@ -318,6 +318,74 @@ def Sheet(stations, table, span=None, step=0.005):
     return Rows([Row(t, Curve(*zip(s, v))) for t, v in sorted(table.items())], span=(lo, hi), step=step)
 
 
+class Ring:
+    """
+    a body's outline in plan: a closed curve, symmetric about x = 0, given from the front's middle (0, z) round one side
+    to the rear's middle. d(x, z): the signed distance from it (outside +); s(x, z): the length along it from the front's
+    middle. A section told as offsets from it over (s, height) runs round the car's corners as evenly as along its sides.
+    Worked out once on a grid, read from there with cubics.
+    """
+
+    def __init__(self, pts, h=0.010, reach=0.40):
+        P = np.asarray(pts, float)
+        P = np.vstack([P[3:0:-1] * [-1, 1], P, P[-2:-5:-1] * [-1, 1]])
+        t = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+        q = np.linspace(0, t[-1], int(t[-1] / 0.004) + 1)
+        C = np.stack([Curve(*zip(t, P[:, 0]))(q), Curve(*zip(t, P[:, 1]))(q)], 1)
+        L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]
+        self.length = L[-1]
+        a, b = np.interp((t[3], t[-4]), q, L)
+        self.curve, self.at, self.length = C, L - a, b - a
+        self.h, self.x0, self.z0 = h, -0.16, C[:, 1].min() - reach
+        nx, nz = int((C[:, 0].max() + 0.20 - self.x0) / h) + 1, int((C[:, 1].max() + reach - self.z0) / h) + 1
+        X, Z = np.meshgrid(self.x0 + np.arange(nx) * h, self.z0 + np.arange(nz) * h, indexing='ij')
+        G = np.stack([X.ravel(), Z.ravel()], 1)
+        E = np.diff(C, axis=0)
+        ee = (E * E).sum(1)
+        coarse = C[::8]
+        near = np.concatenate([((g[:, None] - coarse[None]) ** 2).sum(-1).argmin(1) for g in np.array_split(G, len(G) // 8000 + 1)]) * 8
+        i = np.clip(near[:, None] + np.arange(-10, 10), 0, len(E) - 1)                    # the segments round the nearest of every eighth point
+        W = G[:, None] - C[i]
+        u = np.clip((W * E[i]).sum(-1) / ee[i], 0, 1)
+        R = W - E[i] * u[..., None]
+        k = (np.arange(len(G)), (R * R).sum(-1).argmin(1))
+        i, u, R = i[k], u[k], R[k]
+        D = np.hypot(R[:, 0], R[:, 1]) * np.sign(E[i, 0] * R[:, 1] - E[i, 1] * R[:, 0])
+        S = self.at[i] + u * np.sqrt(ee[i])
+        self.D, self.S = D.reshape(nx, nz), S.reshape(nx, nz)
+
+    def _read(self, x, z):
+        x, z = np.broadcast_arrays(np.asarray(x, float), np.asarray(z, float))
+        nx, nz = self.D.shape
+        u, v = (x.ravel() - self.x0) / self.h, (z.ravel() - self.z0) / self.h
+        cu, cv = np.clip(u, 1, nx - 2.000001), np.clip(v, 1, nz - 2.000001)
+        i, j = cu.astype(int), cv.astype(int)
+        w = lambda f: (((-0.5 * f + 1) * f - 0.5) * f, (1.5 * f - 2.5) * f * f + 1, ((-1.5 * f + 2) * f + 0.5) * f, (0.5 * f - 0.5) * f * f)
+        a, b = w(cu - i), w(cv - j)
+        out = []
+        for T in (self.D, self.S):
+            F = T.ravel()
+            o = 0
+            for m in range(4):
+                k = (i + m - 1) * nz + j
+                o = o + a[m] * (F[k - 1] * b[0] + F[k] * b[1] + F[k + 1] * b[2] + F[k + 2] * b[3])
+            out.append(o)
+        out[0] = out[0] + self.h * np.hypot(u - cu, v - cv)                        # beyond the grid: on by the distance from it
+        return [o.reshape(x.shape) for o in out]
+
+    def ds(self, x, z):
+        return self._read(x, z)
+
+    def point(self, s, d=0.0):
+        """the point (x, z) at the length s, d outside the curve"""
+        s = np.asarray(s, float)
+        T = np.gradient(self.curve, self.at, axis=0)
+        g = lambda k: np.interp(s, self.at, self.curve[:, k])
+        n = np.stack([np.interp(s, self.at, -T[:, 1]), np.interp(s, self.at, T[:, 0])], -1)
+        n /= np.linalg.norm(n, axis=-1, keepdims=True)
+        return np.stack([g(0), g(1)], -1) + n * np.asarray(d, float)[..., None]
+
+
 class Profile:
     """height over distance as straight runs with rounded corners: [(d, h), …], r one radius (length) or one a corner"""
 
