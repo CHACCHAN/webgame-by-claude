@@ -1,5 +1,6 @@
 // What moves in the town besides the players: its owner is `City`. The traffic is worked out in a worker from the
-// clock everybody shares (`traffic.worker.ts`), driven here (`Traffic.ts`) and drawn (`TrafficView.ts`).
+// clock everybody shares (`traffic.worker.ts`), driven here (`Traffic.ts`) and drawn (`TrafficView.ts`); the trains run by
+// a timetable of the same clock (`rails.ts`, `Trains.ts`).
 import * as THREE from 'three';
 import type { RAPIER } from '../../vehicle/PhysicsWorld';
 import type { CarSpec } from '../../vehicle/carSpecs';
@@ -10,6 +11,7 @@ import type { CityPhysics } from '../CityPhysics';
 import { CLOSED, FLEET } from './fleet';
 import { Parked } from './Parked';
 import { Traffic, type Ground, type Player } from './Traffic';
+import { Trains, loadTrainFiles } from './Trains';
 import { TrafficView, loadTownModels } from './TrafficView';
 import type { At, Open, Told } from './traffic.worker';
 
@@ -39,13 +41,14 @@ export class TownLife {
   traffic: Traffic | null = null;
   parked: Parked | null = null;
   view: TrafficView | null = null;
+  trains: Trains | null = null;
   /** the vehicles near the eye, for their shade on the ground */
   readonly near: ShadeBody[] = [];
   /** everybody's vehicles in the picture, and which of them has a body in this physics world (set by `Game`) */
   vehicles: readonly Vehicle[] = [];
   own: () => Vehicle | null | undefined = () => null;
   /** live numbers for a probe */
-  readonly stats = { serial: 0, told: 0, late: 0, lag: 0, error: '' };
+  readonly stats = { serial: 0, told: 0, late: 0, lag: 0, error: '', noTrains: '' };
 
   private worker: Worker | null = null;
   private serial = 0;
@@ -61,14 +64,29 @@ export class TownLife {
   private frame = 0;
   private over = false;
   private dressed = { lampsOn: 1, rain: 0 };
-  private readonly loaded: Promise<void>;
+  private readonly bodies: RAPIER.Collider[] = [];
+  private readonly loaded: Promise<unknown>;
 
   constructor(files: CityFiles, physics: CityPhysics, farHeight: (x: number, z: number) => number, quality: { detail: number; shadows: boolean }, private readonly clock: () => number) {
     this.group.name = 'town-life';
-    this.loaded = this.load(files, physics, farHeight, quality).catch((e) => {
-      this.stats.error = String(e);
-      console.warn('no traffic in the town', e);
-    });
+    this.loaded = Promise.all([
+      this.load(files, physics, farHeight, quality).catch((e) => {
+        this.stats.error = String(e);
+        console.warn('no traffic in the town', e);
+      }),
+      this.railway(files, physics, farHeight, quality.shadows).catch((e) => {
+        this.stats.noTrains = String(e);
+        console.warn('no trains in the town', e);
+      }),
+    ]);
+  }
+
+  private async railway({ index }: CityFiles, physics: CityPhysics, farHeight: (x: number, z: number) => number, shadows: boolean) {
+    const files = await loadTrainFiles();
+    if (this.over) return;
+    this.trains = new Trains(files, index.tracks, index.lines, shadows, physics, farHeight);
+    this.trains.dress(this.dressed);
+    this.group.add(this.trains.group);
   }
 
   private async load(files: CityFiles, physics: CityPhysics, farHeight: (x: number, z: number) => number, quality: { detail: number; shadows: boolean }) {
@@ -121,6 +139,7 @@ export class TownLife {
   async gather(x: number, z: number) {
     const until = performance.now() + WAIT * 1000, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
     await Promise.race([this.loaded, wait(WAIT * 1000)]);
+    if (Number.isNaN(this.now)) this.now = this.clock() / 1000;
     if (!this.traffic || this.over) return;
     if (this.heard !== this.serial || !(Math.hypot(this.eye.x - x, this.eye.z - z) < JUMP)) this.jump(x, z);
     while (this.heard !== this.serial && performance.now() < until && !this.over) await wait(20);
@@ -141,11 +160,12 @@ export class TownLife {
       if (far) this.jump(eye.x, eye.z);
     }
     const { traffic, view } = this;
+    this.meet(dt);
+    this.trains?.update(this.now, dt, eye, this.players, camera);
     if (!traffic || !view) return;
     if (!(Math.hypot(this.eye.x - eye.x, this.eye.z - eye.z) < JUMP)) this.jump(eye.x, eye.z);
     else if (performance.now() - this.asked > ASK) this.ask(eye.x, eye.z);
     this.eye.set(eye.x, 0, eye.z);
-    this.meet(dt);
     this.parked!.update(time, eye);
     traffic.update(this.now, dt, eye, this.players, camera);
     view.update(traffic.shown, this.now, dt, camera);
@@ -188,10 +208,16 @@ export class TownLife {
   /** before each step of the physics */
   step(dt: number) {
     this.traffic?.step(dt);
+    this.trains?.step(dt);
   }
-  /** the traffic's bodies near the player */
+  /** the bodies of vehicles and trains near the player */
   colliders(): readonly RAPIER.Collider[] {
-    return this.traffic?.colliders() ?? NONE;
+    const cars = this.traffic?.colliders() ?? NONE, trains = this.trains?.colliders() ?? NONE;
+    if (!trains.length) return cars;
+    this.bodies.length = 0;
+    for (const c of cars) this.bodies.push(c);
+    for (const c of trains) this.bodies.push(c);
+    return this.bodies;
   }
   readonly movingLamps: MovingLamps = (eye, reach, add) => this.view?.movingLamps(eye, reach, add);
 
@@ -199,6 +225,7 @@ export class TownLife {
   dress(p: { lampsOn: number; rain: number }) {
     (this.dressed.lampsOn = p.lampsOn), (this.dressed.rain = p.rain);
     this.view?.dress(this.dressed);
+    this.trains?.dress(this.dressed);
   }
 
   dispose() {
@@ -206,6 +233,7 @@ export class TownLife {
     this.worker?.terminate();
     this.traffic?.dispose();
     this.view?.dispose();
-    this.traffic = this.view = this.parked = null;
+    this.trains?.dispose();
+    this.traffic = this.view = this.parked = this.trains = null;
   }
 }
