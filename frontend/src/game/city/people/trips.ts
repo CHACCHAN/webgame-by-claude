@@ -26,8 +26,10 @@ const START = 1.3, STOP = 1.1;
 const POINT = 0.8;
 /** s a party walks on the average (a first guess, see `flow`), people in it, m/s they walk */
 const MEAN = 100, HEADS = 1.35, PACE = 1.25;
-/** m: the cells in which `flow` counts people, and those whose doors it treats alike; ways it tries a door, rounds */
-const COUNT = 16, GROUP = 32, TRIES = 2, ROUNDS = 8;
+/** m: the cells in which `flow` counts people, and those whose doors it treats alike; rounds */
+const COUNT = 16, GROUP = 32, ROUNDS = 8;
+/** ways it tries for the doors of a cell together at least */
+const TRIES = 12;
 /** the share of a door's slots at most in which somebody comes */
 const FULL = 0.8;
 /** how many cross no crossing with a light on their way (fewer from a station), and one at most (the others two); s the longest red lasts */
@@ -71,6 +73,12 @@ interface Stand {
   slot: number;
   key: number;
 }
+interface Plan {
+  legs: Leg[];
+  from: Door;
+  to: Door;
+  stand: { s: Stand; lasts: number } | null;
+}
 interface Leg {
   /** first sample, how many steps, the way along the ring, the link one leaves by (−1: none) and whether from its h */
   g: number;
@@ -111,8 +119,15 @@ export class Party {
   key = 0;
   /** the door or the place it comes from */
   source = 0;
+  /** how it will walk (`Region.lay`), as long as it is too far away to be seen: `end` is then the latest it can be over */
+  plan: Plan | null = null;
   constructor(readonly x0: number, readonly z0: number) {}
 
+  /** whether it may come within `r` m of a place */
+  near(x: number, z: number, r: number) {
+    const { box } = this;
+    return box[0] <= x + r && box[2] >= x - r && box[1] <= z + r && box[3] >= z - r;
+  }
   /** The place `d` m along the way, and the way it runs there: put into `out`. */
   private where(d: number, out: typeof spot) {
     const { s, n, x, z, left, right, file, on } = this;
@@ -130,8 +145,8 @@ export class Party {
   }
   /** Where its members are at `t` (s of the shared clock), added to `out`: on their ways, nobody yet gives way to anybody. */
   at(t: number, out: Crowd, cx: number, cz: number, r: number) {
-    const { legs, n, heads, key, box } = this, T = t - this.start, k7 = legs.length;
-    if (T < 0 || t > this.end || box[0] > cx + r || box[2] < cx - r || box[1] > cz + r || box[3] < cz - r) return;
+    const { legs, n, heads, key } = this, T = t - this.start, k7 = legs.length;
+    if (T < 0 || t > this.end || this.plan || !this.near(cx, cz, r)) return;
     let k = 0;
     while (k + 7 < k7 && T >= legs[k + 7]) k += 7;
     const t0 = legs[k], d0 = legs[k + 1], lasts = legs[k + 2], D = legs[k + 3], pace = legs[k + 4], rest = legs[k + 5], stop = legs[k + 6], e = T - t0;
@@ -340,8 +355,7 @@ export class Region {
 
   /**
    * Whoever comes out of a door walks on, over a crossing perhaps, and is one of the people of another street: how often
-   * they must come so that every place has as many as it should follows from a few ways out of each door, as dice draw
-   * them. Where there are too few, the doors whose people come by there are given more, and the other way round.
+   * they must come so that every place has as many as it should follows from a few ways out of the doors, as dice draw them. Where there are too few, the doors whose people come by there are given more, and the other way round.
    */
   private flow() {
     const { ways: w, doors, many } = this, M = SIDE / COUNT, E = SIDE / GROUP, cell = (g: number) => Math.floor(w.z[g] / COUNT) * M + Math.floor(w.x[g] / COUNT);
@@ -352,14 +366,17 @@ export class Region {
       if (k >= at[at.length - 1] && cells[k] === c) secs[k] += s;
       else cells.push(c), secs.push(s);
     };
-    doors.forEach((d, q) => {
-      if (d.rate > 1e-6) for (let k = 0; k < TRIES; k++) {
+    const group = (d: Door) => Math.min(E - 1, Math.max(0, Math.floor(d.z / GROUP))) * E + Math.min(E - 1, Math.max(0, Math.floor(d.x / GROUP)));
+    for (const d of doors) if (d.rate > 1e-6) all[group(d)]++;
+    const tries = doors.map((d) => (d.rate > 1e-6 ? Math.min(4, Math.ceil(TRIES / all[group(d)])) : 0));
+    doors.forEach((_, q) => {
+      for (let k = 0; k < tries[q]; k++) {
         const legs = this.way(q, Math.imul(this.seed ^ Math.imul(q, 0x9e3779b1), 0x5bd1e995) ^ (0x7fff0000 + k), PACE, -1e18, -1e18);
         for (const l of legs ?? []) {
           let g = l.g;
-          for (let i = 0; i < l.n; i++) spend(cell(g), 1 / PACE), (g = w.step(g, l.dir));
+          for (let i = 0; i < l.n; i++) spend(cell(g), 1 / PACE / tries[q]), (g = w.step(g, l.dir));
           // (at a light as long as one waits there on the average)
-          if (l.link >= 0 && w.links[l.link].signal >= 0) spend(cell(g), 0.25 * RED);
+          if (l.link >= 0 && w.links[l.link].signal >= 0) spend(cell(g), (0.25 * RED) / tries[q]);
         }
       }
       at.push(cells.length);
@@ -367,14 +384,14 @@ export class Region {
     for (let round = 0; round < ROUNDS; round++) {
       got.fill(0), over.fill(0), all.fill(0);
       doors.forEach((d, q) => {
-        for (let k = at[q]; k < at[q + 1]; k++) got[cells[k]] += (d.rate * HEADS * secs[k]) / TRIES;
+        for (let k = at[q]; k < at[q + 1]; k++) got[cells[k]] += d.rate * HEADS * secs[k];
       });
       doors.forEach((d, q) => {
-        const e = Math.min(E - 1, Math.max(0, Math.floor(d.z / GROUP))) * E + Math.min(E - 1, Math.max(0, Math.floor(d.x / GROUP)));
+        const e = group(d);
         for (let k = at[q]; k < at[q + 1]; k++) (over[e] += d.rate * secs[k] * Math.min(4, (want[cells[k]] + 0.02) / (got[cells[k]] + 0.02))), (all[e] += d.rate * secs[k]);
       });
       for (const d of doors) {
-        const e = Math.min(E - 1, Math.max(0, Math.floor(d.z / GROUP))) * E + Math.min(E - 1, Math.max(0, Math.floor(d.x / GROUP)));
+        const e = group(d);
         if (all[e] > 0) d.rate *= over[e] / all[e];
       }
     }
@@ -420,7 +437,7 @@ export class Region {
     const { parties, doors, stands, own, mine, ways: w, ground: { x0, z0 } } = this, until = t + lead, m = own.length;
     if (hour !== this.hour || !this.known.length) (parties.length = 0), (this.known = new Float64Array(m + mine.length).fill(-1e18)), (this.hour = hour);
     let k = 0;
-    for (const p of parties) if (p.end > t - 6) parties[k++] = p;
+    for (const p of parties) if (p.end > t - 6 && (!p.plan || !p.near(x, z, r) || this.lay(p, t, hour))) parties[k++] = p;
     parties.length = k;
     const { known } = this, X = x - x0, Z = z - z0, R = (r + AWAY) * (r + AWAY);
     for (let i = 0; i < m + mine.length; i++) {
@@ -437,7 +454,7 @@ export class Region {
         const n = Math.floor(k % 0x3fffffff), at = d ? (k + roll(dice, n, 1)) * slot : k * slot;
         if (at <= a0 || at > b0 || (d && roll(dice, n, 2) >= full)) continue;
         const when = d ? null : this.held(s!, k, hour), p = d ? this.party(q, n, at, t, hour) : when && this.stay(s!, q, n, when, t, hour);
-        if (p) (p.source = q), parties.push(p);
+        if (p && (!p.near(x, z, r) || this.lay(p, t, hour))) (p.source = q), parties.push(p);
       }
       known[i] = until;
     }
@@ -476,7 +493,7 @@ export class Region {
     const legs = this.way(q, key, p.v, at, now);
     if (!legs) return null;
     (p.id = this.name(q, k)), (p.start = at);
-    return this.lay(p, legs, door, null, now, hour) ? p : null;
+    return this.plan(p, { legs, from: door, to: this.doors[this.end.door], stand: null }, now);
   }
   /** A party that stands at a place, `when[1]` s from `when[0]` on. */
   private stay(s: Stand, q: number, k: number, when: readonly [number, number], now: number, hour: string): Party | null {
@@ -503,7 +520,28 @@ export class Region {
     if (!legs) return null;
     legs.unshift({ g: this.doors[from].g, n: steps, dir, link: -1, back: false });
     (p.id = this.name(q, k)), (p.start = when[0]);
-    return this.lay(p, legs, this.doors[from], { s, lasts: when[1] }, now, hour) ? p : null;
+    return this.plan(p, { legs, from: this.doors[from], to: this.doors[this.end.door], stand: { s, lasts: when[1] } }, now);
+  }
+  /** Notes how a party will go; null when it is gone by `now` whatever happens on the way. */
+  private plan(p: Party, plan: Plan, now: number): Party | null {
+    const { ways: w, streets: { roads: { controllers } } } = this, { box } = p, M = 14;
+    let steps = 0, held = 0;
+    (box[0] = box[1] = 1e9), (box[2] = box[3] = -1e9);
+    const see = (g: number) => {
+      const x = w.x[g] + p.x0, z = w.z[g] + p.z0;
+      if (x - M < box[0]) box[0] = x - M;
+      if (z - M < box[1]) box[1] = z - M;
+      if (x + M > box[2]) box[2] = x + M;
+      if (z + M > box[3]) box[3] = z + M;
+    };
+    for (const l of plan.legs) {
+      steps += l.n;
+      if (l.link >= 0) (steps += 20), (held += w.links[l.link].signal >= 0 ? controllers[w.links[l.link].signal >> 1].cycle : 0);
+      for (let i = 0; i < l.n; i += 8) see(w.step(l.g, l.dir * i));
+      see(w.step(l.g, l.dir * l.n));
+    }
+    (p.plan = plan), (p.end = p.start + (1.25 * steps + plan.from.deep + plan.to.deep + 25) / p.v + held + (plan.stand ? plan.stand.lasts + 8 : 0));
+    return p.end < now ? null : p;
   }
 
   /** the last door a route came to: how many legs, steps in the last one, the door */
@@ -570,16 +608,10 @@ export class Region {
     return legs;
   }
 
-  /** From samples to a line on the ground and a timetable. Null when the party is gone by `now`. */
-  private lay(p: Party, legs: Leg[], from: Door, stand: { s: Stand; lasts: number } | null, now: number, hour: string): boolean {
-    const { ways: w, doors } = this, { v, heads, key } = p, to = doors[this.end.door], controllers = this.streets.roads.controllers;
-    // gone long ago whatever happens on the way?
-    let steps = 0, held = 0;
-    for (const l of legs) {
-      steps += l.n;
-      if (l.link >= 0) (steps += 20), (held += w.links[l.link].signal >= 0 ? controllers[w.links[l.link].signal >> 1].cycle : 0);
-    }
-    if (p.start + (1.25 * steps + 25) / v + held + (stand ? stand.lasts + 8 : 0) < now) return false;
+  /** From samples to a line on the ground and a timetable. False when the party is gone by `now`, or cannot go that way. */
+  private lay(p: Party, now: number, hour: string): boolean {
+    const { ways: w } = this, { v, heads, key } = p, { legs, from, to, stand } = p.plan!, controllers = this.streets.roads.controllers;
+    p.plan = null;
     // most keep to the left, not all
     const r = (c: number) => roll(key, 0x7a, c), left = r(1) < 0.7 ? 0.42 + 0.58 * r(2) : r(2), half = heads > 1 ? 0.36 : 0;
     raw.n = 0;

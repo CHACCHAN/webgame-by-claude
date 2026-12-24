@@ -83,14 +83,17 @@ const KERB = { wide: 6.8, step: 6.5, oneIn: 0.2, cross: 5, stop: 10, pass: 3.6 }
 export class Streets {
   /** 1 where vehicles of the town drive (`traffic/paths.ts` `weave`) */
   readonly driven: Uint8Array;
+  /** by street: least x and z, most x and z (m) */
+  private readonly box: Float64Array;
   private readonly cells = new Map<number, number[]>();
   private static readonly C = 32;
   constructor(readonly roads: Roads) {
     const { streets } = roads, C = Streets.C;
-    this.driven = new Uint8Array(streets.length);
+    (this.driven = new Uint8Array(streets.length)), (this.box = new Float64Array(4 * streets.length));
     streets.forEach((s, i) => {
       this.driven[i] = drives(s) ? 1 : 0;
-      const l = s.line;
+      const l = s.line, xs = l.filter((_, k) => !(k & 1)), zs = l.filter((_, k) => k & 1);
+      this.box.set([Math.min(...xs) / 10, Math.min(...zs) / 10, Math.max(...xs) / 10, Math.max(...zs) / 10], 4 * i);
       for (let k = 2; k < l.length; k += 2) {
         const ax = l[k - 2] / 10, az = l[k - 1] / 10, bx = l[k] / 10, bz = l[k + 1] / 10, r = Math.max(s.l, s.r) / 10 + 3;
         for (let j = Math.floor((Math.min(az, bz) - r) / C); j <= Math.floor((Math.max(az, bz) + r) / C); j++) for (let q = Math.floor((Math.min(ax, bx) - r) / C); q <= Math.floor((Math.max(ax, bx) + r) / C); q++) {
@@ -100,6 +103,11 @@ export class Streets {
         }
       }
     });
+  }
+  /** whether a street comes near a window (m, city) */
+  reaches(street: number, x: number, z: number, side: number, r: number) {
+    const b = this.box, o = 4 * street;
+    return b[o] < x + side + r && b[o + 1] < z + side + r && b[o + 2] > x - r && b[o + 3] > z - r;
   }
   /** calls `f` for every stretch of a street near a place: the street, the stretch's ends (m) */
   near(x: number, z: number, f: (street: number, ax: number, az: number, bx: number, bz: number) => void) {
@@ -164,19 +172,24 @@ export class Ground {
   }
 
   /** Marks the carriageways the traffic uses. */
-  private drive({ roads, driven }: Streets) {
+  private drive(streets: Streets) {
     const { x0, z0, kinds, busy } = this;
-    for (const [n, s] of roads.streets.entries()) {
-      if (!driven[n] || s.level !== LEVEL.ground) continue;
+    for (const [n, s] of streets.roads.streets.entries()) {
+      if (!streets.driven[n] || s.level !== LEVEL.ground || !streets.reaches(n, x0, z0, SIDE, 30)) continue;
       const l = s.line, R = Math.max(s.l, s.r) / 10 + 0.5;
       for (let k = 2; k < l.length; k += 2) {
         const ax = l[k - 2] / 10 - x0, az = l[k - 1] / 10 - z0, dx = l[k] / 10 - x0 - ax, dz = l[k + 1] / 10 - z0 - az, L = dx * dx + dz * dz;
         if (!L) continue;
         const i0 = Math.max(0, Math.floor((Math.min(0, dx) + ax - R) / CELL)), i1 = Math.min(N - 1, Math.floor((Math.max(0, dx) + ax + R) / CELL)), j1 = Math.min(N - 1, Math.floor((Math.max(0, dz) + az + R) / CELL));
-        for (let j = Math.max(0, Math.floor((Math.min(0, dz) + az - R) / CELL)); j <= j1; j++) for (let i = i0; i <= i1; i++) {
-          if (kinds[j * N + i] !== KIND.road || busy[j * N + i]) continue;
-          const px = (i + 0.5) * CELL - ax, pz = (j + 0.5) * CELL - az, f = Math.min(1, Math.max(0, (px * dx + pz * dz) / L)), ex = px - dx * f, ez = pz - dz * f, r = (ex * dz - ez * dx > 0 ? s.l : s.r) / 10 + 0.5;
-          if (ex * ex + ez * ez < r * r) busy[j * N + i] = 1;
+        const half = dz ? (R * far(dx, dz)) / Math.abs(dz) : 1e9;
+        for (let j = Math.max(0, Math.floor((Math.min(0, dz) + az - R) / CELL)); j <= j1; j++) {
+          // (only the part of the row that lies beside its line)
+          const pz = (j + 0.5) * CELL - az, mid = dz ? ax + (dx * pz) / dz : ax, e = Math.min(i1, Math.floor((mid + half) / CELL));
+          for (let i = Math.max(i0, Math.floor((mid - half) / CELL)); i <= e; i++) {
+            if (kinds[j * N + i] !== KIND.road || busy[j * N + i]) continue;
+            const px = (i + 0.5) * CELL - ax, f = Math.min(1, Math.max(0, (px * dx + pz * dz) / L)), ex = px - dx * f, ez = pz - dz * f, r = (ex * dz - ez * dx > 0 ? s.l : s.r) / 10 + 0.5;
+            if (ex * ex + ez * ez < r * r) busy[j * N + i] = 1;
+          }
         }
       }
     }
@@ -196,7 +209,16 @@ export class Ground {
         for (let r = Math.max(0, Math.ceil(Math.min(az, bz) / C - 0.5)); r <= z1; r++) rows[r].push(ax + ((bx - ax) * ((r + 0.5) * C - az)) / (bz - az), down ? left : right, down ? right : left);
       }
     }
-    const sorted = (a: number[]) => Array.from({ length: a.length / 3 }, (_, i) => 3 * i).sort((i, j) => a[i] - a[j]), down = sorted(side), any = rows.find((r) => r.length);
+    // (a handful each: put into their places one by one)
+    const sorted = (a: number[]) => {
+      const order: number[] = [];
+      for (let i = 0; i < a.length; i += 3) {
+        let k = order.length;
+        while (k && a[order[k - 1]] > a[i]) (order[k] = order[k - 1]), k--;
+        order[k] = i;
+      }
+      return order;
+    }, down = sorted(side), any = rows.find((r) => r.length);
     let e = 0, first = down.length ? side[down[0] + 2] : any ? any[sorted(any)[0] + 2] : t.mid;
     for (let r = 0; r < T; r++) {
       while (e < down.length && side[down[e]] <= (r + 0.5) * C) first = side[down[e++] + 1];
