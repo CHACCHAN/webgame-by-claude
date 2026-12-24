@@ -44,8 +44,8 @@ const THROWN = 4;
  * to); his place a frame ago; how far the phases went since then, how far the head is turned, where the grain ends */
 const ROOM = 24;
 const RECORD = ['manAt', 'manIs', 'manDo', 'manArms', 'manWas', 'manMore'];
-/** how bright a lamp's image is at most on cloth, skin and hair (a point light's highlight stood on the locks like splinters of glass) */
-const SHEEN = 0.3;
+/** how bright a lamp's image is at most on cloth, skin and hair (a point light's highlight stood on locks and leather like splinters of glass; the pavement under a lamp has about as much) */
+const SHEEN = 0.12;
 /** live numbers for a probe: how bright a telephone is and the face over it; how dark it is under the feet */
 export const PEOPLE = { screen: 0.9, face: 0.05, under: 0.62, hollow: 0.65 };
 
