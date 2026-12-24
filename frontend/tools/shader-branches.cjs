@@ -7,6 +7,9 @@
 // found faulty are written there. Exit 1 when there is one.
 // The cure in the TSL: `.toVar()` before the `If` for whatever two branches share; what is used only by `.grad(…)` is not
 // seen by three.js' analysis and must be set by `.assign(…)` there.
+// It also counts what WebGPU allows a fragment shader sixteen of: things handed on from the vertices (every `varying` of
+// the TSL is one, however small, and `front_facing` another) and textures. With one more nothing is drawn, and only a line
+// on the console says so.
 const fs = require('fs');
 const path = require('path');
 
@@ -72,6 +75,13 @@ function strayReads(code) {
   return found;
 }
 
+/** what a fragment shader is handed by the vertices, and how many textures it reads (WebGPU: 16 of each at most) */
+function fragmentInputs(code) {
+  const main = /@fragment\s*\nfn\s+\w+\s*\(([\s\S]*?)\)\s*->/.exec(code);
+  if (!main) return null;
+  return { handed: (main[1].match(/@location\(|@builtin\(\s*(?:front_facing|sample_index|sample_mask)\s*\)/g) || []).length, textures: (code.match(/var\s+\w+\s*:\s*texture_(?!storage)\w+/g) || []).length };
+}
+
 async function main() {
   const { chromium, executablePath } = require('./browser.cjs');
   const browser = await chromium.launch({ executablePath, headless: true, args: ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU'] });
@@ -104,12 +114,17 @@ async function main() {
   }
   const all = await page.evaluate(() => window.__wgsl);
   await browser.close();
-  const seen = new Set();
-  let bad = 0;
+  const seen = new Set(), most = { handed: [0, ''], textures: [0, ''] };
+  let bad = 0, over = 0;
   if (OUT) fs.mkdirSync(OUT, { recursive: true });
   for (const [label, code] of all) {
     if (seen.has(code)) continue;
     seen.add(code);
+    const counts = fragmentInputs(code) || {};
+    for (const [what, n] of Object.entries(counts)) {
+      if (n > most[what][0]) most[what] = [n, label];
+      if (n > 16) over++, console.log(`\n${label || '(no name)'}: ${n} ${what}, sixteen are allowed`);
+    }
     const found = strayReads(code);
     if (!found.length) continue;
     bad++;
@@ -117,11 +132,11 @@ async function main() {
     for (const [v, line, text] of found.slice(0, 8)) console.log(`  ${v} line ${line}: ${text}`);
     if (OUT) fs.writeFileSync(path.join(OUT, `${bad}-${(label || 'shader').replace(/[^\w-]+/g, '_').slice(0, 60)}.wgsl`), code);
   }
-  console.log(`\n${seen.size} different shaders, ${bad} with stray reads`);
-  process.exitCode = bad ? 1 : 0;
+  console.log(`\n${seen.size} different shaders, ${bad} with stray reads; at most ${most.handed[0]} of 16 things from the vertices (${most.handed[1]}), ${most.textures[0]} of 16 textures (${most.textures[1]})`);
+  process.exitCode = bad || over ? 1 : 0;
 }
 
-module.exports = { strayReads };
+module.exports = { strayReads, fragmentInputs };
 if (require.main === module) main().catch((e) => {
   console.error(e);
   process.exit(1);

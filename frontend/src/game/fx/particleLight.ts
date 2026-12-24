@@ -232,7 +232,9 @@ const lightAt = (rain: boolean) => Fn(([P, forward]: N[]) => {
     const to: N = P.sub(R.xyz).toVar();
     const d2: N = to.dot(to).add(TAIL_NEAR2).toVar();
     const dir: N = to.mul(d2.inverseSqrt()).toVar();
-    const behind: N = smoothstep(-0.2, 0.5, dot(dir, emitters.element(k.add(tailRow + REAR)).xyz));
+    // (a tail lamp's lens throws its light back, not down: a third of it goes 45° off its axis, none under the bumper,
+    // where the exhaust gas stood as a red ball at every red light)
+    const along: N = max(dot(dir, emitters.element(k.add(tailRow + REAR)).xyz), 0).toVar(), behind: N = along.mul(along).mul(along);
     lit.addAssign(uTailRed.mul(R.w.mul(behind).div(d2)).mul(ph(dir, ray, forward)));
   });
   return lit;

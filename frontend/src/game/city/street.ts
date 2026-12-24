@@ -63,8 +63,11 @@ export const LAMP = 6;
 /**
  * How strong a lamp is beside one of a mountain pass (`LAMP_CANDELA`): on a town's street they stand close together on
  * both sides, and what shines there are the shops and the signs. Per way it is built, then a pole's own small lamp.
+ * (Until 12-25 [0.44, 0.7, 0.7, 0.36, 1] and 0.36: measured one light at a time, the lamps gave a shopping street's
+ * road and pavement ten times what all its shops and signs did; every street was one even light grey, crosswalks white
+ * as paper, and the signs lit nothing.)
  */
-const POWER = [0.44, 0.7, 0.7, 0.36, 1] as const, POLE_POWER = 0.36;
+const POWER = [0.17, 0.21, 0.21, 0.17, 0.28] as const, POLE_POWER = 0.16;
 /** where a lamp's light comes from, for each way it is built: height, reach of the arm */
 const HEADS = [[8, 1.5], [10, 2.3], [10, 2], [4, 0], [10.8, 2.6]] as const;
 

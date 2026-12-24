@@ -369,6 +369,9 @@ export function reachAgain(P: N, D: N, reach: N, level: N): N {
 /** 1 while there is a cube that holds the surroundings of a car (`PROBE.share` over it), for what is not a vehicle's */
 export const probeOn: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => (following && taken.every((t) => t.w > 0) ? PROBE.share : 0));
 
+/** how much of the cube something at `P` mirrors that is no player's vehicle: all of it up to `near` metres from the cube's middle, nothing from `far` on */
+export const probeNear = (P: N, near: number, far: number): N => (centres.element(0).xyz.sub(P).length() as N).smoothstep(near, far).oneMinus().mul(probeOn);
+
 /** steps of `probeTrace`: from `FIRST` metres on, each `WIDER` times as far; a crossing is halved `REFINE` times */
 const STEPS = 18, FIRST = 0.7, WIDER = 1.45, REFINE = 4;
 /** the cube's level for a ray whose end the cube cannot see: the light of a few degrees round its direction */

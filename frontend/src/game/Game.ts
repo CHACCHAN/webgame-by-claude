@@ -1151,9 +1151,10 @@ export class Game {
     volume.lampIntensity = LAMP_CANDELA * this.env.preset.lampsOn;
     illuminateMist(this.lights.key, this.scenery.shades?.sun ?? null);
     this.lights.farShade.show(this.scenery.shades?.[tod === 'dawn' ? 'sun' : 'moon'] ?? null);
-    // Under closed cloud nothing throws a sharp shadow: the sun's / moon's shadow map is not read (first) and not
-    // drawn (then); back under a clear sky it is drawn before it is read again.
-    const clear = 1 - this.env.preset.overcast;
+    // Under closed cloud, and where a town's light leaves nothing of the moon's (Shinjuku), nothing throws a sharp
+    // shadow: the sun's / moon's shadow map is not read (first) and not drawn (then); back under a clear sky it is
+    // drawn before it is read again.
+    const clear = this.env.preset.keyIntensity > 0 ? 1 - this.env.preset.overcast : 0;
     const keyMap = this.lights.key.shadow;
     keyShadow.map = clear;
     if (clear > 0 && !keyMap.autoUpdate) keyMap.needsUpdate = true;
