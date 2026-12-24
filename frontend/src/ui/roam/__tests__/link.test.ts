@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RoamBattle } from '../../../api/roam';
 import type { Game } from '../../../game/Game';
 import type { RoamEvent, RoamView } from '../../../game/roam/RoamSession';
 
@@ -109,6 +110,25 @@ describe('out onto the street', () => {
     expect(screen()).toBe('roam');
     expect(at.log).toEqual(['into the town with r34', 'drives r34']);
     expect(useApp.getState()).toMatchObject({ carId: 'r34', busy: null });
+  });
+});
+
+describe('a battle that begins', () => {
+  it('fetches one out of the garage, in the vehicle the others know', async () => {
+    useRoamUi.setState({ driven: { carId: 'r34', color: null } });
+    link.changeVehicle();
+    expect(screen()).toBe('roamCar');
+    // (another one was just being got ready)
+    at.held.add('hayate');
+    useApp.getState().set({ carId: 'hayate' });
+    void link.driveOff();
+    at.hear({ type: 'battle', battle: {} as RoamBattle });
+    await settle();
+    at.release('hayate');
+    await settle();
+    expect(screen()).toBe('roam');
+    expect(at.log).toEqual(['update {"accepts":false}', 'update {"car_id":"r34","color":null,"accepts":true}', 'drives r34']);
+    expect(useApp.getState().carId).toBe('r34');
   });
 });
 

@@ -136,6 +136,8 @@ function hear(e: RoamEvent) {
       return settled(e.challenge, self);
     case 'battle':
       closePanel();
+      // (one's own request was still open when one went to change: the others see the vehicle one had then)
+      if (useRoamUi.getState().inside) keepVehicle();
       return void audio?.chime([1047, 1319, 1568]);
     case 'progress': {
       for (const r of e.battle.racers) if (r.id !== self && !told.has(`${e.battle.id}/${r.id}`)) {
