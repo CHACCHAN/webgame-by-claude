@@ -4,7 +4,8 @@
 //   npx tsx tools/city/drive.ts [vehicles] --structures [--kmh=60] [--near=x,z,r] [--workers=8]
 // A vehicle follows the road network, keeping left, turning at every few junctions. Printed: distance, mean speed, the
 // hardest knocks (g, upwards on the body), the share of time with a wheel in the air, contacts with walls, places
-// where it hung. --trace: the steps round the first knocks harder than that, wheel by wheel.
+// where it hung (how often it had to be put down again further on, and at how many places more than 60 m apart). --trace:
+// the steps round the first knocks harder than that, wheel by wheel.
 // --structures: instead over every bridge, along every viaduct and through every underpass, from the street before it to
 // the street after it, in `--workers` processes (~0.55 GB each); the ways on which something went wrong are named.
 import { spawn } from 'node:child_process';
@@ -298,6 +299,8 @@ interface Drive {
   tilt: number;
   hits: number;
   hung: string[];
+  /** … and at how many places */
+  spots: number;
   falls: number;
   knocks: { g: number; x: number; z: number; v: number }[];
   hitAt: string[];
@@ -340,7 +343,7 @@ function drive(id: CarId, way: Spot[]): Drive {
   /** `*`: on what is not on the ground, or less than 12 m from it */
   const where = () => (way.slice(Math.max(0, at - 12), at + 12).some((q) => q[2] !== null) ? '*' : '');
   const knocks: Drive['knocks'] = [], hung: string[] = [], hitAt: string[] = [], past: string[] = [];
-  let show = 0, shown = 0, fell = '';
+  let show = 0, shown = 0, fell = '', spots = 0, lastHung = -99;
   const t0 = performance.now(), most = Math.max(900, (way.length / cap) * 3);
   while (at < way.length - 4 && t < most) {
     const p = sim.position;
@@ -382,9 +385,13 @@ function drive(id: CarId, way: Spot[]): Drive {
     slow = speed < 0.6 ? slow + PHYSICS_DT : 0;
     if (slow > 4 || off > 14 || sim.isFlipped) {
       hung.push(`${where()}${p.x.toFixed(0)},${p.z.toFixed(0)}${sim.isFlipped ? ' on its roof' : off > 14 ? ' off the way' : ''}`);
-      (slow = 0), (at = Math.min(way.length - 5, at + 12));
+      if (at - lastHung > 60) spots++;
+      (slow = 0), (at += 12);
       // (a bend cut over the water beside a bridge, or over its parapet, is no place to put it down: it needs its width and its length there)
       while (at < way.length - 5 && ![-3, 0, 3].every((k) => firm(Math.max(0, at + k)))) at++;
+      lastHung = at;
+      // (no such place up to the way's end: the drive is over. Put down at its last metre it would hang there again and again)
+      if (at >= way.length - 5) break;
       ready({ x: way[at][0], z: way[at][1] });
       sim.reset(new Vector3(way[at][0], road(way[at]), way[at][1]), heading(at), 0);
       last.set(0, 0, 0);
@@ -394,7 +401,7 @@ function drive(id: CarId, way: Spot[]): Drive {
   }
   physics.dispose();
   knocks.sort((a, b) => Math.abs(b.g) - Math.abs(a.g));
-  return { km: at / 1000, s: t, worst, hard, air, tilt: (tilt * 180) / Math.PI, hits, hung, falls, fell, knocks: knocks.filter((k, i) => i === 0 || knocks.slice(0, i).every((q) => Math.hypot(q.x - k.x, q.z - k.z) > 4)).slice(0, 5), hitAt, cost: (performance.now() - t0) / t };
+  return { km: at / 1000, s: t, worst, hard, air, tilt: (tilt * 180) / Math.PI, hits, hung, spots, falls, fell, knocks: knocks.filter((k, i) => i === 0 || knocks.slice(0, i).every((q) => Math.hypot(q.x - k.x, q.z - k.z) > 4)).slice(0, 5), hitAt, cost: (performance.now() - t0) / t };
 }
 const told = (d: Drive) => [
   d.knocks[0] && `   knocks ${d.knocks.map((k) => `${k.g.toFixed(1)} g at ${k.x.toFixed(0)},${k.z.toFixed(0)} (${(k.v * 3.6).toFixed(0)} km/h)`).join(' | ')}`,
@@ -413,7 +420,7 @@ if (ALL && !process.env.SHARD && !TRACE && !LOG) {
   }))), all = parts.flatMap((s) => s.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as { id: CarId; name: string; x: number; z: number; d: Drive }));
   for (const id of cars) {
     const mine = all.filter((a) => a.id === id), sum = (f: (d: Drive) => number) => mine.reduce((s, a) => s + f(a.d), 0), bad = mine.filter(({ d }) => d.hung.length || d.falls || d.hits || d.worst > 6).sort((a, b) => b.d.hung.length - a.d.hung.length || b.d.falls - a.d.falls || b.d.hits - a.d.hits || b.d.worst - a.d.worst);
-    console.log(`${id.padEnd(8)} ${mine.length} ways, ${sum((d) => d.km).toFixed(1)} km in ${sum((d) => d.s).toFixed(0)} s: hardest knock ${Math.max(...mine.map((a) => a.d.worst)).toFixed(1)} g, over 1.6 g ${sum((d) => d.hard).toFixed(0)} ms, a wheel in the air ${((sum((d) => d.air) / sum((d) => d.s)) * 100).toFixed(1)} %, tilt ${Math.max(...mine.map((a) => a.d.tilt)).toFixed(0)}°, walls hit ${sum((d) => d.hits)}, hung ${sum((d) => d.hung.length)}, under the ground ${sum((d) => d.falls)}; trouble on ${bad.length} ways`);
+    console.log(`${id.padEnd(8)} ${mine.length} ways, ${sum((d) => d.km).toFixed(1)} km in ${sum((d) => d.s).toFixed(0)} s: hardest knock ${Math.max(...mine.map((a) => a.d.worst)).toFixed(1)} g, over 1.6 g ${sum((d) => d.hard).toFixed(0)} ms, a wheel in the air ${((sum((d) => d.air) / sum((d) => d.s)) * 100).toFixed(1)} %, tilt ${Math.max(...mine.map((a) => a.d.tilt)).toFixed(0)}°, walls hit ${sum((d) => d.hits)}, hung ${sum((d) => d.hung.length)} at ${sum((d) => d.spots)} places, under the ground ${sum((d) => d.falls)}; trouble on ${bad.length} ways`);
     for (const { name, x, z, d } of bad.slice(0, +opt('list', '12'))) console.log(`  (${x.toFixed(0)}, ${z.toFixed(0)}) ${name || '-'}: ${d.km.toFixed(2)} km, ${d.worst.toFixed(1)} g, hung ${d.hung.length}, hit ${d.hits}, under the ground ${d.falls}\n${told(d)}`);
   }
   console.log(`${((performance.now() - t0) / 1000).toFixed(0)} s`);

@@ -150,6 +150,20 @@ export function measure(c: City): (Course | null)[] {
     }
     return [left, right];
   };
+  // where the expressway lies on the ground a street beside it ends at its barrier: the survey shows one road
+  const fast = new Map<number, { x: number; z: number; dx: number; dz: number; half: number }[]>();
+  for (const e of edges) if (e.cls === 'motorway' && !e.level) for (const p of samples(e.line, 2)) {
+    const k = bucket(p.x, p.z);
+    (fast.get(k) ?? fast.set(k, []).get(k)!).push({ ...p, half: (e.fwd + e.back) * 1.625 + 1.35 });
+  }
+  const barrier = (x: number, z: number, dx: number, dz: number, side: 1 | -1) => {
+    let d = Infinity;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of fast.get(bucket(x + a * 32, z + b * 32)) ?? []) {
+      const rx = q.x - x, rz = q.z - z, off = (rx * -dz + rz * dx) * side;
+      if (Math.abs(rx * dx + rz * dz) < 1.6 && off > q.half + 1 && Math.abs(q.dx * dx + q.dz * dz) > 0.8) d = Math.min(d, off - q.half);
+    }
+    return d;
+  };
   const tubes = new Map<number, Underpass>();
   for (const u of c.under) for (const i of u.edges) tubes.set(i < 0 ? -1 - i : i, u);
   /** the underpass whose mouth reaches into the street before it (`under.ts` ON), at a place on that street's line */
@@ -189,7 +203,7 @@ export function measure(c: City): (Course | null)[] {
       q.lv[i] = onDeck ? 1 : 0;
       const [bl, br] = RANK[e.cls] >= 3 ? beside(e, x, z, dx, dz) : [Infinity, Infinity];
       const cast = (side: 1 | -1, far: number) => {
-        const ox = -dz * side, oz = dx * side, max = Math.min(26, far - 1.4);
+        const ox = -dz * side, oz = dx * side, wall = onDeck ? Infinity : barrier(x, z, dx, dz, side), max = Math.min(26, far - 1.4, wall);
         let t = 0, last = 0;
         while (t < 2.2 && !road(x + ox * t, z + oz * t)) t += 0.25;
         if (t >= 2.2) return [0, 0];
@@ -198,7 +212,7 @@ export function measure(c: City): (Course | null)[] {
           else if (t - last > 0.6) break;
         }
         // (two carriageways that touch, without an island up to the other one's line: they meet in the middle)
-        return t >= max && max < 26 ? [far / 2, 1] : [last + 0.12, 0];
+        return t >= max && max < 26 ? (max === wall ? [wall, 0] : [far / 2, 1]) : [last + 0.12, 0];
       };
       const L = cast(-1, bl), R = cast(1, br);
       (q.l[i] = L[0]), (q.r[i] = R[0]), (q.ml[i] = L[1]), (q.mr[i] = R[1]);
