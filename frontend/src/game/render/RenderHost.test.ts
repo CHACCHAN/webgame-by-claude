@@ -175,7 +175,7 @@ function looped(options: RenderOptions, dpr: number) {
   const canvas = { parentElement: { clientWidth: 1280, clientHeight: 720 } };
   const host = Reflect.construct(RenderHost, [renderer, canvas, options]) as RenderHost;
   host['resize']();
-  return { host, renderer, frame: () => loop(16) };
+  return { host, renderer, frame: () => loop(16), state: () => [renderer.toneMapping, renderer.outputColorSpace, target, mrt, renderer._callDepth, renderer.autoClearColor, host.scene.overrideMaterial] };
 }
 
 it('goes with the screen: a CSS pixel that has become another number of its pixels', () => {
@@ -196,5 +196,24 @@ it('goes with the screen: a CSS pixel that has become another number of its pixe
   const calls = renderer.setPixelRatio.mock.calls.length;
   frame();
   expect(renderer.setPixelRatio).toHaveBeenCalledTimes(calls);
+  host.dispose();
+});
+
+it('goes on after a frame that threw: the renderer is as it was before it', () => {
+  const { host, renderer, frame, state } = looped(low, 1);
+  host.start(() => {});
+  const before = state();
+  // (as three.js leaves off: its pipeline has turned the tone mapping off, the scene pass is on its way)
+  const render = vi.spyOn(renderer, 'render').mockImplementationOnce(() => {
+    renderer._callDepth++;
+    renderer.setRenderTarget(host['scenePass'].renderTarget);
+    renderer.setMRT({});
+    renderer.autoClearColor = false;
+    host.scene.overrideMaterial = new THREE.MeshBasicMaterial();
+    throw Error('createBuffer failed');
+  });
+  expect(frame).toThrow('createBuffer failed');
+  expect(render).toHaveBeenCalledOnce();
+  expect(state()).toEqual(before);
   host.dispose();
 });

@@ -11,7 +11,7 @@ import { scaledTexture } from './screenSpace';
 import { BLOOM, finish, overThreshold, vignetted } from './lens';
 import { graded } from './grade';
 import { beamCones, updateVolume, volume, volumetricLights } from './volumetricLights';
-import { prepareBindings, compileAtPassDepth, compileHeldScene, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds } from './threeFixes';
+import { beforeDrawing, prepareBindings, compileAtPassDepth, compileHeldScene, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds } from './threeFixes';
 import { shadowProxies, watchShadowPasses, type ShadowPass } from './shadowCompile';
 import { ErrorBurst } from './backendChoice';
 import { refreshOwn } from './ownRefresh';
@@ -778,9 +778,11 @@ export class RenderHost {
           steadyProjection.copy(this.camera.projectionMatrix);
         }
         this.moved();
+        const giveBack = beforeDrawing(this.renderer, this.scene);
         try {
           this.pipeline.render();
         } catch (err) {
+          giveBack();
           // (a backend that throws on every frame: counted with the device's errors, see `watch`)
           this.renderThrew?.(err);
           throw err;

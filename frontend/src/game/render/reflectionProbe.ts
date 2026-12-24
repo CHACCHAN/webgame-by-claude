@@ -261,55 +261,59 @@ export function captureProbe(renderer: GameRenderer, scene: THREE.Scene, pass: P
     clear: renderer.autoClear, colour: renderer.autoClearColor, depth: renderer.autoClearDepth, matrices: scene.matrixWorldAutoUpdate,
     shadows: casting.map((l) => [l.shadow.autoUpdate, l.shadow.needsUpdate] as const),
   };
-  renderer.autoClear = renderer.autoClearColor = renderer.autoClearDepth = true;
-  scene.matrixWorldAutoUpdate = false;
-  for (const l of casting) l.shadow.autoUpdate = l.shadow.needsUpdate = false;
-  const flip = renderer.coordinateSystem === THREE.WebGPUCoordinateSystem;
-  look.cap.value = PROBE.cap;
-  const now = performance.now() / 1000;
-  frame += (Math.min(0.1, Math.max(0.004, now - last)) - frame) * 0.1;
-  last = now;
-  const n = stale ? 6 : speed.length() > FAST ? 2 : 1;
-  // (a face is looked at until its next turn: it is taken from where the car will be half way there)
-  eye.position.copy(place).addScaledVector(speed, stale ? 0 : (3 / n) * frame);
-  eye.position.y += height;
-  stale = false;
-  for (const w of watchers) w(true);
-  for (let i = 0; i < n; i++) {
-    const k = ROUND[turn++ % 6];
-    const { along, up } = FACES[k];
-    taken[k].set(eye.position.x, eye.position.y, eye.position.z, 1);
-    eye.up.copy(up);
-    eye.lookAt(_to.copy(eye.position).add(along));
-    eye.updateMatrixWorld();
-    renderer.setRenderTarget(shot);
-    r.setMRT(pass.getMRT());
-    renderer.render(scene, eye);
-    // the layer of the cube whose directions three.js will ask for with this axis: WebGPU's cube maps are read mirrored in x
-    _along.copy(along);
-    if (flip) _along.x *= -1;
-    const layer = LAYERS.findIndex(([a]) => a.x === _along.x && a.y === _along.y && a.z === _along.z);
-    const [, s, t] = LAYERS[layer];
-    look.along.value.copy(along);
-    look.s.value.copy(s);
-    look.t.value.copy(t);
-    if (flip) for (const v of [look.s.value, look.t.value]) v.x *= -1;
-    // (OpenGL fills a layer from the bottom)
-    else look.t.value.negate();
-    look.up.value.copy(up);
-    look.right.value.crossVectors(along, up);
-    r.setMRT(null);
-    renderer.setRenderTarget(cube, layer);
-    quad!.render(renderer);
+  // (given back even if something throws: the shadow maps and the matrices would stand still from then on)
+  try {
+    renderer.autoClear = renderer.autoClearColor = renderer.autoClearDepth = true;
+    scene.matrixWorldAutoUpdate = false;
+    for (const l of casting) l.shadow.autoUpdate = l.shadow.needsUpdate = false;
+    const flip = renderer.coordinateSystem === THREE.WebGPUCoordinateSystem;
+    look.cap.value = PROBE.cap;
+    const now = performance.now() / 1000;
+    frame += (Math.min(0.1, Math.max(0.004, now - last)) - frame) * 0.1;
+    last = now;
+    const n = stale ? 6 : speed.length() > FAST ? 2 : 1;
+    // (a face is looked at until its next turn: it is taken from where the car will be half way there)
+    eye.position.copy(place).addScaledVector(speed, stale ? 0 : (3 / n) * frame);
+    eye.position.y += height;
+    for (const w of watchers) w(true);
+    for (let i = 0; i < n; i++) {
+      const k = ROUND[turn++ % 6];
+      const { along, up } = FACES[k];
+      taken[k].set(eye.position.x, eye.position.y, eye.position.z, 1);
+      eye.up.copy(up);
+      eye.lookAt(_to.copy(eye.position).add(along));
+      eye.updateMatrixWorld();
+      renderer.setRenderTarget(shot);
+      r.setMRT(pass.getMRT());
+      renderer.render(scene, eye);
+      // the layer of the cube whose directions three.js will ask for with this axis: WebGPU's cube maps are read mirrored in x
+      _along.copy(along);
+      if (flip) _along.x *= -1;
+      const layer = LAYERS.findIndex(([a]) => a.x === _along.x && a.y === _along.y && a.z === _along.z);
+      const [, s, t] = LAYERS[layer];
+      look.along.value.copy(along);
+      look.s.value.copy(s);
+      look.t.value.copy(t);
+      if (flip) for (const v of [look.s.value, look.t.value]) v.x *= -1;
+      // (OpenGL fills a layer from the bottom)
+      else look.t.value.negate();
+      look.up.value.copy(up);
+      look.right.value.crossVectors(along, up);
+      r.setMRT(null);
+      renderer.setRenderTarget(cube, layer);
+      quad!.render(renderer);
+    }
+    stale = false;
+  } finally {
+    for (const w of watchers) w(false);
+    casting.forEach((l, i) => ([l.shadow.autoUpdate, l.shadow.needsUpdate] = was.shadows[i]));
+    scene.matrixWorldAutoUpdate = was.matrices;
+    renderer.autoClear = was.clear;
+    renderer.autoClearColor = was.colour;
+    renderer.autoClearDepth = was.depth;
+    renderer.setRenderTarget(was.target, was.face, was.mip);
+    r.setMRT(was.mrt);
   }
-  for (const w of watchers) w(false);
-  casting.forEach((l, i) => ([l.shadow.autoUpdate, l.shadow.needsUpdate] = was.shadows[i]));
-  scene.matrixWorldAutoUpdate = was.matrices;
-  renderer.autoClear = was.clear;
-  renderer.autoClearColor = was.colour;
-  renderer.autoClearDepth = was.depth;
-  renderer.setRenderTarget(was.target, was.face, was.mip);
-  r.setMRT(was.mrt);
 }
 
 // ------------------------------------------------------------------------------------------------ look-ups
