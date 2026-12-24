@@ -2,7 +2,7 @@
  * The town's sound (audio/city.ts, the same code as the game's AudioWorklet 'city') rendered in Node, to listen to and
  * to hold against the vehicles':
  *   npx tsx tools/city-wav.ts [<dir for the WAVs>]
- * Scenes: a quiet quarter, a big street, a car passing at 3 m (dry, wet), a train beside one and on the bridge overhead,
+ * Scenes: a quiet quarter, a big street, a car passing at 3 m (dry, wet), a truck and a bus, one that halts, a train beside one and on the bridge overhead,
  * the crossings' birds, a horn, and all of it at once. For each the level over its whole length and of its loudest
  * quarter of a second, dB(A) re full scale as tools/rain-wav.ts has them: they compare with the figures of
  * tools/rain-mix.ts (same bus: a car under power −23 … −25, coasting −27 … −31, a commuter train's cab at 60 km/h −35.5,
@@ -25,9 +25,14 @@ const past = (t: number, at: number, v: number, away: number) => {
   const z = (t - at) * v, d = Math.hypot(z, away);
   return { d, side: 0.9 * (z / d), closing: (-v * z) / d };
 };
-export const car = (s: Scene, k: number, t: number, at: number, kmh: number, away: number) => {
+export const car = (s: Scene, k: number, t: number, at: number, kmh: number, away: number, engine = 1) => {
   const v = kmh / 3.6, p = past(t, at, v, away);
-  if (p.d < 60) put(s, 'car', k, [k + 1, p.d, p.side, v, p.closing, 1]);
+  if (p.d < 60) put(s, 'car', k, [k + 1, p.d, p.side, v, p.closing, engine]);
+};
+/** one that brakes and stands 4 m away from t = `at` on */
+const halt = (s: Scene, t: number, at: number, engine: number) => {
+  const v = Math.max(0, 1.6 * (at - t)), z = -0.8 * Math.max(0, at - t) ** 2, d = Math.hypot(z, 4);
+  if (d < 60) put(s, 'car', 0, [1, d, 0.6 * (z / d), v, (-v * z) / d, engine]);
 };
 /** eleven cars that go by, their front beside one when t = `at` */
 export const train = (s: Scene, t: number, at: number, kmh: number, away: number, bridge: number) => {
@@ -40,11 +45,16 @@ export const SCENES: Record<string, { seconds: number; plan: Plan }> = {
   avenue: { seconds: 12, plan: (_, s) => (s[AT.murmur] = 0.45) },
   pass: { seconds: 8, plan: (t, s) => car(s, 0, t, 4, 50, 3) },
   'pass-wet': { seconds: 8, plan: (t, s) => ((s[AT.wet] = 1), car(s, 0, t, 4, 50, 3)) },
+  truck: { seconds: 8, plan: (t, s) => car(s, 0, t, 4, 45, 3, 2) },
+  bus: { seconds: 8, plan: (t, s) => car(s, 0, t, 4, 40, 3, 3) },
+  'bus-halts': { seconds: 9, plan: (t, s) => halt(s, t, 6, 3) },
   idling: { seconds: 5, plan: (_, s) => put(s, 'car', 0, [1, 5, -0.5, 0, 0, 1]) },
   'train-beside': { seconds: 24, plan: (t, s) => train(s, t, 8, 80, 30, 0) },
   'train-bridge': { seconds: 24, plan: (t, s) => train(s, t, 8, 80, 8, 1) },
   cuckoo: { seconds: 6, plan: (t, s) => put(s, 'bird', 0, [1, 14, 0.4, t, 1]) },
   piyo: { seconds: 6, plan: (t, s) => put(s, 'bird', 0, [1, 14, -0.4, t, 0]) },
+  'idling-truck': { seconds: 5, plan: (_, s) => put(s, 'car', 0, [1, 5, -0.5, 0, 0, 2]) },
+  'idling-bus': { seconds: 5, plan: (_, s) => put(s, 'car', 0, [1, 5, -0.5, 0, 0, 3]) },
   horn: { seconds: 4, plan: (t, s) => t > 2 && put(s, 'horn', 0, [1, 8, 0.3, 1]) },
   all: {
     seconds: 24, plan: (t, s) => {

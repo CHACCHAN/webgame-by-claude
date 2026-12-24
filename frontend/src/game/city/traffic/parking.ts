@@ -2,7 +2,7 @@
 // fence or the yard's edge and an aisle before them that can be reached from a street, and at the kerb of the few
 // streets that are wide enough for it. Worked out from the sheet alone (in the traffic's worker; DOM-free), so
 // everybody finds the same ones. Nobody parks before a front that looks on a street: its doors are there; nor on a slope.
-import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, TILE, isLot, type Roads, type Sheet, type Tile } from '../format';
+import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, STAIRS, TILE, isLot, type Roads, type Sheet, type Tile } from '../format';
 import { along, courseOf, type Spot } from './paths';
 import { roll } from './timetable';
 
@@ -114,8 +114,8 @@ function things(tile: Tile, g: Uint8Array, ox: number, oz: number) {
   }
   for (const p of tile.props) {
     if (p.level !== LEVEL.ground) continue;
-    const r = p.t === PROP.subway ? 330 : p.t === PROP.busStop ? 250 : p.t === PROP.tree ? 60 : 45;
-    line(X + p.x, Z + p.z, X + p.x, Z + p.z, r, SHUT);
+    const r = p.t === PROP.subway ? 230 : p.t === PROP.busStop ? 250 : p.t === PROP.tree ? 60 : 45, far = p.t === PROP.subway ? STAIRS.long * 100 : 0, a = (p.a / 128) * Math.PI;
+    line(X + p.x, Z + p.z, X + p.x + Math.sin(a) * far, Z + p.z + Math.cos(a) * far, r, SHUT);
   }
   for (const r of tile.runs) if (r.level === LEVEL.ground && r.t !== RUN.wires) for (let i = 0; i + 3 < r.pts.length; i += 2) line(X + r.pts[i], Z + r.pts[i + 1], X + r.pts[i + 2], Z + r.pts[i + 3], 28, SHUT, (k) => k < BUILT);
 }

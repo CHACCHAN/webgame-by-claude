@@ -123,13 +123,16 @@ const POWER = 0.42;
 const FITTING = { off: 0.55, l: 1.25, w: 0.3, d: 0.11 };
 const TUBE = paint('#fff4e2', STUFF.tube), CASE = paint('#8b8f8e', STUFF.metal);
 
+/** a light's place between a tunnel's walls: how far they are to its left and right (m), and which of them have a row of fittings of its own (1 left, 2 right: the others belong to another way's row in the same hall) */
+const wallsOf = (p: readonly number[]) => ({ left: p[2] / 10, right: (p[3] ?? p[2]) / 10, walls: p[4] ?? 3 });
+
 /** The rows of lights along both sides of a tunnel, just under its ceiling, and the lamps for them; which of the street's lamps those are, and between which walls each hangs. `road`: the road's height at a place near `y`. */
 export function addLights(street: StreetOut, parts: readonly Part[], roof: Roof, road: Roof): Map<number, Hall> {
   const halls = new Map<number, Hall>(), out = street.tall, { off, l, w, d } = FITTING;
   for (const { t, p, pts } of parts) {
     if (t !== PART.lamp || !p[1] || !mine(pts[0] / 100, pts[1] / 100)) continue;
-    const a = (p[0] / 128) * Math.PI, dx = Math.sin(a), dz = Math.cos(a), half = p[2] / 10, x = pts[0] / 100, z = pts[1] / 100, y = pts[2] / 100, top = roof(x, z, y) + RISE;
-    for (const u of [off - half, half - off]) for (const v of [-3, 3]) {
+    const a = (p[0] / 128) * Math.PI, dx = Math.sin(a), dz = Math.cos(a), { left, right, walls } = wallsOf(p), x = pts[0] / 100, z = pts[1] / 100, y = pts[2] / 100, top = roof(x, z, y) + RISE;
+    for (const u of [...(walls & 1 ? [off - left] : []), ...(walls & 2 ? [right - off] : [])]) for (const v of [-3, 3]) {
       const at = (r: number, f: number): [number, number, number] => {
         const X = x - dz * (u + r) + dx * (v + f), Z = z + dx * (u + r) + dz * (v + f);
         return [X, Z, roof(X, Z, road(X, Z, y)) - 0.02];
@@ -139,7 +142,7 @@ export function addLights(street: StreetOut, parts: readonly Part[], roof: Roof,
       out.quad(corner(0, under), corner(1, under), corner(2, under), corner(3, under), TUBE);
       for (let i = 0; i < 4; i++) out.quad(corner((i + 1) % 4, under), corner(i, under), corner(i, under + d + 0.05), corner((i + 1) % 4, under + d + 0.05), i % 2 ? TUBE : CASE);
     }
-    halls.set(street.lamps.length / LAMP, { dx, dz, half });
+    halls.set(street.lamps.length / LAMP, { dx, dz, left, right });
     street.lamps.push(x, top, z, INDOORS, POWER, top - y);
   }
   return halls;
@@ -189,8 +192,8 @@ export function roofsOf(parts: readonly Part[], roof: Roof): number[] {
   const out: number[] = [];
   for (const { t, p, pts } of parts) {
     if (t !== PART.lamp || !p[1] || !mine(pts[0] / 100, pts[1] / 100)) continue;
-    const a = (p[0] / 128) * Math.PI, dx = Math.sin(a), dz = Math.cos(a), w = p[2] / 10 + 0.8, x = pts[0] / 100, z = pts[1] / 100, l = 6.6;
-    for (const [u, v] of [[-w, -l], [w, -l], [w, l], [-w, l]]) out.push(x - dz * u + dx * v, z + dx * u + dz * v);
+    const a = (p[0] / 128) * Math.PI, dx = Math.sin(a), dz = Math.cos(a), { left, right } = wallsOf(p), a0 = -left - 0.8, a1 = right + 0.8, x = pts[0] / 100, z = pts[1] / 100, l = 6.6;
+    for (const [u, v] of [[a0, -l], [a1, -l], [a1, l], [a0, l]]) out.push(x - dz * u + dx * v, z + dx * u + dz * v);
     out.push(roof(x, z, pts[2] / 100));
   }
   return out;

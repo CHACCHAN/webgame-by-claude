@@ -12,7 +12,7 @@ import { FocusFrame, Hint, ScreenHead } from '../kit';
 import { CONDITIONS, ConditionsSelect } from '../screens/RaceSetup';
 import { sfx } from '../sfx';
 import { hoverSelect, useMenuInput } from '../useMenuInput';
-import { changeVehicle, closePanel, closeTown, openPanel, turnDial } from './link';
+import { changeVehicle, closePanel, closeTown, giveUp, openPanel, turnDial } from './link';
 import { TOWN_WORDS } from './RoamFlow';
 import { tell, useRoamUi } from './view';
 
@@ -44,7 +44,7 @@ export function RoamMenu({ touch }: { touch: boolean }) {
     { id: 'go', jp: '走行に戻る', act: closePanel },
     { id: 'map', jp: '地図を開く', act: () => openPanel('map') },
     ...(racing
-      ? [{ id: 'retire', jp: '対戦をリタイアする', act: () => { void roam.retire(); tell('news', '対戦をリタイアしました'); closePanel(); } }]
+      ? [{ id: 'retire', jp: '対戦をリタイアする', act: () => void giveUp() }]
       : [
           { id: 'car', jp: '乗り物を替える', now: CAR_SPECS[carId]?.name, act: changeVehicle },
           { id: 'sky', jp: '時間帯・天候', now: CONDITIONS.find((c) => c.id === time)?.jp, act: () => openPanel('sky') },
@@ -95,11 +95,7 @@ export function RoamMenu({ touch }: { touch: boolean }) {
 
 /** 時間帯・天候 over the running town: the street behind the list changes as the cursor rests; every player has their own. */
 export function RoamSkyPanel({ touch }: { touch: boolean }) {
-  const drive = gameHolder.game?.roam;
-  const back = () => {
-    drive?.setTime(useSettings.getState().timeOfDay);
-    openPanel('menu');
-  };
+  const back = () => openPanel('menu');
   return (<>
     <ConditionsSelect
       head={<ScreenHead jp="時間帯・天候" en="TIME & WEATHER" note="あなたの画面だけが変わります" />}
@@ -107,10 +103,10 @@ export function RoamSkyPanel({ touch }: { touch: boolean }) {
       initial={useSettings.getState().timeOfDay}
       current={useSettings.getState().timeOfDay}
       words={TOWN_WORDS}
-      onLook={(tod) => drive?.setTime(tod)}
+      onLook={(tod) => useRoamUi.getState().panel === 'sky' && gameHolder.game?.roam?.setTime(tod)}
       onChoose={(tod) => {
+        // (it is set as the list closes, `openPanel`)
         useSettings.getState().set({ timeOfDay: tod });
-        drive?.setTime(tod);
         void roam.update({ time_of_day: tod });
         closePanel();
       }}

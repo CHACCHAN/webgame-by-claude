@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent, type ReactNode, type Wh
 import { createPortal } from 'react-dom';
 import { gameHolder } from '../GameCanvas';
 import { useApp } from '../../store/app';
+import { ownKeys } from '../heldKeys';
 import { useMenuInput } from '../useMenuInput';
 import { CAR_SPECS, gearChoice, vehiclesFor, type CarId } from '../../game/vehicle/carSpecs';
 import { traitsOf } from '../../game/vehicle/kinds';
@@ -52,6 +53,7 @@ export function OnlineLobbyScreen() {
   const { player, carId, busy, error } = useOnline();
   const go = useApp((s) => s.go);
   const [name, setName] = useState(() => loadPlayer()?.name ?? '');
+  const [keys] = useState(ownKeys);
   const [course, setCourse] = useState<CourseId>(currentCourseId());
   const [tod, setTod] = useState<TimeOfDay>(useSettings.getState().timeOfDay);
   const [code, setCode] = useState('');
@@ -85,7 +87,7 @@ export function OnlineLobbyScreen() {
             <label>走り屋ネーム（16文字まで）</label>
             <p className="ol-help">ルームとランキングに表示される名前です。</p>
             <div className="ol-row">
-              <input className="ol-name" autoFocus maxLength={16} value={name} placeholder="名無しの走り屋" onChange={(e) => setName(e.target.value)} />
+              <input className="ol-name" autoFocus onKeyDown={keys} maxLength={16} value={name} placeholder="名無しの走り屋" onChange={(e) => setName(e.target.value)} />
               <button className="cta small" type="submit" disabled={busy}>決定</button>
             </div>
           </form>

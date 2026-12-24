@@ -1,7 +1,7 @@
-import { Fragment, useRef } from 'react';
+import { Fragment, useMemo } from 'react';
 import { motionOn } from '../../../motion';
 import { c, Board, Carriage, Face, Glow, Graduation, Letter, Moving, Needle, Numerals, Pointer, Region, Segments, type Frame } from '../kit';
-import { angleOf, marks, polar } from '../scale';
+import { angleOf, ground, marks, polar } from '../scale';
 import { ROACH } from '../dials';
 import type { ClusterProps } from '../parts';
 import { box, g, kmh, Shade, Spot } from '../cars/console';
@@ -73,19 +73,10 @@ const Dial = () => (
   </>
 );
 
-/** the ground passing under the legs, in the picture's units: slower than the real thing as it gets faster, or the
- * grain would stand still in the eye */
+/** the ground passing under the legs */
 function useRun() {
-  const s = useRef({ at: 0, run: 0 });
-  return (f: Frame) => {
-    const k = s.current;
-    if (k.at !== f.now) {
-      const dt = Math.min(0.1, k.at ? (f.now - k.at) / 1000 : 0), v = f.hud.speedKmh / 3.6;
-      k.at = f.now;
-      k.run += v < 0.2 ? 0 : 74 * Math.sqrt(v) * dt;
-    }
-    return k.run;
-  };
+  const run = useMemo(ground, []);
+  return (f: Frame) => run(f.d.time, f.hud.speedKmh / 3.6);
 }
 
 const LEG = {

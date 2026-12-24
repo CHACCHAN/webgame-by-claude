@@ -1,13 +1,14 @@
 import { useEffect } from 'react';
 import { useApp } from '../../store/app';
 import { useRoam } from '../../store/roam';
+import { padInHand } from '../../game/input/pads';
 import { CAR_SPECS } from '../../game/vehicle/carSpecs';
 import { gameHolder } from '../GameCanvas';
 import { TouchControls } from '../hud/TouchControls';
 import { noteInput } from '../inputDevice';
 import { PhotoMode } from '../photo/PhotoMode';
 import { sfx } from '../sfx';
-import { AskPanel, SayPanel, sayNo, sayYes } from './Battle';
+import { AskedCard, AskPanel, SayPanel, sayNo, sayYes } from './Battle';
 import { BigMap } from './BigMap';
 import { closePanel, openPanel, turnDial } from './link';
 import { RoamHud } from './RoamHud';
@@ -61,7 +62,7 @@ export function RoamScreen({ touch }: { touch: boolean }) {
     let raf = 0, was: boolean[] | null = null;
     const poll = () => {
       raf = requestAnimationFrame(poll);
-      const pad = Array.from(navigator.getGamepads?.() ?? []).find((p) => p?.connected);
+      const pad = padInHand();
       if (!pad) return void (was = null);
       const on = [9, 13, 14, 15, 10].map((b) => !!pad.buttons[b]?.pressed), before = was;
       was = on;
@@ -99,6 +100,7 @@ export function RoamScreen({ touch }: { touch: boolean }) {
       {panel === 'keys' && <RoamKeysPanel touch={touch} />}
       {panel === 'code' && <RoamCodePanel />}
       {panel === 'photo' && <PhotoMode touch={touch} onClose={closePanel} />}
+      {wholePanel(panel) && panel !== 'photo' && <div className="rm-tc rm-over"><AskedCard touch={touch} /></div>}
       {touch && panel === 'none' && <TouchControls vehicleId={driven.carId} onPause={() => act('menu')} />}
       {touch && panel === 'none' && <RoamTouch horn={!CAR_SPECS[driven.carId].train} />}
     </>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CityFiles } from '../../game/city/City';
+import { padInHand } from '../../game/input/pads';
 import { bearing, fitBox, toScreen, toWorld, within, zoomAt, type MapView } from '../../game/roam/mapView';
 import type { RoamDrive } from '../../game/roam/RoamDrive';
 import { RoamTown, type Find } from '../../game/roam/RoamTown';
@@ -9,9 +10,10 @@ import { noteInput } from '../inputDevice';
 import { sfx } from '../sfx';
 import { closePanel } from './link';
 import { MAP_CREDIT, MAP_NOTE, TownMap, WayLine } from './mapPaint';
-import { drawSeat, seatColours, token } from './marks';
+import { drawSeat, growth, seatColours, token } from './marks';
 import { people } from './people';
 import { metres } from './units';
+import { tell } from './view';
 
 /**
  * The whole ward on one sheet, north up. It is moved and zoomed by mouse, fingers, keys and pad; a place, or any point,
@@ -57,7 +59,7 @@ class BigSheet {
     // (nameless and outside: left out)
     this.quarters = files.index.towns.filter((t) => t.name && town.ward.inside(t.x, t.z)).sort((a, b) => b.r - a.r);
     this.streets = files.index.places.filter((p) => p.kind === 'street');
-    this.view = { x: drive.hud.x, z: drive.hud.z, scale: 0.42, turn: 0, cx: canvas.clientWidth / 2, cy: canvas.clientHeight / 2 };
+    this.view = { x: drive.hud.x, z: drive.hud.z, scale: 0.42 * growth(), turn: 0, cx: canvas.clientWidth / 2, cy: canvas.clientHeight / 2 };
   }
 
   get box() {
@@ -78,7 +80,7 @@ class BigSheet {
   /** what is marked at a point of the sheet (css px), or the point itself */
   at(px: number, py: number): Pick {
     const at = { x: 0, y: 0 };
-    let best: Find | null = null, least = REACH;
+    let best: Find | null = null, least = REACH * growth();
     for (const f of this.town.finds) {
       toScreen(this.view, f.x, f.z, at);
       const d = Math.hypot(at.x - px, at.y - py) - (f.kind === 'station' ? 4 : 0);
@@ -90,11 +92,12 @@ class BigSheet {
   }
 
   draw(now: number) {
-    const { canvas, c, drive } = this, w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+    // (all below is in px of a screen of 1080 lines, `u` css px each; `this.view` is in css px, as the pointer is)
+    const { canvas, c, drive } = this, u = growth(), w = canvas.clientWidth / u, h = canvas.clientHeight / u, dpr = Math.min(2, window.devicePixelRatio || 1) * u;
     if (!w || !h) return;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) (canvas.width = Math.round(w * dpr)), (canvas.height = Math.round(h * dpr));
-    this.view = { ...this.view, cx: w / 2, cy: h / 2 };
-    const g = canvas.getContext('2d')!, v = this.view, hud = drive.hud, at = { x: 0, y: 0 };
+    this.view = { ...this.view, cx: canvas.clientWidth / 2, cy: canvas.clientHeight / 2 };
+    const g = canvas.getContext('2d')!, v: MapView = { ...this.view, scale: this.view.scale / u, cx: w / 2, cy: h / 2 }, hud = drive.hud, at = { x: 0, y: 0 };
     this.map.draw(g, { ...v, scale: v.scale * dpr, cx: v.cx * dpr, cy: v.cy * dpr }, canvas.width, canvas.height);
     // (two a frame: one stands still here)
     this.map.work() && this.map.work();
@@ -103,7 +106,7 @@ class BigSheet {
     if (hud.guide) this.way.draw(g, v, hud.guide.line, hud.guide.seq, hud.guide.s, 4.5, battle ? c.magenta : c.cyan, c.void);
 
     this.rects.length = 0;
-    this.rects.push(...this.covered);
+    this.rects.push(...this.covered.map((x) => x / u));
     const seen = (x: number, z: number, pad = 60) => (toScreen(v, x, z, at), at.x > -pad && at.x < w + pad && at.y > -pad && at.y < h + pad);
     /** a name, if its place is free */
     const label = (s: string, x: number, y: number, size: number, font: string, ink: string, { weight = 500, align = 'center' as CanvasTextAlign, space = 0, force = false } = {}) => {
@@ -205,7 +208,7 @@ class BigSheet {
     }
     // the scale of the sheet
     const long = [50, 100, 200, 500, 1000, 2000].find((m) => m * v.scale > 70) ?? 2000;
-    return { bar: long * v.scale, long };
+    return { bar: long * this.view.scale, long };
   }
 
 }
@@ -284,7 +287,7 @@ export function BigMap({ touch }: { touch: boolean }) {
       dy += down1('ArrowUp', 'KeyW') - down1('ArrowDown', 'KeyS');
       dz += long('KeyE', 'Equal', 'NumpadAdd') - long('KeyQ', 'Minus', 'NumpadSubtract');
       tapped.clear();
-      const pad = Array.from(navigator.getGamepads?.() ?? []).find((p) => p?.connected);
+      const pad = padInHand();
       if (pad) {
         const dead = (a = 0) => (Math.abs(a) < 0.16 ? 0 : a);
         const b = (n: number) => !!pad.buttons[n]?.pressed, v = (n: number) => pad.buttons[n]?.value ?? 0;
@@ -405,7 +408,7 @@ export function BigMap({ touch }: { touch: boolean }) {
     sfx.confirm();
     drive.setWaypoint(null);
     closePanel();
-    void drive.warp(picked.x, picked.z);
+    void drive.warp(picked.x, picked.z).then((there) => there || tell('alert', '街のデータが届かないため、移動できませんでした'));
   };
   return (
     <div ref={root} className="screen roam-map" data-wipe="none">

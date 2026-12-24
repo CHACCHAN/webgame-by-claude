@@ -13,12 +13,12 @@ const ARCH: Partial<Record<CarId, readonly [front: number, rear: number]>> = {
 };
 // The remodelled cars' own (carAssets.ts `NEXT_CARS`): their arches stand as close to the tyre as the real cars' do.
 const NEXT_ARCH: typeof ARCH = {
-  r34: [0.024, 0.030],
+  r34: [0.024, 0.018],
   s15: [0.048, 0.036],
   supra: [0.042, 0.028],
+  hayate: [0.034, 0.068],
   raijin: [0.042, 0.031],
   shiden: [0.046, 0.046],
-  hayate: [0.038, 0.090],
 };
 
 // Round the first contact over 6 mm. The slope grows from 0 to 1.

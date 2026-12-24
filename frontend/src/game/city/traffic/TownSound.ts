@@ -7,6 +7,7 @@ import type { CityProcessorOptions } from '../../audio/city.worklet';
 import cityWorkletUrl from '../../audio/city.worklet.ts?worker&url';
 import { HOLD, type Roads } from '../format';
 import { walk } from '../signals';
+import type { Kind } from './fleet';
 import type { Heard } from './rails';
 import type { Car, Traffic } from './Traffic';
 import type { Trains } from './Trains';
@@ -50,7 +51,9 @@ export function crossingsOf(roads: Roads): Crossing[] {
  * streets carry more, and heavier ones), with houses in between further off
  */
 const rolling = (v: number) => (v / 13.9) * Math.sqrt(v / 13.9);
-const share = (c: Car) => (30 * rolling(c.v)) / Math.max(30, c.far) / (1 + c.far / 150);
+const share = (c: Car) => ((c.kind.heavy ? 1.6 : 1) * 30 * rolling(c.v)) / Math.max(30, c.far) / (1 + c.far / 150);
+/** `audio/city.ts` ENGINES */
+const engine = ({ electric, heavy, length }: Kind) => (electric ? 0 : !heavy ? 1 : length < 8 ? 2 : 3);
 
 export class TownSound {
   /** what was told last (`audio/city.ts`: `AT`, `PER`) */
@@ -140,7 +143,7 @@ export class TownSound {
       if (c.home || Number.isNaN(c.y)) continue;
       murmur += share(c) ** 2;
       // (one that stands is heard next to one: its engine idles)
-      const by = c.far < NEAR ? (0.12 + rolling(c.v)) / Math.max(2.5, c.far) : 0;
+      const by = c.far < NEAR ? ((c.kind.heavy ? 1.8 : 1) * (0.12 + rolling(c.v))) / Math.max(2.5, c.far) : 0;
       let k = CARS;
       for (; k > 0 && by > loud[k - 1]; k--) if (k < CARS) (loud[k] = loud[k - 1]), (loudest[k] = loudest[k - 1]);
       if (k < CARS) (loud[k] = by), (loudest[k] = c);
@@ -153,7 +156,7 @@ export class TownSound {
       if (!c) continue;
       const dx = c.x - at.x, dz = c.z - at.z, closing = -((Math.sin(c.heading) * c.v - going.x) * dx + (Math.cos(c.heading) * c.v - going.z) * dz) / (Math.hypot(dx, dz) || 1);
       murmur -= share(c) ** 2;
-      (s[i] = 1 + (c.key % 4194304)), (s[i + 1] = c.far), (s[i + 2] = this.side(c.x, c.z)), (s[i + 3] = c.v), (s[i + 4] = closing), (s[i + 5] = c.kind.electric ? 0 : 1);
+      (s[i] = 1 + (c.key % 4194304)), (s[i + 1] = c.far), (s[i + 2] = this.side(c.x, c.z)), (s[i + 3] = c.v), (s[i + 4] = closing), (s[i + 5] = engine(c.kind));
     }
     // (where fewer are shown, the town is no quieter)
     s[AT.murmur] = Math.sqrt(Math.max(0, murmur) / traffic.share);

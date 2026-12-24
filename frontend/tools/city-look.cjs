@@ -5,7 +5,7 @@
 // tunnel. With `on` the eye goes to the nearest open place of
 // that kind of ground. With `car` the vehicle is put there first (else it stands where it was). Env: QUALITY (ultra), W / H (1600×900), CAR (r34), COLOR, SET (JSON merged into the settings), QUERY
 // ('?webgl=1'), ONLY (labels), COST=1 (frame time per view), PASSES=<seconds> (GPU time per pass and view, WebGPU), TRY (JSON [[name, js], …]: another picture of each view
-// after each piece of code, with `g` the game and `t` = `g.city.tune`), PICK='x,y x,y' (what stands at these pixels: the
+// after each piece of code, with `g` the game and `t` = `g.city.tune`; what it returns is printed), PICK='x,y x,y' (what stands at these pixels: the
 // nearest faces with their mesh, distance, place, and a wall's `face` and `grid`).
 // Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted in the browser.
 const { chromium, executablePath } = require('./browser.cjs');
@@ -98,10 +98,12 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
       if (PASSES) await passes(page);
       for (const [x, y] of PICK) console.log(`  at ${x},${y}:`, (await page.evaluate(pick, [(x / W) * 2 - 1, 1 - (y / H) * 2])).map((h) => `\n    ${h}`).join(''));
       for (const [name, js] of TRY) {
-        await page.evaluate(async (code) => {
-          new Function('g', 't', code)(window.__game, window.__game.city.tune);
+        const said = await page.evaluate(async (code) => {
+          const r = new Function('g', 't', code)(window.__game, window.__game.city.tune);
           for (let i = 0; i < 25; i++) await new Promise((r) => requestAnimationFrame(r));
+          return r;
         }, js);
+        if (said !== undefined && said !== null) console.log(` ${name}: ${JSON.stringify(said)}`);
         await page.screenshot({ path: path.join(OUT, `${tod}-${label}-${name}.jpg`), type: 'jpeg', quality: 88 });
         if (PASSES) console.log(` ${name}`), await passes(page);
       }

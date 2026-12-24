@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, abs, atan, attribute, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, ivec2, mat4, max, min, mix, normalWorldGeometry, positionGeometry, positionWorld,
-  screenCoordinate, select, sin, smoothstep, step,
-  texture, textureLoad, uint, vec2, vec3, vec4,
+  Fn, If, abs, atan, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, ivec2, mat4, max, min, mix, normalWorldGeometry, positionGeometry, positionWorld,
+  reflect, renderGroup, screenCoordinate, select, sin, smoothstep, step,
+  texture, textureLoad, uint, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { GROUND_BACK, beamBackPerPixel, groundBack, lineBack } from '../render/beamPattern';
 import { LAMP_GLINT } from '../render/lampFieldNode';
 import { layerTexture } from '../render/surfaceTextures';
-import { citySky } from '../render/cityLight';
+import { cityFrontsGlow, citySky } from '../render/cityLight';
 import { byNight } from '../render/vegetation';
 import { receiveVehicleShade } from '../render/vehicleShade';
 import { waterFilm } from '../render/wetRoad';
@@ -46,6 +46,8 @@ export function groundMaterial(detail: number, planted: boolean): MeshPhysicalNo
   const mat = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = 'city-ground';
   mat.userData.lampBeam = 1;
+  // (a kerb with its back to the lamps: half of what it faces is the lit gutter and asphalt at its foot)
+  mat.userData.lampBack = 0.16;
   const macro = layerTexture('macro'), marksMap = layerTexture('roadmarks'), glyphs = roadGlyphs();
   const asphalt = layerTexture('street_c'), asphaltN = layerTexture('asphalt_normal'), concrete = layerTexture('concrete_c'), concreteN = layerTexture('concrete_n');
   const grass = layerTexture('grass_c'), gravel = layerTexture('gravel_c');
@@ -308,9 +310,27 @@ export function groundMaterial(detail: number, planted: boolean): MeshPhysicalNo
   if (detail >= 1) waterFilm(mat, { puddle: surface.element(1).z, where: surface.element(1).w, tops: surface.element(2).z, bumps: surface.element(1).xy, rings: null, normal: asNormal });
   const dark: N = surface.element(3).x;
   mat.aoNode = mix(citySky(), indoors(float(1).sub(dark)), step(0.002, dark));
+  // (wet ground has its film; planted ground and metal have no such shine)
+  if (detail >= 2) mat.emissiveNode = sheen(float(1).sub((wetness as N).mul(surface.element(1).w)).mul(smoothstep(0.98, 0.9, surface.element(0).w)).mul(float(1).sub(surface.element(2).w))) as never;
   receiveVehicleShade(mat);
   return mat;
 }
+
+/** how much of the lit fronts beside it a dry road shows to whoever looks right along it (a live number) */
+export const SHEEN = { level: 0.09 };
+/**
+ * The shine of dry ground at a flat angle: from above asphalt is matt, along a street it carries the shops' and signs'
+ * light towards the eye. (three.js takes a rough thing's shine from the environment map, and that is the night sky.)
+ * `share`: how much of the ground is dry and stone.
+ */
+const sheen = (share: N): N => Fn(() => {
+  const P: N = positionWorld.toVar(), V: N = cameraPosition.sub(P).normalize().toVar(), n: N = normalWorldGeometry.toVar(), flat: N = float(1).sub(clamp(dot(n, V), 0, 1)).toVar(), part: N = share.toVar(), out: N = vec3(0).toVar();
+  // (from some 6 m on, for an eye at the height of the chase camera)
+  If(flat.greaterThan(0.68).and(part.greaterThan(0.02)), () => {
+    out.assign(cityFrontsGlow(P, reflect(V.negate(), n)).mul(flat.sub(0.68).div(0.32).pow(1.7)).mul(part));
+  });
+  return out.mul((uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => SHEEN.level));
+})() as N;
 
 /** the share of the light round a place in a tunnel that it gets from outside, by how far the daylight comes in */
 const indoors = (light: N): N => light.mul(0.8).add(0.015);

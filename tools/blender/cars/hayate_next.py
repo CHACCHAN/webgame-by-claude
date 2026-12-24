@@ -101,7 +101,7 @@ def pictures(trim):
     trim.region('lens_indicator', *indicator())
     trim.region('lens_corner', *corner())
     trim.region('lens_smoke', *smoked())
-    trim.region('lens_reflex', *garnish())
+    trim.region('lens_band', *garnish())
     trim.region('lens_clear', *reversing())
     trim.region('lens_amber', *amber())
 
@@ -174,7 +174,7 @@ HINGE = (F.HINGE[0], F.HINGE[1] + S.LIFT, F.HINGE[2])
 CAR = NK.Car('hayate', '#e8e6e1', {'fl': (0.678, 1.200), 'fr': (-0.678, 1.200), 'rl': (0.673, -1.200), 'rr': (-0.673, -1.200)}, 0.3000, P.lines, PARTS, lamps, hayate_running.looks,
              lift=S.LIFT, looks=LOOKS, pictures=pictures, live=('accent', 'popup_lens'), materials=materials, lettering=lettering,
              pivots={'popup_l': HINGE, 'popup_r': (-HINGE[0], *HINGE[1:])}, extras={'popup_l': {'popupClosed': F.CLOSED}, 'popup_r': {'popupClosed': F.CLOSED}},
-             own=('lens_indicator', 'lens_corner', 'lens_smoke', 'lens_reflex', 'lens_clear', 'lens_amber'))
+             own=('lens_indicator', 'lens_corner', 'lens_smoke', 'lens_band', 'lens_clear', 'lens_amber'))
 
 if __name__ == '__main__':
     NK.main(CAR)

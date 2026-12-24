@@ -11,7 +11,7 @@ import { despeckle, tidy, trace } from './arcs';
 import { AREA, TILE } from './area';
 import { Joints, jointsOf, jointsUnder, pieces, steps, type Piece } from './cliffs';
 import { Files, boxOf, cover } from './cover';
-import { Ends, Owners, Sides, WALL, capOf, readLows } from './land';
+import { Ends, GX, GZ, Owners, Sides, WALL, capOf, readLows } from './land';
 import { RANK, samples, type Edge, type Rail } from './network';
 import { plots, plotOf, PLOT, type Plot } from './parcels';
 import type { RawBuilding } from './plateau';
@@ -31,6 +31,8 @@ const BEYOND = 330;
 /** m of a street along the edge of these tiles from which on the tile beside it is built too */
 const ALONG = 25;
 export const LOT = 3, VOID = 10, PLAZA = 11;
+/** what a bank in an open yard is: planted (`yards.ts`) */
+const GREEN = 4;
 
 export interface TileGround {
   i: number;
@@ -144,6 +146,10 @@ function shard(k: number, n: number) {
   const under = JSON.parse(readFileSync(path.join(work, 'under.json'), 'utf8')) as Underpass[], bridges = jointsOf(spans, groundNodes(edges, prof.rails, spans)), meets = [...bridges, ...jointsUnder(under)], joints = new Joints(meets);
   // (a tunnel's mouth: the ground over it leaves off as deep as its portal is)
   const voids = [...under.flatMap((u) => openings(u)), ...portals(mouthsOf(spans, under))];
+  const banks = readFileSync(path.join(work, 'banks.bin')), falls = (i: number, j: number) => {
+    const u = (i + 0.5) / 4, v = (j + 0.5) / 4, a = Math.min(GX - 2, Math.floor(u)), b = Math.min(GZ - 2, Math.floor(v)), k = b * GX + a, s = u - a, t = v - b;
+    return (banks[k] * (1 - s) + banks[k + 1] * s) * (1 - t) + (banks[k + GX] * (1 - s) + banks[k + GX + 1] * s) * t > 127;
+  };
   const tops = new Uint32Array(new Uint8Array(readFileSync(path.join(work, 'walls.bin'))).buffer);
   let view: { g: Uint8Array; i0: number; j0: number; w: number; h: number } | null = null;
   const sides = new Sides((x, z) => {
@@ -169,6 +175,7 @@ function shard(k: number, n: number) {
     const g = window(file), road = window(shares), all = window(alls);
     for (let q = 0; q < g.length; q++) if (g[q] === PLAZA) g[q] = LOT;
     plots(g, w, h, AREA.x0 + i0 * CELL, AREA.z0 + j0 * CELL, CELL, houses, LOT, (kind) => kind <= 2, PLOT.tarred);
+    for (let q = 0; q < g.length; q++) if (g[q] === PLOT.tarred && falls(i0 + (q % w), j0 + Math.floor(q / w))) g[q] = GREEN;
     const v = new Grid(AREA.x0 + i0 * CELL, AREA.z0 + j0 * CELL, CELL, w, h);
     for (const r of voids) v.fill(r);
     // what ramps and abutments stand on

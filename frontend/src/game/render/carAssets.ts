@@ -16,9 +16,9 @@ export const NEXT_CARS: ReadonlySet<CarId> = new Set<CarId>([
   'r34',
   's15',
   'supra',
+  'hayate',
   'raijin',
   'shiden',
-  'hayate',
 ]);
 const next = typeof location !== 'undefined' && new URLSearchParams(location.search).get('nextcars') === '1';
 
