@@ -54,12 +54,14 @@ export interface DriveHud {
    * instruments' own, there in every mode; a race's clock is `HudState.raceTime` */
   trip: number;
   time: number;
+  /** how many times a vehicle has been put on the road (`restartDrive`): with each its levers start at rest */
+  start: number;
 }
 
 export const emptyDrive = (): DriveHud => ({
   throttle: 0, brake: 0, steer: 0, wheel: 0, handbrake: false, hold: false, auto: true, shifting: false, spin: 0, skid: 0, slide: 0,
   lean: 0, pitch: 0, roll: 0, heading: 0, gLong: 0, gLat: 0, grounded: 4, power: 0, effort: 0, spool: 0, thrust: 0, lift: 0, wings: 0, lamps: 0,
-  height: 0, trip: 0, time: 0,
+  height: 0, trip: 0, time: 0, start: 0,
 });
 
 const G = 9.81;
@@ -71,6 +73,7 @@ const JUMP = 15;
 /** A vehicle is put on the road: what its instruments count and smooth begins at nought. */
 export function restartDrive(d: DriveHud) {
   d.trip = d.time = d.gLong = d.gLat = 0;
+  d.start++;
   lastSpeed.delete(d);
 }
 

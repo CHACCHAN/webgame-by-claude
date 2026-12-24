@@ -6,7 +6,7 @@ import { useSettings } from '../../store/settings';
 import { noTouch } from '../../game/input/Input';
 import { CAR_SPECS, gearChoice, type CarId } from '../../game/vehicle/carSpecs';
 import { kindOf } from '../../game/vehicle/kinds';
-import { Loop } from './meters/kit';
+import { Loop, type Frame } from './meters/kit';
 import { eased, grab } from './meters/levers';
 import { useLoop, useParts, type Lever } from './meters/parts';
 
@@ -17,7 +17,7 @@ const IDLE: Held = { left: false, right: false, gas: false, brake: false, side: 
  * Where the levers stand and which way a train is set to go. They stay as they were left when a finger lets go, and
  * while the pause menu has the controls taken down; a vehicle put on the road starts with them at rest.
  */
-const kept = { id: '' as CarId | '', at: [] as number[], way: 1 as 1 | -1 };
+const kept = { id: '' as CarId | '', start: 0, at: [] as number[], way: 1 as 1 | -1 };
 /** a train's direction is changed over at a standstill (km/h) */
 const STANDING = 1.5;
 
@@ -80,13 +80,18 @@ export function TouchControls({ vehicleId, onPause }: { vehicleId?: CarId; onPau
   useEffect(() => {
     // (the drawings change what stands under a finger: whatever was held is let go)
     Object.assign(held.current, IDLE);
-    if (levers && (kept.id !== id || (gameHolder.game?.hud.drive.time ?? 0) < 0.3)) {
-      kept.id = id;
-      kept.at = [...(hands.rest ?? levers.map(() => 0))];
-      kept.way = 1;
-    }
-    setWay(kept.way);
-    apply();
+    const set = (start: number) => {
+      if (levers && (kept.id !== id || kept.start !== start)) {
+        Object.assign(kept, { id, start, at: [...(hands.rest ?? levers.map(() => 0))], way: 1 });
+      }
+      setWay(kept.way);
+      apply();
+    };
+    set(gameHolder.game?.hud.drive.start ?? 0);
+    // (a race begun again from the pause menu starts under controls that are up already)
+    const look = (f: Frame) => f.d.start !== kept.start && set(f.d.start);
+    if (levers) updates.read.add(look);
+    return () => void updates.read.delete(look);
   }, [id, levers]);
   useEffect(
     () => () => {

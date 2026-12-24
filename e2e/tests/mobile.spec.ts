@@ -77,3 +77,40 @@ test('phone: menus by taps, back button, a race driven with the touch controls',
   await expect(page.locator('.pause-box')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('phone: a train begun again from the pause menu has its lever at rest and its reverser forward', async ({ page }) => {
+  await prepare(page);
+  await page.goto('/');
+  await waitForTitle(page);
+  await page.evaluate(() => {
+    const w = window as any;
+    w.__app.setState({ mode: 'time_attack', carId: 'e233', carColor: null });
+    w.__game.startRace({ mode: 'time_attack', carId: 'e233' });
+    w.__app.setState({ screen: 'race' });
+  });
+  await expect(page.locator('.tc-lever .mt-board')).toBeVisible({ timeout: 120_000 });
+  const asked = () => page.evaluate(() => { const { throttle, brake, way } = (window as any).__game.input.touch; return { throttle, brake, way }; });
+  const centre = async (sel: string, fx = 0.5) => {
+    const b = (await page.locator(sel).first().boundingBox())!;
+    return { x: b.x + b.width * fx, y: b.y + b.height / 2 };
+  };
+  // backwards at full power (the handle goes from emergency on the left to full power on the right)
+  const cdp = await page.context().newCDPSession(page);
+  const way = await centre('.tc-pedal.way'), left = await centre('.tc-lever .mt-board', 0.05), right = await centre('.tc-lever .mt-board', 0.95);
+  await page.touchscreen.tap(way.x, way.y);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...left, id: 1 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...right, id: 1 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  expect(await asked()).toEqual({ throttle: 1, brake: 0, way: -1 });
+  // (it stays there while the pause menu has the controls taken down, on the grid too)
+  const menu = async (item: string) => {
+    await page.touchscreen.tap(...(Object.values(await centre('.tc-btn[aria-label="pause"]')) as [number, number]));
+    await page.locator('.pause li', { hasText: item }).click();
+  };
+  await menu('レースに戻る');
+  await expect.poll(asked).toEqual({ throttle: 1, brake: 0, way: -1 });
+  await page.waitForFunction(() => (window as any).__game.phase === 'racing' && (window as any).__game.hud.raceTime > 0.5, null, { timeout: 120_000 });
+  await menu('リスタート');
+  await page.waitForFunction(() => (window as any).__game.phase === 'countdown', null, { timeout: 120_000 });
+  await expect.poll(asked).toEqual({ throttle: 0, brake: 0, way: 1 });
+});
