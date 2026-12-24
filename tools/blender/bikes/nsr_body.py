@@ -18,7 +18,7 @@ import surfkit as sk
 X, Y, Z = np.eye(3)
 INF = K.INF
 _f = C.Pchip
-X_TOP = _f([(0.835, 0.0), (0.715, 0.0), (0.66, 0.07), (0.58, 0.14), (0.50, 0.19), (0.42, 0.22), (0.38, 0.215), (0.30, 0.20), (0.15, 0.175), (0.0, 0.16), (-0.26, 0.15)])
+X_TOP = _f([(0.835, 0.0), (0.7151, 0.0), (0.7125, 0.014), (0.706, 0.030), (0.692, 0.048), (0.66, 0.076), (0.58, 0.14), (0.50, 0.19), (0.42, 0.22), (0.38, 0.215), (0.30, 0.20), (0.15, 0.175), (0.0, 0.16), (-0.26, 0.15)])
 Y_TOP = _f([(0.835, 0.70), (0.81, 0.80), (0.78, 0.855), (0.75, 0.895), (0.715, 0.92), (0.66, 0.925), (0.58, 0.935), (0.50, 0.945), (0.42, 0.95), (0.38, 0.90), (0.30, 0.82), (0.15, 0.74), (0.0, 0.69), (-0.26, 0.62)])
 WM = _f([(0.835, 0.008), (0.82, 0.018), (0.80, 0.042), (0.78, 0.068), (0.76, 0.094), (0.74, 0.12), (0.72, 0.147), (0.70, 0.168), (0.62, 0.20), (0.54, 0.215), (0.46, 0.225), (0.40, 0.23), (0.30, 0.232), (0.15, 0.225), (0.0, 0.21), (-0.26, 0.18)])
 YM = _f([(0.835, 0.74), (0.75, 0.74), (0.70, 0.73), (0.62, 0.70), (0.50, 0.64), (0.40, 0.56), (0.30, 0.50), (0.15, 0.45), (0.0, 0.42), (-0.26, 0.38)])
@@ -66,16 +66,16 @@ def cowl(rows=150, n=60):
     out = []
     for z in zs:
         q = section(z)
-        h = c._catmull(q, n)
-        if q[0, 0] < 1e-6:                                                     # closed on top: round over the middle line, no ridge
-            w = c._catmull(np.concatenate([[q[2] * (-1, 1), q[1] * (-1, 1)], q]), 900)
-            i = np.nonzero((w[:-1, 0] <= 0) & (w[1:, 0] > 0) & (w[:-1, 1] > q[3, 1]))[0][0]
-            t = -w[i, 0] / max(w[i + 1, 0] - w[i, 0], 1e-9)
-            w = np.concatenate([[w[i] + t * (w[i + 1] - w[i])], w[i + 1:]])
-            d = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(w, axis=0).T))])
-            e = np.linspace(0, d[-1], len(h))
-            h = np.stack([np.interp(e, d, w[:, 0]), np.interp(e, d, w[:, 1])], 1)
-            h[0, 0] = 0.0
+        # the section runs on over the middle to the other side (under the screen it is cut off): the dome over the lamps has no ridge
+        m = [q[0] * (-1, 1), q[0]] if q[0, 0] > .012 else [np.array([0.0, q[0, 1]])]
+        w = c._catmull(np.array([q[2] * (-1, 1), q[1] * (-1, 1)] + m + [q[1], q[2], q[3], q[4]]), 1200)
+        i = np.nonzero((w[:-1, 0] <= q[0, 0]) & (w[1:, 0] > q[0, 0]) & (w[:-1, 1] > q[3, 1]))[0][0]
+        t = (q[0, 0] - w[i, 0]) / max(w[i + 1, 0] - w[i, 0], 1e-9)
+        w = np.concatenate([[w[i] + t * (w[i + 1] - w[i])], w[i + 1:]])
+        d = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(w, axis=0).T))])
+        e = np.linspace(0, d[-1], n)
+        h = np.stack([np.interp(e, d, w[:, 0]), np.interp(e, d, w[:, 1])], 1)
+        h[0, 0] = q[0, 0]
         h[-1, 0] = 0.0
         h = np.stack([h[:, 0], h[:, 1], np.full(len(h), z)], 1)
         # the face round the lamps is one plane that leans back to the sides
@@ -85,8 +85,30 @@ def cowl(rows=150, n=60):
         zf = lamp_face(x, y) + .004
         h[:, 2] = np.where(k & (z > zf), z * (1 - w) + zf * w, h[:, 2])
         out.append(np.concatenate([h, (h[:-1] * (-1, 1, 1))[::-1]]))
-    out.insert(0, out[0] * (0, 1, 1) + (0, 0, .0002))                          # (the tip is closed flat)
-    return C.outward(C.grid(np.array(out)))
+    # the tip is closed flat; the band between the lamps runs up over it without a step
+    A = np.array([out[0] * (k, 1, 1) + (0, 0, .0010 * (1 - k)) for k in (0, .2, .4, .6, .8)] + out)
+    x, y, z = np.abs(A[..., 0]), A[..., 1], A[..., 2]
+    m = (1 - sk.ramp(.0165, .0212, x)) * sk.ramp(.715, .735, y) * (1 - sk.ramp(.83, .86, y)) * (z > .74)
+    m = np.maximum(m, .8 * sk.ramp(.795, .82, y) * sk.ramp(.56, .60, z) * (1 - sk.ramp(.79, .81, z)) * (x < .16) * np.maximum(sk.ramp(.004, .030, x - x[:, :1]), x[:, :1] < 1e-9))      # (the dome above, where its sections change)
+    m[-1] = 0
+    shut = x[:, 0] < 1e-9                                                      # (closed over the middle: its first and last points are one)
+    for _ in range(26):
+        B = A.copy()
+        B[1:-1, 1:-1] = (A[2:, 1:-1] + A[:-2, 1:-1] + A[1:-1, 2:] + A[1:-1, :-2]) / 4
+        for k, j in ((0, 1), (-1, -2)):
+            B[1:-1, k] = np.where(shut[1:-1, None], (A[2:, k] + A[:-2, k] + A[1:-1, 1] + A[1:-1, -2]) / 4, A[1:-1, k])
+        A = A + (B - A) * m[..., None] * .5
+        A[0] = A[1] * (0, 1, 1)
+    s = C.outward(C.grid(A))
+    # where the tip closes, many points meet: their height is evened out over 5 mm
+    k = np.nonzero((np.abs(s.P[:, 0]) < .030) & (s.P[:, 1] > .69) & (s.P[:, 1] < .86) & (s.P[:, 2] > .72))[0]
+    Q = s.P[k]
+    d = ((Q[:, None, :2] - Q[None, :, :2]) ** 2).sum(-1)
+    thin = 1 / np.exp(-d / (2 * .0015 ** 2)).sum(1)
+    G = np.exp(-d / (2 * .0055 ** 2)) * thin
+    w = (1 - sk.ramp(.0140, .0205, np.abs(Q[:, 0]))) * sk.ramp(.70, .72, Q[:, 1]) * (1 - sk.ramp(.80, .84, Q[:, 1]))
+    s.P[k, 2] += w * (G @ Q[:, 2] / G.sum(1) - Q[:, 2])
+    return s
 
 
 _cowl = {}
@@ -136,7 +158,7 @@ def bolts(soup):
 
 # ---- tank ---------------------------------------------------------------------------------------------------------------------------
 T_Z = [0.31, 0.26, 0.16, 0.06, -0.04, -0.10, -0.14, -0.17]
-T_TOP, T_BOT, T_W = (_f(list(zip(T_Z, v))) for v in ([0.86, 0.915, 0.937, 0.943, 0.942, 0.925, 0.885, 0.81], [0.78, 0.745, 0.72, 0.715, 0.715, 0.72, 0.725, 0.73], [0.10, 0.16, 0.188, 0.19, 0.178, 0.16, 0.145, 0.13]))
+T_TOP, T_BOT, T_W = (_f(list(zip(T_Z, v))) for v in ([0.86, 0.915, 0.937, 0.943, 0.942, 0.925, 0.885, 0.81], [0.78, 0.745, 0.72, 0.715, 0.715, 0.72, 0.725, 0.73], [0.135, 0.176, 0.192, 0.192, 0.180, 0.162, 0.146, 0.13]))
 
 
 def tank_skin(rows=70, n=80):
@@ -145,7 +167,7 @@ def tank_skin(rows=70, n=80):
         top, bot, w = T_TOP(z), T_BOT(z), T_W(z)
         a = np.linspace(-.5 * math.pi, 1.5 * math.pi, n + 1)[:-1]
         cy, h = (top + bot) / 2, (top - bot) / 2
-        x, y = np.sign(np.cos(a)) * np.abs(np.cos(a)) ** (2 / 2.7) * w, cy + np.sign(np.sin(a)) * np.abs(np.sin(a)) ** (2 / 2.7) * h
+        x, y = np.sign(np.cos(a)) * np.abs(np.cos(a)) ** (2 / 3.2) * w, cy + np.sign(np.sin(a)) * np.abs(np.sin(a)) ** (2 / 3.0) * h
         # the knees' hollows behind, a soft crease over them
         k = sk.ramp(.10, -.06, z) * np.exp(-((y - .795) / .050) ** 2) * (np.abs(np.cos(a)) > .3)
         x = x - np.sign(x) * .030 * k
