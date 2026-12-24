@@ -284,6 +284,9 @@
   .online-standings li { padding: 0 3px; gap: 5px; font-size: 11px; }
   .online-standings .pos { font-size: 13px; }
   .split { font-size: 13px; }
+  /* (under three in the race and more they came to lie under what stands over the steering pad: a time is called out
+     as it is made) */
+  .online-standings:has(li:nth-child(3)) ~ .hud-splits { display: none; }
   .hud-tc { top: 6px; }
   .versus .pos { font-size: 26px; min-width: 44px; }
   .minimap { width: 132px; height: 84px; }

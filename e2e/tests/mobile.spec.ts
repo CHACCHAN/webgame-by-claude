@@ -124,30 +124,32 @@ test('phone: a train begun again from the pause menu has its lever at rest and i
   await expect.poll(asked).toEqual({ throttle: 0, brake: 0, way: 1 });
 });
 
-test('phone: what a race in a tank writes on the screen keeps clear of the buttons and of each other', async ({ page }) => {
+test('phone: what an online race in a tank writes on the screen keeps clear of the buttons and of each other', async ({ page }) => {
   await prepare(page);
   await page.goto('/');
   await waitForTitle(page);
   await page.evaluate(() => {
     const w = window as any;
-    w.__app.setState({ mode: 'time_attack', carId: 'type10', carColor: null });
+    w.__app.setState({ mode: 'online', carId: 'type10', carColor: null });
     w.__game.startRace({ mode: 'time_attack', carId: 'type10' });
     w.__app.setState({ screen: 'race' });
   });
   await page.waitForFunction(() => (window as any).__game.phase === 'racing' && (window as any).__game.hud.raceTime > 1, null, { timeout: 120_000 });
-  // everything at once: two sectors behind, a bend ahead
+  // everything at once: five in the race, two sectors behind, a bend ahead
   await page.evaluate(() => {
     const g = (window as any).__game;
     g.paused = true;
+    g.hud.online = [0, 1, 2, 3, 4].map((id) => ({ id, slot: id, name: `走り屋 ${id}`, me: id === 1, s: 1500 - id * 230, finMs: null, lost: false }));
     g.hud.splits = [61_234, 122_345];
     g.hud.lastSplitIndex = 1;
     g.hud.lastSplitDelta = null;
     g.hud.corner = { seq: 99, kind: 'hairpin', dir: 1, dist: 120 };
   });
   await expect(page.locator('.corner-note.show')).toBeVisible();
+  await expect(page.locator('.online-standings li')).toHaveCount(5);
   await page.waitForTimeout(600);
   const over = await page.evaluate(() => {
-    const seen = ['.hud-clock', '.hud-splits', '.corner-note', '.gun-read', '.hud-br', '.minimap-box', '.tc-top', '.tc-steer', '.tc-gun', '.tc-pedals']
+    const seen = ['.hud-clock', '.online-standings', '.hud-splits', '.corner-note', '.gun-read', '.hud-br', '.minimap-box', '.tc-top', '.tc-steer', '.tc-gun', '.tc-pedals']
       .map((sel) => ({ sel, el: document.querySelector(sel)! }))
       .filter(({ el }) => Number(getComputedStyle(el).opacity) > 0.05)
       .map(({ sel, el }) => ({ sel, r: el.getBoundingClientRect() }))
