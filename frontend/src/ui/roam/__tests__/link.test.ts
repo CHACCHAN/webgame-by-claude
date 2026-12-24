@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RoamView } from '../../../game/roam/RoamSession';
+import type { Game } from '../../../game/Game';
+import type { RoamEvent, RoamView } from '../../../game/roam/RoamSession';
 
 // The ways into the free mode, across and out of it (`link.ts`), with a made-up game, session and room.
 
@@ -18,6 +19,8 @@ const at = vi.hoisted(() => {
     release: (name: string) => (gates.get(name)?.(), gates.delete(name)),
     held: new Set<string>(),
     game: null as unknown,
+    /** what the page is told of the town (`onRoam`) */
+    hear: (_: RoamEvent) => {},
   };
 });
 const wait = (name: string) => (at.held.has(name) ? at.hold(name) : Promise.resolve());
@@ -40,7 +43,7 @@ vi.mock('../../../store/online', () => ({
 vi.mock('../../../store/roam', () => ({
   useRoam: { getState: () => at.view, subscribe: () => {} },
   roam: new Proxy({ clock: { toLocal: (x: number) => x } } as Record<string, unknown>, { get: (o, k: string) => o[k] ?? (async (what: unknown) => (at.log.push(`${k} ${JSON.stringify(what) ?? ''}`.trim()), true)) }),
-  roamNet: {}, roamServerNow: () => 0, onRoam: () => {},
+  roamNet: {}, roamServerNow: () => 0, onRoam: (f: (e: RoamEvent) => void) => void (at.hear = f),
   enterRoam: async (seat: { car_id: string }) => void at.log.push(`into the town with ${seat.car_id}`),
   leaveRoam: () => void at.log.push('out of the town'),
   backToCity: async () => void (at.back = null),
@@ -49,8 +52,10 @@ vi.mock('../../../store/roam', () => ({
 }));
 
 const { useApp } = await import('../../../store/app');
+const { useRoamUi } = await import('../view');
 const link = await import('../link');
 const screen = () => useApp.getState().screen;
+link.wireRoam({ roamMemory: {}, on() {}, tune() {} } as unknown as Game);
 
 beforeEach(() => {
   at.log.length = 0;
@@ -64,6 +69,47 @@ beforeEach(() => {
     startRoam: ({ carId }: { carId: string }) => void at.log.push(`drives ${carId}`),
   };
   useApp.getState().set({ carId: 'hayate', carColor: null, busy: null });
+  useRoamUi.setState({ panel: 'none', inside: false, driven: null, name: null });
+});
+
+describe('out onto the street', () => {
+  const go = (carId: 'hayate' | 'r34') => (useApp.getState().set({ carId }), void link.driveOff());
+
+  it('is called off by going back, and leaves nobody in the town who has left it', async () => {
+    useApp.getState().go('roamGear');
+    at.held.add('hayate');
+    go('hayate');
+    await settle();
+    expect(useApp.getState().busy).not.toBeNull();
+    useApp.getState().go('roamSky');
+    expect(useApp.getState().busy).toBeNull();
+    void link.closeTown();
+    await settle();
+    at.release('hayate');
+    await settle();
+    expect(screen()).toBe('modes');
+    expect(at.log).toEqual(['out of the town', 'course oboro-downhill', 'the title\'s drive']);
+  });
+
+  it('goes with what was chosen last, once, however often it is asked for', async () => {
+    useApp.getState().go('roamGear');
+    at.held.add('hayate').add('r34');
+    go('hayate');
+    go('hayate');
+    useApp.getState().go('roamSky');
+    useApp.getState().go('roamGear');
+    go('r34');
+    go('r34');
+    // (the garage goes on being looked through)
+    useApp.getState().set({ carId: 'hayate' });
+    at.release('r34');
+    await settle();
+    at.release('hayate');
+    await settle();
+    expect(screen()).toBe('roam');
+    expect(at.log).toEqual(['into the town with r34', 'drives r34']);
+    expect(useApp.getState()).toMatchObject({ carId: 'r34', busy: null });
+  });
 });
 
 describe('a battle on a course that was agreed on in the town', () => {

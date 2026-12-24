@@ -261,28 +261,38 @@ function firstPlace(game: Game) {
 /** the vehicle's shaders and its instruments, before the road is shown */
 const ready = (game: Game, carId: CarId, color?: string) => Promise.all([game.prepareRace({ mode: 'time_attack', carId, color }), preloadCluster(carId).catch(() => undefined)]);
 
-let starting = false;
+/** the vehicle that is being got ready to drive off with; null as soon as nobody wants to any more */
+let leaving: { carId: CarId; color?: string } | null = null;
 
 /** Out onto the street with what was chosen (the first time, or with another vehicle). */
 export async function driveOff() {
-  const app = useApp.getState(), game = gameHolder.game, ui = useRoamUi.getState(), { timeOfDay, autoShift } = useSettings.getState();
-  if (!game || starting) return;
-  starting = true;
-  app.set({ busy: ui.inside ? '乗り換えています' : '街へ出ています' });
+  const app = useApp.getState(), game = gameHolder.game, { carId, screen } = app, color = paintOf(carId, app.carColor);
+  // (asked for twice; another vehicle takes the place of the one before)
+  if (!game || (leaving?.carId === carId && leaving.color === color)) return;
+  const mine = (leaving = { carId, color });
+  const over = () => {
+    if (leaving === mine) (leaving = null), app.set({ busy: null });
+  };
+  // whatever leads to another screen before it is ready calls it off: a step back, the way out of the town, a room
+  const unwatch = useApp.subscribe((now) => void (now.screen === screen || over()));
+  app.set({ busy: useRoamUi.getState().inside ? '乗り換えています' : '街へ出ています' });
   try {
-    const { carId } = app, color = paintOf(carId, app.carColor);
     game.initAudio();
-    game.autoShift = autoShift;
     await ready(game, carId, color);
+    if (leaving !== mine) return;
+    const ui = useRoamUi.getState(), { timeOfDay, autoShift } = useSettings.getState();
+    game.autoShift = autoShift;
     if (ui.inside) void roam.update({ car_id: carId, color: color ?? null, accepts: ui.accepts });
     else void enterRoam({ city: CITY, car_id: carId, color: color ?? null, time_of_day: timeOfDay, accepts: ui.accepts }, ui.name ?? undefined);
     game.startRoam({ carId, color, at: ui.inside ? whereLeft(game, carId) : firstPlace(game) });
     useRoamUi.setState({ inside: false, driven: { carId, color: color ?? null } });
     closePanel();
+    // (the garage may show the next one already)
+    app.set({ carId, carColor: color ?? null });
     app.go('roam');
   } finally {
-    starting = false;
-    app.set({ busy: null });
+    unwatch();
+    over();
   }
 }
 
