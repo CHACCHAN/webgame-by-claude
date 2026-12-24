@@ -26,6 +26,8 @@ const CLEAR = 4.9, COVER = 0.35;
 const LEVEL = 0.35, STEP = 0.03;
 /** a parapet's width at its top (m) */
 const BROAD = 0.25;
+/** a rim ends where the height of its next edge is so much another (m) */
+const JUMP = 0.25;
 
 const SIDE = paint('#97948c', STUFF.concrete), UNDER = paint('#85827b', STUFF.concrete), WALL = paint('#a19e95', STUFF.concrete), LINING = paint('#b9b7ae', STUFF.concrete);
 
@@ -71,11 +73,12 @@ export function rims(m: Mesh2, from: (k: number) => boolean, to: (k: number) => 
       e.done = true;
       x.push(m.x[e.p] / 100), z.push(m.z[e.p] / 100), y.push(base(e.p, e.k));
       last = e;
-      const next = at.get(e.q)?.find((n) => !n.done);
+      // (at a tunnel's mouth the road's edge ends at the foot of what the bank's edge is the top of: two rims)
+      const here = base(e.q, e.k), next = at.get(e.q)?.find((n) => !n.done && Math.abs(base(n.p, n.k) - here) < JUMP);
       if (!next) break;
       e = next;
     }
-    const closed = last.q === first.p;
+    const closed = last.q === first.p && Math.abs(y[0] - base(last.q, last.k)) < JUMP;
     if (!closed) x.push(m.x[last.q] / 100), z.push(m.z[last.q] / 100), y.push(base(last.q, last.k));
     out.push(mitred({ closed, x, z, y, nx: [], nz: [] }));
   }

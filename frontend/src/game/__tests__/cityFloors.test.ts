@@ -5,7 +5,7 @@ import { cuts, lay, type Span } from '../../../tools/city/spans';
 import { untangle } from '../../../tools/city/untangle';
 import { CityPhysics } from '../city/CityPhysics';
 import type { CityStream, Near } from '../city/CityStream';
-import { buildNear, latticeAt, type NearTile } from '../city/build';
+import { RAISE, buildNear, latticeAt, type NearTile } from '../city/build';
 import { FloorRelief, floorAt, isDeck } from '../city/floors';
 import { FLOOR, KIND, NONE, PER, POINTS, SHEET, SIDE_POINTS, TILE, decodeSheet, emptyTile, type Border, type CityIndex, type Floor, type Sheet } from '../city/format';
 import { tileOf, triangulate } from '../city/ground';
@@ -164,8 +164,10 @@ describe.skipIf(!there)('the floors of the town\'s pack', () => {
         if (l < 1.5) continue;
         const mx = ax + dx / 2, mz = az + dz / 2, ox = (dz / l) * side, oz = (-dx / l) * side, cells = near.floors.find((c) => c.id === f.id)!, on = floorAt(cells, mx - ox * 0.3, mz - oz * 0.3), off = p.heightAt(X + mx + ox * 0.3, Z + mz + oz * 0.3);
         if (on === null || off === null || Math.abs(on - off) > 0.6) continue;
+        // (where the kerb's line is not the same on both sides one of them is a kerb's height up)
+        if ((RAISE[b.left === KIND.void ? b.right : b.left] ?? 0) !== (RAISE[p.kindAt(X + mx + ox * 0.3, Z + mz + oz * 0.3)] ?? 0)) continue;
         met++;
-        expect(Math.abs(on - off), `${(x + mx).toFixed(1)}, ${(z + mz).toFixed(1)}`).toBeLessThan(0.08);
+        expect(Math.abs(on - off), `${(i * SHEET + X + mx).toFixed(1)}, ${(j * SHEET + Z + mz).toFixed(1)}`).toBeLessThan(0.08);
       }
       void met;
     }
