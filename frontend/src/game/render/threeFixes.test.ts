@@ -238,7 +238,7 @@ describe('the shader of a mesh of instances', () => {
     const shaders = () => {
       const material = new MeshBasicNodeMaterial();
       // (a second list without a name, told apart from the matrices)
-      material.colorNode = uniformArray([new Color(1, 0, 0), new Color(0, 1, 0)]).element(int(instanceIndex.mod(2)));
+      material.colorNode = uniformArray<'color'>([new Color(1, 0, 0), new Color(0, 1, 0)], 'color').element(int(instanceIndex.mod(2)));
       const mesh = new InstancedMesh(new BoxGeometry(), material, 3);
       const builder = new WGSLNodeBuilder(mesh, renderer) as InstanceType<typeof WGSLNodeBuilder> & { context: { material: Material }; build(): void; vertexShader: string; fragmentShader: string };
       Object.assign(builder, { scene: new Scene(), camera: new PerspectiveCamera(), lightsNode: lights([]) });
