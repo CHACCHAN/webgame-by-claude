@@ -35,6 +35,7 @@ const mouths: Partial<Record<CarId, readonly Outlet[]>> = {
 // The remodelled cars' own (`<id>.next.glb`, carAssets.ts `NEXT_CARS`). They take the entry above when they become `<id>.glb`.
 const nextMouths: Partial<Record<CarId, readonly Outlet[]>> = {
   r34: [outlet(0.4, 0.339, -2.302, 0.0435, 0, 0.02)],
+  s15: [outlet(0.366, 0.293, -2.14, 0.0326, 0, -0.01), outlet(0.4505, 0.293, -2.14, 0.0326, 0, -0.01)],
 };
 
 export function tailpipes(id: CarId, remodelled = false): readonly Outlet[] {

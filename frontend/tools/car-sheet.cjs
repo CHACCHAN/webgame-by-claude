@@ -28,6 +28,7 @@ const W = 1920, H = 1080, CW = 960, CH = 540;
 /** where a car's details are (left side; m from the ground between the axles) */
 const CARS = {
   r34: { head: [0.62, 0.62, 1.98], tail: [0.48, 0.70, -2.18], door: [0.86, 0.72, 0.1], wheel: [0.86, 0.34, 1.33] },
+  s15: { head: [0.60, 0.615, 1.97], tail: [0.54, 0.785, -2.08], door: [0.84, 0.72, 0.1], wheel: [0.84, 0.32, 1.26] },
 };
 const at = CARS[id] || { head: [0.6, 0.62, 1.95], tail: [0.5, 0.7, -2.1], door: [0.86, 0.72, 0.1], wheel: [0.86, 0.34, 1.3] };
 const near = (p, d) => [['c', p[0] + d[0], p[1] + d[1], p[2] + d[2]], ['c', ...p]];

@@ -339,7 +339,8 @@ def side_glass(soup, L):
     inn, inq = fk.sunk(HO, 0.0055), fk.sunk(SH, 0.0045)
     side = lambda q, body: body.seen(q[:, 0], q[:, 1], 'x', 1, far=1.3)
     # the door's: 26 mm of weatherstrip under the roof's edge, behind it the pillar
-    T = shrunk(S.WINDOW[1:14], 0.0265)
+    W0 = np.array(S.WINDOW)
+    T = shrunk(W0[(W0[:, 0] > -0.65) & (W0[:, 1] > 0.905)], 0.0265)
     T = T[T[:, 0] > pillar(T[:, 1]) + 0.004]
     y1 = float(T[-1, 1]) + 0.002
     yy = np.linspace(y1 - 0.004, 0.905, 12)
@@ -348,7 +349,7 @@ def side_glass(soup, L):
     low = np.stack([zz, S.BELT_Y(zz) + 0.004], 1)
     dg = fk.dense(sk.rounded(np.vstack([T, [(float(pillar(y1)) + 0.004, y1)], rear, low, [(0.4990, float(S.BELT_Y(0.499)) + 0.016)]]), 0.004, 3), 0.004)
     # the quarter's: the opening drawn in by 15 mm, 20 mm behind the door's glass
-    U = shrunk(S.WINDOW[12:], 0.0150)
+    U = shrunk(W0[W0[:, 0] < -0.52], 0.0150)
     V = np.vstack([S.WINDOW[-3:], S.QUARTER_LOW[1:]])
     c = np.array([-0.80, 1.02])
     U = U[(U[:, 0] < pillar(U[:, 1]) - 0.018) & (U[:, 0] > -1.030)]
@@ -383,7 +384,7 @@ def side_glass(soup, L):
     # the weatherstrip on the rail, the moulding along the door's upper edge
     top = W[(W[:, 1] > 0.930)]
     put(soup, 'rubber_seal', fk.bead(HO, K.shifted(top, HO, 0.0085), 0.0150, 0.0030, closed=False, sink=0.002), 'seals')
-    zz = np.linspace(-0.572, 0.520, 56)
+    zz = np.linspace(-0.572, 0.408, 52)                                    # (it ends behind the mirror's foot)
     m = K.side_line(np.stack([zz, S.BELT_Y(zz) + 0.0085], 1), HO, smooth=False)
     put(soup, 'rubber_seal', fk.bead(HO, m, 0.0200, 0.0052, closed=False, sink=0.006, deg=60), 'seals')
 

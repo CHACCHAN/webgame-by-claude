@@ -50,7 +50,7 @@ def ridges(r, q):
 def rim_part():
     X = (1, 0, 0)
     crown = lambda r: 0.0052 * ramp(0.078, 0.110, r) * np.clip((0.236 - r) / 0.05, 0.35, 1.0)
-    star, _ = fk.wheel_star(FACE, SIDES, HUB, 0.2130, 5, thick=0.0260, roll=0.0050, seam=False, crown=crown, relief=ridges, tol=0.00025, bend=4.5, turn=26.0, h=0.030, lmax=0.045)
+    star, _ = fk.wheel_star(FACE, SIDES, HUB, 0.2130, 5, thick=0.0260, roll=0.0050, seam=False, crown=crown, relief=ridges, tol=0.00035, bend=6.0, turn=32.0, h=0.034, lmax=0.055)
     out = [('rim', star, None)]
     # the hub's plate with the five wells on the spokes' axes, the nuts at their bottom
     body = sk.Body(lambda x, y, z: x - FACE(np.hypot(y, z)))
@@ -63,14 +63,14 @@ def rim_part():
     out.append(('rim', fk.arrays(hub), None))
     for c in at:
         o = np.array([float(FACE(PITCH)), *c])
-        out.append(('rim', fk.turn([(WELL - 0.0015, -0.0020), (WELL - 0.0024, -0.0145), (0.0070, -0.0150)], o, X, 22, deg=40)[:3], None))
+        out.append(('rim', fk.turn([(WELL - 0.0015, -0.0020), (WELL - 0.0024, -0.0145), (0.0070, -0.0150)], o, X, 18, deg=40)[:3], None))
         out.append(('rim_metal', fk.turn([(0.0088, -0.0150), (0.0088, -0.0065), (0.0070, -0.0040), (0.0, -0.0032)], o, X, 6, deg=20)[:3], None))
     # the plain cap, a shallow groove round it
     f0 = float(FACE(CAP))
     out.append(('rim', fk.turn([(CAP + 0.0008, f0 - 0.0010), (CAP - 0.0002, f0 + 0.0030), (CAP - 0.0024, f0 + 0.0052), (0.0230, f0 + 0.0062), (0.0, f0 + 0.0066)], (0, 0, 0), X, 40, deg=38)[:3], None))
     # the lip and the well of the rim
     shell = [(0.2207, 0.0820), (0.2207, 0.0911), (0.2194, 0.0925), (0.2183, 0.0925), (0.2169, 0.0911), (0.2163, 0.0894), (0.2130, 0.0887), (0.2118, 0.0876), (0.2098, 0.0835), (0.2084, 0.0815)]
-    out.append(('rim', fk.turn(shell, (0, 0, 0), X, 64, deg=32, like={1: 2, 3: 2, 6: 5, 8: 7})[:3], None))
+    out.append(('rim', fk.turn(shell, (0, 0, 0), X, 60, deg=32, like={1: 2, 3: 2, 6: 5, 8: 7})[:3], None))
     barrel = [(0.2084, 0.0815), (0.2010, 0.0640), (0.1975, 0.0520), (0.1960, 0.0100), (0.1850, -0.0050), (0.1850, -0.0420), (0.1990, -0.0560), (0.2060, -0.0730), (0.2194, -0.0915), (0.2207, -0.0905), (0.2207, -0.0800)]
     out.append(('rim_barrel', fk.turn(barrel, (0, 0, 0), X, 60, deg=36)[:3], None))
     # the valve between two spokes

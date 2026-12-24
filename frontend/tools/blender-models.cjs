@@ -54,7 +54,7 @@ const KINDS = {
   // an error per part (`simplify`: name of the mesh, metres, metres of error a unit of normal counts for, the degrees no
   // normal may stray by; the first that fits). A glossy panel shows the steps of meshopt's 8-bit normals as facets in its reflections: `fine`.
   nextcars: {
-    dir: path.join(BLENDER_DIR, 'cars'), script: '_next', out: path.join(MODELS_DIR, 'cars'), suffix: '.next', palette: false, textureSize: 2048, big: {}, ids: ['r34'], fine: true,
+    dir: path.join(BLENDER_DIR, 'cars'), script: '_next', out: path.join(MODELS_DIR, 'cars'), suffix: '.next', palette: false, textureSize: 2048, big: {}, ids: ['r34', 's15'], fine: true,
     simplify: [
       [/_tyre$/, 0, 0], [/^(spin|wheel)_/, 0.00045, 0.006, 12], [/^(cabin|under)$/, 0.0016, 0.006], [/^(seals|wipers|plates|front|rear)$/, 0.0006, 0.006, 14],
       [/^(lamps|lamp_cover|badge|pipe|plate)$/, 0.0002, 0.01, 9], [/./, 0.00035, 0.02, 1.2],
