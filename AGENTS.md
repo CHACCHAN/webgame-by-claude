@@ -285,6 +285,39 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   fails only at run time: `float(0)`.) After a change of a shader:
   `PLACES=garage,oboro-downhill,shinjuku TOD=night,rain,dawn node tools/shader-branches.cjs` reads every shader the game
   builds there and must find no such read.
+- Quality `ultra` since 12-24 (read each file's header first). `taa`, `probe`, `contactShadows`, `focus` and `vegetation.blades`
+  (`store/settings.ts`) are `ultra` only; the road's cracks (`cracks.webp`) and the rock face of steps narrower than the land's grid are
+  medium and up. **Low keeps its look**: `roadMaterial(look, 0)` writes the old shader on the old texture (`roadmarks`, also the town's
+  streets); after a change of that file compare the shader's text at detail 0.
+  - No quality draws more than `SCENE_PIXELS` (1920 × 1080) of scene, whatever the window (`render/drawingRatio.ts` `scenePlan`; the owner's
+    cap). A pass at a share of the picture's size goes through `RenderHost`'s `sizes(…)`, or it keeps its old size when the window changes.
+  - Reflections (`render/reflectionProbe.ts`; its header is the interface): scenery near a road is mirrored in the cars and in the wet road
+    only if it is given to `reflects(…)` or has a `standIn(…)`. Never the shown car, lamp heads, sprites, rain. A group that looks after its
+    own parts sets `userData.mirrorsItself` (the town). What is streamed in later is compiled with the layer on, or a face builds its shader.
+  - `grain()` moves only where frames are gathered over time (WebGPU). On WebGL 2 it stands still, so whatever it dithers must look right
+    without averaging: that is why wet ground mirrors the cube on WebGPU only (`waterProbing`), WebGL 2 keeps quality high's images.
+    A walk along a ray starts at a place jittered by it: equal steps for all pixels tear the image of what is thinner than a step.
+  - The wet film mirrors the cube; the image from the picture (`roadReflection.ts`) adds only what the cube lacks (the car itself, thin
+    things). Never subtract an estimate of the one from the other.
+  - Behind the anti-aliasing over time the depth is still jittered and the picture is not: a pass that takes an edge from the depth weighs the
+    nine texels by where they really lie (`depthOfField.ts`), or the edge flickers.
+  - The mountain road, the land and the town's ground read 16 of 16 textures at ultra: new per-place data goes into the light atlas.
+  - What stands beside a mountain road and must stay free of grass gets a footing in `sowVerge`'s `keepOut` (`nearGrass.ts`).
+  - What every lit material carries (the shadow filter in `keyShadow.ts`, the mirror's rays in `reflectionProbe.ts`) is a `Loop` of the shader,
+    never a `for` of the page: three.js needs its time for every node, and written out they cost a course's load at ultra 7.8 s instead of 5.4 s.
+  - Cost on a busy machine: `perf-pass.cjs` runs one after the other came out up to 1.8× apart (the GPU's clock). Load both builds in one
+    browser, let one page draw 20 frames while the other's loop stands, take the minimum of ten rounds in turn: 17 of 18 equal places came out
+    within ±0.1 ms (load 12–25).
+- TSL (three.js 0.186), besides the values shared by branches above:
+  - `normalWorld`, `positionView`, `modelViewMatrix` … are one variable per shader, set where first asked for: ask before the `If` that uses
+    them. A `.toVar()` nobody reads is not written at all: `const n = vec3(0).toVar(); n.assign(normalWorld)`. (`modelViewMatrix` asked for
+    in a branch made the motion vectors of all paint and glass NaN in dry weather; the upscaler reads the same ones.)
+  - Statements in `shadow.filterNode` go inside their own `Fn(…)()`. A depth texture needs one `.compare()` before any `textureLoad`. Nested
+    `Loop`s need an index `name` of their own.
+  - While shaders compile, the scene's target and outputs stay set between frames: a render outside the frame loop (the environment map)
+    sets the MRT to null round itself.
+  - Normals in 8 bits (meshopt `level: 'high'`) crumple sharp mirror images on flat panels; 16 bits cure it, but for all vehicles at once: the
+    geometry's key does not hold the array's type, so of a mix one is drawn wrong.
 - **What an object brings along to its shader** (`render/ownRefresh.ts`, put into the renderer by `RenderHost`): three.js works
   out every value of a shader for every object drawn (17 ms a frame in the town); here only the first object of a shader and
   material does, the others their matrices and own numbers, one at rest nothing. So: a number per object is
@@ -299,7 +332,11 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   meshes; no light, material or texture per tile. What stands in the streets keeps to the survey, 道路標識令 and invented
   names. After a new pack run `tools/city/boards.cjs`, then `city*.test.ts`. Look at it with `tools/city-look.cjs` (views
   from the driver's seat, by street name: `tools/city/eyes.ts`), drive it without a screen with `tools/city/drive.ts`,
-  weigh it with `tools/city/weigh.ts`.
+  weigh it with `tools/city/weigh.ts`. The pack belongs to the code that reads it: commit both together.
+  Bridges, viaducts, cuts and tunnels are grounds of their own over and under the land (`floors.ts`, `structures.ts`): what
+  stands or drives asks `CityPhysics.surface(x, z, from)` (the highest surface not over `from`), never the land's height
+  alone. What is worked out anew while driving is made beside what is shown, a little a frame, and changed over when it is
+  whole (`CityLamps.update`; a frame of the town has 5 ms to spare at most).
   The street trees (`city/planting.ts` in the workers, `city/trees.ts` on the page; sheets in `docs/visuals/city-trees/`)
   are behind the release switch `citytrees`; the workers learn it from `Hello.planted`. The forest's code draws them
   (`Forest` with `town: true`) from pools of a fixed size: nothing is made while driving, and `cityTrees.test.ts` counts
@@ -314,7 +351,9 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   buttons themselves; per-frame figures go to the DOM from RoamHud's loop. Keys: `RoamScreen.act`; the pad's cross up is
   the camera's. A newcomer is built in steps (`RoamPeers` → `warmUp` → compile): an arrival must not cost a frame.
   Another vehicle starts in the garage's stand (`cityStand`), only the same one where it was left. An untouched
-  vehicle stays where it is (`pedals.ts`, `VehicleSim.stayPut`). `Game.worldless`: a town or course that did not come
+  vehicle stays where it is (`pedals.ts`, `VehicleSim.stayPut`). Whom the game puts somewhere, or sends somewhere, it does
+  on a street from which one gets everywhere (`StreetNet.joined`); the town ends 150 m over the ward's border (`Ward.open`),
+  and who is over it, in water or under the land is brought back (`RoamDrive.border`). `Game.worldless`: a town or course that did not come
   leaves no world standing. Checks: `tools/roam-smoke.ts`, `tools/roam-stack.ts` (throw-away Laravel + Reverb),
   `e2e/tests/roam.spec.ts`; `?autodrive=1` = a chauffeur, `window.__roam`, `__roamUi`.
 - Shinjuku's moving life (`src/game/city/traffic/`; owner `TownLife`, made by `City`): **traffic, parked cars and trains
