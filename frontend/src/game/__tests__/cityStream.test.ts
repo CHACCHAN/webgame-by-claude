@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { City } from '../city/City';
+import { City, openCity } from '../city/City';
 import { CityStream, type CityMaterials } from '../city/CityStream';
 import { SHEET, type CityIndex } from '../city/format';
 import type { Answer, Ask, Hello } from '../city/protocol';
@@ -67,5 +67,27 @@ describe('a town whose parts do not come', () => {
     const end = loading();
     await vi.advanceTimersByTimeAsync(10_000);
     expect([asked, end()]).toEqual([2, 'open']);
+  });
+});
+
+vi.mock('../city/pictures', () => ({ cityPictures: async () => ({}) }));
+vi.mock('../city/far', async (own) => ({ ...(await own<object>()), decodeFar: () => ({}) }));
+
+describe('the town\'s own files', () => {
+  /** the streets' file as `streets` answers for it, every other file there */
+  const open = (streets: () => Response | Promise<never>) => {
+    vi.stubGlobal('fetch', async (url: string) => (url.includes('/index.json') ? Response.json({ stamp: 't' }) : url.includes('/roads.bin') ? streets() : new Response(new Uint8Array(4))));
+    return openCity('/city/town').then((f) => f.roads, () => 'not opened');
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('are not taken for a town made without streets when the request for them fails', async () => {
+    expect(await open(() => Promise.reject(new TypeError('Failed to fetch')))).toBe('not opened');
+    expect(await open(() => new Response('<html>', { status: 502, headers: { 'content-type': 'text/html' } }))).toBe('not opened');
+  });
+
+  it('may lack the streets: no such file, or the app\'s page in its place', async () => {
+    expect(await open(() => new Response('', { status: 404 }))).toBe(null);
+    expect(await open(() => new Response('<html>', { headers: { 'content-type': 'text/html' } }))).toBe(null);
   });
 });

@@ -54,7 +54,9 @@ export async function openCity(base: string, small = false): Promise<CityFiles> 
   const [pictures, far, roads] = await Promise.all([
     drawn,
     fetch(`${base}/far.bin${v}`).then(unzip).then(decodeFar),
-    fetch(`${base}/roads.bin${v}`).then((r) => (r.ok && !r.headers.get('content-type')?.includes('text/html') ? unzip(r).then(decodeRoads) : null)).catch(() => null),
+    // (null only where there is no such file. A request that failed stops the loading: without its streets a town has no
+    // map, no way to anywhere, no signals, traffic or battles, and nobody would say so)
+    fetch(`${base}/roads.bin${v}`).then((r) => (r.status === 404 || (r.ok && r.headers.get('content-type')?.includes('text/html')) ? null : unzip(r).then(decodeRoads))),
   ]);
   return { base, index, far, roads, pictures };
 }
