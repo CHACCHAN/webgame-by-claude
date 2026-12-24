@@ -37,14 +37,15 @@ class Car:
     ground), lines() → the lines every part gets, parts {name: function(soup, L)}, looks {material: (colour, roughness,
     metalness)}, pictures(atlas): its own small pictures, lamps() → (headlight, taillight) images, rim(atlas, materials): the
     wheels' looks and the tyre's material, disc: disc_maps' arguments, plate: the plate's picture, lettering() → `lettered(…)`,
-    pivots {node: place} of what moves besides the wheels (pop-up lamps), own: names in `pictures` which the car draws itself.
+    pivots {node: place} of what moves besides the wheels (pop-up lamps), own: names in `pictures` which the car draws itself,
+    pitch: how the body stands on its wheels against the surfaces' frame (radians, positive: nose up).
     """
 
-    def __init__(self, name, paint, wheels, y, lines, parts, lamps, rim, lift=0.0, looks=None, pictures=None, disc=None, plate=None, live=(), materials=None, lettering=None, pivots=None, own=()):
+    def __init__(self, name, paint, wheels, y, lines, parts, lamps, rim, lift=0.0, looks=None, pictures=None, disc=None, plate=None, live=(), materials=None, lettering=None, pivots=None, own=(), pitch=0.0):
         self.name, self.paint, self.wheels, self.y, self.lines, self.parts, self.lamps, self.rim, self.lift = name, paint, wheels, y, lines, parts, lamps, rim, lift
         self.looks, self.pictures, self.disc = looks or {}, pictures, disc or dict(drilled=False, slotted=False)
         self.plate = plate or os.path.join(os.path.dirname(HERE), 'textures', name, 'plate.png')
-        self.live, self.materials, self.lettering, self.pivots, self.own = set(live), materials, lettering, pivots or {}, set(own)
+        self.live, self.materials, self.lettering, self.pivots, self.own, self.pitch = set(live), materials, lettering, pivots or {}, set(own), pitch
 
 
 def lettered(marks, h=128):
@@ -188,7 +189,7 @@ def build(car, cached=None, shade=True):
     """the whole car into the scene → (root, materials, objects)"""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     soup = make_soup(car, cached)
-    soup.move(car.lift)
+    soup.move(car.lift, pitch=car.pitch)
     live = LIVE | car.live
     mats = materials(car)
     trim = CC.Atlas('trim')

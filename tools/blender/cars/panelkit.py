@@ -817,9 +817,14 @@ class Soup:
     def tris(self, mat=None):
         return sum(len(i['T']) for i in self.items if mat is None or i['mat'] == mat)
 
-    def move(self, dy=0.0, nodes=('body',)):
+    def move(self, dy=0.0, nodes=('body',), pitch=0.0):
+        """lifts what hangs on the nodes; pitch (radians): turned about the car's x axis first, positive raises the nose"""
+        c, s = math.cos(pitch), math.sin(pitch)
+        turn = lambda A: np.stack([A[:, 0], c * A[:, 1] + s * A[:, 2], c * A[:, 2] - s * A[:, 1]], 1)
         for i in self.items:
             if i['node'] in nodes:
+                if pitch:
+                    i['P'], i['N'] = turn(i['P']), turn(i['N'])
                 i['P'] = i['P'] + np.array([0, dy, 0])
 
 
