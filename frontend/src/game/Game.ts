@@ -2223,7 +2223,9 @@ export class Game {
       a.dip(on, dt);
     }
     this.lights.beams(cars);
-    rearLightSources(this.phase === 'garage' ? [] : cars, cam, this.exhaust.flames);
+    // (by day neither a lens nor a flame adds anything on the road: some ten lux against the sky's thousands)
+    const dark = this.phase !== 'garage' && this.env.preset.lampsOn > 0.5;
+    rearLightSources(dark ? cars : [], cam, dark ? this.exhaust.flames : undefined);
     if (this.course.style === 'airbase') jetLightSources(cars, cam);
     const spots = volume.spots;
     spots.length = 0;
