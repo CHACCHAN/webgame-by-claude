@@ -1128,8 +1128,10 @@ export class Game {
     w.env.dispose();
     w.city?.dispose();
     w.physics.dispose();
-    // (a town's materials are made for one stay: their built shaders are never found again, and hold the whole town)
-    if (w.city) forgetShaders(this.renderer, [...free].filter((x): x is THREE.Material => (x as THREE.Material).isMaterial));
+    // (a town's materials are made for one stay, a course's with nodes of their own for this time it stands: their built
+    // shaders are never found again, and hold what they were made with. The others' are, when it is built anew)
+    const once = (m: object) => !!w.city || Object.entries(m).some(([k, v]) => k.endsWith('Node') && !!v);
+    forgetShaders(this.renderer, [...free].filter((x): x is THREE.Material => (x as THREE.Material).isMaterial && once(x)));
   }
 
   applyTimeOfDay(tod: TimeOfDay) {

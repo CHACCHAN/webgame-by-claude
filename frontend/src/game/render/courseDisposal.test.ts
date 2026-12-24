@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { color } from 'three/tsl';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { afterEach, expect, it, vi } from 'vitest';
 import { qualityProfile } from '../../store/settings';
 import { Game } from '../Game';
@@ -110,18 +112,19 @@ it('calls a town off that is on its way: at once, with what there was of it give
   expect(half!.physics.dispose).toHaveBeenCalledOnce();
 });
 
-it('lets go of the built shaders of a town with the town', () => {
+it('lets go of the built shaders that are never found again: a town\'s, and those with nodes made for a course', () => {
   const { game, attach } = fixture();
   const forget = vi.spyOn(threeFixes, 'forgetShaders');
   const street = new THREE.MeshBasicMaterial(), town = { dispose() {}, physics: { dispose() {} } };
-  game.keepBudget = 500;
-  attach('autobahn', new THREE.Mesh(new THREE.BoxGeometry()));
+  const prop = new THREE.MeshBasicMaterial(), road = new MeshBasicNodeMaterial();
+  road.colorNode = color(1, 0, 0);
+  game.keepBudget = 0;
+  attach('autobahn', ...[prop, road].map((m) => new THREE.Mesh(new THREE.BoxGeometry(), m)));
   game['leaveWorld']();
-  expect(forget).not.toHaveBeenCalled();
   attach('shinjuku', new THREE.Mesh(new THREE.BoxGeometry(), street));
   game.city = town as unknown as Game['city'];
   game['leaveWorld']();
-  expect(forget.mock.calls.map(([, gone]) => gone)).toEqual([[street]]);
+  expect(forget.mock.calls.map(([, gone]) => gone)).toEqual([[road], [street]]);
 });
 
 it('counts and releases the course-owned TSL atlases even when the same material draws twice', () => {
