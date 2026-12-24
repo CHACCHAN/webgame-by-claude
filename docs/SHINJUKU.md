@@ -51,8 +51,8 @@ machine, and one of them at a time (`CITY_WORKERS=5` does the same for the step 
 | `land` | the ground's heights on the 2 m lattice (`height.bin`), and where it steps instead of sloping: retaining walls, river walls, abutments, the tops of walls between two streets side by side (`walls.bin`); the underpasses (`under.json`); the elevation model made sharp at the tunnels' mouths (`sharp` → `model.f32`); car parks and other open yards evened (`yards.ts`), what stays steep in them as planted banks (`banks.bin`) |
 | `tiles` | the borders between the kinds as polylines, per tile of 128 m; whose the ground round the buildings is and what covers it (`parcels.ts`: no open data has the parcels, so what lies straight before a front down to the street is that building's, and a gap is halved) |
 | `houses` | outlines, storeys, uses, which walls look on which street, surveyed roofs, the skyline |
-| `roads` | the network: lanes, edges, junctions, signals' controllers, stop lines, turn arrows; `deckways.json`. A street has no more lanes than lie side by side on its road, and one of under 4.7 m is driven one way (`narrow.ts`; no sign says so) |
-| `marks` | the paint: lines, crossings, stop lines, writing. A crossing lies where the survey drew one, else square across the street, else along the map's own way for people over a wide junction (`crossings.ts`); where two streets run into each other at a small angle only the bigger one keeps its lines (`yields`) |
+| `roads` | the network: lanes, edges, junctions, signals' controllers, stop lines, turn arrows; `deckways.json`. A street has no more lanes than lie side by side on its road, and one of under 4.7 m is driven one way (`narrow.ts`; no sign says so). A street beside the expressway where that lies on the ground ends at its barrier (`streets.ts`: from above the two are one road); lanes lie against the median, but by the map's line where the road opens up to 8 m and more beside them (`lay` in `strands.ts`) |
+| `marks` | the paint: lines, crossings, stop lines, writing. A crossing lies where the survey drew one, else square across the street, else along the map's own way for people over a wide junction (`crossings.ts`); where two streets run into each other at a small angle only the bigger one keeps its lines (`yields`; on a deck too, where the two lie as high) |
 | `floors` | the grounds that are not the ground: bridges, the expressway, railway bridges, open cuts, tunnels (below) → `floors.ndjson` |
 | `props` | what stands there: signals, lamps, poles and wires, trees, signs, guide signs, stops, hedges, guard pipes; names |
 | `pack` | everything → `public/city/shinjuku`: a gzipped file per sheet, `roads.bin`, `far.bin`, `tops.bin`, `index.json` |
@@ -134,7 +134,8 @@ it; one that would add one per object is out. **Triangles**: 1.0–1.9 M at ultr
 **The ground under the wheels** (`CityPhysics`): a wheel asks the survey, not a mesh (`castGround` → `surface`): the
 lattice + how far the kind of ground stands above it, eased over a kerb, or the floor there (below). Where the lattice
 bends to a street at another height beside it, the ground's own faces count (`standing` in `ground.ts`): a wheel stands
-where the eye sees the road. Bodies meet colliders: walls (`stops`), posts, and the ground's mesh once a vehicle lies on
+where the eye sees the road. The drawn ground's triangles follow the lattice to 1.2 cm on streets (`NEAR` in `ground.ts`),
+and nothing laid on it may count on less. Bodies meet colliders: walls (`stops`), posts, and the ground's mesh once a vehicle lies on
 its side (`PhysicsWorld.wheelsOnly`). Colliders stand within 70 m of the simulated vehicles only (`CityPhysics.round`).
 
 **Above and below the ground.** A bridge, a viaduct, a cut and a tunnel are each a *floor* (`floors.ts`, `FLOOR`): a second
@@ -192,7 +193,8 @@ the model has the land lower than a tunnel's roof it is raised to it (`lidded` i
   where the map ends the tunnel while it is still under the bank its mouth reaches into the street before it (`ON`). Beside
   the open ramp of an underpass the lanes of the street next to it end at the ramp's wall (`streets.ts`). The pit of the
   station's west exit has upright walls (the elevation model draws them as a slope of ten metres): `pit.ts` finds its rim
-  once, and surface, land and tiles all ask the same map which side of the wall a place is on.
+  once, and surface, land and tiles all ask the same map which side of the wall a place is on (over the tunnels that come out
+  into it there is ground from their mouths on, whatever the model has there).
 - **Light**: rows of lights along both sides under the ceiling, a lamp of the town's lamp field every 12 m for them. They
   burn by day too (`INDOOR` in `City.ts`), and light nothing over the ceiling (`hall` in `lampFieldNode.ts`: the street
   above lies two metres over them). A hall is as wide as its floor, not as its way (`rowAt`: how far the floor reaches to
