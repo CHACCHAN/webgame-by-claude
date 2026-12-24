@@ -1,9 +1,15 @@
 import type { CityIndex } from '../city/format';
 
 /**
+ * Many a street runs along the border or weaves over it (目白通り, 早稲田通り, 外苑西通り, 甲州街道): up to so far beyond it
+ * (m) one is still in the town. (It is built in full to 330 m beyond.)
+ */
+const BESIDE = 150;
+
+/**
  * The part of the town one may drive in: the ward's border and its quarters' names (`CityIndex`). The streets are built
- * a little beyond it on every side, so whoever crosses it drives on and is told; only after a while they are brought
- * back (`RoamDrive`). Metres. No scene, no DOM.
+ * a good way beyond it on every side, so whoever crosses it drives on, and further out is told; only after a while they
+ * are brought back (`RoamDrive`). Metres. No scene, no DOM.
  */
 export class Ward {
   /** the border's pieces, by the 64 m strips of z they touch (for the inside test) */
@@ -42,16 +48,27 @@ export class Ward {
     return odd;
   }
 
+  /** whether one is still in the town there: inside, or not far beyond the border */
+  open(x: number, z: number) {
+    if (this.inside(x, z)) return true;
+    for (let s = Math.floor((z - BESIDE) / 64); s <= Math.floor((z + BESIDE) / 64); s++) {
+      for (const k of this.strips.get(s) ?? []) if (this.off2(k, x, z) < BESIDE * BESIDE) return true;
+    }
+    return false;
+  }
+
+  /** metres to one of the border's pieces, squared */
+  private off2(k: number, x: number, z: number) {
+    const e = this.edge, dx = e[k + 2] - e[k], dz = e[k + 3] - e[k + 1], u = Math.max(0, Math.min(1, ((x - e[k]) * dx + (z - e[k + 1]) * dz) / (dx * dx + dz * dz)));
+    return (x - e[k] - dx * u) ** 2 + (z - e[k + 1] - dz * u) ** 2;
+  }
+
   /** metres to the border: more than 0 inside, less outside */
   margin(x: number, z: number) {
     const e = this.edge;
     if (!e.length) return Infinity;
     let best = Infinity;
-    for (let k = 0; k < e.length; k += 4) {
-      const dx = e[k + 2] - e[k], dz = e[k + 3] - e[k + 1], u = Math.max(0, Math.min(1, ((x - e[k]) * dx + (z - e[k + 1]) * dz) / (dx * dx + dz * dz)));
-      const px = x - e[k] - dx * u, pz = z - e[k + 1] - dz * u, d = px * px + pz * pz;
-      if (d < best) best = d;
-    }
+    for (let k = 0; k < e.length; k += 4) best = Math.min(best, this.off2(k, x, z));
     return Math.sqrt(best) * (this.inside(x, z) ? 1 : -1);
   }
 
