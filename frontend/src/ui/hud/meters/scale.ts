@@ -117,6 +117,37 @@ export function askOf(notch: number, k: Notches): { throttle: number; brake: num
 export const notchName = (notch: number, k: Notches): string =>
   notch > 0 ? `P${notch}` : notch === 0 ? 'N' : notch < -k.brake ? 'EB' : `B${-notch}`;
 
+// ------------------------------------------------------------------------------------------------ with the drive
+
+/*
+ * What goes on by itself while a vehicle is driven goes by the drive's clock (`drive.time`, s), never by the wall's: it
+ * stands in the pause and on the grid, and a new drive, whose clock begins at nought, begins it anew.
+ */
+
+/** The last `n` values of a curve, one taken every quarter of a second: all of them when one has come in, else null. */
+export function curve(n: number) {
+  let at = -1, v: number[] = [];
+  return (time: number, value: number): readonly number[] | null => {
+    if (time < at) (at = -1), (v = []);
+    if (time - at < 0.25) return null;
+    at = time;
+    v.push(value);
+    if (v.length > n) v.shift();
+    return v;
+  };
+}
+
+/** The ground that has passed under a runner at `speed` (m/s), in the picture's units: slower than the real thing as it
+ * gets faster, or the grain would stand still in the eye. */
+export function ground() {
+  let at = 0, run = 0;
+  return (time: number, speed: number) => {
+    if (speed >= 0.2) run += 74 * Math.sqrt(speed) * clamp(time - at, 0, 0.1);
+    at = time;
+    return run;
+  };
+}
+
 // ------------------------------------------------------------------------------------------------ figures
 
 /** Digits of a whole number, right-aligned in `width` places; null = a dark place (LCD, drum). */

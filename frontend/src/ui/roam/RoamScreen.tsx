@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useApp } from '../../store/app';
 import { useRoam } from '../../store/roam';
+import { padInHand } from '../../game/input/pads';
 import { CAR_SPECS } from '../../game/vehicle/carSpecs';
 import { gameHolder } from '../GameCanvas';
 import { TouchControls } from '../hud/TouchControls';
@@ -61,7 +62,7 @@ export function RoamScreen({ touch }: { touch: boolean }) {
     let raf = 0, was: boolean[] | null = null;
     const poll = () => {
       raf = requestAnimationFrame(poll);
-      const pad = Array.from(navigator.getGamepads?.() ?? []).find((p) => p?.connected);
+      const pad = padInHand();
       if (!pad) return void (was = null);
       const on = [9, 13, 14, 15, 10].map((b) => !!pad.buttons[b]?.pressed), before = was;
       was = on;
