@@ -51,6 +51,11 @@ class Tiles {
     const i = Math.floor(x / SHEET), j = Math.floor(z / SHEET), s = this.sheet(`${i}_${j}`);
     return s ? latticeAt(s.y, x - i * SHEET, z - j * SHEET) : null;
   }
+  /** whether the town is built there */
+  built(x: number, z: number) {
+    const i = Math.floor(x / TILE), j = Math.floor(z / TILE), a = Math.floor(i / PER), b = Math.floor(j / PER);
+    return !!this.sheet(`${a}_${b}`)?.tiles[(j - b * PER) * PER + (i - a * PER)];
+  }
   round(x: number, z: number, r = 90) {
     for (let j = Math.floor((z - r) / TILE); j <= Math.floor((z + r) / TILE); j++) for (let i = Math.floor((x - r) / TILE); i <= Math.floor((x + r) / TILE); i++) {
       const si = Math.floor(i / PER), sj = Math.floor(j / PER), k = (j - sj * PER) * PER + (i - si * PER), name = `${si}_${sj}`, key = `${name}_${k}`;
@@ -181,9 +186,28 @@ function stroll(g: Roads, from: [number, number], metres: number, seed: number):
   return { line, names };
 }
 
+/** a way with no more than `reach` metres on the ground before and after what is not */
+function trimmed(line: Spot[], reach: number): Spot[] {
+  const off = (from: number, by: 1 | -1) => {
+    let i = from, run = 0;
+    for (; i + by >= 0 && i + by < line.length; i += by) {
+      const L = Math.hypot(line[i + by][0] - line[i][0], line[i + by][1] - line[i][1]), f = (reach - run) / (L || 1);
+      if (run + L >= reach) return { i, p: [line[i][0] + (line[i + by][0] - line[i][0]) * f, line[i][1] + (line[i + by][1] - line[i][1]) * f, line[i][2]] as Spot };
+      run += L;
+    }
+    return { i, p: line[i] };
+  };
+  const first = line.findIndex((p) => p[2] !== null);
+  if (first < 0) return line;
+  let last = line.length - 1;
+  while (line[last][2] === null) last--;
+  const a = off(first, -1), b = off(last, 1);
+  return [a.p, ...line.slice(a.i, b.i + 1), b.p];
+}
+
 /** the ways over, along and through what does not lie on the ground, straight on, from the streets before to those after */
 function structures(g: Roads): { line: Spot[]; name: string; at: Step }[] {
-  const out: { line: Spot[]; name: string; at: Step }[] = [], away = entries(g), seen = new Set<number>(), RUN = 70;
+  const out: { line: Spot[]; name: string; at: Step }[] = [], away = entries(g), seen = new Set<number>();
   const back = g.nodes.map(() => [] as Step[]);
   g.streets.forEach((s, i) => {
     if (s.level < 0 && !s.y.length) return;
@@ -196,10 +220,11 @@ function structures(g: Roads): { line: Spot[]; name: string; at: Step }[] {
   };
   g.streets.forEach((first, i) => {
     if (!first.level || seen.has(i) || first.cls < 1) return;
-    const way: Step[] = [{ s: i, away: true }];
-    for (const ahead of [true, false]) for (let run = 0; run < RUN;) {
+    // (a lane by a river ends at a house: only as much of it as brings a vehicle up to speed)
+    const way: Step[] = [{ s: i, away: true }], reach = first.cls < 3 ? 18 : 70;
+    for (const ahead of [true, false]) for (let run = 0; run < reach;) {
       const end = ahead ? way[way.length - 1] : way[0], s = g.streets[end.s], q = of(end);
-      let pick: Step | null = null, low = 1;
+      let pick: Step | null = null, low = first.cls < 3 ? 0.4 : 0.7;
       for (const o of (ahead ? away : back)[ahead === end.away ? s.b : s.a]) {
         if (way.some((w) => w.s === o.s) || g.streets[o.s].cls < 1) continue;
         const d = turned(ahead ? of(o).from : of(o).h, ahead ? q.h : q.from) + (g.streets[o.s].level ? 0 : 0.05);
@@ -211,7 +236,7 @@ function structures(g: Roads): { line: Spot[]; name: string; at: Step }[] {
       run = g.streets[pick.s].level ? 0 : run + of(pick).length;
     }
     for (const w of way) if (g.streets[w.s].level) seen.add(w.s);
-    out.push({ line: way.flatMap((w) => of(w).pts), name: [...new Set(way.map((w) => g.names[g.streets[w.s].name]).filter(Boolean))].join(', '), at: way.find((w) => g.streets[w.s].level)! });
+    out.push({ line: trimmed(way.flatMap((w) => of(w).pts), reach), name: [...new Set(way.map((w) => g.names[g.streets[w.s].name]).filter(Boolean))].join(', '), at: way.find((w) => g.streets[w.s].level)! });
   });
   return out;
 }
@@ -242,6 +267,20 @@ function smooth(line: Spot[]): Spot[] {
   return out;
 }
 
+/** the stretches of a line that lie in the town, up to a little before the parapet that closes a road at its edge */
+function within(line: Spot[], tiles: Tiles): Spot[][] {
+  const out: Spot[][] = [], EDGE = 16;
+  for (let i = 0, from = -1; i <= line.length; i++) {
+    const on = i < line.length && tiles.built(line[i][0], line[i][1]);
+    if (on && from < 0) from = i;
+    if (on || from < 0) continue;
+    const part = line.slice(from ? from + EDGE : 0, i < line.length ? i - EDGE : i);
+    if (part.length > 40 && part.some((p) => p[2] !== null)) out.push(part);
+    from = -1;
+  }
+  return out;
+}
+
 /** what a drive was like */
 interface Drive {
   km: number;
@@ -256,6 +295,8 @@ interface Drive {
   falls: number;
   knocks: { g: number; x: number; z: number; v: number }[];
   hitAt: string[];
+  /** the first place where it was under the ground */
+  fell: string;
   /** ms of work for a simulated second */
   cost: number;
 }
@@ -274,17 +315,22 @@ function drive(id: CarId, way: Spot[]): Drive {
   const spec = CAR_SPECS[id], tiles = new Tiles(), physics = new CityPhysics(track, tiles as unknown as CityStream);
   tiles.physics = physics;
   tiles.round(way[2][0], way[2][1]);
+  // (what lies round the start, before it is asked how high the road is there)
+  const ready = (p: { x: number; z: number }) => (tiles.round(p.x, p.z), physics.round([p as Vector3]), physics.round([p as Vector3]));
+  ready({ x: way[2][0], z: way[2][1] });
   /** where the road lies there: on the ground, or as high as the street does */
   const road = ([x, z, y]: Spot) => (y === null ? physics.heightAt(x, z) : physics.surface(x, z, y + 1)) ?? y ?? 0;
   const sim = new VehicleSim(physics, spec, new Vector3(way[2][0], road(way[2]), way[2][1]), heading(2)), v = pace(spec.train || spec.tank ? 2.2 : 4.5), input = emptyInput();
   sim.assist = 1, (sim.autoShift = true);
   let at = 2, t = 0, air = 0, hits = 0, lastHit = -9, worst = 0, tilt = 0, falls = 0, slow = 0, off = 0, hard = 0, last = new Vector3();
+  /** `*`: on what is not on the ground, or less than 12 m from it */
+  const where = () => (way.slice(Math.max(0, at - 12), at + 12).some((q) => q[2] !== null) ? '*' : '');
   const knocks: Drive['knocks'] = [], hung: string[] = [], hitAt: string[] = [], past: string[] = [];
-  let show = 0, shown = 0;
+  let show = 0, shown = 0, fell = '';
   const t0 = performance.now(), most = Math.max(900, (way.length / cap) * 3);
   while (at < way.length - 4 && t < most) {
     const p = sim.position;
-    if (Math.round(t / PHYSICS_DT) % 30 === 0) tiles.round(p.x, p.z), physics.round([p]), physics.round([p]);
+    if (Math.round(t / PHYSICS_DT) % 30 === 0) ready(p);
     // where it is on the way
     for (let k = at, low = Infinity; k < Math.min(way.length, at + 25); k++) {
       const d = Math.hypot(way[k][0] - p.x, way[k][1] - p.z);
@@ -317,13 +363,13 @@ function drive(id: CarId, way: Spot[]): Drive {
     if (sim.wheels.some((w) => !w.grounded)) air += PHYSICS_DT;
     tilt = Math.max(tilt, Math.acos(Math.min(1, sim.up.y)));
     // (the first moments: it is being set down on its wheels)
-    if (sim.impact > 0.15 && t > 0.3 && t - lastHit > 0.5) hits++, (lastHit = t), hitAt.length < 6 && hitAt.push(`${p.x.toFixed(0)},${p.z.toFixed(0)} (${touching(physics, sim)}; ${nearest(tiles, p.x, p.z)}; ground ${(physics.surface(p.x, p.z, p.y + 1) ?? NaN).toFixed(1)}, car ${p.y.toFixed(1)})`);
-    if (p.y < (physics.surface(p.x, p.z, (way[at][2] ?? physics.heightAt(p.x, p.z) ?? p.y) + 1) ?? p.y) - 3) falls++;
+    if (sim.impact > 0.15 && t > 0.3 && t - lastHit > 0.5) hits++, (lastHit = t), hitAt.length < 6 && hitAt.push(`${where()}${p.x.toFixed(0)},${p.z.toFixed(0)} (${touching(physics, sim)}; ${nearest(tiles, p.x, p.z)}; ground ${(physics.surface(p.x, p.z, p.y + 1) ?? NaN).toFixed(1)}, car ${p.y.toFixed(1)})`);
+    if (p.y < (physics.surface(p.x, p.z, (way[at][2] ?? physics.heightAt(p.x, p.z) ?? p.y) + 1) ?? p.y) - 3) falls++, (fell ||= `${where()}${p.x.toFixed(0)},${p.z.toFixed(0)}`);
     slow = speed < 0.6 ? slow + PHYSICS_DT : 0;
     if (slow > 4 || off > 14 || sim.isFlipped) {
-      hung.push(`${p.x.toFixed(0)},${p.z.toFixed(0)}${sim.isFlipped ? ' on its roof' : off > 14 ? ' off the way' : ''}`);
+      hung.push(`${where()}${p.x.toFixed(0)},${p.z.toFixed(0)}${sim.isFlipped ? ' on its roof' : off > 14 ? ' off the way' : ''}`);
       (slow = 0), (at = Math.min(way.length - 5, at + 12));
-      tiles.round(way[at][0], way[at][1]);
+      ready({ x: way[at][0], z: way[at][1] });
       sim.reset(new Vector3(way[at][0], road(way[at]), way[at][1]), heading(at), 0);
       last.set(0, 0, 0);
       if (hung.length > 25) break;
@@ -332,16 +378,17 @@ function drive(id: CarId, way: Spot[]): Drive {
   }
   physics.dispose();
   knocks.sort((a, b) => Math.abs(b.g) - Math.abs(a.g));
-  return { km: at / 1000, s: t, worst, hard, air, tilt: (tilt * 180) / Math.PI, hits, hung, falls, knocks: knocks.filter((k, i) => i === 0 || knocks.slice(0, i).every((q) => Math.hypot(q.x - k.x, q.z - k.z) > 4)).slice(0, 5), hitAt, cost: (performance.now() - t0) / t };
+  return { km: at / 1000, s: t, worst, hard, air, tilt: (tilt * 180) / Math.PI, hits, hung, falls, fell, knocks: knocks.filter((k, i) => i === 0 || knocks.slice(0, i).every((q) => Math.hypot(q.x - k.x, q.z - k.z) > 4)).slice(0, 5), hitAt, cost: (performance.now() - t0) / t };
 }
 const told = (d: Drive) => [
   d.knocks[0] && `   knocks ${d.knocks.map((k) => `${k.g.toFixed(1)} g at ${k.x.toFixed(0)},${k.z.toFixed(0)} (${(k.v * 3.6).toFixed(0)} km/h)`).join(' | ')}`,
+  d.fell && `   fell at ${d.fell}`,
   d.hung.length && `   hung ${d.hung.slice(0, 8).join(' | ')}`,
   d.hitAt.length && `   hit ${d.hitAt.join(' | ')}`,
 ].filter(Boolean).join('\n');
 
 const SHARDS = 8, ALL = process.argv.includes('--structures');
-if (ALL && !process.env.SHARD) {
+if (ALL && !process.env.SHARD && !TRACE && !LOG) {
   // every way with every vehicle, shared out over some processes
   const t0 = performance.now(), parts = await Promise.all(Array.from({ length: SHARDS }, (_, k) => new Promise<string>((ok, bad) => {
     let s = '';
@@ -359,14 +406,15 @@ if (ALL && !process.env.SHARD) {
 await initRapier();
 const roads = decodeRoads(gunzipSync(readFileSync(`${PACK}/roads.bin`)));
 if (ALL) {
-  const [nx, nz, nr] = opt('near', '0,0,1e9').split(',').map(Number), k = +process.env.SHARD!;
-  const jobs = structures(roads).map((w) => ({ ...w, x: roads.streets[w.at.s].line[0] / 10, z: roads.streets[w.at.s].line[1] / 10 })).filter((w) => Math.hypot(w.x - nx, w.z - nz) < nr).flatMap((w) => cars.map((id) => ({ id, w, line: smooth(w.line) }))).filter((j) => j.line.length > 20);
+  const [nx, nz, nr] = opt('near', '0,0,1e9').split(',').map(Number), k = +(process.env.SHARD ?? -1);
+  const town = new Tiles(), jobs = structures(roads).map((w) => ({ ...w, x: roads.streets[w.at.s].line[0] / 10, z: roads.streets[w.at.s].line[1] / 10 })).filter((w) => Math.hypot(w.x - nx, w.z - nz) < nr).flatMap((w) => within(smooth(w.line), town).flatMap((line) => cars.map((id) => ({ id, w, line }))));
   // (the longest first, each to who has the least so far)
   const load = new Array<number>(SHARDS).fill(0);
   for (const j of jobs.sort((a, b) => b.line.length - a.line.length)) {
     const to = load.indexOf(Math.min(...load));
     load[to] += j.line.length;
-    if (to === k) await new Promise<void>((ok) => process.stdout.write(JSON.stringify({ id: j.id, name: j.w.name, x: j.w.x, z: j.w.z, d: drive(j.id, j.line) }) + '\n', () => ok()));
+    if (k < 0) console.log(`${j.id} ${j.w.name || '-'}: ${(j.line.length / 1000).toFixed(2)} km from ${j.line[0][0].toFixed(0)},${j.line[0][1].toFixed(0)}`), console.log(told(drive(j.id, j.line)));
+    else if (to === k) await new Promise<void>((ok) => process.stdout.write(JSON.stringify({ id: j.id, name: j.w.name, x: j.line[0][0], z: j.line[0][1], d: drive(j.id, j.line) }) + '\n', () => ok()));
   }
 } else {
   const from = opt('from', '-430,830').split(',').map(Number) as [number, number], way = stroll(roads, from, +opt('km', '2') * 1000, +opt('seed', '1')), line = smooth(way.line);

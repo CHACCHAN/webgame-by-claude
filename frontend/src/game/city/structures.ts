@@ -230,7 +230,8 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
           return Math.max(r.y[i], y - (y - r.y[i] < LEVEL ? 0 : DECK[FLOOR.street].thick - 0.1));
         };
         sweep(out, r, from, to, (i) => [[0.02, top(i)], [0.02, r.y[i] - 0.3]], WALL);
-        for (let i = from; i <= to; i++) stop(o, r, i % n, 0.02, r.y[i % n] - 0.3, top(i % n));
+        // (a step that a wheel climbs is no wall)
+        for (let i = from; i <= to; i++) if (top(i % n) - r.y[i % n] > LEVEL) stop(o, r, i % n, 0.02, r.y[i % n] - 0.3, top(i % n));
       } else if (w === 'step') sweep(out, r, from, to, (i) => [[0, floor(i, false) - 0.05], [0, r.y[i]]], WALL);
       else {
         const foot = (i: number) => (w === 'hole' ? r.y[i] - 0.5 : w === 'portal' ? floor(i, false) + CLEAR - 0.1 : floor(i, false) - 0.2);

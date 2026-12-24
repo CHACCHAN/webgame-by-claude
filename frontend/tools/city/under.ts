@@ -67,8 +67,9 @@ export function underpasses(edges: Edge[], ramps: number[], y: number[][], latti
     }
     const deep: number[] = [];
     for (let k = 0; k <= n; k++) deep.push(lattice(pts[3 * k], pts[3 * k + 1]) - pts[3 * k + 2]);
-    const roof: [number, number][] = [];
-    for (let k = 0, from = -1; k <= n + 1; k++) {
+    // (a street that goes straight on under a bridge has no ramps: all of it lies under the roof)
+    const straight = chain.every(({ e }) => e.level < 0), roof: [number, number][] = straight ? [[0, n]] : [];
+    for (let k = 0, from = -1; !straight && k <= n + 1; k++) {
       const on = k <= n && deep[k] >= COVER;
       if (on && from < 0) from = k;
       if (!on && from >= 0) {
