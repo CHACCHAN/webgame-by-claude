@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, ivec2, mat4, max, min, mix, normalWorldGeometry, positionGeometry, positionWorld,
+  Fn, If, abs, attribute, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, ivec2, length, mat4, max, min, mix, normalWorldGeometry, positionGeometry, positionView, positionWorld,
   screenCoordinate, select, sin, smoothstep, step,
   texture, textureLoad, uint, vec2, vec3, vec4,
 } from 'three/tsl';
@@ -303,8 +303,10 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
       const wire = 0.0016, mesh: N = vec2(q.x.add(q.y), q.x.sub(q.y)).div(0.0707), off: N = abs(fract(mesh).sub(0.5)), way: N = float(0.5).sub(max(off.x, off.y)).mul(0.05);
       const grain: N = fract((fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))) as N).mul(52.9829189));
       const netted: N = step(way, max(px.mul(0.5), wire)).mul(step(grain.mul(px.mul(0.5)), wire));
+      // a wire just before the lens was a black bar across the picture (the camera of a tank or a train rides that high)
+      const clear: N = max(float(1).sub(is(STUFF.wire)), step(grain, smoothstep(2.5, 7, length(positionView))));
       // (sums, not a select: what is first read inside one of its branches is nothing in the rest of the shader)
-      mat.maskNode = mix(max(step(sprig, 0.5), step(0.5, leaf.a)), netted, is(STUFF.net)).greaterThan(0.5);
+      mat.maskNode = mix(max(step(sprig, 0.5), step(0.5, leaf.a)), netted, is(STUFF.net)).mul(clear).greaterThan(0.5);
     }
   }
   mat.colorNode = vec4(col.mul(float(1).sub((wetness as N).mul(0.25))), 1);
