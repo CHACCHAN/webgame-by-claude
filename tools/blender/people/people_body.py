@@ -99,11 +99,11 @@ def torso(f, sex, wide=0.0):
         both(f, K.egg((.064, y(1.128), .058), (.060 + wide, .066 + wide, .058 + wide)), .045)
         both(f, K.egg((.072, y(1.150), -.062), (.060 + wide, .100 + wide, .038 + wide)), .05)
     s = j['shoulder']
-    r = (.054 if m else .046) + wide
-    both(f, K.ball(s + (.004, -.004, 0), r), .045)
+    r = (.050 if m else .043) + wide
+    both(f, K.ball(s + (.002, -.020, 0), r), .045)
     # from the neck down to the shoulder's point
     n = j['neck']
-    both(f, K.rod(n + (.030, .012, .004), s + (-.012, .026, -.002), (.032 if m else .026) + wide, (.030 if m else .025) + wide), .05)
+    both(f, K.rod(n + (.030, .012, .004), s + (-.012, .000, -.002), (.032 if m else .026) + wide, (.030 if m else .025) + wide), .05)
     return f
 
 

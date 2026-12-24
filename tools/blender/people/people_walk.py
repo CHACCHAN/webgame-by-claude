@@ -17,7 +17,7 @@ import numpy as np
 FRAMES = 32
 #: bones moved in the figure's frame; those of an arm and of the head, relative to the chest
 BODY = ['pelvis', 'spine', 'chest', 'thigh_l', 'shin_l', 'foot_l', 'toe_l', 'thigh_r', 'shin_r', 'foot_r', 'toe_r'] + [f'skirt_{i}' for i in range(8)]
-ARM = ['upper', 'fore', 'hand']
+ARM = ['upper', 'fore', 'hand', 'hang']
 HEAD = ['neck', 'head']
 
 T = np.linspace(0, 1, 21)
@@ -117,6 +117,11 @@ class Figure:
         self.heel = np.array([0, -j['ankle'][1], j['heel'][2] - j['ankle'][2] - .004])
         self.ball = np.array([0, -j['ankle'][1], j['ball'][2] - j['ankle'][2]])
         self.tip = np.array([0, -j['ankle'][1], j['toe'][2] - j['ankle'][2] + .004])
+        # where the left hand holds a handle
+        d = unit(j['hand'] - j['wrist'])
+        ahead = unit(np.array([0, 0, 1.0]) - d * d[2])
+        out = np.cross(ahead, d)
+        self.grip = j['wrist'] + (1.0 if j['top'][1] > 1.65 else .905) * (d * .100 - out * np.sign(out[0]) * .020)
 
     # ---- a leg's bones from hip, ankle and the foot's own turn
 
@@ -143,30 +148,34 @@ class Figure:
         at = at + np.einsum('...ij,j->...i', spine_R, j['chest'] - j['spine'])
         return P, S, place(chest_R, at, np.eye(3), j['chest'])
 
-    def skirt(self, P, legs, frames, lag=.10, loose=1.0):
+    def skirt(self, P, legs, frames, loose=1.0):
         """
-        Eight hinges round the waist: each panel is pushed out by the knees behind it and falls back a moment later.
+        Eight hinges round the waist, each with its panel of cloth: a leg that comes nearer pushes the panel out at once
+        (it never goes through), and it falls back a moment later.
         """
         j, out = self.j, []
-        low = (j['knee'][1] + j['ankle'][1]) / 2
         waist = j['spine'][1] - .03
         for i in range(8):
             a = i * math.pi / 4
-            n = np.array([math.sin(a), 0, math.cos(a)])
-            push = np.zeros(frames)
+            n, t = np.array([math.sin(a), 0, math.cos(a)]), np.array([math.cos(a), 0, -math.sin(a)])
+            hinge = np.array([0, waist, 0]) + n * (.145, 0, .10)
+            d0 = float(n @ (hinge * (1, 0, 1)))
+            # how the cloth hangs at rest: a hand's breadth wider at the seat than at the waist
+            rest = math.atan(.025 * max(n[2], 0) ** 2 + .056 * n[0] ** 2 + .083 * max(-n[2], 0) ** 2)
+            need = np.zeros(frames)
             for side, L in ((1, legs[0]), (-1, legs[1])):
-                rest = j['knee'] * (side, 1, 1)
-                mid = (L['knee_at'] * .6 + L['ankle_at'] * .4) - (rest * .6 + j['ankle'] * (side, 1, 1) * .4)
-                local = np.einsum('...ji,...j->...i', P[..., :3], mid)
-                # (a leg pushes the panels on its own side)
-                near = np.clip(.62 + .5 * side * n[0], 0, 1) if abs(n[2]) > .3 else np.clip(.3 + .7 * side * n[0], 0, 1)
-                push = np.maximum(push, near * (local @ n))
-            turn = loose * push / (waist - low)
-            # (cloth has weight: it follows with a lag, over a few strides so that the round closes)
-            y, k = turn[0], 1 - math.exp(-1 / (lag * frames))
-            track = []
-            for t in range(4 * frames):
-                y = y + k * (max(turn[t % frames], 0) - y)
+                hip = np.einsum('...ij,j->...i', P[..., :3], j['hip'] * (side, 1, 1)) + P[..., 3]
+                for s, r, firm in ((.35, .086, 1), (.65, .074, 1), (1.0, .060, 1), (1.3, .056, .6), (1.65, .048, .5)):
+                    p = hip * (1 - s) + L['knee_at'] * s if s <= 1 else L['knee_at'] * (2 - s) + L['ankle_at'] * (s - 1)
+                    b = np.einsum('...ji,...j->...i', P[..., :3], p - P[..., 3])
+                    drop = np.maximum(waist - b[..., 1], .05)
+                    near = 1 - smooth(.09, .20, np.abs(b @ t))
+                    need = np.maximum(need, near * firm * (np.arctan((b @ n + r + .008 - d0) / drop) - rest))
+            need = loose * np.clip(need, 0, 1.0)
+            # (out at once, back with the cloth's own weight; over a few strides so that the round closes)
+            y, k, track = need[0], 1 - math.exp(-1 / (.09 * frames)), []
+            for q in range(4 * frames):
+                y = max(need[q % frames], y + k * (need[q % frames] - y))
                 track.append(y)
             turn = np.array(track[-frames:])
             c, s = np.cos(turn), np.sin(turn)
@@ -174,8 +183,7 @@ class Figure:
             # a turn about the level line through the waist, square to n, that lifts the hem outwards
             K_ = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
             R = np.eye(3) + s[:, None, None] * (-K_) + (1 - c)[:, None, None] * (K_ @ K_)
-            at = np.array([0, waist, 0]) + n * (.145, 0, .10)
-            local = np.concatenate([R, (at - np.einsum('...ij,j->...i', R, at))[..., None]], -1)
+            local = np.concatenate([R, (hinge - np.einsum('...ij,j->...i', R, hinge))[..., None]], -1)
             out.append(np.concatenate([P[..., :3] @ local[..., :3], (np.einsum('...ij,...j->...i', P[..., :3], local[..., 3]) + P[..., 3])[..., None]], -1))
         return out
 
@@ -353,14 +361,15 @@ class Figure:
 
     # ---- arms, relative to the chest as it was modelled
 
-    def arm(self, side, flex, out, bend, inward=0.0, hand=0.0, roll=0.0):
+    def arm(self, side, flex, out, bend, inward=0.0, hand=0.0, roll=0.0, swing=0.0):
         """
         flex: the upper arm ahead of the body; out: away from it; bend: the elbow; inward: how far the forearm is turned
         across the body; hand: the wrist's bend to the palm; roll: the hand turned about the forearm (thumb up +). Degrees,
-        each a number or one per frame.
+        each a number or one per frame. The last bone hangs from the grip and stays upright (what is carried); swing: how
+        far it lags behind.
         """
         j, n, s = self.j, FRAMES, np.array([side, 1, 1])
-        flex, out, bend, inward, hand, roll = (np.radians(np.broadcast_to(np.asarray(v, float), (n,))) for v in (flex, out, bend, inward, hand, roll))
+        flex, out, bend, inward, hand, roll, swing = (np.radians(np.broadcast_to(np.asarray(v, float), (n,))) for v in (flex, out, bend, inward, hand, roll, swing))
         S = j['shoulder'] * s
         U = np.stack([side * np.sin(out), -np.cos(out) * np.cos(flex), np.cos(out) * np.sin(flex)], -1)
         # the way the elbow opens: ahead, turned inwards
@@ -380,7 +389,9 @@ class Figure:
         H = frame(V, ra)
         bend_hand = rz(-side * hand)
         ha = place(H @ bend_hand, W, frame(j['hand'] * s - bw, z), bw)
-        return np.stack([up, fo, ha])
+        G = self.grip * s
+        ho = place(rx(swing), np.einsum('...ij,j->...i', ha[..., :3], G) + ha[..., 3], np.eye(3), G)
+        return np.stack([up, fo, ha, ho])
 
 
 def clips(joints, sex):
@@ -436,11 +447,11 @@ def clips(joints, sex):
         for name in ('stand', 'wait', 'talk', 'oldstand'):
             put(name, **(dict(hang, flex=-8, bend=24) if name == 'oldstand' else hang))
         # what an arm does whatever the legs do
-        put('phone', flex=24 + .8 * wave(.3, 2), out=9, bend=104 + 1.2 * wave(.1, 2), inward=34, hand=-6, roll=62)
+        put('phone', flex=17 + .8 * wave(.3, 2), out=8, bend=94 + 1.2 * wave(.1, 2), inward=36, hand=-4, roll=58)
         put('pocket', flex=-15 + 3 * -go, out=19, bend=44 + 2 * wave(.2), inward=40, hand=8, roll=0)
         put('strap', flex=12 + 2 * -go, out=15, bend=138, inward=22, hand=15, roll=30)
-        put('carry', flex=-1 - 5 * go, out=9, bend=7, inward=8, roll=4)
-        put('umbrella', flex=13 + 1.5 * -go, out=10, bend=98 + 1.5 * wave(.1, 2), inward=16, hand=0, roll=80)
+        put('carry', flex=-1 - 5 * go, out=10, bend=7, inward=8, roll=4, swing=3.5 * wave(q + .12))
+        put('umbrella', flex=13 + 1.5 * -go, out=10, bend=98 + 1.5 * wave(.1, 2), inward=16, hand=0, roll=80, swing=-7 + 1.2 * wave(.2, 2))
         put('speak', flex=16 + 9 * wave(.1, 2) + 4 * wave(.3, 3), out=12 + 4 * wave(.5), bend=78 + 16 * wave(.25, 2) + 7 * wave(.6, 3), inward=20 + 10 * wave(.4), hand=-8, roll=34 + 18 * wave(.2, 2))
         put('fold', flex=24, out=10, bend=100, inward=82 if side > 0 else 78, hand=10, roll=60)
         put('clasp', flex=8 + .8 * wave(.2), out=5, bend=42, inward=52, hand=14, roll=30)

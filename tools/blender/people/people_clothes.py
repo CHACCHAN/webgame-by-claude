@@ -101,7 +101,51 @@ def shell(field, planes, rim=()):
     used = np.unique(q)
     to = np.full(len(v), -1)
     to[used] = np.arange(len(used))
-    return v[used], to[q]
+    v, q = v[used], to[q]
+    return hemmed(v, q, planes, field.h), q
+
+
+def hemmed(v, q, planes, h):
+    """the sheet's edges drawn onto the planes that cut them, evenly along the edge"""
+    e = edges(q)
+    n, rim = len(v), np.zeros(len(v), bool)
+    rim[e.ravel()] = True
+    ids = np.nonzero(rim)[0]
+    if not len(ids) or not planes:
+        return v
+    both_ = np.vstack([e, e[:, ::-1]])
+    count = np.maximum(np.bincount(both_[:, 0], minlength=n), 1)[:, None]
+    grid = np.vstack([q[:, [i, (i + 1) % 4]] for i in range(4)])
+    grid = np.vstack([grid, grid[:, ::-1]])
+    ring = np.maximum(np.bincount(grid[:, 0], minlength=n), 1)[:, None]
+    mean = lambda x, pairs, c: np.stack([np.bincount(pairs[:, 0], weights=x[pairs[:, 1], k], minlength=n) for k in range(3)], -1) / c
+    v = v.copy()
+    which = np.stack([np.abs(p(v[ids])) for p in planes], -1).argmin(1)
+    near = np.zeros(n, bool)
+    near[grid[rim[grid[:, 0]], 1]] = True
+    near |= rim
+    near[grid[near[grid[:, 0]], 1]] = True
+    for turn in range(14):
+        # along the edge, then back onto the plane; the rows behind it follow
+        m = mean(v, both_, count)
+        v[ids] += .5 * (m[ids] - v[ids])
+        x = v[ids]
+        for k, p in enumerate(planes):
+            on = which == k
+            if not on.any():
+                continue
+            y, eps = x[on], 5e-4
+            d = p(y)
+            g = np.stack([(p(y + eps * u) - p(y - eps * u)) / (2 * eps) for u in np.eye(3)], -1)
+            size = np.sum(g * g, -1)
+            ok = (size > .05) & (size < 20) & (np.abs(d) < 3 * h)
+            y = y - np.where(ok, d / np.maximum(size, .05), 0)[:, None] * g
+            x[on] = y
+        v[ids] = x
+        inner = near & ~rim
+        m = mean(v, grid, ring)
+        v[inner] += .4 * (m[inner] - v[inner])
+    return v
 
 
 def edges(q):
@@ -168,21 +212,31 @@ _HULL = {
 #: ground, the sleeve's room at shoulder, elbow and cuff, where it ends (0 shoulder, 1 elbow, 2 wrist), the collar's
 #: height behind and before (0 = none: a neckline `low` m under the neck's pit), how stiff, how much spare cloth.
 TOPS = {
-    'm:suit': dict(ease=(.024, .017, .024, .020, .013), hem=.800, sleeve=(.016, .019, .020), end=2.02, collar=(.040, .020), wide=.010, bend=14, stiff=2.2, grow=.002, pad=.010, firm=.42),
-    'm:shirt': dict(ease=(.010, .012, .022, .018, .006), hem=.985, sleeve=(.009, .017, .012), end=2.0, collar=(.044, .036), wide=.006, bend=1.6, stiff=1.3, grow=.014),
+    'm:suit': dict(ease=(.024, .017, .020, .018, .012), hem=.800, sleeve=(.012, .014, .017), end=2.02, collar=(.044, .040, .036), wide=.008, bend=14, stiff=2.2, grow=.002, pad=.010, firm=.42),
+    'm:shirt': dict(ease=(.010, .012, .022, .018, .006), hem=.985, sleeve=(.009, .015, .011), end=2.0, collar=(.044, .040, .036), wide=.006, bend=1.6, stiff=1.3, grow=.014),
     'm:knit': dict(ease=(.016, .022, .030, .024, .010), hem=.840, sleeve=(.018, .022, .010), end=2.05, low=.022, bend=2.2, stiff=.9, grow=.012, rib=.05),
     'm:tee': dict(ease=(.030, .026, .034, .024, .010), hem=.800, sleeve=(.018, .030, .030), end=.84, low=.030, bend=1.0, stiff=.9, grow=.010),
-    'm:hoodie': dict(ease=(.016, .028, .040, .030, .012), hem=.830, sleeve=(.022, .028, .012), end=2.06, collar=(.050, .020), wide=.024, bend=4.5, stiff=1.1, grow=.016, rib=.06, hood=1),
-    'm:blouson': dict(ease=(.014, .026, .036, .028, .013), hem=.850, sleeve=(.022, .028, .014), end=2.04, collar=(.050, .046), wide=.014, bend=6, stiff=1.6, grow=.018, rib=.05),
-    'm:coat': dict(ease=(.050, .034, .036, .026, .016), hem=.500, sleeve=(.022, .026, .028), end=2.08, collar=(.046, .026), wide=.014, bend=10, stiff=2.0, grow=.002, pad=.006, firm=.34),
-    'w:blouse': dict(ease=(.010, .012, .024, .016, .006), hem=.930, sleeve=(.016, .022, .012), end=1.98, low=.030, bend=.7, stiff=.9, grow=.020),
-    'w:knit': dict(ease=(.018, .024, .034, .020, .010), hem=.770, sleeve=(.020, .026, .012), end=2.06, low=.026, bend=2.4, stiff=.8, grow=.012, rib=.05),
+    'm:hoodie': dict(ease=(.016, .028, .040, .030, .012), hem=.830, sleeve=(.020, .026, .012), end=2.06, collar=(.050, .044, .022), wide=.022, bend=4.5, stiff=1.1, grow=.016, rib=.06, hood=1),
+    'm:blouson': dict(ease=(.014, .026, .036, .028, .013), hem=.850, sleeve=(.020, .026, .013), end=2.04, collar=(.050, .050, .048), wide=.014, bend=6, stiff=1.6, grow=.018, rib=.05),
+    'm:coat': dict(ease=(.050, .034, .032, .026, .016), hem=.500, sleeve=(.017, .019, .023), end=2.08, collar=(.050, .044, .036), wide=.013, bend=10, stiff=2.0, grow=.002, pad=.006, firm=.34),
+    'w:blouse': dict(ease=(.010, .012, .024, .016, .006), hem=.930, sleeve=(.014, .020, .011), end=1.98, low=.030, bend=.7, stiff=.9, grow=.020),
+    'w:knit': dict(ease=(.018, .024, .034, .020, .010), hem=.770, sleeve=(.018, .024, .011), end=2.06, low=.026, bend=2.4, stiff=.8, grow=.012, rib=.05),
     'w:tee': dict(ease=(.024, .022, .030, .016, .008), hem=.760, sleeve=(.016, .028, .030), end=.95, low=.034, bend=.9, stiff=.9, grow=.010),
-    'w:jacket': dict(ease=(.024, .018, .026, .018, .012), hem=.735, sleeve=(.015, .018, .018), end=2.0, collar=(.034, .014), wide=.010, bend=10, stiff=2.0, grow=.002, pad=.006, firm=.40),
-    'w:cardigan': dict(ease=(.024, .024, .034, .020, .010), hem=.720, sleeve=(.017, .022, .012), end=2.04, low=.034, bend=2.0, stiff=.8, grow=.012, rib=.04),
-    'w:coat': dict(ease=(.075, .036, .030, .024, .014), hem=.360, sleeve=(.020, .026, .026), end=2.04, collar=(.042, .022), wide=.014, bend=7, stiff=1.8, grow=.002, pad=.004, firm=.30),
-    'w:hoodie': dict(ease=(.024, .030, .044, .030, .014), hem=.680, sleeve=(.026, .034, .012), end=2.12, collar=(.046, .018), wide=.022, bend=4.0, stiff=1.0, grow=.016, rib=.05, hood=1),
+    'w:jacket': dict(ease=(.022, .015, .018, .016, .010), hem=.735, sleeve=(.011, .013, .015), end=2.0, collar=(.030, .016, .000), wide=.008, low=.012, bend=10, stiff=2.0, grow=.002, pad=.005, firm=.40),
+    'w:cardigan': dict(ease=(.024, .024, .034, .020, .010), hem=.720, sleeve=(.016, .020, .011), end=2.04, low=.034, bend=2.0, stiff=.8, grow=.012, rib=.04),
+    'w:coat': dict(ease=(.075, .036, .028, .022, .013), hem=.360, sleeve=(.016, .020, .022), end=2.04, collar=(.040, .026, .004), wide=.012, low=.010, bend=7, stiff=1.8, grow=.002, pad=.004, firm=.30),
+    'w:hoodie': dict(ease=(.024, .030, .044, .030, .014), hem=.680, sleeve=(.022, .030, .011), end=2.12, collar=(.046, .040, .020), wide=.020, bend=4.0, stiff=1.0, grow=.016, rib=.05, hood=1),
 }
+
+
+def collar_foot(t):
+    """how much wider a collar is where it is sewn on"""
+    return .013 if t['collar'][2] == .036 and t['wide'] < .012 else .009
+
+
+def collar(t, th):
+    """how high a collar stands over its seam, round the neck"""
+    return K.curve([0, 1.5, math.pi], t['collar'][::-1])(np.abs(np.arctan2(np.sin(th), np.cos(th))))
 
 
 def seam(sex, t, th):
@@ -209,10 +263,12 @@ def top_field(sex, kind, h):
     e = K.curve([low - .02, hip, waist, chest, top], [t['ease'][k] for k in range(5)])(np.clip(ys, low - .02, top))
     f.add(K.trunk(ys, rows[:, 1:] + np.stack([e, e, -e], -1), 2.3))
     s, pad = j['shoulder'], t.get('pad', 0)
-    r = (.054 if m else .046) + t['sleeve'][0]
-    B.both(f, K.ball(s + (.002 + pad * .6, -.006, 0), r), .045)
+    r = (.050 if m else .043) + t['sleeve'][0]
+    B.both(f, K.ball(s + (.002 + pad * .6, -.020 + pad * .5, 0), r), .045)
     n = j['neck']
-    B.both(f, K.rod(n + (.030, .006, .004), s + (pad * 1.2, .030 + pad * .8, -.002), (.030 if m else .025) + t['ease'][4], (.028 if m else .024) + t['ease'][4]), .05)
+    B.both(f, K.rod(n + (.030, .006, .004), s + (pad * 1.2, .002 + pad * .8, -.002), (.030 if m else .025) + t['ease'][4], (.028 if m else .024) + t['ease'][4]), .05)
+    # (whatever the cut: over chest and shoulder blades, never under them)
+    B.torso(f, sex, .006)
     # sleeves
     a = np.array(B._ARM[sex])
     ease = K.curve([0, 1, 2], t['sleeve'])(np.minimum(a[:, 0], t['end']) * (2 / max(t['end'], 1.99) if t['end'] >= 1.99 else 1))
@@ -224,12 +280,11 @@ def top_field(sex, kind, h):
     a = np.vstack([a, tail])
     B.both(f, K.limb(axis(a[:, 0]), a[:, 1:]), .034)
     if 'collar' in t:
-        # a band round the neck, leaning in to it
-        th = np.linspace(0, 2 * math.pi, 49)[:-1]
-        ring = seam(sex, t, th)
-        axis_lo, axis_hi = n + (0, -.06, .012), n + (0, .09, .020)
+        # A band round the neck, wider at its foot: a shirt's leaf folded over it, a coat's collar, a zipped one standing.
         rr = (.064 if m else .055) + t['wide']
-        f.add(K.limb([axis_lo, n + (0, .02, .016), axis_hi], [[rr * 1.06, rr * 1.10, rr], [rr, rr, rr * .97], [rr * .96, rr * .96, rr * .93]]), .012 if not t.get('hood') else .03)
+        foot = collar_foot(t)
+        f.add(K.limb([n + (0, -.062, .012), n + (0, -.02, .013), n + (0, .03, .016), n + (0, .09, .020)],
+                     [[rr + foot] * 3, [rr + foot * .9] * 3, [rr + .001] * 3, [rr - .003] * 3]), .010 if not t.get('hood') else .03)
     if t.get('hood'):
         # the hood, down on the back: a soft roll round the neck and a bag behind
         w = .052 if m else .048
@@ -275,12 +330,8 @@ def top_planes(sex, kind):
         s = seam(sex, t, th)
         out = np.linalg.norm(p[:, [0, 2]] - [0, n[2] + .010], axis=1) - np.linalg.norm(s[:, [0, 2]] - [0, n[2] + .010], axis=1)
         if 'collar' in t:
-            c = np.cos(th)
-            high = t['collar'][0] * (.5 - .5 * c) + t['collar'][1] * (.5 + .5 * c)
-            if t.get('hood'):
-                high = high * .9
-            return np.where((p[:, 1] > n[1] - .10) & (out < .035), p[:, 1] - s[:, 1] - high, -1)
-        return np.where((p[:, 1] > n[1] - .20) & (np.abs(p[:, 0]) < .16), -out, -1)
+            return np.where((p[:, 1] > n[1] - .10) & (out < .035), p[:, 1] - s[:, 1] - collar(t, th), -1)
+        return np.where((p[:, 1] > n[1] - .20) & (np.abs(p[:, 0]) < .16), np.minimum(-out, p[:, 1] - s[:, 1] + .006), -1)
     return [edge, cuff, neck]
 
 
@@ -309,8 +360,8 @@ def top(sex, kind, body, h=.0085, frames=34):
 
 #: girths (m) at thigh, knee and hem; how high over the ground the hem hangs; room at the seat; spare cloth, stiffness
 TROUSERS = {
-    'm:slacks': ((.620, .450, .390), .046, .014, .002, 2.6, 7.0), 'm:jeans': ((.590, .425, .385), .036, .010, .010, 2.6, 10.0), 'm:wide': ((.690, .590, .560), .038, .016, .003, 2.2, 5.0),
-    'w:slim': ((.545, .370, .300), .060, .007, .010, 2.2, 5.0), 'w:flow': ((.690, .720, .780), .045, .014, .004, 1.6, 1.6),
+    'm:slacks': ((.620, .450, .400), .052, .014, .000, 7.0, 8.0), 'm:jeans': ((.590, .430, .400), .046, .010, .006, 6.0, 10.0), 'm:wide': ((.690, .600, .580), .046, .016, .000, 6.0, 6.0),
+    'w:slim': ((.545, .370, .310), .078, .007, .004, 6.0, 6.0), 'w:flow': ((.690, .720, .780), .050, .014, .001, 4.0, 1.8),
 }
 
 
@@ -330,12 +381,12 @@ def trousers(sex, kind, body, h=.0085, frames=36):
     crotch = j['hip'][1] - .085
     f.cut((lambda x, y, z: np.maximum(np.abs(x) - .0045, y - crotch) + 0 * z, (-.01, -.1, -.3), (.01, crotch, .3)), .004)
     v, q = shell(f, [lambda p: p[:, 1] - top, lambda p: low - p[:, 1]])
-    return drape(v, q, body, K.step(top - .07, top - .02, v[:, 1]), frames, grow, stiff, bend, .3), q
+    return drape(v, q, body, K.step(top - .07, top - .02, v[:, 1]), frames, grow, stiff, bend, .16), q
 
 
 #: half width, front and back at waist, hip and hem; the hem's height; pleats round it and how deep; stiffness
 SKIRTS = {
-    'w:flare': ((.128, .094, -.084), (.176, .104, -.146), (.265, .205, -.225), .330, 0, 0, 1.0, 1.4, .004),
+    'w:flare': ((.128, .094, -.084), (.182, .112, -.150), (.300, .240, -.255), .340, 9, .034, 1.0, 1.6, .002),
     'w:tight': ((.128, .094, -.084), (.176, .102, -.144), (.172, .112, -.140), .480, 0, 0, 2.2, 6.0, .002),
     'w:pleats': ((.128, .094, -.084), (.178, .108, -.148), (.225, .170, -.190), .500, 24, .012, 1.6, 4.0, .000),
     'w:long': ((.128, .094, -.084), (.180, .112, -.152), (.250, .200, -.215), .190, 14, .010, .9, .9, .004),

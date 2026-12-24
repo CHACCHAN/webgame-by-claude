@@ -1,0 +1,144 @@
+/**
+ * The people's file (`public/models/people/people.bin`, made by `tools/blender/people/people.py`) as the drawing needs it.
+ * Everybody is made of the same tubes (head, hair, trunk, sleeves, hands, trousers, skirt, shoes, bag …), so one list of
+ * triangles a level draws any figure; which shape lies in a slot is a number of the person's look (`looks.ts`), and the
+ * places of all shapes stand in one texture. No renderer here: `PeopleView.ts` makes textures and meshes of it.
+ */
+
+export const LEVELS = 4;
+/** the slots a look fills, in the order of its texels; the two hands are the same shapes, left and right */
+export const SLOTS = ['head', 'hair', 'top', 'hand_l', 'hand_r', 'bottom', 'skirt', 'shoes', 'bag', 'face', 'thing'] as const;
+export type Slot = (typeof SLOTS)[number];
+export type Sex = 'm' | 'w';
+/** texels a row of the texture of places */
+export const WIDE = 1024;
+/** numbers a vertex: where its place stands (of shape 0), how far on the next shape's is, its slot, its side; its place on its square, the square's row */
+export const STRIDE = 8;
+
+interface Header {
+  atlas: [number, number];
+  step: number;
+  clip: [number, number];
+  body: number;
+  arm: number;
+  head: number;
+  tubes: { name: string; slot: string; mirrored: boolean; flip: number; rings: number[]; columns: number[]; v: number[][] }[];
+  slots: string[];
+  shapes: Record<string, string[]>;
+  squares: Record<string, Record<string, [number, number, number, number]>[]>;
+  figures: Record<Sex, { high: number; eye: number; grip: [number, number, number] }>;
+  clips: { sex: Sex; name: string; stride: number; speed: number; at: number }[];
+  overs: { sex: Sex; part: 'arm' | 'head'; name: string; at: number }[];
+  blocks: { name: string; type: string; at: number; count: number; of: number }[];
+}
+
+export interface Clip {
+  /** m a cycle takes one on (0: on the spot), and the speed it was made for */
+  stride: number;
+  speed: number;
+  /** its first column in the texture of the clips */
+  at: number;
+}
+
+export interface Figures {
+  atlas: [number, number];
+  /** every shape's vertices (two texels each), then the squares of the atlas: RGBA, `WIDE` a row */
+  places: Float32Array;
+  rows: number;
+  /** per level the vertices (`STRIDE` numbers each) and the triangles */
+  levels: { vertices: Float32Array; index: Uint32Array }[];
+  /** half floats, RGBA: a column a row of a bone's matrix, a row a frame (the first once more at the end) */
+  clips: Uint16Array;
+  columns: number;
+  frames: number;
+  /** columns from a clip's first to its left arm's; to its right arm's; to its head's */
+  arms: number;
+  right: number;
+  neck: number;
+  clip(sex: Sex, name: string): Clip;
+  /** the column of what an arm (both sides one after the other) or a head does whatever the legs do */
+  over(sex: Sex, part: 'arm' | 'head', name: string): number;
+  /** a shape's number in its slot (0 = nothing) */
+  shape(slot: Slot, name: string): number;
+  figures: Header['figures'];
+}
+
+const store = (slot: string) => (slot === 'hand_l' || slot === 'hand_r' ? 'hand' : slot);
+
+export function readFigures(bytes: Uint8Array): Figures {
+  const long = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + long))) as Header, from = bytes.byteOffset + 4 + long;
+  const raw = (name: string) => {
+    const b = h.blocks.find((q) => q.name === name);
+    if (!b) throw new Error(`people.bin: no ${name}`);
+    const at = from + b.at, make = { i2: Int16Array, u2: Uint16Array, f2: Uint16Array, i1: Int8Array, u1: Uint8Array }[b.type];
+    if (!make) throw new Error(`people.bin: ${name} of type ${b.type}`);
+    // (the file may lie at any byte of its buffer)
+    return new make(bytes.buffer.slice(at, at + b.count * make.BYTES_PER_ELEMENT));
+  };
+  // ---- where everything lies: level by level, slot by slot, shape by shape (one more in front: nothing)
+  const tubes = h.tubes, of = (slot: string) => tubes.filter((t) => t.slot === slot), size = (t: Header['tubes'][number], l: number) => t.rings[l] * (t.columns[l] + 1);
+  const start: Record<string, number>[] = [], many: Record<string, number>[] = [];
+  let total = 0;
+  for (let l = 0; l < LEVELS; l++) {
+    (start[l] = {}), (many[l] = {});
+    for (const slot of h.slots) {
+      const n = of(slot).reduce((s, t) => s + size(t, l), 0);
+      (start[l][slot] = total), (many[l][slot] = n);
+      total += n * (h.shapes[slot].length + 1);
+    }
+  }
+  // the squares: per tube a row of as many texels as its slot has shapes (and nothing)
+  const squareAt: Record<string, number> = {};
+  let end = total * 2;
+  for (const t of tubes) (squareAt[t.name] = end), (end += h.shapes[t.slot].length + 1);
+  const rows = Math.ceil(end / WIDE), places = new Float32Array(rows * WIDE * 4);
+  for (let l = 0; l < LEVELS; l++) {
+    const p = raw(`place${l}`), n = raw(`normal${l}`), b = raw(`bones${l}`), c = raw(`class${l}`), w = raw(`share${l}`), all = p.length / 3;
+    let i = 0;
+    for (const slot of h.slots) for (let s = 1; s <= h.shapes[slot].length; s++) for (let k = 0; k < many[l][slot]; k++, i++) {
+      const o = 8 * (start[l][slot] + s * many[l][slot] + k);
+      for (let q = 0; q < 3; q++) places[o + q] = p[q * all + i] / h.step;
+      places[o + 3] = b[i] + 32768 * c[i];
+      (places[o + 4] = n[i] / 127), (places[o + 5] = n[all + i] / 127), (places[o + 6] = w[i] / 255), (places[o + 7] = w[all + i] / 255);
+    }
+    if (i !== all) throw new Error(`people.bin: level ${l} has ${all} vertices, not ${i}`);
+  }
+  for (const t of tubes) h.squares[t.slot].forEach((q, i) => q[t.name] && places.set(q[t.name], 4 * (squareAt[t.name] + i + 1)));
+  // ---- one list of triangles a level
+  const levels = Array.from({ length: LEVELS }, (_, l) => {
+    const vertices: number[] = [], index: number[] = [];
+    for (const [slotNo, slot] of SLOTS.entries()) {
+      const name = store(slot);
+      let inside = 0;
+      for (const t of of(name)) {
+        const n = size(t, l), sides = !t.mirrored ? [1] : slot === 'hand_l' ? [1] : slot === 'hand_r' ? [-1] : [1, -1], columns = t.columns[l] + 1;
+        for (const side of sides) {
+          const first = vertices.length / STRIDE;
+          for (let r = 0; r < t.rings[l]; r++) for (let c = 0; c < columns; c++) vertices.push(start[l][name] + inside + r * columns + c, many[l][name], slotNo, side, c / t.columns[l], t.v[l][r], squareAt[t.name], 0);
+          for (let r = 0; r + 1 < t.rings[l]; r++) for (let c = 0; c + 1 < columns; c++) {
+            const a = first + r * columns + c, b = a + 1, d = a + columns, e = d + 1;
+            if (t.flip * side > 0) index.push(a, b, e, a, e, d);
+            else index.push(a, e, b, a, d, e);
+          }
+        }
+        inside += n;
+      }
+    }
+    return { vertices: new Float32Array(vertices), index: new Uint32Array(index) };
+  });
+  const find = <T>(list: readonly T[], is: (q: T) => boolean, what: string) => {
+    const q = list.find(is);
+    if (!q) throw new Error(`people.bin: no ${what}`);
+    return q;
+  };
+  return {
+    atlas: h.atlas, places, rows, levels, clips: raw('clips') as Uint16Array, columns: h.clip[0], frames: h.clip[1], arms: 3 * h.body, right: 3 * h.arm, neck: 3 * (h.body + 2 * h.arm), figures: h.figures,
+    clip: (sex, name) => find(h.clips, (q) => q.sex === sex && q.name === name, `clip ${sex} ${name}`),
+    over: (sex, part, name) => find(h.overs, (q) => q.sex === sex && q.part === part && q.name === name, `${part} ${sex} ${name}`).at,
+    shape: (slot, name) => {
+      const i = h.shapes[store(slot)].indexOf(name);
+      if (i < 0) throw new Error(`people.bin: no ${slot} ${name}`);
+      return i + 1;
+    },
+  };
+}
