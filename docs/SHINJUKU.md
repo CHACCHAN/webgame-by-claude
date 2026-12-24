@@ -281,3 +281,82 @@ stops yet.
    `QUALITY=medium`, `COST=1`, `QUERY='?webgl=1'`, `PICK='x,y'` = which mesh and place is behind that pixel), from the road and from above, and drive it (`tools/city/drive.ts`).
    Views from the driver's seat in the proper lane of a street, by its name: `npx tsx tools/city/eyes.ts '<label>:靖国通り@x,z>x,z' …`
    (`--names=60` lists the names) → JSON for `VIEWS=@<file>`.
+
+## 5. The loose things of the streets
+
+Bicycles, boards before shops, lit stands, banners, plants, beer crates, barrels, refuse under its net, cones, rubber
+poles, umbrella stands: 21 kinds that stand about and can be knocked over (`src/game/city/things/`). **They are behind
+the release switch `citythings`** (`release.ts`, `config/game.php`; off until the owner has seen
+`docs/visuals/city/things-sheet.jpg` and `things-streets.jpg`): without it a tile holds not a byte of them and nothing
+is loaded, built or drawn. A check build has them with `VITE_CITYTHINGS=1 npm run build`, a tool or a test with
+`CITYTHINGS=1`; the workers are told with their greeting (`Hello.strewn`), `buildNear` takes it as its last argument. At
+quality low there are none.
+
+**Which** (`kinds.ts`: size and weight of each, and where the figures are from). What the ward's streets show; each is
+as large and as heavy as a real one. **Where** (`strew.ts`, in the tiles' workers, from the survey and dice that belong
+to the place: the same for everybody). While the houses are built they tell what is before them (`spots.ts`: doors,
+panes, gates, stairs, places for cars, machines). A thing stands on private ground or reaches at most 0.9 m out from a
+wall; on a pavement else only in the 1.2 m behind the kerb where the poles are, so the middle is free for those who
+walk; in a lane without a pavement it stands up to 0.62 m out on the road, if a car still gets past. Never on tactile
+paving, a crossing or the pavement before it, never before a door, a gate, a garage, a stair, a machine or a stop, never
+on ground steeper than 13 %, never through a wall, a pole, a fence or another thing (`Room`), never where one of the
+town's cars stands parked (`Things.parked`). The time of day and the weather switch groups on and off, a lower quality
+leaves some out: a thing is never somewhere else. Refuse is out in the morning only (a few heaps by night where the bars
+are); of the boards most are out in the evening; in the rain few are, the banners are taken in and umbrella stands put out.
+
+What stands on a tile (128 m × 128 m), morning / night / rain (pack 51c705b5b347): 歌舞伎町 161 / 146 / 156, 神楽坂
+143 / 125 / 134, 荒木町 139 / 121 / 124, 矢来町 127 / 114 / 115, 高田馬場 116 / 103 / 107, 北新宿 114 / 103 / 104, 新宿
+109 / 99 / 103, 百人町 95 / 84 / 86, 大久保 83 / 78 / 79, 西早稲田 81 / 70 / 71, 四谷 72 / 61 / 64, 西新宿 71 / 63 / 66;
+on the average of all 1,868 tiles with houses 84 / 75 / 77. On 100 m of a street: 神楽坂通り 49 / 44 / 46, 大久保通り
+21 / 18 / 19, 中井通り 22 / 19 / 19, 早稲田通り 20 / 16 / 17, 新宿通り 15 / 13 / 14, 明治通り 11 / 9 / 10, 靖国通り 8 / 6 / 7,
+議事堂通り 3 / 3 / 3 (a divided avenue counts for each of its carriageways). In the whole ward about 170,000 (quality high
+shows 88 % of them, medium 62 %), a third of them bicycles, a third plants. Most stand round (−627, 627): some 2,900
+within 142 m.
+
+`CITYTHINGS=1 npx tsx tools/city/things.ts --every=1` counts them by quarter, `… things.ts 靖国通り 大久保通り` along streets.
+
+**How they are drawn** (`Things.ts`, `ThingsView.ts`, `shapes.ts`). All shapes lie in one table of corners, in pieces of
+32 triangles; a thing is a record of 16 numbers in a texture; a frame's picture is a list of (thing, piece). So whatever
+stands about is three draw calls: what is solid, what is thinner than a pixel or lets light through (spokes, wire, nets:
+blended, a cut-out of them flickers) and the dark on the ground; and one in every shadow map. No mesh, material, texture or
+light per thing or per tile, nothing made while driving; three levels of detail; small ones go from 45 m, tall ones at
+110 m, pixel by pixel. A tile's things have records only while it is within 122 m (`ENTER`, `LEAVE`;
+`cityThingsView.test.ts` holds the densest place against `MOST_THINGS`, `MOST_DRAWN`, `MOST_CAST`). They take the light
+of their place as the street furniture does. A lit stand shines as the signs on the houses do (`FACADE.sign`); its light
+on the pavement is worked into the tile's light map as theirs is, and stays there when the stand has fallen. The street
+lamps have no shadow maps of what is loose: the ground under a thing is darkened by a soft patch, and by its shade in
+the light of the one lamp that lights its place most (`ThingsView.dark`; height and density of each kind in `UNDER`,
+`Things.ts`). They are not in the cars' mirror images.
+
+**Knocked over** (`Shoves.ts`, on Rapier's bodies in the town's own world; its header says why it is made as it is). A
+vehicle never meets a thing with its own body, it would ride up on it or jam: every vehicle pushes a *blade* before it,
+a kinematic body round as its nose, that meets nothing but things (`GROUP_THING`), and what that costs is taken off the
+player's own speed, at most 1.6 m/s at a time. A cone is not felt, a row of bicycles is. Things within reach of a
+vehicle (≤ 64 at once, only near one) have a body that waits outside the physics (disabled, not asleep) and becomes part
+of it in the step in which something touches it; what falls against the next one starts that too. What a vehicle pushes
+along for longer goes under it. Rubber poles bend and come up again. Other players' vehicles and the town's own cars
+knock things over as well, within 45 m of the player. **Nothing of it is sent:** what lies on one's own screen is one's
+own, and it stands again once its place and the place where it lies have been out of sight for 14 s. In the photo mode
+and in a pause everything stands still. What is heard (`knocks.ts`: short knocks by material, worked out, no recordings)
+goes through the effects' bus under the vehicle's own sound.
+
+What a vehicle loses (`cityShoves.test.ts` holds the bounds): a car of 1.5 t at 12 m/s 0.04 m/s to a cone, 0.2 to a
+bicycle; to twelve bicycles abreast 0.5 m/s at 6 as at 15 m/s, a motorcycle 0.3 to 0.5, a train or a tank less than 0.1;
+to a row of twelve it meets end on at 10 m/s the car 1.6, the motorcycle 3.3 in all. No vehicle tilts, jams or is
+stopped, at Mach 1 neither. Loudest quarter second from the chase camera, dB(A): refuse bags −37, a cone −34, a bicycle
+−34, crates −33, a lit stand −32, twelve bicycles at 50 km/h −27, under the car's own −23 to −25 under power.
+
+What it costs (12-25, RX 5700 XT, ultra, 1920 × 1080, five dense streets, the things there and gone in turn): 0.2 to
+0.5 ms of a frame's 6 to 10 ms on the graphics card. On the page, timed where it is done: 0.1 to 0.35 ms for the list of
+what is in the picture, 0.3 to 0.7 ms for the four to six draw calls, on a machine with twenty other jobs, where every
+draw call took 70 to 110 µs instead of 30; while twelve bicycles fall at once each step of the physics takes 0.55 ms
+longer there. (A profile that finds more under their first draw call has the town's shadow maps in it: three.js draws
+those inside whichever call comes first.) 1.5 MB are fetched with the town, not before; a worker's first tiles take 4 %
+longer.
+
+**After a change.** Of a shape: `BLENDER=<bin> node tools/blender-models.cjs things` (`tools/blender/things/`). Of a
+picture: `FONTS=<dir> node tools/city/things-atlas.cjs`. Of a sound: `npx tsx tools/city/knocks-wav.ts [<dir>]`, against
+the figures of `tools/rain-mix.ts`. Of where they stand: `cityThings.test.ts`, `things.ts`. Of what vehicles do:
+`cityShoves.test.ts`. Look at it with `node tools/city/things-sheet.cjs kinds|streets <out.jpg> [<views.json>]` on a
+build that has them. Live: `game.city.things.count`, `.shoves.count`, `.tune` (how dark, how bright a lit stand, the
+wind).
