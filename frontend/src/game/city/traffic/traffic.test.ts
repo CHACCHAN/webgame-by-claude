@@ -456,7 +456,7 @@ describe('a hit', () => {
     };
     (was = MODE.time), (hits = 0), go(0.2);
     expect(c.body).not.toBe(null);
-    (A.traffic as unknown as { knock(c: Car, vx: number, vz: number, w: number, force: number): void }).knock(c, Math.sin(c.heading) * c.v, Math.cos(c.heading) * c.v, 0, 1.2);
+    (A.traffic as unknown as { knock(c: Car, vx: number, vz: number, w: number, force: number): void }).knock(c, Math.sin(c.heading) * 16, Math.cos(c.heading) * 16, 0, 1.2);
     go(12);
     expect(hits).toBe(1);
     expect(c.mode).not.toBe(MODE.loose);

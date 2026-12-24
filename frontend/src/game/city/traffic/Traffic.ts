@@ -789,11 +789,11 @@ export class Traffic {
     const b = c.body;
     if (b) (b.armed = false), (b.push = 0), b.collider.setCollisionGroups(DRIVEN);
   }
-  /** Back onto its line from where it stands, if that is near. */
+  /** Back onto its line from where it stands, if that is near (locked wheels carry it over 20 m on from where it was hit). */
   private resume(c: Car) {
     const half = c.build.nose;
     let best = 1e9, o = 0;
-    for (let s = c.o - 12; s <= c.o + 12; s += 0.4) {
+    for (let s = c.o - 12; s <= c.o + 28; s += 0.4) {
       this.at(c, s - half);
       const d = Math.hypot(this.px - c.x, this.pz - c.z);
       if (d < best) (best = d), (o = s);
