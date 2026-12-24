@@ -2,7 +2,7 @@
 // The middle ones are wide, with pavements, and meet at signals with four crossings; the second ones are lanes nobody
 // drives through; the fourth ones have traffic and no pavement. On the pavements stand lamps, a rail, a hedge, a bus stop
 // and the stairs of the underground.
-import { KIND, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, TILE, USE, emptyTile, type Border, type Controller, type Roads, type Sheet, type Street, type Tile } from '../format';
+import { KIND, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, TILE, USE, emptyTile, type Border, type CityIndex, type Controller, type Roads, type Sheet, type Street, type Tile } from '../format';
 
 /** by line of the grid: ROAD, half the carriageway, the pavement on either side (m) */
 export const LINES = [
@@ -40,7 +40,7 @@ function block(p: number, q: number): Tile {
   return t;
 }
 
-export function village(): { sheet: (i: number, j: number) => Sheet | null; roads: Roads; index: { towns: { name: string }[]; places: [] } } {
+export function village(): { sheet: (i: number, j: number) => Sheet | null; roads: Roads; index: Pick<CityIndex, 'towns' | 'places'> } {
   const tiles = Array.from({ length: PER * PER }, (_, k) => block(k % PER, Math.floor(k / PER)));
   const at = (x: number, z: number): [Tile, number, number] => {
     const p = Math.min(PER - 1, Math.floor(x / TILE)), q = Math.min(PER - 1, Math.floor(z / TILE));
@@ -89,6 +89,6 @@ export function village(): { sheet: (i: number, j: number) => Sheet | null; road
   return {
     sheet: (i, j) => (i || j ? null : s),
     roads: { nodes, streets, controllers: [{ cycle: 60, offset: 0, split: 0.5 }, { cycle: 70, offset: 0, split: 0.5 }] as Controller[], names: [''] } as unknown as Roads,
-    index: { towns: [{ name: '歌舞伎町一丁目' }], places: [] },
+    index: { towns: [{ name: '歌舞伎町一丁目', x: MIDDLE, z: MIDDLE, r: SHEET }], places: [] },
   };
 }
