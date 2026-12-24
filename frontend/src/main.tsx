@@ -18,18 +18,14 @@ import './ui/theme/roam.css';
 import './ui/theme/photo.css';
 import { App } from './App';
 import { initAccount } from './store/account';
+import { useApp } from './store/app';
+import { loadAnew } from './ui/loadAnew';
 
 // A deploy replaces the hashed files: a game opened before it then asks for a chunk (a model loader, the audio) that
-// is gone. Load the new build instead of failing; not twice within a minute (a second failure is something else).
+// is gone. Load the new build instead of failing (`loadAnew`), but not over a drive.
 window.addEventListener('vite:preloadError', (e) => {
-  try {
-    if (Date.now() - Number(sessionStorage.getItem('touge-reloaded') ?? 0) < 60_000) return;
-    sessionStorage.setItem('touge-reloaded', String(Date.now()));
-  } catch {
-    return;
-  }
-  e.preventDefault();
-  location.reload();
+  const { screen } = useApp.getState();
+  if (screen !== 'race' && screen !== 'roam' && loadAnew()) e.preventDefault();
 });
 
 // who plays (a member logged in through Authentik, or a guest): asked while the game loads

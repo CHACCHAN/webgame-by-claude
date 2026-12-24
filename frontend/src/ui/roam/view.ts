@@ -33,9 +33,11 @@ interface RoamUi {
   driven: { carId: CarId; color: string | null } | null;
   /** why the town could not be entered */
   failed: string | null;
+  /** the battle whose card, waiting for the others' times, was closed: its result comes as a line */
+  putAway: number | null;
 }
 
-export const useRoamUi = create<RoamUi>(() => ({ panel: 'none', feed: [], name: null, accepts: true, inside: false, driven: null, failed: null }));
+export const useRoamUi = create<RoamUi>(() => ({ panel: 'none', feed: [], name: null, accepts: true, inside: false, driven: null, failed: null, putAway: null }));
 
 /** phrases over the vehicles: who said what, until when (`performance.now()` ms) */
 export const said = new Map<number, { text: string; until: number }>();

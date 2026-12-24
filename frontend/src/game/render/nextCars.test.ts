@@ -75,7 +75,8 @@ describe.each([...NEXT_CARS] as RoadCarId[])('the remodelled %s', (id) => {
       expect(a.x).toBeCloseTo(-b.x, 2);
       expect(a.y).toBeCloseTo(b.y, 2);
       expect(a.z).toBeCloseTo(b.z, 2);
-      for (const p of next[which]) expect(Math.min(...now[which].map((q) => q.distanceTo(p))), which).toBeLessThan(0.2);
+      // (a lamp that turns round the corner as the real one does has its middle further forward: the U9's tail lamps, 23 cm)
+      for (const p of next[which]) expect(Math.min(...now[which].map((q) => q.distanceTo(p))), which).toBeLessThan(0.25);
     }
   });
 

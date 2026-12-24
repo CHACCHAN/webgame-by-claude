@@ -1,10 +1,11 @@
 import { gameHolder } from '../GameCanvas';
 import type { Game } from '../../game/Game';
 import type { RoamDrive } from '../../game/roam/RoamDrive';
-import type { RoamEvent } from '../../game/roam/RoamSession';
+import { underWay, type RoamEvent } from '../../game/roam/RoamSession';
 import { FLASH, flashTime } from '../../game/roam/flash';
 import { ROAM_PHRASES } from '../../game/roam/phrases';
 import { pieceAfter, pieceOf, type Piece } from '../../game/roam/stereo';
+import { OTHER_FORMAT } from '../../game/city/format';
 import { RoamTown } from '../../game/roam/RoamTown';
 import { COLORS } from '../../game/vehicle/paints';
 import { CAR_SPECS, type CarId } from '../../game/vehicle/carSpecs';
@@ -16,6 +17,7 @@ import { leaveRoom, useOnline } from '../../store/online';
 import { backToCity, cameFromCity, enterRoam, goToCourseBattle, leaveRoam, onRoam, roam, roamNet, roamServerNow, seatToReturnTo, useRoam } from '../../store/roam';
 import { currentCourseId, useSettings } from '../../store/settings';
 import { formatTime } from '../format';
+import { loadAnew } from '../loadAnew';
 import { preloadCluster } from '../hud/meters/VehicleCluster';
 import { sfx } from '../sfx';
 import { said, tell, useRoamUi, wholePanel, type RoamPanel } from './view';
@@ -63,8 +65,22 @@ function joinDrive(drive: RoamDrive) {
   drive.onHome = (ms) => void roam.finish(ms);
   drive.onArrive = (name) => (tell('found', `目的地に到着：${name}`), sfx.confirm());
   drive.handsOff = handsOff(useRoamUi.getState().panel);
-  const s = useRoam.getState();
+  const s = useRoam.getState(), stream = gameHolder.game?.city?.stream;
   drive.setBattle(s.battle, s.selfId ?? -1);
+  // (asked for again every few seconds, wherever something is missing round the player)
+  let before = -Infinity;
+  if (stream) stream.onOutdated = () => {
+    if (performance.now() - before < 20_000) return;
+    before = performance.now();
+    tell('alert', 'ゲームが更新されました。この先の街はまだ読み込めません。メニューから街を出ると、新しい版を読み込みます', null, 'update');
+  };
+}
+
+/** The game was updated while this page was open: what the town still needs is not for it. The page is loaded anew; false: that did not help. */
+function updated(): boolean {
+  if (!loadAnew(1800)) return false;
+  useApp.getState().set({ loading: { progress: 0, label: 'ゲームが更新されました。新しい版を読み込んでいます' } });
+  return true;
 }
 
 // ---------------------------------------------------------------- what is heard of the town
@@ -107,6 +123,33 @@ export async function giveUp() {
   if (await roam.retire()) tell('news', '対戦をリタイアしました');
 }
 
+/** one is home, or out: a card shows the times there are, until it is closed */
+export function cardShown(): boolean {
+  const { battle, selfId } = useRoam.getState();
+  return !!battle && !underWay(battle, selfId) && battle.id !== useRoamUi.getState().putAway;
+}
+/** 閉じる: a result, or the wait for the others' times (they come as a line then). */
+export function closeCard() {
+  const { battle } = useRoam.getState();
+  if (battle?.status === 'racing') useRoamUi.setState({ putAway: battle.id });
+  else roam.dismiss();
+}
+
+/** how a battle ended, in a line */
+function resultOf(b: RoamBattle, self: number | null) {
+  const place = b.racers.find((r) => r.id === self)?.place, first = b.racers.find((r) => r.place === 1), time = first?.finish_ms;
+  if (!first || time == null) return '対戦結果：成立しませんでした';
+  return place === 1 ? `対戦結果：勝利　${formatTime(time)}` : `対戦結果：${place ? `${place}位` : 'リタイア'}　1位は ${first.name}　${formatTime(time)}`;
+}
+
+/** フォトモード: not with somebody waiting for an answer, beside one in a battle, or in the dark of a jump. */
+export function takePhoto() {
+  const { asking, asked, battle } = useRoam.getState(), hud = gameHolder.game?.roam?.hud;
+  if (asking || asked || (battle && battle.id !== useRoamUi.getState().putAway) || hud?.race || hud?.fade) return sfx.deny();
+  sfx.confirm();
+  openPanel('photo');
+}
+
 function settled(c: RoamChallenge, self: number | null) {
   const audio = gameHolder.game?.audio, mine = c.from === self, asker = nameOf(c.from)?.name ?? '相手';
   flashed(c);
@@ -140,7 +183,15 @@ function hear(e: RoamEvent) {
       return;
     case 'settled':
       return settled(e.challenge, self);
+    case 'result': {
+      const { battle } = useRoam.getState(), shown = battle?.id === e.battle.id;
+      // (its card says it, unless that was closed, or another battle has begun meanwhile)
+      if (shown && useRoamUi.getState().putAway !== battle!.id) return;
+      if (shown) roam.dismiss();
+      return tell('battle', resultOf(e.battle, self));
+    }
     case 'battle':
+      useRoamUi.setState({ putAway: null });
       closePanel();
       // (one's own request was still open when one went to change: the others see the vehicle one had then)
       if (useRoamUi.getState().inside) keepVehicle();
@@ -212,25 +263,40 @@ export const nameAsked = () => {
   return a.known && !a.member && !loadPlayer() && useRoamUi.getState().name === null;
 };
 
-let loading: Promise<boolean> | null = null;
+/** why the town did not come, in the game's own words (what it has none for is on the console) */
+function whyNot(e: unknown) {
+  const why = e instanceof Error ? e.message : String(e), status = /: (\d{3})$/.exec(why)?.[1];
+  if (why === OTHER_FORMAT) return 'ゲームと街のデータの版が合いません。しばらく待ってから、ページを読み込み直してください';
+  if (e instanceof TypeError) return 'サーバーに接続できません';
+  return /[ぁ-ん]/.test(why) ? why : `データを受け取れませんでした${status ? `（${status}）` : ''}`;
+}
 
-/** The town built behind its loading screen; false: its files could not be had (`failed` says why). */
+let loading: Promise<boolean> | null = null;
+/** calls the town that is on its way off */
+let callOff: AbortController | null = null;
+
+/** The town built behind its loading screen; false: its files could not be had (`failed` says why), or it was called off. */
 function loadTown(): Promise<boolean> {
   return (loading ??= (async () => {
-    const game = gameHolder.game!;
+    const game = gameHolder.game!, { signal } = (callOff = new AbortController());
     try {
-      await game.switchCourse(CITY);
+      await game.switchCourse(CITY, signal);
+      if (signal.aborted) return false;
       const city = game.city;
       if (!city) throw new Error('街のデータがありません');
       const town = RoamTown.of(city.files);
       // (the goals of the sprints are looked for in the network once, a fifth of a second: here, not on the road)
       void town.planner.goals;
+      // (those of whoever plays now: after a logout it is a guest's page, with nothing found)
+      game.roamMemory.found.clear();
       for (const id of loadFound(CITY)) game.roamMemory.found.add(id);
       return true;
     } catch (e) {
+      if (signal.aborted) return false;
       console.error('the town could not be loaded', e);
-      // (a request nobody answered: each browser has its own English words for it)
-      useRoamUi.setState({ failed: e instanceof TypeError ? 'サーバーに接続できません' : e instanceof Error ? e.message : String(e) });
+      const other = e instanceof Error && e.message === OTHER_FORMAT;
+      if ((other || game.city?.stream.failed) && updated()) return false;
+      useRoamUi.setState({ failed: whyNot(e) });
       return false;
     } finally {
       loading = null;
@@ -323,18 +389,22 @@ export function keepVehicle() {
   void driveOff();
 }
 
-/** Out of the town, back to the mode list. */
+/** Out of the town, back to the mode list; also from its loading screen, however far it has come. */
 export async function closeTown() {
   const app = useApp.getState(), game = gameHolder.game;
   leaveRoam();
   said.clear();
   told.clear();
   seen.clear();
-  useRoamUi.setState({ panel: 'none', feed: [], inside: false, driven: null });
+  useRoamUi.setState({ panel: 'none', feed: [], inside: false, driven: null, putAway: null });
   if (!game) return;
   game.input.panel = false;
-  app.set({ loading: { progress: 0, label: '' } });
+  app.set({ loading: { progress: 0, label: '街を出ています' } });
   app.go('loading');
+  // (a town still on its way: the next world may begin only when that load has come to its end)
+  callOff?.abort();
+  await loading;
+  if (game.city?.stream.outdated && updated()) return;
   try {
     await game.switchCourse(currentCourseId());
     game.startAttract();
@@ -370,6 +440,8 @@ export async function returnToTown() {
   onward = async () => {
     const { carId } = useApp.getState(), color = paintOf(carId, useApp.getState().carColor);
     await ready(game, carId, color);
+    // (the way out was taken meanwhile)
+    if (useApp.getState().screen !== 'roamLoad') return;
     game.startRoam({ carId, color, at: whereLeft(game, carId) });
     useRoamUi.setState({ driven: { carId, color: color ?? null } });
     void backToCity(useRoamUi.getState().accepts);

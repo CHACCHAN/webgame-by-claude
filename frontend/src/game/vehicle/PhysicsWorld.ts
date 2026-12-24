@@ -11,6 +11,8 @@ export const GROUP_WALL = 0x0002;
 export const GROUP_CAR = 0x0004;
 /** stand-ins for other players' cars in online races: they only touch real cars */
 export const GROUP_PROXY = 0x0008;
+/** the loose things of the town's streets: they meet the ground, walls, each other and what vehicles push before them (`city/things/Shoves.ts`), never a vehicle */
+export const GROUP_THING = 0x0010;
 export const groups = (membership: number, filter: number) => (membership << 16) | filter;
 
 let initPromise: Promise<void> | null = null;

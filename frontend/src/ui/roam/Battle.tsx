@@ -13,9 +13,10 @@ import { FocusFrame } from '../kit';
 import { CONDITIONS } from '../screens/RaceSetup';
 import { sfx } from '../sfx';
 import { hoverSelect } from '../useMenuInput';
-import { closePanel, takeOn } from './link';
+import { cardShown, closeCard, closePanel, takeOn } from './link';
 import { seatClass } from './marks';
 import { about, metres } from './units';
+import { useRoamUi } from './view';
 import { usePanelInput } from './usePanelInput';
 
 /** Battles in the free mode: asking for one, being asked, waiting for the answer, the result; and the phrases. */
@@ -102,19 +103,25 @@ export function AskingPlate() {
   );
 }
 
+/** in a battle, or before its card; not any more once that was closed */
+export function useInBattle() {
+  const id = useRoam((s) => s.battle?.id), away = useRoamUi((s) => s.putAway);
+  return id !== undefined && id !== away;
+}
+
 /** a result goes by itself after this (ms) */
 const RESULT_MS = 22_000;
 
-/** One's own race is over: who is still on the way, and in the end everybody's time. Driving goes on under it. */
+/** One's own race is over: who is still on the way, and in the end everybody's time. Driving goes on under it, and it can be closed. */
 export function ResultCard() {
-  const battle = useRoam((s) => s.battle), self = useRoam((s) => s.selfId);
+  const battle = useRoam((s) => s.battle), self = useRoam((s) => s.selfId), away = useRoamUi((s) => s.putAway);
   const mine = battle?.racers.find((r) => r.id === self), done = !!battle && battle.status !== 'racing', out = !!mine && (mine.finish_ms !== null || mine.retired);
   useEffect(() => {
     if (!done) return;
     const t = setTimeout(() => roam.dismiss(), RESULT_MS);
     return () => clearTimeout(t);
   }, [done, battle?.id]);
-  if (!battle || (!done && !out)) return null;
+  if (!battle || (!done && !out) || battle.id === away) return null;
   if (battle.status === 'void') {
     return (
       <div className="rm-card cut result void">
@@ -142,12 +149,12 @@ export function ResultCard() {
           </li>
         ))}
       </ol>
-      {done ? <Close /> : <div className="rc-act"><RunsOut until={battle.ends_at_ms} whole={Math.max(1, battle.ends_at_ms - battle.start_at_ms)} /></div>}
+      <Close>{!done && <RunsOut until={battle.ends_at_ms} whole={Math.max(1, battle.ends_at_ms - battle.start_at_ms)} />}</Close>
     </div>
   );
 }
 const ranked = (b: RoamBattle) => [...b.racers].sort((x, y) => (x.finish_ms ?? (x.retired ? 2e9 : 1e9)) - (y.finish_ms ?? (y.retired ? 2e9 : 1e9)));
-const Close = () => <div className="rc-act"><button type="button" className="cta small ghost" onClick={() => sayNo()}><kbd className="k-key">N</kbd><kbd className="k-pad pad">←</kbd>閉じる</button></div>;
+const Close = ({ children }: { children?: ReactNode }) => <div className="rc-act"><button type="button" className="cta small ghost" onClick={() => sayNo()}><kbd className="k-key">N</kbd><kbd className="k-pad pad">←</kbd>閉じる</button>{children}</div>;
 
 /** Y, the cross to the right, the button: what waits for a yes gets one. False: nothing does. */
 export function sayYes(): boolean {
@@ -157,12 +164,12 @@ export function sayYes(): boolean {
   void takeOn();
   return true;
 }
-/** N, the cross to the left, the button: a request declined, one's own taken back, a result put away. */
+/** N, the cross to the left, the button: a request declined, one's own taken back, a result or the wait for it put away. */
 export function sayNo(): boolean {
   const s = useRoam.getState();
   if (s.asked) return sfx.back(), void roam.answer(false), true;
   if (s.asking) return sfx.back(), void roam.withdraw(), true;
-  if (s.battle && s.battle.status !== 'racing') return sfx.back(), roam.dismiss(), true;
+  if (cardShown()) return sfx.back(), closeCard(), true;
   return false;
 }
 

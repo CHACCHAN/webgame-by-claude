@@ -165,6 +165,8 @@ export function cityLightFrom(atlas: LightAtlas) {
 export const cityGlow = (): N => streetLight(positionWorld, normalWorld).xyz;
 /** a city material's `aoNode`: the sky between the houses */
 export const citySky = (): N => max(streetLight(positionWorld, normalWorld).w, 0.02);
+/** both for level ground at a point: the light, the share of the sky */
+export const streetLightAt = (P: N): N => streetLight(P, vec3(0, 1, 0));
 /** 1 under the open sky, 0 in a tunnel: for what has the sky from the game's environment map whatever stands round it (the vehicles) */
 export const cityOpen = Fn(([P]: N[]) => {
   const out: N = float(1).toVar();

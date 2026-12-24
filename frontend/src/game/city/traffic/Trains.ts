@@ -109,7 +109,7 @@ class TrainMaterial extends MeshStandardNodeMaterial {
 function glareMaterial(places: THREE.Vector4[]) {
   const mat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide });
   mat.name = 'town-train-lamps';
-  const k: N = positionGeometry.z, lamp: N = (uniformArray(places) as N).element(int(more.w.mul(4).add(k).add(0.5))), front: N = step(k, 1.5);
+  const k: N = positionGeometry.z, lamp: N = (uniformArray(places).setName('townTrainLampAt') as N).element(int(more.w.mul(4).add(k).add(0.5))), front: N = step(k, 1.5);
   const P: N = at.xyz.add(turned(lamp.xyz)).toVar(), to: N = P.sub(cameraPosition).toVar(), ray: N = normalize(to).toVar(), dist: N = (cameraViewMatrix as N).mul(vec4(P, 1)).z.negate().toVar();
   // (a head lamp throws its light ahead: from the street under the bridge little of it is seen)
   const facing: N = smoothstep(0.1, 0.9, dot(fwd.xyz, ray.negate())), bright: N = mix(saturate(more.x.negate()).mul(level('glareTail')), saturate(more.x).mul(level('glareHead')), front).mul(facing);
