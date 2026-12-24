@@ -34,7 +34,7 @@ const CAR = process.env.CAR || 'r34';
 /** in the page: names every pass as it begins, and gathers the resolved times per name */
 function instrument() {
   const g = window.__game, r = g.renderer, b = r.backend;
-  const P = (window.__pass = { on: true, labels: new Map(), sum: {}, n: {}, order: [], frames: 0, tracked: !!b.trackTimestamp });
+  const P = (window.__pass = { on: true, labels: new Map(), sum: {}, n: {}, each: {}, order: [], frames: 0, tracked: !!b.trackTimestamp });
   const begin = b.beginRender.bind(b);
   let frame = '', seen = {};
   b.beginRender = (ctx) => {
@@ -57,6 +57,24 @@ function instrument() {
   let k = 0;
   const pool = () => b.timestampQueryPool.render;
   P.up = { sum: {}, n: 0 };
+  /** what the passes drawn since the last call took: summed, and (for perf-pair.cjs) each by itself */
+  P.gather = async () => {
+    await r.resolveTimestampsAsync('render');
+    for (const [uid, ms] of pool().timestamps) {
+      const label = P.labels.get(uid);
+      if (!label) continue;
+      P.labels.delete(uid);
+      if (!(label in P.sum)) {
+        P.sum[label] = 0;
+        P.n[label] = 0;
+        P.each[label] = [];
+        P.order.push(label);
+      }
+      P.sum[label] += ms;
+      P.n[label]++;
+      P.each[label].push(ms);
+    }
+  };
   const tick = async () => {
     if (!P.on) return;
     // (the last timed frame's compute passes; a pass that did not run in it is not in the list and counts as 0)
@@ -66,21 +84,7 @@ function instrument() {
       P.up.n++;
       for (const [name, ms] of Object.entries(up)) P.up.sum[name] = (P.up.sum[name] || 0) + ms;
     }
-    if (++k % 8 === 0 && pool()) {
-      await r.resolveTimestampsAsync('render');
-      for (const [uid, ms] of pool().timestamps) {
-        const label = P.labels.get(uid);
-        if (!label) continue;
-        P.labels.delete(uid);
-        if (!(label in P.sum)) {
-          P.sum[label] = 0;
-          P.n[label] = 0;
-          P.order.push(label);
-        }
-        P.sum[label] += ms;
-        P.n[label]++;
-      }
-    }
+    if (++k % 8 === 0 && pool()) await P.gather();
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);

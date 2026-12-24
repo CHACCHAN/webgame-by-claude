@@ -1846,13 +1846,14 @@ def hand_brake(mesh, x, y, z, length=0.24):
     ellipsoid(mesh, 'c_metal', (x, y + 0.057, z + length + 0.012), (0.012, 0.012, 0.012), seg=12, rings=6)
 
 
-def inside_mirror(mesh, y, z, x=0.0, width=0.23):
-    """the rear-view mirror hanging at the windscreen's top: (y, z) = its middle"""
+def inside_mirror(mesh, y, z, x=0.0, width=0.23, stalk=None):
+    """the rear-view mirror hanging at the windscreen's top: (y, z) = its middle; stalk: where its stalk ends (y, z), under the glass"""
     pillow(mesh, 'c_plastic', (width, 0.062, 0.030), (x, y, z), cuts=4)
     # reflective inner mirror face looking back towards driver (-z)
     mesh.box('c_metal', x - width * 0.45, x + width * 0.45, y - 0.025, y + 0.025, z - 0.016, z - 0.012, bevel=0.001, segments=1)
     ellipsoid(mesh, 'c_plastic', (x, y + 0.020, z + 0.014), (0.013, 0.013, 0.013), seg=10, rings=6)
-    tube(mesh, 'c_plastic', [(x, y + 0.02, z + 0.01), (x, y + 0.075, z + 0.055)], 0.009, seg=10)
+    ye, ze = stalk or (y + 0.075, z + 0.055)
+    tube(mesh, 'c_plastic', [(x, y + 0.02, z + 0.01), (x, ye, ze)], 0.009, seg=10)
 
 
 def arm_rest(mesh, x, y, z0, z1, side, mat='c_plastic'):

@@ -74,6 +74,23 @@ describe('the banks of the rivers (city/banks.ts)', () => {
       expect(held(under, z, 0, TILE)).toBeCloseTo(TILE, 1);
     }
   });
+  it('stand along a street over a wall too, but not before the house that stands right behind it', () => {
+    // a street 10 m up in the north, from z 50 on a yard at another height
+    const over = (yard: number, houses: { ring: number[]; build: number }[] = []) => {
+      const y = Int16Array.from({ length: POINTS * POINTS }, (_, q) => (Math.floor(q / POINTS) * 2 < 50 ? 1000 : yard)), t = emptyTile(KIND.tarred);
+      t.borders.push({ left: KIND.road, right: KIND.tarred, closed: false, pts: [0, 5000, 12800, 5000], y: [1000, yard, 1000, yard] });
+      const { tile, h } = tileOf({ i: 0, j: 0, y, tiles: Array.from({ length: PER * PER }, (_, k) => (k === 0 ? t : null)) }, 0), o = { solids: new Solids(), low: new Solids(), stops: [] as number[] };
+      addBanks(o, triangulate(tile!, h), new Floors([]), houses);
+      expect(turned(o.solids) + turned(o.low)).toBe(0);
+      return Array.from({ length: o.stops.length / 6 }, (_, k) => o.stops.slice(6 * k, 6 * k + 6));
+    };
+    expect(held(over(700), 49.7, 0, TILE)).toBeCloseTo(TILE, 1);
+    const beside = over(700, [{ ring: [4000, 5030, 6000, 5030, 6000, 6200, 4000, 6200], build: 0 }]);
+    expect(held(beside, 49.7, 41, 59)).toBe(0);
+    expect(held(beside, 49.7, 0, 39)).toBeGreaterThan(38);
+    // (a kerb's height is no wall, and the yard over the street needs none)
+    for (const yard of [920, 1300]) expect(over(yard)).toHaveLength(0);
+  });
   it('have none at a pond, whose water lies a step under its bank', () => {
     expect(banks(river(960)).walls).toHaveLength(0);
   });

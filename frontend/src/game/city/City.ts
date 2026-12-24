@@ -5,8 +5,8 @@ import type { SceneryResult } from '../render/TrackScenery';
 import type { Landform } from '../track/landforms';
 import type { TerrainData } from '../track/terrain';
 import type { Track } from '../track/Track';
-import { cityLight } from '../render/cityLight';
-import { FIELD_LAMPS, LAMP_BEAM, LAMP_CANDELA, TOWN_LAMPS } from '../render/lampField';
+import { FRONTS, cityLight } from '../render/cityLight';
+import { FIELD_LAMPS, LAMP_BEAM, LAMP_CANDELA, TOWN_LAMPS, lampOnGround, type FieldLamp } from '../render/lampField';
 import { probing, reflects } from '../render/reflectionProbe';
 import { vegetationFrame, type VegetationQuality } from '../render/vegetation';
 import { volume } from '../render/volumetricLights';
@@ -21,7 +21,7 @@ import { A_FRAME, CityLamps } from './lamps';
 import { WIRE } from './mesh';
 import { cityPictures, type CityPictures } from './pictures';
 import { SignalLamps } from './SignalLamps';
-import { farGroundMaterial, groundMaterial, solidMaterial } from './surfaces';
+import { SHEEN, farGroundMaterial, groundMaterial, solidMaterial } from './surfaces';
 import { lifeOf } from './towns';
 import { TownLife } from './traffic/TownLife';
 import { CityTrees } from './trees';
@@ -69,8 +69,15 @@ export interface CityQuality {
   vegetation: VegetationQuality;
 }
 
-/** the eye in the streets by day (`City.adapt`): where it looks (tangents, m), the light it is at rest in, how far it follows, its bounds */
-const ADAPT = { sides: [-0.4, 0, 0.4], along: [3, 8, 15, 25, 40, 60], even: 2.2, share: 0.5, least: 0.92, most: 1.8 };
+/**
+ * The eye in the streets (`City.adapt`): where it looks (tangents, m); by day and by night, the light it is at rest in,
+ * how far it follows, its bounds. (By night it is at rest in a street of shops: in a lane with one lamp every thirty
+ * metres a camera, and an eye, opens. The headlights are left out: they are the same everywhere.)
+ */
+const ADAPT = {
+  sides: [-0.4, 0, 0.4], along: [3, 8, 15, 25, 40, 60],
+  day: { even: 2.2, share: 0.5, least: 0.92, most: 1.8 }, night: { even: 1.5, share: 0.3, least: 0.92, most: 1.6 },
+};
 /** the tunnels' lamps by day, beside their light by night; and what the eye takes a place in there for (as `CityLight.day` counts) */
 const INDOOR = { lamps: 0.6, light: 1.2 };
 const luma = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -104,8 +111,13 @@ export class City {
   private readonly seen = new THREE.Vector3(NaN, 0, 0);
   private readonly look = new THREE.Vector3();
   private open = 1;
+  /** where it is on its way to, and how long until it is asked again (s) */
+  private aim = 1;
+  private wait = 0;
+  /** the light the eye sees (`adapt`): for a probe */
+  mean = 0;
   /** live numbers for a probe */
-  readonly tune = { light: cityLight, facade: FACADE, adapt: ADAPT, indoor: INDOOR };
+  readonly tune = { light: cityLight, fronts: FRONTS, sheen: SHEEN, facade: FACADE, adapt: ADAPT, indoor: INDOOR };
   /** told what keeps the rain off (the ceilings of the tunnels that are here) and which lamps it falls past, whenever that changes */
   onCovers: (covers: Float32Array, lamps: SceneryResult['lamps']) => void = () => {};
   private covered = '';
@@ -200,7 +212,8 @@ export class City {
     const eye = new THREE.Vector3(x, this.terrain.heightAt(x, z), z);
     // (what could not be had counts as there and is asked for again after 5 s, `CityStream.missing`: once more for the ground at the place itself)
     let there = false, more = 200;
-    const life = this.life.gather(x, z), bare = () => this.physics.heightAt(x, z) === null;
+    // (in an open cut there is no ground, but the floor of the road)
+    const life = this.life.gather(x, z), bare = () => this.physics.surface(x, z, Infinity) === null;
     void this.stream.whole(x, z, r).then(() => (there = true));
     while (!there || (bare() && more-- > 0)) {
       if (this.stream.failed) throw new Error('街を建てるプログラムがありません。ゲームが更新されたときは、ページを読み込み直してください');
@@ -255,22 +268,40 @@ export class City {
   }
 
   /**
-   * By day the eye gets used to the shade between the houses: how much brighter the picture is shown there than out in
-   * the sun (1), from the light on the ground ahead; it follows in about a second. By night 1.
+   * The eye gets used to the light of a street: how much brighter the picture is shown in the shade between the houses
+   * than out in the sun (1), and by night in a lane than among shops, from the light on the ground ahead. It follows in
+   * about a second.
    */
   adapt(camera: THREE.Camera, dt: number): number {
-    if (!this.day) return (this.open = 1);
-    const e = camera.position, f = camera.getWorldDirection(this.look), h = Math.hypot(f.x, f.z) || 1, { sun, sky, walls } = this.day;
+    // (somewhere else at once: no time to get used to)
+    const e = camera.position, jump = !(this.seen.distanceToSquared(e) < 400);
+    this.seen.copy(e);
+    // (an eye takes its time: it need not be asked every frame)
+    if (jump || (this.wait -= dt) <= 0) (this.wait = 0.12), (this.aim = this.wanted(e, camera.getWorldDirection(this.look)));
+    return (this.open = jump ? this.aim : this.open + (this.aim - this.open) * (1 - Math.exp(-dt / (this.aim > this.open ? 0.8 : 0.5))));
+  }
+  /** how far the eye wants to open for what lies before it */
+  private wanted(e: THREE.Vector3, f: THREE.Vector3): number {
+    const h = Math.hypot(f.x, f.z) || 1, day = this.day, eye = day ? ADAPT.day : ADAPT.night;
+    const lit = day ? null : this.lamps.list.filter((l) => Math.abs(l.position.x - e.x) < 90 && Math.abs(l.position.z - e.z) < 90);
     let sum = 0;
     for (const side of ADAPT.sides) for (const d of ADAPT.along) {
       const x = e.x + ((f.x - side * f.z) / h) * d, z = e.z + ((f.z + side * f.x) / h) * d;
-      sum += this.physics.indoors(x, z, e.y) ? INDOOR.light : this.light.day(x, z, sun, sky, walls);
+      if (!day) sum += this.byNight(x, z, e.y, lit!);
+      else sum += this.physics.indoors(x, z, e.y) ? INDOOR.light : this.light.day(x, z, day.sun, day.sky, day.walls);
     }
-    const mean = sum / (ADAPT.sides.length * ADAPT.along.length), to = Math.min(ADAPT.most, Math.max(ADAPT.least, (ADAPT.even / Math.max(0.05, mean)) ** ADAPT.share));
-    // (somewhere else at once: no time to get used to)
-    const jump = !(this.seen.distanceToSquared(e) < 400);
-    this.seen.copy(e);
-    return (this.open = jump ? to : this.open + (to - this.open) * (1 - Math.exp(-dt / (to > this.open ? 0.8 : 0.5))));
+    this.mean = sum / (ADAPT.sides.length * ADAPT.along.length);
+    return Math.min(eye.most, Math.max(eye.least, (eye.even / Math.max(0.02, this.mean)) ** eye.share));
+  }
+  /** the light on the ground at a place by night: the shops', and that of the street lamps near the eye */
+  private byNight(x: number, z: number, y: number, lamps: readonly FieldLamp[]): number {
+    if (this.physics.indoors(x, z, y)) return ADAPT.night.even;
+    let light = this.light.night(x, z);
+    for (const { position: p, color: c } of lamps) {
+      const d2 = (p.x - x) ** 2 + (p.z - z) ** 2;
+      if (d2 < 900) light += lampOnGround(Math.sqrt(d2), Math.max(2.5, p.y - this.light.groundAt(x, z))) * Math.max(c.r, c.g, c.b);
+    }
+    return light;
   }
 
   /** the lights of the town at a time of day */
@@ -279,7 +310,7 @@ export class City {
     this.stream.key([key.x, key.y, key.z]);
     this.life.dress(p);
     cityLight.on = 1;
-    cityLight.glow = p.night ? 1.9 : 0.5;
+    cityLight.glow = p.night ? 3.2 : 0.5;
     // (walls send back four tenths of the sun, a little warmer; the moon's would not be seen)
     const c = new THREE.Color(p.keyColor);
     cityLight.bounce.set(c.r * 0.42, c.g * 0.39, c.b * 0.35).multiplyScalar(p.night ? 0 : p.keyIntensity);
@@ -291,7 +322,7 @@ export class City {
     F.vision.value = p.night ? 2.4 : 1.6;
     F.shop.value = p.night ? 1 : 0.6;
     F.lens.value = 22 * on;
-    F.street.value = 0.12 * on;
+    F.street.value = 0.05 * on;
     F.signal.value = p.night ? 6 : 3;
     // (a tunnel's lights burn day and night)
     const day = on < 0.2;

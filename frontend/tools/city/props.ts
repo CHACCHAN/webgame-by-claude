@@ -6,7 +6,7 @@
 //   guides.ts says where it comes from)
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { PROP, RUN, SIGN, TREE, signalP, type Run } from '../../src/game/city/format';
+import { PROP, RUN, SIGN, STAIRS, TREE, signalP, type Run } from '../../src/game/city/format';
 import { cut, thin } from './arcs';
 import { AREA, TILE } from './area';
 import { rankAt, runs, streetsOf, type Hold, type Mouth, type Zebra } from './crossings';
@@ -65,30 +65,33 @@ const wired = (st: Strand, i: number) => {
   return !BURIED.test(q) && !(BUSY.test(q) && W >= 6.5);
 };
 
-// ---- stairs to the underground: they lie along the pavement, where one of these is free
+// ---- stairs to the underground: they lie along the pavement, where all of one is free, from the step before its mouth to
+// its far end (two that are mapped side by side do not go down into each other: the later one goes the other way or stays away)
+let shut = 0;
 for (const n of misc.nodes) if (n.tags.railway === 'subway_entrance') {
   const at = net.near(n.x, n.z, 26)[0];
-  let done = false;
-  for (const slide of [0, 1.5, -1.5, 3, -3, 5, -5]) {
-    if (done) break;
-    if (!at) break;
-    const { st, i } = at, side: Side = at.o > (st.r[i] - st.l[i]) / 2 ? 1 : -1, dx = st.dx[i], dz = st.dz[i], sign = hash('stairs', Math.round(n.x), Math.round(n.z)) < 0.5 ? 1 : -1;
-    // (as far from the kerb as mapped, but clear of it and of the wall)
-    const lat = Math.max(0, Math.abs(at.o) - kerb(st, i, side));
-    for (const d of [Math.max(1.9, lat), 1.9, 2.4, 3, 3.6]) {
-      const q = beside(st, st.s[i] + slide, side, d);
+  if (!at || at.st.lv[at.i] !== 0) continue;
+  const { st, i } = at, side: Side = at.o > (st.r[i] - st.l[i]) / 2 ? 1 : -1, first = hash('stairs', Math.round(n.x), Math.round(n.z)) < 0.5 ? 1 : -1;
+  // (as far from the kerb as mapped, but clear of it and of the wall)
+  const lat = Math.max(0, Math.abs(at.o) - kerb(st, i, side));
+  const go = () => {
+    for (const slide of [0, 1.5, -1.5, 3, -3, 5, -5]) for (const d of [Math.max(1.9, lat), 1.9, 2.4, 3, 3.6]) for (const sign of [first, -first]) {
+      const q = beside(st, st.s[i] + slide, side, d), dx = st.dx[i] * sign, dz = st.dz[i] * sign, spot = (u: number, v = 0): [number, number] => [q.x + dx * u - dz * v, q.z + dz * u + dx * v];
       if (Math.hypot(q.x - n.x, q.z - n.z) > 9) continue;
-      let ok = true;
-      for (let u = -2.7; u <= 2.7 && ok; u += 0.45) for (const v of [-1.35, -0.7, 0, 0.7, 1.35]) if (!firm(q.x + dx * u - dz * v, q.z + dz * u + dx * v, st.lv[i])) ok = false;
-      if (!ok || st.lv[i] !== 0) continue;
-      const o = put(PROP.subway, q.x, q.z, dx * sign, dz * sign, 0, { gap: 1.2 });
+      let ok = [1.6, 3.2, 4.8].every((u) => S.empty(...spot(u), 0, 1.5) && S.over(...spot(u)) > 3);
+      for (let u = -0.9; u <= STAIRS.long + 0.1 && ok; u += 0.45) for (const v of [-1.45, -0.7, 0, 0.7, 1.45]) if (!firm(...spot(u, v), 0)) ok = false;
+      const o = ok && put(PROP.subway, q.x, q.z, dx, dz, 0, { gap: 1.2 });
       if (!o) continue;
-      S.block(q.x + dx * 1.7, q.z + dz * 1.7, 1.3), S.block(q.x - dx * 1.7, q.z - dz * 1.7, 1.3);
-      note('stairs to the underground', o), (done = true);
-      break;
+      for (const u of [1.6, 3.2, 4.8]) S.block(...spot(u), 1.5);
+      return o;
     }
-  }
+    return null;
+  };
+  const o = go();
+  if (o) note('stairs to the underground', o);
+  else shut++;
 }
+log(`stairs to the underground: ${shut} mapped ones have no room on a pavement`);
 
 // ---- what the survey found round the station
 const surveyed: Furniture[] = readFileSync(path.join(work, 'furniture.ndjson'), 'utf8').trim().split('\n').filter((l) => /"kind":(4200|5200|8010|8030|8040|8160)\b/.test(l)).map((l) => JSON.parse(l) as Furniture);

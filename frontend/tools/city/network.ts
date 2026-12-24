@@ -54,10 +54,27 @@ const CLASS: Record<string, RoadClass> = {
  * 中央線's viaduct).
  */
 const ON_THE_GROUND = new Set([60719573, 60719576, 214116577, 214108460]);
-/** the underpasses that can be driven: 新宿御苑トンネル, 諏訪通りトンネル, 新目白通り under 山手通り, 千駄ヶ谷トンネル; every other way under ground is closed */
-export const UNDERPASS = new Set([24053389, 59339165, 1044092714, 1225125326, 101995426, 190617336, 161682828]);
+/** the lower 中央通り: the two carriageways from its cut to the loop at the bottom of the pit before the station's west side */
+export const CHUO = new Set([230395551, 26959788, 264976793, 230395552]);
+/** … and that loop, on the ground there: the survey takes the pit for a yard */
+export const PIT = new Set([264976789, 1365718073]);
+/** how far such a street reaches to either side of its line (m): the pit's floor beside it is no street */
+export const pitStrip = (e: Pick<Edge, 'fwd' | 'back'>) => Math.max(1, e.fwd + e.back) * 1.6 + 0.6;
+/** halfway up the pit's walls, over its streets (m): what the elevation model has lower is its floor */
+export const PIT_WALL = 3.3;
+/** the streets at the pit's bottom, how high they lie (m; `y`: the profiles, cm), and what lies within 45 m of them */
+export function pitOf(edges: Edge[], y: number[][]) {
+  const streets = edges.filter((e) => PIT.has(e.way) && e.level === 0), x = streets.flatMap((e) => e.line.filter((_, i) => !(i & 1))), z = streets.flatMap((e) => e.line.filter((_, i) => i & 1)), R = 45;
+  if (!streets.length) return null;
+  return { streets, y: streets.reduce((s, e) => s + y[e.id][0] / 100, 0) / streets.length, box: [Math.min(...x) - R, Math.min(...z) - R, Math.max(...x) + R, Math.max(...z) + R] as [number, number, number, number] };
+}
+/**
+ * The underpasses that can be driven: 新宿御苑トンネル, 諏訪通りトンネル, 新目白通り under 山手通り, 千駄ヶ谷トンネル, 甲州街道 under
+ * 山手通り at 初台, 明治通り's bypass beside 新宿御苑, 中央通り; every other way under ground is closed
+ */
+export const UNDERPASS = new Set([24053389, 59339165, 1044092714, 1225125326, 101995426, 190617336, 161682828, 893372314, 893332469, 822778173, ...CHUO]);
 /** … and those of them that go straight on over the ground while the other street comes up to a bridge over them: no ramps lead down to them */
-export const STRAIGHT = new Set([101995426, 190617336, 161682828]);
+export const STRAIGHT = new Set([101995426, 190617336, 161682828, ...CHUO]);
 /** the expressway's four short tunnels between 千駄ヶ谷 and 赤坂見附, both ways: driven through too */
 export const TUBES = new Set([165913317, 165913327, 165913329, 24636426, 816254801, 816254800, 372483363, 372483362, 23594607]);
 /** a yard's way over the expressway's cut at 赤坂, which the survey outlines as a lid 40 m wide: built as wide as the way is */
