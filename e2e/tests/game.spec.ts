@@ -291,6 +291,24 @@ test('rival battle starts with an AI opponent and can be paused', async ({ page 
   await expect(page.locator('.ph-panel')).toHaveCount(0);
   await expect(page.locator('.pause-title')).toBeVisible();
   expect(await view()).toMatchObject({ mm: null, paused: true, time: before.time });
+  // in again and out by the gamepad in the hands, the second of two: the first only lies there
+  await page.evaluate(() => {
+    const pads = [0, 1].map((index) => ({ index, connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }));
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => pads });
+    (window as any).__pad = pads[1];
+  });
+  const button = async (k: number) => {
+    for (const pressed of [true, false]) {
+      await page.evaluate(([k, on]) => { (window as any).__pad.buttons[k as number] = { pressed: on, value: Number(on) }; }, [k, pressed]);
+      await page.waitForTimeout(200);
+    }
+  };
+  await page.waitForTimeout(200);
+  await button(0);
+  await expect(page.locator('.ph-panel')).toBeVisible({ timeout: 60_000 });
+  await button(1);
+  await expect(page.locator('.ph-panel')).toHaveCount(0);
+  await expect(page.locator('.pause-title')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('.pause-title')).toBeHidden();
 });

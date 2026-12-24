@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef, useState, type PointerEvent as Press } from 'react';
 import { EV, ROLL, STOPS, type PhotoCamera } from '../../game/camera/PhotoCamera';
+import { padInHand } from '../../game/input/pads';
 import { LOOKS } from '../../game/render/grade';
 import { CAR_SPECS } from '../../game/vehicle/carSpecs';
 import { useSettings } from '../../store/settings';
@@ -169,7 +170,7 @@ export function PhotoMode({ touch, onClose }: { touch: boolean; onClose: () => v
       last = t;
       if (!p) return;
       let round = on('KeyD') - on('KeyA'), up = on('KeyE') - on('KeyQ'), far = on('KeyS') - on('KeyW'), x = 0, y = 0;
-      const pad = Array.from(navigator.getGamepads?.() ?? []).find((g) => g?.connected);
+      const pad = padInHand();
       if (pad) {
         const stick = (k: number) => {
           const v = pad.axes[k] ?? 0, m = Math.max(0, Math.abs(v) - DEAD) / (1 - DEAD);
