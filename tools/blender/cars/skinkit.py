@@ -246,12 +246,12 @@ def gap_backs(soup, lines, width=0.0050, deep=0.0046):
     """
     A strip under the floors of the shut lines [(body, line)], so that nobody looks through where three gaps meet: the paint's
     own material with the seam texture's coordinate on across the gap, as the floors have it (panelkit). A line may bring how
-    far the strip runs on past its two ends (negative where it ends at an opening).
+    far the strip runs on past its two ends (negative where it ends at an opening), and a finer step for tight corners.
     """
-    for body, q, *ends in lines:
-        ends = ends[0] if ends else (0.009, 0.009)
+    for body, q, *more in lines:
+        ends, step = (*more, *((0.009, 0.009), 0.035)[len(more):])
         q = np.asarray(q, float)
-        q = sk.resample(q[~np.isnan(q).any(1)], 0.035)
+        q = sk.resample(q[~np.isnan(q).any(1)], step)
         if len(q) < 2:
             continue
         a, b = unit(q[1] - q[0]), unit(q[-1] - q[-2])

@@ -475,14 +475,15 @@ class Housing:
     w outwards along the glass, y up (the car's), d forwards out of the glass; `beta`: how far the glass is turned towards the
     driver, `at`: (x, z) of w = d = 0. outline: (w, y) points; middle: its (w, y); deep(w, y): the dome's depth; low: the
     dome's lower half is drawn down to 1 / low of the outline's; fold(w) → y, slope(w): the facet under the fold (its depth
-    falls by `slope` a metre down). `body` is the housing without its back, `outline`: the opening's line in space.
+    falls by `slope` a metre down). `body` is the housing without its back, `outline`: the opening's line in space. back(w): how
+    far the back lies ahead of the glass' plane (the arm's end of a housing that reaches in to its joint).
     """
 
-    def __init__(self, outline, deep, beta, at, middle, fold=None, slope=None, low=1.0, big=1.03, soft=0.009):
+    def __init__(self, outline, deep, beta, at, middle, fold=None, slope=None, low=1.0, big=1.03, soft=0.009, back=None):
         self.O = np.asarray(outline, float)
         self.mid = np.asarray(middle, float)
         self.c, self.s, self.at = math.cos(beta), math.sin(beta), np.asarray(at, float)
-        self.fold = fold
+        self.fold, self.back = fold, back or (lambda w: 0.0)
         poly = sk.Poly(self.O)
         d = self.O - self.mid
         a = np.arctan2(d[:, 1], d[:, 0])
@@ -517,15 +518,19 @@ class Housing:
     def local(self, P):
         P = np.asarray(P, float)
         x, z = P[..., 0] - self.at[0], P[..., 2] - self.at[1]
-        return np.stack([x * self.c - z * self.s, P[..., 1], x * self.s + z * self.c], -1)
+        w = x * self.c - z * self.s
+        return np.stack([w, P[..., 1], x * self.s + z * self.c - self.back(w)], -1)
 
     def world(self, w, y, d):
-        w, y, d = np.broadcast_arrays(np.asarray(w, float), np.asarray(y, float), np.asarray(d, float))
+        w, y, d = np.broadcast_arrays(np.asarray(w, float), np.asarray(y, float), np.asarray(d, float) + self.back(np.asarray(w, float)))
         return np.stack([self.at[0] + w * self.c + d * self.s, y, self.at[1] - w * self.s + d * self.c], -1)
 
 
-def add_housing(soup, h, lip=0.0075, sunk_=0.0100, mirror='mirror_chrome', frame='satin_black', **k):
-    """the dome cut along its outline, its lip turned in, the black frame and the glass `sunk_` behind it"""
+def add_housing(soup, h, lip=0.0075, sunk_=0.0100, mirror='mirror_chrome', frame='satin_black', opening=None, **k):
+    """
+    The dome cut along its outline, its lip turned in, the black frame and the glass `sunk_` behind it. opening: the glass'
+    opening (w, y) where the back is more than a rim (a housing that runs on to its arm)
+    """
     c = h.mid
     G = sk.Globe(h.world(c[0], c[1], 0.012), 1, 0.13)
     k = {'h': 0.040, 'tol': 0.0003, 'bend': 2.2, 'turn': 20.0, 'lmin': 0.004, **k}
@@ -544,6 +549,23 @@ def add_housing(soup, h, lip=0.0075, sunk_=0.0100, mirror='mirror_chrome', frame
     row = lambda s, d: h.world(q[:, 0] + n[:, 0] * s, q[:, 1] + n[:, 1] * s, np.full(len(q), d))
     back = h.world(0.0, 0.0, -1.0) - h.world(0.0, 0.0, 0.0)
     a = np.linspace(0, math.pi / 2, 4)
+    if opening is not None:
+        o = np.asarray(opening, float)
+        m = o.mean(0)
+        o = o[np.argsort(np.arctan2(o[:, 1] - m[1], o[:, 0] - m[0]))]
+        at, r = np.arctan2(o[:, 1] - m[1], o[:, 0] - m[0]), np.hypot(*(o - m).T)
+        b = np.arctan2(q[:, 1] - m[1], q[:, 0] - m[0])
+        rr = np.interp(b, np.concatenate([at - 2 * math.pi, at, at + 2 * math.pi]), np.tile(r, 3))
+        e = m + np.stack([np.cos(b), np.sin(b)], 1) * rr[:, None]
+        rim = 0.0045
+        rows = [row(rim * (1 - math.cos(x)), -rim * math.sin(x)) for x in a]
+        inner = lambda s, d: h.world(e[:, 0] - np.cos(b) * s, e[:, 1] - np.sin(b) * s, np.full(len(q), d))
+        rows += [inner(-0.0016, -rim), inner(0.0, -rim + 0.0012)]
+        soup.add('paint', facing(pk.loft(np.array(rows), True, deg=70), back), both=True, group='mirror')
+        rows = [inner(0.0, -rim + 0.0012), inner(0.0012, sunk_), inner(0.0050, sunk_ + 0.0005)]
+        soup.add(frame, facing(pk.loft(np.array(rows), True, deg=40), back), both=True, group='mirror')
+        soup.add(mirror, facing(pk.polygon(inner(0.0045, sunk_ - 0.0003)), back), both=True, group='mirror')
+        return
     rows = [row(lip * 0.6 * (1 - math.cos(x)), -lip * 0.6 * math.sin(x)) for x in a] + [row(lip, -lip * 0.6)]
     soup.add('paint', facing(pk.loft(np.array(rows), True, deg=70), back), both=True, group='mirror')
     rows = [row(lip, -lip * 0.6), row(lip + 0.0015, sunk_), row(lip + 0.0050, sunk_ + 0.0005)]

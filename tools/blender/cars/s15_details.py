@@ -55,11 +55,25 @@ def front_bumper(soup, L):
     back = np.stack([far[:, 0] * 1.02, 0.3615 + (far[:, 1] - 0.3615) * 1.04, np.full(len(far), zc)], 1)
     put(soup, 'trim_plastic', K.into(pk.loft(np.array([far, 0.5 * (far + back), back]), False, deg=40), (0.0, 0.3615, 2.08)), 'front')
     put(soup, 'core', fk.tiled(-0.40, 0.40, 0.262, 0.462, (0.080, 0.080), lambda u, v: np.stack([u, v, np.full(np.shape(u), zc + 0.001)], 1), (0, 0, 1)), 'front', both=False)
-    # the fog lamp's pod: a black insert, its floor follows the bumper's slope
+    # the fog lamp's pod: the dish in regular rings, its edge rolled in, a black insert whose floor follows the bumper's slope
     c = np.array([0.6355, 0.3740])
+    rings = P.pod_rings()
+    n = [NO.normal(q) for q in rings]
+    m = len(rings[0])
+    rings[-1] = rings[-1] - n[-1] * 0.0004
+    T = pk.grid_tris(len(rings), m, False, True)
+    dish = fk.facing((np.concatenate(rings), np.concatenate(n), T), (0, 0, 1))
+    put(soup, 'paint', dish, 'front_bumper')
+    rim, nr = rings[0], n[0]
+    t = unit(np.roll(rim, -1, 0) - np.roll(rim, 1, 0))
+    inn = unit(np.cross(nr, t))
+    inn = inn if (inn[:, :2] * (c - rim[:, :2])).sum() > 0 else -inn
+    r = 0.0050
+    roll = [rim + inn * r * math.sin(x) - nr * r * (1 - math.cos(x)) for x in np.radians((0, 30, 60, 90))] + [rim + inn * (r + 0.0006) - nr * 0.013]
+    put(soup, 'paint', K.into(pk.loft(np.array(roll), True, deg=80), (c[0], c[1], 2.12)), 'front_bumper')
     floor = lambda x: 2.0060 - 0.60 * (x - 0.573)
-    w, far = pk.walls(b.rings[1], P.POD_RIM, lambda Q: np.stack([c[0] + (Q[:, 0] - c[0]) * 0.975, c[1] + (Q[:, 1] - c[1]) * 0.950, floor(Q[:, 0])], 1), rows=2)
-    put(soup, 'trim_plastic', w, 'front')
+    far = np.stack([c[0] + (rim[:, 0] - c[0]) * 0.935, c[1] + (rim[:, 1] - c[1]) * 0.880, floor(rim[:, 0])], 1)
+    put(soup, 'trim_plastic', K.into(pk.loft(np.array([roll[-1], 0.5 * (roll[-1] + far), far]), True, deg=40), (c[0], c[1], 2.12)), 'front')
     put(soup, 'trim_plastic', fk.facing(pk.polygon(far), (0, 0, 1)), 'front')
     o, A = np.array([0.5730, 0.3690, 2.0380]), np.array([0.0, 0, 1])
     put(soup, 'satin_black', fk.turn([(0.0490, -0.060), (0.0490, -0.0020), (0.0472, 0.0), (0.0425, 0.0), (0.0412, -0.0016), (0.0405, -0.0060)], o, A, 40, deg=40, like={1: 2, 3: 2})[:3], 'front')
@@ -177,9 +191,9 @@ def headlamp(soup, L):
 # ---------------------------------------------------------------------------------------------------- the tail
 
 TAIL_CHART = sk.Globe((0.30, 0.66, -1.50), -1, 0.8)
-AMBER = [(0.4580, 0.8165), (0.4900, 0.8405), (0.5280, 0.8580), (0.5890, 0.8625), (0.6570, 0.8590), (0.7060, 0.8470), (0.7400, 0.8290), (0.7450, 0.8060), (0.7180, 0.8030), (0.4850, 0.8045)]
-RED = [(0.3305, 0.7260), (0.3810, 0.7590), (0.4310, 0.7810), (0.5270, 0.7890), (0.7490, 0.7850), (0.7550, 0.7550), (0.7505, 0.7285), (0.7370, 0.7180), (0.3550, 0.7180)]
-CLEAR = [(0.3620, 0.7310), (0.4030, 0.7700), (0.4380, 0.7755), (0.4550, 0.7550), (0.4500, 0.7330)]
+AMBER = [(0.4750, 0.8200), (0.5000, 0.8430), (0.5350, 0.8585), (0.5890, 0.8675), (0.6500, 0.8660), (0.7050, 0.8580), (0.7430, 0.8465), (0.7510, 0.8300), (0.7440, 0.8085), (0.7180, 0.8035), (0.5600, 0.8030), (0.4990, 0.8075)]
+RED = [(0.3305, 0.7260), (0.3810, 0.7590), (0.4310, 0.7810), (0.5270, 0.7890), (0.7500, 0.7880), (0.7560, 0.7550), (0.7505, 0.7285), (0.7370, 0.7180), (0.3550, 0.7180)]
+CLEAR = [(0.3590, 0.7290), (0.4180, 0.7710), (0.4560, 0.7770), (0.4650, 0.7560), (0.4600, 0.7300)]
 RED_BOX = ((0.3270, 0.7150), (0.7590, 0.7920))
 
 
@@ -285,6 +299,7 @@ def screens(soup, L):
     q = sk.resample(K.cut(L['foot'], 0.600, 0.764, 2), 0.02)
     rows = [q + [dx, dy, 0] for dx, dy in ((0.006, -0.0080), (-0.004, -0.0100), (-0.070, -0.0180))]
     put(soup, 'trim_plastic', fk.facing(pk.loft(np.array(rows), False, deg=60), (0, 1, 0)), 'seals')
+    put(soup, 'trim_plastic', fk.facing(pk.polygon(np.array([(0.560, 0.8440, 0.800), (0.7360, 0.8460, 0.780), (0.7480, 0.8420, 0.565), (0.560, 0.8440, 0.540)])), (0, 1, 0)), 'seals')
 
 
 PILLAR_Y, PILLAR_Z = (0.860, 0.911, 0.980, 1.046, 1.109, 1.170, 1.230), (-0.5745, -0.5790, -0.5840, -0.5920, -0.6010, -0.6120, -0.6250)       # the door glass' rear edge
@@ -453,29 +468,44 @@ def bonnet(soup, L):
 
 # ---------------------------------------------------------------------------------------------------- mirrors
 
+MIRROR_Y = 0.9215
+OPENING = [(-0.0750, 0.0), (-0.0700, -0.0190), (-0.0630, -0.0360), (-0.0510, -0.0500), (-0.0310, -0.0535), (0.0, -0.0520), (0.0290, -0.0505), (0.0480, -0.0475), (0.0670, -0.0385), (0.0790, -0.0210), (0.0820, 0.0), (0.0770, 0.0210),
+           (0.0640, 0.0370), (0.0470, 0.0470), (0.0300, 0.0515), (0.0, 0.0530), (-0.0310, 0.0530), (-0.0520, 0.0500), (-0.0700, 0.0400), (-0.0760, 0.0210)]          # the glass' opening (w, y), solved from r14, r30, r48, r09, r23
+JOIN = [(-0.1240, 0.9010), (-0.1180, 0.8905), (-0.1000, 0.8815), (-0.0680, 0.8725), (-0.0440, 0.8655), (-0.0400, 0.8610)]                                         # where the housing turns on its foot
+
+
 def _housing():
-    o = [(-0.0940, 0.9550), (-0.0595, 0.9750), (0.0000, 0.9790), (0.0457, 0.9790), (0.0880, 0.9660), (0.1060, 0.9370), (0.1065, 0.9040), (0.0894, 0.8740), (0.0540, 0.8560), (0.0000, 0.8530), (-0.0436, 0.8530), (-0.0680, 0.8695),
-         (-0.0936, 0.9090)]
-    return fk.Housing(sk.through(o, step=0.005, closed=True), lambda w, y: 0.125 - 0.42 * w - 1.2 * w * w, 0.35, (0.9000, 0.2950), (0.0060, 0.9160))
+    """place, turn and outline out of eight photos: the plane that brings the glass' opening together in five of them, the outline from the front (r43, r10, r22)"""
+    o = [(-0.1250, -0.0130), (-0.1160, -0.0060), (-0.1070, 0.0120), (-0.0940, 0.0380), (-0.0830, 0.0505), (-0.0690, 0.0575), (-0.0400, 0.0615), (0.0, 0.0625), (0.0300, 0.0605), (0.0560, 0.0560), (0.0780, 0.0465), (0.0920, 0.0290), (0.0980, 0.0040),
+         (0.0960, -0.0180), (0.0880, -0.0370), (0.0740, -0.0495), (0.0500, -0.0560), (0.0100, -0.0580), (-0.0350, -0.0580), (-0.0700, -0.0510), (-0.1000, -0.0410), (-0.1180, -0.0315), (-0.1260, -0.0220)]
+    o = np.array(o) + [0.0, MIRROR_Y]
+    deep = sk.Curve((-0.130, 0.024), (-0.105, 0.042), (-0.060, 0.066), (0.0, 0.074), (0.050, 0.063), (0.080, 0.046), (0.100, 0.034))
+    return fk.Housing(sk.through(o, step=0.005, closed=True), lambda w, y: deep(w), math.radians(15.8), (0.8712, 0.3518), (0.0, MIRROR_Y), back=lambda w: 0.028 * ramp(-0.078, -0.128, w))
 
 
 MIRROR = _housing()
 
 
 def mirrors(soup, L):
-    fk.add_housing(soup, MIRROR)
-    # the foot: out of the sail in a fillet, falling to the front, into the housing's lower inner end (r22, r10)
+    fk.add_housing(soup, MIRROR, opening=np.array(OPENING) + [0.0, MIRROR_Y + 0.0010])
+    # the foot: out of the sail in a fillet, then on under the housing's inner end (r22, r43, r10)
     rows = []
-    for x, z0, z1, yb, yt in ((0.7200, 0.4000, 0.5400, 0.8680, 0.9560), (0.7300, 0.4030, 0.5180, 0.8690, 0.9400), (0.7400, 0.4030, 0.5000, 0.8700, 0.9280), (0.7540, 0.4000, 0.4830, 0.8710, 0.9185), (0.7740, 0.3920, 0.4680, 0.8710, 0.9110),
-                              (0.8000, 0.3820, 0.4540, 0.8710, 0.9060), (0.8300, 0.3700, 0.4400, 0.8730, 0.9040), (0.8650, 0.3560, 0.4240, 0.8760, 0.9040)):
-        zk = z1 - 0.60 * (z1 - z0)
-        q = sk.rounded([(z0, yb), (z1, yb), (z1, yb + 0.0110), (zk, yt), (z0, yt)], [0.008, 0.006, 0.010, 0.030, 0.010], 4)
+    for x, z0, z1, yb, yt in ((0.7200, 0.4080, 0.5200, 0.8600, 0.9560), (0.7300, 0.4090, 0.5080, 0.8600, 0.9370), (0.7390, 0.4070, 0.4950, 0.8595, 0.9230), (0.7490, 0.4020, 0.4830, 0.8590, 0.9135), (0.7600, 0.3950, 0.4730, 0.8588, 0.9070),
+                              (0.7690, 0.3900, 0.4640, 0.8586, 0.8990), (0.7800, 0.3850, 0.4540, 0.8586, 0.8890), (0.8000, 0.3780, 0.4400, 0.8590, 0.8800), (0.8200, 0.3720, 0.4260, 0.8600, 0.8735), (0.8330, 0.3700, 0.4150, 0.8620, 0.8690)):
+        zk = z1 - 0.45 * (z1 - z0)
+        h = yt - yb
+        q = sk.rounded([(z0, yb), (z1, yb + 0.12 * h), (z1 - 0.004, yb + 0.45 * h), (zk, yt), (z0, yt)], [min(0.008, 0.3 * h), min(0.008, 0.3 * h), min(0.012, 0.3 * h), min(0.024, 0.3 * h), min(0.010, 0.3 * h)], 4)
         rows.append(np.stack([np.full(len(q), x), q[:, 1], q[:, 0]], 1))
     put(soup, 'paint', K.out_of(pk.loft(np.array(rows), True, deg=60)), 'mirror')
     put(soup, 'paint', fk.facing(pk.polygon(rows[-1]), (1, 0, 0)), 'mirror')
+    j = sk.through(np.array(JOIN), n=26)
+    line = MIRROR.body.shoot(MIRROR.world(j[:, 0], j[:, 1], np.full(len(j), 0.14)), np.broadcast_to(-unit(MIRROR.world(0, 0, 1.0) - MIRROR.world(0, 0, 0.0)), (len(j), 3)), 0.0, 0.16, 60)
+    line = line[~np.isnan(line).any(1)]
+    if len(line) > 4:
+        put(soup, 'satin_black', pk.tube(line, 0.0011, 6), 'mirror', both=False)
     # the sail in the window's front corner, black behind it
-    sail = [(0.5080, 0.8680), (0.4300, 0.9290), (0.3950, 0.9560), (0.3870, 0.9540), (0.3930, 0.9200), (0.3980, 0.8640)]
-    o = fk.dense(sk.rounded(sail, [0.004, 0.03, 0.004, 0.004, 0.02, 0.004], 4), 0.004)
+    sail = [(0.5180, 0.8640), (0.4669, 0.9085), (0.3960, 0.9640), (0.3850, 0.9700), (0.3840, 0.9640), (0.4070, 0.9150), (0.4260, 0.8600)]
+    o = fk.dense(sk.rounded(sail, [0.004, 0.03, 0.01, 0.003, 0.004, 0.03, 0.004], 4), 0.004)
     ln = HO.seen(o[:, 0], o[:, 1], 'x', 1, far=1.3)
     put(soup, 'paint', fk.plaque(HO, X, ln, 0.0030, 0.0022, bend=4, lmax=0.06), 'mirror')
     put(soup, 'c_plastic', fk.turned_in(fk.plaque(HO, X, fk.inset(HO, ln, -0.004), -0.0120, 0.0010, bend=5, lmax=0.06)), 'cabin')
@@ -499,9 +529,9 @@ def plates(soup, L):
 
 def gap_backs(soup, L):
     ring = lambda *names: (lambda q: np.vstack([q, q[1:4]]))(np.vstack([L[k][:-1] for k in names]))
-    lines = [(SH, L[k]) for k in ('door', 'foot', 'bonnet_side', 'boot_side', 'boot_low', 'stern_joint')]
-    lines += [(SH, L['wing_gap'], (-0.012, 0.0)), (SH, K.cut(L['step'], hi=-1.632, axis=2)), (SH, K.cut(L['joint'], lo=0.224, axis=1), (0.004, 0.0)), (LO, L['bonnet_rear'])]
-    lines += [(SH, ring('lamp_top', 'lamp_side', 'lamp_low', 'lamp_in'), (0.0, 0.0)), (SH, ring('tail_in', 'tail_out', 'tail_low'), (0.0, 0.0))]
+    lines = [(SH, L[k]) for k in ('door', 'foot', 'boot_side', 'boot_low', 'stern_joint')]
+    lines += [(SH, L['bonnet_side'], (0.009, -0.006)), (SH, L['wing_gap'], (-0.012, -0.004)), (SH, K.cut(L['step'], hi=-1.632, axis=2)), (SH, K.cut(L['joint'], lo=0.224, axis=1), (0.004, 0.0)), (LO, L['bonnet_rear'])]
+    lines += [(SH, ring('lamp_top', 'lamp_side', 'lamp_low', 'lamp_in'), (0.0, 0.0), 0.010), (SH, ring('tail_in', 'tail_out', 'tail_low'), (0.0, 0.0), 0.010)]
     K.gap_backs(soup, lines)
 
 

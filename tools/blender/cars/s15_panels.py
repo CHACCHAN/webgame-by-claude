@@ -84,28 +84,25 @@ def fold(z0, z1, n=140, offs=(-0.0100, -0.0055, -0.0015, 0.0025, 0.0065, 0.0110)
     return [side_line(np.stack([zz, np.full(n, 0.2450 + d)], 1), SH, smooth=False) for d in offs]
 
 
-def dish_rows(n=44):
-    """rows of a mesh round the fog lamp's pod: from the rim out over the dish, in two halves"""
+def pod_rings(n=88):
+    """rings of points round the fog lamp's pod, from its rim out over the dish and 3 mm beyond: [n points each]"""
     c = np.array([0.6355, 0.3740])
+    a = np.arange(n) * 2 * np.pi / n
+    d = np.stack([np.cos(a), np.sin(a)], 1)
+    reach = []
+    for poly in (S._fog, S._dish):
+        lo, hi = np.zeros(n), np.full(n, 0.2)
+        for _ in range(30):
+            m = 0.5 * (lo + hi)
+            ins = poly.sd(c[0] + d[:, 0] * m, c[1] + d[:, 1] * m, 0.3) < 0
+            lo, hi = np.where(ins, m, lo), np.where(ins, hi, m)
+        k = np.array([1, 2, 3, 2, 1]) / 9.0                                  # the outlines' corners a little rounder
+        reach.append(np.convolve(np.concatenate([lo[-2:], lo, lo[:2]]), k, 'valid'))
     out = []
-    for a0, a1 in ((0.0, 176.0), (180.0, 356.0)):
-        a = np.radians(np.linspace(a0, a1, n))
-        d = np.stack([np.cos(a), np.sin(a)], 1)
-        reach = []
-        for poly in (S._fog, S._dish):
-            lo, hi = np.zeros(n), np.full(n, 0.2)
-            for _ in range(30):
-                m = 0.5 * (lo + hi)
-                ins = poly.sd(c[0] + d[:, 0] * m, c[1] + d[:, 1] * m, 0.3) < 0
-                lo, hi = np.where(ins, m, lo), np.where(ins, hi, m)
-            reach.append(lo)
-        w = reach[1] - reach[0]
-        rows = []
-        for t in (0.0, 0.5, 1.0):
-            r = reach[0] + 0.0080 + t * (w + 0.0030 - 0.0080)
-            q = c + d * r[:, None]
-            rows.append(NO.seen(q[:, 0], q[:, 1], 'z', 1, far=2.7))
-        out.append(rows)
+    for t in (0.0, 0.05, 0.14, 0.27, 0.42, 0.58, 0.74, 0.88, 1.0, None):
+        r = reach[1] + 0.0035 if t is None else reach[0] + t * (reach[1] - reach[0])
+        q = c + d * r[:, None]
+        out.append(NO.seen(q[:, 0], q[:, 1], 'z', 1, far=2.7))
     return out
 
 
@@ -122,7 +119,7 @@ def door(L, holes=()):
 
 
 def bonnet(L, holes=()):
-    loop = sk.chain((over(BO, 2.0885, 0.907, 200), CUT), (L['bonnet_rear'], GAP), (L['bonnet_side'], GAP), (L['lamp_top'][::-1], GAP), (L['bonnet_front'][::-1], BROW))
+    loop = sk.chain((over(BO, float(S.EDGE_Z(0.0)), 0.907, 200), CUT), (L['bonnet_rear'], GAP), (L['bonnet_side'], GAP), (L['lamp_top'][::-1], GAP), (L['bonnet_front'][::-1], BROW))
     zz = np.linspace(0.95, 2.03, 200)
     crease = [top_line(np.stack([S.CREASE_X(zz) + d, zz], 1), BO, smooth=False) for d in (-0.030, -0.020, -0.012, -0.005, 0.002, 0.009, 0.016, 0.024, 0.034)]
     return pk.panel(BO, TOP_CHART, loop, holes, creases=[crease])
@@ -154,7 +151,7 @@ def front_bumper(L):
     rows += [[level(y, 62.5, 80, 60) for y in (0.3980, 0.4030, 0.4070, 0.4105, 0.4140, 0.4180, 0.4240)]]                                # the step beside the arch
     xs = np.linspace(0.0, 0.60, 150)
     rows += [[NO.seen(xs, np.full(150, y), 'z', 1, far=2.7) for y in (0.5020, 0.5120, 0.5230, 0.5340)]]
-    return pk.panel(NO, sk.Squeezed(NOSE_CHART, 0.6), loop, [fk.loop_of(L['pod'], POD_RIM)], creases=rows + dish_rows(), tol=0.00060, lmin=0.0045)
+    return pk.panel(NO, sk.Squeezed(NOSE_CHART, 0.6), loop, [fk.loop_of(pod_rings()[-2], CUT)], creases=rows, tol=0.00060, lmin=0.0045)
 
 
 def rear_bumper(L):
