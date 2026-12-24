@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import type { PMREMGenerator } from 'three/webgpu';
 import { BeamLight, KeyLight } from './coatGlint';
-import { keyBias, tentFilter } from './keyShadow';
+import { contactFilter, keyBias, keyShadow, tentFilter, type KeyMapFrame, type NearKey } from './keyShadow';
 import { cityLightFrom } from './cityLight';
 import { FarShade } from './farShade';
 import { LampField } from './lampField';
 import { LightAtlas } from './lightAtlas';
-import { BEAM_LAYER, CASTER_LAYER } from './viewLayers';
+import { BEAM_LAYER, CASTER_LAYER, SHADOW_LAYER } from './viewLayers';
 
 /**
  * A vehicle's headlights as a real light (the pooled spots take these values when they are a vehicle's): a pair of
@@ -39,6 +39,14 @@ export const shadowHalfFor = (mapSize: number) => (mapSize >= 4096 ? 100 : mapSi
 const SHADOW_AHEAD = 0.55;
 /** the light stands this far (m) from the square's middle, towards the sun / moon */
 const KEY_DISTANCE = 250;
+/**
+ * The key light's second map (quality ultra): a square of `half` metres to each side round the shown car, whose
+ * shadow, and those of the rails and posts beside it, are thrown a few centimetres to a few metres and are sharp there
+ * (a texel of the far map is 5 cm). Its middle lies `ahead` metres before the car; without a car, or with one more
+ * than `far` metres from the eye, before the eye. (2048 px cost 0.10 ms on a RX 5700 XT, these 0.24 ms: the slit
+ * between a boot lid and its wing is a texel wide there, and in the low sun a row of dots on the road behind the car.)
+ */
+const NEAR_MAP = { size: 4096, half: 15, ahead: 4, far: 80 };
 
 const _f = new THREE.Vector3();
 /** a driver's eye against the lamps (m): above them and behind them (`BeamLight.eye`, `LightRig.driverView`) */
@@ -105,11 +113,15 @@ export class LightRig {
   readonly farShade: FarShade;
   /** where the key light's shadow map lies: its middle, its two axes, half its side (the shader fades it out at the edge) */
   readonly keyMap = { at: new THREE.Vector3(), x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 0, 1), half: 60 };
+  /** the key light's map round the shown car (`NEAR_MAP`), or null */
+  readonly near: NearKey | null = null;
+  /** where the shown car is (the game sets it each frame; null: none) */
+  readonly shown = { at: new THREE.Vector3(), on: false };
   /** the reflection environment and what draws it (`Environment.buildEnvMap`) */
   envTarget: THREE.RenderTarget | null = null;
   pmrem: PMREMGenerator | null = null;
 
-  constructor(q: { shadows: boolean; shadowMapSize: number; headlightShadows: boolean }) {
+  constructor(q: { shadows: boolean; shadowMapSize: number; headlightShadows: boolean; contactShadows?: boolean }) {
     this.atlas = new LightAtlas(q.shadows);
     this.lamps = new LampField(this.atlas);
     this.farShade = new FarShade(this.atlas);
@@ -128,10 +140,26 @@ export class LightRig {
     key.shadow.camera.far = 2 * KEY_DISTANCE + 100;
     // WebGPURenderer's ShadowNode reads filterNode directly. Only the sun/moon have
     // a fixed orthographic scale. The headlamps retain their perspective PCF filter.
-    Object.assign(key.shadow, keyBias(q.shadowMapSize, half, key.shadow.camera.far - key.shadow.camera.near), {
-      filterNode: tentFilter(q.shadowMapSize),
+    const depth = key.shadow.camera.far - key.shadow.camera.near;
+    Object.assign(key.shadow, keyBias(q.shadowMapSize, half, depth), {
+      filterNode: q.contactShadows ? contactFilter({ size: q.shadowMapSize, depth, reach: 0.6, look: 10, taps: 14 }, this.keyMap) : tentFilter(q.shadowMapSize),
     });
     this.group.add(key, key.target, this.hemi);
+    if (q.shadows && q.contactShadows) {
+      const { size, half: h } = NEAR_MAP;
+      const map: KeyMapFrame = { at: new THREE.Vector3(), x: this.keyMap.x, y: this.keyMap.y, half: h };
+      const shadow = key.shadow.clone();
+      shadow.mapSize.set(size, size);
+      Object.assign(shadow.camera, { left: -h, right: h, top: h, bottom: -h });
+      shadow.camera.layers.enable(SHADOW_LAYER);
+      shadow.camera.layers.enable(CASTER_LAYER);
+      Object.assign(shadow, keyBias(size, h, depth), { filterNode: contactFilter({ size, depth, reach: 0.35, look: 12, taps: 16 }, map) });
+      // (no light: a place in the scene that has a target, as three.js' own cascades are)
+      const light = Object.assign(new THREE.Object3D(), { target: new THREE.Object3D(), shadow, castShadow: true });
+      light.name = 'key-near';
+      this.near = { light, map };
+      this.group.add(light, light.target);
+    }
     this.group.add(this.lamps, this.vending);
     for (let i = 0; i < 3; i++) {
       const spot = new BeamLight(HEADLIGHT.color, 0, HEADLIGHT.distance, HEADLIGHT.angle, HEADLIGHT.penumbra, HEADLIGHT.decay);
@@ -151,8 +179,8 @@ export class LightRig {
 
   /**
    * Per frame: puts the key light, and with it its shadow map, where the camera looks. The square's middle lies
-   * ahead of the eye (centred on it, half the map was spent behind the viewer and shadows ended 60 m ahead), and
-   * moves in whole texels: a map that slides by fractions of one makes every shadow's edge crawl.
+   * ahead of the eye (centred on it, half the map was spent behind the viewer and shadows ended 60 m ahead). The near
+   * map goes with the shown car (`shown`).
    * `toLight`: the unit vector towards the sun / moon.
    */
   aimKey(eye: THREE.Vector3, forward: THREE.Vector3, toLight: THREE.Vector3) {
@@ -167,11 +195,27 @@ export class LightRig {
     const flat = _f.length();
     at.copy(eye);
     if (flat > 1e-3) at.addScaledVector(_f, (Math.min(1, flat * 2) * SHADOW_AHEAD * half) / flat);
-    const texel = (2 * half) / this.key.shadow.mapSize.x;
+    this.layMap(this.keyMap, this.key.shadow.mapSize.x, this.key, this.key.target, toLight);
+    const near = this.near;
+    if (!near) return;
+    const seen = this.shown.on && this.shown.at.distanceTo(eye) < NEAR_MAP.far;
+    near.map.at.copy(seen ? this.shown.at : eye);
+    if (flat > 1e-3) near.map.at.addScaledVector(_f, (Math.min(1, flat * 2) * (seen ? NEAR_MAP.ahead : SHADOW_AHEAD * near.map.half)) / flat);
+    this.layMap(near.map, NEAR_MAP.size, near.light, near.light.target, toLight);
+    // (drawn when the light's own is, and only if it is read)
+    const { shadow } = near.light;
+    const draw = this.key.shadow.autoUpdate && keyShadow.near > 0;
+    if (draw && !shadow.autoUpdate) shadow.needsUpdate = true;
+    shadow.autoUpdate = draw;
+  }
+
+  /** a map's middle to a whole texel of it (one that slides by fractions makes every shadow's edge crawl), and its light over it */
+  private layMap({ at, x, y, half }: KeyMapFrame, size: number, light: THREE.Object3D, target: THREE.Object3D, toLight: THREE.Vector3) {
+    const texel = (2 * half) / size;
     const u = at.dot(x), v = at.dot(y);
     at.addScaledVector(x, Math.round(u / texel) * texel - u).addScaledVector(y, Math.round(v / texel) * texel - v);
-    this.key.target.position.copy(at);
-    this.key.position.copy(at).addScaledVector(toLight, KEY_DISTANCE);
+    target.position.copy(at);
+    light.position.copy(at).addScaledVector(toLight, KEY_DISTANCE);
   }
 
   /** the spot that throws shadows, as the garage's light from above while `showroomOn` */

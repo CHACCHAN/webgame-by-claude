@@ -14,11 +14,62 @@ export interface DrawingRule {
   pixelFloor?: number;
 }
 
-/** device px per CSS px for a canvas of `width` × `height` CSS px */
+/**
+ * The most of the scene any quality draws, in pixels: those of 1920 × 1080, whatever the window's shape (the owner,
+ * 12-23: 「上限品質は1080p品質まで」). A larger picture is filled by the upscaler (`sceneScale`), not by drawing more.
+ */
+export const SCENE_PIXELS = 1920 * 1080;
+/** … and the most pixels the upscaler fills from them: 3840 × 2160, two for one per axis (a larger canvas is enlarged by the browser) */
+const PICTURE_PIXELS = 4 * SCENE_PIXELS;
+
+/**
+ * device px per CSS px for a canvas of `width` × `height` CSS px. A rule with a budget has no upscaler behind it (it
+ * is for GPUs that have no time for one): its canvas itself stays within `SCENE_PIXELS`.
+ */
 export function drawingRatio(rule: DrawingRule, width: number, height: number): number {
-  if (!rule.pixelBudget) return rule.pixelRatio;
-  const fit = Math.sqrt((rule.pixelBudget * 1e6) / Math.max(1, width * height));
-  return Math.max(rule.pixelFloor ?? 0, Math.min(rule.pixelRatio, fit));
+  const css = Math.max(1, width * height);
+  if (!rule.pixelBudget) return Math.min(rule.pixelRatio, Math.sqrt(PICTURE_PIXELS / css));
+  const fit = Math.sqrt((rule.pixelBudget * 1e6) / css);
+  return Math.min(Math.max(rule.pixelFloor ?? 0, Math.min(rule.pixelRatio, fit)), Math.sqrt(SCENE_PIXELS / css));
+}
+
+/**
+ * The scene's size against a picture of `width` × `height` pixels, per axis: `wanted` (what the player asks the
+ * upscaler for, 1 = the picture's own size), and never more than `SCENE_PIXELS`.
+ */
+export function sceneScale(width: number, height: number, wanted = 1): number {
+  return Math.min(1, wanted, Math.sqrt(SCENE_PIXELS / Math.max(1, width * height)));
+}
+
+/** what decides how a scene's pixels become the picture's */
+export interface SceneRule extends DrawingRule {
+  /** anti-aliasing over time where the scene has the picture's size */
+  taa: boolean;
+  /** the player's upscaling, and the size it is to start from (1 = the picture's own: anti-aliasing only) */
+  upscale: boolean;
+  renderScale: number;
+}
+
+/**
+ * How the scene's pixels become the picture's: gathered over time at the picture's size (`taa`: `temporalAA.ts`),
+ * over time and brought up to it (`upscale`: `sceneUpscale.ts`), or within the frame (`frame`: SMAA, and FSR 1
+ * where the scene is smaller).
+ */
+export interface ScenePlan {
+  mode: 'taa' | 'upscale' | 'frame';
+  /** the scene's size against the picture's, per axis */
+  scale: number;
+  /** what of it is the limit on the scene's pixels: the size of what is worked out from the scene goes by this */
+  limit: number;
+}
+
+/** the plan for a canvas of `width` × `height` CSS px; `overTime`: the backend can gather frames (WebGPU) */
+export function scenePlan(rule: SceneRule, width: number, height: number, overTime: boolean): ScenePlan {
+  const ratio = drawingRatio(rule, width, height);
+  // (with a budget the canvas itself is as small as the scene may be: `drawingRatio`)
+  const limit = rule.pixelBudget ? 1 : sceneScale(Math.floor(width * ratio), Math.floor(height * ratio));
+  const scale = Math.min(limit, rule.upscale ? rule.renderScale : 1);
+  return { mode: !overTime ? 'frame' : scale < 1 ? 'upscale' : rule.taa || rule.upscale ? 'taa' : 'frame', scale, limit };
 }
 
 /** target per-axis step when picking discrete rungs between floor and ceiling (~28% fewer pixels per step) */
