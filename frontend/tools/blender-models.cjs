@@ -75,6 +75,7 @@ const KINDS = {
     big: { rider_suit_orm: [1024, 88], rider_suit_nrm: [2048, 80], bike_tyre_nrm: [2048, 78] },
     ids: [
       'hayabusa',
+      'ninjah2',
     ],
     // (the cast and turned parts come from nets of 2–6 mm: they are thinned to what two metres' distance shows, 1 px = 1.2 mm; the rider's leathers come
     // thinned; `turn` 0 = no corner is held: right for small parts of one colour each, where holding every fillet kept two thirds of the triangles)

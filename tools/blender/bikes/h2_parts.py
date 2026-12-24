@@ -245,3 +245,20 @@ def letters(soup):
         n = K.Net(net.P * (s, 1, 1), net.Q if s > 0 else net.Q[:, ::-1], net.own, net.S)
         K.lay(soup, 'lamp_silver', 'Ninja', n, NINJA[0], NINJA[1], 0.0200, s, high=0.0008, shear=0.45, wide=0.95)
         K.lay(soup, 'lens_red', 'H2', n, BADGE[0], BADGE[1], 0.0105, s, high=0.0012, shear=0.2, wide=1.2)
+
+
+def lamp_pictures(n=256):
+    """the projector's lens as it lights: a bright ball, darker at its rim, the cut-off's shade across it"""
+    U, V = fk.grid_uv(n, n)
+    p, q = (U - 0.5) / 0.5, (V - 0.5) / 0.5
+    d = np.hypot(p, q)
+    k = np.clip(0.24 + 0.74 * np.exp(-((p + 0.05) ** 2 + (q - 0.12) ** 2) / 0.34) - 0.30 * sk.ramp(0.86, 1.0, d) + 0.10 * np.exp(-((d - 0.80) / 0.05) ** 2), 0, 1)
+    return np.stack([k, k, np.clip(k * 1.03, 0, 1)], -1).astype(np.float32)
+
+
+def tail_picture(w=128, h=256):
+    """the tail lamp's bars: rows of light behind a red lens"""
+    U, V = fk.grid_uv(w, h)
+    spots = np.exp(-(((U * 4) % 1 - 0.5) ** 2 + ((V * 9) % 1 - 0.5) ** 2) / 0.10)
+    k = (0.50 + 0.50 * spots) * (0.85 + 0.15 * np.cos(V * 2 * math.pi * 27))
+    return np.clip(np.stack([0.74 * k + 0.05, 0.045 * k, 0.05 * k], -1), 0, 1).astype(np.float32)
