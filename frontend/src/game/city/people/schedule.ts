@@ -1,0 +1,141 @@
+// From the doors' dice to the picture: everybody near a place at a half second of the clock all players share.
+// `people.worker.ts` runs this a few seconds ahead of the clock, the tests and tools run it without a worker.
+//
+// What it says about somebody depends neither on when one began to listen nor on where one stands: his way follows from
+// the door he came out of (`trips.ts`), and how he gives way from who is within a few metres of him (`ease.ts`).
+import type { Roads, Sheet } from '../format';
+import { SHEET } from '../format';
+import { Crowd, give, part } from './ease';
+import { RIM, Streets, far } from './ground';
+import type { Places } from './places';
+import { FAR, FIELDS, NEAR, TICKS, type Tick } from './told';
+import { Region } from './trips';
+import { TILE } from '../format';
+
+/** m round a place that must be known so that all within FAR are right; what is worked out beyond it, so that the next place needs nothing new */
+const KNOWN = FAR + 15, SPARE = 35;
+/** the ticks before and after over which one steps aside, and their weights */
+const EVEN = [1, 2, 3, 2, 1], HALF = 2;
+/** ticks that are kept; regions that are kept */
+const KEEP = 24, REGIONS = 10;
+
+/** one tick as far as it has been worked out: everybody on his own line; with how far each steps aside; where they are */
+interface Moment {
+  t: number;
+  x: number;
+  z: number;
+  r: number;
+  crowd: Crowd;
+  given: boolean;
+  settled: boolean;
+  X: Float64Array;
+  Z: Float64Array;
+}
+
+export class Cast {
+  readonly streets: Streets;
+  readonly regions = new Map<string, Region | null>();
+  private moments: Moment[] = [];
+  private hour = '';
+
+  /** `sheet`: the survey's sheets (null: there is none there) */
+  constructor(roads: Roads, private readonly places: Places, private readonly sheet: (i: number, j: number) => Sheet | null) {
+    this.streets = new Streets(roads);
+  }
+
+  /** the regions whose people can be near a place, the nearest first */
+  static round(x: number, z: number, r = KNOWN + SPARE): [number, number][] {
+    const out: [number, number, number][] = [], m = r + RIM * TILE;
+    for (let j = Math.floor((z - m) / SHEET); j <= Math.floor((z + m) / SHEET); j++) for (let i = Math.floor((x - m) / SHEET); i <= Math.floor((x + m) / SHEET); i++) {
+      const d = far(Math.max(0, i * SHEET - x, x - (i + 1) * SHEET), Math.max(0, j * SHEET - z, z - (j + 1) * SHEET));
+      if (d < m) out.push([i, j, d]);
+    }
+    return out.sort((a, b) => a[2] - b[2]).map(([i, j]) => [i, j]);
+  }
+  /** Works a region out (its own sheet and those round it must be there). */
+  region(i: number, j: number) {
+    const k = `${i}_${j}`;
+    let r = this.regions.get(k);
+    if (r === undefined) {
+      r = this.sheet(i, j) ? new Region(i, j, this.sheet, this.streets, this.places) : null;
+      this.regions.set(k, r);
+      this.moments = [];
+      if (this.regions.size > REGIONS) this.regions.delete(this.regions.keys().next().value!);
+    } else this.regions.delete(k), this.regions.set(k, r);
+    return r;
+  }
+
+  /** Everybody within NEAR m of a place at tick `t`, and who was told before (`also`) within FAR. */
+  at(t: number, x: number, z: number, hour: string, also?: ReadonlySet<number>): Tick {
+    if (hour !== this.hour) (this.hour = hour), (this.moments = []);
+    const now = this.settle(t, x, z), before = this.settle(t - 1, x, z), after = this.settle(t + 1, x, z), c = now.crowd, ids: number[] = [], data: number[] = [];
+    for (let i = 0; i < c.n; i++) {
+      const X = now.X[i], Z = now.Z[i], d = far(X - x, Z - z), id = c.id[i];
+      if (d > FAR || (d > NEAR && !also?.has(id)) || !c.there[i]) continue;
+      const p = before.crowd.row.get(id), q = after.crowd.row.get(id), s = ((p === undefined ? 0 : 1) + (q === undefined ? 0 : 1)) / TICKS;
+      const vx = s ? ((q === undefined ? X : after.X[q]) - (p === undefined ? X : before.X[p])) / s : 0, vz = s ? ((q === undefined ? Z : after.Z[q]) - (p === undefined ? Z : before.Z[p])) / s : 0, v = Math.sqrt(vx * vx + vz * vz);
+      // (the way he goes, or while he stands the way he looks)
+      const f = Math.min(1, v / 0.5), w = f * f * (3 - 2 * f), hx = (v ? vx / v : 0) * w + c.fx[i] * (1 - w), hz = (v ? vz / v : 0) * w + c.fz[i] * (1 - w);
+      ids.push(id), data.push(X, Z, Math.atan2(hx, hz), v, c.mode[i], c.kind[i], c.there[i], c.head[i]);
+    }
+    return { t, ids: Uint32Array.from(ids), data: Float32Array.from(data) };
+  }
+
+  /** Everybody on his own line at a tick. */
+  private moment(t: number, x: number, z: number): Moment {
+    let m = this.moments.find((q) => q.t === t);
+    if (m && far(m.x - x, m.z - z) + KNOWN <= m.r) return m;
+    if (m) this.moments.splice(this.moments.indexOf(m), 1);
+    else if (this.moments.length >= KEEP) {
+      // (the furthest in time goes)
+      let k = 0;
+      this.moments.forEach((q, i) => Math.abs(q.t - t) > Math.abs(this.moments[k].t - t) && (k = i));
+      this.moments.splice(k, 1);
+    }
+    const r = KNOWN + SPARE, crowd = new Crowd(), s = t / TICKS, near = (a: number, b: number) => (a - x) * (a - x) + (b - z) * (b - z) < r * r;
+    for (const [i, j] of Cast.round(x, z, r)) {
+      const g = this.region(i, j);
+      if (!g) continue;
+      g.think(s, 4, this.hour);
+      for (const p of g.parties) p.at(s, crowd, near);
+    }
+    m = { t, x, z, r, crowd, given: false, settled: false, X: EMPTY, Z: EMPTY };
+    this.moments.push(m);
+    return m;
+  }
+  private given(t: number, x: number, z: number) {
+    const m = this.moment(t, x, z);
+    if (!m.given) give(m.crowd), (m.given = true);
+    return m;
+  }
+  /** Where they are after all have given way. */
+  private settle(t: number, x: number, z: number): Moment {
+    const m = this.moment(t, x, z), c = m.crowd;
+    if (m.settled) return m;
+    const X = c.x.slice(0, c.n), Z = c.z.slice(0, c.n), sum = new Float32Array(c.n);
+    let all = 0;
+    for (let k = -HALF; k <= HALF; k++) {
+      const o = this.given(t + k, x, z).crowd, w = EVEN[k + HALF];
+      all += w;
+      for (let i = 0; i < c.n; i++) {
+        const q = k ? o.row.get(c.id[i]) : i;
+        if (q !== undefined) sum[i] += w * o.aside[q];
+      }
+    }
+    for (let i = 0; i < c.n; i++) {
+      const a = Math.min(c.left[i], Math.max(-c.right[i], sum[i] / all)) * (1 - 0.8 * c.still[i]);
+      (X[i] += c.tz[i] * a), (Z[i] -= c.tx[i] * a);
+    }
+    part(c, X, Z, (i, px, pz, r, out) => {
+      const p = c.party[i];
+      for (const g of this.regions.values()) if (g && g.ground.x0 === p.x0 && g.ground.z0 === p.z0) {
+        g.ground.leave(px - p.x0, pz - p.z0, r, out);
+        break;
+      }
+    });
+    (m.X = X), (m.Z = Z), (m.settled = true);
+    return m;
+  }
+}
+const EMPTY = new Float64Array(0);
+export { FIELDS };
