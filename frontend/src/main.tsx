@@ -15,6 +15,7 @@ import './ui/theme/online.css';
 import './ui/theme/hud.css';
 import './ui/theme/meters.css';
 import './ui/theme/roam.css';
+import './ui/theme/photo.css';
 import { App } from './App';
 import { initAccount } from './store/account';
 

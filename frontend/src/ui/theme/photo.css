@@ -1,0 +1,69 @@
+/* The photo mode (ui/photo/): the picture is the screen; a list at its right side, everything else goes. Tokens: tokens.css.
+   What is printed on the picture comes from `frame.ts`, on the canvas `.ph-letters`. */
+.photo { position: absolute; inset: 0; container-type: size; overflow: hidden; animation: kf-fade var(--t-fast) linear both; }
+/* nothing else of the interface is in the picture, nor in the hand's way */
+.overlay:has(> .photo) > :not(.photo) { visibility: hidden; }
+.ph-stage { position: absolute; inset: 0; cursor: grab; touch-action: none; }
+.ph-stage:active { cursor: grabbing; }
+
+/* what the saved picture will hold; the rest is veiled */
+.ph-frame { position: absolute; inset: 0; margin: auto; width: 100%; height: 100%; container-type: size; pointer-events: none; }
+.ph-frame[style] { box-shadow: 0 0 0 100vmax rgb(var(--c-void) / 0.8); }
+.photo.bare .ph-frame[style] { box-shadow: 0 0 0 100vmax rgb(var(--c-void)); }
+.ph-thirds { position: absolute; inset: 0; opacity: 0.55;
+  background:
+    linear-gradient(90deg, transparent calc(100% / 3 - 0.5px), rgb(var(--c-white) / 0.7) calc(100% / 3 - 0.5px) calc(100% / 3 + 0.5px), transparent calc(100% / 3 + 0.5px) calc(200% / 3 - 0.5px), rgb(var(--c-white) / 0.7) calc(200% / 3 - 0.5px) calc(200% / 3 + 0.5px), transparent calc(200% / 3 + 0.5px)),
+    linear-gradient(0deg, transparent calc(100% / 3 - 0.5px), rgb(var(--c-white) / 0.7) calc(100% / 3 - 0.5px) calc(100% / 3 + 0.5px), transparent calc(100% / 3 + 0.5px) calc(200% / 3 - 0.5px), rgb(var(--c-white) / 0.7) calc(200% / 3 - 0.5px) calc(200% / 3 + 0.5px), transparent calc(200% / 3 + 0.5px)); }
+.ph-letters { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* the list */
+.ph-panel { position: absolute; right: var(--gutter); top: 50%; translate: 0 -50%; width: 21rem; padding: 0.9rem 0.9rem 1rem; animation: var(--kf-rise) var(--t-enter) var(--e-out) both; }
+.ph-panel h2 { margin: 0 0 0.5rem 0.6rem; font-size: var(--fs-m); font-weight: 700; letter-spacing: 0.12em; color: var(--cyan); }
+.ph-rows { list-style: none; margin: 0; padding: 0; }
+.ph-rows li { display: grid; grid-template-columns: 1fr 1.7rem 5.6rem 1.7rem; align-items: center; height: 2.35rem; padding-left: 0.8rem; font-size: var(--fs-m); color: var(--text-2); }
+.ph-rows li.active { color: var(--text); }
+.ph-rows output { text-align: center; font-family: var(--font-display); font-stretch: var(--w-norm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ph-rows li.active output { color: var(--cyan); }
+.ph-turn { height: 100%; padding: 0 0 0.16em; border: 0; background: none; font-size: 1.5rem; line-height: 1; color: var(--faint); touch-action: none; }
+.ph-rows li.active .ph-turn { color: var(--text-2); }
+.ph-turn:hover { color: var(--cyan); }
+.ph-acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.45rem; margin-top: 0.9rem; }
+.ph-acts .cta { grid-column: 1 / -1; justify-content: center; text-align: center; }
+.ph-acts .mini { padding: 0.42rem 0; }
+
+/* the shutter: dark for a moment, as in a viewfinder */
+.ph-blink { position: absolute; inset: 0; background: rgb(var(--c-black)); opacity: 0; pointer-events: none; animation: ph-blink 190ms linear; }
+@keyframes ph-blink { 0% { opacity: 0.9; } 45% { opacity: 0.9; } 100% { opacity: 0; } }
+.motion-off .ph-blink { animation: none; }
+/* what was taken */
+.ph-shot { position: absolute; left: var(--gutter); bottom: 2.6rem; margin: 0; display: flex; align-items: center; gap: 0.9rem; padding: 0.5rem 1rem 0.5rem 0.5rem; font-size: var(--fs-s); animation: var(--kf-rise) var(--t-enter) var(--e-out) both, ph-gone 0.6s linear 4.6s forwards; pointer-events: none; }
+.ph-shot img { display: block; height: 4.6rem; max-width: 11rem; object-fit: contain; }
+.ph-shot small { display: block; margin-top: 0.2rem; font-family: var(--font-display); font-size: var(--fs-xs); color: var(--muted); }
+.ph-failed { --edge: rgb(var(--c-magenta) / 0.6); padding: 0.8rem 1.1rem; }
+@keyframes ph-gone { to { opacity: 0; } }
+.ph-back { position: absolute; left: 0; right: 0; bottom: 1.4rem; margin: 0; text-align: center; font-size: var(--fs-s); color: var(--text); text-shadow: var(--hud-edge); animation: ph-gone 0.6s linear 2.2s forwards; pointer-events: none; }
+.ph-back.long { animation-delay: 5s; }
+/* (only one of the two devices' hints: a pad has sticks where the mouse drags) */
+.ph-hints { list-style: none; margin: 0.9rem 0 0; padding: 0.8rem 0 0; border-top: 1px solid rgb(var(--c-steel) / 0.16); display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 0.5rem 0.4rem; font-size: var(--fs-xs); color: var(--text-2); }
+.ph-hints li { display: flex; align-items: center; gap: 0.4em; white-space: nowrap; }
+.ph-pad { display: none !important; }
+[data-input='pad'] .ph-hints .ph-pad { display: flex !important; }
+
+/* phones: rows a thumb can hit, the list no higher than the screen */
+.touch .ph-panel { right: max(10px, env(safe-area-inset-right)); }
+/* (a finger leaves no pointer behind that would keep a button lit) */
+.touch .ph-acts .cta.small:hover:not(:active) { --edge: var(--line); --fill: rgb(var(--c-ink-2) / 0.72); color: var(--text); filter: none; transform: none; }
+.touch .ph-acts .mini:hover:not(:active) { --edge: var(--line); color: var(--text); }
+/* (beside the list, not under it) */
+.touch .ph-back.long { right: 304px; }
+@media (max-height: 500px) {
+  .ph-panel { width: 292px; padding: 8px 10px 10px; }
+  .ph-panel h2 { display: none; }
+  .ph-rows li { grid-template-columns: 1fr 40px 74px 40px; height: 34px; padding-left: 10px; font-size: 13px; }
+  .ph-turn { font-size: 22px; }
+  .ph-acts { gap: 6px; margin-top: 8px; }
+  .ph-acts .cta { padding: 9px 0; }
+  .ph-acts .mini { padding: 9px 0; font-size: 12px; }
+  .ph-shot { left: max(12px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); }
+  .ph-shot img { height: 58px; }
+}

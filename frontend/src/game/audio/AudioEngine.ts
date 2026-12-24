@@ -292,9 +292,24 @@ export class AudioEngine {
     if (this.ctx.state !== 'running') void this.ctx.resume();
   }
 
+  /** the sounds of the world stand still (`hold`), and how loud they are when they do not */
+  private held = false;
+  private loudness = 1;
+
+  /**
+   * The world stands still (a race is paused): its sounds are not heard, whatever they were at. The interface's own and the
+   * music go on. (The page sets the volumes twice a second: set there as well, the engine droned on half a second later.)
+   */
+  hold(still: boolean) {
+    this.held = still;
+    this.sfx.gain.setTargetAtTime(still ? 0 : this.loudness, this.ctx.currentTime, 0.03);
+    if (still) this.silenceDriving();
+  }
+
   setVolumes(master: number, sfx: number, music: number, rain = 1) {
     this.master.gain.value = master;
-    this.sfx.gain.value = sfx;
+    this.loudness = sfx;
+    if (!this.held) this.sfx.gain.value = sfx;
     this.music.gain.value = music;
     this.voice.gain.value = sfx;
     this.rain.gain.value = rain;

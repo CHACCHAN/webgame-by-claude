@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { prepare, waitForTitle } from './helpers';
 
@@ -100,6 +101,8 @@ test('menu navigation, settings persistence and controls screen', async ({ page 
   await expect(page.locator('.spec-table')).toContainText('最高出力');
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.cars .car-name')).toHaveText('SILVIA spec-R (S15)');
+  // (the car stands there a moment after its name: a view dragged before that is the title's, not the garage's)
+  await expect.poll(() => page.evaluate(() => { const g = (window as any).__game; return g.phase === 'garage' && g.garageCar?.spec.id; }), { timeout: 60_000 }).toBe('s15');
   await page.mouse.move(300, 300);
   await page.mouse.down();
   await page.mouse.move(380, 320, { steps: 5 });
@@ -256,6 +259,27 @@ test('rival battle starts with an AI opponent and can be paused', async ({ page 
   const before = await still();
   await page.waitForTimeout(1500);
   expect(await still()).toEqual(before);
+  // the photo mode out of the pause: another lens, a picture that lies in a file, and back into the same pause
+  const view = () => page.evaluate(() => { const g = (window as any).__game, p = g.photo; return { mm: p?.mm ?? null, fov: g.camera.fov, paused: g.paused, time: g.hud.raceTime }; });
+  await page.locator('.pause li', { hasText: 'フォトモード' }).click();
+  await expect(page.locator('.ph-panel')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('.pause-title')).toBeHidden();
+  const first = await view();
+  expect(first).toMatchObject({ mm: 50, paused: true });
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.ph-rows li').first()).toContainText('70 mm');
+  await expect.poll(async () => (await view()).fov, { timeout: 60_000 }).toBeLessThan(first.fov - 4);
+  const file = page.waitForEvent('download', { timeout: 120_000 });
+  await page.keyboard.press('Enter');
+  const taken = await file, head = fs.readFileSync(await taken.path());
+  expect(taken.suggestedFilename()).toMatch(/^touge-nocturne-\d{8}-\d{6}\.jpg$/);
+  // (a JPEG with a picture in it: one colour all over would be a few kilobytes)
+  expect(head.subarray(0, 3).toString('hex')).toBe('ffd8ff');
+  expect(head.length).toBeGreaterThan(20_000);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.ph-panel')).toHaveCount(0);
+  await expect(page.locator('.pause-title')).toBeVisible();
+  expect(await view()).toMatchObject({ mm: null, paused: true, time: before.time });
   await page.keyboard.press('Escape');
   await expect(page.locator('.pause-title')).toBeHidden();
 });

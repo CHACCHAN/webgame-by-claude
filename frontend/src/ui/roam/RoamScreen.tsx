@@ -6,6 +6,7 @@ import { CAR_SPECS } from '../../game/vehicle/carSpecs';
 import { gameHolder } from '../GameCanvas';
 import { TouchControls } from '../hud/TouchControls';
 import { noteInput } from '../inputDevice';
+import { PhotoMode } from '../photo/PhotoMode';
 import { sfx } from '../sfx';
 import { AskPanel, SayPanel, sayNo, sayYes } from './Battle';
 import { BigMap } from './BigMap';
@@ -18,10 +19,11 @@ import { tell, useRoamUi, wholePanel } from './view';
  * The town with somebody driving in it: the instruments, the panels over it and the keys that open them. The driving
  * itself is the game's (`Input.ts`); here are only the keys it leaves free, the same three things on keys, pad and
  * touch: B / ↓ asks for a battle, M / → the map, T / ← a phrase; while a request waits, Y / → and N / ← answer it.
- * J / the left stick pressed is the car stereo's next piece (↑ is the camera; on a phone: in the menu).
+ * J / the left stick pressed is the car stereo's next piece (↑ is the camera; on a phone: in the menu); K the photo mode
+ * (with the pad and on a phone: in the menu).
  */
 
-function act(what: 'ask' | 'map' | 'say' | 'yes' | 'no' | 'menu' | 'tune') {
+function act(what: 'ask' | 'map' | 'say' | 'yes' | 'no' | 'menu' | 'tune' | 'photo') {
   const { panel } = useRoamUi.getState(), hud = gameHolder.game?.roam?.hud;
   if (what === 'yes') return void sayYes();
   if (what === 'no') return void sayNo();
@@ -29,6 +31,13 @@ function act(what: 'ask' | 'map' | 'say' | 'yes' | 'no' | 'menu' | 'tune') {
   if (wholePanel(panel)) return;
   if (what === 'menu') return panel === 'none' ? (sfx.confirm(), openPanel('menu')) : undefined;
   if (what === 'tune') return sfx.tab(), tell('news', `カーラジオ：${turnDial().jp}`, null, 'stereo');
+  if (what === 'photo') {
+    // (not with somebody waiting for an answer, or beside one in a battle)
+    const { asking, asked, battle } = useRoam.getState();
+    if (asking || asked || battle || hud?.race || hud?.fade) return sfx.deny();
+    sfx.confirm();
+    return openPanel('photo');
+  }
   if (panel !== 'none') return void (panel === what && (sfx.back(), closePanel()));
   if (what === 'ask') {
     const s = useRoam.getState();
@@ -46,7 +55,7 @@ export function RoamScreen({ touch }: { touch: boolean }) {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       noteInput('key');
-      const what = ({ KeyB: 'ask', KeyM: 'map', KeyT: 'say', KeyY: 'yes', KeyN: 'no', KeyJ: 'tune', KeyP: 'menu', Escape: 'menu' } as const)[e.code];
+      const what = ({ KeyB: 'ask', KeyM: 'map', KeyT: 'say', KeyY: 'yes', KeyN: 'no', KeyJ: 'tune', KeyK: 'photo', KeyP: 'menu', Escape: 'menu' } as const)[e.code];
       if (what) act(what);
     };
     // the pad: Start, and the cross where no panel has it
@@ -90,6 +99,7 @@ export function RoamScreen({ touch }: { touch: boolean }) {
       {panel === 'sky' && <RoamSkyPanel touch={touch} />}
       {panel === 'keys' && <RoamKeysPanel touch={touch} />}
       {panel === 'code' && <RoamCodePanel />}
+      {panel === 'photo' && <PhotoMode touch={touch} onClose={closePanel} />}
       {touch && panel === 'none' && <TouchControls vehicleId={driven.carId} onPause={() => act('menu')} />}
       {touch && panel === 'none' && <RoamTouch horn={!CAR_SPECS[driven.carId].train} />}
     </>
