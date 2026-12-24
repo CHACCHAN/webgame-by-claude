@@ -7,6 +7,8 @@
  * `edwards`: the Edwards AFB course and the three fighters that run only there (open since 11-13).
  * `tanks`: the five tanks with their guns (vehicle/tanks.ts, weapons/); own models, figures checked against sources
  * (docs/TANK_FIGURES.md); open since 11-20 (v2.8.0, the owner's word after the five sheets).
+ * `cityfleet`: the town's own traffic (taxi, minivan, kei van, truck, bus, hatchback; tools/blender/traffic): off until
+ * the owner has seen the sheets in docs/visuals/city-fleet. Until then the game's own cars drive in Shinjuku.
  */
 /** A check build's switch (`VITE_<NAME>=1` / `<NAME>=1`), for the next entry that is not open yet. */
 export const asked = (name: string): boolean => {
@@ -18,4 +20,5 @@ export const asked = (name: string): boolean => {
 export const RELEASED = {
   edwards: true,
   tanks: true,
+  cityfleet: asked('CITYFLEET'),
 };
