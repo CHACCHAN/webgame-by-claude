@@ -169,10 +169,14 @@ export function RoamHud({ touch, vehicle }: { touch: boolean; vehicle: CarId }) 
       }
     };
 
+    // (asked of the page every frame it had the whole page laid out again, up to 4 ms)
+    const size = { w: el.clientWidth, h: el.clientHeight }, sized = new ResizeObserver(() => ((size.w = el.clientWidth), (size.h = el.clientHeight)));
+    sized.observe(el);
+
     /** names that would lie on each other stand one above the other, the nearer one lowest; `lift` is eased */
     const lift = new Map<number, number>(), placed: { x: number; y: number; w: number; h: number }[] = [];
     const over = (list: readonly RoamTag[], now: number) => {
-      const w = el.clientWidth, h = el.clientHeight, live = new Set<number>();
+      const { w, h } = size, live = new Set<number>();
       placed.length = 0;
       if (list.length) measure(now);
       for (const t of list) {
@@ -227,7 +231,7 @@ export function RoamHud({ touch, vehicle }: { touch: boolean; vehicle: CarId }) 
       show(node.guide, guide.current && now - born < GUIDE_MS && ui.panel === 'none' && !h.race);
     };
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return () => (cancelAnimationFrame(raf), sized.disconnect());
   }, [game]);
 
   return (

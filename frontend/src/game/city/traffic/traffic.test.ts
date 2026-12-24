@@ -51,9 +51,9 @@ class Client {
   readonly traffic: Traffic;
   private readonly schedule: Schedule;
   private asked = -1;
-  constructor(public x: number, public z: number, physics: { world: RAPIER.World } | null = null, share = 1, web_ = web, roads_ = roads, marks = new Marks()) {
+  constructor(public x: number, public z: number, physics: { world: RAPIER.World } | null = null, share = 1, web_ = web, roads_ = roads, marks = new Marks(), ground = flat) {
     this.schedule = new Schedule(web_, roads_, fleet, 7, marks);
-    this.traffic = new Traffic(flat, FLEET, builds, roads_.controllers, physics);
+    this.traffic = new Traffic(ground, FLEET, builds, roads_.controllers, physics);
     this.traffic.share = share;
   }
   camera: PerspectiveCamera | undefined;
@@ -158,6 +158,45 @@ describe('two players in one town', () => {
     expect(jump).toBeLessThan(0.05);
     expect(spin).toBeLessThan(0.03);
     expect(inside).toBe(0);
+  });
+  it('see them on the ground, with all four wheels, in the bends too', () => {
+    // (a hillside: whoever turns off comes to another height than he would have straight on; few frames a second:
+    // what is measured wrongly is not measured again before it is driven over)
+    const h = (x: number, z: number) => 0.05 * x - 0.03 * z, hill: Ground = { surface: h, heightAt: h, kindAt: () => 0 };
+    const t0 = E * EPOCH + 300.2, A = new Client(340, 370, null, 1, web, roads, new Marks(), hill);
+    let wheels = 0, turning = 0, worst = 0;
+    for (let i = 0; i < 1000; i++) {
+      A.tick(t0 + i / 5, 1 / 5);
+      for (const c of A.traffic.shown) {
+        const { front, rear, track } = c.build, s = Math.sin(c.heading), k = Math.cos(c.heading);
+        if (Math.abs(c.steer) > 0.2) turning++;
+        for (const [a, b] of [[front, track], [front, -track], [rear, track], [rear, -track]]) wheels++, (worst = Math.max(worst, Math.abs(c.y + Math.tan(c.pitch) * a + Math.tan(c.roll) * b - h(c.x + s * a + k * b, c.z + k * a - s * b))));
+      }
+    }
+    expect(wheels).toBeGreaterThan(100000);
+    expect(turning).toBeGreaterThan(1000);
+    expect(worst).toBeLessThan(0.02);
+  });
+  it('see them on a bridge, in an underpass, and never under ground that lies over a bridge', () => {
+    // the avenue from west to east with heights of its own; the ground is at 0 everywhere
+    const heights = (level: number, y: number) => {
+      const r = testTown(), found = new Set<number>();
+      for (const s of r.streets) if (s.cls === ROAD.primary && Math.abs(s.line[2] - s.line[0]) > Math.abs(s.line[3] - s.line[1])) (s.level = level), (s.y = [100 * y, 100 * y]);
+      const A = new Client(340, 370, null, 1, weave(r), r);
+      for (let i = 0; i < 60; i++) {
+        A.tick(E * EPOCH + 300.2 + i / 2, 0.5);
+        // (between the crossings, along the avenue)
+        for (const c of A.traffic.shown) if (Math.abs(c.z - 366) < 16 && Math.abs(Math.sin(c.heading)) > 0.98 && c.x > 0 && c.x < 720 && Math.abs((c.x % 120) - 60) < 25) found.add(Math.round(10 * c.y) / 10);
+      }
+      return [...found];
+    };
+    expect(heights(1, 6)).toEqual([6]);
+    // the ground is 3 m over the "bridge": that is where one drives; 9 m over it: a tunnel
+    expect(heights(1, -3)).toEqual([0]);
+    expect(heights(1, -9)).toEqual([-9]);
+    // an underpass, and the open ramp into it
+    expect(heights(-1, -3)).toEqual([-3]);
+    expect(heights(0, -3)).toEqual([-3]);
   });
   it('with fewer vehicles see some of the same ones', () => {
     const t = E * EPOCH + 200, A = new Client(360, 360), B = new Client(360, 360, null, 0.4);

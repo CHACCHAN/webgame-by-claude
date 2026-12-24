@@ -68,6 +68,10 @@ The pictures are made by scripts of ours, run by hand (`FONTS=<dir of the OFL fo
 | `leaves.cjs` | a tile of azalea leaves: brightness, slopes, which leaves stand outermost |
 | `visions.cjs` | the great screens' films and the words on the gates of 歌舞伎町 (`NIGHT=`, `DAWN=`: two pictures of our own courses, from `tools/shots.cjs`) → `visions{,-1k}.webp` |
 
+The traffic's cars for the distance (`npx tsx tools/traffic-wrap.ts`) and the four lines' trains
+(`npx tsx tools/traffic-trains.ts`) are baked from the game's own models → `public/models/traffic/`.
+`npx tsx tools/city-wav.ts <dir>` writes the town's sound as WAVs with their levels (nothing the game loads).
+
 What the pack weighs, by part and by place: `CITY_WORK=… npx tsx tools/city/weigh.ts [x,z …]`.
 
 **The frame.** Metres, +x east, +z south, y above the sea. Origin 35.7° N, 139.71° E. The city is x −4096 … 4096,
@@ -174,6 +178,14 @@ camera shows two. By night and in rain neither does anything: the night's level 
 **Signals** follow from the clock alone (`signals.ts`), the server's in the free mode (`roamServerNow()`), so everyone sees
 the same light.
 
+**What moves** (`traffic/`, owner `TownLife`): cars, parked cars, trains and what is heard of them. Where they are follows
+from the clock all players share and a fixed seed; nothing is sent. A worker lays lanes and ways out of `Roads`, drives
+the ward's ~3500 cars second by second (signals, stop lines, gaps, 止まれ; a fresh start every 20 min) and tells the page
+those near the player; `Traffic.ts` draws between two seconds, keeps them off the players' vehicles and gives at most 24
+near ones a body. Parked cars stand in bays on `tarred` yards and at wide quiet kerbs, on level ground only and never
+before a front. Trains run on the survey's tracks: 山手線, 中央線快速, 中央・総武線, 埼京線, every 4–5.5 min a direction; the other
+railways wait for a model of theirs.
+
 **No pedestrians**, on purpose: people race through these streets.
 
 ## 4. Rules for anything added
@@ -185,7 +197,8 @@ the same light.
 4. TSL node materials only; statements only inside a `Fn`; at most 16 textures a fragment shader (the ground is near
    that); no material per tile, no texture per tile.
 5. Whatever can be hit has a collider (`stops`, `posts`), whatever cannot does not stand in the way.
-6. Look at it: `node tools/city-look.cjs <dir>` (`VIEWS='[["name",[x,y,z],[x,y,z],{"on":"road"}]]'`, `TOD=night,dawn,rain`,
+6. What moves goes by the clock everybody shares, never by a message or `Math.random`.
+7. Look at it: `node tools/city-look.cjs <dir>` (`VIEWS='[["name",[x,y,z],[x,y,z],{"on":"road"}]]'`, `TOD=night,dawn,rain`,
    `QUALITY=medium`, `COST=1`, `QUERY='?webgl=1'`, `PICK='x,y'` = which mesh and place is behind that pixel), from the road and from above, and drive it (`tools/city/drive.ts`).
    Views from the driver's seat in the proper lane of a street, by its name: `npx tsx tools/city/eyes.ts '<label>:靖国通り@x,z>x,z' …`
    (`--names=60` lists the names) → JSON for `VIEWS=@<file>`.

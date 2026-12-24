@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, ceil, clamp, cos, dFdx, dFdy, exp, exp2, float, floor, fract, fwidth, log2, mat4, max, min, mix, normalWorldGeometry, positionLocal, positionWorld, select, sin, smoothstep,
+  Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, ceil, clamp, cos, dFdx, dFdy, exp, exp2, float, floor, fract, fwidth, log2, mat4, max, min, mix, normalWorldGeometry, positionLocal, positionWorld, renderGroup, select, sin, smoothstep,
   step, texture, uint, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
+import { LAMP_GLINT } from '../render/lampFieldNode';
+import { perObject } from '../render/ownRefresh';
 import { whileProbing } from '../render/reflectionProbe';
 import { retroreflective } from '../render/retroreflect';
 import { layerTexture } from '../render/surfaceTextures';
@@ -42,7 +44,9 @@ export const FACADE = {
   signal: uniform(3),
 };
 
-const TABLE = uniformArray(Array.from({ length: 14 }, (_, k) => FRONTS[k]).flat().map((v) => new THREE.Vector4(...(v as [number, number, number, number]))), 'vec4') as N;
+/** a table all tiles read: one for the picture (`renderGroup`), where three.js would give every tile a copy and send each of them every frame */
+const table = (rows: THREE.Vector4[]): N => (uniformArray(rows, 'vec4') as N).setGroup(renderGroup);
+const TABLE = table(Array.from({ length: 14 }, (_, k) => FRONTS[k]).flat().map((v) => new THREE.Vector4(...(v as [number, number, number, number]))));
 
 /**
  * The light that comes out of the rooms, from the rooms' picture: [its colour (brightness 1 on average over the kind),
@@ -58,7 +62,7 @@ const ROOM = (() => {
   const offices = of('office'), homes = of('home'), v = (c: number[]) => new THREE.Vector4(c[0], c[1], c[2], 0);
   const average = (list: typeof homes, white: number) => [0, 1, 2].map((k) => list.reduce((s, r) => s + r.mean[k] * (1 + (r.white[k] - 1) * white), 0) / list.length);
   return {
-    mean: uniformArray([...offices, ...homes].map((r) => v(r.mean)), 'vec4') as N, white: uniformArray([...offices, ...homes].map((r) => v(r.white)), 'vec4') as N,
+    mean: table([...offices, ...homes].map((r) => v(r.mean))), white: table([...offices, ...homes].map((r) => v(r.white))),
     office: vec3(...(average(offices, 0) as [number, number, number])) as N, home: vec3(...(average(homes, 0.42) as [number, number, number])) as N,
   };
 })();
@@ -90,7 +94,7 @@ whileProbing((on) => void (mirroring = on));
 
 /** a sheet's tiles that are shown near are left out of the far picture (`userData.mask`, `.mirrored` in the reflections; a bit per tile) */
 export const farMask = () => {
-  const mask: N = uniform(0).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => (mirroring ? object?.userData.mirrored : object?.userData.mask) ?? 0);
+  const mask: N = perObject((sheet) => (mirroring ? sheet?.userData.mirrored : sheet?.userData.mask) ?? 0);
   const k: N = uint(attribute('tile', 'vec4').x.mul(255).add(0.5));
   const gone: N = uint(mask).shiftRight(k).bitAnd(uint(1)).greaterThan(uint(0));
   return select(gone, vec3(0, -9000, 0), positionLocal) as N;
@@ -107,7 +111,7 @@ export interface FacadeOptions {
 }
 
 /** how the shops' frames are made, by PANE: [colour of the frames, m between the posts, a post's width] */
-const FRAMES = uniformArray([new THREE.Vector4(0.3, 0.31, 0.32, 1.25), new THREE.Vector4(0.075, 0.04, 0.02, 0.92), new THREE.Vector4(0.3, 0.31, 0.31, 1), new THREE.Vector4(0.04, 0.042, 0.045, 2.1), new THREE.Vector4(0.2, 0.2, 0.2, 9)], 'vec4') as N;
+const FRAMES = table([new THREE.Vector4(0.3, 0.31, 0.32, 1.25), new THREE.Vector4(0.075, 0.04, 0.02, 0.92), new THREE.Vector4(0.3, 0.31, 0.31, 1), new THREE.Vector4(0.04, 0.042, 0.045, 2.1), new THREE.Vector4(0.2, 0.2, 0.2, 9)]);
 
 /**
  * What a ray sees of a room: it enters at `p` (m from the room's lower left corner, in the pane) along `d` (right, up,
@@ -132,6 +136,7 @@ export function facadeMaterial({ near, signs, names, boards, rooms }: FacadeOpti
   const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = near ? 'city-walls' : 'city-walls-far';
   mat.userData.lampBeam = 1;
+  mat.userData.lampGlint = LAMP_GLINT;
   if (!near) mat.positionNode = farMask();
   const macro = layerTexture('macro'), concrete = layerTexture('concrete_c');
   // (a cell of the rooms' picture in pixels: a shop or an office takes a quarter of its width, a home an eighth)

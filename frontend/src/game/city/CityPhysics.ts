@@ -181,12 +181,12 @@ export class CityPhysics extends PhysicsWorld {
   override castGround(ray: RAPIER.Ray, max: number): GroundHit | null {
     const { origin: o, dir: d } = ray;
     if (d.y > -0.25) return null;
-    // (a wheel pressed a little under the surface still stands on it)
+    // (a wheel pressed a little under the surface still stands on it; from deeper down the springs would throw the vehicle over the houses)
     const from = o.y + 0.45;
     let t = 0, y: number | null = null;
     for (let i = 0; i < 3; i++) {
       y = this.surface(o.x + d.x * t, o.z + d.z * t, from);
-      if (y === null) return null;
+      if (y === null || y > from) return null;
       const n = (o.y - y) / -d.y;
       if (Math.abs(n - t) < 0.002) {
         t = n;

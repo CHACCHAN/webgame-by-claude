@@ -145,6 +145,9 @@ describe('floors over and under the ground', () => {
     expect(down(17)!.timeOfImpact).toBeCloseTo(1, 1);
     expect(down(11)!.timeOfImpact).toBeCloseTo(0.9, 1);
     expect(down(14)).toBeNull();
+    // (who is a little in the ground stands on it, who is under it is not lifted out by its springs)
+    expect(down(9.8)!.timeOfImpact).toBe(0);
+    expect(down(9.4)).toBeNull();
   });
   it('have a parapet for who is on the bridge and none for who passes under it', () => {
     expect(blocked(near.stops, 45, 64, 30, 64, 16.5)).toBe(true);

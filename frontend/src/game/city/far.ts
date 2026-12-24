@@ -74,8 +74,10 @@ function unitBox() {
 export class FarView {
   readonly group = new THREE.Group();
   private readonly boxes: THREE.Mesh;
-  private readonly data: { box: THREE.InstancedBufferAttribute; look: THREE.InstancedBufferAttribute };
-  private readonly tileOf: Int32Array;
+  /** the boxes tile by tile: a tile's first and how many, and their numbers (`box`) as they stand */
+  private readonly houses = new Map<number, [number, number]>();
+  private readonly box: THREE.InstancedBufferAttribute;
+  private readonly stand: Float32Array;
   private hidden = new Set<number>();
   /** the sheets it was last told of */
   private there: string[] = [];
@@ -86,58 +88,63 @@ export class FarView {
   constructor(readonly field: FarField) {
     this.group.name = 'city-far';
     this.group.add(this.ground());
-    const n = field.boxes.length / BOX, { p, n: nn, q } = unitBox(), g = new THREE.InstancedBufferGeometry();
+    const b = field.boxes, n = b.length / BOX, { p, n: nn, q } = unitBox(), g = new THREE.InstancedBufferGeometry(), look = new Float32Array(n * 4);
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3));
     g.setIndex(q);
-    this.data = { box: new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), look: new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4) };
-    g.setAttribute('box', this.data.box);
-    g.setAttribute('look', this.data.look);
-    this.tileOf = new Int32Array(n);
-    for (let i = 0; i < n; i++) this.tileOf[i] = this.keyOf(field.boxes[BOX * i], field.boxes[BOX * i + 1]);
+    this.stand = new Float32Array(n * 4);
+    const tileOf = Int32Array.from({ length: n }, (_, i) => this.keyOf(b[BOX * i], b[BOX * i + 1]));
+    Array.from({ length: n }, (_, i) => i).sort((a, c) => tileOf[a] - tileOf[c] || a - c).forEach((i, m) => {
+      const o = BOX * i, tile = this.houses.get(tileOf[i]);
+      if (tile) tile[1]++;
+      else this.houses.set(tileOf[i], [m, 1]);
+      this.stand.set([b[o], b[o + 1], b[o + 2], b[o + 3]], 4 * m);
+      look.set([b[o + 4], b[o + 5], b[o + 6], b[o + 7] + ((i * 0.6180339) % 1) * 0.99], 4 * m);
+    });
+    this.box = new THREE.InstancedBufferAttribute(this.stand.slice(), 4);
+    g.setAttribute('box', this.box);
+    g.setAttribute('look', new THREE.InstancedBufferAttribute(look, 4));
+    g.instanceCount = n;
     this.boxes = new THREE.Mesh(g, skylineMaterial());
     this.boxes.name = 'city-skyline';
     this.boxes.frustumCulled = false;
     this.boxes.renderOrder = -8.82;
     this.boxes.castShadow = false;
     this.group.add(this.boxes);
-    this.hide([]);
   }
 
   private keyOf(x: number, z: number) {
     return (Math.floor(x / TILE) + 512) * 1024 + Math.floor(z / TILE) + 512;
   }
 
-  /** the sheets that stand ("i_j"), a bit of `tiles` for each tile they have: there neither boxes nor ground are drawn */
+  /**
+   * The sheets that stand ("i_j"), a bit of `tiles` for each tile they have: there neither boxes nor ground are drawn (a
+   * box without a size). Only the tiles that change are written: all boxes anew were 4 to 6 ms with every sheet.
+   */
   hide(sheets: Iterable<{ name: string; tiles: number }>) {
     const list = [...sheets];
-    if (list.length === this.there.length && list.every((s, i) => s.name === this.there[i]) && (this.boxes.geometry as THREE.InstancedBufferGeometry).instanceCount !== Infinity) return;
+    if (list.length === this.there.length && list.every((s, i) => s.name === this.there[i])) return;
     this.there = list.map((s) => s.name);
-    const hidden = new Set<number>();
+    const hidden = new Set<number>(), before = this.hidden;
     for (const { name, tiles } of list) {
       const [i, j] = name.split('_').map(Number);
       for (let k = 0; k < PER * PER; k++) if ((tiles >> k) & 1) hidden.add((i * PER + (k % PER) + 512) * 1024 + j * PER + Math.floor(k / PER) + 512);
     }
-    const { index, all } = this.lands, q = index.array as Uint32Array;
-    for (const [k, [from, count]] of this.patches) {
-      if (hidden.has(k) === this.hidden.has(k)) continue;
-      if (hidden.has(k)) q.fill(0, from, from + count);
-      else q.set(all.subarray(from, from + count), from);
-      index.addUpdateRange(from, count);
-      index.needsUpdate = true;
-    }
     this.hidden = hidden;
-    const b = this.field.boxes, box = this.data.box.array as Float32Array, look = this.data.look.array as Float32Array;
-    let m = 0;
-    for (let i = 0; i < this.tileOf.length; i++) {
-      if (hidden.has(this.tileOf[i])) continue;
-      const o = BOX * i;
-      box.set([b[o], b[o + 1], b[o + 2], b[o + 3]], 4 * m);
-      look.set([b[o + 4], b[o + 5], b[o + 6], b[o + 7] + ((i * 0.6180339) % 1) * 0.99], 4 * m);
-      m++;
+    const put = <T extends Float32Array | Uint32Array>(to: THREE.BufferAttribute, all: T, size: number, tile: [number, number] | undefined, gone: boolean) => {
+      if (!tile) return;
+      const from = tile[0] * size, count = tile[1] * size, a = to.array as T;
+      if (gone) a.fill(0, from, from + count);
+      else a.set(all.subarray(from, from + count), from);
+      to.addUpdateRange(from, count);
+      to.needsUpdate = true;
+    };
+    for (const k of new Set([...hidden, ...before])) {
+      const gone = hidden.has(k);
+      if (gone === before.has(k)) continue;
+      put(this.lands.index, this.lands.all, 1, this.patches.get(k), gone);
+      put(this.box, this.stand, 4, this.houses.get(k), gone);
     }
-    (this.boxes.geometry as THREE.InstancedBufferGeometry).instanceCount = m;
-    for (const a of [this.data.box, this.data.look]) a.clearUpdateRanges(), a.addUpdateRange(0, 4 * m), (a.needsUpdate = true);
   }
 
   private ground() {
