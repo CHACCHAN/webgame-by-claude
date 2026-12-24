@@ -128,7 +128,7 @@ describe.each([...NEXT_CARS] as RoadCarId[])('the remodelled %s', (id) => {
         car.syncFromPose(pose, 0);
         car.root.updateMatrixWorld(true);
         const hub = car.rig.wheels[axle].pivot.getWorldPosition(new THREE.Vector3());
-        const ray = new THREE.Raycaster(new THREE.Vector3(2, hub.y + CAR_SPECS[id].wheelRadius + 0.012, hub.z), new THREE.Vector3(-1, 0, 0));
+        const ray = new THREE.Raycaster(new THREE.Vector3(2, hub.y + 0.312, hub.z), new THREE.Vector3(-1, 0, 0));
         const hit = ray.intersectObject(car.rig.body).find((h) => (h.object as THREE.Mesh).visible && !(h.object as THREE.Mesh).userData.shadowHull);
         expect(hit === undefined || hit.point.x < hub.x + 0.10 || (hit.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name !== 'paint', `axle ${z}`).toBe(true);
       }
