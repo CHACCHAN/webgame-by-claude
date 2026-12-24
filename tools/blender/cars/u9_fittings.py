@@ -315,11 +315,11 @@ def roof(soup, L):
     q = sk.resample(np.vstack([K.cut(top, lo=0.40), side[1:]]), 0.01)
     put(soup, 'trim_silver', fk.calm(fk.bead(HO, q, 0.0060, 0.0016, closed=False, sink=0.002), HO), 'seals')
     # the slots: a low scoop each, open to the rear, a red lamp in it
-    for x, z in ((0.0, -0.5900), (0.0700, -0.6050), (0.1400, -0.6200)):
+    for x, z in ((0.0, -0.5900), (0.0450, -0.5930)):
         a = HO.seen(np.array([x]), np.array([z]), 'y', 1, far=1.6)[0]
         c = HO.seen(np.array([x]), np.array([z - 0.140]), 'y', 1, far=1.6)[0]
         t = unit(c - a)
-        w, h = 0.0190, 0.0170
+        w, h = 0.0145, 0.0150
         n = unit(np.cross(np.array([1.0, 0, 0]), t))
         n = n if n[1] > 0 else -n
         e = np.array([1.0, 0, 0])
@@ -358,7 +358,7 @@ def side_glass(soup, L):
     front = lambda v, d: np.interp(v, y(fore[::-1]), fore[::-1, 2]) + d
     c = fk.inset(HO, C, 0.0130)
     piece = lambda q, mat, group: put(soup, mat, pk.panel(inn, X, fk.loop_of(pk.snap(inn, order(q)), PANE), h=0.12, tol=0.0004, bend=2.0, turn=22, lmax=0.07), group)
-    piece(c[(c[:, 2] > bar(y(c), 0.012)) & (c[:, 2] < front(y(c), -0.012))], 'glass', 'glass')
+    piece(c[(c[:, 2] > bar(y(c), 0.005)) & (c[:, 2] < front(y(c), -0.005))], 'glass', 'glass')
     a, b = mk.even(wnt[wnt[:, 2] > 0.660], 24), mk.even(belt[belt[:, 2] > 0.755], 24)       # the wedge ahead of the front bar
     w = np.array([a + (b - a) * k for k in np.linspace(0, 1, 5)]) - [0.0045, 0, 0]
     put(soup, 'gloss_black', fk.facing(pk.loft(w, False, deg=60), (1, 0.3, 0)), 'seals')
@@ -422,20 +422,95 @@ def duct(soup, L):
 
 # ---------------------------------------------------------------------------------------------------- mirrors, wipers
 
-OVAL = [(0.5080, 1.0210), (0.4970, 0.9680), (0.5340, 0.9480), (0.6390, 0.8750), (0.7310, 0.8280), (0.7840, 0.8340), (0.8005, 0.8870), (0.7720, 0.9530), (0.7060, 1.0000), (0.6000, 1.0200), (0.5410, 1.0180)]    # the mirror in the side view (z, y)
+# the mirror as it stands unfolded (jm, jmr; in the other photographs it is folded in): the glass' opening and the housing's widest ring, point by
+# point: the upper inner corner, over the top to the tip, back along the lower side, up the inner side
+MIRROR_RIM = np.array([(0.9100, 0.9870, 0.6160), (0.9290, 0.9986, 0.6100), (0.9690, 1.0020, 0.5980), (1.0150, 0.9930, 0.5840), (1.0670, 0.9680, 0.5680), (1.1070, 0.9340, 0.5556), (1.1000, 0.9080, 0.5580), (1.0750, 0.8870, 0.5650),
+                       (1.0160, 0.8720, 0.5830), (0.9510, 0.8650, 0.6040), (0.9240, 0.8800, 0.6110), (0.9110, 0.9380, 0.6155)])
+MIRROR_WIDE = np.array([(0.8780, 0.9740, 0.6920), (0.9020, 0.9950, 0.6900), (0.9450, 1.0040, 0.6720), (1.0000, 0.9990, 0.6500), (1.0850, 0.9760, 0.6110), (1.1390, 0.9360, 0.5810), (1.1270, 0.9060, 0.5870), (1.0780, 0.8840, 0.6050),
+                        (1.0000, 0.8720, 0.6370), (0.9250, 0.8660, 0.6680), (0.8810, 0.8740, 0.6840), (0.8620, 0.9200, 0.6920)])
+MIRROR_FRONT, MIRROR_MID = unit(np.array([0.365, 0.0, 0.930])), np.array([0.9940, 0.9360, 0.6440])
+
+
+def ring_of(V, n):
+    """a closed line through a dozen places, `n` steps from each to the next"""
+    k, t = np.meshgrid(np.arange(len(V)), np.arange(n) / n, indexing='ij')
+    k, t = k.ravel(), t.ravel()[:, None]
+    a, b, c, d = (V[(k + i) % len(V)] for i in (-1, 0, 1, 2))
+    return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)
+
+
+def mirror_skin(s, rim, wide):
+    """the housing: s 0 = the opening, 1 = its widest ring, 2 = the middle of its front (one s per column)"""
+    s = np.asarray(s, float)[:, None]
+    t = np.clip(s, 0, 1)
+    d0, d1 = (wide - rim) * 1.1, MIRROR_FRONT * 0.055
+    back = (2 * t ** 3 - 3 * t ** 2 + 1) * rim + (t ** 3 - 2 * t ** 2 + t) * d0 + (3 * t ** 2 - 2 * t ** 3) * wide + (t ** 3 - t ** 2) * d1
+    f = np.clip(s - 1, 0, 1) * math.pi / 2
+    d = wide - MIRROR_MID
+    e = np.array([MIRROR_FRONT[2], 0.0, -MIRROR_FRONT[0]])
+    oval = d / np.sqrt(((d @ e) / 0.1300) ** 2 + (d[:, 1] / 0.0640) ** 2)[:, None]          # (towards the middle its rings turn into ovals: no corner runs across the front)
+    k = np.sin(f) ** 1.5
+    front = MIRROR_MID + (d * (1 - k) + oval * k) * np.cos(f) ** 0.86 + MIRROR_FRONT * 0.0360 * np.sin(f) ** 0.92
+    return np.where(s <= 1, back, front)
 
 
 def mirrors(soup, L):
-    """a smooth pod on a blade: body colour over a black band"""
-    n = 40
-    o = sk.through(np.array(OVAL), n=n + 1, closed=True)[:n]
-    c = np.array([0.6480, 0.9320])
-    # sections across the car, from the glass' inner end to the tip: how far each shrinks towards its own middle
-    xs = np.array([0.9150, 0.9220, 0.9400, 0.9750, 1.0150, 1.0500, 1.0750, 1.0880, 1.0930])
-    k = np.array([0.42, 0.62, 0.82, 0.96, 1.00, 0.93, 0.76, 0.48, 0.12])
-    rows = [np.stack([np.full(n, x), c[1] + (o[:, 1] - c[1]) * a, c[0] + (o[:, 0] - c[0]) * a + 0.16 * (x - 1.0) * -0.35], 1) for x, a in zip(xs, k)]
-    part = K.out_of(pk.loft(np.array(rows), True, caps=(True, True), deg=70))
-    put(soup, 'paint', part, 'mirror')
+    """a long smooth housing, body colour over a black carrier, the turn signal's bright strip between them; an arm from under its inner end to the door"""
+    n = 4
+    rim, wide = ring_of(MIRROR_RIM, n), ring_of(MIRROR_WIDE, n)
+    m = len(rim)
+    k = np.arange(m) / n                                                    # 0 the upper inner corner, 5 the tip, 9 the lower inner corner
+    # how far round from the opening the body colour begins, column by column
+    s0 = sk.Curve((-1.0, 0.62), (0.0, 0.46), (2.0, 0.42), (3.5, 0.48), (4.5, 0.78), (5.0, 1.00), (6.0, 1.28), (7.0, 1.42), (8.0, 1.46), (9.0, 1.48), (10.0, 1.38), (10.5, 1.10), (11.0, 0.72), (12.0, 0.46), (13.0, 0.42))(k)
+    mid = MIRROR_MID
+    rows = np.array([mirror_skin(s0 + (2 - s0) * t, rim, wide) for t in 1 - np.linspace(1, 0, 13) ** 1.15])
+    rows[-1] = rows[-1].mean(0)
+    put(soup, 'paint', K.out_of(pk.loft(rows, True, deg=70)), 'mirror')
+    rows = np.array([mirror_skin(s0 * t, rim, wide) for t in np.linspace(0, 1, 6)])
+    put(soup, 'gloss_black', facing_out(pk.loft(rows, True, deg=70), mid), 'mirror')
+    # the strip, just under the paint's edge, from the tip a little round it to the inner end
+    q = mirror_skin(np.maximum(s0 - 0.055, 0.0), rim, wide)
+    out = unit(q - (mid + (q - mid) * [0.75, 0, 0.75]))
+    i = np.flatnonzero((k > 4.3) & (k < 8.6))
+    line = sk.resample(q[i], 0.010)
+    o = unit(np.stack([np.interp(np.linspace(0, 1, len(line)), np.linspace(0, 1, len(i)), out[i, j]) for j in range(3)], 1))
+    up_ = np.array([0, 1.0, 0])
+    v = np.array([line + up_ * 0.0042 - o * 0.001, line + up_ * 0.0032 + o * 0.0014, line - up_ * 0.0036 + o * 0.0014, line - up_ * 0.0046 - o * 0.001])
+    put(soup, 'trim_silver', facing_out(pk.loft(v, False, deg=70), mid), 'mirror')
+    # rim and glass
+    c = rim.mean(0)
+    n_ = -unit(np.cross(rim[8] - rim[28], rim[18] - rim[40]))
+    n_ = n_ if n_[2] < 0 else -n_
+    inn = lambda a, d: c + (rim - c) * (1 - a / np.linalg.norm(rim - c, axis=1))[:, None] + n_ * d
+    rows = np.array([rim, inn(0.0016, 0.0024), inn(0.0040, 0.0034), inn(0.0110, 0.0030), inn(0.0124, 0.0016), inn(0.0130, -0.0070)])
+    put(soup, 'gloss_black', fk.facing(pk.loft(rows, True, deg=60), n_), 'mirror')
+    put(soup, 'mirror_chrome', fk.facing(pk.polygon(inn(0.0122, -0.0060)), n_), 'mirror')
+    # the camera under it
+    c = np.array([1.0700, 0.8800, 0.6200])
+    a = unit(np.array([0.10, -1.0, 0.12]))
+    put(soup, 'satin_black', fk.turn([(0.0240, -0.004), (0.0210, 0.0100), (0.0150, 0.0150)], c, a, 24, deg=50)[:3], 'mirror')
+    put(soup, 'c_screen', fk.turn([(0.0150, 0.0150), (0.0070, 0.0170), (0.0, 0.0176)], c, a, 24, deg=50)[:3], 'mirror')
+    # the arm: its upper side black, its lower side in body colour; that runs on as a thin blade under the housing
+    b = np.arange(13) * math.pi / 12
+    sq = lambda v: np.sign(v) * np.abs(v) ** 0.55
+    for path, size, sides in (([(0.8420, 0.7900, 0.7060), (0.8640, 0.8150, 0.6980), (0.8920, 0.8410, 0.6840), (0.9200, 0.8660, 0.6660), (0.9480, 0.8900, 0.6480)], [(0.1000, 0.0600), (0.0840, 0.0500), (0.0740, 0.0460), (0.0680, 0.0460), (0.0600, 0.0460)], ((1, 'gloss_black'), (-1, 'paint'))),
+                              ([(0.9000, 0.8330, 0.6850), (0.9400, 0.8520, 0.6700), (0.9800, 0.8660, 0.6560), (1.0200, 0.8760, 0.6400), (1.0500, 0.8830, 0.6280)], [(0.0760, 0.0240), (0.0740, 0.0240), (0.0700, 0.0220), (0.0580, 0.0160), (0.0360, 0.0080)], ((-1, 'paint'), (1, 'gloss_black')))):
+        t = np.linspace(0, 1, 18)
+        P_, W = (np.stack([sk.Curve(*zip(np.linspace(0, 1, 5), np.array(v)[:, j]))(t) for j in range(len(v[0]))], 1) for v in (path, size))
+        T = unit(np.gradient(P_, axis=0))
+        e = unit(np.array([0, 0, 1.0]) - T * T[:, 2:])                      # along the car, square to the arm
+        u = np.cross(T, e)
+        u = np.where(u[:, 1:2] > 0, u, -u)
+        half = lambda g: np.array([p + 0.5 * w[0] * np.outer(sq(np.cos(b)), f) + g * 0.5 * w[1] * np.outer(sq(np.sin(b)), v) for p, w, f, v in zip(P_, W, e, u)])
+        for g, mat in sides:
+            put(soup, mat, fk.facing(pk.loft(half(g), False, deg=70), (0, g, 0)), 'mirror')
+
+
+def facing_out(part, c):
+    """a part whose triangles and normals look away from the place c"""
+    P_, N, T = part[:3]
+    fn = np.cross(P_[T[:, 1]] - P_[T[:, 0]], P_[T[:, 2]] - P_[T[:, 0]])
+    return (P_, -N, T[:, ::-1]) if (fn * (P_[T].mean(1) - c)).sum() < 0 else (P_, N, T)
 
 
 def wipers(soup, L):
@@ -443,4 +518,13 @@ def wipers(soup, L):
     K.wiper(soup, HO, 'z', 1, (-0.3300, 0.9120), (0.3050, 0.8960), (0.5480, 0.8640, 1.4000), far=2.0)
 
 
-PARTS = {f.__name__: f for f in (nose, corner, headlamp, mouth, splitter, screens, roof, side_glass, flank, duct, mirrors, wipers)}
+def gap_backs(soup, L):
+    """a floor in every shut line of the paint"""
+    a, _, b = P.bonnet_edge(L)
+    lamp = fk.closed(lamp_ring(L))
+    lamp = np.vstack([lamp, lamp[:1]])
+    lines = [(B, a), (B, b, (-0.004, 0.009)), *((B, L[k]) for k in ('bonnet_tail', 'nose_top', 'tip', 'nose_joint', 'mouth_joint', 'door_front')), (B, L['door_rear'], (0.0, 0.0), 0.012), (S.DECK, L['deck_side'], (0.0, 0.0), 0.012), (B, np.vstack([L['flap'], L['flap'][:2]]), (0.0, 0.0), 0.010)]
+    K.gap_backs(soup, lines, stops=(lamp,), arches=(L['arch_f'], L['arch_r']))
+
+
+PARTS = {f.__name__: f for f in (nose, corner, headlamp, mouth, splitter, screens, roof, side_glass, flank, duct, mirrors, wipers, gap_backs)}
