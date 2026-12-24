@@ -247,34 +247,45 @@ export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: G
   }
   const tri = del.triangles, twin = del.halfedges, T = tri.length / 3;
 
-  // ---- which kind each triangle is: known beside the borders, handed on from there
-  const kind = new Uint8Array(T).fill(255), wall = new Map<number, number>();
+  // ---- which kind each triangle is: that of its piece of the tile, and a piece is what most of the borders round it say
+  // (by their length: where two run into each other a corner's few centimetres may say something else)
+  const kind = new Uint8Array(T).fill(255), wall = new Map<number, number>(), next = (e: number) => (e % 3 === 2 ? e - 2 : e + 1);
   for (const e of kept) {
     const p = edges[2 * e], q = edges[2 * e + 1];
     wall.set(p * n + q, edgeKinds[e]);
     wall.set(q * n + p, ((edgeKinds[e] & 31) << 5) | (edgeKinds[e] >> 5));
   }
-  const stack: number[] = [];
-  for (let e = 0; e < tri.length; e++) {
-    const a = tri[e], b = tri[e % 3 === 2 ? e - 2 : e + 1], w = wall.get(a * n + b);
-    if (w === undefined) continue;
-    // the triangle's third corner: on the left of a → b or on the right
-    const o3 = tri[e % 3 === 0 ? e + 2 : e - 1], cross = (xs[b] - xs[a]) * (zs[o3] - zs[a]) - (zs[b] - zs[a]) * (xs[o3] - xs[a]);
-    const t = (e / 3) | 0;
-    if (kind[t] === 255) (kind[t] = cross < 0 ? w >> 5 : w & 31), stack.push(t);
+  /** the kind a border along a triangle's edge gives it; −1: none runs there */
+  const given = (e: number) => {
+    const a = tri[e], b = tri[next(e)], w = wall.get(a * n + b);
+    if (w === undefined) return -1;
+    // (the triangle's third corner: on the left of a → b or on the right)
+    const c = tri[e % 3 === 0 ? e + 2 : e - 1];
+    return (xs[b] - xs[a]) * (zs[c] - zs[a]) - (zs[b] - zs[a]) * (xs[c] - xs[a]) < 0 ? w >> 5 : w & 31;
+  };
+  // (a border that could not be kept leaves two pieces in one: there only what lies beside a border is sure of itself)
+  const sure: number[] = [], votes = new Float64Array(32);
+  if (lost) for (let e = 0; e < tri.length; e++) {
+    const k = given(e), t = (e / 3) | 0;
+    if (k >= 0 && kind[t] === 255) (kind[t] = k), sure.push(t);
   }
-  if (!stack.length) kind.fill(tile.mid);
-  while (stack.length) {
-    const t = stack.pop()!;
-    for (let k = 0; k < 3; k++) {
-      const e = 3 * t + k, f = twin[e];
-      if (f < 0 || kind[(f / 3) | 0] !== 255) continue;
-      if (wall.has(tri[e] * n + tri[e % 3 === 2 ? e - 2 : e + 1])) continue;
-      kind[(f / 3) | 0] = kind[t];
-      stack.push((f / 3) | 0);
+  for (let q = 0; q < sure.length; q++) for (let e = 3 * sure[q]; e < 3 * sure[q] + 3; e++) {
+    const o = twin[e] < 0 ? -1 : (twin[e] / 3) | 0;
+    if (o >= 0 && kind[o] === 255 && !wall.has(tri[e] * n + tri[next(e)])) (kind[o] = kind[sure[q]]), sure.push(o);
+  }
+  for (let s = 0; s < T; s++) {
+    if (kind[s] !== 255) continue;
+    const all = [s];
+    votes.fill(0);
+    kind[s] = tile.mid;
+    for (let q = 0; q < all.length; q++) for (let e = 3 * all[q]; e < 3 * all[q] + 3; e++) {
+      const k = given(e);
+      if (k >= 0) votes[k] += Math.hypot(xs[tri[next(e)]] - xs[tri[e]], zs[tri[next(e)]] - zs[tri[e]]);
+      else if (twin[e] >= 0 && kind[(twin[e] / 3) | 0] === 255) (kind[(twin[e] / 3) | 0] = tile.mid), all.push((twin[e] / 3) | 0);
     }
+    const most = Math.max(...votes);
+    if (most > 0) for (const t of all) kind[t] = votes.indexOf(most);
   }
-  for (let t = 0; t < T; t++) if (kind[t] === 255) kind[t] = tile.mid;
 
   // ---- how much each kind stands above the land at a border's points
   // (first where they meet the street's own parts: two parcels' border ends at a kerb as low as the kerb is there)

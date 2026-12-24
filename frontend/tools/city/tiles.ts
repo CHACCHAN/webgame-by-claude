@@ -1,7 +1,7 @@
 // Step 5: the ground as it goes into the pack: per 128 m tile the borders between its kinds of ground, each once, cut
 // at the tile's sides so that neighbours meet; and the openings the underpasses need, the tunnels' mouths and what a
 // ramp or an abutment stands on. (What lies in them and over them: `floors.ts`.)
-//   CITY_WORK=… npx tsx tools/city/tiles.ts → tiles.ndjson, under.json   (runs itself in parallel shards)
+//   CITY_WORK=… npx tsx tools/city/tiles.ts → tiles.ndjson   (runs itself in parallel shards)
 import { spawn } from 'node:child_process';
 import { closeSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -11,13 +11,13 @@ import { despeckle, tidy, trace } from './arcs';
 import { AREA, TILE } from './area';
 import { Joints, jointsOf, jointsUnder, pieces, steps, type Piece } from './cliffs';
 import { Files, boxOf, cover } from './cover';
-import { Owners, Sides, WALL, capOf, readLows } from './land';
+import { Ends, Owners, Sides, WALL, capOf, readLows } from './land';
 import type { Edge, Rail } from './network';
 import { plots, plotOf, PLOT, type Plot } from './parcels';
 import type { RawBuilding } from './plateau';
 import { Grid } from './raster';
 import { Lines, SPAN, Strips, groundNodes, outline, readSpans } from './spans';
-import { openings, underpasses, type Underpass } from './under';
+import { openings, type Underpass } from './under';
 import { untangle } from './untangle';
 import type { Border } from '../../src/game/city/format';
 
@@ -118,21 +118,13 @@ const blocks = () => {
   return out;
 };
 
-const lattice = () => {
-  const h = new Int16Array(new Uint8Array(readFileSync(path.join(work, 'height.bin'))).buffer), gx = (AREA.x1 - AREA.x0) / 2 + 1;
-  return (x: number, z: number) => {
-    const u = (x - AREA.x0) / 2, v = (z - AREA.z0) / 2, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * gx + i;
-    return ((h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + gx] * (1 - a) + h[k + gx + 1] * a) * b) / 100;
-  };
-};
-
 interface Profiles { decks: number[]; ramps: number[]; y: number[][]; half: [number, number][]; rails: (Rail & { y: number[] })[] }
 const read = () => ({ edges: (JSON.parse(readFileSync(path.join(work, 'network.json'), 'utf8')) as { edges: Edge[] }).edges, prof: JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as Profiles });
 
 function shard(k: number, n: number) {
   const on = zone(), mine = blocks().filter((_, i) => i % n === k), [file, shares, alls] = ['surface.bin', 'share.bin', 'all.bin'].map((f) => openSync(path.join(work, f), 'r'));
   const { edges, prof } = read(), spans = readSpans(work, edges, prof.rails), lows = readLows(), files = new Files(work);
-  const under = JSON.parse(readFileSync(path.join(work, 'under.json'), 'utf8')) as Underpass[], joints = new Joints([...jointsOf(spans, groundNodes(edges, prof.rails, spans)), ...jointsUnder(under)]);
+  const under = JSON.parse(readFileSync(path.join(work, 'under.json'), 'utf8')) as Underpass[], bridges = jointsOf(spans, groundNodes(edges, prof.rails, spans)), meets = [...bridges, ...jointsUnder(under)], joints = new Joints(meets);
   // (a tunnel's mouth: 3 m of the ground over it, as deep as its portal)
   const voids = [...under.flatMap((u) => openings(u)), ...spans.filter((s) => s.t === SPAN.tube).flatMap((s) => {
     const n = s.at.length - 1, d = PORTAL / s.at[1].s;
@@ -143,7 +135,7 @@ function shard(k: number, n: number) {
   const sides = new Sides((x, z) => {
     const { g, i0, j0, w, h } = view!, i = Math.floor((x - AREA.x0) / CELL) - i0, j = Math.floor((z - AREA.z0) / CELL) - j0;
     return i < 0 || j < 0 || i >= w || j >= h ? LOT : g[j * w + i];
-  }, new Owners(edges, prof.y, prof.ramps, prof.rails, new Lines(spans)), capOf(new Strips(spans), lows));
+  }, new Owners(edges, prof.y, prof.ramps, prof.rails, new Lines(spans), new Joints(bridges)), new Ends(meets, spans, edges, prof.y, prof.rails, under), capOf(new Strips(spans), lows));
   // the buildings of these blocks (a line's first corner says whether it is worth reading)
   const boxes = mine.map(([a, b]) => [AREA.x0 + a * BLOCK - 200, AREA.z0 + b * BLOCK - 200]), houses: Plot[] = [];
   for (const line of readFileSync(path.join(work, 'buildings.ndjson'), 'utf8').split('\n')) {
@@ -234,9 +226,6 @@ function shard(k: number, n: number) {
 
 if (process.argv[2] === 'shard') shard(+process.argv[3], +process.argv[4]);
 else if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { edges, prof } = read(), under = underpasses(edges, prof.ramps, prof.y, lattice());
-  writeFileSync(path.join(work, 'under.json'), JSON.stringify(under));
-  for (const u of under) log(`${u.name}: ${u.pts.length / 3} samples, structure ${u.body.join('–')}, roofed ${u.roof.map((r) => r.join('–')).join(', ')}, half ${u.half}`);
   const n = Math.min(8, Math.max(2, Math.floor(cpus().length / 2)));
   const jobs = Array.from({ length: n }, (_, k) => new Promise<void>((ok, bad) => {
     const c = spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), 'shard', `${k}`, `${n}`], { stdio: 'inherit' });

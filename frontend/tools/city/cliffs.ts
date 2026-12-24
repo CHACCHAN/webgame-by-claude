@@ -61,6 +61,10 @@ export class Joints {
       (this.cells.get(k) ?? this.cells.set(k, []).get(k)!).push(j);
     }
   }
+  /** those a place may lie near (their middles within 64 m) */
+  near(x: number, z: number): readonly Joint[] {
+    return this.cells.get(Math.floor(z / 64) * 1024 + Math.floor(x / 64)) ?? [];
+  }
   /** the joint a place lies on (within `near` m), and how far off its line */
   at(x: number, z: number, near = 0.7): { j: Joint; off: number } | null {
     let best: { j: Joint; off: number } | null = null;

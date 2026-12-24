@@ -140,7 +140,7 @@ export function cuts(spans: Laid[]): [Cut, Cut][] {
     }
     for (const t of c) {
       const cos = t.dx * dx + t.dz * dz;
-      if (Math.abs((t.x - x) * dx + (t.z - z) * dz) > 1 || cos < 0.72 || Math.max(t.l, t.r) * Math.sqrt(1 / (cos * cos) - 1) > 14) return null;
+      if (Math.abs((t.x - x) * dx + (t.z - z) * dz) > 1 || cos < 0.72 || Math.min(20, Math.max(t.l, t.r)) * Math.sqrt(1 / (cos * cos) - 1) > 14) return null;
     }
     return { x, z, dx, dz };
   };

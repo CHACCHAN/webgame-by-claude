@@ -25,19 +25,16 @@ const areaOf = (m: { x: Float64Array; z: Float64Array; tri: Uint32Array | Int32A
 
 describe('borders that run into each other (tools/city/untangle.ts)', () => {
   it('meet in a point of their own where they crossed by a hair', () => {
-    // a strip of road, both its sides ending on the same line across the tile, one of them a centimetre beyond it
+    // a strip of road; its upper side runs a centimetre past the line across its end
     const borders: Border[] = [
-      { left: KIND.air, right: KIND.road, closed: false, pts: [0, 5000, 6001, 5003] },
+      { left: KIND.air, right: KIND.road, closed: false, pts: [0, 5000, 6001, 5003, 6000, 5002, 6000, 6000] },
       { left: KIND.road, right: KIND.air, closed: false, pts: [0, 6000, 6000, 6000] },
-      { left: KIND.air, right: KIND.road, closed: false, pts: [6000, 5000, 6000, 6000] },
     ];
-    // (its upper left corner: the first border ends beyond the third's beginning)
-    borders[0].pts = [0, 5000, 6001, 5003], (borders[2].pts = [6000, 5002, 6000, 6000]), borders.push({ left: KIND.air, right: KIND.road, closed: false, pts: [6001, 5003, 6000, 5002] });
-    const before = triangulate({ mid: KIND.air, borders }, flat as never), u = untangle(borders), after = triangulate({ mid: KIND.air, borders: u.borders }, flat as never);
-    void before;
+    const u = untangle(borders), after = triangulate({ mid: KIND.air, borders: u.borders }, flat as never);
+    expect(u.cut).toBeGreaterThan(0);
     expect(after.lost).toBe(0);
-    expect(areaOf(after, KIND.road)).toBeCloseTo(600, 0);
-    expect(areaOf(after, KIND.air)).toBeCloseTo(TILE * TILE - 600, 0);
+    expect(Math.abs(areaOf(after, KIND.road) - 599.1)).toBeLessThan(0.3);
+    expect(Math.abs(areaOf(after, KIND.air) + areaOf(after, KIND.road) - TILE * TILE)).toBeLessThan(0.01);
   });
   it('leave one border with the outer kinds where they lie on one another, and keep the heights they carry', () => {
     const u = untangle([
@@ -47,7 +44,8 @@ describe('borders that run into each other (tools/city/untangle.ts)', () => {
     const at = (x: number) => u.find((b) => Math.min(b.pts[0], b.pts.at(-2)!) <= x && Math.max(b.pts[0], b.pts.at(-2)!) >= x)!;
     expect([at(1500).left, at(1500).right]).toEqual([KIND.air, KIND.void]);
     expect([at(3000).left, at(3000).right]).toEqual([KIND.air, KIND.road]);
-    expect(at(3000).y).toEqual([100, 120, 400, 420]);
+    // (the void between them is gone, and its heights with it: what is left is the road's)
+    expect(at(3000).y).toEqual([120, 120, 420, 420]);
   });
   it('are the same afterwards where they never met', () => {
     const b: Border[] = [{ left: 0, right: 1, closed: true, pts: [100, 100, 900, 100, 900, 900, 100, 900] }, { left: 1, right: 3, closed: false, pts: [0, 2000, 6400, 2400, 12800, 2000] }];
@@ -57,7 +55,7 @@ describe('borders that run into each other (tools/city/untangle.ts)', () => {
 
 describe('the lines bridges end at (tools/city/spans.ts)', () => {
   it('are one straight line for the two halves of a skewed bridge', () => {
-    const line = [0, 0, 0, 40], other = [12, -7, 12, 33], span = (edge: number, a: number, b: number): Span => ({ t: 0, edge, level: 1, a, b, y: Array(11).fill(1000), l: Array(11).fill(40), r: Array(11).fill(40) });
+    const line = [0, 0, 0, 40], other = [12, -7, 12, 33], span = (edge: number, a: number, b: number): Span => ({ t: 0, edge, level: 1, a, b, y: Array(11).fill(1000), l: Array(11).fill(60), r: Array(11).fill(60) });
     const c = cuts([lay(span(0, 1, 2), line), lay(span(1, 3, 4), other)]);
     for (const end of [0, 1] as const) {
       const [p, q] = [c[0][end], c[1][end]];
@@ -118,11 +116,11 @@ describe('floors over and under the ground', () => {
   });
   it('carry the wheels on, under and beside a bridge', () => {
     expect(p.surface(45, 64, 17)).toBeCloseTo(16, 2);
-    expect(p.surface(45, 64, 12)).toBeCloseTo(10.04, 1);
-    expect(p.surface(30, 64, 17)).toBeCloseTo(10.04, 1);
+    expect(p.surface(45, 64, 12)).toBeCloseTo(10.1, 1);
+    expect(p.surface(30, 64, 17)).toBeCloseTo(10.1, 1);
     const down = (y: number) => p.castGround(new RAPIER.Ray({ x: 45, y, z: 64 }, { x: 0, y: -1, z: 0 }), 1.5);
     expect(down(17)!.timeOfImpact).toBeCloseTo(1, 1);
-    expect(down(11)!.timeOfImpact).toBeCloseTo(0.96, 1);
+    expect(down(11)!.timeOfImpact).toBeCloseTo(0.9, 1);
     expect(down(14)).toBeNull();
   });
   it('have a parapet for who is on the bridge and none for who passes under it', () => {
@@ -133,7 +131,7 @@ describe('floors over and under the ground', () => {
   it('run on from a cut into its tunnel, closed at the sides, with the ground over them', () => {
     for (let z = 2; z < 126; z += 0.5) expect(p.surface(94, z, 5.2), `${z}`).toBeCloseTo(4, 2);
     expect(p.heightAt(94, 30)).toBeNull();
-    expect(p.surface(94, 100, 11)).toBeCloseTo(10.04, 1);
+    expect(p.surface(94, 100, 11)).toBeCloseTo(10.1, 1);
     for (const z of [30, 100]) expect(blocked(near.stops, 94, z, 80, z, 4.8) && blocked(near.stops, 94, z, 108, z, 4.8), `${z}`).toBe(true);
     for (let z = 2; z < 124; z += 4) expect(blocked(near.stops, 94, z, 94, z + 4, 4.8), `${z}`).toBe(false);
     // (who drives on the ground does not fall into the cut, and passes over the tunnel)

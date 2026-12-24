@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { AREA } from './area';
-import { RANK, samples, type Edge, type Junction, type Rail } from './network';
+import { RANK, UNDERPASS, samples, type Edge, type Junction, type Rail } from './network';
 import { isClosed, readOsm, type OsmArea } from './osm';
 import type { RawBuilding, Ring } from './plateau';
 import { Grid, area } from './raster';
@@ -19,7 +19,7 @@ const src = process.env.CITY_SRC ?? '.', work = process.env.CITY_WORK ?? '.';
 const t0 = performance.now(), log = (s: string) => console.log(((performance.now() - t0) / 1000).toFixed(1).padStart(6), s);
 const nx = (AREA.x1 - AREA.x0) / CELL, nz = (AREA.z1 - AREA.z0) / CELL, N = nx * nz;
 const net = JSON.parse(readFileSync(path.join(work, 'network.json'), 'utf8')) as { edges: Edge[]; junctions: Junction[] };
-const profiles = JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as { decks: number[]; y: number[][]; half: [number, number][]; rails: (Rail & { y: number[] })[] };
+const profiles = JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as { decks: number[]; ramps: number[]; y: number[][]; half: [number, number][]; rails: (Rail & { y: number[] })[] };
 const label = new Uint8Array(readFileSync(path.join(work, 'ground.bin')));
 const deck = new Uint16Array(new Uint8Array(readFileSync(path.join(work, 'deck.bin'))).buffer), up = readFileSync(path.join(work, 'up.bin'));
 /** a bridge or the expressway over it: the survey knows only that */
@@ -114,6 +114,55 @@ log(`${(bridged / 4).toFixed(0)} m² of bridges`);
   let more = 0;
   for (let k = 0; k < N; k++) if (was[k] !== out[k]) more++;
   log(`${(more / 4).toFixed(0)} m² of motorways on the ground that the survey does not show`);
+}
+
+{
+  // over an underpass' tunnel the survey shows the carriageway that runs below: what lies there is none, unless a street
+  // of the ground runs there too. It is what lies beside it
+  const m = JSON.parse(readFileSync(path.join(work, 'dem.json'), 'utf8')) as { x0: number; z0: number; cell: number; nx: number; nz: number }, dem = new Float32Array(new Uint8Array(readFileSync(path.join(work, 'dem.f32'))).buffer), ramps = new Set(profiles.ramps);
+  /** the lowest the land lies within a step or two (the model runs the two levels at a tunnel's mouth into each other) */
+  const low = (x: number, z: number) => {
+    const i = Math.round((x - m.x0) / m.cell), j = Math.round((z - m.z0) / m.cell);
+    let y = Infinity;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) y = Math.min(y, dem[(j + b) * m.nx + i + a]);
+    return y;
+  };
+  const far = (l: number[], x: number, z: number) => {
+    let d = Infinity;
+    for (let i = 0; i + 3 < l.length; i += 2) {
+      const dx = l[i + 2] - l[i], dz = l[i + 3] - l[i + 1], t = Math.min(1, Math.max(0, ((x - l[i]) * dx + (z - l[i + 1]) * dz) / (dx * dx + dz * dz || 1)));
+      d = Math.min(d, Math.hypot(l[i] + dx * t - x, l[i + 1] + dz * t - z));
+    }
+    return d;
+  };
+  const wrong = new Set<number>(), R = 16;
+  for (const e of net.edges) if (e.level < 0 && UNDERPASS.has(e.way)) {
+    const at = samples(e.line, 4), x0 = Math.min(...at.map((p) => p.x)) - R - 20, x1 = Math.max(...at.map((p) => p.x)) + R + 20, z0 = Math.min(...at.map((p) => p.z)) - R - 20, z1 = Math.max(...at.map((p) => p.z)) + R + 20;
+    const streets = net.edges.filter((o) => o.level === 0 && o.cls !== 'walk' && !ramps.has(o.id) && o.line.some((v, i) => !(i & 1) && v > x0 && v < x1 && o.line[i + 1] > z0 && o.line[i + 1] < z1)).map((o) => ({ line: o.line, w: Math.min(Math.max(...profiles.half[o.id]) / 10, (o.fwd + o.back) * 1.75 + 2) + 1.5 }));
+    at.forEach((p, n) => {
+      const y = profiles.y[e.id][n] / 100;
+      for (let j = Math.floor((p.z - R - AREA.z0) / CELL); j <= (p.z + R - AREA.z0) / CELL; j++) for (let i = Math.floor((p.x - R - AREA.x0) / CELL); i <= (p.x + R - AREA.x0) / CELL; i++) {
+        const k = j * nx + i, x = AREA.x0 + (i + 0.5) * CELL, z = AREA.z0 + (j + 0.5) * CELL;
+        if (out[k] > S.island || deck[k] || wrong.has(k) || Math.hypot(x - p.x, z - p.z) > R || low(x, z) - y < 2.6 || streets.some((o) => far(o.line, x, z) < o.w)) continue;
+        wrong.add(k);
+      }
+    });
+  }
+  let front = [...wrong], left = front.length;
+  const turned = new Map<number, number>();
+  while (left > 0) {
+    const next: number[] = [], now = new Map<number, number>();
+    for (const k of front) {
+      const o = [1, -1, nx, -nx].map((d) => k + d).find((q) => (wrong.has(q) ? turned.has(q) : out[q] > S.island && out[q] !== S.water));
+      if (o === undefined) next.push(k);
+      else now.set(k, turned.get(o) ?? out[o]);
+    }
+    if (!now.size) break;
+    for (const [k, v] of now) turned.set(k, v);
+    (front = next), (left = front.length);
+  }
+  for (const k of wrong) out[k] = turned.get(k) ?? S.plaza;
+  log(`${(wrong.size / 4).toFixed(0)} m² over tunnels that are no street`);
 }
 
 // ---- cross-sections, on the labels: where the carriageway a line runs in begins and ends, and the pavements beside it
