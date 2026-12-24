@@ -11,6 +11,8 @@ import { LINK } from './ways';
 const mod = (a: number, n: number) => ((a % n) + n) % n;
 /** radii of what stands in the streets (`street.ts`) */
 const RADII: Record<number, number> = { [PROP.signal]: 0.12, [PROP.walkSignal]: 0.07, [PROP.lamp]: 0.12, [PROP.pole]: 0.19, [PROP.tree]: 0.3, [PROP.sign]: 0.05, [PROP.guide]: 0.16, [PROP.gate]: 0.2, [PROP.busStop]: 0.26 };
+/** ground people walk on, but for carriageways; a foot's breadth round a place */
+const WALKED: ReadonlySet<number> = new Set([KIND.pavement, KIND.tiled, KIND.lot, KIND.tarred, KIND.gravel]), AROUND = [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5], [0.35, 0.35], [-0.35, 0.35], [0.35, -0.35], [-0.35, -0.35]];
 interface Thing { what: string; ax: number; az: number; bx: number; bz: number; r: number }
 
 /** The survey, asked place by place (slow, and exact to the centimetre). */
@@ -184,7 +186,8 @@ export function rules(survey: Survey, cast: Cast, ticks: readonly Tick[]) {
       }
       const k = survey.kind(x, z);
       if (k !== KIND.road) {
-        if (k !== KIND.pavement && k !== KIND.tiled && k !== KIND.lot && k !== KIND.tarred && k !== KIND.gravel) add(`kind${k}`, id, q.t, x, z);
+        // (a foot's breadth over the edge of a garden is nothing)
+        if (!WALKED.has(k) && !AROUND.some(([u, w]) => ((b) => WALKED.has(b) || b === KIND.road)(survey.kind(x + u, z + w)))) add(`kind${k}`, id, q.t, x, z);
         continue;
       }
       if (!used(x, z)) {
@@ -192,24 +195,30 @@ export function rules(survey: Survey, cast: Cast, ticks: readonly Tick[]) {
         continue;
       }
       // on a crossing, or how far from the carriageway's edge, and how deep the pavement is there
-      let on: (typeof links)[0] | null = null, off = 1e9, edge = 9, ex = 0, ez = 0;
+      let on = false, red = false, free = false, edge = 9, ex = 0, ez = 0;
       for (const l of links) {
         // (at its ends one steps onto it a little from the side)
         const f = (x - l.ax) * l.ux + (z - l.az) * l.uz, d = Math.abs((x - l.ax) * l.uz - (z - l.az) * l.ux), end = Math.min(f, l.long - f);
-        if (end > -1.2 && d < l.wide / 2 + (end < 1.5 ? 0.6 : 0) && d < off) (on = l), (off = d);
+        if (end <= -1.2 || d >= l.wide / 2 + (end < 1.5 ? 0.6 : 0)) continue;
+        on = true;
+        // (where two of them meet at a corner: one that shows green is enough)
+        if (l.signal >= 0 && walk(cast.streets.roads.controllers[l.signal >> 1], (l.signal & 1) as 0 | 1, q.t / TICKS) === 'stop') red = true;
+        else free = true;
       }
       for (let e = 0; e < 24; e++) for (let r = 0.1, s = Math.sin((e * Math.PI) / 12), c = Math.cos((e * Math.PI) / 12); r < edge; r += 0.1) if (survey.kind(x + s * r, z + c * r) !== KIND.road) {
         (edge = r), (ex = s), (ez = c);
         break;
       }
+      // (a pavement, no passage between two houses)
+      const beside = edge > 0.25 && [0.2, 0.7, 1.2, 1.7].every((d) => [-1.5, 0, 1.5].every((o) => survey.paved(x + ex * (edge + d) + ez * o, z + ez * (edge + d) - ex * o)));
       if (on) {
         count.crossing++;
-        if (on.signal >= 0 && edge > 0.45 && walk(cast.streets.roads.controllers[on.signal >> 1], (on.signal & 1) as 0 | 1, q.t / TICKS) === 'stop') add('red', id, q.t, x, z, edge.toFixed(1));
+        // (where there is no pavement one walks past its end on the street's edge)
+        if (red && !free && edge > (beside ? 0.45 : 1.1)) add('red', id, q.t, x, z, edge.toFixed(1));
       } else if (edge > 1.5) add('road', id, q.t, x, z, edge.toFixed(1));
       else {
         count.edge++;
-        // (a pavement, no passage between two houses)
-        if (edge > 0.25 && [0.2, 0.7, 1.2, 1.7].every((d) => [-1.5, 0, 1.5].every((o) => survey.paved(x + ex * (edge + d) + ez * o, z + ez * (edge + d) - ex * o)))) add('kerb', id, q.t, x, z, edge.toFixed(1));
+        if (beside) add('kerb', id, q.t, x, z, edge.toFixed(1));
       }
     }
     for (const [cell, list] of cells) for (const i of list) for (const c of [cell, cell + 1, cell + 65535, cell + 65536, cell + 65537]) for (const j of cells.get(c) ?? []) {

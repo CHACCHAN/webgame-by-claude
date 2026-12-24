@@ -28,6 +28,8 @@ const ALL = 0, KERBED = 1, ROADWAY = 2;
 const OWN = 1.75, BROAD = 5;
 /** samples: how wide a way into a yard may be that the pavement goes on over */
 const DRIVE = 9;
+/** samples: in a tarred yard wider than this vehicles can stand right behind its edge (`traffic/parking.ts`: a bay is 5.2 m deep) */
+const BAYS = 5;
 /** m: the least radius people turn in where there is room */
 const TIGHT = 0.9;
 /** what runs along a line: nothing to walk on, a pavement, the edge of a street in use, a street without traffic */
@@ -215,7 +217,7 @@ export class Ways {
     const cost = new Float32Array(n * K), sort = new Uint8Array(n * K), first = new Int16Array(n).fill(K), last = new Int16Array(n).fill(-1), cells = new Int32Array(K), run = new Uint8Array(K), out: number[] = [];
     // the edge itself (the line is a smooth one, up to a metre beside it at a corner), and where the pavement behind it ends
     const edges = new Int8Array(n).fill(-1), paves = new Int8Array(n);
-    let known = paves, px = 0, pz = 0, ux = 0, uz = 0;
+    let px = 0, pz = 0, ux = 0, uz = 0;
     const kind = (c: number) => {
       const a = px + ux * (LOW + c * C), b = pz + uz * (LOW + c * C);
       return a < 0 || b < 0 || a >= SIDE || b >= SIDE ? KIND.void : kinds[Math.floor(b / CELL) * N + Math.floor(a / CELL)];
@@ -233,24 +235,27 @@ export class Ways {
       for (let k = kind(e); p < K && (k === KIND.pavement || k === KIND.tiled); ) k = kind(++p);
       (edges[i] = e), (paves[i] = p);
     }
-    // (over the way into a yard the pavement goes on, although it is tarred there)
-    if (part !== ROADWAY) for (let i = 0; i < n; i++) {
-      const e = edges[i], deep = (d: number) => {
-        for (let k = 1; k <= DRIVE; k++) {
-          const q = wrap ? (((i + d * k) % n) + n) % n : i + d * k;
-          if (q < 0 || q >= n) break;
-          if (edges[q] >= 0 && known[q] >= 4) return known[q];
-        }
+    // (over the way into a yard the pavement goes on, although it is tarred there; but where there is room for a bay a vehicle may stand half a metre behind the edge)
+    if (part !== ROADWAY) {
+      const known = paves.map((p, q) => (edges[q] < 0 ? 0 : p - edges[q])), yard = new Uint8Array(n), next = (i: number, k: number) => (wrap ? (((i + k) % n) + n) % n : i + k);
+      for (let i = 0; i < n; i++) if (edges[i] >= 0) stand(i), (yard[i] = kind(edges[i]) === KIND.tarred ? 1 : 0);
+      const deep = (i: number, d: number) => {
+        for (let k = 1; k <= DRIVE; k++) if (known[next(i, d * k)] >= 4) return known[next(i, d * k)];
         return 0;
+      }, broad = (i: number) => {
+        let m = 1;
+        for (const d of [1, -1]) for (let k = 1; k <= DRIVE && yard[next(i, d * k)]; k++) m++;
+        return m;
       };
-      if (!i) known = paves.map((p, q) => (edges[q] < 0 ? 0 : p - edges[q]));
-      if (e < 0 || known[i] >= 4) continue;
-      const most = Math.min(deep(1), deep(-1));
-      if (!most) continue;
-      stand(i);
-      let p = e;
-      for (let k = kind(e); p - e < most && (walked(k) || k === KIND.tarred); ) k = kind(++p);
-      paves[i] = Math.max(paves[i], p);
+      for (let i = 0; i < n; i++) {
+        const e = edges[i], most = e < 0 || known[i] >= 4 ? 0 : Math.min(deep(i, 1), deep(i, -1));
+        if (!most) continue;
+        let p = e;
+        stand(i);
+        if (yard[i] && broad(i) > BAYS) p++;
+        else for (let k = kind(e); p - e < most && (walked(k) || k === KIND.tarred); ) k = kind(++p);
+        paves[i] = Math.max(paves[i], p);
+      }
     }
     for (let i = 0; i < n; i++) {
       const g = from + i, row = i * K, e = edges[i];
@@ -398,7 +403,12 @@ export class Ways {
         const used = this.used(ax, az, bx, bz);
         if (len > (used ? PLAIN : QUIET) || used > 1) continue;
       }
-      const [ka, da] = this.kerb(ax, az, -q.ux, -q.uz), [kb, db] = this.kerb(bx, bz, q.ux, q.uz);
+      // (a post in the middle says nothing about the room beside it)
+      const behind = (x: number, z: number, ux: number, uz: number) => {
+        const [k, d] = this.kerb(x, z, ux, uz), o = 0.3 * wide;
+        return [k, Math.max(d, this.kerb(x + uz * o, z - ux * o, ux, uz)[1], this.kerb(x - uz * o, z + ux * o, ux, uz)[1])];
+      };
+      const [ka, da] = behind(ax, az, -q.ux, -q.uz), [kb, db] = behind(bx, bz, q.ux, q.uz);
       this.links.push({ kind: LINK.zebra, g: ends[0], h: ends[1], signal, out: 0, ax, az, bx, bz, wide, ka, kb, da, db });
     }
   }

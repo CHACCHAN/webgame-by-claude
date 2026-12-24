@@ -34,6 +34,8 @@ const TRIES = 12;
 const FULL = 0.8;
 /** how many cross no crossing with a light on their way (fewer from a station), and one at most (the others two); s the longest red lasts */
 const NONE = 0.5, ONCE = 0.88, RED = 140;
+/** m of pavement whose people have come together at a crossing by the end of the red */
+const CROWD = 40;
 /** m behind the strip a door is still one of its own; that of a big house (its forecourt between) */
 const BEHIND = 5, COURT = 26;
 /** how many more use the stairs of the underground or a station's door than a shop's */
@@ -206,7 +208,7 @@ export class Party {
         const w = Math.sin(t * (0.11 + 0.05 * r) + 50 * r2);
         head = w > 0.4 ? (o > 0 ? -1 : 1) * 0.7 * soft((w - 0.4) / 0.4) : 0;
       }
-      out.add(this.id + h, x + X + this.x0, z + Z + this.z0, tx, tz, v, Math.max(0, left - half), Math.max(0, right - half), o, x + mx + this.x0, z + mz + this.z0, half, still, fx, fz, still > 0.5 && at ? at.mode : MODE.walk, this.kinds[h], there, head * (at ? still : 1), on ? 1 : 0, at ? at.room : 9, Math.min(1, Math.max(0, s - 0.6)), this);
+      out.add(this.id + h, x + X + this.x0, z + Z + this.z0, tx, tz, v, Math.max(0, left - half), Math.max(0, right - half), o, x + mx + this.x0, z + mz + this.z0, half, still, fx, fz, still > 0.5 && at ? at.mode : MODE.walk, this.kinds[h], there, head * (at ? still : 1), on ? 1 : 0, at ? at.room : 9, Math.min(1, Math.max(0, (s - 0.3) / 0.6)), this);
     }
   }
 }
@@ -474,7 +476,7 @@ export class Region {
       for (let k = Math.floor(a0 / slot) - 1; k * slot < b0; k++) {
         const n = Math.floor(k % 0x3fffffff), at = d ? (k + roll(dice, n, 1)) * slot : k * slot;
         if (at <= a0 || at > b0 || (d && roll(dice, n, 2) >= full)) continue;
-        const when = d ? null : this.held(s!, k, hour), p = d ? this.party(q, n, at, t, hour) : when && this.stay(s!, q, n, when, t, hour);
+        const when = d ? null : this.held(s!, k, hour), p = d ? this.party(q, n, at, t) : when && this.stay(s!, q, n, when, t);
         if (p && (!p.near(x, z, r) || this.lay(p, t, hour))) (p.source = q), parties.push(p);
       }
       known[i] = until;
@@ -486,7 +488,7 @@ export class Region {
     return (((((this.i & 3) << 2) | (this.j & 3)) << 28) | ((q & 0x7fff) << 13) | ((k & 0x7ff) << 2)) >>> 0;
   }
   /** Who they are: how many, what sort, how fast. */
-  private who(p: Party, key: number, station: number, life: number, hour: string) {
+  private who(p: Party, key: number, station: number, life: number) {
     const r = (c: number) => roll(key, 0x77, c), many = r(1);
     p.key = key;
     p.heads = many < 0.74 - 0.08 * life ? 1 : many < 0.95 - 0.03 * life ? 2 : many < 0.99 - 0.01 * life ? 3 : 4;
@@ -497,7 +499,6 @@ export class Region {
     for (let m = 0; m < p.heads; m++) p.kinds.push(m && r(10 + m) < 0.3 && kind !== KIND.older ? KIND.casual : kind);
     if (kind === KIND.older) v *= 0.82;
     if (p.heads > 1) v *= p.heads > 2 ? 0.86 : 0.92;
-    if (hour === 'rain') v *= 1.04;
     p.v = Math.min(1.75, Math.max(0.8, v));
   }
 
@@ -508,16 +509,16 @@ export class Region {
     return this.route(g, roll(key, 0x78, 2) * sum < on ? 1 : -1, plan, key, q, most);
   }
   /** A party that steps out of door `q` at `at`; null when it finds no way or is gone by `now`. */
-  private party(q: number, k: number, at: number, now: number, hour: string): Party | null {
+  private party(q: number, k: number, at: number, now: number): Party | null {
     const door = this.doors[q], key = Math.imul(this.seed ^ Math.imul(q, 0x9e3779b1), 0x5bd1e995) ^ k, p = new Party(this.ground.x0, this.ground.z0);
-    this.who(p, key, door.station, Math.min(1, this.many[door.g] * 3), hour);
+    this.who(p, key, door.station, Math.min(1, this.many[door.g] * 3));
     const legs = this.way(q, key, p.v, at, now);
     if (!legs) return null;
     (p.id = this.name(q, k)), (p.start = at);
     return this.plan(p, { legs, from: door, to: this.doors[this.end.door], stand: null }, now);
   }
   /** A party that stands at a place, `when[1]` s from `when[0]` on. */
-  private stay(s: Stand, q: number, k: number, when: readonly [number, number], now: number, hour: string): Party | null {
+  private stay(s: Stand, q: number, k: number, when: readonly [number, number], now: number): Party | null {
     const { ways: w } = this, key = Math.imul(this.seed ^ Math.imul(q, 0x9e3779b1), 0x5bd1e995) ^ k, r = (c: number) => roll(key, 0x79, c), p = new Party(this.ground.x0, this.ground.z0);
     // it comes along the line from a door 12 to 70 m off
     let dir = r(1) < 0.5 ? 1 : -1, from = -1, steps = 0;
@@ -533,7 +534,7 @@ export class Region {
       if (from >= 0) break;
     }
     if (from < 0) return null;
-    this.who(p, key, s.station, Math.min(1, this.many[s.g] * 3), hour);
+    this.who(p, key, s.station, Math.min(1, this.many[s.g] * 3));
     if (s.mode === MODE.talk) (p.heads = r(3) < 0.72 ? 2 : 3), (p.kinds = Array.from({ length: p.heads }, () => p.kinds[0]));
     else if (p.heads > 2) (p.heads = 2), (p.kinds.length = 2);
     // (after it on the way they came, or back)
@@ -659,16 +660,19 @@ export class Region {
       }
       if (link && link.kind === LINK.zebra) {
         const sign = l.back ? -1 : 1, ax = l.back ? link.bx : link.ax, az = l.back ? link.bz : link.az, bx = l.back ? link.ax : link.bx, bz = l.back ? link.az : link.bz, len = far(bx - ax, bz - az), cx = (bx - ax) / len, cz = (bz - az) / len;
-        const room = Math.max(0, link.wide / 2 - 0.45 - half), lane = (2 * left - 1) * room * (0.6 + 0.4 * r(20 + q));
-        let row = 0.4, lateral = lane;
+        const room = Math.max(0, link.wide / 2 - 0.45 - half);
+        let lane = (2 * left - 1) * room * (0.6 + 0.4 * r(20 + q)), row = 0.4, lateral = lane;
         const signal = link.signal;
         if (signal >= 0) {
           // where one waits: the first at the kerb, who comes later behind them, over the whole width
           const c = controllers[signal >> 1], there = clock + (walked + 3) / v, go = stepOff(c, signal & 1, there, len / v + 1.5);
           if (go > there) {
-            const red = c.cycle * 0.6, rank = (this.many[l.g] * 14 * Math.max(0, red - (go - there))) / red + 2 * r(30 + q), wide = Math.max(2, Math.floor((link.wide + 0.6) / 0.85));
+            const red = c.cycle * 0.6, rank = (this.many[l.g] * CROWD * Math.max(0, red - (go - there))) / red + 0.8 * r(30 + q), wide = Math.max(2, Math.floor((link.wide + 0.6) / 0.85));
             row = 0.45 + 0.85 * Math.min(Math.max(0, Math.floor((sign > 0 ? link.da : link.db) / 0.85) - 1), Math.floor(rank / wide)) + 0.3 * r(40 + q);
-            lateral = (link.wide / 2 + 0.2) * (2 * r(50 + q) - 1);
+            // (each where there is room yet: by the golden section, who comes next to him is far beside him)
+            const e = rank * 0.618034 + 0.12 * r(50 + q), u = 2 * (e - Math.floor(e)) - 1;
+            // (over it they go beside each other as they stood)
+            (lateral = (link.wide / 2 + 0.2) * u), (lane = room * (0.6 * u + 0.4 * (2 * left - 1)));
             clock = go - (walked + 3) / v;
           }
         }
@@ -787,9 +791,10 @@ export class Region {
   private draw(p: Party, holds: Hold[]): boolean {
     const { x, z, l, r, f, on, d } = raw;
     let L = 0;
+    dense(holds);
     d[0] = 0;
     for (let i = 1; i < raw.n; i++) d[i] = L += far(x[i] - x[i - 1], z[i] - z[i - 1]);
-    L = shorten(holds, L);
+    L = shorten(holds, L, this.ground);
     const n = Math.min(MOST, Math.max(4, Math.ceil(L / POINT) + 1)), h = L / (n - 1);
     (p.n = n), (p.left = new Float32Array(n)), (p.right = new Float32Array(n)), (p.file = new Float32Array(n)), (p.on = new Int16Array(n));
     for (let i = 0, k = 1; i < n; i++) {
@@ -804,6 +809,15 @@ export class Region {
     for (let q = 0; q < 6; q++) for (let i = 1, a = X[0], b = Z[0]; i < n - 1; i++) {
       const u = X[i], w = Z[i];
       (X[i] = (a + 2 * u + X[i + 1]) / 4), (Z[i] = (b + 2 * w + Z[i + 1]) / 4), (a = u), (b = w);
+    }
+    // (and no sharper round one than somebody walks: at the tip of a narrow pavement he turns before its end)
+    for (let q = 0, bent = true; q < 16 && bent; q++) {
+      bent = false;
+      for (let i = 2; i < n - 2; i++) {
+        const ax = X[i] - X[i - 1], az = Z[i] - Z[i - 1], bx = X[i + 1] - X[i], bz = Z[i + 1] - Z[i];
+        if (ax * bx + az * bz > 0.6 * far(ax, az) * far(bx, bz) || holds.some((o) => o.at === i)) continue;
+        (X[i] = (X[i - 1] + X[i + 1]) / 2), (Z[i] = (Z[i - 1] + Z[i + 1]) / 2), (bent = true);
+      }
     }
     if (!this.free(n, h, p.deep, p.on)) return false;
     // (in file where it is narrow, and back beside each other: over a few steps)
@@ -871,13 +885,47 @@ function unfold(first: number) {
     if (!cut) drop(i + 1, e + 1);
   }
 }
-/** Where the way turns back sharply (off a crossing, back along the other pavement) its tip is cut off: nobody goes to the end of it and turns on his heel. Returns how long the way is then. */
-function shorten(holds: Hold[], L: number) {
+/** Between two places far from each other (a forecourt, a crossing) come others, so that `shorten` sees how the way runs there. */
+function dense(holds: Hold[]) {
+  const { x, z, l, r, f, on } = raw, parts = (i: number) => Math.max(1, Math.ceil(far(x[i] - x[i - 1], z[i] - z[i - 1]) / 1.6));
+  let more = 0;
+  for (let i = 1; i < raw.n; i++) more += parts(i) - 1;
+  if (!more || raw.n + more > MOST) return;
+  // (from the end on, so that nothing is written over that is still needed)
+  for (let i = raw.n - 1, o = i + more; i > 0; i--) {
+    const m = parts(i), same = on[i] === on[i - 1] ? on[i] : 0;
+    for (const h of holds) {
+      if (h.at === i) h.at = -o;
+      if (h.over === i) h.over = -o;
+    }
+    for (let k = 0; k < m; k++, o--) {
+      const w = k / m;
+      for (const q of [x, z, l, r, f]) q[o] = q[i] + (q[i - 1] - q[i]) * w;
+      on[o] = k ? same : on[i];
+    }
+  }
+  raw.n += more;
+  for (const h of holds) (h.at = Math.abs(h.at)), (h.over = Math.abs(h.over));
+}
+/** Where the way turns back sharply (off a crossing, back along the other pavement, round the tip of a square) its end is cut off: nobody goes to the end of it and turns on his heel. Returns how long the way is then. */
+function shorten(holds: Hold[], L: number, ground: Ground) {
   const { x, z, d } = raw;
+  // (straight over there, if nothing stands between)
+  const over = (a: number, b: number) => {
+    const n = Math.ceil(far(x[b] - x[a], z[b] - z[a]) / 0.4);
+    for (let k = 1; k < n; k++) {
+      const u = x[a] + ((x[b] - x[a]) * k) / n, w = z[a] + ((z[b] - z[a]) * k) / n, kind = ground.kindAt(u, w);
+      if ((!walked(kind) && (kind !== GROUND.road || ground.inUse(u, w))) || ground.clear(u, w) < 0.35) return false;
+    }
+    return true;
+  };
   for (let i = 1; i < raw.n - 2; i++) {
     // the farthest place ahead that is near again
     let e = -1;
-    for (let k = i + 2; k < raw.n - 1 && d[k] - d[i] < 6; k++) if ((x[k] - x[i]) * (x[k] - x[i]) + (z[k] - z[i]) * (z[k] - z[i]) < 1.4 * 1.4 && d[k] - d[i] > 2.6) e = k;
+    for (let k = i + 2; k < raw.n - 1 && d[k] - d[i] < 14; k++) {
+      const m = far(x[k] - x[i], z[k] - z[i]), long = d[k] - d[i];
+      if ((m < 1.4 && long > 2.6 && long < 6) || (m < 2.4 && long > 2 * m + 1 && over(i, k))) e = k;
+    }
     if (e < 0) continue;
     // (not over a place where one waits: that tip is cut from there on)
     let from = i;
