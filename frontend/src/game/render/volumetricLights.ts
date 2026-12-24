@@ -84,6 +84,8 @@ export const volume = {
   spots: [] as VolumeSpot[],
   /** the cones' light in the air against their light on surfaces (a probe can change it) */
   spotGain: SPOT_GAIN,
+  /** where this pass does not run: the cars' beam cones are drawn (not in a photograph: from the side they are grey sheets) */
+  cones: true,
 };
 
 /** the cars' old beam cones (see-through meshes) show only where this pass does not run: 1 or 0, set by the RenderHost */

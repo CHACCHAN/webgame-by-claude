@@ -21,13 +21,36 @@ export interface Grade {
 const contrast = uniform(1), saturation = uniform(1);
 const shadows = uniform(new THREE.Color(0, 0, 0)), highlights = uniform(new THREE.Color(0, 0, 0));
 
-export function setGrade(g: Grade) {
-  contrast.value = g.contrast;
-  saturation.value = g.saturation;
+export function setGrade(g: Grade, look: Look = LOOKS[0]) {
+  contrast.value = g.contrast * look.contrast;
+  saturation.value = g.saturation * look.saturation;
   // (the tints are display values as written, not colours to convert)
   shadows.value.set(g.shadows).convertLinearToSRGB();
   highlights.value.set(g.highlights).convertLinearToSRGB();
+  // (a black and white print has none of its own)
+  if (!look.saturation) shadows.value.setScalar(0), highlights.value.setScalar(0);
+  for (const [tint, by] of [[shadows.value, look.shadows], [highlights.value, look.highlights]] as const) (tint.r += by[0]), (tint.g += by[1]), (tint.b += by[2]);
 }
+
+/** A photograph's look (the photo mode): what it does to the time of day's grade. */
+export interface Look {
+  id: string;
+  /** factors */
+  contrast: number;
+  saturation: number;
+  /** added to the shadows and to the highlights (display values: red, green, blue) */
+  shadows: readonly [number, number, number];
+  highlights: readonly [number, number, number];
+}
+const NONE = [0, 0, 0] as const;
+export const LOOKS: readonly Look[] = [
+  { id: 'plain', contrast: 1, saturation: 1, shadows: NONE, highlights: NONE },
+  { id: 'vivid', contrast: 1.1, saturation: 1.35, shadows: NONE, highlights: NONE },
+  { id: 'faded', contrast: 0.86, saturation: 0.72, shadows: [0.05, 0.05, 0.058], highlights: [-0.02, -0.022, -0.035] },
+  { id: 'warm', contrast: 1.02, saturation: 1.05, shadows: [0.012, 0.004, -0.008], highlights: [0.045, 0.012, -0.06] },
+  { id: 'cool', contrast: 1.04, saturation: 0.92, shadows: [-0.012, 0.004, 0.03], highlights: [-0.05, 0, 0.035] },
+  { id: 'mono', contrast: 1.18, saturation: 0, shadows: NONE, highlights: NONE },
+];
 
 /** `input` (the displayed, sRGB-encoded picture) with the grade */
 export function graded(input: Node<'vec4'>): Node<'vec4'> {
