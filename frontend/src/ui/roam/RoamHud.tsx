@@ -316,7 +316,7 @@ function Standing() {
   const status = useRoam((s) => s.status), n = useRoam((s) => s.members.length), code = useRoam((s) => s.code), racing = useRoam((s) => !!s.battle);
   if (racing) return null;
   return (
-    <div className={`rm-status ${status}`}>
+    <div className={`rm-status is-${status}`}>
       <i className="live-dot" />
       {status === 'online' && <><b>{n > 1 ? `${n}人が走行中` : 'いまはひとり'}</b><small>街のコード {code}</small></>}
       {status === 'joining' && <span>ほかの走り屋を探しています</span>}

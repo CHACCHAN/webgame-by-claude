@@ -64,8 +64,8 @@
 .rm-status { display: flex; align-items: center; gap: 0.6rem; padding: 0.3rem 2.6rem 0.35rem 0.8rem; font-family: var(--font-jp); font-size: var(--fs-s); background: linear-gradient(90deg, rgb(var(--c-void) / 0.66), rgb(var(--c-void) / 0.56) calc(100% - 3.4rem), rgb(var(--c-void) / 0)); }
 .rm-status b { font-weight: 700; }
 .rm-status small { font-size: var(--fs-xs); color: var(--text-2); letter-spacing: 0.04em; }
-.rm-status.solo .live-dot, .rm-status.off .live-dot { background: var(--muted); }
-.rm-status.joining .live-dot, .rm-status.reconnecting .live-dot { background: var(--amber); animation: kf-blink 0.9s steps(2) infinite; animation-play-state: var(--kf-idle); }
+.rm-status.is-solo .live-dot, .rm-status.is-off .live-dot { background: var(--muted); }
+.rm-status.is-joining .live-dot, .rm-status.is-reconnecting .live-dot { background: var(--amber); animation: kf-blink 0.9s steps(2) infinite; animation-play-state: var(--kf-idle); }
 .rm-feed { list-style: none; margin: 0; padding: 0; display: grid; justify-items: start; gap: 0.25rem; font-family: var(--font-jp); font-size: var(--fs-s); }
 .rm-feed li { display: flex; align-items: center; gap: 0.5em; max-width: 27rem; padding: 0.24rem 2.4rem 0.26rem 0.8rem; border-left: 2px solid rgb(var(--c-steel) / 0.7); background: linear-gradient(90deg, rgb(var(--c-void) / 0.62), rgb(var(--c-void) / 0.54) calc(100% - 3.2rem), rgb(var(--c-void) / 0)); animation: var(--kf-slide) var(--t-enter) var(--e-out) both; }
 .rm-feed li b { font-weight: 700; white-space: nowrap; }
@@ -285,6 +285,12 @@
   .rm-feed li { padding: 2px 16px 3px 8px; }
   /* (a third line would lie on the steering's buttons) */
   .rm-feed li:nth-child(n + 3) { display: none; }
+  /* (a train has its reverser and its horn there: what is said and the order of a battle go beside the map) */
+  .touch .hud.rm:has(.vc-train) .rm-tl { left: calc(max(14px, env(safe-area-inset-left)) + 10.6rem); top: calc(max(10px, env(safe-area-inset-top)) + 90px); max-width: 270px; }
+  .touch .hud.rm:has(.vc-train):has(.rm-battle.show) .rm-tl { top: calc(max(10px, env(safe-area-inset-top)) + 32px); }
+  .touch .hud.rm:has(.vc-train):has(.rm-card) .rm-tl { visibility: hidden; }
+  .touch .hud.rm:has(.vc-train) .rm-battle .hud-clock { position: static; margin-bottom: 4px; }
+  .touch .hud.rm:has(.vc-train):has(.rm-battle.show) .rm-feed li:nth-child(n + 2), .touch .hud.rm:has(.vc-train) .rm-battle.show:has(li:nth-child(3)) ~ .rm-feed { display: none; }
   .rm-tc { top: 8px; gap: 6px; }
   .rt-arrow { width: 46px; height: 46px; padding: 4px; }
   .rt-dist { font-size: 24px; min-width: 62px; }
