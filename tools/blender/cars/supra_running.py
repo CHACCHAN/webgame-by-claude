@@ -22,8 +22,8 @@ from panelkit import raw, unit
 from surfkit import ramp
 
 SH = S.SHELL
-R_OUT = 0.3300
-WHEEL_Y = 0.3300
+R_OUT = S.R_TYRE                                                          # 235/45 R 17: 643 mm across
+WHEEL_Y = 0.3180 - S.LIFT                                                 # the hubs, a little loaded, in the frame of the body's surfaces
 TYRE_F, TYRE_R = (0.2272, 0.2350, 0.2032), (0.2272, 0.2550, 0.2270)       # bead (its wall comes out behind the rim's flange), width, rim (235/45 ahead, 255/40 behind)
 OUT_R = 0.0120                                                             # how much further out the rear rims stand
 # how far out the face lies over the radius, and the half angle of a spoke from a window's inner end out to its outer one

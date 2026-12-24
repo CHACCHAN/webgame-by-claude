@@ -590,14 +590,18 @@ def mirrors(soup, L):
     B = np.stack([np.interp(j, np.concatenate([b - 2 * math.pi, b, b + 2 * math.pi]), np.tile(B[:, i], 3)) for i in range(3)], 1)
     B = pk.snap(SH, B)
     n = SH.normal(B)
-    rows = [ring(-0.0020), ring(0.0004), J]
+    rows = [J]
     for g in (0.10, 0.26, 0.44, 0.62, 0.80, 0.93, 1.0):
         rows.append(J + (B - J) * [g ** 1.6, g, g ** 1.6])
     rows.append(B - n * 0.0050)
-    V = np.array(rows)
-    p = K.out_of(pk.loft(V, True, deg=60))
-    v = np.interp(JOINT(p[0][:, 0], p[0][:, 2]) - p[0][:, 1], (0.0006, 0.0100), pk.seam_v([pk.HALF + 0.0002, pk.SEAM]))
-    put(soup, 'paint', p, 'mirror', uv=np.stack([np.ones(len(v)), v], 1))
+    p = K.out_of(pk.loft(np.array(rows), True, deg=60))
+    shade = lambda P: np.stack([np.ones(len(P)), np.interp(JOINT(P[:, 0], P[:, 2]) - P[:, 1], (0.0006, 0.0100), pk.seam_v([pk.HALF + 0.0002, pk.SEAM]))], 1)
+    put(soup, 'paint', p, 'mirror', uv=shade(p[0]))
+    # the collar's rim, a millimetre wide, shines as the collar beside it does: with a normal of its own it was a string of white dots
+    top = p[1][np.argmin(((p[0][None] - J[:, None]) ** 2).sum(-1), 1)]
+    Q = np.array([ring(-0.0020), ring(0.0004), J])
+    p = K.wound(Q, np.broadcast_to(top, Q.shape).copy(), pk.grid_tris(3, len(J), False, True))
+    put(soup, 'paint', p, 'mirror', uv=shade(p[0]))
     part, uv = fk.shade_ring(SH, B, w=0.0085, step=0.004)
     put(soup, 'paint', part, 'door', uv=uv)
 
