@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { RoamMember, RoamWorld } from '../../../api/roam';
+import type { RoamBattle, RoamMember, RoamWorld } from '../../../api/roam';
 import { roamApi } from '../../../api/roam';
+import type { CarId } from '../../vehicle/carSpecs';
 import { ROAM_PHRASES, readPhrase } from '../phrases';
 import { routeFrom } from '../route';
 import { ServerClock } from '../serverClock';
@@ -753,6 +754,20 @@ describe('WorldBook', () => {
     // another world begins anew
     expect(b.take(world(1, [m(1), m(3)], 'BBBBB'))).toBe(true);
     expect([b.code, b.rev, b.members.length]).toEqual(['BBBBB', 1, 2]);
+  });
+
+  it('has a plain car for a vehicle of a newer build than this page\'s', () => {
+    // (a page stays open over a deploy: a vehicle it has no figures for stopped its picture as soon as it came near)
+    const b = new WorldBook(), next = 'a-car-of-next-week' as CarId;
+    const racer = (id: number, car_id: CarId) => ({ id, name: `P${id}`, car_id, color: null, slot: id, finish_ms: null, retired: false, place: null });
+    const battle: RoamBattle = { id: 7, status: 'racing', seed: 1, time_of_day: 'night', route: { start: [0, 0, 0], points: [], length_m: 0, checkpoints: [], laps: 1 }, racers: [racer(2, next), racer(1, 'su7')], start_at_ms: 0, ends_at_ms: 0 };
+    b.take({ ...world(3, [m(1, { car_id: 'su7' }), m(2, { car_id: next, name: 'B' })]), battles: [battle] });
+    expect(b.members).toEqual([m(1, { car_id: 'su7' }), m(2, { car_id: 'hayate', name: 'B' })]);
+    expect(b.battles[0].racers.map((r) => r.car_id)).toEqual(['hayate', 'su7']);
+    b.hear('roam.member', { rev: 4, member: m(3, { car_id: 'toString' as CarId }) });
+    b.hear('roam.battle', { rev: 5, battle: { ...battle, id: 8 } });
+    expect(b.members[2].car_id).toBe('hayate');
+    expect(b.battles[1].racers.map((r) => r.car_id)).toEqual(['hayate', 'su7']);
   });
 
   it('does not stumble over what it does not know', () => {

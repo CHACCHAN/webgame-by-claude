@@ -9,7 +9,7 @@ import { parseImpairment } from '../game/net/transport';
 import { ChannelRelay, hangUp, openPusher, pageSocket } from './realtime';
 import { hideRoomLineup, lobbyChannel, lobbyRoom, previewCar, showRoomLineup } from './lobby';
 import { heardLoad, LoadTeller, nextAbsent, nextWaits, readLoad, type Waiting } from '../game/net/roomWait';
-import type { CarId } from '../game/vehicle/carSpecs';
+import { withKnownVehicles, type CarId } from '../game/vehicle/carSpecs';
 import type { CourseId } from '../game/track/courses';
 import type { Game } from '../game/Game';
 import type { TimeOfDay } from '../game/render/Environment';
@@ -294,6 +294,7 @@ export async function leaveRoom(why: string | null = null) {
  * guest has pressed 準備完了 (`toggleReady`), which the server takes only from a loaded game.
  */
 async function enterRoom(room: RoomState) {
+  room = { ...room, players: withKnownVehicles(room.players) };
   const game = gameHolder.game;
   st().set({ room, notice: null, waits: nextWaits({}, room.players, Date.now()), present: null, absent: {} });
   const me = room.players.find((p) => p.id === st().player?.id);
@@ -446,6 +447,7 @@ function connectRealtime(code: string) {
 
 /** Reacts to a new room state, whichever way it arrived (HTTP reply, broadcast or poll). */
 export function applyRoom(room: RoomState) {
+  room = { ...room, players: withKnownVehicles(room.players) };
   const prev = st().room;
   if (!prev || prev.code !== room.code) return;
   // a reply overtaken by a newer state (a poll sent before the 準備完了 button was pressed) would undo it on screen
