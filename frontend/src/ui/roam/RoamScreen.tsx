@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useApp } from '../../store/app';
 import { useRoam } from '../../store/roam';
+import { CAR_SPECS } from '../../game/vehicle/carSpecs';
 import { gameHolder } from '../GameCanvas';
 import { TouchControls } from '../hud/TouchControls';
 import { noteInput } from '../inputDevice';
@@ -85,20 +86,20 @@ export function RoamScreen({ touch }: { touch: boolean }) {
       {panel === 'keys' && <RoamKeysPanel touch={touch} />}
       {panel === 'code' && <RoamCodePanel />}
       {touch && panel === 'none' && <TouchControls vehicleId={driven.carId} onPause={() => act('menu')} />}
-      {touch && panel === 'none' && <RoamTouch />}
+      {touch && panel === 'none' && <RoamTouch horn={!CAR_SPECS[driven.carId].train} />}
     </>
   );
 }
 
-/** the buttons a phone needs besides the driving's (the map opens by a tap on the small one) */
-function RoamTouch() {
+/** the buttons a phone needs besides the driving's (the map opens by a tap on the small one; a train has its horn in the cab) */
+function RoamTouch({ horn }: { horn: boolean }) {
   const racing = useRoam((s) => !!s.battle);
   return (
     <div className="touch-controls roam-touch">
       <div className="rt-top">
         {!racing && <button type="button" className="tc-btn ask" onClick={() => act('ask')}>対戦</button>}
         <button type="button" className="tc-btn" onClick={() => act('say')}>定型文</button>
-        <button type="button" className="tc-btn" onClick={() => gameHolder.game?.input.press('KeyH')}>ホーン</button>
+        {horn && <button type="button" className="tc-btn" onClick={() => gameHolder.game?.input.press('KeyH')}>ホーン</button>}
       </div>
     </div>
   );

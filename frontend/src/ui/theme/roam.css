@@ -254,6 +254,8 @@
 .touch .rm-tl { top: calc(max(10px, env(safe-area-inset-top)) + 9.8rem + 14px); left: max(14px, env(safe-area-inset-left)); }
 .touch .rm-map { width: 9.8rem; height: 9.8rem; }
 .touch .rm-near { display: none; }
+/* (a panel lies where the instruments stand; they stay on under it) */
+.touch .hud.rm.paneled > .hud-br { visibility: hidden; }
 .touch .rm-panel { left: 50%; bottom: auto; top: 50%; translate: -50% -50%; }
 .touch .rm-panel footer, .touch .bm-keys { display: none; }
 .touch .rm-guide, .touch .rm-card kbd, .touch .rp-say kbd { display: none; }

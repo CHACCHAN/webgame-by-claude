@@ -6,8 +6,8 @@ import { useRoam } from '../../store/roam';
 import { useSettings } from '../../store/settings';
 import { formatTime } from '../format';
 import { gameHolder } from '../GameCanvas';
+import { VehicleCluster } from '../hud/meters/VehicleCluster';
 import { AskedCard, AskingPlate, ResultCard } from './Battle';
-import { RoamCluster } from './Cluster';
 import { openPanel } from './link';
 import { seatClass } from './marks';
 import { MiniMap } from './miniMap';
@@ -222,7 +222,7 @@ export function RoamHud({ touch, vehicle }: { touch: boolean; vehicle: CarId }) 
   }, [game]);
 
   return (
-    <div className="hud rm" ref={root}>
+    <div className={`hud rm${panel === 'none' ? '' : ' paneled'}`} ref={root}>
       <div className="rm-fade" />
       <div className="rm-tags" aria-hidden />
       <div className="rm-tl">
@@ -289,7 +289,7 @@ export function RoamHud({ touch, vehicle }: { touch: boolean; vehicle: CarId }) 
           <div key={key}><kbd className="k-key">{key}</kbd><kbd className="k-pad">{pad}</kbd><span>{what}</span></div>
         ))}
       </div>
-      {!(touch && panel !== 'none') && <RoamCluster key={vehicle} game={game} vehicleId={vehicle} />}
+      <VehicleCluster key={vehicle} game={game} vehicleId={vehicle} touch={touch} />
     </div>
   );
 }

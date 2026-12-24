@@ -15,6 +15,7 @@ import { leaveRoom, useOnline } from '../../store/online';
 import { backToCity, enterRoam, goToCourseBattle, leaveRoam, onRoam, roam, roamNet, roamServerNow, seatToReturnTo, useRoam } from '../../store/roam';
 import { currentCourseId, useSettings } from '../../store/settings';
 import { formatTime } from '../format';
+import { preloadCluster } from '../hud/meters/VehicleCluster';
 import { sfx } from '../sfx';
 import { said, tell, useRoamUi, wholePanel, type RoamPanel } from './view';
 
@@ -241,6 +242,9 @@ function firstPlace(game: Game) {
   return (city && RoamTown.of(city.files).arrival(p.x, p.z)) ?? undefined;
 }
 
+/** the vehicle's shaders and its instruments, before the road is shown */
+const ready = (game: Game, carId: CarId, color?: string) => Promise.all([game.prepareRace({ mode: 'time_attack', carId, color }), preloadCluster(carId).catch(() => undefined)]);
+
 let starting = false;
 
 /** Out onto the street with what was chosen (the first time, or with another vehicle). */
@@ -253,7 +257,7 @@ export async function driveOff() {
     const { carId } = app, color = paintOf(carId, app.carColor);
     game.initAudio();
     game.autoShift = autoShift;
-    await game.prepareRace({ mode: 'time_attack', carId, color });
+    await ready(game, carId, color);
     if (ui.inside) void roam.update({ car_id: carId, color: color ?? null, accepts: ui.accepts });
     else void enterRoam({ city: CITY, car_id: carId, color: color ?? null, time_of_day: timeOfDay, accepts: ui.accepts }, ui.name ?? undefined);
     game.startRoam({ carId, color, at: ui.inside ? (game.roamMemory.at ?? undefined) : firstPlace(game) });
@@ -326,7 +330,7 @@ export async function returnToTown() {
   app.go('roamLoad');
   onward = async () => {
     const { carId } = useApp.getState(), color = paintOf(carId, useApp.getState().carColor);
-    await game.prepareRace({ mode: 'time_attack', carId, color });
+    await ready(game, carId, color);
     game.startRoam({ carId, color, at: game.roamMemory.at ?? undefined });
     useRoamUi.setState({ driven: { carId, color: color ?? null } });
     void backToCity();

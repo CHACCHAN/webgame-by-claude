@@ -39,6 +39,7 @@ export function App() {
   const screen = useApp((s) => s.screen);
   const paused = useApp((s) => s.paused);
   const phase = useApp((s) => s.phase);
+  const driven = useApp((s) => s.driven);
   const touch = useTouch();
   const uiMotion = useSettings((s) => s.uiMotion !== false);
   const overlay = useRef<HTMLDivElement>(null);
@@ -136,9 +137,9 @@ export function App() {
         {screen === 'roamGear' && <RoamGearScreen />}
         {screen === 'roam' && <RoamScreen touch={touch} />}
         {/* one HUD from the grid to the finish (it boots at every start by itself) */}
-        {inRace && (phase === 'countdown' || phase === 'racing' || phase === 'finished') && <Hud key={String(gameHolder.game?.currentConfig?.carId)} />}
+        {inRace && (phase === 'countdown' || phase === 'racing' || phase === 'finished') && <Hud key={driven} touch={touch} />}
         {/* a tank's gun: its marks, its sight, and the pointer while the race runs */}
-        {screen === 'race' && (phase === 'countdown' || phase === 'racing') && !!CAR_SPECS[gameHolder.game?.currentConfig?.carId ?? 'hayate']?.tank && <GunSight touch={touch} />}
+        {screen === 'race' && (phase === 'countdown' || phase === 'racing') && driven && CAR_SPECS[driven].tank && <GunSight touch={touch} />}
         {screen === 'results' && <ResultsScreen />}
         {screen === 'replay' && <ReplayOverlay />}
         {screen === 'race' && paused && <PauseMenu />}

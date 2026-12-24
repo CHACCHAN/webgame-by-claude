@@ -21,6 +21,8 @@ interface AppState {
   prevScreen: Screen;
   loading: { progress: number; label: string } | null;
   phase: GamePhase;
+  /** the vehicle the player has under their hands, in a race or in the free mode: whose instruments are shown */
+  driven: CarId | null;
   mode: RaceMode;
   carId: CarId;
   carColor: string | null;
@@ -47,6 +49,7 @@ export const useApp = create<AppState>((set, get) => ({
   prevScreen: 'boot',
   loading: { progress: 0, label: '' },
   phase: 'loading',
+  driven: null,
   mode: 'time_attack',
   carId: 'hayate',
   carColor: null,

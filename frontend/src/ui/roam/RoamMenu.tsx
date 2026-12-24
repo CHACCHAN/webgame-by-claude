@@ -4,6 +4,7 @@ import { COURSES } from '../../game/track/courses';
 import { useApp } from '../../store/app';
 import { roam, useRoam } from '../../store/roam';
 import { useSettings } from '../../store/settings';
+import { controlsOf, type ControlRow } from '../controls';
 import { fullscreenSupported, toggleFullscreen, useFullscreen } from '../fullscreen';
 import { gameHolder } from '../GameCanvas';
 import { FocusFrame, Hint, ScreenHead } from '../kit';
@@ -156,15 +157,9 @@ export function RoamCodePanel() {
 }
 
 /** action, keyboard, gamepad, touch screen */
-const KEYS: [string, string, string, string][] = [
-  ['アクセル', 'W / ↑', 'RT / A', '右下 アクセル'],
-  ['ブレーキ・バック', 'S / ↓', 'LT / X', 'ブレーキ'],
-  ['ステアリング', 'A D / ← →', '左スティック', '左下 ◀ ▶'],
-  ['サイドブレーキ', 'Space', 'B / RB', 'サイド'],
-  ['シフトアップ / ダウン（MT時）', 'E / Q', 'Y / LB', '▲ / ▼'],
+/** what the free mode has besides the driving (that is the vehicle's own: `controlsOf`) */
+const OWN: readonly ControlRow[] = [
   ['道に復帰', 'R', 'Back', '右上 復帰'],
-  ['カメラ切替', 'C', '十字キー↑', '右上 CAM'],
-  ['クラクション', 'H', '右スティック押し込み', 'ホーン'],
   ['対戦を申し込む（近くの人に）', 'B', '十字キー↓', '対戦'],
   ['申し込みを受ける / 断る', 'Y / N', '十字キー→ / ←', 'カードのボタン'],
   ['地図・目的地', 'M', '十字キー→', '左上の地図'],
@@ -173,6 +168,8 @@ const KEYS: [string, string, string, string][] = [
 ];
 
 export function RoamKeysPanel({ touch }: { touch: boolean }) {
+  const spec = CAR_SPECS[useApp((s) => s.carId)], manual = !useSettings((s) => s.autoShift);
+  const rows = [...controlsOf(spec, manual, false).filter(([, key]) => !OWN.some((o) => o[1] === key)).map((r): ControlRow => (r[1] === 'H' && r[3] === '—' ? [r[0], r[1], r[2], 'ホーン'] : r)), ...OWN].filter((r) => !touch || r[3] !== '—');
   useMenuInput((a) => {
     if (a === 'back' || a === 'confirm') { sfx.back(); openPanel('menu'); }
   });
@@ -183,7 +180,7 @@ export function RoamKeysPanel({ touch }: { touch: boolean }) {
         <table className="controls-table">
           <thead><tr><th>操作</th>{touch ? <th>タッチ</th> : <><th>キーボード</th><th>ゲームパッド</th></>}</tr></thead>
           <tbody>
-            {KEYS.map(([what, key, pad, tap]) => (
+            {rows.map(([what, key, pad, tap]) => (
               <tr key={what}><td>{what}</td>{touch ? <td>{tap}</td> : <><td><kbd>{key}</kbd></td><td><kbd>{pad}</kbd></td></>}</tr>
             ))}
           </tbody>
