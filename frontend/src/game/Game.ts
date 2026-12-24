@@ -2317,6 +2317,8 @@ export class Game {
         if (!r.ai) r.sim.assist = this.assist;
         r.sim.input = r.input;
         r.sim.preStep(PHYSICS_DT);
+        // (taken by one step, whenever that comes: above 120 frames a second some frames have none)
+        r.input.shiftUp = r.input.shiftDown = false;
       }
       // the stand-ins of the other players' cars go where those cars are at the moment this step ends at
       const moment = this.wall - ((this.accumulator - PHYSICS_DT) / this.timeScale) * 1000;

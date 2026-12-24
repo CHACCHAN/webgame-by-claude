@@ -105,4 +105,26 @@ describe('what the driver’s hands do before, at and after the green light', ()
     expect(horn).toHaveBeenCalledTimes(1);
     game.audio = null;
   });
+
+  it('a gear change is not lost on a screen faster than the physics', async () => {
+    // (at 240 frames a second every other frame has no physics step in it)
+    game.autoShift = false;
+    await start();
+    key('KeyW');
+    green();
+    const { sim } = game['player']!, gears: number[] = [];
+    for (let k = 0; k < 4; k++) {
+      run(0.5 + (k % 2) / 240, 240);
+      press('KeyE');
+      run(2 / 240, 240);
+      gears.push(sim.gear);
+    }
+    expect(gears).toEqual([2, 3, 4, 5]);
+    // (and one press stays one gear, however many steps a slow frame has)
+    run(0.5);
+    press('KeyQ');
+    run(1, 15);
+    expect(sim.gear).toBe(4);
+    game.autoShift = true;
+  });
 });

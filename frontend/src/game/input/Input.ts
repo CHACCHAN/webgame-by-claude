@@ -214,8 +214,9 @@ export class InputManager {
     out.brake = this.brakeKey;
     out.handbrake = this.isDown('Space') || !!t?.handbrake;
     out.way = keyed ? 0 : (t?.way ?? 0);
-    out.shiftUp = this.consume('KeyE', 'ShiftRight');
-    out.shiftDown = this.consume('KeyQ', 'ControlRight');
+    // (a gear change asked for stands until a physics step has taken it: `Game.step`)
+    out.shiftUp = this.consume('KeyE', 'ShiftRight') || !!out.shiftUp;
+    out.shiftDown = this.consume('KeyQ', 'ControlRight') || !!out.shiftDown;
 
     // gamepad (standard mapping)
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
