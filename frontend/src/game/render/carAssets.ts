@@ -11,7 +11,11 @@ import { identifyOptics } from './rearOptics';
  * game loads and shown in its place with `?nextcars=1`. Once the owner has taken one it becomes `<id>.glb` and leaves
  * this list.
  */
-export const NEXT_CARS: ReadonlySet<CarId> = new Set<CarId>(['r34', 's15']);
+export const NEXT_CARS: ReadonlySet<CarId> = new Set<CarId>([
+  'r34',
+  's15',
+  'supra',
+]);
 const next = typeof location !== 'undefined' && new URLSearchParams(location.search).get('nextcars') === '1';
 
 const SAME = new THREE.Matrix4();

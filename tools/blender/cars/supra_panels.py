@@ -108,6 +108,7 @@ SCOOP = [(-0.7000, 0.4722), (-0.7220, 0.4690), (-0.7430, 0.4590), (-0.7600, 0.43
 SCOOP_HOLE = [(-0.7390, 0.4470), (-0.7520, 0.4420), (-0.7630, 0.4270), (-0.7680, 0.4080), (-0.7685, 0.3930), (-0.7645, 0.3730), (-0.7560, 0.3560), (-0.7440, 0.3465), (-0.7340, 0.3560), (-0.7280, 0.3750), (-0.7260, 0.3960),
               (-0.7275, 0.4200), (-0.7320, 0.4380)]
 FLAT = sk.Body(lambda x, y, z: sk.smax(S.side(x, y, z), (y - S.deck(x, z)) * 0.95, S.SHOULDER(z)))      # the flank without the door's hollow
+BEHIND = sk.Body(lambda x, y, z: (lambda w: SH.f(x, y, z) * (1 - w) + FLAT.f(x, y, z) * w)(sk.ramp(-0.7060, -0.7440, z)))      # … without it behind the intake's rim only
 
 
 def reach(pts, c, n):
@@ -157,7 +158,7 @@ def scoop(n=80):
             p[:, 0] = (1 - w) * p[:, 0] + w * (x0 - h)
         out.append(p)
     P = np.array(out)
-    return skin(P, SH.normal(P[1]))
+    return skin(P, BEHIND.normal(P[1]))
 
 
 def cover(L):
@@ -166,7 +167,7 @@ def cover(L):
     d = d[:K.nearest(d, (None, 0.5290, -0.6950)) + 4]
     loop = sk.chain((d[::-1], DOOR), (L['sill_end'], FINE), (cut(L['sill_low'], hi=S.SILL_END + 0.02, axis=2), HEM), (L['arch_r'], ARCH), (L['quarter_joint'][::-1], FINE))
     P, _ = scoop()
-    return pk.panel(SH, SIDE_CHART, loop, [fk.loop_of(P[1], CUT)], creases=[rows_at((0.2090, 0.2150, 0.2230, 0.2330, 0.2450, 0.2600), S.SILL_END - 0.012, -0.880, SH, 40)], lmin=0.004)
+    return pk.panel(BEHIND, SIDE_CHART, loop, [fk.loop_of(P[1], CUT)], creases=[rows_at((0.2090, 0.2150, 0.2230, 0.2330, 0.2450, 0.2600), S.SILL_END - 0.012, -0.880, SH, 40)], lmin=0.004)
 
 
 def quarter(L, holes=()):

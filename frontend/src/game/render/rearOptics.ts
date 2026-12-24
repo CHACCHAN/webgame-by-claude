@@ -19,6 +19,18 @@ interface Atlas {
 const REVERSE = 0, REFLEX = 1, STOP = 2, PLATE = 3, APERTURE = 3;
 const LIGHTS = new Set(['reverse_sill', 'lens_prism', 'lens_reflex', 'lens_clear', 'lens_inner', 'lamp_clear', 'reflector', 'rear_red', 'reverse', 'lens_red', 'lamps', 'plate']);
 
+// The cars whose `lens_clear` / `lens_inner` is the reversing lamp (one line per car).
+const CLEAR_REVERSES = new Set([
+  's15',
+  'r34',
+  'supra',
+]);
+// The cars whose `lens_red` above 0.8 m is the high stop lamp.
+const RED_STOPS = new Set([
+  'r34',
+  'supra',
+]);
+
 function classify(name: string, id: string, p: THREE.Vector3, u: number, v: number) {
   if (p.z > -1) return -1;
   switch (name) {
@@ -28,11 +40,11 @@ function classify(name: string, id: string, p: THREE.Vector3, u: number, v: numb
       // The SU7 also uses this red swatch for the model badge on the boot.
       return id !== 'su7' || p.y < 0.52 ? REFLEX : -1;
     case 'rear_red': return p.y > 0.7 ? STOP : REFLEX;
-    case 'lens_red': return id === 'r34' && p.y > 0.8 ? STOP : -1;
+    case 'lens_red': return RED_STOPS.has(id) && p.y > 0.8 ? STOP : -1;
     case 'lamp_clear': return id === 'raijin' ? STOP : -1;
     case 'reverse': return REVERSE;
     case 'lens_clear':
-    case 'lens_inner': return id === 's15' || id === 'r34' ? REVERSE : -1;
+    case 'lens_inner': return CLEAR_REVERSES.has(id) ? REVERSE : -1;
     case 'lamps':
       // Cells of lamps.png within the trim sheet (supra_details.py). The centres in
       // vehicle space disambiguate the shared boundaries and the adjacent amber lens.

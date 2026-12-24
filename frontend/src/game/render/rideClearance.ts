@@ -12,7 +12,10 @@ const ARCH: Partial<Record<CarId, readonly [front: number, rear: number]>> = {
   cybertruck: [0.051, 0.095], u9: [0.118, 0.039], su7: [0.027, 0.040],
 };
 // The remodelled cars' own (carAssets.ts `NEXT_CARS`): their arches stand as close to the tyre as the real cars' do.
-const NEXT_ARCH: typeof ARCH = { r34: [0.024, 0.030], s15: [0.048, 0.036] };
+const NEXT_ARCH: typeof ARCH = {
+  r34: [0.024, 0.030],
+  s15: [0.048, 0.036],
+};
 
 // Round the first contact over 6 mm. The slope grows from 0 to 1.
 const BAND = 0.003;
