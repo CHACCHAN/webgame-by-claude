@@ -46,7 +46,8 @@ class Walker implements Person {
   drawn: object | null = null;
   readonly look: number;
   readonly told = new Float32Array(RING * STEP);
-  readonly when = new Int32Array(RING).fill(-1);
+  /** the half second each is of (more than 32 bits hold) */
+  readonly when = new Float64Array(RING).fill(-1);
   last = -1;
   constructor(readonly id: number, readonly kind: number) {
     this.look = lookOf(id, kind);
