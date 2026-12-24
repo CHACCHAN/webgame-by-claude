@@ -5,6 +5,7 @@ behind the glass, what lies in a lamp or a grille. Everything in the game's fram
 import math
 
 import bpy
+from mathutils import Matrix
 
 import prop_kit as K
 from prop_kit import M, move, rot_x, rot_y, rot_z
@@ -145,15 +146,24 @@ class Cabin:
         self.walls['rear'] = m
         self.things = M('things')
 
-    def shots(self, out, sides=('left', 'front', 'rear'), px=330, light=1.0, samples=64):
+    def shots(self, out, sides=('left', 'front', 'rear'), px=330, light=1.0, samples=64, rise=(0.0, 0.0)):
+        """rise: how steeply one looks up into it (m a metre inwards; from the sides, from the ends): from the street one sees the ceiling of a bus and the lamps there"""
         obs = {k: m.build(sharp=35) for k, m in self.walls.items()}
         obs['things'] = self.things.build(sharp=35)
         ym, h = (self.floor + self.roof) / 2, self.roof - self.floor + 0.10
         for side in sides:
-            for k, o in obs.items():
-                o.hide_render = k == side
+            for n, o in obs.items():
+                o.hide_render = n == side
             look = {'left': FROM_LEFT, 'right': FROM_RIGHT, 'front': BACK, 'rear': AHEAD}[side]
             wide = self.z1 - self.z0 + 0.2 if side in ('left', 'right') else 2 * self.half + 0.16
+            # (what lies d behind the glass sinks by k · d; Blender's x, y, z = the game's x, -z, y)
+            a, b, c = {'left': (-1, 0, self.half), 'right': (1, 0, self.half), 'front': (0, 1, self.z1), 'rear': (0, -1, -self.z0)}[side]
+            k = rise[side in ('front', 'rear')]
+            sunk = Matrix(((1, 0, 0, 0), (0, 1, 0, 0), (-k * a, -k * b, 1, -k * c), (0, 0, 0, 1)))
+            for o in obs.values() if k else ():
+                o.data.transform(sunk)
             snapshot(out(side), [], (0, ym, (self.z0 + self.z1) / 2), look, wide, h, px, dark=light, samples=samples)
+            for o in obs.values() if k else ():
+                o.data.transform(sunk.inverted())
         for o in obs.values():
             bpy.data.objects.remove(o)

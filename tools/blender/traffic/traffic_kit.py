@@ -578,6 +578,12 @@ def run(v):
     # one is a taxi's that has a fare (2: a part drawn as it is from afar too, the lamp on its roof)]
     if getattr(v, 'VARIANTS', None):
         w, h = design.size
+        for p, q, n, _ in v.VARIANTS:
+            a, b = design.sheets[p], design.sheets[q]
+            for k in range(2, n):
+                c = design.sheets[f'{p[:-1]}{k}']
+                if (c.x - a.x, c.y - a.y, c.w, c.h) != (k * (b.x - a.x), k * (b.y - a.y), a.w, a.h) or c.x + c.w > w or c.y + c.h > h:
+                    raise SystemExit(f'{v.NAME}: picture {p[:-1]}{k} does not lie where the game looks for it, {k} steps on from {p}')
         extras['variants'] = [[*(round(x, 6) for x in (a.x / w, a.y / h, (a.x + a.w) / w, (a.y + a.h) / h, (b.x - a.x) / w, (b.y - a.y) / h)), n, free]
                               for a, b, n, free in ((design.sheets[p], design.sheets[q], n, free) for p, q, n, free in v.VARIANTS)]
     fr = sorted(kit.feet, key=lambda f: -f[1])

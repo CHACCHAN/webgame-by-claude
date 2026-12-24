@@ -148,7 +148,7 @@ def views(glb, out, v, names=None, size=(960, 540)):
         high = max((ob.matrix_world @ Vector(c)).z for c in ob.bound_box)
         k = max(long / 4.4, high / 1.85)
         for n in todo:
-            eye, at, lens = VIEWS[{'night': 'front34', 'nightrear': 'rear34'}.get(n, n)]
+            eye, at, lens = VIEWS[{'night': 'front34', 'nightleft': 'left34', 'nightrear': 'rear34'}.get(n, n)]
             if n in ('nose', 'driver', 'low', 'tail'):
                 more = (long - 4.4) / 2 * (-1 if n == 'tail' else 1)
                 eye, at = (*eye[:2], eye[2] + more), (*at[:2], at[2] + more)
