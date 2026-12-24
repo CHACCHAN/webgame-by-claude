@@ -326,7 +326,7 @@ function TurnArrow() {
 }
 
 /** Who else is here, or honestly that nobody can be. */
-function Standing() {
+export function Standing() {
   const status = useRoam((s) => s.status), n = useRoam((s) => s.members.length), code = useRoam((s) => s.code), racing = useRoam((s) => !!s.battle);
   if (racing) return null;
   return (
@@ -335,7 +335,9 @@ function Standing() {
       {status === 'online' && <><b>{n > 1 ? `${n}人が走行中` : 'いまはひとり'}</b><small>街のコード {code}</small></>}
       {status === 'joining' && <span>ほかの走り屋を探しています</span>}
       {status === 'reconnecting' && <span>通信が途切れました。つなぎ直しています</span>}
-      {(status === 'solo' || status === 'off') && <span>オフライン走行中。つながりしだい、ほかの人が見えるようになります</span>}
+      {status === 'solo' && <span>オフライン走行中。つながりしだい、ほかの人が見えるようになります</span>}
+      {/* (the seat was taken over from another page, or the pass has ended: nothing tries again by itself) */}
+      {status === 'off' && <span>オフライン走行中。街に入り直すと、ほかの人が見えるようになります</span>}
     </div>
   );
 }
