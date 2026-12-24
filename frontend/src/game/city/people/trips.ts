@@ -38,8 +38,8 @@ const BEHIND = 5, COURT = 26;
 const STAIRS = 5, STATION = 4;
 /** the share of a place's people that stand; the cells (m) of which each may have a place for it, and round the middle of two or three who talk how much they need */
 const STANDING = 0.1, SPOT = 5, ROUND = 0.6;
-/** m inside the wall where the way out of a door begins, for one or two and for more (who walk behind them) */
-const INSIDE = [0.35, 1.35] as const;
+/** m inside the wall where the way out of a door begins; m between two who come through it (one after the other) */
+const INSIDE = 0.35, FILE_OF = 0.85;
 
 /** by LINK: how likely somebody takes one he comes by; how many samples before it and behind it are cut off, so that he turns in time */
 const DRAW = [0.55, 0.75, 0.03, 0.07, 0.25], CUT = [[4, 4], [0, 0], [2, 3], [2, 2], [0, 4]];
@@ -151,28 +151,29 @@ export class Party {
       // beside each other (the third and fourth behind them), or in file
       const r = roll(key, 0x90, h), r2 = roll(key, 0x91, h), sway = 0.07 * Math.sin(t * (0.7 + 0.5 * r) + 40 * r2);
       let o = 0, l = 0;
-      if (heads > 1) (o = (h & 1 ? -0.35 : 0.35) * (heads === 3 && h === 2 ? 0.2 : 1) * (1 - file)), (l = -(h >> 1) * 0.95 + (r - 0.5) * 0.24), (l += (-0.85 * h - l) * file);
+      if (heads > 1) (o = (h & 1 ? -0.35 : 0.35) * (heads === 3 && h === 2 ? 0.2 : 1) * (1 - file)), (l = -(h >> 1) * 0.95 + (r - 0.5) * 0.24), (l += (-FILE_OF * h - l) * file);
       o += sway * (1 - still);
       // (out of the wall, into the wall: as much of him is there as is before it)
       const s = Math.min(d + l - this.deep, this.s[n - 1] - this.deep - d - l), there = Math.min(1, (s + 0.1) / 0.7);
       if (there <= 0) continue;
-      let X = tx * l + tz * o, Z = tz * l - tx * o, head = 0, fx = tx, fz = tz;
+      // (to others the two beside each other are one, and so are those who stand together: its middle and half its breadth)
+      let X = tx * l + tz * o, Z = tz * l - tx * o, head = 0, fx = tx, fz = tz, mx = tx * l, mz = tz * l, half = heads > 1 && (heads !== 3 || h < 2) ? 0.35 * (1 - file) : 0;
       if (at && still) {
         (fx = at.fx), (fz = at.fz);
-        let px = 0, pz = 0;
+        let px = 0, pz = 0, qx = 0, qz = 0, wide = 0;
         if (at.circle) {
           // round a common middle, each turned to it, now and then to one more than to the other
           const w = 6.2832 * (h / heads + roll(key, 0x92, 0)) + (r - 0.5) * 0.3, R = heads === 2 ? 0.46 : ROUND;
-          (px = Math.sin(w) * R), (pz = Math.cos(w) * R), (fx = -px / R), (fz = -pz / R);
+          (px = Math.sin(w) * R), (pz = Math.cos(w) * R), (fx = -px / R), (fz = -pz / R), (wide = R);
           head = 0.45 * Math.sin(t * (0.23 + 0.2 * r) + 30 * r2) * (heads > 2 ? 1 : 0.5);
         } else {
           // in a row, all the same way, roughly
           const w = (r - 0.5) * (at.mode === MODE.wait ? 0.5 : 0.8), c = 1 - (w * w) / 2, side = heads > 1 ? (h & 1 ? -0.33 : 0.33) : 0, behind = -(h >> 1) * 0.7;
-          (px = fz * side + fx * behind), (pz = -fx * side + fz * behind);
+          (px = fz * side + fx * behind), (pz = -fx * side + fz * behind), (qx = fx * behind), (qz = fz * behind), (wide = heads > 1 ? 0.33 : 0);
           [fx, fz] = [fx * c + fz * w, fz * c - fx * w];
           head = (at.mode === MODE.wait ? 0.5 : 0.12) * Math.sin(t * (0.19 + 0.17 * r) + 30 * r2);
         }
-        (X += (px - X) * still), (Z += (pz - Z) * still);
+        (X += (px - X) * still), (Z += (pz - Z) * still), (mx += (qx - mx) * still), (mz += (qz - mz) * still), (half += (wide - half) * still);
         // (he turns the shorter way round, evenly)
         const c = tx * fx + tz * fz, side = Math.atan2(tz * fx - tx * fz, c) * still, sn = Math.sin(side), cs = Math.cos(side);
         (fx = tx * cs + tz * sn), (fz = tz * cs - tx * sn);
@@ -181,7 +182,7 @@ export class Party {
         const w = Math.sin(t * (0.11 + 0.05 * r) + 50 * r2);
         head = w > 0.4 ? (o > 0 ? -1 : 1) * 0.7 * soft((w - 0.4) / 0.4) : 0;
       }
-      out.add(this.id + h, x + X + this.x0, z + Z + this.z0, tx, tz, v, Math.max(0, left - o), Math.max(0, right + o), still, fx, fz, still > 0.5 && at ? at.mode : MODE.walk, this.kinds[h], there, head * (at ? still : 1), on ? 1 : 0, at ? at.room : 9, Math.min(1, Math.max(0, s - 0.6)), this);
+      out.add(this.id + h, x + X + this.x0, z + Z + this.z0, tx, tz, v, Math.max(0, left - half), Math.max(0, right - half), o, x + mx + this.x0, z + mz + this.z0, half, still, fx, fz, still > 0.5 && at ? at.mode : MODE.walk, this.kinds[h], there, head * (at ? still : 1), on ? 1 : 0, at ? at.room : 9, Math.min(1, Math.max(0, s - 0.6)), this);
     }
   }
 }
@@ -571,8 +572,8 @@ export class Region {
     const r = (c: number) => roll(key, 0x7a, c), left = r(1) < 0.7 ? 0.42 + 0.58 * r(2) : r(2), half = heads > 1 ? 0.36 : 0;
     raw.n = 0;
     const holds: Hold[] = [];
-    const deep = (p.deep = INSIDE[heads > 2 ? 1 : 0]);
-    put(from.x - from.ux * deep, from.z - from.uz * deep, 0, 0, 0), put(from.x, from.z, 0, 0, 0), put(from.x + from.ux * 0.7, from.z + from.uz * 0.7, 0, 0, 0);
+    const deep = (p.deep = INSIDE + FILE_OF * (heads - 1));
+    put(from.x - from.ux * deep, from.z - from.uz * deep, 0, 0, 1), put(from.x, from.z, 0, 0, 1), put(from.x + from.ux * 0.7, from.z + from.uz * 0.7, 0, 0, 1);
     let clock = p.start, walked = 0;
     legs.forEach((l, q) => {
       const link: Link | null = l.link >= 0 ? w.links[l.link] : null, before = q ? legs[q - 1] : null, was = before && before.link >= 0 ? w.links[before.link] : null, last = q === legs.length - 1;
@@ -624,7 +625,7 @@ export class Region {
         walked += len + 3;
       }
     });
-    put(to.x + to.ux * 0.7, to.z + to.uz * 0.7, 0, 0, 0), put(to.x, to.z, 0, 0, 0), put(to.x - to.ux * deep, to.z - to.uz * deep, 0, 0, 0);
+    put(to.x + to.ux * 0.7, to.z + to.uz * 0.7, 0, 0, 1), put(to.x, to.z, 0, 0, 1), put(to.x - to.ux * deep, to.z - to.uz * deep, 0, 0, 1);
     if (!this.draw(p, holds)) return false;
     // when: from stop to stop
     const { s, n } = p;

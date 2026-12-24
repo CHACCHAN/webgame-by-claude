@@ -13,8 +13,8 @@ import { Region } from './trips';
 
 /** m round a place that must be known so that all within FAR are right; what is worked out beyond it, so that the next place needs nothing new */
 const KNOWN = FAR + 15, SPARE = 35;
-/** the ticks before and after over which one steps aside, and their weights */
-const EVEN = [1, 2, 3, 2, 1], HALF = 2;
+/** the ticks before and after over which one steps aside, and their weights; how often who is too near is pushed apart, and again when that has been made even */
+const EVEN = [1, 2, 3, 2, 1], HALF = 2, ROUNDS = 8, AGAIN = 3;
 /** ticks that are kept; regions that are kept */
 const KEEP = 24, REGIONS = 10;
 
@@ -26,9 +26,12 @@ interface Moment {
   r: number;
   crowd: Crowd;
   given: boolean;
-  settled: boolean;
+  /** 1: `X`, `Z` are where they would be if every moment stood for itself, 2: `U`, `V` where they are */
+  settled: number;
   X: Float64Array;
   Z: Float64Array;
+  U: Float64Array;
+  V: Float64Array;
 }
 
 export class Cast {
@@ -67,12 +70,12 @@ export class Cast {
   /** Everybody within NEAR m of a place at tick `t`, and who was told before (`also`) within FAR. */
   at(t: number, x: number, z: number, hour: string, also?: ReadonlySet<number>): Tick {
     if (hour !== this.hour) (this.hour = hour), (this.moments = []);
-    const now = this.settle(t, x, z), before = this.settle(t - 1, x, z), after = this.settle(t + 1, x, z), c = now.crowd, ids: number[] = [], data: number[] = [];
+    const now = this.even(t, x, z), before = this.even(t - 1, x, z), after = this.even(t + 1, x, z), c = now.crowd, ids: number[] = [], data: number[] = [];
     for (let i = 0; i < c.n; i++) {
-      const X = now.X[i], Z = now.Z[i], d = far(X - x, Z - z), id = c.id[i];
+      const X = now.U[i], Z = now.V[i], d = far(X - x, Z - z), id = c.id[i];
       if (d > FAR || (d > NEAR && !also?.has(id)) || !c.there[i]) continue;
       const p = before.crowd.row.get(id), q = after.crowd.row.get(id), s = ((p === undefined ? 0 : 1) + (q === undefined ? 0 : 1)) / TICKS;
-      const vx = s ? ((q === undefined ? X : after.X[q]) - (p === undefined ? X : before.X[p])) / s : 0, vz = s ? ((q === undefined ? Z : after.Z[q]) - (p === undefined ? Z : before.Z[p])) / s : 0, v = Math.sqrt(vx * vx + vz * vz);
+      const vx = s ? ((q === undefined ? X : after.U[q]) - (p === undefined ? X : before.U[p])) / s : 0, vz = s ? ((q === undefined ? Z : after.V[q]) - (p === undefined ? Z : before.V[p])) / s : 0, v = Math.sqrt(vx * vx + vz * vz);
       // (the way he goes; the less he walks the more the way he looks)
       const f = Math.min(1, v / 0.6) * Math.max(0, 1 - 2 * c.still[i]), w = f * f * (3 - 2 * f), a = Math.atan2(c.fx[i], c.fz[i]);
       let h = a;
@@ -104,7 +107,7 @@ export class Cast {
       g.think(s, 4, this.hour, x, z, r);
       for (const p of g.parties) p.at(s, crowd, x, z, r);
     }
-    m = { t, x, z, r, crowd, given: false, settled: false, X: EMPTY, Z: EMPTY };
+    m = { t, x, z, r, crowd, given: false, settled: 0, X: EMPTY, Z: EMPTY, U: EMPTY, V: EMPTY };
     this.moments.push(m);
     return m;
   }
@@ -113,7 +116,7 @@ export class Cast {
     if (!m.given) give(m.crowd), (m.given = true);
     return m;
   }
-  /** Where they are after all have given way. */
+  /** Where they would be after all have given way, each moment for itself. */
   private settle(t: number, x: number, z: number): Moment {
     const m = this.moment(t, x, z), c = m.crowd;
     if (m.settled) return m;
@@ -131,15 +134,36 @@ export class Cast {
       const a = Math.min(c.left[i], Math.max(-c.right[i], sum[i] / all)) * (1 - 0.8 * c.still[i]);
       (X[i] += c.tz[i] * a), (Z[i] -= c.tx[i] * a);
     }
-    part(c, X, Z, (i, px, pz, r, out) => {
+    part(c, X, Z, ROUNDS, this.leave(c));
+    (m.X = X), (m.Z = Z), (m.settled = 1);
+    return m;
+  }
+  /** Where they are: how far each is off his line is evened out from tick to tick. */
+  private even(t: number, x: number, z: number): Moment {
+    const m = this.settle(t, x, z), c = m.crowd;
+    if (m.settled > 1) return m;
+    const U = new Float64Array(c.n), V = new Float64Array(c.n), p = this.settle(t - 1, x, z), q = this.settle(t + 1, x, z);
+    for (let i = 0; i < c.n; i++) {
+      let u = 2 * (m.X[i] - c.x[i]), v = 2 * (m.Z[i] - c.z[i]), all = 2;
+      for (const o of [p, q]) {
+        const k = o.crowd.row.get(c.id[i]);
+        if (k !== undefined) (u += o.X[k] - o.crowd.x[k]), (v += o.Z[k] - o.crowd.z[k]), all++;
+      }
+      (U[i] = c.x[i] + u / all), (V[i] = c.z[i] + v / all);
+    }
+    part(c, U, V, AGAIN, this.leave(c));
+    (m.U = U), (m.V = V), (m.settled = 2);
+    return m;
+  }
+  /** the way out of what stands near somebody */
+  private leave(c: Crowd) {
+    return (i: number, x: number, z: number, r: number, out: number[]) => {
       const p = c.party[i];
       for (const g of this.regions.values()) if (g && g.ground.x0 === p.x0 && g.ground.z0 === p.z0) {
-        g.ground.leave(px - p.x0, pz - p.z0, r, out);
+        g.ground.leave(x - p.x0, z - p.z0, r, out);
         break;
       }
-    });
-    (m.X = X), (m.Z = Z), (m.settled = true);
-    return m;
+    };
   }
 }
 const EMPTY = new Float64Array(0);
