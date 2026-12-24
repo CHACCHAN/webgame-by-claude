@@ -8,7 +8,7 @@ Frame: the game's car frame, origin on the ground between the axles, +x the car'
 """
 import numpy as np
 
-from surfkit import Body, Curve, Poly, Row, Rows, bump, ramp, resample, rounded, smax, smin
+from surfkit import Body, Curve, Poly, Row, Rows, bump, capped, ramp, resample, rounded, smax, smin
 
 LIFT = 0.0
 WHEELBASE, TRACK_F, TRACK_R, R_TYRE = 2.525, 1.480, 1.470, 0.310
@@ -239,8 +239,8 @@ def lamps_face(x, y):
 def lower(x, y, z):
     e, up = ramp(-1.70, -1.95, z), ramp(0.74, 0.80, y)
     f = smax(x - side(z, y), y - TOP(z, x) + 0.0050 * ramp(-1.70, -1.98, z) * ramp(0.40, 0.56, x), 0.020 + 0.014 * ramp(0.7, 1.2, z) - 0.012 * e)
-    f = np.where(z > 1.1, f + (smax(f, (z - FACE(x, np.maximum(y, 0.50))) * 0.74, 0.030) - f) * ramp(1.12, 1.48, z), f)
-    return np.where(z < -1.5, smax(f, lamps_face(x, y) - z, 0.026 - 0.018 * ramp(0.42, 0.56, x) * up - 0.008 * ramp(0.45, 0.60, x) * (1 - up)), f)
+    f = capped(f, (z - FACE(x, np.maximum(y, 0.50))) * 0.74, 0.030, ramp(1.12, 1.48, z))
+    return capped(f, lamps_face(x, y) - z, 0.026 - 0.018 * ramp(0.42, 0.56, x) * up - 0.008 * ramp(0.45, 0.60, x) * (1 - up), ramp(-1.36, -1.70, z))
 
 
 def hood(x, y, z):
@@ -250,15 +250,15 @@ def hood(x, y, z):
     f = smax(x - side(z, y), y - top, 0.020 + 0.014 * ramp(0.7, 1.2, z))
     t = ramp(0.255, 0.325, x)
     front = 2.1300 + (FACE(x, np.maximum(y, 0.50)) - 2.1300) * t
-    return np.where(z > 1.4, smax(f, (z - front) * 0.74, 0.020 + 0.010 * t), f)
+    return capped(f, (z - front) * 0.74, 0.020 + 0.010 * t, ramp(1.12, 1.46, z))
 
 
 def house(x, y, z):
     f = smax(x - house_side(z, y), y - roof(x, z), 0.052)
     f = np.maximum(f, 0.52 - y)
-    f = np.where(z > -0.4, smax(f, (z - screen(x, y)) * 0.50, 0.022), f)
-    f = np.where(z < -0.3, smax(f, (y - back(x, z)) * 0.92, 0.024), f)
-    return np.where(z < -1.6, smax(f, -1.90 - z, 0.01), f)
+    f = capped(f, (z - screen(x, y)) * 0.50, 0.022, ramp(-0.50, -0.16, z))
+    f = capped(f, (y - back(x, z)) * 0.92, 0.024, ramp(-0.22, -0.56, z))
+    return capped(f, -1.90 - z, 0.01, ramp(-1.55, -1.75, z))
 
 
 def shell(x, y, z):

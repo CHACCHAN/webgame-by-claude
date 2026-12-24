@@ -463,15 +463,23 @@ def repeater(soup, L):
 
 
 def badges(soup, L):
-    """ "spec R" ahead of both rear arches: reads from the rear on the right side, from the front on the left"""
+    """
+    "spec R" ahead of both rear arches: reads from the rear on the right side, from the front on the left. Its strokes are 3 mm:
+    drawn on the paint (`LETTERING`), as raised letters they were a row of dots from three metres on
+    """
     for s in (1, -1):
-        def place(u, v, h, z0=-0.7060):
-            q = SH.seen(z0 - s * np.asarray(u, float), 0.4775 + np.asarray(v, float), 'x', 1, far=1.3)
-            return (q + SH.normal(q) * np.asarray(h, float)[..., None]) * [s, 1, 1]
-        at = lambda du, dv: lambda u, v, h: place(np.asarray(u, float) + du, np.asarray(v, float) + dv, h)
-        put(soup, 'badge', fk.letters('spec', 0.0165, at(-0.0270, 0.00825), h0=-0.0010, h1=0.0014, spacing=1.12, shear=0.32, wide=2.05), 'badge', both=False)
-        put(soup, 'badge', fk.letters('R', 0.0200, at(0.0590, 0.0100), h0=-0.0010, h1=0.0012, shear=0.32, wide=1.95), 'badge', both=False)
-        put(soup, 'badge_red', fk.letters('R', 0.0166, at(0.0588, 0.0098), h0=0.0, h1=0.0018, shear=0.32, wide=1.90), 'badge', both=False)
+        def place(u, v):
+            q = SH.seen(-0.7060 - s * u, 0.4855 + v, 'x', 1, far=1.3)
+            return q * [s, 1, 1], SH.normal(q) * [s, 1, 1]
+        soup.add('paint', *fk.decal(place, 0.176, 0.032, box=(0.0, 0.0, 1.0, 0.25)), group='badge', both=False)
+
+
+# the share of the decal's box: 176 × 32 mm; the red R stands in a pale rim on the car, here in a dark one
+LETTERING = [
+    ('spec', (0.08, 0.030, 0.66, 0.205), (0.16, 0.16, 0.18), dict(height=0.98, spacing=1.08, shear=0.32, wide=1.75)),
+    ('R', (0.665, 0.040, 0.910, 0.212), (0.16, 0.16, 0.18), dict(height=0.98, shear=0.32, wide=1.95)),
+    ('R', (0.690, 0.062, 0.885, 0.190), (0.62, 0.05, 0.04), dict(height=0.96, shear=0.32, wide=1.90)),
+]
 
 
 # ---------------------------------------------------------------------------------------------------- bonnet: nozzles, the mark

@@ -202,6 +202,13 @@ def smin(a, b, k):
     return 0.5 * (a + b - np.sqrt((a - b) ** 2 + k * k))
 
 
+def capped(f, g, k, w):
+    """f cut off by g with the edge rounded, coming in with w (0 … 1, a ramp). The hyperbola of smax reaches far
+    (k² / 4d at a distance d: 1 mm at 20 cm for k = 0.03), so a cap switched on with np.where leaves a step across
+    the whole flank that no wire shows and every reflection does; faded in, there is none"""
+    return f + (smax(f, g, k) - f) * w
+
+
 # ---------------------------------------------------------------------------------------------------- row surfaces
 
 class Row:

@@ -149,6 +149,19 @@ def shade_ring(body, P, w=0.009, lift=0.0008, step=0.004, k=1.0):
     return (V, N, T), np.stack([np.ones(len(v)), v], 1)
 
 
+def decal(place, w, h, box=(0.0, 0.0, 1.0, 1.0), n=(10, 4), lift=0.0012):
+    """
+    A patch of paint w × h that carries lettering out of the seams' texture (`panelkit.seam_image`, decal=…): place(u, v) →
+    (points on the skin, normals); box: the patch's part of the lettering's picture. For `Soup.add('paint', …)`: (part, uv).
+    """
+    a, b = (g.ravel() for g in np.meshgrid(np.linspace(0, 1, n[0]), np.linspace(0, 1, n[1])))
+    P, N = place((a - 0.5) * w, (b - 0.5) * h)
+    T = pk.grid_tris(n[1], n[0], False, False)
+    if dot(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), N[T[:, 0]]).sum() < 0:
+        T = T[:, ::-1]
+    return (P + N * lift, N, T), np.stack([pk.DECAL * (box[0] + a * (box[2] - box[0])), box[1] + b * (box[3] - box[1])], 1)
+
+
 def polar_plate(c, axis, r, up=(0, 1, 0), n=32, bulge=0.0, rings=3, sx=1.0, sy=1.0):
     """a round plate (a lens) with a bulge, UV = its own square (0 … 1)"""
     pr = [(r * math.sin(t), bulge * math.cos(t) ** 1) for t in np.linspace(math.pi / 2, 0.0, rings + 1)]

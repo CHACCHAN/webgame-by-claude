@@ -33,14 +33,35 @@ class Car:
     name, paint (its default colour), wheels {fl: (x, z), …}, y (the wheels' centre), lift (from the surfaces' frame to the
     ground), lines() → the lines every part gets, parts {name: function(soup, L)}, looks {material: (colour, roughness,
     metalness)}, pictures(atlas): its own small pictures, lamps() → (headlight, taillight) images, rim(atlas, materials): the
-    wheels' looks and the tyre's material, disc: disc_maps' arguments, plate: the plate's picture.
+    wheels' looks and the tyre's material, disc: disc_maps' arguments, plate: the plate's picture, lettering() → `lettered(…)`,
+    pivots {node: place} of what moves besides the wheels (pop-up lamps).
     """
 
-    def __init__(self, name, paint, wheels, y, lines, parts, lamps, rim, lift=0.0, looks=None, pictures=None, disc=None, plate=None, live=(), materials=None):
+    def __init__(self, name, paint, wheels, y, lines, parts, lamps, rim, lift=0.0, looks=None, pictures=None, disc=None, plate=None, live=(), materials=None, lettering=None, pivots=None):
         self.name, self.paint, self.wheels, self.y, self.lines, self.parts, self.lamps, self.rim, self.lift = name, paint, wheels, y, lines, parts, lamps, rim, lift
         self.looks, self.pictures, self.disc = looks or {}, pictures, disc or dict(drilled=False, slotted=False)
         self.plate = plate or os.path.join(os.path.dirname(HERE), 'textures', name, 'plate.png')
-        self.live, self.materials = set(live), materials
+        self.live, self.materials, self.lettering, self.pivots = set(live), materials, lettering, pivots or {}
+
+
+def lettered(marks, h=128):
+    """
+    The lettering's part of the paint's texture (`panelkit.seam_image`): marks = [(text, (x0, y0, x1, y1), colour, how)]; the
+    box in shares of it, colour = what the paint's light is multiplied by, how: `text_mask`'s arguments, shear and wide (its stretch)
+    """
+    n = int(pk.DECAL * 4 * h)
+    out = np.ones((h, n, 3))
+    for text, (x0, y0, x1, y1), colour, how in marks:
+        i, j, k, m = int(round(x0 * n)), int(round(y0 * h)), int(round(x1 * n)), int(round(y1 * h))
+        how = dict(how)
+        shear, wide = how.pop('shear', 0.0), how.pop('wide', 1.0)
+        W, H = (k - i) * 4, (m - j) * 4                                          # drawn four times as large, then stretched, sheared and shrunk
+        a = CC.text_mask(text, int(W / wide), H, **how)
+        x = (np.arange(W) + 0.5) / wide - 0.5
+        a = np.stack([np.interp(x - shear / wide * (q - H / 2), np.arange(a.shape[1]), r, 0, 0) for q, r in enumerate(a)])
+        a = a.reshape(m - j, 4, k - i, 4).mean((1, 3))[..., None]
+        out[j:m, i:k] = out[j:m, i:k] * (1 - a) + np.asarray(colour) * a
+    return out
 
 
 def pictures(trim, wanted):
@@ -84,7 +105,8 @@ def materials(car):
     m = {}
     head, tail = car.lamps()
     m['paint'] = material('paint', car.paint, 0.32, 0.55, coat=1.0)
-    pk.paint_material(m['paint'], pk.seam_image(CC.new_image))
+    car.seams = pk.seam_image(CC.new_image, decal=car.lettering() if car.lettering else None)
+    pk.paint_material(m['paint'], car.seams)
     m['glass'] = material('glass', '#0d1114', 0.05)
     m['lamp_cover'] = material('lamp_cover', '#f4f6f7', 0.04)
     m['lamp_cover'].node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = 0.08
@@ -153,7 +175,9 @@ def build(car, cached=None, shade=True):
     bpy.context.view_layer.update()
     print('TRIS total', soup.tris(), 'in', len(made), 'meshes')
     if shade:
-        shade_all(made)
+        share = shade_all(made)
+        if car.lettering:
+            pk.tone(car.seams, share)
     return root, mats, made
 
 
@@ -161,12 +185,13 @@ def shade_all(made):
     """the share of the sky every point sees: into the paint's texture coordinate and the other parts' vertex colour"""
     dark = ('paint', 'glass', 'lamp_cover', 'plate', 'headlight', 'taillight')
     bvh = pk.tree([o for (n, k, g), o in made.items() if k != 'lamp_cover'], skip=('glass', 'lamp_cover'))
-    pk.shade_paint([o for (n, k, g), o in made.items() if k == 'paint'], bvh)
+    share = pk.shade_paint([o for (n, k, g), o in made.items() if k == 'paint'], bvh)
     pk.shade_parts([o for (n, k, g), o in made.items() if not n.startswith(('wheel', 'spin')) and k not in dark], lambda o: (bvh, 0.16))
     # a wheel is shaded by itself and the arch over it, evenly round (it turns)
     for (n, k, g), o in made.items():
         if n.startswith(('wheel', 'spin')):
             pk.shade_parts([o], lambda o: (bvh, 0.38))
+    return share
 
 
 def export(path, root):

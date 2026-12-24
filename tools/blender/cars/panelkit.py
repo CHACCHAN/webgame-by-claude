@@ -31,8 +31,10 @@ import surfkit as sk
 # the panel it belongs to and HOLD over the one opposite. A panel runs flat to its edge, HALF from the middle; the gap's flange
 # and floor carry the same coordinate on between HALF and −HALF at the panel's own pace, with the panel's own normal. So a
 # pixel shows the same whether its middle hits panel, flange or floor, and from afar the texture's smaller levels draw a gap
-# thinner than a pixel as an even, faint line instead of a row of dashes.
-SEAM, HOLD, HALF = 0.020, 0.012, 0.0021
+# thinner than a pixel as an even, faint line instead of a row of dashes. Only the flange's upper end is as light as the panel
+# (LIT): along a panel seen flat, a boot lid's side from behind, a pixel's middle meets that end now and then and nothing else
+# of the gap, and a dark one made a string of beads there.
+SEAM, HOLD, HALF, LIT = 0.020, 0.012, 0.0021, 0.008
 IN_GAP = HALF - 0.0001                        # the coordinate of what lies in a gap begins a hair below the panel's edge (`shade_paint` tells them by it)
 
 
@@ -419,7 +421,7 @@ def panel(body, chart, outer, holes=(), creases=(), h=0.075, tol=None, bend=None
             down = R0 - N * dp[:, None]
             m = (N0, N0)
             top = np.full(n, IN_GAP)
-            strip(seams, R0, down, m, m, top, np.maximum(HALF - dp, -IN_GAP))
+            strip(seams, R0, down, m, m, np.full(n, LIT), np.maximum(HALF - dp, -IN_GAP))
             strip(seams & (np.array([e.gap if e is not None else 0.0 for e in E]) > 0), down, down - wide * (2 * gp + 0.0004)[:, None], m, m, top, np.full(n, -IN_GAP))
         # edges that show: the roll, then the flange; corners keep a normal for each side
         end = R0 - D - N * own('r', free)[:, None]
@@ -873,14 +875,43 @@ def emit(soup, nodes, material, atlases, live):
 
 # ---------------------------------------------------------------------------------------------------- the seams' texture and the sky share
 
-def seam_image(new_image, w=256, h=64):
-    """u: the share of the sky a vertex sees (linear light); v: across a gap (`seam_v`): dark in it, a soft shade beside it"""
+DECAL = 0.38                                  # the seams' texture up to here is free: `shade_paint` gives no less than its floor (0.42)
+
+
+def seam_image(new_image, w=256, h=64, decal=None):                       # (with lettering: 512 × 128)
+    """
+    u: the share of the sky a vertex sees (linear light); v: across a gap (`seam_v`): dark in it, a soft shade beside it.
+    decal: (h, DECAL · w, 3) what the paint's colour is multiplied by there, row 0 = bottom: lettering on the paint too fine to
+    be made (strokes under 4 mm come and go as dots; in a picture they fade into a grey dash, as on a photo). `fitkit.decal`
+    """
+    if decal is not None:
+        h = decal.shape[0]
+        w = 4 * h
     a = np.abs((np.arange(h) + 0.5) / h * (SEAM + HOLD) - HOLD) * 1000              # mm from the gap's middle
-    line = np.where(a < HALF * 1000, 0.02, 1 - 0.55 * np.exp(-(a - HALF * 1000) / 2.2))
+    line = np.where(a < HALF * 1000, 0.05, 1 - 0.52 * np.exp(-(a - HALF * 1000) / 3.2))
     u = np.linspace(0, 1, w)
-    lin = u[None, :] * line[:, None]
-    s = np.where(lin <= 0.0031308, lin * 12.92, 1.055 * np.power(np.maximum(lin, 1e-9), 1 / 2.4) - 0.055)
-    return new_image('panel_seams', np.repeat(s[..., None].astype(np.float32), 3, -1))
+    lin = np.repeat((u[None, :] * line[:, None])[..., None], 3, -1)
+    if decal is not None:
+        n = decal.shape[1]
+        lin[:, :n] = decal
+        lin[:, n:int(0.41 * w)] = decal[:, -1:]
+    return new_image('panel_seams', to_srgb(lin).astype(np.float32))
+
+
+def to_srgb(lin):
+    return np.where(lin <= 0.0031308, lin * 12.92, 1.055 * np.power(np.maximum(lin, 1e-9), 1 / 2.4) - 0.055)
+
+
+def tone(image, k):
+    """the lettering's ground takes the share of the sky the paint has round it (k: what `shade_paint` gave back)"""
+    a = np.empty(len(image.pixels), np.float32)
+    image.pixels.foreach_get(a)
+    a = a.reshape(image.size[1], image.size[0], 4)
+    n = int(0.41 * image.size[0])
+    v = a[:, :n, :3]
+    a[:, :n, :3] = to_srgb(np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4) * k)
+    image.pixels.foreach_set(a.ravel())
+    image.pack()
 
 
 def paint_material(m, image):
@@ -969,9 +1000,10 @@ def shade_paint(objects, bvh, floor=0.42, power=0.8, rays=40):
     """
     The sky share into the paint's u (its texture's across). What lies in a gap takes the share of the panel beside it: the
     texture's v darkens it already, and a line a pixel wide must not change with what its middle happens to hit.
+    Lettering (`fitkit.decal`) keeps its coordinates; the mean share round it is given back (1 without any).
     """
     edge = float(seam_v((HALF + IN_GAP) / 2))
-    layers, spots, shares = [], [], []
+    layers, spots, shares, letters = [], [], [], []
     for o in objects:
         P, N, _ = mesh_arrays(o)
         s = np.clip(floor + (1 - floor) * sky_share(bvh, P, N, rays) ** power, 0.004, 0.996)
@@ -979,7 +1011,11 @@ def shade_paint(objects, bvh, floor=0.42, power=0.8, rays=40):
         uv = np.empty(len(P) * 2, np.float32); layer.data.foreach_get('uv', uv)
         uv = uv.reshape(-1, 2)
         out = uv[:, 1] > edge
-        layers.append((layer, uv, P, s, out))
+        text = uv[:, 0] < DECAL + 0.01
+        letters.append(s[text])
+        s[text] = uv[text, 0]
+        layers.append((layer, uv, P, s, out | text))
+        out &= ~text
         spots.append(P[out]); shares.append(s[out])
     spots, shares = np.concatenate(spots), np.concatenate(shares)
     near = KDTree(len(spots))
@@ -991,6 +1027,8 @@ def shade_paint(objects, bvh, floor=0.42, power=0.8, rays=40):
             s[i] = shares[near.find(P[i])[1]]
         uv[:, 0] = s
         layer.data.foreach_set('uv', uv.ravel())
+    letters = np.concatenate(letters)
+    return float(letters.mean()) if len(letters) else 1.0
 
 
 def shade_parts(objects, bvh_of, floor=0.16, power=0.9, rays=32):
