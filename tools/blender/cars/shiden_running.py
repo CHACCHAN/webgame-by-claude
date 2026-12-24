@@ -18,7 +18,7 @@ from panelkit import raw, unit
 
 SH = S.SHELL
 R_OUT = 0.3190
-WHEEL_Y = 0.3190
+WHEEL_Y = 0.3100                                                            # the hub of a loaded wheel: the tyre stands 9 mm flat on the road
 TYRE = (0.2262, 0.2420, 0.2060)                                            # bead, width, rim: 235/45 (front) and 255/40 R 17 (rear), one shape for both
 SPOKES = 5
 # how far out the face lies over the radius: the cap's field, the hub, the spokes that fall away towards the rim
@@ -28,7 +28,7 @@ SIDES = [(0.0905, 36.0), (0.0908, 32.0), (0.0921, 28.0), (0.0946, 24.4), (0.0990
          (0.1834, 17.0), (0.1845, 23.0), (0.1850, 30.0), (0.1851, 36.0)]
 HOLE = [(0.1800, 0.0), (0.1797, 0.0240), (0.1786, 0.0480), (0.1760, 0.0650), (0.1700, 0.0730), (0.1610, 0.0710), (0.1500, 0.0625), (0.1370, 0.0505), (0.1240, 0.0375), (0.1130, 0.0250), (0.1060, 0.0140), (0.1035, 0.0060), (0.1030, 0.0)]
 CAP, PITCH, WELL = 0.0300, 0.0572, 0.0160                                  # the cap's radius, the nuts' circle, a pocket's radius
-PIPES = (((-0.4690, 0.3230, -2.1700), 0.0280), ((-0.5380, 0.3350, -2.1560), 0.0280))      # the tail pipes' mouths and outer radius, on the car's right
+PIPES = (((-0.4685, 0.3230, -2.1700), 0.0335), ((-0.5385, 0.3350, -2.1560), 0.0335))      # the tail pipes' mouths and outer radius, on the car's right
 
 
 def looks(rim, mats):

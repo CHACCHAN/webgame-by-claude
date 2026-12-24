@@ -30,6 +30,7 @@ from fitkit import grid_uv, rgb, smooth  # noqa: E402
 
 LOOKS = {
     'lamp_dark': ('#101113', 0.30, 0.2), 'tail_black': ('#0b0c0d', 0.22, 0.0), 'lamp_window': ('#cfd2cf', 0.30, 0.0), 'lens_ball_amber': ('#c06a14', 0.14, 0.0),
+    'badge': ('#cdd0d3', 0.42, 0.45),                                      # satin: a mirror's strokes show nothing but the dark road
     'gloss_black': ('#0c0d0e', 0.16, 0.0),
     'c_panel': ('#1a1b1d', 0.35, 0.30), 'c_cloth': ('#1b1c1f', 0.96, 0.0), 'c_cloth2': ('#26272b', 0.96, 0.0), 'c_lining': ('#3a3b3d', 0.98, 0.0),
 }
@@ -39,6 +40,7 @@ def pictures(trim):
     trim.region('core', *NK.core())
     trim.region('lens_fog', *NK.round_lens(16, '#d3d7d8'))
     trim.region('lens_amber', *NK.round_lens(20, '#d8790f', bulb='#8a4206', waves=0.0007))
+    trim.region('lens_indicator', *NK.prisms('#c05a0c', across=26, glow=0.5))
     trim.region('reverse', *fk.ribbed(192, 72, 22, 3, '#c9cccb'))
     trim.region('rear_red', *fk.ribbed(320, 20, 60, 1, '#6a080d', metal=0.0))
 
@@ -54,7 +56,7 @@ def position_lamp():
     return np.clip(v, 0.03, 1)[..., None] * np.array([0.95, 0.98, 1.0])
 
 
-def tail_lens(colour, seed):
+def tail_lens(colour):
     """a round lens of the tail: fine rings round the middle, small prisms, brighter before the bulb, a dark rim"""
     U, V = grid_uv(256, 256)
     x, y = U * 2 - 1, V * 2 - 1
@@ -68,13 +70,9 @@ def tail_lens(colour, seed):
 
 
 def lamps():
-    """what the game lights besides the pop-up lamps: the clear lamp in the nose; the tail's round lenses (a cell each: amber, red, red)"""
-    tail = np.zeros((512, 512, 3), np.float32)
-    for k, colour in ((0, '#c8620c'), (1, '#a80d12'), (2, '#a80d12'), (3, '#a80d12')):
-        u0, v0, _, _ = F.lamp_uv(k)
-        i, j = int(v0 * 512), int(u0 * 512)
-        tail[i:i + 256, j:j + 256] = tail_lens(colour, k)
-    return np.clip(position_lamp(), 0, 1).astype(np.float32), np.clip(tail, 0, 1)
+    """what the game lights besides the pop-up lamps: the clear lamp in the nose; the tail's two red round lenses"""
+    red = tail_lens('#a80d12')
+    return np.clip(position_lamp(), 0, 1).astype(np.float32), np.clip(np.hstack([red, red[:, ::-1]]), 0, 1).astype(np.float32)
 
 
 def sealed_beam():
@@ -101,7 +99,7 @@ PARTS = {**P.PARTS, **F.PARTS, **shiden_running.PARTS, **shiden_cabin.PARTS}    
 PARTS.pop('lid')                                                                  # (it belongs to the pop-up lamps)
 HINGE = (F.HINGE[0], F.HINGE[1] + S.LIFT, F.HINGE[2])
 
-CAR = NK.Car('shiden', '#f5c400', {'fl': (0.730, 1.2125), 'fr': (-0.730, 1.2125), 'rl': (0.730, -1.2125), 'rr': (-0.730, -1.2125)}, 0.3190, P.lines, PARTS, lamps, shiden_running.looks,
+CAR = NK.Car('shiden', '#f5c400', {'fl': (0.730, 1.2125), 'fr': (-0.730, 1.2125), 'rl': (0.730, -1.2125), 'rr': (-0.730, -1.2125)}, shiden_running.WHEEL_Y, P.lines, PARTS, lamps, shiden_running.looks,
              lift=S.LIFT, looks=LOOKS, pictures=pictures, live=('popup_lens',), materials=materials,
              pivots={'popup_l': HINGE, 'popup_r': (-HINGE[0], *HINGE[1:])}, extras={'popup_l': {'popupClosed': F.CLOSED}, 'popup_r': {'popupClosed': F.CLOSED}})
 

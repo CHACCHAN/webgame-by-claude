@@ -175,6 +175,7 @@ def nose_lip(soup, L):
     q[0, 0] = 0.0
     t = np.gradient(q, axis=0) * [1, 0, 1]
     t[0] = (1, 0, 0)
+    t[q[:, 2] < 1.6750] = t[np.flatnonzero(q[:, 2] >= 1.6750)[-1]]         # (at the wheel the line turns up into the arch: the lip does not)
     t = unit(t)
     out = np.stack([-t[:, 2], 0 * t[:, 0], t[:, 0]], 1)
     prof = [(-0.0300, 0.0080), (0.0010, 0.0020), (0.0180, -0.0030), (0.0290, -0.0100), (0.0345, -0.0190), (0.0350, -0.0380), (0.0325, -0.0465), (0.0260, -0.0500), (-0.0350, -0.0490)]
@@ -260,14 +261,14 @@ def pods(soup, L):
     # the case: a box under the lid, its frame, the bright ring, the lens
     x, y, z = POD
     at = lambda w, h, r, dz, dy=0.0: np.column_stack([rounded_rect(w, h, r) + [x, y + dy], np.full(28, z + dz)])
-    pod('lamp_black', K.out_of(pk.loft(np.array([at(0.2000, 0.1240, 0.0140, -0.1500, 0.004), at(0.2060, 0.1420, 0.0140, -0.0080), at(0.2060, 0.1420, 0.0140, -0.0020), at(0.2040, 0.1400, 0.0130, 0.0)]), True, deg=48)))
-    pod('lamp_black', fk.facing(pk.loft(np.array([at(0.2040, 0.1400, 0.0130, 0.0), at(0.1960, 0.1230, 0.0220, -0.0012, 0.002), at(0.1930, 0.1200, 0.0210, -0.0090, 0.002)]), True, deg=30), (0, 0, 1)))
-    pod('lamp_chrome', fk.facing(pk.loft(np.array([at(0.1932, 0.1202, 0.0210, -0.0085, 0.002), at(0.1920, 0.1190, 0.0205, -0.0050, 0.002), at(0.1890, 0.1160, 0.0195, -0.0046, 0.002), at(0.1866, 0.1136, 0.0185, -0.0070, 0.002)]), True, deg=50), (0, 0, 1)))
+    pod('lamp_black', K.out_of(pk.loft(np.array([at(0.1960, 0.0840, 0.0140, -0.1500, -0.020), at(0.2060, 0.1380, 0.0140, -0.0080, -0.002), at(0.2060, 0.1380, 0.0140, -0.0020, -0.002), at(0.2040, 0.1360, 0.0130, 0.0, -0.002)]), True, deg=48)))
+    pod('lamp_black', fk.facing(pk.loft(np.array([at(0.2040, 0.1360, 0.0130, 0.0, -0.002), at(0.1960, 0.1230, 0.0220, -0.0012, -0.001), at(0.1930, 0.1200, 0.0210, -0.0090, -0.001)]), True, deg=30), (0, 0, 1)))
+    pod('lamp_chrome', fk.facing(pk.loft(np.array([at(0.1932, 0.1202, 0.0210, -0.0085, -0.001), at(0.1920, 0.1190, 0.0205, -0.0050, -0.001), at(0.1890, 0.1160, 0.0195, -0.0046, -0.001), at(0.1866, 0.1136, 0.0185, -0.0070, -0.001)]), True, deg=50), (0, 0, 1)))
     k = arr(1.0, 0.985, 0.95, 0.86, 0.70, 0.48, 0.24)
-    p, n, t = fk.facing(pk.loft(np.array([at(0.1870 * v, 0.1140 * v, 0.0185 * v, -0.0070 + 0.0095 * (1 - v ** 2.4), 0.002) for v in k]), True, caps=(False, True), deg=80)[:3], (0, 0, 1))
-    pod('popup_lens', (p, n, t), uv=np.stack([(p[:, 0] - x) / 0.1870 + 0.5, (p[:, 1] - y - 0.002) / 0.1140 + 0.5], 1))
+    p, n, t = fk.facing(pk.loft(np.array([at(0.1870 * v, 0.1140 * v, 0.0185 * v, -0.0070 + 0.0095 * (1 - v ** 2.4), -0.001) for v in k]), True, caps=(False, True), deg=80)[:3], (0, 0, 1))
+    pod('popup_lens', (p, n, t), uv=np.stack([(p[:, 0] - x) / 0.1870 + 0.5, (p[:, 1] - y + 0.001) / 0.1140 + 0.5], 1))
     for sx in (-1, 1):                                                     # its arms down to the axis
-        pod('satin_black', fk.prism(arr((-0.012, -0.030), (0.050, -0.062), (0.080, -0.060), (0.060, -0.010), (-0.010, 0.010)), -0.0025, 0.0025, lambda u, v, h: HINGE + np.stack([h + sx * 0.0960, v, u], -1), r=0.0, seg=1))
+        pod('satin_black', fk.prism(arr((-0.012, -0.050), (0.050, -0.078), (0.080, -0.076), (0.060, -0.030), (-0.010, -0.016)), -0.0025, 0.0025, lambda u, v, h: HINGE + np.stack([h + sx * 0.0960, v, u], -1), r=0.0, seg=1))
     # the well
     q = np.vstack([L['lid_in'][:-1], L['lid_out'][:-1]])
     q = pk.snap(LO, sk.resample(np.vstack([q, q[:1]]), 0.030)[:-1])
@@ -514,11 +515,6 @@ def band_line(L):
     return fk.full(h)
 
 
-def lamp_uv(k):
-    """the round lenses' cells in the tail's picture: 0 amber, 1 and 2 red, 3 the high strip"""
-    return (k % 2) * 0.5, 0.5 * (k // 2), (k % 2) * 0.5 + 0.5, 0.5 * (k // 2) + 0.5
-
-
 def tail_lamps(soup, L):
     """
     One smoked cover from corner to corner over a black plate. In each end of the plate a window with three round lenses deep in it;
@@ -547,7 +543,10 @@ def tail_lamps(soup, L):
         ax = unit(body.normal(c[None])[0] * [0.75, 0.5, 1.0])
         put(soup, 'lamp_black', fk.turn([(q + 0.0016, -0.0300), (q + 0.0016, 0.0006), (q + 0.0006, 0.0014), (q - 0.0004, 0.0004)], c, ax, 48, deg=40)[:3])
         p, n, t, uv = fk.polar_plate(c, ax, q, bulge=0.0085, rings=7, n=48)
-        put(soup, 'taillight', (p, n, t), uv=fk.in_cell(uv, *lamp_uv(k)))
+        if k:
+            put(soup, 'taillight', (p, n, t), uv=fk.in_cell(uv, 0.5 * (k - 1), 0.0, 0.5 * k, 1.0))
+        else:                                                              # (the turn signal: it does not burn with the others)
+            put(soup, 'lens_indicator', (p, n, t), uv=uv)
     # the high stop lamp
     x, y0, y1 = S.STOP
     o = behind(fk.dense(sk.rounded([(-x, y0), (x, y0), (x, y1), (-x, y1)], 0.003, 3), 0.006) * [1, 1], low)
@@ -617,18 +616,17 @@ OUT = sk.Curve((-2.1400, 0.6120), (-2.1000, 0.6400), (-2.0400, 0.6690), (-1.9600
 FOOT_H = sk.Curve((0.2800, 0.0030), (0.3300, 0.0085), (0.4000, 0.0140), (0.4800, 0.0200), (0.5400, 0.0300), (0.5900, 0.0450), (0.6400, 0.0500))      # how high its foot stands on the hatch
 FOOT_F = sk.Curve((0.2700, -1.9850), (0.3100, -1.9450), (0.3700, -1.8680), (0.4600, -1.7980), (0.5400, -1.7500), (0.6000, -1.7180), (0.6500, -1.7050))      # its front edge: z over x
 FOOT_R = sk.Curve((0.2700, -2.0420), (0.4000, -2.0500), (0.6000, -2.0580), (0.6600, -2.0580))
-_gx, _gz = np.linspace(0.24, 0.72, 49), np.linspace(-2.16, -1.66, 51)
-_G = SH.seen(*(v.ravel() for v in np.meshgrid(_gx, np.maximum(_gz, -2.0500), indexing='ij')), 'y', 1, far=1.6)[:, 1].reshape(49, 51)
-_G = np.where(np.isnan(_G), np.nanmin(_G), _G)
+_gx, _gz = np.arange(0.26, 0.6201, 0.04), np.arange(-2.06, -1.6601, 0.04)
+_G = np.array([SH.seen(np.full(len(_gz), x), np.maximum(_gz, -2.0500), 'y', 1, far=1.6)[:, 1] for x in _gx])
+_G = np.vstack([_G, _G[-1] + (_G[-1] - _G[-2]) * 1.0, _G[-1] + (_G[-1] - _G[-2]) * 2.0])     # (beyond the hatch's edge the body falls away)
+DECK = sk.Sheet(tuple(_gz), {float(x): tuple(v) for x, v in zip(np.r_[_gx, _gx[-1] + 0.04, _gx[-1] + 0.08], _G)})
 _SIDE = sk.Poly(np.array(sk.rounded(SIDE, [0, .03, .05, .1, .1, .05, .05, .1, .05, .014, .02, .05, .05, .05, .03, 0], 5)))
 
 
 def deck(x, z):
     """the height of the hatch under the wing's feet"""
-    i, j = (np.clip(np.nan_to_num((v - g[0]) / 0.01), 0, len(g) - 1.001) for v, g in ((np.asarray(x, float), _gx), (np.asarray(z, float), _gz)))
-    a, b = i.astype(int), j.astype(int)
-    f, g = i - a, j - b
-    return (_G[a, b] * (1 - f) + _G[a + 1, b] * f) * (1 - g) + (_G[a, b + 1] * (1 - f) + _G[a + 1, b + 1] * f) * g
+    x, z = np.broadcast_arrays(np.nan_to_num(np.asarray(x, float)), np.nan_to_num(np.asarray(z, float)))
+    return DECK(np.clip(z, -2.0600, -1.6600), np.clip(x, 0.26, 0.70))
 
 
 def pod_shell(x, y, z):
@@ -639,7 +637,7 @@ def pod_shell(x, y, z):
     upright = sk.smax(sk.smax((x - o) * 0.95, (o - 0.0540 + 0.018 * ramp(0.96, 0.88, y) * 0 - x) * 0.95, 0.010), s, 0.020)
     d = deck(x, z)
     foot = sk.smax(sk.smax(y - d - FOOT_H(x), sk.smax((z - FOOT_F(x)) * 0.75, (FOOT_R(x) - z) * 0.95, 0.012), 0.014), sk.smax(0.2850 - x, x - 0.6500, 0.01), 0.012)
-    return sk.smax(sk.smin(upright, foot, 0.036), d - 0.0120 - y, 0.004)
+    return sk.smax(sk.smin(upright, foot, 0.036), np.maximum(d - 0.0120, 0.8440) - y, 0.004)
 
 
 POD_BODY = sk.Body(pod_shell)
@@ -649,7 +647,7 @@ COVER = [(-1.8980, 0.9430), (-1.9120, 0.9640), (-1.9530, 0.9930), (-1.9950, 1.00
 
 def tail_wing(soup, L):
     """a blade between two pods; each stands on the hatch with a foot that runs inwards and thins out"""
-    n = 44
+    n = 64
     a = np.arange(n) * 2 * math.pi / n
     co, si = np.cos(a), np.sin(a)
     ez = arr(0, 0, 1)
@@ -669,12 +667,12 @@ def tail_wing(soup, L):
     rear = lambda y: float(np.interp(y, [q[1] for q in SIDE[9:]][::-1], [q[0] for q in SIDE[9:]][::-1]))
     tuck = lambda y: 0.0270 + 0.0200 * float(ramp(0.900, 0.845, y)) + 0.0100 * float(ramp(0.965, 1.020, y))
     wall = lambda y: (lambda z: (OUT(z) - tuck(y), y))
-    for t in (90, 66, 44, 22):
+    for t in (90, 74, 58, 43, 28, 14):
         rows.append(ring(wall(1.0), (1, 0, 0), front(1.0), rear(1.0), (0, 1, 0), math.radians(t)))
-    for y in (1.0, 0.985, 0.968, 0.952):
+    for y in (1.0, 0.988, 0.976, 0.963, 0.950):
         rows.append(ring(wall(y), (1, 0, 0), front(y), rear(y)))
     lying = lambda x: (lambda z: (x, deck(np.full(np.shape(z), x), z) + 0.45 * float(FOOT_H(x)) - 0.0020))
-    for t in (0, 14, 28, 42, 56, 70, 84):                                   # the elbow: the sections fan round the middle of the fillet inside it
+    for t in range(0, 88, 8):                                   # the elbow: the sections fan round the middle of the fillet inside it
         r = math.radians(t)
         c, d = math.cos(r), math.sin(r)
 
@@ -682,7 +680,7 @@ def tail_wing(soup, L):
             x = OUT(z) - tuck(0.92) - 0.0450 + 0.0720 * (c - 1) + 0.0450
             return x, 0.9380 - (0.9380 - deck(x, z) - 0.45 * FOOT_H(x) + 0.0020) * d
         rows.append(ring(bent, (c, -d, 0), (1 - d) * front(0.938) + d * float(FOOT_F(0.560)), (1 - d) * rear(0.938) + d * float(FOOT_R(0.560))))
-    for x in (0.520, 0.490, 0.460, 0.430, 0.405, 0.380, 0.358, 0.340, 0.325):
+    for x in (0.540, 0.520, 0.500, 0.480, 0.460, 0.440, 0.420, 0.400, 0.380, 0.362, 0.346, 0.332, 0.320):
         rows.append(ring(lying(x), (0, -1, 0), float(FOOT_F(x)), float(FOOT_R(x))))
     rows = [r for r in rows if np.isfinite(r).all()]
     e = rows[-1]
@@ -719,7 +717,7 @@ def wipers(soup, L):
 
 
 def plates(soup, L):
-    K.plate(soup, (0.0, 0.4210, 2.0490), 1, 0.0, bracket=0.0)
+    K.plate(soup, (0.0, 0.4210, 2.0585), 1, 0.0, bracket=0.0)
     z = float(behind([(0.0, 0.4235)])[0, 2])
     K.plate(soup, (0.0, 0.4150, z - 0.0010), -1, -2.0, bracket=0.0)
 

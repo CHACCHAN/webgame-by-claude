@@ -152,8 +152,9 @@ def rounded_max(a, b, k):
 
 def roof(x, y, z):
     zz = bowed(x, z)
-    s = (TOP(zz + 0.004, x) - TOP(zz - 0.004, x)) / 0.008
-    return (y - TOP(zz, x) + wave(x, z)) / np.sqrt(1 + s * s)
+    c = np.maximum(zz, -1.79)                                              # (behind its last station the table would lie flat: a kink in the fillet with the deck)
+    s = (TOP(c + 0.004, x) - TOP(c - 0.004, x)) / 0.008
+    return (y - TOP(c, x) - s * (zz - c) + wave(x, z)) / np.sqrt(1 + s * s)
 
 
 def house(x, y, z):
@@ -200,8 +201,40 @@ def lower(x, y, z):
 PILLAR = Curve((-1.80, 0.110), (-1.40, 0.110), (-1.15, 0.090), (-0.95, 0.050), (-0.75, 0.016), (-0.5, 0.006), (0.9, 0.006))      # how softly the cabin meets the body: the rear pillar runs into the wing
 
 
-def shell(x, y, z):
+def meeting(x, y, z):
     return smin(lower(x, y, z), house(x, y, z), PILLAR(z))
+
+
+def settled():
+    """
+    How far the deck behind the rear window lies beside a plain curve from z = -1.80 to -1.98: where the cabin's shape ends, its
+    fillet with the body leaves a ridge of a few millimetres across the hatch, which every reflection shows.
+    """
+    zz = np.arange(-1.78, -2.0001, -0.01)
+    rows, body = {}, Body(meeting)
+    for x in (0.0, 0.08, 0.16, 0.24, 0.32, 0.40, 0.48, 0.56, 0.62):
+        y = body.seen(np.full(len(zz), x), zz, 'y', 1, far=1.6)[:, 1]
+        a, b, L = 2, len(zz) - 3, 0.01 * (len(zz) - 5)
+        sa, sb = (y[2] - y[0]) / 2, (y[-1] - y[-3]) / 2
+        t = (zz[a] - zz) / L
+        t = np.clip(t, 0, 1)
+        n = L / 0.01
+        d = (2 * t ** 3 - 3 * t ** 2 + 1) * y[a] + (t ** 3 - 2 * t ** 2 + t) * sa * n + (3 * t ** 2 - 2 * t ** 3) * y[b] + (t ** 3 - t ** 2) * sb * n
+        rows[x] = np.where((t <= 0) | (t >= 1), 0.0, y - d)
+    rows[0.70] = 0.0 * zz
+    return Sheet(tuple(zz[::-1]), {k * m: tuple(v[::-1]) for k, v in rows.items() for m in ((1, -1) if k else (1,))})
+
+
+OFF_PLAIN = settled()
+
+
+def shell(x, y, z):
+    x, y, z = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float), np.asarray(z, float))
+    m = (z > -1.99) & (z < -1.79) & (y > 0.79) & (np.abs(x) < 0.70)
+    if m.any():
+        y = y.copy()
+        y[m] += OFF_PLAIN(z[m], x[m]) * ramp(0.79, 0.84, y[m])
+    return meeting(x, y, z)
 
 
 LOWER = Body(lower)

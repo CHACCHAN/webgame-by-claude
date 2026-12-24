@@ -63,6 +63,12 @@ def lines():
     L['lid_in'] = ln(W['LID1'])                                             # front inner corner → rear → outer rear corner
     L['lid_out'] = ln(W['LID2'])                                            # outer rear corner → front → inner front corner
     L['wing_joint'] = ln(W['WJ'])                                           # lamp lid → arch
+    # the lid's inner front corner is a long soft bend between the two traced lines; the joints that come to the lid end on its outline
+    L['lid_out'] = ln(W['LID2'], [(0.4506, 0.6222, 1.7935), (0.4500, 0.6270, 1.7840), (0.4503, 0.6320, 1.7740)], L['lid_in'][:1])
+    L['lid_in'] = ln(W['LID1'], L['lid_out'][:1])
+    L['bonnet_front'] = ln(W['BGF'], [(0.4500, 0.6250, 1.7875)])
+    q = L['lid_out']
+    L['wing_joint'] = ln(q[K.nearest(q, L['wing_joint'][0])][None], W['WJ'])
     L['arch_f'], L['arch_r'] = ln(W['ARF']), ln(W['ARR'])                   # rear foot → front foot; front foot → rear foot
     L['hatch_front'] = ln(S.HATCH_FRONT)                                    # middle → corner
     L['hatch'] = ln(W['HTCH'], S.HATCH_REAR)                                # corner → the tail band
