@@ -7,6 +7,7 @@ import { AREA } from './area';
 import { despeckle, tidy } from './arcs';
 import { CHUO, PIT, RANK, UNDERPASS, pitStrip, samples, type Edge, type Junction, type Rail } from './network';
 import { Pit } from './pit';
+import { asked, away, cutsOf, place, type Side, type Walk } from './walks';
 import { isClosed, readOsm, type OsmArea } from './osm';
 import type { RawBuilding, Ring } from './plateau';
 import { Grid, area } from './raster';
@@ -260,7 +261,7 @@ const beside = (e: Edge, p: { x: number; z: number; dx: number; dz: number }, si
   }
   return best;
 };
-const sections: Section[] = net.edges.map((e) => {
+const section = (e: Edge): Section => {
   const s: Section = { l: [], r: [], pl: [], pr: [] };
   if (e.level < 0 || e.cls === 'motorway') return s;
   for (const p of samples(e.line, 4)) {
@@ -286,7 +287,45 @@ const sections: Section[] = net.edges.map((e) => {
     s.l.push(Math.round(L[0] * 10)), s.r.push(Math.round(R[0] * 10)), s.pl.push(Math.round(L[1] * 10)), s.pr.push(Math.round(R[1] * 10));
   }
   return s;
-});
+};
+{
+  // ---- first the pavements the survey does not tell from the carriageway (walks.ts)
+  const built = readFileSync(path.join(work, 'built.bin')), jobs: { e: Edge; cuts: Walk[] }[] = [];
+  let bare = 0, laid = 0, km = 0;
+  for (const e of net.edges) {
+    if (!asked(e)) continue;
+    const s = section(e), at = samples(e.line, 4), side = (o: 1 | -1): Side => {
+      const w = Float32Array.from(o < 0 ? s.l : s.r, (v) => v / 10), walk = o < 0 ? s.pl : s.pr;
+      return { w, bare: Uint8Array.from(at, (p, i) => {
+        if (!w[i] || walk[i] >= 10) return 0;
+        for (let u = 0.25; u <= 2.5; u += 0.5) if (built[Math.max(0, index(p.x - p.dz * o * (w[i] + u), p.z + p.dx * o * (w[i] + u)))] > 127) return 1;
+        return 0;
+      }) };
+    }, l = side(-1), r = side(1), cuts = cutsOf(l, r, e.fwd + e.back, !!e.oneway);
+    for (const o of [l, r]) for (const v of o.bare) bare += v * 4;
+    if (cuts.length) jobs.push({ e, cuts });
+  }
+  // (another street's lanes stay free: where one comes in the pavement leaves off)
+  const near = new Map<number, Edge[]>(), block = (x: number, z: number) => Math.floor((x - AREA.x0) / 32) * 4096 + Math.floor((z - AREA.z0) / 32);
+  for (const e of net.edges) if (e.level === 0 && e.cls !== 'walk') {
+    const mine = new Set<number>();
+    for (const p of samples(e.line, 8)) for (const a of [-12, 12]) for (const b of [-12, 12]) mine.add(block(p.x + a, p.z + b));
+    for (const k of mine) (near.get(k) ?? near.set(k, []).get(k)!).push(e);
+  }
+  const turned = new Set<number>();
+  for (const { e, cuts } of jobs) for (const c of cuts) {
+    km += (c.to - c.from) * 4;
+    place(e, c, (x, z) => {
+      const k = index(x, z);
+      if (k < 0 || label[k] !== 1 || deck[k] || out[k] > S.island || turned.has(k)) return;
+      if (near.get(block(x, z))?.some((o) => o !== e && away(o.line, x, z) < Math.max(2, (o.fwd + o.back) * 1.65 + 0.4))) return;
+      turned.add(k);
+    });
+  }
+  for (const k of turned) (out[k] = S.pavement), (label[k] = 2), laid++;
+  log(`pavements where the survey has houses straight on a big street's kerb (${(bare / 1000).toFixed(1)} km of sides): ${(laid / 4).toFixed(0)} m² along ${(km / 1000).toFixed(1)} km`);
+}
+const sections: Section[] = net.edges.map(section);
 log('cross-sections');
 
 // ---- under the bridges and viaducts: the streets that pass there go on as wide as they are on either side

@@ -5,9 +5,10 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { junctions, type Arm, type Streets } from './junctions';
 import { RANK } from './network';
+import { readOsm } from './osm';
 import type { Furniture } from './plateau';
 import { find, footing, nearest, spot, strands, type Net, type Strand } from './strands';
-import { cellOf, loadCity, log, measure, work, type City, type Course, type Lv } from './streets';
+import { cellOf, loadCity, log, measure, src, tileOf, work, type City, type Course, type Lv } from './streets';
 
 /** the clear space between a crossing and its stop line, and that line's thickness (m) */
 export const CLEAR = 2, STOP = 0.45;
@@ -105,6 +106,45 @@ function box(rings: number[][]) {
   }
   const u = (u0 + u1) / 2, v = (v0 + v1) / 2;
   return { x: u * ux - v * uz, z: u * uz + v * ux, ux, uz, along: u1 - u0, across: v1 - v0 };
+}
+
+/** how far beyond the ends of the map's line a kerb is looked for (m) */
+const PAST = 11;
+/** where two meet in the middle of a junction each ends so far before the other's line (m) */
+const MEET = 2.5;
+/** the map's ways over the streets' carriageways: `sure`: it knows of stripes there, `lit`: and of signals; `from`, `to`: another one goes on from that end (an island in the junction, which the survey does not have) */
+function footways(c: City): { line: number[]; sure: boolean; lit: boolean; from: boolean; to: boolean }[] {
+  const ends = new Map<string, number>(), key = (x: number, z: number) => `${x.toFixed(1)},${z.toFixed(1)}`;
+  const all = readOsm(path.join(src, 'osm/b_roads.json')).ways.flatMap(({ tags: t, line }) => {
+    if ((t.footway !== 'crossing' && t.cycleway !== 'crossing' && t.path !== 'crossing') || t.bridge || t.tunnel || (t.layer && t.layer !== '0')) return [];
+    if (t.crossing === 'unmarked' || t.crossing === 'no' || t['crossing:markings'] === 'no' || line.length < 4) return [];
+    const tile = tileOf(line[0], line[1]), lit = /signals/.test(t.crossing ?? '') || t['crossing:signals'] === 'yes';
+    for (const k of [key(line[0], line[1]), key(line.at(-2)!, line.at(-1)!)]) ends.set(k, (ends.get(k) ?? 0) + 1);
+    return tile >= 0 && c.zone[tile] ? [{ line, lit, sure: lit || !!(t.crossing || t['crossing:markings'] || t.crossing_ref) }] : [];
+  });
+  return all.map((w) => ({ ...w, from: ends.get(key(w.line[0], w.line[1]))! > 1, to: ends.get(key(w.line.at(-2)!, w.line.at(-1)!))! > 1 }));
+}
+/** a line's straight pieces, each from its first point to its last */
+export function straight(line: number[]): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
+  let from = 0;
+  for (let i = 2; i < line.length; i += 2) {
+    const dx = line[i] - line[i - 2], dz = line[i + 1] - line[i - 1], ex = line[i + 2] - line[i], ez = line[i + 3] - line[i + 1];
+    if (i + 2 < line.length && dx * ex + dz * ez > 0.975 * Math.hypot(dx, dz) * Math.hypot(ex, ez)) continue;
+    out.push([line[from], line[from + 1], line[i], line[i + 1]]), (from = i);
+  }
+  return out;
+}
+/** the stretches between two places over which something holds, gaps of less than half a metre bridged */
+export function runsOf(ok: (t: number) => boolean, from: number, to: number, step = 0.2): [number, number][] {
+  const out: [number, number][] = [];
+  let a = NaN, last = NaN;
+  for (let t = from; t <= to + 1e-6; t += step) {
+    if (ok(t)) (a = Number.isNaN(a) ? t : a), (last = t);
+    else if (t - last > 0.5) out.push([a, last]), (a = last = NaN);
+  }
+  if (!Number.isNaN(a)) out.push([a, last]);
+  return out;
 }
 
 /** why a mapped crossing is not painted, for the report */
@@ -369,6 +409,77 @@ export function crossings(c: City, courses: (Course | null)[], js: Streets, net:
     n = zebras.length;
     for (const z of zebras.slice()) if (!z.open.every((e) => paired(z, e))) lost.push({ why: 'half a crossing', x: z.x, z: z.z, rank: rankAt(z.st, nearest(z.st, z.S)) }), drop(z), halves++;
   }
+
+  // ---- the map's own lines from pavement to pavement, where none of all that found the kerbs: over the wide open
+  // middles of the big junctions a crossing lies where the map draws it, as far as there is carriageway under it
+  const wanted = new Map<Strand, { S: number; x: (typeof js.crossings)[number] }[]>();
+  for (const x of js.crossings) {
+    const p = net.on(x.edge, x.s);
+    if (p) (wanted.get(p.st) ?? wanted.set(p.st, []).get(p.st)!).push({ S: p.S, x });
+  }
+  let drawn = 0;
+  for (const { line: way, sure, lit, from: more, to: on2 } of footways(c)) for (const [ax, az, bx, bz] of straight(way)) {
+    const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
+    if (L < 4 || L > 70) continue;
+    const road = (t: number) => [-1.6, 0, 1.6].every((v) => on(ax + ux * t - uz * v, az + uz * t + ux * v, 0) === 0);
+    for (let [a, b] of runsOf(road, -PAST, L + PAST)) {
+      // (from kerb to kerb, or it is none; where it meets another one in the middle of the junction, as far as that)
+      if (a < -PAST + 0.3 && (ax !== way[0] || more)) a = MEET;
+      if (b > L + PAST - 0.3 && (bx !== way.at(-2) || on2)) b = L - MEET;
+      if (b - a < 2.2 || b - a > 56 || a < -PAST + 0.3 || b > L + PAST - 0.3 || (b < 0.5 || a > L - 0.5)) continue;
+      const mx = ax + (ux * (a + b)) / 2, mz = az + (uz * (a + b)) / 2, over: { st: Strand; i: number; t: number }[] = [];
+      for (const n of net.near(mx, mz, (b - a) / 2 + 4)) {
+        // where the street's line crosses the way
+        let best = -1, d = 1.5;
+        for (let i = Math.max(0, n.i - 24); i < Math.min(n.st.n, n.i + 25); i++) {
+          const off = Math.abs((n.st.x[i] - ax) * -uz + (n.st.z[i] - az) * ux);
+          if (off < d) (d = off), (best = i);
+        }
+        const t = best < 0 ? NaN : (n.st.x[best] - ax) * ux + (n.st.z[best] - az) * uz;
+        if (best >= 0 && (n.st.lv[best] ?? 0) === 0 && t > a - 0.5 && t < b + 0.5 && Math.abs(n.st.dx[best] * -uz + n.st.dz[best] * ux) > 0.75) over.push({ st: n.st, i: best, t });
+      }
+      over.sort((p, q) => p.t - q.t);
+      // (one of two lines that run in one lane here will do)
+      for (let k = 1; k < over.length; k++) if (over[k].t - over[k - 1].t < 2.4) over.splice(rankAt(over[k].st, over[k].i) > rankAt(over[k - 1].st, over[k - 1].i) ? k-- - 1 : k--, 1);
+      if (!over.length || !(sure || over.some((o) => rankAt(o.st, o.i) >= 3))) continue;
+      /** its parts, one on each street's side, between two places on the way */
+      const partsOf = (a: number, b: number) => {
+        const ends = [a, ...over.slice(1).map((o, k) => (o.t + over[k].t) / 2), b], point = (t: number): [number, number] => [ax + ux * t, az + uz * t];
+        return over.map(({ st, i }, k): Zebra => {
+          const [x, z] = point((ends[k] + ends[k + 1]) / 2), turn = st.dx[i] * -uz + st.dz[i] * ux > 0 ? 1 : -1;
+          return { st, S: st.s[i], x, z, dx: -uz * turn, dz: ux * turn, w: ends[k + 1] - ends[k], l: 4, level: 0, signal: 0, phase: 0, core: -1, blank: null, surveyed: false, open: [...(k ? [point(ends[k])] : []), ...(k + 1 < over.length ? [point(ends[k + 1])] : [])] };
+        });
+      };
+      // (halves that were found a little beside the line make room for the whole)
+      const there = over.map(({ st, i }) => byStrand.get(st)?.find((o) => Math.abs(o.S - st.s[i]) < 10) ?? null);
+      if (there.every(Boolean) || there.some((o) => o?.surveyed)) continue;
+      for (const o of there) if (o) drop(o);
+      // as far as the kerbs; where another crossing lies in the corner before them, as far as the map draws it
+      let parts: Zebra[] = [], made: Zebra[] = [];
+      for (const [p, q] of [[a, b], [Math.max(a, 0), Math.min(b, L)]]) {
+        parts = partsOf(p, q);
+        made = parts.every((o) => o.w >= 2) ? parts.filter((o) => add(o) === o) : [];
+        if (made.length === parts.length) break;
+        for (const o of made) drop(o);
+        made = [];
+      }
+      if (made.length < parts.length) {
+        for (const o of there) if (o) back(o);
+        continue;
+      }
+      let known: { signal: number; phase: 0 | 1; core: number } | null = null;
+      for (const p of parts) {
+        const x = (wanted.get(p.st) ?? []).filter((o) => Math.abs(o.S - p.S) < 16).sort((o, q) => +!!q.x.signal - +!!o.x.signal || Math.abs(o.S - p.S) - Math.abs(q.S - p.S))[0]?.x, m = mouthOf(p.st, p.S, 22), core = m && js.cores[m.core];
+        if (x?.signal || (x && !lit)) like(p, x);
+        else if (core?.signal && (lit || Math.abs(m!.S - p.S) < 13)) like(p, { signal: core.signal, phase: m!.arm.phase, core: m!.core });
+        if (p.signal) known ??= p;
+      }
+      // (both halves of it change together)
+      if (known) for (const p of parts) if (!p.signal) like(p, known);
+      drawn += parts.length;
+    }
+  }
+  log(`${drawn} crossings laid along the map's own lines over wide junctions`);
 
   for (const z of zebras) {
     const m = mouthOf(z.st, z.S, z.signal ? 22 : 11), k = js.cores[z.core], i = nearest(z.st, z.S);
