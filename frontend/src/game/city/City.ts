@@ -200,7 +200,8 @@ export class City {
     const eye = new THREE.Vector3(x, this.terrain.heightAt(x, z), z);
     // (what could not be had counts as there and is asked for again after 5 s, `CityStream.missing`: once more for the ground at the place itself)
     let there = false, more = 200;
-    const life = this.life.gather(x, z), bare = () => this.physics.heightAt(x, z) === null;
+    // (in an open cut there is no ground, but the floor of the road)
+    const life = this.life.gather(x, z), bare = () => this.physics.surface(x, z, Infinity) === null;
     void this.stream.whole(x, z, r).then(() => (there = true));
     while (!there || (bare() && more-- > 0)) {
       if (this.stream.failed) throw new Error('街を建てるプログラムがありません。ゲームが更新されたときは、ページを読み込み直してください');
