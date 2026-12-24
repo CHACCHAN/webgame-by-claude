@@ -13,7 +13,7 @@ export function fakeRoads(): Roads {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) nodes.push({ x: i * D * 10, z: j * D * 10, signal: 0 });
   const street = (a: number, b: number, more: Partial<Street> = {}) => {
     const A = nodes[a], B = nodes[b];
-    streets.push({ a, b, cls: ROAD.street, link: false, oneway: false, fwd: 0, back: 0, level: 0, limit: 30, name: 0, line: [A.x, A.z, B.x, B.z], l: 30, r: 30, pl: 0, pr: 0, ma: 60, mb: 60, ...more } as Street);
+    streets.push({ a, b, cls: ROAD.street, link: false, oneway: false, fwd: 0, back: 0, level: 0, limit: 30, name: 0, line: [A.x, A.z, B.x, B.z], l: 30, r: 30, pl: 0, pr: 0, ma: 60, mb: 60, y: [], ...more } as Street);
   };
   const at = (i: number, j: number) => i + N * j;
   for (let j = 0; j < N; j++) for (let i = 0; i + 1 < N; i++) {

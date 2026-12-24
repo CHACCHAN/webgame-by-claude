@@ -826,6 +826,9 @@ function firstMaterial(span: Span, sway: boolean, undergrowth: boolean, tree: bo
   return mat;
 }
 
+/** a rock's own lightness against its map, at the buried foot and where it stands free */
+export const rockLight = uniform(new THREE.Vector2(0.8, 1.7)).setGroup(renderGroup);
+
 /** a rock: its colour and normal from the octahedral map, moss on what faces the sky, darker and shinier in rain */
 function rockMaterial(normals: boolean, span: Span) {
   const mat = new MeshStandardNodeMaterial();
@@ -856,7 +859,9 @@ function rockMaterial(normals: boolean, span: Span) {
   const steep: N = float(1).sub(smoothstep(0.42, 0.86, I.ground.y));
   const shade: N = mix(0.82, 1.12, I.tint).mul(mix(1, 0.82, steep));
   const albedo: N = mix(tex.rgb.mul(shade).mul(kin.tint), vec3(0.075, 0.115, 0.035).mul(tex.g.mul(1.6).add(0.45)), moss).mul(mix(1, 0.62, wet));
-  mat.colorNode = vec4(albedo.mul(mix(0.24, 0.92, exposed)).mul(mix(vec3(1), vec3(0.78, 0.85, 0.72), steep)), 1);
+  // Weathered stone is lighter than the soil it lies in (0.12…0.15 of the light): at 0.24…0.92 of the map, whose mean
+  // is 0.11, the rocks of a moonlit or sunny bank were black holes in it. The foot has its own dark by `aoNode`.
+  mat.colorNode = vec4(albedo.mul(mix((rockLight as N).x, (rockLight as N).y, exposed)).mul(mix(vec3(1), vec3(0.78, 0.85, 0.72), steep)), 1);
   mat.aoNode = mix(0.47, 1, exposed);
   mat.roughnessNode = mix(mix(0.88, 0.97, moss), mix(0.38, 0.7, moss), wet.mul(0.85));
   mat.normalNode = (cameraViewMatrix as N).mul(vec4(world, 0)).xyz.normalize();

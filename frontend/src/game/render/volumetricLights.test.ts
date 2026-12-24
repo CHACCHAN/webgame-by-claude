@@ -16,7 +16,7 @@ describe('the lamps in the haze', () => {
 
   it('light up and go out little by little on a street with more lamps than the pass takes', () => {
     Object.assign(volume, { density: 0.002, lampIntensity: 100, lamps: street(15, 120) });
-    const full = at(400)[0].w, by = (z: number) => new Map(at(z).map((l) => [l.i, l.w]));
+    const full = Math.max(...at(400).map((l) => l.w)), by = (z: number) => new Map(at(z).map((l) => [l.i, l.w]));
     let before = by(400), most = 0;
     for (let z = 400.25; z < 460; z += 0.25) {
       const now = by(z);
@@ -32,6 +32,15 @@ describe('the lamps in the haze', () => {
     const seen = at(600), far = seen[seen.length - 1];
     expect(seen.length).toBeLessThan(16);
     expect(far.d).toBeGreaterThan(150);
-    expect(seen.find((l) => l.d > 100)!.w).toBeGreaterThan(0.5 * seen[0].w);
+    expect(seen.find((l) => l.d > 100)!.w).toBeGreaterThan(0.5 * seen[1].w);
+  });
+
+  it('lay no veil over the picture beside a lamp: from inside its light the air gives back what so thin a haze does', () => {
+    Object.assign(volume, { density: 0.008, lampIntensity: 100, lamps: [{ position: new THREE.Vector3(3.5, 7, 0), color: new THREE.Color('#ffffff') }] });
+    const w = (z: number) => at(z)[0].w, afar = w(-50);
+    expect(w(0) / afar).toBeLessThan(0.25);
+    expect(w(-26) / afar).toBeGreaterThan(0.6);
+    // (little by little, or the picture would jump as the car comes nearer)
+    for (let z = -50; z < 50; z += 0.5) expect(Math.abs(w(z + 0.5) - w(z)) / afar).toBeLessThan(0.05);
   });
 });
