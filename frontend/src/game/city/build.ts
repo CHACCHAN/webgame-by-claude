@@ -238,9 +238,10 @@ export function rasterOf(m: Mesh2, h: Relief): { kinds: Uint8Array; raise: Int16
   for (let t = 0; t < m.kind.length; t++) {
     const stands = standing(m, h, t);
     overCells(m, t, RASTER, (q, x, z, u, v) => {
+      const off = stands.off(x, z, u, v);
       kinds[q] = m.kind[t];
-      raise[q] = Math.round(stands.above(x, z, u, v));
-      if (stands.own) near.push(q);
+      raise[q] = Math.round(stands.up(u, v) + off);
+      if (stands.own || off) near.push(q);
     });
   }
   for (const q of near) for (const o of [0, 1, -1, RASTER, -RASTER, RASTER + 1, RASTER - 1, 1 - RASTER, -1 - RASTER]) if (q + o >= 0 && q + o < kinds.length) kinds[q + o] |= STEPS;

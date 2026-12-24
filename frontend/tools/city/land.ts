@@ -486,9 +486,11 @@ function make() {
     for (const g of was) for (const b of [-16, 16]) for (const a of [-16, 16]) near.add(block((g % nx) + a, Math.floor(g / nx) + b));
     for (const { s, w } of lanes) for (const p of samples(s.line, 0.5)) {
       if (!near.has(block(Math.floor((p.x - AREA.x0) / CELL), Math.floor((p.z - AREA.z0) / CELL)))) continue;
+      const Y = prof.y[s.id], f = Math.min(1, p.s / (s.length || 1)) * (Y.length - 1), k = Math.min(Y.length - 2, Math.floor(f)), y = Y.length > 1 ? (Y[k] + (Y[k + 1] - Y[k]) * (f - k)) / 100 : Y[0] / 100;
       for (let o = -w; o <= w; o += 0.4) {
-        const x = p.x - p.dz * o, z = p.z + p.dx * o, g = Math.floor((z - AREA.z0) / CELL) * nx + Math.floor((x - AREA.x0) / CELL);
-        if (was.has(g) && !abutments.at(x, z, 1.8)) was.delete(g);
+        const x = p.x - p.dz * o, z = p.z + p.dx * o, i = Math.floor((x - AREA.x0) / CELL), j = Math.floor((z - AREA.z0) / CELL), g = j * nx + i;
+        // (its outer edge may be the top of the wall it runs on: that lies as high as it does)
+        if (was.has(g) && !(Math.abs(of(i, j) - y) < 0.3 && Math.abs(o) > w - 1.1) && !abutments.at(x, z, 1.8)) was.delete(g);
       }
     }
     log(`${list.length / 2} steps between streets or tracks side by side; ${was.size / 4} m² of wall tops, ${(new Set(tops).size - was.size) / 4} m² more left out of the lanes`);
@@ -512,6 +514,15 @@ function make() {
       }
     }
     log(`${whole / 4} m² of it added at bridges' ends and tunnels' mouths`);
+    // (where two of its cells touch only by a corner the streets on its two sides would have a point, and so its height,
+    // in common: the one of the other two that lies as high as the wall joins them)
+    let joined = 0;
+    for (const g of [...was]) for (const s of [1, -1]) {
+      if (!was.has(g + nx + s) || was.has(g + nx) || was.has(g + s)) continue;
+      const i = g % nx, j = (g - i) / nx, y = of(i, j), off = (a: number, b: number) => Math.abs((Number.isNaN(of(a, b)) ? 1e3 : of(a, b)) - y);
+      was.add(off(i, j + 1) <= off(i + s, j) ? g + nx : g + s), joined++;
+    }
+    log(`${joined} of its corners filled`);
     (tops.length = 0), was.forEach((g) => tops.push(g));
   }
   // (what the land asks of the streets and tracks beside it)

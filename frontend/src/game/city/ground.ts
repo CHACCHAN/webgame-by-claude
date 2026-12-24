@@ -468,11 +468,24 @@ export function overCells(m: Mesh2, t: number, n: number, put: (q: number, x: nu
     }
   }
 }
-/** how far a triangle's surface stands above the lattice (cm). Beside a step (`own`) its own height counts: the lattice under it bends */
+/** the lattice may bend this much under a face before the face's own height counts (cm) */
+const BENT = 5;
+/**
+ * How a triangle's surface lies over the lattice (cm): `up` as its kind of ground stands above it, `off` how far the
+ * face itself lies off it. That counts beside a step (`own`), and wherever a corner of the lattice under it is another
+ * street's: the lattice bends there, the face does not.
+ */
 export function standing(m: Mesh2, h: Relief, t: number) {
   const k = m.kind[t], [a, b, c] = [m.tri[3 * t], m.tri[3 * t + 1], m.tri[3 * t + 2]], own = !!(m.own[a] | m.own[b] | m.own[c]);
-  const up = (p: number) => m.raise(p, k) + (own ? m.y[p] : 0), ra = up(a), rb = up(b), rc = up(c);
-  return { own, above: (x: number, z: number, u: number, v: number) => ra + (rb - ra) * u + (rc - ra) * v - (own ? h.at(x, z) : 0) };
+  const ra = m.raise(a, k), rb = m.raise(b, k), rc = m.raise(c, k), ya = m.y[a], yb = m.y[b], yc = m.y[c];
+  return {
+    own,
+    up: (u: number, v: number) => ra + (rb - ra) * u + (rc - ra) * v,
+    off: (x: number, z: number, u: number, v: number) => {
+      const d = ya + (yb - ya) * u + (yc - ya) * v - h.at(x, z);
+      return own || Math.abs(d) > BENT ? d : 0;
+    },
+  };
 }
 
 /** the way up from one triangle as it lies, as long as it is wide (cm²) */

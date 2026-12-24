@@ -67,12 +67,14 @@ export class Joints {
   }
   /** the joint a place lies on (within `near` m), and how far off its line */
   at(x: number, z: number, near = 0.7): { j: Joint; off: number } | null {
-    let best: { j: Joint; off: number } | null = null;
+    let best: { j: Joint; off: number } | null = null, low = Infinity;
     for (const j of this.cells.get(Math.floor(z / 64) * 1024 + Math.floor(x / 64)) ?? []) {
       const rx = x - j.x, rz = z - j.z, off = rx * j.dx + rz * j.dz, s = j.end ? 1 : -1, side = (rx * -j.dz + rz * j.dx) * s;
       // (side > 0: to the right of the edge's way)
       if (Math.abs(off) > near || side > j.r + ASIDE || side < -j.l - ASIDE) continue;
-      if (!best || Math.abs(off) < Math.abs(best.off)) best = { j, off };
+      // (two carriageways side by side end on one line, each at its own height: the nearer one's)
+      const far = Math.abs(off) + 0.004 * Math.abs(side);
+      if (far < low) (low = far), (best = { j, off });
     }
     return best;
   }

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { Joints, type Joint } from '../../../tools/city/cliffs';
 import { cuts, lay, type Span } from '../../../tools/city/spans';
 import { untangle } from '../../../tools/city/untangle';
 import { CityPhysics } from '../city/CityPhysics';
@@ -64,6 +65,28 @@ describe('the lines bridges end at (tools/city/spans.ts)', () => {
       // (it runs through both ends: as skewed as they lie)
       expect(Math.abs(p.dx / p.dz)).toBeCloseTo(7 / 12, 2);
     }
+  });
+});
+
+describe('a line two floors share (tools/city/cliffs.ts)', () => {
+  it('gives each place on it to the nearer of the two', () => {
+    // two carriageways that begin on one line across them, 8.6 m apart and a hand apart in height
+    const at = (span: number, u: number): Joint => ({ span, end: 0, x: 100 + 0.152 * u, z: 200 + 0.988 * u, dx: -0.988, dz: 0.152, l: 7.5, r: 7.5 }), joints = new Joints([at(1, 0), at(2, 8.6)]);
+    for (const [u, span] of [[-3, 1], [1, 1], [3.5, 1], [5, 2], [9, 2]]) for (const off of [-0.004, 0, 0.004]) expect(joints.at(100 + 0.152 * u + off, 200 + 0.988 * u)?.j.span, `${u}`).toBe(span);
+  });
+});
+
+describe('the ground beside a street that lies higher', () => {
+  it('carries the wheels where its faces lie, not where the lattice bends up to the other street', async () => {
+    await initRapier();
+    // a street 10 m up, a skewed opening 2 m wide, and beyond it another street at 15 m, which half the lattice belongs to
+    const y = new Int16Array(POINTS * POINTS), t = emptyTile(KIND.road), line = (z: number) => 50 + (30 * z) / 128;
+    for (let j = 0; j < POINTS; j++) for (let i = 0; i < POINTS; i++) y[j * POINTS + i] = i * 2 > line(j * 2) ? 1500 : 1000;
+    t.borders.push({ left: KIND.void, right: KIND.road, closed: false, pts: [5000, 0, 8000, 12800], y: [1000, 1000, 1000, 1000] }, { left: KIND.road, right: KIND.void, closed: false, pts: [5200, 0, 8200, 12800], y: [1500, 1500, 1500, 1500] });
+    const s: Sheet = { i: 0, j: 0, y, tiles: Array.from({ length: 16 }, (_, k) => (k === 0 ? t : null)) }, p = world(s, 0, buildNear(s, 0, () => 0.3)!);
+    let worst = 0;
+    for (let z = 2; z < 126; z += 0.3) for (const d of [0.4, 0.8, 1.2, 1.6, 2, 2.5, 3, 4]) worst = Math.max(worst, Math.abs(p.surface(line(z) - d, z, 12)! - 10), Math.abs(p.surface(line(z) + 2 + d, z, 17)! - 15));
+    expect(worst).toBeLessThan(0.02);
   });
 });
 

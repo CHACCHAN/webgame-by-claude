@@ -85,7 +85,7 @@ function cellsOf(f: Floor, m: Mesh2, h: Relief): FloorCells {
     const s = standing(m, h, t);
     overCells(m, t, FINE, (q, x, z, u, v) => {
       const i = q % FINE, j = (q - i) / FINE;
-      y[q] = (h.at(x, z) + s.above(x, z, u, v)) / 100;
+      y[q] = (h.at(x, z) + s.up(u, v) + s.off(x, z, u, v)) / 100;
       (box[0] = Math.min(box[0], i)), (box[1] = Math.min(box[1], j)), (box[2] = Math.max(box[2], i)), (box[3] = Math.max(box[3], j));
     });
   }
