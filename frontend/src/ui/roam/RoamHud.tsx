@@ -334,7 +334,8 @@ function Standing() {
       {status === 'online' && <><b>{n > 1 ? `${n}人が走行中` : 'いまはひとり'}</b><small>街のコード {code}</small></>}
       {status === 'joining' && <span>ほかの走り屋を探しています</span>}
       {status === 'reconnecting' && <span>通信が途切れました。つなぎ直しています</span>}
-      {(status === 'solo' || status === 'off') && <span>オフライン走行中。つながりしだい、ほかの人が見えるようになります</span>}
+      {status === 'solo' && <span>オフライン走行中。つながりしだい、ほかの人が見えるようになります</span>}
+      {status === 'off' && <span>オフライン走行中。ほかの人と走るには、フリーモードに入り直してください</span>}
     </div>
   );
 }

@@ -72,9 +72,14 @@ final class RoamStreet
     public static function change(string $code, Player $player, Closure $do): array
     {
         return self::hold(strtoupper($code), $player->id, function (?self $street) use ($player, $do) {
-            abort_unless($street, 404, 'この街はもうありません');
-            $me = $street->world->members()->with('player')->where('player_id', $player->id)->first();
-            abort_unless($me, 403, 'この街にはもう席がありません');
+            $me = $street?->world->members()->with('player')->where('player_id', $player->id)->first();
+            if (! $me) {
+                // whose seat is gone comes in again by itself, but not while another page of theirs has one (410): the
+                // two would take it from each other for ever, and only here is it known which of the two it is
+                abort_if(RoamMember::where('player_id', $player->id)->exists(), 410, 'いまは別の街にいます');
+                abort_unless($street, 404, 'この街はもうありません');
+                abort(403, 'この街にはもう席がありません');
+            }
             $me->update(['seen_at' => now()]);
 
             return $do($street, $me) ?? $street->seenBy($player->id);

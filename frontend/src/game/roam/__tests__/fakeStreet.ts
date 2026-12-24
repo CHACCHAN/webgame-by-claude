@@ -159,9 +159,9 @@ export class FakeStreet {
     };
     const change = (name: string, code: string, p: StoredPlayer, f: (w: World, me: RoamMember) => void) =>
       call(name, () => {
-        const w = this.world(code);
+        const w = this.world(code), me = w?.members.find((m) => m.id === p.id);
+        if (!me && this.worlds.some((x) => x.members.some((m) => m.id === p.id))) throw new Refusal('いまは別の街にいます', 410);
         if (!w) throw new Refusal('この街はもうありません', 404);
-        const me = w.members.find((m) => m.id === p.id);
         if (!me) throw new Refusal('この街にはもう席がありません', 403);
         this.settle(w);
         f(w, me);

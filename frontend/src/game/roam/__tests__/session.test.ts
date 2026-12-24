@@ -285,6 +285,43 @@ describe('a stay in the free mode', () => {
     expect(a.events.find((e) => e.type === 'moved')).toEqual({ type: 'moved', from: code, to: a.view.code });
   });
 
+  it('comes back from a sleep in which its own clock stood still, as it does on most machines', async () => {
+    const { time, s, players: [a, b] } = await street(2);
+    const code = a.view.code!;
+    // minutes for the server, none for the page; what was told meanwhile it has not heard
+    s.offset += 200_000;
+    s.drop = () => true;
+    s.unseat(1);
+    s.drop = null;
+    a.session.refresh();
+    await time.run(500);
+    expect(a.view).toMatchObject({ status: 'online', code, error: null });
+    expect(s.world(code)!.members.map((m) => m.id).sort()).toEqual([1, 2]);
+    // also when a word about the empty seat is the first thing it hears (a page that was closed says goodbye late)
+    s.unseat(1);
+    await time.run(500);
+    expect(a.view).toMatchObject({ status: 'online', code, error: null });
+    expect(a.views.some((v) => v.status === 'off')).toBe(false);
+    expect(b.view.members.map((m) => m.id).sort()).toEqual([1, 2]);
+  });
+
+  it('does not take the seat back from the page the player has gone on with while this one slept', async () => {
+    const { time, s, players: [a] } = await street(2);
+    s.worlds.push({ code: 'OTHER', rev: 0, members: [], challenges: [], battles: [], channels: new Map() });
+    // the machine sleeps: it hears nothing, and no timer of it runs
+    s.world(a.view.code!)!.channels.delete(1);
+    const again = new Player(s, 1), sleeping = a.session;
+    void again.enter('OTHER');
+    time.t += 100_000;
+    sleeping.refresh();
+    await time.run(500);
+    expect(a.view).toMatchObject({ status: 'off', error: '別の画面でフリーモードに入ったため、この画面は街から出ました' });
+    expect(again.view).toMatchObject({ status: 'online', code: 'OTHER' });
+    await time.run(60_000);
+    expect(again.view).toMatchObject({ status: 'online', code: 'OTHER' });
+    expect(s.calls.filter((c) => c === 'join')).toHaveLength(3);
+  });
+
   it('leaves the seat to the page the player has come in from since', async () => {
     const { time, s, players: [a, b] } = await street(2);
     const again = new Player(s, 1);

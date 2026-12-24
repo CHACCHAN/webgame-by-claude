@@ -197,11 +197,17 @@ class RoamTest extends TestCase
         $told = $this->news();
         $this->assertSame(['roam.left', 'roam.member'], array_column($told, 0));
         $this->assertSame($p[0]->id, $told[0][1]['id']);
+        // the page that had the seat before is told that the player has one elsewhere now …
+        $this->postJson("/api/roam/{$one}/beat", [], $h[0])->assertStatus(410)->assertJsonPath('message', 'いまは別の街にいます');
+        // … and, once that is given up too, that there is none
+        $this->deleteJson("/api/roam/{$two}/me", [], $h[0])->assertOk();
         $this->postJson("/api/roam/{$one}/beat", [], $h[0])->assertForbidden()->assertJsonPath('message', 'この街にはもう席がありません');
         // the last one takes the world along
         $this->deleteJson("/api/roam/{$one}/me", [], $h[1])->assertOk();
         $this->assertDatabaseMissing('roam_worlds', ['code' => $one]);
         $this->postJson("/api/roam/{$one}/beat", [], $h[1])->assertNotFound()->assertJsonPath('message', 'この街はもうありません');
+        $this->join($h[1], ['code' => $two])->assertOk();
+        $this->postJson("/api/roam/{$one}/beat", [], $h[1])->assertStatus(410);
     }
 
     public function test_back_after_a_reload_it_is_the_same_seat_in_the_same_world(): void
