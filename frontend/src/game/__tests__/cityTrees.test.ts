@@ -145,8 +145,36 @@ describe('a town whose trees are not open yet (release.ts `citytrees`)', () => {
   });
 });
 
+const q: VegetationQuality = { tier: 'full', range: 1.2, undergrowth: 0 }, lights = { keyMap: { half: 80 } } as unknown as LightRig;
+/** a tile's trees at a tile's place */
+const tile = (key: string, x: number, z: number, species: number): Near => ({ key, x, z, data: near(sheetOf(street(species))) }) as unknown as Near;
+const eye = (x: number, z: number) => {
+  const c = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 2000);
+  c.position.set(x, 31.5, z);
+  c.updateMatrixWorld(true);
+  return c;
+};
+
+describe('the trees where no model came (city/trees.ts)', () => {
+  it('are plain shapes, near and far, every one of them: what stops a car is seen', () => {
+    expect(STREET_TREES.some((t) => plantModel(t.id))).toBe(false);
+    const t = new CityTrees(q, lights, 260), drawn: Record<string, number> = {};
+    t.add(tile('a', 0, 0, TREE.zelkova));
+    t.update(eye(64, 40).position);
+    t.group.traverse((o) => {
+      const m = o as THREE.Mesh, level = /lod\d$/.exec(m.name)?.[0];
+      if (!m.isMesh) return;
+      if (level) drawn[level] = (drawn[level] ?? 0) + (m.geometry as THREE.InstancedBufferGeometry).instanceCount;
+      const { leaf } = m.userData.kin as { leaf: THREE.Texture };
+      expect([leaf.magFilter, leaf.minFilter], m.name).toEqual([THREE.LinearFilter, THREE.LinearFilter]);
+    });
+    expect(drawn.lod0).toBeGreaterThan(0);
+    // (some are in two levels, where one hands over to the next)
+    expect(drawn.lod0 + drawn.lod1 + drawn.lod2).toBeGreaterThanOrEqual(14);
+  });
+});
+
 describe('the trees as they are drawn (city/trees.ts)', () => {
-  const q: VegetationQuality = { tier: 'full', range: 1.2, undergrowth: 0 }, lights = { keyMap: { half: 80 } } as unknown as LightRig;
   beforeAll(async () => {
     const load = vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockImplementation(function (this: GLTFLoader, url: string) {
       this.register(() => ({ name: 'EXT_texture_webp', loadTexture: async () => new THREE.Texture() }));
@@ -158,14 +186,6 @@ describe('the trees as they are drawn (city/trees.ts)', () => {
       load.mockRestore();
     }
   });
-  /** a tile's trees at a tile's place */
-  const tile = (key: string, x: number, z: number, species: number): Near => ({ key, x, z, data: near(sheetOf(street(species))) }) as unknown as Near;
-  const eye = (x: number, z: number) => {
-    const c = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 2000);
-    c.position.set(x, 31.5, z);
-    c.updateMatrixWorld(true);
-    return c;
-  };
 
   it('have models of the size that the planting reckons with', () => {
     for (const S of STREET_TREES) {

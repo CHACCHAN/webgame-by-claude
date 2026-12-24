@@ -66,14 +66,17 @@ function plainTree(t: (typeof STREET_TREES)[number]): PlantModel {
   for (const name of ['position', 'normal'] as const) geo.setAttribute(name, new THREE.BufferAttribute(Float32Array.of(...(crown.getAttribute(name).array as Float32Array), ...(stem.getAttribute(name).array as Float32Array)), 3));
   for (let i = 0; i < n; i++) {
     const leaf = i < a.count;
-    uv.set([leaf ? 0.75 : 0.25, 0.5], 2 * i);
+    // (the lowest quarter of a tree's picture is bark: the leaves' cutout leaves it whole)
+    uv.set(leaf ? [0.75, 0.5] : [0.25, 0.9], 2 * i);
     veg.set([leaf ? 150 + 100 * THREE.MathUtils.clamp((a.getY(i) / t.tall - 0.35) / 0.6, 0, 1) : 170, 0, 0, 0], 4 * i);
   }
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)).setAttribute('veg', new THREE.BufferAttribute(veg, 4, true));
   const leaf = new THREE.DataTexture(new Uint8Array([84, 70, 56, 255, 62, 82, 38, 255]), 2, 1);
   leaf.colorSpace = THREE.SRGBColorSpace;
+  // (three.js binds no sampler for a picture with the nearest filter, and the leaves' cutout asks for one: nothing was drawn)
+  leaf.magFilter = leaf.minFilter = THREE.LinearFilter;
   leaf.needsUpdate = true;
-  return { id: t.id, variants: [{ lods: [null, geo, geo], impostor: null, hull: null }], leaf, leafN: null, imp: null, impN: null, tris: [[0, n / 3, n / 3]] };
+  return { id: t.id, variants: [{ lods: [geo, geo, geo], impostor: null, hull: null }], leaf, leafN: null, imp: null, impN: null, tris: [[n / 3, n / 3, n / 3]] };
 }
 
 export class CityTrees {
