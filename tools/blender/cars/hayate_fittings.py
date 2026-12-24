@@ -456,7 +456,7 @@ def wing_edge(L, y, gap=0.0034):
 
 
 def garnish(soup, L):
-    """the red reflector over the lamps in three pieces, the black ledge on top of it"""
+    """the red band over the lamps in three pieces, the black ledge on top of it"""
     lo, hi = (edge_line(TAIL, lambda x, k=k: GARNISH(x)[k], 0.0, wing_edge(L, y)) for k, y in ((0, 0.7345), (1, 0.7795)))
     n = min(len(lo), len(hi))
     for a, b, both in (((-0.2795, -0.2715), (0.2795, 0.2715), False), ((0.2825, 0.2745), None, True)):
@@ -470,7 +470,7 @@ def garnish(soup, L):
             loop = np.vstack([low, top[::-1]])
         p = fk.plaque(TAIL, ROUND, fk.dense(loop, 0.012), 0.0010, 0.0022, 0.0120, h=0.05, tol=0.0002, turn=12)
         s = np.where(np.abs(p[0][:, 0]) < 0.62, np.abs(p[0][:, 0]), 0.62 + np.hypot(np.abs(p[0][:, 0]) - 0.62, p[0][:, 2] + 2.045) * 0.86)
-        put(soup, 'lens_reflex', p[:3], uv=np.stack([np.clip(s / 0.7600, 0, 1), np.clip((p[0][:, 1] - 0.7345) / 0.0450, 0, 1)], 1), both=both)
+        put(soup, 'lens_band', p[:3], uv=np.stack([np.clip(s / 0.7600, 0, 1), np.clip((p[0][:, 1] - 0.7345) / 0.0450, 0, 1)], 1), both=both)
     # its base and the ledge in to the hatch
     q = np.vstack([across(TAIL, np.linspace(0, 0.30, 12), 0.7800), hi[hi[:, 0] > 0.305]])
     back = pk.snap(LO, q + [0, 0.0040, 0])
