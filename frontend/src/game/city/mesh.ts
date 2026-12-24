@@ -232,6 +232,8 @@ export const STUFF = {
   lamp: 16, board: 17, signal: 18,
   /** the outermost leaves of a hedge or a plant, a finger's width over it: cut out leaf by leaf (`outer`) */
   sprig: 19,
+  /** a condenser's fan behind its wires, on a square (colour: the place on it, 0 … 1 each way) */
+  fan: 20,
   /** a tunnel's lining (what stands in place of its colour: `tunnels.ts`); the pane of a light in there */
   lining: 21, tube: 22,
 } as const;

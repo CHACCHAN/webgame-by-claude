@@ -361,6 +361,11 @@ and junctions. No model, texture or photograph of any survey is in the game.
 | `visions.webp` | the great screens' six films (two with a picture of our own courses) and the words on 歌舞伎町's gates | `tools/city/visions.cjs` |
 | `../terrain/{512,1024}/street_c.webp` | the town's asphalt | `tools/city/street-texture.cjs` from `asphalt_albedo.webp` (ambientCG Asphalt025C, CC0) with its slow stains divided out |
 
+**Its picture** `frontend/public/img/courses/shinjuku.webp` (About, the list of courses): an in-game picture of our own
+build of 2026-12-24, the R34 on 靖国通り before セントラルロード's gate in the rain (quality ultra, WebGPU, 1920×1080 →
+1600×900 WebP q84). To take it again: `game.spy` from (−766.6, 713.6), 0.55 m above the ground, to (−763.9, 690), 4.3 m;
+the car at (−763.7, 706.8), heading 3.42; the shared clock held at 1798100180 for the traffic.
+
 **The town's traffic and trains** (`frontend/public/models/traffic/`; baked from the game's own models, nothing from
 outside)
 
