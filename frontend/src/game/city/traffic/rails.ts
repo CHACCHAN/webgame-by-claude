@@ -319,3 +319,47 @@ export function spot(w: Way, s: number, out: Float64Array, o = 0) {
 }
 /** what is under it: 0 ballast, 1 a bridge, 2 a tunnel or a station */
 export const under = (w: Way, s: number) => w.on[Math.max(0, Math.min(w.on.length - 1, Math.round(s / STEP)))];
+
+/** a train as it is heard: the part of it that is nearest */
+export interface Heard {
+  /** the same for as long as it runs */
+  id: number;
+  x: number;
+  z: number;
+  /** m from the listener to that part, m/s */
+  d: number;
+  v: number;
+  /** 1: that part is on a bridge */
+  bridge: number;
+  /** m its front is past the joint of the rails that is nearest to that part */
+  past: number;
+  cars: number;
+}
+/** m from one joint of the rails to the next */
+const RAIL = 25;
+const _e = new Float64Array(6);
+/** The trains within `reach` m of somebody that are not under the ground (`deep`: by way and place), the nearest first; how many. */
+export function heard(ways: readonly Way[], list: readonly Train[], deep: readonly Uint8Array[], eye: { x: number; y: number; z: number }, reach: number, out: Heard[]): number {
+  let n = 0;
+  for (const t of list) {
+    const w = ways[t.way], half = (w.line.cars * CAR) / 2, long = (w.on.length - 1) * STEP;
+    spot(w, t.s, _e);
+    if (Math.hypot(_e[0] - eye.x, _e[1] - eye.z) > reach + half) continue;
+    let d = reach, s = -1;
+    for (let a = Math.max(0, t.s - half), end = Math.min(long, t.s + half); a < end; a += CAR / 2) {
+      if (deep[t.way][Math.round(a / STEP)]) continue;
+      const b = Math.min(end, a + CAR / 2);
+      spot(w, a, _e), spot(w, b, _e, 3);
+      const dx = _e[3] - _e[0], dz = _e[4] - _e[1], f = Math.max(0, Math.min(1, ((eye.x - _e[0]) * dx + (eye.z - _e[1]) * dz) / (dx * dx + dz * dz || 1)));
+      const e = Math.hypot(_e[0] + dx * f - eye.x, _e[1] + dz * f - eye.z, _e[2] + (_e[5] - _e[2]) * f - eye.y);
+      if (e < d) (d = e), (s = a + (b - a) * f);
+    }
+    if (s < 0) continue;
+    const h = (out[n] ??= { id: 0, x: 0, z: 0, d: 0, v: 0, bridge: 0, past: 0, cars: 0 });
+    spot(w, s, _e);
+    (h.id = 1 + t.way + ways.length * (t.k % 65536)), (h.x = _e[0]), (h.z = _e[1]), (h.d = d), (h.v = t.v), (h.bridge = under(w, s) === 1 ? 1 : 0), (h.past = t.s + half - RAIL * Math.round(s / RAIL)), (h.cars = w.line.cars);
+    // (they are few: each is put into its place among them)
+    for (let k = n++; k > 0 && out[k - 1].d > h.d; k--) (out[k] = out[k - 1]), (out[k - 1] = h);
+  }
+  return n;
+}

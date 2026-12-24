@@ -12,7 +12,7 @@ import { loadSaloon, saloon, saloonEnds, saloonLight, saloonMap } from '../../re
 import { GROUP_CAR, GROUP_PROXY, RAPIER, groups } from '../../vehicle/PhysicsWorld';
 import type { Track } from '../format';
 import { Batch } from './batch';
-import { BOGIES, CAR, STEP, leaves, railways, run, spot, trains, type Run, type Train, type Way } from './rails';
+import { BOGIES, CAR, STEP, heard, leaves, railways, run, spot, trains, type Heard, type Run, type Train, type Way } from './rails';
 import { PART, SIDE, readTrains, type CarMesh, type TrainCars } from './trainCars';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -247,6 +247,11 @@ export class Trains {
     glare.commit();
     (count.near = near.reduce((s, b) => s + b.n, 0)), (count.far = far.reduce((s, b) => s + b.n, 0));
     this.give();
+  }
+
+  /** The trains within `reach` m of the listener, the nearest first; how many (after `update`). */
+  heard(eye: THREE.Vector3, reach: number, out: Heard[]) {
+    return heard(this.ways, this.list, this.deep, eye, reach, out);
   }
 
   /** a car near a player gets a body, the nearest ones first */
