@@ -13,6 +13,8 @@ import u9_surface as S
 from panelkit import CUT, raw, unit
 from skinkit import ARCH, DOOR, FINE, GAP, HEM, REST
 
+seamed = pk.beside
+
 B, HO = S.BASE, S.HOUSE
 A, G = S.AT, S.LINE
 WALL = pk.Edge(0.0021, 0.0015, 0.050)                                      # the bonnet's side: it stands over the pocket
@@ -41,21 +43,60 @@ def lines():
     L['arch_r'] = on(G['ARR'], w=0.08)
     L['nose_joint'] = on(np.vstack([A['FBL'], G['FBJ'][1:-1], A['FBA']]), w=0.05)                               # lamp → arch
     L['lamp_top'] = on(np.vstack([A['HLI'], G['HLA'][1:-1], A['HLT']]), w=0.05)                                  # inner tip → outer corner
-    L['lamp_side'] = on(np.vstack([G['HLB']]), w=0.035)                                                         # outer corner → down → inner end
+    L['lamp_side'] = on(np.vstack([G['HLB']]), w=0.035)                                                         # outer corner → down → the lower arm's lower corner
+    L['lamp_end'] = on(np.stack([L['lamp_side'][-1], 0.5 * (L['lamp_side'][-1] + A['HLB']), A['HLB']]))         # … → its inner tip
     L['blade_up'] = on(np.vstack([A['HLI'], G['BLU'][1:-1], A['BLO']]), w=0.06)
-    L['blade_low'] = on(np.vstack([A['BLO'], G['BLD'][1:]]), w=0.045)
+    b = on(np.vstack([A['BLO'], G['BLD'][1:-1], A['MCR']]), w=0.045)
+    k = K.nearest(b, A['HLB'])
+    L['blade_low'], L['mouth_joint'] = b[:k + 1], b[k:]                                                         # outer end → the lower arm's inner tip → the mouth's corner
     L['mouth'] = on(np.vstack([[0, 0.3970, 2.5480], G['MTH'][1:-1], A['MCR']]), w=0.04)
     L['tip'] = on(np.stack([A['HLI'], 0.5 * (A['HLI'] + A['BFI']), A['BFI']]))
-    s = lambda pts: K.side_line(pts, B)
+    L['chin'] = on(np.vstack([A['MCR'], G['LPL'][1:-1], [0.7000, 0.2580, 2.1720], [0.7560, 0.2650, 2.1560]]), w=0.022)     # mouth's corner → under the lamp → the corner intake
+    L['intake_in'] = on(np.stack([L['chin'][-1], [0.7580, 0.2900, 2.1700], [0.7560, 0.3170, 2.1790]]), w=0.02)
+    L['intake_top'] = on(np.vstack([L['intake_in'][-1:], G['INC'][1:]]), w=0.03)                                # inner → outer corner
+    s = lambda pts, **k: K.side_line(pts, B, **k)
+    L['intake_out'] = s([(2.0780, 0.3420), (2.0560, 0.3400), (2.0270, 0.3300), (1.9750, 0.2960), (1.9290, 0.2640)])      # … → down to the splitter
+    L['foot_f'] = s([(1.9290, 0.2640), (1.8970, 0.2710), (1.8290, 0.2820)])                                      # along the splitter → arch
     L['strip_f'] = on(np.vstack([G['STU'][:-1], [0.9680, 0.7440, -1.1500]]), w=0.10)                            # the black strip's upper edge, front → the rear arch
     q = s(S.BLADE)
     L['blade'] = q[~np.isnan(q).any(1)]                                                                        # the door's lower edge, strip → front
+    # ---- the rear
+    L['quarter_front'] = on(G['NTR'], w=0.03)                                                                  # strip → foot
+    L['quarter_low'] = s([(-0.8490, 0.3140), (-0.9000, 0.3240), (-0.9700, 0.3330), (-1.0480, 0.3380)])           # … → the arch
+    L['strip_r'] = on(np.vstack([G['STQ'], A['SQT']]), w=0.05)                                                  # arch → lamp
+    L['tail_end'] = on(G['TLO'], w=0.03)                                                                       # the deck's corner → the strip
+    d = on(G['DKE'][:-1], w=0.08)
+    k = K.nearest(d, (0.6650, None, None))
+    L['deck_edge_q'], L['deck_edge'] = d[:k + 1], np.vstack([d[k:], [[0.0, 0.9660, -2.3350]]])                  # outer corner → the split → middle
+    L['deck_side'] = on(np.vstack([d[k:k + 1], G['HTC'][1:]]), w=0.02)                                          # trailing edge → the engine cover's corner
+    e = on(G['ENG'], w=0.05)
+    k = K.nearest(e, (0.5410, None, -1.8500))
+    L['engine_q'], L['engine_r'] = e[:k + 1], np.vstack([e[k:-1], [[0.0, 0.9780, -2.0860]]])                     # buttress' foot → corner → middle
+    L['prop_up'] = on(np.vstack([G['BTU'], L['engine_q'][:1]]), w=0.10)                                         # the buttress' upper edge: the roof's corner → its foot
+    L['prop_low'] = on(G['BTD'], w=0.08)                                                                       # its front edge: the roof's corner → its foot
+    L['channel'] = on(np.vstack([A['DRB'], [0.7220, 0.9930, -0.5400], G['CVL'][2:], L['prop_low'][-1:]]), w=0.05)        # under the quarter window and the channel behind it: the belt's end → the buttress' foot
+    L['flap'] = pk.snap(B, mk.fair(G['FLP'], 0.03, closed=True), n=6)
+    L['stern_low'] = on(G['WDL'], w=0.05)                                                                      # arch → inner end
+    L['stern_end'] = on(np.stack([L['stern_low'][-1], 0.5 * (A['WIL'] + A['WIU']), A['WIU']]))
+    r = lambda pts, **k: K.rear_line(pts, B, **k)
+    L['stern_top'] = on(np.vstack([A['SQT'], r([(0.9000, 0.7880), (0.8700, 0.7660), (0.8100, 0.7490)]), G['WDU'][:-1], A['WIU']]), w=0.03)       # the strip's end → under the lamp → inner end
+    L['stern_crease'] = on(np.vstack([[0.9200, 0.7700, -1.9630], [0.9170, 0.7200, -1.9930], G['WDC'][:-1], A['WIU']]), w=0.03)
+    # ---- the hollow behind the black blade, the blade, the sill
+    L['fin_front'] = on(s(S.FIN_FRONT), w=0.02)                                                                # strip → lower corner
+    L['fin_low'] = on(s(S.FIN_LOW), w=0.05)                                                                    # … → the quarter's foot
+    L['shut'] = on(s(S.SHUT), w=0.035)                                                                         # the door's rear line goes on over the blade, then along the sill
+    z = np.linspace(-0.5540, 1.0850, 200)
+    L['sill_low'] = s(np.stack([z, np.interp(z, [-0.554, 0.40, 0.88, 1.085], [0.1640, 0.1590, 0.1510, 0.1450])], 1), smooth=False)      # rear → front
+    L['sill_front'] = s([(1.0850, 0.1450), (1.0870, 0.1800), (1.0850, 0.2110)], smooth=False)
+    L['plate'] = s([(-0.5542, 0.1733), (-0.6202, 0.1872), (-0.6729, 0.2076), (-0.7386, 0.2480), (-0.8043, 0.2884), (-0.8700, 0.3209), (-0.9624, 0.3282), (-1.0417, 0.3302)], smooth=False)
     return L
 
 
 def bonnet(L):
     loop = mk.ring((mk.middle((0, 0.858, 1.599), (0, 0.562, 2.379), S.BONNET, 'y'), CUT), (L['nose_top'], GAP), (L['bonnet_side'], WALL), (L['bonnet_tail'], GAP), (K.cut(L['cowl'], hi=0.64), FINE))
-    return pk.panel(S.BONNET, B, loop)
+    z = np.linspace(2.36, 1.63, 90)
+    ridge = B.seen(S.step_x(z), z, 'y', 1, far=1.6)
+    return pk.panel(S.BONNET, B, loop, creases=[seamed(S.BONNET, B, ridge, (-0.040, -0.020, 0.0, 0.018))])
 
 
 def fender(L):
@@ -63,17 +104,93 @@ def fender(L):
     k = K.nearest(L['lamp_side'], A['FBL'])
     loop = mk.ring((side, GAP), (L['bonnet_tail'], GAP), (K.cut(L['cowl'], lo=0.60), FINE), (K.cut(L['belt'], lo=0.80, axis=2), REST), (L['door_front'], DOOR), (K.cut(L['arch_f'], lo=0.50, axis=1), ARCH),
                    (L['nose_joint'], GAP), (L['lamp_side'][:k + 1], LAMP), (L['lamp_top'], LAMP), (L['tip'], GAP))
-    return pk.panel(S.FENDER, B, loop)
+    crest = pk.snap(S.FENDER, S.SCO, n=8)
+    return pk.panel(S.FENDER, B, loop, creases=[seamed(S.FENDER, B, crest, (-0.007, 0.0, 0.007, 0.016))])
 
 
 def nose(L):
-    loop = mk.ring((mk.middle((0, 0.562, 2.379), (0, 0.397, 2.548), B, 1), CUT), (L['mouth'], ROLL), (L['blade_low'], LAMP), (L['blade_up'], LAMP), (L['tip'], GAP), (L['nose_top'], GAP))
+    loop = mk.ring((mk.middle((0, 0.562, 2.379), (0, 0.397, 2.548), B, 1), CUT), (L['mouth'], ROLL), (L['mouth_joint'], GAP), (L['blade_low'], LAMP), (L['blade_up'], LAMP), (L['tip'], GAP), (L['nose_top'], GAP))
     return pk.panel(B, B, loop)
 
 
 def door(L):
     loop = mk.ring((K.cut(L['belt'], hi=0.84, axis=2), REST), (L['door_rear'], DOOR), (K.cut(L['strip_f'], -0.46, -0.26, 2), CUT), (L['blade'], HEM), (K.cut(L['arch_f'], None, 0.56, 1)[-60:], ARCH), (L['door_front'], DOOR))
-    return pk.panel(S.DOOR, B, loop)
+    y = np.linspace(0.6120, 0.3560, 60)
+    crease = 0.712 + 0.458 * (0.492 - y)
+    foot = crease - S.where(lambda q: q * 1.45, lambda q: S.floor_of(y, crease - q), 0 * y, 0 * y + 0.06)
+    z = np.linspace(0.7450, -0.1200, 110)
+    low = S.where(lambda v: S.ledge_of(v, z), lambda v: S.floor_of(v, z), S.blade_y(z) + 0.020, 0 * z + 0.620)
+    line = lambda z, y: K.side_line(np.stack([z, y], 1), B, smooth=False)
+    k = S.floor_of(low, z) > 0.0030
+    return pk.panel(S.DOOR, B, loop, creases=[[line(crease, y)], [line(foot - 0.002, y)], [line(z[k], low[k])]])
 
 
-PARTS = {f.__name__: (lambda f: lambda soup, L: K.skinned(soup, f(L), f.__name__))(f) for f in (bonnet, fender, nose, door)}
+def corner(L):
+    """under the lamp, round the corner intake, back to the wheel"""
+    k = K.nearest(L['lamp_side'], A['FBL'])
+    loop = mk.ring((L['lamp_side'][k:], LAMP), (L['lamp_end'], LAMP), (L['mouth_joint'], GAP), (L['chin'], ROLL), (L['intake_in'], ROLL), (L['intake_top'], ROLL), (L['intake_out'], ROLL), (L['foot_f'], HEM),
+                   (np.vstack([L['foot_f'][-1:], K.cut(L['arch_f'], lo=1.60, axis=2)]), ARCH), (L['nose_joint'], GAP))
+    return pk.panel(B, B, loop)
+
+
+def quarter(L):
+    """from the door to the lamps, with the buttress that comes down from the roof's corner"""
+    top = int(np.argmax(L['arch_r'][:, 1]))
+    front, rear = L['arch_r'][:top + 1], K.cut(L['arch_r'][top:], lo=0.70, axis=1)
+    loop = mk.ring((L['door_rear'], DOOR), (K.cut(L['strip_f'], -0.560, -0.434, 2), CUT), (L['quarter_front'], ROLL), (L['quarter_low'], HEM), (np.vstack([front, rear]), ARCH), (L['strip_r'], REST), (L['tail_end'], ROLL),
+                   (L['deck_edge_q'], ROLL), (L['deck_side'], GAP), (L['engine_q'], ROLL), (L['prop_up'], REST), (L['prop_low'], ROLL), (L['channel'], ROLL))
+    return pk.panel(B, B, loop, [[(L['flap'], K.FLUSH)]])
+
+
+def flap(L):
+    return pk.panel(B, B, [(L['flap'], GAP)])
+
+
+def stern(L):
+    """behind the rear wheel and under the lamps: a concave field over a crease that comes down from the lamp's end"""
+    top = int(np.argmax(L['arch_r'][:, 1]))
+    loop = mk.ring((L['strip_r'], REST), (np.vstack([K.cut(L['arch_r'][top:], hi=0.80, axis=1), A['PLA']]), ARCH), (L['stern_low'], HEM), (L['stern_end'], HEM), (L['stern_top'], HEM))
+    return pk.panel(S.STERN, B, loop, creases=[seamed(S.STERN, B, K.cut(L['stern_crease'], lo=0.36), (-0.008, 0.0, 0.008))])
+
+
+def deck(L):
+    loop = mk.ring((mk.middle((0, 0.978, -2.086), (0, 0.966, -2.335), B, 'y'), CUT), (L['deck_edge'], ROLL), (L['deck_side'], GAP), (L['engine_r'], ROLL))
+    return pk.panel(B, B, loop)
+
+
+def fin(L):
+    """the hollow behind the black blade: a face that leans in and goes under the quarter's edge, a ledge under it"""
+    y = np.linspace(0.7000, 0.2935, 90)
+    back = pk.snap(S.FIN, K.side_line(np.stack([S.quarter_z(y) - 0.050, y], 1), B, smooth=False), n=14)
+    front, low = (pk.snap(S.FIN, L[k], n=8) for k in ('fin_front', 'fin_low'))
+    top = pk.snap(S.FIN, K.cut(L['strip_f'], -0.620, -0.418, 2) - [0, 0.006, 0], n=14)
+    loop = mk.ring((front, ROLL), (low, ROLL), (back, CUT), (top, CUT))
+    z = np.linspace(-0.2500, -0.8600, 70)
+    v = S.where(lambda v: S.sole_of(v, z), lambda v: S.face_of(v, z), S.fin_y(z), 0 * z + 0.60)
+    crease = pk.snap(S.FIN, K.side_line(np.stack([z, v], 1), B, smooth=False), n=14)
+    return pk.panel(S.FIN, B, loop, creases=[[crease]])
+
+
+def flank(L):
+    """the black parts under and behind the door: the blade with the front of the sill (it opens with the door), the sill behind the door's line"""
+    line = K.cut(L['shut'], -0.4140, 1.0700, 2)
+    front = pk.snap(S.SILL, fk_shift(L['blade'], 0.0030), n=6)
+    bottom, end = pk.snap(S.SILL, L['sill_low'], n=6), pk.snap(S.SILL, L['sill_front'], n=6)
+    line = pk.snap(S.SILL, line, n=6)
+    a = pk.panel(S.SILL, B, mk.ring((K.cut(L['strip_f'], -0.424, -0.280, 2), CUT), (front, HEM), (end, HEM), (line, DOOR)))
+    fin = np.vstack([L['fin_front'], L['fin_low'][1:]])
+    foot = np.vstack([L['fin_low'][-1:], K.side_line([(-0.8400, 0.2930), (-0.8800, 0.3000), (-0.9000, 0.1700)], B, smooth=False)])
+    low = pk.snap(S.SILL, K.side_line(np.stack([np.linspace(-0.9000, -0.5540, 40), np.linspace(0.1700, 0.1640, 40)], 1), B, smooth=False), n=6)
+    b = pk.panel(S.SILL, B, mk.ring((line, DOOR), (fin, HEM), (foot, CUT), (np.vstack([low, bottom[1:]]), HEM)))
+    return a, b
+
+
+def fk_shift(P, d):
+    """a line of the flank moved to its rear / lower side by d"""
+    t = unit(np.gradient(P, axis=0))
+    n = unit(np.cross(t, B.normal(P)))
+    s = np.where(n[:, 2:] - n[:, 1:2] * -1 > 0, -1.0, 1.0)
+    return P + n * s * d
+
+
+PARTS = {f.__name__: (lambda f: lambda soup, L: K.skinned(soup, f(L), f.__name__))(f) for f in (bonnet, fender, nose, door, corner, quarter, flap, stern, deck, fin)}

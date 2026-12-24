@@ -16,6 +16,7 @@ import os
 import numpy as np
 
 import meshkit as mk
+import surfkit as sk
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, 'fitdata', 'u9')
@@ -81,16 +82,82 @@ def _soft(a, b, k):
 
 def let_in(x, y, z):
     """the panel let into the door behind a crease that runs down from the strip: flush at the strip and at the blade, 5 cm deep at its lower front corner, a sloping ledge under it"""
-    crease = 0.712 + 0.458 * (0.492 - y)
-    q = crease - z
-    H = 0.057 * np.clip((z - 0.060) / 0.690, 0, 1.05)
-    floor = H * np.clip((0.622 - y) / 0.272, 0, 1.4)
-    wall = q * 1.45
-    ledge = (y - blade_y(z) - 0.024) * 0.60
-    side = (z - blade_z(np.clip(y, 0.33, 0.70)) - 0.030) * 0.30
-    d = _soft(_soft(floor, wall, 0.005), _soft(ledge, side, 0.010), 0.006)
+    q = 0.712 + 0.458 * (0.492 - y) - z                                     # how far behind the crease
+    d = _soft(_soft(floor_of(y, z), q * 1.45, 0.005), ledge_of(y, z), 0.006)
     return -np.maximum(d, 0) * (y < 0.66)
 
 
+def floor_of(y, z):
+    """the depth the let-in panel wants of its own accord"""
+    return 0.057 * np.clip((z - 0.060) / 0.690, 0, 1.05) * np.clip((0.622 - y) / 0.272, 0, 1.4)
+
+
+def ledge_of(y, z):
+    return _soft((y - blade_y(z) - 0.024) * 0.60, (z - blade_z(np.clip(y, 0.33, 0.70)) - 0.030) * 0.30, 0.010)
+
+
+# ---- the hollow behind the black blade: a face that leans in from its front edge and goes under the quarter's edge, a ledge under it
+FIN_FRONT = np.array([(-0.4200, 0.7010), (-0.4120, 0.6900), (-0.3480, 0.5910), (-0.2890, 0.5010), (-0.2300, 0.4120), (-0.2080, 0.3720), (-0.2060, 0.3510), (-0.2200, 0.3360), (-0.2520, 0.3290)])
+FIN_LOW = np.array([(-0.2520, 0.3290), (-0.4000, 0.3170), (-0.5690, 0.3075), (-0.7350, 0.2965), (-0.8300, 0.2930)])
+NTR = LINE['NTR']
+fin_z = table(np.c_[0 * FIN_FRONT[:7, 0], FIN_FRONT[:7, 1], FIN_FRONT[:7, 0]], 1, 2)
+fin_y = table(np.c_[0 * FIN_LOW[:, 0], FIN_LOW[:, 1], FIN_LOW[:, 0]], 2, 1)
+quarter_z = table(mk.fair(NTR, 0.04)[::6], 1, 2)
+
+
+def face_of(y, z):
+    return 0.097 * np.clip((fin_z(y) - z) / (fin_z(y) - quarter_z(y) + 0.060), 0, 1.3)
+
+
+def sole_of(y, z):
+    return (y - fin_y(z)) * 0.84
+
+
+def hollow(x, y, z):
+    return -np.maximum(_soft(face_of(y, z), sole_of(y, z), 0.008), 0)
+
+
+# ---- the sill: a groove under the blade, its lower lip a thin blade that stands out more and more towards the rear
+SHUT = np.array([(-0.4199, 0.7003), (-0.3804, 0.6533), (-0.2883, 0.5324), (-0.1960, 0.4179), (-0.1431, 0.3572), (-0.1033, 0.3234), (-0.0501, 0.2920), (0.0031, 0.2727), (0.0966, 0.2557), (0.2704, 0.2284), (0.5386, 0.1972), (0.8077, 0.1760), (1.0103, 0.1620), (1.1200, 0.1560)])
+groove_top = table(np.array([(0, 0.2616, -0.6905), (0, 0.2765, -0.5571), (0, 0.2835, -0.3971), (0, 0.2790, -0.1970), (0, 0.2620, -0.0400), (0, 0.2380, 0.1500), (0, 0.1990, 0.5386), (0, 0.1740, 0.8077), (0, 0.1500, 1.1000)]), 2, 1)
+groove_low = table(np.array([(0, 0.2180, -0.6309), (0, 0.2080, -0.4644), (0, 0.2030, 0.0695), (0, 0.1850, 0.5386), (0, 0.1640, 0.8077), (0, 0.1400, 1.1000)]), 2, 1)
+
+
+def sill(x, y, z):
+    w = 0.25 + 0.75 * smooth((0.62 - z) / 0.70)
+    a, b = groove_top(z), groove_low(z)
+    m = np.maximum(a - b, 0.004)
+    t = np.clip((a - y) / m, 0, 1)
+    d = -0.026 * w * smooth(t / 0.45) * (1 - smooth((t - 0.55) / 0.45))
+    return d + 0.009 * w * smooth((b - y + 0.008) / 0.020)
+
+
+# ---- the field between the rear lamps and the crease behind the wheel: flat to hollow over a crisp crease
+_TOP = np.vstack([[0.9000, 0.7880], [0.8700, 0.7660], [0.8100, 0.7490], LINE['WDU'][:-1, :2], AT['WIU'][:2]])
+_CREASE = np.vstack([[0.9200, 0.7900], [0.9200, 0.7700], [0.9170, 0.7200], mk.fair(LINE['WDC'][:-1], 0.04)[::3, :2], AT['WIU'][:2]])
+_FIELD = sk.Poly(np.vstack([_CREASE, _TOP[::-1]]))
+
+
+def field(x, y, z):
+    d = np.zeros(len(x))
+    k = np.flatnonzero((z < -1.85) & (x > 0.30) & (y > 0.56) & (y < 0.82))
+    if len(k):
+        P = np.stack([x[k], y[k]], 1)
+        a, b = (sk.to_segments(P, q[:-1], q[1:]) for q in (_CREASE, _TOP))
+        d[k] = np.where(_FIELD.sd(P[:, 0], P[:, 1]) < 0, np.maximum(_soft(_soft(0.50 * a, 0.34 * b, 0.012), 0.024 + 0 * a, 0.012), 0), 0.0)
+    return -d
+
+
 BONNET, FENDER, DOOR = BASE.with_folds(steps), BASE.with_folds(pocket), BASE.with_folds(let_in)
+FIN, SILL, STERN = BASE.with_folds(hollow), BASE.with_folds(sill), BASE.with_folds(field)
 BODY = BASE
+
+
+def where(f, g, lo, hi, n=26):
+    """for every place along a line the share of the way from lo to hi at which f grows over g (bisection): where two faces of a fold meet"""
+    a, b = np.array(lo, float), np.array(hi, float)
+    for _ in range(n):
+        m = 0.5 * (a + b)
+        up = f(m) > g(m)
+        a, b = np.where(up, a, m), np.where(up, m, b)
+    return 0.5 * (a + b)
