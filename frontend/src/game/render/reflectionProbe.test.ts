@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Game } from '../Game';
 import type { GameRenderer } from './RenderHost';
 import { captureProbe, followProbe, makeProbe, probeCut } from './reflectionProbe';
 
@@ -50,6 +51,17 @@ describe('the pictures of the surroundings', () => {
     car.x += 12;
     followProbe(car, pace);
     expect(t.take()).toBe(6);
+  });
+
+  it('are taken from the middle of the waiting room’s line-up too', () => {
+    const focus = new THREE.Vector3(40, 3, -7);
+    const game = Object.assign(Object.create(Game.prototype), {
+      phase: 'garage', lobby: {}, lobbyView: { focus }, drawnVehicles: [], lights: { shown: { on: true, at: new THREE.Vector3() } },
+    }) as Game;
+    game['followReflections']();
+    expect(t.take()).toBe(6);
+    expect(t.at[0].x).toBe(40);
+    expect(t.at[0].z).toBe(-7);
   });
 
   it('leave the shadow maps and the matrices as they were even if drawing one throws', () => {

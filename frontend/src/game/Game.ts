@@ -2177,7 +2177,8 @@ export class Game {
     const visual = own?.visual ?? (this.phase === 'garage' ? this.garageCar : this.replay?.cars[0]?.visual);
     reflectVehicles(visual?.root ?? null, this.drawnVehicles);
     this.lights.shown.on = !!visual;
-    if (!visual) return followProbe(null);
+    // (the waiting room: from the middle of its line-up, or the vehicles went on mirroring what the last one had round it)
+    if (!visual) return followProbe(this.lobby ? this.lobbyView.focus : null);
     // (the ground under its wheels, and about the middle of its body over it)
     _v.copy(visual.root.position).addScaledVector(_f.set(0, 1, 0).applyQuaternion(visual.root.quaternion), -visual.rideHeight);
     this.lights.shown.at.copy(_v);
