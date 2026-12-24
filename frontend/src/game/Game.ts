@@ -1678,6 +1678,8 @@ export class Game {
     if (!this.needs(this.raceVehicles(cfg), () => this.startRace(cfg))) return;
     this.clearRace();
     this.config = cfg;
+    // (a menu's keys are not the race's: R sorts the vehicles of the car select)
+    this.input.clearPressed();
     // online: everybody's place on the grid follows from the room alone, so every client agrees (net/grid.ts)
     const grid = cfg.online ? onlineGrid([{ slot: cfg.online.slot, carId: cfg.carId }, ...cfg.online.peers], this.track.startS, this.track.design.gridWidth) : null;
     const spot = grid?.get(cfg.online!.slot);
@@ -2065,6 +2067,7 @@ export class Game {
   setPaused(p: boolean) {
     this.paused = p;
     if (p) this.audio?.silenceDriving();
+    else this.input.clearPressed();
     if (this.audio) this.audio.sfx.gain.value = p ? 0 : 1;
   }
 
@@ -2292,6 +2295,9 @@ export class Game {
         this.player.input.brake = 0;
         this.player.input.steer = 0;
         this.player.input.handbrake = true;
+        // (a press belongs to the moment it is made in: an R kept from here put the car back at the green light)
+        this.input.menuPressed('reset');
+        if (this.input.menuPressed('horn')) this.audio?.horn('short');
       }
     }
     if (this.gunnery) this.gunFrame(dt);
