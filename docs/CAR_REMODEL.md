@@ -12,7 +12,7 @@
 
 - 走っているときのちらつき: `cd frontend && URL=http://127.0.0.1:4173/ MODELS=present,next node tools/car-flicker.cjs <id> <出力.jpg>`。
   カメラを 0.1° ずつ回した 8 枚から、同じ所を等倍で切って並べ、クルマ全体の「1 画素だけの点」を数える。
-  アップスケーリングを入れた時は `SET='{"upscale":true,"upscaleMode":"quality"}'`。R34 のものは `docs/visuals/cars/flicker-r34*.jpg`。
+  アップスケーリングを入れた時は `SET='{"upscale":true,"upscaleMode":"quality"}'`。できたものは `docs/visuals/cars/flicker-<id>*.jpg`。
 
 ## 作り方
 
@@ -23,6 +23,8 @@ Blender のスクリプトで、外板を 1 枚の式（符号付き距離）か
 | `surfkit.py` | 線（`Curve`・`through`・`rounded`）、断面の列（`Rows`）、面（`Body`: 符号付き距離・法線・レイ）、面を平らに開く座標（`Around`・`Globe`・`Squeezed` …） |
 | `panelkit.py` | 面をパネルに切る（`panel`: 合わせ目の幅・丸めた縁・折り返し）、部品の集まり（`Soup`）、Blender への書き出し（`emit`）、合わせ目の絵、空の見え方の焼き込み |
 | `fitkit.py` | 灯火・網・シール・メッキの縁・文字など、細かい部品の作り方 |
+| `skinkit.py` | 写真から読んだ線を面へ下ろす（`side_line`・`top_line` …）、パネル・ガラス（`pane`）・車輪・床・室内の決まった作り方 |
+| `nextkit.py` | 1 台を GLB にまとめる（`Car`・`main`）。色・灯火の絵・塗装の中の文字（`lettered`）もここで渡す |
 | `<id>_surface.py` | そのクルマの面と線。数字は寸法表と写真から |
 | `<id>_panels.py` / `_details.py` / `_running.py` / `_cabin.py` | 外板 / 灯火・ガラス・バンパーの中身 / 車輪・床下・排気 / 室内 |
 | `<id>_next.py` | 組み立て、材質、GLB への書き出し |
@@ -39,6 +41,8 @@ Blender のスクリプトで、外板を 1 枚の式（符号付き距離）か
 - 合わせ目は、すき間の底まで続く 1 本の座標で描く（`panelkit.seam_v`）。遠くでも線が途切れないため。
 - **1 画素より細い形に、それだけの法線や色を持たせない**（下の節）。
 - 新しいモデルの排気口は `render/tailpipes.ts` の `nextMouths`、車輪が上がれる高さは `render/rideClearance.ts` の `NEXT_ARCH` に、測って入れる。
+- 面を別の面で切り落とすときは `surfkit.capped`（効き始めをなだらかにする）。`np.where` で切り替えると、そこに段が残って映り込みが折れる。
+- 部品を作る前に、合わせ目の線どうしが閉じているかを先に見る。線が交わる所は `surfkit.meet` で両方を止める。
 - 参考写真は見て測るためだけに使い、写真も、写真の画素を含むものもコミットしない。出典は `docs/ASSETS.md`。
 
 ## 1 画素より細い形（合わせ目・ゴム・縁）
@@ -54,6 +58,9 @@ Blender のスクリプトで、外板を 1 枚の式（符号付き距離）か
 - 塗装の縁の下から黒い部品を 1 mm 以下だけのぞかせない。隠すなら縁の丸みの奥まで、見せるなら 8 mm 以上。
 - 低い板（ナンバーの枠、エンブレムの台、ゴムのビード）は、側面も上面の法線（`flat=True`、`bead` は高さ 4 mm 未満で自動）。
 - ほぼ水平に見える細い帯（フロントガラスの上のモール）は、両隣と同じように空を映す材質にする（`pane` の `top`）。
+- 線の太さが 4 mm より細い文字（S15 の「spec R」）は盛り上げず、塗装の絵の中に描く（`fitkit.decal` と `nextkit.lettered`）。
+- 合わせ目の絵は、すき間の中をほぼ黒、両側 1 cm ほどをなだらかに暗く。すき間の壁の上端だけは塗装と同じ明るさ（`panelkit.LIT`）:
+  斜めから見ると、画素の真ん中がその上端だけに当たって、黒い点の列になるため。
 - 面の折れ目は半径 10 mm 以上。鋭くすると、光った線が点線になる。
 - ドアミラーは `fitkit.Housing` / `add_housing`（外形と深さを渡すと、折れ目のない殻と鏡になる）。
 
