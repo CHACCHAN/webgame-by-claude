@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CAR_SPECS, gearChoice } from '../../game/vehicle/carSpecs';
 import { COURSES } from '../../game/track/courses';
+import { pieceOf } from '../../game/roam/stereo';
 import { useApp } from '../../store/app';
 import { roam, useRoam } from '../../store/roam';
 import { useSettings } from '../../store/settings';
@@ -11,7 +12,7 @@ import { FocusFrame, Hint, ScreenHead } from '../kit';
 import { CONDITIONS, ConditionsSelect } from '../screens/RaceSetup';
 import { sfx } from '../sfx';
 import { hoverSelect, useMenuInput } from '../useMenuInput';
-import { changeVehicle, closePanel, closeTown, openPanel } from './link';
+import { changeVehicle, closePanel, closeTown, openPanel, turnDial } from './link';
 import { TOWN_WORDS } from './RoamFlow';
 import { tell, useRoamUi } from './view';
 
@@ -21,7 +22,7 @@ let last = 0;
 
 export function RoamMenu({ touch }: { touch: boolean }) {
   const [i, setI] = useState(last), [leaving, setLeaving] = useState(false);
-  const { carId } = useApp(), full = useFullscreen(), autoShift = useSettings((s) => s.autoShift), time = useSettings((s) => s.timeOfDay);
+  const { carId } = useApp(), full = useFullscreen(), autoShift = useSettings((s) => s.autoShift), time = useSettings((s) => s.timeOfDay), piece = pieceOf(useSettings((s) => s.stereo));
   const status = useRoam((s) => s.status), code = useRoam((s) => s.code), n = useRoam((s) => s.members.length), battle = useRoam((s) => s.battle), self = useRoam((s) => s.selfId), accepts = useRoamUi((s) => s.accepts);
   const racing = !!battle && battle.status === 'racing' && !!battle.racers.find((r) => r.id === self && r.finish_ms === null && !r.retired);
   const gears = () => {
@@ -39,7 +40,7 @@ export function RoamMenu({ touch }: { touch: boolean }) {
     if (racing && !leaving) return setLeaving(true);
     void closeTown();
   };
-  const rows: { id: string; jp: string; now?: string; act: () => void; turns?: boolean }[] = [
+  const rows: { id: string; jp: string; now?: string; act: (step: 1 | -1) => void; turns?: boolean }[] = [
     { id: 'go', jp: '走行に戻る', act: closePanel },
     { id: 'map', jp: '地図を開く', act: () => openPanel('map') },
     ...(racing
@@ -50,21 +51,22 @@ export function RoamMenu({ touch }: { touch: boolean }) {
         ]),
     ...(gearChoice(CAR_SPECS[carId]) ? [{ id: 'gears', jp: '変速', now: autoShift ? 'AT（自動）' : 'MT（手動）', act: gears, turns: true }] : []),
     ...(status === 'online' && !racing ? [{ id: 'code', jp: '別の街へ移る', now: `いまの街 ${code}`, act: () => openPanel('code') }] : []),
+    { id: 'stereo', jp: 'カーラジオ', now: piece.jp, act: turnDial, turns: true },
     { id: 'accepts', jp: '対戦の申し込み', now: accepts ? '受け付ける' : '受け付けない', act: open, turns: true },
     { id: 'keys', jp: '操作方法', act: () => openPanel('keys') },
     ...(fullscreenSupported() ? [{ id: 'full', jp: '全画面表示', now: full ? 'オン' : 'オフ', act: toggleFullscreen, turns: true }] : []),
     { id: 'quit', jp: leaving ? '対戦を棄権して街を出る' : '街を出る', act: quit },
   ];
   const at = Math.min(i, rows.length - 1);
-  const run = (k: number) => {
+  const run = (k: number, step: 1 | -1 = 1) => {
     last = rows[k].id === 'go' || rows[k].id === 'quit' || rows[k].id === 'retire' ? 0 : k;
     (rows[k].turns ? sfx.tab : sfx.confirm)();
-    rows[k].act();
+    rows[k].act(step);
   };
   useMenuInput((a) => {
     if (a === 'up') { setI((at + rows.length - 1) % rows.length); setLeaving(false); sfx.move(); }
     if (a === 'down') { setI((at + 1) % rows.length); setLeaving(false); sfx.move(); }
-    if ((a === 'left' || a === 'right') && rows[at].turns) run(at);
+    if ((a === 'left' || a === 'right') && rows[at].turns) run(at, a === 'left' ? -1 : 1);
     if (a === 'confirm') run(at);
     if (a === 'back') { sfx.back(); closePanel(); }
   });
@@ -164,6 +166,7 @@ const OWN: readonly ControlRow[] = [
   ['申し込みを受ける / 断る', 'Y / N', '十字キー→ / ←', 'カードのボタン'],
   ['地図・目的地', 'M', '十字キー→', '左上の地図'],
   ['定型文で話す', 'T', '十字キー←', '定型文'],
+  ['カーラジオの次の曲', 'J', '十字キー↑', 'メニュー'],
   ['メニュー', 'Esc / P', 'Start', '右上 II'],
 ];
 

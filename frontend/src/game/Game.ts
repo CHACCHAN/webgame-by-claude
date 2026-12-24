@@ -455,6 +455,8 @@ export class Game {
    */
   roam: RoamDrive | null = null;
   readonly roamMemory = new RoamMemory();
+  /** the free mode's car stereo (`tune`), and whether a battle's music plays instead of it */
+  private readonly stereo = { track: null as string | null, battle: false };
   roamNet: RoamNet | null = null;
   roamClock = { serverNow: () => Date.now(), toLocal: (ms: number) => ms - Date.now() + performance.now() };
   private lineSeq = 0;
@@ -1776,10 +1778,23 @@ export class Game {
     this.paused = false;
     void this.precompile();
     if (this.audio) {
-      this.audio.stopMusic(1.5);
+      this.cruise();
       this.audio.engine('player', spec);
     }
     this.setPhase('roam');
+  }
+
+  /** The free mode's car stereo (`roam/stereo.ts`; null: off). In a battle it waits until that is over. */
+  tune(track: string | null) {
+    this.stereo.track = track;
+    if (this.phase === 'roam' && !this.stereo.battle) this.cruise();
+  }
+
+  /** what is heard while one drives about: the stereo's piece, or only the town */
+  private cruise() {
+    this.stereo.battle = false;
+    if (this.stereo.track) void this.audio?.playMusic(this.stereo.track);
+    else this.audio?.stopMusic(1.5);
   }
 
   /** what the free mode has of the game (`RoamStage`) */
@@ -1803,7 +1818,11 @@ export class Game {
       timeScale: () => this.timeScale,
       serverNow: () => this.roamClock.serverNow(),
       toLocal: (ms) => this.roamClock.toLocal(ms),
-      music: (battle) => void (battle ? this.audio?.playMusic('bgm_rival', { fallback: this.course.music }) : this.audio?.stopMusic(1.5)),
+      music: (battle) => {
+        if (!battle) return this.cruise();
+        this.stereo.battle = true;
+        void this.audio?.playMusic('bgm_rival', { fallback: this.course.music });
+      },
     };
   }
 
