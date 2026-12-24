@@ -37,8 +37,10 @@ describe('what the instruments are told of the vehicle', () => {
     fillDrive(d, sim('hayate', {}, { forwardSpeed: 20 }), 0, SEEN);
     expect(d.trip).toBeCloseTo(40, 6);
     expect(d.time).toBeCloseTo(2, 6);
+    // (a number of its own for every start: the levers of a touch screen go to rest by it)
+    expect(d.start).toBe(0);
     restartDrive(d);
-    expect([d.trip, d.time, d.gLong, d.gLat]).toEqual([0, 0, 0, 0]);
+    expect([d.trip, d.time, d.gLong, d.gLat, d.start]).toEqual([0, 0, 0, 0, 1]);
   });
 
   it('shows the acceleration, but not a vehicle put back on the road as one', () => {

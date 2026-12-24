@@ -1,4 +1,5 @@
 import type { RoamBattle, RoamChallenge, RoamMember, RoamWorld } from '../../api/roam';
+import { withKnownVehicles } from '../vehicle/carSpecs';
 
 /** What a piece of news on the channel is about (App\Services\RoamStreet lists them), one key per thing. */
 type News = { rev: number; key: string; value: RoamMember | RoamChallenge | RoamBattle | null };
@@ -44,7 +45,7 @@ export class WorldBook {
     if (this.base && this.base.code === world.code && world.rev < this.base.rev) return false;
     // (another world's numbers are its own; its news cannot have been heard before its answer)
     this.news = this.base?.code === world.code ? this.news.filter((n) => n.rev > world.rev) : [];
-    this.base = world;
+    this.base = { ...world, members: withKnownVehicles(world.members), battles: world.battles.map(known) };
     this.build();
     return true;
   }
@@ -74,13 +75,15 @@ export class WorldBook {
   }
 }
 
+const known = (b: RoamBattle): RoamBattle => ({ ...b, racers: withKnownVehicles(b.racers) });
+
 /** The news as the server sends it, or null. (Only the server speaks on these names: a client's are `client-…`.) */
 function read(name: string, data: unknown): News | null {
   const d = data as { rev?: number; member?: RoamMember; id?: number; challenge?: RoamChallenge; battle?: RoamBattle } | null;
   if (typeof d?.rev !== 'number') return null;
-  if (name === 'roam.member' && d.member) return { rev: d.rev, key: `m${d.member.id}`, value: d.member };
+  if (name === 'roam.member' && d.member) return { rev: d.rev, key: `m${d.member.id}`, value: withKnownVehicles([d.member])[0] };
   if (name === 'roam.left' && d.id) return { rev: d.rev, key: `m${d.id}`, value: null };
   if (name === 'roam.challenge' && d.challenge) return { rev: d.rev, key: `c${d.challenge.id}`, value: d.challenge };
-  if (name === 'roam.battle' && d.battle) return { rev: d.rev, key: `b${d.battle.id}`, value: d.battle };
+  if (name === 'roam.battle' && d.battle) return { rev: d.rev, key: `b${d.battle.id}`, value: known(d.battle) };
   return null;
 }

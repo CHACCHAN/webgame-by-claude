@@ -54,7 +54,9 @@ export async function openCity(base: string, small = false): Promise<CityFiles> 
   const [pictures, far, roads] = await Promise.all([
     drawn,
     fetch(`${base}/far.bin${v}`).then(unzip).then(decodeFar),
-    fetch(`${base}/roads.bin${v}`).then((r) => (r.ok && !r.headers.get('content-type')?.includes('text/html') ? unzip(r).then(decodeRoads) : null)).catch(() => null),
+    // (null only where there is no such file. A request that failed stops the loading: without its streets a town has no
+    // map, no way to anywhere, no signals, traffic or battles, and nobody would say so)
+    fetch(`${base}/roads.bin${v}`).then((r) => (r.status === 404 || (r.ok && r.headers.get('content-type')?.includes('text/html')) ? null : unzip(r).then(decodeRoads))),
   ]);
   return { base, index, far, roads, pictures };
 }
@@ -193,18 +195,21 @@ export class City {
     this.onCovers(this.scenery.covers, this.scenery.lamps);
   }
 
-  /** everything within `r` of a place there (the loading screen waits for it) */
+  /** everything within `r` of a place there (the loading screen waits for it, and shows what is thrown) */
   async gather(x: number, z: number, r: number, progress?: (share: number) => void) {
     const eye = new THREE.Vector3(x, this.terrain.heightAt(x, z), z);
-    let there = false;
-    const life = this.life.gather(x, z);
+    // (what could not be had counts as there and is asked for again after 5 s, `CityStream.missing`: once more for the ground at the place itself)
+    let there = false, more = 200;
+    const life = this.life.gather(x, z), bare = () => this.physics.heightAt(x, z) === null;
     void this.stream.whole(x, z, r).then(() => (there = true));
-    while (!there) {
+    while (!there || (bare() && more-- > 0)) {
+      if (this.stream.failed) throw new Error('街を建てるプログラムがありません。ゲームが更新されたときは、ページを読み込み直してください');
       this.stream.update(eye, eye, 60e6);
       const [left, all] = this.stream.progress(x, z, r);
       progress?.(all ? 1 - left / all : 1);
       await new Promise((r2) => setTimeout(r2, 30));
     }
+    if (bare()) throw new Error('地面と建物が届きませんでした');
     await life;
     this.settle(eye);
   }

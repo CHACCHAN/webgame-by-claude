@@ -73,6 +73,8 @@ helm -n touge rollback touge-nocturne <REVISION>
 kubectl -n touge rollout status deploy/touge-nocturne
 ```
 
+> **注意**: 街のデータ（`/city/`）は Cloudflare のエッジにも 7 日残ります。ロールバックしたら `/city/` のキャッシュを消してください。
+>
 > **注意**: DB に破壊的なマイグレーションが含まれていた場合は、コードのロールバックに加えてセクション 4 の DB リストア手順で更新前バックアップを復元してください。
 
 ---

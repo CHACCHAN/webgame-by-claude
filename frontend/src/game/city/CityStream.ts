@@ -122,6 +122,8 @@ export class CityStream {
   /** which light the workers know: tiles asked for before it changed get their shade again */
   private aim = 0;
   readonly stats = { jobs: 0, ms: 0, worst: 0, shown: 0, dropped: 0, errors: '' };
+  /** a worker does not run (its script is gone since the page was opened, or the browser cannot): its sheets never come */
+  failed = false;
   /** called when a tile has come or goes (the physics, the furniture) */
   onNear: ((t: Near) => void) | null = null;
   onDrop: ((t: Near) => void) | null = null;
@@ -145,7 +147,7 @@ export class CityStream {
       const w = new Worker(new URL('./city.worker.ts', import.meta.url), { type: 'module' });
       w.postMessage(this.hello);
       w.onmessage = (e: MessageEvent<Answer>) => this.take(e.data);
-      w.onerror = (e) => (this.stats.errors = e.message || 'worker failed');
+      w.onerror = (e) => ((this.stats.errors = e.message || 'worker failed'), (this.failed = true));
       this.workers.push(w);
       this.busy.push(0);
     }

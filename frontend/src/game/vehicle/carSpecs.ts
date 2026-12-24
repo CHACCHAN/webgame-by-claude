@@ -514,6 +514,17 @@ export const vehiclesFor = (courseId: string): CarId[] => VEHICLE_ORDER.filter((
 /** what a player may drive in the free mode: whatever runs on every course, i.e. no fighters (the server's rule is `App\Support\Vehicles::inCity`) */
 export const roamVehicles = (): CarId[] => VEHICLE_ORDER.filter((id) => !CAR_SPECS[id].jet);
 
+/**
+ * The others in a room or a street scene, each in a vehicle this page has. Pages stay open over a deploy, and somebody
+ * who has loaded the game since may drive one that is new: here it is a plain car, until this page is loaded again
+ * (without figures for it the picture stopped as soon as it was to be drawn). Whatever comes from the server goes
+ * through this once.
+ */
+export function withKnownVehicles<T extends { car_id: CarId }>(of: T[]): T[] {
+  const known = (m: T) => Object.hasOwn(CAR_SPECS, m.car_id);
+  return of.every(known) ? of : of.map((m) => (known(m) ? m : { ...m, car_id: 'hayate' }));
+}
+
 /** one fixed ratio (trains, the cockroach, electric cars, the fighters, the 10式's HMT) */
 export const singleRatio = (spec: CarSpec) => spec.gears.length === 1;
 

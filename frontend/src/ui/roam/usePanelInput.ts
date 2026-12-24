@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { padInHand } from '../../game/input/pads';
 import { noteInput } from '../inputDevice';
 
 export type PanelAction = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | `digit${number}`;
@@ -29,7 +30,7 @@ export function usePanelInput(handler: (a: PanelAction) => void) {
     let raf = 0, was: boolean[] | null = null, since = 0;
     const poll = () => {
       raf = requestAnimationFrame(poll);
-      const pad = Array.from(navigator.getGamepads?.() ?? []).find((p) => p?.connected);
+      const pad = padInHand();
       if (!pad) return;
       const now = performance.now(), on = PAD.map(([b]) => !!pad.buttons[b]?.pressed);
       if (was) on.forEach((held, k) => {

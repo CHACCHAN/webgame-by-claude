@@ -30,8 +30,13 @@ export function fixInterleavedDispose(renderer: WebGPURenderer) {
 }
 
 type BuiltShader = { usedTimes: number };
-type NodeManager = { get(o: object): { nodeBuilderState?: BuiltShader }; delete(o: object): unknown };
-type RenderObjectLike = { isRenderObject?: boolean; object?: THREE.Object3D & { count?: number; isBatchedMesh?: boolean }; geometry?: THREE.BufferGeometry };
+type NodeManager = {
+  get(o: object): { nodeBuilderState?: BuiltShader };
+  delete(o: object): unknown;
+  getForRenderCacheKey(o: object): number;
+  nodeBuilderCache: Map<number, BuiltShader>;
+};
+type RenderObjectLike = { isRenderObject?: boolean; object?: THREE.Object3D & { count?: number; isBatchedMesh?: boolean; material?: THREE.Material | THREE.Material[] }; geometry?: THREE.BufferGeometry };
 type Pipelines = { _releasePipeline?: (p: unknown) => void; _releaseProgram?: (p: unknown) => void };
 
 type UniformSpan = { start: number; count: number };
@@ -119,27 +124,52 @@ export function prepareBindings(renderer: WebGPURenderer) {
  * time a car was shown and at every race start). One use that never ends keeps them; the GPU's pipelines and shader
  * modules likewise. What can pile up is bounded by the shapes of material the game has: shaders whose key names
  * one object (an `InstancedMesh`, morph targets) are left to three.js, or every course's trees would stay.
+ *
+ * A material with nodes made for one world (a uniform of its own, a texture drawn for it) is a shape of its own as
+ * well, a node being part of the key by its id: once that world is gone nothing finds its shaders again, and through
+ * their nodes and bindings they held all of it (the free mode's town: some 60 MB of arrays left behind per stay).
+ * Whoever throws such materials away says so with `forgetShaders`.
  */
 export function keepShaders(renderer: WebGPURenderer) {
   const inner = renderer as unknown as { _nodes?: NodeManager; _pipelines?: Pipelines };
   const nodes = inner._nodes;
   if (nodes && typeof nodes.delete === 'function' && typeof nodes.get === 'function') {
     const drop = nodes.delete.bind(nodes);
+    /** the shaders our use keeps: their place in three.js' cache and the material (its uuid) they were kept for */
+    const kept = new Map<BuiltShader, { key: number; material?: string }>();
     nodes.delete = (o: object) => {
       const ro = o as RenderObjectLike;
       if (ro.isRenderObject && ro.object) {
         const own = (ro.object as THREE.InstancedMesh).isInstancedMesh || (ro.object.count ?? 1) > 1 || ro.object.isBatchedMesh || Object.keys(ro.geometry?.morphAttributes ?? {}).length > 0;
         const state = nodes.get(o).nodeBuilderState;
-        if (!own && state && state.usedTimes === 1) state.usedTimes++;
+        if (!own && state && state.usedTimes === 1) {
+          state.usedTimes++;
+          // (the object's own material: in a shadow map it is drawn with the light's)
+          kept.set(state, { key: nodes.getForRenderCacheKey(o), material: [ro.object.material].flat()[0]?.uuid });
+        }
       }
       return drop(o);
     };
+    forgetting.set(renderer, (gone) => {
+      for (const [state, { key, material }] of kept) {
+        if (material === undefined || !gone.has(material)) continue;
+        kept.delete(state);
+        if (--state.usedTimes === 0) nodes.nodeBuilderCache.delete(key);
+      }
+    });
   }
   const pipelines = inner._pipelines;
   if (pipelines?._releasePipeline && pipelines._releaseProgram) {
     pipelines._releasePipeline = () => {};
     pipelines._releaseProgram = () => {};
   }
+}
+
+const forgetting = new WeakMap<WebGPURenderer, (gone: Set<string>) => void>();
+
+/** These materials are gone for good (disposed) and nothing like them comes again: their shaders are not kept. */
+export function forgetShaders(renderer: WebGPURenderer, materials: Iterable<THREE.Material>) {
+  forgetting.get(renderer)?.(new Set(Array.from(materials, (m) => m.uuid)));
 }
 
 type ShadowNodes = { version: number; colorNode: unknown; depthNode: unknown; positionNode: unknown };

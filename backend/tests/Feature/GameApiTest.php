@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Player;
 use App\Models\Run;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class GameApiTest extends TestCase
@@ -53,6 +54,45 @@ class GameApiTest extends TestCase
         $this->withToken($token)->getJson('/api/players/me')->assertOk()->assertJsonPath('name', '峠の走り屋');
         $this->withToken($token)->patchJson('/api/players/me', ['name' => 'Renamed'])->assertOk();
         $this->withToken('bogus')->getJson('/api/players/me')->assertUnauthorized();
+    }
+
+    public function test_a_players_limit_is_their_own_not_their_addresss(): void
+    {
+        $ask = fn (string $token): int => $this->withToken($token)->getJson('/api/rooms/ZZZZ')->status();
+        $a = $this->register('A');
+        for ($n = 0; $n < 240; $n++) {
+            $this->assertSame(404, $ask($a));
+        }
+        $this->assertSame(429, $ask($a));
+        // the others behind the same router (or of the same mobile network) go on, up to what no house full of players
+        // needs: anybody can be many guests
+        foreach (['B', 'C', 'D', 'E'] as $name) {
+            $token = $this->register($name);
+            for ($n = 0; $n < 240; $n++) {
+                $this->assertSame(404, $ask($token), $name);
+            }
+        }
+        $this->assertSame(429, $ask($this->register('F')));
+    }
+
+    public function test_a_limit_counts_nothing_but_its_own_requests(): void
+    {
+        // (saves, runs, reports and logins of the others in the house are no reason to turn a new guest away)
+        for ($n = 0; $n < 10; $n++) {
+            $this->postJson('/api/auth/logout', [], ['X-Touge-Client' => '1'])->assertOk();
+        }
+        for ($n = 0; $n < 10; $n++) {
+            $this->register();
+        }
+        $this->postJson('/api/players', ['name' => 'Driver'])->assertTooManyRequests();
+    }
+
+    public function test_what_the_limits_counted_for_visitors_of_before_goes(): void
+    {
+        $row = fn (string $key, int $in) => ['key' => $key, 'value' => 'i:3;', 'expiration' => now()->getTimestamp() + $in];
+        DB::table('cache')->insert([$row('somebody-of-last-week', -7 * 86_400), $row('somebody-of-last-week:timer', -7 * 86_400), $row('somebody-now', 40)]);
+        $this->postJson('/api/players', ['name' => 'Next'])->assertCreated();
+        $this->assertSame(['somebody-now'], DB::table('cache')->pluck('key')->all());
     }
 
     public function test_rejects_invalid_names(): void
