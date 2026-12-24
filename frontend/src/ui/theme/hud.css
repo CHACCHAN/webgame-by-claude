@@ -12,7 +12,8 @@
 .hud-clock { position: relative; isolation: isolate; min-width: 15.5rem; padding: 0.3rem 1.6rem 0.55rem 0.9rem; }
 .hud-clock::before { content: ''; position: absolute; inset: 0; z-index: -1; border-left: 3px solid var(--cyan); background: linear-gradient(90deg, rgb(var(--c-void) / 0.66), rgb(var(--c-void) / 0.36) 68%, rgb(var(--c-void) / 0)); }
 .hud-label { font-stretch: var(--w-norm); font-weight: 500; font-size: var(--fs-xs); letter-spacing: 0.34em; color: var(--cyan); }
-.hud-time { font-stretch: var(--w-tight); font-weight: 700; font-size: 3.4rem; line-height: 1; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+/* (it changes every frame: its layout is its own) */
+.hud-time { contain: size layout style; height: 1em; font-stretch: var(--w-tight); font-weight: 700; font-size: 3.4rem; line-height: 1; letter-spacing: 0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* the way along the course, with the sector lines */
 .hud-prog { position: relative; height: 4px; margin-top: 0.5rem; background: rgb(var(--c-steel) / 0.32); }
 .hud-prog i { position: absolute; inset: 0; background: var(--cyan); transform-origin: left; transform: scaleX(0); }
@@ -126,49 +127,21 @@
 .start-guide.pad .k-pad { display: inline-flex; }
 
 /* ------------------------------------------------------------- drift score */
-.drift { position: absolute; right: 2.4vw; bottom: calc(2.4vh + 13.5rem); display: grid; justify-items: end; opacity: 0; transition: opacity 0.25s linear; }
+.drift { position: absolute; right: 2.4vw; bottom: calc(2.4vh + 15.6rem); display: grid; justify-items: end; opacity: 0; transition: opacity 0.25s linear; }
 .drift.show { opacity: 1; }
 .drift span { font-weight: 600; font-size: var(--fs-s); letter-spacing: 0.4em; color: var(--cyan); }
 .drift b { font-stretch: var(--w-tight); font-weight: 800; font-size: 3.2rem; line-height: 1; font-variant-numeric: tabular-nums; }
 .drift small { font-stretch: var(--w-norm); font-size: var(--fs-xs); letter-spacing: 0.2em; color: var(--text-2); }
 .drift i { font-style: normal; font-variant-numeric: tabular-nums; }
 
-/* ------------------------------------------------------------- bottom right: revs, gear, speed
-   The cluster is its own container: every size inside is a share of its width (cqw), so the phone's narrower
-   cluster is the same drawing. */
-.hud-br { position: absolute; right: 2.2vw; bottom: 2.4vh; width: 25rem; container-type: inline-size; isolation: isolate; }
-.hud-br::before { content: ''; position: absolute; inset: 6% -7% -9% -7%; z-index: -1; background: radial-gradient(ellipse at 50% 60%, rgb(var(--c-void) / 0.66), rgb(var(--c-void) / 0.3) 48%, rgb(var(--c-void) / 0) 72%); }
-.tach { display: block; width: 100%; height: auto; overflow: visible; }
-/* the band: a dark bed, the unlit segments, the lit part over them, then the cuts between the segments */
-.tach-bg { fill: none; stroke: rgb(var(--c-void) / 0.78); stroke-width: 17; }
-.tach-off { fill: none; stroke: rgb(var(--c-steel) / 0.34); stroke-width: 13; }
-.tach-fill { fill: none; stroke: var(--cyan); stroke-width: 13; stroke-dasharray: 100; stroke-dashoffset: 100; }
-.tach-comb { fill: none; stroke: rgb(var(--c-void)); stroke-width: 17; stroke-dasharray: 0.55 1.95; }
-.tach-red { fill: none; stroke: var(--magenta); stroke-width: 3; }
-.tick { stroke: rgb(var(--c-text) / 0.85); stroke-width: 1.4; }
-.tick-label { fill: var(--text); font-family: var(--font-display); font-stretch: var(--w-norm); font-weight: 600; font-size: 9px; text-anchor: middle; paint-order: stroke; stroke: rgb(var(--c-void) / 0.85); stroke-width: 2.4px; }
-.red .tick { stroke: var(--magenta); }
-.red .tick-label { fill: var(--magenta); }
-.tach-shift { fill: var(--text); }
-/* the shift point: just before the red the band and the gear turn hot */
-.hud-br.hot .tach-fill { stroke: var(--magenta); }
-.hud-br.hot .tach-shift { fill: var(--magenta); }
-.speedo { display: flex; align-items: flex-end; justify-content: center; gap: 4cqw; margin-top: -1.5cqw; }
-.gear-box { display: grid; justify-items: center; gap: 0.6cqw; padding-bottom: 1cqw; }
-.gear-box small, .boost small { font-stretch: var(--w-norm); font-weight: 500; font-size: max(8px, 2.6cqw); letter-spacing: 0.3em; padding-left: 0.3em; color: var(--cyan); }
-.gear { width: 13cqw; height: 15cqw; display: grid; place-items: center; font-stretch: var(--w-tight); font-weight: 800; font-size: 13cqw; line-height: 1; border: 1px solid var(--line-hot); background: rgb(var(--c-ink) / 0.62);
-  clip-path: polygon(2cqw 0, 100% 0, 100% calc(100% - 2cqw), calc(100% - 2cqw) 100%, 0 100%, 0 2cqw); }
-.hud-br.hot .gear { color: var(--void); text-shadow: none; background: var(--magenta); border-color: var(--magenta); animation: kf-blink 0.16s steps(2) infinite; }
-.gear.wide { font-size: 7.6cqw; }
-.gear.ab { color: var(--amber); border-color: var(--amber); }
-.speed-box { display: flex; align-items: baseline; gap: 1.6cqw; }
-.speed { min-width: 1.32em; font-stretch: var(--w-tight); font-weight: 800; font-size: 25cqw; line-height: 0.86; text-align: right; font-variant-numeric: tabular-nums; }
-.speed.wide { font-size: 19cqw; line-height: 1.1; }
-.unit { font-stretch: var(--w-norm); font-weight: 500; font-size: max(9px, 3.6cqw); letter-spacing: 0.12em; color: var(--text-2); }
-.boost { width: 15cqw; display: grid; gap: 1cqw; padding-bottom: 2.4cqw; }
-.boost small { color: var(--text-2); letter-spacing: 0.22em; padding: 0; }
-.boost > div { height: max(3px, 1.5cqw); background: var(--well); outline: 1px solid var(--line); overflow: hidden; }
-.boost > div > div { height: 100%; background: var(--cyan); transform-origin: left; transform: scaleX(0); }
+/* ------------------------------------------------------------- bottom right: the vehicle's own instruments
+   (hud/meters: a cluster keeps its board's proportions at any width, meters.css). A desk or a cockpit is a low, wide
+   strip; none reaches higher than a quarter of the screen */
+.hud-br { position: absolute; right: 2.2vw; bottom: 2.4vh; width: 27.5rem; isolation: isolate; }
+.hud-br.vc-train, .hud-br.vc-jet { width: 38.75rem; }
+.hud-br.vc-tank { width: 31.25rem; }
+/* the shade a panel throws on the scene behind it */
+.hud-br::before { content: ''; position: absolute; inset: -4% -4% -9%; z-index: -1; background: radial-gradient(closest-side, rgb(var(--c-void) / 0.6) 62%, rgb(var(--c-void) / 0)); }
 
 /* ------------------------------------------------------------- the grid: the instruments power on (Hud.tsx sets
    `.power-up` once per start) */
@@ -176,11 +149,7 @@
 .hud.power-up .hud-tr { animation: var(--kf-flicker) 0.7s 0.15s linear both; }
 .hud.power-up .hud-br { animation: var(--kf-flicker) 0.8s 0.3s linear both; }
 .hud.power-up .hud-tc { animation: var(--kf-drop) 0.5s 0.45s var(--e-out) both; }
-/* the band sweeps to the red and back (an animation overrides the dash offset the frame loop writes; it must not
-   keep its last frame, or the band would stay empty) */
-.hud.power-up .tach-fill { animation: tach-sweep 1.3s 0.35s var(--e-inout) backwards; }
-.motion-off .hud.power-up .tach-fill { animation: none; }
-@keyframes tach-sweep { 0% { stroke-dashoffset: 100; } 55% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 100; } }
+/* (the needles' sweep and the lamps' check are the cluster's own: VehicleCluster) */
 
 /* ------------------------------------------------------------- pause */
 .pause { z-index: 10; display: grid; place-content: center; justify-items: center; gap: 0.9rem; background: var(--veil); }
@@ -191,24 +160,59 @@
   text-shadow: 0.04em 0 0 rgb(var(--c-cyan) / 0.8), -0.04em 0 0 rgb(var(--c-magenta) / 0.8); }
 .pause-sub { margin: 0.4rem 0 1rem; text-align: center; font-size: var(--fs-s); letter-spacing: 0.2em; color: var(--muted); }
 
-/* ------------------------------------------------------------- touch controls (hud/TouchControls.tsx) */
+/* ------------------------------------------------------------- touch controls (hud/TouchControls.tsx): the steering
+   pad on the left, pedals or a lever on the right, the cluster between them. What each takes: --pad-w × --pad-h, one
+   pedal's --ped-w, everything on the right --ctl-w, a lever's --lever-h (up to the map) */
+.touch .overlay { --side-l: max(14px, env(safe-area-inset-left)); --side-r: max(14px, env(safe-area-inset-right)); --foot: max(14px, env(safe-area-inset-bottom));
+  --pad-w: min(38vw, 330px); --pad-h: min(36vh, 170px); --ped-w: min(15vw, 120px); --ctl-w: calc(2 * var(--ped-w) + 8px); --lever-h: min(100vh - 176px, 300px); --over-h: clamp(46px, 13vh, 60px); }
+/* (MT: two shift buttons left of the pedals; a narrow phone gives them their room from the pad and the pedals) */
+.touch .overlay:has(.tc-shift) { --ctl-w: calc(2 * var(--ped-w) + 72px); }
+@media (max-width: 760px) { .touch .overlay:has(.tc-shift) { --pad-w: 33vw; --ped-w: 12.6vw; } }
+/* (a lever that stands upright alone is as wide as its drawing and a thumb's margin) */
+.touch .overlay:has(.tc-lever.tee) { --ctl-w: calc(var(--lever-h) * 0.8 + 14px); }
 .touch-controls { position: absolute; inset: 0; z-index: 5; }
 .overlay > .touch-controls { pointer-events: none; }
 .touch-controls > * { position: absolute; pointer-events: auto; touch-action: none; }
 .tc-top { top: max(10px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: flex; gap: 6px; }
-.tc-btn { --c: 6px; --tex: none; --fill: rgb(var(--c-ink) / 0.55); min-width: 54px; min-height: 44px; padding: 0 12px; display: grid; place-items: center; font-family: var(--font-display); font-stretch: var(--w-norm); font-weight: 600; font-size: 15px; color: var(--text); }
+.tc-btn { --c: 6px; --tex: none; --fill: rgb(var(--c-ink) / 0.55); position: relative; min-width: 54px; min-height: 44px; padding: 0 12px; display: grid; place-items: center; font-family: var(--font-display); font-stretch: var(--w-norm); font-weight: 600; font-size: 15px; color: var(--text); }
 .tc-btn:active { --edge: var(--cyan); --fill: rgb(var(--c-cyan) / 0.4); }
-.tc-steer { left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); width: min(38vw, 330px); height: min(36vh, 170px); display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.tc-half, .tc-pedal { --c: var(--cut-m); --tex: none; --fill: rgb(var(--c-ink) / 0.36); display: grid; place-items: center; color: rgb(var(--c-text) / 0.7); }
-.tc-half { font-size: 26px; pointer-events: none; }
-.tc-half.on, .tc-pedal.on { --edge: var(--cyan); --fill: rgb(var(--c-cyan) / 0.36); color: var(--text); }
-.tc-pedals { right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: 8px; }
+.tc-steer { left: var(--side-l); bottom: var(--foot); width: var(--pad-w); height: var(--pad-h); display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tc-half, .tc-pedal, .tc-lever { --c: var(--cut-m); --tex: none; --fill: rgb(var(--c-ink) / 0.4); position: relative; display: grid; place-items: center; color: rgb(var(--c-text) / 0.7); }
+.tc-half { font-size: 24px; pointer-events: none; }
+.tc-half.on, .tc-pedal.on, .tc-pedal.horn:active, .tc-lever.on { --edge: var(--cyan); --fill: rgb(var(--c-cyan) / 0.3); color: var(--text); }
+.tc-pedals { right: var(--side-r); bottom: var(--foot); display: flex; align-items: flex-end; gap: 8px; }
 .tc-shift, .tc-col { display: flex; flex-direction: column; gap: 8px; }
-.tc-pedal { width: min(15vw, 120px); font-family: var(--font-jp); font-weight: 700; font-size: 14px; }
+.tc-shift .tc-btn { width: 56px; height: clamp(46px, 15.5vh, 64px); padding: 0; font-size: 22px; }
+.tc-pedal { width: var(--ped-w); font-family: var(--font-jp); font-weight: 700; font-size: 14px; }
 .tc-pedal.gas { height: min(46vh, 210px); }
 .tc-pedal.brake { height: min(26vh, 120px); --edge: rgb(var(--c-magenta) / 0.5); }
-.tc-pedal.brake.on { --edge: var(--magenta); --fill: rgb(var(--c-magenta) / 0.36); }
+.tc-pedal.brake.on { --edge: var(--magenta); --fill: rgb(var(--c-magenta) / 0.3); }
 .tc-pedal.side { height: min(15vh, 70px); }
+/* the levers stay where they are left: the whole field takes the finger */
+.tc-lever { width: var(--ped-w); height: var(--lever-h); }
+.tc-lever:only-child { width: var(--ctl-w); }
+.tc-lever.along-x { height: min(var(--lever-h), var(--ctl-w) * 0.753 + 8px); }
+/* a control's own drawing (hud/meters/<kind>/hands.tsx), as large as it fits, and its word at the foot */
+.tc-art { position: absolute; inset: 4px; container-type: size; display: grid; place-items: center; pointer-events: none; font-style: normal; }
+.tc-art > .mt-board { width: min(100cqw, 100cqh * var(--wh)); }
+.tc-pedal > .tc-art { bottom: 18px; }
+.tc-word { position: absolute; left: 0; right: 0; bottom: 3px; text-align: center; font-size: 11px; line-height: 14px; color: var(--text); text-shadow: 0 0 3px rgb(var(--c-void)), 0 0 1px rgb(var(--c-void)); pointer-events: none; }
+.tc-pedal > .tc-word:first-child { position: static; font-size: 14px; }
+/* (over the pad: what turns stands between the two arrows) */
+.tc-steer > .tc-art { inset: 5px 15%; }
+.tc-half:first-child { justify-items: start; padding-left: 10px; }
+.tc-half:nth-child(2) { justify-items: end; padding-right: 10px; }
+/* what else there is to work stands over the pad: a train's reverser and horn, a tank's sight and trigger */
+.tc-cab, .tc-gun { left: var(--side-l); bottom: calc(var(--foot) + var(--pad-h) + 8px); width: var(--pad-w); height: var(--over-h); display: grid; gap: 6px; }
+.tc-cab { grid-template-columns: 3fr 2fr; }
+.tc-gun { grid-template-columns: 2fr 3fr; }
+.tc-cab .tc-pedal, .tc-gun .tc-pedal { width: auto; height: auto; }
+.tc-cab .tc-pedal > .tc-art { inset: 3px 5px; }
+/* (the word beside the drawing: these are low and wide) */
+.tc-cab .tc-pedal.horn > .tc-art, .tc-gun .tc-pedal > .tc-art { inset: 3px 46% 3px 6px; }
+.tc-cab .tc-pedal.horn > .tc-word, .tc-gun .tc-word:nth-child(2) { left: 58%; bottom: calc(50% - 9px); font-size: 14px; line-height: 18px; text-align: left; }
+.tc-gun .tc-pedal.fire > .tc-art { right: 40%; }
+.tc-gun .tc-pedal.fire > .tc-word:nth-child(2) { left: 64%; }
 
 /* ------------------------------------------------------------- a tank's gun (hud/GunSight.tsx) */
 .gun-hud { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
@@ -252,13 +256,13 @@
 .gun-lock { --c: var(--cut-s); display: none; position: absolute; left: 50%; top: 64%; translate: -50% 0; padding: 0.6rem 1.1rem; text-align: center; font-family: var(--font-jp); font-weight: 700; font-size: var(--fs-m); text-shadow: none; }
 .gun-lock small { display: block; margin-top: 0.2rem; font-weight: 400; font-size: var(--fs-xs); color: var(--text-2); }
 .gun-hud.free .gun-lock { display: block; }
+.gun-hud.free .gun-read { opacity: 0; }
 /* touch: the right half aims (under every button), sight and fire stand over the steering pad */
 .tc-aim { right: 0; top: 0; width: 50%; height: 100%; }
-.tc-gun { left: max(14px, env(safe-area-inset-left)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + min(36vh, 170px) + 8px); width: min(38vw, 330px); display: grid; grid-template-columns: 2fr 3fr; gap: 6px; }
-.tc-pedal.sight, .tc-pedal.fire { width: auto; height: min(14vh, 62px); }
 .tc-pedal.fire { --edge: rgb(var(--c-amber) / 0.6); }
 /* (on a phone the gun's figures stand over its mark: under it they ran into the two buttons) */
 .touch .gun-hud:not(.scope) .gun-read { translate: -50% -4.2rem; }
+.touch .gun-hud.hold:not(.scope) .gun-read { opacity: 0; }
 /* (and in the sight they stand in its upper part: the speed and the gear are drawn over its lower rim) */
 .touch .gun-hud.scope .gun-read { bottom: auto; top: calc(50% - 31vmin); }
 .tc-pedal.fire.on { --edge: var(--amber); --fill: rgb(var(--c-amber) / 0.36); }
@@ -267,10 +271,7 @@
    and the pedals, the map under the buttons */
 .touch .start-guide { display: none; }
 .touch .hud-tr { top: calc(max(10px, env(safe-area-inset-top)) + 54px); right: max(12px, env(safe-area-inset-right)); }
-.touch .hud-br { left: calc(max(14px, env(safe-area-inset-left)) + min(38vw, 330px) + 10px); right: calc(max(14px, env(safe-area-inset-right)) + 2 * min(15vw, 120px) + 18px); bottom: max(8px, env(safe-area-inset-bottom));
-  width: auto; max-width: 25rem; margin: 0 auto; }
-/* (MT: the shift buttons stand left of the pedals) */
-.touch .overlay:has(.tc-shift) .hud-br { right: calc(max(14px, env(safe-area-inset-right)) + 2 * min(15vw, 120px) + 80px); }
+.touch .hud-br { left: calc(var(--side-l) + var(--pad-w) + 10px); right: calc(var(--side-r) + var(--ctl-w) + 10px); bottom: max(8px, env(safe-area-inset-bottom)); width: auto; max-width: 25rem; margin: 0 auto; }
 .touch .drift { top: calc(max(10px, env(safe-area-inset-top)) + 64px + 8.75rem + 1rem); right: max(12px, env(safe-area-inset-right)); bottom: auto; }
 
 /* landscape phones (short screens) */
@@ -286,7 +287,9 @@
   .hud-tc { top: 6px; }
   .versus .pos { font-size: 26px; min-width: 44px; }
   .minimap { width: 132px; height: 84px; }
-  .touch .drift { top: calc(max(10px, env(safe-area-inset-top)) + 64px + 84px + 4px); }
+  .touch .hud-br { max-width: 240px; }
+  /* (under the map there is no room for it: the pedals begin there) */
+  .touch .drift { top: calc(max(10px, env(safe-area-inset-top)) + 54px); right: calc(max(12px, env(safe-area-inset-right)) + 132px + 12px); }
   .touch .drift b { font-size: 26px; }
   .touch .drift small { display: none; }
   .countdown b { font-size: 120px; }

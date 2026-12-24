@@ -12,8 +12,8 @@ import { TX, cellOf, json, tileOf, turn, work, type City } from './streets';
 /** a street's left (−1) or right (1) side, seen along its strand */
 export type Side = -1 | 1;
 
-/** a place beside a street: the street's direction and the way out, away from it */
-export interface Beside { dx: number; dz: number; ox: number; oz: number }
+/** a place beside a street (m): the street's direction there and the way out, away from it */
+export interface Beside { x: number; z: number; dx: number; dz: number; ox: number; oz: number }
 export type Face = (q: Beside) => [number, number];
 
 export interface Thing extends Prop {

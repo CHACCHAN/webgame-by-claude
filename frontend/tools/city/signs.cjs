@@ -230,21 +230,57 @@ function draw(names) {
   ];
   W.forEach(([name, body, lit], i) => cell('W', i, i * 512, 1408, 512, 256, { name, bg: '#fff', lit }, body));
 
-  // ---- square plates: tenants of a building, small signs, papers on a pane; 128 × 128
-  const Q = [
-    ['3階 麻雀', '#0f6a3c', '#ffffff', 'kaku'], ['内科', '#ffffff', '#1560b0', 'kaku'], ['眼科', '#ffffff', '#0f7a6a', 'kaku'], ['英会話', '#ffd21c', '#17479e', 'round'], ['学習塾', '#17479e', '#ffffff', 'kaku'], ['税理士', '#f2efe6', '#23211f', 'mincho'], ['不動産', '#0f7a45', '#ffffff', 'kaku'], ['占い', '#3a0d52', '#ffd6f4', 'antique'],
-    ['ネイル', '#f7dbe4', '#8c2f58', 'decol'], ['もみほぐし', '#f2f6e2', '#3f7a43', 'round'], ['囲碁将棋', '#d8c79c', '#2a1a0d', 'brush'], ['ダーツ', '#111318', '#ff4a4a', 'rock'], ['餃子', '#c4141c', '#ffe94a', 'potta'], ['串かつ', '#f2bf12', '#1c1410', 'reggae'], ['丼', '#120d0b', '#ffb52e', 'brush'], ['蕎麦', '#23364f', '#ffffff', 'brush'],
-    ['うどん', '#f3ead4', '#1c1a18', 'brush'], ['天ぷら', '#7a1a12', '#ffe9c9', 'antique'], ['とんかつ', '#ffffff', '#c4141c', 'yusei'], ['弁当', '#e8641b', '#ffffff', 'potta'], ['写真', '#1a1a1a', '#ffffff', 'mincho'], ['金券', '#ffe400', '#c4141c', 'dela'], ['合鍵 靴修理', '#17479e', '#ffe400', 'kaku'], ['クリーニング', '#bfe3f5', '#0d4aa5', 'round'],
-    ['コインランドリー', '#ffffff', '#1f8ac0', 'round'], ['空室あり', '#ffffff', '#c4141c', 'kaku'], ['営業中', '#a3130f', '#ffffff', 'brush'], ['二十四時間', '#141414', '#ffd21c', 'kaku'], ['P', '#0d4aa5', '#ffffff', 'kaku'], ['酒', '#1f2f5c', '#f4f0e4', 'brush'],
-  ];
-  const at = (k) => [(k % 16) * 128, 1664 + Math.floor(k / 16) * 128];
-  Q.forEach(([t, bg, fg, font], i) => cell('Q', i, ...at(i), 128, 128, { name: t, bg, lit: 1 }, (w, h) => {
-    const parts = t.split(' ').flatMap((s) => { const n = [...s].length; return n <= 3 ? [s] : [[...s].slice(0, Math.ceil(n / 2)).join(''), [...s].slice(Math.ceil(n / 2)).join('')]; }), m = 14, e = (h - 2 * m) / parts.length;
-    parts.forEach((s, k) => text(s, m, m + k * e + 4, w - 2 * m, e - 8, font, fg, { stretch: 1.5 }));
+  // ---- on the kerb: the red disc over a hydrant (消火栓: white on red with a white edge), the plate of whoever pays for its
+  // post under it (40 × 80 cm), and what is wrapped round the poles (53 × 142 cm on each half) or hung from them: no light of their own
+  cell('K', 0, 0, 1664, 128, 128, { name: '消火栓', bg: '#fff', lit: 0, box: false }, () => {
+    for (const [r, c] of [[66, '#f4f6f6'], [57, '#c4161c']]) g.fillStyle = c, g.beginPath(), g.arc(64, 64, r, 0, 7), g.fill();
+    text('消火栓', 16, 44, 96, 40, 'kaku', '#ffffff', { stretch: 1.3 });
+  });
+  // a bus stop's disc and its timetable (40 × 80 cm): the hours down the left, the minutes, the way it goes
+  cell('K', 1, 0, 1792, 128, 128, { name: 'バスのりば', bg: '#fff', lit: 0, box: false }, () => {
+    for (const [r, c] of [[66, '#0f6a3c'], [55, '#f4f6f6']]) g.fillStyle = c, g.beginPath(), g.arc(64, 64, r, 0, 7), g.fill();
+    g.fillStyle = '#0f6a3c', g.beginPath(), g.roundRect(34, 24, 60, 40, 7), g.fill(), fill('#f4f6f6', 39, 31, 22, 14), fill('#f4f6f6', 65, 31, 24, 14), fill('#ffd65a', 38, 53, 8, 5), fill('#ffd65a', 82, 53, 8, 5);
+    for (const x of [46, 82]) g.fillStyle = '#23211f', g.beginPath(), g.arc(x, 65, 7, 0, 7), g.fill();
+    text('バスのりば', 22, 77, 84, 20, 'kaku', '#0f6a3c', { stretch: 1.4 });
+  });
+  [['新宿駅西口', '#0f6a3c'], ['早稲田', '#17479e']].forEach(([to, c], i) => cell('T', i, 1984, 1664 + i * 128, 64, 128, { name: `時刻表 ${to}`, bg: '#f7f7f2', lit: 0, box: false }, (w, h) => {
+    fill(c, 0, 0, w, 17), text(`${to} 行`, 4, 4, w - 8, 10, 'kaku', '#ffffff', { stretch: 1.5 });
+    for (let k = 0; k < 17; k++) {
+      const y = 21 + k * 5;
+      if (k & 1) fill('#e4eaf0', 2, y - 0.5, w - 4, 5);
+      fill(c, 3, y + 0.5, 6, 3);
+      for (let m = 0, n = k < 2 || k > 14 ? 2 : k < 5 || (k > 10 && k < 13) ? 7 : 4; m < n; m++) fill('#3a3a3a', 13 + m * 7 + rnd() * 2, y + 1, 3.5, 2);
+    }
+    fill('#c9d6c4', 3, h - 20, w - 6, 16), fill('#ffffff', 3, h - 13, w - 6, 2), fill('#ffffff', 24, h - 20, 2, 16), fill('#c4141c', 23, h - 14, 4, 4);
+    g.strokeStyle = 'rgba(60,60,60,0.6)', g.lineWidth = 2, g.strokeRect(0, 0, w, h);
   }));
-  // (papers: a menu's strips, a notice for rent; no light of their own)
-  cell('Q', 30, ...at(30), 128, 128, { name: 'お品書き', bg: '#d9cba4', lit: 0, box: false }, (w, h) => { ['冷やっこ', '枝豆', '刺身', '煮込み', 'おでん', '焼魚'].forEach((t, k) => { fill('#f7f0dc', 6 + k * 20, 6, 17, h - 14); text(t, 7 + k * 20, 10, 15, 84, 'brush', '#1c1410', { upright: true }); }); });
-  cell('Q', 31, ...at(31), 128, 128, { name: 'テナント募集', bg: '#ffffff', lit: 0, box: false }, (w) => { fill('#c4141c', 0, 0, w, 40); text('募集', 30, 6, 68, 28, 'kaku', '#ffffff'); text('テナント', 12, 50, 104, 30, 'kaku', '#1a1a1a'); text('朧不動産', 18, 92, 92, 22, 'kaku', '#17479e'); });
+  /** an advertisement to be read upright: the trade in a band at its head, the name, the way there in a band at its foot */
+  const ad = (w, h, trade, name, way, bg, fg, band, font) => {
+    const head = w * (trade.length > 4 ? 0.42 : 0.34), foot = way ? w * 0.3 : 0, m = w * 0.1, n = [...name].length;
+    fill(band, 0, 0, w, head);
+    const rows = trade.split(' ');
+    rows.forEach((t, k) => text(t, m, (head * (k + 0.16)) / rows.length, w - 2 * m, (head * 0.72) / rows.length, 'kaku', bg, { stretch: 1.4 }));
+    const from = head + m * 0.8, room = h - from - foot - m * 0.8, wide = Math.min(w - 2 * m, (room / n) * 1.25);
+    text(name, (w - wide) / 2, from, wide, room, font, fg, { upright: true });
+    if (way) fill(band, 0, h - foot, w, foot), text(way, m * 0.7, h - foot * 0.8, w - m * 1.4, foot * 0.6, 'kaku', bg, { stretch: 1.4 });
+    g.strokeStyle = 'rgba(40,40,40,0.5)', g.lineWidth = 2, g.strokeRect(0, 0, w, h);
+  };
+  const A = [
+    ['皮膚科', 'けやき通り', '次の角 右', '#ffffff', '#0f7a6a', '#0f7a6a', 'kaku'], ['貸会議室', '第三朧', '左へ', '#ffffff', '#17479e', '#17479e', 'kaku'], ['日本語学校', 'つばめ', '左へ 二軒目', '#ffffff', '#0a4ea2', '#0a4ea2', 'kaku'],
+    ['会計', 'そろり', '五階', '#ffffff', '#2a2a2a', '#0f6a3c', 'mincho'], ['料理教室', '木のさじ', '次の角 左', '#fdf3dc', '#7a4a1f', '#a3482a', 'yusei'], ['心療内科', 'こもれび', '信号 右', '#f2f6e2', '#3f7a43', '#3f7a43', 'round'],
+    ['税理士', '朧事務所', '三階', '#f7f5ee', '#1c2a44', '#1c2a44', 'mincho'], ['喫茶', '二階の窓', 'ここ', '#3b2519', '#f7ead0', '#d9c39a', 'decol'], ['時計修理', '刻々', '右へ', '#0f2e27', '#e8d6a4', '#b8a878', 'mincho'],
+    ['保険相談', '山彦', '次の信号', '#ffffff', '#0f5a8a', '#0f5a8a', 'kaku'], ['介護相談', 'ひだまり', '左へ', '#fff3d8', '#c26a12', '#c26a12', 'round'], ['着付け', '帯むすび', '四階', '#ffe9f2', '#5a1a3a', '#8c2f58', 'decol'],
+    ['この場所', '広告募集', '', '#ffffff', '#c4141c', '#c4141c', 'kaku'], ['学習塾', '一歩', '次の角 左', '#ffffff', '#17479e', '#17479e', 'kaku'], ['お部屋探し', 'まどり', '駅前', '#ffffff', '#e8371c', '#e8371c', 'pop'], ['歯科', 'やまなみ', '信号 左', '#ffffff', '#1f8ac0', '#1f8ac0', 'round'],
+  ];
+  A.forEach(([trade, name, way, bg, fg, band, font], i) => cell('A', i, 128 + (i % 8) * 64, 1664 + Math.floor(i / 8) * 128, 64, 128, { name: `${trade} ${name}`, bg, lit: 0, box: false }, (w, h) => ad(w, h, trade, name, way, bg, fg, band, font)));
+  const E = [
+    ['内科 小児科', 'あおぞら医院', '次の角 右', '#ffffff', '#1560b0', '#1560b0', 'kaku'], ['買取', '質まるみ', '左へ 三軒目', '#ffe21f', '#c4141c', '#c4141c', 'dela'], ['歯科', 'やまなみ歯科', '信号 左', '#ffffff', '#1f8ac0', '#1f8ac0', 'round'],
+    ['眼科', 'ひとみ眼科', 'この先 右', '#ffffff', '#0f7a6a', '#0f7a6a', 'round'], ['動物病院', 'しっぽ', '次の角 左', '#ffffff', '#2f7a3b', '#e8641b', 'round'], ['小・中・高', '一歩学習塾', '駅前通り', '#ffffff', '#17479e', '#c4141c', 'kaku'],
+    ['賃貸 売買', '朧不動産', '信号 右', '#ffffff', '#0f7a45', '#0f7a45', 'kaku'], ['はり きゅう', 'ほぐし庵', '次の角 右', '#f2f6e2', '#2f7a3b', '#2f7a3b', 'mincho'], ['クリーニング', '白妙', 'この裏', '#e4f3fb', '#0d4aa5', '#0d4aa5', 'round'],
+    ['印章 名刺', 'はんこ判蔵', '左へ', '#ffffff', '#a3130f', '#a3130f', 'mincho'], ['大学受験', '峠予備校', '駅前', '#ffffff', '#c4141c', '#1a1a1a', 'kaku'], ['家族葬', '霧降葬祭', '信号 直進', '#ffffff', '#3a2a5a', '#3a2a5a', 'mincho'],
+    ['耳鼻咽喉科', 'みなと医院', '次の角 左', '#ffffff', '#c26a12', '#c26a12', 'kaku'], ['鍵 防犯', '山彦錠前', 'この先 左', '#ffd21c', '#1a1a1a', '#1a1a1a', 'kaku'],
+  ];
+  E.forEach(([trade, name, way, bg, fg, band, font], i) => cell('E', i, 640 + i * 96, 1664, 96, 256, { name: `${trade} ${name}`, bg, lit: 0, box: false }, (w, h) => ad(w, h, trade, name, way, bg, fg, band, font)));
 
   // ---- traffic signs, 128 × 128 (the shapes are cut by the model's outline; here only what is on them)
   const R = (i, name, body) => cell('R', i, i * 128, 1920, 128, 128, { name, bg: '#fff', lit: 0, box: false }, body);

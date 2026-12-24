@@ -71,7 +71,7 @@ export const TANK_CAMERA: CameraProfile = {
 /** the most the chase camera trails its damped target (m): what ~500 km/h gives */
 const MAX_LAG = 10;
 const _fwd = new THREE.Vector3(), _desired = new THREE.Vector3(), _look = new THREE.Vector3(), _up = new THREE.Vector3();
-const _left = new THREE.Vector3(), _worldUp = new THREE.Vector3(0, 1, 0);
+const _left = new THREE.Vector3(), _worldUp = new THREE.Vector3(0, 1, 0), _over = new THREE.Vector3();
 
 /**
  * Third-person chase camera. During slides it swings towards the direction
@@ -89,8 +89,15 @@ export class ChaseCamera {
   fovBase = 60;
   profile = CAR_CAMERA;
   private inSight = false;
+  /**
+   * The free mode's houses: how much of the way from over the vehicle to the camera is open (0 … 1). Null on a course,
+   * where nothing stands that close to the road.
+   */
+  openWay: ((from: THREE.Vector3, to: THREE.Vector3) => number) | null = null;
+  private open = 1;
 
-  constructor(readonly camera: THREE.PerspectiveCamera, private groundAt: (x: number, z: number) => number) {}
+  /** `groundAt`: the height of the ground at a place, for a vehicle at `y` (on a bridge or under it) */
+  constructor(readonly camera: THREE.PerspectiveCamera, private groundAt: (x: number, z: number, y: number) => number) {}
 
   reset() {
     this.initialized = false;
@@ -190,13 +197,15 @@ export class ChaseCamera {
         this.pos.z = _desired.z + (lagZ * MAX_LAG) / lag;
       }
       this.pos.y = damp(this.pos.y, _desired.y, 7, dt);
-      const ground = this.groundAt(this.pos.x, this.pos.z) + 0.9;
+      const ground = this.groundAt(this.pos.x, this.pos.z, s.position.y) + 0.9;
       if (this.pos.y < ground) this.pos.y = ground;
       if (this.pos.y < s.position.y + 0.6) this.pos.y = s.position.y + 0.6;
       cam.position.copy(this.pos);
+      // (close behind the vehicle it looks down at it, not over it at the road far ahead)
+      const near = this.openWay ? this.stepIn(this.openWay, s.position, height, dt) : 0;
       this.lookHeight = damp(this.lookHeight, this.mode === 'chase' ? 1.0 : 0.9, 4, dt);
-      _look.copy(s.position).addScaledVector(dir, 3 + kmh * 0.012 + (s.aim ? 30 : 0));
-      _look.y += this.lookHeight + (s.aim ? 33 * Math.tan(aimPitch) : 0);
+      _look.copy(s.position).addScaledVector(dir, (3 + kmh * 0.012) * (1 - 0.6 * near) + (s.aim ? 30 : 0));
+      _look.y += this.lookHeight * (1 - near) + (s.aim ? 33 * Math.tan(aimPitch) : 0);
       cam.lookAt(_look);
       if (lean) cam.rotateZ(lean * 0.12);
     }
@@ -214,5 +223,24 @@ export class ChaseCamera {
       cam.updateProjectionMatrix();
     }
     this.initialized = true;
+  }
+
+  /**
+   * In front of a wall the camera comes in towards the vehicle along its line of sight, quickly, and a little up so
+   * that it looks over the roof; back out it goes slowly (behind a row of poles or past a side street it would swing).
+   * Returns how far it has come in (0 … 1).
+   */
+  private stepIn(openWay: (from: THREE.Vector3, to: THREE.Vector3) => number, at: THREE.Vector3, height: number, dt: number) {
+    const cam = this.camera.position;
+    _over.copy(at);
+    _over.y += Math.max(0.7, height * 0.4);
+    const open = openWay(_over, cam);
+    this.open = !this.initialized ? open : damp(this.open, open, open < this.open ? 28 : 2.2, dt);
+    // (never through a wall, whatever is still being eased)
+    const share = Math.min(this.open, open + 0.06);
+    if (share > 0.995) return 0;
+    cam.lerpVectors(_over, cam, share);
+    cam.y += (1 - share) * height * 0.5;
+    return 1 - share;
   }
 }

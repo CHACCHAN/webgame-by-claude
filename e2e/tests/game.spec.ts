@@ -67,8 +67,11 @@ test('menu navigation, settings persistence and controls screen', async ({ page 
   await expect(page.locator('.shell-top .trail li.now')).toContainText('メインメニュー');
   await page.locator('.menu-list li', { hasText: 'CONTROLS' }).click();
   await expect(page.locator('.controls-table').first()).toContainText('サイドブレーキ');
-  // the tanks are open (v2.8.0): their gun's controls are the second table
-  await expect(page.locator('.controls-table').nth(1)).toContainText('射撃');
+  // each kind of vehicle has its own rows, under its tab (the keys walk them)
+  await page.locator('.controls [role=tab]', { hasText: '戦車' }).click();
+  await expect(page.locator('.controls-table').first()).toContainText('射撃');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.controls [role=tab][aria-selected=true]')).not.toHaveText('戦車');
   // (a screen on its way out is not in the document any more: one screen at a time for every selector)
   await page.keyboard.press('Escape');
   await expect(page.locator('.overlay > .screen')).toHaveCount(1);

@@ -5,6 +5,7 @@ import type { Landform } from '../track/landforms';
 import type { TerrainData } from '../track/terrain';
 import type { Track } from '../track/Track';
 import { cityLight } from '../render/cityLight';
+import { probing, reflects } from '../render/reflectionProbe';
 import { volume } from '../render/volumetricLights';
 import { CityLight } from './CityLight';
 import { CityPhysics } from './CityPhysics';
@@ -80,6 +81,8 @@ export class City {
   private readonly ahead = new THREE.Vector3();
   private readonly last = new THREE.Vector3(NaN, 0, 0);
   private readonly drift = new THREE.Vector3();
+  /** the time of day the signals go by (ms since 1970): the free mode's players share the server's */
+  clock: () => number = Date.now;
   /** what a place gets by day from the sun, the whole sky and walls in the sun; null by night */
   private day: { sun: number; sky: number; walls: number } | null = null;
   private readonly seen = new THREE.Vector3(NaN, 0, 0);
@@ -116,6 +119,10 @@ export class City {
     group.add(this.stream.group, this.far.group);
     this.visions = new Visions(landmarksOf(files.base), files.pictures.visions);
     if (this.visions.mesh) group.add(this.visions.mesh);
+    // (in the reflections of the shown car the tiles come and go with the distance, `CityStream`; the skyline and the
+    // great screens are one draw call each)
+    group.userData.mirrorsItself = true;
+    if (probing()) for (const part of [this.far.group, this.visions.mesh]) if (part) reflects(part);
     // (the game's own handles on a course's road and ground: nothing here is drawn with them)
     const plain = new THREE.MeshStandardMaterial();
     this.scenery = {
@@ -173,8 +180,9 @@ export class City {
     this.last.copy(eye);
     this.ahead.copy(eye).addScaledVector(this.drift, Math.min(1, 110 / Math.max(1e-3, this.drift.length() * 60)) * 60);
     this.stream.update(eye, this.ahead);
-    this.signals.update(Date.now() / 1000);
-    this.visions.update(Date.now() / 1000);
+    const now = this.clock() / 1000;
+    this.signals.update(now);
+    this.visions.update(now);
     this.settle(eye);
   }
 

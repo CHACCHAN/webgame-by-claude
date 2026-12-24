@@ -4,7 +4,7 @@
 import { LEVEL, PROP, RUN, type Run } from './format';
 import type { Walls } from './houses';
 import { Dice, STUFF, outer, paint, type Paint, type Solids, type V3 } from './mesh';
-import { SIGNS, guideUv, plateUv, signUv, type Boards } from './signs';
+import { DISC, SIGNS, SUBWAY, guideUv, plateUv, signUv, type Boards } from './signs';
 
 const GALV = paint('#a3a8aa', STUFF.metal), BROWN = paint('#4a3b30', STUFF.paint), WHITE = paint('#dfe0dc', STUFF.paint), DARK = paint('#2b2d2f', STUFF.paint), GREY = paint('#8c9091', STUFF.paint), CONCRETE = paint('#a29e95', STUFF.concrete);
 const BLACK = paint('#151617', STUFF.paint), YELLOW = paint('#d8a514', STUFF.paint), CREAM = paint('#d9d3c2', STUFF.paint), RED = paint('#a81f1b', STUFF.paint), GLASS = paint('#1b2226', STUFF.glass);
@@ -60,9 +60,9 @@ export const LAMP = 5;
  * How strong a lamp is beside one of a mountain pass (`LAMP_CANDELA`): on a town's street they stand close together on
  * both sides, and what shines there are the shops and the signs. Per way it is built, then a pole's own small lamp.
  */
-const POWER = [0.42, 0.52, 0.52, 0.36] as const, POLE_POWER = 0.36;
+const POWER = [0.44, 0.7, 0.7, 0.36, 1] as const, POLE_POWER = 0.36;
 /** where a lamp's light comes from, for each way it is built: height, reach of the arm */
-const HEADS = [[8, 1.5], [10, 2.3], [10, 2], [4, 0]] as const;
+const HEADS = [[8, 1.5], [10, 2.3], [10, 2], [4, 0], [10.8, 2.6]] as const;
 
 function lamp(o: StreetOut, q: Placed, tone: number) {
   const { x, y, z, a, p } = q, s = Math.sin(a), c = Math.cos(a), [H, reach] = HEADS[p] ?? HEADS[0], out = o.tall, col = p === 3 ? DARK : p === 0 && tone < 0.5 ? BROWN : GALV;
@@ -90,8 +90,9 @@ function lamp(o: StreetOut, q: Placed, tone: number) {
     }
     // the head: a flat LED housing, its lens under it
     const hx = x + S * (reach + 0.12), hz = z + C * (reach + 0.12), hy = y + H - 0.07;
-    out.box(hx, hz, hy, hy + 0.075, 0.62, 0.25, S, C, GREY);
-    out.quad([hx - S * 0.26 + C * 0.1, hy - 0.004, hz - C * 0.26 - S * 0.1], [hx - S * 0.26 - C * 0.1, hy - 0.004, hz - C * 0.26 + S * 0.1], [hx + S * 0.26 - C * 0.1, hy - 0.004, hz + C * 0.26 + S * 0.1], [hx + S * 0.26 + C * 0.1, hy - 0.004, hz + C * 0.26 - S * 0.1], LENS);
+    const L = p === 4 ? 0.37 : 0.26, B = p === 4 ? 0.14 : 0.1;
+    out.box(hx, hz, hy, hy + 0.075, 2 * L + 0.1, 2 * B + 0.05, S, C, GREY);
+    out.quad([hx - S * L + C * B, hy - 0.004, hz - C * L - S * B], [hx - S * L - C * B, hy - 0.004, hz - C * L + S * B], [hx + S * L - C * B, hy - 0.004, hz + C * L + S * B], [hx + S * L + C * B, hy - 0.004, hz + C * L - S * B], LENS);
     o.lamps.push(hx, hy - 0.02, hz, tone, POWER[p] ?? POWER[0]);
   }
   o.posts.push(x, z, 0.12, 7);
@@ -127,6 +128,23 @@ function pole(o: StreetOut, q: Placed, seed: number) {
     out.quad([hx - s * 0.18 + c * 0.07, hy - 0.004, hz - c * 0.18 - s * 0.07], [hx - s * 0.18 - c * 0.07, hy - 0.004, hz - c * 0.18 + s * 0.07], [hx + s * 0.18 - c * 0.07, hy - 0.004, hz + c * 0.18 + s * 0.07], [hx + s * 0.18 + c * 0.07, hy - 0.004, hz + c * 0.18 - s * 0.07], LENS);
     o.lamps.push(hx, hy - 0.02, hz, 1, POLE_POWER);
   }
+  // advertisements: wrapped round it between 1.2 and 3.2 m, twice the same picture; hung from it, over 4.5 m on the road's
+  // side (what the towns' rules on outdoor advertising allow a pole)
+  const ad = signUv('E', d.int(14));
+  if (d.chance(0.4)) {
+    const N = 6, r = 0.166, from = a + d.next();
+    for (let i = 0; i < 2 * N; i++) {
+      const t0 = from + (i / N) * Math.PI, t1 = from + ((i + 1) / N) * Math.PI, u0 = ad[0] + ((ad[2] - ad[0]) * (i % N)) / N, u1 = u0 + (ad[2] - ad[0]) / N;
+      const at = (t: number, h: number): V3 => [x + Math.sin(t) * r, y + h, z + Math.cos(t) * r];
+      o.faces.board(at(t0, 1.76), at(t1, 1.76), at(t1, 3.18), at(t0, 3.18), [u0, ad[1], u1, ad[3]], 0);
+    }
+  }
+  if (!(p & 1) && d.chance(0.16)) {
+    const at = (f: number, h: number, k: number): V3 => [x + s * f + c * k, y + h, z + c * f - s * k];
+    o.faces.board(at(0.68, 4.6, 0.027), at(0.22, 4.6, 0.027), at(0.22, 5.82, 0.027), at(0.68, 5.82, 0.027), ad, 0), o.faces.board(at(0.22, 4.6, -0.027), at(0.68, 4.6, -0.027), at(0.68, 5.82, -0.027), at(0.22, 5.82, -0.027), ad, 0);
+    out.box(x + s * 0.45, z + c * 0.45, y + 4.58, y + 5.84, 0.05, 0.5, c, -s, GREY, 0b111100);
+    for (const h of [4.72, 5.7]) bar(out, [x, y + h, z], [x + s * 0.24, y + h, z + c * 0.24], 0.016, 0.016, 5, GALV);
+  }
   o.posts.push(x, z, 0.19, 6);
 }
 
@@ -149,6 +167,12 @@ function plate(o: StreetOut, x: number, y: number, z: number, s: number, c: numb
   const at = (k: number, up: number, d: number): V3 => [x + c * k + s * d, y + up, z - s * k + c * d], a = r - w / 2, b = r + w / 2, k = h / 2;
   o.faces.sheet([at(a, -k, f), at(b, -k, f), at(b, k, f), at(a, k, f)], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], s, c);
   o.tall.quad(at(b, -k, f - 0.012), at(a, -k, f - 0.012), at(a, k, f - 0.012), at(b, k, f - 0.012), GREY);
+}
+
+/** a disc `w` across on a post, read from both sides, looking along (s, c) and back: cell `k` of the round pictures */
+function roundel(o: StreetOut, x: number, y: number, z: number, s: number, c: number, k: number, w: number) {
+  const [u0, v0, u1, v1] = signUv('K', k), uv = DISC.map(([i, j]) => [u0 + (u1 - u0) * i, v0 + (v1 - v0) * j] as const);
+  for (const [S, C] of [[s, c], [-s, -c]]) o.faces.sheet(DISC.map(([i, j]): V3 => [x + C * (i - 0.5) * w + S * 0.045, y + (j - 0.5) * w, z - S * (i - 0.5) * w + C * 0.045]), uv, S, C);
 }
 
 /** a traffic sign on its post, its lower edge over people's heads */
@@ -237,8 +261,15 @@ function piece(o: StreetOut, q: Placed, seed: number) {
       break;
     }
     case 2: {
-      // the red round sign over a hydrant
-      out.tube(x, z, y, y + 2.6, 0.035, 0.035, 8, RED), disc(o.tall, x + s * 0.05, y + 2.3, z + c * 0.05, s, c, 0.28, 16, RED), disc(o.tall, x - s * 0.05, y + 2.3, z - c * 0.05, -s, -c, 0.28, 16, RED);
+      // the red disc over a hydrant, read from both sides, and under it the plate of whoever pays for the post
+      const ad = signUv('A', new Dice(seed).int(16));
+      o.tall.tube(x, z, y, y + 3.3, 0.035, 0.035, 8, RED), o.tall.box(x, z, y + 1.865, y + 2.695, 0.42, 0.074, c, -s, GREY, 0b110011);
+      roundel(o, x, y + 3.05, z, s, c, 0, 0.6);
+      for (const [S, C] of [[s, c], [-s, -c]]) {
+        const at = (r: number, up: number): V3 => [x + C * r + S * 0.045, y + up, z - S * r + C * 0.045];
+        o.faces.board(at(-0.2, 1.88), at(0.2, 1.88), at(0.2, 2.68), at(-0.2, 2.68), ad, 0);
+      }
+      o.posts.push(x, z, 0.05, 3);
       break;
     }
     case 3:
@@ -271,16 +302,28 @@ function piece(o: StreetOut, q: Placed, seed: number) {
   }
 }
 
-function busStop(o: StreetOut, q: Placed) {
+function busStop(o: StreetOut, q: Placed, seed: number) {
   const { x, y, z, a, p } = q, out = o.tall, s = Math.sin(a), c = Math.cos(a), at = (r: number, f: number): [number, number] => [x + c * r + s * f, z - s * r + c * f];
   out.box(x, z, y, y + 0.08, 0.5, 0.4, c, -s, CONCRETE), out.tube(x, z, y + 0.08, y + 2.5, 0.035, 0.035, 8, GREY);
-  disc(out, x + s * 0.045, y + 2.35, z + c * 0.045, s, c, 0.28, 16, WHITE), disc(out, x - s * 0.045, y + 2.35, z - c * 0.045, -s, -c, 0.28, 16, WHITE);
-  out.box(x, z, y + 0.85, y + 1.75, 0.5, 0.05, c, -s, WHITE);
+  // (across the street, as whoever comes along the pavement or the kerb reads it)
+  roundel(o, x, y + 2.35, z, c, -s, 1, 0.56);
+  const table = signUv('T', seed & 1);
+  out.box(x, z, y + 0.82, y + 1.78, 0.5, 0.074, s, c, WHITE, 0b110011);
+  for (const [S, C] of [[c, -s], [-c, s]]) {
+    const to = (r: number, up: number): V3 => [x + C * r + S * 0.042, y + up, z - S * r + C * 0.042];
+    o.faces.board(to(-0.24, 0.82), to(0.24, 0.82), to(0.24, 1.78), to(-0.24, 1.78), table, 0);
+  }
   o.posts.push(x, z, 0.1, 2.4);
   if (!p) return;
-  // the shelter behind it: two posts, a roof falling to the back, a bench
+  // the shelter behind it: two posts, a roof falling to the back, a bench, a lit poster to lean against
+  const poster = signUv('W', (seed >> 1) & 3);
+  for (const k of [1, -1]) {
+    out.box(...at(3 + 1.5 * k, -0.92), y, y + 0.5, 0.07, 0.07, c, -s, DARK, 0b001111);
+    const to = (r: number, up: number): V3 => [x + c * (3 + r * k) + s * (-0.92 + 0.043 * k), y + up, z - s * (3 + r * k) + c * (-0.92 + 0.043 * k)];
+    o.faces.board(to(-1.6, 0.55), to(1.6, 0.55), to(1.6, 2.15), to(-1.6, 2.15), poster, 0.55);
+  }
   for (const k of [-2.1, 2.1]) out.box(...at(k + 3, -0.9), y, y + 2.55, 0.1, 0.1, c, -s, DARK);
-  out.box(...at(3, -0.35), y + 2.55, y + 2.65, 4.8, 1.55, c, -s, DARK, 63), out.box(...at(3, -0.92), y + 0.5, y + 2.2, 4, 0.03, c, -s, GLASS), out.box(...at(3, -0.65), y + 0.42, y + 0.47, 2.4, 0.3, c, -s, paint('#7c5a3c', STUFF.wood));
+  out.box(...at(3, -0.35), y + 2.55, y + 2.65, 4.8, 1.55, c, -s, DARK, 63), out.box(...at(3, -0.92), y + 0.5, y + 2.2, 3.32, 0.08, c, -s, DARK, 0b110011), out.box(...at(3, -0.65), y + 0.42, y + 0.47, 2.4, 0.3, c, -s, paint('#7c5a3c', STUFF.wood));
 }
 
 function subway(o: StreetOut, q: Placed) {
@@ -291,7 +334,10 @@ function subway(o: StreetOut, q: Placed) {
   for (const k of [-1, 1]) for (const f of [0.1, L / 2, L - 0.1]) out.box(...at((k * W) / 2, f), y + 1.05, y + 2.7, 0.08, 0.08, c, -s, DARK);
   for (const k of [-1, 1]) out.box(...at((k * W) / 2, L / 2), y + 1.05, y + 2.35, 0.02, L - 0.2, c, -s, GLASS);
   out.box(...at(0, L / 2 - 0.2), y + 2.7, y + 2.84, W + 0.5, L + 0.9, c, -s, roof, 63);
-  out.box(...at(0, -0.55), y + 2.32, y + 2.7, W + 0.2, 0.12, c, -s, [0.9, 0.93, 1, STUFF.board], 63);
+  // (it looks the way one comes from: against (s, c))
+  out.box(...at(0, -0.55), y + 2.3, y + 2.7, W + 0.2, 0.12, c, -s, paint('#0b4b9c', STUFF.paint), 63);
+  const lit = (r: number, up: number): V3 => [x - c * r - s * 0.622, y + up, z + s * r - c * 0.622];
+  o.faces.board(lit(-0.8, 2.303), lit(0.8, 2.303), lit(0.8, 2.697), lit(-0.8, 2.697), plateUv(SUBWAY), 0.9);
   // (what one sees of the stairs: a dark slope)
   const [p0, p1, p2, p3] = [at(-W / 2 + 0.1, 0.1), at(W / 2 - 0.1, 0.1), at(W / 2 - 0.1, L - 0.1), at(-W / 2 + 0.1, L - 0.1)];
   out.quad([p0[0], y + 0.03, p0[1]], [p1[0], y + 0.03, p1[1]], [p2[0], y + 0.05, p2[1]], [p3[0], y + 0.05, p3[1]], paint('#141414', STUFF.concrete));
@@ -305,7 +351,7 @@ export function addThing(o: StreetOut, q: Placed, seed: number, life: number) {
     case PROP.signal: return signal(o, q);
     case PROP.walkSignal: return walkSignal(o, q);
     case PROP.piece: return piece(o, q, seed);
-    case PROP.busStop: return busStop(o, q);
+    case PROP.busStop: return busStop(o, q, seed);
     case PROP.subway: return subway(o, q);
     case PROP.sign: return sign(o, q);
     case PROP.guide: return guide(o, q);

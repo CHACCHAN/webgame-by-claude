@@ -1,7 +1,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { clamp, damp, lerp, smoothstep } from '../util/math';
 import { type CarSpec, torqueAt } from './carSpecs';
-import { kindOf } from './kinds';
+import { kindOf, traitsOf } from './kinds';
 import { RideMotion, TYRE_FORCE_LIFT } from './ride';
 import { TRACTION_RISE } from './vvvf';
 import { bikeLimits } from './bikes';
@@ -18,6 +18,12 @@ export interface VehicleInput {
   shiftDown?: boolean;
   /** held on the line (countdown): brakes on, the engine revs freely, never into reverse */
   hold?: boolean;
+  /**
+   * which way the vehicle is set to go, by a selector of its own (a train's reverser on a touch screen; +1 ahead, −1
+   * back): the two pedals then do the same both ways, and a brake left on asks for nothing. 0 / none: as with the keys,
+   * where the brake held at a standstill goes over into reverse and the pedals swap roles there
+   */
+  way?: -1 | 0 | 1;
 }
 
 export const emptyInput = (): VehicleInput => ({ throttle: 0, brake: 0, steer: 0, handbrake: false });
@@ -322,9 +328,14 @@ export class VehicleSim {
     return this.spec.gears.length;
   }
 
+  /** a gear change is under way (the clutch is open and the engine's drive cut) */
+  get shifting() {
+    return this.shiftTimer > 0;
+  }
+
   /** The brake pedal drives the car in reverse. Record the same switch the model displays. */
   get stopLights() {
-    return !!this.input.hold || this.input.handbrake || (this.gear === -1 ? this.input.throttle : this.input.brake) > 0.2;
+    return !!this.input.hold || this.input.handbrake || (this.gear === -1 && !this.input.way ? this.input.throttle : this.input.brake) > 0.2;
   }
 
   private gearRatio(g = this.gear) {
@@ -382,11 +393,18 @@ export class VehicleSim {
       this.shiftTimer = 0;
       this.shiftCooldown = this.autoShift ? LAUNCH_SETTLE : 0;
       brake = 1;
+    } else if (inp.way) {
+      // (the selector is moved at a standstill)
+      this.reverseTimer = 0;
+      if (this.gear !== 0 && Math.sign(this.gear) !== inp.way && Math.abs(fwdSpeed) < 0.6) this.gear = inp.way;
     } else if (this.gear === -1) {
       // in reverse the pedals swap roles
       [throttle, brake] = [brake, throttle];
+      throttle *= clamp(8 + (8 * fwdSpeed) / traitsOf(spec).astern, 0, 1);
       if (inp.throttle > 0.1 && fwdSpeed > -1) this.gear = 1;
-    } else if (inp.brake > 0.3 && inp.throttle < 0.1 && fwdSpeed < 0.6) {
+    } else if (!spec.jet && inp.brake > 0.3 && inp.throttle < 0.1 && fwdSpeed < 0.6) {
+      // (a fighter has no reverse: its brakes hold it. The swapped pedals used to run its engines up to full
+      // afterburner under a held brake)
       this.reverseTimer += dt;
       if (this.reverseTimer > 0.35) {
         this.gear = -1;

@@ -3,7 +3,7 @@
 // by the facade's shader (`facade.ts`). What stands out from a wall or on a roof (balconies, parapets, plant, roofs of
 // houses) is built here, near the player only. DOM-free, runs in the city's workers.
 import { USE, type Building, type Wall } from './format';
-import { FRONT, HAS, SHEETING } from './fronts';
+import { FRONT, HAS, SHEETING, SKIN } from './fronts';
 import type { Heights } from './ground';
 import { Dice, Floats, Fours, Ints, STUFF, Solids, area2, ears, hash, linear, paint, small, type Buffers, type Paint, type V3 } from './mesh';
 import { buried, dress, homely, machineAt, planHome, vending, type Land, type Side } from './homes';
@@ -103,6 +103,13 @@ const COLOURS: Record<string, string[]> = {
   school: ['#d5cfc0', '#cbc5b9', '#bdb6a8', '#dcd8cd'],
   works: ['#a9aeb0', '#8f979b', '#c0c1bd', '#7d8a86', '#b5ad9d'],
 };
+/** what the sides of a block are painted with, by what they are made of; mortar takes the house's own colour */
+const SIDES: Record<number, string[]> = {
+  [SKIN.panels]: ['#cdc8bd', '#bfbcb4', '#d6d1c5', '#b4afa5', '#c9c0ae', '#dad7cf'],
+  [SKIN.sprayed]: ['#cfc5b3', '#b8ad9b', '#d8d0c2', '#c2b8a8', '#a99f90'],
+  [SKIN.cast]: ['#a3a19b', '#97958f', '#adaba4'],
+  [SKIN.sheets]: ['#8b9196', '#7d6c5a', '#97a09a', '#b3ad9e', '#66747d'],
+};
 const ROOFS = ['#3c4046', '#4b4a4c', '#5a4a42', '#39424d', '#6a5a50', '#474c44', '#2f3338'];
 
 export interface Look {
@@ -181,8 +188,18 @@ function faceOf(l: Look, w: Wall, L: number, b: Building): Face {
   else if (street && L > 6 && (b.use === USE.office || b.use === USE.hotel || b.use === USE.flats) && l.storeys > (front === FRONT.flats ? 2 : 3) && front !== FRONT.blank) has |= HAS.lobby;
   if (l.balcony && L > 5 && w.gap >= 3) has |= HAS.balcony;
   if (seen && !(has & (HAS.shop | HAS.shutter | HAS.lobby)) && b.build !== 3) has |= HAS.home;
-  return { front, seed, bays: Math.max(1, Math.round(L / l.bay)), storeys: l.storeys, ground: l.ground, storey: l.storey, has, colour: pack565(l.colour) };
+  if (street && l.storeys > 2 && b.use !== USE.house && b.use !== USE.flats) has |= HAS.street;
+  let colour = l.colour;
+  if (front === FRONT.blank) {
+    const r = hash(seed, 9), skin = b.build === 0 ? (l.storeys <= 3 && r < 0.4 ? SKIN.sheets : SKIN.mortar) : r < 0.42 ? SKIN.panels : r < 0.74 ? SKIN.sprayed : r < 0.86 ? SKIN.cast : SKIN.mortar;
+    if (skin !== SKIN.mortar) (has |= skin * HAS.skin), (colour = SIDES[skin][Math.floor(hash(seed, 10) * SIDES[skin].length)]);
+  }
+  return { front, seed, bays: Math.max(1, Math.round(L / l.bay)), storeys: l.storeys, ground: l.ground, storey: l.storey, has, colour: pack565(colour) };
 }
+/** a wall that is as the building's front after all */
+const asFront = (face: Face, l: Look) => {
+  face.front = l.front, face.has &= ~HAS.blank & (HAS.skin - 1), face.colour = pack565(l.colour);
+};
 
 export interface HouseOut {
   walls: Walls;
@@ -313,9 +330,9 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
       if (!near && hidden(b, f) && beside === undefined) continue;
       const face = { ...faces[f], bays: Math.max(1, Math.round(L / l.bay)) };
       // (a wall set back from the outline has no shop in it)
-      if (best > 0.6) face.has &= ~(HAS.shop | HAS.lobby | HAS.shutter), face.front === FRONT.blank && L > 4 && (face.front = l.front);
+      if (best > 0.6) face.has &= ~(HAS.shop | HAS.lobby | HAS.shutter), face.front === FRONT.blank && L > 4 && asFront(face, l);
       // (a tower has windows on every side, whatever stands at its foot)
-      if (y[i] - zero > 45 && L > 4) face.front = l.front, face.has &= ~HAS.blank;
+      if (y[i] - zero > 45 && L > 4) asFront(face, l);
       const rim = level && wide > 12 ? 0.5 : 0;
       if (near && beside === undefined && best < 0.6 && L > 1.3) sides.push({ f: new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), w: b.walls[f], face, shop: shops[f], top: Math.min(y[i], y[j]) - zero });
       out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], beside !== undefined ? beside - 0.1 : best > 0.6 && b.build !== 3 ? zero - 1.2 : starts[f], y[i] + rim, y[j] + rim, zero, 0, L, face);
@@ -361,26 +378,39 @@ function plant(s: Solids, P: number[], top: number, l: Look, d: Dice, A: number)
   const box = boxOf(P, A, 0.5);
   if (!box) return;
   const { x, z, w, d: depth, dx, dz } = box, grey = paint('#a7abab', STUFF.metal), white = paint('#d5d6d2', STUFF.metal), body = paint(l.colour, STUFF.plaster, 0.92);
-  const put = (u: number, v: number, a: number, b: number, h: number, c: Paint) => {
-    const px = x + dx * u * (w / 2 - a / 2 - 0.8) - dz * v * (depth / 2 - b / 2 - 0.8), pz = z + dz * u * (w / 2 - a / 2 - 0.8) + dx * v * (depth / 2 - b / 2 - 0.8);
-    s.box(px, pz, top, top + h, a, b, dx, dz, c);
-    return [px, pz];
+  /** a box `a` × `b` × `h` somewhere on the roof: where all of it stands on the outline (an L has an empty corner), or null */
+  const put = (reach: number, a: number, b: number, h: number, c: Paint) => {
+    for (let go = 0; go < 7; go++) {
+      const u = d.range(-reach, reach) * (w / 2 - a / 2 - 0.8), v = d.range(-reach, reach) * (depth / 2 - b / 2 - 0.8), px = x + dx * u - dz * v, pz = z + dz * u + dx * v;
+      if (![[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 1], [0, -1], [1, 0], [-1, 0]].every(([i, j]) => within(P, px + dx * i * (a / 2 + 0.4) - dz * j * (b / 2 + 0.4), pz + dz * i * (a / 2 + 0.4) + dx * j * (b / 2 + 0.4)))) continue;
+      s.box(px, pz, top, top + h, a, b, dx, dz, c);
+      return [px, pz, top + h];
+    }
+    return null;
   };
   const m = Math.min(w, depth);
   if (m < 4) return;
-  const head = put(d.range(-1, 1), d.range(-1, 1), Math.min(4.2, m * 0.5), Math.min(3.2, m * 0.45), d.range(2.4, 3.4), body);
-  if (l.storeys >= 4 && d.chance(0.6)) {
-    const r = Math.min(1.3, m * 0.14);
-    if (d.chance(0.5)) s.tube(head[0], head[1], top + 3.2, top + 3.2 + r * 1.7, r, r, 12, paint('#c9cdca', STUFF.metal));
-    else s.box(head[0], head[1], top + 3.3, top + 5.2, r * 2, r * 2, dx, dz, white);
+  const head = put(1, Math.min(4.2, m * 0.5), Math.min(3.2, m * 0.45), d.range(2.4, 3.4), body);
+  if (head && l.storeys >= 4 && d.chance(0.6)) {
+    // (the water tank, on a low frame on the stair head)
+    const r = Math.min(1.3, m * 0.14), y = head[2] + 0.22;
+    for (const q of [-0.6, 0.6]) s.box(head[0] - dz * r * q, head[1] + dx * r * q, head[2], y, r * 2, 0.16, dx, dz, grey);
+    if (d.chance(0.5)) s.tube(head[0], head[1], y, y + r * 1.7, r, r, 12, paint('#c9cdca', STUFF.metal));
+    else s.box(head[0], head[1], y, y + 1.9, r * 2, r * 2, dx, dz, white);
   }
   const units = Math.min(9, Math.floor(A / 60) + (l.life > 0.5 ? 2 : 0));
-  for (let i = 0; i < units; i++) put(d.range(-1, 1), d.range(-1, 1), d.range(0.9, 1.6), d.range(0.7, 1), d.range(1, 1.9), d.chance(0.7) ? white : grey);
+  for (let i = 0; i < units; i++) put(1, d.range(0.9, 1.6), d.range(0.7, 1), d.range(1, 1.9), d.chance(0.7) ? white : grey);
   if (d.chance(0.35)) {
-    const q = put(d.range(-0.8, 0.8), d.range(-0.8, 0.8), 0.3, 0.3, 0.3, grey);
-    s.tube(q[0], q[1], top, top + d.range(3.5, 7), 0.045, 0.03, 5, grey, false);
+    const q = put(0.8, 0.3, 0.3, 0.3, grey);
+    if (q) s.tube(q[0], q[1], top, top + d.range(3.5, 7), 0.045, 0.03, 5, grey, false);
   }
 }
+/** whether a place lies in an outline */
+const within = (P: number[], x: number, z: number) => {
+  let inside = false;
+  for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if (P[i + 1] > z !== P[j + 1] > z && x < ((P[j] - P[i]) * (z - P[i + 1])) / (P[j + 1] - P[i + 1]) + P[i]) inside = !inside;
+  return inside;
+};
 
 interface Box {
   x: number;

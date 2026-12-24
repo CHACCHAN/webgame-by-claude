@@ -54,7 +54,7 @@ describe('asphalt sampling', () => {
       for (const look of [main, village]) {
         const { reads, samples, material, nodes } = build(look, gl);
         for (const scan of scans) expect(reads.filter(t => t === scan)).toHaveLength(1);
-        for (const map of [layerTexture('macro'), layerTexture('roadmarks')]) expect(reads.filter(t => t === map)).toHaveLength(2);
+        for (const map of [layerTexture('macro'), layerTexture('cracks')]) expect(reads.filter(t => t === map)).toHaveLength(2);
         const stone = samples.filter(n => scans.includes(n.value));
         expect(stone).toHaveLength(3);
         expect(stone.every(n => n.uvNode === stone[0].uvNode && !n.levelNode && !n.gradNode)).toBe(true);

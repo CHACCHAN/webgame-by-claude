@@ -251,3 +251,37 @@ frenchcore-influenced hard trance, 175 BPM, minor key with a euphoric hook, pump
 
 ほかの曲（メニュー・ガレージ・各コース・雨・夜明け・ライバル・ゴースト・結果・オンライン）は、どれを作り直したいかを決めてから文を書く
 （こちらは音を聴けない。音量はどの曲も −15.4 LUFS にそろっている）。
+
+---
+
+## 第 5 弾：フリーモード（新宿区）の BGM（2026-12-24 依頼）
+
+**状況（2026-12-24）**：フリーモードは専用の曲が無くても動く。街を走っている間は曲を鳴らさず（街の音だけ）、メニューの
+カーラジオで既存の曲を選べる。対戦中は `bgm_rival` を流用している。下の 4 曲が届いたら、上から順に差し替える。
+
+- 作り方はこれまでと同じ（Suno、Custom モード、Instrumental オン、2 分 30 秒以上。イントロ・フェードがあってもよい。ループ点はこちらで測る）。
+- **Exclude Styles（全曲共通）**：`vocals, voice, choir, spoken word, rap, lyrics, vocal chops, lo-fi, acoustic`
+- `public/audio/<名前>.mp3` に置く。流す場面の配線はこちらで行う。
+- 峠のレース曲と違い、何十分も流しっぱなしになる曲なので、盛り上がりを長く平らにして、耳に刺さる高い音を避ける。
+
+**深夜の街を流す（bgm_roam_night）** ── 優先度 高
+```
+liquid drum and bass, 172 BPM, minor key, deep rolling sub bass, crisp breakbeats, warm electric piano chords, soft wide synth pads, shimmering arpeggio like passing city lights, cool and wistful late night drive through a huge sleeping city, long smooth sections without big drops, instrumental
+```
+
+**雨の街を流す（bgm_roam_rain）** ── 優先度 中
+```
+deep atmospheric jungle, 165 BPM, minor key, dusty chopped breaks, round sub bass, long reverberating synth pads, sparse glassy bell melody, wet asphalt and reflected neon mood, calm, hypnotic and a little lonely, instrumental
+```
+
+**夜明けの街を流す（bgm_roam_dawn）** ── 優先度 中
+```
+melodic hard dance at a relaxed pace, 150 BPM, major key, soft punchy kick, bright plucked synth melody, airy supersaw chords slowly opening up, gentle offbeat bass, first light over the empty city, hopeful and light, instrumental
+```
+
+**街なかの対戦（bgm_roam_battle）** ── 優先度 高（今は `bgm_rival` を流用）
+```
+uptempo hardcore with drum and bass breaks, 190 BPM, minor key, punchy distorted kick, frantic breakbeat fills, aggressive reese bass, short stabbing synth riff, siren-like synth lead but no real sirens, tight and urgent street race through narrow city blocks, no long intro, instrumental
+```
+
+コースのキーアートに当たる新宿の絵（`img/courses/shinjuku.webp`、モード選択と読み込み画面）は、ゲームの画面から自分で撮る。依頼は無い。

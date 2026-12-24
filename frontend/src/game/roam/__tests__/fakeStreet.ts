@@ -58,6 +58,8 @@ export class FakeStreet {
   noChannel = false;
   lag = { answer: 20, news: 15 };
   drop: ((name: string) => boolean) | null = null;
+  /** the next answer to a call of this name does not arrive (what it asked for has been done) */
+  lost: string | null = null;
   calls: string[] = [];
   /** the server's clock is so far ahead of the games' */
   offset = 5_000_000;
@@ -148,6 +150,10 @@ export class FakeStreet {
         no = e;
       }
       await this.time.wait(this.lag.answer / 2);
+      if (this.lost === name) {
+        this.lost = null;
+        throw new Refusal('サーバーに接続できません', 0);
+      }
       if (no) throw no;
       return out as T;
     };

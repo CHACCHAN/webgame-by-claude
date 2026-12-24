@@ -16,6 +16,8 @@ import { addStructures } from './structures';
 export const RASTER = 256;
 /** a bit in its kinds: the ground steps at this cell or near it (`standing`) */
 export const STEPS = 128;
+/** pieces along a tile's side that know their quarter */
+export const QUARTERS = 8;
 
 export interface NearTile {
   ground: Buffers;
@@ -28,6 +30,8 @@ export interface NearTile {
   raise: Int16Array;
   /** the floors over and under the ground, as the wheels find them (`floors.ts`) */
   floors: FloorCells[];
+  /** which quarter each piece of `QUARTERS` × `QUARTERS` belongs to: that of the house nearest to it (index into the city's names, 0: no house) */
+  towns: Uint16Array;
   /** lamps, poles, signals …; what only matters close by: guard pipes, hedges, wires */
   tall: Buffers;
   little: Buffers;
@@ -111,7 +115,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   return {
     light: tileLight(sheet, k, h, out.glows, lit.tops, lit.key), sights: lampSights(sheet, k, h, lit.tops, street.lamps), depths: lit.depths ? lampDepths(sheet, k, street.lamps) : null,
     ground: ground.buffers, floors: floors.map((f) => f.cells),
-    walls: out.walls.buffers(), solids: out.solids.buffers(), stops: Float32Array.from(out.stops), kinds, raise, tall: street.tall.buffers(), little: street.low.buffers(), lamps: Float32Array.from(street.lamps), posts: Float32Array.from(street.posts), feet: Float32Array.from(feet), things: Float32Array.from(things), solid: ground.solid, points: ground.points, low, high,
+    walls: out.walls.buffers(), solids: out.solids.buffers(), stops: Float32Array.from(out.stops), kinds, raise, towns: quartersOf(tile), tall: street.tall.buffers(), little: street.low.buffers(), lamps: Float32Array.from(street.lamps), posts: Float32Array.from(street.posts), feet: Float32Array.from(feet), things: Float32Array.from(things), solid: ground.solid, points: ground.points, low, high,
   };
 }
 
@@ -142,7 +146,7 @@ function joined(list: readonly { g: GroundMesh; layer: Layer | null }[]): { buff
 }
 
 /** how high a thing is that could come through a deck over it (m) */
-const tall = (p: Prop) => (p.t === PROP.pole ? 13 : p.t === PROP.tree ? 6 + (p.p & 7) : p.t === PROP.lamp ? [8, 10, 10, 4][p.p] ?? 8 : p.t === PROP.guide ? 7 : p.t === PROP.signal ? 6 : 3);
+const tall = (p: Prop) => (p.t === PROP.pole ? 13 : p.t === PROP.tree ? 6 + (p.p & 7) : p.t === PROP.lamp ? [8, 10, 10, 4, 11][p.p] ?? 8 : p.t === PROP.guide ? 7 : p.t === PROP.signal ? 6 : 3);
 /** a row of wires without the stretches that would pass through a deck */
 function clear(r: Run, lies: Floors, y: (x: number, z: number) => number): Run[] {
   if (!lies.list.length) return [r];
@@ -162,6 +166,20 @@ function clear(r: Run, lies: Floors, y: (x: number, z: number) => number): Run[]
     }
   }
   if (pts.length > 2) out.push({ ...r, pts });
+  return out;
+}
+
+/** An address goes by the block, and the names' own middles say little about where a quarter ends: the houses do. */
+function quartersOf(tile: Tile): Uint16Array {
+  const out = new Uint16Array(QUARTERS * QUARTERS), step = (TILE * 100) / QUARTERS;
+  for (let j = 0; j < QUARTERS; j++) for (let i = 0; i < QUARTERS; i++) {
+    const x = (i + 0.5) * step, z = (j + 0.5) * step;
+    let best = Infinity;
+    for (const b of tile.buildings) for (let k = 0; k < b.ring.length; k += 2) {
+      const d = (b.ring[k] - x) ** 2 + (b.ring[k + 1] - z) ** 2;
+      if (d < best) (best = d), (out[j * QUARTERS + i] = b.town);
+    }
+  }
   return out;
 }
 

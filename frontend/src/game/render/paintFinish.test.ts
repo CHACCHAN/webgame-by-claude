@@ -35,6 +35,12 @@ describe('paint finishes', () => {
       }
     }
     expect([...keys]).toHaveLength(1);
+    // (which paints show flakes close by is a number beside the recipe, taken back with the paint)
+    const grained = createCarMaterials(CAR_SPECS.r34).paint;
+    for (const c of COLORS.r34) {
+      paintFinish(grained, CAR_SPECS.r34, c);
+      expect(grained.userData.flakes > 0, c).toBe(['metallic', 'pearl'].includes(paintFinishOf(CAR_SPECS.r34, c).finish));
+    }
     // (the key does tell a number at zero from one that is not: a clear coat of 0 would be another shader)
     const bare = createCarMaterials(CAR_SPECS[VEHICLE_ORDER[0]]).paint as THREE.MeshPhysicalMaterial;
     const before = key(bare);

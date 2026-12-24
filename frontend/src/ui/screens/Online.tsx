@@ -20,6 +20,8 @@ import { CourseSelect } from './Menus';
 import { useOverScreen } from '../Shell';
 import { neighbourVehicle, OnlineVehicle } from '../garage/OnlineVehicle';
 import type { TimeOfDay } from '../../game/render/Environment';
+import { cameFromCity } from '../../store/roam';
+import { returnToTown } from '../roam/link';
 
 const MAX_PLAYERS = 5;
 
@@ -151,9 +153,12 @@ function OnlineError({ message }: { message: string }) {
 function RoomGone() {
   const go = useApp((s) => s.go);
   const error = useOnline((s) => s.error);
+  // (a battle agreed on in the free mode's town: back there, from here, the room and the results alike)
+  const [town] = useState(cameFromCity);
   const leave = () => {
     sfx.back();
-    go('online');
+    if (town) void returnToTown();
+    else go('online');
   };
   useMenuInput((a) => {
     if (a === 'back' || a === 'confirm') leave();
@@ -165,10 +170,10 @@ function RoomGone() {
         <Notice title={error ?? 'ルームが閉じられました'}>
           {error === ROOM_REMOVED
             ? 'ホストがメンバーから外したか、通信が切れていました。ルームが続いていれば、同じコードでもう一度参加できます。'
-            : 'ホストが退出したか、通信が切れました。ロビーから新しいルームを作るか、別のコードで参加できます。'}
+            : town ? 'ホストが退出したか、通信が切れました。' : 'ホストが退出したか、通信が切れました。ロビーから新しいルームを作るか、別のコードで参加できます。'}
         </Notice>
         <div className="ol-actions">
-          <button className="cta" onClick={leave}>ロビーに戻る</button>
+          <button className="cta" onClick={leave}>{town ? '街へ戻る' : 'ロビーに戻る'}</button>
         </div>
       </div>
     </div>
@@ -337,6 +342,7 @@ export function OnlineRoomScreen() {
   }, [track, carId]);
   const exit = () => {
     sfx.back();
+    if (cameFromCity()) return void returnToTown();
     void leaveRoom();
     go('online');
   };
@@ -523,7 +529,7 @@ export function OnlineRoomScreen() {
           ) : (
             !isHost && me?.ready && <div className="ol-waiting">ホストのスタートを待っています…</div>
           )}
-          <button className="cta small ghost ol-leave" onClick={exit}>退出</button>
+          <button className="cta small ghost ol-leave" onClick={exit}>{cameFromCity() ? '街へ戻る' : '退出'}</button>
         </div>
         {error && <OnlineError message={error} />}
       </div>
@@ -546,11 +552,18 @@ export function OnlineResultsScreen() {
     void gameHolder.game?.audio?.playMusic('bgm_results', { delay: 4.5 });
   }, []);
   const isHost = !!room && !!player && room.host_id === player.id;
+  const town = cameFromCity();
+  const leave = () => {
+    sfx.back();
+    if (town) return void returnToTown();
+    void leaveRoom();
+    go('modes');
+  };
   useEffect(() => {
     if (picking && !isHost) setPicking(false);
   }, [picking, isHost]);
   useMenuInput((a) => {
-    if (a === 'back') { sfx.back(); void leaveRoom(); go('modes'); }
+    if (a === 'back') leave();
     // the host's Enter is the rematch button, X the next race on another course
     if (a === 'confirm' && isHost && !busy) { sfx.confirm(); void rematch(); }
     if (a === 'optionX' && isHost && !busy) { sfx.confirm(); setPicking(true); }
@@ -585,7 +598,7 @@ export function OnlineResultsScreen() {
           ) : (
             <div className="ol-waiting">ホストが次のレースを決めるのを待っています…</div>
           )}
-          <button className="cta small ghost" onClick={() => { sfx.back(); void leaveRoom(); go('modes'); }}>ルームを出る</button>
+          <button className={`cta small${town ? '' : ' ghost'}`} onClick={leave}>{town ? '街へ戻る' : 'ルームを出る'}</button>
         </div>
         {error && <OnlineError message={error} />}
       </div>

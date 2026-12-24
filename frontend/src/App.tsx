@@ -21,6 +21,8 @@ import { AccountNotice, BusyMark, RoomNotice, ShellNav, ShellTop } from './ui/Sh
 import { useScreenWipe } from './ui/motion';
 import { noteInput } from './ui/inputDevice';
 import { Cloud } from './ui/fx/Cloud';
+import { RoamCarScreen, RoamGearScreen, RoamLoadScreen, RoamSkyScreen } from './ui/roam/RoamFlow';
+import { RoamScreen } from './ui/roam/RoamScreen';
 
 declare global {
   interface Window {
@@ -31,12 +33,13 @@ declare global {
 window.__app = useApp;
 
 /** the menu screens: the shell (trail, back, fullscreen) stands around them */
-const SHELLED: Screen[] = ['modes', 'courses', 'conditions', 'garage', 'transmission', 'cars', 'rivals', 'leaderboard', 'settings', 'controls', 'about', 'online', 'onlineRoom', 'onlineResults'];
+const SHELLED: Screen[] = ['modes', 'courses', 'conditions', 'garage', 'transmission', 'cars', 'rivals', 'leaderboard', 'settings', 'controls', 'about', 'online', 'onlineRoom', 'onlineResults', 'roamCar', 'roamSky', 'roamGear'];
 
 export function App() {
   const screen = useApp((s) => s.screen);
   const paused = useApp((s) => s.paused);
   const phase = useApp((s) => s.phase);
+  const driven = useApp((s) => s.driven);
   const touch = useTouch();
   const uiMotion = useSettings((s) => s.uiMotion !== false);
   const overlay = useRef<HTMLDivElement>(null);
@@ -127,10 +130,16 @@ export function App() {
         {screen === 'online' && <OnlineLobbyScreen />}
         {screen === 'onlineRoom' && <OnlineRoomScreen />}
         {screen === 'onlineResults' && <OnlineResultsScreen />}
+        {/* the free mode (ui/roam/): the way in, and the town with its own HUD, panels and touch controls */}
+        {screen === 'roamLoad' && <RoamLoadScreen />}
+        {screen === 'roamCar' && <RoamCarScreen />}
+        {screen === 'roamSky' && <RoamSkyScreen />}
+        {screen === 'roamGear' && <RoamGearScreen />}
+        {screen === 'roam' && <RoamScreen touch={touch} />}
         {/* one HUD from the grid to the finish (it boots at every start by itself) */}
-        {inRace && (phase === 'countdown' || phase === 'racing' || phase === 'finished') && <Hud key={String(gameHolder.game?.currentConfig?.carId)} />}
+        {inRace && (phase === 'countdown' || phase === 'racing' || phase === 'finished') && <Hud key={driven} touch={touch} />}
         {/* a tank's gun: its marks, its sight, and the pointer while the race runs */}
-        {screen === 'race' && (phase === 'countdown' || phase === 'racing') && !!CAR_SPECS[gameHolder.game?.currentConfig?.carId ?? 'hayate']?.tank && <GunSight touch={touch} />}
+        {screen === 'race' && (phase === 'countdown' || phase === 'racing') && driven && CAR_SPECS[driven].tank && <GunSight touch={touch} />}
         {screen === 'results' && <ResultsScreen />}
         {screen === 'replay' && <ReplayOverlay />}
         {screen === 'race' && paused && <PauseMenu />}
@@ -142,7 +151,7 @@ export function App() {
         {(shelled || screen === 'title') && <ShellNav screen={screen} back={shelled} />}
       </div>
       {/* the grains over the menus: not in a race (the HUD has the frame's time), not when motion is off */}
-      {!calm && screen !== 'race' && screen !== 'replay' && screen !== 'boot' && <Cloud />}
+      {!calm && screen !== 'race' && screen !== 'roam' && screen !== 'replay' && screen !== 'boot' && <Cloud />}
       <BusyMark />
       <AccountNotice />
       <RoomNotice />

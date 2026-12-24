@@ -6,12 +6,15 @@ import '@fontsource-variable/saira/wdth.css';
 import '@fontsource/shippori-mincho/700.css';
 import '@fontsource/shippori-mincho/800.css';
 import './ui/theme/tokens.css';
+import './ui/theme/instruments.css';
 import './ui/theme/base.css';
 import './ui/theme/screens.css';
 import './ui/theme/picker.css';
 import './ui/theme/about.css';
 import './ui/theme/online.css';
 import './ui/theme/hud.css';
+import './ui/theme/meters.css';
+import './ui/theme/roam.css';
 import { App } from './App';
 import { initAccount } from './store/account';
 

@@ -200,3 +200,45 @@ describe('the shadow map\'s place', () => {
     }
   });
 });
+
+describe('the near map', () => {
+  const sun = light(0.82, 0.16, 0.55);
+  const rig = (contactShadows: boolean) => new LightRig({ shadows: true, shadowMapSize: 4096, headlightShadows: false, contactShadows });
+
+  it('is there with contact shadows only, as no light of the set', () => {
+    expect(rig(false).near).toBeNull();
+    const near = rig(true).near!;
+    expect((near.light as unknown as THREE.Light).isLight).toBeUndefined();
+    expect(near.light.castShadow).toBe(true);
+  });
+
+  it('goes with the shown car, in whole texels of its own, and before the eye without one', () => {
+    const r = rig(true), near = r.near!, eye = new THREE.Vector3(10, 100, 10), ahead = new THREE.Vector3(0, 0, 1);
+    r.shown.on = true;
+    r.shown.at.set(11, 98.5, 17);
+    r.aimKey(eye, ahead, sun);
+    expect(near.map.at.distanceTo(r.shown.at)).toBeLessThan(5);
+    expect(near.light.target.position.equals(near.map.at)).toBe(true);
+    const texel = (2 * near.map.half) / near.light.shadow.mapSize.x;
+    for (const axis of [near.map.x, near.map.y]) {
+      const steps = near.map.at.dot(axis) / texel;
+      expect(Math.abs(steps - Math.round(steps))).toBeLessThan(1e-3);
+    }
+    // (a car far off, in the replay's long shots: what is before the eye)
+    r.shown.at.set(11, 98.5, 170);
+    r.aimKey(eye, ahead, sun);
+    expect(near.map.at.distanceTo(eye)).toBeLessThan(near.map.half);
+  });
+
+  it('is drawn only when the light\'s own map is', () => {
+    const r = rig(true), eye = new THREE.Vector3(), ahead = new THREE.Vector3(0, 0, 1);
+    r.key.shadow.autoUpdate = false;
+    r.aimKey(eye, ahead, sun);
+    expect(r.near!.light.shadow.autoUpdate).toBe(false);
+    r.key.shadow.autoUpdate = true;
+    r.near!.light.shadow.needsUpdate = false;
+    r.aimKey(eye, ahead, sun);
+    expect(r.near!.light.shadow.autoUpdate).toBe(true);
+    expect(r.near!.light.shadow.needsUpdate).toBe(true);
+  });
+});
