@@ -59,7 +59,7 @@ def rim_part():
     sunk = raw(0.0016, 0.0060, to=(-1, 0, 0))
     face, body = fk.wheel_face(FACE, SIDES, BAND, N, wells=[hub], well=sunk, cut=True, bend=3.2, tol=0.0003, lmin=0.005)
     parts = [('rim', fk.arrays(face), None)]
-    parts += [('rim', p, None) for p in fk.window_flanks(body, SIDES, HOLE, N, 0.1420, lambda a: 0.0380 + 0 * a, soft=0.12, rows=6, m=48, back=0.0020)]
+    parts += [('rim', p, None) for p in fk.window_flanks(body, SIDES, HOLE, N, 0.1600, lambda a: 0.0380 + 0 * a, soft=0.12, rows=6, m=60, back=0.0020)]
     f0 = float(FACE(0.03))
     parts.append(('rim_cap', fk.prism(cap, f0 - 0.0100, f0 + 0.0012, lambda u, v, h: np.stack([h, u, v], -1), r=0.0014, seg=2, deg=30, flat=False)[:3], None))
     parts.append(('rim', fk.turn([(0.0250, 0.0008), (0.0246, 0.0020), (0.0236, 0.0021), (0.0230, 0.0012)], (f0, 0, 0), X, 40, deg=40)[:3], None))
@@ -83,8 +83,8 @@ def wheels(soup, L):
 # ---------------------------------------------------------------------------------------------------- under the body
 
 def liners(soup, L):
-    K.liner(soup, SH, S.ARCH_F, AXLE, yc=0.290, top=0.692)
-    K.liner(soup, SH, S.ARCH_R, -AXLE, yc=0.290, top=0.676)
+    K.liner(soup, SH, S.ARCH_F, AXLE, yc=0.290, top=0.692, deep=(0.735, 0.60, 0.535, 0.515))
+    K.liner(soup, SH, S.ARCH_R, -AXLE, yc=0.290, top=0.676, deep=(0.760, 0.60, 0.535, 0.515))
 
 
 def floor(soup, L):

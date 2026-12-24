@@ -198,7 +198,7 @@ def front_bumper(soup, L):
 
 def slot(soup, L):
     """under the bonnet's edge, between the pods: a black tray with two slats and uprights"""
-    x = np.linspace(-0.366, 0.366, 41)
+    x = np.linspace(-0.3390, 0.3390, 39)                                   # (beyond, the band itself runs in under the bonnet)
     front = FRONT(np.interp(np.abs(x), FRONT.c[:, 0], FRONT.s), 0.0320, 0.0)[:, 2]
     f = L['front_edge']
     ze, ye = np.interp(np.abs(x), f[:, 0], f[:, 2]), np.interp(np.abs(x), f[:, 0], f[:, 1])
@@ -209,7 +209,7 @@ def slot(soup, L):
         z, y = front + (ze - front) * t, 0.6050 + (ye - 0.6050) * t - h * 0.5
         prof = ((0.0, 0.0024), (0.0022, 0.0), (0.0, -0.0024), (-0.0260, -0.0016), (-0.0260, 0.0036), (0.0, 0.0024))
         put(soup, 'bumper_black', K.out_of(pk.loft(np.array([row(y + b, z + a) for a, b in prof]), False, deg=40)), 'front', both=False)
-    for xx in np.arange(0.024, 0.36, 0.0480):
+    for xx in np.arange(0.024, 0.33, 0.0480):
         k = int(np.argmin(np.abs(x - xx)))
         box(soup, 'bumper_black', (xx, 0.6000, 0.5 * (front[k] + ze[k])), (0.0034, 0.0240, 0.0640), 0.0008, group='front', both=True)
 
@@ -349,7 +349,8 @@ def pods(soup, L):
     v = np.linspace(0, 1, 9)
     raise_ = lambda A: turned(A - HINGE) + HINGE
     for x0, line, sgn in ((0.6250, L['lid_side'][::-1], 1), (0.4000, L['lid_in'][L['lid_in'][:, 2] > 1.8080][::-1], -1)):
-        edge = raise_(line - LO.normal(line) * 0.0060) - [0.0015 * sgn, 0, 0]
+        line = K.shifted(line, LO, 0.0042, (-sgn, 0, 0.35))                    # (inside the lid's flange)
+        edge = raise_(line - LO.normal(line) * 0.0070)
         low = edge[-1] * [1, 0, 1] + [0, 0.6250, 0.0100]
         rear = sk.resample(np.vstack([edge, low]), 0.004)
         rear = rear[np.linspace(0, len(rear) - 1, len(v)).round().astype(int)]
@@ -434,9 +435,15 @@ def edge_line(body, height, x0, z1, n=70):
     return q[~np.isnan(q).any(1)]
 
 
+def wing_edge(L, y, gap=0.0034):
+    """how far forward (z) a lamp may reach at the height y: to its gap at the wing's rear edge"""
+    t = L['tail_side'][::-1]
+    return float(np.interp(y, t[:, 1], t[:, 2])) - gap
+
+
 def garnish(soup, L):
     """the red reflector over the lamps in three pieces, the black ledge on top of it"""
-    lo, hi = (edge_line(TAIL, lambda x, k=k: GARNISH(x)[k], 0.0, -1.9790) for k in (0, 1))
+    lo, hi = (edge_line(TAIL, lambda x, k=k: GARNISH(x)[k], 0.0, wing_edge(L, y)) for k, y in ((0, 0.7345), (1, 0.7795)))
     n = min(len(lo), len(hi))
     for a, b, both in (((-0.2795, -0.2715), (0.2795, 0.2715), False), ((0.2825, 0.2745), None, True)):
         if b is not None:
@@ -447,7 +454,7 @@ def garnish(soup, L):
             low = np.vstack([across(TAIL, [a[0]], GARNISH(a[0])[0]), lo[lo[:, 0] > a[0] + 0.004]])
             top = np.vstack([across(TAIL, [a[1]], GARNISH(a[1])[1]), hi[hi[:, 0] > a[1] + 0.004]])
             loop = np.vstack([low, top[::-1]])
-        p = fk.plaque(TAIL, ROUND, fk.dense(loop, 0.012), 0.0010, 0.0022, 0.0120)
+        p = fk.plaque(TAIL, ROUND, fk.dense(loop, 0.012), 0.0010, 0.0022, 0.0120, h=0.05, tol=0.0002, turn=12)
         s = np.where(np.abs(p[0][:, 0]) < 0.62, np.abs(p[0][:, 0]), 0.62 + np.hypot(np.abs(p[0][:, 0]) - 0.62, p[0][:, 2] + 2.045) * 0.86)
         put(soup, 'lens_reflex', p[:3], uv=np.stack([np.clip(s / 0.7600, 0, 1), np.clip((p[0][:, 1] - 0.7345) / 0.0450, 0, 1)], 1), both=both)
     # its base and the ledge in to the hatch
@@ -460,9 +467,9 @@ def garnish(soup, L):
 def tail_lamps(soup, L):
     """each lamp under one smooth lens: a clear ribbed cell for reversing, a dark red one, amber round the corner; a black base"""
     x0 = CELLS[0]
-    top, low = edge_line(TAIL, lambda x: 0.7325 + 0 * x, x0, -1.9960), edge_line(TAIL, FLOOR_OF_LAMPS, x0, -2.0200)
+    top, low = edge_line(TAIL, lambda x: 0.7325 + 0 * x, x0, wing_edge(L, 0.7325)), edge_line(TAIL, FLOOR_OF_LAMPS, x0, wing_edge(L, 0.6290))
     base = np.vstack([low, top[::-1]])
-    put(soup, 'lamp_black', fk.lifted(pk.panel(TAIL, ROUND, fk.loop_of(fk.dense(base, 0.012), raw(0.0015, 0.0300, flat=True)), h=0.06, tol=0.0004, bend=3.0, turn=24), TAIL, -0.0014))
+    put(soup, 'lamp_black', fk.lifted(pk.panel(TAIL, ROUND, fk.loop_of(fk.dense(base, 0.012), raw(0.0015, 0.0300, flat=True)), h=0.06, tol=0.0003, bend=3.0, turn=12), TAIL, -0.0024))
     span = lambda q, a, b: q[(q[:, 0] > a + 0.003) & (q[:, 0] < b - 0.003)]
     for mat, a, b in (('lens_clear', CELLS[0] + 0.0035, CELLS[1] - 0.0006), ('taillight', CELLS[1] + 0.0006, CELLS[2] - 0.0006), ('lens_amber', CELLS[2] + 0.0006, None)):
         inner = [across(TAIL, [a], float(FLOOR_OF_LAMPS(a)) + 0.0040), across(TAIL, [a], 0.7295)]
@@ -475,7 +482,7 @@ def tail_lamps(soup, L):
             l, t = low[low[:, 0] > a + 0.003][:-1] + [0, 0.0040, 0], top[top[:, 0] > a + 0.003][:-1] - [0, 0.0030, 0]
             loop = np.vstack([inner[0], l, t[::-1], inner[1]])
         loop = pk.snap(TAIL, loop)
-        p = fk.plaque(TAIL, ROUND, fk.dense(loop, 0.010), 0.0006, 0.0014, 0.0100)
+        p = fk.plaque(TAIL, ROUND, fk.dense(loop, 0.010), 0.0006, 0.0014, 0.0100, h=0.05, tol=0.0002, turn=12)
         if b is not None:
             u = (p[0][:, 0] - a) / (b - a)
         else:
@@ -510,7 +517,8 @@ def apron(soup, L):
     side = np.stack([np.stack([xs - d * 0.5, ys, face + d], 1) for d in (0.0, 0.0100, 0.0300)])
     put(soup, 'accent', fk.facing(pk.loft(side, False, deg=40), (-1, 0, 0)), 'tail')
     x = np.linspace(-0.2800, 0.2800, 15)
-    r = lambda y, z: np.stack([x * np.interp(y, (0.548, 0.602, 0.74), (0.985, 1.02, 1.0)), np.full(len(x), y), np.full(len(x), z)], 1)
+    r = lambda y, z: np.stack([x * np.interp(y, (0.5450, 0.5490, 0.602, 0.74), (1.018, 1.002, 1.02, 1.0)), np.full(len(x), y), np.full(len(x), z)], 1)
+    put(soup, 'u_black', fk.facing(pk.polygon(np.array([(-0.33, 0.500, -2.0640), (0.33, 0.500, -2.0640), (0.33, 0.720, -2.0560), (-0.33, 0.720, -2.0560)])), (0, 0, -1)), 'under', both=False)
     put(soup, 'lamp_black', fk.facing(pk.loft(np.array([r(0.7380, -2.0720), r(0.6400, -2.0760), r(0.5760, -2.0800), r(0.5700, -2.0830)]), False, deg=40), (0, 0, -1)), 'tail', both=False)
     put(soup, 'accent', fk.facing(pk.loft(np.array([r(0.5705, -2.0820), r(0.5680, -2.0880), r(0.5520, -2.1090), r(0.5490, -2.1140), r(0.5450, -2.1150), r(0.5180, -2.1155), r(0.5000, -2.1150)]), False, deg=34), (0, 0.6, -1)), 'tail', both=False)
     put(soup, 'lamp_black', fk.facing(pk.loft(np.array([np.stack([x, np.full(15, 0.7345), np.full(15, z)], 1) for z in (-2.1060, -2.0700)]), False), (0, -1, 0)), 'tail', both=False)
@@ -740,7 +748,7 @@ def plates(soup, L):
 
 
 def gap_backs(soup, L):
-    lines = [(SH, cut(L['door_f'], lo=0.2700, axis=1)), (SH, cut(L['door_r'], lo=0.3000, axis=1)), (SH, L['door_top'], (0.009, 0.009), 0.012), (LO, L['bonnet_side']), (LO, L['bonnet_rear']), (SH, L['roof_gap']), (SH, L['hatch_side'])]
+    lines = [(SH, cut(L['tail_side'], lo=0.6100, axis=1)), (SH, cut(L['door_f'], lo=0.2700, axis=1)), (SH, cut(L['door_r'], lo=0.3000, axis=1)), (SH, L['door_top'], (0.009, 0.009), 0.012), (LO, L['bonnet_side']), (LO, L['bonnet_rear']), (SH, L['roof_gap']), (SH, L['hatch_side'])]
     K.gap_backs(soup, lines, arches=(L['arch_f'], L['arch_r']))
 
 

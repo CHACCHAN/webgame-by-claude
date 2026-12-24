@@ -150,10 +150,36 @@ def deck(x, z):
 SHOULDER = Curve((-2.2, 0.030), (-1.9, 0.030), (-1.1, 0.012), (0.55, 0.012), (0.75, 0.050), (1.0, 0.080), (1.4, 0.080), (1.75, 0.070), (2.0, 0.090))
 
 
+# Over the lamps the tail lies 40–100 mm inside the plan: more than the plan's corner is round, so that offsets from it would end in an
+# edge there. The side and the tail are taken as two faces, each carried on past the corner, and the edge between them is rounded.
+_SIDE = ((-0.85, 0.8062), (-1.10, 0.8055), (-1.30, 0.8035), (-1.45, 0.7990), (-1.60, 0.7915), (-1.73, 0.7820), (-1.85, 0.7705), (-1.95, 0.7580), (-2.05, 0.7450), (-2.20, 0.7255), (-2.40, 0.6995))
+_TAIL = ((0.0, -2.1530), (0.15, -2.1500), (0.30, -2.1400), (0.45, -2.1230), (0.56, -2.1050), (0.64, -2.0870), (0.72, -2.0690), (0.85, -2.0397), (1.00, -2.0060))
+SIDE_X, TAIL_Z = Curve(*_SIDE), Curve(*_TAIL)
+SIDE_S = Curve(*[(z, float(PLAN.ds(x, z)[1])) for z, x in _SIDE[:8]], (-2.40, 5.03))
+TAIL_S = Curve(*[(x, float(PLAN.ds(x, z)[1])) for x, z in _TAIL[:6]], (1.00, 4.40))
+CORNER = Curve((0.60, 0.045), (0.70, 0.055), (0.79, 0.072), (0.87, 0.090), (0.96, 0.092))      # how far from the edge of the two faces its rounding begins
+
+
+def tail(x, y, z):
+    """how far outside its two faces a point at the tail's upper corner is"""
+    x = np.abs(x)
+    face = lambda t, f, u, h=0.004: (t - f(u)) / np.sqrt(1 + ((f(u + h) - f(u - h)) / (2 * h)) ** 2)
+    a = face(x, SIDE_X, z) - OFF(np.minimum(SIDE_S(z), 4.600), y)
+    b = -face(z, TAIL_Z, x) - OFF(np.maximum(TAIL_S(x), 4.800), y)
+    k = CORNER(y)
+    return np.maximum(a, b) + np.maximum(k - np.abs(a - b), 0) ** 2 / (4 * k)
+
+
 def side(x, y, z):
     """how far outside the body's side a point is; deep inside, the distance from the outline has ridges and is held"""
+    x, y, z = np.broadcast_arrays(*(np.asarray(v, float) for v in (x, y, z)))
     d, s = PLAN.ds(x, z)
     d = d - OFF(s, y) + fold(z, y)
+    w = ramp(0.660, 0.760, y) * ramp(-1.620, -1.760, z)
+    i = w > 0
+    if i.any():
+        d = np.array(d)
+        d[i] += (tail(x[i], y[i], z[i]) - d[i]) * w[i]
     t = np.clip((d + 0.26) / 0.16, 0, 1)
     return np.where(d > -0.10, d, -0.18 + 0.16 * t ** 3 * (1 - 0.5 * t))
 

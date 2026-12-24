@@ -58,7 +58,8 @@ describe.each([...NEXT_CARS] as RoadCarId[])('the remodelled %s', (id) => {
     const { paint } = adoptMaterials(next, CAR_SPECS[id]);
     expect(paint.map?.name).toBe('panel_seams');
     expect(paint.clearcoatMap).toBe(paint.map);
-    expect(meshes(next).filter((m) => m.material === paint)).toHaveLength(1);
+    const lid = (m: THREE.Object3D | null): boolean => !!m && (/^popup_/.test(m.name) || lid(m.parent));     // (a pop-up lamp's lid turns: a mesh of its own)
+    expect(meshes(next).filter((m) => m.material === paint && !lid(m))).toHaveLength(1);
     for (const m of meshes(next)) expect(m.geometry.attributes.normal.array, m.name).not.toBeInstanceOf(Int16Array);
   });
 
