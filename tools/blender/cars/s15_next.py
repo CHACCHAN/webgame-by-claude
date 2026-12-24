@@ -82,10 +82,10 @@ def lamps():
     U, V = grid_uv(256, 256)
     rng = np.random.default_rng(15)
     f = rng.uniform(0.62, 1.0, (4, 9))
-    face = f[np.minimum((V * 2 * 4).astype(int), 3), (U * 9).astype(int) % 9] * (0.90 + 0.10 * np.cos(2 * math.pi * U * 9))
+    face = f[np.minimum((V * 2 * 4).astype(int), 3), (U * 9).astype(int) % 9] * (0.80 + 0.20 * np.cos(2 * math.pi * U * 9)) * (0.34 + 0.30 * np.exp(-((U - 0.5) / 0.22) ** 2))
     x, y = U * 2 - 1, (V - 0.75) * 4
     r = np.hypot(x, y)
-    ball = (0.46 + 0.30 * smooth(-0.9, 0.7, -y) + 0.22 * np.exp(-((x + 0.35) ** 2 + (y - 0.40) ** 2) / 0.05)) * (1 - 0.70 * smooth(0.80, 1.0, r))
+    ball = (0.26 + 0.74 * np.exp(-(x * x * 0.8 + (y - 0.12) ** 2 * 1.3) / 0.30) + 0.18 * np.exp(-((x + 0.45) ** 2 + (y - 0.50) ** 2) / 0.03)) * (1 - 0.75 * smooth(0.78, 1.0, r))
     lens = np.where((V < 0.5)[..., None], grey(face), np.clip(ball, 0, 1)[..., None] * np.array([0.92, 0.97, 1.0]))
     U, V = grid_uv(512, 128)
     (x0, y0), (x1, y1) = D.RED_BOX

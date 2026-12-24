@@ -237,7 +237,8 @@ async function writeLite(io, doc, out) {
  * Fewer triangles within `kind.simplify`'s errors. Corners that share a place but not a normal or texture coordinate
  * (hard edges) stay apart. meshopt weighs a normal's error against the whole neighbourhood, so a small dent slips
  * through and stands in the reflections of a glossy panel: after each pass every corner of the full mesh is looked up on
- * the thinned one, and where the normal strays by more than the rule's `turn` degrees the corner is held in the next.
+ * the thinned one, and where the normal strays by more than the rule's `turn` degrees the corner is held in the next. So
+ * it is where the texture coordinate strays: a shut line's shade (panelkit's `seam_v`) ran 30 cm into the S15's doors.
  */
 async function simplify(doc) {
   const { MeshoptSimplifier } = require('meshoptimizer');
@@ -258,12 +259,12 @@ async function simplify(doc) {
       for (let i = 0; i < n; i++) attributes.set([nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], uv?.[i * 2] ?? 0, uv?.[i * 2 + 1] ?? 0], i * 5);
       // (weights count in shares of the mesh's extent, the error in metres)
       const size = MeshoptSimplifier.getScale(pos, 3);
-      const weights = [normal, normal, normal, 0.001, 0.001].map((w) => w / size);
+      const weights = [normal, normal, normal, 0.002, 0.002].map((w) => w / size);
       const held = new Uint8Array(n);
       let less = index;
       for (let pass = 0; pass < (turn ? 6 : 1); pass++) {
         [less] = MeshoptSimplifier.simplifyWithAttributes(index, pos, 3, attributes, 5, weights, held, 0, error, ['ErrorAbsolute']);
-        if (!turn || !strays(pos, nor, index, less, turn, error + 0.0002, held)) break;
+        if (!turn || !strays(pos, nor, uv, index, less, turn, error + 0.0002, held)) break;
       }
       prim.setIndices(prim.getIndices().clone().setArray(less));
       after += (less.length - index.length) / 3;
@@ -272,9 +273,9 @@ async function simplify(doc) {
   console.log(`  TRIS ${before} -> ${after} within the errors of kind.simplify`);
 }
 
-/** marks in `held` the corners whose normal is not met within `turn` degrees on the thinned mesh there; how many are new */
-function strays(pos, nor, index, less, turn, reach, held) {
-  const CELL = 0.012, cells = new Map(), cos = Math.cos((turn * Math.PI) / 180);
+/** marks in `held` the corners whose normal (within `turn` degrees) and texture coordinate are not met on the thinned mesh there; how many are new */
+function strays(pos, nor, uv, index, less, turn, reach, held) {
+  const CELL = 0.012, STRAY = 0.06, cells = new Map(), cos = Math.cos((turn * Math.PI) / 180);
   const key = (x, y, z) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512);
   const at = (v) => Math.floor(v / CELL);
   for (let t = 0; t < less.length; t += 3) {
@@ -294,6 +295,7 @@ function strays(pos, nor, index, less, turn, reach, held) {
     for (const t of cells.get(key(at(p[0]), at(p[1]), at(p[2]))) ?? []) {
       const [w, d] = closest(p, pos, less[t] * 3, less[t + 1] * 3, less[t + 2] * 3);
       if (d > reach * reach) continue;
+      if (uv && [0, 1].some((k) => Math.abs(w[0] * uv[less[t] * 2 + k] + w[1] * uv[less[t + 1] * 2 + k] + w[2] * uv[less[t + 2] * 2 + k] - uv[i * 2 + k]) > STRAY)) continue;
       const m = [0, 1, 2].map((k) => w[0] * nor[less[t] * 3 + k] + w[1] * nor[less[t + 1] * 3 + k] + w[2] * nor[less[t + 2] * 3 + k]);
       best = Math.max(best, (m[0] * nor[i * 3] + m[1] * nor[i * 3 + 1] + m[2] * nor[i * 3 + 2]) / (Math.hypot(...m) || 1));
     }

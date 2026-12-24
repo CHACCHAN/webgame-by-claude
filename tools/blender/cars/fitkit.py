@@ -107,6 +107,12 @@ def bead(body, P, w, h, closed=True, sink=0.001, seg=3, thin_=True, deg=50):
     return pk.sweep(P, body.normal(P), prof, closed=closed, closed_profile=False, caps=False, deg=deg)
 
 
+def calm(part, body, k=0.65):
+    """a narrow moulding's normals turned towards the body's under it: its rounded edges are thinner than a pixel and would glitter"""
+    P, N, T = part[:3]
+    return (P, unit(N * (1 - k) + body.normal(P) * k), T, *part[3:])
+
+
 def seam_strip(P, N, w=0.010, gap=0.0021, closed=False, lay=None):
     """
     A joint drawn on paint, thinner than a pixel at any distance: a strip w either side of the line P (points just over the
@@ -639,6 +645,36 @@ def wheel_star(face, sides, r_in, r_out, n, thick=0.026, roll=0.0045, seam=True,
     loop = sk.chain((on(inner), hub), (on(up(1)), CUT), (on(right), win), (on(outer), CUT), (on(left)[::-1], win), (on(up(-1))[::-1], CUT), near=0.003)
     k = {'h': 0.024, 'tol': 0.0002, 'bend': 3.0, 'turn': 22.0, 'lmin': 0.004, **k}
     return round_x(arrays(pk.panel(body, sk.Flat('x', 1, 0.3, 0.5), loop, **k)), n), body
+
+
+def wheel_face(face, side, r_out, n, roll=0.0065, thick=0.0230, relief=None, wells=(), well=None, rings=(), **k):
+    """
+    The face of a cast wheel as one smooth surface out to its rim (left wheel, outer side +x), the windows between its n spokes
+    cut out: face(r) = how far out it lies, side [(r, a spoke's half angle in degrees)] from the window's inner end (half the
+    pitch) out to its outer one, relief(r, s) = what stands out of it (s: metres beside a spoke's middle), wells: [closed
+    outlines (y, z)] of more holes with the edge `well`; rings: radii at which the mesh gets rows (the lip). The first spoke points up (+y).
+    """
+    step = 2 * math.pi / n
+    rs, hs = np.array([s[0] for s in side], float), np.radians([s[1] for s in side])
+
+    def f(x, y, z):
+        r = np.hypot(y, z)
+        a = (np.arctan2(z, y) + step / 2) % step - step / 2
+        return x - face(r) - (relief(r, np.abs(a) * r) if relief else 0.0)
+    body = sk.Body(f)
+
+    def on(yz):
+        O = np.concatenate([np.full((len(yz), 1), 0.3), np.asarray(yz, float)], 1)
+        return body.shoot(O, np.broadcast_to([-1.0, 0, 0], O.shape), 0.0, 0.4, 40)
+    b = step / 2 - hs
+    half_ = np.stack([rs * np.cos(b), rs * np.sin(b)], 1)
+    o = sk.through(np.vstack([half_, half_[-2:0:-1] * [1, -1]]), step=0.0015, closed=True)
+    win = pk.raw(roll, thick, to=(-1, 0, 0), seg=4)
+    turn_ = lambda q, t: np.stack([q[:, 0] * math.cos(t) - q[:, 1] * math.sin(t), q[:, 0] * math.sin(t) + q[:, 1] * math.cos(t)], 1)
+    holes = [loop_of(on(turn_(o, (i + 0.5) * step)), win) for i in range(n)] + [loop_of(on(q), well) for q in wells]
+    round_ = lambda r, n=180: on(np.stack([r * np.cos(np.arange(n + 1) * 2 * math.pi / n), r * np.sin(np.arange(n + 1) * 2 * math.pi / n)], 1))
+    k = {'h': 0.030, 'tol': 0.0003, 'bend': 4.0, 'turn': 24.0, 'lmin': 0.004, 'lmax': 0.030, **k}
+    return pk.panel(body, sk.Flat('x', 1, 0.3, 0.5), loop_of(round_(r_out)[:-1], CUT), holes, creases=[[round_(r) for r in rings]] if rings else (), **k), body
 
 
 def caliper(soup, node, r_disc, x_face, thick, mid, half, r_in, material='cal_gold', text=None, text_mat='cal_text', boss=0, seg=26, side=1):

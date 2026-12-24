@@ -1,7 +1,8 @@
 """
 The S15 spec-R's wheels, tyres, brakes, arch liners, underside and tail pipes. The 16 inch five-spoke wheel is measured on
-photos r14 and r33 (docs/ASSETS.md): broad spokes with a hollow between two ridges from their middle out to the rim. Wheel
-parts are made for a LEFT wheel round its centre (outer side +x) and turned, not mirrored, for the right side.
+both wheels of photo r14, turned square on through its solved camera (docs/ASSETS.md): broad spokes that run out into the rim,
+a hollow between two ridges from their middle outwards, the hub a centimetre behind the lip with five deep wells. Wheel parts
+are made for a LEFT wheel round its centre (outer side +x) and turned, not mirrored, for the right side.
 """
 import math
 
@@ -20,18 +21,19 @@ from surfkit import ramp
 
 SH = S.SHELL
 R_OUT = 0.3100
-TYRE = (0.2032, 0.2050, 0.1651)
+TYRE = (0.2085, 0.2050, 0.1651)                                            # (its bead lies under the rim's lip: 5 mm further out than the seat)
 WHEEL_Y = 0.3100
-# how far out a spoke's middle stands over the radius, and the angle of its edges
-FACE = sk.Curve((0.030, 0.0822), (0.060, 0.0825), (0.080, 0.0829), (0.100, 0.0838), (0.140, 0.0860), (0.180, 0.0880), (0.213, 0.0888), (0.230, 0.0890))
-SIDES = [(0.0830, 36.0), (0.0840, 31.5), (0.0865, 28.0), (0.0905, 25.0), (0.1000, 21.0), (0.1200, 15.8), (0.1400, 13.0), (0.1600, 11.3), (0.1800, 10.4), (0.1950, 10.8), (0.2030, 12.6), (0.2080, 15.5), (0.2110, 19.5), (0.2125, 24.0), (0.2130, 28.0)]
-HUB, WELL, PITCH, CAP = 0.0740, 0.0135, 0.0572, 0.0340
+# how far out the face lies over the radius, and the half angle of a spoke from a window's inner end out to its outer one
+FACE = sk.Curve((0.030, 0.0770), (0.060, 0.0772), (0.080, 0.0779), (0.100, 0.0797), (0.130, 0.0830), (0.160, 0.0860), (0.190, 0.0884), (0.2078, 0.0893), (0.2142, 0.0896), (0.2154, 0.0899), (0.2168, 0.0912), (0.2182, 0.0924), (0.2194, 0.0925), (0.2204, 0.0921))
+SIDES = [(0.0830, 36.0), (0.0840, 33.0), (0.0870, 29.5), (0.0920, 26.5), (0.1000, 23.6), (0.1200, 19.6), (0.1400, 16.7), (0.1600, 14.9), (0.1800, 14.0), (0.1930, 14.2), (0.2010, 15.6), (0.2050, 18.0), (0.2068, 21.0), (0.2076, 25.0),
+         (0.2080, 30.0), (0.2081, 36.0)]
+PITCH, WELL, CAP = 0.05715, (0.0605, 0.0235, 0.0200), 0.0330               # the nuts' circle; a well's middle, half length and half width; the cap's radius
 PIPES = ((0.3660, 0.2930, -2.1400), (0.4505, 0.2930, -2.1400))              # the mouths of the two tail pipes
 
 
 def looks(rim, mats):
-    rim.swatch('rim', '#a7a9ab', 0.34, 0.85)
-    rim.swatch('rim_barrel', '#8d8f91', 0.42, 0.80)
+    rim.swatch('rim', '#c6c8ca', 0.36, 0.70)
+    rim.swatch('rim_barrel', '#a4a6a8', 0.42, 0.70)
     rim.swatch('rim_metal', '#b9babb', 0.22, 1.0)
     rim.swatch('rim_black', '#0b0b0c', 0.45, 0.0)
     rim.swatch('cal_grey', '#6d7072', 0.42, 0.70)
@@ -41,36 +43,37 @@ def looks(rim, mats):
     mats['tire'] = CC.tyre_material(info, 'NOCTURNE', '205/55R16 89V')
 
 
-def ridges(r, q):
-    """two ridges along a spoke, a hollow between them that opens from its middle out to the rim"""
-    on = ramp(0.105, 0.160, r)
-    return -0.0042 * on * (1 - ramp(0.12, 0.50, q)) + 0.0012 * on * sk.bump(0.36, 0.56, 0.62, 0.86, q)
+def ridges(r, s):
+    """two ridges along a spoke, a hollow between them that opens from its middle out to the rim (s: metres beside the spoke's middle)"""
+    on = ramp(0.105, 0.165, r) * (1 - ramp(0.196, 0.2135, r))
+    w = 0.0225 + 0.0060 * ramp(0.15, 0.21, r)
+    return on * (0.0010 * sk.bump(0.80 * w, 1.10 * w, 1.25 * w, 1.60 * w, s) - 0.0050 * (1 - ramp(0.20 * w, 1.0 * w, s)))
 
 
 def rim_part():
     X = (1, 0, 0)
-    crown = lambda r: 0.0052 * ramp(0.078, 0.110, r) * np.clip((0.236 - r) / 0.05, 0.35, 1.0)
-    star, _ = fk.wheel_star(FACE, SIDES, HUB, 0.2130, 5, thick=0.0260, roll=0.0050, seam=False, crown=crown, relief=ridges, tol=0.00035, bend=6.0, turn=32.0, h=0.034, lmax=0.055)
-    out = [('rim', star, None)]
-    # the hub's plate with the five wells on the spokes' axes, the nuts at their bottom
-    body = sk.Body(lambda x, y, z: x - FACE(np.hypot(y, z)))
-    a = np.arange(100) * 2 * math.pi / 100
-    ring = lambda r, c=(0.0, 0.0), n=100: (lambda t: np.stack([np.zeros(n), c[0] + r * np.cos(t), c[1] + r * np.sin(t)], 1))(np.arange(n) * 2 * math.pi / n)
-    lay = lambda Q: np.stack([FACE(np.hypot(Q[:, 1], Q[:, 2])), Q[:, 1], Q[:, 2]], 1)
-    at = [(PITCH * math.cos(k * 2 * math.pi / 5), PITCH * math.sin(k * 2 * math.pi / 5)) for k in range(5)]
-    flat = pk.raw(0.0, 0.004, gap=0.0004, flat=True)
-    hub = pk.panel(body, sk.Flat('x', 1, 0.3, 0.5), fk.loop_of(lay(ring(HUB)), flat), [fk.loop_of(lay(ring(WELL, c, 30)), raw(0.0016, 0.0035, to=(-1, 0, 0))) for c in at], h=0.03, tol=0.0003, bend=5.0, turn=30.0, lmax=0.05)
-    out.append(('rim', fk.arrays(hub), None))
-    for c in at:
-        o = np.array([float(FACE(PITCH)), *c])
-        out.append(('rim', fk.turn([(WELL - 0.0015, -0.0020), (WELL - 0.0024, -0.0145), (0.0070, -0.0150)], o, X, 18, deg=40)[:3], None))
-        out.append(('rim_metal', fk.turn([(0.0088, -0.0150), (0.0088, -0.0065), (0.0070, -0.0040), (0.0, -0.0032)], o, X, 6, deg=20)[:3], None))
-    # the plain cap, a shallow groove round it
-    f0 = float(FACE(CAP))
-    out.append(('rim', fk.turn([(CAP + 0.0008, f0 - 0.0010), (CAP - 0.0002, f0 + 0.0030), (CAP - 0.0024, f0 + 0.0052), (0.0230, f0 + 0.0062), (0.0, f0 + 0.0066)], (0, 0, 0), X, 40, deg=38)[:3], None))
+    a = np.arange(30) * 2 * math.pi / 30
+    five = [k * 2 * math.pi / 5 for k in range(5)]
+
+    def oval(t):
+        u, v = WELL[0] + WELL[1] * np.cos(a), WELL[2] * np.sin(a)
+        return np.stack([u * math.cos(t) - v * math.sin(t), u * math.sin(t) + v * math.cos(t)], 1)
+    sunk = raw(0.0022, 0.0030, to=(-1, 0, 0))
+    face, _ = fk.wheel_face(FACE, SIDES, 0.2202, 5, relief=ridges, rings=(0.2150, 0.2161, 0.2173, 0.2185), wells=[oval(t) for t in five], well=sunk)
+    out = [('rim', fk.arrays(face), None)]
+    # the wells' walls and floors, the nuts in them
+    f0 = float(FACE(PITCH))
+    for k, t in enumerate(five):
+        c = np.array([0.0, PITCH * math.cos(t), PITCH * math.sin(t)])
+        m = np.array([0.0, WELL[0] * math.cos(t), WELL[0] * math.sin(t)])
+        w, far = pk.walls(face.rings[6 + k], sunk, lambda Q: np.concatenate([np.full((len(Q), 1), f0 - 0.0210), (m + (Q - m) * 0.86)[:, 1:]], 1), rows=1)
+        out.append(('rim', w, None))
+        out.append(('rim', fk.facing(pk.polygon(far), X), None))
+        out.append(('rim_metal', fk.turn([(0.0112, -0.0210), (0.0112, -0.0085), (0.0086, -0.0050), (0.0, -0.0042)], c + [f0, 0, 0], X, 6, deg=20)[:3], None))
+    # the plain cap: a ring round a field a little lower
+    out.append(('rim', fk.turn([(CAP + 0.0006, -0.0010), (CAP - 0.0004, 0.0024), (CAP - 0.0024, 0.0042), (0.0262, 0.0046), (0.0246, 0.0036), (0.0120, 0.0040), (0.0, 0.0042)], (float(FACE(CAP)), 0, 0), X, 40, deg=38)[:3], None))
     # the lip and the well of the rim
-    shell = [(0.2207, 0.0820), (0.2207, 0.0911), (0.2194, 0.0925), (0.2183, 0.0925), (0.2169, 0.0911), (0.2163, 0.0894), (0.2130, 0.0887), (0.2118, 0.0876), (0.2098, 0.0835), (0.2084, 0.0815)]
-    out.append(('rim', fk.turn(shell, (0, 0, 0), X, 60, deg=32, like={1: 2, 3: 2, 6: 5, 8: 7})[:3], None))
+    out.append(('rim', fk.turn([(0.2207, 0.0820), (0.2207, 0.0914), (0.2200, 0.0922)], (0, 0, 0), X, 60, deg=60)[:3], None))
     barrel = [(0.2084, 0.0815), (0.2010, 0.0640), (0.1975, 0.0520), (0.1960, 0.0100), (0.1850, -0.0050), (0.1850, -0.0420), (0.1990, -0.0560), (0.2060, -0.0730), (0.2194, -0.0915), (0.2207, -0.0905), (0.2207, -0.0800)]
     out.append(('rim_barrel', fk.turn(barrel, (0, 0, 0), X, 60, deg=36)[:3], None))
     # the valve between two spokes
@@ -108,7 +111,7 @@ def floor(soup, L):
     o = np.argsort(low[:, 0])
     zs = np.interp(xs, low[o, 0], low[o, 2]) - 0.007
     K.floor_piece(soup, [*zip(xs, zs), (float(xs[-1]), 1.62), (0.0, 1.62)], 0.2045, 'satin_black')
-    rows = [np.stack([np.linspace(-0.60, 0.60, 9), np.full(9, y), np.full(9, z)], 1) for z, y in ((-1.660, 0.2100), (-1.830, 0.2160), (-2.020, 0.2580), (-2.175, 0.3040))]
+    rows = [np.stack([np.linspace(-0.56, 0.56, 9), np.full(9, y), np.full(9, z)], 1) for z, y in ((-1.660, 0.2550), (-1.830, 0.3020), (-2.020, 0.3420), (-2.175, 0.3560))]
     soup.add('satin_black', fk.facing(pk.loft(np.array(rows), False, deg=30), (0, -1, 0)), group='under')
     ub = HK.Mesh('underbody')
     tip = ((PIPES[0][0] + PIPES[1][0]) / 2, PIPES[0][1], PIPES[0][2] + 0.30)

@@ -239,7 +239,7 @@ def lamps_face(x, y):
 def lower(x, y, z):
     e, up = ramp(-1.70, -1.95, z), ramp(0.74, 0.80, y)
     f = smax(x - side(z, y), y - TOP(z, x) + 0.0050 * ramp(-1.70, -1.98, z) * ramp(0.40, 0.56, x), 0.020 + 0.014 * ramp(0.7, 1.2, z) - 0.012 * e)
-    f = np.where(z > 1.4, smax(f, (z - FACE(x, np.maximum(y, 0.50))) * 0.74, 0.030), f)
+    f = np.where(z > 1.1, f + (smax(f, (z - FACE(x, np.maximum(y, 0.50))) * 0.74, 0.030) - f) * ramp(1.12, 1.48, z), f)
     return np.where(z < -1.5, smax(f, lamps_face(x, y) - z, 0.026 - 0.018 * ramp(0.42, 0.56, x) * up - 0.008 * ramp(0.45, 0.60, x) * (1 - up)), f)
 
 
@@ -386,7 +386,9 @@ RB_Z = _stern_rows()
 def rear_bumper(x, y, z):
     lowr = np.maximum(smax(x - side(z, y), RB_Z(x, y) - z, 0.040), y - 0.765)
     strip = smax(smax(x - side(z, y), TAIL(x, y) - z, 0.026), y - 0.76, 0.004)
-    return smin(lowr, strip, 0.006)
+    f = smin(lowr, strip, 0.006)
+    w = ramp(-2.064, -2.013, z) * ramp(STEP_Y(z) - 0.030, STEP_Y(z), y) * (1 - ramp(0.725, 0.750, y))              # flush with the wing at the joint
+    return f * (1 - w) + lower(x, y, z) * w
 
 
 STERN = Body(rear_bumper)
