@@ -1,0 +1,214 @@
+"""
+The JZA80 Supra RZ's outer skin: the panels cut out of the surface of supra_surface.py along the lines read off the photos
+(panelkit.panel). Everything is made for the car's left side and mirrored where the car is symmetric. The body is one
+surface; the roof, its pillars and the rear wing are one skin round the side windows. The sill and the cover with the
+intake ahead of the rear wheel are parts of their own, as on the car.
+"""
+import numpy as np
+
+import fitkit as fk
+import panelkit as pk
+import skinkit as K
+import supra_surface as S
+import surfkit as sk
+from panelkit import CUT, Edge, raw, unit
+from skinkit import ARCH, DOOR, FINE, GAP, HEM, REST, cut, over, parted, rear_line, side_line, space_line, top_line, upright, view_line
+
+SH, LO, HO = S.SHELL, S.LOWER, S.HOUSE
+
+MOUTH_RIM, SLOT = raw(0.0100, 0.0200), raw(0.0040, 0.0140)                  # the mouth's round edge; the intake's rim on the flank
+BROW, CHIN = raw(0.0045, 0.0160), raw(0.0040, 0.0160)                      # the bonnet's front edge and the bumper's top under it
+
+
+def lines():
+    """every line of the left side in space, once"""
+    L = {}
+    L['door'] = side_line(S.DOOR, SH)                                        # front top → along the sill → rear top
+    L['joint'] = side_line([(S.JOINT, 0.3075), (S.JOINT, 0.1950)], SH, smooth=False)
+    L['sill_end'] = side_line([(S.SILL_END, 0.2945), (S.SILL_END, 0.1950)], SH, smooth=False)
+    zz = np.linspace(0.90, -0.95, 160)
+    L['sill_low'] = side_line(np.stack([zz, np.full(160, S.SILL_LOW)], 1), SH, smooth=False)                    # front → rear
+    L['arch_f'], L['arch_r'] = side_line(S.ARCH_F, SH), side_line(S.ARCH_R, SH)                                  # rear foot → front foot; front foot → rear foot
+    L['quarter_joint'] = side_line(S.QUARTER_JOINT, SH)                     # door → arch
+    L['quarter_low'] = side_line(S.QUARTER_LOW, SH)                         # arch → the bumper's joint
+    L['stern_joint'] = side_line(S.STERN_JOINT, SH)                         # lamp → lower edge
+    L['wing_gap'] = side_line(S.WING_GAP[::-1], SH)                         # arch → lamp
+    lamp = space_line(S.LAMP, SH, closed=True)
+    L['lamp_top'], L['lamp_side'], L['lamp_low'] = parted(lamp, S.LAMP[0], (0.646, 0.698, 1.837), (0.7275, 0.5620, 1.9140))
+    L['lamp_top'], L['lamp_side'], L['lamp_low'], L['lamp_in'] = parted(lamp, S.LAMP[0], (0.646, 0.698, 1.837), (0.7275, 0.5620, 1.9140), (0.3420, 0.5640, 2.1470))
+    L['bonnet_side'] = top_line(S.BONNET_SIDE, LO)                          # rear → front
+    L['bonnet_rear'] = top_line(S.BONNET_REAR, LO)                          # middle → side
+    L['bonnet_front'] = top_line(S.BONNET_FRONT, LO)                        # middle → lamp
+    L['nose_top'] = top_line([(x, z + 0.0085) for x, z in S.BONNET_FRONT], LO)      # the bumper's top follows the bonnet's edge, 8 mm ahead of it
+    L['foot'] = top_line(S.FOOT, LO)
+    zz = np.linspace(0.54, -0.72, 90)
+    L['belt'] = top_line(np.stack([S.flank(zz, S.BELT(zz)) + 0.0045, zz], 1), LO, smooth=False)                 # front → rear
+    L['window'] = side_line(S.WINDOW, HO)                                   # front corner → over the roof → rear corner
+    L['belt_q'] = side_line(S.BELT_Q, SH)                                   # rear corner → door
+    L['screen'] = K.front_line(S.SCREEN, HO)                                # top middle → lower corner
+    L['rear_glass'] = top_line(S.REAR_GLASS, SH)                            # top middle → side → lower middle
+    L['hatch_front'] = top_line(S.HATCH_FRONT, SH)                          # middle → side
+    L['hatch_side'] = top_line(S.HATCH_SIDE, SH)                            # front → rear
+    L['hatch_low'] = rear_line([(-0.03, S.HATCH_LOW), (0.205, S.HATCH_LOW)], SH, smooth=False)
+    tail = space_line(S.TAIL_LAMP, SH, closed=True)
+    L['tail_top'], L['tail_out'], L['tail_low'] = parted(tail, S.TAIL_LAMP[0], (0.602, 0.838, -2.0855), (0.650, 0.784, -2.063))
+    lip = sk.Curve(*S.LIP_TOP)
+    q = sk.level(SH, lambda u: lip(np.clip(1.02 * np.sin(np.radians(88 * u)), 0, 0.70)), (0.0, 1.45), 0, 88, 300)
+    L['lip_top'] = pk.snap(SH, q)                                           # middle → arch
+    L['nose_arch'] = side_line([p for p in S.ARCH_F if p[0] > 1.40], SH)    # downwards
+    L['stern_low'] = rear_line(S.STERN_LOW, SH)                             # middle → side
+    L['mouth'] = view_line(S.MOUTH, SH, 1)
+    return L
+
+
+WING_CHART = sk.Globe((0.0, 0.52, 1.10), 1, 0.85)
+SIDE_CHART = sk.Around(0.0, 0.62, 0.80)
+DOOR_CHART = sk.Around(0.10, 0.58, 0.75)
+DOOR_LONG, SIDE_LONG = sk.Squeezed(DOOR_CHART, 0.25), sk.Squeezed(SIDE_CHART, 0.4)      # (the folds of the flanks run along the car)
+TOP_CHART = sk.Flat('y')
+HATCH_CHART = sk.Across(0.55, -1.55, 0.60)
+NOSE_CHART = sk.Globe((0.0, 0.34, 1.30), 1, 0.85)
+STERN_CHART = sk.Globe((0.0, 0.42, -1.45), -1, 0.80)
+
+
+def rows_at(ys, z0, z1, body=SH, n=120):
+    """level rows of a mesh along the flank"""
+    zz = np.linspace(z0, z1, n)
+    return [side_line(np.stack([zz, np.full(n, y)], 1), body, smooth=False) for y in ys]
+
+
+def wing(L):
+    loop = sk.chain((L['door'], DOOR), (L['joint'], FINE), (cut(L['sill_low'], lo=0.50, axis=2)[::-1], HEM), (L['arch_f'], ARCH), (L['wing_gap'], GAP), (L['lamp_side'][::-1], GAP),
+                    (L['bonnet_side'][::-1], GAP), (L['foot'], GAP))
+    return pk.panel(SH, WING_CHART, loop)
+
+
+def door(L, holes=()):
+    low = int(np.argmin(np.where(L['door'][:, 2] > 0, L['door'][:, 1], 9)))
+    loop = sk.chain((L['door'][:low + 1], DOOR), (L['door'][low:], DOOR), (L['belt'][::-1], REST))
+    zz = np.linspace(0.26, -0.700, 170)
+    rows = []
+    for a, b in ((S.HOL_T, S.HOL_TT), (S.HOL_B, S.HOL_TB)):
+        s = -1 if a is S.HOL_T else 1
+        r = [side_line(np.stack([zz, a(zz) + s * k * b(zz)], 1), SH, smooth=False) for k in (-0.10, 0.12, 0.35, 0.65, 1.0)]
+        rows.append([q[:140] for q in r])
+    return pk.panel(SH, DOOR_LONG, loop, holes, creases=rows)
+
+
+def sill(L):
+    """under the door"""
+    loop = sk.chain((cut(cut(L['door'], hi=0.33, axis=1), S.SILL_END - 0.02, S.JOINT + 0.02, 2), DOOR), (L['sill_end'], FINE), (cut(L['sill_low'], S.SILL_END - 0.02, S.JOINT + 0.02, 2)[::-1], HEM), (L['joint'][::-1], FINE))
+    return pk.panel(SH, SIDE_LONG, loop, creases=[rows_at((0.2090, 0.2150, 0.2230, 0.2330, 0.2450, 0.2600), S.SILL_END + 0.012, S.JOINT - 0.012, n=60)])
+
+
+# the intake's opening in the cover behind the door: from the door's edge round its rear end and back to the door's lower corner
+SLOT_RIM = [(-0.6765, 0.4715), (-0.7000, 0.4722), (-0.7220, 0.4690), (-0.7430, 0.4590), (-0.7600, 0.4390), (-0.7690, 0.4150), (-0.7705, 0.3950), (-0.7665, 0.3700), (-0.7530, 0.3440), (-0.7300, 0.3240), (-0.7050, 0.3130),
+            (-0.6700, 0.3060), (-0.6200, 0.3025), (-0.5850, 0.3012), (-0.5600, 0.3008)]
+FLAT = sk.Body(lambda x, y, z: sk.smax(S.side(x, y, z), (y - S.deck(x, z)) * 0.95, S.SHOULDER(z)))      # the flank without the door's hollow
+
+
+def cover(L):
+    """the cover between sill, door and rear arch with the intake cut out along the end of the door's hollow"""
+    rim = side_line(SLOT_RIM, FLAT)
+    d = cut(L['door'], None, -0.46, 2)
+    lo, up = d[:K.nearest(d, (None, 0.3010, -0.5570)) + 1], d[K.nearest(d, (None, 0.4715, -0.6765)):K.nearest(d, (None, 0.5450, -0.7000))]
+    loop = sk.chain((lo[::-1], DOOR), (L['sill_end'], FINE), (cut(L['sill_low'], hi=S.SILL_END + 0.02, axis=2), HEM), (L['arch_r'], ARCH), (L['quarter_joint'][::-1], FINE), (up[::-1], DOOR), (rim, SLOT))
+    return pk.panel(FLAT, SIDE_CHART, loop, creases=[rows_at((0.2090, 0.2150, 0.2230, 0.2330, 0.2450, 0.2600), S.SILL_END - 0.012, -0.880, FLAT, 40)])
+
+
+def quarter(L, holes=()):
+    """rear wing, rear pillar, roof edge, windscreen pillar and half the roof in one piece round the side windows"""
+    d = L['door']
+    k = K.nearest(d, (None, 0.5290, -0.6950))
+    loop = sk.chain((d[k:][::-1], DOOR), (L['quarter_joint'], FINE), (L['arch_r'], ARCH), (L['quarter_low'], HEM), (L['stern_joint'][::-1], GAP), (L['tail_out'][::-1], GAP),
+                    (L['hatch_side'][::-1], GAP), (L['hatch_front'][::-1], GAP), (over(SH, -0.855, 0.085), CUT), (L['screen'], REST), (L['foot'], GAP), (L['window'], REST), (L['belt_q'], REST))
+    return pk.panel(SH, SIDE_LONG, loop, holes)
+
+
+def bonnet(L, holes=()):
+    loop = sk.chain((over(LO, 2.0590, 0.857, 200), CUT), (L['bonnet_rear'], GAP), (L['bonnet_side'], GAP), (L['lamp_top'][::-1], GAP), (L['bonnet_front'][::-1], BROW))
+    zz = np.linspace(0.90, 1.80, 160)
+    fold = [top_line(np.stack([S.FOLD_X(zz) + d, zz], 1), LO, smooth=False) for d in (-0.120, -0.080, -0.045, -0.020, 0.0, 0.020, 0.045, 0.080, 0.120)]
+    return pk.panel(LO, TOP_CHART, loop, holes, creases=[fold])
+
+
+def hatch(L, holes=()):
+    """the frame round the rear glass and the tail panel down to the lamps"""
+    g = L['rear_glass']
+    a = over(SH, -1.856, -2.15, 90)
+    b = upright(SH, a[-1][1] - 0.004, S.HATCH_LOW, -1, 60)
+    loop = sk.chain((over(SH, -0.855, -0.964, 30), CUT), (g, REST), (np.vstack([a, b]), CUT), (cut(L['hatch_low'], lo=0.0), GAP), (L['tail_top'], GAP), (L['hatch_side'][::-1], GAP), (L['hatch_front'][::-1], GAP))
+    return pk.panel(SH, HATCH_CHART, loop, holes)
+
+
+def funnel(n=96):
+    """
+    The duct in the bumper's corner: lines from its edge in to the black hole. Above and outside the edge turns in sharply,
+    towards the mouth the skin runs in over 15 cm. → rings of points from 3 mm outside the edge to the hole, their normals
+    """
+    c = np.array([0.6420, 0.3950])
+    a = np.arange(n) * 2 * np.pi / n
+    d = np.stack([np.cos(a), np.sin(a)], 1)
+
+    def reach(pts):
+        q = sk.Poly(sk.resample(sk.through(pts, step=0.004, closed=True), 0.005, closed=True))
+        lo, hi = np.zeros(n), np.full(n, 0.3)
+        for _ in range(30):
+            m = 0.5 * (lo + hi)
+            ins = q.sd(c[0] + d[:, 0] * m, c[1] + d[:, 1] * m, 0.3) < 0
+            lo, hi = np.where(ins, m, lo), np.where(ins, hi, m)
+        return np.convolve(np.concatenate([lo[-2:], lo, lo[:2]]), np.array([1, 2, 3, 2, 1]) / 9.0, 'valid')
+    R, r = reach(S.DUCT), reach(S.THROAT)
+    deg = np.degrees(a)
+    w = 1 - sk.ramp(146, 178, deg) * (1 - sk.ramp(214, 262, deg))            # 1 where the edge is crisp
+    deep = 0.056
+    # crisp: a round edge of 9 mm, then a steep wall; soft: an S over the whole way
+    phi = np.radians(np.array([0, 14, 28, 44, 60, 74]))
+    e, W = 0.0090, (R - r)[None]
+    lc = np.concatenate([(e * np.sin(phi))[:, None] * np.ones((1, n)), np.zeros((4, n))])
+    dc = np.concatenate([(e * (1 - np.cos(phi)))[:, None] * np.ones((1, n)), np.zeros((4, n))])
+    for i, t in enumerate((0.25, 0.5, 0.75, 1.0)):
+        lc[6 + i] = lc[5] + t * (np.maximum(W[0], 0.0100) - lc[5])
+        dc[6 + i] = dc[5] + t * (deep - dc[5])
+    t = np.linspace(0, 1, 10)[:, None]
+    ls, ds = t * W, deep * (t * t * (1.9 - 0.9 * t))
+    l, h = w * lc + (1 - w) * ls, w * dc + (1 - w) * ds
+    rings = []
+    for i in range(-1, 10):
+        q = c + d * (R - (l[i] if i >= 0 else -0.0030))[:, None]
+        p = LO.seen(q[:, 0], q[:, 1], 'z', 1, far=2.7)
+        nn = LO.normal(p)
+        rings.append(p - np.array([0, 0, 1.0]) * (h[i] if i >= 0 else 0 * h[0])[:, None] if i >= 0 else p - nn * 0.0004)
+    P = np.array(rings)
+    du, dv = np.gradient(P, axis=0), np.roll(P, -1, 1) - np.roll(P, 1, 1)
+    N = unit(np.cross(du, dv))
+    N = N * np.where((N * LO.normal(P[1])[None]).sum(-1).mean(1) < 0, -1.0, 1.0)[:, None, None]
+    N[0] = N[1] = LO.normal(P[1])
+    return P, N
+
+
+def front_bumper(L):
+    y0 = float(L['lip_top'][0][1])
+    loop = sk.chain((L['nose_top'], CHIN), (L['lamp_in'][::-1], GAP), (L['lamp_low'][::-1], GAP), (L['wing_gap'][::-1], GAP), (L['nose_arch'], ARCH), (L['lip_top'][::-1], REST),
+                    (upright(SH, y0, 0.2885, 1, 16), CUT), (L['mouth'], MOUTH_RIM), (upright(SH, 0.4338, 0.6560, 1), CUT))
+    P, _ = funnel()
+    return pk.panel(SH, sk.Squeezed(NOSE_CHART, 0.8), loop, [fk.loop_of(P[1], CUT)], lmin=0.004)
+
+
+def rear_bumper(L, notch=None):
+    """notch: the exhaust's cut-out in the lower edge, on the car's left only: points (x, y) from the rear"""
+    low = L['stern_low']
+    if notch is not None:
+        q = rear_line(notch, SH, smooth=False)
+        low = np.vstack([cut(low, hi=notch[0][0], axis=0)[:-1], q, cut(low, lo=notch[-1][0], axis=0)[1:]])
+    loop = sk.chain((upright(SH, S.HATCH_LOW, float(low[0][1]), -1, 260), CUT), (low, HEM), (L['stern_joint'][::-1], GAP), (L['tail_low'], GAP), (cut(L['hatch_low'], lo=0.0)[::-1], GAP))
+    bear = lambda y, a, b, n=170: sk.level(SH, y, (0.0, -1.45), 180 - a, 180 - b, n)
+    rows = [[bear(S.HEEL_Y + d, 0, 60) for d in (-0.0190, -0.0110, -0.0055, -0.0015, 0.0025, 0.0075, 0.0150)]]
+    xs = np.linspace(0.0, 0.60, 140)
+    rows += [[SH.seen(xs, S.SHELF_Y(xs) + k * 0.036, 'z', -1, far=2.7) for k in (-0.95, -0.70, -0.45, -0.20, 0.10)]]
+    xr = np.linspace(0.0, 0.372, 90)
+    rows += [[SH.seen(xr, np.full(90, y), 'z', -1, far=2.7) for y in (0.4850, 0.4895, 0.4930, 0.4965, 0.5000, 0.5045, 0.5110)]]
+    return pk.panel(SH, STERN_CHART, loop, creases=rows, lmin=0.004)
+
+
+PARTS = {f.__name__: (lambda f: lambda soup, L: K.skinned(soup, f(L), f.__name__))(f) for f in (wing, door, sill, cover, quarter, bonnet, hatch, front_bumper, rear_bumper)}
