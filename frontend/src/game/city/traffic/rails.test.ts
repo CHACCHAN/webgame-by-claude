@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { GROUP_CAR, GROUP_PROXY, PHYSICS_DT, RAPIER, groups, initRapier } from '../../vehicle/PhysicsWorld';
 import type { Track } from '../format';
-import { BOGIES, CAR, LINES, STEP, leaves, railways, run, sew, spot, trains, type Line, type Way } from './rails';
+import { BOGIES, CAR, LINES, STEP, Steady, leaves, railways, run, sew, spot, trains, type Line, type Way } from './rails';
 import { BLOCK, CHARTS, PART, onChart, readTrains } from './trainCars';
 
 /** two tracks side by side (3.8 m apart) from the west to the east, in pieces as a survey has them, with a gap in a bend and a branch */
@@ -102,6 +103,43 @@ describe('the trains\' ways', () => {
     // about every four minutes
     const gaps = Array.from({ length: 50 }, (_, k) => leaves(ways[0], 0, 7e6 + k + 1) - leaves(ways[0], 0, 7e6 + k));
     expect(Math.min(...gaps)).toBeGreaterThan(195), expect(Math.max(...gaps)).toBeLessThan(285);
+  });
+});
+
+describe('the trains\' bodies', () => {
+  beforeAll(initRapier);
+  /** a train car at 20 m/s runs into something of 44 t; frames of `lengths` s: how fast that is thrown, how far (s) the bodies are off the clock */
+  const ram = (lengths: number[]) => {
+    const world = new RAPIER.World({ x: 0, y: 0, z: 0 }), V = 20, steady = new Steady(), from = 1.7981e9;
+    world.timestep = PHYSICS_DT;
+    const train = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 0, -30)), hit = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic());
+    world.createCollider(RAPIER.ColliderDesc.cuboid(1.5, 1.7, 9.85).setRestitution(0).setCollisionGroups(groups(GROUP_PROXY, GROUP_CAR)), train);
+    world.createCollider(RAPIER.ColliderDesc.cuboid(3.4, 1.1, 1.6).setMass(44000).setCollisionGroups(groups(GROUP_CAR, GROUP_PROXY)), hit);
+    let now = from, left = 0, top = 0, off = 0;
+    steady.frame(now, true);
+    for (let i = 0; now < from + 4; i++) {
+      const dt = lengths[(i * 7) % lengths.length];
+      left += dt;
+      // (as the game does it: no more than eight steps a frame)
+      for (let k = 0; k < 8 && left >= PHYSICS_DT; k++, left -= PHYSICS_DT) {
+        train.setNextKinematicTranslation({ x: 0, y: 0, z: -30 + V * (steady.step(PHYSICS_DT) - from) });
+        world.step();
+        const v = hit.linvel();
+        top = Math.max(top, Math.hypot(v.x, v.y, v.z));
+      }
+      left = Math.min(left, PHYSICS_DT);
+      if (steady.frame((now += dt), false)) train.setTranslation({ x: 0, y: 0, z: -30 + V * (now - from) }, true);
+      off = Math.max(off, Math.abs(steady.time - now));
+    }
+    world.free();
+    return { top: top / V, off };
+  };
+  it('go evenly however long the frames are: nobody is thrown much faster than the train is', () => {
+    const even = ram([1 / 60]), uneven = ram([1 / 144, 1 / 60, 0.03, 1 / 90, 0.05, 1 / 60, 0.012]), slow = ram([0.1, 0.13, 0.08]);
+    expect(even.top).toBeGreaterThan(0.9), expect(even.top).toBeLessThan(1.25), expect(even.off).toBeLessThan(0.02);
+    expect(uneven.top).toBeLessThan(1.35), expect(uneven.off).toBeLessThan(0.05);
+    // (frames that take longer than the physics does in them: at the frames' own clock it was thrown at five times the train's speed)
+    expect(slow.top).toBeLessThan(1.35), expect(slow.off).toBeLessThan(0.55);
   });
 });
 

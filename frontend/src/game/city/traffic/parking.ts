@@ -1,8 +1,8 @@
 // Where vehicles stand parked: in bays laid out on the tarred yards and car parks of a sheet, their backs to a wall, a
 // fence or the yard's edge and an aisle before them that can be reached from a street, and at the kerb of the few
 // streets that are wide enough for it. Worked out from the sheet alone (in the traffic's worker; DOM-free), so
-// everybody finds the same ones. Nobody parks before a front that looks on a street: its doors are there.
-import { KIND, LEVEL, PER, PROP, ROAD, RUN, SHEET, SIGN, TILE, isLot, type Roads, type Sheet, type Tile } from '../format';
+// everybody finds the same ones. Nobody parks before a front that looks on a street: its doors are there; nor on a slope.
+import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, TILE, isLot, type Roads, type Sheet, type Tile } from '../format';
 import { along, courseOf, type Spot } from './paths';
 import { roll } from './timetable';
 
@@ -14,6 +14,9 @@ export const BAY = { wide: 2.5, deep: 5.2, aisle: 4.5, way: 1.15 };
 const ROW = 2, TAKEN = 0.34, MOST = 7;
 /** m kept clear before a front with doors */
 const FRONT = 1.8;
+/** how steep the ground may be under a vehicle that is left there (along and across), and in the aisle before it (駐車場法施行令 8条: a ramp has 17 % at most) */
+export const STEEP = 0.08;
+const RAMP = 0.17;
 /**
  * At the kerb: how wide a one-way street of one lane must be (m), one in how many places of `STEP` m is taken, how far from a
  * crossing or a stop line and from a bus stop (道路交通法 44条: 5 m and 10 m), and what there must be beside it for the others
@@ -115,6 +118,22 @@ function things(tile: Tile, g: Uint8Array, ox: number, oz: number) {
     line(X + p.x, Z + p.z, X + p.x, Z + p.z, r, SHUT);
   }
   for (const r of tile.runs) if (r.level === LEVEL.ground && r.t !== RUN.wires) for (let i = 0; i + 3 < r.pts.length; i += 2) line(X + r.pts[i], Z + r.pts[i + 1], X + r.pts[i + 2], Z + r.pts[i + 3], 28, SHUT, (k) => k < BUILT);
+}
+
+/** the land's height at a place of a sheet (m from its corner; `latticeAt` in `build.ts` would bring the tiles' whole builder into this worker) */
+function landAt(y: Int16Array, x: number, z: number) {
+  const n = POINTS - 1, u = Math.min(n, Math.max(0, x / LATTICE)), v = Math.min(n, Math.max(0, z / LATTICE)), i = Math.min(n - 1, Math.floor(u)), j = Math.min(n - 1, Math.floor(v)), a = u - i, b = v - j, k = j * POINTS + i;
+  return ((y[k] * (1 - a) + y[k + 1] * a) * (1 - b) + (y[k + POINTS] * (1 - a) + y[k + POINTS + 1] * a) * b) / 100;
+}
+/** Whether the ground is nowhere steeper than `most`, along and across: from x, z (m from the sheet's corner) `wide` m along u and d0 … d1 m to the right of it. */
+function level(y: Int16Array, x: number, z: number, ux: number, uz: number, wide: number, d0: number, d1: number, most: number) {
+  const m = Math.max(1, Math.round(wide / 1.2)), n = Math.max(1, Math.round((d1 - d0) / 1.2)), da = wide / m, dd = (d1 - d0) / n;
+  const h = (k: number, i: number) => landAt(y, x + ux * da * k - uz * (d0 + dd * i), z + uz * da * k + ux * (d0 + dd * i));
+  for (let i = 0; i <= n; i++) for (let k = 0; k <= m; k++) {
+    const a = h(k, i);
+    if ((i && Math.abs(a - h(k, i - 1)) > most * dd) || (k && Math.abs(a - h(k - 1, i)) > most * da)) return false;
+  }
+  return true;
 }
 
 /** whether a vehicle may drive over a kind of ground on its way to a bay */
@@ -224,7 +243,8 @@ export function park(sheet: Sheet, roads: Roads | null = null, shut: readonly St
           if (c < 0 || !open(g[c]) || taken[c] === 2) return false;
         }
       }
-      return true;
+      const x = ax + ux * s, z = az + uz * s;
+      return level(sheet.y, x, z, ux, uz, BAY.wide, 0.2, BAY.deep, STEEP) && level(sheet.y, x, z, ux, uz, BAY.wide, BAY.deep, BAY.deep + BAY.aisle, RAMP);
     };
     for (let s = 0.2; s + ROW * BAY.wide <= L; ) {
       let n = 0;
@@ -299,7 +319,7 @@ function kerbs(sheet: Sheet, g: Uint8Array, roads: Roads, shut: readonly Strip[]
         for (let b = -0.7; b < 0.92 + PASS && ok; b += 0.45) ok = at(a, b) === KIND.road;
         for (let b = -1.6; b > -3.2 && ok; b -= 0.5) ok = at(a, b) !== KIND.tarred;
       }
-      if (ok) out.push(x, z, Math.atan2(dx, dz), roll(n, k, 0x15));
+      if (ok && level(sheet.y, x - x0 - dx * 2.4 + dz * 0.9, z - z0 - dz * 2.4 - dx * 0.9, dx, dz, 4.8, 0, 1.8, STEEP)) out.push(x, z, Math.atan2(dx, dz), roll(n, k, 0x15));
     }
   }
 }
