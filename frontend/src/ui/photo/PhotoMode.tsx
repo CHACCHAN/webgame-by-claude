@@ -88,6 +88,8 @@ export function PhotoMode({ touch, onClose }: { touch: boolean; onClose: () => v
   const [ready, setReady] = useState(false), [sel, setSel] = useState(0), [bare, setBare] = useState(false), [, redraw] = useReducer((n: number) => n + 1, 0);
   const [shot, setShot] = useState<{ n: number; url: string; name: string } | null>(null), [failed, setFailed] = useState(false);
   const busy = useRef(false), root = useRef<HTMLDivElement>(null);
+  /** the shutter is open; somebody has left meanwhile */
+  const open = useRef(false), left = useRef(false);
   const photo = ready ? (game?.photo ?? null) : null;
   const rows = photo ? rowsOf(photo, quality !== 'low') : [], at = Math.min(sel, rows.length - 1);
 
@@ -108,11 +110,15 @@ export function PhotoMode({ touch, onClose }: { touch: boolean; onClose: () => v
   };
   const shoot = async () => {
     if (busy.current || !photo) return;
-    busy.current = true;
+    busy.current = open.current = true;
     sfx.shutter();
     setFailed(false);
     try {
-      const picture = await photograph(), out = document.createElement('canvas');
+      const picture = await photograph().finally(() => {
+        open.current = false;
+        if (left.current) onClose();
+      });
+      const out = document.createElement('canvas');
       await develop(out, picture, cutOf(picture.width, picture.height, FRAMES[kept.frame].ratio), printOf(photo), kept.lettered);
       const blob = await new Promise<Blob | null>((r) => out.toBlob(r, 'image/jpeg', 0.94));
       if (!blob) throw new Error('no picture');
@@ -130,7 +136,8 @@ export function PhotoMode({ touch, onClose }: { touch: boolean; onClose: () => v
     shoot: () => void shoot(),
     reset: () => (photo?.reset(), sfx.back(), redraw()),
     hide: () => (setBare((b) => !b), sfx.tab()),
-    close: () => (sfx.back(), onClose()),
+    // (the first one takes seconds at quality low: left at once, what was saved was the race as its own camera sees it)
+    close: () => (sfx.back(), open.current ? void (left.current = true) : onClose()),
     move: (by: 1 | -1) => (setSel((at + by + rows.length) % rows.length), sfx.move()),
     turn: (by: 1 | -1) => rows.length && step(at, by),
     lens: (by: 1 | -1) => (photo?.lens(by), sfx.tab(), redraw()),

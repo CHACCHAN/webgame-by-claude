@@ -269,14 +269,25 @@ test('rival battle starts with an AI opponent and can be paused', async ({ page 
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.ph-rows li').first()).toContainText('70 mm');
   await expect.poll(async () => (await view()).fov, { timeout: 60_000 }).toBeLessThan(first.fov - 4);
+  // (with each copy made of the game's picture: through which lens it was seen)
+  await page.evaluate(() => {
+    const w = window as any, draw = CanvasRenderingContext2D.prototype.drawImage as (...a: unknown[]) => void;
+    w.__through = [];
+    CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...a: unknown[]) {
+      if (a[0] === w.__game.renderer.domElement) w.__through.push(w.__game.photo?.mm ?? 'the race\'s own');
+      draw.apply(this, a);
+    };
+  });
   const file = page.waitForEvent('download', { timeout: 120_000 });
+  // (left at once: what is saved is still what was in the frame)
   await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   const taken = await file, head = fs.readFileSync(await taken.path());
+  expect(await page.evaluate(() => (window as any).__through)).toEqual([70, 70]);
   expect(taken.suggestedFilename()).toMatch(/^touge-nocturne-\d{8}-\d{6}\.jpg$/);
   // (a JPEG with a picture in it: one colour all over would be a few kilobytes)
   expect(head.subarray(0, 3).toString('hex')).toBe('ffd8ff');
   expect(head.length).toBeGreaterThan(20_000);
-  await page.keyboard.press('Escape');
   await expect(page.locator('.ph-panel')).toHaveCount(0);
   await expect(page.locator('.pause-title')).toBeVisible();
   expect(await view()).toMatchObject({ mm: null, paused: true, time: before.time });
