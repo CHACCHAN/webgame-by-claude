@@ -283,12 +283,13 @@ def wiper(soup, body, axis, side, a, b, pivot, far=2.0, group='wipers', spoiler=
 
 # ---------------------------------------------------------------------------------------------------- shut lines, plates
 
-def gap_backs(soup, lines, width=0.0050, deep=0.0046, stops=()):
+def gap_backs(soup, lines, width=0.0050, deep=0.0046, stops=(), arches=()):
     """
     A strip under the floors of the shut lines [(body, line)], so that nobody looks through where three gaps meet: the paint's
     own material with the seam texture's coordinate on across the gap, as the floors have it (panelkit). A line may bring how
     far the strip runs on past its two ends (negative where it ends at an opening), and a finer step for tight corners.
     stops: rings round openings (a lamp's): a line that reaches one within 4 cm of its end stops there.
+    arches: the lines of the wheels' openings: no strip shows in one (it ends 3 mm short of the opening's edge).
     """
     for body, q, *more in lines:
         ends, step = (*more, *((0.009, 0.009), 0.035)[len(more):])
@@ -301,6 +302,14 @@ def gap_backs(soup, lines, width=0.0050, deep=0.0046, stops=()):
                 q, ends = q[:k + 1], (ends[0], -0.001)
             elif d[k] < 0.004 and at[k] < 0.04:
                 q, ends = q[k:], (-0.001, ends[1])
+        for R in arches:
+            R = R[~np.isnan(R).any(1)]
+            f = sk.resample(q, 0.002)
+            free = ~(sk.inside(np.vstack([R[:, [2, 1]], [(R[-1, 2], -1.0), (R[0, 2], -1.0)]]), f[:, [2, 1]]) | (sk.to_segments(f, R[:-1], R[1:]) < width + 0.003))
+            if not free.all() and free.any():
+                run = max(np.split(np.arange(len(f)), np.nonzero(np.diff(free.astype(int)))[0] + 1), key=lambda i: len(i) if free[i[0]] else 0)
+                ends = (0.0 if run[0] > 0 else ends[0], 0.0 if run[-1] < len(f) - 1 else ends[1])
+                q = f[run]
         q = sk.resample(q, step)
         if len(q) < 2:
             continue
@@ -329,6 +338,24 @@ def joint_backs(soup, lines, width=0.0060, deep=0.00025):
         if pk.dot(np.cross(P_[T[:, 1]] - P_[T[:, 0]], P_[T[:, 2]] - P_[T[:, 0]]), n[T[:, 0] % len(q)]).sum() < 0:
             T = T[:, ::-1]
         soup.add('paint', (P_, np.concatenate(N), T), both=True, group='gaps')
+
+
+def inside_mirror(soup, m, body, y, z, foot=None, field=None, x=0.0, width=0.23, clear=0.016):
+    """
+    The rear-view mirror on its stalk; (y, z) = the mirror's middle, m: the cabin's mesh. The stalk ends `clear` (its radius and some millimetres)
+    under the windscreen `body` and never comes through it. foot: the height of the stalk's end (else 75 mm over the mirror's middle);
+    field: (width, length) of the black field on the glass, for a mirror that is glued to it.
+    """
+    g = body.seen(np.array([x]), np.array([foot or y + 0.075]), 'z', 1, far=2.2)[0]
+    n = body.normal(g[None])[0]
+    e = g - n * clear
+    CC.inside_mirror(m, y, z, x, width, stalk=(float(e[1]), float(e[2])))
+    if field:
+        a, b = field[0] / 2, field[1] / 2
+        ex, ey = np.array([1.0, 0, 0]), np.cross(n, [1.0, 0, 0])
+        o = np.array([g + u * ex + v * ey for u, v in sk.rounded([(-a, -b), (a, -b), (a, b), (-a, b)], 0.3 * min(a, b) * 2, 5)])
+        o = pk.snap(body, o)
+        soup.add('frit', fk.facing(pk.polygon(o - body.normal(o) * 0.0066), n), group='seals')
 
 
 def plate(soup, c, side, tilt, w=0.330, h=0.165, bracket=0.028, screws=True):
