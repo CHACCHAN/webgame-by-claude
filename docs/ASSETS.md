@@ -328,6 +328,8 @@ the species' proportions are from botanical descriptions and photographs used fo
 | `kusa` | grass tufts | all courses |
 | `susuki` | pampas grass / tall weeds | all courses |
 | `iwa` | four boulders (`iwa.py`: the shape, its three levels and its octahedral colour / normal map all come from one function; no bake) | the three passes |
+| `icho`, `keyaki`, `suzukake`, `sakura`, `kusu`, `shirakashi` | the street trees of Tokyo in summer leaf, pruned as beside a road: ginkgo (イチョウ), zelkova (ケヤキ), plane (プラタナス), cherry (ソメイヨシノ), camphor (クスノキ), evergreen oak (シラカシ); sheets: `docs/visuals/city-trees/` | Shinjuku (release switch `citytrees`) |
+| `tsutsuji` | clipped azalea (ツツジ) of the planting strips | Shinjuku (release switch `citytrees`) |
 
 The old procedural cedar (`treeGeometry`, `makeFoliageTexture`) and the bush / rock lumps (with the ambientCG
 `rock_albedo` / `rock_normal` above) remain for the low quality only.

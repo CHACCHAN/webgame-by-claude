@@ -97,6 +97,8 @@ import { RoamDrive, type RoamStage } from './roam/RoamDrive';
 import { RoamMemory } from './roam/roamHud';
 import { RoamTown } from './roam/RoamTown';
 import { CITY_BASE } from './city/shinjuku';
+import { loadStreetTrees } from './city/trees';
+import { RELEASED } from './release';
 
 /** A built course: everything `buildWorld` makes. */
 interface World {
@@ -660,7 +662,7 @@ export class Game {
     const track = new Track(course.design);
     if (course.style === 'city') {
       const city = openCity(CITY_BASE, surfaceDetail < 2);
-      return { track, city, terrain: Promise.resolve(null), assets: Promise.all([title, loadSurfaceTextures(course, Math.max(1, surfaceDetail), photoTextures)]), apron: null };
+      return { track, city, terrain: Promise.resolve(null), assets: Promise.all([title, loadSurfaceTextures(course, Math.max(1, surfaceDetail), photoTextures), RELEASED.citytrees && loadStreetTrees(vegetation)]), apron: null };
     }
     // Queue the worker script before the large pictures. Without workers, start the requests before doing the
     // heights synchronously on this thread.
@@ -928,9 +930,11 @@ export class Game {
   /** The free mode's town: only what lies round the start is made here, the rest while driving (`city/City.ts`). */
   private async buildCity(files: CityFiles, assets: Promise<unknown>) {
     await assets;
-    const { surfaceDetail = 0, shadows } = this.quality, near = [170, 170, 260, 340][surfaceDetail] ?? 260, far = [620, 620, 900, 1250][surfaceDetail] ?? 900;
+    const { surfaceDetail = 0, shadows, vegetation } = this.quality, near = [170, 170, 260, 340][surfaceDetail] ?? 260, far = [620, 620, 900, 1250][surfaceDetail] ?? 900;
+    // (every level of every tree stays in the scene until its shader is compiled)
+    vegetationHold(RELEASED.citytrees);
     vendingSpot.on = false;
-    const city = (this.city = new City(files, this.track, this.course.landform, this.lights, { detail: surfaceDetail, shadows, reach: { near, far } }));
+    const city = (this.city = new City(files, this.track, this.course.landform, this.lights, { detail: surfaceDetail, shadows, reach: { near, far }, vegetation }));
     this.physics = city.physics;
     this.terrain = city.terrain;
     this.scenery = city.scenery;

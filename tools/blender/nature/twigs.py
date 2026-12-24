@@ -59,7 +59,8 @@ class Twig:
         """
         A leaf blade from `base` along `direction`, its face towards `normal`: two half strips either side of the
         midrib, each tilted up by `fold` (rad), the tip curling down by `curl` × length. shape: 'needle' (even,
-        pointed), 'ovate' (a beech leaf), 'lance' (bamboo, willow), 'scale' (short and blunt).
+        pointed), 'ovate' (a beech leaf), 'lance' (bamboo, willow), 'scale' (short and blunt), 'drip' (widest in the
+        middle, with a drawn-out tip: cherry, zelkova), 'oval' (camphor, azalea).
         """
         d = unit(direction)
         nrm = unit(np.asarray(normal, float) - d * np.dot(normal, d))
@@ -70,6 +71,8 @@ class Twig:
             'ovate': lambda t: math.sin(math.pi * min(1, t ** 0.75 * 1.02)) ** 0.8 if t < 1 else 0.0,
             'lance': lambda t: math.sin(math.pi * t ** 0.6) ** 0.9 if t < 1 else 0.0,
             'scale': lambda t: (1 - t ** 2) ** 0.5,
+            'drip': lambda t: max(math.sin(math.pi * min(1.0, t / 0.86) ** 0.92) ** 0.8 if t < 0.86 else 0.0, 0.6 * (1 - t) if t > 0.7 else 0.0),
+            'oval': lambda t: math.sin(math.pi * t ** 0.92) ** 0.75 if t < 1 else 0.0,
         }[shape]
         for sgn in (-1, 1):
             hn = unit(nrm * math.cos(fold) - side * sgn * math.sin(fold))    # this half's normal
@@ -87,6 +90,51 @@ class Twig:
                 a = j * 2
                 T += [(a, a + 1, a + 3), (a, a + 3, a + 2)] if sgn > 0 else [(a, a + 3, a + 1), (a, a + 2, a + 3)]
             self._add(P, N, C, T)
+
+    def plate(self, base, direction, normal, size, outline, colour, tip, curl=0.0, thickness=1.0, veins=(), vein=None):
+        """
+        A leaf with an outline of its own (a ginkgo's fan, a plane's lobes), from the end of its stalk: `outline` =
+        polar points round that end, (degrees off the leaf's axis, distance and lift off its plane in units of `size`).
+        Every fold between two points has the normal of its own faces, so the light breaks on the pleats. The leaf's
+        middle is `colour`, its edge `tip`; `veins`: pale ribs from the stalk's end, (degrees, length, width).
+        """
+        d = unit(direction)
+        nrm = unit(np.asarray(normal, float) - d * np.dot(normal, d))
+        side = np.cross(d, nrm)
+        base = np.asarray(base, float)
+
+        def at(deg, r, lift=0.0):
+            a = math.radians(deg)
+            return base + size * (r * (math.cos(a) * d + math.sin(a) * side) + (lift - curl * r * r) * nrm)
+
+        mid = (np.asarray(colour) + np.asarray(tip)) / 2
+        P, N, C, T = [], [], [], []
+
+        def face(pts, cols):
+            n = unit(np.cross(pts[1] - pts[0], pts[2] - pts[0]))
+            if np.dot(n, nrm) < 0:
+                # (wound the way its normal looks: the bake turns the normal of a face seen from behind)
+                n, pts, cols = -n, pts[::-1], cols[::-1]
+            k = len(P)
+            for q, c in zip(pts, cols):
+                P.append(q)
+                N.append(n)
+                C.append((*c, thickness))
+            T.extend([(k, k + 1, k + 2)] + ([(k, k + 2, k + 3)] if len(pts) > 3 else []))
+
+        o = base.copy()
+        for (a0, r0, l0), (a1, r1, l1) in zip(outline[:-1], outline[1:]):
+            m0, m1 = at(a0, r0 * 0.55, l0 * 0.5), at(a1, r1 * 0.55, l1 * 0.5)
+            face([o, m0, m1], [colour, mid, mid])
+            face([m0, at(a0, r0, l0), at(a1, r1, l1), m1], [mid, tip, tip, mid])
+        for deg, length, width in veins:
+            a = math.radians(deg)
+            across = -math.sin(a) * d + math.cos(a) * side
+            for r0, r1 in ((0.0, length * 0.5), (length * 0.5, length)):
+                w0, w1 = width * (1 - 0.8 * r0 / length), width * (1 - 0.8 * r1 / length)
+                q0, q1 = at(deg, r0, 0.05), at(deg, r1, 0.05)
+                face([q0 - across * w0 / 2 * size, q0 + across * w0 / 2 * size, q1 + across * w1 / 2 * size, q1 - across * w1 / 2 * size], [vein] * 4)
+        self._add(P, N, C, T)
 
     def needles(self, rng, pts, length, width, colour, tip, spacing=0.004, lean=40.0, spread=1.0, flat=0.0, thickness=0.8, vary=0.2, shape='needle'):
         """

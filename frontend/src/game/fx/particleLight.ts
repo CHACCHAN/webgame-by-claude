@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Fn, If, Loop, cameraPosition, cameraWorldMatrix, dot, float, getDistanceAttenuation, int, max, min, mix, positionGeometry, renderGroup, smoothstep, uniform, uniformArray, varying, vec3, vec4 } from 'three/tsl';
 import { mainBeamNode } from '../render/beamPattern';
 import { HEADLIGHT } from '../render/LightRig';
-import { BEAM_SHAPE, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type LampField } from '../render/lampField';
+import { BEAM_SHAPE, FIELD_LAMPS, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type LampField } from '../render/lampField';
 import { eachLamp, fieldUniforms, type FieldUniforms } from '../render/lampFieldNode';
 import { FORWARD, VOLUME_SPOTS, volume } from '../render/volumetricLights';
 import type { Preset } from '../render/Environment';
@@ -16,7 +16,7 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  * discs of spray on a black road: the reviews of 12-16). Now:
  *  - the time of day's light (the sky's and the moon's at the night's level; by day the colour the puffs had, which
  *    was set on pictures of the dawn sun): `ambient`, worked out per time of day on the CPU (`puffLook`, `rainLook`);
- *  - the street lamps near them: the lamp field's grid (`eachLamp`, the same four lamps a surface there gets, with
+ *  - the street lamps near them: the lamp field's grid (`eachLamp`, the first four lamps a surface there gets, with
  *    its cut-off and the reflector's pool, the surface's own cosine left out);
  *  - the headlights whose cones they cross: the cones of the glow in the haze (`volume.spots`: a cone per headlamp,
  *    the followed car first), with the surfaces' cone, the same distribution (`mainBeamNode`), the pair's near field
@@ -204,7 +204,7 @@ const lightAt = (rain: boolean) => Fn(([P, forward]: N[]) => {
       const down: N = max(up.y, 0).mul(max(up.y, 0)).div(d2).mul(BEAM_SHAPE).div(d2.add(4)).mul(smoothstep(14, 20, up.y).oneMinus());
       const light: N = lampColour.mul(tint).mul(fade.mul(cut)).add(min(tint.mul(down), vec3(1)).mul(lampBeam));
       lit.addAssign(light.mul(ph(to.negate().div(far), ray, forward)));
-    });
+    }, FIELD_LAMPS);
   }
   // One beam pattern per shader. The same loop bounds apply to every vertex.
   Loop({ start: int(0), end: spotCount, type: 'int', condition: '<' }, ({ i: k }) => {

@@ -291,6 +291,11 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   names. After a new pack run `tools/city/boards.cjs`, then `city*.test.ts`. Look at it with `tools/city-look.cjs` (views
   from the driver's seat, by street name: `tools/city/eyes.ts`), drive it without a screen with `tools/city/drive.ts`,
   weigh it with `tools/city/weigh.ts`.
+  The street trees (`city/planting.ts` in the workers, `city/trees.ts` on the page; sheets in `docs/visuals/city-trees/`)
+  are behind the release switch `citytrees`; the workers learn it from `Hello.planted`. The forest's code draws them
+  (`Forest` with `town: true`) from pools of a fixed size: nothing is made while driving, and `cityTrees.test.ts` counts
+  the pools against the pack. What hung in a tile that goes is let go through `release(group)` (`CityStream.ts`): three.js
+  0.186 keeps every drawn mesh with its arrays until the mesh or its material dispatches `dispose`.
 - Free mode (`src/game/roam/`, `src/ui/roam/`, `store/roam.ts`, `game/net/RoamNet.ts`; server `RoamController`,
   `Services/RoamStreet.php`, `config/game.php` `roam`: its rules and figures; the file headers say how each part works).
   `ui/roam/link.ts` is the only place that loads the town, starts a stay (`driveOff`), changes the vehicle, leaves
@@ -320,8 +325,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `--render` does not work for this kind: run the script with `--out <dir> --render <dir>`.
   A cut-out or line thinner than a pixel flickers under the upscaler (the rockfall net): dissolve it by `fwidth` of
   its UV, keep thin steel dark.
-- Forest (medium and up; `low` keeps the old trees: `vegetation.tier` `legacy` / `lite` / `full` in `store/settings.ts`): twelve own
-  species (`tools/blender/nature/<id>.py` + `nature_kit.py` → `public/models/nature/<id>.glb`, `.lite.glb` for
+- Forest (`vegetation.tier` in `store/settings.ts`: `compact` on low, `lite` on medium, `full` above): twelve own
+  species for the mountains and seven for Shinjuku's streets (`tools/blender/nature/<id>.py` + `nature_kit.py` → `public/models/nature/<id>.glb`, `.lite.glb` for
   medium; three levels + an impostor atlas each), drawn by `render/vegetation.ts` (`Forest`: chunks, a level per
   distance, levels swapped through a dither in the cutout, impostors as one mesh per species; read its header
   before touching it) and planted by `render/vegetationPlanting.ts` (species by altitude, slope and distance to the
@@ -767,7 +772,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   vehicles out of `VEHICLE_ORDER` / `vehiclesFor`, and the server's `tracks` / `cars` leave out every entry with
   `'release' => '<name>'` (the whole list stays as `catalog` for tests). A check build with an entry on:
   `VITE_<NAME>=1 npm run build`, `<NAME>=1 npx tsx tools/…`, `<NAME>=1 npx vitest run`. `edwards` is on since 11-13,
-  `tanks` since 11-20 (v2.8.0); no entry is off now (`asked` stays for the next one). Backend tests set the switch
+  `tanks` since 11-20 (v2.8.0); `citytrees` (Shinjuku's street trees) and `cityfleet` (its own traffic) are off until
+  the owner has seen their sheets. Backend tests set the switch
   themselves (`TestCase::edwards(bool)`, `tanks(bool)`), so they hold either way.
 - Which vehicle runs where: ONE rule on the server, `App\Support\Vehicles` (`on($track)`, `allowedOn`, `fallback` =
   the course's first vehicle), read from `game.cars.<id>.courses` (none = everywhere); the game's side is

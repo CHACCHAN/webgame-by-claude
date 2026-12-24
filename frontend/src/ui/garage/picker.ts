@@ -161,7 +161,7 @@ const PS_PER_KW = 1.36;
 const thousands = (n: number) => Math.round(n).toLocaleString('en-US');
 
 /** 0–100 km/h time as printed ("4.7 秒"; a train's minute as "74 秒") */
-export const accelText = (s: VehicleStats) => (s.zeroTo100 === null ? '100 km/h に届かない' : `${s.zeroTo100 < 20 ? s.zeroTo100.toFixed(1) : Math.round(s.zeroTo100)} 秒`);
+export const accelText = (s: VehicleStats) => (s.zeroTo100 === null ? '届かない' : `${s.zeroTo100 < 20 ? s.zeroTo100.toFixed(1) : Math.round(s.zeroTo100)} 秒`);
 /** kg up to ten tonnes, then tonnes */
 export const weightText = (s: VehicleStats) => (s.massKg >= 10000 ? `${(s.massKg / 1000).toFixed(1)} t` : `${thousands(s.massKg)} kg`);
 /** PS as the car list has it; a train's output in kW, as railways give it */
