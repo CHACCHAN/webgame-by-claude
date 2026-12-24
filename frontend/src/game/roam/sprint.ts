@@ -116,7 +116,7 @@ function onward(net: StreetNet, on: OnStreet, dir: 0 | 1, from: number, metres: 
  */
 export function findSites(net: StreetNet, x: number, z: number, racers: readonly { car_id: CarId }[], { max = 900, inside = () => true, clear = () => true, count = 6 }: { max?: number; inside?: (x: number, z: number) => boolean; clear?: (x: number, z: number) => boolean; count?: number } = {}): Site[] {
   const depth = gridDepth(racers) + TAIL, half = GRID_WIDTH / 2;
-  const fits = (s: Street, k: number) => wide(s) && net.width(k) >= GRID_WIDTH - 0.3;
+  const fits = (s: Street, k: number) => wide(s) && net.width(k) >= GRID_WIDTH - 0.3 && net.joined(k);
   const found: { site: Site; cost: number }[] = [];
   const near = net.about(x, z, max).filter((k) => fits(net.streets[k], k)).map((k) => {
     const m = net.along(k, net.length[k] / 2);
@@ -175,7 +175,7 @@ export class SprintPlanner {
       // (no race is sent to a school or a hospital)
       const fine = p.kind === 'station' || p.kind === 'sight' || p.kind === 'park' || (p.kind === 'public' && /都庁|区役所/.test(p.name));
       if (!fine || names.has(p.name) || !this.inside(p.x, p.z)) continue;
-      const by = (max: number, least: number, width: number) => this.net.nearest(p.x, p.z, { max, only: (s, k) => wide(s) && s.cls >= least && this.net.width(k) >= width });
+      const by = (max: number, least: number, width: number) => this.net.nearest(p.x, p.z, { max, only: (s, k) => wide(s) && s.cls >= least && this.net.width(k) >= width && this.net.joined(k) });
       const on = by(180, ROAD.secondary, 7) ?? by(p.kind === 'park' ? 420 : 260, ROAD.tertiary, 6) ?? by(160, ROAD.street, 5);
       if (!on || !this.inside(on.x, on.z)) continue;
       names.add(p.name);
@@ -189,7 +189,7 @@ export class SprintPlanner {
    * the first of them the one it would pick. `pick`: another number, another choice.
    */
   offers(x: number, z: number, count = 6, pick = 0): Offer[] {
-    const from = this.net.nearest(x, z, { max: 400, only: drivable });
+    const from = this.net.nearest(x, z, { max: 400, only: (s, k) => drivable(s) && this.net.joined(k) });
     if (!from) return [];
     const reach = this.net.lengthsFrom(from, FAR * 1.5), all: (Offer & { angle: number; rank: number })[] = [];
     this.goals.forEach((goal, i) => {

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { RoamBattle } from '../../api/roam';
 import type { AudioEngine } from '../audio/AudioEngine';
 import type { City } from '../city/City';
-import { KIND, ROAD } from '../city/format';
+import { KIND } from '../city/format';
 import type { LocalState } from '../net/NetLink';
 import { REACH, type RoamNet, type RoamPeer } from '../net/RoamNet';
 import type { CarVisual } from '../render/CarVisual';
@@ -95,8 +95,8 @@ interface Cut {
 const DARKEN = 0.28, LIGHTEN = 0.5, WAIT = 7000;
 /** the ground has to stand within so much of where one is put (m) */
 const GROUND = 110;
-/** s outside the ward until one is brought back; so near the end of the built town (m) it is at once */
-const OUTSIDE = 8, END = 45;
+/** s outside the town (`Ward.open`) until one is brought back; at once so far beyond the ward's border (m), or so near the end of the land */
+const OUTSIDE = 8, LOST = 280, END = 45;
 /** the waypoint is reached (m) */
 const THERE = 28;
 /** somebody's name is shown up to so far away (m), so many of them */
@@ -258,7 +258,7 @@ export class RoamDrive {
   }
 
   private berthHere(x: number, z: number, heading: number): Berth | null {
-    return this.town.ward.inside(x, z) ? this.town.berth(x, z, { heading }) : this.town.berthInside(x, z, heading);
+    return this.town.ward.open(x, z) ? this.town.berth(x, z, { heading }) : this.town.berthInside(x, z, heading);
   }
 
   private put(at: { x: number; z: number; heading: number }) {
@@ -317,17 +317,13 @@ export class RoamDrive {
     if (to && !this.duel) this.route();
   }
 
-  /** The way to the waypoint from here (`null`: none is set, or no street leads there). */
+  /** The way to the waypoint from here (none while none is set). */
   private route() {
-    const to = this.memory.waypoint, { sim } = this.stage.car(), p = sim.position, net = this.town.net, heading = this.heading();
+    const to = this.memory.waypoint, { x, z } = this.stage.car().sim.position;
     this.path = null;
     this.asked = this.t;
-    if (!to) return;
-    const from = net.nearest(p.x, p.z, { max: 260, heading });
-    const goal = net.nearest(to.x, to.z, { max: 60, only: (s) => s.cls !== ROAD.walk && s.cls !== ROAD.motorway }) ?? net.nearest(to.x, to.z, { max: 500, only: (s) => s.cls !== ROAD.walk && s.cls !== ROAD.motorway });
-    if (!from || !goal) return;
-    const way = net.way(from, net.sides(goal), { heading, motorway: net.streets[from.street].cls === ROAD.motorway });
-    if (way && way.points.length > 1) this.follow(new RouteLine(way.points));
+    const way = to && this.town.lead(x, z, this.heading(), to);
+    if (way) this.follow(new RouteLine(way.points));
   }
 
   private follow(line: RouteLine) {
@@ -569,7 +565,7 @@ export class RoamDrive {
       this.timers.find = 0.5;
       this.find();
     }
-    if ((this.timers.at -= real) <= 0 && !this.cuts.length && !sim.isFlipped && this.town.ward.inside(h.x, h.z)) {
+    if ((this.timers.at -= real) <= 0 && !this.cuts.length && !sim.isFlipped && this.town.ward.open(h.x, h.z)) {
       this.timers.at = 1;
       this.memory.at = { x: h.x, z: h.z, heading: h.heading };
     }
@@ -621,7 +617,7 @@ export class RoamDrive {
     }
   }
 
-  /** Nobody leaves the town: over the ward's border one is told and brought back after a while; at its end, in water or under the ground at once. */
+  /** Nobody leaves the town: some way over the ward's border one is told and brought back after a while; at its end and in water at once. */
   private border(real: number) {
     const { x, z } = this.hud, h = this.hud, { sim } = this.stage.car();
     if (this.cuts.length || (this.timers.edge -= real) > 0) return;
@@ -629,9 +625,9 @@ export class RoamDrive {
     this.timers.edge = step;
     this.timers.wet = this.stage.city.physics.kindAt(x, z) === KIND.water ? this.timers.wet + step : 0;
     const f = this.stage.city.files.far, end = Math.min(x - f.x0, z - f.z0, f.x0 + (f.nx - 1) * f.step - x, f.z0 + (f.nz - 1) * f.step - z);
-    this.out = this.town.ward.inside(x, z) ? 0 : this.out + step;
-    h.outside = this.out > 0 && this.town.ward.margin(x, z) < -12 ? Math.max(0, OUTSIDE - this.out) : null;
-    if (this.timers.wet > 1.5 || this.out > OUTSIDE || (this.out > 0 && end < END)) {
+    this.out = this.town.ward.open(x, z) ? 0 : this.out + step;
+    h.outside = this.out > 0 ? Math.max(0, OUTSIDE - this.out) : null;
+    if (this.timers.wet > 1.5 || this.out > OUTSIDE || (this.out > 0 && (end < END || this.town.ward.margin(x, z) < -LOST))) {
       this.out = this.timers.wet = 0;
       h.outside = null;
       const d = this.duel;
