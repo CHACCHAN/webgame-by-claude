@@ -92,6 +92,8 @@ export function cityLightFrom(atlas: LightAtlas) {
 export const cityGlow = (): N => streetLight(positionWorld, normalWorld).xyz;
 /** a city material's `aoNode`: the sky between the houses */
 export const citySky = (): N => max(streetLight(positionWorld, normalWorld).w, 0.02);
+/** both for level ground at a point: the light, the share of the sky */
+export const streetLightAt = (P: N): N => streetLight(P, vec3(0, 1, 0));
 /** the same for level ground at a point (a tree's crown, per vertex: `vegetation.ts`) */
 export const citySkyAt = (P: N): N => max(streetLight(P, vec3(0, 1, 0)).w, 0.02);
 

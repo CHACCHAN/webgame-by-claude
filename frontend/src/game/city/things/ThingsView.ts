@@ -2,14 +2,16 @@ import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type NodeBuilder } from 'three/webgpu';
 import {
   Fn, If, abs, attribute, cross, dFdx, dFdy, dot, float, floor, fract, int, inverseSqrt, ivec2, max, min, mix, normalLocal, normalViewGeometry, positionGeometry, positionPrevious, positionView, renderGroup, saturate, sin, smoothstep, step, texture,
-  textureLoad, uniform, varyingProperty, vec2, vec3, vec4,
+  textureLoad, uniform, varyingProperty, vec2, vec3, vec4, clamp, exp, getDistanceAttenuation,
 } from 'three/tsl';
 import { markChanged } from '../../fx/SpritePool';
 import { lightTransmission } from '../../render/atmosphere';
-import { citySky } from '../../render/cityLight';
+import { citySky, streetLightAt } from '../../render/cityLight';
 import { DRAW_ORDER } from '../../render/drawOrder';
 import { grain } from '../../render/grain';
-import { LAMP_GLINT } from '../../render/lampFieldNode';
+import { lampOcclusion } from '../../render/lampDepthNode';
+import { BEAM_SHAPE, FIELD_LAMPS, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, TOWN_LAMPS, type LampField } from '../../render/lampField';
+import { LAMP_GLINT, eachLamp, fieldUniforms } from '../../render/lampFieldNode';
 import { retroreflective } from '../../render/retroreflect';
 import { byNight } from '../../render/vegetation';
 import { CASTER_LAYER } from '../../render/viewLayers';
@@ -24,7 +26,7 @@ import { ACROSS, FLAG, PIECE, type ThingFiles } from './shapes';
  *  - what is solid or cut out (leaves) and, from the same list's shorter twin, what of it throws a shadow;
  *  - what is thinner than a pixel or lets light through (spokes, wire, a net, film): blended, for a cut-out of it
  *    flickers wherever frames are not gathered over time;
- *  - the dark under each thing.
+ *  - the dark under each thing, and its shade in the light of the street lamp that lights its place most (`dark`).
  * No light is added: a lit stand shines as the town's signs do (`FACADE.sign`). Which things, at which level of detail,
  * is `Things.ts`'s business. Buffers and shaders are there from the loading screen on; each list always holds one piece
  * of record 0, far below the ground, so that its shaders are among those built there.
@@ -35,14 +37,16 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 export const MOST_THINGS = 4096, MOST_DRAWN = 12288, MOST_CAST = 4096, BODIES = 64;
 /** texels a record; records side by side in the texture */
 const TEXELS = 4, SIDE = 64;
-/** numbers a record: where it is + its size; its turn (a quaternion); its colour, which cells its pictures are, m to where it is not drawn any more, 1 + its place among those on the move; half its width and length on the ground, how dark it is under it, its own beat (below 0: a vehicle had it, its plug is pulled and its cloth hangs) */
+/** numbers a record: where it is + its size; its turn (a quaternion); its colour, which cells its pictures are, m to where it is not drawn any more, 1 + its place among those on the move; half its width and length on the ground, how dark it is under it (`darkness`), its own beat (below 0: a vehicle had it, its plug is pulled and its cloth hangs) */
 export const ROOM = 4 * TEXELS;
 export const REC = { x: 0, y: 1, z: 2, size: 3, qx: 4, qy: 5, qz: 6, qw: 7, colour: 8, cells: 9, far: 10, body: 11, wide: 12, long: 13, dark: 14, beat: 15 } as const;
 /** a thing on the move: where it is and its turn now, the same a frame ago */
 export const MOVE = 16;
 
-/** live numbers for a probe: how dark it is under things; the wind in the banners (m); how bright a lit stand is against the signs on the houses */
-export const LOOK = { under: 0.62, wind: 0.1, lit: 0.5 };
+/** live numbers for a probe: how dark it is under things, and in their shade from a street lamp; the wind in the banners (m); how bright a lit stand is against the signs on the houses */
+export const LOOK = { under: 0.7, cast: 0.85, wind: 0.1, lit: 0.5 };
+/** `REC.dark`: how dark it is under a thing (0 … 1), how high it stands (m, in steps of 2 cm) and how much of a lamp's light it holds back (0 … 1, in fifteenths) */
+export const darkness = (under: number, high: number, dense: number) => Math.round(dense * 15) * 128 + Math.min(127, Math.round(high * 50)) + Math.min(0.99, under * 0.99);
 
 const spotV: N = varyingProperty('vec4', 'vThingSpot'), toneV: N = varyingProperty('vec4', 'vThingTone'), kindV: N = varyingProperty('vec4', 'vThingKind'), patchV: N = varyingProperty('vec4', 'vThingUnder'), sizeV: N = varyingProperty('vec4', 'vThingSize');
 /** the eye of the scene pass (in a shadow pass the camera is the light) */
@@ -110,7 +114,7 @@ export class ThingsView {
   private readonly moveTexture: THREE.DataTexture;
   private readonly trash: { dispose(): void }[] = [];
 
-  constructor(files: ThingFiles, { shadows }: { shadows: boolean }) {
+  constructor(files: ThingFiles, { shadows, detail = 3, lamps = null }: { shadows: boolean; detail?: number; lamps?: LampField | null }) {
     const { shapes } = files, data = (a: Float32Array, w: number, h: number) => {
       const t = new THREE.DataTexture(a, w, h, THREE.RGBAFormat, THREE.FloatType);
       t.needsUpdate = true;
@@ -129,7 +133,7 @@ export class ThingsView {
       return t;
     };
     const pictures = [picture(files.colour, THREE.SRGBColorSpace), picture(files.surface, THREE.NoColorSpace)], base = corners(), flat = quad();
-    const place = this.place(table), solid = material(place, pictures, false), thin = material(place, pictures, true), dark = this.dark();
+    const place = this.place(table), solid = material(place, pictures, false), thin = material(place, pictures, true), dark = this.dark(lamps, detail > 1 ? TOWN_LAMPS : FIELD_LAMPS);
     this.group.name = 'things';
     const put = (l: List, order: number) => ((l.mesh.renderOrder = order), this.group.add(l.mesh), l);
     this.solid = put(new List('things', base, solid, MOST_DRAWN), DRAW_ORDER.vehicle + 0.06);
@@ -184,23 +188,56 @@ export class ThingsView {
     })();
   }
 
-  /** the dark under a thing: a soft patch on the ground it stands on */
-  private dark() {
+  /**
+   * The dark under a thing: a soft patch on the ground it stands on, darkest where it touches. By night its shade in the
+   * light of the one street lamp that gives its place most, as long as it is high against how high the lamp hangs, by as
+   * much as that lamp's share of all the light there: a box dragged over the ground away from the lamp. (The lamps have
+   * no shadow maps of what moves: `lampDepth.ts` knows the houses only.)
+   */
+  private dark(lamps: LampField | null, most: number) {
     const mat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
     mat.name = 'things-under';
     mat.userData.reactive = 0;
-    const SOFT = 0.17;
+    const SOFT = 0.22, live = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read), LUMA: N = vec3(0.2126, 0.7152, 0.0722);
     mat.positionNode = Fn(() => {
       const rec = this.record(int((attribute('pick', 'float') as N).div(4096).add(0.5)).toVar()), at = rec(0), turn = rec(1), look = rec(2), more = rec(3);
-      const half: N = more.xy.mul(at.w).toVar(), p: N = positionGeometry.xz.mul(half.add(SOFT)).toVar();
-      const P: N = spin(turn, vec3(p.x, 0.004, p.y)).add(at.xyz).toVar(), to: N = eye.sub(P).toVar();
-      patchV.assign(vec4(p, more.z.mul(lightTransmission(P)).mul(smoothstep(look.z.mul(0.62), look.z.mul(0.42), to.length())), 0)), sizeV.assign(vec4(half, 0, 0));
+      const half: N = more.xy.mul(at.w).toVar(), foot: N = vec3(at.xyz).add(vec3(0, 0.06, 0)).toVar(), dense: N = floor(more.z.div(128)).toVar(), high: N = floor(more.z.sub(dense.mul(128))).div(50).mul(at.w).toVar();
+      const cast: N = vec2(0).toVar(), share: N = float(0).toVar();
+      if (lamps) {
+        const all: N = float(0).toVar(), best: N = float(0).toVar(), way: N = vec3(0, 1, 0).toVar(), candela = live(() => lamps.intensity), beam = live(() => lamps.beam), spill = live(() => lamps.spill), walls = live(() => (lamps.hasDepth ? lamps.shade : 0));
+        eachLamp(lamps, foot, fieldUniforms(lamps), (fixture, tint, id) => {
+          // (what the lamp gives level ground: `LampFieldNode`)
+          const up: N = fixture.sub(foot).toVar(), to: N = up.sub(vec3(0, LAMP_LIGHT_DROP, 0)).toVar(), far: N = to.length().max(0.1).toVar(), sine: N = max(to.y, 0).div(far).toVar(), d2: N = up.dot(up).max(0.01).toVar();
+          const fade: N = getDistanceAttenuation({ lightDistance: far, cutoffDistance: float(LAMP_REACH), decayExponent: float(LAMP_DECAY) } as never);
+          const down: N = max(up.y, 0).div(d2.sqrt()).toVar(), pool: N = min(down.mul(down).mul(down).mul(BEAM_SHAPE).div(d2.add(4)), 1);
+          let light: N = candela.mul(fade).mul(mix(spill, 1, smoothstep(0, LAMP_CUT.sine, sine))).mul(sine).add(beam.mul(pool)).mul(dot(tint, LUMA));
+          if (lamps.atlas.lampShadows) light = light.mul(float(1).sub(lampOcclusion(lamps, to, far, id).mul(walls)));
+          const E: N = light.toVar();
+          all.addAssign(E);
+          If(E.greaterThan(best), () => {
+            best.assign(E), way.assign(to);
+          });
+        }, most);
+        // (the shops' light, and what the sky gives by night)
+        const flat: N = way.xz.length().max(0.01).toVar(), away: N = vec3(way.x, 0, way.z).div(flat).negate().toVar();
+        share.assign(best.div(all.add(dot(streetLightAt(foot).xyz, LUMA)).add(0.15)).mul(dense.div(15)));
+        cast.assign(vec2(dot(away, spin(turn, vec3(1, 0, 0))), dot(away, spin(turn, vec3(0, 0, 1)))).mul(min(high.mul(flat).div(max(way.y, 0.5)), min(high.mul(1.5), 1.6))));
+      }
+      const corner: N = positionGeometry.xz.toVar(), p: N = corner.mul(half.add(SOFT)).add(cast.mul(step(0, corner.mul(cast)))).toVar();
+      const P: N = spin(turn, vec3(p.x, 0.004, p.y)).add(at.xyz).toVar(), to: N = eye.sub(P).toVar(), there: N = lightTransmission(P).mul(smoothstep(look.z.mul(0.62), look.z.mul(0.42), to.length())).toVar();
+      patchV.assign(vec4(p, (fract(more.z) as N).mul(there), share.mul(there))), sizeV.assign(vec4(half, cast));
       // (towards the eye along the line of sight: the picture is the same, and the ground's own triangles do not hide it)
       return P.add(to.mul(min(float(0.035).div(max(to.y, 0.4)), 0.05)));
     })();
-    const out: N = abs(patchV.xy).sub(sizeV.xy.sub(0.05)), d: N = max(out, 0).length().add(min(max(out.x, out.y), 0)), level: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => LOOK.under);
-    const soft: N = smoothstep(SOFT, -0.1, d);
-    mat.colorNode = vec4(vec3(0), soft.mul(soft).mul(patchV.z).mul(level)) as never;
+    const box = (p: N): N => {
+      const o: N = abs(p).sub(sizeV.xy).toVar();
+      return max(o, 0).length().add(min(max(o.x, o.y), 0));
+    };
+    const p: N = patchV.xy, s: N = sizeV.zw, long: N = dot(s, s).toVar(), t: N = clamp(dot(p, s).div(max(long, 1e-4)), 0, 1).toVar(), under = live(() => LOOK.under), cast = live(() => LOOK.cast);
+    const d: N = max(box(p), 0).toVar(), wide: N = float(1).sub(smoothstep(0, SOFT, d)), foot: N = exp(d.div(-0.04)).mul(0.6).add(wide.mul(wide).mul(0.4)).mul(patchV.z).mul(under);
+    // (sharp at its foot, softer the further its edge is from what throws it)
+    const soft: N = t.mul(long.sqrt()).mul(0.12).add(0.05).toVar(), shade: N = float(1).sub(smoothstep(soft.mul(-0.8), soft, box(p.sub(s.mul(t))))).mul(float(1).sub(t.mul(0.35))).mul(patchV.w).mul(cast);
+    mat.colorNode = vec4(vec3(0), float(1).sub(float(1).sub(foot).mul(float(1).sub(shade)))) as never;
     return mat;
   }
 
@@ -234,7 +271,8 @@ function material(place: N, [colour, surface]: THREE.Texture[], thin: boolean) {
   const c: N = (texture(colour, uv) as N).toVar(), s: N = (texture(surface, uv) as N).toVar(), wet: N = wetness, metal: N = saturate(s.w.mul(2).sub(1));
   // its own colour where the picture says so (a leaf's alpha and a net's say where it is, and it is all of its own colour)
   const own: N = c.rgb.mul(mix(vec3(1), toneV.xyz, thin ? toneV.w : toneV.w.mul(mix(saturate(c.a.mul(2).sub(1)), float(1), cut)))).toVar();
-  const seen: N = mix(own, byNight(own), leaf).mul(mix(float(0.62), float(1), open)).mul(float(1).sub(wet.mul(0.2).mul(float(1).sub(metal))));
+  // (greyer by night as the town's trees are, half as much: they stand in the light of lamps and shop windows)
+  const seen: N = mix(own, byNight(own), leaf.mul(0.5)).mul(mix(float(0.62), float(1), open)).mul(float(1).sub(wet.mul(0.2).mul(float(1).sub(metal))));
   mat.colorNode = vec4(seen.mul(float(1).sub(lit.mul(0.5))), 1) as never;
   // (leaves are dull: a whole plant of cards that mirror the sky is a plant of tin)
   mat.roughnessNode = max(saturate(s.z.mul(float(1).sub(wet.mul(0.3)))), mix(float(0.09), float(0.82), leaf)) as never;

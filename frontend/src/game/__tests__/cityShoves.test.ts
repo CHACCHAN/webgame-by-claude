@@ -13,6 +13,7 @@ import type { Around } from '../city/things/Shoves';
 import { OFF, Things } from '../city/things/Things';
 import { BODIES, REC, ROOM } from '../city/things/ThingsView';
 import type { Vehicle } from '../city/traffic/TownLife';
+import type { Car } from '../city/traffic/Traffic';
 import { GROUP_CAR, GROUP_GROUND, GROUP_THING, GROUP_WALL, PHYSICS_DT, RAPIER, groups, initRapier } from '../vehicle/PhysicsWorld';
 
 const MODEL = new URL('../../../public/models/things/things.glb', import.meta.url);
@@ -31,8 +32,8 @@ describe.skipIf(!existsSync(MODEL))('the loose things of the streets under vehic
     shapes = pack(readParts(g.scene));
   });
 
-  /** a flat street with things in it, and a vehicle that rolls along it (+z) at v m/s */
-  function street(puts: readonly Put[], [half, kg, up]: Rider, v: number, { z0 = -9, wall = NaN } = {}) {
+  /** a flat street with things in it, and a vehicle that rolls along it (+z) at v m/s: the player's own, or somebody else's (another player's, the town's) while the own stands 12 m aside */
+  function street(puts: readonly Put[], [half, kg, up]: Rider, v: number, { z0 = -9, wall = NaN, who = 'own' as 'own' | 'peer' | 'traffic' } = {}) {
     const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }), n = 30, verts: number[] = [], idx: number[] = [];
     world.timestep = PHYSICS_DT;
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) verts.push((i - n / 2) * 9 + 0.7, 0, (j - n / 2) * 9 + 1.1);
@@ -46,12 +47,27 @@ describe.skipIf(!existsSync(MODEL))('the loose things of the streets under vehic
     body.setEnabledRotations(false, true, false, true);
     world.createCollider(RAPIER.ColliderDesc.cuboid(...half).setMass(kg).setCollisionGroups(groups(GROUP_CAR, GROUP_WALL)), body);
     const root = new THREE.Object3D(), vehicle = { root, spec: {}, shade: [{ node: root, center: new THREE.Vector3(), half: new THREE.Vector3(...half) }] } as unknown as Vehicle, heard: number[] = [];
-    const around: Around = { world, surface: () => 0, vehicles: () => [vehicle], own: () => vehicle, body: () => body, cars: () => [], heard: (_k, _l, _kg, hard) => void heard.push(hard) };
+    const aside = new THREE.Object3D(), mine = { root: aside, spec: {}, shade: [{ node: aside, center: new THREE.Vector3(), half: new THREE.Vector3(0.9, 0.36, 2.25) }] } as unknown as Vehicle, parked = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setGravityScale(0).setTranslation(12, 0.52, 0));
+    aside.position.set(12, 0.52, 0), world.createCollider(RAPIER.ColliderDesc.cuboid(0.9, 0.36, 2.25).setMass(1500).setCollisionGroups(groups(GROUP_CAR, GROUP_WALL)), parked);
+    const bus = { x: 0, y: 0, z: z0, v, vx: 0, vz: 0, heading: 0, pitch: 0, kind: { length: 2 * half[2], width: 2 * half[0] }, build: { height: 1.5 } } as unknown as Car;
+    const around: Around = {
+      world, surface: () => 0, vehicles: () => (who === 'own' ? [vehicle] : who === 'peer' ? [mine, vehicle] : [mine]), own: () => (who === 'own' ? vehicle : mine), body: () => (who === 'own' ? body : parked),
+      cars: () => (who === 'traffic' ? [bus] : []), heard: (_k, _l, _kg, hard) => void heard.push(hard),
+    };
     things.meet(around);
     const eye = new THREE.Vector3(0, 3, -10), was = new THREE.Vector3(0, up, z0), now = was.clone();
-    const s = { things, body, heard, eye, time: 0, top: 0, low: 0, high: 0, most: 0, put: (i: number) => things.tiles.get('t')!.mine![i], run };
+    const s = { things, body, parked, heard, eye, time: 0, top: 0, low: 0, high: 0, most: 0, put: (i: number) => things.tiles.get('t')!.mine![i], run };
+    // whatever is written into the pictures the graphics card reads the things from is sent there too
+    const { view } = things, { recordTexture: r, moveTexture: m } = view as unknown as Record<'recordTexture' | 'moveTexture', THREE.Texture>, kept = [view.records.slice(), view.moves.slice()], sent = [0, 0];
+    const watched = () => [view.records, view.moves].forEach((a, k) => {
+      const { version } = k ? m : r, was = kept[k];
+      let at = 0;
+      if (version === sent[k]) while (at < a.length && a[at] === was[at]) at++;
+      else was.set(a), (sent[k] = version), (at = a.length);
+      if (at < a.length) expect.fail(`${k ? 'move' : 'record'} ${Math.floor(at / 16)}, number ${at % 16} written and not sent`);
+    });
     let left = 0;
-    root.position.copy(was), things.update(0, eye);
+    root.position.copy(was), things.update(0, eye), watched();
     /** `seconds` of the game at 60 frames a second; `still`: paused, or the photo mode */
     function run(seconds: number, still = false) {
       for (let f = 0; f < Math.round(seconds * 60); f++) {
@@ -59,9 +75,10 @@ describe.skipIf(!existsSync(MODEL))('the loose things of the streets under vehic
           (left += 1 / 60), (s.time += 1 / 60);
           for (; left >= PHYSICS_DT - 1e-9; left -= PHYSICS_DT) was.copy(body.translation()), things.step(PHYSICS_DT), world.step(), now.copy(body.translation());
         }
-        (things.alpha = still ? 1 : left / PHYSICS_DT), root.position.lerpVectors(was, now, things.alpha);
+        (things.alpha = still ? 1 : left / PHYSICS_DT), root.position.lerpVectors(was, now, things.alpha), ((bus as { z: number }).z = root.position.z);
         things.update(s.time, eye);
         s.most = Math.max(s.most, things.shoves!.count.bodies);
+        watched();
         for (const p of (things.shoves as unknown as { slots: { s: number; moving: boolean; lean: unknown; rigid: RAPIER.RigidBody }[] }).slots) if (p.s >= 0 && p.moving && !p.lean) {
           const u = p.rigid.linvel(), t = p.rigid.translation();
           (s.top = Math.max(s.top, Math.hypot(u.x, u.y, u.z))), (s.low = Math.min(s.low, t.y)), (s.high = Math.max(s.high, t.y));
@@ -119,6 +136,16 @@ describe.skipIf(!existsSync(MODEL))('the loose things of the streets under vehic
     const [bike, tank, train] = [BIKE, TANK, TRAIN].map((who) => lost(row(8, 0.62), who));
     expect(bike).toBeGreaterThan(0.2), expect(bike).toBeLessThan(4);
     expect(tank).toBeLessThan(0.2), expect(train).toBeLessThan(0.2);
+  });
+
+  it('are knocked over by other players and by the town’s own cars as well, which costs nobody anything', () => {
+    for (const who of ['peer', 'traffic'] as const) {
+      const s = street([['cone', 0.2, 0], ['bicycle', -0.4, 1.5, 0.5], ['cone', 9, 0]], CAR, 9, { who }).run(6), { things } = s, v = s.parked.linvel(), at = s.parked.translation();
+      expect([0, 1, 2].map((i) => things.off[s.put(i)]), who).toEqual([OFF.moved, OFF.moved, OFF.home]);
+      expect(Math.hypot(things.x[s.put(0)], things.z[s.put(0)]), who).toBeGreaterThan(0.6);
+      expect(s.heard.length, who).toBeGreaterThan(0), expect(s.low, who).toBeGreaterThan(-0.12), expect(s.top, who).toBeLessThan(16);
+      expect(speed(s)).toBeCloseTo(9, 3), expect([v.x, v.y, v.z, at.x, at.z].map((q) => +q.toFixed(4))).toEqual([0, 0, 0, 12, 0]), expect(things.shoves!.count.felt).toBe(0);
+    }
   });
 
   it('are never thrown about by being caught, nor more than there are bodies for', () => {

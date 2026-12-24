@@ -16,7 +16,7 @@ if (!['kinds', 'streets'].includes(what) || !OUT || (what === 'streets' && !list
   process.exit(1);
 }
 const W = 1280, H = 720, SET = process.env.SET ? JSON.parse(process.env.SET) : {}, RAW = process.env.RAW, ONLY = process.env.ONLY?.split(',').map(Number);
-const [X, Z, HEAD] = (process.env.AT || '-1568,842.6,1.4').split(',').map(Number);
+const [X, Z, HEAD] = (process.env.AT || '-571.5,751.5,-2.92').split(',').map(Number);
 
 /** the kinds in rows, as they stand together in a street: [kind, look, m to the right, m away, turned by, m up, size]; how far the eye stands off, and how high */
 const ROWS = [

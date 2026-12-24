@@ -7,7 +7,8 @@ import { Knocks } from './knocks';
 import { CELL, LOOKS_OF } from './looks';
 import { REACH, type Pieces, type ThingFiles } from './shapes';
 import { Shoves, type Around } from './Shoves';
-import { MOST_THINGS, MOVE, REC, ROOM, ThingsView } from './ThingsView';
+import type { LampField } from '../../render/lampField';
+import { LOOK, MOST_THINGS, MOVE, REC, ROOM, ThingsView, darkness } from './ThingsView';
 
 /**
  * The small loose things of the streets round the player: each tile brings its own (`strew.ts`, worked out by the
@@ -21,11 +22,11 @@ import { MOST_THINGS, MOVE, REC, ROOM, ThingsView } from './ThingsView';
 const SHARE = [0, 0.55, 0.85, 1], FAR = [0, 0.7, 0.9, 1], NEAR = [0, 5, 7, 9], MID = [0, 15, 20, 26];
 /** m: what throws a shadow; how far the dark under a thing is seen is in the view */
 const CAST = 38;
-/** half its width and length on the ground (m), how dark it is under it (0 … 1) */
-const UNDER: Record<ThingName, readonly [number, number, number]> = {
-  bicycle: [0.09, 0.74, 0.5], mama: [0.13, 0.76, 0.6], board: [0.2, 0.22, 0.6], poster: [0.28, 0.25, 0.5], lit: [0.2, 0.14, 0.9], flag: [0.18, 0.18, 0.85], pot: [0.12, 0.12, 0.95], tall: [0.15, 0.15, 1], planter: [0.3, 0.1, 0.95],
-  crate: [0.21, 0.17, 1], keg: [0.1, 0.1, 0.9], bucket: [0.2, 0.2, 0.9], sack: [0.2, 0.18, 0.95], net: [0.95, 0.44, 0.95], box: [0.26, 0.17, 0.95], cone: [0.18, 0.18, 0.85], bar: [0, 0, 0], post: [0.09, 0.09, 0.8],
-  umbrellas: [0.24, 0.17, 0.75], bin: [0.17, 0.17, 1], carton: [0.29, 0.21, 0.95],
+/** half its width and length on the ground (m), how dark it is under it (0 … 1); how high what throws its shade stands (m), how much of the light it holds back (0 … 1) */
+const UNDER: Record<ThingName, readonly [number, number, number, number, number]> = {
+  bicycle: [0.05, 0.76, 0.6, 0.85, 0.4], mama: [0.08, 0.78, 0.7, 0.95, 0.55], board: [0.2, 0.22, 0.45, 0.85, 0.85], poster: [0.29, 0.26, 0.4, 1.1, 0.85], lit: [0.2, 0.14, 0.7, 1.35, 0.6], flag: [0.18, 0.18, 0.95, 0.26, 0.95],
+  pot: [0.12, 0.12, 0.95, 0.5, 0.75], tall: [0.15, 0.15, 1, 1.25, 0.6], planter: [0.31, 0.11, 0.95, 0.38, 0.9], crate: [0.22, 0.18, 1, 0.31, 1], keg: [0.115, 0.115, 1, 0.46, 1], bucket: [0.2, 0.2, 0.95, 0.62, 1], sack: [0.19, 0.16, 1, 0.34, 0.95],
+  net: [0.95, 0.44, 0.95, 0.45, 0.95], box: [0.27, 0.17, 0.95, 0.2, 1], cone: [0.18, 0.18, 0.95, 0.55, 0.65], bar: [0, 0, 0, 0, 0], post: [0.09, 0.09, 0.9, 0.75, 0.7], umbrellas: [0.25, 0.17, 0.5, 0.75, 0.5], bin: [0.18, 0.18, 1, 1, 1], carton: [0.3, 0.22, 0.95, 0.2, 1],
 };
 const DARK = (Object.keys(THING) as ThingName[]).map((k) => UNDER[k]);
 
@@ -58,14 +59,15 @@ const ENTER = 122, LEAVE = 142;
 const CELLS = 16, SQUARE = TILE / CELLS;
 /** where a thing is: in its place; moved, or on the move; not to be seen until it is in its place again */
 export const OFF = { home: 0, moved: 1, gone: 2 } as const;
-/** the dark under what lies about: its middle, along which way, half its sides (m) */
-export interface Patch { x: number; y: number; z: number; turn: number; wide: number; long: number }
+/** the dark under what lies about: its middle, along which way, half its sides, how high it stands there (m) */
+export interface Patch { x: number; y: number; z: number; turn: number; wide: number; long: number; high: number }
 
 export class Things {
   readonly view: ThingsView;
   readonly group: THREE.Group;
   /** live numbers for a probe */
   readonly count = { tiles: 0, there: 0, shown: 0, near: 0, solid: 0, thin: 0, cast: 0, full: 0 };
+  readonly tune = LOOK;
   // ---- by record
   readonly x = new Float32Array(MOST_THINGS);
   readonly y = new Float32Array(MOST_THINGS);
@@ -102,9 +104,9 @@ export class Things {
   private readonly frustum = new THREE.Frustum();
   private readonly detail: number;
 
-  constructor(readonly files: ThingFiles, { detail, shadows }: { detail: number; shadows: boolean }) {
+  constructor(readonly files: ThingFiles, { detail, shadows, lamps = null }: { detail: number; shadows: boolean; lamps?: LampField | null }) {
     this.detail = Math.min(3, Math.max(1, detail));
-    this.view = new ThingsView(files, { shadows });
+    this.view = new ThingsView(files, { shadows, detail, lamps });
     this.group = this.view.group;
     // (record 0 is the one far below)
     for (let i = MOST_THINGS - 1; i > 0; i--) this.free.push(i);
@@ -151,7 +153,7 @@ export class Things {
   /** writes a thing's record: it stands where the town puts it */
   private stand(s: number) {
     const { t } = this.home[s]!, list = t.data.loose!, i = this.item[s], kind = list[i + AT.kind], K = KINDS[kind], looks = LOOKS_OF[kind], n = list[i + AT.look] % looks.length, scale = list[i + AT.scale], turn = list[i + AT.turn];
-    const x = t.x + list[i + AT.x], y = list[i + AT.y], z = t.z + list[i + AT.z], under = DARK[kind], beat = (Math.abs(Math.sin(x * 12.9898 + z * 78.233)) * 43758.5453) % 1, far = K.far * FAR[this.detail], dark = list[i + AT.lift] > 0 ? 0 : under[2];
+    const x = t.x + list[i + AT.x], y = list[i + AT.y], z = t.z + list[i + AT.z], under = DARK[kind], beat = (Math.abs(Math.sin(x * 12.9898 + z * 78.233)) * 43758.5453) % 1, far = K.far * FAR[this.detail], dark = list[i + AT.lift] > 0 || !under[2] ? 0 : darkness(under[2], under[3], under[4]);
     // (a bicycle stands upright across a slope)
     standing(turn, list[i + AT.pitch], K.rolls ? 0 : list[i + AT.roll], _q);
     this.view.records.set([x, y, z, scale, _q.x, _q.y, _q.z, _q.w, 0, 0, far, 0, under[0], under[1], dark, beat], s * ROOM);
@@ -224,7 +226,7 @@ export class Things {
     const r = dark ? this.free.pop() : undefined;
     if (dark && r !== undefined) {
       const c = Math.cos(dark.turn / 2), h = Math.sin(dark.turn / 2);
-      records.set([dark.x, dark.y, dark.z, 1, 0, h, 0, c, 0, 0, this.far[s], 0, dark.wide, dark.long, 0.95, 0], r * ROOM);
+      records.set([dark.x, dark.y, dark.z, 1, 0, h, 0, c, 0, 0, this.far[s], 0, dark.wide, dark.long, darkness(0.95, dark.high, DARK[this.kind[s]][4]), 0], r * ROOM);
       (this.patch[s] = r), (this.dark[s] = 1);
     }
     this.fresh = true;

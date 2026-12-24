@@ -657,11 +657,12 @@ export class Shoves {
     p.rigid.translation(_t), p.rigid.rotation(_o);
     _p.set(_t.x, _t.y, _t.z), _q.set(_o.x, _o.y, _o.z, _o.w);
     // where it touches the ground, for the dark under it: along its longest way there
-    let far = 0, ax = 1, az = 0;
+    let far = 0, ax = 1, az = 0, high = 0;
     const low: number[] = [];
     for (let i = 0; i < h.length; i += 3) {
       _a.set(h[i], h[i + 1], h[i + 2]).applyQuaternion(_q);
       if (_a.y + _p.y - ground < 0.22) low.push(_a.x, _a.z);
+      high = max(high, _a.y + _p.y - ground);
     }
     for (let i = 0; i < low.length; i += 2) for (let j = i + 2; j < low.length; j += 2) {
       const dx = low[j] - low[i], dz = low[j + 1] - low[i + 1], d = hypot(dx, dz);
@@ -675,7 +676,7 @@ export class Shoves {
     }
     const a = (a0 + a1) / 2, b = (b0 + b1) / 2, x = _p.x + a * ax - b * az, z = _p.z + a * az + b * ax, y = this.around.surface(x, z, ground + 0.4) ?? ground;
     this.give(p);
-    things.lay(s, _p, _q, low.length > 2 ? { x, y, z, turn: atan2(ax, az), wide: max(0.05, (b1 - b0) * 0.42), long: max(0.05, (a1 - a0) * 0.45) } : null);
+    things.lay(s, _p, _q, low.length > 2 ? { x, y, z, turn: atan2(ax, az), wide: max(0.05, (b1 - b0) * 0.42), long: max(0.05, (a1 - a0) * 0.45), high } : null);
   }
 
   /** a rubber post: pressed down by whoever is over it, up again and a little beyond when he is gone */
