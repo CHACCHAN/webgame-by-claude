@@ -8,14 +8,18 @@ import { LAMP } from './street';
 
 /** how many lamps the field's table holds */
 const MOST = 255;
-/** laid out anew once the eye has gone this far (m) */
-const STEP = 18;
+/** laid out anew once the eye has gone this far (m), and after a jump as far as this all in one go */
+const STEP = 18, JUMP = 120;
+/** lamps that go into a new grid in one frame of a drive (`CityLamps.update`) */
+export const A_FRAME = 64;
 // (the ward's lamps are LEDs: neutral white over the streets, warm white on the low lamps of lanes and parks)
 const WARM = new THREE.Color('#ffd9ae'), COOL = new THREE.Color('#f6f3ff');
 /** a pole a metre from its own lamp is lit as if it stood here (m) */
 const NEAR = 2.8;
 /** the heights the table can say (m over the sea) */
-const LOW = -20, RANGE = 140, ROW = 768;
+const LOW = -20, RANGE = 140;
+/** texels in a row of the light texture, and of the grid in it */
+const ROW = 768, SIDE = 2 * SIZE;
 /** a lamp further off than this (m) would light cells outside the grid */
 const FAR = (SIZE / 2 - 2) * SIGHT - LAMP_REACH;
 /** where a cell's k-th lamp stands (bytes from the cell's texel) */
@@ -42,13 +46,28 @@ interface Held {
   x: number;
   y: number;
   z: number;
+  /** its depth map is in the light texture */
+  drawn: boolean;
+}
+/** a choice of lamps on its way into the light texture */
+interface Work {
+  /** the new grid's first cell */
+  i0: number;
+  j0: number;
+  /** the lamps before this one are in it */
+  next: number;
+  /** the cells it uses: x0, y0, x1, y1 */
+  used: [number, number, number, number];
+  list: FieldLamp[];
 }
 
 /**
  * The street lamps that light something: the field (`render/lampField.ts`) holds 255 at a time, a town has thousands,
  * so it is given the ones round the player, again and again while they drive. What is further off than those shows its
  * light by itself (`FACADE.street`). A lamp keeps its place in the table (and with it its depth map) as long as it is
- * one of them; a cell of the grid (4 m) lists the ones that light it most, of those it can see past the houses.
+ * one of them; a cell of the grid (4 m) lists the ones that light it most, of those it can see past the houses. The new
+ * grid is made beside the one that is shown, a few lamps a frame (`A_FRAME`: all of it in one was 5 to 9 ms, a few times
+ * a second), and takes its place when it is whole.
  */
 export class CityLamps {
   list: FieldLamp[] = [];
@@ -58,10 +77,13 @@ export class CityLamps {
   reach = 0;
   private readonly slots: (Held | null)[] = Array(MOST).fill(null);
   private readonly slotOf = new Map<string, number>();
+  /** the grid that is being made: two texels a cell, `slot` bytes apart */
+  private readonly grid = new Uint8Array(SIZE * SIDE * 4);
   /** per cell and place in its list: how little that lamp gives it */
   private readonly weak = new Uint16Array(SIZE * SIZE * TOWN_LAMPS);
-  /** the cells written last: x0, y0, x1, y1 */
+  /** the cells that are shown: x0, y0, x1, y1 */
   private used = [0, 0, 0, 0];
+  private work: Work | null = null;
 
   /** `most`: lamps a cell lists (four fill its first texel, and the shader's walk ends there) */
   constructor(private readonly stream: CityStream, private readonly most = TOWN_LAMPS) {}
@@ -71,9 +93,29 @@ export class CityLamps {
     this.stale = true;
   }
 
-  /** true when the list is a new one (it is shown then) */
-  update(focus: THREE.Vector3, field: LampField | null): boolean {
-    if (!this.stale && this.at.distanceToSquared(focus) < STEP * STEP) return false;
+  /** true when the list is a new one (it is shown then). `share`: how many lamps may go into the new grid in this call. */
+  update(focus: THREE.Vector3, field: LampField | null, share = MOST): boolean {
+    const far = this.at.distanceToSquared(focus);
+    if (far > JUMP * JUMP) (share = MOST), (this.work = null);
+    if (!this.work) {
+      if (!this.stale && far < STEP * STEP) return false;
+      this.work = this.choose(focus);
+      if (share < MOST) return false;
+    }
+    const w = this.work, whole = w.next >= MOST;
+    if (field) {
+      for (let n = 0; n < share && w.next < MOST; w.next++) if (this.slots[w.next]) this.fill(w, w.next), n++;
+      // (what shows it has a frame of its own)
+      if (w.next < MOST || (share < MOST && !whole)) return false;
+      this.write(field, w);
+    }
+    this.list = w.list;
+    this.work = null;
+    return true;
+  }
+
+  /** the lamps nearest to the eye, each in its place of the table */
+  private choose(focus: THREE.Vector3): Work {
     this.at.copy(focus);
     this.stale = false;
     const all: { d: number; t: Near; i: number }[] = [];
@@ -90,35 +132,49 @@ export class CityLamps {
     for (const [key, s] of this.slotOf) if (!keep.has(key) || !this.stream.near.has(this.slots[s]!.t.key)) this.slotOf.delete(key), (this.slots[s] = null);
     const free: number[] = [];
     for (let s = MOST - 1; s >= 0; s--) if (!this.slots[s]) free.push(s);
-    const fresh: number[] = [];
     for (const { t, i } of near) {
       const key = `${t.key}:${i}`, l = t.data.lamps, known = this.slotOf.get(key);
       // (a tile that went and came again has other arrays)
       if (known !== undefined && this.slots[known]!.t === t) continue;
       const s = known ?? free.pop()!;
       this.slotOf.set(key, s);
-      this.slots[s] = { t, i, x: t.x + l[i * LAMP], y: l[i * LAMP + 1], z: t.z + l[i * LAMP + 2] };
-      fresh.push(s);
+      this.slots[s] = { t, i, x: t.x + l[i * LAMP], y: l[i * LAMP + 1], z: t.z + l[i * LAMP + 2], drawn: false };
     }
-    this.list = [];
-    for (const h of this.slots) if (h) this.list.push({ position: new THREE.Vector3(h.x, h.y, h.z), color: (this.tone(h) < 0.5 ? WARM : COOL).clone().multiplyScalar(h.t.data.lamps[h.i * LAMP + 4]) });
-    if (field) this.write(field, focus, fresh);
-    return true;
+    const list: FieldLamp[] = [];
+    for (const h of this.slots) if (h) list.push({ position: new THREE.Vector3(h.x, h.y, h.z), color: (this.tone(h) < 0.5 ? WARM : COOL).clone().multiplyScalar(h.t.data.lamps[h.i * LAMP + 4]) });
+    this.grid.fill(0), this.weak.fill(65535);
+    return { i0: Math.floor(focus.x / SIGHT) - SIZE / 2, j0: Math.floor(focus.z / SIGHT) - SIZE / 2, next: 0, used: [SIZE, SIZE, 0, 0], list };
   }
   private tone(h: Held) {
     return h.t.data.lamps[h.i * LAMP + 3];
   }
 
-  /** the field's grid, table and depth maps, straight into the light texture */
-  private write(field: LampField, focus: THREE.Vector3, fresh: readonly number[]) {
-    const { atlas } = field, { data } = atlas, i0 = Math.floor(focus.x / SIGHT) - SIZE / 2, j0 = Math.floor(focus.z / SIGHT) - SIZE / 2, side = SIZE * SIGHT, { weak } = this;
-    const cells = CELLS_ROW * ROW * 4, table = TABLE_ROW * ROW * 4, [ux0, uy0, ux1, uy1] = this.used;
-    for (let j = uy0; j < uy1; j++) {
-      for (const c of [0, SIZE]) data.fill(0, cells + 4 * (j * ROW + c + ux0), cells + 4 * (j * ROW + c + ux1));
-      weak.fill(65535, TOWN_LAMPS * (j * SIZE + ux0), TOWN_LAMPS * (j * SIZE + ux1));
+  /** one lamp into the lists of the cells it lights */
+  private fill(w: Work, s: number) {
+    const h = this.slots[s]!, { i0, j0, used } = w, { grid, weak } = this, bits = h.t.data.sights, first = h.i * SIGHT_BYTES;
+    const a = sightFrom(h.x) - i0, c = sightFrom(h.z) - j0, lack = lackOf(h.t.data.lamps[h.i * LAMP + 5]), less = dim(h.t.data.lamps[h.i * LAMP + 4]), last = this.most - 1;
+    (used[0] = Math.min(used[0], a)), (used[1] = Math.min(used[1], c)), (used[2] = Math.max(used[2], a + SIGHTS)), (used[3] = Math.max(used[3], c + SIGHTS));
+    for (let j = 0; j < SIGHTS; j++) {
+      const Y = c + j, dz = (Y + j0 + 0.5) * SIGHT - h.z;
+      if (Y < 1 || Y >= SIZE - 1) continue;
+      for (let i = 0; i < SIGHTS; i++) {
+        const q = j * SIGHTS + i, X = a + i;
+        if (!(bits[first + (q >> 3)] & (1 << (q & 7))) || X < 1 || X >= SIZE - 1) continue;
+        const dx = (X + i0 + 0.5) * SIGHT - h.x, d = Math.sqrt(dx * dx + dz * dz);
+        if (d > LAMP_REACH) continue;
+        const v = lack[Math.round(d * 4)] + less, e = TOWN_LAMPS * (Y * SIZE + X), o = 4 * (Y * SIDE + X);
+        let k = last;
+        if (v >= weak[e + k]) continue;
+        while (k > 0 && weak[e + k - 1] > v) (weak[e + k] = weak[e + k - 1]), (grid[o + slot(k)] = grid[o + slot(k - 1)]), k--;
+        (weak[e + k] = v), (grid[o + slot(k)] = s + 1);
+      }
     }
+  }
+
+  /** the new grid, the table and the depth maps of the lamps that are new, straight into the light texture */
+  private write(field: LampField, w: Work) {
+    const { atlas } = field, { data } = atlas, { i0, j0 } = w, side = SIZE * SIGHT, table = TABLE_ROW * ROW * 4;
     data.fill(0, table, table + FIELD_TABLE * 4), data.fill(0, table + ROW * 4, table + ROW * 4 + FIELD_TABLE * 4);
-    let x0 = SIZE, y0 = SIZE, x1 = 0, y1 = 0;
     const put = (o: number, share: number) => {
       const v = Math.min(65535, Math.max(0, Math.round(share * 65535)));
       (data[o] = v >> 8), (data[o + 1] = v & 255);
@@ -129,35 +185,31 @@ export class CityLamps {
       const o = table + 4 * (s + 1), b = o + 4 * ROW;
       put(o, (h.x - i0 * SIGHT) / side), put(o + 2, (h.z - j0 * SIGHT) / side), put(b, (h.y - LOW) / RANGE);
       (data[b + 2] = this.tone(h) < 0.5 ? 0 : 255), (data[b + 3] = Math.round(255 * Math.min(1, h.t.data.lamps[h.i * LAMP + 4])));
-      const a = sightFrom(h.x) - i0, c = sightFrom(h.z) - j0, bits = h.t.data.sights, first = h.i * SIGHT_BYTES, lack = lackOf(h.t.data.lamps[h.i * LAMP + 5]), less = dim(h.t.data.lamps[h.i * LAMP + 4]);
-      (x0 = Math.min(x0, a)), (y0 = Math.min(y0, c)), (x1 = Math.max(x1, a + SIGHTS)), (y1 = Math.max(y1, c + SIGHTS));
-      for (let j = 0; j < SIGHTS; j++) for (let i = 0; i < SIGHTS; i++) {
-        const q = j * SIGHTS + i, X = a + i, Y = c + j;
-        if (!(bits[first + (q >> 3)] & (1 << (q & 7))) || X < 1 || Y < 1 || X >= SIZE - 1 || Y >= SIZE - 1) continue;
-        const d = Math.hypot((X + i0 + 0.5) * SIGHT - h.x, (Y + j0 + 0.5) * SIGHT - h.z);
-        if (d > LAMP_REACH) continue;
-        const v = lack[Math.round(d * 4)] + less, e = TOWN_LAMPS * (Y * SIZE + X), w = cells + 4 * (Y * ROW + X);
-        let k = this.most - 1;
-        if (v >= weak[e + k]) continue;
-        while (k > 0 && weak[e + k - 1] > v) (weak[e + k] = weak[e + k - 1]), (data[w + slot(k)] = data[w + slot(k - 1)]), k--;
-        (weak[e + k] = v), (data[w + slot(k)] = s + 1);
-      }
     }
-    (x0 = Math.max(0, x0)), (y0 = Math.max(0, y0)), (x1 = Math.min(SIZE, x1)), (y1 = Math.min(SIZE, y1));
-    if (x1 <= x0 || y1 <= y0) x0 = y0 = x1 = y1 = 0;
-    this.used = [x0, y0, x1, y1];
-    const px0 = Math.min(x0, ux1 > ux0 ? ux0 : x0), py0 = Math.min(y0, uy1 > uy0 ? uy0 : y0), px1 = Math.max(x1, ux1), py1 = Math.max(y1, uy1);
-    for (const c of [0, SIZE]) atlas.patch(c + px0, CELLS_ROW + py0, px1 - px0, py1 - py0);
+    // what the old one or the new one uses, from the first texel of its first cell to the second of its last
+    const now = [Math.max(0, w.used[0]), Math.max(0, w.used[1]), Math.min(SIZE, w.used[2]), Math.min(SIZE, w.used[3])], both = [this.used, now].filter((r) => r[2] > r[0] && r[3] > r[1]);
+    this.used = now;
+    if (both.length) {
+      const [x0, y0] = [0, 1].map((k) => Math.min(...both.map((r) => r[k]))), [x1, y1] = [2, 3].map((k) => Math.max(...both.map((r) => r[k])));
+      for (let j = y0; j < y1; j++) data.set(this.grid.subarray(4 * (j * SIDE + x0), 4 * (j * SIDE + SIZE + x1)), 4 * ((CELLS_ROW + j) * ROW + x0));
+      atlas.patch(x0, CELLS_ROW + y0, SIZE + x1 - x0, y1 - y0);
+    }
     atlas.patch(0, TABLE_ROW, FIELD_TABLE, 2);
-    if (atlas.lampShadows) for (const s of fresh) {
-      const h = this.slots[s]!, d = h.t.data.depths, k = s >> 2, X = (k % LAMP_ACROSS) * LAMP_TILE, Y = LAMP_ROW + Math.floor(k / LAMP_ACROSS) * LAMP_TILE;
+    if (atlas.lampShadows) for (let s = 0; s < MOST; s++) {
+      const h = this.slots[s];
+      if (!h || h.drawn) continue;
+      h.drawn = true;
+      const d = h.t.data.depths, k = s >> 2, X = (k % LAMP_ACROSS) * LAMP_TILE, Y = LAMP_ROW + Math.floor(k / LAMP_ACROSS) * LAMP_TILE;
       for (let j = 0; j < LAMP_TILE; j++) for (let i = 0, o = 4 * ((Y + j) * ROW + X) + (s & 3), q = h.i * DEPTHS + j * LAMP_TILE; i < LAMP_TILE; i++, o += 4, q++) data[o] = d ? d[q] : 255;
       atlas.patch(X, Y, LAMP_TILE, LAMP_TILE);
     }
-    field.adopt(this.list, { x0: i0 * SIGHT, z0: j0 * SIGHT, cell: SIGHT, yBase: LOW, yRange: RANGE, warm: WARM, cool: COOL }, atlas.lampShadows, NEAR);
+    field.adopt(w.list, { x0: i0 * SIGHT, z0: j0 * SIGHT, cell: SIGHT, yBase: LOW, yRange: RANGE, warm: WARM, cool: COOL }, atlas.lampShadows, NEAR);
   }
-  /** a first layout starts from an empty grid */
+
+  /** the texture may hold something else's lamps: the next layout is made from nothing, and at once */
   reset() {
     this.used = [0, 0, SIZE, SIZE];
+    this.at.set(1e9, 0, 0);
+    for (const h of this.slots) if (h) h.drawn = false;
   }
 }

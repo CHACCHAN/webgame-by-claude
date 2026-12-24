@@ -23,7 +23,8 @@ function drawn(v: FarView) {
     }
     if (m.name === 'city-skyline') {
       const g = m.geometry as THREE.InstancedBufferGeometry, at = g.getAttribute('box');
-      for (let i = 0; i < g.instanceCount; i++) boxes.add(`${Math.floor(at.getX(i) / TILE)},${Math.floor(at.getY(i) / TILE)}`);
+      // (one without a size is not there)
+      for (let i = 0; i < g.instanceCount; i++) if (at.getZ(i) > 0 && at.getW(i) > 0) boxes.add(`${Math.floor(at.getX(i) / TILE)},${Math.floor(at.getY(i) / TILE)}`);
     }
   });
   return { ground, boxes };

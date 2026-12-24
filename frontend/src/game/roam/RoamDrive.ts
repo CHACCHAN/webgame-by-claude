@@ -127,7 +127,7 @@ export class RoamDrive {
   private cuts: Cut[] = [];
   private own: TimeOfDay;
   private t = 0;
-  private timers = { place: 0, find: 1.5, edge: 0, tags: 0, at: 0, route: 0, wet: 0 };
+  private timers = { place: 0, find: 1.5, edge: 0, tags: 0, at: 0, route: 0, wet: 0, under: 0 };
   private out = 0;
   private street = { name: '', s: 0, none: 0 };
   private quarter = { name: '', s: 0 };
@@ -623,7 +623,11 @@ export class RoamDrive {
     if (this.cuts.length || (this.timers.edge -= real) > 0) return;
     const step = 0.2;
     this.timers.edge = step;
-    this.timers.wet = this.stage.city.physics.kindAt(x, z) === KIND.water ? this.timers.wet + step : 0;
+    const { physics } = this.stage.city, over = sim.position.y + 1;
+    this.timers.wet = physics.kindAt(x, z) === KIND.water ? this.timers.wet + step : 0;
+    // (nothing carries a vehicle that has got under the land)
+    this.timers.under = (physics.surface(x, z, over) ?? -Infinity) > over ? this.timers.under + step : 0;
+    if (this.timers.under > 0.5) return (this.timers.under = 0), this.recover();
     const f = this.stage.city.files.far, end = Math.min(x - f.x0, z - f.z0, f.x0 + (f.nx - 1) * f.step - x, f.z0 + (f.nz - 1) * f.step - z);
     this.out = this.town.ward.open(x, z) ? 0 : this.out + step;
     h.outside = this.out > 0 ? Math.max(0, OUTSIDE - this.out) : null;
