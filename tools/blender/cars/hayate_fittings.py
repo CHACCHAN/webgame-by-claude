@@ -145,6 +145,24 @@ def pillow(place, u0, u1, v0, v1, h0, h1, r, nu, nv):
     return p[:3], uv[i]
 
 
+# How the mask folds under below its middle: sections (height, depth) from ahead of the car (z 1.95 and more) round to the wheel. The first
+# fold runs level, the two steps under it come down a little towards the wheel and end a hand's breadth before it (c07, c08).
+FOLDS = {
+    1.950: ((0.3870, 0.0070), (0.3800, 0.0180), (0.3715, 0.0460), (0.3645, 0.0610), (0.3560, 0.0640), (0.3215, 0.0600), (0.3180, 0.0510), (0.3130, 0.0490), (0.2925, 0.0450), (0.2865, 0.0440), (0.2820, 0.0360), (0.2770, 0.0340), (0.2600, 0.0330), (0.2534, 0.0350), (0.2500, 0.0410)),
+    1.800: ((0.3920, 0.0055), (0.3860, 0.0130), (0.3770, 0.0290), (0.3660, 0.0390), (0.3540, 0.0420), (0.3165, 0.0430), (0.3120, 0.0340), (0.3070, 0.0320), (0.2865, 0.0300), (0.2805, 0.0290), (0.2760, 0.0220), (0.2710, 0.0200), (0.2580, 0.0190), (0.2520, 0.0210), (0.2485, 0.0270)),
+    1.575: ((0.3900, 0.0045), (0.3835, 0.0080), (0.3720, 0.0110), (0.3600, 0.0135), (0.3450, 0.0160), (0.3035, 0.0215), (0.2985, 0.0130), (0.2940, 0.0115), (0.2745, 0.0130), (0.2695, 0.0130), (0.2650, 0.0080), (0.2605, 0.0060), (0.2540, 0.0055), (0.2485, 0.0070), (0.2455, 0.0130)),
+    1.490: ((0.3880, 0.0040), (0.3810, 0.0050), (0.3700, 0.0060), (0.3580, 0.0070), (0.3430, 0.0080), (0.3020, 0.0095), (0.2970, 0.0085), (0.2920, 0.0080), (0.2735, 0.0080), (0.2685, 0.0078), (0.2645, 0.0066), (0.2600, 0.0058), (0.2535, 0.0055), (0.2480, 0.0070), (0.2450, 0.0130)),
+    1.369: ((0.3870, 0.0040), (0.3800, 0.0042), (0.3690, 0.0044), (0.3570, 0.0046), (0.3420, 0.0048), (0.3010, 0.0050), (0.2960, 0.0050), (0.2910, 0.0050), (0.2730, 0.0050), (0.2680, 0.0050), (0.2640, 0.0050), (0.2595, 0.0050), (0.2530, 0.0052), (0.2480, 0.0070), (0.2450, 0.0130)),
+}
+
+
+def folds(z):
+    """the folds' rows [(depth, height)], one value per column of the bumper, whose places along the car are z"""
+    k = sorted(FOLDS)
+    line = lambda i, j: sk.Curve(*[(q, FOLDS[q][i][j]) for q in k])(np.minimum(z, k[-1]))
+    return [(line(i, 1), line(i, 0)) for i in range(len(FOLDS[k[0]]))]
+
+
 def front_bumper(soup, L):
     """band and mask: the black mask lies a centimetre back round lamps and grille, steps out below them and folds under towards the plate"""
     front_band(soup, L)
@@ -152,13 +170,11 @@ def front_bumper(soup, L):
     e, g, k = R.where(z=FRONT_END), R.where(x=0.385), R.where(z=1.86)
     s = np.concatenate([np.linspace(0, g, 16)[:-1], np.linspace(g, R.where(x=0.60), 10)[:-1], np.linspace(R.where(x=0.60), k, 26)[:-1], np.linspace(k, e, 20)])
     z = R(s, 0, 0)[:, 2]
-    U = ramp(1.650, 1.950, z)                                              # how much the lower part folds under
     df = 0.0030 + 0.0070 * ramp(1.835, 1.862, z)
-    yu, yb = np.interp(z, (1.600, 1.650, 1.950), (0.2555, 0.2620, 0.3860)), np.interp(z, (1.65, 1.95), (0.2460, 0.2500))
+    under_ = folds(z)
+    yu, (dl, yl) = under_[0][1], under_[-1]
     rows = [(df - 0.0002, 0.4362), (0.0028, 0.4338), (0.0010, 0.4322), (0.0004, 0.4295), (0.0006, 0.5 * (0.4295 + yu)), (0.0018, yu + 0.0100), (0.0035, yu + 0.0040)]
-    under_ = ((0.00, 0.0070), (0.05, 0.0180), (0.11, 0.0460), (0.16, 0.0610), (0.22, 0.0640), (0.36, 0.0600), (0.385, 0.0510), (0.42, 0.0490), (0.62, 0.0450), (0.665, 0.0440), (0.70, 0.0360), (0.74, 0.0340), (0.92, 0.0330), (0.975, 0.0350), (1.0, 0.0410))
-    rows += [(0.0040 + (d - 0.0040) * U, yu + (yb - yu) * f) for f, d in under_]
-    rows += [(0.0040 + (0.056 - 0.0040) * U + 0.010, yb - 0.0010), (0.0040 + 0.100 * np.maximum(U, 0.3), yb + 0.0040)]
+    rows += under_ + [(dl + 0.0090 + 0.0160 * ramp(1.55, 1.95, z), yl - 0.0010), (0.0340 + 0.0700 * ramp(1.55, 1.95, z), yl + 0.0040)]
     black = 'bumper_black'
     put(soup, black, K.out_of(pk.loft(R.skin(s, rows, TILT_F, k), False, deg=36)), 'front')
     o = s >= g - 1e-9
@@ -332,17 +348,17 @@ def pods(soup, L):
     pod('lamp_black', fk.facing(pk.polygon(back), (0, 0, -1)), closed=True)
     # the frame, the ring, the lamp
     at = lambda w, h, r, z: np.column_stack([rounded_rect(w, h, r, c=(0.5125, 0.0)), np.full(28, z)]) * [1, 1, 1] + [0, 0, 0]
-    lay = lambda rows, y: np.array([at(*v) + [0, y, 0] for v in rows])
+    lay = lambda rows, y: np.array([at(*v) + [0, y - 0.0070, -0.0080] for v in rows])      # (behind the smoked panel when the lid is down)
     pod('lamp_black', K.out_of(pk.loft(lay([(0.2250, 0.1850, 0.0120, 1.9250), (0.2250, 0.1850, 0.0120, 1.9690), (0.2236, 0.1836, 0.0113, 1.9714), (0.2205, 0.1805, 0.0100, 1.9722)], 0.6925), True, deg=48)))
     a, b = lay([(0.2205, 0.1805, 0.0100, 1.9722)], 0.6925), lay([(0.2165, 0.1590, 0.0300, 1.9712), (0.2120, 0.1540, 0.0290, 1.9630), (0.2112, 0.1532, 0.0287, 1.9500)], 0.6910)
     pod('lamp_black', fk.facing(pk.loft(np.concatenate([a, b]), True, deg=30), (0, 0, 1)))
     pod('chrome', fk.facing(pk.loft(lay([(0.2112, 0.1532, 0.0287, 1.9560), (0.2110, 0.1530, 0.0286, 1.9632), (0.2090, 0.1510, 0.0278, 1.9652), (0.2040, 0.1460, 0.0262, 1.9648), (0.2006, 0.1426, 0.0250, 1.9606)], 0.6910), True, deg=50), (0, 0, 1)))
     k = np.array([1.0, 0.985, 0.95, 0.86, 0.70, 0.48, 0.24])
-    q = np.array([at(0.2010 * v, 0.1430 * v, 0.0250 * v, 1.9606 + 0.0120 * (1 - v ** 2.4)) + [0, 0.6910, 0] for v in k])
+    q = np.array([at(0.2010 * v, 0.1430 * v, 0.0250 * v, 1.9606 + 0.0120 * (1 - v ** 2.4)) + [0, 0.6840, -0.0080] for v in k])
     q[:, :, 0] = 0.5125 + (q[:, :, 0] - 0.5125)
     p, n, t = pk.loft(q, True, caps=(False, True), deg=80)[:3]
     p, n, t = fk.facing((p, n, t), (0, 0, 1))
-    pod('popup_lens', (p, n, t), uv=np.stack([(p[:, 0] - 0.4120) / 0.2010, (p[:, 1] - 0.6195) / 0.1430], 1))
+    pod('popup_lens', (p, n, t), uv=np.stack([(p[:, 0] - 0.4120) / 0.2010, (p[:, 1] - 0.6125) / 0.1430], 1))
     # the cheeks: from the frame's side edges back to the lid's rim and down to the axis; the plate over the frame
     v = np.linspace(0, 1, 9)
     raise_ = lambda A: turned(A - HINGE) + HINGE
@@ -352,7 +368,7 @@ def pods(soup, L):
         low = edge[-1] * [1, 0, 1] + [0, 0.6250, 0.0100]
         rear = sk.resample(np.vstack([edge, low]), 0.004)
         rear = rear[np.linspace(0, len(rear) - 1, len(v)).round().astype(int)]
-        fore = np.stack([np.full(len(v), x0), 0.7830 - 0.1800 * v, np.full(len(v), 1.9600)], 1)
+        fore = np.stack([np.full(len(v), x0), 0.7760 - 0.1800 * v, np.full(len(v), 1.9520)], 1)
         rows = [fore, fore + (0.0010 * sgn, 0, -0.0100)]
         rows += [rows[1] + (rear - rows[1]) * g + [0.0030 * sgn * math.sin(math.pi * g), 0, 0] for g in (0.2, 0.4, 0.6, 0.8, 1.0)]
         cheek = fk.facing(pk.loft(np.array(rows), False, deg=50), (sgn, 0, 0))
@@ -360,9 +376,9 @@ def pods(soup, L):
         for i, j in ((3, 2), (5, 4)):
             q = rows[i][j]
             pod('satin_black', fk.turn([(0.0062, -0.0010), (0.0060, 0.0012), (0.0042, 0.0024), (0.0, 0.0024)], q, (sgn, 0, 0), 12, deg=50)[:3])
-    x = np.array([0.3950, 0.5125, 0.6300])
+    x = np.array([0.3990, 0.5125, 0.6240])
     row = lambda y, z: np.stack([x, np.full(3, y), np.full(3, z)], 1)
-    pod('lamp_black', fk.facing(pk.loft(np.array([row(0.7835, 1.9715), row(0.7870, 1.9500), row(0.7900, 1.9300)]), False), (0, 1, 0)))
+    pod('lamp_black', fk.facing(pk.loft(np.array([row(0.7745, 1.9600), row(0.7790, 1.9420), row(0.7830, 1.9220)]), False), (0, 1, 0)))
     # the well
     a, b = L['lid_side'], L['lid_in'][::-1]
     q = np.vstack([a - LO.normal(a) * 0.0040, [(0.6360, 0.5720, 1.9280), (0.3640, 0.5620, 1.9540)], b - LO.normal(b) * 0.0040])
