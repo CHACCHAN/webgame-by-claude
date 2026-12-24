@@ -291,6 +291,18 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   names. After a new pack run `tools/city/boards.cjs`, then `city*.test.ts`. Look at it with `tools/city-look.cjs` (views
   from the driver's seat, by street name: `tools/city/eyes.ts`), drive it without a screen with `tools/city/drive.ts`,
   weigh it with `tools/city/weigh.ts`.
+- Free mode (`src/game/roam/`, `src/ui/roam/`, `store/roam.ts`, `game/net/RoamNet.ts`; server `RoamController`,
+  `Services/RoamStreet.php`, `config/game.php` `roam`: its rules and figures; the file headers say how each part works).
+  `ui/roam/link.ts` is the only place that loads the town, starts a stay (`driveOff`), changes the vehicle, leaves
+  (`closeTown`) or comes back from a course battle (`returnToTown`). Phase `'roam'`; `game.roam` = `RoamDrive`, one per
+  stay; `game.roamMemory` outlives it. The network and the shared clock are injected (`game.roamNet`,
+  `game.roamClock`): engine modules never import the store. `RoamScreen` / `RoamHud` mount instruments, maps and touch
+  buttons themselves; per-frame figures go to the DOM from RoamHud's loop. Keys: `RoamScreen.act`; the pad's cross up is
+  the camera's. A newcomer is built in steps (`RoamPeers` → `warmUp` → compile): an arrival must not cost a frame.
+  Another vehicle starts in the garage's stand (`cityStand`), only the same one where it was left. An untouched
+  vehicle stays where it is (`pedals.ts`, `VehicleSim.stayPut`). `Game.worldless`: a town or course that did not come
+  leaves no world standing. Checks: `tools/roam-smoke.ts`, `tools/roam-stack.ts` (throw-away Laravel + Reverb),
+  `e2e/tests/roam.spec.ts`; `?autodrive=1` = a chauffeur, `window.__roam`, `__roamUi`.
 - Ground, road and roadside at quality medium and up (`surfaceDetail` 1–3 in `store/settings.ts`; 0 = `low`, the old
   plain path `plainRoadside` / `plainTerrainMaterial`): `render/terrainMaterial.ts` (`groundMaterial`: photo layers
   blended by slope, height and the `surf` vertex attribute), `render/roadMaterial.ts` (`roadSurface`: wear, markings

@@ -149,6 +149,16 @@ function cubeTarget() {
 /** the game mirrors a probe's cube (quality ultra) */
 export const probing = () => live;
 
+let onWater = true;
+/**
+ * Wet ground mirrors the cube only where the frames are gathered over time (`gathered`: WebGPU; the renderer says so
+ * before the first material is made): the ray's steps are hidden by a pattern from pixel to pixel (`grain.ts`), which
+ * stood still on WebGL 2 and showed as a dotted band along the top of every wall's image. There wet ground keeps the
+ * images from the picture itself, as at quality high (`roadReflection.ts`); paint, glass and metal have the cube on both.
+ */
+export const probeOnWater = (gathered: boolean) => (onWater = gathered);
+export const waterProbing = () => live && onWater;
+
 /** `object` and what is under it are drawn in the reflections as in the picture (see the file's header) */
 export function reflects<T extends THREE.Object3D>(object: T, on = true): T {
   object.traverse((o) => (on ? o.layers.enable(REFLECTION_LAYER) : o.layers.disable(REFLECTION_LAYER)));

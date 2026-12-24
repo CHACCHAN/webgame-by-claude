@@ -18,6 +18,7 @@ import { cityPictures, type CityPictures } from './pictures';
 import { SignalLamps } from './SignalLamps';
 import { farGroundMaterial, groundMaterial, solidMaterial } from './surfaces';
 import { lifeOf } from './towns';
+import { TownLife } from './traffic/TownLife';
 import { Visions } from './Visions';
 import { landmarksOf } from './landmarks';
 
@@ -77,6 +78,8 @@ export class City {
   readonly signals: SignalLamps;
   readonly light: CityLight;
   readonly visions: Visions;
+  /** the traffic */
+  readonly life: TownLife;
   private readonly materials: THREE.Material[];
   private readonly ahead = new THREE.Vector3();
   private readonly last = new THREE.Vector3(NaN, 0, 0);
@@ -114,9 +117,11 @@ export class City {
     const grid = { x0: far.x0, z0: far.z0, cell: far.step, nx: far.nx, nz: far.nz, heights: far.y };
     this.terrain = { near: grid, far: grid, landform, heightAt: (x, z) => this.heightAt(x, z), roadDistAt: () => 1e6 };
 
+    this.life = new TownLife(files, this.physics, (x, z) => farHeight(far, x, z), quality, () => this.clock());
+
     const group = new THREE.Group();
     group.name = 'city-world';
-    group.add(this.stream.group, this.far.group);
+    group.add(this.stream.group, this.far.group, this.life.group);
     this.visions = new Visions(landmarksOf(files.base), files.pictures.visions);
     if (this.visions.mesh) group.add(this.visions.mesh);
     // (in the reflections of the shown car the tiles come and go with the distance, `CityStream`; the skyline and the
@@ -127,7 +132,8 @@ export class City {
     const plain = new THREE.MeshStandardMaterial();
     this.scenery = {
       group, lamps: this.lamps.list as SceneryResult['lamps'], roadMaterial: plain, terrainMaterial: plain, nightEmissive: [], covers: new Float32Array(0), roofs: [],
-      update: (time, eye) => this.update(time, eye),
+      shadeBodies: this.life.near, movingLamps: this.life.movingLamps,
+      update: (time, eye, camera) => this.update(time, eye, camera),
     };
   }
 
@@ -147,6 +153,7 @@ export class City {
   async gather(x: number, z: number, r: number, progress?: (share: number) => void) {
     const eye = new THREE.Vector3(x, this.terrain.heightAt(x, z), z);
     let there = false;
+    const life = this.life.gather(x, z);
     void this.stream.whole(x, z, r).then(() => (there = true));
     while (!there) {
       this.stream.update(eye, eye, 60e6);
@@ -154,6 +161,7 @@ export class City {
       progress?.(all ? 1 - left / all : 1);
       await new Promise((r2) => setTimeout(r2, 30));
     }
+    await life;
     this.settle(eye);
   }
 
@@ -169,7 +177,7 @@ export class City {
   }
 
   /** Per frame. The tiles gather round a point ahead of the eye, the way it is going. */
-  private update(_time: number, eye: THREE.Vector3) {
+  private update(time: number, eye: THREE.Vector3, camera?: THREE.Camera) {
     if (Number.isNaN(this.last.x)) this.last.copy(eye);
     const ground = this.stream.heightAt(eye.x, eye.z);
     this.under = ground !== null && eye.y < ground - 1 && this.physics.floorUnder(eye.x, eye.z, eye.y) !== null;
@@ -184,6 +192,7 @@ export class City {
     this.signals.update(now);
     this.visions.update(now);
     this.settle(eye);
+    this.life.update(time, eye, camera);
   }
 
   /**
@@ -206,6 +215,7 @@ export class City {
   dress(p: { lampsOn: number; night: number; rain: number; keyColor: string; keyIntensity: number }, key: THREE.Vector3) {
     const on = p.lampsOn, F = FACADE;
     this.stream.key([key.x, key.y, key.z]);
+    this.life.dress(p);
     cityLight.on = 1;
     cityLight.glow = p.night ? 1.9 : 0.5;
     // (walls send back four tenths of the sun, a little warmer; the moon's would not be seen)
@@ -227,6 +237,7 @@ export class City {
 
   dispose() {
     cityLight.on = 0;
+    this.life.dispose();
     this.stream.dispose();
     this.far.dispose();
     this.visions.dispose();

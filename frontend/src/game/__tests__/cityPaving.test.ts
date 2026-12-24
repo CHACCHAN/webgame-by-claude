@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { KIND, emptyTile, type Border } from '../city/format';
 import type { Mesh2 } from '../city/ground';
-import { Layer, MARK, covers, cutWidth, digs } from '../city/paving';
+import { Layer, MARK, covers, cutWidth, digs, kerbs, paintRoad } from '../city/paving';
 
 /** a level street 8 m wide with a pavement on either side, running a third of a right angle off the map's east */
 const A = Math.PI / 6, tx = Math.cos(A), tz = Math.sin(A), HALF = 400;
@@ -77,5 +77,53 @@ describe('where the road has been dug up', () => {
       const row = big.filter((p) => p.left * side > 0).map((p) => p.left);
       if (row.length) expect(Math.max(...row) - Math.min(...row)).toBeLessThan(130);
     }
+  });
+});
+
+describe('at the edge of a tile', () => {
+  const up = (): [number, number, number] => [0, 1, 0], SIDE = 12800;
+  const m: Mesh2 = { x: Float64Array.of(0, SIDE, SIDE, 0), z: Float64Array.of(0, 0, SIDE, SIDE), y: new Float64Array(4), tri: Uint32Array.of(0, 1, 2, 0, 2, 3), kind: Uint8Array.of(KIND.road, KIND.road), raise: () => 0 };
+  /** what lies at a place (cm), of one mark */
+  const covered = (l: Layer, mark: number, x: number, z: number) => {
+    for (let i = 0; i < l.index.length; i += 3) {
+      const [a, b, c] = [l.index[i], l.index[i + 1], l.index[i + 2]], X = (k: number) => l.pos[3 * k] * 100, Z = (k: number) => l.pos[3 * k + 2] * 100;
+      if (l.area[4 * a + 1] !== mark) continue;
+      const side = (p: number, q: number) => (X(q) - X(p)) * (z - Z(p)) - (Z(q) - Z(p)) * (x - X(p)), u = side(a, b), v = side(b, c), w = side(c, a);
+      if ((u >= 0 && v >= 0 && w >= 0) || (u <= 0 && v <= 0 && w <= 0)) return true;
+    }
+    return false;
+  };
+  /** a way across the tile that leaves it at both ends, at this slant to the edge (rad) */
+  const across = (slant: number) => {
+    const t = Math.tan(slant), z0 = 6400 - 6400 * t;
+    return { pts: [0, z0, SIDE, SIDE - z0], sin: Math.sin(slant), cos: Math.cos(slant), z0, t };
+  };
+
+  it.each([0, 0.4, 0.78, -0.6])('gutters and lines that go on in the next tile leave no corner open (slant %f)', (slant) => {
+    const w = across(slant), l = new Layer(m, up);
+    kerbs(l, [{ left: KIND.pavement, right: KIND.road, closed: false, pts: w.pts }], 3);
+    const paint = { ...emptyTile(KIND.road), lines: [{ level: 0, colour: 0, width: 20, on: 0, off: 0, phase: 0, pts: w.pts }] } as unknown as Parameters<typeof paintRoad>[1];
+    paintRoad(l, paint);
+    // (1 cm inside either edge, all over the gutter's 45 cm on the right of the way and the line's 20)
+    for (const x of [1, SIDE - 1]) for (let d = 2; d < 44; d += 3) {
+      const z = w.z0 + x * w.t + d / w.cos;
+      expect(covered(l, MARK.gutter, x, z), `gutter ${x} ${d}`).toBe(true);
+      if (d < 10) expect(covered(l, MARK.white, x, z), `line ${x} ${d}`).toBe(true);
+    }
+  });
+
+  it('nothing dug up and no cover is cut in two by it', () => {
+    let cuts = 0;
+    for (const slant of [0.3, 0.7, -0.5]) for (let seed = 1; seed <= 10; seed++) {
+      const w = across(slant), l = new Layer(m, up), borders: Border[] = [{ left: KIND.road, right: KIND.pavement, closed: false, pts: w.pts }];
+      digs(l, borders, seed), covers(l, { ...emptyTile(KIND.road), borders }, seed);
+      l.area.forEach((mark, i) => {
+        if (i % 4 !== 1 || (mark !== MARK.patch && mark !== MARK.cover)) return;
+        const k = (i - 1) / 4, x = l.pos[3 * k] * 100, z = l.pos[3 * k + 2] * 100;
+        cuts++;
+        expect(Math.min(x, z, SIDE - x, SIDE - z)).toBeGreaterThan(1);
+      });
+    }
+    expect(cuts).toBeGreaterThan(200);
   });
 });

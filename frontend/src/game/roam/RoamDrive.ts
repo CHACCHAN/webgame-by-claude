@@ -15,13 +15,14 @@ import { chauffeur } from './chauffeur';
 import { flashLevel } from './flash';
 import { Gates } from './Gates';
 import { inSight } from './houseSight';
+import { rest, stand } from './pedals';
 import { RoamPeers } from './RoamPeers';
 import { RoamTown, type Berth } from './RoamTown';
 import { emptyHud, type RoamHud, type RoamMemory, type RoamRow, type RoamTag } from './roamHud';
 import { RouteLine } from './route';
 import type { Goal, Offer, Sprint } from './sprint';
 import { wrap } from './StreetNet';
-import { nextTurn, turnsOf, type Turn } from './turns';
+import { kindOf, nextTurn, turnsOf, type Turn } from './turns';
 
 /**
  * The free mode in the engine: everything `Game` does not do for a race on a course. The other players (drawn by
@@ -99,7 +100,7 @@ const OUTSIDE = 8, END = 45;
 /** the waypoint is reached (m) */
 const THERE = 28;
 /** somebody's name is shown up to so far away (m), so many of them */
-const TAGS = 9, TAG_AT = 170;
+const TAGS = 9, TAG_AT = 170, TAG_AT_BATTLE = 30;
 const NEAR_TURN = 280;
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
@@ -135,6 +136,8 @@ export class RoamDrive {
   private lastFrame = 0;
   private hidden = new Map<number, boolean>();
   private tagPool: RoamTag[] = [];
+  /** s that the way to the waypoint has led off to the side, or back, from where one faces */
+  private aside = 0;
   /** headlights being flashed: whose (null: ours), since when (s) and how often */
   private flashes = new Map<number | null, { at: number; times: number }>();
   private over = false;
@@ -216,13 +219,11 @@ export class RoamDrive {
   /** While a menu lies over the road, or for `auto` driving: the input is set here. True when it was. */
   drive(input: VehicleInput, auto: boolean): boolean {
     const { sim } = this.stage.car();
+    input.park = false;
     if (this.handsOff || this.cuts.some((c) => c.stage !== 'due')) {
-      const slow = Math.abs(sim.forwardSpeed) < 1.5;
       input.steer = 0;
-      input.throttle = 0;
       input.shiftUp = input.shiftDown = false;
-      input.brake = slow ? 0.25 : 0.35;
-      input.handbrake = slow;
+      rest(sim, input);
       return true;
     }
     const path = this.path;
@@ -236,6 +237,11 @@ export class RoamDrive {
     const f = sim.forward;
     chauffeur(path.line, path.turns, path.s, { x: sim.position.x, z: sim.position.z, heading: Math.atan2(f.x, f.z), speed: sim.forwardSpeed }, input);
     return true;
+  }
+
+  /** the player's own input, once a frame: with nothing touched a standing vehicle stays where it is */
+  idle(input: VehicleInput) {
+    stand(this.stage.car().sim, input);
   }
 
   /** Back on the road, in a lane (R, or a vehicle on its roof): in a battle where one left the route. */
@@ -377,6 +383,11 @@ export class RoamDrive {
     g.toGo = q.line.length - q.s;
     g.off = off;
     g.turn = t && t.s - q.s < NEAR_TURN * (d ? 1 : 1.6) ? { kind: t.kind, left: t.angle > 0, distance: t.s - q.s, street: t.street as string } : null;
+    // (the way runs against us, as on a side of a street that is one-way the other way, or it leaves to the side right
+    // where it begins: that comes before any corner of it. In a battle there is a word of its own, `wrongWay`)
+    const aside = wrap(q.line.sample(Math.min(q.line.length, q.s + 6)).heading - this.heading()), kind = kindOf(Math.abs(aside));
+    this.aside = d || off !== null || Math.abs(aside) < (q.s < 10 ? 0.85 : 2) ? 0 : this.aside + dt;
+    if (this.aside > 0.5) g.turn = { kind, left: aside > 0 && kind !== 'back', distance: 0, street: '' };
   }
 
   private roadAt(x: number, z: number, heading: number) {
@@ -642,7 +653,8 @@ export class RoamDrive {
     const busy = !!this.duel;
     for (const p of net.peers()) {
       if (!busy && !h.near && !p.inBattle && p.distance <= REACH && net.inRange(p.id) && this.accepting(p.id)) h.near = { id: p.id, name: p.name, slot: p.slot, car: p.car, distance: p.distance };
-      if (tags.length >= TAGS || (p.distance > TAG_AT && !p.rival)) continue;
+      // (in a battle of one's own the names are the rivals'; of the others only who is right here)
+      if (tags.length >= TAGS || (!p.rival && p.distance > (busy ? TAG_AT_BATTLE : TAG_AT))) continue;
       if (!this.peers.over(p.id, _v)) {
         if (!p.rival || p.distance > 900) continue;
         // (a rival too far off to be drawn: the name says where)

@@ -77,9 +77,12 @@ async function request<T>(path: string, init: RequestInit = {}, token?: string):
     throw new ApiError('サーバーに接続できません', 0);
   }
   const body = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(body?.message ?? `HTTP ${res.status}`, res.status, body?.errors ?? body);
+  if (!res.ok) throw new ApiError(words(res.status, body?.message), res.status, body?.errors ?? body);
   return body as T;
 }
+/** The server says it in Japanese wherever the game has a rule of its own; its framework's limit does not. */
+const words = (status: number, said?: string) =>
+  status === 429 && !/[^\x00-\x7e]/.test(said ?? '') ? '操作が続いたため、いまは受け付けられません。1分ほど待ってからもう一度お試しください' : said ?? `HTTP ${status}`;
 
 const storage = (kind: 'session' | 'local'): Storage | null => {
   try {

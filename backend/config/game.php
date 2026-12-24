@@ -14,6 +14,8 @@
 $release = [
     'edwards' => true,
     'tanks' => true,
+    // (the free mode's traffic: nothing the server lists)
+    'cityfleet' => false,
 ];
 $open = fn (array $list): array => array_filter($list, fn (array $e): bool => ! isset($e['release']) || $release[$e['release']]);
 
