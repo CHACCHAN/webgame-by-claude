@@ -43,7 +43,7 @@ const extent = Fn(() => {
  */
 const emission = Fn(() => {
   const colour = vec3(0).toVar();
-  const eye = varying(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz).setInterpolation('flat');
+  const eye = varying(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz).setInterpolation('flat', 'either');
   If(power.add(dry).greaterThan(0.001), () => {
     const p = positionLocal.toVar();
     const d = p.sub(eye).normalize().toVar();

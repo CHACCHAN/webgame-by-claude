@@ -68,7 +68,7 @@ const layout = plainValue(uniform(blank)).onObjectUpdate(({ object }) => object?
 /** Intersect the eye ray with fittings near the glass, the far bank and the wall.
  * Perspective is evaluated independently for every car in the consist. */
 export function saloonLight(pos: Vec3, toCar: Node<'mat4'>, atlas: THREE.Texture, glow: Float) {
-  const camera = varying(toCar.mul(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1))).xyz).setInterpolation('flat');
+  const camera = varying(toCar.mul(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1))).xyz).setInterpolation('flat', 'either');
   const trace = Fn(() => {
     const eye = camera.sub(pos).toVar();
     const dx = max(0.005, abs(eye.x)).toVar();
