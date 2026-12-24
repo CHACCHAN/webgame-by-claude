@@ -152,7 +152,7 @@ function startGame(host: RenderHost) {
       return useApp.getState();
     }
   }
-  host.start((dt) => gameHolder.game?.update(dt));
+  host.start((dt) => gameHolder.game?.update(dt), () => renderOptions(useSettings.getState()));
 }
 
 const renderOptions = (s: Pick<Settings, 'quality' | 'resolutionScale' | 'upscale' | 'upscaleMode' | 'sharpness'>): RenderOptions => {
