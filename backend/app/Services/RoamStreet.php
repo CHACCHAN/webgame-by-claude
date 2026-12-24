@@ -347,7 +347,10 @@ final class RoamStreet
 
             return;
         }
-        $yes = $c->who(true);
+        // (only with those who have a seat: a guest's row goes some days after their pass and takes the seat along,
+        // without a word to this class)
+        $here = $this->members();
+        $yes = $here->has($c->from_player_id) ? array_values(array_filter($c->who(true), $here->has(...))) : [];
         if (! $yes) {
             $this->end($c, $silent ? 'expired' : 'refused');
 

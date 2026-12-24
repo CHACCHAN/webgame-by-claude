@@ -313,6 +313,27 @@ class RoamTest extends TestCase
         $this->assertSame(1, RoamWorld::count());
     }
 
+    public function test_a_request_of_guests_whose_rows_are_gone_does_not_shut_the_city(): void
+    {
+        foreach ([['sprint', false], ['course', false], ['sprint', true], ['course', true]] as [$kind, $member]) {
+            // an evening ends in the middle of a request (one yes, one says nothing), and nobody comes for days
+            [$code, $p, $h] = $this->street('A', 'B', 'C');
+            $p[2]->forceFill(['oidc_sub' => $member ? "sub-{$kind}" : null])->save();
+            $this->ask($code, $h[0], [$p[1]->id, $p[2]->id], $kind === 'course' ? ['kind' => 'course', 'route' => null, 'track_id' => 'oboro-downhill'] : [])->assertOk();
+            $this->postJson("/api/roam/{$code}/challenges/".RoamChallenge::where('status', 'open')->sole()->id.'/answer', ['accept' => true], $h[1])->assertOk();
+            $this->travel(4)->days();
+
+            // the next guest who takes a name: the old ones' rows go with their passes, and so do their seats
+            [, $new] = $this->player('D');
+            $this->assertSame($member ? 1 : 0, RoamMember::count());
+            $code = $this->join($new)->assertOk()->assertJsonCount(1, 'members')->assertJsonPath('challenges', [])->assertJsonPath('battles', [])->json('code');
+            $this->assertSame(0, RoamChallenge::where('status', 'open')->count());
+            $this->assertSame(0, Room::count());
+            $this->deleteJson("/api/roam/{$code}/me", [], $new)->assertOk();
+            $this->assertSame(0, RoamWorld::count());
+        }
+    }
+
     public function test_how_many_are_driving_is_public(): void
     {
         $this->getJson('/api/roam')->assertOk()->assertExactJson(['players' => 0, 'cities' => [['id' => 'shinjuku', 'name' => '新宿区', 'players' => 0, 'worlds' => 0]]]);
