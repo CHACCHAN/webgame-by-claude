@@ -35,6 +35,8 @@ const QUARTER = 0.62;
 const OFF_VEHICLE = 0.35, OFF_WALL = 0.2;
 /** a surface this much over the one before it on the way is a bridge's, not the ground's (m) */
 const STOREY = 1.2;
+/** what may stand before the vehicle in the first view without another being looked for (share of the vehicle) */
+const HIDDEN = 0.03;
 /** how fast the camera follows the hand, and how fast it gets round what is in its way (1/s) */
 const FOLLOW = 16, ROUND = 22;
 
@@ -46,6 +48,8 @@ export interface PhotoPlace {
   roofAt(x: number, z: number, ground: number): number;
   /** the share of a straight way that no house stands in (the town only) */
   openWay: ((from: THREE.Vector3, to: THREE.Vector3) => number) | null;
+  /** the share of the vehicle that a post, a rail or a sign hides from a place (asked for the first view only) */
+  hidden?: ((eye: THREE.Vector3) => number) | null;
   /** towards the sun or the moon, where that is what lights the picture */
   light?: THREE.Vector3 | null;
 }
@@ -113,7 +117,8 @@ export class PhotoCamera {
 
   /**
    * As the mode opens: a three-quarter view with the vehicle filling most of the picture, from the corner with the most
-   * room before it and, of two such, from the side the light comes from. In a lane too narrow for the lens a wider one.
+   * room and the least before it and, of two such, from the side the light comes from. In a lane too narrow for the lens
+   * a wider one.
    * (The exposure, the opening and the look stay as they were set.)
    */
   reset() {
@@ -127,7 +132,8 @@ export class PhotoCamera {
     for (const mm of LENSES.filter((l) => l <= (long ? 28 : 50)).reverse()) {
       for (const yaw of [side * QUARTER, -side * QUARTER, side * (Math.PI - QUARTER), -side * (Math.PI - QUARTER)]) {
         const dist = Math.min(this.most, this.fit(yaw, FIRST_PITCH, mm)), room = this.stand(yaw, FIRST_PITCH, dist, mm, 0, this.aim) / dist;
-        if (room > best.score + 0.02) best = { score: room, yaw, mm, dist };
+        const hidden = this.where.hidden?.(_eye) ?? 0, score = room * (hidden > HIDDEN ? 1 - hidden : 1);
+        if (score > best.score + 0.02) best = { score, yaw, mm, dist };
       }
       if (best.score > 0.97) break;
     }
