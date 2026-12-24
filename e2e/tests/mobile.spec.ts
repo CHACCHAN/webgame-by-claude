@@ -161,7 +161,7 @@ test('phone: what an online race in a tank writes on the screen keeps clear of t
   expect(over).toEqual([]);
 });
 
-test('phone: the photo mode fits a low screen', async ({ page }) => {
+test('phone: the photo mode fits a low screen, and says a picture is saved only when it is', async ({ page }) => {
   await prepare(page);
   await page.goto('/');
   await waitForTitle(page);
@@ -170,6 +170,11 @@ test('phone: the photo mode fits a low screen', async ({ page }) => {
     w.__app.setState({ mode: 'time_attack', carId: 'hayate', carColor: null });
     w.__game.startRace({ mode: 'time_attack', carId: 'hayate' });
     w.__app.setState({ screen: 'race' });
+    // the phone's own sheet for a picture: closed again without, then used
+    const answers = [() => Promise.reject(new DOMException('closed', 'AbortError')), () => Promise.resolve()];
+    w.__sheets = 0;
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+    Object.defineProperty(navigator, 'share', { configurable: true, value: () => answers[w.__sheets++]() });
   });
   await page.waitForFunction(() => (window as any).__game.phase === 'racing', null, { timeout: 120_000 });
   await page.locator('.tc-btn[aria-label="pause"]').click();
@@ -181,4 +186,12 @@ test('phone: the photo mode fits a low screen', async ({ page }) => {
   const list = (await page.locator('.ph-panel').boundingBox())!;
   expect(list.y).toBeGreaterThanOrEqual(0);
   expect(list.y + list.height).toBeLessThanOrEqual(331);
+  const sheets = () => page.evaluate(() => (window as any).__sheets);
+  await page.locator('.ph-acts .cta').click();
+  await expect.poll(sheets, { timeout: 120_000 }).toBe(1);
+  await page.waitForTimeout(500);
+  await expect(page.locator('.ph-shot')).toHaveCount(0);
+  await page.locator('.ph-acts .cta').click();
+  await expect.poll(sheets, { timeout: 120_000 }).toBe(2);
+  await expect(page.locator('.ph-shot')).toContainText('保存しました');
 });

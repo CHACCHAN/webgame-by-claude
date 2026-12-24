@@ -67,14 +67,16 @@ function printOf(photo: PhotoCamera): Print {
     : { title: game.course.name, facts: `${sky}　${spec.name}　${lens}`, credit: null };
 }
 
-async function save(blob: Blob, name: string) {
+/** Whether it lies in a file now: the sheet can be closed again without. */
+async function save(blob: Blob, name: string): Promise<boolean> {
   const file = new File([blob], name, { type: blob.type });
   // (a phone puts a picture among its photographs through its own sheet)
   if (document.querySelector('.app.touch') && navigator.canShare?.({ files: [file] })) {
     try {
-      return await navigator.share({ files: [file] });
+      await navigator.share({ files: [file] });
+      return true;
     } catch (e) {
-      if ((e as Error).name === 'AbortError') return;
+      if ((e as Error).name === 'AbortError') return false;
     }
   }
   const a = document.createElement('a'), url = URL.createObjectURL(blob);
@@ -82,12 +84,13 @@ async function save(blob: Blob, name: string) {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return true;
 }
 
 export function PhotoMode({ touch, onClose }: { touch: boolean; onClose: () => void }) {
   const game = gameHolder.game, quality = useSettings((s) => s.quality);
   const [ready, setReady] = useState(false), [sel, setSel] = useState(0), [bare, setBare] = useState(false), [, redraw] = useReducer((n: number) => n + 1, 0);
-  const [shot, setShot] = useState<{ n: number; url: string; name: string } | null>(null), [failed, setFailed] = useState(false);
+  const [shot, setShot] = useState<{ n: number; url: string; name: string; saved: boolean } | null>(null), [failed, setFailed] = useState(false);
   const busy = useRef(false), root = useRef<HTMLDivElement>(null);
   /** the shutter is open; somebody has left meanwhile */
   const open = useRef(false), left = useRef(false);
@@ -102,7 +105,7 @@ export function PhotoMode({ touch, onClose }: { touch: boolean; onClose: () => v
     return () => game?.closePhoto();
   }, []);
   // (the last picture's own copy, for its small print)
-  useEffect(() => () => void (shot && URL.revokeObjectURL(shot.url)), [shot]);
+  useEffect(() => () => void (shot && URL.revokeObjectURL(shot.url)), [shot?.url]);
 
   const step = (k: number, by: 1 | -1) => {
     rows[k].step(by);
@@ -124,8 +127,8 @@ export function PhotoMode({ touch, onClose }: { touch: boolean; onClose: () => v
       const blob = await new Promise<Blob | null>((r) => out.toBlob(r, 'image/jpeg', 0.94));
       if (!blob) throw new Error('no picture');
       const name = fileName(new Date());
-      setShot((s) => ({ n: (s?.n ?? 0) + 1, url: URL.createObjectURL(blob), name }));
-      await save(blob, name);
+      setShot((s) => ({ n: (s?.n ?? 0) + 1, url: URL.createObjectURL(blob), name, saved: false }));
+      if (await save(blob, name)) setShot((s) => s && { ...s, saved: true });
     } catch (e) {
       console.warn('the photograph was not saved', e);
       setFailed(true);
@@ -291,7 +294,7 @@ export function PhotoMode({ touch, onClose }: { touch: boolean; onClose: () => v
         </div>
       )}
       {photo && bare && <Fading text={touch ? '画面をタップすると操作に戻ります' : 'H キーで操作に戻ります'} />}
-      {shot && !bare && !failed && (
+      {shot?.saved && !bare && !failed && (
         <figure key={shot.url} className="ph-shot">
           <img src={shot.url} alt="" />
           <figcaption>保存しました<small>{shot.name}</small></figcaption>
