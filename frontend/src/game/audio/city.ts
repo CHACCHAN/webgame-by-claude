@@ -55,7 +55,7 @@ const BELL = [700, 752], STROKE = 60 / 130;
 const DEAF = 0.4;
 
 /** the parts' levels, and what the ward hums by itself in the murmur's units */
-const LEVEL = { murmur: 0.034, tyres: 0.036, spray: 0.025, engine: 0.017, air: 0.07, roar: 0.03, bridge: 0.26, joint: 0.9, bird: 0.0105, bell: 0.0125, horn: 0.05 };
+const LEVEL = { murmur: 0.034, tyres: 0.036, spray: 0.025, engine: 0.017, air: 0.07, roar: 0.03, bridge: 0.26, joint: 0.9, bird: 0.0105, bell: 0.036, horn: 0.05 };
 const HUM = 0.11;
 /** what comes together never comes near the own engine: above this (−32 dB(A)) three more are heard as one */
 const CEILING = 0.025, RATIO = 3;
