@@ -17,7 +17,7 @@ import { tell, useRoamUi, wholePanel } from './view';
  * The town with somebody driving in it: the instruments, the panels over it and the keys that open them. The driving
  * itself is the game's (`Input.ts`); here are only the keys it leaves free, the same three things on keys, pad and
  * touch: B / ↓ asks for a battle, M / → the map, T / ← a phrase; while a request waits, Y / → and N / ← answer it.
- * J / ↑ is the car stereo's next piece (on a phone: in the menu).
+ * J / the left stick pressed is the car stereo's next piece (↑ is the camera; on a phone: in the menu).
  */
 
 function act(what: 'ask' | 'map' | 'say' | 'yes' | 'no' | 'menu' | 'tune') {
@@ -54,7 +54,7 @@ export function RoamScreen({ touch }: { touch: boolean }) {
       raf = requestAnimationFrame(poll);
       const pad = Array.from(navigator.getGamepads?.() ?? []).find((p) => p?.connected);
       if (!pad) return void (was = null);
-      const on = [9, 13, 14, 15, 12].map((b) => !!pad.buttons[b]?.pressed), before = was;
+      const on = [9, 13, 14, 15, 10].map((b) => !!pad.buttons[b]?.pressed), before = was;
       was = on;
       if (on.some(Boolean) || pad.axes.some((a) => Math.abs(a) > 0.5) || (pad.buttons[7]?.value ?? 0) > 0.3) noteInput('pad');
       if (!before) return;
@@ -67,7 +67,8 @@ export function RoamScreen({ touch }: { touch: boolean }) {
       if (now[1]) act('ask');
       if (now[2]) act('say');
       if (now[3]) act('map');
-      if (now[4]) act('tune');
+      // (in a tank whose gun is on, that press turns the turret to the front)
+      if (now[4] && !gameHolder.game?.input.gunMode) act('tune');
     };
     raf = requestAnimationFrame(poll);
     window.addEventListener('keydown', onKey);
