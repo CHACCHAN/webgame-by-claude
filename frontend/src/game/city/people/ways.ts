@@ -9,7 +9,7 @@
 // (see `ground.ts`).
 import { KIND } from '../format';
 import { FRONT, KERB } from './told';
-import { BUILT, CELL, SIDE, far, type Ground, type Streets } from './ground';
+import { BUILT, CELL, SIDE, far, inClosed, type Ground, type Streets } from './ground';
 import { ALL_RED, WALK_OVER, YELLOW } from '../signals';
 
 /** m between two samples; the outermost places looked at across the line, and the step between them */
@@ -25,8 +25,8 @@ const ROOM = [0.31, KERB] as const, FRONTS = [0.36, FRONT] as const;
 const FREE = 1, WIDE = 2, OFF = 4, STOP = 99;
 /** which part of a strip: all of it; without the carriageway where the pavement is a strip of its own; the carriageway there */
 const ALL = 0, KERBED = 1, ROADWAY = 2;
-/** m: how wide a pavement and a quiet carriageway beside it must be for that */
-const OWN = 1.75, BROAD = 5;
+/** m: how wide a pavement and a carriageway closed to vehicles beside it must be for that; from which width on nobody leaves a pavement for the carriageway beside it, be it ever so quiet; cells a strip has at least where that much is free */
+const OWN = 1.75, BROAD = 5, PAVED = 1.2, NARROW = 3;
 /** samples: how wide a way into a yard may be that the pavement goes on over */
 const DRIVE = 9;
 /** samples: in a tarred yard wider than this vehicles can stand right behind its edge (`traffic/parking.ts`: a bay is 5.2 m deep) */
@@ -196,6 +196,16 @@ export class Ways {
     return best;
   }
 
+  /** The samples with a strip at most `r` m from a place, the nearest first (two numbers each: the sample, m² to it). */
+  around(px: number, pz: number, r: number): [number, number][] {
+    const { x, z, a, b, cellAt, cells } = this, out: [number, number][] = [];
+    for (let j = Math.max(0, Math.floor((pz - r) / FS)); j <= Math.min(FC - 1, Math.floor((pz + r) / FS)); j++) for (let i = Math.max(0, Math.floor((px - r) / FS)); i <= Math.min(FC - 1, Math.floor((px + r) / FS)); i++) for (let q = cellAt[j * FC + i]; q < cellAt[j * FC + i + 1]; q++) {
+      const g = cells[q], d = (x[g] - px) * (x[g] - px) + (z[g] - pz) * (z[g] - pz);
+      if (d < r * r && a[g] <= b[g]) out.push([g, d]);
+    }
+    return out.sort((p, q) => p[1] - q[1] || p[0] - q[0]);
+  }
+
   /** The street each sample lies at: the nearest that runs along it on its other side. */
   private beside() {
     const { ground: { x0, z0 }, streets, x, z, nx, nz, street } = this, { roads } = streets, every = 3;
@@ -241,8 +251,14 @@ export class Ways {
         const X = px + ux * (LOW + c * C), Z = pz + uz * (LOW + c * C);
         cells[c] = X < 0 || Z < 0 || X >= SIDE || Z >= SIDE ? -1 : Math.floor(Z / CELL) * N + Math.floor(X / CELL);
       }
-      while (e < EDGE1 && (cells[e] < 0 || kinds[cells[e]] === KIND.road || cells[e + 1] < 0 || kinds[cells[e + 1]] === KIND.road)) e++;
+      const road = (c: number) => cells[c] < 0 || kinds[cells[c]] === KIND.road;
+      while (e < EDGE1 && (road(e) || road(e + 1))) e++;
       if (e === EDGE1) continue;
+      // (a kerb that runs slantwise over the carriageway is not its edge, when there is ground behind it)
+      if (road(e + 2)) for (let c = e + 3; c < EDGE1 - 2; c++) if (!road(c) && !road(c + 1) && !road(c + 2) && !road(c + 3)) {
+        e = c;
+        break;
+      }
       let p = e;
       for (let k = kind(e); p < K && (k === KIND.pavement || k === KIND.tiled); ) k = kind(++p);
       (edges[i] = e), (paves[i] = p);
@@ -288,22 +304,33 @@ export class Ways {
       const wide = (this.wide[g] = w * CELL), s = this.street[g] < 0 ? null : streets.roads.streets[this.street[g]], mid = Math.min(4.5, wide / 2);
       const edge = Math.min(1.1, Math.max(0.35, (s?.oneway || (s && !s.fwd && !s.back) ? wide / 2 : wide / 4) - 1.15));
       // (a strip of its own for the pavement and for the carriageway)
-      const next = e > 4 ? Math.floor((pz + uz * (LOW + (e - 4) * C)) / CELL) * N + Math.floor((px + ux * (LOW + (e - 4) * C)) / CELL) : -1, two = part !== ALL && (p - e) * C >= OWN && wide >= BROAD && next >= 0 && !busy[next];
+      const next = e > 4 ? Math.floor((pz + uz * (LOW + (e - 4) * C)) / CELL) * N + Math.floor((px + ux * (LOW + (e - 4) * C)) / CELL) : -1, shut = inClosed(px + ground.x0, pz + ground.z0), two = part !== ALL && shut && (p - e) * C >= OWN && wide >= BROAD && next >= 0 && !busy[next];
       if (part === ROADWAY && !two) continue;
       let c0 = e, c1 = e;
       if (part !== ROADWAY) for (; c1 < f; c1++) sort[row + c1] = FREE | WIDE;
-      if (part !== KERBED || !two) for (let c = e - 1; c >= 0; c--) {
-        const o = (e - c - 0.5) * C, a = px + ux * (LOW + c * C), b = pz + uz * (LOW + c * C), q = a < 0 || b < 0 || a >= SIDE || b >= SIDE ? -1 : Math.floor(b / CELL) * N + Math.floor(a / CELL);
-        if (o >= mid || q < 0 || kinds[q] !== KIND.road) break;
-        if (busy[q] ? paved || o < Math.max(0.2, off) || o > edge : o < off) continue;
-        (sort[row + c] = FREE | WIDE | (busy[q] && p > e ? OFF : 0)), (c0 = c);
-      }
-      if (c0 === c1) continue;
-      out.length = 0;
-      ground.closed(px, pz, ux, uz, LOW + c0 * C, LOW + c1 * C, ROOM, FRONTS, out);
-      for (let q = 0; q < out.length; q += 3) {
-        const keep = out[q] ? ~WIDE : ~(FREE | WIDE);
-        for (let c = Math.max(c0, Math.ceil((out[q + 1] - LOW) / C)); c < c1 && LOW + c * C < out[q + 2]; c++) sort[row + c] &= keep;
+      // (what stands there; whether somebody can be anywhere yet)
+      const close = () => {
+        let some = false;
+        out.length = 0;
+        ground.closed(px, pz, ux, uz, LOW + c0 * C, LOW + c1 * C, ROOM, FRONTS, out);
+        for (let q = 0; q < out.length; q += 3) {
+          const keep = out[q] ? ~WIDE : ~(FREE | WIDE);
+          for (let c = Math.max(c0, Math.ceil((out[q + 1] - LOW) / C)); c < c1 && LOW + c * C < out[q + 2]; c++) sort[row + c] &= keep;
+        }
+        for (let c = c0; c < c1; c++) if (sort[row + c] & FREE) some = true;
+        return some;
+      };
+      // (from a pavement onto a quiet carriageway only where something closes it)
+      const stay = !shut && (p - e) * C >= PAVED;
+      if (!(stay && c1 > c0 && close())) {
+        if (part !== KERBED || !two) for (let c = e - 1; c >= 0; c--) {
+          const o = (e - c - 0.5) * C, a = px + ux * (LOW + c * C), b = pz + uz * (LOW + c * C), q = a < 0 || b < 0 || a >= SIDE || b >= SIDE ? -1 : Math.floor(b / CELL) * N + Math.floor(a / CELL);
+          if (o >= mid || q < 0 || kinds[q] !== KIND.road) break;
+          if (busy[q] ? paved || o < Math.max(0.2, off) || o > edge : o < off) continue;
+          (sort[row + c] = FREE | WIDE | ((busy[q] && p > e) || stay ? OFF : 0)), (c0 = c);
+        }
+        if (c0 === c1) continue;
+        close();
       }
       // (dear near the strip's edges, cheap in its middle; where all is narrow the middle of what there is)
       for (let want = FREE; want <= WIDE; want++) {
@@ -328,6 +355,11 @@ export class Ways {
       const own = sort[row + m], most = own & WIDE ? K : 2, off = own & OFF, want = own & WIDE ? WIDE : FREE;
       while (p > first[i] && m - p < most && (sort[row + p - 1] & OFF) === off && sort[row + p - 1] & want) p--;
       while (q < last[i] && q - m < most && (sort[row + q + 1] & OFF) === off && sort[row + q + 1] & want) q++;
+      // (where the wide berth to both leaves hardly anything: nearer to the front, then nearer to the kerb)
+      if (kinds[Math.floor((z[g] + nz[g] * (LOW + m * C)) / CELL) * N + Math.floor((x[g] + nx[g] * (LOW + m * C)) / CELL)] !== KIND.road) {
+        while (q - p < NARROW && q < last[i] && (sort[row + q + 1] & (OFF | FREE)) === (off | FREE)) q++;
+        while (q - p < NARROW && p > first[i] && (sort[row + p - 1] & (OFF | FREE)) === (off | FREE)) p--;
+      }
       (this.a[g] = LOW + p * C), (this.b[g] = LOW + q * C);
       const o = LOW + m * C, c = Math.floor((z[g] + nz[g] * o) / CELL) * N + Math.floor((x[g] + nx[g] * o) / CELL);
       this.sort[g] = kinds[c] !== KIND.road ? SORT.pavement : busy[c] ? SORT.edge : SORT.lane;

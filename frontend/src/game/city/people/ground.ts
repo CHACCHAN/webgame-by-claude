@@ -120,7 +120,8 @@ export class Streets {
     }
   }
 }
-const inClosed = (x: number, z: number) => CLOSED.some((q) => far(x - q.x, z - q.z) < q.r);
+/** whether a place (m, city) lies in a quarter no vehicle drives in: people walk on the carriageways there */
+export const inClosed = (x: number, z: number) => CLOSED.some((q) => far(x - q.x, z - q.z) < q.r);
 function drives(s: Street) {
   if (s.cls < ROAD.street) return false;
   if (s.cls > ROAD.street) return true;

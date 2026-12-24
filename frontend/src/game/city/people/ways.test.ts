@@ -5,7 +5,7 @@ import { KIND, LEVEL, SHEET, TILE, decodeRoads, decodeSheet, type CityIndex, typ
 import { CLOSED } from '../traffic/fleet';
 import { STAND, park, strips } from '../traffic/parking';
 import { courseOf, placeOn, weave, type Spot } from '../traffic/paths';
-import { BODY, Ground, RIM, SIDE, Streets, heading } from './ground';
+import { BODY, Ground, RIM, SIDE, Streets, heading, inClosed } from './ground';
 import { Survey } from './testRules';
 import { LINES, MIDDLE, WALKS, village } from './testVillage';
 import { LINK, SORT, STEP, Ways } from './ways';
@@ -163,6 +163,31 @@ describe.runIf(existsSync(`${PACK}index.json`))('where people can walk in the to
       }
     }
     expect(cars).toBeGreaterThan(2);
+  }, 60000);
+
+  it('leaves no pavement for the carriageway beside it', () => {
+    const { streets } = pack(), survey = new Survey(sheet, pack().roads);
+    let all = 0, wrong = 0;
+    const where: string[] = [];
+    for (const [i, j] of [[-2, 1], [-2, 0], [1, 0]]) {
+      const g = new Ground(i, j, sheet, streets), w = new Ways(g, streets), m = RIM * TILE;
+      for (let q = 0; q < w.n; q += 2) {
+        const x = w.x[q], z = w.z[q], o = (w.lo[q] + w.hi[q]) / 2, at = (d: number): [number, number] => [x + w.nx[q] * d + g.x0, z + w.nz[q] * d + g.z0];
+        if (w.gap(q) || x < m || z < m || x >= m + SHEET || z >= m + SHEET || inClosed(x + g.x0, z + g.z0)) continue;
+        all++;
+        if (g.kindAt(x + w.nx[q] * o, z + w.nz[q] * o) !== KIND.road) continue;
+        // (a pavement of 1.2 m from its edge on, with nothing on it that closes it, and no house over it)
+        let e = o;
+        while (e < o + 3 && survey.kind(...at(e)) === KIND.road) e += 0.1;
+        const free = Array.from({ length: 13 }, (_, k) => at(e + 0.05 + 0.1 * k)).every((p) => survey.kind(...p) === KIND.pavement && !survey.inside(...p)), clear = [0.3, 0.45, 0.6, 0.75, 0.9].some((d) => survey.near(...at(e + d)).every((t) => {
+          const [X, Z] = at(e + d), dx = t.bx - t.ax, dz = t.bz - t.az, L = dx * dx + dz * dz, f = L ? Math.min(1, Math.max(0, ((X - t.ax) * dx + (Z - t.az) * dz) / L)) : 0;
+          return Math.hypot(X - t.ax - dx * f, Z - t.az - dz * f) - t.r > (t.what === 'post' ? 0.7 : 0.45);
+        }));
+        if (e < o + 3 && free && clear) wrong++, where.push(at(o).map((v) => v.toFixed(1)).join(', '));
+      }
+    }
+    expect(all).toBeGreaterThan(15000);
+    expect(wrong / all, where.slice(0, 6).join('; ')).toBeLessThan(0.001);
   }, 60000);
 
   it('keeps the strips clear of what stands in the streets, and even', () => {
