@@ -277,9 +277,6 @@ def FOOT(body):
 def screens(soup, L):
     """the windscreen with its wide black border, the cowl's grey strip before it"""
     r = screen_line(L)
-    H = np.vstack([p[:-1] if i else p[:0] for i, (p, e) in enumerate(r)])
-    k = int(np.argmin(np.abs(H[:, 0]) + 10 * (H[:, 2] < 1.0)))
-    H = np.vstack([H, r[0][0][:0]])
     top, side, foot = r[1][0], r[2][0], r[3][0]
     H = np.vstack([top, side[1:], foot[1:]])
     H[0, 0] = H[-1, 0] = 0.0
@@ -298,6 +295,9 @@ def screens(soup, L):
     put(soup, 'cowl_grey', fk.facing(pk.loft(np.array(rows), False, deg=50), (0, 1, 0.3)), 'seals')
 
 
+FOOT_FORE, FOOT_REAR = 1.1300, 1.0480                # where the pillar's skin ends over the paint: beside the windscreen, beside the door's window
+
+
 def roof(soup, L):
     """the pillars and the roof in one black skin from the windscreen to the engine's cover; three slots with red lights in it"""
     import u9_tail as TL
@@ -307,10 +307,22 @@ def roof(soup, L):
     rail = pk.snap(HO, mk.fair(np.vstack([wnt[-1:], [[0.5830, 1.1960, -0.3800]], TL.buttress_edges()[0][:, :]]), 0.05), n=6)
     end = pk.snap(HO, mk.fair(TL.COVER, 0.03), n=6)[::-1]                    # side → middle
     end[-1, 0] = 0.0
+    wnt, whole = wnt[wnt[:, 2] < FOOT_REAR], side
+    side = side[side[:, 2] < FOOT_FORE]
     corner_ = np.stack([side[-1], 0.5 * (side[-1] + wnt[0]) + [0, 0.002, 0], wnt[0]])
-    loop = mk.ring((middle_of(end[-1], top[0]), None), (top, GAP), (side, GAP), (pk.snap(HO, corner_), REST), (np.vstack([wnt, rail[1:]]), K.HEM), (end, GAP))
+    corner_[1] = pk.snap(HO, corner_)[1]
+    loop = mk.ring((middle_of(end[-1], top[0]), None), (top, GAP), (side, GAP), (corner_, REST), (np.vstack([wnt, rail[1:]]), K.HEM), (end, GAP))
     p = pk.panel(HO, Y, loop, h=0.09, tol=0.0006, bend=2.0, turn=24)
     put(soup, 'gloss_black', p, 'roof')
+    # the pillar's foot: on from the skin's end, in under the edge of the paint
+    cowl, belt = L['cowl'], L['belt']
+    at = lambda q, z: np.array([np.interp(z, q[::-1, 2], q[::-1, k]) for k in range(3)])
+    up = mk.even(np.vstack([corner_, G['BLT'][G['BLT'][:, 2] < FOOT_REAR][:1]]), 20)
+    low = mk.even(np.stack([at(cowl, 1.2060), at(cowl, 1.1750), at(cowl, 1.1446), at(belt, 1.1300), at(belt, FOOT_REAR)]), 20)
+    mid = 0.5 * (up + low) + np.linspace(1, 0, 20)[:, None] * (whole[-1] - 0.5 * (up[0] + low[0])) * 0.8
+    foot = np.array([up, mid, low - [0, 0.0040, 0], low - [0.012, 0.0400, 0]])
+    put(soup, 'gloss_black', fk.facing(pk.loft(foot, False, deg=50), (0.4, 0.8, 0.4)), 'roof')
+    side = whole
     # the thin bright line that runs along the windscreen's side and round its upper corner
     q = sk.resample(np.vstack([K.cut(top, lo=0.40), side[1:]]), 0.01)
     put(soup, 'trim_silver', fk.calm(fk.bead(HO, q, 0.0060, 0.0016, closed=False, sink=0.002), HO), 'seals')
@@ -342,8 +354,9 @@ def side_glass(soup, L):
     """the door's window, a glossy black panel behind it and a wedge ahead of it, bright bars between them"""
     import u9_tail as TL
     inn = fk.sunk(HO, 0.0060)
-    wnt = pk.snap(HO, mk.fair(G['WNT'], 0.08), n=6)
-    belt = pk.snap(HO, mk.fair(G['BLT'], 0.09), n=6)
+    short = lambda q: q[q[:, 2] < FOOT_REAR]
+    wnt = short(pk.snap(HO, mk.fair(G['WNT'], 0.08), n=6))
+    belt = short(pk.snap(HO, mk.fair(G['BLT'], 0.09), n=6))
     prop = TL.buttress_edges()[1]                                           # the buttress' front edge, roof → foot
     topline = np.vstack([wnt, pk.snap(HO, mk.fair(np.vstack([wnt[-1:], [[0.5830, 1.1960, -0.3800]], prop[:1]]), 0.05), n=6)[1:]])
     foot = np.array([(0.7180, 0.9760, -0.5200), (0.7170, 0.9860, -0.6500), (0.7350, 0.9980, -0.8000), (0.7700, 1.0060, -0.9200)])
@@ -514,8 +527,13 @@ def facing_out(part, c):
 
 
 def wipers(soup, L):
-    K.wiper(soup, HO, 'z', 1, (-0.7000, 0.9900), (-0.4300, 0.9060), (0.0840, 0.8560, 1.5480), far=2.0)
-    K.wiper(soup, HO, 'z', 1, (-0.3300, 0.9120), (0.3050, 0.8960), (0.5480, 0.8640, 1.4000), far=2.0)
+    """two in tandem, lying almost flat along the glass' lower edge"""
+    foot = FOOT(HO)
+    k = np.argsort(foot[:, 0])
+    low = lambda x: float(np.interp(abs(x), foot[k, 0], foot[k, 1]))
+    for px, xa, xb in ((0.4500, 0.3850, -0.1250), (-0.1600, -0.2200, -0.6900)):
+        z = float(np.interp(abs(px), foot[k, 0], foot[k, 2]))
+        K.wiper(soup, HO, 'z', 1, (xa, low(xa) + 0.0130), (xb, low(xb) + 0.0270), (px, low(px) - 0.0010, z + 0.0170), far=2.0)
 
 
 def gap_backs(soup, L):

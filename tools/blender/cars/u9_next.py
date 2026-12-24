@@ -34,11 +34,11 @@ LOOKS = {
 }
 
 
-def twill(n=160, tows=10):
-    """carbon cloth, two over two: ten tows of 4 mm across the picture's 40 mm, light along one way, dark along the other"""
+def twill(n=160, tows=12):
+    """carbon cloth, two over two: twelve tows across the picture (a multiple of four: it goes on over its rim), light along one way, dark along the other"""
     U, V = grid_uv(n, n)
     i, j = np.floor(U * tows).astype(int), np.floor(V * tows).astype(int)
-    over = ((i + j) % 4) < 2                                                # (wraps round at ten tows: 10 is not a multiple of 4, so the step is laid over both ways)
+    over = ((i + j) % 4) < 2
     a, b = (U * tows) % 1.0 - 0.5, (V * tows) % 1.0 - 0.5
     across = np.where(over, a, b)
     along = np.where(over, b, a)
@@ -47,7 +47,7 @@ def twill(n=160, tows=10):
 
 
 def materials(m, material):
-    m['carbon'] = material('carbon', '#141517', 0.24, 0.35, CC.new_image('carbon_map', twill(tows=12)))
+    m['carbon'] = material('carbon', '#141517', 0.24, 0.35, CC.new_image('carbon_map', twill()))
     m['lightstrip'] = material('lightstrip', '#3a0506', 0.25, emissive='#ff2010')
 
 

@@ -128,7 +128,7 @@ def fender(L):
     side = L['bonnet_side']
     side = S.FENDER.seen(side[:, 0], side[:, 2], 'y', 1, far=1.6)            # (straight under the bonnet's edge)
     k = K.nearest(L['lamp_side'], A['FBL'])
-    loop = mk.ring((side, GAP), (L['bonnet_tail'], GAP), (K.cut(L['cowl'], lo=0.60), FINE), (K.cut(L['belt'], lo=0.80, axis=2), REST), (L['door_front'], DOOR), (K.cut(L['arch_f'], lo=0.50, axis=1), ARCH),
+    loop = mk.ring((side, GAP), (L['bonnet_tail'], GAP), (K.cut(L['cowl'], lo=0.60, hi=0.8100), FINE), (K.cut(L['belt'], lo=0.80, axis=2), REST), (L['door_front'], DOOR), (K.cut(L['arch_f'], lo=0.50, axis=1), ARCH),
                    (L['nose_joint'], GAP), (L['lamp_side'][:k + 1], LAMP), (L['lamp_top'], LAMP), (L['tip'], GAP))
     z = np.linspace(2.190, 1.700, 90)
     a, b = S.edge_x(z), S.crest_x(z)
@@ -225,11 +225,12 @@ def flank(L):
     front = pk.snap(S.SILL, fk_shift(L['blade'], 0.0030), n=6)
     bottom, end = pk.snap(S.SILL, L['sill_low'], n=6), pk.snap(S.SILL, L['sill_front'], n=6)
     line = pk.snap(S.SILL, line, n=6)
-    a = pk.panel(S.SILL, B, mk.ring((K.cut(L['strip_f'], -0.424, -0.280, 2), CUT), (front, HEM), (end, HEM), (line, DOOR)))
+    coarse = dict(h=0.10, tol=0.0008, bend=3.5, turn=24)
+    a = pk.panel(S.SILL, B, mk.ring((K.cut(L['strip_f'], -0.424, -0.280, 2), CUT), (front, HEM), (end, HEM), (line, DOOR)), **coarse)
     fin = np.vstack([L['fin_front'], L['fin_low'][1:]])
     foot = np.vstack([L['fin_low'][-1:], K.side_line([(-0.8400, 0.2930), (-0.8800, 0.3000), (-0.9000, 0.1700)], B, smooth=False)])
     low = pk.snap(S.SILL, K.side_line(np.stack([np.linspace(-0.9000, -0.5540, 40), np.linspace(0.1700, 0.1640, 40)], 1), B, smooth=False), n=6)
-    b = pk.panel(S.SILL, B, mk.ring((line, DOOR), (fin, HEM), (foot, CUT), (np.vstack([low, bottom[1:]]), HEM)))
+    b = pk.panel(S.SILL, B, mk.ring((line, DOOR), (fin, HEM), (foot, CUT), (np.vstack([low, bottom[1:]]), HEM)), **coarse)
     return a, b
 
 

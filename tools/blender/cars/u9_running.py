@@ -207,7 +207,10 @@ def floor(soup, L):
 
 def core(soup, L):
     """dark blocks inside the body: what is seen through its intakes, slots and wheel openings"""
-    o = lambda x0, x1, y0, y1, z0, z1, **k: K.box(soup, 'u_seal', (0.5 * (x0 + x1), 0.5 * (y0 + y1), 0.5 * (z0 + z1)), (x1 - x0, y1 - y0, z1 - z0), 0.0, group='under', **k)
+    def o(x0, x1, y0, y1, z0, z1):
+        top = np.array([(x0, y1, z0), (x0, y1, z1), (x1, y1, z1), (x1, y1, z0)])
+        soup.add('u_seal', pk.slab(top, np.array([0, y0 - y1, 0]), back=True), group='under')
+
     o(-0.560, 0.560, 0.155, 0.520, 1.160, 2.200)
     o(-0.520, 0.520, 0.155, 0.700, -2.130, -0.620)
     for s in (1, -1):
