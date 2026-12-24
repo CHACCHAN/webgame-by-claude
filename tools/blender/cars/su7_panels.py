@@ -90,7 +90,8 @@ def lines():
     r = G['DRR']
     L['door_r'] = on(np.vstack([Q['drr_top'], r[r[:, 1] < 0.78]]), w=0.035)                                     # belt → past the arch → sill
     L['sill'] = on(G['SIL'], w=0.10)                                                                           # front → rear
-    L['arch_f'], L['arch_r'] = (on(g[g[:, 1] > 0.235], w=0.08) for g in (G['ARF'], G['ARR']))                                        # front foot → over the top → rear foot
+    L['arch_f'], L['arch_r'] = (on(g[g[:, 1] > 0.235], w=0.08) for g in (G['ARF'], G['ARR']))
+    L['arch_f'] = pk.snap(B, mk.run_on(L['arch_f'], 0.0, 0.030), n=6)                                           # (the trace of its rear foot ends over the sill)                                        # front foot → over the top → rear foot
     # ---- the side windows' opening: one closed line from the front tip along the belt, round the rear corner, back along the top
     tip = np.array([0.8390, 0.9515, 0.8720])
     e = Q['win_rear']
@@ -135,9 +136,9 @@ def lines():
     L['vent'] = pk.snap(B, mk.fair(sk.rounded(0.5 * (Q['vent'] + Q['vent']), 0.010, 4), 0.008, closed=True), n=6)
     L['handle_f'], L['handle_r'] = (pk.snap(B, mk.fair(Q[k], 0.010, closed=True), n=6) for k in ('handle_f', 'handle_r'))
     L['port'] = pk.snap(B, mk.fair(Q['port'], 0.016, closed=True), n=6)
-    for k, other in (('door_f', 'sill'), ('door_m', 'sill'), ('door_r', 'sill'), ('flap', 'boot_side'), ('cheek', 'arch_f'), ('haunch', 'arch_r'), ('bridge', 'lamp'), ('boot_low', 'lamp_low'), ('split', 'lamp_low'), ('valance_side', 'arch_r'), ('chin', 'arch_f')):
+    for k, other in (('sill', 'arch_r'), ('door_f', 'sill'), ('door_m', 'sill'), ('door_r', 'sill'), ('flap', 'boot_side'), ('cheek', 'arch_f'), ('haunch', 'arch_r'), ('bridge', 'lamp'), ('boot_low', 'lamp_low'), ('split', 'lamp_low'), ('valance_side', 'arch_r'), ('chin', 'arch_f')):
         L[k] = reaching(L[k], L[other])
-    for k, other in (('cheek', 'lamp'), ('bridge', 'hood'), ('split', 'lamp_up'), ('door_f', 'foot'), ('door_m', 'belt'), ('door_r', 'belt')):
+    for k, other in (('sill', 'arch_f'), ('cheek', 'lamp'), ('bridge', 'hood'), ('split', 'lamp_up'), ('door_f', 'foot'), ('door_m', 'belt'), ('door_r', 'belt')):
         L[k] = reaching(L[k], L[other], first=True)
     a, b = L['arch_f'][-1], L['arch_r'][0]
     q = L['sill'][:, 2:]

@@ -60,6 +60,7 @@ const KINDS = {
       's15',
       'supra',
       'u9',
+      'su7',
     ],
     simplify: [
       [/_tyre$/, 0, 0], [/^(spin|wheel)_/, 0.00045, 0.006, 12], [/^(cabin|under)$/, 0.0016, 0.006], [/^(seals|wipers|plates|front|rear)$/, 0.0006, 0.006, 14],

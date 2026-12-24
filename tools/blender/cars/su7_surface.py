@@ -25,3 +25,24 @@ AT = {k: np.array(v, float) for k, v in _d['points'].items()}
 PLACE = {k: np.array(v, float) for k, v in _d['places'].items()}
 BASE, = mk.load(os.path.join(DATA, 'skin.npz'), 'body')
 NOSE_Z, TAIL_Z = 2.485, -2.512                                              # the published length, split as the side photograph shows it
+
+
+def end_sheet(side, xs, ys, known):
+    """
+    The nose's (side 1) or the tail's (−1) skin carried on below where the sheet ends (black parts stand there): over y `known` as the
+    sheet runs, under it the sheet's own step back from that height, taken over from where it is known.
+    """
+    x, y = np.meshgrid(xs, ys)
+    z = BASE.seen(x.ravel(), y.ravel(), 'z', side, far=2.9)[:, 2].reshape(x.shape)
+    base = BASE.seen(xs, np.full(len(xs), known), 'z', side, far=2.9)[:, 2]
+    for i, v in enumerate(ys):
+        d = z[i] - base
+        ok = ~np.isnan(d)
+        if not ok.all():
+            d = np.interp(xs, xs[ok], d[ok])
+        z[i] = base + d
+    return mk.woven(np.stack([x, y, z], -1), (0, 0, side))
+
+
+NOSE = end_sheet(1, np.r_[0.0, np.linspace(0.02, 0.74, 37)], np.linspace(0.18, 0.50, 33), 0.310)
+TAIL = end_sheet(-1, np.r_[0.0, np.linspace(0.02, 0.86, 43)], np.linspace(0.18, 0.64, 47), 0.370)
