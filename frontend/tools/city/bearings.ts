@@ -4,7 +4,7 @@
 // a house or in the way of a street that passes below.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { FLOOR, KIND, PART, type Part } from '../../src/game/city/format';
+import { EDGE, FLOOR, KIND, PART, type Part } from '../../src/game/city/format';
 import { cut as cutTiles, thin } from './arcs';
 import { AREA, TILE } from './area';
 import type { Files, Window } from './cover';
@@ -23,6 +23,8 @@ export class Under {
   private readonly parts = new Map<number, { kinds: Uint8Array; built: Uint8Array }>();
   private readonly lattice: Int16Array;
   private readonly lines = new Map<number, number[]>();
+  /** where streets meet */
+  private readonly nodes = new Map<number, number[]>();
   constructor(private readonly files: Files, stock: Stock, private readonly decks: Strips) {
     this.lattice = new Int16Array(new Uint8Array(readFileSync(path.join(stock.work, 'height.bin'))).buffer);
     const line = (l: number[], room: number) => {
@@ -36,7 +38,8 @@ export class Under {
     };
     // (what runs on the ground there: tracks, and the ways across yards that no kerb shows)
     for (const r of stock.rails) if (r.level <= 0) line(r.line, 1.9);
-    for (const e of stock.edges) if (e.level === 0 && e.cls !== 'walk') line(e.line, e.cls === 'lane' ? 1.7 : 2.2);
+    for (const e of stock.edges) if (e.level === 0 && e.cls !== 'walk') line(e.line, Math.max(e.cls === 'lane' ? 1.7 : 2.2, (e.fwd + e.back) * 1.55 + 0.4));
+    for (const e of stock.edges) if (e.level === 0 && e.cls !== 'walk' && e.cls !== 'lane') for (const [x, z] of [[e.line[0], e.line[1]], [e.line.at(-2)!, e.line.at(-1)!]]) (this.nodes.get(this.cell(x, z)) ?? this.nodes.set(this.cell(x, z), []).get(this.cell(x, z))!).push(x, z);
   }
   private cell(x: number, z: number) {
     return Math.floor((z - AREA.z0) / 12) * 4096 + Math.floor((x - AREA.x0) / 12);
@@ -87,13 +90,25 @@ export class Under {
     for (const h of this.decks.at(x, z)) if (h.y > y + 1.5 && h.in > -2.8) best = Math.min(best, h.y - y - 1.5);
     return best;
   }
-  /** room for a column: `w` across and `l` along (dx, dz), under a deck at `y` */
-  free(x: number, z: number, dx: number, dz: number, w: number, l: number, y: number) {
+  /** is a place well away from every junction? */
+  private apart(x: number, z: number) {
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+      const l = this.nodes.get(this.cell(x + a * 12, z + b * 12)) ?? [];
+      for (let i = 0; i < l.length; i += 2) if (Math.hypot(l[i] - x, l[i + 1] - z) < 11) return false;
+    }
+    return true;
+  }
+  /**
+   * room for a column: `w` across and `l` along (dx, dz), under a deck at `y`. `asphalt`: on a carriageway too, where no
+   * lane of any street runs and none can turn (it gets a base there that says so)
+   */
+  free(x: number, z: number, dx: number, dz: number, w: number, l: number, y: number, asphalt = false) {
+    if (asphalt && (this.clear(x, z) < Math.max(w, l) / 2 + 0.9 || !this.apart(x, z))) return false;
     const m = 0.35, a = w / 2 + m, b = l / 2 + m, p = Math.max(2, Math.ceil((2 * a) / 0.5)), q = Math.max(2, Math.ceil((2 * b) / 0.5));
     if (this.clear(x, z) < Math.max(w, l) / 2 + 0.1) return false;
     for (let j = 0; j <= q; j++) for (let i = 0; i <= p; i++) {
       const u = -a + (2 * a * i) / p, v = -b + (2 * b * j) / q, X = x - dz * u + dx * v, Z = z + dx * u + dz * v, k = this.kind(X, Z);
-      if (k === KIND.road || k === KIND.void || this.built(X, Z)) return false;
+      if ((k === KIND.road && !asphalt) || k === KIND.void || this.built(X, Z)) return false;
     }
     const g = this.height(x, z);
     return !this.decks.at(x, z).some((h) => h.y > g + 0.6 && h.y < y - 1.2 && h.in > -a - 0.4);
@@ -110,6 +125,16 @@ export class Pieces {
     if (i < 0 || j < 0 || i >= TX || !this.zone[j * TX + i]) return;
     const part: Part = { t, p: p.map(Math.round), pts: pts.map((v, k) => Math.round((v - (k % 3 === 0 ? AREA.x0 + i * TILE : k % 3 === 1 ? AREA.z0 + j * TILE : 0)) * 100)) };
     this.tile(i, j).parts.push(part);
+    this.count[t] = (this.count[t] ?? 0) + 1;
+  }
+  /** … into every tile its points come near to */
+  spread(t: number, p: number[], pts: number[], near = 16) {
+    const done = new Set<number>();
+    for (let q = 0; q < pts.length; q += 3) for (const [a, b] of [[0, 0], [near, near], [-near, near], [near, -near], [-near, -near]]) {
+      const i = Math.floor((pts[q] + a - AREA.x0) / TILE), j = Math.floor((pts[q + 1] + b - AREA.z0) / TILE);
+      if (i < 0 || j < 0 || i >= TX || !this.zone[j * TX + i] || done.has(j * TX + i)) continue;
+      done.add(j * TX + i), this.tile(i, j).parts.push({ t, p: p.map(Math.round), pts: pts.map((v, k) => Math.round((v - (k % 3 === 0 ? AREA.x0 + i * TILE : k % 3 === 1 ? AREA.z0 + j * TILE : 0)) * 100)) });
+    }
     this.count[t] = (this.count[t] ?? 0) + 1;
   }
   /** a line, thinned where it runs straight and even (`y` of a place), cut at the tiles' sides */
@@ -161,7 +186,8 @@ const SPANS = { best: 32, least: 20, most: 62 };
 /** a ramp is closed with walls where it lies lower over the ground than this (m) */
 export const LOW = 3.2;
 
-export function bearings(stock: Stock, groups: Group[], laid: Map<number, Lattice>, cells: Map<number, Cells[]>, files: Files, { bands, find }: Express, tile: (i: number, j: number) => TileFloors, log: (s: string) => void) {
+export interface Nose { x: number; z: number; dx: number; dz: number; floor: number }
+export function bearings(stock: Stock, groups: Group[], laid: Map<number, Lattice>, cells: Map<number, Cells[]>, files: Files, { bands, find }: Express, noses: readonly Nose[], tiles: Map<number, TileFloors>, tile: (i: number, j: number) => TileFloors, log: (s: string) => void) {
   const { strips, edges } = stock, decks = new Strips(strips.filter((s) => s.t <= FLOOR.rail).map((s) => s.s), 3), ground = new Under(files, stock, decks), out = new Pieces(stock.zone, tile);
   const kindOn = (g: Group, x: number, z: number) => {
     const i = Math.floor((x - AREA.x0) * 2), j = Math.floor((z - AREA.z0) * 2);
@@ -185,12 +211,12 @@ export function bearings(stock: Stock, groups: Group[], laid: Map<number, Lattic
     };
     return { a: -reach(-1), b: reach(1) };
   };
-  const bents = { one: 0, two: 0, none: 0 }, stats: number[] = [];
+  const bents = { one: 0, two: 0, none: 0 }, stats: number[] = [], bare: string[] = [];
 
   // ---- the expressway: columns with their beams, box girders
   for (const g of groups) {
     if (g.t !== FLOOR.viaduct) continue;
-    const l = laid.get(g.id)!, at: Bent[] = [], paint = hash('girder', edges[strips[g.runs[0].strip].s.edge].name || g.id) < 0.5 ? 0 : 1;
+    const l = laid.get(g.id)!, at: Bent[] = [], line = edges[strips[g.runs[0].strip].s.edge].name || String(g.id), paint = hash('girder', line) < 0.5 ? 0 : 1, look = hash('jacket', line) < 0.5 ? 0 : 1;
     const long = (r: Run) => (r.to - r.from) * strips[r.strip].s.at[1].s, list = [...g.runs].sort((p, q) => +edges[strips[p.strip].s.edge].link - +edges[strips[q.strip].s.edge].link || long(q) - long(p) || p.strip - q.strip);
     for (const r of list) {
       const { s } = strips[r.strip], step = s.at[1].s, len = (r.to - r.from) * step, where = (S: number) => place(s, r.from + S / step);
@@ -206,9 +232,7 @@ export function bearings(stock: Stock, groups: Group[], laid: Map<number, Lattic
       const bent = (S: number): { cost: number; put: () => void } | null => {
         const p = where(S), { a, b } = across(g, p.x, p.z, p.dx, p.dz), y = l.at(p.x, p.z), wide = b - a, mid = (a + b) / 2, size = wide > 11 ? TEE.wide + 0.4 : wide > 7.5 ? TEE.wide : 1.6;
         if (wide < 4 || Number.isNaN(y) || y - ground.height(p.x, p.z) < 4.2) return null;
-        const X = (o: number) => p.x - p.dz * o, Z = (o: number) => p.z + p.dx * o, free = (o: number) => ground.free(X(o), Z(o), p.dx, p.dz, size, size, y);
-        const open: number[] = [];
-        for (let o = a - 13; o <= b + 13; o += 0.5) if (free(o)) open.push(o);
+        const X = (o: number) => p.x - p.dz * o, Z = (o: number) => p.z + p.dx * o;
         // the girders lie on the beam where there is the height for both, else it carries the slab between them
         const fits = (from: number, to: number, high: number) => {
           for (let o = from; o <= to; o += 0.5) {
@@ -217,11 +241,18 @@ export function bearings(stock: Stock, groups: Group[], laid: Map<number, Lattic
           }
           return true;
         };
-        let best: { cost: number; from: number; to: number; feet: number[]; high: number } | null = null;
-        const offer = (cost: number, from: number, to: number, feet: number[]) => {
+        type Best = { cost: number; from: number; to: number; feet: number[]; high: number; w: number; l: number };
+        let best: Best | null = null;
+        // a square column, or a slim one, as they stand on narrow medians
+        for (const [w, long, more] of [[size, size, 0], [1.2, 2.6, 2], [size, size, 9]]) {
+        if (more > 8 && best) break;
+        const open: number[] = [];
+        for (let o = a - 13; o <= b + 13; o += 0.5) if (ground.free(X(o), Z(o), p.dx, p.dz, w, long, y, more > 8)) open.push(o);
+        const offer = (price: number, from: number, to: number, feet: number[]) => {
+          const cost = price + more;
           if (best && best.cost <= cost) return;
           const high = fits(from, to, BOX[0]) ? BOX[0] : fits(from, to, 0) ? 0 : -1;
-          if (high >= 0) best = { cost: cost + (high ? 0 : 3), from, to, feet, high };
+          if (high >= 0) best = { cost: cost + (high ? 0 : 3), from, to, feet, high, w, l: long };
         };
         // one column: under the middle, or a little aside of it
         for (const o of open) if (Math.abs(o - mid) < 0.24 * wide + 0.6) offer(Math.abs(o - mid) * 1.2, a + 0.8, b - 0.8, [o]);
@@ -234,14 +265,15 @@ export function bearings(stock: Stock, groups: Group[], laid: Map<number, Lattic
         }
         // one that stands beside it and holds it by its arm
         if (wide < 12) for (const o of open) if (o > a - 2.5 && o < b + 2.5) offer(9 + Math.abs(o - mid), Math.min(a + 0.8, o - size / 2 - 0.2), Math.max(b - 0.8, o + size / 2 + 0.2), [o]);
+        }
         if (!best) return null;
-        const { cost, from, to, feet, high } = best as { cost: number; from: number; to: number; feet: number[]; high: number }, top = (o: number) => l.at(X(Math.min(b - 0.5, Math.max(a + 0.5, o))), Z(Math.min(b - 0.5, Math.max(a + 0.5, o)))) - SLAB - high - 0.02;
+        const { cost, from, to, feet, high, w, l: long } = best as Best, top = (o: number) => l.at(X(Math.min(b - 0.5, Math.max(a + 0.5, o))), Z(Math.min(b - 0.5, Math.max(a + 0.5, o)))) - SLAB - high - 0.02;
         return {
           cost,
           put: () => {
             const h = turn(p.dx, p.dz);
-            for (const o of feet) out.put(PART.pier, [h, 1, size * 10, size * 10], [X(o), Z(o), ground.height(X(o), Z(o)) - 0.3, X(o), Z(o), top(o) - TEE.end + 0.1]);
-            out.put(PART.beam, [TEE.wide * 10, TEE.end * 10, (feet.length > 1 ? 1.8 : TEE.middle) * 10, feet.length > 1 ? 128 : Math.max(0, Math.min(255, ((feet[0] - from) / (to - from)) * 255))], [X(from), Z(from), top(from), X(to), Z(to), top(to)]);
+            for (const o of feet) out.put(PART.pier, [h, 1, w * 10, long * 10, look, ground.kind(X(o), Z(o)) === KIND.road ? 1 : 0], [X(o), Z(o), ground.height(X(o), Z(o)) - 0.3, X(o), Z(o), top(o) - TEE.end + 0.1]);
+            out.put(PART.beam, [TEE.wide * 10, TEE.end * 10, (feet.length > 1 ? 1.8 : TEE.middle) * 10, feet.length > 1 ? 128 : Math.max(0, Math.min(255, ((feet[0] - from) / (to - from)) * 255)), look], [X(from), Z(from), top(from), X(to), Z(to), top(to)]);
             at.push({ x: p.x, z: p.z, dx: p.dx, dz: p.dz, a, b });
             bents[feet.length > 1 ? 'two' : 'one']++;
           },
@@ -273,7 +305,9 @@ export function bearings(stock: Stock, groups: Group[], laid: Map<number, Lattic
             if (best && least < 0.35 * d) break;
           }
           if (!best) {
-            bents.none++;
+            // (a deck that low has walls to the ground, or lies on it)
+            const q = where(from + want);
+            if (q.y - ground.height(q.x, q.z) > 4.2) bents.none++, bare.push(`(${where(from + want).x.toFixed(0)}, ${where(from + want).z.toFixed(0)})`);
             from += SPANS.most;
             continue;
           }
@@ -336,7 +370,7 @@ export function bearings(stock: Stock, groups: Group[], laid: Map<number, Lattic
         pts.push(p.x, p.z, p.y);
       }
       const p = place(s, end ? r.to - Math.min(k, n) : r.from + Math.min(k, n)), w = across(g, p.x, p.z, p.dx, p.dz, 14);
-      out.put(PART.bank, [g.id, (end ? -w.a : w.b) * 10, (end ? w.b : -w.a) * 10, k <= n ? 1 : 0], lean(pts));
+      out.spread(PART.bank, [g.id, (end ? -w.a : w.b) * 10, (end ? w.b : -w.a) * 10, k <= n ? 1 : 0], lean(pts));
     }
     // ---- joints over every second bent
     at.forEach((b, i) => {
@@ -398,7 +432,7 @@ export function bearings(stock: Stock, groups: Group[], laid: Map<number, Lattic
         if (o.high > 2.5) deep = Math.min(deep, Math.max(0.3, o.high - SLAB - o.room));
       }
       if (deep < 0.62 && !rail) continue;
-      const p = where(len / 2), w = rail ? { a: -0.75, b: 0.75 } : across(g, p.x, p.z, p.dx, p.dz, 40), n = rail ? 2 : Math.max(2, Math.round((w.b - w.a) / 2.6)), kind = rail || longest > 16 ? 1 : 2, paint = rail ? 2 + Math.floor(hash('rail', g.id) * 3) : Math.floor(hash('street', g.id) * 6);
+      const p = where(len / 2), w = rail ? { a: -0.75, b: 0.75 } : across(g, p.x, p.z, p.dx, p.dz, 40), n = rail ? 2 : Math.max(2, Math.round((w.b - w.a) / 2.6)), kind = rail || longest > 16 ? 1 : 2, paint = rail ? 2 + Math.floor(hash('rail', g.id) * 3) : 5 + Math.floor(hash('street', g.id) * 6);
       for (let i = 0; i < n; i++) {
         const o = rail ? (i ? 0.75 : -0.75) : w.a + 0.8 + ((w.b - w.a - 1.6) * i) / (n - 1), pts: number[] = [];
         let run = 0;
@@ -429,10 +463,15 @@ export function bearings(stock: Stock, groups: Group[], laid: Map<number, Lattic
     }
   }
 
-  furnish(groups, laid, { bands, find }, ground, out, isOn);
+  furnish(groups, laid, { bands, find }, ground, decks, out, isOn);
+  const panels = closed(stock, groups, laid, { bands, find }, ground, decks, tiles);
+  for (const q of noses) {
+    const l = laid.get(q.floor), y = l ? l.at(q.x, q.z) : ground.height(q.x, q.z);
+    if (!Number.isNaN(y)) out.put(PART.nose, [turn(q.dx, q.dz)], [q.x, q.z, y]);
+  }
   const n = (t: number) => out.count[t] ?? 0;
   stats.sort((a, b) => a - b);
-  log(`the expressway stands on ${bents.one} single columns and ${bents.two} pairs, spans ${stats[0]?.toFixed(0)} … ${stats[stats.length >> 1]?.toFixed(0)} … ${stats.at(-1)?.toFixed(0)} m, ${bents.none} places with nothing free; in all ${n(PART.pier)} columns, ${n(PART.beam)} beams, ${n(PART.girder)} pieces of girders, ${n(PART.joint)} of joints, ${n(PART.barrier)} of barriers, ${n(PART.lamp)} lamps, ${n(PART.bank)} ramps closed with walls`);
+  log(`the expressway stands on ${bents.one} single columns and ${bents.two} pairs, spans ${stats[0]?.toFixed(0)} … ${stats[stats.length >> 1]?.toFixed(0)} … ${stats.at(-1)?.toFixed(0)} m, ${bents.none} places with nothing free (${bare.filter((_, i) => i % Math.ceil(bare.length / 24) === 0).join(' ')}); in all ${n(PART.pier)} columns, ${n(PART.beam)} beams, ${n(PART.girder)} pieces of girders, ${n(PART.joint)} of joints, ${n(PART.barrier)} of barriers, ${n(PART.lamp)} lamps, ${n(PART.bank)} ramps closed with walls, noise panels along ${(panels / 1000).toFixed(1)} km, ${n(PART.nose)} noses`);
 }
 /** is a place nearer to a strip's line than `d`? */
 function nearer({ s }: Strip, x: number, z: number, d: number) {
@@ -445,7 +484,7 @@ function nearer({ s }: Strip, x: number, z: number, d: number) {
 }
 
 /** What stands on the expressway: the barrier between its two directions, the lamps along its edges. */
-function furnish(groups: Group[], laid: Map<number, Lattice>, { bands, find }: Express, ground: Under, out: Pieces, isOn: (g: Group, x: number, z: number) => boolean) {
+function furnish(groups: Group[], laid: Map<number, Lattice>, { bands, find }: Express, ground: Under, decks: Strips, out: Pieces, isOn: (g: Group, x: number, z: number) => boolean) {
   const floorOf = (b: Band, S: number) => (b.strip < 0 ? null : groups.find((g) => g.runs.some((r) => r.strip === b.strip && S >= r.from * b.step - 0.1 && S <= r.to * b.step + 0.1)) ?? null);
   for (const b of bands) {
     const len = lengthTo(b);
@@ -458,11 +497,15 @@ function furnish(groups: Group[], laid: Map<number, Lattice>, { bands, find }: E
     };
     for (let k = 0; k < b.at.length; k++) {
       const S = k * b.step, g = floorOf(b, S), p = b.at[k], [dx, dz] = along(b.at, k);
+      // (only between two that lie side by side: beyond a ramp's lane the main line's own is the barrier)
       let o = 0;
-      for (const h of find.at(p.x, p.z)) {
-        const q = bands[h.n], [ex, ez] = along(q.at, Math.min(q.at.length - 1, Math.round(h.k))), t = on(q, h.k * q.step), side = (t.x - p.x) * -dz + (t.z - p.z) * dx;
-        if (q === b || dx * ex + dz * ez > -0.5 || Math.abs(h.y - b.y[k]) > 0.6 || Math.abs(side) > 13 || Math.abs(side) < 5) continue;
-        if ((!o || Math.abs(side / 2) < Math.abs(o)) && b.n < q.n) o = side / 2;
+      const beside = find.at(p.x, p.z).filter((h) => bands[h.n] !== b && Math.abs(h.y - b.y[k]) < 0.6).map((h) => {
+        const q = bands[h.n], [ex, ez] = along(q.at, Math.min(q.at.length - 1, Math.round(h.k))), t = on(q, h.k * q.step);
+        return { q, side: (t.x - p.x) * -dz + (t.z - p.z) * dx, way: dx * ex + dz * ez };
+      }).filter((h) => Math.abs(h.side) > 1.5);
+      for (const { q, side, way } of beside) {
+        if (way > -0.5 || b.n > q.n || Math.abs(side) > 13 || Math.abs(side) < 5 || beside.some((h) => h.side * side > 0 && Math.abs(h.side) < Math.abs(side) - 0.5)) continue;
+        if (!o || Math.abs(side / 2) < Math.abs(o)) o = side / 2;
       }
       const x = p.x - dz * o, z = p.z + dx * o;
       if (!o || (g ? !isOn(g, x, z) : false) || g !== who) {
@@ -473,6 +516,17 @@ function furnish(groups: Group[], laid: Map<number, Lattice>, { bands, find }: E
       run.push(x, z);
     }
     flush();
+    // ---- on the ground a wall along its outer edges
+    if (b.strip < 0) for (const side of [-1, 1]) {
+      who = null;
+      for (let k = 0; k < b.at.length; k++) {
+        const q = on(b, k * b.step), o = q.c + side * ((b.lanes * q.w) / 2 + 1.1), x = q.x - q.dz * o, z = q.z + q.dx * o;
+        const taken = find.at(x, z).some((h) => bands[h.n] !== b && bands[h.n].row !== b.row && Math.abs(h.y - q.y) < 1.5 && Math.abs(h.off - bands[h.n].c[Math.round(h.k)]) < (bands[h.n].lanes * bands[h.n].w[Math.round(h.k)]) / 2 + 2.4);
+        if (taken || ground.built(x, z) || ground.over(x, z, q.y) < 1.5) flush();
+        else run.push(x, z);
+      }
+      flush();
+    }
     // ---- lamps along the outer edge
     if (b.e.level < 0) continue;
     const outer = (k: number): number => {
@@ -490,6 +544,8 @@ function furnish(groups: Group[], laid: Map<number, Lattice>, { bands, find }: E
       if (g) {
         while (Math.abs(o - edge) < 3 && isOn(g, q.x - q.dz * (o + side * 0.25), q.z + q.dx * (o + side * 0.25))) o += side * 0.25;
         if (Math.abs(o - edge) >= 3) continue;
+        // (where the deck goes on as another floor this is no edge)
+        if (decks.at(q.x - q.dz * (o + side * 1.2), q.z + q.dx * (o + side * 1.2)).some((h) => Math.abs(h.y - q.y) < 1.2 && h.in > 0)) continue;
         o -= side * 0.12;
       } else {
         o += side * 1;
@@ -504,4 +560,82 @@ function furnish(groups: Group[], laid: Map<number, Lattice>, { bands, find }: E
       break;
     }
   }
+}
+
+/** m between two places where it is asked whether houses stand beside the expressway; panels stand at least so far on, and no gap is shorter (places) */
+const EVERY = 8, LEAST = 9, GAP = 7;
+/** How the bridges' edges are closed: per street's bridge by what lies below it, along the expressway noise panels where houses stand beside it. */
+function closed({ strips, edges }: Stock, groups: Group[], laid: Map<number, Lattice>, { bands, find }: Express, ground: Under, decks: Strips, tiles: Map<number, TileFloors>): number {
+  const style = new Map<number, number>(), byId = new Map(groups.map((g) => [g.id, g]));
+  for (const g of groups) if (g.t === FLOOR.street) {
+    let water = 0, rail = 0, all = 0;
+    for (const r of g.runs) for (let k = r.from; k <= r.to; k++) {
+      const p = strips[r.strip].s.at[k], q = ground.kind(p.x, p.z);
+      all++, (water += +(q === KIND.water)), (rail += +(q === KIND.ballast));
+    }
+    style.set(g.id, rail > 0.12 * all ? EDGE.net : water > 0.2 * all || hash('edge', g.id) < 0.35 ? EDGE.railings : EDGE.wall);
+  }
+  // ---- along each way of the expressway: are there houses beside it, on which side
+  const homes = new Map<Band, [Uint8Array, Uint8Array]>(), row = new Map<number, Band[]>();
+  for (const b of bands) if (b.strip >= 0 && b.e.level > 0) (row.get(b.row) ?? row.set(b.row, []).get(b.row)!).push(b);
+  for (const list of row.values()) {
+    list.sort((a, b) => a.s0 - b.s0);
+    const at = list.flatMap((b) => Array.from({ length: Math.floor(lengthTo(b) / EVERY) + 1 }, (_, i) => ({ b, S: i * EVERY })));
+    for (const side of [0, 1] as const) {
+      const o = side ? 1 : -1, on0 = at.map(({ b, S }) => {
+        const k = Math.min(b.at.length - 1, Math.round(S / b.step)), reach = side ? b.R[k] : b.L[k];
+        let n = 0;
+        for (const d of [-3, 0, 3]) for (const u of [4, 7, 10, 13]) {
+          const p = on(b, S + d, o * (reach + u));
+          n += ground.built(p.x, p.z) ? 1 : 0;
+        }
+        return n >= 3 && on(b, S).y - ground.height(on(b, S).x, on(b, S).z) > 4;
+      });
+      // (gaps closed first, then what is left of short pieces taken away)
+      for (const [what, least] of [[false, GAP], [true, LEAST]] as const) for (let i = 0; i < on0.length; ) {
+        let e = i;
+        while (e < on0.length && on0[e] === on0[i]) e++;
+        if (on0[i] === what && e - i < least && (what || (i && e < on0.length))) on0.fill(!what, i, e);
+        i = e;
+      }
+      at.forEach(({ b, S }, i) => ((homes.get(b) ?? homes.set(b, [new Uint8Array(Math.floor(lengthTo(b) / EVERY) + 1), new Uint8Array(Math.floor(lengthTo(b) / EVERY) + 1)]).get(b)!)[side][S / EVERY] = +on0[i]));
+    }
+  }
+  const stands = (x: number, z: number, y: number) => {
+    const h = find.at(x, z).filter((q) => homes.has(bands[q.n]) && Math.abs(q.y - y) < 1.2).sort((p, q) => Math.abs(p.off) - Math.abs(q.off))[0];
+    if (!h) return false;
+    const b = bands[h.n], l = homes.get(b)![h.off > 0 ? 1 : 0];
+    return l[Math.min(l.length - 1, Math.round((h.k * b.step) / EVERY))] === 1;
+  };
+  let panels = 0;
+  for (const t of tiles.values()) for (const f of t.floors) {
+    const g = byId.get(f.id)!, X = AREA.x0 + t.i * TILE, Z = AREA.z0 + t.j * TILE;
+    if (style.get(f.id)) t.parts.push({ t: PART.edge, p: [f.id, style.get(f.id)!], pts: [0, 0, 0] });
+    if (f.t !== FLOOR.viaduct) continue;
+    const l = laid.get(f.id)!, light = hash('lid', edges[strips[g.runs[0].strip].s.edge].name || g.id) < 0.5 ? 1 : 0;
+    for (const b of f.borders) {
+      if ((b.left === KIND.air) === (b.right === KIND.air) || b.left === KIND.void || b.right === KIND.void) continue;
+      // (the deck on its left)
+      const n = b.pts.length / 2, order = Array.from({ length: n + (b.closed ? 1 : 0) }, (_, i) => (b.right === KIND.air ? i % n : (2 * n - 1 - i) % n));
+      let run: number[] = [], long = 0;
+      const flush = () => {
+        if (run.length >= 6 && long > 6) t.parts.push({ t: PART.screen, p: [30, light], pts: lean(run).map((v) => Math.round(v * 100)) }), (panels += long);
+        (run = []), (long = 0);
+      };
+      for (let i = 0; i + 1 < order.length; i++) {
+        const ax = b.pts[2 * order[i]] / 100, az = b.pts[2 * order[i] + 1] / 100, ex = b.pts[2 * order[i + 1]] / 100 - ax, ez = b.pts[2 * order[i + 1] + 1] / 100 - az, L = Math.hypot(ex, ez), m = Math.max(1, Math.ceil(L / 4));
+        for (let k = 0; k < m; k++) {
+          const x0 = ax + (ex * k) / m, z0 = az + (ez * k) / m, x1 = ax + (ex * (k + 1)) / m, z1 = az + (ez * (k + 1)) / m, x = X + (x0 + x1) / 2, z = Z + (z0 + z1) / 2, nx = -ez / (L || 1), nz = ex / (L || 1), y0 = l.at(X + x0, Z + z0), y1 = l.at(X + x1, Z + z1), y = (y0 + y1) / 2;
+          if (Number.isNaN(y) || !stands(x, z, y) || decks.at(x + nx * 0.6, z + nz * 0.6).some((h) => Math.abs(h.y - y) < 0.6 && h.in > 0)) {
+            flush();
+            continue;
+          }
+          if (!run.length) run.push(x0, z0, y0);
+          run.push(x1, z1, y1), (long += L / m);
+        }
+      }
+      flush();
+    }
+  }
+  return panels;
 }

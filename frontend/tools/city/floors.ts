@@ -472,8 +472,8 @@ function make() {
   }
   log(`laid: ${Object.entries(FLOOR).map(([k, t]) => `${k} ${(area[t] ?? 0).toFixed(0)} m²`).join(', ')}`);
   const express = bandsOf(stock, files, (x, z) => inZone(stock.zone, x, z, 60));
-  paintExpressway(stock, groups, express, tile, log);
-  bearings(stock, groups, laid, kinds, files, express, tile, log);
+  const noses = paintExpressway(stock, groups, express, tile, log);
+  bearings(stock, groups, laid, kinds, files, express, noses, tiles, tile, log);
   const out = [...tiles.values()].sort((a, b) => a.j - b.j || a.i - b.i);
   writeFileSync(path.join(work, 'floors.ndjson'), out.map((t) => JSON.stringify(t)).join('\n') + '\n');
   const parts = out.flatMap((t) => t.parts), points = out.reduce((s, t) => s + t.floors.reduce((q, f) => q + f.borders.reduce((r, b) => r + b.pts.length / 2, 0), 0), 0);

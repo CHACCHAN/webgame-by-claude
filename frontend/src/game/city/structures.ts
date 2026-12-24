@@ -1,13 +1,17 @@
 // What closes and holds a tile's floors (`floors.ts`): the sides and undersides of bridges and viaducts with the parapets
 // on them, the walls of cuts, tunnels with their roofs, the abutments where a bridge comes down to the ground (DOM-free:
 // the city's workers). Everything hangs on the rims of the meshes: the edges where a floor, or the ground, ends.
-import { FLOOR, KIND, TILE } from './format';
+import { SCREEN_FOOT, edgeOf, netting, rail, railings } from './bridges';
+import { EDGE, FLOOR, KIND, PART, TILE, type Part } from './format';
 import { Floors, isDeck, type Storey } from './floors';
-import { RAISE, beside, type Mesh2 } from './ground';
-import { STUFF, paint, type Paint, type Solids } from './mesh';
+import type { Mesh2 } from './ground';
+import { STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
+import { rims, runs, sweep, type Rim, type Section } from './rims';
 
 export interface StructureOut {
   solids: Solids;
+  /** what only matters close by: rails, railings, nets */
+  low: Solids;
   /** x0, z0, x1, z1, y0, y1 per wall a vehicle can run into (`NearTile.stops`) */
   stops: number[];
 }
@@ -26,118 +30,8 @@ const CLEAR = 4.9, COVER = 0.35;
 const LEVEL = 0.35, STEP = 0.03;
 /** a parapet's width at its top (m) */
 const BROAD = 0.25;
-/** a rim ends where the height of its next edge is so much another (m) */
-const JUMP = 0.25;
 
-const SIDE = paint('#97948c', STUFF.concrete), UNDER = paint('#85827b', STUFF.concrete), WALL = paint('#a19e95', STUFF.concrete), LINING = paint('#b9b7ae', STUFF.concrete);
-
-/** an edge of a surface: a line of points with the surface on its left, what lies beyond on its right */
-export interface Rim {
-  closed: boolean;
-  x: number[];
-  z: number[];
-  /** the carriageway's height there (m): without what a pavement or the ballast stands above it */
-  y: number[];
-  /** the way outwards at each point, as long as the mitre asks */
-  nx: number[];
-  nz: number[];
-}
-
-/** the lines along which `from` ends at `to` (kinds of ground) */
-export function rims(m: Mesh2, from: (k: number) => boolean, to: (k: number) => boolean): Rim[] {
-  const at = new Map<number, { p: number; q: number; k: number; done: boolean }[]>(), all: { p: number; q: number; k: number; done: boolean }[] = [];
-  let turn = 0;
-  for (let t = 0; t < m.kind.length; t++) {
-    const k = m.kind[t];
-    if (!from(k)) continue;
-    for (let e = 0; e < 3; e++) {
-      const o = beside(m, t, e);
-      if (o < 0 || !to(m.kind[o])) continue;
-      let p = m.tri[3 * t + e], q = m.tri[3 * t + ((e + 1) % 3)];
-      const c = m.tri[3 * t + ((e + 2) % 3)];
-      // (all triangles run the same way round; the surface's side is the left: (dz, −dx))
-      if (!turn) turn = Math.sign((m.x[c] - m.x[p]) * (m.z[q] - m.z[p]) - (m.z[c] - m.z[p]) * (m.x[q] - m.x[p]));
-      if (turn < 0) [p, q] = [q, p];
-      const edge = { p, q, k, done: false };
-      all.push(edge);
-      (at.get(p) ?? at.set(p, []).get(p)!).push(edge);
-    }
-  }
-  const ends = new Set(all.map((e) => e.q)), out: Rim[] = [], base = (p: number, k: number) => (m.y[p] + m.raise(p, k)) / 100 - (k === KIND.ballast ? 0.1 : k === KIND.pavement || k === KIND.island ? RAISE[k] : 0);
-  // (those that begin somewhere first, then the rings)
-  for (const first of [...all.filter((e) => !ends.has(e.p)), ...all]) {
-    if (first.done) continue;
-    const x: number[] = [], z: number[] = [], y: number[] = [];
-    let e = first, last = first;
-    for (;;) {
-      e.done = true;
-      x.push(m.x[e.p] / 100), z.push(m.z[e.p] / 100), y.push(base(e.p, e.k));
-      last = e;
-      // (at a tunnel's mouth the road's edge ends at the foot of what the bank's edge is the top of: two rims)
-      const here = base(e.q, e.k), next = at.get(e.q)?.find((n) => !n.done && Math.abs(base(n.p, n.k) - here) < JUMP);
-      if (!next) break;
-      e = next;
-    }
-    const closed = last.q === first.p && Math.abs(y[0] - base(last.q, last.k)) < JUMP;
-    if (!closed) x.push(m.x[last.q] / 100), z.push(m.z[last.q] / 100), y.push(base(last.q, last.k));
-    out.push(mitred({ closed, x, z, y, nx: [], nz: [] }));
-  }
-  return out;
-}
-
-function mitred(r: Rim): Rim {
-  const n = r.x.length, way = (i: number, j: number): [number, number] | null => {
-    const dx = r.x[j] - r.x[i], dz = r.z[j] - r.z[i], l = Math.hypot(dx, dz);
-    return l > 1e-6 ? [-dz / l, dx / l] : null;
-  };
-  for (let i = 0; i < n; i++) {
-    const a = i > 0 ? way(i - 1, i) : r.closed ? way(n - 1, 0) : null, b = i < n - 1 ? way(i, i + 1) : r.closed ? way(n - 1, 0) : null, u = a ?? b ?? [1, 0], v = b ?? a ?? [1, 0];
-    const x = u[0] + v[0], z = u[1] + v[1], q = Math.hypot(x, z), s = q < 0.3 ? 0 : Math.min(1.5, 2 / q);
-    r.nx.push(s ? (x / q) * s : u[0]), r.nz.push(s ? (z / q) * s : u[1]);
-  }
-  return r;
-}
-
-/** the stretches of a rim on which `of` says the same (edge i runs from point i to the next): what it says, first and last edge */
-function runs<T>(r: Rim, of: (i: number) => T): { what: T; from: number; to: number }[] {
-  const n = r.x.length - (r.closed ? 0 : 1), what = Array.from({ length: n }, (_, i) => of(i)), out: { what: T; from: number; to: number }[] = [];
-  let first = 0;
-  // (a ring begins where it changes, if it does)
-  if (r.closed) while (first < n && what[(first + n - 1) % n] === what[first]) first++;
-  if (first === n) return [{ what: what[0], from: 0, to: n - 1 }];
-  for (let k = 0; k < n; k++) {
-    const i = (first + k) % n, last = out[out.length - 1];
-    if (last && last.what === what[i]) last.to = first + k;
-    else out.push({ what: what[i], from: first + k, to: first + k });
-  }
-  return out;
-}
-
-/** a cross-section: metres outwards from the rim and height (m), from the lower outer side over the top to the inner one */
-type Section = readonly (readonly [number, number])[];
-
-/** Draws a cross-section along a rim's edges `from` … `to`; `caps` closes its ends where they are not the tile's side. */
-function sweep(out: Solids, r: Rim, from: number, to: number, section: (i: number) => Section, c: Paint, caps = false) {
-  const n = r.x.length, at = (i: number) => {
-    const k = i % n;
-    return section(k).map(([o, y]): [number, number, number] => [r.x[k] + r.nx[k] * o, y, r.z[k] + r.nz[k] * o]);
-  };
-  let a = at(from);
-  const cap = (s: [number, number, number][], back: boolean) => {
-    const [x, , z] = s[0];
-    if (!caps || s.length !== 4 || x < 0.02 || z < 0.02 || x > TILE - 0.02 || z > TILE - 0.02) return;
-    if (back) out.quad(s[3], s[0], s[1], s[2], c);
-    else out.quad(s[0], s[3], s[2], s[1], c);
-  };
-  const whole = r.closed && to - from + 1 >= n;
-  if (!whole) cap(a, true);
-  for (let i = from; i <= to; i++) {
-    const b = at(i + 1);
-    for (let k = 0; k + 1 < a.length; k++) out.quad(a[k], b[k], b[k + 1], a[k + 1], c);
-    a = b;
-  }
-  if (!whole) cap(a, false);
-}
+const POST = paint('#8f9a94', STUFF.paint), SIDE = paint('#97948c', STUFF.concrete), UNDER = paint('#85827b', STUFF.concrete), WALL = paint('#a19e95', STUFF.concrete), LINING = paint('#b9b7ae', STUFF.concrete);
 
 const solid = (k: number) => k !== KIND.air && k !== KIND.void, air = (k: number) => k === KIND.air, open = (k: number) => k === KIND.void;
 
@@ -167,8 +61,42 @@ const stop = (o: StructureOut, r: Rim, i: number, off: number, y0: number, y1: n
   if (y1 - y0 > 0.3) o.stops.push(r.x[i] + r.nx[i] * off, r.z[i] + r.nz[i] * off, r.x[j] + r.nx[j] * off, r.z[j] + r.nz[j] * off, y0, y1);
 };
 
-/** `far`: seen from afar only, without the inner sides */
-export function addStructures(o: StructureOut, land: Land, list: readonly Storey[], far = false) {
+/** the foot of a ramp, closed with walls (PART.bank), in metres: the line from the wall across it down to the ground, how far it reaches to either side */
+interface Bank { x: number[]; z: number[]; l: number; r: number; dx: number; dz: number; closed: boolean }
+const banksOf = (parts: readonly Part[], id: number): Bank[] => parts.filter((q) => q.t === PART.bank && q.p[0] === id).map(({ p, pts }) => {
+  const x = pts.filter((_, i) => i % 3 === 0).map((v) => v / 100), z = pts.filter((_, i) => i % 3 === 1).map((v) => v / 100), l = Math.hypot(x[1] - x[0], z[1] - z[0]) || 1;
+  return { x, z, l: p[1] / 10, r: p[2] / 10, dx: (x[1] - x[0]) / l, dz: (z[1] - z[0]) / l, closed: p[3] === 1 };
+});
+/** is a place of a deck's edge in a ramp's foot? */
+const inBank = (b: Bank, x: number, z: number) => {
+  if ((x - b.x[0]) * b.dx + (z - b.z[0]) * b.dz < -0.02) return false;
+  for (let i = 0; i + 1 < b.x.length; i++) {
+    const dx = b.x[i + 1] - b.x[i], dz = b.z[i + 1] - b.z[i], L = Math.hypot(dx, dz) || 1, a = ((x - b.x[i]) * dx + (z - b.z[i]) * dz) / L, o = ((x - b.x[i]) * -dz + (z - b.z[i]) * dx) / L;
+    if (a > (i ? -1 : -0.02) && a < L + (i + 2 === b.x.length ? 4 : 1) && o > -b.l - 1 && o < b.r + 1) return true;
+  }
+  return false;
+};
+/** a rim with a point more where one of its edges passes the line of a wall across */
+function divided(r: Rim, banks: readonly Bank[]): Rim {
+  if (!banks.length) return r;
+  const q: Rim = { closed: r.closed, x: [], z: [], y: [], nx: [], nz: [] }, n = r.x.length;
+  for (let i = 0; i < n; i++) {
+    q.x.push(r.x[i]), q.z.push(r.z[i]), q.y.push(r.y[i]), q.nx.push(r.nx[i]), q.nz.push(r.nz[i]);
+    if (!r.closed && i === n - 1) break;
+    const j = (i + 1) % n, dx = r.x[j] - r.x[i], dz = r.z[j] - r.z[i], L = Math.hypot(dx, dz) || 1, cuts: number[] = [];
+    for (const b of banks) {
+      const s = (r.x[i] - b.x[0]) * b.dx + (r.z[i] - b.z[0]) * b.dz, e = (r.x[j] - b.x[0]) * b.dx + (r.z[j] - b.z[0]) * b.dz;
+      if (s > 0 === e > 0) continue;
+      const t = s / (s - e), o = (r.x[i] + dx * t - b.x[0]) * -b.dz + (r.z[i] + dz * t - b.z[0]) * b.dx;
+      if (t > 0.001 && t < 0.999 && o > -b.l - 1 && o < b.r + 1) cuts.push(t);
+    }
+    for (const t of cuts.sort((a, b) => a - b)) q.x.push(r.x[i] + dx * t), q.z.push(r.z[i] + dz * t), q.y.push(r.y[i] + (r.y[j] - r.y[i]) * t), q.nx.push(-dz / L), q.nz.push(dx / L);
+  }
+  return q;
+}
+
+/** `parts`: what the city's data says of these floors' edges; `far`: seen from afar only, without the inner sides */
+export function addStructures(o: StructureOut, land: Land, list: readonly Storey[], parts: readonly Part[] = [], far = false) {
   const all = new Floors(list), out = o.solids;
   const parapet = (top: number, h: number): Section => [[0, top], [0, top + h], [-BROAD, top + h], [-BROAD, top - 0.05]];
   for (const s of list) {
@@ -190,8 +118,21 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
       sweep(out, r, from, to, (i) => parapet(r.y[i], 1.05), SIDE, true);
       for (let i = from; i <= to; i++) stop(o, r, i % r.x.length, -BROAD, r.y[i % r.x.length] - 0.4, r.y[i % r.x.length] + 1.45);
     }
-    for (const r of rims(s.m, solid, air)) {
-      for (const { what, from, to } of runs(r, beyond(r))) {
+    const banks = t === FLOOR.viaduct ? banksOf(parts, id) : [], style = edgeOf(parts, id);
+    for (const b of banks) {
+      // the wall across a ramp's foot, towards the open side
+      if (!b.closed || b.x[0] < 0 || b.z[0] < 0 || b.x[0] >= TILE || b.z[0] >= TILE) continue;
+      const at = (u: number): [number, number] => [b.x[0] - b.dz * u, b.z[0] + b.dx * u], [lx, lz] = at(-b.l), [rx, rz] = at(b.r), y = all.at(b.x[0], b.z[0], (_, n) => n === id).next().value;
+      if (y === undefined) continue;
+      const foot = Math.min(land.at(lx, lz) ?? y - 4, land.at(rx, rz) ?? y - 4, land.at(b.x[0], b.z[0]) ?? y - 4) - 0.3, v = (x: number, h: number, z: number): V3 => [x, h, z];
+      out.quad(v(lx, foot, lz), v(rx, foot, rz), v(rx, y - 0.9, rz), v(lx, y - 0.9, lz), WALL), o.stops.push(lx, lz, rx, rz, foot, y - 0.9);
+    }
+    for (const rim of rims(s.m, solid, air)) {
+      const r = divided(rim, banks), lies = beyond(r), held = (i: number) => {
+        const e = mid(r, i);
+        return banks.some((b) => inBank(b, e.x, e.z));
+      };
+      for (const { what, from, to } of runs(r, (i) => (lies(i) === 'level' ? 'level' : held(i) ? 'bank' : 'edge'))) {
         if (what === 'level') continue;
         if (t === FLOOR.tunnel) {
           sweep(out, r, from, to, (i) => [[0, roof(r.x[i], r.z[i], r.y[i])], [0, r.y[i] - 0.2]], LINING);
@@ -203,15 +144,21 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
           for (let i = from; i <= to; i++) stop(o, r, i % r.x.length, 0, r.y[i % r.x.length] - 0.4, r.y[i % r.x.length] + 1.2);
           continue;
         }
-        const { thick, wall } = DECK[t];
-        sweep(out, r, from, to, (i) => [[0, r.y[i] - thick], [0, r.y[i]]], SIDE);
+        const { thick, wall } = DECK[t], n = r.x.length, foot = (i: number) => (what === 'bank' ? Math.min(r.y[i] - 0.1, (land.at(r.x[i] + r.nx[i] * 0.4, r.z[i] + r.nz[i] * 0.4) ?? r.y[i] - thick) - 0.3) : r.y[i] - thick);
+        sweep(out, r, from, to, (i) => [[0, foot(i)], [0, r.y[i]]], what === 'bank' ? WALL : SIDE);
         if (far) {
           sweep(out, r, from, to, (i) => [[0, r.y[i]], [0, r.y[i] + wall]], SIDE);
           sweep(out, r, from, to, (i) => [[-BROAD, r.y[i] + wall], [-BROAD, r.y[i]]], SIDE);
           continue;
         }
-        sweep(out, r, from, to, (i) => parapet(r.y[i], wall), SIDE, true);
-        for (let i = from; i <= to; i++) stop(o, r, i % r.x.length, -BROAD, r.y[i % r.x.length] - 0.4, r.y[i % r.x.length] + wall + 0.4);
+        const solidly = t === FLOOR.rail ? wall : style === EDGE.railings ? 0.3 : style === EDGE.net ? 1.05 : SCREEN_FOOT;
+        sweep(out, r, from, to, (i) => parapet(r.y[i], solidly), SIDE, true);
+        if (t !== FLOOR.rail) {
+          if (style === EDGE.railings) railings(o.low, r, from, to, 1.25, POST);
+          else if (style === EDGE.net) netting(o.low, r, from, to, 1.05, 2.6);
+          else rail(o.low, r, from, to, (i) => r.y[i] + solidly, wall - solidly, -BROAD / 2);
+        }
+        for (let i = from; i <= to; i++) stop(o, r, i % n, -BROAD, what === 'bank' ? foot(i % n) : r.y[i % n] - 0.4, r.y[i % n] + wall + 0.4);
       }
     }
   }

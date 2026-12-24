@@ -2,6 +2,7 @@
 // what the city's workers run, and what the tools measure).
 import { RELEASED } from '../release';
 import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, RUN, SHEET, TILE, TREE, type Border, type Prop, type Run, type Sheet, type Tile, type Tops } from './format';
+import { addParts, addPartsFar, joints } from './bridges';
 import { Floors, storeys, type FloorCells } from './floors';
 import { addLandmarks, screened } from './landmarks';
 import { lampDepths, lampSights, tileLight, type TileLight } from './light';
@@ -98,6 +99,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   treeRows(trees, over, things);
   for (const t of trees) street.posts.push(t.x, t.z, STREET_TREES[t.species].stem * t.scale * t.girth, t.species === TREE.shrub ? 0.5 : 2.5);
   put(over);
+  joints(tile.parts, layer, floors);
   // (all that is laid on the ground lies on it now)
   const ground = joined([{ g, layer }, ...floors]);
 
@@ -116,7 +118,8 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     if (planted && r.t === RUN.hedge) azaleas(r, on, seed ^ (i * 104729), things);
     put(on);
   }
-  addStructures(out, { m, at: (x, z) => (land.kind(x, z) === KIND.void ? null : over(x, z)) }, floors);
+  addStructures(out, { m, at: (x, z) => (land.kind(x, z) === KIND.void ? null : over(x, z)) }, floors, tile.parts);
+  addParts(out, street, tile.parts, land.kind, seed, (y) => put(() => y));
   walled(tile.borders, out.stops, lies);
   if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over), put(over);
   let low = Infinity, high = -Infinity;
@@ -273,7 +276,7 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     const floors = storeys(tile, [0, 0], 0, AFAR);
     const kinds = floors.length ? rasterOf(m, h).kinds : null, cell = (v: number) => Math.min(RASTER - 1, Math.max(0, Math.floor((v * RASTER) / TILE)));
     const kind = (x: number, z: number) => (kinds ? kinds[cell(z) * RASTER + cell(x)] & 127 : -1);
-    if (floors.length) addStructures(out, { m, at: (x, z) => (kind(x, z) === KIND.void ? null : h.at(x * 100, z * 100) / 100) }, floors, true);
+    if (floors.length) addStructures(out, { m, at: (x, z) => (kind(x, z) === KIND.void ? null : h.at(x * 100, z * 100) / 100) }, floors, tile.parts, true), addPartsFar(out.solids, tile.parts);
     parts.push({ ground: groundMesh(m, h, true), out, k });
     for (const f of floors) parts.push({ ground: f.g, out: { ...out, walls: new Walls(), solids: new Solids() }, k });
     // (as high as a pavement stands: from afar nobody sees which ground it is)

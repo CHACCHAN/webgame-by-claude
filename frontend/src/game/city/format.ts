@@ -234,9 +234,9 @@ export interface Part {
   pts: number[];
 }
 export const PART = {
-  /** a column from its foot to its head (two points); p = heading (1/256 turns), 0 round or 1 square, its width across the road and along it (dm) */
+  /** a column from its foot to its head (two points); p = heading (1/256 turns), 0 round or 1 square, its width across the road and along it (dm), 0 concrete or 1 in a jacket of steel, 1 = it stands on the asphalt, on a base of its own */
   pier: 0,
-  /** the beam on top of columns, from end to end along its upper edge; p = its width (dm), its depth at the ends and where it is deepest (dm), where that is (0 … 255 along it) */
+  /** the beam on top of columns, from end to end along its upper edge; p = its width (dm), its depth at the ends and where it is deepest (dm), where that is (0 … 255 along it), 0 concrete or 1 steel */
   beam: 1,
   /** a girder along a deck, its line the upper edge; p = 0 steel box, 1 steel plate, 2 concrete, 3 a truss' or trough's side plate, its width and depth (dm), its paint (GIRDER_PAINT) */
   girder: 2,
@@ -270,7 +270,15 @@ export const PART = {
    * lies on the ground; p = the floor's id, how far it reaches left and right of that way (dm), 1 = with the wall across
    */
   bank: 14,
+  /** how a bridge's edges are closed (EDGE); p = the floor's id, which; its point says nothing */
+  edge: 15,
+  /** noise panels on the wall along a viaduct's edge (the deck on the left of the line); p = their height over the road (dm), 1 = the topmost metre lets the light through */
+  screen: 16,
+  /** the drums before the nose of a ramp; p = heading of the traffic that comes towards them */
+  nose: 17,
 } as const;
+/** what closes the edges of a bridge: a wall with a rail on it, railings, a wall with a net on it (over tracks) */
+export const EDGE = { wall: 0, railings: 1, net: 2 } as const;
 
 export interface Tile {
   /** the kind of ground in its middle: what a tile without borders is made of */

@@ -228,6 +228,15 @@ export function groundMaterial(detail: number, planted: boolean): MeshPhysicalNo
       }).ElseIf(mark.equal(MARK.tar), () => {
         const c: N = smoothstep(pu, pu.negate(), abs(u.add(mid.r.sub(0.5).mul(0.03))).sub(shade.mul(0.5))).mul(smoothstep(0.1, 0.03, pu));
         col.assign(mix(col, vec3(0.012, 0.012, 0.013), c.mul(0.9))), rough.assign(mix(rough, float(0.7), c));
+      }).ElseIf(mark.equal(MARK.joint), () => {
+        // the joint between two decks: two steel combs whose teeth reach into each other, set in bands of concrete
+        const seen: N = smoothstep(0.05, 0.015, max(pu, pv)).toVar(), teeth: N = abs(fract(v.div(0.11)).sub(0.5)).mul(4).sub(1).mul(0.055);
+        const steel: N = smoothstep(pu, pu.negate(), abs(u).sub(0.15)).toVar(), gap: N = smoothstep(float(0.012).add(pu), 0.006, abs(u.sub(teeth))).mul(seen).add(float(0.22).mul(float(1).sub(seen))).mul(steel).toVar();
+        const seam: N = smoothstep(float(0.012).add(pu), 0.004, min(abs(abs(u).sub(0.15)), abs(abs(u).sub(0.385)))).mul(smoothstep(0.06, 0.02, pu));
+        col.assign(mix(vec3(0.24, 0.235, 0.222).mul(grit().mul(0.7).add(0.6)).mul(slow.r.mul(0.3).add(0.8)), vec3(0.13, 0.126, 0.12).mul(grit().mul(0.4).add(0.75)), steel));
+        col.mulAssign(float(1).sub(gap.mul(0.9)).mul(float(1).sub(seam.mul(0.6))));
+        rough.assign(mix(float(0.85), float(0.48), steel)), metal.assign(steel.mul(0.7).mul(float(1).sub(gap))), slope.mulAssign(float(1).sub(steel.mul(0.8))), basin.assign(mix(basin, float(0), steel));
+        back.assign(mix(float(0.5), float(0.1), steel));
       });
       if (planted) laid.ElseIf(mark.equal(MARK.pit), () => {
         // a planting strip or a tree's pit: trodden soil, moss where nobody steps; or an iron grate over it: bars with

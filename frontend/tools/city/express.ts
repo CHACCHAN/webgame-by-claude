@@ -175,7 +175,9 @@ interface Look { colour: 0 | 1; width: number; dash?: number[] }
 const WEDGE = { wide: 3.6, long: 34 };
 const EDGE: Look = { colour: 0, width: 0.2 }, LANES: Look = { colour: 0, width: 0.15, dash: DASH }, KEEP: Look = { colour: 1, width: 0.15 }, APART: Look = { colour: 0, width: 0.45, dash: BROAD }, STRIPE: Look = { colour: 0, width: 0.45 };
 
+/** … and gives the places where a ramp parts from the main line for good: there stand the drums, against the traffic (dx, dz) */
 export function paintExpressway(stock: Stock, groups: Group[], { bands, find }: { bands: Band[]; find: Strips }, tile: (i: number, j: number) => TileFloors, log: (s: string) => void) {
+  const noses: { x: number; z: number; dx: number; dz: number; floor: number }[] = [];
   const total: Record<string, number> = {}, TX = (AREA.x1 - AREA.x0) / TILE;
   /** on which floor a band lies, by its metres: [from, to, the floor or 0 = the ground] */
   const floors = (b: Band): [number, number, number][] => {
@@ -272,7 +274,7 @@ export function paintExpressway(stock: Stock, groups: Group[], { bands, find }: 
     // ---- the wedge between it and the one it leaves or joins: stripes from edge to edge until its nose
     if (!list[0].e.link) continue;
     for (const dir of [1, -1]) {
-      let begun = -1;
+      let begun = -1, tip: (typeof noses)[number] | null = null;
       for (let k = 0; k <= M; k++) {
         const m = dir > 0 ? k : M - k, p = at[m], h = find.at(p.x, p.z).filter((o) => bands[o.n].row !== p.b.row && over(bands[o.n], p.b) && Math.abs(o.y - p.y) < ONE).sort((x, y) => Math.abs(x.off) - Math.abs(y.off))[0];
         if (!h) break;
@@ -285,9 +287,13 @@ export function paintExpressway(stock: Stock, groups: Group[], { bands, find }: 
         // (from the ramp's edge back to the main line's, as far as it is wide)
         const f = on(o, q!.k * o.step - way * dir * gap), a = f.c + (side * o.lanes * f.w) / 2, to = new Set([...floorAt(ways, p.S), ...floorAt(floors(o).map(([a, b, floor]) => ({ a, b, floor })), q!.k * o.step)]);
         for (const floor of to) put('wedges', [f.x - f.dz * a, f.z + f.dx * a, x, z], STRIPE, 0, floor, p.b.e.level < 0);
+        if (gap > 2.2) tip = { x: (f.x - f.dz * a + x) / 2, z: (f.z + f.dx * a + z) / 2, dx: p.dx, dz: p.dz, floor: [...to][0] };
       }
+      // (a ramp that leaves, not one that joins)
+      if (dir > 0 && tip) noses.push(tip);
     }
   }
   log(`the expressway: ${row.size} rows of ${bands.length} ways; painted ${Object.entries(total).map(([k, v]) => `${k} ${(v / 1000).toFixed(1)} km`).join(', ')}`);
+  return noses;
 }
 const floorAt = (ways: { a: number; b: number; floor: number }[], S: number) => ways.filter((w) => w.a - 1 <= S && w.b + 1 >= S).map((w) => w.floor);
