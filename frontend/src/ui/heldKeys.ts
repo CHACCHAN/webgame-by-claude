@@ -7,3 +7,9 @@ export function pressedHere() {
   let last = '';
   return (e: { code: string; repeat: boolean }) => (e.repeat ? e.code === last : ((last = e.code), true));
 }
+
+/** `onKeyDown` of a text field that takes the focus by itself: a key held from before writes nothing and sends no form. */
+export function ownKeys() {
+  const here = pressedHere();
+  return (e: { code: string; repeat: boolean; preventDefault: () => void }) => void (here(e) || e.preventDefault());
+}

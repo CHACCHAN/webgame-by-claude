@@ -294,6 +294,28 @@ test('a key held down acts once: one screen further, the pause menu opened and n
   await expect(page.locator('.pause-title')).toBeHidden();
 });
 
+test('the accelerator held over the finish line writes nothing into the name field', async ({ page }) => {
+  await prepare(page);
+  await page.goto('/?autodrive=1&timescale=4');
+  await waitForTitle(page);
+  await race(page, 'hayate');
+  // 60 m before the line
+  await page.evaluate(() => {
+    const g = (window as any).__game;
+    g.hud.splits = g.track.sectorSplits.map((_: number, i: number) => 60_000 + i * 1000);
+    g.player.sim.resetOnTrack(g.track.finishS - 60, 0, 30);
+    g.player.proj.index = -1;
+  });
+  const field = page.locator('.results.in .name-form input');
+  await hold(page, 'KeyW', async () => (await field.count()) > 0);
+  await hold(page, 'KeyW', async () => true);
+  await page.keyboard.up('KeyW');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('');
+  await page.keyboard.type('TK');
+  await expect(field).toHaveValue('TK');
+});
+
 test('course select switches to another mountain and its own rivals', async ({ page }) => {
   const errors = await prepare(page);
   await page.goto('/');
