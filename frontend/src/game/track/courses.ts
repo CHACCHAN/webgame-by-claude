@@ -243,7 +243,7 @@ export const COURSES: Record<CourseId, CourseInfo> = {
     rivals: {} as CourseInfo['rivals'],
     medals: {} as CourseInfo['medals'],
     music: 'bgm_race',
-    art: '/img/keyart.webp',
+    art: '/img/courses/shinjuku.webp',
   },
 };
 
