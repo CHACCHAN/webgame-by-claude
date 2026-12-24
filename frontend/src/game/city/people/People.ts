@@ -5,12 +5,14 @@ import * as THREE from 'three';
 import type { CityFiles } from '../City';
 import type { CityPhysics } from '../CityPhysics';
 import { MODE } from '../traffic/Traffic';
+import type { Things } from '../things/Things';
 import type { TownLife } from '../traffic/TownLife';
 import { PeopleView, loadPeopleFiles, type PeopleFiles } from './PeopleView';
 import { Walkers } from './Walkers';
 import { Closed } from './closed';
 import type { Person } from './gait';
 import { lookOf } from './looks';
+import { standingOf } from './round';
 import type { Ask, Told } from './told';
 
 /** the share of the people there are that a machine shows, by the quality's detail (0 low … 3 ultra): fewer are some of the same */
@@ -150,6 +152,10 @@ export class People {
       }
     }
     aside.end();
+  }
+  /** what stands loosely in the streets: from now on they go round it */
+  goRound(things: Things) {
+    this.walkers.round.standing = standingOf(things);
   }
   /** a horn is sounded at a place */
   horn(x: number, z: number) {

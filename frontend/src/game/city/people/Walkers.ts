@@ -13,12 +13,15 @@ import { roll } from '../traffic/timetable';
 import { Aside, Own, SKIN, type Body, type Footing } from './aside';
 import type { Person } from './gait';
 import { lookOf } from './looks';
+import { Round, type Way } from './round';
 import { DECK, FIELD, FIELDS, MODE, TICKS, type Tick } from './told';
 
 export type { Footing } from './aside';
 
-/** half seconds that are kept of somebody: what is told ahead, and a little of what was; numbers each has */
-const RING = 16, STEP = FIELDS + 1, HEIGHT = FIELDS;
+/** half seconds that are kept of somebody: what is told ahead, and a little of what was; numbers each has: what is told, his height there, how far he goes round something (x, z) */
+const RING = 16, STEP = FIELDS + 3, HEIGHT = FIELDS, ROUND = FIELDS + 1;
+/** m from the eye up to which people go round what stands loosely about */
+const ROUNDS = 90;
 /** m over the last height of somebody that his next one can lie; a bridge is looked for from far above */
 const CLIMB = 1.2, OVER = 60;
 /** m from the eye beyond which who is not in the picture is moved in every fourth frame only; frames over which the next half second is prepared */
@@ -120,9 +123,15 @@ export class Walkers {
   private time = 0;
   private turn = 0;
   private ready = 0;
+  /** what stands loosely in the streets, for whom his way leads through it */
+  readonly round: Round;
+  /** whose half second `way` tells of */
+  private whose = 0;
+  private at = 0;
 
   constructor(private readonly ground: Footing) {
     this.aside = new Aside(ground);
+    this.round = new Round(ground);
   }
 
   /** what the worker says of a half second (they come in order; one that is told again counts) */
@@ -238,9 +247,11 @@ export class Walkers {
     const { told: d, when, pieces: c } = this.tables, s = w.slot * RING, m = s + (k % RING), n = s + ((k + 1) % RING), a = when[m] === k, b = when[n] === k + 1, o = (w.slot * 2 + side) * PIECE;
     if (!a && !b) return false;
     // (somebody of whom only one of the two is told comes or goes where nobody sees him)
-    const p = (a ? m : n) * STEP, q = (b ? n : m) * STEP, x0 = d[p + FIELD.x], z0 = d[p + FIELD.z], x1 = d[q + FIELD.x], z1 = d[q + FIELD.z], h0 = d[p + FIELD.heading], turn = wrap(d[q + FIELD.heading] - h0), v0 = d[p + FIELD.speed] / TICKS, v1 = d[q + FIELD.speed] / TICKS;
-    if (Number.isNaN(d[p + HEIGHT])) d[p + HEIGHT] = this.height(w, x0, z0, d[p + FIELD.mode]);
-    if (Number.isNaN(d[q + HEIGHT])) d[q + HEIGHT] = this.height(w, x1, z1, d[q + FIELD.mode]);
+    const p = (a ? m : n) * STEP, q = (b ? n : m) * STEP, h0 = d[p + FIELD.heading], turn = wrap(d[q + FIELD.heading] - h0), v0 = d[p + FIELD.speed] / TICKS, v1 = d[q + FIELD.speed] / TICKS;
+    let x0 = d[p + FIELD.x], z0 = d[p + FIELD.z], x1 = d[q + FIELD.x], z1 = d[q + FIELD.z];
+    if (Number.isNaN(d[p + HEIGHT])) this.settle(w, p, a ? k : k + 1);
+    if (Number.isNaN(d[q + HEIGHT])) this.settle(w, q, b ? k + 1 : k);
+    (x0 += d[p + ROUND]), (z0 += d[p + ROUND + 1]), (x1 += d[q + ROUND]), (z1 += d[q + ROUND + 1]);
     // ---- a smooth way through both places, at the speeds told
     const s0 = Math.sin(h0) * v0, c0 = Math.cos(h0) * v0, s1 = Math.sin(h0 + turn) * v1, c1 = Math.cos(h0 + turn) * v1;
     (c[o + X] = x0), (c[o + X + 1] = s0), (c[o + X + 2] = 3 * (x1 - x0) - 2 * s0 - s1), (c[o + X + 3] = 2 * (x0 - x1) + s0 + s1);
@@ -252,6 +263,24 @@ export class Walkers {
     c[o + SIGN] = (x1 - x0) * Math.sin(h0 + turn / 2) + (z1 - z0) * Math.cos(h0 + turn / 2) < 0 ? -1 : 1;
     return true;
   }
+  /** what a half second of somebody has besides what is told: his height there, and how far he goes round what stands in his way */
+  private settle(w: Walker, o: number, t: number) {
+    const { told: d } = this.tables, mode = d[o + FIELD.mode];
+    let dx = 0, dz = 0;
+    // (who has just been told of is everywhere yet)
+    if (this.round.standing && mode < DECK && (w.far < ROUNDS || w.far > 1e8)) {
+      (this.whose = w.slot * RING), (this.at = t);
+      const by = this.round.aside(this.way);
+      if (by !== 0) (dx = Math.cos(d[o + FIELD.heading]) * by), (dz = -Math.sin(d[o + FIELD.heading]) * by);
+    }
+    (d[o + ROUND] = dx), (d[o + ROUND + 1] = dz), (d[o + HEIGHT] = this.height(w, d[o + FIELD.x] + dx, d[o + FIELD.z] + dz, mode));
+  }
+  private readonly way: Way = (step, to) => {
+    const { told: d, when } = this.tables, t = this.at + step, r = this.whose + (((t % RING) + RING) % RING), o = r * STEP;
+    if (when[r] !== t) return false;
+    (to.x = d[o + FIELD.x]), (to.z = d[o + FIELD.z]), (to.heading = d[o + FIELD.heading]);
+    return true;
+  };
   private height(w: Walker, x: number, z: number, mode: number) {
     return this.ground.surface(x, z, mode >= DECK ? OVER : Number.isNaN(w.y) ? 1e4 : w.y + CLIMB);
   }

@@ -162,6 +162,7 @@ export class City {
     this.life = new TownLife(files, this.physics, (x, z) => farHeight(far, x, z), quality, () => this.clock());
     this.people = RELEASED.citypeople ? new People(files, this.physics, (x, z) => farHeight(far, x, z), quality) : null;
     this.life.onParked = (stands) => this.things?.parked(stands);
+    if (this.people && this.things) this.people.goRound(this.things);
 
     const group = new THREE.Group();
     group.name = 'city-world';
