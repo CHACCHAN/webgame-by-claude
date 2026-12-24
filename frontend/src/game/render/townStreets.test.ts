@@ -26,7 +26,7 @@ function surface(x: number, z: number) {
 beforeAll(() => {
   terrain = buildTerrain(track, CALDERA);
   streets = buildTownStreets(track, terrain, 2);
-}, 30000);
+});
 
 describe('Kirifuri streets', () => {
   it('keeps garden planting under the views, away from the hardscape and overhead cables', () => {
