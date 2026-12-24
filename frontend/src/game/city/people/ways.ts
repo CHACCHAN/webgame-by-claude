@@ -26,6 +26,8 @@ const FREE = 1, WIDE = 2, OFF = 4, STOP = 99;
 const ALL = 0, KERBED = 1, ROADWAY = 2;
 /** m: how wide a pavement and a quiet carriageway beside it must be for that */
 const OWN = 1.75, BROAD = 5;
+/** samples: how wide a way into a yard may be that the pavement goes on over */
+const DRIVE = 9;
 /** m: the least radius people turn in where there is room */
 const TIGHT = 0.9;
 /** what runs along a line: nothing to walk on, a pavement, the edge of a street in use, a street without traffic */
@@ -211,34 +213,61 @@ export class Ways {
     const { ground, streets, at, x, z, nx, nz } = this, { kinds, busy } = ground, from = at[r], n = at[r + 1] - from, wrap = this.round[r] === 1, rim = 2;
     // by sample and place across: what a step there costs (0: nobody can be there), and FREE | WIDE | OFF
     const cost = new Float32Array(n * K), sort = new Uint8Array(n * K), first = new Int16Array(n).fill(K), last = new Int16Array(n).fill(-1), cells = new Int32Array(K), run = new Uint8Array(K), out: number[] = [];
+    // the edge itself (the line is a smooth one, up to a metre beside it at a corner), and where the pavement behind it ends
+    const edges = new Int8Array(n).fill(-1), paves = new Int8Array(n);
+    let known = paves, px = 0, pz = 0, ux = 0, uz = 0;
+    const kind = (c: number) => {
+      const a = px + ux * (LOW + c * C), b = pz + uz * (LOW + c * C);
+      return a < 0 || b < 0 || a >= SIDE || b >= SIDE ? KIND.void : kinds[Math.floor(b / CELL) * N + Math.floor(a / CELL)];
+    }, stand = (i: number) => ((px = x[from + i]), (pz = z[from + i]), (ux = nx[from + i]), (uz = nz[from + i]));
     for (let i = 0; i < n; i++) {
-      const g = from + i, px = x[g], pz = z[g], ux = nx[g], uz = nz[g], row = i * K;
+      stand(i);
       if (px < rim || pz < rim || px > SIDE - rim || pz > SIDE - rim) continue;
       // (the raster under the ray, as far as it is looked at)
-      let X = px + ux * (LOW + EDGE0 * C), Z = pz + uz * (LOW + EDGE0 * C);
+      let X = px + ux * (LOW + EDGE0 * C), Z = pz + uz * (LOW + EDGE0 * C), e = EDGE0;
       const dx = ux * C, dz = uz * C;
       for (let c = EDGE0; c <= EDGE1; c++, X += dx, Z += dz) cells[c] = X < 0 || Z < 0 || X >= SIDE || Z >= SIDE ? -1 : Math.floor(Z / CELL) * N + Math.floor(X / CELL);
-      // the edge itself (the line is a smooth one, up to a metre beside it at a corner)
-      let e = EDGE0;
       while (e < EDGE1 && (cells[e] < 0 || kinds[cells[e]] === KIND.road || cells[e + 1] < 0 || kinds[cells[e + 1]] === KIND.road)) e++;
       if (e === EDGE1) continue;
-      const kind = (c: number) => {
-        const a = px + ux * (LOW + c * C), b = pz + uz * (LOW + c * C);
-        return a < 0 || b < 0 || a >= SIDE || b >= SIDE ? KIND.void : kinds[Math.floor(b / CELL) * N + Math.floor(a / CELL)];
+      let p = e;
+      for (let k = kind(e); p < K && (k === KIND.pavement || k === KIND.tiled); ) k = kind(++p);
+      (edges[i] = e), (paves[i] = p);
+    }
+    // (over the way into a yard the pavement goes on, although it is tarred there)
+    if (part !== ROADWAY) for (let i = 0; i < n; i++) {
+      const e = edges[i], deep = (d: number) => {
+        for (let k = 1; k <= DRIVE; k++) {
+          const q = wrap ? (((i + d * k) % n) + n) % n : i + d * k;
+          if (q < 0 || q >= n) break;
+          if (edges[q] >= 0 && known[q] >= 4) return known[q];
+        }
+        return 0;
       };
-      // the pavement, and a little of the forecourt behind it
-      let p = e, k = kind(e);
-      while (p < K && (k === KIND.pavement || k === KIND.tiled)) k = kind(++p);
+      if (!i) known = paves.map((p, q) => (edges[q] < 0 ? 0 : p - edges[q]));
+      if (e < 0 || known[i] >= 4) continue;
+      const most = Math.min(deep(1), deep(-1));
+      if (!most) continue;
+      stand(i);
+      let p = e;
+      for (let k = kind(e); p - e < most && (walked(k) || k === KIND.tarred); ) k = kind(++p);
+      paves[i] = Math.max(paves[i], p);
+    }
+    for (let i = 0; i < n; i++) {
+      const g = from + i, row = i * K, e = edges[i];
+      if (e < 0) continue;
+      stand(i);
+      // the pavement, and a little of the forecourt behind it (never of a tarred yard: vehicles stand and turn there)
+      let p = paves[i], k = kind(p);
       const paved = (p - e) * C >= 1;
       let f = p;
-      while (f < K && f - p < 6 && (k === KIND.lot || k === KIND.tarred || k === KIND.gravel)) k = kind(++f);
+      while (f < K && f - p < 6 && (k === KIND.lot || k === KIND.gravel)) k = kind(++f);
       if (f > K) f = K;
       // (not with one foot in a garden)
-      const garden = f < K && k !== BUILT && k !== KIND.lot && k !== KIND.tarred && k !== KIND.gravel, off = f === e && garden ? 0.4 : 0;
-      if (garden && f > e) f--;
+      const garden = f < K && k !== BUILT && k !== KIND.lot && k !== KIND.gravel, off = f === e && garden ? 0.4 : 0;
+      if (garden) f = Math.max(e, f - 2);
       // the carriageway: up to its middle where nobody drives; beside a car that passes there is room for this much
       let w = 0;
-      for (X = px + ux * (LOW + e * C - CELL / 2), Z = pz + uz * (LOW + e * C - CELL / 2); w < 24 && X >= 0 && Z >= 0 && X < SIDE && Z < SIDE && kinds[Math.floor(Z / CELL) * N + Math.floor(X / CELL)] === KIND.road; w++) (X -= ux * CELL), (Z -= uz * CELL);
+      for (let X = px + ux * (LOW + e * C - CELL / 2), Z = pz + uz * (LOW + e * C - CELL / 2); w < 24 && X >= 0 && Z >= 0 && X < SIDE && Z < SIDE && kinds[Math.floor(Z / CELL) * N + Math.floor(X / CELL)] === KIND.road; w++) (X -= ux * CELL), (Z -= uz * CELL);
       const wide = (this.wide[g] = w * CELL), s = this.street[g] < 0 ? null : streets.roads.streets[this.street[g]], mid = Math.min(4.5, wide / 2);
       const edge = Math.min(1.1, Math.max(0.35, (s?.oneway || (s && !s.fwd && !s.back) ? wide / 2 : wide / 4) - 1.15));
       // (a strip of its own for the pavement and for the carriageway)
@@ -434,7 +463,7 @@ export class Ways {
         for (let k = 0; k <= 2 * L && free; k++) {
           const X = px + ((qx - px) * k) / (2 * L) + nx[g] * d * side, Z = pz + ((qz - pz) * k) / (2 * L) + nz[g] * d * side, kind = ground.kindAt(X, Z);
           if (kind === KIND.road && !d) road += 0.5;
-          free = ground.clear(X, Z) > 0.3 && (kind === KIND.road || kind === KIND.pavement || kind === KIND.tiled || kind === KIND.lot || kind === KIND.tarred);
+          free = ground.clear(X, Z) > 0.3 && (kind === KIND.road || walked(kind));
         }
         if (free && side > 0) wide = 2 * d;
       }
@@ -480,7 +509,8 @@ export class Ways {
         let free = L < 16;
         for (let d = 0; d <= L && free; d += 0.4) {
           const X = ax + ((bx - ax) * d) / L, Z = az + ((bz - az) * d) / L, kind = ground.kindAt(X, Z);
-          free = ground.clear(X, Z) > 0.33 && (kind === KIND.road || kind === KIND.pavement || kind === KIND.tiled || kind === KIND.lot || kind === KIND.tarred || kind === KIND.gravel);
+          // (at first it may be the street that ends)
+          free = ground.clear(X, Z) > 0.33 && (walked(kind) || (kind === KIND.road && (d < 1.5 || !ground.inUse(X, Z))));
         }
         if (free) this.links.push({ kind: LINK.end, g: q, h: to, signal: -1, out, ax, az, bx, bz, wide: 1, ka: 0, kb: 0, da: 0, db: 0 });
       }
@@ -521,6 +551,8 @@ export class Ways {
   }
 }
 const NONE = 1e6;
+/** the kinds of ground beside the carriageways people walk on */
+export const walked = (kind: number) => kind === KIND.pavement || kind === KIND.tiled || kind === KIND.lot || kind === KIND.gravel;
 
 /** The cheapest line along a ring through what is free across it, stretch by stretch (`first`, `last`: the places looked at in each row): the place in each row, −1 = a gap. */
 function cheapest(cost: Float32Array, first: Int16Array, last: Int16Array, n: number, wrap: boolean): Int8Array {

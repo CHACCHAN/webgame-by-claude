@@ -4,9 +4,10 @@
 //
 // Whatever decides who is where (`trips.ts`) is made of + − × ÷ and Math.sqrt only, here too: these come out the same
 // to the last bit in every browser, a sine or `Math.hypot` need not.
-import { KIND, LEVEL, PER, PROP, ROAD, RUN, SHEET, SIGN, TILE, fill, type Bar, type Building, type Roads, type Sheet, type Street, type Tile } from '../format';
+import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, TILE, fill, type Bar, type Building, type Roads, type Sheet, type Street, type Tile } from '../format';
 import { CLOSED } from '../traffic/fleet';
 import { along, courseOf, type Spot } from '../traffic/paths';
+import { STEEP } from '../traffic/parking';
 import { roll } from '../traffic/timetable';
 
 /** the raster's cells (m); tiles round the sheet; the window's side in m and in cells */
@@ -157,7 +158,7 @@ export class Ground {
     this.trace(tiles);
     const signs: number[] = [], stops: number[] = [], bars: number[] = [];
     for (const { t, X, Z } of tiles) this.stand(t, X, Z, signs, stops, bars);
-    this.park(streets, signs, stops, bars);
+    this.park(streets, sheet, signs, stops, bars);
     this.sort();
     this.drive(streets);
   }
@@ -290,33 +291,36 @@ export class Ground {
     }
   }
 
-  /** The vehicles left at the kerbs of one-way streets (`traffic/parking.ts`). */
-  private park({ roads }: Streets, signs: number[], stops: number[], bars: number[]) {
-    const { x0, z0 } = this, p: Spot = [0, 0, 0, 1], shut = this.shut();
-    const clear = (list: number[], x: number, z: number, r: number) => {
-      for (let i = 0; i < list.length; i += 2) if ((list[i] - x) ** 2 + (list[i + 1] - z) ** 2 < r * r) return false;
+  /** The vehicles left at the kerbs of one-way streets (`traffic/parking.ts`, which looks at one sheet at a time: here too what lies on another does not count). */
+  private park({ roads }: Streets, sheet: (i: number, j: number) => Sheet | null, signs: number[], stops: number[], bars: number[]) {
+    const { x0, z0 } = this, p: Spot = [0, 0, 0, 1], shut = this.shut(), on = (x: number, z: number) => Math.floor((z + z0) / SHEET) * 4096 + Math.floor((x + x0) / SHEET);
+    const clear = (list: number[], x: number, z: number, r: number, own: number) => {
+      for (let i = 0; i < list.length; i += 2) if ((list[i] - x) ** 2 + (list[i + 1] - z) ** 2 < r * r && on(list[i], list[i + 1]) === own) return false;
       return true;
     };
     for (const [n, s] of roads.streets.entries()) {
       const wide = (s.l + s.r) / 10;
       if (!s.oneway || s.level || s.link || s.cls !== ROAD.street || s.fwd > 1 || wide < KERB.wide) continue;
       if (s.line.every((v, i) => (i % 2 ? v < 10 * z0 || v > 10 * (z0 + SIDE) : v < 10 * x0 || v > 10 * (x0 + SIDE)))) continue;
-      const c = courseOf(s), end = c.length - s.mb / 10 - 9;
-      let free = true;
-      for (let m = 0; m < c.length && free; m += 4) along(c, m, p), (free = clear(signs, p[0] - x0, p[1] - z0, wide / 2 + 3));
-      if (!free) continue;
+      const c = courseOf(s), end = c.length - s.mb / 10 - 9, free = new Map<number, boolean>();
+      const open = (own: number) => {
+        for (let m = 0; m < c.length; m += 4) if ((along(c, m, p), !clear(signs, p[0] - x0, p[1] - z0, wide / 2 + 3, own))) return false;
+        return true;
+      };
       for (let m = s.ma / 10 + 9, k = 0; m < end; m += KERB.step, k++) {
         if (roll(n, k, 0x5e1) >= KERB.oneIn) continue;
         along(c, m, p);
-        const [, , dx, dz] = p, o = s.l / 10 - 0.25 - 0.92, x = p[0] + dz * o - x0, z = p[1] - dx * o - z0;
-        if (x < 3 || z < 3 || x >= SIDE - 3 || z >= SIDE - 3 || !clear(bars, x, z, KERB.cross + 4) || !clear(stops, x, z, KERB.stop + 4) || inClosed(x + x0, z + z0)) continue;
+        const [, , dx, dz] = p, o = s.l / 10 - 0.25 - 0.92, x = p[0] + dz * o - x0, z = p[1] - dx * o - z0, own = on(x, z);
+        if (x < 3 || z < 3 || x >= SIDE - 3 || z >= SIDE - 3 || !clear(bars, x, z, KERB.cross + 4, own) || !clear(stops, x, z, KERB.stop + 4, own) || inClosed(x + x0, z + z0)) continue;
+        if (!free.has(own)) free.set(own, open(own));
+        if (!free.get(own)) continue;
         let ok = true;
-        const at = (a: number, b: number) => this.kindAt(x + dx * a - dz * b, z + dz * a + dx * b);
+        const at = (a: number, b: number) => (on(x + dx * a - dz * b, z + dz * a + dx * b) === own ? this.kindAt(x + dx * a - dz * b, z + dz * a + dx * b) : -1);
         for (let a = -2.8; a <= 2.8 && ok; a += 0.4) {
           for (let b = -0.7; b < 0.92 + KERB.pass && ok; b += 0.45) ok = at(a, b) === KIND.road && !shut(x + dx * a - dz * b, z + dz * a + dx * b);
           for (let b = -1.6; b > -3.2 && ok; b -= 0.5) ok = at(a, b) !== KIND.tarred;
         }
-        if (!ok) continue;
+        if (!ok || !level(sheet, x + x0, z + z0, dx, dz)) continue;
         // (4.7 × 1.9 m: the widest that park there)
         const q = [[2.35, 0.95], [2.35, -0.95], [-2.35, -0.95], [-2.35, 0.95]].map(([a, b]) => [x + dx * a - dz * b, z + dz * a + dx * b]);
         for (let i = 0; i < 4; i++) this.put(BODY.car, q[i][0], q[i][1], q[(i + 1) % 4][0], q[(i + 1) % 4][1], 0.03);
@@ -376,6 +380,10 @@ export class Ground {
   /** KIND or BUILT at a place (m from the window's corner), −1 outside */
   kindAt(x: number, z: number) {
     return x < 0 || z < 0 || x >= SIDE || z >= SIDE ? -1 : this.kinds[Math.floor(z / CELL) * N + Math.floor(x / CELL)];
+  }
+  /** whether the town's traffic drives there */
+  inUse(x: number, z: number) {
+    return x >= 0 && z >= 0 && x < SIDE && z < SIDE && this.busy[Math.floor(z / CELL) * N + Math.floor(x / CELL)] === 1;
   }
   /** How far it is to whatever stands nearest (m, at most `REACH`; less than 0 inside something). `but`: a BODY that does not count. */
   clear(x: number, z: number, but = -1) {
@@ -466,6 +474,23 @@ export class Ground {
       if (t >= t1) break;
     }
   }
+}
+
+/** whether the ground under a vehicle is level enough for it to be left there */
+function level(sheet: (i: number, j: number) => Sheet | null, x: number, z: number, dx: number, dz: number) {
+  const i = Math.floor(x / SHEET), j = Math.floor(z / SHEET), y = sheet(i, j)?.y;
+  if (!y) return false;
+  const h: number[] = [], n = POINTS - 1, land = (x: number, z: number) => {
+    const u = Math.min(n, Math.max(0, x / LATTICE)), v = Math.min(n, Math.max(0, z / LATTICE)), i = Math.min(n - 1, Math.floor(u)), j = Math.min(n - 1, Math.floor(v)), a = u - i, b = v - j, k = j * POINTS + i;
+    return ((y[k] * (1 - a) + y[k + 1] * a) * (1 - b) + (y[k + POINTS] * (1 - a) + y[k + POINTS + 1] * a) * b) / 100;
+  };
+  for (let a = 0; a < 5; a++) for (let b = 0; b < 3; b++) {
+    // (rows of three across it, 1.2 m from each other, and 0.9)
+    const u = -2.4 + 1.2 * a, v = 0.9 - 0.9 * b;
+    h.push(land(x - i * SHEET + dx * u + dz * v, z - j * SHEET + dz * u - dx * v));
+    if ((a && far(h[3 * a + b] - h[3 * a + b - 3], 0) > STEEP * 1.2) || (b && far(h[3 * a + b] - h[3 * a + b - 1], 0) > STEEP * 0.9)) return false;
+  }
+  return true;
 }
 
 function zebra(b: Bar, X: number, Z: number): Zebra {

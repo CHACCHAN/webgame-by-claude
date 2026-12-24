@@ -14,7 +14,7 @@ import { Ground, RIM, SIDE, far, type Streets } from './ground';
 import type { Crowd } from './ease';
 import { hourly, type Places } from './places';
 import { KIND, MODE } from './told';
-import { LINK, SORT, Ways, type Link } from './ways';
+import { LINK, SORT, Ways, walked, type Link } from './ways';
 
 /** s after its slot has begun nobody of a door is under way any more, nor of a place where one stands; how long before its slot such a party is thought of (it has to come there first) */
 export const LONGEST = 720, STAYED = 900, EARLY = 100;
@@ -113,9 +113,24 @@ export class Party {
   source = 0;
   constructor(readonly x0: number, readonly z0: number) {}
 
+  /** The place `d` m along the way, and the way it runs there: put into `out`. */
+  private where(d: number, out: typeof spot) {
+    const { s, n, x, z, left, right, file, on } = this;
+    let a = 0, b = n - 1;
+    while (b - a > 1) {
+      const m = (a + b) >> 1;
+      if (s[m] <= d) a = m;
+      else b = m;
+    }
+    // (turning evenly from place to place; for two beside each other over a longer piece: they swing round a corner)
+    const f = s[b] > s[a] ? Math.min(1, Math.max(0, (d - s[a]) / (s[b] - s[a]))) : 0, w = this.heads > 1 ? 2 : 1, p = Math.max(0, a - w), q = Math.min(n - 1, b + w), p1 = Math.max(0, p + 1), q1 = Math.max(0, q - 1), ux = (x[q1] - x[p]) * (1 - f) + (x[q] - x[p1]) * f, uz = (z[q1] - z[p]) * (1 - f) + (z[q] - z[p1]) * f, m = far(ux, uz) || 1;
+    (out.x = x[a] + (x[b] - x[a]) * f), (out.z = z[a] + (z[b] - z[a]) * f), (out.tx = ux / m), (out.tz = uz / m);
+    (out.left = left[a] + (left[b] - left[a]) * f), (out.right = right[a] + (right[b] - right[a]) * f), (out.file = file[a] + (file[b] - file[a]) * f), (out.on = on[a] && on[a] === on[b] ? on[a] : 0);
+    return out;
+  }
   /** Where its members are at `t` (s of the shared clock), added to `out`: on their ways, nobody yet gives way to anybody. */
   at(t: number, out: Crowd, cx: number, cz: number, r: number) {
-    const { legs, s, n, heads, key, box } = this, T = t - this.start, k7 = legs.length;
+    const { legs, n, heads, key, box } = this, T = t - this.start, k7 = legs.length;
     if (T < 0 || t > this.end || box[0] > cx + r || box[2] < cx - r || box[1] > cz + r || box[3] < cz - r) return;
     let k = 0;
     while (k + 7 < k7 && T >= legs[k + 7]) k += 7;
@@ -127,17 +142,8 @@ export class Party {
       else if (e > lasts - down) (d = d0 + D - (STOP * (lasts - e) * (lasts - e)) / 2), (v = STOP * (lasts - e));
       else (v = pace), (d = d0 + (pace * up) / 2 + pace * (e - up));
     }
-    // the place on the way there
-    let a = 0, b = n - 1;
-    while (b - a > 1) {
-      const m = (a + b) >> 1;
-      if (s[m] <= d) a = m;
-      else b = m;
-    }
-    const f = s[b] > s[a] ? Math.min(1, Math.max(0, (d - s[a]) / (s[b] - s[a]))) : 0, x = this.x[a] + (this.x[b] - this.x[a]) * f, z = this.z[a] + (this.z[b] - this.z[a]) * f;
-    if ((x + this.x0 - cx) ** 2 + (z + this.z0 - cz) ** 2 > r * r) return;
-    // the way it runs, turning evenly from place to place (for two beside each other over a longer piece: they swing round a corner)
-    const w = heads > 1 ? 2 : 1, p = Math.max(0, a - w), q = Math.min(n - 1, b + w), p1 = Math.max(0, p + 1), q1 = Math.max(0, q - 1), ux = (this.x[q1] - this.x[p]) * (1 - f) + (this.x[q] - this.x[p1]) * f, uz = (this.z[q1] - this.z[p]) * (1 - f) + (this.z[q] - this.z[p1]) * f, m = far(ux, uz) || 1, tx = ux / m, tz = uz / m;
+    const here = this.where(d, spot), ox = here.x, oz = here.z, { file, on } = here;
+    if ((ox + this.x0 - cx) ** 2 + (oz + this.z0 - cz) ** 2 > r * r) return;
     // how much it stands (0 … 1), and at which stop: two seconds to gather and to set off again
     let still = 0, i = -1;
     if (stop) (i = k / 7), (still = soft((e - lasts + 1.3) / 2.1));
@@ -146,7 +152,7 @@ export class Party {
       const go = legs[k + 7] - T;
       if (go < 0.8) still = Math.min(still, soft((go + 1.3) / 2.1));
     }
-    const at = i >= 0 ? this.stops[i] : null, file = this.file[a] + (this.file[b] - this.file[a]) * f, left = this.left[a] + (this.left[b] - this.left[a]) * f, right = this.right[a] + (this.right[b] - this.right[a]) * f, on = this.on[a] && this.on[a] === this.on[b] ? this.on[a] : 0;
+    const at = i >= 0 ? this.stops[i] : null;
     for (let h = 0; h < heads; h++) {
       // beside each other (the third and fourth behind them), or in file
       const r = roll(key, 0x90, h), r2 = roll(key, 0x91, h), sway = 0.07 * Math.sin(t * (0.7 + 0.5 * r) + 40 * r2);
@@ -156,8 +162,11 @@ export class Party {
       // (out of the wall, into the wall: as much of him is there as is before it)
       const s = Math.min(d + l - this.deep, this.s[n - 1] - this.deep - d - l), there = Math.min(1, (s + 0.1) / 0.7);
       if (there <= 0) continue;
+      // (who walks behind walks on the way too: round the corner, not across it)
+      if (heads > 1) this.where(d + l * (1 - still), spot);
+      const { x, z, tx, tz, left, right } = spot;
       // (to others the two beside each other are one, and so are those who stand together: its middle and half its breadth)
-      let X = tx * l + tz * o, Z = tz * l - tx * o, head = 0, fx = tx, fz = tz, mx = tx * l, mz = tz * l, half = heads > 1 && (heads !== 3 || h < 2) ? 0.35 * (1 - file) : 0;
+      let X = tz * o, Z = -tx * o, head = 0, fx = tx, fz = tz, mx = 0, mz = 0, half = heads > 1 && (heads !== 3 || h < 2) ? 0.35 * (1 - file) : 0;
       if (at && still) {
         (fx = at.fx), (fz = at.fz);
         let px = 0, pz = 0, qx = 0, qz = 0, wide = 0;
@@ -186,8 +195,8 @@ export class Party {
     }
   }
 }
-/** the kinds of ground people walk on */
-const walked = (k: number) => k === GROUND.road || k === GROUND.pavement || k === GROUND.tiled || k === GROUND.lot || k === GROUND.tarred || k === GROUND.gravel;
+/** a place on a way (`Party.where`) */
+const spot = { x: 0, z: 0, tx: 0, tz: 0, left: 0, right: 0, file: 0, on: 0 };
 const soft = (f: number) => (f <= 0 ? 0 : f >= 1 ? 1 : f * f * (3 - 2 * f));
 const EMPTY = new Float32Array(0), SHORT = new Int16Array(0);
 
@@ -276,7 +285,10 @@ export class Region {
     };
     // (the way out of it: from half a metre before it on)
     const clear = (x: number, z: number, ux: number, uz: number, long: number) => {
-      for (let d = 0.8; d < long; d += 0.4) if (ground.clear(x + ux * d, z + uz * d) < 0.3 || !walked(ground.kindAt(x + ux * d, z + uz * d))) return false;
+      for (let d = 0.8; d < long; d += 0.4) for (let o = -0.45; o < 0.5; o += 0.45) {
+        const k = ground.kindAt(x + ux * d + uz * o, z + uz * d - ux * o);
+        if ((!walked(k) && k !== GROUND.road && d > 1.5) || (!o && (ground.clear(x + ux * d, z + uz * d) < (d > 1.5 ? 0.45 : 0.3) || (!walked(k) && k !== GROUND.road)))) return false;
+      }
       return true;
     };
     for (let r = 0; r < w.twins; r++) for (let g = w.at[r], wait = 2 + 5 * roll(seed, r, 11); g < w.at[r + 1]; g++) {
@@ -639,7 +651,7 @@ export class Region {
     for (const h of holds) {
       const at = s[h.at], far = at - d, arrive = t + far / v + (rest * v) / (2 * START);
       if (h.link) {
-        const c = controllers[h.link.signal >> 1], need = (s[h.over] - at) / v, begins = p.start + arrive, go = stepOff(c, h.link.signal & 1, begins, need + 0.4);
+        const c = controllers[h.link.signal >> 1], need = (s[h.over] - at + (p.heads > 2 ? 0.95 : 0)) / v + 0.6, begins = p.start + arrive, go = stepOff(c, h.link.signal & 1, begins, need + 0.4);
         if (go === begins) continue;
         if (go < 0) return false;
         leg(at, 1);
@@ -703,7 +715,7 @@ export class Region {
       let near = 0;
       for (let i = a; i <= b; i++) {
         const k = ground.kindAt(X[i], Z[i]);
-        if (!walked(k) && !(k === GROUND.island && on[i])) return false;
+        if (!walked(k) && k !== GROUND.road && k !== GROUND.tarred && !(k === GROUND.island && on[i])) return false;
         (away[0] = 0), (away[1] = 0);
         const d = ground.leave(X[i], Z[i], 0.3, away);
         if (d >= 0.29) continue;
