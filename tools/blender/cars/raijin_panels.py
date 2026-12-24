@@ -88,6 +88,14 @@ def beside(z0, z1, at, offs, body=SH, n=120):
     return [body.seen(zz, at(zz) + d, 'x', 1, far=1.3) for d in offs]
 
 
+def flare_rows():
+    """rows along the edge of the band round the rear arch: without them its shine is a row of steps"""
+    a = np.linspace(-1.02, 1.02, 90)
+    z0, y0, _ = S.ARCH_R
+    r = S.FLARE_AT(a)
+    return [SH.seen(z0 + (r + d) * np.sin(a), y0 + (r + d) * np.cos(a), 'x', 1, far=1.3) for d in (0.0135, 0.0090, 0.0030, -0.0030, -0.0090, -0.0135)]
+
+
 STRIP_ROWS = (-0.0260, -0.0190, -0.0130, -0.0085, -0.0040, 0.0010, 0.0060, 0.0120, 0.0190)
 
 
@@ -108,7 +116,7 @@ def door_r(L, holes=()):
     g = L['gap_r']
     k = K.nearest(g, (None, S.STRIP_END, None))
     loop = sk.chain((L['gap_m'], DOOR), (cut(L['sill'], -0.88, -0.21, 2), DOOR), (g[k:][::-1], ARCH), (g[:k + 1][::-1], DOOR), (cut(L['belt'], None, -0.25, 2)[::-1], REST))
-    return pk.panel(SH, DOOR_LONG, loop, holes, creases=[beside(-0.230, -0.880, S.STRIP_Y, STRIP_ROWS)])
+    return pk.panel(SH, DOOR_LONG, loop, holes, creases=[beside(-0.230, -0.880, S.STRIP_Y, STRIP_ROWS), flare_rows()])
 
 
 def skirt(L):
@@ -116,7 +124,7 @@ def skirt(L):
     row = lambda line, d, z0, z1, n: SI.seen(np.linspace(z0, z1, n), line(np.linspace(z0, z1, n)) + d, 'x', 1, far=1.3)
     creases = [[row(S.SILL_CREST, d, 0.780, -0.874, 90) for d in (0.0055, 0.0016, -0.0016)],
                [row(line, d, -0.250, -0.874, 40) for line, d in ((S.SILL_WEDGE, 0.0016), (S.SILL_WEDGE, -0.0016), (S.SILL_BAND, 0.0016), (S.SILL_BAND, -0.0016))]]
-    return pk.panel(SI, SILL_CHART, loop, creases=creases, lmin=0.003)
+    return pk.panel(SI, SILL_CHART, loop, creases=creases, lmin=0.0095)
 
 
 def quarter(L, holes=()):
@@ -132,7 +140,7 @@ def quarter(L, holes=()):
     side = glass[K.nearest(glass, (0.5250, None, -0.9750)):K.nearest(glass, (0.5600, None, -1.5920)) + 6]
     loop = sk.chain((g, DOOR), (side_line(end, SH, smooth=False), GAP), (L['arch_r'], ARCH), (L['tail_joint'], GAP), (L['tail_out'][::-1], GAP), (L['tail_top'][::-1], GAP), (boot[::-1], GAP), (side[::-1], REST),
                     (L['strip'][::-1], REST), (cut(L['screen'], 0.50), REST), (L['foot'], FINE), (L['window'], REST), near=0.03)
-    return pk.panel(SH, SIDE_LONG, loop, holes)
+    return pk.panel(SH, SIDE_LONG, loop, holes, creases=[flare_rows()])
 
 
 def roof(L):

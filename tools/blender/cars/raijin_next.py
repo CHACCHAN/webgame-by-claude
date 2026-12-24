@@ -37,15 +37,15 @@ LOOKS = {
 
 
 def indicator():
-    """the amber field in the headlamp: upright ribs over a mirror that runs with the field, bright round the bulb"""
+    """the amber field in the headlamp: fine upright ribs over a mirror, brighter round the bulb, whose ring shows"""
     U, V = grid_uv(256, 136)
-    a = (U * 24) % 1.0 - 0.5
-    row = np.floor(V * 4 + 0.6 * U)
-    cell = np.random.default_rng(7).uniform(0.70, 1.0, (8, 24))[row.astype(int) % 8, np.minimum((U * 24).astype(int), 23)]
-    glow = 0.62 + 0.38 * np.exp(-((U - 0.62) / 0.30) ** 2 - ((V - 0.62) / 0.35) ** 2)
-    col = rgb('#dd7a12') * (glow * cell * (1 - 0.26 * smooth(0.32, 0.5, np.abs(a))))[..., None]
+    a = (U * 40) % 1.0 - 0.5
+    wave = 0.5 + 0.5 * np.sin(2 * math.pi * (U * 3.1 + V * 1.3)) * np.sin(2 * math.pi * (V * 1.7 - U * 0.8) + 1.0)
+    e = np.hypot((U - 0.60) * 1.88, V - 0.58)
+    glow = 0.60 + 0.16 * wave + 0.34 * np.exp(-(e / 0.30) ** 2) - 0.22 * np.exp(-((e - 0.20) / 0.022) ** 2)
+    col = rgb('#e07c12') * np.clip(glow * (1 - 0.12 * smooth(0.30, 0.5, np.abs(a))), 0, 1.15)[..., None]
     orm = np.stack([np.ones_like(U), np.full_like(U, 0.12), np.full_like(U, 0.15)], -1).astype(np.float32)
-    return np.clip(col, 0, 1).astype(np.float32), 0.12, 0.15, orm, fk._normal((0.25 - a * a) * 0.0014, 0.163 / 256)
+    return np.clip(col, 0, 1).astype(np.float32), 0.12, 0.15, orm, fk._normal((0.25 - a * a) * 0.0006, 0.163 / 256)
 
 
 def pictures(trim):
@@ -56,13 +56,19 @@ def pictures(trim):
 def lamps():
     """what the game lights: the headlamp's fluted bowl (lower half) with the inner lens (upper half); the tail's red field with its round lens and the clear chamber"""
     U, V = grid_uv(256, 256)
+    # the bowl: upright flutes of a mirror; each shows a bright streak at a place of its own, broken once or twice on its way up, and is dark beside it
     x, y = U * 2 - 1, (V - 0.25) * 4
     r = np.hypot(x * 1.05, y)
     rng = np.random.default_rng(31)
-    f = rng.uniform(0.62, 1.0, (6, 14))
-    rib = np.abs((U * 14) % 1.0 - 0.5)
-    step = np.abs((V * 2 * 6) % 1.0 - 0.5)
-    bowl = f[np.minimum((V * 2 * 6).astype(int) % 6, 5), np.minimum((U * 14).astype(int), 13)] * (1 - 0.34 * smooth(0.30, 0.5, rib)) * (1 - 0.18 * smooth(0.40, 0.5, step)) * (0.52 + 0.44 * np.exp(-((r - 0.10) / 0.60) ** 2))
+    n = 17
+    i, a = np.minimum((U * n).astype(int), n - 1), (U * n) % 1.0 - 0.5
+    cut_ = np.sort(rng.uniform(0.12, 0.90, (n, 2)), 1)
+    v = V * 2
+    j = (v > cut_[i, 0]).astype(int) + (v > cut_[i, 1]).astype(int)
+    at, wide, amp, low = rng.uniform(-0.22, 0.22, (n, 3)), rng.uniform(0.16, 0.34, (n, 3)), rng.uniform(0.34, 1.0, (n, 3)), rng.uniform(0.10, 0.34, (n, 3))
+    bowl = low[i, j] + amp[i, j] * 0.72 * np.exp(-((a - at[i, j]) / wide[i, j]) ** 2)
+    bowl = bowl * (1 - 0.45 * smooth(0.42, 0.5, np.abs(a))) * (0.70 + 0.36 * np.exp(-((r - 0.42) / 0.40) ** 2)) * (1 - 0.60 * np.exp(-(r / 0.13) ** 2))
+    x = U * 2 - 1
     y = (V - 0.75) * 4
     r = np.hypot(x, y)
     ball = (0.14 + 0.30 * np.exp(-(x * x * 0.8 + (y - 0.10) ** 2 * 1.2) / 0.35) + 0.46 * np.exp(-((x + 0.38) ** 2 + (y - 0.46) ** 2) / 0.030) + 0.26 * smooth(0.55, 0.86, y) * (1 - smooth(0.86, 0.98, r))) * (1 - 0.65 * smooth(0.86, 1.0, r))

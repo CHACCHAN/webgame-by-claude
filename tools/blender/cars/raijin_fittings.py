@@ -347,12 +347,16 @@ def boot(soup, L):
     put(soup, 'chrome', fk.turn([(0.0155, -0.002), (0.0152, 0.0016), (0.0136, 0.0028), (0.0112, 0.0022), (0.0104, 0.0006)], c, n, 30, deg=35)[:3], 'rear', both=False)
     put(soup, 'c_metal', fk.turn([(0.0104, 0.0006), (0.0094, 0.0014), (0.0, 0.0015)], c, n, 24, deg=35)[:3], 'rear', both=False)
     box(soup, 'satin_black', c + n * 0.0015, (0.0018, 0.0096, 0.0010), 0.0002, group='rear')
+    cap = 0.0262                                                           # (fitkit.letters: capitals come out 0.355 of `height`, hung from its upper edge)
+
     def place(u, v, h):
-        q = behind(np.stack([0.3375 - u, 0.7245 + v], 1))
+        q = behind(np.stack([0.3380 - u, 0.7192 + v + 0.5 * cap * (1 / 0.355 - 1)], 1))
         return q + SH.normal(q) * np.asarray(h)[..., None]
-    put(soup, 'badge', fk.letters('WRX', 0.0290, place, -0.0010, 0.0016, spacing=1.16, shear=0.24, wide=1.28), 'badge', both=False)
-    o = np.array([(0.2830, 0.6900), (0.3930, 0.6900), (0.3930, 0.7025), (0.2830, 0.7025)])
+    put(soup, 'badge', fk.letters('WRX', cap / 0.355, place, -0.0010, 0.0018, spacing=1.06, shear=0.24, wide=1.20), 'badge', both=False)
+    o = np.array([(0.2830, 0.6890), (0.3930, 0.6890), (0.3930, 0.7025), (0.2830, 0.7025)])
     put(soup, 'badge', fk.plaque(SH, BACK, behind(fk.dense(sk.rounded(o, 0.0020, 3), 0.004)), 0.0014, 0.0008, bend=4.0)[:3], 'badge', both=False)
+    o = np.array([(0.2860, 0.6915), (0.3900, 0.6915), (0.3900, 0.7000), (0.2860, 0.7000)])
+    put(soup, 'c_metal', fk.plaque(SH, BACK, behind(fk.dense(sk.rounded(o, 0.0010, 3), 0.004)), 0.0017, 0.0002, bend=4.0)[:3], 'badge', both=False)
 
 
 # the rear wing: one closed loop of a body, from the middle of its foot on the lid outwards, up round the fold into the plate, over the shoulder into the blade
@@ -510,7 +514,7 @@ def bonnet(soup, L):
 
 # ---------------------------------------------------------------------------------------------------- glass
 
-COWL = sk.Curve((0.0, 0.9050), (0.20, 0.8970), (0.35, 0.8850), (0.42, 0.8640), (0.50, 0.8500), (0.6270, 0.8450), (0.7000, 0.8570), (0.7270, 0.8800))      # where the black cowl ends on the windscreen: its z over x
+COWL = sk.Curve((0.0, 0.9060), (0.15, 0.9025), (0.30, 0.8920), (0.45, 0.8740), (0.58, 0.8560), (0.6600, 0.8500), (0.7000, 0.8570), (0.7270, 0.8800))      # where the black cowl ends on the windscreen: its z over x
 YB = sk.Curve(*S.BELT_LINE[2:])                                             # the doors' upper edge: y over z
 RAIL = 0.0240                                                              # how much of the windows' opening the black rubber along the roof takes
 B_FRONT, B_REAR = [(1.3500, -0.3180), (1.3300, -0.3130), (1.2000, -0.2860), (1.0700, -0.2570), (0.9550, -0.2300), (0.9200, -0.2220)], [(1.3500, -0.3480), (1.3300, -0.3450), (1.2000, -0.3270), (1.0700, -0.3100), (0.9550, -0.2950), (0.9200, -0.2905)]      # the black pillar between the doors: (y, z)
@@ -549,6 +553,12 @@ def screens(soup, L):
     yb = np.minimum(yf - 0.0240, y1 - 0.0060)
     rows = [row(yb - 0.0100, zf + 0.030), row(yb - 0.0030, zf + 0.004), row(yb + 0.25 * (y1 - yb), zf + 0.45 * (z1 - zf)), row(y1 - 0.0040, z1 + 0.0180), row(y1 + 0.0006, z1 + 0.0050), row(y1 + 0.0010, z1 - 0.0030)]
     put(soup, 'trim_plastic', fk.facing(pk.loft(np.array(rows), closed=False, deg=40), (0, 1, 0)), 'seals', both=False)
+    def on_tray(x, k):
+        """a point of the tray's broad face: k 0 at its front, 1 where it meets the glass"""
+        i = lambda r: np.stack([np.interp(x, xs, rows[r][:, c]) for c in (0, 1, 2)], -1)
+        return i(2) * (1 - np.asarray(k)[..., None]) + i(3) * np.asarray(k)[..., None]
+    for x0, x1 in ((-0.600, -0.330), (-0.270, -0.030), (0.030, 0.270), (0.330, 0.600)):      # the air inlet: fields of slots
+        put(soup, 'mesh', fk.tiled(x0, x1, 0.0, 0.0880, (0.088, 0.088), lambda u, v: on_tray(u, 0.14 + 0.66 * v / 0.0880) + [0, 0.0016, 0], (0, 1, 0)), 'seals', both=False)
     q = sk.resample(from_middle(br), 0.03)
     q = np.vstack([q[::-1] * [-1, 1, 1], q[1:]])
     put(soup, 'rubber_seal', fk.facing(pk.loft(np.array([q + [0, -0.0035, 0.0040], q + [0, -0.0200, 0.0060], q + [0, -0.0420, 0.0160]]), False, deg=60), (0, 0, -1)), 'seals', both=False)

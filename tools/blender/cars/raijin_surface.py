@@ -152,7 +152,7 @@ def house(x, y, z):
     return smax(smax(f, z - 1.06, 0.010), -1.70 - z, 0.010)
 
 
-BELT = Curve((-1.35, 0.990), (-1.17, 0.985), (-0.95, 0.973), (-0.70, 0.963), (-0.48, 0.954), (-0.27, 0.946), (0.0, 0.937), (0.28, 0.922), (0.50, 0.912), (0.75, 0.900), (0.95, 0.900))        # under the side windows
+BELT = Curve((-1.80, 0.952), (-1.60, 0.962), (-1.40, 0.976), (-1.17, 0.985), (-0.95, 0.973), (-0.70, 0.963), (-0.48, 0.954), (-0.27, 0.946), (0.0, 0.937), (0.28, 0.922), (0.50, 0.912), (0.75, 0.900), (0.95, 0.900))        # under the side windows
 
 
 FOLD_IN = Curve((2.10, 0.392), (2.02, 0.380), (1.90, 0.369), (1.75, 0.368), (1.62, 0.376), (1.50, 0.392), (1.35, 0.402), (1.20, 0.407), (1.05, 0.410), (0.80, 0.412))       # the bonnet's raised middle: the crisp fold of its edge …
@@ -169,7 +169,8 @@ def bulge(x, z):
 
 def deck(x, z):
     """the top of the body without the cabin: the bonnet, the belt under the cabin, the boot"""
-    f, b = ramp(0.60, 0.90, z), ramp(-1.12, -1.42, z)
+    o = ramp(0.48, 0.70, x)                                                 # beside the rear window the shoulder runs on level: the boot's own height begins behind it
+    f, b = ramp(0.60, 0.90, z), ramp(-1.12 - 0.16 * o, -1.42 - 0.36 * o, z)
     return (BONNET(z, x) + bulge(x, z)) * f + BOOT(z, x) * b + (1 - f - b) * (BELT(z) + 0.002)
 
 
