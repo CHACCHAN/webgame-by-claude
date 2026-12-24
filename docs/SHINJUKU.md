@@ -47,8 +47,8 @@ machine, and one of them at a time (`CITY_WORKERS=5` does the same for the step 
 | `extract`, `dem`, `bridges` | the survey's objects as plain JSON lines in the game's metres; the elevation tiles → a 2.5 m grid; the 48 surveyed bridges' heights, thickness and piers |
 | `ground` | the street network (`network.json`, from `network.ts`) and the kind of ground (`KIND`) of every 25 cm from the surveyed road surfaces, lots, parks, water; the kerbs' and pavements' edges laid as straight runs through the survey's bumps (`edges.ts` → `share.bin`, `all.bin`: how much of a cell lies on the road's side) |
 | `levels` | a height for every street and track along its line, on the ground and off it, solved over the whole network (`solve.ts`): smooth along, equal where they meet, with the clearance a bridge needs → `profiles.json`; what is off the ground as strips with a height and a width (`spans.ts`) → `spans.json` |
-| `surface` | what lies under bridges, what is open over an underpass; tidies the edges |
-| `land` | the ground's heights on the 2 m lattice (`height.bin`), and where it steps instead of sloping: retaining walls, river walls, abutments, the tops of walls between two streets side by side (`walls.bin`); the underpasses (`under.json`) |
+| `surface` | what lies under bridges, what is open over an underpass; tidies the edges and gives crumbs and slivers (a yard under 1.5 m wide between a road and tracks, a dozen cells of anything) to what lies round them |
+| `land` | the ground's heights on the 2 m lattice (`height.bin`), and where it steps instead of sloping: retaining walls, river walls, abutments, the tops of walls between two streets side by side (`walls.bin`); the underpasses (`under.json`); the elevation model made sharp at the tunnels' mouths (`sharp` → `model.f32`); car parks and other open yards evened (`yards.ts`), what stays steep in them as planted banks (`banks.bin`) |
 | `tiles` | the borders between the kinds as polylines, per tile of 128 m; whose the ground round the buildings is and what covers it (`parcels.ts`: no open data has the parcels, so what lies straight before a front down to the street is that building's, and a gap is halved) |
 | `houses` | outlines, storeys, uses, which walls look on which street, surveyed roofs, the skyline |
 | `roads` | the network: lanes, edges, junctions, signals' controllers, stop lines, turn arrows; `deckways.json` |
@@ -152,8 +152,11 @@ lying in the same mesh. So there is no second kind of asphalt, kerb or paint, an
 - A wheel asks for the highest surface that is not over it: `physics.surface(x, z, from)`, `from` = as high as it can be.
   `heightAt` is the ground alone. Whoever puts something on a street asks with the street's own height (`Street.y`: for
   bridges and underpasses, every ~4 m; none on the ground).
-- What the survey has no surface for stays closed: the mouths of underpasses that lead out of the ward or into car parks,
-  山手トンネル's ramps, 新宿西口's 4号街路. A bridge's end with nothing beyond it gets a parapet across.
+- Which streets under the ground can be driven is a list by hand (`UNDERPASS` in `network.ts`: 新宿御苑トンネル, 諏訪通り,
+  新目白通り, 中央通り from the station's west pit to 都庁 (`CHUO`; the pit's own roadway is painted by `PIT`), 甲州街道 under
+  山手通り, 明治通り's bypass …). `STRAIGHT`: those that go on level into a hill or under a street. What is not on it stays
+  closed: the mouths that lead out of the ward or into car parks, 山手トンネル's ramps, 千駄ヶ谷's two low guards. A bridge's
+  end with nothing beyond it gets a parapet across.
 - What stands on a floor and under it is worked out with the floors (`tools/city/bearings.ts`) and travels as numbers, a
   *part* each (`PART` in `format.ts`: what, its measures, its points); `bridges.ts` draws the parts near by, as plain bodies
   afar. A lamp or a sign on a deck is a part too, not a `Prop`: it stands on that deck's own lattice.
@@ -185,7 +188,9 @@ held above it. Walls and ceiling are `STUFF.lining`: instead of a colour a point
 the model has the land lower than a tunnel's roof it is raised to it (`lidded` in `land.ts`).
 - **Light**: rows of lights along both sides under the ceiling, a lamp of the town's lamp field every 12 m for them. They
   burn by day too (`INDOOR` in `City.ts`), and light nothing over the ceiling (`hall` in `lampFieldNode.ts`: the street
-  above lies two metres over them). What has its sky from the game's environment map asks `cityOpen(P)` (0 in a tunnel).
+  above lies two metres over them). A hall is as wide as its floor, not as its way (`rowAt`: how far the floor reaches to
+  either side; where two ways run into one hall the first of them has the lights): light, fittings and the roof that keeps
+  the rain off all go by that width, and `cityTunnels.test.ts` finds floor outside every hall. What has its sky from the game's environment map asks `cityOpen(P)` (0 in a tunnel).
 - No rain falls in them (`City.onCovers` → `Rain.setCovers`), and by day the eye gets used to them (`CityPhysics.indoors`).
 - **Closed ends** (`PART.closed`): a street that runs up to a way under the ground nobody can drive ends at a frame with its
   shutter down, one at grade at a row of barriers, both with the sign 車両通行止め.
@@ -207,7 +212,13 @@ piece), near by the rails' heads stand out as bodies.
 
 **The rivers** (`src/game/city/banks.ts`). 神田川 and 妙正寺川 run in channels some five metres deep. Along the top of their
 walls stands a kerb of concrete with railings on it that holds a vehicle, wherever the water lies more than 1.4 m under
-the bank; it is open where a bridge comes in at the bank's height and goes on under one that passes high over it.
+the bank; it is open where a bridge comes in at the bank's height and goes on under one that passes high over it. The same
+kerb stands where a street runs along the top of any other wall of more than 1.4 m, over yards or over tracks, unless a
+house stands at its foot.
+
+**Open yards.** The elevation model has heaps under parked cars and where houses have gone since. `land.ts` lays every open
+yard anew (`evened`): it keeps the way the yard slopes and loses its swellings; the ground may lie up to 4 m off the model
+there. Where a yard has two levels the wall between them stays as a planted bank.
 
 **Light.** 255 street lamps at a time are in the lamp field (`lamps.ts`; the nearest, each with a small depth map so that
 houses throw shadows, and a list of the cells it can see). Its grid is the town's own: 256 × 256 cells of 4 m round the
@@ -216,7 +227,9 @@ crossed the junctions: the lamp a cell had no room for gave it hardly any light,
 some ten times as much of a lamp ahead at the eye as it scatters. The light of shop fronts and signs on the street and
 what a house takes of the sky are worked out per tile in the worker (`light.ts`) and read from the light atlas
 (`CityLight.ts`, `render/cityLight.ts`). No light is ever added to the scene for the city (AGENTS.md, "What makes the
-picture stand still").
+picture stand still"). An upright face of the ground (a kerb, a wall) with its back to the lamps gets a share of the light
+the lit street before it sends back (`userData.lampBack`, set in `groundMaterial`): without it a kerb seen against the lamps
+was black.
 Where the lamps stand is `tools/city/props.ts`'s: along every street by its class, and as Tokyo lights its big ones: at
 every corner of a signalled junction of streets of class `tertiary` and up a tall strong lamp (`PROP.lamp`, p 4) whose arm
 points to the middle, and nowhere on a street of class `secondary` and up more than 23 m to the next lamp. (With the
