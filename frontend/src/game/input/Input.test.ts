@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyInput } from '../vehicle/VehicleSim';
-import { InputManager, noTouch } from './Input';
+import { emptyHands, InputManager, noTouch } from './Input';
 
 /** The window as the input manager uses it: what listens to the keys. */
 function hands() {
@@ -82,5 +82,18 @@ describe('gamepads', () => {
     input.touch = { ...noTouch(), active: true };
     push(0, RT, 0.5);
     expect(run(0.5).throttle).toBe(0.5);
+  });
+
+  it('drives a tank with its left stick alone, and aims with its right one alone', () => {
+    const { input, run } = hands();
+    pads[0] = pad(0);
+    input.gunMode = true;
+    pads[0].axes = [0, -1, 0, 0];
+    expect(run(0.5).throttle).toBe(1);
+    const other = hands();
+    other.input.gunMode = true;
+    pads[0].axes = [0, 0, 1, 0];
+    other.run(0.5);
+    expect(other.input.pollGun(1 / 60, emptyHands()).dx).toBeGreaterThan(0);
   });
 });

@@ -234,7 +234,9 @@ export class InputManager {
       const dead = 0.12;
       const steer = Math.abs(sx) < dead ? 0 : Math.sign(sx) * ((Math.abs(sx) - dead) / (1 - dead)) ** 1.4;
       const rt = pad.buttons[7]?.value ?? 0, lt = pad.buttons[6]?.value ?? 0;
-      const usingPad = Math.abs(steer) > 0.02 || rt > 0.05 || lt > 0.05 || buttons.some(Boolean);
+      // (a tank is driven with the left stick up and down, and aimed with the right one)
+      const sticks = this.gunMode && [1, 2, 3].some((k) => Math.abs(pad.axes[k] ?? 0) > 0.15);
+      const usingPad = Math.abs(steer) > 0.02 || rt > 0.05 || lt > 0.05 || sticks || buttons.some(Boolean);
       if (usingPad) this.lastDevice = 'gamepad';
       if (this.lastDevice === 'gamepad') {
         out.steer = steer;
