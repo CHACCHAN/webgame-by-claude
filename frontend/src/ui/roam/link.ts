@@ -101,6 +101,12 @@ export async function takeOn() {
   if (asked && (await roam.answer(true))) flashed({ ...asked, to: asked.to.map((t) => (t.id === selfId ? { ...t, accept: true } : t)) });
 }
 
+/** 対戦をリタイアする: said once the server has it. Until then, and when it cannot be reached, the battle goes on. */
+export async function giveUp() {
+  closePanel();
+  if (await roam.retire()) tell('news', '対戦をリタイアしました');
+}
+
 function settled(c: RoamChallenge, self: number | null) {
   const audio = gameHolder.game?.audio, mine = c.from === self, asker = nameOf(c.from)?.name ?? '相手';
   flashed(c);

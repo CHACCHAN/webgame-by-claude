@@ -498,10 +498,10 @@ export class RoamSession {
     return !!id && (await this.idle()) && this.view.asking?.id === id && this.act((p, code) => this.io.api.withdraw(p, code, id));
   }
 
-  /** Gives the battle up. */
-  retire() {
-    const b = this.view.battle;
-    return b && underWay(b, this.view.selfId) ? this.act((p, code) => this.io.api.retire(p, code, b.id)) : Promise.resolve(false);
+  /** Gives the battle up. False: it goes on (`view.error` says why), or was over already. */
+  async retire() {
+    const id = this.view.battle?.id, on = () => !!this.view.battle && this.view.battle.id === id && underWay(this.view.battle, this.view.selfId);
+    return on() && (await this.idle()) && on() && this.act((p, code) => this.io.api.retire(p, code, id!));
   }
 
   /**

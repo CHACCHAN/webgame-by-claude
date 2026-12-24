@@ -19,6 +19,8 @@ const at = vi.hoisted(() => {
     hold: (name: string) => new Promise<void>((r) => gates.set(name, r)),
     release: (name: string) => (gates.get(name)?.(), gates.delete(name)),
     held: new Set<string>(),
+    /** what the town's server does not do */
+    refused: new Set<string>(),
     game: null as unknown,
     /** what the page is told of the town (`onRoam`) */
     hear: (_: RoamEvent) => {},
@@ -43,7 +45,7 @@ vi.mock('../../../store/online', () => ({
 }));
 vi.mock('../../../store/roam', () => ({
   useRoam: { getState: () => at.view, subscribe: () => {} },
-  roam: new Proxy({ clock: { toLocal: (x: number) => x } } as Record<string, unknown>, { get: (o, k: string) => o[k] ?? (async (what: unknown) => (at.log.push(`${k} ${JSON.stringify(what) ?? ''}`.trim()), true)) }),
+  roam: new Proxy({ clock: { toLocal: (x: number) => x } } as Record<string, unknown>, { get: (o, k: string) => o[k] ?? (async (what: unknown) => (at.log.push(`${k} ${JSON.stringify(what) ?? ''}`.trim()), !at.refused.has(k))) }),
   roamNet: {}, roamServerNow: () => 0, onRoam: (f: (e: RoamEvent) => void) => void (at.hear = f),
   enterRoam: async (seat: { car_id: string }) => void at.log.push(`into the town with ${seat.car_id}`),
   leaveRoam: () => void at.log.push('out of the town'),
@@ -61,6 +63,7 @@ link.wireRoam({ roamMemory: {}, on() {}, tune() {} } as unknown as Game);
 beforeEach(() => {
   at.log.length = 0;
   at.held.clear();
+  at.refused.clear();
   at.view = { asking: null, asked: null, battle: null, members: [] };
   at.room = at.back = null;
   at.game = {
@@ -70,7 +73,7 @@ beforeEach(() => {
     startRoam: ({ carId }: { carId: string }) => void at.log.push(`drives ${carId}`),
   };
   useApp.getState().set({ carId: 'hayate', carColor: null, busy: null });
-  useRoamUi.setState({ panel: 'none', inside: false, driven: null, name: null });
+  useRoamUi.setState({ panel: 'none', inside: false, driven: null, name: null, feed: [] });
 });
 
 describe('out onto the street', () => {
@@ -129,6 +132,22 @@ describe('a battle that begins', () => {
     expect(screen()).toBe('roam');
     expect(at.log).toEqual(['update {"accepts":false}', 'update {"car_id":"r34","color":null,"accepts":true}', 'drives r34']);
     expect(useApp.getState().carId).toBe('r34');
+  });
+});
+
+describe('a battle given up', () => {
+  it('is said once the server has it, and not when it has not', async () => {
+    const said = () => useRoamUi.getState().feed.map((l) => l.text);
+    useRoamUi.setState({ panel: 'menu' });
+    at.refused.add('retire');
+    void link.giveUp();
+    await settle();
+    expect([useRoamUi.getState().panel, said()]).toEqual(['none', []]);
+    at.refused.clear();
+    void link.giveUp();
+    await settle();
+    expect(at.log).toEqual(['retire', 'retire']);
+    expect(said()).toEqual(['対戦をリタイアしました']);
   });
 });
 

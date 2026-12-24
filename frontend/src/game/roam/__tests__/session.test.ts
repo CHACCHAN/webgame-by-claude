@@ -524,6 +524,27 @@ describe('asking for a battle', () => {
     expect(s.world(b.view.code!)!.challenges.at(-1)!.status).toBe('refused');
   });
 
+  it('can be given up also while an answer to something before is still on its way', async () => {
+    const { time, s, players: [a, b] } = await street(2);
+    void a.session.ask(sprint(2));
+    await time.run(100);
+    void b.session.answer(true);
+    await time.run(100);
+    s.lag.answer = 1000;
+    void b.session.update({ accepts: false });
+    const up = b.session.retire();
+    await time.run(2500);
+    expect(await up).toBe(true);
+    expect(s.world(b.view.code!)!.battles[0].racers.map((r) => r.retired)).toEqual([false, true]);
+    // (not twice, and not without a server)
+    expect(await b.session.retire()).toBe(false);
+    s.down = true;
+    const lost = a.session.retire();
+    await time.run(2500);
+    expect(await lost).toBe(false);
+    expect(a.view.battle!.racers[0].retired).toBe(false);
+  });
+
   it('tells of each answer when several are asked', async () => {
     const { time, players: [a, b, c] } = await street(3);
     void a.session.ask(sprint(2, 3));
