@@ -1,7 +1,8 @@
 // Pictures of the free mode's town from where you say, on the GPU, and what it costs there.
 //   URL=http://127.0.0.1:4173/ TOD=night,dawn VIEWS=<JSON or @file> node tools/city-look.cjs <out dir>
 // A view is [label, [x, up, z], [x, up, z], optional {car: [x, z, heading], on: 'road' | 'walk'}]: from, at, metres from
-// the town's origin (+x east, +z south), `up` over the ground there. With `on` the eye goes to the nearest open place of
+// the town's origin (+x east, +z south), `up` over the ground there, in quotes ("32.5") over the sea: on a bridge, in a
+// tunnel. With `on` the eye goes to the nearest open place of
 // that kind of ground. With `car` the vehicle is put there first (else it stands where it was). Env: QUALITY (ultra), W / H (1600×900), CAR (r34), COLOR, SET (JSON merged into the settings), QUERY
 // ('?webgl=1'), ONLY (labels), COST=1 (frame time per view), PASSES=<seconds> (GPU time per pass and view, WebGPU), TRY (JSON [[name, js], …]: another picture of each view
 // after each piece of code, with `g` the game and `t` = `g.city.tune`), PICK='x,y x,y' (what stands at these pixels: the
@@ -63,7 +64,7 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
     for (const [label, from, at, opt = {}] of VIEWS) {
       if (ONLY && !ONLY.includes(label)) continue;
       const info = await page.evaluate(async ([f, a, o, cost]) => {
-        const g = window.__game, V = g.camera.position.constructor, up = (p) => new V(p[0], g.terrain.heightAt(p[0], p[2]) + p[1], p[2]);
+        const g = window.__game, V = g.camera.position.constructor, up = (p) => new V(p[0], typeof p[1] === 'string' ? +p[1] : g.terrain.heightAt(p[0], p[2]) + p[1], p[2]);
         const frames = (n) => new Promise((r) => { const go = () => (n-- > 0 ? requestAnimationFrame(go) : r()); go(); });
         g.setPaused(false);
         g.spy = { from: up(f), at: up(a) };

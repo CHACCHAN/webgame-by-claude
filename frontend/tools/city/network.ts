@@ -54,6 +54,8 @@ const CLASS: Record<string, RoadClass> = {
 const ON_THE_GROUND = new Set([60719573, 60719576]);
 /** the underpasses that can be driven: 新宿御苑トンネル, 諏訪通りトンネル, 新目白通り under 山手通り; every other way under ground is closed */
 export const UNDERPASS = new Set([24053389, 59339165, 1044092714, 1225125326, 101995426, 190617336]);
+/** … and those of them that go straight on over the ground while the other street comes up to a bridge over them: no ramps lead down to them */
+export const STRAIGHT = new Set([101995426, 190617336]);
 /** the expressway's four short tunnels between 千駄ヶ谷 and 赤坂見附, both ways: driven through too */
 export const TUBES = new Set([165913317, 165913327, 165913329, 24636426, 816254801, 816254800, 372483363, 372483362, 23594607]);
 /** the Yamanote's four tracks under 目白通り and its station: a street's bridge over a cutting */

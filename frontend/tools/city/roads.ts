@@ -148,24 +148,33 @@ writeFileSync(path.join(work, 'roads.bin'), bytes);
 writeFileSync(path.join(work, 'roadindex.json'), JSON.stringify(index));
 
 // the bridges whose carriageway the ground's labels do not show (they call it pavement): its outline, from the streets
-// before and after it
-const ways: { edge: number; ring: number[] }[] = [];
+// before and after it; and the stretches (`across`) where what lies across all of a bridge is the pavement or the
+// island of the street below
+const ways: { edge: number; ring: number[]; across?: 1 }[] = [];
 for (const st of net.strands) for (const p of st.parts) {
   if (index[p.q.e.id] < 0 || p.q.e.level <= 0) continue;
-  let wrong = 0, all = 0;
-  for (let i = p.from; i <= p.to; i++) for (let o = -st.l[i] + 0.6; o < st.r[i] - 0.5; o += 0.5) {
-    const k = cellOf(st.x[i] - st.dz[i] * o, st.z[i] + st.dx[i] * o);
-    if (k < 0 || !c.deck[k]) continue;
-    all++;
-    if (c.label[k] === 2 || c.label[k] === 3) wrong++;
+  const ring = (from: number, to: number, across?: 1) => {
+    const l: number[] = [], r: number[] = [];
+    for (let i = from; i <= to; i++) {
+      l.push(st.x[i] + st.dz[i] * st.l[i], st.z[i] - st.dx[i] * st.l[i]);
+      r.unshift(st.x[i] - st.dz[i] * st.r[i], st.z[i] + st.dx[i] * st.r[i]);
+    }
+    ways.push({ edge: p.q.e.id, ring: [...l, ...r].map((v) => Math.round(v * 100) / 100), across });
+  };
+  let wrong = 0, all = 0, from = -1;
+  for (let i = p.from; i <= p.to + 1; i++) {
+    let w = 0, n = 0;
+    for (let o = -st.l[i] + 0.6; i <= p.to && o < st.r[i] - 0.5; o += 0.5) {
+      const k = cellOf(st.x[i] - st.dz[i] * o, st.z[i] + st.dx[i] * o);
+      if (k < 0 || !c.deck[k]) continue;
+      n++;
+      if (c.label[k] === 2 || c.label[k] === 3) w++;
+    }
+    (wrong += w), (all += n);
+    if (n && w > 0.4 * n) from = from < 0 ? i : from;
+    else if (from >= 0) ring(Math.max(p.from, from - 2), Math.min(p.to, i + 1), 1), (from = -1);
   }
-  if (wrong < 20 || wrong < 0.12 * all) continue;
-  const l: number[] = [], r: number[] = [];
-  for (let i = p.from; i <= p.to; i++) {
-    l.push(st.x[i] + st.dz[i] * st.l[i], st.z[i] - st.dx[i] * st.l[i]);
-    r.unshift(st.x[i] - st.dz[i] * st.r[i], st.z[i] + st.dx[i] * st.r[i]);
-  }
-  ways.push({ edge: p.q.e.id, ring: [...l, ...r].map((v) => Math.round(v * 100) / 100) });
+  if (wrong >= 20 && wrong >= 0.12 * all) ring(p.from, p.to);
 }
 writeFileSync(path.join(work, 'deckways.json'), JSON.stringify(ways));
 

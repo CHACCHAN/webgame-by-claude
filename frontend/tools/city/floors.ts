@@ -277,9 +277,11 @@ export class Lattice {
 
 const BLOCK = 512, MARGIN = 48;
 interface Block { a: number; b: number; v: Window; kinds: Uint8Array; share: Uint8Array }
+/** a carriageway on a bridge the labels do not show (`deckways.json`); `across`: neither pavement nor island is in it */
+interface Way { ring: number[]; across: boolean }
 
 /** the cells of a floor in one block: its kinds, `void` beyond the lines it ends at, `air` round it */
-function cells(g: Group, box: number[], stock: Stock, files: Files, ways: Map<number, number[][]>, a: number, b: number): Block | null {
+function cells(g: Group, box: number[], stock: Stock, files: Files, ways: Map<number, Way[]>, a: number, b: number): Block | null {
   const X0 = AREA.x0 + a * BLOCK - MARGIN, Z0 = AREA.z0 + b * BLOCK - MARGIN, x0 = Math.max(X0, box[0]), z0 = Math.max(Z0, box[1]), x1 = Math.min(X0 + BLOCK + 2 * MARGIN, box[2]), z1 = Math.min(Z0 + BLOCK + 2 * MARGIN, box[3]);
   const near = g.runs.filter((r) => {
     const { s } = stock.strips[r.strip];
@@ -299,11 +301,14 @@ function cells(g: Group, box: number[], stock: Stock, files: Files, ways: Map<nu
   let any = false;
   for (let k = 0; k < kinds.length; k++) if (share[k] >= 128) (kinds[k] = label ? (label[k] === 2 ? KIND.pavement : label[k] === 3 ? KIND.island : KIND.road) : base), (any = true);
   if (!any) return null;
+  // (what the labels show across a bridge belongs to the street below it)
   const rings = label ? near.flatMap((r) => ways.get(stock.strips[r.strip].s.edge) ?? []) : [];
-  if (rings.length) {
+  for (const across of [false, true]) {
+    const list = rings.filter((r) => r.across === across);
+    if (!list.length) continue;
     const road = new Grid(AREA.x0 + v.i0 * CELL, AREA.z0 + v.j0 * CELL, CELL, w, h);
-    for (const r of rings) road.fill(r);
-    for (let k = 0; k < kinds.length; k++) if (kinds[k] === KIND.pavement && road.data[k] >= 128) kinds[k] = KIND.road;
+    for (const { ring } of list) road.fill(ring);
+    for (let k = 0; k < kinds.length; k++) if ((kinds[k] === KIND.pavement || (across && kinds[k] === KIND.island)) && road.data[k] >= 128) kinds[k] = KIND.road;
   }
   tidy(kinds, w, h), despeckle(kinds, w, h, 24);
   for (const r of near) for (const e of r.ends) if (e) {
@@ -411,8 +416,8 @@ function make() {
   const work = process.env.CITY_WORK ?? '.', t0 = performance.now(), log = (s: string) => console.log(((performance.now() - t0) / 1000).toFixed(1).padStart(6), s);
   const stock = readStock(work), groups = grouped(stock, log), files = new Files(work), tiles = new Map<number, TileFloors>(), grounds = readFileSync(path.join(work, 'tiles.ndjson'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as TileGround);
   knots(groups, grounds, log);
-  const ways = new Map<number, number[][]>(), file = path.join(work, 'deckways.json');
-  if (existsSync(file)) for (const w of JSON.parse(readFileSync(file, 'utf8')) as { edge: number; ring: number[] }[]) (ways.get(w.edge) ?? ways.set(w.edge, []).get(w.edge)!).push(w.ring);
+  const ways = new Map<number, Way[]>(), file = path.join(work, 'deckways.json');
+  if (existsSync(file)) for (const w of JSON.parse(readFileSync(file, 'utf8')) as { edge: number; ring: number[]; across?: 1 }[]) (ways.get(w.edge) ?? ways.set(w.edge, []).get(w.edge)!).push({ ring: w.ring, across: w.across === 1 });
   const tile = (i: number, j: number) => tiles.get(j * TX + i) ?? tiles.set(j * TX + i, { i, j, floors: [], parts: [], lines: [] }).get(j * TX + i)!, laid = new Map<number, Lattice>(), area: Record<number, number> = {};
   for (const g of groups) {
     const box = [Infinity, Infinity, -Infinity, -Infinity];

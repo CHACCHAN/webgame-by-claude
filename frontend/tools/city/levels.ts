@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { AREA } from './area';
 import { Survey } from './bridges';
-import { RANK, TUBES, UNDERPASS, readRails, samples, type Edge, type Junction, type Rail } from './network';
+import { RANK, STRAIGHT, TUBES, UNDERPASS, readRails, samples, type Edge, type Junction, type Rail } from './network';
 import { Grid } from './raster';
 import { Rows, System } from './solve';
 import { SPAN, cuts, lay, outline, smoothed, type Cut, type Span } from './spans';
@@ -104,7 +104,7 @@ log(`${N} heights to find`);
 // ---- what the elevation model says for them, and how far it can be believed
 const want = new Float64Array(N), weight = new Float64Array(N), said = new Float64Array(N);
 const bridgeEnds = new Set<number>(), tunnelEnds = new Set<number>();
-for (const e of edges) if (e.level) for (const n of [nodeOf.get(e.a)!, nodeOf.get(e.b)!]) (e.level > 0 ? bridgeEnds : tunnelEnds).add(n);
+for (const e of edges) if (e.level) for (const n of [nodeOf.get(e.a)!, nodeOf.get(e.b)!]) (e.level > 0 || STRAIGHT.has(e.way) ? bridgeEnds : tunnelEnds).add(n);
 for (const e of edges) {
   const { i, at, l, r } = profile[e.id];
   const L = e.length;
@@ -126,7 +126,7 @@ for (const e of edges) {
       continue;
     }
     if (e.level > 0) continue;
-    // next to a bridge the model has already begun to fall into what the bridge crosses
+    // next to a bridge the model has already begun to fall into what the bridge crosses (or to rise to the bridge)
     let w = 1;
     if (bridgeEnds.has(i[0])) w = Math.min(w, p.s < 10 ? 0.004 : 1);
     if (bridgeEnds.has(i.at(-1)!)) w = Math.min(w, L - p.s < 10 ? 0.004 : 1);
@@ -146,7 +146,7 @@ const RAMP = 95;
 /** the streets that go down to an underpass: like it, structures of their own in an opening of the ground */
 const ramps = new Set<number>();
 for (const t of edges) {
-  if (t.level >= 0 || !UNDERPASS.has(t.way)) continue;
+  if (t.level >= 0 || !UNDERPASS.has(t.way) || STRAIGHT.has(t.way)) continue;
   for (const end of [t.a, t.b]) {
     if (at.get(end)!.every((e) => e.level < 0)) continue;
     const inner = profile[t.id].i[Math.floor(profile[t.id].i.length / 2)], here = nodeOf.get(end)!;
@@ -182,7 +182,8 @@ for (const t of edges) {
 log(`${ramps.size} edges are tunnel ramps`);
 
 // ---- where a bridge ends the model has begun to fall into what the bridge crosses, over 10 to 40 m. Going away from
-// the bridge its word counts from where it no longer climbs faster than a street does
+// the bridge its word counts from where it no longer climbs faster than a street does (where a street goes straight on
+// under one: from where it no longer falls so fast)
 type Way = { e: Any; fwd: boolean };
 /** the way straight on from a junction, away from edge `last`, `reach` m far, over edges `ok` */
 const onward = (last: Any, from: number, reach: number, ok: (e: Any) => boolean): Way[] => {
@@ -211,7 +212,8 @@ const onward = (last: Any, from: number, reach: number, ok: (e: Any) => boolean)
 };
 let dropped = 0;
 for (const u of edges) {
-  if (u.level <= 0 || u.cls === 'motorway' || u.cls === 'walk') continue;
+  if ((u.level <= 0 && !STRAIGHT.has(u.way)) || u.cls === 'motorway' || u.cls === 'walk') continue;
+  const way = u.level > 0 ? 1 : -1;
   for (const end of [u.a, u.b]) {
     // (a short bridge smears over less)
     const reach = Math.min(45, 14 + u.length), s: number[] = [], y: number[] = [], node: number[] = [];
@@ -229,7 +231,7 @@ for (const u of edges) {
     for (let k = 0; k < s.length && s[k] <= reach; k++) {
       let m = k;
       while (m + 1 < s.length && s[m + 1] - s[k] <= 12.5) m++;
-      if (s[m] - s[k] > 7 && (y[m] - y[k]) / (s[m] - s[k]) > 0.1) last = s[k] + 5;
+      if (s[m] - s[k] > 7 && (way * (y[m] - y[k])) / (s[m] - s[k]) > 0.1) last = s[k] + 5;
     }
     for (let k = 0; k < s.length; k++) if (s[k] <= last && weight[node[k]] > 0.004) (weight[node[k]] = 0.002), dropped++;
   }
