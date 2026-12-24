@@ -246,6 +246,8 @@ export class RoamDrive {
 
   /** Back on the road, in a lane (R, or a vehicle on its roof): in a battle where one left the route. */
   recover() {
+    // (a vehicle on its roof asks at every step: one way through the dark is enough)
+    if (this.cuts.some((c) => c.place)) return;
     const { sim } = this.stage.car(), p = sim.position, h = this.heading(), d = this.duel;
     let at: { x: number; z: number; heading: number } | null = null;
     if (d && d.phase === 'racing') {
