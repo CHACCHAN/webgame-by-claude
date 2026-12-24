@@ -16,14 +16,14 @@ afterEach(() => void vi.useRealTimers());
 
 const index = { towns: [], border: [[-50, -50, 1650, -50, 1650, 1650, -50, 1650]], places: fakePlaces } as unknown as CityIndex;
 
-/** `ground`: where there is any; `coming`: what is not there is on its way (else it could not be had) */
-function start(x: number, z: number, ground: (x: number, z: number) => boolean = () => true, coming = () => false, width = 1.6, roads = fakeRoads()) {
-  const sim = { position: new THREE.Vector3(x, 0.5, z), forward: new THREE.Vector3(1, 0, 0), velocity: new THREE.Vector3(), isFlipped: false, spec: { id: 'hayate', size: { width } } };
+/** `ground`: where there is any; `coming`: what is not there is on its way (else it could not be had); `house`: where a body would stand in one */
+function start(x: number, z: number, ground: (x: number, z: number) => boolean = () => true, coming = () => false, width = 1.6, roads = fakeRoads(), house: (x: number, z: number) => boolean = () => false) {
+  const sim = { position: new THREE.Vector3(x, 0.5, z), forward: new THREE.Vector3(1, 0, 0), velocity: new THREE.Vector3(), isFlipped: false, spec: { id: 'hayate', size: { width } }, rideHeight: 0.4, collider: { shape: {} } };
   const placed: [number, number][] = [], memory = new RoamMemory(), heightAt = (px: number, pz: number) => (ground(px, pz) ? 0 : null);
   const stage = {
     city: {
       files: { index: { ...index }, roads, far: { x0: -2000, z0: -2000, nx: 60, nz: 60, step: 100 } }, terrain: { heightAt: () => 0 },
-      physics: { heightAt, surface: heightAt, kindAt: () => 0, townAt: () => 0 }, stream: { progress: (px: number, pz: number) => [!ground(px, pz) && coming() ? 1 : 0, 1] },
+      physics: { heightAt, surface: heightAt, kindAt: () => 0, townAt: () => 0, world: { intersectionWithShape: (p: THREE.Vector3) => (house(p.x, p.z) ? {} : null) } }, stream: { progress: (px: number, pz: number) => [!ground(px, pz) && coming() ? 1 : 0, 1] },
     },
     root: new THREE.Group(), camera: new THREE.PerspectiveCamera(), track: {}, shadows: false, detail: 0,
     audio: () => null, car: () => ({ sim, visual: { flash() {} }, input: {} }), compile: () => null, rideHeight: () => 0, lamps: () => 1, night: () => 1,
@@ -64,6 +64,28 @@ describe('back onto the road', () => {
     expect(Math.abs(z - 400) < 3 && x > 200 && x < 400).toBe(false);
     // (beside the middle of the other street, its side a hand's breadth from the kerb)
     expect(edge + 3.24 / 2).toBeLessThanOrEqual(2.8 + 1e-6);
+  });
+
+  it('never puts a vehicle where a house stands in the lane, however often it is asked', () => {
+    // (the survey's houses stand up to 2 m inside the kerbs of many an alley)
+    const front = (x: number, z: number) => Math.abs(z - 400) < 3 && x > 290 && x < 310;
+    const { drive, placed } = start(300, 402, undefined, undefined, undefined, undefined, front);
+    for (let k = 0; k < 3; k++) {
+      drive.recover();
+      expect(front(...placed.at(-1)!)).toBe(false);
+    }
+    // (not far for that)
+    expect(Math.hypot(placed[0][0] - 300, placed[0][1] - 402)).toBeLessThan(30);
+    // a jump to a station as well, once one is there
+    const far = start(300, 402, undefined, undefined, undefined, undefined, (x, z) => x > 1300 && Math.abs(z - 800) < 20);
+    void far.drive.warp(1560, 790);
+    far.run(4);
+    expect(far.placed.at(-1)![0]).toBeGreaterThan(1200);
+    expect(Math.abs(far.placed.at(-1)![1] - 800)).toBeGreaterThan(20);
+    // where there is a house at every place about, it is still a lane
+    const shut = start(300, 402, undefined, undefined, undefined, undefined, () => true);
+    shut.drive.recover();
+    expect(Math.abs(shut.placed.at(-1)![1] - 400)).toBeLessThan(3);
   });
 
   it('goes through the dark once from a place far off, however often a vehicle on its roof asks for it', () => {

@@ -203,6 +203,26 @@ test('time attack: full autodriven run, results and online submission', async ({
   await page.locator('.name-form input').fill(name);
   await page.locator('.name-form button[type="submit"]').click();
   await expect(page.locator('.online-msg.ok')).toContainText('ONLINE RANK');
+  // the replay goes round the car by itself; the photo mode holds it still, and it goes on where it was
+  await page.locator('.results-actions button', { hasText: 'リプレイ' }).click();
+  await expect(page.locator('.replay-tag')).toBeVisible();
+  const replay = () => page.evaluate(() => { const g = (window as any).__game; return { t: g.replayTime as number, photo: !!g.photo, fov: g.camera.fov as number }; });
+  await expect.poll(async () => (await replay()).t, { timeout: 120_000 }).toBeGreaterThan(1);
+  await page.keyboard.press('k');
+  await expect(page.locator('.ph-panel')).toBeVisible({ timeout: 60_000 });
+  const held = await replay();
+  expect(held.photo).toBe(true);
+  await page.waitForTimeout(1500);
+  expect((await replay()).t).toBe(held.t);
+  // (what will be printed on it: the course and the car of the run)
+  await expect(page.locator('.ph-letters')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.ph-panel')).toHaveCount(0);
+  await expect(page.locator('.replay-tag')).toBeVisible();
+  await expect.poll(async () => (await replay()).t, { timeout: 60_000 }).toBeGreaterThan(held.t);
+  expect((await replay()).photo).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.results-time')).toBeVisible({ timeout: 60_000 });
   // and the run appears in the ranking
   await page.locator('.results-actions button', { hasText: 'ランキング' }).click();
   await expect(page.locator('.lb-table')).toContainText(name);
@@ -351,6 +371,19 @@ test('a key held down acts once: one screen further, the pause menu opened and n
   await expect(page.locator('.pause-title')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('.pause-title')).toBeHidden();
+  // an online race goes on behind its menu: W is the vehicle's and leaves the selection alone, the arrows are the menu's
+  await page.evaluate(() => (window as any).__app.setState({ mode: 'online' }));
+  const panel = () => page.evaluate(() => (window as any).__game.input.panel);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.pause li.active')).toHaveText('レースに戻る');
+  expect(await panel()).toBe(true);
+  for (const key of ['KeyS', 'KeyW', 'KeyS']) await page.keyboard.press(key);
+  await expect(page.locator('.pause li.active')).toHaveText('レースに戻る');
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.pause li.active')).toHaveText('リタイアしてルームを出る');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.pause-title')).toBeHidden();
+  expect(await panel()).toBe(false);
 });
 
 test('the instruments are whole after the window has changed its size', async ({ page }) => {
@@ -451,6 +484,44 @@ test('the accelerator held over the finish line writes nothing into the name fie
   await expect(field).toHaveValue('');
   await page.keyboard.type('TK');
   await expect(field).toHaveValue('TK');
+});
+
+test('a member\'s results: the last taps of the race begin nothing, later ones do', async ({ page }) => {
+  await prepare(page);
+  // (a member is asked for no name, so the keys go to the card's buttons; the first of them is リトライ)
+  await page.route('**/api/auth/me', (r) => r.fulfill({ json: { enabled: true, member: { id: 1, name: 'TK' } } }));
+  await page.route('**/api/players/me/save', (r) => r.fulfill({ json: { rev: 1, save: null } }));
+  await page.route('**/api/runs', (r) => r.fulfill({ status: 201, json: { rank: 1, total_players: 1, is_personal_best: true, previous_best_ms: null } }));
+  await page.goto('/?autodrive=1&timescale=4');
+  await waitForTitle(page);
+  await race(page, 'hayate');
+  await page.evaluate(() => {
+    const g = (window as any).__game, w = window as any;
+    g.hud.splits = g.track.sectorSplits.map((_: number, i: number) => 60_000 + i * 1000);
+    g.player.sim.resetOnTrack(g.track.finishS - 60, 0, 30);
+    g.player.proj.index = -1;
+    // the handbrake is tapped for a second and more behind the line, whatever the machine's pace
+    w.__taps = new Promise<string>((done) => {
+      let from = 0, taps = 0;
+      const tap = () => {
+        const screen = w.__app.getState().screen;
+        if (screen === 'results') from ||= performance.now();
+        if (from && performance.now() - from > 1300) return done(`${screen}, ${taps > 5 ? 'tapped' : 'not tapped'}`);
+        if (from) {
+          taps++;
+          for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'Space', key: ' ', bubbles: true }));
+        }
+        setTimeout(tap, 100);
+      };
+      tap();
+    });
+  });
+  expect(await page.evaluate(() => (window as any).__taps)).toBe('results, tapped');
+  await expect(page.locator('.results.in .results-actions .focus')).toHaveText('リトライ');
+  await page.waitForTimeout(1500);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.results')).toHaveCount(0, { timeout: 60_000 });
+  await page.waitForFunction(() => ['countdown', 'racing'].includes((window as any).__game.phase), null, { timeout: 120_000 });
 });
 
 test('course select switches to another mountain and its own rivals', async ({ page }) => {

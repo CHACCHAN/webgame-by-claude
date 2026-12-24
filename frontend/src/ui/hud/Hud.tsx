@@ -22,6 +22,7 @@ import { motionOn } from '../motion';
 import { readingBeat } from './beat';
 import { VehicleCluster } from './meters/VehicleCluster';
 import { quitRoom } from '../roam/link';
+import { usePanelInput } from '../roam/usePanelInput';
 
 const CORNER_LABEL = { hairpin: ['ヘアピン', 'HAIRPIN'], tight: ['急カーブ', 'SHARP'], medium: ['カーブ', 'BEND'] } as const;
 
@@ -562,12 +563,21 @@ export function PauseMenu() {
     { label: 'メインメニューへ', action: () => { gameHolder.game?.setPaused(false); set({ paused: false }); gameHolder.game?.startAttract(); go('modes'); } },
     ...fsItem,
       ];
-  useMenuInput((a) => {
+  const act = (a: string) => {
     if (a === 'up') { setSel((s) => (s + items.length - 1) % items.length); sfx.move(); }
     if (a === 'down') { setSel((s) => (s + 1) % items.length); sfx.move(); }
     if (a === 'confirm') { sfx.confirm(); items[sel].action(); }
     if (a === 'back') { sfx.back(); resume(); }
-  }, !photo);
+  };
+  useMenuInput(act, !photo && !online);
+  // an online race goes on behind its menu: the arrows and the pad's cross are the menu's, W A S D and the stick drive on
+  usePanelInput(act, online);
+  useEffect(() => {
+    const input = gameHolder.game?.input;
+    if (!online || !input) return;
+    input.panel = true;
+    return () => void (input.panel = false);
+  }, [online]);
   if (photo) return <PhotoMode touch={touch} onClose={() => setPhoto(false)} />;
   return (
     <div className="screen pause" data-wipe="none">

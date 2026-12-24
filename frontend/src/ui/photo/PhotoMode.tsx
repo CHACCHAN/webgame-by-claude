@@ -60,7 +60,7 @@ function rowsOf(photo: PhotoCamera, blurs: boolean): Row[] {
 
 /** what is printed on the picture: where, what, with which lens */
 function printOf(photo: PhotoCamera): Print {
-  const game = gameHolder.game!, spec = CAR_SPECS[game.driven!], sky = CONDITIONS.find((c) => c.id === game.timeOfDay)?.jp ?? '', hud = game.roam?.hud;
+  const game = gameHolder.game!, spec = CAR_SPECS[game.pictured!], sky = CONDITIONS.find((c) => c.id === game.timeOfDay)?.jp ?? '', hud = game.roam?.hud;
   const lens = `${photo.mm}mm${photo.stop ? ` f/${photo.stop}` : ''}`;
   return hud
     ? { title: hud.street || hud.town || '新宿区', facts: `新宿区　${sky}　${spec.name}　${lens}`, credit: PHOTO_CREDIT }
@@ -154,6 +154,8 @@ export function PhotoMode({ touch, onClose }: { touch: boolean; onClose: () => v
     const held = new Set<string>();
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // (a button reached with the Tab key is pressed by Enter and Space, as on every page)
+      if ((e.code === 'Enter' || e.code === 'Space') && (e.target as Element | null)?.matches?.('button:focus-visible')) return;
       const a = now.current;
       const once: Record<string, () => void> = { Enter: a.shoot, NumpadEnter: a.shoot, Space: a.shoot, Escape: a.close, Backspace: a.close, KeyP: a.close, KeyK: a.close, KeyR: a.reset, KeyH: a.hide };
       const again: Record<string, () => void> = { ArrowUp: () => a.move(-1), ArrowDown: () => a.move(1), ArrowLeft: () => a.turn(-1), ArrowRight: () => a.turn(1) };

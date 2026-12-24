@@ -2095,27 +2095,39 @@ export class Game {
 
   /** the photo mode's camera, while it is on */
   photo: PhotoCamera | null = null;
-  /** the game was paused already when it was opened */
+  /** the game was paused already when it was opened, and what the camera's lens was then (degrees) */
   private photoPaused = false;
+  private photoFov = 0;
+
+  /** the vehicle one is with: the one being driven, or in the replay the one that was */
+  private get subject(): CarVisual | null {
+    return this.player?.visual ?? (this.phase === 'replay' ? (this.replay?.cars[0].visual ?? null) : null);
+  }
+
+  /** … which it is (null: none) */
+  get pictured(): CarId | null {
+    return this.subject?.spec.id ?? null;
+  }
 
   /**
    * The photo mode: everything stands still as it is at this moment, and a still camera goes round the player's vehicle
    * (`ui/photo/PhotoMode.tsx` works it). In the free mode, where only this machine's town stands still (its shared clock is
-   * held; to the others the vehicle stands where it is), and in a race that can be paused. False: not here.
+   * held; to the others the vehicle stands where it is), in a race that can be paused, and in the replay. False: not here.
    */
   openPhoto(): boolean {
-    const pl = this.player, { city } = this;
+    const { city, subject, player, camera } = this;
     if (this.photo) return true;
-    if (!pl || !(this.phase === 'roam' || this.paused) || this.config?.online) return false;
+    if (!subject || !(this.phase === 'roam' || this.phase === 'replay' || this.paused) || (player && this.config?.online)) return false;
     this.photoPaused = this.paused;
+    this.photoFov = camera.fov;
     this.setPaused(true);
     if (city) {
       const now = this.roamClock.serverNow();
       city.clock = () => now;
     }
-    pl.visual.root.visible = true;
+    subject.root.visible = true;
     const { preset } = this.env, light = preset.night ? null : preset.keyDir, land = (x: number, z: number) => this.terrain.heightAt(x, z);
-    this.photo = new PhotoCamera(pl.visual, this.camera, city ? townPlace(city.physics, land, (from, to) => openWay(this.physics.world, from, to), light) : coursePlace(land, this.scenery.covers, pl.sim.position, light));
+    this.photo = new PhotoCamera(subject, camera, city ? townPlace(city.physics, land, (from, to) => openWay(this.physics.world, from, to), light) : coursePlace(land, this.scenery.covers, subject.root.position, light));
     volume.cones = false;
     motionCut();
     return true;
@@ -2128,7 +2140,8 @@ export class Game {
     volume.cones = true;
     setGrade(this.env.preset.grade);
     this.renderer.toneMappingExposure = this.env.preset.exposure;
-    this.camera.fov = this.chase.fovBase;
+    // (the replay's camera takes its shot up where it was; the one behind the vehicle begins anew)
+    this.camera.fov = this.player ? this.chase.fovBase : this.photoFov;
     this.camera.updateProjectionMatrix();
     this.chase.reset();
     motionCut();
@@ -2253,7 +2266,8 @@ export class Game {
     const shown = this.focusList;
     shown.length = 0;
     const garage = this.phase === 'garage' && !this.spy;
-    if (this.photo && this.player) return shown.push(this.player.visual), focusScene(this.photo.opening, shown);
+    const { photo, subject } = this;
+    if (photo && subject) return shown.push(subject), focusScene(photo.opening, shown);
     if (garage && this.lobby) this.lobby.addStanding(shown as unknown as ShadeBody[]);
     else if (garage && this.garageCar) shown.push(this.garageCar);
     else if (this.cinematicView && list.length) shown.push(list[0]);
@@ -3017,7 +3031,7 @@ export class Game {
     // ---- camera
     // (the race camera stands for the driver: retroreflectors show what they return to the driver's eye)
     this.lights.driverView = null;
-    this.cinematicView = !this.spy && ((this.phase === 'attract' && !!this.attractCar) || (this.phase === 'replay' && !!this.replay));
+    this.cinematicView = !this.spy && !this.photo && ((this.phase === 'attract' && !!this.attractCar) || (this.phase === 'replay' && !!this.replay));
     if (this.phase === 'attract' && this.attractCar) this.cinematicCamera(dt, this.attractCar.visual, this.attractCar.proj.s);
     else if (this.phase === 'replay' && this.replay) this.updateReplay(this.paused ? 0 : dt);
     else if (this.phase === 'garage' && (this.garageCar || this.lobby)) this.garageCamera(dt);
@@ -3219,7 +3233,7 @@ export class Game {
         rp.proj = this.track.project(p.x, p.y, p.z, rp.proj.index, rp.proj);
       }
     });
-    this.cinematicCamera(dt, rp.cars[0].visual, rp.proj.s);
+    if (!this.photo) this.cinematicCamera(dt, rp.cars[0].visual, rp.proj.s);
   }
 
   /**
