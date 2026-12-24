@@ -1,8 +1,10 @@
 // How many people a place has: by how lively its quarter is, by its street, and by what the city is known for (the lanes
 // of Kabukichō, the squares before the stations, the streets round Shinjuku station on a Saturday night). In persons a
 // square metre of the strip they walk on, by night; half as many in the rain, at dawn hardly any but near the stations.
-import { ROAD, USE, type CityIndex, type Roads } from '../format';
+import { ROAD, USE, type CityIndex, type Roads, type Sheet } from '../format';
 import { lifeOf } from '../towns';
+import { CLOSED } from '../traffic/fleet';
+import { park, strips, type Strip } from '../traffic/parking';
 import { SIDE, far, type Ground } from './ground';
 import type { Ways } from './ways';
 
@@ -16,6 +18,11 @@ const SPOTS: readonly Spot[] = [
   [-880, -165, 70, 0.06, 0.8], [-1150, -105, 50, 0.03, 0.7], [-495, -1450, 80, 0.1, 1], [-900, 520, 70, 0.045, 0.8], [1815, 1590, 80, 0.035, 1], [3140, -215, 80, 0.035, 1], [-735, 1785, 60, 0.03, 1],
   // the towers in the west: lit, and hardly anybody between them
   [-1560, 930, 330, 0.026, 0.2],
+];
+/** open ground where people wait for each other, talk and look at their telephones: before the stations' exits, the square before Kabukichō's big cinema (as above, but people a square metre of it) */
+export const SQUARES: readonly Spot[] = [
+  [-806, 872, 56, 0.05, 0.8], [-840, 1000, 80, 0.04, 1], [-900, 1275, 80, 0.05, 1], [-1015, 1000, 90, 0.035, 1], [-880, -165, 60, 0.04, 0.8], [-1150, -105, 50, 0.03, 0.7], [-495, -1450, 80, 0.045, 1], [-900, 520, 70, 0.04, 0.8], [1815, 1590, 60, 0.025, 1], [3140, -215, 60, 0.025, 1], [-735, 1785, 60, 0.025, 1],
+  [-737, 590, 45, 0.05, 0],
 ];
 /** the streets that are nearly as full as Kabukichō on a Saturday night: the name, from where to where (x, z, m), persons a square metre, how much of them is a station's crowd */
 const FULL: readonly (readonly [string, number, number, number, number, number, number])[] = [
@@ -42,7 +49,9 @@ export class Places {
   private readonly spots: Spot[];
   /** the full streets piece by piece: from (x, z) to (x, z), half as wide as they are with what is beside them, persons a square metre at the one end and at the other, a station's share */
   private readonly full: number[][] = [];
-  constructor(index: Pick<CityIndex, 'towns' | 'places'>, roads: Pick<Roads, 'names' | 'streets'>) {
+  private readonly shut: Strip[];
+  constructor(index: Pick<CityIndex, 'towns' | 'places'> & Partial<Pick<CityIndex, 'tracks'>>, private readonly roads: Roads) {
+    this.shut = strips(roads, (index.tracks ?? []).map((t) => t.pts), CLOSED);
     this.life = Float64Array.from(index.towns, (t) => lifeOf(t.name));
     for (const [name, ax, az, bx, bz, much, share] of FULL) {
       const dx = bx - ax, dz = bz - az, L = far(dx, dz), n = roads.names.indexOf(name);
@@ -58,6 +67,11 @@ export class Places {
     }
     this.spots = [...SPOTS];
     for (const p of index.places) if (p.kind === 'station' && !SPOTS.some((s) => s[4] > 0.5 && far(s[0] - p.x, s[1] - p.z) < 160)) this.spots.push([p.x, p.z, ...STATION]);
+  }
+
+  /** The vehicles parked on a sheet, as the traffic's worker finds them: x, z (m, city), heading, dice. */
+  parked(sheet: Sheet) {
+    return park(sheet, this.roads, this.shut).stands;
   }
 
   /** Per sample of a window: people a metre of the line by night, and how much of a station's crowd they are. */
