@@ -119,6 +119,12 @@ export interface Course {
   ruled: boolean;
 }
 
+/** How high a street lies `s` metres along its line (m), NaN where nothing says it. */
+export const heightOn = (c: Pick<City, 'y'>, e: Edge, s: number) => {
+  const y = c.y[e.id];
+  return y?.length ? y[Math.min(y.length - 1, Math.round((s / Math.max(1, e.length)) * (y.length - 1)))] / 100 : NaN;
+};
+
 /** Measures every street that touches the built zone. */
 export function measure(c: City): (Course | null)[] {
   const { edges, surface, label, deck, zone } = c, N = edges.length, out: (Course | null)[] = new Array(N).fill(null);
@@ -131,18 +137,22 @@ export function measure(c: City): (Course | null)[] {
     return false;
   };
   // the big roads' lines by place, to tell one carriageway of a divided road from the other
-  const byCell = new Map<number, { x: number; z: number; dx: number; dz: number; e: Edge }[]>();
+  const byCell = new Map<number, { x: number; z: number; dx: number; dz: number; e: Edge; y: number }[]>();
   const bucket = (x: number, z: number) => Math.floor((x - AREA.x0) / 32) * 4096 + Math.floor((z - AREA.z0) / 32);
-  for (const e of edges) if (e.cls !== 'walk' && e.cls !== 'motorway' && RANK[e.cls] >= 3) for (const p of samples(e.line, 4)) {
+  for (const e of edges) if (e.cls !== 'walk' && e.cls !== 'motorway' && RANK[e.cls] >= 3) samples(e.line, 4).forEach((p, i) => {
     const k = bucket(p.x, p.z);
     let l = byCell.get(k);
     if (!l) byCell.set(k, (l = []));
-    l.push({ ...p, e });
-  }
-  const beside = (e: Edge, x: number, z: number, dx: number, dz: number) => {
+    l.push({ ...p, e, y: heightOn(c, e, 4 * i) });
+  });
+  const beside = (e: Edge, x: number, z: number, dx: number, dz: number, s: number) => {
     let left = Infinity, right = Infinity;
+    const y = heightOn(c, e, s);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of byCell.get(bucket(x + a * 32, z + b * 32)) ?? []) {
-      if (q.e === e || Math.sign(q.e.level) !== Math.sign(e.level) || Math.abs(q.dx * dx + q.dz * dz) < 0.9) continue;
+      // (on a bridge, and between one and a street on the ground: beside each other where they lie as high. A whole junction
+      // may lie on one, over the mouth of a tunnel, and no kerb parts the streets that run into each other there)
+      const bridge = e.level > 0 || q.e.level > 0;
+      if (q.e === e || ((bridge || Math.sign(q.e.level) !== Math.sign(e.level)) && !(Math.abs(q.y - y) < 1)) || Math.abs(q.dx * dx + q.dz * dz) < (bridge ? 0.7 : 0.9)) continue;
       const rx = q.x - x, rz = q.z - z, along = rx * dx + rz * dz, off = rx * -dz + rz * dx;
       if (Math.abs(along) > 2.6 || Math.abs(off) < 2.2 || Math.abs(off) > 40) continue;
       if (off > 0) right = Math.min(right, off);
@@ -201,7 +211,7 @@ export function measure(c: City): (Course | null)[] {
         continue;
       }
       q.lv[i] = onDeck ? 1 : 0;
-      const [bl, br] = RANK[e.cls] >= 3 ? beside(e, x, z, dx, dz) : [Infinity, Infinity];
+      const [bl, br] = RANK[e.cls] >= 3 ? beside(e, x, z, dx, dz, q.s[i]) : [Infinity, Infinity];
       const cast = (side: 1 | -1, far: number) => {
         const ox = -dz * side, oz = dx * side, wall = onDeck ? Infinity : barrier(x, z, dx, dz, side), max = Math.min(26, far - 1.4, wall);
         let t = 0, last = 0;
@@ -225,7 +235,7 @@ export function measure(c: City): (Course | null)[] {
       none = 0;
       const need = (e.fwd + e.back) * 1.625 + 0.45;
       for (let i = 0; i < n; i++) {
-        const x = q.x[i], z = q.z[i], dx = q.dx[i], dz = q.dz[i], [bl, br] = RANK[e.cls] >= 3 ? beside(e, x, z, dx, dz) : [Infinity, Infinity];
+        const x = q.x[i], z = q.z[i], dx = q.dx[i], dz = q.dz[i], [bl, br] = RANK[e.cls] >= 3 ? beside(e, x, z, dx, dz, q.s[i]) : [Infinity, Infinity];
         const cast = (side: 1 | -1, far: number) => {
           let t = 0, last = 0;
           const max = Math.min(26, far / 2 + 0.25);

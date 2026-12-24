@@ -550,8 +550,10 @@ function make() {
   };
   for (const e of net.edges) {
     if (e.level || ramps.has(e.id) || (pit && PIT.has(e.way))) continue;
-    const [l, r] = prof.half[e.id].map((v) => v / 10);
-    lay(e.line, prof.y[e.id], l, r, Math.min(24, Math.max(l, r)) + 7, !ends.has(e.a), !ends.has(e.b), false, `${e.a}`, `${e.b}`);
+    // (a short piece between two carriageways is not as wide as the junction round it: its height ran on along the strip
+    // between them, a trench of half a metre in the plaza over 諏訪通り's underpass)
+    const most = e.length < 40 ? Math.max(5, 0.35 * e.length) : 99, [l, r] = prof.half[e.id].map((v) => v / 10);
+    lay(e.line, prof.y[e.id], Math.min(l, most), Math.min(r, most), Math.min(24, Math.max(l, r)) + 7, !ends.has(e.a), !ends.has(e.b), false, `${e.a}`, `${e.b}`);
   }
   for (const r of prof.rails) if (!r.level) lay(r.line, r.y, 5, 5, 9, !railEnds.has(r.a), !railEnds.has(r.b), true, `r${r.a}`, `r${r.b}`);
   for (let k = 0; k < N; k++) (S[k] = Sw[k] > 0 ? S[k] / Sw[k] : NaN), (R[k] = Rw[k] > 0 ? R[k] / Rw[k] : NaN);

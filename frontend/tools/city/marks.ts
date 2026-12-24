@@ -11,7 +11,7 @@ import { AREA, TILE } from './area';
 import { STOP, rankAt, runs, streetsOf, type Hold } from './crossings';
 import { arrows, dashed } from './lanes';
 import { even, find, footing, nearest, spot, stretches, without, type Strand } from './strands';
-import { TX, TZ, hash, log, tileOf, turn, work, type Lv } from './streets';
+import { TX, TZ, hash, heightOn, log, tileOf, turn, work, type Lv } from './streets';
 
 const base = streetsOf(), { c, courses, js, net, zebras, holds, byStrand, halts } = base, on = footing(c);
 const tiles = new Map<number, { i: number; j: number; lines: Line[]; bars: Bar[]; glyphs: Glyph[] }>();
@@ -38,11 +38,15 @@ let masked = 0, drawn = 0, given = 0;
 const yields = (() => {
   const beside = new Map<number, { st: Strand; k: number }[]>(), lanes = (st: Strand, i: number) => st.parts[st.part[i]].nf + st.parts[st.part[i]].nb;
   const before = (a: Strand, i: number, b: Strand, k: number) => rankAt(b, k) - rankAt(a, i) || lanes(b, k) - lanes(a, i) || b.s[b.n - 1] - a.s[a.n - 1] || a.id - b.id;
+  const height = (st: Strand, i: number) => {
+    const p = st.parts[st.part[i]], s = st.s[i] - p.s0;
+    return heightOn(c, p.q.e, p.back ? p.q.e.length - s : s);
+  };
   return (st: Strand, i: number, x: number, z: number) => {
-    if (st.lv[i]) return false;
+    if (st.lv[i] === 2) return false;
     const key = st.id * 65536 + (i >> 3), at = Math.min(st.n - 1, ((i >> 3) << 3) + 4);
     let list = beside.get(key);
-    if (!list) beside.set(key, (list = net.near(st.x[at], st.z[at], 30).filter((n) => n.st !== st && !n.st.lv[n.i] && lanes(n.st, n.i) > 0 && before(st, at, n.st, n.i) > 0).map((n) => ({ st: n.st, k: n.i }))));
+    if (!list) beside.set(key, (list = net.near(st.x[at], st.z[at], 30).filter((n) => n.st !== st && n.st.lv[n.i] < 2 && (!(n.st.lv[n.i] || st.lv[at]) || Math.abs(height(n.st, n.i) - height(st, at)) < 1) && lanes(n.st, n.i) > 0 && before(st, at, n.st, n.i) > 0).map((n) => ({ st: n.st, k: n.i }))));
     for (const o of list) {
       const b = o.st, off = (k: number) => (b.x[k] - x) ** 2 + (b.z[k] - z) ** 2;
       let k = o.k;

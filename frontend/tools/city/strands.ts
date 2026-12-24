@@ -168,7 +168,15 @@ function lay(l: number, r: number, nf: number, nb: number, ml: boolean, mr: bool
   }
   // one way: the lanes lie against the median, what is left over lies along the kerb
   const n = nf + nb, far = nf ? mr : ml, inner = far ? 0.3 : 0.45, w = Math.min(3.5, Math.max(2.4, (W - inner - 0.45) / n)), rest = Math.max(0.1, W - inner - n * w);
-  return nf ? { mid: r, w, left: r - inner - n * w, right: r - inner } : { mid: -l, w, left: -l + inner, right: r - rest };
+  // (where the road is wider still than a bay for buses beyond them this is an open place, a junction over a tunnel's mouth, a
+  // forecourt: there the lanes come over to the map's line, which is drawn down their middle)
+  const over = Math.min(1, Math.max(0, (rest - 8) / 4)), to = (edge: number, line: number) => edge + over * (line - edge);
+  if (nf) {
+    const right = to(r - inner, Math.max((n * w) / 2, n * w + 0.45 - l));
+    return { mid: right + inner, w, left: right - n * w, right };
+  }
+  const left = to(-l + inner, Math.min((-n * w) / 2, r - 0.45 - n * w));
+  return { mid: left - inner, w, left, right: left + n * w };
 }
 
 export function strands(c: City, courses: (Course | null)[], js: Streets): Net {
