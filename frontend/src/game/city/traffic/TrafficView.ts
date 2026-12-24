@@ -8,7 +8,7 @@ import { lightTransmission } from '../../render/atmosphere';
 import { citySky } from '../../render/cityLight';
 import { DRAW_ORDER } from '../../render/drawOrder';
 import { TRAFFIC_LAMP_GAIN, TRAFFIC_PARTS, loadTrafficModels, trafficModel, trafficShell, type TrafficModel } from '../../render/trafficModels';
-import { VEHICLE_SHADE, measureCar, shadeWeight, type ShadeBody, type ShadeBox } from '../../render/vehicleShade';
+import { measureCar, shadeWeight, type ShadeBody, type ShadeBox } from '../../render/vehicleShade';
 import { CASTER_LAYER } from '../../render/viewLayers';
 import { wetness } from '../../render/weather';
 import type { MovingLamps } from '../../render/wetRoad';
@@ -47,6 +47,8 @@ const ROOM = 32;
 const GROUND = 240, AHEAD = 16;
 /** m: … nor the dark under one that is parked beyond this */
 const DARK = 80;
+/** the shade of so many, and so near (m), is worked out by the road itself (a loop in every pixel of it, `vehicleShade.ts`); the others have that dark patch */
+const SHADED = 5, SHADED_TO = 60;
 
 /** the lamps as they are drawn (live numbers for a probe): glare of head lamps, tail lamps, brake lights, indicators; light on the road; the dark under a vehicle */
 export const LAMPS = { head: 2.1, tail: 0.75, brake: 2.6, blink: 1.7, pool: 0.055, red: 0.03, under: 0.74, behind: 1.6 };
@@ -488,11 +490,11 @@ export class TrafficView {
   private shade(cars: readonly Car[]) {
     const { nearest, near, shades } = this;
     nearest.length = near.length = 0;
-    for (const c of cars) if (c.far < VEHICLE_SHADE.far && !Number.isNaN(c.y)) {
+    for (const c of cars) if (c.far < SHADED_TO && !Number.isNaN(c.y)) {
       let k = nearest.length;
-      if (k === 10 && nearest[9].far <= c.far) continue;
+      if (k === SHADED && nearest[k - 1].far <= c.far) continue;
       while (k > 0 && nearest[k - 1].far > c.far) k--;
-      nearest.splice(k, 0, c), nearest.length > 10 && nearest.pop();
+      nearest.splice(k, 0, c), nearest.length > SHADED && nearest.pop();
     }
     for (const [c, s] of shades) if (!nearest.includes(c)) (s.car = null), shades.delete(c), this.spare.push(s);
     for (const c of nearest) {

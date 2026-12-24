@@ -26,6 +26,8 @@ export interface Line {
   stops: Stop[];
 }
 
+/** (`** 2` may differ in the last bit from one engine to the next) */
+const sq = (x: number) => x * x;
 const at = (x: number, z: number, stay = 30): Stop => ({ x, z, stay });
 const TAKADANOBABA = at(-525, -1432), YOYOGI = at(-741, 1801);
 /** The JR's lines through the town. (The Seibu, Odakyu and Keio lines wait for a train of theirs: none is run that is not.) */
@@ -82,7 +84,7 @@ interface Walk {
 function outward(p: number[], last: boolean): [number, number] {
   const n = p.length, a = last ? n - 3 : 0, d = last ? -3 : 3;
   let b = a + d;
-  while (b + d >= 0 && b + d < n && (p[b] - p[a]) ** 2 + (p[b + 1] - p[a + 1]) ** 2 < 100) b += d;
+  while (b + d >= 0 && b + d < n && sq(p[b] - p[a]) + sq(p[b + 1] - p[a + 1]) < 100) b += d;
   const x = p[a] - p[b], z = p[a + 1] - p[b + 1], l = Math.sqrt(x * x + z * z) || 1;
   return [x / l, z / l];
 }
@@ -108,7 +110,7 @@ function onward(w: Walk, pieces: Piece[]): boolean {
   for (const q of pieces) for (const last of [false, true]) {
     if (q.used) continue;
     const k = last ? q.pts.length - 3 : 0;
-    if ((q.pts[k] - w.end[0]) ** 2 + (q.pts[k + 1] - w.end[1]) ** 2 > JOIN * JOIN) continue;
+    if (sq(q.pts[k] - w.end[0]) + sq(q.pts[k + 1] - w.end[1]) > JOIN * JOIN) continue;
     const [ox, oz] = outward(q.pts, last), d = -(ox * w.dx + oz * w.dz);
     if (d > most) (most = d), (best = q), (turned = last);
   }
@@ -129,7 +131,7 @@ function miss(w: Walk, q: Piece, last: boolean) {
 /** across a gap: a curve that leaves and arrives as the tracks do */
 function over(w: Walk, q: Piece, last: boolean) {
   const k = last ? q.pts.length - 3 : 0, [x0, z0, y0] = w.end, x1 = q.pts[k], z1 = q.pts[k + 1], y1 = q.pts[k + 2], [ox, oz] = outward(q.pts, last);
-  const d = Math.sqrt((x1 - x0) ** 2 + (z1 - z0) ** 2), n = Math.ceil(d / STEP);
+  const d = Math.sqrt(sq(x1 - x0) + sq(z1 - z0)), n = Math.ceil(d / STEP);
   for (let i = 1; i <= n; i++) {
     const t = i / n, a = t * t * (3 - 2 * t), b = t * (1 - t) * (1 - t) * d, c = t * t * (t - 1) * d;
     w.pts.push(x0 + (x1 - x0) * a + w.dx * b - ox * c, z0 + (z1 - z0) * a + w.dz * b - oz * c, y0 + (y1 - y0) * t);
@@ -145,7 +147,7 @@ export function sew(tracks: readonly Track[], names: readonly string[], line: Pi
   for (let n = 0; n < 2; n++) {
     let best: Piece | null = null, turned = false, near = 200 * 200;
     for (const q of pieces) for (const last of [false, true]) {
-      const k = last ? q.pts.length - 3 : 0, d = (q.pts[k] - line.from[0]) ** 2 + (q.pts[k + 1] - line.from[1]) ** 2;
+      const k = last ? q.pts.length - 3 : 0, d = sq(q.pts[k] - line.from[0]) + sq(q.pts[k + 1] - line.from[1]);
       if (!q.used && d < near) (near = d), (best = q), (turned = last);
     }
     if (!best) return [];
@@ -179,7 +181,7 @@ function even(p: number[], on: number[]): Pick<Way, 'p' | 'on'> {
   const out: number[] = [p[0], p[1], p[2]], kind: number[] = [on[0]];
   let left = STEP;
   for (let i = 3; i < p.length; i += 3) {
-    let x = p[i - 3], z = p[i - 2], y = p[i - 1], d = Math.sqrt((p[i] - x) ** 2 + (p[i + 1] - z) ** 2);
+    let x = p[i - 3], z = p[i - 2], y = p[i - 1], d = Math.sqrt(sq(p[i] - x) + sq(p[i + 1] - z));
     while (d >= left) {
       const f = left / d;
       (x += (p[i] - x) * f), (z += (p[i + 1] - z) * f), (y += (p[i + 2] - y) * f), (d -= left), (left = STEP);
@@ -225,14 +227,14 @@ function time(line: Line, dir: number, w: Pick<Way, 'p' | 'on'>): Way {
   const stops = line.stops.map((q) => {
     let best = 0, d = Infinity;
     for (let i = 0; i < n; i++) {
-      const e = (p[3 * i] - q.x) ** 2 + (p[3 * i + 1] - q.z) ** 2;
+      const e = sq(p[3 * i] - q.x) + sq(p[3 * i + 1] - q.z);
       if (e < d) (d = e), (best = i);
     }
     return { s: best * STEP, stay: q.stay, d };
   }).filter((q) => q.d < 80 * 80 && q.s > half * STEP && q.s < (n - 1 - half) * STEP).sort((a, b) => a.s - b.s).map(({ s, stay }) => ({ s, stay }));
   for (const q of stops) v[q.s / STEP] = 0;
-  for (let i = 1; i < n; i++) v[i] = Math.min(v[i], Math.sqrt(v[i - 1] ** 2 + 2 * START * STEP));
-  for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * BRAKE * STEP));
+  for (let i = 1; i < n; i++) v[i] = Math.min(v[i], Math.sqrt(sq(v[i - 1]) + 2 * START * STEP));
+  for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(sq(v[i + 1]) + 2 * BRAKE * STEP));
   // (`t`: when it comes to a place; where it stands it leaves `stay` later)
   for (let i = 1; i < n; i++) t[i] = t[i - 1] + (stops.find((q) => q.s === (i - 1) * STEP)?.stay ?? 0) + (2 * STEP) / (v[i - 1] + v[i]);
   return { line, dir, p, on, v, t, stops, offset: 0 };
@@ -248,7 +250,7 @@ export function railways(tracks: readonly Track[], names: readonly string[], lin
     const [a, b] = both, k = 3 * (a.on.length >> 1), x = a.p[k], z = a.p[k + 1], dx = a.p[k + 3] - x, dz = a.p[k + 4] - z;
     let d = Infinity, side = 0;
     for (let q = 0; q < b.p.length; q += 3) {
-      const e = (b.p[q] - x) ** 2 + (b.p[q + 1] - z) ** 2;
+      const e = sq(b.p[q] - x) + sq(b.p[q + 1] - z);
       if (e < d) (d = e), (side = (b.p[q] - x) * -dz + (b.p[q + 1] - z) * dx);
     }
     const ways = side > 0 ? [time(line, 0, a), time(line, 1, round(b))] : [time(line, 0, b), time(line, 1, round(a))];
