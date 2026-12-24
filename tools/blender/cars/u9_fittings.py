@@ -323,9 +323,9 @@ def roof(soup, L):
     foot = np.array([up, mid, low - [0, 0.0040, 0], low - [0.012, 0.0400, 0]])
     put(soup, 'gloss_black', fk.facing(pk.loft(foot, False, deg=50), (0.4, 0.8, 0.4)), 'roof')
     side = whole
-    # the thin bright line that runs along the windscreen's side and round its upper corner
+    # the thin light line that runs along the windscreen's side and round its upper corner
     q = sk.resample(np.vstack([K.cut(top, lo=0.40), side[1:]]), 0.01)
-    put(soup, 'trim_silver', fk.calm(fk.bead(HO, q, 0.0060, 0.0016, closed=False, sink=0.002), HO), 'seals')
+    put(soup, 'bar_grey', fk.calm(fk.bead(HO, q, 0.0060, 0.0016, closed=False, sink=0.002), HO), 'seals')
     # the slots: a low scoop each, open to the rear, a red lamp in it
     for x, z in ((0.0, -0.5900), (0.0450, -0.5930)):
         a = HO.seen(np.array([x]), np.array([z]), 'y', 1, far=1.6)[0]
@@ -380,14 +380,16 @@ def side_glass(soup, L):
     w = np.array([u + (v - u) * k for k in np.linspace(0, 1, 7)]) - [0.004, 0, 0]
     put(soup, 'gloss_black', fk.facing(pk.loft(w, False, deg=60), (1, 0.3, 0)), 'seals')
     put(soup, 'frame_black', fk.band(HO, X, fk.inset(HO, C, 0.0004), fk.inset(HO, C, 0.0150), -0.0015), 'seals')
-    for q, a, b in ((rear, 0.0, 1.0), (fore, 0.0, 1.0)):
+    # a black post at each end of the glass, on it (rear) or behind it (front) a light line no wider than on the car
+    for q, d in ((rear, 0.0075), (fore, -0.0075)):
         q = pk.snap(HO, mk.even(q, 24), n=6)
         q = q[~np.isnan(q).any(1)]
-        put(soup, 'trim_silver', fk.calm(fk.bead(HO, q, 0.0200, 0.0020, closed=False, sink=0.008), HO), 'seals')
+        put(soup, 'gloss_black', fk.calm(fk.bead(HO, q, 0.0220, 0.0020, closed=False, sink=0.008), HO), 'seals')
+        put(soup, 'bar_grey', fk.calm(fk.bead(HO, q + [0, 0, d], 0.0060, 0.0032, closed=False, sink=0.004), HO), 'seals')
     # the moulding along the belt
     q = mk.fair(L['belt'], 0.05)
     q = sk.resample(q[q[:, 2] < 0.98], 0.02)
-    put(soup, 'trim_silver', fk.calm(fk.bead(B, q + [0, -0.004, 0], 0.0070, 0.0020, closed=False, sink=0.004), B), 'seals')
+    put(soup, 'bar_grey', fk.calm(fk.bead(B, q + [0, -0.004, 0], 0.0070, 0.0020, closed=False, sink=0.004), B), 'seals')
 
 
 def order(q):

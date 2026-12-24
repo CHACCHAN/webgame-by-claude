@@ -289,6 +289,13 @@ def tail_lamp(soup, L):
     f = np.vstack([grid[:, -1], [at(d, o)[-1] for d, o in UNDER[1:]]])
     side = np.vstack([f, [e[-1] - up * 0.190 * 1.07 + n[-1] * -0.05, e[-1] - up * 0.02 - n[-1] * 0.05]])
     put(soup, 'gloss_black', fk.facing(pk.polygon(side), (1, 0, 0)), 'tail')
+    # from the lamp's end to the quarter's edge: its dark housing goes on, and a wall behind both
+    q = mk.even(L['tail_end'], 16)
+    a, b = mk.even(grid[:, -1], 16), q - B.normal(q) * 0.0130
+    a = a + (a - b) * 0.10
+    put(soup, 'gloss_black', fk.facing(pk.loft(np.array([a - n[-1] * 0.012, 0.5 * (a + b) - n[-1] * 0.016, b + (b - a) * 0.35]), False, deg=60), (0.3, 0.2, -1)), 'tail')
+    v = np.array([(0.7400, 0.7450, -1.8250), (0.8800, 0.7450, -1.8250), (0.8900, 0.8300, -1.8250), (0.8700, 0.8950, -1.8250), (0.8300, 0.9200, -1.8250), (0.7400, 0.9200, -1.8250)])
+    put(soup, 'u_seal', fk.facing(pk.polygon(v), (0, 0, -1)), 'tail')
     # the cut between the deck's part and the quarter's
     i = int(np.argmin(np.abs(s * LENGTH - SPLIT)))
     c = np.array([at(d, o + 0.0008)[i] for d, o in [*FACE, *UNDER[1:-1]]])

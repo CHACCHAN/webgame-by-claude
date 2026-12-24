@@ -28,7 +28,7 @@ import u9_tail as TL  # noqa: E402
 from fitkit import grid_uv, rgb, smooth  # noqa: E402
 
 LOOKS = {
-    'gloss_black': ('#08090a', 0.10, 0.0), 'u_seal': ('#060607', 0.92, 0.0), 'trim_silver': ('#b9bcc0', 0.26, 0.90), 'cowl_grey': ('#6f7377', 0.50, 0.10), 'badge': ('#d9dbde', 0.18, 0.85), 'badge_red': ('#8e1016', 0.30, 0.10),
+    'gloss_black': ('#08090a', 0.10, 0.0), 'u_seal': ('#060607', 0.92, 0.0), 'trim_silver': ('#b9bcc0', 0.26, 0.90), 'cowl_grey': ('#6f7377', 0.50, 0.10), 'bar_grey': ('#4c4f53', 0.34, 0.60), 'badge': ('#d9dbde', 0.18, 0.85), 'badge_red': ('#8e1016', 0.30, 0.10),
     'u9_reflex': ('#4a0508', 0.14, 0.0), 'u9_fog': ('#3a0406', 0.12, 0.0), 'rib_clear': ('#b9bec1', 0.12, 0.35),
     'c_liner': ('#17181a', 0.95, 0.0), 'c_dash_pale': ('#6d736e', 0.80, 0.0), 'c_seat': ('#1b2420', 0.60, 0.0), 'c_seat2': ('#59605b', 0.66, 0.0), 'c_belt': ('#8f1216', 0.70, 0.0),
 }
@@ -72,7 +72,6 @@ def lamps():
     y = np.abs(up - v(0.226))
     run = np.minimum(np.hypot(np.maximum(np.maximum(0.066 - s, s - 0.700), 0), np.maximum(y - 0.0022, 0)), np.hypot(np.maximum(np.maximum(0.722 - s, s - TL.LENGTH), 0), np.maximum(y - 0.0022, 0)))
     rise = np.hypot(np.maximum(np.abs(s - 0.0575) - 0.0018, 0), np.maximum(np.maximum(v(0.30) - up, up - v(0.90)), 0))
-    a = np.clip((s - 0.0575) / 0.0085, 0, 1)                                 # the round corner between the riser and the long line
     bend = np.where((s > 0.054) & (s < 0.0665) & (up < v(0.31)), np.maximum(np.abs(np.hypot(s - 0.0665, up - v(0.226) - 0.0085) - 0.0087) - 0.0020, 0), 9.0)
     line = lambda e, soft: 1 - smooth(0.0, soft, e)
     lit = np.maximum(line(d, 0.0011), np.maximum(line(run, 0.0012), np.maximum(line(rise, 0.0012), line(bend, 0.0012))))
@@ -82,7 +81,6 @@ def lamps():
     t = np.clip(lit + halo * (1 - lit), 0, 1)[..., None]
     tail = rgb('#120304') * (field / 0.045)[..., None] * (1 - t) + rgb('#ff3a26') * t
     tail = np.where((s < 0.041)[..., None], rgb('#060607'), tail)
-    del a
     return head.astype(np.float32), np.clip(tail, 0, 1).astype(np.float32)
 
 

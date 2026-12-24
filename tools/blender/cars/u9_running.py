@@ -215,10 +215,18 @@ def core(soup, L):
     o(-0.520, 0.520, 0.155, 0.700, -2.130, -0.620)
     for s in (1, -1):
         side = lambda x0, x1, *r: o(*sorted((s * x0, s * x1)), *r)
-        side(0.555, 0.915, 0.155, 0.400, 1.870, 1.965)                      # ahead of the front wheel
         side(0.555, 0.850, 0.155, 0.620, 0.760, 0.985)                      # behind it
         side(0.500, 0.800, 0.160, 0.660, -0.980, -0.560)                    # ahead of the rear wheel
-        side(0.500, 0.860, 0.215, 0.640, -2.080, -1.900)                    # behind it
+        side(0.500, 0.790, 0.215, 0.640, -2.080, -1.900)                    # behind it
+    # ahead of the front wheel: a wall out to a centimetre inside the skin
+    y = np.linspace(0.240, 0.470, 9)
+    x = np.min([B.seen(0 * y + z, np.maximum(y, 0.300), 'x', 1)[:, 0] for z in (1.900, 1.930, 1.965)], 0) - 0.012
+    v = np.stack([np.concatenate([[0.5550], x, [0.5550]]), np.concatenate([[y[0]], y, [y[-1]]]), 0 * np.arange(11) + 1.965], 1)
+    soup.add('u_seal', fk.facing(pk.slab(v, np.array([0, 0, -0.060]), 0.0, back=True), (0, 0, 1)), group='under', both=True)
+    # behind the rear wheel: a curtain down from inside the bumper's lower edge
+    q = L['stern_low'][:-20]
+    n = unit(B.normal(q) * [1, 0, 1])
+    soup.add('u_seal', fk.facing(pk.loft(np.array([q - n * 0.014 + [0, 0.030, 0], q - n * 0.012 - [0, 0.010, 0], q - n * 0.022 - [0, 0.160, 0]]), False, deg=60), (1, 0, -0.5)), group='under', both=True)
 
 
 PARTS = {f.__name__: f for f in (wheels, liners, floor, core)}
