@@ -26,9 +26,9 @@ export const SHINJUKU_LAND: Landform = {
   looks: {
     // A clear night over Tokyo: the air sends the town's light back from everywhere, grey-brown at the horizon, never
     // black; a handful of stars. The moon stands in it and lights nothing: the land's light from above is that sky's.
-    // (Until 12-25 the moon had 0.42 of 1.5 and the sky 1.3: once the street lamps were no longer ten times too strong,
-    // its shadows lay on the roads with sharp edges. This sky gives open ground and walls as much as both together, and
-    // no shadow map is drawn, `Game.applyTimeOfDay`.)
+    // (Until 12-25 the moon had 0.42 of 1.5 and the sky 1.3. Nobody sees its shadows between the shops' light and the
+    // lamps', and this sky gives open ground and walls as much as both together: so no shadow map is read or drawn,
+    // `Game.applyTimeOfDay`, 1.6 ms of a frame.)
     night: {
       zenith: '#090a0f', horizon: '#2a2320', fog: '#1f1b1b', fogDensity: 0.00042, haze: 0.0018,
       keyColor: '#c9ccd2', keyIntensity: 0, hemiSky: '#565059', hemiGround: '#33291f', hemiIntensity: 3, hemiLight: 1,
