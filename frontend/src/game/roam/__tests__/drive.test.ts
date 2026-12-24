@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RoamBattle } from '../../../api/roam';
 import { KIND, type CityIndex } from '../../city/format';
+import type { RoadAt } from '../Gates';
 import { RoamDrive, type RoamStage } from '../RoamDrive';
 import { RoamMemory, type Spot } from '../roamHud';
 import { fakePlaces, fakeRoads } from './fakeTown';
@@ -9,10 +11,13 @@ import { fakePlaces, fakeRoads } from './fakeTown';
 
 vi.mock('../Gates', async () => {
   const { Group } = await import('three');
-  return { Gates: class { group = new Group(); bare() {} light() {} set() {} update() {} dispose() { marks.freed++; } } };
+  return { Gates: class { group = new Group(); constructor(surface: never, road: never) { Object.assign(marks, { surface, road }); } bare() {} light() {} set() {} update() {} dispose() { marks.freed++; } } };
 });
-/** a battle's marks: their compile while one is out, how many were freed */
-const marks = vi.hoisted(() => ({ compile: null as Promise<void> | null, freed: 0 }));
+/** a battle's marks: their compile while one is out, how many were freed, what they ask about the road */
+const marks = vi.hoisted(() => ({
+  compile: null as Promise<void> | null, freed: 0,
+  surface: null as unknown as (x: number, z: number, y: number | null) => number, road: null as unknown as (x: number, z: number, heading: number) => RoadAt,
+}));
 beforeEach(() => void vi.useFakeTimers({ toFake: ['performance'] }));
 afterEach(() => void vi.useRealTimers());
 
@@ -21,8 +26,8 @@ const index = { towns: [], border: [[-50, -50, 1650, -50, 1650, 1650, -50, 1650]
 /** `ground`: where there is any; `coming`: what is not there is on its way (else it could not be had); `house`: where a body would stand in one */
 function start(x: number, z: number, ground: (x: number, z: number) => boolean = () => true, coming = () => false, width = 1.6, roads = fakeRoads(), house: (x: number, z: number) => boolean = () => false) {
   const sim = { position: new THREE.Vector3(x, 0.5, z), forward: new THREE.Vector3(1, 0, 0), velocity: new THREE.Vector3(), isFlipped: false, spec: { id: 'hayate', size: { width } }, rideHeight: 0.4, collider: { shape: {} } };
-  const placed: [number, number][] = [], spots: Spot[] = [], memory = new RoamMemory(), heightAt = (px: number, pz: number) => (ground(px, pz) ? 0 : null);
-  const physics = { heightAt, surface: heightAt, kindAt: () => 0 as number, floorUnder: (_x: number, _z: number, _from: number): number | null => null, townAt: () => 0, world: { intersectionWithShape: (p: THREE.Vector3) => (house(p.x, p.z) ? {} : null) } };
+  const placed: [number, number][] = [], spots: Spot[] = [], memory = new RoamMemory(), heightAt = (px: number, pz: number): number | null => (ground(px, pz) ? 0 : null);
+  const physics = { heightAt, surface: (px: number, pz: number, _from: number) => heightAt(px, pz), kindAt: () => 0 as number, floorUnder: (_x: number, _z: number, _from: number): number | null => null, townAt: () => 0, world: { intersectionWithShape: (p: THREE.Vector3) => (house(p.x, p.z) ? {} : null) } };
   const stage = {
     city: {
       files: { index: { ...index }, roads, far: { x0: -2000, z0: -2000, nx: 60, nz: 60, step: 100 } }, terrain: { heightAt: () => 0 },
@@ -34,7 +39,8 @@ function start(x: number, z: number, ground: (x: number, z: number) => boolean =
     place(at: Spot) {
       placed.push([at.x, at.z]);
       spots.push(at);
-      sim.position.set(at.x, 0.5, at.z);
+      // (as `Game.placeInCity` does)
+      sim.position.set(at.x, ((at.y === undefined ? physics.heightAt(at.x, at.z) : physics.surface(at.x, at.z, at.y + 0.5)) ?? 0) + 0.5, at.z);
       sim.isFlipped = false;
     },
   };
@@ -169,8 +175,10 @@ describe('back onto the road', () => {
 
 describe('a bridge over the river', () => {
   // (its road at 0, the water 6 m under it; further off than x = 1000 no ground has come yet)
+  const bridge = '2000,4000,4000,4000';
   const river = () => {
-    const d = start(300, 402), here = (x: number) => x < 1000;
+    const roads = fakeRoads(), d = start(300, 402, undefined, undefined, undefined, roads), here = (x: number) => x < 1000;
+    for (const s of roads.streets) if (s.line.join() === bridge) (s.level = 1), (s.y = [0, 0]);
     return Object.assign(d.physics, {
       kindAt: () => KIND.water, heightAt: (x: number) => (here(x) ? -6 : null),
       floorUnder: (x: number, _z: number, from: number) => (here(x) && from >= 0 ? 0 : null), surface: (x: number, _z: number, from: number) => (here(x) ? (from >= 0 ? 0 : -6) : null),
@@ -197,6 +205,43 @@ describe('a bridge over the river', () => {
     const { sim, placed, run } = river();
     run(4, () => void (!placed.length && (sim.position.y = -5.5)));
     expect(placed.length).toBeGreaterThan(0);
+  });
+
+  it('has them back in its own lane when they ask for the road there', () => {
+    const { drive, sim, spots } = river();
+    sim.position.z = 400.5;
+    drive.recover();
+    expect(spots).toHaveLength(1);
+    // (3 m to either side of the middle: the left half going east)
+    expect(spots[0]).toMatchObject({ x: 300, y: 0.5 });
+    expect(spots[0].z).toBeCloseTo(398.5);
+    expect(sim.position.y).toBe(0.5);
+    // under it, in the street by the water, that lane is none
+    sim.position.set(300, -5.5, 400.5);
+    drive.recover();
+    expect(spots[1]?.y).toBeUndefined();
+  });
+
+  it("carries a battle's marks as well: a gate stood in the water under it", () => {
+    river();
+    const { x, z, y } = marks.road(300, 400, Math.PI / 2);
+    expect(marks.surface(x, z, y)).toBe(0);
+  });
+
+  it('… and in a battle, once they have fallen off it: not in the water again and again', () => {
+    const { drive, sim, spots, run } = river(), racer = { name: '', car_id: 'hayate', color: null, slot: 0, finish_ms: null, retired: false, place: null };
+    const route = { start: [210, 398, Math.PI / 2], points: [[210, 400], [390, 400], [590, 400]], length_m: 380, checkpoints: [], laps: 1 };
+    drive.setBattle({ id: 1, status: 'racing', seed: 1, time_of_day: 'night', route, racers: [{ ...racer, id: 7 }], start_at_ms: -9000, ends_at_ms: 9e6 } as unknown as RoamBattle, 7);
+    const step = () => drive.afterStep(performance.now());
+    run(3, step);
+    sim.position.set(320, 0.5, 398.5);
+    run(0.5, step);
+    spots.length = 0;
+    sim.position.y = -5.5;
+    run(6, step);
+    expect(spots).toHaveLength(1);
+    expect(spots[0].y).toBe(0.5);
+    expect(Math.abs(spots[0].x - 318)).toBeLessThan(10);
   });
 });
 

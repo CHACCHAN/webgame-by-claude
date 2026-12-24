@@ -151,7 +151,8 @@ lying in the same mesh. So there is no second kind of asphalt, kerb or paint, an
   the top of a wall, a kind of its own (`KIND.wall`).
 - A wheel asks for the highest surface that is not over it: `physics.surface(x, z, from)`, `from` = as high as it can be.
   `heightAt` is the ground alone. Whoever puts something on a street asks with the street's own height (`Street.y`: for
-  bridges and underpasses, every ~4 m; none on the ground).
+  bridges and underpasses, every ~4 m; none on the ground). In the free mode `StreetNet.lane` gives it along (`Spot.y`), to
+  R as to the battles' marks (`StreetNet.height`).
 - Which streets under the ground can be driven is a list by hand (`UNDERPASS` in `network.ts`: 新宿御苑トンネル, 諏訪通り,
   新目白通り, 中央通り from the station's west pit to 都庁 (`CHUO`; the pit's own roadway is painted by `PIT`), 甲州街道 under
   山手通り, 明治通り's bypass …). `STRAIGHT`: those that go on level into a hill or under a street. What is not on it stays

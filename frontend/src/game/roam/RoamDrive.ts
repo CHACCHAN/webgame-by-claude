@@ -18,7 +18,7 @@ import { Gates } from './Gates';
 import { inSight, standsFree } from './houseSight';
 import { rest, stand } from './pedals';
 import { RoamPeers } from './RoamPeers';
-import { RoamTown, type Berth } from './RoamTown';
+import { drivable, RoamTown, type Berth } from './RoamTown';
 import { emptyHud, type RoamHud, type RoamMemory, type RoamRow, type RoamTag, type Spot } from './roamHud';
 import { RouteLine } from './route';
 import type { Goal, Offer, Sprint } from './sprint';
@@ -158,7 +158,7 @@ export class RoamDrive {
       rideHeight: (c) => stage.rideHeight(c), compile: (o, stale) => stage.compile(o, stale), lamps: () => stage.lamps(),
     });
     this.gates = new Gates(
-      (x, z) => city.physics.heightAt(x, z) ?? city.terrain.heightAt(x, z),
+      (x, z, y) => (y === null ? city.physics.heightAt(x, z) : city.physics.surface(x, z, y + 1)) ?? city.terrain.heightAt(x, z),
       (x, z, heading) => this.roadAt(x, z, heading),
     );
     // (made and compiled now, shown when there is a battle: none of it may build a shader while somebody drives)
@@ -256,14 +256,18 @@ export class RoamDrive {
     // (a vehicle on its roof asks at every step: one way through the dark is enough)
     if (this.cuts.some((c) => c.place)) return;
     const { sim } = this.stage.car(), p = sim.position, h = this.heading(), d = this.duel;
-    let at: { x: number; z: number; heading: number } | null = null;
+    let at: Spot | null = null;
     if (d && d.phase === 'racing') {
       // (where a house stands in the lane: a little further back on the route)
       for (let back = 2; back < 50 && !(at && this.free(at)); back += 8) {
         const on = d.run.line.sample(Math.max(0, d.run.s - back)), b = this.town.berth(on.x, on.z, { max: 40, heading: on.heading, width: sim.spec.size.width });
-        at = b && Math.cos(b.heading - on.heading) > 0 ? { x: b.x, z: b.z, heading: b.heading } : on;
+        at = this.aloft(on.x, on.z, on.heading, 4) ?? (b && Math.cos(b.heading - on.heading) > 0 ? b : on);
       }
-    } else at = this.berthHere(p.x, p.z, h);
+    } else {
+      const road = this.stage.city.physics.floorUnder(p.x, p.z, p.y + 1);
+      if (road !== null && road > p.y - 3) at = this.aloft(p.x, p.z, h, 12);
+      if (!at || Math.abs(at.y! - p.y) > 2 || !this.free(at)) at = this.berthHere(p.x, p.z, h);
+    }
     at ??= { x: p.x, z: p.z, heading: h };
     // (further off than that nobody knows yet whether a house stands there: through the dark, at the end of which it is
     // asked again. In a battle no second is lost with that)
@@ -281,6 +285,16 @@ export class RoamDrive {
   private ground({ x, z, y }: Spot) {
     const { physics } = this.stage.city;
     return y === undefined ? physics.heightAt(x, z) : physics.surface(x, z, y + 0.5);
+  }
+
+  /**
+   * The lane of the bridge or the tunnel at a place, on its own road. (`berth` knows the streets on the land only: under a
+   * bridge that is the river, the railway or another street.) Null where the street there is one of those.
+   */
+  private aloft(x: number, z: number, heading: number, max: number): Spot | null {
+    const { net } = this.town, on = net.nearest(x, z, { max, heading, only: drivable }), s = on && net.streets[on.street];
+    if (!on || !s?.level || !net.joined(on.street) || net.height(on) === null) return null;
+    return net.lane(on, s.oneway || Math.cos(on.heading - heading) >= 0 ? 0 : 1, this.size.width);
   }
 
   /**
@@ -448,10 +462,10 @@ export class RoamDrive {
   }
 
   private roadAt(x: number, z: number, heading: number) {
-    const net = this.town.net, on = net.nearest(x, z, { max: 18, heading });
-    if (!on || Math.abs(Math.cos(on.heading - heading)) < 0.7) return { x, z, half: 4 };
+    const net = this.town.net, on = net.nearest(x, z, { max: 18, heading, only: drivable });
+    if (!on || Math.abs(Math.cos(on.heading - heading)) < 0.7) return { x, z, half: 4, y: null };
     const m = net.middle(on.street);
-    return { x: on.x - Math.cos(on.heading) * m, z: on.z + Math.sin(on.heading) * m, half: Math.max(1.8, net.width(on.street) / 2) };
+    return { x: on.x - Math.cos(on.heading) * m, z: on.z + Math.sin(on.heading) * m, half: Math.max(1.8, net.width(on.street) / 2), y: net.height(on) };
   }
 
   // ------------------------------------------------------------------ a battle
