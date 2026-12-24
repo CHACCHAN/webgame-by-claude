@@ -105,6 +105,41 @@ describe('the streets as a network', () => {
     expect(west.way(west.nearest(100, 200)!, west.nearest(1500, 200)!)).toBeNull();
   });
 
+  it('knows which streets hang together: from each of them to any other and back', () => {
+    const all = net.streets.map((s, k) => [s, k] as const).filter(([s]) => s.cls !== ROAD.motorway);
+    expect(all.every(([, k]) => net.joined(k))).toBe(true);
+    expect(net.streets.some((s, k) => s.cls === ROAD.motorway && net.joined(k))).toBe(false);
+    // half a town: what lies beyond its border is none of it, nor what crosses it
+    const west = new StreetNet(fakeRoads(), (x) => x < 900);
+    west.streets.forEach((s, k) => expect(west.joined(k), `street ${k}`).toBe(s.cls !== ROAD.motorway && s.line[0] < 9000 && s.line[2] < 9000));
+    // (as the search has it)
+    const some = west.streets.map((_, k) => k).filter((k) => west.joined(k)), at = (k: number) => west.along(some[k % some.length], 60);
+    for (let i = 0; i < 40; i++) expect(west.way(at(i * 7), at(i * 13 + 5)), `${i}`).not.toBeNull();
+  });
+
+  it('leaves out of the whole a street one cannot come out of, and a lane behind a footpath', () => {
+    const roads = fakeRoads(), n = (x: number, z: number) => roads.nodes.push({ ...roads.nodes[0], x: x * 10, z: z * 10 }) - 1;
+    const like = roads.streets.find((s) => s.cls === ROAD.street)!, first = roads.streets.length;
+    const street = (a: number, b: number, more: object) => roads.streets.push({ ...like, a, b, line: [roads.nodes[a].x, roads.nodes[a].z, roads.nodes[b].x, roads.nodes[b].z], ...more });
+    const corner = roads.nodes.findIndex((p) => p.x === 16000 && p.z === 2000), far = n(1700, 200), end = n(1800, 200), dead = n(1700, 260), steps = n(1600, 100), lane = n(1700, 100);
+    street(corner, far, { oneway: true });
+    street(far, end, { oneway: true });
+    street(corner, dead, {});
+    street(corner, steps, { cls: ROAD.walk });
+    street(steps, lane, {});
+    // (a footpath leaves the dead end: one turns round there all the same)
+    street(dead, lane, { cls: ROAD.walk });
+    const odd = new StreetNet(roads);
+    expect([0, 1, 2, 3, 4, 5].map((i) => odd.joined(first + i))).toEqual([false, false, true, false, false, false]);
+    expect(odd.way(odd.nearest(100, 200)!, odd.along(first + 1, 50))).not.toBeNull();
+    expect(odd.way(odd.along(first + 1, 50), odd.nearest(100, 200)!)).toBeNull();
+    expect(odd.way(odd.nearest(100, 200)!, odd.along(first + 4, 50))).toBeNull();
+    // a one-way street into the dead end: out again the other way
+    street(n(1500, 260), dead, { oneway: true });
+    const back = new StreetNet(roads);
+    expect(back.way(back.along(first + 6, 50), back.nearest(100, 200)!)!.legs[1]).toMatchObject({ street: first + 2, dir: 1 });
+  });
+
   it('finds the ways to many places with one search', () => {
     const from = net.nearest(300, 800)!, reach = net.waysFrom(from, 4000);
     for (const [x, z] of [[1500, 200], [100, 1400], [500, 1200]] as const) {
@@ -130,6 +165,15 @@ describe('the ward', () => {
     expect(ward.margin(500, -30)).toBeCloseTo(-30, 3);
     expect(ward.margin(950, 500)).toBeLessThan(0);
     expect(ward.box).toEqual({ x0: 0, z0: 0, x1: 1000, z1: 1000 });
+  });
+  it('lets one drive on a little beyond the border, and no further', () => {
+    for (const [x, z] of [[500, 500], [500, -100], [-149, 500], [900, 500], [1100, 1100]]) expect(ward.open(x, z), `${x}, ${z}`).toBe(true);
+    for (const [x, z] of [[500, -151], [-200, 500], [1110, 1110], [500, 1400]]) expect(ward.open(x, z), `${x}, ${z}`).toBe(false);
+    // (as the distance has it)
+    for (let i = 0; i < 400; i++) {
+      const x = -400 + ((i * 97) % 1800), z = -400 + ((i * 61) % 1800);
+      expect(ward.open(x, z), `${x}, ${z}`).toBe(ward.margin(x, z) > -150);
+    }
   });
   it('names the quarter', () => {
     expect(ward.town(850, 150)).toBe('東町');

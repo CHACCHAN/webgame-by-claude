@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { decodeRoads, type CityIndex } from '../../city/format';
+import { decodeRoads, ROAD, type CityIndex } from '../../city/format';
 import { SHINJUKU } from '../../city/shinjuku';
 import { Track } from '../../track/Track';
 import { placeId, RoamTown } from '../RoamTown';
@@ -32,6 +32,22 @@ describe('RoamTown', () => {
     const at = town.berth(401, 800, { heading: Math.PI / 2 })!;
     expect(Math.abs(at.x - 400)).toBeGreaterThan(8);
     expect(town.berth(-3000, 0)).toBeNull();
+  });
+
+  it('leads to the street nearest to a place, and to the next best where no way leads to that one', () => {
+    const w = town.lead(300, 803, Math.PI / 2, { x: 1405, z: 1190 })!, end = w.points[w.points.length - 1];
+    expect(end[0]).toBeCloseTo(1400, 1);
+    expect(end[1]).toBeCloseTo(1190, 1);
+    // already there
+    expect(town.lead(300, 800, 0, { x: 300, z: 800 })).toBeNull();
+    // a lane of its own beside the avenue, joined to nothing
+    const roads = fakeRoads(), n = (x: number, z: number) => roads.nodes.push({ ...roads.nodes[0], x: x * 10, z: z * 10 }) - 1, a = n(1050, 870), b = n(1150, 870);
+    roads.streets.push({ ...roads.streets[0], a, b, line: [10500, 8700, 11500, 8700] });
+    const odd = new RoamTown({ ...index } as CityIndex, roads), to = odd.lead(300, 803, 0, { x: 1100, z: 872 })!, from = odd.lead(1100, 872, 0, { x: 300, z: 803 })!;
+    expect(to.points[to.points.length - 1]).toEqual([1100, 800]);
+    expect(from.points[0]).toEqual([1100, 800]);
+    // (nobody is put down in it either)
+    expect(odd.berth(1100, 872)!.on.z).toBe(800);
   });
 
   it('finds the way back in from outside the ward', () => {
@@ -103,5 +119,29 @@ describe.runIf(existsSync(`${dir}index.json`))('Shinjuku', () => {
       const b = t.berthInside(x, z);
       expect(b && t.ward.inside(b.x, b.z)).toBe(true);
     }
+  });
+
+  it('leads to every place there is to find, near enough to find it, and from any street to any other', () => {
+    const t = shinjuku(), end = (w: { points: [number, number][] }) => w.points[w.points.length - 1];
+    for (const f of t.finds) {
+      const w = t.lead(START.x, START.z, 0, f);
+      expect(w, f.name).not.toBeNull();
+      expect(Math.hypot(end(w!)[0] - f.x, end(w!)[1] - f.z), f.name).toBeLessThan(f.r);
+    }
+    const spots: { x: number; z: number }[] = [];
+    for (let i = 0; spots.length < 201; i++) {
+      const x = -4000 + ((i * 1237.7) % 8000), z = -3400 + ((i * 911.3) % 6800), on = t.ward.inside(x, z) && t.net.nearest(x, z, { max: 60, only: (s) => s.cls !== ROAD.walk && s.cls !== ROAD.motorway });
+      if (on) spots.push({ x: on.x, z: on.z });
+    }
+    let far = 0;
+    for (let i = 0; i < 200; i++) {
+      const a = spots[i], b = spots[(i * 7 + 11) % 201], w = t.lead(a.x, a.z, i, b);
+      if (Math.hypot(a.x - b.x, a.z - b.z) < 40) continue;
+      expect(w, `${a.x},${a.z} to ${b.x},${b.z}`).not.toBeNull();
+      if (Math.max(Math.hypot(w!.points[0][0] - a.x, w!.points[0][1] - a.z), Math.hypot(end(w!)[0] - b.x, end(w!)[1] - b.z)) > 60) far++;
+    }
+    // hardly any of them only near by
+    expect(far).toBeLessThan(6);
+    expect(t.net.streets.filter((s, k) => s.cls >= ROAD.tertiary && s.cls <= ROAD.trunk && !t.net.joined(k) && t.ward.margin(s.line[0] / 10, s.line[1] / 10) > 0).length).toBeLessThan(40);
   });
 });

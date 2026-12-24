@@ -73,10 +73,10 @@ export class StreetNet {
   private readonly seen: Int32Array;
   private readonly done: Int32Array;
   private round = 0;
-  /** whether a node may be led through: 0 not asked yet, 1 yes, 2 no */
+  /** whether a street may be led along: 0 not asked yet, 1 yes, 2 no */
   private readonly open: Uint8Array;
 
-  /** `inside`: whether a place may be led through (the ward's border) */
+  /** `inside`: whether a place may be led through (the town as `Ward.open` has it) */
   constructor(readonly roads: Roads, private readonly inside: (x: number, z: number) => boolean = () => true) {
     const { streets, nodes } = roads, n = streets.length;
     this.streets = streets;
@@ -114,12 +114,25 @@ export class StreetNet {
     this.from = new Int32Array(2 * n);
     this.seen = new Int32Array(2 * n);
     this.done = new Int32Array(2 * n);
-    this.open = new Uint8Array(nodes.length);
+    this.open = new Uint8Array(n);
   }
 
-  private passes(n: number) {
-    const p = this.roads.nodes[n];
-    return (this.open[n] ||= this.inside(p.x / 10, p.z / 10) ? 1 : 2) === 1;
+  /** whether a street stays in the town from one end to the other */
+  private passes(k: number) {
+    return (this.open[k] ||= this.within(k) ? 1 : 2) === 1;
+  }
+  private within(k: number) {
+    const p = this.streets[k].line;
+    for (let i = 0; i < p.length; i += 2) {
+      if (!this.inside(p[i] / 10, p[i + 1] / 10)) return false;
+      // (a long straight piece: on its way too)
+      const parts = i ? Math.floor(Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]) / 400) : 0;
+      for (let j = 1; j <= parts; j++) {
+        const u = j / (parts + 1);
+        if (!this.inside((p[i - 2] + (p[i] - p[i - 2]) * u) / 10, (p[i - 1] + (p[i + 1] - p[i - 1]) * u) / 10)) return false;
+      }
+    }
+    return true;
   }
 
   private key = (i: number, j: number) => (i + 4096) * 8192 + j + 4096;
@@ -285,6 +298,67 @@ export class StreetNet {
     if (opts.minWidth && this.width(k) < opts.minWidth) return Infinity;
     return WEIGHT[s.cls] ?? Infinity;
   }
+  /** whether a way may go along a street from end to end */
+  private leads(k: number, opts: WayOptions) {
+    return this.weigh(k, opts) < Infinity && this.passes(k);
+  }
+  /** whether nothing goes on where a directed street comes out: one turns round there (a footpath is no way on) */
+  private ends(state: number, opts: WayOptions) {
+    const n = this.end(state);
+    for (let i = this.first[n]; i < this.first[n + 1]; i++) if (this.out[i] >> 1 !== state >> 1 && this.leads(this.out[i] >> 1, opts)) return false;
+    return true;
+  }
+
+  private whole: Uint8Array | null = null;
+  /**
+   * Whether a street belongs to the town's one big whole: between any two of these there is a way, there and back. What
+   * does not: a lane that only a footpath comes to, a one-way street that is entered beyond the border.
+   */
+  joined(street: number): boolean {
+    return (this.whole ??= this.findWhole())[street] === 1;
+  }
+
+  /** the largest set of streets of which each leads to every other (Tarjan's strongly connected components over the directed streets, joined as the search goes) */
+  private findWhole(): Uint8Array {
+    const n = 2 * this.streets.length, found = new Int32Array(n), low = new Int32Array(n), at = new Int32Array(n), open = new Uint8Array(n), dead = new Uint8Array(n), any = {};
+    const stack: number[] = [], path: number[] = [];
+    let count = 0, best: number[] = [];
+    for (let root = 0; root < n; root++) {
+      if (found[root] || (root & 1 && this.streets[root >> 1].oneway) || !this.leads(root >> 1, any)) continue;
+      path.push(root);
+      while (path.length) {
+        const v = path[path.length - 1], end = this.end(v);
+        if (!found[v]) {
+          found[v] = low[v] = ++count;
+          open[v] = 1;
+          stack.push(v);
+          at[v] = this.first[end];
+          dead[v] = this.ends(v, any) ? 1 : 0;
+        }
+        let into = -1;
+        while (into < 0 && at[v] < this.first[end + 1]) {
+          const w = this.out[at[v]++];
+          if ((w >> 1 === v >> 1 && !dead[v]) || !this.leads(w >> 1, any)) continue;
+          if (!found[w]) into = w;
+          else if (open[w]) low[v] = Math.min(low[v], found[w]);
+        }
+        if (into >= 0) {
+          path.push(into);
+          continue;
+        }
+        path.pop();
+        if (path.length) low[path[path.length - 1]] = Math.min(low[path[path.length - 1]], low[v]);
+        if (low[v] !== found[v]) continue;
+        const part: number[] = [];
+        for (let w = -1; w !== v; ) (w = stack.pop()!), (open[w] = 0), part.push(w);
+        if (part.length > best.length) best = part;
+      }
+    }
+    const out = new Uint8Array(this.streets.length);
+    for (const v of best) out[v >> 1] = 1;
+    return out;
+  }
+
   /** … on the street where the way begins or ends, whatever it is */
   private plain(k: number) {
     const w = WEIGHT[this.streets[k].cls];
@@ -331,7 +405,7 @@ export class StreetNet {
       if (this.done[state] === round) continue;
       this.done[state] = round;
       if (key >= best) break;
-      const n = this.end(state), base = this.cost[state], came = this.comes[state], dead = this.first[n + 1] - this.first[n] <= 1;
+      const n = this.end(state), base = this.cost[state], came = this.comes[state], dead = this.ends(state, opts);
       for (let i = this.first[n]; i < this.first[n + 1]; i++) {
         const next = this.out[i], k = next >> 1;
         // (round and back into the street one has come out of: only where it ends)
@@ -342,10 +416,7 @@ export class StreetNet {
           const c = base + turn + (next & 1 ? this.length[k] - goal.s : goal.s) * this.plain(k);
           if (c < best) (best = c), (end = { goal, state });
         }
-        const w = this.weigh(k, opts);
-        if (w === Infinity) continue;
-        if (!this.passes(this.end(next))) continue;
-        open(next, base + turn + this.length[k] * w, state);
+        if (this.leads(k, opts)) open(next, base + turn + this.length[k] * this.weigh(k, opts), state);
       }
     }
     return end;
