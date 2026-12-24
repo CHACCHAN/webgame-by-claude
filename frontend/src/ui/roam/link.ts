@@ -287,6 +287,8 @@ function loadTown(): Promise<boolean> {
       const town = RoamTown.of(city.files);
       // (the goals of the sprints are looked for in the network once, a fifth of a second: here, not on the road)
       void town.planner.goals;
+      // (those of whoever plays now: after a logout it is a guest's page, with nothing found)
+      game.roamMemory.found.clear();
       for (const id of loadFound(CITY)) game.roamMemory.found.add(id);
       return true;
     } catch (e) {

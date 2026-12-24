@@ -23,6 +23,8 @@ const at = vi.hoisted(() => {
     hold: (name: string) => new Promise<void>((r) => gates.set(name, r)),
     release: (name: string) => (gates.get(name)?.(), gates.delete(name)),
     held: new Set<string>(),
+    /** the ids found in the town by whoever plays */
+    found: [] as string[],
     /** what the town's server does not do */
     refused: new Set<string>(),
     game: null as unknown,
@@ -37,7 +39,7 @@ vi.mock('../../GameCanvas', () => ({ gameHolder: { get game() { return at.game; 
 vi.mock('../../sfx', () => ({ sfx: new Proxy({}, { get: () => () => {} }) }));
 vi.mock('../../hud/meters/VehicleCluster', () => ({ preloadCluster: async () => {} }));
 vi.mock('../../../game/roam/RoamTown', () => ({ RoamTown: { of: () => ({ planner: { goals: [] }, arrival: () => ({ x: 1, z: 2, heading: 0 }) }) } }));
-vi.mock('../../../api/client', () => ({ loadFound: () => [], saveFound: () => {}, loadPlayer: () => ({ id: 1 }) }));
+vi.mock('../../../api/client', () => ({ loadFound: () => at.found, saveFound: () => {}, loadPlayer: () => ({ id: 1 }) }));
 vi.mock('../../../store/account', () => ({ useAccount: { getState: () => ({ known: true, member: null }) } }));
 vi.mock('../../../store/online', () => ({
   useOnline: { getState: () => ({ room: at.room, error: null }) },
@@ -79,6 +81,20 @@ beforeEach(() => {
   };
   useApp.getState().set({ carId: 'hayate', carColor: null, busy: null });
   useRoamUi.setState({ panel: 'none', inside: false, driven: null, name: null, feed: [], putAway: null });
+});
+
+describe('what was found in the town', () => {
+  it('is that of whoever plays now: nothing of a member is left on the page after a logout', async () => {
+    const { found } = (at.game as { roamMemory: { found: Set<string> } }).roamMemory;
+    at.found = ['gyoen', 'tocho'];
+    void link.openTown();
+    await settle();
+    expect([...found]).toEqual(['gyoen', 'tocho']);
+    at.found = [];
+    void link.openTown();
+    await settle();
+    expect([...found]).toEqual([]);
+  });
 });
 
 describe('out onto the street', () => {
