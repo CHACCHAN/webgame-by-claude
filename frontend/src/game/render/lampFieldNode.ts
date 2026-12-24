@@ -79,8 +79,12 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     const coat = (userData.lampImage === true || film) && model.clearcoat === true;
     // the vehicles' shade (`vehicleShade.ts`: a ground with the pool and the sky's shade as its `aoNode`)
     const shaded = pool > 0 && takesVehicleShade(material);
-    eachLamp(this.light!, P, this.field, (fixture, tint, id) => {
+    // (asked for before the `If` that uses it)
+    const lies: N = (normalWorld as N).y.toVar();
+    eachLamp(this.light!, P, this.field, (fixture, tint, id, hall) => {
       const up: N = fixture.sub(P).toVar();
+      // (a tunnel's lamp hangs over its ceiling: the street that runs a hand over that gets none of it)
+      tint = tint.mul(float(1).sub(step(up.y, 2.6).mul(step(0.4, lies)).mul(hall))).toVar();
       const to: N = up.sub(vec3(0, LAMP_LIGHT_DROP, 0));
       const far: N = to.length().toVar();
       if (this.light!.atlas.lampShadows) {
@@ -143,7 +147,7 @@ export function fieldUniforms(l: LampField): FieldUniforms {
  * (`most`: no more than these). The named loop variable must stay distinct from
  * the vehicle boxes' inner loop.
  */
-export function eachLamp(light: LampField, P: N, u: FieldUniforms, visit: (fixture: N, tint: N, id: N) => void, most = TOWN_LAMPS) {
+export function eachLamp(light: LampField, P: N, u: FieldUniforms, visit: (fixture: N, tint: N, id: N, hall: N) => void, most = TOWN_LAMPS) {
   const atlas = light.atlas.texture;
   const { frame, scale, size } = u;
   const cell: N = ivec2(clamp(floor(P.xz.sub(frame.xy).mul(frame.z)) as N, 0, size.sub(1)) as N).add(ivec2(0, CELLS_ROW)).toVar();
@@ -166,7 +170,7 @@ export function eachLamp(light: LampField, P: N, u: FieldUniforms, visit: (fixtu
       // (a tone in the middle says: a tunnel's lamp. It is put over the ceiling, for the evenness of a row of them, and
       // what lies up there gets none of its light: `city/tunnels.ts` `RISE`)
       const hall: N = step(abs(b.b.sub(0.5)), 0.25), below: N = mix(float(1), smoothstep(1.8, 2.05, fixture.y.sub(P.y)), hall);
-      visit(fixture, mix(u.warm, u.cool, b.b).mul(b.a).mul(below).toVar(), id);
+      visit(fixture, mix(u.warm, u.cool, b.b).mul(b.a).mul(below).toVar(), id, hall);
     });
   });
 }

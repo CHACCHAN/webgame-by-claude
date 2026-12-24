@@ -37,7 +37,7 @@ export function joints(parts: readonly Part[], ground: Layer, floors: readonly S
 }
 
 /** a part's points as a line one can draw a cross-section along (m); `y`: its heights */
-const line = (pts: readonly number[]): Rim => {
+export const line = (pts: readonly number[]): Rim => {
   const r: Rim = { closed: false, x: [], z: [], y: [], nx: [], nz: [] };
   for (let i = 0; i < pts.length; i += 3) r.x.push(pts[i] / 100), r.z.push(pts[i + 1] / 100), r.y.push(pts[i + 2] / 100);
   return mitred(r);

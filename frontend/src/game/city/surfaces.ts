@@ -261,6 +261,18 @@ export function groundMaterial(detail: number, planted: boolean): MeshPhysicalNo
         col.mulAssign(float(1).sub(gap.mul(0.9)).mul(float(1).sub(seam.mul(0.6))));
         rough.assign(mix(float(0.85), float(0.48), steel)), metal.assign(steel.mul(0.7).mul(float(1).sub(gap))), slope.mulAssign(float(1).sub(steel.mul(0.8))), basin.assign(mix(basin, float(0), steel));
         back.assign(mix(float(0.5), float(0.1), steel));
+      }).ElseIf(mark.equal(MARK.track), () => {
+        // sleepers of concrete every 60 cm, brown from the rails that lie on them; in a road only the rails and the
+        // grooves beside them for the wheels' flanges
+        const half: N = mix(float(0.566), float(0.7185), step(0.2, fract(shade.mul(2)))), bed: N = step(0.45, shade).toVar(), a: N = abs(u).toVar(), side: N = abs(a.sub(half)).toVar();
+        const rail: N = smoothstep(pu, pu.negate(), side.sub(0.0325)).toVar(), groove: N = smoothstep(pu, pu.negate(), abs(a.sub(half.sub(0.066))).sub(0.032)).mul(float(1).sub(bed)).toVar();
+        const row: N = mix(smoothstep(pv, pv.negate(), abs(fract(v.div(0.6)).sub(0.5)).mul(0.6).sub(0.12)), float(0.4), smoothstep(0.12, 0.35, pv));
+        const sleeper: N = row.mul(smoothstep(pu, pu.negate(), a.sub(half.add(0.45)))).mul(bed).toVar(), foot: N = smoothstep(0.34, 0.06, side).toVar();
+        col.assign(mix(col, col.mul(vec3(0.72, 0.52, 0.4)), foot.mul(bed).mul(0.6)));
+        col.assign(mix(col, mix(vec3(0.25, 0.24, 0.222), vec3(0.15, 0.1, 0.07), foot.mul(0.75)).mul(grit().mul(0.7).add(0.6)).mul(slow.r.mul(0.4).add(0.75)), sleeper));
+        col.assign(mix(col, vec3(0.012, 0.012, 0.012), groove)), col.assign(mix(col, vec3(0.3, 0.29, 0.275), rail));
+        rough.assign(mix(mix(rough, float(0.85), sleeper), float(0.4), rail)), metal.assign(rail.mul(0.7)), slope.mulAssign(float(1).sub(max(sleeper.mul(0.6), rail)));
+        basin.mulAssign(float(1).sub(max(rail, bed.mul(0.6)))), back.assign(mix(back, float(0.1), rail));
       });
       if (planted) laid.ElseIf(mark.equal(MARK.pit), () => {
         // a planting strip or a tree's pit: trodden soil, moss where nobody steps; or an iron grate over it: bars with

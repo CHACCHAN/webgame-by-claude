@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { GLYPH_SIZE, PART, PROP, RUN, type Bar, type Glyph, type Line, type Part, type Prop, type Run } from '../../src/game/city/format';
 import { AREA, TILE } from './area';
+import { samples } from './network';
 import { Grid } from './raster';
 import { CELL, cellOf, loadCity, log, json, tileOf, work } from './streets';
 
@@ -181,4 +182,47 @@ if (existsSync(path.join(work, 'floors.ndjson'))) {
   }
   log(`${all} columns under the bridges, ${based} of them with a base on asphalt between the ways, ${wet} in a river: ${where.length ? Object.entries(bad).map(([k, v]) => `${v} on or in ${k}`).join(', ') : 'none where it may not stand'}`);
   if (process.env.LIST) console.log(where.slice(0, +process.env.LIST).join('\n'));
+
+  // ---- what stands and hangs along the railway: nothing in a train's way or on a street
+  const beds = new Map<number, number[]>(), wrong: Record<string, number> = {}, at: string[] = [], n = { masts: 0, wires: 0, platforms: 0, lights: 0 };
+  for (const r of json<{ rails: { level: number; line: number[]; y: number[] }[] }>('profiles.json').rails) if (r.level >= 0) samples(r.line, 4).forEach((q, i, l) => {
+    const o = l[i + 1];
+    if (o) for (let u = 0; u < 4; u++) {
+      const x = q.x + ((o.x - q.x) * u) / 4, z = q.z + ((o.z - q.z) * u) / 4;
+      (beds.get(key(x, z)) ?? beds.set(key(x, z), []).get(key(x, z))!).push(x, z, (r.y[i] + ((r.y[i + 1] - r.y[i]) * u) / 4) / 100, r.level);
+    }
+  });
+  /** the nearest track of those between `low` and `high` over the sea */
+  const track = (x: number, z: number, low: number, high: number) => {
+    let d = Infinity, y = NaN, level = 0;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+      const l = beds.get(key(x + a * C, z + b * C)) ?? [];
+      for (let i = 0; i < l.length; i += 4) if (l[i + 2] >= low && l[i + 2] <= high && Math.hypot(l[i] - x, l[i + 1] - z) < d) (d = Math.hypot(l[i] - x, l[i + 1] - z)), (y = l[i + 2]), (level = l[i + 3]);
+    }
+    return { d, y, level };
+  };
+  const fault = (what: string, x: number, z: number) => ((wrong[what] = (wrong[what] ?? 0) + 1), at.push(`${what} ${x.toFixed(1)} ${z.toFixed(1)}`));
+  for (const text of readFileSync(path.join(work, 'floors.ndjson'), 'utf8').trim().split('\n')) {
+    const t = JSON.parse(text) as { i: number; j: number; parts: Part[] }, X = AREA.x0 + t.i * TILE, Z = AREA.z0 + t.j * TILE;
+    for (const { t: kind, p, pts } of t.parts) {
+      const x = X + pts[0] / 100, z = Z + pts[1] / 100, y = pts[2] / 100;
+      if (kind === PART.lamp) n.lights += +(p.length > 2);
+      else if (kind === PART.mast) {
+        n.masts++;
+        if (track(x, z, y - 8, y + 8).d < 1.85) fault('a mast on a track', x, z);
+        // (on a railway's bridge it stands over the street)
+        const k = cellOf(x, z);
+        if (k >= 0 && c.surface[k] === 0 && !track(x, z, y - 1.5, y + 1.5).level) fault('a mast on a carriageway', x, z);
+      } else if (kind === PART.wire) for (let i = 0; i < pts.length; i += 3) {
+        const a = X + pts[i] / 100, b = Z + pts[i + 1] / 100, h = pts[i + 2] / 100, q = track(a, b, h - 8, h - 2);
+        n.wires++;
+        if (q.d < 1 && h - q.y < 4.4) fault('a wire too low for a train', a, b);
+      } else if (kind === PART.platform) {
+        n.platforms++;
+        for (let i = 0; i < pts.length; i += 3) if (track(X + pts[i] / 100, Z + pts[i + 1] / 100, pts[i + 2] / 100 - 2.5, pts[i + 2] / 100 + 3).d < 1.4) fault('a platform in the way of a train', X + pts[i] / 100, Z + pts[i + 1] / 100);
+      }
+    }
+  }
+  log(`${n.lights} lights in the tunnels; along the railway ${n.masts} masts, ${n.wires} points of wire, ${n.platforms} pieces of platforms: ${at.length ? Object.entries(wrong).map(([k, v]) => `${k} ${v}`).join(', ') : 'nothing in the way of a train or on a street'}`);
+  if (process.env.LIST) console.log(at.slice(0, +process.env.LIST).join('\n'));
 }

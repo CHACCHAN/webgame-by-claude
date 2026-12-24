@@ -11,6 +11,8 @@ export const MARK = {
   none: 0, white: 1, yellow: 2, glyph: 3, kerb: 4, gutter: 5, guide: 6, warn: 7, cover: 8, patch: 9, stripe: 10, tar: 11, pit: 12,
   /** an expansion joint across a deck: a steel comb between two bands of concrete */
   joint: 13,
+  /** a track, u across from its middle, v along: sleepers and rails in the ballast (shade ≥ 0.5), or the rails alone with their grooves in a road; + 0.25: the trams' wider gauge (`railway.ts`) */
+  track: 14,
 } as const;
 /** what a tree's pit shows (its `shade`): bare soil, or an iron grate with a round opening in its middle (`planting.ts`) */
 export const PIT_SOIL = 0.25, PIT_GRATE = 0.75;

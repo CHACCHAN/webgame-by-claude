@@ -325,10 +325,12 @@ export function strands(c: City, courses: (Course | null)[], js: Streets): Net {
       // (what stands apart from the run of the kerb is not it)
       for (let i = 0; i < n; i++) if (Math.abs(raw[i] - w[i]) > 0.6) k[i] = 0;
     }
-    // where neither side has a kerb for longer than a side street is wide, this is the middle of a big junction
+    // where neither side has a kerb for longer than a side street is wide, this is the middle of a big junction (longer
+    // still, and it runs beside another carriageway: in the open cut of an underpass, along a ramp)
     for (let i = 0, from = 0; i <= n; i++) {
       if (i < n && !(st.kl[i] && !st.ml[i]) && !(st.kr[i] && !st.mr[i]) && st.lv[i] !== 2) continue;
-      if (i > from && st.s[i - 1] - st.s[from] > 17) st.open.fill(0, from, i);
+      const bare = i > from ? st.s[i - 1] - st.s[from] : 0;
+      if (bare > 17 && bare < 75) st.open.fill(0, from, i);
       from = i + 1;
     }
     for (const [p, raw, k, side] of [[st.pl, st.l0, st.kl, -1], [st.pr, st.r0, st.kr, 1]] as const) for (let i = 0; i < n; i++) if (k[i] && st.lv[i] !== 2) p[i] = pavement(st, i, raw[i], side);

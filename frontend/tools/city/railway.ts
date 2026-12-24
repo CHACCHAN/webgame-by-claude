@@ -2,7 +2,7 @@
 // mouths of its tunnels. The tracks and their heights are the network's (`levels.ts`); every mast is held against the
 // ground like a bridge's columns (`Under`): none stands on a street, in a house or in the way of another track.
 import path from 'node:path';
-import { KIND, PART } from '../../src/game/city/format';
+import { KIND, PART, type Building } from '../../src/game/city/format';
 import { AREA, TILE } from './area';
 import type { Pieces, Under } from './bearings';
 import { samples, type Rail } from './network';
@@ -18,6 +18,8 @@ const STEP = 45, MOST = 62, FEWEST = 20;
 const APART = 14;
 /** half a train's room in a tunnel's mouth; tracks nearer to each other than this share an opening (m) */
 const ROOM = 2.15, SHARED = 4.9;
+/** no mast nearer than this to the middle of any track (m) */
+const BESIDE = 2;
 /** a platform's top over the rails, a tram's; how far its edge stays from the track's middle (m) */
 const PLATFORM = 1.1, LOW = 0.78, EDGE = 1.6;
 
@@ -115,6 +117,21 @@ export class Tracks {
     }
     return out.sort((a, b) => a.o - b.o);
   }
+  /** how far the nearest track is of those a mast would meet that stands at a place with its foot at the height `y` (m) */
+  room(x: number, z: number, y: number): number {
+    const i = Math.floor(x / CELL), j = Math.floor(z / CELL);
+    let best = Infinity;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+      const l = this.cells.get(key(i + a, j + b)) ?? [];
+      for (let e = 0; e < l.length; e += 2) {
+        const c = this.list[l[e]], k = l[e + 1];
+        if (c.y[k] < y - 8 || c.y[k] > y + 8) continue;
+        const dx = c.x[k + 1] - c.x[k], dz = c.z[k + 1] - c.z[k], t = Math.min(1, Math.max(0, ((x - c.x[k]) * dx + (z - c.z[k]) * dz) / (dx * dx + dz * dz || 1)));
+        best = Math.min(best, Math.hypot(c.x[k] + dx * t - x, c.z[k] + dz * t - z));
+      }
+    }
+    return best;
+  }
 }
 
 /** the place where a chain's wire is held: its height over the sea, how far over it the messenger wire is (m) */
@@ -123,7 +140,8 @@ interface Post { o: number; x: number; z: number; y: number }
 
 const STANDS = new Set<number>([KIND.ballast, KIND.green, KIND.wood, KIND.dirt, KIND.gravel, KIND.earth, KIND.lot, KIND.tarred, KIND.tiled, KIND.site]);
 
-export function railway(stock: { rails: readonly Line[] }, ground: Under, decks: Strips, out: Pieces, src: string | undefined, log: (s: string) => void) {
+/** Returns the houses (tile i, j, number) that are nothing but the sheds of its platforms. */
+export function railway(stock: { rails: readonly Line[] }, ground: Under, decks: Strips, out: Pieces, src: string | undefined, houses: () => TileHouses[], log: (s: string) => void): [number, number, number][] {
   const list = chains(stock.rails), tracks = new Tracks(list), held: Held[][] = list.map(() => []), count = { beams: 0, masts: 0, hung: 0 };
   // ---- the rails: every track by itself, its heights every 4 m
   for (const r of stock.rails) {
@@ -144,6 +162,7 @@ export function railway(stock: { rails: readonly Line[] }, ground: Under, decks:
   /** where a mast can stand `o` m to the right of a place on the track at the height `y`: its foot */
   const foot = (p: { x: number; z: number; dx: number; dz: number }, o: number, y: number, up: boolean): Post | null => {
     const x = p.x - p.dz * o, z = p.z + p.dx * o, deck = decks.at(x, z, railDeck).find((h) => Math.abs(h.y - y) < 1.5 && h.in > (up ? 0.2 : -2));
+    if (tracks.room(x, z, y) < BESIDE) return null;
     if (deck && deck.in > 0.2) return { o, x, z, y: deck.y - 0.25 };
     if (deck || up || ground.built(x, z) || !STANDS.has(ground.kind(x, z)) || ground.clear(x, z) < 0.3 || ground.over(x, z, y) < 7.8) return null;
     const h = ground.height(x, z);
@@ -153,7 +172,7 @@ export function railway(stock: { rails: readonly Line[] }, ground: Under, decks:
   const ledge = (p: { x: number; z: number; dx: number; dz: number }, o: number, side: 1 | -1, y: number): Post | null => {
     for (let q = 4.4; q >= 1.9; q -= 0.1) {
       const x = p.x - p.dz * (o + side * q), z = p.z + p.dx * (o + side * q), h = decks.at(x, z, railDeck).find((e) => Math.abs(e.y - y) < 1.5 && e.in >= 0);
-      if (h) return { o: o + side * (q + 0.05), x: x - p.dz * side * 0.05, z: z + p.dx * side * 0.05, y: h.y + 0.2 };
+      if (h && tracks.room(x, z, y) > BESIDE - 0.1) return { o: o + side * (q + 0.05), x: x - p.dz * side * 0.05, z: z + p.dx * side * 0.05, y: h.y + 0.2 };
     }
     return null;
   };
@@ -219,6 +238,8 @@ export function railway(stock: { rails: readonly Line[] }, ground: Under, decks:
     const p = tracks.on(c, s), q = tracks.on(c, s + STEP), bend = Math.acos(Math.min(1, p.dx * q.dx + p.dz * q.dz));
     return Math.max(26, Math.min(STEP, STEP * Math.sqrt(0.36 / Math.max(0.36, (STEP * bend) / 8))));
   };
+  /** (beyond the survey nothing is known of the ground) */
+  const known = (p: { x: number; z: number }) => p.x > AREA.x0 + 60 && p.x < AREA.x1 - 60 && p.z > AREA.z0 + 60 && p.z < AREA.z1 - 60;
   const order = list.map((_, i) => i).sort((a, b) => +list[b].main - +list[a].main || list[b].s[list[b].s.length - 1] - list[a].s[list[a].s.length - 1]);
   for (const c of order) {
     const L = list[c].s[list[c].s.length - 1];
@@ -230,8 +251,13 @@ export function railway(stock: { rails: readonly Line[] }, ground: Under, decks:
         s = next.s;
         continue;
       }
+      if (!known(tracks.on(c, want))) {
+        if (want >= L) break;
+        s = Math.max(want, s + 1);
+        continue;
+      }
       if (want > L - 5) {
-        if (s !== -Infinity && L - s < 16) break;
+        if ((s !== -Infinity && L - s < 16) || !known(tracks.on(c, L))) break;
         if (!support(c, L - 4, false) && !support(c, L - 8, false)) support(c, L - 4, true);
         break;
       }
@@ -264,7 +290,7 @@ export function railway(stock: { rails: readonly Line[] }, ground: Under, decks:
     const all = [...h, ...ends].sort((a, b) => a.s - b.s);
     for (let i = 0; i + 1 < all.length; i++) {
       const a = all[i], b = all[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z);
-      if (l < 1) continue;
+      if (l < 1 || l > MOST + 12) continue;
       const N = c.tram ? Math.max(1, Math.round(l / 20)) : Math.max(2, Math.round(l / 5)), low = Math.min(a.over, b.over), sag = Math.max(0, Math.min(low - LEAST, 0.75 * (l / 50) ** 2));
       share(PART.wire, [c.tram ? 0 : 1], Array.from({ length: N + 1 }, (_, k) => {
         const t = k / N;
@@ -276,6 +302,7 @@ export function railway(stock: { rails: readonly Line[] }, ground: Under, decks:
   log(`railway: ${list.length} lines of tracks; ${count.masts} masts under ${count.beams} beams, ${count.hung} places where the wire hangs under a deck or without a mast; ${(wired / 1000).toFixed(1)} km of wire`);
 
   // ---- the platforms
+  const roofed: Row[][] = [];
   if (src) {
     const { ways } = readOsm(path.join(src, 'osm/b_misc.json'));
     let laid = 0, missed = 0, metres = 0;
@@ -297,6 +324,7 @@ export function railway(stock: { rails: readonly Line[] }, ground: Under, decks:
           return { at: [...r.l, ...r.r], p: [Math.round(s * 10)] };
         });
         share(PART.platform, [some((r) => r.lt), some((r) => r.rt), +roof, Math.round(length * 10)], pts);
+        if (roof) roofed.push(run);
         laid++, (metres += length);
       }
     }
@@ -329,6 +357,45 @@ export function railway(stock: { rails: readonly Line[] }, ground: Under, decks:
     fronts++;
   }
   log(`railway: ${fronts} mouths of its tunnels`);
+  const sheds = shedsOf(roofed, roofed.length ? houses() : []);
+  log(`railway: ${sheds.length} houses of the survey are the sheds of platforms: those have roofs of their own`);
+  return sheds;
+}
+
+/** the houses of a tile as `houses.ts` writes them */
+export interface TileHouses { i: number; j: number; b: Pick<Building, 'ring' | 'base' | 'height'>[] }
+/** so much of a house lies on a platform, and so high over it its roof is at most, if it is that platform's shed (m) */
+const ON = 0.75, SHED = 9.6;
+/** The survey has a platform's roof as a house with walls down to the ground: which of the houses are such. */
+export function shedsOf(platforms: readonly Row[][], houses: readonly TileHouses[]): [number, number, number][] {
+  const C = 0.5, W = Math.round((AREA.x1 - AREA.x0) / C), cell = (x: number, z: number) => Math.floor((z - AREA.z0) / C) * W + Math.floor((x - AREA.x0) / C), on = new Map<number, number>(), near = new Set<number>(), block = (x: number, z: number) => Math.floor(z / 32) * 4096 + Math.floor(x / 32);
+  for (const run of platforms) for (let k = 0; k + 1 < run.length; k++) {
+    const a = run[k], b = run[k + 1], wide = Math.hypot(a.r[0] - a.l[0], a.r[1] - a.l[1]) || 1, long = Math.max(Math.hypot(b.l[0] - a.l[0], b.l[1] - a.l[1]), Math.hypot(b.r[0] - a.r[0], b.r[1] - a.r[1])) || 1;
+    for (let u = -1.4 / wide; u <= 1 + 1.4 / wide; u += 0.35 / wide) for (let v = 0; v <= 1; v += 0.35 / long) {
+      const [x, z] = [0, 1].map((q) => (a.l[q] + (a.r[q] - a.l[q]) * u) * (1 - v) + (b.l[q] + (b.r[q] - b.l[q]) * u) * v);
+      on.set(cell(x, z), a.l[2]), near.add(block(x, z));
+    }
+  }
+  const out: [number, number, number][] = [];
+  for (const t of houses) t.b.forEach(({ ring: r, base, height }, n) => {
+    const X = AREA.x0 + t.i * TILE, Z = AREA.z0 + t.j * TILE;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, all = 0, share = 0, y = 0;
+    for (let i = 0; i < r.length; i += 2) (x0 = Math.min(x0, X + r[i] / 100)), (x1 = Math.max(x1, X + r[i] / 100)), (z0 = Math.min(z0, Z + r[i + 1] / 100)), (z1 = Math.max(z1, Z + r[i + 1] / 100));
+    let some = false;
+    for (let z = z0; z < z1 + 32 && !some; z += 32) for (let x = x0; x < x1 + 32 && !some; x += 32) some = near.has(block(Math.min(x, x1), Math.min(z, z1)));
+    if (!some) return;
+    for (let z = z0 + C / 2; z < z1; z += C) for (let x = x0 + C / 2; x < x1; x += C) {
+      const px = (x - X) * 100, pz = (z - Z) * 100;
+      let inside = false;
+      for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > pz !== r[j + 1] > pz && px < ((r[j] - r[i]) * (pz - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) inside = !inside;
+      if (!inside) continue;
+      const h = on.get(cell(x, z));
+      all++;
+      if (h !== undefined) share++, (y = Math.max(y, h));
+    }
+    if (share > ON * all && (base + height) / 10 - y < SHED) out.push([t.i, t.j, n]);
+  });
+  return out;
 }
 
 /** a line across a platform: its left and right end (x, z, y), whether a track runs along each */

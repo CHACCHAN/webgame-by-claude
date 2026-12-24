@@ -169,8 +169,9 @@ export function tileLight(sheet: Sheet, k: number, h: Heights, glows: readonly n
       if (covers.decks) s -= hiddenByDecks(dist, (d) => covers.deckAt(x + ox + a * d, z + oz + b * d) - y, tan);
       up += Math.min(60, over);
     }
-    // (on a deck over the place the sky is open again)
-    (seen[o] = Math.max(0, s) / ways), (high[o] = lid > 1.5 ? Math.min(up / ways, lid + 3) : up / ways);
+    // (on a deck over the place the sky is open again; under one some of the day comes in from its sides, from one pale
+    // face to the next, the more the higher it lies)
+    (seen[o] = Math.max(lid > 1.5 ? Math.min(0.2, 0.025 * lid) * ways : 0, s) / ways), (high[o] = lid > 1.5 ? Math.min(up / ways, lid + 3) : up / ways);
   }
   for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) {
     let v = seen[j * CELLS + i];

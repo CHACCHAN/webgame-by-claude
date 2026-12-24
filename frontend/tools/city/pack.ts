@@ -26,7 +26,18 @@ const into = <T extends { i: number; j: number }>(f: string, put: (t: Tile, v: T
     if (t) put(t, v);
   }
 };
-into<{ i: number; j: number; b: Building[] }>('houses.ndjson', (t, v) => (t.buildings = v.b));
+// (the sheds of the platforms are drawn with these: `railway.ts`)
+const sheds = new Set((existsSync(file('sheds.json')) ? json<[number, number, number][]>('sheds.json') : []).map((q) => q.join()));
+into<{ i: number; j: number; b: Building[] }>('houses.ndjson', (t, v) => {
+  const [gone, left] = [true, false].map((q) => v.b.filter((_, n) => sheds.has(`${v.i},${v.j},${n}`) === q));
+  // (a wall that stood against one of them is seen now)
+  const bare = (x: number, z: number) => gone.some(({ ring: r }) => r.some((_, i) => {
+    if (i % 2) return false;
+    const q = (i + 2) % r.length, dx = r[q] - r[i], dz = r[q + 1] - r[i + 1], u = Math.min(1, Math.max(0, ((x - r[i]) * dx + (z - r[i + 1]) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(r[i] + dx * u - x, r[i + 1] + dz * u - z) < 130;
+  }));
+  t.buildings = gone.length ? left.map((b) => ({ ...b, walls: b.walls.map((w, i) => (w.gap <= 1 && bare((b.ring[2 * i] + b.ring[(2 * i + 2) % b.ring.length]) / 2, (b.ring[2 * i + 1] + b.ring[(2 * i + 3) % b.ring.length]) / 2) ? { ...w, gap: 5 } : w)) })) : left;
+});
 into<{ i: number; j: number } & Pick<Tile, 'lines' | 'bars' | 'glyphs'>>('marks.ndjson', (t, v) => ((t.lines = v.lines), (t.bars = v.bars), (t.glyphs = v.glyphs)));
 into<{ i: number; j: number } & Pick<Tile, 'props' | 'runs'>>('props.ndjson', (t, v) => ((t.props = v.props), (t.runs = v.runs)));
 into<TileFloors>('floors.ndjson', (t, v) => ((t.floors = v.floors.map((f) => ({ ...f, y: Int16Array.from(f.y) }))), (t.parts = v.parts), t.lines.push(...v.lines)));

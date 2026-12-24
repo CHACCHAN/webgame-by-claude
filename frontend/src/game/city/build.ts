@@ -12,6 +12,7 @@ import { Walls, addBuilding, type HouseOut } from './houses';
 import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
 import { Solids, Wires, hash, small, type Buffers } from './mesh';
 import { azaleas, beds, treeRows, treesOf, STREET_TREES, type Tree } from './planting';
+import { addRailway, addRailwayFar, beds as trackBeds } from './railway';
 import type { Boards } from './signs';
 import { LAMP, addRun, addThing, type StreetOut } from './street';
 import { addStructures } from './structures';
@@ -104,7 +105,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   treeRows(trees, over, things);
   for (const t of trees) street.posts.push(t.x, t.z, STREET_TREES[t.species].stem * t.scale * t.girth, t.species === TREE.shrub ? 0.5 : 2.5);
   put(over);
-  joints(tile.parts, layer, floors);
+  joints(tile.parts, layer, floors), trackBeds(tile.parts, layer, floors);
   // (all that is laid on the ground lies on it now)
   const ground = joined([{ g, layer }, ...floors.map(({ g: own, layer: laid, floor }) => ({ g: own, layer: laid, dark: floor.t === FLOOR.tunnel ? (x: number, z: number) => 1 - daylight(x, z) : undefined }))]);
 
@@ -132,7 +133,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const above = (x: number, z: number) => (land.kind(x, z) === KIND.void ? null : over(x, z)), roof = roofUnder(above), at = (y: number) => put(() => y);
   addStructures(out, { m, at: above }, floors, tile.parts, daylight), addPortals(out, fronts, roof), addClosed(out, street, tile.parts, at);
   const lamps = street.lamps.length;
-  addParts(out, street, tile.parts, land.kind, seed, at);
+  addParts(out, street, tile.parts, land.kind, seed, at), addRailway(out, street, tile.parts, m, at);
   const halls = addLights(street, tile.parts, roof, (x, z, y) => {
     for (const v of lies.at(x, z, (t) => t === FLOOR.tunnel)) if (Math.abs(v - y) < 1) return v;
     return y;
@@ -307,6 +308,7 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
       const above = (x: number, z: number) => (kind(x, z) === KIND.void ? null : h.at(x * 100, z * 100) / 100);
       addStructures(out, { m, at: above }, floors, tile.parts, undefined, true), addPartsFar(out.solids, tile.parts), addPortals(out, frontsOf(tile.parts), roofUnder(above), true);
     }
+    addRailwayFar(out.solids, tile.parts);
     parts.push({ ground: groundMesh(m, h, true), out, k });
     for (const f of floors) parts.push({ ground: f.g, out: { ...out, walls: new Walls(), solids: new Solids() }, k, dark: f.floor.t === FLOOR.tunnel });
     // (as high as a pavement stands: from afar nobody sees which ground it is)

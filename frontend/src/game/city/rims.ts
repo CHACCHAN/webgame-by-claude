@@ -39,7 +39,7 @@ export function rims(m: Mesh2, from: (k: number) => boolean, to: (k: number) => 
       (at.get(p) ?? at.set(p, []).get(p)!).push(edge);
     }
   }
-  const ends = new Set(all.map((e) => e.q)), out: Rim[] = [], base = (p: number, k: number) => (m.y[p] + m.raise(p, k)) / 100 - (k === KIND.ballast ? 0.1 : k === KIND.pavement || k === KIND.island ? RAISE[k] : 0);
+  const ends = new Set(all.map((e) => e.q)), out: Rim[] = [], base = (p: number, k: number) => (m.y[p] + m.raise(p, k)) / 100 - (k === KIND.ballast || k === KIND.pavement || k === KIND.island ? RAISE[k] : 0);
   // (those that begin somewhere first, then the rings)
   for (const first of [...all.filter((e) => !ends.has(e.p)), ...all]) {
     if (first.done) continue;
