@@ -22,11 +22,13 @@ class Builder {
   }
 }
 
+/** the floor of an open cut there, for a test (m) */
+let floor: number | null = null;
 /** loading the town at the middle of its only sheet: how it ends */
 function loading(off?: AbortSignal) {
   const plain = new THREE.MeshBasicMaterial(), materials = new Proxy({}, { get: () => plain }) as CityMaterials;
   const stream = new CityStream({ sheets: ['0_0'], towns: [], guides: [], stamp: 't' } as unknown as CityIndex & { stamp: string }, 'http://town/', [], materials, { near: 170, far: 620 }, false, false);
-  const city = { stream, terrain: { heightAt: () => 0 }, physics: { heightAt: (x: number, z: number) => stream.heightAt(x, z) }, life: { gather: async () => {} }, settle: vi.fn() };
+  const city = { stream, terrain: { heightAt: () => 0 }, physics: { surface: (x: number, z: number) => floor ?? stream.heightAt(x, z) }, life: { gather: async () => {} }, settle: vi.fn() };
   let end: 'open' | string | null = null;
   City.prototype.gather.call(city as unknown as City, SHEET / 2, SHEET / 2, 170, undefined, off).then(() => (end = 'open'), (e: Error) => (end = e.message));
   return () => end;
@@ -76,6 +78,15 @@ describe('a town whose parts do not come', () => {
     const end = loading();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(end()).toContain('届きませんでした');
+  });
+
+  it('is opened over an open cut, where there is a floor and no ground', async () => {
+    answer = () => ({ error: 'Error: 404' });
+    floor = -4;
+    const end = loading();
+    await vi.advanceTimersByTimeAsync(10_000);
+    floor = null;
+    expect(end()).toBe('open');
   });
 
   it('asks for that ground once more before it gives up', async () => {

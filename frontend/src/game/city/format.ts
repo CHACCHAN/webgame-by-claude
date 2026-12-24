@@ -137,6 +137,8 @@ export interface Prop {
   p: number;
   level: number;
 }
+/** the stairs down to the underground, from their mouth (`PROP.subway`): how long and how wide (m) */
+export const STAIRS = { long: 6.4, wide: 2.7 };
 export const PROP = {
   /**
    * a vehicle signal on a pole at the kerb, its lamps towards `a` (the traffic it is for drives against `a`);
@@ -156,7 +158,7 @@ export const PROP = {
   sign: 5,
   /** bus stop facing the road (`a`): a post 0.75 m behind the kerb; p = 1 with a shelter, 4 m along the kerb, x, z the middle of its posts' row 1.55 m behind it, the roof out over the pavement towards the road */
   busStop: 6,
-  /** stairs down to the underground, going down towards `a`, along the pavement; x, z their middle, room is kept for 5.4 × 2.7 m */
+  /** stairs down to the underground, along the pavement: x, z the middle of their mouth, from which they go down towards `a` (`STAIRS`) */
   subway: 7,
   /**
    * p = 0 bollard, 1 post box, 2 hydrant sign, 3 control cabinet, 4 bicycle rack (1.8 m), 5 bench (1.4 m), 6 traffic mirror,
