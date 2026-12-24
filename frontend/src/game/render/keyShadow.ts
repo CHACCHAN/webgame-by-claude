@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import type { NodeBuilder } from 'three/webgpu';
-import { Fn, If, abs, clamp, cos, float, floor, ivec2, max, mix, normalWorld, normalWorldGeometry, positionWorld, renderGroup, select, shadow, sin, smoothstep, step, texture, textureLoad, uniform, vec2, vec3 } from 'three/tsl';
+import { Fn, If, Loop, abs, clamp, cos, float, floor, ivec2, max, mix, normalWorld, normalWorldGeometry, positionWorld, renderGroup, select, shadow, sin, smoothstep, step, texture, textureLoad, uniform, vec2, vec3 } from 'three/tsl';
 import { grain } from './grain';
 import type { Vec3, Float } from './tslNoise';
 import type { FarShade } from './farShade';
@@ -112,8 +112,8 @@ export function keyBias(size: number, half: number, depth: number) {
   return { bias: -0.7 * texel / depth, normalBias: texel * 0.42 };
 }
 
-/** points spread evenly over a disc (Vogel's spiral), radius 0 … 1 */
-const disc = (n: number) => Array.from({ length: n }, (_, i) => [Math.cos(i * 2.39996) * Math.sqrt((i + 0.5) / n), Math.sin(i * 2.39996) * Math.sqrt((i + 0.5) / n)] as const);
+/** the turn from one point of Vogel's spiral to the next: points spread evenly over a disc */
+const GOLDEN = { c: Math.cos(2.39996), s: Math.sin(2.39996) };
 
 /**
  * A shadow as the sun throws it (quality ultra): sharp where a thing stands on the ground, softer the further away
@@ -124,6 +124,9 @@ const disc = (n: number) => Array.from({ length: n }, (_, i) => [Math.cos(i * 2.
  *    there is three metres further from the sun. So every reading is compared with the surface's own plane there.
  *  - Few points turned from pixel to pixel (`grain.ts`), averaged by the anti-aliasing over time. The WebGL 2 backend
  *    has none, nor can it read a comparing depth texture's own values: it keeps the plain filter.
+ * The readings are loops of the shader, not of this function: written out one by one they were a quarter of all shader
+ * code of a course, and three.js needs its time for every node (a course's shaders at ultra: 7.8 s of the page's time,
+ * 5.4 s with these loops and those of `reflectionProbe.ts`).
  * `size`: the map's side (px), `depth`: what its 0 … 1 stands for (m).
  */
 export function contactFilter(o: { size: number; depth: number; reach: number; look: number; taps: number }, map: KeyMapFrame) {
@@ -140,28 +143,30 @@ export function contactFilter(o: { size: number; depth: number; reach: number; l
       // how much further from the light the surface is, per metre along the map's two axes
       const n: N = normalWorldGeometry, l: N = x.cross(y), facing: N = n.dot(l);
       const slope: N = vec2(n.dot(x), n.dot(y)).div(max(abs(facing), 0.07).mul(select(facing.lessThan(0), -1, 1))).div(o.depth).toVar();
-      const angle: N = grain().mul(Math.PI * 2).toVar(), c: N = cos(angle).toVar(), s: N = sin(angle).toVar();
-      /** a point of the disc, turned and `wide` metres out: (where in the map, how far from the light the surface is there) */
-      const around = ([u, v]: readonly [number, number], wide: N): N => {
-        const m: N = vec2(c.mul(u).sub(s.mul(v)), s.mul(u).add(c.mul(v))).mul(wide).toVar();
-        return vec3(at.x.add(m.x.div(2 * map.half)), at.y.sub(m.y.div(2 * map.half)), at.z.add(dot2(slope, m))).toVar();
+      const angle: N = grain().mul(Math.PI * 2).toVar(), first: N = vec2(cos(angle), sin(angle)).toVar();
+      /** reads `n` points of a disc of `wide` metres' radius, turned from pixel to pixel: (where in the map, how far from the light the surface is there) */
+      const spread = (n: number, wide: N, read: (q: N) => void) => {
+        const way: N = first.toVar(), range: N = { start: 0, end: n, name: 'point', type: 'int', condition: '<' };
+        Loop(range, ({ point }: Record<string, N>) => {
+          const m: N = way.mul(float(point).add(0.5).div(n).sqrt().mul(wide)).toVar();
+          read(vec3(at.x.add(m.x.div(2 * map.half)), at.y.sub(m.y.div(2 * map.half)), at.z.add(dot2(slope, m))).toVar());
+          way.assign(vec2(way.x.mul(GOLDEN.c).sub(way.y.mul(GOLDEN.s)), way.x.mul(GOLDEN.s).add(way.y.mul(GOLDEN.c))));
+        });
       };
       const found: N = float(0).toVar(), gap: N = float(0).toVar();
-      for (const [k, p] of [[0, 0] as const, ...disc(o.look)].entries()) {
-        const q: N = k ? around(p, float(o.reach)) : at;
+      const look = (q: N) => {
         const d: N = q.z.sub((textureLoad(input.depthTexture, ivec2(clamp(q.xy.mul(o.size), 0, o.size - 1) as N)) as N).x).toVar();
         const blocked: N = step(1e-6, d).toVar();
         found.addAssign(blocked);
         gap.addAssign(blocked.mul(d));
-      }
+      };
+      look(at);
+      spread(o.look, float(o.reach), look);
       const sum: N = middle.toVar();
       If(found.greaterThan(0), () => {
         const wide: N = clamp(gap.div(found).mul(o.depth).mul(soft), 0.6 * texel, o.reach).toVar();
         sum.assign(0);
-        for (const p of disc(o.taps)) {
-          const q: N = around(p, wide);
-          sum.addAssign(lit(q.xy, q.z));
-        }
+        spread(o.taps, wide, (q) => sum.addAssign(lit(q.xy, q.z)));
         sum.divAssign(o.taps);
       });
       return sum;
