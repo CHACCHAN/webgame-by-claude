@@ -7,7 +7,7 @@ import { useSettings } from '../../store/settings';
 import { formatTime } from '../format';
 import { gameHolder } from '../GameCanvas';
 import { VehicleCluster } from '../hud/meters/VehicleCluster';
-import { AskedCard, AskingPlate, ResultCard } from './Battle';
+import { AskedCard, AskingPlate, ResultCard, useInBattle } from './Battle';
 import { openPanel } from './link';
 import { seatClass } from './marks';
 import { MiniMap } from './miniMap';
@@ -226,7 +226,7 @@ export function RoamHud({ touch, vehicle }: { touch: boolean; vehicle: CarId }) 
       race(h.race, now);
       over(wholePanel(ui.panel) ? NONE : h.tags, now);
       if (ui.panel !== 'map') map.draw(h, people(), drive.memory.found, kmh, now);
-      const near = h.near && ui.panel === 'none' && view.status !== 'solo' && !view.asking && !view.asked && !view.battle ? h.near : null;
+      const near = h.near && ui.panel === 'none' && view.status !== 'solo' && !view.asking && !view.asked && (!view.battle || view.battle.id === ui.putAway) ? h.near : null;
       show(node.near, !!near);
       if (near && near.id !== nearId) (nearId = near.id), text(node.nearWho, near.name), (node.nearSeat.className = seatClass(near.slot));
       if (!near) nearId = -1;
@@ -330,7 +330,7 @@ function TurnArrow() {
 
 /** Who else is here, or honestly that nobody can be. */
 export function Standing() {
-  const status = useRoam((s) => s.status), n = useRoam((s) => s.members.length), code = useRoam((s) => s.code), racing = useRoam((s) => !!s.battle);
+  const status = useRoam((s) => s.status), n = useRoam((s) => s.members.length), code = useRoam((s) => s.code), racing = useInBattle();
   if (racing) return null;
   return (
     <div className={`rm-status is-${status}`}>

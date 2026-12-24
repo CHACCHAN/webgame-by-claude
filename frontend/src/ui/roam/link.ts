@@ -1,7 +1,7 @@
 import { gameHolder } from '../GameCanvas';
 import type { Game } from '../../game/Game';
 import type { RoamDrive } from '../../game/roam/RoamDrive';
-import type { RoamEvent } from '../../game/roam/RoamSession';
+import { underWay, type RoamEvent } from '../../game/roam/RoamSession';
 import { FLASH, flashTime } from '../../game/roam/flash';
 import { ROAM_PHRASES } from '../../game/roam/phrases';
 import { pieceAfter, pieceOf, type Piece } from '../../game/roam/stereo';
@@ -107,6 +107,33 @@ export async function giveUp() {
   if (await roam.retire()) tell('news', '対戦をリタイアしました');
 }
 
+/** one is home, or out: a card shows the times there are, until it is closed */
+export function cardShown(): boolean {
+  const { battle, selfId } = useRoam.getState();
+  return !!battle && !underWay(battle, selfId) && battle.id !== useRoamUi.getState().putAway;
+}
+/** 閉じる: a result, or the wait for the others' times (they come as a line then). */
+export function closeCard() {
+  const { battle } = useRoam.getState();
+  if (battle?.status === 'racing') useRoamUi.setState({ putAway: battle.id });
+  else roam.dismiss();
+}
+
+/** how a battle ended, in a line */
+function resultOf(b: RoamBattle, self: number | null) {
+  const place = b.racers.find((r) => r.id === self)?.place, first = b.racers.find((r) => r.place === 1), time = first?.finish_ms;
+  if (!first || time == null) return '対戦結果：成立しませんでした';
+  return place === 1 ? `対戦結果：勝利　${formatTime(time)}` : `対戦結果：${place ? `${place}位` : 'リタイア'}　1位は ${first.name}　${formatTime(time)}`;
+}
+
+/** フォトモード: not with somebody waiting for an answer, beside one in a battle, or in the dark of a jump. */
+export function takePhoto() {
+  const { asking, asked, battle } = useRoam.getState(), hud = gameHolder.game?.roam?.hud;
+  if (asking || asked || (battle && battle.id !== useRoamUi.getState().putAway) || hud?.race || hud?.fade) return sfx.deny();
+  sfx.confirm();
+  openPanel('photo');
+}
+
 function settled(c: RoamChallenge, self: number | null) {
   const audio = gameHolder.game?.audio, mine = c.from === self, asker = nameOf(c.from)?.name ?? '相手';
   flashed(c);
@@ -140,7 +167,15 @@ function hear(e: RoamEvent) {
       return;
     case 'settled':
       return settled(e.challenge, self);
+    case 'result': {
+      const { battle } = useRoam.getState(), shown = battle?.id === e.battle.id;
+      // (its card says it, unless that was closed, or another battle has begun meanwhile)
+      if (shown && useRoamUi.getState().putAway !== battle!.id) return;
+      if (shown) roam.dismiss();
+      return tell('battle', resultOf(e.battle, self));
+    }
     case 'battle':
+      useRoamUi.setState({ putAway: null });
       closePanel();
       // (one's own request was still open when one went to change: the others see the vehicle one had then)
       if (useRoamUi.getState().inside) keepVehicle();
@@ -334,7 +369,7 @@ export async function closeTown() {
   said.clear();
   told.clear();
   seen.clear();
-  useRoamUi.setState({ panel: 'none', feed: [], inside: false, driven: null });
+  useRoamUi.setState({ panel: 'none', feed: [], inside: false, driven: null, putAway: null });
   if (!game) return;
   game.input.panel = false;
   app.set({ loading: { progress: 0, label: '街を出ています' } });

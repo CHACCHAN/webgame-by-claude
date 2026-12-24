@@ -77,7 +77,7 @@ beforeEach(() => {
     startRoam: ({ carId }: { carId: string }) => void at.log.push(`drives ${carId}`),
   };
   useApp.getState().set({ carId: 'hayate', carColor: null, busy: null });
-  useRoamUi.setState({ panel: 'none', inside: false, driven: null, name: null, feed: [] });
+  useRoamUi.setState({ panel: 'none', inside: false, driven: null, name: null, feed: [], putAway: null });
 });
 
 describe('out onto the street', () => {
@@ -239,6 +239,42 @@ describe('a battle given up', () => {
     await settle();
     expect(at.log).toEqual(['retire', 'retire']);
     expect(said()).toEqual(['対戦をリタイアしました']);
+  });
+});
+
+describe('home before the others', () => {
+  const racer = (id: number, name: string, finish_ms: number | null, place: number | null = null) => ({ id, name, finish_ms, retired: false, place });
+  const said = () => useRoamUi.getState().feed.map((l) => l.text);
+  const racing = (mine: number | null) => ({ id: 5, status: 'racing', racers: [racer(1, 'わたし', mine), racer(2, 'カナエ', null)] }) as unknown as RoamBattle;
+  const over = { id: 5, status: 'finished', racers: [racer(1, 'わたし', 92_000, 2), racer(2, 'カナエ', 91_000, 1)] } as unknown as RoamBattle;
+
+  it('one can close the card that waits for them, and the result comes as a line', () => {
+    Object.assign(at.view, { selfId: 1, battle: racing(null) });
+    expect(link.cardShown()).toBe(false);
+    at.view.battle = racing(92_000);
+    expect(link.cardShown()).toBe(true);
+    link.closeCard();
+    expect(link.cardShown()).toBe(false);
+    expect(at.log).toEqual([]);
+    at.view.battle = over;
+    at.hear({ type: 'result', battle: over });
+    expect(said()).toEqual(['対戦結果：2位　1位は カナエ　1:31.000']);
+    expect(at.log).toEqual(['dismiss']);
+  });
+
+  it('… or leaves it open: then the card says it and no line', () => {
+    Object.assign(at.view, { selfId: 1, battle: over });
+    at.hear({ type: 'result', battle: over });
+    expect([link.cardShown(), said()]).toEqual([true, []]);
+    link.closeCard();
+    expect(at.log).toEqual(['dismiss']);
+  });
+
+  it('hears of a battle that ended behind the next one', () => {
+    Object.assign(at.view, { selfId: 1, battle: { ...racing(null), id: 6 } });
+    at.hear({ type: 'result', battle: over });
+    expect(said()).toHaveLength(1);
+    expect(at.log).toEqual([]);
   });
 });
 
