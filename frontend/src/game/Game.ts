@@ -1754,7 +1754,7 @@ export class Game {
     this.topSpeed = 0;
     this.chase.reset();
     this.accumulator = 0;
-    this.paused = false;
+    this.setPaused(false);
     // the race's lights (headlamp spots and their shadows) change every material's shader: compile them all in
     // the background during the countdown rather than each the first time it comes into view (mid-race hitches)
     void this.precompile();
@@ -1797,7 +1797,7 @@ export class Game {
     this.hud.wrongWay = false;
     this.topSpeed = 0;
     this.accumulator = 0;
-    this.paused = false;
+    this.setPaused(false);
     void this.precompile();
     if (this.audio) {
       this.cruise();
@@ -2064,8 +2064,7 @@ export class Game {
 
   setPaused(p: boolean) {
     this.paused = p;
-    if (p) this.audio?.silenceDriving();
-    if (this.audio) this.audio.sfx.gain.value = p ? 0 : 1;
+    this.audio?.hold(p);
   }
 
   // ------------------------------------------------------------- loop
