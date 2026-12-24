@@ -16,7 +16,6 @@ import os
 import numpy as np
 
 import meshkit as mk
-import surfkit as sk
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, 'fitdata', 'u9')
@@ -37,8 +36,8 @@ def smooth(t):
     return t * t * (3 - 2 * t)
 
 
-def table(pts, k=0, v=2):
-    """one coordinate of a line as a function of another, straight on beyond its ends"""
+def table(pts, k=2, v=0):
+    """one coordinate of a line as a function of another (x over z), straight on beyond its ends"""
     p = np.asarray(pts, float)
     p = p[np.argsort(p[:, k])]
     a, b = p[:, k], p[:, v]
@@ -64,15 +63,20 @@ def steps(x, y, z):
     return d - 0.0042 * e * e * (y > 0.45)
 
 
+def pocket_run(z):
+    """along the hollow beside the bonnet, 0 at its front tip … 1 where it has run out"""
+    return (2.200 - z) / 0.520
+
+
 def pocket(x, y, z):
-    """the hollow in the wing beside the bonnet: a steep flank under a crest, deepest at the bonnet's edge, running out to the rear"""
-    u = (2.200 - z) / 0.520
-    deep = 0.046 * np.where(u < 0.35, smooth(u / 0.35), 1 - smooth((u - 0.35) / 0.55))
+    """the hollow in the wing beside the bonnet: a steep flank under a crest, a floor from there to the bonnet's edge that rises rearwards and runs out"""
+    u = pocket_run(z)
+    deep = 0.046 * smooth(u / 0.26) * (1 - smooth((u - 0.30) / 0.68))
     a, b = edge_x(z), crest_x(z)
     t = (b - x) / np.maximum(b - a, 0.02)                                   # 0 at the crest, 1 at the bonnet
-    k = np.clip(t / 0.62, 0, 1)
-    k = np.sqrt(k * k + 0.0016) - 0.04                                      # the crest itself stays crisp
-    return -deep * np.where(t > 0, smooth(k ** 0.75), 0.0) * (y > 0.45)
+    s = 0.03 + 0.20 * np.clip(u, 0, 1)                                      # the crest is crisp in front and fades
+    k = np.clip((np.sqrt(np.maximum(t, 0) ** 2 + s * s) - s) / 0.60, 0, 1)
+    return -deep * smooth(k ** 0.80) * (t > 0) * (y > 0.45)
 
 
 def _soft(a, b, k):
@@ -132,24 +136,8 @@ def sill(x, y, z):
     return d + 0.009 * w * smooth((b - y + 0.008) / 0.020)
 
 
-# ---- the field between the rear lamps and the crease behind the wheel: flat to hollow over a crisp crease
-_TOP = np.vstack([[0.9000, 0.7880], [0.8700, 0.7660], [0.8100, 0.7490], LINE['WDU'][:-1, :2], AT['WIU'][:2]])
-_CREASE = np.vstack([[0.9200, 0.7900], [0.9200, 0.7700], [0.9170, 0.7200], mk.fair(LINE['WDC'][:-1], 0.04)[::3, :2], AT['WIU'][:2]])
-_FIELD = sk.Poly(np.vstack([_CREASE, _TOP[::-1]]))
-
-
-def field(x, y, z):
-    d = np.zeros(len(x))
-    k = np.flatnonzero((z < -1.85) & (x > 0.30) & (y > 0.56) & (y < 0.82))
-    if len(k):
-        P = np.stack([x[k], y[k]], 1)
-        a, b = (sk.to_segments(P, q[:-1], q[1:]) for q in (_CREASE, _TOP))
-        d[k] = np.where(_FIELD.sd(P[:, 0], P[:, 1]) < 0, np.maximum(_soft(_soft(0.50 * a, 0.34 * b, 0.012), 0.024 + 0 * a, 0.012), 0), 0.0)
-    return -d
-
-
 BONNET, FENDER, DOOR = BASE.with_folds(steps), BASE.with_folds(pocket), BASE.with_folds(let_in)
-FIN, SILL, STERN = BASE.with_folds(hollow), BASE.with_folds(sill), BASE.with_folds(field)
+FIN, SILL = BASE.with_folds(hollow), BASE.with_folds(sill)
 BODY = BASE
 
 

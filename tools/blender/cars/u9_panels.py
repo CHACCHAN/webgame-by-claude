@@ -17,14 +17,22 @@ seamed = pk.beside
 
 B, HO = S.BASE, S.HOUSE
 A, G = S.AT, S.LINE
-WALL = pk.Edge(0.0021, 0.0015, 0.050)                                      # the bonnet's side: it stands over the pocket
+WALL = raw(0.0040, 0.0550, 0.0016, to=(0.0, -1.0, 0.0))                     # the bonnet's side where it stands over the hollow
 LAMP = raw(0.0030, 0.0140)                                                 # the paint's edge round a lamp
 ROLL = raw(0.0060, 0.0220)                                                 # a free edge, rolled in
+EDGE = raw(0.0016, 0.0060, flat=True)                                      # a crease between two surfaces
 
 
 def on(P, body=B, w=0.045):
     """a traced line drawn fair and laid on the sheet"""
     return pk.snap(body, mk.fair(P, w), n=6)
+
+
+def middle(a, b, body, side):
+    """the plane of symmetry from one line's end to another's"""
+    q = mk.middle(a, b, body, side)
+    q[0], q[-1] = a, b
+    return q
 
 
 def lines():
@@ -51,8 +59,9 @@ def lines():
     L['blade_low'], L['mouth_joint'] = b[:k + 1], b[k:]                                                         # outer end → the lower arm's inner tip → the mouth's corner
     L['mouth'] = on(np.vstack([[0, 0.3970, 2.5480], G['MTH'][1:-1], A['MCR']]), w=0.04)
     L['tip'] = on(np.stack([A['HLI'], 0.5 * (A['HLI'] + A['BFI']), A['BFI']]))
-    L['chin'] = on(np.vstack([A['MCR'], G['LPL'][1:-1], [0.7000, 0.2580, 2.1720], [0.7560, 0.2650, 2.1560]]), w=0.022)     # mouth's corner → under the lamp → the corner intake
-    L['intake_in'] = on(np.stack([L['chin'][-1], [0.7580, 0.2900, 2.1700], [0.7560, 0.3170, 2.1790]]), w=0.02)
+    c = on(np.vstack([A['MCR'], [0.5006, 0.2930, 2.3824], [0.5611, 0.2481, 2.3022]]), w=0.022)
+    L['chin'] = np.vstack([c, on(np.array([c[-1], [0.6255, 0.2493, 2.2475], [0.6867, 0.2558, 2.2350], [0.7264, 0.2620, 2.2271], [0.7525, 0.2677, 2.2196]]), w=0.03)[1:]])     # mouth's corner → under the lamp → the corner intake
+    L['intake_in'] = on(np.stack([L['chin'][-1], [0.7550, 0.2964, 2.2155], [0.7640, 0.3240, 2.2060]]), w=0.02)
     L['intake_top'] = on(np.vstack([L['intake_in'][-1:], G['INC'][1:]]), w=0.03)                                # inner → outer corner
     s = lambda pts, **k: K.side_line(pts, B, **k)
     L['intake_out'] = s([(2.0780, 0.3420), (2.0560, 0.3400), (2.0270, 0.3300), (1.9750, 0.2960), (1.9290, 0.2640)])      # … → down to the splitter
@@ -92,24 +101,37 @@ def lines():
     return L
 
 
+def bonnet_edge(L):
+    """the bonnet's side in three runs, front → rear: a shut line, the lip over the hollow, a shut line"""
+    q = L['bonnet_side']
+    i, j = K.nearest(q, (None, None, 2.176)), K.nearest(q, (None, None, 1.735))
+    return q[:i + 1], q[i:j + 1], q[j:]
+
+
 def bonnet(L):
-    loop = mk.ring((mk.middle((0, 0.858, 1.599), (0, 0.562, 2.379), S.BONNET, 'y'), CUT), (L['nose_top'], GAP), (L['bonnet_side'], WALL), (L['bonnet_tail'], GAP), (K.cut(L['cowl'], hi=0.64), FINE))
+    a, m, b = bonnet_edge(L)
+    loop = mk.ring((middle(L['cowl'][0], L['nose_top'][0], S.BONNET, 'y'), CUT), (L['nose_top'], GAP), (a, GAP), (m, WALL), (b, GAP), (L['bonnet_tail'], GAP), (K.cut(L['cowl'], hi=0.64), FINE))
     z = np.linspace(2.36, 1.63, 90)
-    ridge = B.seen(S.step_x(z), z, 'y', 1, far=1.6)
-    return pk.panel(S.BONNET, B, loop, creases=[seamed(S.BONNET, B, ridge, (-0.040, -0.020, 0.0, 0.018))])
+    rows = [S.BONNET.seen(S.step_x(z) + d, z, 'y', 1, far=1.6) for d in (-0.045, -0.022, 0.0, 0.050)]
+    v = np.linspace(2.270, 1.690, 110)
+    lip = [S.BONNET.seen(S.edge_x(v) - d, v, 'y', 1, far=1.6) for d in (0.0160, 0.0070)]
+    return pk.panel(S.BONNET, B, loop, creases=[rows, lip])
 
 
 def fender(L):
-    side = pk.snap(S.FENDER, L['bonnet_side'], n=9)
+    side = L['bonnet_side']
+    side = S.FENDER.seen(side[:, 0], side[:, 2], 'y', 1, far=1.6)            # (straight under the bonnet's edge)
     k = K.nearest(L['lamp_side'], A['FBL'])
     loop = mk.ring((side, GAP), (L['bonnet_tail'], GAP), (K.cut(L['cowl'], lo=0.60), FINE), (K.cut(L['belt'], lo=0.80, axis=2), REST), (L['door_front'], DOOR), (K.cut(L['arch_f'], lo=0.50, axis=1), ARCH),
                    (L['nose_joint'], GAP), (L['lamp_side'][:k + 1], LAMP), (L['lamp_top'], LAMP), (L['tip'], GAP))
-    crest = pk.snap(S.FENDER, S.SCO, n=8)
-    return pk.panel(S.FENDER, B, loop, creases=[seamed(S.FENDER, B, crest, (-0.007, 0.0, 0.007, 0.016))])
+    z = np.linspace(2.190, 1.700, 90)
+    a, b = S.edge_x(z), S.crest_x(z)
+    rows = [S.FENDER.seen(b - (b - a) * t, z, 'y', 1, far=1.6) for t in (-0.12, 0.0, 0.10, 0.24, 0.42, 0.62)]
+    return pk.panel(S.FENDER, B, loop, creases=[rows])
 
 
 def nose(L):
-    loop = mk.ring((mk.middle((0, 0.562, 2.379), (0, 0.397, 2.548), B, 1), CUT), (L['mouth'], ROLL), (L['mouth_joint'], GAP), (L['blade_low'], LAMP), (L['blade_up'], LAMP), (L['tip'], GAP), (L['nose_top'], GAP))
+    loop = mk.ring((middle(L['nose_top'][0], L['mouth'][0], B, 1), CUT), (L['mouth'], ROLL), (L['mouth_joint'], GAP), (L['blade_low'], LAMP), (L['blade_up'], LAMP), (L['tip'], GAP), (L['nose_top'], GAP))
     return pk.panel(B, B, loop)
 
 
@@ -147,14 +169,28 @@ def flap(L):
 
 
 def stern(L):
-    """behind the rear wheel and under the lamps: a concave field over a crease that comes down from the lamp's end"""
+    """behind the rear wheel, down from the lamps, up to a crisp crease"""
     top = int(np.argmax(L['arch_r'][:, 1]))
-    loop = mk.ring((L['strip_r'], REST), (np.vstack([K.cut(L['arch_r'][top:], hi=0.80, axis=1), A['PLA']]), ARCH), (L['stern_low'], HEM), (L['stern_end'], HEM), (L['stern_top'], HEM))
-    return pk.panel(S.STERN, B, loop, creases=[seamed(S.STERN, B, K.cut(L['stern_crease'], lo=0.36), (-0.008, 0.0, 0.008))])
+    loop = mk.ring((L['strip_r'], REST), (np.vstack([K.cut(L['arch_r'][top:], hi=0.80, axis=1), A['PLA']]), ARCH), (L['stern_low'], HEM), (L['stern_end'], HEM), (L['stern_crease'], EDGE))
+    return pk.panel(B, B, loop)
+
+
+def wedge(L):
+    """the field between that crease and the lamps: a little hollow, its upper edge turned in"""
+    n = 90
+    even = lambda q: sk.resample(q, sk.poly_length(q) / (n - 0.5))[:n]
+    a, b = even(L['stern_crease']), even(L['stern_top'])
+    a = a - B.normal(a) * 0.0012
+    a[-1] = b[-1] = 0.5 * (a[-1] + b[-1])
+    nb = B.normal(b)
+    w = np.linalg.norm(b - a, axis=1)[:, None]
+    rows = [a + (b - a) * t - nb * 4 * t * (1 - t) * np.minimum(0.10 * w, 0.0140) for t in np.linspace(0, 1, 9)]
+    rows += [b - nb * 0.0060 + [0, -0.0010, 0], b - nb * 0.0300 + [0, -0.0040, 0]]
+    return fk.facing(pk.loft(np.array(rows), False, deg=60), (0.3, 0.2, -1.0))
 
 
 def deck(L):
-    loop = mk.ring((mk.middle((0, 0.978, -2.086), (0, 0.966, -2.335), B, 'y'), CUT), (L['deck_edge'], ROLL), (L['deck_side'], GAP), (L['engine_r'], ROLL))
+    loop = mk.ring((middle(L['engine_r'][-1], L['deck_edge'][-1], B, 'y'), CUT), (L['deck_edge'], ROLL), (L['deck_side'], GAP), (L['engine_r'], ROLL))
     return pk.panel(B, B, loop)
 
 
@@ -193,4 +229,9 @@ def fk_shift(P, d):
     return P + n * s * d
 
 
-PARTS = {f.__name__: (lambda f: lambda soup, L: K.skinned(soup, f(L), f.__name__))(f) for f in (bonnet, fender, nose, door, corner, quarter, flap, stern, deck, fin)}
+def skin_of(f):
+    return lambda soup, L: K.skinned(soup, f(L), f.__name__)
+
+
+PARTS = {f.__name__: skin_of(f) for f in (bonnet, fender, nose, door, corner, quarter, flap, stern, deck, fin)}
+PARTS['wedge'] = lambda soup, L: K.put(soup, 'paint', wedge(L), 'stern')

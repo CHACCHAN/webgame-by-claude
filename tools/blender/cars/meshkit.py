@@ -230,6 +230,10 @@ def ring(*lines, reach=0.045, near=0.012):
         if len(A2) > 1 and len(B2) > 1 and np.linalg.norm(A2[-1] - B2[0]) < 1e-9:
             out[i][0], out[j][0] = A2, B2
     loop = []
+    for i in range(n):                                                      # ends less than 2 mm apart become one point (a side of that length has no room for its gap)
+        P, Q = out[i][0], out[(i + 1) % n][0]
+        if 0 < np.linalg.norm(P[-1] - Q[0]) < 0.0020:
+            out[i][0] = np.vstack([P[:-1], Q[:1]])
     for i, (P, e) in enumerate(out):
         loop.append((P, e))
         q = out[(i + 1) % n][0][0]
