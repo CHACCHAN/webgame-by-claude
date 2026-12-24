@@ -5,7 +5,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { AREA } from './area';
 import { despeckle, tidy } from './arcs';
-import { CHUO, PIT, PIT_WALL, RANK, UNDERPASS, pitOf, pitStrip, samples, type Edge, type Junction, type Rail } from './network';
+import { CHUO, PIT, RANK, UNDERPASS, pitStrip, samples, type Edge, type Junction, type Rail } from './network';
+import { Pit } from './pit';
 import { isClosed, readOsm, type OsmArea } from './osm';
 import type { RawBuilding, Ring } from './plateau';
 import { Grid, area } from './raster';
@@ -211,24 +212,18 @@ log(`${(bridged / 4).toFixed(0)} m² of bridges`);
   }
   log(`${(wrong.size / 4).toFixed(0)} m² over tunnels that are no street`);
 
-  // the open pit before the station's west exit: to the survey, which looks from above, its floor and the streets round
-  // it are one road. What lies down there and is none of its streets is a yard, so that the pit has walls
-  const pit = pitOf(net.edges, profiles.y);
+  // the open pit before the station's west exit (pit.ts): what lies down there and is not the loop's road is a yard, so
+  // that the pit has walls
+  const pit = Pit.find(net.edges, profiles.y, { data: dem, ...m });
   if (pit) {
-    const [x0, z0, x1, z1] = pit.box;
-    const streets = net.edges.filter((o) => o.level === 0 && o.cls !== 'walk' && !PIT.has(o.way) && !ramps.has(o.id) && o.line.some((v, i) => !(i & 1) && v > x0 && v < x1 && o.line[i + 1] > z0 && o.line[i + 1] < z1)).map((o) => ({ line: o.line, w: (o.fwd + o.back) * 1.75 + 1.5 }));
+    pit.write();
+    const roads = net.edges.filter((e) => PIT.has(e.way) && e.level === 0);
     let floor = 0;
-    for (let j = Math.floor((z0 - AREA.z0) / CELL); j <= (z1 - AREA.z0) / CELL; j++) for (let i = Math.floor((x0 - AREA.x0) / CELL); i <= (x1 - AREA.x0) / CELL; i++) {
-      const k = j * nx + i, x = AREA.x0 + (i + 0.5) * CELL, z = AREA.z0 + (j + 0.5) * CELL, u = (x - m.x0) / m.cell, v = (z - m.z0) / m.cell, a = Math.floor(u), b = Math.floor(v), n = b * m.nx + a;
-      if (out[k] > S.island || deck[k]) continue;
-      if (pit.streets.some((e) => far(e.line, x, z) < pitStrip(e))) {
-        label[k] = 1;
-        continue;
-      }
-      // (halfway up the wall in the model's blurred slope)
-      const high = (dem[n] * (1 - u + a) + dem[n + 1] * (u - a)) * (1 - v + b) + (dem[n + m.nx] * (1 - u + a) + dem[n + m.nx + 1] * (u - a)) * (v - b);
-      if (high > pit.y + PIT_WALL || streets.some((o) => far(o.line, x, z) < o.w)) continue;
-      (out[k] = S.plaza), (label[k] = 0), floor++;
+    for (let j = 0; j < pit.h; j++) for (let i = 0; i < pit.w; i++) {
+      const k = (pit.j0 + j) * nx + pit.i0 + i, x = AREA.x0 + (pit.i0 + i + 0.5) * CELL, z = AREA.z0 + (pit.j0 + j + 0.5) * CELL;
+      if (!pit.low[j * pit.w + i] || out[k] === S.water || deck[k]) continue;
+      if (roads.some((e) => far(e.line, x, z) < pitStrip(e))) (out[k] = S.road), (label[k] = 1);
+      else if (out[k] <= S.island) (out[k] = S.plaza), (label[k] = 0), floor++;
     }
     log(`${(floor / 4).toFixed(0)} m² of the station's pit that are no street`);
   }

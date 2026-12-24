@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import type { Edge } from '../../../tools/city/network';
+import { Pit } from '../../../tools/city/pit';
+
+/** a pit of 60 × 50 m, 7 m deep, as the survey's five metre grid shows it: its walls a slope of ten metres */
+const DEEP = 32, HIGH = 39, X0 = -30, X1 = 30, Z0 = -25, Z1 = 25;
+const m = { x0: -200, z0: -200, cell: 2.5, nx: 160, nz: 160 }, data = new Float32Array(m.nx * m.nz);
+for (let j = 0; j < m.nz; j++) for (let i = 0; i < m.nx; i++) {
+  const x = m.x0 + i * m.cell, z = m.z0 + j * m.cell, inside = Math.min(x - X0, X1 - x, z - Z0, Z1 - z);
+  data[j * m.nx + i] = HIGH + (DEEP - HIGH) * Math.min(1, Math.max(0, (inside + 5) / 10));
+}
+// (a vent on its floor, which the model shows as a heap of three metres)
+data[80 * m.nx + 80 + 5] = 36;
+const edge = (id: number, way: number, level: number, line: number[], a: number, b: number) => ({ id, way, level, line, a, b, fwd: 2, back: 0, cls: 'secondary', name: '', oneway: true }) as unknown as Edge;
+// (its loop comes out of a tunnel in the west wall and goes back into it; a street runs along the north rim, an arm of it over the edge of the slope)
+const edges = [
+  edge(0, 1, -1, [-120, -10, -29, -10], 1, 2),
+  edge(1, 264976789, 0, [-29, -10, 5, -12, 5, 12], 2, 3),
+  edge(2, 1365718073, 0, [5, 12, -29, 10], 3, 4),
+  edge(3, 1, -1, [-29, 10, -120, 10], 4, 5),
+  edge(4, 9, 0, [-90, -29, 90, -29], 6, 7),
+];
+const y = edges.map((e) => Array.from({ length: 60 }, () => (e.id === 4 ? HIGH : DEEP) * 100));
+
+describe("the station's pit (tools/city/pit.ts)", () => {
+  const pit = Pit.find(edges, y, { ...m, data })!;
+  const cells = (f: (x: number, z: number, on: number) => void) => {
+    for (let x = -50.25; x < 50; x += 0.5) for (let z = -45.25; z < 45; z += 0.5) f(x, z, pit.on(x, z));
+  };
+
+  it('is one floor within its walls, the vent on it filled', () => {
+    let floor = 0;
+    cells((x, z, on) => {
+      const inside = Math.min(x - X0, X1 - x, z - Z0, Z1 - z);
+      if (on === 1) floor++;
+      if (inside > 3) expect(on).toBe(1);
+      if (inside < -3) expect(on).toBe(0);
+    });
+    expect(Math.abs(floor / 4 - 3000)).toBeLessThan(200);
+  });
+  it("keeps a yard beside the loop's road and leaves the street above its strip and what lies behind the tunnel's mouth", () => {
+    cells((x, z, on) => {
+      if (Math.abs(z + 29) < 4.9) expect(on).toBe(0);
+      if (x < -31.5) expect(on).toBe(0);
+      if (Math.abs(x - 5) < 4.9 && Math.abs(z) < 12) expect(on).toBe(1);
+    });
+  });
+  it('leaves nothing between the floor and the ground above', () => {
+    const out = pit.stepped({ ...m, data });
+    for (let j = 20; j < 140; j++) for (let i = 20; i < 140; i++) {
+      const x = m.x0 + i * m.cell, z = m.z0 + j * m.cell, h = out[j * m.nx + i], on = pit.on(x, z);
+      if (on === 1) expect(h).toBeCloseTo(DEEP, 3);
+      else expect(h).toBeCloseTo(on === 0 ? HIGH : data[j * m.nx + i], 1);
+    }
+    expect(pit.floor(0, 0)).toBeCloseTo(DEEP, 3);
+  });
+  it("has the top of a wall all round, on the upper side, and none of it on the floor", () => {
+    const nx = 16384, rim = new Set(pit.rim());
+    let missing = 0;
+    cells((x, z, on) => {
+      const k = Math.floor((z + 3584) * 2) * nx + Math.floor((x + 4096) * 2);
+      if (on === 1) expect(rim.has(k)).toBe(false);
+      else if ([[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => pit.on(x + a, z + b) === 1) && !rim.has(k)) missing++;
+    });
+    expect(missing).toBe(0);
+  });
+});
