@@ -92,12 +92,12 @@ export class Cast {
       this.moments.forEach((q, i) => Math.abs(q.t - t) > Math.abs(this.moments[k].t - t) && (k = i));
       this.moments.splice(k, 1);
     }
-    const r = KNOWN + SPARE, crowd = new Crowd(), s = t / TICKS, near = (a: number, b: number) => (a - x) * (a - x) + (b - z) * (b - z) < r * r;
+    const r = KNOWN + SPARE, crowd = new Crowd(), s = t / TICKS;
     for (const [i, j] of Cast.round(x, z, r)) {
       const g = this.region(i, j);
       if (!g) continue;
-      g.think(s, 4, this.hour);
-      for (const p of g.parties) p.at(s, crowd, near);
+      g.think(s, 4, this.hour, x, z, r);
+      for (const p of g.parties) p.at(s, crowd, x, z, r);
     }
     m = { t, x, z, r, crowd, given: false, settled: false, X: EMPTY, Z: EMPTY };
     this.moments.push(m);

@@ -19,6 +19,8 @@ import { SHEET, TILE } from '../format';
 
 /** s after its slot has begun nobody of a door is under way any more, nor of a place where one stands; how long before its slot such a party is thought of (it has to come there first) */
 export const LONGEST = 720, STAYED = 900, EARLY = 100;
+/** m: nobody goes farther from the door he came out of */
+export const AWAY = 190;
 /** m/s²: how somebody starts and stops */
 const START = 1.3, STOP = 1.1;
 /** m between two points of somebody's way */
@@ -29,6 +31,9 @@ const MEAN = 130, HEADS = 1.35;
 const FULL = 0.8;
 /** the share of a place's people that stand */
 const STANDING = 0.1;
+
+/** by LINK: how likely somebody takes one he comes by; how many samples before it and behind it are cut off, so that he turns in time */
+const DRAW = [0.33, 0.75, 0.03, 0.07], CUT = [[3, 2], [0, 0], [2, 3], [2, 2]];
 
 /** where people come from and go to */
 export interface Door {
@@ -86,14 +91,18 @@ export class Party {
   legs: number[] = [];
   /** by stop (after leg k): what they do, the way they face (x, z) */
   stops: { mode: number; fx: number; fz: number; circle: boolean }[] = [];
+  /** round all of it (m, city): least x and z, most x and z */
+  box = [0, 0, 0, 0];
   /** dice of its own for what does not matter to others */
   key = 0;
+  /** the door or the place it comes from */
+  source = 0;
   constructor(readonly x0: number, readonly z0: number) {}
 
   /** Where its members are at `t` (s of the shared clock), added to `out`: on their ways, nobody yet gives way to anybody. */
-  at(t: number, out: Crowd, near: (x: number, z: number) => boolean) {
-    const { legs, s, n, heads, key } = this, T = t - this.start, k7 = legs.length;
-    if (T < 0 || t > this.end) return;
+  at(t: number, out: Crowd, cx: number, cz: number, r: number) {
+    const { legs, s, n, heads, key, box } = this, T = t - this.start, k7 = legs.length;
+    if (T < 0 || t > this.end || box[0] > cx + r || box[2] < cx - r || box[1] > cz + r || box[3] < cz - r) return;
     let k = 0;
     while (k + 7 < k7 && T >= legs[k + 7]) k += 7;
     const t0 = legs[k], d0 = legs[k + 1], lasts = legs[k + 2], D = legs[k + 3], pace = legs[k + 4], rest = legs[k + 5], stop = legs[k + 6], e = T - t0;
@@ -112,7 +121,7 @@ export class Party {
       else b = m;
     }
     const f = s[b] > s[a] ? Math.min(1, Math.max(0, (d - s[a]) / (s[b] - s[a]))) : 0, x = this.x[a] + (this.x[b] - this.x[a]) * f, z = this.z[a] + (this.z[b] - this.z[a]) * f;
-    if (!near(x + this.x0, z + this.z0)) return;
+    if ((x + this.x0 - cx) ** 2 + (z + this.z0 - cz) ** 2 > r * r) return;
     // the way it runs, turning evenly from place to place
     const p = Math.max(0, a - 1), q = Math.min(n - 1, b + 1), ux = (this.x[b] - this.x[p]) * (1 - f) + (this.x[q] - this.x[a]) * f, uz = (this.z[b] - this.z[p]) * (1 - f) + (this.z[q] - this.z[a]) * f, m = far(ux, uz) || 1, tx = ux / m, tz = uz / m;
     // how much it stands (0 … 1), and at which stop: a second and a half to gather and to set off again
@@ -181,10 +190,14 @@ export class Region {
   readonly station: Float32Array;
   private readonly on: Float32Array;
   private readonly back: Float32Array;
+  /** steps to where the strip ends, along the line and against it */
+  private readonly restOn: Int16Array;
+  private readonly restBack: Int16Array;
   private readonly seed: number;
   /** those under way, and up to which second they are thought of */
   readonly parties: Party[] = [];
-  private known = -1;
+  /** by source (the doors of this sheet, then the places where one stands): up to which second its people are thought of */
+  private known = new Float64Array(0);
   private hour = '';
 
   constructor(readonly i: number, readonly j: number, sheet: (i: number, j: number) => Sheet | null, private readonly streets: Streets, places: Places) {
@@ -192,29 +205,30 @@ export class Region {
     this.ways = new Ways(this.ground, streets);
     this.seed = Math.imul(i + 512, 1024) + j + 512;
     ({ many: this.many, station: this.station } = places.crowd(this.ground, this.ways));
-    this.on = this.ahead(1), (this.back = this.ahead(-1));
+    (this.restOn = new Int16Array(this.ways.n)), (this.restBack = new Int16Array(this.ways.n));
+    (this.on = this.ahead(1, this.restOn)), (this.back = this.ahead(-1, this.restBack));
     this.open();
     this.stand();
   }
 
-  /** people a metre on the average of the next 40 m along the line */
-  private ahead(d: number) {
+  /** People a metre on the average of the next 40 m along the line (d: 1) or against it (−1), and how many steps it goes on (`rest`). */
+  private ahead(d: number, rest: Int16Array) {
     const { ways: w, many } = this, out = new Float32Array(w.n), R = 40;
     for (let r = 0; r + 1 < w.at.length; r++) {
-      const a = w.at[r], n = w.at[r + 1] - a, wrap = w.round[r] === 1, turns = wrap ? 2 * n : n;
+      const a = w.at[r], n = w.at[r + 1] - a, turns = w.round[r] ? 2 * n : n;
       // (backwards along the way, a sum that forgets what lies too far ahead and all behind a gap)
-      let sum = 0, len = 0;
+      let sum = 0, len = 0, steps = 0;
       for (let q = turns - 1; q >= 0; q--) {
         const k = q % n, g = a + (d > 0 ? k : n - 1 - k);
-        if (w.a[g] > w.b[g]) sum = len = 0;
+        if (w.a[g] > w.b[g]) sum = len = steps = 0;
         else {
-          sum += many[g], len++;
+          (sum += many[g]), len++, steps++;
           if (len > R) {
             const f = (q + R) % n;
             (sum -= many[a + (d > 0 ? f : n - 1 - f)]), len--;
           }
         }
-        out[g] = Math.max(0, sum) / R;
+        (out[g] = Math.max(0, sum) / R), (rest[g] = Math.min(9999, steps));
       }
     }
     return out;
@@ -233,7 +247,7 @@ export class Region {
       else this.at.set(d.g, [doors.length]);
       doors.push(d);
     };
-    for (let r = 0; r + 1 < w.at.length; r++) for (let g = w.at[r], wait = 2 + 5 * roll(seed, r, 11); g < w.at[r + 1]; g++) {
+    for (let r = 0; r < w.twins; r++) for (let g = w.at[r], wait = 2 + 5 * roll(seed, r, 11); g < w.at[r + 1]; g++) {
       if (--wait > 0 || w.a[g] > w.b[g]) continue;
       const px = w.x[g], pz = w.z[g], nx = w.nx[g], nz = w.nz[g], m = ground.front(px, pz, nx, nz, w.hi[g] - 0.2, w.hi[g] + 5);
       if (m < 0) continue;
@@ -258,18 +272,20 @@ export class Region {
       }
       if (best >= 0) add({ g: best, x: s.x + s.dx * 1.2, z: s.z + s.dz * 1.2, ux: -s.dx, uz: -s.dz, deep: 0, rate: 0, station: Math.max(0.8, this.station[best]), stairs: true });
     }
-    // everybody on a metre of the line came out of a door not far from it
-    const share = new Float64Array(doors.length);
-    for (let r = 0; r + 1 < w.at.length; r++) for (let g = w.at[r]; g < w.at[r + 1]; g += 4) {
-      if (!many[g]) continue;
-      const near: number[] = [];
-      let sum = 0;
-      for (const d of [1, -1]) for (let k = d > 0 ? 0 : 1; k < 36; k++) {
-        const h = w.step(g, d * k);
-        if (h < 0 || w.a[h] > w.b[h]) break;
-        for (const q of this.at.get(h) ?? []) near.push(q), (sum += doors[q].stairs ? stairs : 1);
+    // everybody on a metre of the line came out of a door not far from it (36 m either way)
+    const share = new Float64Array(doors.length), R = 36;
+    for (let r = 0; r < w.twins; r++) {
+      const a = w.at[r], n = w.at[r + 1] - a, on: number[] = [];
+      for (let k = w.round[r] ? -R : 0; k < (w.round[r] ? n + R : n); k++) for (const q of this.at.get(a + (((k % n) + n) % n)) ?? []) on.push(k, q);
+      for (let k = 2, i0 = 0; k < n; k += 4) {
+        const g = a + k;
+        if (w.gap(g)) continue;
+        while (i0 < on.length && on[i0] < k - R) i0 += 2;
+        let sum = 0;
+        for (let i = i0; i < on.length && on[i] <= k + R; i += 2) sum += doors[on[i + 1]].stairs ? stairs : 1;
+        const people = 4 * (many[g] + (w.twin[g] < 0 ? 0 : many[w.twin[g]]));
+        for (let i = i0; i < on.length && on[i] <= k + R; i += 2) share[on[i + 1]] += (people * (doors[on[i + 1]].stairs ? stairs : 1)) / sum;
       }
-      for (const q of near) share[q] += (4 * many[g] * (doors[q].stairs ? stairs : 1)) / sum;
     }
     doors.forEach((d, q) => {
       d.rate = (share[q] * (1 - STANDING)) / (MEAN * HEADS);
@@ -280,7 +296,7 @@ export class Region {
   /** The places where people stop: along the fronts, at the inner side of the strip. */
   private stand() {
     const { ways: w, stands, seed, many, station } = this;
-    for (let r = 0; r + 1 < w.at.length; r++) for (let g = w.at[r], due = roll(seed, r, 21), last = -9; g < w.at[r + 1]; g++) {
+    for (let r = 0; r < w.twins; r++) for (let g = w.at[r], due = roll(seed, r, 21), last = -9; g < w.at[r + 1]; g++) {
       due += many[g] * STANDING * 1.6 * (1 + station[g]);
       if (due < 1 || g - last < 4 || w.a[g] > w.b[g] || w.sort[g] === SORT.edge || w.hi[g] - w.lo[g] < 1.7) continue;
       const wall = this.ground.front(w.x[g], w.z[g], w.nx[g], w.nz[g], w.hi[g] - 0.2, w.hi[g] + 2), d = roll(seed, g, 22);
@@ -291,24 +307,26 @@ export class Region {
     }
   }
 
-  /** Everybody under way at `t` (s of the shared clock) is in `parties` after this, and who will be within `lead` s. */
-  think(t: number, lead: number, hour: string) {
-    const { parties } = this;
-    const fresh = hour !== this.hour || t < this.known - 60 || t > this.known + 30;
-    if (fresh) (parties.length = 0), (this.known = t - 1), (this.hour = hour);
-    if (parties.length) {
-      let k = 0;
-      for (const p of parties) if (p.end > t - 4) parties[k++] = p;
-      parties.length = k;
+  /** Everybody who can be within `r` m of a place at `t` (s of the shared clock), or within `lead` s after it, is in `parties` after this. */
+  think(t: number, lead: number, hour: string, x: number, z: number, r: number) {
+    const { parties, doors, stands, own, ways: w, ground: { x0, z0 } } = this, until = t + lead, m = own.length;
+    if (hour !== this.hour || !this.known.length) (parties.length = 0), (this.known = new Float64Array(m + stands.length).fill(-1e18)), (this.hour = hour);
+    let k = 0;
+    for (const p of parties) if (p.end > t - 6) parties[k++] = p;
+    parties.length = k;
+    const { known } = this, X = x - x0, Z = z - z0, R = (r + AWAY) * (r + AWAY);
+    for (let i = 0; i < m + stands.length; i++) {
+      if (known[i] >= until && known[i] < until + 90) continue;
+      const s = i < m ? null : stands[i - m], d = i < m ? doors[own[i]] : null, a = d ? d.x : w.x[s!.g], b = d ? d.z : w.z[s!.g];
+      if ((a - X) * (a - X) + (b - Z) * (b - Z) > R) continue;
+      const q = d ? own[i] : 0x4000 + i - m;
+      // (thought of before, and since then no longer than some seconds ago: on from there)
+      const since = Math.max(t - (d ? LONGEST : STAYED), known[i] > until ? -1e18 : known[i]);
+      if (known[i] > until) for (let j = parties.length - 1; j >= 0; j--) if (parties[j].source === q) parties.splice(j, 1);
+      if (d) this.slots(q, FULL / d.rate, 0, since, until, FULL * hourly(hour, d.station), (n, at) => this.party(q, n, at, t, hour));
+      else this.slots(q, 1 / s!.rate, EARLY, since, until, 0.75 * hourly(hour, s!.station), (n, at) => this.stay(s!, q, n, at, 1 / s!.rate, t, hour));
+      known[i] = until;
     }
-    const until = t + lead;
-    if (until <= this.known) return;
-    this.own.forEach((q) => {
-      const d = this.doors[q], slot = FULL / d.rate, full = FULL * hourly(hour, d.station);
-      this.slots(q, slot, 0, fresh ? t - LONGEST : this.known, until, full, (k, at) => this.party(q, k, at, t, hour));
-    });
-    this.stands.forEach((s, q) => this.slots(q + 0x4000, 1 / s.rate, EARLY, fresh ? t - STAYED : this.known, until, 0.75 * hourly(hour, s.station), (k, at) => this.stay(s, q + 0x4000, k, at, 1 / s.rate, t, hour)));
-    this.known = until;
   }
   /** Calls `f` for the slots of a source whose time came since the last call and in which somebody comes. */
   private slots(q: number, slot: number, early: number, since: number, until: number, full: number, f: (k: number, at: number) => Party | null) {
@@ -317,7 +335,7 @@ export class Region {
       const n = Math.floor(k % 0x3fffffff), at = (k + (early ? 0 : roll(seed ^ Math.imul(q, 0x9e3779b1), n, 1))) * slot;
       if (at <= a || at > b || roll(seed ^ Math.imul(q, 0x9e3779b1), n, 2) >= full) continue;
       const p = f(n, at);
-      if (p) this.parties.push(p);
+      if (p) (p.source = q), this.parties.push(p);
     }
   }
 
@@ -385,13 +403,14 @@ export class Region {
   private readonly end = { legs: 0, n: 0, door: -1 };
   /** Dice along the strips: from a sample one way on until a door ends it, `plan` m from there or a little later. */
   private route(g: number, dir: number, plan: number, key: number, not: number, most = 2): Leg[] | null {
-    const { ways: w, end, on, back, doors } = this, legs: Leg[] = [{ g, n: 0, dir, link: -1, back: false }];
+    const { ways: w, end, on, back, restOn, restBack, doors } = this, legs: Leg[] = [{ g, n: 0, dir, link: -1, back: false }];
+    const ox = w.x[g], oz = w.z[g];
     let c = 0, len = 0, since = 0, last = -1, lights = 0;
     const r = () => roll(key, 0x101, c++);
     end.door = -1;
     for (;;) {
       const leg = legs[legs.length - 1], h = w.step(g, leg.dir);
-      if (h < 0 || w.a[h] > w.b[h] || w.x[h] < 5 || w.z[h] < 5 || w.x[h] > SIDE - 5 || w.z[h] > SIDE - 5 || len > 1.35 * plan + 60) break;
+      if (h < 0 || w.a[h] > w.b[h] || w.x[h] < 5 || w.z[h] < 5 || w.x[h] > SIDE - 5 || w.z[h] > SIDE - 5 || len > 1.35 * plan + 60 || (w.x[h] - ox) * (w.x[h] - ox) + (w.z[h] - oz) * (w.z[h] - oz) > (AWAY - 20) * (AWAY - 20)) break;
       (g = h), leg.n++, len++, since++;
       const at = this.at.get(g);
       if (at && len > 22 && since > 4) {
@@ -406,11 +425,13 @@ export class Region {
       let gone = false;
       for (const k of links) {
         const l = w.links[k >> 1], from = (k & 1) === 1, to = from ? l.g : l.h, ahead = leg.dir > 0 ? on[g] : back[g], A = on[to], B = back[to];
-        if (k >> 1 === last || (l.kind === LINK.mouth && (leg.dir > 0) === from)) continue;
+        if ((k >> 1 === last && l.kind !== LINK.kerb) || (l.kind === LINK.mouth && (leg.dir > 0) === from)) continue;
         // (rather to where there are more people, and no more than two lights a way)
-        const there = l.kind === LINK.mouth ? (leg.dir > 0 ? A : B) : l.kind === LINK.over ? (leg.dir > 0 ? B : A) : Math.max(A, B);
+        const there = l.kind === LINK.mouth || l.kind === LINK.kerb ? (leg.dir > 0 ? A : B) : l.kind === LINK.over ? (leg.dir > 0 ? B : A) : Math.max(A, B);
         if (!there || (l.signal >= 0 && lights >= most)) continue;
-        const draw = (l.kind === LINK.mouth ? 0.75 : l.kind === LINK.over ? 0.03 : l.signal >= 0 ? 0.34 : 0.3) * Math.min(1.3, (2 * there) / (there + ahead + 1e-9));
+        // (off the carriageway again before it ends, or he has to go in somewhere)
+        const must = l.kind === LINK.kerb && from && (len > plan - 12 || (leg.dir > 0 ? restOn : restBack)[g] < 16);
+        const draw = must ? 1 : DRAW[l.kind] * Math.min(1.3, (2 * there) / (there + ahead + 1e-9));
         if (r() >= draw) continue;
         let on2 = leg.dir;
         if (l.kind === LINK.over) on2 = -leg.dir;
@@ -453,8 +474,8 @@ export class Region {
       const stay = stand && q === 0 ? stand : null, begun = stand && q === 1 ? stand : null;
       // (the turns are cut short: out of a door, off a crossing, towards either)
       const o0 = w.lo[l.g] + (l.dir > 0 ? left : 1 - left) * (w.hi[l.g] - w.lo[l.g]);
-      const cutA = !q ? Math.round(1 + 0.5 * Math.min(6, Math.abs(from.deep - o0))) : was ? (was.kind === LINK.zebra ? 2 : was.kind === LINK.over ? 3 : 0) : 1;
-      const cutB = last ? Math.round(1 + 0.5 * Math.min(6, Math.abs(to.deep - o0))) : link ? (link.kind === LINK.zebra ? 3 : link.kind === LINK.over ? 2 : 0) : 1;
+      const cutA = !q ? Math.round(1 + 0.5 * Math.min(6, Math.abs(from.deep - o0))) : was ? CUT[was.kind][1] : 1;
+      const cutB = last ? Math.round(1 + 0.5 * Math.min(6, Math.abs(to.deep - o0))) : link ? CUT[link.kind][0] : 1;
       this.arc(l, Math.min(cutA, Math.floor(l.n / 2)), Math.min(cutB, Math.floor(l.n / 2)), left, half, stay ? stay.s.o : begun ? begun.s.o : NaN, stay ? 1 : begun ? -1 : 0);
       walked += l.n;
       if (stay) {
@@ -580,7 +601,15 @@ export class Region {
       (p.file[i] = (a + 2 * u + p.file[i + 1]) / 4), (a = u);
     }
     (p.x = X.slice(0, n)), (p.z = Z.slice(0, n)), (p.s = new Float32Array(n));
-    for (let i = 1, s = 0; i < n; i++) p.s[i] = s += far(p.x[i] - p.x[i - 1], p.z[i] - p.z[i - 1]);
+    const box = (p.box = [1e9, 1e9, -1e9, -1e9]);
+    for (let i = 0, s = 0; i < n; i++) {
+      if (i) p.s[i] = s += far(p.x[i] - p.x[i - 1], p.z[i] - p.z[i - 1]);
+      const x = p.x[i] + p.x0, z = p.z[i] + p.z0;
+      if (x < box[0]) box[0] = x;
+      if (z < box[1]) box[1] = z;
+      if (x > box[2]) box[2] = x;
+      if (z > box[3]) box[3] = z;
+    }
   }
 }
 
