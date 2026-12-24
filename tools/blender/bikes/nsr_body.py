@@ -38,7 +38,7 @@ LOW_STRIPE = [(0.070, 0.4085), (0.163, 0.356), (0.213, 0.326), (0.378, 0.209), (
 TANK_RED = [(-0.062, 0.916), (0.223, 0.766), (0.34, 0.79), (0.34, 1.05), (-0.062, 1.05)]
 TAIL_RED_A = [(-0.068, 0.656), (-0.071, 0.689), (-0.102, 0.712), (-0.192, 0.735), (-0.275, 0.71), (-0.42, 0.757), (-0.345, 0.709), (-0.15, 0.626)]
 TAIL_STRIPE = [(-0.483, 0.763), (-0.366, 0.673), (-0.307, 0.649), (-0.258, 0.601), (-0.2, 0.608), (-0.2, 0.627)]
-BOLTS = [(0.56, 0.72), (0.38, 0.70), (0.215, 0.675), (0.08, 0.60), (-0.05, 0.50), (0.462, 0.500), (0.36, 0.34), (0.16, 0.185), (-0.15, 0.215), (0.66, 0.89)]
+BOLTS = [(0.56, 0.72), (0.38, 0.70), (0.215, 0.675), (0.08, 0.60), (-0.05, 0.50), (0.440, 0.500), (0.36, 0.34), (0.16, 0.185), (-0.15, 0.215), (0.66, 0.89)]
 
 
 def lamp_y(x, t):
@@ -68,10 +68,12 @@ def cowl(rows=150, n=60):
         q = section(z)
         h = c._catmull(q, n)
         if q[0, 0] < 1e-6:                                                     # closed on top: round over the middle line, no ridge
-            w = c._catmull(np.concatenate([[q[2] * (-1, 1), q[1] * (-1, 1)], q]), 600)
-            w = w[np.nonzero(w[:, 0] <= 0)[0][np.nonzero(w[:, 0] <= 0)[0] < 400].max():]
+            w = c._catmull(np.concatenate([[q[2] * (-1, 1), q[1] * (-1, 1)], q]), 900)
+            i = np.nonzero((w[:-1, 0] <= 0) & (w[1:, 0] > 0) & (w[:-1, 1] > q[3, 1]))[0][0]
+            t = -w[i, 0] / max(w[i + 1, 0] - w[i, 0], 1e-9)
+            w = np.concatenate([[w[i] + t * (w[i + 1] - w[i])], w[i + 1:]])
             d = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(w, axis=0).T))])
-            e = np.linspace(0, d[-1], n)
+            e = np.linspace(0, d[-1], len(h))
             h = np.stack([np.interp(e, d, w[:, 0]), np.interp(e, d, w[:, 1])], 1)
             h[0, 0] = 0.0
         h[-1, 0] = 0.0
@@ -141,7 +143,7 @@ def tank_skin(rows=70, n=80):
     out = []
     for z in np.linspace(.312, -.172, rows):
         top, bot, w = T_TOP(z), T_BOT(z), T_W(z)
-        a = np.linspace(-.42 * math.pi, 1.42 * math.pi, n)                     # open below
+        a = np.linspace(-.5 * math.pi, 1.5 * math.pi, n + 1)[:-1]
         cy, h = (top + bot) / 2, (top - bot) / 2
         x, y = np.sign(np.cos(a)) * np.abs(np.cos(a)) ** (2 / 2.7) * w, cy + np.sign(np.sin(a)) * np.abs(np.sin(a)) ** (2 / 2.7) * h
         # the knees' hollows behind, a soft crease over them
@@ -153,16 +155,16 @@ def tank_skin(rows=70, n=80):
     for i, deep in ((0, .022), (-1, -.030)):
         o = rows[i]
         m = np.array([0, (o[:, 1].max() + o[:, 1].min()) / 2, o[0, 2]])
-        for t in (.25, .5, .72, .88, 1.0):
+        for t in (.25, .5, .72, .88, .97, 1.0):
             a = t * math.pi / 2
-            end = m + (o - m) * (max(math.cos(a), .02), max(math.cos(a), .02), 1) + (0, 0, deep * math.sin(a))
+            end = m + (o - m) * (math.cos(a), math.cos(a), 1) + (0, 0, deep * math.sin(a))
             rows = [end] + rows if i == 0 else rows + [end]
-    return C.outward(C.grid(np.array(rows)))
+    return C.outward(C.grid(np.array(rows), True))
 
 
 def tank(soup):
     s = tank_skin()
-    _paint(soup, s, (('livery_red', C.inside(TANK_RED)),), 'tank', r=.003, depth=.006, deg=32)
+    _paint(soup, s, (('livery_red', C.inside(TANK_RED)),), 'tank', deg=32, back=None)
     at, up = np.array([0, float(T_TOP(.13)) + .0002, .130]), pk.unit(np.array([0, .995, .06]))
     soup.add('alloy', pk.lathe([(.0480, -.004), (.0480, .0030), (.0465, .0045), (.0340, .0045), (.0325, .0030), (.0325, 0.0)], at, up, 44), group='filler')
     soup.add('alloy_dark', pk.lathe([(.0320, 0.0), (.0320, .0026), (.0305, .0040), (.0002, .0046)], at, up, 36), group='filler')
@@ -239,11 +241,16 @@ def seat(soup):
     for z in np.linspace(-.150, -.500, 34):
         a = np.linspace(-.10 * math.pi, 1.10 * math.pi, 40)
         h = .036 * min(1.0, (abs(z + .150) + .010) / .05, (abs(z + .500) + .010) / .05)
-        x = np.sign(np.cos(a)) * np.abs(np.cos(a)) ** .62 * half(z)
-        y = top(z) + .004 - h + np.sign(np.sin(a)) * np.abs(np.sin(a)) ** .62 * h - .010 * np.abs(x / half(z)) ** 2
+        x = np.sign(np.cos(a)) * np.abs(np.cos(a)) ** .40 * half(z)
+        y = top(z) + .004 - h + np.sign(np.sin(a)) * np.abs(np.sin(a)) ** .40 * h - .008 * np.abs(x / half(z)) ** 2
         out.append(np.stack([x, y, np.full(40, z)], 1))
     s = C.outward(C.grid(np.array(out)), Y)
     K.panel(soup, 'seat', s, group='seat', both=False, r=.003, depth=.004, deg=40, back=None)
+    # the welt along the cover's edge
+    rows = np.array(out)
+    edge = [r[np.argmax(r[:, 0] / np.abs(r[:, 0]).max() * .7 + (r[:, 1] - r[:, 1].min()) / max(np.ptp(r[:, 1]), 1e-6))] for r in rows]
+    edge = c._catmull(np.array(edge)[1:-1:4], 40)
+    soup.add('seat_seam', pk.tube(edge + (.0006, .0008, 0), .0021, 6), group='seat', both=True)
     back = np.array(sk.rounded([(-.088, .846), (.088, .846), (.080, .905), (-.080, .905)], .014, 4))
     f = lambda P: c.slab(c.flat2(P[:, 0], P[:, 1], back), (P[:, 2] + .528 - (P[:, 1] - .846) * -.42) * .92, -.004, .018, .006)
     c.cast(soup, 'seat', f, (-.11, .82, -.59), (.11, .93, -.49), .0044, group='seat', name='back pad')

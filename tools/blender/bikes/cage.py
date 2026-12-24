@@ -203,7 +203,10 @@ class Net:
 
     def distance(self, P):
         """from the outline, along straight lines"""
-        W = np.concatenate([self.P[w] for w in self.rims()])
+        w = self.rims()
+        if not len(w):                                                         # closed all round
+            return np.full(len(P), 1.0)
+        W = np.concatenate([self.P[i] for i in w])
         out = np.empty(len(P))
         for i in range(0, len(P), 2000):
             out[i:i + 2000] = np.sqrt(((P[i:i + 2000, None] - W[None]) ** 2).sum(-1)).min(1)
@@ -253,8 +256,9 @@ def panel(soup, mat, net, group='', node='body', r=0.0035, depth=0.007, steps=3,
         T = net.triangles(keep)
         P, N, F, U = pk.facet(net.P, T, deg, uv=uv[T])
         soup.add(m, (P, N, F), U, node=node, group=group, both=both, mirror=mirror)
-    P, N, T, D = rim(net, r, depth, steps, inside)
-    soup.add(rim_mat or mat, (P, N, T), np.stack([np.ones(len(P)), pk.seam_v(D)], 1) if (rim_mat or mat) in pk.PAINTS else None, node=node, group=group + '_fold', both=both, mirror=mirror)
+    if len(net.rims()):
+        P, N, T, D = rim(net, r, depth, steps, inside)
+        soup.add(rim_mat or mat, (P, N, T), np.stack([np.ones(len(P)), pk.seam_v(D)], 1) if (rim_mat or mat) in pk.PAINTS else None, node=node, group=group + '_fold', both=both, mirror=mirror)
     if back:
         low = net.moved(-0.0028)
         soup.add(back, pk.facet(low.P, low.triangles(), 40.0, flip=True), node=node, group='liner', both=both, mirror=mirror)

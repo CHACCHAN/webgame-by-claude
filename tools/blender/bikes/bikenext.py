@@ -49,14 +49,14 @@ class Bike:
     name, colours {paint: …, livery_silver: …}, front (running.Front with .head), rear (the rear wheel's centre), parts {name:
     function(soup)}, looks {material: (colour, roughness, metalness)}, pictures(atlas), lamps() → (headlight, taillight) images,
     tyres = [(running.Tyre, front?, [(word, from, to)…])…], plate = the plate's picture, materials(m, material): its own live
-    ones, live = their names, lettering() → `nextkit.lettered(…)` for the paint, rider: `rider_next.Rider` (its parts, looks and materials join the bike's).
+    ones, live = their names, toned = those of them that carry the baked light as vertex colours (a painted wheel), lettering() → `nextkit.lettered(…)` for the paint, rider: `rider_next.Rider` (its parts, looks and materials join the bike's).
     """
 
-    def __init__(self, name, colours, front, rear, parts, lamps, tyres, looks=None, pictures=None, plate=None, live=(), materials=None, lettering=None, rider=None, tyre_shade=0.38, paint=(0.24, 0.45)):
+    def __init__(self, name, colours, front, rear, parts, lamps, tyres, looks=None, pictures=None, plate=None, live=(), materials=None, lettering=None, rider=None, tyre_shade=0.38, paint=(0.24, 0.45), toned=()):
         self.name, self.colours, self.front, self.rear, self.parts, self.lamps, self.tyres = name, colours, front, rear, parts, lamps, tyres
         self.looks, self.pictures, self.live, self.materials, self.lettering, self.rider = looks or {}, pictures, set(live), materials, lettering, rider
         self.plate = plate or os.path.join(os.path.dirname(HERE), 'textures', name, 'plate.png')
-        self.tyre_shade, self.finish = tyre_shade, paint
+        self.tyre_shade, self.finish, self.toned = tyre_shade, paint, set(toned)
         if rider:
             self.parts, self.looks, self.live = {**parts, **rider.parts()}, {**rider.looks(), **self.looks}, self.live | rider.live
 
@@ -212,7 +212,7 @@ def build(bike, only=None, cache=None, shade=True):
     if bike.rider:
         bike.rider.cache = cache
     soup = make_soup(bike, only, cache)
-    live = LIVE | bike.live
+    live = LIVE | bike.live | set(bike.colours)
     folded(soup, set(bike.colours))
     mats = materials(bike)
     trim = CC.Atlas('trim')
@@ -239,7 +239,7 @@ def build(bike, only=None, cache=None, shade=True):
     bpy.context.view_layer.update()
     print('TRIS total', soup.tris(), 'in', len(made), 'meshes', '%.0f s' % (time.time() - t0), flush=True)
     if shade:
-        k, bvh = shade_all(made, bike.tyre_shade, bike.live)
+        k, bvh = shade_all(made, bike.tyre_shade, live - bike.toned, tuple(bike.colours))
         if bike.lettering:
             pk.tone(bike.seams, k)
         print('shaded', '%.0f s' % (time.time() - t0), flush=True)
@@ -249,11 +249,11 @@ def build(bike, only=None, cache=None, shade=True):
     return nodes['root'], mats, made
 
 
-def shade_all(made, low, live):
+def shade_all(made, low, live, paints=PAINTS):
     clear = ('glass', 'lamp_cover')
-    skip = set(PAINTS + clear + ('plate', 'headlight', 'taillight', 'tire')) | live
+    skip = set(paints + clear + ('plate', 'headlight', 'taillight', 'tire')) | live
     bvh = pk.tree([o for (n, k, g), o in made.items() if k not in clear], skip=clear)
-    share = pk.shade_paint([o for (n, k, g), o in made.items() if k in PAINTS], bvh, rays=28) if any(k in PAINTS for n, k, g in made) else 1.0
+    share = pk.shade_paint([o for (n, k, g), o in made.items() if k in paints], bvh, rays=28) if any(k in paints for n, k, g in made) else 1.0
     parts = [(n, o) for (n, k, g), o in made.items() if k not in skip and g != 'letters']
     shade_dense([(o, low if n.startswith(('wheel', 'spin')) else 0.14) for n, o in parts], bvh)
     for (n, k, g), o in made.items():                                          # (a hair above their panel: unshaded, but with the colours the game merges them by)

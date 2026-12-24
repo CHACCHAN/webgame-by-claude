@@ -81,9 +81,10 @@ const KINDS = {
     // thinned; `turn` 0 = no corner is held: right for small parts of one colour each, where holding every fillet kept two thirds of the triangles)
     simplify: [
       [/^(tyre|letters|discs_edge|rider_suit|mouths)/, 0, 0], [/^(lamps|lamp_cover|plate)/, 0.0002, 0.01, 9], [/^dash/, 0.0006, 0.008, 18], [/_fold/, 0.0006, 0.003, 26],
+      [/^seat/, 0.0009, 0.006, 8], [/^part_wheel/, 0.0013, 0.004, 0],
       [/^(screen|nose|flank|tank|seat|tail|guard|hump|scoop|exit|panel|upper|side|belly)/, 0.0006, 0.014, 2.8], [/^(helmet|visor)/, 0.0009, 0.010, 14],
       [/^gloves/, 0.00045, 0.008, 0], [/^shells/, 0.0006, 0.006, 0], [/^boots/, 0.0006, 0.008, 0], [/^mirrors/, 0.0015, 0.006, 34], [/^discs/, 0.0008, 0.004, 40],
-      [/^(chain|rests|engine|swingarm|frame|silencers|yokes|liner)/, 0.0014, 0.004, 0], [/./, 0.0010, 0.004, 0],
+      [/^(engine|tray|radiator)/, 0.0022, 0.004, 0], [/^(chain|rests|swingarm|frame|silencers|yokes|liner)/, 0.0014, 0.004, 0], [/./, 0.0010, 0.004, 0],
     ],
   },
   // (a prop's script bakes each of its textures at the size it should have, 2048 px at most: ../tools/blender/props/prop_bake.py)
