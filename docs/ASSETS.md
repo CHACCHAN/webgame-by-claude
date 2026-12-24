@@ -361,6 +361,17 @@ and junctions. No model, texture or photograph of any survey is in the game.
 | `visions.webp` | the great screens' six films (two with a picture of our own courses) and the words on 歌舞伎町's gates | `tools/city/visions.cjs` |
 | `../terrain/{512,1024}/street_c.webp` | the town's asphalt | `tools/city/street-texture.cjs` from `asphalt_albedo.webp` (ambientCG Asphalt025C, CC0) with its slow stains divided out |
 
+**The town's traffic and trains** (`frontend/public/models/traffic/`; baked from the game's own models, nothing from
+outside)
+
+| File | What | Made by |
+|---|---|---|
+| `<id>.glb` | the nine road cars, thinned out (also the autobahn's traffic) | `tools/traffic-models.ts` |
+| `wrap.bin`, `wrap.webp` | the same cars for the distance: one box of squares for all, a picture each | `tools/traffic-wrap.ts` |
+| `trains.bin`, `trains.webp`, `trains-skin.webp` | the trains of 山手線, 埼京線, 中央線快速 and 総武線各駅停車, a few thousand triangles a car, one picture for all | `tools/traffic-trains.ts` |
+
+Each file knows the stamp of the models it was made from; a vitest fails when a model changed without it.
+
 The fonts these pictures were drawn with, all SIL OFL 1.1, from npm `@fontsource/*`, used for drawing only (no font
 file of these is shipped beyond the two the interface has anyway): Zen Kaku Gothic New, Shippori Mincho, Dela Gothic
 One, Reggae One, Potta One, Yusei Magic, Kaisei Decol, Yuji Syuku, Mochiy Pop One, Zen Antique, M PLUS Rounded 1c,
