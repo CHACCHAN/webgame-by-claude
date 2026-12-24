@@ -16,6 +16,8 @@ import type { Game, HudState } from '../../game/Game';
 import { cameFromCity } from '../../store/roam';
 import { SLOT_COLORS } from '../../game/net/RemoteRacers';
 import { FocusFrame, Hint } from '../kit';
+import { PhotoMode } from '../photo/PhotoMode';
+import { useTouch } from '../touch';
 import { motionOn } from '../motion';
 import { readingBeat } from './beat';
 import { VehicleCluster } from './meters/VehicleCluster';
@@ -538,7 +540,7 @@ export function Hud({ touch }: { touch: boolean }) {
 
 export function PauseMenu() {
   const { go, set } = useApp();
-  const [sel, setSel] = useState(0);
+  const [sel, setSel] = useState(0), [photo, setPhoto] = useState(false), touch = useTouch();
   const resume = () => {
     gameHolder.game?.setPaused(false);
     set({ paused: false });
@@ -554,6 +556,7 @@ export function PauseMenu() {
       ]
     : [
     { label: 'レースに戻る', action: resume },
+    { label: 'フォトモード', action: () => setPhoto(true) },
     { label: 'リスタート', action: () => { gameHolder.game?.setPaused(false); set({ paused: false }); void startRaceFromState(); } },
     { label: '車両選択へ', action: () => { gameHolder.game?.setPaused(false); set({ paused: false }); go('garage'); } },
     { label: 'メインメニューへ', action: () => { gameHolder.game?.setPaused(false); set({ paused: false }); gameHolder.game?.startAttract(); go('modes'); } },
@@ -564,7 +567,8 @@ export function PauseMenu() {
     if (a === 'down') { setSel((s) => (s + 1) % items.length); sfx.move(); }
     if (a === 'confirm') { sfx.confirm(); items[sel].action(); }
     if (a === 'back') { sfx.back(); resume(); }
-  });
+  }, !photo);
+  if (photo) return <PhotoMode touch={touch} onClose={() => setPhoto(false)} />;
   return (
     <div className="screen pause" data-wipe="none">
       <div className="pause-box">

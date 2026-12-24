@@ -120,6 +120,19 @@ test('free mode: into Shinjuku, the menu, the map, a sprint against somebody, an
   await expect(page.locator('.roam-map .map-credit')).toContainText('© OpenStreetMap contributors');
   await page.keyboard.press('Escape');
   await expect(page.locator('.roam-map')).toHaveCount(0);
+  // the photo mode: this machine's town stands still and nothing of the HUD is in the picture; then it goes on by the shared clock
+  const clock = () => page.evaluate(() => (window as any).__game.city.clock() as number);
+  await page.keyboard.press('KeyK');
+  await expect(page.locator('.ph-panel')).toBeVisible(slow);
+  await expect(page.locator('.rm-street')).toBeHidden();
+  await expect(page.locator('.ph-letters')).toHaveAttribute('aria-label', /© OpenStreetMap contributors/);
+  const still = await clock();
+  await page.waitForTimeout(1500);
+  expect(await clock()).toBe(still);
+  await page.keyboard.press('KeyK');
+  await expect(page.locator('.ph-panel')).toHaveCount(0);
+  await expect(page.locator('.rm-street')).toBeVisible(slow);
+  expect(await clock()).toBeGreaterThan(still + 1400);
 
   // somebody comes in by the code, stands beside us and asks
   const other = await apiPlayer(request, `RO${tag}`);
