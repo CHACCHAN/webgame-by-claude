@@ -296,7 +296,7 @@ export class Trains {
   /** a body where its car is at a moment */
   private set(s: Solid, now: number, jump: boolean) {
     const w = this.ways[s.way];
-    run(w, now - leaves(w, s.way, s.k), _run);
+    run(w, now - leaves(w, s.k), _run);
     if (_run.s < 0) return;
     const m = _run.s + ((w.line.cars - 1) / 2 - s.car) * CAR;
     spot(w, m + BOGIES / 2, ENDS), spot(w, m - BOGIES / 2, ENDS, 3);

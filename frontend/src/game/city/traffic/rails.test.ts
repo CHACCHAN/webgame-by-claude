@@ -101,7 +101,7 @@ describe('the trains\' ways', () => {
       for (const p of a) for (const q of a) if (p !== q && p.way === q.way) expect(Math.abs(p.s - q.s)).toBeGreaterThan(LINE.cars * CAR + 60);
     }
     // about every four minutes
-    const gaps = Array.from({ length: 50 }, (_, k) => leaves(ways[0], 0, 7e6 + k + 1) - leaves(ways[0], 0, 7e6 + k));
+    const gaps = Array.from({ length: 50 }, (_, k) => leaves(ways[0], 7e6 + k + 1) - leaves(ways[0], 7e6 + k));
     expect(Math.min(...gaps)).toBeGreaterThan(195), expect(Math.max(...gaps)).toBeLessThan(285);
   });
 });

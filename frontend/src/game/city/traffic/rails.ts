@@ -46,13 +46,15 @@ const JOIN = 0.8, GAP = 520;
 /** m/s²: 3 km/h a second, what a driver brakes with, what a curve allows sideways (with its cant) */
 const START = 0.83, BRAKE = 0.9, SIDE = 1.25;
 /** s a train may be off its time */
-const LATE = 20;
+export const LATE = 20;
 
 /** a way of one direction: places every `STEP` m, and when a train that has set out passes them */
 export interface Way {
   line: Line;
   /** 0: as sewn, 1: the other direction */
   dir: number;
+  /** its number: its trains' dice go by it */
+  no: number;
   /** places, x z y */
   p: Float64Array;
   /** 1 on a bridge, 2 where the survey has no track (a tunnel, under a station) */
@@ -62,7 +64,8 @@ export interface Way {
   t: Float64Array;
   /** m: where it stands, in the order of its way, and how long (s) */
   stops: { s: number; stay: number }[];
-  /** s its first train of each round sets out after the full `every` */
+  /** s from one train to the next; s its first one of each round sets out after the full `every` */
+  every: number;
   offset: number;
 }
 
@@ -237,7 +240,7 @@ function time(line: Line, dir: number, w: Pick<Way, 'p' | 'on'>): Way {
   for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(sq(v[i + 1]) + 2 * BRAKE * STEP));
   // (`t`: when it comes to a place; where it stands it leaves `stay` later)
   for (let i = 1; i < n; i++) t[i] = t[i - 1] + (stops.find((q) => q.s === (i - 1) * STEP)?.stay ?? 0) + (2 * STEP) / (v[i - 1] + v[i]);
-  return { line, dir, p, on, v, t, stops, offset: 0 };
+  return { line, dir, no: 0, p, on, v, t, stops, every: line.every, offset: 0 };
 }
 
 /** Every line's two ways with their timetable. */
@@ -255,7 +258,7 @@ export function railways(tracks: readonly Track[], names: readonly string[], lin
     }
     const ways = side > 0 ? [time(line, 0, a), time(line, 1, round(b))] : [time(line, 0, b), time(line, 1, round(a))];
     for (const w of ways) {
-      w.offset = Math.floor(roll(i, w.dir, 0x7e41) * line.every);
+      (w.no = out.length), (w.offset = Math.floor(roll(i, w.dir, 0x7e41) * line.every));
       out.push(w);
     }
   });
@@ -297,14 +300,14 @@ export interface Train {
 }
 const _run: Run = { s: 0, v: 0 };
 /** s the train `k` of a way sets out at (the shared clock) */
-export const leaves = (way: Way, w: number, k: number) => k * way.line.every + way.offset + Math.floor(roll(k % 1048576, w, 0x51d) * (2 * LATE + 1)) - LATE;
+export const leaves = (way: Pick<Way, 'no' | 'every' | 'offset'>, k: number) => k * way.every + way.offset + Math.floor(roll(k % 1048576, way.no, 0x51d) * (2 * LATE + 1)) - LATE;
 /** Every train on its way at a second of the shared clock. */
 export function trains(ways: readonly Way[], now: number, out: Train[] = []): Train[] {
   let n = 0;
   ways.forEach((way, w) => {
-    const { every } = way.line, whole = way.t[way.t.length - 1], from = Math.floor((now - whole - way.offset - LATE) / every), to = Math.ceil((now - way.offset + LATE) / every);
+    const { every } = way, whole = way.t[way.t.length - 1], from = Math.floor((now - whole - way.offset - LATE) / every), to = Math.ceil((now - way.offset + LATE) / every);
     for (let k = from; k <= to; k++) {
-      run(way, now - leaves(way, w, k), _run);
+      run(way, now - leaves(way, k), _run);
       if (_run.s < 0) continue;
       const t = (out[n++] ??= { way: 0, k: 0, s: 0, v: 0 });
       (t.way = w), (t.k = k), (t.s = _run.s), (t.v = _run.v);
