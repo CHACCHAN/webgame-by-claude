@@ -4,7 +4,7 @@
 //
 // Whatever decides who is where (`trips.ts`) is made of + − × ÷ and Math.sqrt only, here too: these come out the same
 // to the last bit in every browser, a sine or `Math.hypot` need not.
-import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, TILE, fill, type Bar, type Building, type Roads, type Sheet, type Street, type Tile } from '../format';
+import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, TILE, USE, fill, type Bar, type Building, type Roads, type Sheet, type Street, type Tile } from '../format';
 import { CLOSED } from '../traffic/fleet';
 import { along, courseOf, type Spot } from '../traffic/paths';
 import { STEEP } from '../traffic/parking';
@@ -19,8 +19,8 @@ const FILE = 2, REACH = 1.2, F = SIDE / FILE;
 /** m²: rays run a metre from each other: what stands between two of them is seen by both as if it were so much bigger */
 const BETWEEN = 0.2;
 
-/** what stands in the way: walls of houses, guard pipes, hedges, walls and fences of yards, posts and other small things, the walls of stairs and shelters, parked vehicles */
-export const BODY = { wall: 0, rail: 1, hedge: 2, fence: 3, post: 4, low: 5, car: 6 } as const;
+/** what stands in the way: walls of houses, guard pipes, hedges, walls and fences of yards, posts and other small things, the walls of stairs and shelters, parked vehicles, the walls where the ground steps */
+export const BODY = { wall: 0, rail: 1, hedge: 2, fence: 3, post: 4, low: 5, car: 6, step: 7 } as const;
 
 export const far = (x: number, z: number) => Math.sqrt(x * x + z * z);
 /** sine and cosine of a heading of 1/256 turns, the same in every browser */
@@ -78,6 +78,8 @@ export const DOWN = 1.5;
 /** half the length of those that are long (rack, bench, planter): across the way they face */
 const LONG: Record<number, number> = { 4: 0.7, 5: 0.6, 8: 0.5 };
 
+/** cm: from which height on a step in the ground is a wall to whoever walks (the kerb cars of `parking.ts` do not know of it) */
+const STEP = 35;
 /** vehicles left at the kerb: the same places as `traffic/parking.ts` `kerbs` finds (a vitest compares), without the yards' */
 const KERB = { wide: 6.8, step: 6.5, oneIn: 0.2, cross: 5, stop: 10, pass: 3.6 };
 
@@ -298,6 +300,11 @@ export class Ground {
       const hedge = r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2), wide = r.t === RUN.hedge ? Math.max(0.4, r.p / 10 - 0.1) / 2 + 0.05 : hedge ? 0.3 : r.t === RUN.guard ? 0.06 : 0.09;
       for (let i = 0; i + 3 < r.pts.length; i += 2) this.put(r.t === RUN.guard ? BODY.rail : r.t === RUN.hedge ? BODY.hedge : BODY.fence, X + r.pts[i] / 100, Z + r.pts[i + 1] / 100, X + r.pts[i + 2] / 100, Z + r.pts[i + 3] / 100, wide);
     }
+    // (where the ground steps: the wall the page builds there, `walled` in `build.ts`)
+    for (const { pts, y, closed } of t.borders) for (let i = 0, n = pts.length / 2; y && i + 1 < n + (closed ? 1 : 0); i++) {
+      const j = (i + 1) % n;
+      if (Math.max(Math.abs(y[2 * i] - y[2 * i + 1]), Math.abs(y[2 * j] - y[2 * j + 1])) >= STEP) this.put(BODY.step, X + pts[2 * i] / 100, Z + pts[2 * i + 1] / 100, X + pts[2 * j] / 100, Z + pts[2 * j + 1] / 100, 0.06);
+    }
     for (const p of t.props) {
       if (p.level !== LEVEL.ground) continue;
       const x = X + p.x / 100, z = Z + p.z / 100, [s, c] = heading(p.a), at = (r: number, f: number): [number, number] => [x + c * r + s * f, z - s * r + c * f];
@@ -489,6 +496,20 @@ export class Ground {
     return wall >= 0 && type[wall] === BODY.wall ? best : -1;
   }
   hit = -1;
+  /**
+   * How deep (m) the front yard is of the home a ray meets first between `t0` and `t1`; 0: nothing meets it, or no home
+   * does, or it stands at the street. (The page puts a wall with a gate round such a yard: `planHome` in `homes.ts`.)
+   */
+  yard(px: number, pz: number, nx: number, nz: number, t0: number, t1: number) {
+    const m = this.front(px, pz, nx, nz, t0, t1), h = m < 0 ? null : this.houses[this.house[this.hit]];
+    if (!h || (h.use !== USE.house && h.use !== USE.flats) || h.storeys > 4 || h.build === 3) return 0;
+    let d = 0;
+    for (let t = m - CELL / 2; t > t0 - 2 && d < 8; t -= CELL, d += CELL) {
+      const k = this.kindAt(px + nx * t, pz + nz * t);
+      if (k === KIND.road || k === KIND.pavement) break;
+    }
+    return d;
+  }
   /**
    * Which stretches of a ray are closed to somebody whose middle must stay `room[k]` m from what stands there and
    * `front[k]` from a house's wall: from, to (m along the ray) for k = 0 and for k = 1 (wider), added to `out`. The ray

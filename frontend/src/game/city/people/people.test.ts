@@ -31,7 +31,7 @@ const off = (a: Float32Array, b: Float32Array) => Math.max(Math.hypot(a[FIELD.x]
 const say = (f: Found[]) => f.slice(0, 5).map((q) => `${q.rule} ${q.note} at ${q.x.toFixed(1)}, ${q.z.toFixed(1)}, tick ${q.t}`).join('; ');
 
 /** what must never happen (once in ten thousand steps something of it is seen where the survey is crooked), and what must be rare */
-const HARD = ['inside', 'wall', 'post', 'rail', 'hedge', 'fence', 'stairs', 'car', 'red', 'road'], SOFT = ['touch', 'fast', 'speed', 'spin', 'sharp', 'kerb'];
+const HARD = ['inside', 'wall', 'post', 'rail', 'hedge', 'fence', 'step', 'stairs', 'car', 'red', 'road'], SOFT = ['touch', 'fast', 'speed', 'spin', 'sharp', 'kerb'];
 function hold(survey: Survey, cast: Cast, ticks: Tick[], hard: number, soft: number) {
   const { found, count } = rules(survey, cast, ticks), of = (list: string[]) => found.filter((f) => list.some((r) => f.rule === r) || (list === HARD && f.rule.startsWith('kind')));
   expect(of(HARD).length, say(of(HARD))).toBeLessThanOrEqual(hard * count.people);

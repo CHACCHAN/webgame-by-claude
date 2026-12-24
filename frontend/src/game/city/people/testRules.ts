@@ -90,6 +90,11 @@ export class Survey {
       for (const b of this.houses(ti, tj)) for (let n = b.x.length, i = 0, j = n - 1; i < n; j = i++) put('wall', b.x[j], b.z[j], b.x[i], b.z[i], 0);
       for (const r of t.runs) if (r.level === LEVEL.ground && r.t !== RUN.wires) for (let i = 0; i + 3 < r.pts.length; i += 2) put(r.t === RUN.guard ? 'rail' : r.t === RUN.hedge ? 'hedge' : 'fence', X + r.pts[i] / 100, Z + r.pts[i + 1] / 100, X + r.pts[i + 2] / 100, Z + r.pts[i + 3] / 100, r.t === RUN.hedge ? Math.max(0.3, r.p / 10 - 0.2) / 2 : 0.04);
       for (const p of t.props) if (p.level === LEVEL.ground && RADII[p.t]) put('post', X + p.x / 100, Z + p.z / 100, X + p.x / 100, Z + p.z / 100, RADII[p.t]);
+      // (the wall the page builds where the ground steps: `walled` in `build.ts`)
+      for (const { pts, y, closed } of t.borders) for (let n = pts.length / 2, i = 0; y && i + 1 < n + (closed ? 1 : 0); i++) {
+        const j = (i + 1) % n;
+        if (Math.max(Math.abs(y[2 * i] - y[2 * i + 1]), Math.abs(y[2 * j] - y[2 * j + 1])) >= 35) put('step', X + pts[2 * i] / 100, Z + pts[2 * i + 1] / 100, X + pts[2 * j] / 100, Z + pts[2 * j + 1] / 100, 0.06);
+      }
       // (the stairs of the underground: from a step and a half down them on nobody is there)
       for (const p of t.props) if (p.level === LEVEL.ground && p.t === PROP.subway) {
         const a = (p.a * Math.PI) / 128, s = Math.sin(a), c = Math.cos(a), at = (f: number): [number, number] => [X + p.x / 100 + s * f, Z + p.z / 100 + c * f];

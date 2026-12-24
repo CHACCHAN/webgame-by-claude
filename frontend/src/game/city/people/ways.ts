@@ -27,6 +27,8 @@ const FREE = 1, WIDE = 2, OFF = 4, STOP = 99;
 const ALL = 0, KERBED = 1, ROADWAY = 2;
 /** m: how wide a pavement and a carriageway closed to vehicles beside it must be for that; from which width on nobody leaves a pavement for the carriageway beside it, be it ever so quiet; cells a strip has at least where that much is free */
 const OWN = 1.75, BROAD = 5, PAVED = 1.2, NARROW = 3;
+/** m from the street to a home from which on it has a yard with a wall and a gate (`planHome` in `homes.ts`) */
+export const YARD = 0.3;
 /** samples: how wide a way into a yard may be that the pavement goes on over */
 const DRIVE = 9;
 /** samples: in a tarred yard wider than this vehicles can stand right behind its edge (`traffic/parking.ts`: a bay is 5.2 m deep) */
@@ -293,10 +295,12 @@ export class Ways {
       let p = paves[i], k = kind(p);
       const paved = (p - e) * C >= 1;
       let f = p;
-      while (f < K && f - p < 6 && (k === KIND.lot || k === KIND.gravel)) k = kind(++f);
+      // (never of a home's front yard: the page puts a wall before it)
+      const yard = (k === KIND.lot || k === KIND.gravel) && ground.yard(px, pz, ux, uz, LOW + p * C, LOW + p * C + 6) > YARD;
+      while (f < K && f - p < 6 && !yard && (k === KIND.lot || k === KIND.gravel)) k = kind(++f);
       if (f > K) f = K;
       // (not with one foot in a garden)
-      const garden = f < K && k !== BUILT && k !== KIND.lot && k !== KIND.gravel, off = f === e && garden ? 0.4 : 0;
+      const garden = yard || (f < K && k !== BUILT && k !== KIND.lot && k !== KIND.gravel), off = f === e && garden ? 0.4 : 0;
       if (garden) f = Math.max(e, f - 2);
       // the carriageway: up to its middle where nobody drives; beside a car that passes there is room for this much
       let w = 0;

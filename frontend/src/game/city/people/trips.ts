@@ -14,7 +14,7 @@ import { BODY, BUILT, DOWN, Ground, RIM, SIDE, far, heading, type Streets } from
 import type { Crowd } from './ease';
 import { SQUARES, hourly, type Places } from './places';
 import { KIND, MODE } from './told';
-import { HALT, LINK, SORT, Ways, green, walked, type Link } from './ways';
+import { HALT, LINK, SORT, Ways, YARD, green, walked, type Link } from './ways';
 
 /** s after its slot has begun nobody of a door is under way any more, nor of a place where one stands; how long before its slot such a party is thought of (it has to come there first) */
 export const LONGEST = 720, STAYED = 1300, EARLY = 300;
@@ -356,7 +356,8 @@ export class Region {
       const px = w.x[g], pz = w.z[g], nx = w.nx[g], nz = w.nz[g], m = ground.front(px, pz, nx, nz, w.hi[g] - 0.2, w.hi[g] + COURT);
       if (m < 0) continue;
       const k = ground.hit, h = ground.houses[ground.house[k]], b = ground.body, court = m - w.hi[g] > BEHIND;
-      if (court && (h.use === USE.house || h.use === USE.works || h.use === USE.factory)) continue;
+      // (nobody goes through the closed gate of a front yard either: who lives there is at home)
+      if ((court && (h.use === USE.house || h.use === USE.works || h.use === USE.factory)) || ground.yard(px, pz, nx, nz, w.hi[g] - 0.2, w.hi[g] + COURT) > YARD) continue;
       const dx = b[5 * k + 2] - b[5 * k], dz = b[5 * k + 3] - b[5 * k + 1], L = far(dx, dz);
       // a front to the street, not met at a flat angle, and not its corner
       const X = px + nx * m, Z = pz + nz * m;
