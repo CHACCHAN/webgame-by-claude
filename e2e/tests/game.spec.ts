@@ -246,12 +246,16 @@ test('rival battle starts with an AI opponent and can be paused', async ({ page 
   await page.waitForFunction(() => (window as any).__game.phase === 'racing', null, { timeout: 120_000 });
   await page.waitForFunction(() => (window as any).__game.hud.rivalProgress > 0.02, null, { timeout: 120_000 });
   expect(await page.evaluate(() => { const g = (window as any).__game; return g.camera.position.distanceTo(g.player.sim.position); })).toBeLessThan(60);
+  // (paused at 180 km/h, with the speed lines along the edges)
+  await page.evaluate(() => { const g = (window as any).__game; g.player.sim.resetOnTrack(g.player.proj.s, 0, 50); });
+  await page.waitForFunction(() => { const g = (window as any).__game, fast = g.hud.speedKmh > 140; if (fast) g.setPaused(true); return fast; });
   await page.keyboard.press('Escape');
   await expect(page.locator('.pause-title')).toBeVisible();
-  const t1 = await page.evaluate(() => (window as any).__game.hud.raceTime);
+  const still = () => page.evaluate(() => ({ time: (window as any).__game.hud.raceTime, lines: (document.querySelector('.speedlines') as HTMLCanvasElement).toDataURL() }));
+  await page.waitForTimeout(300);
+  const before = await still();
   await page.waitForTimeout(1500);
-  const t2 = await page.evaluate(() => (window as any).__game.hud.raceTime);
-  expect(t2).toBeCloseTo(t1, 2);
+  expect(await still()).toEqual(before);
   await page.keyboard.press('Escape');
   await expect(page.locator('.pause-title')).toBeHidden();
 });

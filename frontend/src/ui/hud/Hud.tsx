@@ -241,9 +241,9 @@ export function Hud({ touch }: { touch: boolean }) {
         frames = 0;
         fpsT = now;
       }
-      // speed lines towards the screen edges at high speed
+      // speed lines towards the screen edges at high speed (in the pause they stand as everything does)
       const k = Math.max(0, Math.min(1, (h.speedKmh - 115) / 110));
-      if (lc && lg && (k > 0 || streaked)) {
+      if (lc && lg && !game.paused && (k > 0 || streaked)) {
         const w = lc.width, hh = lc.height;
         lg.clearRect(0, 0, w, hh);
         streaked = k > 0;
