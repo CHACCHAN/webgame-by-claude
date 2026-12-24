@@ -19,7 +19,7 @@ const flat: Ground = { surface: () => 0, heightAt: () => 0, kindAt: () => 0 };
 const E = 1482000;
 
 /** the state's insides, for the test */
-type Inside = { [K in keyof Timetable]: Timetable[K] } & { fore: Int32Array; last: Int32Array };
+type Inside = { [K in keyof Timetable]: Timetable[K] } & { fore: Int32Array; last: Int32Array; clear: Uint8Array };
 
 /** Drives a timetable and counts what must never happen. */
 function watch(web: Web, controllers: typeof roads.controllers, T: Inside, steps: number) {
@@ -131,7 +131,7 @@ describe('the timetable', () => {
 
 describe('whoever turns off at a signal', () => {
   const walked = weave(roads, { walkers: true }), over = Array.from({ length: walked.n }, (_, w) => w).filter((w) => walked.crowd[w] > 0);
-  /** those who come to the crosswalks behind a turn, how many while the people are on them, how long they stood before them then, and in the junction with the others' green next */
+  /** those who come to the crosswalks behind a turn, how many while the people are on them, how long they stood before them then, and how long somebody who had leave to go on stood in the junction when the others' green came */
   const turned = (web: Web) => {
     const T = new Timetable(web, roads.controllers, fleet, 7, E) as unknown as Inside, was = { s: new Float64Array(T.n), el: new Int32Array(T.n) }, count = { over: 0, early: 0, waited: 0, late: 0 };
     for (let i = 0; i < 1350; i++) {
@@ -141,7 +141,7 @@ describe('whoever turns off at a signal', () => {
         const z = walked.zebra[w], L = web.length[w], to = web.to[w], own = web.light[w] & 1, g = roads.controllers[web.light[w] >> 1], first = g.cycle * g.split, h = (((T.t + g.offset) % g.cycle) + g.cycle) % g.cycle, since = own ? h - first : h, green = (own ? g.cycle - first : first) - 6, people = since >= 0 && since < Math.min(walked.crowd[w], 0.45 * green);
         const look = (c: number, s: number, before: number) => {
           if (before < z && s >= z) count.over++, people && count.early++;
-          if (T.v[c] < 0.3 && s > 0 && s < z) people && s > z - 3 ? count.waited++ : since > green + 5 && count.late++;
+          if (T.v[c] < 0.3 && s > 0 && s < z) people && s > z - 3 ? count.waited++ : since > green + 5 && T.clear[c] && count.late++;
         };
         for (let c = T.last[w]; c >= 0; c = T.fore[c]) look(c, T.s[c], was.el[c] === w ? was.s[c] : -1);
         for (let c = T.last[to]; c >= 0; c = T.fore[c]) if (was.el[c] === w) look(c, T.s[c] + L, was.s[c]);
@@ -159,9 +159,9 @@ describe('whoever turns off at a signal', () => {
     expect(plain.early).toBeGreaterThan(100);
     expect(now.early).toBe(0);
     expect(now.waited).toBeGreaterThan(200);
-    // fewer turn off than without them, as at any crossing full of people, but it goes on, and no more are caught in the junction
+    // fewer turn off than without them, as at any crossing full of people, but it goes on, and none of them is caught in the junction
     expect(now.over).toBeGreaterThan(0.75 * plain.over);
-    expect(now.late).toBeLessThan(1.3 * plain.late + 5);
+    expect(now.late).toBe(0);
   });
   it('and all the rules of the road hold with that too', () => {
     const bad = watch(walked, roads.controllers, new Timetable(walked, roads.controllers, fleet, 7, E) as unknown as Inside, 900);
