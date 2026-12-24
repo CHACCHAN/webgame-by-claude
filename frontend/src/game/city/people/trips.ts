@@ -35,7 +35,7 @@ const FULL = 0.8;
 /** how many cross no crossing with a light on their way (fewer from a station), and one at most (the others two); s the longest red lasts */
 const NONE = 0.5, ONCE = 0.88, RED = 140;
 /** people a metre of the pavements on both sides from which on a crossing draws them, and at which it draws them most; how many of who come by take it then */
-const DRAWS = [0.15, 0.5], KEEN = 0.9;
+const DRAWS = [0.15, 0.5], KEEN = 0.7;
 /** so many who meet on a crossing go in lanes, every other one for those who come the other way; m from lane to lane */
 const CROWD = 8, LANE = 0.74;
 /** m behind the strip a door is still one of its own; that of a big house (its forecourt between) */
@@ -286,7 +286,7 @@ export class Region {
     links.forEach((l, i) => {
       if (l.signal < 0) return;
       const parts = partsOf(l, false, far(l.bx - l.ax, l.bz - l.az)), needs = (from: number, to: number, s: number) => (to - from + 1.2) / (s - 5.5), greens = parts.map((p) => green(controllers[p.signal >> 1], p.signal & 1));
-      this.full[i] = Math.min(1, Math.max(0, (Math.min(Math.max(this.on[l.g], this.back[l.g]), Math.max(this.on[l.h], this.back[l.h])) - DRAWS[0]) / (DRAWS[1] - DRAWS[0]))) * (halts(l) ? 0.5 : 1);
+      this.full[i] = Math.min(1, Math.max(0, (Math.min(Math.max(this.on[l.g], this.back[l.g]), Math.max(this.on[l.h], this.back[l.h])) - DRAWS[0]) / (DRAWS[1] - DRAWS[0]))) * (halts(l) ? 0.5 : 1) * Math.min(1, (0.4 + l.wide) / 8);
       this.brisk[i] = halts(l) ? Math.max(...parts.map((p, k) => needs(p.from, p.to, greens[k]))) : needs(0, parts[parts.length - 1].to, Math.min(...greens));
     });
     this.open();
@@ -621,18 +621,19 @@ export class Region {
         }
       }
       const links = w.linked.get(g);
-      if (!links || since < 6) continue;
+      if (!links || since < 3) continue;
       let gone = false;
       for (const k of links) {
         const l = w.links[k >> 1], from = (k & 1) === 1, to = from ? l.g : l.h, ahead = leg.dir > 0 ? on[g] : back[g];
         let A = on[to], B = back[to];
-        if ((k >> 1 === last && l.kind !== LINK.kerb) || (l.kind === LINK.mouth && (leg.dir > 0) === from) || (l.kind === LINK.end && !from && leg.dir !== l.out)) continue;
+        // (at a corner one crossing comes straight after the other)
+        if ((since < 6 && l.signal < 0) || (k >> 1 === last && l.kind !== LINK.kerb) || (l.kind === LINK.mouth && (leg.dir > 0) === from) || (l.kind === LINK.end && !from && leg.dir !== l.out)) continue;
         if (l.kind === LINK.zebra || (l.kind === LINK.end && !from)) {
-          // (nobody turns back sharply, onto it or off it)
-          const cx = from ? l.ax - l.bx : l.bx - l.ax, cz = from ? l.az - l.bz : l.bz - l.az, most = -0.55 * far(cx, cz), t = w.nx[to] * cz - w.nz[to] * cx;
-          if (leg.dir * (w.nx[g] * cz - w.nz[g] * cx) < most) continue;
-          if (t < most) A = 0;
-          if (-t < most) B = 0;
+          // (nobody turns back sharply, onto it or off it; at a corner it is the pavement a few steps before that counts, and behind)
+          const cx = from ? l.ax - l.bx : l.bx - l.ax, cz = from ? l.az - l.bz : l.bz - l.az, most = -0.55 * far(cx, cz), t = (s: number) => (s < 0 ? -1e9 : w.nx[s] * cz - w.nz[s] * cx), a = w.step(to, 4), b = w.step(to, -4), c = w.step(g, -leg.dir * Math.min(4, leg.n));
+          if (leg.dir * t(g) < most && (c < 0 || leg.dir * t(c) < most)) continue;
+          if (t(to) < most && t(a) < most) A = 0;
+          if (-t(to) < most && (b < 0 || -t(b) < most)) B = 0;
         }
         // (rather to where there are more people, and no more than two lights a way)
         const there = l.kind === LINK.mouth || l.kind === LINK.kerb ? (leg.dir > 0 ? A : B) : l.kind === LINK.over ? (leg.dir > 0 ? B : A) : l.kind === LINK.end && from ? (l.out > 0 ? B : A) : Math.max(A, B);
