@@ -5,7 +5,7 @@ The small loose things of Shinjuku's streets, all of them in one GLB (`frontend/
   blender -b --factory-startup --python things.py -- --out <dir> | --render <dir> [--only bicycle,pot]
 
 A thing of the game is put together from parts (which ones, in what colour, with which cell of the picture: `LOOKS` in
-the game's `shapes.ts`). Every part is drawn at three levels of detail, a node each: `<part>-<level>`, and what is thinner
+the game's `looks.ts`). Every part is drawn at three levels of detail, a node each: `<part>-<level>`, and what is thinner
 than a pixel or see-through (spokes, wire, the net, film) as `<part>-<level>-thin`: that is blended, not cut out.
 Vertex colour: how open a corner is to the sky, its flags / 255, how loose it hangs (`thing_kit.py`). The colours come from
 one picture for all, `frontend/tools/city/things-atlas.cjs`, which is not in the GLB.

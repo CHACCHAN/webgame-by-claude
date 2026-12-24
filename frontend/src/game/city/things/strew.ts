@@ -660,6 +660,16 @@ class Strewer {
         this.put('sack', ax + tx * along + nx * out, az + tz * along + nz * out, Math.atan2(nx, nz) + slack(d), d, { on: PAVED, look: d.int(4), when: WHEN.dark | WHEN.dawn, share, scale: d.range(0.8, 1.05), room: SACK });
       }
     }
+    // ---- cones at the kerb of a shopping street: nobody is to stop there, or leave his bicycle
+    if (alive > 0.6) for (const p of poles) {
+      const x = p.x / 100, z = p.z / 100, d = this.dice(x, z, 14), k = this.kerbAt(x, z);
+      if (!k || !d.chance(0.13)) continue;
+      const [ax, az, tx, tz, nx, nz] = k, way = d.chance(0.5) ? 1 : -1, look = d.chance(0.75) ? 0 : 1 + d.int(2), share = d.next();
+      for (let i = 0, n = 2 + d.int(3), s = (x - ax) * tx + (z - az) * tz + way * d.range(0.8, 1.4); i < n; i++, s += way * d.range(1.3, 2.4)) {
+        const out = d.range(0.34, 0.5);
+        this.put('cone', ax + tx * s + nx * out, az + tz * s + nz * out, d.next() * 6.28, d, { on: PAVED, look, share });
+      }
+    }
     // ---- bicycles left along the guard pipes, where many go out and few look
     if (alive > 0.45) for (const [i, r] of tile.runs.entries()) {
       if (r.t !== RUN.guard || r.level !== LEVEL.ground) continue;

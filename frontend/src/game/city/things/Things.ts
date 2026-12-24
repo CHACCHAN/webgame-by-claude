@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Near } from '../CityStream';
 import { TILE } from '../format';
+import { STAND } from '../traffic/parking';
 import { AT, KINDS, PUT, THING, WHEN, type ThingName } from './kinds';
 import type { AudioEngine } from '../../audio/AudioEngine';
 import { Knocks } from './knocks';
@@ -57,6 +58,9 @@ interface Strewn {
 /** m from the eye to a tile: nearer than this its things get their records, further than that they give them back */
 const ENTER = 122, LEAVE = 142;
 const CELLS = 16, SQUARE = TILE / CELLS;
+/** m: half of what one of the town's parked cars takes of the ground, across and along; how far one reaches into the next tile */
+const CAR = [0.92, 2.4] as const, OVER = 4;
+const square = (x: number, z: number) => `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
 /** where a thing is: in its place; moved, or on the move; not to be seen until it is in its place again */
 export const OFF = { home: 0, moved: 1, gone: 2 } as const;
 /** the dark under what lies about: its middle, along which way, half its sides, how high it stands there (m) */
@@ -96,6 +100,8 @@ export class Things {
   private readonly dark = new Uint8Array(MOST_THINGS);
   private readonly pieces: (readonly Pieces[])[] = [];
   readonly tiles = new Map<string | number, Strewn>();
+  /** the town's parked cars by tile: where each stands, sine and cosine of its heading */
+  private readonly cars = new Map<string, number[]>();
   /** the records nobody has */
   private readonly free: number[] = [];
   private fresh = false;
@@ -138,8 +144,31 @@ export class Things {
       const c = Math.min(CELLS - 1, Math.floor(list[i + AT.z] / SQUARE)) * CELLS + Math.min(CELLS - 1, Math.floor(list[i + AT.x] / SQUARE));
       (this.next[s] = tile.heads[c]), (tile.heads[c] = s);
     }
-    this.out(tile);
+    this.out(tile), this.giveWay(tile);
     this.fresh = true;
+  }
+  /** Vehicles of the town stand parked there (`STAND` numbers each): what would stand in one of them is not there. */
+  parked(stands: Float32Array) {
+    const here = new Set<string>();
+    for (let i = 0; i < stands.length; i += STAND) {
+      const x = stands[i], z = stands[i + 1], car = [x, z, Math.sin(stands[i + 2]), Math.cos(stands[i + 2])];
+      for (const key of new Set([square(x - OVER, z - OVER), square(x + OVER, z - OVER), square(x - OVER, z + OVER), square(x + OVER, z + OVER)])) {
+        const list = this.cars.get(key);
+        list ? list.push(...car) : this.cars.set(key, [...car]);
+        here.add(key);
+      }
+    }
+    for (const tile of this.tiles.values()) if (tile.mine && here.has(square(tile.t.x, tile.t.z))) this.giveWay(tile);
+  }
+  private giveWay({ t, mine }: Strewn) {
+    const cars = this.cars.get(square(t.x, t.z)), { x, z, off, kind } = this;
+    if (cars) for (const s of mine!) {
+      const { size: [w, , l] } = KINDS[kind[s]], half = this.at(s, AT.scale) / 2, turn = this.at(s, AT.turn), a = Math.sin(turn), b = Math.cos(turn);
+      if (!off[s]) for (let i = 0; i < cars.length; i += 4) {
+        const dx = x[s] - cars[i], dz = z[s] - cars[i + 1], sn = cars[i + 2], c = cars[i + 3], along = Math.abs(a * sn + b * c), across = Math.abs(a * c - b * sn);
+        if (Math.abs(dx * c - dz * sn) < CAR[0] + (w * along + l * across) * half && Math.abs(dx * sn + dz * c) < CAR[1] + (l * along + w * across) * half) off[s] = OFF.gone;
+      }
+    }
   }
   private leave(tile: Strewn) {
     for (const s of tile.mine ?? []) this.shoves?.forget(s), this.clear(s), this.free.push(s);

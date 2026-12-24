@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Near } from '../city/CityStream';
 import { buildNear } from '../city/build';
 import { PER, TILE, decodeSheet, type Sheet } from '../city/format';
-import { KINDS, PUT, THING } from '../city/things/kinds';
+import { AT, KINDS, PUT, THING, WHEN } from '../city/things/kinds';
 import { CELL, LOOKS_OF, PARTS } from '../city/things/looks';
 import { CORNER, FLAG, LEVELS, MOST_PIECES, PIECE, pack, readParts, type PartMesh, type Shapes, type ThingFiles } from '../city/things/shapes';
 import { Things } from '../city/things/Things';
@@ -140,6 +140,27 @@ describe.skipIf(!existsSync(MODEL))('the shapes of the streets\' loose things (p
       expect(ultra.size).toBe(t.data.loose!.length / PUT);
       expect(medium.size).toBeLessThan(high.size), expect(high.size).toBeLessThan(ultra.size);
       expect([...medium].every((i) => high.has(i))).toBe(true);
+    });
+
+    it('are not there where one of the town\'s cars stands parked, whenever that is told', () => {
+      const t = near(-6, 4), loose = t.data.loose!, eye = new THREE.Vector3(t.x + 64, 40, t.z + 64), at = (n: number, what: number) => loose[n * PUT + what];
+      // (a car whose middle is a metre beside a bicycle, across it; a tile that begins under its other end)
+      const n = Array.from({ length: loose.length / PUT }, (_, i) => i).find((i) => at(i, AT.kind) === THING.bicycle && at(i, AT.when) & WHEN.night)!, x = t.x + at(n, AT.x), z = t.z + at(n, AT.z), car = Float32Array.of(x + 1, z, 0.4, 0.5);
+      const there = (early: boolean, late = !early) => {
+        const things = new Things(files(), { detail: 3, shadows: false }), found: number[] = [];
+        if (early) things.parked(car);
+        things.add(t), things.dress({ night: 1, rain: 0 }), things.update(0, eye);
+        if (late) things.parked(car), things.update(1, eye);
+        things.near(t.x, t.z, t.x + TILE, t.z + TILE, found);
+        return { at: found.map((s) => things.item[s] / PUT).sort((a, b) => a - b), shown: things.count.shown };
+      };
+      const early = there(true), late = there(false), free = there(false, false), gone = free.at.filter((i) => !early.at.includes(i));
+      expect(free.at).toHaveLength(Array.from({ length: loose.length / PUT }, (_, i) => at(i, AT.when) & WHEN.night).filter(Boolean).length);
+      expect(gone).toContain(n);
+      expect(late).toEqual(early), expect(free.shown - early.shown).toBe(gone.length);
+      // (whoever is further from it than both reach stands where he did)
+      expect(gone.every((i) => Math.hypot(t.x + at(i, AT.x) - car[0], t.z + at(i, AT.z) - car[1]) < 2.6 + 1.2)).toBe(true);
+      expect(free.at.filter((i) => Math.hypot(t.x + at(i, AT.x) - car[0], t.z + at(i, AT.z) - car[1]) < 0.9).every((i) => gone.includes(i))).toBe(true);
     });
   });
 });

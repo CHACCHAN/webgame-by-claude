@@ -145,6 +145,7 @@ export class City {
     this.terrain = { near: grid, far: grid, landform, heightAt: (x, z) => this.heightAt(x, z), roadDistAt: () => 1e6 };
 
     this.life = new TownLife(files, this.physics, (x, z) => farHeight(far, x, z), quality, () => this.clock());
+    this.life.onParked = (stands) => this.things?.parked(stands);
 
     const group = new THREE.Group();
     group.name = 'city-world';
