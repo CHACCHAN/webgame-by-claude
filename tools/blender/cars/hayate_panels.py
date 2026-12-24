@@ -55,14 +55,14 @@ def lines():
     L['lid_side'] = top_line(S.LID_SIDE, LO)                               # rear → front
     L['lid_in'] = top_line(S.LID_IN, LO)                                   # outer rear corner → round → front
     L['front_edge'] = front_line(S.FRONT_EDGE, LO)                         # middle → side
-    L['foot'] = top_line(S.FOOT, LO)
+    L['foot'] = top_line(S.FOOT, SH)
     L['roof_gap'] = top_line(S.ROOF_GAP, SH)                               # middle → side
     L['hatch_side'] = side_line(S.HATCH_SIDE, SH)                          # front → rear
     L['hatch_low'] = rear_line(S.HATCH_LOW, SH)                            # middle → side
     L['glass'] = top_line(S.GLASS_TOP + S.GLASS_SIDE[1:], SH)              # top middle → side → lower middle
     L['tail_side'] = side_line(S.TAIL_SIDE, SH)                            # downwards
-    L['lamp_rear'] = side_line(S.CORNER_REAR, SH)                          # the corner lamp's rear edge, upwards
-    L['lamp_top'] = K.space_line(S.CORNER_TOP, SH)                         # rear → front
+    L['lamp_rear'] = side_line(S.CORNER_REAR, LO)                          # the corner lamp's rear edge, upwards
+    L['lamp_top'] = front_line(S.CORNER_TOP, LO)                        # rear → front
     q = L['quarter']
     a, b = K.nearest(q, (None, None, -0.9880)), K.nearest(q, (None, 0.9410, -1.7080))
     L['quarter_top'] = q[a:b + 1]                                          # the quarter window's upper edge along the hatch: front → rear
@@ -126,7 +126,7 @@ def quarter(L, lid=None):
     low = [(w[::-1], CUT)]
     if lid is not None:                                                    # the lower edge goes round the lid
         low = [(cut(w, hi=lid[:, 2].min(), axis=2)[::-1], CUT), (lid if lid[0, 2] < lid[-1, 2] else lid[::-1], GAP), (cut(w, lo=lid[:, 2].max(), axis=2)[::-1], CUT)]
-    loop = sk.chain((L['door_r'][::-1], DOOR), (L['door_top'][::-1], DOOR), (L['screen_top'][::-1], REST), (over(SH, 0.153, -0.9365), CUT), (L['roof_gap'], GAP), (L['quarter_rest'][::-1], REST), (L['hatch_side'], GAP), (L['tail_side'], REST),
+    loop = sk.chain((L['door_r'][::-1], DOOR), (L['door_top'][::-1], DOOR), (L['screen_top'][::-1], REST), (over(SH, float(L['screen_top'][0][2]), S.ROOF_GAP[0][1]), CUT), (L['roof_gap'], GAP), (L['quarter_rest'][::-1], REST), (L['hatch_side'], GAP), (L['tail_side'], REST),
                     *low, (L['in_r'][::-1], UNDER_LIP), (cut(L['white'], hi=-0.60, axis=2)[::-1], CUT))
     return pk.panel(SH, SIDE_LONG, loop)
 
@@ -153,11 +153,9 @@ def lid(L):
 def hatch(L, holes=()):
     """the frame round the rear glass, the deck behind it and the tail panel down to the garnish"""
     g = L['glass']
-    a = over(SH, float(g[-1][2]), -2.35, 160)
-    a = a[~np.isnan(a).any(1)]
-    k = int(np.argmin(a[:, 2]))
-    b = upright(SH, float(a[k, 1]) - 0.002, S.HATCH_LOW[0][1], -1, 60)
-    loop = sk.chain((over(SH, -0.9365, float(g[0][2]), 24), CUT), (g, REST), (np.vstack([a[:k], b]), CUT), (L['hatch_low'], GAP), (L['hatch_side'][::-1], GAP), (L['quarter_top'][::-1], REST), (L['roof_gap'][::-1], GAP))
+    a = over(SH, float(g[-1][2]), -1.9860, 60)
+    b = upright(SH, float(a[-1, 1]) - 0.002, S.HATCH_LOW[0][1], -1, 60)
+    loop = sk.chain((over(SH, S.ROOF_GAP[0][1], float(g[0][2]), 24), CUT), (g, REST), (np.vstack([a, b]), CUT), (L['hatch_low'], GAP), (L['hatch_side'][::-1], GAP), (L['quarter_top'][::-1], REST), (L['roof_gap'][::-1], GAP))
     return pk.panel(SH, HATCH_CHART, loop, holes)
 
 
