@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../store/app';
 import { useMenuInput, hoverSelect } from '../useMenuInput';
+import { ownKeys } from '../heldKeys';
 import { gameHolder } from '../GameCanvas';
 import { api, currentMember, loadLocalBest, loadPlayer, saveCarBest, saveLocalBest, saveRivalResult, type SubmitResult } from '../../api/client';
 import { MEDAL_LABEL, medalFor } from '../../game/race/medals';
@@ -14,6 +15,8 @@ import { useAccount } from '../../store/account';
 import { sfx } from '../sfx';
 import { Count, FocusFrame, Notice, Typed } from '../kit';
 import { motionOn } from '../motion';
+import { PhotoMode } from '../photo/PhotoMode';
+import { useTouch } from '../touch';
 
 type SubmitState = { kind: 'idle' } | { kind: 'need-name' } | { kind: 'sending' } | { kind: 'done'; res: SubmitResult } | { kind: 'error'; msg: string };
 
@@ -30,6 +33,9 @@ const CARD_AT = 900;
 const COUNT_MS = 1100, STAMP_AT = 1500;
 /** the card's last part is in place (the latest `--at` in screens.css + the entrance) */
 const BUILT_MS = 2600;
+/** … and when its keys begin (ms after the finish): till then they are the race's still (a tap of the handbrake behind the line
+ * began it anew) */
+const KEYS_AT = 1800;
 
 /**
  * The results build up step by step: the finish banner, then the card with the time counting to its figure, the
@@ -40,6 +46,8 @@ export function ResultsScreen() {
   const { result, go, set, ghostChoice, rivalLine } = useApp();
   const [submit, setSubmit] = useState<SubmitState>({ kind: 'idle' });
   const [name, setName] = useState(() => loadPlayer()?.name ?? '');
+  const field = useRef<HTMLInputElement>(null);
+  const [keys] = useState(ownKeys);
   const accountOn = useAccount((s) => s.enabled);
   const [localPB, setLocalPB] = useState<{ isNew: boolean; prev: number | null }>({ isNew: false, prev: null });
   const [sel, setSel] = useState(0);
@@ -52,12 +60,22 @@ export function ResultsScreen() {
     const t = setTimeout(() => setVisible(true), again ? 0 : CARD_AT);
     return () => clearTimeout(t);
   }, [again]);
+  // (the name is typed once the card is in: until then the keys still belong to the drive)
+  useEffect(() => {
+    if (visible) field.current?.focus();
+  }, [visible, submit.kind]);
   // the card may scroll (a low window) only once it stands: its parts rise into place from below, and the last
   // of them reached under the card's edge on the way, which brought a scrollbar up for a moment (owner 11-12)
   const [settled, setSettled] = useState(again);
   useEffect(() => {
     if (again) return;
     const t = setTimeout(() => setSettled(true), CARD_AT + BUILT_MS);
+    return () => clearTimeout(t);
+  }, [again]);
+  const [hands, setHands] = useState(again);
+  useEffect(() => {
+    if (again) return;
+    const t = setTimeout(() => setHands(true), KEYS_AT);
     return () => clearTimeout(t);
   }, [again]);
   // the medal of grains gathers when the stamp lands
@@ -153,7 +171,7 @@ export function ResultsScreen() {
     if (a === 'left' || a === 'up') { setSel((s) => (s + actions.length - 1) % actions.length); sfx.move(); }
     if (a === 'right' || a === 'down') { setSel((s) => (s + 1) % actions.length); sfx.move(); }
     if (a === 'confirm') { sfx.confirm(); actions[sel].action(); }
-  }, submit.kind !== 'need-name');
+  }, hands && submit.kind !== 'need-name');
 
   if (!result) return null;
   const won = result.rivalLevel ? result.rivalWon === false : null;
@@ -239,7 +257,7 @@ export function ResultsScreen() {
               <label>ランキング登録名（16文字まで）</label>
               {accountOn && <p className="name-note">ゲストとして記録します。メンバーはメインメニューの「メンバーログイン」から。</p>}
               <div>
-                <input autoFocus maxLength={16} value={name} placeholder="名無しの走り屋" onChange={(e) => setName(e.target.value)} />
+                <input ref={field} onKeyDown={keys} maxLength={16} value={name} placeholder="名無しの走り屋" onChange={(e) => setName(e.target.value)} />
                 <button className="mini" type="submit">登録</button>
                 <button className="mini ghost" type="button" onClick={() => setSubmit({ kind: 'idle' })}>登録しない</button>
               </div>
@@ -284,16 +302,30 @@ export function ReplayOverlay() {
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, []);
+  const [photo, setPhoto] = useState(false), touch = useTouch();
+  const shoot = () => (sfx.confirm(), setPhoto(true));
   useMenuInput((a) => {
+    if (a === 'optionX') shoot();
     if (a === 'back' || a === 'confirm') { sfx.back(); go('results'); }
-  });
+  }, !photo);
+  // (its key in the town)
+  useEffect(() => {
+    if (photo) return;
+    const onKey = (e: KeyboardEvent) => void (e.code === 'KeyK' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && shoot());
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [photo]);
+  if (photo) return <PhotoMode touch={touch} onClose={() => setPhoto(false)} />;
   return (
     <div className="screen replay" data-wipe="none" onClick={() => go('results')}>
       <div className="letterbox top" />
       <div className="letterbox bottom" />
       <div className="replay-tag"><i /> REPLAY <span ref={timeRef} /></div>
       <div className="replay-hint">
-        <kbd className="k-key">Esc</kbd><kbd className="k-key">Enter</kbd><kbd className="k-pad pad">B</kbd> クリックでも結果に戻る
+        <button type="button" className="mini" tabIndex={-1} onClick={(e) => (e.stopPropagation(), shoot())}>
+          {!touch && <><kbd className="k-key">K</kbd><kbd className="k-pad pad">X</kbd></>}フォトモード
+        </button>
+        {touch ? '画面をタップすると結果に戻ります' : <><kbd className="k-key">Esc</kbd><kbd className="k-key">Enter</kbd><kbd className="k-pad pad">B</kbd> クリックでも結果に戻る</>}
       </div>
     </div>
   );

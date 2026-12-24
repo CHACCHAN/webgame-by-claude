@@ -32,9 +32,14 @@ class Room extends Model
         });
     }
 
-    /** A new room with its host in the first seat (from the lobby, or a course battle agreed on in the free mode). */
+    /**
+     * A new room with its host in the first seat (from the lobby, or a course battle agreed on in the free mode). The
+     * rooms nothing has happened in for long go at the same time: nobody else clears them away.
+     */
     public static function open(Player $host, string $trackId, string $timeOfDay, string $carId, ?string $color): self
     {
+        static::where('updated_at', '<', now()->subMinutes((int) config('game.online.room_ttl_minutes')))->delete();
+
         return DB::transaction(function () use ($host, $trackId, $timeOfDay, $carId, $color) {
             $room = static::create([
                 'code' => static::newCode(),

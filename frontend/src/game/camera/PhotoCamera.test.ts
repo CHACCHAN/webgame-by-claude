@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { LENSES, PhotoCamera, fovOf, type PhotoPlace } from './PhotoCamera';
-import { coursePlace, townRoof } from './photoPlace';
+import { coursePlace, hiddenBehind, townRoof } from './photoPlace';
 
 const FLAT: PhotoPlace = { groundAt: () => 0, roofAt: () => Infinity, openWay: null };
 
@@ -162,6 +162,32 @@ describe('the photo mode\'s camera', () => {
     q.place(1 / 60);
     expect(q.mm).toBeLessThan(35);
     expect(Math.abs(narrow.position.x - 120)).toBeLessThan(1.81);
+  });
+
+  it('opens where no post stands before the vehicle, and inside a ring of them with a wider lens', () => {
+    const box = (x: number, y: number, z: number, wide: number, high: number, long: number) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(wide, high, long, 8, 8, 8));
+      mesh.position.set(x, y, z);
+      return mesh;
+    };
+    const body = box(120, 0.75, -40, 1.8, 1.3, 4.4), cam = lens(), first = new PhotoCamera(vehicle(0), cam, FLAT);
+    first.place(1 / 60);
+    // half way to where it would open
+    const eye = cam.position.clone(), one = new THREE.Group().add(box((eye.x + 120) / 2, 2, (eye.z - 40) / 2, 0.4, 4, 0.4)), hidden = hiddenBehind(body, one, () => false);
+    expect(hidden(eye)).toBeGreaterThan(0.05);
+    const beside = new PhotoCamera(vehicle(0), cam, { ...FLAT, hidden });
+    beside.place(1 / 60);
+    expect(cam.position.distanceTo(eye)).toBeGreaterThan(3);
+    expect(hidden(cam.position)).toBe(0);
+    expect(beside.mm).toBe(50);
+    // (what is said to be none of these hides nothing)
+    expect(hiddenBehind(body, one, (o) => o === one)(eye)).toBe(0);
+    const posts = Array.from({ length: 40 }, (_, k) => box(120 + 6.5 * Math.sin((k * Math.PI) / 20), 2, -40 + 6.5 * Math.cos((k * Math.PI) / 20), 0.3, 4, 0.3));
+    const about = hiddenBehind(body, new THREE.Group().add(...posts), () => false), ringed = new PhotoCamera(vehicle(0), cam, { ...FLAT, hidden: about });
+    expect(about(eye)).toBeGreaterThan(0.1);
+    ringed.place(1 / 60);
+    expect(ringed.mm).toBeLessThan(50);
+    expect(about(cam.position)).toBeLessThan(0.03);
   });
 
   it('passes over a train\'s next car', () => {

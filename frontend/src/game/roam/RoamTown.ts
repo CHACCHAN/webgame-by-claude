@@ -30,6 +30,16 @@ export interface Berth {
   on: OnStreet;
 }
 
+interface BerthOptions {
+  max?: number;
+  heading?: number;
+  wide?: boolean;
+  inside?: boolean;
+  width?: number;
+  least?: number;
+  but?: ReadonlySet<number>;
+}
+
 /** a junction with a name on its signals' plates: where people say they are */
 export interface Crossing {
   name: string;
@@ -104,10 +114,15 @@ export class RoamTown {
   /**
    * The nearest lane to a place that a vehicle can be put down in (null: no street within `max` m), one that leads on
    * into the town. `heading`: rather one that goes that way. `wide`: a street the longest and the widest vehicles stand
-   * on as well.
+   * on as well. `width`: the vehicle's (m), it stands clear of the kerbs; `least`: the street's at least; `but`: not on
+   * these streets. (A piece wider than it is long is no street: it joins some inside a junction, and what it has for a
+   * width is the junction's.)
    */
-  berth(x: number, z: number, { max = 600, heading, wide = false, inside = false }: { max?: number; heading?: number; wide?: boolean; inside?: boolean } = {}): Berth | null {
-    const fits = (s: Street, k: number) => drivable(s) && s.level === 0 && this.net.joined(k) && (!wide || (s.cls >= ROAD.street && this.net.width(k) >= 5));
+  berth(x: number, z: number, { max = 600, heading, wide = false, inside = false, width, least = 0, but }: BerthOptions = {}): Berth | null {
+    const fits = (s: Street, k: number) => {
+      const w = this.net.width(k);
+      return drivable(s) && s.level === 0 && this.net.joined(k) && w >= (wide ? 5 : least) && w < this.net.length[k] && (!wide || s.cls >= ROAD.street) && !but?.has(k);
+    };
     for (const reach of [Math.min(120, max), max]) {
       const on = this.net.nearest(x, z, { max: reach, heading, only: fits });
       if (!on) continue;
@@ -116,22 +131,22 @@ export class RoamTown {
       const s = this.net.streets[on.street], len = this.net.length[on.street], a = Math.min(len / 2, s.ma / 10 + 3), b = Math.max(len / 2, len - s.mb / 10 - 3);
       const at = on.s < a ? this.net.along(on.street, a) : on.s > b ? this.net.along(on.street, b) : on;
       const dir = s.oneway || heading === undefined || Math.cos(at.heading - heading) >= 0 ? 0 : 1;
-      return { ...this.net.lane(at, dir), on: at };
+      return { ...this.net.lane(at, dir, width), on: at };
     }
     return null;
   }
 
   /** … inside the ward, from anywhere: over the border it is looked for from ever further in */
-  berthInside(x: number, z: number, heading?: number): Berth | null {
+  berthInside(x: number, z: number, of: Pick<BerthOptions, 'heading' | 'width' | 'least' | 'but'> = {}): Berth | null {
     if (this.ward.margin(x, z) > 0) {
-      const b = this.berth(x, z, { heading, inside: true });
+      const b = this.berth(x, z, { ...of, inside: true });
       if (b) return b;
     }
     const { x0, x1, z0, z1 } = this.ward.box, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, far = Math.hypot(mx - x, mz - z) || 1;
     for (let d = 10; d < far; d += 20) {
       const px = x + ((mx - x) * d) / far, pz = z + ((mz - z) * d) / far;
       if (this.ward.margin(px, pz) < 25) continue;
-      const b = this.berth(px, pz, { max: 160, heading, inside: true });
+      const b = this.berth(px, pz, { ...of, max: 160, inside: true });
       if (b) return b;
     }
     return null;
@@ -169,11 +184,12 @@ export class RoamTown {
   /**
    * Where a newcomer begins: in some lane within a few hundred metres of a place, so that they do not all stand on one
    * spot, with the road open ahead (who holds the throttle from the first moment is not in a wall two seconds later).
+   * `width`: the vehicle's (m).
    */
-  arrival(x: number, z: number, random: () => number = Math.random): Berth | null {
+  arrival(x: number, z: number, width?: number, random: () => number = Math.random): Berth | null {
     let best: Berth | null = null, most = -1;
     for (let i = 0; i < 24 && most < 90; i++) {
-      const a = random() * Math.PI * 2, r = 30 + random() * 130, b = this.berth(x + Math.sin(a) * r, z + Math.cos(a) * r, { max: 90, wide: true, inside: true });
+      const a = random() * Math.PI * 2, r = 30 + random() * 130, b = this.berth(x + Math.sin(a) * r, z + Math.cos(a) * r, { max: 90, wide: true, inside: true, width });
       if (!b) continue;
       const open = this.openAhead(b);
       if (open > most) (most = open), (best = b);

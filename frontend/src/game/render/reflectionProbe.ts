@@ -45,8 +45,8 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  * in the frame of the first face that sees it.
  *
  * ## Following
- * `followProbe(place, velocity)` once a frame; a jump of more than `JUMP` metres, `probeCut()` (another course, time of
- * day, a respawn) and the first frame take all six faces at once.
+ * `followProbe(place, velocity)` once a frame; a jump of more than `JUMP` metres over what it drives (a respawn),
+ * `probeCut()` (another course, time of day) and the first frame take all six faces at once.
  */
 
 /**
@@ -56,8 +56,8 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const SIZE = 512, SHOT = 768;
 /** a car up to `NEAR` metres from the cube's middle mirrors the cube, from `FAR` on the worked-out surroundings */
 const NEAR = 14, FAR = 36;
-/** a move (m) between two frames that no car makes: everything is taken anew */
-const JUMP = 9;
+/** a move (m) between two frames over what the car drives in the longest one the game counts (s): everything is taken anew */
+const JUMP = 9, LONGEST = 0.25;
 /** from this speed (m/s) on two faces a frame */
 const FAST = 24;
 /** where the cube's middle is over the ground under the car (m) */
@@ -196,7 +196,8 @@ export function followProbe(at: THREE.Vector3 | null, velocity: THREE.Vector3 | 
     following = false;
     return;
   }
-  if (!following || Math.hypot(at.x - place.x, at.y - place.y, at.z - place.z) > JUMP || Math.abs(middle - height) > 0.2) stale = true;
+  // (the cockroach at Mach 1 comes 11 m far in a 30th of a second: six faces in each of its frames made them longer still)
+  if (!following || Math.hypot(at.x - place.x, at.y - place.y, at.z - place.z) > JUMP + speed.length() * LONGEST || Math.abs(middle - height) > 0.2) stale = true;
   following = true;
   place.copy(at);
   height = middle;
@@ -261,55 +262,59 @@ export function captureProbe(renderer: GameRenderer, scene: THREE.Scene, pass: P
     clear: renderer.autoClear, colour: renderer.autoClearColor, depth: renderer.autoClearDepth, matrices: scene.matrixWorldAutoUpdate,
     shadows: casting.map((l) => [l.shadow.autoUpdate, l.shadow.needsUpdate] as const),
   };
-  renderer.autoClear = renderer.autoClearColor = renderer.autoClearDepth = true;
-  scene.matrixWorldAutoUpdate = false;
-  for (const l of casting) l.shadow.autoUpdate = l.shadow.needsUpdate = false;
-  const flip = renderer.coordinateSystem === THREE.WebGPUCoordinateSystem;
-  look.cap.value = PROBE.cap;
-  const now = performance.now() / 1000;
-  frame += (Math.min(0.1, Math.max(0.004, now - last)) - frame) * 0.1;
-  last = now;
-  const n = stale ? 6 : speed.length() > FAST ? 2 : 1;
-  // (a face is looked at until its next turn: it is taken from where the car will be half way there)
-  eye.position.copy(place).addScaledVector(speed, stale ? 0 : (3 / n) * frame);
-  eye.position.y += height;
-  stale = false;
-  for (const w of watchers) w(true);
-  for (let i = 0; i < n; i++) {
-    const k = ROUND[turn++ % 6];
-    const { along, up } = FACES[k];
-    taken[k].set(eye.position.x, eye.position.y, eye.position.z, 1);
-    eye.up.copy(up);
-    eye.lookAt(_to.copy(eye.position).add(along));
-    eye.updateMatrixWorld();
-    renderer.setRenderTarget(shot);
-    r.setMRT(pass.getMRT());
-    renderer.render(scene, eye);
-    // the layer of the cube whose directions three.js will ask for with this axis: WebGPU's cube maps are read mirrored in x
-    _along.copy(along);
-    if (flip) _along.x *= -1;
-    const layer = LAYERS.findIndex(([a]) => a.x === _along.x && a.y === _along.y && a.z === _along.z);
-    const [, s, t] = LAYERS[layer];
-    look.along.value.copy(along);
-    look.s.value.copy(s);
-    look.t.value.copy(t);
-    if (flip) for (const v of [look.s.value, look.t.value]) v.x *= -1;
-    // (OpenGL fills a layer from the bottom)
-    else look.t.value.negate();
-    look.up.value.copy(up);
-    look.right.value.crossVectors(along, up);
-    r.setMRT(null);
-    renderer.setRenderTarget(cube, layer);
-    quad!.render(renderer);
+  // (given back even if something throws: the shadow maps and the matrices would stand still from then on)
+  try {
+    renderer.autoClear = renderer.autoClearColor = renderer.autoClearDepth = true;
+    scene.matrixWorldAutoUpdate = false;
+    for (const l of casting) l.shadow.autoUpdate = l.shadow.needsUpdate = false;
+    const flip = renderer.coordinateSystem === THREE.WebGPUCoordinateSystem;
+    look.cap.value = PROBE.cap;
+    const now = performance.now() / 1000;
+    frame += (Math.min(0.1, Math.max(0.004, now - last)) - frame) * 0.1;
+    last = now;
+    const n = stale ? 6 : speed.length() > FAST ? 2 : 1;
+    // (a face is looked at until its next turn: it is taken from where the car will be half way there)
+    eye.position.copy(place).addScaledVector(speed, stale ? 0 : (3 / n) * frame);
+    eye.position.y += height;
+    for (const w of watchers) w(true);
+    for (let i = 0; i < n; i++) {
+      const k = ROUND[turn++ % 6];
+      const { along, up } = FACES[k];
+      taken[k].set(eye.position.x, eye.position.y, eye.position.z, 1);
+      eye.up.copy(up);
+      eye.lookAt(_to.copy(eye.position).add(along));
+      eye.updateMatrixWorld();
+      renderer.setRenderTarget(shot);
+      r.setMRT(pass.getMRT());
+      renderer.render(scene, eye);
+      // the layer of the cube whose directions three.js will ask for with this axis: WebGPU's cube maps are read mirrored in x
+      _along.copy(along);
+      if (flip) _along.x *= -1;
+      const layer = LAYERS.findIndex(([a]) => a.x === _along.x && a.y === _along.y && a.z === _along.z);
+      const [, s, t] = LAYERS[layer];
+      look.along.value.copy(along);
+      look.s.value.copy(s);
+      look.t.value.copy(t);
+      if (flip) for (const v of [look.s.value, look.t.value]) v.x *= -1;
+      // (OpenGL fills a layer from the bottom)
+      else look.t.value.negate();
+      look.up.value.copy(up);
+      look.right.value.crossVectors(along, up);
+      r.setMRT(null);
+      renderer.setRenderTarget(cube, layer);
+      quad!.render(renderer);
+    }
+    stale = false;
+  } finally {
+    for (const w of watchers) w(false);
+    casting.forEach((l, i) => ([l.shadow.autoUpdate, l.shadow.needsUpdate] = was.shadows[i]));
+    scene.matrixWorldAutoUpdate = was.matrices;
+    renderer.autoClear = was.clear;
+    renderer.autoClearColor = was.colour;
+    renderer.autoClearDepth = was.depth;
+    renderer.setRenderTarget(was.target, was.face, was.mip);
+    r.setMRT(was.mrt);
   }
-  for (const w of watchers) w(false);
-  casting.forEach((l, i) => ([l.shadow.autoUpdate, l.shadow.needsUpdate] = was.shadows[i]));
-  scene.matrixWorldAutoUpdate = was.matrices;
-  renderer.autoClear = was.clear;
-  renderer.autoClearColor = was.colour;
-  renderer.autoClearDepth = was.depth;
-  renderer.setRenderTarget(was.target, was.face, was.mip);
-  r.setMRT(was.mrt);
 }
 
 // ------------------------------------------------------------------------------------------------ look-ups
@@ -363,6 +368,9 @@ export function reachAgain(P: N, D: N, reach: N, level: N): N {
 
 /** 1 while there is a cube that holds the surroundings of a car (`PROBE.share` over it), for what is not a vehicle's */
 export const probeOn: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => (following && taken.every((t) => t.w > 0) ? PROBE.share : 0));
+
+/** how much of the cube something at `P` mirrors that is no player's vehicle: all of it up to `near` metres from the cube's middle, nothing from `far` on */
+export const probeNear = (P: N, near: number, far: number): N => (centres.element(0).xyz.sub(P).length() as N).smoothstep(near, far).oneMinus().mul(probeOn);
 
 /** steps of `probeTrace`: from `FIRST` metres on, each `WIDER` times as far; a crossing is halved `REFINE` times */
 const STEPS = 18, FIRST = 0.7, WIDER = 1.45, REFINE = 4;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { RoamMember, RoamWorld } from '../../../api/roam';
+import type { RoamBattle, RoamMember, RoamWorld } from '../../../api/roam';
 import { roamApi } from '../../../api/roam';
+import type { CarId } from '../../vehicle/carSpecs';
 import { ROAM_PHRASES, readPhrase } from '../phrases';
 import { routeFrom } from '../route';
 import { ServerClock } from '../serverClock';
@@ -285,6 +286,43 @@ describe('a stay in the free mode', () => {
     expect(a.events.find((e) => e.type === 'moved')).toEqual({ type: 'moved', from: code, to: a.view.code });
   });
 
+  it('comes back from a sleep in which its own clock stood still, as it does on most machines', async () => {
+    const { time, s, players: [a, b] } = await street(2);
+    const code = a.view.code!;
+    // minutes for the server, none for the page; what was told meanwhile it has not heard
+    s.offset += 200_000;
+    s.drop = () => true;
+    s.unseat(1);
+    s.drop = null;
+    a.session.refresh();
+    await time.run(500);
+    expect(a.view).toMatchObject({ status: 'online', code, error: null });
+    expect(s.world(code)!.members.map((m) => m.id).sort()).toEqual([1, 2]);
+    // also when a word about the empty seat is the first thing it hears (a page that was closed says goodbye late)
+    s.unseat(1);
+    await time.run(500);
+    expect(a.view).toMatchObject({ status: 'online', code, error: null });
+    expect(a.views.some((v) => v.status === 'off')).toBe(false);
+    expect(b.view.members.map((m) => m.id).sort()).toEqual([1, 2]);
+  });
+
+  it('does not take the seat back from the page the player has gone on with while this one slept', async () => {
+    const { time, s, players: [a] } = await street(2);
+    s.worlds.push({ code: 'OTHER', rev: 0, members: [], challenges: [], battles: [], channels: new Map() });
+    // the machine sleeps: it hears nothing, and no timer of it runs
+    s.world(a.view.code!)!.channels.delete(1);
+    const again = new Player(s, 1), sleeping = a.session;
+    void again.enter('OTHER');
+    time.t += 100_000;
+    sleeping.refresh();
+    await time.run(500);
+    expect(a.view).toMatchObject({ status: 'off', error: '別の画面でフリーモードに入ったため、この画面は街から出ました' });
+    expect(again.view).toMatchObject({ status: 'online', code: 'OTHER' });
+    await time.run(60_000);
+    expect(again.view).toMatchObject({ status: 'online', code: 'OTHER' });
+    expect(s.calls.filter((c) => c === 'join')).toHaveLength(3);
+  });
+
   it('leaves the seat to the page the player has come in from since', async () => {
     const { time, s, players: [a, b] } = await street(2);
     const again = new Player(s, 1);
@@ -415,6 +453,28 @@ describe('a stay in the free mode', () => {
     expect(s.calls).toEqual(['beat', 'beat']);
   });
 
+  it('sends a choice again that got lost with the connection, but not one the server does not take', async () => {
+    const { time, s, players: [a, b] } = await street(2);
+    s.down = true;
+    void a.session.update({ car_id: 's15', color: '#112233', accepts: false });
+    await time.run(500);
+    expect(a.view).toMatchObject({ status: 'online', busy: false, error: 'サーバーに接続できません' });
+    // (the last word on each thing counts, whichever of them got no answer)
+    void a.session.update({ time_of_day: 'rain', accepts: true });
+    await time.run(500);
+    s.down = false;
+    await time.run(10_000);
+    expect(b.view.members.find((m) => m.id === 1)).toMatchObject({ car_id: 's15', color: '#112233', time_of_day: 'rain', accepts: true });
+    s.calls = [];
+    await time.run(60_000);
+    expect(s.calls.filter((c) => c.startsWith('update'))).toEqual([]);
+    s.refuse = 'update';
+    const no = a.session.update({ car_id: 'shiden' });
+    await time.run(60_000);
+    expect(await no).toBe(false);
+    expect(s.calls.filter((c) => c.startsWith('update'))).toHaveLength(1);
+  });
+
   it('sends the last of several quick choices', async () => {
     const { time, s, players: [a, b] } = await street(2);
     s.calls = [];
@@ -522,6 +582,27 @@ describe('asking for a battle', () => {
     await time.run(2500);
     expect(b.view).toMatchObject({ busy: false, asked: null, error: null });
     expect(s.world(b.view.code!)!.challenges.at(-1)!.status).toBe('refused');
+  });
+
+  it('can be given up also while an answer to something before is still on its way', async () => {
+    const { time, s, players: [a, b] } = await street(2);
+    void a.session.ask(sprint(2));
+    await time.run(100);
+    void b.session.answer(true);
+    await time.run(100);
+    s.lag.answer = 1000;
+    void b.session.update({ accepts: false });
+    const up = b.session.retire();
+    await time.run(2500);
+    expect(await up).toBe(true);
+    expect(s.world(b.view.code!)!.battles[0].racers.map((r) => r.retired)).toEqual([false, true]);
+    // (not twice, and not without a server)
+    expect(await b.session.retire()).toBe(false);
+    s.down = true;
+    const lost = a.session.retire();
+    await time.run(2500);
+    expect(await lost).toBe(false);
+    expect(a.view.battle!.racers[0].retired).toBe(false);
   });
 
   it('tells of each answer when several are asked', async () => {
@@ -694,6 +775,20 @@ describe('WorldBook', () => {
     // another world begins anew
     expect(b.take(world(1, [m(1), m(3)], 'BBBBB'))).toBe(true);
     expect([b.code, b.rev, b.members.length]).toEqual(['BBBBB', 1, 2]);
+  });
+
+  it('has a plain car for a vehicle of a newer build than this page\'s', () => {
+    // (a page stays open over a deploy: a vehicle it has no figures for stopped its picture as soon as it came near)
+    const b = new WorldBook(), next = 'a-car-of-next-week' as CarId;
+    const racer = (id: number, car_id: CarId) => ({ id, name: `P${id}`, car_id, color: null, slot: id, finish_ms: null, retired: false, place: null });
+    const battle: RoamBattle = { id: 7, status: 'racing', seed: 1, time_of_day: 'night', route: { start: [0, 0, 0], points: [], length_m: 0, checkpoints: [], laps: 1 }, racers: [racer(2, next), racer(1, 'su7')], start_at_ms: 0, ends_at_ms: 0 };
+    b.take({ ...world(3, [m(1, { car_id: 'su7' }), m(2, { car_id: next, name: 'B' })]), battles: [battle] });
+    expect(b.members).toEqual([m(1, { car_id: 'su7' }), m(2, { car_id: 'hayate', name: 'B' })]);
+    expect(b.battles[0].racers.map((r) => r.car_id)).toEqual(['hayate', 'su7']);
+    b.hear('roam.member', { rev: 4, member: m(3, { car_id: 'toString' as CarId }) });
+    b.hear('roam.battle', { rev: 5, battle: { ...battle, id: 8 } });
+    expect(b.members[2].car_id).toBe('hayate');
+    expect(b.battles[1].racers.map((r) => r.car_id)).toEqual(['hayate', 'su7']);
   });
 
   it('does not stumble over what it does not know', () => {

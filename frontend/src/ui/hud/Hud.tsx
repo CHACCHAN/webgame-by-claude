@@ -13,7 +13,7 @@ import { Portrait } from '../screens/Menus';
 import { controlsOf } from '../controls';
 import { CAR_SPECS } from '../../game/vehicle/carSpecs';
 import type { Game, HudState } from '../../game/Game';
-import { leaveRoom } from '../../store/online';
+import { cameFromCity } from '../../store/roam';
 import { SLOT_COLORS } from '../../game/net/RemoteRacers';
 import { FocusFrame, Hint } from '../kit';
 import { PhotoMode } from '../photo/PhotoMode';
@@ -21,6 +21,8 @@ import { useTouch } from '../touch';
 import { motionOn } from '../motion';
 import { readingBeat } from './beat';
 import { VehicleCluster } from './meters/VehicleCluster';
+import { quitRoom } from '../roam/link';
+import { usePanelInput } from '../roam/usePanelInput';
 
 const CORNER_LABEL = { hairpin: ['ヘアピン', 'HAIRPIN'], tight: ['急カーブ', 'SHARP'], medium: ['カーブ', 'BEND'] } as const;
 
@@ -243,9 +245,9 @@ export function Hud({ touch }: { touch: boolean }) {
         frames = 0;
         fpsT = now;
       }
-      // speed lines towards the screen edges at high speed
+      // speed lines towards the screen edges at high speed (in the pause they stand as everything does)
       const k = Math.max(0, Math.min(1, (h.speedKmh - 115) / 110));
-      if (lc && lg && (k > 0 || streaked)) {
+      if (lc && lg && !game.paused && (k > 0 || streaked)) {
         const w = lc.width, hh = lc.height;
         lg.clearRect(0, 0, w, hh);
         streaked = k > 0;
@@ -551,7 +553,7 @@ export function PauseMenu() {
     ? [
         { label: 'レースに戻る', action: resume },
         ...fsItem,
-        { label: 'リタイアしてルームを出る', action: () => { set({ paused: false }); void leaveRoom(); gameHolder.game?.startAttract(); go('online'); } },
+        { label: cameFromCity() ? 'リタイアして街へ戻る' : 'リタイアしてルームを出る', action: () => { set({ paused: false }); quitRoom(); } },
       ]
     : [
     { label: 'レースに戻る', action: resume },
@@ -561,12 +563,21 @@ export function PauseMenu() {
     { label: 'メインメニューへ', action: () => { gameHolder.game?.setPaused(false); set({ paused: false }); gameHolder.game?.startAttract(); go('modes'); } },
     ...fsItem,
       ];
-  useMenuInput((a) => {
+  const act = (a: string) => {
     if (a === 'up') { setSel((s) => (s + items.length - 1) % items.length); sfx.move(); }
     if (a === 'down') { setSel((s) => (s + 1) % items.length); sfx.move(); }
     if (a === 'confirm') { sfx.confirm(); items[sel].action(); }
     if (a === 'back') { sfx.back(); resume(); }
-  }, !photo);
+  };
+  useMenuInput(act, !photo && !online);
+  // an online race goes on behind its menu: the arrows and the pad's cross are the menu's, W A S D and the stick drive on
+  usePanelInput(act, online);
+  useEffect(() => {
+    const input = gameHolder.game?.input;
+    if (!online || !input) return;
+    input.panel = true;
+    return () => void (input.panel = false);
+  }, [online]);
   if (photo) return <PhotoMode touch={touch} onClose={() => setPhoto(false)} />;
   return (
     <div className="screen pause" data-wipe="none">

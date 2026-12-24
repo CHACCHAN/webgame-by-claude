@@ -6,6 +6,7 @@ import { COURSES } from '../track/courses';
 import { pavementMaterial } from './airbasePavement';
 import { gpuBytes } from './gpuBytes';
 import { roadMaterial } from './roadMaterial';
+import * as threeFixes from './threeFixes';
 
 vi.mock('./textures', () => ({ makeSmokeTexture: () => new THREE.Texture() }));
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -74,6 +75,20 @@ it('leaves a world once when the next one does not come, asks for that one again
   // (and it can be left again)
   await expect(game.switchCourse('shinjuku')).rejects.toThrow('no data');
   expect(game.keptCourses.map((c) => c.id)).toEqual(['autobahn']);
+});
+
+it('lets go of the built shaders of a town with the town', () => {
+  const { game, attach } = fixture();
+  const forget = vi.spyOn(threeFixes, 'forgetShaders');
+  const street = new THREE.MeshBasicMaterial(), town = { dispose() {}, physics: { dispose() {} } };
+  game.keepBudget = 500;
+  attach('autobahn', new THREE.Mesh(new THREE.BoxGeometry()));
+  game['leaveWorld']();
+  expect(forget).not.toHaveBeenCalled();
+  attach('shinjuku', new THREE.Mesh(new THREE.BoxGeometry(), street));
+  game.city = town as unknown as Game['city'];
+  game['leaveWorld']();
+  expect(forget.mock.calls.map(([, gone]) => gone)).toEqual([[street]]);
 });
 
 it('counts and releases the course-owned TSL atlases even when the same material draws twice', () => {

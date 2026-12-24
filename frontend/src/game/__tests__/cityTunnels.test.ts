@@ -6,7 +6,9 @@ import { lidded } from '../../../tools/city/land';
 import { alignMouths, type Edge, type Junction } from '../../../tools/city/network';
 import { SPAN, lay, type Laid } from '../../../tools/city/spans';
 import { fronts, hull, mouthsOf, portals, PORTAL } from '../../../tools/city/tunnels';
+import { UNDER_STEP, openings, underpasses } from '../../../tools/city/under';
 import { buildNear, latticeAt } from '../city/build';
+import { storeys } from '../city/floors';
 import { FLOOR, KIND, LEVEL, NONE, PART, PER, POINTS, PROP, SHEET, SIDE_POINTS, TILE, decodeSheet, emptyTile, type CityIndex, type Floor, type Part, type Sheet } from '../city/format';
 import { SIGHT, SIGHTS, SIGHT_BYTES, sightFrom } from '../city/light';
 import { Walls } from '../city/houses';
@@ -72,6 +74,38 @@ describe('the tunnels of the map (tools/city/network.ts, tunnels.ts, land.ts)', 
     }
     // where one goes on into another there is none
     expect(mouthsOf([tube(0, 1, 2, [0, 0, 80, 0]), tube(0, 2, 3, [80, 0, 160, 0])], []).map((m) => m.x)).toEqual([0, 160]);
+  });
+  it('that go straight into a bank are open until it lies over the whole road, however askew it stands', () => {
+    // a street at 10 m under a hill at 17 m whose sides cross it at 45 degrees
+    const line = [0, 0, 100, 0], hill = (x: number, z: number) => (x > 30 + z && x < 70 + z ? 17 : 10), e = edge({ id: 0, level: -1, way: 161682828, line, cls: 'street', fwd: 1 }), y = [Array.from({ length: 26 }, () => 1000)];
+    const [u] = underpasses([e], [], y, hill, () => true), w = u.half + 0.45, at = (k: number) => u.pts[3 * k], over = (k: number) => [-w, 0, w].map((z) => hill(at(k), z) - 10);
+    expect(Math.min(...over(u.roof[0][0]))).toBeGreaterThan(2.5);
+    expect(Math.min(...over(u.roof[0][1]))).toBeGreaterThan(2.5);
+    expect(Math.max(...over(u.body[0] - 1), ...over(u.body[1] + 1))).toBe(0);
+    // (the ground is open over all that lies before the roof: no wall of the hill is left standing in the road)
+    const holes = openings(u), first = holes[0].filter((_, i) => !(i & 1));
+    expect(holes).toHaveLength(2);
+    expect(Math.min(...first)).toBeLessThanOrEqual(30 - w + UNDER_STEP);
+    expect(Math.max(...first)).toBeGreaterThanOrEqual(30 + w - 0.01);
+    // … and it is the portal's own depth, not an open cut
+    expect(mouthsOf([], [u]).every((m) => m.deep > 0)).toBe(true);
+  });
+  it('go on into the street before them where the map ends them under the bank', () => {
+    // a street at 10 m, on the map a tunnel from x 0 to 60; the hill over it reaches from x −5 to 63, the wall of a pit goes on along its left side
+    const hill = (x: number, z: number) => ((x > -5 && x < 63) || (x >= 63 && z < -3.9) ? 17 : 10), ways = [
+      edge({ id: 0, a: 1, b: 2, level: -1, way: 161682828, line: [0, 0, 60, 0], cls: 'street', fwd: 1 }), edge({ id: 1, a: 2, b: 3, line: [60, 0, 100, 0], cls: 'street', fwd: 1 }),
+      edge({ id: 2, a: 4, b: 1, line: [-40, 0, 0, 0], cls: 'street', fwd: 1 }), edge({ id: 3, a: 2, b: 5, line: [60, 0, 60, 40], cls: 'street', fwd: 1 }),
+    ], y = ways.map(() => Array.from({ length: 26 }, () => 1000)), [u] = underpasses(ways, [], y, hill, () => true), at = (k: number) => u.pts[3 * k];
+    // (its own edge is all it is made of; the street's middle is free at both of its mouths, and one step further out it has not opened the ground)
+    expect(u.edges).toEqual([0]);
+    expect([hill(at(u.body[0]), 0), hill(at(u.body[1]), 0)]).toEqual([10, 10]);
+    expect(at(u.body[0])).toBeGreaterThan(-5 - 3 * UNDER_STEP);
+    expect(at(u.body[1])).toBeLessThan(63 + 2 * UNDER_STEP);
+    expect(at(u.roof[0][0])).toBeGreaterThan(-5);
+    expect(at(u.roof[0][1])).toBeLessThan(63);
+    // where the bank ends before the tunnel does on the map, the street beyond it has no part in it
+    const [v] = underpasses(ways, [], y, (x) => (x > 5 && x < 50 ? 17 : 10), () => true);
+    expect(v.pts.length / 3 - 1).toBe(30);
   });
   it('an outline round points has no hollow', () => {
     const h = hull([0, 0, 4, 0, 4, 4, 0, 4, 2, 1, 1, 2]);
@@ -139,7 +173,7 @@ describe('a tunnel from inside (src/game/city/tunnels.ts)', () => {
       expect(tone).toBe(INDOORS);
       expect(power).toBeGreaterThan(0.2);
       expect([hall.dx, hall.dz].map((v) => Math.abs(Math.round(v * 1e6) / 1e6))).toEqual([1, 0]);
-      expect(hall.half).toBeCloseTo(3.8, 6);
+      expect([hall.left, hall.right]).toEqual([3.8, 3.8]);
     }
     const down = facing(s.tall).filter((f) => f.y < -0.9);
     expect(down).toHaveLength(5 * 4 * 2);
@@ -253,7 +287,35 @@ describe.skipIf(index?.format !== 3)('the tunnels of the town\'s pack', () => {
     }
     expect(lamps).toBeGreaterThan(200);
     expect(mouths).toBeGreaterThan(12);
-    expect(closed).toBeGreaterThan(15);
+    expect(closed).toBeGreaterThan(5);
     expect(wrong).toEqual([]);
+  }, 60000);
+  it('have their light and the roof that keeps the rain off from wall to wall, where two ways share a hall too', () => {
+    // (every second cell of their floors against the halls of the lights near it)
+    let all = 0, dark = 0;
+    const where = new Map<string, number>();
+    for (const [i, j] of index!.sheets.map((v) => v.split('_').map(Number))) {
+      const s = decodeSheet(gunzipSync(readFileSync(`${PACK}/${i}_${j}.bin`)));
+      s.tiles.forEach((t, k) => {
+        if (!t?.floors.some((f) => f.t === FLOOR.tunnel)) return;
+        const X = i * SHEET + (k % PER) * TILE, Z = j * SHEET + Math.floor(k / PER) * TILE;
+        const lit = t.parts.filter((q) => q.t === PART.lamp && q.p[1]).map(({ p, pts }) => ({ x: pts[0] / 100, z: pts[1] / 100, dx: Math.sin((p[0] / 128) * Math.PI), dz: Math.cos((p[0] / 128) * Math.PI), left: p[2] / 10, right: p[3] / 10 }));
+        for (const { cells: c } of storeys(t, [X, Z], 0, { fine: 14, coarse: 30, flat: true }).filter((f) => f.floor.t === FLOOR.tunnel)) for (let b = 1; b < c.h - 1; b += 2) for (let a = 1; a < c.w - 1; a += 2) {
+          // (its outermost cells lie half in the wall)
+          if ([0, 1, -1, c.w, -c.w].some((o) => Number.isNaN(c.y[b * c.w + a + o]))) continue;
+          const x = (c.i0 + a + 0.5) / 2, z = (c.j0 + b + 0.5) / 2;
+          all++;
+          if (lit.some((l) => {
+            const v = (x - l.x) * l.dx + (z - l.z) * l.dz, u = (z - l.z) * l.dx - (x - l.x) * l.dz;
+            return Math.abs(v) < 8 && u > -l.left - 0.8 && u < l.right + 0.8;
+          })) continue;
+          dark++;
+          const at = `(${Math.round((X + x) / 20) * 20}, ${Math.round((Z + z) / 20) * 20})`;
+          where.set(at, (where.get(at) ?? 0) + 1);
+        }
+      });
+    }
+    expect(all).toBeGreaterThan(8000);
+    expect(dark / all, [...where].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([at, n]) => `${at} ${n} m²`).join(', ')).toBeLessThan(0.01);
   }, 60000);
 });

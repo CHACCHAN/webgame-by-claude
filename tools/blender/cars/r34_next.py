@@ -40,7 +40,8 @@ LOOKS = {
     'rubber_seal': ('#0a0a0b', 0.62, 0.0), 'satin_black': ('#0d0e0f', 0.42, 0.0), 'trim_plastic': ('#111214', 0.66, 0.0), 'frit': ('#030304', 0.12, 0.0),
     'carbon_cloth': ('#16181a', 0.30, 0.1), 'bolt': ('#a9acaf', 0.30, 1.0), 'chrome': ('#dcdee0', 0.10, 1.0), 'chrome_tip': ('#bdb7ae', 0.28, 1.0), 'mirror_chrome': ('#dfe3e6', 0.03, 1.0),
     'c_screen': ('#07090c', 0.10, 0.0), 'grille_black': ('#08080a', 0.60, 0.0),
-    'badge': ('#d4d7da', 0.16, 1.0), 'badge_red': ('#a30d18', 0.22, 0.1),
+    'frame_black': ('#070708', 0.74, 0.0),                                 # (as in nextkit: dull, or a low sun draws it lighter than the paint)
+    'badge': ('#cdd0d3', 0.42, 0.45), 'badge_red': ('#a30d18', 0.22, 0.1),
     'lamp_frit': ('#040405', 0.16, 0.0), 'lamp_black': ('#0c0d0f', 0.16, 0.2), 'lamp_silver': ('#a9adb1', 0.36, 0.75), 'lamp_chrome': ('#e6e9ec', 0.07, 1.0),
 }
 

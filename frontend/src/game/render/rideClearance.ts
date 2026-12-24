@@ -13,9 +13,11 @@ const ARCH: Partial<Record<CarId, readonly [front: number, rear: number]>> = {
 };
 // The remodelled cars' own (carAssets.ts `NEXT_CARS`): their arches stand as close to the tyre as the real cars' do.
 const NEXT_ARCH: typeof ARCH = {
-  r34: [0.024, 0.030],
+  r34: [0.024, 0.018],
   s15: [0.048, 0.036],
   supra: [0.042, 0.028],
+  hayate: [0.034, 0.068],
+  raijin: [0.042, 0.031],
   u9: [0.034, 0.060],
   su7: [0.034, 0.035],
   cybertruck: [0.051, 0.095],
@@ -54,7 +56,7 @@ export function poseShell(rig: CarRig, id: CarId, p: RidePose, steer: number) {
   const margin = 0.42 * Math.max(0, Math.abs(p.pitch) - 0.01);
   let front = arch[0] - margin;
   if (id === 'shiden') front += 0.023 * (1 - smoothstep(0.06, 0.29, Math.abs(steer) + 5 * Math.abs(p.roll)));
-  if (id === 'hayate') front += 0.055 * (1 - smoothstep(0.08, 0.43, Math.abs(steer) + 8 * Math.abs(p.roll)));
+  if (id === 'hayate' && arch === ARCH.hayate) front += 0.055 * (1 - smoothstep(0.08, 0.43, Math.abs(steer) + 8 * Math.abs(p.roll)));
   // The S15's leading and trailing edges have different clearances.
   const left = stop(p.travel[0] + pitch - roll - front - (id === 's15' ? 0.003 * smoothstep(0.22, -0.05, steer) : 0));
   const right = stop(p.travel[1] + pitch + roll - front - (id === 's15' ? 0.003 * smoothstep(0.22, -0.05, -steer) : 0));

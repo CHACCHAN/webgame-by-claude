@@ -72,6 +72,7 @@ function KeikyuFull() {
         <ellipse cx={568} cy={147.5} rx={24} ry={11} fill={g('black', 0.45)} /><ellipse cx={568} cy={143.5} rx={22} ry={10.5} fill={c('alarm')} /><ellipse cx={568} cy={140.6} rx={16} ry={5} fill={g('white', 0.24)} />
         <Letter x={568} y={167.5} size={7} font="jp" wt={700} color={c('alarm')}>緊急スイッチ</Letter>
       </Face>
+      <Reverser x={390} y={108} />
       <TLever x={248} y={2} k={KQ} tones="plain" />
     </Desk>
   );

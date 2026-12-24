@@ -79,6 +79,9 @@ class Roofs {
   }
 }
 
+/** a height over the sea where 0 says that nothing is there: nothing hides nothing, on ground under the sea's height too (the river's bed at 飯田橋) */
+const peak = (y: number) => (y ? y : -1e6);
+
 /** how much of the whole light of a source of flux 1 falls on level ground `front` m before it, `side` m beside it */
 export const onGround = (front: number, side: number, y: number) => {
   const r = front * front + side * side + y * y + 0.4;
@@ -155,18 +158,18 @@ export function tileLight(sheet: Sheet, k: number, h: Heights, glows: readonly n
       seen[o] = -1;
       continue;
     }
-    const cut = covers.cutAt(x + ox, z + oz), y = cut || land(x, z), lid = covers.deckAt(x + ox, z + oz) - y;
+    const cut = covers.cutAt(x + ox, z + oz), y = cut || land(x, z), lid = peak(covers.deckAt(x + ox, z + oz)) - y;
     let s = 0, up = 0;
     for (const [a, b] of dirs) {
       let tan = 0, over = 0;
       for (const d of dist) {
-        let t = (d < 34 ? roofs.at(x + a * d, z + b * d) : roofs.far(x + a * d, z + b * d)) - y;
+        let t = peak(d < 34 ? roofs.at(x + a * d, z + b * d) : roofs.far(x + a * d, z + b * d)) - y;
         // (the walls of an open cut)
         if (cut && d < 34 && !covers.cutAt(x + ox + a * d, z + oz + b * d)) t = Math.max(t, land(x + a * d, z + b * d) - y);
         if (t > tan * d) (tan = t / d), (over = t);
       }
       s += 1 / (1 + tan * tan);
-      if (covers.decks) s -= hiddenByDecks(dist, (d) => covers.deckAt(x + ox + a * d, z + oz + b * d) - y, tan);
+      if (covers.decks) s -= hiddenByDecks(dist, (d) => peak(covers.deckAt(x + ox + a * d, z + oz + b * d)) - y, tan);
       up += Math.min(60, over);
     }
     // (on a deck over the place the sky is open again; under one some of the day comes in from its sides, from one pale
@@ -213,30 +216,30 @@ export function tileShade(sheet: Sheet, k: number, h: Heights, tops: Tops | null
   const W = SHADES + 2 * ROUND, hidden = new Float32Array(W * W), cell = (v: number) => Math.min(W - 1, Math.max(0, Math.floor(v / COARSE) + ROUND));
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     const x = (i - ROUND + 0.5) * COARSE, z = (j - ROUND + 0.5) * COARSE;
-    let top = 0;
+    let up = peak(0);
     // (its own house does not hide its walls: those face the light or turn away from it by themselves)
     let d = roofs.at(x, z) > 0 ? 6 : 3;
     while (d < reach) {
-      const t = (d < 40 ? roofs.at(x + ax * d, z + az * d) : roofs.far(x + ax * d, z + az * d)) - d * rise;
-      if (t > top) top = t;
+      const t = peak(d < 40 ? roofs.at(x + ax * d, z + az * d) : roofs.far(x + ax * d, z + az * d)) - d * rise;
+      if (t > up) up = t;
       d += d < 40 ? 2.5 : 4;
     }
-    hidden[j * W + i] = top;
+    hidden[j * W + i] = up;
   }
   const covers = coversOf(sheet), ox = (k % PER) * TILE, oz = Math.floor(k / PER) * TILE;
   // (the deck the light would have to come through to a place at the height y, 0: none is in its way. Its light comes in
   // from the side under a high one)
   const lid = (x: number, z: number, y: number) => {
     for (let d = 1; d < 90 && d * rise < 40; d += 2) {
-      const top = covers.deckAt(x + ox + ax * d, z + oz + az * d), ray = y + d * rise;
-      if (top && ray > top - 1.6 && ray - 2 * rise < top + 0.5) return top;
+      const deck = covers.deckAt(x + ox + ax * d, z + oz + az * d), ray = y + d * rise;
+      if (deck && ray > deck - 1.6 && ray - 2 * rise < deck + 0.5) return deck;
     }
     return 0;
   };
   const lit = WAYS.map(([a, b]) => [a, b, -(a * kx + b * kz)]).filter((w) => w[2] > 0.05), back = new Float32Array(n);
   for (let j = 0; j < SHADES; j++) for (let i = 0; i < SHADES; i++) {
     const x = (i + 0.5) * COARSE, z = (j + 0.5) * COARSE, y = covers.cutAt(x + ox, z + oz) || h.at(x * 100, z * 100) / 100, o = j * SHADES + i;
-    out[o] = Math.min(255, Math.max(0, Math.round(Math.max(hidden[(j + ROUND) * W + i + ROUND], covers.decks ? lid(x, z, y) - 2.5 : 0) - y)));
+    out[o] = Math.min(255, Math.max(0, Math.round(Math.max(hidden[(j + ROUND) * W + i + ROUND], covers.decks ? peak(lid(x, z, y)) - 2.5 : peak(0)) - y)));
     if (roofs.at(x, z) > 0) {
       back[o] = -1;
       continue;
@@ -245,11 +248,11 @@ export function tileShade(sheet: Sheet, k: number, h: Heights, tops: Tops | null
     for (const [a, b, facing] of lit) {
       let horizon = 0, px = x, pz = z;
       for (const d of OUT) {
-        const qx = x + a * d, qz = z + b * d, top = (roofs.at(qx, qz) - y) / d;
-        if (top > horizon) {
+        const qx = x + a * d, qz = z + b * d, tan = (peak(roofs.at(qx, qz)) - y) / d;
+        if (tan > horizon) {
           const low = Math.max(horizon, (hidden[cell(pz) * W + cell(px)] - y) / d);
-          if (top > low) sum += facing * (sin2(top) - sin2(low));
-          horizon = top;
+          if (tan > low) sum += facing * (sin2(tan) - sin2(low));
+          horizon = tan;
         }
         (px = qx), (pz = qz);
       }
@@ -289,8 +292,8 @@ export function lampSights(sheet: Sheet, k: number, h: Heights, tops: Tops | nul
         if (far > LAMP_REACH) continue;
         const base = foot ? foot.y + foot.gx * dx + foot.gz * dz : floor;
         if (foot?.hall) {
-          const { dx: ax, dz: az, half } = foot.hall;
-          see = Math.abs(dz * ax - dx * az) < half + 2 && Math.abs(dx * ax + dz * az) < ALONG && (covers.near(cx + ox, cz + oz, base, 2.5) !== false || Math.abs((covers.cutAt(cx + ox, cz + oz) || h.at(cx * 100, cz * 100) / 100) - base) < 1.5);
+          const { dx: ax, dz: az, left, right } = foot.hall, side = dz * ax - dx * az;
+          see = side > -left - 2 && side < right + 2 && Math.abs(dx * ax + dz * az) < ALONG && (covers.near(cx + ox, cz + oz, base, 2.5) !== false || Math.abs((covers.cutAt(cx + ox, cz + oz) || h.at(cx * 100, cz * 100) / 100) - base) < 1.5);
           continue;
         }
         // (what lies lower than its deck beside it stays dark; beyond the sheet the deck is taken to go on a little)
@@ -346,9 +349,9 @@ export function lampDepths(sheet: Sheet, k: number, h: Heights, lamps: readonly 
     const X = lamps[l * LAMP], Y = lamps[l * LAMP + 1] - LAMP_LIGHT_DROP, Z = lamps[l * LAMP + 2], foot = feet?.get(l);
     if (foot?.hall) {
       // in a tunnel its light ends behind the walls and under the road
-      const { dx, dz, half } = foot.hall, { fall, long, ux, uz } = LOOK;
+      const { dx, dz, left, right } = foot.hall, { fall, long, ux, uz } = LOOK;
       for (let p = 0; p < DEPTHS; p++) {
-        const side = Math.abs(uz[p] * dx - ux[p] * dz), slope = fall[p] + foot.gx * ux[p] + foot.gz * uz[p], t = Math.min(side > 0.01 ? (half + 1) / side : Infinity, slope > 0.02 ? (Y - foot.y + UNDER) / slope : Infinity);
+        const side = uz[p] * dx - ux[p] * dz, slope = fall[p] + foot.gx * ux[p] + foot.gz * uz[p], t = Math.min(Math.abs(side) > 0.01 ? ((side > 0 ? right : left) + 1) / Math.abs(side) : Infinity, slope > 0.02 ? (Y - foot.y + UNDER) / slope : Infinity);
         out[l * DEPTHS + p] = Math.min(255, Math.round((t * long[p] * 255) / LAMP_REACH));
       }
       continue;

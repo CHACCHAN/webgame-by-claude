@@ -38,7 +38,7 @@ export class Parked {
   private z = NaN;
 
   constructor(private readonly traffic: Traffic, private readonly fleet: readonly Kind[], private readonly builds: readonly Build[], private readonly ground: Ground) {
-    const fit = fleet.map((k) => (k.heavy || k.length > LONG ? 0 : k.share)), sum = fit.reduce((a, b) => a + b, 0) || 1;
+    const fit = fleet.map((k) => (k.heavy || k.length > LONG ? 0 : (k.parks ?? k.share))), sum = fit.reduce((a, b) => a + b, 0) || 1;
     let upTo = 0;
     fit.forEach((s, type) => s && this.pick.push({ type, upTo: (upTo += s / sum) }));
   }

@@ -6,7 +6,7 @@ import { useSettings } from '../../store/settings';
 import { noTouch } from '../../game/input/Input';
 import { CAR_SPECS, gearChoice, type CarId } from '../../game/vehicle/carSpecs';
 import { kindOf } from '../../game/vehicle/kinds';
-import { Loop } from './meters/kit';
+import { Loop, type Frame } from './meters/kit';
 import { eased, grab } from './meters/levers';
 import { useLoop, useParts, type Lever } from './meters/parts';
 
@@ -17,7 +17,7 @@ const IDLE: Held = { left: false, right: false, gas: false, brake: false, side: 
  * Where the levers stand and which way a train is set to go. They stay as they were left when a finger lets go, and
  * while the pause menu has the controls taken down; a vehicle put on the road starts with them at rest.
  */
-const kept = { id: '' as CarId | '', at: [] as number[], way: 1 as 1 | -1 };
+const kept = { id: '' as CarId | '', start: 0, at: [] as number[], way: 1 as 1 | -1 };
 /** a train's direction is changed over at a standstill (km/h) */
 const STANDING = 1.5;
 
@@ -54,9 +54,9 @@ export function TouchControls({ vehicleId, onPause }: { vehicleId?: CarId; onPau
   const held = useRef<Held>({ ...IDLE });
   const [lit, setLit] = useState<Held>(IDLE);
   const steerFingers = useRef(new Map<number, number>());
-  /** how far down the finger holds each pedal (0…1), and where it came down */
+  /** how far down the finger holds each pedal (0…1), and which one each finger is on, where it came down */
   const down = useRef({ gas: 0, brake: 0 });
-  const from = useRef(new Map<number, number>());
+  const from = useRef(new Map<number, { key: 'gas' | 'brake' | 'side'; y: number }>());
 
   const hands = useParts(id)?.hands[id], levers = hands?.levers;
   const root = useRef<HTMLDivElement>(null);
@@ -80,13 +80,19 @@ export function TouchControls({ vehicleId, onPause }: { vehicleId?: CarId; onPau
   useEffect(() => {
     // (the drawings change what stands under a finger: whatever was held is let go)
     Object.assign(held.current, IDLE);
-    if (levers && (kept.id !== id || (gameHolder.game?.hud.drive.time ?? 0) < 0.3)) {
-      kept.id = id;
-      kept.at = [...(hands.rest ?? levers.map(() => 0))];
-      kept.way = 1;
-    }
-    setWay(kept.way);
-    apply();
+    from.current.clear();
+    const set = (start: number) => {
+      if (levers && (kept.id !== id || kept.start !== start)) {
+        Object.assign(kept, { id, start, at: [...(hands.rest ?? levers.map(() => 0))], way: 1 });
+      }
+      setWay(kept.way);
+      apply();
+    };
+    set(gameHolder.game?.hud.drive.start ?? 0);
+    // (a race begun again from the pause menu starts under controls that are up already)
+    const look = (f: Frame) => f.d.start !== kept.start && set(f.d.start);
+    if (levers) updates.read.add(look);
+    return () => void updates.read.delete(look);
   }, [id, levers]);
   useEffect(
     () => () => {
@@ -145,14 +151,15 @@ export function TouchControls({ vehicleId, onPause }: { vehicleId?: CarId; onPau
   };
   const release = (key: 'gas' | 'brake' | 'side') => (e: PointerEvent<HTMLDivElement>) => {
     from.current.delete(e.pointerId);
-    held.current[key] = false;
+    // (it stays down under a second finger)
+    held.current[key] = [...from.current.values()].some((f) => f.key === key);
     apply();
   };
   const hold = (key: 'gas' | 'brake' | 'side') => ({
     onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
-      from.current.set(e.pointerId, e.clientY);
+      from.current.set(e.pointerId, { key, y: e.clientY });
       held.current[key] = true;
       if (key !== 'side') down.current[key] = 1;
       // (the wheel brakes of a fighter take its throttle back to idle)
@@ -160,7 +167,7 @@ export function TouchControls({ vehicleId, onPause }: { vehicleId?: CarId; onPau
       apply();
     },
     onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
-      const y0 = from.current.get(e.pointerId);
+      const y0 = from.current.get(e.pointerId)?.y;
       if (y0 === undefined || key === 'side') return;
       down.current[key] = eased(y0 - e.clientY, e.currentTarget.clientHeight);
       apply();

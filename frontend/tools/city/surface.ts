@@ -4,7 +4,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { AREA } from './area';
-import { RANK, UNDERPASS, samples, type Edge, type Junction, type Rail } from './network';
+import { despeckle, tidy } from './arcs';
+import { CHUO, PIT, PIT_WALL, RANK, UNDERPASS, pitOf, pitStrip, samples, type Edge, type Junction, type Rail } from './network';
 import { isClosed, readOsm, type OsmArea } from './osm';
 import type { RawBuilding, Ring } from './plateau';
 import { Grid, area } from './raster';
@@ -147,6 +148,10 @@ log(`${(bridged / 4).toFixed(0)} m² of bridges`);
     const at = samples(e.line, 4), [l, r] = profiles.half[e.id].map((v) => Math.min(v, 47)), back = lines.ends(`${e.a}`, `${e.b}`, at).map((c) => c && { ...c, dx: -c.dx, dz: -c.dz }) as [Cut | null, Cut | null];
     return { ring: outline(laid({ t: SPAN.viaduct, edge: e.id, level: 0, a: e.a, b: e.b, y: at.map(() => 0), l: at.map(() => l), r: at.map(() => r), cut: back }, e.line)) };
   }), S.road, (now) => now !== S.water);
+  paint(net.edges.filter((e) => PIT.has(e.way) && e.level === 0).map((e) => {
+    const at = samples(e.line, 4), half = at.map(() => pitStrip(e) * 10);
+    return { ring: outline(laid({ t: SPAN.viaduct, edge: e.id, level: 0, a: e.a, b: e.b, y: at.map(() => 0), l: half, r: half, cut: [null, null] }, e.line)) };
+  }), S.road, (now) => now !== S.water);
   let more = 0;
   for (let k = 0; k < N; k++) if (was[k] !== out[k]) more++;
   log(`${(more / 4).toFixed(0)} m² of motorways on the ground that the survey does not show`);
@@ -172,7 +177,8 @@ log(`${(bridged / 4).toFixed(0)} m² of bridges`);
     return d;
   };
   const wrong = new Set<number>(), R = 16;
-  for (const e of net.edges) if (e.level < 0 && UNDERPASS.has(e.way)) {
+  // (over 中央通り runs another street with its pavements: there the survey shows that one)
+  for (const e of net.edges) if (e.level < 0 && UNDERPASS.has(e.way) && !CHUO.has(e.way)) {
     const at = samples(e.line, 4), x0 = Math.min(...at.map((p) => p.x)) - R - 20, x1 = Math.max(...at.map((p) => p.x)) + R + 20, z0 = Math.min(...at.map((p) => p.z)) - R - 20, z1 = Math.max(...at.map((p) => p.z)) + R + 20;
     const streets = net.edges.filter((o) => o.level === 0 && o.cls !== 'walk' && !ramps.has(o.id) && o.line.some((v, i) => !(i & 1) && v > x0 && v < x1 && o.line[i + 1] > z0 && o.line[i + 1] < z1)).map((o) => ({ line: o.line, w: Math.min(Math.max(...profiles.half[o.id]) / 10, (o.fwd + o.back) * 1.75 + 2) + 1.5 }));
     at.forEach((p, n) => {
@@ -204,6 +210,28 @@ log(`${(bridged / 4).toFixed(0)} m² of bridges`);
     if (!deck[k] && out[k] !== S.water) out[k] = S.road;
   }
   log(`${(wrong.size / 4).toFixed(0)} m² over tunnels that are no street`);
+
+  // the open pit before the station's west exit: to the survey, which looks from above, its floor and the streets round
+  // it are one road. What lies down there and is none of its streets is a yard, so that the pit has walls
+  const pit = pitOf(net.edges, profiles.y);
+  if (pit) {
+    const [x0, z0, x1, z1] = pit.box;
+    const streets = net.edges.filter((o) => o.level === 0 && o.cls !== 'walk' && !PIT.has(o.way) && !ramps.has(o.id) && o.line.some((v, i) => !(i & 1) && v > x0 && v < x1 && o.line[i + 1] > z0 && o.line[i + 1] < z1)).map((o) => ({ line: o.line, w: (o.fwd + o.back) * 1.75 + 1.5 }));
+    let floor = 0;
+    for (let j = Math.floor((z0 - AREA.z0) / CELL); j <= (z1 - AREA.z0) / CELL; j++) for (let i = Math.floor((x0 - AREA.x0) / CELL); i <= (x1 - AREA.x0) / CELL; i++) {
+      const k = j * nx + i, x = AREA.x0 + (i + 0.5) * CELL, z = AREA.z0 + (j + 0.5) * CELL, u = (x - m.x0) / m.cell, v = (z - m.z0) / m.cell, a = Math.floor(u), b = Math.floor(v), n = b * m.nx + a;
+      if (out[k] > S.island || deck[k]) continue;
+      if (pit.streets.some((e) => far(e.line, x, z) < pitStrip(e))) {
+        label[k] = 1;
+        continue;
+      }
+      // (halfway up the wall in the model's blurred slope)
+      const high = (dem[n] * (1 - u + a) + dem[n + 1] * (u - a)) * (1 - v + b) + (dem[n + m.nx] * (1 - u + a) + dem[n + m.nx + 1] * (u - a)) * (v - b);
+      if (high > pit.y + PIT_WALL || streets.some((o) => far(o.line, x, z) < o.w)) continue;
+      (out[k] = S.plaza), (label[k] = 0), floor++;
+    }
+    log(`${(floor / 4).toFixed(0)} m² of the station's pit that are no street`);
+  }
 }
 
 // ---- cross-sections, on the labels: where the carriageway a line runs in begins and ends, and the pavements beside it
@@ -321,6 +349,75 @@ const mask = new Grid(AREA.x0, AREA.z0, 8, (AREA.x1 - AREA.x0) / 8, (AREA.z1 - A
 for (const r of ward.outer) mask.fill(r, ward.inner);
 writeFileSync(path.join(work, 'ward.json'), JSON.stringify({ outer: ward.outer, inner: ward.inner }));
 writeFileSync(path.join(work, 'ward.bin'), mask.data);
+{
+  // ---- no crumbs: what the tiles leave out when they draw their borders the lattice of heights must not see either
+  // (`land.ts` asks here whose height a point has: one cell of yard in a carriageway made a lump of it)
+  const B = 2048, G = 16, was = out.slice();
+  let less = 0;
+  for (let bz = 0; bz < nz; bz += B) for (let bx = 0; bx < nx; bx += B) {
+    const x0 = Math.max(0, bx - G), z0 = Math.max(0, bz - G), w = Math.min(nx, bx + B + G) - x0, h = Math.min(nz, bz + B + G) - z0, g = new Uint8Array(w * h);
+    for (let j = 0; j < h; j++) g.set(was.subarray((z0 + j) * nx + x0, (z0 + j) * nx + x0 + w), j * w);
+    slivers(g, w, h), tidy(g, w, h), despeckle(g, w, h, 12);
+    for (let j = bz; j < Math.min(nz, bz + B); j++) out.set(g.subarray((j - z0) * w + bx - x0, (j - z0) * w + Math.min(nx, bx + B) - x0), j * nx + bx);
+  }
+  for (let k = 0; k < N; k++) if (was[k] !== out[k]) less++;
+  log(`${(less / 4).toFixed(0)} m² of crumbs and slivers given to what lies beside them`);
+}
+/** Strips of open ground (no planting) narrower than a metre and a half go to the street or the tracks beside them, those between tracks when they are narrower than three; slivers of street one cell wide to the ground they lie in. */
+function slivers(g: Uint8Array, w: number, h: number) {
+  const YARDS = [S.yard, S.dirt, S.gravel, S.plaza, S.site] as number[], street = (v: number) => v <= S.island, open = (v: number) => YARDS.includes(v), land = (v: number) => !street(v) && v !== S.ballast && v !== S.water && v !== S.void;
+  /** where everything (or, `any`, something) within `r` cells is in the mask */
+  const box = (m: Uint8Array, r: number, any: boolean) => {
+    let from = m;
+    for (const step of [1, w]) {
+      const to = new Uint8Array(w * h), rows = step === 1 ? h : w, n = step === 1 ? w : h, next = step === 1 ? w : 1;
+      for (let q = 0; q < rows; q++) {
+        let sum = 0;
+        const o = q * next, at = (i: number) => (i < 0 || i >= n ? (any ? 0 : 1) : from[o + i * step]);
+        for (let i = -r; i < r; i++) sum += at(i);
+        for (let i = 0; i < n; i++) (sum += at(i + r)), (to[o + i * step] = any ? +(sum > 0) : +(sum === 2 * r + 1)), (sum -= at(i - r));
+      }
+      from = to;
+    }
+    return from;
+  };
+  const src = g.slice(), is = (f: (v: number) => boolean) => {
+    const t = Uint8Array.from({ length: 256 }, (_, v) => +f(v)), m = new Uint8Array(w * h);
+    let some = false;
+    for (let k = 0; k < m.length; k++) if ((m[k] = t[src[k]])) some = true;
+    return some ? m : null;
+  };
+  /** the kind there is most of round a cell among those that `f` lets */
+  const most = (k: number, f: (v: number) => boolean) => {
+    let best = -1, n = 0;
+    for (let b = -w; b <= w; b += w) for (let a = -1; a <= 1; a++) {
+      const v = src[k + a + b];
+      if (!f(v)) continue;
+      let c = 0;
+      for (let d = -w; d <= w; d += w) for (let e = -1; e <= 1; e++) c += +(src[k + e + d] === v);
+      if (c > n) (n = c), (best = v);
+    }
+    return best;
+  };
+  const beds = is((v) => v === S.ballast), between = beds && box(box(beds, 3, true), 3, false), wide = is(land), kept = wide && box(box(wide, 1, false), 1, true), paved = is(street);
+  for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
+    const k = j * w + i, v = src[k];
+    if (open(v)) {
+      if (between?.[k]) g[k] = S.ballast;
+      else if (!kept![k]) {
+        const to = most(k, (q) => street(q) || q === S.ballast);
+        if (to >= 0) g[k] = to;
+      }
+    } else if (paved && street(v)) {
+      // (no two by two cells of street with this one in it)
+      let whole = false;
+      for (const [a, b] of [[0, 0], [-1, 0], [0, -w], [-1, -w]]) whole ||= !!(paved[k + a + b] && paved[k + a + b + 1] && paved[k + a + b + w] && paved[k + a + b + w + 1]);
+      if (whole) continue;
+      const to = most(k, land);
+      if (to >= 0) g[k] = to;
+    }
+  }
+}
 writeFileSync(path.join(work, 'surface.bin'), out);
 writeFileSync(path.join(work, 'sections.json'), JSON.stringify(sections));
 const count = new Array(13).fill(0);
