@@ -157,10 +157,17 @@ describe.runIf(existsSync(`${PACK}index.json`))('the people of the town of the p
   };
 
   it('keep the rules in the students’ street at Takadanobaba', () => {
-    const { cast, survey } = pack(), ticks = watch(cast, START, 40, -500, -1440), count = hold(survey, cast, ticks, 0.0005, 0.004);
+    const { cast, survey } = pack(), ticks = watch(cast, START, 30, -500, -1440), count = hold(survey, cast, ticks, 0.0005, 0.004);
     expect(count.people / ticks.length).toBeGreaterThan(300);
     expect(count.people / ticks.length).toBeLessThan(1000);
     expect(count.crossing).toBeGreaterThan(50);
+    // (and wait for each other on the square before its station, 2.2 m and more from one place to the next)
+    const r = cast.region(-1, -3)!, out = r.stands.map((s) => s.out).filter((o) => o && Math.hypot(o.x + r.ground.x0 + 495, o.z + r.ground.z0 + 1450) < 80).map((o) => o!), here = by(ticks[0]);
+    expect(out.length).toBeGreaterThan(40);
+    for (const a of out) for (const b of out) if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(2.19);
+    let stand = 0;
+    for (const a of here.values()) if (a[FIELD.speed] < 0.1 && out.some((o) => Math.hypot(o.x + r.ground.x0 - a[FIELD.x], o.z + r.ground.z0 - a[FIELD.z]) < 1.2)) stand++;
+    expect(stand).toBeGreaterThan(15);
   }, 60000);
 
   it('fill the crossing of Yasukuni-dōri at every green, and no more than it has room for', () => {
@@ -172,7 +179,8 @@ describe.runIf(existsSync(`${PACK}index.json`))('the people of the town of the p
       let t = START + k * c.cycle;
       while (walk(c, (l.signal & 1) as 0 | 1, t) === 'walk') t += 0.5;
       while (walk(c, (l.signal & 1) as 0 | 1, t) !== 'walk') t += 0.5;
-      const q = cast.at(TICKS * (t + 10), -769, 713.6, 'night');
+      // (looked at from the middle of the sheet, 54 m south of it: no other one is built for that)
+      const q = cast.at(TICKS * (t + 10), -768, 768, 'night');
       let n = 0;
       for (const a of by(q).values()) {
         const x = a[FIELD.x] - x0 - l.ax, z = a[FIELD.z] - z0 - l.az, f = (x * (l.bx - l.ax) + z * (l.bz - l.az)) / L, d = Math.abs(x * (l.bz - l.az) - z * (l.bx - l.ax)) / L;

@@ -17,7 +17,7 @@ import { KIND, MODE } from './told';
 import { HALT, LINK, SORT, Ways, green, walked, type Link } from './ways';
 
 /** s after its slot has begun nobody of a door is under way any more, nor of a place where one stands; how long before its slot such a party is thought of (it has to come there first) */
-export const LONGEST = 720, STAYED = 1000, EARLY = 100;
+export const LONGEST = 720, STAYED = 1300, EARLY = 300;
 /** m: nobody goes farther from the door he came out of */
 export const AWAY = 190;
 /** m/s²: how somebody starts and stops */
@@ -47,7 +47,7 @@ const STAIRS = 5, STATION = 4;
 /** the share of a place's people that stand; the cells (m) of which each may have a place for it, and round the middle of two or three who talk how much they need */
 const STANDING = 0.1, SPOT = 5, ROUND = 0.6, ALONE = 3.6;
 /** on open ground: the cells (m) of which each may have a place where people stand, from the one to the other at least, how far from the strips at most; how many stand there on the average, counting those who are not there */
-const OPEN = 3.2, ASIDE = 2.5, OUT = 30, STAND = 0.8;
+const OPEN = 2.4, ASIDE = 2.2, OUT = 30, STAND = 0.32;
 /** m inside the wall where the way out of a door begins (so far in that the half second before he is seen can be told); m between two who come through it (one after the other); m from door to door at least */
 const INSIDE = 1.3, FILE_OF = 0.85, APART = 2.6;
 /**
@@ -93,7 +93,8 @@ interface Plan {
   legs: Leg[];
   from: Door;
   to: Door;
-  stand: { s: Stand; lasts: number } | null;
+  /** at the end of leg `after`; how long (s), or until when whenever they come (s of the shared clock; 0: as long as that) */
+  stand: { s: Stand; lasts: number; after: number; until: number } | null;
 }
 interface Leg {
   /** first sample, how many steps, the way along the ring, the link one leaves by (−1: none) and whether from its h */
@@ -540,7 +541,7 @@ export class Region {
         for (const [q, d] of w.around(x, z, OUT)) {
           const o = w.hi[q], dx = w.x[q] + w.nx[q] * o - x, dz = w.z[q] + w.nz[q] * o - z, L = far(dx, dz), across = (x - w.x[q]) * w.nx[q] + (z - w.z[q]) * w.nz[q];
           if (d < 1 || (across < o + 1.3 && L < 3)) break;
-          if (w.sort[q] === SORT.edge || L < 1.4) continue;
+          if (w.sort[q] === SORT.edge || L < 1.4 || !(this.on[q] + this.back[q])) continue;
           let free = true;
           for (let s = 0.6; s < L && free; s += 0.4) free = open(x + (dx / L) * s, z + (dz / L) * s, 0.45) && !parked(x + (dx / L) * s, z + (dz / L) * s);
           if (free) {
@@ -560,7 +561,7 @@ export class Region {
     const n = Math.floor(k % 0x3fffffff), r = (c: number) => roll(s.key, 0x79 + 16 * c, n);
     if (s.out) {
       if (r(0) >= 0.9 * hourly(hour, s.station)) return null;
-      const lasts = (s.slot - 80) * (0.4 + 0.6 * r(6));
+      const lasts = (s.slot - 80) * (0.5 + 0.5 * r(6));
       return [k * s.slot + 25 + (s.slot - 70 - lasts) * r(8), lasts];
     }
     if (r(0) >= 0.75 * hourly(hour, s.station)) return null;
@@ -633,6 +634,7 @@ export class Region {
   /** A party that stands at a place, `when[1]` s from `when[0]` on. */
   private stay(s: Stand, q: number, k: number, when: readonly [number, number], now: number): Party | null {
     const { ways: w } = this, key = Math.imul(this.seed ^ Math.imul(q, 0x9e3779b1), 0x5bd1e995) ^ k, r = (c: number) => roll(key, 0x79, c), p = new Party(this.ground.x0, this.ground.z0);
+    if (s.out) return this.meet(p, s, q, k, when, now);
     // it comes along the line from a door 12 to 70 m off
     let dir = r(1) < 0.5 ? 1 : -1, from = -1, steps = 0;
     for (let turn = 0; turn < 2 && from < 0; turn++, dir = -dir as 1 | -1) {
@@ -648,14 +650,46 @@ export class Region {
     }
     if (from < 0) return null;
     this.who(p, key, s.station, Math.min(1, this.many[s.g] * 3));
-    if (s.mode === MODE.talk) (p.heads = r(3) < 0.72 - (s.out ? 0.2 : 0) ? 2 : 3), (p.kinds = Array.from({ length: p.heads }, () => p.kinds[0]));
-    else if (p.heads > (s.out ? 1 : 2)) (p.heads = s.out ? 1 : 2), (p.kinds.length = p.heads);
+    if (s.mode === MODE.talk) (p.heads = r(3) < 0.72 ? 2 : 3), (p.kinds = Array.from({ length: p.heads }, () => p.kinds[0]));
+    else if (p.heads > 2) (p.heads = 2), (p.kinds.length = 2);
     // (after it on the way they came, or back)
     const on = r(4) < 0.8 ? dir : -dir, legs = this.route(s.g, on, p.v * (30 + 110 * r(5)), key, from, r(7) < NONE ? 0 : 1);
     if (!legs) return null;
     legs.unshift({ g: this.doors[from].g, n: steps, dir, link: -1, back: false });
     (p.id = this.name(q, k)), (p.start = when[0]);
-    return this.plan(p, { legs, from: this.doors[from], to: this.doors[this.end.door], stand: { s, lasts: when[1] } }, now);
+    return this.plan(p, { legs, from: this.doors[from], to: this.doors[this.end.door], stand: { s, lasts: when[1], after: 0, until: 0 } }, now);
+  }
+  /**
+   * A party that waits, or talks, out on open ground: from somewhere round it, over a crossing if need be. Few squares have a
+   * door beside them, so the way there is one that leads away from it, gone backwards; what the lights cost it on the way it
+   * stands there the less, for the place is somebody else's after it.
+   */
+  private meet(p: Party, s: Stand, q: number, k: number, when: readonly [number, number], now: number): Party | null {
+    const { ways: w, end } = this, key = Math.imul(this.seed ^ Math.imul(q, 0x9e3779b1), 0x5bd1e995) ^ k, r = (c: number) => roll(key, 0x79, c);
+    this.who(p, key, s.station, Math.min(1, this.many[s.g] * 3));
+    if (s.mode === MODE.talk) (p.heads = r(3) < 0.52 ? 2 : 3), (p.kinds = Array.from({ length: p.heads }, () => p.kinds[0]));
+    else (p.heads = 1), (p.kinds.length = 1);
+    const way = (c: number, not: number) => {
+      for (let turn = 0; turn < 4; turn++) {
+        const legs = this.route(s.g, r(c) < 0.5 === (turn & 1) < 1 ? 1 : -1, p.v * (25 + 95 * r(c + 1 + turn)), key ^ (c + turn), not, r(c + 5) < NONE / 2 ? 0 : 1);
+        if (legs) return legs;
+      }
+      return null;
+    };
+    const out = way(20, -1), from = end.door, legs = out && way(30, from);
+    if (!out || !legs) return null;
+    const to = this.doors[end.door], come: Leg[] = [];
+    let long = this.doors[from].deep + s.out!.far, held = 0;
+    for (let i = out.length - 1; i >= 0; i--) {
+      const { g, n, dir } = out[i], before = i ? out[i - 1] : null, l = before ? w.links[before.link] : null;
+      come.push({ g: w.step(g, dir * n), n, dir: -dir, link: before ? before.link : -1, back: before ? !before.back : false });
+      long += n;
+      if (l) (long += far(l.bx - l.ax, l.bz - l.az)), (held += l.signal < 0 ? 0 : halts(l) ? 2 : 1);
+    }
+    const lead = long / p.v + 0.3 * RED * held;
+    if (lead > EARLY - 30) return null;
+    (p.id = this.name(q, k)), (p.start = when[0] - lead);
+    return this.plan(p, { legs: [...come, ...legs], from: this.doors[from], to, stand: { s, lasts: when[1], after: come.length - 1, until: when[0] + when[1] } }, now);
   }
   /** Notes how a party will go; null when it is gone by `now` whatever happens on the way. */
   private plan(p: Party, plan: Plan, now: number): Party | null {
@@ -783,8 +817,10 @@ export class Region {
         if (t < off) t = off;
       } else {
         leg(at, 1);
-        // (its time counts from the moment it stands there)
-        (p.start -= t), (t += h.lasts);
+        // (its time counts from the moment it stands there, or it ends when the next one may come)
+        if (!h.until) (p.start -= t), (t += h.lasts);
+        else if (h.until - p.start < t + 25 || h.until - h.lasts - 65 > p.start + t) return false;
+        else t = h.until - p.start;
       }
       p.stops.push({ mode: h.mode, fx: h.fx, fz: h.fz, circle: h.mode === MODE.talk, room: h.room });
     }
@@ -806,7 +842,7 @@ export class Region {
     let clock = p.start, walked = 0;
     legs.forEach((l, q) => {
       const link: Link | null = l.link >= 0 ? w.links[l.link] : null, before = q ? legs[q - 1] : null, was = before && before.link >= 0 ? w.links[before.link] : null, last = q === legs.length - 1;
-      const stay = stand && q === 0 ? stand : null, begun = stand && q === 1 ? stand : null;
+      const stay = stand && q === stand.after ? stand : null, begun = stand && q === stand.after + 1 ? stand : null;
       // (the turns are cut short: out of a door, off a crossing, towards either)
       const o0 = w.lo[l.g] + (l.dir > 0 ? left : 1 - left) * (w.hi[l.g] - w.lo[l.g]);
       // (to a place out on open ground he goes slantwise, and back)
@@ -821,8 +857,8 @@ export class Region {
         put(x, z, 0.1, 0.1, 0);
         // (the window is behind the houses' line; who reads stands with his back to it or looks along the street)
         const look = stay.s.mode === MODE.look, side = r(3) < 0.6 ? -1 : 0, n = out ? far(out.fx, out.fz) || 1 : 1;
-        clock = p.start + stay.lasts - walked / v;
-        holds.push({ at: raw.n - 1, over: 0, parts: null, lasts: stay.lasts, wait: 0, room: 9, mode: stay.s.mode, fx: out ? out.fx / n : look ? w.nx[g] : side ? -w.nx[g] : tx, fz: out ? out.fz / n : look ? w.nz[g] : side ? -w.nz[g] : tz });
+        clock = (stay.until || p.start + stay.lasts) - walked / v;
+        holds.push({ at: raw.n - 1, over: 0, parts: null, lasts: stay.lasts, until: stay.until, wait: 0, room: 9, mode: stay.s.mode, fx: out ? out.fx / n : look ? w.nx[g] : side ? -w.nx[g] : tx, fz: out ? out.fz / n : look ? w.nz[g] : side ? -w.nz[g] : tz });
       }
       if (link && link.kind === LINK.zebra) {
         const sign = l.back ? -1 : 1, ax = l.back ? link.bx : link.ax, az = l.back ? link.bz : link.az, bx = l.back ? link.ax : link.bx, bz = l.back ? link.az : link.bz, len = far(bx - ax, bz - az), cx = (bx - ax) / len, cz = (bz - az) / len;
@@ -1024,6 +1060,8 @@ interface Hold {
   /** what he goes over from there, each with its light (null: he only stands there, for `lasts` s) */
   parts: Part[] | null;
   lasts: number;
+  /** … or until then, however late he comes (s of the shared clock) */
+  until?: number;
   /** s after the light has changed */
   wait: number;
   mode: number;
