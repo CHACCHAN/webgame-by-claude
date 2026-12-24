@@ -8,6 +8,7 @@ import { Fn, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix
 import { lightTransmission } from '../../render/atmosphere';
 import { citySky } from '../../render/cityLight';
 import { DRAW_ORDER } from '../../render/drawOrder';
+import { LAMP_GLINT } from '../../render/lampFieldNode';
 import { loadSaloon, saloon, saloonEnds, saloonLight, saloonMap } from '../../render/trainInterior';
 import { GROUP_CAR, GROUP_PROXY, RAPIER, groups } from '../../vehicle/PhysicsWorld';
 import type { Track } from '../format';
@@ -63,6 +64,9 @@ class TrainMaterial extends MeshStandardNodeMaterial {
   constructor(picture: THREE.Texture, skin: THREE.Texture, night: N) {
     super({ side: THREE.DoubleSide });
     this.name = 'town-train';
+    this.userData.lampGlint = LAMP_GLINT;
+    // (on a bridge it goes by the heads of the street's lamps at arm's length: its side was white there)
+    this.userData.lampSoft = 4;
     const corner = data('normal'), p: N = positionGeometry;
     // (a car without a pantograph has it folded into a point)
     const place: N = mix(vec3(0, 3.5, 0), p, float(1).sub(step(PART.pantograph - 0.5, corner.w.mul(127)).mul(float(1).sub(more.z))));

@@ -317,6 +317,32 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   vehicle stays where it is (`pedals.ts`, `VehicleSim.stayPut`). `Game.worldless`: a town or course that did not come
   leaves no world standing. Checks: `tools/roam-smoke.ts`, `tools/roam-stack.ts` (throw-away Laravel + Reverb),
   `e2e/tests/roam.spec.ts`; `?autodrive=1` = a chauffeur, `window.__roam`, `__roamUi`.
+- Shinjuku's moving life (`src/game/city/traffic/`; owner `TownLife`, made by `City`): **traffic, parked cars and trains
+  are functions of the shared clock and the seed; nothing of them is sent.** A worker drives the whole ward second by
+  second (`paths.ts` lanes and ways out of `Roads`, `timetable.ts` epochs of 20 min, `schedule.ts`, `tracks.ts` = where a
+  lane lies on the ground), `Traffic.ts` draws between two seconds; `rails.ts` is the trains' timetable. In `paths.ts`,
+  `timetable.ts`, `rails.ts` only + − × ÷ and `Math.sqrt` (no sin, hypot, `**`: the last bit differs between browsers and
+  changes who goes first), dice only `roll(a, b, c)`. `SEED`, `FLEET`, `LINES`, this code and the pack are part of the
+  clockwork: two versions see different cars. A lower quality shows a subset (`SHARE`), never other places. What a player
+  does to a car is his machine's own (`MODE.late`, `MODE.loose`), mended out of sight; whoever is put down on the road
+  clears his place (`Player.put`). A train's body goes with the physics' steps (`Steady`), never with the frames: a jump
+  in place is speed to whom it meets. Heights: a line is known 5 s ahead, ground measured past its end is a guess and is
+  dropped when the line goes on (`extend`); on a bridge the ground wins where it lies higher (`COVER`), only underpasses
+  (`FIELD.under`) go below it. Parking (`parking.ts`): only `KIND.tarred` yards and wide quiet kerbs, never before a front,
+  never on ground over 8 % (`STEEP`; asked again of the real ground: `TILT`). Drawing: `Batch` = one geometry + marked
+  records, no mesh per vehicle, no light; the nearest 2–3 are in the road's shade list (`SHADED`), the others have a drawn
+  dark patch; no lamp light on the road by day. After a change of a car: `tools/traffic-models.ts <id>`, then
+  `tools/traffic-wrap.ts`; of a train of those lines: `tools/traffic-trains.ts` (vitests compare the stamps). Sound:
+  worklet `'city'` (`audio/city.ts`), told 30× a second by `TownSound.ts`, a bed under the vehicle (`CEILING`); after a
+  change `npx tsx tools/city-wav.ts <dir>`. Switch `cityfleet`: the town's own vehicles (`TOWN` in `fleet.ts`). Live:
+  `game.city.life.stats`, `.traffic.count`, `.view.count`, `.trains.count`. A probe that holds the clock must call
+  `life.jump(x, z)` after setting it.
+- **A smooth thing near street lamps needs `userData.lampGlint`** (`render/lampFieldNode.ts` `LAMP_GLINT`: windows, the
+  traffic's coat, trains): the lamps are points, and a point light's highlight at roughness 0.07 is fifty to eighty times
+  as bright as the lamp's own lens is drawn; the bloom makes a white ball of it. It caps each lamp's image in the gloss
+  and the clear coat, and draws the sun's and the headlights' highlight in that coat as wide as on the players' cars
+  (`coatGlint.ts`). What passes a lamp's head at arm's length (a tree's crown, a train on a bridge) needs
+  `userData.lampSoft` (m) as well.
 - Ground, road and roadside at quality medium and up (`surfaceDetail` 1–3 in `store/settings.ts`; 0 = `low`, the old
   plain path `plainRoadside` / `plainTerrainMaterial`): `render/terrainMaterial.ts` (`groundMaterial`: photo layers
   blended by slope, height and the `surf` vertex attribute), `render/roadMaterial.ts` (`roadSurface`: wear, markings

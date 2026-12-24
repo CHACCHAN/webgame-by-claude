@@ -63,10 +63,10 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     // A street tree's crown reaches round the lamp's head. It is no wall: what little stands right there is shaded by
     // the leaves about it and did not burn out white (`userData.lampSoft`, m: as if the lamp hung that far to its side).
     const soft = Number(userData.lampSoft ?? 0);
-    // A window pane shows a lamp as a point light's highlight: a spot eighty times as bright as the lamp's own lens is
-    // drawn, and the bloom made a sun of it. (`userData.lampGlint`: the most its image can have)
+    // A window pane or a car's clear coat shows a lamp as a point light's highlight: a spot eighty times as bright as the
+    // lamp's own lens is drawn, and the bloom made a sun of it. (`userData.lampGlint`: the most its image can have)
     const glint = Number(userData.lampGlint ?? 0);
-    const context = builder.context as unknown as { irradiance: N; lightingModel: { clearcoat?: boolean }; reflectedLight: { directSpecular: N } };
+    const context = builder.context as unknown as { irradiance: N; lightingModel: { clearcoat?: boolean; clearcoatSpecularDirect: N }; reflectedLight: { directSpecular: N } };
     const lightsNode = (builder as unknown as { lightsNode: { setupDirectLight(b: NodeBuilder, n: unknown, d: unknown): void } }).lightsNode;
     // A material that shows the lamps as what they are in a mirror (`userData.lampImage`: a car's clear coat and its
     // glass, `carSurface.ts`) gets no clear-coat highlight from here: a point light's is one burning pixel in a
@@ -91,16 +91,16 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
       const cut: N = mix(this.spill, 1, smoothstep(0, LAMP_CUT.sine, to.y.div(far.max(1e-3))));
       const through: N = shaded ? lampShade(P, fixture) : null;
       if (coat) model.clearcoat = false;
-      const gloss: N = context.reflectedLight.directSpecular, before: N = glint ? gloss.toVar() : null;
+      const lobes: N[] = glint ? [context.reflectedLight.directSpecular, ...(model.clearcoat ? [model.clearcoatSpecularDirect] : [])] : [], before = lobes.map((lobe) => lobe.toVar());
       lightsNode.setupDirectLight(builder, this, {
         lightDirection: (cameraViewMatrix as N).mul(vec4(to, 0)).xyz.normalize(),
         lightColor: colour.mul(tint).mul(through ? fade.mul(cut).mul(through) : fade.mul(cut)),
       });
       if (coat) model.clearcoat = true;
-      if (glint) {
-        const image: N = gloss.sub(before).toVar(), over: N = max(max(image.x, image.y), image.z).div(glint);
-        gloss.assign(before.add(image.div(over.mul(over).add(1).sqrt())));
-      }
+      lobes.forEach((lobe, i) => {
+        const image: N = lobe.sub(before[i]).toVar(), over: N = max(max(image.x, image.y), image.z).div(glint);
+        lobe.assign(before[i].add(image.div(over.mul(over).add(1).sqrt())));
+      });
       if (pool > 0) {
         const light: N = lampPool(up, normalWorld, tint).mul(this.beam.mul(pool));
         // (the pool is the lamp's own light, not light from around: the occlusion three.js lays on the sum of

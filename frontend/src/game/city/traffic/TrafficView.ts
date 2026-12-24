@@ -7,6 +7,7 @@ import {
 import { lightTransmission } from '../../render/atmosphere';
 import { citySky } from '../../render/cityLight';
 import { DRAW_ORDER } from '../../render/drawOrder';
+import { LAMP_GLINT } from '../../render/lampFieldNode';
 import { TRAFFIC_LAMP_GAIN, TRAFFIC_PARTS, loadTrafficModels, trafficModel, trafficShell, type TrafficModel } from '../../render/trafficModels';
 import { measureCar, shadeWeight, type ShadeBody, type ShadeBox } from '../../render/vehicleShade';
 import { CASTER_LAYER } from '../../render/viewLayers';
@@ -115,6 +116,7 @@ class NearMaterial extends Shell {
   constructor() {
     super({ side: THREE.DoubleSide, clearcoatRoughness: 0.06 });
     this.name = 'town-car';
+    this.userData.lampGlint = LAMP_GLINT;
     // finish: paint, glass or bright metal, the rest, lens; wheel: its middle, 1 = turns, 2 = turns and is steered
     const finish = data('carFinish'), wheel = data('carWheel');
     this.positionNode = Fn((builder: NodeBuilder) => {
@@ -149,6 +151,7 @@ class WrapMaterial extends Shell {
   constructor(shape: THREE.Texture, picture: THREE.Texture, rows: number) {
     super({ side: THREE.DoubleSide });
     this.name = 'town-car-far';
+    this.userData.lampGlint = LAMP_GLINT;
     const place: N = data('wrapAt'), which: N = int(kind.add(0.5)), row = (k: number): N => (textureLoad(shape, ivec2(int(place.x.add(0.5)), which.mul(2).add(k)) as N) as N).xyz;
     this.positionNode = Fn((builder: NodeBuilder) => {
       const p: N = row(0).toVar();

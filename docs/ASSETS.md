@@ -371,6 +371,7 @@ outside)
 | `trains.bin`, `trains.webp`, `trains-skin.webp` | the trains of 山手線, 埼京線, 中央線快速 and 総武線各駅停車, a few thousand triangles a car, one picture for all | `tools/traffic-trains.ts` |
 
 Each file knows the stamp of the models it was made from; a vitest fails when a model changed without it.
+The town's sound is synthesised while it plays (`src/game/audio/city.ts`): no recording, no file.
 
 The fonts these pictures were drawn with, all SIL OFL 1.1, from npm `@fontsource/*`, used for drawing only (no font
 file of these is shipped beyond the two the interface has anyway): Zen Kaku Gothic New, Shippori Mincho, Dela Gothic
