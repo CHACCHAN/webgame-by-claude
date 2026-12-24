@@ -249,9 +249,6 @@ MARK = [[(-17, 27), (-14, 18), (-3, 16), (2, 8), (-2, 0), (-7, -7), (-3, -14), (
 
 # ---------------------------------------------------------------------------------------------------- glass, pillars, roof
 
-ROOF_END = -0.6200                                                         # where the roof's skin ends and the engine's cover begins
-
-
 def screen_line(L):
     """the windscreen's opening, its left half: the middle of the upper edge → the pillar → the middle of the lower edge"""
     top = pk.snap(HO, mk.fair(np.vstack([G['WST'], [[0.0450, 1.2400, 0.2850], [0.0, 1.2400, 0.2800]]])[::-1], 0.05), n=6)
@@ -302,23 +299,36 @@ def screens(soup, L):
 
 
 def roof(soup, L):
-    """the pillars and the roof in one black skin from the windscreen to the engine's cover"""
+    """the pillars and the roof in one black skin from the windscreen to the engine's cover; three slots with red lights in it"""
+    import u9_tail as TL
     r = screen_line(L)
     top, side = r[1][0], r[2][0]
     wnt = pk.snap(HO, mk.fair(G['WNT'], 0.08), n=6)                          # pillar's foot → rear
-    rail = pk.snap(HO, mk.fair(np.vstack([wnt[-1:], [[0.5830, 1.1960, -0.3800], [0.5970, 1.1980, -0.5030]], G['BTU'][1:4:2]]), 0.06), n=6)
-    rail = rail[rail[:, 2] > ROOF_END - 0.004]
-    end = HO.seen(np.linspace(rail[-1, 0], 0, 50), np.full(50, ROOF_END), 'y', 1, far=1.6)
+    rail = pk.snap(HO, mk.fair(np.vstack([wnt[-1:], [[0.5830, 1.1960, -0.3800]], TL.buttress_edges()[0][:, :]]), 0.05), n=6)
+    end = pk.snap(HO, mk.fair(TL.COVER, 0.03), n=6)[::-1]                    # side → middle
     end[-1, 0] = 0.0
     corner_ = np.stack([side[-1], 0.5 * (side[-1] + wnt[0]) + [0, 0.002, 0], wnt[0]])
     loop = mk.ring((middle_of(end[-1], top[0]), None), (top, GAP), (side, GAP), (pk.snap(HO, corner_), REST), (np.vstack([wnt, rail[1:]]), K.HEM), (end, GAP))
     p = pk.panel(HO, Y, loop, h=0.09, tol=0.0006, bend=2.0, turn=24)
-    carbon(soup, p, 'roof')
+    put(soup, 'gloss_black', p, 'roof')
     # the thin bright line that runs along the windscreen's side and round its upper corner
     q = sk.resample(np.vstack([K.cut(top, lo=0.40), side[1:]]), 0.01)
     put(soup, 'trim_silver', fk.calm(fk.bead(HO, q, 0.0060, 0.0016, closed=False, sink=0.002), HO), 'seals')
-    for x, z in ((0.0400, -0.6000), (0.0820, -0.6600), (0.1240, -0.7200)):   # three slots lit red
-        pass
+    # the slots: a low scoop each, open to the rear, a red lamp in it
+    for x, z in ((0.0, -0.5900), (0.0700, -0.6050), (0.1400, -0.6200)):
+        a = HO.seen(np.array([x]), np.array([z]), 'y', 1, far=1.6)[0]
+        c = HO.seen(np.array([x]), np.array([z - 0.140]), 'y', 1, far=1.6)[0]
+        t = unit(c - a)
+        w, h = 0.0190, 0.0170
+        n = unit(np.cross(np.array([1.0, 0, 0]), t))
+        n = n if n[1] > 0 else -n
+        e = np.array([1.0, 0, 0])
+        rows = [np.array([a + t * 0.140 * k + e * u * w + n * (v * h * k ** 1.2 - 0.002) for u, v in ((-1, 0), (-0.92, 0.75), (-0.70, 1.0), (0.70, 1.0), (0.92, 0.75), (1, 0))]) for k in (0.0, 0.25, 0.5, 0.75, 1.0)]
+        g = fk.facing(pk.loft(np.array(rows), False, deg=40), (0, 1, 0))
+        f = a + t * 0.128 + n * 0.0060
+        q = np.array([f - e * w * 0.80 - n * 0.006, f + e * w * 0.80 - n * 0.006, f + e * w * 0.80 + n * 0.0050, f - e * w * 0.80 + n * 0.0050])
+        put(soup, 'gloss_black', g, 'roof', both=x > 0)
+        put(soup, 'lightstrip', fk.facing(pk.polygon(q), t), 'strip', both=x > 0)
 
 
 def side_line_of(q, body=HO):
@@ -329,34 +339,41 @@ BAR_REAR = [(0.6070, 1.1800, -0.4060), (0.6230, 1.1740, -0.4300), (0.7000, 1.080
 
 
 def side_glass(soup, L):
-    """the door's window, a glossy black panel behind it, the bright bars between and ahead of them"""
+    """the door's window, a glossy black panel behind it and a wedge ahead of it, bright bars between them"""
+    import u9_tail as TL
     inn = fk.sunk(HO, 0.0060)
     wnt = pk.snap(HO, mk.fair(G['WNT'], 0.08), n=6)
     belt = pk.snap(HO, mk.fair(G['BLT'], 0.09), n=6)
-    k = K.nearest(wnt, (None, None, -0.231))
-    topline = np.vstack([wnt, pk.snap(HO, mk.fair(np.vstack([wnt[-1:], [[0.5830, 1.1960, -0.3800], A['BTR']]]), 0.05), n=6)[1:]])
-    low = np.vstack([belt, pk.snap(HO, mk.fair(np.vstack([belt[-1:], A['DRB'], L['channel'][3::10]]), 0.05), n=4)[1:]])
-    prop = L['prop_low']                                                    # the buttress' front edge, roof → foot
-    ring = mk.ring((topline, HOLE), (prop - [0.004, 0, -0.004], HOLE), (low[::-1], HOLE))
+    prop = TL.buttress_edges()[1]                                           # the buttress' front edge, roof → foot
+    topline = np.vstack([wnt, pk.snap(HO, mk.fair(np.vstack([wnt[-1:], [[0.5830, 1.1960, -0.3800]], prop[:1]]), 0.05), n=6)[1:]])
+    foot = np.array([(0.7180, 0.9760, -0.5200), (0.7170, 0.9860, -0.6500), (0.7350, 0.9980, -0.8000), (0.7700, 1.0060, -0.9200)])
+    low = np.vstack([belt, mk.fair(np.vstack([belt[-1:], foot]), 0.05)[1:]])
+    ring = mk.ring((topline, HOLE), (prop, HOLE), (low[::-1], HOLE))
     C = fk.closed(ring)
-    bar = lambda y, d: np.interp(y, (0.94, 0.975, 1.080, 1.174, 1.20), (-0.325, -0.338, -0.380, -0.430, -0.445)) + d
-    frontbar = lambda y, d: np.interp(y, (0.840, 0.850, 1.074, 1.100), (0.7600, 0.7560, 0.6560, 0.6440)) + d
-    s = lambda Q: sk.ramp(0, 1, Q)
-    # the clear part: between the two bars, 14 mm in from the edges
+    y = lambda q: q[:, 1]
+    # the bars, up → down
+    rear = np.array([(0.6070, 1.1840, -0.4060), (0.6230, 1.1740, -0.4300), (0.7000, 1.0800, -0.3830), (0.7440, 0.9720, -0.3300)])
+    fore = np.array([(0.6900, 1.0800, 0.6550), (0.7640, 0.9640, 0.7050), (0.8330, 0.8500, 0.7600)])
+    bar = lambda v, d: np.interp(v, y(rear[::-1]), rear[::-1, 2]) + d
+    front = lambda v, d: np.interp(v, y(fore[::-1]), fore[::-1, 2]) + d
     c = fk.inset(HO, C, 0.0130)
-    glass = c[(c[:, 2] > bar(c[:, 1], 0.012)) & (c[:, 2] < frontbar(c[:, 1], -0.012))]
-    put(soup, 'glass', pk.panel(inn, X, fk.loop_of(pk.snap(inn, order(glass)), PANE), h=0.12, tol=0.0004, bend=2.0, turn=22, lmax=0.07), 'glass')
-    rear = c[c[:, 2] < bar(c[:, 1], -0.012)]
-    put(soup, 'gloss_black', pk.panel(inn, X, fk.loop_of(pk.snap(inn, order(rear)), PANE), h=0.12, tol=0.0004, bend=2.0, turn=22, lmax=0.07), 'seals')
-    fore = c[c[:, 2] > frontbar(c[:, 1], 0.012)]
-    put(soup, 'gloss_black', pk.panel(inn, X, fk.loop_of(pk.snap(inn, order(fore)), PANE), h=0.12, tol=0.0004, bend=2.0, turn=22, lmax=0.07), 'seals')
-    # the surround and the bars
+    piece = lambda q, mat, group: put(soup, mat, pk.panel(inn, X, fk.loop_of(pk.snap(inn, order(q)), PANE), h=0.12, tol=0.0004, bend=2.0, turn=22, lmax=0.07), group)
+    piece(c[(c[:, 2] > bar(y(c), 0.012)) & (c[:, 2] < front(y(c), -0.012))], 'glass', 'glass')
+    a, b = mk.even(wnt[wnt[:, 2] > 0.660], 24), mk.even(belt[belt[:, 2] > 0.755], 24)       # the wedge ahead of the front bar
+    w = np.array([a + (b - a) * k for k in np.linspace(0, 1, 5)]) - [0.0045, 0, 0]
+    put(soup, 'gloss_black', fk.facing(pk.loft(w, False, deg=60), (1, 0.3, 0)), 'seals')
+    # behind the rear bar: from the bar to the buttress' plate, a plain face
+    u, v = mk.even(rear, 24), mk.even(np.vstack([prop[:1], prop[1:]]), 24)
+    w = np.array([u + (v - u) * k for k in np.linspace(0, 1, 7)]) - [0.004, 0, 0]
+    put(soup, 'gloss_black', fk.facing(pk.loft(w, False, deg=60), (1, 0.3, 0)), 'seals')
     put(soup, 'frame_black', fk.band(HO, X, fk.inset(HO, C, 0.0004), fk.inset(HO, C, 0.0150), -0.0015), 'seals')
-    for f, lo, hi in ((bar, 0.945, 1.183), (frontbar, 0.858, 1.080)):
-        y = np.linspace(lo, hi, 24)
-        q = HO.seen(f(y, 0.0), y, 'x', 1, far=1.2)
+    for q, a, b in ((rear, 0.0, 1.0), (fore, 0.0, 1.0)):
+        q = pk.snap(HO, mk.even(q, 24), n=6)
+        q = q[~np.isnan(q).any(1)]
         put(soup, 'trim_silver', fk.calm(fk.bead(HO, q, 0.0200, 0.0020, closed=False, sink=0.008), HO), 'seals')
-    q = sk.resample(low[(low[:, 2] < 0.98) & (low[:, 2] > -0.42)], 0.02)
+    # the moulding along the belt
+    q = mk.fair(L['belt'], 0.05)
+    q = sk.resample(q[q[:, 2] < 0.98], 0.02)
     put(soup, 'trim_silver', fk.calm(fk.bead(B, q + [0, -0.004, 0], 0.0070, 0.0020, closed=False, sink=0.004), B), 'seals')
 
 
@@ -386,14 +403,12 @@ def flank(soup, L):
         rows = [q - n * 0.004 + [0, 0.0006, 0], q + n * 0.0034, q + n * 0.0040 - [0, 0.0024, 0], low + n * 0.0040 + [0, 0.0024, 0], low + n * 0.0032, low - n * 0.004]
         carbon(soup, fk.facing(pk.loft(np.array(rows), False, deg=40), (1, 0, 0)), 'flank')
         put(soup, 'trim_silver', fk.calm(fk.bead(B, q + [0, 0.0018, 0], 0.0050, 0.0044, closed=False, sink=0.003), B), 'flank')
-    # the plate before the rear wheel
-    o = np.vstack([L['plate'], aside([(-1.0344, 0.2770), (-1.0108, 0.1638)])])
-    o = o[~np.isnan(o).any(1)]
-    lowz = np.linspace(-1.0, -0.56, 12)
-    o = np.vstack([o, np.stack([np.interp(lowz, (-1.01, -0.56), (0.985, 0.995)), np.interp(lowz, (-1.01, -0.56), (0.1640, 0.1690)), lowz], 1)])
-    m = o[:, 0].mean()
-    flat = np.stack([0.4 * o[:, 0] + 0.6 * np.interp(o[:, 2], (-1.05, -0.55), (0.990, 1.004)) + 0.0100, o[:, 1], o[:, 2]], 1)
-    carbon(soup, fk.facing(pk.slab(flat, np.array([-0.0220, 0, 0]), 0.0025), (1, 0, 0)), 'flank')
+    # the plate before the rear wheel, 1 cm proud of the sill, its upper edge light
+    zy = np.array([(-0.5542, 0.1733), (-0.6202, 0.1872), (-0.6729, 0.2076), (-0.7386, 0.2480), (-0.8043, 0.2884), (-0.8700, 0.3209), (-0.9624, 0.3282), (-1.0417, 0.3302), (-1.0344, 0.2770), (-1.0108, 0.1638), (-0.7800, 0.1610)])
+    o = fk.dense(sk.rounded(zy, 0.006, 3), 0.014)
+    x = np.interp(o[:, 0], (-1.05, -0.55), (1.0000, 1.0120))
+    v = np.stack([x, o[:, 1], o[:, 0]], 1)
+    carbon(soup, fk.facing(pk.slab(v, np.array([-0.0260, 0, 0]), 0.0030), (1, 0, 0)), 'flank')
 
 
 def duct(soup, L):

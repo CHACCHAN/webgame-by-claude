@@ -53,8 +53,8 @@ class Skin:
 
     reach = 0.110
 
-    def __init__(self, V, T, uv, folds=(), N=None, bvh=None):
-        self.V, self.T, self.Q, self.folds = V, T, uv, tuple(folds)
+    def __init__(self, V, T, uv, folds=(), N=None, bvh=None, deep=0.0):
+        self.V, self.T, self.Q, self.folds, self.deep = V, T, uv, tuple(folds), deep
         if N is None:
             N = vertex_normals(V, T)
             N[np.abs(V[:, 0]) < 1e-6, 0] = 0.0
@@ -67,7 +67,11 @@ class Skin:
 
     def with_folds(self, *folds):
         """the same sheet with other small shapes on it"""
-        return Skin(self.V, self.T, self.Q, folds, self.N, self.bvh)
+        return Skin(self.V, self.T, self.Q, folds, self.N, self.bvh, self.deep)
+
+    def sunk(self, d):
+        """the same sheet `d` metres further in (fitkit.sunk asks for it)"""
+        return Skin(self.V, self.T, self.Q, self.folds, self.N, self.bvh, self.deep + d)
 
     # ------------------------------------------------------------------------------------------------ the body
 
@@ -108,7 +112,7 @@ class Skin:
     def __call__(self, P):
         q, _, bad = self._flat(P)
         X, n, h = self._at(*self._near(q))
-        f = dot(q - X, n) - h - self.rise(q)
+        f = dot(q - X, n) - h - self.rise(q) + self.deep
         f[bad] = np.nan
         return f.reshape(np.shape(P)[:-1])
 
@@ -179,6 +183,39 @@ class Skin:
         X = np.einsum('ij,ijk->ik', b, self.V[t])
         n = unit(np.einsum('ij,ijk->ik', np.clip(b, 0, 1), self.N[t]))
         return (X + n * UP).reshape(np.shape(Q)[:-1] + (3,)), (-n).reshape(np.shape(Q)[:-1] + (3,))
+
+
+# ---------------------------------------------------------------------------------------------------- small sheets out of lines
+
+def even(P, n):
+    """n points at even steps along a line, its ends kept"""
+    P = np.asarray(P, float)
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+    q = np.linspace(0, s[-1], n)
+    return np.stack([np.interp(q, s, P[:, k]) for k in range(P.shape[1])], 1)
+
+
+def patch(top, bottom, left, right, n=40, m=24):
+    """a grid (m × n × 3) between four lines (Coons): top and bottom run left → right, left and right run top → bottom; the corners are taken as they meet"""
+    a, b, c, d = even(top, n), even(bottom, n), even(left, m), even(right, m)
+    u, v = np.linspace(0, 1, n)[None, :, None], np.linspace(0, 1, m)[:, None, None]
+    flat = (1 - v) * ((1 - u) * a[0] + u * a[-1]) + v * ((1 - u) * b[0] + u * b[-1])
+    return (1 - v) * a[None] + v * b[None] + (1 - u) * c[:, None] + u * d[:, None] - flat
+
+
+def woven(X, out):
+    """a grid of places (m × n × 3) as a sheet that looks towards `out`; its flat map has the grid's own mean lengths"""
+    X = np.asarray(X, float)
+    m, n = X.shape[:2]
+    u = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(X, axis=1), axis=2).mean(0))])
+    v = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(X, axis=0), axis=2).mean(1))])
+    i = np.arange(m * n).reshape(m, n)
+    a, b, c, d = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
+    T = np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)])
+    V = X.reshape(-1, 3)
+    if (np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]) @ np.asarray(out, float)).sum() < 0:
+        T = T[:, ::-1]
+    return Skin(V, T, np.stack(np.broadcast_arrays(u[None], v[:, None]), -1).reshape(-1, 2))
 
 
 # ---------------------------------------------------------------------------------------------------- outlines out of lines

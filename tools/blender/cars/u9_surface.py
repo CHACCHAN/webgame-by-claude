@@ -4,8 +4,8 @@ together (cameras, lines and wheels at once); a sheet without needless bends was
 kept; the result is `fitdata/u9/skin.npz` and `lines.json`). The published figures (length 4,966, width 2,029, height 1,295,
 wheelbase 2,900 mm) hold the scale. docs/ASSETS.md lists the sources.
 
-BASE carries all that is painted below the glass, HOUSE windscreen, roof, side windows and engine cover. What is finer than the
-sheets' triangles is laid on them as folds: the steps in the bonnet (BONNET), the pocket beside it (FENDER), the panel let into
+BASE carries all that is painted below the glass, HOUSE windscreen, roof, side windows and engine cover, DECK the tail's deck out to its
+sharp trailing edge (a third sheet, through that edge and the split; it joins BASE along DECK_CUT). What is finer than the sheets' triangles is laid on them as folds: the steps in the bonnet (BONNET), the pocket beside it (FENDER), the panel let into
 the door (DOOR).
 
 Frame: the game's car frame, origin on the ground between the axles, +x the car's left, +z ahead.
@@ -24,11 +24,14 @@ WHEELBASE, TRACK, R_TYRE, AXLE = 2.900, 1.720, 0.360, 1.450
 _d = json.load(open(os.path.join(DATA, 'lines.json')))
 LINE = {k: np.array(v, float) for k, v in _d['lines'].items()}
 AT = {k: np.array(v, float) for k, v in _d['points'].items()}
-BASE, HOUSE = mk.load(os.path.join(DATA, 'skin.npz'), 'body', 'house')
+BASE, HOUSE, DECK = mk.load(os.path.join(DATA, 'skin.npz'), 'body', 'house', 'deck')
 
 # the door's lower edge = the front and upper edge of the black blade behind it (side view: z, y), rear top → front
 BLADE = np.array([(-0.2850, 0.6900), (-0.2777, 0.6792), (-0.1945, 0.5919), (-0.1154, 0.4972), (-0.0360, 0.4084), (0.0306, 0.3575), (0.1376, 0.3287), (0.3374, 0.2970), (0.6041, 0.2609), (0.8173, 0.2236),
                   (0.9497, 0.2144), (1.0900, 0.2080)])
+
+
+DECK_CUT = np.array([(0.8890, -1.8650), (0.8400, -1.8250), (0.7600, -1.7850), (0.6600, -1.7600), (0.5600, -1.7450)])       # (x, z), outer end → the engine cover
 
 
 def smooth(t):

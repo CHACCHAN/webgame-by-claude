@@ -15,7 +15,7 @@ from skinkit import ARCH, DOOR, FINE, GAP, HEM, REST
 
 seamed = pk.beside
 
-B, HO = S.BASE, S.HOUSE
+B, HO, D = S.BASE, S.HOUSE, S.DECK
 A, G = S.AT, S.LINE
 WALL = raw(0.0040, 0.0550, 0.0016, to=(0.0, -1.0, 0.0))                     # the bonnet's side where it stands over the hollow
 LAMP = raw(0.0030, 0.0140)                                                 # the paint's edge round a lamp
@@ -74,16 +74,22 @@ def lines():
     L['quarter_low'] = s([(-0.8490, 0.3140), (-0.9000, 0.3240), (-0.9700, 0.3330), (-1.0480, 0.3380)])           # … → the arch
     L['strip_r'] = on(np.vstack([G['STQ'], A['SQT']]), w=0.05)                                                  # arch → lamp
     L['tail_end'] = on(G['TLO'], w=0.03)                                                                       # the deck's corner → the strip
-    d = on(G['DKE'][:-1], w=0.08)
+    d = on(np.vstack([G['DKE'][:-1], [[0.0, 0.9660, -2.3350]]]), D, w=0.08)
+    d[-1, 0] = 0.0
     k = K.nearest(d, (0.6650, None, None))
-    L['deck_edge_q'], L['deck_edge'] = d[:k + 1], np.vstack([d[k:], [[0.0, 0.9660, -2.3350]]])                  # outer corner → the split → middle
-    L['deck_side'] = on(np.vstack([d[k:k + 1], G['HTC'][1:]]), w=0.02)                                          # trailing edge → the engine cover's corner
-    e = on(G['ENG'], w=0.05)
-    k = K.nearest(e, (0.5410, None, -1.8500))
-    L['engine_q'], L['engine_r'] = e[:k + 1], np.vstack([e[k:-1], [[0.0, 0.9780, -2.0860]]])                     # buttress' foot → corner → middle
-    L['prop_up'] = on(np.vstack([G['BTU'], L['engine_q'][:1]]), w=0.10)                                         # the buttress' upper edge: the roof's corner → its foot
-    L['prop_low'] = on(G['BTD'], w=0.08)                                                                       # its front edge: the roof's corner → its foot
-    L['channel'] = on(np.vstack([A['DRB'], [0.7220, 0.9930, -0.5400], G['CVL'][2:], L['prop_low'][-1:]]), w=0.05)        # under the quarter window and the channel behind it: the belt's end → the buttress' foot
+    L['deck_edge_q'], L['deck_edge'] = d[:k + 1], d[k:]                                                         # outer corner → the split → middle
+    L['deck_side'] = on(np.vstack([d[k:k + 1], G['HTC'][1:]]), D, w=0.02)                                       # trailing edge → the engine cover's corner
+    e = on(np.vstack([G['ENG'][:-1], [[0.0, 0.9780, -2.0860]]]), w=0.05)
+    i, k = K.nearest(e, (0.5650, None, -1.7450)), K.nearest(e, (0.5410, None, -1.8500))
+    f = pk.snap(D, e[i:], n=6)
+    f[-1, 0] = 0.0
+    L['engine_q'], L['engine_c'], L['engine_r'] = e[:i + 1], f[:k - i + 1], f[k - i:]                            # the buttress' foot → where the deck's sheet begins → the split → middle
+    c = sk.resample(S.DECK_CUT, 0.006)
+    L['deck_cut'] = B.seen(c[:, 0], c[:, 1], 'y', 1, far=1.6)                                                   # across the haunch: outer end → the engine cover
+    L['deck_under'] = B.seen(c[:, 0], c[:, 1] - 0.010, 'y', 1, far=1.6)
+    # the shoulder's inner edge, hidden under the window, the buttress' plate and the engine cover's frame: the belt's end → the deck
+    c = mk.fair(np.array([(A['DRB'][0], A['DRB'][2]), (0.7160, -0.5500), (0.7050, -0.7500), (0.6900, -0.9000), (0.6550, -1.0400), (0.6100, -1.1500), (0.5760, -1.2800), (0.5700, -1.4000), (0.5850, -1.5500), (0.6070, -1.6340)]), 0.05)
+    L['shoulder'] = np.vstack([B.seen(c[:-1, 0], c[:-1, 1], 'y', 1, far=1.6), L['engine_q'][:1]])
     L['flap'] = pk.snap(B, mk.fair(G['FLP'], 0.03, closed=True), n=6)
     L['stern_low'] = on(G['WDL'], w=0.05)                                                                      # arch → inner end
     L['stern_end'] = on(np.stack([L['stern_low'][-1], 0.5 * (A['WIL'] + A['WIU']), A['WIU']]))
@@ -156,12 +162,18 @@ def corner(L):
 
 
 def quarter(L):
-    """from the door to the lamps, with the buttress that comes down from the roof's corner"""
+    """the shoulder and the haunch, from the door to the lamps"""
     top = int(np.argmax(L['arch_r'][:, 1]))
     front, rear = L['arch_r'][:top + 1], K.cut(L['arch_r'][top:], lo=0.70, axis=1)
     loop = mk.ring((L['door_rear'], DOOR), (K.cut(L['strip_f'], -0.560, -0.434, 2), CUT), (L['quarter_front'], ROLL), (L['quarter_low'], HEM), (np.vstack([front, rear]), ARCH), (L['strip_r'], REST), (L['tail_end'], ROLL),
-                   (L['deck_edge_q'], ROLL), (L['deck_side'], GAP), (L['engine_q'], ROLL), (L['prop_up'], REST), (L['prop_low'], ROLL), (L['channel'], ROLL))
+                   (L['deck_under'], CUT), (L['engine_q'], ROLL), (L['shoulder'], ROLL))
     return pk.panel(B, B, loop, [[(L['flap'], K.FLUSH)]])
+
+
+def haunch(L):
+    """the quarter's rear end on the deck's sheet: it lies on the last centimetre of `quarter`"""
+    loop = mk.ring((L['deck_cut'], CUT), (L['engine_c'], ROLL), (L['deck_side'], GAP), (L['deck_edge_q'], ROLL))
+    return pk.panel(D, D, loop)
 
 
 def flap(L):
@@ -190,8 +202,8 @@ def wedge(L):
 
 
 def deck(L):
-    loop = mk.ring((middle(L['engine_r'][-1], L['deck_edge'][-1], B, 'y'), CUT), (L['deck_edge'], ROLL), (L['deck_side'], GAP), (L['engine_r'], ROLL))
-    return pk.panel(B, B, loop)
+    loop = mk.ring((middle(L['engine_r'][-1], L['deck_edge'][-1], D, 'y'), CUT), (L['deck_edge'], ROLL), (L['deck_side'], GAP), (L['engine_r'], ROLL))
+    return pk.panel(D, D, loop)
 
 
 def fin(L):
@@ -233,5 +245,5 @@ def skin_of(f):
     return lambda soup, L: K.skinned(soup, f(L), f.__name__)
 
 
-PARTS = {f.__name__: skin_of(f) for f in (bonnet, fender, nose, door, corner, quarter, flap, stern, deck, fin)}
+PARTS = {f.__name__: skin_of(f) for f in (bonnet, fender, nose, door, corner, quarter, haunch, flap, stern, deck, fin)}
 PARTS['wedge'] = lambda soup, L: K.put(soup, 'paint', wedge(L), 'stern')
