@@ -360,11 +360,9 @@ class Stage:
                 if tube not in shape['tubes'] or slot == 'hand_l' and side < 0 or slot == 'hand_r' and side > 0:
                     continue
                 l = shape['tubes'][tube]['levels'][level]
-                # (a bag hangs in the right hand, a telephone lies in the left)
-                flip = -1 if slot == 'bag' and (l['cls'] == 1).all() else side
-                P, N = self.poser.place(bones, l, flip)
+                P, N = self.poser.place(bones, l, side)
                 tri = grid(tube, level)
-                if outwards(shape['tubes'][tube]['levels'][level], tri) * flip < 0:
+                if outwards(shape['tubes'][tube]['levels'][level], tri) * side < 0:
                     tri = tri[:, ::-1]
                 a, b, d = P[tri[:, 0]], P[tri[:, 1]], P[tri[:, 2]]
                 tri = tri[np.linalg.norm(np.cross(b - a, d - a), axis=1) > 1e-10]

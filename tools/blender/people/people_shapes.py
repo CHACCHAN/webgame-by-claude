@@ -17,8 +17,8 @@ import people_walk as W  # noqa: E402
 from people_fit import SPLIT, TUBES, Cover, Skin, blur, unit  # noqa: E402
 
 SOLE = B.SOLE
-#: what moves a vertex: the body's bones, an arm's (relative to the chest), the head's (relative to the chest); 31 = the chest itself
-CLASS = {'body': 0, 'arm': 1, 'head': 3}
+#: what moves a vertex: the body's bones, an arm's (relative to the chest; the left one's, of which the right one is the mirror image), the head's (relative to the chest); 31 = the chest itself
+CLASS = {'body': 0, 'arm': 1, 'right arm': 2, 'head': 3}
 BONE = {n: i for i, n in enumerate(W.BODY)}
 UPPER, FORE, HAND, HANG, NECK, HEAD, CHEST = 0, 1, 2, 3, 0, 1, 31
 step = K.step
@@ -1310,8 +1310,9 @@ def grip(sex):
 def bag(name):
     sex, kind = name.split(':')
     j = B.JOINTS[sex]
-    g = grip(sex)[0]
-    hang = rigid('arm', HANG)
+    # (what is carried hangs in the right hand)
+    g = grip(sex)[0] * (-1, 1, 1)
+    hang = rigid('right arm', HANG)
     if kind == 'briefcase':
         mid = g + (0, -.075 - .140, 0)
 

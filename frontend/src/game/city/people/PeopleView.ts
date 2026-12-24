@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type NodeBuilder } from 'three/webgpu';
 import {
-  Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, log2, max, min, mix, mod, normalLocal, normalView, normalViewGeometry, normalize, positionGeometry, positionPrevious,
+  Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, log2, max, min, mix, mod, normalLocal, normalView, normalViewGeometry, normalize, output, positionGeometry, positionPrevious,
   positionView, positionViewDirection, sign, sin, smoothstep, step, texture, textureLoad, uniform, varying, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl';
 import { asset } from '../../../files';
+import { spare } from '../../render/ambientOcclusion';
 import { lightTransmission } from '../../render/atmosphere';
 import { citySky } from '../../render/cityLight';
 import { DRAW_ORDER } from '../../render/drawOrder';
@@ -194,7 +195,7 @@ function levelGeometry({ vertices, index }: Figures['levels'][number]) {
   return g;
 }
 
-const THING = 10, BAG = 8;
+const THING = 10;
 
 /** what a vertex is, before anything is bent: read once, first thing in the vertex stage */
 function vertex(fig: Figure) {
@@ -204,8 +205,8 @@ function vertex(fig: Figure) {
   const shape: N = mix(floor(a.w.mul(255).add(0.5)), floor(is.x.div(1024)), step(THING - 0.5, slot)).toVar();
   const i: N = v.x.add(shape.mul(v.y)).mul(2).toVar(), one: N = fig.texel(i.add(0.5)).toVar(), two: N = fig.texel(i.add(1.5)).toVar();
   const cls: N = floor(one.w.div(32768)).toVar(), bits: N = one.w.sub(cls.mul(32768)).toVar(), b2: N = floor(bits.div(1024)).toVar(), b1: N = floor(bits.sub(b2.mul(1024)).div(32)).toVar(), b0: N = bits.sub(b2.mul(1024)).sub(b1.mul(32));
-  // the right side is the left one's mirror image; a bag hangs in the right hand
-  const arm: N = step(abs(cls.sub(1)), 0.5), mirrored: N = max(step(v.w, 0), step(abs(slot.sub(BAG)), 0.5).mul(arm)).toVar(), flip: N = float(1).sub(mirrored.mul(2)).toVar();
+  // the right side is the left one's mirror image
+  const arm: N = step(abs(cls.sub(1)), 0.5), mirrored: N = step(v.w, 0).toVar(), flip: N = float(1).sub(mirrored.mul(2)).toVar();
   const legs: N = step(cls, 0.5).mul(mirrored), other = (b: N): N => b.add(step(2.5, b).mul(step(b, 6.5)).mul(4).mul(legs));
   const bones: N = vec3(other(b0), other(b1), other(b2)).toVar(), shares: N = vec3(two.z, two.w, max(float(1).sub(two.z).sub(two.w), 0)).toVar();
   const y: N = float(1).sub(abs(two.x)).sub(abs(two.y)).toVar(), back: N = step(y, 0).toVar();
@@ -281,6 +282,8 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     // colour. The edge is as soft as a pixel where frames are gathered over time, else it is cut.
     const lo: N = vary(is.w), hi: N = vary(more.w), d: N = grain(), ends: N = kind(CLOTH.hair).mul(ink.x);
     this.maskNode = d.greaterThanEqual(lo).and(d.lessThan(hi)).and(ends.lessThan(d.mul(0.5).add(0.25))) as never;
+    // (a face has its hollows painted on: the picture's occlusion would stand on it in blotches)
+    this.outputNode = vec4(output.rgb, spare(kind(CLOTH.skin))) as never;
   }
 }
 
