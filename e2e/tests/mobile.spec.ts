@@ -160,3 +160,25 @@ test('phone: what an online race in a tank writes on the screen keeps clear of t
   });
   expect(over).toEqual([]);
 });
+
+test('phone: the photo mode fits a low screen', async ({ page }) => {
+  await prepare(page);
+  await page.goto('/');
+  await waitForTitle(page);
+  await page.evaluate(() => {
+    const w = window as any;
+    w.__app.setState({ mode: 'time_attack', carId: 'hayate', carColor: null });
+    w.__game.startRace({ mode: 'time_attack', carId: 'hayate' });
+    w.__app.setState({ screen: 'race' });
+  });
+  await page.waitForFunction(() => (window as any).__game.phase === 'racing', null, { timeout: 120_000 });
+  await page.locator('.tc-btn[aria-label="pause"]').click();
+  await page.locator('.pause li', { hasText: 'フォトモード' }).click();
+  await expect(page.locator('.ph-panel')).toBeVisible({ timeout: 60_000 });
+  // (a small phone with the browser's bar over the page)
+  await page.setViewportSize({ width: 667, height: 331 });
+  await page.waitForTimeout(500);
+  const list = (await page.locator('.ph-panel').boundingBox())!;
+  expect(list.y).toBeGreaterThanOrEqual(0);
+  expect(list.y + list.height).toBeLessThanOrEqual(331);
+});

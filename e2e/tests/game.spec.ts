@@ -266,6 +266,8 @@ test('rival battle starts with an AI opponent and can be paused', async ({ page 
   await expect(page.locator('.pause-title')).toBeHidden();
   const first = await view();
   expect(first).toMatchObject({ mm: 50, paused: true });
+  // (what the mouse and the keys do stands inside the list's frame)
+  expect(await page.locator('.ph-hints').evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.ph-rows li').first()).toContainText('70 mm');
   await expect.poll(async () => (await view()).fov, { timeout: 60_000 }).toBeLessThan(first.fov - 4);
