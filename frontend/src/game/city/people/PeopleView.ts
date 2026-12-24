@@ -43,6 +43,8 @@ const THROWN = 4;
  * to); his place a frame ago; how far the phases went since then, how far the head is turned, where the grain ends */
 const ROOM = 24;
 const RECORD = ['manAt', 'manIs', 'manDo', 'manArms', 'manWas', 'manMore'];
+/** how bright a lamp's image is at most on cloth, skin and hair (a point light's highlight stood on the locks like splinters of glass) */
+const SHEEN = 0.3;
 /** live numbers for a probe: how bright a telephone is and the face over it; how dark it is under the feet */
 export const PEOPLE = { screen: 0.9, face: 0.05, under: 0.62, hollow: 0.65 };
 
@@ -217,7 +219,7 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     super({ metalness: 0, roughness: 0.85 });
     this.name = 'town-people';
     this.userData.lampBeam = 1;
-    this.userData.lampGlint = LAMP_GLINT;
+    this.userData.lampGlint = SHEEN;
     const { atlas } = fig.f;
     // what the vertex stage hands on: three colours (linear) with the roughness, the cloth and the light of a telephone;
     // the place in the pictures; the place on the body at rest

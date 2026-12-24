@@ -115,7 +115,7 @@ export function makeLook(i: number): Look {
     : of<string>(old ? [['perm', 4.5], ['bob', 3], ['bun', 1], ['medium', 1]] : kind === office ? [['tied', 3], ['medium', 3.4], ['bob', 2.4], ['long', 2.4], ['bun', 1]] : [['long', 4], ['medium', 3], ['bob', 2.6], ['tied', 1.6], ['bun', 1.2], ['beanie', kind === out ? 0.2 : 0.6], ['perm', 0.4]]);
   const hat = of(DARK), tie = of(DARK);
   // (where its second colour would be a head of hair ends: `PeopleView.ts` leaves that out; the third is a hat or a hair tie)
-  put('hair', cut, hair, hair, cut === 'cap' || cut === 'beanie' ? hat : tie, 0.46, CLOTH.hair);
+  put('hair', cut, hair, hair, cut === 'cap' || cut === 'beanie' ? hat : tie, 0.56, CLOTH.hair);
 
   // ---- what is worn above
   const loose = kind !== office && kind !== rider;
