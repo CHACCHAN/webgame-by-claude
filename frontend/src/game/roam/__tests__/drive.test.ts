@@ -9,8 +9,10 @@ import { fakePlaces, fakeRoads } from './fakeTown';
 
 vi.mock('../Gates', async () => {
   const { Group } = await import('three');
-  return { Gates: class { group = new Group(); bare() {} light() {} set() {} update() {} dispose() {} } };
+  return { Gates: class { group = new Group(); bare() {} light() {} set() {} update() {} dispose() { marks.freed++; } } };
 });
+/** a battle's marks: their compile while one is out, how many were freed */
+const marks = vi.hoisted(() => ({ compile: null as Promise<void> | null, freed: 0 }));
 beforeEach(() => void vi.useFakeTimers({ toFake: ['performance'] }));
 afterEach(() => void vi.useRealTimers());
 
@@ -26,7 +28,7 @@ function start(x: number, z: number, ground: (x: number, z: number) => boolean =
       physics: { heightAt, surface: heightAt, kindAt: () => 0, townAt: () => 0, world: { intersectionWithShape: (p: THREE.Vector3) => (house(p.x, p.z) ? {} : null) } }, stream: { progress: (px: number, pz: number) => [!ground(px, pz) && coming() ? 1 : 0, 1] },
     },
     root: new THREE.Group(), camera: new THREE.PerspectiveCamera(), track: {}, shadows: false, detail: 0,
-    audio: () => null, car: () => ({ sim, visual: { flash() {} }, input: {} }), compile: () => null, rideHeight: () => 0, lamps: () => 1, night: () => 1,
+    audio: () => null, car: () => ({ sim, visual: { flash() {} }, input: {} }), compile: () => marks.compile, rideHeight: () => 0, lamps: () => 1, night: () => 1,
     time: () => 'night', setTime() {}, timeScale: () => 1, serverNow: () => 0, toLocal: (ms: number) => ms, music() {},
     place(px: number, pz: number) {
       placed.push([px, pz]);
@@ -160,5 +162,22 @@ describe('back onto the road', () => {
     expect(await there).toBe(false);
     expect(drive.holding).toBe(false);
     expect(placed.at(-1)).toEqual([950, 797]);
+  });
+});
+
+describe('the end of a stay', () => {
+  it('frees the marks of a battle only once their compile is over, however soon one leaves', async () => {
+    let over!: () => void;
+    marks.compile = new Promise<void>((r) => (over = r));
+    marks.freed = 0;
+    const { drive } = start(300, 402), turn = () => new Promise<void>((r) => setImmediate(r));
+    drive.dispose();
+    await turn();
+    // (three.js would take their geometry up again, and nothing would free it)
+    expect(marks.freed).toBe(0);
+    over();
+    marks.compile = null;
+    await turn();
+    expect(marks.freed).toBe(1);
   });
 });

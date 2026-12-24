@@ -115,6 +115,8 @@ export class RoamDrive {
   readonly hud: RoamHud = emptyHud();
   readonly peers: RoamPeers;
   readonly gates: Gates;
+  /** their shaders are there, or nobody wants them any more */
+  private readonly made: Promise<void>;
   /** a menu lies over the picture: the vehicle rolls to a stop by itself */
   handsOff = false;
   /** whether somebody takes requests (their own setting: the server's list) */
@@ -167,7 +169,7 @@ export class RoamDrive {
     };
     this.gates.light(stage.night());
     this.gates.bare(true);
-    void (stage.compile(box, () => this.over) ?? Promise.resolve()).catch(() => undefined).then(settled);
+    this.made = (stage.compile(box, () => this.over) ?? Promise.resolve()).catch(() => undefined).then(settled);
     this.hud.waypoint = memory.waypoint;
     this.pathSeq++;
   }
@@ -750,6 +752,8 @@ export class RoamDrive {
     this.cuts = [];
     this.connect(null);
     this.peers.dispose();
-    this.gates.dispose();
+    this.gates.group.removeFromParent();
+    // (never under their compile: it would hand them to the renderer again, and nobody would free them)
+    void this.made.then(() => this.gates.dispose());
   }
 }
