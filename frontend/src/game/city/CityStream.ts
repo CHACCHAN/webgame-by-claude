@@ -137,8 +137,8 @@ export class CityStream {
   onFar: ((name: string, x: number, z: number, things: Float32Array) => void) | null = null;
   onFarDrop: ((name: string) => void) | null = null;
 
-  constructor(readonly index: CityIndex & { stamp: string }, base: string, life: number[], readonly materials: CityMaterials, readonly reach: Reach, private readonly shadows: boolean, planted: boolean) {
-    this.hello = { job: 'hello', base, stamp: index.stamp, life, boards: { ...boardsOf(index), marks: landmarksOf(base) }, key: [0, 1, 0], depths: shadows, planted };
+  constructor(readonly index: CityIndex & { stamp: string }, base: string, life: number[], readonly materials: CityMaterials, readonly reach: Reach, private readonly shadows: boolean, planted: boolean, strewn = false) {
+    this.hello = { job: 'hello', base, stamp: index.stamp, life, boards: { ...boardsOf(index), marks: landmarksOf(base) }, key: [0, 1, 0], depths: shadows, planted, strewn };
     this.group.name = 'city';
     const none = new Wires();
     none.line([[0, 0, 0], [0, 0, 0]], WIRE);

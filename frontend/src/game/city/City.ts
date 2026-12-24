@@ -22,6 +22,8 @@ import { WIRE } from './mesh';
 import { cityPictures, type CityPictures } from './pictures';
 import { SignalLamps } from './SignalLamps';
 import { SHEEN, farGroundMaterial, groundMaterial, solidMaterial } from './surfaces';
+import { Things } from './things/Things';
+import type { ThingFiles } from './things/shapes';
 import { lifeOf } from './towns';
 import { TownLife } from './traffic/TownLife';
 import { CityTrees } from './trees';
@@ -71,6 +73,8 @@ export interface CityQuality {
   shadows: boolean;
   reach: Reach;
   vegetation: VegetationQuality;
+  /** the small loose things of the streets (`things/`); none: the streets stay bare */
+  things?: ThingFiles | null;
 }
 
 /**
@@ -101,6 +105,8 @@ export class City {
   readonly light: CityLight;
   /** null while they are not open to players (`release.ts` `citytrees`) */
   readonly trees: CityTrees | null;
+  /** null at quality low, and while they are not open to players (`release.ts` `citythings`) */
+  readonly things: Things | null;
   readonly visions: Visions;
   /** the traffic */
   readonly life: TownLife;
@@ -136,15 +142,16 @@ export class City {
       farGround: farGroundMaterial(), farWalls: facadeMaterial({ near: false }), farSolids: solidMaterial(),
     };
     this.materials = Object.values(M);
-    this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows, planted);
+    this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows, planted, !!quality.things);
     this.physics = new CityPhysics(track, this.stream);
     this.lamps = new CityLamps(this.stream, detail > 1 ? TOWN_LAMPS : FIELD_LAMPS);
     lights.farShade.leave();
     this.light = new CityLight(lights.atlas);
     this.lamps.reset();
     this.trees = planted ? new CityTrees(quality.vegetation, lights, quality.reach.near) : null;
-    this.stream.onNear = (t) => (this.physics.add(t), this.trees?.add(t), this.lamps.changed(), this.roofed());
-    this.stream.onDrop = (t) => (this.physics.remove(t), this.trees?.remove(t), this.lamps.changed(), this.light.drop(t), this.roofed());
+    this.things = quality.things ? new Things(quality.things, { ...quality, lamps: lights.lamps }) : null;
+    this.stream.onNear = (t) => (this.physics.add(t), this.trees?.add(t), this.things?.add(t), this.lamps.changed(), this.roofed());
+    this.stream.onDrop = (t) => (this.physics.remove(t), this.trees?.remove(t), this.things?.remove(t), this.lamps.changed(), this.light.drop(t), this.roofed());
     this.stream.onShade = (t) => this.light.ground(t);
     this.stream.onFar = (name, x, z, things) => this.trees?.addFar(name, x, z, things);
     this.stream.onFarDrop = (name) => this.trees?.removeFar(name);
@@ -154,11 +161,13 @@ export class City {
     this.terrain = { near: grid, far: grid, landform, heightAt: (x, z) => this.heightAt(x, z), roadDistAt: () => 1e6 };
 
     this.life = new TownLife(files, this.physics, (x, z) => farHeight(far, x, z), quality, () => this.clock());
+    this.life.onParked = (stands) => this.things?.parked(stands);
 
     const group = new THREE.Group();
     group.name = 'city-world';
     group.add(this.stream.group, this.far.group, this.life.group);
     if (this.trees) group.add(this.trees.group);
+    if (this.things) group.add(this.things.group);
     this.visions = new Visions(landmarksOf(files.base), files.pictures.visions);
     if (this.visions.mesh) group.add(this.visions.mesh);
     // (in the reflections of the shown car the tiles come and go with the distance, `CityStream`; the skyline and the
@@ -267,6 +276,7 @@ export class City {
     this.visions.update(now);
     this.settle(eye, A_FRAME);
     this.life.update(time, eye, camera);
+    this.things?.update(time, eye, camera);
     if (this.trees) {
       vegetationFrame(time, eye);
       this.trees.update(eye, camera);
@@ -315,6 +325,7 @@ export class City {
     const on = p.lampsOn, F = FACADE;
     this.stream.key([key.x, key.y, key.z]);
     this.life.dress(p);
+    this.things?.dress(p);
     cityLight.on = 1;
     cityLight.glow = p.night ? 3.2 : 0.5;
     // (walls send back four tenths of the sun, a little warmer; the moon's would not be seen)
@@ -343,6 +354,7 @@ export class City {
   dispose() {
     cityLight.on = 0;
     this.life.dispose();
+    this.things?.dispose();
     this.stream.dispose();
     this.far.dispose();
     this.visions.dispose();

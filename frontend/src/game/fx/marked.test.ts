@@ -8,6 +8,7 @@ import { SkidMarks, TireSmoke } from './TireEffects';
 import { ExhaustFX, newExhaustState } from './Exhaust';
 import { GunFx } from './GunFx';
 import type { Shell } from '../weapons/ballistics';
+import { List } from '../city/things/ThingsView';
 
 /**
  * The particles and skid marks send only what they mark (`markChanged`): a value written without a mark would stay
@@ -104,6 +105,21 @@ describe('marked uploads of the particles', () => {
     fx.clear();
     changed += check();
     expect(changed).toBeGreaterThan(300);
+  });
+
+  it('the lists of the town’s loose things: every value written is marked', () => {
+    const list = new List('things', new THREE.BufferGeometry(), new THREE.Material(), 64), pick = list.mesh.geometry.getAttribute('pick') as THREE.InstancedBufferAttribute, check = watch([pick]);
+    let changed = 0;
+    for (let f = 0; f < 200; f++) {
+      list.n = 0;
+      // (more than there is room for now and then, and nothing at all)
+      if (f % 9) for (let i = 0; i < (f * 7) % 31; i++) list.add(1 + ((f + i) % 50), Uint16Array.from([i, f % 13, 3]));
+      list.commit();
+      expect(list.mesh.geometry.instanceCount).toBe(list.n);
+      expect(list.n).toBeGreaterThan(0);
+      changed += check();
+    }
+    expect(changed).toBeGreaterThan(1000);
   });
 });
 

@@ -17,7 +17,7 @@ import { CarVisual, TAIL_LAMP } from './render/CarVisual';
 import { jetLightSources } from './render/jetGround';
 import { REAR_LIGHT, rearLightSources } from './render/rearGround';
 import { clearing } from './render/instancing';
-import { canopyFace, loadVegetation, SHADOW_LAYER, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
+import { canopyFace, loadVegetation, rockLight, SHADOW_LAYER, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
 import { BLOOM, LENS } from './render/lens';
 import { occlusionStrength } from './render/ambientOcclusion';
 import { COVER_SETS, loadedSpecies, vegetationFiles } from './render/vegetationPlanting';
@@ -101,6 +101,7 @@ import { RoamDrive, type RoamStage } from './roam/RoamDrive';
 import { RoamMemory, type Spot } from './roam/roamHud';
 import { RoamTown } from './roam/RoamTown';
 import { CITY_BASE } from './city/shinjuku';
+import { loadThings } from './city/things/shapes';
 import { loadStreetTrees } from './city/trees';
 import { RELEASED } from './release';
 
@@ -355,6 +356,8 @@ export class Game {
   readonly skyUniforms = SKY;
   /** how far the far trees' light leans towards the side the viewer sees (`render/vegetation.ts` `canopyFace`): live, for a probe */
   readonly canopyFace = canopyFace;
+  /** how light the rocks are against their map, buried foot and free top: live, for a probe */
+  readonly rockLight = rockLight;
   /** what the camera leaves on the picture (`render/lens.ts` `LENS`: lateral colour, vignette, grain, dither): live, for a probe */
   readonly lens = LENS;
   /** the bloom's uniforms (`render/lens.ts` `BLOOM`): live, for a probe */
@@ -671,7 +674,7 @@ export class Game {
     const track = new Track(course.design);
     if (course.style === 'city') {
       const city = openCity(CITY_BASE, surfaceDetail < 2, off);
-      return { track, city, terrain: Promise.resolve(null), assets: Promise.all([title, loadSurfaceTextures(course, Math.max(1, surfaceDetail), photoTextures), RELEASED.citytrees && loadStreetTrees(vegetation)]), apron: null };
+      return { track, city, terrain: Promise.resolve(null), assets: Promise.all([title, loadSurfaceTextures(course, Math.max(1, surfaceDetail), photoTextures), RELEASED.citytrees && loadStreetTrees(vegetation), RELEASED.citythings && surfaceDetail && loadThings()]), apron: null };
     }
     // Queue the worker script before the large pictures. Without workers, start the requests before doing the
     // heights synchronously on this thread.
@@ -951,7 +954,8 @@ export class Game {
     // (every level of every tree stays in the scene until its shader is compiled)
     vegetationHold(RELEASED.citytrees);
     vendingSpot.on = false;
-    const city = (this.city = new City(files, this.track, this.course.landform, this.lights, { detail: surfaceDetail, shadows, reach: { near, far }, vegetation }));
+    const things = RELEASED.citythings && surfaceDetail ? await loadThings() : null;
+    const city = (this.city = new City(files, this.track, this.course.landform, this.lights, { detail: surfaceDetail, shadows, reach: { near, far }, vegetation, things }));
     this.physics = city.physics;
     this.terrain = city.terrain;
     this.scenery = city.scenery;
@@ -961,6 +965,10 @@ export class Game {
     city.life.vehicles = this.drawnVehicles;
     city.life.own = () => this.player?.visual ?? this.garageCar;
     city.life.audio = () => this.audio;
+    // (what stands loose in the streets: whom it meets, whose vehicle feels it)
+    city.things?.meet({
+      world: city.physics.world, surface: (x, z, from) => city.physics.surface(x, z, from), vehicles: () => city.life.vehicles, own: () => city.life.own(), body: () => this.player?.sim.body, cars: () => city.life.traffic?.shown ?? [],
+    }, () => this.audio);
     const p = this.track.pointAt(this.track.startS, 0);
     await city.gather(p.x, p.z, near, (share) => this.emit({ type: 'loading', progress: 0.25 + share * 0.5, label: '街を建てています' }), off);
     this.wallsRound(p);
@@ -2428,6 +2436,7 @@ export class Game {
       if (this.config?.online) this.remotes.stepProxies(moment, this.wall, this.player?.sim.position ?? null);
       this.roam?.beforeStep(moment, this.wall);
       this.city?.life.step(PHYSICS_DT);
+      this.city?.things?.step(PHYSICS_DT);
       this.physics.step();
       for (const r of racers) r.sim.postStep(PHYSICS_DT);
       if ((this.config?.online || this.roam) && this.player) {
@@ -2995,6 +3004,7 @@ export class Game {
       this.exhaust.update(dt);
     } else if (this.phase !== 'replay') this.exhaust.flames.clear();
     const alpha = clamp(this.accumulator / PHYSICS_DT, 0, 1);
+    if (this.city?.things) this.city.things.alpha = this.paused ? 1 : alpha;
     for (const r of this.racers()) {
       // A parked frame must not read as braking the maglev to a stop.
       r.visual.syncFromSim(r.sim, this.paused ? 1 : alpha, this.paused && r.sim.spec.train?.maglev ? 0 : dt);

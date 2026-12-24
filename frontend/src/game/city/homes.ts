@@ -9,6 +9,7 @@ import type { Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, outer, paint, type Paint, type Solids } from './mesh';
 import { Plane, glow } from './shops';
 import { bar } from './street';
+import type { Spots } from './things/spots';
 
 /** the ground round a house (m, from the tile's corner): what kind it is (−1: another tile's), how high */
 export interface Land {
@@ -22,6 +23,8 @@ export interface HomeOut {
   low: Solids;
   stops: number[];
   glows: number[];
+  /** where loose things may stand before it (`things/`): there the pots are among them */
+  spots?: Spots;
 }
 export interface Plan {
   /** the wall with the door, where along it (m), how far the street is from it (m; 0: not known) */
@@ -139,6 +142,13 @@ function bush(s: Solids, x: number, y: number, z: number, r: number, h: number, 
   }
 }
 const POTS = ['#8a4a2f', '#d6d2c6', '#3a3c3e', '#6f5a48', '#5d6b70'].map((c) => paint(c, STUFF.plaster));
+/** a pot before a wall: one of the loose things where the tile has them, made here where it has not */
+function potted(out: HomeOut, f: Plane, u: number, o: number, floor: (u: number, o: number) => number, d: Dice) {
+  if (!out.spots) return pot(out.low, f.x(u, o), f.zero + floor(u, o), f.z(u, o), d);
+  out.spots.pots.push({ f, u, o });
+  // (what else the house throws stays the same: `pot` takes six)
+  for (let i = 0; i < 6; i++) d.next();
+}
 function pot(s: Solids, x: number, y: number, z: number, d: Dice) {
   const r = d.range(0.11, 0.2), h = r * d.range(1.3, 2);
   s.tube(x, z, y, y + h, r * 0.75, r, 8, d.pick(POTS), false);
@@ -147,6 +157,7 @@ function pot(s: Solids, x: number, y: number, z: number, d: Dice) {
 
 /** a machine selling drinks: its window lit, the cans in three rows (no maker's name on it) */
 export function vending(o: HomeOut, f: Plane, u: number, y: number, back: number, d: Dice) {
+  if (o.spots) o.spots.machines.push({ f, u }), o.spots.keep(f, u - 0.52, u + 0.52, 1.4);
   const s = o.low, body = paint(d.pick(['#dcdcd8', '#b3241c', '#1f4f9c', '#e6e4dc', '#dcdcd8']), STUFF.paint), front = back + 0.72, W = 0.5;
   f.box(o.solids, u - W, u + W, y, y + 1.83, back, front, body);
   const lit: Paint = [0.86, 0.93, 1, STUFF.board], face = (u0: number, u1: number, y0: number, y1: number, out: number, c: Paint) => s.quad(f.p(u0, y0, out), f.p(u1, y0, out), f.p(u1, y1, out), f.p(u0, y1, out), c);
@@ -262,12 +273,14 @@ export function dress(out: HomeOut, b: Building, l: Look, sides: Side[], plan: P
         if (free(u - 0.3, u + 0.3) && !list.some((q) => q.row === 0 && q.u0 < u + 0.3 && q.u1 > u - 0.3)) f.box(low, u - 0.18, u + 0.18, y, y + 0.62, 0.02, 0.24, IVORY), f.box(low, u - 0.05, u + 0.05, y + 0.48, y + 0.55, 0.24, 0.27, DARK), f.box(low, u - 0.1, u - 0.07, y - 0.7, y, 0.05, 0.08, GREY, 11), f.box(low, u + 0.05, u + 0.08, y - 0.7, y, 0.05, 0.08, GREY, 11);
       }
     } else flank(out, b, l, f, w, face, d, shop, H, i === stairs, floor);
+    for (const [p, q] of busy) out.spots?.keep(f, p, q, 0.5);
   }
 }
 
 /** the way in: door, step, lamp and eaves; what stands before it; the yard with its wall and gate */
 function entrance(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: (u: number, o: number) => number) {
   const { low, solids, glows } = out, u = plan.u, g = floor(u, 0.6), y = Math.max(0, g) + (d.chance(0.5) ? 0.17 : 0.32), D = plan.yard, tall = 2.08, frame = d.pick([ALU, BRONZE, BLACK]);
+  out.spots?.keep(f, u - 0.8, u + 0.8, D ? D + 1 : 1.5);
   if (y + tall + 0.3 > l.ground + 0.25) return;
   const door = paint(d.pick(DOORS), STUFF.paint), reach = D ? Math.min(0.95, D - 0.1) : 0.8;
   f.box(solids, u - 0.51, u + 0.51, y, y + tall + 0.07, 0, 0.05, frame), f.box(low, u - 0.43, u + 0.43, y + 0.02, y + tall, 0.05, 0.075, door);
@@ -282,7 +295,7 @@ function entrance(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: (
   // ---- between the house and the street
   if (D < 0.7) {
     // nothing but pots along the wall
-    if (D > 0.3 || !D) for (let k = 0, n = d.chance(0.5) ? 2 + d.int(4) : 0, a = u + (side > 0 ? 1.2 : -1.2); k < n; k++, a += side > 0 ? 0.42 : -0.42) if (a > 0.2 && a < f.L - 0.2) pot(low, f.x(a, 0.24), f.zero + floor(a, 0.24), f.z(a, 0.24), d);
+    if (D > 0.3 || !D) for (let k = 0, n = d.chance(0.5) ? 2 + d.int(4) : 0, a = u + (side > 0 ? 1.2 : -1.2); k < n; k++, a += side > 0 ? 0.42 : -0.42) if (a > 0.2 && a < f.L - 0.2) potted(out, f, a, 0.24, floor, d);
     return;
   }
   yard(out, l, f, plan, d, floor);
@@ -294,11 +307,13 @@ function yard(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: (u: n
   const pots = (n: number, from: number, to: number, at: number) => {
     for (let k = 0; k < n; k++) {
       const a = d.range(from, to);
-      pot(low, f.x(a, at), f.zero + floor(a, at), f.z(a, at), d);
+      potted(out, f, a, at, floor, d);
     }
   };
+  if (plan.open) out.spots?.yards.set(f, { f, deep: D, car: null, open: true });
   if (plan.open) return pots(2 + d.int(4), 0.3, L - 0.3, Math.min(0.35, D - 0.2));
   const car = D >= 2.3 && L > 6 && d.chance(0.6), left = u < L / 2, a0 = car && !left ? 3 : 0, a1 = car && left ? L - 3 : L, gate = 0.62;
+  if (out.spots) out.spots.yards.set(f, { f, deep: D, car: car ? (left ? [a1, L] : [0, a0]) : null, open: false }), car && out.spots.keep(f, left ? a1 : 0, left ? L : a0, D + 6, D - 0.3);
   const wall = (d.chance(0.5) ? paint(d.pick(['#a7a59d', '#9a948a', '#b8b2a5']), STUFF.block) : paint(d.chance(0.5) ? l.colour : '#cfc9bc', STUFF.plaster)), cope = paint('#96938b', STUFF.concrete), leaf = d.pick(LEAF), high = kind < 0.4 ? 1.4 : kind < 0.75 ? 0.62 : 1.25;
   const stretch = (p: number, q: number, along: boolean, at: number) => {
     // (level pieces of up to 2 m, each on its own ground)
@@ -361,6 +376,7 @@ function balconyOf(out: HomeOut, l: Look, f: Plane, face: Face, d: Dice) {
 /** an apartment house: its doors along a gallery on every floor, a lamp by each, the stairs of steel at one end */
 function galleryOf(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: (u: number, o: number) => number, H: number) {
   const { low, solids, glows } = out, room = plan.yard ? plan.yard : 3, deep = Math.min(1.15, room - 0.3), units = Math.max(2, Math.round(f.L / 4.2)), step = f.L / units, end = d.chance(0.5), run = 3.7, steel = d.pick([paint('#6b4a3a', STUFF.paint), GREY, paint('#3f5a4d', STUFF.paint), IVORY]), door = paint(d.pick(DOORS), STUFF.paint);
+  for (let k = 0; k < units; k++) out.spots?.keep(f, (k + 0.5) * step - 0.6, (k + 0.5) * step + 0.6, deep + 0.9);
   const out1 = room > deep + 1.1, from = out1 ? 0 : end ? 0 : run, to = out1 ? f.L : end ? f.L - run : f.L;
   for (let row = 0; row < l.storeys; row++) {
     const y = floorOf(l, row) + (row ? 0 : Math.max(0.12, floor(f.L / 2, 0.5) + 0.12));
@@ -386,6 +402,7 @@ function galleryOf(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: 
     flight(low, f, a, y0, e, y1, o0, o1, steel);
     if (out1) f.box(low, Math.min(e, e + (end ? -0.9 : 0.9)), Math.max(e, e + (end ? -0.9 : 0.9)), y1 - 0.05, y1, deep, o1, steel, 63);
   }
+  out.spots?.keep(f, Math.min(a, e) - 0.9, Math.max(a, e) + 0.9, o1 + 0.1, o0 - 0.1);
   out.stops.push(f.x(Math.max(a, e), o1), f.z(Math.max(a, e), o1), f.x(Math.min(a, e), o1), f.z(Math.min(a, e), o1), f.zero + g - 0.2, f.zero + g + 2.2);
 }
 
@@ -416,6 +433,7 @@ function flank(out: HomeOut, b: Building, l: Look, f: Plane, w: Wall, face: Face
       for (const h of [0.55, 1.05]) bar(low, f.p(e + 0.93, m + h, 0.12), f.p(e + 0.93, m + h, 2), 0.02, 0.02, 4, c);
     }
     for (const u of [a - 0.33, e + 0.93]) for (const o of [0.12, 2]) f.box(solids, u - 0.05, u + 0.05, g - 0.1, floorOf(l, rows - 1) + 1.1, o - 0.05, o + 0.05, c);
+    out.spots?.keep(f, a - 1.2, e + 1, 2.2);
     out.stops.push(f.x(e + 0.95, 2.02), f.z(e + 0.95, 2.02), f.x(a - 0.35, 2.02), f.z(a - 0.35, 2.02), f.zero + g - 0.2, f.zero + g + 2.2);
   }
 }
