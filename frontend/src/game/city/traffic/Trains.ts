@@ -12,7 +12,7 @@ import { loadSaloon, saloon, saloonEnds, saloonLight, saloonMap } from '../../re
 import { GROUP_CAR, GROUP_PROXY, RAPIER, groups } from '../../vehicle/PhysicsWorld';
 import type { Track } from '../format';
 import { Batch } from './batch';
-import { BOGIES, CAR, STEP, heard, leaves, railways, run, spot, trains, type Heard, type Run, type Train, type Way } from './rails';
+import { BOGIES, CAR, STEP, Steady, heard, leaves, railways, run, spot, trains, type Heard, type Run, type Train, type Way } from './rails';
 import { PART, SIDE, readTrains, type CarMesh, type TrainCars } from './trainCars';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -165,7 +165,8 @@ export class Trains {
   private readonly trash: { dispose(): void }[] = [];
   private readonly pool: Solid[] = [];
   private readonly solid: RAPIER.Collider[] = [];
-  private time = NaN;
+  /** the moment the bodies stand at */
+  private readonly steady = new Steady();
 
   constructor(files: TrainFiles, tracks: readonly Track[], names: readonly string[], shadows: boolean, private readonly physics: { world: RAPIER.World } | null, ground: (x: number, z: number) => number) {
     this.group.name = 'trains';
@@ -206,7 +207,7 @@ export class Trains {
   /** A frame: `now` = s of the clock everybody shares. */
   update(now: number, dt: number, eye: THREE.Vector3, players: readonly Near[], camera?: THREE.Camera) {
     const { near, far, glare, ways, list, count } = this;
-    this.time = now;
+    if (this.steady.frame(now, !this.solid.length)) for (const s of this.pool) if (s.on) this.set(s, now, true);
     trains(ways, now, list);
     if (camera) _f.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     for (const b of near) b.n = 0;
@@ -263,7 +264,7 @@ export class Trains {
       s = pool.find((q) => !q.on) ?? (pool.length < BODIES ? this.make(this.physics.world) : undefined) ?? pool.reduce((a, b) => (b.d > a.d ? b : a));
       if (s.on && s.d <= d) return;
       (s.way = t.way), (s.k = t.k), (s.car = car), (s.on = true), (s.d = d);
-      this.set(s, this.time, true);
+      this.set(s, this.steady.time, true);
       s.collider.setEnabled(true);
     }
     s.d = Math.min(s.d, d);
@@ -304,8 +305,8 @@ export class Trains {
   /** before each step of the physics */
   step(dt: number) {
     if (!this.solid.length) return;
-    this.time += dt;
-    for (const s of this.pool) if (s.on) this.set(s, this.time, false);
+    const now = this.steady.step(dt);
+    for (const s of this.pool) if (s.on) this.set(s, now, false);
   }
   colliders(): readonly RAPIER.Collider[] {
     return this.solid;

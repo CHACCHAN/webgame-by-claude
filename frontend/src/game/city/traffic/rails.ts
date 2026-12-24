@@ -365,3 +365,27 @@ export function heard(ways: readonly Way[], list: readonly Train[], deep: readon
   }
   return n;
 }
+
+/** the bodies' clock is so much faster or slower than the real one while it is off; further off than this (s) it jumps */
+const EASE = 0.15, LOST = 0.4;
+/**
+ * The moment the trains' bodies stand at: it runs with the physics' steps and only eases after the frames' clock. A frame
+ * is now one step and now eight; bodies that followed the frames went at several times the train's speed in some steps,
+ * and whoever they met flew off at that (a tank at 280 km/h, 15 m high).
+ */
+export class Steady {
+  time = NaN;
+  private due = NaN;
+  /** A frame at `now` (s of the shared clock). True: the bodies are put where the trains are now, at once (`free`: there are none yet). */
+  frame(now: number, free: boolean): boolean {
+    this.due = now;
+    if (!free && Math.abs(now - this.time) < LOST) return false;
+    this.time = now;
+    return true;
+  }
+  /** a step of the physics */
+  step(dt: number): number {
+    this.due += dt;
+    return (this.time += dt + Math.min(EASE * dt, Math.max(-EASE * dt, this.due - this.time - dt)));
+  }
+}
