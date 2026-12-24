@@ -82,7 +82,7 @@ export class Cast {
     const now = this.even(t, x, z), before = this.even(t - 1, x, z), after = this.even(t + 1, x, z), c = now.crowd, ids: number[] = [], data: number[] = [];
     for (let i = 0; i < c.n; i++) {
       const X = now.U[i], Z = now.V[i], d = far(X - x, Z - z), id = c.id[i];
-      if (d > FAR || (d > NEAR && !also?.has(id)) || !c.there[i]) continue;
+      if (d > FAR || (d > NEAR && !also?.has(id))) continue;
       const p = before.crowd.row.get(id), q = after.crowd.row.get(id), s = ((p === undefined ? 0 : 1) + (q === undefined ? 0 : 1)) / TICKS;
       const vx = s ? ((q === undefined ? X : after.U[q]) - (p === undefined ? X : before.U[p])) / s : 0, vz = s ? ((q === undefined ? Z : after.V[q]) - (p === undefined ? Z : before.V[p])) / s : 0, v = Math.sqrt(vx * vx + vz * vz);
       // (the way he goes; the less he walks the more the way he looks)

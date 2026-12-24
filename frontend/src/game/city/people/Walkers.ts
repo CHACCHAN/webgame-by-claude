@@ -110,7 +110,7 @@ export class Walkers {
       (w.x = x), (w.z = z), (w.y = d[p + HEIGHT] + (d[q + HEIGHT] - d[p + HEIGHT]) * f);
       const along = vx * Math.sin(w.heading) + vz * Math.cos(w.heading);
       w.speed = Math.sign(along || 1) * Math.hypot(vx, vz);
-      (w.mode = (f < 0.5 ? d[p + FIELD.mode] : d[q + FIELD.mode]) % DECK), (w.head = d[p + FIELD.head] + (d[q + FIELD.head] - d[p + FIELD.head]) * f), (w.there = a && b ? d[p + FIELD.there] + (d[q + FIELD.there] - d[p + FIELD.there]) * f : 0);
+      (w.mode = (f < 0.5 ? d[p + FIELD.mode] : d[q + FIELD.mode]) % DECK), (w.head = d[p + FIELD.head] + (d[q + FIELD.head] - d[p + FIELD.head]) * f), (w.there = a && b ? Math.min(1, Math.max(0, d[p + FIELD.there] + (d[q + FIELD.there] - d[p + FIELD.there]) * f)) : 0);
       w.far = Math.hypot(w.x - eye.x, (w.y - eye.y) * 0.8, w.z - eye.z);
       shown.push(w);
     }

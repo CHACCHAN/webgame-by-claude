@@ -24,7 +24,7 @@ export const FIELD = {
   mode: 4,
   /** `KIND`: what sort of clothes */
   kind: 5,
-  /** 0 … 1: how much of him is there (at a door he comes and goes) */
+  /** how much of him is there, at a door he comes and goes: 0 … 1, and on beyond both (− 4 … 9): between two ticks on a straight line, then what is over 1 or under 0 cut off */
   there: 6,
   /** how far the head is turned to the left of the body (rad): to whom one talks, a shop's window */
   head: 7,

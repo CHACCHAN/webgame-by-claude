@@ -1,5 +1,7 @@
-// For the tests and tools: what must hold for everybody who is told about, asked of the survey itself. Nothing of
-// `ground.ts` is believed here (a mistake in it would excuse itself); of `ways.ts` only where the crossings are.
+// For the tests and tools: what must hold for everybody who is told about, asked of the survey itself. What
+// `ground.ts`, `ways.ts` and `trips.ts` say is not believed here (a mistake in them would excuse itself), but for three
+// things: where the crossings are, where the doors are, and which carriageways the traffic uses (`ways.test.ts` asks the
+// traffic's own lanes about that).
 import { KIND, LEVEL, PER, PROP, RUN, SHEET, TILE, type Roads, type Sheet, type Tile } from '../format';
 import { walk } from '../signals';
 import { CLOSED } from '../traffic/fleet';
@@ -147,6 +149,21 @@ export function rules(survey: Survey, cast: Cast, ticks: readonly Tick[]) {
     const long = Math.hypot(l.bx - l.ax, l.bz - l.az);
     links.push({ mouth: l.kind === LINK.mouth, signal: l.signal, ax: l.ax + r!.ground.x0, az: l.az + r!.ground.z0, ux: (l.bx - l.ax) / long, uz: (l.bz - l.az) / long, long, wide: l.kind === LINK.mouth ? 3.2 : l.wide + 0.7 });
   }
+  // (through a door one goes through the wall)
+  const doors = new Map<number, number[]>(), cellOf = (x: number, z: number) => Math.floor(z) * 65536 + Math.floor(x);
+  for (const r of cast.regions.values()) for (const d of r?.doors ?? []) {
+    const x = d.x + r!.ground.x0, z = d.z + r!.ground.z0, c = cellOf(x, z), at = doors.get(c);
+    if (d.stairs) continue;
+    if (at) at.push(x, z);
+    else doors.set(c, [x, z]);
+  }
+  const byDoor = (x: number, z: number) => {
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const at = doors.get(cellOf(x, z) + 65536 * a + b);
+      if (at) for (let k = 0; k < at.length; k += 2) if ((at[k] - x) ** 2 + (at[k + 1] - z) ** 2 < 0.9) return true;
+    }
+    return false;
+  };
   const used = (x: number, z: number) => {
     for (const r of cast.regions.values()) if (r) {
       const u = x - r.ground.x0, v = z - r.ground.z0;
@@ -175,8 +192,10 @@ export function rules(survey: Survey, cast: Cast, ticks: readonly Tick[]) {
       const cell = Math.floor(z) * 65536 + Math.floor(x), at = cells.get(cell);
       if (at) at.push(i);
       else cells.set(cell, [i]);
-      if (survey.inside(x, z)) add('inside', id, q.t, x, z);
+      const door = byDoor(x, z);
+      if (!door && survey.inside(x, z)) add('inside', id, q.t, x, z);
       for (const t of survey.near(x, z)) {
+        if (door && t.what === 'wall') continue;
         const dx = t.bx - t.ax, dz = t.bz - t.az, L = dx * dx + dz * dz, f = L ? Math.min(1, Math.max(0, ((x - t.ax) * dx + (z - t.az) * dz) / L)) : 0, d = Math.hypot(x - t.ax - dx * f, z - t.az - dz * f) - t.r - 0.15;
         if (d < 0) add(t.what, id, q.t, x, z, d.toFixed(2));
       }
@@ -187,7 +206,7 @@ export function rules(survey: Survey, cast: Cast, ticks: readonly Tick[]) {
       const k = survey.kind(x, z);
       if (k !== KIND.road) {
         // (a foot's breadth over the edge of a garden is nothing)
-        if (!WALKED.has(k) && !AROUND.some(([u, w]) => ((b) => WALKED.has(b) || b === KIND.road)(survey.kind(x + u, z + w)))) add(`kind${k}`, id, q.t, x, z);
+        if (!door && !WALKED.has(k) && !AROUND.some(([u, w]) => ((b) => WALKED.has(b) || b === KIND.road)(survey.kind(x + u, z + w)))) add(`kind${k}`, id, q.t, x, z);
         continue;
       }
       if (!used(x, z)) {

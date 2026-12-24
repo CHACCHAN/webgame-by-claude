@@ -148,7 +148,7 @@ export function part(c: Crowd, x: Float64Array, z: Float64Array, rounds: number,
     px.fill(0), pz.fill(0);
     for (let e = 0; e < pairs; e += 2) {
       const i = list[e], j = list[e + 1], dx = x[j] - x[i], dz = z[j] - z[i], d2 = dx * dx + dz * dz, own = party[i] === party[j], least = own ? NEAREST : ROOMY;
-      if (d2 > least * least || !there[i] || !there[j]) continue;
+      if (d2 > least * least || there[i] <= 0 || there[j] <= 0) continue;
       const d = Math.sqrt(d2), ux = d > 1e-3 ? dx / d : 0, uz = d > 1e-3 ? dz / d : 1, by = d < NEAREST ? NEAREST - d + 0.25 * (least - NEAREST) : 0.25 * (least - d), a = 0.12 + (1 - still[i]), b = 0.12 + (1 - still[j]), f = a / (a + b);
       (px[i] -= ux * by * f), (pz[i] -= uz * by * f), (px[j] += ux * by * (1 - f)), (pz[j] += uz * by * (1 - f));
     }

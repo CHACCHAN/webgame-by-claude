@@ -139,7 +139,7 @@ if (what.has('trace')) for (let k = 0; k <= 24; k++) {
 const tick = cast.at(TICKS * second, +X, +Z, HOUR);
 let seen = 0;
 tick.ids.forEach((_, i) => {
-  const o = FIELDS * i, x = tick.data[o], z = tick.data[o + 1], h = tick.data[o + FIELD.heading], there = tick.data[o + FIELD.there], c = MODES[tick.data[o + FIELD.mode] & 15];
+  const o = FIELDS * i, x = tick.data[o], z = tick.data[o + 1], h = tick.data[o + FIELD.heading], there = Math.min(1, Math.max(0, tick.data[o + FIELD.there])), c = MODES[tick.data[o + FIELD.mode] & 15];
   if (x < x0 || z < z0 || x > x0 + w || z > z0 + w) return;
   seen++;
   // (shoulders and a nose)

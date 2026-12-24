@@ -42,8 +42,14 @@ const BEHIND = 5, COURT = 26;
 const STAIRS = 5, STATION = 4;
 /** the share of a place's people that stand; the cells (m) of which each may have a place for it, and round the middle of two or three who talk how much they need */
 const STANDING = 0.1, SPOT = 5, ROUND = 0.6, ALONE = 3.6;
-/** m inside the wall where the way out of a door begins; m between two who come through it (one after the other); m from door to door at least */
-const INSIDE = 0.35, FILE_OF = 0.85, APART = 2.6;
+/** m inside the wall where the way out of a door begins (so far in that the half second before he is seen can be told); m between two who come through it (one after the other); m from door to door at least */
+const INSIDE = 1.3, FILE_OF = 0.85, APART = 2.6;
+/**
+ * How much of somebody is there `s` m before a door's face: all of him from a hand's breadth behind it on (the wall hides
+ * him), out of the open stairs of the underground bit by bit. It goes on beyond 0 and 1, so that between two half seconds
+ * it can be read off a straight line.
+ */
+const atDoor = (s: number, stairs: boolean) => Math.min(9, stairs ? (s + 0.1) / 0.7 : (s + 0.35) / 0.25);
 
 /** by LINK: how likely somebody takes one he comes by; how many samples before it and behind it are cut off, so that he turns in time */
 const DRAW = [0.55, 0.75, 0.03, 0.07, 0.25], CUT = [[4, 4], [0, 0], [2, 3], [2, 2], [0, 4]];
@@ -111,8 +117,9 @@ export class Party {
   on: Int16Array = SHORT;
   /** seven numbers a leg: begins at (s after `start`), at (m), lasts, long, its pace, from rest, to rest */
   legs: number[] = [];
-  /** m from the beginning of the way to the door's face, and from the other door's to its end */
+  /** m from the beginning of the way to the door's face, and from the other door's to its end; which of the two are stairs (1: the first, 2: the last) */
   deep = 0;
+  stairs = 0;
   /** by stop (after leg k): what they do, the way they face (x, z), how far they may be pushed that way (m: to the kerb) */
   stops: { mode: number; fx: number; fz: number; circle: boolean; room: number }[] = [];
   /** round all of it (m, city): least x and z, most x and z */
@@ -176,9 +183,9 @@ export class Party {
       let o = 0, l = 0;
       if (heads > 1) (o = (h & 1 ? -0.35 : 0.35) * (heads === 3 && h === 2 ? 0.2 : 1) * (1 - file)), (l = -(h >> 1) * 0.95 + (r - 0.5) * 0.24), (l += (-FILE_OF * h - l) * file);
       o += sway * (1 - still);
-      // (out of the wall, into the wall: as much of him is there as is before it)
-      const s = Math.min(d + l - this.deep, this.s[n - 1] - this.deep - d - l), there = Math.min(1, (s + 0.1) / 0.7);
-      if (there <= 0) continue;
+      // (out of the wall, into the wall)
+      const s0 = d + l - this.deep, s1 = this.s[n - 1] - this.deep - d - l, s = Math.min(s0, s1);
+      if (s <= -INSIDE) continue;
       // (who walks behind walks on the way too: round the corner, not across it)
       if (heads > 1) this.where(d + l * (1 - still), spot);
       const { x, z, tx, tz, left, right } = spot;
@@ -208,7 +215,7 @@ export class Party {
         const w = Math.sin(t * (0.11 + 0.05 * r) + 50 * r2);
         head = w > 0.4 ? (o > 0 ? -1 : 1) * 0.7 * soft((w - 0.4) / 0.4) : 0;
       }
-      out.add(this.id + h, x + X + this.x0, z + Z + this.z0, tx, tz, v, Math.max(0, left - half), Math.max(0, right - half), o, x + mx + this.x0, z + mz + this.z0, half, still, fx, fz, still > 0.5 && at ? at.mode : MODE.walk, this.kinds[h], there, head * (at ? still : 1), on ? 1 : 0, at ? at.room : 9, Math.min(1, Math.max(0, (s - 0.3) / 0.6)), this);
+      out.add(this.id + h, x + X + this.x0, z + Z + this.z0, tx, tz, v, Math.max(0, left - half), Math.max(0, right - half), o, x + mx + this.x0, z + mz + this.z0, half, still, fx, fz, still > 0.5 && at ? at.mode : MODE.walk, this.kinds[h], atDoor(s, (this.stairs & (s0 < s1 ? 1 : 2)) > 0), head * (at ? still : 1), on ? 1 : 0, at ? at.room : 9, Math.min(1, Math.max(0, (s - 0.3) / 0.6)), this);
     }
   }
 }
@@ -328,8 +335,9 @@ export class Region {
       wait = court ? 14 + 10 * roll(seed, g, 12) : many[g] > 0.12 ? 4 + 3 * roll(seed, g, 12) : 6 + 6 * roll(seed, g, 12);
     }
     for (const s of ground.stairs) {
-      // (one comes up out of the open end: onto the strip before it, if nothing stands there)
+      // (one comes up out of the open end, if nothing stands in it (here and there two of them were surveyed into each other): onto the strip before it)
       let best = -1, least = 10 * 10;
+      if ([-0.8, -0.4, 0, 0.5].some((q) => ground.clear(s.x - s.dx * q, s.z - s.dz * q) < 0.35)) continue;
       for (let q = 1; q <= 4; q++) {
         const x = s.x - s.dx * q, z = s.z - s.dz * q;
         if (ground.clear(x, z) < 0.35) break;
@@ -639,6 +647,7 @@ export class Region {
     raw.n = 0;
     const holds: Hold[] = [];
     const deep = (p.deep = INSIDE + FILE_OF * (heads - 1));
+    p.stairs = (from.stairs ? 1 : 0) | (to.stairs ? 2 : 0);
     put(from.x - from.ux * deep, from.z - from.uz * deep, 0, 0, 1), put(from.x, from.z, 0, 0, 1), put(from.x + from.ux * 0.7, from.z + from.uz * 0.7, 0, 0, 1);
     let clock = p.start, walked = 0;
     legs.forEach((l, q) => {

@@ -226,9 +226,12 @@ export class Ways {
       stand(i);
       if (px < rim || pz < rim || px > SIDE - rim || pz > SIDE - rim) continue;
       // (the raster under the ray, as far as it is looked at)
-      let X = px + ux * (LOW + EDGE0 * C), Z = pz + uz * (LOW + EDGE0 * C), e = EDGE0;
-      const dx = ux * C, dz = uz * C;
-      for (let c = EDGE0; c <= EDGE1; c++, X += dx, Z += dz) cells[c] = X < 0 || Z < 0 || X >= SIDE || Z >= SIDE ? -1 : Math.floor(Z / CELL) * N + Math.floor(X / CELL);
+      // (place by place as `kind` works it out, not step by step: on a cell's border the two would not agree)
+      let e = EDGE0;
+      for (let c = EDGE0; c <= EDGE1; c++) {
+        const X = px + ux * (LOW + c * C), Z = pz + uz * (LOW + c * C);
+        cells[c] = X < 0 || Z < 0 || X >= SIDE || Z >= SIDE ? -1 : Math.floor(Z / CELL) * N + Math.floor(X / CELL);
+      }
       while (e < EDGE1 && (cells[e] < 0 || kinds[cells[e]] === KIND.road || cells[e + 1] < 0 || kinds[cells[e + 1]] === KIND.road)) e++;
       if (e === EDGE1) continue;
       let p = e;
