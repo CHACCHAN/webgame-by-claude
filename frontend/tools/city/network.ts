@@ -2,6 +2,7 @@
 // lanes, directions, level (bridge / tunnel), and its cross-section measured on the survey's road areas.
 import path from 'node:path';
 import { AREA } from './area';
+import { bendWays } from './curves';
 import { readOsm, type OsmNode, type OsmWay } from './osm';
 
 export type RoadClass = 'motorway' | 'trunk' | 'primary' | 'secondary' | 'tertiary' | 'street' | 'lane' | 'walk';
@@ -159,6 +160,8 @@ export function readNetwork(src: string) {
       from = i;
     }
   }
+  bendWays(edges);
+  for (const e of edges) if (e.cls === 'motorway') e.length = lengthOf(e.line);
   return { edges, junctions, misc, ways };
 }
 

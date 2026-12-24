@@ -5,7 +5,10 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { ROAD, HOLD, decodeRoads, encodeRoads, type Roads, type Street } from '../../src/game/city/format';
+import { Files } from './cover';
 import { streetsOf } from './crossings';
+import { bandsOf } from './express';
+import { readStock } from './floors';
 import { arrows } from './lanes';
 import { streetName } from './names';
 import { samples, type Edge, type Rail } from './network';
@@ -59,6 +62,12 @@ const fast = new Map<number, [number, number]>();
       });
     }
     fast.set(e.id, [Math.max(1.2, wide[0]), Math.max(1.2, wide[1])]);
+  }
+  // where its lanes are painted, so that whoever drives by the streets' widths keeps to them (`traffic/paths.ts` leaves
+  // 35 cm to the median, 45 to the edge)
+  for (const b of bandsOf(readStock(work), new Files(work), (x, z) => c.zone[tileOf(x, z)] > 0).bands) {
+    const mid = median([...b.c]), half = (b.lanes * median([...b.w])) / 2;
+    fast.set(b.e.id, [Math.max(1.2, half - mid + 0.45), Math.max(1.2, half + mid + 0.35)]);
   }
 }
 /** where the open street begins at one of its ends when none was seen on the ground: at the edge of the streets it meets */

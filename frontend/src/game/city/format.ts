@@ -276,6 +276,8 @@ export const PART = {
   screen: 16,
   /** the drums before the nose of a ramp; p = heading of the traffic that comes towards them */
   nose: 17,
+  /** a sign over the expressway's lanes, its post at the deck's edge; p = heading it faces, index into the city's guide signs, 0 the whole board of that cell, 1 its upper one, 2 its lower one */
+  guide: 18,
 } as const;
 /** what closes the edges of a bridge: a wall with a rail on it, railings, a wall with a net on it (over tracks) */
 export const EDGE = { wall: 0, railings: 1, net: 2 } as const;
@@ -762,7 +764,15 @@ export interface CityIndex {
   tracks: Track[];
   lines: string[];
   /** guide signs over the road: the place each way out leads to, the number of the road ahead (国道20, 都道305), the junction's name */
-  guides: { ahead?: string; left?: string; right?: string; route?: string; name?: string }[];
+  guides: {
+    ahead?: string;
+    left?: string;
+    right?: string;
+    route?: string;
+    name?: string;
+    /** an expressway's, white on green; none: the board as above, two: two low boards in one cell ("name|what|how far or an arrow") */
+    fast?: string[];
+  }[];
   /** the junctions with a name on their signals: the controllers (`Roads.controllers`) of each */
   crossings: Record<string, number[]>;
   /** stations, parks, shrines, public buildings, streets: names for the map and for finding (m; a long street has more than one) */

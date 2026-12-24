@@ -3,6 +3,7 @@
 import { RELEASED } from '../release';
 import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, RUN, SHEET, TILE, TREE, type Border, type Prop, type Run, type Sheet, type Tile, type Tops } from './format';
 import { addParts, addPartsFar, joints } from './bridges';
+import { feetOf } from './covers';
 import { Floors, storeys, type FloorCells } from './floors';
 import { addLandmarks, screened } from './landmarks';
 import { lampDepths, lampSights, tileLight, type TileLight } from './light';
@@ -12,7 +13,7 @@ import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
 import { Solids, hash, small, type Buffers } from './mesh';
 import { azaleas, beds, treeRows, treesOf, STREET_TREES, type Tree } from './planting';
 import type { Boards } from './signs';
-import { addRun, addThing, type StreetOut } from './street';
+import { LAMP, addRun, addThing, type StreetOut } from './street';
 import { addStructures } from './structures';
 
 /** cells of the ground's raster along a tile's side (50 cm each) */
@@ -105,12 +106,18 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
 
   const out: HouseOut = { walls, solids: new Solids(), low: street.low, stops: [], glows: [], names: new Map(), taken: boards.marks && ((f) => screened(boards.marks!, corner[0], corner[1], f)) }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
   for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), land);
+  // (the lamps that hang over a bridge or in a tunnel)
+  const aloft: number[] = [], hung = (from: number) => {
+    for (let l = from / LAMP; l < street.lamps.length / LAMP; l++) aloft.push(l);
+  };
   const alive = tile.buildings.length ? tile.buildings.reduce((n, b) => n + life(b.town), 0) / tile.buildings.length : 0.2;
   for (const [i, p] of (tile.props.length ? tile.props : standIns(tile, kindAt)).entries()) {
     if (p.t === PROP.tree) continue;
     const x = p.x / 100, z = p.z / 100, y = p.level === LEVEL.ground ? over(x, z) : lies.standing(p.level, x, z), a = (p.a / 128) * Math.PI;
     if (y === null || (p.level === LEVEL.ground && land.kind(x, z) === KIND.void) || (lies.above(x, z, y + 1.5) ?? Infinity) < y + 1.2 + tall(p)) continue;
+    const lamps = street.lamps.length;
     addThing(street, { t: p.t, x, y, z, a, p: p.p }, seed ^ (i * 7919), alive), put(() => y);
+    if (p.level !== LEVEL.ground) hung(lamps);
   }
   for (const [i, r] of tile.runs.entries()) {
     const on = r.level === LEVEL.ground ? over : (x: number, z: number) => lies.standing(r.level, x, z) ?? over(x, z);
@@ -119,7 +126,9 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     put(on);
   }
   addStructures(out, { m, at: (x, z) => (land.kind(x, z) === KIND.void ? null : over(x, z)) }, floors, tile.parts);
-  addParts(out, street, tile.parts, land.kind, seed, (y) => put(() => y));
+  const lamps = street.lamps.length;
+  addParts(out, street, tile.parts, land.kind, seed, (y) => put(() => y)), hung(lamps);
+  const under = feetOf(street.lamps, LAMP, aloft, lies);
   walled(tile.borders, out.stops, lies);
   if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over), put(over);
   let low = Infinity, high = -Infinity;
@@ -127,7 +136,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   for (let i = 1; i < position.length; i += 3) (low = Math.min(low, position[i])), (high = Math.max(high, position[i]));
   for (const p of [out.walls.pos, out.solids.pos, street.tall.pos]) for (let i = 1; i < p.n; i += 3) (low = Math.min(low, p.a[i])), (high = Math.max(high, p.a[i]));
   return {
-    light: tileLight(sheet, k, h, out.glows, lit.tops, lit.key), sights: lampSights(sheet, k, h, lit.tops, street.lamps), depths: lit.depths ? lampDepths(sheet, k, street.lamps) : null,
+    light: tileLight(sheet, k, h, out.glows, lit.tops, lit.key), sights: lampSights(sheet, k, h, lit.tops, street.lamps, under), depths: lit.depths ? lampDepths(sheet, k, h, street.lamps, under) : null,
     ground: ground.buffers, floors: floors.map((f) => f.cells),
     walls: out.walls.buffers(), solids: out.solids.buffers(), stops: Float32Array.from(out.stops), kinds, raise, towns: quartersOf(tile), tall: street.tall.buffers(), little: street.low.buffers(), lamps: Float32Array.from(street.lamps), posts: Float32Array.from(street.posts), feet: Float32Array.from(feet), things: Float32Array.from(things), solid: ground.solid, points: ground.points, low, high,
   };

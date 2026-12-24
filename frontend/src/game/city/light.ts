@@ -3,6 +3,7 @@
 // houses, and up to what height the sun or the moon stands behind them. `CityLight` puts the tiles together in the
 // texture the materials read, `render/cityLight.ts` reads it.
 import { BOUNCE_MOST, LAMP_LIGHT_DROP, LAMP_REACH, LAMP_TILE } from '../render/lampFacts';
+import { coversOf, hiddenByDecks, type Foot } from './covers';
 import { PER, SHEET, TILE, TOP_STEP, fill, type Sheet, type Tops } from './format';
 import type { Heights } from './ground';
 import { GLOW } from './shops';
@@ -20,7 +21,7 @@ export interface TileLight {
   glow: Uint16Array;
   /** CELLS²: the share of the sky a place on the ground sees (255 = all of it) */
   sky: Uint8Array;
-  /** SHADES²: the ground's height over the sea (GROUND_STEP) */
+  /** SHADES²: the ground's height over the sea (GROUND_STEP); in an open cut its road's */
   ground: Uint8Array;
   /** SHADES²: how high the houses round a place stand over it (m) */
   walls: Uint8Array;
@@ -86,7 +87,7 @@ export const onGround = (front: number, side: number, y: number) => {
 
 export function tileLight(sheet: Sheet, k: number, h: Heights, glows: readonly number[], tops: Tops | null, key: readonly number[]): TileLight {
   const roofs = new Roofs(sheet, k, tops), glow = new Float32Array(WIDE * WIDE * 3), built = new Uint8Array(WIDE * WIDE);
-  const ground = (x: number, z: number) => h.at(x * 100, z * 100) / 100, mid = ground(TILE / 2, TILE / 2);
+  const covers = coversOf(sheet), ox = (k % PER) * TILE, oz = Math.floor(k / PER) * TILE, land = (x: number, z: number) => h.at(x * 100, z * 100) / 100, ground = (x: number, z: number) => covers.cutAt(x + ox, z + oz) || land(x, z), mid = land(TILE / 2, TILE / 2);
   for (let j = 0; j < WIDE; j++) for (let i = 0; i < WIDE; i++) built[j * WIDE + i] = roofs.at((i - MARGIN + 0.5) * FINE, (j - MARGIN + 0.5) * FINE) > 0 ? 1 : 0;
   const cellOf = (v: number) => Math.floor(v / FINE) + MARGIN;
   for (let g = 0; g < glows.length; g += GLOW) {
@@ -154,17 +155,22 @@ export function tileLight(sheet: Sheet, k: number, h: Heights, glows: readonly n
       seen[o] = -1;
       continue;
     }
-    const y = ground(x, z);
+    const cut = covers.cutAt(x + ox, z + oz), y = cut || land(x, z), lid = covers.deckAt(x + ox, z + oz) - y;
     let s = 0, up = 0;
     for (const [a, b] of dirs) {
       let tan = 0, over = 0;
       for (const d of dist) {
-        const t = (d < 34 ? roofs.at(x + a * d, z + b * d) : roofs.far(x + a * d, z + b * d)) - y;
+        let t = (d < 34 ? roofs.at(x + a * d, z + b * d) : roofs.far(x + a * d, z + b * d)) - y;
+        // (the walls of an open cut)
+        if (cut && d < 34 && !covers.cutAt(x + ox + a * d, z + oz + b * d)) t = Math.max(t, land(x + a * d, z + b * d) - y);
         if (t > tan * d) (tan = t / d), (over = t);
       }
-      (s += 1 / (1 + tan * tan)), (up += Math.min(60, over));
+      s += 1 / (1 + tan * tan);
+      if (covers.decks) s -= hiddenByDecks(dist, (d) => covers.deckAt(x + ox + a * d, z + oz + b * d) - y, tan);
+      up += Math.min(60, over);
     }
-    (seen[o] = s / ways), (high[o] = up / ways);
+    // (on a deck over the place the sky is open again)
+    (seen[o] = Math.max(0, s) / ways), (high[o] = lid > 1.5 ? Math.min(up / ways, lid + 3) : up / ways);
   }
   for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) {
     let v = seen[j * CELLS + i];
@@ -216,10 +222,20 @@ export function tileShade(sheet: Sheet, k: number, h: Heights, tops: Tops | null
     }
     hidden[j * W + i] = top;
   }
+  const covers = coversOf(sheet), ox = (k % PER) * TILE, oz = Math.floor(k / PER) * TILE;
+  // (the deck the light would have to come through to a place at the height y, 0: none is in its way. Its light comes in
+  // from the side under a high one)
+  const lid = (x: number, z: number, y: number) => {
+    for (let d = 1; d < 90 && d * rise < 40; d += 2) {
+      const top = covers.deckAt(x + ox + ax * d, z + oz + az * d), ray = y + d * rise;
+      if (top && ray > top - 1.6 && ray - 2 * rise < top + 0.5) return top;
+    }
+    return 0;
+  };
   const lit = WAYS.map(([a, b]) => [a, b, -(a * kx + b * kz)]).filter((w) => w[2] > 0.05), back = new Float32Array(n);
   for (let j = 0; j < SHADES; j++) for (let i = 0; i < SHADES; i++) {
-    const x = (i + 0.5) * COARSE, z = (j + 0.5) * COARSE, y = h.at(x * 100, z * 100) / 100, o = j * SHADES + i;
-    out[o] = Math.min(255, Math.max(0, Math.round(hidden[(j + ROUND) * W + i + ROUND] - y)));
+    const x = (i + 0.5) * COARSE, z = (j + 0.5) * COARSE, y = covers.cutAt(x + ox, z + oz) || h.at(x * 100, z * 100) / 100, o = j * SHADES + i;
+    out[o] = Math.min(255, Math.max(0, Math.round(Math.max(hidden[(j + ROUND) * W + i + ROUND], covers.decks ? lid(x, z, y) - 2.5 : 0) - y)));
     if (roofs.at(x, z) > 0) {
       back[o] = -1;
       continue;
@@ -257,17 +273,22 @@ export function tileShade(sheet: Sheet, k: number, h: Heights, tops: Tops | null
 export const SIGHT = 4, SIGHTS = 22, SIGHT_BYTES = Math.ceil((SIGHTS * SIGHTS) / 8);
 /** the first of a lamp's cells, by its place (m from the city's origin) */
 export const sightFrom = (v: number) => Math.floor(v / SIGHT) - SIGHTS / 2 + 1;
-export function lampSights(sheet: Sheet, k: number, h: Heights, tops: Tops | null, lamps: readonly number[]): Uint8Array {
-  const n = lamps.length / LAMP, out = new Uint8Array(n * SIGHT_BYTES), roofs = new Roofs(sheet, k, tops), X = sheet.i * SHEET + (k % PER) * TILE, Z = sheet.j * SHEET + Math.floor(k / PER) * TILE;
+/** `feet`: the lamps that hang over a bridge: they light its deck, and what stands higher than that beside it */
+export function lampSights(sheet: Sheet, k: number, h: Heights, tops: Tops | null, lamps: readonly number[], feet?: ReadonlyMap<number, Foot>): Uint8Array {
+  const n = lamps.length / LAMP, out = new Uint8Array(n * SIGHT_BYTES), roofs = new Roofs(sheet, k, tops), ox = (k % PER) * TILE, oz = Math.floor(k / PER) * TILE, X = sheet.i * SHEET + ox, Z = sheet.j * SHEET + oz, covers = coversOf(sheet);
   for (let l = 0; l < n; l++) {
-    const x = lamps[l * LAMP], y = lamps[l * LAMP + 1], z = lamps[l * LAMP + 2], i0 = sightFrom(x + X), j0 = sightFrom(z + Z), floor = h.at(x * 100, z * 100) / 100;
+    const x = lamps[l * LAMP], y = lamps[l * LAMP + 1], z = lamps[l * LAMP + 2], i0 = sightFrom(x + X), j0 = sightFrom(z + Z), foot = feet?.get(l), floor = foot?.y ?? h.at(x * 100, z * 100) / 100;
     for (let j = 0; j < SIGHTS; j++) for (let i = 0; i < SIGHTS; i++) {
       // (any of five places in the cell will do: what is cut to the pixel is the lamp's own depth map)
       let see = false;
       for (let q = 0; q < 5 && !see; q++) {
         const cx = (i0 + i + [0.5, 0.05, 0.95, 0.05, 0.95][q]) * SIGHT - X, cz = (j0 + j + [0.5, 0.05, 0.05, 0.95, 0.95][q]) * SIGHT - Z, dx = cx - x, dz = cz - z, far = Math.hypot(dx, dz);
+        if (far > LAMP_REACH) continue;
+        const base = foot ? foot.y + foot.gx * dx + foot.gz * dz : floor;
+        // (what lies lower than its deck beside it stays dark; beyond the sheet the deck is taken to go on a little)
+        if (foot && !(covers.near(cx + ox, cz + oz, base, 2.5) ?? far < 24) && roofs.at(cx, cz) < base + 0.5) continue;
         see = true;
-        for (let t = 2; t < far - 2.2; t += 2) if (roofs.at(x + (dx * t) / far, z + (dz * t) / far) > y + ((floor - y) * t) / far + 0.5) {
+        for (let t = 2; t < far - 2.2; t += 2) if (roofs.at(x + (dx * t) / far, z + (dz * t) / far) > y + ((base - y) * t) / far + 0.5) {
           see = false;
           break;
         }
@@ -281,21 +302,24 @@ export function lampSights(sheet: Sheet, k: number, h: Heights, tops: Tops | nul
 // ---- what stands in each lamp's light: the same maps a course's lamps have (`render/lampDepth.ts`: the lower half of
 // an octahedron on a square, a byte a direction), from the houses' outlines
 const HALF = LAMP_TILE / 2, BINS = 512;
+/** so far under the floor it falls on a lamp's light ends (m) */
+const UNDER = 1.2;
 export const DEPTHS = LAMP_TILE * LAMP_TILE;
-/** the way each texel looks: its compass bin, how steeply down (per metre along the ground) and metres of ray per metre along the ground */
+/** the way each texel looks: its compass bin and direction, how steeply down (per metre along the ground) and metres of ray per metre along the ground */
 const LOOK = (() => {
-  const bin = new Uint16Array(DEPTHS), fall = new Float32Array(DEPTHS), long = new Float32Array(DEPTHS);
+  const bin = new Uint16Array(DEPTHS), fall = new Float32Array(DEPTHS), long = new Float32Array(DEPTHS), ux = new Float32Array(DEPTHS), uz = new Float32Array(DEPTHS);
   for (let y = 0; y < LAMP_TILE; y++) for (let x = 0; x < LAMP_TILE; x++) {
     const u = (x + 0.5) / HALF - 1, v = (y + 0.5) / HALF - 1, dx = (u - v) / 2, dz = (u + v) / 2, dy = 1 - Math.max(Math.abs(u), Math.abs(v)), flat = Math.max(1e-4, Math.hypot(dx, dz)), o = y * LAMP_TILE + x;
     bin[o] = Math.floor(((Math.atan2(dz, dx) / (2 * Math.PI) + 1) % 1) * BINS) % BINS;
     fall[o] = dy / flat;
     long[o] = Math.hypot(dx, dy, dz) / flat;
+    (ux[o] = dx / flat), (uz[o] = dz / flat);
   }
-  return { bin, fall, long };
+  return { bin, fall, long, ux, uz };
 })();
 
-export function lampDepths(sheet: Sheet, k: number, lamps: readonly number[]): Uint8Array {
-  const n = lamps.length / LAMP, out = new Uint8Array(n * DEPTHS).fill(255);
+export function lampDepths(sheet: Sheet, k: number, h: Heights, lamps: readonly number[], feet?: ReadonlyMap<number, Foot>): Uint8Array {
+  const n = lamps.length / LAMP, out = new Uint8Array(n * DEPTHS).fill(255), covers = coversOf(sheet), hollow = covers.under(k), ox = (k % PER) * TILE, oz = Math.floor(k / PER) * TILE;
   if (!n) return out;
   // the houses of this tile and of those round it (in this sheet), in metres from this tile's corner
   const houses: { ring: Float32Array; top: number; x: number; z: number; r: number }[] = [], ki = k % PER, kj = Math.floor(k / PER);
@@ -361,6 +385,27 @@ export function lampDepths(sheet: Sheet, k: number, lamps: readonly number[]): U
         if (d < LAMP_REACH) out[o + p] = Math.round((d * 255) / LAMP_REACH);
         break;
       }
+    }
+    // a bridge's lamp lights nothing under its deck, one in the street nothing in the tunnel below it: the light ends a
+    // good step under the floor it falls on
+    const foot = feet?.get(l);
+    if (!foot && !hollow) continue;
+    for (let p = 0; p < DEPTHS; p++) {
+      const { fall, long, ux, uz } = LOOK, down = fall[p];
+      let t = 0;
+      if (foot) {
+        const slope = down + foot.gx * ux[p] + foot.gz * uz[p];
+        if (slope < 0.02) continue;
+        t = (Y - foot.y + UNDER) / slope;
+      } else {
+        // (the ground is no plane: from where the last guess came out)
+        t = (Y - h.at(X * 100, Z * 100) / 100 + UNDER) / down;
+        for (let q = 0; q < 2 && t < LAMP_REACH; q++) t = Math.max(0.5, (Y - h.at((X + ux[p] * t) * 100, (Z + uz[p] * t) * 100) / 100 + UNDER) / down);
+        // (into an open cut it falls)
+        if (t < LAMP_REACH && covers.cutAt(X + ox + ux[p] * t, Z + oz + uz[p] * t)) continue;
+      }
+      const d = Math.round((t * long[p] * 255) / LAMP_REACH);
+      if (d < out[o + p]) out[o + p] = d;
     }
   }
   return out;

@@ -85,7 +85,7 @@ describe('the signs along the streets', () => {
     expect(guides).toHaveLength(index.guides.length);
     expect(guides.every((k) => k >= 0)).toBe(true);
     for (const [name, list] of Object.entries(index.crossings)) for (const c of list) expect(plates[c], name).toBeGreaterThanOrEqual(0);
-    for (const uv of [...guides.map(guideUv), ...plates.filter((k) => k >= 0).map(plateUv)]) {
+    for (const uv of [...guides.map((k) => guideUv(k)), ...plates.filter((k) => k >= 0).map(plateUv)]) {
       expect(uv[0]).toBeGreaterThanOrEqual(THIRD);
       expect(uv[2]).toBeLessThanOrEqual(THIRD + 1);
       expect(Math.min(uv[1], uv[3])).toBeGreaterThanOrEqual(0);

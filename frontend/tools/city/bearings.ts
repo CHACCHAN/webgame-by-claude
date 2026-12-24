@@ -9,6 +9,7 @@ import { cut as cutTiles, thin } from './arcs';
 import { AREA, TILE } from './area';
 import type { Files, Window } from './cover';
 import { lengthTo, on, type Band } from './express';
+import { signposts } from './exits';
 import type { End, Group, Lattice, Run, Stock, Strip, TileFloors } from './floors';
 import { SPAN, Strips, along, place } from './spans';
 import { hash, turn } from './streets';
@@ -463,7 +464,7 @@ export function bearings(stock: Stock, groups: Group[], laid: Map<number, Lattic
     }
   }
 
-  furnish(groups, laid, { bands, find }, ground, decks, out, isOn);
+  furnish(groups, laid, { bands, find }, ground, decks, out, isOn, log);
   const panels = closed(stock, groups, laid, { bands, find }, ground, decks, tiles);
   for (const q of noses) {
     const l = laid.get(q.floor), y = l ? l.at(q.x, q.z) : ground.height(q.x, q.z);
@@ -483,9 +484,31 @@ function nearer({ s }: Strip, x: number, z: number, d: number) {
   return best < d - 0.05;
 }
 
-/** What stands on the expressway: the barrier between its two directions, the lamps along its edges. */
-function furnish(groups: Group[], laid: Map<number, Lattice>, { bands, find }: Express, ground: Under, decks: Strips, out: Pieces, isOn: (g: Group, x: number, z: number) => boolean) {
+/** What stands on the expressway: the barrier between its two directions, the lamps and the signs along its edges. */
+function furnish(groups: Group[], laid: Map<number, Lattice>, { bands, find }: Express, ground: Under, decks: Strips, out: Pieces, isOn: (g: Group, x: number, z: number) => boolean, log: (s: string) => void) {
   const floorOf = (b: Band, S: number) => (b.strip < 0 ? null : groups.find((g) => g.runs.some((r) => r.strip === b.strip && S >= r.from * b.step - 0.1 && S <= r.to * b.step + 0.1)) ?? null);
+  const lamps: [number, number][] = [];
+  /** the foot of a post at the edge of a way, `at` m along it, `inside` m from the end of its deck; null where none can stand or something hangs lower than `clear` m over it */
+  const edge = (b: Band, at: number, side: 1 | -1, clear: number, inside: number) => {
+    const q = on(b, at), g = floorOf(b, at), lane = q.c + (side * b.lanes * q.w) / 2;
+    if (b.strip >= 0 && !g) return null;
+    let o = lane;
+    if (g) {
+      while (Math.abs(o - lane) < 3 && isOn(g, q.x - q.dz * (o + side * 0.25), q.z + q.dx * (o + side * 0.25))) o += side * 0.25;
+      if (Math.abs(o - lane) >= 3) return null;
+      // (where the deck goes on as another floor this is no edge)
+      if (decks.at(q.x - q.dz * (o + side * 1.2), q.z + q.dx * (o + side * 1.2)).some((h) => Math.abs(h.y - q.y) < 1.2 && h.in > 0)) return null;
+      o -= side * inside;
+    } else {
+      o += side * 1;
+      if (ground.kind(q.x - q.dz * o, q.z + q.dx * o) === KIND.road) o += side * 0.8;
+    }
+    const x = q.x - q.dz * o, z = q.z + q.dx * o, y = g ? laid.get(g.id)!.at(q.x - q.dz * (o - side * 0.6), q.z + q.dx * (o - side * 0.6)) : ground.height(x, z);
+    // (not in another way's lanes, nor under a deck that its head would touch)
+    if (Number.isNaN(y) || find.at(x, z).some((h) => bands[h.n] !== b && Math.abs(h.y - y) < 1.2 && Math.abs(h.off - bands[h.n].c[Math.round(h.k)]) < (bands[h.n].lanes * bands[h.n].w[Math.round(h.k)]) / 2 + 0.4)) return null;
+    if (ground.over(x, z, y) < clear || (!g && (ground.kind(x, z) === KIND.road || ground.built(x, z)))) return null;
+    return { x, z, y };
+  };
   for (const b of bands) {
     const len = lengthTo(b);
     // ---- the barrier on the line in the middle between two that run opposite ways
@@ -495,11 +518,11 @@ function furnish(groups: Group[], laid: Map<number, Lattice>, { bands, find }: E
       if (run.length >= 4) out.line(PART.barrier, [b.e.level < 0 || !who ? 0 : 1, 9], run, high(who), 1);
       run = [];
     };
-    for (let k = 0; k < b.at.length; k++) {
-      const S = k * b.step, g = floorOf(b, S), p = b.at[k], [dx, dz] = along(b.at, k);
+    const middle = (S: number): { g: Group | null; x: number; z: number } | null => {
+      const g = floorOf(b, S), p = on(b, S), { dx, dz } = p;
       // (only between two that lie side by side: beyond a ramp's lane the main line's own is the barrier)
       let o = 0;
-      const beside = find.at(p.x, p.z).filter((h) => bands[h.n] !== b && Math.abs(h.y - b.y[k]) < 0.6).map((h) => {
+      const beside = find.at(p.x, p.z).filter((h) => bands[h.n] !== b && Math.abs(h.y - p.y) < 0.6).map((h) => {
         const q = bands[h.n], [ex, ez] = along(q.at, Math.min(q.at.length - 1, Math.round(h.k))), t = on(q, h.k * q.step);
         return { q, side: (t.x - p.x) * -dz + (t.z - p.z) * dx, way: dx * ex + dz * ez };
       }).filter((h) => Math.abs(h.side) > 1.5);
@@ -508,12 +531,19 @@ function furnish(groups: Group[], laid: Map<number, Lattice>, { bands, find }: E
         if (!o || Math.abs(side / 2) < Math.abs(o)) o = side / 2;
       }
       const x = p.x - dz * o, z = p.z + dx * o;
-      if (!o || (g ? !isOn(g, x, z) : false) || g !== who) {
-        // (the last point is the next one's first where only the floor changes)
-        flush(), (who = g);
-        if (!o || (g && !isOn(g, x, z))) continue;
-      }
-      run.push(x, z);
+      return o && (!g || isOn(g, x, z)) ? { g, x, z } : null;
+    };
+    const step = (m: ReturnType<typeof middle>) => {
+      if (!m || m.g !== who) flush(), (who = m?.g ?? null);
+      if (m) run.push(m.x, m.z);
+    };
+    let last = middle(0);
+    step(last);
+    for (let S = 0; S < len; S += b.step) {
+      const to = Math.min(len, S + b.step), m = middle(to);
+      // (half metre by half metre up to the line where it begins, ends or changes the floor)
+      if (!m !== !last || m?.g !== last?.g) for (let q = S + 0.5; q < to - 0.1; q += 0.5) step(middle(q));
+      step((last = m));
     }
     flush();
     // ---- on the ground a wall along its outer edges
@@ -538,28 +568,18 @@ function furnish(groups: Group[], laid: Map<number, Lattice>, { bands, find }: E
     };
     const every = b.e.link ? 34 : 40, first = every * (0.5 + Math.floor(b.s0 / every)) - b.s0;
     for (let S = first < 2 ? first + every : first; S < len - 2; S += every) for (const d of [0, 5, -5, 9, -9]) {
-      const at = S + d, k = Math.min(b.at.length - 1, Math.max(0, Math.round(at / b.step))), side = outer(k), q = on(b, at), g = floorOf(b, at), edge = q.c + (side * b.lanes * q.w) / 2;
-      if (at < 2 || at > len - 2 || (b.strip >= 0 && !g)) continue;
-      let o = edge;
-      if (g) {
-        while (Math.abs(o - edge) < 3 && isOn(g, q.x - q.dz * (o + side * 0.25), q.z + q.dx * (o + side * 0.25))) o += side * 0.25;
-        if (Math.abs(o - edge) >= 3) continue;
-        // (where the deck goes on as another floor this is no edge)
-        if (decks.at(q.x - q.dz * (o + side * 1.2), q.z + q.dx * (o + side * 1.2)).some((h) => Math.abs(h.y - q.y) < 1.2 && h.in > 0)) continue;
-        o -= side * 0.12;
-      } else {
-        o += side * 1;
-        if (ground.kind(q.x - q.dz * o, q.z + q.dx * o) === KIND.road) o += side * 0.8;
-      }
-      const x = q.x - q.dz * o, z = q.z + q.dx * o, y = g ? laid.get(g.id)!.at(q.x - q.dz * (o - side * 0.6), q.z + q.dx * (o - side * 0.6)) : ground.height(x, z);
-      // (not in another way's lanes, nor under a deck that its head would touch)
-      if (Number.isNaN(y) || find.at(x, z).some((h) => bands[h.n] !== b && Math.abs(h.y - y) < 1.2 && Math.abs(h.off - bands[h.n].c[Math.round(h.k)]) < (bands[h.n].lanes * bands[h.n].w[Math.round(h.k)]) / 2 + 0.4)) continue;
-      if (ground.over(x, z, y) < 11) continue;
-      if (!g && (ground.kind(x, z) === KIND.road || ground.built(x, z))) continue;
-      out.put(PART.lamp, [turn(q.dz * side, -q.dx * side), 0], [x, z, y]);
+      const at = S + d, side = outer(Math.min(b.at.length - 1, Math.max(0, Math.round(at / b.step)))) as 1 | -1, p = at < 2 || at > len - 2 ? null : edge(b, at, side, 11, 0.12);
+      if (!p) continue;
+      const q = on(b, at);
+      out.put(PART.lamp, [turn(q.dz * side, -q.dx * side), 0], [p.x, p.z, p.y]), lamps.push([p.x, p.z]);
       break;
     }
   }
+  const missing = signposts(bands, (b, S, side) => {
+    const p = edge(b, S, side, 8.5, 0.4);
+    return p && lamps.every(([x, z]) => Math.hypot(x - p.x, z - p.z) > 6) ? p : null;
+  }, (sign, half, p, dx, dz) => out.put(PART.guide, [turn(-dx, -dz), sign, half], [p.x, p.z, p.y]));
+  if (missing.length) log(`no place for the signs ${missing.join(', ')}`);
 }
 
 /** m between two places where it is asked whether houses stand beside the expressway; panels stand at least so far on, and no gap is shorter (places) */

@@ -192,15 +192,15 @@ function sign(o: StreetOut, q: Placed) {
   o.posts.push(x, z, 0.05, 3);
 }
 
-/** a blue sign over the road: a post at the kerb, two arms over the carriageway, the board before them */
-function guide(o: StreetOut, q: Placed) {
-  const { x, y, z, a, p } = q, k = o.boards.guides[p] ?? -1, out = o.tall, s = Math.sin(a), c = Math.cos(a), W = 3.6, H = W * (148 / 227), foot = 5, from = 0.55;
+/** a sign over the road: a post at the kerb, two arms over the carriageway, the board before them; `half`: one of the two low ones in its cell */
+export function guide(o: StreetOut, q: Placed, half = 0) {
+  const { x, y, z, a, p } = q, k = o.boards.guides[p] ?? -1, out = o.tall, s = Math.sin(a), c = Math.cos(a), W = 3.6, H = W * ((half ? 74 : 148) / 227), foot = half ? 5.2 : 5, from = 0.55, inset = half ? 0.25 : 0.45;
   if (k < 0) return;
   out.tube(x, z, y, y + 0.05, 0.26, 0.26, 10, GREY), out.tube(x, z, y + 0.05, y + foot + H + 0.12, 0.135, 0.1, 12, GALV);
-  for (const h of [foot + 0.45, foot + H - 0.45]) bar(out, [x, y + h, z], [x + c * (from + W - 0.25), y + h, z - s * (from + W - 0.25)], 0.06, 0.045, 8, GALV);
+  for (const h of [foot + inset, foot + H - inset]) bar(out, [x, y + h, z], [x + c * (from + W - 0.25), y + h, z - s * (from + W - 0.25)], 0.06, 0.045, 8, GALV);
   // (stiffeners behind the board)
   for (const r of [from + 0.6, from + W / 2, from + W - 0.6]) out.box(x + c * r + s * 0.075, z - s * r + c * 0.075, y + foot + 0.08, y + foot + H - 0.08, 0.07, 0.04, c, -s, GALV);
-  plate(o, x, y + foot + H / 2, z, s, c, from + W / 2, 0.11, W, H, guideUv(k));
+  plate(o, x, y + foot + H / 2, z, s, c, from + W / 2, 0.11, W, H, guideUv(k, half));
   o.posts.push(x, z, 0.16, 7);
 }
 

@@ -6,7 +6,7 @@ import type { Storey } from './floors';
 import { STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
 import { MARK, type Layer } from './paving';
 import { mitred, sweep, type Rim, type Section } from './rims';
-import { addThing, bar, type StreetOut } from './street';
+import { addThing, bar, guide, type StreetOut } from './street';
 
 export interface BridgeOut {
   solids: Solids;
@@ -209,6 +209,7 @@ export function addParts(o: BridgeOut, street: StreetOut, parts: readonly Part[]
     else if (t === PART.barrier) barrier(o, part);
     else if (t === PART.screen) screen(o, part, false);
     else if (t === PART.nose) nose(o, part, street), put(pts[2] / 100);
+    else if (t === PART.guide) guide(street, { t: PROP.guide, x, y: pts[2] / 100, z, a: (p[0] / 128) * Math.PI, p: p[1] }, p[2]), put(pts[2] / 100);
     else if (t === PART.lamp && !p[1]) addThing(street, { t: PROP.lamp, x, y: pts[2] / 100, z, a: (p[0] / 128) * Math.PI, p: 1 }, seed ^ (i * 6151), 0), put(pts[2] / 100);
   }
 }
