@@ -98,10 +98,22 @@ export function encodeState(s: NetState): number[] {
   return out;
 }
 
-/** The packet, or null for anything that is not one (wrong layout, a hole, not a number). */
+/**
+ * The most a packet's numbers can be, in the wire's units and by their place in it: 100 km from the middle, 3 km/s,
+ * 1000 rad/s, twice the full throttle and the redline, … Far beyond any vehicle, and still numbers the others' games can
+ * work with. The free mode seats strangers together, and one changed game must not stop theirs: a throttle of some
+ * billions kept their exhaust puffing for ever within one frame, a turn of 1e300 left places in their picture that are no
+ * numbers.
+ */
+const MOST = [
+  NET_VERSION, SEQ_MOD - 1, 1e13, 1e13, 1e8, 1e8, 1e8, 2e4, 2e4, 2e4, 2e4, 3e5, 3e5, 3e5, 1e7, 1e7, 1e7, 1e6, 1e6, 1e6,
+  1e4, 1e8, 2 ** 31, 200, 200, 1e13, 1e13, 1e13, 1e13,
+];
+
+/** The packet, or null for anything that is not one (wrong layout, a hole, not a number, a number no vehicle has). */
 export function decodeState(a: unknown): NetState | null {
-  if (!Array.isArray(a) || (a.length !== FIXED && a.length !== FIXED + 3) || a[0] !== NET_VERSION) return null;
-  for (const x of a) if (typeof x !== 'number' || !Number.isFinite(x)) return null;
+  if (!Array.isArray(a) || (a.length !== FIXED && a.length !== FIXED + 3) || a[0] !== NET_VERSION || a[1] < 0) return null;
+  for (let k = 0; k < a.length; k++) if (typeof a[k] !== 'number' || !(Math.abs(a[k]) <= MOST[k])) return null;
   const n = a as number[];
   // a quaternion rounded to 1e-4 is no longer unit length
   const ql = Math.hypot(n[7], n[8], n[9], n[10]);

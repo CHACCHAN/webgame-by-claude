@@ -130,6 +130,20 @@ describe('state codec', () => {
     expect(decodeState(wire.map((x, k) => (k >= 7 && k <= 10 ? 0 : x)))).toBeNull();
   });
 
+  it('drops numbers no vehicle has: a changed game must not stop those of the others', () => {
+    const wire = encodeState(state({ echo: { id: 3, t: 5000, hold: 12 } }));
+    const with_ = (k: number, x: number) => decodeState(JSON.parse(JSON.stringify(wire.map((y, i) => (i === k ? x : y)))));
+    expect(with_(23, 100)).not.toBeNull();
+    // (the exhaust puffs by throttle × engine speed: at these it never came to an end, in one frame)
+    for (const k of [23, 24]) for (const x of [1e15, -1e15, 1e5]) expect(with_(k, x)).toBeNull();
+    // (places, speeds and turns that are not numbers any more once they are worked with)
+    for (let k = 1; k < wire.length; k++) for (const x of [1.7e308, -1.7e308, 1e40]) expect(with_(k, x)).toBeNull();
+    expect(with_(1, -1)).toBeNull();
+    // far away, and faster than anything that drives here
+    const far = state({ p: [60_000, 9000, -60_000], vel: [-600, 200, 900], acc: [-900, 40, 900], w: [30, -60, 30], st: -1.4, s: 80_000, th: 1, rp: 1, fin: 3_600_000 });
+    expect(decodeState(encodeState(far))).toMatchObject({ p: far.p, vel: far.vel, acc: far.acc, w: far.w, st: far.st, s: far.s, th: 1, rp: 1, fin: far.fin });
+  });
+
   it('orders sequence numbers across the wrap', () => {
     expect(seqDelta(5, 3)).toBe(2);
     expect(seqDelta(3, 5)).toBe(-2);
@@ -439,6 +453,53 @@ describe('peer receiver', () => {
     rx.receive(near, now + 33, 1);
     expect(rx.jumped).toBe(true);
     expect(rx.corrections.length).toBe(29);
+  });
+
+  it('begins anew with another page of the same player, and after one of the two machines has slept', () => {
+    // packet `k` of a page comes at our `k / 30 s + shift`
+    const stream = (rx: PeerReceiver, from: number, n: number, shift: number) => {
+      let taken = 0;
+      for (let k = from; k < from + n; k++) if (rx.receive(circling(k / 30, 60, 30, k), (k / 30) * 1000 + shift, 1)) taken++;
+      return taken;
+    };
+    const off = (rx: PeerReceiver, k: number, shift: number) => {
+      const pose = newPose();
+      rx.display((k / 30) * 1000 + shift, pose);
+      return pose.position.distanceTo(circlePos(k / 30, 60, 30));
+    };
+    for (const [what, from, shift] of [
+      ['the page opened again: its numbers and its clock from the start', 0, 20_000],
+      ['another machine, whose page has been open for longer, and has been here before', 9000, -200_000],
+      ['… or only a little longer than the one before', 0, 9500],
+      ['our machine slept for a minute with its clock standing still', 300 + 1800, 50 - 60_000],
+      ['theirs did', 301, 50 + 60_000],
+    ] as const) {
+      const rx = new PeerReceiver(2);
+      expect(stream(rx, 0, 300, 50)).toBe(300);
+      expect(stream(rx, from, 30, shift), what).toBe(30);
+      expect(off(rx, from + 29, shift), what).toBeLessThan(0.01);
+      expect(rx.jumped, what).toBe(true);
+      expect(rx.snaps, what).toBe(1);
+    }
+    // a page still open while the new one sends already: the new one's are what counts once the old one is silent
+    const both = new PeerReceiver(2);
+    stream(both, 0, 300, 50);
+    for (let k = 0; k < 6; k++) {
+      stream(both, k, 1, 10_050);
+      stream(both, 300 + k, 1, 60);
+    }
+    expect(stream(both, 6, 30, 10_050)).toBe(30);
+    expect(off(both, 35, 10_050)).toBeLessThan(0.01);
+    // in one stream nothing of the kind: a late one is late, and a coarse clock may stamp two alike
+    const one = new PeerReceiver(2);
+    stream(one, 0, 300, 50);
+    expect(one.receive(circling(280 / 30, 60, 30, 280), 10_055, 1)).toBe(false);
+    one.receive({ ...circling(10, 60, 30, 300), t: 10_000 }, 10_060, 1);
+    one.receive({ ...circling(10, 60, 30, 301), t: 10_000 }, 10_090, 1);
+    expect(one.receive(circling(302 / 30, 60, 30, 302), 10_120, 1)).toBe(true);
+    // (held back for four seconds on the way)
+    expect(one.receive(circling(303 / 30, 60, 30, 303), 14_100, 1)).toBe(true);
+    expect([one.snaps, one.arrivals.late]).toEqual([0, 1]);
   });
 
   it('draws in the past when asked to, by the measured buffer delay', () => {

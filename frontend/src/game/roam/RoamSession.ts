@@ -116,8 +116,6 @@ const LOST_LINK_MS = 60_000;
 const POLL_MS = 4_000;
 /** the waits between the tries to get back from `solo` (the last one again and again) */
 const AGAIN_MS = [5_000, 15_000, 45_000, 120_000, 300_000];
-/** a seat the server knows nothing of so soon after an answer has been given up by the player elsewhere (it takes 90 s of silence to lose one) */
-const NOT_PRUNED_MS = 60_000;
 /** news on their way get so long before the whole is asked for (they overtake each other) */
 const MISSING_MS = 400;
 /** a request for a seat waits no longer than this for the one before it (that may never be answered) */
@@ -176,7 +174,6 @@ export class RoamSession {
   /** a certain world is wanted, or none */
   private strict = true;
   private tries = 0;
-  private lastAnswer = -Infinity;
   /** a request that takes or gives up a seat is on its way (`inTurn`) */
   private turn: Promise<void> | null = null;
   /** a beat is on its way, and another one is wanted after it (what is asked for may have happened since it left) */
@@ -186,6 +183,8 @@ export class RoamSession {
   private wanted: SeatChange | null = null;
   /** on the way to another world (`move`): the old one's channel says the seat is gone before the new one has answered */
   private moving = false;
+  /** its answer never came: a seat elsewhere may be this page's own */
+  private astray = false;
   private readonly timers = new Map<string, () => void>();
   /** requests and battles as they were at the last look (id → status), to tell what happened since; null: first look */
   private seen: { members: Map<number, RoamMember>; challenges: Map<number, RoamChallenge>; battles: Map<number, RoamBattle> } | null = null;
@@ -249,7 +248,7 @@ export class RoamSession {
         if (this.view.status === 'solo') this.tryAgain();
         else {
           // (the answer may be what got lost, and the old seat with it: then back in, nobody else has taken it)
-          if (!statusOf(e)) this.lastAnswer = -Infinity;
+          this.astray = !isRefusal(e);
           void this.beat();
         }
       }
@@ -294,13 +293,25 @@ export class RoamSession {
     // (alone nobody has to know)
     if (!this.book.code) return true;
     this.wanted = { ...this.wanted, ...change };
+    return this.tellSeat();
+  }
+
+  /**
+   * Sends what the server does not know yet of the seat. What does not get through waits for the next beat that does:
+   * dropped, the others would go on seeing the old vehicle, or somebody who takes no requests, until the next change.
+   */
+  private async tellSeat(): Promise<boolean> {
     const stay = this.stay;
     while (this.wanted && this.book.code && stay === this.stay) {
       if (this.view.busy) await new Promise<void>((r) => this.io.after(100, r));
       else {
         const send = this.wanted;
         this.wanted = null;
-        if (!(await this.act((p, code) => this.io.api.update(p, code, send)))) return false;
+        const later = () => {
+          this.wanted = { ...send, ...this.wanted };
+          this.after('beat', POLL_MS, () => void this.beat());
+        };
+        if (!(await this.act((p, code) => this.io.api.update(p, code, send), later))) return false;
       }
     }
     return true;
@@ -451,21 +462,15 @@ export class RoamSession {
     this.book.clear();
     this.seen = null;
     this.heardFrom.clear();
-    this.lastAnswer = -Infinity;
-    this.beating = this.beatAgain = this.moving = false;
+    this.beating = this.beatAgain = this.moving = this.astray = false;
     this.wanted = null;
   }
 
   /**
-   * The server knows no seat of this player any more. After a long silence (the machine slept) that is its way of
-   * clearing up: back in, to the same world if there is still room. Else the player has come in from another page:
-   * that one has the seat, and two pages taking it from each other would go on for ever.
+   * The server knows no seat of this player any more: it cleared up after a long silence (the machine slept), or the
+   * goodbye of an earlier page came late. Back in, to the same world if there is still room.
    */
   private lost() {
-    if (this.io.now() - this.lastAnswer < NOT_PRUNED_MS) {
-      this.takenOver();
-      return;
-    }
     const { code } = this.view;
     this.end();
     this.quiet = true;
@@ -473,7 +478,13 @@ export class RoamSession {
     void this.sitDown(code ?? undefined);
   }
 
+  /**
+   * The player has come in from another page: that one has the seat, and two pages taking it from each other would go on
+   * for ever. (The server says so, 410. How long it is ago that it was heard does not tell: in a sleep most clocks stand
+   * still, and who wakes up may find the player on another machine, or nobody at all.)
+   */
   private takenOver() {
+    if (this.astray) return this.lost();
     this.end();
     this.seat = null;
     this.show({ ...NOWHERE, error: TAKEN_OVER });
@@ -561,8 +572,8 @@ export class RoamSession {
     return stay === this.stay;
   }
 
-  /** A request of the player's, one at a time. What the server says no to is in `view.error`. */
-  private async act(call: (p: StoredPlayer, code: string) => Promise<RoamWorld>): Promise<boolean> {
+  /** A request of the player's, one at a time. What the server says no to is in `view.error`; `lost`: it had no answer. */
+  private async act(call: (p: StoredPlayer, code: string) => Promise<RoamWorld>, lost?: () => void): Promise<boolean> {
     const { player, stay } = this, code = this.book.code;
     if (!player || !code || this.view.busy) return false;
     this.patch({ busy: true, error: null });
@@ -577,6 +588,7 @@ export class RoamSession {
       this.patch({ busy: false, error: wordsOf(e) });
       // (it may have been about something that is over, or about a seat that is gone: the beat tells)
       if (isRefusal(e)) void this.beat();
+      else lost?.();
       return false;
     }
   }
@@ -599,10 +611,13 @@ export class RoamSession {
     try {
       const world = await this.timed(() => this.io.api.beat(player, code, this.io.place()));
       if (stay === this.stay) this.take(world);
+      if (this.wanted) void this.tellSeat();
     } catch (e) {
-      if (stay === this.stay && (statusOf(e) === 403 || statusOf(e) === 404)) this.moving || this.lost();
+      const no = stay === this.stay ? statusOf(e) : 0;
+      if (no === 403 || no === 404) this.moving || this.lost();
+      else if (no === 410) this.moving || this.takenOver();
       // (401: the pass has ended, nothing to come back with)
-      else if (stay === this.stay && statusOf(e) === 401) {
+      else if (no === 401) {
         this.end();
         this.seat = null;
         this.show({ ...NOWHERE, error: PASS_ENDED });
@@ -618,11 +633,9 @@ export class RoamSession {
   }
 
   private async timed(call: () => Promise<RoamWorld>) {
-    const sent = this.io.now(), stay = this.stay;
+    const sent = this.io.now();
     const world = await call();
-    const now = this.io.now();
-    this.clock.sample(sent, world.server_time_ms, now, world.server_took_ms);
-    if (stay === this.stay) this.lastAnswer = now;
+    this.clock.sample(sent, world.server_time_ms, this.io.now(), world.server_took_ms);
     return world;
   }
 
@@ -645,8 +658,10 @@ export class RoamSession {
     const { book } = this, me = this.view.selfId, before = this.seen;
     const self = book.members.find((m) => m.id === me);
     if (this.moving && self?.since_ms !== this.since) return;
-    if (!self) return this.lost();
+    // (the channel says that the seat is gone; whether there is another one is what the server answers)
+    if (!self) return void this.beat();
     if (self.since_ms !== this.since) return this.takenOver();
+    this.astray = false;
     this.seen = {
       members: new Map(book.members.map((m) => [m.id, m])),
       challenges: new Map(book.challenges.map((c) => [c.id, c])),

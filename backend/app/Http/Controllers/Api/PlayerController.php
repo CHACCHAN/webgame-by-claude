@@ -90,7 +90,8 @@ class PlayerController extends Controller
 
     /**
      * Written with the revision it was read at; a save changed meanwhile on another machine comes back with a 409
-     * for the client to merge and send again.
+     * for the client to merge and send again. A part of the save that the writing page leaves out stays as it is: a
+     * page from before a deploy does not know everything that is in one by now.
      */
     public function storeSave(Request $request): JsonResponse
     {
@@ -100,13 +101,13 @@ class PlayerController extends Controller
             return response()->json(['message' => 'Members only.'], 403);
         }
         $data = $request->validate(['rev' => ['required', 'integer', 'min:0'], 'save' => ['required', 'array']]);
-        $json = json_encode($data['save'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $json = json_encode($data['save'] + (json_decode((string) $player->save, true) ?: []), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if ($json === false || strlen($json) > (int) config('authentik.save_max_bytes')) {
             return response()->json(['message' => 'The save data is too large.'], 413);
         }
 
         // (the revision in the condition: of two machines writing at once, one wins and the other merges)
-        $written = Player::whereKey($player->id)->where('save_rev', $data['rev'])
+        $written = (int) $data['rev'] === $player->save_rev && Player::whereKey($player->id)->where('save_rev', $data['rev'])
             ->update(['save' => $json, 'save_rev' => $data['rev'] + 1]);
         if (! $written) {
             $player->refresh();
