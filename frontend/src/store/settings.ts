@@ -7,6 +7,7 @@ import { COURSES, DEFAULT_COURSE, type CourseId } from '../game/track/courses';
 import { isTouchDevice } from '../ui/touch';
 import type { BackendPref } from '../game/render/backendChoice';
 import type { DrawingRule } from '../game/render/drawingRatio';
+import { pieceOf, STEREO_OFF } from '../game/roam/stereo';
 
 export type QualityLevel = 'low' | 'medium' | 'high' | 'ultra';
 
@@ -45,6 +46,8 @@ export interface Settings {
    * said yes or no at their first rival battle
    */
   rivalVoice: 'ask' | 'on' | 'off';
+  /** the free mode's car stereo: the id of a piece (game/roam/stereo.ts), `off` for the town's own sound alone */
+  stereo: string;
   controlsGuide: boolean;
   showFps: boolean;
   /** the interface's motion: wipes between screens, counting numbers, the title's idle life (off: plain fades) */
@@ -65,6 +68,7 @@ export function restoreSettings(saved: unknown, defaults: Settings): Settings {
   if (typeof s.upscale !== 'boolean') s.upscale = defaults.upscale;
   if (typeof s.upscaleMode !== 'string' || !Object.hasOwn(UPSCALE_SCALE, s.upscaleMode)) s.upscaleMode = defaults.upscaleMode;
   if (!Number.isFinite(s.resolutionScale) || s.resolutionScale < 0.5 || s.resolutionScale > 1) s.resolutionScale = defaults.resolutionScale;
+  s.stereo = pieceOf(s.stereo).id;
   if (!Number.isFinite(s.sharpness) || s.sharpness < 0 || s.sharpness > 1) s.sharpness = defaults.sharpness;
   return s;
 }
@@ -90,6 +94,7 @@ export const useSettings = create<Settings>()(
       backend: 'auto',
       rivalAi: true,
       rivalVoice: 'ask',
+      stereo: STEREO_OFF,
       controlsGuide: true,
       showFps: false,
       uiMotion: true,

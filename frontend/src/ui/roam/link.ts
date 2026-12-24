@@ -4,6 +4,7 @@ import type { RoamDrive } from '../../game/roam/RoamDrive';
 import type { RoamEvent } from '../../game/roam/RoamSession';
 import { FLASH, flashTime } from '../../game/roam/flash';
 import { ROAM_PHRASES } from '../../game/roam/phrases';
+import { pieceAfter, pieceOf, type Piece } from '../../game/roam/stereo';
 import { RoamTown } from '../../game/roam/RoamTown';
 import { COLORS } from '../../game/vehicle/paints';
 import type { CarId } from '../../game/vehicle/carSpecs';
@@ -31,6 +32,7 @@ let wired = false;
 
 export function wireRoam(game: Game) {
   game.roamNet = roamNet;
+  game.tune(pieceOf(useSettings.getState().stereo).track);
   game.roamClock = { serverNow: roamServerNow, toLocal: (ms) => roam.clock.toLocal(ms) };
   game.roamMemory.onFound = (find) => {
     saveFound(CITY, [...game.roamMemory.found]);
@@ -174,6 +176,14 @@ export function openPanel(panel: RoamPanel) {
   if (game.roam) game.roam.handsOff = handsOff(panel);
 }
 export const closePanel = () => openPanel('none');
+
+/** The car stereo: the next piece, or the one before it. It is heard at once, or after the battle that is on. */
+export function turnDial(step: 1 | -1 = 1): Piece {
+  const next = pieceAfter(useSettings.getState().stereo, step);
+  useSettings.getState().set({ stereo: next.id });
+  gameHolder.game?.tune(next.track);
+  return next;
+}
 
 // ---------------------------------------------------------------- into the town and out of it
 

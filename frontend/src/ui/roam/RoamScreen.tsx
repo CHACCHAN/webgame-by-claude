@@ -8,24 +8,26 @@ import { noteInput } from '../inputDevice';
 import { sfx } from '../sfx';
 import { AskPanel, SayPanel, sayNo, sayYes } from './Battle';
 import { BigMap } from './BigMap';
-import { closePanel, openPanel } from './link';
+import { closePanel, openPanel, turnDial } from './link';
 import { RoamHud } from './RoamHud';
 import { RoamCodePanel, RoamKeysPanel, RoamMenu, RoamSkyPanel } from './RoamMenu';
-import { useRoamUi, wholePanel } from './view';
+import { tell, useRoamUi, wholePanel } from './view';
 
 /**
  * The town with somebody driving in it: the instruments, the panels over it and the keys that open them. The driving
  * itself is the game's (`Input.ts`); here are only the keys it leaves free, the same three things on keys, pad and
  * touch: B / ↓ asks for a battle, M / → the map, T / ← a phrase; while a request waits, Y / → and N / ← answer it.
+ * J / ↑ is the car stereo's next piece (on a phone: in the menu).
  */
 
-function act(what: 'ask' | 'map' | 'say' | 'yes' | 'no' | 'menu') {
+function act(what: 'ask' | 'map' | 'say' | 'yes' | 'no' | 'menu' | 'tune') {
   const { panel } = useRoamUi.getState(), hud = gameHolder.game?.roam?.hud;
   if (what === 'yes') return void sayYes();
   if (what === 'no') return void sayNo();
   // (the big panels handle their own keys)
   if (wholePanel(panel)) return;
   if (what === 'menu') return panel === 'none' ? (sfx.confirm(), openPanel('menu')) : undefined;
+  if (what === 'tune') return sfx.tab(), tell('news', `カーラジオ：${turnDial().jp}`, null, 'stereo');
   if (panel !== 'none') return void (panel === what && (sfx.back(), closePanel()));
   if (what === 'ask') {
     const s = useRoam.getState();
@@ -43,7 +45,7 @@ export function RoamScreen({ touch }: { touch: boolean }) {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       noteInput('key');
-      const what = ({ KeyB: 'ask', KeyM: 'map', KeyT: 'say', KeyY: 'yes', KeyN: 'no', KeyP: 'menu', Escape: 'menu' } as const)[e.code];
+      const what = ({ KeyB: 'ask', KeyM: 'map', KeyT: 'say', KeyY: 'yes', KeyN: 'no', KeyJ: 'tune', KeyP: 'menu', Escape: 'menu' } as const)[e.code];
       if (what) act(what);
     };
     // the pad: Start, and the cross where no panel has it
@@ -52,7 +54,7 @@ export function RoamScreen({ touch }: { touch: boolean }) {
       raf = requestAnimationFrame(poll);
       const pad = Array.from(navigator.getGamepads?.() ?? []).find((p) => p?.connected);
       if (!pad) return void (was = null);
-      const on = [9, 13, 14, 15].map((b) => !!pad.buttons[b]?.pressed), before = was;
+      const on = [9, 13, 14, 15, 12].map((b) => !!pad.buttons[b]?.pressed), before = was;
       was = on;
       if (on.some(Boolean) || pad.axes.some((a) => Math.abs(a) > 0.5) || (pad.buttons[7]?.value ?? 0) > 0.3) noteInput('pad');
       if (!before) return;
@@ -65,6 +67,7 @@ export function RoamScreen({ touch }: { touch: boolean }) {
       if (now[1]) act('ask');
       if (now[2]) act('say');
       if (now[3]) act('map');
+      if (now[4]) act('tune');
     };
     raf = requestAnimationFrame(poll);
     window.addEventListener('keydown', onKey);
