@@ -124,7 +124,7 @@ describe('a town whose trees are not open yet (release.ts `citytrees`)', () => {
   it('has nothing of a tree: no plant, pit, stone or trunk, up close or from afar', () => {
     const off = near(hedged(true), false), none = near(hedged(false), false), on = near(hedged(true));
     expect(off.things).toHaveLength(0);
-    for (const part of ['ground', 'walls', 'solids', 'tall', 'little', 'posts', 'stops', 'lamps', 'light'] as const) expect(off[part], part).toEqual(none[part]);
+    for (const part of ['ground', 'walls', 'solids', 'tall', 'little', 'wires', 'posts', 'stops', 'lamps', 'light'] as const) expect(off[part], part).toEqual(none[part]);
     const marks = (t: typeof off) => new Set(t.ground.attributes.area.array.filter((_, i) => i % 4 === 1));
     expect(marks(off).has(MARK.pit)).toBe(false);
     expect(marks(on).has(MARK.pit)).toBe(true);
