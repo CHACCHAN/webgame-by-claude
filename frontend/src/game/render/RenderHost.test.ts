@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
+import { Upscaler } from '@pmndrs/upscaler';
 import { qualityProfile } from '../../store/settings';
 import { RenderHost, type RenderOptions } from './RenderHost';
 
@@ -133,4 +134,86 @@ it('detaches before shutdown and skips the next queued compile', async () => {
   await Promise.all([first, queued]);
   expect(compile).toHaveBeenCalledOnce();
   expect(disposed).toHaveBeenCalledOnce();
+});
+
+it('gives the scene the same outputs whichever way its frames are gathered, or three.js builds every shader again', () => {
+  vi.stubGlobal('Image', class {});
+  vi.spyOn(Upscaler, 'isSupported').mockReturnValue(true);
+  const ultra: RenderOptions = { ...low, ...qualityProfile('ultra', 1) };
+  const renderer = { backend: { isWebGPUBackend: true, device: {} }, shadowMap: {}, setRenderTarget() {}, setMRT() {}, setAnimationLoop() {}, dispose() {} };
+  const host = Reflect.construct(RenderHost, [renderer, {}, ultra]) as RenderHost;
+  Object.assign(host, { resize() {}, width: 1280, height: 720 });
+  host['buildPipeline']();
+  expect(host['plan'].mode).toBe('taa');
+  const outputs = host['scenePass'].getMRT();
+  expect(outputs).toBeTruthy();
+  // (the upscaler switched on, and a window as large as a 2560 × 1440 screen)
+  host.configure({ ...ultra, upscale: true, renderScale: 0.5 });
+  expect(host['plan'].mode).toBe('upscale');
+  expect(host['scenePass'].getMRT() === outputs).toBe(true);
+  host.configure(ultra);
+  expect(host['scenePass'].getMRT() === outputs).toBe(true);
+  Object.assign(host, { width: 2560, height: 1440 });
+  host['buildPipeline']();
+  expect(host['plan'].mode).toBe('upscale');
+  expect(host['scenePass'].getMRT() === outputs).toBe(true);
+  host.dispose();
+});
+
+/** a host whose frame loop is run by hand, over the part of a renderer that a frame changes */
+function looped(options: RenderOptions, dpr: number) {
+  vi.stubGlobal('Image', class {});
+  vi.stubGlobal('devicePixelRatio', dpr);
+  let loop!: (ms: number) => void, target: unknown = null, mrt: unknown = null;
+  const renderer = {
+    backend: {}, shadowMap: {}, xr: { enabled: false }, toneMapping: THREE.AgXToneMapping, toneMappingExposure: 1, outputColorSpace: THREE.SRGBColorSpace, _callDepth: -1, autoClear: true, autoClearColor: true,
+    setAnimationLoop: (f: typeof loop) => { loop = f; }, setPixelRatio: vi.fn(), setSize() {}, dispose() {}, render() {},
+    getRenderTarget: () => target, setRenderTarget: (t: unknown) => { target = t; }, getMRT: () => mrt, setMRT: (m: unknown) => { mrt = m; },
+    getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0, getRenderObjectFunction: () => null, setRenderObjectFunction() {}, getPixelRatio: () => 1,
+    getClearColor: (c: THREE.Color) => c, getClearAlpha: () => 1, setClearColor() {}, getScissorTest: () => false, setScissorTest() {}, getDrawingBufferSize: (v: THREE.Vector2) => v.set(1280, 720),
+  };
+  const canvas = { parentElement: { clientWidth: 1280, clientHeight: 720 } };
+  const host = Reflect.construct(RenderHost, [renderer, canvas, options]) as RenderHost;
+  host['resize']();
+  return { host, renderer, frame: () => loop(16), state: () => [renderer.toneMapping, renderer.outputColorSpace, target, mrt, renderer._callDepth, renderer.autoClearColor, host.scene.overrideMaterial] };
+}
+
+it('goes with the screen: a CSS pixel that has become another number of its pixels', () => {
+  const rule = () => qualityProfile('ultra', 1);
+  vi.stubGlobal('window', { devicePixelRatio: 1 });
+  const ultra = { ...low, ...rule(), taa: false };
+  const { host, renderer, frame } = looped(ultra, 1);
+  host.start(() => {}, rule);
+  frame();
+  expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1);
+  // (the window dragged to a screen at 200 %; what else was asked for stays)
+  host.configure({ ...ultra, focus: false });
+  vi.stubGlobal('window', { devicePixelRatio: 2 });
+  vi.stubGlobal('devicePixelRatio', 2);
+  frame();
+  expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(2);
+  expect(host['options'].focus).toBe(false);
+  const calls = renderer.setPixelRatio.mock.calls.length;
+  frame();
+  expect(renderer.setPixelRatio).toHaveBeenCalledTimes(calls);
+  host.dispose();
+});
+
+it('goes on after a frame that threw: the renderer is as it was before it', () => {
+  const { host, renderer, frame, state } = looped(low, 1);
+  host.start(() => {});
+  const before = state();
+  // (as three.js leaves off: its pipeline has turned the tone mapping off, the scene pass is on its way)
+  const render = vi.spyOn(renderer, 'render').mockImplementationOnce(() => {
+    renderer._callDepth++;
+    renderer.setRenderTarget(host['scenePass'].renderTarget);
+    renderer.setMRT({});
+    renderer.autoClearColor = false;
+    host.scene.overrideMaterial = new THREE.MeshBasicMaterial();
+    throw Error('createBuffer failed');
+  });
+  expect(frame).toThrow('createBuffer failed');
+  expect(render).toHaveBeenCalledOnce();
+  expect(state()).toEqual(before);
+  host.dispose();
 });

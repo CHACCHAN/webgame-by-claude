@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { NodeBuilder, ReferenceBaseNode, ReferenceNode, type WebGPURenderer } from 'three/webgpu';
+import { NodeBuilder, ReferenceBaseNode, ReferenceNode, RendererUtils, type WebGPURenderer } from 'three/webgpu';
 
 type Stored = { buffer?: { destroy(): void } };
 type Backend = {
@@ -26,6 +26,27 @@ export function fixInterleavedDispose(renderer: WebGPURenderer) {
     backend.get(shared).buffer?.destroy();
     backend.delete(shared);
     backend.delete(attribute);
+  };
+}
+
+/** what three.js changes while it draws, besides what its own `RendererUtils` keep */
+const WHILE_DRAWING = ['_callDepth', '_currentRenderContext', '_currentSourceMaterial', 'autoClearColor', 'autoClearDepth', 'autoClearStencil', 'transparent', 'opaque', 'lighting', 'contextNode'];
+
+/**
+ * The renderer and the scene as they are before a frame; the function it returns puts them back after one that threw.
+ * three.js gives back what a render call changes at the call's end, not when something throws in between: after one
+ * such frame (a buffer that could not be made because memory was short) the tone mapping stayed off and the scene's
+ * target set, and the picture was black for good; and as the depth of the nested calls is part of every shader's key,
+ * all of the scene's were built again. On a three.js update: do the names above still exist?
+ */
+export function beforeDrawing(renderer: WebGPURenderer, scene: THREE.Scene): () => void {
+  const r = renderer as unknown as Record<string, unknown>;
+  const state = RendererUtils.saveRendererState(renderer as never), own = RendererUtils.saveSceneState(scene), rest = WHILE_DRAWING.map((k) => r[k]), xr = renderer.xr.enabled;
+  return () => {
+    RendererUtils.restoreRendererState(renderer as never, state);
+    RendererUtils.restoreSceneState(scene, own);
+    WHILE_DRAWING.forEach((k, i) => (r[k] = rest[i]));
+    renderer.xr.enabled = xr;
   };
 }
 
