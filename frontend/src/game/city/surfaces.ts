@@ -18,6 +18,7 @@ import { FACADE, farMask } from './facade';
 import { SIGNALS_ACROSS } from './SignalLamps';
 import { STUFF } from './mesh';
 import { MARK } from './paving';
+import { HIGH, LOW } from './tunnels';
 import { roadGlyphs } from './glyphs';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -277,9 +278,11 @@ export function groundMaterial(detail: number, planted: boolean): MeshPhysicalNo
       slope.mulAssign(float(1).sub(paintIt.mul(0.6)));
       rough.assign(mix(rough, 0.66, paintIt));
     });
-    const wet: N = wetness, puddle: N = smoothstep(0.56, 0.66, basin).mul(wet).mul(cover).toVar();
+    // (a tunnel's road says how little of the daylight gets to it: `build.ts` `joined`; the rain does not get far either)
+    const dark: N = area.w, wet: N = (wetness as N).mul(float(1).sub(smoothstep(0, 0.6, dark))), puddle: N = smoothstep(0.56, 0.66, basin).mul(wet).mul(cover).toVar();
+    cover.mulAssign(float(1).sub(smoothstep(0, 0.6, dark)));
     col.mulAssign(mix(float(1), mix(float(0.55), float(0.68), paintIt), wet));
-    return mat4(vec4(col, clamp(rough, 0.04, 1)), vec4(slope, puddle, cover), vec4(back, paintIt, tops.mul(float(1).sub(paintIt)), metal), vec4(0, 0, 0, 0));
+    return mat4(vec4(col, clamp(rough, 0.04, 1)), vec4(slope, puddle, cover), vec4(back, paintIt, tops.mul(float(1).sub(paintIt)), metal), vec4(dark, 0, 0, 0));
   })().toVar('cityGround') as N;
 
   mat.colorNode = vec4(surface.element(0).xyz, 1);
@@ -291,10 +294,14 @@ export function groundMaterial(detail: number, planted: boolean): MeshPhysicalNo
   mat.normalNode = asNormal(surface.element(1).xy);
   beamBackPerPixel(mat, mix((groundBack(1) as N).mul(surface.element(2).x), lineBack, surface.element(2).y).mul(float(1).sub(surface.element(1).z.mul(0.7))));
   if (detail >= 1) waterFilm(mat, { puddle: surface.element(1).z, where: surface.element(1).w, tops: surface.element(2).z, bumps: surface.element(1).xy, rings: null, normal: asNormal });
-  mat.aoNode = citySky();
+  const dark: N = surface.element(3).x;
+  mat.aoNode = mix(citySky(), indoors(float(1).sub(dark)), step(0.002, dark));
   receiveVehicleShade(mat);
   return mat;
 }
+
+/** the share of the light round a place in a tunnel that it gets from outside, by how far the daylight comes in */
+const indoors = (light: N): N => light.mul(0.8).add(0.015);
 
 /** the ground from further off: a colour per kind, no pieces */
 export function farGroundMaterial(): MeshStandardNodeMaterial {
@@ -303,7 +310,7 @@ export function farGroundMaterial(): MeshStandardNodeMaterial {
   mat.userData.lampBeam = 1;
   mat.positionNode = farMask();
   const macro = layerTexture('macro');
-  const kind: N = floor((attribute('area', 'vec4') as N).x.mul(255).add(0.5)), p: N = positionWorld.xz, slow: N = texture(macro, p.div(61)), mid: N = texture(macro, p.div(17));
+  const area: N = attribute('area', 'vec4'), kind: N = floor(area.x.mul(255).add(0.5)), open: N = float(1).sub(step(0.002, area.w)), p: N = positionWorld.xz, slow: N = texture(macro, p.div(61)), mid: N = texture(macro, p.div(17));
   const is = (k: number): N => step(abs(kind.sub(k)), 0.5);
   const col: N = vec3(0.105, 0.105, 0.108).mul(is(KIND.road)).add(vec3(0.13, 0.13, 0.133).mul(is(KIND.tarred))).add(vec3(0.24, 0.235, 0.225).mul(is(KIND.pavement).add(is(KIND.island)).add(is(KIND.tiled)))).add(vec3(0.045, 0.062, 0.024).mul(is(KIND.green).add(is(KIND.wood))))
     .add(vec3(0.012, 0.02, 0.016).mul(is(KIND.water))).add(vec3(0.15, 0.115, 0.09).mul(is(KIND.ballast).add(is(KIND.gravel)).add(is(KIND.dirt)).add(is(KIND.site)).add(is(KIND.earth)))).add(vec3(0.17, 0.165, 0.155).mul(is(KIND.lot))).add(vec3(0.24, 0.235, 0.225).mul(is(KERB_FACE).add(is(KIND.wall)))).add(vec3(0.2, 0.197, 0.187).mul(step(WALL_FACE - 0.5, kind)));
@@ -311,9 +318,9 @@ export function farGroundMaterial(): MeshStandardNodeMaterial {
   const yards: N = is(KIND.lot).add(is(KIND.tarred)).add(is(KIND.tiled)).add(is(KIND.earth)).add(is(KIND.dirt)).add(is(KIND.gravel)).add(is(KIND.site)), lean: N = (normalWorldGeometry as N).y;
   const bank: N = smoothstep(BANK.from + 0.008, BANK.from - 0.008, lean).mul(yards), ground: N = mix(col, mix(vec3(0.045, 0.057, 0.026), vec3(0.17, 0.168, 0.15), smoothstep(BANK.stone + 0.02, BANK.stone - 0.02, lean)), bank);
   const seen: N = ground.mul(slow.r.mul(0.4).add(mid.g.mul(0.3)).add(0.62)).mul(float(1).sub((wetness as N).mul(0.35))), street: N = is(KIND.road).add(is(KIND.pavement)).add(is(KIND.island)).add(is(KERB_FACE)).add(is(KIND.lot).add(is(KIND.tarred)).add(is(KIND.tiled)).add(is(KIND.earth)).mul(0.35).mul(float(1).sub(bank)));
-  mat.colorNode = vec4(seen, 1);
+  mat.colorNode = vec4(seen.mul(open.mul(0.9).add(0.1)), 1);
   // (the lamp field does not reach this far: its streets' light by itself)
-  mat.emissiveNode = seen.mul(street).mul(FACADE.street as N).mul(slow.g.mul(0.8).add(0.6));
+  mat.emissiveNode = seen.mul(street).mul(open).mul(FACADE.street as N).mul(slow.g.mul(0.8).add(0.6));
   mat.roughnessNode = mix(float(0.92), float(0.35), (wetness as N).mul(is(KIND.road).add(is(KIND.pavement))));
   return mat;
 }
@@ -382,10 +389,29 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
       mat.maskNode = mix(max(step(sprig, 0.5), step(0.5, leaf.a)), netted, is(STUFF.net)).greaterThan(0.5);
     }
   }
-  mat.colorNode = vec4(col.mul(float(1).sub((wetness as N).mul(0.25))), 1);
-  mat.roughnessNode = clamp(rough.mul(float(1).sub((wetness as N).mul(soaks))), 0.06, 1);
+  let wet: N = wetness as N;
+  if (near && !signals) {
+    // a tunnel's lining (`tunnels.ts`): a dark kerb at its foot, pale panels up to where a lorry's side ends, bare
+    // concrete over them and the ceiling, all of it black with what the traffic leaves. By itself it shows what the road
+    // and the walls send back to each other: no lamp lights the ceiling
+    const lined: N = is(STUFF.lining), high: N = look.y.mul(HIGH).add(LOW), lid: N = step(0.5, look.z), px: N = max(fwidth(q.x), fwidth(q.y)).mul(0.7), c: N = texture(layerTexture('concrete_c'), q.div(2.6)).r;
+    const between = (v: N, every: number): N => min(fract(v.div(every)), float(1).sub(fract(v.div(every)))).mul(every);
+    const board: N = smoothstep(float(0.92).sub(px), float(0.92).add(px), high).mul(smoothstep(float(3.2).add(px), float(3.2).sub(px), high)).mul(float(1).sub(lid));
+    const seam: N = max(smoothstep(float(0.008).add(px), 0.004, between(q.x, 1.5)), smoothstep(float(0.008).add(px), 0.004, abs(high.sub(2.06)))).mul(smoothstep(0.12, 0.03, px));
+    const form: N = max(smoothstep(float(0.012).add(px), 0.006, between(q.x, 9)), smoothstep(float(0.012).add(px), 0.006, between(q.y, 9)).mul(lid)).mul(smoothstep(0.12, 0.03, px));
+    const soot: N = texture(macro, q.div(vec2(5.3, 2.1)).add(0.2)).g.mul(0.6).add(slow.b.mul(0.4)).toVar(), low: N = smoothstep(1.9, 0.7, high).mul(float(1).sub(lid));
+    const bare: N = mix(vec3(0.125, 0.122, 0.115), vec3(0.27, 0.262, 0.245), max(step(0.92, high), lid)).mul(c.mul(0.8).add(0.55)).mul(float(1).sub(form.mul(0.5)));
+    const panel: N = vec3(0.56, 0.545, 0.49).mul(float(1).sub(seam.mul(0.55)));
+    const skin: N = mix(bare, panel, board).mul(float(1).sub(smoothstep(0.35, 0.8, soot).mul(0.42))).mul(float(1).sub(low.mul(0.22))).toVar();
+    col = mix(col, skin, lined);
+    rough = mix(rough, mix(float(0.93), float(0.62), board), lined);
+    wet = wet.mul(float(1).sub(lined));
+    mat.aoNode = mix(citySky(), indoors(look.x), lined);
+    mat.emissiveNode = skin.mul(lined).mul(FACADE.bounced as N).mul(mix(float(0.4), float(1), lid)).mul(vec3(1, 0.96, 0.88));
+  } else if (near) mat.aoNode = citySky();
+  mat.colorNode = vec4(col.mul(float(1).sub(wet.mul(0.25))), 1);
+  mat.roughnessNode = clamp(rough.mul(float(1).sub(wet.mul(soaks))), 0.06, 1);
   mat.metalnessNode = metalness;
-  if (near) mat.aoNode = citySky();
   if (signals) {
     // what shines: the street lamps' lenses, lit boards, the signals' lamps (their colour numbers are not a colour)
     const own: N = floor(look.mul(255).add(0.5)), over: N = floor(own.y.div(2)), ctl: N = own.x.add(over.mul(256)).add(0.5).toInt(), which: N = own.z;
@@ -395,7 +421,7 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
     const on: N = at(which, 0).mul(at(shown, 0)).add(at(which, 1).mul(at(shown, 1))).add(at(which, 2).mul(at(shown, 2))).add(at(which, 3).mul(at(walk, 0))).add(at(which, 4).mul(at(walk, 2)));
     const tone: N = (vec3(0.02, 0.95, 0.62) as N).mul(at(which, 0).add(at(which, 3))).add(vec3(1, 0.62, 0.03).mul(at(which, 1))).add(vec3(1, 0.05, 0.03).mul(at(which, 2).add(at(which, 4))));
     const isSignal: N = is(STUFF.signal);
-    mat.emissiveNode = paint.mul(is(STUFF.lamp)).mul(FACADE.lens as N).add(paint.mul(is(STUFF.board)).mul(FACADE.sign as N)).add(tone.mul(on).mul(isSignal).mul(FACADE.signal as N)) as N;
+    mat.emissiveNode = paint.mul(is(STUFF.lamp)).mul(FACADE.lens as N).add(paint.mul(is(STUFF.tube)).mul(FACADE.tube as N)).add(paint.mul(is(STUFF.board)).mul(FACADE.sign as N)).add(tone.mul(on).mul(isSignal).mul(FACADE.signal as N)) as N;
     mat.colorNode = vec4(mix(col.mul(float(1).sub((wetness as N).mul(0.25))), tone.mul(0.12).add(vec3(0.02, 0.02, 0.02)), isSignal) as N, 1);
   }
   return mat;

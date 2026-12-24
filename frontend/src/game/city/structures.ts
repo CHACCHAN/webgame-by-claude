@@ -7,6 +7,7 @@ import { Floors, isDeck, type Storey } from './floors';
 import type { Mesh2 } from './ground';
 import { STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
 import { rims, runs, sweep, type Rim, type Section } from './rims';
+import { CLEAR, lined, lining, roofUnder } from './tunnels';
 
 export interface StructureOut {
   solids: Solids;
@@ -24,22 +25,20 @@ export interface Land {
 
 /** how thick each kind of deck is at its edge (m), and how high the parapet stands over the road */
 const DECK: Record<number, { thick: number; wall: number }> = { [FLOOR.street]: { thick: 0.9, wall: 1.05 }, [FLOOR.viaduct]: { thick: 1.3, wall: 1.1 }, [FLOOR.rail]: { thick: 0.8, wall: 0.75 } };
-/** the clear height of a tunnel; what is left of the earth over its roof (m) */
-const CLEAR = 4.9, COVER = 0.35;
 /** two surfaces nearer to each other than this lie level: no wall between them (m); one higher than that by more than a step gets a face */
 const LEVEL = 0.35, STEP = 0.03;
 /** a parapet's width at its top (m) */
 const BROAD = 0.25;
 
-const POST = paint('#8f9a94', STUFF.paint), SIDE = paint('#97948c', STUFF.concrete), UNDER = paint('#85827b', STUFF.concrete), WALL = paint('#a19e95', STUFF.concrete), LINING = paint('#b9b7ae', STUFF.concrete);
+const POST = paint('#8f9a94', STUFF.paint), SIDE = paint('#97948c', STUFF.concrete), UNDER = paint('#85827b', STUFF.concrete), WALL = paint('#a19e95', STUFF.concrete), DARK = paint('#33312d', STUFF.concrete);
 
 const solid = (k: number) => k !== KIND.air && k !== KIND.void, air = (k: number) => k === KIND.air, open = (k: number) => k === KIND.void;
 
 /** the underside of a deck or a tunnel's roof: the floor's own triangles turned over, each point at `y(p)` (m) */
-function ceiling(out: Solids, m: Mesh2, y: (p: number) => number, c: Paint) {
+function ceiling(out: Solids, m: Mesh2, y: (p: number) => number, c: (p: number) => Paint) {
   const of = new Map<number, number>(), v = (p: number) => {
     let i = of.get(p);
-    if (i === undefined) of.set(p, (i = out.vertex(m.x[p] / 100, y(p), m.z[p] / 100, 0, -1, 0, c)));
+    if (i === undefined) of.set(p, (i = out.vertex(m.x[p] / 100, y(p), m.z[p] / 100, 0, -1, 0, c(p))));
     return i;
   };
   for (let t = 0; t < m.kind.length; t++) {
@@ -95,17 +94,16 @@ function divided(r: Rim, banks: readonly Bank[]): Rim {
   return q;
 }
 
-/** `parts`: what the city's data says of these floors' edges; `far`: seen from afar only, without the inner sides */
-export function addStructures(o: StructureOut, land: Land, list: readonly Storey[], parts: readonly Part[] = [], far = false) {
-  const all = new Floors(list), out = o.solids;
+/** `parts`: what the city's data says of these floors' edges; `light`: how much daylight gets to a place in a tunnel; `far`: seen from afar only, without the inner sides */
+export function addStructures(o: StructureOut, land: Land, list: readonly Storey[], parts: readonly Part[] = [], light: (x: number, z: number) => number = () => 0, far = false) {
+  const all = new Floors(list), out = o.solids, roof = roofUnder((x, z) => land.at(x, z));
   const parapet = (top: number, h: number): Section => [[0, top], [0, top + h], [-BROAD, top + h], [-BROAD, top - 0.05]];
   for (const s of list) {
-    const { t, id } = s.floor, others = (_: number, n: number) => n !== id, roof = (x: number, z: number, y: number) => {
-      const g = land.at(x, z);
-      return Math.min(y + CLEAR, g !== null && g > y + 2 ? g - COVER : Infinity);
-    };
-    if (t === FLOOR.tunnel) ceiling(out, s.m, (p) => roof(s.m.x[p] / 100, s.m.z[p] / 100, s.m.y[p] / 100), LINING);
-    else if (isDeck(t)) ceiling(out, s.m, (p) => s.m.y[p] / 100 - DECK[t].thick, UNDER);
+    const { t, id } = s.floor, { m } = s, others = (_: number, n: number) => n !== id;
+    if (t === FLOOR.tunnel) {
+      const top = (p: number) => roof(m.x[p] / 100, m.z[p] / 100, m.y[p] / 100);
+      ceiling(out, m, top, far ? () => DARK : (p) => lining(light(m.x[p] / 100, m.z[p] / 100), top(p) - m.y[p] / 100, true));
+    } else if (isDeck(t)) ceiling(out, m, (p) => m.y[p] / 100 - DECK[t].thick, () => UNDER);
     // what lies beside each edge: something level with it, or a drop, or a bank
     const beyond = (r: Rim) => (i: number) => {
       const e = mid(r, i), x = e.x + e.nx * 0.55, z = e.z + e.nz * 0.55, near = [land.at(x, z), all.below(x, z, e.y + LEVEL, others), all.above(x, z, e.y - LEVEL, others)].filter((y): y is number => y !== null);
@@ -135,7 +133,8 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
       for (const { what, from, to } of runs(r, (i) => (lies(i) === 'level' ? 'level' : held(i) ? 'bank' : 'edge'))) {
         if (what === 'level') continue;
         if (t === FLOOR.tunnel) {
-          sweep(out, r, from, to, (i) => [[0, roof(r.x[i], r.z[i], r.y[i])], [0, r.y[i] - 0.2]], LINING);
+          if (far) sweep(out, r, from, to, (i) => [[0, roof(r.x[i], r.z[i], r.y[i])], [0, r.y[i] - 0.2]], DARK);
+          else lined(out, r, from, to, roof, light);
           for (let i = from; i <= to; i++) stop(o, r, i % r.x.length, 0, r.y[i % r.x.length] - 0.4, r.y[i % r.x.length] + 3);
           continue;
         }

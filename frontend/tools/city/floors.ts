@@ -9,7 +9,7 @@ import path from 'node:path';
 import { FLOOR, KIND, NONE, SIDE_POINTS, type Border, type Floor, type Line, type Part } from '../../src/game/city/format';
 import { despeckle, tidy, trace } from './arcs';
 import { AREA, TILE } from './area';
-import { bearings, type Cells } from './bearings';
+import { Pieces, bearings, type Cells } from './bearings';
 import { ASIDE, Joints, jointsOf, jointsUnder, pieces, type Joint, type Stepped } from './cliffs';
 import { Files, boxOf, cover, windowOf, type Item, type Window } from './cover';
 import { bandsOf, paintExpressway } from './express';
@@ -18,6 +18,7 @@ import type { Edge, Rail } from './network';
 import { Grid } from './raster';
 import { SPAN, Strips, along, groundNodes, place, readSpans, type Laid } from './spans';
 import type { TileGround } from './tiles';
+import { tunnels } from './tunnels';
 import type { Underpass } from './under';
 import { untangle } from './untangle';
 
@@ -133,8 +134,10 @@ export function grouped({ edges, rails, strips, under, zone }: Stock, log: (s: s
       for (const h of find.at(x, z, (e) => strips[of.get(e)!].t === t)) {
         const b = first[h.n] + Math.min(strips[h.n].s.at.length - 2, Math.floor(h.k));
         if (h.n === n && Math.abs(h.k - k - 0.5) < 5) continue;
-        if (Math.abs(h.y - p.y) < ONE) same.push([a, b]), (busy[a] = busy[b] = 1);
-        // (two that only touch are apart too: a wall stands between them)
+        // (two tunnels side by side are two: a wall stands between them, unless their roads run into each other)
+        const walled = t === FLOOR.tunnel && !(inside && h.in > 0.3);
+        if (Math.abs(h.y - p.y) < ONE && !walled) same.push([a, b]), (busy[a] = busy[b] = 1);
+        // (what only touches is apart too, at another height)
         else if ((inside && h.in > 0.2) || (o > -p.l - 0.1 && o < p.r + 0.1 && h.in > -0.9 && Math.abs(h.y - p.y) < 6)) apart.push([a, b, x, z, h.y - p.y]);
       }
     }
@@ -474,10 +477,15 @@ function make() {
   const express = bandsOf(stock, files, (x, z) => inZone(stock.zone, x, z, 60));
   const noses = paintExpressway(stock, groups, express, tile, log);
   bearings(stock, groups, laid, kinds, files, express, noses, tiles, tile, log);
+  const lattice = new Int16Array(new Uint8Array(readFileSync(path.join(work, 'height.bin'))).buffer), ground = (x: number, z: number) => {
+    const u = (x - AREA.x0) / M, v = (z - AREA.z0) / M, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * GX + i;
+    return ((lattice[k] * (1 - a) + lattice[k + 1] * a) * (1 - b) + (lattice[k + GX] * (1 - a) + lattice[k + GX + 1] * a) * b) / 100;
+  };
+  tunnels(stock, groups, laid, ground, new Pieces(stock.zone, tile), log);
   const out = [...tiles.values()].sort((a, b) => a.j - b.j || a.i - b.i);
   writeFileSync(path.join(work, 'floors.ndjson'), out.map((t) => JSON.stringify(t)).join('\n') + '\n');
   const parts = out.flatMap((t) => t.parts), points = out.reduce((s, t) => s + t.floors.reduce((q, f) => q + f.borders.reduce((r, b) => r + b.pts.length / 2, 0), 0), 0);
   log(`${out.length} tiles with ${out.reduce((s, t) => s + t.floors.length, 0)} pieces of floors (${points} points), ${parts.length} parts`);
-  void along, void readLows, void GX;
+  void along, void readLows;
 }
 if (process.argv[1]?.endsWith('floors.ts')) make();

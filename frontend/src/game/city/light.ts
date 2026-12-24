@@ -273,7 +273,9 @@ export function tileShade(sheet: Sheet, k: number, h: Heights, tops: Tops | null
 export const SIGHT = 4, SIGHTS = 22, SIGHT_BYTES = Math.ceil((SIGHTS * SIGHTS) / 8);
 /** the first of a lamp's cells, by its place (m from the city's origin) */
 export const sightFrom = (v: number) => Math.floor(v / SIGHT) - SIGHTS / 2 + 1;
-/** `feet`: the lamps that hang over a bridge: they light its deck, and what stands higher than that beside it */
+/** a tunnel's lamp lights its road so far along it (m), and out of its mouth */
+const ALONG = 21;
+/** `feet`: the lamps that hang over a bridge: they light its deck, and what stands higher than that beside it; or in a tunnel */
 export function lampSights(sheet: Sheet, k: number, h: Heights, tops: Tops | null, lamps: readonly number[], feet?: ReadonlyMap<number, Foot>): Uint8Array {
   const n = lamps.length / LAMP, out = new Uint8Array(n * SIGHT_BYTES), roofs = new Roofs(sheet, k, tops), ox = (k % PER) * TILE, oz = Math.floor(k / PER) * TILE, X = sheet.i * SHEET + ox, Z = sheet.j * SHEET + oz, covers = coversOf(sheet);
   for (let l = 0; l < n; l++) {
@@ -285,6 +287,11 @@ export function lampSights(sheet: Sheet, k: number, h: Heights, tops: Tops | nul
         const cx = (i0 + i + [0.5, 0.05, 0.95, 0.05, 0.95][q]) * SIGHT - X, cz = (j0 + j + [0.5, 0.05, 0.05, 0.95, 0.95][q]) * SIGHT - Z, dx = cx - x, dz = cz - z, far = Math.hypot(dx, dz);
         if (far > LAMP_REACH) continue;
         const base = foot ? foot.y + foot.gx * dx + foot.gz * dz : floor;
+        if (foot?.hall) {
+          const { dx: ax, dz: az, half } = foot.hall;
+          see = Math.abs(dz * ax - dx * az) < half + 2 && Math.abs(dx * ax + dz * az) < ALONG && (covers.near(cx + ox, cz + oz, base, 2.5) === true || Math.abs((covers.cutAt(cx + ox, cz + oz) || h.at(cx * 100, cz * 100) / 100) - base) < 1.5);
+          continue;
+        }
         // (what lies lower than its deck beside it stays dark; beyond the sheet the deck is taken to go on a little)
         if (foot && !(covers.near(cx + ox, cz + oz, base, 2.5) ?? far < 24) && roofs.at(cx, cz) < base + 0.5) continue;
         see = true;
@@ -335,7 +342,16 @@ export function lampDepths(sheet: Sheet, k: number, h: Heights, lamps: readonly 
   // per compass bin the three nearest houses: where the ray goes in, where it comes out, how high they are
   const enter = new Float32Array(BINS * 3), leave = new Float32Array(BINS * 3), top = new Float32Array(BINS * 3), a = new Float32Array(BINS), b2 = new Float32Array(BINS);
   for (let l = 0; l < n; l++) {
-    const X = lamps[l * LAMP], Y = lamps[l * LAMP + 1] - LAMP_LIGHT_DROP, Z = lamps[l * LAMP + 2];
+    const X = lamps[l * LAMP], Y = lamps[l * LAMP + 1] - LAMP_LIGHT_DROP, Z = lamps[l * LAMP + 2], foot = feet?.get(l);
+    if (foot?.hall) {
+      // in a tunnel its light ends behind the walls and under the road
+      const { dx, dz, half } = foot.hall, { fall, long, ux, uz } = LOOK;
+      for (let p = 0; p < DEPTHS; p++) {
+        const side = Math.abs(uz[p] * dx - ux[p] * dz), slope = fall[p] + foot.gx * ux[p] + foot.gz * uz[p], t = Math.min(side > 0.01 ? (half + 1) / side : Infinity, slope > 0.02 ? (Y - foot.y + UNDER) / slope : Infinity);
+        out[l * DEPTHS + p] = Math.min(255, Math.round((t * long[p] * 255) / LAMP_REACH));
+      }
+      continue;
+    }
     enter.fill(Infinity);
     for (const h of houses) {
       const dx = h.x - X, dz = h.z - Z, d = Math.hypot(dx, dz);
@@ -388,7 +404,6 @@ export function lampDepths(sheet: Sheet, k: number, h: Heights, lamps: readonly 
     }
     // a bridge's lamp lights nothing under its deck, one in the street nothing in the tunnel below it: the light ends a
     // good step under the floor it falls on
-    const foot = feet?.get(l);
     if (!foot && !hollow) continue;
     for (let p = 0; p < DEPTHS; p++) {
       const { fall, long, ux, uz } = LOOK, down = fall[p];

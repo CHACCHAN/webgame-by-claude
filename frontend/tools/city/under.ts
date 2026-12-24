@@ -7,6 +7,8 @@ import { UNDERPASS, samples, type Edge } from './network';
 export const UNDER_STEP = 2;
 /** the ground opens where the road lies this much deeper than what is beside it, and closes over it from `COVER` on */
 const SINK = 0.3, COVER = 4.6;
+/** under the ground from this depth on, where a street goes straight on into a hill or under a bridge */
+const OVER = 2.5;
 
 export interface Underpass {
   name: string;
@@ -67,9 +69,10 @@ export function underpasses(edges: Edge[], ramps: number[], y: number[][], latti
     }
     const deep: number[] = [];
     for (let k = 0; k <= n; k++) deep.push(lattice(pts[3 * k], pts[3 * k + 1]) - pts[3 * k + 2]);
-    // (a street that goes straight on under a bridge has no ramps: all of it lies under the roof but for its mouths,
-    // where one looks at the portal's wall)
-    const straight = chain.every(({ e }) => e.level < 0), roof: [number, number][] = straight ? [[1, n - 1]] : [];
+    // (a street that goes straight on under a bridge has no ramps: all of it that has something over it lies under the
+    // roof but for its mouths, where one looks at the portal's wall)
+    const straight = chain.every(({ e }) => e.level < 0), over = deep.flatMap((d, k) => (d >= OVER ? [k] : []));
+    const roof: [number, number][] = straight ? [[Math.max(1, over[0] ?? 1), Math.min(n - 1, over.at(-1) ?? n - 1)]] : [];
     for (let k = 0, from = -1; !straight && k <= n + 1; k++) {
       const on = k <= n && deep[k] >= COVER;
       if (on && from < 0) from = k;

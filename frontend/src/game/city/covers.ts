@@ -14,6 +14,14 @@ export interface Foot {
   y: number;
   gx: number;
   gz: number;
+  /** set for one in a tunnel */
+  hall?: Hall;
+}
+/** the walls a tunnel's lamp hangs between: the way they run, how far each is from it (m) */
+export interface Hall {
+  dx: number;
+  dz: number;
+  half: number;
 }
 
 export class Covers {

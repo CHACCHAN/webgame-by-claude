@@ -232,6 +232,8 @@ export const STUFF = {
   lamp: 16, board: 17, signal: 18,
   /** the outermost leaves of a hedge or a plant, a finger's width over it: cut out leaf by leaf (`outer`) */
   sprig: 19,
+  /** a tunnel's lining (what stands in place of its colour: `tunnels.ts`); the pane of a light in there */
+  lining: 21, tube: 22,
 } as const;
 /** the paint of a plant's outermost leaves */
 export const outer = (c: Paint): Paint => [c[0], c[1], c[2], STUFF.sprig];

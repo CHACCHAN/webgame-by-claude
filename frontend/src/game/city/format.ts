@@ -240,15 +240,17 @@ export const PART = {
   beam: 1,
   /** a girder along a deck, its line the upper edge; p = 0 steel box, 1 steel plate, 2 concrete, 3 a truss' or trough's side plate, its width and depth (dm), its paint (GIRDER_PAINT) */
   girder: 2,
-  /** a lamp; p = heading of its arm, 0 on a viaduct's edge, 1 under a tunnel's roof */
+  /** a lamp; p = heading of its arm, 0 on a viaduct's edge; or, over the middle of a tunnel's road: heading of the road, 1, half that road's width (dm) */
   lamp: 3,
   /** an expansion joint across a floor, from edge to edge; p = the floor's id */
   joint: 4,
   /** a barrier between the two directions; p = 0 concrete, 1 a steel rail; its height (dm) */
   barrier: 5,
   /**
-   * a tunnel's mouth: the middle of the road there; p = heading into the tunnel, half its width (dm), the ceiling over
-   * the road, the wall's top over it (cm), how deep the wall is (cm)
+   * the front of a tunnel, or of two side by side: the middle between its outer walls at the mouths' line; p = heading
+   * into the tunnel, how deep the portal is (dm; 0: it stands right under the edge of the street above), then per opening
+   * from where to where it goes to the right of that middle (dm) and how much higher its road lies than the point (cm).
+   * Known to every tile some of its daylight reaches
    */
   portal: 6,
   /** a sign with the clearance over the road, its middle; p = heading (it faces that way), the clearance (dm) */
@@ -263,7 +265,7 @@ export const PART = {
   wire: 11,
   /** a platform's edge line … (its outline, closed); p = 1 with a roof */
   platform: 12,
-  /** a road closed: a row of barriers across it, end to end; p = heading they face */
+  /** where a road ends at a tunnel that is not open: its middle; p = heading of the way out (what closes it faces that way), half the road's width (dm), the height of the wall behind (dm; 0: none, there it is barriers only) */
   closed: 13,
   /**
    * where a ramp comes down its sides are walls: the line of its middle from the wall across its open end to where it

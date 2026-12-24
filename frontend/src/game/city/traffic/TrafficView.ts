@@ -5,7 +5,7 @@ import {
   saturate, select, sin, smoothstep, step, texture, textureLoad, uniform, uniformArray, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { lightTransmission } from '../../render/atmosphere';
-import { citySky } from '../../render/cityLight';
+import { trafficSky } from '../../render/cityLight';
 import { DRAW_ORDER } from '../../render/drawOrder';
 import { LAMP_GLINT } from '../../render/lampFieldNode';
 import { TRAFFIC_LAMP_GAIN, TRAFFIC_PARTS, loadTrafficModels, trafficModel, trafficShell, type TrafficModel } from '../../render/trafficModels';
@@ -143,7 +143,7 @@ class NearMaterial extends Shell {
     this.roughnessNode = vary(finish.x.mul(0.42).add(finish.y.mul(0.16)).add(finish.z.mul(0.72)).add(finish.w.mul(0.2))).mul(float(1).sub(wet.mul(0.25))) as never;
     this.clearcoatNode = vary(finish.x) as never;
     this.emissiveNode = skin.mul(fromBehind(attribute('normal', 'vec3'), positionGeometry.y)) as never;
-    this.aoNode = citySky() as never;
+    this.aoNode = trafficSky() as never;
   }
 }
 
@@ -175,7 +175,7 @@ class WrapMaterial extends Shell {
     this.emissiveNode = skin.mul(fromBehind(row(1), row(0).y)) as never;
     // (paint with its clear coat in one lobe)
     this.roughnessNode = m.r.mul(0.26).add(m.g.mul(0.16)).add(rest.mul(0.72)).add(m.b.mul(0.2)) as never;
-    this.aoNode = citySky() as never;
+    this.aoNode = trafficSky() as never;
   }
 }
 

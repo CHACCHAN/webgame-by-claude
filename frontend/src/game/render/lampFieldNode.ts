@@ -1,5 +1,5 @@
 import { AnalyticLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
-import { Break, If, Loop, ambientOcclusion, cameraViewMatrix, clamp, float, floor, getDistanceAttenuation, int, ivec2, max, min, mix, normalWorld, positionWorld, renderGroup, smoothstep, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Break, If, Loop, abs, ambientOcclusion, cameraViewMatrix, clamp, float, floor, getDistanceAttenuation, int, ivec2, max, min, mix, normalWorld, positionWorld, renderGroup, smoothstep, step, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { cityGlow } from './cityLight';
 import { BEAM_SHAPE, FIELD_LAMPS, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, LampField, TOWN_LAMPS } from './lampField';
 import { CELLS_ROW, FIELD_SIZE, TABLE_ROW } from './lightAtlas';
@@ -163,7 +163,10 @@ export function eachLamp(light: LampField, P: N, u: FieldUniforms, visit: (fixtu
       const a: N = (textureLoad(atlas, ivec2(id, TABLE_ROW)) as N).toVar();
       const b: N = (textureLoad(atlas, ivec2(id, TABLE_ROW + 1)) as N).toVar();
       const fixture: N = vec3(frame.x.add(a.rg.dot(word).mul(scale.x)), scale.y.add(b.rg.dot(word).mul(scale.z)), frame.y.add(a.ba.dot(word).mul(scale.x))).toVar();
-      visit(fixture, mix(u.warm, u.cool, b.b).mul(b.a).toVar(), id);
+      // (a tone in the middle says: a tunnel's lamp. It is put over the ceiling, for the evenness of a row of them, and
+      // what lies up there gets none of its light: `city/tunnels.ts` `RISE`)
+      const hall: N = step(abs(b.b.sub(0.5)), 0.25), below: N = mix(float(1), smoothstep(1.8, 2.05, fixture.y.sub(P.y)), hall);
+      visit(fixture, mix(u.warm, u.cool, b.b).mul(b.a).mul(below).toVar(), id);
     });
   });
 }

@@ -65,8 +65,8 @@ function prism(out: Solids, x: number, z: number, y0: number, y1: number, s: num
 /** a rectangle with its corners taken off, half as wide and long as `w` and `l` */
 const block = (w: number, l: number, cut: number): [number, number][] => [[w, cut - l], [w, l - cut], [w - cut, l], [cut - w, l], [-w, l - cut], [-w, cut - l], [cut - w, -l], [w - cut, -l]];
 
-/** the black and yellow boards on the side of a column that stands between two carriageways */
-function stripes(out: Solids, x: number, z: number, y: number, s: number, c: number, w: number, h: number, f: number) {
+/** the black and yellow boards on the side of a column that stands between two carriageways: (s, c) = the way it looks, `f` m before the middle */
+export function stripes(out: Solids, x: number, z: number, y: number, s: number, c: number, w: number, h: number, f: number) {
   const at = (u: number, v: number, k = f): V3 => [x - c * u + s * k, y + v, z + s * u + c * k], STEP = 0.32;
   // (seen from the front its right is −u)
   out.quad(at(w, 0), at(-w, 0), at(-w, h), at(w, h), YELLOW);
