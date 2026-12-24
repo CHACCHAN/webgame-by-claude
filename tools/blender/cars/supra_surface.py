@@ -12,7 +12,8 @@ import numpy as np
 
 from surfkit import Body, Curve, Ring, Sheet, bump, ramp, smax, smin
 
-LIFT = 0.012                                                                # the game's tyres are a centimetre larger than the car's own
+LIFT, PITCH = 0.020, -0.0035                                                # the game's tyres are a centimetre larger than the car's own; four of the five cars measured
+                                                                            # stand 2-8 mrad higher at the tail than the one that gave the frame (n07, n06)
 WHEELBASE, TRACK_F, TRACK_R, R_TYRE = 2.550, 1.520, 1.520, 0.330
 AXLE = WHEELBASE / 2
 
