@@ -98,8 +98,9 @@ def wheels(soup, L):
 
 def liners(soup, L):
     flat = lambda n: [(z, y) for _, y, z in S.LINES[n]]
-    K.liner(soup, SH, flat('ARF'), S.AXLE, yc=0.320, top=0.660)
-    K.liner(soup, SH, flat('ARR'), -S.AXLE, yc=0.318, top=0.660)
+    # (both bumpers draw in under the hubs, to .76 and .73: the tunnel's second section stays inside that)
+    K.liner(soup, SH, flat('ARF'), S.AXLE, yc=0.320, top=0.660, deep=(0.730, 0.600, 0.535, 0.515))
+    K.liner(soup, SH, flat('ARR'), -S.AXLE, yc=0.318, top=0.660, deep=(0.700, 0.600, 0.535, 0.515))
 
 
 def tray(soup, low, zs, ys, xm, side, up):

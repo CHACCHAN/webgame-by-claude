@@ -244,11 +244,13 @@ WHOLE = SHELL
 
 
 def plinth(x, y, z):
-    """what carries the number plate: its face stands upright before the receding nose, its lower edge hangs over the intake"""
+    """what carries the number plate: its face stands upright before the receding nose, its lower edge hangs over the intake (under
+    it, below the intake, the nose is the shell again: the bumper's lower rim and the lip run through without a step)"""
     a, face = np.abs(x), 2.0440 + 0.030 * (0.46 - y)
     d = np.clip(face - z, -0.02, 0.20)                                      # how far behind its face
     w = 0.1640 + 0.0200 * ramp(0.527, 0.392, y) + 0.50 * d
-    return smax(smax(z - face, (y - 0.5270 - 0.30 * d) * 0.95, 0.012), (a - w) * 0.88, 0.014)
+    pad = smax(smax(z - face, (y - 0.5270 - 0.30 * d) * 0.95, 0.012), (a - w) * 0.88, 0.014)
+    return smax(pad, (0.3720 - y) * 0.95, 0.008)
 
 
 def nose(x, y, z):
