@@ -254,3 +254,41 @@ def between(P, Q, k):
     a, b = (sk.resample(v, sk.poly_length(v) / (n - 1))[:n] for v in (np.asarray(P, float), np.asarray(Q, float)))
     m = min(len(a), len(b))
     return a[:m] + (b[:m] - a[:m]) * k
+
+
+def fair(P, w=0.05, step=0.006, ends=True, closed=False):
+    """a traced line drawn fair: even steps, bends shorter than about 3 w smoothed away (a stiff spline through the points); ends: its two ends stay"""
+    P = np.asarray(P, float)
+    if closed:
+        P = np.vstack([P, P[:1]])
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+    keep = np.concatenate([[True], np.diff(s) > 1e-6])
+    P, s = P[keep], s[keep]
+    n = max(4, int(round(s[-1] / step)) + 1)
+    h = s[-1] / (n - 1)
+    m = max(n, 200)                                                         # the points spread evenly, so that a cluster does not pull more
+    q = np.linspace(0, s[-1], m)
+    X = np.stack([np.interp(q, s, P[:, k]) for k in range(P.shape[1])], 1)
+    A = np.zeros((n, n))
+    b = np.zeros((n, P.shape[1]))
+    i = np.minimum((q / h).astype(int), n - 2)
+    t = q / h - i
+    for a, ka in ((0, 1 - t), (1, t)):
+        np.add.at(b, i + a, ka[:, None] * X)
+        for c, kc in ((0, 1 - t), (1, t)):
+            np.add.at(A, (i + a, i + c), ka * kc)
+    D = np.zeros((n, n))
+    r = np.arange(n) if closed else np.arange(1, n - 1)
+    for j, v in ((-1, 1.0), (0, -2.0), (1, 1.0)):
+        D[r, (r + j) % n if not closed else (r + j) % n] += v
+    A += (w / h) ** 4 * (m / n) * D.T @ D + 1e-9 * np.eye(n)
+    if closed:                                                              # first and last point are the same place
+        C = np.zeros((1, n))
+        C[0, 0], C[0, -1] = 1, -1
+        A += 1e6 * C.T @ C
+    elif ends:
+        for j, p in ((0, P[0]), (n - 1, P[-1])):
+            A[j, j] += 1e6
+            b[j] += 1e6 * p
+    Y = np.linalg.solve(A, b)
+    return Y[:-1] if closed else Y
