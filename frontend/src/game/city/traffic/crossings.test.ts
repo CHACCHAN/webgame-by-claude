@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { Track } from '../format';
 import { CLEAR, ENTRY, EXIT, FALL, LevelCrossings, SIDE, WARN, cut, levelCrossings } from './crossings';
 import { FLEET, TOWN, fleetOf } from './fleet';
-import { Gates } from './Gates';
+import { CrossingGates } from './CrossingGates';
 import { weave } from './paths';
 import { CAR, railways, spot, trains, type Line } from './rails';
 import { testTown } from './testTown';
@@ -156,7 +156,7 @@ describe('the gates', () => {
   const to = L.when(1, from).to, open = L.when(1, from).from;
 
   it('ring and come down by the clock, and are up again', () => {
-    const G = new Gates(L), at = (t: number) => (G.update(t, 0.016, []), { ...G.count });
+    const G = new CrossingGates(L), at = (t: number) => (G.update(t, 0.016, []), { ...G.count });
     G.add('a', 0, 0, new Float32Array([...post(c.x - 4, c.z - c.deep, Math.PI, false), ...post(c.x + 4, c.z - c.deep, Math.PI, true)]));
     // (one where no train comes stays as it is)
     G.add('b', 1000, 2000, new Float32Array(post(5, 5, 0, false)));
@@ -170,7 +170,7 @@ describe('the gates', () => {
   });
 
   it('are pushed aside by whoever drives through, the way he goes, and swing back', () => {
-    const G = new Gates(L), arm = () => Array.from((G as unknown as { arms: { data: Float32Array } }).arms.data.slice(4, 7)), t = open + EXIT + FALL + 2, me: Player = { x: c.x - 2.5, z: c.z - c.deep, heading: 0, speed: 5, halfLength: 2.2, halfWidth: 0.9 };
+    const G = new CrossingGates(L), arm = () => Array.from((G as unknown as { arms: { data: Float32Array } }).arms.data.slice(4, 7)), t = open + EXIT + FALL + 2, me: Player = { x: c.x - 2.5, z: c.z - c.deep, heading: 0, speed: 5, halfLength: 2.2, halfWidth: 0.9 };
     // (a post on the left of whoever comes from the north: its arm goes to his right)
     G.add('a', 0, 0, new Float32Array(post(c.x, c.z - c.deep, Math.PI, false)));
     G.update(t, 0.016, []);

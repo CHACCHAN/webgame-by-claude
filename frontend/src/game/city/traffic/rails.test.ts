@@ -227,4 +227,20 @@ describe('the trains\' cars', () => {
     // (a middle car's right side is its left one turned round)
     expect(onChart('mid', 1.4, 2, 5)).toEqual(onChart('mid', -1.4, 2, -5));
   });
+
+  it('of the private line are our own, as their script is now (else run it: tools/blender/traffic/commuter.py)', () => {
+    const cars = readTrains(new Uint8Array(gunzipSync(readFileSync(`${dir}traffic/commuter.bin`)))), stamp = createHash('sha256');
+    for (const f of ['traffic_shape', 'traffic_kit', 'traffic_paint', 'traffic_scenes', 'commuter']) stamp.update(readFileSync(new URL(`../../../../../tools/blender/traffic/${f}.py`, import.meta.url)));
+    expect(cars.stamp).toBe(stamp.digest('hex').slice(0, 16));
+    expect(cars.liveries.map((l) => l.id)).toEqual([LOCAL.model]);
+    expect(cars.lamps[LOCAL.model].head).toHaveLength(4);
+    for (const [name, most, parts] of [['head', 7000, [PART.body, PART.head, PART.tail, PART.led]], ['mid', 4500, [PART.body, PART.led, PART.pantograph]]] as const) {
+      const m = cars.meshes.find((q) => q.name === `${LOCAL.model}-${name}-near`)!, size = [0, 0, 0], own = new Set<number>();
+      expect(m.index.length / 3).toBeLessThan(most);
+      m.position.forEach((v, i) => (size[i % 3] = Math.max(size[i % 3], Math.abs(v))));
+      expect(size[0]).toBeGreaterThan(1420), expect(size[0]).toBeLessThan(1520), expect(size[2]).toBeGreaterThan(9900), expect(size[2]).toBeLessThan(10100);
+      for (let i = 3; i < m.normal.length; i += 4) own.add(m.normal[i]);
+      expect([...own].sort()).toEqual([...parts]);
+    }
+  });
 });

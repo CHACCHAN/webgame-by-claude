@@ -106,7 +106,7 @@ function lampMaterial(level: N) {
 
 const _u = new THREE.Vector3(), _p = new THREE.Vector3(), _f = new THREE.Vector3();
 
-export class Gates {
+export class CrossingGates {
   readonly group = new THREE.Group();
   readonly tune = GATE_LAMPS;
   /** live numbers for a probe */
