@@ -802,6 +802,26 @@ class RoamTest extends TestCase
         $this->assertSame([0, 0], [RoamChallenge::count(), RoamBattle::count()]);
     }
 
+    public function test_what_is_over_does_not_make_every_request_slower(): void
+    {
+        [$code, $p, $h] = $this->street('A', 'B');
+        // somebody asks and takes it back, over and over
+        for ($n = 0; $n < 30; $n++) {
+            $this->ask($code, $h[0], [$p[1]->id])->assertOk();
+            $this->deleteJson("/api/roam/{$code}/challenges/".RoamChallenge::max('id'), [], $h[0])->assertOk();
+            $this->travel(1)->seconds();
+        }
+        $this->travel(60)->seconds();
+        $read = 0;
+        RoamChallenge::retrieved(function () use (&$read) {
+            $read++;
+        });
+        $this->postJson("/api/roam/{$code}/beat", [], $h[1])->assertOk()->assertJsonPath('challenges', []);
+        $this->ask($code, $h[0], [$p[1]->id])->assertOk()->assertJsonCount(1, 'challenges');
+        $this->assertLessThan(5, $read);
+        $this->assertSame(31, RoamChallenge::count());
+    }
+
     public function test_a_game_that_asks_without_end_is_stopped_but_not_who_shares_its_address(): void
     {
         [$code, , $h] = $this->street('A', 'B');

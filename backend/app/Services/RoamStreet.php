@@ -388,7 +388,8 @@ final class RoamStreet
     /** Seconds until a player who was told no may ask the same one again. */
     private function waitFor(int $from, int $to): int
     {
-        $no = $this->world->challenges()->where('from_player_id', $from)->get()
+        $no = $this->world->challenges()->where('from_player_id', $from)
+            ->where('updated_at', '>=', Carbon::createFromTimestampMs($this->now - (int) config('game.roam.cooldown_ms')))->get()
             ->flatMap(fn (RoamChallenge $c) => $c->asked)
             ->filter(fn (array $a) => $a['id'] === $to && $a['accept'] === false)->max('at');
 
@@ -582,6 +583,9 @@ final class RoamStreet
     private function seenBy(int $playerId): array
     {
         $recent = Carbon::createFromTimestampMs($this->now - self::TOLD_FOR_MS);
+        // (what is over for longer is not even read: a few who ask and take it back without end would leave hundreds of
+        // rows behind, and every request of everybody here reads them with the world's row held)
+        $on = fn (string $status) => fn ($q) => $q->where('status', $status)->orWhere('updated_at', '>=', $recent);
 
         return [
             'code' => $this->world->code,
@@ -590,10 +594,10 @@ final class RoamStreet
             'rev' => $this->world->rev,
             'me' => $playerId,
             'members' => $this->members()->map(fn (RoamMember $m) => $m->payload())->values()->all(),
-            'challenges' => $this->world->challenges()->get()
+            'challenges' => $this->world->challenges()->where($on(RoamChallenge::OPEN))->get()
                 ->filter(fn (RoamChallenge $c) => $c->isOpen() || ($c->concerns($playerId) && $c->updated_at >= $recent))
                 ->map(fn (RoamChallenge $c) => $c->payload($playerId))->values()->all(),
-            'battles' => $this->world->battles()->get()
+            'battles' => $this->world->battles()->where($on(RoamBattle::RACING))->get()
                 ->filter(fn (RoamBattle $b) => $b->isRacing() || ($b->racer($playerId) && $b->updated_at >= $recent))
                 ->map(fn (RoamBattle $b) => $b->payload())->values()->all(),
         ];
