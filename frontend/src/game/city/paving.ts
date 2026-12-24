@@ -2,7 +2,7 @@
 // the road. Each is cut out of the ground's own triangles, so it lies exactly on them whatever the slope, and carries
 // its own coordinates; the ground's material draws it (`ground.material.ts`): the pieces are part of the same mesh.
 // (DOM-free: the city's workers.)
-import { GLYPH_SIZE, KIND, TILE, type Border, type Tile } from './format';
+import { GLYPH_SIZE, KIND, LEVEL, TILE, type Border, type Tile } from './format';
 import { tilt, type Mesh2 } from './ground';
 import { Dice } from './mesh';
 
@@ -174,7 +174,7 @@ export function kerbs(l: Layer, borders: Border[], seed: number) {
  * The yellow blocks that lead the blind: a row along the middle of every pavement wide enough for it, 1.5 m from the
  * kerb, and two rows of knobs before each crossing. `kindAt`: the ground at a place (cm).
  */
-export function tactile(l: Layer, t: Tile, kindAt: (x: number, z: number) => number) {
+export function tactile(l: Layer, t: Pick<Tile, 'borders' | 'bars'>, kindAt: (x: number, z: number) => number, level: number = LEVEL.ground) {
   for (const b of t.borders) {
     if ((b.left === KIND.road) === (b.right === KIND.road) || (b.left !== KIND.pavement && b.right !== KIND.pavement)) continue;
     // (which side of the way the pavement lies on: the left is (tz, −tx))
@@ -195,7 +195,7 @@ export function tactile(l: Layer, t: Tile, kindAt: (x: number, z: number) => num
     }
   }
   for (const b of t.bars) {
-    if (!b.zebra || b.level !== 0) continue;
+    if (!b.zebra || b.level !== level) continue;
     const a = (b.a / 128) * Math.PI, rx = -Math.cos(a), rz = Math.sin(a);
     for (const s of [1, -1]) {
       // (from the crossing's end outwards: the first place where the pavement begins)
@@ -209,28 +209,100 @@ export function tactile(l: Layer, t: Tile, kindAt: (x: number, z: number) => num
   }
 }
 
-/** iron covers in the carriageway and the pavement, and where the road has been dug up */
-export function covers(l: Layer, tile: Tile, seed: number) {
-  const d = new Dice(seed ^ 0x3c1), n = tile.borders.length ? 14 : 3;
-  for (let i = 0; i < 7; i++) {
-    const x = d.range(300, TILE * 100 - 300), z = d.range(300, TILE * 100 - 300), a = d.next() * 6.28, w = d.range(120, 260), q = d.range(180, 700);
-    l.rect(x, z, a, w, q, ROAD, MARK.patch, d.next(), 0.1);
-    const fx = Math.sin(a), fz = Math.cos(a), rx = -fz, rz = fx;
-    for (const s of [1, -1]) {
-      l.rect(x + (rx * w * s) / 2, z + (rz * w * s) / 2, a, 9, q, ROAD, MARK.tar, 0.03, 0.15);
-      l.rect(x + (fx * q * s) / 2, z + (fz * q * s) / 2, a + Math.PI / 2, 9, w, ROAD, MARK.tar, 0.03, 0.15);
+/** the borders of the carriageway with something one can stand on, and which side of their way the road lies on (1 left) */
+const roadsides = (borders: Border[]) =>
+  borders.flatMap((b) => {
+    const left = b.left === KIND.road, other = left ? b.right : b.left;
+    return left === (b.right === KIND.road) || other === KIND.void || other === KIND.air || other === KIND.water ? [] : [{ b, to: left ? 1 : -1 }];
+  });
+const lengthOf = (p: number[]) => {
+  let s = 0;
+  for (let i = 2; i < p.length; i += 2) s += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+  return s;
+};
+/**
+ * The line beside `pts`, `off` cm to its left, from `from` to `to` cm along it: [x, z, …], or null where the way ends
+ * before that or turns by more than a few degrees.
+ */
+function beside(pts: number[], from: number, to: number, off: number): number[] | null {
+  const out: number[] = [];
+  let s = 0, hx = 0, hz = 0;
+  for (let i = 2; i < pts.length; i += 2) {
+    const ax = pts[i - 2], az = pts[i - 1], ex = pts[i] - ax, ez = pts[i + 1] - az, L = Math.hypot(ex, ez);
+    if (L < 1) continue;
+    const a = Math.max(from, s), b = Math.min(to, s + L);
+    if (a < b) {
+      const tx = ex / L, tz = ez / L;
+      if (!out.length) (hx = tx), (hz = tz), out.push(ax + tx * (a - s) + tz * off, az + tz * (a - s) - tx * off);
+      else if (tx * hx + tz * hz < 0.994) return null;
+      out.push(ax + tx * (b - s) + tz * off, az + tz * (b - s) - tx * off);
     }
+    if ((s += L) >= to) return out;
   }
-  for (let i = 0; i < n; i++) {
-    const x = d.range(100, TILE * 100 - 100), z = d.range(100, TILE * 100 - 100), big = d.chance(0.6), r = big ? 88 : 60;
-    l.rect(x, z, d.next() * 6.28, r, r, ROAD | WALK, MARK.cover, big ? 0.75 : 0.25, 0.3);
+  return null;
+}
+/** a closed cut's width: 0.5 m and a step of 10 cm each, the last one is a whole lane; the shader reads step and tone from `shade` */
+export const cutWidth = (step: number) => (step < 15 ? 50 + 10 * step : 330);
+
+/**
+ * Where the road has been dug up and closed again, as every street in Tokyo: trenches for pipes along the kerb with
+ * their branches to the houses, single pits, a stretch of a lane laid anew. All of them follow the street.
+ */
+export function digs(l: Layer, borders: Border[], seed: number) {
+  const d = new Dice(seed ^ 0x51f3);
+  /** along `line`; the seams along it are the shader's, those across it are strips of tar */
+  const close = (line: number[], step: number, lift: number) => {
+    const tone = d.int(16), w = cutWidth(step), n = line.length;
+    l.strip(line, false, -w / 2, w / 2, ROAD, MARK.patch, (tone * 16 + step) / 255, lift);
+    for (const [i, j] of [[0, 2], [n - 2, n - 4]]) l.rect(line[i], line[i + 1], Math.atan2(line[j] - line[i], line[j + 1] - line[i + 1]) + Math.PI / 2, 8, w, ROAD, MARK.tar, 0.05, lift + 0.04);
+  };
+  for (const { b, to } of roadsides(borders)) {
+    const len = lengthOf(b.pts);
+    for (let s = d.range(100, 1800); s < len - 100; s += d.range(150, 1700)) {
+      const what = d.next();
+      if (what < 0.36) {
+        const step = d.int(7), off = d.range(120, 330), L = Math.min(d.range(700, 3800), len - s), line = beside(b.pts, s, s + L, to * off);
+        if (!line || L < 300) continue;
+        close(line, step, 0.12);
+        // to the houses, from the trench to the gutter
+        for (let t = d.range(100, 800); t < L - 100; t += d.range(500, 1500)) {
+          const foot = beside(b.pts, s + t, s + t + 10, to * 45), head = beside(b.pts, s + t, s + t + 10, to * (off - cutWidth(step) / 2));
+          if (foot && head && d.chance(0.7)) close([foot[0], foot[1], head[0], head[1]], d.int(4), 0.14);
+        }
+        s += L;
+      } else if (what < 0.7) {
+        const L = d.range(110, 420), line = beside(b.pts, s, s + L, to * d.range(110, 480));
+        if (line) close(line, 4 + d.int(11), 0.17);
+      } else {
+        const L = Math.min(d.range(700, 2600), len - s), line = beside(b.pts, s, s + L, to * (45 + cutWidth(15) / 2));
+        if (line && L > 400) close(line, 15, 0.08);
+        s += L;
+      }
+    }
   }
 }
 
-/** the painted lines, crossings and signs of a tile (those on the ground) */
-export function paintRoad(l: Layer, t: Tile) {
+/** iron covers: the sewer's in a row along the carriageway, small ones by the kerb, a few on the pavements */
+export function covers(l: Layer, tile: Tile, seed: number) {
+  const d = new Dice(seed ^ 0x3c1);
+  for (const { b, to } of roadsides(tile.borders)) {
+    const len = lengthOf(b.pts), off = d.range(190, 330);
+    for (let s = d.range(300, 3500); s < len; s += d.range(2200, 4200)) {
+      const big = beside(b.pts, s, s + 10, to * off), small = d.chance(0.5) ? beside(b.pts, s + 600, s + 610, to * d.range(70, 110)) : null;
+      if (big) l.rect(big[0], big[1], d.next() * 6.28, 88, 88, ROAD, MARK.cover, 0.75, 0.3);
+      if (small) l.rect(small[0], small[1], d.next() * 6.28, 60, 60, ROAD, MARK.cover, 0.25, 0.3);
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    const x = d.range(100, TILE * 100 - 100), z = d.range(100, TILE * 100 - 100), big = d.chance(0.6), r = big ? 88 : 60;
+    l.rect(x, z, d.next() * 6.28, r, r, WALK, MARK.cover, big ? 0.75 : 0.25, 0.3);
+  }
+}
+
+/** the painted lines, crossings and signs of a tile that lie on the ground (or on its bridges, in its underpasses: `level`) */
+export function paintRoad(l: Layer, t: Pick<Tile, 'lines' | 'bars' | 'glyphs'>, level: number = LEVEL.ground) {
   for (const q of t.lines) {
-    if (q.level !== 0) continue;
+    if (q.level !== level) continue;
     const mark = q.colour ? MARK.yellow : MARK.white, w = q.width / 2 + 2;
     if (!q.on) {
       l.strip(q.pts, false, -w, w, ROAD | WALK, mark, q.width / 100);
@@ -239,7 +311,7 @@ export function paintRoad(l: Layer, t: Tile) {
     dashes(q.pts, q.on * 10, q.off * 10, q.phase * 10, (p) => l.strip(p, false, -w, w, ROAD, mark, q.width / 100));
   }
   for (const b of t.bars) {
-    if (b.level !== 0) continue;
+    if (b.level !== level) continue;
     const a = (b.a / 128) * Math.PI;
     if (!b.zebra) {
       // (its thin side is the one the shader draws sharp)
@@ -254,7 +326,7 @@ export function paintRoad(l: Layer, t: Tile) {
     }
   }
   for (const g of t.glyphs) {
-    if (g.level !== 0) continue;
+    if (g.level !== level) continue;
     const [w, len] = GLYPH_SIZE[g.g] ?? [1.5, 4];
     l.rect(g.x, g.z, (g.a / 128) * Math.PI, w * 100, len * 100, ROAD, MARK.glyph, g.g / 64, 0.5, true);
   }

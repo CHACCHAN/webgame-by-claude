@@ -2,13 +2,15 @@ import { GROUP_CAR, GROUP_GROUND, GROUP_WALL, PhysicsWorld, RAPIER, groups, type
 import type { Track } from '../track/Track';
 import { RASTER, STEPS } from './build';
 import type { CityStream, Near } from './CityStream';
+import { floorAt } from './floors';
 import { KIND, LATTICE, POINTS, TILE, PER } from './format';
 
 /**
  * The city under the wheels. A wheel does not ask a mesh for its ground but the survey itself: the lattice of heights
  * plus how far the kind of ground stands above it, eased over half a metre at a kerb (as a tyre rolls over it; a mesh's
- * upright kerb is a step no ray sees coming), and any bridge deck or underpass there (`levels`). Only bodies meet
- * colliders: the ground for a vehicle on its roof, the walls of the houses, poles. Those stand round the vehicles only.
+ * upright kerb is a step no ray sees coming), and the bridges and underpasses there (`floors.ts`): the highest surface
+ * that is not over it. Only bodies meet colliders: the ground for a vehicle on its roof, the walls of the houses, poles.
+ * Those stand round the vehicles only.
  */
 interface Ground {
   t: Near;
@@ -18,9 +20,6 @@ interface Ground {
   o: number;
   bodies: RAPIER.Collider[];
 }
-/** a driving surface that is not the ground: its height (m) at a place, or null beside it */
-export type Level = (x: number, z: number) => number | null;
-
 const CELL = TILE / RASTER, N = TILE / LATTICE;
 const key = (x: number, z: number) => (Math.floor(x / TILE) + 4096) * 8192 + Math.floor(z / TILE) + 4096;
 /** cells of the ground nearer than this in height belong together (m): a kerb, not a wall */
@@ -31,8 +30,6 @@ const STAND = 70, GO = 150;
 export class CityPhysics extends PhysicsWorld {
   override readonly wheelsOnly = true;
   private readonly tiles = new Map<number, Ground>();
-  /** decks and underpasses (`structures.ts`) */
-  readonly levels: Level[] = [];
   constructor(track: Track, private readonly stream: CityStream) {
     super(track, true);
   }
@@ -79,9 +76,9 @@ export class CityPhysics extends PhysicsWorld {
       }
       put(RAPIER.ColliderDesc.trimesh(p, q).setCollisionGroups(groups(GROUP_WALL, GROUP_CAR)).setFriction(0.05).setRestitution(0.15));
     }
-    const posts = g.t.data.posts;
+    const { posts, feet } = data;
     for (let i = 0; i < posts.length; i += 4) {
-      const h = posts[i + 3] / 2, y = this.heightAt(x + posts[i], z + posts[i + 1]) ?? 0;
+      const h = posts[i + 3] / 2, y = feet[i / 4];
       g.bodies.push(this.world.createCollider(RAPIER.ColliderDesc.cylinder(h, posts[i + 2]).setTranslation(x + posts[i], y + h, z + posts[i + 1]).setCollisionGroups(groups(GROUP_WALL, GROUP_CAR)).setFriction(0.2).setRestitution(0.1)));
     }
   }
@@ -153,16 +150,20 @@ export class CityPhysics extends PhysicsWorld {
     return y === null ? null : y + this.raiseAt(g, x, z);
   }
 
-  /** the highest surface at a place that lies under `from` (m); the ground also over it where there is nothing lower */
-  surface(x: number, z: number, from: number): number | null {
+  /** the highest floor at a place that lies under `from` (m), null where there is none */
+  floorUnder(x: number, z: number, from: number): number | null {
+    const g = this.groundOf(x, z);
     let best: number | null = null;
-    const h = this.heightAt(x, z, from);
-    if (h !== null && h <= from) best = h;
-    for (const l of this.levels) {
-      const y = l(x, z);
+    if (g) for (const f of g.t.data.floors) {
+      const y = floorAt(f, x - g.x, z - g.z);
       if (y !== null && y <= from && (best === null || y > best)) best = y;
     }
-    return best ?? h;
+    return best;
+  }
+  /** the highest surface at a place that lies under `from` (m); the ground also over it where there is nothing lower */
+  surface(x: number, z: number, from: number): number | null {
+    const h = this.heightAt(x, z, from), f = this.floorUnder(x, z, from);
+    return h !== null && h <= from ? (f !== null && f > h ? f : h) : f ?? h;
   }
 
   private readonly hit: GroundHit = { timeOfImpact: 0, normal: { x: 0, y: 1, z: 0 } };

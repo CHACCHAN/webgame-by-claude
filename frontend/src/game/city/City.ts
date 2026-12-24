@@ -109,7 +109,7 @@ export class City {
     this.far = new FarView(far, SHEET);
 
     const grid = { x0: far.x0, z0: far.z0, cell: far.step, nx: far.nx, nz: far.nz, heights: far.y };
-    this.terrain = { near: grid, far: grid, landform, heightAt: (x, z) => this.stream.heightAt(x, z) ?? farHeight(far, x, z), roadDistAt: () => 1e6 };
+    this.terrain = { near: grid, far: grid, landform, heightAt: (x, z) => this.heightAt(x, z), roadDistAt: () => 1e6 };
 
     const group = new THREE.Group();
     group.name = 'city-world';
@@ -123,6 +123,18 @@ export class City {
       update: (time, eye) => this.update(time, eye),
     };
   }
+
+  /**
+   * The ground at a place, as whoever looks sees it: on a bridge the bridge, in an underpass its road, and under the
+   * earth beside one nothing that would lift a camera through the roof.
+   */
+  private heightAt(x: number, z: number) {
+    const y = this.stream.heightAt(x, z) ?? farHeight(this.files.far, x, z), eye = this.last.y + 1.5, floor = this.physics.floorUnder(x, z, eye);
+    if (y <= eye) return floor !== null && floor > y ? floor : y;
+    return floor ?? (this.under ? this.last.y - 2 : y);
+  }
+  /** the eye is in a cut or a tunnel */
+  private under = false;
 
   /** everything within `r` of a place there (the loading screen waits for it) */
   async gather(x: number, z: number, r: number, progress?: (share: number) => void) {
@@ -152,6 +164,8 @@ export class City {
   /** Per frame. The tiles gather round a point ahead of the eye, the way it is going. */
   private update(_time: number, eye: THREE.Vector3) {
     if (Number.isNaN(this.last.x)) this.last.copy(eye);
+    const ground = this.stream.heightAt(eye.x, eye.z);
+    this.under = ground !== null && eye.y < ground - 1 && this.physics.floorUnder(eye.x, eye.z, eye.y) !== null;
     const moved = this.ahead.subVectors(eye, this.last);
     // (a jump is no direction of travel)
     if (moved.lengthSq() < 400) this.drift.lerp(moved, 0.04);

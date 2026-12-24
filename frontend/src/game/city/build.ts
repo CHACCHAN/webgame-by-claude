@@ -1,14 +1,16 @@
 // One tile, one sheet or the far view of the city as arrays for the graphics card and the physics (DOM-free: this is
 // what the city's workers run, and what the tools measure).
-import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, SHEET, TILE, type Border, type Prop, type Sheet, type Tile, type Tops } from './format';
+import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, RUN, SHEET, TILE, type Border, type Prop, type Run, type Sheet, type Tile, type Tops } from './format';
+import { Floors, storeys, type FloorCells } from './floors';
 import { addLandmarks, screened } from './landmarks';
 import { lampDepths, lampSights, tileLight, type TileLight } from './light';
-import { KERB, RAISE, groundMesh, tileOf, triangulate, upAt, type Mesh2, type Relief } from './ground';
+import { KERB, RAISE, groundMesh, overCells, standing, tileOf, triangulate, upAt, type GroundMesh, type GroundOptions, type Mesh2, type Relief } from './ground';
 import { Walls, addBuilding, type HouseOut } from './houses';
-import { Layer, covers, kerbs, paintRoad, tactile } from './paving';
+import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
 import { Solids, small, type Buffers } from './mesh';
 import type { Boards } from './signs';
 import { addRun, addThing, type StreetOut } from './street';
+import { addStructures } from './structures';
 
 /** cells of the ground's raster along a tile's side (50 cm each) */
 export const RASTER = 256;
@@ -24,19 +26,22 @@ export interface NearTile {
   /** KIND (and STEPS) and how far the ground stands above the lattice (cm), every 50 cm */
   kinds: Uint8Array;
   raise: Int16Array;
+  /** the floors over and under the ground, as the wheels find them (`floors.ts`) */
+  floors: FloorCells[];
   /** lamps, poles, signals …; what only matters close by: guard pipes, hedges, wires */
   tall: Buffers;
   little: Buffers;
-  /** lamps, LAMP numbers each (`street.ts`); x, z, radius, height of what stops a vehicle */
+  /** lamps, LAMP numbers each (`street.ts`); x, z, radius, height of what stops a vehicle, and how high its foot is (m) */
   lamps: Float32Array;
   posts: Float32Array;
+  feet: Float32Array;
   /** what is drawn from models (trees), THING numbers each: PROP, x, y, z (m), the way it faces (rad), its own number */
   things: Float32Array;
   /** the light and the shade in its streets; per lamp the cells it sees and what stands in its light (`light.ts`) */
   light: TileLight;
   sights: Uint8Array;
   depths: Uint8Array | null;
-  /** the ground alone, without what is laid on it: so many indices and points of `ground` */
+  /** the ground and the floors alone, without what is laid on them: so many indices and points of `ground` */
   solid: number;
   points: number;
   /** the lowest and highest point (m) */
@@ -61,22 +66,15 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   if (!tile) return null;
   const seed = Math.imul(sheet.i * 4096 + sheet.j * 64 + k, 0x9e3779b1);
   const corner: [number, number] = [sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE];
-  const m = triangulate(tile, h), g = groundMesh(m, h, false, corner), n = g.kind.length, { kinds, raise } = rasterOf(m, h);
+  const m = triangulate(tile, h), g = groundMesh(m, h, false, corner), { kinds, raise } = rasterOf(m, h);
   const layer = new Layer(m, (x, z) => upAt(h, x, z)), cell = (TILE * 100) / RASTER;
+  digs(layer, tile.borders, seed);
   covers(layer, tile, seed);
   kerbs(layer, tile.borders, seed);
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
   tactile(layer, tile, kindAt);
   paintRoad(layer, tile);
-  const extra = layer.pos.length / 3, total = n + extra;
-  const position = new Float32Array(total * 3), normal = new Float32Array(total * 3), area = new Uint8Array(total * 4), at = new Float32Array(total * 2);
-  position.set(g.position), normal.set(g.normal);
-  position.set(layer.pos, n * 3), normal.set(layer.nor, n * 3), at.set(g.way), at.set(layer.at, n * 2);
-  for (let i = 0; i < n; i++) area[4 * i] = g.kind[i];
-  for (let i = 0; i < extra; i++) (area[4 * (n + i)] = layer.area[4 * i]), (area[4 * (n + i) + 1] = layer.area[4 * i + 1]), (area[4 * (n + i) + 2] = Math.round(layer.area[4 * i + 2] * 255));
-  const index = new Uint32Array(g.index.length + layer.index.length);
-  index.set(g.index);
-  for (let i = 0; i < layer.index.length; i++) index[g.index.length + i] = layer.index[i] + n;
+  const floors = storeys(tile, corner, seed), lies = new Floors(floors), ground = joined([{ g, layer }, ...floors]);
 
   const over = (x: number, z: number) => {
     const X = x * 100, Z = z * 100;
@@ -89,23 +87,82 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const out: HouseOut = { walls, solids: new Solids(), low: street.low, stops: [], glows: [], names: new Map(), taken: boards.marks && ((f) => screened(boards.marks!, corner[0], corner[1], f)) }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
   for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), land);
   const alive = tile.buildings.length ? tile.buildings.reduce((n, b) => n + life(b.town), 0) / tile.buildings.length : 0.2;
+  const feet: number[] = [], put = (y: (x: number, z: number) => number) => {
+    for (let i = feet.length; i < street.posts.length / 4; i++) feet.push(y(street.posts[4 * i], street.posts[4 * i + 1]));
+  };
   for (const [i, p] of (tile.props.length ? tile.props : standIns(tile, kindAt)).entries()) {
-    if (p.level !== LEVEL.ground) continue;
-    const x = p.x / 100, z = p.z / 100, y = over(x, z), a = (p.a / 128) * Math.PI;
+    const x = p.x / 100, z = p.z / 100, y = p.level === LEVEL.ground ? over(x, z) : lies.standing(p.level, x, z), a = (p.a / 128) * Math.PI;
+    if (y === null || (p.level === LEVEL.ground && land.kind(x, z) === KIND.void) || (lies.above(x, z, y + 1.5) ?? Infinity) < y + 1.2 + tall(p)) continue;
     if (p.t === PROP.tree) things.push(p.t, x, y, z, a, p.p);
-    else addThing(street, { t: p.t, x, y, z, a, p: p.p }, seed ^ (i * 7919), alive);
+    else addThing(street, { t: p.t, x, y, z, a, p: p.p }, seed ^ (i * 7919), alive), put(() => y);
   }
-  for (const [i, r] of tile.runs.entries()) addRun(street, r, over, seed ^ (i * 104729));
-  walled(tile.borders, out.stops);
-  if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over);
+  for (const [i, r] of tile.runs.entries()) {
+    const on = r.level === LEVEL.ground ? over : (x: number, z: number) => lies.standing(r.level, x, z) ?? over(x, z);
+    for (const q of r.t === RUN.wires ? clear(r, lies, over) : [r]) addRun(street, { ...q, level: LEVEL.ground }, on, seed ^ (i * 104729));
+    put(on);
+  }
+  addStructures(out, { m, at: (x, z) => (land.kind(x, z) === KIND.void ? null : over(x, z)) }, floors);
+  walled(tile.borders, out.stops, lies);
+  if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over), put(over);
   let low = Infinity, high = -Infinity;
+  const position = ground.buffers.attributes.position.array;
   for (let i = 1; i < position.length; i += 3) (low = Math.min(low, position[i])), (high = Math.max(high, position[i]));
   for (const p of [out.walls.pos, out.solids.pos, street.tall.pos]) for (let i = 1; i < p.n; i += 3) (low = Math.min(low, p.a[i])), (high = Math.max(high, p.a[i]));
   return {
     light: tileLight(sheet, k, h, out.glows, lit.tops, lit.key), sights: lampSights(sheet, k, h, lit.tops, street.lamps), depths: lit.depths ? lampDepths(sheet, k, street.lamps) : null,
-    ground: { attributes: { position: { array: position, size: 3 }, normal: { array: normal, size: 3 }, area: { array: area, size: 4, normalized: true }, at: { array: at, size: 2 } }, index: small(index, total) },
-    walls: out.walls.buffers(), solids: out.solids.buffers(), stops: Float32Array.from(out.stops), kinds, raise, tall: street.tall.buffers(), little: street.low.buffers(), lamps: Float32Array.from(street.lamps), posts: Float32Array.from(street.posts), things: Float32Array.from(things), solid: g.lying, points: n, low, high,
+    ground: ground.buffers, floors: floors.map((f) => f.cells),
+    walls: out.walls.buffers(), solids: out.solids.buffers(), stops: Float32Array.from(out.stops), kinds, raise, tall: street.tall.buffers(), little: street.low.buffers(), lamps: Float32Array.from(street.lamps), posts: Float32Array.from(street.posts), feet: Float32Array.from(feet), things: Float32Array.from(things), solid: ground.solid, points: ground.points, low, high,
   };
+}
+
+/**
+ * The ground and the floors as one mesh: first the points of all of them, then those of what is laid on them; of the
+ * triangles first those that lie (what a body can touch), then the walls' faces, then what is laid.
+ */
+function joined(list: readonly { g: GroundMesh; layer: Layer | null }[]): { buffers: Buffers; solid: number; points: number } {
+  const points = list.reduce((s, { g }) => s + g.kind.length, 0), total = list.reduce((s, { layer }) => s + (layer ? layer.pos.length / 3 : 0), points);
+  const position = new Float32Array(total * 3), normal = new Float32Array(total * 3), area = new Uint8Array(total * 4), at = new Float32Array(total * 2);
+  const index = new Uint32Array(list.reduce((s, { g, layer }) => s + g.index.length + (layer?.index.length ?? 0), 0)), solid = list.reduce((s, { g }) => s + g.lying, 0);
+  let n = 0, e = points, lying = 0, rest = solid;
+  for (const { g } of list) {
+    position.set(g.position, n * 3), normal.set(g.normal, n * 3), at.set(g.way, n * 2);
+    for (let i = 0; i < g.kind.length; i++) area[4 * (n + i)] = g.kind[i];
+    for (let i = 0; i < g.index.length; i++) index[i < g.lying ? lying++ : rest++] = g.index[i] + n;
+    n += g.kind.length;
+  }
+  for (const { layer } of list) {
+    if (!layer) continue;
+    position.set(layer.pos, e * 3), normal.set(layer.nor, e * 3), at.set(layer.at, e * 2);
+    const m = layer.pos.length / 3;
+    for (let i = 0; i < m; i++) (area[4 * (e + i)] = layer.area[4 * i]), (area[4 * (e + i) + 1] = layer.area[4 * i + 1]), (area[4 * (e + i) + 2] = Math.round(layer.area[4 * i + 2] * 255));
+    for (let i = 0; i < layer.index.length; i++) index[rest++] = layer.index[i] + e;
+    e += m;
+  }
+  return { buffers: { attributes: { position: { array: position, size: 3 }, normal: { array: normal, size: 3 }, area: { array: area, size: 4, normalized: true }, at: { array: at, size: 2 } }, index: small(index, total) }, solid, points };
+}
+
+/** how high a thing is that could come through a deck over it (m) */
+const tall = (p: Prop) => (p.t === PROP.pole ? 13 : p.t === PROP.tree ? 6 + (p.p & 7) : p.t === PROP.lamp ? [8, 10, 10, 4][p.p] ?? 8 : p.t === PROP.guide ? 7 : p.t === PROP.signal ? 6 : 3);
+/** a row of wires without the stretches that would pass through a deck */
+function clear(r: Run, lies: Floors, y: (x: number, z: number) => number): Run[] {
+  if (!lies.list.length) return [r];
+  const out: Run[] = [];
+  let pts: number[] = [r.pts[0], r.pts[1]];
+  for (let i = 2; i < r.pts.length; i += 2) {
+    const ax = r.pts[i - 2] / 100, az = r.pts[i - 1] / 100, bx = r.pts[i] / 100, bz = r.pts[i + 1] / 100, n = Math.ceil(Math.hypot(bx - ax, bz - az) / 2) || 1;
+    let free = true;
+    for (let k = 0; k <= n && free; k++) {
+      const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n;
+      free = (lies.above(x, z, y(x, z) + 1.5) ?? Infinity) > y(x, z) + 14;
+    }
+    if (free) pts.push(r.pts[i], r.pts[i + 1]);
+    else {
+      if (pts.length > 2) out.push({ ...r, pts });
+      pts = [r.pts[i], r.pts[i + 1]];
+    }
+  }
+  if (pts.length > 2) out.push({ ...r, pts });
+  return out;
 }
 
 /** street lamps along the kerbs, for a pack made without the furniture's step */
@@ -128,44 +185,31 @@ function standIns(tile: Tile, kindAt: (x: number, z: number) => number): Prop[] 
   return out;
 }
 
-/** the walls where the ground steps, as what a body runs into: a hand over the upper side */
-function walled(borders: readonly Border[], stops: number[]) {
+/** the walls where the ground steps, as what a body runs into: a hand over the upper side, but under the road where a bridge begins there */
+function walled(borders: readonly Border[], stops: number[], lies: Floors) {
   for (const { pts, y, closed } of borders) {
     const n = pts.length / 2;
     if (y) for (let i = 0; i + 1 < n + (closed ? 1 : 0); i++) {
-      const j = (i + 1) % n, low = Math.min(y[2 * i], y[2 * i + 1], y[2 * j], y[2 * j + 1]), high = Math.max(Math.min(y[2 * i], y[2 * j]), Math.min(y[2 * i + 1], y[2 * j + 1]));
+      const j = (i + 1) % n, low = Math.min(y[2 * i], y[2 * i + 1], y[2 * j], y[2 * j + 1]) / 100, high = Math.max(Math.min(y[2 * i], y[2 * j]), Math.min(y[2 * i + 1], y[2 * j + 1])) / 100;
       if (Math.max(Math.abs(y[2 * i] - y[2 * i + 1]), Math.abs(y[2 * j] - y[2 * j + 1])) < 35) continue;
-      stops.push(pts[2 * i] / 100, pts[2 * i + 1] / 100, pts[2 * j] / 100, pts[2 * j + 1] / 100, low / 100 - 0.3, high / 100 + 0.1);
+      const ax = pts[2 * i] / 100, az = pts[2 * i + 1] / 100, bx = pts[2 * j] / 100, bz = pts[2 * j + 1] / 100, l = Math.hypot(bx - ax, bz - az) || 1, side = y[2 * i] + y[2 * j] < y[2 * i + 1] + y[2 * j + 1] ? 0.4 : -0.4;
+      // (the lower side: left of the way (dz, −dx) or right of it)
+      const x = (ax + bx) / 2 + ((bz - az) / l) * side, z = (az + bz) / 2 - ((bx - ax) / l) * side, on = lies.below(x, z, high + 0.4);
+      stops.push(ax, az, bx, bz, low - 0.3, on !== null && on > high - 0.4 ? high - 0.5 : high + 0.1);
     }
   }
 }
 
 /** the kinds of ground on a raster of 50 cm, and how far each stands above the land's lattice */
 export function rasterOf(m: Mesh2, h: Relief): { kinds: Uint8Array; raise: Int16Array } {
-  const kinds = new Uint8Array(RASTER * RASTER).fill(KIND.lot), raise = new Int16Array(RASTER * RASTER), step = (TILE * 100) / RASTER, near: number[] = [];
+  const kinds = new Uint8Array(RASTER * RASTER).fill(KIND.lot), raise = new Int16Array(RASTER * RASTER), near: number[] = [];
   for (let t = 0; t < m.kind.length; t++) {
-    const k = m.kind[t], a = m.tri[3 * t], b = m.tri[3 * t + 1], c = m.tri[3 * t + 2];
-    const ax = m.x[a], az = m.z[a], bx = m.x[b], bz = m.z[b], cx = m.x[c], cz = m.z[c], D = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
-    if (!D) continue;
-    // (beside a step what is asked for is the triangle's own height: the lattice under it bends)
-    const own = m.own[a] | m.own[b] | m.own[c], ra = m.raise(a, k) + (own ? m.y[a] : 0), rb = m.raise(b, k) + (own ? m.y[b] : 0), rc = m.raise(c, k) + (own ? m.y[c] : 0);
-    const j0 = Math.max(0, Math.ceil(Math.min(az, bz, cz) / step - 0.5)), j1 = Math.min(RASTER - 1, Math.floor(Math.max(az, bz, cz) / step - 0.5));
-    for (let j = j0; j <= j1; j++) {
-      const z = (j + 0.5) * step;
-      // the stretch of this row inside the triangle
-      let x0 = Infinity, x1 = -Infinity;
-      for (const [px, pz, qx, qz] of [[ax, az, bx, bz], [bx, bz, cx, cz], [cx, cz, ax, az]]) {
-        if (pz === qz || z < Math.min(pz, qz) || z > Math.max(pz, qz)) continue;
-        const x = px + ((qx - px) * (z - pz)) / (qz - pz);
-        (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x));
-      }
-      for (let i = Math.max(0, Math.ceil(x0 / step - 0.5)); i <= Math.min(RASTER - 1, Math.floor(x1 / step - 0.5)); i++) {
-        const x = (i + 0.5) * step, u = ((x - ax) * (cz - az) - (z - az) * (cx - ax)) / D, v = ((bx - ax) * (z - az) - (bz - az) * (x - ax)) / D;
-        kinds[j * RASTER + i] = k;
-        raise[j * RASTER + i] = Math.round(ra + (rb - ra) * u + (rc - ra) * v - (own ? h.at(x, z) : 0));
-        if (own) near.push(j * RASTER + i);
-      }
-    }
+    const stands = standing(m, h, t);
+    overCells(m, t, RASTER, (q, x, z, u, v) => {
+      kinds[q] = m.kind[t];
+      raise[q] = Math.round(stands.above(x, z, u, v));
+      if (stands.own) near.push(q);
+    });
   }
   for (const q of near) for (const o of [0, 1, -1, RASTER, -RASTER, RASTER + 1, RASTER - 1, 1 - RASTER, -1 - RASTER]) if (q + o >= 0 && q + o < kinds.length) kinds[q + o] |= STEPS;
   return { kinds, raise };
@@ -179,6 +223,7 @@ export interface FarSheet {
   high: number;
 }
 
+const AFAR: GroundOptions = { fine: 14, coarse: 30, flat: true };
 /** a whole sheet, plain: bare bodies on a coarse ground; every vertex says which of the 16 tiles it belongs to */
 export function buildFar(sheet: Sheet, life: Life): FarSheet {
   const parts: { ground: ReturnType<typeof groundMesh>; out: HouseOut; k: number }[] = [];
@@ -186,9 +231,15 @@ export function buildFar(sheet: Sheet, life: Life): FarSheet {
   for (let k = 0; k < PER * PER; k++) {
     const { tile, h } = tileOf(sheet, k);
     if (!tile) continue;
-    const m = triangulate(tile, h, { fine: 14, coarse: 30, flat: true }), out: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
+    const m = triangulate(tile, h, AFAR), out: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
     for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), null);
+    const floors = storeys(tile, [0, 0], 0, AFAR);
+    if (floors.length) {
+      const { kinds } = rasterOf(m, h), step = TILE / RASTER;
+      addStructures(out, { m, at: (x, z) => (kinds[Math.min(RASTER - 1, Math.max(0, Math.floor(z / step))) * RASTER + Math.min(RASTER - 1, Math.max(0, Math.floor(x / step)))] & 127) === KIND.void ? null : h.at(x * 100, z * 100) / 100 }, floors, true);
+    }
     parts.push({ ground: groundMesh(m, h, true), out, k });
+    for (const f of floors) parts.push({ ground: f.g, out: { ...out, walls: new Walls(), solids: new Solids() }, k });
   }
   const shift = (k: number) => [(k % PER) * TILE, Math.floor(k / PER) * TILE];
   const merge = (of: (p: (typeof parts)[0]) => Buffers): Buffers => {

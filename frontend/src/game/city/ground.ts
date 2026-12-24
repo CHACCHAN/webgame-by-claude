@@ -437,6 +437,33 @@ export function groundMesh(m: Mesh2 & { lost: number }, h: Relief, flat = false,
   return { position: Float32Array.from(pos), normal: Float32Array.from(nor), kind: Uint8Array.from(kinds), way: Float32Array.from(ways), index: Uint32Array.from(index), lying, lost: m.lost };
 }
 
+/** Calls `put` for every cell of a raster (`n` × `n` over the tile) whose middle lies in triangle `t`: cell, place (cm), weights of the second and third corner. */
+export function overCells(m: Mesh2, t: number, n: number, put: (q: number, x: number, z: number, u: number, v: number) => void) {
+  const step = SIDE / n, a = m.tri[3 * t], b = m.tri[3 * t + 1], c = m.tri[3 * t + 2];
+  const ax = m.x[a], az = m.z[a], bx = m.x[b], bz = m.z[b], cx = m.x[c], cz = m.z[c], D = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+  if (!D) return;
+  for (let j = Math.max(0, Math.ceil(Math.min(az, bz, cz) / step - 0.5)); j <= Math.min(n - 1, Math.floor(Math.max(az, bz, cz) / step - 0.5)); j++) {
+    const z = (j + 0.5) * step;
+    // the stretch of this row inside the triangle
+    let x0 = Infinity, x1 = -Infinity;
+    for (const [px, pz, qx, qz] of [[ax, az, bx, bz], [bx, bz, cx, cz], [cx, cz, ax, az]]) {
+      if (pz === qz || z < Math.min(pz, qz) || z > Math.max(pz, qz)) continue;
+      const x = px + ((qx - px) * (z - pz)) / (qz - pz);
+      (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x));
+    }
+    for (let i = Math.max(0, Math.ceil(x0 / step - 0.5)); i <= Math.min(n - 1, Math.floor(x1 / step - 0.5)); i++) {
+      const x = (i + 0.5) * step;
+      put(j * n + i, x, z, ((x - ax) * (cz - az) - (z - az) * (cx - ax)) / D, ((bx - ax) * (z - az) - (bz - az) * (x - ax)) / D);
+    }
+  }
+}
+/** how far a triangle's surface stands above the lattice (cm). Beside a step (`own`) its own height counts: the lattice under it bends */
+export function standing(m: Mesh2, h: Relief, t: number) {
+  const k = m.kind[t], [a, b, c] = [m.tri[3 * t], m.tri[3 * t + 1], m.tri[3 * t + 2]], own = !!(m.own[a] | m.own[b] | m.own[c]);
+  const up = (p: number) => m.raise(p, k) + (own ? m.y[p] : 0), ra = up(a), rb = up(b), rc = up(c);
+  return { own, above: (x: number, z: number, u: number, v: number) => ra + (rb - ra) * u + (rc - ra) * v - (own ? h.at(x, z) : 0) };
+}
+
 /** the way up from one triangle as it lies, as long as it is wide (cm²) */
 export function tilt(m: Mesh2, t: number): [number, number, number] {
   const k = m.kind[t], [a, b, c] = [m.tri[3 * t], m.tri[3 * t + 1], m.tri[3 * t + 2]], y = (p: number) => m.y[p] + m.raise(p, k);
@@ -447,7 +474,7 @@ export function tilt(m: Mesh2, t: number): [number, number, number] {
 
 const twins = new WeakMap<object, Int32Array>();
 /** the triangle on the other side of edge `e` of triangle `t`, −1 at the tile's side */
-function beside(m: Mesh2, t: number, e: number) {
+export function beside(m: Mesh2, t: number, e: number) {
   let w = twins.get(m);
   if (!w) {
     const n = m.x.length, seen = new Map<number, number>();
