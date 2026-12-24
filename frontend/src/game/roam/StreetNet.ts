@@ -54,6 +54,8 @@ const turnCost = (a: number) => (a < 0.45 ? 0 : a < 2.3 ? 10 + 22 * a : 150);
 const AGAINST = 120;
 /** m between a kerb and the side of a vehicle that is put down in a lane */
 const OFF_KERB = 0.2;
+/** m by which a street has to be wider than the vehicle that is put down in it, or sent along it */
+export const ROOM = 0.3;
 const CELL = 64;
 
 export const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));

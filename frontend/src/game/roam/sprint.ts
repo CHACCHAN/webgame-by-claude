@@ -1,10 +1,10 @@
 import type { RoamLimits, RoamRoute } from '../../api/roam';
-import type { CarId } from '../vehicle/carSpecs';
+import { CAR_SPECS, type CarId } from '../vehicle/carSpecs';
 import { ROAD, type CityIndex, type Street } from '../city/format';
 import { GRID_WIDTH } from '../net/grid';
 import { gridDepth } from './battle';
 import { ROUTE_LIMITS, RouteLine, routeFrom } from './route';
-import { StreetNet, wrap, type OnStreet, type Way } from './StreetNet';
+import { ROOM, StreetNet, wrap, type OnStreet, type Way } from './StreetNet';
 import { turnsOf } from './turns';
 
 /**
@@ -216,14 +216,16 @@ export class SprintPlanner {
   }
 
   /**
-   * The whole sprint from near a place to a goal; null: no road to line up on, or no way of a length the server takes.
+   * The whole sprint from near a place to a goal; null: no road to line up on, or no way of a length the server takes
+   * that is wide enough for each of them. Thought out by whoever asks: the others get the route with the request.
    * `breathe` is waited for between two starts looked at (some ms of work each: a frame may be drawn meanwhile).
    */
   async plan(x: number, z: number, goal: Goal, racers: readonly { car_id: CarId }[], { clear, breathe }: { clear?: (x: number, z: number) => boolean; breathe?: () => Promise<unknown> } = {}): Promise<Sprint | null> {
+    const least = Math.max(...racers.map((r) => CAR_SPECS[r.car_id].size.width)) + ROOM;
     let best: { sprint: Sprint; cost: number } | null = null;
     for (const site of findSites(this.net, x, z, racers, { inside: this.inside, clear, count: 4 })) {
       await breathe?.();
-      const way = this.raceway(site, goal), sprint = way && this.lay(goal, site, way);
+      const way = this.raceway(site, goal, least), sprint = way && this.lay(goal, site, way, least);
       if (!sprint) continue;
       // (no corner right behind the start line, with the whole grid side by side)
       const first = turnsOf(new RouteLine(sprint.route.points))[0]?.s ?? Infinity;
@@ -233,18 +235,18 @@ export class SprintPlanner {
     return best?.sprint ?? null;
   }
 
-  /** along streets two can race side by side in, where that is no great detour */
-  private raceway(site: Site, goal: Goal): Way | null {
-    const least = this.net.way(site.on, goal.on, { heading: site.start[2] });
-    if (!least) return null;
+  /** along streets two can race side by side in, where that is no great detour; `least`: never along a narrower one (m) */
+  private raceway(site: Site, goal: Goal, least: number): Way | null {
+    const along = (minWidth: number) => this.net.way(site.on, goal.on, { heading: site.start[2], minWidth }), short = along(least);
+    if (!short) return null;
     for (const minWidth of [7, 5]) {
-      const way = this.net.way(site.on, goal.on, { heading: site.start[2], minWidth });
-      if (way && way.length <= least.length * 1.25 + 150) return way;
+      const way = along(minWidth);
+      if (way && way.length <= short.length * 1.25 + 150) return way;
     }
-    return least;
+    return short;
   }
 
-  private lay(goal: Goal, site: Site, way: Way): Sprint | null {
+  private lay(goal: Goal, site: Site, way: Way, least: number): Sprint | null {
     const points = way.points.slice();
     // the start line's middle is the road's, not its line's: from one to the other within the first metres it would
     // look like a corner, so the way comes over to its line on the straight behind the start
@@ -258,7 +260,7 @@ export class SprintPlanner {
     const last = turns[turns.length - 1], short = last ? RUN_IN - (line.length - last.s) : 0;
     if (short > 0) {
       const leg = way.legs[way.legs.length - 1], on = goal.on.find((o) => o.street === leg.street) ?? goal.on[0];
-      const more = onward(this.net, on, leg.dir, on.s, short, 8, drivable);
+      const more = onward(this.net, on, leg.dir, on.s, short, 8, (s, k) => drivable(s) && this.net.width(k) >= least);
       if (more && more.every((p) => this.inside(p.x, p.z))) {
         for (const p of more.slice(1)) points.push([p.x, p.z]);
         line = new RouteLine(points);

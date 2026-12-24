@@ -21,7 +21,7 @@ import { RoamTown, type Berth } from './RoamTown';
 import { emptyHud, type RoamHud, type RoamMemory, type RoamRow, type RoamTag } from './roamHud';
 import { RouteLine } from './route';
 import type { Goal, Offer, Sprint } from './sprint';
-import { wrap } from './StreetNet';
+import { ROOM, wrap } from './StreetNet';
 import { kindOf, nextTurn, turnsOf, type Turn } from './turns';
 
 /**
@@ -106,8 +106,6 @@ const THERE = 28;
 /** somebody's name is shown up to so far away (m), so many of them */
 const TAGS = 9, TAG_AT = 170, TAG_AT_BATTLE = 30;
 const NEAR_TURN = 280;
-/** m by which a street has to be wider than the vehicle that is put back into it */
-const ROOM = 0.3;
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 
