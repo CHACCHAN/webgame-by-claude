@@ -192,8 +192,8 @@ export class Gait {
     }
     // ---- how far on they are: the ground gone by over the length of the steps
     const long = (from.clip.stride * (1 - mix) + to.clip.stride * mix) * size, on = long > 1e-3 ? Math.min(HURRY, speed / long) * dt * (this.who.speed < 0 ? -1 : 1) : 0, idle = (dt * this.calm) / 6.5;
-    this.steps = (this.steps + on + 1) % 1;
-    this.idles = (this.idles + idle) % 1;
+    (this.steps += on), (this.steps -= Math.floor(this.steps));
+    (this.idles += idle), (this.idles -= Math.floor(this.idles));
     const goesA = from.clip.stride > 0, goesB = to.clip.stride > 0;
     (this.a = from.clip.at), (this.b = to.clip.at), (this.mix = mix);
     (this.pa = goesA ? this.steps : this.idles), (this.pb = goesB ? this.steps : this.idles), (this.da = goesA ? on : idle), (this.db = goesB ? on : idle);

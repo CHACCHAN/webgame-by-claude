@@ -109,7 +109,8 @@ def torso(f, sex, wide=0.0):
 
 def neck(sex, wide=0.0):
     j, r = JOINTS[sex], .0545 if sex == 'm' else .0450
-    return K.limb([j['neck'] + (0, -.05, .004), j['neck'] + (0, .02, .008), j['head'] + (0, -.02, .002), j['head'] + (0, .03, 0)], np.array([[1.12 * r, r, r], [r, r, r], [.97 * r, .98 * r, 1.02 * r], [r, r, r]]) + wide)
+    # (its upper end stands well behind the chin)
+    return K.limb([j['neck'] + (0, -.05, .004), j['neck'] + (0, .02, .006), j['head'] + (0, -.02, -.010), j['head'] + (0, .03, -.014)], np.array([[1.12 * r, r, r], [r, r, r], [.96 * r, .96 * r, 1.0 * r], [.96 * r, r, r]]) + wide)
 
 
 def hand(f, sex, side=1, curl=1.0):
@@ -159,54 +160,61 @@ def foot(f, sex):
 
 
 def head(f, sex, k=1.0, features=True, old=False):
-    """a head without hair: skull, face, ears; the lids closed over the eyes' balls down to a slit that is painted"""
+    """
+    a head without hair: skull, face, ears; the lids closed over the eyes' balls down to a slit that is painted. The lower
+    face is a loft through measured breadths (cheekbones 14.4 cm, the jaw's corners 11, a man's; a woman's 13.2 and 9.8)
+    """
     j = JOINTS[sex]['head']
     m = sex == 'm'
-    # (a man's head is 23.4 cm high, 16.1 wide, 19.0 long; a woman's 21.8, 15.3, 17.9)
+    # (a man's head is 23.4 cm high, 15.8 wide, 19.0 long; a woman's 21.8, 15.0, 17.9)
     S = np.array([1, 1, 1]) if m else np.array([.945, .930, .942])
     at = lambda x, y, z: j + S * (x, y, z)
     e = lambda c, r, turn=None: K.egg(at(*c), S * np.asarray(r, float), turn)
     r = lambda v: v * float(S.mean())
-    f.add(e((0, .087, -.004), (.0775, .092, .0935)), 0)
-    f.add(e((0, .060, .034), (.069, .076, .060)), .03)
+    f.add(e((0, .087, -.004), (.0765, .092, .0935)), 0)
+    f.add(e((0, .066, .036), (.0640, .070, .0580)), .03)
     # (the back of the head falls steeply to the neck)
-    f.add(e((0, .035, -.045), (.062, .060, .052)), .03)
-    jaw = .053 if m else .0485
-    f.add(e((0, .002, .030), (jaw, .050, .054)), .03)
-    f.add(K.rod(at(-.012, -.040, .066), at(.012, -.040, .066), r(.0165 if m else .0145)), .024)
-    both(f, K.rod(at(.050 if m else .046, .004, .000), at(.030, -.030, .046), r(.017 if m else .014), r(.016)), .024)
-    both(f, K.ball(at(.049, .034, .056), r(.018)), .022)
+    f.add(e((0, .035, -.045), (.060, .060, .052)), .03)
+    # from the cheekbones to the chin: height, half the breadth, front, back
+    n = 1.0 if m else .955
+    face = np.array([(-.0555, .0100, .0700, .0440), (-.0500, .0190, .0795, .0360), (-.0400, .0290, .0830, .0220), (-.0250, .0405, .0820, .0020), (-.0080, .0500, .0830, -.0140), (.0150, .0570, .0840, -.0240), (.0420, .0610, .0840, -.0280), (.0700, .0580, .0840, -.0280)])
+    face[:, 1] *= np.where(face[:, 0] < .02, n, 1)
+    g, lo, hi = K.trunk(face[:, 0], face[:, 1:], 2.15)
+    f.add((lambda x, y, z: g((x - j[0]) / S[0], (y - j[1]) / S[1], (z - j[2]) / S[2]) * float(S.mean()), j + S * np.array(lo), j + S * np.array(hi)), .016)
+    both(f, K.rod(at(.0455 * n, .010, -.004), at(.0390 * n, -.0140, .020), r(.0105 if m else .0095), r(.0085)), .020)
+    both(f, K.ball(at(.0480, .036, .054), r(.0165)), .022)
+    # the chin's knob
+    f.add(e((0, -.0405, .0745), (.0150 if m else .0125, .0110, .0125)), .012)
     if features:
         # brow, sockets, lids
-        both(f, K.rod(at(.012, .073, .0885), at(.045, .072, .074), r(.0085 if m else .0070), r(.0075)), .014)
+        both(f, K.rod(at(.012, .073, .0885), at(.045, .072, .074), r(.0080 if m else .0066), r(.0072)), .014)
         for s in (1, -1):
             c = at(s * .0315, .0585, .0985)
-            f.cut(K.egg(c, S * (.0180, .0100, .0105)), .010)
-            f.add(K.egg(at(s * .0312, .0580, .0775), S * (.0150, .0118, .0120)), .004)
+            f.cut(K.egg(c, S * (.0170, .0092, .0095)), .010)
+            f.add(K.egg(at(s * .0312, .0580, .0778), S * (.0150, .0118, .0120)), .004)
             # the upper lid's fold over the lower one
-            f.cut(K.rod(at(s * .0200, .0555, .0915), at(s * .0445, .0572, .0845), r(.0011)), .0022)
+            f.cut(K.rod(at(s * .0200, .0555, .0915), at(s * .0445, .0572, .0845), r(.0010)), .0022)
         # nose
-        f.add(K.rod(at(0, .062, .0905), at(0, .029, .1085), r(.0068), r(.0092)), .010)
-        both(f, K.ball(at(.0105, .0245, .0985), r(.0082)), .006)
-        both(f, K.ball(at(.0052, .0195, .1025), r(.0050)), .004)
+        f.add(K.rod(at(0, .062, .0900), at(0, .030, .1075), r(.0062), r(.0086)), .010)
+        both(f, K.ball(at(.0098, .0240, .0975), r(.0074)), .007)
+        both(f, K.ball(at(.0048, .0200, .1015), r(.0046)), .005)
         for s in (1, -1):
-            f.cut(K.ball(at(s * .0062, .0165, .1000), r(.0026)), .003)
+            f.cut(K.ball(at(s * .0056, .0165, .0995), r(.0018)), .003)
         # mouth
-        f.add(e((0, -.002, .083), (.028, .020, .014)), .012)
-        f.add(e((0, .0012, .0948), (.0205, .0050, .0066)), .005)
-        f.add(e((0, -.0092, .0930), (.0180, .0066, .0074)), .005)
-        f.cut(K.limb([at(-.0235, -.0022, .0885), at(-.010, -.0036, .0985), at(0, -.0042, .1000), at(.010, -.0036, .0985), at(.0235, -.0022, .0885)], np.full((5, 3), r(.0009))), .0025)
-        f.cut(e((0, -.0215, .0960), (.016, .0050, .0075)), .008)
+        f.add(e((0, -.006, .0780), (.0300, .0190, .0125)), .018)
+        f.add(e((0, -.0012, .0905), (.0200, .0042, .0048)), .006)
+        f.add(e((0, -.0108, .0893), (.0170, .0050, .0052)), .006)
+        f.cut(K.limb([at(-.0235, -.0042, .0840), at(-.010, -.0056, .0932), at(0, -.0062, .0946), at(.010, -.0056, .0932), at(.0235, -.0042, .0840)], np.full((5, 3), r(.0008))), .0022)
         if old:
             # (a crease from the nose's wing to the corner of the mouth)
             for s in (1, -1):
-                f.cut(K.rod(at(s * .0185, .0215, .0985), at(s * .0315, -.0010, .0885), r(.0012)), .0060)
+                f.cut(K.rod(at(s * .0185, .0215, .0965), at(s * .0315, -.0030, .0855), r(.0010)), .0060)
         # ears: a shell with its bowl
         for s in (1, -1):
             t = K.rot('y', -s * .42) @ K.rot('x', -.16)
-            f.add(K.egg(at(s * .0795, .040, -.010), S * (.0072, .0310, .0185), t), .006)
-            f.cut(K.egg(at(s * .0870, .044, -.0065), S * (.0055, .0205, .0105), t), .004)
-            f.add(K.ball(at(s * .0765, .036, .0045), r(.0052)), .005)
+            f.add(K.egg(at(s * .0775, .040, -.012), S * (.0068, .0305, .0180), t), .006)
+            f.cut(K.egg(at(s * .0848, .044, -.0085), S * (.0055, .0200, .0100), t), .004)
+            f.add(K.ball(at(s * .0745, .036, .0025), r(.0050)), .005)
     return f
 
 

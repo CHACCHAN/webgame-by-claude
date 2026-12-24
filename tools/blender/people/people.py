@@ -4,7 +4,7 @@ The people of Shinjuku's streets: builds `public/models/people/` (the shapes, th
     blender -b -P tools/blender/people/people.py -- --work <folder> [--out <folder>] [--sheet <folder>] [--only <slot>[:<name>],…]
 
 `--work` keeps the draped clothes and the laid shapes between runs (half an hour of draping, five minutes of rays); only
-what is missing there, or named by `--only`, is made anew. Everything is made here from numbers: bodies of measured
+what is missing there, or named by `--only`, is made anew. `--sheet` draws them (people_sheet.py). Everything is made here from numbers: bodies of measured
 proportions (people_body.py), clothes cut and draped over them (people_clothes.py), one net of tubes laid over each piece
 (people_fit.py, people_shapes.py), gaits by the textbook (people_walk.py). No scan, no photograph, nobody's likeness.
 """
@@ -280,8 +280,9 @@ class Stage:
             self.images.append(im)
         self.paints = {}
 
-    def paint(self, a, b, c, rough):
-        key = a, b, c, rough
+    def paint(self, a, b, c, rough, ends=False):
+        """`ends`: hair, which is not there where the second colour would be"""
+        key = a, b, c, rough, ends
         if key in self.paints:
             return self.paints[key]
         m = self.bpy.data.materials.new('p')
@@ -331,7 +332,10 @@ class Stage:
                     L.new(v, n.inputs[i])
             L.new(f, n.inputs[0])
             return n.outputs[2]
-        col = mix(mix(K.srgb(a), K.srgb(b), s2.outputs[0]), K.srgb(c), s2.outputs[1])
+        col = mix(K.srgb(a) if ends else mix(K.srgb(a), K.srgb(b), s2.outputs[0]), K.srgb(c), s2.outputs[1])
+        if ends:
+            L.new(math_('LESS_THAN', s2.outputs[0], .5), p.inputs['Alpha'])
+            m.surface_render_method = 'DITHERED'
         shade = math_('MULTIPLY', math_('MULTIPLY', s1.outputs[2], 1.1), math_('MULTIPLY', s2.outputs[2], 2))
         n = N.new('ShaderNodeVectorMath')
         n.operation = 'SCALE'
@@ -367,7 +371,7 @@ class Stage:
                 g = look.get('scale', (1, 1))
                 P = P * (g[0] * g[1], g[0], g[0] * g[1])
                 P = np.stack([P[:, 0] * c + P[:, 2] * s, P[:, 1], P[:, 2] * c - P[:, 0] * s], -1) + at
-                o = K.blend(f'{slot}-{tube}', P, tri, self.paint(*cols, rough))
+                o = K.blend(f'{slot}-{tube}', P, tri, self.paint(*cols, rough, slot == 'hair'))
                 me = o.data
                 x, y, w, h = self.where[store, name, tube]
                 uv = l['uv'].reshape(-1, 2)
@@ -404,3 +408,6 @@ if __name__ == '__main__':
         for name, px in (('cloth', one), ('dye', two)):
             np.round(np.clip(px[:used], 0, 1) * 255).astype(np.uint8).tofile(f'{a.work}/{name}-{SIZE[0]}x{used}.rgb')
         print('people.bin', os.path.getsize(f'{a.out}/people.bin'), 'bytes', flush=True)
+    if a.sheet:
+        import people_sheet
+        people_sheet.sheet(Stage(made, where, one, two, used), a.sheet)

@@ -242,7 +242,8 @@ def gather(a, rows, soft, cols, across, closed=True, odd=True):
 class Skin:
     """a tube laid over a shape: its vertices at every level, and its square of the atlas"""
 
-    def __init__(self, cover, marks=None, turn_in=.012, closed=(False, False), soft=1.0, tight=.30, weigh=None):
+    def __init__(self, cover, marks=None, turn_in=.012, closed=(False, False), soft=1.0, tight=.30, weigh=None, hollow=1.0):
+        self.hollow = hollow
         self.cover, self.tube, self.turn_in, self.closed, self.soft, self.tight, self.weigh = cover, cover.tube, turn_in, closed, soft, tight, weigh
         self.marks = marks or {}
         self.levels = [self.level(l) for l in range(LEVELS)]
@@ -330,7 +331,7 @@ class Skin:
         if 'h' in m:
             q = np.broadcast_to(m['h'], r.r.shape)
             h = h + 1.5 * (q - blur(q, 5, 5, round_))
-        ao = np.clip(1 + np.minimum(h, 0) / .010 * .55 + np.maximum(h, 0) / .010 * .10, .35, 1.08) * m.get('ao', 1.0)
+        ao = np.clip(1 + (np.minimum(h, 0) / .010 * .55 + np.maximum(h, 0) / .010 * .10) * self.hollow, .35, 1.08) * m.get('ao', 1.0)
         ao = np.array(np.broadcast_to(ao, x.shape), float)
         if (R < 0).any():
             ao[:INSIDE] = .22

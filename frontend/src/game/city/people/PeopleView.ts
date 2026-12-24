@@ -4,6 +4,7 @@ import {
   Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, log2, max, min, mix, mod, normalLocal, normalView, normalViewGeometry, normalize, positionGeometry, positionPrevious,
   positionView, positionViewDirection, sign, sin, smoothstep, step, texture, textureLoad, uniform, varying, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl';
+import { asset } from '../../../files';
 import { lightTransmission } from '../../render/atmosphere';
 import { citySky } from '../../render/cityLight';
 import { DRAW_ORDER } from '../../render/drawOrder';
@@ -42,6 +43,12 @@ const THROWN = 4;
  * to); his place a frame ago; how far the phases went since then, how far the head is turned, where the grain ends */
 const ROOM = 24;
 const RECORD = ['manAt', 'manIs', 'manDo', 'manArms', 'manWas', 'manMore'];
+/**
+ * Marks the ground round who walks as changing, where frames are gathered over time (`underMaterial(true)`). Off: it costs
+ * noise there, and the trail feet leave is the gathering's own to cure (`temporalAA.ts`: a pixel whose past belonged to what
+ * moved otherwise keeps its age).
+ */
+const MARKS = false;
 /** the share of the frame just drawn that the ground gets where feet go by (at least), and the light it takes to say so */
 const TRACE = 0.3, FAINT = 1e-4;
 /** live numbers for a probe: how bright a telephone is and the face over it; how dark it is under the feet */
@@ -56,7 +63,7 @@ export interface PeopleFiles {
 /** What the view needs. `small`: the pictures at half their size. */
 export async function loadPeopleFiles(small: boolean): Promise<PeopleFiles> {
   const get = async (file: string) => {
-    const res = await fetch(`/models/people/${file}`);
+    const res = await fetch(asset(`/models/people/${file}`));
     if (!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error(`/models/people/${file}: ${res.status}`);
     return res;
   };
@@ -267,15 +274,18 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     const own: N = mix(A.xyz, other, stripes.mul(0.85).add(check.mul(0.4)).add(pin.mul(0.16))).mul(worn.mul(0.45).add(1));
     const wet: N = wetness.mul(smoothstep(1.3, 0.15, rest.y).mul(0.6).add(0.25)).toVar();
     // (hollows get less light from all sides, and a fold's bottom from a lamp too)
-    const hollow: N = min(fold.z.mul(1.1), 1).toVar(), deep: N = mix(float(1), hollow, level('hollow')).toVar();
+    // (skin lets light through: its hollows are half as dark)
+    const hollow: N = min(fold.z.mul(1.1), 1).toVar(), deep: N = mix(float(1), hollow, level('hollow').mul(float(1).sub(kind(CLOTH.skin).mul(0.5)))).toVar();
     const skin: N = mix(mix(own, B.xyz, ink.x), C.xyz, ink.y).mul(ink.z.mul(2)).toVar();
     this.colorNode = vec4(skin.mul(deep).mul(float(1).sub(wet.mul(0.32))), 1) as never;
     this.roughnessNode = clamp(A.w.add(ink.y.mul(kind(CLOTH.skin)).mul(-0.1)).mul(float(1).sub(wet.mul(0.35))), 0.2, 1) as never;
     this.aoNode = citySky().mul(deep) as never;
     // a telephone's glass, and what it throws on a face
     this.emissiveNode = vec3(0.72, 0.85, 1).mul(step(C.w, -0.5).mul(ink.x).mul(level('screen')).mul(dark.mul(0.75).add(0.25)).add(skin.mul(max(C.w, 0)).mul(level('face')))) as never;
-    const lo: N = vary(is.w), hi: N = vary(more.w), d: N = grain();
-    this.maskNode = d.greaterThanEqual(lo).and(d.lessThan(hi)) as never;
+    // Where hair ends, in tips or single hairs, it is left out (its second share says where): the scalp under it is of its
+    // colour. The edge is as soft as a pixel where frames are gathered over time, else it is cut.
+    const lo: N = vary(is.w), hi: N = vary(more.w), d: N = grain(), ends: N = kind(CLOTH.hair).mul(ink.x);
+    this.maskNode = d.greaterThanEqual(lo).and(d.lessThan(hi)).and(ends.lessThan(d.mul(0.5).add(0.25))) as never;
   }
 }
 
@@ -412,7 +422,9 @@ export class Drawn {
   }
 }
 
-const _m = new THREE.Matrix4(), _sphere = new THREE.Sphere();
+const _m = new THREE.Matrix4(), _frustum = new THREE.Frustum();
+/** m round somebody's middle (so high over his feet) that he and what he carries take up */
+const MIDDLE = 0.95, ROUND = 1.25;
 
 export class PeopleView {
   readonly group = new THREE.Group();
@@ -428,7 +440,8 @@ export class PeopleView {
   private readonly umbrellas: Batch;
   private readonly foils: Batch;
   private readonly all: Repertoire;
-  private readonly frustum = new THREE.Frustum();
+  /** the picture's six planes, four numbers each */
+  private readonly planes = new Float64Array(24);
   private readonly trash: { dispose(): void }[] = [];
   private readonly triangles: number[];
   private readonly reach: number;
@@ -447,14 +460,14 @@ export class PeopleView {
     this.triangles = figures.levels.map((l) => l.index.length / 3);
     this.levels = shapes.map((g, l) => this.put(new Batch(`people-${l}`, g, body, ROOM, MOST[l], RECORD), DRAW_ORDER.vehicle + 0.06 + 0.01 * l));
     for (const b of this.levels) b.mesh.receiveShadow = shadows;
-    const thin = casterMaterial(fig), feet = underMaterial(false), trace = underMaterial(true), closed = umbrellaMaterial(fig, false), foil = umbrellaMaterial(fig, true);
+    const thin = casterMaterial(fig), feet = underMaterial(false), trace = MARKS && gathers ? underMaterial(true) : null, closed = umbrellaMaterial(fig, false), foil = umbrellaMaterial(fig, true);
     this.casters = shadows ? this.put(new Batch('people-shadow', shapes[2], thin, ROOM, CASTERS, RECORD), 0) : null;
     if (this.casters) this.casters.mesh.layers.set(CASTER_LAYER), (this.casters.mesh.castShadow = true);
     this.under = this.put(new Batch('people-ground', underGeometry(), feet, 4, UNDER, ['manFeet']), 2.1);
-    this.traces = gathers ? this.put(new Batch('people-trace', underGeometry(), trace, 4, UNDER, ['manFeet']), 2.11) : null;
+    this.traces = trace ? this.put(new Batch('people-trace', underGeometry(), trace, 4, UNDER, ['manFeet']), 2.11) : null;
     this.umbrellas = this.put(new Batch('people-umbrellas', umbrellaGeometry(true), closed, ROOM, UMBRELLAS, RECORD), DRAW_ORDER.vehicle + 0.1);
     this.foils = this.put(new Batch('people-umbrellas-clear', umbrellaGeometry(false), foil, ROOM, UMBRELLAS, RECORD), 2.6);
-    this.trash.push(fig, cloth, dye, body, thin, feet, trace, closed, foil, ...shapes);
+    this.trash.push(fig, cloth, dye, body, thin, feet, closed, foil, ...(trace ? [trace] : []), ...shapes);
   }
   private put(b: Batch, order: number) {
     b.mesh.renderOrder = order;
@@ -469,19 +482,20 @@ export class PeopleView {
 
   /** A frame: `now` = the clock everybody shares. */
   update(people: readonly Person[], now: number, dt: number, camera: THREE.Camera | undefined) {
-    const { levels, casters, under, traces, umbrellas, foils, count, reach, rain } = this, prev = this.frame++;
-    if (camera) this.frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
+    const { levels, casters, under, traces, umbrellas, foils, count, reach, rain, planes } = this, prev = this.frame++, farthest = (REACH[3] + OVER[3]) * reach;
+    if (camera) {
+      _frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
+      _frustum.planes.forEach(({ normal: n, constant }, k) => planes.set([n.x, n.y, n.z, constant], 4 * k));
+    }
     for (const b of levels) b.n = 0;
     under.n = umbrellas.n = foils.n = count.drawn = 0;
     if (casters) casters.n = 0;
     if (traces) traces.n = 0;
     for (const p of people) {
-      if (p.there <= 0.01) continue;
-      const far = p.far / reach, l = (p.drawn ??= new Drawn(p, this.looks, this.all)) as Drawn, r = l.record, g = l.gait;
-      _sphere.center.set(p.x, p.y + 0.95, p.z);
-      const inside = (reach: number) => !camera || ((_sphere.radius = reach), this.frustum.intersectsSphere(_sphere));
-      const seen = far < REACH[3] + OVER[3] && inside(1.25), throws = casters !== null && p.far < CASTS && p.there > 0.5 && (seen || inside(1.25 + THROWN));
+      if (p.there <= 0.01 || p.far > farthest) continue;
+      const out = camera ? outside(planes, p.x, p.y + MIDDLE, p.z) : 0, seen = out < ROUND, throws = casters !== null && p.far < CASTS && p.there > 0.5 && out < ROUND + THROWN;
       if (!seen && !throws) continue;
+      const far = p.far / reach, l = (p.drawn ??= new Drawn(p, this.looks, this.all)) as Drawn, r = l.record, g = l.gait;
       // (what somebody's body does is worked out only while he is seen)
       if (l.frame !== prev) g.forget();
       g.update(dt, now, rain);
@@ -530,8 +544,18 @@ export class PeopleView {
 }
 
 function push(b: Batch, r: Float32Array) {
-  const o = b.add();
-  if (o >= 0) b.data.set(r, o);
+  const o = b.add(), d = b.data;
+  if (o >= 0) for (let k = 0; k < ROOM; k++) d[o + k] = r[k];
+}
+
+/** m a place lies outside the picture (0: in it) */
+function outside(q: Float64Array, x: number, y: number, z: number) {
+  let out = 0;
+  for (let k = 0; k < 24; k += 4) {
+    const d = -(q[k] * x + q[k + 1] * y + q[k + 2] * z + q[k + 3]);
+    if (d > out && (out = d) > ROUND + THROWN) break;
+  }
+  return out;
 }
 
 /** a round place under somebody */
