@@ -5,7 +5,8 @@
 // What a player does to it is this machine's own business. A vehicle that finds somebody in its way leaves its time and
 // drives by its own clock (`MODE.late`): it brakes, waits, sounds its horn, goes round what does not move, and a little
 // faster than usual until it is on time again. One that is hit (`MODE.loose`) is a body among others until it stands,
-// with its hazard lights on; when nobody looks it is back where its time has it.
+// with its hazard lights on; when nobody looks it is back where its time has it. The parked ones (`Parked.ts`) are among
+// the others in all this, but that they have no time: they stand at their place, and are back there after a hit.
 //
 // No DOM, no React, no renderer (`TrafficView.ts` draws what stands in `shown`).
 import * as THREE from 'three';
@@ -45,7 +46,7 @@ export interface Build {
   height: number;
 }
 
-export const MODE = { time: 0, late: 1, loose: 2 } as const;
+export const MODE = { time: 0, late: 1, loose: 2, parked: 3 } as const;
 
 /** places kept of the line a vehicle drives along, numbers a place; seconds kept, numbers a second */
 const LINE = 64, L = 7, SECS = 16, S = 4;
@@ -61,6 +62,8 @@ const SIGHT = 430, CLOSE = 32;
 const HARD = 7.5, SOFTLY = 3, STAND = 1.8, ROUND = 5;
 /** m/s: a push that changes its speed by more than this is a hit */
 const HIT = 0.9;
+/** s a parked vehicle that was hit has its hazard lights on */
+const ALARM = 25;
 /** m/s² of a locked wheel along and across */
 const SKID = 6.4;
 
@@ -155,7 +158,10 @@ export class Car {
 
   body: Body | null = null;
 
-  constructor(readonly key: number, readonly epoch: number, readonly id: number, readonly type: number, readonly kind: Kind, readonly build: Build) {}
+  /** `home`: where it stands parked (it has no time then) */
+  constructor(readonly key: number, readonly epoch: number, readonly id: number, readonly type: number, readonly kind: Kind, readonly build: Build, readonly home: { x: number; z: number; heading: number } | null = null) {
+    if (home) (this.mode = MODE.parked), (this.shown = true), (this.x = home.x), (this.z = home.z), (this.heading = home.heading), (this.age = 9);
+  }
 }
 
 /** a rigid body lent to a vehicle near the player */
@@ -187,6 +193,8 @@ export interface Call {
 
 export class Traffic {
   readonly cars = new Map<number, Car>();
+  /** those that stand parked near the player (`Parked.ts`) */
+  readonly parked = new Set<Car>();
   /** those that are drawn, solid and in the way, for this frame */
   readonly shown: Car[] = [];
   /** horns sounded in this frame */
@@ -194,7 +202,7 @@ export class Traffic {
   /** how many of all the vehicles there are (0 … 1); the same ones for everybody */
   share = 1;
   /** live numbers for a probe */
-  readonly count = { shown: 0, late: 0, loose: 0, bodies: 0, hidden: 0 };
+  readonly count = { shown: 0, late: 0, loose: 0, parked: 0, bodies: 0, hidden: 0 };
 
   private readonly pool: Body[] = [];
   private readonly solid: RAPIER.Collider[] = [];
@@ -350,29 +358,44 @@ export class Traffic {
       shown.push(c);
       if (c.mode !== MODE.time || (seam && now >= (c.epoch + 1) * EPOCH)) loose.push(c);
     }
+    const driven = shown.length;
+    for (const c of this.parked) {
+      shown.push(c);
+      if (c.mode === MODE.loose) loose.push(c);
+    }
     for (const c of shown) {
       if (c.mode === MODE.loose) this.slide(c, dt);
-      else this.drive(c, dt, players);
+      else if (!c.home) this.drive(c, dt, players);
     }
     for (const p of players) if (!p.solid) this.ram(p);
-    count.shown = shown.length;
+    count.shown = driven;
+    count.parked = shown.length - driven;
     count.late = count.loose = 0;
     // the ground is measured anew for a few in every frame (a tile may have come since)
-    for (let i = 0; i < 3 && shown.length; i++) shown[this.turn++ % shown.length].hk.fill(-1);
+    for (let i = 0; i < 3 && shown.length; i++) {
+      const c = shown[this.turn++ % shown.length];
+      if (c.home) this.wheels(c, 1);
+      else c.hk.fill(-1);
+    }
     for (const c of shown) {
-      if (c.mode !== MODE.loose) this.pose(c, dt);
+      if (c.mode === MODE.parked) this.rest(c);
+      else if (c.mode !== MODE.loose) this.pose(c, dt);
       c.age += dt;
       c.far = Math.hypot(c.x - eye.x, (Number.isNaN(c.y) ? eye.y : c.y) - eye.y, c.z - eye.z);
       if (c.mode === MODE.late) count.late++;
       else if (c.mode === MODE.loose) count.loose++;
     }
     this.old = seam;
-    count.hidden = this.cars.size - shown.length;
+    count.hidden = this.cars.size - driven;
     this.lend(players);
   }
 
+  /** nothing was there before (the loading screen, a jump across the town): whoever comes now may be seen to come */
+  get fresh() {
+    return this.now < this.open;
+  }
   /** whether somebody who looks through the camera could see a car there */
-  private seen(x: number, y: number, z: number) {
+  seen(x: number, y: number, z: number) {
     const { eye } = this, d = Math.hypot(x - eye.x, z - eye.z);
     if (d < CLOSE) return true;
     if (d > SIGHT) return false;
@@ -397,9 +420,11 @@ export class Traffic {
     c.hk.fill(-1), (c.hy = NaN);
     this.shown.push(c);
   }
-  private drop(c: Car) {
+  /** it is gone, or too far away to matter */
+  drop(c: Car) {
     this.give(c);
-    this.cars.delete(c.key);
+    if (c.home) this.parked.delete(c);
+    else this.cars.delete(c.key);
   }
   /** it is on its own from now on */
   private leave(c: Car) {
@@ -454,7 +479,7 @@ export class Traffic {
     }
     if (this.now >= c.bold) c.over = null;
     for (const q of late || this.now >= (c.epoch + 1) * EPOCH ? this.shown : this.loose) {
-      if (q === c || q === c.over) continue;
+      if (q === c || q === c.over || q.mode === MODE.parked) continue;
       const dx = q.x - hx, dz = q.z - hz;
       if (dx * dx + dz * dz > r * r || dx * this.sinOf(c) + dz * this.cosOf(c) < -4) continue;
       const sin = this.sinOf(q), cos = this.cosOf(q), ahead = sin * this.sinOf(c) + cos * this.cosOf(c) < 0.8 ? Math.min(7, q.v * 0.7) : 0;
@@ -647,12 +672,30 @@ export class Traffic {
     }
   }
 
+  /** The ground under the four wheels of one that follows no line; `ease` = how much of the way there it goes. */
+  private wheels(c: Car, ease: number) {
+    const s = this.sinOf(c), k = this.cosOf(c), { front, rear, track } = c.build, from = (Number.isNaN(c.y) ? (this.ground.heightAt(c.x, c.z) ?? 1e4) : c.y) + 1.2;
+    const h = (a: number, b: number) => this.ground.surface(c.x + s * a + k * b, c.z + k * a - s * b, from) ?? c.y;
+    const fl = h(front, track), fr = h(front, -track), rl = h(rear, track), rr = h(rear, -track);
+    if (Number.isNaN(fl + fr + rl + rr)) return;
+    const y = (fl + fr) / 2 + ((rl + rr - fl - fr) / 2) * (front / (front - rear));
+    c.y = Number.isNaN(c.y) ? y : c.y + (y - c.y) * ease;
+    c.pitch += (Math.atan2((fl + fr - rl - rr) / 2, front - rear) - c.pitch) * ease;
+    c.roll += (Math.atan2((fl - fr + rl - rr) / 2, 2 * track) - c.roll) * ease;
+  }
+  /** parked: it stands (somebody leans on it) */
+  private rest(c: Car) {
+    if (!c.body) c.offX = c.offZ = 0;
+    (c.x = c.home!.x + c.offX), (c.z = c.home!.z + c.offZ);
+    if (Number.isNaN(c.y)) this.wheels(c, 1);
+  }
+
   // ---- hits
   /** It has been hit: from now on it goes where it is pushed. */
   private knock(c: Car, vx: number, vz: number, w: number, force: number) {
     if (c.mode !== MODE.loose) (c.mode = MODE.loose), (c.force = 0), c.lay.fill(NaN);
     (c.vx = vx), (c.vz = vz), (c.w = THREE.MathUtils.clamp(w, -5, 5)), (c.stood = 0), (c.force = Math.max(c.force, force));
-    (c.blink = 2), (c.brake = true);
+    (c.blink = 2), (c.brake = !c.home);
     const b = c.body;
     if (!b) return;
     (b.armed = false), (b.push = 0);
@@ -667,19 +710,8 @@ export class Traffic {
     }
     c.v = Math.hypot(c.vx, c.vz);
     c.spin += ((c.vx * this.sinOf(c) + c.vz * this.cosOf(c)) * dt * 0.3) / c.build.radius;
-    (c.blink = 2), (c.brake = true);
-    // the ground under its four wheels
-    if (c.v > 0.05 || Number.isNaN(c.y) || c.stood < 0.3) {
-      const s = this.sinOf(c), k = this.cosOf(c), { front, rear, track } = c.build, from = (Number.isNaN(c.y) ? (this.ground.heightAt(c.x, c.z) ?? 1e4) : c.y) + 1.2;
-      const h = (a: number, b: number) => this.ground.surface(c.x + s * a + k * b, c.z + k * a - s * b, from) ?? c.y;
-      const fl = h(front, track), fr = h(front, -track), rl = h(rear, track), rr = h(rear, -track), ease = Math.min(1, dt * 14);
-      if (!Number.isNaN(fl + fr + rl + rr)) {
-        const y = (fl + fr) / 2 + ((rl + rr - fl - fr) / 2) * (front / (front - rear));
-        c.y = Number.isNaN(c.y) ? y : c.y + (y - c.y) * ease;
-        c.pitch += (Math.atan2((fl + fr - rl - rr) / 2, front - rear) - c.pitch) * ease;
-        c.roll += (Math.atan2((fl - fr + rl - rr) / 2, 2 * track) - c.roll) * ease;
-      }
-    }
+    (c.blink = c.home && c.stood > ALARM ? 0 : 2), (c.brake = !c.home);
+    if (c.v > 0.05 || Number.isNaN(c.y) || c.stood < 0.3) this.wheels(c, Math.min(1, dt * 14));
     if (c.v > 0.06 || Math.abs(c.w) > 0.05) {
       c.stood = 0;
       return;
@@ -687,6 +719,12 @@ export class Traffic {
     c.stood += dt;
     if (c.stood < 3) return;
     // nobody looks: back into its place
+    if (c.home) {
+      if (this.seen(c.x, c.y, c.z) || this.seen(c.home.x, c.y, c.home.z)) return;
+      (c.mode = MODE.parked), (c.x = c.home.x), (c.z = c.home.z), (c.heading = c.home.heading), (c.y = NaN), (c.blink = c.vx = c.vz = c.v = c.w = c.offX = c.offZ = c.force = 0);
+      if (c.body) this.stand(c.body, c);
+      return this.tame(c);
+    }
     if (c.known && this.now < c.goneAt && !this.seen(c.x, c.y, c.z)) {
       this.at(c, c.so - c.build.nose);
       if (!this.seen(this.px, NaN, this.pz)) return this.again(c);
@@ -855,6 +893,7 @@ export class Traffic {
           b.rigid.setLinvel({ x: b.vx, y: 0, z: b.vz }, true);
           b.rigid.setAngvel({ x: 0, y: 0, z: 0 }, true);
           b.rigid.setRotation(_q.setFromEuler(_e.set(-c.pitch, b.heading, 0)), true);
+          this.lift(b, c, p);
           b.armed = true;
           continue;
         }
@@ -865,14 +904,18 @@ export class Traffic {
       this.rub(c, dt);
       b.rigid.setLinvel({ x: c.vx, y: 0, z: c.vz }, true);
       b.rigid.setAngvel({ x: 0, y: c.w, z: 0 }, true);
-      const y = (Number.isNaN(c.y) ? p.y : c.y + 0.2 + (c.build.height - 0.2) / 2);
-      if (Math.abs(y - p.y) > 0.015) b.rigid.setTranslation({ x: p.x, y, z: p.z }, true);
+      this.lift(b, c, p);
     }
+  }
+  /** the road goes up and down under it */
+  private lift(b: Body, c: Car, p: { x: number; y: number; z: number }) {
+    const y = c.y + 0.2 + (c.build.height - 0.2) / 2;
+    if (Math.abs(y - p.y) > 0.015) b.rigid.setTranslation({ x: p.x, y, z: p.z }, true);
   }
 
   /** Everything away (the player goes elsewhere). */
   clear() {
-    for (const c of [...this.cars.values()]) this.drop(c);
+    for (const c of [...this.cars.values(), ...this.parked]) this.drop(c);
     (this.shown.length = this.loose.length = this.solid.length = this.horns.length = 0), (this.told = -1), this.eye.set(NaN, 0, 0);
   }
   dispose() {

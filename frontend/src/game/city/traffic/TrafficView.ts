@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, type NodeBuilder } from 'three/webgpu';
 import {
-  Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cos, cross, dot, exp, float, int, ivec2, max, min, mix, normalLocal, normalize, positionGeometry, positionLocal, positionPrevious,
+  Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cos, cross, dot, exp, float, int, ivec2, max, min, mix, mx_noise_float, normalLocal, normalize, positionGeometry, positionLocal, positionPrevious,
   saturate, select, sin, smoothstep, step, texture, textureLoad, uniform, uniformArray, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { lightTransmission } from '../../render/atmosphere';
@@ -17,7 +17,8 @@ import { CAR_SPECS, type CarId } from '../../vehicle/carSpecs';
 import { paintFinishOf, trafficPaints } from '../../vehicle/paints';
 import type { Kind } from './fleet';
 import { roll } from './timetable';
-import { LAY, type Build, type Car } from './Traffic';
+import type { Parked } from './Parked';
+import { LAY, MODE, type Build, type Car } from './Traffic';
 import { COLUMNS, CORNERS, FACES, PX, PY, corner, readWrap, size, texel, triangles, type Wrap } from './wrap';
 
 /**
@@ -27,7 +28,7 @@ import { COLUMNS, CORNERS, FACES, PX, PY, corner, readWrap, size, texel, triangl
  *  - from `NEAR` m on all kinds together in one mesh (`wrap.ts`), and once more with a few triangles beyond `FAR`;
  *  - all of them the same way in the shadow maps;
  *  - the lamps' glare as one mesh of quads that face the camera, the light of their lamps on the road before them and
- *    the dark under them as another.
+ *    the dark under them as another, the lines between the parked ones' bays as a third.
  * Nothing is made while driving: the meshes, their buffers and their shaders are there from the loading screen on (they
  * hold one vehicle far below the ground until the first frame), and no light is added to the scene.
  */
@@ -44,6 +45,8 @@ const FEW = 14, MANY = 256;
 const ROOM = 32;
 /** m: no light on the road is drawn beyond this; a vehicle nearer ahead than this stands in one's lamps */
 const GROUND = 240, AHEAD = 16;
+/** m: … nor the dark under one that is parked beyond this */
+const DARK = 80;
 
 /** the lamps as they are drawn (live numbers for a probe): glare of head lamps, tail lamps, brake lights, indicators; light on the road; the dark under a vehicle */
 export const LAMPS = { head: 2.1, tail: 0.75, brake: 2.6, blink: 1.7, pool: 0.055, red: 0.03, under: 0.74, behind: 1.6 };
@@ -256,6 +259,8 @@ export class TrafficView {
   private readonly casters: Batch | null;
   private readonly lamps: Batch;
   private readonly ground: Batch;
+  private readonly bays: Batch;
+  private bayStamp = -1;
   private readonly boxes: Omit<ShadeBox, 'node'>[][] = [];
   private readonly paints: number[][][];
   private readonly looks = new WeakMap<Car, Look>();
@@ -306,6 +311,7 @@ export class TrafficView {
     for (const b of [...this.close, this.mid]) b.mesh.receiveShadow = shadows;
     this.lamps = this.put(new Batch('traffic-lamps', lampGeometry(), this.lampMaterial(), ROOM, MANY, RECORD), 3);
     this.ground = this.put(new Batch('traffic-light', groundGeometry(), this.groundMaterial(), 28, 128, ['carAt', 'carFwd', 'carLeft', 'landA', 'landB', 'landC', 'carSize']), 2);
+    this.bays = this.put(new Batch('parking-lines', bayGeometry(), this.bayMaterial(), 8, 320, ['bayA', 'bayB']), 1.5);
     this.trash.push(material, body, shape, map);
   }
   private put(b: Batch, order: number) {
@@ -316,9 +322,14 @@ export class TrafficView {
 
   /** the shell with each corner's finish, and which wheel it belongs to */
   private nearGeometry(m: TrafficModel, k: Kind) {
-    const g = trafficShell(m), p = g.getAttribute('position'), n = p.count, finish = new Uint8Array(n * 4), wheel = new Float32Array(n * 4), r = wheelOf(k);
+    const g = trafficShell(m), p = (g.getAttribute('position') as THREE.BufferAttribute).clone(), at = g.getAttribute('normal'), n = p.count, finish = new Uint8Array(n * 4), wheel = new Float32Array(n * 4), r = wheelOf(k);
     let i = 0;
-    for (const [q, part] of TRAFFIC_PARTS.entries()) for (const end = i + m.parts[part]!.getAttribute('position').count; i < end; i++) finish[4 * i + q] = 255;
+    for (const [q, part] of TRAFFIC_PARTS.entries()) for (const end = i + m.parts[part]!.getAttribute('position').count; i < end; i++) {
+      finish[4 * i + q] = 255;
+      // (a lens lies within a millimetre or two of its cover and its rim: a little before them, or they shine through by turns)
+      if (part === 'lamp') p.setXYZ(i, p.getX(i) + at.getX(i) * 0.006, p.getY(i) + at.getY(i) * 0.006, p.getZ(i) + at.getZ(i) * 0.006);
+    }
+    g.setAttribute('position', p);
     for (i = 0; i < n; i++) m.tyres.forEach(({ foot, halfWidth }, w) => {
       const y = p.getY(i) - r, z = p.getZ(i) - foot.z;
       if (Math.abs(p.getX(i) - foot.x) < halfWidth + 0.035 && y * y + z * z < (r + 0.006) ** 2) wheel.set([foot.x, r, foot.z, w < 2 ? 2 : 1], 4 * i);
@@ -386,6 +397,40 @@ export class TrafficView {
     return mat;
   }
 
+  /**
+   * The lines between parked vehicles' bays. Nothing lights them: paint throws back so many times what the asphalt under
+   * it does, so what the picture holds there already is multiplied.
+   */
+  private bayMaterial() {
+    const mat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+    mat.name = 'parking-lines';
+    mat.userData.reactive = 0;
+    const a: N = data('bayA').xyz, b: N = data('bayB').xyz, way: N = b.sub(a), f: N = positionGeometry.y, x: N = positionGeometry.x, across: N = normalize(vec3(way.z.negate(), 0, way.x));
+    // (never thinner than a pixel, however flat it is seen; so much paler then)
+    const to: N = mix(a, b, f).sub(cameraPosition).toVar(), far: N = to.length().toVar(), flat: N = dot(across, to).div(far), px: N = (cameraProjectionMatrix as N).element(1).y.mul(540).div(far).mul(float(1).sub(flat.mul(flat)).add(flat.mul(to.y).div(far).pow2()).sqrt());
+    const wide: N = max(float(0.055), min(float(0.62).div(px), 0.3)).toVar(), P: N = mix(a, b, f).add(across.mul(x.mul(wide))).add(vec3(0, 0.03, 0)).toVar();
+    // (a yard's ground is drawn to 7 cm only)
+    mat.positionNode = P.add(cameraPosition.sub(P).mul(0.016));
+    // worn where the wheels cross it, thinner than a pixel far away; the wet road is nearly as bright as they are
+    const at: N = vary(P.xz), worn: N = mx_noise_float(at.mul(2.3)).mul(0.35).add(mx_noise_float(at.mul(19)).mul(0.3)).add(0.62), wet: N = wetness;
+    mat.colorNode = vec4(vec3(2.9, 2.85, 2.7).mul(saturate(worn)).mul(vary(smoothstep(95, 70, far).mul(float(0.055).div(wide)))).mul(float(1).sub(wet.mul(0.62))), 1) as never;
+    this.trash.push(mat);
+    return mat;
+  }
+  /** the lines round the player, when others are there than before */
+  stripe(p: Parked) {
+    if (p.stamp === this.bayStamp) return;
+    this.bayStamp = p.stamp;
+    const { bays } = this;
+    bays.n = 0;
+    for (let i = 0; i < p.count; i++) {
+      const o = bays.add();
+      if (o < 0) break;
+      for (let k = 0; k < 3; k++) (bays.data[o + k] = p.lines[6 * i + k]), (bays.data[o + 4 + k] = p.lines[6 * i + 3 + k]);
+    }
+    bays.commit();
+  }
+
   /** the time of day: lamps by night and in the rain, a few by day */
   dress(p: { lampsOn: number; rain: number }) {
     (this.lampsOn = p.lampsOn), (this.rain = p.rain), (this.shows = p.lampsOn > 0.5 || p.rain > 0.5 ? 1 : 0.22);
@@ -402,30 +447,33 @@ export class TrafficView {
       let l = this.looks.get(c);
       if (!l) this.looks.set(c, (l = new Look(c, this.paints[c.type])));
       if (Number.isNaN(c.y)) continue;
-      const r = l.record;
-      // ---- where it is, and where it was
+      const r = l.record, parked = c.home !== null;
+      // ---- where it is, and where it was (one that has stood still for two frames keeps its numbers)
       if (l.frame === prev) r.copyWithin(12, 0, 3), r.copyWithin(16, 4, 7), r.copyWithin(20, 8, 11);
-      const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), sh = Math.sin(c.heading), ch = Math.cos(c.heading), cr = Math.cos(c.roll), sr = Math.sin(c.roll);
-      _f.set(sh * cp, sp, ch * cp), _l.set(ch, 0, -sh), _u.crossVectors(_f, _l);
-      _l.multiplyScalar(cr).addScaledVector(_u, sr);
-      (r[0] = c.x), (r[1] = c.y), (r[2] = c.z), (r[3] = c.spin), (r[4] = _f.x), (r[5] = _f.y), (r[6] = _f.z), (r[7] = c.steer), (r[8] = _l.x), (r[9] = _l.y), (r[10] = _l.z);
-      if (l.frame !== prev) r.copyWithin(12, 0, 3), r.copyWithin(16, 4, 7), r.copyWithin(20, 8, 11);
+      if (l.frame !== prev || c.mode !== MODE.parked || r[0] !== c.x || r[1] !== Math.fround(c.y) || r[2] !== c.z) {
+        const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), sh = Math.sin(c.heading), ch = Math.cos(c.heading), cr = Math.cos(c.roll), sr = Math.sin(c.roll);
+        _f.set(sh * cp, sp, ch * cp), _l.set(ch, 0, -sh), _u.crossVectors(_f, _l);
+        _l.multiplyScalar(cr).addScaledVector(_u, sr);
+        (r[0] = c.x), (r[1] = c.y), (r[2] = c.z), (r[3] = c.spin), (r[4] = _f.x), (r[5] = _f.y), (r[6] = _f.z), (r[7] = c.steer), (r[8] = _l.x), (r[9] = _l.y), (r[10] = _l.z);
+        if (l.frame !== prev) r.copyWithin(12, 0, 3), r.copyWithin(16, 4, 7), r.copyWithin(20, 8, 11);
+      }
       l.frame = this.frame;
       // ---- its lamps
-      const on = night || l.early < 0.1 ? 1 : 0, back = c.brake ? 1 : on ? 0.35 : 0;
+      const on = !parked && (night || l.early < 0.1) ? 1 : 0, back = c.brake ? 1 : on ? 0.35 : 0;
       if (l.head < 0) (l.head = on), (l.tail = back);
       (l.head += (on - l.head) * ease), (l.tail += (back - l.tail) * ease);
       const phase = (seconds / BLINK + ((c.id * 0.618034) % 1)) % 1;
       l.back += ((this.frame - l.litAt < 6 ? l.lit : 0) - l.back) * ease;
-      (r[11] = l.head), (r[15] = l.tail), (r[23] = phase < 0.5 ? c.blink : 0), (r[28] = c.nod), (r[29] = c.lean), (r[31] = l.back);
+      (r[11] = l.head), (r[15] = l.tail), (r[23] = phase < 0.5 ? c.blink : 0), (r[28] = c.nod), (r[29] = c.lean), (r[31] = l.back * this.shows);
       // ---- into which meshes it goes
       if (casters && c.far < 110) push(casters, r);
       const wide = c.kind.length * 0.5;
       const seen = !camera || (_sphere.center.set(c.x, c.y + 0.8, c.z), (_sphere.radius = wide + 0.6), this.frustum.intersectsSphere(_sphere));
       l.near = c.far < (l.near ? KEEP : NEAR) && close[c.type].n < FEW;
-      if (seen) push(l.near ? close[c.type] : c.far < FAR ? mid : away, r), push(lamps, r);
-      if (c.far < GROUND && (c.id + this.frame) % 4 === 0) this.before(c, l, cars);
-      if (c.far < GROUND && (seen || (_sphere.radius = wide + 17, this.frustum.intersectsSphere(_sphere)))) this.light(ground, c, l);
+      if (seen) push(l.near ? close[c.type] : c.far < FAR ? mid : away, r);
+      if (seen && (!parked || c.blink)) push(lamps, r);
+      if (!parked && c.far < GROUND && (c.id + this.frame) % 4 === 0) this.before(c, l, cars);
+      if (c.far < (parked ? DARK : GROUND) && (seen || (_sphere.radius = wide + 17, this.frustum.intersectsSphere(_sphere)))) this.light(ground, c, l);
     }
     for (const b of [...close, mid, away, lamps, ground]) b.commit();
     casters?.commit();
@@ -565,6 +613,12 @@ function lampGeometry() {
   const g = new THREE.BufferGeometry(), p: number[] = [], q: number[] = [];
   for (let k = 0; k < 8; k++) p.push(-0.5, -0.5, k, 0.5, -0.5, k, 0.5, 0.5, k, -0.5, 0.5, k), q.push(4 * k, 4 * k + 1, 4 * k + 2, 4 * k, 4 * k + 2, 4 * k + 3);
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)), g.setIndex(q);
+  return g;
+}
+/** a line on the ground: x −1 and 1 across, y 0 and 1 along */
+function bayGeometry() {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)), g.setIndex([0, 1, 2, 0, 2, 3]);
   return g;
 }
 /** a strip of six rows: x −1, 0, 1 across, y = which row */

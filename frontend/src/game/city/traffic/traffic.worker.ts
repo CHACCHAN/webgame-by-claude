@@ -1,7 +1,8 @@
 // The worker of the town's traffic: weaves the streets into lanes, drives the timetable a few seconds ahead of the clock
 // (`schedule.ts`) and fetches the sheets whose painted lines say where the lanes lie. What it says about a place is the
 // same on every machine; `TownLife.ts` only tells it where the player is and what time it is.
-import { SHEET, decodeRoads, decodeSheet } from '../format';
+import { SHEET, decodeRoads, decodeSheet, type Roads, type Sheet } from '../format';
+import { park, strips, type Strip } from './parking';
 import { weave } from './paths';
 import { NEAR, Schedule, type Second } from './schedule';
 import type { Fleet } from './timetable';
@@ -17,6 +18,8 @@ export interface Open {
   /** quarters nobody drives through; railway lines that cross streets on the ground */
   closed: { x: number; z: number; r: number }[];
   rails: number[][];
+  /** all the railway's tracks (x, z, y): nobody parks on them */
+  tracks: number[][];
   fleet: Fleet;
   seed: number;
 }
@@ -35,15 +38,20 @@ export interface Told {
   serial: number;
   seconds: Second[];
   error?: string;
+  /** who stands parked on a sheet (told once) */
+  parked?: { name: string; stands: Float32Array; stripes: Float32Array };
 }
 
-/** ms of work at a time; downloads at a time; sheets kept */
-const SLICE = 40, LOADS = 3, KEPT = 40;
+/** ms of work at a time; downloads at a time; sheets kept; m to a sheet whose parked vehicles are told */
+const SLICE = 40, LOADS = 3, KEPT = 40, PARKED = 300;
 
 let open: Open | null = null, schedule: Schedule | null = null, aim: At | null = null, since = 0, awake = false;
 /** the last serial that was told everything */
 let told = -1;
 const marks = new Marks(), there = new Set<string>(), asked = new Set<string>(), wants: string[] = [];
+/** sheets whose bays are to be laid out still */
+const bare = new Map<string, Sheet>(), laid = new Set<string>();
+let streets: Roads | null = null, shut: Strip[] = [];
 
 const middle = (name: string) => {
   const [i, j] = name.split('_').map(Number);
@@ -76,10 +84,11 @@ function load() {
     loads++;
     bytes(`${name}.bin`).then(decodeSheet).then((s) => {
       marks.add(name, s);
+      if (!laid.has(name)) bare.set(name, s);
       // (the furthest goes)
       if (marks.names.size > KEPT) {
         const last = [...marks.names].sort((a, b) => away(b) - away(a))[0];
-        if (away(last) > NEAR + 2 * SHEET) marks.drop(last), schedule?.forget(last), asked.delete(last);
+        if (away(last) > NEAR + 2 * SHEET) marks.drop(last), schedule?.forget(last), asked.delete(last), bare.delete(last);
       }
     }).catch(() => void setTimeout(() => asked.delete(name), 4000)).finally(() => (loads--, load(), wake()));
   }
@@ -107,6 +116,25 @@ function work() {
   }
   if (seconds.length) say({ serial, seconds });
   if (schedule.behind) wake();
+  else if (told === serial) stand();
+}
+/** the distance from the player to a sheet (m) */
+const until = (name: string) => {
+  const m = middle(name);
+  return Math.hypot(Math.max(0, Math.abs(m.x - aim!.x) - SHEET / 2), Math.max(0, Math.abs(m.z - aim!.z) - SHEET / 2));
+};
+/** The bays of the nearest sheet that has none yet, when there is nothing else to do. */
+function stand() {
+  let near = '', least = PARKED;
+  for (const name of bare.keys()) if (until(name) < least) (least = until(name)), (near = name);
+  // (its streets' lanes may lie on sheets nobody has asked for yet: those near the player are asked for here)
+  for (const name of there) if (!marks.has(name) && until(name) < PARKED) sheet(name);
+  if (!near) return;
+  const s = bare.get(near)!;
+  bare.delete(near), laid.add(near);
+  const { stands, stripes } = park(s, streets, shut);
+  self.postMessage({ serial: -1, seconds: [], parked: { name: near, stands, stripes } } satisfies Told, { transfer: [stands.buffer, stripes.buffer] as Transferable[] });
+  wake();
 }
 function say(m: Told) {
   self.postMessage(m, { transfer: m.seconds.flatMap((s) => [s.cars.buffer, s.born.buffer, s.lines.buffer]) as Transferable[] });
@@ -124,6 +152,7 @@ self.onmessage = async (e: MessageEvent<Open | At>) => {
   try {
     const roads = decodeRoads(await bytes('roads.bin'));
     schedule = new Schedule(weave(roads, { closed: m.closed, rails: m.rails }), roads, m.fleet, m.seed, marks, sheet);
+    (streets = roads), (shut = strips(roads, m.tracks, m.closed));
     wake();
   } catch (err) {
     say({ serial: -1, seconds: [], error: String(err) });

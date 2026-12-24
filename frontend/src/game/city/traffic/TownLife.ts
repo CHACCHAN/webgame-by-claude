@@ -8,6 +8,7 @@ import type { MovingLamps } from '../../render/wetRoad';
 import type { CityFiles } from '../City';
 import type { CityPhysics } from '../CityPhysics';
 import { CLOSED, FLEET } from './fleet';
+import { Parked } from './Parked';
 import { Traffic, type Ground, type Player } from './Traffic';
 import { TrafficView, loadTownModels } from './TrafficView';
 import type { At, Open, Told } from './traffic.worker';
@@ -36,6 +37,7 @@ export class TownLife {
   readonly group = new THREE.Group();
   /** null until the vehicles' models are there (and for good when they cannot be had) */
   traffic: Traffic | null = null;
+  parked: Parked | null = null;
   view: TrafficView | null = null;
   /** the vehicles near the eye, for their shade on the ground */
   readonly near: ShadeBody[] = [];
@@ -76,7 +78,7 @@ export class TownLife {
     const early: Told[] = [];
     worker.onmessage = (e: MessageEvent<Told>) => (this.traffic ? this.hear(e.data) : void early.push(e.data));
     worker.onerror = (e) => (this.stats.error = e.message || 'worker failed');
-    const open: Open = { job: 'open', base: new URL(files.base, location.href).href, stamp: index.stamp, sheets: index.sheets, closed: CLOSED, rails, fleet: { length: FLEET.map((k) => k.length), share: FLEET.map((k) => k.share), heavy: FLEET.map((k) => !!k.heavy) }, seed: SEED };
+    const open: Open = { job: 'open', base: new URL(files.base, location.href).href, stamp: index.stamp, sheets: index.sheets, closed: CLOSED, rails, tracks: index.tracks.map((t) => t.pts), fleet: { length: FLEET.map((k) => k.length), share: FLEET.map((k) => k.share), heavy: FLEET.map((k) => !!k.heavy) }, seed: SEED };
     worker.postMessage(open);
     const models = await loadTownModels(FLEET);
     if (this.over) return;
@@ -87,11 +89,13 @@ export class TownLife {
     const ground: Ground = { surface: (x, z, from) => physics.surface(x, z, from) ?? farHeight(x, z), heightAt: (x, z) => physics.heightAt(x, z) ?? farHeight(x, z), kindAt: (x, z) => physics.kindAt(x, z) };
     this.traffic = new Traffic(ground, FLEET, view.builds, files.roads.controllers, physics);
     this.traffic.share = SHARE[Math.min(3, Math.max(0, quality.detail))];
+    this.parked = new Parked(this.traffic, FLEET, view.builds, ground);
     for (const m of early) this.hear(m);
   }
 
   private hear(m: Told) {
     if (m.error) (this.stats.error = m.error), console.warn('the town\'s traffic', m.error);
+    if (m.parked) this.parked?.tell(m.parked.name, m.parked.stands, m.parked.stripes);
     if (m.serial !== this.serial || !this.traffic) return;
     this.heard = m.serial;
     for (const s of m.seconds) this.traffic.feed(s);
@@ -107,6 +111,7 @@ export class TownLife {
   private jump(x: number, z: number) {
     this.serial++;
     this.traffic?.clear();
+    this.parked?.clear();
     this.now = this.clock() / 1000;
     this.eye.set(x, 0, z);
     this.ask(x, z);
@@ -141,8 +146,10 @@ export class TownLife {
     else if (performance.now() - this.asked > ASK) this.ask(eye.x, eye.z);
     this.eye.set(eye.x, 0, eye.z);
     this.meet(dt);
+    this.parked!.update(time, eye);
     traffic.update(this.now, dt, eye, this.players, camera);
     view.update(traffic.shown, this.now, dt, camera);
+    view.stripe(this.parked!);
   }
 
   /** The players' vehicles as the traffic sees them: a box each (a train one per car), and how fast it goes. */
@@ -199,6 +206,6 @@ export class TownLife {
     this.worker?.terminate();
     this.traffic?.dispose();
     this.view?.dispose();
-    this.traffic = this.view = null;
+    this.traffic = this.view = this.parked = null;
   }
 }
