@@ -361,7 +361,19 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   and who is over it, in water or under the land is brought back (`RoamDrive.border`). `Game.worldless`: a town or course that did not come
   leaves no world standing. Checks: `tools/roam-smoke.ts`, `tools/roam-stack.ts` (throw-away Laravel + Reverb),
   `e2e/tests/roam.spec.ts`; `?autodrive=1` = a chauffeur, `window.__roam`, `__roamUi`.
-- Photo mode (`ui/photo/PhotoMode.tsx`, `camera/PhotoCamera.ts`; key K in the town, the pause menu in a single race): `Game.openPhoto` /
+- Limits and what one changed page may do to the others (12-24, reviewed from the attacker's side):
+  - A plain `throttle:<n>,<m>` needs a name of its own as third parameter, or all of them share one counter per address.
+    `AuthenticatePlayer` implements `AuthenticatesRequests`, so the limits count per player.
+  - Requests about one street scene go one after another and each waiting one holds a PHP worker: addresses are counted in tens of
+    seconds (60 requests, 24 joins). Three battle requests withdrawn within 30 s cost the wait of a no (`RoamStreet::TRIES`). From
+    `/api/roam/{code}/…` 410 = the seat is on another page (stay out), 403 / 404 = no seat (come back in).
+  - Reverb runs with `memory_limit` 512M (`REVERB_MEMORY_LIMIT`) and ends at 1024 open files (`select()`): hence nginx's 900 / 100
+    sockets on `/app/`. Its process keeps its cache to itself, so `artisan reverb:restart` does nothing: end the process.
+  - A new number in a packet needs its bound in `MOST` (`net/codec.ts`). A stream that does not fit in number and stamp begins anew
+    (`PeerReceiver.another`). What the server says of others' vehicles goes through `withKnownVehicles`.
+  - `RoomController::removeMember` holds the room's row. A finish is told with every poll until the server has it. `storeSave` keeps
+    the parts the writing page leaves out. A panel that hides the request cards must decline requests (`ui/roam/link.ts` `hear`).
+- Photo mode (`ui/photo/PhotoMode.tsx`, `camera/PhotoCamera.ts`; key K in the town and in the replay, the pause menu in a single race): `Game.openPhoto` /
   `closePhoto` hold everything still (`game.photo` is set: no step, no traffic, no HUD loop of the town; what must go on with the wall
   clock asks for `photo`), and give back the view, the grade, the exposure and the shared clock. In the town the others see the vehicle
   standing and nobody can ask. The preview's lettering and the file's are one drawing (`photo/frame.ts` `letter`); **a picture of the town

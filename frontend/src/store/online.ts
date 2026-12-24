@@ -9,7 +9,8 @@ import { parseImpairment } from '../game/net/transport';
 import { ChannelRelay, hangUp, openPusher, pageSocket } from './realtime';
 import { hideRoomLineup, lobbyChannel, lobbyRoom, previewCar, showRoomLineup } from './lobby';
 import { heardLoad, LoadTeller, nextAbsent, nextWaits, readLoad, type Waiting } from '../game/net/roomWait';
-import type { CarId } from '../game/vehicle/carSpecs';
+import { ServerClock } from '../game/roam/serverClock';
+import { withKnownVehicles, type CarId } from '../game/vehicle/carSpecs';
 import type { CourseId } from '../game/track/courses';
 import type { Game } from '../game/Game';
 import type { TimeOfDay } from '../game/render/Environment';
@@ -79,13 +80,15 @@ export const useOnline = create<OnlineState>((set) => ({
 // for probes, as `__app` and `__game` are
 (window as unknown as { __online?: unknown }).__online = useOnline;
 
-/** server clock − local clock (ms), taken from the HTTP exchange with the shortest round trip */
-let clockOffset = 0;
-let bestRtt = Infinity;
+/** the server's clock against the page's own (not the time of day: that one jumps when the machine sets it) */
+const clock = new ServerClock(() => performance.now());
 let pusher: Pusher | null = null;
 let channel: PresenceChannel | null = null;
 let pollTimer = 0;
 let startedRace = 0;
+/** the own time in the room's race, until the server has it */
+let driven: { race: number; timeMs: number } | null = null;
+let tellingTime = false;
 const hookedGames = new WeakSet<Game>();
 /** the game is building a course for the room (`loadRoomCourse`) */
 let following = false;
@@ -99,13 +102,9 @@ const st = () => useOnline.getState();
 const message = (e: unknown) => (e instanceof ApiError ? e.message : 'サーバーに接続できません');
 
 async function timed(call: () => Promise<RoomState>) {
-  const t0 = Date.now();
+  const sent = performance.now();
   const room = await call();
-  const t1 = Date.now();
-  if (t1 - t0 < bestRtt) {
-    bestRtt = t1 - t0;
-    clockOffset = room.server_time_ms - (t0 + t1) / 2;
-  }
+  clock.sample(sent, room.server_time_ms, performance.now());
   return room;
 }
 
@@ -294,6 +293,7 @@ export async function leaveRoom(why: string | null = null) {
  * guest has pressed 準備完了 (`toggleReady`), which the server takes only from a loaded game.
  */
 async function enterRoom(room: RoomState) {
+  room = { ...room, players: withKnownVehicles(room.players) };
   const game = gameHolder.game;
   st().set({ room, notice: null, waits: nextWaits({}, room.players, Date.now()), present: null, absent: {} });
   const me = room.players.find((p) => p.id === st().player?.id);
@@ -446,6 +446,7 @@ function connectRealtime(code: string) {
 
 /** Reacts to a new room state, whichever way it arrived (HTTP reply, broadcast or poll). */
 export function applyRoom(room: RoomState) {
+  room = { ...room, players: withKnownVehicles(room.players) };
   const prev = st().room;
   if (!prev || prev.code !== room.code) return;
   // a reply overtaken by a newer state (a poll sent before the 準備完了 button was pressed) would undo it on screen
@@ -474,6 +475,7 @@ export function applyRoom(room: RoomState) {
     for (const r of game.remotes.standings()) if (!room.players.some((p) => p.id === r.id)) game.remotes.removePeer(r.id);
   }
   if (room.status === 'waiting') void followRoom();
+  if (room.status === 'racing') void reportFinish();
 }
 
 /**
@@ -503,8 +505,9 @@ function beginRace(room: RoomState) {
   const me = room.players.find((p) => p.id === player?.id);
   if (!game || !player || !me || !room.start_at_ms) return;
   startedRace = room.race_no;
+  driven = null;
   if (game.timeOfDay !== room.time_of_day) game.applyTimeOfDay(room.time_of_day);
-  const startAt = performance.now() + (room.start_at_ms - (Date.now() + clockOffset));
+  const startAt = clock.toLocal(room.start_at_ms);
   // (every vehicle in the paint its member picked: the game draws it if the vehicle offers it, else the vehicle's default)
   const peers = room.players.filter((p) => p.id !== me.id).map((p) => ({ id: p.id, name: p.name, carId: p.car_id, slot: p.slot, color: p.color ?? null }));
   game.initAudio();
@@ -559,9 +562,31 @@ function stopLoops() {
   if (pollTimer) clearInterval(pollTimer);
   pollTimer = 0;
   startedRace = 0;
+  driven = null;
 }
 
-/** Posts the local finish time once the car crosses the line. */
+/**
+ * Tells the server the own finish time: at the line, and again with the poll's answer while the server has not got
+ * it (the connection was gone just then, the server was being renewed). Not again what it has refused.
+ */
+async function reportFinish() {
+  const room = st().room;
+  const player = st().player;
+  if (!driven || tellingTime || !room || !player || room.race_no !== driven.race || self()?.finish_ms != null) return;
+  const { race, timeMs } = driven;
+  tellingTime = true;
+  try {
+    const now = await api.rooms.finish(player, room.code, race, timeMs);
+    st().set({ error: null });
+    applyRoom(now);
+  } catch (e) {
+    if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) driven = null;
+    st().set({ error: message(e) });
+  } finally {
+    tellingTime = false;
+  }
+}
+
 function hookGame() {
   const game = gameHolder.game;
   if (!game || hookedGames.has(game)) return;
@@ -571,11 +596,8 @@ function hookGame() {
     if (e.type === 'loading' && following) tellLoad(e.progress);
     if (e.type !== 'finish' || e.result.mode !== 'online') return;
     const room = st().room;
-    const player = st().player;
-    if (!room || !player) return;
-    void api.rooms
-      .finish(player, room.code, room.race_no, e.result.timeMs)
-      .then(applyRoom)
-      .catch((err) => st().set({ error: message(err) }));
+    if (!room) return;
+    driven = { race: room.race_no, timeMs: e.result.timeMs };
+    void reportFinish();
   });
 }

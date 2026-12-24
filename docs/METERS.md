@@ -49,10 +49,14 @@ moving part, once, hides the part and moves the picture on a canvas with the sam
 with everything that stands on it. A drawing need not know of it: write `Moving`, `Needle` and `Carriage` as if they
 were CSS. What the stage does not take: a part with lettering in it (a picture has not the page's typefaces; letters that
 must turn are drawn as strokes, as the F-15's pitch ladder's), bars and tapes (they shift). If a picture cannot be made the
-part simply stays SVG. `tools/meters.cjs` fails when a board that needs canvases has none.
+part simply stays SVG. `tools/meters.cjs` fails when a board that needs canvases has none. The pictures are made anew
+when the window changes its size and when the lamps go on or off: look at the instruments after that too.
 
 **Coming alive.** The lamps' check (1.3 s) and the needles' sweep to the end and back run when a cluster appears and
 whenever the vehicle is held on a grid; with UI アニメーション off there is no sweep.
+
+**What runs by itself** (a curve over time, the cockroach's legs) goes by `drive.time`, which stands in the pause and
+begins at nought with every start (`curve`, `ground` in `scale.ts`), not by the page's clock.
 
 **Another vehicle:** its scales in `dials.ts` (measure the angles on a photograph taken from the front, clockwise from
 12 o'clock), a set of colours `.m-<id>` with its `.lit`, a drawing in its kind's folder with a board for `touch`, both
@@ -125,6 +129,9 @@ The cabs follow the photographs in the Japanese Wikipedia's articles (Wikimedia 
 | `e5` | the speedometer with the digital ATC's limit round it | P13 B7 非常 | the cab's layout and its two handles are from memory: no usable photograph was found |
 | `l0` | the passengers' display ("km / km/h", the violet guideway): [mynavi](https://news.mynavi.jp/article/20221023-linear), [traicy](https://www.traicy.com/posts/20261001383439/) | 10 up, 7 down (ours) | there is no driver: the control room's screens are ours. Wheels or levitation follow the simulation's 150 km/h |
 
+Every desk has the reverser 前 切 後 (the simulation's reverse gear moves it; on the E5's and the Keikyu's its place is
+ours); in the L0's control room the word 後進 lights instead.
+
 For all: the brake cylinder's pressure follows the brake that is asked for (400 kPa at full service); the main
 reservoir stands at 830 kPa, the control voltage at 100 V, the line at 1.5 kV; the green lamp or arc of the cab signal
 is the train's own top speed; the clock counts the time on the road; ‰ (from the body's pitch) and the word 力行 /
@@ -164,9 +171,9 @@ throttle, a slipper its brake, a kitchen timer has the figures. The legs run slo
 `hud/TouchControls.tsx` puts the vehicle's own controls where the common buttons were; nothing is smaller than 44 px.
 
 - **Pedals and grips:** a press is all the way, as on a key; the finger sliding up eases off (`eased`).
-- **Levers** (a train's master controller, a fighter's throttle) stay where they are left, over a pause too. A finger on
-  the grip takes it along; beside it, the lever comes to the finger. On every train away from the driver is the brake
-  and towards the driver the power.
+- **Levers** (a train's master controller, a fighter's throttle) stay where they are left, over a pause too; with every
+  start (`drive.start`) they and the reverser are at rest. A finger on the grip takes it along; beside it, the lever
+  comes to the finger. On every train away from the driver is the brake and towards the driver the power.
 - **A train's reverser** (over the steering pad) goes through `VehicleInput.way` and is locked above 1.5 km/h; the horn's
   pedal is beside it. There is no handbrake button: 非常 is on the lever.
 - **A fighter's** brake takes its throttle to idle.

@@ -1,5 +1,6 @@
 import { clamp } from '../util/math';
 import type { VehicleInput } from '../vehicle/VehicleSim';
+import { padInHand } from './pads';
 
 /**
  * What the player's hands ask of a tank's gun in one frame (`pollGun`): the sight moved by `dx` to the right and
@@ -42,7 +43,7 @@ const PAD_AIM = 1.7;
  *
  * A tank's gun (`gunMode`, set by the game while the player drives one): the mouse while the pointer is locked to
  * the page (movement = the sight, left button = fire, right button held = the gunner's sight, middle = turret to
- * the front, wheel = magnification); a pad's right stick, RT = fire, LT = sight, R3 = front, d-pad left / right =
+ * the front, wheel = magnification); a pad's right stick, RT = fire, LT = sight, L3 = front, d-pad left / right =
  * magnification, and the pad then drives with the left stick alone (up = throttle, down = brake) or A / X, since
  * the triggers are the gun's; the touch overlay through `touchGun`.
  */
@@ -74,7 +75,8 @@ export class InputManager {
 
   constructor(private target: Window = window) {
     target.addEventListener('keydown', this.onDown);
-    target.addEventListener('keyup', this.onUp);
+    // (before the page: a text field keeps its keys to itself, also the end of a press that began before it was there)
+    target.addEventListener('keyup', this.onUp, true);
     target.addEventListener('blur', this.onBlur);
     target.addEventListener('mousemove', this.onMouseMove);
     target.addEventListener('mousedown', this.onMouseDown);
@@ -84,7 +86,7 @@ export class InputManager {
 
   dispose() {
     this.target.removeEventListener('keydown', this.onDown);
-    this.target.removeEventListener('keyup', this.onUp);
+    this.target.removeEventListener('keyup', this.onUp, true);
     this.target.removeEventListener('blur', this.onBlur);
     this.target.removeEventListener('mousemove', this.onMouseMove);
     this.target.removeEventListener('mousedown', this.onMouseDown);
@@ -134,8 +136,7 @@ export class InputManager {
     out.scope ||= t.scope;
     out.fire ||= t.fire || t.shot;
     t.shot = false;
-    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
-    const pad = Array.from(pads ?? []).find((p) => p && p.connected) ?? null;
+    const pad = padInHand();
     if (pad && this.lastDevice === 'gamepad') {
       const stick = (v: number) => (Math.abs(v) < 0.15 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.15) / 0.85) ** 1.6);
       out.dx += stick(pad.axes[2] ?? 0) * PAD_AIM * dt;
@@ -209,17 +210,20 @@ export class InputManager {
     this.throttleKey = towards(this.throttleKey, gas, 8 * dt, 12 * dt);
     this.brakeKey = towards(this.brakeKey, stop, 10 * dt, 14 * dt);
 
+    // (a finger on the glass takes over from a pad that lies there)
+    if (t && (t.steer || t.throttle || t.brake || t.handbrake)) this.lastDevice = 'keyboard';
     out.steer = this.steerKey;
     out.throttle = this.throttleKey;
     out.brake = this.brakeKey;
     out.handbrake = this.isDown('Space') || !!t?.handbrake;
     out.way = keyed ? 0 : (t?.way ?? 0);
-    out.shiftUp = this.consume('KeyE', 'ShiftRight');
-    out.shiftDown = this.consume('KeyQ', 'ControlRight');
+    // (a gear change asked for stands until a physics step has taken it: `Game.step`. Never a Ctrl key: with W held down
+    // for the throttle it is the browser's "close this tab", which no page can take from it)
+    out.shiftUp = this.consume('KeyE', 'ShiftRight') || !!out.shiftUp;
+    out.shiftDown = this.consume('KeyQ') || !!out.shiftDown;
 
     // gamepad (standard mapping)
-    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
-    const pad = Array.from(pads ?? []).find((p) => p && p.connected) ?? null;
+    const pad = padInHand();
     this.gamepadConnected = !!pad;
     if (pad) {
       const buttons = pad.buttons.map((b) => b.pressed);
@@ -231,7 +235,9 @@ export class InputManager {
       const dead = 0.12;
       const steer = Math.abs(sx) < dead ? 0 : Math.sign(sx) * ((Math.abs(sx) - dead) / (1 - dead)) ** 1.4;
       const rt = pad.buttons[7]?.value ?? 0, lt = pad.buttons[6]?.value ?? 0;
-      const usingPad = Math.abs(steer) > 0.02 || rt > 0.05 || lt > 0.05 || buttons.some(Boolean);
+      // (a tank is driven with the left stick up and down, and aimed with the right one)
+      const sticks = this.gunMode && [1, 2, 3].some((k) => Math.abs(pad.axes[k] ?? 0) > 0.15);
+      const usingPad = Math.abs(steer) > 0.02 || rt > 0.05 || lt > 0.05 || sticks || buttons.some(Boolean);
       if (usingPad) this.lastDevice = 'gamepad';
       if (this.lastDevice === 'gamepad') {
         out.steer = steer;

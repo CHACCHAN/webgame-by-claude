@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CityFiles } from '../../game/city/City';
+import { padInHand } from '../../game/input/pads';
 import { bearing, fitBox, toScreen, toWorld, within, zoomAt, type MapView } from '../../game/roam/mapView';
 import type { RoamDrive } from '../../game/roam/RoamDrive';
 import { RoamTown, type Find } from '../../game/roam/RoamTown';
@@ -12,6 +13,7 @@ import { MAP_CREDIT, MAP_NOTE, TownMap, WayLine } from './mapPaint';
 import { drawSeat, seatColours, token } from './marks';
 import { people } from './people';
 import { metres } from './units';
+import { tell } from './view';
 
 /**
  * The whole ward on one sheet, north up. It is moved and zoomed by mouse, fingers, keys and pad; a place, or any point,
@@ -284,7 +286,7 @@ export function BigMap({ touch }: { touch: boolean }) {
       dy += down1('ArrowUp', 'KeyW') - down1('ArrowDown', 'KeyS');
       dz += long('KeyE', 'Equal', 'NumpadAdd') - long('KeyQ', 'Minus', 'NumpadSubtract');
       tapped.clear();
-      const pad = Array.from(navigator.getGamepads?.() ?? []).find((p) => p?.connected);
+      const pad = padInHand();
       if (pad) {
         const dead = (a = 0) => (Math.abs(a) < 0.16 ? 0 : a);
         const b = (n: number) => !!pad.buttons[n]?.pressed, v = (n: number) => pad.buttons[n]?.value ?? 0;
@@ -405,7 +407,7 @@ export function BigMap({ touch }: { touch: boolean }) {
     sfx.confirm();
     drive.setWaypoint(null);
     closePanel();
-    void drive.warp(picked.x, picked.z);
+    void drive.warp(picked.x, picked.z).then((there) => there || tell('alert', '街のデータが届かないため、移動できませんでした'));
   };
   return (
     <div ref={root} className="screen roam-map" data-wipe="none">

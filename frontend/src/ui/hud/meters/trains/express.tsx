@@ -5,7 +5,7 @@ import { E5, L0 } from '../dials';
 import { CAR_SPECS } from '../../../../game/vehicle/carSpecs';
 import type { ClusterProps } from '../parts';
 import { g, Shade, Spot } from '../cars/console';
-import { CabCompact, clock, Desk, grade, km, kmh, lag, lever, notch, NotchWord, Screen, sliding, slipping, useAir, WordLamp } from './cab';
+import { CabCompact, clock, Desk, grade, km, kmh, lag, lever, notch, NotchWord, Reverser, Screen, sliding, slipping, useAir, WordLamp } from './cab';
 import { digits } from './jr';
 
 /**
@@ -130,9 +130,10 @@ function E5Full() {
       <Figure x={400} y={108.6} w={66} h={12} size={11} base={0.8} color={c('mon-ink')} value={(f) => `P${powerAt(f)} / B${EB(K5)(f) ? 'E' : 8 - brakeAt(f)}`} />
       <NotchWord x={176} y={139} w={104} h={26} k={K5} />
       <Face>
-        {[['lamp', 346], ['go', 376], ['mark-b8', 406]].map(([t, x]) => <g key={x}><circle cx={+x} cy={153} r={9.5} fill={c('steel-2')} stroke={g('black', 0.6)} strokeWidth={0.8} /><circle cx={+x} cy={152} r={7} fill={c(String(t), 0.85)} /></g>)}
+        {[['lamp', 367], ['go', 391], ['mark-b8', 415]].map(([t, x]) => <g key={x}><circle cx={+x} cy={153} r={9.5} fill={c('steel-2')} stroke={g('black', 0.6)} strokeWidth={0.8} /><circle cx={+x} cy={152} r={7} fill={c(String(t), 0.85)} /></g>)}
         <rect x={430} y={141} width={52} height={23} rx={3} fill={g('black', 0.4)} stroke={g('white', 0.2)} strokeWidth={0.8} />{[0, 1, 2].map((i) => <rect key={i} x={436 + i * 15} y={145} width={10} height={15} rx={1.5} fill={c('steel-2')} stroke={g('black', 0.5)} strokeWidth={0.6} />)}
       </Face>
+      <Reverser x={318} y={108} />
       <Handle x={8} y={8} side="left" title="制動" steps={BRAKE} at={brakeAt} />
       <Handle x={500} y={8} side="right" title="力行" steps={POWER} at={powerAt} />
     </Desk>
@@ -235,8 +236,9 @@ function L0Full() {
       <Section x={482} y={136} />
       <WordLamp x={530} y={31} w={72} h={15} t="車輪走行" size={10} on={(f) => up(f) < 0.5} tone="band" off={g('white', 0.07)} offInk={c('mon-ink', 0.3)} />
       <WordLamp x={530} y={49} w={72} h={15} t="浮上走行" size={10} on={(f) => up(f) >= 0.5} tone="live" off={g('white', 0.07)} offInk={c('mon-ink', 0.3)} />
-      <WordLamp x={530} y={67} w={34} h={14} t="戸閉" size={8.6} on={() => true} tone="go" off={g('white', 0.07)} offInk={c('mon-ink', 0.3)} />
-      <WordLamp x={568} y={67} w={34} h={14} t="非常" size={8.6} on={EB(KL)} tone="stop" ink={g('white')} off={g('white', 0.07)} offInk={c('mon-ink', 0.3)} />
+      <WordLamp x={530} y={67} w={22} h={14} t="戸閉" size={8.6} on={() => true} tone="go" off={g('white', 0.07)} offInk={c('mon-ink', 0.3)} />
+      <WordLamp x={555} y={67} w={22} h={14} t="後進" size={8.6} on={(f) => f.hud.gear === -1} tone="band" off={g('white', 0.07)} offInk={c('mon-ink', 0.3)} />
+      <WordLamp x={580} y={67} w={22} h={14} t="非常" size={8.6} on={EB(KL)} tone="stop" ink={g('white')} off={g('white', 0.07)} offInk={c('mon-ink', 0.3)} />
       <Bar x={551} y={90.5} w={52} h={10} value={(f) => f.d.effort} color={c('go')} steps={52} boot={false} />
       <Bar x={551} y={106.5} w={52} h={10} value={(f) => (f.d.hold ? 1 : f.d.brake)} color={c('brake')} steps={52} boot={false} />
       <Figure x={556} y={122} w={36} h={12} size={10.5} base={0.8} color={c('mon-ink')} value={(f) => String(grade(f))} />

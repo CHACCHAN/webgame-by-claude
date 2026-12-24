@@ -24,9 +24,10 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  *  - what softness is left is counted per pixel (how far between the pixels each resampling fell, and how much of
  *    the picture went through it) and taken back by as much sharpening (`sharpened`, limited to the neighbours'
  *    range: no halos).
- * A pixel's history is dropped where something nearer covered it a frame ago, held to the colours of its surroundings
- * now, and gives way where the scene says that motion vectors do not describe a pixel (`reactive`: rain, smoke,
- * beams; `temporalTargets.ts`).
+ * A pixel's history is dropped where something nearer covered it a frame ago, and where what was seen there moved by
+ * itself in another way than what is seen now (a foot on the paving, a wheel on the road: hardly nearer than what
+ * they uncover); it is held to the colours of its surroundings now, and gives way where the scene says that motion
+ * vectors do not describe a pixel (`reactive`: rain, smoke, beams; `temporalTargets.ts`).
  *
  * The gathered picture is kept in a range squeezed to 0 … 1 (`squeezed`), and so is the output texture: read it with
  * `light`. Everything that draws after it works at the picture's size without jitter.
@@ -41,6 +42,8 @@ export const TAA = {
   clip: uniform(1.1),
   /** the resampling's sharpness (a cubic's `a`: -0.5 is Catmull-Rom) */
   cubic: uniform(-0.62),
+  /** 1: a history is also told by how its surface moved; 0: by its distance alone (for a pair) */
+  own: uniform(1),
   /** sharpening (0 … 1) of a picture that was not resampled, and how much more at full softness */
   sharp: uniform(0.2),
   soft: uniform(0.55),
@@ -90,9 +93,14 @@ export class TemporalAA extends TempNode<'vec4'> {
   private readonly _before = uniform(new THREE.Vector4());
   private readonly _range = uniform(new THREE.Vector2());
   private readonly _half = uniform(new THREE.Vector2());
+  /** … and where in that frame's picture it stood (clip space), if it stands still */
+  private readonly _back = uniform(new THREE.Matrix4());
+  /** the projection's middle (its third column, without the jitter) */
+  private readonly _middle = uniform(new THREE.Vector2());
   /** 0: this frame starts the picture anew */
   private readonly _kept = uniform(0);
   private readonly _view = new THREE.Matrix4();
+  private readonly _lens = new THREE.Matrix4();
   private readonly _output: TextureNode;
   private _frame = 0;
   private _reset = true;
@@ -167,7 +175,7 @@ export class TemporalAA extends TempNode<'vec4'> {
     return this._sharpened() as never;
   }
 
-  /** one frame gathered into the picture: `colour` (squeezed, the frames gathered so far in a), `surface` (distance, softness) */
+  /** one frame gathered into the picture: `colour` (squeezed, the frames gathered so far in a), `surface` (distance, softness, how far it went by itself in pixels) */
   private _gather(colour: N, surface: N): N {
     const history = texture(this._history.textures[0]) as N, before = texture(this._history.textures[1]) as N;
     const distanceAt = (p: N): N => perspectiveDepthToViewZ((this._depth as N).load(p).r, this._range.x, this._range.y).negate();
@@ -201,8 +209,9 @@ export class TemporalAA extends TempNode<'vec4'> {
         }
       }
       // the motion of the pixel's own surface; along an outline, of the thing in front
-      const edge: N = near.lessThan(own.mul(0.94));
-      const from: N = at.sub((this._motion as N).load(select(edge, nearAt, p)).xy.mul(vec2(0.5, -0.5))).toVar();
+      const edge: N = near.lessThan(own.mul(0.94)), seen: N = select(edge, nearAt, p).toVar();
+      const motion: N = (this._motion as N).load(seen).xy.toVar();
+      const from: N = at.sub(motion.mul(vec2(0.5, -0.5))).toVar();
       const moved: N = from.sub(at).mul(full).length().toVar();
       const inside: N = from.greaterThan(0).all().and(from.lessThan(1).all());
 
@@ -223,7 +232,7 @@ export class TemporalAA extends TempNode<'vec4'> {
         pastWeight.addAssign(weight);
       }
       past.assign(past.div(pastWeight).max(0));
-      const age: N = history.sample(from).level(0).a.toVar(), was: N = before.sample(from).level(0).rg.toVar();
+      const age: N = history.sample(from).level(0).a.toVar(), was: N = before.sample(from).level(0).toVar();
 
       // ---- what of it holds
       // (a thing that stood in front of this place a frame ago: nearer than the surface can have been, whether it
@@ -231,8 +240,15 @@ export class TemporalAA extends TempNode<'vec4'> {
       const P: N = vec4(at.x.mul(2).sub(1).mul(this._half.x), at.y.mul(2).oneMinus().mul(this._half.y), -1, 0).mul(near).add(vec4(0, 0, 0, 1));
       const then: N = min(near, dot(this._before, P)).max(1e-3);
       const covered: N = smoothstep(0.06, 0.16, then.sub(was.x).div(then));
+      // (a thing that lay on it or close before it: what is seen now went by itself so far, what was seen there then so
+      // far: its motion less that of a place at rest, whatever the camera does. An outline has a share of both)
+      const spot: N = vec2(seen).add(0.5).add(this._jitter).div(full).mul(2).sub(1).mul(vec2(1, -1)).toVar();
+      const rest: N = (this._back as N).mul(vec4(vec3(spot.add(this._middle).mul(this._half), -1).mul(select(edge, near, own)), 1)).toVar();
+      const went: N = motion.sub(spot.sub(rest.xy.div(rest.w))).mul(full).mul(0.5).toVar();
+      const apart: N = went.sub(was.zw).length().toVar();
+      const other: N = smoothstep(0.5, 1.5, apart).mul(smoothstep(0.35, 0.75, apart.div(max(went.length(), was.zw.length()).max(1e-3)))).mul(TAA.own);
       const reactive: N = (this._reactive as N).load(p).r.saturate().mul(0.9).toVar();
-      const frames: N = age.mul(TAA.still).mul(covered.oneMinus()).mul(reactive.oneMinus()).mul(select(inside, this._kept, 0)).toVar();
+      const frames: N = age.mul(TAA.still).mul(covered.oneMinus()).mul(other.oneMinus()).mul(reactive.oneMinus()).mul(select(inside, this._kept, 0)).toVar();
       const speed: N = smoothstep(TAA.slow, TAA.fast, moved);
       const most: N = mix(TAA.still, TAA.move, speed).toVar();
       const share: N = mix(max(frames.add(1).reciprocal(), most.reciprocal()), 1, reactive).toVar();
@@ -251,7 +267,7 @@ export class TemporalAA extends TempNode<'vec4'> {
 
       // ---- how soft it has become: a resampling half-way between two pixels softens most, one on a pixel not at all
       const h: N = fract(s.sub(0.5)), blur: N = dot(h.mul(h.oneMinus()), vec2(2)).toVar();
-      surface.assign(vec4(near, was.y.mul(select(frames.greaterThan(0), 1, 0)).add(blur).mul(share.oneMinus()), 0, 1));
+      surface.assign(vec4(near, was.y.mul(select(frames.greaterThan(0), 1, 0)).add(blur).mul(share.oneMinus()), went));
       return vec4(0);
     })();
   }
@@ -278,10 +294,13 @@ export class TemporalAA extends TempNode<'vec4'> {
     const cam = this._camera, m = cam.projectionMatrix.elements;
     this._range.value.set(cam.near, cam.far);
     this._half.value.set(1 / m[0], 1 / m[5]);
+    this._middle.value.set(steadyProjection.elements[8], steadyProjection.elements[9]);
     // (this frame's view into the last one's: the third row, the distance)
     matrix.multiplyMatrices(this._view, cam.matrixWorld);
     this._before.value.set(-matrix.elements[2], -matrix.elements[6], -matrix.elements[10], -matrix.elements[14]);
+    this._back.value.multiplyMatrices(this._lens, matrix);
     this._view.copy(cam.matrixWorldInverse);
+    this._lens.copy(steadyProjection);
     rendererState = RendererUtils.resetRendererState(renderer as never, rendererState);
     if (this._resolve.width !== input.width || this._resolve.height !== input.height) {
       this._resolve.setSize(input.width, input.height);
@@ -318,6 +337,5 @@ function target(name: string, surface: string) {
   const t = new THREE.RenderTarget(1, 1, { depthBuffer: false, type: THREE.HalfFloatType, count: 2 });
   t.textures[0].name = name;
   t.textures[1].name = surface;
-  t.textures[1].format = THREE.RGFormat;
   return t;
 }

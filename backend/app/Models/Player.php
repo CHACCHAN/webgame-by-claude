@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class Player extends Model
@@ -77,6 +78,9 @@ class Player extends Model
         // guests that left nothing (no record) go once their pass is long over
         static::guests()->whereNotNull('token_expires_at')
             ->where('token_expires_at', '<', now()->subDays(2))->whereDoesntHave('runs')->delete();
+        // … and with them what the limits per minute had counted for them and their addresses: a row of the cache is
+        // only looked at again, and found to be over, when the same one asks again
+        DB::table((string) config('cache.stores.database.table'))->where('expiration', '<', now()->getTimestamp())->delete();
 
         $token = Str::random(48);
         $player = static::create([
