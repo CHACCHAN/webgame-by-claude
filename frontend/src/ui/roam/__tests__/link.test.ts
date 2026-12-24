@@ -130,4 +130,17 @@ describe('a battle on a course that was agreed on in the town', () => {
     expect(screen()).toBe('online');
     expect(at.log).toEqual(['leaves the room', 'the title\'s drive']);
   });
+
+  it('leads back at once, however long the server takes over the room that is left', async () => {
+    at.back = { car_id: 'r34', color: null };
+    at.room = { code: 'ABCD' };
+    at.held.add('room');
+    useApp.getState().go('onlineResults');
+    void link.returnToTown();
+    // (the room's own screen would say that it was closed)
+    expect(screen()).toBe('roamLoad');
+    await settle();
+    expect(screen()).toBe('roam');
+    expect(at.log).toEqual(['leaves the room', 'course shinjuku', 'drives r34']);
+  });
 });

@@ -350,10 +350,11 @@ export async function returnToTown() {
   const app = useApp.getState(), game = gameHolder.game, seat = seatToReturnTo();
   if (!game) return;
   if (seat) app.set({ carId: seat.car_id, carColor: seat.color });
-  if (useOnline.getState().room) await leaveRoom();
   useRoamUi.setState({ panel: 'none', feed: [], inside: false, failed: null });
   app.set({ loading: { progress: 0, label: '' }, mode: 'time_attack' });
   app.go('roamLoad');
+  // (only now, and not waited for: the room's screen would say that the room was closed, for as long as it takes)
+  if (useOnline.getState().room) void leaveRoom();
   onward = async () => {
     const { carId } = useApp.getState(), color = paintOf(carId, useApp.getState().carColor);
     await ready(game, carId, color);
