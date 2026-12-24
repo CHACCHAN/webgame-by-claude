@@ -162,7 +162,7 @@ def bin_(g, L):
     """the box for empty bottles and tins beside a drinks machine: 0.38 × 0.38 × 1.05 m, two round holes in its slanted head"""
     w, d = 0.372, 0.372
     b = (0.016, 0.010, 0)[L]
-    g.box((0, 0.42, 0), (w, 0.80, d), 'grey', TINT_FLAT, bevel=b, faces={'front': ('bin', 0)}, skip=('top',))
+    g.box((0, 0.42, 0), (w, 0.80, d), 'grey', TINT_FLAT, bevel=b, faces={'front': ('bin', SHIFT)}, skip=('top',))
     g.box((0, 0.012, 0), (w - 0.03, 0.024, d - 0.03), 'black', skip=('top',))
     # its head: higher behind than in front
     y0, yf, yb = 0.815, 0.945, 1.05
