@@ -42,6 +42,8 @@ export const FACADE = {
   lens: uniform(0), street: uniform(0),
   /** a signal's lamp: by day it has to be seen against the sun */
   signal: uniform(3),
+  /** in a tunnel: what its road and its walls send back to each other and up to the ceiling; the panes of its lights */
+  bounced: uniform(0.1), tube: uniform(6),
 };
 
 /** a table all tiles read: one for the picture (`renderGroup`), where three.js would give every tile a copy and send each of them every frame */

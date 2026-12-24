@@ -16,7 +16,8 @@ import { RANK, samples, type Edge, type Rail } from './network';
 import { plots, plotOf, PLOT, type Plot } from './parcels';
 import type { RawBuilding } from './plateau';
 import { Grid } from './raster';
-import { Lines, SPAN, Strips, groundNodes, mouths, outline, readSpans } from './spans';
+import { Lines, Strips, groundNodes, mouths, readSpans } from './spans';
+import { mouthsOf, portals } from './tunnels';
 import { openings, type Underpass } from './under';
 import { untangle } from './untangle';
 import type { Border } from '../../src/game/city/format';
@@ -25,8 +26,6 @@ const work = process.env.CITY_WORK ?? '.';
 const t0 = performance.now(), log = (s: string) => console.log(((performance.now() - t0) / 1000).toFixed(1).padStart(6), s);
 const CELL = 0.5, nx = (AREA.x1 - AREA.x0) / CELL, nz = (AREA.z1 - AREA.z0) / CELL;
 const TX = (AREA.x1 - AREA.x0) / TILE, TZ = (AREA.z1 - AREA.z0) / TILE;
-/** how deep a tunnel's portal is (m): there the ground over it leaves off */
-export const PORTAL = 3;
 /** how far beyond the ward's border the city is built in full (m) */
 const BEYOND = 330;
 /** m of a street along the edge of these tiles from which on the tile beside it is built too */
@@ -143,11 +142,8 @@ function shard(k: number, n: number) {
   const on = zone(), mine = blocks().filter((_, i) => i % n === k), [file, shares, alls] = ['surface.bin', 'share.bin', 'all.bin'].map((f) => openSync(path.join(work, f), 'r'));
   const { edges, prof } = read(), spans = readSpans(work, edges, prof.rails), lows = readLows(), files = new Files(work);
   const under = JSON.parse(readFileSync(path.join(work, 'under.json'), 'utf8')) as Underpass[], bridges = jointsOf(spans, groundNodes(edges, prof.rails, spans)), meets = [...bridges, ...jointsUnder(under)], joints = new Joints(meets);
-  // (a tunnel's mouth: 3 m of the ground over it, as deep as its portal)
-  const voids = [...under.flatMap((u) => openings(u)), ...spans.filter((s) => s.t === SPAN.tube).flatMap((s) => {
-    const n = s.at.length - 1, d = PORTAL / s.at[1].s;
-    return [outline(s, 0, d, 0.45), outline(s, n - d, n, 0.45)];
-  })];
+  // (a tunnel's mouth: the ground over it leaves off as deep as its portal is)
+  const voids = [...under.flatMap((u) => openings(u)), ...portals(mouthsOf(spans, under))];
   const tops = new Uint32Array(new Uint8Array(readFileSync(path.join(work, 'walls.bin'))).buffer);
   let view: { g: Uint8Array; i0: number; j0: number; w: number; h: number } | null = null;
   const sides = new Sides((x, z) => {

@@ -67,15 +67,19 @@ const streetLight = Fn(([P, normal]: N[]) => {
     const share: N = inside(P).toVar();
     If(share.greaterThan(0), () => {
       const at: N = before(P, n).toVar(), a: N = wrapped(atlasOf!, at, GLOW_CELL, GLOW_SIZE, 0).toVar(), b: N = wrapped(atlasOf!, at, SHADE_CELL, SHADE_CELLS, SHADE_X).toVar();
-      const high: N = max(P.y.sub(b.x.mul(255 * GROUND_STEP)), 0).toVar();
+      const over: N = P.y.sub(b.x.mul(255 * GROUND_STEP)).toVar(), high: N = max(over, 0).toVar();
       // (signs hang up to three storeys high; a wall gets more of their light than the ground, a ceiling little)
       const turned: N = mix(float(1.9), float(1), abs(n.y)).mul(clamp(n.y.mul(0.8).add(1), 0.25, 1));
-      out.xyz.assign(a.xyz.mul(a.xyz).mul(GLOW_MOST).mul(glow).mul(turned).mul(exp(max(high.sub(4.5), 0).div(-7))).mul(share));
+      // (… and the top of a roof or a deck over them hardly any)
+      const topped: N = float(1).sub(smoothstep(2.8, 3.8, over).mul(smoothstep(0.35, 0.75, n.y)).mul(0.85));
+      // (nothing of it gets down into a tunnel)
+      const down: N = smoothstep(-4, -2, over);
+      out.xyz.assign(a.xyz.mul(a.xyz).mul(GLOW_MOST).mul(glow).mul(turned).mul(topped).mul(exp(max(high.sub(4.5), 0).div(-7))).mul(share).mul(down));
       const open: N = smoothstep(0, 1, clamp(high.div(max(b.y.mul(255), 3)), 0, 1)).toVar();
       // (what lit walls send: from the side, so an upright face turned to them gets about twice what the ground gets,
       // one turned away hardly any)
       const met: N = clamp(dot(n.xz, from).mul(0.8).add(0.2), 0, 1).mul(float(1).sub(abs(n.y))).mul(1.9).add(max(n.y, 0)).add(max(n.y.negate(), 0).mul(0.15));
-      out.xyz.addAssign(bounce.mul(b.w.mul(b.w).mul(BOUNCE_MOST)).mul(met).mul(mix(float(1), float(0.35), open)).mul(share));
+      out.xyz.addAssign(bounce.mul(b.w.mul(b.w).mul(BOUNCE_MOST)).mul(met).mul(mix(float(1), float(0.35), open)).mul(share).mul(down));
       out.w.assign(mix(float(1), mix(a.w, 1, open), sky.mul(share)));
     });
   });
@@ -92,6 +96,17 @@ export function cityLightFrom(atlas: LightAtlas) {
 export const cityGlow = (): N => streetLight(positionWorld, normalWorld).xyz;
 /** a city material's `aoNode`: the sky between the houses */
 export const citySky = (): N => max(streetLight(positionWorld, normalWorld).w, 0.02);
+/** 1 under the open sky, 0 in a tunnel: for what has the sky from the game's environment map whatever stands round it (the vehicles) */
+export const cityOpen = Fn(([P]: N[]) => {
+  const out: N = float(1).toVar();
+  If(u().on.greaterThan(0.5), () => {
+    const b: N = wrapped(atlasOf!, P.xz, SHADE_CELL, SHADE_CELLS, SHADE_X).toVar();
+    out.assign(mix(float(1), smoothstep(-4, -2, P.y.sub(b.x.mul(255 * GROUND_STEP))), inside(P)));
+  });
+  return out;
+}) as unknown as (P: N) => N;
+/** … and that of a vehicle in the traffic, which may be in a tunnel */
+export const trafficSky = (): N => citySky().mul(cityOpen(positionWorld).mul(0.8).add(0.2));
 /** the same for level ground at a point (a tree's crown, per vertex: `vegetation.ts`) */
 export const citySkyAt = (P: N): N => max(streetLight(P, vec3(0, 1, 0)).w, 0.02);
 

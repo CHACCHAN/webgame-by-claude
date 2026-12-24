@@ -5,6 +5,7 @@ import type { CarSpec } from '../vehicle/carSpecs';
 import { adoptMaterials, createCarMaterials, modelAnchors, type CarMaterials, type CarRig } from './CarModel';
 import { wrapAngle } from '../util/math';
 import { baked } from './mergeParts';
+import { asset } from '../../files';
 
 /**
  * The tanks: our own models (public/models/tanks/<id>.glb, tools/blender/tanks/<id>.py) or a procedural stand-in while
@@ -47,7 +48,7 @@ export function loadTankModel(id: string): Promise<void> {
       const loader = new GLTFLoader();
       loader.setMeshoptDecoder(MeshoptDecoder);
       try {
-        const gltf = await loader.loadAsync(`/models/tanks/${id}.glb`);
+        const gltf = await loader.loadAsync(asset(`/models/tanks/${id}.glb`));
         templates.set(id, gltf.scene);
       } catch {
         // no model yet: the procedural stand-in

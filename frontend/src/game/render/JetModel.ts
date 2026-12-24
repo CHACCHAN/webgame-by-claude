@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { CarSpec } from '../vehicle/carSpecs';
 import { adoptMaterials, createCarMaterials, modelAnchors, type CarMaterials, type CarRig } from './CarModel';
 import { clamp, damp } from '../util/math';
+import { asset } from '../../files';
 
 /**
  * The fighters: our own models (public/models/jets/<id>[-<variant>].glb, tools/blender/jets/<id>.py) or a procedural
@@ -42,7 +43,7 @@ export function loadJetModel(key: string): Promise<void> {
       const loader = new GLTFLoader();
       loader.setMeshoptDecoder(MeshoptDecoder);
       try {
-        const gltf = await loader.loadAsync(`/models/jets/${key}.glb`);
+        const gltf = await loader.loadAsync(asset(`/models/jets/${key}.glb`));
         dropWhiteColours(gltf.scene);
         likeTheCars(gltf.scene);
         templates.set(key, gltf.scene);

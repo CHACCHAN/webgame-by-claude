@@ -24,6 +24,7 @@ import tankWorkletUrl from './tank.worklet.ts?worker&url';
 import type { RainBody } from './rain';
 import type { RainProcessorOptions } from './rain.worklet';
 import rainWorkletUrl from './rain.worklet.ts?worker&url';
+import { asset } from '../../files';
 
 /** the VVVF control patterns (JSON from tools/vvvf-patterns.ts), each loaded when a train needs it */
 const VVVF_PATTERNS = import.meta.glob<VvvfData>('./vvvf/patterns/*.json', { import: 'default' });
@@ -508,7 +509,7 @@ export class AudioEngine {
    */
   private async vvvfNode(v: TrainVvvf) {
     this.vvvfReady ??= this.ctx.audioWorklet ? this.ctx.audioWorklet.addModule(vvvfWorkletUrl).then(() => true, () => false) : Promise.resolve(false);
-    this.vvvfIr ??= fetch('/audio/vvvf-filter.wav')
+    this.vvvfIr ??= fetch(asset('/audio/vvvf-filter.wav'))
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
       .then((b) => this.ctx.decodeAudioData(b))
       .catch(() => null);
@@ -532,7 +533,7 @@ export class AudioEngine {
   private vvvfTable(name: string) {
     let p = this.vvvfTables.get(name);
     if (!p) {
-      p = fetch(`/audio/vvvf-tables/${name}.bin`)
+      p = fetch(asset(`/audio/vvvf-tables/${name}.bin`))
         .then((r) => (r.ok && !(r.headers.get('content-type') ?? '').includes('text/html') ? r.arrayBuffer() : null))
         .catch(() => null);
       this.vvvfTables.set(name, p);
@@ -867,7 +868,7 @@ export class AudioEngine {
     if (!p) {
       p = (async () => {
         try {
-          const res = await fetch(`/audio/${name}.mp3`);
+          const res = await fetch(asset(`/audio/${name}.mp3`));
           const type = res.headers.get('content-type') ?? '';
           if (!res.ok || type.includes('text/html')) return null;
           return await this.ctx.decodeAudioData(await res.arrayBuffer());
