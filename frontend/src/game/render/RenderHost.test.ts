@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
+import { Upscaler } from '@pmndrs/upscaler';
 import { qualityProfile } from '../../store/settings';
 import { RenderHost, type RenderOptions } from './RenderHost';
 
@@ -133,4 +134,28 @@ it('detaches before shutdown and skips the next queued compile', async () => {
   await Promise.all([first, queued]);
   expect(compile).toHaveBeenCalledOnce();
   expect(disposed).toHaveBeenCalledOnce();
+});
+
+it('gives the scene the same outputs whichever way its frames are gathered, or three.js builds every shader again', () => {
+  vi.stubGlobal('Image', class {});
+  vi.spyOn(Upscaler, 'isSupported').mockReturnValue(true);
+  const ultra: RenderOptions = { ...low, ...qualityProfile('ultra', 1) };
+  const renderer = { backend: { isWebGPUBackend: true, device: {} }, shadowMap: {}, setRenderTarget() {}, setMRT() {}, setAnimationLoop() {}, dispose() {} };
+  const host = Reflect.construct(RenderHost, [renderer, {}, ultra]) as RenderHost;
+  Object.assign(host, { resize() {}, width: 1280, height: 720 });
+  host['buildPipeline']();
+  expect(host['plan'].mode).toBe('taa');
+  const outputs = host['scenePass'].getMRT();
+  expect(outputs).toBeTruthy();
+  // (the upscaler switched on, and a window as large as a 2560 × 1440 screen)
+  host.configure({ ...ultra, upscale: true, renderScale: 0.5 });
+  expect(host['plan'].mode).toBe('upscale');
+  expect(host['scenePass'].getMRT() === outputs).toBe(true);
+  host.configure(ultra);
+  expect(host['scenePass'].getMRT() === outputs).toBe(true);
+  Object.assign(host, { width: 2560, height: 1440 });
+  host['buildPipeline']();
+  expect(host['plan'].mode).toBe('upscale');
+  expect(host['scenePass'].getMRT() === outputs).toBe(true);
+  host.dispose();
 });

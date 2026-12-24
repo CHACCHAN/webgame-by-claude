@@ -140,6 +140,13 @@ export class RenderHost {
   private scenePass!: ReturnType<typeof pass>;
   private upscaler: SceneUpscaler | null = null;
   private taa: TemporalAA | null = null;
+  /**
+   * The scene pass' outputs where frames are gathered: one node for the renderer's life. three.js keys every shader by
+   * it (a render context per node): with a new one per pipeline each change between `taa` and `upscale` (the upscaler
+   * switched, a window taken over 1920 × 1080 pixels to full screen and back) built all shaders of the scene again in
+   * one frame, and kept those of before.
+   */
+  private targets: ReturnType<typeof temporalTargets> | null = null;
   private plan: ScenePlan = { mode: 'frame', scale: 1, limit: 1 };
   /** the passes whose size goes with the plan's, each with its own share of it */
   private readonly scaledPasses: { node: { setResolutionScale(scale: number): unknown }; share: number; of: 'scale' | 'limit' }[] = [];
@@ -367,7 +374,7 @@ export class RenderHost {
     // which treats alpha as coverage and unpremultiplies the colour for tone mapping.
     let hdr: Node<'vec4'> = vec4(colour.rgb, 1);
     if (temporal) {
-      scenePass.setMRT(temporalTargets());
+      scenePass.setMRT((this.targets ??= temporalTargets()));
       temporalFormats(scenePass);
       biasSceneTextures();
       // jitters the camera, gathers the frames at the output's resolution and sharpens: everything after it works at full size
