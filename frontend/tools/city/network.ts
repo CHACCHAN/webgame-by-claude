@@ -64,8 +64,11 @@ const OPEN_TRACKS = new Set([709822633, 709822634, 709822728, 709822731]);
 const PASSAGES = new Set([98726946, 169674703, 169674711]);
 /** … and how high the first of them is (m) */
 const LOW: Record<number, number> = { 98726946: 2.8 };
-/** a street on a bank that the map calls a bridge from end to end, though its other carriageway lies on the ground: it is one from here to there (x, z, x, z) */
-const BANKS: Record<number, [number, number, number, number]> = { 154125435: [142, 251, 157.5, 251] };
+/**
+ * The two carriageways of 抜弁天通り where a street passes under them: the map calls the one a bridge from end to end of its
+ * bank, the other only for half the width. Both are one between the same two places (x, z, x, z)
+ */
+const BANKS: Record<number, [number, number, number, number]> = { 154125435: [135.6, 251, 157.5, 251], 255280988: [157.5, 259, 148.56, 260.4] };
 /** a drive on the upper level of 都庁通り that the map draws without its bridge */
 const ON_THE_DECK = new Map([[384908616, 1]]);
 /** a yard's way on a deck inside 新宿駅: nothing drives there */
@@ -78,7 +81,7 @@ export const lengthOf = (l: number[]) => {
   return s;
 };
 
-/** a way cut in three: a bridge only between two places on it */
+/** a way cut in three (or two, where the bridge begins or ends with it): a bridge only between two places on it */
 function banked(w: OsmWay, [ax, az, bx, bz]: [number, number, number, number]): OsmWay[] {
   const n = w.nodes.length, at = (x: number, z: number) => {
     let best = Infinity, s = 0;
@@ -89,12 +92,12 @@ function banked(w: OsmWay, [ax, az, bx, bz]: [number, number, number, number]): 
     }
     return s;
   };
-  const L = lengthOf(w.line), [s0, s1] = [at(ax, az), at(bx, bz)].sort((p, q) => p - q), cut = [0, s0, s1, L], ends = [w.nodes[0], 2e13 + 2 * (w.id % 1e9), 2e13 + 2 * (w.id % 1e9) + 1, w.nodes[n - 1]], run = [0];
+  const L = lengthOf(w.line), [s0, s1] = [at(ax, az), at(bx, bz)].sort((p, q) => p - q), a = s0 < 0.5 ? 0 : s0, b = L - s1 < 0.5 ? L : s1, cut = [0, a, b, L], run = [0];
+  const ends = [w.nodes[0], a ? 2e13 + 2 * (w.id % 1e9) : w.nodes[0], b < L ? 2e13 + 2 * (w.id % 1e9) + 1 : w.nodes[n - 1], w.nodes[n - 1]];
   for (let i = 1; i < n; i++) run.push(run[i - 1] + Math.hypot(w.line[2 * i] - w.line[2 * i - 2], w.line[2 * i + 1] - w.line[2 * i - 1]));
-  return [0, 1, 2].map((k) => {
+  return [0, 1, 2].filter((k) => cut[k + 1] > cut[k]).map((k) => {
     const inner = w.nodes.map((_, i) => i).filter((i) => run[i] > cut[k] + 0.01 && run[i] < cut[k + 1] - 0.01), line = cutLine(w.line, cut[k], cut[k + 1]), { bridge, layer, ...plain } = w.tags;
-    void bridge, void layer;
-    return { ...w, nodes: [ends[k], ...inner.map((i) => w.nodes[i]), ends[k + 1]], line: [line[0], line[1], ...inner.flatMap((i) => [w.line[2 * i], w.line[2 * i + 1]]), line.at(-2)!, line.at(-1)!], tags: k === 1 ? w.tags : plain };
+    return { ...w, nodes: [ends[k], ...inner.map((i) => w.nodes[i]), ends[k + 1]], line: [line[0], line[1], ...inner.flatMap((i) => [w.line[2 * i], w.line[2 * i + 1]]), line.at(-2)!, line.at(-1)!], tags: k === 1 ? { ...plain, bridge: bridge ?? 'yes', layer: layer ?? '1' } : plain };
   });
 }
 

@@ -16,7 +16,7 @@ import { AREA } from './area';
 import { samples, type Edge, type Rail } from './network';
 import { blur, roughly } from './raster';
 import { Joints, jointsOf, jointsUnder, type Joint } from './cliffs';
-import { Lines, SPAN, Strips, groundNodes, lay as laid, place, readSpans, type Cut, type Laid } from './spans';
+import { Lines, SPAN, Strips, groundNodes, lay as laid, mouths, place, readSpans, type Cut, type Laid } from './spans';
 import { underpasses, type Underpass } from './under';
 
 const work = process.env.CITY_WORK ?? '.';
@@ -341,7 +341,7 @@ function make() {
   const railEnds = new Set<number>();
   for (const r of prof.rails) if (r.level) railEnds.add(r.a), railEnds.add(r.b);
   const S = new Float32Array(N), Sw = new Float32Array(N), R = new Float32Array(N), Rw = new Float32Array(N);
-  const lines = new Lines(spans), joints = jointsOf(spans, groundNodes(net.edges, prof.rails, spans)), abutments = new Joints(joints), meets = new Ends(joints, spans, net.edges, prof.y, prof.rails, []);
+  const lines = new Lines([...spans, ...mouths(net.edges)]), joints = jointsOf(spans, groundNodes(net.edges, prof.rails, spans)), abutments = new Joints(joints), meets = new Ends(joints, spans, net.edges, prof.y, prof.rails, []);
   const lay = (line: number[], y: number[], l: number, r: number, half: number, capA: boolean, capB: boolean, rail: boolean, from: string, till: string) => {
     const at = samples(line, 4), to = rail ? R : S, W = rail ? Rw : Sw, [c0, c1] = lines.ends(from, till, at);
     for (let k = 0; k + 1 < at.length; k++) {
@@ -481,14 +481,37 @@ function make() {
         }
       }
     }
-    // (none in a lane, whatever the survey makes of the place: there one drives)
+    // (none in a lane, whatever the survey makes of the place: there one drives; those at an abutment stand under the bridge)
     const was = new Set(tops), near = new Set<number>(), block = (i: number, j: number) => (j >> 5) * 1024 + (i >> 5);
     for (const g of was) for (const b of [-16, 16]) for (const a of [-16, 16]) near.add(block((g % nx) + a, Math.floor(g / nx) + b));
     for (const { s, w } of lanes) for (const p of samples(s.line, 0.5)) {
       if (!near.has(block(Math.floor((p.x - AREA.x0) / CELL), Math.floor((p.z - AREA.z0) / CELL)))) continue;
-      for (let o = -w; o <= w; o += 0.4) was.delete(Math.floor((p.z + p.dx * o - AREA.z0) / CELL) * nx + Math.floor((p.x - p.dz * o - AREA.x0) / CELL));
+      for (let o = -w; o <= w; o += 0.4) {
+        const x = p.x - p.dz * o, z = p.z + p.dx * o, g = Math.floor((z - AREA.z0) / CELL) * nx + Math.floor((x - AREA.x0) / CELL);
+        if (was.has(g) && !abutments.at(x, z, 1.8)) was.delete(g);
+      }
     }
     log(`${list.length / 2} steps between streets or tracks side by side; ${was.size / 4} m² of wall tops, ${(new Set(tops).size - was.size) / 4} m² more left out of the lanes`);
+    // an abutment, and what stands over a tunnel's mouth, is one piece from side to side, whatever slivers the labels
+    // have along its line: where the street or track beyond the line lies at another height
+    const cell = (x: number, z: number) => [Math.floor((x - AREA.x0) / CELL), Math.floor((z - AREA.z0) / CELL)] as const;
+    let whole = 0;
+    for (const { x, z, dx, dz, l, r, y } of [
+      ...joints.map((j) => ({ ...j, ...(j.end ? {} : { l: j.r, r: j.l }), y: spans[j.span].Y[j.end ? spans[j.span].Y.length - 1 : 0] })),
+      ...mouths(net.edges).flatMap(({ cut, edge }) => cut!.map((c, end) => ({ ...c!, l: edge.fwd * 2 + 4, r: edge.fwd * 2 + 4, y: prof.y[edge.id][end ? prof.y[edge.id].length - 1 : 0] / 100 }))),
+    ]) for (let u = -l; u <= r; u += 0.25) {
+      const at = (off: number) => cell(x + dx * off - dz * u, z + dz * off + dx * u), high = (off: number) => {
+        const [i, j] = at(off);
+        return i > 0 && j > 0 && i < nx && j < nz ? of(i, j) : NaN;
+      };
+      // (on this side of it the street itself, on the other another one)
+      if (!(Math.abs(high(-1.9) - y) >= 0.75) || !(Math.abs(high(0.6) - y) < 0.75 || Math.abs(high(1.4) - y) < 0.75)) continue;
+      for (const off of [-0.25, -0.75]) {
+        const [a, b] = at(off), g = b * nx + a;
+        if (!was.has(g)) was.add(g), whole++;
+      }
+    }
+    log(`${whole / 4} m² of it added at bridges' ends and tunnels' mouths`);
     (tops.length = 0), was.forEach((g) => tops.push(g));
   }
   // (what the land asks of the streets and tracks beside it)
@@ -615,9 +638,9 @@ function make() {
     }
   }
   // ---- the underpasses, and the ground where they come up to it
-  const under = underpasses(net.edges, prof.ramps, prof.y, (x, z) => look.lattice(x, z), (x, z) => kind(x, z) === 0), mouths = jointsUnder(under), up = new Ends(mouths, [], [], [], [], under);
+  const under = underpasses(net.edges, prof.ramps, prof.y, (x, z) => look.lattice(x, z), (x, z) => kind(x, z) === 0), below = jointsUnder(under), up = new Ends(below, [], [], [], [], under);
   for (const u of under) log(`${u.name}: ${u.pts.length / 3} samples, structure ${u.body.join('–')}, roofed ${u.roof.map((r) => r.join('–')).join(', ')}, half ${u.half}`);
-  for (const j of mouths) for (let v = Math.ceil((j.z - 20 - AREA.z0) / M); v <= (j.z + 20 - AREA.z0) / M; v++) for (let u = Math.ceil((j.x - 20 - AREA.x0) / M); u <= (j.x + 20 - AREA.x0) / M; u++) {
+  for (const j of below) for (let v = Math.ceil((j.z - 20 - AREA.z0) / M); v <= (j.z + 20 - AREA.z0) / M; v++) for (let u = Math.ceil((j.x - 20 - AREA.x0) / M); u <= (j.x + 20 - AREA.x0) / M; u++) {
     const k = v * GX + u;
     if (cls[k] !== CLASS.street) continue;
     height[k] = Math.round(up.hold(CLASS.street, AREA.x0 + u * M, AREA.z0 + v * M, height[k] / 100) * 100);

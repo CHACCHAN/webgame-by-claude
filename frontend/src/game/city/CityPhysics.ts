@@ -24,6 +24,8 @@ const CELL = TILE / RASTER, N = TILE / LATTICE;
 const key = (x: number, z: number) => (Math.floor(x / TILE) + 4096) * 8192 + Math.floor(z / TILE) + 4096;
 /** cells of the ground nearer than this in height belong together (m): a kerb, not a wall */
 const SAME = 0.4;
+/** a deck no more than this under the ground at a place is the surface there: they meet (m) */
+const LAPPED = 0.45;
 /** colliders stand within this of a vehicle (m), and go beyond that */
 const STAND = 70, GO = 150;
 
@@ -166,10 +168,13 @@ export class CityPhysics extends PhysicsWorld {
     }
     return best;
   }
-  /** the highest surface at a place that lies under `from` (m); the ground also over it where there is nothing lower */
+  /**
+   * The highest surface at a place that lies under `from` (m); the ground also over it where there is nothing lower. Where
+   * a deck begins both lie there side by side: then the deck (the ground's cells on that line are half its abutment).
+   */
   surface(x: number, z: number, from: number): number | null {
     const h = this.heightAt(x, z, from), f = this.floorUnder(x, z, from);
-    return h !== null && h <= from ? (f !== null && f > h ? f : h) : f ?? h;
+    return h !== null && h <= from ? (f !== null && f > h - LAPPED ? f : h) : f ?? h;
   }
 
   private readonly hit: GroundHit = { timeOfImpact: 0, normal: { x: 0, y: 1, z: 0 } };

@@ -16,7 +16,7 @@ import type { Edge, Rail } from './network';
 import { plots, plotOf, PLOT, type Plot } from './parcels';
 import type { RawBuilding } from './plateau';
 import { Grid } from './raster';
-import { Lines, SPAN, Strips, groundNodes, outline, readSpans } from './spans';
+import { Lines, SPAN, Strips, groundNodes, mouths, outline, readSpans } from './spans';
 import { openings, type Underpass } from './under';
 import { untangle } from './untangle';
 import type { Border } from '../../src/game/city/format';
@@ -135,7 +135,7 @@ function shard(k: number, n: number) {
   const sides = new Sides((x, z) => {
     const { g, i0, j0, w, h } = view!, i = Math.floor((x - AREA.x0) / CELL) - i0, j = Math.floor((z - AREA.z0) / CELL) - j0;
     return i < 0 || j < 0 || i >= w || j >= h ? LOT : g[j * w + i];
-  }, new Owners(edges, prof.y, prof.ramps, prof.rails, new Lines(spans), new Joints(bridges)), new Ends(meets, spans, edges, prof.y, prof.rails, under), capOf(new Strips(spans), lows));
+  }, new Owners(edges, prof.y, prof.ramps, prof.rails, new Lines([...spans, ...mouths(edges)]), new Joints(bridges)), new Ends(meets, spans, edges, prof.y, prof.rails, under), capOf(new Strips(spans), lows));
   // the buildings of these blocks (a line's first corner says whether it is worth reading)
   const boxes = mine.map(([a, b]) => [AREA.x0 + a * BLOCK - 200, AREA.z0 + b * BLOCK - 200]), houses: Plot[] = [];
   for (const line of readFileSync(path.join(work, 'buildings.ndjson'), 'utf8').split('\n')) {

@@ -3,7 +3,7 @@
 // 4 m. `levels.ts` writes them, everything that has to know what is over or under the ground reads them.
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { samples, type Edge, type Rail } from './network';
+import { STRAIGHT, samples, type Edge, type Rail } from './network';
 
 export const SPAN = { deck: 0, viaduct: 1, rail: 2, tube: 3 } as const;
 export type Place = { x: number; z: number; dx: number; dz: number; s: number };
@@ -194,10 +194,17 @@ export function smoothed(v: number[], rounds = 1): number[] | null {
   return o;
 }
 
+type Ending = Pick<Span, 'a' | 'b' | 'cut'> & { t: number };
+/** the lines where a street that goes straight on under a bridge (`STRAIGHT`) is covered: over it the ground is another street's */
+export const mouths = (edges: Edge[]): (Ending & { edge: Edge })[] => edges.filter((e) => e.level < 0 && STRAIGHT.has(e.way)).map((e) => {
+  const at = samples(e.line, 4), n = at.length - 1, [ax, az] = along(at, 0), [bx, bz] = along(at, n);
+  return { t: SPAN.tube, edge: e, a: e.a, b: e.b, cut: [{ x: at[0].x, z: at[0].z, dx: -ax, dz: -az, on: 0 }, { x: at[n].x, z: at[n].z, dx: bx, dz: bz, on: 0 }] };
+});
+
 /** The lines at the nodes where bridges end, for what goes on there on the ground. */
 export class Lines {
   private readonly at = new Map<string, Cut[]>();
-  constructor(spans: Span[]) {
+  constructor(spans: Ending[]) {
     for (const s of spans) s.cut?.forEach((c, end) => {
       if (!c || c.on) return;
       const k = `${s.t === SPAN.rail ? 'r' : ''}${end ? s.b : s.a}`;

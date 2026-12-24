@@ -121,8 +121,14 @@ type Step = { s: number; away: boolean };
 type Spot = [x: number, z: number, y: number | null];
 /** one street of a way, on its left lane */
 function lane(g: Roads, step: Step, whole = false): { pts: Spot[]; length: number; h: number; from: number } {
-  const s = g.streets[step.s], n = s.line.length / 2, pts: [number, number][] = [], run = [0], out: Spot[] = [];
-  for (let k = 0; k < n; k++) pts.push([s.line[2 * k] / 10, s.line[2 * k + 1] / 10]);
+  const s = g.streets[step.s], pts: [number, number][] = [], run = [0], out: Spot[] = [];
+  for (let k = 0; k < s.line.length; k += 2) {
+    // (where it does not lie on the ground every few metres: between two corners its height goes up and down)
+    const x = s.line[k] / 10, z = s.line[k + 1] / 10, [px, pz] = pts[pts.length - 1] ?? [x, z], more = s.y.length > 1 ? Math.floor(Math.hypot(x - px, z - pz) / 6) : 0;
+    for (let i = 1; i <= more; i++) pts.push([px + ((x - px) * i) / (more + 1), pz + ((z - pz) * i) / (more + 1)]);
+    pts.push([x, z]);
+  }
+  const n = pts.length;
   if (!step.away) pts.reverse();
   for (let k = 1; k < n; k++) run.push(run[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
   const left = (step.away ? s.l : s.r) / 10, right = (step.away ? s.r : s.l) / 10, off = s.oneway ? (left - right) / 2 : left * 0.5, all = run[n - 1];
@@ -374,7 +380,7 @@ function drive(id: CarId, way: Spot[]): Drive {
       last.set(0, 0, 0);
       if (hung.length > 25) break;
     }
-    if (LOG && Math.round(t / PHYSICS_DT) % 240 === 0) console.log(t.toFixed(0), `${p.x.toFixed(0)},${p.z.toFixed(0)}`, `${(speed * 3.6).toFixed(0)} km/h`, `off ${off.toFixed(1)}`);
+    if (LOG && Math.round(t / PHYSICS_DT) % 240 === 0) console.log(t.toFixed(0), `${p.x.toFixed(0)},${p.z.toFixed(0)}`, `${(speed * 3.6).toFixed(0)} km/h`, `off ${off.toFixed(1)}`, `y ${p.y.toFixed(1)}${way[at][2] === null ? '' : ` of ${way[at][2]!.toFixed(1)}`}`);
   }
   physics.dispose();
   knocks.sort((a, b) => Math.abs(b.g) - Math.abs(a.g));
