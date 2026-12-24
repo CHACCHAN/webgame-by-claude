@@ -681,7 +681,8 @@ export class RoamDrive {
     const step = 0.2;
     this.timers.edge = step;
     const { physics } = this.stage.city, over = sim.position.y + 1;
-    this.timers.wet = physics.kindAt(x, z) === KIND.water ? this.timers.wet + step : 0;
+    // (a bridge's road lies over the water: whoever is on it is not in it)
+    this.timers.wet = physics.kindAt(x, z) === KIND.water && physics.floorUnder(x, z, over) === null ? this.timers.wet + step : 0;
     // (nothing carries a vehicle that has got under the land)
     this.timers.under = (physics.surface(x, z, over) ?? -Infinity) > over ? this.timers.under + step : 0;
     if (this.timers.under > 0.5) return (this.timers.under = 0), this.recover();
