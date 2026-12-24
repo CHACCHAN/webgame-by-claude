@@ -195,37 +195,47 @@ def hatch(L, holes=()):
     return pk.panel(SH, HATCH_CHART, loop, holes)
 
 
-def funnel(n=96):
+def funnel(n=120):
     """
-    The duct in the bumper's corner: lines from its edge in to the black hole. Above and outside the edge turns in sharply,
-    towards the mouth the skin runs in over 15 cm. → rings of points from 3 mm outside the edge to the hole, their normals
+    The duct in the bumper's corner: its edge rolls over (sharply round the indicator, widely at the ledge below and at the
+    wall towards the mouth), walls and floor run straight back to the black hole's rim, 1 to 14 cm deeper.
+    → rings of points from 3 mm outside the edge to the hole, their normals
     """
-    c = np.array([0.6420, 0.3950])
-    a = np.arange(n) * 2 * np.pi / n
-    d = np.stack([np.cos(a), np.sin(a)], 1)
-
-    R, r = reach(S.DUCT, c, n), reach(S.THROAT, c, n)
-    deg = np.degrees(a)
-    w = 1 - sk.ramp(146, 178, deg) * (1 - sk.ramp(214, 262, deg))            # 1 where the edge is crisp
-    deep = 0.056
-    # crisp: a round edge of 9 mm, then a steep wall; soft: an S over the whole way
-    phi = np.radians(np.array([0, 14, 28, 44, 60, 74]))
-    e, W = 0.0090, (R - r)[None]
-    lc = np.concatenate([(e * np.sin(phi))[:, None] * np.ones((1, n)), np.zeros((4, n))])
-    dc = np.concatenate([(e * (1 - np.cos(phi)))[:, None] * np.ones((1, n)), np.zeros((4, n))])
-    for i, t in enumerate((0.25, 0.5, 0.75, 1.0)):
-        lc[6 + i] = lc[5] + t * (np.maximum(W[0], 0.0100) - lc[5])
-        dc[6 + i] = dc[5] + t * (deep - dc[5])
-    t = np.linspace(0, 1, 10)[:, None]
-    ls, ds = t * W, deep * (t * t * (1.9 - 0.9 * t))
-    l, h = w * lc + (1 - w) * ls, w * dc + (1 - w) * ds
-    rings = []
-    for i in range(-1, 10):
-        q = c + d * (R - (l[i] if i >= 0 else -0.0030))[:, None]
-        p = LO.seen(q[:, 0], q[:, 1], 'z', 1, far=2.7)
-        nn = LO.normal(p)
-        rings.append(p - np.array([0, 0, 1.0]) * (h[i] if i >= 0 else 0 * h[0])[:, None] if i >= 0 else p - nn * 0.0004)
-    P = np.array(rings)
+    c = np.array([0.6250, 0.3600])
+    o = sk.through(S.DUCT, step=0.002, closed=True)
+    q = sk.resample(o, float(np.linalg.norm(np.diff(np.vstack([o, o[:1]]), axis=0), axis=1).sum()) / n, closed=True)[:n]
+    n = len(q)
+    t = unit(np.roll(q, -1, 0) - np.roll(q, 1, 0))
+    m = np.stack([-t[:, 1], t[:, 0]], 1)
+    m = m if (m * (c - q)).sum() > 0 else -m                                # inwards
+    h = sk.through(S.THROAT, step=0.002, closed=True) - c
+    b = np.arctan2(h[:, 1], h[:, 0])
+    k = np.argsort(b)
+    b, r = b[k], np.hypot(h[:, 0], h[:, 1])[k]
+    a = np.arctan2(q[:, 1] - c[1], q[:, 0] - c[0])
+    soft = lambda v, w=9: np.convolve(np.concatenate([v[-w:], v, v[:w]]), np.ones(2 * w + 1) / (2 * w + 1), 'valid')
+    far = c + np.stack([np.cos(a), np.sin(a)], 1) * np.interp(a, np.concatenate([b - 2 * np.pi, b, b + 2 * np.pi]), np.tile(r, 3))[:, None]
+    W = np.linalg.norm(far - q, axis=1)
+    d = (far - q) / W[:, None]
+    e = 0.0050 + 0.0060 * sk.ramp(0.4000, 0.3300, q[:, 1]) + 0.0080 * sk.ramp(0.590, 0.545, q[:, 0]) * sk.ramp(0.4350, 0.3900, q[:, 1])
+    e = np.minimum(soft(np.minimum(e / np.clip((d * m).sum(1), 0.60, 1.0), 0.62 * W)), 0.70 * W)
+    z = lambda p: LO.seen(p[:, 0], p[:, 1], 'z', 1, far=2.7)[:, 2]
+    D = np.maximum(z(far) - S.THROAT_Z, 0.0120)
+    lo, hi = np.full(n, 0.05), np.full(n, np.radians(87))
+    for _ in range(40):                                                     # how far the edge must turn to look at the hole's rim
+        f = 0.5 * (lo + hi)
+        up = np.tan(f) * np.maximum(W - e * np.sin(f), 1e-4) > D - e * (1 - np.cos(f))
+        lo, hi = np.where(up, lo, f), np.where(up, f, hi)
+    f = soft(0.5 * (lo + hi), 3)
+    rows = [(-0.0030 * np.ones(n), None)] + [(e * np.sin(f * u), e * (1 - np.cos(f * u))) for u in (0, 0.2, 0.4, 0.6, 0.8, 1.0)]
+    l1, h1 = rows[-1]
+    rows += [(l1 + (np.maximum(W, l1 + 0.0010) - l1) * u, h1 + (D - h1) * u) for u in (0.22, 0.48, 0.74, 1.0)]
+    out = []
+    for l, h in rows:
+        p2 = q - m * 0.0030 if h is None else q + d * l[:, None]
+        p = LO.seen(p2[:, 0], p2[:, 1], 'z', 1, far=2.7)
+        out.append(p - LO.normal(p) * 0.0004 if h is None else p - np.stack([0 * h, 0 * h, h], 1))
+    P = np.array(out)
     return skin(P, LO.normal(P[1]))
 
 

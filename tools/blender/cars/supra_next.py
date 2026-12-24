@@ -26,7 +26,7 @@ import supra_running  # noqa: E402
 from fitkit import grid_uv, rgb, smooth  # noqa: E402
 
 LOOKS = {
-    'lamp_dark': ('#26282b', 0.28, 0.5), 'lens_ball': ('#15181b', 0.06, 0.0), 'lamp_window': ('#cfd2cf', 0.30, 0.0),
+    'lamp_dark': ('#26282b', 0.28, 0.5), 'lamp_base': ('#4e5154', 0.34, 0.45), 'lens_ball': ('#15181b', 0.06, 0.0), 'lamp_window': ('#cfd2cf', 0.30, 0.0),
 }
 
 
