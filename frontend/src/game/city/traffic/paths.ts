@@ -28,6 +28,11 @@ const STAND = 7.5, WITHIN = 14, WIDE = 70;
 const BEFORE = 45, BEHIND = 28;
 /** m behind a signal's stop line that its crosswalk reaches: 2 m are left free, then come 4 m of stripes */
 export const STRIPES = 6.4;
+/**
+ * People who cross while a vehicle turns towards them (`WebOptions.walkers`): m/s they walk with, s more until the last of
+ * those who set out at green are over
+ */
+const WALK = 1.3, TAIL = 3;
 /** m before a junction with signals where those halt for whom the survey has no stop line: before the crosswalk that is there as a rule */
 const UNSAID = 8.5;
 /** a kind of its own among the stop lines (HOLD): there is no line, but a crosswalk behind it on which nobody comes to a halt */
@@ -114,6 +119,12 @@ export interface Web {
   ahead: Float64Array;
   /** of a way: the level crossing it leads over, + 1 (0 = none) */
   rails: Int32Array;
+  /**
+   * of a way that turns off at a signal over a crosswalk whose people have green with it: where the stripes begin (m along
+   * it, maybe on the lane behind it), and s from the green's beginning until the crowd that waited there is over (0 = none)
+   */
+  zebra: Float64Array;
+  crowd: Float64Array;
   /** of a way: how far into it a vehicle that has to give way there may go (m; −1 = it waits before the junction) */
   wait: Float64Array;
   /** of a way: what it crosses [first, last) */
@@ -224,6 +235,8 @@ export interface WebOptions {
   rails?: ArrayLike<number>[];
   /** the level crossings that shut for their trains, and where they lie: the streets are cut there already (`crossings.ts`, `cut`) */
   crossings?: readonly Bed[];
+  /** people walk in this town: whoever turns off at a signal lets those over who set out with him */
+  walkers?: boolean;
 }
 /** where a street lies across rails: the middle, the street's direction there, half of what it takes up along the street and across it (m) */
 export interface Bed {
@@ -495,11 +508,11 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
     holdAt: new Int32Array(lanes + 1), holds: { at: new Float64Array(0), kind: new Uint8Array(0), light: new Int32Array(0) }, stripes: new Float64Array(lanes),
     from: new Int32Array(n).fill(-1), to: new Int32Array(n).fill(-1), moveOf: new Int32Array(n).fill(-1),
     way: { at: new Int32Array(n + 1), x: new Float64Array(0), z: new Float64Array(0), s: new Float64Array(0) },
-    lead: fresh(), aside: fresh(), tight: fresh(), light: new Int32Array(n), ahead: fresh(), rails: new Int32Array(n), wait: fresh().fill(-1),
+    lead: fresh(), aside: fresh(), tight: fresh(), light: new Int32Array(n), ahead: fresh(), rails: new Int32Array(n), zebra: fresh(), crowd: fresh(), wait: fresh().fill(-1),
     crossAt: new Int32Array(n + 1), cross: null as unknown as Cross, forkAt: new Int32Array(n + 1), fork: null as unknown as Web['fork'],
     moveAt: new Int32Array(runs.length + 1), moves: null as unknown as Web['moves'], inlets: [], outlet: new Uint8Array(runs.length),
   };
-  const hAt: number[] = [], hKind: number[] = [], hLight: number[] = [], fed = new Uint8Array(runs.length), stripes = zebras(streets, drives, courses);
+  const hAt: number[] = [], hKind: number[] = [], hLight: number[] = [], fed = new Uint8Array(runs.length), stripes = zebras(streets, drives, courses), behind = new Map<Run, { at: number; light: number; wide: number }>();
   for (const r of runs) {
     // the stop lines on it, as they are met
     const mine: [number, number, number][] = [];
@@ -511,10 +524,13 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
     if (r.rule === RULE.signal && !mine.some((h) => h[1] === HOLD.signal && h[0] > r.length - 1.5)) mine.push([r.length - r.line, HOLD.signal, 2 * r.signal + r.phase]);
     // the crosswalks of the other direction's stop lines: at its beginning, where it comes out of a junction, and on the way
     let first = 0;
-    for (const p of r.pieces) for (const [back, at] of stripes[p.street]) {
+    for (const p of r.pieces) for (const [back, at, light, wide] of stripes[p.street]) {
       const s = p.at + (p.back ? courses[p.street].length - at : at) - p.skip;
       if (back !== p.back || s < -2.5 || s > r.length) continue;
-      if (s < 9) first = Math.max(first, s + 2.6);
+      if (s < 9) {
+        if (s + 2.6 > first) behind.set(r, { at: s - 2.2, light, wide });
+        first = Math.max(first, s + 2.6);
+      }
       else if (!mine.some((h) => h[0] < s && h[0] > s - 12)) mine.push([s - STRIPES + 2.3, KEEP, 0]);
     }
     mine.sort((a, b) => a[0] - b[0]);
@@ -555,6 +571,9 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
     const i = lanes + k, r = w.move.from;
     (W.length[i] = w.length), (W.speed[i] = w.speed), (W.from[i] = w.from), (W.to[i] = w.to), (W.moveOf[i] = number.get(w.move)!), (W.way.at[i] = wx.length), (W.lead[i] = w.lead), (W.aside[i] = w.aside), (W.tight[i] = w.tight);
     (W.light[i] = r.rule === RULE.signal ? 2 * r.signal + r.phase : 0), (W.ahead[i] = r.line);
+    const z = behind.get(w.move.to);
+    // (the people cross the other street's vehicles' way while those stand)
+    if (opts.walkers && z && r.rule === RULE.signal && w.move.turn !== TURN.ahead && z.light === 2 * r.signal + 1 - r.phase) (W.zebra[i] = w.length + z.at), (W.crowd[i] = z.wide / WALK + TAIL);
     for (let u = 0; u < w.x.length; u++) wx.push(w.x[u]), wz.push(w.z[u]), ws.push(w.s[u]);
     // (over the rails: it comes past the crossing's middle)
     opts.crossings?.forEach((c, no) => {
@@ -580,18 +599,19 @@ function push<T>(map: Map<number, T[]>, k: number, v: T) {
 
 /**
  * The crosswalk behind a stop line leads over the whole street, also where the other direction has a carriageway of its
- * own and no line. For each street: [the direction that has to do with it, where its middle is (m along the street)].
+ * own and no line. For each street: [the direction that has to do with it, where its middle is (m along the street), the
+ * light of the vehicles that stop before it (signal · 2 + phase), how long the way over it is (m)].
  */
 function zebras(streets: Street[], drives: boolean[], courses: Course[]) {
   const CELL = 40, at = new Map<number, number[][]>(), cell = (x: number, z: number) => (Math.floor(x / CELL) + 512) * 1024 + Math.floor(z / CELL) + 512;
   streets.forEach((s, i) => {
     if (drives[i]) for (const h of s.holds) if (h.kind === HOLD.signal) {
       const g = along(courses[i], h.at / 10), d = h.back ? -1 : 1, m = (STRIPES - 2.3) * d;
-      push(at, cell(g[0], g[1]), [g[0] + g[2] * m, g[1] + g[3] * m, g[2] * d, g[3] * d, s.level]);
+      push(at, cell(g[0], g[1]), [g[0] + g[2] * m, g[1] + g[3] * m, g[2] * d, g[3] * d, s.level, 2 * h.signal + h.phase, i, (s.l + s.r) / 10]);
     }
   });
   return streets.map((s, i) => {
-    const out: [boolean, number][] = [], c = courses[i];
+    const out: [boolean, number, number, number][] = [], c = courses[i];
     if (!drives[i]) return out;
     for (let k = 1; k < c.x.length; k++) {
       const m = c.s[k] - c.s[k - 1] || 1, dx = (c.x[k] - c.x[k - 1]) / m, dz = (c.z[k] - c.z[k - 1]) / m, n = Math.max(1, Math.ceil(m / CELL)), done = new Set<number>();
@@ -599,12 +619,12 @@ function zebras(streets: Street[], drives: boolean[], courses: Course[]) {
         const q = cell(c.x[k - 1] + (dx * m * u) / n + a * CELL, c.z[k - 1] + (dz * m * u) / n + b * CELL);
         if (done.has(q)) continue;
         done.add(q);
-        for (const [px, pz, tx, tz, level] of at.get(q) ?? []) {
+        for (const [px, pz, tx, tz, level, light, own, wide] of at.get(q) ?? []) {
           const cos = dx * tx + dz * tz, back = cos > 0;
           if (cos * cos < 0.81 || level !== s.level || (back && s.oneway)) continue;
           // where the street's line meets the crosswalk's middle, and how far to the right of the one who drives it that way its stop line lies
           const f = ((px - c.x[k - 1]) * tx + (pz - c.z[k - 1]) * tz) / cos, side = ((px - c.x[k - 1] - dx * f) * -dz + (pz - c.z[k - 1] - dz * f) * dx) * (back ? -1 : 1);
-          if (f >= (k > 1 ? 0 : -3) && f <= m + (k < c.x.length - 1 ? 0 : 3) && side > -3 && side < 35 && !out.some((o) => o[0] === back && Math.abs(o[1] - c.s[k - 1] - f) < 3)) out.push([back, c.s[k - 1] + f]);
+          if (f >= (k > 1 ? 0 : -3) && f <= m + (k < c.x.length - 1 ? 0 : 3) && side > -3 && side < 35 && !out.some((o) => o[0] === back && Math.abs(o[1] - c.s[k - 1] - f) < 3)) out.push([back, c.s[k - 1] + f, light, own === i ? wide : wide + (s.l + s.r) / 10]);
         }
       }
     }

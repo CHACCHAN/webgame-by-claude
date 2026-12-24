@@ -7,7 +7,7 @@ import { FLEET, fleetOf, TOWN } from './fleet';
 import { weave, lanesOf, type Web } from './paths';
 import { FIELDS, Schedule, wanted, type Second } from './schedule';
 import { testTown } from './testTown';
-import { EPOCH, Timetable, type Fleet } from './timetable';
+import { EPOCH, TRAIL, Timetable, type Fleet } from './timetable';
 import { Marks } from './tracks';
 import { Parked } from './Parked';
 import { MODE, Traffic, type Build, type Car, type Ground, type Player } from './Traffic';
@@ -126,6 +126,47 @@ describe('the timetable', () => {
     expect(Array.from(A.el)).toEqual(Array.from(B.el));
     expect(Array.from(A.odo)).toEqual(Array.from(B.odo));
     expect(Array.from(A.odo)).not.toEqual(Array.from(other.odo));
+  });
+});
+
+describe('whoever turns off at a signal', () => {
+  const walked = weave(roads, { walkers: true }), over = Array.from({ length: walked.n }, (_, w) => w).filter((w) => walked.crowd[w] > 0);
+  /** those who come to the crosswalks behind a turn, how many while the people are on them, how long they stood before them then, and in the junction with the others' green next */
+  const turned = (web: Web) => {
+    const T = new Timetable(web, roads.controllers, fleet, 7, E) as unknown as Inside, was = { s: new Float64Array(T.n), el: new Int32Array(T.n) }, count = { over: 0, early: 0, waited: 0, late: 0 };
+    for (let i = 0; i < 1350; i++) {
+      was.s.set(T.s), was.el.set(T.el);
+      T.step();
+      for (const w of over) {
+        const z = walked.zebra[w], L = web.length[w], to = web.to[w], own = web.light[w] & 1, g = roads.controllers[web.light[w] >> 1], first = g.cycle * g.split, h = (((T.t + g.offset) % g.cycle) + g.cycle) % g.cycle, since = own ? h - first : h, green = (own ? g.cycle - first : first) - 6, people = since >= 0 && since < Math.min(walked.crowd[w], 0.45 * green);
+        const look = (c: number, s: number, before: number) => {
+          if (before < z && s >= z) count.over++, people && count.early++;
+          if (T.v[c] < 0.3 && s > 0 && s < z) people && s > z - 3 ? count.waited++ : since > green + 5 && count.late++;
+        };
+        for (let c = T.last[w]; c >= 0; c = T.fore[c]) look(c, T.s[c], was.el[c] === w ? was.s[c] : -1);
+        for (let c = T.last[to]; c >= 0; c = T.fore[c]) if (was.el[c] === w) look(c, T.s[c] + L, was.s[c]);
+        else if (was.el[c] === to && T.trailEl[c * TRAIL + ((T.trail[c] - 1 + TRAIL) % TRAIL)] === w) look(c, T.s[c] + L, was.s[c] + L);
+      }
+    }
+    return count;
+  };
+  it('stands before the crosswalk until the people who set out with him are over', () => {
+    expect(over.length).toBeGreaterThan(20);
+    for (const w of over) expect(walked.light[w]).toBeGreaterThan(1), expect(walked.crowd[w]).toBeLessThan(20), expect(walked.zebra[w]).toBeGreaterThan(2);
+    // (nothing of it where nobody walks: there they drive as ever)
+    expect(web.crowd.every((s) => s === 0)).toBe(true);
+    const plain = turned(web), now = turned(walked);
+    expect(plain.early).toBeGreaterThan(100);
+    expect(now.early).toBe(0);
+    expect(now.waited).toBeGreaterThan(200);
+    // fewer turn off than without them, as at any crossing full of people, but it goes on, and no more are caught in the junction
+    expect(now.over).toBeGreaterThan(0.75 * plain.over);
+    expect(now.late).toBeLessThan(1.3 * plain.late + 5);
+  });
+  it('and all the rules of the road hold with that too', () => {
+    const bad = watch(walked, roads.controllers, new Timetable(walked, roads.controllers, fleet, 7, E) as unknown as Inside, 900);
+    expect([bad.overlap, bad.red, bad.stops]).toEqual([0, 0, 0]);
+    expect(bad.passed).toBeGreaterThan(300);
   });
 });
 

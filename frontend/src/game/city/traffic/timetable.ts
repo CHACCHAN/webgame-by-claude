@@ -33,6 +33,8 @@ const GAP = 1.7, LINE = 0.8, SPACE = GAP + 0.9;
 const SOLID = 30, OVER = 200;
 /** s before a level crossing's bell from which on nobody sets out over it: an arm would come down on a long one */
 const HURRY = 6;
+/** of a green, how much at most one who turns waits for the people that crowd over the street he turns into; m before the stripes he does; m of a lane within which they begin */
+const PATIENT = 0.45, TOES = 1, REACH = 9;
 /** vehicles a kilometre of lane, by ROAD: how a big evening looks */
 const CROWD = [0, 0, 1, 3.5, 7, 10, 10, 9];
 
@@ -167,6 +169,10 @@ export class Timetable {
   // the lights: by signal · 2 + phase
   private readonly lamp: Uint8Array;
   private readonly till: Float64Array;
+  /** … how long each phase has had green (s; far more while it has not), and for how much of it people crowd over the street a way turns into */
+  private readonly since: Float64Array;
+  private readonly crowd: Float64Array;
+  private readonly walkers: boolean;
   /** the level crossings: 0 open, 1 their bell is about to begin, 2 shut */
   private readonly bars: Uint8Array;
   private readonly seed: number;
@@ -204,7 +210,12 @@ export class Timetable {
     }
     (this.still = new Int32Array(N)), (this.wake = new Int32Array(N)), (this.next = f64()), (this.halt = f64()), (this.system = new Uint8Array(N));
     (this.near = new Int32Array(n)), (this.nearAt = new Int32Array(n).fill(-1)), (this.nearNext = new Int32Array(4 * N + 64)), (this.nearCar = new Int32Array(4 * N + 64)), (this.nearD = new Float64Array(4 * N + 64));
-    (this.lamp = new Uint8Array(2 * controllers.length + 2)), (this.till = new Float64Array(2 * controllers.length + 2));
+    (this.lamp = new Uint8Array(2 * controllers.length + 2)), (this.till = new Float64Array(2 * controllers.length + 2)), (this.since = new Float64Array(2 * controllers.length + 2).fill(1e9));
+    this.crowd = web.crowd.map((s, w) => {
+      const l = web.light[w], c = controllers[l >> 1];
+      return s && c ? Math.min(s, PATIENT * (c.cycle * (l & 1 ? 1 - c.split : c.split) - YELLOW - ALL_RED)) : 0;
+    });
+    this.walkers = this.crowd.some((s) => s > 0);
     const sum = fleet.share.reduce((a, b) => a + b, 0), small = Math.max(0, fleet.share.findIndex((_, k) => !fleet.heavy?.[k]));
     this.routes = fleet.share.map((_, k) => {
       const h = fleet.heavy?.[k];
@@ -351,11 +362,12 @@ export class Timetable {
 
   // ---- one second
   private lights() {
-    const { controllers, lamp, till, t } = this;
+    const { controllers, lamp, till, since, t } = this;
     for (let i = 1; i < controllers.length; i++) {
       const c = controllers[i], first = c.cycle * c.split, at = (((t + c.offset) % c.cycle) + c.cycle) % c.cycle;
       for (let p = 0; p < 2; p++) {
         const h = p ? at - first : at, long = p ? c.cycle - first : first, green = long - YELLOW - ALL_RED, red = green + YELLOW, k = 2 * i + p;
+        since[k] = h < 0 || h >= long ? 1e9 : h;
         if (h < 0 || h >= long || h >= red) (lamp[k] = 2), (till[k] = 0);
         else (lamp[k] = h + 1 < green ? 0 : 1), (till[k] = red - h);
       }
@@ -367,6 +379,10 @@ export class Timetable {
   private barred(w: number, least = 2) {
     const r = this.web.rails[w];
     return r > 0 && this.bars[r - 1] >= least;
+  }
+  /** Whether people crowd over the street a way turns into: they have set out with it. */
+  private walked(w: number) {
+    return this.crowd[w] > 0 && this.since[this.web.light[w]] < this.crowd[w];
   }
   /** Whether a vehicle `d` m before a stop line has to halt for its light. */
   private stops(k: number, d: number, v: number) {
@@ -474,8 +490,8 @@ export class Timetable {
   }
 
   private choose() {
-    const { web, n, el, s, v, len, temper, pull, fore, last, plan, turned, granted, clear, halt, held, next, guest, guestNext, guestOf, halted, still } = this;
-    const { length, speed, lanes, moves, slotOf, from, to, lead: curve, ahead, wait, forkAt, fork, crossAt } = web, safe = Timetable.safe;
+    const { web, n, el, s, v, len, temper, pull, fore, last, plan, turned, granted, clear, halt, held, next, guest, guestNext, guestOf, halted, still, walkers } = this;
+    const { length, speed, lanes, moves, slotOf, from, to, lead: curve, ahead, wait, zebra, forkAt, fork, crossAt } = web, safe = Timetable.safe;
     for (let c = 0; c < n; c++) {
       let e = el[c];
       if (e < 0) continue;
@@ -504,13 +520,21 @@ export class Timetable {
         const w = safe(halt[c] - LINE - own, vc, 0, BRAKE);
         if (w < u) (u = w), (why = 1);
       }
+      // (who turns stands before the stripes until the people are over; they may begin on the lane he comes to)
+      if (walkers) {
+        const w = e >= lanes ? e : sc < REACH && this.trail[c] ? this.trailEl[c * TRAIL + ((this.trail[c] - 1) % TRAIL)] : -1, d = w < lanes || !this.walked(w) ? -1 : zebra[w] - sc - (e < lanes ? length[w] : 0);
+        if (d > 0) {
+          const x = safe(d - TOES, vc, 0, BRAKE);
+          if (x < u) (u = x), (why = 1);
+        }
+      }
       // along the way ahead
       let base = -sc, k = 0, at = turned[c];
       if (e >= lanes) {
         if (sc < curve[e]) u = Math.min(u, safe(curve[e] - sc, vc, this.round(c, e), 1.9));
         if (!clear[c] && wait[e] >= 0) {
           // it waits in the middle of the junction
-          if ((a < 0 || clear[a]) && this.free(c, e, base, 0)) (clear[c] = 1), (this.load[to[e]] += len[c] + SPACE);
+          if ((a < 0 || clear[a]) && !this.walked(e) && this.free(c, e, base, 0)) (clear[c] = 1), (this.load[to[e]] += len[c] + SPACE);
           else {
             const w = safe(wait[e] - sc, vc, 0, BRAKE);
             if (w <= u) (u = w), (why = 2);
@@ -555,7 +579,7 @@ export class Timetable {
                 break;
               }
             } else {
-              if (ask && this.free(c, w, end, k)) k = Math.max(k, granted[c] - 1);
+              if (ask && !this.walked(w) && this.free(c, w, end, k)) k = Math.max(k, granted[c] - 1);
               else {
                 // into the junction as far as the place where it waits, if that is empty
                 const in_ = ask && this.middle(c, w), first = end - ahead[w], x = safe(in_ ? end + wait[w] : first > 0 ? first - LINE - own * 0.6 : end - 0.4, vc, 0, BRAKE);
@@ -566,6 +590,10 @@ export class Timetable {
           }
           k++;
           u = Math.min(u, safe(end + curve[w], vc, this.round(c, w), 1.9));
+          if (this.walked(w)) {
+            const x = safe(end + zebra[w] - TOES, vc, 0, BRAKE);
+            if (x < u) (u = x), (why = 1);
+          }
           lead ||= leads;
           if (crossAt[w + 1] > crossAt[w]) u = Math.min(u, this.blocked(c, w, end));
           (base = end), (e = w);

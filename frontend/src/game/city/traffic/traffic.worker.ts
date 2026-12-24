@@ -21,6 +21,8 @@ export interface Open {
   rails: number[][];
   /** the level crossings that shut for their trains: those streets are driven (empty: they are not, `rails`) */
   crossings: Crossing[];
+  /** people walk in the town: whoever turns off at a signal lets them over first (`WebOptions.walkers`) */
+  walkers: boolean;
   /** all the railway's tracks (x, z, y): nobody parks on them */
   tracks: number[][];
   fleet: Fleet;
@@ -155,7 +157,7 @@ self.onmessage = async (e: MessageEvent<Open | At>) => {
   try {
     const roads = decodeRoads(await bytes('roads.bin'));
     const { closed, rails, crossings } = m, ways = crossings.length ? cut(roads, crossings) : roads;
-    schedule = new Schedule(weave(ways, { closed, rails, crossings }), ways, m.fleet, m.seed, marks, sheet, crossings.length ? new LevelCrossings(crossings) : null);
+    schedule = new Schedule(weave(ways, { closed, rails, crossings, walkers: m.walkers }), ways, m.fleet, m.seed, marks, sheet, crossings.length ? new LevelCrossings(crossings) : null);
     (streets = roads), (shut = strips(roads, m.tracks, m.closed));
     wake();
   } catch (err) {

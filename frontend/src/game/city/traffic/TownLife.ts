@@ -9,7 +9,7 @@ import type { ShadeBody, ShadeBox } from '../../render/vehicleShade';
 import type { MovingLamps } from '../../render/wetRoad';
 import type { CityFiles } from '../City';
 import type { CityPhysics } from '../CityPhysics';
-import { RELEASED } from '../../release';
+import { RELEASED, asked } from '../../release';
 import { LevelCrossings, levelCrossings } from './crossings';
 import { CLOSED, FLEET, fleetOf } from './fleet';
 import { CrossingGates } from './CrossingGates';
@@ -30,6 +30,8 @@ export interface Vehicle {
 
 /** the same traffic for everybody: this number is part of it */
 const SEED = 20;
+/** the people on the pavements (`city/people`, release switch `citypeople`): while they are switched off the traffic drives as if there were none */
+const WALKERS = (RELEASED as Record<string, boolean>).citypeople ?? asked('CITYPEOPLE');
 /** the share of the vehicles there are that a machine shows, by the quality's detail (0 low … 3 ultra): fewer are some of the same */
 const SHARE = [0.4, 0.6, 0.85, 1];
 /** ms between two words to the worker; m the eye moves in a frame when it does not drive but jumps; s the loading screen waits */
@@ -120,7 +122,7 @@ export class TownLife {
     const early: Told[] = [];
     worker.onmessage = (e: MessageEvent<Told>) => (this.traffic ? this.hear(e.data) : void early.push(e.data));
     worker.onerror = (e) => (this.stats.error = e.message || 'worker failed');
-    const open: Open = { job: 'open', base: new URL(files.base, location.href).href, stamp: index.stamp, sheets: index.sheets, closed: CLOSED, rails, crossings: [...(this.crossings?.list ?? [])], tracks: index.tracks.filter((t) => t.level >= 0).map((t) => t.pts), fleet: fleetOf(FLEET), seed: SEED };
+    const open: Open = { job: 'open', base: new URL(files.base, location.href).href, stamp: index.stamp, sheets: index.sheets, closed: CLOSED, rails, crossings: [...(this.crossings?.list ?? [])], walkers: WALKERS, tracks: index.tracks.filter((t) => t.level >= 0).map((t) => t.pts), fleet: fleetOf(FLEET), seed: SEED };
     worker.postMessage(open);
     const models = await loadTownModels(FLEET);
     if (this.over) return;
