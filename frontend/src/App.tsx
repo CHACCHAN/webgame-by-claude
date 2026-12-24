@@ -15,6 +15,7 @@ import { CarsScreen } from './ui/screens/Cars';
 import { TouchControls } from './ui/hud/TouchControls';
 import { GunSight } from './ui/hud/GunSight';
 import { CAR_SPECS } from './game/vehicle/carSpecs';
+import { padInHand } from './game/input/pads';
 import { useTouch } from './ui/touch';
 import { toggleFullscreen } from './ui/fullscreen';
 import { AccountNotice, BusyMark, RoomNotice, ShellNav, ShellTop } from './ui/Shell';
@@ -64,7 +65,7 @@ export function App() {
     let raf = 0;
     let prevStart = false;
     const poll = () => {
-      const pad = Array.from(navigator.getGamepads?.() ?? []).find((p) => p && p.connected);
+      const pad = padInHand();
       const start = !!pad?.buttons[9]?.pressed;
       const app = useApp.getState();
       if (start && !prevStart && app.screen === 'race' && !app.paused) {

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { noteInput } from './inputDevice';
+import { padInHand } from '../game/input/pads';
 
 export type MenuAction = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'prevTab' | 'nextTab' | 'optionX' | 'optionY' | 'optionSort';
 
@@ -40,7 +41,7 @@ export function useMenuInput(handler: (a: MenuAction) => void, enabled = true) {
     let prev: Record<string, boolean> | null = null;
     let repeatT = 0;
     const poll = () => {
-      const pad = Array.from(navigator.getGamepads?.() ?? []).find((p) => p && p.connected);
+      const pad = padInHand();
       if (pad) {
         const st: Record<string, boolean> = {
           up: !!pad.buttons[12]?.pressed || (pad.axes[1] ?? 0) < -0.6,

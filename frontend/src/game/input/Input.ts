@@ -1,5 +1,6 @@
 import { clamp } from '../util/math';
 import type { VehicleInput } from '../vehicle/VehicleSim';
+import { padInHand } from './pads';
 
 /**
  * What the player's hands ask of a tank's gun in one frame (`pollGun`): the sight moved by `dx` to the right and
@@ -134,8 +135,7 @@ export class InputManager {
     out.scope ||= t.scope;
     out.fire ||= t.fire || t.shot;
     t.shot = false;
-    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
-    const pad = Array.from(pads ?? []).find((p) => p && p.connected) ?? null;
+    const pad = padInHand();
     if (pad && this.lastDevice === 'gamepad') {
       const stick = (v: number) => (Math.abs(v) < 0.15 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.15) / 0.85) ** 1.6);
       out.dx += stick(pad.axes[2] ?? 0) * PAD_AIM * dt;
@@ -221,8 +221,7 @@ export class InputManager {
     out.shiftDown = this.consume('KeyQ', 'ControlRight') || !!out.shiftDown;
 
     // gamepad (standard mapping)
-    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
-    const pad = Array.from(pads ?? []).find((p) => p && p.connected) ?? null;
+    const pad = padInHand();
     this.gamepadConnected = !!pad;
     if (pad) {
       const buttons = pad.buttons.map((b) => b.pressed);

@@ -96,4 +96,24 @@ describe('gamepads', () => {
     other.run(0.5);
     expect(other.input.pollGun(1 / 60, emptyHands()).dx).toBeGreaterThan(0);
   });
+
+  it('of several, the one in the player’s hands: the last one a button was pressed on', () => {
+    const { input, run } = hands();
+    [pads[0], pads[1]] = [pad(0), pad(1)];
+    run(1 / 60);
+    push(1, RT);
+    expect(run(0.5).throttle).toBe(1);
+    // (it stays that one while nothing is pressed, and when the other one's stick has slipped)
+    push(1, RT, 0);
+    pads[0]!.axes = [-1, 0, 0, 0];
+    expect(run(0.5)).toMatchObject({ throttle: 0, steer: 0 });
+    // a press that takes a pad up counts as one
+    push(0, 8);
+    run(1 / 60);
+    expect(input.menuPressed('reset')).toBe(true);
+    // pulled out: the other one, with what it holds
+    pads[0] = null;
+    push(1, RT);
+    expect(run(0.5).throttle).toBe(1);
+  });
 });
