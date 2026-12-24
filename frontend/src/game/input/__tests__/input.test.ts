@@ -49,3 +49,20 @@ describe('driving on while a small panel is open', () => {
     expect(out).toMatchObject({ throttle: 1, handbrake: true });
   });
 });
+
+describe('the keys of the gears', () => {
+  it('are E and Q, and never a Ctrl key: with W held for the throttle the browser closes the tab', () => {
+    const w = new Keys(), input = new InputManager(w as unknown as Window);
+    const after = (code: string) => {
+      const out = still();
+      w.key('keydown', code);
+      input.poll(1 / 60, out);
+      w.key('keyup', code);
+      return [out.shiftUp, out.shiftDown];
+    };
+    expect(after('KeyE')).toEqual([true, false]);
+    expect(after('KeyQ')).toEqual([false, true]);
+    expect(after('ControlRight')).toEqual([false, false]);
+    expect(after('ControlLeft')).toEqual([false, false]);
+  });
+});

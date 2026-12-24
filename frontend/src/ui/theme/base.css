@@ -1,7 +1,9 @@
 /* Base, the shared parts (cut panels, buttons, keys, the focus marker, the hint bar) and the shell around every
    menu screen. Colours and sizes: tokens.css. */
 * { box-sizing: border-box; }
-html { font-size: clamp(12px, 1.4815vh, 20px); }
+/* (1080 lines = 16 px. Over 20 px only where the window is wide enough for it: a 4K screen shows what a 1080 one does, twice as
+   large; a tall narrow window keeps its room) */
+html { font-size: clamp(12px, 1.4815vh, clamp(20px, 0.8333vw, 48px)); }
 html, body, #root { margin: 0; height: 100%; background: var(--void); color: var(--text); overflow: hidden; }
 body { font-family: var(--font-jp); font-size: var(--fs-m); -webkit-font-smoothing: antialiased; user-select: none; }
 button { font: inherit; color: inherit; cursor: pointer; }
@@ -229,7 +231,8 @@ input::placeholder { color: var(--faint); }
   .hint-bar { display: none; }
   .shell-top { gap: 10px; }
   .shell-mark { font-size: 15px; }
-  .trail li { flex-direction: row; align-items: baseline; gap: 6px; padding: 0 8px 0 16px; }
+  .trail { align-self: center; }
+  .trail li { flex-direction: row; align-items: baseline; gap: 6px; padding: 0 8px 0 16px; line-height: 1.4; }
   .trail li + li::before { left: 2px; }
   .trail li.done small, .trail li.todo { display: none; }
   .trail b { font-size: 11px; max-width: 9rem; }

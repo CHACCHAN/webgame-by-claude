@@ -17,6 +17,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use PDOException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
@@ -553,7 +554,17 @@ final class RoamStreet
         [$street, $out, $refusal] = DB::transaction(function () use ($code, $keep, $do) {
             $world = RoamWorld::where('code', $code)->lockForUpdate()->first();
             $street = $world ? new self($world) : null;
-            $street?->settle($keep);
+            try {
+                $street?->settle($keep);
+            } catch (PDOException $e) {
+                throw $e;
+            } catch (\Throwable $e) {
+                // (everybody who comes in settles what others left behind: one scene that cannot be settled would keep
+                // them all out of the town. It is closed; who drives in it gets a seat in another)
+                report($e);
+                $world->delete();
+                $street = null;
+            }
             $out = $refusal = null;
             try {
                 $out = $do($street?->world->exists ? $street : null);

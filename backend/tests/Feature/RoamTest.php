@@ -13,6 +13,7 @@ use App\Support\RoamRoute;
 use App\Support\Vehicles;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
@@ -332,6 +333,22 @@ class RoamTest extends TestCase
             $this->deleteJson("/api/roam/{$code}/me", [], $new)->assertOk();
             $this->assertSame(0, RoamWorld::count());
         }
+    }
+
+    public function test_a_world_that_cannot_be_settled_is_closed_and_keeps_nobody_out(): void
+    {
+        [$code, $p, $h] = $this->street('A', 'B');
+        $this->ask($code, $h[0], [$p[1]->id])->assertOk();
+        // (a row no version of the game would write: it throws as soon as somebody settles the request)
+        DB::table('roam_challenges')->update(['asked' => '"?"']);
+        $this->travel(60)->seconds();
+        [, $c] = $this->player('C');
+        $new = $this->join($c)->assertOk()->assertJsonCount(1, 'members')->json('code');
+        $this->assertNotSame($code, $new);
+        // those who drove in it hear that it is gone, and come in again
+        $this->postJson("/api/roam/{$code}/beat", [], $h[0])->assertNotFound();
+        $this->join($h[0])->assertOk()->assertJsonPath('code', $new)->assertJsonCount(2, 'members');
+        $this->assertSame(1, RoamWorld::count());
     }
 
     public function test_how_many_are_driving_is_public(): void

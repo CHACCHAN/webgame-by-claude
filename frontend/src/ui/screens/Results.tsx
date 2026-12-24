@@ -31,6 +31,9 @@ const CARD_AT = 900;
 const COUNT_MS = 1100, STAMP_AT = 1500;
 /** the card's last part is in place (the latest `--at` in screens.css + the entrance) */
 const BUILT_MS = 2600;
+/** … and when its keys begin (ms after the finish): till then they are the race's still (a tap of the handbrake behind the line
+ * began it anew) */
+const KEYS_AT = 1800;
 
 /**
  * The results build up step by step: the finish banner, then the card with the time counting to its figure, the
@@ -65,6 +68,12 @@ export function ResultsScreen() {
   useEffect(() => {
     if (again) return;
     const t = setTimeout(() => setSettled(true), CARD_AT + BUILT_MS);
+    return () => clearTimeout(t);
+  }, [again]);
+  const [hands, setHands] = useState(again);
+  useEffect(() => {
+    if (again) return;
+    const t = setTimeout(() => setHands(true), KEYS_AT);
     return () => clearTimeout(t);
   }, [again]);
   // the medal of grains gathers when the stamp lands
@@ -160,7 +169,7 @@ export function ResultsScreen() {
     if (a === 'left' || a === 'up') { setSel((s) => (s + actions.length - 1) % actions.length); sfx.move(); }
     if (a === 'right' || a === 'down') { setSel((s) => (s + 1) % actions.length); sfx.move(); }
     if (a === 'confirm') { sfx.confirm(); actions[sel].action(); }
-  }, submit.kind !== 'need-name');
+  }, hands && submit.kind !== 'need-name');
 
   if (!result) return null;
   const won = result.rivalLevel ? result.rivalWon === false : null;
