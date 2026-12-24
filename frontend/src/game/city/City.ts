@@ -15,7 +15,7 @@ import { CityPhysics } from './CityPhysics';
 import { CityStream, type Reach } from './CityStream';
 import { FACADE, facadeMaterial } from './facade';
 import { FarView, decodeFar, farHeight, type FarField } from './far';
-import { SHEET, decodeRoads, type CityIndex, type Roads } from './format';
+import { decodeRoads, type CityIndex, type Roads } from './format';
 import { CityLamps } from './lamps';
 import { cityPictures, type CityPictures } from './pictures';
 import { SignalLamps } from './SignalLamps';
@@ -122,7 +122,7 @@ export class City {
     this.stream.onShade = (t) => this.light.ground(t);
     this.stream.onFar = (name, x, z, things) => this.trees?.addFar(name, x, z, things);
     this.stream.onFarDrop = (name) => this.trees?.removeFar(name);
-    this.far = new FarView(far, SHEET);
+    this.far = new FarView(far);
 
     const grid = { x0: far.x0, z0: far.z0, cell: far.step, nx: far.nx, nz: far.nz, heights: far.y };
     this.terrain = { near: grid, far: grid, landform, heightAt: (x, z) => this.heightAt(x, z), roadDistAt: () => 1e6 };
@@ -177,7 +177,7 @@ export class City {
   }
 
   private settle(eye: THREE.Vector3) {
-    this.far.hide(this.stream.far.keys());
+    this.far.hide(this.stream.far.values());
     this.light.update(eye, this.stream.near.values());
     if (this.lamps.update(eye, this.lights.lamps)) this.scenery.lamps = volume.lamps = this.lamps.list as SceneryResult['lamps'];
   }

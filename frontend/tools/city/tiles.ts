@@ -12,7 +12,7 @@ import { AREA, TILE } from './area';
 import { Joints, jointsOf, jointsUnder, pieces, steps, type Piece } from './cliffs';
 import { Files, boxOf, cover } from './cover';
 import { Ends, Owners, Sides, WALL, capOf, readLows } from './land';
-import type { Edge, Rail } from './network';
+import { RANK, samples, type Edge, type Rail } from './network';
 import { plots, plotOf, PLOT, type Plot } from './parcels';
 import type { RawBuilding } from './plateau';
 import { Grid } from './raster';
@@ -29,6 +29,8 @@ const TX = (AREA.x1 - AREA.x0) / TILE, TZ = (AREA.z1 - AREA.z0) / TILE;
 export const PORTAL = 3;
 /** how far beyond the ward's border the city is built in full (m) */
 const BEYOND = 330;
+/** m of a street along the edge of these tiles from which on the tile beside it is built too */
+const ALONG = 25;
 export const LOT = 3, VOID = 10, PLAZA = 11;
 
 export interface TileGround {
@@ -104,6 +106,22 @@ export function zone(): Uint8Array {
     last = 1e9;
     for (let j = H - 1; j >= 0; j--) (row[j * W + i] ? (last = j) : 0), last - j <= r && mark(j);
   }
+  // (a street along the edge is there with both its sides)
+  const beside = new Uint16Array(TX * TZ);
+  for (const e of (JSON.parse(readFileSync(path.join(work, 'network.json'), 'utf8')) as { edges: Edge[] }).edges) {
+    if (RANK[e.cls] < RANK.street || e.level) continue;
+    const half = Math.max(5, (e.fwd + e.back) * 1.7 + 3);
+    for (const p of samples(e.line, 1)) {
+      const x = p.x - AREA.x0, z = p.z - AREA.z0, i = Math.floor(x / TILE), j = Math.floor(z / TILE), u = x - i * TILE, v = z - j * TILE;
+      if (i < 0 || j < 0 || i >= TX || j >= TZ) continue;
+      for (const [a, b, d, way] of [[-1, 0, u, p.dz], [1, 0, TILE - u, p.dz], [0, -1, v, p.dx], [0, 1, TILE - v, p.dx]]) {
+        const k = j * TX + i, q = (j + b) * TX + i + a;
+        if (d > half || Math.abs(way) < 0.8 || i + a < 0 || j + b < 0 || i + a >= TX || j + b >= TZ || on[k] === on[q]) continue;
+        beside[on[k] ? q : k]++;
+      }
+    }
+  }
+  beside.forEach((m, k) => m > ALONG && (on[k] = 1));
   return on;
 }
 

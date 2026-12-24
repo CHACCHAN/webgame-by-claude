@@ -253,6 +253,8 @@ export interface FarSheet {
   solids: Buffers;
   /** its trees (no shrubs), as `NearTile.things`: the same trees with the same numbers, m from the sheet's corner */
   things: Float32Array;
+  /** a bit for each of the PER × PER tiles that is there: where one is not the town is not built */
+  tiles: number;
   low: number;
   high: number;
 }
@@ -300,7 +302,7 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     for (let i = 0; i < n; i++) area[4 * i] = g.kind[i];
     return { attributes: { position: { array: g.position, size: 3 }, normal: { array: g.normal, size: 3 }, area: { array: area, size: 4, normalized: true } }, index: g.index };
   });
-  return { ground, walls: merge((p) => p.out.walls.buffers()), solids: merge((p) => p.out.solids.buffers()), things: Float32Array.from(things), low, high };
+  return { ground, walls: merge((p) => p.out.walls.buffers()), solids: merge((p) => p.out.solids.buffers()), things: Float32Array.from(things), tiles: sheet.tiles.reduce((m, t, k) => (t ? m | (1 << k) : m), 0), low, high };
 }
 
 /** the height of the ground's lattice at a place of a sheet (m from the sheet's corner → m) */
