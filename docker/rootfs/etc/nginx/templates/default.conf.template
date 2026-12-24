@@ -1,3 +1,8 @@
+# Open sockets (/app/ below), all together and by visitor. Reverb watches them with select(), which knows file numbers up to
+# 1023 only: with one more it ends, and everybody's battle with it. Its own limit counts only those who have joined a channel.
+limit_conn_zone $server_name zone=sockets:1m;
+limit_conn_zone $binary_remote_addr zone=sockets_of_one:10m;
+
 server {
     listen 8000;
     server_name _;
@@ -26,6 +31,9 @@ server {
 
     # Pusher-protocol WebSocket endpoint of local Laravel Reverb (online battles)
     location /app/ {
+        # (a page has one socket; a whole street scene behind one router 24. Who is refused plays alone and tries again)
+        limit_conn sockets 900;
+        limit_conn sockets_of_one 100;
         proxy_pass http://127.0.0.1:8080;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
