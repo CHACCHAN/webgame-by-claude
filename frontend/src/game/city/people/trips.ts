@@ -7,7 +7,7 @@
 // (`ground.ts`: a tile more on every side), so what it says does not depend on what else is known.
 //
 // What is decided here is worked out with + − × ÷ and Math.sqrt alone (`traffic/timetable.ts` says why).
-import { KIND as GROUND, SHEET, TILE, type Sheet } from '../format';
+import { KIND as GROUND, SHEET, TILE, USE, type Sheet } from '../format';
 import { ALL_RED, BLINK, WALK_OVER, YELLOW } from '../signals';
 import { roll } from '../traffic/timetable';
 import { Ground, RIM, SIDE, far, type Streets } from './ground';
@@ -24,17 +24,25 @@ export const AWAY = 190;
 const START = 1.3, STOP = 1.1;
 /** m between two points of somebody's way */
 const POINT = 0.8;
-/** s a party walks on the average (from which follow how many come out of a door), people in it */
-const MEAN = 130, HEADS = 1.35;
+/** s a party walks on the average (a first guess, see `flow`), people in it, m/s they walk */
+const MEAN = 100, HEADS = 1.35, PACE = 1.25;
+/** m: the cells in which `flow` counts people, and those whose doors it treats alike; ways it tries a door, rounds */
+const COUNT = 16, GROUP = 32, TRIES = 2, ROUNDS = 8;
 /** the share of a door's slots at most in which somebody comes */
 const FULL = 0.8;
+/** how many cross no crossing with a light on their way (fewer from a station), and one at most (the others two); s the longest red lasts */
+const NONE = 0.5, ONCE = 0.88, RED = 140;
+/** m behind the strip a door is still one of its own; that of a big house (its forecourt between) */
+const BEHIND = 5, COURT = 26;
+/** how many more use the stairs of the underground or a station's door than a shop's */
+const STAIRS = 5, STATION = 4;
 /** the share of a place's people that stand; the cells (m) of which each may have a place for it, and round the middle of two or three who talk how much they need */
 const STANDING = 0.1, SPOT = 5, ROUND = 0.6;
 /** m inside the wall where the way out of a door begins, for one or two and for more (who walk behind them) */
 const INSIDE = [0.35, 1.35] as const;
 
 /** by LINK: how likely somebody takes one he comes by; how many samples before it and behind it are cut off, so that he turns in time */
-const DRAW = [0.33, 0.75, 0.03, 0.07, 0.25], CUT = [[4, 4], [0, 0], [2, 3], [2, 2], [0, 4]];
+const DRAW = [0.55, 0.75, 0.03, 0.07, 0.25], CUT = [[4, 4], [0, 0], [2, 3], [2, 2], [0, 4]];
 
 /** where people come from and go to */
 export interface Door {
@@ -257,8 +265,9 @@ export class Region {
 
   /** The doors: in the fronts along the strips, and the stairs of the underground; who comes out of each how often. */
   private open() {
-    const { ground, ways: w, doors, seed, many } = this, stairs = 5;
-    const add = (d: Door) => {
+    const { ground, ways: w, doors, seed, many } = this, use: number[] = [];
+    const add = (d: Door, much: number) => {
+      use.push(much);
       const at = this.at.get(d.g);
       if (at) at.push(doors.length);
       else this.at.set(d.g, [doors.length]);
@@ -271,14 +280,16 @@ export class Region {
     };
     for (let r = 0; r < w.twins; r++) for (let g = w.at[r], wait = 2 + 5 * roll(seed, r, 11); g < w.at[r + 1]; g++) {
       if (--wait > 0 || w.a[g] > w.b[g]) continue;
-      const px = w.x[g], pz = w.z[g], nx = w.nx[g], nz = w.nz[g], m = ground.front(px, pz, nx, nz, w.hi[g] - 0.2, w.hi[g] + 5);
+      const px = w.x[g], pz = w.z[g], nx = w.nx[g], nz = w.nz[g], m = ground.front(px, pz, nx, nz, w.hi[g] - 0.2, w.hi[g] + COURT);
       if (m < 0) continue;
-      const k = ground.hit, h = ground.houses[ground.house[k]], b = ground.body, dx = b[5 * k + 2] - b[5 * k], dz = b[5 * k + 3] - b[5 * k + 1], L = far(dx, dz);
+      const k = ground.hit, h = ground.houses[ground.house[k]], b = ground.body, court = m - w.hi[g] > BEHIND;
+      if (court && (h.use === USE.house || h.use === USE.works || h.use === USE.factory)) continue;
+      const dx = b[5 * k + 2] - b[5 * k], dz = b[5 * k + 3] - b[5 * k + 1], L = far(dx, dz);
       // a front to the street, not met at a flat angle, and not its corner
       const X = px + nx * m, Z = pz + nz * m;
       if (!h.walls[ground.wall[k]]?.street || L < 1.6 || !clear(X, Z, -nx, -nz, m - w.hi[g]) || (dx * nx + dz * nz) ** 2 > 0.3 * L * L || Math.min(far(X - b[5 * k], Z - b[5 * k + 1]), far(X - b[5 * k + 2], Z - b[5 * k + 3])) < 0.6) continue;
-      add({ g, x: X, z: Z, ux: -nx, uz: -nz, deep: m, rate: 0, station: this.station[g], stairs: false });
-      wait = many[g] > 0.12 ? 4 + 3 * roll(seed, g, 12) : 6 + 6 * roll(seed, g, 12);
+      add({ g, x: X, z: Z, ux: -nx, uz: -nz, deep: m, rate: 0, station: this.station[g], stairs: false }, h.use === USE.transport ? STATION : 1);
+      wait = court ? 14 + 10 * roll(seed, g, 12) : many[g] > 0.12 ? 4 + 3 * roll(seed, g, 12) : 6 + 6 * roll(seed, g, 12);
     }
     for (const s of ground.stairs) {
       // (one comes up out of the open end: onto the strip before it)
@@ -292,7 +303,7 @@ export class Region {
           if (d < least) (least = d), (best = g);
         }
       }
-      if (best >= 0) add({ g: best, x: s.x + s.dx * 1.2, z: s.z + s.dz * 1.2, ux: -s.dx, uz: -s.dz, deep: 0, rate: 0, station: Math.max(0.8, this.station[best]), stairs: true });
+      if (best >= 0) add({ g: best, x: s.x + s.dx * 1.2, z: s.z + s.dz * 1.2, ux: -s.dx, uz: -s.dz, deep: 0, rate: 0, station: Math.max(0.8, this.station[best]), stairs: true }, STAIRS);
     }
     // everybody on a metre of the line came out of a door not far from it (36 m either way)
     const share = new Float64Array(doors.length), R = 36;
@@ -304,15 +315,56 @@ export class Region {
         if (w.gap(g)) continue;
         while (i0 < on.length && on[i0] < k - R) i0 += 2;
         let sum = 0;
-        for (let i = i0; i < on.length && on[i] <= k + R; i += 2) sum += doors[on[i + 1]].stairs ? stairs : 1;
+        for (let i = i0; i < on.length && on[i] <= k + R; i += 2) sum += use[on[i + 1]];
         const people = 4 * (many[g] + (w.twin[g] < 0 ? 0 : many[w.twin[g]]));
-        for (let i = i0; i < on.length && on[i] <= k + R; i += 2) share[on[i + 1]] += (people * (doors[on[i + 1]].stairs ? stairs : 1)) / sum;
+        for (let i = i0; i < on.length && on[i] <= k + R; i += 2) share[on[i + 1]] += (people * use[on[i + 1]]) / sum;
       }
     }
+    doors.forEach((d, q) => void (d.rate = (share[q] * (1 - STANDING)) / (MEAN * HEADS)));
+    this.flow();
+    doors.forEach((d, q) => d.rate > 1e-6 && this.inside(d.x, d.z) && this.own.push(q));
+  }
+
+  /**
+   * Whoever comes out of a door walks on, over a crossing perhaps, and is one of the people of another street: how often
+   * they must come so that every place has as many as it should follows from a few ways out of each door, as dice draw
+   * them. Where there are too few, the doors whose people come by there are given more, and the other way round.
+   */
+  private flow() {
+    const { ways: w, doors, many } = this, M = SIDE / COUNT, E = SIDE / GROUP, cell = (g: number) => Math.floor(w.z[g] / COUNT) * M + Math.floor(w.x[g] / COUNT);
+    const want = new Float64Array(M * M), got = new Float64Array(M * M), over = new Float64Array(E * E), all = new Float64Array(E * E), at = [0], cells: number[] = [], secs: number[] = [];
+    for (let g = 0; g < w.n; g++) if (w.a[g] <= w.b[g] && w.x[g] > 0 && w.z[g] > 0 && w.x[g] < SIDE && w.z[g] < SIDE) want[cell(g)] += many[g] * (1 - STANDING);
+    const spend = (c: number, s: number) => {
+      const k = cells.length - 1;
+      if (k >= at[at.length - 1] && cells[k] === c) secs[k] += s;
+      else cells.push(c), secs.push(s);
+    };
     doors.forEach((d, q) => {
-      d.rate = (share[q] * (1 - STANDING)) / (MEAN * HEADS);
-      if (d.rate > 1e-6 && this.inside(d.x, d.z)) this.own.push(q);
+      if (d.rate > 1e-6) for (let k = 0; k < TRIES; k++) {
+        const legs = this.way(q, Math.imul(this.seed ^ Math.imul(q, 0x9e3779b1), 0x5bd1e995) ^ (0x7fff0000 + k), PACE, -1e18, -1e18);
+        for (const l of legs ?? []) {
+          let g = l.g;
+          for (let i = 0; i < l.n; i++) spend(cell(g), 1 / PACE), (g = w.step(g, l.dir));
+          // (at a light as long as one waits there on the average)
+          if (l.link >= 0 && w.links[l.link].signal >= 0) spend(cell(g), 0.25 * RED);
+        }
+      }
+      at.push(cells.length);
     });
+    for (let round = 0; round < ROUNDS; round++) {
+      got.fill(0), over.fill(0), all.fill(0);
+      doors.forEach((d, q) => {
+        for (let k = at[q]; k < at[q + 1]; k++) got[cells[k]] += (d.rate * HEADS * secs[k]) / TRIES;
+      });
+      doors.forEach((d, q) => {
+        const e = Math.min(E - 1, Math.max(0, Math.floor(d.z / GROUP))) * E + Math.min(E - 1, Math.max(0, Math.floor(d.x / GROUP)));
+        for (let k = at[q]; k < at[q + 1]; k++) (over[e] += d.rate * secs[k] * Math.min(4, (want[cells[k]] + 0.02) / (got[cells[k]] + 0.02))), (all[e] += d.rate * secs[k]);
+      });
+      for (const d of doors) {
+        const e = Math.min(E - 1, Math.max(0, Math.floor(d.z / GROUP))) * E + Math.min(E - 1, Math.max(0, Math.floor(d.x / GROUP)));
+        if (all[e] > 0) d.rate *= over[e] / all[e];
+      }
+    }
   }
 
   /**
@@ -398,13 +450,17 @@ export class Region {
     p.v = Math.min(1.75, Math.max(0.8, v));
   }
 
+  /** Which way somebody goes who steps out of door `q` at `at` and walks `v` m/s; null when there is none, or when he is gone by `now` whatever it is. */
+  private way(q: number, key: number, v: number, at: number, now: number) {
+    const { g, station } = this.doors[q], on = this.on[g], sum = on + this.back[g], lights = roll(key, 0x78, 3), most = lights < NONE - 0.3 * station ? 0 : lights < ONCE ? 1 : 2, plan = v * (55 + 170 * roll(key, 0x78, 1));
+    if (!sum || at + (1.35 * (1.35 * plan + 60) + 60) / v + most * RED < now) return null;
+    return this.route(g, roll(key, 0x78, 2) * sum < on ? 1 : -1, plan, key, q, most);
+  }
   /** A party that steps out of door `q` at `at`; null when it finds no way or is gone by `now`. */
   private party(q: number, k: number, at: number, now: number, hour: string): Party | null {
-    const door = this.doors[q], key = Math.imul(this.seed ^ Math.imul(q, 0x9e3779b1), 0x5bd1e995) ^ k, g = door.g, p = new Party(this.ground.x0, this.ground.z0);
-    this.who(p, key, door.station, Math.min(1, this.many[g] * 3), hour);
-    const on = this.on[g], back = this.back[g], sum = on + back;
-    if (!sum) return null;
-    const plan = p.v * (55 + 170 * roll(key, 0x78, 1)), legs = this.route(g, roll(key, 0x78, 2) * sum < on ? 1 : -1, plan, key, q);
+    const door = this.doors[q], key = Math.imul(this.seed ^ Math.imul(q, 0x9e3779b1), 0x5bd1e995) ^ k, p = new Party(this.ground.x0, this.ground.z0);
+    this.who(p, key, door.station, Math.min(1, this.many[door.g] * 3), hour);
+    const legs = this.way(q, key, p.v, at, now);
     if (!legs) return null;
     (p.id = this.name(q, k)), (p.start = at);
     return this.lay(p, legs, door, null, now, hour) ? p : null;
@@ -430,7 +486,7 @@ export class Region {
     if (s.mode === MODE.talk) (p.heads = r(3) < 0.72 ? 2 : 3), (p.kinds = Array.from({ length: p.heads }, () => p.kinds[0]));
     else if (p.heads > 2) (p.heads = 2), (p.kinds.length = 2);
     // (after it on the way they came, or back)
-    const on = r(4) < 0.8 ? dir : -dir, legs = this.route(s.g, on, p.v * (30 + 110 * r(5)), key, from, 1);
+    const on = r(4) < 0.8 ? dir : -dir, legs = this.route(s.g, on, p.v * (30 + 110 * r(5)), key, from, r(7) < NONE ? 0 : 1);
     if (!legs) return null;
     legs.unshift({ g: this.doors[from].g, n: steps, dir, link: -1, back: false });
     (p.id = this.name(q, k)), (p.start = when[0]);
@@ -440,7 +496,7 @@ export class Region {
   /** the last door a route came to: how many legs, steps in the last one, the door */
   private readonly end = { legs: 0, n: 0, door: -1 };
   /** Dice along the strips: from a sample one way on until a door ends it, `plan` m from there or a little later. */
-  private route(g: number, dir: number, plan: number, key: number, not: number, most = 2): Leg[] | null {
+  private route(g: number, dir: number, plan: number, key: number, not: number, most: number): Leg[] | null {
     const { ways: w, end, on, back, restOn, restBack, doors } = this, legs: Leg[] = [{ g, n: 0, dir, link: -1, back: false }];
     const ox = w.x[g], oz = w.z[g];
     let c = 0, len = 0, since = 0, last = -1, lights = 0;
@@ -641,7 +697,7 @@ export class Region {
 
   /** Leads a way (`X`, `Z`: n places, `h` m apart) round what it comes too near to; false when it cannot be done, or when it goes over a garden or through a house. */
   private free(n: number, h: number, deep: number, on: Int16Array) {
-    const { ground } = this, a = Math.ceil((deep + 0.8) / h), b = n - 1 - a, turns = 5;
+    const { ground } = this, a = Math.ceil((deep + 0.5) / h), b = n - 1 - a, turns = 5;
     for (let turn = 0; turn <= turns; turn++) {
       let near = 0;
       for (let i = a; i <= b; i++) {

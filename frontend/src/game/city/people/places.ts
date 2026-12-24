@@ -9,13 +9,13 @@ import type { Ways } from './ways';
 /** x, z (m), how far round (m), how many more there (a square metre), and how much of a station's crowd it is (0 … 1) */
 type Spot = readonly [number, number, number, number, number];
 const SPOTS: readonly Spot[] = [
-  // Kabukichō: Central Road and the square before the big cinema, the lanes east of them
-  [-737, 590, 75, 0.085, 0], [-640, 600, 120, 0.05, 0],
+  // Kabukichō: Central Road and the square before the big cinema
+  [-737, 590, 75, 0.16, 0],
   // Shinjuku station: the square at the east exit, the east side, the south exit, the west side, the corner at Sanchōme
-  [-775, 895, 65, 0.08, 0.8], [-840, 1000, 80, 0.05, 1], [-900, 1275, 80, 0.07, 1], [-1015, 1000, 90, 0.04, 1], [-470, 965, 90, 0.045, 0.4], [-640, 905, 100, 0.03, 0.3],
-  [-880, -165, 70, 0.06, 0.8], [-1150, -105, 50, 0.03, 0.7], [-495, -1450, 80, 0.065, 1], [-900, 520, 70, 0.045, 0.8], [1815, 1590, 80, 0.035, 1], [3140, -215, 80, 0.035, 1], [-735, 1785, 60, 0.03, 1],
+  [-775, 895, 65, 0.1, 0.8], [-840, 1000, 80, 0.07, 1], [-900, 1275, 80, 0.09, 1], [-1015, 1000, 90, 0.05, 1], [-470, 965, 90, 0.05, 0.4], [-640, 905, 100, 0.06, 0.3],
+  [-880, -165, 70, 0.06, 0.8], [-1150, -105, 50, 0.03, 0.7], [-495, -1450, 80, 0.1, 1], [-900, 520, 70, 0.045, 0.8], [1815, 1590, 80, 0.035, 1], [3140, -215, 80, 0.035, 1], [-735, 1785, 60, 0.03, 1],
   // the towers in the west: lit, and hardly anybody between them
-  [-1560, 930, 330, 0.01, 0.2],
+  [-1560, 930, 330, 0.014, 0.2],
 ];
 /** what a station not named above adds round it */
 const STATION: readonly [number, number, number] = [55, 0.012, 0.8];
@@ -50,7 +50,7 @@ export class Places {
     for (let g = 0; g < n; g++) {
       if (a[g] > b[g]) continue;
       const c = Math.min(M - 1, Math.max(0, Math.floor(z[g] / G))) * M + Math.min(M - 1, Math.max(0, Math.floor(x[g] / G))), L = weight[c] ? sum[c] / weight[c] : 0.1, cls = street[g] < 0 ? ROAD.street : streets.roads.streets[street[g]].cls;
-      let d = 0.0015 + L * L * (0.012 + 0.03 * L * L);
+      let d = 0.0012 + L * L * (0.012 + 0.025 * L * L);
       // (the big streets are where one walks)
       d *= cls >= ROAD.secondary ? 2 : cls === ROAD.tertiary ? 1.5 : cls === ROAD.street ? 1 : 0.85;
       let st = 0;
