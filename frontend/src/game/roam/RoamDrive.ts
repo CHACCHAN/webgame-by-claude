@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { RoamBattle } from '../../api/roam';
 import type { AudioEngine } from '../audio/AudioEngine';
 import type { City } from '../city/City';
+import { STAND } from '../city/CityPhysics';
 import { KIND } from '../city/format';
 import type { LocalState } from '../net/NetLink';
 import { REACH, type RoamNet, type RoamPeer } from '../net/RoamNet';
@@ -262,7 +263,9 @@ export class RoamDrive {
       }
     } else at = this.berthHere(p.x, p.z, h);
     at ??= { x: p.x, z: p.z, heading: h };
-    const far = (q: { x: number; z: number }) => Math.hypot(q.x - p.x, q.z - p.z) > 150;
+    // (further off than that nobody knows yet whether a house stands there: through the dark, at the end of which it is
+    // asked again. In a battle no second is lost with that)
+    const far = (q: { x: number; z: number }) => Math.hypot(q.x - p.x, q.z - p.z) > (d ? 150 : STAND);
     // (no ground has come to there: rather where there was some last)
     if (!far(at) && this.bare(at) && this.memory.at) at = this.memory.at;
     if (far(at)) void this.cut(null, at);

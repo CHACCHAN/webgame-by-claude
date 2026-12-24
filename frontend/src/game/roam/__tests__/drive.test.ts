@@ -55,8 +55,9 @@ describe('back onto the road', () => {
       return roads;
     };
     const at = (width: number) => {
-      const { drive, placed } = start(300, 402, undefined, undefined, width, alleys());
+      const { drive, placed, run } = start(300, 402, undefined, undefined, width, alleys());
       drive.recover();
+      run(3);
       return placed.at(-1)!;
     };
     expect(Math.abs(at(1.6)[1] - 400)).toBeLessThan(1);
@@ -86,6 +87,18 @@ describe('back onto the road', () => {
     const shut = start(300, 402, undefined, undefined, undefined, undefined, () => true);
     shut.drive.recover();
     expect(Math.abs(shut.placed.at(-1)![1] - 400)).toBeLessThan(3);
+  });
+
+  it('asks for the houses again where they are not known yet from where the vehicle is', () => {
+    // (in the middle of a block, 100 m from every street; their walls stand within 70 m of the vehicle)
+    const front = (x: number, z: number) => Math.abs(z - 400) < 3 && x > 290 && x < 310;
+    const t: ReturnType<typeof start> = start(300, 497, undefined, undefined, 3.24, undefined, (x, z) => Math.hypot(x - t.sim.position.x, z - t.sim.position.z) < 70 && front(x, z));
+    t.drive.recover();
+    t.run(3);
+    const [x, z] = t.placed.at(-1)!;
+    expect(front(x, z)).toBe(false);
+    expect(Math.hypot(x - 300, z - 400)).toBeLessThan(40);
+    expect(t.drive.hud.fade).toBe(0);
   });
 
   it('goes through the dark once from a place far off, however often a vehicle on its roof asks for it', () => {

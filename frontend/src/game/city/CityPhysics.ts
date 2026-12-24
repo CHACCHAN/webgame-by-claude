@@ -26,8 +26,9 @@ const key = (x: number, z: number) => (Math.floor(x / TILE) + 4096) * 8192 + Mat
 const SAME = 0.4;
 /** a deck no more than this under the ground at a place is the surface there: they meet (m) */
 const LAPPED = 0.45;
-/** colliders stand within this of a vehicle (m), and go beyond that */
-const STAND = 70, GO = 150;
+/** the walls of the houses stand within this of a vehicle (m), and go beyond that */
+export const STAND = 70;
+const GO = 150;
 
 export class CityPhysics extends PhysicsWorld {
   override readonly wheelsOnly = true;
