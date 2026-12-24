@@ -261,6 +261,87 @@ def skin(f, lo, hi, step, keep=None):
     return P, N, T
 
 
+def split(p, g, snap=0.22, rounds=5):
+    """a skin (P, N, T) cut along the line g(P) = 0 → (the part where g < 0, the rest): the border between two colours or
+    of an opening is a clean line and not the mesh's zigzag. Corners close to the line move onto it (no slivers)."""
+    P, N, T = (a.copy() for a in p)
+    v = np.asarray(g(P), float)
+    for _ in range(2):
+        E = np.unique(np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), axis=1), axis=0)
+        a, b = E[:, 0], E[:, 1]
+        k = v[a] * v[b] < 0
+        a, b = a[k], b[k]
+        t = v[a] / (v[a] - v[b])
+        for i, j, s in ((a, b, t), (b, a, 1 - t)):
+            n = s < snap
+            o = np.argsort(-s[n])
+            i_, j_, s_ = i[n][o], j[n][o], s[n][o][:, None]
+            q, m = P[i_] + (P[j_] - P[i_]) * s_, N[i_] + (N[j_] - N[i_]) * s_
+            P[i_], N[i_], v[i_] = q, unit(m), 0.0
+    v[np.abs(v) < 1e-9] = 0.0
+    S = np.sign(v[T]).astype(int)
+    lo, hi = (S <= 0).all(1) & (S < 0).any(1), (S >= 0).all(1)
+    mix = ~(lo | hi)
+    A, B, new, key = [T[lo]], [T[hi]], [], {}
+    PP, NN, n0 = [P], [N], len(P)
+    if mix.any():
+        E = np.sort(np.concatenate([T[mix][:, [0, 1]], T[mix][:, [1, 2]], T[mix][:, [2, 0]]]), axis=1)
+        E = np.unique(E[v[E[:, 0]] * v[E[:, 1]] < 0], axis=0)
+        a, b = P[E[:, 0]].copy(), P[E[:, 1]].copy()
+        va, vb = v[E[:, 0]].copy(), v[E[:, 1]].copy()
+        q = a + (b - a) * (va / (va - vb))[:, None]
+        for _ in range(rounds):
+            w = np.asarray(g(q), float)
+            same = w * va > 0
+            a, va = np.where(same[:, None], q, a), np.where(same, w, va)
+            b, vb = np.where(same[:, None], b, q), np.where(same, vb, w)
+            d = va - vb
+            q = a + (b - a) * np.where(np.abs(d) > 1e-12, va / np.where(np.abs(d) > 1e-12, d, 1), 0.5)[:, None]
+        L = np.linalg.norm(P[E[:, 1]] - P[E[:, 0]], axis=1)
+        t = (np.linalg.norm(q - P[E[:, 0]], axis=1) / np.maximum(L, 1e-12))[:, None]
+        PP.append(q)
+        NN.append(unit(N[E[:, 0]] * (1 - t) + N[E[:, 1]] * t))
+        key = {(int(i), int(j)): n0 + k for k, (i, j) in enumerate(E)}
+        for tri in T[mix]:
+            s = [int(np.sign(v[c])) for c in tri]
+            low, high = [], []
+            for i in range(3):
+                j = (i + 1) % 3
+                if s[i] <= 0:
+                    low.append(int(tri[i]))
+                if s[i] >= 0:
+                    high.append(int(tri[i]))
+                if s[i] * s[j] < 0:
+                    m = key[tuple(sorted((int(tri[i]), int(tri[j]))))]
+                    low.append(m)
+                    high.append(m)
+            for poly, to in ((low, A), (high, B)):
+                for i in range(1, len(poly) - 1):
+                    to.append(np.array([[poly[0], poly[i], poly[i + 1]]]))
+    P, N = np.concatenate(PP), np.concatenate(NN)
+    out = []
+    for X_ in (A, B):
+        X_ = np.concatenate(X_)
+        u, inv = np.unique(X_, return_inverse=True)
+        out.append((P[u], N[u], inv.reshape(-1, 3)))
+    return out
+
+
+def parted(p, *looks):
+    """one skin in several looks: (key, g), …, (key, None) → [(key, part)]; each g takes from what the ones before it left"""
+    out = []
+    for k, g in looks:
+        if not len(p[2]):
+            break
+        if g is None:
+            out.append((k, p))
+            break
+        a, p = split(p, g)
+        if len(a[2]):
+            out.append((k, a))
+    return out
+
+
 def cast(soup, mat, f, lo, hi, step=0.004, node='body', group='', both=False, mirror=False, keep=None, uv=None, name=''):
     p = skin(f, lo, hi, step, keep)
     soup.add(mat, p, None if uv is None else uv(*p), node=node, group=group, both=both, mirror=mirror)

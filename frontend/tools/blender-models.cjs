@@ -75,9 +75,10 @@ const KINDS = {
     ids: [
       'hayabusa',
     ],
+    // (the cast and turned parts come from nets of 2–6 mm: they are thinned to what a metre's distance shows, 1 px = 0.6 mm; the rider's leathers come thinned)
     simplify: [
-      [/^(tyre|chain|letters|discs_edge)/, 0, 0], [/^(lamps|lamp_cover|dash|plate)/, 0.0002, 0.01, 9], [/^(screen|nose|flank|tank|seat|tail|guard|hump|panel)/, 0.00035, 0.02, 1.2],
-      [/^rider/, 0, 0], [/./, 0.00045, 0.006, 14],
+      [/^(tyre|letters|discs_edge|rider)/, 0, 0], [/^(lamps|lamp_cover|dash|plate)/, 0.0002, 0.01, 9], [/^(screen|nose|flank|tank|seat|tail|guard|hump|panel)/, 0.0004, 0.02, 1.6],
+      [/^(helmet|visor)/, 0.0004, 0.02, 4], [/^liner/, 0.0014, 0.006, 40], [/^(gloves|boots|shells)/, 0.0009, 0.006, 26], [/./, 0.0008, 0.006, 26],
     ],
   },
   // (a prop's script bakes each of its textures at the size it should have, 2048 px at most: ../tools/blender/props/prop_bake.py)
@@ -433,7 +434,9 @@ async function optimise(raw, out, id) {
       // (a nature script renders its sheet from what it has just built: in the same run)
       const sheet = kind.textures && renderDir !== null ? ['--render', path.resolve(renderDir || path.join(os.tmpdir(), `${id}-render`))] : [];
       const cached = kind.script && process.env.PARTS ? ['--parts', process.env.PARTS, ...(process.env.ONLY ? ['--only', process.env.ONLY] : [])] : [];
-      const log = build(script, [...cached, ...(variant ? ['--variant', variant] : []), '--out', kind.outDir ? tmp : raw, ...sheet]).toString();
+      // (RAW=<file>: a GLB one's own run of the script has written; only what comes after Blender)
+      if (process.env.RAW) fs.copyFileSync(process.env.RAW, raw);
+      const log = process.env.RAW ? '' : build(script, [...cached, ...(variant ? ['--variant', variant] : []), '--out', kind.outDir ? tmp : raw, ...sheet]).toString();
       for (const line of log.split('\n')) if (/^(TRIS|MATERIALS|PROP|NATURE|SHEET)/.test(line)) console.log(`  ${line}`);
       const out = path.join(kind.out, `${name}${kind.suffix ?? ''}.glb`);
       fs.mkdirSync(kind.out, { recursive: true });

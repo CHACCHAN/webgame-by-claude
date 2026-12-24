@@ -27,6 +27,7 @@ import panelkit as pk
 
 LIVE = {'paint', 'livery_silver', 'glass', 'lamp_cover', 'headlight', 'taillight', 'tire', 'plate'}
 PAINTS = ('paint', 'livery_silver')
+EXTRA = ('NS', 'chart')                                                         # what the rider's suit needs beside its mesh (rider_next.py)
 # plain materials of the atlas beside the cars': colour, roughness, metalness
 LOOKS = {
     'wheel': ('#1d1e20', 0.36, 0.55), 'wheel_lip': ('#a7abaf', 0.24, 0.95), 'carrier': ('#b59554', 0.40, 0.75), 'disc_edge': ('#6c6e70', 0.42, 0.9), 'bobbin': ('#c3c6c9', 0.26, 1.0),
@@ -47,7 +48,7 @@ class Bike:
     name, colours {paint: …, livery_silver: …}, front (running.Front with .head), rear (the rear wheel's centre), parts {name:
     function(soup)}, looks {material: (colour, roughness, metalness)}, pictures(atlas), lamps() → (headlight, taillight) images,
     tyres = [(running.Tyre, front?, [(word, from, to)…])…], plate = the plate's picture, materials(m, material): its own live
-    ones, live = their names, lettering() → `nextkit.lettered(…)` for the paint, rider(…): adds the rider.
+    ones, live = their names, lettering() → `nextkit.lettered(…)` for the paint, rider: `rider_next.Rider` (its parts, looks and materials join the bike's).
     """
 
     def __init__(self, name, colours, front, rear, parts, lamps, tyres, looks=None, pictures=None, plate=None, live=(), materials=None, lettering=None, rider=None, tyre_shade=0.38, paint=(0.24, 0.45)):
@@ -55,6 +56,8 @@ class Bike:
         self.looks, self.pictures, self.live, self.materials, self.lettering, self.rider = looks or {}, pictures, set(live), materials, lettering, rider
         self.plate = plate or os.path.join(os.path.dirname(HERE), 'textures', name, 'plate.png')
         self.tyre_shade, self.finish = tyre_shade, paint
+        if rider:
+            self.parts, self.looks, self.live = {**parts, **rider.parts()}, {**rider.looks(), **self.looks}, self.live | rider.live
 
 
 def image_material(name, colour, orm=None, normal=None, rough=0.6, metal=0.0, coat=0.0, strength=1.0, tint='#ffffff'):
@@ -140,12 +143,16 @@ def materials(bike):
     m['tire'] = image_material('tire', CC.new_image('bike_tyre_base', c), CC.new_image('bike_tyre_orm', o, False), CC.new_image('bike_tyre_nrm', n, False), 0.8)
     if bike.materials:
         bike.materials(m, NK.material)
+    if bike.rider:
+        bike.rider.materials(m, NK.material)
     return m
 
 
 def make_soup(bike, only=None, cache=None):
     """every part; cache: a folder that keeps them (<part>.npz), `only` then names those to be made anew"""
     soup = pk.Soup()
+    if cache:
+        os.makedirs(cache, exist_ok=True)
     for name, make in bike.parts.items():
         kept = cache and os.path.join(cache, name + '.npz')
         if kept and only and name not in only and os.path.exists(kept):
@@ -157,7 +164,6 @@ def make_soup(bike, only=None, cache=None):
         make(part)
         print('TRIS', name, part.tris(), '%.1f s' % (time.time() - t), flush=True)
         if kept:
-            os.makedirs(cache, exist_ok=True)
             write(part.items, kept)
         soup.items += part.items
     return soup
@@ -167,7 +173,7 @@ def read(path):
     d, items, k = np.load(path), [], 0
     while f'{k}_P' in d:
         mat, nd, group = (str(v) for v in d[f'{k}_m'])
-        items.append(dict(mat=mat, node=nd, group=group, P=d[f'{k}_P'], N=d[f'{k}_N'], T=d[f'{k}_T'], uv=d[f'{k}_uv'] if f'{k}_uv' in d else None))
+        items.append(dict(mat=mat, node=nd, group=group, P=d[f'{k}_P'], N=d[f'{k}_N'], T=d[f'{k}_T'], uv=d[f'{k}_uv'] if f'{k}_uv' in d else None, **{x: d[f'{k}_{x}'] for x in EXTRA if f'{k}_{x}' in d}))
         k += 1
     return items
 
@@ -178,12 +184,15 @@ def write(items, path):
         o.update({f'{k}_P': i['P'], f'{k}_N': i['N'], f'{k}_T': i['T'], f'{k}_m': np.array([i['mat'], i['node'], i['group']])})
         if i['uv'] is not None:
             o[f'{k}_uv'] = i['uv']
+        o.update({f'{k}_{x}': i[x] for x in EXTRA if x in i})
     np.savez(path, **o)
 
 
 def build(bike, only=None, cache=None, shade=True):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     t0 = time.time()
+    if bike.rider:
+        bike.rider.cache = cache
     soup = make_soup(bike, only, cache)
     live = LIVE | bike.live
     mats = materials(bike)
@@ -194,8 +203,7 @@ def build(bike, only=None, cache=None, shade=True):
         bike.pictures(trim)
     known = {**CC.SWATCHES, **NK.LOOKS, **LOOKS, **bike.looks}
     nodes = nodes_of(bike)
-    if bike.rider:
-        nodes['rider'] = node('rider', nodes['body'])
+    nodes['rider'] = node('rider', nodes['body'])
     F = bike.front
     for it in soup.items:
         if it['node'] == 'steer':
@@ -211,26 +219,76 @@ def build(bike, only=None, cache=None, shade=True):
     bpy.context.view_layer.update()
     print('TRIS total', soup.tris(), 'in', len(made), 'meshes', '%.0f s' % (time.time() - t0), flush=True)
     if shade:
-        k = shade_all(made, bike.tyre_shade)
+        k, bvh = shade_all(made, bike.tyre_shade, bike.live)
         if bike.lettering:
             pk.tone(bike.seams, k)
         print('shaded', '%.0f s' % (time.time() - t0), flush=True)
-    if bike.rider:
-        bike.rider(nodes['rider'], made)
-        print('rider', '%.0f s' % (time.time() - t0), flush=True)
+        if bike.rider:
+            bike.rider.shaded(soup, bvh)
+            print('rider', '%.0f s' % (time.time() - t0), flush=True)
     return nodes['root'], mats, made
 
 
-def shade_all(made, low=0.38):
+def shade_all(made, low, live):
     clear = ('glass', 'lamp_cover')
-    dark = PAINTS + clear + ('plate', 'headlight', 'taillight', 'tire')
+    skip = set(PAINTS + clear + ('plate', 'headlight', 'taillight', 'tire')) | live
     bvh = pk.tree([o for (n, k, g), o in made.items() if k not in clear], skip=clear)
-    share = pk.shade_paint([o for (n, k, g), o in made.items() if k in PAINTS], bvh) if any(k in PAINTS for n, k, g in made) else 1.0
-    for (n, k, g), o in made.items():
-        if k in dark or g == 'letters' or k.startswith('logo'):
-            continue
-        pk.shade_parts([o], lambda o: (bvh, low if n.startswith(('wheel', 'spin')) else 0.14), rays=20)
-    return share
+    share = pk.shade_paint([o for (n, k, g), o in made.items() if k in PAINTS], bvh, rays=28) if any(k in PAINTS for n, k, g in made) else 1.0
+    parts = [(n, o) for (n, k, g), o in made.items() if k not in skip and g != 'letters']
+    shade_dense([(o, low if n.startswith(('wheel', 'spin')) else 0.14) for n, o in parts], bvh)
+    return share, bvh
+
+
+def shade_dense(objects, bvh, cell=0.009, power=0.9, rays=20):
+    """
+    `panelkit.shade_parts` for nets far denser than the light on them changes: the sky's share is measured at one corner a cell
+    and direction (the six sides of a cube) and mixed between them, trilinear in space, by the square of the normal in direction.
+    """
+    PN = [pk.mesh_arrays(o)[:2] for o, _ in objects]
+    if not PN:
+        return
+    P, N = np.concatenate([p for p, n in PN]), np.concatenate([n for p, n in PN])
+    ax = np.abs(N).argmax(1)
+    side = ax * 2 + (N[np.arange(len(N)), ax] < 0)
+    code = lambda q, d: ((((q[:, 0] + 512) * 1024 + q[:, 1] + 512) * 1024 + q[:, 2] + 512) * 6 + d)
+    _, first = np.unique(code(np.floor(P / cell * 2).astype(np.int64), side), return_index=True)
+    S = pk.sky_share(bvh, P[first], N[first], rays, 0.55, 0.004)
+    print('SHADE %d corners from %d places' % (len(P), len(first)), flush=True)
+
+    def corners(P, N):
+        g = P / cell - 0.5
+        q = np.floor(g).astype(np.int64)
+        f = g - q
+        for k in range(8):
+            o = np.array([k & 1, (k >> 1) & 1, k >> 2])
+            w = np.where(o, f, 1 - f).prod(1)
+            for a in range(3):
+                yield code(q + o, a * 2 + (N[:, a] < 0)), w * N[:, a] ** 2
+
+    keys, val, wgt = [], [], []
+    for k, w in corners(P[first], N[first]):
+        keys.append(k); val.append(w * S); wgt.append(w)
+    keys, inv = np.unique(np.concatenate(keys), return_inverse=True)
+    V, W = np.bincount(inv, np.concatenate(val)), np.bincount(inv, np.concatenate(wgt))
+    s, t = np.zeros(len(P)), np.zeros(len(P))
+    for k, w in corners(P, N):
+        i = np.minimum(np.searchsorted(keys, k), len(keys) - 1)
+        ok = keys[i] == k
+        w = np.where(ok, w * np.minimum(W[i] * 4, 1), 0)
+        s += w * V[i] / np.maximum(W[i], 1e-9)
+        t += w
+    s = np.where(t > 1e-6, s / np.maximum(t, 1e-9), 1.0)
+    b = 0
+    for (o, low), (p, _) in zip(objects, PN):
+        c = np.ones((len(p), 4), np.float32)
+        c[:, :3] = (low + (1 - low) * np.clip(s[b:b + len(p)], 0, 1) ** power)[:, None]
+        b += len(p)
+        me = o.data
+        at = me.color_attributes.get('Col') or me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
+        at.data.foreach_set('color', c.ravel())
+        me.color_attributes.active_color = at
+        me.color_attributes.render_color_index = me.color_attributes.find('Col')
+        me.update()
 
 
 def main(bike):
