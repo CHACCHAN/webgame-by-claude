@@ -34,6 +34,13 @@ const LAMP_RADIUS = 15;
 const LAMP_SPREAD = 1.5;
 /** a lamp's light in the air against the pooled light's on surfaces (the lamp heads throw most of theirs at the road) */
 const LAMP_GAIN = 0.4;
+/**
+ * That gain makes a halo that is seen from afar: five times what so thin a haze gives back (1 / 4π of the lamp's light).
+ * From inside the lit air it lay over the whole picture as a grey veil, and in rain the picture turned pale at every
+ * lamp that was passed. So a lamp's glow comes down on the way to it, `from` one distance from the camera `to` another
+ * (m), to the `share` that the air really gives; from farther away the halo is what it was.
+ */
+const LAMP_NEAR = { from: 40, to: 8, share: 1 / (4 * Math.PI) / LAMP_GAIN };
 /** steps along the view ray per headlight cone */
 const STEPS = 6;
 /**
@@ -84,6 +91,8 @@ export const volume = {
   spots: [] as VolumeSpot[],
   /** the cones' light in the air against their light on surfaces (a probe can change it) */
   spotGain: SPOT_GAIN,
+  /** how a lamp's glow comes down near the camera (share 1 = it does not, for a pair) */
+  lampNear: { ...LAMP_NEAR },
   /** where this pass does not run: the cars' beam cones are drawn (not in a photograph: from the side they are grey sheets) */
   cones: true,
 };
@@ -126,12 +135,12 @@ export function updateVolume(camera: THREE.PerspectiveCamera) {
     _near.sort((a, b) => a.d - b.d);
   }
   lampCount.value = Math.min(_near.length, LAMPS);
-  const edge = _near.length > LAMPS ? Math.sqrt(_near[LAMPS].d) : LAMP_REACH;
+  const edge = _near.length > LAMPS ? Math.sqrt(_near[LAMPS].d) : LAMP_REACH, near = volume.lampNear;
   for (let k = 0; k < lampCount.value; k++) {
-    const lamp = volume.lamps[_near[k].i];
+    const lamp = volume.lamps[_near[k].i], d = Math.sqrt(_near[k].d);
     toScreenSpace(_v.copy(lamp.position).applyMatrix4(view));
-    const fade = 1 - THREE.MathUtils.smoothstep(Math.sqrt(_near[k].d), edge * 0.67, edge);
-    lampAt[k].set(_v.x, _v.y, _v.z, fade * volume.lampIntensity * LAMP_GAIN * airDensity(lamp.position.y) * transmission(Math.sqrt(_near[k].d), (lamp.position.y + camera.position.y) * 0.5));
+    const fade = (1 - THREE.MathUtils.smoothstep(d, edge * 0.67, edge)) * THREE.MathUtils.lerp(near.share, 1, THREE.MathUtils.smoothstep(d, near.to, near.from));
+    lampAt[k].set(_v.x, _v.y, _v.z, fade * volume.lampIntensity * LAMP_GAIN * airDensity(lamp.position.y) * transmission(d, (lamp.position.y + camera.position.y) * 0.5));
     lampColour[k].set(lamp.color.r, lamp.color.g, lamp.color.b, 0);
   }
   spotCount.value = volume.density > 0 ? Math.min(volume.spots.length, SPOTS) : 0;

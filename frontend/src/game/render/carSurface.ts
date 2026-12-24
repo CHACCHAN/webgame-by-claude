@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, TempNode, type NodeBuilder } from 'three/webgpu';
 import { Fn, If, cameraViewMatrix, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, select, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import { LAND, groundLight, type Preset } from './Environment';
-import { cityOpen } from './cityLight';
+import { cityFronts, cityOpen } from './cityLight';
 import { LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type FieldLamp, type LampField } from './lampField';
-import { lampPool } from './lampFieldNode';
+import { LAMP_GLINT, lampPool } from './lampFieldNode';
 import { wetness } from './weather';
 import { reflectLandscape } from './landscape';
 import { coatLobe } from './coatLobe';
@@ -285,7 +285,8 @@ class SurroundingsNode extends TempNode {
       const hills = reflectLandscape(positionWorld, dir, level.mul(level).mul(2).add(0.012), sky.ground.mul(LAND), REFLECTION_TAPS);
       const amount = smoothstep(-0.035, 0.055, dir.y);
       const image: N = source.mul(hills.a.mul(amount).oneMinus()).add(hills.rgb.mul(amount));
-      return reflectBarriers(positionWorld, dir, level, image);
+      // (the shops and signs of the free mode's town; on a course nothing)
+      return reflectBarriers(positionWorld, dir, level, image).add(cityFronts(positionWorld, dir));
     };
     return Fn(() => {
       const dir: N = uv.toVar();
@@ -523,5 +524,8 @@ export function glassMaterial(params: THREE.MeshPhysicalMaterialParameters): THR
   mat.opacityNode = paneOpacity();
   // (the whole mirror image of the surroundings, not only the lamps: `SurroundingsNode.setup`)
   mat.userData.carGlass = true;
+  // Under the coat the pane still has the lamps' point highlights: where a curved side window met one, a white ball
+  // with a halo over half the car. Its image stops growing where it does in a house's window.
+  mat.userData.lampGlint = LAMP_GLINT;
   return mirroring(mat) as unknown as THREE.MeshPhysicalMaterial;
 }

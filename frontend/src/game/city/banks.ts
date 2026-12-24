@@ -1,9 +1,10 @@
 // What keeps a vehicle out of the rivers: 神田川 and 妙正寺川 run in channels of concrete some five metres under the streets
 // beside them, and along the top of those walls stands a low kerb with railings on it (DOM-free: the city's workers).
-// The ponds of the parks lie half a metre under their banks and have none.
+// The ponds of the parks lie half a metre under their banks and have none. The same stands where a street runs along the
+// top of a wall over a yard or a railway's cutting, unless a house stands right there.
 import { railings } from './bridges';
 import type { Floors } from './floors';
-import { KIND } from './format';
+import { KIND, TILE, fill, type Building } from './format';
 import type { Mesh2 } from './ground';
 import { STUFF, paint, type Solids } from './mesh';
 import { mitred, rims, runs, sweep, type Rim, type Section } from './rims';
@@ -30,16 +31,35 @@ export interface BankOut {
 
 /** what a bank may be of: all that is ground and not a railway's bed (that has its own fence) */
 const none = new Set<number>([KIND.water, KIND.void, KIND.air, KIND.ballast]);
+/** a street's ground, and what it may have to be fenced off from: no other street, nor what is open to another floor (the top of a wall between two streets is one of those) */
+const street = (k: number) => k <= KIND.island, below = (k: number) => !street(k) && k !== KIND.water && k !== KIND.void && k !== KIND.air && k !== KIND.wall;
+/** no railings where a house stands so near beyond the edge (m); cells of that along a tile's side (m each) */
+const HOUSE = 1.1, CELL = 0.5, CELLS = TILE / CELL;
 
-/** the railings along the banks of a tile's rivers; `floors`: what passes over them */
-export function addBanks(o: BankOut, m: Mesh2, floors: Floors) {
-  if (!m.kind.includes(KIND.water)) return;
-  for (const rim of rims(m, (k) => !none.has(k), (k) => k === KIND.water)) {
+/** the railings along the banks of a tile's rivers and along its streets over walls; `floors`: what passes over them */
+export function addBanks(o: BankOut, m: Mesh2, floors: Floors, houses: readonly Pick<Building, 'ring' | 'build'>[] = []) {
+  let taken: Uint8Array | null = null;
+  const built = (x: number, z: number) => {
+    if (!taken) {
+      taken = new Uint8Array(CELLS * CELLS);
+      for (const b of houses) if (b.build !== 3) fill(b.ring, CELL, CELLS, CELLS, (i, j) => (taken![j * CELLS + i] = 1), 0.01);
+    }
+    return taken[Math.min(CELLS - 1, Math.max(0, Math.floor(z / CELL))) * CELLS + Math.min(CELLS - 1, Math.max(0, Math.floor(x / CELL)))] === 1;
+  };
+  if (m.kind.includes(KIND.water)) along(o, rims(m, (k) => !none.has(k), (k) => k === KIND.water), floors, () => false);
+  // (half a metre and a metre behind the edge: a wall that stands on the lower ground holds whoever comes)
+  along(o, rims(m, street, below), floors, (x, z, nx, nz) => built(x + nx * HOUSE * 0.5, z + nz * HOUSE * 0.5) || built(x + nx * HOUSE, z + nz * HOUSE));
+}
+
+function along(o: BankOut, edges: readonly Rim[], floors: Floors, closed: (x: number, z: number, nx: number, nz: number) => boolean) {
+  for (const rim of edges) {
+    if (!rim.low!.some((v, i) => rim.y[i] - v >= DROP)) continue;
     const r = dense(rim), n = r.x.length, low = r.low!;
     const free = (i: number) => {
       const j = (i + 1) % n;
       if (Math.max(r.y[i] - low[i], r.y[j] - low[j]) < DROP) return false;
       const dx = r.x[j] - r.x[i], dz = r.z[j] - r.z[i], L = Math.hypot(dx, dz) || 1, x = (r.x[i] + r.x[j]) / 2, z = (r.z[i] + r.z[j]) / 2, y = (r.y[i] + r.y[j]) / 2;
+      if (closed(x, z, -dz / L, dx / L)) return false;
       for (const s of [-BESIDE, BESIDE]) for (const v of floors.at(x + (dz / L) * s, z - (dx / L) * s)) if (v > y - UNDER && v < y + OVER) return false;
       return true;
     };

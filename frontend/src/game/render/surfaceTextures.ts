@@ -105,8 +105,11 @@ async function loadPictures(names: SurfaceName[], size: number) {
     const src = asset(`/textures/${dir}${n}.webp`);
     // The plain wall's canvas needs an image element even when the layered materials use bitmaps.
     const picture = bitmaps && n !== 'concrete_albedo' ? await asBitmap(src) : await asImage(src);
-    if (picture) images.set(n, picture);
-    else console.warn(`surface texture ${n} unavailable, using procedural fallback`);
+    if (!picture) return console.warn(`surface texture ${n} unavailable, using procedural fallback`);
+    images.set(n, picture);
+    // (the town takes its layers without asking whether they came: one made blank then gets its picture now)
+    const blank = textures.get(n);
+    if (blank && !blank.image) Object.assign(blank, { image: picture, flipY: !isBitmap(picture), needsUpdate: true });
   }));
 }
 

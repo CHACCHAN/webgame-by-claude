@@ -16,7 +16,7 @@ import { Vector3 } from 'three';
 import { buildNear, latticeAt } from '../../src/game/city/build';
 import { CityPhysics } from '../../src/game/city/CityPhysics';
 import type { CityStream, Near } from '../../src/game/city/CityStream';
-import { PER, SHEET, TILE, decodeRoads, decodeSheet, type Roads, type Sheet } from '../../src/game/city/format';
+import { KIND, PER, SHEET, TILE, decodeRoads, decodeSheet, type Roads, type Sheet } from '../../src/game/city/format';
 import { SHINJUKU } from '../../src/game/city/shinjuku';
 import { Track } from '../../src/game/track/Track';
 import { CAR_SPECS, type CarId } from '../../src/game/vehicle/carSpecs';
@@ -324,6 +324,14 @@ function drive(id: CarId, way: Spot[]): Drive {
   // (what lies round the start, before it is asked how high the road is there)
   const ready = (p: { x: number; z: number }) => (tiles.round(p.x, p.z), physics.round([p as Vector3]), physics.round([p as Vector3]));
   ready({ x: way[2][0], z: way[2][1] });
+  /** is there room for its wheels on both sides of a place on the way: no water, no edge of a deck? */
+  const firm = (i: number) => {
+    const [x, z, y] = way[i], a = heading(i), half = CAR_SPECS[id].size.width / 2 + 0.3;
+    return [-half, half].every((o) => {
+      const px = x + Math.cos(a) * o, pz = z - Math.sin(a) * o;
+      return y === null ? physics.kindAt(px, pz) !== KIND.water : Math.abs((physics.surface(px, pz, y + 1) ?? -99) - y) < 1;
+    });
+  };
   /** where the road lies there: on the ground, or as high as the street does */
   const road = ([x, z, y]: Spot) => (y === null ? physics.heightAt(x, z) : physics.surface(x, z, y + 1)) ?? y ?? 0;
   const sim = new VehicleSim(physics, spec, new Vector3(way[2][0], road(way[2]), way[2][1]), heading(2)), v = pace(spec.train || spec.tank ? 2.2 : 4.5), input = emptyInput();
@@ -375,6 +383,8 @@ function drive(id: CarId, way: Spot[]): Drive {
     if (slow > 4 || off > 14 || sim.isFlipped) {
       hung.push(`${where()}${p.x.toFixed(0)},${p.z.toFixed(0)}${sim.isFlipped ? ' on its roof' : off > 14 ? ' off the way' : ''}`);
       (slow = 0), (at = Math.min(way.length - 5, at + 12));
+      // (a bend cut over the water beside a bridge, or over its parapet, is no place to put it down: it needs its width and its length there)
+      while (at < way.length - 5 && ![-3, 0, 3].every((k) => firm(Math.max(0, at + k)))) at++;
       ready({ x: way[at][0], z: way[at][1] });
       sim.reset(new Vector3(way[at][0], road(way[at]), way[at][1]), heading(at), 0);
       last.set(0, 0, 0);

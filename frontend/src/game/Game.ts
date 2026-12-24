@@ -17,7 +17,7 @@ import { CarVisual, TAIL_LAMP } from './render/CarVisual';
 import { jetLightSources } from './render/jetGround';
 import { REAR_LIGHT, rearLightSources } from './render/rearGround';
 import { clearing } from './render/instancing';
-import { canopyFace, loadVegetation, SHADOW_LAYER, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
+import { canopyFace, loadVegetation, rockLight, SHADOW_LAYER, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
 import { BLOOM, LENS } from './render/lens';
 import { occlusionStrength } from './render/ambientOcclusion';
 import { COVER_SETS, loadedSpecies, vegetationFiles } from './render/vegetationPlanting';
@@ -355,6 +355,8 @@ export class Game {
   readonly skyUniforms = SKY;
   /** how far the far trees' light leans towards the side the viewer sees (`render/vegetation.ts` `canopyFace`): live, for a probe */
   readonly canopyFace = canopyFace;
+  /** how light the rocks are against their map, buried foot and free top: live, for a probe */
+  readonly rockLight = rockLight;
   /** what the camera leaves on the picture (`render/lens.ts` `LENS`: lateral colour, vignette, grain, dither): live, for a probe */
   readonly lens = LENS;
   /** the bloom's uniforms (`render/lens.ts` `BLOOM`): live, for a probe */
@@ -1145,9 +1147,10 @@ export class Game {
     volume.lampIntensity = LAMP_CANDELA * this.env.preset.lampsOn;
     illuminateMist(this.lights.key, this.scenery.shades?.sun ?? null);
     this.lights.farShade.show(this.scenery.shades?.[tod === 'dawn' ? 'sun' : 'moon'] ?? null);
-    // Under closed cloud nothing throws a sharp shadow: the sun's / moon's shadow map is not read (first) and not
-    // drawn (then); back under a clear sky it is drawn before it is read again.
-    const clear = 1 - this.env.preset.overcast;
+    // Under closed cloud, and where a town's light leaves nothing of the moon's (Shinjuku), nothing throws a sharp
+    // shadow: the sun's / moon's shadow map is not read (first) and not drawn (then); back under a clear sky it is
+    // drawn before it is read again.
+    const clear = this.env.preset.keyIntensity > 0 ? 1 - this.env.preset.overcast : 0;
     const keyMap = this.lights.key.shadow;
     keyShadow.map = clear;
     if (clear > 0 && !keyMap.autoUpdate) keyMap.needsUpdate = true;
@@ -2196,7 +2199,8 @@ export class Game {
     const visual = own?.visual ?? (this.phase === 'garage' ? this.garageCar : this.replay?.cars[0]?.visual);
     reflectVehicles(visual?.root ?? null, this.drawnVehicles);
     this.lights.shown.on = !!visual;
-    if (!visual) return followProbe(null);
+    // (the waiting room: from the middle of its line-up, or the vehicles went on mirroring what the last one had round it)
+    if (!visual) return followProbe(this.lobby ? this.lobbyView.focus : null);
     // (the ground under its wheels, and about the middle of its body over it)
     _v.copy(visual.root.position).addScaledVector(_f.set(0, 1, 0).applyQuaternion(visual.root.quaternion), -visual.rideHeight);
     this.lights.shown.at.copy(_v);

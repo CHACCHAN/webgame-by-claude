@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { CityLamps } from '../city/lamps';
 import type { CityStream } from '../city/CityStream';
 import { SIGHT, SIGHT_BYTES } from '../city/light';
-import { FIELD_LAMPS, LAMP_REACH, TOWN_LAMPS, TOWN_SIZE, lampOnGround, type LampField } from '../render/lampField';
+import { INDOORS } from '../city/tunnels';
+import { FIELD_LAMPS, LAMP_REACH, TOWN_LAMPS, TOWN_SIZE, UNDER_LAMPS, lampOnGround, type LampField } from '../render/lampField';
 import { CELLS_ROW, FIELD_TABLE, TABLE_ROW } from '../render/lightAtlas';
 
 const ROW = 768;
@@ -12,11 +13,13 @@ interface Lamp {
   z: number;
   level: number;
   high: number;
+  /** hangs in a tunnel */
+  hall?: boolean;
 }
 /** what the shader is told of these lamps when somebody stands at the middle of the place */
 function field(lamps: Lamp[], way: [number, number][] = [[0, 0]], most?: number, share?: number) {
   const data = new Uint8Array(ROW * (TABLE_ROW + 4) * 4), frame = { x0: 0, z0: 0 }, shown = { calls: 0, early: 0 };
-  const near = { key: 't', x: 0, z: 0, data: { lamps: Float32Array.from(lamps.flatMap((l) => [l.x, l.high, l.z, 1, l.level, l.high])), sights: new Uint8Array(lamps.length * SIGHT_BYTES).fill(255), depths: null } };
+  const near = { key: 't', x: 0, z: 0, data: { lamps: Float32Array.from(lamps.flatMap((l) => [l.x, l.high, l.z, l.hall ? INDOORS : 1, l.level, l.high])), sights: new Uint8Array(lamps.length * SIGHT_BYTES).fill(255), depths: null } };
   const city = new CityLamps({ near: new Map([['t', near]]) } as unknown as CityStream, most);
   city.reset();
   const to = { atlas: { data, lampShadows: false, patch: () => {} }, adopt: (_: unknown, l: { x0: number; z0: number }) => Object.assign(frame, l) } as unknown as LampField;
@@ -32,10 +35,11 @@ function field(lamps: Lamp[], way: [number, number][] = [[0, 0]], most?: number,
     return { ...lamps.reduce((a, l) => (Math.hypot(l.x - x, l.z - z) < Math.hypot(a.x - x, a.z - z) ? l : a)), x, z, level: data[b + 3] / 255 };
   };
   const cell = (i: number, j: number) => {
-    // (as the shader reads it: four in the cell's texel, four in the one `TOWN_SIZE` columns further on)
-    const o = 4 * ((CELLS_ROW + j - frame.z0 / SIGHT) * ROW + i - frame.x0 / SIGHT), on = o + 4 * TOWN_SIZE;
-    const ids = [...data.subarray(o, o + FIELD_LAMPS), ...data.subarray(on, on + FIELD_LAMPS)], n = ids.indexOf(0);
-    if (n >= 0) expect(ids.slice(n).some(Boolean), 'a gap ends the shader\'s walk').toBe(false);
+    // (as the shader reads it: four in the cell's texel, four in the one `TOWN_SIZE` columns further on, four in a third)
+    const o = 4 * ((CELLS_ROW + j - frame.z0 / SIGHT) * ROW + i - frame.x0 / SIGHT);
+    const ids = [0, 1, 2].flatMap((t) => [...data.subarray(o + 4 * TOWN_SIZE * t, o + 4 * TOWN_SIZE * t + FIELD_LAMPS)]), n = ids.indexOf(0) < 0 ? ids.length : ids.indexOf(0);
+    expect(n).toBeLessThanOrEqual(TOWN_LAMPS + UNDER_LAMPS);
+    expect(ids.slice(n).some(Boolean), 'a gap ends the shader\'s walk').toBe(false);
     return ids.filter(Boolean).map(of);
   };
   return { cell, data, shown };
@@ -80,7 +84,23 @@ describe('the lamps round the player', () => {
     for (let j = -12; j < 12; j++) for (let i = -12; i < 12; i++) expect(cell(i, j).map((l) => l.x)).toEqual(whole(i, j).slice(0, FIELD_LAMPS).map((l) => l.x));
   });
 
+  // a tunnel of three lanes that run into one another, a lamp every 13 m over each: ten of them reach into a cell
+  const hall: Lamp[] = [-1, 0, 1].flatMap((b) => Array.from({ length: 13 }, (_, i) => ({ x: (i - 6) * 13 + 4 * b, z: 7 * b, level: 0.42, high: 7, hall: true })));
+
+  it.each([[TOWN_LAMPS, 0.9], [FIELD_LAMPS, 0.68]])('a street over a tunnel keeps its lamps, and the tunnel its own (%d a cell)', (most, least) => {
+    const { cell } = field([...hall, ...junction], undefined, most), alone = field(junction, undefined, most).cell;
+    for (let j = -3; j < 3; j++) for (let i = -20; i < 20; i++) {
+      const x = (i + 0.5) * SIGHT, z = (j + 0.5) * SIGHT, list = cell(i, j), all = (of: Lamp[]) => light(of, x, z);
+      // (of the street's own the weakest at most have gone)
+      expect(all(list.filter((l) => !l.hall)), `${x} ${z}`).toBeGreaterThanOrEqual((most === TOWN_LAMPS ? 0.97 : 1) * all(alone(i, j)) - 1e-9);
+      expect(all(list.filter((l) => l.hall)), `${x} ${z}`).toBeGreaterThan(least * all(hall));
+    }
+  });
+
   it('nothing of the place left behind stays in the grid', () => {
+    const tunnel = field([...hall, ...junction], [[0, 0], [400, 0], [800, 0]]);
+    for (let j = 0; j < 128; j++) for (let i = 72; i < 328; i++) expect(tunnel.cell(i, j - 64)).toHaveLength(0);
+
     const there = field(junction, [[-160, 40], [-100, 0], [0, 0]]), here = field(junction);
     for (let j = -64; j < 64; j++) for (let i = -64; i < 64; i++) {
       const p = there.cell(i, j), q = here.cell(i, j), x = (i + 0.5) * SIGHT, z = (j + 0.5) * SIGHT;

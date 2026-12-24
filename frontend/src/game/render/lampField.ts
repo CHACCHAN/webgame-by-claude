@@ -57,6 +57,11 @@ export const FIELD_LAMPS = 4;
  * side.
  */
 export const TOWN_LAMPS = 8, TOWN_SIZE = 256;
+/**
+ * Where a road runs under a street the two share their cells: so many lamps more go into the list there, in a third
+ * texel. (Sharing eight, the tunnel's lamps, low and close together, had them all, and the street had black squares.)
+ */
+export const UNDER_LAMPS = 4;
 /** How much of a lamp's light a fixed object keeps off. (In a town less is left: the next cell, which cannot see the lamp at all, gets none.) */
 const LAMP_SHADE = 0.76, TOWN_SHADE = 0.9;
 /** the smallest cell (m): a long course gets wider ones, so that the grid always covers it */
