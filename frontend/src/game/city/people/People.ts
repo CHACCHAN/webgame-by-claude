@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { CityFiles } from '../City';
 import type { CityPhysics } from '../CityPhysics';
-import { PeopleView, loadPeopleFiles } from './PeopleView';
+import { PeopleView, loadPeopleFiles, type PeopleFiles } from './PeopleView';
 import { Walkers } from './Walkers';
 import type { Person } from './gait';
 import { lookOf } from './looks';
@@ -19,7 +19,11 @@ const ASK = 250, JUMP = 150, WAIT = 5;
 
 export class People {
   readonly group = new THREE.Group();
-  /** null until their files are there (and for good when they cannot be had) */
+  /**
+   * Null until their files are there (and for good when they cannot be had). It is made behind a loading screen only
+   * (`gather`), whose compile builds its shaders: when the files come later than that waits, the streets stay empty until
+   * the next one.
+   */
   view: PeopleView | null = null;
   readonly walkers: Walkers;
   /** for a sheet or a probe: these are drawn instead of who is really there (`tools/people-sheet.cjs`) */
@@ -37,27 +41,31 @@ export class People {
   private over = false;
   private dressed = { night: 1, rain: 0 };
   private readonly loaded: Promise<unknown>;
+  private made: PeopleFiles | null = null;
 
-  constructor(files: CityFiles, physics: CityPhysics, farHeight: (x: number, z: number) => number, quality: { detail: number; shadows: boolean }) {
+  constructor(files: CityFiles, physics: CityPhysics, farHeight: (x: number, z: number) => number, private readonly quality: { detail: number; shadows: boolean }) {
     this.group.name = 'town-people';
     const detail = Math.min(3, Math.max(0, quality.detail));
     this.walkers = new Walkers({ surface: (x, z, from) => physics.surface(x, z, from) ?? farHeight(x, z) });
     this.walkers.share = SHARE[detail];
-    this.loaded = this.load(files, detail, quality.shadows).catch((e) => {
+    this.loaded = this.load(files, detail).catch((e) => {
       this.stats.error = String(e);
       console.warn('no people in the town', e);
     });
   }
 
-  private async load(files: CityFiles, detail: number, shadows: boolean) {
+  private async load(files: CityFiles, detail: number) {
     if (!files.roads) return;
     const worker = (this.worker = new Worker(new URL('./people.worker.ts', import.meta.url), { type: 'module' }));
     worker.onmessage = (e: MessageEvent<Told>) => this.hear(e.data);
     worker.onerror = (e) => (this.stats.error = e.message || 'worker failed');
     worker.postMessage({ type: 'open', base: new URL(files.base, location.href).href, stamp: files.index.stamp } satisfies Ask);
-    const made = await loadPeopleFiles(detail < 2);
-    if (this.over) return;
-    const view = (this.view = new PeopleView(made, { shadows, reach: REACH[detail], gathers: detail === 3 }));
+    this.made = await loadPeopleFiles(detail < 2);
+  }
+  private open() {
+    if (this.view || !this.made || this.over) return;
+    const detail = Math.min(3, Math.max(0, this.quality.detail)), view = (this.view = new PeopleView(this.made, { shadows: this.quality.shadows, reach: REACH[detail], gathers: detail === 3 }));
+    this.made = null;
     view.dress(this.dressed);
     this.group.add(view.group);
   }
@@ -91,7 +99,8 @@ export class People {
   /** the people round a place at a second of the shared clock (the loading screen waits for them, but not for long) */
   async gather(x: number, z: number, now: () => number) {
     const until = performance.now() + WAIT * 1000, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-    await Promise.race([this.loaded, wait(WAIT * 1000)]);
+    if (!this.view) await Promise.race([this.loaded, wait(WAIT * 1000)]);
+    this.open();
     if (!this.view || this.over) return;
     if (this.heard !== this.serial || !(Math.hypot(this.eye.x - x, this.eye.z - z) < JUMP)) this.jump(x, z, now());
     while (this.heard !== this.serial && performance.now() < until && !this.over && !this.stats.error) await wait(20);
