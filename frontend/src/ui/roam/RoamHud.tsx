@@ -153,12 +153,13 @@ export function RoamHud({ touch, vehicle }: { touch: boolean; vehicle: CarId }) 
       show(node.home, r?.phase === 'home' && now < homeUntil);
     };
 
-    // (px) what stands at the top left: a name over a vehicle close by goes under it
-    const corner = { right: 0, bottom: 0, at: -Infinity }, blocks = [q('.rm-side'), q('.rm-tl')];
+    // (px) what stands at the top left: a name over a vehicle close by goes under it; and the size of the names' lettering
+    const corner = { right: 0, bottom: 0, em: 14, at: -Infinity }, blocks = [q('.rm-side'), q('.rm-tl')];
     const measure = (now: number) => {
       if (now < corner.at + 500) return;
       corner.at = now;
       corner.right = corner.bottom = 0;
+      corner.em = Math.max(12, 0.86 * parseFloat(getComputedStyle(document.documentElement).fontSize));
       const o = el.getBoundingClientRect();
       for (const b of blocks) {
         const r = b.getBoundingClientRect();
@@ -168,8 +169,11 @@ export function RoamHud({ touch, vehicle }: { touch: boolean; vehicle: CarId }) 
       }
     };
 
+    /** names that would lie on each other stand one above the other, the nearer one lowest; `lift` is eased */
+    const lift = new Map<number, number>(), placed: { x: number; y: number; w: number; h: number }[] = [];
     const over = (list: readonly RoamTag[], now: number) => {
       const w = el.clientWidth, h = el.clientHeight, live = new Set<number>();
+      placed.length = 0;
       if (list.length) measure(now);
       for (const t of list) {
         live.add(t.id);
@@ -191,12 +195,17 @@ export function RoamHud({ touch, vehicle }: { touch: boolean; vehicle: CarId }) 
         text(s, says);
         // near ones in full, further ones smaller and fainter: a crowd must not hide the road
         const k = Math.max(0.72, Math.min(1, 1.06 - t.distance / 520)), a = says ? 1 : (t.hidden ? 0.4 : 1) * (t.rival ? 1 : Math.max(0.55, 1 - t.distance / 600));
-        const x = t.x * w, y = t.y * h;
-        n.style.transform = `translate(${x.toFixed(1)}px, ${(x - 60 < corner.right && t.distance < 40 ? Math.max(y, corner.bottom + 30) : y).toFixed(1)}px) scale(${k.toFixed(3)})`;
+        const x = t.x * w, y = x - 60 < corner.right && t.distance < 40 ? Math.max(t.y * h, corner.bottom + 30) : t.y * h;
+        const box = { x, y, w: k * corner.em * (t.name.length + (t.busy ? 8 : 5)), h: k * corner.em * (says ? 3.6 : 1.9) };
+        for (const p of placed) if (Math.abs(p.x - box.x) < (p.w + box.w) / 2 && box.y > p.y - p.h && box.y - box.h < p.y) box.y = p.y - p.h;
+        placed.push(box);
+        const was = lift.get(t.id) ?? y - box.y, up = was + (y - box.y - was) * 0.2;
+        lift.set(t.id, up);
+        n.style.transform = `translate(${x.toFixed(1)}px, ${(y - up).toFixed(1)}px) scale(${k.toFixed(3)})`;
         n.style.opacity = a.toFixed(2);
         n.classList.toggle('rival', t.rival);
       }
-      for (const [id, n] of tags) if (!live.has(id)) n.remove(), had.delete(n.children[0]), had.delete(n.children[2]), had.delete(n.children[3]), tags.delete(id);
+      for (const [id, n] of tags) if (!live.has(id)) n.remove(), had.delete(n.children[0]), had.delete(n.children[2]), had.delete(n.children[3]), tags.delete(id), lift.delete(id);
     };
 
     const loop = () => {
@@ -316,7 +325,7 @@ function Standing() {
   const status = useRoam((s) => s.status), n = useRoam((s) => s.members.length), code = useRoam((s) => s.code), racing = useRoam((s) => !!s.battle);
   if (racing) return null;
   return (
-    <div className={`rm-status ${status}`}>
+    <div className={`rm-status is-${status}`}>
       <i className="live-dot" />
       {status === 'online' && <><b>{n > 1 ? `${n}人が走行中` : 'いまはひとり'}</b><small>街のコード {code}</small></>}
       {status === 'joining' && <span>ほかの走り屋を探しています</span>}

@@ -5,7 +5,7 @@ import { BEAM, dipKinkNode, mainBeamNode, packDip } from './beamPattern';
 import { LAMP_CANDELA, LAMP_CUT, type FieldLamp } from './lampField';
 import { filmOutput } from './roadReflection';
 import { filmSurroundings } from './filmSurroundings';
-import { probing } from './reflectionProbe';
+import { waterProbing } from './reflectionProbe';
 import { lampShade } from './vehicleShade';
 import type { Flashes } from './rearGround';
 import { HEADLIGHT } from './LightRig';
@@ -179,7 +179,7 @@ export function waterFilm(mat: MeshPhysicalNodeMaterial, film: { puddle: N; wher
     if (rings) xy = xy ? xy.add(rings.mul(s.ripple)) : rings.mul(s.ripple);
     mat.clearcoatNormalNode = film.normal(xy);
   }
-  if (probing()) (mat as { envNode?: unknown }).envNode = filmSurroundings();
+  if (waterProbing()) (mat as { envNode?: unknown }).envNode = filmSurroundings();
   mat.userData.film = true;
 }
 

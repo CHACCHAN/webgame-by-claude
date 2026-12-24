@@ -53,6 +53,29 @@ it.each(['budget', 'pressure'])('protects the returning course through eviction 
   expect(freed.map((s) => s.mock.calls.length)).toEqual([1, 1, 1, 1]);
 });
 
+it('leaves a world once when the next one does not come, asks for that one again, and finds the first again', async () => {
+  const { game, attach } = fixture();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry());
+  const freed = vi.fn();
+  mesh.geometry.addEventListener('dispose', freed);
+  game.keepBudget = 500;
+  attach('autobahn', mesh);
+  const asked = vi.fn(async (id: keyof typeof COURSES) => { game.course = COURSES[id]; throw new Error('no data'); });
+  Object.assign(game, { buildWorld: asked, async yieldFrame() {} });
+  for (let k = 1; k <= 2; k++) {
+    await expect(game.switchCourse('shinjuku')).rejects.toThrow('no data');
+    expect(asked).toHaveBeenCalledTimes(k);
+    expect(game.keptCourses.map((c) => c.id)).toEqual(['autobahn']);
+  }
+  await game.switchCourse('autobahn');
+  expect(game.scenery.group.children).toContain(mesh);
+  expect(game.root.children).toContain(game.scenery.group);
+  expect(freed).not.toHaveBeenCalled();
+  // (and it can be left again)
+  await expect(game.switchCourse('shinjuku')).rejects.toThrow('no data');
+  expect(game.keptCourses.map((c) => c.id)).toEqual(['autobahn']);
+});
+
 it('counts and releases the course-owned TSL atlases even when the same material draws twice', () => {
   const { game, attach } = fixture();
   const maps = [new THREE.DataTexture(new Uint8Array(64), 4, 4), new THREE.DataTexture(new Uint8Array(64), 4, 4)];
