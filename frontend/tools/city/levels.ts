@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { AREA } from './area';
 import { Survey } from './bridges';
-import { RANK, STRAIGHT, TUBES, UNDERPASS, readRails, samples, type Edge, type Junction, type Rail } from './network';
+import { RANK, SLIM, STRAIGHT, TUBES, UNDERPASS, readRails, samples, type Edge, type Junction, type Rail } from './network';
 import { Grid } from './raster';
 import { Rows, System } from './solve';
 import { SPAN, cuts, lay, outline, smoothed, type Cut, type Span } from './spans';
@@ -79,7 +79,7 @@ for (const e of edges) {
   }
   if (e.level < 0 && TUBES.has(e.way)) strips.set(e.id, even(Math.max(3.85, lanesOf(e) * 1.625 + 0.6)));
   if (e.level <= 0 || e.cls === 'walk') continue;
-  const fast = e.cls === 'motorway', half = fast ? lanesOf(e) * 1.625 + 1.35 : lanesOf(e) * 1.625 + (e.cls === 'lane' ? 0.4 : RANK[e.cls] >= 3 && !e.link ? 2.6 : 1), most = fast ? half + 3 : 28;
+  const fast = e.cls === 'motorway', half = fast ? lanesOf(e) * 1.625 + 1.35 : lanesOf(e) * 1.625 + (e.cls === 'lane' ? 0.4 : RANK[e.cls] >= 3 && !e.link ? 2.6 : 1), most = fast ? half + 3 : SLIM.has(e.way) ? half + 1 : 28;
   const found = at.map((p) => {
     for (const g of fast ? [up] : [bridge, whole]) if (g.at(p.x, p.z) >= 128 || (fast && g.at(p.x + p.dz, p.z - p.dx) >= 128 && g.at(p.x - p.dz, p.z + p.dx) >= 128)) return [cast(g, p.x, p.z, p.dz, -p.dx, most, 0.25), cast(g, p.x, p.z, -p.dz, p.dx, most, 0.25)];
     return null;

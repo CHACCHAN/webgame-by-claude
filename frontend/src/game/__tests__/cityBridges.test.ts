@@ -44,7 +44,7 @@ describe('the bends of the expressway (tools/city/curves.ts)', () => {
   });
   it('go on over a junction, for the ramp that leaves there too, and touch no other street', () => {
     const l = arc(200, 0, 1, 10), way = (a: number, b: number, line: number[], link = false, cls: Edge['cls'] = 'motorway') => ({ a, b, line, link, cls });
-    const x = l[10], z = l[11], ramp = [x, z, x - 24, z + 34, x - 60, z + 74], list = [way(1, 2, l.slice(0, 12)), way(2, 3, l.slice(10)), way(2, 4, ramp, true), way(2, 5, [...ramp], false, 'major')];
+    const x = l[10], z = l[11], ramp = [x, z, x - 24, z + 34, x - 60, z + 74], list = [way(1, 2, l.slice(0, 12)), way(2, 3, l.slice(10)), way(2, 4, ramp, true), way(2, 5, [...ramp], false, 'tertiary')];
     bendWays(list);
     const dir = (v: number[], i: number) => Math.atan2(v[i + 3] - v[i + 1], v[i + 2] - v[i]), end = dir(list[0].line, list[0].line.length - 4);
     for (const e of [list[1], list[2]]) expect(Math.abs(dir(e.line, 0) - end) * (180 / Math.PI)).toBeLessThan(2);
@@ -54,8 +54,8 @@ describe('the bends of the expressway (tools/city/curves.ts)', () => {
 });
 
 describe('the islands under the expressway (tools/city/medians.ts)', () => {
-  const edge = (o: Partial<Edge>): Edge => ({ id: 0, a: 0, b: 0, line: [], cls: 'major', level: 0, link: false, oneway: true, fwd: 2, back: 0, name: '', way: 0, ...o }) as Edge;
-  const streets = [edge({ id: 1, line: [0, -9, 200, -9] }), edge({ id: 2, line: [200, 9, 0, 9] }), edge({ id: 3, line: [90, -40, 90, 40], oneway: false, fwd: 1, back: 1 })];
+  const edge = (o: Partial<Edge>): Edge => ({ id: 0, a: 0, b: 0, line: [], cls: 'tertiary', level: 0, link: false, oneway: 1, fwd: 2, back: 0, name: '', way: 0, ...o }) as Edge;
+  const streets = [edge({ id: 1, line: [0, -9, 200, -9] }), edge({ id: 2, line: [200, 9, 0, 9] }), edge({ id: 3, line: [90, -40, 90, 40], oneway: 0, fwd: 1, back: 1 })];
   const fast = edge({ id: 4, a: 7, b: 8, line: [0, 0, 200, 0], cls: 'motorway', level: 2 });
   it('lie between two carriageways that run opposite ways, broken off before a street that crosses', () => {
     const list = medians([...streets, fast], () => true);

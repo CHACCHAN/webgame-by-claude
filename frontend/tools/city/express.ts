@@ -2,6 +2,8 @@
 // order on signs and markings (道路標識、区画線及び道路標示に関する命令): the edges, the lanes, the broad dashes along the
 // lane that leaves or joins, the hatched wedge between two ways that part. `floors.ts` asks for it when its floors are laid.
 import type { Line } from '../../src/game/city/format';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { thin } from './arcs';
 import { AREA, TILE } from './area';
 import { windowOf, type Files } from './cover';
@@ -57,6 +59,11 @@ const over = (a: Band, b: Band) => (a.e.link !== b.e.link ? !a.e.link : a.lanes 
 
 export function bandsOf(stock: Stock, files: Files, near: (x: number, z: number) => boolean): { bands: Band[]; find: Strips } {
   const { edges, strips, y } = stock, of = new Map<number, number>(), bands: Band[] = [];
+  const lattice = new Int16Array(new Uint8Array(readFileSync(path.join(stock.work, 'height.bin'))).buffer), gx = (AREA.x1 - AREA.x0) / 2 + 1;
+  const ground = (x: number, z: number) => {
+    const u = (x - AREA.x0) / 2, v = (z - AREA.z0) / 2, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * gx + i;
+    return ((lattice[k] * (1 - a) + lattice[k + 1] * a) * (1 - b) + (lattice[k + gx] * (1 - a) + lattice[k + gx + 1] * a) * b) / 100;
+  };
   strips.forEach(({ s }, n) => (s.t === SPAN.viaduct || s.t === SPAN.tube) && s.edge >= 0 && of.set(s.edge, n));
   for (const e of edges) {
     if (e.cls !== 'motorway') continue;
@@ -64,7 +71,7 @@ export function bandsOf(stock: Stock, files: Files, near: (x: number, z: number)
     if (strip < 0 && (e.level !== 0 || TUBES.has(e.way))) continue;
     const at = samples(e.line, 4);
     if (!at.some((p) => near(p.x, p.z))) continue;
-    const s = strip < 0 ? null : strips[strip].s, h = s ? s.Y : at.map((_, k) => y[e.id][Math.min(k, y[e.id].length - 1)] / 100), [L, R] = s ? [s.L, s.R] : road(e, at, files);
+    const s = strip < 0 ? null : strips[strip].s, h = s ? s.Y : at.map((_, k) => y[e.id][Math.min(k, y[e.id].length - 1)] / 100), [L, R] = s ? [s.L, s.R] : road(at, files, ground);
     bands.push({ n: bands.length, e, strip, at, y: h, l: [...L], r: [...R], L, R, lanes: Math.max(1, e.fwd), c: [], w: [], row: -1, s0: 0, step: at.length > 1 ? at[1].s : 4 });
   }
   const find = new Strips(bands.map((b): Laid => ({ t: SPAN.viaduct, edge: b.e.id, level: b.e.level, a: 0, b: 0, y: [], l: [], r: [], at: b.at, Y: b.y, L: b.at.map(() => WIDE), R: b.at.map(() => WIDE) })), 0);
@@ -100,8 +107,8 @@ export function bandsOf(stock: Stock, files: Files, near: (x: number, z: number)
   return { bands, find };
 }
 
-/** how far the carriageway reaches to either side of a way on the ground (m) */
-function road(e: Edge, at: Place[], files: Files): [number[], number[]] {
+/** how far the carriageway reaches to either side of a way on the ground (m), and no bank begins */
+function road(at: Place[], files: Files, ground: (x: number, z: number) => number): [number[], number[]] {
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const p of at) (x0 = Math.min(x0, p.x)), (z0 = Math.min(z0, p.z)), (x1 = Math.max(x1, p.x)), (z1 = Math.max(z1, p.z));
   const v = windowOf(x0, z0, x1, z1, 12), kinds = files.read('surface.bin', v), is = (x: number, z: number) => {
@@ -109,11 +116,14 @@ function road(e: Edge, at: Place[], files: Files): [number[], number[]] {
     return i >= 0 && j >= 0 && i < v.w && j < v.h && kinds[j * v.w + i] === 0;
   };
   const side = (s: 1 | -1) => at.map((p, k) => {
-    const [dx, dz] = along(at, k);
-    for (let o = 0.5; o < 9; o += 0.25) if (!is(p.x - dz * o * s, p.z + dx * o * s) && !is(p.x - dz * (o + 0.5) * s, p.z + dx * (o + 0.5) * s)) return Math.max(1.5, o - 0.25);
+    const [dx, dz] = along(at, k), y = ground(p.x, p.z);
+    for (let o = 0.5; o < 9; o += 0.25) {
+      const x = p.x - dz * o * s, z = p.z + dx * o * s;
+      if (!is(x, z) && !is(x - dz * 0.5 * s, z + dx * 0.5 * s)) return Math.max(1.5, o - 0.25);
+      if (Math.abs(ground(x, z) - y) > 0.3 + 0.08 * o) return Math.max(1.5, o - 0.75);
+    }
     return 9;
   });
-  void e;
   return [side(-1), side(1)];
 }
 

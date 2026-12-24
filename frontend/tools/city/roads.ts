@@ -11,7 +11,7 @@ import { bandsOf } from './express';
 import { readStock } from './floors';
 import { arrows } from './lanes';
 import { streetName } from './names';
-import { samples, type Edge, type Rail } from './network';
+import { TUBES, samples, type Edge, type Rail } from './network';
 import { SPAN, Strips, place, readSpans } from './spans';
 import { edgeAt, nearest } from './strands';
 import { cellOf, json, log, median, tileOf, work } from './streets';
@@ -20,8 +20,9 @@ const { c, courses, js, net, holds } = streetsOf(), { edges, junctions } = c;
 const sections = json<Record<string, { l: number[]; r: number[]; pl: number[]; pr: number[] }>>('sections.json');
 const tubes = new Set<number>();
 for (const u of c.under) for (const i of u.edges) tubes.add(i < 0 ? -1 - i : i);
+for (const e of edges) if (e.level < 0 && TUBES.has(e.way)) tubes.add(e.id);
 
-/** in the list: whatever touches the built zone and can be seen: no way under ground but the two underpasses */
+/** in the list: whatever touches the built zone and can be driven on: no way under ground but the underpasses and the expressway's tunnels */
 const wanted = (e: Edge) => (e.level >= 0 || tubes.has(e.id)) && samples(e.line, 16).some((p) => {
   const t = tileOf(p.x, p.z);
   return t >= 0 && c.zone[t];
@@ -112,7 +113,8 @@ for (const e of order) {
   if (e.oneway) (fwd = Math.max(1, fwd)), (back = 0);
   const lanes = Math.max(1, fwd + back), wide = e.cls === 'motorway' ? lanes * 1.75 + 1.2 : e.cls === 'walk' && !(q && !q.bare) ? Math.max(3, median(s.l) / 10 + median(s.r) / 10) / 2 : (lanes * 3.1 + 0.8) / 2;
   let [l, r] = fast.get(e.id) ?? (q ? [q.wl, q.wr] : [wide, wide]), ma = q ? q.ma : 0, mb = q ? q.mb : 0;
-  const more = (e.cls === 'motorway' ? 1.8 + 3 * lanes : LEAST[e.cls] ?? 5) - l - r;
+  // (the expressway's lanes lie where they are painted: a ramp's between parapets that leave them no more)
+  const more = fast.has(e.id) ? 0 : (e.cls === 'motorway' ? 1.8 + 3 * lanes : LEAST[e.cls] ?? 5) - l - r;
   if (more > 0) (l += more / 2), (r += more / 2);
   // (a street all of which lies in junctions has no open stretch: its two mouths meet)
   if (ma + mb > e.length && e.length > 20) (ma = Math.min(mouth(e, e.a), 0.45 * e.length)), (mb = Math.min(mouth(e, e.b), 0.45 * e.length));

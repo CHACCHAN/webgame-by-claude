@@ -59,6 +59,8 @@ export const UNDERPASS = new Set([24053389, 59339165, 1044092714, 1225125326, 10
 export const STRAIGHT = new Set([101995426, 190617336]);
 /** the expressway's four short tunnels between 千駄ヶ谷 and 赤坂見附, both ways: driven through too */
 export const TUBES = new Set([165913317, 165913327, 165913329, 24636426, 816254801, 816254800, 372483363, 372483362, 23594607]);
+/** a yard's way over the expressway's cut at 赤坂, which the survey outlines as a lid 40 m wide: built as wide as the way is */
+export const SLIM = new Set([816254805]);
 /** the Yamanote's four tracks under 目白通り and its station: a street's bridge over a cutting */
 const OPEN_TRACKS = new Set([709822633, 709822634, 709822728, 709822731]);
 /** passages for a lane through the embankments of the 中央線, where the map draws the tracks as lying on the ground: a bridge each */
