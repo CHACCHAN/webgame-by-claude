@@ -18,6 +18,8 @@ $release = [
     'citytrees' => false,
     // (the free mode's traffic: nothing the server lists)
     'cityfleet' => false,
+    // (the loose things in the free mode's streets: nothing the server lists)
+    'citythings' => false,
 ];
 $open = fn (array $list): array => array_filter($list, fn (array $e): bool => ! isset($e['release']) || $release[$e['release']]);
 

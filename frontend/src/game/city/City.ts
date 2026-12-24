@@ -113,7 +113,7 @@ export class City {
       farGround: farGroundMaterial(), farWalls: facadeMaterial({ near: false }), farSolids: solidMaterial(),
     };
     this.materials = Object.values(M);
-    this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows, planted);
+    this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows, planted, RELEASED.citythings);
     this.physics = new CityPhysics(track, this.stream);
     this.lamps = new CityLamps(this.stream, detail > 1 ? TOWN_LAMPS : FIELD_LAMPS);
     lights.farShade.leave();

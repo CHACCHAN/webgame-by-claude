@@ -13,6 +13,8 @@ import { azaleas, beds, treeRows, treesOf, STREET_TREES, type Tree } from './pla
 import type { Boards } from './signs';
 import { addRun, addThing, type StreetOut } from './street';
 import { addStructures } from './structures';
+import { Spots } from './things/spots';
+import { strew } from './things/strew';
 
 /** cells of the ground's raster along a tile's side (50 cm each) */
 export const RASTER = 256;
@@ -44,6 +46,8 @@ export interface NearTile {
   feet: Float32Array;
   /** what is drawn from models (trees, the azaleas of the planting strips): THING numbers each (`planting.ts`) */
   things: Float32Array;
+  /** what stands loosely in its streets and can be knocked over: PUT numbers each (`things/`); not there while that is not open */
+  loose?: Float32Array;
   /** the light and the shade in its streets; per lamp the cells it sees and what stands in its light (`light.ts`) */
   light: TileLight;
   sights: Uint8Array;
@@ -66,8 +70,11 @@ export interface Lighting {
   depths: boolean;
 }
 
-/** `planted`: with its trees and azaleas and what they stand in; without them its hedges are plain bodies and `things` is empty */
-export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = { tops: null, key: [0, 1, 0], depths: false }, boards: Boards = { guides: [], plates: [] }, planted = RELEASED.citytrees): NearTile | null {
+/**
+ * `planted`: with its trees and azaleas and what they stand in; without them its hedges are plain bodies and `things` is empty.
+ * `strewn`: with what stands loosely before its houses; without it the lit stands and the pots there are part of the walls.
+ */
+export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = { tops: null, key: [0, 1, 0], depths: false }, boards: Boards = { guides: [], plates: [] }, planted = RELEASED.citytrees, strewn = RELEASED.citythings): NearTile | null {
   const { tile, h } = tileOf(sheet, k);
   if (!tile) return null;
   const seed = Math.imul(sheet.i * 4096 + sheet.j * 64 + k, 0x9e3779b1);
@@ -102,7 +109,8 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   // (all that is laid on the ground lies on it now)
   const ground = joined([{ g, layer }, ...floors]);
 
-  const out: HouseOut = { walls, solids: new Solids(), low: street.low, stops: [], glows: [], names: new Map(), taken: boards.marks && ((f) => screened(boards.marks!, corner[0], corner[1], f)) }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
+  const spots = strewn ? new Spots() : undefined;
+  const out: HouseOut = { walls, solids: new Solids(), low: street.low, stops: [], glows: [], names: new Map(), spots, taken: boards.marks && ((f) => screened(boards.marks!, corner[0], corner[1], f)) }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
   for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), land);
   const alive = tile.buildings.length ? tile.buildings.reduce((n, b) => n + life(b.town), 0) / tile.buildings.length : 0.2;
   for (const [i, p] of (tile.props.length ? tile.props : standIns(tile, kindAt)).entries()) {
@@ -120,6 +128,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   addStructures(out, { m, at: (x, z) => (land.kind(x, z) === KIND.void ? null : over(x, z)) }, floors);
   walled(tile.borders, out.stops, lies);
   if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over), put(over);
+  const loose = spots && strew(spots, { tile, seed, m, layer, stops: out.stops, posts: street.posts, alive, open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
   let low = Infinity, high = -Infinity;
   const position = ground.buffers.attributes.position.array;
   for (let i = 1; i < position.length; i += 3) (low = Math.min(low, position[i])), (high = Math.max(high, position[i]));
@@ -128,6 +137,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     light: tileLight(sheet, k, h, out.glows, lit.tops, lit.key), sights: lampSights(sheet, k, h, lit.tops, street.lamps), depths: lit.depths ? lampDepths(sheet, k, street.lamps) : null,
     ground: ground.buffers, floors: floors.map((f) => f.cells),
     walls: out.walls.buffers(), solids: out.solids.buffers(), stops: Float32Array.from(out.stops), kinds, raise, towns: quartersOf(tile), tall: street.tall.buffers(), little: street.low.buffers(), wires: street.wires.buffers(), lamps: Float32Array.from(street.lamps), posts: Float32Array.from(street.posts), feet: Float32Array.from(feet), things: Float32Array.from(things), solid: ground.solid, points: ground.points, low, high,
+    ...(loose && { loose }),
   };
 }
 
