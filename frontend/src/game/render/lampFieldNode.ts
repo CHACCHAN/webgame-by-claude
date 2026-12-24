@@ -58,8 +58,11 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     const P: N = positionWorld;
     const colour: N = (this as unknown as { colorNode: N }).colorNode;
     const material = builder.material;
-    const userData = material.userData as { lampBeam?: number; lampImage?: boolean; lampSoft?: number; lampGlint?: number };
+    const userData = material.userData as { lampBeam?: number; lampBack?: number; lampImage?: boolean; lampSoft?: number; lampGlint?: number };
     const pool = Number(userData.lampBeam ?? 0);
+    // An upright face with its back to the lamps still sees the lit street at its foot (`userData.lampBack`: the share of
+    // the pool on level ground that comes back from there). Without it a kerb seen against the lamps is black.
+    const back = Number(userData.lampBack ?? 0);
     // A street tree's crown reaches round the lamp's head. It is no wall: what little stands right there is shaded by
     // the leaves about it and did not burn out white (`userData.lampSoft`, m: as if the lamp hung that far to its side).
     const soft = Number(userData.lampSoft ?? 0);
@@ -106,7 +109,8 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
         lobe.assign(before[i].add(image.div(over.mul(over).add(1).sqrt())));
       });
       if (pool > 0) {
-        const light: N = lampPool(up, normalWorld, tint).mul(this.beam.mul(pool));
+        const falls: N = lampPool(up, normalWorld, tint);
+        const light: N = (back ? falls.add(lampPool(up, vec3(0, 1, 0), tint).mul(float(1).sub(abs(lies)).mul(back))) : falls).mul(this.beam.mul(pool));
         // (the pool is the lamp's own light, not light from around: the occlusion three.js lays on the sum of
         // `irradiance` afterwards, the vehicles' shade from the sky, is taken out of it again)
         context.irradiance.addAssign(through ? light.mul(through).div(ambientOcclusion) : light);

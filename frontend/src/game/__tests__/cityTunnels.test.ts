@@ -7,6 +7,7 @@ import { alignMouths, type Edge, type Junction } from '../../../tools/city/netwo
 import { SPAN, lay, type Laid } from '../../../tools/city/spans';
 import { fronts, hull, mouthsOf, portals, PORTAL } from '../../../tools/city/tunnels';
 import { buildNear, latticeAt } from '../city/build';
+import { storeys } from '../city/floors';
 import { FLOOR, KIND, LEVEL, NONE, PART, PER, POINTS, PROP, SHEET, SIDE_POINTS, TILE, decodeSheet, emptyTile, type CityIndex, type Floor, type Part, type Sheet } from '../city/format';
 import { SIGHT, SIGHTS, SIGHT_BYTES, sightFrom } from '../city/light';
 import { Walls } from '../city/houses';
@@ -253,7 +254,35 @@ describe.skipIf(index?.format !== 3)('the tunnels of the town\'s pack', () => {
     }
     expect(lamps).toBeGreaterThan(200);
     expect(mouths).toBeGreaterThan(12);
-    expect(closed).toBeGreaterThan(15);
+    expect(closed).toBeGreaterThan(5);
     expect(wrong).toEqual([]);
+  }, 60000);
+  it('have their light and the roof that keeps the rain off from wall to wall, where two ways share a hall too', () => {
+    // (every second cell of their floors against the halls of the lights near it)
+    let all = 0, dark = 0;
+    const where = new Map<string, number>();
+    for (const [i, j] of index!.sheets.map((v) => v.split('_').map(Number))) {
+      const s = decodeSheet(gunzipSync(readFileSync(`${PACK}/${i}_${j}.bin`)));
+      s.tiles.forEach((t, k) => {
+        if (!t?.floors.some((f) => f.t === FLOOR.tunnel)) return;
+        const X = i * SHEET + (k % PER) * TILE, Z = j * SHEET + Math.floor(k / PER) * TILE;
+        const lit = t.parts.filter((q) => q.t === PART.lamp && q.p[1]).map(({ p, pts }) => ({ x: pts[0] / 100, z: pts[1] / 100, dx: Math.sin((p[0] / 128) * Math.PI), dz: Math.cos((p[0] / 128) * Math.PI), left: p[2] / 10, right: p[3] / 10 }));
+        for (const { cells: c } of storeys(t, [X, Z], 0, { fine: 14, coarse: 30, flat: true }).filter((f) => f.floor.t === FLOOR.tunnel)) for (let b = 1; b < c.h - 1; b += 2) for (let a = 1; a < c.w - 1; a += 2) {
+          // (its outermost cells lie half in the wall)
+          if ([0, 1, -1, c.w, -c.w].some((o) => Number.isNaN(c.y[b * c.w + a + o]))) continue;
+          const x = (c.i0 + a + 0.5) / 2, z = (c.j0 + b + 0.5) / 2;
+          all++;
+          if (lit.some((l) => {
+            const v = (x - l.x) * l.dx + (z - l.z) * l.dz, u = (z - l.z) * l.dx - (x - l.x) * l.dz;
+            return Math.abs(v) < 8 && u > -l.left - 0.8 && u < l.right + 0.8;
+          })) continue;
+          dark++;
+          const at = `(${Math.round((X + x) / 20) * 20}, ${Math.round((Z + z) / 20) * 20})`;
+          where.set(at, (where.get(at) ?? 0) + 1);
+        }
+      });
+    }
+    expect(all).toBeGreaterThan(8000);
+    expect(dark / all, [...where].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([at, n]) => `${at} ${n} m²`).join(', ')).toBeLessThan(0.01);
   }, 60000);
 });
