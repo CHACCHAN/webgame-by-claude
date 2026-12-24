@@ -43,6 +43,7 @@ export const TOWN: Kind[] = [
   { id: 'taxi', town: true, length: 4.4, width: 1.695, mass: 1480, share: 33, parks: 0, wheel: 0.3, paints: ['#181a30'] },
   { id: 'keivan', town: true, length: 3.395, width: 1.475, mass: 1000, share: 14, wheel: 0.268, paints: ['#e9eae8', '#e9eae8', '#e9eae8', '#a9adb0'] },
   { id: 'hatchback', town: true, length: 4, width: 1.695, mass: 1100, share: 20, wheel: 0.305, paints: ['#e3e4e3', '#e3e4e3', '#121315', '#121315', '#a7abae', '#5c6064', '#7a1216', '#24406b'] },
+  { id: 'minivan', town: true, length: 4.69, width: 1.695, mass: 1750, share: 17, wheel: 0.318, paints: ['#e4e4e1', '#e4e4e1', '#e4e4e1', '#101113', '#101113', '#101113', '#9ea2a6', '#4a4d52'] },
 ];
 
 export const FLEET: Kind[] = RELEASED.cityfleet && TOWN.length ? TOWN : CARS;

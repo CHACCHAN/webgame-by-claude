@@ -76,7 +76,7 @@ const KINDS = {
   // what drives in the free mode's town (src/game/city/traffic/TrafficView.ts; ../tools/blender/traffic/traffic_kit.py): one
   // mesh of the four parts paint, gloss, matte and lamp, one texture whose alpha says how much of a place is paint, how
   // much of it glows or how bright it burns: its colours count where the alpha is 0 too (`exact`)
-  traffic: { dir: path.join(BLENDER_DIR, 'traffic'), out: path.join(MODELS_DIR, 'traffic'), palette: false, textureSize: 2048, big: {}, exact: true, ids: ['taxi', 'keivan', 'hatchback'] },
+  traffic: { dir: path.join(BLENDER_DIR, 'traffic'), out: path.join(MODELS_DIR, 'traffic'), palette: false, textureSize: 2048, big: {}, exact: true, ids: ['taxi', 'keivan', 'hatchback', 'minivan'] },
   creatures: { dir: path.join(BLENDER_DIR, 'creatures'), out: path.join(MODELS_DIR, 'roach'), palette: false, textureSize: 2048, big: {}, resample: true, ids: ['roach'] },
   // trees, bushes, undergrowth, rocks (../tools/blender/nature/nature_kit.py): the script writes the geometry (every level
   // of detail a node) and its textures as PNG files next to it, which `textures` puts into the materials by name

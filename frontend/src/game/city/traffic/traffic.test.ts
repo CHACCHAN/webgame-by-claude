@@ -478,20 +478,21 @@ describe('a hit', () => {
   it('by something heavy that goes through a queue leaves the physics whole', () => {
     const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     world.timestep = 1 / 120;
-    const A = new Client(360, 360, { world });
+    const A = new Client(360, 500, { world }), LANE = 365.6;
+    // (three of them stand one behind the other before the avenue's signal)
     let t = E * EPOCH + 160;
-    for (let i = 0; i < 60; i++) A.tick((t += 1 / 60), 1 / 60);
+    for (; A.traffic.shown.filter((c) => Math.abs(c.x - LANE) < 1 && c.z > 500 && c.z < 600 && c.v < 0.1).length < 3; t += 1 / 60) A.tick(t, 1 / 60);
     // a tank of 45 t along the avenue at 60 km/h, against everything
-    const b = body(world, 372, 300, 0, 17, 45000, [1.7, 1.1, 4.7]);
-    let fastest = 0, loose = 0;
+    const b = body(world, LANE, 470, 0, 17, 45000, [1.7, 1.1, 4.7]), hit = new Set<number>();
+    let fastest = 0;
     run(A, world, b, t, 8, 4.7, 1.7, () => {
       b.setLinvel({ x: 0, y: 0, z: 17 }, true);
       for (const c of A.traffic.shown) {
-        if (c.mode === MODE.loose) loose = Math.max(loose, 1), (fastest = Math.max(fastest, Math.hypot(c.vx, c.vz)));
+        if (c.mode === MODE.loose) hit.add(c.key), (fastest = Math.max(fastest, Math.hypot(c.vx, c.vz)));
         expect(Number.isFinite(c.x + c.z + c.heading)).toBe(true);
       }
     });
-    expect(loose).toBe(1);
+    expect(hit.size).toBeGreaterThan(2);
     expect(fastest).toBeLessThan(45);
   });
 });
