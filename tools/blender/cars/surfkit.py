@@ -117,8 +117,9 @@ def resample(P, step, closed=False):
     return np.stack([np.interp(u, L, Q[:, j]) for j in range(P.shape[1])], -1)
 
 
-def rounded(pts, r, seg=6):
-    """a closed polygon with its corners rounded: r one radius or one per corner; tangent arcs"""
+def rounded(pts, r, seg=6, same=False):
+    """a closed polygon with its corners rounded: r one radius or one per corner; tangent arcs. same: seg + 1 points at every
+    corner whatever its angle, so that the outlines of a loft's rows have the same number of points"""
     P = np.array(pts, float)
     n = len(P)
     rs = [r] * n if np.isscalar(r) else list(r)
@@ -131,7 +132,7 @@ def rounded(pts, r, seg=6):
         cosw = float(np.clip(u @ v, -1, 1))
         half = math.acos(cosw) / 2
         if rs[i] <= 1e-6 or half > math.pi / 2 - 0.02:
-            out.append(p)
+            out += [p] * (seg + 1) if same else [p]
             continue
         cut = min(rs[i] / math.tan(half), lu * 0.49, lv * 0.49)
         rr = cut * math.tan(half)
@@ -140,7 +141,7 @@ def rounded(pts, r, seg=6):
         a0 = p + u * cut - c
         a1 = p + v * cut - c
         ang = math.acos(float(np.clip(a0 @ a1 / (rr * rr), -1, 1)))
-        k = max(2, int(math.ceil(seg * ang / (math.pi / 2))) + 1)
+        k = seg + 1 if same else max(2, int(math.ceil(seg * ang / (math.pi / 2))) + 1)
         for q in np.linspace(0, 1, k):
             s = math.sin(ang)
             out.append(c + (math.sin((1 - q) * ang) * a0 + math.sin(q * ang) * a1) / s)

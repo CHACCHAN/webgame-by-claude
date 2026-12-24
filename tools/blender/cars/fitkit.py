@@ -597,11 +597,12 @@ HALF = np.array([[-1.0, 0, 0], [0, 1, 0], [0, 0, -1.0]])                 # a lef
 
 # ---------------------------------------------------------------------------------------------------- wheels
 
-def wheel_star(face, sides, r_in, r_out, n, thick=0.026, roll=0.0045, seam=True, crown=None, **k):
+def wheel_star(face, sides, r_in, r_out, n, thick=0.026, roll=0.0045, seam=True, crown=None, relief=None, **k):
     """
     The spokes of a cast wheel as one smooth surface (left wheel, outer side +x): face(r) = how far out the middle of a
     spoke lies, sides [(r, half angle in degrees)] = the edge of the window beside a spoke from its hub end out to the
-    rim, crown(r) = how far the surface falls towards that edge. One spoke pointing up, repeated n times.
+    rim, crown(r) = how far the surface falls towards that edge, relief(r, q) = what stands out of it (q: 0 in the spoke's
+    middle … 1 at its edge). One spoke pointing up, repeated n times.
     """
     step = 2 * math.pi / n
     S = sk.Curve(*sides) if not callable(sides) else sides
@@ -613,7 +614,7 @@ def wheel_star(face, sides, r_in, r_out, n, thick=0.026, roll=0.0045, seam=True,
         a = (a + step / 2) % step - step / 2
         w = np.radians(np.interp(r, [s[0] for s in sides], [s[1] for s in sides]))
         q = np.clip(np.abs(a) / w, 0, 1.6)
-        return x - face(r) + fall(r) * q * q
+        return x - face(r) + fall(r) * q * q - (relief(r, q) if relief else 0.0)
 
     body = sk.Body(f)
     pol = lambda r, a: np.stack([np.full(np.shape(a), 0.0), np.asarray(r) * np.cos(a), np.asarray(r) * np.sin(a)], -1)

@@ -189,18 +189,20 @@ def stroke(soup, mat, body, pts, w, h, group='badge', step=0.0025, closed=False,
 
 # ---------------------------------------------------------------------------------------------------- glass
 
-def pane(soup, body, chart, line, frit, rim=0.004, name='glass', low=0.0016, moulding=0.0085, thick=0.0045, top=9.0, both=False, **k):
+def pane(soup, body, chart, line, frit, rim=0.004, name='glass', low=0.0016, moulding=0.0085, thick=0.0045, top=9.0, both=False, within=None, **k):
     """
     A fixed pane in the closed line of its opening: the glass `low` under the body's surface, its black border (`frit`:
     a width or a function of the points) on the inner side, the rubber moulding between glass and body. Above the height
     `top` the moulding shines like the glass: seen from a driver's height it is flatter than a pixel there, and a dull one
-    broke into dashes between two surfaces that mirror the sky.
+    broke into dashes between two surfaces that mirror the sky. within: turns the border's inner outline (a closed line on the
+    body) into another one (its corners rounded, …).
     """
     out = fk.inset(body, line, rim)
     p = pk.panel(body, chart, fk.loop_of(out, PANE), **{**dict(h=0.11, tol=0.0004, bend=2.0, turn=22, lmax=0.07), **k})
     soup.add('glass', fk.lifted(p, body, -low), group=name, both=both)
     a = fk.inset(body, line, rim + 0.001)
     b = fk.inset(body, line, (lambda Q: frit(Q) + rim) if callable(frit) else frit + rim)
+    b = within(b) if within else b
     soup.add('frit', fk.band(body, chart, a, b, -low - thick), group='seals', both=both)
     if moulding:
         m = fk.inset(body, line, moulding / 2 - 0.0005)
@@ -242,16 +244,25 @@ def wiper(soup, body, axis, side, a, b, pivot, far=2.0, group='wipers', spoiler=
 
 # ---------------------------------------------------------------------------------------------------- shut lines, plates
 
-def gap_backs(soup, lines, width=0.0050, deep=0.0046):
+def gap_backs(soup, lines, width=0.0050, deep=0.0046, stops=()):
     """
     A strip under the floors of the shut lines [(body, line)], so that nobody looks through where three gaps meet: the paint's
     own material with the seam texture's coordinate on across the gap, as the floors have it (panelkit). A line may bring how
     far the strip runs on past its two ends (negative where it ends at an opening), and a finer step for tight corners.
+    stops: rings round openings (a lamp's): a line that reaches one within 4 cm of its end stops there.
     """
     for body, q, *more in lines:
         ends, step = (*more, *((0.009, 0.009), 0.035)[len(more):])
         q = np.asarray(q, float)
-        q = sk.resample(q[~np.isnan(q).any(1)], step)
+        q = q[~np.isnan(q).any(1)]
+        for R in stops:
+            d = sk.to_segments(q, R[:-1], R[1:])
+            k, at = int(np.argmin(d)), np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))])
+            if d[k] < 0.004 and at[-1] - at[k] < 0.04:
+                q, ends = q[:k + 1], (ends[0], -0.001)
+            elif d[k] < 0.004 and at[k] < 0.04:
+                q, ends = q[k:], (-0.001, ends[1])
+        q = sk.resample(q, step)
         if len(q) < 2:
             continue
         a, b = unit(q[1] - q[0]), unit(q[-1] - q[-2])

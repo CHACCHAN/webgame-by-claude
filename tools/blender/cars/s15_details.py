@@ -60,6 +60,11 @@ def front_bumper(soup, L):
     rings = P.pod_rings()
     n = [NO.normal(q) for q in rings]
     m = len(rings[0])
+    # the bumper's surface folds right on the rim: its normal there is that of the dish beside it
+    a, b = rings[1] - rings[0], np.roll(rings[0], -1, 0) - np.roll(rings[0], 1, 0)
+    n[0] = unit(np.cross(a, b))
+    n[0] = n[0] * np.where((n[0] * n[2]).sum(1) < 0, -1.0, 1.0)[:, None]
+    n[0] = unit(np.roll(n[0], 1, 0) + 2 * n[0] + np.roll(n[0], -1, 0))
     rings[-1] = rings[-1] - n[-1] * 0.0004
     T = pk.grid_tris(len(rings), m, False, True)
     dish = fk.facing((np.concatenate(rings), np.concatenate(n), T), (0, 0, 1))
@@ -269,10 +274,24 @@ def boot(soup, L):
 
 def screens(soup, L):
     """windscreen and rear window, the cowl, the black joint between rear window and lid"""
-    foot = K.front_line([(0.7120, 0.8640), (0.6900, 0.8610), (0.6300, 0.8600), (0.30, 0.8600), (0.0, 0.8600)], HO)
-    H = np.vstack([L['screen'][:-1], foot])
+    foot = K.front_line([(0.7150, 0.8520), (0.6900, 0.8545), (0.6300, 0.8590), (0.30, 0.8600), (0.0, 0.8600)], HO)
+    H = np.vstack([K.cut(L['screen'], lo=0.8520, axis=1), foot])
     H[0, 0] = H[-1, 0] = 0.0
-    K.pane(soup, HO, Y, fk.full(H), lambda Q: 0.024 + 0.020 * ramp(1.195, 1.225, Q[:, 1]) + 0.066 * ramp(0.940, 0.905, Q[:, 1]), top=1.205)
+
+    def clear(b):
+        """the clear part of the windscreen: straight along the wipers' rest, its lower corners round"""
+        half = b[b[:, 0] >= 0]
+        half = half[np.argsort(-half[:, 1])]
+        side = half[(half[:, 1] < 1.17) & (half[:, 1] > 0.93) & (half[:, 0] > 0.35)][::6, :2]
+        up = b[(b[:, 1] >= 1.17)]
+        up = up[np.argsort(-up[:, 0])][:, :2]
+        k = np.polyfit(side[-6:, 1], side[-6:, 0], 1)
+        low = 0.9060
+        o = np.vstack([up, (side * [-1, 1]), [(-np.polyval(k, low), low), (np.polyval(k, low), low)], side[::-1]])
+        o = np.array(sk.rounded(o, [0.0] * (len(up) + len(side)) + [0.045, 0.045] + [0.0] * len(side), 7))
+        q = HO.seen(o[:, 0], o[:, 1], 'z', 1, far=1.6)
+        return sk.resample(np.vstack([q, q[:1]]), 0.012)[:-1]
+    K.pane(soup, HO, Y, fk.full(H), lambda Q: 0.043 + 0.004 * ramp(1.195, 1.225, Q[:, 1]), top=1.205, within=clear)
     H = L['rear_glass'].copy()
     H[0, 0] = H[-1, 0] = 0.0
     K.pane(soup, SH, Y, fk.full(H), lambda Q: 0.026 + 0.026 * ramp(0.990, 0.955, Q[:, 1]), top=1.195)
@@ -494,7 +513,7 @@ def mirrors(soup, L):
                               (0.7690, 0.3900, 0.4640, 0.8586, 0.8990), (0.7800, 0.3850, 0.4540, 0.8586, 0.8890), (0.8000, 0.3780, 0.4400, 0.8590, 0.8800), (0.8200, 0.3720, 0.4260, 0.8600, 0.8735), (0.8330, 0.3700, 0.4150, 0.8620, 0.8690)):
         zk = z1 - 0.45 * (z1 - z0)
         h = yt - yb
-        q = sk.rounded([(z0, yb), (z1, yb + 0.12 * h), (z1 - 0.004, yb + 0.45 * h), (zk, yt), (z0, yt)], [min(0.008, 0.3 * h), min(0.008, 0.3 * h), min(0.012, 0.3 * h), min(0.024, 0.3 * h), min(0.010, 0.3 * h)], 4)
+        q = sk.rounded([(z0, yb), (z1, yb + 0.12 * h), (z1 - 0.004, yb + 0.45 * h), (zk, yt), (z0, yt)], [min(0.008, 0.3 * h), min(0.008, 0.3 * h), min(0.012, 0.3 * h), min(0.024, 0.3 * h), min(0.010, 0.3 * h)], 4, same=True)
         rows.append(np.stack([np.full(len(q), x), q[:, 1], q[:, 0]], 1))
     put(soup, 'paint', K.out_of(pk.loft(np.array(rows), True, deg=60)), 'mirror')
     put(soup, 'paint', fk.facing(pk.polygon(rows[-1]), (1, 0, 0)), 'mirror')
@@ -504,8 +523,8 @@ def mirrors(soup, L):
     if len(line) > 4:
         put(soup, 'satin_black', pk.tube(line, 0.0011, 6), 'mirror', both=False)
     # the sail in the window's front corner, black behind it
-    sail = [(0.5180, 0.8640), (0.4669, 0.9085), (0.3960, 0.9640), (0.3850, 0.9700), (0.3840, 0.9640), (0.4070, 0.9150), (0.4260, 0.8600)]
-    o = fk.dense(sk.rounded(sail, [0.004, 0.03, 0.01, 0.003, 0.004, 0.03, 0.004], 4), 0.004)
+    sail = [(0.5300, 0.8480), (0.4990, 0.8700), (0.4640, 0.9000), (0.4215, 0.9330), (0.3800, 0.9660), (0.3600, 0.9710), (0.3560, 0.9640), (0.3690, 0.9200), (0.4080, 0.8700), (0.4260, 0.8480)]
+    o = fk.dense(sk.rounded(sail, [0.004, 0.03, 0.03, 0.03, 0.01, 0.006, 0.006, 0.03, 0.03, 0.004], 4), 0.004)
     ln = HO.seen(o[:, 0], o[:, 1], 'x', 1, far=1.3)
     put(soup, 'paint', fk.plaque(HO, X, ln, 0.0030, 0.0022, bend=4, lmax=0.06), 'mirror')
     put(soup, 'c_plastic', fk.turned_in(fk.plaque(HO, X, fk.inset(HO, ln, -0.004), -0.0120, 0.0010, bend=5, lmax=0.06)), 'cabin')
@@ -530,9 +549,9 @@ def plates(soup, L):
 def gap_backs(soup, L):
     ring = lambda *names: (lambda q: np.vstack([q, q[1:4]]))(np.vstack([L[k][:-1] for k in names]))
     lines = [(SH, L[k]) for k in ('door', 'foot', 'boot_side', 'boot_low', 'stern_joint')]
-    lines += [(SH, L['bonnet_side'], (0.009, -0.006)), (SH, L['wing_gap'], (-0.012, -0.004)), (SH, K.cut(L['step'], hi=-1.632, axis=2)), (SH, K.cut(L['joint'], lo=0.224, axis=1), (0.004, 0.0)), (LO, L['bonnet_rear'])]
+    lines += [(SH, L['bonnet_side']), (SH, L['wing_gap'], (-0.012, 0.0)), (SH, K.cut(L['step'], hi=-1.632, axis=2)), (SH, K.cut(L['joint'], lo=0.224, axis=1), (0.004, 0.0)), (LO, L['bonnet_rear'])]
     lines += [(SH, ring('lamp_top', 'lamp_side', 'lamp_low', 'lamp_in'), (0.0, 0.0), 0.010), (SH, ring('tail_in', 'tail_out', 'tail_low'), (0.0, 0.0), 0.010)]
-    K.gap_backs(soup, lines)
+    K.gap_backs(soup, lines, stops=(ring('lamp_top', 'lamp_side', 'lamp_low', 'lamp_in'), ring('tail_in', 'tail_out', 'tail_low')))
 
 
 PARTS = {f.__name__: f for f in (front_bumper, headlamp, tail_lamps, rear_bumper, boot, screens, side_glass, door, side_panel, repeater, badges, bonnet, mirrors, wipers, plates, gap_backs)}

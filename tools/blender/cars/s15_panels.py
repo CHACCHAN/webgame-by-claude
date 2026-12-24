@@ -129,7 +129,7 @@ def side_panel(L, holes=()):
     """sill, rear wing, C-pillar, roof rail, A-pillar and half the roof in one piece round the side windows"""
     glass = L['rear_glass'][::-1]
     glass = glass[K.nearest(glass, (0.605, None, -1.54)):]                  # its lower corner → the top's middle
-    foot = cut(L['foot'], 0.586, 0.668, 2)
+    foot = cut(L['foot'], 0.565, 0.668, 2)
     loop = sk.chain((L['door'][::-1], DOOR), (L['joint'], FINE), (cut(L['sill_low'], hi=0.61, axis=2), HEM), (L['arch_r'], ARCH), (L['step'], GAP), (L['stern_joint'], GAP), (L['tail_out'][::-1], GAP),
                     (L['boot_side'][::-1], GAP), (glass, REST), (over(SH, -0.833, 0.118), CUT), (L['screen'], REST), (foot, GAP), (L['window'], REST), (L['belt_q'], REST))
     return pk.panel(SH, SIDE_LONG, loop, holes, creases=[ledge(-0.55, -0.90, n=50), fold(0.56, -0.86)])
