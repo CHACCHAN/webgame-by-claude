@@ -5,7 +5,9 @@ import type { GamePhase, RaceMode, RaceResult } from '../game/Game';
 import type { RenderBackend } from '../game/render/RenderHost';
 import type { FallbackReason } from '../game/render/backendChoice';
 
-export type Screen = 'boot' | 'title' | 'modes' | 'about' | 'conditions' | 'garage' | 'transmission' | 'cars' | 'rivals' | 'leaderboard' | 'settings' | 'controls' | 'race' | 'results' | 'replay' | 'courses' | 'loading' | 'online' | 'onlineRoom' | 'onlineResults';
+/** the free mode: the town on its way, the vehicle, its sky, AT / MT, and the town itself (ui/roam/) */
+export type RoamScreenId = 'roamLoad' | 'roamCar' | 'roamSky' | 'roamGear' | 'roam';
+export type Screen = 'boot' | 'title' | 'modes' | 'about' | 'conditions' | 'garage' | 'transmission' | 'cars' | 'rivals' | 'leaderboard' | 'settings' | 'controls' | 'race' | 'results' | 'replay' | 'courses' | 'loading' | 'online' | 'onlineRoom' | 'onlineResults' | RoamScreenId;
 
 export interface GhostChoice {
   runId: number | 'local';

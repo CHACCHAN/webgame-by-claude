@@ -13,6 +13,7 @@ import { versionLabel } from '../../version';
 import { sfx } from '../sfx';
 import { Count, FocusFrame, Hint, ScreenHead } from '../kit';
 import { DeskSection } from './AboutDesk';
+import { MAP_CREDIT } from '../roam/mapPaint';
 import { gpuName } from './aboutFacts';
 
 /**
@@ -105,6 +106,7 @@ const MODES: [string, string, string][] = [
   ['RIVAL BATTLE', 'ライバルバトル', '峠ごとに棲む 3 人の走り屋と 1 対 1。先にゴールした方の勝ち。'],
   ['GHOST BATTLE', 'ゴーストバトル', 'ランキング上位者や自分のベストの走りを、半透明の車で追う。'],
   ['ONLINE BATTLE', 'オンライン対戦', 'ルームコードで集まって、最大 5 人で同時にダウンヒル。'],
+  ['FREE ROAM', 'フリーモード', '東京都新宿区の街路を自由に走り、出会った走り屋に対戦を申し込む。'],
 ];
 
 function GameSection() {
@@ -297,6 +299,12 @@ function CreditsSection() {
         <div>
           <dt><small>TEXTURES</small>写真テクスチャ</dt>
           <dd>路面・地面・岩肌などの写真テクスチャは <Out href="https://ambientcg.com">ambientCG</Out>（CC0 1.0）。標識、ナンバープレート、空などは計算で描いています。</dd>
+        </div>
+        <div>
+          <dt><small>MAP DATA</small>新宿の街</dt>
+          <dd>
+            {MAP_CREDIT}。フリーモードの街は、建物を <Out href="https://www.mlit.go.jp/plateau/">PLATEAU</Out>、土地の高さを標高タイル、道路と施設を <Out href="https://www.openstreetmap.org/copyright">OpenStreetMap</Out>（ODbL）のデータから作っています。看板の店名は架空です。
+          </dd>
         </div>
         <div>
           <dt><small>GENERATED</small>生成した素材</dt>

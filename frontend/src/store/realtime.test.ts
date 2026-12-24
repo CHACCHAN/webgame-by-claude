@@ -133,6 +133,22 @@ describe('the channel of a street scene', () => {
   });
 });
 
+describe('the end of a connection', () => {
+  it('comes a tick after the last word, which pusher-js still has to send', () => {
+    pusher.connected();
+    heard.length = 0;
+    const state = () => pusher.connection.state;
+    socket.states.send([1]);
+    socket.close();
+    expect(state()).toBe('connected');
+    vi.advanceTimersByTime(1);
+    expect(state()).toBe('disconnected');
+    // (and nobody is told of a loss, nor does it connect anew)
+    vi.advanceTimersByTime(60_000);
+    expect([state(), heard]).toEqual(['disconnected', []]);
+  });
+});
+
 describe('ChannelRelay', () => {
   it('tells a tank\'s shots from the states, and hears one channel at a time', () => {
     const relay = new ChannelRelay(), got: [number, number][] = [], one = new FakePusher().channel, two = new FakePusher().channel;

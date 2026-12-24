@@ -56,9 +56,9 @@ export function ConditionsScreen() {
  * The list of conditions itself, with the selected one's words and figures: the time & weather screen is this, and
  * so is an online room's change of conditions (`plain`: the words without the figures; `current`: the room's,
  * marked in the list; `over`: it stands over the screen that opened it). `onLook`: the condition the cursor rests
- * on, for the scene behind to show.
+ * on, for the scene behind to show. `words`: what is said of each where a mountain road's words do not fit (the town).
  */
-export function ConditionsSelect({ head, course, initial, current, plain, over, confirm = '決定', onLook, onChoose, onBack }: { head: ReactNode; course: CourseInfo; initial: TimeOfDay; current?: TimeOfDay; plain?: boolean; over?: boolean; confirm?: string; onLook: (tod: TimeOfDay) => void; onChoose: (tod: TimeOfDay) => void; onBack: () => void }) {
+export function ConditionsSelect({ head, course, initial, current, plain, over, confirm = '決定', words, onLook, onChoose, onBack }: { head: ReactNode; course: CourseInfo; initial: TimeOfDay; current?: TimeOfDay; plain?: boolean; over?: boolean; confirm?: string; words?: Record<TimeOfDay, string>; onLook: (tod: TimeOfDay) => void; onChoose: (tod: TimeOfDay) => void; onBack: () => void }) {
   const [i, setI] = useState(Math.max(0, CONDITIONS.findIndex((c) => c.id === initial)));
   const look = useRef(onLook);
   look.current = onLook;
@@ -94,7 +94,7 @@ export function ConditionsSelect({ head, course, initial, current, plain, over, 
       </div>
       {/* what the selected one means for the drive (the others' figures are a key away: the scene changes with them) */}
       <div className="cond-panel" key={i}>
-        <p>{sel.desc}</p>
+        <p>{words?.[sel.id] ?? sel.desc}</p>
         {!plain && (
           <dl className="cond-read">
             <div className={sel.id === 'rain' ? 'warn' : ''}>
@@ -117,7 +117,7 @@ export function ConditionsSelect({ head, course, initial, current, plain, over, 
   );
 }
 
-const GEARBOXES = [
+export const GEARBOXES = [
   { auto: true, en: 'AT', jp: 'オートマチック', desc: 'シフトは自動。アクセルとブレーキ、ステアリングに集中できる。' },
   { auto: false, en: 'MT', jp: 'マニュアル', desc: 'E / Q（パッドは Y / LB）で自分でシフト。回転を使い切れば AT より速く走れる。' },
 ];

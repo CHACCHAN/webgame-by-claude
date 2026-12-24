@@ -13,6 +13,7 @@ import { addRun, addThing, type StreetOut } from './street';
 
 /** cells of the ground's raster along a tile's side (50 cm each) */
 export const RASTER = 256;
+export const QUARTERS = 8;
 
 export interface NearTile {
   ground: Buffers;
@@ -23,6 +24,8 @@ export interface NearTile {
   /** KIND and how far the ground stands above the lattice (cm), every 50 cm */
   kinds: Uint8Array;
   raise: Int8Array;
+  /** which quarter each piece of `QUARTERS` × `QUARTERS` belongs to: that of the house nearest to it (index into the city's names, 0: no house) */
+  towns: Uint16Array;
   /** lamps, poles, signals …; what only matters close by: guard pipes, hedges, wires */
   tall: Buffers;
   little: Buffers;
@@ -111,8 +114,22 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   return {
     light: tileLight(sheet, k, h, out.glows, lit.tops, lit.key), sights: lampSights(sheet, k, h, lit.tops, street.lamps), depths: lit.depths ? lampDepths(sheet, k, street.lamps) : null,
     ground: { attributes: { position: { array: position, size: 3 }, normal: { array: normal, size: 3 }, area: { array: area, size: 4, normalized: true }, at: { array: at, size: 2 } }, index: small(index, total) },
-    walls: out.walls.buffers(), solids: out.solids.buffers(), stops: Float32Array.from(out.stops), kinds, raise, tall: street.tall.buffers(), little: street.low.buffers(), lamps: Float32Array.from(street.lamps), posts: Float32Array.from(street.posts), things: Float32Array.from(things), solid: g.index.length, points: n, low, high,
+    walls: out.walls.buffers(), solids: out.solids.buffers(), stops: Float32Array.from(out.stops), kinds, raise, towns: quartersOf(tile), tall: street.tall.buffers(), little: street.low.buffers(), lamps: Float32Array.from(street.lamps), posts: Float32Array.from(street.posts), things: Float32Array.from(things), solid: g.index.length, points: n, low, high,
   };
+}
+
+/** An address goes by the block, and the names' own middles say little about where a quarter ends: the houses do. */
+function quartersOf(tile: Tile): Uint16Array {
+  const out = new Uint16Array(QUARTERS * QUARTERS), step = (TILE * 100) / QUARTERS;
+  for (let j = 0; j < QUARTERS; j++) for (let i = 0; i < QUARTERS; i++) {
+    const x = (i + 0.5) * step, z = (j + 0.5) * step;
+    let best = Infinity;
+    for (const b of tile.buildings) for (let k = 0; k < b.ring.length; k += 2) {
+      const d = (b.ring[k] - x) ** 2 + (b.ring[k + 1] - z) ** 2;
+      if (d < best) (best = d), (out[j * QUARTERS + i] = b.town);
+    }
+  }
+  return out;
 }
 
 /** street lamps along the kerbs, for a pack made without the furniture's step */
