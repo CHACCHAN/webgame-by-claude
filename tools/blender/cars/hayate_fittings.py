@@ -17,7 +17,7 @@ import panelkit as pk
 import skinkit as K
 import surfkit as sk
 from panelkit import CUT, raw, unit
-from skinkit import GAP, HOLE, box, cut, put, under
+from skinkit import GAP, HOLE, PANE, box, cut, put, under
 
 SH, LO, HO = S.SHELL, S.LOWER, S.HOUSE
 ramp = sk.ramp
@@ -401,7 +401,6 @@ ROUND = sk.Globe((0.0, 0.60, -1.55), -1, 0.70)
 GARNISH = lambda x: (0.7350 - 0.0005 * ramp(0.60, 0.73, x), 0.7790 + 0.0005 * ramp(0.60, 0.73, x))        # its lower and upper edge
 FLOOR_OF_LAMPS = lambda x: np.interp(x, (0.285, 0.50, 0.66, 0.735, 0.748), (0.6375, 0.6340, 0.6305, 0.6290, 0.6300))
 CELLS = (0.2860, 0.3580, 0.6190)                                           # where the lamp's cells begin: clear, red, amber
-LAMP_END = [(-2.0000, 0.7320), (-2.0080, 0.7000), (-2.0170, 0.6600), (-2.0230, 0.6290)]      # the lamp's outer end on the flank
 
 
 def across(body, xs, y, z0=-1.0):
@@ -557,7 +556,7 @@ def rear_bumper(soup, L):
     a = np.linspace(-0.6, 3.74, 12)
     for x_ in (0.5500,):
         ring = np.stack([np.full(12, x_), 0.2960 + 0.0230 * np.sin(a) * -1, -2.0900 + 0.0230 * np.cos(a) * -1], 1)
-        put(soup, 'u_black', fk.tube(ring, 0.0052, 6) if False else pk.sweep(ring, np.tile([1.0, 0, 0], (12, 1)), [(-0.005, -0.005), (0.005, -0.005), (0.005, 0.005), (-0.005, 0.005)], deg=60), 'under')
+        put(soup, 'u_black', pk.sweep(ring, np.tile([1.0, 0, 0], (12, 1)), [(-0.005, -0.005), (0.005, -0.005), (0.005, 0.005), (-0.005, 0.005)], deg=60), 'under')
 
 
 def mud_flaps(soup, L):
@@ -607,7 +606,7 @@ def side_glass(soup, L):
         p = pk.panel(body, X, fk.loop_of(W, HOLE), [fk.loop_of(g, rim)], h=0.09, tol=0.0004, bend=4.0, turn=26)
         put(soup, 'frame_black', fk.lifted(p, body, 0.0006), 'seals')
     zz = np.linspace(-0.5400, 0.4000, 50)
-    y = np.interp(zz, L['window'][:-1][::-1, 2][:0] if False else (-0.55, 0.0, 0.40, 0.55), (0.8450, 0.8380, 0.8385, 0.8450))
+    y = np.interp(zz, (-0.55, 0.0, 0.40, 0.55), (0.8450, 0.8380, 0.8385, 0.8450))
     m = K.side_line(np.stack([zz, y + 0.0210], 1), HO, smooth=False)
     put(soup, 'rubber_seal', fk.calm(fk.bead(HO, m, 0.0130, 0.0045, closed=False, sink=0.005, deg=60), HO), 'seals')
 
@@ -656,7 +655,7 @@ def quarter(soup, L):
     up, _, line = P.fuel(L)
     soup.add('paint', P.quarter(L, up), mirror=True, group='quarter')
     line = line if np.linalg.norm(line[0] - up[-1]) < np.linalg.norm(line[-1] - up[-1]) else line[::-1]
-    soup.add('paint', pk.panel(SH, P.SIDE_CHART, sk.chain((up, GAP), (line, CUT))), mirror=True, group='quarter')
+    soup.add('paint', pk.panel(SH, P.SIDE_CHART, [(up, GAP), (np.vstack([up[-1:], line[2:-2], up[:1]]), CUT)]), mirror=True, group='quarter')
     K.gap_backs(soup, [(SH, up, (0.0, 0.0), 0.012)])
 
 
@@ -668,9 +667,9 @@ def bonnet(soup, L):
 
 
 STICKERS = [                                                               # what is written on the tail: (its middle x, y; w, h; its box in the lettering's picture)
-    (0.4200, 0.8260, 0.2560, 0.0450, (0.0, 0.0, 1.0, 0.27)),
-    (-0.3320, 0.8300, 0.1300, 0.0500, (0.0, 0.30, 0.56, 0.61)),
-    (-0.5220, 0.8230, 0.2000, 0.0620, (0.0, 0.64, 0.86, 1.0)),
+    (0.4600, 0.8190, 0.3300, 0.0400, (0.0, 0.0, 1.0, 0.27)),
+    (-0.3225, 0.8210, 0.1300, 0.0480, (0.0, 0.30, 0.56, 0.61)),
+    (-0.4970, 0.8220, 0.1960, 0.0520, (0.0, 0.64, 0.86, 1.0)),
 ]
 
 
@@ -717,7 +716,6 @@ def mirrors(soup, L):
     put(soup, 'bumper_black', fk.facing(pk.loft(e, False, deg=50), (0, 0, -1)), 'mirror')
     R = np.array(rows)
     back = np.vstack([R[:, 0], R[::-1, -1]])
-    w = lambda k, z: np.array([[0.8530, 0.9405]]) + (back[:, :2] - [0.8530, 0.9405]) * k, z
     rim = [back, *(np.column_stack([np.array([0.8530, 0.9405]) + (back[:, :2] - [0.8530, 0.9405]) * np.array(k), back[:, 2] + z]) for k, z in (((0.975, 0.955), -0.0015), ((0.90, 0.83), -0.0005), ((0.885, 0.805), 0.0070)))]
     put(soup, 'bumper_black', fk.facing(pk.loft(np.array(rim), True, deg=40), (0, 0, -1)), 'mirror')
     put(soup, 'mirror', fk.facing(pk.polygon(rim[-1]), (0, 0, -1)), 'mirror')
