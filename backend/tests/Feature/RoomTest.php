@@ -303,6 +303,27 @@ class RoomTest extends TestCase
         $this->assertDatabaseMissing('room_players', ['player_id' => $host->id]);
     }
 
+    public function test_a_host_and_the_next_in_line_who_leave_at_once_hand_the_room_to_somebody_who_stays(): void
+    {
+        [$host, $h] = $this->player('HOST');
+        [$next, $b] = $this->player('B');
+        [$stays, $c] = $this->player('C');
+        $code = $this->createRoom($h);
+        $this->postJson("/api/rooms/{$code}/join", ['car_id' => 'hayate'], $b)->assertOk();
+        $this->postJson("/api/rooms/{$code}/join", ['car_id' => 'hayate'], $c)->assertOk();
+        // (the host's own request is through between B's first look at the room and what B's changes in it)
+        $done = false;
+        Event::listen('eloquent.retrieved: '.Room::class, function (Room $room) use (&$done, $host, $next) {
+            if (! $done) {
+                $done = true;
+                DB::table('room_players')->where('player_id', $host->id)->delete();
+                DB::table('rooms')->where('id', $room->id)->update(['host_player_id' => $next->id]);
+            }
+        });
+        $this->postJson("/api/rooms/{$code}/leave", [], $b)->assertOk();
+        $this->getJson("/api/rooms/{$code}", $c)->assertJsonPath('host_id', $stays->id)->assertJsonCount(1, 'players');
+    }
+
     public function test_the_room_keeps_the_hosts_time_of_day_for_everyone(): void
     {
         [, $h] = $this->player('HOST');

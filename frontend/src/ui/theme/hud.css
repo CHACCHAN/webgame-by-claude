@@ -84,7 +84,8 @@
 .countdown.pop b { animation: cd-pop 0.42s var(--e-out) both; }
 .countdown[data-n='READY'] b { font-weight: 600; font-size: 4.6rem; line-height: 2.5; letter-spacing: 0.5em; padding-left: 0.5em; text-shadow: var(--hud-edge); animation: cd-ready 1s steps(2) infinite; }
 .countdown[data-n='GO'] b { color: var(--cyan); text-shadow: 0 0 3rem rgb(var(--c-cyan) / 0.8), var(--hud-edge); animation: cd-go 0.9s var(--e-out) both; }
-.motion-off .countdown b { animation-name: kf-fade; }
+/* (no fade in its place: READY repeats its beat, and faded in anew every second it was hardly there) */
+.motion-off .countdown b { animation: none; }
 @keyframes cd-pop { from { opacity: 0; transform: scale(1.9); } 55% { opacity: 1; } }
 @keyframes cd-ready { 50% { opacity: 0.4; } }
 @keyframes cd-go { 0% { opacity: 0; transform: scale(0.6); } 16% { opacity: 1; transform: scale(1.12); } 62% { opacity: 1; transform: scale(1.22); } 100% { opacity: 0; transform: scale(2.3); } }
@@ -284,6 +285,9 @@
   .online-standings li { padding: 0 3px; gap: 5px; font-size: 11px; }
   .online-standings .pos { font-size: 13px; }
   .split { font-size: 13px; }
+  /* (under three in the race and more they came to lie under what stands over the steering pad: a time is called out
+     as it is made) */
+  .online-standings:has(li:nth-child(3)) ~ .hud-splits { display: none; }
   .hud-tc { top: 6px; }
   .versus .pos { font-size: 26px; min-width: 44px; }
   .minimap { width: 132px; height: 84px; }

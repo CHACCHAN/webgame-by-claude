@@ -52,6 +52,10 @@
 - **決めてほしいこと**:
   - 街の中の対戦でも、街の交通（車・信号・電車）をそのまま走らせてよいか（今はそのまま）。
   - フリーモードの曲 4 つ（`docs/ASSET_REQUESTS.md` 第 5 弾）。届くまでは、街の音とカーラジオ、対戦中は `bgm_rival`。
+  - 中継（Reverb）のメッセージ数の上限を入れるか。悪意のある 1 人が大量に送り続けると、中継が数秒で落ち、約 1 秒で戻る（部屋と街は
+    つながり直す）。Reverb 自身の上限で止められる: `REVERB_APP_RATE_LIMITING_ENABLED=true`、`REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS=1500`、
+    `REVERB_APP_RATE_LIMIT_DECAY_SECONDS=10`、`REVERB_APP_RATE_LIMIT_TERMINATE=true`（試験環境で、送り続けた側が 2.2 秒で切られ、ほかの人は
+    約 3 秒で戻った）。標準の上限（1 分に 60 通）では対戦が止まるので、今までは切る決まりだった。
   - E2E を CI で回すか（12-04: 「もうちょっとまって」）。今は手で回す手順だけある（AGENTS.md「Commands」）。
 - **実機でしか確かめられないもの**: RX 9070 XT での負荷、本物のスマートフォンとゲームパッド、フルスクリーン中に Esc を押しても
   全画面が解除されないこと（Chrome 系）、耳での音（街の音・カーラジオの釣り合い、戦車、`bgm_race_edwards` と

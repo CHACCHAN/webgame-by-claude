@@ -62,6 +62,20 @@ describe('the streets as a network', () => {
     expect(net.lane(one, 0)).toMatchObject({ x: 400, z: 300 });
   });
 
+  it('keeps a wide vehicle clear of the kerbs, and in the middle of a street it hardly fits into', () => {
+    // a side street of 6 m without lines, seen eastwards
+    const on = net.nearest(300, 400)!, off = (dir: 0 | 1, width?: number) => net.lane(on, dir, width).z - 400;
+    expect(net.width(on.street)).toBe(6);
+    expect([off(0), off(1), off(0, 1.7), off(1, 1.7)].map((z) => +z.toFixed(6))).toEqual([-1.5, 1.5, -1.5, 1.5]);
+    // a tank's tracks lay over the kerb there, by a hand's breadth; now they are that far from it
+    expect(off(0, 3.24)).toBeCloseTo(-1.18, 9);
+    expect(off(1, 3.24)).toBeCloseTo(1.18, 9);
+    expect(off(0, 5.8)).toBeCloseTo(0, 9);
+    // (the lines of an avenue's lanes are wide enough for it)
+    const wide = net.nearest(300, 800)!;
+    expect(net.lane(wide, 0, 3.24)).toEqual(net.lane(wide, 0));
+  });
+
   it('knows both carriageways of a divided road', () => {
     const on = net.nearest(500, 1200)!, both = net.sides(on);
     expect(both).toHaveLength(2);

@@ -379,7 +379,14 @@ export class Traffic {
     }
     const driven = shown.length;
     for (const c of this.parked) {
-      if (c.mode === MODE.parked && Number.isNaN(c.y)) this.wheels(c, 1);
+      if (c.mode === MODE.parked && Number.isNaN(c.y)) {
+        // (told anew, or back in its bay unseen: where a player stands by now the bay is his until he has been far away)
+        if (players.some((p) => this.overlap(p, c))) {
+          this.drop(c);
+          continue;
+        }
+        this.wheels(c, 1);
+      }
       // (the ground there is not what the survey's lattice says: nobody would have left it so)
       if (c.mode === MODE.parked && Math.max(Math.abs(c.pitch), Math.abs(c.roll)) > TILT && this.ground.kindAt(c.x, c.z) >= 0) {
         this.drop(c);

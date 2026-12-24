@@ -25,6 +25,7 @@ import { CASTER_LAYER, PICTURE_LAYER } from './render/viewLayers';
 import { orderScenery } from './render/drawOrder';
 import { VOLUME_SPOTS, volume, volumeSpot } from './render/volumetricLights';
 import { gpuBytes } from './render/gpuBytes';
+import { forgetShaders } from './render/threeFixes';
 import { buildLampDepth } from './render/lampDepth';
 import { bakeShade, type ShadeScene } from './render/farShade';
 import { dawnSun } from './track/landforms';
@@ -915,6 +916,7 @@ export class Game {
     else await this.buildCourse(course, ahead);
     await this.yieldFrame(0.75, '夜景を灯しています');
     this.env = buildEnvironment(this.terrain, this.lights, this.quality.surfaceDetail ?? 0, this.shading, this.scenery.lamps.filter((l) => l.lakefront));
+    this.leftEnv = undefined;
     this.shading = null;
     if (this.quality.probe) reflectScenery(this.scenery.group, this.env.group, this.terrain);
     this.dryMaterials = {};
@@ -1115,6 +1117,8 @@ export class Game {
     w.env.dispose();
     w.city?.dispose();
     w.physics.dispose();
+    // (a town's materials are made for one stay: their built shaders are never found again, and hold the whole town)
+    if (w.city) forgetShaders(this.renderer, [...free].filter((x): x is THREE.Material => (x as THREE.Material).isMaterial));
   }
 
   applyTimeOfDay(tod: TimeOfDay) {
@@ -1408,7 +1412,7 @@ export class Game {
       // The motorway and airfield have a grade even where the road is straight.
       visual.rig.train.startOnTrack(this.track);
     }
-    const stand = this.city && this.cityStand(this.city);
+    const stand = this.city && this.cityStand(this.city, spec);
     const p = stand ? new THREE.Vector3(stand.x, this.terrain.heightAt(stand.x, stand.z), stand.z) : this.track.pointAt(s, lateral);
     const heading = stand ? stand.heading : this.track.headingAt(s);
     visual.root.position.copy(p);
@@ -1468,9 +1472,9 @@ export class Game {
    * In the town a vehicle is shown where the player's stood last, else at the start: in a lane of the next street that
    * is wide enough for a train and for the camera.
    */
-  private cityStand(city: City) {
+  private cityStand(city: City, { size }: CarSpec) {
     const s = this.track.startS, at = this.roamMemory.at ?? { x: this.track.pointAt(s, 0, _v).x, z: _v.z, heading: this.track.headingAt(s) };
-    return RoamTown.of(city.files).berth(at.x, at.z, { heading: at.heading, wide: true, inside: true }) ?? at;
+    return RoamTown.of(city.files).berth(at.x, at.z, { heading: at.heading, wide: true, inside: true, width: size.width }) ?? at;
   }
 
   /** The houses' walls round a place, all at once (else they come a tile a frame), and known to the rays. */
@@ -1684,6 +1688,8 @@ export class Game {
     if (!this.needs(this.raceVehicles(cfg), () => this.startRace(cfg))) return;
     this.clearRace();
     this.config = cfg;
+    // (a menu's keys are not the race's: R sorts the vehicles of the car select)
+    this.input.clearPressed();
     // online: everybody's place on the grid follows from the room alone, so every client agrees (net/grid.ts)
     const grid = cfg.online ? onlineGrid([{ slot: cfg.online.slot, carId: cfg.carId }, ...cfg.online.peers], this.track.startS, this.track.design.gridWidth) : null;
     const spot = grid?.get(cfg.online!.slot);
@@ -1754,6 +1760,13 @@ export class Game {
     this.hud.driftScore = 0;
     this.hud.driftCombo = 0;
     this.hud.corner = null;
+    // (`updateRace` fills these from the green light on: until then a race begun again showed the last one's)
+    this.hud.wrongWay = false;
+    this.wrongWayT = 0;
+    this.hud.progress = this.hud.gapMeters = 0;
+    this.hud.position = 1;
+    this.hud.rivalProgress = this.rival ? 0 : null;
+    this.hud.ghostProgress = this.ghost ? 0 : null;
     this.cornerIdx = 0;
     this.warnedCorner = -1;
     this.switchInstruments(cfg.carId);
@@ -1784,7 +1797,7 @@ export class Game {
   startRoam(cfg: RoamConfig) {
     const city = this.city;
     if (!city || !this.needs([{ carId: cfg.carId, color: cfg.color }], () => this.startRoam(cfg))) return;
-    const at = cfg.at ?? this.cityStand(city);
+    const at = cfg.at ?? this.cityStand(city, CAR_SPECS[cfg.carId]);
     this.clearRace();
     this.config = null;
     this.player = this.createRacer(cfg.carId, this.track.startS - 14, 0.6, { headlights: true, color: cfg.color });
@@ -2070,6 +2083,7 @@ export class Game {
 
   setPaused(p: boolean) {
     this.paused = p;
+    if (!p) this.input.clearPressed();
     this.audio?.hold(p);
   }
 
@@ -2352,6 +2366,9 @@ export class Game {
         this.player.input.brake = 0;
         this.player.input.steer = 0;
         this.player.input.handbrake = true;
+        // (a press belongs to the moment it is made in: an R kept from here put the car back at the green light)
+        this.input.menuPressed('reset');
+        if (this.input.menuPressed('horn')) this.audio?.horn('short');
       }
     }
     if (this.gunnery) this.gunFrame(dt);
@@ -2371,6 +2388,8 @@ export class Game {
         if (!r.ai) r.sim.assist = this.assist;
         r.sim.input = r.input;
         r.sim.preStep(PHYSICS_DT);
+        // (taken by one step, whenever that comes: above 120 frames a second some frames have none)
+        r.input.shiftUp = r.input.shiftDown = false;
       }
       // the stand-ins of the other players' cars go where those cars are at the moment this step ends at
       const moment = this.wall - ((this.accumulator - PHYSICS_DT) / this.timeScale) * 1000;
