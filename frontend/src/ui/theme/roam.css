@@ -280,6 +280,11 @@
 .touch .rm-battle.show { display: block; }
 .touch .rm-battle .hud-clock { position: absolute; left: calc(9.8rem + 0.7rem); top: calc(-9.8rem - 14px + 34px); }
 .rm-back { position: absolute; z-index: 12; left: max(10px, env(safe-area-inset-left)); bottom: max(4px, env(safe-area-inset-bottom)); min-width: 88px; }
+/* a window no wider than high (half a screen): the map and the instruments do not fit side by side, so it stands over them */
+@media (max-aspect-ratio: 1/1) {
+  .app:not(.touch) .rm-bl { bottom: calc(2.4vh + 17.4rem); }
+  .app:not(.touch) .rm-near { bottom: calc(2.4vh + 34rem); }
+}
 @media (max-height: 500px) {
   .rm-side { gap: 2px; }
   .rm-street { font-size: 18px; }
