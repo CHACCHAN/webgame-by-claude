@@ -252,7 +252,7 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
       const du: N = q0.mul(dy.y).sub(q1.mul(dx.y)).mul(f).toVar(), dv: N = q1.mul(dx.x).sub(q0.mul(dy.x)).mul(f).toVar();
       const along: N = du.sub(N0.mul(dot(du, N0))).toVar(), long: N = along.length().toVar();
       const U: N = along.div(max(long, 1e-12)).toVar(), across: N = cross(N0, U).toVar(), V: N = across.mul(sign(dot(across, dv)).add(1e-4)).toVar();
-      const s: N = (texture(cloth, spot) as N).level(lod).xy.mul(2).sub(1).mul(float(1).sub(kind(CLOTH.skin).mul(0.45))).toVar();
+      const s: N = (texture(cloth, spot) as N).level(lod).xy.mul(2).sub(1).mul(float(1).sub(kind(CLOTH.skin).mul(0.45)).sub(kind(CLOTH.hair).mul(0.4))).toVar();
       const n: N = U.mul(s.x).add(V.mul(s.y)).add(N0.mul(max(float(1).sub(dot(s, s)), 0.04).sqrt()));
       return normalize(mix(N0, n, step(1e-11, long)) as N);
     })() as never;

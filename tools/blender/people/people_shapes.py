@@ -51,14 +51,15 @@ def panels(p, long):
 
 
 def body_weights(sex, swing=.6, long=False):
-    """a top's trunk, a skirt: chest, spine, pelvis; below the waist the hinges take over"""
+    """a top's trunk, a skirt: chest, spine, pelvis; below the waist the hinges take over (a woman's top as a skirt under it does)"""
     j = B.JOINTS[sex]
     ys, yc, hip, sh = j['spine'][1], j['chest'][1], j['hip'][1], j['shoulder']
+    low = hip - (.07 if sex == 'm' else .13)
 
     def f(p):
         y = p[:, 1]
         chest, pelvis = step(ys + .05, yc + .03, y), 1 - step(ys - .08, ys + .05, y)
-        fall = swing * step(ys - .03, hip - .07, y)
+        fall = swing * step(ys - .03, low, y)
         a, b, t = panels(p, long)
         spine = np.clip(1 - chest - pelvis, 0, 1)
         cls, bones, w = shares(CLASS['body'], (BONE['chest'], chest), (BONE['spine'], spine), (BONE['pelvis'], pelvis * (1 - fall)), (a, pelvis * fall * (1 - t)), (b, pelvis * fall * t))
@@ -571,7 +572,7 @@ def top(name, folder):
     dive = step(sh[0] - .024, sh[0] + .012, np.abs(c.P[..., 0])) * step(sh[1] - .10, sh[1] - .04, c.P[..., 1])
     c.r = c.r - .022 * dive
     c.P = c.O + c.D * c.r[..., None]
-    trunk = Skin(c, marks, turn_in=.014, weigh=body_weights(sex, .75 if kind == 'coat' else .45))
+    trunk = Skin(c, marks, turn_in=.014, weigh=body_weights(sex, 1.0 if sex == 'w' else .75 if kind == 'coat' else .45))
     way, cut = sleeve_way(sex, cloth)
     c = Cover('sleeve', (96, 160), way, .100)
     c.meet((0, cut, mesh), (cut, 1, bare_mesh(sex))) if cut else c.meet(mesh)
@@ -696,6 +697,10 @@ def bottom(name, folder):
     return dict(slot='bottom', name=name, tubes=tubes)
 
 
+# tops that hang over a skirt (a blouse is tucked in, a coat is wide enough)
+OVER = ('hoodie', 'cardigan', 'knit', 'tee', 'jacket')
+
+
 def skirt(name, folder):
     sex, kind = name.split(':')
     j = B.JOINTS[sex]
@@ -710,7 +715,22 @@ def skirt(name, folder):
         return np.stack([0 * y, y, mid(y)], -1), level(u * 2 * np.pi - np.pi)
     c = Cover('skirt', (320, 160), way, .45).meet((d['v'], d['q']))
     c.r = c.r - .012 * step(j['hip'][1] - .05, j['hip'][1] + .04, c.O[..., 1])
+    # Under a top that hangs over it, it keeps within its cloth (they were draped apart, and it came through at the hems);
+    # below that it may fall out again.
+    most, y = np.full((160, 80), np.inf), None
+    for t in OVER:
+        m = np.load(f'{folder}/{sex}-{t}.npz')
+        o = Cover('skirt', (80, 160), way, .30).meet((m['v'], m['q']))
+        r, y = np.where(o.hit, o.r, np.inf), o.O[..., 1]
+        for i in range(158, -1, -1):
+            r[i] = np.where(o.hit[i], r[i], r[i + 1] + 1.1 * (y[i + 1] - y[i]))
+        most = np.minimum(most, r)
+    most = blur(np.repeat(np.where(np.isfinite(most), most, .45), 4, 1), 2, 6) - .012
+    within_ = np.clip(blur(step(.0, .004, c.r - most), 2, 4), 0, 1)[..., None]
+    c.r, own = np.minimum(c.r, most), c.N
     c.P = c.O + c.D * c.r[..., None]
+    c.slopes()
+    c.N = unit(own * (1 - within_) + c.N * within_)
     ink, y = Ink(c.r.shape), c.P[..., 1]
     th = c.u[None] * 2 * np.pi - np.pi
     band = within(hi - .032 - y, .002)
@@ -972,7 +992,10 @@ def head(name):
     # (the neck's rays graze it under the jaw: no wrinkles from that)
     soft = (step(.24, .17, c.v) * step(.0, .03, c.v))[:, None, None]
     c.N = unit(c.N * (1 - soft) + blur(c.N, 5, 7) * soft)
-    return dict(slot='head', name=name, tubes={'head': Skin(c, ink.marks(), closed=(False, True), tight=.24, weigh=head_weights(sex), hollow=.45)})
+    # (light goes into skin and comes out beside it: under one hard lamp every cheekbone threw a black crescent, so what
+    # lies closer together than two centimetres is lit alike by more than half)
+    c.N = unit(.42 * c.N + .58 * blur(c.N, 13, 9))
+    return dict(slot='head', name=name, tubes={'head': Skin(c, ink.marks(), closed=(False, True), tight=.24, weigh=head_weights(sex), hollow=.25)})
 
 
 # ---- hair
@@ -1330,14 +1353,15 @@ def bag(name):
             ink.c = within(np.maximum(np.abs(z) - .014, np.abs(y_ + .012) - .010), .0015) * (x < 0)
         case = box_skin('case', (128, 96), mid, (.038, .090, .125), 4, rigid('body', BONE['pelvis']), marks, bow=.12)
         top_ = j['neck'][1] + .020
-        pts, out = [], []
-        for x, yy, f in ((-.150, y + .10, 1), (-.105, y + .22, 1), (-.045, y + .36, 1), (.030, y + .475 if sex == 'm' else y + .44, 1)):
-            p, n_ = on_trunk(sex, x, yy, f, .042)
+        pts, out = [mid + (.010, .070, .098)], [np.array([-1.0, 0, .3])]
+        for x, yy, f, off in ((-.150, y + .10, 1, .046), (-.105, y + .22, 1, .040), (-.045, y + .36, 1, .030), (.030, y + .475 if sex == 'm' else y + .44, 1, .034)):
+            p, n_ = on_trunk(sex, x, yy, f, off)
             pts.append(p), out.append(n_)
         pts.append(np.array([.082, top_ + .010, -.020])), out.append(np.array([.3, 1, 0]))
-        for x, yy, f in ((.035, y + .475 if sex == 'm' else y + .44, -1), (-.045, y + .34, -1), (-.110, y + .20, -1), (-.150, y + .10, -1)):
-            p, n_ = on_trunk(sex, x, yy, f, .042)
+        for x, yy, f, off in ((.035, y + .475 if sex == 'm' else y + .44, -1, .034), (-.045, y + .34, -1, .026), (-.110, y + .20, -1, .030), (-.150, y + .10, -1, .046)):
+            p, n_ = on_trunk(sex, x, yy, f, off)
             pts.append(p), out.append(n_)
+        pts.append(mid + (.010, .070, -.098)), out.append(np.array([-1.0, 0, -.3]))
         strap = ribbon(pts, np.array(out), .013, .0035, both_)
     else:
         big = kind == 'cube'
@@ -1397,7 +1421,7 @@ def mask(name):
     c.lay(np.maximum(base, c.r) + .0045 + .006 * np.exp(-((c.u[None] - .5) / .10) ** 2) * np.exp(-((c.v[:, None] - .55) / .32) ** 2))
     ink = Ink(c.r.shape)
     for q in (.33, .55, .77):
-        ink.seam((c.v[:, None] - q) * .09 * np.ones_like(c.r), .0022, .22)
+        ink.seam((c.v[:, None] - q) * .09 * np.ones_like(c.r), .0016, .09)
     ink.seam((c.v[:, None] - .95) * .09 * np.ones_like(c.r), .0010, .15)
     return dict(slot='face', name=name, tubes={'mask': Skin(c, ink.marks(), weigh=rigid('head', HEAD), tight=.2)})
 
