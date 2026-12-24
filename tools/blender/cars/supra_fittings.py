@@ -31,7 +31,7 @@ def spline(pts, t):
 
 # ---------------------------------------------------------------------------------------------------- the front bumper and its openings
 
-INDICATOR = ((0.5560, 0.4175), (0.7030, 0.4740))
+INDICATOR = ((0.5525, 0.4165), (0.7080, 0.4780))
 MARKER = ((1.6000, 0.4630), (1.7350, 0.5030))                              # on the bumper's flank (z, y)
 
 
@@ -52,7 +52,7 @@ def front_bumper(soup, L):
     xs = np.linspace(-0.4400, 0.4400, 37)
     path = np.stack([xs, np.full(37, 0.3700), LO.seen(np.abs(xs), np.full(37, 0.3700), 'z', 1, far=2.7)[:, 2] - 0.0340], 1)
     put(soup, 'paint', pk.sweep(path, (0, 1, 0), [(-0.0160, -0.0030), (0.0120, -0.0050), (0.0150, -0.0030), (0.0150, 0.0030), (0.0120, 0.0050), (-0.0160, 0.0030)], deg=50), 'front_bumper', both=False)
-    box(soup, 'paint', (0.0, 0.3610, 2.1830), (0.0130, 0.1480, 0.0300), 0.0040, group='front_bumper')
+    box(soup, 'paint', (0.0, 0.3670, 2.1760), (0.0080, 0.1400, 0.0240), 0.0030, group='front_bumper')
     # the duct in the corner
     Q, N = P.funnel()
     m = Q.shape[1]
@@ -62,11 +62,11 @@ def front_bumper(soup, L):
     put(soup, 'satin_black', K.into(pk.loft(np.array([Q[-1], far]), True, deg=40), c - [0, 0, 0.03]), 'front')
     put(soup, 'u_seal', fk.facing(pk.polygon(far), (0, 0, 1)), 'front')
     # the indicator in the duct's upper part: a ribbed lens on a black rim
-    o = rounded_box(*INDICATOR, 0.0150)
+    o = rounded_box(*INDICATOR, 0.0300, seg=12)
     ln = LO.seen(o[:, 0], o[:, 1], 'z', 1, far=2.7)
     p = fk.plaque(LO, P.NOSE_CHART, ln, -0.0030, 0.0040, depth=0.0360, seg=3, bend=3.0)
     put(soup, 'lens_indicator', p[:3], uv=boxed(p[0], *INDICATOR))
-    put(soup, 'rubber_seal', fk.plaque(LO, P.NOSE_CHART, fk.inset(LO, ln, -0.0040), -0.0080, 0.0015, depth=0.0320, bend=4.0), 'front')
+    put(soup, 'rubber_seal', fk.plaque(LO, P.NOSE_CHART, fk.inset(LO, ln, -0.0050), -0.0080, 0.0015, depth=0.0320, bend=4.0), 'front')
     # the side marker
     o = rounded_box(*MARKER, 0.0130)
     ln = SH.seen(o[:, 0], o[:, 1], 'x', 1, far=1.3)
@@ -200,7 +200,7 @@ def headlamp(soup, L):
 # ---------------------------------------------------------------------------------------------------- the tail
 
 TAIL_CHART = sk.Globe((0.30, 0.66, -1.55), -1, 0.8)
-ROUND = [(0.2620, 0.0450, 'lens_clear'), (0.3690, 0.0480, 'taillight'), (0.4790, 0.0495, 'taillight'), (0.5860, 0.0430, 'lens_amber')]       # the four round lenses: x, radius
+ROUND = [(0.2620, 0.0470, 'lens_clear'), (0.3690, 0.0515, 'taillight'), (0.4790, 0.0530, 'taillight'), (0.5850, 0.0475, 'lens_amber')]       # the four round lenses: x, radius
 ROUND_Y = 0.7890
 
 
@@ -208,8 +208,8 @@ def tail_lamps(soup, L):
     """a clear cover over a dark plate with four round lenses"""
     loop = sk.chain((L['tail_top'], GAP), (L['tail_out'], GAP), (L['tail_low'], GAP))
     C = fk.closed(loop)
-    put(soup, 'rubber_seal', fk.bead(SH, fk.inset(SH, C, 0.0030), 0.0040, 0.0008, sink=0.0050), 'seals')
-    cover = pk.panel(SH, TAIL_CHART, fk.loop_of(fk.inset(SH, C, 0.0048), PANE), h=0.05, tol=0.0002, bend=1.6, turn=20)
+    put(soup, 'rubber_seal', fk.bead(SH, fk.inset(SH, C, 0.0045), 0.0070, 0.0010, sink=0.0050), 'seals')
+    cover = pk.panel(SH, TAIL_CHART, fk.loop_of(fk.inset(SH, C, 0.0078), PANE), h=0.05, tol=0.0002, bend=1.6, turn=20)
     put(soup, 'lamp_cover', fk.lifted(cover, SH, -0.0006), 'lamp_cover')
     low = fk.sunk(SH, 0.0065)
     e, holes, at = [], [], []
@@ -223,16 +223,16 @@ def tail_lamps(soup, L):
         e.append(raw(0.0016))
         holes.append(fk.loop_of(q, e[-1]))
         at.append((c, ax, r, mat))
-    plate = pk.panel(low, TAIL_CHART, fk.loop_of(pk.snap(low, fk.inset(SH, C, 0.0030)), HOLE), holes, h=0.06, tol=0.0004, bend=3.0, turn=26)
-    put(soup, 'lamp_dark', plate)
+    plate = pk.panel(low, TAIL_CHART, fk.loop_of(pk.snap(low, fk.inset(SH, C, 0.0050)), HOLE), holes, h=0.018, tol=0.0004, bend=3.0, turn=26, lmax=0.018)
+    put(soup, 'lamp_base', plate)
     for k, (c, ax, r, mat) in enumerate(at):
         def back(Q):
             d = Q - c
             d = d - (d @ ax)[:, None] * ax
-            return c + unit(d) * (r - 0.0030) - ax * 0.0080
+            return c + unit(d) * (r - 0.0014) - ax * 0.0040
         w, _ = pk.walls(plate.rings[k + 1], e[k], back, rows=1)
-        put(soup, 'lamp_silver', w)
-        put(soup, mat, fk.polar_plate(c - ax * 0.0080, ax, r - 0.0028, bulge=0.0075, rings=6, n=48))
+        put(soup, 'lamp_base', w)
+        put(soup, mat, fk.polar_plate(c - ax * 0.0040, ax, r - 0.0012, bulge=0.0045, rings=6, n=48))
     # the lock in the right lamp's inner corner
     c = SH.seen(np.array([-0.1930]), np.array([0.7580]), 'z', -1, far=2.7)[0]
     n = SH.normal(c[None])[0]
@@ -365,7 +365,7 @@ def screens(soup, L):
     box(soup, 'rubber_seal', CORNER, (0.0120, 0.0100, 0.0200), 0.0030, group='seals', both=True)
 
 
-CORNER = (0.7530, 0.8600, 0.5480)                                          # where the windscreen's rubber ends on the cowl
+CORNER = (0.7530, 0.8590, 0.5480)                                          # where the windscreen's rubber ends on the cowl
 
 
 PILLAR = sk.Curve((0.860, -0.6555), (1.000, -0.6580), (1.100, -0.6600), (1.200, -0.6640))        # where the door's glass meets the quarter's, over the height
@@ -429,6 +429,11 @@ def side_glass(soup, L):
     a = a[np.clip(np.searchsorted(-a[:, 2], -zz), 0, len(a) - 1)] + [0, 0.0, 0]
     n = HO.normal(a)
     put(soup, 'rubber_seal', fk.facing(pk.loft(np.array([b - [0.0012, 0.0060, 0], b - [0.0014, 0.0022, 0], 0.5 * (a + b) + [0, 0.0004, 0], a + n * 0.0006, a - n * 0.0040]), False, deg=70), (0.6, 0.8, 0)), 'seals')
+    # its foot between the pillar and the door's upper edge
+    zz = np.array([0.4660, 0.4570, 0.4480, 0.4390, 0.4290, 0.4190])
+    foot = [np.stack([zz, y], 1) for y in (np.full(6, 0.8652), 0.5 * (0.8652 + np.array([0.8662, 0.8692, 0.8716, 0.8728, 0.8732, 0.8732])), np.array([0.8662, 0.8692, 0.8716, 0.8728, 0.8732, 0.8732]))]
+    foot = np.array([side(q, SH) + [0.0022, 0, 0] for q in foot])
+    put(soup, 'rubber_seal', fk.facing(pk.loft(foot, False, deg=70), (1.0, 0.3, 0)), 'seals')
     zz = np.linspace(-0.6440, 0.3950, 60)
     m = K.side_line(np.stack([zz, S.BELT(zz) + 0.0080], 1), HO, smooth=False)
     put(soup, 'rubber_seal', fk.calm(fk.bead(HO, m, 0.0190, 0.0050, closed=False, sink=0.006, deg=60), HO), 'seals')
@@ -436,24 +441,24 @@ def side_glass(soup, L):
 
 # ---------------------------------------------------------------------------------------------------- the sides' small parts
 
-HANDLE = [(-0.4020, 0.7400), (-0.4075, 0.7500), (-0.4250, 0.7580), (-0.4550, 0.7640), (-0.5000, 0.7690), (-0.5600, 0.7705), (-0.6200, 0.7692), (-0.6480, 0.7652), (-0.6625, 0.7570), (-0.6680, 0.7460), (-0.6645, 0.7345), (-0.6520, 0.7255),
-          (-0.6200, 0.7195), (-0.5600, 0.7170), (-0.5000, 0.7175), (-0.4500, 0.7205), (-0.4200, 0.7270), (-0.4060, 0.7330)]
-GRIP = [(-0.4340, 0.7440), (-0.4400, 0.7520), (-0.4560, 0.7585), (-0.5000, 0.7615), (-0.5600, 0.7625), (-0.5920, 0.7615), (-0.6010, 0.7565), (-0.6020, 0.7450), (-0.6000, 0.7310), (-0.5900, 0.7245), (-0.5600, 0.7225), (-0.5000, 0.7225),
-        (-0.4560, 0.7265), (-0.4390, 0.7350)]                              # the opening behind the bar
+HANDLE = [(-0.4060, 0.7410), (-0.4110, 0.7500), (-0.4270, 0.7580), (-0.4560, 0.7640), (-0.5000, 0.7690), (-0.5600, 0.7705), (-0.6200, 0.7692), (-0.6480, 0.7652), (-0.6625, 0.7570), (-0.6680, 0.7460), (-0.6645, 0.7345), (-0.6520, 0.7255),
+          (-0.6200, 0.7160), (-0.5600, 0.7133), (-0.5000, 0.7135), (-0.4540, 0.7170), (-0.4250, 0.7245), (-0.4100, 0.7325)]
+GRIP = [(-0.4185, 0.7410), (-0.4240, 0.7480), (-0.4400, 0.7533), (-0.4700, 0.7573), (-0.5100, 0.7595), (-0.5600, 0.7598), (-0.5810, 0.7592), (-0.5885, 0.7545), (-0.5905, 0.7440), (-0.5890, 0.7310), (-0.5810, 0.7220), (-0.5600, 0.7190), (-0.5100, 0.7188),
+        (-0.4700, 0.7210), (-0.4400, 0.7270), (-0.4245, 0.7345)]            # the opening behind the lever
 
 
 def door(soup, L):
-    """the door with its handle: an oval plate 4 mm proud, a bar across its opening, the lock behind it"""
+    """the door with its handle: an oval plate 6 mm proud, the lever over its opening, the lock behind it"""
     seen = lambda body, q: body.seen(q[:, 0], q[:, 1], 'x', 1, far=1.3)
-    B4 = fk.sunk(SH, -0.0040)
+    B4 = fk.sunk(SH, -0.0062)
     o, h = (fk.dense(sk.through(q, step=0.003, closed=True), 0.0036) for q in (HANDLE, GRIP))
     K.skinned(soup, P.door(L, [fk.loop_of(fk.inset(SH, seen(SH, h), -0.0022), HOLE)]), 'door')
-    e = raw(0.0018, 0.0044), raw(0.0018, 0.0070)
+    e = raw(0.0024, 0.0070), raw(0.0018, 0.0090)
     d = pk.panel(B4, X, fk.loop_of(seen(B4, o), e[0]), [fk.loop_of(seen(B4, h), e[1])], h=0.03, tol=0.0003, bend=1.6, turn=16, lmax=0.03, lmin=0.004)
     put(soup, 'paint', d, 'door')
-    part, uv = fk.shade_ring(SH, seen(SH, o), w=0.0085, step=0.004)
+    part, uv = fk.shade_ring(SH, seen(SH, o), w=0.0095, step=0.004, k=1.0)
     put(soup, 'paint', part, 'door', uv=uv)
-    c = np.array([-0.5180, 0.7430])
+    c = np.array([-0.5080, 0.7410])
 
     def dish(k, t):
         def at(Q):
@@ -466,17 +471,18 @@ def door(soup, L):
     put(soup, 'paint', fk.facing(pk.loft(np.array(rows), True, deg=60), (1, 0, 0)), 'door')
     put(soup, 'paint', fk.facing(pk.polygon(rows[-1]), (1, 0, 0)), 'door')
     # the bar
-    zz = np.linspace(-0.6140, -0.4240, 22)
-    yc = np.interp(zz, (-0.614, -0.57, -0.50, -0.45, -0.424), (0.7490, 0.7480, 0.7472, 0.7458, 0.7445))
-    a = np.interp(zz, (-0.614, -0.57, -0.50, -0.45, -0.424), (0.0110, 0.0104, 0.0096, 0.0080, 0.0058))
-    out = sk.Curve((-0.614, 0.0008), (-0.600, 0.0062), (-0.570, 0.0092), (-0.500, 0.0098), (-0.460, 0.0084), (-0.436, 0.0048), (-0.424, 0.0006))(zz)
+    zz = np.linspace(-0.5880, -0.4220, 22)
+    at = (-0.588, -0.550, -0.500, -0.450, -0.422)
+    yc = np.interp(zz, at, (0.7455, 0.7455, 0.7453, 0.7432, 0.7412))
+    a = np.interp(zz, at, (0.0122, 0.0122, 0.0116, 0.0092, 0.0056))
+    out = sk.Curve((-0.588, 0.0066), (-0.575, 0.0090), (-0.550, 0.0104), (-0.500, 0.0110), (-0.460, 0.0096), (-0.436, 0.0062), (-0.422, 0.0020))(zz)
     q = SH.seen(zz, yc, 'x', 1, far=1.3)
     n = SH.normal(q)
     v = unit(np.array([0, 1.0, 0]) - n * n[:, 1:2])
     rows = [p + v_ * o_[:, :1] + n_ * o_[:, 1:] for p, v_, n_, o_ in ((q[i], v[i], n[i], sk.rounded([(-a[i], out[i] - 0.0100), (a[i], out[i] - 0.0100), (a[i], out[i]), (-a[i], out[i])], [0.0030, 0.0030, 0.0042, 0.0042], 4, same=True)) for i in range(len(zz)))]
     put(soup, 'paint', K.out_of(pk.loft(np.array(rows), True, caps=(True, True), deg=50)), 'door')
     # the lock
-    p = B4.seen(np.array([-0.6340]), np.array([0.7462]), 'x', 1, far=1.3)[0]
+    p = B4.seen(np.array([-0.6190]), np.array([0.7455]), 'x', 1, far=1.3)[0]
     n = SH.normal(p[None])[0]
     put(soup, 'paint', fk.turn([(0.0118, -0.0008), (0.0112, 0.0010), (0.0098, 0.0012), (0.0090, 0.0002)], p, n, 26, deg=60, up=(0, 1, 0))[:3], 'door')
     put(soup, 'c_metal', fk.turn([(0.0090, 0.0002), (0.0080, -0.0010), (0.0, -0.0008)], p, n, 26, deg=40, up=(0, 1, 0))[:3], 'door')
@@ -532,27 +538,32 @@ def bonnet(soup, L):
         put(soup, 'paint', part, 'bonnet', uv=uv, both=False)
 
 
-MIRROR_RIM = [(-0.0905, 0.9330), (-0.0898, 0.9550), (-0.0850, 0.9705), (-0.0740, 0.9795), (-0.0550, 0.9815), (-0.0200, 0.9800), (0.0200, 0.9765), (0.0500, 0.9725), (0.0690, 0.9675), (0.0810, 0.9585), (0.0875, 0.9450), (0.0898, 0.9280),
-              (0.0890, 0.9100), (0.0850, 0.8920), (0.0775, 0.8780), (0.0660, 0.8685), (0.0480, 0.8635), (0.0200, 0.8625), (-0.0200, 0.8635), (-0.0500, 0.8655), (-0.0690, 0.8690), (-0.0815, 0.8760), (-0.0880, 0.8880), (-0.0905, 0.9080)]
+# fitted to its outlines in six photos (n14, r11, n07 from the front, r12, n01 from the side, n06 the opening from behind)
+MIRROR_RIM = [(-0.0770, 0.9041), (-0.0722, 0.8855), (-0.0593, 0.8714), (-0.0412, 0.8651), (-0.0218, 0.8654), (-0.0024, 0.8660), (0.0169, 0.8668), (0.0363, 0.8684), (0.0556, 0.8702), (0.0748, 0.8729), (0.0940, 0.8755), (0.1128, 0.8799),
+              (0.1286, 0.8909), (0.1392, 0.9069), (0.1430, 0.9258), (0.1430, 0.9452), (0.1371, 0.9633), (0.1212, 0.9737), (0.1019, 0.9752), (0.0826, 0.9759), (0.0632, 0.9766), (0.0438, 0.9771), (0.0244, 0.9770), (0.0051, 0.9763),
+              (-0.0143, 0.9753), (-0.0337, 0.9743), (-0.0527, 0.9714), (-0.0682, 0.9601), (-0.0763, 0.9428), (-0.0770, 0.9235)]
 # the arm the housing runs out to at its inner end: its middle and half widths (across, along the car) over the height
-ARM_X = sk.Curve((0.830, 0.8200), (0.860, 0.8210), (0.880, 0.8250), (0.905, 0.8410), (0.935, 0.8640), (0.958, 0.8770), (0.980, 0.8880))
-ARM_Z = sk.Curve((0.830, 0.3310), (0.860, 0.3300), (0.880, 0.3270), (0.905, 0.3170), (0.935, 0.2990), (0.958, 0.2900), (0.980, 0.2850))
-ARM_A = sk.Curve((0.830, 0.0225), (0.860, 0.0232), (0.880, 0.0262), (0.905, 0.0340), (0.935, 0.0420), (0.958, 0.0400), (0.980, 0.0340))
-ARM_C = sk.Curve((0.830, 0.0355), (0.860, 0.0365), (0.880, 0.0395), (0.905, 0.0450), (0.935, 0.0480), (0.958, 0.0440), (0.980, 0.0360))
-JOINT = lambda x: 0.8665 - 0.29 * (x - 0.8240)                             # the joint between housing and foot (height over x)
+ARM_X = sk.Curve((0.868, 0.8328), (0.885, 0.8427), (0.905, 0.8475), (0.935, 0.8520), (0.965, 0.8548))
+ARM_Z = sk.Curve((0.868, 0.3249), (0.885, 0.3192), (0.905, 0.3108), (0.935, 0.3001), (0.965, 0.2897))
+ARM_A = sk.Curve((0.868, 0.0233), (0.885, 0.0313), (0.905, 0.0310), (0.935, 0.0283), (0.965, 0.0241))
+ARM_C = sk.Curve((0.868, 0.0338), (0.885, 0.0325), (0.905, 0.0309), (0.935, 0.0284), (0.965, 0.0295))
+JOINT = lambda x, z: 0.8709 - 0.34 * (x - 0.8343) + 0.33 * (z - 0.3265)     # the joint between housing and foot (its height)
+# the foot's outline on the door: from its front inner corner along the outer side to the tip, back along the shoulder's top
+FOOT = [(0.8120, 0.8606, 0.3880), (0.8275, 0.8450, 0.3935), (0.8345, 0.8290, 0.3760), (0.8393, 0.8156, 0.3425), (0.8411, 0.8120, 0.3250), (0.8408, 0.8118, 0.3110), (0.8388, 0.8145, 0.2910), (0.8364, 0.8180, 0.2740), (0.8320, 0.8256, 0.2570),
+        (0.8260, 0.8380, 0.2500), (0.8060, 0.8635, 0.2750), (0.7970, 0.8660, 0.3100), (0.8000, 0.8655, 0.3500)]
 
 
 def _housing():
-    deep = sk.Curve((-0.110, 0.074), (-0.060, 0.096), (0.0, 0.098), (0.040, 0.088), (0.070, 0.066), (0.095, 0.042))
-    h = fk.Housing(sk.through(np.array(MIRROR_RIM), step=0.005, closed=True), lambda w, y: deep(w), math.radians(15.5), (0.9205, 0.2193), (0.0, 0.9220))
+    deep = sk.Curve((-0.100, 0.0869), (-0.060, 0.0940), (0.000, 0.0999), (0.040, 0.0989), (0.070, 0.0776), (0.095, 0.0349), (0.140, 0.0349))
+    h = fk.Housing(sk.through(np.array(MIRROR_RIM), step=0.005, closed=True), lambda w, y: deep(np.clip(w, -0.110, 0.135)), math.radians(24.9), (0.9001, 0.2247), (0.0, 0.9209), full=1.55)
     dome = h.body.f
 
     def arm(x, y, z):
-        y_ = np.clip(y, 0.830, 0.980)
+        y_ = np.clip(y, 0.850, 0.975)
         a, c = ARM_A(y_), ARM_C(y_)
         q = np.sqrt(((x - ARM_X(y_)) / a) ** 2 + ((z - ARM_Z(y_)) / c) ** 2 + 1e-9)
         return sk.smax((q - 1) * np.minimum(a, c), y - 0.9620, 0.020)
-    h.body = sk.Body(lambda x, y, z: sk.smin(dome(x, y, z), sk.smax(arm(x, y, z), 0.8440 - y, 0.004), 0.022))
+    h.body = sk.Body(lambda x, y, z: sk.smin(dome(x, y, z), sk.smax(arm(x, y, z), 0.8440 - y, 0.004), 0.030))
     return h
 
 
@@ -560,7 +571,7 @@ MIRROR = _housing()
 
 
 def mirrors(soup, L):
-    """the housing swoops down at its inner end to a joint; the foot under it stands on the door's shoulder and tapers off rearwards"""
+    """the housing swoops down at its inner end to a joint; the foot under it is a collar that spreads onto the door's shoulder, drawn out rearwards"""
     a = np.arange(40) * 2 * math.pi / 40
     body = MIRROR.body
 
@@ -578,10 +589,10 @@ def mirrors(soup, L):
         return np.where(ok[:, None], o + d * hi[:, None], np.nan)
 
     def ring(out):
-        y = np.full(40, JOINT(0.8240))
-        for _ in range(4):
+        y = np.full(40, 0.8709)
+        for _ in range(6):
             q = np.stack([ARM_X(y) + (ARM_A(y) + out) * np.cos(a), y, ARM_Z(y) + (ARM_C(y) + out) * np.sin(a)], 1)
-            y = JOINT(q[:, 0])
+            y = np.clip(JOINT(q[:, 0], q[:, 2]), 0.852, 0.890)
         return q
     c = ring(0.0).mean(0)
     # the neck: from 4 mm under the joint up to where the housing's skin begins, as one patch
@@ -595,23 +606,27 @@ def mirrors(soup, L):
         top = pk.snap(body, 0.25 * np.roll(top, 1, 0) + 0.5 * top + 0.25 * np.roll(top, -1, 0))
     V = np.array([low] + [pk.snap(body, ring(0.0) + (top - ring(0.0)) * k) for k in (0.0, 0.25, 0.5, 0.75, 1.0)])
     put(soup, 'paint', K.wound(V, body.normal(V.reshape(-1, 3)).reshape(V.shape), pk.grid_tris(len(V), 40, False, True)), 'mirror')
-    fk.add_housing(soup, MIRROR, chart=sk.Globe((0.880, 0.9250, 0.2700), 1, 0.13), holes=[fk.loop_of(top, pk.CUT)], tol=0.0005, turn=26.0, bend=2.8)
-    # its rim lies round the arm; under it: height, inwards, how far outside the arm's section, how far the rear half is drawn out
-    rows = [ring(-0.0020), ring(0.0004), ring(0.0010) - [0, 0.0010, 0]]
-    for t, x, k, tail in ((-0.0070, 0.0, 1.0, 0.0020), (-0.0170, -0.0015, 1.0, 0.0080), (-0.0260, -0.0045, 1.01, 0.0260), (-0.0360, -0.0100, 1.03, 0.0560), (-0.0460, -0.0190, 1.06, 0.0800), (-0.0600, -0.0340, 1.08, 0.0950)):
-        q = c + (ring(0.0010) - c) * k
-        q[:, 1] += t
-        q[:, 0] += x
-        back = np.clip((c[2] - q[:, 2]) / 0.036, 0, 1)                      # the rear half runs out to a point
-        q[:, 2] -= tail * back ** 1.5
-        q[:, 0] += (c[0] + x - q[:, 0]) * 0.75 * back ** 2 * min(1.0, tail / 0.04)
-        rows.append(q)
+    fk.add_housing(soup, MIRROR, chart=sk.Globe((0.934, 0.9230, 0.2440), 1, 0.13), holes=[fk.loop_of(top, pk.CUT)], tol=0.0005, turn=26.0, bend=2.8)
+    # its rim lies round the arm; under it the collar runs down to its outline on the door, a little hollow on the way
+    J = ring(0.0010) - [0, 0.0010, 0]
+    B = sk.through(np.array(FOOT), step=0.002, closed=True)
+    b0, j0 = np.array([0.8190, 0.3220]), J.mean(0)[[0, 2]]
+    b = np.arctan2((B[:, 2] - b0[1]) / 0.0715, (B[:, 0] - b0[0]) / 0.0220)
+    j = np.arctan2((J[:, 2] - j0[1]) / 0.0335, (J[:, 0] - j0[0]) / 0.0243)
+    k = np.argsort(b)
+    b, B = b[k], B[k]
+    B = np.stack([np.interp(j, np.concatenate([b - 2 * math.pi, b, b + 2 * math.pi]), np.tile(B[:, i], 3)) for i in range(3)], 1)
+    B = pk.snap(SH, B)
+    n = SH.normal(B)
+    rows = [ring(-0.0020), ring(0.0004), J]
+    for t in (0.10, 0.26, 0.44, 0.62, 0.80, 0.93, 1.0):
+        rows.append(np.stack([J[:, 0] + (B[:, 0] - J[:, 0]) * t ** 1.6, J[:, 1] + (B[:, 1] - J[:, 1]) * t, J[:, 2] + (B[:, 2] - J[:, 2]) * t ** 1.6], 1))
+    rows.append(B - n * 0.0050)
     V = np.array(rows)
     p = K.out_of(pk.loft(V, True, deg=60))
-    v = np.interp(JOINT(p[0][:, 0]) - p[0][:, 1], (0.0006, 0.0100), pk.seam_v([pk.HALF + 0.0002, pk.SEAM]))
+    v = np.interp(JOINT(p[0][:, 0], p[0][:, 2]) - p[0][:, 1], (0.0006, 0.0100), pk.seam_v([pk.HALF + 0.0002, pk.SEAM]))
     put(soup, 'paint', p, 'mirror', uv=np.stack([np.ones(len(v)), v], 1))
-    foot = K.meets(SH, V)
-    part, uv = fk.shade_ring(SH, foot, w=0.0085, step=0.004)
+    part, uv = fk.shade_ring(SH, B, w=0.0085, step=0.004)
     put(soup, 'paint', part, 'door', uv=uv)
 
 
@@ -634,7 +649,8 @@ def plates(soup, L):
 def gap_backs(soup, L):
     ring = lambda *names: (lambda q: np.vstack([q, q[1:4]]))(np.vstack([L[k][:-1] for k in names]))
     lamp, tail = ring('lamp_top', 'lamp_side', 'lamp_low', 'lamp_in'), ring('tail_top', 'tail_out', 'tail_low')
-    lines = [(SH, L[k]) for k in ('foot', 'hatch_front', 'hatch_side', 'quarter_joint', 'joint', 'sill_end', 'bonnet_side')] + [(LO, L['bonnet_rear'])]
+    lines = [(SH, L[k]) for k in ('foot', 'hatch_front', 'hatch_side', 'quarter_joint', 'bonnet_side')] + [(LO, L['bonnet_rear'])]
+    lines += [(SH, K.cut(L[k], lo=S.SILL_LOW + 0.010, axis=1)) for k in ('joint', 'sill_end')]
     lines += [(SH, L['door'], (0.009, 0.009), 0.012), (SH, L['stern_joint'], (0.0, 0.009), 0.012), (SH, K.cut(L['hatch_low'], lo=0.0)), (SH, L['wing_gap'], (-0.012, 0.0))]
     lines += [(SH, lamp, (0.0, 0.0), 0.010), (SH, tail, (0.0, 0.0), 0.010)]
     K.gap_backs(soup, lines, stops=(lamp, tail))

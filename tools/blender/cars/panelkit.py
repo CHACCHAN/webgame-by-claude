@@ -351,7 +351,24 @@ def panel(body, chart, outer, holes=(), creases=(), h=0.075, tol=None, bend=None
         cand = np.nonzero((L > 2 * l2) & ~rim)[0]
         key = [(int(min(x, y)), int(max(x, y))) for x, y in zip(sa[cand], sb[cand])]
         cand = np.array([c for c, k in zip(cand, key) if k not in tested or k[0] < 0], int)
+        ears = np.zeros((0, 2))
+        if it < 5 and len(segA[seamed]):
+            # a triangle whose three corners all lie on outlines would be as dark as the gap all over (where two shut lines
+            # meet, across a narrow pillar): it gets a point of its own in the middle
+            s3 = src[T]
+            t3 = T[((s3 >= 0) & (s3 < bound)).all(1)]
+            if len(t3):
+                m3 = V[t3].mean(1)
+                p3 = Pv[t3].mean(1)
+                far3 = sk.to_segments(p3, segA[seamed], segB[seamed]) > 0.0035
+                ears = m3[far3]
+        if len(ears):
+            Pe = chart_points(body, chart, ears)
+            good = ~np.isnan(Pe).any(1)
+            Q = np.concatenate([Q, ears[good]]); P = np.concatenate([P, Pe[good]])
         if not len(cand):
+            if len(ears):
+                continue
             break
         a, b = a[cand], b[cand]
         qm = (V[a] + V[b]) / 2
@@ -366,6 +383,8 @@ def panel(body, chart, outer, holes=(), creases=(), h=0.075, tol=None, bend=None
             if not s:
                 tested[(int(min(x, y)), int(max(x, y)))] = True
         if not split.any():
+            if len(ears):
+                continue
             break
         Q = np.concatenate([Q, qm[split]]); P = np.concatenate([P, Pm[split]])
     out = Panel()

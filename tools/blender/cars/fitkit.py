@@ -495,10 +495,11 @@ class Housing:
     driver, `at`: (x, z) of w = d = 0. outline: (w, y) points; middle: its (w, y); deep(w, y): the dome's depth; low: the
     dome's lower half is drawn down to 1 / low of the outline's; fold(w) → y, slope(w): the facet under the fold (its depth
     falls by `slope` a metre down). `body` is the housing without its back, `outline`: the opening's line in space. back(w): how
-    far the back lies ahead of the glass' plane (the arm's end of a housing that reaches in to its joint).
+    far the back lies ahead of the glass' plane (the arm's end of a housing that reaches in to its joint). full: how boxy the
+    dome is (2 = an ellipsoid, 3 = flatter faces, rounder corners).
     """
 
-    def __init__(self, outline, deep, beta, at, middle, fold=None, slope=None, low=1.0, big=1.03, soft=0.009, back=None):
+    def __init__(self, outline, deep, beta, at, middle, fold=None, slope=None, low=1.0, big=1.03, soft=0.009, back=None, full=2.0):
         self.O = np.asarray(outline, float)
         self.mid = np.asarray(middle, float)
         self.c, self.s, self.at = math.cos(beta), math.sin(beta), np.asarray(at, float)
@@ -519,12 +520,13 @@ class Housing:
 
         def top(w):
             yf = fold(w)
-            return deep(w, yf) * np.sqrt(np.maximum(1 - share(w, yf) ** 2, 0))
+            return deep(w, yf) * np.maximum(1 - share(w, yf) ** full, 0) ** (1 / full)
 
         def f(x, y, z):
             w, yy, d = np.moveaxis(self.local(np.stack([x, y, z], -1)), -1, 0)
             d = np.maximum(d, 0)
-            g = (np.sqrt(share(w, yy) ** 2 + (d / np.maximum(deep(w, yy), 0.006)) ** 2 + 1e-9) - 1) * 0.06
+            h = d / np.maximum(deep(w, yy), 0.006)
+            g = ((np.sqrt(share(w, yy) ** 2 + h ** 2 + 1e-9) if full == 2.0 else (share(w, yy) ** full + h ** full + 1e-9) ** (1 / full)) - 1) * 0.06
             if fold is not None:
                 m = slope(w)
                 g = sk.smax(g, (d - top(w) + m * (fold(w) - yy)) / np.sqrt(1 + m * m), soft * sk.ramp(0.0, 0.3, m) + 1e-5) * 1.0
@@ -660,12 +662,13 @@ def wheel_star(face, sides, r_in, r_out, n, thick=0.026, roll=0.0045, seam=True,
     return round_x(arrays(pk.panel(body, sk.Flat('x', 1, 0.3, 0.5), loop, **k)), n), body
 
 
-def wheel_face(face, side, r_out, n, roll=0.0065, thick=0.0230, relief=None, wells=(), well=None, rings=(), **k):
+def wheel_face(face, side, r_out, n, roll=0.0065, thick=0.0230, relief=None, wells=(), well=None, rings=(), cut=False, **k):
     """
     The face of a cast wheel as one smooth surface out to its rim (left wheel, outer side +x), the windows between its n spokes
     cut out: face(r) = how far out it lies, side [(r, a spoke's half angle in degrees)] from the window's inner end (half the
     pitch) out to its outer one, relief(r, s) = what stands out of it (s: metres beside a spoke's middle), wells: [closed
     outlines (y, z)] of more holes with the edge `well`; rings: radii at which the mesh gets rows (the lip). The first spoke points up (+y).
+    cut: the windows are only cut out (their flanks: `window_flanks`).
     """
     step = 2 * math.pi / n
     rs, hs = np.array([s[0] for s in side], float), np.radians([s[1] for s in side])
@@ -682,12 +685,61 @@ def wheel_face(face, side, r_out, n, roll=0.0065, thick=0.0230, relief=None, wel
     b = step / 2 - hs
     half_ = np.stack([rs * np.cos(b), rs * np.sin(b)], 1)
     o = sk.through(np.vstack([half_, half_[-2:0:-1] * [1, -1]]), step=0.0015, closed=True)
-    win = pk.raw(roll, thick, to=(-1, 0, 0), seg=4)
+    win = CUT if cut else pk.raw(roll, thick, to=(-1, 0, 0), seg=4)
     turn_ = lambda q, t: np.stack([q[:, 0] * math.cos(t) - q[:, 1] * math.sin(t), q[:, 0] * math.sin(t) + q[:, 1] * math.cos(t)], 1)
     holes = [loop_of(on(turn_(o, (i + 0.5) * step)), win) for i in range(n)] + [loop_of(on(q), well) for q in wells]
     round_ = lambda r, n=180: on(np.stack([r * np.cos(np.arange(n + 1) * 2 * math.pi / n), r * np.sin(np.arange(n + 1) * 2 * math.pi / n)], 1))
     k = {'h': 0.030, 'tol': 0.0003, 'bend': 4.0, 'turn': 24.0, 'lmin': 0.004, 'lmax': 0.030, **k}
     return pk.panel(body, sk.Flat('x', 1, 0.3, 0.5), loop_of(round_(r_out)[:-1], CUT), holes, creases=[[round_(r) for r in rings]] if rings else (), **k), body
+
+
+def window_flanks(body, side, hole, n, mid, deep, soft=0.25, rows=8, m=60, back=0.006, over=0.003):
+    """
+    The slanting flanks of a cast wheel's windows as patches of rings (`wheel_face` with cut=True leaves the openings): from
+    the opening at the face (side: as there) inwards and back to the smaller hole at the spokes' back.
+    hole: [(how far out from the wheel's middle, half width)] of the hole's outline in the window's own frame, from its outer
+    end to its inner one; mid: how far out the window's middle lies; deep(a): the hole's depth under the face over the bearing
+    a round that middle (0 = outwards, pi = towards the hub); soft: how soft the face bends over (0 = a crisp edge); back: how
+    far the wall goes on straight behind the hole. → [(P, N, T)] for the n windows, the first one half a pitch from +y.
+    """
+    step = 2 * math.pi / n
+    rs, b = np.array([s[0] for s in side], float), step / 2 - np.radians([s[1] for s in side])
+    A = np.stack([rs * np.cos(b), rs * np.sin(b)], 1)
+    ring = lambda q: sk.through(np.vstack([q, q[-2:0:-1] * [1, -1]]), step=0.0015, closed=True)
+    A, B = ring(A), ring(np.array(hole, float))
+
+    def reach(q, a):
+        d = q - [mid, 0]
+        t = np.arctan2(d[:, 1], d[:, 0])
+        o = np.argsort(t)
+        t, r = t[o], np.hypot(d[:, 0], d[:, 1])[o]
+        return np.interp(a, np.concatenate([t - 2 * math.pi, t, t + 2 * math.pi]), np.tile(r, 3))
+    q = sk.resample(np.vstack([A, A[:1]]), float(np.linalg.norm(np.diff(np.vstack([A, A[:1]]), axis=0), axis=1).sum()) / m)[:-1]
+    a = np.arctan2(q[:, 1], q[:, 0] - mid)
+    ra, rb = reach(A, a), reach(B, a)
+    H = np.asarray(deep(np.abs(a)), float)
+    at = lambda r: np.stack([mid + r * np.cos(a), r * np.sin(a)], 1)
+    c, s = math.cos(step / 2), math.sin(step / 2)
+
+    def on(yz):
+        w = np.stack([yz[:, 0] * c - yz[:, 1] * s, yz[:, 0] * s + yz[:, 1] * c], 1)        # (the first window's own bearing)
+        O = np.concatenate([np.full((len(w), 1), 0.3), w], 1)
+        return body.shoot(O, np.broadcast_to([-1.0, 0, 0], O.shape), 0.0, 0.4, 40)
+    V = [on(at(ra + over)) - [0.0004, 0, 0], on(at(ra))]
+    f = lambda u: (np.sqrt(u * u + soft * soft) - soft) / (math.sqrt(1 + soft * soft) - soft)
+    for u in np.linspace(0, 1, rows + 1)[1:] ** 1.15:
+        V.append(on(at(ra + (rb - ra) * u)) - np.stack([H * f(u), 0 * H, 0 * H], 1))
+    V.append(V[-1] - [back, 0, 0])
+    V = np.array(V)
+    N = unit(np.cross(np.gradient(V, axis=0), np.roll(V, -1, 1) - np.roll(V, 1, 1)))
+    e = body.normal(V[1])
+    N = N * (1.0 if (N[1] * e).sum() > 0 else -1.0)
+    N[0] = N[1] = e
+    T = pk.grid_tris(len(V), len(a), False, True)
+    P, N = V.reshape(-1, 3), N.reshape(-1, 3)
+    fn = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    T = T[:, ::-1] if (fn * N[T].sum(1)).sum() < 0 else T
+    return [moved((P, N, T), pk.rot((1, 0, 0), math.degrees(k * step))) for k in range(n)]
 
 
 def caliper(soup, node, r_disc, x_face, thick, mid, half, r_in, material='cal_gold', text=None, text_mat='cal_text', boss=0, seg=26, side=1):

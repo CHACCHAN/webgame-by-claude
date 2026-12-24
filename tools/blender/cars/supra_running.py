@@ -1,8 +1,9 @@
 """
 The JZA80 Supra RZ's wheels, tyres, brakes, arch liners, underside and tail pipe. The five-spoke wheel is measured on photos
-n06 and n07 turned square on through their solved cameras (docs/ASSETS.md): a large flat cap with five round wells inside a
-thin dark ring, broad spokes that fall away round into leaf-shaped windows, a plain band and a narrow lip. The photographed
-wheels are the 16 inch ones; the game's tyre is the 17 inch one's, so all radii are 1.045 of the measured ones. Wheel parts are
+n06 and n07 through their solved cameras (docs/ASSETS.md): the dark holes of all ten windows fitted at once as tubes from the
+opening at the face to the smaller hole at the spokes' back. A large flat cap with five round wells inside a thin dark ring,
+slender spokes with slanting flanks, deep walls inside a plain band, a narrow lip. The photographed wheels are the 16 inch
+ones; the game's tyre is the 17 inch one's, so all radii are 1.045 of the measured ones. Wheel parts are
 made for a LEFT wheel round its centre (outer side +x) and turned, not mirrored, for the right side.
 """
 import math
@@ -23,19 +24,23 @@ from surfkit import ramp
 SH = S.SHELL
 R_OUT = 0.3300
 WHEEL_Y = 0.3300
-TYRE_F, TYRE_R = (0.2212, 0.2350, 0.2032), (0.2212, 0.2550, 0.2270)       # bead, width, rim (235/45 ahead, 255/40 behind)
+TYRE_F, TYRE_R = (0.2272, 0.2350, 0.2032), (0.2272, 0.2550, 0.2270)       # bead (its wall comes out behind the rim's flange), width, rim (235/45 ahead, 255/40 behind)
 OUT_R = 0.0120                                                             # how much further out the rear rims stand
 # how far out the face lies over the radius, and the half angle of a spoke from a window's inner end out to its outer one
 FACE = sk.Curve((0.0310, 0.1052), (0.0700, 0.1052), (0.0880, 0.1048), (0.1100, 0.1038), (0.1250, 0.1030), (0.1670, 0.1012), (0.1980, 0.1000), (0.2090, 0.0996), (0.2190, 0.0998), (0.2236, 0.1008), (0.2262, 0.1034), (0.2282, 0.1066), (0.2302, 0.1080), (0.2326, 0.1076))
-SIDES = [(0.1087, 36.0), (0.1097, 33.0), (0.1129, 29.5), (0.1181, 26.0), (0.1254, 23.0), (0.1359, 20.3), (0.1515, 17.7), (0.1672, 15.8), (0.1829, 14.6), (0.1933, 14.2), (0.1996, 15.2), (0.2038, 17.5), (0.2064, 21.0), (0.2076, 26.0), (0.2082, 31.0), (0.2083, 36.0)]
-CAP, PITCH, WELL = 0.0846, 0.0560, 0.0190                                  # the cap's radius, the nuts' circle, a well's radius
+WINDOW = [(0.2075, 0.0), (0.2070, 0.0160), (0.2052, 0.0335), (0.2015, 0.0520), (0.1950, 0.0705), (0.1845, 0.0868), (0.1700, 0.0936), (0.1560, 0.0896), (0.1435, 0.0818), (0.1305, 0.0716), (0.1185, 0.0592), (0.1095, 0.0460), (0.1036, 0.0316),
+          (0.1002, 0.0163), (0.0992, 0.0)]                                  # a window's opening at the face: how far out, half width
+HOLE = [(0.1830, 0.0), (0.1828, 0.0150), (0.1812, 0.0300), (0.1775, 0.0440), (0.1705, 0.0570), (0.1605, 0.0640), (0.1480, 0.0645), (0.1360, 0.0590), (0.1250, 0.0490), (0.1165, 0.0370), (0.1115, 0.0240), (0.1095, 0.0120), (0.1090, 0.0)]      # the hole at the spokes' back
+SIDES = [(math.hypot(a, b), 36.0 - math.degrees(math.atan2(b, a))) for a, b in WINDOW[::-1]]
+CAP, PITCH, WELL = 0.0862, 0.0560, 0.0190                                  # the cap's radius, the nuts' circle, a well's radius
+BAND = 0.2222                                                             # so far out the face is one panel; the lip beyond is turned
 PIPE = ((0.5160, 0.2700, -2.2430), 0.0465)                                 # the tail pipe's mouth and outer radius
 
 
 def looks(rim, mats):
     rim.swatch('rim', '#c3c5c8', 0.34, 0.70)
     rim.swatch('rim_ring', '#7b7d80', 0.45, 0.60)
-    rim.swatch('rim_barrel', '#9fa1a4', 0.42, 0.70)
+    rim.swatch('rim_barrel', '#47494b', 0.55, 0.45)
     rim.swatch('rim_metal', '#aeb0b2', 0.24, 1.0)
     rim.swatch('rim_black', '#0b0b0c', 0.45, 0.0)
     rim.swatch('cal_grey', '#6d7072', 0.42, 0.70)
@@ -46,10 +51,10 @@ def looks(rim, mats):
 
 
 def rounds(r, s):
-    """a spoke falls away towards the windows over the outer third of its half width (s: metres beside its middle)"""
-    w = r * np.sin(np.radians(np.interp(r, *zip(*SIDES))))
-    k = ramp(0.0960, 0.1200, r) * (1 - ramp(0.1960, 0.2100, r))
-    return -0.0075 * k * ramp(0.50, 1.05, s / np.maximum(w, 1e-3)) ** 1.6
+    """a spoke's back is a little round (s: metres beside its middle)"""
+    k = ramp(0.0980, 0.1250, r) * (1 - ramp(0.1880, 0.2060, r))
+    t = (s / 0.0150) ** 2
+    return -0.0024 * k * t / (1 + 0.30 * t)
 
 
 def rim_part(out=0.0):
@@ -58,14 +63,16 @@ def rim_part(out=0.0):
     a = np.arange(30) * 2 * math.pi / 30
     sunk = raw(0.0022, 0.0030, to=(-1, 0, 0))
     wells = [np.stack([PITCH * math.cos(t) + WELL * np.cos(a), PITCH * math.sin(t) + WELL * np.sin(a)], 1) for t in five]
-    face, _ = fk.wheel_face(FACE, SIDES, 0.2325, 5, roll=0.0110, thick=0.0200, relief=rounds, rings=(0.2236, 0.2262, 0.2282, 0.2302), wells=wells, well=sunk, bend=3.0, tol=0.00025)
+    face, body = fk.wheel_face(FACE, SIDES, BAND, 5, relief=rounds, wells=wells, well=sunk, cut=True, bend=3.2, tol=0.0003, lmin=0.006)
     parts = [('rim', fk.arrays(face), None)]
+    deep = lambda a: 0.0370 - 0.0065 * ramp(0.75, 1.25, a) - 0.0035 * ramp(2.0, 2.6, a)
+    parts += [('rim', p, None) for p in fk.window_flanks(body, SIDES, HOLE, 5, 0.1500, deep, soft=0.20, rows=6, m=46, back=0.0015)]
     f0 = float(FACE(PITCH))
     for k, t in enumerate(five):                                             # the wells' walls and floors, the nuts in them
         c = np.array([0.0, PITCH * math.cos(t), PITCH * math.sin(t)])
         w, far = pk.walls(face.rings[6 + k], sunk, lambda Q: np.concatenate([np.full((len(Q), 1), f0 - 0.0240), (c + (Q - c) * 0.80)[:, 1:]], 1), rows=1)
         parts.append(('rim', w, None))
-        parts.append(('rim_barrel', fk.facing(pk.polygon(far), X), None))
+        parts.append(('rim', fk.facing(pk.polygon(far), X), None))
         parts.append(('rim_metal', fk.turn([(0.0118, -0.0240), (0.0118, -0.0125), (0.0088, -0.0085), (0.0, -0.0078)], c + [f0, 0, 0], X, 6, deg=20)[:3], None))
     # the joint round the cap; the emblem's ring with an upright oval in it (nothing written)
     f1 = float(FACE(CAP))
@@ -73,15 +80,16 @@ def rim_part(out=0.0):
     parts.append(('rim', fk.turn([(0.0232, -0.0004), (0.0226, 0.0012), (0.0206, 0.0014), (0.0192, 0.0004), (0.0, 0.0004)], (float(FACE(0.02)), 0, 0), X, 36, deg=38)[:3], None))
     parts.append(('rim_metal', fk.turn([(0.0120, 0.0002), (0.0114, 0.0016), (0.0086, 0.0016), (0.0080, 0.0002)], (float(FACE(0.02)), 0, 0), X, 28, deg=38, sx=1.0, sy=0.66)[:3], None))
     # the lip and the well of the rim
-    parts.append(('rim', fk.turn([(0.2336, 0.0930), (0.2336, 0.1062), (0.2314, 0.1074)], (0, 0, 0), X, 90, deg=60)[:3], None))
+    lip = [(0.2336, 0.0930), (0.2336, 0.1056), (0.2330, 0.1069), (0.2318, 0.1077), (0.2302, 0.1080), (0.2289, 0.1074), (0.2276, 0.1055), (0.2262, 0.1032), (0.2250, 0.1018), (0.2237, 0.1009), (BAND, float(FACE(BAND)) + 0.0001), (BAND - 0.0014, float(FACE(BAND)) - 0.0008)]
+    parts.append(('rim', fk.turn(lip, (0, 0, 0), X, 100, deg=60)[:3], None))
     barrel = [(0.2085, 0.0915), (0.2062, 0.0800), (0.2040, 0.0600), (0.2020, 0.0150), (0.1910, 0.0000), (0.1910, -0.0420), (0.2060, -0.0600), (0.2150, -0.0820), (0.2320, -0.1040 - out), (0.2334, -0.1030 - out), (0.2334, -0.0900 - out)]
     parts.append(('rim_barrel', fk.turn(barrel, (0, 0, 0), X, 64, deg=36)[:3], None))
     # the valve between two spokes
     t = math.radians(36)
     d = unit(np.array([0.70, 0.0, 0.0]) + np.array([0, -math.cos(t), math.sin(t)]) * 0.70)
-    v0 = np.array([0.0760, 0.2040 * math.cos(t), -0.2040 * math.sin(t)])
-    parts.append(('rim_black', pk.tube([v0 - d * 0.006, v0 + d * 0.010, v0 + d * 0.0225], [0.0058, 0.0044, 0.0034], 8), None))
-    parts.append(('rim_metal', pk.tube([v0 + d * 0.0225, v0 + d * 0.0300], [0.0042, 0.0042], 8), None))
+    v0 = np.array([0.0790, 0.1990 * math.cos(t), -0.1990 * math.sin(t)])
+    parts.append(('rim_black', pk.tube([v0 - d * 0.010, v0 + d * 0.008, v0 + d * 0.0185], [0.0058, 0.0044, 0.0034], 8), None))
+    parts.append(('rim_metal', pk.tube([v0 + d * 0.0185, v0 + d * 0.0260], [0.0042, 0.0042], 8), None))
     if out:
         parts = [(m, (np.asarray(p[0]) + [out, 0, 0], *p[1:]), uv) for m, p, uv in parts]
     return parts
