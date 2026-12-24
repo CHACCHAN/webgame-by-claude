@@ -4,6 +4,7 @@ import {
   Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, ceil, clamp, cos, dFdx, dFdy, exp, exp2, float, floor, fract, fwidth, log2, mat4, max, min, mix, normalWorldGeometry, positionLocal, positionWorld, renderGroup, select, sin, smoothstep,
   step, texture, uint, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
+import { LAMP_GLINT } from '../render/lampFieldNode';
 import { perObject } from '../render/ownRefresh';
 import { whileProbing } from '../render/reflectionProbe';
 import { retroreflective } from '../render/retroreflect';
@@ -135,6 +136,7 @@ export function facadeMaterial({ near, signs, names, boards, rooms }: FacadeOpti
   const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = near ? 'city-walls' : 'city-walls-far';
   mat.userData.lampBeam = 1;
+  mat.userData.lampGlint = LAMP_GLINT;
   if (!near) mat.positionNode = farMask();
   const macro = layerTexture('macro'), concrete = layerTexture('concrete_c');
   // (a cell of the rooms' picture in pixels: a shop or an office takes a quarter of its width, a home an eighth)

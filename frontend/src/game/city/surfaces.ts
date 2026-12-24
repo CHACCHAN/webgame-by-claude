@@ -6,6 +6,7 @@ import {
   texture, textureLoad, uint, vec2, vec3, vec4,
 } from 'three/tsl';
 import { GROUND_BACK, beamBackPerPixel, groundBack, lineBack } from '../render/beamPattern';
+import { LAMP_GLINT } from '../render/lampFieldNode';
 import { layerTexture } from '../render/surfaceTextures';
 import { citySky } from '../render/cityLight';
 import { byNight } from '../render/vegetation';
@@ -298,6 +299,7 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.8 }), near = !!close, signals = close?.signals;
   mat.name = close?.cut ? 'city-street-low' : signals ? 'city-street' : near ? 'city-solids' : 'city-solids-far';
   mat.userData.lampBeam = 1;
+  mat.userData.lampGlint = LAMP_GLINT;
   if (!near) mat.positionNode = farMask();
   // (`Solids`: the colour's square root; or a signal's numbers)
   const look: N = attribute('look', 'vec4'), stuff: N = floor(look.w.mul(255).add(0.5)), paint: N = look.xyz.mul(look.xyz), g: N = normalWorldGeometry, P: N = positionWorld;
