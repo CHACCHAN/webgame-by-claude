@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { abs, clamp as clampNode, dot, normalView, positionViewDirection, pow, uniform, uv, vec3, vec4 } from 'three/tsl';
+import { abs, clamp as clampNode, dot, normalView, positionViewDirection, pow, uv, vec3, vec4 } from 'three/tsl';
 import type { CarSpec } from '../vehicle/carSpecs';
 import { trainCars, trainNoseZ } from '../vehicle/trains';
 import { kindOf, lampColorOf, traitsOf } from '../vehicle/kinds';
@@ -21,6 +21,7 @@ import { motionBox, type MotionBody, type MotionBox } from './motionBlur';
 import { addShadowHulls, namedModel, throwsShadow } from './shadowHull';
 import { joinWheels } from './wheelDraw';
 import { DRAW_ORDER } from './drawOrder';
+import { perObject } from './ownRefresh';
 import { releaseVehicleTemplate } from './vehicleCache';
 
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _aim = new THREE.Vector3(), _up = new THREE.Vector3();
@@ -78,7 +79,7 @@ const POD = { w: 0.36, h: 0.13, d: 0.25, closed: 1.45, open: -0.06 };
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 /** a cone's brightness: its own `userData.beamLevel`, read as it is drawn */
-const beamLevel: N = (uniform(0) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => (object?.userData.beamLevel as number | undefined) ?? 0);
+const beamLevel: N = perObject((cone) => (cone?.userData.beamLevel as number | undefined) ?? 0);
 let beamColour: N = null;
 /**
  * The beam cones' colour: ONE node for every vehicle's cones. A node is part of a shader's key by its id: with a

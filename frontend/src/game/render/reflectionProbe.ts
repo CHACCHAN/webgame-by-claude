@@ -3,6 +3,7 @@ import { CubeRenderTarget, NodeMaterial, QuadMesh } from 'three/webgpu';
 import { Break, Fn, If, Loop, cameraWorldMatrix, cos, cubeTexture, dot, float, floor, fract, int, log2, max, min, renderGroup, select, sin, texture, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { GameRenderer } from './RenderHost';
 import { REFLECTION_LAYER } from './viewLayers';
+import { perObject } from './ownRefresh';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -329,7 +330,7 @@ const seen = (d: N, level: N): N => (read ??= cubeTexture(cubeTarget().texture, 
 
 /** how much of the probe a mesh mirrors: all of it near the middle, none far from it (its vehicle's place, `rootOf`) */
 export const probeShare = (rootOf: (object: THREE.Object3D) => THREE.Object3D | undefined): N =>
-  (uniform(0) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => {
+  perObject((object) => {
     const root = object ? (rootOf(object) ?? object) : null;
     if (!root || taken[0].w === 0) return 0;
     const e = root.matrixWorld.elements;
