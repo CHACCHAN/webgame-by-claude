@@ -1,0 +1,186 @@
+"""
+Building a remodelled car (`<id>_next.py`) out of its parts: the looks of its small materials, the materials the game
+drives, the atlases, the shade of the sky, the export. A car is a `Car`; r34_next.py has its own copy of this (the first).
+
+  blender -t 4 --background --factory-startup --python tools/blender/cars/<id>_next.py -- --out <file.glb> [--parts <dir>]
+"""
+import glob
+import os
+import sys
+
+import bpy
+import numpy as np
+
+import car_common as CC
+import fitkit as fk
+import hayate_kit as HK
+import panelkit as pk
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LIVE = {'paint', 'glass', 'lamp_cover', 'headlight', 'taillight', 'tire', 'plate'}
+# plain materials beside car_common's: colour, roughness, metalness
+LOOKS = {
+    'rubber_seal': ('#0a0a0b', 0.62, 0.0), 'satin_black': ('#0d0e0f', 0.42, 0.0), 'trim_plastic': ('#111214', 0.66, 0.0), 'frit': ('#030304', 0.12, 0.0),
+    'carbon_cloth': ('#16181a', 0.30, 0.1), 'bolt': ('#a9acaf', 0.30, 1.0), 'chrome': ('#dcdee0', 0.10, 1.0), 'chrome_tip': ('#bdb7ae', 0.28, 1.0), 'mirror_chrome': ('#dfe3e6', 0.03, 1.0),
+    'c_screen': ('#07090c', 0.10, 0.0), 'grille_black': ('#08080a', 0.60, 0.0), 'radiator': ('#1b1c1e', 0.60, 0.45), 'core_alloy': ('#7b7e81', 0.45, 0.85),
+    'badge': ('#d4d7da', 0.16, 1.0), 'badge_red': ('#a30d18', 0.22, 0.1),
+    'lamp_frit': ('#040405', 0.16, 0.0), 'lamp_black': ('#0c0d0f', 0.16, 0.2), 'lamp_silver': ('#a9adb1', 0.36, 0.75), 'lamp_chrome': ('#e6e9ec', 0.07, 1.0),
+}
+
+
+class Car:
+    """
+    name, paint (its default colour), wheels {fl: (x, z), …}, y (the wheels' centre), lift (from the surfaces' frame to the
+    ground), lines() → the lines every part gets, parts {name: function(soup, L)}, looks {material: (colour, roughness,
+    metalness)}, pictures(atlas): its own small pictures, lamps() → (headlight, taillight) images, rim(atlas, materials): the
+    wheels' looks and the tyre's material, disc: disc_maps' arguments, plate: the plate's picture.
+    """
+
+    def __init__(self, name, paint, wheels, y, lines, parts, lamps, rim, lift=0.0, looks=None, pictures=None, disc=None, plate=None, live=(), materials=None):
+        self.name, self.paint, self.wheels, self.y, self.lines, self.parts, self.lamps, self.rim, self.lift = name, paint, wheels, y, lines, parts, lamps, rim, lift
+        self.looks, self.pictures, self.disc = looks or {}, pictures, disc or dict(drilled=False, slotted=False)
+        self.plate = plate or os.path.join(os.path.dirname(HERE), 'textures', name, 'plate.png')
+        self.live, self.materials = set(live), materials
+
+
+def pictures(trim, wanted):
+    """the small pictures of the body's atlas that the parts use: meshes, lenses"""
+    k = fk.diamonds(232, 4, 8, 0.17)
+    made = {
+        'mesh': lambda: fk.mesh_look(k, 0.088 / 232, 0.0016),
+        'mesh_round': lambda: fk.mesh_look(fk.punched(232, 0.0070, 0.0050, 0.056), 0.056 / 232, 0.0012),
+        'lens_front': lambda: fk.ribbed(320, 192, 26, 5, '#8e948f', amber=(0.93, 1.05)),
+        'lens_clear': lambda: fk.ribbed(256, 144, 22, 3, '#c6cac9'),
+        'lens_red': lambda: fk.ribbed(256, 96, 24, 2, '#52050a', metal=0.0),
+        'lens_reflex': lambda: fk.ribbed(256, 96, 24, 2, '#52050a', metal=0.0),
+        'lens_side': lambda: fk.ribbed(128, 64, 10, 3, '#c25a08', metal=0.0),
+        'lens_turn': lambda: fk.ringed(256, 128, 5, '#ff8a10'),
+        'lens_stipple': lambda: fk.stippled(192, 15),
+    }
+    for name, make in made.items():
+        if name in wanted:
+            trim.region(name, *make())
+
+
+def material(name, colour, rough, metal=0.0, image=None, coat=0.0, emissive=None):
+    x = bpy.data.materials.new(name)
+    x.use_nodes = True
+    p = x.node_tree.nodes['Principled BSDF']
+    p.inputs['Base Color'].default_value = HK.srgb(colour)
+    p.inputs['Roughness'].default_value, p.inputs['Metallic'].default_value = rough, metal
+    p.inputs['Coat Weight'].default_value = coat
+    if emissive:
+        p.inputs['Emission Color'].default_value = HK.srgb(emissive)
+        p.inputs['Emission Strength'].default_value = 0.0
+    if image is not None:
+        t = x.node_tree.nodes.new('ShaderNodeTexImage')
+        t.image = image
+        x.node_tree.links.new(t.outputs['Color'], p.inputs['Base Color'])
+    return x
+
+
+def materials(car):
+    """the materials the game swaps or keeps under their own names"""
+    m = {}
+    head, tail = car.lamps()
+    m['paint'] = material('paint', car.paint, 0.32, 0.55, coat=1.0)
+    pk.paint_material(m['paint'], pk.seam_image(CC.new_image))
+    m['glass'] = material('glass', '#0d1114', 0.05)
+    m['lamp_cover'] = material('lamp_cover', '#f4f6f7', 0.04)
+    m['lamp_cover'].node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = 0.08
+    m['lamp_cover'].surface_render_method = 'BLENDED'
+    m['headlight'] = material('headlight', '#dfe6ee', 0.12, 0.4, CC.new_image('headlight_map', head), emissive='#fff4e0')
+    m['taillight'] = material('taillight', '#7a0a08', 0.22, 0.0, CC.new_image('taillight_map', tail), emissive='#ff1a10')
+    m['plate'] = material('plate', '#f2f2ee', 0.4, image=bpy.data.images.load(car.plate))
+    if car.materials:
+        car.materials(m, material)
+    return m
+
+
+def make_soup(car, cached=None):
+    """every part; cached: a folder of <part>.npz (quick looks while working)"""
+    soup = pk.Soup()
+    if cached:
+        for f in sorted(glob.glob(os.path.join(cached, '*.npz'))):
+            d = np.load(f)
+            k = 0
+            while f'{k}_P' in d:
+                mat, node, group = (str(v) for v in d[f'{k}_m'])
+                soup.items.append(dict(mat=mat, node=node, group=group, P=d[f'{k}_P'], N=d[f'{k}_N'], T=d[f'{k}_T'], uv=d[f'{k}_uv'] if f'{k}_uv' in d else None))
+                k += 1
+        return soup
+    L = car.lines()
+    for name, make in car.parts.items():
+        n = soup.tris()
+        make(soup, L)
+        print('TRIS', name, soup.tris() - n)
+    return soup
+
+
+def build(car, cached=None, shade=True):
+    """the whole car into the scene → (root, materials, objects)"""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    soup = make_soup(car, cached)
+    soup.move(car.lift)
+    live = LIVE | car.live
+    mats = materials(car)
+    trim = CC.Atlas('trim')
+    rim = CC.Atlas('rim', fill=('#8a8c8f', 0.32, 0.85))
+    used = {i['mat'] for i in soup.items}
+    pictures(trim, used)
+    if car.pictures:
+        car.pictures(trim)
+    disc = CC.disc_maps(**car.disc)
+    disc[1][..., 1] = disc[1][..., 1].clip(0.40, 1.0)
+    rim.region('disc', disc[0], 0.34, 0.92, orm=disc[1], normal=disc[2])
+    known = {**CC.SWATCHES, **LOOKS, **car.looks}
+    car.rim(rim, mats)
+    root = HK.empty(car.name)
+    nodes = {'body': HK.empty('body', parent=root)}
+    at = {'body': trim}
+    for w, (x, z) in car.wheels.items():
+        nodes[f'wheel_{w}'] = HK.empty(f'wheel_{w}', parent=root, loc=(x, car.y, z))
+        nodes[f'spin_{w}'] = HK.empty(f'spin_{w}', parent=nodes[f'wheel_{w}'])
+        at[f'wheel_{w}'] = at[f'spin_{w}'] = rim
+    for it in soup.items:
+        if it['node'] not in nodes:                                        # (a pop-up lamp's node: pivots are the car's business)
+            nodes[it['node']] = HK.empty(it['node'], parent=root, loc=car.pivots[it['node']])
+            at[it['node']] = trim
+        a = at[it['node']]
+        if it['mat'] not in live and it['mat'] not in a.where:
+            a.swatch(it['mat'], *known[it['mat']])
+    made = pk.emit(soup, nodes, lambda n: mats[n], at, live)
+    bpy.context.view_layer.update()
+    print('TRIS total', soup.tris(), 'in', len(made), 'meshes')
+    if shade:
+        shade_all(made)
+    return root, mats, made
+
+
+def shade_all(made):
+    """the share of the sky every point sees: into the paint's texture coordinate and the other parts' vertex colour"""
+    dark = ('paint', 'glass', 'lamp_cover', 'plate', 'headlight', 'taillight')
+    bvh = pk.tree([o for (n, k, g), o in made.items() if k != 'lamp_cover'], skip=('glass', 'lamp_cover'))
+    pk.shade_paint([o for (n, k, g), o in made.items() if k == 'paint'], bvh)
+    pk.shade_parts([o for (n, k, g), o in made.items() if not n.startswith(('wheel', 'spin')) and k not in dark], lambda o: (bvh, 0.16))
+    # a wheel is shaded by itself and the arch over it, evenly round (it turns)
+    for (n, k, g), o in made.items():
+        if n.startswith(('wheel', 'spin')):
+            pk.shade_parts([o], lambda o: (bvh, 0.38))
+
+
+def export(path, root):
+    bpy.ops.object.select_all(action='DESELECT')
+    root.select_set(True)
+    for c in root.children_recursive:
+        c.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_yup=True, export_apply=True, export_materials='EXPORT', export_extras=True,
+                              export_cameras=False, export_lights=False, export_image_format='AUTO')
+
+
+def main(car):
+    argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+    opt = lambda k, d=None: argv[argv.index(k) + 1] if k in argv else d
+    root, mats, made = build(car, opt('--parts'))
+    if opt('--out'):
+        export(opt('--out'), root)
