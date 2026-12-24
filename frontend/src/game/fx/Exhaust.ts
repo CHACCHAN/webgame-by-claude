@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { texture, uv, vec4 } from 'three/tsl';
+import { cos, float, instanceIndex, sin, texture, uv, varying, vec2, vec4 } from 'three/tsl';
 import { makeSmokeTexture } from '../render/textures';
 import type { RecordedBackfire } from '../race/Ghost';
 import type { Outlet } from '../render/tailpipes';
@@ -53,6 +53,18 @@ export function exhaustSeen(speed: number) {
   return seen < 0.055 ? 0 : seen;
 }
 
+/**
+ * How thick a puff is at `age` seconds of `life`, 0…1. What leaves the pipe is hot and clear: its water shows only
+ * after a hand's breadth, where it has cooled, and is thinned as the puff spreads. (Whole from the mouth on and
+ * standing there, a dozen puffs were one round ball at the pipe, pink in the brake lamps, 12-25.)
+ */
+export function vapour(age: number, life: number) {
+  const t = Math.min(1, Math.max(0, age / life)), c = Math.min(1, age / 0.28);
+  return c * c * (3 - 2 * c) * (1 - t) ** 1.5 / (1 + 3 * t * t);
+}
+/** the air is never quite still: a plume leans the same way behind every vehicle (m/s, world) */
+const DRIFT = [0.22, 0.13] as const;
+
 const tip = new THREE.Vector3(), back = new THREE.Vector3();
 
 /**
@@ -73,7 +85,10 @@ export class ExhaustFX {
 
   constructor() {
     const { material, nodes, object } = this.puffs;
-    material.colorNode = vec4(litPuff(this.look, nodes.pos, nodes.alpha, material.scaleNode), texture(makeSmokeTexture('mist'), uv()).a.mul(nodes.alpha));
+    // (each puff has the pattern turned its own way, as the tyres' smoke has: its corners take their light where they are)
+    const angle = float(instanceIndex).mul(2.399963), axis = vec2(cos(angle), sin(angle)), off = uv().sub(0.5);
+    const turned = varying(vec2(off.dot(axis), off.dot(vec2(axis.y.negate(), axis.x))).add(0.5));
+    material.colorNode = vec4(litPuff(this.look, nodes.pos, nodes.alpha, material.scaleNode), texture(makeSmokeTexture('mist'), turned).a.mul(nodes.alpha));
     object.renderOrder = 5;
     this.group.add(object, this.flames.mesh);
   }
@@ -88,14 +103,16 @@ export class ExhaustFX {
     for (let i = 0; i < MAX_PUFFS; i++) {
       if (life[i] <= 0) continue;
       life[i] -= dt;
-      const t = Math.min(1, 1 - life[i] / maxLife[i]);
+      const age = maxLife[i] - Math.max(0, life[i]), t = age / maxLife[i];
       for (let k = 3 * i; k < 3 * i + 3; k++) {
         vel[k] *= drag;
         puffs.pos[k] += vel[k] * dt;
       }
-      vel[i * 3 + 1] += dt * 0.25;
-      puffs.size[i] = 0.12 + t * 0.95;
-      puffs.alpha[i] = base[i] * (1 - t) ** 1.4;
+      puffs.pos[i * 3] += DRIFT[0] * dt;
+      puffs.pos[i * 3 + 2] += DRIFT[1] * dt;
+      vel[i * 3 + 1] += dt * 0.6;
+      puffs.size[i] = 0.12 + t * 1.5;
+      puffs.alpha[i] = base[i] * vapour(age, maxLife[i]);
       puffs.mark(i);
     }
   }
@@ -112,7 +129,7 @@ export class ExhaustFX {
         const pipe = pipes[s.pipe++ % pipes.length];
         tip.copy(pipe.position).applyMatrix4(body);
         back.copy(pipe.axis).transformDirection(body);
-        this.spawn(carVel, 1.5 + 3.5 * throttle, (0.17 + 0.22 * throttle * rpm) * seen, pipe.radius);
+        this.spawn(carVel, 2.4 + 2.6 * throttle, (0.055 + 0.24 * throttle * rpm) * seen, pipe.radius);
       }
     } else s.carry = 0;
 
@@ -160,9 +177,10 @@ export class ExhaustFX {
     vel[i * 3] = carVel.x * 0.85 + back.x * jet + (Math.random() - 0.5) * 0.6;
     vel[i * 3 + 1] = carVel.y * 0.85 + back.y * jet + 0.15 + Math.random() * 0.3;
     vel[i * 3 + 2] = carVel.z * 0.85 + back.z * jet + (Math.random() - 0.5) * 0.6;
-    this.maxLife[i] = this.life[i] = 0.8 + Math.random() * 0.8;
+    this.maxLife[i] = this.life[i] = 1.1 + Math.random() * 1.1;
     puffs.size[i] = 0.12;
-    this.base[i] = puffs.alpha[i] = alpha;
+    this.base[i] = alpha;
+    puffs.alpha[i] = 0;
     puffs.mark(i);
   }
 

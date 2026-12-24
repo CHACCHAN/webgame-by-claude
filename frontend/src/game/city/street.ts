@@ -1,7 +1,7 @@
 // What stands along the streets, built into the tiles' solid parts by the city's workers (DOM-free): lamps, utility
 // poles with their wires, signals, guard pipes, hedges, stops. Each as it is made here in the ward: sizes from the
 // usual standard parts. One mesh a tile, so a street full of furniture is one more draw call.
-import { LEVEL, PROP, RUN, type Run } from './format';
+import { LEVEL, PROP, RUN, STAIRS, type Run } from './format';
 import type { Walls } from './houses';
 import { Dice, STUFF, outer, paint, type Paint, type Solids, type V3, type Wires } from './mesh';
 import { DISC, SIGNS, SUBWAY, guideUv, plateUv, signUv, type Boards } from './signs';
@@ -63,8 +63,11 @@ export const LAMP = 6;
 /**
  * How strong a lamp is beside one of a mountain pass (`LAMP_CANDELA`): on a town's street they stand close together on
  * both sides, and what shines there are the shops and the signs. Per way it is built, then a pole's own small lamp.
+ * (Until 12-25 [0.44, 0.7, 0.7, 0.36, 1] and 0.36: measured one light at a time, the lamps gave a shopping street's
+ * road and pavement ten times what all its shops and signs did; every street was one even light grey, crosswalks white
+ * as paper, and the signs lit nothing.)
  */
-const POWER = [0.44, 0.7, 0.7, 0.36, 1] as const, POLE_POWER = 0.36;
+const POWER = [0.17, 0.21, 0.21, 0.17, 0.28] as const, POLE_POWER = 0.16;
 /** where a lamp's light comes from, for each way it is built: height, reach of the arm */
 const HEADS = [[8, 1.5], [10, 2.3], [10, 2], [4, 0], [10.8, 2.6]] as const;
 
@@ -332,7 +335,7 @@ function busStop(o: StreetOut, q: Placed, seed: number) {
 
 function subway(o: StreetOut, q: Placed) {
   // stairs down to the underground: a low wall round three sides, a light roof on posts, a lit board over the way in
-  const { x, y, z, a } = q, out = o.tall, s = Math.sin(a), c = Math.cos(a), at = (r: number, f: number): [number, number] => [x + c * r + s * f, z - s * r + c * f], L = 6.4, W = 2.7, wall = paint('#b9b4a8', STUFF.tile), roof = paint('#6f7a80', STUFF.metal);
+  const { x, y, z, a } = q, out = o.tall, s = Math.sin(a), c = Math.cos(a), at = (r: number, f: number): [number, number] => [x + c * r + s * f, z - s * r + c * f], L = STAIRS.long, W = STAIRS.wide, wall = paint('#b9b4a8', STUFF.tile), roof = paint('#6f7a80', STUFF.metal);
   for (const k of [-1, 1]) out.box(...at((k * W) / 2, L / 2), y, y + 1.05, 0.16, L, c, -s, wall);
   out.box(...at(0, L), y, y + 1.05, W, 0.16, c, -s, wall);
   for (const k of [-1, 1]) for (const f of [0.1, L / 2, L - 0.1]) out.box(...at((k * W) / 2, f), y + 1.05, y + 2.7, 0.08, 0.08, c, -s, DARK);

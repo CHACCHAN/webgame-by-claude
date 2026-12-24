@@ -32,6 +32,14 @@ const mouths: Partial<Record<CarId, readonly Outlet[]>> = {
   hayabusa: [-1, 1].map(i => outlet(i * 0.2069, 0.5694, -1.0197, 0.0235, i * 0.0414, 0.3061, -0.9511)),
 };
 
-export function tailpipes(id: CarId): readonly Outlet[] {
-  return mouths[id] ?? [];
+// The remodelled cars' own (`<id>.next.glb`, carAssets.ts `NEXT_CARS`). They take the entry above when they become `<id>.glb`.
+const nextMouths: Partial<Record<CarId, readonly Outlet[]>> = {
+  r34: [outlet(0.4, 0.339, -2.302, 0.0435, 0, 0.02)],
+  s15: [outlet(0.366, 0.293, -2.14, 0.0326, 0, -0.01), outlet(0.4505, 0.293, -2.14, 0.0326, 0, -0.01)],
+  supra: [outlet(0.516, 0.286, -2.242, 0.0405, 0, -0.0165)],
+  raijin: [outlet(0.4565, 0.296, -2.292, 0.0445, 0, -0.02)],
+};
+
+export function tailpipes(id: CarId, remodelled = false): readonly Outlet[] {
+  return (remodelled && nextMouths[id]) || (mouths[id] ?? []);
 }

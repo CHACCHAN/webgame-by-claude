@@ -36,7 +36,7 @@ export const FAR_POOL = 2048;
 /** most trees of a species and shape in lod0, of a species in lod1, lod2 and in the shadow map */
 export const NEAR_POOL: [number, number, number, number] = [48, 192, 320, 192];
 /** the same for the azaleas */
-export const LOW_POOL: [number, number, number, number] = [256, 512, 1024, 1];
+export const LOW_POOL: [number, number, number, number] = [256, 640, 1280, 1];
 
 /** the models of the street trees, for this quality */
 export const loadStreetTrees = (q: VegetationQuality) => loadVegetation(STREET_TREES.map((t) => t.id), q.tier);

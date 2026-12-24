@@ -1,4 +1,5 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
+import { hiddenShare, roadsideOccluders, vehicleHull } from './garageFit';
 import type { PhotoPlace } from './PhotoCamera';
 
 /** What the photo mode's camera has round it, in the town and on a course: the ground, and what covers it. */
@@ -26,6 +27,16 @@ export function townRoof(town: Surfaces, x: number, z: number, ground: number): 
   }
   const land = town.heightAt(x, z);
   return land !== null && Math.abs(land - over) < 0.01 ? Math.min(ground + CLEAR, land - EARTH) : over - DECK;
+}
+
+/**
+ * What share of a vehicle the things beside a road hide from a place near it: rails, walls, posts, signs. Not other
+ * vehicles, nor trees (those exist in their shaders only). `aside`: the parts of `scope` that are none of these.
+ */
+export function hiddenBehind(vehicle: THREE.Object3D, scope: THREE.Object3D, aside: (o: THREE.Object3D) => boolean): (eye: THREE.Vector3) => number {
+  const hull = vehicleHull(vehicle), box = new THREE.Box3().setFromArray(hull), size = box.getSize(new THREE.Vector3());
+  const about = roadsideOccluders(scope, box.getCenter(new THREE.Vector3()), 8 + 1.5 * Math.max(size.x, size.z), aside);
+  return (eye) => hiddenShare(eye, hull, about, 4);
 }
 
 /** `land`: the ground where the town's tiles do not say (they stand only round the vehicle) */

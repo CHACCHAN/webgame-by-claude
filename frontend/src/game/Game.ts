@@ -67,7 +67,7 @@ import { LobbyLineup } from './net/LobbyLineup';
 import { LINEUP_VIEW, type LineupEntry } from './net/lineup';
 import { CinematicCamera } from './camera/CinematicCamera';
 import { PhotoCamera } from './camera/PhotoCamera';
-import { coursePlace, townPlace } from './camera/photoPlace';
+import { coursePlace, hiddenBehind, townPlace } from './camera/photoPlace';
 import { BIKE_CAMERA, CAR_CAMERA, ChaseCamera, JET_CAMERA, TANK_CAMERA, TRAIN_CAMERA } from './camera/ChaseCamera';
 import { HIDDEN_OK, clearSwing, fitFraming, hiddenShare, roadsideOccluders, swingSamples, vehicleHull, type Framing, type Occluder, type ScreenBox } from './camera/garageFit';
 import { traitsOf } from './vehicle/kinds';
@@ -288,7 +288,10 @@ const CLEAR_SAMPLES = 33, CLEAR_SWING = 1;
 const _clearPass1 = new Uint8Array(CLEAR_SAMPLES);
 const _clearEyes = new Float32Array(CLEAR_SAMPLES * 3);
 /** what the garage camera never counts as standing between it and the vehicle: the land and the road (their own rules), the forest (cleared round the camera), the traffic */
-const NOT_OCCLUDING = new Set(['trees', 'clutter', 'traffic', 'terrain-near', 'terrain-far', 'road', REFLECTED]);
+const NOT_OCCLUDING = new Set([
+  'trees', 'clutter', 'traffic', 'terrain-near', 'terrain-far', 'road', REFLECTED,
+  'city-ground', 'city-wires', 'city-ground-far', 'city-walls-far', 'city-solids-far',
+]);
 const _tip = new THREE.Vector3(), _replayVelocity = new THREE.Vector3(), _houseFrom = new THREE.Vector3();
 /** where the garage's camera stands in the town, off the street's way (rad), in the order they are preferred */
 const CITY_VIEWS = [-0.75, 0.75, -2.35, 2.35];
@@ -1142,9 +1145,10 @@ export class Game {
     volume.lampIntensity = LAMP_CANDELA * this.env.preset.lampsOn;
     illuminateMist(this.lights.key, this.scenery.shades?.sun ?? null);
     this.lights.farShade.show(this.scenery.shades?.[tod === 'dawn' ? 'sun' : 'moon'] ?? null);
-    // Under closed cloud nothing throws a sharp shadow: the sun's / moon's shadow map is not read (first) and not
-    // drawn (then); back under a clear sky it is drawn before it is read again.
-    const clear = 1 - this.env.preset.overcast;
+    // Under closed cloud, and where a town's light leaves nothing of the moon's (Shinjuku), nothing throws a sharp
+    // shadow: the sun's / moon's shadow map is not read (first) and not drawn (then); back under a clear sky it is
+    // drawn before it is read again.
+    const clear = this.env.preset.keyIntensity > 0 ? 1 - this.env.preset.overcast : 0;
     const keyMap = this.lights.key.shadow;
     keyShadow.map = clear;
     if (clear > 0 && !keyMap.autoUpdate) keyMap.needsUpdate = true;
@@ -2089,27 +2093,42 @@ export class Game {
 
   /** the photo mode's camera, while it is on */
   photo: PhotoCamera | null = null;
-  /** the game was paused already when it was opened */
+  /** the game was paused already when it was opened, and what the camera's lens was then (degrees) */
   private photoPaused = false;
+  private photoFov = 0;
+
+  /** the vehicle one is with: the one being driven, or in the replay the one that was */
+  private get subject(): CarVisual | null {
+    return this.player?.visual ?? (this.phase === 'replay' ? (this.replay?.cars[0].visual ?? null) : null);
+  }
+
+  /** … which it is (null: none) */
+  get pictured(): CarId | null {
+    return this.subject?.spec.id ?? null;
+  }
 
   /**
    * The photo mode: everything stands still as it is at this moment, and a still camera goes round the player's vehicle
    * (`ui/photo/PhotoMode.tsx` works it). In the free mode, where only this machine's town stands still (its shared clock is
-   * held; to the others the vehicle stands where it is), and in a race that can be paused. False: not here.
+   * held; to the others the vehicle stands where it is), in a race that can be paused, and in the replay. False: not here.
    */
   openPhoto(): boolean {
-    const pl = this.player, { city } = this;
+    const { city, subject, player, camera } = this;
     if (this.photo) return true;
-    if (!pl || !(this.phase === 'roam' || this.paused) || this.config?.online) return false;
+    if (!subject || !(this.phase === 'roam' || this.phase === 'replay' || this.paused) || (player && this.config?.online)) return false;
     this.photoPaused = this.paused;
+    this.photoFov = camera.fov;
     this.setPaused(true);
     if (city) {
       const now = this.roamClock.serverNow();
       city.clock = () => now;
     }
-    pl.visual.root.visible = true;
+    subject.root.visible = true;
     const { preset } = this.env, light = preset.night ? null : preset.keyDir, land = (x: number, z: number) => this.terrain.heightAt(x, z);
-    this.photo = new PhotoCamera(pl.visual, this.camera, city ? townPlace(city.physics, land, (from, to) => openWay(this.physics.world, from, to), light) : coursePlace(land, this.scenery.covers, pl.sim.position, light));
+    const place = city ? townPlace(city.physics, land, (from, to) => openWay(this.physics.world, from, to), light) : coursePlace(land, this.scenery.covers, subject.root.position, light);
+    // (of a train the leading car is what the picture is of)
+    place.hidden = hiddenBehind((subject.spec.train && subject.root.getObjectByName('car0')) || subject.root, city?.stream.group ?? this.scenery.group, (o) => NOT_OCCLUDING.has(o.name));
+    this.photo = new PhotoCamera(subject, camera, place);
     volume.cones = false;
     motionCut();
     return true;
@@ -2122,7 +2141,8 @@ export class Game {
     volume.cones = true;
     setGrade(this.env.preset.grade);
     this.renderer.toneMappingExposure = this.env.preset.exposure;
-    this.camera.fov = this.chase.fovBase;
+    // (the replay's camera takes its shot up where it was; the one behind the vehicle begins anew)
+    this.camera.fov = this.player ? this.chase.fovBase : this.photoFov;
     this.camera.updateProjectionMatrix();
     this.chase.reset();
     motionCut();
@@ -2177,7 +2197,8 @@ export class Game {
     const visual = own?.visual ?? (this.phase === 'garage' ? this.garageCar : this.replay?.cars[0]?.visual);
     reflectVehicles(visual?.root ?? null, this.drawnVehicles);
     this.lights.shown.on = !!visual;
-    if (!visual) return followProbe(null);
+    // (the waiting room: from the middle of its line-up, or the vehicles went on mirroring what the last one had round it)
+    if (!visual) return followProbe(this.lobby ? this.lobbyView.focus : null);
     // (the ground under its wheels, and about the middle of its body over it)
     _v.copy(visual.root.position).addScaledVector(_f.set(0, 1, 0).applyQuaternion(visual.root.quaternion), -visual.rideHeight);
     this.lights.shown.at.copy(_v);
@@ -2247,7 +2268,8 @@ export class Game {
     const shown = this.focusList;
     shown.length = 0;
     const garage = this.phase === 'garage' && !this.spy;
-    if (this.photo && this.player) return shown.push(this.player.visual), focusScene(this.photo.opening, shown);
+    const { photo, subject } = this;
+    if (photo && subject) return shown.push(subject), focusScene(photo.opening, shown);
     if (garage && this.lobby) this.lobby.addStanding(shown as unknown as ShadeBody[]);
     else if (garage && this.garageCar) shown.push(this.garageCar);
     else if (this.cinematicView && list.length) shown.push(list[0]);
@@ -3009,7 +3031,7 @@ export class Game {
     // ---- camera
     // (the race camera stands for the driver: retroreflectors show what they return to the driver's eye)
     this.lights.driverView = null;
-    this.cinematicView = !this.spy && ((this.phase === 'attract' && !!this.attractCar) || (this.phase === 'replay' && !!this.replay));
+    this.cinematicView = !this.spy && !this.photo && ((this.phase === 'attract' && !!this.attractCar) || (this.phase === 'replay' && !!this.replay));
     if (this.phase === 'attract' && this.attractCar) this.cinematicCamera(dt, this.attractCar.visual, this.attractCar.proj.s);
     else if (this.phase === 'replay' && this.replay) this.updateReplay(this.paused ? 0 : dt);
     else if (this.phase === 'garage' && (this.garageCar || this.lobby)) this.garageCamera(dt);
@@ -3211,7 +3233,7 @@ export class Game {
         rp.proj = this.track.project(p.x, p.y, p.z, rp.proj.index, rp.proj);
       }
     });
-    this.cinematicCamera(dt, rp.cars[0].visual, rp.proj.s);
+    if (!this.photo) this.cinematicCamera(dt, rp.cars[0].visual, rp.proj.s);
   }
 
   /**
