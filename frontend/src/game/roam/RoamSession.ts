@@ -293,13 +293,25 @@ export class RoamSession {
     // (alone nobody has to know)
     if (!this.book.code) return true;
     this.wanted = { ...this.wanted, ...change };
+    return this.tellSeat();
+  }
+
+  /**
+   * Sends what the server does not know yet of the seat. What does not get through waits for the next beat that does:
+   * dropped, the others would go on seeing the old vehicle, or somebody who takes no requests, until the next change.
+   */
+  private async tellSeat(): Promise<boolean> {
     const stay = this.stay;
     while (this.wanted && this.book.code && stay === this.stay) {
       if (this.view.busy) await new Promise<void>((r) => this.io.after(100, r));
       else {
         const send = this.wanted;
         this.wanted = null;
-        if (!(await this.act((p, code) => this.io.api.update(p, code, send)))) return false;
+        const later = () => {
+          this.wanted = { ...send, ...this.wanted };
+          this.after('beat', POLL_MS, () => void this.beat());
+        };
+        if (!(await this.act((p, code) => this.io.api.update(p, code, send), later))) return false;
       }
     }
     return true;
@@ -560,8 +572,8 @@ export class RoamSession {
     return stay === this.stay;
   }
 
-  /** A request of the player's, one at a time. What the server says no to is in `view.error`. */
-  private async act(call: (p: StoredPlayer, code: string) => Promise<RoamWorld>): Promise<boolean> {
+  /** A request of the player's, one at a time. What the server says no to is in `view.error`; `lost`: it had no answer. */
+  private async act(call: (p: StoredPlayer, code: string) => Promise<RoamWorld>, lost?: () => void): Promise<boolean> {
     const { player, stay } = this, code = this.book.code;
     if (!player || !code || this.view.busy) return false;
     this.patch({ busy: true, error: null });
@@ -576,6 +588,7 @@ export class RoamSession {
       this.patch({ busy: false, error: wordsOf(e) });
       // (it may have been about something that is over, or about a seat that is gone: the beat tells)
       if (isRefusal(e)) void this.beat();
+      else lost?.();
       return false;
     }
   }
@@ -598,6 +611,7 @@ export class RoamSession {
     try {
       const world = await this.timed(() => this.io.api.beat(player, code, this.io.place()));
       if (stay === this.stay) this.take(world);
+      if (this.wanted) void this.tellSeat();
     } catch (e) {
       const no = stay === this.stay ? statusOf(e) : 0;
       if (no === 403 || no === 404) this.moving || this.lost();

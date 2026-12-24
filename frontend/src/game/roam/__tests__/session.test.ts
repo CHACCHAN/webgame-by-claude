@@ -452,6 +452,28 @@ describe('a stay in the free mode', () => {
     expect(s.calls).toEqual(['beat', 'beat']);
   });
 
+  it('sends a choice again that got lost with the connection, but not one the server does not take', async () => {
+    const { time, s, players: [a, b] } = await street(2);
+    s.down = true;
+    void a.session.update({ car_id: 's15', color: '#112233', accepts: false });
+    await time.run(500);
+    expect(a.view).toMatchObject({ status: 'online', busy: false, error: 'サーバーに接続できません' });
+    // (what is picked meanwhile counts more)
+    void a.session.update({ accepts: true });
+    await time.run(500);
+    s.down = false;
+    await time.run(10_000);
+    expect(b.view.members.find((m) => m.id === 1)).toMatchObject({ car_id: 's15', color: '#112233', accepts: true });
+    s.calls = [];
+    await time.run(60_000);
+    expect(s.calls.filter((c) => c.startsWith('update'))).toEqual([]);
+    s.refuse = 'update';
+    const no = a.session.update({ car_id: 'shiden' });
+    await time.run(60_000);
+    expect(await no).toBe(false);
+    expect(s.calls.filter((c) => c.startsWith('update'))).toHaveLength(1);
+  });
+
   it('sends the last of several quick choices', async () => {
     const { time, s, players: [a, b] } = await street(2);
     s.calls = [];
