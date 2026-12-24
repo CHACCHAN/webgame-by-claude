@@ -321,6 +321,25 @@ test('the instruments are whole after the window has changed its size', async ({
   expect(await painted()).toBeGreaterThan(before * 0.98);
 });
 
+test('with motion reduced READY stands on the grid', async ({ page }) => {
+  await prepare(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await waitForTitle(page);
+  const seen = page.evaluate(() => new Promise<number[]>((done) => {
+    const shown: number[] = [];
+    const look = () => {
+      const count = document.querySelector<HTMLElement>('.countdown');
+      if (count?.dataset.n === 'READY') shown.push(Number(getComputedStyle(count.querySelector('b')!).opacity));
+      else if (shown.length) return done(shown);
+      requestAnimationFrame(look);
+    };
+    look();
+  }));
+  await race(page, 'hayate');
+  expect(Math.min(...(await seen))).toBe(1);
+});
+
 test('a start pressed twice begins one race, and leaving the screen takes it back', async ({ page }) => {
   await prepare(page);
   await page.goto('/');
