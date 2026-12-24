@@ -128,6 +128,13 @@ def put(soup, mat, part, group='lamps', both=True, **k):
     soup.add(mat, part[:3], uv=k.pop('uv', part[3] if len(part) > 3 else None), both=both, group=group, **k)
 
 
+def wound(P, N, T):
+    """a patch whose normals are known (rows of points and normals): its triangles turned to look where the normals look"""
+    P, N = P.reshape(-1, 3), N.reshape(-1, 3)
+    fn = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    return P, N, T[:, ::-1] if (fn * N[T].sum(1)).sum() < 0 else T
+
+
 def under(soup, body, q, wide, deep, mat='u_seal', group='under'):
     """a dark strip well under a wide gap"""
     q = sk.resample(np.asarray(q, float), 0.03)

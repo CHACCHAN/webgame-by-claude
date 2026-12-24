@@ -23,40 +23,11 @@ import s15_details as D  # noqa: E402
 import s15_panels as P  # noqa: E402
 import s15_running  # noqa: E402
 from fitkit import grid_uv, rgb, smooth  # noqa: E402
+from nextkit import core, grey, round_lens  # noqa: E402
 
 LOOKS = {
     'lamp_dark': ('#26282b', 0.28, 0.5), 'c_stop': ('#3a0508', 0.25, 0.0),
 }
-
-
-def grey(v):
-    return np.repeat(np.clip(v, 0, 1)[..., None], 3, -1).astype(np.float32)
-
-
-def core():
-    """the condenser: 80 mm square with eight flat tubes, folded fins between them"""
-    U, V = grid_uv(256, 256)
-    t = np.abs((V * 8) % 1.0 - 0.5)
-    tube = 1 - smooth(0.12, 0.18, t)
-    fin = 0.5 + 0.5 * np.cos(2 * math.pi * (U * 32 + 0.5 * np.floor(V * 8)))
-    orm = np.stack([0.35 + 0.65 * tube, np.full_like(U, 0.55), np.full_like(U, 0.55)], -1).astype(np.float32)
-    return grey(0.16 + 0.24 * tube + (1 - tube) * 0.13 * fin), 0.55, 0.55, orm, fk._normal(tube * 0.0016 + (1 - tube) * fin * 0.0005, 0.080 / 256)
-
-
-def round_lens(ribs, mirror, bulb=None, waves=0.0009):
-    """a round lens in its own square: upright ribs over a bowl of a mirror, dark towards its rim, the bulb in the middle"""
-    U, V = grid_uv(192, 192)
-    x, y = U * 2 - 1, V * 2 - 1
-    r = np.hypot(x, y)
-    a = (U * ribs) % 1.0 - 0.5
-    bowl = 0.55 + 0.45 * np.cos(np.clip(r, 0, 1) * math.pi * 0.9) + 0.18 * np.cos(3 * np.arctan2(y, x) + 0.6) * smooth(0.25, 0.7, r)
-    col = rgb(mirror) * ((0.40 + 0.60 * np.clip(bowl, 0, 1.2)) * (1 - 0.30 * smooth(0.34, 0.5, np.abs(a))))[..., None]
-    if bulb:
-        k = (1 - smooth(0.16, 0.40, r))[..., None] * 0.85
-        col = col * (1 - k) + rgb(bulb) * k
-    col = col * (1 - 0.65 * smooth(0.86, 1.0, r))[..., None]
-    orm = np.stack([np.ones_like(U), np.full_like(U, 0.10), np.full_like(U, 0.55)], -1).astype(np.float32)
-    return np.clip(col, 0, 1).astype(np.float32), 0.10, 0.55, orm, fk._normal((0.25 - a * a) * 4 * waves, 0.080 / 192)
 
 
 def amber():

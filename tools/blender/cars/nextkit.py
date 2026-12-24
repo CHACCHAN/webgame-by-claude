@@ -5,6 +5,7 @@ drives, the atlases, the shade of the sky, the export. A car is a `Car`; r34_nex
   blender -t 4 --background --factory-startup --python tools/blender/cars/<id>_next.py -- --out <file.glb> [--parts <dir>]
 """
 import glob
+import math
 import os
 import sys
 
@@ -15,6 +16,7 @@ import car_common as CC
 import fitkit as fk
 import hayate_kit as HK
 import panelkit as pk
+from fitkit import grid_uv, rgb, smooth
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIVE = {'paint', 'glass', 'lamp_cover', 'headlight', 'taillight', 'tire', 'plate'}
@@ -34,14 +36,14 @@ class Car:
     ground), lines() → the lines every part gets, parts {name: function(soup, L)}, looks {material: (colour, roughness,
     metalness)}, pictures(atlas): its own small pictures, lamps() → (headlight, taillight) images, rim(atlas, materials): the
     wheels' looks and the tyre's material, disc: disc_maps' arguments, plate: the plate's picture, lettering() → `lettered(…)`,
-    pivots {node: place} of what moves besides the wheels (pop-up lamps).
+    pivots {node: place} of what moves besides the wheels (pop-up lamps), own: names in `pictures` which the car draws itself.
     """
 
-    def __init__(self, name, paint, wheels, y, lines, parts, lamps, rim, lift=0.0, looks=None, pictures=None, disc=None, plate=None, live=(), materials=None, lettering=None, pivots=None):
+    def __init__(self, name, paint, wheels, y, lines, parts, lamps, rim, lift=0.0, looks=None, pictures=None, disc=None, plate=None, live=(), materials=None, lettering=None, pivots=None, own=()):
         self.name, self.paint, self.wheels, self.y, self.lines, self.parts, self.lamps, self.rim, self.lift = name, paint, wheels, y, lines, parts, lamps, rim, lift
         self.looks, self.pictures, self.disc = looks or {}, pictures, disc or dict(drilled=False, slotted=False)
         self.plate = plate or os.path.join(os.path.dirname(HERE), 'textures', name, 'plate.png')
-        self.live, self.materials, self.lettering, self.pivots = set(live), materials, lettering, pivots or {}
+        self.live, self.materials, self.lettering, self.pivots, self.own = set(live), materials, lettering, pivots or {}, set(own)
 
 
 def lettered(marks, h=128):
@@ -62,6 +64,48 @@ def lettered(marks, h=128):
         a = a.reshape(m - j, 4, k - i, 4).mean((1, 3))[..., None]
         out[j:m, i:k] = out[j:m, i:k] * (1 - a) + np.asarray(colour) * a
     return out
+
+
+def grey(v):
+    return np.repeat(np.clip(v, 0, 1)[..., None], 3, -1).astype(np.float32)
+
+
+def core():
+    """the condenser: 80 mm square with eight flat tubes, folded fins between them"""
+    U, V = grid_uv(256, 256)
+    t = np.abs((V * 8) % 1.0 - 0.5)
+    tube = 1 - smooth(0.12, 0.18, t)
+    fin = 0.5 + 0.5 * np.cos(2 * math.pi * (U * 32 + 0.5 * np.floor(V * 8)))
+    orm = np.stack([0.35 + 0.65 * tube, np.full_like(U, 0.55), np.full_like(U, 0.55)], -1).astype(np.float32)
+    return grey(0.16 + 0.24 * tube + (1 - tube) * 0.13 * fin), 0.55, 0.55, orm, fk._normal(tube * 0.0016 + (1 - tube) * fin * 0.0005, 0.080 / 256)
+
+
+def round_lens(ribs, mirror, bulb=None, waves=0.0009):
+    """a round lens in its own square: upright ribs over a bowl of a mirror, dark towards its rim, the bulb in the middle"""
+    U, V = grid_uv(192, 192)
+    x, y = U * 2 - 1, V * 2 - 1
+    r = np.hypot(x, y)
+    a = (U * ribs) % 1.0 - 0.5
+    bowl = 0.55 + 0.45 * np.cos(np.clip(r, 0, 1) * math.pi * 0.9) + 0.18 * np.cos(3 * np.arctan2(y, x) + 0.6) * smooth(0.25, 0.7, r)
+    col = rgb(mirror) * ((0.40 + 0.60 * np.clip(bowl, 0, 1.2)) * (1 - 0.30 * smooth(0.34, 0.5, np.abs(a))))[..., None]
+    if bulb:
+        k = (1 - smooth(0.16, 0.40, r))[..., None] * 0.85
+        col = col * (1 - k) + rgb(bulb) * k
+    col = col * (1 - 0.65 * smooth(0.86, 1.0, r))[..., None]
+    orm = np.stack([np.ones_like(U), np.full_like(U, 0.10), np.full_like(U, 0.55)], -1).astype(np.float32)
+    return np.clip(col, 0, 1).astype(np.float32), 0.10, 0.55, orm, fk._normal((0.25 - a * a) * 4 * waves, 0.080 / 192)
+
+
+def prisms(colour, across=30, n=192, glow=0.55, metal=0.0, rim=0.88):
+    """a round lens in its own square: small square prisms, brighter towards the bulb in its middle, dark at its rim"""
+    U, V = grid_uv(n, n)
+    x, y = U * 2 - 1, V * 2 - 1
+    r = np.hypot(x, y)
+    a, b = (U * across) % 1.0 - 0.5, (V * across) % 1.0 - 0.5
+    line = 0.26 * np.maximum(smooth(0.30, 0.5, np.abs(a)), smooth(0.30, 0.5, np.abs(b)))
+    k = (1 - glow + glow * np.exp(-(r / 0.55) ** 2)) * (1 - line) * (1 - 0.55 * smooth(rim, 1.0, r))
+    orm = np.stack([np.ones_like(U), np.full_like(U, 0.12), np.full_like(U, metal)], -1).astype(np.float32)
+    return np.clip(rgb(colour) * k[..., None], 0, 1).astype(np.float32), 0.12, metal, orm, fk._normal((0.5 - a * a - b * b) * 0.0009, 0.096 / n)
 
 
 def pictures(trim, wanted):
@@ -149,7 +193,7 @@ def build(car, cached=None, shade=True):
     trim = CC.Atlas('trim')
     rim = CC.Atlas('rim', fill=('#8a8c8f', 0.32, 0.85))
     used = {i['mat'] for i in soup.items}
-    pictures(trim, used)
+    pictures(trim, used - car.own)
     if car.pictures:
         car.pictures(trim)
     disc = CC.disc_maps(**car.disc)
