@@ -100,7 +100,10 @@ export class Layer {
       const tx = (bx - ax) / L, tz = (bz - az) / L, nx = tz, nz = -tx;
       // mitred at the joints
       const p = i > 0 || closed ? miter(pts, n, i, closed) : [nx, nz], q = j < n - 1 || closed ? miter(pts, n, j, closed) : [nx, nz];
-      this.lay([ax + p[0] * a, az + p[1] * a, bx + q[0] * a, bz + q[1] * a, bx + q[0] * b, bz + q[1] * b, ax + p[0] * b, az + p[1] * b],
+      // (a way cut off at the tile's edge goes on beyond it: a strip ends square, and one of its corners would stay open)
+      const wide = Math.max(Math.abs(a), Math.abs(b)), e = !closed && i === 0 ? over(ax, az, tx, tz, wide) : 0, f = !closed && j === n - 1 ? over(bx, bz, tx, tz, wide) : 0;
+      const sx = ax - tx * e, sz = az - tz * e, ex = bx + tx * f, ez = bz + tz * f;
+      this.lay([sx + p[0] * a, sz + p[1] * a, ex + q[0] * a, ez + q[1] * a, ex + q[0] * b, ez + q[1] * b, sx + p[0] * b, sz + p[1] * b],
         [(-(ax * nx + az * nz)) / 100, nx / 100, nz / 100, v - (ax * tx + az * tz) / 100, tx / 100, tz / 100], kinds, mark, shade, lift);
       v += L / 100;
     }
@@ -117,6 +120,21 @@ export class Layer {
     this.lay([...c(-1, -1), ...c(1, -1), ...c(1, 1), ...c(-1, 1)], [o - (x * rx + z * rz) * su, rx * su, rz * su, o - (x * fx + z * fz) * sv, fx * sv, fz * sv], kinds, mark, shade, lift);
   }
 }
+
+const SIDE = TILE * 100;
+/** how far a strip `wide` cm to a side has to go on past the end (x, z) of its way (tx, tz) for the tile's edge to cut it off: 0 where the way ends inside */
+const over = (x: number, z: number, tx: number, tz: number, wide: number) => {
+  const across = Math.max(x <= 2 || x >= SIDE - 2 ? Math.abs(tx) : 0, z <= 2 || z >= SIDE - 2 ? Math.abs(tz) : 0);
+  return across ? Math.min(800, wide / Math.max(0.05, across)) : 0;
+};
+/** whether a strip `w` cm wide along `line` lies whole on the tile (what is over its edge is cut off, and the neighbour knows nothing of it) */
+const whole = (line: number[], w: number) => {
+  for (let i = 0; i < line.length; i += 2) {
+    const j = i ? i - 2 : 2, dx = line[i] - line[j], dz = line[i + 1] - line[j + 1], k = w / 2 / (Math.hypot(dx, dz) || 1);
+    if (Math.min(line[i], line[i + 1], SIDE - line[i], SIDE - line[i + 1]) < k * Math.max(Math.abs(dx), Math.abs(dz)) + 5) return false;
+  }
+  return true;
+};
 
 const miter = (pts: number[], n: number, i: number, closed: boolean): [number, number] => {
   const a = closed ? (i + n - 1) % n : i - 1, c = closed ? (i + 1) % n : i + 1;
@@ -249,6 +267,7 @@ export function digs(l: Layer, borders: Border[], seed: number) {
   /** along `line`; the seams along it are the shader's, those across it are strips of tar */
   const close = (line: number[], step: number, lift: number) => {
     const tone = d.int(16), w = cutWidth(step), n = line.length;
+    if (!whole(line, w)) return;
     l.strip(line, false, -w / 2, w / 2, ROAD, MARK.patch, (tone * 16 + step) / 255, lift);
     for (const [i, j] of [[0, 2], [n - 2, n - 4]]) l.rect(line[i], line[i + 1], Math.atan2(line[j] - line[i], line[j + 1] - line[i + 1]) + Math.PI / 2, 8, w, ROAD, MARK.tar, 0.05, lift + 0.04);
   };
@@ -257,7 +276,9 @@ export function digs(l: Layer, borders: Border[], seed: number) {
     for (let s = d.range(100, 1800); s < len - 100; s += d.range(150, 1700)) {
       const what = d.next();
       if (what < 0.36) {
-        const step = d.int(7), off = d.range(120, 330), L = Math.min(d.range(700, 3800), len - s), line = beside(b.pts, s, s + L, to * off);
+        const step = d.int(7), off = d.range(120, 330);
+        let L = Math.min(d.range(700, 3800), len - s), line = beside(b.pts, s, s + L, to * off);
+        while (line && L > 300 && !whole(line, cutWidth(step))) line = beside(b.pts, s, s + (L *= 0.8), to * off);
         if (!line || L < 300) continue;
         close(line, step, 0.12);
         // to the houses, from the trench to the gutter
@@ -270,7 +291,8 @@ export function digs(l: Layer, borders: Border[], seed: number) {
         const L = d.range(110, 420), line = beside(b.pts, s, s + L, to * d.range(110, 480));
         if (line) close(line, 4 + d.int(11), 0.17);
       } else {
-        const L = Math.min(d.range(700, 2600), len - s), line = beside(b.pts, s, s + L, to * (45 + cutWidth(15) / 2));
+        let L = Math.min(d.range(700, 2600), len - s), line = beside(b.pts, s, s + L, to * (45 + cutWidth(15) / 2));
+        while (line && L > 400 && !whole(line, cutWidth(15))) line = beside(b.pts, s, s + (L *= 0.8), to * (45 + cutWidth(15) / 2));
         if (line && L > 400) close(line, 15, 0.08);
         s += L;
       }
@@ -285,8 +307,8 @@ export function covers(l: Layer, tile: Tile, seed: number) {
     const len = lengthOf(b.pts), off = d.range(190, 330);
     for (let s = d.range(300, 3500); s < len; s += d.range(2200, 4200)) {
       const big = beside(b.pts, s, s + 10, to * off), small = d.chance(0.5) ? beside(b.pts, s + 600, s + 610, to * d.range(70, 110)) : null;
-      if (big) l.rect(big[0], big[1], d.next() * 6.28, 88, 88, ROAD, MARK.cover, 0.75, 0.3);
-      if (small) l.rect(small[0], small[1], d.next() * 6.28, 60, 60, ROAD, MARK.cover, 0.25, 0.3);
+      if (big && whole(big, 125)) l.rect(big[0], big[1], d.next() * 6.28, 88, 88, ROAD, MARK.cover, 0.75, 0.3);
+      if (small && whole(small, 85)) l.rect(small[0], small[1], d.next() * 6.28, 60, 60, ROAD, MARK.cover, 0.25, 0.3);
     }
   }
   for (let i = 0; i < 8; i++) {
