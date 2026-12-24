@@ -11,7 +11,7 @@
 //     machine, never on ground steeper than `STEEP`, never through a wall, a pole, a fence or another thing (`Room`).
 //   - How much stands there goes by the quarter (`towns.ts`) and the house: lanes of bars and old wooden houses are
 //     full, the office towers of the west side have nothing but a pair of plants by the door.
-import { KIND, LEVEL, PROP, RUN, TILE, USE, isLot, type Tile } from '../format';
+import { KIND, LEVEL, PROP, RUN, STAIRS, TILE, USE, isLot, type Tile } from '../format';
 import { FRONT as FACE } from '../fronts';
 import type { Mesh2 } from '../ground';
 import { Dice } from '../mesh';
@@ -303,7 +303,7 @@ class Strewer {
     for (const p of tile.props) {
       if (p.level !== LEVEL.ground) continue;
       const t = (p.a / 128) * Math.PI, x = p.x / 100, z = p.z / 100;
-      if (p.t === PROP.subway) room.take(rect(x + Math.sin(t) * 2, z + Math.cos(t) * 2, t, 3.6, 10));
+      if (p.t === PROP.subway) room.take(rect(x + Math.sin(t) * (STAIRS.long / 2 - 1.2), z + Math.cos(t) * (STAIRS.long / 2 - 1.2), t, STAIRS.wide + 0.9, STAIRS.long + 3.6));
       if (p.t === PROP.busStop) room.take(rect(x + Math.cos(t) * 2.5, z - Math.sin(t) * 2.5, t, 9, 5));
       if (p.t === PROP.piece && p.p === 5) room.take(rect(x, z, t, 2.4, 2));
     }

@@ -142,7 +142,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const above = (x: number, z: number) => (land.kind(x, z) === KIND.void ? null : over(x, z)), roof = roofUnder(above), at = (y: number) => put(() => y);
   addStructures(out, { m, at: above }, floors, tile.parts, daylight), addPortals(out, fronts, roof), addClosed(out, street, tile.parts, at);
   const lamps = street.lamps.length;
-  addParts(out, street, tile.parts, land.kind, seed, at), addRailway(out, street, tile.parts, m, at), addBanks(out, m, lies);
+  addParts(out, street, tile.parts, land.kind, seed, at), addRailway(out, street, tile.parts, m, at), addBanks(out, m, lies, tile.buildings);
   const halls = addLights(street, tile.parts, roof, (x, z, y) => {
     for (const v of lies.at(x, z, (t) => t === FLOOR.tunnel)) if (Math.abs(v - y) < 1) return v;
     return y;

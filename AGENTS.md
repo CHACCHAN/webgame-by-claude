@@ -349,7 +349,9 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   before another). A yard steeper than 23° is drawn as a planted bank, from 41° as stone (`surfaces.ts` `BANK`).
   Bridges, viaducts, cuts and tunnels are grounds of their own over and under the land (`floors.ts`, `structures.ts`): what
   stands or drives asks `CityPhysics.surface(x, z, from)` (the highest surface not over `from`), never the land's height
-  alone. What is worked out anew while driving is made beside what is shown, a little a frame, and changed over when it is
+  alone (`heightAt`: in a cut there is only a floor and no land). A river bed can lie below sea level: 0 is a height, never
+  a sign for "nothing here". `PROP.subway` stands at the middle of a stair's mouth, its measures are `STAIRS` in `format.ts`.
+  What is worked out anew while driving is made beside what is shown, a little a frame, and changed over when it is
   whole (`CityLamps.update`; a frame of the town has 5 ms to spare at most).
   The street trees (`city/planting.ts` in the workers, `city/trees.ts` on the page; sheets in `docs/visuals/city-trees/`)
   are behind the release switch `citytrees`; the workers learn it from `Hello.planted`. The forest's code draws them

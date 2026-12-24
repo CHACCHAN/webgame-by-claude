@@ -46,6 +46,8 @@ export function groundMaterial(detail: number, planted: boolean): MeshPhysicalNo
   const mat = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = 'city-ground';
   mat.userData.lampBeam = 1;
+  // (a kerb with its back to the lamps: half of what it faces is the lit gutter and asphalt at its foot)
+  mat.userData.lampBack = 0.16;
   const macro = layerTexture('macro'), marksMap = layerTexture('roadmarks'), glyphs = roadGlyphs();
   const asphalt = layerTexture('street_c'), asphaltN = layerTexture('asphalt_normal'), concrete = layerTexture('concrete_c'), concreteN = layerTexture('concrete_n');
   const grass = layerTexture('grass_c'), gravel = layerTexture('gravel_c');

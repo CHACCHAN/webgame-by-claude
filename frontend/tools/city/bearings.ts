@@ -24,22 +24,28 @@ export class Under {
   private readonly parts = new Map<number, { kinds: Uint8Array; built: Uint8Array }>();
   private readonly lattice: Int16Array;
   private readonly lines = new Map<number, number[]>();
+  /** … and the streets' alone: no tracks, nothing of the expressway */
+  private readonly streets = new Map<number, number[]>();
   /** where streets meet */
   private readonly nodes = new Map<number, number[]>();
   constructor(private readonly files: Files, stock: Stock, private readonly decks: Strips) {
     this.lattice = new Int16Array(new Uint8Array(readFileSync(path.join(stock.work, 'height.bin'))).buffer);
-    const line = (l: number[], room: number) => {
+    const line = (l: number[], room: number, into = this.lines) => {
       for (let i = 0; i + 3 < l.length; i += 2) {
         const n = Math.max(1, Math.ceil(Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]) / 6));
         for (let k = 0; k < n; k++) {
           const ax = l[i] + ((l[i + 2] - l[i]) * k) / n, az = l[i + 1] + ((l[i + 3] - l[i + 1]) * k) / n, bx = l[i] + ((l[i + 2] - l[i]) * (k + 1)) / n, bz = l[i + 1] + ((l[i + 3] - l[i + 1]) * (k + 1)) / n, c = this.cell((ax + bx) / 2, (az + bz) / 2);
-          (this.lines.get(c) ?? this.lines.set(c, []).get(c)!).push(ax, az, bx, bz, room);
+          (into.get(c) ?? into.set(c, []).get(c)!).push(ax, az, bx, bz, room);
         }
       }
     };
     // (what runs on the ground there: tracks, and the ways across yards that no kerb shows)
     for (const r of stock.rails) if (r.level <= 0) line(r.line, 1.9);
-    for (const e of stock.edges) if (e.level === 0 && e.cls !== 'walk') line(e.line, Math.max(e.cls === 'lane' ? 1.7 : 2.2, (e.fwd + e.back) * 1.55 + 0.4));
+    for (const e of stock.edges) if (e.level === 0 && e.cls !== 'walk') {
+      const room = Math.max(e.cls === 'lane' ? 1.7 : 2.2, (e.fwd + e.back) * 1.55 + 0.4);
+      line(e.line, room);
+      if (e.cls !== 'motorway') line(e.line, room, this.streets);
+    }
     for (const e of stock.edges) if (e.level === 0 && e.cls !== 'walk' && e.cls !== 'lane') for (const [x, z] of [[e.line[0], e.line[1]], [e.line.at(-2)!, e.line.at(-1)!]]) (this.nodes.get(this.cell(x, z)) ?? this.nodes.set(this.cell(x, z), []).get(this.cell(x, z))!).push(x, z);
   }
   private cell(x: number, z: number) {
@@ -47,9 +53,16 @@ export class Under {
   }
   /** how near the middle of a track or a way comes to a place, less the room that needs (m) */
   clear(x: number, z: number) {
+    return this.off(this.lines, x, z);
+  }
+  /** the same of the streets alone: less than 0 in a street's lanes */
+  lanes(x: number, z: number) {
+    return this.off(this.streets, x, z);
+  }
+  private off(lines: ReadonlyMap<number, number[]>, x: number, z: number) {
     let best = Infinity;
     for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
-      const l = this.lines.get(this.cell(x + a * 12, z + b * 12));
+      const l = lines.get(this.cell(x + a * 12, z + b * 12));
       if (l) for (let i = 0; i < l.length; i += 5) {
         const dx = l[i + 2] - l[i], dz = l[i + 3] - l[i + 1], t = Math.min(1, Math.max(0, ((x - l[i]) * dx + (z - l[i + 1]) * dz) / (dx * dx + dz * dz || 1)));
         best = Math.min(best, Math.hypot(l[i] + dx * t - x, l[i + 1] + dz * t - z) - l[i + 4]);
@@ -569,7 +582,8 @@ function furnish(groups: Group[], laid: Map<number, Lattice>, { bands, find }: E
         while (d < 1.1 && Math.abs(ground.height(...spot(d + 0.1)) - road) < 0.25) d += 0.1;
         const [x, z] = spot(d), h = ground.height(x, z);
         const taken = find.at(x, z).some((h) => bands[h.n] !== b && bands[h.n].row !== b.row && Math.abs(h.y - q.y) < 1.5 && Math.abs(h.off - bands[h.n].c[Math.round(h.k)]) < (bands[h.n].lanes * bands[h.n].w[Math.round(h.k)]) / 2 + 2.4);
-        if (taken || ground.built(x, z) || ground.over(x, z, q.y) < 1.5) done();
+        // (nor in the lanes of the street it runs into: it ends before their junction)
+        if (taken || ground.built(x, z) || ground.over(x, z, q.y) < 1.5 || ground.lanes(x, z) < -0.2) done();
         else feet.push({ x, z, y: Math.abs(h - road) < 0.25 ? h : road });
       }
       done();

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildNear } from '../city/build';
-import { KIND, LEVEL, PER, TILE, decodeSheet, type Sheet } from '../city/format';
+import { KIND, LEVEL, PER, PROP, STAIRS, TILE, decodeSheet, type Sheet } from '../city/format';
 import { MARK } from '../city/paving';
 import { AT, KINDS, PUT, THING, WHEN, whenOf } from '../city/things/kinds';
 import { Spots, type ShopSpot } from '../city/things/spots';
@@ -38,8 +38,8 @@ const away = (x: number, z: number, ax: number, az: number, bx: number, bz: numb
   return Math.hypot(ax + (bx - ax) * t - x, az + (bz - az) * t - z);
 };
 
-/** streets of every sort: Kabukicho, the lanes by the Golden Gai, Okubo, Kagurazaka, Takadanobaba, houses in the west, a building site, the office towers */
-const PLACES = [[-650, 625], [-565, 604], [-480, 10], [2435, -342], [-1750, -880], [-2300, -2000], [870, 0], [-1600, 1150], [1172, 1086]] as const;
+/** streets of every sort: Kabukicho, the lanes by the Golden Gai, Okubo, Kagurazaka, Takadanobaba, houses in the west, a building site, the office towers, ten stairs to the underground */
+const PLACES = [[-650, 625], [-565, 604], [-480, 10], [2435, -342], [-1750, -880], [-2300, -2000], [870, 0], [-1600, 1150], [1172, 1086], [-704, 832]] as const;
 
 describe.skipIf(!existsSync(PACK))('what stands loosely in Shinjuku\'s streets (city/things/strew.ts)', () => {
   const life = (JSON.parse(readFileSync(new URL('index.json', PACK), 'utf8')) as { towns: { name: string }[] }).towns.map((t) => lifeOf(t.name));
@@ -140,6 +140,13 @@ describe.skipIf(!existsSync(PACK))('what stands loosely in Shinjuku\'s streets (
       for (const b of tile.bars) if (b.zebra && b.level === LEVEL.ground) {
         const a = (b.a / 128) * Math.PI, dx = p.x - b.x / 100, dz = p.z - b.z / 100;
         must(!(Math.abs(dx * -Math.cos(a) + dz * Math.sin(a)) < b.w / 200 + 2 && Math.abs(dx * Math.sin(a) + dz * Math.cos(a)) < b.l / 200), 'before a crossing');
+      }
+      for (const q of tile.props) if (q.t === PROP.subway && q.level === LEVEL.ground) {
+        const a = (q.a / 128) * Math.PI;
+        must(!at.some(([x_, z_]) => {
+          const dx = x_ - q.x / 100, dz = z_ - q.z / 100, f = dx * Math.sin(a) + dz * Math.cos(a);
+          return Math.abs(dx * Math.cos(a) - dz * Math.sin(a)) < STAIRS.wide / 2 && f > -1.5 && f < STAIRS.long;
+        }), 'on the stairs to the underground, or before them');
       }
     }
     expect(wrong).toEqual([]);
