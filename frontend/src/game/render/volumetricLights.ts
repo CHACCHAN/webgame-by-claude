@@ -22,7 +22,11 @@ import { dipKinkNode, mainBeamNode, packDip } from './beamPattern';
 /** the lamps nearest the camera that glow, and the headlight cones (a cone per headlamp: four cars' pairs) */
 const LAMPS = 16, SPOTS = 8;
 export const VOLUME_SPOTS = SPOTS;
-/** a lamp further than this from the camera does not glow (m); it fades in over the last third */
+/**
+ * a lamp further than this from the camera does not glow (m); it fades in over the last third. Where more lamps than
+ * `LAMPS` stand within it (a town's street has them every 15 m, on both sides) the first one left out sets the reach
+ * instead: a lamp that takes another's place gives nothing yet, and none lights up at once 60 m ahead.
+ */
 const LAMP_REACH = 210;
 /** how far from a lamp its light still shows in the air (m) */
 const LAMP_RADIUS = 15;
@@ -100,6 +104,8 @@ const lampCount = uniform(0, 'int'), spotCount = uniform(0, 'int');
 
 const _v = new THREE.Vector3(), _left = new THREE.Vector3();
 const _near: { d: number; i: number }[] = [];
+/** the lamps that glow this frame, nearest first: which of `volume.lamps`, how far away (m), its light in the air (tests, a probe) */
+export const glowingLamps = () => lampAt.slice(0, lampCount.value).map((l, k) => ({ i: _near[k].i, d: Math.sqrt(_near[k].d), w: l.w }));
 
 /** The lights as the camera sees them this frame, into the shader's uniforms. Call once per frame, the camera final. */
 export function updateVolume(camera: THREE.PerspectiveCamera) {
@@ -118,10 +124,11 @@ export function updateVolume(camera: THREE.PerspectiveCamera) {
     _near.sort((a, b) => a.d - b.d);
   }
   lampCount.value = Math.min(_near.length, LAMPS);
+  const edge = _near.length > LAMPS ? Math.sqrt(_near[LAMPS].d) : LAMP_REACH;
   for (let k = 0; k < lampCount.value; k++) {
     const lamp = volume.lamps[_near[k].i];
     toScreenSpace(_v.copy(lamp.position).applyMatrix4(view));
-    const fade = 1 - THREE.MathUtils.smoothstep(Math.sqrt(_near[k].d), LAMP_REACH * 0.67, LAMP_REACH);
+    const fade = 1 - THREE.MathUtils.smoothstep(Math.sqrt(_near[k].d), edge * 0.67, edge);
     lampAt[k].set(_v.x, _v.y, _v.z, fade * volume.lampIntensity * LAMP_GAIN * airDensity(lamp.position.y) * transmission(Math.sqrt(_near[k].d), (lamp.position.y + camera.position.y) * 0.5));
     lampColour[k].set(lamp.color.r, lamp.color.g, lamp.color.b, 0);
   }
