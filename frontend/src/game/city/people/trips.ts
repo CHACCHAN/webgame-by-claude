@@ -259,6 +259,7 @@ export class Region {
     (this.on = this.ahead(1, this.restOn)), (this.back = this.ahead(-1, this.restBack));
     this.open();
     this.stand();
+    this.ground.forget();
   }
 
   /** People a metre on the average of the next 40 m along the line (d: 1) or against it (−1), and how many steps it goes on (`rest`). */

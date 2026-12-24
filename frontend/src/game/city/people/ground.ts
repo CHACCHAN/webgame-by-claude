@@ -392,6 +392,10 @@ export class Ground {
     const b = this.body, o = 5 * k, ax = b[o], az = b[o + 1], dx = b[o + 2] - ax, dz = b[o + 3] - az, px = x - ax, pz = z - az, L = dx * dx + dz * dz, f = L > 0 ? Math.min(1, Math.max(0, (px * dx + pz * dz) / L)) : 0;
     return far(px - dx * f, pz - dz * f) - b[o + 4];
   }
+  /** Lets go of what is only needed to find the ways and the doors (with it the sheets it came from). */
+  forget() {
+    for (const a of [this.houses, this.house, this.wall, this.corner, this.edges, this.zebras, this.lights, this.stairs]) a.length = 0;
+  }
   /** the middle of a house (m from the window's corner) */
   middle(house: number): [number, number] {
     const p = this.houses[house].ring, n = p.length / 2;

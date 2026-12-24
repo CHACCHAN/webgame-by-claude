@@ -8,11 +8,11 @@ import { SHEET, TILE } from '../format';
 import { Crowd, give, part } from './ease';
 import { RIM, Streets, far } from './ground';
 import type { Places } from './places';
-import { FAR, NEAR, TICKS, type Tick } from './told';
+import { AHEAD, FAR, NEAR, TICKS, type Tick } from './told';
 import { Region } from './trips';
 
-/** m round a place that must be known so that all within FAR are right; what is worked out beyond it, so that the next place needs nothing new */
-const KNOWN = FAR + 15, SPARE = 35;
+/** m round a place that must be known so that all within FAR are right; what is worked out beyond it (m, and s of the player's way), so that the next place needs nothing new */
+const KNOWN = FAR + 15, SPARE = 35, ONWARD = 2.2;
 /** the ticks before and after over which one steps aside, and their weights; how often who is too near is pushed apart, and again when that has been made even */
 const EVEN = [1, 2, 3, 2, 1], HALF = 2, ROUNDS = 8, AGAIN = 3;
 /** ticks that are kept; regions that are kept */
@@ -34,11 +34,19 @@ interface Moment {
   V: Float64Array;
 }
 
+/** m from a place to a sheet */
+const until = (i: number, j: number, x: number, z: number) => far(Math.max(0, i * SHEET - x, x - (i + 1) * SHEET), Math.max(0, j * SHEET - z, z - (j + 1) * SHEET));
+
 export class Cast {
   readonly streets: Streets;
   readonly regions = new Map<string, Region | null>();
+  /** only the regions that have been worked out already count (the worker's way: nobody waits for one) */
+  patient = false;
   private moments: Moment[] = [];
   private hour = '';
+  /** the player's way (m/s) */
+  private vx = 0;
+  private vz = 0;
 
   /** `sheet`: the survey's sheets (null: there is none there) */
   constructor(roads: Roads, private readonly places: Places, private readonly sheet: (i: number, j: number) => Sheet | null) {
@@ -49,7 +57,7 @@ export class Cast {
   static round(x: number, z: number, r = KNOWN + SPARE): [number, number][] {
     const out: [number, number, number][] = [], m = r + RIM * TILE;
     for (let j = Math.floor((z - m) / SHEET); j <= Math.floor((z + m) / SHEET); j++) for (let i = Math.floor((x - m) / SHEET); i <= Math.floor((x + m) / SHEET); i++) {
-      const d = far(Math.max(0, i * SHEET - x, x - (i + 1) * SHEET), Math.max(0, j * SHEET - z, z - (j + 1) * SHEET));
+      const d = until(i, j, x, z);
       if (d < m) out.push([i, j, d]);
     }
     return out.sort((a, b) => a[2] - b[2]).map(([i, j]) => [i, j]);
@@ -61,15 +69,16 @@ export class Cast {
     if (r === undefined) {
       r = this.sheet(i, j) ? new Region(i, j, this.sheet, this.streets, this.places) : null;
       this.regions.set(k, r);
-      this.moments = [];
+      if (r) this.moments = this.moments.filter((m) => until(i, j, m.x, m.z) >= m.r + RIM * TILE);
       if (this.regions.size > REGIONS) this.regions.delete(this.regions.keys().next().value!);
     } else this.regions.delete(k), this.regions.set(k, r);
     return r;
   }
 
-  /** Everybody within NEAR m of a place at tick `t`, and who was told before (`also`) within FAR. */
-  at(t: number, x: number, z: number, hour: string, also?: ReadonlySet<number>): Tick {
+  /** Everybody within NEAR m of a place at tick `t`, and who was told before (`also`) within FAR. (vx, vz): how the place moves (m/s), so that what is worked out is of use for the next one too; it does not change the answer. */
+  at(t: number, x: number, z: number, hour: string, also?: ReadonlySet<number>, vx = 0, vz = 0): Tick {
     if (hour !== this.hour) (this.hour = hour), (this.moments = []);
+    (this.vx = vx), (this.vz = vz);
     const now = this.even(t, x, z), before = this.even(t - 1, x, z), after = this.even(t + 1, x, z), c = now.crowd, ids: number[] = [], data: number[] = [];
     for (let i = 0; i < c.n; i++) {
       const X = now.U[i], Z = now.V[i], d = far(X - x, Z - z), id = c.id[i];
@@ -100,9 +109,9 @@ export class Cast {
       this.moments.forEach((q, i) => Math.abs(q.t - t) > Math.abs(this.moments[k].t - t) && (k = i));
       this.moments.splice(k, 1);
     }
-    const r = KNOWN + SPARE, crowd = new Crowd(), s = t / TICKS;
+    const r = KNOWN + SPARE + ONWARD * far(this.vx, this.vz), crowd = new Crowd(), s = t / TICKS;
     for (const [i, j] of Cast.round(x, z, r)) {
-      const g = this.region(i, j);
+      const g = this.patient ? this.regions.get(`${i}_${j}`) : this.region(i, j);
       if (!g) continue;
       g.think(s, 4, this.hour, x, z, r);
       for (const p of g.parties) p.at(s, crowd, x, z, r);
@@ -167,3 +176,90 @@ export class Cast {
   }
 }
 const EMPTY = new Float64Array(0);
+
+/** s of the clock told before anything else is worked out; how far ahead the player's way is followed (s), at which times on it regions are looked for */
+const SOON = 1.5, AHEADS = [1.5, 3, 4.5, 6];
+/** m the place a tick was told for may lie off the player's at that time: at once, and more for every second it is ahead */
+const OFF = 20, OFF_A_SECOND = 20;
+/** m/s: faster nobody drives */
+const FASTEST = 95;
+
+/**
+ * What is worked out and told next: `step` does one piece of work after the other, the nearest and soonest first, until
+ * everything is told up to AHEAD seconds from now. After a jump the people of the player's own region come first; the
+ * others follow, and the same ticks are told once more with everybody in them.
+ */
+export class Teller {
+  private x = 0;
+  private z = 0;
+  private now = -1e18;
+  private vx = 0;
+  private vz = 0;
+  private serial = -1;
+  private hour = 'night';
+  /** by tick: for which place it was told, how many regions were known there, and who */
+  private readonly told = new Map<number, { x: number; z: number; known: number; ids: Set<number> }>();
+
+  /** `ready(i, j)`: whether a region's sheets are here (if not it asks for them) */
+  constructor(private readonly cast: Cast, private readonly ready: (i: number, j: number) => boolean) {
+    cast.patient = true;
+  }
+
+  /** Where the player is at a second of the clock; another `serial` or hour: all is told anew. */
+  at(x: number, z: number, now: number, serial: number, hour: string) {
+    const dt = now - this.now;
+    if (serial !== this.serial || hour !== this.hour || dt > 5 || dt < -1) this.told.clear(), (this.vx = 0), (this.vz = 0);
+    else if (dt > 0.02) {
+      // (his way: evened out over half a second)
+      const f = Math.min(1, dt / 0.5), vx = this.vx + ((x - this.x) / dt - this.vx) * f, vz = this.vz + ((z - this.z) / dt - this.vz) * f, v = far(vx, vz), most = v > FASTEST ? FASTEST / v : 1;
+      (this.vx = vx * most), (this.vz = vz * most);
+    } else return;
+    (this.x = x), (this.z = z), (this.now = now), (this.serial = serial), (this.hour = hour);
+  }
+
+  /** One piece of work at a second of the clock: what there is to tell now, `null` when nothing is left to do. */
+  step(now: number): Tick | true | null {
+    if (this.now < -1e17) return null;
+    const { told } = this, first = Math.floor(now * TICKS), here = this.place(now), round = Cast.round(here[0], here[1], KNOWN);
+    for (const t of told.keys()) if (t < first - 1) told.delete(t);
+    // the region the player is in
+    if (round.length && this.build(round[0])) return true;
+    // what is needed at once
+    for (let t = first; t <= first + SOON * TICKS; t++) if (!this.right(t, now, false)) return this.tell(t);
+    // the regions round him, and then the seconds to come
+    for (const q of round) if (this.build(q)) return true;
+    for (let t = first; t <= first + AHEAD * TICKS; t++) if (!this.right(t, now, true)) return this.tell(t);
+    for (const s of AHEADS) for (const q of Cast.round(...this.place(now + s), KNOWN)) if (this.build(q)) return true;
+    return null;
+  }
+
+  /** where the player will be */
+  private place(at: number): [number, number] {
+    const dt = Math.max(0, at - this.now);
+    return [this.x + this.vx * dt, this.z + this.vz * dt];
+  }
+  /** works a region out if it is not there yet and can be */
+  private build([i, j]: [number, number]) {
+    if (this.cast.regions.has(`${i}_${j}`) || !this.ready(i, j)) return false;
+    this.cast.region(i, j);
+    return true;
+  }
+  /** how many regions are known of those whose people can be near a place */
+  private known(x: number, z: number) {
+    let n = 0;
+    for (const [i, j] of Cast.round(x, z, KNOWN)) if (this.cast.regions.has(`${i}_${j}`)) n++;
+    return n;
+  }
+  /** Whether a tick has been told for about the right place (and with everybody who is known now). */
+  private right(t: number, now: number, whole: boolean) {
+    const e = this.told.get(t), at = t / TICKS;
+    if (!e) return false;
+    const [x, z] = this.place(at);
+    return far(e.x - x, e.z - z) < OFF + OFF_A_SECOND * Math.max(0, at - now) && (!whole || e.known >= this.known(e.x, e.z));
+  }
+  private tell(t: number): Tick {
+    const [x, z] = this.place(t / TICKS), tick = this.cast.at(t, x, z, this.hour, this.told.get(t - 1)?.ids, this.vx, this.vz);
+    this.told.set(t, { x, z, known: this.known(x, z), ids: new Set(tick.ids) });
+    return tick;
+  }
+}
