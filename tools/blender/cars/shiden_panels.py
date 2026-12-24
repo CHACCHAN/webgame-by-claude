@@ -65,6 +65,8 @@ def lines():
     L['stern_low'] = ln(S.STERN_LOW)                                        # middle → the joint with the rear wing
     L['heel'] = ln(S.HEEL)                                                  # the rear wing's lower end behind the wheel: joint → arch
     L['mouth'] = K.view_line(sk.rounded(S.MOUTH, S.MOUTH_R, 10), SH, 1)      # lower middle → side → upper middle
+    L['lamp_top'] = ln(W['FLA'])                                            # the lamp in the nose: inner corner → over it → outer corner
+    L['lamp_low'] = ln(W['FLB'])                                            # outer corner → under it → inner corner
     L['duct'] = K.ring(S.DUCT, SH, 'z', 1, r=S.DUCT_R, step=0.003)
     L['insert'] = K.ring(S.INSERT, SH, 'x', 1, r=0.018, step=0.003)
     return L
@@ -107,7 +109,9 @@ def bonnet(L):
 
 def lid(L):
     """the cover of a pop-up lamp: it folds with the lamp"""
-    loop = sk.chain((L['lid_in'], LID), (L['lid_out'], LID), near=0.05)
+    q = L['lid_out']
+    k = K.nearest(q, (0.7000, None, 1.7300))
+    loop = sk.chain((L['lid_in'], LID), (q[:k + 1], LID), (q[k:], LID), near=0.05)
     return pk.panel(LO, TOP_CHART, loop)
 
 
