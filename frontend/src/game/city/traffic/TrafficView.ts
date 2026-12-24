@@ -21,6 +21,7 @@ import { roll } from './timetable';
 import type { Parked } from './Parked';
 import { LAY, MODE, type Build, type Car } from './Traffic';
 import { COLUMNS, CORNERS, FACES, PX, PY, corner, readWrap, size, texel, triangles, type Wrap } from './wrap';
+import { asset } from '../../../files';
 
 /**
  * Draws the town's vehicles: whatever `Traffic.shown` holds, and those that stand parked. A vehicle is a record of
@@ -63,7 +64,7 @@ export interface TownModels {
 /** What the view needs: the kinds' models and their pictures from afar. */
 export async function loadTownModels(fleet: readonly Kind[]): Promise<TownModels> {
   const ids = fleet.map((k) => k.id as CarId), get = async (file: string) => {
-    const res = await fetch(`/models/traffic/${file}`);
+    const res = await fetch(asset(`/models/traffic/${file}`));
     if (!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error(`/models/traffic/${file}: ${res.status}`);
     return res;
   };
