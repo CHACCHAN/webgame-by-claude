@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, ivec2, mat4, max, min, mix, normalWorldGeometry, positionGeometry, positionWorld,
+  Fn, If, abs, attribute, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, ivec2, length, mat4, max, min, mix, normalWorldGeometry, positionGeometry, positionView, positionWorld,
   screenCoordinate, select, sin, smoothstep, step,
   texture, textureLoad, uint, vec2, vec3, vec4,
 } from 'three/tsl';
 import { GROUND_BACK, beamBackPerPixel, groundBack, lineBack } from '../render/beamPattern';
 import { layerTexture } from '../render/surfaceTextures';
 import { citySky } from '../render/cityLight';
+import { byNight } from '../render/vegetation';
 import { receiveVehicleShade } from '../render/vehicleShade';
 import { waterFilm } from '../render/wetRoad';
 import { wetness } from '../render/weather';
@@ -34,9 +35,9 @@ const cellRnd = (c: N, salt = 0): N => cellHash(c, uint(salt));
 /**
  * The city's ground in one material: carriageways, pavements, lots, planted ground, and on them what is laid or
  * painted (`paving.ts`), which is part of the same mesh and only says so in its vertices. In rain it carries the
- * roads' film of water (`render/wetRoad.ts`).
+ * roads' film of water (`render/wetRoad.ts`). `planted`: there are trees' pits and planting strips in it.
  */
-export function groundMaterial(detail: number): MeshPhysicalNodeMaterial {
+export function groundMaterial(detail: number, planted: boolean): MeshPhysicalNodeMaterial {
   const mat = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = 'city-ground';
   mat.userData.lampBeam = 1;
@@ -153,7 +154,7 @@ export function groundMaterial(detail: number): MeshPhysicalNodeMaterial {
       const keep: N = float(1).sub(worn.mul(0.6)).toVar();
       const white: N = vec3(0.78, 0.78, 0.74), stone: N = vec3(0.47, 0.465, 0.44);
       const grit = (): N => lay(concrete, 1.3, 0.1).r;
-      If(mark.equal(MARK.white).or(mark.equal(MARK.yellow)).or(mark.equal(MARK.stripe)), () => {
+      const laid = If(mark.equal(MARK.white).or(mark.equal(MARK.yellow)).or(mark.equal(MARK.stripe)), () => {
         const c: N = smoothstep(pu.mul(0.6), pu.mul(-0.6), abs(u).sub(shade.mul(0.5))).mul(keep);
         paintIt.assign(c);
         col.assign(mix(col, select(mark.equal(MARK.yellow), vec3(0.8, 0.42, 0.03), white), c));
@@ -206,6 +207,19 @@ export function groundMaterial(detail: number): MeshPhysicalNodeMaterial {
         const c: N = smoothstep(pu, pu.negate(), abs(u.add(mid.r.sub(0.5).mul(0.03))).sub(shade.mul(0.5))).mul(smoothstep(0.1, 0.03, pu));
         col.assign(mix(col, vec3(0.012, 0.012, 0.013), c.mul(0.9))), rough.assign(mix(rough, float(0.7), c));
       });
+      if (planted) laid.ElseIf(mark.equal(MARK.pit), () => {
+        // a planting strip or a tree's pit: trodden soil, moss where nobody steps; or an iron grate over it: bars with
+        // bridges between them, a frame, a round opening for the stem
+        const g: N = lay(gravel, 0.8, 0.4).g, moss: N = smoothstep(0.5, 0.72, mid.g.mul(0.6).add(slow.a.mul(0.4)));
+        const soil: N = mix(vec3(0.085, 0.062, 0.042), vec3(0.05, 0.058, 0.022), moss.mul(0.7)).mul(g.mul(4).add(0.45));
+        const edge: N = min(float(0.5).sub(abs(u)), float(0.65).sub(abs(v))), r: N = vec2(u, v).length().sub(0.27);
+        const line = (x: N, every: number, half: number, px: N): N => smoothstep(float(half).add(px), float(half).sub(px), abs(fract(x.div(every)).sub(0.5)).mul(every));
+        const solid: N = mix(float(0.7), max(max(line(u, 0.045, 0.014, pu.mul(0.6)), line(v, 0.216, 0.012, pv.mul(0.6))), max(step(edge, 0.04), step(r, 0.04))), smoothstep(0.03, 0.01, max(pu, pv)));
+        const grate: N = step(0.5, shade).mul(smoothstep(pu.negate(), pu, r)).toVar(), iron: N = grate.mul(solid).toVar();
+        col.assign(mix(soil.mul(float(1).sub(grate.mul(0.75))), vec3(0.075, 0.064, 0.055).mul(grit().mul(0.6).add(0.7)), iron));
+        rough.assign(mix(float(0.96), float(0.6), iron)), metal.assign(iron.mul(0.5)), slope.mulAssign(float(1).sub(grate));
+        basin.mulAssign(0.4), cover.assign(0.35), back.assign(mix(float(GROUND_BACK.verge), float(0.1), iron));
+      });
       slope.mulAssign(float(1).sub(paintIt.mul(0.6)));
       rough.assign(mix(rough, 0.66, paintIt));
     });
@@ -254,6 +268,8 @@ export interface SolidOptions {
   signals?: THREE.Texture;
   leaves: THREE.Texture;
   cut?: boolean;
+  /** hedges and climbers stand among the town's trees: by night they darken as those do */
+  planted?: boolean;
 }
 /** solid parts: roofs, balconies, plant, poles …: a colour each and what they are made of (`STUFF`) */
 export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
@@ -291,7 +307,8 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
     const leaf: N = (texture(close.leaves, on(L)) as N).grad(on(Lx), on(Ly)).toVar(), sprig: N = is(STUFF.sprig), green: N = is(STUFF.leaf).add(sprig).toVar();
     const lit: N = leaf.r.div(LEAVES.mean);
     // (the topmost are this year's: paler and yellower; under the outer ones it is dark)
-    col = mix(col, paint.mul(lit).mul(mix(vec3(0.92, 0.98, 1), vec3(1.22, 1.12, 0.72), smoothstep(1.1, 1.75, lit))).mul(sprig.mul(0.3).add(0.85)), green);
+    const grown: N = paint.mul(lit).mul(mix(vec3(0.92, 0.98, 1), vec3(1.22, 1.12, 0.72), smoothstep(1.1, 1.75, lit))).mul(sprig.mul(0.3).add(0.85));
+    col = mix(col, close.planted ? byNight(grown) : grown, green);
     // (a leaf shines, a hedge does not: what its leaves' slopes scatter goes into the roughness as they get smaller than a pixel)
     const small: N = smoothstep(0.004, 0.03, px);
     rough = mix(rough, mix(float(0.72), float(0.97), small), green);
@@ -303,8 +320,10 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
       const wire = 0.0016, mesh: N = vec2(q.x.add(q.y), q.x.sub(q.y)).div(0.0707), off: N = abs(fract(mesh).sub(0.5)), way: N = float(0.5).sub(max(off.x, off.y)).mul(0.05);
       const grain: N = fract((fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))) as N).mul(52.9829189));
       const netted: N = step(way, max(px.mul(0.5), wire)).mul(step(grain.mul(px.mul(0.5)), wire));
+      // a wire just before the lens was a black bar across the picture (the camera of a tank or a train rides that high)
+      const clear: N = max(float(1).sub(is(STUFF.wire)), step(grain, smoothstep(2.5, 7, length(positionView))));
       // (sums, not a select: what is first read inside one of its branches is nothing in the rest of the shader)
-      mat.maskNode = mix(max(step(sprig, 0.5), step(0.5, leaf.a)), netted, is(STUFF.net)).greaterThan(0.5);
+      mat.maskNode = mix(max(step(sprig, 0.5), step(0.5, leaf.a)), netted, is(STUFF.net)).mul(clear).greaterThan(0.5);
     }
   }
   mat.colorNode = vec4(col.mul(float(1).sub((wetness as N).mul(0.25))), 1);

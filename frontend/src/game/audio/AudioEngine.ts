@@ -843,6 +843,8 @@ export class AudioEngine {
 
   private tracks = new Map<string, Promise<AudioBuffer | null>>();
   private current: { name: string; voices: { src: AudioBufferSourceNode; gain: GainNode }[]; timer: number } | null = null;
+  /** counts what is asked of the music: a track that was still loading when something else was asked for never starts */
+  private musicTurn = 0;
 
   /** Load an optional audio file from /audio; resolves to null when it is not shipped. */
   private loadTrack(name: string): Promise<AudioBuffer | null> {
@@ -878,12 +880,13 @@ export class AudioEngine {
     if (this.current?.name === name) return;
     this.stopMusic(1.2);
     if (!name) return;
+    const turn = this.musicTurn;
     // a decoded 3-minute track takes ~75 MB: keep only the one asked for (the stopped one plays out its fade)
     for (const k of this.tracks.keys()) if (k.startsWith('bgm_') && k !== name && k !== fallback) this.tracks.delete(k);
     let track = name;
     let buf = await this.loadTrack(name);
     if (!buf && fallback) buf = await this.loadTrack((track = fallback));
-    if (this.current) return; // another track was requested meanwhile
+    if (turn !== this.musicTurn) return; // another track, or silence, was asked for meanwhile
     if (!buf) {
       if (name.startsWith('bgm_menu')) this.startAmbient();
       return;
@@ -918,6 +921,7 @@ export class AudioEngine {
   }
 
   stopMusic(fade = 1) {
+    this.musicTurn++;
     const cur = this.current;
     if (!cur) {
       this.stopAmbient();

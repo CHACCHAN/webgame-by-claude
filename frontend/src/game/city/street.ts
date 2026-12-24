@@ -7,7 +7,7 @@ import { Dice, STUFF, outer, paint, type Paint, type Solids, type V3 } from './m
 import { DISC, SIGNS, SUBWAY, guideUv, plateUv, signUv, type Boards } from './signs';
 
 const GALV = paint('#a3a8aa', STUFF.metal), BROWN = paint('#4a3b30', STUFF.paint), WHITE = paint('#dfe0dc', STUFF.paint), DARK = paint('#2b2d2f', STUFF.paint), GREY = paint('#8c9091', STUFF.paint), CONCRETE = paint('#a29e95', STUFF.concrete);
-const BLACK = paint('#151617', STUFF.paint), YELLOW = paint('#d8a514', STUFF.paint), CREAM = paint('#d9d3c2', STUFF.paint), RED = paint('#a81f1b', STUFF.paint), GLASS = paint('#1b2226', STUFF.glass);
+const BLACK = paint('#151617', STUFF.paint), CABLE = paint('#151617', STUFF.wire), YELLOW = paint('#d8a514', STUFF.paint), CREAM = paint('#d9d3c2', STUFF.paint), RED = paint('#a81f1b', STUFF.paint), GLASS = paint('#1b2226', STUFF.glass);
 /** a lamp's lens: how bright it is comes from the time of day */
 const LENS: Paint = [1, 0.98, 0.94, STUFF.lamp];
 
@@ -49,12 +49,14 @@ export interface StreetOut {
   /** the faces of traffic signs (the walls' stream: it has the pictures), and which guide signs and names there are */
   faces: Walls;
   boards: Boards;
-  /** x, y, z of the light, its tone (0 warm … 1 cool), its level per lamp */
+  /** x, y, z of the light, its tone (0 warm … 1 cool), its level, how high it hangs over the ground, per lamp */
   lamps: number[];
   /** x, z, radius, height of what stops a vehicle */
   posts: number[];
+  /** azaleas stand in the planting strips (`planting.ts`) */
+  planted?: boolean;
 }
-export const LAMP = 5;
+export const LAMP = 6;
 
 /**
  * How strong a lamp is beside one of a mountain pass (`LAMP_CANDELA`): on a town's street they stand close together on
@@ -71,7 +73,7 @@ function lamp(o: StreetOut, q: Placed, tone: number) {
     out.tube(x, z, y + 0.5, y + H - 0.45, 0.055, 0.05, 8, col, false);
     out.tube(x, z, y + H - 0.45, y + H - 0.1, 0.13, 0.15, 10, LENS, false);
     out.tube(x, z, y + H - 0.1, y + H, 0.21, 0.05, 10, col);
-    o.lamps.push(x, y + H - 0.25, z, tone, POWER[3]);
+    o.lamps.push(x, y + H - 0.25, z, tone, POWER[3], H - 0.25);
     o.posts.push(x, z, 0.09, 3);
     return;
   }
@@ -93,7 +95,7 @@ function lamp(o: StreetOut, q: Placed, tone: number) {
     const L = p === 4 ? 0.37 : 0.26, B = p === 4 ? 0.14 : 0.1;
     out.box(hx, hz, hy, hy + 0.075, 2 * L + 0.1, 2 * B + 0.05, S, C, GREY);
     out.quad([hx - S * L + C * B, hy - 0.004, hz - C * L - S * B], [hx - S * L - C * B, hy - 0.004, hz - C * L + S * B], [hx + S * L - C * B, hy - 0.004, hz + C * L + S * B], [hx + S * L + C * B, hy - 0.004, hz + C * L - S * B], LENS);
-    o.lamps.push(hx, hy - 0.02, hz, tone, POWER[p] ?? POWER[0]);
+    o.lamps.push(hx, hy - 0.02, hz, tone, POWER[p] ?? POWER[0], hy - 0.02 - y);
   }
   o.posts.push(x, z, 0.12, 7);
 }
@@ -126,7 +128,7 @@ function pole(o: StreetOut, q: Placed, seed: number) {
     bar(out, [x, hy - 0.25, z], [hx - s * 0.2, hy + 0.05, hz - c * 0.2], 0.025, 0.022, 6, GALV);
     out.box(hx, hz, hy, hy + 0.07, 0.46, 0.17, s, c, GREY);
     out.quad([hx - s * 0.18 + c * 0.07, hy - 0.004, hz - c * 0.18 - s * 0.07], [hx - s * 0.18 - c * 0.07, hy - 0.004, hz - c * 0.18 + s * 0.07], [hx + s * 0.18 - c * 0.07, hy - 0.004, hz + c * 0.18 + s * 0.07], [hx + s * 0.18 + c * 0.07, hy - 0.004, hz + c * 0.18 - s * 0.07], LENS);
-    o.lamps.push(hx, hy - 0.02, hz, 1, POLE_POWER);
+    o.lamps.push(hx, hy - 0.02, hz, 1, POLE_POWER, hy - 0.02 - y);
   }
   // advertisements: wrapped round it between 1.2 and 3.2 m, twice the same picture; hung from it, over 4.5 m on the road's
   // side (what the towns' rules on outdoor advertising allow a pole)
@@ -374,7 +376,7 @@ export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number
         let last: V3 = [ax + u[0] * side, ya + h, az + u[1] * side];
         for (let j = 1; j <= N; j++) {
           const t = j / N, to: V3 = [ax + (bx - ax) * t + u[0] * side, ya + (yb - ya) * t + h - sag * 4 * t * (1 - t), az + (bz - az) * t + u[1] * side];
-          bar(out, last, to, w, w, 3, BLACK);
+          bar(out, last, to, w, w, 3, CABLE);
           last = to;
         }
       }
@@ -404,13 +406,15 @@ export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number
       last = [x, g, z];
     }
   } else if (r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2)) {
-    // clipped azaleas: a body with a wavering top, not a ruled box
-    const w = r.t === RUN.hedge ? Math.max(0.4, r.p / 10 - 0.1) : 0.5, H = r.t === RUN.hedge ? 0.55 : 1.2, k = Math.max(1, Math.round(total / 0.8)), d = new Dice(seed), green = paint('#31481f', STUFF.leaf);
+    // clipped azaleas: a body with a wavering top, not a ruled box. Where they stand as models (`planted`) it is what
+    // one sees between them, and from further off instead of them
+    const low = r.t === RUN.hedge, strip = low && o.planted, wide = low ? Math.max(0.4, r.p / 10 - 0.1) : 0.5, w = strip ? wide * 0.75 : wide, H = strip ? 0.38 : low ? 0.55 : 1.2, k = Math.max(1, Math.round(total / 0.8)), d = new Dice(seed), green = paint(strip ? '#24340f' : '#31481f', STUFF.leaf);
+    const end = strip ? Math.min(0.3, total * 0.2) : 0;
     // (twice: the body, and a finger over it its outermost leaves, cut out one by one)
     const last: (V3[] | null)[] = [null, null];
     for (let i = 0; i <= k; i++) {
-      const [x, z, dx, dz] = at((total * i) / k), g = y(x, z), h0 = H * d.range(0.86, 1.1), v0 = w * 0.5 * d.range(0.88, 1.06), px = dz, pz = -dx;
-      for (const shell of [0, 1]) {
+      const [x, z, dx, dz] = at(end + ((total - 2 * end) * i) / k), g = y(x, z), h0 = H * d.range(0.86, 1.1), v0 = w * 0.5 * d.range(0.88, 1.06), px = dz, pz = -dx;
+      for (const shell of strip ? [0] : [0, 1]) {
         const h = h0 + shell * 0.035, v = v0 + shell * 0.035, e = i === 0 ? -shell * 0.035 : i === k ? shell * 0.035 : 0, X = x + dx * e, Z = z + dz * e, c = shell ? outer(green) : green, A = last[shell];
         const B: V3[] = [[X + px * v, g, Z + pz * v], [X + px * v * 0.96, g + h * 0.78, Z + pz * v * 0.96], [X + px * v * 0.5, g + h, Z + pz * v * 0.5], [X - px * v * 0.5, g + h, Z - pz * v * 0.5], [X - px * v * 0.96, g + h * 0.78, Z - pz * v * 0.96], [X - px * v, g, Z - pz * v]];
         if (A) for (let j = 0; j < 5; j++) out.quad(A[j + 1], B[j + 1], B[j], A[j], c);
@@ -420,7 +424,7 @@ export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number
         }
         last[shell] = B;
       }
-      if (i % 2 === 0) o.posts.push(x, z, Math.min(0.4, w / 2), 0.5);
+      if (i % 2 === 0) o.posts.push(x, z, Math.min(0.4, wide / 2), 0.5);
     }
   } else if (r.t === RUN.fence) {
     const d = new Dice(seed), blocks = r.p === 0, H = blocks ? d.range(1.1, 1.75) : 1.3, k = Math.max(1, Math.round(total / 2)), col = blocks ? paint(d.pick(['#a7a59d', '#9a948a', '#b8b2a5']), STUFF.block) : r.p === 1 ? paint(d.pick(['#4b4f52', '#8f8f8a', '#5a4a3c']), STUFF.paint) : GREY;

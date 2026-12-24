@@ -496,14 +496,14 @@ export class CarVisual implements ShadeBody, MotionBody {
   /**
    * The tail lamps as a light on the spray, smoke and rain behind the vehicle (`fx/particleLight.ts`; no light of the
    * scene): where they are (the middle of the pair, world) and which way they shine (world, unit). Returns their
-   * level: `TAIL_LAMP.brake` while braking, `lit` with the lamps on at night, 0 by day or without tail lamps (a
-   * train's and a fighter's are not where `anchors` says).
+   * level: `TAIL_LAMP.brake` while braking, `lit` with the lamps on at night, 0 by day (the sky's light is a hundred
+   * times as strong) or without tail lamps (a train's and a fighter's are not where `anchors` says).
    */
   tailLamps(position: THREE.Vector3, back: THREE.Vector3): number {
     const tails = this.rig.anchors.taillights;
     if (!tails.length || this.rig.train || this.rig.jet || !this.root.visible || this.ghostMaterials.length) return 0;
-    const level = this.braking ? TAIL_LAMP.brake : this.lightLevel >= LIGHTS_ON ? TAIL_LAMP.lit : 0;
-    if (!level) return 0;
+    if (this.lightLevel < LIGHTS_ON) return 0;
+    const level = this.braking ? TAIL_LAMP.brake : TAIL_LAMP.lit;
     position.set(0, 0, 0);
     for (const t of tails) position.add(t);
     this.shell.updateWorldMatrix(true, false);

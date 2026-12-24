@@ -69,6 +69,19 @@ const MIRRORED = 150;
 const COPY = { near: 72, far: 260 };
 const bytesOf = (b: Buffers) => Object.values(b.attributes).reduce((s, a) => s + a.array.byteLength, 0) + b.index.byteLength;
 
+/**
+ * What hangs under `group` goes for good. three.js (0.186) keeps what it knows of every object it has drawn, its arrays
+ * with it, until the object or its material says `dispose`; the city's materials live as long as the city, so without
+ * this every tile ever passed stayed in memory.
+ */
+function release(group: THREE.Object3D) {
+  group.traverse((o) => {
+    if (!(o as THREE.Mesh).isMesh) return;
+    (o as unknown as THREE.EventDispatcher<{ dispose: object }>).dispatchEvent({ type: 'dispose' });
+    (o as THREE.Mesh).geometry.dispose();
+  });
+}
+
 /** the arrays as a mesh's geometry */
 function geometryOf(b: Buffers, cx: number, cz: number, low: number, high: number, r: number): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
@@ -108,9 +121,12 @@ export class CityStream {
   onDrop: ((t: Near) => void) | null = null;
   /** its shade is another one now (`key`) */
   onShade: ((t: Near) => void) | null = null;
+  /** a sheet has come, its corner (m) and its trees (`FarSheet.things`), or goes */
+  onFar: ((name: string, x: number, z: number, things: Float32Array) => void) | null = null;
+  onFarDrop: ((name: string) => void) | null = null;
 
-  constructor(readonly index: CityIndex & { stamp: string }, base: string, life: number[], readonly materials: CityMaterials, readonly reach: Reach, private readonly shadows: boolean) {
-    this.hello = { job: 'hello', base, stamp: index.stamp, life, boards: { ...boardsOf(index), marks: landmarksOf(base) }, key: [0, 1, 0], depths: shadows };
+  constructor(readonly index: CityIndex & { stamp: string }, base: string, life: number[], readonly materials: CityMaterials, readonly reach: Reach, private readonly shadows: boolean, planted: boolean) {
+    this.hello = { job: 'hello', base, stamp: index.stamp, life, boards: { ...boardsOf(index), marks: landmarksOf(base) }, key: [0, 1, 0], depths: shadows, planted };
     this.group.name = 'city';
     this.known = new Set(index.sheets);
     const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4, n = Math.max(1, Math.min(4, cores - 2));
@@ -234,9 +250,10 @@ export class CityStream {
       const [i, j] = f.name.split('_').map(Number), dx = Math.max(i * SHEET - eye.x, 0, eye.x - (i + 1) * SHEET), dz = Math.max(j * SHEET - eye.z, 0, eye.z - (j + 1) * SHEET);
       if (Math.hypot(dx, dz) <= far + COPY.far) continue;
       this.group.remove(f.group);
-      for (const m of f.group.children) (m as THREE.Mesh).geometry.dispose();
+      release(f.group);
       this.far.delete(f.name);
       this.lands.delete(f.name);
+      this.onFarDrop?.(f.name);
       this.stats.dropped++;
     }
     this.settled();
@@ -306,6 +323,7 @@ export class CityStream {
     this.far.set(name, { name, group });
     this.group.add(group);
     this.mask(name);
+    this.onFar?.(name, i * SHEET, j * SHEET, f.things);
   }
 
   /** tells a far sheet which of its tiles stand near, and which of those are in the reflections (there it draws the others) */
@@ -331,7 +349,7 @@ export class CityStream {
   private drop(t: Near) {
     this.onDrop?.(t);
     this.group.remove(t.group);
-    t.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    release(t.group);
     this.near.delete(t.key);
     this.stats.dropped++;
     this.mask(t.sheet);
@@ -376,7 +394,7 @@ export class CityStream {
   dispose() {
     for (const w of this.workers) w.terminate();
     for (const t of [...this.near.values()]) this.drop(t);
-    for (const f of this.far.values()) for (const m of f.group.children) (m as THREE.Mesh).geometry.dispose();
+    for (const f of this.far.values()) release(f.group);
     this.far.clear();
     this.group.clear();
   }

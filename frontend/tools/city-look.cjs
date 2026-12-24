@@ -102,6 +102,7 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
           for (let i = 0; i < 25; i++) await new Promise((r) => requestAnimationFrame(r));
         }, js);
         await page.screenshot({ path: path.join(OUT, `${tod}-${label}-${name}.jpg`), type: 'jpeg', quality: 88 });
+        if (PASSES) console.log(` ${name}`), await passes(page);
       }
     }
   }

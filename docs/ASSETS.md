@@ -328,6 +328,8 @@ the species' proportions are from botanical descriptions and photographs used fo
 | `kusa` | grass tufts | all courses |
 | `susuki` | pampas grass / tall weeds | all courses |
 | `iwa` | four boulders (`iwa.py`: the shape, its three levels and its octahedral colour / normal map all come from one function; no bake) | the three passes |
+| `icho`, `keyaki`, `suzukake`, `sakura`, `kusu`, `shirakashi` | the street trees of Tokyo in summer leaf, pruned as beside a road: ginkgo (イチョウ), zelkova (ケヤキ), plane (プラタナス), cherry (ソメイヨシノ), camphor (クスノキ), evergreen oak (シラカシ); sheets: `docs/visuals/city-trees/` | Shinjuku (release switch `citytrees`) |
+| `tsutsuji` | clipped azalea (ツツジ) of the planting strips | Shinjuku (release switch `citytrees`) |
 
 The old procedural cedar (`treeGeometry`, `makeFoliageTexture`) and the bush / rock lumps (with the ambientCG
 `rock_albedo` / `rock_normal` above) remain for the low quality only.
@@ -358,6 +360,17 @@ and junctions. No model, texture or photograph of any survey is in the game.
 | `leaves.webp` | the hedges' leaves | `tools/city/leaves.cjs` |
 | `visions.webp` | the great screens' six films (two with a picture of our own courses) and the words on 歌舞伎町's gates | `tools/city/visions.cjs` |
 | `../terrain/{512,1024}/street_c.webp` | the town's asphalt | `tools/city/street-texture.cjs` from `asphalt_albedo.webp` (ambientCG Asphalt025C, CC0) with its slow stains divided out |
+
+**The town's traffic and trains** (`frontend/public/models/traffic/`; baked from the game's own models, nothing from
+outside)
+
+| File | What | Made by |
+|---|---|---|
+| `<id>.glb` | the nine road cars, thinned out (also the autobahn's traffic) | `tools/traffic-models.ts` |
+| `wrap.bin`, `wrap.webp` | the same cars for the distance: one box of squares for all, a picture each | `tools/traffic-wrap.ts` |
+| `trains.bin`, `trains.webp`, `trains-skin.webp` | the trains of 山手線, 埼京線, 中央線快速 and 総武線各駅停車, a few thousand triangles a car, one picture for all | `tools/traffic-trains.ts` |
+
+Each file knows the stamp of the models it was made from; a vitest fails when a model changed without it.
 
 The fonts these pictures were drawn with, all SIL OFL 1.1, from npm `@fontsource/*`, used for drawing only (no font
 file of these is shipped beyond the two the interface has anyway): Zen Kaku Gothic New, Shippori Mincho, Dela Gothic

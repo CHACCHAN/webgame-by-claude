@@ -4,6 +4,7 @@ import type { RoamDrive } from '../../game/roam/RoamDrive';
 import type { RoamEvent } from '../../game/roam/RoamSession';
 import { FLASH, flashTime } from '../../game/roam/flash';
 import { ROAM_PHRASES } from '../../game/roam/phrases';
+import { pieceAfter, pieceOf, type Piece } from '../../game/roam/stereo';
 import { RoamTown } from '../../game/roam/RoamTown';
 import { COLORS } from '../../game/vehicle/paints';
 import type { CarId } from '../../game/vehicle/carSpecs';
@@ -31,6 +32,7 @@ let wired = false;
 
 export function wireRoam(game: Game) {
   game.roamNet = roamNet;
+  game.tune(pieceOf(useSettings.getState().stereo).track);
   game.roamClock = { serverNow: roamServerNow, toLocal: (ms) => roam.clock.toLocal(ms) };
   game.roamMemory.onFound = (find) => {
     saveFound(CITY, [...game.roamMemory.found]);
@@ -175,8 +177,21 @@ export function openPanel(panel: RoamPanel) {
 }
 export const closePanel = () => openPanel('none');
 
+/** The car stereo: the next piece, or the one before it. It is heard at once, or after the battle that is on. */
+export function turnDial(step: 1 | -1 = 1): Piece {
+  const next = pieceAfter(useSettings.getState().stereo, step);
+  useSettings.getState().set({ stereo: next.id });
+  gameHolder.game?.tune(next.track);
+  return next;
+}
+
 // ---------------------------------------------------------------- into the town and out of it
 
+/**
+ * Where the vehicle was left, if it is the same one that comes back. Another would not always fit there (a train where
+ * a motorcycle stood at a wall could not move): it starts where the garage has shown it, in a lane wide enough.
+ */
+const whereLeft = (game: Game, carId: CarId) => (useRoamUi.getState().driven?.carId === carId ? (game.roamMemory.at ?? undefined) : undefined);
 const paintOf = (carId: CarId, color: string | null) => (color && COLORS[carId].includes(color) ? color : undefined);
 
 /** a guest has to say how they want to be called, once in a sitting (members are known, a pass has a name already) */
@@ -202,7 +217,8 @@ function loadTown(): Promise<boolean> {
       return true;
     } catch (e) {
       console.error('the town could not be loaded', e);
-      useRoamUi.setState({ failed: e instanceof Error ? e.message : String(e) });
+      // (a request nobody answered: each browser has its own English words for it)
+      useRoamUi.setState({ failed: e instanceof TypeError ? 'サーバーに接続できません' : e instanceof Error ? e.message : String(e) });
       return false;
     } finally {
       loading = null;
@@ -260,7 +276,7 @@ export async function driveOff() {
     await ready(game, carId, color);
     if (ui.inside) void roam.update({ car_id: carId, color: color ?? null, accepts: ui.accepts });
     else void enterRoam({ city: CITY, car_id: carId, color: color ?? null, time_of_day: timeOfDay, accepts: ui.accepts }, ui.name ?? undefined);
-    game.startRoam({ carId, color, at: ui.inside ? (game.roamMemory.at ?? undefined) : firstPlace(game) });
+    game.startRoam({ carId, color, at: ui.inside ? whereLeft(game, carId) : firstPlace(game) });
     useRoamUi.setState({ inside: false, driven: { carId, color: color ?? null } });
     closePanel();
     app.go('roam');
@@ -331,7 +347,7 @@ export async function returnToTown() {
   onward = async () => {
     const { carId } = useApp.getState(), color = paintOf(carId, useApp.getState().carColor);
     await ready(game, carId, color);
-    game.startRoam({ carId, color, at: game.roamMemory.at ?? undefined });
+    game.startRoam({ carId, color, at: whereLeft(game, carId) });
     useRoamUi.setState({ driven: { carId, color: color ?? null } });
     void backToCity();
     app.go('roam');

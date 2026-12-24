@@ -49,8 +49,14 @@ describe('the tail lamps as a light on what is behind a vehicle', () => {
   it('are out by day, lit at night, bright braking, behind the car and shining backwards', () => {
     const yaw = 0.7;
     const car = posed('r34', at, yaw);
-    car.setHeadlights(0, true);
-    expect(car.tailLamps(p, back)).toBe(0);
+    // (by day the lamps are at 0.6, `Game.createRacer`: braking lights no smoke then either)
+    for (const day of [0, 0.6]) {
+      car.setHeadlights(day, true);
+      for (const braking of [true, false]) {
+        car.setBrakeLights(braking);
+        expect(car.tailLamps(p, back)).toBe(0);
+      }
+    }
     car.setHeadlights(1, true);
     expect(car.tailLamps(p, back)).toBe(TAIL_LAMP.lit);
     car.setBrakeLights(true);

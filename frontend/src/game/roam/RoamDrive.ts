@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { RoamBattle } from '../../api/roam';
 import type { AudioEngine } from '../audio/AudioEngine';
 import type { City } from '../city/City';
-import { KIND, ROAD } from '../city/format';
+import { KIND } from '../city/format';
 import type { LocalState } from '../net/NetLink';
 import { REACH, type RoamNet, type RoamPeer } from '../net/RoamNet';
 import type { CarVisual } from '../render/CarVisual';
@@ -15,13 +15,14 @@ import { chauffeur } from './chauffeur';
 import { flashLevel } from './flash';
 import { Gates } from './Gates';
 import { inSight } from './houseSight';
+import { rest, stand } from './pedals';
 import { RoamPeers } from './RoamPeers';
 import { RoamTown, type Berth } from './RoamTown';
 import { emptyHud, type RoamHud, type RoamMemory, type RoamRow, type RoamTag } from './roamHud';
 import { RouteLine } from './route';
 import type { Goal, Offer, Sprint } from './sprint';
 import { wrap } from './StreetNet';
-import { nextTurn, turnsOf, type Turn } from './turns';
+import { kindOf, nextTurn, turnsOf, type Turn } from './turns';
 
 /**
  * The free mode in the engine: everything `Game` does not do for a race on a course. The other players (drawn by
@@ -94,12 +95,12 @@ interface Cut {
 const DARKEN = 0.28, LIGHTEN = 0.5, WAIT = 7000;
 /** the ground has to stand within so much of where one is put (m) */
 const GROUND = 110;
-/** s outside the ward until one is brought back; so near the end of the built town (m) it is at once */
-const OUTSIDE = 8, END = 45;
+/** s outside the town (`Ward.open`) until one is brought back; at once so far beyond the ward's border (m), or so near the end of the land */
+const OUTSIDE = 8, LOST = 280, END = 45;
 /** the waypoint is reached (m) */
 const THERE = 28;
 /** somebody's name is shown up to so far away (m), so many of them */
-const TAGS = 9, TAG_AT = 170;
+const TAGS = 9, TAG_AT = 170, TAG_AT_BATTLE = 30;
 const NEAR_TURN = 280;
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
@@ -135,6 +136,8 @@ export class RoamDrive {
   private lastFrame = 0;
   private hidden = new Map<number, boolean>();
   private tagPool: RoamTag[] = [];
+  /** s that the way to the waypoint has led off to the side, or back, from where one faces */
+  private aside = 0;
   /** headlights being flashed: whose (null: ours), since when (s) and how often */
   private flashes = new Map<number | null, { at: number; times: number }>();
   private over = false;
@@ -216,13 +219,11 @@ export class RoamDrive {
   /** While a menu lies over the road, or for `auto` driving: the input is set here. True when it was. */
   drive(input: VehicleInput, auto: boolean): boolean {
     const { sim } = this.stage.car();
+    input.park = false;
     if (this.handsOff || this.cuts.some((c) => c.stage !== 'due')) {
-      const slow = Math.abs(sim.forwardSpeed) < 1.5;
       input.steer = 0;
-      input.throttle = 0;
       input.shiftUp = input.shiftDown = false;
-      input.brake = slow ? 0.25 : 0.35;
-      input.handbrake = slow;
+      rest(sim, input);
       return true;
     }
     const path = this.path;
@@ -236,6 +237,11 @@ export class RoamDrive {
     const f = sim.forward;
     chauffeur(path.line, path.turns, path.s, { x: sim.position.x, z: sim.position.z, heading: Math.atan2(f.x, f.z), speed: sim.forwardSpeed }, input);
     return true;
+  }
+
+  /** the player's own input, once a frame: with nothing touched a standing vehicle stays where it is */
+  idle(input: VehicleInput) {
+    stand(this.stage.car().sim, input);
   }
 
   /** Back on the road, in a lane (R, or a vehicle on its roof): in a battle where one left the route. */
@@ -252,7 +258,7 @@ export class RoamDrive {
   }
 
   private berthHere(x: number, z: number, heading: number): Berth | null {
-    return this.town.ward.inside(x, z) ? this.town.berth(x, z, { heading }) : this.town.berthInside(x, z, heading);
+    return this.town.ward.open(x, z) ? this.town.berth(x, z, { heading }) : this.town.berthInside(x, z, heading);
   }
 
   private put(at: { x: number; z: number; heading: number }) {
@@ -311,17 +317,13 @@ export class RoamDrive {
     if (to && !this.duel) this.route();
   }
 
-  /** The way to the waypoint from here (`null`: none is set, or no street leads there). */
+  /** The way to the waypoint from here (none while none is set). */
   private route() {
-    const to = this.memory.waypoint, { sim } = this.stage.car(), p = sim.position, net = this.town.net, heading = this.heading();
+    const to = this.memory.waypoint, { x, z } = this.stage.car().sim.position;
     this.path = null;
     this.asked = this.t;
-    if (!to) return;
-    const from = net.nearest(p.x, p.z, { max: 260, heading });
-    const goal = net.nearest(to.x, to.z, { max: 60, only: (s) => s.cls !== ROAD.walk && s.cls !== ROAD.motorway }) ?? net.nearest(to.x, to.z, { max: 500, only: (s) => s.cls !== ROAD.walk && s.cls !== ROAD.motorway });
-    if (!from || !goal) return;
-    const way = net.way(from, net.sides(goal), { heading, motorway: net.streets[from.street].cls === ROAD.motorway });
-    if (way && way.points.length > 1) this.follow(new RouteLine(way.points));
+    const way = to && this.town.lead(x, z, this.heading(), to);
+    if (way) this.follow(new RouteLine(way.points));
   }
 
   private follow(line: RouteLine) {
@@ -377,6 +379,11 @@ export class RoamDrive {
     g.toGo = q.line.length - q.s;
     g.off = off;
     g.turn = t && t.s - q.s < NEAR_TURN * (d ? 1 : 1.6) ? { kind: t.kind, left: t.angle > 0, distance: t.s - q.s, street: t.street as string } : null;
+    // (the way runs against us, as on a side of a street that is one-way the other way, or it leaves to the side right
+    // where it begins: that comes before any corner of it. In a battle there is a word of its own, `wrongWay`)
+    const aside = wrap(q.line.sample(Math.min(q.line.length, q.s + 6)).heading - this.heading()), kind = kindOf(Math.abs(aside));
+    this.aside = d || off !== null || Math.abs(aside) < (q.s < 10 ? 0.85 : 2) ? 0 : this.aside + dt;
+    if (this.aside > 0.5) g.turn = { kind, left: aside > 0 && kind !== 'back', distance: 0, street: '' };
   }
 
   private roadAt(x: number, z: number, heading: number) {
@@ -558,7 +565,7 @@ export class RoamDrive {
       this.timers.find = 0.5;
       this.find();
     }
-    if ((this.timers.at -= real) <= 0 && !this.cuts.length && !sim.isFlipped && this.town.ward.inside(h.x, h.z)) {
+    if ((this.timers.at -= real) <= 0 && !this.cuts.length && !sim.isFlipped && this.town.ward.open(h.x, h.z)) {
       this.timers.at = 1;
       this.memory.at = { x: h.x, z: h.z, heading: h.heading };
     }
@@ -610,7 +617,7 @@ export class RoamDrive {
     }
   }
 
-  /** Nobody leaves the town: over the ward's border one is told and brought back after a while; at its end, in water or under the ground at once. */
+  /** Nobody leaves the town: some way over the ward's border one is told and brought back after a while; at its end and in water at once. */
   private border(real: number) {
     const { x, z } = this.hud, h = this.hud, { sim } = this.stage.car();
     if (this.cuts.length || (this.timers.edge -= real) > 0) return;
@@ -618,9 +625,9 @@ export class RoamDrive {
     this.timers.edge = step;
     this.timers.wet = this.stage.city.physics.kindAt(x, z) === KIND.water ? this.timers.wet + step : 0;
     const f = this.stage.city.files.far, end = Math.min(x - f.x0, z - f.z0, f.x0 + (f.nx - 1) * f.step - x, f.z0 + (f.nz - 1) * f.step - z);
-    this.out = this.town.ward.inside(x, z) ? 0 : this.out + step;
-    h.outside = this.out > 0 && this.town.ward.margin(x, z) < -12 ? Math.max(0, OUTSIDE - this.out) : null;
-    if (this.timers.wet > 1.5 || this.out > OUTSIDE || (this.out > 0 && end < END)) {
+    this.out = this.town.ward.open(x, z) ? 0 : this.out + step;
+    h.outside = this.out > 0 ? Math.max(0, OUTSIDE - this.out) : null;
+    if (this.timers.wet > 1.5 || this.out > OUTSIDE || (this.out > 0 && (end < END || this.town.ward.margin(x, z) < -LOST))) {
       this.out = this.timers.wet = 0;
       h.outside = null;
       const d = this.duel;
@@ -642,7 +649,8 @@ export class RoamDrive {
     const busy = !!this.duel;
     for (const p of net.peers()) {
       if (!busy && !h.near && !p.inBattle && p.distance <= REACH && net.inRange(p.id) && this.accepting(p.id)) h.near = { id: p.id, name: p.name, slot: p.slot, car: p.car, distance: p.distance };
-      if (tags.length >= TAGS || (p.distance > TAG_AT && !p.rival)) continue;
+      // (in a battle of one's own the names are the rivals'; of the others only who is right here)
+      if (tags.length >= TAGS || (!p.rival && p.distance > (busy ? TAG_AT_BATTLE : TAG_AT))) continue;
       if (!this.peers.over(p.id, _v)) {
         if (!p.rival || p.distance > 900) continue;
         // (a rival too far off to be drawn: the name says where)

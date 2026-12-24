@@ -24,6 +24,8 @@ export interface VehicleInput {
    * where the brake held at a standstill goes over into reverse and the pedals swap roles there
    */
   way?: -1 | 0 | 1;
+  /** nobody at the controls (the free mode): once it stands it keeps its place, on any hill, until something pushes it */
+  park?: boolean;
 }
 
 export const emptyInput = (): VehicleInput => ({ throttle: 0, brake: 0, steer: 0, handbrake: false });
@@ -402,7 +404,7 @@ export class VehicleSim {
       [throttle, brake] = [brake, throttle];
       throttle *= clamp(8 + (8 * fwdSpeed) / traitsOf(spec).astern, 0, 1);
       if (inp.throttle > 0.1 && fwdSpeed > -1) this.gear = 1;
-    } else if (!spec.jet && inp.brake > 0.3 && inp.throttle < 0.1 && fwdSpeed < 0.6) {
+    } else if (!spec.jet && !inp.park && inp.brake > 0.3 && inp.throttle < 0.1 && fwdSpeed < 0.6) {
       // (a fighter has no reverse: its brakes hold it. The swapped pedals used to run its engines up to full
       // afterburner under a held brake)
       this.reverseTimer += dt;
@@ -933,6 +935,8 @@ export class VehicleSim {
       return;
     }
     this.softenWallHit(dt);
+    if (this.input.park) this.stayPut();
+    else this.stood = null;
     this.syncState();
     const dv = _v.copy(this.velocity).sub(this.lastVel).length() / dt;
     // anything well above braking/cornering accelerations is an impact: 3 g, or a quarter past what the tyres can give
@@ -943,6 +947,27 @@ export class VehicleSim {
     const hard = Math.max(30, tyres * 1.25);
     this.impact = dv > hard ? Math.min(1, (dv - hard) / 120) : 0;
     this.lastVel.copy(this.velocity);
+  }
+
+  /** where it was left standing */
+  private stood: { x: number; z: number } | null = null;
+  /**
+   * `VehicleInput.park`: brakes alone let a vehicle creep down a street (they answer to its speed, the tyres' side grip
+   * to a slip angle), and a train's do not hold it on a real hill at all. Once it stands it is kept on its spot; what
+   * pushes it off is met by the brakes.
+   */
+  private stayPut() {
+    const at = this.body.translation(), v = this.body.linvel(), w = this.body.angvel(), speed = Math.hypot(v.x, v.z);
+    if (!this.stood && speed < 0.15 && Math.abs(w.y) < 0.1 && this.wheels.some((k) => k.grounded)) this.stood = { x: at.x, z: at.z };
+    if (!this.stood) return;
+    if (speed > 0.3 || Math.hypot(this.stood.x - at.x, this.stood.z - at.z) > 0.08) {
+      this.stood = null;
+      return;
+    }
+    // (what one step's pull moved it is taken back: a tenth of a millimetre)
+    this.body.setTranslation({ x: this.stood.x, y: at.y, z: this.stood.z }, true);
+    this.body.setLinvel({ x: 0, y: v.y, z: 0 }, true);
+    this.body.setAngvel({ x: w.x, y: 0, z: w.z }, true);
   }
 
   /** Is the car upside down or on its side? */

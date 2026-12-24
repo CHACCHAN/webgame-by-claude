@@ -157,8 +157,9 @@ class DeskTest extends TestCase
     {
         $knowledge = file_get_contents(resource_path('desk/knowledge.md'));
         $this->assertGreaterThan(1500, strlen($knowledge));
-        // a guard against a prompt that only grows (10 kB is ~4k tokens; 8 kB until the tanks came, v2.8.0)
-        $this->assertLessThan(10240, strlen($knowledge));
+        // a guard against a prompt that only grows (12 kB is ~5k tokens; 8 kB until the tanks came, v2.8.0, 10 kB until
+        // the free mode, v3.7.0)
+        $this->assertLessThan(12288, strlen($knowledge));
         // every vehicle and course the server knows is spoken of by its name
         foreach (config('game.cars') as $car) {
             $this->assertStringContainsString(preg_replace('/^新幹線/u', '', $car['name']), $knowledge);

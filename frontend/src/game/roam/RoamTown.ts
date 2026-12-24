@@ -1,7 +1,7 @@
 import type { CityIndex, Roads, Street } from '../city/format';
 import { ROAD } from '../city/format';
 import { SprintPlanner } from './sprint';
-import { StreetNet, type OnStreet } from './StreetNet';
+import { StreetNet, type OnStreet, type Way } from './StreetNet';
 import { Ward } from './Ward';
 
 /**
@@ -66,14 +66,15 @@ export class RoamTown {
   constructor(readonly index: CityIndex, roads: Roads) {
     this.ward = new Ward(index.border, index.towns);
     const inside = (x: number, z: number) => this.ward.inside(x, z);
-    this.net = new StreetNet(roads, inside);
+    this.net = new StreetNet(roads, (x, z) => this.ward.open(x, z));
     this.planner = new SprintPlanner(this.net, index.places, inside);
     const had = new Set<string>();
     for (const p of index.places) {
       if (p.kind !== 'station' && p.kind !== 'park' && p.kind !== 'sight') continue;
       const id = placeId(p.kind, p.name);
       if (had.has(id) || !inside(p.x, p.z)) continue;
-      const on = this.net.nearest(p.x, p.z, { max: 260, only: (s) => drivable(s) && s.level === 0 });
+      // (from a street one can drive up on: not from the lane behind the shrine that only its steps come to)
+      const on = this.net.nearest(p.x, p.z, { max: 400, only: (s, k) => drivable(s) && s.level === 0 && this.net.joined(k) });
       if (!on) continue;
       had.add(id);
       this.finds.push({ id, name: p.name, kind: p.kind, x: p.x, z: p.z, r: Math.max(45, on.off + (p.kind === 'park' ? 70 : 25)) });
@@ -101,11 +102,12 @@ export class RoamTown {
   }
 
   /**
-   * The nearest lane to a place that a vehicle can be put down in (null: no street within `max` m). `heading`: rather
-   * one that goes that way. `wide`: a street the longest and the widest vehicles stand on as well.
+   * The nearest lane to a place that a vehicle can be put down in (null: no street within `max` m), one that leads on
+   * into the town. `heading`: rather one that goes that way. `wide`: a street the longest and the widest vehicles stand
+   * on as well.
    */
   berth(x: number, z: number, { max = 600, heading, wide = false, inside = false }: { max?: number; heading?: number; wide?: boolean; inside?: boolean } = {}): Berth | null {
-    const fits = (s: Street, k: number) => drivable(s) && s.level === 0 && (!wide || (s.cls >= ROAD.street && this.net.width(k) >= 5));
+    const fits = (s: Street, k: number) => drivable(s) && s.level === 0 && this.net.joined(k) && (!wide || (s.cls >= ROAD.street && this.net.width(k) >= 5));
     for (const reach of [Math.min(120, max), max]) {
       const on = this.net.nearest(x, z, { max: reach, heading, only: fits });
       if (!on) continue;
@@ -133,6 +135,24 @@ export class RoamTown {
       if (b) return b;
     }
     return null;
+  }
+
+  /**
+   * The way from where a vehicle stands to a place, as a navigation gives it: to the street nearest to it; where no way
+   * leads to that one, to the nearest that can be driven to. Whoever stands in such a corner themselves is led from the
+   * nearest street that goes on. null: no street anywhere near, or one is there already.
+   */
+  lead(x: number, z: number, heading: number, to: { x: number; z: number }): Way | null {
+    const { net } = this, joined = (_: Street, k: number) => net.joined(k);
+    const from = net.nearest(x, z, { max: 260, heading }), goal = net.nearest(to.x, to.z, { max: 60, only: drivable }) ?? net.nearest(to.x, to.z, { max: 500, only: drivable });
+    const opts = { heading, motorway: !!from && net.streets[from.street].cls === ROAD.motorway };
+    const at = (a: OnStreet | null, b: OnStreet | null) => (a && b ? net.way(a, net.sides(b), opts) : null);
+    let way = at(from, goal);
+    if (!way) {
+      const near = net.nearest(to.x, to.z, { max: 1200, only: joined });
+      way = at(from, near) ?? at(net.nearest(x, z, { max: 1200, heading, only: joined }), near);
+    }
+    return way && way.points.length > 1 ? way : null;
   }
 
   /** how far the road goes on straight ahead of a place (m, up to `most`): until one would drive into a bend's outside or a house */
