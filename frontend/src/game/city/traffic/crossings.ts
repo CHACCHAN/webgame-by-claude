@@ -109,14 +109,16 @@ export function levelCrossings(roads: Roads, ways: readonly Way[]): Crossing[] {
     }
   }
   return groups.map((g) => {
-    const passes: Pass[] = [], over: Over[] = [], n = g.length;
+    // (one entry for each way over it: the two of a line with a terminus have the same number)
+    const by = new Map<number, Pass>(), over: Over[] = [], n = g.length;
     for (const h of g) {
-      const o = over.find((e) => e.street === h.street), half = (ways[h.way].line.cars * CAR) / 2, w = ways[h.way], from = reaches(w, Math.max(0, h.u - h.wide - half)) - WARN, to = reaches(w, Math.min((w.on.length - 1) * STEP, h.u + h.wide + half)) + CLEAR, p = passes.find((e) => e.no === w.no);
+      const o = over.find((e) => e.street === h.street), half = (ways[h.way].line.cars * CAR) / 2, w = ways[h.way], from = reaches(w, Math.max(0, h.u - h.wide - half)) - WARN, to = reaches(w, Math.min((w.t.length - 1) * STEP, h.u + h.wide + half)) + CLEAR, p = by.get(h.way);
       if (o) (o.from = Math.min(o.from, h.s - SIDE)), (o.to = Math.max(o.to, h.s + SIDE));
       else over.push({ street: h.street, from: h.s - SIDE, to: h.s + SIDE });
       if (p) (p.from = Math.min(p.from, from)), (p.to = Math.max(p.to, to));
-      else passes.push({ no: w.no, every: w.every, offset: w.offset, from, to });
+      else by.set(h.way, { no: w.no, every: w.every, offset: w.offset, from, to });
     }
+    const passes = [...by.values()];
     const x = g.reduce((a, h) => a + h.x, 0) / n, z = g.reduce((a, h) => a + h.z, 0) / n, { dx, dz } = g[0];
     let deep = 0, wide = 0;
     for (const h of g) {

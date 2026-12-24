@@ -2,6 +2,7 @@
 // direction of a line (trains keep to the left, too); the timetable follows from the shared clock alone, so everybody
 // sees the same train at the same place and nothing is sent. DOM-free, and only + − × ÷ and roots in what says where a
 // train is: those are the same to the last bit in every browser.
+import { RELEASED } from '../../release';
 import type { Track } from '../format';
 import { roll } from './timetable';
 
@@ -12,11 +13,13 @@ export interface Stop {
   stay: number;
 }
 export interface Line {
-  id: 'yamanote' | 'rapid' | 'sobu' | 'saikyo';
+  id: 'yamanote' | 'rapid' | 'sobu' | 'saikyo' | 'local';
   /** its tracks by the survey's names */
   names: RegExp;
   /** which of the ends of its tracks the ways are sewn from: near here */
   from: [x: number, z: number];
+  /** … and the buffers of a terminus are there: its trains come in at that platform, stand for so long (s) and go out again */
+  rest?: number;
   /** the game's train that runs there (`public/models/trains`), and how long it is (cars of 20 m) */
   model: string;
   cars: number;
@@ -30,14 +33,24 @@ export interface Line {
 const sq = (x: number) => x * x;
 const at = (x: number, z: number, stay = 30): Stop => ({ x, z, stay });
 const TAKADANOBABA = at(-525, -1432), YOYOGI = at(-741, 1801);
-/** The JR's lines through the town. (The Seibu, Odakyu and Keio lines wait for a train of theirs: none is run that is not.) */
-export const LINES: Line[] = [
+/** The JR's lines through the town. (The Odakyu and Keio lines wait for a train of theirs: none is run that is not.) */
+export const JR: Line[] = [
   { id: 'yamanote', names: /^山手線/, from: [7, -3127], model: 'e235', cars: 11, top: 90, every: 240, stops: [at(-317, -2351), TAKADANOBABA, at(-883, -145), at(-903, 1075, 50), YOYOGI] },
   { id: 'rapid', names: /^(中央本線|JR中央線)/, from: [-3362, -670], model: 'e233', cars: 10, top: 95, every: 250, stops: [at(-870, 1075, 50), at(1830, 1640)] },
   { id: 'sobu', names: /^(中央緩行線|中央・総武緩行線)/, from: [-3362, -661], model: 'e231-sobu', cars: 10, top: 95, every: 290, stops: [at(-2347, -758), at(-1148, -88), at(-895, 1075, 45), YOYOGI, at(121, 2078), at(947, 2217), at(1850, 1620), at(2410, 877), at(3129, -188)] },
   // (its platforms lie further south than the others')
   { id: 'saikyo', names: /^(山手貨物線|JR埼京線|JR湘南新宿ライン|湘南新宿ライン)/, from: [59, -3193], model: 'e233-saikyo', cars: 10, top: 95, every: 330, stops: [at(-785, 1300, 50)] },
 ];
+/**
+ * The private line along the ward's north (高田馬場, 下落合, 中井) and beside the JR's to its terminus: it runs on the ground,
+ * over a dozen level crossings (`crossings.ts`). Its train is the town's own (tools/blender/traffic/commuter.py), so it
+ * waits for the owner's word with the town's other vehicles (switch `cityfleet`).
+ */
+export const LOCAL: Line = {
+  id: 'local', names: /^西武(鉄道)?新宿線/, from: [-899, 523], rest: 120, model: 'commuter', cars: 8, top: 85, every: 300,
+  stops: [at(-3354, -1757, 25), at(-2133, -1679, 25), at(-1296, -1775, 25), at(-558, -1350, 40)],
+};
+export const LINES: Line[] = RELEASED.cityfleet ? [...JR, LOCAL] : JR;
 
 /** m between two places of a way that are kept; a car's length and the distance of its bogies */
 export const STEP = 4, CAR = 20, BOGIES = 13.8;
@@ -64,6 +77,8 @@ export interface Way {
   t: Float64Array;
   /** m: where it stands, in the order of its way, and how long (s) */
   stops: { s: number; stay: number }[];
+  /** s it stands at its way's end until it goes out again as the other way's next train (0: it leaves the map there) */
+  rest: number;
   /** s from one train to the next; s its first one of each round sets out after the full `every` */
   every: number;
   offset: number;
@@ -143,11 +158,41 @@ function over(w: Walk, q: Piece, last: boolean) {
   join(w, q, last);
 }
 
+/**
+ * The tracks of a terminus, where all trains come in at one platform and go out again: from its buffers near `from` over
+ * the points to where each of the two main tracks is met. One list for each: a piece, and whether from its last point on.
+ */
+function throat(all: readonly Piece[], main: readonly Piece[], [x, z]: Line['from']): [Piece, boolean][][] {
+  const out: [Piece, boolean][][] = [];
+  let first: Piece | null = null, end = false, near = 60 * 60;
+  for (const q of all) for (const last of [false, true]) {
+    const k = last ? q.pts.length - 3 : 0, d = sq(q.pts[k] - x) + sq(q.pts[k + 1] - z);
+    if (d < near) (near = d), (first = q), (end = last);
+  }
+  const on = (list: [Piece, boolean][]) => {
+    const [q, last] = list[list.length - 1], k = last ? 0 : q.pts.length - 3, [dx, dz] = outward(q.pts, !last);
+    for (const o of all) for (const e of [false, true]) {
+      const i = e ? o.pts.length - 3 : 0, [ox, oz] = outward(o.pts, e);
+      if (list.some((l) => l[0] === o) || sq(o.pts[i] - q.pts[k]) + sq(o.pts[i + 1] - q.pts[k + 1]) > JOIN * JOIN || -(ox * dx + oz * dz) < 0.93) continue;
+      if (main.includes(o)) return void out.push(list);
+      if (list.length < 6) on([...list, [o, e]]);
+    }
+  };
+  if (first) on([[first, end]]);
+  return out;
+}
+
 /** Both tracks of a line, sewn together from the end near `from` on (none when the survey has too little of it). */
-export function sew(tracks: readonly Track[], names: readonly string[], line: Pick<Line, 'names' | 'from'>): { p: number[]; on: number[] }[] {
-  const pieces: Piece[] = tracks.filter((t) => t.main && t.pts.length >= 6 && line.names.test(names[t.name] ?? '')).map((t) => ({ pts: t.pts, level: t.level, used: false }));
-  const walks: Walk[] = [];
-  for (let n = 0; n < 2; n++) {
+export function sew(tracks: readonly Track[], names: readonly string[], line: Pick<Line, 'names' | 'from' | 'rest'>): { p: number[]; on: number[] }[] {
+  const mine = tracks.filter((t) => t.pts.length >= 6 && line.names.test(names[t.name] ?? '')), all: Piece[] = mine.map((t) => ({ pts: t.pts, level: t.level, used: false }));
+  const pieces = all.filter((_, i) => mine[i].main), walks: Walk[] = [];
+  if (line.rest) for (const list of throat(all, pieces, line.from).slice(0, 2)) {
+    const w: Walk = { pts: [], on: [], end: [0, 0, 0], dx: 0, dz: 0 };
+    for (const [q, last] of list) join(w, q, last);
+    walks.push(w);
+  }
+  if (line.rest && walks.length < 2) return [];
+  while (walks.length < 2) {
     let best: Piece | null = null, turned = false, near = 200 * 200;
     for (const q of pieces) for (const last of [false, true]) {
       const k = last ? q.pts.length - 3 : 0, d = sq(q.pts[k] - line.from[0]) + sq(q.pts[k + 1] - line.from[1]);
@@ -213,10 +258,11 @@ function round(w: Pick<Way, 'p' | 'on'>): Pick<Way, 'p' | 'on'> {
 
 /** how fast a train goes where, and when it is there: curves, stops, and what it can pull and brake */
 function time(line: Line, dir: number, w: Pick<Way, 'p' | 'on'>): Way {
-  const { p, on } = w, n = on.length, v = new Float64Array(n), t = new Float64Array(n), top = line.top / 3.6, half = Math.ceil((line.cars * CAR) / 2 / STEP);
+  // (at a terminus it stands with its end some metres before the buffers: its middle sets out from there, and comes no further)
+  const { p, on } = w, half = Math.ceil((line.cars * CAR) / 2 / STEP), home = line.rest ? half + 2 : 0, n = on.length - (dir ? home : 0), first = dir ? 0 : home, v = new Float64Array(n), t = new Float64Array(n), top = line.top / 3.6;
   // (a chord of 2 × 24 m: the survey's own corners are no curves)
   const R = 6, tight = new Float64Array(n).fill(top);
-  for (let i = R; i < n - R; i++) {
+  for (let i = R; i < Math.min(n, on.length - R); i++) {
     const ax = p[3 * i] - p[3 * (i - R)], az = p[3 * i + 1] - p[3 * (i - R) + 1], bx = p[3 * (i + R)] - p[3 * i], bz = p[3 * (i + R) + 1] - p[3 * i + 1];
     const l = Math.sqrt((ax * ax + az * az) * (bx * bx + bz * bz)) || 1, turn = Math.abs(ax * bz - az * bx) / l / (R * STEP);
     if (turn > 1e-5) tight[i] = Math.min(top, Math.sqrt(SIDE / turn));
@@ -236,11 +282,12 @@ function time(line: Line, dir: number, w: Pick<Way, 'p' | 'on'>): Way {
     return { s: best * STEP, stay: q.stay, d };
   }).filter((q) => q.d < 80 * 80 && q.s > half * STEP && q.s < (n - 1 - half) * STEP).sort((a, b) => a.s - b.s).map(({ s, stay }) => ({ s, stay }));
   for (const q of stops) v[q.s / STEP] = 0;
+  if (home) v[dir ? n - 1 : first] = 0;
   for (let i = 1; i < n; i++) v[i] = Math.min(v[i], Math.sqrt(sq(v[i - 1]) + 2 * START * STEP));
   for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(sq(v[i + 1]) + 2 * BRAKE * STEP));
   // (`t`: when it comes to a place; where it stands it leaves `stay` later)
-  for (let i = 1; i < n; i++) t[i] = t[i - 1] + (stops.find((q) => q.s === (i - 1) * STEP)?.stay ?? 0) + (2 * STEP) / (v[i - 1] + v[i]);
-  return { line, dir, no: 0, p, on, v, t, stops, every: line.every, offset: 0 };
+  for (let i = first + 1; i < n; i++) t[i] = t[i - 1] + (stops.find((q) => q.s === (i - 1) * STEP)?.stay ?? 0) + (2 * STEP) / (v[i - 1] + v[i]);
+  return { line, dir, no: 0, p, on, v, t, stops, rest: dir && line.rest ? line.rest : 0, every: line.every, offset: 0 };
 }
 
 /** Every line's two ways with their timetable. */
@@ -261,6 +308,8 @@ export function railways(tracks: readonly Track[], names: readonly string[], lin
       (w.no = out.length), (w.offset = Math.floor(roll(i, w.dir, 0x7e41) * line.every));
       out.push(w);
     }
+    // (out of a terminus goes the train that has come in there)
+    if (line.rest) (ways[0].no = ways[1].no), (ways[0].offset = ways[1].offset + whole(ways[1]));
   });
   return out;
 }
@@ -270,11 +319,14 @@ export interface Run {
   s: number;
   v: number;
 }
+/** s from setting out until it is gone from its way */
+const whole = (w: Way) => w.t[w.t.length - 1] + w.rest;
 export function run(w: Way, t: number, out: Run): Run {
   const n = w.t.length;
   out.s = -1;
   out.v = 0;
-  if (!(t >= 0) || t > w.t[n - 1]) return out;
+  if (!(t >= 0) || t > whole(w)) return out;
+  if (t >= w.t[n - 1] && w.rest) return (out.s = (n - 1) * STEP), out;
   let lo = 0, hi = n - 1;
   while (hi - lo > 1) {
     const m = (lo + hi) >> 1;
@@ -305,7 +357,7 @@ export const leaves = (way: Pick<Way, 'no' | 'every' | 'offset'>, k: number) => 
 export function trains(ways: readonly Way[], now: number, out: Train[] = []): Train[] {
   let n = 0;
   ways.forEach((way, w) => {
-    const { every } = way, whole = way.t[way.t.length - 1], from = Math.floor((now - whole - way.offset - LATE) / every), to = Math.ceil((now - way.offset + LATE) / every);
+    const { every } = way, from = Math.floor((now - whole(way) - way.offset - LATE) / every), to = Math.ceil((now - way.offset + LATE) / every);
     for (let k = from; k <= to; k++) {
       run(way, now - leaves(way, k), _run);
       if (_run.s < 0) continue;
