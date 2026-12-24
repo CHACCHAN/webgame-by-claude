@@ -28,6 +28,8 @@ export interface Player {
   halfLength: number;
   halfWidth: number;
   solid?: boolean;
+  /** just put down there (a start, a battle's grid, R, a station): what stood at that place gives way */
+  put?: boolean;
 }
 /** what the traffic asks of the ground (`CityPhysics`) */
 export interface Ground {
@@ -62,6 +64,8 @@ const SIGHT = 430, CLOSE = 32;
 const HARD = 7.5, SOFTLY = 3, STAND = 1.8, ROUND = 5;
 /** m/s: a push that changes its speed by more than this is a hit */
 const HIT = 0.9;
+/** m that are free before and behind somebody who is put down on the road, and beside him */
+const FREE = { ahead: 9, behind: 3, beside: 0.35 };
 /** s a parked vehicle that was hit has its hazard lights on */
 const ALARM = 25;
 /** m/s² of a locked wheel along and across */
@@ -331,6 +335,7 @@ export class Traffic {
     this.looks = !!camera;
     if (camera) this.frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     const { shown, loose, count } = this;
+    for (const p of players) if (p.put) this.part(p);
     // ---- who is where by the timetable, who comes, who goes
     loose.length = 0;
     let seam = false;
@@ -340,7 +345,7 @@ export class Traffic {
       if (!c.shown) {
         // nothing is known of it any more, or its epoch is over
         if (now > c.goneAt || old || (now > c.last + 1 && c.last < this.told - 2)) this.drop(c);
-        else if (c.known && !early && c.n > 1) this.appear(c, now);
+        else if (c.known && !early && c.n > 1) this.appear(c, now, players);
         continue;
       }
       const lost = (c.lost = !c.known || now >= c.goneAt);
@@ -404,10 +409,15 @@ export class Traffic {
     return this.frustum.intersectsSphere(_s);
   }
 
-  private appear(c: Car, now: number) {
+  private appear(c: Car, now: number, players: readonly Player[]) {
     this.onLine(c, c.so - c.build.nose);
     const { px: x, pz: z } = this;
     if (now > this.open && this.seen(x, NaN, z)) return;
+    // not into a player
+    for (const p of players) if (Math.abs(p.x - x) < 40 && Math.abs(p.z - z) < 40) {
+      this.at(c, c.so);
+      if (this.close(p, x, z, this.pdx, this.pdz, c.sv, c.kind)) return;
+    }
     // not into another one
     for (const q of this.shown) if (q.shown && Math.abs(q.x - x) < 9 && Math.abs(q.z - z) < 9 && Math.hypot(q.x - x, q.z - z) < (q.kind.length + c.kind.length) / 2 + 0.6) {
       this.at(c, c.so);
@@ -419,6 +429,20 @@ export class Traffic {
     (c.q0 = c.q1 = c.turned = c.offX = c.offZ = c.wait = c.horns = c.force = c.stood = 0), (c.until = Infinity), (c.bx = c.bz = NaN);
     c.hk.fill(-1), (c.hy = NaN);
     this.shown.push(c);
+  }
+  /** Somebody is put down on the road: those that stand there, or could not stop before him, are gone until nobody looks. */
+  private part(p: Player) {
+    for (const c of this.shown) if (Math.abs(p.x - c.x) < 40 && Math.abs(p.z - c.z) < 40 && this.close(p, c.x, c.z, this.sinOf(c), this.cosOf(c), c.v, c.kind)) {
+      if (c.home) this.drop(c);
+      else this.give(c), (c.shown = false), (c.mode = MODE.time);
+    }
+  }
+  /** whether a vehicle there (its direction, m/s) stands in the room a player needs, or cannot stop before it */
+  private close(p: Player, x: number, z: number, dx: number, dz: number, v: number, kind: Kind) {
+    const sin = Math.sin(p.heading), cos = Math.cos(p.heading), on = (v * v) / (2 * HARD), rx = x + (dx * on) / 2 - p.x, rz = z + (dz * on) / 2 - p.z;
+    const hl = (kind.length + on) / 2, hw = kind.width / 2, a = Math.abs(sin * dx + cos * dz), b = Math.abs(sin * dz - cos * dx), half = p.halfLength + (FREE.ahead + FREE.behind) / 2, mid = (FREE.ahead - FREE.behind) / 2, wide = p.halfWidth + FREE.beside;
+    const cx = rx - sin * mid, cz = rz - cos * mid;
+    return Math.abs(cx * sin + cz * cos) < half + a * hl + b * hw && Math.abs(cx * cos - cz * sin) < wide + b * hl + a * hw && Math.abs(cx * dx + cz * dz) < hl + a * half + b * wide && Math.abs(cx * dz - cz * dx) < hw + b * half + a * wide;
   }
   /** it is gone, or too far away to matter */
   drop(c: Car) {

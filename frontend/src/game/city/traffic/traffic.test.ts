@@ -244,6 +244,37 @@ describe('a player in the traffic', () => {
   });
 });
 
+describe('a player who is put down on the road', () => {
+  it('has room there: whoever stands at that place or could not stop is gone, and nobody comes back into him', () => {
+    const A = new Client(360, 360), boxOf = (p: Player) => ({ ...p, kind: { length: 2 * p.halfLength, width: 2 * p.halfWidth } }) as unknown as Car;
+    A.look(0.6);
+    let t = E * EPOCH + 150, c: Car | undefined;
+    // among those that wait at a light, others before and behind
+    for (; !c; t += 0.05) A.tick(t, 0.05), (c = A.traffic.shown.find((q) => q.v < 0.05 && Math.hypot(q.x - 360, q.z - 360) < 90));
+    const p: Player = { x: c.x + 0.4, z: c.z + 0.6, heading: c.heading, speed: 0, halfLength: 2.2, halfWidth: 0.9, solid: true, put: true }, box = boxOf(p), before = A.traffic.shown.length;
+    A.tick((t += 0.05), 0.05, [p]);
+    expect(c.shown).toBe(false);
+    expect(before - A.traffic.shown.length).toBeLessThan(6);
+    p.put = false;
+    let touched = 0;
+    for (let i = 0; i < 20 * 45; i++) {
+      A.tick((t += 0.05), 0.05, [p]);
+      if (A.traffic.shown.some((q) => overlap(box, q))) touched++;
+    }
+    expect(touched).toBe(0);
+  });
+  it('and those told anew after a jump across the town do not stand in him either', () => {
+    const A = new Client(360, 360), t = E * EPOCH + 400;
+    A.tick(t);
+    const c = A.traffic.shown.find((q) => Math.hypot(q.x - 360, q.z - 360) < 120)!, B = new Client(360, 360);
+    const p: Player = { x: c.x, z: c.z, heading: c.heading, speed: 0, halfLength: 6, halfWidth: 1.2, solid: true, put: true };
+    B.tick(t, 1 / 60, [p]);
+    expect(B.traffic.shown.length).toBeGreaterThan(20);
+    expect(B.car(c.key)).toBeUndefined();
+    expect(B.traffic.shown.some((q) => overlap({ ...p, kind: { length: 12, width: 2.4 } } as unknown as Car, q))).toBe(false);
+  });
+});
+
 describe('a vehicle the timetable takes out', () => {
   it('while somebody looks stands with its hazard lights on, and the others go round it', () => {
     const A = new Client(360, 360), feed = A.traffic.feed.bind(A.traffic);

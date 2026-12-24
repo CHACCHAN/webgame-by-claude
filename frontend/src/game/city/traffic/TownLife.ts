@@ -194,14 +194,16 @@ export class TownLife {
       _q.setFromRotationMatrix(b.node.matrixWorld);
       const fx = 2 * (_q.x * _q.z + _q.w * _q.y), fz = 1 - 2 * (_q.x * _q.x + _q.y * _q.y);
       let s = this.seen.get(b);
+      const there = !!s;
       if (!s) this.seen.set(b, (s = { x: _p.x, z: _p.z, v: 0, frame: this.frame }));
-      const l = Math.hypot(fx, fz) || 1, along = ((_p.x - s.x) * fx + (_p.z - s.z) * fz) / l;
+      const l = Math.hypot(fx, fz) || 1, along = ((_p.x - s.x) * fx + (_p.z - s.z) * fz) / l, put = !there || Math.hypot(_p.x - s.x, _p.z - s.z) > 12;
       // (put somewhere else: that was no speed)
-      if (dt > 1e-4) s.v = Math.abs(along) > 12 ? 0 : s.v + (along / dt - s.v) * Math.min(1, dt / 0.08);
+      if (put) s.v = 0;
+      else if (dt > 1e-4) s.v += (along / dt - s.v) * Math.min(1, dt / 0.08);
       (s.x = _p.x), (s.z = _p.z), (s.frame = this.frame);
-      const p = (this.players[this.count] ??= { x: 0, z: 0, heading: 0, speed: 0, halfLength: 0, halfWidth: 0, solid: false, of: null });
+      const p = (this.players[this.count] ??= { x: 0, z: 0, heading: 0, speed: 0, halfLength: 0, halfWidth: 0, solid: false, put: false, of: null });
       this.count++;
-      (p.x = _p.x), (p.z = _p.z), (p.heading = Math.atan2(fx, fz)), (p.speed = s.v), (p.halfLength = b.half.z), (p.halfWidth = b.half.x), (p.solid = solid), (p.of = v);
+      (p.x = _p.x), (p.z = _p.z), (p.heading = Math.atan2(fx, fz)), (p.speed = s.v), (p.halfLength = b.half.z), (p.halfWidth = b.half.x), (p.solid = solid), (p.put = put), (p.of = v);
     }
   }
 
