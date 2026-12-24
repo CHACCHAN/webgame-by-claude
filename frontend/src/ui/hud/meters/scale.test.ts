@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { angleOf, arc, askOf, intake, marks, notchName, notchOf, places, segments, valueAt, type Notches, type Scale } from './scale';
+import { angleOf, arc, askOf, curve, ground, intake, marks, notchName, notchOf, places, segments, valueAt, type Notches, type Scale } from './scale';
 
 const EVEN: Scale = [[0, -120], [180, 120]];
 const BENT: Scale = [[0, -123], [3, -86], [10, 123]];
@@ -73,6 +73,32 @@ describe('a train’s lever', () => {
 
   it('is named as on its plate', () => {
     expect([-9, -8, -1, 0, 1, 5].map((n) => notchName(n, ONE))).toEqual(['EB', 'B8', 'B1', 'N', 'P1', 'P5']);
+  });
+});
+
+describe('what goes on with the drive', () => {
+  it('a curve takes a value every quarter of a second, stands in the pause and begins anew with a new drive', () => {
+    const take = curve(4);
+    const run = (from: number, to: number, v: number) => {
+      let last: readonly number[] = [];
+      for (let t = from; t < to - 1e-9; t += 1 / 60) last = take(t, v) ?? last;
+      return [...last];
+    };
+    expect(run(0, 0.9, 0.5)).toEqual([0.5, 0.5, 0.5, 0.5]);
+    // (paused: the drive's clock stands, frames go on)
+    for (let i = 0; i < 100; i++) expect(take(0.9, 0.9)).toBeNull();
+    expect(run(1.1, 1.6, 1)).toEqual([0.5, 0.5, 1, 1]);
+    expect(run(0, 0.1, 0)).toEqual([0]);
+  });
+
+  it('the ground runs under the legs while time goes by, not in the pause, nor back at a new start', () => {
+    const run = ground();
+    for (let t = 0; t <= 1; t += 1 / 60) run(t, 25);
+    const there = run(1, 25);
+    expect(there).toBeCloseTo(74 * 5, 0);
+    for (let i = 0; i < 100; i++) expect(run(1, 25)).toBe(there);
+    expect(run(0, 25)).toBe(there);
+    expect(run(1 / 60, 25)).toBeGreaterThan(there);
   });
 });
 
