@@ -13,6 +13,7 @@ import fitkit as fk
 import panelkit as pk
 import r34_panels as P
 import r34_surface as R
+import skinkit as K
 import surfkit as sk
 from panelkit import CUT, raw, unit
 
@@ -137,7 +138,7 @@ def front_lip(soup, L):
     z = float(np.interp(0.556, xs, zz))
     box(soup, 'paint', (0.556, 0.1925, z - 0.034), (0.007, 0.044, 0.052), 0.002, both=True, group='front_bumper')
     # the blade: along the lip's lower edge round to the arch, its ends rising
-    low = L['lip_low']
+    low = P.cut(L['lip_low'], lo=1.7010, axis=2)                              # (it ends with the lip at the wheel's opening)
     C = np.vstack([sk.mirrored(low[1:])[::-1], low])
     C = sk.resample(C, 0.03)
     t = unit(np.gradient(C[:, [0, 2]], axis=0))
@@ -744,20 +745,7 @@ def gap_backs(soup, L):
     """
     lines = [(SH, L[k]) for k in ('door_front', 'door_rear', 'wing_gap', 'lamp_side', 'foot', 'bonnet_side', 'boot_side', 'boot_tail', 'boot_low', 'tail_seam', 'stern_corner', 'quarter_gap', 'skirt_f', 'lamp_floor')]
     lines += [(BO, L['bonnet_front']), (BO, L['bonnet_lamp']), (NO, L['nose_low']), (HO, L['roof_joint']), (SH, L['bonnet_rear'])]
-    for body, q in lines:
-        q = sk.resample(q[~np.isnan(q).any(1)], 0.035)
-        if len(q) < 2:
-            continue
-        a, b = unit(q[1] - q[0]), unit(q[-1] - q[-2])
-        q = np.vstack([q[:1] - a * 0.009, q, q[-1:] + b * 0.009])
-        n = body.normal(q)
-        s = unit(np.cross(n, unit(np.gradient(q, axis=0))))
-        P_ = np.concatenate([q + s * 0.0050 - n * 0.0046, q - s * 0.0050 - n * 0.0046])
-        T = pk.grid_tris(2, len(q))
-        if pk.dot(np.cross(P_[T[:, 1]] - P_[T[:, 0]], P_[T[:, 2]] - P_[T[:, 0]]), n[T[:, 0] % len(q)]).sum() < 0:
-            T = T[:, ::-1]
-        v = np.repeat(pk.seam_v([pk.IN_GAP, -pk.IN_GAP]), len(q))
-        soup.add('paint', (P_, np.concatenate([n, n]), T), np.stack([np.ones(len(v)), v], 1), both=True, group='gaps')
+    K.gap_backs(soup, lines, arches=(L['arch_f'], L['arch_r']))
 
 
 # ---------------------------------------------------------------------------------------------------- plates
