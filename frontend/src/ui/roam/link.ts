@@ -235,12 +235,10 @@ export function entered() {
   if (app.screen === 'roamLoad' && onward === entered && !loading && !nameAsked() && gameHolder.game?.city) app.go('roamCar');
 }
 
-/** where a newcomer begins: in some lane within a few hundred metres of the start, so that they do not all stand on one spot */
+/** where a newcomer begins: near the street the garage stood in */
 function firstPlace(game: Game) {
-  const { city, track } = game;
-  if (!city) return undefined;
-  const town = RoamTown.of(city.files), p = track.pointAt(track.startS, 0), a = Math.random() * Math.PI * 2, r = 30 + Math.random() * 130;
-  return town.berth(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r, { max: 90, wide: true, inside: true }) ?? undefined;
+  const { city, track } = game, p = track.pointAt(track.startS, 0);
+  return (city && RoamTown.of(city.files).arrival(p.x, p.z)) ?? undefined;
 }
 
 let starting = false;

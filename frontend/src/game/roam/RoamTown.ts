@@ -135,6 +135,31 @@ export class RoamTown {
     return null;
   }
 
+  /** how far the road goes on straight ahead of a place (m, up to `most`): until one would drive into a bend's outside or a house */
+  openAhead(b: { x: number; z: number; heading: number }, most = 90): number {
+    const dx = Math.sin(b.heading), dz = Math.cos(b.heading);
+    for (let d = 6; d <= most; d += 6) {
+      const on = this.net.nearest(b.x + dx * d, b.z + dz * d, { max: 16, heading: b.heading, only: (s) => drivable(s) && s.level === 0 });
+      if (!on || Math.abs(on.side - this.net.middle(on.street)) > this.net.width(on.street) / 2 - 0.8 || Math.cos(on.heading - b.heading) ** 2 < 0.75) return d - 6;
+    }
+    return most;
+  }
+
+  /**
+   * Where a newcomer begins: in some lane within a few hundred metres of a place, so that they do not all stand on one
+   * spot, with the road open ahead (who holds the throttle from the first moment is not in a wall two seconds later).
+   */
+  arrival(x: number, z: number, random: () => number = Math.random): Berth | null {
+    let best: Berth | null = null, most = -1;
+    for (let i = 0; i < 24 && most < 90; i++) {
+      const a = random() * Math.PI * 2, r = 30 + random() * 130, b = this.berth(x + Math.sin(a) * r, z + Math.cos(a) * r, { max: 90, wide: true, inside: true });
+      if (!b) continue;
+      const open = this.openAhead(b);
+      if (open > most) (most = open), (best = b);
+    }
+    return best;
+  }
+
   /** the street somebody drives on: near it, and about its way (null: beside the streets, or it has no name) */
   streetAt(x: number, z: number, heading: number): { name: string; on: OnStreet } | null {
     const on = this.net.nearest(x, z, { max: 30, heading, only: (s) => s.cls !== ROAD.walk });

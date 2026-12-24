@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { decodeRoads, type CityIndex } from '../../city/format';
+import { SHINJUKU } from '../../city/shinjuku';
+import { Track } from '../../track/Track';
 import { placeId, RoamTown } from '../RoamTown';
 import { fakePlaces, fakeRoads } from './fakeTown';
 
@@ -39,6 +41,22 @@ describe('RoamTown', () => {
     expect(Math.hypot(near.x - 1000, near.z - 1700)).toBeLessThan(300);
   });
 
+  it('knows how far the road goes straight on: over junctions to the end of the avenue, not past a street that ends there', () => {
+    expect(town.openAhead({ x: 300, z: 797, heading: Math.PI / 2 }, 400)).toBe(400);
+    // (the avenue ends at x = 1600)
+    expect(town.openAhead({ x: 1540, z: 797, heading: Math.PI / 2 }, 400)).toBeLessThanOrEqual(66);
+    expect(town.openAhead({ x: 1540, z: 797, heading: Math.PI / 2 }, 400)).toBeGreaterThan(48);
+    // (aslant: over the kerb soon)
+    expect(town.openAhead({ x: 300, z: 797, heading: Math.PI / 2 + 0.5 }, 400)).toBeLessThan(24);
+  });
+
+  it('lets a newcomer begin with the road open ahead, not all on one spot', () => {
+    const at = Array.from({ length: 20 }, () => town.arrival(800, 800)!);
+    for (const b of at) expect(town.openAhead(b)).toBe(90);
+    expect(new Set(at.map((b) => `${Math.round(b.x)},${Math.round(b.z)}`)).size).toBeGreaterThan(8);
+    expect(town.arrival(-3000, 0)).toBeNull();
+  });
+
   it('names the street one is on, and none beside it', () => {
     expect(town.streetAt(300, 797, Math.PI / 2)?.name).toBe('大通り');
     expect(town.streetAt(300, 820, 0)).toBeNull();
@@ -58,10 +76,22 @@ describe('RoamTown', () => {
 });
 
 const dir = new URL('../../../../public/city/shinjuku/', import.meta.url).pathname;
+const START = new Track(SHINJUKU).pointAt(SHINJUKU.startS ?? 0, 0);
 describe.runIf(existsSync(`${dir}index.json`))('Shinjuku', () => {
-  it('has places to find all over the ward, a berth near each, and a way in from every corner', () => {
+  const shinjuku = () => {
     const raw = readFileSync(`${dir}roads.bin`), bin = raw[0] === 0x1f ? gunzipSync(raw) : raw;
-    const t = new RoamTown(JSON.parse(readFileSync(`${dir}index.json`, 'utf8')) as CityIndex, decodeRoads(new Uint8Array(bin)));
+    return new RoamTown(JSON.parse(readFileSync(`${dir}index.json`, 'utf8')) as CityIndex, decodeRoads(new Uint8Array(bin)));
+  };
+
+  it('lets newcomers begin on straight streets around 靖国通り', () => {
+    // (where the garage stands: `SHINJUKU`'s start on 靖国通り)
+    const t = shinjuku(), at = Array.from({ length: 60 }, () => t.arrival(START.x, START.z)!);
+    for (const b of at) expect(t.openAhead(b), `${Math.round(b.x)}, ${Math.round(b.z)}`).toBeGreaterThanOrEqual(72);
+    expect(new Set(at.map((b) => `${Math.round(b.x / 5)},${Math.round(b.z / 5)}`)).size).toBeGreaterThan(20);
+  });
+
+  it('has places to find all over the ward, a berth near each, and a way in from every corner', () => {
+    const t = shinjuku();
     expect(t.finds.length).toBeGreaterThan(80);
     expect(new Set(t.finds.map((f) => f.id)).size).toBe(t.finds.length);
     for (const f of t.finds) {
