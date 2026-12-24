@@ -43,7 +43,7 @@ const PAD_AIM = 1.7;
  *
  * A tank's gun (`gunMode`, set by the game while the player drives one): the mouse while the pointer is locked to
  * the page (movement = the sight, left button = fire, right button held = the gunner's sight, middle = turret to
- * the front, wheel = magnification); a pad's right stick, RT = fire, LT = sight, R3 = front, d-pad left / right =
+ * the front, wheel = magnification); a pad's right stick, RT = fire, LT = sight, L3 = front, d-pad left / right =
  * magnification, and the pad then drives with the left stick alone (up = throttle, down = brake) or A / X, since
  * the triggers are the gun's; the touch overlay through `touchGun`.
  */
@@ -217,9 +217,10 @@ export class InputManager {
     out.brake = this.brakeKey;
     out.handbrake = this.isDown('Space') || !!t?.handbrake;
     out.way = keyed ? 0 : (t?.way ?? 0);
-    // (a gear change asked for stands until a physics step has taken it: `Game.step`)
+    // (a gear change asked for stands until a physics step has taken it: `Game.step`. Never a Ctrl key: with W held down
+    // for the throttle it is the browser's "close this tab", which no page can take from it)
     out.shiftUp = this.consume('KeyE', 'ShiftRight') || !!out.shiftUp;
-    out.shiftDown = this.consume('KeyQ', 'ControlRight') || !!out.shiftDown;
+    out.shiftDown = this.consume('KeyQ') || !!out.shiftDown;
 
     // gamepad (standard mapping)
     const pad = padInHand();

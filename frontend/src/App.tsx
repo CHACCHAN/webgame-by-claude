@@ -72,6 +72,9 @@ export function App() {
         noteInput('pad');
         if (app.mode !== 'online') gameHolder.game?.setPaused(true);
         app.set({ paused: true });
+      } else if (start && !prevStart && app.screen === 'race' && app.mode === 'online') {
+        // (the menu over an online race takes only what the driving leaves free: Start is not among it)
+        app.set({ paused: false });
       }
       prevStart = start;
       raf = requestAnimationFrame(poll);
@@ -84,10 +87,14 @@ export function App() {
         app.set({ paused: true });
       }
     };
+    // (a phone that shows its home screen or takes a call may hide the page without a blur)
+    const onHide = () => document.hidden && onBlur();
     window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onHide);
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onHide);
       cancelAnimationFrame(raf);
     };
   }, []);

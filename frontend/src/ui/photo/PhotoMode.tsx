@@ -154,6 +154,8 @@ export function PhotoMode({ touch, onClose }: { touch: boolean; onClose: () => v
     const held = new Set<string>();
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // (a button reached with the Tab key is pressed by Enter and Space, as on every page)
+      if ((e.code === 'Enter' || e.code === 'Space') && (e.target as Element | null)?.matches?.('button:focus-visible')) return;
       const a = now.current;
       const once: Record<string, () => void> = { Enter: a.shoot, NumpadEnter: a.shoot, Space: a.shoot, Escape: a.close, Backspace: a.close, KeyP: a.close, KeyK: a.close, KeyR: a.reset, KeyH: a.hide };
       const again: Record<string, () => void> = { ArrowUp: () => a.move(-1), ArrowDown: () => a.move(1), ArrowLeft: () => a.turn(-1), ArrowRight: () => a.turn(1) };
