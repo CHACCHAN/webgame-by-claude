@@ -121,7 +121,9 @@ export class Gait {
   constructor(private readonly who: Person, private readonly look: Look, all: Repertoire) {
     this.moves = all[look.sex];
     this.size = look.scale * look.girth;
-    this.steps = roll(who.id, 11, 0x3e);
+    // (two of a party are never in step to begin with: their numbers differ in the last two bits, `trips.ts`)
+    const nth = who.id % 4;
+    this.steps = (roll(who.id - nth, 11, 0x3e) + 0.41 * nth) % 1;
     this.idles = roll(who.id, 12, 0x3e);
     this.calm = 0.8 + 0.4 * roll(who.id, 13, 0x3e);
     this.walks = this.walk = { clip: this.moves.gaits[1], left: 0, right: 0, head: 0 };

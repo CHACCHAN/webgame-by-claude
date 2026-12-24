@@ -891,24 +891,34 @@ def head(name):
     F = lambda d: np.where(face, d, 9)
     # brows: a soft arch
     by = .0745 + .0055 * step(.012, .034, x) - .0075 * step(.036, .054, x)
-    thick = (.0040 if m else .0026) * (1 - .55 * step(.034, .054, x))
+    thick = (.0046 if m else .0031) * (1 - .5 * step(.034, .054, x))
     brow = within(F(np.maximum(np.abs(y - by) - thick, np.abs(x - .032) - .0205)), .0022)
-    ink.b = np.maximum(ink.b, brow * (.80 if not old else .5))
+    ink.b = np.maximum(ink.b, brow * (.92 if not old else .6))
     ink.h += .0008 * brow
     # eyes: lids a slit open, the white, the iris, the lash's line over it
     ex, ey = x - .0318, y - .0566 - .10 * (x - .0318) * .5
-    open_ = .0036 if not old else .0030
-    lid = np.maximum(np.abs(ey) - open_ * np.sqrt(np.maximum(1 - (ex / .0138) ** 2, 0)), np.abs(ex) - .0138)
+    # (seen from a few metres an eye is a dark stroke in a hollow: that much must be left of it when the picture gets small)
+    open_ = .0042 if not old else .0034
+    arch = lambda w: np.sqrt(np.maximum(1 - (ex / w) ** 2, 0))
+    lid = np.maximum(np.abs(ey) - open_ * arch(.0138), np.abs(ex) - .0138)
     eye = within(F(lid), .0012)
-    ink.bright += (1.25 - ink.bright) * eye
-    iris = within(F(np.hypot(ex, ey - .0004) - .0056), .0012) * eye
-    ink.bright += (.10 - ink.bright) * iris
-    lash = line(F(ey - open_ * np.sqrt(np.maximum(1 - (ex / .0150) ** 2, 0)) - .0006), .0009 if m else .0014, .0016) * within(np.abs(ex) - .0150, .0015)
-    ink.bright *= 1 - (.62 if m else .80) * lash
-    ink.ao *= 1 - .22 * np.exp(-((ex / .018) ** 2 + ((ey - .006) / .008) ** 2)) * face
+    ink.bright += (1.45 - ink.bright) * eye
+    iris = within(F(np.hypot(ex, ey - .0006) - .0061), .0012) * eye
+    ink.bright += (.06 - ink.bright) * iris
+    lash = line(F(ey - open_ * arch(.0150) - .0006), .0012 if m else .0018, .0016) * within(np.abs(ex) - .0150, .0015)
+    ink.bright *= 1 - (.76 if m else .90) * lash
+    ink.ao *= 1 - .22 * line(F(ey + open_ * arch(.0145) + .0008), .0005, .0016) * within(np.abs(ex) - .0130, .002)
+    ink.ao *= 1 - .24 * line(F(ey - open_ * arch(.0155) - .0052), .0005, .0020) * within(np.abs(ex) - .0140, .003)
+    ink.ao *= 1 - .30 * np.exp(-((ex / .018) ** 2 + ((ey - .006) / .008) ** 2)) * face
+    ink.ao *= 1 - .24 * np.exp(-(((x - .0150) / .0060) ** 2 + ((y - .0600) / .0095) ** 2)) * face
+    # beside the nose down to its wing, under the lower lip, and what is a little redder than the rest
+    f_ = np.clip((.056 - y) / .034, 0, 1)
+    ink.ao *= 1 - .20 * np.exp(-((x - .0120 - .0050 * f_) / .0040) ** 2) * within(np.abs(y - .038) - .017, .006) * face
+    ink.ao *= 1 - .22 * np.exp(-((x / .0140) ** 2 + ((y + .0205) / .0045) ** 2)) * face
+    red = .15 * np.exp(-(((x - .044) / .020) ** 2 + ((y - .022) / .016) ** 2)) + .12 * np.exp(-((x / .011) ** 2 + ((y - .026) / .011) ** 2))
     # lips
     lip = within(F(np.maximum(np.abs(y + .0035) - .0088 * np.sqrt(np.maximum(1 - (x / .0235) ** 2, 0)), x - .0235)), .002)
-    ink.c = lip * (.45 if m else .85)
+    ink.c = np.maximum(lip * (.45 if m else .85), red * face)
     ink.ao *= 1 - .45 * line(F(y + .0040), .0006, .0022) * within(x - .0225, .002)
     # nostrils, the fold under the lower lip
     ink.ao *= 1 - .55 * within(F(np.hypot(x - .0062, (y - .0168) * 1.4) - .0034), .0016) * (z > .085)
@@ -1110,7 +1120,7 @@ def tail(sex, kind, seed):
         def way(v, u):
             th = u * 2 * np.pi - np.pi
             x = r(v, u) * np.sin(th)
-            y = np.interp(v, [0, .24, .26, .74, .76, 1], [-1, -1, -.9, .9, 1, 1]) * .0022 - 3.4 * x ** 2
+            y = np.interp(v, [0, .24, .26, .74, .76, 1], [1, 1, .9, -.9, -1, -1]) * .0022 - 3.4 * x ** 2
             return mid + up * y[..., None], np.array([1.0, 0, 0]) * np.sin(th)[..., None] + ahead * np.cos(th)[..., None]
         c = Cover('tail', (64, 64), way).lay(r)
         ink = Ink(c.r.shape)
