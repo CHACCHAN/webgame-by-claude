@@ -267,15 +267,27 @@ export class SprintPlanner {
         turns = turnsOf(line);
       }
     }
-    const route = routeFrom(points, { start: site.start, checkpoints: gatesOf(line.length, turns.map((t) => t.s)) }, this.limits);
+    // the tunnels on the way, from where to where
+    const tunnels: [number, number][] = [];
+    way.legs.forEach((l, k) => {
+      const to = way.legs[k + 1]?.s ?? way.length, before = tunnels[tunnels.length - 1];
+      if (this.net.streets[l.street].level >= 0) return;
+      if (before && l.s - before[1] < 1) before[1] = to;
+      else tunnels.push([l.s, to]);
+    });
+    const route = routeFrom(points, { start: site.start, checkpoints: gatesOf(line.length, turns.map((t) => t.s), tunnels) }, this.limits);
     return route && { goal, site, route, seconds: roughly(route.length_m, turns.length) };
   }
 }
 
-/** Checkpoints: a little after each corner (between two of them the way is everybody's own), and on the long straights. */
-export function gatesOf(length: number, turns: readonly number[]): number[] {
+/**
+ * Checkpoints: a little after each corner (between two of them the way is everybody's own), and on the long straights.
+ * A tunnel has no room for a gate (it stood on the land over it): there it comes behind the tunnel, or before it, or not
+ * at all where the next one is near.
+ */
+export function gatesOf(length: number, turns: readonly number[], tunnels: readonly (readonly [number, number])[] = []): number[] {
   const out: number[] = [];
-  const last = () => out[out.length - 1] ?? 0;
+  const last = (l = out) => l[l.length - 1] ?? 0;
   const fill = (to: number) => {
     const gap = to - last(), n = Math.floor(gap / 650);
     for (let i = 1, at = last(); i <= n; i++) out.push(at + (i * gap) / (n + 1));
@@ -287,5 +299,11 @@ export function gatesOf(length: number, turns: readonly number[]): number[] {
     out.push(s);
   }
   fill(length);
-  return out.map((s) => Math.round(s));
+  const free: number[] = [];
+  out.forEach((s, k) => {
+    const t = tunnels.find(([a, b]) => s > a - 12 && s < b + 12), room = (q: number) => q - last(free) >= 120 && (out[k + 1] ?? length) - q >= 120;
+    const at = t ? [t[1] + 30, t[0] - 30].find(room) : s;
+    if (at !== undefined) free.push(Math.round(at));
+  });
+  return free;
 }

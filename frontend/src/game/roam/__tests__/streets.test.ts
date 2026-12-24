@@ -300,6 +300,10 @@ describe('a sprint', () => {
     // two corners close together: one gate; none right before the finish
     expect(gatesOf(900, [300, 380, 850])).toEqual([332]);
     expect(gatesOf(500, [])).toEqual([]);
+    // (a tunnel from 900 to 1300 m has no room for one: behind it; where the next one is near there before it, or none)
+    expect(gatesOf(2000, [300, 900], [[900, 1300]])).toEqual([332, 1330, 1466]);
+    expect(gatesOf(2000, [300, 900], [[900, 1400]])).toEqual([332, 870, 1466]);
+    expect(gatesOf(2000, [700, 900], [[850, 1500]])).toEqual([366, 732, 1530]);
   });
 });
 
