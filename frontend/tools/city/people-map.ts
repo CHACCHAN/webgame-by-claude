@@ -21,7 +21,7 @@ const sheet = (i: number, j: number) => {
   if (!sheets.has(f)) sheets.set(f, existsSync(`${pack}${f}.bin`) ? decodeSheet(gunzipSync(readFileSync(`${pack}${f}.bin`))) : null);
   return sheets.get(f)!;
 };
-const roads = decodeRoads(gunzipSync(readFileSync(`${pack}roads.bin`))), cast = new Cast(roads, new Places(JSON.parse(readFileSync(`${pack}index.json`, 'utf8'))), sheet);
+const roads = decodeRoads(gunzipSync(readFileSync(`${pack}roads.bin`))), cast = new Cast(roads, new Places(JSON.parse(readFileSync(`${pack}index.json`, 'utf8')), roads), sheet);
 
 type RGB = readonly [number, number, number];
 const img = new Uint8Array(3 * n * n).fill(34);

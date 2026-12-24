@@ -360,6 +360,18 @@ export class Ways {
         if (R === 2 || q - p >= Math.min(1.4, 0.8 * (hi[g] - lo[g]))) (lo[g] = p), (hi[g] = q);
       }
     }
+    // (and no step where the one of these ends and the next begins)
+    for (let i = 0; i < n; i++) (P[i] = lo[from + i]), (Q[i] = hi[from + i]);
+    for (let i = 0; i < n; i++) {
+      const g = from + i;
+      if (a[g] > b[g]) continue;
+      let p = 0, q = 0, m = 0;
+      for (let k = -2; k <= 2; k++) {
+        const e = wrap ? (((i + k) % n) + n) % n : i + k;
+        if (e >= 0 && e < n && a[from + e] <= b[from + e]) (p += P[e]), (q += Q[e]), m++;
+      }
+      (lo[g] = Math.min(b[g], Math.max(a[g], p / m))), (hi[g] = Math.max(lo[g], Math.min(b[g], q / m)));
+    }
   }
 
   /** The painted crossings, those with an island in the middle as one, each with the light it follows. */

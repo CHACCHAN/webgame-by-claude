@@ -102,7 +102,7 @@ self.onmessage = async (e: MessageEvent<Ask>) => {
   try {
     const [index, roads] = await Promise.all([bytes('index.json').then((b) => JSON.parse(new TextDecoder().decode(b)) as CityIndex), bytes('roads.bin').then(decodeRoads)]);
     for (const s of index.sheets) there.add(s);
-    teller = new Teller(new Cast(roads, new Places(index), (i, j) => sheets.get(`${i}_${j}`) ?? null), ready);
+    teller = new Teller(new Cast(roads, new Places(index, roads), (i, j) => sheets.get(`${i}_${j}`) ?? null), ready);
     if (aim) teller.at(aim.x, aim.z, aim.now, aim.serial, aim.hour), wake(0);
   } catch (err) {
     say({ type: 'failed', message: String(err) });

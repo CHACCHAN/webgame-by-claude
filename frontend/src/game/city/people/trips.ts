@@ -35,7 +35,7 @@ const FULL = 0.8;
 /** how many cross no crossing with a light on their way (fewer from a station), and one at most (the others two); s the longest red lasts */
 const NONE = 0.5, ONCE = 0.88, RED = 140;
 /** m of pavement whose people have come together at a crossing by the end of the red */
-const CROWD = 40;
+const CROWD = 60;
 /** m behind the strip a door is still one of its own; that of a big house (its forecourt between) */
 const BEHIND = 5, COURT = 26;
 /** how many more use the stairs of the underground or a station's door than a shop's */
@@ -678,10 +678,10 @@ export class Region {
           if (go > there) {
             const red = c.cycle * 0.6, rank = (this.many[l.g] * CROWD * Math.max(0, red - (go - there))) / red + 0.8 * r(30 + q), wide = Math.max(2, Math.floor((link.wide + 0.6) / 0.85));
             row = 0.45 + 0.85 * Math.min(Math.max(0, Math.floor((sign > 0 ? link.da : link.db) / 0.85) - 1), Math.floor(rank / wide)) + 0.3 * r(40 + q);
-            // (each where there is room yet: by the golden section, who comes next to him is far beside him)
+            // (each where there is room yet: by the golden section, who comes next to him is far beside him; many of them also stand beside the crossing)
             const e = rank * 0.618034 + 0.12 * r(50 + q), u = 2 * (e - Math.floor(e)) - 1;
             // (over it they go beside each other as they stood)
-            (lateral = (link.wide / 2 + 0.2) * u), (lane = room * (0.6 * u + 0.4 * (2 * left - 1)));
+            (lateral = (link.wide / 2 + Math.min(1.2, 0.2 + rank * 0.03)) * u), (lane = room * (0.6 * u + 0.4 * (2 * left - 1)));
             clock = go - (walked + 3) / v;
           }
         }
