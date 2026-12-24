@@ -278,9 +278,15 @@ paving, a crossing or the pavement before it, never before a door, a gate, a gar
 on ground steeper than 13 %, never through a wall, a pole, a fence or another thing (`Room`), never where one of the
 town's cars stands parked (`Things.parked`). The time of day and the weather switch groups on and off, a lower quality
 leaves some out: a thing is never somewhere else. Refuse is out in the morning only (a few heaps by night where the bars
-are), boards and lit stands from the evening on, umbrella stands when it rains.
+are); of the boards most are out in the evening; in the rain few are, the banners are taken in and umbrella stands put out.
 
-@@COUNTS@@
+What stands on a tile (128 m × 128 m), morning / night / rain: 歌舞伎町 158 / 145 / 155, 神楽坂 140 / 125 / 134, 荒木町
+139 / 120 / 123, 矢来町 125 / 113 / 113, 高田馬場 116 / 103 / 106, 北新宿 113 / 102 / 103, 新宿 110 / 99 / 103, 百人町
+96 / 84 / 86, 大久保 83 / 78 / 80, 西早稲田 79 / 68 / 69, 四谷 72 / 61 / 65, 西新宿 71 / 63 / 65; on the average of all
+1,868 tiles with houses 84 / 75 / 76. On 100 m of a street: 神楽坂通り 42 / 39 / 42, 大久保通り 21 / 18 / 19, 中井通り
+20 / 18 / 19, 早稲田通り 19 / 16 / 16, 新宿通り 16 / 13 / 14, 明治通り 11 / 9 / 10, 靖国通り 8 / 7 / 7, 議事堂通り 3 / 3 / 3
+(a divided avenue counts for each of its carriageways). In the whole ward 168,903 (quality high shows 88 % of them, medium
+62 %), a third of them bicycles, a third plants. Most stand round (−627, 627): 2,938 within 142 m.
 
 `CITYTHINGS=1 npx tsx tools/city/things.ts` counts them by quarter, `… things.ts 靖国通り 大久保通り` along streets.
 

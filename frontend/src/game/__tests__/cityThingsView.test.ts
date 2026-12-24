@@ -67,6 +67,8 @@ describe.skipIf(!existsSync(MODEL))('the shapes of the streets\' loose things (p
       if (l.swap) for (const c of l.swap) if (!CELL[c]) bad.add(`${KINDS[k].id} ${n}: no cell ${c}`);
       for (let L = 0; L < LEVELS; L++) {
         const all = corners(l.parts, L);
+        // (a look that changes nothing of the model looks like the one before it: both makers' bins wore one label)
+        if (l.swap && !all.some((c) => (c[9] >> FLAG.shift) & 1)) bad.add(`${KINDS[k].id} ${n} level ${L}: nothing in ${l.swap[0]} takes another cell`);
         for (let i = 0; i + 2 < all.length; i += 3) {
           const names = [0, 1, 2].map((j) => cellOf(all[i + j][6], all[i + j][7]));
           if (!names[0] || names.some((c) => c !== names[0])) bad.add(`${KINDS[k].id} ${n} level ${L}: a triangle in ${names}`);
