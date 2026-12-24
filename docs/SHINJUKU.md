@@ -237,6 +237,9 @@ those near the player; `Traffic.ts` draws between two seconds, keeps them off th
 near ones a body. Parked cars stand in bays on `tarred` yards and at wide quiet kerbs, on level ground only and never
 before a front. Trains run on the survey's tracks: 山手線, 中央線快速, 中央・総武線, 埼京線, every 4–5.5 min a direction; the other
 railways wait for a model of theirs.
+Behind the switch `cityfleet` the streets are filled with the town's own taxis, kei vans, hatchbacks, minivans, 2 t trucks
+and route buses instead of the game's cars. Trucks and buses keep to streets that are wide enough; buses do not call at
+stops yet.
 
 **No pedestrians**, on purpose: people race through these streets.
 

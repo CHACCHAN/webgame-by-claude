@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { GROUP_CAR, GROUP_PROXY, RAPIER, groups, initRapier } from '../../vehicle/PhysicsWorld';
 import { HOLD, ROAD } from '../format';
 import { light } from '../signals';
-import { FLEET } from './fleet';
+import { FLEET, fleetOf, TOWN } from './fleet';
 import { weave, lanesOf, type Web } from './paths';
 import { FIELDS, Schedule, wanted, type Second } from './schedule';
 import { testTown } from './testTown';
@@ -12,7 +12,7 @@ import { Marks } from './tracks';
 import { Parked } from './Parked';
 import { MODE, Traffic, type Build, type Car, type Ground, type Player } from './Traffic';
 
-const roads = testTown(), web = weave(roads), fleet: Fleet = { length: FLEET.map((k) => k.length), share: FLEET.map((k) => k.share), heavy: FLEET.map((k) => !!k.heavy) };
+const roads = testTown(), web = weave(roads), fleet: Fleet = fleetOf(FLEET);
 const builds: Build[] = FLEET.map((k) => ({ nose: k.length / 2, front: k.length / 2 - 0.85, rear: 0.95 - k.length / 2, track: k.width / 2 - 0.12, radius: 0.32, height: 1.4 }));
 const flat: Ground = { surface: () => 0, heightAt: () => 0, kindAt: () => 0 };
 /** an evening far from the clock's zero, as the real one is */
@@ -45,6 +45,24 @@ function watch(web: Web, controllers: typeof roads.controllers, T: Inside, steps
     }
   }
   return bad;
+}
+
+/** Where the big ones of a fleet drive: their ways across junctions, how many of them were too tight for them, how many led onto other streets than theirs. */
+function rounds(web: Web, T: Inside, fleet: Fleet, steps: number) {
+  const el = new Int32Array(T.n), out = { ways: 0, tight: 0, astray: 0 };
+  for (let i = 0; i < steps; i++) {
+    el.set(T.el);
+    T.step();
+    for (let c = 0; c < T.n; c++) {
+      const big = fleet.heavy![T.type[c]], e = T.el[c];
+      if (!big || e === el[c] || e < web.lanes) continue;
+      const { cls } = web.runs[web.runOf[web.to[e]]];
+      out.ways++;
+      if (web.tight[e] < big.bend) out.tight++;
+      if (cls < big.streets[0] || cls > big.streets[1]) out.astray++;
+    }
+  }
+  return out;
 }
 
 /** one player's view of the traffic: the worker's part and the main thread's, without a worker */
@@ -108,6 +126,40 @@ describe('the timetable', () => {
     expect(Array.from(A.el)).toEqual(Array.from(B.el));
     expect(Array.from(A.odo)).toEqual(Array.from(B.odo));
     expect(Array.from(A.odo)).not.toEqual(Array.from(other.odo));
+  });
+});
+
+describe('trucks and buses', () => {
+  const big: Fleet = { length: [4.4, 6.2, 10.5], share: [50, 30, 20], heavy: [undefined, { streets: [4, 7], bend: 5, pull: 0.65 }, { streets: [5, 6], bend: 8, pull: 0.55 }] };
+  it('keep to the streets that are big enough for them and to the bends they get round', () => {
+    const T = new Timetable(web, roads.controllers, big, 3, E, 2) as unknown as Inside, are = [0, 0, 0];
+    for (const k of T.type) are[k]++;
+    expect(Math.min(...are)).toBeGreaterThan(5);
+    const { ways, tight, astray } = rounds(web, T, big, 900);
+    expect(ways).toBeGreaterThan(300);
+    expect([tight, astray]).toEqual([0, 0]);
+  });
+  it('stand in the queue with their length, and drive into nobody', () => {
+    const T = new Timetable(web, roads.controllers, big, 3, E, 3) as unknown as Inside, bad = watch(web, roads.controllers, T, 900);
+    expect([bad.overlap, bad.red, bad.stops]).toEqual([0, 0, 0]);
+    expect(bad.passed).toBeGreaterThan(300);
+  });
+  it('gather speed more slowly than a car', () => {
+    // (each kind alone in the town: the best it does in the first ten seconds from rest)
+    const best = [0, 1, 2].map((k) => {
+      const alone: Fleet = { ...big, share: big.share.map((s, i) => (i === k || !i ? s : 0)) }, T = new Timetable(web, roads.controllers, alone, 5, E, 1) as unknown as Inside, rest = new Float64Array(T.n).fill(-1);
+      let far = 0;
+      for (let i = 0; i < 600; i++) {
+        T.step();
+        for (let c = 0; c < T.n; c++) if (T.type[c] === k && T.el[c] >= 0) {
+          if (T.v[c] < 0.05) rest[c] = T.odo[c];
+          else if (rest[c] >= 0 && T.odo[c] - rest[c] < 40) far = Math.max(far, (T.v[c] * T.v[c]) / 2 / Math.max(6, T.odo[c] - rest[c]));
+        }
+      }
+      return far;
+    });
+    expect(best[1]).toBeLessThan(best[0] * 0.85);
+    expect(best[2]).toBeLessThan(best[1]);
   });
 });
 
@@ -199,6 +251,20 @@ describe('two players in one town', () => {
     expect(heights(-1, -3)).toEqual([-3]);
     expect(heights(0, -3)).toEqual([-3]);
   });
+  it('see them with their lamps on in a tunnel', () => {
+    const A = new Client(360, 360, null, 1, web, roads, new Marks(), { ...flat, indoors: (_, z, y) => y > 0 && z > 300 });
+    const since = new Map<Car, number>();
+    let within = 0;
+    // (each is asked every 16th frame: 9 m at 60 km/h)
+    for (let i = 0, t = E * EPOCH + 100; i < 240; i++) {
+      A.tick((t += 1 / 30), 1 / 30);
+      for (const c of A.traffic.shown) {
+        if (!since.has(c)) since.set(c, i);
+        if (i - since.get(c)! > 16 && Math.abs(c.z - 300) > 12) expect(c.indoors).toBe(c.z > 300), (within += +c.indoors);
+      }
+    }
+    expect(within).toBeGreaterThan(500);
+  });
   it('with fewer vehicles see some of the same ones', () => {
     const t = E * EPOCH + 200, A = new Client(360, 360), B = new Client(360, 360, null, 0.4);
     for (let i = 0; i < 40; i++) A.tick(t + i * 0.25, 0.25), B.tick(t + i * 0.25, 0.25);
@@ -236,10 +302,17 @@ describe('two players in one town', () => {
   });
 });
 
-/** the first vehicle that drives freely and straight on along an avenue near the middle, nobody close before it and the next crossing 70 m away */
+/** the first vehicle that drives freely and straight on along an avenue near the middle, nobody close before it and the next crossing 70 m away; and that keeps to its lane (another one, five seconds ahead, sees that) */
 function pick(A: Client, now: number) {
   const left = (c: Car) => 120 - ((((c.x * Math.sin(c.heading) + c.z * Math.cos(c.heading)) % 120) + 120) % 120);
-  return A.traffic.shown.filter((c) => c.sv > 9 && c.v > 9 && left(c) > 70 && Math.abs(Math.sin(2 * c.heading)) < 0.01 && Math.abs(c.x - 360) < 200 && Math.abs(c.z - 360) < 200 && !A.traffic.shown.some((q) => q !== c && Math.hypot(q.x - c.x, q.z - c.z) < 40 && (q.x - c.x) * Math.sin(c.heading) + (q.z - c.z) * Math.cos(c.heading) > 0)).sort((a, b) => a.key - b.key)[0] ?? (void now, undefined);
+  const free = A.traffic.shown.filter((c) => c.sv > 9 && c.v > 9 && left(c) > 70 && Math.abs(Math.sin(2 * c.heading)) < 0.01 && Math.abs(c.x - 360) < 200 && Math.abs(c.z - 360) < 200 && !A.traffic.shown.some((q) => q !== c && Math.hypot(q.x - c.x, q.z - c.z) < 40 && (q.x - c.x) * Math.sin(c.heading) + (q.z - c.z) * Math.cos(c.heading) > 0)).sort((a, b) => a.key - b.key);
+  if (!free.length) return undefined;
+  const later = new Client(360, 360);
+  later.tick(now + 5);
+  return free.find((c) => {
+    const q = later.car(c.key);
+    return q && Math.abs((q.x - c.x) * Math.cos(c.heading) - (q.z - c.z) * Math.sin(c.heading)) < 0.3;
+  });
 }
 const ahead = (c: Car, m: number): Player => ({ x: c.x + Math.sin(c.heading) * m, z: c.z + Math.cos(c.heading) * m, heading: c.heading, speed: 0, halfLength: 2.2, halfWidth: 0.9 });
 
@@ -474,7 +547,7 @@ describe('a hit', () => {
     };
     (was = MODE.time), (hits = 0), go(0.2);
     expect(c.body).not.toBe(null);
-    (A.traffic as unknown as { knock(c: Car, vx: number, vz: number, w: number, force: number): void }).knock(c, Math.sin(c.heading) * c.v, Math.cos(c.heading) * c.v, 0, 1.2);
+    (A.traffic as unknown as { knock(c: Car, vx: number, vz: number, w: number, force: number): void }).knock(c, Math.sin(c.heading) * 16, Math.cos(c.heading) * 16, 0, 1.2);
     go(12);
     expect(hits).toBe(1);
     expect(c.mode).not.toBe(MODE.loose);
@@ -496,20 +569,21 @@ describe('a hit', () => {
   it('by something heavy that goes through a queue leaves the physics whole', () => {
     const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     world.timestep = 1 / 120;
-    const A = new Client(360, 360, { world });
+    const A = new Client(360, 500, { world }), LANE = 365.6;
+    // (three of them stand one behind the other before the avenue's signal)
     let t = E * EPOCH + 160;
-    for (let i = 0; i < 60; i++) A.tick((t += 1 / 60), 1 / 60);
+    for (; A.traffic.shown.filter((c) => Math.abs(c.x - LANE) < 1 && c.z > 500 && c.z < 600 && c.v < 0.1).length < 3; t += 1 / 60) A.tick(t, 1 / 60);
     // a tank of 45 t along the avenue at 60 km/h, against everything
-    const b = body(world, 372, 300, 0, 17, 45000, [1.7, 1.1, 4.7]);
-    let fastest = 0, loose = 0;
+    const b = body(world, LANE, 470, 0, 17, 45000, [1.7, 1.1, 4.7]), hit = new Set<number>();
+    let fastest = 0;
     run(A, world, b, t, 8, 4.7, 1.7, () => {
       b.setLinvel({ x: 0, y: 0, z: 17 }, true);
       for (const c of A.traffic.shown) {
-        if (c.mode === MODE.loose) loose = Math.max(loose, 1), (fastest = Math.max(fastest, Math.hypot(c.vx, c.vz)));
+        if (c.mode === MODE.loose) hit.add(c.key), (fastest = Math.max(fastest, Math.hypot(c.vx, c.vz)));
         expect(Number.isFinite(c.x + c.z + c.heading)).toBe(true);
       }
     });
-    expect(loose).toBe(1);
+    expect(hit.size).toBeGreaterThan(2);
     expect(fastest).toBeLessThan(45);
   });
 });
@@ -525,6 +599,15 @@ describe('the town of the pack', () => {
     const bad = watch(w, real.controllers, T, 240);
     expect([bad.overlap, bad.red]).toEqual([0, 0]);
     expect(bad.passed).toBeGreaterThan(1000);
+  }, 60000);
+  it("has streets for the town's own trucks and buses, on which they stay", async () => {
+    const { existsSync, readFileSync } = await import('node:fs'), { gunzipSync } = await import('node:zlib'), path = 'public/city/shinjuku/roads.bin';
+    if (!existsSync(path)) return;
+    const { decodeRoads } = await import('../format'), real = decodeRoads(gunzipSync(readFileSync(path))), w = weave(real), town = fleetOf(TOWN), T = new Timetable(w, real.controllers, town, 7, E) as unknown as Inside, { ways, tight, astray } = rounds(w, T, town, 600);
+    expect(ways).toBeGreaterThan(2000);
+    // (one that did not get into the right lane in time goes on as it can)
+    expect(tight / ways).toBeLessThan(0.012);
+    expect(astray / ways).toBeLessThan(0.012);
   }, 60000);
 });
 
