@@ -304,15 +304,16 @@ town's cars stands parked (`Things.parked`). The time of day and the weather swi
 leaves some out: a thing is never somewhere else. Refuse is out in the morning only (a few heaps by night where the bars
 are); of the boards most are out in the evening; in the rain few are, the banners are taken in and umbrella stands put out.
 
-What stands on a tile (128 m × 128 m), morning / night / rain: 歌舞伎町 158 / 145 / 155, 神楽坂 140 / 125 / 134, 荒木町
-139 / 120 / 123, 矢来町 125 / 113 / 113, 高田馬場 116 / 103 / 106, 北新宿 113 / 102 / 103, 新宿 110 / 99 / 103, 百人町
-96 / 84 / 86, 大久保 83 / 78 / 80, 西早稲田 79 / 68 / 69, 四谷 72 / 61 / 65, 西新宿 71 / 63 / 65; on the average of all
-1,868 tiles with houses 84 / 75 / 76. On 100 m of a street: 神楽坂通り 42 / 39 / 42, 大久保通り 21 / 18 / 19, 中井通り
-20 / 18 / 19, 早稲田通り 19 / 16 / 16, 新宿通り 16 / 13 / 14, 明治通り 11 / 9 / 10, 靖国通り 8 / 7 / 7, 議事堂通り 3 / 3 / 3
-(a divided avenue counts for each of its carriageways). In the whole ward 168,903 (quality high shows 88 % of them, medium
-62 %), a third of them bicycles, a third plants. Most stand round (−627, 627): 2,938 within 142 m.
+What stands on a tile (128 m × 128 m), morning / night / rain (pack 51c705b5b347): 歌舞伎町 161 / 146 / 156, 神楽坂
+143 / 125 / 134, 荒木町 139 / 121 / 124, 矢来町 127 / 114 / 115, 高田馬場 116 / 103 / 107, 北新宿 114 / 103 / 104, 新宿
+109 / 99 / 103, 百人町 95 / 84 / 86, 大久保 83 / 78 / 79, 西早稲田 81 / 70 / 71, 四谷 72 / 61 / 64, 西新宿 71 / 63 / 66;
+on the average of all 1,868 tiles with houses 84 / 75 / 77. On 100 m of a street: 神楽坂通り 49 / 44 / 46, 大久保通り
+21 / 18 / 19, 中井通り 22 / 19 / 19, 早稲田通り 20 / 16 / 17, 新宿通り 15 / 13 / 14, 明治通り 11 / 9 / 10, 靖国通り 8 / 6 / 7,
+議事堂通り 3 / 3 / 3 (a divided avenue counts for each of its carriageways). In the whole ward about 170,000 (quality high
+shows 88 % of them, medium 62 %), a third of them bicycles, a third plants. Most stand round (−627, 627): some 2,900
+within 142 m.
 
-`CITYTHINGS=1 npx tsx tools/city/things.ts` counts them by quarter, `… things.ts 靖国通り 大久保通り` along streets.
+`CITYTHINGS=1 npx tsx tools/city/things.ts --every=1` counts them by quarter, `… things.ts 靖国通り 大久保通り` along streets.
 
 **How they are drawn** (`Things.ts`, `ThingsView.ts`, `shapes.ts`). All shapes lie in one table of corners, in pieces of
 32 triangles; a thing is a record of 16 numbers in a texture; a frame's picture is a list of (thing, piece). So whatever
