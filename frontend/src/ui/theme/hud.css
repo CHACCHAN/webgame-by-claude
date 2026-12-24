@@ -256,11 +256,13 @@
 .gun-lock { --c: var(--cut-s); display: none; position: absolute; left: 50%; top: 64%; translate: -50% 0; padding: 0.6rem 1.1rem; text-align: center; font-family: var(--font-jp); font-weight: 700; font-size: var(--fs-m); text-shadow: none; }
 .gun-lock small { display: block; margin-top: 0.2rem; font-weight: 400; font-size: var(--fs-xs); color: var(--text-2); }
 .gun-hud.free .gun-lock { display: block; }
+.gun-hud.free .gun-read { opacity: 0; }
 /* touch: the right half aims (under every button), sight and fire stand over the steering pad */
 .tc-aim { right: 0; top: 0; width: 50%; height: 100%; }
 .tc-pedal.fire { --edge: rgb(var(--c-amber) / 0.6); }
 /* (on a phone the gun's figures stand over its mark: under it they ran into the two buttons) */
 .touch .gun-hud:not(.scope) .gun-read { translate: -50% -4.2rem; }
+.touch .gun-hud.hold:not(.scope) .gun-read { opacity: 0; }
 /* (and in the sight they stand in its upper part: the speed and the gear are drawn over its lower rim) */
 .touch .gun-hud.scope .gun-read { bottom: auto; top: calc(50% - 31vmin); }
 .tc-pedal.fire.on { --edge: var(--amber); --fill: rgb(var(--c-amber) / 0.36); }

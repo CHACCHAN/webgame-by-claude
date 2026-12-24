@@ -3,6 +3,7 @@ import { Vector3 } from 'three';
 import { RAPIER, initRapier, groups, GROUP_GROUND, GROUP_CAR, GROUP_WALL, PHYSICS_DT, PhysicsWorld } from '../vehicle/PhysicsWorld';
 import { VehicleSim, emptyInput, type VehicleInput } from '../vehicle/VehicleSim';
 import { CAR_ORDER, CAR_SPECS, VEHICLE_ORDER, type CarId } from '../vehicle/carSpecs';
+import { KIND_TRAITS, kindOf } from '../vehicle/kinds';
 import { TRAIN_INFO, TRAIN_ORDER } from '../vehicle/trains';
 import { BIKE_ORDER } from '../vehicle/bikes';
 import { Track } from '../track/Track';
@@ -252,6 +253,15 @@ describe('VehicleSim', () => {
     const { v } = drive('raijin', 3, (_t, _v, i) => (i.brake = 1));
     expect(v.gear).toBe(-1);
     expect(v.forwardSpeed).toBeLessThan(-1);
+  });
+
+  it('goes backwards no faster than its kind can: the cockroach used to reach 245 m/s, an electric car 70', () => {
+    for (const id of ['raijin', 'cybertruck', 'u9', 'su7', 'nsr250r', 'hayabusa', 'roach'] as CarId[]) {
+      const { v } = drive(id, 15, (_t, _v, i) => (i.brake = 1)), most = KIND_TRAITS[kindOf(CAR_SPECS[id])].astern;
+      expect(v.gear, id).toBe(-1);
+      expect(-v.forwardSpeed, id).toBeGreaterThan(Math.min(1, most * 0.5));
+      expect(-v.forwardSpeed, id).toBeLessThan(most * 1.02);
+    }
   });
 
   it('a fighter has no reverse: its brakes hold it, the engines at idle', () => {
