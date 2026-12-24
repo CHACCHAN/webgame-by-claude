@@ -3,8 +3,8 @@ import math
 
 import numpy as np
 
+import bikeparts as BK
 import cast as c
-import fitkit as fk
 import panelkit as pk
 import running as R
 
@@ -39,38 +39,7 @@ def discs(soup):
 
 
 def feet(soup):
-    """the fork's lower castings: the axle clamp, the tube's socket, the brackets of the caliper and the mudguard"""
-    a = F.leg(0.0)
-    up, ahead = F.axis, F.ahead
-    x = np.array([1.0, 0, 0])
-    lug1, lug2 = np.array([0.1010, 0.428, 0.611]), np.array([0.1010, 0.355, 0.664])
-
-    def f(P):
-        d = c.pin(P, a - x * 0.019, a + x * 0.0145, 0.0268, 0.003)
-        d = c.smin(d, c.pin(P, a + up * 0.018 - x * 0.002, a + up * 0.112 - x * 0.002, 0.0262, 0.0025), 0.014)
-        for at, s in ((lug1, 0.104), (lug2, 0.052)):
-            web = c.cone(P, F.leg(s) - x * 0.004, at - x * 0.003, 0.0120, 0.0095)
-            d = c.smin(d, web, 0.012)
-            d = c.smin(d, c.pin(P, at - x * 0.009, at + x * 0.007, 0.0130, 0.0016), 0.006)
-        for at, s in ((np.array([0.112, 0.352, 0.7700]), 0.035),):
-            d = c.smin(d, c.cone(P, F.leg(s), at, 0.0100, 0.0085), 0.012)
-        # the pinch bolts' ear under the axle, split
-        ear = c.block(P, a - up * 0.0275 + ahead * 0.004, (0.028, 0.026, 0.030), 0.004, np.stack([x, up, ahead]))
-        d = c.smin(d, ear, 0.008)
-        d = np.maximum(d, 0.0126 - np.hypot(*((P - a) @ np.stack([up, ahead], 1)).T))
-        return np.maximum(d, 0.0009 - np.abs((P - a) @ ahead) - 9 * ((P - a) @ up > -0.012))
-
-    c.cast(soup, 'fork_foot', f, a + (-0.045, -0.050, -0.165), a + (0.045, 0.145, 0.060), 0.0036, node='steer', group='fork', both=True, name='fork foot')
-    add = lambda m, p: soup.add(m, p, node='steer', group='fork', both=True)
-    add('axle', pk.lathe([(0.0168, 0.0), (0.0168, 0.0060), (0.0152, 0.0078), (0.0104, 0.0078)], a + x * 0.0135, x, 24))
-    e1, e2 = up, ahead
-    t = np.arange(6) * math.pi / 3
-    inner = np.stack([np.cos(t), np.sin(t)], 1) * 0.0104
-    A = a + x * 0.0213 + inner[:, :1] * e1 + inner[:, 1:] * e2
-    add('axle', pk.loft([A, A - x * 0.012], deg=20, flip=False))
-    add('hole', pk.polygon(A - x * 0.0118, x))
-    for k in (-0.012, 0.012):
-        add('bolt', R.button(a - up * 0.0305 + ahead * (0.0195) + x * k, ahead, 0.0050, 0.0050))
+    BK.fork_feet(soup, F, ((np.array([0.1010, 0.428, 0.611]), 0.104), (np.array([0.1010, 0.355, 0.664]), 0.052)), (np.array([0.112, 0.352, 0.7700]), 0.035))
 
 
 def brakes(soup):
@@ -97,67 +66,7 @@ def front(soup):
 
 
 def bars(soup):
-    a, b = BAR
-    u = c.unit(b - a)
-    fw = c.unit(np.cross(u, np.cross([0.0, 0.0, 1.0], u)))                     # ahead, square to the bar
-    up = c.unit(np.cross(fw, u))
-    if up[1] < 0:
-        up = -up
-    root = F.leg(F.at_y(0.952)) + F.axis * 0.013 - F.ahead * 0.002
-    g0 = a + u * 0.052                                                         # where the rubber begins
-    add = lambda m, p, **k: soup.add(m, p, node='steer', group='bars', both=True, **k)
-
-    # the clip-on: a clamp on the fork's top, a forged arm to the tube
-    def f(P):
-        d = c.pin(P, root - F.axis * 0.013, root + F.axis * 0.011, 0.0365, 0.004)
-        arm = c.Path([root + (0.010, 0.0, -0.022), root * 0.45 + a * 0.55 + (0.004, 0.006, -0.006), a - u * 0.020, a + u * 0.004], up=(0, 1, 0))
-        d = c.smin(d, c.beam(P, arm, [0.036, 0.032, 0.026, 0.024], [0.022, 0.022, 0.024, 0.024], 0.008), 0.014)
-        d = np.maximum(d, 0.0205 - np.linalg.norm(np.cross(P - root, F.axis), axis=1))
-        return d
-
-    c.cast(soup, 'clip_on', f, np.minimum(root, a) - 0.05, np.maximum(root, a) + 0.05, 0.0038, node='steer', group='bars', both=True, name='clip-on')
-    add('bolt', R.button(root - F.ahead * 0.036 + (0.012, 0, 0), -F.ahead, 0.006, 0.005))
-    add('clip_on', pk.tube(np.array([a - u * 0.01, a + u * 0.06]), 0.0112, 12))
-    R.grip(soup, g0, b, 0.0166, node='steer')
-    # the switch cube, inside the grip
-    s = a + u * 0.030
-    M = np.stack([u, up, fw])
-
-    def cube(P):
-        d = c.block(P, s + up * 0.002, (0.034, 0.040, 0.036), 0.007, M)
-        return c.smin(d, c.block(P, s + up * 0.010 - fw * 0.016 + u * 0.001, (0.030, 0.026, 0.016), 0.005, M), 0.005)
-
-    c.cast(soup, 'switch', cube, s - 0.045, s + 0.045, 0.0032, node='steer', group='bars', both=True, name='switches')
-    for off, size, look in ((0.0120, (0.012, 0.008, 0.006), 'switch_grey'), (0.0, (0.016, 0.006, 0.005), 'switch_grey')):
-        add(look, pk.bevel_box(s + up * (0.004 + off) - fw * 0.0255, size, 0.0015, 2, M.T))
-    soup.add('switch_red', pk.bevel_box((s + up * 0.024 - fw * 0.004) * (-1, 1, 1), (0.018, 0.009, 0.012), 0.002, 2, (M * (-1, 1, 1)).T), node='steer', group='bars')
-    soup.add('switch_amber', pk.bevel_box(s + up * 0.006 - fw * 0.0262, (0.012, 0.0075, 0.007), 0.002, 2, M.T), node='steer', group='bars')
-    # the lever on its perch
-    pv = a + u * 0.010 + fw * 0.0340 + up * 0.002
-    R.lever(soup, pv, [pv + u * 0.030 + fw * 0.021, pv + u * 0.075 + fw * 0.0350 - up * 0.001, pv + u * 0.125 + fw * 0.0330 - up * 0.002, pv + u * 0.166 + fw * 0.0400 - up * 0.002], both=True, up=up)
-
-    def perch(P):
-        d = c.pin(P, a - u * 0.004, a + u * 0.013, 0.0168, 0.002)
-        d = c.smin(d, c.block(P, a + u * 0.005 + fw * 0.022, (0.018, 0.024, 0.034), 0.004, M), 0.006)
-        return c.smin(d, c.pin(P, a + u * 0.010 + fw * 0.030, a - u * 0.055 + fw * 0.038, 0.0118, 0.002), 0.006)
-
-    c.cast(soup, 'perch', perch, a - 0.085, a + 0.07, 0.0036, node='steer', group='bars', both=True, name='perch')
-    # the fluid's box over it
-    k = a - u * 0.012 + fw * 0.042 + up * 0.030
-    lean = np.stack([c.unit(np.array([1.0, 0, 0]) - 0.15 * u), np.array([0.0, 1.0, 0.0]), np.array([0.0, 0.0, 1.0])])
-
-    def box(P):
-        d = c.block(P, k, (0.058, 0.034, 0.052), 0.007, lean)
-        return c.smin(d, c.block(P, k + (0, 0.018, 0), (0.064, 0.007, 0.058), 0.003, lean), 0.0015)
-
-    c.cast(soup, 'reservoir', box, k - 0.05, k + 0.05, 0.0034, node='steer', group='bars', both=True, name='reservoir')
-    for w in (-1, 1):
-        add('bolt', R.button(k + (0.021 * w, 0.0215, 0.018 * w), (0, 1, 0), 0.0035, 0.0018))
-    # cables: throttle on the right, the hoses down to the yoke
-    m = k * (-1, 1, 1)
-    R.pipe(soup, 'hose', [a * (-1, 1, 1) + (-0.02, 0.0, 0.05), (-0.150, 0.905, 0.500), (-0.080, 0.840, 0.515), F.stem(F.at_y(0.735)) + F.ahead * 0.040], 0.0045, 8, node='steer', group='hoses')
-    R.pipe(soup, 'hose', [a * (-1, 1, 1) + (0.010, -0.010, 0.012), (-0.150, 0.885, 0.440), (-0.095, 0.820, 0.445), (-0.060, 0.760, 0.420)], 0.0036, 8, node='steer', group='hoses')
-    R.pipe(soup, 'hose', [a + (-0.02, 0.0, 0.05), (0.145, 0.890, 0.500), (0.100, 0.800, 0.460), (0.080, 0.700, 0.360)], 0.0045, 8, node='steer', group='hoses')
+    BK.clipons(soup, F, BAR, 0.952)
 
 
 def drive(soup):

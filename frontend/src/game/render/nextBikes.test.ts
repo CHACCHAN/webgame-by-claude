@@ -76,11 +76,12 @@ describe.each([...NEXT_BIKES])('the remodelled %s', (id) => {
     // one draw a material and moving node
     const seen = meshes(next).map((m) => {
       let node = m.parent!;
-      while (node.parent && !/^(body|steer|wheel_[fr]|spin_[fr])$/.test(node.name)) node = node.parent;
+      while (node.parent && !/^(body|rider|head|steer|wheel_[fr]|spin_[fr])$/.test(node.name)) node = node.parent;
       return `${node.name}:${m.material.name}`;
     });
     expect(seen.length, seen.join(' ')).toBeLessThanOrEqual(24);
-    expect(new Set(seen).size).toBe(seen.length);
+    // (the screen's two faces stay apart: the far one is drawn first)
+    expect(seen.filter((k, i) => seen.indexOf(k) !== i && k !== 'body:glass')).toEqual([]);
   });
 
   it('has every part the paint schemes colour', async () => {

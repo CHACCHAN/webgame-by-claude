@@ -441,7 +441,7 @@ def linings(soup):
     for nd in ('body', 'steer'):
         # (without the rolled edges; far enough behind the paint for a coarse net)
         parts = [c.apart((i['P'], i['N'], i['T']))[0][0] for i in src.items if i['node'] == nd and i['mat'] in ('paint', 'livery_silver')]
-        soup.add('plastic_matt', c.coarse([(P - N * 0.0050, -N, T[:, ::-1]) for P, N, T in parts], 3000 if nd == 'body' else 700), node=nd, group='liner')
+        soup.add('plastic_matt', c.coarse([(P - N * 0.0050, -N, T[:, ::-1]) for P, N, T in parts], 3000 if nd == 'body' else 1100), node=nd, group='liner')
     # under the chin: a tray from one side's edge to the other's, back to the radiator
     chin = B.space(B.CHIN)
     chin = _even(chin, 20)

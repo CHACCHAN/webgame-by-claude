@@ -235,7 +235,7 @@ def build(bike, only=None, cache=None, shade=True):
     made = pk.emit(soup, nodes, lambda n: mats[n], {k: trim for k in nodes}, live)
     for (nd, key, group), o in made.items():
         if nd != 'body':                                                       # (a mesh named like a moving node is not merged by the game)
-            o.name = o.data.name = f'{group or key}_of_{nd}'
+            o.name = o.data.name = ('part_' if (group or key).startswith(('wheel', 'spin', 'steer', 'body')) else '') + f'{group or key}_of_{nd}'
     bpy.context.view_layer.update()
     print('TRIS total', soup.tris(), 'in', len(made), 'meshes', '%.0f s' % (time.time() - t0), flush=True)
     if shade:
@@ -256,6 +256,12 @@ def shade_all(made, low, live):
     share = pk.shade_paint([o for (n, k, g), o in made.items() if k in PAINTS], bvh, rays=28) if any(k in PAINTS for n, k, g in made) else 1.0
     parts = [(n, o) for (n, k, g), o in made.items() if k not in skip and g != 'letters']
     shade_dense([(o, low if n.startswith(('wheel', 'spin')) else 0.14) for n, o in parts], bvh)
+    for (n, k, g), o in made.items():                                          # (a hair above their panel: unshaded, but with the colours the game merges them by)
+        if g == 'letters' and k not in skip and k not in clear:
+            at = o.data.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
+            at.data.foreach_set('color', np.ones(4 * len(o.data.loops), np.float32))
+            o.data.color_attributes.active_color = at
+            o.data.color_attributes.render_color_index = o.data.color_attributes.find('Col')
     return share, bvh
 
 

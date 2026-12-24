@@ -30,7 +30,7 @@ def _of(names, prefix, **more):
     return d
 
 
-def whole(points, faces, sharp=None):
+def whole(points, faces, sharp=None, corners='', out=None):
     """a cage told for the left side, with its mirror image: points on the middle line (x = 0) are shared"""
     P = {k: np.array(v, float) for k, v in points.items()}
     twin = {k: k if abs(v[0]) < 1e-6 else k + "'" for k, v in P.items()}
@@ -38,7 +38,7 @@ def whole(points, faces, sharp=None):
     F = list(faces) + [' '.join(twin[k] for k in reversed(f.split())) for f in faces]
     S = dict(sharp or {})
     S.update({' '.join(twin[k] for k in w.split()): n for w, n in list(S.items())})
-    return K.Cage(P, F, S)
+    return K.Cage(P, F, S, ' '.join([corners] + [twin[k] for k in corners.split()]), out)
 
 
 def put(soup, mat, cage, group, levels=3, **k):
@@ -76,7 +76,7 @@ UP_S = {'l0 l1 l15 l2 l25 l3 l4': 2, 'c1 c15 c2 c3': 3, 'a0 l0 e1': INF, 'e1 c1'
 
 
 def upper(soup):
-    net = whole(UP, UP_F, UP_S).net(3)
+    net = whole(UP, UP_F, UP_S, corners='l0 e4 e5 e6 c3 p4 s5').net(3)
     K.panel(soup, 'paint', net, group='upper', both=False, r=0.0028, depth=0.006, deg=30)
     n = [(0.45, .8, .4), (0.35, .88, .3), (0.45, .85, .25), (.5, .84, .2)]
     stripe(soup, 'lime', [UP['l1'] + np.array([.004, .0012, 0]), UP['l15'], UP['l2'], UP['l25'], np.array(UP['l3']) + (0, .001, 0)], n, [0.0035, 0.0062, 0.0062, 0.005, 0.0025], 'letters')
@@ -168,23 +168,23 @@ def side(soup):
         S[k + 'i'] = S[k] + lean
     S['spi'] = S['sp'] + (-.006, .006, -.004)
     f = ['n sp sl t', 'n t c1 h', 'h c1 c2 pk', 'pk c2 e m', 'ni spi sp n', 'hi ni n h', 'pki hi h pk', 'mi pki pk m', 'ei mi m e']
-    put(soup, 'paint', K.Cage(S, f, {'n t': INF, 'sp n h pk m e': INF}, corners='sp e'), 'side_field', 3, r=0.0028, depth=0.010, deg=20)
+    put(soup, 'paint', K.Cage(S, f, {'n t': INF, 'sp n h pk m e': INF}, corners='sp sl n t pk e m ni pki ei'), 'side_field', 3, r=0.0028, depth=0.010, deg=20)
     B = _of('t t1 t2 t3 t4 t5 l1 l2 l3 l4 l5 l6', 'b_')
     B['t'] = B['t'] + (-.004, 0, 0)
     for k in ('t1', 't2', 't3', 't4', 't5'):
         B[k + 'i'] = B[k] + (-.0120, .0045, 0)
     f = ['t l6 l5 t1', 't1 l5 l4 t2', 't2 l4 l3 t3', 't3 l3 l2 t4', 't4 l2 l1 t5', 't2i t1i t1 t2', 't3i t2i t2 t3', 't4i t3i t3 t4', 't5i t4i t4 t5']
-    put(soup, 'paint', K.Cage(B, f, {'t t1': INF, 't1 t2 t3 t4 t5': INF}, corners='t5 t'), 'side_rear', 3, r=0.0028, depth=0.008, deg=20)
+    put(soup, 'paint', K.Cage(B, f, {'t t1': INF, 't1 t2 t3 t4 t5': INF}, corners='t5 t t1 t2 l1 l2 t5i t1i'), 'side_rear', 3, r=0.0028, depth=0.008, deg=20)
     C = _of('t t1 t2 t3 r0 r1 r2 r3 r4 r5 r6 tip f0 f1 f2 f3 f4 f5 f6 f7 f8', 'c_')
     f = ['t f0 f1 t1', 't1 f1 f2 t2', 't2 f2 f3 t3', 't3 f3 f4 r0', 'r0 f4 f5 r1', 'r1 f5 f6 r2', 'r2 f6 f7 r3', 'r3 f7 f8 r4', 'r4 f8 tip r5', 'r5 tip r6']
     f = ['t f0 f1 t1', 't1 f1 f2 t2', 't2 f2 f3 t3', 't3 f3 f4 r0', 'r0 f4 f5 r1', 'r1 f5 f6 r2', 'r2 f6 f7 r3', 'r3 f7 f8 r4', 'r4 f8 tip r5']
-    put(soup, 'paint', K.Cage(C, f, corners='tip r0'), 'side_low', 3, r=0.0030, depth=0.008, deg=26)
+    put(soup, 'paint', K.Cage(C, f, corners='t tip r0 t3 r3 f8'), 'side_low', 3, r=0.0030, depth=0.008, deg=26)
     # its front, turned in towards the wheel
     T = _of('i0 i1 i2 i3 i4 i5 i6 i7 tip', 'r_')
     for k, n in (('o0', 'f0'), ('o1', 'f1'), ('o2', 'f2'), ('o3', 'f3'), ('o4', 'f5'), ('o5', 'f6'), ('o6', 'f7'), ('o7', 'f8'), ('o8', 'tip')):
         T[k] = Q['c_' + n] + (-.0035, -.0015, .0030)
     f = ['o%d i%d i%d o%d' % (k, k, k + 1, k + 1) for k in range(7)] + ['o7 i7 tip o8']
-    put(soup, 'paint', K.Cage(T, f, corners='tip'), 'side_front', 3, r=0.0026, depth=0.008, deg=26)
+    put(soup, 'paint', K.Cage(T, f, corners='tip i0 o0'), 'side_front', 3, r=0.0026, depth=0.008, deg=26)
     # the outlet between the fields: a dark channel
     a = np.array([Q['b_l6'], Q['b_l5'], Q['b_l4'], Q['b_l3'], Q['b_l2']]) + (-.012, .008, 0)
     b = np.array([Q['c_t'], Q['c_t1'], Q['c_t2'], Q['c_t3'], Q['c_r0']]) + (-.012, -.008, 0)
@@ -201,7 +201,7 @@ def fins(soup):
     D.update({k + 'i': D[k] + (-.010, .0055, 0) for k in ('a', 'b', 'c')})
     D.update(ai2=D['a'] + (-.022, -.004, .010), gi2=D['g'] + (-.024, -.004, .012), fi2=D['f'] + (-.020, -.002, .012))
     f = ['a g f b', 'b f e d', 'b d c2 c', 'bi ai a b', 'ci bi b c', 'ai2 gi2 g a', 'gi2 fi2 f g']
-    put(soup, 'paint', K.Cage(D, f, {'a b c': INF, 'a g f': INF}, corners='c c2 f'), 'side_fin', 3, r=0.0026, depth=0.008, deg=20)
+    put(soup, 'paint', K.Cage(D, f, {'a b c': INF, 'a g f': INF}, corners='a b c c2 f g ai bi ci ai2 gi2 fi2 e'), 'side_fin', 3, r=0.0026, depth=0.008, deg=20)
     for a, b in (('v_f1', 'v_r1'), ('v_f2', 'v_r2')):
         a, b = Q[a], Q[b]
         d = pk.unit(b - a)
@@ -223,10 +223,15 @@ def fins(soup):
 
 def duct(soup):
     """the air's way from the left intake to the supercharger: a glossy trunk along the cowl's rear edge; on the right the frame's cover"""
-    way = np.array([(.232, .795, .455), (.234, .757, .360), (.232, .700, .255), (.222, .668, .160), (.206, .660, .070), (.186, .668, -.020), (.168, .690, -.085)])
-    path = c.Path(way, up=(0.35, 1, 0))
-    f = lambda P: c.beam(P, path, [.060, .072, .080, .080, .076, .066, .040], [.050, .064, .084, .096, .088, .066, .030], 0.020)
-    c.cast(soup, 'black_gloss', f, way.min(0) - .07, way.max(0) + .07, 0.0062, group='panel_duct', name='duct')
+    T = [(.190, .768, .405), (.186, .7473, .3329), (.182, .6957, .2563), (.178, .657, .1634), (.172, .6475, .0813), (.166, .6500, .0150), (.160, .6577, -.0478)]
+    F = [(.232, .7421, .4071), (.236, .7163, .3301), (.234, .6847, .2532), (.226, .6524, .1686), (.214, .6282, .0820), (.202, .6286, .0134), (.184, .6485, -.0651)]
+    B = [(.226, .6616, .4154), (.228, .6482, .3431), (.224, .6168, .2586), (.214, .5990, .1788), (.200, .5741, .0946), (.190, .5804, .0284), (.176, .6034, -.0690)]
+    P = {n + str(i): np.array(v) for n, w in (('t', T), ('f', F), ('b', B)) for i, v in enumerate(w)}
+    P.update({'u%d' % i: np.array(v) + (-.045, -.004, 0) for i, v in enumerate(B)})
+    P.update(e1=np.array(T[-1]) + (-.030, -.012, -.010), e2=np.array(F[-1]) + (-.045, -.012, -.012), e3=np.array(B[-1]) + (-.045, -.002, -.006))
+    f = ['%s%d %s%d %s%d %s%d' % (a, i, b, i, b, i + 1, a, i + 1) for a, b in (('t', 'f'), ('f', 'b'), ('b', 'u')) for i in range(6)] + ['t6 f6 e2 e1', 'f6 b6 e3 e2']
+    cage = K.Cage(P, f, {'f0 f1 f2 f3 f4 f5 f6': 2, 'b0 b1 b2 b3 b4 b5 b6': 2, 't6 f6 b6': 2}, corners='t0 f0 b0 u0 t6 b6 e1 e3', out=lambda m: (1.0 if m[0] > .19 else .4, .4 if m[1] > .63 else -.8, -.6 if m[2] < -.055 else 0))
+    put(soup, 'black_gloss', cage, 'panel_duct', 3, both=False, r=.003, depth=.006, deg=30)
     m = lambda w: np.asarray(w, float) * (-1, 1, 1)
     P = dict(a=(.205, .690, .280), b=(.198, .715, .165), c=(.178, .712, .060), d=(.166, .690, .050), e=(.180, .662, .150), f=(.200, .652, .270))
     P = {k: m(v) for k, v in P.items()}
@@ -236,7 +241,7 @@ def duct(soup):
 
 
 # ---- the tank and what surrounds it ------------------------------------------------------------------------------------------------
-def tank(soup):
+def tank_cage():
     T = _of('m0 m1 m2 m3 m4 m5 m6 m7 m8 s0 s1 s2 s3 s4 s5 f0 f1 f2 f3 f4 f5 q0 q1 q2 q3 q4 q5 q6 c0 c1 c2', 't_')
     for k in ('m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'):
         T[k] = T[k] + (0, -.004, 0)
@@ -250,8 +255,12 @@ def tank(soup):
     f += ['s0 f0 f1 s1', 's1 f1 f2 s2', 's2 f2 f3 f4 s3', 's3 f4 f5 s4']
     f += ['f0 c2 q0 q1 f1', 'f1 q1 q2 f2', 'f2 q2 q3 f3', 'f3 q3 f4', 'f4 q3 q4 f5', 'f5 q4 q5 s4', 's4 q5 q6 s5']
     sharp = {'c0 c1 s0 s1 s2 s3 s4': 2, 's0 f0 f1 f2': 3, 'f2 f3 f4 f5 s4': 3, 'c2 f0': 2, 's4 s5': 1}
-    cage = whole(T, f, sharp)
-    half = len(f)
+    return whole(T, f, sharp)
+
+
+def tank(soup):
+    cage = tank_cage()
+    half = len(cage.F) // 2
     dark = set(range(half - 7, half))
     looks = {i: 'black_gloss' for k in dark for i in (k, k + half)}
     net = cage.net(3)
@@ -286,3 +295,13 @@ def covers(soup):
     P = _of('a b c d e', 'j_')
     put(soup, 'black_gloss', K.Cage(P, ['a e d c b'], {}), 'panel_wedge', 2, r=0.003, depth=0.008)
     soup.add('bolt', R.button(P['a'] * .55 + P['e'] * .25 + P['b'] * .2 + (.004, 0, 0), X, .0060, .0022, 12), group='screws', both=True)
+
+
+def belly(soup):
+    """the matt black cowl under the engine's front, over the headers"""
+    w = [(.172, .3855, .2425), (.176, .3898, .2063), (.178, .3462, .1907), (.176, .3293, .1231), (.170, .3549, .0243), (.150, .2859, .0665), (.135, .2320, .1131), (.150, .2536, .2925), (.165, .3350, .2605)]
+    P = {n: np.array(v) for n, v in zip('abcdefghi', w)}
+    P.update(gi=P['g'] + (-.075, -.020, .004), hi=P['h'] + (-.085, -.022, .006), m=np.array([.170, .3000, .1900]), fi=P['f'] + (-.050, -.012, 0))
+    put(soup, 'plastic', K.Cage(P, ['a i m c', 'a c b'][:1] + ['i h m', 'h g m', 'g f m', 'f d m', 'f e d', 'd c m', 'g gi hi h'], {'h g': 2}, corners='a c e h g i gi hi', out=lambda q: (1, -.6 if q[1] < .25 else 0, 0)), 'panel_belly', 2, r=.003, depth=.008, deg=34)
+    for at in ((.1680, .3420, .2350), (.1600, .2800, .2300), (.1560, .2790, .1050)):
+        soup.add('bolt', R.button(at, pk.unit(np.array([.95, -.2, .1])), .0060, .0024, 12), group='screws', both=True)
