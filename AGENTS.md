@@ -373,7 +373,7 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
     (`PeerReceiver.another`). What the server says of others' vehicles goes through `withKnownVehicles`.
   - `RoomController::removeMember` holds the room's row. A finish is told with every poll until the server has it. `storeSave` keeps
     the parts the writing page leaves out. A panel that hides the request cards must decline requests (`ui/roam/link.ts` `hear`).
-- Photo mode (`ui/photo/PhotoMode.tsx`, `camera/PhotoCamera.ts`; key K in the town, the pause menu in a single race): `Game.openPhoto` /
+- Photo mode (`ui/photo/PhotoMode.tsx`, `camera/PhotoCamera.ts`; key K in the town and in the replay, the pause menu in a single race): `Game.openPhoto` /
   `closePhoto` hold everything still (`game.photo` is set: no step, no traffic, no HUD loop of the town; what must go on with the wall
   clock asks for `photo`), and give back the view, the grade, the exposure and the shared clock. In the town the others see the vehicle
   standing and nobody can ask. The preview's lettering and the file's are one drawing (`photo/frame.ts` `letter`); **a picture of the town

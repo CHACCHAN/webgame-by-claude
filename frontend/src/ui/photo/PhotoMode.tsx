@@ -60,7 +60,7 @@ function rowsOf(photo: PhotoCamera, blurs: boolean): Row[] {
 
 /** what is printed on the picture: where, what, with which lens */
 function printOf(photo: PhotoCamera): Print {
-  const game = gameHolder.game!, spec = CAR_SPECS[game.driven!], sky = CONDITIONS.find((c) => c.id === game.timeOfDay)?.jp ?? '', hud = game.roam?.hud;
+  const game = gameHolder.game!, spec = CAR_SPECS[game.pictured!], sky = CONDITIONS.find((c) => c.id === game.timeOfDay)?.jp ?? '', hud = game.roam?.hud;
   const lens = `${photo.mm}mm${photo.stop ? ` f/${photo.stop}` : ''}`;
   return hud
     ? { title: hud.street || hud.town || '新宿区', facts: `新宿区　${sky}　${spec.name}　${lens}`, credit: PHOTO_CREDIT }
