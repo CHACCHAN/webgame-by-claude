@@ -34,6 +34,12 @@ def shifted(pts, w):
     return p + m * (w * k)[:, None]
 
 
+def inside(arch, w):
+    """an arch's outline moved by w towards the wheel"""
+    a, b = shifted(arch, w), shifted(arch, -w)
+    return a if a[2][1] < b[2][1] else b
+
+
 def straight(pts, step=0.04):
     """a polyline with its corners kept, points at most a step apart"""
     p = np.array(pts, float)
@@ -71,10 +77,7 @@ def lines():
     # the seams across the strip over the windows: at the front from the glass' tip to the roof's edge, at the rear from its upper corner
     L['seam_f'] = along(L['head'][-1], meet('upper', 'hood', z=1.9200), 8)
     L['seam_r'] = along(L['head'][0], meet('upper', 'roof', z=S.Z_END - 0.0500), 8)
-    inner_f, inner_r = shifted(ARCH_F, 0.0200), shifted(ARCH_R, -0.0200)
-    if inner_f[1][1] > ARCH_F[1][1]:
-        inner_f, inner_r = shifted(ARCH_F, -0.0200), shifted(ARCH_R, 0.0200)
-    L['arch_f'], L['arch_r'] = aside(straight(inner_f)), aside(straight(inner_r))
+    L['arch_f'], L['arch_r'] = (aside(straight(inside(a, 0.0200))) for a in (ARCH_F, ARCH_R))
     # ---- the face and the tail
     f = lambda pts: FACE.seen(*np.array(straight(pts, 0.03)).T, 'z', 1)
     L['face_top'] = f([(0, 0.9440), (0.6600, 0.9440), (1.0140, 1.0100)])
@@ -98,7 +101,7 @@ def rolled(names, z0, z1):
     e = fold(*names, z0, z1, 0.06)
     t = np.array([0, 0, 1.0]) if abs(a[2] * b[2]) < 0.5 else np.array([0, 1.0, 0])
     d = pk.unit(np.cross(a, b)[None])[0]
-    half = S.FOLD * np.tan(0.5 * np.arccos(np.clip(a @ b, -1, 1)))
+    half = max(0.0030, S.FOLD * np.tan(0.5 * np.arccos(np.clip(a @ b, -1, 1))))
     u, v = np.cross(d, a), np.cross(b, d)
     u, v = (w if w @ q < 0 else -w for w, q in ((u, b), (v, a)))
     return [pk.snap(SIDE, e + u * half), pk.snap(SIDE, e), pk.snap(SIDE, e + v * half)]
@@ -108,9 +111,9 @@ def sheet(body, chart, *runs, creases=(), h=0.16):
     return pk.panel(body, chart, mk.ring(*runs, reach=0.09), creases=creases, h=h, tol=0.0004, bend=4.0, turn=40, lmax=0.10)
 
 
-def folds(z0, z1):
-    """the rows of a side panel's fold at the belt between two places along the car"""
-    return [rolled(('side', 'upper'), z0, z1)]
+def folds(z0, z1, *low):
+    """the rows of a side panel's folds: at the belt between two places along the car, at the soft crease above the sill between others"""
+    return [rolled(('side', 'upper'), z0, z1), *(rolled(('side', 'lower'), *r) for r in low)]
 
 
 def fender(L):
@@ -127,12 +130,12 @@ def cantrail(L):
 
 def door_front(L):
     b, a = S.DOORS[1], S.DOORS[0]
-    return sheet(SIDE, X, (L['door_a'], SHUT), (cut(L['sill'], 2, b, a), REST), (L['door_b'], SHUT), (cut(L['low'], 2, b, a), FREE), creases=folds(b + 0.004, a - 0.004))
+    return sheet(SIDE, X, (L['door_a'], SHUT), (cut(L['sill'], 2, b, a), REST), (L['door_b'], SHUT), (cut(L['low'], 2, b, a), FREE), creases=folds(b + 0.004, a - 0.004, (b + 0.004, a - 0.004)))
 
 
 def door_rear(L):
     c, b = S.DOORS[2], S.DOORS[1]
-    return sheet(SIDE, X, (L['door_b'], SHUT), (L['sill'][L['sill'][:, 2] < b], REST), (L['door_c'], SHUT), (cut(L['low'], 2, c, b), FREE), creases=folds(c + 0.004, b - 0.004))
+    return sheet(SIDE, X, (L['door_b'], SHUT), (L['sill'][L['sill'][:, 2] < b], REST), (L['door_c'], SHUT), (cut(L['low'], 2, c, b), FREE), creases=folds(c + 0.004, b - 0.004, (c + 0.004, b - 0.004)))
 
 
 def quarter(L):
@@ -140,7 +143,7 @@ def quarter(L):
     arch = L['arch_r'][L['arch_r'][:, 1] > S.Y_LOW]
     low = aside([(-2.4300, 0.6780), (-2.9300, 0.6930)])
     return sheet(SIDE, X, (L['door_c'], SHUT), (L['end'], REST), (L['seam_r'], SHUT), (cut(L['roof_side'], 2, -9, S.Z_END - 0.0500), FREE), (L['tail_side'], SHUT), (low, FREE), (arch, REST),
-                 (aside([(-1.1480, S.Y_LOW), (c, S.Y_LOW)]), FREE), creases=folds(-2.90, c - 0.004))
+                 (aside([(-1.1480, S.Y_LOW), (c, S.Y_LOW)]), FREE), creases=folds(-2.90, c - 0.004, (-1.135, c - 0.004)))
 
 
 def hood(L):

@@ -382,7 +382,7 @@ const CARS: Record<RoadCarId, CarSpec> = {
     stats: { power: 10, grip: 5, drift: 3, weight: 1 },
     colors: { body: '#b9bdc0', accent: '#1b1c1f' },
     // the body is bare brushed stainless (the other swatches are wraps)
-    bareMetal: { colors: ['#b9bdc0'], roughness: 0.3 },
+    bareMetal: { colors: ['#b9bdc0'], roughness: 0.45 },
     // the light bar's lens texture is smoked dark, as on the unlit truck: the lamps glow through it
     tailLampGain: 12,
     lamp: 'led',

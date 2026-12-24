@@ -18,6 +18,7 @@ const NEXT_ARCH: typeof ARCH = {
   supra: [0.042, 0.028],
   u9: [0.034, 0.060],
   su7: [0.027, 0.040],
+  cybertruck: [0.051, 0.095],
 };
 
 // Round the first contact over 6 mm. The slope grows from 0 to 1.
