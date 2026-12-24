@@ -101,6 +101,15 @@ def parted(P, *at):
     return [P[a:b + 1] for a, b in zip(k[:-1], k[1:])]
 
 
+def eased(pts, w=0.008, step=0.0035):
+    """a closed outline in a plane drawn round its corners: every point the mean of its surroundings, w to either side"""
+    q = fk.dense(np.asarray(pts, float), 0.001)
+    k = max(1, int(round(w / 0.001)))
+    c = np.cumsum(np.vstack([np.zeros((1, 2)), q[-k:], q, q[:k + 1]]), 0)
+    m = (c[2 * k + 1:] - c[:-(2 * k + 1)])[:len(q)] / (2 * k + 1)
+    return fk.dense(m, step)
+
+
 def ring(pts, body, axis='x', side=1, r=None, step=0.004, seg=5, far=2.7):
     """a closed outline drawn in a view (r: corners rounded), dense, on the body (last ≠ first)"""
     q = fk.dense(np.asarray(pts, float) if r is None else np.array(sk.rounded(pts, r, seg)), step)
@@ -236,15 +245,17 @@ def wiper(soup, body, axis, side, a, b, pivot, far=2.0, group='wipers', spoiler=
 def gap_backs(soup, lines, width=0.0050, deep=0.0046):
     """
     A strip under the floors of the shut lines [(body, line)], so that nobody looks through where three gaps meet: the paint's
-    own material with the seam texture's coordinate on across the gap, as the floors have it (panelkit).
+    own material with the seam texture's coordinate on across the gap, as the floors have it (panelkit). A line may bring how
+    far the strip runs on past its two ends (negative where it ends at an opening).
     """
-    for body, q in lines:
+    for body, q, *ends in lines:
+        ends = ends[0] if ends else (0.009, 0.009)
         q = np.asarray(q, float)
         q = sk.resample(q[~np.isnan(q).any(1)], 0.035)
         if len(q) < 2:
             continue
         a, b = unit(q[1] - q[0]), unit(q[-1] - q[-2])
-        q = np.vstack([q[:1] - a * 0.009, q, q[-1:] + b * 0.009])
+        q = np.vstack([q[:1] - a * ends[0], q if min(ends) >= 0 else q[1:-1], q[-1:] + b * ends[1]])
         n = body.normal(q)
         s = unit(np.cross(n, unit(np.gradient(q, axis=0))))
         P_ = np.concatenate([q + s * width - n * deep, q - s * width - n * deep])
@@ -287,7 +298,7 @@ def plate(soup, c, side, tilt, w=0.330, h=0.165, bracket=0.028, screws=True):
         b = place(np.array([u]), np.array([h / 2 - 0.018]), np.array([0.0016]))[0]
         soup.add('bolt', fk.turn([(0.0060, 0.0), (0.0060, 0.0024), (0.0048, 0.0034), (0.0, 0.0034)], b, n, 6, deg=30)[:3], group='plates')
     if bracket:
-        box(soup, 'satin_black', c - n * bracket, (0.22, 0.10, 0.045), 0.004, group='plates')
+        box(soup, 'satin_black', c - n * bracket, (0.22, 0.10, min(0.045, 2 * bracket - 0.014)), 0.004, group='plates')
 
 
 # ---------------------------------------------------------------------------------------------------- wheels, arches, underside
