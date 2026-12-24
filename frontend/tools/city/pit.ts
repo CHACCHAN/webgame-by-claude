@@ -10,11 +10,13 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { AREA } from './area';
-import { PIT_WALL, pitOf, pitStrip, samples, type Edge } from './network';
+import { PIT_WALL, RANK, pitOf, pitStrip, samples, type Edge } from './network';
 
 const CELL = 0.5, nx = (AREA.x1 - AREA.x0) / CELL, work = process.env.CITY_WORK ?? '.';
 /** beside the loop's road lies so much of the yard at least, before the wall begins (m) */
 export const YARD = 1.2;
+/** … and so much ground over a tunnel beside its road, for its walls (m) */
+const LINING = 1;
 /** a pier or a nook smaller than this is the model's, not the pit's (m²) */
 const CRUMB = 12;
 /** how far around a place is asked which side of the walls it is on, to draw them straight (cells) */
@@ -57,8 +59,12 @@ export class Pit {
     };
     const mouths = (e: Edge): [boolean, boolean] => [below.has(e.a), below.has(e.b)];
     for (const e of pit.streets) lay(e, pitStrip(e), 1, true, mouths(e));
-    const [x0, z0, x1, z1] = pit.box, mine = new Set(pit.streets.map((e) => e.id));
-    for (const e of edges) if (!e.level && e.cls !== 'walk' && !mine.has(e.id) && samples(e.line, 4).some((p) => p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1)) lay(e, (e.fwd + e.back) * 1.75 + 1.5, 2, false, [false, false]);
+    // the ground over the tunnels they come from, from the mouth on: the model, which has a slope there, would leave the first
+    // metres of a tunnel without a roof and its portal standing free
+    const [x0, z0, x1, z1] = pit.box, mine = new Set(pit.streets.map((e) => e.id)), ends = new Set(pit.streets.flatMap((e) => [e.a, e.b]));
+    const within = (e: Edge) => samples(e.line, 4).some((p) => p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1);
+    for (const e of edges) if (e.level < 0 && RANK[e.cls] >= 3 && within(e)) lay(e, pitStrip(e) + LINING, 2, false, [ends.has(e.a), ends.has(e.b)]);
+    for (const e of edges) if (!e.level && e.cls !== 'walk' && !mine.has(e.id) && within(e)) lay(e, (e.fwd + e.back) * 1.75 + 1.5, 2, false, [false, false]);
     for (const e of pit.streets) lay(e, pitStrip(e) + YARD, 1, false, mouths(e));
     const low = new Uint8Array(w * h), front: number[] = [];
     for (let n = 0; n < low.length; n++) if (sure[n] === 1) (low[n] = 1), front.push(n);
