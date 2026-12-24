@@ -113,6 +113,29 @@ describe('baked road and parked cars', () => {
     });
   });
 
+  it.each(CAR_ORDER)('%s folds its pop-up lamps, if it has any, as the player car does', async (id) => {
+    const { pods, popUps, vertices: { position } } = trafficModel(id)!;
+    expect(!!pods).toBe(popUps);
+    if (!pods) return;
+    const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(new Uint8Array(original(id)).buffer, '');
+    const { root, popUps: rig } = rigFromTemplate(scene, CAR_SPECS[id]);
+    expect(pods.on).toHaveLength(position.count);
+    const [cos, sin] = [Math.cos(pods.closed), Math.sin(pods.closed)], v = new THREE.Vector3();
+    for (const closed of [false, true]) {
+      for (const h of rig!.hinges) h.rotation.x = closed ? rig!.closed : 0;
+      root.updateMatrixWorld(true);
+      const full = new THREE.Box3(), mine = new THREE.Box3();
+      for (const h of rig!.hinges) full.expandByObject(h, true);
+      for (let i = 0; i < position.count; i++) if (pods.on[i]) {
+        v.fromBufferAttribute(position, i);
+        const y = v.y - pods.y, z = v.z - pods.z;
+        if (closed) (v.y = pods.y + y * cos - z * sin), (v.z = pods.z + y * sin + z * cos);
+        mine.expandByPoint(v);
+      }
+      for (const edge of ['min', 'max'] as const) expect(mine[edge].distanceTo(full[edge])).toBeLessThan(0.012);
+    }
+  });
+
   it('shares the baked vertices across courses with separate BufferAttributes', () => {
     for (const id of CAR_ORDER) {
       const model = trafficModel(id)!;

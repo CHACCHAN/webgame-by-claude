@@ -199,6 +199,28 @@ export class Solids {
   }
 }
 export type V3 = [number, number, number];
+
+/** m: the radius of a wire whose number in the attribute `wire` is 1 */
+export const WIRE = 0.064;
+/** Overhead lines as ribbons that turn to the eye (`render/wireMaterial.ts`): two points for every place along one. */
+export class Wires {
+  readonly pos = new Floats();
+  /** the line's direction, ± its radius */
+  private readonly way = new Fours(Int8Array);
+  private readonly index = new Ints();
+  /** through these places, `r` m thick to either side */
+  line(p: readonly V3[], r: number) {
+    const n = p.length, w = Math.max(1, Math.round((127 * r) / WIRE));
+    for (let i = 0; i < n; i++) {
+      const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], k = 127 / (Math.hypot(dx, dy, dz) || 1), o = this.pos.n / 3;
+      for (const s of [-w, w]) this.pos.push3(p[i][0], p[i][1], p[i][2]), this.way.push(Math.round(dx * k), Math.round(dy * k), Math.round(dz * k), s);
+      if (i) this.index.push3(o - 2, o, o + 1), this.index.push3(o + 1, o - 1, o - 2);
+    }
+  }
+  buffers(): Buffers {
+    return { attributes: { position: { array: this.pos.out, size: 3 }, wire: { array: this.way.out, size: 4, normalized: true } }, index: small(this.index.out, this.pos.n / 3) };
+  }
+}
 /** linear r, g, b and the layer of STUFF */
 export type Paint = [number, number, number, number];
 /** the surfaces solid parts are made of */
@@ -210,8 +232,6 @@ export const STUFF = {
   lamp: 16, board: 17, signal: 18,
   /** the outermost leaves of a hedge or a plant, a finger's width over it: cut out leaf by leaf (`outer`) */
   sprig: 19,
-  /** the lines between the poles: gone where the camera is up among them (a tank's, a train's) */
-  wire: 20,
 } as const;
 /** the paint of a plant's outermost leaves */
 export const outer = (c: Paint): Paint => [c[0], c[1], c[2], STUFF.sprig];

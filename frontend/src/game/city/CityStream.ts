@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Buffers } from './mesh';
+import { WIRE, Wires, type Buffers } from './mesh';
 import type { NearTile } from './build';
 import { PER, SHEET, TILE, type CityIndex } from './format';
 import { latticeAt } from './build';
@@ -20,8 +20,9 @@ export interface CityMaterials {
   solids: THREE.Material;
   /** furniture: `solids` with lamps and signals in it */
   street: THREE.Material;
-  /** its small parts, with nets and leaves cut out */
+  /** its small parts, with nets and leaves cut out; its wires */
   low: THREE.Material;
+  wires: THREE.Material;
   farGround: THREE.Material;
   farWalls: THREE.Material;
   farSolids: THREE.Material;
@@ -35,7 +36,8 @@ export interface Near {
   k: number;
   data: NearTile;
   group: THREE.Group;
-  low: THREE.Object3D | null;
+  /** what of it is drawn only close by (`LOW`) */
+  low: THREE.Object3D[];
   /** it stands in the reflections (`MIRRORED`) */
   mirrored: boolean;
 }
@@ -61,7 +63,7 @@ export interface Reach {
 }
 
 /** m: guard pipes, wires and small pieces are drawn on tiles nearer than this */
-const LOW = 110;
+export const LOW = 110;
 /**
  * m: with a reflection probe (quality ultra, `render/reflectionProbe.ts`), the tiles nearer than this are in the
  * reflections as they stand, without their guard pipes and wires; beyond it the sheets' bare bodies are (`farMask`).
@@ -101,6 +103,8 @@ export class CityStream {
   readonly group = new THREE.Group();
   readonly near = new Map<string, Near>();
   readonly far = new Map<string, Far>();
+  /** a wire of no length: shown while a loading screen's compile looks (`City.holdParts`), for not every start has wires round it */
+  readonly sample: THREE.Mesh;
   /** heights per sheet that is or was near (cm) */
   private readonly lands = new Map<string, Int16Array>();
   private readonly known: Set<string>;
@@ -130,6 +134,11 @@ export class CityStream {
   constructor(readonly index: CityIndex & { stamp: string }, base: string, life: number[], readonly materials: CityMaterials, readonly reach: Reach, private readonly shadows: boolean, planted: boolean) {
     this.hello = { job: 'hello', base, stamp: index.stamp, life, boards: { ...boardsOf(index), marks: landmarksOf(base) }, key: [0, 1, 0], depths: shadows, planted };
     this.group.name = 'city';
+    const none = new Wires();
+    none.line([[0, 0, 0], [0, 0, 0]], WIRE);
+    this.sample = this.wires(none.buffers(), 0, 1)!;
+    this.sample.visible = false;
+    this.group.add(this.sample);
     this.known = new Set(index.sheets);
     const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4, n = Math.max(1, Math.min(4, cores - 2));
     for (let k = 0; k < n; k++) {
@@ -197,7 +206,7 @@ export class CityStream {
       this.asked.delete(job.key);
       return;
     }
-    job.bytes = bytesOf(t.ground) + bytesOf(t.walls) + bytesOf(t.solids) + (answer.near ? bytesOf(answer.near.tall) + bytesOf(answer.near.little) : 0);
+    job.bytes = bytesOf(t.ground) + bytesOf(t.walls) + bytesOf(t.solids) + (answer.near ? bytesOf(answer.near.tall) + bytesOf(answer.near.little) + bytesOf(answer.near.wires) : 0);
     this.ready.push({ job, answer });
   }
 
@@ -221,8 +230,8 @@ export class CityStream {
     this.show(eye, budget);
     const mirror = probing();
     for (const t of this.near.values()) {
-      const low = t.low, d = Math.hypot(Math.max(t.x - eye.x, 0, eye.x - t.x - TILE), Math.max(t.z - eye.z, 0, eye.z - t.z - TILE));
-      if (low) low.visible = d < LOW;
+      const d = Math.hypot(Math.max(t.x - eye.x, 0, eye.x - t.x - TILE), Math.max(t.z - eye.z, 0, eye.z - t.z - TILE));
+      for (const o of t.low) o.visible = d < LOW;
       // (a little further out than in, so that a tile at that distance does not come and go)
       const near = mirror && d < MIRRORED + (t.mirrored ? 15 : 0);
       if (near !== t.mirrored) this.mirror(t, near);
@@ -290,6 +299,13 @@ export class CityStream {
     return mesh;
   }
 
+  /** (before everything else one sees through, and without a shadow: half of the sun is wider than a wire up there) */
+  private wires(b: Buffers, low: number, high: number) {
+    const mesh = this.mesh(b, this.materials.wires, 'city-wires', -2, low, high, TILE, false);
+    if (mesh) mesh.receiveShadow = false;
+    return mesh;
+  }
+
   private addNear(job: Job, data: NearTile) {
     const ask = job.ask as Ask & { job: 'near' }, [i, j] = ask.sheet.split('_').map(Number), x = i * SHEET + (ask.k % PER) * TILE, z = j * SHEET + Math.floor(ask.k / PER) * TILE;
     const group = new THREE.Group(), { low, high } = data, M = this.materials;
@@ -298,11 +314,11 @@ export class CityStream {
     for (const m of [
       this.mesh(data.walls, M.walls, 'city-walls', -9.2, low, high, TILE, true), this.mesh(data.solids, M.solids, 'city-solids', -9.15, low, high, TILE, true),
       this.mesh(data.tall, M.street, 'city-street', -9.12, low, high, TILE, true), this.mesh(data.little, M.low, 'city-street-low', -9.1, low, high, TILE, true),
-      this.mesh(data.ground, M.ground, 'city-ground', -9, low, high, TILE, false),
+      this.mesh(data.ground, M.ground, 'city-ground', -9, low, high, TILE, false), this.wires(data.wires, low, high),
     ]) if (m) group.add(m);
     group.updateMatrixWorld(true);
     group.matrixAutoUpdate = false;
-    const t: Near = { key: job.key, x, z, sheet: ask.sheet, k: ask.k, data, group, low: group.getObjectByName('city-street-low') ?? null, mirrored: false };
+    const t: Near = { key: job.key, x, z, sheet: ask.sheet, k: ask.k, data, group, low: group.children.filter((o) => o.name === 'city-street-low' || o.name === 'city-wires'), mirrored: false };
     this.near.set(job.key, t);
     this.group.add(group);
     this.stats.shown++;
@@ -344,7 +360,7 @@ export class CityStream {
   /** a near tile comes into the reflections or leaves them */
   private mirror(t: Near, on: boolean) {
     t.mirrored = on;
-    for (const m of t.group.children) if (m !== t.low) reflects(m, on);
+    for (const m of t.group.children) if (!t.low.includes(m)) reflects(m, on);
     this.mask(t.sheet);
   }
 

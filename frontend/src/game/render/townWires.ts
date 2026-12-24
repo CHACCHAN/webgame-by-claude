@@ -1,11 +1,8 @@
 import * as THREE from 'three';
-import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { attribute, cameraPosition, cameraProjectionMatrix, clamp, cross, max, mix, modelViewMatrix, screenSize, sign, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { KIRIFURI_TOWN as town } from '../track/kirifuriTown';
 import { placeProp, prop } from './props';
-import { SKY } from './sky';
 import { SIDEWALK } from './townStreets';
-import type { Float, Vec2, Vec4 } from './tslNoise';
+import { wireMaterial } from './wireMaterial';
 
 /**
  * The outer edge of the footway. The run takes a slight turn by the junction. Orient each
@@ -72,9 +69,7 @@ export function townCables() {
   return cables;
 }
 
-/** One mesh, no per-frame tessellation. Grow each ribbon by half a pixel on either side
- * and integrate coverage across a pixel. This works in the internal render resolution,
- * including under FSR. A distant wire dims smoothly instead of blinking on and off. */
+/** One mesh, no per-frame tessellation: ribbons (`wireMaterial`). */
 export function wireMesh() {
   const xyz: number[] = [], paths: number[] = [], index: number[] = [];
   const tangent = new THREE.Vector3();
@@ -94,21 +89,7 @@ export function wireMesh() {
   g.setAttribute('wire', new THREE.Float32BufferAttribute(paths, 4));
   g.setIndex(index);
 
-  const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
-  const at = attribute('position', 'vec3');
-  const path = attribute('wire', 'vec4');
-  const side = cross(cameraPosition.sub(at), path.xyz);
-  const depth = (modelViewMatrix.mul(vec4(at, 1)) as unknown as Vec4).z.negate().max(0.1);
-  const proj = (cameraProjectionMatrix as unknown as Float[][])[1][1];
-  const pixel = depth.mul(2).div((screenSize as unknown as Vec2).y.max(1)).div(proj);
-  const radius = path.w.abs();
-  const extent = sign(path.w).mul(radius.add(pixel.mul(0.5)));
-  m.positionNode = at.add(side.mul(extent.div(max(side.length(), 0.0001))));
-  const profile = varying(vec2(extent, radius).div(pixel));
-  const r = profile.y, d = profile.x.abs();
-  m.opacityNode = clamp(r.sub(d).add(0.5), 0, 1).sub(clamp(r.negate().sub(d).add(0.5), 0, 1));
-  m.colorNode = vec4(mix(vec3(0.0005, 0.0007, 0.001), vec3(0.016, 0.018, 0.02), SKY.isSun), 1);
-  const mesh = new THREE.Mesh(g, m);
+  const mesh = new THREE.Mesh(g, wireMaterial());
   mesh.name = 'service-wires';
   return mesh;
 }

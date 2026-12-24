@@ -110,24 +110,26 @@ const shining = (skin: N, front: N, lens: N): N => skin.mul(mix(vec3(0.39, 0.04,
 /** … and under other lamps, in part the reflector behind it */
 const GLASS = 0.3;
 
-/** the whole model: vertex colours, wheels that turn */
+/** the whole model: vertex colours, wheels that turn, pop-up lamps that are down while they are off */
 class NearMaterial extends Shell {
   protected readonly shine: N;
   constructor() {
     super({ side: THREE.DoubleSide, clearcoatRoughness: 0.06 });
     this.name = 'town-car';
     this.userData.lampGlint = LAMP_GLINT;
-    // finish: paint, glass or bright metal, the rest, lens; wheel: its middle, 1 = turns, 2 = turns and is steered
+    // finish: paint, glass or bright metal, the rest, lens; wheel: its middle, 1 = turns, 2 = turns and is steered;
+    // 3 = no wheel but a pop-up lamp's pod: the angle that closes it (it is modelled raised), its axis' y and z
     const finish = data('carFinish'), wheel = data('carWheel');
     this.positionNode = Fn((builder: NodeBuilder) => {
-      const a: N = at.w.mul(step(0.5, wheel.w)).toVar(), b: N = fwd.w.mul(step(1.5, wheel.w)).toVar(), ca: N = cos(a).toVar(), sa: N = sin(a).toVar(), cb: N = cos(b).toVar(), sb: N = sin(b).toVar();
+      const pod: N = step(2.5, wheel.w).toVar(), down: N = wheel.x.mul(float(1).sub(heads));
+      const a: N = mix(at.w.mul(step(0.5, wheel.w)), down, pod).toVar(), b: N = fwd.w.mul(step(1.5, wheel.w).sub(pod)).toVar(), ca: N = cos(a).toVar(), sa: N = sin(a).toVar(), cb: N = cos(b).toVar(), sb: N = sin(b).toVar();
       const spin = (v: N): N => {
         const y: N = v.y.mul(ca).sub(v.z.mul(sa)), z: N = v.y.mul(sa).add(v.z.mul(ca)).toVar();
         return vec3(v.x.mul(cb).add(z.mul(sb)), y, z.mul(cb).sub(v.x.mul(sb)));
       };
       const p: N = spin(positionLocal.sub(wheel.xyz)).add(wheel.xyz).toVar(), n: N = spin(normalLocal).toVar();
       // (the body nods and leans on its springs, the wheels stay on the road)
-      p.y.addAssign(p.z.mul(more.x).add(p.x.mul(more.y)).mul(step(wheel.w, 0.5)));
+      p.y.addAssign(p.z.mul(more.x).add(p.x.mul(more.y)).mul(step(wheel.w, 0.5).add(pod)));
       normalLocal.assign(turned(n));
       if (builder.renderer.getMRT()?.has('velocity')) positionPrevious.assign(before(p));
       return now(p);
@@ -163,7 +165,8 @@ class WrapMaterial extends Shell {
     const spot: N = vary(vec2(column.mul(PX).add(place.y).div(2 * COLUMNS * PX), line.mul(4 * PY).add(place.z).div(rows * 4 * PY)));
     const c: N = texture(picture, spot).toVar(), m: N = texture(picture, spot.add(vec2(0.5, 0))).toVar(), rest: N = saturate(float(1).sub(m.r).sub(m.g).sub(m.b));
     const tint: N = vary(paint);
-    const skin: N = c.rgb.mul(c.rgb).mul(mix(vec3(1), tint.xyz, m.r));
+    // (the picture is black where there is paint)
+    const skin: N = c.rgb.mul(c.rgb).add(tint.xyz.mul(m.r));
     // (`place.w`: 0 at the tail … 1 at the nose)
     const front: N = vary(vec2(step(0.5, place.w), mix(tails, heads, step(0.5, place.w))));
     this.shine = shining(skin.mul(TRAFFIC_LAMP_GAIN), front.x, m.b.mul(front.y));
@@ -295,7 +298,7 @@ export class TrafficView {
     return b;
   }
 
-  /** the shell with each corner's finish, and which wheel it belongs to */
+  /** the shell with each corner's finish, and which wheel or pop-up lamp it belongs to */
   private nearGeometry(m: TrafficModel, k: Kind) {
     const g = trafficShell(m), p = (g.getAttribute('position') as THREE.BufferAttribute).clone(), at = g.getAttribute('normal'), n = p.count, finish = new Uint8Array(n * 4), wheel = new Float32Array(n * 4), r = wheelOf(k);
     let i = 0;
@@ -309,6 +312,8 @@ export class TrafficView {
       const y = p.getY(i) - r, z = p.getZ(i) - foot.z;
       if (Math.abs(p.getX(i) - foot.x) < halfWidth + 0.035 && y * y + z * z < (r + 0.006) ** 2) wheel.set([foot.x, r, foot.z, w < 2 ? 2 : 1], 4 * i);
     });
+    const { pods } = m;
+    if (pods) for (i = 0; i < n; i++) if (pods.on[i]) wheel.set([pods.closed, pods.y, pods.z, 3], 4 * i);
     g.setAttribute('carFinish', new THREE.BufferAttribute(finish, 4, true));
     g.setAttribute('carWheel', new THREE.BufferAttribute(wheel, 4));
     // (one box a car and not its body and its roof: the road works out every box for every lamp near it, and the roofs

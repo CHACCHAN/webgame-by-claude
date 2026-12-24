@@ -3,11 +3,11 @@
 // usual standard parts. One mesh a tile, so a street full of furniture is one more draw call.
 import { LEVEL, PROP, RUN, type Run } from './format';
 import type { Walls } from './houses';
-import { Dice, STUFF, outer, paint, type Paint, type Solids, type V3 } from './mesh';
+import { Dice, STUFF, outer, paint, type Paint, type Solids, type V3, type Wires } from './mesh';
 import { DISC, SIGNS, SUBWAY, guideUv, plateUv, signUv, type Boards } from './signs';
 
 const GALV = paint('#a3a8aa', STUFF.metal), BROWN = paint('#4a3b30', STUFF.paint), WHITE = paint('#dfe0dc', STUFF.paint), DARK = paint('#2b2d2f', STUFF.paint), GREY = paint('#8c9091', STUFF.paint), CONCRETE = paint('#a29e95', STUFF.concrete);
-const BLACK = paint('#151617', STUFF.paint), CABLE = paint('#151617', STUFF.wire), YELLOW = paint('#d8a514', STUFF.paint), CREAM = paint('#d9d3c2', STUFF.paint), RED = paint('#a81f1b', STUFF.paint), GLASS = paint('#1b2226', STUFF.glass);
+const BLACK = paint('#151617', STUFF.paint), YELLOW = paint('#d8a514', STUFF.paint), CREAM = paint('#d9d3c2', STUFF.paint), RED = paint('#a81f1b', STUFF.paint), GLASS = paint('#1b2226', STUFF.glass);
 /** a lamp's lens: how bright it is comes from the time of day */
 const LENS: Paint = [1, 0.98, 0.94, STUFF.lamp];
 
@@ -44,8 +44,10 @@ export interface Placed {
 export interface StreetOut {
   /** poles, lamps, signals: seen from everywhere */
   tall: Solids;
-  /** what only matters close by: guard pipes, hedges, wires, small pieces */
+  /** what only matters close by: guard pipes, hedges, small pieces */
   low: Solids;
+  /** the lines from pole to pole */
+  wires: Wires;
   /** the faces of traffic signs (the walls' stream: it has the pictures), and which guide signs and names there are */
   faces: Walls;
   boards: Boards;
@@ -373,12 +375,10 @@ export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number
       const u = [(bz - az) / L, -(bx - ax) / L], ya = y(ax, az), yb = y(bx, bz), lines: [number, number, number][] = [[11.4, -0.75, 0.011], [11.4, 0.25, 0.011], [11.4, 0.75, 0.011], [10.6, -0.6, 0.013], [10.6, 0.6, 0.013], [6.1, 0.12, 0.03], [5.75, 0.05, 0.022]];
       for (let k = 0; k < Math.min(lines.length, 3 + r.p * 2); k++) {
         const [h, side, w] = lines[(k * 5) % 7], sag = L * L * 0.00045 * (1 + (k & 1) * 0.4), N = Math.max(3, Math.min(7, Math.round(L / 6)));
-        let last: V3 = [ax + u[0] * side, ya + h, az + u[1] * side];
-        for (let j = 1; j <= N; j++) {
-          const t = j / N, to: V3 = [ax + (bx - ax) * t + u[0] * side, ya + (yb - ya) * t + h - sag * 4 * t * (1 - t), az + (bz - az) * t + u[1] * side];
-          bar(out, last, to, w, w, 3, CABLE);
-          last = to;
-        }
+        o.wires.line(Array.from({ length: N + 1 }, (_, j): V3 => {
+          const t = j / N;
+          return [ax + (bx - ax) * t + u[0] * side, ya + (yb - ya) * t + h - sag * 4 * t * (1 - t), az + (bz - az) * t + u[1] * side];
+        }), w);
       }
     }
     return;

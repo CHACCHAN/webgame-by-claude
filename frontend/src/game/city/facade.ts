@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, ceil, clamp, cos, dFdx, dFdy, exp, exp2, float, floor, fract, fwidth, log2, mat4, max, min, mix, normalWorldGeometry, positionLocal, positionWorld, renderGroup, select, sin, smoothstep,
+  Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, ceil, clamp, cos, dFdx, dFdy, exp, exp2, float, floor, fract, fwidth, log2, mat4, max, min, mix, modelWorldMatrix, normalWorldGeometry, positionLocal, positionWorld, renderGroup, select, sin, smoothstep,
   step, texture, uint, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
 import { LAMP_GLINT } from '../render/lampFieldNode';
@@ -137,7 +137,11 @@ export function facadeMaterial({ near, signs, names, boards, rooms }: FacadeOpti
   mat.name = near ? 'city-walls' : 'city-walls-far';
   mat.userData.lampBeam = 1;
   mat.userData.lampGlint = LAMP_GLINT;
+  // (what a board is painted on lies 4 mm behind it, and from 130 m on the depth cannot tell the two apart: they came
+  // through each other in a pattern. So its points stand a little nearer on their way to the eye, which moves nothing
+  // in the picture)
   if (!near) mat.positionNode = farMask();
+  else mat.positionNode = positionLocal.add((cameraPosition as N).sub((modelWorldMatrix as N).mul(vec4(positionLocal, 1)).xyz).mul(step(abs((attribute('face', 'vec4') as N).x.sub(FRONT.board)), 0.5).mul(2.5e-4)));
   const macro = layerTexture('macro'), concrete = layerTexture('concrete_c');
   // (a cell of the rooms' picture in pixels: a shop or an office takes a quarter of its width, a home an eighth)
   const wide = ((rooms?.image as { width?: number } | undefined)?.width ?? 2048) / 4, tall = wide / 2;

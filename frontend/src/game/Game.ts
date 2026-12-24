@@ -3593,10 +3593,10 @@ export class Game {
    */
   private precompile(loading = false) {
     if (!loading || !this.env) return this.precompileScene(loading);
-    // (behind the loading screen: with what only another time of day shows)
-    this.env.holdParts(true);
-    const env = this.env;
-    return this.precompileScene(true).finally(() => env.holdParts(false));
+    // (behind the loading screen: with what only another time of day or another street shows)
+    const { env, city } = this;
+    env.holdParts(true), city?.holdParts(true);
+    return this.precompileScene(true).finally(() => (env.holdParts(false), city?.holdParts(false)));
   }
 
   private precompileScene(loading: boolean) {
