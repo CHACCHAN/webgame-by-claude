@@ -2,6 +2,7 @@
 // (`schedule.ts`) and fetches the sheets whose painted lines say where the lanes lie. What it says about a place is the
 // same on every machine; `TownLife.ts` only tells it where the player is and what time it is.
 import { SHEET, decodeRoads, decodeSheet, type Roads, type Sheet } from '../format';
+import stops from './busStops.json';
 import { LevelCrossings, cut, type Crossing } from './crossings';
 import { park, strips, type Strip } from './parking';
 import { weave } from './paths';
@@ -157,7 +158,7 @@ self.onmessage = async (e: MessageEvent<Open | At>) => {
   try {
     const roads = decodeRoads(await bytes('roads.bin'));
     const { closed, rails, crossings } = m, ways = crossings.length ? cut(roads, crossings) : roads;
-    schedule = new Schedule(weave(ways, { closed, rails, crossings, walkers: m.walkers }), ways, m.fleet, m.seed, marks, sheet, crossings.length ? new LevelCrossings(crossings) : null);
+    schedule = new Schedule(weave(ways, { closed, rails, crossings, walkers: m.walkers, stops: m.fleet.heavy?.some((h) => h?.calls) ? stops : undefined }), ways, m.fleet, m.seed, marks, sheet, crossings.length ? new LevelCrossings(crossings) : null);
     (streets = roads), (shut = strips(roads, m.tracks, m.closed));
     wake();
   } catch (err) {

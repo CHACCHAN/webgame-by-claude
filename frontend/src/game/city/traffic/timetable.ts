@@ -35,6 +35,8 @@ const SOLID = 30, OVER = 200;
 const HURRY = 6;
 /** of a green, how much at most one who turns waits for the people that crowd over the street he turns into; m before the stripes he does; m of a lane within which they begin */
 const PATIENT = 0.45, TOES = 1, REACH = 9;
+/** m/s²: what a bus brakes with for a stop, and what it would have to for one it lets pass; s more that it stands there at most */
+const SOFT = 1.3, HARD = 2.2, MORE = 7;
 /** vehicles a kilometre of lane, by ROAD: how a big evening looks */
 const CROWD = [0, 0, 1, 3.5, 7, 10, 10, 9];
 
@@ -46,6 +48,8 @@ export interface Heavy {
   bend: number;
   /** how quickly it gathers speed, of a car's 1 */
   pull: number;
+  /** it calls at the stops beside its lane, for so long at least (s) */
+  calls?: number;
 }
 /** what drives: lengths (m), how many of a hundred, and what the big ones keep to */
 export interface Fleet {
@@ -153,6 +157,11 @@ export class Timetable {
   private readonly ends: Uint8Array;
   /** it has halted at the stop line before it */
   private readonly halted: Uint8Array;
+  /** the bus stop it has called at last (−1 = none), and s it has stood at the one it is at */
+  private readonly called: Int32Array;
+  private readonly boards: Int32Array;
+  /** s each kind calls for at least (0 = it does not) */
+  private readonly calls: number[];
   /** s it has stood without a red light */
   private readonly still: Int32Array;
   private readonly wake: Int32Array;
@@ -208,6 +217,7 @@ export class Timetable {
       const f = web.cross.way[k];
       if (web.cross.joins[k] && web.cross.give[k] === GIVE.always && web.runOf[web.from[f]] === web.runOf[web.from[w]]) this.ends[web.from[w]] = 1;
     }
+    (this.called = i32()), (this.boards = new Int32Array(N)), (this.calls = fleet.share.map((_, k) => fleet.heavy?.[k]?.calls ?? 0));
     (this.still = new Int32Array(N)), (this.wake = new Int32Array(N)), (this.next = f64()), (this.halt = f64()), (this.system = new Uint8Array(N));
     (this.near = new Int32Array(n)), (this.nearAt = new Int32Array(n).fill(-1)), (this.nearNext = new Int32Array(4 * N + 64)), (this.nearCar = new Int32Array(4 * N + 64)), (this.nearD = new Float64Array(4 * N + 64));
     (this.lamp = new Uint8Array(2 * controllers.length + 2)), (this.till = new Float64Array(2 * controllers.length + 2)), (this.since = new Float64Array(2 * controllers.length + 2).fill(1e9));
@@ -491,7 +501,7 @@ export class Timetable {
 
   private choose() {
     const { web, n, el, s, v, len, temper, pull, fore, last, plan, turned, granted, clear, halt, held, next, guest, guestNext, guestOf, halted, still, walkers } = this;
-    const { length, speed, lanes, moves, slotOf, from, to, lead: curve, ahead, wait, zebra, forkAt, fork, crossAt } = web, safe = Timetable.safe;
+    const { length, speed, lanes, moves, slotOf, from, to, lead: curve, ahead, wait, zebra, forkAt, fork, crossAt, callAt } = web, safe = Timetable.safe;
     for (let c = 0; c < n; c++) {
       let e = el[c];
       if (e < 0) continue;
@@ -519,6 +529,10 @@ export class Timetable {
       if (halt[c] < H + 10) {
         const w = safe(halt[c] - LINE - own, vc, 0, BRAKE);
         if (w < u) (u = w), (why = 1);
+      }
+      if (e < lanes && callAt[e + 1] > callAt[e] && this.calls[this.type[c]]) {
+        const x = this.call(c, e);
+        if (x < u) (u = x), (why = 1);
       }
       // (who turns stands before the stripes until the people are over; they may begin on the lane he comes to)
       if (walkers) {
@@ -620,6 +634,25 @@ export class Timetable {
     }
   }
 
+  /** How fast a bus may be for the next stop beside its lane: it halts there, its doors open for a while, and it goes on. */
+  private call(c: number, e: number) {
+    const { web, s, v, called, boards } = this;
+    for (let i = web.callAt[e]; i < web.callAt[e + 1]; i++) {
+      const d = web.calls[i] - s[c], vc = v[c];
+      if (d < -0.6 || called[c] === i) continue;
+      // (nobody waits there whom it would have to brake hard for)
+      if (vc * vc > 2 * HARD * Math.max(0.1, d)) (called[c] = i), (boards[c] = 0);
+      else if (d < 1.5 && vc < 0.2 && ++boards[c] > this.calls[this.type[c]] + MORE * roll(this.seed ^ 0x3b5, c, i)) (called[c] = i), (boards[c] = 0);
+      else return Timetable.safe(d, vc, 0, SOFT);
+    }
+    return 1e9;
+  }
+  /** Whether a bus comes to a stop beside the lane at the kerb while it can still get over there. */
+  private due(c: number, lane: number, rest: number) {
+    const { callAt, calls } = this.web, s = this.s[c];
+    for (let i = callAt[lane]; i < callAt[lane + 1]; i++) if (calls[i] > s + 40 && calls[i] < s + rest) return true;
+    return false;
+  }
   /** Whether somebody ahead of it on its lane waits there without leave to go on. */
   private behind(c: number, e: number) {
     const { fore, granted, guest, guestNext, s, el } = this, a = fore[c];
@@ -948,7 +981,8 @@ export class Timetable {
           return can(w) && !ends[r.first + k] && (m2 < 0 || can2(moves.way[m2 * SLOTS + slotOf[to[w]]]));
         };
         if (!good(slot)) dir = good(slot - 1) ? -1 : good(slot + 1) ? 1 : 0;
-        else if (((t >> 1) + c) % 6 === 0) {
+        else if (slot && this.calls[this.type[c]] && good(slot - 1) && this.due(c, r.first, rest)) dir = -1;
+        else if (((t >> 1) + c) % 6 === 0 && !this.calls[this.type[c]]) {
           // the queue beside it is shorter
           const gap = (lane: number) => {
             let q = last[lane];

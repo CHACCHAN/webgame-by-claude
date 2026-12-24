@@ -103,6 +103,9 @@ export interface Web {
   holds: { at: Float64Array; kind: Uint8Array; light: Int32Array };
   /** of a lane: how far into it the crosswalk at its beginning reaches (m), on which nobody comes to a halt */
   stripes: Float64Array;
+  /** of a lane: where the front of a bus that calls at a stop beside it comes to rest [first, last) in `calls` (m along it) */
+  callAt: Int32Array;
+  calls: Float64Array;
   /** of a way: the lanes it joins, the move it belongs to, its corners [first, last) in `way` */
   from: Int32Array;
   to: Int32Array;
@@ -235,6 +238,8 @@ export interface WebOptions {
   rails?: ArrayLike<number>[];
   /** the level crossings that shut for their trains, and where they lie: the streets are cut there already (`crossings.ts`, `cut`) */
   crossings?: readonly Bed[];
+  /** the poles of the bus stops: x, z, x, z … (dm) */
+  stops?: readonly number[];
   /** people walk in this town: whoever turns off at a signal lets those over who set out with him */
   walkers?: boolean;
 }
@@ -505,7 +510,7 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
   // ---- arrays
   const n = lanes + ways.length, fresh = () => new Float64Array(n), W: Web = {
     runs, lanes, n, length: fresh(), speed: fresh(), runOf: new Int32Array(lanes), slotOf: new Int32Array(lanes),
-    holdAt: new Int32Array(lanes + 1), holds: { at: new Float64Array(0), kind: new Uint8Array(0), light: new Int32Array(0) }, stripes: new Float64Array(lanes),
+    holdAt: new Int32Array(lanes + 1), holds: { at: new Float64Array(0), kind: new Uint8Array(0), light: new Int32Array(0) }, stripes: new Float64Array(lanes), callAt: new Int32Array(lanes + 1), calls: new Float64Array(0),
     from: new Int32Array(n).fill(-1), to: new Int32Array(n).fill(-1), moveOf: new Int32Array(n).fill(-1),
     way: { at: new Int32Array(n + 1), x: new Float64Array(0), z: new Float64Array(0), s: new Float64Array(0) },
     lead: fresh(), aside: fresh(), tight: fresh(), light: new Int32Array(n), ahead: fresh(), rails: new Int32Array(n), zebra: fresh(), crowd: fresh(), wait: fresh().fill(-1),
@@ -546,6 +551,7 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
   }
   W.holdAt[lanes] = hAt.length;
   W.holds = { at: Float64Array.from(hAt), kind: Uint8Array.from(hKind), light: Int32Array.from(hLight) };
+  if (opts.stops) calls(W, opts.stops, streets, courses);
   W.inlets = [true, false].map((ground) => Int32Array.from(runs.filter((r) => (r.cls !== ROAD.motorway) === ground && isBorder[r.id][0] && !fed[r.id]).map((r) => r.id)));
   // moves
   const mTo: number[] = [], mTurn: number[] = [], mWeight: number[] = [], mWay: number[] = [], number = new Map<Move, number>();
@@ -630,6 +636,34 @@ function zebras(streets: Street[], drives: boolean[], courses: Course[]) {
     }
     return out;
   });
+}
+
+/** m: how far from the middle of the lane beside it a stop's pole is looked for (from, to); how long the bus is that calls there; how far before a stop line and beyond the pole its front stands; two stops nearer to each other than this are one */
+const POLE = [0.9, 8], BUS = 13, SHY = 4, NOSE = 1.5, APART = 40;
+/** Finds the lane beside each bus stop, on whose left it stands, and where a bus halts on it. */
+function calls(W: Web, stops: readonly number[], streets: Street[], courses: Course[]) {
+  const CELL = 40, cells = new Map<number, number[]>(), n = stops.length / 2, best = new Float64Array(n).fill(1e9), lane = new Int32Array(n).fill(-1), at = new Float64Array(n), cell = (i: number, j: number) => (i + 512) * 1024 + j + 512;
+  for (let k = 0; k < n; k++) push(cells, cell(Math.floor(stops[2 * k] / 10 / CELL), Math.floor(stops[2 * k + 1] / 10 / CELL)), k);
+  for (const r of W.runs) if (r.cls >= ROAD.street && r.cls <= ROAD.primary && r.length > BUS + r.line + SHY + 4) for (const p of r.pieces) {
+    const c = courses[p.street], d = p.back ? -1 : 1;
+    if (streets[p.street].level !== 0) continue;
+    for (let u = 1; u < c.x.length; u++) {
+      const ax = c.x[u - 1], az = c.z[u - 1], m = c.s[u] - c.s[u - 1] || 1, dx = (c.x[u] - ax) / m, dz = (c.z[u] - az) / m;
+      for (let i = Math.floor((Math.min(ax, c.x[u]) - 12) / CELL); i <= Math.floor((Math.max(ax, c.x[u]) + 12) / CELL); i++) for (let j = Math.floor((Math.min(az, c.z[u]) - 12) / CELL); j <= Math.floor((Math.max(az, c.z[u]) + 12) / CELL); j++) for (const k of cells.get(cell(i, j)) ?? []) {
+        const px = stops[2 * k] / 10 - ax, pz = stops[2 * k + 1] / 10 - az, f = px * dx + pz * dz, off = r.o0[0] - (pz * dx - px * dz) * d, s = p.at - p.skip + (p.back ? c.length - c.s[u - 1] - f : c.s[u - 1] + f);
+        if (f < 0 || f > m || off < POLE[0] || off > POLE[1] || off >= best[k] || s < 2 || s > r.length) continue;
+        (best[k] = off), (lane[k] = r.first), (at[k] = Math.min(r.length - r.line - SHY, Math.max(BUS, s + NOSE)));
+      }
+    }
+  }
+  const by = new Map<number, number[]>(), out: number[] = [];
+  lane.forEach((l, k) => l >= 0 && push(by, l, at[k]));
+  for (let l = 0; l < W.lanes; l++) {
+    W.callAt[l] = out.length;
+    let last = -1e9;
+    for (const s of (by.get(l) ?? []).sort((a, b) => a - b)) if (s - last >= APART) out.push((last = s));
+  }
+  (W.callAt[W.lanes] = out.length), (W.calls = Float64Array.from(out));
 }
 
 /** the streets on the ground that lie across a railway */

@@ -129,6 +129,38 @@ describe('the timetable', () => {
   });
 });
 
+describe('buses', () => {
+  // poles on the left of either direction, in the middle of every block of the bigger streets (rows 1, 3, 5: 3.6 and 7.5 m from the middle to the kerb)
+  const poles = [1, 3, 5].flatMap((j) => Array.from({ length: 6 }, (_, i) => [-1, 1].flatMap((k) => [1200 * i + 600, 1200 * j + (i === 3 || i === 4 ? 60 : 0) + k * (j === 3 ? 83 : 44)])).flat()), served = weave(roads, { stops: poles }), kinds = fleetOf(TOWN), BUS = TOWN.findIndex((k) => k.id === 'bus');
+  it('call at the stops on their left, for as long as people need, and hold nobody up in a junction', () => {
+    expect(served.calls.length).toBe(poles.length / 2 - 1); // (one way leads into the corner between two one-way streets and nowhere from there: nobody drives it)
+    for (let l = 0; l < served.lanes; l++) for (let k = served.callAt[l]; k < served.callAt[l + 1]; k++) expect(served.slotOf[l]).toBe(0), expect(served.calls[k]).toBeGreaterThan(40), expect(served.calls[k]).toBeLessThan(75);
+    // (many buses, so that there is something to see)
+    const T = new Timetable(served, roads.controllers, { ...kinds, share: kinds.share.map((s, k) => (k === BUS ? 60 : s)) }, 7, E) as unknown as Inside, at = new Map<number, number>(), calls: number[] = [];
+    let overlap = 0;
+    for (let i = 0; i < 1350; i++) {
+      T.step();
+      for (let c = 0; c < T.n; c++) {
+        const e = T.el[c];
+        if (e < 0 || T.type[c] !== BUS) continue;
+        let here = false;
+        if (e < served.lanes && T.v[c] < 0.2) for (let k = served.callAt[e]; k < served.callAt[e + 1]; k++) here ||= Math.abs(served.calls[k] - T.s[c]) < 1.6;
+        if (here) at.set(c, (at.get(c) ?? 0) + 1), expect(T.s[c] - T.len[c]).toBeGreaterThan(0);
+        else if (at.has(c)) calls.push(at.get(c)!), at.delete(c);
+      }
+      for (let e = 0; e < served.n; e++) for (let q = T.last[e]; q >= 0 && T.fore[q] >= 0; q = T.fore[q]) if (T.s[T.fore[q]] - T.len[T.fore[q]] < T.s[q]) overlap++;
+    }
+    expect(overlap).toBe(0);
+    expect(calls.length).toBeGreaterThan(50);
+    expect(calls.filter((s) => s >= 15 && s <= 26).length / calls.length).toBeGreaterThan(0.9);
+  });
+  it('are the only ones: a town without them drives as if there were no stops', () => {
+    const a = new Timetable(served, roads.controllers, fleet, 7, E), b = new Timetable(web, roads.controllers, fleet, 7, E);
+    for (let i = 0; i < 500; i++) a.step(), b.step();
+    expect(Array.from(a.s)).toEqual(Array.from(b.s)), expect(Array.from(a.el)).toEqual(Array.from(b.el));
+  });
+});
+
 describe('whoever turns off at a signal', () => {
   const walked = weave(roads, { walkers: true }), over = Array.from({ length: walked.n }, (_, w) => w).filter((w) => walked.crowd[w] > 0);
   /** those who come to the crosswalks behind a turn, how many while the people are on them, how long they stood before them then, and how long somebody who had leave to go on stood in the junction when the others' green came */
