@@ -336,6 +336,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   Wires go into `StreetOut.wires` (`Wires.line`: ribbons by `render/wireMaterial.ts`), never as solid bars: over the sky
   those are dashes wherever frames are not gathered over time. What lies millimetres before another face fights with it
   from 130 m on: `facadeMaterial` moves the boards' pictures towards the eye; do the same for a new kind of such faces.
+  Over the ground floor hang the shops' own signs only (`frontSigns` starts a storey higher; `cityLots.test.ts` finds one
+  before another). A yard steeper than 23° is drawn as a planted bank, from 41° as stone (`surfaces.ts` `BANK`).
   Bridges, viaducts, cuts and tunnels are grounds of their own over and under the land (`floors.ts`, `structures.ts`): what
   stands or drives asks `CityPhysics.surface(x, z, from)` (the highest surface not over `from`), never the land's height
   alone. What is worked out anew while driving is made beside what is shown, a little a frame, and changed over when it is
