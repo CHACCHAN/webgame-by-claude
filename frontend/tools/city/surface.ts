@@ -165,7 +165,7 @@ log(`${(bridged / 4).toFixed(0)} m² of bridges`);
   // (and the way down to it is one, whatever the survey shows of its mouth)
   for (const id of ramps) for (const p of samples(net.edges[id].line, 1)) for (let o = -3.4; o <= 3.4; o += 0.4) {
     const k = Math.floor((p.z + p.dx * o - AREA.z0) / CELL) * nx + Math.floor((p.x - p.dz * o - AREA.x0) / CELL);
-    if (out[k] === S.pavement || out[k] === S.island) out[k] = S.road;
+    if (!deck[k] && out[k] !== S.water) out[k] = S.road;
   }
   log(`${(wrong.size / 4).toFixed(0)} m² over tunnels that are no street`);
 }

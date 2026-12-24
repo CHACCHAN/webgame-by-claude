@@ -107,36 +107,41 @@ function ride(w: World, s: Street, id: number, off: number, faults: Fault[]): nu
     return (s.y[i] + (s.y[i + 1] - s.y[i]) * (f - i)) / 100;
   };
   const say = (what: string, p: { x: number; z: number }, y: number, by: number, text = '') => faults.push({ what, x: p.x, z: p.z, y, by, s: id, level: s.level, off, text });
-  let y: number | null = null, last: (typeof P)[number] | null = null, gone = 0;
-  for (const p of P) {
-    if (!w.round(p.x, p.z)) {
-      (y = null), (last = null);
-      continue;
-    }
-    gone += 0.5;
-    const t = told(p.s), now = w.physics.surface(p.x, p.z, (t !== null ? t + 0.4 : y ?? w.physics.heightAt(p.x, p.z) ?? 0) + 0.6);
-    if (now === null) {
-      say('hole', p, y ?? t ?? 0, 0);
-      (y = null), (last = null);
-      continue;
-    }
-    if (t !== null && Math.abs(now - t) > 0.6 && !off) say('off', p, now, now - t, `the network says ${t.toFixed(1)}`);
-    if (y !== null && last && Math.hypot(p.x - last.x, p.z - last.z) < 1.2) {
-      if (Math.abs(now - y) > 0.24) say('step', p, now, now - y);
-      const seen = new Set<string>(), mx = (p.x + last.x) / 2, mz = (p.z + last.z) / 2;
-      for (const [a, b] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) for (const { t: T, k } of w.walls.get(World.cell(mx + a, mz + b)) ?? []) {
-        const q = T.data.stops;
-        if (seen.has(`${T.key}/${k}`)) continue;
-        seen.add(`${T.key}/${k}`);
-        if (q[k + 5] < now + 0.2 || q[k + 4] > now + 1.4 || !cross(last.x, last.z, p.x, p.z, T.x + q[k], T.z + q[k + 1], T.x + q[k + 2], T.z + q[k + 3])) continue;
-        say('wall', p, now, 0, `${q[k + 4].toFixed(1)}…${q[k + 5].toFixed(1)}`);
+  let gone = 0;
+  // (a street on the ground from its middle to both ends: it may begin under the bridge it leads up to)
+  const mid = s.level ? 0 : P.length >> 1;
+  for (const way of mid ? [P.slice(mid), P.slice(0, mid + 1).reverse()] : [P]) {
+    let y: number | null = null, last: (typeof P)[number] | null = null;
+    for (const p of way) {
+      if (!w.round(p.x, p.z)) {
+        (y = null), (last = null);
+        continue;
       }
-      for (const { t: T, k } of w.posts.get(World.cell(mx, mz)) ?? []) {
-        const q = T.data.posts, foot = T.data.feet[k / 4], d = Math.hypot(T.x + q[k] - p.x, T.z + q[k + 1] - p.z);
-        if (d < q[k + 2] + 0.8 && foot < now + 1.4 && foot + q[k + 3] > now + 0.2) say('post', p, now, d, `r ${q[k + 2].toFixed(2)}`);
+      gone += 0.5;
+      const t = told(p.s), now = w.physics.surface(p.x, p.z, (t !== null ? t + 0.4 : y ?? w.physics.heightAt(p.x, p.z) ?? 0) + 0.6);
+      if (now === null) {
+        say('hole', p, y ?? t ?? 0, 0);
+        (y = null), (last = null);
+        continue;
       }
+      if (t !== null && Math.abs(now - t) > 0.6 && !off) say('off', p, now, now - t, `the network says ${t.toFixed(1)}`);
+      if (y !== null && last && Math.hypot(p.x - last.x, p.z - last.z) < 1.2) {
+        if (Math.abs(now - y) > 0.24) say('step', p, now, now - y);
+        const seen = new Set<string>(), mx = (p.x + last.x) / 2, mz = (p.z + last.z) / 2;
+        for (const [a, b] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) for (const { t: T, k } of w.walls.get(World.cell(mx + a, mz + b)) ?? []) {
+          const q = T.data.stops;
+          if (seen.has(`${T.key}/${k}`)) continue;
+          seen.add(`${T.key}/${k}`);
+          if (q[k + 5] < now + 0.2 || q[k + 4] > now + 1.4 || !cross(last.x, last.z, p.x, p.z, T.x + q[k], T.z + q[k + 1], T.x + q[k + 2], T.z + q[k + 3])) continue;
+          say('wall', p, now, 0, `${q[k + 4].toFixed(1)}…${q[k + 5].toFixed(1)}`);
+        }
+        for (const { t: T, k } of w.posts.get(World.cell(mx, mz)) ?? []) {
+          const q = T.data.posts, foot = T.data.feet[k / 4], d = Math.hypot(T.x + q[k] - p.x, T.z + q[k + 1] - p.z);
+          if (d < q[k + 2] + 0.8 && foot < now + 1.4 && foot + q[k + 3] > now + 0.2) say('post', p, now, d, `r ${q[k + 2].toFixed(2)}`);
+        }
+      }
+      (y = now), (last = p);
     }
-    (y = now), (last = p);
   }
   return gone;
 }

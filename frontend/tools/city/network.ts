@@ -48,12 +48,12 @@ const CLASS: Record<string, RoadClass> = {
   living_street: 'street', road: 'street', service: 'lane', pedestrian: 'walk',
 };
 /**
- * Ways the map calls tunnels that only pass under a bridge or the railway: they are streets on the ground here, open to
- * the sky on both sides (ふれあい通り under the terrace of the metropolitan government, 新目白通り under the Seibu line).
+ * Ways the map calls tunnels that only pass under a bridge or a terrace: they are streets on the ground here, open to
+ * the sky on both sides (ふれあい通り under the terrace of the metropolitan government).
  */
-const ON_THE_GROUND = new Set([60719573, 60719576, 101995426, 190617336]);
-/** the underpasses that can be driven: 新宿御苑トンネル and 諏訪通りトンネル; every other way under ground is closed */
-export const UNDERPASS = new Set([24053389, 59339165, 1044092714, 1225125326]);
+const ON_THE_GROUND = new Set([60719573, 60719576]);
+/** the underpasses that can be driven: 新宿御苑トンネル, 諏訪通りトンネル, 新目白通り under 山手通り; every other way under ground is closed */
+export const UNDERPASS = new Set([24053389, 59339165, 1044092714, 1225125326, 101995426, 190617336]);
 /** the expressway's four short tunnels between 千駄ヶ谷 and 赤坂見附, both ways: driven through too */
 export const TUBES = new Set([165913317, 165913327, 165913329, 24636426, 816254801, 816254800, 372483363, 372483362, 23594607]);
 /** the Yamanote's four tracks under 目白通り and its station: a street's bridge over a cutting */
@@ -63,7 +63,7 @@ const PASSAGES = new Set([98726946, 169674703, 169674711]);
 /** … and how high the first of them is (m) */
 const LOW: Record<number, number> = { 98726946: 2.8 };
 /** a street on a bank that the map calls a bridge from end to end, though its other carriageway lies on the ground: it is one from here to there (x, z, x, z) */
-const BANKS: Record<number, [number, number, number, number]> = { 154125435: [135.6, 250, 148.6, 250] };
+const BANKS: Record<number, [number, number, number, number]> = { 154125435: [142, 251, 157.5, 251] };
 /** a drive on the upper level of 都庁通り that the map draws without its bridge */
 const ON_THE_DECK = new Map([[384908616, 1]]);
 /** a yard's way on a deck inside 新宿駅: nothing drives there */

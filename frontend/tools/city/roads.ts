@@ -42,6 +42,24 @@ const fast = new Map<number, [number, number]>();
     });
     fast.set(s.edge, [Math.min(6, wide[0]), Math.min(6, wide[1])]);
   }
+  // on the ground: as far as the road goes, or half-way to the carriageway of the other direction
+  const ground = edges.filter((e) => e.cls === 'motorway' && e.level === 0).map((e) => ({ e, at: samples(e.line, 2) }));
+  for (const { e, at } of ground) {
+    const others = ground.filter((o) => o.e !== e).flatMap((o) => o.at), wide = [6, 6];
+    for (const p of at) {
+      if (Math.min(p.s, e.length - p.s) < Math.min(8, e.length / 3)) continue;
+      const near = others.filter((o) => Math.abs(o.x - p.x) < 14 && Math.abs(o.z - p.z) < 14 && o.dx * p.dx + o.dz * p.dz < -0.5);
+      ([-1, 1] as const).forEach((side, q) => {
+        let o = 0.5;
+        for (; o < 6.3; o += 0.25) {
+          const x = p.x - p.dz * side * o, z = p.z + p.dx * side * o, k = cellOf(x, z);
+          if (k < 0 || c.surface[k] !== 0 || near.some((n) => Math.hypot(n.x - x, n.z - z) < o)) break;
+        }
+        wide[q] = Math.min(wide[q], o - 0.55);
+      });
+    }
+    fast.set(e.id, [Math.max(1.2, wide[0]), Math.max(1.2, wide[1])]);
+  }
 }
 /** where the open street begins at one of its ends when none was seen on the ground: at the edge of the streets it meets */
 const mouth = (e: Edge, end: number) => Math.max(0, ...junctions[c.joint.get(end)!].edges.map((i) => (i === e.id || !courses[i] || courses[i]!.bare ? 0 : Math.max(courses[i]!.wl, courses[i]!.wr))));
