@@ -16,7 +16,7 @@ from skinkit import ARCH, DOOR, FINE, GAP, HEM, REST, cut, over, parted, rear_li
 
 SH, LO, HO = S.SHELL, S.LOWER, S.HOUSE
 
-MOUTH_RIM, SLOT = raw(0.0100, 0.0200), raw(0.0040, 0.0140)                  # the mouth's round edge; the intake's rim on the flank
+MOUTH_RIM = raw(0.0100, 0.0200)                                            # the mouth's round edge
 BROW, CHIN = raw(0.0045, 0.0160), raw(0.0040, 0.0160)                      # the bonnet's front edge and the bumper's top under it
 
 
@@ -101,19 +101,72 @@ def sill(L):
     return pk.panel(SH, SIDE_LONG, loop, creases=[rows_at((0.2090, 0.2150, 0.2230, 0.2330, 0.2450, 0.2600), S.SILL_END + 0.012, S.JOINT - 0.012, n=60)])
 
 
-# the intake's opening in the cover behind the door: from the door's edge round its rear end and back to the door's lower corner
-SLOT_RIM = [(-0.6765, 0.4715), (-0.7000, 0.4722), (-0.7220, 0.4690), (-0.7430, 0.4590), (-0.7600, 0.4390), (-0.7690, 0.4150), (-0.7705, 0.3950), (-0.7665, 0.3700), (-0.7530, 0.3440), (-0.7300, 0.3240), (-0.7050, 0.3130),
-            (-0.6700, 0.3060), (-0.6200, 0.3025), (-0.5850, 0.3012), (-0.5600, 0.3008)]
+# the end of the door's hollow in the cover behind the door: its rim, from the dish that comes through under the door's edge round the
+# crisp rear end, and the black hole in it (side view, z, y)
+SCOOP = [(-0.7000, 0.4722), (-0.7220, 0.4690), (-0.7430, 0.4590), (-0.7600, 0.4390), (-0.7690, 0.4150), (-0.7705, 0.3950), (-0.7665, 0.3700), (-0.7530, 0.3440), (-0.7300, 0.3240), (-0.7050, 0.3130),
+         (-0.7010, 0.3350), (-0.6990, 0.3650), (-0.6980, 0.4000), (-0.6980, 0.4400)]
+SCOOP_HOLE = [(-0.7390, 0.4470), (-0.7520, 0.4420), (-0.7630, 0.4270), (-0.7680, 0.4080), (-0.7685, 0.3930), (-0.7645, 0.3730), (-0.7560, 0.3560), (-0.7440, 0.3465), (-0.7340, 0.3560), (-0.7280, 0.3750), (-0.7260, 0.3960),
+              (-0.7275, 0.4200), (-0.7320, 0.4380)]
 FLAT = sk.Body(lambda x, y, z: sk.smax(S.side(x, y, z), (y - S.deck(x, z)) * 0.95, S.SHOULDER(z)))      # the flank without the door's hollow
 
 
+def reach(pts, c, n):
+    """how far a closed outline lies from c, at n bearings"""
+    a = np.arange(n) * 2 * np.pi / n
+    q = sk.Poly(sk.resample(sk.through(pts, step=0.004, closed=True), 0.004, closed=True))
+    lo, hi = np.zeros(n), np.full(n, 0.3)
+    for _ in range(30):
+        m = 0.5 * (lo + hi)
+        ins = q.sd(c[0] + np.cos(a) * m, c[1] + np.sin(a) * m, 0.3) < 0
+        lo, hi = np.where(ins, m, lo), np.where(ins, hi, m)
+    return np.convolve(np.concatenate([lo[-2:], lo, lo[:2]]), np.array([1, 2, 3, 2, 1]) / 9.0, 'valid')
+
+
+def skin(P, edge):
+    """the normals of rings of points (ring 0 lies under the panel's edge, 1 on it: they take `edge`, the panel's)"""
+    N = unit(np.cross(np.gradient(P, axis=0), np.roll(P, -1, 1) - np.roll(P, 1, 1)))
+    N = N * np.where((N * edge[None]).sum(-1).mean(1) < 0, -1.0, 1.0)[:, None, None]
+    N[0] = N[1] = edge
+    return P, N
+
+
+def scoop(n=80):
+    """rings of points from 3 mm outside the rim to the black hole: the dish runs on from the door, the rear end is a crisp edge with a steep wall"""
+    c = np.array([-0.7420, 0.3960])
+    a = np.arange(n) * 2 * np.pi / n
+    d = np.stack([np.cos(a), np.sin(a)], 1)
+    R, r = reach(SCOOP, c, n), reach(SCOOP_HOLE, c, n)
+    W = np.maximum(R - r, 0.0012)
+    w = sk.ramp(-0.7060, -0.7440, c[0] + d[:, 0] * R)                       # 1 where the edge is crisp
+    e = np.minimum(0.0045, 0.8 * W)
+    x0 = FLAT.seen(c[0] + d[:, 0] * R, c[1] + d[:, 1] * R, 'x', 1, far=1.3)[:, 0]
+    out = []
+    for i in range(-1, 11):
+        t = max(i, 0) / 10
+        if i <= 5:
+            phi = np.radians((0, 0, 16, 32, 48, 64, 80)[i + 1])
+            lc, h = e * np.sin(phi), 0.0045 * (1 - np.cos(phi))
+        else:
+            k = (i - 5) / 5
+            lc, h = e + (W - e) * k, 0.0038 + (0.052 - 0.0038) * k
+        q = c + d * (R - (w * lc + (1 - w) * t * W) + (0.0030 if i < 0 else 0.0))[:, None]
+        p = SH.seen(q[:, 0], q[:, 1], 'x', 1, far=1.3)
+        if i < 0:
+            p = p - SH.normal(p) * 0.0004
+        else:
+            p[:, 0] = (1 - w) * p[:, 0] + w * (x0 - h)
+        out.append(p)
+    P = np.array(out)
+    return skin(P, SH.normal(P[1]))
+
+
 def cover(L):
-    """the cover between sill, door and rear arch with the intake cut out along the end of the door's hollow"""
-    rim = side_line(SLOT_RIM, FLAT)
+    """the cover between sill, door and rear arch: the door's hollow runs on in it to the intake"""
     d = cut(L['door'], None, -0.46, 2)
-    lo, up = d[:K.nearest(d, (None, 0.3010, -0.5570)) + 1], d[K.nearest(d, (None, 0.4715, -0.6765)):K.nearest(d, (None, 0.5450, -0.7000))]
-    loop = sk.chain((lo[::-1], DOOR), (L['sill_end'], FINE), (cut(L['sill_low'], hi=S.SILL_END + 0.02, axis=2), HEM), (L['arch_r'], ARCH), (L['quarter_joint'][::-1], FINE), (up[::-1], DOOR), (rim, SLOT))
-    return pk.panel(FLAT, SIDE_CHART, loop, creases=[rows_at((0.2090, 0.2150, 0.2230, 0.2330, 0.2450, 0.2600), S.SILL_END - 0.012, -0.880, FLAT, 40)])
+    d = d[:K.nearest(d, (None, 0.5290, -0.6950)) + 4]
+    loop = sk.chain((d[::-1], DOOR), (L['sill_end'], FINE), (cut(L['sill_low'], hi=S.SILL_END + 0.02, axis=2), HEM), (L['arch_r'], ARCH), (L['quarter_joint'][::-1], FINE))
+    P, _ = scoop()
+    return pk.panel(SH, SIDE_CHART, loop, [fk.loop_of(P[1], CUT)], creases=[rows_at((0.2090, 0.2150, 0.2230, 0.2330, 0.2450, 0.2600), S.SILL_END - 0.012, -0.880, SH, 40)], lmin=0.004)
 
 
 def quarter(L, holes=()):
@@ -150,15 +203,7 @@ def funnel(n=96):
     a = np.arange(n) * 2 * np.pi / n
     d = np.stack([np.cos(a), np.sin(a)], 1)
 
-    def reach(pts):
-        q = sk.Poly(sk.resample(sk.through(pts, step=0.004, closed=True), 0.005, closed=True))
-        lo, hi = np.zeros(n), np.full(n, 0.3)
-        for _ in range(30):
-            m = 0.5 * (lo + hi)
-            ins = q.sd(c[0] + d[:, 0] * m, c[1] + d[:, 1] * m, 0.3) < 0
-            lo, hi = np.where(ins, m, lo), np.where(ins, hi, m)
-        return np.convolve(np.concatenate([lo[-2:], lo, lo[:2]]), np.array([1, 2, 3, 2, 1]) / 9.0, 'valid')
-    R, r = reach(S.DUCT), reach(S.THROAT)
+    R, r = reach(S.DUCT, c, n), reach(S.THROAT, c, n)
     deg = np.degrees(a)
     w = 1 - sk.ramp(146, 178, deg) * (1 - sk.ramp(214, 262, deg))            # 1 where the edge is crisp
     deep = 0.056
@@ -180,11 +225,7 @@ def funnel(n=96):
         nn = LO.normal(p)
         rings.append(p - np.array([0, 0, 1.0]) * (h[i] if i >= 0 else 0 * h[0])[:, None] if i >= 0 else p - nn * 0.0004)
     P = np.array(rings)
-    du, dv = np.gradient(P, axis=0), np.roll(P, -1, 1) - np.roll(P, 1, 1)
-    N = unit(np.cross(du, dv))
-    N = N * np.where((N * LO.normal(P[1])[None]).sum(-1).mean(1) < 0, -1.0, 1.0)[:, None, None]
-    N[0] = N[1] = LO.normal(P[1])
-    return P, N
+    return skin(P, LO.normal(P[1]))
 
 
 def front_bumper(L):
@@ -201,13 +242,13 @@ def rear_bumper(L, notch=None):
     if notch is not None:
         q = rear_line(notch, SH, smooth=False)
         low = np.vstack([cut(low, hi=notch[0][0], axis=0)[:-1], q, cut(low, lo=notch[-1][0], axis=0)[1:]])
-    loop = sk.chain((upright(SH, S.HATCH_LOW, float(low[0][1]), -1, 260), CUT), (low, HEM), (L['stern_joint'][::-1], GAP), (L['tail_low'], GAP), (cut(L['hatch_low'], lo=0.0)[::-1], GAP))
-    bear = lambda y, a, b, n=170: sk.level(SH, y, (0.0, -1.45), 180 - a, 180 - b, n)
+    loop = sk.chain((upright(SH, S.HATCH_LOW, float(low[0][1]), -1, 110), CUT), (low, HEM), (L['stern_joint'][::-1], GAP), (L['tail_low'], GAP), (cut(L['hatch_low'], lo=0.0)[::-1], GAP))
+    bear = lambda y, a, b, n=64: sk.level(SH, y, (0.0, -1.45), 180 - a, 180 - b, n)
     rows = [[bear(S.HEEL_Y + d, 0, 60) for d in (-0.0190, -0.0110, -0.0055, -0.0015, 0.0025, 0.0075, 0.0150)]]
-    xs = np.linspace(0.0, 0.60, 140)
+    xs = np.linspace(0.0, 0.60, 44)
     rows += [[SH.seen(xs, S.SHELF_Y(xs) + k * 0.036, 'z', -1, far=2.7) for k in (-0.95, -0.70, -0.45, -0.20, 0.10)]]
-    xr = np.linspace(0.0, 0.372, 90)
-    rows += [[SH.seen(xr, np.full(90, y), 'z', -1, far=2.7) for y in (0.4850, 0.4895, 0.4930, 0.4965, 0.5000, 0.5045, 0.5110)]]
+    xr = np.linspace(0.0, 0.372, 34)
+    rows += [[SH.seen(xr, np.full(34, y), 'z', -1, far=2.7) for y in (0.4850, 0.4895, 0.4930, 0.4965, 0.5000, 0.5045, 0.5110)]]
     return pk.panel(SH, STERN_CHART, loop, creases=rows, lmin=0.004)
 
 

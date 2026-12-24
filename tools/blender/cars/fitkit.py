@@ -548,10 +548,10 @@ class Housing:
 def add_housing(soup, h, lip=0.0075, sunk_=0.0100, mirror='mirror_chrome', frame='satin_black', opening=None, **k):
     """
     The dome cut along its outline, its lip turned in, the black frame and the glass `sunk_` behind it. opening: the glass'
-    opening (w, y) where the back is more than a rim (a housing that runs on to its arm)
+    opening (w, y) where the back is more than a rim (a housing that runs on to its arm); chart, holes, …: `panel`'s for the dome
     """
     c = h.mid
-    G = sk.Globe(h.world(c[0], c[1], 0.012), 1, 0.13)
+    G = k.pop('chart', None) or sk.Globe(h.world(c[0], c[1], 0.012), 1, 0.13)
     k = {'h': 0.040, 'tol': 0.0003, 'bend': 2.2, 'turn': 20.0, 'lmin': 0.004, **k}
     line = pk.snap(h.body, sk.resample(h.outline, 0.004, closed=True))
     rows = []

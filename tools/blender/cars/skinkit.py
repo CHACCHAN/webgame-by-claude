@@ -122,6 +122,38 @@ def box(soup, mat, c, size, r=0.002, turn=None, **k):
     soup.add(mat, pk.bevel_box(c, size, r, 2, turn), **k)
 
 
+def put(soup, mat, part, group='lamps', both=True, **k):
+    """a part with or without its own texture coordinates, or a panel, into the soup"""
+    part = fk.arrays(part) if isinstance(part, pk.Panel) else part
+    soup.add(mat, part[:3], uv=k.pop('uv', part[3] if len(part) > 3 else None), both=both, group=group, **k)
+
+
+def under(soup, body, q, wide, deep, mat='u_seal', group='under'):
+    """a dark strip well under a wide gap"""
+    q = sk.resample(np.asarray(q, float), 0.03)
+    n = body.normal(q)
+    s = unit(np.cross(n, unit(np.gradient(q, axis=0))))
+    part = (np.concatenate([q + s * wide - n * deep, q - s * wide - n * deep]), np.concatenate([n, n]), pk.grid_tris(2, len(q)))
+    put(soup, mat, fk.facing(part, n.mean(0)), group)
+
+
+def boxed(p, lo, hi, a=0, b=1):
+    """texture coordinates 0 … 1 over a box of two of the frame's axes"""
+    return np.clip(np.stack([(p[:, a] - lo[0]) / (hi[0] - lo[0]), (p[:, b] - lo[1]) / (hi[1] - lo[1])], 1), 0, 1)
+
+
+def meets(body, V):
+    """where the columns of a loft (rows × columns of points) pass through a body: one point for every column that does"""
+    f = body(V.reshape(-1, 3)).reshape(V.shape[:2])
+    out = []
+    for j in range(V.shape[1]):
+        i = np.flatnonzero((f[:-1, j] > 0) != (f[1:, j] > 0))
+        if len(i):
+            i = i[0]
+            out.append(V[i, j] + (V[i + 1, j] - V[i, j]) * f[i, j] / (f[i, j] - f[i + 1, j]))
+    return np.array(out)
+
+
 def split(part):
     """(P, N, T, uv) → the arguments of Soup.add"""
     return part[:3], part[3]
