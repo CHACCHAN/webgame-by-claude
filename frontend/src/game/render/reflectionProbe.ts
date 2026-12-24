@@ -45,8 +45,8 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  * in the frame of the first face that sees it.
  *
  * ## Following
- * `followProbe(place, velocity)` once a frame; a jump of more than `JUMP` metres, `probeCut()` (another course, time of
- * day, a respawn) and the first frame take all six faces at once.
+ * `followProbe(place, velocity)` once a frame; a jump of more than `JUMP` metres over what it drives (a respawn),
+ * `probeCut()` (another course, time of day) and the first frame take all six faces at once.
  */
 
 /**
@@ -56,8 +56,8 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const SIZE = 512, SHOT = 768;
 /** a car up to `NEAR` metres from the cube's middle mirrors the cube, from `FAR` on the worked-out surroundings */
 const NEAR = 14, FAR = 36;
-/** a move (m) between two frames that no car makes: everything is taken anew */
-const JUMP = 9;
+/** a move (m) between two frames over what the car drives in the longest one the game counts (s): everything is taken anew */
+const JUMP = 9, LONGEST = 0.25;
 /** from this speed (m/s) on two faces a frame */
 const FAST = 24;
 /** where the cube's middle is over the ground under the car (m) */
@@ -196,7 +196,8 @@ export function followProbe(at: THREE.Vector3 | null, velocity: THREE.Vector3 | 
     following = false;
     return;
   }
-  if (!following || Math.hypot(at.x - place.x, at.y - place.y, at.z - place.z) > JUMP || Math.abs(middle - height) > 0.2) stale = true;
+  // (the cockroach at Mach 1 comes 11 m far in a 30th of a second: six faces in each of its frames made them longer still)
+  if (!following || Math.hypot(at.x - place.x, at.y - place.y, at.z - place.z) > JUMP + speed.length() * LONGEST || Math.abs(middle - height) > 0.2) stale = true;
   following = true;
   place.copy(at);
   height = middle;

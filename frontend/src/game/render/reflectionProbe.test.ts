@@ -28,6 +28,30 @@ describe('the pictures of the surroundings', () => {
     probeCut();
   });
 
+  it('are all taken anew where a car is put elsewhere, not where it only drives fast', () => {
+    const car = new THREE.Vector3(), pace = new THREE.Vector3(0, 0, 30);
+    followProbe(car, pace);
+    expect(t.take()).toBe(6);
+    followProbe(car, pace);
+    expect(t.take()).toBe(2);
+    // (the cockroach at Mach 1 and 30 frames a second: 11 m a frame)
+    pace.z = 340;
+    followProbe(car, pace);
+    t.take();
+    for (let i = 0; i < 5; i++) {
+      car.z += 340 / 30;
+      followProbe(car, pace);
+      expect(t.take()).toBe(2);
+    }
+    // a car at a walking pace, set down 12 m on
+    pace.z = 1;
+    followProbe(car, pace);
+    t.take();
+    car.x += 12;
+    followProbe(car, pace);
+    expect(t.take()).toBe(6);
+  });
+
   it('leave the shadow maps and the matrices as they were even if drawing one throws', () => {
     t.key.shadow.needsUpdate = true;
     followProbe(new THREE.Vector3());
