@@ -34,12 +34,16 @@ const REACH = [10, 26, 62, 160], OVER = [1, 2.2, 5, 10];
 /** people a level can hold; who does not find room is drawn a level coarser */
 const MOST = [24, 130, 320, 640];
 /** m: who throws a shadow into the maps, who stands in the dark of his feet; so many of them at most */
-const CASTS = 45, SHADES = 70, CASTERS = 200, UNDER = 320, UMBRELLAS = 420;
+const CASTS = 38, SHADES = 70, TRACES = 32, CASTERS = 120, UNDER = 320, UMBRELLAS = 420;
+/** m a shadow reaches from who throws it: outside the picture by more than that nobody is asked for his */
+const THROWN = 4;
 /** numbers a person: his place and the way he faces; look (+ 1024 × the telephone's shape), height, breadth, where the grain begins to show him; the two
  * clips and their phases; the share of the second, what the left arm, the right one and the head do instead (from + 4096 ×
  * to); his place a frame ago; how far the phases went since then, how far the head is turned, where the grain ends */
 const ROOM = 24;
 const RECORD = ['manAt', 'manIs', 'manDo', 'manArms', 'manWas', 'manMore'];
+/** the share of the frame just drawn that the ground gets where feet go by (at least), and the light it takes to say so */
+const TRACE = 0.3, FAINT = 1e-4;
 /** live numbers for a probe: how bright a telephone is and the face over it; how dark it is under the feet */
 export const PEOPLE = { screen: 0.9, face: 0.05, under: 0.62, hollow: 0.65 };
 
@@ -254,7 +258,7 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     const light: N = dot(A.xyz, vec3(0.2126, 0.7152, 0.0722)).toVar();
     const lines = (v: N, period: number, share: number): N => {
       const w: N = px.div(period), t: N = abs(fract(v.div(period)).sub(0.5)).mul(2);
-      return mix(smoothstep(float(1 - share).sub(w), float(1 - share).add(w), t), float(share), smoothstep(0.35, 0.9, w));
+      return mix(smoothstep(float(1 - share).sub(w), float(1 - share).add(w), t), float(share), smoothstep(0.18, 0.42, w));
     };
     const stripes: N = lines(rest.y, 0.042, 0.42).mul(kind(CLOTH.stripes)), check: N = lines(rest.y, 0.07, 0.4).add(lines(round, 0.07, 0.4)).mul(0.5).mul(kind(CLOTH.check)), pin: N = lines(round, 0.016, 0.1).mul(kind(CLOTH.pin));
     const other: N = mix(vec3(0.6, 0.59, 0.56) as N, vec3(0.03, 0.035, 0.05), step(0.2, light));
@@ -286,8 +290,13 @@ function casterMaterial(fig: Figure) {
   return mat;
 }
 
-/** the dark under somebody's feet: x, y, z, how dark */
-function underMaterial() {
+/**
+ * The dark under somebody's feet: x, y, z, how dark. `trace`: the same place, a little wider, for who walks where frames
+ * are gathered over time (`temporalAA.ts`): nothing to be seen, but it says that the ground there changes
+ * (`userData.reactive`). The feet go by so near to it that their distance does not tell, and what they covered a moment
+ * ago would keep scratches of them.
+ */
+function underMaterial(trace: boolean) {
   const mat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   mat.name = 'town-people-ground';
   mat.userData.reactive = 0;
@@ -296,12 +305,15 @@ function underMaterial() {
   const eye: N = cameraPosition.sub(P);
   mat.positionNode = P.add(eye.mul(min(float(0.05).div(max(eye.y, 0.4)), 0.1)));
   const r: N = vary(q).length().div(0.5);
-  mat.colorNode = vec4(vec3(0), smoothstep(1, 0.12, r).mul(vary(spot.w.mul(lightTransmission(P)))).mul(level('under')) as N) as never;
+  if (trace) {
+    (mat.name = 'town-people-trace'), (mat.blending = THREE.AdditiveBlending), (mat.userData.reactive = TRACE / (6 * FAINT));
+    mat.colorNode = vec4(vec3(FAINT), smoothstep(1, 0.7, r).mul(vary(spot.w)) as N) as never;
+  } else mat.colorNode = vec4(vec3(0), smoothstep(1, 0.12, r).mul(vary(spot.w.mul(lightTransmission(P)))).mul(level('under')) as N) as never;
   return mat;
 }
 function underGeometry() {
   const g = new THREE.BufferGeometry(), p: number[] = [];
-  for (let k = 0; k < 8; k++) p.push(Math.sin((k * Math.PI) / 4) * 0.52, Math.cos((k * Math.PI) / 4) * 0.52, 0);
+  for (let k = 0; k < 8; k++) p.push(Math.sin((k * Math.PI) / 4) * 0.54, Math.cos((k * Math.PI) / 4) * 0.54, 0);
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)), g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 7]);
   return g;
 }
@@ -412,6 +424,7 @@ export class PeopleView {
   private readonly levels: Batch[];
   private readonly casters: Batch | null;
   private readonly under: Batch;
+  private readonly traces: Batch | null;
   private readonly umbrellas: Batch;
   private readonly foils: Batch;
   private readonly all: Repertoire;
@@ -419,11 +432,12 @@ export class PeopleView {
   private readonly trash: { dispose(): void }[] = [];
   private readonly triangles: number[];
   private readonly reach: number;
-  private frame = 0;
+  /** how many it has drawn */
+  frame = 0;
   private rain = 0;
 
-  /** `reach`: × the distances of the levels */
-  constructor(files: PeopleFiles, { shadows, reach = 1 }: { shadows: boolean; reach?: number }) {
+  /** `reach`: × the distances of the levels; `gathers`: the picture is gathered over time */
+  constructor(files: PeopleFiles, { shadows, reach = 1, gathers = false }: { shadows: boolean; reach?: number; gathers?: boolean }) {
     this.group.name = 'people';
     this.reach = reach;
     const { figures } = files;
@@ -433,13 +447,14 @@ export class PeopleView {
     this.triangles = figures.levels.map((l) => l.index.length / 3);
     this.levels = shapes.map((g, l) => this.put(new Batch(`people-${l}`, g, body, ROOM, MOST[l], RECORD), DRAW_ORDER.vehicle + 0.06 + 0.01 * l));
     for (const b of this.levels) b.mesh.receiveShadow = shadows;
-    const thin = casterMaterial(fig), feet = underMaterial(), closed = umbrellaMaterial(fig, false), foil = umbrellaMaterial(fig, true);
+    const thin = casterMaterial(fig), feet = underMaterial(false), trace = underMaterial(true), closed = umbrellaMaterial(fig, false), foil = umbrellaMaterial(fig, true);
     this.casters = shadows ? this.put(new Batch('people-shadow', shapes[2], thin, ROOM, CASTERS, RECORD), 0) : null;
     if (this.casters) this.casters.mesh.layers.set(CASTER_LAYER), (this.casters.mesh.castShadow = true);
     this.under = this.put(new Batch('people-ground', underGeometry(), feet, 4, UNDER, ['manFeet']), 2.1);
+    this.traces = gathers ? this.put(new Batch('people-trace', underGeometry(), trace, 4, UNDER, ['manFeet']), 2.11) : null;
     this.umbrellas = this.put(new Batch('people-umbrellas', umbrellaGeometry(true), closed, ROOM, UMBRELLAS, RECORD), DRAW_ORDER.vehicle + 0.1);
     this.foils = this.put(new Batch('people-umbrellas-clear', umbrellaGeometry(false), foil, ROOM, UMBRELLAS, RECORD), 2.6);
-    this.trash.push(fig, cloth, dye, body, thin, feet, closed, foil, ...shapes);
+    this.trash.push(fig, cloth, dye, body, thin, feet, trace, closed, foil, ...shapes);
   }
   private put(b: Batch, order: number) {
     b.mesh.renderOrder = order;
@@ -454,27 +469,31 @@ export class PeopleView {
 
   /** A frame: `now` = the clock everybody shares. */
   update(people: readonly Person[], now: number, dt: number, camera: THREE.Camera | undefined) {
-    const { levels, casters, under, umbrellas, foils, count, reach, rain } = this, prev = this.frame++;
+    const { levels, casters, under, traces, umbrellas, foils, count, reach, rain } = this, prev = this.frame++;
     if (camera) this.frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     for (const b of levels) b.n = 0;
     under.n = umbrellas.n = foils.n = count.drawn = 0;
     if (casters) casters.n = 0;
+    if (traces) traces.n = 0;
     for (const p of people) {
       if (p.there <= 0.01) continue;
       const far = p.far / reach, l = (p.drawn ??= new Drawn(p, this.looks, this.all)) as Drawn, r = l.record, g = l.gait;
-      const seen = far < REACH[3] + OVER[3] && (!camera || (_sphere.center.set(p.x, p.y + 0.95, p.z), (_sphere.radius = 1.25), this.frustum.intersectsSphere(_sphere)));
-      const throws = casters !== null && p.far < CASTS && p.there > 0.5;
+      _sphere.center.set(p.x, p.y + 0.95, p.z);
+      const inside = (reach: number) => !camera || ((_sphere.radius = reach), this.frustum.intersectsSphere(_sphere));
+      const seen = far < REACH[3] + OVER[3] && inside(1.25), throws = casters !== null && p.far < CASTS && p.there > 0.5 && (seen || inside(1.25 + THROWN));
+      if (!seen && !throws) continue;
+      // (what somebody's body does is worked out only while he is seen)
+      if (l.frame !== prev) g.forget();
       g.update(dt, now, rain);
       // ---- where he is, and where he was
       if (l.frame === prev) (r[16] = r[0]), (r[17] = r[1]), (r[18] = r[2]), (r[19] = r[3]);
       (r[0] = p.x), (r[1] = p.y), (r[2] = p.z), (r[3] = p.heading);
       if (l.frame !== prev) (r[16] = r[0]), (r[17] = r[1]), (r[18] = r[2]), (r[19] = r[3]);
       l.frame = this.frame;
-      if (!seen && !throws) continue;
       (r[4] = p.look + (g.phone > 0.5 ? (this.looks[p.look].sex === 'm' ? 1024 : 2048) : 0)), (r[8] = g.a), (r[9] = g.pa), (r[10] = g.b), (r[11] = g.pb), (r[12] = g.mix), (r[13] = g.left), (r[14] = g.right), (r[15] = g.head), (r[20] = g.da), (r[21] = g.db), (r[22] = p.head);
       if (throws) (r[7] = 0), (r[23] = 1), push(casters!, r);
       if (!seen) continue;
-      count.drawn++;
+      count.drawn++, (p.drawnAt = this.frame);
       // ---- which levels: at a boundary both, each with its share of the pixels
       let hi = 1;
       for (let k = 0; k < LEVELS && hi > 0; k++) {
@@ -493,19 +512,19 @@ export class PeopleView {
         if (l.umbrella === 1) push(foils, r);
       }
       if (p.far < SHADES) {
-        const o = under.add();
-        if (o >= 0) (under.data[o] = p.x), (under.data[o + 1] = p.y), (under.data[o + 2] = p.z), (under.data[o + 3] = p.there * Math.min(1, (SHADES - p.far) / 15));
+        spot(under, p, p.there * Math.min(1, (SHADES - p.far) / 15));
+        if (traces && p.far < TRACES && Math.abs(p.speed) > 0.1) spot(traces, p, Math.min(1, (TRACES - p.far) / 8));
       }
     }
     for (const b of levels) b.commit();
-    under.commit(), umbrellas.commit(), foils.commit(), casters?.commit();
+    under.commit(), umbrellas.commit(), foils.commit(), casters?.commit(), traces?.commit();
     count.triangles = 0;
     for (let k = 0; k < LEVELS; k++) (count.levels[k] = levels[k].n), (count.triangles += levels[k].n * this.triangles[k]);
     (count.casters = casters?.n ?? 0), (count.umbrellas = umbrellas.n);
   }
 
   dispose() {
-    for (const b of [...this.levels, this.under, this.umbrellas, this.foils, ...(this.casters ? [this.casters] : [])]) b.mesh.geometry.dispose();
+    for (const b of [...this.levels, this.under, this.umbrellas, this.foils, this.casters, this.traces]) b?.mesh.geometry.dispose();
     for (const t of this.trash) t.dispose();
   }
 }
@@ -513,6 +532,12 @@ export class PeopleView {
 function push(b: Batch, r: Float32Array) {
   const o = b.add();
   if (o >= 0) b.data.set(r, o);
+}
+
+/** a round place under somebody */
+function spot(b: Batch, p: Person, much: number) {
+  const o = b.add(), d = b.data;
+  if (o >= 0) (d[o] = p.x), (d[o + 1] = p.y), (d[o + 2] = p.z), (d[o + 3] = much);
 }
 
 function pictureOf(b: ImageBitmap) {

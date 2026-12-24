@@ -30,8 +30,9 @@ export interface Person {
   there: number;
   /** m to the eye */
   far: number;
-  /** what the view keeps of him */
+  /** what the view keeps of him, and the last of its frames he was in the picture */
   drawn: object | null;
+  drawnAt?: number;
 }
 
 /** a clip and what the arms and the head do in it whatever the clip says (columns; 0 = as the clip) */
@@ -197,6 +198,10 @@ export class Gait {
     (this.left = from.left + 4096 * to.left), (this.right = from.right + 4096 * to.right), (this.head = from.head + 4096 * to.head);
     const reads = this.moves.head.phone;
     this.phone = (from.head === reads ? 1 - mix : 0) + (to.head === reads ? mix : 0);
+  }
+  /** nobody saw him for a while: he does at once what he ought to be doing by now */
+  forget() {
+    (this.mode = -1), (this.next = null), (this.fade = 0);
   }
   private settle(p: Pose) {
     if (p.clip.stride > 0) this.walks = p;

@@ -77,7 +77,6 @@ describe('the people\'s walk', () => {
         down++;
         slid = Math.max(slid, ...on.map(([p, q]) => Math.abs(q[2] - p[2] + c.stride / F)));
       }
-      console.log(sex, name, side, 'low', (low * 1000).toFixed(1), 'mm, down', (down / F).toFixed(2), 'slid', (slid * 1000).toFixed(1), 'mm');
       expect(low).toBeGreaterThan(-0.012);
       expect(down / F).toBeGreaterThan(name === 'run' ? 0.12 : 0.4);
       expect(slid, 'm between two frames').toBeLessThan(name === 'run' ? 0.03 : 0.012);

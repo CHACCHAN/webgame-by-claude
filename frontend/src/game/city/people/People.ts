@@ -57,7 +57,7 @@ export class People {
     worker.postMessage({ type: 'open', base: new URL(files.base, location.href).href, stamp: files.index.stamp } satisfies Ask);
     const made = await loadPeopleFiles(detail < 2);
     if (this.over) return;
-    const view = (this.view = new PeopleView(made, { shadows, reach: REACH[detail] }));
+    const view = (this.view = new PeopleView(made, { shadows, reach: REACH[detail], gathers: detail === 3 }));
     view.dress(this.dressed);
     this.group.add(view.group);
   }

@@ -60,7 +60,7 @@ function draw<T>(list: Bag<T>, r: number): T {
 const even = <T>(list: readonly T[]): Bag<T> => list.map((q) => [q, 1] as const);
 
 // (skin as measured on faces, not as it looks in a well lit photograph)
-const SKIN: Bag<string> = [['#ba9780', 5], ['#c3a18a', 5], ['#b08c74', 4], ['#c9a890', 3], ['#a98268', 2], ['#cfb09b', 1.2], ['#8d6a53', 0.4], ['#6a4a38', 0.4]];
+const SKIN: Bag<string> = [['#c5a38f', 5], ['#ccad99', 5], ['#bb9984', 4], ['#d2b4a0', 3], ['#b28f79', 2], ['#d7bba9', 1.2], ['#97755f', 0.4], ['#735341', 0.4]];
 const HAIR: Bag<string> = [['#1d1917', 7], ['#231d1a', 5], ['#2b221d', 4], ['#372820', 3], ['#46332a', 1.6], ['#5a4334', 0.7], ['#6b5a4c', 0.25]];
 const GREY: Bag<string> = [['#4a4643', 2], ['#6d6965', 2.5], ['#8d8984', 2.5], ['#aaa69f', 1.5], ['#2e2926', 1.5]];
 /** by night in Kabukichō a few have it bleached or tinted */
@@ -113,8 +113,9 @@ export function makeLook(i: number): Look {
   const cut = m
     ? of<string>(old ? [['thin', 4], ['short', 4], ['parted', 2], ['cap', 1.4]] : kind === rider ? [['cap', 1]] : kind === office ? [['short', 4], ['parted', 5], ['messy', 0.6], ['thin', 0.7]] : [['short', 3.4], ['parted', 3], ['messy', 4], ['cap', 1], ['thin', 0.2]])
     : of<string>(old ? [['perm', 4.5], ['bob', 3], ['bun', 1], ['medium', 1]] : kind === office ? [['tied', 3], ['medium', 3.4], ['bob', 2.4], ['long', 2.4], ['bun', 1]] : [['long', 4], ['medium', 3], ['bob', 2.6], ['tied', 1.6], ['bun', 1.2], ['beanie', kind === out ? 0.2 : 0.6], ['perm', 0.4]]);
-  const hat = of(DARK);
-  put('hair', cut, hair, hat, of(DARK), cut === 'cap' || cut === 'beanie' ? 0.62 : 0.45, CLOTH.hair);
+  const hat = of(DARK), covered = cut === 'cap' || cut === 'beanie';
+  // (the second colour is the hat, or the skin between the ends of the hair)
+  put('hair', cut, hair, covered ? hat : skin, of(DARK), covered ? 0.62 : 0.5, CLOTH.hair);
 
   // ---- what is worn above
   const loose = kind !== office && kind !== rider;
@@ -217,6 +218,8 @@ export function makeLook(i: number): Look {
 }
 
 const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+/** what the blackest cloth, leather and hair still send back */
+const BLACK = 0.021;
 
 /**
  * All looks as the shader reads them: a row a look, three RGBA bytes a slot: colour A and the shape's number, colour B
@@ -226,7 +229,7 @@ const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) 
 export function wardrobe(looks: readonly Look[], figures: Figures) {
   const out = new Uint8Array(WORN * looks.length * 4), colour = (hex: string, o: number) => {
     const v = parseInt(hex.slice(1), 16);
-    for (let q = 0; q < 3; q++) out[o + q] = Math.round(255 * Math.sqrt(linear(((v >> (16 - 8 * q)) & 255) / 255)));
+    for (let q = 0; q < 3; q++) out[o + q] = Math.round(255 * Math.sqrt(BLACK + (1 - BLACK) * linear(((v >> (16 - 8 * q)) & 255) / 255)));
   };
   looks.forEach((l, i) => {
     SLOTS.forEach((slot, s) => {

@@ -50,8 +50,8 @@ SPLIT = .615
 SLOTS = ['head', 'hair', 'top', 'hand_l', 'hand_r', 'bottom', 'skirt', 'shoes', 'bag', 'face', 'thing']
 TUBES = {
     'head': Tube('head', [even(4, 0, .16) + FACE[1:], even(3, 0, .16) + FACE[2::2], [0, .16, .35, .55, .8, 1], [0, .2, .5, .8, 1]], [32, 16, 8, 6], power=.58),
-    # (the opening of the face closes at `SPLIT`: a ring just over that and one just under it, else its top is a notch)
-    'hair': Tube('hair', [[-.05, 0, .08, .16, .24, .32, .40, .47, .53, SPLIT - .025, SPLIT + .025, .69, .74, .79, .84, .89, .95, 1], [-.05, 0, .16, .32, .47, SPLIT - .025, SPLIT + .03, .76, .88, 1], [0, .32, SPLIT - .025, SPLIT + .04, 1], [0, .45, SPLIT + .04, 1]], [26, 14, 8, 6], sheet=True),
+    # (the opening of the face closes at `SPLIT`: a ring right over that and one just under it, else its top is a notch)
+    'hair': Tube('hair', [[-.05, 0, .08, .16, .24, .32, .40, .47, .53, SPLIT - .025, SPLIT + .010, .67, .72, .78, .84, .89, .95, 1], [-.05, 0, .16, .32, .47, SPLIT - .025, SPLIT + .010, .74, .87, 1], [0, .32, SPLIT - .025, SPLIT + .04, 1], [0, .45, SPLIT + .04, 1]], [26, 14, 8, 6], sheet=True),
     'tail': Tube('hair', [even(9), even(5), even(3), [0, 1]], [8, 6, 4, 3]),
     'trunk': Tube('top', [trunk_rings(11, 7, True), trunk_rings(6, 4, True), [0, .2, .4, .6, .76, .92, 1], [0, .3, .62, 1]], [30, 16, 10, 6]),
     # (dense over the shoulder; between the 6th and the 7th thirteenth a short sleeve ends)
@@ -258,8 +258,12 @@ class Skin:
         u, v = np.arange(n + 1) / n, np.clip(R, 0, 1)
         at, col = self.row(v), u * r.w - .5
         gap = np.abs(np.gradient(at)) if len(at) > 2 else np.full(len(at), r.h)
+        wide = np.clip(gap * self.tight, .5, 9)
+        if self.cover.name == 'hair':
+            # (over the opening's end the two edges jump together: nothing is smoothed across that)
+            wide = np.minimum(wide, np.maximum(np.abs(at - self.row(SPLIT)) / 2.4, .35))
         # (the places themselves are smoothed, not the rays' lengths: two rows' rays may start at different points)
-        P = gather(r.P, at, np.clip(gap * self.tight, .5, 9), col, r.w / n * self.tight, round_, True)
+        P = gather(r.P, at, wide, col, r.w / n * self.tight, round_, True)
         N = gather(r.N, at, np.clip(gap * .35, .5, 9), col, r.w / n * .35, round_, False)
         if round_:
             # (a ring of few corners is smaller than the round it stands for, and so is a smoothed one)
