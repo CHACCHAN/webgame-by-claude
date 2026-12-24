@@ -140,7 +140,8 @@ export class RoamTown {
     const dx = Math.sin(b.heading), dz = Math.cos(b.heading);
     for (let d = 6; d <= most; d += 6) {
       const on = this.net.nearest(b.x + dx * d, b.z + dz * d, { max: 16, heading: b.heading, only: (s) => drivable(s) && s.level === 0 });
-      if (!on || Math.abs(on.side - this.net.middle(on.street)) > this.net.width(on.street) / 2 - 0.8 || Math.cos(on.heading - b.heading) ** 2 < 0.75) return d - 6;
+      // (beyond the end of a street there is no road, however near its line ends)
+      if (!on || on.off ** 2 - on.side ** 2 > 16 || Math.abs(on.side - this.net.middle(on.street)) > this.net.width(on.street) / 2 - 0.8 || Math.cos(on.heading - b.heading) ** 2 < 0.75) return d - 6;
     }
     return most;
   }
