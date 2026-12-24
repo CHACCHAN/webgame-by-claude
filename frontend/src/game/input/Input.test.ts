@@ -2,20 +2,38 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyInput } from '../vehicle/VehicleSim';
 import { emptyHands, InputManager, noTouch } from './Input';
 
-/** The window as the input manager uses it: what listens to the keys. */
+/** The window as the input manager uses it: what listens to the keys, and which of it before anything on the page. */
 function hands() {
-  const on = new Map<string, (e: unknown) => void>();
-  const input = new InputManager({ addEventListener: (type: string, fn: (e: unknown) => void) => on.set(type, fn), removeEventListener: () => {} } as unknown as Window);
+  const on = new Map<string, { fn: (e: unknown) => void; first: boolean }>();
+  const input = new InputManager({ addEventListener: (type: string, fn: (e: unknown) => void, first: unknown) => on.set(type, { fn, first: first === true }), removeEventListener: () => {} } as unknown as Window);
   const out = emptyInput();
   return {
     input, out,
-    key: (code: string, down = true) => on.get(down ? 'keydown' : 'keyup')!({ code, key: code, preventDefault: () => {} }),
+    /** (`kept`: in a text field that keeps its keys to itself; only who listens first hears of them) */
+    key: (code: string, down = true, kept = false) => {
+      const { fn, first } = on.get(down ? 'keydown' : 'keyup')!;
+      if (first || !kept) fn({ code, key: code, preventDefault: () => {} });
+    },
     run: (seconds: number) => {
       for (let t = 0; t < seconds; t += 1 / 60) input.poll(1 / 60, out);
       return out;
     },
   };
 }
+
+describe('keys', () => {
+  it('one let go of in a text field that has just appeared is let go of', () => {
+    const { run, key } = hands();
+    // (フリーモード chosen with the space bar: the next screen asks for a name)
+    key('Space');
+    expect(run(0.1).handbrake).toBe(true);
+    key('Space', false, true);
+    expect(run(0.1).handbrake).toBe(false);
+    // what is typed there drives nothing
+    key('KeyW', true, true);
+    expect(run(0.5).throttle).toBe(0);
+  });
+});
 
 describe('the touch screen’s pedals and levers', () => {
   it('reach what the finger asks for, exactly, and let go completely', () => {

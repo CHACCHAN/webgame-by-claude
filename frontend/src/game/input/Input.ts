@@ -75,7 +75,8 @@ export class InputManager {
 
   constructor(private target: Window = window) {
     target.addEventListener('keydown', this.onDown);
-    target.addEventListener('keyup', this.onUp);
+    // (before the page: a text field keeps its keys to itself, also the end of a press that began before it was there)
+    target.addEventListener('keyup', this.onUp, true);
     target.addEventListener('blur', this.onBlur);
     target.addEventListener('mousemove', this.onMouseMove);
     target.addEventListener('mousedown', this.onMouseDown);
@@ -85,7 +86,7 @@ export class InputManager {
 
   dispose() {
     this.target.removeEventListener('keydown', this.onDown);
-    this.target.removeEventListener('keyup', this.onUp);
+    this.target.removeEventListener('keyup', this.onUp, true);
     this.target.removeEventListener('blur', this.onBlur);
     this.target.removeEventListener('mousemove', this.onMouseMove);
     this.target.removeEventListener('mousedown', this.onMouseDown);
