@@ -166,10 +166,10 @@ def split(part):
     return part[:3], part[3]
 
 
-def skinned(soup, part, name, both=True, **k):
-    """a painted panel into the soup, with its report"""
+def skinned(soup, part, name, both=True, mat='paint', **k):
+    """a painted panel into the soup, with its report (mat: 'accent' for a two-tone's other colour)"""
     print('PART', name, 'normals over 2 deg off on %.1f %% of the area, 99th percentile %.1f deg' % (part.over * 100, np.percentile(part.off, 99)))
-    soup.add('paint', part, both=both, group=name, **k)
+    soup.add(mat, part, both=both, group=name, **k)
     return part
 
 

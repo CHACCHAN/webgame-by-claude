@@ -13,13 +13,13 @@ import { Tracks, type Marks } from './tracks';
 export const AHEAD = 5;
 /** m: a vehicle is told from here on, and until it is so far away */
 export const NEAR = 600, FAR = 660;
-/** a vehicle's numbers in a second, in this order; `free` = m/s driven there when nothing is in the way, `y` = the height of the bridge or underpass it is on (NaN: on the ground) */
-export const FIELD = { id: 0, type: 1, odo: 2, v: 3, x: 4, z: 5, dx: 6, dz: 7, free: 8, y: 9, flags: 10 } as const;
-export const FIELDS = 11;
+/** a vehicle's numbers in a second, in this order; `free` = m/s driven there when nothing is in the way, `y` = the height of the bridge or underpass it is on (NaN: on the ground), `under` = 1 where that is an underpass or the ramp into it */
+export const FIELD = { id: 0, type: 1, odo: 2, v: 3, x: 4, z: 5, dx: 6, dz: 7, free: 8, y: 9, under: 10, flags: 11 } as const;
+export const FIELDS = 12;
 /** `left`, `right`: its indicators; `light`: a light or a stop line holds it; `gone`: the last word about it (out of reach, taken out); `out`: … because it drives out of the map */
 export const FLAG = { left: 1, right: 2, light: 4, gone: 8, out: 16 } as const;
-/** a vehicle comes with the last `BACK` places it was at (odo, x, z, dx, dz, free, y each, the oldest first), at least `APART` m from each other */
-export const BACK = 24, SPOT = 7, APART = 1;
+/** a vehicle comes with the last `BACK` places it was at (odo, x, z, dx, dz, free, y, under each, the oldest first), at least `APART` m from each other */
+export const BACK = 24, SPOT = 8, APART = 1;
 /** s an epoch's vehicles are told on after its end in any case, and at most: whoever has them in sight sees them drive off */
 export const LINGER = 20, LONGEST = 420;
 
@@ -185,7 +185,7 @@ export class Schedule {
       }
       if (!there) {
         const last = T.trailEl[c * TRAIL + (T.trail[c] % TRAIL)];
-        if (on[c]) (on[c] = 0), cars.push(c, T.type[c], T.odo[c], 0, 0, 0, 0, 1, 0, NaN, FLAG.gone | (e < 0 && last >= 0 && last < web.lanes && web.outlet[web.runOf[last]] ? FLAG.out : 0));
+        if (on[c]) (on[c] = 0), cars.push(c, T.type[c], T.odo[c], 0, 0, 0, 0, 1, 0, NaN, 0, FLAG.gone | (e < 0 && last >= 0 && last < web.lanes && web.outlet[web.runOf[last]] ? FLAG.out : 0));
         continue;
       }
       if (!on[c]) {
@@ -194,12 +194,12 @@ export class Schedule {
         for (let i = BACK - 1; i >= 0; i--) {
           const o = k.at[c] - i < 0 ? NaN : k.back[c * BACK + ((k.at[c] - i) % BACK)], y = this.pose(T, c, o, q);
           // (`back` goes on to the newest second)
-          if (Number.isNaN(o) || o > T.odo[c] || Number.isNaN(q[0])) born.push(NaN, 0, 0, 0, 1, 0, NaN);
-          else born.push(o, q[0], q[1], q[2], q[3], this.free, y);
+          if (Number.isNaN(o) || o > T.odo[c] || Number.isNaN(q[0])) born.push(NaN, 0, 0, 0, 1, 0, NaN, 0);
+          else born.push(o, q[0], q[1], q[2], q[3], this.free, y, this.under);
         }
       }
       const y = this.pose(T, c, T.odo[c], at);
-      cars.push(c, T.type[c], T.odo[c], T.v[c], at[0], at[1], at[2], at[3], this.free, y, this.flags(T, c));
+      cars.push(c, T.type[c], T.odo[c], T.v[c], at[0], at[1], at[2], at[3], this.free, y, this.under, this.flags(T, c));
       // the stop lines it has just passed: one that has fallen behind its time has them before it still
       const was = before?.t === T.t - 1 ? before.el[c] : -1;
       if (was >= 0 && was < web.lanes) {
@@ -249,8 +249,9 @@ export class Schedule {
     for (const run of [...this.tracks.known]) if (this.sheets(run).includes(name)) this.tracks.forget(run);
   }
 
-  /** m/s driven where `pose` was asked for last */
+  /** m/s driven where `pose` was asked for last, and whether its height there is that of an underpass (1) */
   private free = 0;
+  private under = 0;
   /** Where a vehicle's front is (or was) at an odometer reading (NaN if that is longer ago than its trail); returns the height of the bridge or underpass there. */
   private pose(T: State, c: number, o: number, out: Spot) {
     let k = T.trail[c];
@@ -278,7 +279,8 @@ export class Schedule {
     const { web, roads } = this, lane = e < web.lanes, r = web.runs[web.runOf[lane ? e : web.to[e]]], at = lane ? Math.min(r.length, Math.max(0, s)) : 0;
     let p = r.pieces[0];
     for (const q of r.pieces) if (q.at <= at) p = q;
-    const { y } = roads.streets[p.street];
+    const { y, level } = roads.streets[p.street];
+    this.under = y.length > 1 && level < 1 ? 1 : 0;
     if (y.length < 2) return NaN;
     const L = this.long(p.street), d = p.skip + at - p.at, q = (Math.min(1, Math.max(0, (p.back ? L - d : d) / L)) * (y.length - 1)), i = Math.min(y.length - 2, Math.floor(q));
     return (y[i] + (y[i + 1] - y[i]) * (q - i)) / 100;

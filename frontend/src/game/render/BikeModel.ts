@@ -10,6 +10,7 @@ import { BIKE_MOVED, type HullSource } from './shadowHull';
 import { BIKE_ORDER, BIKE_SPECS } from '../vehicle/bikes';
 import { mergeBikeParts } from './bikeFinishes';
 import { bikeTextures } from './bikeTextures';
+import { asset } from '../../files';
 
 /**
  * The motorcycles: our own models (public/models/bikes/<id>.glb, tools/blender/bikes/<id>.py) or a procedural
@@ -35,7 +36,7 @@ export async function loadBikeModels(ids: string[]) {
   await Promise.all(
     todo.map(async (id) => {
       try {
-        const gltf = await loader.loadAsync(`/models/bikes/${id}.glb`);
+        const gltf = await loader.loadAsync(asset(`/models/bikes/${id}.glb`));
         const bike = BIKE_ORDER.find((key) => key === id);
         if (bike) mergeBikeParts(gltf.scene, bike, schemePartNames(BIKE_SPECS[bike]));
         else mergeRigidParts(gltf.scene, { seeThrough: false });

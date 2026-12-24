@@ -70,5 +70,5 @@ describe('drawn roadbed', () => {
         expect(top - p.y).toBeLessThan(-0.34);
       }
     }
-  }, 20_000);
+  });
 });

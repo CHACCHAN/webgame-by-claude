@@ -1,10 +1,11 @@
 // Where a thing may stand: on firm ground beside the carriageway, clear of walls and water and of everything placed
 // before it, and nothing tall under a bridge, a flyover or the railway.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { PROP, type Prop } from '../../src/game/city/format';
+import { PART, PROP, type Part, type Prop } from '../../src/game/city/format';
 import { AREA, TILE } from './area';
-import { samples, type Rail } from './network';
+import type { Rail } from './network';
+import { SPAN, Strips, readSpans } from './spans';
 import { nearest, spot, type Net, type Strand } from './strands';
 import { TX, cellOf, json, tileOf, turn, work, type City } from './streets';
 
@@ -37,32 +38,14 @@ export function stand(c: City, net: Net) {
   const lattice = new Int16Array(new Uint8Array(readFileSync(path.join(work, 'height.bin'))).buffer), gx = (AREA.x1 - AREA.x0) / 2 + 1;
   /** the ground's height (m) */
   const height = (x: number, z: number) => lattice[Math.min((AREA.z1 - AREA.z0) / 2, Math.max(0, Math.round((z - AREA.z0) / 2))) * gx + Math.min(gx - 1, Math.max(0, Math.round((x - AREA.x0) / 2)))] / 100;
-  // ---- what passes overhead: the bridges' decks and the railway's
-  const decks = c.decks.map((id) => samples(c.edges[id].line, 4).map((p, k) => ({ x: p.x, z: p.z, y: (c.y[id][k] ?? 0) / 100 })));
-  const rails = new Map<number, number>(), key = (x: number, z: number) => Math.floor(z - AREA.z0) * 9000 + Math.floor(x - AREA.x0);
-  for (const r of json<{ rails: (Rail & { y: number[] })[] }>('profiles.json').rails) if (r.level > 0) {
-    const at = samples(r.line, 1), n = r.y.length - 1;
-    for (const p of at) {
-      const f = (p.s / r.length) * n, k = Math.min(n, Math.floor(f)), y = (r.y[k] * (1 - (f - k)) + (r.y[k + 1] ?? r.y[k]) * (f - k)) / 100;
-      for (let o = -2.5; o <= 2.5; o += 0.5) {
-        const q = key(p.x - p.dz * o, p.z + p.dx * o);
-        rails.set(q, Math.min(rails.get(q) ?? Infinity, y));
-      }
-    }
-  }
+  // ---- what passes overhead: bridges, the expressway, the railway's decks
+  const decks = new Strips(readSpans(work, c.edges, json<{ rails: Rail[] }>('profiles.json').rails).filter((s) => s.t !== SPAN.tube), 0.5);
   /** free height over the ground there (m), Infinity under the open sky */
   const over = (x: number, z: number) => {
     let h = Infinity;
-    const k = cellOf(x, z), d = k < 0 ? 0 : c.deck[k], g = height(x, z);
-    if (d) {
-      let best = Infinity;
-      for (const p of decks[d - 1]) {
-        const v = (p.x - x) ** 2 + (p.z - z) ** 2;
-        if (v < best) (best = v), (h = p.y - g - 1.5);
-      }
-    }
-    const r = rails.get(key(x, z));
-    return r === undefined ? h : Math.min(h, r - g - 1.4);
+    const g = height(x, z);
+    for (const o of decks.at(x, z)) if (o.y > g - 0.5) h = Math.min(h, o.y - g - 1.5);
+    return h;
   };
   /** firm ground: 0 = on the ground, 1 = on a bridge's pavement */
   const firm = (x: number, z: number, level: number) => {
@@ -102,6 +85,18 @@ export function stand(c: City, net: Net) {
     (cells.get(k) ?? cells.set(k, []).get(k)!).push(o);
     return o;
   };
+  // ---- the columns of the bridges, the posts of the expressway where it lies on the ground
+  if (existsSync(path.join(work, 'floors.ndjson'))) for (const text of readFileSync(path.join(work, 'floors.ndjson'), 'utf8').trim().split('\n')) {
+    const t = JSON.parse(text) as { i: number; j: number; parts: Part[] };
+    for (const { t: kind, p, pts } of t.parts) {
+      const x = AREA.x0 + t.i * TILE + pts[0] / 100, z = AREA.z0 + t.j * TILE + pts[1] / 100;
+      if (kind === PART.pier) {
+        const a = (p[0] / 128) * Math.PI, w = p[2] / 10, l = p[3] / 10, r = Math.min(w, l) / 2, over = Math.max(w, l) / 2 - r, n = Math.ceil(over / (r || 1));
+        const [ux, uz] = l >= w ? [Math.sin(a), Math.cos(a)] : [-Math.cos(a), Math.sin(a)];
+        for (let k = -n; k <= n; k++) add({ t: -1, x: 0, z: 0, a: 0, p: 0, level: 0, X: x + (n ? (ux * over * k) / n : 0), Z: z + (n ? (uz * over * k) / n : 0), r: r * 1.15 });
+      } else if ((kind === PART.lamp || kind === PART.guide) && Math.abs(pts[2] / 100 - height(x, z)) < 1) add({ t: -1, x: 0, z: 0, a: 0, p: 0, level: 0, X: x, Z: z, r: 0.3 });
+    }
+  }
   interface Want { r?: number; h?: number; gap?: number; level?: number }
   /** Puts a thing at a place if there is room for it; `dx`, `dz` is where it faces. */
   const put = (t: number, x: number, z: number, dx: number, dz: number, p: number, w: Want = {}): Thing | null => {

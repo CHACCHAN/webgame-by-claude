@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Game } from '../game/Game';
 import { RenderHost, type RenderOptions, type RenderTrouble } from '../game/render/RenderHost';
 import { noteDeviceLost, planBackend, rememberFailure, type BackendPlan } from '../game/render/backendChoice';
+import { SCENE_PIXELS } from '../game/render/drawingRatio';
 import type { CarId } from '../game/vehicle/carSpecs';
 import { UPSCALE_SCALE, currentCourseId, qualityProfile, useSettings, type Settings } from '../store/settings';
 import { useApp } from '../store/app';
@@ -161,6 +162,33 @@ const renderOptions = (s: Pick<Settings, 'quality' | 'resolutionScale' | 'upscal
     upscale: s.upscale ?? false, renderScale: UPSCALE_SCALE[s.upscaleMode] ?? 1, sharpness: s.sharpness ?? 0,
   };
 };
+
+/**
+ * The lens' blur (`render/depthOfField.ts`) for a photograph, at a quality that goes without it: its passes come into
+ * the picture and stay, idle, until the settings are changed (`Game.updateMotion` asks for them in photographs only).
+ */
+export function lensBlur() {
+  const o = renderOptions(useSettings.getState());
+  if (!o.focus) hostHolder.host?.configure({ ...o, focus: true });
+}
+
+/**
+ * A photograph: the next frame drawn; at quality low with as many pixels as a scene may have and its edges smoothed, for
+ * this frame alone (it takes a weak GPU four times as long as those one drives by).
+ */
+export async function photograph(): Promise<HTMLCanvasElement> {
+  const { host } = hostHolder, o = renderOptions(useSettings.getState());
+  if (!host) throw new Error('no renderer');
+  if (!o.pixelBudget) return host.snapshot();
+  host.configure({ ...o, pixelBudget: SCENE_PIXELS / 1e6, pixelRatio: 8, pixelFloor: 8, smaa: true });
+  try {
+    // (what the smoothing needs is built in the first)
+    await host.snapshot();
+    return await host.snapshot();
+  } finally {
+    host.configure(o);
+  }
+}
 
 export function GameCanvas() {
   const quality = useSettings((s) => s.quality);

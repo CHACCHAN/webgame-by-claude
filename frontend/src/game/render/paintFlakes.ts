@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { Fn, If, abs, cameraProjectionMatrix, cameraViewMatrix, dot, exp2, float, floor, int, log2, materialNormal, materialRoughness, max, min, modelScale, modelWorldMatrix, normalLocal, normalViewGeometry, normalize, positionLocal, positionView, positionViewDirection, renderGroup, screenSize, select, smoothstep, sqrt, uint, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { plainValue } from './ownRefresh';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -36,7 +37,7 @@ export const flakes = {
 
 const live = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
 const level: N = live(() => flakes.level), alpha: N = live(() => flakes.alpha), single: N = live(() => flakes.single);
-const of: N = (uniform(0) as N).onObjectUpdate(({ material }: { material: THREE.Material | null }) => (material?.userData.flakes as number | undefined) ?? 0);
+const of: N = plainValue(uniform(0) as N).onObjectUpdate(({ material }: { material: THREE.Material | null }) => (material?.userData.flakes as number | undefined) ?? 0);
 
 /** metres of the panel in one pixel, seen square on */
 const pixel = (): N => (positionView as N).z.negate().max(0.05).mul(2).div((cameraProjectionMatrix as N).element(1).y.mul(screenSize.y));

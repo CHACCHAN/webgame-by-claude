@@ -5,7 +5,9 @@
     "代々木": "Yoyogi", "四谷三丁目": "Yotsuya 3", "赤坂": "Akasaka", "市ケ谷": "Ichigaya", "中井": "Nakai", "曙橋": "Akebonobashi", "初台": "Hatsudai", "六本木": "Roppongi", "富久町": "Tomihisacho", "北新宿": "Kita-shinjuku",
     "中野": "Nakano", "小滝橋": "Otakibashi", "江戸川橋": "Edogawabashi", "東新宿": "Higashi-shinjuku", "青梅街道": "Ome-kaido Ave.", "甲州街道": "Koshu-kaido Ave.", "飯田橋": "Iidabashi", "哲学堂": "Tetsugakudo",
     "大久保": "Okubo", "若松町": "Wakamatsucho", "荻窪": "Ogikubo", "都庁": "Tokyo Met. Gov.", "方南町": "Honancho", "護国寺": "Gokokuji", "半蔵門": "Hanzomon", "西麻布": "Nishi-azabu", "板橋": "Itabashi",
-    "信濃町": "Shinanomachi", "千駄ケ谷": "Sendagaya", "西早稲田": "Nishi-waseda", "春日": "Kasuga", "大塚": "Otsuka", "千石": "Sengoku"
+    "信濃町": "Shinanomachi", "千駄ケ谷": "Sendagaya", "西早稲田": "Nishi-waseda", "春日": "Kasuga", "大塚": "Otsuka", "千石": "Sengoku",
+    "中央環状線": "Central Circular Rte.", "都心環状線": "Inner Circular Rte.", "神田橋": "Kandabashi", "霞が関": "Kasumigaseki", "外苑": "Gaien", "高井戸・中央道": "Takaido, Chuo Expwy.",
+    "竹橋・都心環状線": "Takebashi, Inner Circular Rte."
   },
   "crossings": {
     "四谷四丁目東": "Yotsuya 4 East", "中落合四丁目": "Naka-ochiai 4", "荒木町・舟町": "Arakicho / Funamachi", "西落合一丁目": "Nishi-ochiai 1", "南長崎スポーツ公園前": "Minami-nagasaki Sports Park", "高戸橋": "Takatobashi",
@@ -38,6 +40,7 @@
     "江戸川橋": "Edogawabashi", "山吹町": "Yamabukicho", "諏訪町": "Suwacho", "角筈区民センター前": "Tsunohazu Community Center", "富坂上": "Tomisaka-ue", "安藤坂": "Andozaka", "白鳥橋": "Shiratoribashi",
     "四谷三丁目北": "Yotsuya 3 North", "西落合交番前": "Nishi-ochiai Police Box", "ラグビー場前": "Rugby Stadium", "大曲": "Omagari", "千駄ヶ谷駅": "Sendagaya Sta.", "紀之国坂": "Kinokunizaka", "青山一丁目": "Aoyama 1",
     "石切橋": "Ishikiribashi", "古川橋": "Furukawabashi", "神宮前三丁目": "Jingumae 3", "飯田橋職安前": "Iidabashi Job Center", "目白台二丁目": "Mejirodai 2", "高田馬場駅前": "Takadanobaba Sta.", "市谷柳町": "Ichigaya-yanagicho",
-    "大京町北": "Daikyocho North", "市谷薬王寺町": "Ichigaya-yakuojimachi", "信濃町": "Shinanomachi"
+    "大京町北": "Daikyocho North", "市谷薬王寺町": "Ichigaya-yakuojimachi", "信濃町": "Shinanomachi", "北参道": "Kita-sando", "北参道入口": "Kita-sando", "宮下": "Miyashita",
+    "氷川神社・禅定院入口": "Hikawa Shrine, Zenjoin"
   }
 }

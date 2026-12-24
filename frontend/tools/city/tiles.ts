@@ -1,18 +1,26 @@
 // Step 5: the ground as it goes into the pack: per 128 m tile the borders between its kinds of ground, each once, cut
-// at the tile's sides so that neighbours meet; and the openings the underpasses need. (The bridges' decks: `decks.ts`.)
-//   CITY_WORK=… npx tsx tools/city/tiles.ts → tiles.ndjson, under.json   (runs itself in parallel shards)
+// at the tile's sides so that neighbours meet; and the openings the underpasses need, the tunnels' mouths and what a
+// ramp or an abutment stands on. (What lies in them and over them: `floors.ts`.)
+//   CITY_WORK=… npx tsx tools/city/tiles.ts → tiles.ndjson   (runs itself in parallel shards)
 import { spawn } from 'node:child_process';
 import { closeSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { cpus } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { cut, despeckle, thin, tidy, trace, type Arc } from './arcs';
+import { despeckle, tidy, trace } from './arcs';
 import { AREA, TILE } from './area';
-import type { Edge } from './network';
+import { Joints, jointsOf, jointsUnder, pieces, steps, type Piece } from './cliffs';
+import { Files, boxOf, cover } from './cover';
+import { Ends, Owners, Sides, WALL, capOf, readLows } from './land';
+import { RANK, samples, type Edge, type Rail } from './network';
 import { plots, plotOf, PLOT, type Plot } from './parcels';
 import type { RawBuilding } from './plateau';
 import { Grid } from './raster';
-import { openings, underpasses, type Underpass } from './under';
+import { Lines, Strips, groundNodes, mouths, readSpans } from './spans';
+import { mouthsOf, portals } from './tunnels';
+import { openings, type Underpass } from './under';
+import { untangle } from './untangle';
+import type { Border } from '../../src/game/city/format';
 
 const work = process.env.CITY_WORK ?? '.';
 const t0 = performance.now(), log = (s: string) => console.log(((performance.now() - t0) / 1000).toFixed(1).padStart(6), s);
@@ -20,10 +28,8 @@ const CELL = 0.5, nx = (AREA.x1 - AREA.x0) / CELL, nz = (AREA.z1 - AREA.z0) / CE
 const TX = (AREA.x1 - AREA.x0) / TILE, TZ = (AREA.z1 - AREA.z0) / TILE;
 /** how far beyond the ward's border the city is built in full (m) */
 const BEYOND = 330;
-/** thinning of the borders (m): kerbs, gutters and pavements, whose place in the cells is known … */
-const FINE = 0.11;
-/** … and the borders inside the blocks (a park's lawn, a temple's gravel), known only to the half metre they were traced on: straight from corner to corner */
-const COARSE = 0.45;
+/** m of a street along the edge of these tiles from which on the tile beside it is built too */
+const ALONG = 25;
 export const LOT = 3, VOID = 10, PLAZA = 11;
 
 export interface TileGround {
@@ -31,12 +37,9 @@ export interface TileGround {
   j: number;
   /** the kind in the tile's middle (what an empty tile is made of) */
   mid: number;
-  /** [left, right, closed, x0, z0, x1, z1, …] in centimetres from the tile's corner */
-  arcs: number[][];
+  /** in centimetres from the tile's corner; heights over the sea */
+  arcs: Border[];
 }
-
-/** the borders that may be thinned coarsely */
-const loose = (a: { left: number; right: number }) => ![a.left, a.right].some((k) => k <= 2 || k === VOID);
 
 /**
  * Of borders given in two versions, the coarse one wherever it meets no other border: a strip narrower than what the
@@ -76,16 +79,8 @@ export function apart(coarse: number[][], fine: number[][]): { lines: number[][]
   return { lines, kept };
 }
 
-const pack = (a: Arc, ox: number, oz: number, pts: number[], closed: boolean) => {
-  const out = [a.left, a.right, closed ? 1 : 0];
-  let lx = NaN, lz = NaN;
-  for (let k = 0; k < pts.length; k += 2) {
-    const x = Math.min(TILE * 100, Math.max(0, Math.round((pts[k] - ox) * 100))), z = Math.min(TILE * 100, Math.max(0, Math.round((pts[k + 1] - oz) * 100)));
-    if (x !== lx || z !== lz) out.push((lx = x), (lz = z));
-  }
-  return out.length >= 7 ? out : null;
-};
-
+/** what is built in full besides (m: x0, z0, x1, z1) */
+const WHOLE = [[-1280, 2048, -768, 2304]];
 /** the tiles that are built in full */
 export function zone(): Uint8Array {
   const W = (AREA.x1 - AREA.x0) / 8, ward = readFileSync(path.join(work, 'ward.bin')), on = new Uint8Array(TX * TZ);
@@ -101,6 +96,8 @@ export function zone(): Uint8Array {
     if (last - i <= r) row[j * W + i] = 1;
   }
   const n = TILE / 8;
+  // (the expressway 4号 leaves the zone at 初台 and comes back: it is built whole)
+  for (const [x0, z0, x1, z1] of WHOLE) for (let j = (z0 - AREA.z0) / TILE; j < (z1 - AREA.z0) / TILE; j++) for (let i = (x0 - AREA.x0) / TILE; i < (x1 - AREA.x0) / TILE; i++) on[j * TX + i] = 1;
   for (let i = 0; i < W; i++) {
     let last = -1e9;
     const mark = (j: number) => (on[Math.floor(j / n) * TX + Math.floor(i / n)] = 1);
@@ -108,6 +105,22 @@ export function zone(): Uint8Array {
     last = 1e9;
     for (let j = H - 1; j >= 0; j--) (row[j * W + i] ? (last = j) : 0), last - j <= r && mark(j);
   }
+  // (a street along the edge is there with both its sides)
+  const beside = new Uint16Array(TX * TZ);
+  for (const e of (JSON.parse(readFileSync(path.join(work, 'network.json'), 'utf8')) as { edges: Edge[] }).edges) {
+    if (RANK[e.cls] < RANK.street || e.level) continue;
+    const half = Math.max(5, (e.fwd + e.back) * 1.7 + 3);
+    for (const p of samples(e.line, 1)) {
+      const x = p.x - AREA.x0, z = p.z - AREA.z0, i = Math.floor(x / TILE), j = Math.floor(z / TILE), u = x - i * TILE, v = z - j * TILE;
+      if (i < 0 || j < 0 || i >= TX || j >= TZ) continue;
+      for (const [a, b, d, way] of [[-1, 0, u, p.dz], [1, 0, TILE - u, p.dz], [0, -1, v, p.dx], [0, 1, TILE - v, p.dx]]) {
+        const k = j * TX + i, q = (j + b) * TX + i + a;
+        if (d > half || Math.abs(way) < 0.8 || i + a < 0 || j + b < 0 || i + a >= TX || j + b >= TZ || on[k] === on[q]) continue;
+        beside[on[k] ? q : k]++;
+      }
+    }
+  }
+  beside.forEach((m, k) => m > ALONG && (on[k] = 1));
   return on;
 }
 
@@ -122,17 +135,21 @@ const blocks = () => {
   return out;
 };
 
-const lattice = () => {
-  const h = new Int16Array(new Uint8Array(readFileSync(path.join(work, 'height.bin'))).buffer), gx = (AREA.x1 - AREA.x0) / 2 + 1;
-  return (x: number, z: number) => {
-    const u = (x - AREA.x0) / 2, v = (z - AREA.z0) / 2, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * gx + i;
-    return ((h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + gx] * (1 - a) + h[k + gx + 1] * a) * b) / 100;
-  };
-};
+interface Profiles { decks: number[]; ramps: number[]; y: number[][]; half: [number, number][]; rails: (Rail & { y: number[] })[] }
+const read = () => ({ edges: (JSON.parse(readFileSync(path.join(work, 'network.json'), 'utf8')) as { edges: Edge[] }).edges, prof: JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as Profiles });
 
 function shard(k: number, n: number) {
   const on = zone(), mine = blocks().filter((_, i) => i % n === k), [file, shares, alls] = ['surface.bin', 'share.bin', 'all.bin'].map((f) => openSync(path.join(work, f), 'r'));
-  const voids = (JSON.parse(readFileSync(path.join(work, 'under.json'), 'utf8')) as Underpass[]).flatMap((u) => openings(u));
+  const { edges, prof } = read(), spans = readSpans(work, edges, prof.rails), lows = readLows(), files = new Files(work);
+  const under = JSON.parse(readFileSync(path.join(work, 'under.json'), 'utf8')) as Underpass[], bridges = jointsOf(spans, groundNodes(edges, prof.rails, spans)), meets = [...bridges, ...jointsUnder(under)], joints = new Joints(meets);
+  // (a tunnel's mouth: the ground over it leaves off as deep as its portal is)
+  const voids = [...under.flatMap((u) => openings(u)), ...portals(mouthsOf(spans, under))];
+  const tops = new Uint32Array(new Uint8Array(readFileSync(path.join(work, 'walls.bin'))).buffer);
+  let view: { g: Uint8Array; i0: number; j0: number; w: number; h: number } | null = null;
+  const sides = new Sides((x, z) => {
+    const { g, i0, j0, w, h } = view!, i = Math.floor((x - AREA.x0) / CELL) - i0, j = Math.floor((z - AREA.z0) / CELL) - j0;
+    return i < 0 || j < 0 || i >= w || j >= h ? LOT : g[j * w + i];
+  }, new Owners(edges, prof.y, prof.ramps, prof.rails, new Lines([...spans, ...mouths(edges)]), new Joints(bridges)), new Ends(meets, spans, edges, prof.y, prof.rails, under), capOf(new Strips(spans), lows));
   // the buildings of these blocks (a line's first corner says whether it is worth reading)
   const boxes = mine.map(([a, b]) => [AREA.x0 + a * BLOCK - 200, AREA.z0 + b * BLOCK - 200]), houses: Plot[] = [];
   for (const line of readFileSync(path.join(work, 'buildings.ndjson'), 'utf8').split('\n')) {
@@ -140,7 +157,7 @@ function shard(k: number, n: number) {
     if (m && boxes.some(([x, z]) => +m[1] > x && +m[1] < x + BLOCK + 400 && +m[2] > z && +m[2] < z + BLOCK + 400)) houses.push(plotOf(JSON.parse(line) as RawBuilding));
   }
   const out: string[] = [];
-  let narrow = 0;
+  let narrow = 0, knots = 0;
   for (const [a, b] of mine) {
     const i0 = Math.max(0, (a * BLOCK - MARGIN) / CELL), i1 = Math.min(nx, ((a + 1) * BLOCK + MARGIN) / CELL), j0 = Math.max(0, (b * BLOCK - MARGIN) / CELL), j1 = Math.min(nz, ((b + 1) * BLOCK + MARGIN) / CELL);
     const w = i1 - i0, h = j1 - j0;
@@ -154,11 +171,22 @@ function shard(k: number, n: number) {
     plots(g, w, h, AREA.x0 + i0 * CELL, AREA.z0 + j0 * CELL, CELL, houses, LOT, (kind) => kind <= 2, PLOT.tarred);
     const v = new Grid(AREA.x0 + i0 * CELL, AREA.z0 + j0 * CELL, CELL, w, h);
     for (const r of voids) v.fill(r);
+    // what ramps and abutments stand on
+    const feet = lows.filter(({ span }) => {
+      const [x0, z0, x1, z1] = boxOf(spans[span]);
+      return x1 > v.x0 && z1 > v.z0 && x0 < v.x0 + w * CELL && z0 < v.z0 + h * CELL;
+    });
+    if (feet.length) cover(files, feet.map((l) => ({ s: spans[l.span], from: l.from, to: l.to })), { i0, j0, w, h }).forEach((c, q) => (v.data[q] = Math.max(v.data[q], c)));
     tidy(g, w, h);
+    for (const t of tops) {
+      const i = (t % nx) - i0, j = Math.floor(t / nx) - j0;
+      if (i >= 0 && j >= 0 && i < w && j < h) g[j * w + i] = WALL;
+    }
     despeckle(g, w, h, 12);
+    view = { g: g.slice(), i0, j0, w, h };
     for (let q = 0; q < g.length; q++) if (v.data[q] >= 128) g[q] = VOID;
     const X0 = AREA.x0 + i0 * CELL, Z0 = AREA.z0 + j0 * CELL, tiles = new Map<number, TileGround>();
-    const parts = new Map<number, { arc: Arc; whole: boolean; fine: number[]; coarse: number[] }[]>();
+    const parts = new Map<number, { left: number; right: number; c: Piece }[]>();
     const T = BLOCK / TILE;
     for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) {
       const ti = a * T + i, tj = b * T + j;
@@ -168,46 +196,51 @@ function shard(k: number, n: number) {
       parts.set(tj * TX + ti, []);
     }
     // (a kerb or a gutter, else the pavement's outer edge: where in its cells it runs is known)
-    for (const arc of trace(g, w, h, (l, r) => (l === VOID || r === VOID ? null : l === 0 || r === 0 ? road : l === 1 || r === 1 ? all : null))) {
-      const p = arc.pts, m = new Array<number>(p.length);
-      for (let q = 0; q < p.length; q += 2) (m[q] = X0 + p[q] * CELL), (m[q + 1] = Z0 + p[q + 1] * CELL);
-      for (const c of cut(m, TILE, AREA.x0, AREA.z0, arc.closed)) {
-        const t = parts.get(c.j * TX + c.i);
-        if (!t) continue;
-        const whole = arc.closed && c.pts.length === m.length + 2, line = { ...arc, closed: whole, pts: Float64Array.from(whole ? c.pts.slice(0, -2) : c.pts) };
-        // (a closed one written out to its beginning again)
-        const by = (tolerance: number) => {
-          const p = [...thin(line, tolerance).pts];
-          return whole ? [...p, p[0], p[1]] : p;
-        };
-        const fine = by(FINE), coarse = loose(arc) ? by(COARSE) : fine;
-        // (a patch so small that nothing but a line there and back would be left keeps its shape)
-        t.push({ arc, whole, fine, coarse: whole && coarse.length < 8 ? fine : coarse });
-      }
-    }
+    const known = (l: number, r: number) => (l === VOID || r === VOID ? v.data : l === WALL || r === WALL ? null : l === 0 || r === 0 ? road : l === 1 || r === 1 ? all : null);
+    const arcs = trace(g, w, h, known).map((arc) => {
+      const pts = new Array<number>(arc.pts.length);
+      for (let q = 0; q < pts.length; q += 2) (pts[q] = X0 + arc.pts[q] * CELL), (pts[q + 1] = Z0 + arc.pts[q + 1] * CELL);
+      // (whatever ends at a joint is moved with it)
+      return { left: arc.left, right: arc.right, closed: arc.closed, on: joints.snap(pts, arc.closed), pts };
+    }).filter(({ pts: p }) => {
+      for (let q = 0; q < p.length; q += 2) if (tiles.has(Math.floor((p[q + 1] - AREA.z0) / TILE) * TX + Math.floor((p[q] - AREA.x0) / TILE))) return true;
+      return false;
+    });
+    for (const s of steps(arcs, sides)) for (const c of pieces(s, TILE, AREA.x0, AREA.z0)) parts.get(c.j * TX + c.i)?.push({ left: s.left, right: s.right, c });
     for (const [k, t] of tiles) {
-      const list = parts.get(k)!, { lines, kept } = apart(list.map((p) => p.coarse), list.map((p) => p.fine));
+      const list = parts.get(k)!, whole = (c: Piece) => {
+        const p = c.x.flatMap((x, q) => [x, c.z[q]]);
+        return c.closed ? [...p, p[0], p[1]] : p;
+      };
+      // (a patch so small that nothing but a line there and back would be left keeps its shape)
+      const fine = list.map(({ c }) => whole(c)), { lines, kept } = apart(list.map(({ c }, n) => (c.coarse && !(c.closed && c.coarse.length < 8) ? c.coarse : fine[n])), fine);
       narrow += kept;
-      list.forEach((p, n) => {
-        const l = lines[n], s = pack(p.arc, AREA.x0 + t.i * TILE, AREA.z0 + t.j * TILE, p.whole ? l.slice(0, -2) : l, p.whole);
-        if (s) t.arcs.push(s);
+      const ox = AREA.x0 + t.i * TILE, oz = AREA.z0 + t.j * TILE, cm = (v: number) => Math.min(TILE * 100, Math.max(0, Math.round(v * 100)));
+      list.forEach(({ left, right, c }, n) => {
+        const l = c.closed ? lines[n].slice(0, -2) : lines[n], e: Border = { left, right, closed: c.closed, pts: [] }, y: number[] = [];
+        for (let q = 0; q < l.length; q += 2) {
+          const x = cm(l[q] - ox), z = cm(l[q + 1] - oz), m = e.pts.length;
+          if (m && x === e.pts[m - 2] && z === e.pts[m - 1]) continue;
+          e.pts.push(x, z);
+          if (c.l && c.r) y.push(Math.round(c.l[q >> 1] * 100), Math.round(c.r[q >> 1] * 100));
+        }
+        if (e.pts.length < 4) return;
+        if (y.length) e.y = y;
+        t.arcs.push(e);
       });
+      const free = untangle(t.arcs);
+      (t.arcs = free.borders), (knots += free.cut);
       out.push(JSON.stringify(t));
     }
   }
   for (const f of [file, shares, alls]) closeSync(f);
   writeFileSync(path.join(work, `tiles.${k}.ndjson`), out.join('\n') + '\n');
-  if (narrow) log(`part ${k}: ${narrow} borders left fine beside a narrow strip`);
+  log(`part ${k}: ${narrow} borders left fine beside a narrow strip, ${knots} points put in where two met`);
 }
 
 if (process.argv[2] === 'shard') shard(+process.argv[3], +process.argv[4]);
 else if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const net = JSON.parse(readFileSync(path.join(work, 'network.json'), 'utf8')) as { edges: Edge[] };
-  const profiles = JSON.parse(readFileSync(path.join(work, 'profiles.json'), 'utf8')) as { decks: number[]; ramps: number[]; y: number[][] };
-  const under = underpasses(net.edges, profiles.ramps, profiles.y, lattice());
-  writeFileSync(path.join(work, 'under.json'), JSON.stringify(under));
-  for (const u of under) log(`${u.name}: ${u.pts.length / 3} samples, structure ${u.body.join('–')}, roofed ${u.roof.map((r) => r.join('–')).join(', ')}, half ${u.half}`);
-  const n = Math.min(8, Math.max(2, Math.floor(cpus().length / 2)));
+  const n = +(process.env.CITY_WORKERS || Math.min(8, Math.max(2, Math.floor(cpus().length / 2))));
   const jobs = Array.from({ length: n }, (_, k) => new Promise<void>((ok, bad) => {
     const c = spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), 'shard', `${k}`, `${n}`], { stdio: 'inherit' });
     c.on('exit', (code) => (code ? bad(new Error(`shard ${k}: ${code}`)) : ok()));
@@ -215,10 +248,14 @@ else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   await Promise.all(jobs);
   const all = Array.from({ length: n }, (_, k) => readFileSync(path.join(work, `tiles.${k}.ndjson`), 'utf8')).join('');
   writeFileSync(path.join(work, 'tiles.ndjson'), all);
-  let arcs = 0, pts = 0, tiles = 0, most = 0;
+  let arcs = 0, pts = 0, tiles = 0, most = 0, told = 0, walls = 0;
   for (const l of all.trim().split('\n')) {
-    const t = JSON.parse(l) as TileGround, p = t.arcs.reduce((s, a) => s + (a.length - 3) / 2, 0);
+    const t = JSON.parse(l) as TileGround, p = t.arcs.reduce((s, a) => s + a.pts.length / 2, 0);
     (arcs += t.arcs.length), (pts += p), tiles++, (most = Math.max(most, p));
+    for (const a of t.arcs) if (a.y) {
+      told += a.pts.length / 2;
+      for (let q = 2; q < a.pts.length; q += 2) if (Math.abs(a.y[q] - a.y[q + 1]) >= 35 && Math.abs(a.y[q - 2] - a.y[q - 1]) >= 35) walls += Math.hypot(a.pts[q] - a.pts[q - 2], a.pts[q + 1] - a.pts[q - 1]) / 100;
+    }
   }
-  log(`${tiles} tiles, ${arcs} borders, ${pts} points (at most ${most} in one)`);
+  log(`${tiles} tiles, ${arcs} borders, ${pts} points (at most ${most} in one); ${(walls / 1000).toFixed(1)} km of them step, ${told} points with heights of their own`);
 }

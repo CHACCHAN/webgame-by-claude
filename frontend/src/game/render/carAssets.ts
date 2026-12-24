@@ -5,6 +5,7 @@ import { registerCarTemplate } from './CarModel';
 import type { CarId } from '../vehicle/carSpecs';
 import { baked, mergeRigidParts } from './mergeParts';
 import { identifyOptics } from './rearOptics';
+import { asset } from '../../files';
 
 /**
  * The remodelled cars that wait for the owner's look (docs/CAR_REMODEL.md): `<id>.next.glb`, built beside the model the
@@ -48,7 +49,7 @@ export async function loadCarTemplates(ids: CarId[]) {
   await Promise.all(
     ids.map(async (id) => {
       const remodelled = next && NEXT_CARS.has(id);
-      const url = `/models/cars/${id}${remodelled ? '.next' : ''}.glb`;
+      const url = asset(`/models/cars/${id}${remodelled ? '.next' : ''}.glb`);
       try {
         const head = await fetch(url, { method: 'HEAD' });
         const type = head.headers.get('content-type') ?? '';
