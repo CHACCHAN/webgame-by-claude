@@ -94,11 +94,7 @@ export function RoamMenu({ touch }: { touch: boolean }) {
 
 /** 時間帯・天候 over the running town: the street behind the list changes as the cursor rests; every player has their own. */
 export function RoamSkyPanel({ touch }: { touch: boolean }) {
-  const drive = gameHolder.game?.roam;
-  const back = () => {
-    drive?.setTime(useSettings.getState().timeOfDay);
-    openPanel('menu');
-  };
+  const back = () => openPanel('menu');
   return (<>
     <ConditionsSelect
       head={<ScreenHead jp="時間帯・天候" en="TIME & WEATHER" note="あなたの画面だけが変わります" />}
@@ -106,10 +102,10 @@ export function RoamSkyPanel({ touch }: { touch: boolean }) {
       initial={useSettings.getState().timeOfDay}
       current={useSettings.getState().timeOfDay}
       words={TOWN_WORDS}
-      onLook={(tod) => drive?.setTime(tod)}
+      onLook={(tod) => useRoamUi.getState().panel === 'sky' && gameHolder.game?.roam?.setTime(tod)}
       onChoose={(tod) => {
+        // (it is set as the list closes, `openPanel`)
         useSettings.getState().set({ timeOfDay: tod });
-        drive?.setTime(tod);
         void roam.update({ time_of_day: tod });
         closePanel();
       }}

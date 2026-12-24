@@ -175,9 +175,11 @@ const told = new Set<string>();
 const handsOff = (p: RoamPanel) => wholePanel(p) || (p !== 'none' && document.querySelector('.app.touch') !== null);
 
 export function openPanel(panel: RoamPanel) {
-  const game = gameHolder.game;
+  const game = gameHolder.game, was = useRoamUi.getState().panel;
   useRoamUi.setState({ panel });
   if (!game) return;
+  // (out of the list of skies, also when a battle closes it: what was only looked at is not kept)
+  if (was === 'sky' && panel !== was) game.roam?.setTime(useSettings.getState().timeOfDay);
   // (the small panels are worked with the arrows while the other hand drives on)
   game.input.panel = panel === 'ask' || panel === 'say';
   game.input.clearPressed();

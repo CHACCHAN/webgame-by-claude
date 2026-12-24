@@ -7,6 +7,7 @@ import type { RoamEvent, RoamView } from '../../../game/roam/RoamSession';
 
 const at = vi.hoisted(() => {
   Object.assign(globalThis, { window: globalThis });
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
   const log: string[] = [];
   /** what a step waits for: let go by the test */
   const gates = new Map<string, () => void>();
@@ -55,6 +56,7 @@ vi.mock('../../../store/roam', () => ({
 }));
 
 const { useApp } = await import('../../../store/app');
+const { useSettings } = await import('../../../store/settings');
 const { useRoamUi } = await import('../view');
 const link = await import('../link');
 const screen = () => useApp.getState().screen;
@@ -132,6 +134,25 @@ describe('a battle that begins', () => {
     expect(screen()).toBe('roam');
     expect(at.log).toEqual(['update {"accepts":false}', 'update {"car_id":"r34","color":null,"accepts":true}', 'drives r34']);
     expect(useApp.getState().carId).toBe('r34');
+  });
+});
+
+describe('the list of skies over the town', () => {
+  it('leaves the sky that was chosen, whoever closes it', () => {
+    const seen: string[] = [];
+    (at.game as { roam?: unknown }).roam = { setTime: (t: string) => seen.push(t) };
+    useSettings.getState().set({ timeOfDay: 'night' });
+    link.openPanel('sky');
+    expect(seen).toEqual([]);
+    // (dawn has only been looked at when a battle begins)
+    at.hear({ type: 'battle', battle: {} as RoamBattle });
+    expect([useRoamUi.getState().panel, seen]).toEqual(['none', ['night']]);
+    link.openPanel('sky');
+    useSettings.getState().set({ timeOfDay: 'dawn' });
+    link.openPanel('menu');
+    expect(seen).toEqual(['night', 'dawn']);
+    link.closePanel();
+    expect(seen).toHaveLength(2);
   });
 });
 
