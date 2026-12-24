@@ -133,8 +133,11 @@ def furniture(soup, L):
         CC.arm_rest(m, s * 0.765, 0.620, -0.80, -0.48, s)
     CC.shelf_speakers(m, 0.992, -1.340)
     fk.add_mesh(soup, m, group='cabin', deg=45)
-    x = HO.seen(np.array([-0.332]), np.array([1.190]), 'x', 1, far=1.3)[0, 0]
-    K.belts(soup, [(x - 0.050, 1.190, -0.335), (x - 0.045, 1.130, -0.330), (0.655, 0.930, -0.318), (0.700, 0.620, -0.300), (0.715, 0.330, -0.290)])
+    # the belts' webbing, flat against the pillars' trim
+    x = HO.seen(np.full(3, -0.332), np.array([1.190, 1.120, 0.930]), 'x', 1, far=1.3)[:, 0] - 0.0450
+    for s in (1, -1):
+        q = sk.through(np.array([(x[0], 1.190, -0.335), (x[1], 1.120, -0.330), (x[2], 0.930, -0.318), (0.700, 0.620, -0.300), (0.715, 0.330, -0.290)]) * [s, 1, 1], n=14)
+        soup.add('c_leather', pk.sweep(q, (s, 0, 0.2), [(-0.022, -0.001), (0.022, -0.001), (0.022, 0.001), (-0.022, 0.001)], deg=40), group='cabin')
 
 
 PARTS = {f.__name__: f for f in (lining, cards, dash, tub, furniture)}
