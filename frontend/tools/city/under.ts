@@ -122,8 +122,8 @@ export function underpasses(edges: Edge[], ramps: number[], y: number[][], latti
         return k;
       };
       const clear = (k: number, o: 1 | -1) => {
-        const all = go(k, o, (q) => across[q].most >= OVER - 1), mid = go(k, o, (q) => deep[q] >= OVER - 1) + o;
-        return Math.abs(all - k) <= 5 && (all - mid) * o > 0 ? all : mid;
+        const all = go(k, o, (q) => across[q].most >= OVER - 1), end = go(k, o, (q) => deep[q] >= OVER - 1) + o, mid = deep[end] > 0.1 && end > 0 && end < n ? end + o : end;
+        return all > 0 && all < n && Math.abs(all - k) <= 5 && (all - mid) * o > 0 ? all : mid;
       };
       (from = Math.max(0, Math.min(from, roof[0][0] - 2, clear(roof[0][0], -1)))), (to = Math.min(n, Math.max(to, roof.at(-1)![1] + 2, clear(roof.at(-1)![1], 1))));
     }

@@ -90,6 +90,23 @@ describe('the tunnels of the map (tools/city/network.ts, tunnels.ts, land.ts)', 
     // … and it is the portal's own depth, not an open cut
     expect(mouthsOf([], [u]).every((m) => m.deep > 0)).toBe(true);
   });
+  it('go on into the street before them where the map ends them under the bank', () => {
+    // a street at 10 m, on the map a tunnel from x 0 to 60; the hill over it reaches from x −5 to 63, the wall of a pit goes on along its left side
+    const hill = (x: number, z: number) => ((x > -5 && x < 63) || (x >= 63 && z < -3.9) ? 17 : 10), ways = [
+      edge({ id: 0, a: 1, b: 2, level: -1, way: 161682828, line: [0, 0, 60, 0], cls: 'street', fwd: 1 }), edge({ id: 1, a: 2, b: 3, line: [60, 0, 100, 0], cls: 'street', fwd: 1 }),
+      edge({ id: 2, a: 4, b: 1, line: [-40, 0, 0, 0], cls: 'street', fwd: 1 }), edge({ id: 3, a: 2, b: 5, line: [60, 0, 60, 40], cls: 'street', fwd: 1 }),
+    ], y = ways.map(() => Array.from({ length: 26 }, () => 1000)), [u] = underpasses(ways, [], y, hill, () => true), at = (k: number) => u.pts[3 * k];
+    // (its own edge is all it is made of; the street's middle is free at both of its mouths, and one step further out it has not opened the ground)
+    expect(u.edges).toEqual([0]);
+    expect([hill(at(u.body[0]), 0), hill(at(u.body[1]), 0)]).toEqual([10, 10]);
+    expect(at(u.body[0])).toBeGreaterThan(-5 - 3 * UNDER_STEP);
+    expect(at(u.body[1])).toBeLessThan(63 + 2 * UNDER_STEP);
+    expect(at(u.roof[0][0])).toBeGreaterThan(-5);
+    expect(at(u.roof[0][1])).toBeLessThan(63);
+    // where the bank ends before the tunnel does on the map, the street beyond it has no part in it
+    const [v] = underpasses(ways, [], y, (x) => (x > 5 && x < 50 ? 17 : 10), () => true);
+    expect(v.pts.length / 3 - 1).toBe(30);
+  });
   it('an outline round points has no hollow', () => {
     const h = hull([0, 0, 4, 0, 4, 4, 0, 4, 2, 1, 1, 2]);
     expect(h).toHaveLength(8);
