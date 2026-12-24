@@ -93,7 +93,7 @@ def flare_rows():
     a = np.linspace(-1.02, 1.02, 90)
     z0, y0, _ = S.ARCH_R
     r = S.FLARE_AT(a)
-    return [SH.seen(z0 + (r + d) * np.sin(a), y0 + (r + d) * np.cos(a), 'x', 1, far=1.3) for d in (0.0135, 0.0090, 0.0030, -0.0030, -0.0090, -0.0135)]
+    return [SH.seen(z0 + (r + d) * np.sin(a), y0 + (r + d) * np.cos(a), 'x', 1, far=1.3) for d in (0.0180, 0.0125, 0.0045, -0.0045, -0.0125, -0.0180)]
 
 
 STRIP_ROWS = (-0.0260, -0.0190, -0.0130, -0.0085, -0.0040, 0.0010, 0.0060, 0.0120, 0.0190)

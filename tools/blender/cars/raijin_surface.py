@@ -197,7 +197,7 @@ def flare(z, y):
     dz, dy = z - ARCH_R[0], y - ARCH_R[1]
     r, a = np.hypot(dz, dy), np.arctan2(dz, np.where(np.abs(dy) + np.abs(dz) < 1e-9, 1e-9, dy))
     r0 = FLARE_AT(np.clip(a, -1.6, 1.6))
-    return 0.0068 * ramp(r0 + 0.010, r0 - 0.010, r) * ramp(-1.05, -0.85, a) * ramp(1.05, 0.55, a)
+    return 0.0068 * ramp(r0 + 0.0135, r0 - 0.0135, r) * ramp(-1.05, -0.85, a) * ramp(1.05, 0.55, a)
 
 
 VALLEY = Curve((1.90, 0.690), (1.80, 0.708), (1.60, 0.747), (1.40, 0.768), (1.20, 0.776), (1.0, 0.772), (0.85, 0.755), (0.7, 0.735))      # the front wing: the hollow line over the arch's blister …
@@ -222,6 +222,27 @@ def step(s, y):
     b = PLAN.length - s
     e = SHELF_Y(np.clip(b, 0, 1.6))
     return np.maximum(SHELF(np.clip(b, 0, 1.55)), 0) * ramp(e - 0.006, e + 0.068, y)
+
+
+# the tail's corner over the bumper, where no traced line and no outline measures the skin between the lid's face and its side gap: takes out
+# the wave the fitted offsets left there (arc from the tail's middle, height)
+CORNER = Sheet((0.28, 0.34, 0.4, 0.46, 0.51, 0.56, 0.61, 0.66, 0.71, 0.77, 0.83, 0.89, 0.95), {
+    0.66: (0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000),
+    0.7: (0.0000, -0.0001, -0.0004, -0.0008, -0.0004, 0.0013, 0.0031, 0.0039, 0.0037, 0.0014, -0.0001, -0.0001, 0.0000),
+    0.75: (0.0000, -0.0001, -0.0009, -0.0015, -0.0003, 0.0032, 0.0068, 0.0084, 0.0071, 0.0027, -0.0001, -0.0001, 0.0000),
+    0.8: (0.0000, -0.0002, -0.0012, -0.0018, 0.0002, 0.0052, 0.0098, 0.0113, 0.0086, 0.0025, -0.0006, -0.0003, 0.0000),
+    0.85: (0.0000, -0.0002, -0.0013, -0.0016, 0.0011, 0.0068, 0.0118, 0.0124, 0.0080, 0.0001, -0.0027, -0.0007, 0.0000),
+    0.89: (0.0000, -0.0002, -0.0012, -0.0011, 0.0022, 0.0082, 0.0129, 0.0127, 0.0065, -0.0037, -0.0062, -0.0015, 0.0000),
+    0.93: (0.0000, -0.0002, -0.0009, -0.0004, 0.0035, 0.0098, 0.0141, 0.0125, 0.0042, -0.0087, -0.0114, -0.0028, 0.0000),
+    0.965: (0.0000, -0.0001, -0.0006, 0.0004, 0.0045, 0.0110, 0.0146, 0.0117, 0.0014, -0.0140, -0.0170, -0.0040, 0.0000),
+    1: (0.0000, -0.0001, -0.0003, 0.0011, 0.0055, 0.0121, 0.0152, 0.0107, -0.0019, -0.0194, -0.0206, -0.0047, 0.0000),
+    1.04: (0.0000, 0.0000, 0.0000, 0.0019, 0.0065, 0.0128, 0.0151, 0.0088, -0.0065, -0.0253, -0.0222, -0.0048, 0.0000),
+})
+
+
+def corner(s, y):
+    b = PLAN.length - s
+    return np.where((b > 0.28) & (b < 0.95), CORNER(np.clip(b, 0.28, 0.95), np.clip(y, 0.66, 1.04)), 0.0)
 
 
 HEEL = Curve((-1.60, 0.337), (-1.89, 0.365), (-2.0, 0.375))                  # the fold low on the rear bumper's side
@@ -264,7 +285,7 @@ def pressed(s, y, z):
 def side(x, y, z):
     """how far outside the body's side a point is; deep inside, the distance from the outline has ridges and is held"""
     d, s = PLAN.ds(x, z)
-    d = d + step(s, y) - OFF(ALONG(s), y) - pressed(s, y, z)
+    d = d + step(s, y) - OFF(ALONG(s), y) - corner(s, y) - pressed(s, y, z)
     t = np.clip((d + 0.26) / 0.16, 0, 1)
     return np.where(d > -0.10, d, -0.18 + 0.16 * t ** 3 * (1 - 0.5 * t))
 
