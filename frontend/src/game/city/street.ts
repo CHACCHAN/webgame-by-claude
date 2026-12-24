@@ -57,8 +57,12 @@ export interface StreetOut {
   posts: number[];
   /** azaleas stand in the planting strips (`planting.ts`) */
   planted?: boolean;
+  /** where the level crossings' arms move: x, y, z, `a`, `p` of each post, and its arm is drawn by `traffic/Gates.ts`; without it the arms stand up for good */
+  gates?: number[];
 }
 export const LAMP = 6;
+/** a level crossing's post (m): its lamps' height and distance from the middle; its arm's pivot: beside the post, over the ground, before it; how far the arm leans when it is up (rad), and the longest there is */
+export const GATE = { lamp: 2.18, apart: 0.38, beside: 0.42, high: 1.02, before: 0.24, lean: 0.2, most: 6.2 } as const;
 
 /**
  * How strong a lamp is beside one of a mountain pass (`LAMP_CANDELA`): on a town's street they stand close together on
@@ -369,10 +373,10 @@ export function addThing(o: StreetOut, q: Placed, seed: number, life: number) {
 
 /**
  * A level crossing's post at the kerb (踏切警報機): banded yellow and black, the crossed boards (踏切警標), two red lamps on
- * black discs, dark while no train comes; beside it the gate's machine with its bar up.
+ * black discs, dark while no train comes; beside it the gate's machine with its bar up (`GATE`: where all that is).
  */
 function gate(o: StreetOut, q: Placed) {
-  const { x, y, z, a, p } = q, out = o.tall, s = Math.sin(a), c = Math.cos(a), k = p & 1 ? -1 : 1, L = Math.min(6.2, (p >> 1) / 10), H = 3.3;
+  const { x, y, z, a, p } = q, out = o.tall, s = Math.sin(a), c = Math.cos(a), k = p & 1 ? -1 : 1, L = Math.min(GATE.most, (p >> 1) / 10), H = 3.3;
   // (r to the right of whoever waits, f towards them)
   const at = (r: number, h: number, f = 0): V3 => [x + c * r + s * f, y + h, z - s * r + c * f];
   for (let i = 0; i < 8; i++) out.tube(x, z, y + (H * i) / 8, y + (H * (i + 1)) / 8, 0.055, 0.055, 9, i % 2 ? BLACK : YELLOW, i === 7);
@@ -381,17 +385,21 @@ function gate(o: StreetOut, q: Placed) {
     const n = e * 0.61, u = [Math.cos(n), Math.sin(n)], from = -0.55 + i * 0.22, W = 0.065, m = H - 0.42, f = 0.075 + (e > 0 ? 0.012 : 0), P = (t: number, w: number, d: number) => at(u[0] * t - u[1] * w, m + u[1] * t + u[0] * w, d), col = i % 2 ? BLACK : YELLOW;
     out.quad(P(from, -W, f), P(from + 0.22, -W, f), P(from + 0.22, W, f), P(from, W, f), col), out.quad(P(from + 0.22, -W, -f), P(from, -W, -f), P(from, W, -f), P(from + 0.22, W, -f), col);
   }
-  bar(out, at(-0.42, 2.18), at(0.42, 2.18), 0.022, 0.022, 6, BLACK);
-  for (const r of [-0.38, 0.38]) for (const f of [1, -1]) {
-    const m = at(r, 2.18, 0.05 * f);
+  bar(out, at(-0.42, GATE.lamp), at(0.42, GATE.lamp), 0.022, 0.022, 6, BLACK);
+  for (const r of [-GATE.apart, GATE.apart]) for (const f of [1, -1]) {
+    const m = at(r, GATE.lamp, 0.05 * f);
     disc(out, m[0], m[1], m[2], s * f, c * f, 0.17, 14, BLACK), disc(out, m[0] + s * f * 0.02, m[1], m[2] + c * f * 0.02, s * f, c * f, 0.1, 12, paint('#4c0f0d', STUFF.paint));
   }
   // the machine, its bar nearly upright: bamboo or plastic in yellow and black
-  const m = at(0.42 * k, 0), foot = at(0.42 * k, 1.02, 0.02), lean = 0.2;
+  const m = at(GATE.beside * k, 0), foot = at(GATE.beside * k, GATE.high, 0.02), lean = GATE.lean;
   out.box(m[0], m[2], y, y + 0.16, 0.5, 0.5, c, -s, GREY), out.box(m[0], m[2], y + 0.16, y + 1.12, 0.32, 0.4, c, -s, YELLOW);
-  const tip = (t: number): V3 => at(0.42 * k + k * Math.sin(lean) * t, 1.02 + Math.cos(lean) * t, 0.24);
-  for (let i = 0, n = Math.max(3, Math.round(L / 0.55)); i < n; i++) bar(out, tip((L * i) / n), tip((L * (i + 1)) / n), 0.032 - 0.012 * (i / n), 0.032 - 0.012 * ((i + 1) / n), 6, i % 2 ? BLACK : YELLOW);
-  bar(out, tip(0.02), tip(-0.55), 0.05, 0.07, 6, GREY), bar(out, [foot[0], foot[1], foot[2]], tip(0), 0.05, 0.05, 6, GREY);
+  const tip = (t: number): V3 => at(GATE.beside * k + k * Math.sin(lean) * t, GATE.high + Math.cos(lean) * t, GATE.before);
+  if (o.gates) o.gates.push(x, y, z, a, p);
+  else {
+    for (let i = 0, n = Math.max(3, Math.round(L / 0.55)); i < n; i++) bar(out, tip((L * i) / n), tip((L * (i + 1)) / n), 0.032 - 0.012 * (i / n), 0.032 - 0.012 * ((i + 1) / n), 6, i % 2 ? BLACK : YELLOW);
+    bar(out, tip(0.02), tip(-0.55), 0.05, 0.07, 6, GREY);
+  }
+  bar(out, [foot[0], foot[1], foot[2]], tip(0), 0.05, 0.05, 6, GREY);
   o.posts.push(x, z, 0.12, H, m[0], m[2], 0.3, 1.2);
 }
 

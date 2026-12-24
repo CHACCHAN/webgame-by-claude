@@ -17,7 +17,7 @@ import { NodeIO, type Material, type Node, type Texture } from '@gltf-transform/
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
-import { LINES } from '../src/game/city/traffic/rails';
+import { JR } from '../src/game/city/traffic/rails';
 import { BLOCK, CHARTS, FOOT, HIGH, LONG, PART, SIDE, WIDE, onChart, packTrains, type CarMesh, type Chart, type TrainCars } from '../src/game/city/traffic/trainCars';
 import { hasSaloonGlass } from '../src/game/render/trainInterior';
 import { TRAIN_INFO } from '../src/game/vehicle/trains';
@@ -307,7 +307,7 @@ async function displays(square: number, glow: Image) {
   }
 }
 
-const ids = [...new Set(LINES.map((l) => l.model))], stamp = createHash('sha256');
+const ids = [...new Set(JR.map((l) => l.model))], stamp = createHash('sha256');
 const out: TrainCars = { stamp: '', liveries: [], lamps: {}, meshes: [] };
 const LAMP = { head: /(?:_lamp|_head)$/, tail: /_tail$/, led: /_led$/ };
 

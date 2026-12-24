@@ -12,6 +12,7 @@ import type { CityPhysics } from '../CityPhysics';
 import { RELEASED } from '../../release';
 import { LevelCrossings, levelCrossings } from './crossings';
 import { CLOSED, FLEET, fleetOf } from './fleet';
+import { Gates } from './Gates';
 import { Parked } from './Parked';
 import { Traffic, type Ground, type Player } from './Traffic';
 import { TownSound } from './TownSound';
@@ -53,6 +54,8 @@ export class TownLife {
    * foot: `crossings.at(x, z)`, then `crossings.shut(i, life.now)` before a step onto the rails.
    */
   readonly crossings: LevelCrossings | null;
+  /** their arms and lamps, at the posts of the tiles that are here (`City` hands them in) */
+  readonly gates: Gates | null;
   readonly sound: TownSound;
   /** the vehicles near the eye, for their shade on the ground */
   readonly near: ShadeBody[] = [];
@@ -87,6 +90,8 @@ export class TownLife {
     this.sound = new TownSound(files.roads);
     this.ways = railways(files.index.tracks, files.index.lines);
     this.crossings = RELEASED.cityline && files.roads ? new LevelCrossings(levelCrossings(files.roads, this.ways)) : null;
+    this.gates = this.crossings && new Gates(this.crossings);
+    if (this.gates) this.group.add(this.gates.group);
     this.loaded = Promise.all([
       this.load(files, physics, farHeight, quality).catch((e) => {
         this.stats.error = String(e);
@@ -182,6 +187,7 @@ export class TownLife {
     const { traffic, view } = this;
     this.meet(dt);
     this.trains?.update(this.now, dt, eye, this.players, camera);
+    this.gates?.update(this.now, dt, this.players);
     if (traffic && view) {
       if (!(Math.hypot(this.eye.x - eye.x, this.eye.z - eye.z) < JUMP)) this.jump(eye.x, eye.z);
       else if (performance.now() - this.asked > ASK) this.ask(eye.x, eye.z);
@@ -191,7 +197,7 @@ export class TownLife {
       view.update(traffic.shown, this.now, dt, camera);
       view.stripe(this.parked!);
     }
-    if (camera) this.sound.update(this.audio(), this.now, dt, eye, camera, traffic, this.trains, this.dressed);
+    if (camera) this.sound.update(this.audio(), this.now, dt, eye, camera, traffic, this.trains, this.dressed, this.crossings);
   }
 
   /** The players' vehicles as the traffic sees them: a box each (a train one per car), and how fast it goes. */
@@ -243,13 +249,14 @@ export class TownLife {
     for (const c of trains) this.bodies.push(c);
     return this.bodies;
   }
-  readonly movingLamps: MovingLamps = (eye, reach, add) => this.view?.movingLamps(eye, reach, add);
+  readonly movingLamps: MovingLamps = (eye, reach, add) => (this.view?.movingLamps(eye, reach, add), this.gates?.movingLamps(eye, reach, add));
 
   /** the time of day */
   dress(p: { lampsOn: number; rain: number }) {
     (this.dressed.lampsOn = p.lampsOn), (this.dressed.rain = p.rain);
     this.view?.dress(this.dressed);
     this.trains?.dress(this.dressed);
+    this.gates?.dress(this.dressed);
   }
 
   dispose() {
@@ -259,6 +266,7 @@ export class TownLife {
     this.traffic?.dispose();
     this.view?.dispose();
     this.trains?.dispose();
+    this.gates?.dispose();
     this.traffic = this.view = this.parked = this.trains = null;
   }
 }

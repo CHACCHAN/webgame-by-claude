@@ -139,8 +139,8 @@ export class City {
     this.light = new CityLight(lights.atlas);
     this.lamps.reset();
     this.trees = planted ? new CityTrees(quality.vegetation, lights, quality.reach.near) : null;
-    this.stream.onNear = (t) => (this.physics.add(t), this.trees?.add(t), this.lamps.changed(), this.roofed());
-    this.stream.onDrop = (t) => (this.physics.remove(t), this.trees?.remove(t), this.lamps.changed(), this.light.drop(t), this.roofed());
+    this.stream.onNear = (t) => (this.physics.add(t), this.trees?.add(t), this.life.gates?.add(t.key, t.x, t.z, t.data.gates), this.lamps.changed(), this.roofed());
+    this.stream.onDrop = (t) => (this.physics.remove(t), this.trees?.remove(t), this.life.gates?.remove(t.key), this.lamps.changed(), this.light.drop(t), this.roofed());
     this.stream.onShade = (t) => this.light.ground(t);
     this.stream.onFar = (name, x, z, things) => this.trees?.addFar(name, x, z, things);
     this.stream.onFarDrop = (name) => this.trees?.removeFar(name);

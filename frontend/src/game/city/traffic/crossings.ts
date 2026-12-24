@@ -243,9 +243,9 @@ export class LevelCrossings {
     return l;
   }
 
-  /** whether nobody may go onto it: from the bell's first stroke until the last train is clear */
+  /** whether nobody may go onto it: from the bell's first stroke until the last train is clear (−1, what `at` says where there is none: never shut) */
   shut(i: number, t: number) {
-    return t < this.when(i, t).to;
+    return i >= 0 && t < this.when(i, t).to;
   }
   /** whether its bell begins within `s` s: who is on the way over it then is caught by the arms */
   soon(i: number, t: number, s: number) {
