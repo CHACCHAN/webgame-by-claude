@@ -125,7 +125,10 @@ Blender のスクリプトで、外板を 1 枚の式（符号付き距離）か
 - 外板の裏に敷く暗い面（`liner`）は、外板を直したら必ず作り直す。古いままだと塗装の表へ黒いギザギザが出る。
 - 3 mm の薄い板を `cast` の 5 mm の網で作ると穴だらけになる。薄い物は帯（`panelkit.sweep` / `loft`）か、縁つきの面（`cage.panel`）で作る。
 - 排気口は `render/tailpipes.ts` の `nextMouths`。ビルドの後に測って入れ、`tailpipes.test.ts` で確かめる。
-- 自分の目の高さの視点では、レース中だけ頭（`head`）を描かない（`BikeRig.bare`）。手と計器はこの視点から見える。
+- 自分の目の高さの視点では、レース中だけ `head`（ヘルメット・首・襟）を描かない（`BikeRig.bare`）。手と計器はこの視点から見える。車体が傾くと目は首のところまで動くので、
+  目の前へ来る物は `head` に付ける。
+- 文字は `cage.letters`・`cage.lay` で置く。クルマの `fitkit.letters` は大文字の高さを文字の大きさの 0.733 倍と見ているが、今の Blender（5.2）が描くのは
+  Noto CJK で 0.26 倍、ほかの書体で 0.48〜0.61 倍なので、そのまま使うと頼んだ高さの 1/3 ほどになる。
 
 よしと言われたら: `<id>.next.glb` を `<id>.glb` にして `NEXT_BIKES` から外し、`nextMouths` の数字を本体の表へ移し、`node tools/thumbs.cjs <id>` で車種選択の絵を撮り直す。
 `docs/ASSETS.md` の行を書き換え、古いスクリプト（`<id>.py`・`bike_*.py`・`rider.py`）を消す。

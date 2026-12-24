@@ -10,6 +10,7 @@ import numpy as np
 import busa_body as B
 import busa_gear as G
 import busa_panels as BP
+import cage
 import cast as c
 import fitkit as fk
 import panelkit as pk
@@ -585,10 +586,9 @@ def draped_text(soup, mat, word, body, a, b, height, side, lift=0.0008, shear=0.
     up = c.unit(np.cross(n0, e))
     up = up if up[1] > 0 else -up
     L = float(np.linalg.norm(b - a))
-    flat = fk.letters(word, height, lambda u, v, h: np.stack([u, v, h], 1), 0.0, 0.0008, shear=shear, wide=wide, res=1)
-    P, N, T = flat
+    P, N, T = cage.letters(word, height, shear=shear, wide=wide, res=1)
     top = N[:, 2] > 0.5 if len(N) else np.zeros(0, bool)
-    keep = (P[T][:, :, 2] > 0.0007).all(1)
+    keep = (P[T][:, :, 2] > 0.5).all(1)
     T = T[keep]
     u_, inv = np.unique(T, return_inverse=True)
     P, T = P[u_], inv.reshape(-1, 3)

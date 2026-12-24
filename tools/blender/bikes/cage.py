@@ -264,12 +264,25 @@ def panel(soup, mat, net, group='', node='body', r=0.0035, depth=0.007, steps=3,
         soup.add(back, pk.facet(low.P, low.triangles(), 40.0, flip=True), node=node, group='liner', both=both, mirror=mirror)
 
 
+def letters(word, height, font=None, **k):
+    """
+    a word lying flat (x, y, 0 under it … 1 on its face), its capitals `height` high, in the middle round (0, 0). fitkit's own count on 0.733 of the
+    font's size for a capital; Blender 5.2 draws those of the Noto CJK fonts at 0.26, others at 0.48 or 0.61: asked of the font itself
+    """
+    import fitkit as fk
+    flat = lambda u, v, h: np.stack([u, v, h], 1)
+    k = dict(font=font or fk.FONT, **k)
+    h = height / np.ptp(fk.letters('H', 1.0, flat, font=k['font'])[0][:, 1])
+    P, N, T = fk.letters(word, h, flat, 0.0, 1.0, **k)
+    P[:, 1] += (h - height) / 2                                                # (the foot of the capitals at -height / 2)
+    return P, N, T
+
+
 def lay(soup, mat, word, net, a, b, height, side=1, high=0.0009, shear=0.18, wide=1.0, group='letters', space=1.0, font=None):
     """
     a word on a net from a to b (points of the bike's left side, as it is read there; side −1: the same word on the right side, readable again).
     `high`: how far its faces stand proud (raised letters get their walls)
     """
-    import fitkit as fk
     a, b = np.asarray(a, float), np.asarray(b, float)
     m = np.array([side, 1, 1])
     a, b = (a, b) if side > 0 else (b * m, a * m)
@@ -282,7 +295,7 @@ def lay(soup, mat, word, net, a, b, height, side=1, high=0.0009, shear=0.18, wid
     n = n[0]
     up = pk.unit(np.cross(n, e))
     up = up if up[1] > 0 else -up
-    P, N, T = fk.letters(word, height, lambda u, v, h: np.stack([u, v, h], 1), 0.0, 1.0, shear=shear, wide=wide, res=2, spacing=space, font=font or fk.FONT)
+    P, N, T = letters(word, height, font, shear=shear, wide=wide, res=2, spacing=space)
     k = np.linalg.norm(b - a) / np.ptp(P[:, 0])
     if abs(k - 1) > 0.25:
         print('LETTERS', word, 'stretched by %.2f' % k)
