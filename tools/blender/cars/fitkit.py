@@ -547,22 +547,62 @@ class Housing:
         return np.stack([self.at[0] + w * self.c + d * self.s, y, self.at[1] - w * self.s + d * self.c], -1)
 
 
-def add_housing(soup, h, lip=0.0075, sunk_=0.0100, mirror='mirror_chrome', frame='satin_black', opening=None, **k):
+def around(c, t):
+    """a value that changes smoothly round a ring: constant, cos, sin, cos 2, sin 2, … of the angle t"""
+    t = np.asarray(t, float)
+    return sum((v * (1.0 if k == 0 else np.cos((k + 1) // 2 * t) if k % 2 else np.sin(k // 2 * t)) for k, v in enumerate(c)), 0 * t)
+
+
+def spout(rim, out, joint, up, a, b, belly=0.0, rows=28):
+    """
+    A housing as one smooth tube: from the line of its opening round the bend into the ring of its joint (a door mirror that runs
+    out into its arm; a box and an arm as two bodies always show where they meet). rim, joint: rings with equal counts of points
+    that belong together; out, up: the directions in which the tube leaves them (one each, or one per point), a, b: how far it
+    keeps to them (m), belly: how far its middle stands out beyond that. → rows × columns of points; `add_housing(shell=…)`
+    """
+    rim, joint = np.asarray(rim, float), np.asarray(joint, float)
+    out, up = (np.broadcast_to(np.asarray(v, float), rim.shape) for v in (out, up))
+    a, b, belly = (np.broadcast_to(np.asarray(v, float), len(rim))[:, None] for v in (a, b, belly))
+    p, q = rim + a * out, joint + b * up
+    m = 0.5 * (p + q) + belly * unit(out + up)
+    t = np.linspace(0, 1, rows)[:, None, None]
+    s = 1 - t
+    return s ** 4 * rim + 4 * t * s ** 3 * (rim + 0.75 * (p - rim)) + 6 * t * t * s * s * m + 4 * t ** 3 * s * (joint + 0.75 * (q - joint)) + t ** 4 * joint
+
+
+def tube(V):
+    """a skin over rows × columns of points, closed round the columns, with the rows' own smooth normals; it looks outwards"""
+    V = np.asarray(V, float)
+    n = np.cross(np.gradient(V, axis=0), np.roll(V, -1, 1) - np.roll(V, 1, 1))
+    n = unit(n)
+    n = n if (n * (V - V.mean(1, keepdims=True))).sum() > 0 else -n
+    T = pk.grid_tris(*V.shape[:2], False, True)
+    P, N = V.reshape(-1, 3), n.reshape(-1, 3)
+    fn = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    return P, N, T[:, ::-1] if (fn * N[T].sum(1)).sum() < 0 else T
+
+
+def add_housing(soup, h, lip=0.0075, sunk_=0.0100, mirror='mirror_chrome', frame='satin_black', opening=None, shell=None, **k):
     """
     The dome cut along its outline, its lip turned in, the black frame and the glass `sunk_` behind it. opening: the glass'
-    opening (w, y) where the back is more than a rim (a housing that runs on to its arm); chart, holes, …: `panel`'s for the dome
+    opening (w, y) where the back is more than a rim (a housing that runs on to its arm); chart, holes, …: `panel`'s for the dome;
+    shell: the housing's skin as rows of points, the first the opening's line (`spout`), in place of the dome
     """
     c = h.mid
-    G = k.pop('chart', None) or sk.Globe(h.world(c[0], c[1], 0.012), 1, 0.13)
-    k = {'h': 0.040, 'tol': 0.0003, 'bend': 2.2, 'turn': 20.0, 'lmin': 0.004, **k}
-    line = pk.snap(h.body, sk.resample(h.outline, 0.004, closed=True))
-    rows = []
-    if h.fold is not None:
-        w = np.linspace(h.O[:, 0].min() + 0.012, h.O[:, 0].max() - 0.012, 60)
-        for o in (-0.014, -0.007, 0.0, 0.007, 0.014):
-            rows.append(pk.snap(h.body, h.world(w, h.fold(w) + o, h.top(w))))
-        rows = [rows]
-    soup.add('paint', arrays(pk.panel(h.body, G, loop_of(line, pk.raw()), creases=rows, **k)), both=True, group='mirror')
+    if shell is not None:
+        line = np.asarray(shell[0], float)
+        soup.add('paint', tube(shell), both=True, group='mirror')
+    else:
+        G = k.pop('chart', None) or sk.Globe(h.world(c[0], c[1], 0.012), 1, 0.13)
+        k = {'h': 0.040, 'tol': 0.0003, 'bend': 2.2, 'turn': 20.0, 'lmin': 0.004, **k}
+        line = pk.snap(h.body, sk.resample(h.outline, 0.004, closed=True))
+        rows = []
+        if h.fold is not None:
+            w = np.linspace(h.O[:, 0].min() + 0.012, h.O[:, 0].max() - 0.012, 60)
+            for o in (-0.014, -0.007, 0.0, 0.007, 0.014):
+                rows.append(pk.snap(h.body, h.world(w, h.fold(w) + o, h.top(w))))
+            rows = [rows]
+        soup.add('paint', arrays(pk.panel(h.body, G, loop_of(line, pk.raw()), creases=rows, **k)), both=True, group='mirror')
     q = h.local(line)
     t = unit(np.roll(q, -1, 0) - np.roll(q, 1, 0))[:, :2]
     n = np.stack([-t[:, 1], t[:, 0]], 1)
