@@ -34,6 +34,19 @@ describe('RoamTown', () => {
     expect(town.berth(-3000, 0)).toBeNull();
   });
 
+  it('puts a wide vehicle down where it fits, not into the nearest alley', () => {
+    // (the street before one is 2.8 m wide)
+    const roads = fakeRoads(), alley = roads.streets.find((s) => s.line.join() === '2000,4000,4000,4000')!;
+    alley.l = alley.r = 14;
+    const t = new RoamTown({ ...index } as CityIndex, roads), size = { width: 3.24, least: 3.54 };
+    expect(t.berth(300, 402)!.on.z).toBe(400);
+    const b = t.berth(300, 402, size)!;
+    expect(t.net.width(b.on.street)).toBeGreaterThan(3.54);
+    expect(Math.hypot(b.x - 300, b.z - 402)).toBeLessThan(115);
+    // (and nowhere, if nothing near is wide enough)
+    expect(t.berth(300, 402, { ...size, least: 30 })).toBeNull();
+  });
+
   it('leads to the street nearest to a place, and to the next best where no way leads to that one', () => {
     const w = town.lead(300, 803, Math.PI / 2, { x: 1405, z: 1190 })!, end = w.points[w.points.length - 1];
     expect(end[0]).toBeCloseTo(1400, 1);

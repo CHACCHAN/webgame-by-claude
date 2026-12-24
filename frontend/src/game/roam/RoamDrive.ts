@@ -106,6 +106,8 @@ const THERE = 28;
 /** somebody's name is shown up to so far away (m), so many of them */
 const TAGS = 9, TAG_AT = 170, TAG_AT_BATTLE = 30;
 const NEAR_TURN = 280;
+/** m by which a street has to be wider than the vehicle that is put back into it */
+const ROOM = 0.3;
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 
@@ -255,7 +257,7 @@ export class RoamDrive {
     const { sim } = this.stage.car(), p = sim.position, h = this.heading(), d = this.duel;
     let at: { x: number; z: number; heading: number } | null = null;
     if (d && d.phase === 'racing') {
-      const on = d.run.line.sample(Math.max(0, d.run.s - 2)), b = this.town.berth(on.x, on.z, { max: 40, heading: on.heading });
+      const on = d.run.line.sample(Math.max(0, d.run.s - 2)), b = this.town.berth(on.x, on.z, { max: 40, heading: on.heading, width: sim.spec.size.width });
       at = b && Math.cos(b.heading - on.heading) > 0 ? { x: b.x, z: b.z, heading: b.heading } : on;
     } else at = this.berthHere(p.x, p.z, h);
     at ??= { x: p.x, z: p.z, heading: h };
@@ -272,7 +274,13 @@ export class RoamDrive {
   }
 
   private berthHere(x: number, z: number, heading: number): Berth | null {
-    return this.town.ward.open(x, z) ? this.town.berth(x, z, { heading }) : this.town.berthInside(x, z, heading);
+    const of = { heading, ...this.size };
+    return this.town.ward.open(x, z) ? this.town.berth(x, z, of) : this.town.berthInside(x, z, of);
+  }
+  /** what a street has to have for this vehicle (a tank is wider than many an alley) */
+  private get size() {
+    const { width } = this.stage.car().sim.spec.size;
+    return { width, least: width + ROOM };
   }
 
   private put(at: { x: number; z: number; heading: number }) {
@@ -285,7 +293,7 @@ export class RoamDrive {
 
   /** Somewhere else in the town, through the dark (a station on the map). Resolves when one is there; false: one is not. */
   async warp(x: number, z: number): Promise<boolean> {
-    const at = this.town.berth(x, z, { max: 700, wide: true, inside: true }) ?? this.town.berthInside(x, z);
+    const at = this.town.berth(x, z, { max: 700, wide: true, inside: true, ...this.size }) ?? this.town.berthInside(x, z, this.size);
     return !!at && !this.duel && this.cut(null, at);
   }
 

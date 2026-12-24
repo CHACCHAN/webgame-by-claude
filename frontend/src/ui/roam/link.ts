@@ -7,7 +7,7 @@ import { ROAM_PHRASES } from '../../game/roam/phrases';
 import { pieceAfter, pieceOf, type Piece } from '../../game/roam/stereo';
 import { RoamTown } from '../../game/roam/RoamTown';
 import { COLORS } from '../../game/vehicle/paints';
-import type { CarId } from '../../game/vehicle/carSpecs';
+import { CAR_SPECS, type CarId } from '../../game/vehicle/carSpecs';
 import type { RoamBattle, RoamChallenge } from '../../api/roam';
 import { loadFound, loadPlayer, saveFound } from '../../api/client';
 import { useAccount } from '../../store/account';
@@ -265,9 +265,9 @@ export function entered() {
 }
 
 /** where a newcomer begins: near the street the garage stood in */
-function firstPlace(game: Game) {
+function firstPlace(game: Game, carId: CarId) {
   const { city, track } = game, p = track.pointAt(track.startS, 0);
-  return (city && RoamTown.of(city.files).arrival(p.x, p.z)) ?? undefined;
+  return (city && RoamTown.of(city.files).arrival(p.x, p.z, CAR_SPECS[carId].size.width)) ?? undefined;
 }
 
 /** the vehicle's shaders and its instruments, before the road is shown */
@@ -296,7 +296,7 @@ export async function driveOff() {
     game.autoShift = autoShift;
     if (ui.inside) void roam.update({ car_id: carId, color: color ?? null, accepts: ui.accepts });
     else void enterRoam({ city: CITY, car_id: carId, color: color ?? null, time_of_day: timeOfDay, accepts: ui.accepts }, ui.name ?? undefined);
-    game.startRoam({ carId, color, at: ui.inside ? whereLeft(game, carId) : firstPlace(game) });
+    game.startRoam({ carId, color, at: ui.inside ? whereLeft(game, carId) : firstPlace(game, carId) });
     useRoamUi.setState({ inside: false, driven: { carId, color: color ?? null } });
     closePanel();
     // (the garage may show the next one already)
