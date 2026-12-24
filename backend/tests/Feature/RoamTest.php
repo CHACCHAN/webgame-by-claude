@@ -197,11 +197,17 @@ class RoamTest extends TestCase
         $told = $this->news();
         $this->assertSame(['roam.left', 'roam.member'], array_column($told, 0));
         $this->assertSame($p[0]->id, $told[0][1]['id']);
+        // the page that had the seat before is told that the player has one elsewhere now …
+        $this->postJson("/api/roam/{$one}/beat", [], $h[0])->assertStatus(410)->assertJsonPath('message', 'いまは別の街にいます');
+        // … and, once that is given up too, that there is none
+        $this->deleteJson("/api/roam/{$two}/me", [], $h[0])->assertOk();
         $this->postJson("/api/roam/{$one}/beat", [], $h[0])->assertForbidden()->assertJsonPath('message', 'この街にはもう席がありません');
         // the last one takes the world along
         $this->deleteJson("/api/roam/{$one}/me", [], $h[1])->assertOk();
         $this->assertDatabaseMissing('roam_worlds', ['code' => $one]);
         $this->postJson("/api/roam/{$one}/beat", [], $h[1])->assertNotFound()->assertJsonPath('message', 'この街はもうありません');
+        $this->join($h[1], ['code' => $two])->assertOk();
+        $this->postJson("/api/roam/{$one}/beat", [], $h[1])->assertStatus(410);
     }
 
     public function test_back_after_a_reload_it_is_the_same_seat_in_the_same_world(): void
@@ -305,6 +311,27 @@ class RoamTest extends TestCase
         $new = $this->join($c)->assertOk()->assertJsonCount(1, 'members')->json('code');
         $this->assertNotSame($code, $new);
         $this->assertSame(1, RoamWorld::count());
+    }
+
+    public function test_a_request_of_guests_whose_rows_are_gone_does_not_shut_the_city(): void
+    {
+        foreach ([['sprint', false], ['course', false], ['sprint', true], ['course', true]] as [$kind, $member]) {
+            // an evening ends in the middle of a request (one yes, one says nothing), and nobody comes for days
+            [$code, $p, $h] = $this->street('A', 'B', 'C');
+            $p[2]->forceFill(['oidc_sub' => $member ? "sub-{$kind}" : null])->save();
+            $this->ask($code, $h[0], [$p[1]->id, $p[2]->id], $kind === 'course' ? ['kind' => 'course', 'route' => null, 'track_id' => 'oboro-downhill'] : [])->assertOk();
+            $this->postJson("/api/roam/{$code}/challenges/".RoamChallenge::where('status', 'open')->sole()->id.'/answer', ['accept' => true], $h[1])->assertOk();
+            $this->travel(4)->days();
+
+            // the next guest who takes a name: the old ones' rows go with their passes, and so do their seats
+            [, $new] = $this->player('D');
+            $this->assertSame($member ? 1 : 0, RoamMember::count());
+            $code = $this->join($new)->assertOk()->assertJsonCount(1, 'members')->assertJsonPath('challenges', [])->assertJsonPath('battles', [])->json('code');
+            $this->assertSame(0, RoamChallenge::where('status', 'open')->count());
+            $this->assertSame(0, Room::count());
+            $this->deleteJson("/api/roam/{$code}/me", [], $new)->assertOk();
+            $this->assertSame(0, RoamWorld::count());
+        }
     }
 
     public function test_how_many_are_driving_is_public(): void
@@ -442,6 +469,31 @@ class RoamTest extends TestCase
         $this->ask($code, $h[0], [$p[1]->id])->assertOk();
     }
 
+    public function test_who_asks_and_takes_it_back_again_and_again_leaves_the_same_player_in_peace_as_well(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        [$code, $p, $h] = $this->street('A', 'B', 'C');
+        $takeBack = fn (int $who) => $this->deleteJson("/api/roam/{$code}/challenges/".RoamChallenge::where('status', 'open')->sole()->id, [], $h[$who])->assertOk();
+        // another goal, another try: that is welcome …
+        for ($i = 0; $i < 3; $i++) {
+            $this->ask($code, $h[0], [$p[1]->id])->assertOk();
+            $takeBack(0);
+            $this->travel(1)->seconds();
+        }
+        // … a card on the other's screen every second, gone before there can be a no, is not
+        $this->ask($code, $h[0], [$p[1]->id])->assertStatus(409)->assertJsonPath('message', 'B には続けて申し込んでいます。あと27秒で申し込めます');
+        $this->ask($code, $h[0], [$p[2]->id, $p[1]->id])->assertStatus(409);
+        // nobody else has to wait for that, neither the others nor who was asked
+        $this->ask($code, $h[0], [$p[2]->id])->assertOk();
+        $takeBack(0);
+        $this->ask($code, $h[2], [$p[1]->id])->assertOk();
+        $takeBack(2);
+        $this->ask($code, $h[1], [$p[0]->id])->assertOk();
+        $takeBack(1);
+        $this->travel(27)->seconds();
+        $this->ask($code, $h[0], [$p[1]->id])->assertOk();
+    }
+
     public function test_a_request_runs_out_and_can_be_taken_back(): void
     {
         [$code, $p, $h] = $this->street('A', 'B', 'C');
@@ -534,6 +586,13 @@ class RoamTest extends TestCase
             ->assertJsonPath('time_of_day', 'dawn')->assertJsonPath('status', 'waiting')->assertJsonPath('players.0.car_id', 'supra')->assertJsonPath('players.0.color', '#ff0000');
         $this->postJson("/api/rooms/{$room}/join", ['car_id' => 'hayate'], $h[1])->assertOk()->assertJsonCount(2, 'players');
         $this->assertSame(1, Room::count());
+
+        // both close their games there; the next course battle clears the room away, as a new room of the menu does
+        $this->travel(config('game.online.room_ttl_minutes') + 1)->minutes();
+        [$code, $p, $h] = $this->street('D', 'E');
+        $this->ask($code, $h[0], [$p[1]->id], ['kind' => 'course', 'route' => null, 'track_id' => 'oboro-downhill'])->assertOk();
+        $this->postJson("/api/roam/{$code}/challenges/".RoamChallenge::where('status', 'open')->sole()->id.'/answer', ['accept' => true], $h[1])->assertOk();
+        $this->assertSame([$p[0]->id], Room::pluck('host_player_id')->all());
     }
 
     public function test_a_route_has_to_be_one(): void
@@ -768,12 +827,72 @@ class RoamTest extends TestCase
         $this->assertSame([0, 0], [RoamChallenge::count(), RoamBattle::count()]);
     }
 
-    public function test_a_game_that_asks_without_end_is_stopped(): void
+    public function test_what_is_over_does_not_make_every_request_slower(): void
     {
-        [$code, , $h] = $this->street('A');
+        [$code, $p, $h] = $this->street('A', 'B');
+        // somebody asks and takes it back, over and over (as often as they are let)
+        for ($n = 0; $n < 30; $n++) {
+            $this->ask($code, $h[0], [$p[1]->id])->assertOk();
+            $this->deleteJson("/api/roam/{$code}/challenges/".RoamChallenge::max('id'), [], $h[0])->assertOk();
+            $this->travel(11)->seconds();
+            $this->postJson("/api/roam/{$code}/beat", [], $h[1])->assertOk();
+        }
+        $this->travel(60)->seconds();
+        $read = 0;
+        RoamChallenge::retrieved(function () use (&$read) {
+            $read++;
+        });
+        $this->postJson("/api/roam/{$code}/beat", [], $h[1])->assertOk()->assertJsonPath('challenges', []);
+        $this->ask($code, $h[0], [$p[1]->id])->assertOk()->assertJsonCount(1, 'challenges');
+        $this->assertLessThan(5, $read);
+        $this->assertSame(31, RoamChallenge::count());
+    }
+
+    public function test_a_game_that_asks_without_end_is_stopped_but_not_who_shares_its_address(): void
+    {
+        $this->freezeTime();
+        [$code, , $h] = $this->street('A', 'B');
         for ($n = 1; $n < 120; $n++) {
+            if ($n % 40 === 0) {
+                $this->travel(10)->seconds();
+            }
             $this->postJson("/api/roam/{$code}/beat", [], $h[0])->assertOk();
         }
         $this->postJson("/api/roam/{$code}/beat", [], $h[0])->assertTooManyRequests();
+        $this->postJson("/api/roam/{$code}/beat", [], $h[1])->assertOk();
+    }
+
+    /** Everything about a world goes one after another, so what one house may ask for stays well below what can be done. */
+    public function test_a_crowd_of_guests_from_one_address_does_not_keep_the_others_waiting(): void
+    {
+        $this->freezeTime();
+        [$code, , $h] = $this->street('A', 'B', 'C', 'D', 'E');
+        $served = 0;
+        for ($n = 0; $n < 200; $n++) {
+            $served += $this->postJson("/api/roam/{$code}/beat", [], $h[$n % 5])->isOk() ? 1 : 0;
+        }
+        $this->assertSame(60 - 5, $served);
+        // another house does not notice, and this one is heard again in a moment
+        [, $other] = $this->player('F');
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.2'])->join($other)->assertOk();
+        $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])->travel(10)->seconds();
+        $this->postJson("/api/roam/{$code}/beat", [], $h[0])->assertOk();
+    }
+
+    public function test_coming_in_again_and_again_has_a_limit_of_its_own(): void
+    {
+        $this->freezeTime();
+        [, $h] = $this->player('A');
+        for ($n = 0; $n < 20; $n++) {
+            $code = $this->join($h)->assertOk()->json('code');
+        }
+        $this->join($h)->assertTooManyRequests();
+        // (what goes on in the street is not touched by that)
+        $this->postJson("/api/roam/{$code}/beat", [], $h)->assertOk();
+        // others of the same address come in, a whole street scene at once
+        $guests = fn (int $n) => count(array_filter(range(1, $n), fn (int $k) => $this->join($this->player("G{$k}")[1])->isOk()));
+        $this->assertSame(4, $guests(10));
+        $this->travel(10)->seconds();
+        $this->assertSame(24, $guests(30));
     }
 }

@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { asset } from '../../../files';
 import { KINDS } from './kinds';
 import { LOOKS_OF, PARTS } from './looks';
 
@@ -106,12 +107,12 @@ let files: Promise<ThingFiles | null> | null = null;
 /** Once for the page's life; null when something did not arrive: the streets stay bare then. */
 export function loadThings(): Promise<ThingFiles | null> {
   const picture = async (name: string) => {
-    const res = await fetch(HOME + name);
+    const res = await fetch(asset(HOME + name));
     if (!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error(`${HOME}${name}: ${res.status}`);
     return createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   };
   return (files ??= Promise.all([
-    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${HOME}things.glb`).then((g) => pack(readParts(g.scene))), picture('things.webp'), picture('things-n.webp'),
+    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(asset(`${HOME}things.glb`)).then((g) => pack(readParts(g.scene))), picture('things.webp'), picture('things-n.webp'),
   ]).then(([shapes, colour, surface]) => ({ shapes, colour, surface })).catch((err) => {
     console.warn('the things in the streets are not there', err);
     files = null;

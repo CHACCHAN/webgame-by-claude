@@ -1,13 +1,14 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { readFileSync } from 'node:fs';
+import { stampedFiles } from './build/file-stamps.ts';
 import { trainDelivery } from './build/train-files.ts';
 
 // the one place the game's version is written: package.json (shown on the title, sent with a run)
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
 export default defineConfig({
-  plugins: [react(), trainDelivery()],
+  plugins: [react(), stampedFiles(), trainDelivery()],
   define: { __APP_VERSION__: JSON.stringify(version) },
   server: {
     host: true,
@@ -39,5 +40,6 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.test.ts'],
     testTimeout: 120000,
+    hookTimeout: 120000,
   },
 });

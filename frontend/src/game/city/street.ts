@@ -194,15 +194,15 @@ function sign(o: StreetOut, q: Placed) {
   o.posts.push(x, z, 0.05, 3);
 }
 
-/** a blue sign over the road: a post at the kerb, two arms over the carriageway, the board before them */
-function guide(o: StreetOut, q: Placed) {
-  const { x, y, z, a, p } = q, k = o.boards.guides[p] ?? -1, out = o.tall, s = Math.sin(a), c = Math.cos(a), W = 3.6, H = W * (148 / 227), foot = 5, from = 0.55;
+/** a sign over the road: a post at the kerb, two arms over the carriageway, the board before them; `half`: one of the two low ones in its cell */
+export function guide(o: StreetOut, q: Placed, half = 0) {
+  const { x, y, z, a, p } = q, k = o.boards.guides[p] ?? -1, out = o.tall, s = Math.sin(a), c = Math.cos(a), W = half ? 4.7 : 3.6, H = W * ((half ? 74 : 148) / 227), foot = half ? 5.2 : 5, from = 0.55, inset = half ? 0.25 : 0.45;
   if (k < 0) return;
   out.tube(x, z, y, y + 0.05, 0.26, 0.26, 10, GREY), out.tube(x, z, y + 0.05, y + foot + H + 0.12, 0.135, 0.1, 12, GALV);
-  for (const h of [foot + 0.45, foot + H - 0.45]) bar(out, [x, y + h, z], [x + c * (from + W - 0.25), y + h, z - s * (from + W - 0.25)], 0.06, 0.045, 8, GALV);
+  for (const h of [foot + inset, foot + H - inset]) bar(out, [x, y + h, z], [x + c * (from + W - 0.25), y + h, z - s * (from + W - 0.25)], 0.06, 0.045, 8, GALV);
   // (stiffeners behind the board)
   for (const r of [from + 0.6, from + W / 2, from + W - 0.6]) out.box(x + c * r + s * 0.075, z - s * r + c * 0.075, y + foot + 0.08, y + foot + H - 0.08, 0.07, 0.04, c, -s, GALV);
-  plate(o, x, y + foot + H / 2, z, s, c, from + W / 2, 0.11, W, H, guideUv(k));
+  plate(o, x, y + foot + H / 2, z, s, c, from + W / 2, 0.11, W, H, guideUv(k, half));
   o.posts.push(x, z, 0.16, 7);
 }
 
@@ -359,8 +359,37 @@ export function addThing(o: StreetOut, q: Placed, seed: number, life: number) {
     case PROP.subway: return subway(o, q);
     case PROP.sign: return sign(o, q);
     case PROP.guide: return guide(o, q);
+    case PROP.gate: return gate(o, q);
     default:
   }
+}
+
+/**
+ * A level crossing's post at the kerb (踏切警報機): banded yellow and black, the crossed boards (踏切警標), two red lamps on
+ * black discs, dark while no train comes; beside it the gate's machine with its bar up.
+ */
+function gate(o: StreetOut, q: Placed) {
+  const { x, y, z, a, p } = q, out = o.tall, s = Math.sin(a), c = Math.cos(a), k = p & 1 ? -1 : 1, L = Math.min(6.2, (p >> 1) / 10), H = 3.3;
+  // (r to the right of whoever waits, f towards them)
+  const at = (r: number, h: number, f = 0): V3 => [x + c * r + s * f, y + h, z - s * r + c * f];
+  for (let i = 0; i < 8; i++) out.tube(x, z, y + (H * i) / 8, y + (H * (i + 1)) / 8, 0.055, 0.055, 9, i % 2 ? BLACK : YELLOW, i === 7);
+  // the boards, 1.1 m long, each in five fields
+  for (const e of [1, -1]) for (let i = 0; i < 5; i++) {
+    const n = e * 0.61, u = [Math.cos(n), Math.sin(n)], from = -0.55 + i * 0.22, W = 0.065, m = H - 0.42, f = 0.075 + (e > 0 ? 0.012 : 0), P = (t: number, w: number, d: number) => at(u[0] * t - u[1] * w, m + u[1] * t + u[0] * w, d), col = i % 2 ? BLACK : YELLOW;
+    out.quad(P(from, -W, f), P(from + 0.22, -W, f), P(from + 0.22, W, f), P(from, W, f), col), out.quad(P(from + 0.22, -W, -f), P(from, -W, -f), P(from, W, -f), P(from + 0.22, W, -f), col);
+  }
+  bar(out, at(-0.42, 2.18), at(0.42, 2.18), 0.022, 0.022, 6, BLACK);
+  for (const r of [-0.38, 0.38]) for (const f of [1, -1]) {
+    const m = at(r, 2.18, 0.05 * f);
+    disc(out, m[0], m[1], m[2], s * f, c * f, 0.17, 14, BLACK), disc(out, m[0] + s * f * 0.02, m[1], m[2] + c * f * 0.02, s * f, c * f, 0.1, 12, paint('#4c0f0d', STUFF.paint));
+  }
+  // the machine, its bar nearly upright: bamboo or plastic in yellow and black
+  const m = at(0.42 * k, 0), foot = at(0.42 * k, 1.02, 0.02), lean = 0.2;
+  out.box(m[0], m[2], y, y + 0.16, 0.5, 0.5, c, -s, GREY), out.box(m[0], m[2], y + 0.16, y + 1.12, 0.32, 0.4, c, -s, YELLOW);
+  const tip = (t: number): V3 => at(0.42 * k + k * Math.sin(lean) * t, 1.02 + Math.cos(lean) * t, 0.24);
+  for (let i = 0, n = Math.max(3, Math.round(L / 0.55)); i < n; i++) bar(out, tip((L * i) / n), tip((L * (i + 1)) / n), 0.032 - 0.012 * (i / n), 0.032 - 0.012 * ((i + 1) / n), 6, i % 2 ? BLACK : YELLOW);
+  bar(out, tip(0.02), tip(-0.55), 0.05, 0.07, 6, GREY), bar(out, [foot[0], foot[1], foot[2]], tip(0), 0.05, 0.05, 6, GREY);
+  o.posts.push(x, z, 0.12, H, m[0], m[2], 0.3, 1.2);
 }
 
 /** something along a line; `y(x, z)`: the ground there (m) */

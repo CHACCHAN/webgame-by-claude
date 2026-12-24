@@ -9,6 +9,7 @@ import { FIELDS, Schedule, wanted, type Second } from './schedule';
 import { testTown } from './testTown';
 import { EPOCH, Timetable, type Fleet } from './timetable';
 import { Marks } from './tracks';
+import { Parked } from './Parked';
 import { MODE, Traffic, type Build, type Car, type Ground, type Player } from './Traffic';
 
 const roads = testTown(), web = weave(roads), fleet: Fleet = { length: FLEET.map((k) => k.length), share: FLEET.map((k) => k.share), heavy: FLEET.map((k) => !!k.heavy) };
@@ -311,6 +312,30 @@ describe('a player who is put down on the road', () => {
     expect(B.traffic.shown.length).toBeGreaterThan(20);
     expect(B.car(c.key)).toBeUndefined();
     expect(B.traffic.shown.some((q) => overlap({ ...p, kind: { length: 12, width: 2.4 } } as unknown as Car, q))).toBe(false);
+  });
+});
+
+describe('a parked vehicle', () => {
+  it('that is told anew (the clock has jumped: a photograph taken, a hidden tab back) leaves its bay to the player who stands there', () => {
+    const A = new Client(360, 360), parked = new Parked(A.traffic, FLEET, builds, flat), there = () => A.traffic.shown.filter((c) => c.home).map((c) => c.x);
+    let t = E * EPOCH + 150;
+    const look = (seconds: number, players: Player[]) => {
+      for (const end = t + seconds; t < end; t += 0.1) parked.update(t, new Vector3(A.x, 2, A.z)), A.tick(t, 0.1, players);
+    };
+    parked.tell('0_0', new Float32Array([360, 372, 0, 0.2, 364, 372, 0, 0.4]), new Float32Array());
+    look(1, []);
+    expect(there()).toEqual([360, 364]);
+    // he has pushed the one out of its bay and stands in it
+    const p: Player = { x: 360.3, z: 371.5, heading: 0.2, speed: 0, halfLength: 2.2, halfWidth: 0.9, solid: true };
+    A.traffic.clear(), parked.clear(), (t += 60);
+    look(5, [p]);
+    expect(there()).toEqual([364]);
+    // (when he has been far away it is there again)
+    A.x += 400;
+    look(1, []);
+    A.x -= 400;
+    look(1, []);
+    expect(there()).toEqual([360, 364]);
   });
 });
 

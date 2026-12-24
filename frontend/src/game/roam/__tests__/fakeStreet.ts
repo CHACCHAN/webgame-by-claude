@@ -60,6 +60,8 @@ export class FakeStreet {
   drop: ((name: string) => boolean) | null = null;
   /** the next answer to a call of this name does not arrive (what it asked for has been done) */
   lost: string | null = null;
+  /** the next call that begins so is refused */
+  refuse: string | null = null;
   calls: string[] = [];
   /** the server's clock is so far ahead of the games' */
   offset = 5_000_000;
@@ -145,6 +147,7 @@ export class FakeStreet {
       // (what the server refuses with travels back like an answer)
       let out: T | null = null, no: unknown = null;
       try {
+        if (this.refuse && name.startsWith(this.refuse)) throw ((this.refuse = null), new Refusal('それはできません', 422));
         out = f();
       } catch (e) {
         no = e;
@@ -159,9 +162,9 @@ export class FakeStreet {
     };
     const change = (name: string, code: string, p: StoredPlayer, f: (w: World, me: RoamMember) => void) =>
       call(name, () => {
-        const w = this.world(code);
+        const w = this.world(code), me = w?.members.find((m) => m.id === p.id);
+        if (!me && this.worlds.some((x) => x.members.some((m) => m.id === p.id))) throw new Refusal('いまは別の街にいます', 410);
         if (!w) throw new Refusal('この街はもうありません', 404);
-        const me = w.members.find((m) => m.id === p.id);
         if (!me) throw new Refusal('この街にはもう席がありません', 403);
         this.settle(w);
         f(w, me);

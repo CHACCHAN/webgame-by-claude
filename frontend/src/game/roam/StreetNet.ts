@@ -52,6 +52,8 @@ const LEAST = 0.6, LEAST_CITY = 0.88;
 const turnCost = (a: number) => (a < 0.45 ? 0 : a < 2.3 ? 10 + 22 * a : 150);
 /** m it costs to set off against the way the vehicle looks */
 const AGAINST = 120;
+/** m between a kerb and the side of a vehicle that is put down in a lane */
+const OFF_KERB = 0.2;
 const CELL = 64;
 
 export const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
@@ -244,9 +246,10 @@ export class StreetNet {
 
   /**
    * Where a vehicle stands on a street that it follows in a direction: in the middle of a lane, the left one of two and
-   * of a wide street's one in the middle; on a street without lines a quarter of the way in from its left edge.
+   * of a wide street's one in the middle; on a street without lines a quarter of the way in from its left edge. One of
+   * this `width` (m) keeps its sides off the kerbs, and stands in the middle where there is no room for that.
    */
-  lane(on: OnStreet, dir: 0 | 1): { x: number; z: number; heading: number } {
+  lane(on: OnStreet, dir: 0 | 1, width = 0): { x: number; z: number; heading: number } {
     const s = this.streets[on.street], h = on.heading + (dir ? Math.PI : 0), lanes = s.fwd + s.back, own = dir ? s.back : s.fwd;
     // (to the right of the line; left of the way it goes is, with the line, the side `l`)
     let side: number;
@@ -254,6 +257,10 @@ export class StreetNet {
       const w = (s.l + s.r) / 10 / lanes, k = (own - 1) >> 1;
       side = dir ? s.r / 10 - (k + 0.5) * w : (k + 0.5) * w - s.l / 10;
     } else side = s.oneway ? (s.r - s.l) / 20 : dir ? s.r / 20 : -s.l / 20;
+    if (width) {
+      const middle = this.middle(on.street), room = Math.max(0, (this.width(on.street) - width) / 2 - OFF_KERB);
+      side = middle + Math.max(-room, Math.min(room, side - middle));
+    }
     return { x: on.x - Math.cos(on.heading) * side, z: on.z + Math.sin(on.heading) * side, heading: wrap(h) };
   }
 

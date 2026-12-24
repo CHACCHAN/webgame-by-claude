@@ -12,6 +12,7 @@ import { MAP_CREDIT, MAP_NOTE, TownMap, WayLine } from './mapPaint';
 import { drawSeat, seatColours, token } from './marks';
 import { people } from './people';
 import { metres } from './units';
+import { tell } from './view';
 
 /**
  * The whole ward on one sheet, north up. It is moved and zoomed by mouse, fingers, keys and pad; a place, or any point,
@@ -405,7 +406,7 @@ export function BigMap({ touch }: { touch: boolean }) {
     sfx.confirm();
     drive.setWaypoint(null);
     closePanel();
-    void drive.warp(picked.x, picked.z);
+    void drive.warp(picked.x, picked.z).then((there) => there || tell('alert', '街のデータが届かないため、移動できませんでした'));
   };
   return (
     <div ref={root} className="screen roam-map" data-wipe="none">

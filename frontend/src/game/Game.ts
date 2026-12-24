@@ -25,6 +25,7 @@ import { CASTER_LAYER, PICTURE_LAYER } from './render/viewLayers';
 import { orderScenery } from './render/drawOrder';
 import { VOLUME_SPOTS, volume, volumeSpot } from './render/volumetricLights';
 import { gpuBytes } from './render/gpuBytes';
+import { forgetShaders } from './render/threeFixes';
 import { buildLampDepth } from './render/lampDepth';
 import { bakeShade, type ShadeScene } from './render/farShade';
 import { dawnSun } from './track/landforms';
@@ -916,6 +917,7 @@ export class Game {
     else await this.buildCourse(course, ahead);
     await this.yieldFrame(0.75, '夜景を灯しています');
     this.env = buildEnvironment(this.terrain, this.lights, this.quality.surfaceDetail ?? 0, this.shading, this.scenery.lamps.filter((l) => l.lakefront));
+    this.leftEnv = undefined;
     this.shading = null;
     if (this.quality.probe) reflectScenery(this.scenery.group, this.env.group, this.terrain);
     this.dryMaterials = {};
@@ -946,6 +948,7 @@ export class Game {
     this.terrain = city.terrain;
     this.scenery = city.scenery;
     city.clock = () => this.roamClock.serverNow();
+    city.onCovers = (covers, lamps) => this.rain.setCovers(covers, lamps);
     // (whom the town's traffic must look out for)
     city.life.vehicles = this.drawnVehicles;
     city.life.own = () => this.player?.visual ?? this.garageCar;
@@ -1120,6 +1123,8 @@ export class Game {
     w.env.dispose();
     w.city?.dispose();
     w.physics.dispose();
+    // (a town's materials are made for one stay: their built shaders are never found again, and hold the whole town)
+    if (w.city) forgetShaders(this.renderer, [...free].filter((x): x is THREE.Material => (x as THREE.Material).isMaterial));
   }
 
   applyTimeOfDay(tod: TimeOfDay) {
@@ -1413,7 +1418,7 @@ export class Game {
       // The motorway and airfield have a grade even where the road is straight.
       visual.rig.train.startOnTrack(this.track);
     }
-    const stand = this.city && this.cityStand(this.city);
+    const stand = this.city && this.cityStand(this.city, spec);
     const p = stand ? new THREE.Vector3(stand.x, this.terrain.heightAt(stand.x, stand.z), stand.z) : this.track.pointAt(s, lateral);
     const heading = stand ? stand.heading : this.track.headingAt(s);
     visual.root.position.copy(p);
@@ -1473,9 +1478,9 @@ export class Game {
    * In the town a vehicle is shown where the player's stood last, else at the start: in a lane of the next street that
    * is wide enough for a train and for the camera.
    */
-  private cityStand(city: City) {
+  private cityStand(city: City, { size }: CarSpec) {
     const s = this.track.startS, at = this.roamMemory.at ?? { x: this.track.pointAt(s, 0, _v).x, z: _v.z, heading: this.track.headingAt(s) };
-    return RoamTown.of(city.files).berth(at.x, at.z, { heading: at.heading, wide: true, inside: true }) ?? at;
+    return RoamTown.of(city.files).berth(at.x, at.z, { heading: at.heading, wide: true, inside: true, width: size.width }) ?? at;
   }
 
   /** The houses' walls round a place, all at once (else they come a tile a frame), and known to the rays. */
@@ -1789,7 +1794,7 @@ export class Game {
   startRoam(cfg: RoamConfig) {
     const city = this.city;
     if (!city || !this.needs([{ carId: cfg.carId, color: cfg.color }], () => this.startRoam(cfg))) return;
-    const at = cfg.at ?? this.cityStand(city);
+    const at = cfg.at ?? this.cityStand(city, CAR_SPECS[cfg.carId]);
     this.clearRace();
     this.config = null;
     this.player = this.createRacer(cfg.carId, this.track.startS - 14, 0.6, { headlights: true, color: cfg.color });

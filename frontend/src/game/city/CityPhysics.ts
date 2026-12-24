@@ -3,7 +3,7 @@ import type { Track } from '../track/Track';
 import { QUARTERS, RASTER, STEPS } from './build';
 import type { CityStream, Near } from './CityStream';
 import { floorAt } from './floors';
-import { KIND, LATTICE, POINTS, TILE, PER } from './format';
+import { FLOOR, KIND, LATTICE, POINTS, TILE, PER } from './format';
 
 /**
  * The city under the wheels. A wheel does not ask a mesh for its ground but the survey itself: the lattice of heights
@@ -168,6 +168,17 @@ export class CityPhysics extends PhysicsWorld {
       if (y !== null && y <= from && (best === null || y > best)) best = y;
     }
     return best;
+  }
+  /** a place at the height `y` (m) is in a tunnel: over its road, under the ground */
+  indoors(x: number, z: number, y: number): boolean {
+    const g = this.groundOf(x, z);
+    if (!g?.t.data.floors.some((f) => f.t === FLOOR.tunnel)) return false;
+    const over = this.heightAt(x, z);
+    if (over === null || over <= y) return false;
+    return g.t.data.floors.some((f) => {
+      const v = f.t === FLOOR.tunnel ? floorAt(f, x - g.x, z - g.z) : null;
+      return v !== null && v <= y && y < v + 6;
+    });
   }
   /**
    * The highest surface at a place that lies under `from` (m); the ground also over it where there is nothing lower. Where

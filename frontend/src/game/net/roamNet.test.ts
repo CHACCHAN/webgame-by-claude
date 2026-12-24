@@ -23,33 +23,43 @@ class Street {
   /** packets handed in, and passed on */
   sent = 0;
   relayed = 0;
-  readonly games: { id: number; net: RoamNet; world: RAPIER.World; way: Way; car: CarId; events: string[]; hit: boolean; silent: boolean; body: RAPIER.RigidBody }[] = [];
+  readonly games: { id: number; net: RoamNet; world: RAPIER.World; way: Way; car: CarId; events: string[]; hit: boolean; silent: boolean; body: RAPIER.RigidBody; opened: number }[] = [];
   private queue: { at: number; go: () => void }[] = [];
   private battles = new Map<number, number>();
 
   constructor(ways: Way[], cars: CarId[] = []) {
-    ways.forEach((way, k) => {
-      const id = k + 1, world = new RAPIER.World({ x: 0, y: 0, z: 0 });
-      world.timestep = STEP / 1000;
-      const net = new RoamNet(undefined, () => this.t), events: string[] = [];
-      const states: NetTransport = {
-        ready: true, onReceive: null,
-        send: (d) => {
-          this.sent++;
-          this.queue.push({ at: this.t + DELAY, go: () => this.games.forEach((g) => {
-            if (g.id === id) return;
-            this.relayed++;
-            ends.get(g.id)!.onReceive?.(id, d);
-          }) });
-        },
-      };
-      ends.set(id, states);
-      const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
-      this.games.push({ id, net, world, way, car: cars[k] ?? 'hayate', events, hit: false, silent: false, body });
-      net.on((e: RoamNetEvent) => events.push(`${e.type} ${e.peer.id}`));
-      net.attach(states);
-      net.enablePhysics({ world });
-    });
+    ways.forEach((way, k) => this.games.push(this.open(k + 1, way, cars[k] ?? 'hayate')));
+    this.members();
+  }
+
+  /** a page of a player's, with a clock of its own that starts now */
+  private open(id: number, way: Way, car: CarId) {
+    const opened = this.t, world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+    world.timestep = STEP / 1000;
+    const net = new RoamNet(undefined, () => this.t - opened), events: string[] = [];
+    const states: NetTransport = {
+      ready: true, onReceive: null,
+      send: (d) => {
+        this.sent++;
+        this.queue.push({ at: this.t + DELAY, go: () => this.games.forEach((g) => {
+          if (g.id === id) return;
+          this.relayed++;
+          ends.get(g.id)!.onReceive?.(id, d);
+        }) });
+      },
+    };
+    ends.set(id, states);
+    const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
+    net.on((e: RoamNetEvent) => events.push(`${e.type} ${e.peer.id}`));
+    net.attach(states);
+    net.enablePhysics({ world });
+    return { id, net, world, way, car, events, hit: false, silent: false, body, opened };
+  }
+
+  /** the player's page is gone without a word, and they come in again from another one */
+  reopen(id: number) {
+    const g = this.games[id - 1];
+    this.games[id - 1] = this.open(id, g.way, g.car);
     this.members();
   }
 
@@ -81,14 +91,14 @@ class Street {
         this.queue.splice(k, 1)[0].go();
       }
       for (const g of this.games) {
-        const own = g.way(this.t);
-        for (const end of [this.t - STEP, this.t]) {
-          g.net.step(end, this.t, new Vector3(own.x, 0.5, own.z));
+        const own = g.way(this.t), now = this.t - g.opened;
+        for (const end of [now - STEP, now]) {
+          g.net.step(end, now, new Vector3(own.x, 0.5, own.z));
           g.world.step();
         }
-        if (!g.silent) g.net.send(this.state(g.way, this.t), g.car, g.hit);
+        if (!g.silent) g.net.send({ ...this.state(g.way, this.t), at: now }, g.car, g.hit);
         g.hit = false;
-        g.net.frame(this.t, FRAME, { x: own.x, y: 0.5, z: own.z });
+        g.net.frame(now, FRAME, { x: own.x, y: 0.5, z: own.z });
       }
       each?.();
     }
@@ -234,6 +244,18 @@ describe('RoamNet', () => {
     net.clear();
     expect(net.peers()).toEqual([]);
     expect(net.place).toBeNull();
+  });
+
+  it('shows who comes in again from another page, whose packets and clock begin anew', () => {
+    const s = new Street([straight(0, 0), straight(30, 0, 2)]);
+    s.run(20_000);
+    expect(s.games[0].net.inRange(2, 100)).toBe(true);
+    // (same player, vehicle, paint and seat: only the sitting is another)
+    s.reopen(2);
+    s.run(1000);
+    expect(s.games[1].net.peers()).toHaveLength(1);
+    expect(s.games[0].net.peers()).toHaveLength(1);
+    expect(s.error(1, 2)).toBeLessThan(0.05);
   });
 
   it('tells a hit at once', () => {
