@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { pressedHere } from './heldKeys';
 import { noteInput } from './inputDevice';
 import { padInHand } from '../game/input/pads';
 
@@ -16,6 +17,7 @@ export function useMenuInput(handler: (a: MenuAction) => void, enabled = true) {
   ref.current = handler;
   useEffect(() => {
     if (!enabled) return;
+    const here = pressedHere();
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') {
         if (e.key === 'Escape') ref.current('back');
@@ -29,11 +31,12 @@ export function useMenuInput(handler: (a: MenuAction) => void, enabled = true) {
         KeyQ: 'prevTab', KeyE: 'nextTab', KeyX: 'optionX', KeyC: 'optionY', KeyR: 'optionSort',
       };
       const a = map[e.code];
-      if (a) {
-        e.preventDefault();
-        noteInput('key');
-        ref.current(a);
-      }
+      if (!a) return;
+      e.preventDefault();
+      // (held down, a key moves on along a list and does nothing else: Esc opened and closed the pause menu 20 times a second)
+      if (!here(e) || (e.repeat && !['up', 'down', 'left', 'right'].includes(a))) return;
+      noteInput('key');
+      ref.current(a);
     };
     window.addEventListener('keydown', onKey);
     let raf = 0;

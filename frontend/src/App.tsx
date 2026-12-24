@@ -54,7 +54,7 @@ export function App() {
       // F: fullscreen on / off, anywhere (not while typing a name)
       if (e.code === 'KeyF' && !e.repeat && (e.target as HTMLElement)?.tagName !== 'INPUT') toggleFullscreen();
       const app = useApp.getState();
-      if (app.screen !== 'race' || app.paused) return;
+      if (app.screen !== 'race' || app.paused || e.repeat) return;
       if (e.code === 'Escape' || e.code === 'KeyP') {
         // an online race keeps running for everyone: only the menu opens
         if (app.mode !== 'online') gameHolder.game?.setPaused(true);

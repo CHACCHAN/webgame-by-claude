@@ -1,5 +1,23 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { prepare, waitForTitle } from './helpers';
+
+/** A key that stays down as the browser tells it: its press, then the press repeated 30 times a second. */
+async function hold(page: Page, key: string, until: () => Promise<boolean>) {
+  for (let i = 0; i < 20 || !(await until()); i++) {
+    await page.keyboard.down(key);
+    await page.waitForTimeout(33);
+  }
+}
+/** A race as the menus start it, without the way through them. */
+async function race(page: Page, carId: string) {
+  await page.evaluate((carId) => {
+    const w = window as any;
+    w.__app.setState({ mode: 'time_attack', carId, carColor: null, paused: false });
+    w.__game.startRace({ mode: 'time_attack', carId });
+    w.__app.setState({ screen: 'race' });
+  }, carId);
+  await page.waitForFunction(() => (window as any).__game.phase === 'racing', null, { timeout: 180_000 });
+}
 
 test('boots to the title screen and renders the 3D world without errors', async ({ page }) => {
   const errors = await prepare(page);
@@ -234,6 +252,44 @@ test('rival battle starts with an AI opponent and can be paused', async ({ page 
   await page.waitForTimeout(1500);
   const t2 = await page.evaluate(() => (window as any).__game.hud.raceTime);
   expect(t2).toBeCloseTo(t1, 2);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.pause-title')).toBeHidden();
+});
+
+test('a key held down acts once: one screen further, the pause menu opened and not closed again', async ({ page }) => {
+  await prepare(page);
+  await page.goto('/?autodrive=1&timescale=4');
+  await waitForTitle(page);
+  const always = async () => true;
+  await hold(page, 'Enter', always);
+  await page.keyboard.up('Enter');
+  await expect(page.locator('.shell-top .trail li.now')).toContainText('メインメニュー');
+  await expect(page.locator('.menu-list li.active')).toContainText('TIME ATTACK');
+  // (along a list it does move on)
+  const passed = page.evaluate(() => new Promise<number>((done) => {
+    const seen = new Set<string>(), list = document.querySelector('.menu-list')!;
+    new MutationObserver(() => {
+      seen.add(list.querySelector('li.active')?.textContent ?? '');
+      if (seen.size > 3) done(seen.size);
+    }).observe(list, { subtree: true, attributes: true });
+  }));
+  await hold(page, 'ArrowDown', always);
+  await page.keyboard.up('ArrowDown');
+  expect(await passed).toBe(4);
+  await race(page, 'hayate');
+  await page.evaluate(() => {
+    const w = window as any;
+    let was = false;
+    w.__turns = 0;
+    w.__app.subscribe((s: { paused: boolean }) => {
+      if (s.paused !== was) w.__turns++;
+      was = s.paused;
+    });
+  });
+  await hold(page, 'Escape', always);
+  await page.keyboard.up('Escape');
+  expect(await page.evaluate(() => (window as any).__turns)).toBe(1);
+  await expect(page.locator('.pause-title')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('.pause-title')).toBeHidden();
 });
