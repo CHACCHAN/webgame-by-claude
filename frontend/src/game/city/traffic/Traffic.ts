@@ -264,7 +264,7 @@ export class Traffic {
       } else if (!c) continue;
       const o = cars[i + FIELD.odo], k = (t & (SECS - 1)) * S;
       (c.secs[k] = t), (c.secs[k + 1] = o), (c.secs[k + 2] = cars[i + FIELD.v]), (c.secs[k + 3] = flags), (c.last = t);
-      if (!c.n || o - c.line[((c.n - 1) % LINE) * L] >= APART) this.extend(c, o, cars[i + FIELD.x], cars[i + FIELD.z], cars[i + FIELD.dx], cars[i + FIELD.dz], cars[i + FIELD.free], cars[i + FIELD.y]);
+      if (!c.n || o - Traffic.end(c) >= APART) this.extend(c, o, cars[i + FIELD.x], cars[i + FIELD.z], cars[i + FIELD.dx], cars[i + FIELD.dz], cars[i + FIELD.free], cars[i + FIELD.y]);
     }
     for (let i = 0; i < lines.length; i += 3) {
       const c = this.cars.get(epoch * 8192 + lines[i]);
@@ -272,8 +272,15 @@ export class Traffic {
     }
   }
   private extend(c: Car, o: number, x: number, z: number, dx: number, dz: number, free: number, y: number) {
-    const i = (c.n++ % LINE) * L, a = c.line;
+    const a = c.line, end = Traffic.end(c), i = (c.n++ % LINE) * L;
+    // the ground past the end of its line was measured straight on: it may turn off there
+    for (let k = 0; k < KNOTS; k++) if (c.hk[k] * KNOT > end) c.hk[k] = -1;
     (a[i] = o), (a[i + 1] = x), (a[i + 2] = z), (a[i + 3] = dx), (a[i + 4] = dz), (a[i + 5] = free), (a[i + 6] = y);
+  }
+
+  /** the odometer reading its line is known up to */
+  private static end(c: Car) {
+    return c.n ? c.line[((c.n - 1) % LINE) * L] : 0;
   }
 
   /** Where its time has a vehicle now. */
@@ -350,7 +357,7 @@ export class Traffic {
       }
       const lost = (c.lost = !c.known || now >= c.goneAt);
       // (where the map ends it drives on for a little, and is gone)
-      if (((lost || old) && !this.seen(c.x, c.y, c.z)) || (lost && c.out && c.o > c.line[((c.n - 1) % LINE) * L] + 20)) {
+      if (((lost || old) && !this.seen(c.x, c.y, c.z)) || (lost && c.out && c.o > Traffic.end(c) + 20)) {
         this.drop(c);
         continue;
       }
@@ -523,7 +530,7 @@ export class Traffic {
     this.at(c, c.o);
     let want = this.pf * (behind > 3 ? 1.22 : 1.04);
     // (a line that ends: it is told no further)
-    const end = c.out ? 99 : c.line[((c.n - 1) % LINE) * L] - c.o;
+    const end = c.out ? 99 : Traffic.end(c) - c.o;
     want = Math.min(want, Math.sqrt(2 * SOFTLY * Math.max(0, end)), this.now < c.goneAt && c.known ? Math.sqrt(c.sv * c.sv + 2 * 1.6 * Math.max(0, behind)) : 99);
     if (c.q0 || c.q1) want = Math.min(want, 4.5);
     // the lights and stop lines its time has taken it over already
@@ -565,7 +572,7 @@ export class Traffic {
 
   /** beside its line: back again behind what it went round; and the way that has been driven is done with */
   private settle(c: Car) {
-    if (c.o > c.until) (c.until = Infinity), (c.bx = c.bz = NaN), (c.q0 = c.q1), (c.q1 = 0), (c.qo = c.o), (c.ql = Math.max(9, 4 * Math.abs(c.q0)));
+    if (c.o > c.until) (c.until = Infinity), (c.bx = c.bz = NaN), (c.q0 = c.q1), (c.q1 = 0), (c.qo = c.o), (c.ql = Math.max(9, 4 * Math.abs(c.q0))), c.hk.fill(-1);
     else if (c.q1 === 0 && c.q0 !== 0 && c.o - c.kind.length - 1 > c.qo + c.ql) c.q0 = 0;
   }
 
@@ -590,7 +597,7 @@ export class Traffic {
       if (!this.room(c, side, long, players)) continue;
       // (the wheels hard over: its corner has to be past the other's before it is there)
       (c.q0 = Traffic.aside(c, c.o)), (c.q1 = side), (c.qo = c.o), (c.ql = Math.max(2.5, Math.min(this.gap - 0.3, 2.4 * Math.abs(side - c.q0)))), (c.until = c.o + long + c.kind.length);
-      (c.bx = who.x), (c.bz = who.z), (c.wait = 0);
+      (c.bx = who.x), (c.bz = who.z), (c.wait = 0), c.hk.fill(-1);
       return;
     }
   }
@@ -636,7 +643,9 @@ export class Traffic {
       if (r === null || Math.abs(r - deck) > 1.4) r = deck;
     }
     const y = l ?? r ?? c.hy;
-    (c.hl[i] = l ?? y), (c.hr[i] = r ?? y), (c.hk[i] = k), (c.hy = (c.hl[i] + c.hr[i]) / 2);
+    (c.hl[i] = l ?? y), (c.hr[i] = r ?? y), (c.hk[i] = k);
+    // (a guess past the end of its line: nothing goes by that height)
+    if (k * KNOT <= Traffic.end(c)) c.hy = (c.hl[i] + c.hr[i]) / 2;
     return i;
   }
   private yl = 0;

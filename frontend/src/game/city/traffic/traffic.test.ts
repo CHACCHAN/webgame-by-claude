@@ -51,9 +51,9 @@ class Client {
   readonly traffic: Traffic;
   private readonly schedule: Schedule;
   private asked = -1;
-  constructor(public x: number, public z: number, physics: { world: RAPIER.World } | null = null, share = 1, web_ = web, roads_ = roads, marks = new Marks()) {
+  constructor(public x: number, public z: number, physics: { world: RAPIER.World } | null = null, share = 1, web_ = web, roads_ = roads, marks = new Marks(), ground = flat) {
     this.schedule = new Schedule(web_, roads_, fleet, 7, marks);
-    this.traffic = new Traffic(flat, FLEET, builds, roads_.controllers, physics);
+    this.traffic = new Traffic(ground, FLEET, builds, roads_.controllers, physics);
     this.traffic.share = share;
   }
   camera: PerspectiveCamera | undefined;
@@ -158,6 +158,24 @@ describe('two players in one town', () => {
     expect(jump).toBeLessThan(0.05);
     expect(spin).toBeLessThan(0.03);
     expect(inside).toBe(0);
+  });
+  it('see them on the ground, with all four wheels, in the bends too', () => {
+    // (a hillside: whoever turns off comes to another height than he would have straight on; few frames a second:
+    // what is measured wrongly is not measured again before it is driven over)
+    const h = (x: number, z: number) => 0.05 * x - 0.03 * z, hill: Ground = { surface: h, heightAt: h, kindAt: () => 0 };
+    const t0 = E * EPOCH + 300.2, A = new Client(340, 370, null, 1, web, roads, new Marks(), hill);
+    let wheels = 0, turning = 0, worst = 0;
+    for (let i = 0; i < 1000; i++) {
+      A.tick(t0 + i / 5, 1 / 5);
+      for (const c of A.traffic.shown) {
+        const { front, rear, track } = c.build, s = Math.sin(c.heading), k = Math.cos(c.heading);
+        if (Math.abs(c.steer) > 0.2) turning++;
+        for (const [a, b] of [[front, track], [front, -track], [rear, track], [rear, -track]]) wheels++, (worst = Math.max(worst, Math.abs(c.y + Math.tan(c.pitch) * a + Math.tan(c.roll) * b - h(c.x + s * a + k * b, c.z + k * a - s * b))));
+      }
+    }
+    expect(wheels).toBeGreaterThan(100000);
+    expect(turning).toBeGreaterThan(1000);
+    expect(worst).toBeLessThan(0.02);
   });
   it('with fewer vehicles see some of the same ones', () => {
     const t = E * EPOCH + 200, A = new Client(360, 360), B = new Client(360, 360, null, 0.4);
