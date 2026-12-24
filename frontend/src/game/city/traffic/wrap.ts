@@ -61,17 +61,19 @@ export interface Wrap {
   ids: string[];
   /** 6 × CORNERS a kind: x, y, z (mm), the normal (÷ 30000) */
   shape: Int16Array;
+  /** kinds of which several can be told apart from afar (whose truck it is): where the pictures of all but the first begin, and how many looks there are */
+  looks?: Record<string, [first: number, n: number]>;
 }
 
 export function packWrap(w: Wrap, stamp: string): Uint8Array {
-  const head = new TextEncoder().encode(JSON.stringify({ ids: w.ids, stamp })), out = new Uint8Array(4 + ((head.length + 3) & ~3) + w.shape.byteLength);
+  const head = new TextEncoder().encode(JSON.stringify({ ids: w.ids, stamp, looks: w.looks })), out = new Uint8Array(4 + ((head.length + 3) & ~3) + w.shape.byteLength);
   new DataView(out.buffer).setUint32(0, head.length, true);
   out.set(head, 4), out.set(new Uint8Array(w.shape.buffer, w.shape.byteOffset, w.shape.byteLength), 4 + ((head.length + 3) & ~3));
   return out;
 }
 export function readWrap(b: Uint8Array): Wrap & { stamp: string } {
-  const n = new DataView(b.buffer, b.byteOffset).getUint32(0, true), { ids, stamp } = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + n))) as { ids: string[]; stamp: string };
+  const n = new DataView(b.buffer, b.byteOffset).getUint32(0, true), { ids, stamp, looks } = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + n))) as Pick<Wrap, 'ids' | 'looks'> & { stamp: string };
   const shape = new Int16Array(b.slice(4 + ((n + 3) & ~3)).buffer);
   if (shape.length !== ids.length * CORNERS * 6) throw new Error('the wrapped vehicles are of another version: run tools/traffic-wrap.ts');
-  return { ids, stamp, shape };
+  return { ids, stamp, shape, looks };
 }

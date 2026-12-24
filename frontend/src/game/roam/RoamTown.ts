@@ -37,6 +37,7 @@ interface BerthOptions {
   inside?: boolean;
   width?: number;
   least?: number;
+  but?: ReadonlySet<number>;
 }
 
 /** a junction with a name on its signals' plates: where people say they are */
@@ -113,13 +114,14 @@ export class RoamTown {
   /**
    * The nearest lane to a place that a vehicle can be put down in (null: no street within `max` m), one that leads on
    * into the town. `heading`: rather one that goes that way. `wide`: a street the longest and the widest vehicles stand
-   * on as well. `width`: the vehicle's (m), it stands clear of the kerbs; `least`: the street's at least. (A piece wider
-   * than it is long is no street: it joins some inside a junction, and what it has for a width is the junction's.)
+   * on as well. `width`: the vehicle's (m), it stands clear of the kerbs; `least`: the street's at least; `but`: not on
+   * these streets. (A piece wider than it is long is no street: it joins some inside a junction, and what it has for a
+   * width is the junction's.)
    */
-  berth(x: number, z: number, { max = 600, heading, wide = false, inside = false, width, least = 0 }: BerthOptions = {}): Berth | null {
+  berth(x: number, z: number, { max = 600, heading, wide = false, inside = false, width, least = 0, but }: BerthOptions = {}): Berth | null {
     const fits = (s: Street, k: number) => {
       const w = this.net.width(k);
-      return drivable(s) && s.level === 0 && this.net.joined(k) && w >= (wide ? 5 : least) && w < this.net.length[k] && (!wide || s.cls >= ROAD.street);
+      return drivable(s) && s.level === 0 && this.net.joined(k) && w >= (wide ? 5 : least) && w < this.net.length[k] && (!wide || s.cls >= ROAD.street) && !but?.has(k);
     };
     for (const reach of [Math.min(120, max), max]) {
       const on = this.net.nearest(x, z, { max: reach, heading, only: fits });
@@ -135,7 +137,7 @@ export class RoamTown {
   }
 
   /** … inside the ward, from anywhere: over the border it is looked for from ever further in */
-  berthInside(x: number, z: number, of: Pick<BerthOptions, 'heading' | 'width' | 'least'> = {}): Berth | null {
+  berthInside(x: number, z: number, of: Pick<BerthOptions, 'heading' | 'width' | 'least' | 'but'> = {}): Berth | null {
     if (this.ward.margin(x, z) > 0) {
       const b = this.berth(x, z, { ...of, inside: true });
       if (b) return b;

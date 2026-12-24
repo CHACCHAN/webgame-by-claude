@@ -14,7 +14,7 @@ import { BattleRun, gridPlaces, phaseOf, standing, type BattlePhase } from './ba
 import { chauffeur } from './chauffeur';
 import { flashLevel } from './flash';
 import { Gates } from './Gates';
-import { inSight } from './houseSight';
+import { inSight, standsFree } from './houseSight';
 import { rest, stand } from './pedals';
 import { RoamPeers } from './RoamPeers';
 import { RoamTown, type Berth } from './RoamTown';
@@ -257,8 +257,11 @@ export class RoamDrive {
     const { sim } = this.stage.car(), p = sim.position, h = this.heading(), d = this.duel;
     let at: { x: number; z: number; heading: number } | null = null;
     if (d && d.phase === 'racing') {
-      const on = d.run.line.sample(Math.max(0, d.run.s - 2)), b = this.town.berth(on.x, on.z, { max: 40, heading: on.heading, width: sim.spec.size.width });
-      at = b && Math.cos(b.heading - on.heading) > 0 ? { x: b.x, z: b.z, heading: b.heading } : on;
+      // (where a house stands in the lane: a little further back on the route)
+      for (let back = 2; back < 50 && !(at && this.free(at)); back += 8) {
+        const on = d.run.line.sample(Math.max(0, d.run.s - back)), b = this.town.berth(on.x, on.z, { max: 40, heading: on.heading, width: sim.spec.size.width });
+        at = b && Math.cos(b.heading - on.heading) > 0 ? { x: b.x, z: b.z, heading: b.heading } : on;
+      }
     } else at = this.berthHere(p.x, p.z, h);
     at ??= { x: p.x, z: p.z, heading: h };
     const far = (q: { x: number; z: number }) => Math.hypot(q.x - p.x, q.z - p.z) > 150;
@@ -273,9 +276,30 @@ export class RoamDrive {
     return this.stage.city.physics.heightAt(at.x, at.z) === null;
   }
 
+  /**
+   * The lane next to a place that has room for the vehicle. In many an alley a house, a garden's wall or a pole of the
+   * survey stands inside the kerbs: then it is some metres further along, or on the next street (they are known only near
+   * by; where none has room the first will do).
+   */
   private berthHere(x: number, z: number, heading: number): Berth | null {
-    const of = { heading, ...this.size };
-    return this.town.ward.open(x, z) ? this.town.berth(x, z, of) : this.town.berthInside(x, z, of);
+    const but = new Set<number>(), of = { heading, ...this.size, but };
+    let first: Berth | null = null;
+    while (but.size < 9) {
+      const b = this.town.ward.open(x, z) ? this.town.berth(x, z, of) : this.town.berthInside(x, z, of);
+      if (!b) break;
+      for (const d of [0, 7, -7, 14, -14]) {
+        const on = this.town.net.along(b.on.street, b.on.s + d), at = d ? this.town.berth(on.x, on.z, of) : b;
+        if (at && this.free(at)) return at;
+      }
+      first ??= b;
+      but.add(b.on.street);
+    }
+    return first;
+  }
+  /** no wall and no post is where the vehicle's body would be (nor known to be: their colliders stand round it only) */
+  private free(at: { x: number; z: number; heading: number }) {
+    const { physics } = this.stage.city, { sim } = this.stage.car(), y = physics.heightAt(at.x, at.z);
+    return y === null || standsFree(physics.world, sim.collider.shape, { x: at.x, y: y + sim.rideHeight + 0.05, z: at.z }, at.heading);
   }
   /** what a street has to have for this vehicle (a tank is wider than many an alley) */
   private get size() {
@@ -332,8 +356,8 @@ export class RoamDrive {
       return;
     }
     if (coming && s < WAIT) return;
-    // (on the ground as it is now, which may lie a little higher than the one known from far)
-    if (c.place) this.put(c.place);
+    // (on the ground as it is now, which may lie a little higher than the one known from far; and not in a post there)
+    if (c.place) this.put(this.duel || this.free(c.place) ? c.place : (this.berthHere(c.place.x, c.place.z, c.place.heading) ?? c.place));
     this.cuts.shift();
     c.done(!c.back);
   }

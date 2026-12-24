@@ -373,7 +373,7 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
     (`PeerReceiver.another`). What the server says of others' vehicles goes through `withKnownVehicles`.
   - `RoomController::removeMember` holds the room's row. A finish is told with every poll until the server has it. `storeSave` keeps
     the parts the writing page leaves out. A panel that hides the request cards must decline requests (`ui/roam/link.ts` `hear`).
-- Photo mode (`ui/photo/PhotoMode.tsx`, `camera/PhotoCamera.ts`; key K in the town, the pause menu in a single race): `Game.openPhoto` /
+- Photo mode (`ui/photo/PhotoMode.tsx`, `camera/PhotoCamera.ts`; key K in the town and in the replay, the pause menu in a single race): `Game.openPhoto` /
   `closePhoto` hold everything still (`game.photo` is set: no step, no traffic, no HUD loop of the town; what must go on with the wall
   clock asks for `photo`), and give back the view, the grade, the exposure and the shared clock. In the town the others see the vehicle
   standing and nobody can ask. The preview's lettering and the file's are one drawing (`photo/frame.ts` `letter`); **a picture of the town
@@ -401,6 +401,17 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   change `npx tsx tools/city-wav.ts <dir>`. Switch `cityfleet`: the town's own vehicles (`TOWN` in `fleet.ts`). Live:
   `game.city.life.stats`, `.traffic.count`, `.view.count`, `.trains.count`. A probe that holds the clock must call
   `life.jump(x, z)` after setting it.
+- The town's own vehicles (switch `cityfleet`; six: taxi, kei van, hatchback, minivan, 2 t truck, route bus):
+  `tools/blender/traffic/<id>.py` on a shared kit (`traffic_shape` a body from numbers, `traffic_kit` mesh and GLB,
+  `traffic_paint` the texture, `traffic_scenes` wheels, lamps, cabin; `traffic_studio` only takes check pictures). Build:
+  `BLENDER=<bin> node tools/blender-models.cjs traffic [ids]`, then `npx tsx tools/traffic-wrap.ts town` (a vitest compares the
+  stamps; after a change of one of the first four kit files all six again). Contract: parts paint / gloss / matte / lamp, one
+  texture. The corner's colour says what glows only by night, always, or folds; the texture's alpha how much is paint, or how
+  bright it burns. Plates, 空車 / 賃走, firms and routes are pictures one step apart in the texture; `looks` = how many the
+  distance tells apart. `heavy` in `fleet.ts` (streets, tightest bend, pull) keeps trucks and buses on ways that fit (`routes` /
+  `astray` in `timetable.ts`); with the switch off the cars' timetable stays the same to the bit. Sound: `ENGINES` in
+  `audio/city.ts`. In a tunnel everybody has the lamps on by day too (`Ground.indoors`). A probe that looks for crosswalks leaves
+  out lanes with `level` ≠ 0.
 - **A smooth thing near street lamps needs `userData.lampGlint`** (`render/lampFieldNode.ts` `LAMP_GLINT`: windows, the
   traffic's coat, trains): the lamps are points, and a point light's highlight at roughness 0.07 is fifty to eighty times
   as bright as the lamp's own lens is drawn; the bloom makes a white ball of it. It caps each lamp's image in the gloss

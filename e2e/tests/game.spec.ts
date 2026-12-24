@@ -203,6 +203,26 @@ test('time attack: full autodriven run, results and online submission', async ({
   await page.locator('.name-form input').fill(name);
   await page.locator('.name-form button[type="submit"]').click();
   await expect(page.locator('.online-msg.ok')).toContainText('ONLINE RANK');
+  // the replay goes round the car by itself; the photo mode holds it still, and it goes on where it was
+  await page.locator('.results-actions button', { hasText: 'リプレイ' }).click();
+  await expect(page.locator('.replay-tag')).toBeVisible();
+  const replay = () => page.evaluate(() => { const g = (window as any).__game; return { t: g.replayTime as number, photo: !!g.photo, fov: g.camera.fov as number }; });
+  await expect.poll(async () => (await replay()).t, { timeout: 120_000 }).toBeGreaterThan(1);
+  await page.keyboard.press('k');
+  await expect(page.locator('.ph-panel')).toBeVisible({ timeout: 60_000 });
+  const held = await replay();
+  expect(held.photo).toBe(true);
+  await page.waitForTimeout(1500);
+  expect((await replay()).t).toBe(held.t);
+  // (what will be printed on it: the course and the car of the run)
+  await expect(page.locator('.ph-letters')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.ph-panel')).toHaveCount(0);
+  await expect(page.locator('.replay-tag')).toBeVisible();
+  await expect.poll(async () => (await replay()).t, { timeout: 60_000 }).toBeGreaterThan(held.t);
+  expect((await replay()).photo).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.results-time')).toBeVisible({ timeout: 60_000 });
   // and the run appears in the ranking
   await page.locator('.results-actions button', { hasText: 'ランキング' }).click();
   await expect(page.locator('.lb-table')).toContainText(name);
