@@ -130,6 +130,20 @@ describe('state codec', () => {
     expect(decodeState(wire.map((x, k) => (k >= 7 && k <= 10 ? 0 : x)))).toBeNull();
   });
 
+  it('drops numbers no vehicle has: a changed game must not stop those of the others', () => {
+    const wire = encodeState(state({ echo: { id: 3, t: 5000, hold: 12 } }));
+    const with_ = (k: number, x: number) => decodeState(JSON.parse(JSON.stringify(wire.map((y, i) => (i === k ? x : y)))));
+    expect(with_(23, 100)).not.toBeNull();
+    // (the exhaust puffs by throttle × engine speed: at these it never came to an end, in one frame)
+    for (const k of [23, 24]) for (const x of [1e15, -1e15, 1e5]) expect(with_(k, x)).toBeNull();
+    // (places, speeds and turns that are not numbers any more once they are worked with)
+    for (let k = 1; k < wire.length; k++) for (const x of [1.7e308, -1.7e308, 1e40]) expect(with_(k, x)).toBeNull();
+    expect(with_(1, -1)).toBeNull();
+    // far away, and faster than anything that drives here
+    const far = state({ p: [60_000, 9000, -60_000], vel: [-600, 200, 900], acc: [-900, 40, 900], w: [30, -60, 30], st: -1.4, s: 80_000, th: 1, rp: 1, fin: 3_600_000 });
+    expect(decodeState(encodeState(far))).toMatchObject({ p: far.p, vel: far.vel, acc: far.acc, w: far.w, st: far.st, s: far.s, th: 1, rp: 1, fin: far.fin });
+  });
+
   it('orders sequence numbers across the wrap', () => {
     expect(seqDelta(5, 3)).toBe(2);
     expect(seqDelta(3, 5)).toBe(-2);
