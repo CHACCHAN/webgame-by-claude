@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CourseInfo } from '../track/courses';
+import { asset } from '../../files';
 
 /**
  * Scenery models, our own: built by Blender scripts (tools/blender/props/<file>.py → `node tools/blender-models.cjs
@@ -109,7 +110,7 @@ export async function loadProps(course: CourseInfo) {
   const atlas = !motorway || signAtlas
     ? null
     : new THREE.TextureLoader()
-        .loadAsync('/textures/autobahn_signs.webp')
+        .loadAsync(asset('/textures/autobahn_signs.webp'))
         .then((t) => {
           t.colorSpace = THREE.SRGBColorSpace;
           t.anisotropy = 8;
@@ -122,7 +123,7 @@ export async function loadProps(course: CourseInfo) {
       if (models.has(id)) return;
       const def = PROPS[id];
       try {
-        const gltf = await loader.loadAsync(`/models/props/${def.file}`);
+        const gltf = await loader.loadAsync(asset(`/models/props/${def.file}`));
         models.set(id, normalise(gltf.scene, def));
       } catch (err) {
         console.warn(`scenery model ${def.file} not loaded, using the procedural shape`, err);

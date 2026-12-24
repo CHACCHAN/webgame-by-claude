@@ -220,4 +220,4 @@ it('seats the Edwards signs, lamps and equipment on the drawn ground and joins t
     const p = place(a0 + 18.5 + z * Math.cos(yaw) - x * Math.sin(yaw), lane + 71.5 + x * Math.cos(yaw) + z * Math.sin(yaw));
     check(walls, p, 0.16, 0.125, edwardsHeight(field.of(p.x, p.z)[0]) + LIFT_SLAB);
   }
-}, 30000);
+});

@@ -1,8 +1,8 @@
 // Where a thing may stand: on firm ground beside the carriageway, clear of walls and water and of everything placed
 // before it, and nothing tall under a bridge, a flyover or the railway.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { PROP, type Prop } from '../../src/game/city/format';
+import { PART, PROP, type Part, type Prop } from '../../src/game/city/format';
 import { AREA, TILE } from './area';
 import type { Rail } from './network';
 import { SPAN, Strips, readSpans } from './spans';
@@ -85,6 +85,18 @@ export function stand(c: City, net: Net) {
     (cells.get(k) ?? cells.set(k, []).get(k)!).push(o);
     return o;
   };
+  // ---- the columns of the bridges, the posts of the expressway where it lies on the ground
+  if (existsSync(path.join(work, 'floors.ndjson'))) for (const text of readFileSync(path.join(work, 'floors.ndjson'), 'utf8').trim().split('\n')) {
+    const t = JSON.parse(text) as { i: number; j: number; parts: Part[] };
+    for (const { t: kind, p, pts } of t.parts) {
+      const x = AREA.x0 + t.i * TILE + pts[0] / 100, z = AREA.z0 + t.j * TILE + pts[1] / 100;
+      if (kind === PART.pier) {
+        const a = (p[0] / 128) * Math.PI, w = p[2] / 10, l = p[3] / 10, r = Math.min(w, l) / 2, over = Math.max(w, l) / 2 - r, n = Math.ceil(over / (r || 1));
+        const [ux, uz] = l >= w ? [Math.sin(a), Math.cos(a)] : [-Math.cos(a), Math.sin(a)];
+        for (let k = -n; k <= n; k++) add({ t: -1, x: 0, z: 0, a: 0, p: 0, level: 0, X: x + (n ? (ux * over * k) / n : 0), Z: z + (n ? (uz * over * k) / n : 0), r: r * 1.15 });
+      } else if ((kind === PART.lamp || kind === PART.guide) && Math.abs(pts[2] / 100 - height(x, z)) < 1) add({ t: -1, x: 0, z: 0, a: 0, p: 0, level: 0, X: x, Z: z, r: 0.3 });
+    }
+  }
   interface Want { r?: number; h?: number; gap?: number; level?: number }
   /** Puts a thing at a place if there is room for it; `dx`, `dz` is where it faces. */
   const put = (t: number, x: number, z: number, dx: number, dz: number, p: number, w: Want = {}): Thing | null => {

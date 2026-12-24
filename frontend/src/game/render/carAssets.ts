@@ -4,6 +4,7 @@ import { registerCarTemplate } from './CarModel';
 import type { CarId } from '../vehicle/carSpecs';
 import { mergeRigidParts } from './mergeParts';
 import { identifyOptics } from './rearOptics';
+import { asset } from '../../files';
 
 /**
  * Loads the car GLBs from /models/cars/<id>.glb. Missing or broken files are
@@ -15,7 +16,7 @@ export async function loadCarTemplates(ids: CarId[]) {
   const loaded: CarId[] = [];
   await Promise.all(
     ids.map(async (id) => {
-      const url = `/models/cars/${id}.glb`;
+      const url = asset(`/models/cars/${id}.glb`);
       try {
         const head = await fetch(url, { method: 'HEAD' });
         const type = head.headers.get('content-type') ?? '';

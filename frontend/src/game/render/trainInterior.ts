@@ -3,6 +3,7 @@ import { Fn, If, abs, cameraPosition, float, fwidth, max, min, mix, modelWorldMa
 import type { Node } from 'three/webgpu';
 import type { Float, Vec3 } from './tslNoise';
 import { plainValue } from './ownRefresh';
+import { asset } from '../../files';
 
 // One original 512 × 1024 sheet (tools/blender/train_interior.py) for the fleet.
 // Start with the first train file. A slow or missing sheet never holds the GLB or
@@ -18,7 +19,7 @@ export const hasSaloonGlass = (name: string) => name === 'e_bay' || /_side(?:_|$
 export function loadSaloon() {
   if (requested || typeof globalThis.document?.createElementNS !== 'function') return;
   requested = true;
-  void new THREE.TextureLoader().loadAsync('/textures/train-interior.webp').then((image) => {
+  void new THREE.TextureLoader().loadAsync(asset('/textures/train-interior.webp')).then((image) => {
     image.flipY = false;
     image.wrapS = THREE.RepeatWrapping;
     image.colorSpace = THREE.SRGBColorSpace;

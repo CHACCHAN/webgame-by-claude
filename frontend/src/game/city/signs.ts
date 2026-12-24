@@ -37,8 +37,8 @@ export function signUv(r: Region, i: number): [number, number, number, number] {
 
 type Uv = [number, number, number, number];
 const third = (x: number, y: number, w: number, h: number): Uv => [THIRD + x / 2048, 1 - (y + h) / 2048, THIRD + (x + w) / 2048, 1 - y / 2048];
-/** a guide sign over the road, the plate with a junction's name: by their place in the third picture */
-export const guideUv = (k: number) => third((k % 9) * 227, Math.floor(k / 9) * 148, 227, 148);
+/** a guide sign over the road (`half` 1, 2: the upper or the lower of two boards in one cell), the plate with a junction's name: by their place in the third picture */
+export const guideUv = (k: number, half = 0) => third((k % 9) * 227, Math.floor(k / 9) * 148 + (half === 2 ? 74 : 0), 227, half ? 74 : 148);
 export const plateUv = (k: number) => third((k % 12) * 170, 1332 + Math.floor(k / 12) * 42, 170, 42);
 /** the last plate: the board over the stairs to the underground */
 export const SUBWAY = 203;
@@ -50,7 +50,7 @@ export interface Boards {
   marks?: Landmarks;
 }
 export function boardsOf({ guides, crossings }: Pick<CityIndex, 'guides' | 'crossings'>): Boards {
-  const plates: number[] = [], says = (g: CityIndex['guides'][number]) => [g.ahead, g.left, g.right, g.route].join('/'), there = (drawn.guides as CityIndex['guides']).map(says);
+  const plates: number[] = [], says = (g: CityIndex['guides'][number]) => [g.ahead, g.left, g.right, g.route, g.fast && `fast ${g.fast.join()}`].join('/'), there = (drawn.guides as CityIndex['guides']).map(says);
   for (const [name, controllers] of Object.entries(crossings ?? {})) for (const c of controllers) plates[c] = drawn.crossings.indexOf(name);
   for (let c = 0; c < plates.length; c++) plates[c] ??= -1;
   return { guides: guides.map((g) => there.indexOf(says(g))), plates };

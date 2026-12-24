@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CourseInfo } from '../track/courses';
+import { asset } from '../../files';
 
 /**
  * Surface textures served from /textures: photo scans (CC0, ambientCG; see docs/ASSETS.md) and our own tiles
@@ -101,7 +102,7 @@ async function loadPictures(names: SurfaceName[], size: number) {
   await Promise.all(names.map(async (n) => {
     if (images.has(n)) return;
     const dir = BASE.has(n) ? '' : n === 'macro' || n === 'wiremesh' ? 'terrain/' : `terrain/${size}/`;
-    const src = `/textures/${dir}${n}.webp`;
+    const src = asset(`/textures/${dir}${n}.webp`);
     // The plain wall's canvas needs an image element even when the layered materials use bitmaps.
     const picture = bitmaps && n !== 'concrete_albedo' ? await asBitmap(src) : await asImage(src);
     if (picture) images.set(n, picture);

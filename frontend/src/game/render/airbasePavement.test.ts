@@ -83,7 +83,7 @@ describe('Edwards field', () => {
     expect(max).toBeLessThan(0.13);
     expect(Math.max(LIFT_SLAB, LIFT_STRIP)).toBeLessThan(0.01);
     expect(near.heights.every((h, i) => old[i] === h)).toBe(true);
-  }, 30000);
+  });
 
   it('joins both outer edges to concrete on the diagonal turn onto 04R', () => {
     const strips = taxiwayStrips(track);

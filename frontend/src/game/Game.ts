@@ -946,6 +946,7 @@ export class Game {
     this.terrain = city.terrain;
     this.scenery = city.scenery;
     city.clock = () => this.roamClock.serverNow();
+    city.onCovers = (covers, lamps) => this.rain.setCovers(covers, lamps);
     // (whom the town's traffic must look out for)
     city.life.vehicles = this.drawnVehicles;
     city.life.own = () => this.player?.visual ?? this.garageCar;
