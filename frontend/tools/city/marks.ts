@@ -29,7 +29,32 @@ interface Look {
 }
 const WHITE: Look = { colour: 0, width: 0.15 }, YELLOW: Look = { colour: 1, width: 0.15 }, LANE: Look = { colour: 0, width: 0.15, dash: [5, 5] };
 const total: Record<string, number> = {};
-let masked = 0, drawn = 0;
+let masked = 0, drawn = 0, given = 0;
+
+/**
+ * Where two streets run into each other at a small angle their lanes lie over one another for a while, and no junction's
+ * mouth ends the lines of either: the bigger one keeps its lines there, the other's leave off where they come to its lanes.
+ */
+const yields = (() => {
+  const beside = new Map<number, { st: Strand; k: number }[]>(), lanes = (st: Strand, i: number) => st.parts[st.part[i]].nf + st.parts[st.part[i]].nb;
+  const before = (a: Strand, i: number, b: Strand, k: number) => rankAt(b, k) - rankAt(a, i) || lanes(b, k) - lanes(a, i) || b.s[b.n - 1] - a.s[a.n - 1] || a.id - b.id;
+  return (st: Strand, i: number, x: number, z: number) => {
+    if (st.lv[i]) return false;
+    const key = st.id * 65536 + (i >> 3), at = Math.min(st.n - 1, ((i >> 3) << 3) + 4);
+    let list = beside.get(key);
+    if (!list) beside.set(key, (list = net.near(st.x[at], st.z[at], 30).filter((n) => n.st !== st && !n.st.lv[n.i] && lanes(n.st, n.i) > 0 && before(st, at, n.st, n.i) > 0).map((n) => ({ st: n.st, k: n.i }))));
+    for (const o of list) {
+      const b = o.st, off = (k: number) => (b.x[k] - x) ** 2 + (b.z[k] - z) ** 2;
+      let k = o.k;
+      while (k > 0 && off(k - 1) < off(k)) k--;
+      while (k < b.n - 1 && off(k + 1) < off(k)) k++;
+      o.k = k;
+      const rx = x - b.x[k], rz = z - b.z[k], side = -rx * b.dz[k] + rz * b.dx[k];
+      if (Math.abs(rx * b.dx[k] + rz * b.dz[k]) < 1.2 && side > b.lanes[k].left + 0.35 && side < b.lanes[k].right - 0.35) return true;
+    }
+    return false;
+  };
+})();
 
 /** Paints from `a` to `b` along a strand at the offsets `off` (one per sample). `end`: the pattern ends open there. */
 function paint(kind: string, st: Strand, a: number, b: number, off: ArrayLike<number>, look: Look, least: number, end = false) {
@@ -69,14 +94,15 @@ function paint(kind: string, st: Strand, a: number, b: number, off: ArrayLike<nu
   for (let k = 0; k + 2 < p.length; k += 2) {
     const ax = p[k], az = p[k + 1], dx = p[k + 2] - ax, dz = p[k + 3] - az, d = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(d / 0.5)), i = who[k >> 1];
     for (let u = 0; u < n; u++) {
-      const mx = ax + (dx * (u + 0.5)) / n, mz = az + (dz * (u + 0.5)) / n, v = on(mx, mz, st.lv[i] as Lv, st.ruled[i]);
+      const mx = ax + (dx * (u + 0.5)) / n, mz = az + (dz * (u + 0.5)) / n, other = yields(st, i, mx, mz), v = other ? -2 : on(mx, mz, st.lv[i] as Lv, st.ruled[i]);
       drawn += d / n;
       if (v !== level || v < 0) {
         flush();
         level = v;
         if (v >= 0) run.push(ax + (dx * u) / n, az + (dz * u) / n), (begun = s);
-        else masked += d / n;
       }
+      if (other) given += d / n;
+      else if (v < 0) masked += d / n;
       s += d / n;
       if (v >= 0) run.push(ax + (dx * (u + 1)) / n, az + (dz * (u + 1)) / n);
     }
@@ -238,7 +264,7 @@ function write(g: number, st: Strand, S: number, o: number, dir: 1 | -1, free = 
   const [w, l] = GLYPH_SIZE[g], p = spot(st, S, o), i = p.i;
   for (let u = -2; u <= 2; u++) for (let v = -1; v <= 1; v++) {
     const f = spot(st, S + (u * l) / 4, o + (v * w) / 2);
-    if (on(f.x, f.z, st.lv[f.i] as Lv, st.ruled[f.i]) < 0) return false;
+    if (on(f.x, f.z, st.lv[f.i] as Lv, st.ruled[f.i]) < 0 || yields(st, f.i, f.x, f.z)) return false;
   }
   for (const z of byStrand.get(st) ?? []) if (Math.abs(z.S - S) < (z.l + l) / 2 + 0.6) return false;
   for (const h of halts.get(st) ?? []) if (Math.abs(h.S - S) < l / 2 + 0.5 && (h.dir === dir || !h.painted)) return false;
@@ -323,5 +349,5 @@ for (const k of js.cores) {
 const out = [...tiles.values()].map((t) => JSON.stringify(t));
 writeFileSync(path.join(work, 'marks.ndjson'), out.join('\n') + '\n');
 const pts = [...tiles.values()].reduce((s, t) => s + t.lines.reduce((u, l) => u + l.pts.length / 2, 0), 0), most = Math.max(...[...tiles.values()].map((t) => t.lines.length));
-log(`${out.length} tiles: ${[...tiles.values()].reduce((s, t) => s + t.lines.length, 0)} lines (at most ${most} in one tile, ${pts} points): ${Object.entries(total).map(([k, v]) => `${k} ${(v / 1000).toFixed(1)} km`).join(', ')}; not painted for want of a carriageway ${((100 * masked) / drawn).toFixed(2)} %`);
+log(`${out.length} tiles: ${[...tiles.values()].reduce((s, t) => s + t.lines.length, 0)} lines (at most ${most} in one tile, ${pts} points): ${Object.entries(total).map(([k, v]) => `${k} ${(v / 1000).toFixed(1)} km`).join(', ')}; not painted for want of a carriageway ${((100 * masked) / drawn).toFixed(2)} %, ${given.toFixed(0)} m left to a bigger street's lanes`);
 log(`${nz} crossings, ${nh} stop lines; ${Object.entries(count).map(([k, v]) => `${k} ${v}`).join(', ')}`);
