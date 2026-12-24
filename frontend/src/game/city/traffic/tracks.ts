@@ -110,24 +110,31 @@ export function lay(lanes: number[], marks: [number, number][], left: number, ri
       if (what === 2) (open = NaN), (last = NaN);
     }
   }
-  const out = new Array<number>(n).fill(NaN), m = gaps.length;
-  if (!m) return out;
-  // the cheapest way to go through lanes and gaps side by side: take the pair, leave the lane out, leave the gap out
-  const cost: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0)), pick: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
-  for (let i = 1; i <= n; i++) (cost[i][0] = i * REACH), (pick[i][0] = 1);
-  for (let j = 1; j <= m; j++) pick[0][j] = 2;
-  for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
-    const d = Math.abs(lanes[i - 1] - gaps[j - 1]), a = d < REACH ? cost[i - 1][j - 1] + d : 1e9, b = cost[i - 1][j] + REACH, c = cost[i][j - 1];
-    cost[i][j] = Math.min(a, b, c);
-    pick[i][j] = a <= b && a <= c ? 0 : c <= b ? 2 : 1;
+  const m = gaps.length;
+  if (!m) return new Array<number>(n).fill(NaN);
+  // (nobody drives beyond a kerb: a lane the network has there does not go without a gap where there is one)
+  const road = beds(marks), alone = lanes.map((o) => (road.some(([a, b]) => o > a && o < b) ? 1 : 3) * REACH);
+  for (;;) {
+    // the cheapest way to go through lanes and gaps side by side: take the pair, leave the lane out, leave the gap out
+    const out = new Array<number>(n).fill(NaN), cost: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0)), pick: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+    for (let i = 1; i <= n; i++) (cost[i][0] = cost[i - 1][0] + alone[i - 1]), (pick[i][0] = 1);
+    for (let j = 1; j <= m; j++) pick[0][j] = 2;
+    for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
+      const d = Math.abs(lanes[i - 1] - gaps[j - 1]), a = d < REACH ? cost[i - 1][j - 1] + d : 1e9, b = cost[i - 1][j] + alone[i - 1], c = cost[i][j - 1];
+      cost[i][j] = Math.min(a, b, c);
+      pick[i][j] = a <= b && a <= c ? 0 : c <= b ? 2 : 1;
+    }
+    for (let i = n, j = m; i > 0 || j > 0; ) {
+      const p = pick[i][j];
+      if (p === 0) (out[i - 1] = gaps[j - 1]), i--, j--;
+      else if (p === 1) i--;
+      else j--;
+    }
+    // (nor is there one without a gap between two that have theirs side by side)
+    const k = out.findIndex((v, i) => Number.isNaN(v) && out[i + 1] - out[i - 1] < 2 * NARROW && alone[i] === REACH);
+    if (k < 0) return out;
+    alone[k] = 3 * REACH;
   }
-  for (let i = n, j = m; i > 0 || j > 0; ) {
-    const p = pick[i][j];
-    if (p === 0) (out[i - 1] = gaps[j - 1]), i--, j--;
-    else if (p === 1) i--;
-    else j--;
-  }
-  return out;
 }
 
 /** Moves the lanes of a cross-section apart that lie closer than `gap` (m), those that have a painted gap of their own the least. */
@@ -161,25 +168,42 @@ function bed(marks: [number, number][]): [number, number] | null {
 
 /** m: a vehicle's middle stays this far from a kerb where there is room, and looks this far for one */
 const CLEAR = 1.15, LOOK = 2.8;
+/** The road's surface across a cross-section, from the left: from a kerb with the road on its right to the next one with the road on its left (or a post on the road; no kerb: to the end of the world). */
+function beds(marks: [number, number][]): [number, number][] {
+  const out: [number, number][] = [];
+  let from = -1e9, open = true;
+  for (const [o, what] of marks) {
+    // (a post on the road: past it on either side)
+    if (what === 3 && open) out.push([from, o - 0.1]), (from = o + 0.1);
+    else if (what === 1) (from = o), (open = true);
+    else if (what === 2 && open) out.push([from, o]), (open = false);
+  }
+  if (open) out.push([from, 1e9]);
+  return out;
+}
 /** How far to the right a vehicle has to go to be clear of the kerbs beside it (0: it is). */
 function away(marks: [number, number][]): number {
-  // the road's surface lies between a kerb with the road on its right and the next one with the road on its left
-  let from = -1e9, best = 1e9, open = true, any = false;
-  const bed = (a: number, b: number) => {
+  if (!marks.some(([, what]) => what)) return 0;
+  let best = 1e9;
+  for (const [a, b] of beds(marks)) {
     const to = b - a < 2 * CLEAR ? (a + b) / 2 : Math.min(b - CLEAR, Math.max(a + CLEAR, 0));
     if (b - a > 1.9 && Math.abs(to) < Math.abs(best)) best = to;
-  };
-  for (const [o, what] of marks) {
-    if (!what || (what === 3 && !open)) continue;
-    any = true;
-    // (a post on the road: past it on either side)
-    if (what === 3) bed(from, o - 0.1), (from = o + 0.1);
-    else if (what === 1) (from = o), (open = true);
-    else if (open) bed(from, o), (open = false);
   }
-  if (!any) return 0;
-  if (open) bed(from, 1e9);
   return Math.abs(best) < LOOK ? best : 0;
+}
+/** Lanes that have come too close to each other (`at`: their middles, from the left; moved in place) lie side by side again, on the road between its kerbs. False: they were not too close. */
+export function abreast(at: number[], marks: [number, number][]) {
+  if (!at.some((a, k) => k > 0 && a - at[k - 1] < ABREAST - 0.1)) return false;
+  const road = beds(marks).filter(([a, b]) => b - a > 1.9), off = ([a, b]: [number, number], o: number) => Math.max(0, a - o, o - b);
+  // (each on the road it is on, or close to; else where it is there are no kerbs to go by)
+  const free: [number, number] = [-1e9, 1e9], on = at.map((o) => road.reduce((p, q) => (off(q, o) < (p === free ? LOOK - CLEAR : off(p, o)) ? q : p), free));
+  for (let k = 0, n = 0; k < at.length; k = n) {
+    while (n < at.length && on[n] === on[k]) n++;
+    const [a, b] = on[k], m = n - k, from = Math.min(a + CLEAR, (a + b) / 2), to = Math.max(b - CLEAR, (a + b) / 2), gap = Math.min(ABREAST, (to - from) / Math.max(1, m - 1)), places = at.slice(k, n);
+    spread(places, places.map(() => false), gap);
+    for (let u = 0; u < m; u++) at[k + u] = Math.min(to - gap * (m - 1 - u), Math.max(from + gap * u, places[u]));
+  }
+  return true;
 }
 /** … along a way: it goes aside in time, and comes back gently */
 function round(need: Float64Array, r: number) {
@@ -343,9 +367,11 @@ export class Tracks {
       for (let i = 0; i < n; i++) if (!Number.isNaN(f[i])) known.push(i);
       const off = new Float64Array(n);
       if (known.length) {
-        const v = known.map((i, k) => {
-          const w = [f[known[Math.max(0, k - 2)]], f[known[Math.max(0, k - 1)]], f[i], f[known[Math.min(known.length - 1, k + 1)]], f[known[Math.min(known.length - 1, k + 2)]]].sort((a, b) => a - b);
-          return w[2];
+        // (at an end both its neighbours are on the one side)
+        const m = known.length - 1, v = known.map((i, k) => {
+          if (m < 2) return f[i];
+          const from = k === 0 ? 0 : k === m ? m - 2 : k - 2, w = Array.from({ length: k === 0 || k === m ? 3 : 5 }, (_, j) => f[known[Math.min(m, Math.max(0, from + j))]]).sort((a, b) => a - b);
+          return w[w.length >> 1];
         });
         for (let i = 0, k = 0; i < n; i++) {
           while (k < known.length - 1 && known[k + 1] <= i) k++;
@@ -364,6 +390,14 @@ export class Tracks {
         for (let i = 0; i < n; i++) o[u][i] += by[i];
       }
     }
+    // … and off each other, where the kerbs or lines that end have brought two together
+    const more = o.map(() => new Float64Array(n));
+    let close = false;
+    for (let i = 0; i < n && r.lanes > 1; i++) {
+      const at = o.map((a) => a[i]);
+      if (abreast(at, deck[i] ? [] : this.marks.across(sx[i], sz[i], dx[i], dz[i], LOOK + 4 + Math.abs(o[0][i]) + Math.abs(o[r.lanes - 1][i]), step / 2 + 0.6))) (close = true), at.forEach((p, u) => (more[u][i] = p - o[u][i]));
+    }
+    if (close) more.forEach((m, u) => round(m, Math.max(1, Math.round(5 / step))).forEach((by, i) => (o[u][i] += by)));
     this.laid.set(run, (l = { step, x: sx, z: sz, dx, dz, o }));
     return l;
   }

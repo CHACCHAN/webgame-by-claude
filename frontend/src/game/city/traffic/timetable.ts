@@ -16,7 +16,7 @@
 // Only + − × ÷ √ and whole numbers are used (see `paths.ts`): they give the same bits in every browser.
 import { ALL_RED, YELLOW } from '../signals';
 import { HOLD, type Controller } from '../format';
-import { GIVE, KEEP, SLOTS, STRIPES, type Web } from './paths';
+import { GIVE, KEEP, SLOTS, STRIPES, TURNS, type Web } from './paths';
 
 /** s: how long one state of the town's traffic is driven on, and how long before that it is set going */
 export const EPOCH = 1200, WARM = 150;
@@ -28,19 +28,28 @@ export const TRAIL = 8;
 const BRAKE = 2.6, YIELD = 3;
 /** m between two that stand behind each other, and between the first one and the stop line (the temper adds to it) */
 const GAP = 1.7, LINE = 0.8, SPACE = GAP + 0.9;
-/** m before a stop line in which no one changes lanes (the lines are solid there) */
-const SOLID = 30;
-/** the smallest class of street (ROAD) a truck or a bus takes of its own accord */
-const SMALL = 4;
+/** m before a stop line in which no one changes lanes (the lines are solid there); m a street is long at least on which a truck finds its way into the lane beside */
+const SOLID = 30, OVER = 200;
 /** vehicles a kilometre of lane, by ROAD: how a big evening looks */
 const CROWD = [0, 0, 1, 3.5, 7, 10, 10, 9];
 
-/** what drives: lengths (m), how many of a hundred, and which keep to the bigger streets */
+/** what a truck or a bus keeps to */
+export interface Heavy {
+  /** the classes of street (ROAD) it drives on: from, to */
+  streets: [number, number];
+  /** m: the tightest bend it takes (the radius its middle goes round with) */
+  bend: number;
+  /** how quickly it gathers speed, of a car's 1 */
+  pull: number;
+}
+/** what drives: lengths (m), how many of a hundred, and what the big ones keep to */
 export interface Fleet {
   length: number[];
   share: number[];
-  heavy?: boolean[];
+  heavy?: (Heavy | undefined)[];
 }
+
+const THERE = (way: number) => way >= 0;
 
 /** a throw of dice that depends on three whole numbers only: 0 … 1 */
 export function roll(a: number, b: number, c: number) {
@@ -48,6 +57,41 @@ export function roll(a: number, b: number, c: number) {
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
   h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+
+/**
+ * Where a truck or a bus drives: the ways that are wide enough for it (1) and lead to a lane from which there is such a way
+ * again, for ever; and those lanes (2; 1 = only once it has gone over into the lane beside, for which there is time there).
+ */
+export function routes(web: Web, { streets: [least, most], bend }: Heavy) {
+  const { runs, lanes, n, tight, from, to, outlet, moves, moveOf, slotOf } = web, on = new Uint8Array(n);
+  for (const r of runs) if (r.cls >= least && r.cls <= most && tight[r.first] >= bend) on.fill(2, r.first, r.first + r.lanes);
+  // (a lane's second way to the same run is never driven: `moves.way` holds one)
+  for (let w = lanes; w < n; w++) on[w] = tight[w] >= bend && on[from[w]] && moves.way[moveOf[w] * SLOTS + slotOf[from[w]]] === w ? 1 : 0;
+  const leads = new Uint8Array(lanes);
+  for (let again = true; again; ) {
+    again = false;
+    leads.fill(0);
+    for (let w = lanes; w < n; w++) if (on[w]) on[to[w]] ? (leads[from[w]] = 1) : ((on[w] = 0), (again = true));
+    for (const r of runs) {
+      const beside = r.length >= OVER && leads.subarray(r.first, r.first + r.lanes).includes(1);
+      for (let l = r.first; l < r.first + r.lanes; l++) if (on[l]) {
+        const now = leads[l] || outlet[r.id] ? 2 : beside ? 1 : 0;
+        if (now !== on[l]) (on[l] = now), (again ||= now === 0);
+      }
+    }
+  }
+  return on;
+}
+/** … and for every run how many junctions it is from there back to such lanes, for one that did not get into the right lane in time. */
+function astray(web: Web, on: Uint8Array) {
+  const { runs, moveAt, moves } = web, far = new Uint8Array(runs.length).fill(255);
+  for (const r of runs) for (let l = r.first; l < r.first + r.lanes; l++) if (on[l]) far[r.id] = 0;
+  for (let d = 0, again = true; again && d < 200; d++) {
+    again = false;
+    for (const r of runs) if (far[r.id] === 255) for (let m = moveAt[r.id]; m < moveAt[r.id + 1]; m++) if (far[moves.to[m]] === d) (far[r.id] = d + 1), (again = true);
+  }
+  return far;
 }
 
 export class Timetable {
@@ -121,10 +165,14 @@ export class Timetable {
   private readonly lamp: Uint8Array;
   private readonly till: Float64Array;
   private readonly seed: number;
+  /** of each kind where it may drive (`routes`; null = everywhere) and how far that is (`astray`), of each vehicle its pull */
+  private readonly routes: (Uint8Array | null)[];
+  private readonly astray: (Uint8Array | null)[];
+  private readonly pull: Float64Array;
   private readonly system: Uint8Array;
   private readonly inletSum: number[][];
 
-  constructor(readonly web: Web, private readonly controllers: Controller[], private readonly fleet: Fleet, seed: number, readonly epoch: number, crowd = 1) {
+  constructor(readonly web: Web, private readonly controllers: Controller[], fleet: Fleet, seed: number, readonly epoch: number, crowd = 1) {
     const n = web.n, S = (this.seed = Math.imul(seed ^ 0x5bd1e995, 0x2545f491) ^ Math.imul(epoch, 0x9e3779b1));
     this.t = epoch * EPOCH - WARM;
     // ---- who is there, and where he stands at first
@@ -151,15 +199,24 @@ export class Timetable {
     (this.still = new Int32Array(N)), (this.wake = new Int32Array(N)), (this.next = f64()), (this.halt = f64()), (this.system = new Uint8Array(N));
     (this.near = new Int32Array(n)), (this.nearAt = new Int32Array(n).fill(-1)), (this.nearNext = new Int32Array(4 * N + 64)), (this.nearCar = new Int32Array(4 * N + 64)), (this.nearD = new Float64Array(4 * N + 64));
     (this.lamp = new Uint8Array(2 * controllers.length + 2)), (this.till = new Float64Array(2 * controllers.length + 2));
-    const sum = fleet.share.reduce((a, b) => a + b, 0);
+    const sum = fleet.share.reduce((a, b) => a + b, 0), small = Math.max(0, fleet.share.findIndex((_, k) => !fleet.heavy?.[k]));
+    this.routes = fleet.share.map((_, k) => {
+      const h = fleet.heavy?.[k];
+      return h ? routes(web, h) : null;
+    });
+    (this.astray = this.routes.map((on) => on && astray(web, on))), (this.pull = f64().fill(1));
     for (let c = 0; c < N; c++) {
       const [lane, s] = at[c], cls = web.runs[web.runOf[lane]].cls;
+      // (a truck or a bus only where it can go on from, and where there is room for its length)
+      const fits = (k: number) => !this.routes[k] || (this.routes[k][lane] > (web.length[lane] - s < OVER ? 1 : 0) && s > fleet.length[k] + 1 && !(at[c + 1]?.[0] === lane && s - at[c + 1][1] < fleet.length[k] + SPACE));
       let k = 0;
       for (let n = 0; n < 4; n++) {
         let d = roll(S, c, 11 + 32 * n) * sum;
         for (k = 0; k < fleet.share.length - 1 && (d -= fleet.share[k]) >= 0; ) k++;
-        if (cls >= SMALL || !fleet.heavy?.[k]) break;
+        if (fits(k)) break;
       }
+      if (!fits(k)) k = small;
+      this.pull[c] = fleet.heavy?.[k]?.pull ?? 1;
       (this.type[c] = k), (this.len[c] = fleet.length[k]), (this.temper[c] = roll(S, c, 12));
       this.system[c] = cls === 7 ? 1 : 0;
       this.odo[c] = 100;
@@ -233,17 +290,33 @@ export class Timetable {
 
   // ---- the way ahead
   private draw(c: number, run: number, k: number, slot = -1) {
-    const { moveAt, moves } = this.web, a = moveAt[run], b = moveAt[run + 1];
-    const heavy = this.fleet.heavy?.[this.type[c]] ?? false, weight = (m: number) => (heavy && this.web.runs[moves.to[m]].cls < SMALL ? 0.004 : 1) * moves.weight[m];
+    const { moveAt, moves } = this.web, a = moveAt[run], b = moveAt[run + 1], on = this.routes[this.type[c]];
+    // (a truck where there is no way for it from there: like the others it has to go on, back to its streets if it can)
+    const only = on !== null && this.wide(on, a, b, slot), can = (m: number) => (only ? this.wide(on!, m, m + 1, slot) : slot < 0 || moves.way[m * SLOTS + slot] >= 0);
+    const weight = (m: number) => {
+      if (on === null || only) return moves.weight[m];
+      const f = 1 + this.astray[this.type[c]]![moves.to[m]];
+      return moves.weight[m] / (f * f * f * f);
+    };
     let sum = 0;
-    for (let m = a; m < b; m++) if (slot < 0 || moves.way[m * SLOTS + slot] >= 0) sum += weight(m);
+    for (let m = a; m < b; m++) if (can(m)) sum += weight(m);
     if (!sum) return -1;
     let d = roll(this.seed ^ 0x1f123bb5, c, k) * sum, best = -1;
-    for (let m = a; m < b; m++) if (slot < 0 || moves.way[m * SLOTS + slot] >= 0) {
+    for (let m = a; m < b; m++) if (can(m)) {
       best = m;
       if ((d -= weight(m)) < 0) break;
     }
     return best;
+  }
+  /** Which of a move's ways a vehicle takes: any there is, a big one those that are wide enough, if there are such. */
+  private ways(on: Uint8Array | null, m: number) {
+    return on && m >= 0 && this.wide(on, m, m + 1) ? (w: number) => w >= 0 && on[w] === 1 : THERE;
+  }
+  /** Whether one of the moves a … b has a way a big one can take (from a certain lane). */
+  private wide(on: Uint8Array, a: number, b: number, slot = -1) {
+    const { way } = this.web.moves;
+    for (let m = a; m < b; m++) for (let k = slot < 0 ? 0 : slot; k < (slot < 0 ? SLOTS : slot + 1); k++) if (way[m * SLOTS + k] >= 0 && on[way[m * SLOTS + k]]) return true;
+    return false;
   }
   /** Fills its list of moves up. */
   private extend(c: number, from = 0) {
@@ -262,6 +335,12 @@ export class Timetable {
     if (m < 0) return;
     this.plan[c * PLAN + (this.turned[c] % PLAN)] = m;
     this.extend(c, 1);
+  }
+
+  /** m/s it goes round the bend of a way with: with a truck's load, or people who stand, less than a car */
+  private round(c: number, way: number) {
+    const v = this.web.speed[way];
+    return this.pull[c] < 1 && v <= TURNS ? 0.8 * v : v;
   }
 
   // ---- one second
@@ -373,18 +452,18 @@ export class Timetable {
   }
 
   private choose() {
-    const { web, n, el, s, v, len, temper, fore, last, plan, turned, granted, clear, halt, held, next, guest, guestNext, guestOf, halted, still } = this;
+    const { web, n, el, s, v, len, temper, pull, fore, last, plan, turned, granted, clear, halt, held, next, guest, guestNext, guestOf, halted, still } = this;
     const { length, speed, lanes, moves, slotOf, from, to, lead: curve, ahead, wait, forkAt, fork, crossAt } = web, safe = Timetable.safe;
     for (let c = 0; c < n; c++) {
       let e = el[c];
       if (e < 0) continue;
-      const vc = v[c], sc = s[c], own = temper[c], V = e < lanes ? speed[e] * (0.88 + 0.26 * own) : sc < curve[e] ? Math.max(speed[e], speed[from[e]] * (0.88 + 0.26 * own)) : speed[e];
+      const vc = v[c], sc = s[c], own = temper[c], V = e < lanes ? speed[e] * (0.88 + 0.26 * own) : sc < curve[e] ? Math.max(speed[e], speed[from[e]] * (0.88 + 0.26 * own)) : this.round(c, e);
       let u: number, why = 0;
       // the speed it would like: quick from rest, slower and slower towards its own
       if (vc >= V) u = Math.max(V, vc - 2);
       else {
         const q = vc / V;
-        u = Math.min(V, vc + 2.5 * (1.5 + 0.7 * own) * (1 - q) * Math.sqrt(0.025 + q));
+        u = Math.min(V, vc + 2.5 * (1.5 + 0.7 * own) * (1 - q) * Math.sqrt(0.025 + q) * pull[c]);
       }
       const stand = GAP + 0.9 * own, H = 8 + 2.2 * vc + (vc * vc) / 4;
       // the one ahead on the same lane or way, and whoever is still half in this lane
@@ -406,7 +485,7 @@ export class Timetable {
       // along the way ahead
       let base = -sc, k = 0, at = turned[c];
       if (e >= lanes) {
-        if (sc < curve[e]) u = Math.min(u, safe(curve[e] - sc, vc, speed[e], 1.9));
+        if (sc < curve[e]) u = Math.min(u, safe(curve[e] - sc, vc, this.round(c, e), 1.9));
         if (!clear[c] && wait[e] >= 0) {
           // it waits in the middle of the junction
           if ((a < 0 || clear[a]) && this.free(c, e, base, 0)) (clear[c] = 1), (this.load[to[e]] += len[c] + SPACE);
@@ -464,7 +543,7 @@ export class Timetable {
             }
           }
           k++;
-          u = Math.min(u, safe(end + curve[w], vc, speed[w], 1.9));
+          u = Math.min(u, safe(end + curve[w], vc, this.round(c, w), 1.9));
           lead ||= leads;
           if (crossAt[w + 1] > crossAt[w]) u = Math.min(u, this.blocked(c, w, end));
           (base = end), (e = w);
@@ -611,7 +690,7 @@ export class Timetable {
   /** Whether nobody is, or will be, where a way (its beginning `d` m ahead) crosses others while a vehicle is on it. */
   private apart(c: number, w: number, d: number) {
     const { web, last, fore, s, len, v, clear, gone, goneOdo, odo, el, near, nearAt, nearNext, nearCar, nearD, granted, halt, held, t, still } = this, { crossAt, cross, speed, length, wait } = web;
-    const vc = v[c], top = Math.max(2.5, speed[w]), long = len[c], patient = still[c] < 20;
+    const vc = v[c], top = Math.max(2.5, this.round(c, w)), long = len[c], patient = still[c] < 20;
     for (let k = crossAt[w]; k < crossAt[w + 1]; k++) {
       const f = cross.way[k], fa = cross.fa[k], fb = cross.fb[k], b = d + cross.b[k] + long;
       // (it is through there already)
@@ -645,7 +724,7 @@ export class Timetable {
           if (cross.give[k] !== GIVE.always || dq >= until || (!patient && v[q] < 2) || (v[q] < 0.8 && fore[q] >= 0 && !granted[fore[q]])) continue;
         }
         // (when it is through and out of the way; and when the other can be there)
-        if (mine < 0) mine = Timetable.takes(b, vc, top, 1.7);
+        if (mine < 0) mine = Timetable.takes(b, vc, top, 1.7 * this.pull[c]);
         if (Timetable.takes(dq + fa, v[q], Math.max(3, v[q], speed[f]), 2.2) < mine + (sure ? 1 : 0.8)) return false;
       }
     }
@@ -706,8 +785,8 @@ export class Timetable {
           clear[c] = granted[c] > 0 ? 1 : 0;
           if (granted[c]) granted[c]--;
           // no time to change lanes on the one it comes into
-          const l = to[e], m2 = plan[c * PLAN + (turned[c] % PLAN)];
-          if (m2 >= 0 && moves.way[m2 * SLOTS + slotOf[l]] < 0 && (web.runs[runOf[l]].lanes < 2 || this.holds[l] < 2 * SOLID)) this.replan(c);
+          const l = to[e], r = runOf[l], m2 = plan[c * PLAN + (turned[c] % PLAN)], on = this.routes[this.type[c]];
+          if (m2 >= 0 && (web.runs[r].lanes < 2 || this.holds[l] < (on ? OVER : 2 * SOLID)) && !this.ways(on, m2)(moves.way[m2 * SLOTS + slotOf[l]]) && (moves.way[m2 * SLOTS + slotOf[l]] < 0 || this.wide(on!, web.moveAt[r], web.moveAt[r + 1], slotOf[l]))) this.replan(c);
         } else {
           const l = to[e];
           this.leave(c);
@@ -763,8 +842,8 @@ export class Timetable {
     const d = roll(seed ^ 0x3c6ef372, c, t) * sum[sum.length - 1];
     let i = 0;
     while (i < sum.length - 1 && sum[i] <= d) i++;
-    const r = web.runs[list[i]], lane = r.first + Math.floor(roll(seed ^ 0x3c6ef372, c, t + 1e6) * r.lanes), q = last[lane];
-    if ((q >= 0 && s[q] - len[q] < 14) || this.load[lane] + len[c] > this.holds[lane]) return;
+    const r = web.runs[list[i]], lane = r.first + Math.floor(roll(seed ^ 0x3c6ef372, c, t + 1e6) * r.lanes), q = last[lane], on = this.routes[this.type[c]];
+    if ((on && !on[lane]) || (q >= 0 && s[q] - len[q] < 14) || this.load[lane] + len[c] > this.holds[lane]) return;
     this.load[lane] += len[c] + SPACE;
     (this.odo[c] = Math.ceil(this.odo[c]) + 100), (v[c] = Math.min(web.speed[lane] * 0.8, q >= 0 ? v[q] : 99, Math.sqrt(2 * BRAKE * Math.max(0, this.holds[lane] - 4)))), (this.turned[c] += 1);
     this.enter(c, lane, 0);
@@ -774,17 +853,18 @@ export class Timetable {
   /** Over into the next lane: because its way leads from there, or because it is emptier. */
   private change() {
     const { web, n, el, s, v, len, plan, turned, granted, shiftAt, shiftLen, shiftBy, odo, t, last, fore, guest, guestNext, load, holds: room, seed, halted, ends } = this;
-    const { lanes, runOf, slotOf, moves, length, holdAt, holds, to } = web, safe = Timetable.safe;
+    const { lanes, runOf, slotOf, moves, moveAt, length, holdAt, holds, to } = web, safe = Timetable.safe;
     for (let c = t & 1; c < n; c += 2) {
       const e = el[c];
       if (e < 0 || e >= lanes || granted[c]) continue;
       const m = plan[c * PLAN + (turned[c] % PLAN)];
       if (m < 0) continue;
-      const slot = slotOf[e], must = moves.way[m * SLOTS + slot] < 0;
+      // (a truck into the lane from which the turn is wide enough for it, if there is one)
+      const slot = slotOf[e], on = this.routes[this.type[c]], can = this.ways(on, m), must = !can(moves.way[m * SLOTS + slot]);
       if (!must && (v[c] < 3 || odo[c] < shiftAt[c] + shiftLen[c])) continue;
-      const r = web.runs[runOf[e]];
+      const r = web.runs[runOf[e]], stuck = must && (moves.way[m * SLOTS + slot] < 0 || this.wide(on!, moveAt[r.id], moveAt[r.id + 1], slot));
       if (r.lanes < 2) {
-        if (must) this.replan(c);
+        if (stuck) this.replan(c);
         continue;
       }
       // the next line it cannot cross
@@ -794,18 +874,19 @@ export class Timetable {
         break;
       }
       const rest = line - s[c], vc = v[c];
-      if (must && rest < SOLID + 14) {
-        this.replan(c);
+      // (one that could go from here, but not well: before it asks for its way, `choose`)
+      if (must && rest < SOLID + 14 + (moves.way[m * SLOTS + slot] < 0 ? 0 : 2 * vc + (vc * vc) / 4)) {
+        if (stuck) this.replan(c);
         continue;
       }
       if (odo[c] < shiftAt[c] + shiftLen[c] || vc < 3 || rest < SOLID + Math.max(14, 2 * vc)) continue;
       let dir = 0;
-      if (must) for (let k = 1; k < r.lanes && !dir; k++) dir = slot - k >= 0 && moves.way[m * SLOTS + slot - k] >= 0 ? -1 : slot + k < r.lanes && moves.way[m * SLOTS + slot + k] >= 0 ? 1 : 0;
+      if (must) for (let k = 1; k < r.lanes && !dir; k++) dir = slot - k >= 0 && can(moves.way[m * SLOTS + slot - k]) ? -1 : slot + k < r.lanes && can(moves.way[m * SLOTS + slot + k]) ? 1 : 0;
       else {
         // a lane from which the move after the next can be made too
-        const m2 = plan[c * PLAN + ((turned[c] + 1) % PLAN)], good = (k: number) => {
+        const m2 = plan[c * PLAN + ((turned[c] + 1) % PLAN)], can2 = this.ways(on, m2), good = (k: number) => {
           const w = k < 0 || k >= r.lanes ? -1 : moves.way[m * SLOTS + k];
-          return w >= 0 && !ends[r.first + k] && (m2 < 0 || moves.way[m2 * SLOTS + slotOf[to[w]]] >= 0);
+          return can(w) && !ends[r.first + k] && (m2 < 0 || can2(moves.way[m2 * SLOTS + slotOf[to[w]]]));
         };
         if (!good(slot)) dir = good(slot - 1) ? -1 : good(slot + 1) ? 1 : 0;
         else if (((t >> 1) + c) % 6 === 0) {

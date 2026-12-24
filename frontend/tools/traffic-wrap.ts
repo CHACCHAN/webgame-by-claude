@@ -1,9 +1,10 @@
 /**
  * The town's traffic in the distance (src/game/city/traffic/wrap.ts): every model in public/models/traffic that drives in
  * Shinjuku, wrapped in the same box of squares, with a picture of what lies on it.
- *   npx tsx tools/traffic-wrap.ts            (after tools/traffic-models.ts or a change of one of the town's own vehicles)
- * Writes public/models/traffic/wrap.bin and wrap.webp. The file knows the stamp of the models it was made from; a vitest
- * fails when they have changed without it.
+ *   npx tsx tools/traffic-wrap.ts [wrap|town]     (after tools/traffic-models.ts or a change of one of the town's own vehicles)
+ * Writes public/models/traffic/wrap.bin and wrap.webp for the game's cars, town.bin and town.webp for the town's own
+ * vehicles (switch `cityfleet`). The file knows the stamp of the models it was made from; a vitest fails when they have
+ * changed without it.
  */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -29,12 +30,24 @@ interface Model {
   c: Float32Array;
   /** 0 paint, 1 gloss, 2 matte, 3 lamp */
   part: Uint8Array;
+  /** one of the town's own: places in its texture, and that (r, g, b, a; linear) */
+  uv: Float32Array | null;
+  skin: { w: number; h: number; px: Uint8Array } | null;
+  /** how many of a kind can be told apart from afar; and how far the next one's pictures lie from each triangle's (u, v; 0: the same on all) */
+  looks: number;
+  step: Float32Array;
 }
+/** a burning lens as it is drawn from afar (÷ `TRAFFIC_LAMP_GAIN`; as tools/traffic-models.ts bakes the cars') */
+const HEAD = [1, 0.92, 0.8], TAIL = [0.75, 0.0375, 0.0225];
+const linear = Float32Array.from({ length: 256 }, (_, i) => new THREE.Color().setRGB(i / 255, 0, 0, THREE.SRGBColorSpace).r);
+// (the pictures stay as they are packed: `sharp` reads them)
+Object.assign(globalThis, { self: globalThis, createImageBitmap: async (blob: Blob) => blob });
 
 async function read(file: string): Promise<Model> {
   const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(new Uint8Array(fs.readFileSync(file)).buffer, '');
   scene.updateMatrixWorld(true);
-  const p: number[] = [], n: number[] = [], c: number[] = [], part: number[] = [];
+  const p: number[] = [], n: number[] = [], c: number[] = [], part: number[] = [], uv: number[] = [], step: number[] = [];
+  const map = ((scene.getObjectByProperty('isMesh', true) as THREE.Mesh).material as THREE.MeshStandardMaterial).map, variants = (scene.userData.variants as number[][] | undefined) ?? [], own = variants.filter((v) => v[7] === 2);
   // Pop-up lamps are modelled raised. From afar they are down: whoever drives with them shows a glare there, not a box.
   const [y0, z0, closed] = (scene.userData.fold as number[] | undefined) ?? [0, 0, 0], cos = Math.cos(closed), sin = Math.sin(closed);
   scene.traverse((o) => {
@@ -46,14 +59,32 @@ async function read(file: string): Promise<Model> {
       a.setY(i, y1 + y * cos - z * sin), a.setZ(i, z1 + y * sin + z * cos);
     };
     if (pod) for (let i = 0; i < pod.count; i++) if (pod.getX(i)) fold(g.attributes.position, i, y0, z0), fold(g.attributes.normal, i, 0, 0);
-    for (const i of g.index!.array) {
+    const ix = g.index!.array, at = g.attributes.uv, on = (i: number, [u0, v0, u1, v1]: number[]) => at.getX(i) > u0 - 1e-3 && at.getX(i) < u1 + 1e-3 && at.getY(i) > v0 - 1e-3 && at.getY(i) < v1 + 1e-3, off = (i: number) => own.some((v) => on(i, v));
+    // (a taxi's lamp on the roof is drawn as it is, from afar too: `TrafficView.roofs`)
+    const kept = own.length ? Array.from(ix).filter((_, i) => ![0, 1, 2].every((q) => off(ix[i - (i % 3) + q]))) : ix;
+    for (const i of kept) {
+      if (at) uv.push(at.getX(i), at.getY(i));
       p.push(g.attributes.position.getX(i), g.attributes.position.getY(i), g.attributes.position.getZ(i));
       n.push(g.attributes.normal.getX(i), g.attributes.normal.getY(i), g.attributes.normal.getZ(i));
       c.push(g.attributes.color.getX(i), g.attributes.color.getY(i), g.attributes.color.getZ(i));
     }
-    for (let i = 0; i < g.index!.count / 3; i++) part.push(k);
+    for (let i = 0; i < kept.length / 3; i++) {
+      part.push(k);
+      const v = at && variants.find((q) => !q[7] && on(kept[3 * i], q));
+      step.push(v ? v[4] : 0, v ? v[5] : 0);
+    }
   });
-  return { p: Float32Array.from(p), n: Float32Array.from(n), c: Float32Array.from(c), part: Uint8Array.from(part) };
+  let skin: Model['skin'] = null;
+  if (map) {
+    const { data, info } = await sharp(Buffer.from(await (map.image as unknown as Blob).arrayBuffer())).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    skin = { w: info.width, h: info.height, px: new Uint8Array(data) };
+  }
+  return { p: Float32Array.from(p), n: Float32Array.from(n), c: Float32Array.from(c), part: Uint8Array.from(part), uv: map ? Float32Array.from(uv) : null, skin, looks: (scene.userData.looks as number | undefined) ?? 1, step: Float32Array.from(step) };
+}
+/** the texel at a place in a texture (many rays fall into one of the picture's: no need to blend) */
+function lookup({ w, h, px }: NonNullable<Model['skin']>, u: number, v: number): [number, number, number, number] {
+  const o = 4 * (Math.min(h - 1, Math.max(0, Math.floor(v * h))) * w + Math.min(w - 1, Math.max(0, Math.floor(u * w))));
+  return [linear[px[o]], linear[px[o + 1]], linear[px[o + 2]], px[o + 3] / 255];
 }
 
 /** the nearest triangle on a ray */
@@ -122,22 +153,29 @@ interface Seen {
   normal: V3;
   color: V3;
   part: number;
+  /** of the town's own: how much of it is paint, burning lens, glows by night, glows always */
+  share?: [number, number, number, number];
   /** nothing there: the dark under the vehicle */
   under: boolean;
 }
 
-async function main() {
-  await MeshoptDecoder.ready;
-  // (the town's own ones are in it as soon as their models are there, switched on or not)
-  const ids = [...CARS, ...TOWN].map((k) => k.id).filter((id, i, a) => a.indexOf(id) === i && fs.existsSync(path.join(DIR, `${id}.glb`)));
-  const rows = Math.ceil(ids.length / COLUMNS), W = COLUMNS * PX, H = rows * 4 * PY, px = new Float32Array(2 * W * H * 3), shape = new Int16Array(ids.length * CORNERS * 6), stamp = createHash('sha256');
+async function wrap(name: string, list: string[]) {
+  const ids = list.filter((id) => fs.existsSync(path.join(DIR, `${id}.glb`)));
+  if (ids.length < list.length) console.warn(`${name}: no model yet of ${list.filter((id) => !ids.includes(id)).join()}`);
+  if (!ids.length) return;
+  const models = await Promise.all(ids.map((id) => read(path.join(DIR, `${id}.glb`)))), looks: Record<string, [number, number]> = {};
+  // (a kind of which several can be told apart from afar: the pictures of all but the first stand behind the kinds')
+  let slots = ids.length;
+  ids.forEach((id, i) => models[i].looks > 1 && ((looks[id] = [slots, models[i].looks]), (slots += models[i].looks - 1)));
+  const rows = Math.ceil(slots / COLUMNS), W = COLUMNS * PX, H = rows * 4 * PY, px = new Float32Array(2 * W * H * 4).fill(1), shape = new Int16Array(ids.length * CORNERS * 6), stamp = createHash('sha256');
+  px.forEach((_, i) => i % 4 < 3 && (px[i] = 0));
   for (const [type, id] of ids.entries()) {
-    const file = path.join(DIR, `${id}.glb`), m = await read(file), tree = new Tree(m.p), box = new THREE.Box3().setFromArray(m.p);
+    const file = path.join(DIR, `${id}.glb`), m = models[type], tree = new Tree(m.p), box = new THREE.Box3().setFromArray(m.p);
     stamp.update(id).update(fs.readFileSync(file));
     // (mirrors do not make the body wider: the box is the body's)
     const wide = [...m.p].filter((_, i) => i % 3 === 0).map(Math.abs).sort((a, b) => a - b), b = { w: Math.max(...wide) + 0.03, h: box.max.y + 0.03, z0: box.min.z - 0.03, z1: box.max.z + 0.03 };
     const body = wide[Math.floor(wide.length * 0.97)], yc = Math.min(1.25, 0.42 * box.max.y), z0 = b.z0 + 0.9 * b.w, z1 = b.z1 - 0.9 * b.w;
-    const look = (face: number, u: number, v: number): Seen => {
+    const look = (face: number, u: number, v: number, which = 0): Seen => {
       const q = onBox(face, Math.min(1, Math.max(0, u)), Math.min(1, Math.max(0, v)), b), to: V3 = [0, Math.min(yc, Math.max(0.015, q[1])), Math.min(z1, Math.max(z0, q[2]))];
       q[1] = Math.max(0.015, q[1]);
       const d: V3 = [to[0] - q[0], to[1] - q[1], to[2] - q[2]], l = Math.hypot(...d);
@@ -150,7 +188,14 @@ async function main() {
       // under the sills, between the wheels: what the ray meets there is the far side or the floor
       const deep = q[1] < 0.35 && (face < 2 ? Math.abs(at[0]) < 0.62 * body : Math.abs(at[2] - q[2]) > 0.75);
       if (deep) return { at: [face < 2 ? Math.sign(q[0]) * 0.9 * body : at[0], q[1], face < 2 ? at[2] : q[2] - Math.sign(q[2]) * 0.12], normal: [-d[0], -d[1], -d[2]], color: DARK, part: 2, under: true };
-      return { at, normal: [(normal[0] / n) * turn, (normal[1] / n) * turn, (normal[2] / n) * turn], color: [mix(m.c, 0), mix(m.c, 1), mix(m.c, 2)], part: m.part[t], under: false };
+      const says: V3 = [mix(m.c, 0), mix(m.c, 1), mix(m.c, 2)], out: Seen = { at, normal: [(normal[0] / n) * turn, (normal[1] / n) * turn, (normal[2] / n) * turn], color: says, part: m.part[t], under: false };
+      if (!m.skin || !m.uv) return out;
+      const [r, g, bl, a] = lookup(m.skin, m.uv[6 * t] * w0 + m.uv[6 * t + 2] * tree.u + m.uv[6 * t + 4] * tree.v + which * m.step[2 * t], m.uv[6 * t + 1] * w0 + m.uv[6 * t + 3] * tree.u + m.uv[6 * t + 5] * tree.v + which * m.step[2 * t + 1]);
+      // (a lens that burns with the position lamps has the colour it burns in, the others are glass)
+      const burns = out.part === 3 ? a * says[0] : 0, lit = at[2] > 0 ? HEAD : TAIL;
+      out.color = [r + (lit[0] - r) * burns, g + (lit[1] - g) * burns, bl + (lit[2] - bl) * burns];
+      out.share = [out.part === 0 ? a : 0, burns, out.part === 1 || out.part === 2 ? (1 - a) * says[1] : 0, out.part === 1 || out.part === 2 ? (1 - a) * says[2] : 0];
+      return out;
     };
     // ---- the corners: the middle one of the depths round each
     for (let f = 0; f < FACES; f++) {
@@ -185,33 +230,43 @@ async function main() {
       const v = Math.round(list.reduce((s, o) => s + shape[o + q], 0) / list.length);
       for (const o of list) shape[o + q] = v;
     }
-    // ---- the picture
-    const ox = (type % COLUMNS) * PX, oy = Math.floor(type / COLUMNS) * 4 * PY;
-    for (let f = 0; f < FACES; f++) {
+    // ---- the picture (one of each that can be told apart)
+    for (let which = 0; which < m.looks; which++) for (let f = 0; f < FACES; f++) {
+      const slot = which ? looks[id][0] + which - 1 : type, ox = (slot % COLUMNS) * PX, oy = Math.floor(slot / COLUMNS) * 4 * PY;
       const wide2 = f < 3 ? PX : PX / 2;
       for (let y = 0; y < PY; y++) for (let x = 0; x < wide2; x++) {
-        const c = [0, 0, 0], part = [0, 0, 0, 0];
+        const c = [0, 0, 0], part = [0, 0, 0, 0], glow = [0, 0];
         for (let j = 0; j < FINE; j++) for (let i = 0; i < FINE; i++) {
-          const s = look(f, (x + (i + 0.5) / FINE - 0.5) / (wide2 - 1), (y + (j + 0.5) / FINE - 0.5) / (PY - 1));
+          const s = look(f, (x + (i + 0.5) / FINE - 0.5) / (wide2 - 1), (y + (j + 0.5) / FINE - 0.5) / (PY - 1), which);
           // (paint is counted, not mixed in: it gets its colour in the game, and white at an edge made a light seam there)
-          if (s.part) for (let q = 0; q < 3; q++) c[q] += s.color[q];
-          part[s.part]++;
+          if (s.part || s.share) for (let q = 0; q < 3; q++) c[q] += s.color[q];
+          if (s.share) {
+            (part[0] += s.share[0]), (part[3] += s.share[1]), (glow[0] += s.share[2]), (glow[1] += s.share[3]);
+            if (s.part === 1 || s.part === 3) part[1] += 1 - s.share[1];
+          } else part[s.part]++;
         }
-        const [tx, ty] = texel(f, x / (wide2 - 1), y / (PY - 1)), o = 3 * ((oy + Math.floor(ty)) * 2 * W + ox + Math.floor(tx)), all = FINE * FINE;
+        const [tx, ty] = texel(f, x / (wide2 - 1), y / (PY - 1)), o = 4 * ((oy + Math.floor(ty)) * 2 * W + ox + Math.floor(tx)), all = FINE * FINE;
         for (let q = 0; q < 3; q++) px[o + q] = c[q] / all;
-        (px[o + 3 * W] = part[0] / all), (px[o + 3 * W + 1] = part[1] / all), (px[o + 3 * W + 2] = part[3] / all);
+        (px[o + 4 * W] = part[0] / all), (px[o + 4 * W + 1] = part[1] / all), (px[o + 4 * W + 2] = part[3] / all);
+        (px[o + 3] = 1 - glow[0] / all), (px[o + 4 * W + 3] = 1 - glow[1] / all);
       }
     }
     console.log(`${id}: ${m.part.length} triangles, ${(2 * b.w).toFixed(2)} × ${b.h.toFixed(2)} × ${(b.z1 - b.z0).toFixed(2)} m`);
   }
-  // (the colours' square root, near enough to what the eye tells apart; the masks as they are)
-  const bytes = Buffer.alloc(px.length);
-  for (let y = 0; y < H; y++) for (let x = 0; x < 2 * W; x++) for (let q = 0; q < 3; q++) {
-    const o = 3 * (y * 2 * W + x) + q, v = Math.min(1, Math.max(0, px[o]));
-    bytes[o] = Math.round(255 * (x < W ? Math.sqrt(v) : v));
+  // (the colours' square root, near enough to what the eye tells apart; the masks as they are; what glows, 1 − alpha, only if anything does)
+  const n = px.some((v, i) => i % 4 === 3 && v < 1) ? 4 : 3, bytes = Buffer.alloc((px.length / 4) * n);
+  for (let y = 0; y < H; y++) for (let x = 0; x < 2 * W; x++) for (let q = 0; q < n; q++) {
+    const o = y * 2 * W + x, v = Math.min(1, Math.max(0, px[4 * o + q]));
+    bytes[n * o + q] = Math.round(255 * (x < W && q < 3 ? Math.sqrt(v) : v));
   }
-  await sharp(bytes, { raw: { width: 2 * W, height: H, channels: 3 } }).webp({ nearLossless: true, quality: 60, effort: 6 }).toFile(path.join(DIR, 'wrap.webp'));
-  fs.writeFileSync(path.join(DIR, 'wrap.bin'), packWrap({ ids, shape }, stamp.digest('hex')));
-  console.log(`${ids.length} kinds, ${2 * W} × ${H} px, ${(fs.statSync(path.join(DIR, 'wrap.webp')).size / 1024).toFixed(0)} + ${(fs.statSync(path.join(DIR, 'wrap.bin')).size / 1024).toFixed(0)} kB`);
+  await sharp(bytes, { raw: { width: 2 * W, height: H, channels: n } }).webp({ nearLossless: true, quality: 60, effort: 6, exact: n > 3 }).toFile(path.join(DIR, `${name}.webp`));
+  fs.writeFileSync(path.join(DIR, `${name}.bin`), packWrap({ ids, shape, looks: Object.keys(looks).length ? looks : undefined }, stamp.digest('hex')));
+  console.log(`${name}: ${ids.length} kinds, ${2 * W} × ${H} px, ${(fs.statSync(path.join(DIR, `${name}.webp`)).size / 1024).toFixed(0)} + ${(fs.statSync(path.join(DIR, `${name}.bin`)).size / 1024).toFixed(0)} kB`);
+}
+
+async function main() {
+  await MeshoptDecoder.ready;
+  const only = process.argv[2];
+  for (const [name, list] of [['wrap', CARS], ['town', TOWN]] as const) if (!only || only === name) await wrap(name, list.map((k) => k.id));
 }
 void main();
