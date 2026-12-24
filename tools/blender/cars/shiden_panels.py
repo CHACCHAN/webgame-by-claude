@@ -70,6 +70,9 @@ def lines():
     q = L['lid_out']
     L['wing_joint'] = ln(q[K.nearest(q, L['wing_joint'][0])][None], W['WJ'])
     L['arch_f'], L['arch_r'] = ln(W['ARF']), ln(W['ARR'])                   # rear foot → front foot; front foot → rear foot
+    # the bumper's joint runs on into the arch: both panels then begin their arch at that one point
+    q = L['arch_f'][L['arch_f'][:, 2] > S.AXLE]
+    L['wing_joint'] = ln(L['wing_joint'][:1], W['WJ'], q[K.nearest(q, (None, W['WJ'][-1][1], None))][None])
     L['hatch_front'] = ln(S.HATCH_FRONT)                                    # middle → corner
     L['hatch'] = ln(W['HTCH'], S.HATCH_REAR)                                # corner → the tail band
     L['glass'] = ln(S.GLASS_TOP, W['RGL'], S.GLASS_LOW)                     # top middle → side → lower middle
@@ -104,7 +107,7 @@ STERN_CHART = sk.Globe((0.0, 0.50, -1.40), -1, 0.80)
 def wing(L):
     joint = L['wing_joint']
     lid = L['lid_out'][:K.nearest(L['lid_out'], joint[0]) + 1]
-    loop = sk.chain((L['gap_f'][::-1], DOOR), (L['foot'], REST), (L['bonnet_side'], GAP), (lid, LID), (joint, GAP), (L['arch_f'][::-1], ARCH), (cut(L['sill'], 0.45, None, 2), HEM), (L['wing_foot'][::-1], GAP), near=0.05)
+    loop = sk.chain((L['gap_f'][::-1], DOOR), (L['foot'], REST), (L['bonnet_side'], GAP), (lid, LID), (joint, GAP), (L['arch_f'][:K.nearest(L['arch_f'], joint[-1]) + 1][::-1], ARCH), (cut(L['sill'], 0.45, None, 2), HEM), (L['wing_foot'][::-1], GAP), near=0.05)
     return pk.panel(SH, WING_CHART, loop, [fk.loop_of(L['insert'], INSERT_RIM)])
 
 
@@ -147,7 +150,7 @@ def front_bumper(L):
     m, b = L['mouth'], L['bonnet_front']
     joint = L['wing_joint']
     lid = L['lid_out'][K.nearest(L['lid_out'], joint[0]):]
-    arch = L['arch_f'][K.nearest(L['arch_f'], (None, 0.52, 1.50)):]
+    arch = L['arch_f'][K.nearest(L['arch_f'], joint[-1]):]
     loop = sk.chain((cut(b, lo=0.0), GAP), (lid[::-1], LID), (joint, GAP), (arch, ARCH), (L['nose_low'][::-1], HEM), (middle(NO, float(L['nose_low'][0][1]), float(m[0][1]), 1), CUT), (m, MOUTH_RIM), (middle(NO, float(m[-1][1]), float(b[0][1]), 1), CUT), near=0.05)
     return pk.panel(NO, sk.Squeezed(NOSE_CHART, 0.8), loop, [fk.loop_of(L['duct'], DUCT_RIM), fk.loop_of(nose_lamp(L), LAMP_RIM)], lmin=0.004)
 
