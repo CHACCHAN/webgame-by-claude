@@ -9,6 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { AREA } from './area';
 import { chains, runs } from './edges';
+import { layMedians, medians } from './medians';
 import { RANK, readNetwork, samples, type Edge } from './network';
 import type { RawBuilding, RoadArea } from './plateau';
 import { Grid, distance } from './raster';
@@ -278,6 +279,10 @@ for (let bz = 0; bz < nz; bz += B) for (let bx = 0; bx < nx; bx += B) {
   }
 }
 log('labels');
+{
+  const rings = medians(edges, (x, z) => label[Math.floor((z - AREA.z0) / CELL) * nx + Math.floor((x - AREA.x0) / CELL)] === LABEL.road), cells = layMedians(rings, label, share, LABEL);
+  log(`${rings.length} medians under the expressway that the survey does not show (${(cells * CELL * CELL).toFixed(0)} m²)`);
+}
 writeFileSync(path.join(work, 'ground.bin'), label);
 writeFileSync(path.join(work, 'share.bin'), share);
 writeFileSync(path.join(work, 'all.bin'), all);

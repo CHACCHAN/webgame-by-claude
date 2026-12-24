@@ -87,8 +87,8 @@ paint(areas((t) => t.landuse === 'railway'), S.ballast);
 {
   // (a track's bed ends where its bridge begins, along the bridge's own line)
   const lines = new Lines(JSON.parse(readFileSync(path.join(work, 'spans.json'), 'utf8')) as Span[]);
-  paint(profiles.rails.filter((r) => r.level === 0 && !r.tram).map((r) => {
-    const at = samples(r.line, 4), w = at.map(() => 23), back = lines.ends(`r${r.a}`, `r${r.b}`, at).map((c) => c && { ...c, dx: -c.dx, dz: -c.dz }) as [Cut | null, Cut | null];
+  paint(profiles.rails.filter((r) => r.level === 0).map((r) => {
+    const at = samples(r.line, 4), w = at.map(() => (r.tram ? 16 : 23)), back = lines.ends(`r${r.a}`, `r${r.b}`, at).map((c) => c && { ...c, dx: -c.dx, dz: -c.dz }) as [Cut | null, Cut | null];
     return { ring: outline(laid({ t: SPAN.rail, edge: r.id, level: 0, a: r.a, b: r.b, y: w, l: w, r: w, cut: back }, r.line)) };
   }), S.ballast);
 }
@@ -103,6 +103,42 @@ for (let k = 0; k < N; k++) {
   else if (label[k]) out[k] = label[k] === 1 ? S.road : label[k] === 2 ? S.pavement : S.island;
 }
 log(`${(bridged / 4).toFixed(0)} m² of bridges`);
+{
+  // where a track runs there is its bed, whatever the survey calls the place: from above it sees what passes over the
+  // tracks, and a station's forecourt. Only what crosses them on the ground keeps its own
+  const S1 = 32, cells = new Map<number, [Edge, number][]>(), key = (i: number, j: number) => j * 1024 + i;
+  for (const e of net.edges) if (e.level === 0 && e.cls !== 'motorway') for (let i = 0; i + 3 < e.line.length; i += 2) {
+    const [ax, az, bx, bz] = e.line.slice(i, i + 4), c = (v: number, o: number) => Math.floor((v - o) / S1);
+    for (let v = c(Math.min(az, bz), AREA.z0); v <= c(Math.max(az, bz), AREA.z0); v++) for (let u = c(Math.min(ax, bx), AREA.x0); u <= c(Math.max(ax, bx), AREA.x0); u++) (cells.get(key(u, v)) ?? cells.set(key(u, v), []).get(key(u, v))!).push([e, i]);
+  }
+  let beds = 0;
+  for (const r of profiles.rails) {
+    if (r.level) continue;
+    // (from … to along the track what crosses it, with its kerbs)
+    const gaps: [number, number][] = [], half = r.tram ? 1.3 : 1.8;
+    let run = 0;
+    for (let i = 0; i + 3 < r.line.length; i += 2) {
+      const ax = r.line[i], az = r.line[i + 1], dx = r.line[i + 2] - ax, dz = r.line[i + 3] - az, L = Math.hypot(dx, dz), seen = new Set<string>();
+      for (let s = 0; s <= L + S1; s += S1 / 2) for (const [e, q] of cells.get(key(Math.floor((ax + (dx * Math.min(s, L)) / (L || 1) - AREA.x0) / S1), Math.floor((az + (dz * Math.min(s, L)) / (L || 1) - AREA.z0) / S1))) ?? []) {
+        if (seen.has(`${e.id}/${q}`)) continue;
+        seen.add(`${e.id}/${q}`);
+        const ex = e.line[q + 2] - e.line[q], ez = e.line[q + 3] - e.line[q + 1], D = dx * ez - dz * ex, u = ((e.line[q] - ax) * ez - (e.line[q + 1] - az) * ex) / D, v = ((e.line[q] - ax) * dz - (e.line[q + 1] - az) * dx) / D;
+        if (!D || u < 0 || u > 1 || v < 0 || v > 1) continue;
+        const sin = Math.max(0.35, Math.abs(D) / (L * Math.hypot(ex, ez))), w = ((e.cls === 'walk' ? 1.4 : Math.min(12, Math.max(...profiles.half[e.id]) / 10) + 1.2) + half * Math.sqrt(1 - sin * sin)) / sin;
+        gaps.push([run + u * L - w, run + u * L + w]);
+      }
+      run += L;
+    }
+    for (const p of samples(r.line, 0.5)) {
+      if (gaps.some(([a, b]) => p.s > a && p.s < b)) continue;
+      for (let o = -half; o <= half + 0.01; o += 0.3) {
+        const k = index(p.x - p.dz * o, p.z + p.dx * o);
+        if (k >= 0 && !deck[k] && out[k] <= S.island) (out[k] = S.ballast), beds++;
+      }
+    }
+  }
+  log(`${(beds / 4).toFixed(0)} m² of tracks the survey shows as streets`);
+}
 {
   // where a motorway lies on the ground (a ramp's foot, the open pit between two tunnels) the survey may know nothing of
   // it: its own strip, from the line where its bridge or its tunnel ends to the next one

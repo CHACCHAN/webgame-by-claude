@@ -15,6 +15,7 @@ import {
 import { clearing } from './instancing';
 import { SHADOW_LAYER } from './viewLayers';
 import { probing, standIn, whileProbing } from './reflectionProbe';
+import { asset } from '../../files';
 
 /**
  * The vegetation: trees, bushes, undergrowth and rocks from our own Blender models (tools/blender/nature →
@@ -415,7 +416,7 @@ export async function loadVegetation(ids: string[], tier: VegetationTier) {
       try {
         // Rock carries surface detail in its normal map on every tier.
         const suffix = tier === 'full' ? '' : tier === 'compact' && id !== 'iwa' ? '.low' : '.lite';
-        const gltf = await loader.loadAsync(`/models/nature/${id}${suffix}.glb`);
+        const gltf = await loader.loadAsync(asset(`/models/nature/${id}${suffix}.glb`));
         if (loadedTier === tier) models.set(id, parse(id, gltf.scene, tier !== 'compact'));
       } catch (err) {
         console.warn(`vegetation model ${id} not loaded`, err);

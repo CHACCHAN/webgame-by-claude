@@ -5,7 +5,7 @@ import {
   saturate, select, sin, smoothstep, step, texture, textureLoad, uniform, uniformArray, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { lightTransmission } from '../../render/atmosphere';
-import { citySky } from '../../render/cityLight';
+import { trafficSky } from '../../render/cityLight';
 import { DRAW_ORDER } from '../../render/drawOrder';
 import { LAMP_GLINT } from '../../render/lampFieldNode';
 import { TRAFFIC_LAMP_GAIN, TRAFFIC_PARTS, loadTrafficModels, trafficModel, trafficShell, type TrafficModel } from '../../render/trafficModels';
@@ -21,6 +21,7 @@ import { roll } from './timetable';
 import type { Parked } from './Parked';
 import { LAY, MODE, type Build, type Car } from './Traffic';
 import { COLUMNS, CORNERS, FACES, PX, PY, corner, readWrap, size, texel, triangles, type Wrap } from './wrap';
+import { asset } from '../../../files';
 
 /**
  * Draws the town's vehicles: whatever `Traffic.shown` holds, and those that stand parked. A vehicle is a record of
@@ -66,7 +67,7 @@ export interface TownModels {
 /** What the view needs: the kinds' models and their pictures from afar. */
 export async function loadTownModels(fleet: readonly Kind[]): Promise<TownModels> {
   const ids = fleet.map((k) => k.id), from = fleet[0].town ? 'town' : 'wrap', get = async (file: string) => {
-    const res = await fetch(`/models/traffic/${file}`);
+    const res = await fetch(asset(`/models/traffic/${file}`));
     if (!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error(`/models/traffic/${file}: ${res.status}`);
     return res;
   };
@@ -146,7 +147,7 @@ class NearMaterial extends Shell {
     this.roughnessNode = vary(finish.x.mul(0.42).add(finish.y.mul(0.16)).add(finish.z.mul(0.72)).add(finish.w.mul(0.2))).mul(float(1).sub(wet.mul(0.25))) as never;
     this.clearcoatNode = vary(finish.x) as never;
     this.emissiveNode = skin.mul(fromBehind(attribute('normal', 'vec3'), positionGeometry.y)) as never;
-    this.aoNode = citySky() as never;
+    this.aoNode = trafficSky() as never;
   }
 }
 
@@ -208,7 +209,7 @@ class TownMaterial extends Shell {
     this.specularIntensityNode = vary(float(1).sub(finish.z.mul(0.55))) as never;
     this.clearcoatNode = f.x.mul(f.y) as never;
     this.emissiveNode = skin.mul(fromBehind(attribute('normal', 'vec3'), positionGeometry.y)) as never;
-    this.aoNode = citySky() as never;
+    this.aoNode = trafficSky() as never;
   }
 }
 
@@ -244,7 +245,7 @@ class WrapMaterial extends Shell {
     this.emissiveNode = skin.mul(fromBehind(row(1), row(0).y)) as never;
     // (paint with its clear coat in one lobe)
     this.roughnessNode = m.r.mul(0.26).add(m.g.mul(0.16)).add(rest.mul(0.72)).add(m.b.mul(0.2)) as never;
-    this.aoNode = citySky() as never;
+    this.aoNode = trafficSky() as never;
   }
 }
 

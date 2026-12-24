@@ -11,6 +11,7 @@ import { CountText, FocusFrame, Hint, PadKey, type HintKey } from '../kit';
 import { COLORS, LiveryLabel, liveryName, originOf, useGarageOrbit } from '../screens/Cars';
 import { sfx } from '../sfx';
 import { BAR_KNEE, SORTS, moveInGrid, pickerTabs, sortFigure, sortVehicles, tabVehicles, vehicleBars, type TabId } from './picker';
+import { asset } from '../../files';
 
 
 export interface VehiclePickerProps {
@@ -44,7 +45,7 @@ export function VehicleThumb({ id }: { id: CarId }) {
       {missing ? (
         <div className="vp-thumb-none">{KIND_TRAITS[kindOf(CAR_SPECS[id])].label}</div>
       ) : (
-        <img src={`/img/vehicles/${id}.webp`} alt="" draggable={false} onError={() => setMissing(true)} />
+        <img src={asset(`/img/vehicles/${id}.webp`)} alt="" draggable={false} onError={() => setMissing(true)} />
       )}
     </div>
   );
