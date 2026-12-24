@@ -11,7 +11,8 @@ import { bandsOf } from './express';
 import { readStock } from './floors';
 import { arrows } from './lanes';
 import { streetName } from './names';
-import { TUBES, samples, type Edge, type Rail } from './network';
+import { noon, oneWay } from './narrow';
+import { RANK, TUBES, samples, type Edge, type Rail } from './network';
 import { SPAN, Strips, place, readSpans } from './spans';
 import { edgeAt, nearest } from './strands';
 import { cellOf, json, log, median, tileOf, work } from './streets';
@@ -153,6 +154,19 @@ for (const [id, o] of arrowsOf) {
   const a = o.with?.length === s.fwd ? o.with : new Array<number>(s.fwd).fill(255), b = o.against?.length === s.back ? o.against : new Array<number>(s.back).fill(255);
   if ([...a, ...b].some((v) => v < 255)) s.turn = [...a, ...b];
 }
+// a street too narrow for two cars to pass each other is driven one way, all of it the same: as the map has it for the
+// afternoon, else on from its one-way pieces, else as most of it is drawn (the traffic drives on what is bigger than a
+// side street, and on side streets from 6 m on: `traffic/paths.ts`)
+let single = 0;
+for (const st of net.strands) {
+  const tight = st.parts.filter(({ tight, q }) => tight && index[q.e.id] >= 0 && !q.e.level && (RANK[q.e.cls] > RANK.street || q.wl + q.wr >= 6));
+  if (!tight.length) continue;
+  const vote = st.parts.reduce((v, p) => v + (p.back ? -1 : 1) * p.q.e.length * (p.q.e.oneway ? 1e4 : tight.includes(p) ? 1e3 * noon(p.tags) || 1 : 0), 0);
+  for (const { back, q } of tight) {
+    const i = index[q.e.id];
+    (g.streets[i] = oneWay(g.streets[i], back === vote < 0 ? 1 : -1, Math.round(q.e.length * 10))), (single += q.e.length / 1000);
+  }
+}
 const bytes = encodeRoads(g), same = JSON.stringify(decodeRoads(bytes).streets) === JSON.stringify(g.streets);
 if (!same) throw new Error('the streets do not come back as they were written');
 writeFileSync(path.join(work, 'roads.bin'), bytes);
@@ -191,4 +205,5 @@ writeFileSync(path.join(work, 'deckways.json'), JSON.stringify(ways));
 
 const count = (f: (s: Street) => boolean) => g.streets.filter(f).length, all = g.streets.flatMap((s) => s.holds);
 log(`roads.bin ${(bytes.length / 1024).toFixed(0)} kB: ${g.nodes.length} nodes (${g.nodes.filter((n) => n.signal).length} with signals), ${g.streets.length} streets (${count((s) => s.level > 0)} bridges, ${count((s) => s.level < 0)} under ground, ${count((s) => s.cls === ROAD.motorway)} motorway, ${count((s) => s.cls === ROAD.walk)} for people), ${names.length - 1} names, ${g.controllers.length - 1} controllers`);
+log(`${single.toFixed(2)} km of streets too narrow for two cars are driven one way`);
 log(`${all.length} halts (${all.filter((h) => h.kind === HOLD.signal).length} at signals, ${all.filter((h) => h.kind === HOLD.stop).length} 止まれ, ${all.filter((h) => h.kind === HOLD.yield).length} at crossings; ${lost} outside), arrows on ${count((s) => s.turn.length > 0)} streets, ${ways.length} bridges in deckways.json`);
