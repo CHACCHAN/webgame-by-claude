@@ -15,6 +15,7 @@ import { CarsScreen } from './ui/screens/Cars';
 import { TouchControls } from './ui/hud/TouchControls';
 import { GunSight } from './ui/hud/GunSight';
 import { CAR_SPECS } from './game/vehicle/carSpecs';
+import { padInHand } from './game/input/pads';
 import { useTouch } from './ui/touch';
 import { toggleFullscreen } from './ui/fullscreen';
 import { AccountNotice, BusyMark, RoomNotice, ShellNav, ShellTop } from './ui/Shell';
@@ -53,7 +54,7 @@ export function App() {
       // F: fullscreen on / off, anywhere (not while typing a name)
       if (e.code === 'KeyF' && !e.repeat && (e.target as HTMLElement)?.tagName !== 'INPUT') toggleFullscreen();
       const app = useApp.getState();
-      if (app.screen !== 'race' || app.paused) return;
+      if (app.screen !== 'race' || app.paused || e.repeat) return;
       if (e.code === 'Escape' || e.code === 'KeyP') {
         // an online race keeps running for everyone: only the menu opens
         if (app.mode !== 'online') gameHolder.game?.setPaused(true);
@@ -64,7 +65,7 @@ export function App() {
     let raf = 0;
     let prevStart = false;
     const poll = () => {
-      const pad = Array.from(navigator.getGamepads?.() ?? []).find((p) => p && p.connected);
+      const pad = padInHand();
       const start = !!pad?.buttons[9]?.pressed;
       const app = useApp.getState();
       if (start && !prevStart && app.screen === 'race' && !app.paused) {

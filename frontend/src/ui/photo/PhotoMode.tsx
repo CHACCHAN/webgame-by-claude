@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef, useState, type PointerEvent as Press } from 'react';
 import { EV, ROLL, STOPS, type PhotoCamera } from '../../game/camera/PhotoCamera';
+import { padInHand } from '../../game/input/pads';
 import { LOOKS } from '../../game/render/grade';
 import { CAR_SPECS } from '../../game/vehicle/carSpecs';
 import { useSettings } from '../../store/settings';
@@ -66,14 +67,16 @@ function printOf(photo: PhotoCamera): Print {
     : { title: game.course.name, facts: `${sky}　${spec.name}　${lens}`, credit: null };
 }
 
-async function save(blob: Blob, name: string) {
+/** Whether it lies in a file now: the sheet can be closed again without. */
+async function save(blob: Blob, name: string): Promise<boolean> {
   const file = new File([blob], name, { type: blob.type });
   // (a phone puts a picture among its photographs through its own sheet)
   if (document.querySelector('.app.touch') && navigator.canShare?.({ files: [file] })) {
     try {
-      return await navigator.share({ files: [file] });
+      await navigator.share({ files: [file] });
+      return true;
     } catch (e) {
-      if ((e as Error).name === 'AbortError') return;
+      if ((e as Error).name === 'AbortError') return false;
     }
   }
   const a = document.createElement('a'), url = URL.createObjectURL(blob);
@@ -81,13 +84,16 @@ async function save(blob: Blob, name: string) {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return true;
 }
 
 export function PhotoMode({ touch, onClose }: { touch: boolean; onClose: () => void }) {
   const game = gameHolder.game, quality = useSettings((s) => s.quality);
   const [ready, setReady] = useState(false), [sel, setSel] = useState(0), [bare, setBare] = useState(false), [, redraw] = useReducer((n: number) => n + 1, 0);
-  const [shot, setShot] = useState<{ n: number; url: string; name: string } | null>(null), [failed, setFailed] = useState(false);
+  const [shot, setShot] = useState<{ n: number; url: string; name: string; saved: boolean } | null>(null), [failed, setFailed] = useState(false);
   const busy = useRef(false), root = useRef<HTMLDivElement>(null);
+  /** the shutter is open; somebody has left meanwhile */
+  const open = useRef(false), left = useRef(false);
   const photo = ready ? (game?.photo ?? null) : null;
   const rows = photo ? rowsOf(photo, quality !== 'low') : [], at = Math.min(sel, rows.length - 1);
 
@@ -99,7 +105,7 @@ export function PhotoMode({ touch, onClose }: { touch: boolean; onClose: () => v
     return () => game?.closePhoto();
   }, []);
   // (the last picture's own copy, for its small print)
-  useEffect(() => () => void (shot && URL.revokeObjectURL(shot.url)), [shot]);
+  useEffect(() => () => void (shot && URL.revokeObjectURL(shot.url)), [shot?.url]);
 
   const step = (k: number, by: 1 | -1) => {
     rows[k].step(by);
@@ -108,17 +114,21 @@ export function PhotoMode({ touch, onClose }: { touch: boolean; onClose: () => v
   };
   const shoot = async () => {
     if (busy.current || !photo) return;
-    busy.current = true;
+    busy.current = open.current = true;
     sfx.shutter();
     setFailed(false);
     try {
-      const picture = await photograph(), out = document.createElement('canvas');
+      const picture = await photograph().finally(() => {
+        open.current = false;
+        if (left.current) onClose();
+      });
+      const out = document.createElement('canvas');
       await develop(out, picture, cutOf(picture.width, picture.height, FRAMES[kept.frame].ratio), printOf(photo), kept.lettered);
       const blob = await new Promise<Blob | null>((r) => out.toBlob(r, 'image/jpeg', 0.94));
       if (!blob) throw new Error('no picture');
       const name = fileName(new Date());
-      setShot((s) => ({ n: (s?.n ?? 0) + 1, url: URL.createObjectURL(blob), name }));
-      await save(blob, name);
+      setShot((s) => ({ n: (s?.n ?? 0) + 1, url: URL.createObjectURL(blob), name, saved: false }));
+      if (await save(blob, name)) setShot((s) => s && { ...s, saved: true });
     } catch (e) {
       console.warn('the photograph was not saved', e);
       setFailed(true);
@@ -130,7 +140,8 @@ export function PhotoMode({ touch, onClose }: { touch: boolean; onClose: () => v
     shoot: () => void shoot(),
     reset: () => (photo?.reset(), sfx.back(), redraw()),
     hide: () => (setBare((b) => !b), sfx.tab()),
-    close: () => (sfx.back(), onClose()),
+    // (the first one takes seconds at quality low: left at once, what was saved was the race as its own camera sees it)
+    close: () => (sfx.back(), open.current ? void (left.current = true) : onClose()),
     move: (by: 1 | -1) => (setSel((at + by + rows.length) % rows.length), sfx.move()),
     turn: (by: 1 | -1) => rows.length && step(at, by),
     lens: (by: 1 | -1) => (photo?.lens(by), sfx.tab(), redraw()),
@@ -162,7 +173,7 @@ export function PhotoMode({ touch, onClose }: { touch: boolean; onClose: () => v
       last = t;
       if (!p) return;
       let round = on('KeyD') - on('KeyA'), up = on('KeyE') - on('KeyQ'), far = on('KeyS') - on('KeyW'), x = 0, y = 0;
-      const pad = Array.from(navigator.getGamepads?.() ?? []).find((g) => g?.connected);
+      const pad = padInHand();
       if (pad) {
         const stick = (k: number) => {
           const v = pad.axes[k] ?? 0, m = Math.max(0, Math.abs(v) - DEAD) / (1 - DEAD);
@@ -283,7 +294,7 @@ export function PhotoMode({ touch, onClose }: { touch: boolean; onClose: () => v
         </div>
       )}
       {photo && bare && <Fading text={touch ? '画面をタップすると操作に戻ります' : 'H キーで操作に戻ります'} />}
-      {shot && !bare && !failed && (
+      {shot?.saved && !bare && !failed && (
         <figure key={shot.url} className="ph-shot">
           <img src={shot.url} alt="" />
           <figcaption>保存しました<small>{shot.name}</small></figcaption>

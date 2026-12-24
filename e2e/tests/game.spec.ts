@@ -1,6 +1,24 @@
 import fs from 'node:fs';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { prepare, waitForTitle } from './helpers';
+
+/** A key that stays down as the browser tells it: its press, then the press repeated 30 times a second. */
+async function hold(page: Page, key: string, until: () => Promise<boolean>) {
+  for (let i = 0; i < 20 || !(await until()); i++) {
+    await page.keyboard.down(key);
+    await page.waitForTimeout(33);
+  }
+}
+/** A race as the menus start it, without the way through them. */
+async function race(page: Page, carId: string) {
+  await page.evaluate((carId) => {
+    const w = window as any;
+    w.__app.setState({ mode: 'time_attack', carId, carColor: null, paused: false });
+    w.__game.startRace({ mode: 'time_attack', carId });
+    w.__app.setState({ screen: 'race' });
+  }, carId);
+  await page.waitForFunction(() => (window as any).__game.phase === 'racing', null, { timeout: 180_000 });
+}
 
 test('boots to the title screen and renders the 3D world without errors', async ({ page }) => {
   const errors = await prepare(page);
@@ -231,12 +249,16 @@ test('rival battle starts with an AI opponent and can be paused', async ({ page 
   await page.waitForFunction(() => (window as any).__game.phase === 'racing', null, { timeout: 120_000 });
   await page.waitForFunction(() => (window as any).__game.hud.rivalProgress > 0.02, null, { timeout: 120_000 });
   expect(await page.evaluate(() => { const g = (window as any).__game; return g.camera.position.distanceTo(g.player.sim.position); })).toBeLessThan(60);
+  // (paused at 180 km/h, with the speed lines along the edges)
+  await page.evaluate(() => { const g = (window as any).__game; g.player.sim.resetOnTrack(g.player.proj.s, 0, 50); });
+  await page.waitForFunction(() => { const g = (window as any).__game, fast = g.hud.speedKmh > 140; if (fast) g.setPaused(true); return fast; });
   await page.keyboard.press('Escape');
   await expect(page.locator('.pause-title')).toBeVisible();
-  const t1 = await page.evaluate(() => (window as any).__game.hud.raceTime);
+  const still = () => page.evaluate(() => ({ time: (window as any).__game.hud.raceTime, lines: (document.querySelector('.speedlines') as HTMLCanvasElement).toDataURL() }));
+  await page.waitForTimeout(300);
+  const before = await still();
   await page.waitForTimeout(1500);
-  const t2 = await page.evaluate(() => (window as any).__game.hud.raceTime);
-  expect(t2).toBeCloseTo(t1, 2);
+  expect(await still()).toEqual(before);
   // the photo mode out of the pause: another lens, a picture that lies in a file, and back into the same pause
   const view = () => page.evaluate(() => { const g = (window as any).__game, p = g.photo; return { mm: p?.mm ?? null, fov: g.camera.fov, paused: g.paused, time: g.hud.raceTime }; });
   await page.locator('.pause li', { hasText: 'フォトモード' }).click();
@@ -244,22 +266,191 @@ test('rival battle starts with an AI opponent and can be paused', async ({ page 
   await expect(page.locator('.pause-title')).toBeHidden();
   const first = await view();
   expect(first).toMatchObject({ mm: 50, paused: true });
+  // (what the mouse and the keys do stands inside the list's frame)
+  expect(await page.locator('.ph-hints').evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.ph-rows li').first()).toContainText('70 mm');
   await expect.poll(async () => (await view()).fov, { timeout: 60_000 }).toBeLessThan(first.fov - 4);
+  // (with each copy made of the game's picture: through which lens it was seen)
+  await page.evaluate(() => {
+    const w = window as any, draw = CanvasRenderingContext2D.prototype.drawImage as (...a: unknown[]) => void;
+    w.__through = [];
+    CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...a: unknown[]) {
+      if (a[0] === w.__game.renderer.domElement) w.__through.push(w.__game.photo?.mm ?? 'the race\'s own');
+      draw.apply(this, a);
+    };
+  });
   const file = page.waitForEvent('download', { timeout: 120_000 });
+  // (left at once: what is saved is still what was in the frame)
   await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   const taken = await file, head = fs.readFileSync(await taken.path());
+  expect(await page.evaluate(() => (window as any).__through)).toEqual([70, 70]);
   expect(taken.suggestedFilename()).toMatch(/^touge-nocturne-\d{8}-\d{6}\.jpg$/);
   // (a JPEG with a picture in it: one colour all over would be a few kilobytes)
   expect(head.subarray(0, 3).toString('hex')).toBe('ffd8ff');
   expect(head.length).toBeGreaterThan(20_000);
-  await page.keyboard.press('Escape');
   await expect(page.locator('.ph-panel')).toHaveCount(0);
   await expect(page.locator('.pause-title')).toBeVisible();
-  expect(await view()).toMatchObject({ mm: null, paused: true, time: t2 });
+  expect(await view()).toMatchObject({ mm: null, paused: true, time: before.time });
+  // in again and out by the gamepad in the hands, the second of two: the first only lies there
+  await page.evaluate(() => {
+    const pads = [0, 1].map((index) => ({ index, connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }));
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => pads });
+    (window as any).__pad = pads[1];
+  });
+  const button = async (k: number) => {
+    for (const pressed of [true, false]) {
+      await page.evaluate(([k, on]) => { (window as any).__pad.buttons[k as number] = { pressed: on, value: Number(on) }; }, [k, pressed]);
+      await page.waitForTimeout(200);
+    }
+  };
+  await page.waitForTimeout(200);
+  await button(0);
+  await expect(page.locator('.ph-panel')).toBeVisible({ timeout: 60_000 });
+  await button(1);
+  await expect(page.locator('.ph-panel')).toHaveCount(0);
+  await expect(page.locator('.pause-title')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('.pause-title')).toBeHidden();
+});
+
+test('a key held down acts once: one screen further, the pause menu opened and not closed again', async ({ page }) => {
+  await prepare(page);
+  await page.goto('/?autodrive=1&timescale=4');
+  await waitForTitle(page);
+  const always = async () => true;
+  await hold(page, 'Enter', always);
+  await page.keyboard.up('Enter');
+  await expect(page.locator('.shell-top .trail li.now')).toContainText('メインメニュー');
+  await expect(page.locator('.menu-list li.active')).toContainText('TIME ATTACK');
+  // (along a list it does move on)
+  const passed = page.evaluate(() => new Promise<number>((done) => {
+    const seen = new Set<string>(), list = document.querySelector('.menu-list')!;
+    new MutationObserver(() => {
+      seen.add(list.querySelector('li.active')?.textContent ?? '');
+      if (seen.size > 3) done(seen.size);
+    }).observe(list, { subtree: true, attributes: true });
+  }));
+  await hold(page, 'ArrowDown', always);
+  await page.keyboard.up('ArrowDown');
+  expect(await passed).toBe(4);
+  await race(page, 'hayate');
+  await page.evaluate(() => {
+    const w = window as any;
+    let was = false;
+    w.__turns = 0;
+    w.__app.subscribe((s: { paused: boolean }) => {
+      if (s.paused !== was) w.__turns++;
+      was = s.paused;
+    });
+  });
+  await hold(page, 'Escape', always);
+  await page.keyboard.up('Escape');
+  expect(await page.evaluate(() => (window as any).__turns)).toBe(1);
+  await expect(page.locator('.pause-title')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.pause-title')).toBeHidden();
+});
+
+test('the instruments are whole after the window has changed its size', async ({ page }) => {
+  await prepare(page);
+  await page.goto('/');
+  await waitForTitle(page);
+  await race(page, 'su7');
+  await page.evaluate(() => (window as any).__game.setPaused(true));
+  // (what moves is on canvases, and what lies over it: they are made anew for another size)
+  const fresh = page.locator('.mt-stage:not([data-seen])');
+  const painted = async () => {
+    await expect(fresh).not.toHaveCount(0, { timeout: 30_000 });
+    return fresh.evaluateAll((all) => all.reduce((n, c) => {
+      const { width, height, dataset } = c as HTMLCanvasElement;
+      dataset.seen = '1';
+      return n + (c as HTMLCanvasElement).getContext('2d')!.getImageData(0, 0, width, height).data.filter((v, i) => i % 4 === 3 && v > 8).length;
+    }, 0));
+  };
+  const before = await painted();
+  await page.setViewportSize({ width: 1100, height: 660 });
+  await painted();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  expect(await painted()).toBeGreaterThan(before * 0.98);
+});
+
+test('with motion reduced READY stands on the grid', async ({ page }) => {
+  await prepare(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await waitForTitle(page);
+  const seen = page.evaluate(() => new Promise<number[]>((done) => {
+    const shown: number[] = [];
+    const look = () => {
+      const count = document.querySelector<HTMLElement>('.countdown');
+      if (count?.dataset.n === 'READY') shown.push(Number(getComputedStyle(count.querySelector('b')!).opacity));
+      else if (shown.length) return done(shown);
+      requestAnimationFrame(look);
+    };
+    look();
+  }));
+  await race(page, 'hayate');
+  expect(Math.min(...(await seen))).toBe(1);
+});
+
+test('a start pressed twice begins one race, and leaving the screen takes it back', async ({ page }) => {
+  await prepare(page);
+  await page.goto('/');
+  await waitForTitle(page);
+  await page.evaluate(() => {
+    const w = window as any, g = w.__game, prepareRace = g.prepareRace.bind(g), startRace = g.startRace.bind(g);
+    // (preparing takes as long as on a machine that has not seen the vehicles yet)
+    g.prepareRace = async (cfg: unknown) => {
+      await new Promise((r) => setTimeout(r, 1500));
+      return prepareRace(cfg);
+    };
+    w.__starts = 0;
+    g.startRace = (cfg: unknown) => {
+      w.__starts++;
+      startRace(cfg);
+    };
+    w.__app.setState({ mode: 'time_attack', carId: 'hayate', carColor: null, screen: 'transmission' });
+  });
+  const starts = () => page.evaluate(() => (window as any).__starts);
+  await expect(page.locator('.choice-card.active')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.cta', { hasText: 'この車に決定' })).toBeVisible();
+  await page.waitForTimeout(4000);
+  expect(await starts()).toBe(0);
+  await page.locator('.cta', { hasText: 'この車に決定' }).click();
+  await expect(page.locator('.choice-card.active')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.busy-mark')).toContainText('スタートの準備');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => (window as any).__game.phase === 'countdown', null, { timeout: 120_000 });
+  await page.waitForTimeout(2500);
+  expect(await starts()).toBe(1);
+});
+
+test('the accelerator held over the finish line writes nothing into the name field', async ({ page }) => {
+  await prepare(page);
+  await page.goto('/?autodrive=1&timescale=4');
+  await waitForTitle(page);
+  await race(page, 'hayate');
+  // 60 m before the line
+  await page.evaluate(() => {
+    const g = (window as any).__game;
+    g.hud.splits = g.track.sectorSplits.map((_: number, i: number) => 60_000 + i * 1000);
+    g.player.sim.resetOnTrack(g.track.finishS - 60, 0, 30);
+    g.player.proj.index = -1;
+  });
+  const field = page.locator('.results.in .name-form input');
+  await hold(page, 'KeyW', async () => (await field.count()) > 0);
+  await hold(page, 'KeyW', async () => true);
+  await page.keyboard.up('KeyW');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('');
+  await page.keyboard.type('TK');
+  await expect(field).toHaveValue('TK');
 });
 
 test('course select switches to another mountain and its own rivals', async ({ page }) => {

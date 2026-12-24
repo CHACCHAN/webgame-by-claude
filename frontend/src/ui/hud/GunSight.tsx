@@ -92,8 +92,8 @@ export function GunSight({ touch }: { touch: boolean }) {
       if (!root) return;
       root.classList.toggle('none', !g);
       if (!hud || !g) return;
-      // (on a phone its figures stand where READY … GO does)
-      root.classList.toggle('hold', hud.countdown > 0 || hud.raceTime < 0.9);
+      // (on a phone its figures stand where READY … GO and the bend ahead do; its instruments have them too)
+      root.classList.toggle('hold', hud.countdown > 0 || hud.raceTime < 0.9 || !!hud.corner);
       const w = root.clientWidth, h = root.clientHeight;
       root.classList.toggle('scope', g.scope);
       const ready = g.loaded >= 1, laid = g.off < LAID;

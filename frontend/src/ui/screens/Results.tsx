@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../store/app';
 import { useMenuInput, hoverSelect } from '../useMenuInput';
+import { ownKeys } from '../heldKeys';
 import { gameHolder } from '../GameCanvas';
 import { api, currentMember, loadLocalBest, loadPlayer, saveCarBest, saveLocalBest, saveRivalResult, type SubmitResult } from '../../api/client';
 import { MEDAL_LABEL, medalFor } from '../../game/race/medals';
@@ -40,6 +41,8 @@ export function ResultsScreen() {
   const { result, go, set, ghostChoice, rivalLine } = useApp();
   const [submit, setSubmit] = useState<SubmitState>({ kind: 'idle' });
   const [name, setName] = useState(() => loadPlayer()?.name ?? '');
+  const field = useRef<HTMLInputElement>(null);
+  const [keys] = useState(ownKeys);
   const accountOn = useAccount((s) => s.enabled);
   const [localPB, setLocalPB] = useState<{ isNew: boolean; prev: number | null }>({ isNew: false, prev: null });
   const [sel, setSel] = useState(0);
@@ -52,6 +55,10 @@ export function ResultsScreen() {
     const t = setTimeout(() => setVisible(true), again ? 0 : CARD_AT);
     return () => clearTimeout(t);
   }, [again]);
+  // (the name is typed once the card is in: until then the keys still belong to the drive)
+  useEffect(() => {
+    if (visible) field.current?.focus();
+  }, [visible, submit.kind]);
   // the card may scroll (a low window) only once it stands: its parts rise into place from below, and the last
   // of them reached under the card's edge on the way, which brought a scrollbar up for a moment (owner 11-12)
   const [settled, setSettled] = useState(again);
@@ -239,7 +246,7 @@ export function ResultsScreen() {
               <label>ランキング登録名（16文字まで）</label>
               {accountOn && <p className="name-note">ゲストとして記録します。メンバーはメインメニューの「メンバーログイン」から。</p>}
               <div>
-                <input autoFocus maxLength={16} value={name} placeholder="名無しの走り屋" onChange={(e) => setName(e.target.value)} />
+                <input ref={field} onKeyDown={keys} maxLength={16} value={name} placeholder="名無しの走り屋" onChange={(e) => setName(e.target.value)} />
                 <button className="mini" type="submit">登録</button>
                 <button className="mini ghost" type="button" onClick={() => setSubmit({ kind: 'idle' })}>登録しない</button>
               </div>

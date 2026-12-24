@@ -1688,6 +1688,8 @@ export class Game {
     if (!this.needs(this.raceVehicles(cfg), () => this.startRace(cfg))) return;
     this.clearRace();
     this.config = cfg;
+    // (a menu's keys are not the race's: R sorts the vehicles of the car select)
+    this.input.clearPressed();
     // online: everybody's place on the grid follows from the room alone, so every client agrees (net/grid.ts)
     const grid = cfg.online ? onlineGrid([{ slot: cfg.online.slot, carId: cfg.carId }, ...cfg.online.peers], this.track.startS, this.track.design.gridWidth) : null;
     const spot = grid?.get(cfg.online!.slot);
@@ -1758,6 +1760,13 @@ export class Game {
     this.hud.driftScore = 0;
     this.hud.driftCombo = 0;
     this.hud.corner = null;
+    // (`updateRace` fills these from the green light on: until then a race begun again showed the last one's)
+    this.hud.wrongWay = false;
+    this.wrongWayT = 0;
+    this.hud.progress = this.hud.gapMeters = 0;
+    this.hud.position = 1;
+    this.hud.rivalProgress = this.rival ? 0 : null;
+    this.hud.ghostProgress = this.ghost ? 0 : null;
     this.cornerIdx = 0;
     this.warnedCorner = -1;
     this.switchInstruments(cfg.carId);
@@ -2074,6 +2083,7 @@ export class Game {
 
   setPaused(p: boolean) {
     this.paused = p;
+    if (!p) this.input.clearPressed();
     this.audio?.hold(p);
   }
 
@@ -2356,6 +2366,9 @@ export class Game {
         this.player.input.brake = 0;
         this.player.input.steer = 0;
         this.player.input.handbrake = true;
+        // (a press belongs to the moment it is made in: an R kept from here put the car back at the green light)
+        this.input.menuPressed('reset');
+        if (this.input.menuPressed('horn')) this.audio?.horn('short');
       }
     }
     if (this.gunnery) this.gunFrame(dt);
@@ -2375,6 +2388,8 @@ export class Game {
         if (!r.ai) r.sim.assist = this.assist;
         r.sim.input = r.input;
         r.sim.preStep(PHYSICS_DT);
+        // (taken by one step, whenever that comes: above 120 frames a second some frames have none)
+        r.input.shiftUp = r.input.shiftDown = false;
       }
       // the stand-ins of the other players' cars go where those cars are at the moment this step ends at
       const moment = this.wall - ((this.accumulator - PHYSICS_DT) / this.timeScale) * 1000;
