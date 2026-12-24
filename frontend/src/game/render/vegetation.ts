@@ -14,6 +14,7 @@ import {
 } from 'three/tsl';
 import { clearing } from './instancing';
 import { SHADOW_LAYER } from './viewLayers';
+import { probing, standIn, whileProbing } from './reflectionProbe';
 
 /**
  * The vegetation: trees, bushes, undergrowth and rocks from our own Blender models (tools/blender/nature →
@@ -70,6 +71,8 @@ export interface VegetationQuality {
   range: number;
   /** undergrowth (grass, ferns, bamboo grass) per square metre, relative; 0 = none */
   undergrowth: number;
+  /** the verges of a mountain road in single blades of grass (`nearGrass.ts`) */
+  blades?: boolean;
 }
 
 // ------------------------------------------------------------------------------------------------ frame state
@@ -120,6 +123,26 @@ export const canopyFace = uniform(0.35).setGroup(renderGroup);
 export const byNight = (c: N): N => (mix(c, vec3((c as N).dot(vec3(0.3, 0.55, 0.15))), (night as N).mul(0.5)) as N).mul(mix(1, 0.6, night));
 const foliageTint = (t: N): N => mix(vec3(0.7, 0.83, 0.75), vec3(1.22, 1.12, 0.86), t).mul(kin.tint);
 const WIND = new THREE.Vector2(0.86, 0.51);
+
+/**
+ * The trees in the car's reflections (`reflectionProbe.ts`): the impostors of those within `MIRROR` metres of the
+ * camera, at most so many of a species, picked again when it has moved `MIRROR_MOVE` metres. The faces are taken with
+ * the impostors' span set to begin at the car and the views chosen from the cube's middle.
+ */
+const MIRROR = 190, MIRROR_ROOM = 3000, MIRROR_MOVE = 30;
+let mirrorSpan: Span | null = null;
+const mirrorWas = { eye: new THREE.Vector3(), near: 0, band: 0 };
+whileProbing((on, middle) => {
+  if (on) mirrorWas.eye.copy(viewer.value);
+  viewer.value.copy(on ? middle : mirrorWas.eye);
+  if (!mirrorSpan) return;
+  if (on) {
+    mirrorWas.near = mirrorSpan.value.x;
+    mirrorWas.band = mirrorSpan.value.y;
+  }
+  mirrorSpan.value.x = on ? 0 : mirrorWas.near;
+  mirrorSpan.value.y = on ? 0.5 : mirrorWas.band;
+});
 
 /** once a frame: the game's clock (wind) and the camera */
 export function vegetationFrame(time: number, camera: THREE.Vector3) {
@@ -1224,6 +1247,15 @@ const CAPACITY = [400, 1600, 6000, 3000];
 /** how far the viewer moves before a level's instances are picked again (lod0, lod1, lod2, shadow) */
 const STRIDES = [2, 4, 8, 8];
 
+/** a species' impostors: every plant's, of which `count` rows are filled */
+interface Cards {
+  mesh: THREE.Mesh;
+  count: number;
+  species: number;
+  geo: THREE.InstancedBufferGeometry;
+  data: THREE.InstancedInterleavedBuffer;
+}
+
 /**
  * Plants in chunks; each mesh level of detail holds the plants within its span, picked plant by plant on the CPU
  * whenever the viewer has moved a few metres (a hero tree is 17 000 triangles: one too many is not free), with a
@@ -1234,7 +1266,7 @@ export class Forest {
   readonly group = new THREE.Group();
   private chunks: (Chunk & { key?: string })[];
   private levels: Level[] = [];
-  private impostorMeshes: { mesh: THREE.Mesh; count: number; species: number; geo: THREE.InstancedBufferGeometry; data: THREE.InstancedInterleavedBuffer }[] = [];
+  private impostorMeshes: Cards[] = [];
   /** a pool's impostors by who brought them: rows per species */
   private readonly cards = new Map<string, Float32Array[]>();
   private reach = uniform(0);
@@ -1245,6 +1277,8 @@ export class Forest {
   private materials = new Map<number, THREE.Material>();
   /** per species: what its meshes hand to the shared shaders */
   private kins: Kin[];
+  /** the trees the car's reflections show (see `MIRROR`): per species every impostor and the instances drawn */
+  private mirrored: { span: Span; at: THREE.Vector3; trees: { cards: Cards; geo: THREE.InstancedBufferGeometry; data: THREE.InstancedInterleavedBuffer }[] } | null = null;
   /** every mesh is in the scene, empty or not (see `vegetationHold`) */
   private showingAll = true;
   private inReach: Chunk[] = [];
@@ -1362,7 +1396,22 @@ export class Forest {
           pre.renderOrder = DRAW_ORDER.impostorsFirst;
           this.group.add(pre, mesh);
         }
-        this.impostorMeshes.push({ mesh, count: n, species: si, geo, data });
+        const cards: Cards = { mesh, count: n, species: si, geo, data };
+        this.impostorMeshes.push(cards);
+        if (probing() && !this.compact) {
+          const near = instanced(impostorQuad(sp.model), 0, new Float32Array(Math.min(opts.pool ?? n, MIRROR_ROOM) * IMPOSTOR_STRIDE));
+          for (const pass of this.onePass ? [13] : [12, 13]) {
+            const m = standIn(new THREE.Mesh(near.geo, this.material(si, pass, span)));
+            m.frustumCulled = false;
+            m.receiveShadow = mesh.receiveShadow;
+            m.userData.kin = this.kins[si];
+            m.name = `${sp.model.id}-mirrored${pass === 12 ? '-first' : ''}`;
+            m.renderOrder = pass === 12 ? DRAW_ORDER.impostorsFirst : FIRST + 3;
+            this.group.add(m);
+          }
+          this.mirrored ??= { span, at: new THREE.Vector3(1e9, 0, 0), trees: [] };
+          this.mirrored.trees.push({ cards, ...near });
+        }
       });
     }
   }
@@ -1416,6 +1465,7 @@ export class Forest {
       m.data.addUpdateRange(0, n);
       m.data.needsUpdate = true;
     }
+    this.mirrored?.at.set(1e9, 0, 0);
   }
 
   /**
@@ -1447,6 +1497,7 @@ export class Forest {
    * original pick: what stands behind the camera can throw a shadow into the picture.
    */
   update(viewer: THREE.Vector3, view?: THREE.Camera) {
+    this.pickMirrored(viewer);
     const cone = groundCone(view, this.cone);
     const planes = sidePlanes(viewer, view);
     const map = this.shadowsAtMap && farLights ? (farLights[0] as THREE.DirectionalLight).target.position : viewer;
@@ -1547,6 +1598,28 @@ export class Forest {
           if (lm.pre) lm.pre.visible = lm.mesh.visible;
         }
       }
+    }
+  }
+
+  private pickMirrored(viewer: THREE.Vector3) {
+    const m = this.mirrored;
+    mirrorSpan = m?.span ?? mirrorSpan;
+    if (!m || m.at.distanceToSquared(viewer) < MIRROR_MOVE * MIRROR_MOVE) return;
+    m.at.copy(viewer);
+    for (const { cards, geo, data } of m.trees) {
+      const rows = cards.data.array as Float32Array, end = cards.count * IMPOSTOR_STRIDE, to = data.array as Float32Array, room = to.length;
+      let n = 0;
+      for (let i = 0; i < end && n < room; i += IMPOSTOR_STRIDE) {
+        const dx = rows[i] - viewer.x, dz = rows[i + 2] - viewer.z;
+        if (dx * dx + dz * dz > MIRROR * MIRROR) continue;
+        to.set(rows.subarray(i, i + IMPOSTOR_STRIDE), n);
+        n += IMPOSTOR_STRIDE;
+      }
+      geo.instanceCount = n / IMPOSTOR_STRIDE;
+      if (!n) continue;
+      data.clearUpdateRanges();
+      data.addUpdateRange(0, n);
+      data.needsUpdate = true;
     }
   }
 

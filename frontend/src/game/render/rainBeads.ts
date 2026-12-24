@@ -1,4 +1,4 @@
-import { Fn, If, abs, dot, float, materialClearcoat, materialClearcoatNormal, materialClearcoatRoughness, max, mix, modelScale, modelViewMatrix, normalLocal, normalize, positionLocal, texture, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, cameraViewMatrix, dot, float, materialClearcoat, materialClearcoatNormal, materialClearcoatRoughness, max, mix, modelScale, modelWorldMatrix, normalLocal, normalize, positionLocal, texture, vec3, vec4 } from 'three/tsl';
 import type { MeshPhysicalNodeMaterial } from 'three/webgpu';
 import { weatherTexture } from './weatherTextures';
 import { wetness } from './weather';
@@ -21,7 +21,10 @@ function buildFilm() {
       const y = texture(beads, p.xz).rg.sub(128 / 255).mul(w.y);
       const z = texture(beads, p.xy).rg.sub(128 / 255).mul(w.z);
       const slope = vec3(y.x.add(z.x), x.y.add(z.y), x.x.add(y.y));
-      const change = modelViewMatrix.mul(vec4(slope.div(modelScale.max(1e-6)), 0)).xyz;
+      // (not `modelViewMatrix`: that is one variable of the whole shader, worked out where it is first asked for. Asked
+      // for in here it stayed zero in dry weather, and with it the motion vector of all paint, glass and trim was
+      // NaN: no anti-aliasing over time on any car, 12-24)
+      const change = cameraViewMatrix.mul(modelWorldMatrix.mul(vec4(slope.div(modelScale.max(1e-6)), 0))).xyz;
       modified.assign(normalize(n.add(change.sub(n.mul(dot(n, change))).mul(wetness.mul(0.46)))));
     });
     return modified;

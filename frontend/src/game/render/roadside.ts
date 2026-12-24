@@ -11,6 +11,7 @@ import { clamp, lerp, smoothstep } from '../util/math';
 import { roadsidePart, type RoadsideId, type RoadsidePart } from './roadsideModels';
 import { concreteMaterial, lensMaterial, metalMaterial, netMaterial, METAL } from './structureMaterials';
 import { rootingPoint } from './vegetationPlanting';
+import type { VergeStrip } from './nearGrass';
 
 /**
  * What is built along the mountain road, for the layered look (quality medium and up; the low setting keeps
@@ -193,6 +194,8 @@ export interface RoadsideOptions {
   ground: THREE.Material;
   /** what grows at a place: [town 0..1, forest 0..1], as the terrain's own vertices say it */
   cover: (x: number, y: number, z: number) => [number, number];
+  /** keep the ground strips (`Roadside.strips`) */
+  strips?: boolean;
 }
 
 const CHUNK = 160;
@@ -246,6 +249,8 @@ export class Roadside {
   readonly reflector = new Shape('lens');
   /** steel of the structures (bridge railings): one mesh for the course */
   readonly steelwork = new Shape('metal');
+  /** the ground strips as they were laid, for what is sown on them (`nearGrass.ts`; only with `RoadsideOptions.strips`) */
+  readonly strips: VergeStrip[] = [];
   private readonly ground = new GroundShape();
   private readonly chunks = new Map<number, { near: Shape; far: Shape }>();
   private readonly p = new THREE.Vector3();
@@ -385,12 +390,13 @@ export class Roadside {
 
   /**
    * A strip of ground: per row the points across, each (out, h). It starts on what is built and ends under the
-   * terrain, so no gap can open between the two.
+   * terrain, so no gap can open between the two. `wall`: it lies on top of a retaining wall.
    */
-  groundStrip(rows: number[], side: number, profileAt: (i: number) => Profile) {
+  groundStrip(rows: number[], side: number, profileAt: (i: number) => Profile, wall = false) {
     if (rows.length < 2) return;
     const g = this.ground, near = this.terrain.near, p = this.p;
     const base = g.pos.length / 3;
+    const outs: number[] = [], at: number[] = [];
     let cols = 0;
     for (const i of rows) {
       const prof = profileAt(i);
@@ -398,12 +404,17 @@ export class Roadside {
       for (const [out, h] of prof) {
         this.stripPoint(i, side, out, h, p);
         g.pos.push(p.x, p.y, p.z);
+        if (this.opts.strips) {
+          outs.push(out);
+          at.push(p.x, p.y, p.z);
+        }
         g.uv1.push(((p.x - near.x0) / near.cell + 0.5) / near.nx, ((p.z - near.z0) / near.cell + 0.5) / near.nz);
         const [urban, forest] = this.opts.cover(p.x, p.y, p.z);
         // (metres beyond the graded edge, which lies 0.6 m beyond the barrier line: see terrainMaterial.ts)
         g.surf.push(clamp((out - 0.6 + 2) / 34, 0, 1) * 255, 128, urban * 255, forest * 255);
       }
     }
+    if (at.length) this.strips.push({ side, wall, rows, cols, out: new Float32Array(outs), at: new Float32Array(at) });
     for (let r = 1; r < rows.length; r++)
       for (let k = 0; k < cols - 1; k++) {
         const a0 = base + (r - 1) * cols + k, b0 = a0 + 1, c0 = base + r * cols + k, d0 = c0 + 1;
@@ -795,7 +806,7 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
       const o = topOut(i), h = hAt(i), edge = o - (sprayed ? 0.22 : 0.055);
       return [[o, h], [edge, h], [edge, h + 0.13], [edge + 0.03, h + 0.16], [o + 0.3, h + 0.16]];
     });
-    rs.groundStrip(rows, side, (i) => wallFill(i, side, topOut(i), hAt(i)));
+    rs.groundStrip(rows, side, (i) => wallFill(i, side, topOut(i), hAt(i)), true);
     // Return the wall and its chamfered coping into the bank on the two exposed ends.
     for (const [s, dir] of [[a, 1], [b, -1]]) {
       const h = hAt(s), o = topOut(s), edge = o - (sprayed ? 0.22 : 0.055);

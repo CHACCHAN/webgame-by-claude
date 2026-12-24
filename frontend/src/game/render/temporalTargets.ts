@@ -1,6 +1,20 @@
 import * as THREE from 'three';
 import { BlendMode, type Node, type NodeBuilder } from 'three/webgpu';
-import { Fn, luminance, mrt, output, vec4, velocity } from 'three/tsl';
+import { Fn, cameraProjectionMatrix, luminance, modelViewMatrix, mrt, output, positionLocal, positionPrevious, uniform, varying, vec3, vec4, velocity } from 'three/tsl';
+
+type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/**
+ * three.js' motion vector worked out per vertex as far as it goes: its own multiplies three pairs of matrices in
+ * every fragment. (And by a matrix of the shader's own that is made where it is first asked for: a material that
+ * asked for it inside a branch had it zero outside, `rainBeads.ts`.) The node keeps its matrices and their updates.
+ */
+(velocity as N).setup = function (this: N) {
+  const projection: N = this.projectionMatrix === null ? cameraProjectionMatrix : uniform(this.projectionMatrix);
+  const now: N = varying(projection.mul((modelViewMatrix as N).mul(vec4(positionLocal, 1))).xyw);
+  const before: N = varying(this.previousProjectionMatrix.mul(this.previousCameraViewMatrix.mul(this.previousModelWorldMatrix.mul(vec4(positionPrevious, 1)))).xyw);
+  return now.xy.div(now.z).sub(before.xy.div(before.z));
+};
 
 /**
  * The motion vector a material leaves in the velocity target, with the weight it is blended in by: a surface that
@@ -12,8 +26,12 @@ const surfaceVelocity = Fn((builder: NodeBuilder) => {
   return m && m.transparent && !m.depthWrite ? vec4(0) : vec4(velocity as unknown as Node<'vec2'>, 0, 1);
 });
 
-/** the velocity target's blending: by the weight `surfaceVelocity` gives (the picture's own blending is the material's) */
-const VELOCITY_BLEND = new BlendMode(THREE.NormalBlending);
+/**
+ * Both targets are blended as the material's picture is: an opaque surface is written, not blended, a see-through one weighs by the alpha it
+ * leaves here (0 for the motion vector of whatever writes no depth: each of three.js' blendings then keeps what is
+ * there).
+ */
+const AS_THE_MATERIAL = new BlendMode(THREE.MaterialBlending);
 
 /**
  * How much of a pixel is something the motion vectors do not describe: rain, smoke, sparks, lamps and beams are
@@ -29,8 +47,9 @@ const surfaceReactive = Fn((builder: NodeBuilder) => {
   if (!m || !m.transparent || m.depthWrite) return vec4(0);
   const scale = typeof m.userData.reactive === 'number' ? m.userData.reactive : 1;
   if (scale <= 0) return vec4(0);
-  const share = m.blending === THREE.AdditiveBlending ? luminance(output.rgb).mul(output.a).mul(ADDITIVE_REACTIVE) : output.a;
-  return vec4(1, 1, 1, share.mul(scale).saturate());
+  const share = (m.blending === THREE.AdditiveBlending ? luminance(output.rgb).mul(output.a).mul(ADDITIVE_REACTIVE) : output.a).mul(scale).saturate();
+  // (premultiplied blending adds the colour whole)
+  return m.premultipliedAlpha ? vec4(vec3(share), share) : vec4(1, 1, 1, share);
 });
 /** an additive fragment's light (linear) × this = its share of the pixel */
 const ADDITIVE_REACTIVE = 6;
@@ -38,8 +57,22 @@ const ADDITIVE_REACTIVE = 6;
 /** Temporal reconstruction uses these three attachments together. All materials drawing to this
  * pass must preserve the MRT outputs, including overlays and multiply-blended transparent layers. */
 export function temporalTargets() {
-  const targets = mrt({ output, velocity: surfaceVelocity(), reactive: surfaceReactive() });
-  targets.setBlendMode('velocity', VELOCITY_BLEND);
-  targets.setBlendMode('reactive', VELOCITY_BLEND);
+  const outputs: Record<string, N> = { output, velocity: surfaceVelocity(), reactive: surfaceReactive() };
+  const targets = mrt(outputs);
+  // (three.js gives an output as many channels as its texture has; the blending needs the alpha all the same)
+  (targets as N).setup = function (this: N, builder: N) {
+    const textures = builder.renderer.getRenderTarget().textures as THREE.Texture[];
+    this.members = textures.map((t, i) => (outputs[t.name] ?? (i ? vec4(0) : output)).convert('vec4'));
+  };
+  targets.setBlendMode('velocity', AS_THE_MATERIAL);
+  targets.setBlendMode('reactive', AS_THE_MATERIAL);
   return targets;
+}
+
+/** … in textures of the size they need (three.js gives each output one like the picture's, four half floats) */
+export function temporalFormats(scenePass: { getTexture(name: string): THREE.Texture }) {
+  scenePass.getTexture('velocity').format = THREE.RGFormat;
+  const reactive = scenePass.getTexture('reactive');
+  reactive.format = THREE.RedFormat;
+  reactive.type = THREE.UnsignedByteType;
 }

@@ -1,7 +1,7 @@
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  attribute, bumpMap, cameraPosition, cameraViewMatrix, clamp, dot, float, fract, fwidth, max, mix, normalWorldGeometry, normalize, positionWorld, sign,
-  smoothstep, texture, vec2, vec3, vec4,
+  attribute, bumpMap, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, fract, fwidth, max, mix, normalWorldGeometry, normalize, positionView,
+  positionWorld, sign, smoothstep, texture, vec2, vec3, vec4,
 } from 'three/tsl';
 import { distantAir } from './farAir';
 import { SoilMaterial } from './dielectric';
@@ -144,7 +144,14 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   const shelter = look.ridge && !far ? smoothstep(0.22, 0.76, m1.g.mul(0.72).add(m2.a.mul(0.28))) as Float : null;
   let exposure = slope.add(m1.r.sub(0.5).mul(0.2)).add(convex.mul(0.06)).add(cut.mul(0.15));
   if (shelter) exposure = exposure.add(float(0.42).sub(shelter).mul(0.36).mul(smoothstep(0.03, 0.28, slope)));
-  const rockW = smoothstep(0.25, 0.43, exposure) as Float;
+  let rockW = smoothstep(0.25, 0.43, exposure) as Float;
+  if (!far && !look.fields) {
+    // A step in the land within one cell of the grid (the cut behind a course's start): its corners have the normals of the
+    // gentle land above and below, but the face is a wall, and the layers seen from above would run down it in stripes.
+    // The triangle's own slope, taken in view space (in world space a pixel's step drowns in the coordinates' rounding).
+    const face = normalize(cross(dFdx(positionView), dFdy(positionView)));
+    rockW = max(rockW, smoothstep(0.5, 0.7, float(1).sub(dot(face, cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz).abs()))) as Float;
+  }
   const floorW = smoothstep(0.38, 0.62, forest.mul(0.82).add(m1.g.sub(0.5).mul(0.7)).add(m2.b.sub(0.5).mul(0.4)).add(cut.mul(0.2))) as Float;
   // Roadside roots reach into the gravel in swathes. Dry patches keep their stony edge.
   const regrowth = planted ? float(1).sub(smoothstep(0.03, 0.42, forest)) : float(0);
