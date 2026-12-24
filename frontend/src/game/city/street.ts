@@ -53,6 +53,8 @@ export interface StreetOut {
   lamps: number[];
   /** x, z, radius, height of what stops a vehicle */
   posts: number[];
+  /** azaleas stand in the planting strips (`planting.ts`) */
+  planted?: boolean;
 }
 export const LAMP = 6;
 
@@ -404,13 +406,15 @@ export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number
       last = [x, g, z];
     }
   } else if (r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2)) {
-    // clipped azaleas: a body with a wavering top, not a ruled box
-    const w = r.t === RUN.hedge ? Math.max(0.4, r.p / 10 - 0.1) : 0.5, H = r.t === RUN.hedge ? 0.55 : 1.2, k = Math.max(1, Math.round(total / 0.8)), d = new Dice(seed), green = paint('#31481f', STUFF.leaf);
+    // clipped azaleas: a body with a wavering top, not a ruled box. Where they stand as models (`planted`) it is what
+    // one sees between them, and from further off instead of them
+    const low = r.t === RUN.hedge, strip = low && o.planted, wide = low ? Math.max(0.4, r.p / 10 - 0.1) : 0.5, w = strip ? wide * 0.75 : wide, H = strip ? 0.38 : low ? 0.55 : 1.2, k = Math.max(1, Math.round(total / 0.8)), d = new Dice(seed), green = paint(strip ? '#24340f' : '#31481f', STUFF.leaf);
+    const end = strip ? Math.min(0.3, total * 0.2) : 0;
     // (twice: the body, and a finger over it its outermost leaves, cut out one by one)
     const last: (V3[] | null)[] = [null, null];
     for (let i = 0; i <= k; i++) {
-      const [x, z, dx, dz] = at((total * i) / k), g = y(x, z), h0 = H * d.range(0.86, 1.1), v0 = w * 0.5 * d.range(0.88, 1.06), px = dz, pz = -dx;
-      for (const shell of [0, 1]) {
+      const [x, z, dx, dz] = at(end + ((total - 2 * end) * i) / k), g = y(x, z), h0 = H * d.range(0.86, 1.1), v0 = w * 0.5 * d.range(0.88, 1.06), px = dz, pz = -dx;
+      for (const shell of strip ? [0] : [0, 1]) {
         const h = h0 + shell * 0.035, v = v0 + shell * 0.035, e = i === 0 ? -shell * 0.035 : i === k ? shell * 0.035 : 0, X = x + dx * e, Z = z + dz * e, c = shell ? outer(green) : green, A = last[shell];
         const B: V3[] = [[X + px * v, g, Z + pz * v], [X + px * v * 0.96, g + h * 0.78, Z + pz * v * 0.96], [X + px * v * 0.5, g + h, Z + pz * v * 0.5], [X - px * v * 0.5, g + h, Z - pz * v * 0.5], [X - px * v * 0.96, g + h * 0.78, Z - pz * v * 0.96], [X - px * v, g, Z - pz * v]];
         if (A) for (let j = 0; j < 5; j++) out.quad(A[j + 1], B[j + 1], B[j], A[j], c);
@@ -420,7 +424,7 @@ export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number
         }
         last[shell] = B;
       }
-      if (i % 2 === 0) o.posts.push(x, z, Math.min(0.4, w / 2), 0.5);
+      if (i % 2 === 0) o.posts.push(x, z, Math.min(0.4, wide / 2), 0.5);
     }
   } else if (r.t === RUN.fence) {
     const d = new Dice(seed), blocks = r.p === 0, H = blocks ? d.range(1.1, 1.75) : 1.3, k = Math.max(1, Math.round(total / 2)), col = blocks ? paint(d.pick(['#a7a59d', '#9a948a', '#b8b2a5']), STUFF.block) : r.p === 1 ? paint(d.pick(['#4b4f52', '#8f8f8a', '#5a4a3c']), STUFF.paint) : GREY;

@@ -96,6 +96,21 @@ worker**, into one of those meshes, whenever it can be made of plain parts:
 
 What is drawn from models (trees) or from pictures goes to the main thread as `NearTile.things`.
 
+**Trees and azaleas** (`planting.ts` in the worker, `trees.ts` on the main thread). A tree of the survey is kept as the
+ward keeps it: `treesOf` cuts its crown back from the nearest wall and leads it out over the road, its stem is a post,
+its foot stands in a pit, under a grate or in the planting strip, where `azaleas` sets one clipped bush into the next.
+They travel as numbers (`THING` each) with the near tile and with the far sheet, worked out by the same function, so a
+tree is the same one on both sides of the change. `CityTrees` draws them with the forest's meshes and shaders
+(`render/vegetation.ts`, `town: true`: the light between the houses, no hillside, leaves that let the light through)
+from one pool per species and level, filled in marked ranges as tiles come and go: no mesh, buffer or shader is made
+while driving. The car's reflections (quality ultra) show their impostors. The pools' sizes (`FAR_POOL`, `NEAR_POOL`,
+`LOW_POOL`) are counted against the packed city by `cityTrees.test.ts`: a denser survey needs larger ones. The models
+are `tools/blender/nature/{icho,keyaki,suzukake,sakura,kusu,shirakashi,tsutsuji}.py`, their pictures
+`docs/visuals/city-trees/`. **They are behind the release switch `citytrees`** (`release.ts`; off until the owner has
+seen the pictures): without it nothing of them is loaded, built or drawn, the hedges are whole bodies and `things` is
+empty. A check build has them with `VITE_CITYTREES=1 npm run build`, a tool with `CITYTREES=1 npx tsx tools/city/…`; the
+workers are told with their greeting (`Hello.planted`), `buildNear` and `buildFar` take it as their last argument.
+
 **What is only once in the city** (`landmarks.ts`): the great screens at 新宿駅東口, 大ガード西, 高田馬場 and the four gates
 of 歌舞伎町, a list of places by hand. Their steel and the light they throw on the street are made in the tile they stand
 in; their moving pictures are one mesh for the whole city (`Visions.ts`, one draw call). What a screen shows follows from

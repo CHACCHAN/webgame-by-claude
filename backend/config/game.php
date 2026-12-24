@@ -14,6 +14,8 @@
 $release = [
     'edwards' => true,
     'tanks' => true,
+    // (the free mode's street trees: nothing the server lists)
+    'citytrees' => false,
     // (the free mode's traffic: nothing the server lists)
     'cityfleet' => false,
 ];
