@@ -76,12 +76,13 @@ const KINDS = {
     ids: [
       'hayabusa',
     ],
-    // (the cast and turned parts come from nets of 2–6 mm: they are thinned to what two metres' distance shows, 1 px = 1.2 mm; the rider's leathers come thinned)
+    // (the cast and turned parts come from nets of 2–6 mm: they are thinned to what two metres' distance shows, 1 px = 1.2 mm; the rider's leathers come
+    // thinned; `turn` 0 = no corner is held: right for small parts of one colour each, where holding every fillet kept two thirds of the triangles)
     simplify: [
-      [/^(tyre|letters|discs_edge|rider_suit|liner)/, 0, 0], [/^(lamps|lamp_cover|plate)/, 0.0002, 0.01, 9], [/^dash/, 0.0005, 0.008, 16], [/_fold/, 0.0004, 0.004, 18],
+      [/^(tyre|letters|discs_edge|rider_suit|mouths)/, 0, 0], [/^(lamps|lamp_cover|plate)/, 0.0002, 0.01, 9], [/^dash/, 0.0006, 0.008, 18], [/_fold/, 0.0006, 0.003, 26],
       [/^(screen|nose|flank|tank|seat|tail|guard|hump|scoop|exit|panel|upper|side|belly)/, 0.0006, 0.014, 2.8], [/^(helmet|visor)/, 0.0009, 0.010, 14],
-      [/^gloves/, 0.0012, 0.003, 45], [/^shells/, 0.0010, 0.004, 40], [/^boots/, 0.0017, 0.003, 45], [/^mirrors/, 0.0012, 0.006, 30], [/^discs/, 0.0008, 0.004, 40],
-      [/^(chain|rests|engine|swingarm|frame|silencers|yokes)/, 0.0024, 0.003, 55], [/./, 0.0015, 0.003, 45],
+      [/^gloves/, 0.00045, 0.008, 0], [/^shells/, 0.0006, 0.006, 0], [/^boots/, 0.0006, 0.008, 0], [/^mirrors/, 0.0015, 0.006, 34], [/^discs/, 0.0008, 0.004, 40],
+      [/^(chain|rests|engine|swingarm|frame|silencers|yokes|liner)/, 0.0014, 0.004, 0], [/./, 0.0010, 0.004, 0],
     ],
   },
   // (a prop's script bakes each of its textures at the size it should have, 2048 px at most: ../tools/blender/props/prop_bake.py)

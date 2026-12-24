@@ -38,6 +38,7 @@ const nextMouths: Partial<Record<CarId, readonly Outlet[]>> = {
   r34: [outlet(0.4, 0.339, -2.302, 0.0435, 0, 0.02)],
   s15: [outlet(0.366, 0.293, -2.14, 0.0326, 0, -0.01), outlet(0.4505, 0.293, -2.14, 0.0326, 0, -0.01)],
   supra: [outlet(0.516, 0.286, -2.242, 0.0405, 0, -0.0165)],
+  hayabusa: [-1, 1].map(i => outlet(i * 0.2562, 0.5301, -1.1058, 0.0242, i * 0.0176, 0.2783, -0.9603)),
 };
 
 export function tailpipes(id: CarId, remodelled = false): readonly Outlet[] {

@@ -263,7 +263,7 @@ def exhaust(soup):
     at = a + u * L
     r = 0.0242
     P, N, T, uv = fk.turn([(r + 0.0020, -0.012), (r + 0.0020, 0.0100), (r + 0.0012, 0.0112), (r, 0.0112), (r - 0.0004, 0.0100), (r - 0.0008, -0.080)], at, u, 32, Y)
-    add('silencer_end', (P, N, T))
+    soup.add('silencer_end', (P, N, T), group='mouths', both=True)  # (never thinned: the game's flame and smoke start at this rim, render/tailpipes.ts)
     add('dark', pk.polygon(at - u * 0.0795 + r * (np.cos(np.arange(16) * math.pi / 8)[:, None] * e1 + np.sin(np.arange(16) * math.pi / 8)[:, None] * e2), u))
     for t in range(6):
         q = t * math.pi / 3 + 0.5

@@ -43,6 +43,8 @@ describe.each([...NEXT_BIKES])('the remodelled %s', (id) => {
     for (const n of ['spin_f', 'spin_r']) expect(at(next, n).distanceTo(at(now, n)), n).toBeLessThan(0.012);
     expect(next.getObjectByName('wheel_f')!.parent).toBe(next.getObjectByName('steer'));
     expect(next.getObjectByName('rider')!.parent).toBe(next.getObjectByName('body'));
+    // (the helmet of its own: the rider's own view leaves it out, BikeRig.bare)
+    expect(next.getObjectByName('head')!.parent).toBe(next.getObjectByName('rider'));
     // the steering axis, by its direction and where it meets the ground
     const axis = (root: THREE.Object3D) => {
       const steer = root.getObjectByName('steer')!, up = new THREE.Vector3(0, 1, 0).transformDirection(steer.matrixWorld), p = at(root, 'steer');
