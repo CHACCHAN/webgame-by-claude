@@ -43,7 +43,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   (frame cost, any backend; compare builds with `URL=before@http://…:4174/,after@http://…:4173/`, settings with
   `VARIANTS='{"native":{},"quality":{"upscale":true}}'`, see the file header).
   GPU time per render pass (WebGPU only; says which pass a difference comes from, and holds while the CPU is busy):
-  `node tools/perf-pass.cjs`.
+  `node tools/perf-pass.cjs`. Two builds on a machine that is busy with other things: `node tools/perf-pair.cjs` (both
+  in one browser, drawing in turn; its header says how far to trust it).
 - The look, on fixed viewpoints (every course × time of day, contact sheets): `node tools/shots.cjs <label> <out dir>`.
   `SET='<settings JSON>'` changes the stored settings, `MOVING=<km/h>` takes each picture on the move.
 - Release (`docs/wiki/release-cicd.md`): the version lives in `frontend/package.json` (the image, the chart and the
@@ -305,9 +306,17 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   - What stands beside a mountain road and must stay free of grass gets a footing in `sowVerge`'s `keepOut` (`nearGrass.ts`).
   - What every lit material carries (the shadow filter in `keyShadow.ts`, the mirror's rays in `reflectionProbe.ts`) is a `Loop` of the shader,
     never a `for` of the page: three.js needs its time for every node, and written out they cost a course's load at ultra 7.8 s instead of 5.4 s.
-  - Cost on a busy machine: `perf-pass.cjs` runs one after the other came out up to 1.8× apart (the GPU's clock). Load both builds in one
-    browser, let one page draw 20 frames while the other's loop stands, take the minimum of ten rounds in turn: 17 of 18 equal places came out
-    within ±0.1 ms (load 12–25).
+- What draws, whatever goes wrong (reviewed 12-25; each has a test):
+  - `RenderHost.targets` (`temporalTargets()`, the scene pass' outputs) is ONE node for the renderer's life: three.js keys every shader by its
+    render context and that by this node's id; a new one built all of the scene's shaders again in one frame.
+  - A frame that throws: `threeFixes.beforeDrawing` puts back what three.js changes while it draws (private names `_callDepth`,
+    `_currentRenderContext`, `_currentSourceMaterial`: look at them on a three.js update). A pass of our own that changes the scene or a
+    light's shadow while it draws needs its own try / finally (`captureProbe`).
+  - `RenderHost.start(frame, rule)` asks for the drawing rule again when the screen's pixel ratio changes; nobody else needs to listen for it.
+  - The waiting room's reflections are taken from the middle of the line-up (`lobbyView.focus`).
+  - WebGPU hands a fragment shader sixteen things from the vertices, `front_facing` among them, and every `varying()` is one however small.
+    With a seventeenth the pipeline fails with one line on the console and the thing is not drawn (its lamps and shade are): put single
+    numbers four at a time into a `vec4` (`TrafficView.ts`). `shader-branches.cjs` counts them, and the textures.
 - TSL (three.js 0.186), besides the values shared by branches above:
   - `normalWorld`, `positionView`, `modelViewMatrix` … are one variable per shader, set where first asked for: ask before the `If` that uses
     them. A `.toVar()` nobody reads is not written at all: `const n = vec3(0).toVar(); n.assign(normalWorld)`. (`modelViewMatrix` asked for
@@ -347,6 +356,11 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   (`Forest` with `town: true`) from pools of a fixed size: nothing is made while driving, and `cityTrees.test.ts` counts
   the pools against the pack. What hung in a tile that goes is let go through `release(group)` (`CityStream.ts`): three.js
   0.186 keeps every drawn mesh with its arrays until the mesh or its material dispatches `dispose`.
+  By night the town is lit by its shops and signs, the lamps only fill in (`cityLight.glow` in `City.ts` against `POWER` in
+  `street.ts`; to weigh them, one kind of light at a time: a lamp field has two parts, `intensity` and `beam`), and the moon
+  not at all: where a preset's `keyIntensity` is 0 its shadow map is neither read nor drawn (−1.6 ms). What mirrors
+  the town and has no picture of it (the traffic, below `ultra` every vehicle) takes `cityFronts`, rough ground
+  `cityFrontsGlow` (`render/cityLight.ts`; live `game.city.tune.fronts` / `.sheen`).
 - Free mode (`src/game/roam/`, `src/ui/roam/`, `store/roam.ts`, `game/net/RoamNet.ts`; server `RoamController`,
   `Services/RoamStreet.php`, `config/game.php` `roam`: its rules and figures; the file headers say how each part works).
   `ui/roam/link.ts` is the only place that loads the town, starts a stay (`driveOff`), changes the vehicle, leaves
@@ -361,6 +375,17 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   and who is over it, in water or under the land is brought back (`RoamDrive.border`). `Game.worldless`: a town or course that did not come
   leaves no world standing. Checks: `tools/roam-smoke.ts`, `tools/roam-stack.ts` (throw-away Laravel + Reverb),
   `e2e/tests/roam.spec.ts`; `?autodrive=1` = a chauffeur, `window.__roam`, `__roamUi`.
+  - Materials made for one world are given back with `forgetShaders`, or the kept shaders hold the whole world. `City.gather` throws what the
+    loading screen shows; `openCity` gives `roads: null` only where there is no such file.
+  - `driveOff` is called off by any change of screen. A battle is given up through `giveUp()`; one comes back into the town with
+    `backToCity(accepts)`, using the menu's choice. The sky list is left through `openPanel`.
+  - Nobody is let go where there is no ground (`RoamDrive.darkness`): `memory.at` is only ever a place with ground, `warp` resolves false when
+    one was taken back. A berth is asked for with the vehicle's `width` (`least` for the street); pieces of the net wider than long are
+    junction stubs; walls and poles stand inside many alleys' kerbs, so R and jumps ask `standsFree` first.
+  - A request's card is `RoamHud`'s, or `RoamScreen`'s (`.rm-over`) over a whole panel, never both; where nobody can see it, it is declined. A
+    change of the seat without an answer goes with the next beat. A parked car told anew leaves its bay empty where a player stands.
+  - What is drawn on a canvas does not follow the page's lettering: the town's maps take `growth()` (`ui/roam/marks.ts`). A browser test that
+    measures a layout finishes the entrance animations first.
 - Limits and what one changed page may do to the others (12-24, reviewed from the attacker's side):
   - A plain `throttle:<n>,<m>` needs a name of its own as third parameter, or all of them share one counter per address.
     `AuthenticatePlayer` implements `AuthenticatesRequests`, so the limits count per player.

@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, type NodeBuilder } from 'three/webgpu';
 import {
-  Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cos, cross, dot, exp, float, floor, fract, int, ivec2, max, min, mix, mx_noise_float, normalLocal, normalize, positionGeometry, positionLocal, positionPrevious,
-  saturate, select, sin, smoothstep, step, texture, textureLoad, uniform, uniformArray, uv, varying, vec2, vec3, vec4,
+  Fn, If, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cos, cross, dot, exp, float, floor, fract, int, ivec2, max, min, mix, mx_noise_float, normalLocal, normalWorld, normalize, positionGeometry, positionLocal, positionPrevious, positionWorld,
+  reflect, saturate, select, sin, smoothstep, step, texture, textureLoad, uniform, uniformArray, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { lightTransmission } from '../../render/atmosphere';
-import { trafficSky } from '../../render/cityLight';
+import { cityFronts, trafficSky } from '../../render/cityLight';
 import { DRAW_ORDER } from '../../render/drawOrder';
 import { LAMP_GLINT } from '../../render/lampFieldNode';
+import { probeLight, probeNear, probeReach, probing } from '../../render/reflectionProbe';
 import { TRAFFIC_LAMP_GAIN, TRAFFIC_PARTS, loadTrafficModels, trafficModel, trafficShell, type TrafficModel } from '../../render/trafficModels';
 import { measureCar, shadeWeight, type ShadeBody, type ShadeBox } from '../../render/vehicleShade';
 import { CASTER_LAYER } from '../../render/viewLayers';
@@ -98,12 +99,35 @@ const burning = (z: N): N => mix(tails, heads, step(0, z));
 /** what the dipped lamps of the one behind throw on a vehicle's tail: up to their cut-off, a little under the lamps' height */
 const fromBehind = (n: N, y: N): N => vary(saturate(n.z.negate()).mul(smoothstep(0.95, 0.3, y).add(0.06)).mul(more.w)).mul(level('behind'));
 
+/**
+ * What paint, glass and bright metal mirror of the lit street (`gloss`: how much of the surface they are): in the traffic
+ * round the player what the reflection probe's cube holds (quality ultra), else the fronts beside the street. Without
+ * it a dark car in a street of signs was a black shape: the environment map is the night sky. `level`: the cube's.
+ */
+const mirrored = (gloss: N, level: number): N => Fn(() => {
+  const P: N = positionWorld.toVar(), n: N = normalWorld.toVar(), V: N = normalize(cameraPosition.sub(P)).toVar(), g: N = gloss.toVar();
+  const out: N = vec3(0).toVar();
+  If(g.greaterThan(0.02), () => {
+    const R: N = reflect(V.negate(), n).toVar(), light: N = cityFronts(P, R).toVar();
+    if (probing()) {
+      const share: N = probeNear(P, 32, 60).toVar();
+      If(share.greaterThan(0), () => {
+        light.assign(mix(light, probeLight(P, R, probeReach(P, R, float(20)), float(level)), share));
+      });
+    }
+    out.assign(light.mul(float(1).sub(saturate(dot(n, V))).pow(5).mul(0.95).add(0.045)).mul(g));
+  });
+  return out;
+})() as N;
+
 /** Lenses shine by themselves where their lamp burns, and are coloured glass in any case. */
 abstract class Shell extends MeshPhysicalNodeMaterial {
   /** what a lens looks like with its lamp on, × how bright that burns (0: no lens, or its lamp is off) */
   protected abstract readonly shine: N;
+  /** the street in its paint and panes (`mirrored`) */
+  protected abstract readonly image: N;
   override setupLighting(builder: NodeBuilder) {
-    return (super.setupLighting(builder) as unknown as N).add(this.shine) as never;
+    return (super.setupLighting(builder) as unknown as N).add(this.shine).add(this.image) as never;
   }
 }
 /**
@@ -117,6 +141,7 @@ const GLASS = 0.3;
 /** the whole model: vertex colours, wheels that turn, pop-up lamps that are down while they are off */
 class NearMaterial extends Shell {
   protected readonly shine: N;
+  protected readonly image: N;
   constructor() {
     super({ side: THREE.DoubleSide, clearcoatRoughness: 0.06 });
     this.name = 'town-car';
@@ -141,10 +166,12 @@ class NearMaterial extends Shell {
     const base: N = attribute('color', 'vec3');
     const skin: N = vary(base.mul(mix(vec3(1), paint.xyz, finish.x)));
     this.shine = vary(shining(base, step(0, positionGeometry.z), finish.w.mul(burning(positionGeometry.z))));
-    const wet: N = wetness;
-    this.colorNode = skin.mul(vary(mix(float(1), GLASS, finish.w))) as never;
-    this.metalnessNode = vary(finish.x.mul(paint.w).mul(0.7).add(finish.y.mul(0.5))) as never;
-    this.roughnessNode = vary(finish.x.mul(0.42).add(finish.y.mul(0.16)).add(finish.z.mul(0.72)).add(finish.w.mul(0.2))).mul(float(1).sub(wet.mul(0.25))) as never;
+    // (together: `TownMaterial`) how glossy it is, how much of its colour glass shows, metal, roughness
+    const surface: N = vary(vec4(max(finish.x, finish.y), mix(float(1), GLASS, finish.w), finish.x.mul(paint.w).mul(0.7).add(finish.y.mul(0.5)), finish.x.mul(0.42).add(finish.y.mul(0.16)).add(finish.z.mul(0.72)).add(finish.w.mul(0.2))));
+    this.image = mirrored(surface.x, 1);
+    this.colorNode = skin.mul(surface.y) as never;
+    this.metalnessNode = surface.z as never;
+    this.roughnessNode = surface.w.mul(float(1).sub(wetness.mul(0.25))) as never;
     this.clearcoatNode = vary(finish.x) as never;
     this.emissiveNode = skin.mul(fromBehind(attribute('normal', 'vec3'), positionGeometry.y)) as never;
     this.aoNode = trafficSky() as never;
@@ -171,6 +198,7 @@ const taken: N = step(1 - TAKEN / 100, fract(more.z.mul(13.7)));
  */
 class TownMaterial extends Shell {
   protected readonly shine: N;
+  protected readonly image: N;
   constructor() {
     super({ side: THREE.DoubleSide, clearcoatRoughness: 0.05 });
     this.name = 'town-vehicle';
@@ -192,7 +220,7 @@ class TownMaterial extends Shell {
       return now(p);
     })();
     const nth: N = mix(floor(fract(more.z.mul(7.13)).mul(wheel.z)), taken, step(4.5, wheel.w)).mul(step(3.5, wheel.w));
-    const t: N = own.map.sample(vary(uv().add(wheel.xy.mul(nth)))).toVar(), f: N = vary(vec2(finish.x, mix(float(1), says.x, finish.x))), tint: N = vary(paint), wet: N = wetness;
+    const t: N = own.map.sample(vary(uv().add(wheel.xy.mul(nth)))).toVar(), f: N = vary(vec2(finish.x, mix(float(1), says.x, finish.x))), tint: N = vary(paint);
     // (f.x: here is paint; f.y: how much light gets there, less in the fold of a wheel arch's edge)
     const skin: N = t.rgb.add(tint.xyz.mul(t.a.mul(f.x))).mul(f.y);
     // ---- lamps: red behind, white in front, amber on the side it turns to
@@ -201,12 +229,16 @@ class TownMaterial extends Shell {
     const white: N = mix(vec3(HEAD_COOL.r, HEAD_COOL.g, HEAD_COOL.b), vec3(HEAD_WARM.r, HEAD_WARM.g, HEAD_WARM.b), step(0.62, more.z)).mul(2.3);
     const lamp: N = mix(vec3(0.75, 0.045, 0.03), white, front).mul(says.x.mul(burning(z)).add(says.y.mul(smoothstep(0.4, 1, tails)))).add(vec3(AMBER.r, AMBER.g, AMBER.b).mul(says.z.mul(turns).mul(1.5)));
     const glows: N = finish.y.add(finish.z).mul(says.y.mul(heads).mul(level('cabin')).add(says.z)).mul(own.glow);
-    this.shine = vary(lamp.mul(finish.w)).mul(t.a).add(t.rgb.mul(float(1).sub(t.a)).mul(vary(glows)));
+    // (single numbers go to the pixels four at a time: WebGPU hands a fragment shader sixteen things, one more and the
+    // vehicle is not drawn at all) how much it glows, glass, roughness, and: grained black plastic throws half as much
+    // light back as a smooth thing, else it is brown in a low sun
+    const surface: N = vary(vec4(glows, finish.y, finish.x.mul(0.42).add(finish.y.mul(0.07)).add(finish.z.mul(says.x.mul(0.5).add(0.24))).add(finish.w.mul(0.12)), float(1).sub(finish.z.mul(0.55))));
+    this.shine = vary(lamp.mul(finish.w)).mul(t.a).add(t.rgb.mul(float(1).sub(t.a)).mul(surface.x));
+    this.image = mirrored(max(f.x.mul(f.y), surface.y), 1);
     this.colorNode = skin as never;
     this.metalnessNode = t.a.mul(f.x).mul(tint.w).mul(0.7) as never;
-    this.roughnessNode = vary(finish.x.mul(0.42).add(finish.y.mul(0.07)).add(finish.z.mul(says.x.mul(0.5).add(0.24))).add(finish.w.mul(0.12))).mul(float(1).sub(wet.mul(0.25))) as never;
-    // (grained black plastic throws half as much light back as a smooth thing: else it is brown in a low sun)
-    this.specularIntensityNode = vary(float(1).sub(finish.z.mul(0.55))) as never;
+    this.roughnessNode = surface.z.mul(float(1).sub(wetness.mul(0.25))) as never;
+    this.specularIntensityNode = surface.w as never;
     this.clearcoatNode = f.x.mul(f.y) as never;
     this.emissiveNode = skin.mul(fromBehind(attribute('normal', 'vec3'), positionGeometry.y)) as never;
     this.aoNode = trafficSky() as never;
@@ -216,6 +248,7 @@ class TownMaterial extends Shell {
 /** all kinds from afar: the corners and what lies on them out of two textures */
 class WrapMaterial extends Shell {
   protected readonly shine: N;
+  protected readonly image: N;
   constructor(shape: THREE.Texture, picture: THREE.Texture, rows: number) {
     super({ side: THREE.DoubleSide });
     this.name = 'town-car-far';
@@ -240,6 +273,7 @@ class WrapMaterial extends Shell {
     // (what glows by night and what always does: 1 − the alpha of either half, on the town's own vehicles only; on a taxi while it is free)
     const glow: N = vary(vec2(heads.mul(level('cabin')), float(1).sub(taken.mul(four(0).w))).mul(level('glow')));
     this.shine = shining(skin.mul(TRAFFIC_LAMP_GAIN), front.x, m.b.mul(front.y)).add(c.rgb.mul(c.rgb).mul(float(1).sub(c.a).mul(glow.x).add(float(1).sub(m.a).mul(glow.y))));
+    this.image = mirrored(max(m.r, m.g), 2.5);
     this.colorNode = skin.mul(mix(float(1), GLASS * TRAFFIC_LAMP_GAIN, m.b)) as never;
     this.metalnessNode = m.r.mul(tint.w).mul(0.7).add(m.g.mul(0.5)) as never;
     this.emissiveNode = skin.mul(fromBehind(row(1), row(0).y)) as never;
