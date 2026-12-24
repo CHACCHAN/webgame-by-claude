@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeAttributes } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { ofThisVersion } from '../../version';
 import type { CarId } from '../vehicle/carSpecs';
 import { baked } from './mergeParts';
 
@@ -45,7 +46,7 @@ export async function loadTrafficModels(ids: readonly CarId[]) {
     if (cache.has(id)) return;
     let job = pending.get(id);
     if (!job) {
-      job = loader.loadAsync(`/models/traffic/${id}.glb`)
+      job = loader.loadAsync(ofThisVersion(`/models/traffic/${id}.glb`))
         .then(({ scene }) => { cache.set(id, readModel(id, scene)); })
         .catch((err) => console.warn(`traffic model ${id} unavailable`, err))
         .finally(() => pending.delete(id));

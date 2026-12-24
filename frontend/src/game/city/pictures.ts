@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ofThisVersion } from '../../version';
 import { RELEASED } from '../release';
 
 /**
@@ -19,7 +20,7 @@ export interface CityPictures {
 
 /** `numbers`: what its colours say holds where nothing covers them too (a browser's decoder makes them 0 where alpha is) */
 async function picture(url: string, anisotropy: number, numbers = false): Promise<THREE.Texture> {
-  const res = await fetch(url);
+  const res = await fetch(ofThisVersion(url));
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   const t = new THREE.Texture(await createImageBitmap(await res.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: numbers ? 'none' : 'default' }));
   t.flipY = false;

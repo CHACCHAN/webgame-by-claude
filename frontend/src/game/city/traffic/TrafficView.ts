@@ -15,6 +15,7 @@ import { wetness } from '../../render/weather';
 import type { MovingLamps } from '../../render/wetRoad';
 import { CAR_SPECS, type CarId } from '../../vehicle/carSpecs';
 import { paintFinishOf, trafficPaints } from '../../vehicle/paints';
+import { ofThisVersion } from '../../../version';
 import { Batch } from './batch';
 import type { Kind } from './fleet';
 import { roll } from './timetable';
@@ -63,7 +64,7 @@ export interface TownModels {
 /** What the view needs: the kinds' models and their pictures from afar. */
 export async function loadTownModels(fleet: readonly Kind[]): Promise<TownModels> {
   const ids = fleet.map((k) => k.id as CarId), get = async (file: string) => {
-    const res = await fetch(`/models/traffic/${file}`);
+    const res = await fetch(ofThisVersion(`/models/traffic/${file}`));
     if (!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error(`/models/traffic/${file}: ${res.status}`);
     return res;
   };

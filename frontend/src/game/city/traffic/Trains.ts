@@ -11,6 +11,7 @@ import { DRAW_ORDER } from '../../render/drawOrder';
 import { LAMP_GLINT } from '../../render/lampFieldNode';
 import { loadSaloon, saloon, saloonEnds, saloonLight, saloonMap } from '../../render/trainInterior';
 import { GROUP_CAR, GROUP_PROXY, RAPIER, groups } from '../../vehicle/PhysicsWorld';
+import { ofThisVersion } from '../../../version';
 import type { Track } from '../format';
 import { Batch } from './batch';
 import { BOGIES, CAR, STEP, Steady, heard, leaves, railways, run, spot, trains, type Heard, type Run, type Train, type Way } from './rails';
@@ -40,7 +41,7 @@ export interface TrainFiles {
 /** the models' file and pictures, and the saloon behind their windows (which may stay away: then the windows are plainly lit) */
 export async function loadTrainFiles(): Promise<TrainFiles> {
   const get = async (file: string) => {
-    const res = await fetch(`/models/traffic/${file}`);
+    const res = await fetch(ofThisVersion(`/models/traffic/${file}`));
     if (!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error(`/models/traffic/${file}: ${res.status}`);
     return res;
   };

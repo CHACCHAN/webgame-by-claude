@@ -10,6 +10,7 @@ import { mergeRigidParts } from './mergeParts';
 import { trafficGeometry } from './trafficBody';
 import { KIRIFURI_CARS, loadTrafficModels, trafficModel, TRAFFIC_PARTS, trafficShell } from './trafficModels';
 import { measureCar, shadeBodies, shadeTyre } from './vehicleShade';
+import { ofThisVersion } from '../../version';
 
 const file = (url: string) => readFileSync(new URL(`../../../public${url}`, import.meta.url));
 const traffic = (id: string) => file(`/models/traffic/${id}.glb`);
@@ -38,7 +39,7 @@ afterAll(() => { vi.unstubAllGlobals(); });
 
 describe('baked road and parked cars', () => {
   it('shares in-flight and cached copies, without fetching any full vehicle', () => {
-    const path = (id: string) => `/models/traffic/${id}.glb`;
+    const path = (id: string) => ofThisVersion(`/models/traffic/${id}.glb`);
     expect(parked).toEqual(KIRIFURI_CARS.map(path));
     expect([...requests].sort()).toEqual(CAR_ORDER.map(path).sort());
   });
