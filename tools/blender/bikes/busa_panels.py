@@ -97,17 +97,19 @@ def flank(soup):
         loop = sk.chain(*each(shut[::-1], B.JOINT), *each(top, B.ROLL), *each(rear, B.ROLL), (foot, B.ROLL), *each(arch, B.ROLL))
         holes, pockets = [], []
         # the intake behind the wheel: an edge that stands proud, the skin behind it sunk under it
-        for body, e, o, low, z_back, name in ((B.SCOOP, edge, over, B.SCOOP_LOW, 0.075, 'scoop'),
-                                              (B.EXIT[s], np.array([(B.EXIT_EDGE(y), y) for y in np.linspace(0.217, 0.406, 40)]), np.array([(z, B.EXIT_TOP(z) + 0.0005) for z in np.linspace(0.294, 0.262, 14)]), B.EXIT_LOW, 0.235 if s > 0 else 0.080, 'exit')):
+        for body, e, o, low, z_back, name in ((B.SCOOP, edge, over, B.SCOOP_LOW, lambda y: 0 * y + 0.075, 'scoop'),
+                                              (B.EXIT[s], np.array([(B.EXIT_EDGE(y), y) for y in np.linspace(0.217, 0.406, 40)]), np.array([(z, B.EXIT_TOP(z) + 0.0005) for z in np.linspace(0.294, 0.262, 14)]), B.EXIT_LOW, B.EXIT_Z[s], 'exit')):
             r = 0.010
             a, c = e[0], o[-1]                                                     # low corner, the end of the overhang
-            zs = np.linspace(a[0] + 0.004, z_back, 60)
-            under_ = np.stack([zs, low(zs) - r], 1)                                # seamless: just under the crest, behind the hollow, over it
-            y_up = (B.SCOOP_TOP if name == 'scoop' else B.EXIT_TOP)
-            zr = np.linspace(z_back, c[0], 50)
-            up_ = np.stack([zr, y_up(zr) + r], 1)
-            back = np.concatenate([under_, up_])
-            ln = sk.resample(np.concatenate([[a], under_[2:], [(z_back - 0.004, 0.5 * (under_[-1, 1] + up_[0, 1]))], up_[:-2], [c]]), 0.004)
+            y_up = B.SCOOP_TOP if name == 'scoop' else B.EXIT_TOP
+            back_ = lambda y: float(z_back(np.array(y))) - 0.0015
+            z_low, z_up = back_(low(back_(0.3)) - r), back_(y_up(back_(0.4)) + r)
+            zs = np.linspace(a[0] - 0.002, z_low, 60)
+            under_ = np.stack([zs, low(zs) - r * np.clip((a[0] - zs) / 0.015, 0.15, 1)], 1)                 # seamless: just under the crest, behind the hollow, over it
+            zr = np.linspace(z_up, c[0] - 0.002, 50)
+            up_ = np.stack([zr, y_up(zr) + r * np.clip((c[0] - zr) / 0.015, 0.15, 1)], 1)
+            yb = np.linspace(under_[-1, 1], up_[0, 1], 40)[1:-1]
+            ln = sk.resample(np.concatenate([[a], under_, np.stack([z_back(yb) - 0.0015, yb], 1), up_, [c]]), 0.004)
             hole = [*[(l, raw(0.0022, 0.016)) for l in crossed(B.side(np.concatenate([e, o[1:]]), smooth=False), *(tones if name == 'scoop' else ()))], (B.side(ln[::-1], smooth=False), CUT)]
             holes.append(hole)
             pockets.append((body, e, o, ln, low, name))
@@ -116,12 +118,20 @@ def flank(soup):
         p = pk.panel(b, chart, loop, holes=holes, creases=[(t, (0.0,)) for t in tones], h=0.05, tol=0.0005, bend=1.6, lmax=0.035)
         split_tones(soup, p, silver, 'flank', mirror=s < 0)
         for body, e, o, ln, low, name in pockets:
-            d = 0.030 if name == 'scoop' else 0.022
+            # its front end lies hidden behind the edge: as far on as it is well under the skin there
             hid = np.concatenate([e, o[1:]])
             t = np.gradient(hid, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True)
             n = np.stack([t[:, 1], -t[:, 0]], 1)                                  # ahead of the edge, over the overhang
             n *= np.sign(n[len(n) // 3] @ np.array([1.0, 0.3]))
-            w = d * np.minimum(1, 4 * np.minimum(np.linspace(0, 1, len(hid)), np.linspace(1, 0, len(hid))))[:, None]
+            deep = B.scoop if name == 'scoop' else B.exit_(B.EXIT_Z[s])
+            w = np.zeros((len(hid), 1))
+            going = np.ones(len(hid), bool)
+            for k in np.linspace(0.002, 0.030 if name == 'scoop' else 0.022, 15):
+                q = hid + n * k
+                going &= deep(0.25, q[:, 1], q[:, 0]) > 0.0035
+                w[going] = k
+            w = np.minimum(w, np.minimum(np.linspace(0, 1, len(hid)), np.linspace(1, 0, len(hid)))[:, None] * 0.15)
+            w = np.minimum.reduce([np.roll(w, j, 0) + abs(j) * 0.0012 for j in range(-9, 10)])
             front = B.side(hid + n * w, body, smooth=False)
             crest = np.array([(z, low(z)) for z in np.linspace(ln[:, 0].min() + 0.006, e[0][0] - 0.002, 60)])
             cr = B.side(crest, body, smooth=False)
@@ -194,7 +204,7 @@ def tail(soup):
     soup.add('paint', q, both=True, group='hump')
     # the tail lamp: the end of the tail itself
     rl = rear
-    m = pk.panel(b, sk.Globe((0.0, 0.822, -1.0), -1, 0.15, 0.4), sk.chain((rl, JOIN), (under_end(b, rl[-1], rl[0]), CUT)), h=0.03, tol=0.0004, bend=3, lmax=0.02)
+    m = pk.panel(b, sk.Globe((0.0, 0.822, -1.0), -1, 0.15, 0.4), sk.chain((rl, raw(0.0012, 0.006)), (under_end(b, rl[-1], rl[0]), CUT)), h=0.03, tol=0.0004, bend=3, lmax=0.02)
     soup.add('taillight', (m.P, m.N, m.T), uv=np.stack([0.5 + m.P[:, 0] / 0.27, (m.P[:, 1] - 0.758) / 0.116], 1), group='tail_lamp')
     P, N, T = m.P * [-1, 1, 1], m.N * [-1, 1, 1], m.T[:, ::-1]
     soup.add('taillight', (P, N, T), uv=np.stack([0.5 + P[:, 0] / 0.27, (P[:, 1] - 0.758) / 0.116], 1), group='tail_lamp')

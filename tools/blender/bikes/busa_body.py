@@ -10,6 +10,7 @@ import os
 
 import numpy as np
 
+import cast
 import fitkit as fk
 import panelkit as pk
 import skinkit as K
@@ -77,7 +78,8 @@ def scoop(x, y, z):
     z0, z1 = 0.09, SCOOP_EDGE(y)
     q = np.maximum((z - z0) / (z1 - z0), 0.0)
     a = 0.043 * np.where(q < 1, q ** 1.5, 1 + 1.5 * (q - 1))
-    return a * bank(y - SCOOP_LOW(z), 0.090, 0.0035) * bank(SCOOP_TOP(z) - y, np.interp(z, [0.24, 0.38], [0.080, 0.042]), 0.006)
+    over = SCOOP_TOP(z) + 0.013 * sk.ramp(0.335, 0.40, z)                         # it begins under the overhang, not at its edge
+    return a * bank(y - SCOOP_LOW(z), 0.090, 0.0035) * bank(over - y, np.interp(z, [0.24, 0.38], [0.080, 0.050]), 0.006)
 
 
 EXIT_EDGE = sk.Curve((0.17, 0.232), (0.222, 0.247), (0.26, 0.262), (0.31, 0.279), (0.36, 0.290), (0.41, 0.297), (0.45, 0.302))
@@ -89,12 +91,12 @@ def exit_(z0):
     def f(x, y, z):
         a0, z1 = z0(y), EXIT_EDGE(y)
         q = np.maximum((z - a0) / (z1 - a0), 0.0)
-        a = 0.026 * np.where(q < 1, q ** 1.4, 1 + 1.4 * (q - 1))
-        return a * bank(y - EXIT_LOW(z), 0.055, 0.003) * bank(EXIT_TOP(z) - y, 0.040, 0.007)
+        a = np.minimum(0.026, 0.75 * (z1 - a0)) * np.where(q < 1, q ** 1.4, 1 + 1.4 * (q - 1))
+        return a * bank(y - EXIT_LOW(z), 0.055, 0.003) * bank(EXIT_TOP(z) + 0.009 * sk.ramp(0.262, 0.285, z) - y, 0.044, 0.007)
     return f
 
 
-EXIT_Z = {1: sk.Curve((0.20, 0.13), (0.25, 0.17), (0.29, 0.232), (0.33, 0.240), (0.45, 0.240)), -1: sk.Curve((0.2, 0.09), (0.45, 0.09))}      # where it begins: left (ahead of the generator's cover), right
+EXIT_Z = {1: sk.Curve((0.15, 0.205), (0.22, 0.2175), (0.25, 0.2255), (0.29, 0.236), (0.33, 0.2400), (0.45, 0.2400)), -1: sk.Curve((0.15, 0.09), (0.45, 0.09))}      # where it begins: left (ahead of the generator's cover), right
 
 # ------------------------------------------------------------------------------------------------ the nose
 
@@ -199,13 +201,17 @@ SEAT_LOW = [(0.0, 0.806, -0.222), (0.040, 0.803, -0.221), (0.080, 0.792, -0.220)
 
 
 def tail_shape(x, y, z):
-    """the skin of tail and hump in one, its far end closed by a cap"""
-    f = TAIL_F(x, y, np.maximum(z, -1.12))
-    cap = (-1.103 + 2.3 * x * x + 3.6 * (y - 0.832) ** 2) - z
-    f = sk.smax(f, cap, 0.022)
+    """the skin of tail and hump in one; its far end, the tail lamp, a full flat oval under a round cap"""
+    w = sk.ramp(-1.004, -1.048, z)
+    h = y - 0.8225
+    u, v = np.abs(x / 0.1370) + 1e-6, np.abs(h / 0.0500) + 1e-6
+    q = (u ** 2.25 + v ** 2.25) ** (1 / 2.25)
+    oval = (q - 1) / np.hypot((u / q) ** 1.25 / 0.1370, (v / q) ** 1.25 / 0.0500) + 0.25 * soft(-1.030 - z, 0.012)
+    f = np.where(w < 1, TAIL_F(x, y, np.maximum(z, -1.03)), oval) * (1 - w) + oval * w
+    f = cast.smax(f, ((-1.084 + 1.7 * x * x + 5.0 * h * h) - z) * 0.85, 0.040)
     # its underside: flat towards the end, where the lamp closes it (ahead of that it is open)
-    under = np.interp(z, [-1.10, -1.066, -1.04, -1.0, -0.94, -0.90], [0.782, 0.768, 0.760, 0.748, 0.70, 0.55]) - y
-    return sk.smax(f, under, 0.014)
+    under = np.interp(z, [-1.10, -1.0, -0.94, -0.90], [0.750, 0.750, 0.70, 0.55]) - y
+    return sk.smax(f, under, 0.020)
 
 
 def hump_shape(x, y, z):
