@@ -47,6 +47,9 @@ final class RoamStreet
     /** … and in the database for this long */
     private const KEPT_MS = 10 * 60_000;
 
+    /** so often somebody can ask the same player within `cooldown_ms` without an answer (another goal, a slip) */
+    private const TRIES = 3;
+
     /** a game's clock and the server's agree at least this well (ms): a time cannot be longer than what has passed */
     private const CLOCK_SLACK_MS = 2_000;
 
@@ -191,8 +194,8 @@ final class RoamStreet
             abort_unless($them->accepts, 409, "{$name} は対戦依頼を受け付けていません");
             abort_if($this->battleOn($id), 409, "{$name} は対戦中です");
             abort_if($open->contains(fn (RoamChallenge $c) => $c->holds($id)), 409, "{$name} は別の対戦依頼に対応しています");
-            $wait = $this->waitFor($me->player_id, $id);
-            abort_if($wait > 0, 409, "{$name} には断られたばかりです。あと{$wait}秒で申し込めます");
+            [$wait, $why] = $this->waitFor($me->player_id, $id);
+            abort_if($wait > 0, 409, "{$name} には{$why}。あと{$wait}秒で申し込めます");
         }
 
         $c = $this->world->challenges()->create([
@@ -385,15 +388,25 @@ final class RoamStreet
         $this->news('roam.challenge', ['challenge' => $c->payload()]);
     }
 
-    /** Seconds until a player who was told no may ask the same one again. */
-    private function waitFor(int $from, int $to): int
+    /**
+     * How long a player has to leave another one in peace, and why: after a no, and after `TRIES` requests in a row that
+     * were over before there was an answer. (Without that, asking and taking it back put a card on the other's screen
+     * every second, gone before they could say no, and nobody else could ask them meanwhile.)
+     *
+     * @return array{int, string} seconds (0 or less: none), and what the player is told
+     */
+    private function waitFor(int $from, int $to): array
     {
-        $no = $this->world->challenges()->where('from_player_id', $from)
-            ->where('updated_at', '>=', Carbon::createFromTimestampMs($this->now - (int) config('game.roam.cooldown_ms')))->get()
-            ->flatMap(fn (RoamChallenge $c) => $c->asked)
+        $rest = (int) config('game.roam.cooldown_ms');
+        $lately = $this->world->challenges()->where('from_player_id', $from)
+            ->where('updated_at', '>=', Carbon::createFromTimestampMs($this->now - $rest))->get();
+        $no = $lately->flatMap(fn (RoamChallenge $c) => $c->asked)
             ->filter(fn (array $a) => $a['id'] === $to && $a['accept'] === false)->max('at');
+        $vain = $lately->filter(fn (RoamChallenge $c) => in_array($to, $c->who(null), true))->values();
+        $first = $vain->get($vain->count() - self::TRIES)?->updated_at->getTimestampMs();
+        $left = fn (?int $since) => $since === null ? 0 : (int) ceil(($since + $rest - $this->now) / 1000);
 
-        return $no === null ? 0 : (int) ceil(($no + (int) config('game.roam.cooldown_ms') - $this->now) / 1000);
+        return $left($no) > 0 ? [$left($no), '断られたばかりです'] : [$left($first), '続けて申し込んでいます'];
     }
 
     // ------------------------------------------------------------------ battles

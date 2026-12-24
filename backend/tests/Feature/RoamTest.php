@@ -469,6 +469,31 @@ class RoamTest extends TestCase
         $this->ask($code, $h[0], [$p[1]->id])->assertOk();
     }
 
+    public function test_who_asks_and_takes_it_back_again_and_again_leaves_the_same_player_in_peace_as_well(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        [$code, $p, $h] = $this->street('A', 'B', 'C');
+        $takeBack = fn (int $who) => $this->deleteJson("/api/roam/{$code}/challenges/".RoamChallenge::where('status', 'open')->sole()->id, [], $h[$who])->assertOk();
+        // another goal, another try: that is welcome …
+        for ($i = 0; $i < 3; $i++) {
+            $this->ask($code, $h[0], [$p[1]->id])->assertOk();
+            $takeBack(0);
+            $this->travel(1)->seconds();
+        }
+        // … a card on the other's screen every second, gone before there can be a no, is not
+        $this->ask($code, $h[0], [$p[1]->id])->assertStatus(409)->assertJsonPath('message', 'B には続けて申し込んでいます。あと27秒で申し込めます');
+        $this->ask($code, $h[0], [$p[2]->id, $p[1]->id])->assertStatus(409);
+        // nobody else has to wait for that, neither the others nor who was asked
+        $this->ask($code, $h[0], [$p[2]->id])->assertOk();
+        $takeBack(0);
+        $this->ask($code, $h[2], [$p[1]->id])->assertOk();
+        $takeBack(2);
+        $this->ask($code, $h[1], [$p[0]->id])->assertOk();
+        $takeBack(1);
+        $this->travel(27)->seconds();
+        $this->ask($code, $h[0], [$p[1]->id])->assertOk();
+    }
+
     public function test_a_request_runs_out_and_can_be_taken_back(): void
     {
         [$code, $p, $h] = $this->street('A', 'B', 'C');
@@ -805,11 +830,12 @@ class RoamTest extends TestCase
     public function test_what_is_over_does_not_make_every_request_slower(): void
     {
         [$code, $p, $h] = $this->street('A', 'B');
-        // somebody asks and takes it back, over and over
+        // somebody asks and takes it back, over and over (as often as they are let)
         for ($n = 0; $n < 30; $n++) {
             $this->ask($code, $h[0], [$p[1]->id])->assertOk();
             $this->deleteJson("/api/roam/{$code}/challenges/".RoamChallenge::max('id'), [], $h[0])->assertOk();
-            $this->travel(1)->seconds();
+            $this->travel(11)->seconds();
+            $this->postJson("/api/roam/{$code}/beat", [], $h[1])->assertOk();
         }
         $this->travel(60)->seconds();
         $read = 0;
