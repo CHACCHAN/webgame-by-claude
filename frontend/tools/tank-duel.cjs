@@ -115,25 +115,34 @@ if (!URL_ || /:8080\b/.test(URL_)) {
   // B drives off; A stays on the grid and turns its turret after it
   await a.waitForFunction(() => window.__game.remotes.standings()[0].s - window.__game.player.proj.s > 40, null, { timeout: 60000 });
   step = 'aim';
-  const laid = await a.evaluate(
-    ([peer, ms]) =>
+  // lays the sight on B as A's screen has it; `fire`: and fires in the frame in which the gun is on it (B drives on
+  // while a picture is taken: on a busy machine 20 m further, and the round went where it had been)
+  const lay = (ms, fire) => a.evaluate(
+    ([peer, ms, fire]) =>
       new Promise((done) => {
         const g = window.__game, c = g.gunnery.control, t0 = performance.now();
         const tick = () => {
           const eye = g.gunnery.eye, at = g.remotes.positionOf(peer);
-          const dx = at.x - eye.x, dy = at.y + 0.5 - eye.y, dz = at.z - eye.z;
+          const dx = at.x - eye.x, dy = at.y - eye.y, dz = at.z - eye.z; // (its body's middle: half a metre over it is the roof of a low car)
           const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
           const ey = wrap(Math.atan2(dx, dz) - c.world.yaw), ep = Math.atan2(dy, Math.hypot(dx, dz)) - c.world.pitch;
           g.input.touchGun.dx = (-ey * 0.5) / 0.005;
           g.input.touchGun.dy = (-ep * 0.5) / 0.005;
-          const on = Math.abs(ey) < 0.003 && Math.abs(ep) < 0.003 && c.off < 0.003 && c.lased;
-          if (on || performance.now() - t0 > ms) return done({ on, range: c.range, dist: Math.hypot(dx, dy, dz), turret: c.gun.yaw });
+          // (the laser ranges ten times a second, to B's tail, and B drives on: laid for the road behind B instead, a
+          // round passes beside it)
+          const far = Math.hypot(dx, dy, dz) - c.range;
+          const on = Math.abs(ey) < 0.003 && Math.abs(ep) < 0.003 && c.off < 0.003 && c.lased && far > -1 && far < 12;
+          if (on || performance.now() - t0 > ms) {
+            if (fire) g.input.touchGun.fire = true;
+            return done({ on, range: c.range, dist: Math.hypot(dx, dy, dz), turret: c.gun.yaw });
+          }
           requestAnimationFrame(tick);
         };
         tick();
       }),
-    [ids.peer, 10000],
+    [ids.peer, ms, fire],
   );
+  const laid = await lay(10000, false);
   want(laid.on, `A's sight is on B and the gun laid (range ${laid.range.toFixed(0)} m, B ${laid.dist.toFixed(0)} m away, turret ${((laid.turret * 180) / Math.PI).toFixed(1)}°)`);
   // B sees A's turret where A has it (the state packet's 20 bits)
   await b.waitForTimeout(400);
@@ -145,8 +154,8 @@ if (!URL_ || /:8080\b/.test(URL_)) {
   await shot(a, 'duel-a-aim');
   step = 'shot';
   const before = await b.evaluate(() => ({ s: window.__game.player.proj.s, v: window.__game.player.sim.speed }));
+  await lay(10000, true);
   const peerS0 = await a.evaluate(() => window.__game.remotes.standings()[0].s);
-  await a.evaluate(() => (window.__game.input.touchGun.fire = true));
   await a.waitForFunction(() => window.__guns.struck.length > 0, null, { timeout: 8000 }).catch(() => 0);
   await a.evaluate(() => (window.__game.input.touchGun.fire = false));
   await shot(a, 'duel-a-impact');

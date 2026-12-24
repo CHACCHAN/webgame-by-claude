@@ -82,6 +82,8 @@ test('menu navigation, settings persistence and controls screen', async ({ page 
   await expect(page.locator('.spec-table')).toContainText('最高出力');
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.cars .car-name')).toHaveText('SILVIA spec-R (S15)');
+  // (the car stands there a moment after its name: a view dragged before that is the title's, not the garage's)
+  await expect.poll(() => page.evaluate(() => { const g = (window as any).__game; return g.phase === 'garage' && g.garageCar?.spec.id; }), { timeout: 60_000 }).toBe('s15');
   await page.mouse.move(300, 300);
   await page.mouse.down();
   await page.mouse.move(380, 320, { steps: 5 });

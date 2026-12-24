@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, ivec2, length, mat4, max, min, mix, normalWorldGeometry, positionGeometry, positionView, positionWorld,
+  Fn, If, abs, atan, attribute, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, ivec2, mat4, max, min, mix, normalWorldGeometry, positionGeometry, positionWorld,
   screenCoordinate, select, sin, smoothstep, step,
   texture, textureLoad, uint, vec2, vec3, vec4,
 } from 'three/tsl';
@@ -24,6 +24,8 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 /** upright faces (`ground.ts`): a kerb's; a wall's beside a street, over water, beside a railway */
 const KERB_FACE = 16, WALL_FACE = 18, BANK_FACE = 19;
 
+/** how steep a yard may stand, as the height of its normal: from 23° on it is a bank with plants, from 41° one of stone */
+const BANK = { from: 0.92, stone: 0.755 };
 /** 0 … 1 from a cell of a grid (whole numbers, either sign); a `Fn`: its steps need a stack wherever it is used */
 const cellHash = Fn(([c, salt]: N[]) => {
   const h: N = uint(c.x.toInt()).mul(uint(0x9e3779b1)).bitXor(uint(c.y.toInt()).add(salt).mul(uint(0x85ebca6b))).toVar();
@@ -58,7 +60,7 @@ export function groundMaterial(detail: number, planted: boolean): MeshPhysicalNo
       const go = (q: N): N => vec2(q.x.mul(c).add(q.y.mul(s)), q.y.mul(c).sub(q.x.mul(s)));
       return (texture(t, go(p).add(off)) as N).grad(go(ddx), go(ddy));
     };
-    const slow: N = lay(macro, 61).toVar(), mid: N = lay(macro, 13, 0.6).toVar();
+    const slow: N = lay(macro, 61).toVar(), mid: N = lay(macro, 13, 0.6).toVar(), up: N = (normalWorldGeometry as N).toVar();
     const col: N = vec3(0.2, 0.2, 0.2).toVar(), rough: N = float(0.9).toVar(), slope: N = vec2(0, 0).toVar(), basin: N = float(0).toVar(), cover: N = float(1).toVar(), tops: N = float(0).toVar(), back: N = float(GROUND_BACK.asphalt).toVar(), metal: N = float(0).toVar();
 
     If(kind.equal(KIND.road).or(kind.equal(KIND.void)).or(kind.equal(KIND.tarred)), () => {
@@ -169,6 +171,26 @@ export function groundMaterial(detail: number, planted: boolean): MeshPhysicalNo
       back.assign(0.5);
     });
 
+    // ---- a yard that stands too steep to be one: a bank, for which the survey's outlines have no edge. It is planted,
+    // and from some 40° on faced with stone
+    If(up.y.lessThan(BANK.from + 0.02).and(mark.lessThan(0.5)).and(kind.equal(KIND.lot).or(kind.equal(KIND.tarred)).or(kind.equal(KIND.tiled)).or(kind.greaterThan(KIND.wood + 0.5).and(kind.lessThan(KIND.gravel + 0.5))).or(kind.equal(KIND.site)).or(kind.equal(KIND.earth))), () => {
+      // (the plants hang over the yard's edge as they grow, a shadow under them)
+      const bush: N = lay(macro, 2.3, 0.4).toVar(), leaf: N = lay(grass, 1.3, 0.8).rgb.toVar(), over: N = float(BANK.from).sub(up.y).add(bush.g.mul(0.6).add(mid.b.mul(0.4)).sub(0.5).mul(0.034)).add(leaf.g.sub(0.12).mul(0.03)).toVar();
+      const on: N = smoothstep(0, px.mul(0.06).add(0.0015), over).toVar(), under: N = smoothstep(-0.012, 0, over).mul(float(1).sub(on));
+      const clump: N = smoothstep(0.26, 0.66, bush.r.mul(0.5).add(lay(macro, 7.1, 1.9).g.mul(0.5))).toVar();
+      const plants: N = byNight(leaf.mul(clump.mul(0.5).add(0.36)).mul(mix(vec3(0.86, 0.9, 0.76), vec3(1.12, 0.98, 0.86), slow.g)));
+      // blocks laid on their corners along the bank: by the nearest of four ways it can run
+      const steps: N = floor(atan(up.z, up.x).div(Math.PI / 4).add(0.5)).mul(Math.PI / 4).toVar(), u: N = p.x.mul(sin(steps).negate()).add(p.y.mul(cos(steps))).toVar(), v: N = positionWorld.y.div(0.72).toVar();
+      const q: N = vec2(u.add(v), v.sub(u)).div(0.44).toVar(), e: N = min(min(fract(q.x), float(1).sub(fract(q.x))), min(fract(q.y), float(1).sub(fract(q.y)))).mul(0.31).toVar();
+      const seam: N = smoothstep(float(0.016).add(px.mul(0.7)), 0.008, e).mul(smoothstep(0.07, 0.02, px));
+      const stones: N = vec3(0.22, 0.216, 0.2).mul(cellRnd(floor(q), 3).mul(0.4).add(0.72)).mul(float(1).sub(seam.mul(0.6))).mul(lay(concrete, 1.7).r.mul(0.6).add(0.7)).mul(mix(vec3(1, 1, 1), vec3(0.62, 0.72, 0.5), smoothstep(0.45, 0.7, mid.b).mul(0.7)));
+      const faced: N = smoothstep(0, px.mul(0.06).add(0.004), over.sub(BANK.from - BANK.stone)).toVar();
+      col.assign(mix(col.mul(float(1).sub(under.mul(0.4))), mix(plants, stones, faced), on));
+      rough.assign(mix(rough, 0.95, on)), slope.assign(mix(slope, bush.rg.sub(0.5).mul(mix(float(1.1), float(0.1), faced)), on));
+      basin.mulAssign(float(1).sub(on)), tops.mulAssign(float(1).sub(on));
+      cover.assign(mix(cover, 0, on)), back.assign(mix(back, mix(float(GROUND_BACK.verge), float(0.5), faced), on));
+    });
+
     // ---- what is laid or painted on it
     const paintIt: N = float(0).toVar();
     If(mark.greaterThan(0.5), () => {
@@ -276,7 +298,10 @@ export function farGroundMaterial(): MeshStandardNodeMaterial {
   const is = (k: number): N => step(abs(kind.sub(k)), 0.5);
   const col: N = vec3(0.105, 0.105, 0.108).mul(is(KIND.road)).add(vec3(0.13, 0.13, 0.133).mul(is(KIND.tarred))).add(vec3(0.24, 0.235, 0.225).mul(is(KIND.pavement).add(is(KIND.island)).add(is(KIND.tiled)))).add(vec3(0.045, 0.062, 0.024).mul(is(KIND.green).add(is(KIND.wood))))
     .add(vec3(0.012, 0.02, 0.016).mul(is(KIND.water))).add(vec3(0.15, 0.115, 0.09).mul(is(KIND.ballast).add(is(KIND.gravel)).add(is(KIND.dirt)).add(is(KIND.site)).add(is(KIND.earth)))).add(vec3(0.17, 0.165, 0.155).mul(is(KIND.lot))).add(vec3(0.24, 0.235, 0.225).mul(is(KERB_FACE).add(is(KIND.wall)))).add(vec3(0.2, 0.197, 0.187).mul(step(WALL_FACE - 0.5, kind)));
-  const seen: N = col.mul(slow.r.mul(0.4).add(mid.g.mul(0.3)).add(0.62)).mul(float(1).sub((wetness as N).mul(0.35))), street: N = is(KIND.road).add(is(KIND.pavement)).add(is(KIND.island)).add(is(KERB_FACE)).add(is(KIND.lot).add(is(KIND.tarred)).add(is(KIND.tiled)).add(is(KIND.earth)).mul(0.35));
+  // (the banks of `groundMaterial`)
+  const yards: N = is(KIND.lot).add(is(KIND.tarred)).add(is(KIND.tiled)).add(is(KIND.earth)).add(is(KIND.dirt)).add(is(KIND.gravel)).add(is(KIND.site)), lean: N = (normalWorldGeometry as N).y;
+  const bank: N = smoothstep(BANK.from + 0.008, BANK.from - 0.008, lean).mul(yards), ground: N = mix(col, mix(vec3(0.045, 0.057, 0.026), vec3(0.17, 0.168, 0.15), smoothstep(BANK.stone + 0.02, BANK.stone - 0.02, lean)), bank);
+  const seen: N = ground.mul(slow.r.mul(0.4).add(mid.g.mul(0.3)).add(0.62)).mul(float(1).sub((wetness as N).mul(0.35))), street: N = is(KIND.road).add(is(KIND.pavement)).add(is(KIND.island)).add(is(KERB_FACE)).add(is(KIND.lot).add(is(KIND.tarred)).add(is(KIND.tiled)).add(is(KIND.earth)).mul(0.35).mul(float(1).sub(bank)));
   mat.colorNode = vec4(seen, 1);
   // (the lamp field does not reach this far: its streets' light by itself)
   mat.emissiveNode = seen.mul(street).mul(FACADE.street as N).mul(slow.g.mul(0.8).add(0.6));
@@ -294,6 +319,20 @@ export interface SolidOptions {
   /** hedges and climbers stand among the town's trees: by night they darken as those do */
   planted?: boolean;
 }
+/** a condenser's fan (`STUFF.fan`) at the place (0 … 1, 0 … 1) of its square: the dark mouth, three blades, the rings of wire before it, its rim */
+const fanFace = Fn(([at, px]: N[]) => {
+  const p: N = at.mul(2).sub(1).toVar(), r: N = p.length().toVar(), a: N = atan(p.y, p.x).toVar(), w: N = px.mul(2).toVar();
+  const ivory: N = vec3(0.686, 0.665, 0.578);
+  const blade: N = smoothstep(-0.25, 0.35, sin(a.mul(3).add(r.mul(2.6)))).mul(smoothstep(0.98, 0.86, r)), hub: N = smoothstep(w, w.negate(), r.sub(0.2));
+  const deep: N = mix(vec3(0.012, 0.013, 0.014), vec3(0.055, 0.058, 0.06), blade).toVar();
+  deep.assign(mix(deep, vec3(0.075, 0.078, 0.08), hub));
+  // (wires of 3 mm, 17 mm apart; where they are thinner than a pixel, their share of it)
+  const line = (off: N, half: number): N => clamp(float(half).sub(off).div(w).add(0.5), 0, 1);
+  const rings: N = line(abs(fract(r.mul(14)).sub(0.5)).div(14), 0.0065), stays: N = line(abs(sin(a.mul(4))).div(4).mul(r), 0.008);
+  const wires: N = mix(max(rings, stays), float(0.2), smoothstep(0.03, 0.08, w)).mul(step(0.12, r));
+  const rim: N = smoothstep(w.negate(), w, r.sub(0.94)), edge: N = smoothstep(0.05, 0.01, abs(r.sub(0.95))).mul(0.35);
+  return mix(mix(deep, ivory.mul(0.72), wires), ivory.mul(float(1).sub(edge)), rim);
+});
 /** solid parts: roofs, balconies, plant, poles …: a colour each and what they are made of (`STUFF`) */
 export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.8 }), near = !!close, signals = close?.signals;
@@ -302,8 +341,9 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
   mat.userData.lampGlint = LAMP_GLINT;
   if (!near) mat.positionNode = farMask();
   // (`Solids`: the colour's square root; or a signal's numbers)
-  const look: N = attribute('look', 'vec4'), stuff: N = floor(look.w.mul(255).add(0.5)), paint: N = look.xyz.mul(look.xyz), g: N = normalWorldGeometry, P: N = positionWorld;
+  const look: N = attribute('look', 'vec4'), stuff: N = floor(look.w.mul(255).add(0.5)), g: N = normalWorldGeometry, P: N = positionWorld;
   const is = (k: number): N => step(abs(stuff.sub(k)), 0.5);
+  const paint: N = mix(look.xyz.mul(look.xyz), close ? fanFace(look.xy, max(fwidth(look.x), fwidth(look.y))) : vec3(0.2, 0.2, 0.19), is(STUFF.fan));
   const flat: N = step(0.6, abs(g.y));
   // places on the face in metres: along and up a wall, x and z on a roof
   const q: N = mix(vec2(P.x.mul(g.z).sub(P.z.mul(g.x)), P.y), P.xz, flat);
@@ -312,7 +352,7 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
   let col: N = paint.mul(slow.r.mul(0.36).add(0.8));
   // (how much smoother the rain makes it: what lies flat holds the water)
   let soaks: N = flat.mul(0.35).add(0.15);
-  let rough: N = float(0.88).sub(is(STUFF.metal).mul(0.4)).sub(is(STUFF.glass).mul(0.76)).sub(is(STUFF.tile).mul(0.3)).sub(is(STUFF.roofTile).mul(0.25)).sub(is(STUFF.paint).mul(0.42));
+  let rough: N = float(0.88).sub(is(STUFF.metal).mul(0.4)).sub(is(STUFF.glass).mul(0.76)).sub(is(STUFF.tile).mul(0.3)).sub(is(STUFF.roofTile).mul(0.25)).sub(is(STUFF.paint).add(is(STUFF.fan)).mul(0.42));
   if (close) {
     const c: N = texture(layerTexture('concrete_c'), q.div(2.2)).r, px: N = max(fwidth(q.x), fwidth(q.y));
     col = col.mul(mix(float(1), c.mul(0.7).add(0.62), is(STUFF.concrete).add(is(STUFF.plaster)).add(is(STUFF.membrane))));
@@ -344,10 +384,8 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
       const wire = 0.0016, mesh: N = vec2(q.x.add(q.y), q.x.sub(q.y)).div(0.0707), off: N = abs(fract(mesh).sub(0.5)), way: N = float(0.5).sub(max(off.x, off.y)).mul(0.05);
       const grain: N = fract((fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))) as N).mul(52.9829189));
       const netted: N = step(way, max(px.mul(0.5), wire)).mul(step(grain.mul(px.mul(0.5)), wire));
-      // a wire just before the lens was a black bar across the picture (the camera of a tank or a train rides that high)
-      const clear: N = max(float(1).sub(is(STUFF.wire)), step(grain, smoothstep(2.5, 7, length(positionView))));
       // (sums, not a select: what is first read inside one of its branches is nothing in the rest of the shader)
-      mat.maskNode = mix(max(step(sprig, 0.5), step(0.5, leaf.a)), netted, is(STUFF.net)).mul(clear).greaterThan(0.5);
+      mat.maskNode = mix(max(step(sprig, 0.5), step(0.5, leaf.a)), netted, is(STUFF.net)).greaterThan(0.5);
     }
   }
   mat.colorNode = vec4(col.mul(float(1).sub((wetness as N).mul(0.25))), 1);

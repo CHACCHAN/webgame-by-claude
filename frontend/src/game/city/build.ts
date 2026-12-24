@@ -8,7 +8,7 @@ import { lampDepths, lampSights, tileLight, type TileLight } from './light';
 import { KERB, RAISE, groundMesh, overCells, standing, tileOf, triangulate, upAt, type GroundMesh, type GroundOptions, type Mesh2, type Relief } from './ground';
 import { Walls, addBuilding, type HouseOut } from './houses';
 import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
-import { Solids, hash, small, type Buffers } from './mesh';
+import { Solids, Wires, hash, small, type Buffers } from './mesh';
 import { azaleas, beds, treeRows, treesOf, STREET_TREES, type Tree } from './planting';
 import type { Boards } from './signs';
 import { addRun, addThing, type StreetOut } from './street';
@@ -34,9 +34,10 @@ export interface NearTile {
   floors: FloorCells[];
   /** which quarter each piece of `QUARTERS` × `QUARTERS` belongs to: that of the house nearest to it (index into the city's names, 0: no house) */
   towns: Uint16Array;
-  /** lamps, poles, signals …; what only matters close by: guard pipes, hedges, wires */
+  /** lamps, poles, signals …; what only matters close by: guard pipes, hedges; the lines from pole to pole */
   tall: Buffers;
   little: Buffers;
+  wires: Buffers;
   /** lamps, LAMP numbers each (`street.ts`); x, z, radius, height of what stops a vehicle, and how high its foot is (m) */
   lamps: Float32Array;
   posts: Float32Array;
@@ -88,7 +89,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     // (beside a step the lattice is a slope: there the cell's middle says how high it is)
     return ((kinds[q] & STEPS ? h.at((i + 0.5) * cell, (j + 0.5) * cell) : h.at(X, Z)) + raise[q]) / 100;
   };
-  const things: number[] = [], walls = new Walls(), street: StreetOut = { tall: new Solids(), low: new Solids(), faces: walls, boards, lamps: [], posts: [], planted };
+  const things: number[] = [], walls = new Walls(), street: StreetOut = { tall: new Solids(), low: new Solids(), wires: new Wires(), faces: walls, boards, lamps: [], posts: [], planted };
   const feet: number[] = [], put = (y: (x: number, z: number) => number) => {
     for (let i = feet.length; i < street.posts.length / 4; i++) feet.push(y(street.posts[4 * i], street.posts[4 * i + 1]));
   };
@@ -126,7 +127,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   return {
     light: tileLight(sheet, k, h, out.glows, lit.tops, lit.key), sights: lampSights(sheet, k, h, lit.tops, street.lamps), depths: lit.depths ? lampDepths(sheet, k, street.lamps) : null,
     ground: ground.buffers, floors: floors.map((f) => f.cells),
-    walls: out.walls.buffers(), solids: out.solids.buffers(), stops: Float32Array.from(out.stops), kinds, raise, towns: quartersOf(tile), tall: street.tall.buffers(), little: street.low.buffers(), lamps: Float32Array.from(street.lamps), posts: Float32Array.from(street.posts), feet: Float32Array.from(feet), things: Float32Array.from(things), solid: ground.solid, points: ground.points, low, high,
+    walls: out.walls.buffers(), solids: out.solids.buffers(), stops: Float32Array.from(out.stops), kinds, raise, towns: quartersOf(tile), tall: street.tall.buffers(), little: street.low.buffers(), wires: street.wires.buffers(), lamps: Float32Array.from(street.lamps), posts: Float32Array.from(street.posts), feet: Float32Array.from(feet), things: Float32Array.from(things), solid: ground.solid, points: ground.points, low, high,
   };
 }
 

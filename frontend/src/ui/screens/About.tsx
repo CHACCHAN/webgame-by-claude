@@ -141,9 +141,9 @@ function GameSection() {
       </ol>
       <Heading jp="コース" en="COURSES" />
       <ul className="ab-courses">
-        {COURSE_ORDER.map((id) => (
+        {[...COURSE_ORDER, 'shinjuku' as const].map((id) => (
           <li key={id} className="ab-course" style={{ '--art': `url(${COURSES[id].art})` } as CSSProperties}>
-            <small>{COURSES[id].nameEn}</small>
+            <small>{id === 'shinjuku' ? 'FREE ROAM' : COURSES[id].nameEn}</small>
             <b>{COURSES[id].name}</b>
             <span>{COURSES[id].tagline}</span>
           </li>

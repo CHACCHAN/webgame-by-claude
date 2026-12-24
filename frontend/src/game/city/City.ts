@@ -10,13 +10,15 @@ import { FIELD_LAMPS, TOWN_LAMPS } from '../render/lampField';
 import { probing, reflects } from '../render/reflectionProbe';
 import { vegetationFrame, type VegetationQuality } from '../render/vegetation';
 import { volume } from '../render/volumetricLights';
+import { wireMaterial } from '../render/wireMaterial';
 import { CityLight } from './CityLight';
 import { CityPhysics } from './CityPhysics';
-import { CityStream, type Reach } from './CityStream';
+import { CityStream, LOW, type Reach } from './CityStream';
 import { FACADE, facadeMaterial } from './facade';
 import { FarView, decodeFar, farHeight, type FarField } from './far';
 import { decodeRoads, type CityIndex, type Roads } from './format';
-import { CityLamps } from './lamps';
+import { A_FRAME, CityLamps } from './lamps';
+import { WIRE } from './mesh';
 import { cityPictures, type CityPictures } from './pictures';
 import { SignalLamps } from './SignalLamps';
 import { farGroundMaterial, groundMaterial, solidMaterial } from './surfaces';
@@ -107,6 +109,7 @@ export class City {
     const M = {
       ground: groundMaterial(detail, planted), walls: facadeMaterial({ near: true, ...files.pictures }), solids: solidMaterial({ leaves, planted }),
       street: solidMaterial({ leaves, planted, signals: this.signals.texture }), low: solidMaterial({ leaves, planted, signals: this.signals.texture, cut: true }),
+      wires: wireMaterial({ unit: WIRE, near: [2.5, 7], far: [LOW * 0.75, LOW] }),
       farGround: farGroundMaterial(), farWalls: facadeMaterial({ near: false }), farSolids: solidMaterial(),
     };
     this.materials = Object.values(M);
@@ -176,15 +179,19 @@ export class City {
     this.settle(eye);
   }
 
-  private settle(eye: THREE.Vector3) {
+  /** `lamps`: how many of them may be looked at in this frame (none said: all) */
+  private settle(eye: THREE.Vector3, lamps?: number) {
     this.far.hide(this.stream.far.values());
     this.light.update(eye, this.stream.near.values());
-    if (this.lamps.update(eye, this.lights.lamps)) this.scenery.lamps = volume.lamps = this.lamps.list as SceneryResult['lamps'];
+    if (this.lamps.update(eye, this.lights.lamps, lamps)) this.scenery.lamps = volume.lamps = this.lamps.list as SceneryResult['lamps'];
+  }
+  /** shows, while a loading screen's compile looks, what may only turn up on the way */
+  holdParts(on: boolean) {
+    this.stream.sample.visible = on;
   }
   /** the light texture may hold something else's lamps: all of them again */
   relight() {
     this.lamps.reset();
-    this.lamps.changed();
   }
 
   /** Per frame. The tiles gather round a point ahead of the eye, the way it is going. */
@@ -202,7 +209,7 @@ export class City {
     const now = this.clock() / 1000;
     this.signals.update(now);
     this.visions.update(now);
-    this.settle(eye);
+    this.settle(eye, A_FRAME);
     this.life.update(time, eye, camera);
     if (this.trees) {
       vegetationFrame(time, eye);

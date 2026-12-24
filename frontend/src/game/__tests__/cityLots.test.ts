@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { apart } from '../../../tools/city/tiles';
 import { PLOT, plotOf, plots, type Plot } from '../../../tools/city/parcels';
 import { KIND, PER, POINTS, USE, isLot, type Building, type Sheet } from '../city/format';
+import { FRONT } from '../city/fronts';
 import { Heights, triangulate } from '../city/ground';
 import { addBuilding, wallTops, type HouseOut, Walls } from '../city/houses';
 import { Solids } from '../city/mesh';
@@ -90,6 +91,35 @@ describe('a building whose surveyed roof lies under its own height', () => {
       }
     }
     expect(hung).toBeGreaterThan(200);
+  });
+});
+
+describe('the signs on a front', () => {
+  /** the boards of a building that look along x or z: which way, how far out, from … to along it, from … to in height (m) */
+  const boards = ({ walls }: HouseOut) => {
+    const { position: { array: P }, normal: { array: N }, face: { array: F } } = walls.buffers().attributes, list: { way: string; out: number; a: [number, number]; y: [number, number] }[] = [];
+    for (let i = 0; 3 * i < P.length; i += 4) {
+      if (F[4 * i] !== FRONT.board) continue;
+      const nx = N[4 * i], nz = N[4 * i + 2], c = nx ? 2 : 0, p = P[3 * i + c], q = P[3 * i + 3 + c];
+      list.push({ way: `${nx},${nz}`, out: (P[3 * i + 2 - c] * (nx || nz)) / 127, a: [Math.min(p, q), Math.max(p, q)], y: [P[3 * i + 1], P[3 * i + 7]] });
+    }
+    return list;
+  };
+  it('hang clear of one another: none before a second one', () => {
+    const wall = { gap: 7, street: 5, set: 0 }, sheet = { y: new Int16Array(POINTS * POINTS), tiles: [] } as unknown as Sheet;
+    let all = 0;
+    for (let k = 0; k < 120; k++) {
+      const out: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() }, o = 1000 * k, w = 800 + 75 * (k % 13), storeys = 2 + (k % 8);
+      addBuilding(out, { ring: [0, 0, w, 0, w, 1200, 0, 1200].map((v) => v + o), base: 0, height: 36 * storeys, storeys, use: [USE.shop, USE.mixed, USE.office][k % 3], build: 2, town: 0, walls: [wall, wall, wall, wall], roofs: [] }, new Heights(sheet, 0, 0), 0.9, { kind: () => KIND.pavement, y: () => 0 });
+      const list = boards(out);
+      all += list.length;
+      for (const [i, p] of list.entries()) for (const q of list.slice(i + 1)) {
+        const wide = Math.min(p.a[1], q.a[1]) - Math.max(p.a[0], q.a[0]), high = Math.min(p.y[1], q.y[1]) - Math.max(p.y[0], q.y[0]);
+        // (the first long sign hung before the shops' own)
+        if (p.way === q.way && Math.abs(p.out - q.out) < 0.6) expect(Math.min(wide, high), `house ${k} at ${p.y[0].toFixed(1)} m and ${q.y[0].toFixed(1)} m`).toBeLessThan(0.02);
+      }
+    }
+    expect(all).toBeGreaterThan(2000);
   });
 });
 
