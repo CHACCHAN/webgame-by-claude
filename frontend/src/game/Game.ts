@@ -2085,6 +2085,7 @@ export class Game {
     this.updateVisuals(dt);
     this.env.update(this.time, this.camera.position, this.camera.getWorldDirection(_f));
     lampsAround(this.camera.position);
+    this.player?.visual.bare(this.camera.position);
     this.rain.update(this.time, this.camera.position, _f);
     this.scenery.update(this.time, this.camera.position, this.camera);
     if (this.city) this.renderer.toneMappingExposure = this.env.preset.exposure * this.city.adapt(this.camera, dt);

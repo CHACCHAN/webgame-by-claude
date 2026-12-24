@@ -223,6 +223,7 @@ def build(bike, only=None, cache=None, shade=True):
     known = {**CC.SWATCHES, **NK.LOOKS, **LOOKS, **bike.looks}
     nodes = nodes_of(bike)
     nodes['rider'] = node('rider', nodes['body'])
+    nodes['head'] = node('head', nodes['rider'])                               # (the helmet: not drawn for the rider's own eyes)
     F = bike.front
     for it in soup.items:
         if it['node'] == 'steer':

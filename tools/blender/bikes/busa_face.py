@@ -501,8 +501,8 @@ def screws(soup):
     for body, p in ((B.TAIL, (0.209, 0.798, -0.595)), (B.TAIL, (0.2130, 0.6050, -0.3300))):
         screw(soup, body, _onto(body, p), 0.0065, 0.0030, mat='bolt')
     n0 = len(soup.items)
-    screw(soup, B.GUARD, _onto(B.GUARD, (0.152, 0.469, 0.734)), 0.0068, 0.0030, mat='bolt')
-    screw(soup, B.GUARD, _onto(B.GUARD, (0.140, 0.352, 0.770)), 0.0060, 0.0028, mat='bolt')
+    screw(soup, B.FLAP, _onto(B.FLAP, (0.154, 0.472, 0.7324)), 0.0068, 0.0030, mat='bolt')
+    screw(soup, B.FLAP, _onto(B.FLAP, (0.1254, 0.3455, 0.7766)), 0.0060, 0.0028, mat='bolt')
     for i in soup.items[n0:]:
         i['node'] = 'steer'
 

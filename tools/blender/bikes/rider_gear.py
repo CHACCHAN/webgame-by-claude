@@ -183,7 +183,7 @@ def helmet(soup, fig):
 
     def add(mat, p, both=False, uv=None, group='helmet'):
         for q in [p] + ([(p[0] * (-1, 1, 1), p[1] * (-1, 1, 1), p[2][:, ::-1])] if both else []):
-            soup.items.append(dict(mat=mat, node='rider', group=group, P=at + q[0] @ M, N=q[1] @ M, T=q[2], uv=None if uv is None else uv(q[0])))
+            soup.items.append(dict(mat=mat, node='head', group=group, P=at + q[0] @ M, N=q[1] @ M, T=q[2], uv=None if uv is None else uv(q[0])))
 
     p = c.skin(helmet_body, (-0.150, -0.150, -0.215), (0.150, 0.150, 0.185), 0.0046)
     for mat, q in c.parted(p, ('gone', port), ('helmet_dark', lambda q: np.maximum(q[:, 1] - rim_of(q[:, 2]) - 0.0050, shell(q) + 0.0010)), ('rider_helmet', None)):

@@ -322,24 +322,30 @@ class UpGlobe:
 
 
 def guard(soup):
-    """the front mudguard (in the steered frame: the caller turns it with the fork)"""
+    """the front mudguard (in the steered frame: the caller turns it with the fork): a hood that ends in a fold, the plate under it"""
     b, form = B.GUARD, B.GUARD_F
     chart = Ringed(form)
-    low = pk.on(b, np.array(B.GUARD_LOW), 'x', 1, step=0.003, far=0.25, near=-0.01)
-    print('PART guard: points of the lower edge off the skin', int(np.isnan(low).any(1).sum()), 'of', len(low))
-    low = low[~np.isnan(low).any(1)]
-    tip = low[0]
-    at = lambda t, s: b.shoot(*chart.rays(np.array([[t * chart.a, s * chart.b]])), 0.0, 0.3)[0]
-    # behind the fork it is a narrow roof over the tyre
-    back = [low[-1]]
-    t0 = math.atan2(low[-1][1] - form.axle[0], low[-1][2] - form.axle[1])
-    for t, s in zip(np.linspace(t0 + 0.05, B.GUARD_END, 14), np.linspace(0.62, 0.80, 14)):
-        back.append(at(t, s))
-    end = [at(B.GUARD_END + 0.02 * (1 - math.cos(a)), 0.80 + (math.pi / 2 - 0.80) * a / (math.pi / 2)) for a in np.linspace(0.1, math.pi / 2, 12)]
-    t1 = math.atan2(tip[1] - form.axle[0], tip[2] - form.axle[1])
-    s1 = float(chart.uv(tip[None])[0, 1] / chart.b)
-    front = [at(t1 - 0.02 * math.sin((s - s1) / (math.pi / 2 - s1) * math.pi / 2), s) for s in np.linspace(math.pi / 2, s1 + 0.05, 14)] + [tip]
-    mid = np.array([at(t, math.pi / 2) for t in np.linspace(B.GUARD_END + 0.02, t1 - 0.02, 60)])
-    loop = sk.chain((np.array(front), B.ROLL), (low, B.ROLL), (np.array(back), B.ROLL), (np.array(end), B.ROLL), (mid, CUT))
-    p = pk.panel(b, chart, loop, h=0.045, tol=0.0005, bend=1.6, lmax=0.03)
+
+    def on(P, step):
+        """a line in space moved onto the hood along its sections"""
+        s, t, _ = form.at(sk.through(np.asarray(P, float), step=step))
+        return form.point(s, t)
+
+    at = lambda s, t: form.point(np.array([float(s)]), np.array([float(t)]))[0]
+    lip, fold = on(B.GUARD_LIP[::-1], 0.004), on(B.GUARD_FOLD[::-1], 0.006)
+    # up along the leg's front, past it a narrow roof over the tyre
+    way = sk.through(np.array([(107.5, 0.10), (108.5, 0.30), (110.0, 0.52), (112.5, 0.72), (116.0, 0.86), (120.0, 0.93), (124.5, 0.95)]) * (math.pi / 180, 1), n=24)
+    back = np.array([fold[-1]] + [at(s, t) for t, s in way])
+    end = np.array([at(0.95 + (math.pi / 2 - 0.95) * math.sin(a), B.GUARD_END + 0.02 * (1 - math.cos(a))) for a in np.linspace(0.1, math.pi / 2, 12)])
+    t1 = form.at(lip[0])[1]
+    mid = np.array([at(math.pi / 2, t) for t in np.linspace(B.GUARD_END + 0.02, t1, 60)]) * (0, 1, 1)
+    end[-1], lip[0] = mid[0], mid[-1]
+    loop = sk.chain((lip, B.ROLL), (fold, B.HEM), (back, B.ROLL), (end, B.ROLL), (mid, CUT))
+    p = pk.panel(b, chart, loop, h=0.045, tol=0.0004, bend=1.6, lmax=0.03)
     soup.add('paint', p, both=True, group='guard', node='steer')
+    # the plate runs on 7 mm under the hood
+    line = lambda q, step: pk.on(B.FLAP, np.array(q), 'x', 1, step=step, far=0.30, near=-0.01)
+    low, top = line(B.FLAP_LOW, 0.004), line([(0.689, 0.480)] + [(z, y + 0.007) for _, y, z in B.GUARD_FOLD[1:-1]] + [(1.0125, 0.4330)], 0.012)
+    q = pk.panel(B.FLAP, sk.Flat('x', 1), [(low, B.ROLL), (top, CUT)], h=0.05, tol=0.0004, bend=1.6, lmax=0.04)
+    soup.add('paint', q, both=True, group='guard', node='steer')
+    print('PART guard', len(p.T), '+', len(q.T), 'triangles')

@@ -745,6 +745,11 @@ export class CarVisual implements ShadeBody, MotionBody {
     return this.rig.bike?.lean ?? 0;
   }
 
+  /** what is not drawn for an eye inside the vehicle: a rider's own helmet */
+  bare(eye: THREE.Vector3) {
+    this.rig.bike?.bare(eye);
+  }
+
   /** how far a creature's wings are out (0…1; 0 for anything else): its sound flutters with them */
   get flight() {
     return this.rig.creature?.flight ?? 0;

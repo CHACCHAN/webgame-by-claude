@@ -21,6 +21,7 @@ from panelkit import CUT, Edge, raw
 HERE = os.path.dirname(os.path.abspath(__file__))
 FORMS = sn.load(os.path.join(HERE, 'fitdata', 'hayabusa', 'skins.json'), sk.curve)
 ROLL = raw(0.0028, 0.011)          # a moulding's edge that shows: rolled over, then a flange
+HEM = raw(0.0010, 0.0045, flat=True)   # a fold that ends over the next part
 THIN = raw(0.0016, 0.006, flat=True)
 JOINT = Edge(gap=0.0011, depth=0.004)       # a bike's shut lines are finer than a car's
 
@@ -262,21 +263,25 @@ def lamp_edge(n=60):
 
 SLOT = [(0.752, -0.655), (0.744, -0.628), (0.730, -0.595), (0.716, -0.560), (0.704, -0.532), (0.694, -0.516), (0.684, -0.528), (0.676, -0.560), (0.6745, -0.600), (0.680, -0.632), (0.697, -0.656), (0.720, -0.674), (0.742, -0.679), (0.754, -0.670)]      # (y, z)
 
-GUARD_TIP, GUARD_END = math.radians(22.0), math.radians(127.0)
+GUARD_END = math.radians(127.0)
+GUARD = sk.Body(GUARD_F)
+# the fold the mudguard's hood ends in, above the plates on the fork legs, from behind the leg to the corner of the front lip
+# (x, y, z; three photographs, two pairs of rays agree within 3 mm), and the lip across the tyre
+GUARD_FOLD = [(.1580, .4760, .692), (.1565, .4890, .705), (.1545, .4925, .720), (.1510, .4940, .740), (.1435, .4932, .760), (.1372, .4912, .777), (.1305, .4886, .795), (.1240, .4860, .813), (.1180, .4832, .831), (.1125, .4795, .8485),
+              (.1077, .4750, .866), (.1033, .4705, .884), (.0982, .4656, .901), (.0921, .4598, .919), (.0853, .4542, .9365), (.0782, .4486, .954), (.0712, .4425, .971), (.0643, .4364, .988), (.0595, .4312, 1.000)]
+GUARD_LIP = [(.0595, .4312, 1.0000), (.0560, .4300, 1.0100), (.0490, .4283, 1.0215), (.0400, .4265, 1.0315), (.0290, .4250, 1.0390), (.0150, .4240, 1.0440), (0.0, .4235, 1.0455)]
 
 
-def guard_shape(x, y, z):
-    f = GUARD_F(x, y, z)
-    h, l = y - GUARD_F.axle[0], z - GUARD_F.axle[1]
-    q = np.hypot(h, l) - GUARD_F.core
-    s, t = np.arctan2(q, x), np.arctan2(h, l)
-    # the fold along its shoulder, hollow under it; ahead of the fork only
-    k = sk.bump(0.35, 0.60, 1.50, 1.90, t)
-    c = 0.62 - 0.10 * (t - 1.0)
-    return f + 0.0045 * k * np.exp(-((s - c + 0.20) / 0.13) ** 2) - 0.0016 * k * np.exp(-((s - c - 0.04) / 0.05) ** 2)
+_FOLD = [sk.Curve(np.array(GUARD_FOLD)[:, [2, k]]) for k in (0, 1)]
 
 
-GUARD = sk.Body(guard_shape)
-GUARD_LOW = [(1.0455, 0.4235), (1.030, 0.4265), (1.000, 0.431), (0.950, 0.438), (0.900, 0.449), (0.865, 0.458), (0.838, 0.462), (0.815, 0.455), (0.798, 0.436), (0.789, 0.408), (0.785, 0.380), (0.781, 0.354), (0.770, 0.336), (0.752, 0.328), (0.736, 0.333),
-             (0.726, 0.352), (0.716, 0.385), (0.705, 0.425), (0.692, 0.470), (0.678, 0.515), (0.664, 0.553)]                                              # (z, y), steered
+def flap(x, y, z):
+    """the plate under the fold, bolted to the fork leg's lower end: flat from the fold down, 3 mm behind the hood's edge"""
+    w = np.clip(z, 0.692, 1.0)
+    return x - (_FOLD[0](w) - 0.0030 + 0.085 * np.minimum(y - _FOLD[1](w), 0) - 0.30 * (z - w))
+
+
+FLAP = sk.Body(flap)
+FLAP_LOW = [(1.0120, .4312), (1.0020, .4280), (.988, .4265), (.965, .4275), (.944, .4272), (.920, .4258), (.896, .4243), (.874, .4230), (.858, .4185), (.846, .4120), (.835, .4025), (.827, .3920), (.820, .3790), (.813, .3640), (.806, .3480), (.799, .3330), (.791, .3210),
+            (.779, .3135), (.765, .3105), (.752, .3135), (.742, .3230), (.732, .3460), (.723, .3720), (.715, .3980), (.708, .4240), (.700, .4500), (.692, .4740)]      # (z, y), steered
 SCREEN = sk.Body(SCREEN_F)
