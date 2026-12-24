@@ -131,8 +131,8 @@ function hear(e: RoamEvent) {
       said.delete(e.member.id);
       return tell('news', 'が街を出ました', { name: e.member.name, slot: e.member.slot });
     case 'asked':
-      // (in the garage nobody answers: the seat takes no requests then, and one that was on its way is declined)
-      if (useApp.getState().screen !== 'roam') return void roam.answer(false);
+      // (in the garage and over a photograph nobody answers: the seat takes no requests then, and one that was on its way is declined)
+      if (useApp.getState().screen !== 'roam' || useRoamUi.getState().panel === 'photo') return void roam.answer(false);
       flashed(e.challenge);
       return void audio?.chime([784, 1047, 1319]);
     case 'answered':

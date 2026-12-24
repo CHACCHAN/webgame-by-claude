@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RoamBattle } from '../../../api/roam';
+import type { RoamBattle, RoamChallenge } from '../../../api/roam';
 import type { Game } from '../../../game/Game';
 import type { RoamEvent, RoamView } from '../../../game/roam/RoamSession';
 
@@ -134,6 +134,20 @@ describe('a battle that begins', () => {
     expect(screen()).toBe('roam');
     expect(at.log).toEqual(['update {"accepts":false}', 'update {"car_id":"r34","color":null,"accepts":true}', 'drives r34']);
     expect(useApp.getState().carId).toBe('r34');
+  });
+});
+
+describe('a request that was on its way', () => {
+  it('is declined where nobody can see it: in the garage, and over a photograph', async () => {
+    const asked = () => at.hear({ type: 'asked', challenge: { id: 7, from: 2, to: [{ id: 1, accept: null }], status: 'open' } as RoamChallenge });
+    useApp.getState().go('roamCar');
+    asked();
+    useApp.getState().go('roam');
+    asked();
+    expect(at.log).toEqual(['answer false']);
+    useRoamUi.setState({ panel: 'photo' });
+    asked();
+    expect(at.log).toEqual(['answer false', 'answer false']);
   });
 });
 
