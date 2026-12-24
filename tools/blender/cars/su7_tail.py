@@ -74,7 +74,6 @@ def tail_lamp(soup, L):
     q = pk.snap(deep, rows.reshape(-1, 3), n=6).reshape(rows.shape)
     q[:, 0, 0] = 0.0
     put(soup, 'u_seal', fk.facing(pk.loft(q[:, :-2], False, deg=60), (0.2, 0.1, -1)), 'tail')
-    K.box(soup, 'u_seal', (0.6260, 0.9280, -2.3250), (0.0360, 0.0560, 0.0300), 0.004, group='tail')          # (behind the corner where flap, field, lamp and wing meet)
     # the glossy strip along its foot
     a = sk.resample(L['lamp_low'], 0.012)
     a[0, 0] = 0.0
@@ -201,6 +200,47 @@ def marks(soup, L):
     put(soup, 'badge_red', fk.letters('Max', 0.0230, at(0.0330), -0.001, 0.0022, spacing=1.04), 'badge', both=False)
 
 
+STROKES = {                                                                # own strokes, one height for every letter: (advance, lines)
+    'x': (0.75, [[(0.0, -0.5), (0.66, 0.5)], [(0.0, 0.5), (0.66, -0.5)]]),
+    'i': (0.30, [[(0.05, -0.5), (0.05, 0.5)]]),
+    'a': (0.88, ['o', [(0.68, -0.5), (0.68, 0.5)]]),
+    'o': (0.85, ['o']),
+    'm': (1.20, [[(0.0, -0.5), (0.0, 0.28), (0.07, 0.43), (0.20, 0.5), (0.84, 0.5), (0.97, 0.43), (1.04, 0.28), (1.04, -0.5)], [(0.52, 0.5), (0.52, -0.5)]]),
+}
+
+
+def lettering(soup, L):
+    """the maker's name across the field under the tail's edge: raised strokes, 34 mm high, spaced wide"""
+    from su7_panels import tail_sheet
+    W, h, y0, gap, half = tail_sheet(L, 'boot'), 0.0340, 0.8960, 1.05, 0.0030
+    ring_ = [(0.34 + 0.34 * np.cos(t), 0.5 * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 25)]
+    word = 'xiaomi'
+    u = -0.5 * h * (sum(STROKES[c][0] + gap for c in word) - gap)
+    for c in word:
+        for line in STROKES[c][1]:
+            closed = line == 'o'
+            q = np.array(ring_ if closed else line, float) * h * (1 - 2 * half / h if closed else 1.0)
+            if closed:
+                q = q[:-1]
+            q += [u + (half if closed else 0.0), 0.0]
+            d = np.roll(q, -1, 0) - q if closed else np.vstack([np.diff(q, axis=0), q[-1:] - q[-2:-1]])
+            d /= np.linalg.norm(d, axis=1)[:, None]
+            e = np.roll(d, 1, 0) if closed else np.vstack([d[:1], d[:-1]])
+            t = d + e
+            t /= np.linalg.norm(t, axis=1)[:, None]
+            n = np.stack([-t[:, 1], t[:, 0]], 1) * (half / np.maximum(0.6, (t * d).sum(1)))[:, None]
+            rows = []
+            for side_, up in ((1, -0.0010), (1, 0.0016), (0.72, 0.0022), (-0.72, 0.0022), (-1, 0.0016), (-1, -0.0010)):
+                v = q + n * side_
+                P = W.seen(-v[:, 0], y0 + v[:, 1], 'z', -1, far=2.9)
+                rows.append(P + W.normal(P) * up)
+            rows = np.array(rows)
+            if closed:
+                rows = np.concatenate([rows, rows[:, :1]], 1)
+            put(soup, 'chrome', fk.calm(fk.facing(pk.loft(rows, False, deg=50), (0, 0.1, -1)), W), 'badge', both=False)
+        u += (STROKES[c][0] + gap) * h
+
+
 def sensors(soup, L):
     for x, y in ((0.2600, 0.6000), (0.6450, 0.6050)):
         q, *_ = fk.disc(B, F.behind([(x, y)])[0], 0.0095, 26)
@@ -208,4 +248,4 @@ def sensors(soup, L):
         put(soup, 'paint', part, 'bumper', uv=uv)
 
 
-PARTS = {f.__name__: f for f in (tail_lamp, valance, lip, outlet, sensors, marks)}
+PARTS = {f.__name__: f for f in (tail_lamp, valance, lip, outlet, sensors, lettering, marks)}

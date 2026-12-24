@@ -174,7 +174,7 @@ def mouth(soup, L):
         g = flush.seen(x, np.full(12, y), 'z', 1, far=2.9) - [0, 0, 0.0220]
         g[0, 0] = 0.0
         rows = np.array([[p + [0, -0.0030, -0.0600], p + [0, 0.0010, -0.0040], p + [0, 0.0000, 0.0], p + [0, -0.0070, 0.0010], p + [0, -0.0105, -0.0030], p + [0, -0.0140, -0.0600]] for p in g])
-        put(soup, 'gloss_black', K.out_of(pk.loft(rows, False, deg=40)), 'front')
+        put(soup, 'satin_black', K.out_of(pk.loft(rows, False, deg=40)), 'front')
     for x in (0.0750, 0.1500, 0.2250, 0.2950):
         box(soup, 'satin_black', (x, 0.3400, float(flush.seen(np.array([x]), np.array([0.34]), 'z', 1, far=2.9)[0, 2]) - 0.0560), (0.0050, 0.1300, 0.0500), 0.0015, group='front', both=True)
     # the grey tray that slopes down to the splitter
@@ -257,7 +257,7 @@ def intake(soup, L):
     a, b = edge(y, 1), edge(y, -1)
     b = a + (b - a) * 0.62
     rows = np.array([a - [0.004, 0, 0.012], a + (b - a) * 0.5 - [0.004, 0, 0.022], b - [0.0, 0, 0.040], b - [0.004, 0, 0.090]])
-    put(soup, 'c_plastic', fk.facing(pk.loft(rows, False, deg=50), (0.5, 0, 1)), 'front')
+    put(soup, 'satin_black', fk.facing(pk.loft(rows, False, deg=50), (0.5, 0, 1)), 'front')
 
 
 def vent(soup, L):

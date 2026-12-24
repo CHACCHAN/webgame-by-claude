@@ -50,6 +50,15 @@ def parted(loop, *places):
     return out
 
 
+def levelled(P, x1, y0):
+    """a line across the car whose height near the middle (up to x1) is told: one even crown up to y0"""
+    P = np.array(P, float)
+    near = np.abs(P[:, 0]) < x1
+    y1 = np.interp(x1, P[:, 0], P[:, 1])
+    P[near, 1] = y1 + (y0 - y1) * (1 - (P[near, 0] / x1) ** 2) ** 2
+    return P
+
+
 def reaching(P, line, far=0.09, first=False):
     """a line cut where it meets another one, or carried on straight from its end (its start) to there"""
     P = sk.resample(P[::-1] if first else P, 0.004)
@@ -112,12 +121,18 @@ def lines():
     L['flap'] = at_middle(on(np.vstack([[0, 1.0430, -2.1880], G['SPT']]), w=0.05))                               # the wing's front edge
     L['lip'] = at_middle(mk.fair(np.vstack([[0, z(G['DKE'])[0, 1], z(G['DKE'])[0, 2]], z(G['DKE'])[:-1], A['BSC']]), 0.06))                # the tail's edge: middle → corner
     L['under'] = at_middle(mk.fair(np.vstack([[0, z(G['SPU'])[0, 1], z(G['SPU'])[0, 2]], z(G['SPU'])]), 0.06))
+    L['lip'] = levelled(L['lip'], 0.22, 0.9906)
+    L['under'] = levelled(L['under'], 0.24, np.interp(0.0, L['lip'][:, 0], L['lip'][:, 1]) - 0.0150)
+    # (a level line across the car has no depth in the photographs: the field begins right under the edge)
+    L['under'][:, 2] = np.interp(L['under'][:, 0], L['lip'][:, 0], L['lip'][:, 2]) - 0.0020
     s = G['TLS']
     split = np.interp(0.0, [0, 1], [0, 1]) + s
     L['split'] = on(split, w=0.05)                                                                             # the lamps' joint, up → down
     u, v = G['TLU'][::-1], G['TLV'][::-1]
     L['lamp_up'] = at_middle(on(np.vstack([[0, 0.8405, -2.4470], z(v), u[1:-1], A['TLP']]), w=0.022))              # middle → outer tip
     L['lamp_low'] = at_middle(on(np.vstack([[0, 0.7780, -2.4740], G['TLD'][::-1][:-1], A['TLP']]), w=0.05))
+    for k, x1, y0 in (('lamp_up', 0.30, 0.8412), ('glass_low', 0.12, 1.0724)):
+        L[k] = at_middle(pk.snap(B, levelled(L[k], x1, y0), n=4))
     L['boot_low'] = at_middle(on(np.vstack([[0, 0.6590, -2.4920], G['BOT'][::-1]]), w=0.035))                     # middle → up to the lamp
     L['haunch'] = on(np.vstack([A['TLP'], G['QBJ'][1:]]), w=0.05)                                                # the lamp's tip → the arch
     c = 0.5 * (G['VAL'][-1] + G['LPR'][0])
@@ -129,7 +144,9 @@ def lines():
     L['lamp'] = pk.snap(B, mk.fair(np.vstack([G['HLU'], G['HLO'], G['HLD'][:-1]]), 0.014, closed=True), n=6)       # closed: inner tip → over the top → outer corner → back below
     L['bridge'] = on(np.vstack([L['hood'][K.nearest(L['hood'], G['BFU'][0])], G['BFU'][1:]]), w=0.04)            # bonnet → lamp
     L['cheek'] = on(G['BFJ'], w=0.04)                                                                          # lamp → arch
-    L['intake'] = pk.snap(B, mk.fair(np.vstack([G['CUT'], G['CUO'], G['CUN'][::-1]]), 0.012, closed=True), n=6)
+    # (its corners measured from straight ahead: its edges, a few degrees off that direction, had no depth in the other views)
+    q = sk.rounded([(0.8120, 0.5000), (0.8520, 0.2990), (0.8700, 0.2990), (0.8900, 0.5320)], [0.020, 0.0085, 0.0085, 0.012], 7)
+    L['intake'] = pk.snap(B, mk.fair(B.seen(*sk.resample(np.asarray(q), 0.004, closed=True).T, 'z', 1, far=2.9), 0.010, closed=True), n=6)
     L['mouth'] = at_middle(on(np.vstack([[0, 0.4430, 2.4600], [0.20, 0.4430, 2.4530], [0.40, 0.4420, 2.4250], G['ITU'][:-1], A['INC']]), w=0.03))       # the black band's upper edge: middle → its lower corner
     p = G['LPT']
     L['chin'] = on(np.vstack([A['INC'], p[p[:, 0] > 0.735]]), w=0.05)                                           # … → the arch
@@ -206,7 +223,43 @@ def side(L, port=True):
     b, e = K.nearest(L['sill'], L['door_r'][-1]), K.nearest(L['sill'], front[0])
     end = on(np.stack([L['boot_side'][-1], 0.5 * (L['boot_side'][-1] + L['lamp_up'][i]), L['lamp_up'][i]]))
     loop = mk.ring((L['rail'], REST), (L['boot_side'], GAP), (end, GAP), (L['lamp_up'][i:], LAMP), (L['haunch'], GAP), (front, ARCH), (L['sill'][b:e + 1], HEM), (L['door_r'], DOOR), (L['belt'][j:], REST), (L['win_top'], REST), (L['foot'][f:], FINE))
-    return pk.panel(B, B, loop, [[(L['port'], K.FLUSH)]] if port else [])
+    corner, _ = tail_corner(L)
+    return cornered(pk.panel(B, B, loop, [[(L['port'], K.FLUSH)]] if port else [], [(corner, (0.010, 0.022, 0.038, 0.058, 0.082))]), L)
+
+
+def tail_corner(L):
+    """the end of the tail's edge, from the flap's front over the edge down to the lamp: where the sheet has it, how far off it stands"""
+    k, i = K.nearest(L['boot_side'], L['flap'][-1]), K.nearest(L['lamp_up'], L['split'][0])
+    a = pk.snap(tail_sheet(L, 'wing'), L['boot_side'][k:], n=4)
+    b = pk.snap(tail_sheet(L, 'boot'), np.linspace(L['under'][-1], L['lamp_up'][i], 12), n=4)
+    X = np.vstack([mk.even(a, 24), mk.even(b, 16)])
+    Y = pk.snap(B, X, n=8)
+    return Y, X - Y
+
+
+def cornered(p, L, reach=0.110):
+    """the wing's skin drawn out to the end of the tail's edge, which runs out in it"""
+    Y, D = tail_corner(L)
+    q = sk.resample(np.hstack([Y, D]), 0.002)
+
+    def off(P):
+        near = (P[:, 2] < -2.05) & (P[:, 1] > 0.85) & (P[:, 0] > 0.5)
+        out = np.zeros_like(P)
+        if near.any():
+            d2 = ((P[near][:, None] - q[None, :, :3]) ** 2).sum(2)
+            m = d2.min(1)[:, None]
+            k = np.exp(-(d2 - m) / (0.0030 + 0.5 * np.sqrt(m)) ** 2)            # the nearest place's; further off more and more of all of them
+            out[near] = k @ q[:, 3:] / k.sum(1)[:, None] * np.clip(1 - m / reach ** 2, 0, 1) ** 2
+        return out
+
+    N = p.N
+    a = unit(np.cross(N, np.where(np.abs(N[:, 1:2]) < 0.8, [[0.0, 1, 0]], [[1.0, 0, 0]])))
+    b, h = np.cross(N, a), 0.004
+    turn = lambda t: t * 2 * h + off(p.P + t * h) - off(p.P - t * h)
+    n = unit(np.cross(turn(a), turn(b)))
+    p.N = np.where((n * N).sum(1)[:, None] < 0, -n, n)
+    p.P = p.P + off(p.P)
+    return p
 
 
 def deck(L):
