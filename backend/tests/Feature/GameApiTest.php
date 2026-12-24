@@ -74,6 +74,18 @@ class GameApiTest extends TestCase
         $this->assertSame(429, $ask($this->register('F')));
     }
 
+    public function test_a_limit_counts_nothing_but_its_own_requests(): void
+    {
+        // (saves, runs, reports and logins of the others in the house are no reason to turn a new guest away)
+        for ($n = 0; $n < 10; $n++) {
+            $this->postJson('/api/auth/logout', [], ['X-Touge-Client' => '1'])->assertOk();
+        }
+        for ($n = 0; $n < 10; $n++) {
+            $this->register();
+        }
+        $this->postJson('/api/players', ['name' => 'Driver'])->assertTooManyRequests();
+    }
+
     public function test_rejects_invalid_names(): void
     {
         $this->postJson('/api/players', ['name' => ''])->assertUnprocessable();
