@@ -14,6 +14,7 @@ import { beamCones, updateVolume, volumetricLights } from './volumetricLights';
 import { prepareBindings, compileAtPassDepth, compileHeldScene, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds } from './threeFixes';
 import { shadowProxies, watchShadowPasses, type ShadowPass } from './shadowCompile';
 import { ErrorBurst } from './backendChoice';
+import { refreshOwn } from './ownRefresh';
 import { Upscaler } from '@pmndrs/upscaler';
 import { SceneUpscaler, biasSceneTextures, sceneTextureBias, steadyProjection } from './sceneUpscale';
 import { DynamicResolution, scenePlan, type ScenePlan, type SceneRule } from './drawingRatio';
@@ -202,6 +203,8 @@ export class RenderHost {
       prepareBindings(renderer);
       shareShadowShaders(renderer);
       steadyAsyncBuilds();
+      // (`game.renderer.ownRefresh.on = false`: three.js' own way, for a pair)
+      Object.assign(renderer, { ownRefresh: refreshOwn(renderer) });
       const host = new RenderHost(renderer, canvas, options);
       host.timed = timed;
       // (the upscaler's compute passes are not three.js': the tool reads their times from the package's own object,

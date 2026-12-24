@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Fn, If, abs, cameraPosition, float, fwidth, max, min, mix, modelWorldMatrixInverse, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import type { Float, Vec3 } from './tslNoise';
+import { plainValue } from './ownRefresh';
 
 // One original 512 × 1024 sheet (tools/blender/train_interior.py) for the fleet.
 // Start with the first train file. A slow or missing sheet never holds the GLB or
@@ -60,8 +61,8 @@ export function saloonEnds(id: string, k: number, key = id) {
 
 const blank = new THREE.Vector4(0, 0, 0, 3);
 const full = new THREE.Vector4(-9.56, 9.56, 0, 0);
-const ends = uniform(full).onObjectUpdate(({ object }) => object?.userData.trainWindows?.ends ?? full);
-const layout = uniform(blank).onObjectUpdate(({ object }) => object?.userData.trainWindows?.layout ?? blank);
+const ends = plainValue(uniform(full)).onObjectUpdate(({ object }) => object?.userData.trainWindows?.ends ?? full);
+const layout = plainValue(uniform(blank)).onObjectUpdate(({ object }) => object?.userData.trainWindows?.layout ?? blank);
 
 /** Intersect the eye ray with fittings near the glass, the far bank and the wall.
  * Perspective is evaluated independently for every car in the consist. */

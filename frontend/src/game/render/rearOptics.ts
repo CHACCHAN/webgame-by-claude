@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { Fn, attribute, float, fwidth, length, materialColor, materialEmissive, max, min, mix, smoothstep, uniform, uv, vec2, vec3 } from 'three/tsl';
 import { retroreflective } from './retroreflect';
+import { plainValue } from './ownRefresh';
 
 /**
  * Lens functions survive consolidation into the trim atlas. car_common.py stores the swatch
@@ -127,7 +128,7 @@ export function identifyOptics(id: string, root: THREE.Object3D) {
 // One shader graph per kind of surface. The three switches belong to the instance being drawn.
 export const TAIL_LEVEL = { day: 0.9, night: 3.4, brake: 9 };
 const dark = new THREE.Vector3();
-const switches = uniform(dark).onObjectUpdate(({ object }) => (object?.userData.rearLights as THREE.Vector3 | undefined) ?? dark);
+const switches = plainValue(uniform(dark)).onObjectUpdate(({ object }) => (object?.userData.rearLights as THREE.Vector3 | undefined) ?? dark);
 const functions = attribute('optics', 'vec4');
 const redReturn = functions.g.mul(0.38);
 const highStop = vec3(5.5, 0.047, 0.018).mul(switches.y);

@@ -285,6 +285,15 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   fails only at run time: `float(0)`.) After a change of a shader:
   `PLACES=garage,oboro-downhill,shinjuku TOD=night,rain,dawn node tools/shader-branches.cjs` reads every shader the game
   builds there and must find no such read.
+- **What an object brings along to its shader** (`render/ownRefresh.ts`, put into the renderer by `RenderHost`): three.js works
+  out every value of a shader for every object drawn (17 ms a frame in the town); here only the first object of a shader and
+  material does, the others their matrices and own numbers, one at rest nothing. So: a number per object is
+  `perObject((o) => …)`; another value per object (vector, matrix) that touches nothing else is marked `plainValue(…)`; an
+  unmarked `onObjectUpdate` is right too, but costs the whole refresh for each of its objects. A table all objects read is
+  `uniformArray(…).setGroup(renderGroup)`, else every object has a copy and sends it every frame. After a change of any of
+  this, and on a three.js update (what to look at there: the file's header): `node tools/refresh-check.cjs` (`QUERY=?webgl=1`
+  once) must miss nothing; `renderer.ownRefresh.on = false` is three.js' own way, for a pair. On a Rapier update: whether
+  `mapNewSoftBodies` (`PhysicsWorld.ts`) still only looks for torn soft bodies.
 - Shinjuku (`src/game/city/`; read `docs/SHINJUKU.md` before touching it or `tools/city/`): workers build the tiles near
   the player from the packed survey, DOM-free and from the place alone (the same town for everyone); a tile is five merged
   meshes; no light, material or texture per tile. What stands in the streets keeps to the survey, 道路標識令 and invented
