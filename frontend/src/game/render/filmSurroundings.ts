@@ -1,0 +1,77 @@
+import type * as THREE from 'three';
+import { TempNode, type NodeBuilder } from 'three/webgpu';
+import { Fn, If, clearcoat, clearcoatNormalView, clearcoatRoughness, context, max, min, mix, pmremTexture, positionViewDirection, positionWorld, select, vec3 } from 'three/tsl';
+import { grain } from './grain';
+import { probeLevel, probeLobe, probeOn, probeTrace, reachAgain } from './reflectionProbe';
+import { pastShown } from './vehicleShade';
+import { wetness } from './weather';
+
+type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/**
+ * What the water on a wet ground mirrors with a reflection probe (quality ultra; `wetRoad.ts` `waterFilm` puts it into
+ * the ground's `envNode`): the walls, trees, houses, signs and lit windows of the cube taken round the shown car instead
+ * of a sky over level ground. The car is on that ground and the viewer near it, so what the water ahead shows at a flat
+ * angle is what the cube shows a little higher up in the same direction; the ray is followed to the thing itself
+ * (`probeTrace`). The lobe is drawn out towards the viewer by the film's roughness as on a real road.
+ *
+ * What the cube does not hold: the shown car (its body keeps the cube's light off the water here, `pastShown`, and
+ * `roadReflection.ts` lays its image there from the picture itself, as that of thin things the cube leaves out), and
+ * the street lamps' heads (`wetRoad.ts` `filmImages`).
+ *
+ * The ground itself (its diffuse light, the asphalt's own reflection) keeps the environment map. three.js asks one
+ * node in three contexts; the coat's question goes to a node of its own, as in `carSurface.ts` `SurroundingsNode`.
+ */
+class FilmSurroundingsNode extends TempNode {
+  static get type() {
+    return 'FilmSurroundingsNode';
+  }
+
+  private readonly film: FilmSurroundingsNode | null;
+
+  constructor(ground = true) {
+    super('vec3');
+    this.film = ground ? new FilmSurroundingsNode(false) : null;
+  }
+
+  context(value: { getTextureLevel?: () => N }): N {
+    return context(this.film && value?.getTextureLevel?.() === clearcoatRoughness ? this.film : this, value as never);
+  }
+
+  private environment(builder: NodeBuilder): N {
+    const env = (builder as unknown as { scene: THREE.Scene | null }).scene?.environment ?? null;
+    if (!env) return vec3(0);
+    let node = maps.get(env);
+    if (!node) maps.set(env, (node = pmremTexture(env)));
+    return node;
+  }
+
+  override setup(builder: NodeBuilder): N {
+    const ctx = builder.context as unknown as { getUV?: (n: unknown, b: NodeBuilder) => N; getTextureLevel?: (n: unknown) => N };
+    const environment = this.environment(builder);
+    if (this.film || !ctx.getUV) return environment;
+    const uv: N = ctx.getUV(this, builder);
+    return Fn(() => {
+      const light: N = vec3(0).toVar();
+      // (nothing of it on a dry road, nor where no water stands)
+      If((wetness as N).greaterThan(0).and((clearcoat as N).greaterThan(0)), () => {
+        light.assign(environment);
+        If(probeOn.greaterThan(0), () => {
+          const D: N = uv.toVar(), P: N = (positionWorld as N).toVar();
+          const V: N = (positionViewDirection as N).toVar(), M: N = (clearcoatNormalView as N).toVar();
+          const spin: N = (grain() as N).toVar(), found: N = probeTrace(P, D, spin).toVar();
+          const reach: N = select(found.z.greaterThan(0), found.x, reachAgain(P, D, found.x, max(probeLevel(clearcoatRoughness).sub(1), found.y))).toVar();
+          // (the shown car's own body stands before it: dark, and its picture is laid there by `roadReflection.ts`)
+          const past: N = pastShown(P, D, min(reach, 60), (clearcoatRoughness as N).mul(clearcoatRoughness).mul(0.7)).toVar();
+          light.assign(mix(light, probeLobe(P, V, M, clearcoatRoughness, reach, 6, found.y, spin, found.z).mul(past), probeOn));
+        });
+      });
+      return light;
+    })();
+  }
+}
+
+const maps = new WeakMap<THREE.Texture, N>();
+let node: FilmSurroundingsNode | null = null;
+/** the one node of all wet grounds (a node is part of a shader's key) */
+export const filmSurroundings = (): N => (node ??= new FilmSurroundingsNode());

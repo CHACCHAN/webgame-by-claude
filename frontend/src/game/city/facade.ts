@@ -4,6 +4,7 @@ import {
   Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, ceil, clamp, cos, dFdx, dFdy, exp, exp2, float, floor, fract, fwidth, log2, mat4, max, min, mix, normalWorldGeometry, positionLocal, positionWorld, select, sin, smoothstep,
   step, texture, uint, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
+import { whileProbing } from '../render/reflectionProbe';
 import { retroreflective } from '../render/retroreflect';
 import { layerTexture } from '../render/surfaceTextures';
 import { wetness } from '../render/weather';
@@ -83,9 +84,13 @@ const train = (x: N, w: N, p: N, a: N, b: N): N => {
 
 const bit = (flags: N, b: number): N => step(0.5, fract(floor(flags.div(b).add(0.001)).mul(0.5)));
 
-/** a sheet's tiles that are shown near are left out of the far picture (`userData.mask`, a bit per tile) */
+/** the reflections' faces are being drawn (`render/reflectionProbe.ts`): fewer tiles stand near there */
+let mirroring = false;
+whileProbing((on) => void (mirroring = on));
+
+/** a sheet's tiles that are shown near are left out of the far picture (`userData.mask`, `.mirrored` in the reflections; a bit per tile) */
 export const farMask = () => {
-  const mask: N = uniform(0).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => object?.userData.mask ?? 0);
+  const mask: N = uniform(0).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => (mirroring ? object?.userData.mirrored : object?.userData.mask) ?? 0);
   const k: N = uint(attribute('tile', 'vec4').x.mul(255).add(0.5));
   const gone: N = uint(mask).shiftRight(k).bitAnd(uint(1)).greaterThan(uint(0));
   return select(gone, vec3(0, -9000, 0), positionLocal) as N;

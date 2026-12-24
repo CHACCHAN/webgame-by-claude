@@ -449,6 +449,26 @@ export function beamShade(P: N, L: N, own: N, lit: N): N {
   return mix(float(1), seen, s.beam).clamp();
 }
 
+/** the vehicle the reflections are taken round (`reflectionProbe.ts`): its first slot in the list and how many (`Game.followReflections`) */
+export const shownBody = { slot: 0, slots: 0 };
+let own: N = null;
+/**
+ * How much of what lies `reach` metres from `P` along `D` (world, unit) is seen past the shown vehicle's own body, for
+ * a mirror image taken from the cube, which does not hold that vehicle. `spread`: half the width of a rough image as a
+ * share of the distance.
+ */
+export function pastShown(P: N, D: N, reach: N, spread: N): N {
+  own ??= (uniform(new THREE.Vector2()) as N).setGroup(renderGroup).onRenderUpdate((_: unknown, self: { value: THREE.Vector2 }) => void self.value.set(shownBody.slot, shownBody.slot + shownBody.slots));
+  const seen: N = float(1).toVar(), d: N = D.mul(reach).toVar();
+  const parts = { name: 'part', start: int(own.x), end: int(own.y), type: 'int', condition: '<' } as const;
+  Loop(parts, ({ part }: Record<string, N>) => {
+    const b = box(part), o: N = b.at(P).toVar();
+    const soft: N = u().edge.add(o.length().mul(spread)).max(1e-3).toVar();
+    seen.mulAssign(mix(float(1), smoothstep(soft.negate(), soft, clearanceNode(o, b.along(d), b.half)), b.weight));
+  });
+  return seen;
+}
+
 let sky: N = null;
 /**
  * The ground's `aoNode`: what the vehicles leave of the sky's light at the pixel. ONE node for every material that
