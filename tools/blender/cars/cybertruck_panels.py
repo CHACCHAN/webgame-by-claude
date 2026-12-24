@@ -107,6 +107,14 @@ def rolled(names, z0, z1):
     return [pk.snap(SIDE, e + u * half), pk.snap(SIDE, e), pk.snap(SIDE, e + v * half)]
 
 
+def upright(L, k, down=False):
+    """a door's joint as runs that end on the folds at the belt and at the crease: a corner of the outline lies on every fold"""
+    P, z = L[k], float(L[k][0, 2])
+    y = [-9.0, S.crease(z), S.belt(z), 9.0]
+    r = [(cut(P, 1, a, b), SHUT) for a, b in zip(y[:-1], y[1:])]
+    return r[::-1] if down else r
+
+
 def sheet(body, chart, *runs, creases=(), h=0.16):
     return pk.panel(body, chart, mk.ring(*runs, reach=0.09), creases=creases, h=h, tol=0.0004, bend=4.0, turn=40, lmax=0.10)
 
@@ -120,7 +128,7 @@ def fender(L):
     a = S.DOORS[0]
     arch = L['arch_f'][L['arch_f'][:, 1] > S.Y_LOW]
     return sheet(SIDE, X, (cut(L['hood_side'], 2, 1.9200, 2.3650), SHUT), (L['front'], SHUT), (aside([(2.3980, 0.6380), (2.2900, 0.6380)]), FREE), (arch, REST),
-                 (aside([(1.1960, S.Y_LOW), (a, S.Y_LOW)]), FREE), (L['door_a'], SHUT), (L['sill'][L['sill'][:, 2] > a - 0.02], REST), (L['seam_f'], SHUT), creases=folds(a + 0.004, 2.352))
+                 (aside([(1.1960, S.Y_LOW), (a, S.Y_LOW)]), FREE), *upright(L, 'door_a'), (L['sill'][L['sill'][:, 2] > a - 0.02], REST), (L['seam_f'], SHUT), creases=folds(a + 0.004, 2.352))
 
 
 def cantrail(L):
@@ -130,19 +138,19 @@ def cantrail(L):
 
 def door_front(L):
     b, a = S.DOORS[1], S.DOORS[0]
-    return sheet(SIDE, X, (L['door_a'], SHUT), (cut(L['sill'], 2, b, a), REST), (L['door_b'], SHUT), (cut(L['low'], 2, b, a), FREE), creases=folds(b + 0.004, a - 0.004, (b + 0.004, a - 0.004)))
+    return sheet(SIDE, X, *upright(L, 'door_a'), (cut(L['sill'], 2, b, a), REST), *upright(L, 'door_b', True), (cut(L['low'], 2, b, a), FREE), creases=folds(b + 0.004, a - 0.004, (b + 0.004, a - 0.004)))
 
 
 def door_rear(L):
     c, b = S.DOORS[2], S.DOORS[1]
-    return sheet(SIDE, X, (L['door_b'], SHUT), (L['sill'][L['sill'][:, 2] < b], REST), (L['door_c'], SHUT), (cut(L['low'], 2, c, b), FREE), creases=folds(c + 0.004, b - 0.004, (c + 0.004, b - 0.004)))
+    return sheet(SIDE, X, *upright(L, 'door_b'), (L['sill'][L['sill'][:, 2] < b], REST), *upright(L, 'door_c', True), (cut(L['low'], 2, c, b), FREE), creases=folds(c + 0.004, b - 0.004, (c + 0.004, b - 0.004)))
 
 
 def quarter(L):
     c = S.DOORS[2]
     arch = L['arch_r'][L['arch_r'][:, 1] > S.Y_LOW]
     low = aside([(-2.4300, 0.6780), (-2.9300, 0.6930)])
-    return sheet(SIDE, X, (L['door_c'], SHUT), (L['end'], REST), (L['seam_r'], SHUT), (cut(L['roof_side'], 2, -9, S.Z_END - 0.0500), FREE), (L['tail_side'], SHUT), (low, FREE), (arch, REST),
+    return sheet(SIDE, X, *upright(L, 'door_c'), (L['end'], REST), (L['seam_r'], SHUT), (cut(L['roof_side'], 2, -9, S.Z_END - 0.0500), FREE), (L['tail_side'], SHUT), (low, FREE), (arch, REST),
                  (aside([(-1.1480, S.Y_LOW), (c, S.Y_LOW)]), FREE), creases=folds(-2.90, c - 0.004, (-1.135, c - 0.004)))
 
 

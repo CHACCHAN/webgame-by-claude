@@ -230,7 +230,7 @@ def front_bumper(soup, L):
 
 def flares(soup, L):
     """the angular bands round the wheels: a chamfer rises from the steel, a broad flat face, a rolled edge, the wall into the wheel house"""
-    sect = [(-0.0010, -0.0030), (0.0, 0.0005), (0.0230, 0.0205), (0.0640, 0.0225), (0.0710, 0.0170), (0.0730, -0.1300)]
+    sect = [(-0.0010, -0.0030), (0.0, 0.0035), (0.0230, 0.0210), (0.0640, 0.0225), (0.0710, 0.0170), (0.0730, -0.1300)]
     for name, out in (('front', P.ARCH_F), ('rear', P.ARCH_R)):
         o = list(out)
         if name == 'front':                                                 # down to the bumper's top
@@ -243,7 +243,7 @@ def flares(soup, L):
         rows = []
         for w, h in sect:
             q = P.inside(line, w)
-            base = np.minimum(SW, P.SIDE.seen(q[:, 0], np.maximum(q[:, 1], 0.35), 'x', 1)[:, 0]) if h < 0.001 and h > -0.05 else np.full(len(q), SW)
+            base = np.minimum(SW, P.SIDE.seen(q[:, 0], np.maximum(q[:, 1], 0.35), 'x', 1)[:, 0]) if -0.05 < h < 0.004 else np.full(len(q), SW)
             rows.append(np.stack([base + h, q[:, 1], q[:, 0]], 1))
         rows = np.array(rows)
         c = np.array([SW - 0.05, 0.42, 1.8175 if name == 'front' else -1.8175])

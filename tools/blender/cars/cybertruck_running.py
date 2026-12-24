@@ -8,6 +8,7 @@ import math
 import numpy as np
 
 import car_common as CC
+import cybertruck_fittings as F
 import cybertruck_panels as P
 import cybertruck_surface as S
 import fitkit as fk
@@ -28,9 +29,9 @@ STEP = 360 / LOBES
 def looks(rim, mats):
     rim.swatch('rim', '#191a1c', 0.42, 0.35)
     rim.swatch('rim_deep', '#0a0a0b', 0.60, 0.20)
-    rim.swatch('rim_nut', '#8f9194', 0.32, 0.85)
-    rim.swatch('hub_end', '#8a6a3e', 0.40, 0.75)
-    rim.swatch('cal_dark', '#2b2d30', 0.50, 0.40)
+    rim.swatch('rim_nut', '#b2b4b6', 0.32, 0.85)
+    rim.swatch('hub_end', '#8f826c', 0.42, 0.75)
+    rim.swatch('cal_dark', '#7d8083', 0.48, 0.50)
     m = HK.Mesh('t')
     info = CC.tyre(m, R_OUT, *TYRE, grooves=4, seg=8)
     m.bm.free()
@@ -59,40 +60,37 @@ def bar(p, q, front, back, deep, n=4):
 def rim_part():
     X, parts = (1, 0, 0), []
     add = lambda mat, part: parts.append((mat, part[:3], None))
-    # the plate round the hub: a broad trunk on every lobe, up to where it splits, a notch between two lobes
-    plan, bevel, foot = [], [], []
-    for k in range(LOBES):
-        a = AXIS + STEP * k
-        for r, da in ((0.0960, -0.5 * STEP), (0.1180, -13.0), (0.1650, -7.2), (0.1650, 7.2), (0.1180, 13.0)):
-            plan.append(spot(r - 0.0060, a + da * 0.97, 0.0004))
-            bevel.append(spot(r, a + da, 0.0080))
-            foot.append(spot(r + 0.0010, a + da, 0.0400))
-    hole = [spot(0.0400, 360 * i / 35 + AXIS - 0.5 * STEP, 0.0004) for i in range(35)]
-    close = lambda q: np.array([*q, q[0]])
-    add('rim', fk.facing(pk.loft(np.array([close(hole), close(plan)]), False, deg=15), X))
-    add('rim', fk.facing(pk.loft(np.array([close(plan), close(bevel)]), False, deg=15), X))
-    add('rim', K.out_of(pk.loft(np.array([close(bevel), close(foot)]), False, deg=15)))
+    # the star: solid up to the tips of the seven windows, a trunk on every lobe up to where it splits; a flat heptagon sunk round the nuts
     f0 = float(FACE(0))
-    add('rim_deep', K.into(fk.turn([(0.0400, f0), (0.0385, f0 - 0.0030), (0.0380, f0 - 0.0450)], (0, 0, 0), X, 28, deg=30), (f0, 0, 0)))
-    add('hub_end', fk.turn([(0.0375, f0 - 0.0420), (0.0290, f0 - 0.0400), (0.0285, f0 - 0.0260), (0.0265, f0 - 0.0235), (0.0190, f0 - 0.0235), (0.0180, f0 - 0.0300), (0.0, f0 - 0.0300)], (0, 0, 0), X, 24, deg=30))
+    corner = [(m * STEP + da, r) for m in range(LOBES) for r, da in ((0.1470, -0.5 * STEP), (0.1840, -14.0), (0.1760, -7.0), (0.1760, 7.0), (0.1840, 14.0))]
+    flat = np.array([[0.0, r * math.cos(math.radians(a)), r * math.sin(math.radians(a))] for a, r in corner])
+    lie = lambda q, d: np.stack([FACE(np.hypot(q[:, 1], q[:, 2])) - d, q[:, 1], q[:, 2]], 1)
+    n = np.array([1.0, 0, 0])
+    plan = lie(F.inset(flat, 0.0065, n), 0.0004)
+    round_ = lambda r, d: np.array([spot(r if np.isscalar(r) else r(a), a, d) for a, _ in corner])
+    hept = lambda r: (lambda a: r / math.cos(math.radians((a + 0.5 * STEP) % STEP - 0.5 * STEP)))
+    close = lambda q: np.vstack([q, q[:1]])
+    for a, b in ((round_(0.0400, 0.0070), round_(hept(0.0800), 0.0070)), (round_(hept(0.0800), 0.0070), round_(hept(0.0840), 0.0004)), (round_(hept(0.0840), 0.0004), plan), (plan, lie(flat, 0.0090))):
+        add('rim', fk.facing(pk.loft(np.array([close(a), close(b)]), False, deg=15), X))
+    add('rim', K.out_of(pk.loft(np.array([close(lie(flat, 0.0090)), close(lie(flat, 0.0420))]), False, deg=15)))
+    add('rim_deep', K.into(fk.turn([(0.0400, f0 - 0.0070), (0.0385, f0 - 0.0100), (0.0380, f0 - 0.0450)], (0, 0, 0), X, 28, deg=30), (f0, 0, 0)))
+    add('hub_end', fk.turn([(0.0375, f0 - 0.0420), (0.0320, f0 - 0.0400), (0.0315, f0 - 0.0180), (0.0290, f0 - 0.0155), (0.0240, f0 - 0.0155), (0.0232, f0 - 0.0200)], (0, 0, 0), X, 24, deg=30))
+    add('rim_nut', fk.turn([(0.0232, f0 - 0.0200), (0.0180, f0 - 0.0185), (0.0172, f0 - 0.0120), (0.0, f0 - 0.0110)], (0, 0, 0), X, 24, deg=30))
     for k in range(LOBES):
         a = AXIS + STEP * k
         for s in (-1, 1):
-            add('rim', bar((0.1150, a + 6.1 * s), (0.2520, a + 12.6 * s), (0.0140, 0.0135), (0.0205, 0.0195), (0.040, 0.046)))
-        # the pocket's floor between the prongs, set back
-        q = np.array([spot(0.1620, a - 7, 0.0080), spot(0.1620, a + 7, 0.0080), spot(0.2000, a + 6, 0.0280), spot(0.2000, a - 6, 0.0280)])
-        add('rim', fk.facing(pk.polygon(q), X))
-    for k in range(6):                                                      # six nuts in their wells
-        c = spot(0.0698, 60 * k + 30)
+            add('rim', bar((0.1680, a + 10.7 * s), (0.2570, a + 8.7 * s), (0.0112, 0.0108), (0.0180, 0.0170), (0.040, 0.046)))
+    for k in range(6):                                                      # six bright nuts, each in its well
+        c = spot(0.0660, 60 * k + 30, 0.0070)
         add('rim_deep', fk.turn([(0.0165, 0.0004), (0.0150, 0.0006), (0.0145, -0.0060)], c, X, 20, deg=60))
-        add('rim_nut', fk.turn([(0.0112, -0.004), (0.0112, 0.0100), (0.0095, 0.0150), (0.0050, 0.0172), (0.0001, 0.0175)], c, X, 6, deg=40))
+        add('rim_nut', fk.turn([(0.0118, -0.004), (0.0118, 0.0100), (0.0100, 0.0150), (0.0052, 0.0172), (0.0001, 0.0175)], c, X, 6, deg=40))
     # the flange and the well
-    lip = [(0.2440, 0.1000), (0.2500, 0.1045), (0.2600, 0.1050), (0.2660, 0.1070), (0.2700, 0.1120), (0.2735, 0.1130), (0.2738, 0.1080), (0.2720, 0.1040)]
+    lip = [(0.2520, 0.0970), (0.2560, 0.1020), (0.2600, 0.1050), (0.2660, 0.1070), (0.2700, 0.1120), (0.2735, 0.1130), (0.2738, 0.1080), (0.2720, 0.1040)]
     add('rim', fk.turn(lip[::-1], (0, 0, 0), X, 84, deg=34))
-    well = [(0.2440, 0.1000), (0.2425, 0.0900), (0.2400, 0.0600), (0.2320, 0.0300), (0.2240, 0.0120), (0.2220, -0.0500), (0.2340, -0.0800), (0.2420, -0.0950), (0.2720, -0.1100), (0.2730, -0.0950)]
+    well = [(0.2520, 0.0970), (0.2505, 0.0880), (0.2470, 0.0600), (0.2390, 0.0300), (0.2300, 0.0120), (0.2280, -0.0500), (0.2400, -0.0800), (0.2480, -0.0950), (0.2720, -0.1100), (0.2730, -0.0950)]
     add('rim_deep', K.into(fk.turn(well, (0, 0, 0), X, 60, deg=36), (0, 0, 0)))
-    v0 = np.array([0.0800, 0.2360 * math.cos(math.radians(26)), 0.2360 * math.sin(math.radians(26))])
-    d = unit(np.array([0.9, -0.35 * v0[1] / 0.236, -0.35 * v0[2] / 0.236]))
+    v0 = np.array([0.0800, 0.2420 * math.cos(math.radians(26)), 0.2420 * math.sin(math.radians(26))])
+    d = unit(np.array([0.9, -0.35 * v0[1] / 0.242, -0.35 * v0[2] / 0.242]))
     add('rim_nut', pk.tube([v0 - d * 0.006, v0 + d * 0.022], [0.0042, 0.0042], 8))
     return parts + rubber()
 
@@ -121,25 +119,38 @@ def rubber():
     parts = []
     # the uv: the sidewall of the tyre's picture, off its lettering (v .80 … .83 is plain ribbed rubber)
     uv = lambda p, v: np.stack([np.arctan2(p[:, 2], p[:, 1]) / (2 * np.pi) * 4, np.full(len(p), v)], 1)
-    rows = [[], [], [], [], []]
+    rows = [[], [], [], []]
     for k in range(LOBES):
-        for da, r in ((-0.5 * STEP, 0.3500), (-12.8, 0.3500), (-10.6, 0.3280), (0.0, 0.3260), (10.6, 0.3280), (12.8, 0.3500)):
+        for da, r in ((-0.5 * STEP, 0.3280), (-12.8, 0.3280), (-10.6, 0.3080), (0.0, 0.3060), (10.6, 0.3080), (12.8, 0.3280)):
             a = STEP * k + da
-            rows[0].append(at(r, a, -0.0004)); rows[1].append(at(r + 0.0030, a, 0.0026)); rows[2].append(at(0.3700, a, 0.0026)); rows[3].append(at(0.3860, a, 0.0026)); rows[4].append(at(0.3900, a, -0.0004))
+            rows[0].append(at(r, a, -0.0004)); rows[1].append(at(r + 0.0030, a, 0.0024)); rows[2].append(at(0.3480, a, 0.0024)); rows[3].append(at(0.3505, a, -0.0004))
     rows = np.array([[*r, r[0]] for r in rows])
     p = fk.facing(pk.loft(rows, False, deg=28), (1, 0, 0))
     parts.append(('tire', p[:3], uv(p[0], 0.812)))
+
+    def pad(r0, r1, a0, a1, h, n, skew=0.0):
+        """a raised field of the sidewall with a bevel all round"""
+        e = math.degrees(0.0026 / r1)
+        R, A = [r0, r0 + 0.0026, 0.5 * (r0 + r1), r1 - 0.0026, r1], [a0, *np.linspace(a0 + e, a1 - e, n), a1]
+        g = np.array([[at(r, a + skew * (r - r0) / (r1 - r0), -0.0004 if i in (0, 4) or j in (0, len(A) - 1) else h) for j, a in enumerate(A)] for i, r in enumerate(R)])
+        q = fk.facing(pk.loft(g, False, deg=28), (1, 0, 0))
+        parts.append(('tire', q[:3], uv(q[0], 0.812)))
+    for k in range(LOBES):                                                  # in turn a long field and five short blocks
+        a = STEP * k
+        pad(0.3540, 0.4060, a - 27.0, a + 0.5, 0.0030, 5, skew=-3.0)
+        for i in range(5):
+            pad(0.3880 + 0.0012 * i, 0.4150, a + 3.4 + 4.15 * i, a + 6.4 + 4.15 * i, 0.0034, 2, skew=0.6)
     n = 42                                                                  # blocks over the shoulder, a long one and a short one in turn
     T = TYRE[1] / 2 - 0.014
     for i in range(n):
         a, long = 360 * i / n, i % 2 == 0
         w = math.degrees(0.0185 / R_OUT)
-        low = 0.3930 if long else 0.4060
+        low = 0.4160 if long else 0.4200
         sect = []
         for da in (-w, w):
             c, s = math.cos(deg(a + da)), math.sin(deg(a + da))
             q = lambda x, r: (x, r * c, r * s)
-            sect.append([q(T - 0.0200, R_OUT - 0.0060), q(T - 0.0190, R_OUT - 0.0006), q(T + 0.0010, R_OUT - 0.0030), q(out(0.4180, 0.0060), 0.4180), q(out(low + 0.004, 0.0050), low + 0.004), q(out(low, -0.0010), low)])
+            sect.append([q(T - 0.0200, R_OUT - 0.0060), q(T - 0.0190, R_OUT - 0.0006), q(T + 0.0010, R_OUT - 0.0030), q(out(low + 0.005, 0.0055), low + 0.005), q(out(low + 0.002, 0.0045), low + 0.002), q(out(low, -0.0010), low)])
         sect = np.array(sect)
         parts.append(('tire', *_block(sect, uv)))
     return parts
@@ -204,9 +215,10 @@ def core(soup, L):
     o(-0.550, 0.550, 0.330, 0.640, -2.900, -1.080)
     for s in (1, -1):
         side = lambda x0, x1, *r: o(*sorted((s * x0, s * x1)), *r)
-        side(0.480, 0.960, 0.310, 0.600, 2.330, 2.420)
+        side(0.480, 0.985, 0.275, 0.600, 2.325, 2.400)                      # ahead of the front wheel, down to the deflector's edge
         side(0.480, 0.930, 0.322, 0.490, 1.060, 1.130)
         side(0.550, 0.930, 0.322, 0.490, -1.080, -1.010)
+        side(0.560, 0.930, 0.300, 0.620, -2.470, -2.400)
 
 
 PARTS = {f.__name__: f for f in (wheels, houses, floor, core)}

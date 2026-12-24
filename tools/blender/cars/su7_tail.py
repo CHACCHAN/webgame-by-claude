@@ -195,9 +195,11 @@ def marks(soup, L):
     c, n = c * [-1, 1, 1], n * [-1, 1, 1]                                   # (on the car's right)
     ex = unit(np.array([-1.0, 0, 0]) - n * (n @ np.array([-1.0, 0, 0])))
     ey = np.cross(n, ex)
-    at = lambda u0: (lambda u, v, h: c + (np.asarray(u, float)[..., None] + u0) * ex + np.asarray(v, float)[..., None] * ey + np.asarray(h, float)[..., None] * n)
-    put(soup, 'badge', fk.letters('SU7', 0.0230, at(-0.0420), -0.001, 0.0022, spacing=1.06), 'badge', both=False)
-    put(soup, 'badge_red', fk.letters('Max', 0.0230, at(0.0330), -0.001, 0.0022, spacing=1.04), 'badge', both=False)
+    cap = 0.0230 / 0.355                                                    # (fitkit.letters: capitals come out 0.355 of `height`, hung from its upper edge)
+    up = 0.5 * (cap - 0.0230)
+    at = lambda u0: (lambda u, v, h: c + (np.asarray(u, float)[..., None] + u0) * ex + (np.asarray(v, float)[..., None] + up) * ey + np.asarray(h, float)[..., None] * n)
+    put(soup, 'badge', fk.letters('SU7', cap, at(-0.0420), -0.001, 0.0022, spacing=1.06), 'badge', both=False)
+    put(soup, 'badge_red', fk.letters('Max', cap, at(0.0330), -0.001, 0.0022, spacing=1.04), 'badge', both=False)
 
 
 STROKES = {                                                                # own strokes, one height for every letter: (advance, lines)
