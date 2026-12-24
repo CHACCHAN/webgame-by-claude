@@ -9,6 +9,7 @@ import { parseImpairment } from '../game/net/transport';
 import { ChannelRelay, hangUp, openPusher, pageSocket } from './realtime';
 import { hideRoomLineup, lobbyChannel, lobbyRoom, previewCar, showRoomLineup } from './lobby';
 import { heardLoad, LoadTeller, nextAbsent, nextWaits, readLoad, type Waiting } from '../game/net/roomWait';
+import { ServerClock } from '../game/roam/serverClock';
 import { withKnownVehicles, type CarId } from '../game/vehicle/carSpecs';
 import type { CourseId } from '../game/track/courses';
 import type { Game } from '../game/Game';
@@ -79,9 +80,8 @@ export const useOnline = create<OnlineState>((set) => ({
 // for probes, as `__app` and `__game` are
 (window as unknown as { __online?: unknown }).__online = useOnline;
 
-/** server clock − local clock (ms), taken from the HTTP exchange with the shortest round trip */
-let clockOffset = 0;
-let bestRtt = Infinity;
+/** the server's clock against the page's own (not the time of day: that one jumps when the machine sets it) */
+const clock = new ServerClock(() => performance.now());
 let pusher: Pusher | null = null;
 let channel: PresenceChannel | null = null;
 let pollTimer = 0;
@@ -99,13 +99,9 @@ const st = () => useOnline.getState();
 const message = (e: unknown) => (e instanceof ApiError ? e.message : 'サーバーに接続できません');
 
 async function timed(call: () => Promise<RoomState>) {
-  const t0 = Date.now();
+  const sent = performance.now();
   const room = await call();
-  const t1 = Date.now();
-  if (t1 - t0 < bestRtt) {
-    bestRtt = t1 - t0;
-    clockOffset = room.server_time_ms - (t0 + t1) / 2;
-  }
+  clock.sample(sent, room.server_time_ms, performance.now());
   return room;
 }
 
@@ -506,7 +502,7 @@ function beginRace(room: RoomState) {
   if (!game || !player || !me || !room.start_at_ms) return;
   startedRace = room.race_no;
   if (game.timeOfDay !== room.time_of_day) game.applyTimeOfDay(room.time_of_day);
-  const startAt = performance.now() + (room.start_at_ms - (Date.now() + clockOffset));
+  const startAt = clock.toLocal(room.start_at_ms);
   // (every vehicle in the paint its member picked: the game draws it if the vehicle offers it, else the vehicle's default)
   const peers = room.players.filter((p) => p.id !== me.id).map((p) => ({ id: p.id, name: p.name, carId: p.car_id, slot: p.slot, color: p.color ?? null }));
   game.initAudio();
