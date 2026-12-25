@@ -109,7 +109,8 @@ SCOOP = [(-0.7000, 0.4722), (-0.7220, 0.4690), (-0.7430, 0.4590), (-0.7600, 0.43
 SCOOP_HOLE = [(-0.7390, 0.4470), (-0.7520, 0.4420), (-0.7630, 0.4270), (-0.7680, 0.4080), (-0.7685, 0.3930), (-0.7645, 0.3730), (-0.7560, 0.3560), (-0.7440, 0.3465), (-0.7340, 0.3560), (-0.7280, 0.3750), (-0.7260, 0.3960),
               (-0.7275, 0.4200), (-0.7320, 0.4380)]
 FLAT = sk.Body(lambda x, y, z: sk.smax(S.side(x, y, z), (y - S.deck(x, z)) * 0.95, S.SHOULDER(z)))      # the flank without the door's hollow
-BEHIND = sk.Body(lambda x, y, z: (lambda w: SH.f(x, y, z) * (1 - w) + FLAT.f(x, y, z) * w)(sk.ramp(-0.7060, -0.7440, z)))      # … without it behind the intake's rim only
+FADE = (-0.6960, -0.7480)                                                  # over which the door's hollow gives way to the crisp rear edge
+BEHIND = sk.Body(lambda x, y, z: (lambda w: SH.f(x, y, z) * (1 - w) + FLAT.f(x, y, z) * w)(sk.ramp(*FADE, z)))      # … without it behind the intake's rim only
 
 
 def reach(pts, c, n):
@@ -132,14 +133,14 @@ def skin(P, edge):
     return P, N
 
 
-def scoop(n=80):
+def scoop(n=168):
     """rings of points from 3 mm outside the rim to the black hole: the dish runs on from the door, the rear end is a crisp edge with a steep wall"""
     c = np.array([-0.7420, 0.3960])
     a = np.arange(n) * 2 * np.pi / n
     d = np.stack([np.cos(a), np.sin(a)], 1)
     R, r = reach(SCOOP, c, n), reach(SCOOP_HOLE, c, n)
     W = np.maximum(R - r, 0.0012)
-    w = sk.ramp(-0.7060, -0.7440, c[0] + d[:, 0] * R)                       # 1 where the edge is crisp
+    w = sk.ramp(*FADE, c[0] + d[:, 0] * R)                       # 1 where the edge is crisp
     e = np.minimum(0.0045, 0.8 * W)
     x0 = FLAT.seen(c[0] + d[:, 0] * R, c[1] + d[:, 1] * R, 'x', 1, far=1.3)[:, 0]
     out = []

@@ -421,8 +421,12 @@ def prism(outline2, a, b, place, r=0.0, seg=2, deg=35.0, flat=None):
     return pk.join(parts)
 
 
-def letters(text, height, place, h0=-0.001, h1=0.0008, font=FONT, index=0, spacing=1.0, shear=0.0, wide=1.0, res=2, bevel=0.0):
-    """raised letters: capital height `height`, centred on (0, 0); place(u, v, h) → points; everything has the ground's normal"""
+def letters(text, height, place, h0=-0.001, h1=0.0008, font=FONT, index=0, spacing=1.0, shear=0.0, wide=1.0, res=2, bevel=0.0, cap=0.733):
+    """
+    Raised letters: capital height `height`, centred on (0, 0); place(u, v, h) → points; everything has the ground's normal.
+    cap = what a capital takes of the font's size. The number is the font's own, but Blender 5.2 draws Noto Sans CJK so small
+    that words come out at about a third of `height`; cap=None measures it on the word itself (capitals and figures only).
+    """
     cu = bpy.data.curves.new('letters', 'FONT')
     cu.body = text
     cu.font = bpy.data.fonts.load(font, check_existing=True)
@@ -442,7 +446,9 @@ def letters(text, height, place, h0=-0.001, h1=0.0008, font=FONT, index=0, spaci
     bpy.data.objects.remove(ob)
     bpy.data.curves.remove(cu)
     bpy.data.meshes.remove(me)
-    k = height / 0.733                                                     # capital height of the font per unit
+    k = height / (cap or V[:, 1].max() - V[:, 1].min())
+    if cap is None:
+        V[:, 1] -= V[:, 1].min()
     x, y = V[:, 0] * k * wide, V[:, 1] * k
     x -= 0.5 * (x.min() + x.max())
     y -= 0.5 * height
@@ -782,11 +788,11 @@ def window_flanks(body, side, hole, n, mid, deep, soft=0.25, rows=8, m=60, back=
     return [moved((P, N, T), pk.rot((1, 0, 0), math.degrees(k * step))) for k in range(n)]
 
 
-def caliper(soup, node, r_disc, x_face, thick, mid, half, r_in, material='cal_gold', text=None, text_mat='cal_text', boss=0, seg=26, side=1):
+def caliper(soup, node, r_disc, x_face, thick, mid, half, r_in, material='cal_gold', text=None, text_mat='cal_text', boss=0, seg=26, side=1, cap=0.733):
     """
     A fixed caliper cast in one piece astride the disc (left wheel, outer side +x): mid = its middle's bearing from the
     front (degrees, + = up), half = half its length in degrees; two swellings over the pistons, a flat field between them
-    for the maker's name, the bridge open in the middle.
+    for the maker's name (cap: see `letters`), the bridge open in the middle.
     """
     xi = x_face - thick
     A = np.linspace(-1, 1, seg + 1)
@@ -859,7 +865,7 @@ def caliper(soup, node, r_disc, x_face, thick, mid, half, r_in, material='cal_go
             r = r0 + v
             return np.stack([x_face + 0.0373 + h, r * np.sin(t), r * np.cos(t)], -1)
 
-        soup.add(text_mat, letters(text, 0.0125, place, -0.001, 0.0012, spacing=1.08), node=node)
+        soup.add(text_mat, letters(text, 0.0125, place, -0.001, 0.0012, spacing=1.08, cap=cap), node=node)
 
 
 # ---------------------------------------------------------------------------------------------------- pictures (numpy, sRGB 0 … 1, row 0 = bottom)
