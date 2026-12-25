@@ -101,7 +101,9 @@ export function weeds(o: WeedPlace, out: Solids): number {
   const grow = (x: number, z: number, free: number, more: number) => {
     if (x < 0.4 || z < 0.4 || x > TILE - 0.4 || z > TILE - 0.4) return;
     const X = Math.round((x0 + x) * 20), Z = Math.round((z0 + z) * 20);
-    if (clump(x0 + x, z0 + z, 6.5, 81) * 0.6 + clump(x0 + x, z0 + z, 1.7, 82) * 0.4 + more < least || hash(X, Z, 83) > 0.6) return;
+    if (hash(X, Z, 83) > 0.6) return;
+    const wide = clump(x0 + x, z0 + z, 6.5, 81) * 0.6 + more;
+    if (wide + 0.4 < least || wide + clump(x0 + x, z0 + z, 1.7, 82) * 0.4 < least) return;
     if (!is(HARD, x, z) || built[Math.floor((z * 100) / CELL) * CELLS + Math.floor((x * 100) / CELL)] || walked(x, z)) return;
     tuft(out, x, o.y(x, z) - 0.008, z, free, (k) => hash(X + 7 * k, Z - 13 * k, 84)), n++;
   };
