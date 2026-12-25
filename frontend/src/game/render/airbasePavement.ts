@@ -299,15 +299,15 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
   const stain = smoothstep(0.61, 0.85, dirt).mul(isApron.mul(parked.mul(0.2).add(0.14)).add(0.075));
   // (quality ultra: the broomed face of the slabs and the asphalt's stones from photographs: the grain of the noise is soft
   // from two metres on)
-  const shot = blown && naturePhotos() ? { slab: photoOf('slab', at, { turn: 0.03, ...levelSteps() }), tar: photoOf('asphaltOld', at, levelSteps()) } : null;
+  const shot = blown && naturePhotos() ? { slab: photoOf('slab', at, { cells: 1.1, ...levelSteps() }), tar: photoOf('asphaltOld', at, levelSteps()) } : null;
   const aggregate = fine.mul(0.15).add(grain.mul(0.35)).mul(shot ? 0.3 : 1);
   const resolved = smoothstep(1.2, 5, pixel).oneMinus();
   const tone = mix(float(0.5), age, resolved).mul(0.17).add(n1.mul(0.2)).add(n2.mul(0.095)).add(0.77);
-  let concrete = V3(vec3(0.33, 0.325, 0.31).mul(max(0.18, tone.add(aggregate).sub(stain).sub(lip.mul(0.29)))));
+  let concrete = V3((shot ? vec3(0.36, 0.33, 0.278) : vec3(0.33, 0.325, 0.31)).mul(max(0.18, tone.add(aggregate).sub(stain).sub(lip.mul(0.29)))));
   concrete = V3(mix(concrete, vec3(0.053, 0.048, 0.042), max(joint.mul(0.72), crack.mul(0.58))));
-  if (shot) concrete = V3(concrete.mul(mix(vec3(1), shot.slab.colour.div(shot.slab.mean), resolved.mul(0.9))));
+  if (shot) concrete = V3(concrete.mul(mix(vec3(1), shot.slab.colour.div(shot.slab.mean), resolved.mul(0.7))));
   const asphalt = shot
-    ? V3(mix(vec3(0.105, 0.102, 0.098), shot.tar.colour.div(shot.tar.mean).mul(vec3(0.105, 0.102, 0.098)), resolved).mul(n1.mul(0.3).add(0.85)))
+    ? V3(mix(vec3(0.114, 0.104, 0.088), shot.tar.colour.div(shot.tar.mean).mul(vec3(0.114, 0.104, 0.088)), resolved).mul(n1.mul(0.3).add(0.85)))
     : V3(vec3(0.068, 0.069, 0.075).mul(n1.mul(0.3).add(0.85).add(aggregate.mul(1.6))));
   let col = V3(mix(concrete, asphalt, blacktop));
   let rough = F(mix(float(0.9), float(0.85), blacktop).add(aggregate.mul(0.43)).sub(stain.mul(0.2)));

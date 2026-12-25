@@ -103,7 +103,7 @@ roughness, occlusion), built by `SIZES=1024 node tools/surface-arrays.cjs nature
 | `twigs` | Poly Haven [forrest_ground_01](https://polyhaven.com/a/forrest_ground_01) (Rob Tuytel) | 2 m | open ground between shrubs |
 | `bank` | Poly Haven [brown_mud_leaves_01](https://polyhaven.com/a/brown_mud_leaves_01) (Rob Tuytel) | 1.3 m | bare banks and cuts |
 | `stony` | Poly Haven [rocks_ground_02](https://polyhaven.com/a/rocks_ground_02) (Rob Tuytel) | 2 m | the foot of slopes |
-| `gravel` | Poly Haven [gravel_ground_01](https://polyhaven.com/a/gravel_ground_01) (Rob Tuytel) | 3 m | shoulders, grit in the gutter |
+| `gravel` | Poly Haven [rocky_trail](https://polyhaven.com/a/rocky_trail) (Amal Kumar) | 2 m | shoulders, grit in the gutter |
 | `grass` | ambientCG [Grass004](https://ambientcg.com/view?id=Grass004) | 2 m | turf |
 | `rockMossy` | Poly Haven [mossy_rock](https://polyhaven.com/a/mossy_rock) (Rob Tuytel) | 3 m | mossy boulders and faces |
 | `rock` | Poly Haven [rock_wall_02](https://polyhaven.com/a/rock_wall_02) (Rob Tuytel) | 2 m | boulders and faces |

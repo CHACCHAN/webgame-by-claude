@@ -35,7 +35,7 @@ const LAYER: Record<ConcreteKind, { c: LayerName; n: LayerName; tile: number; ti
 };
 
 /** the mean colour (linear) of the photographed concretes: what weathered concrete has out of doors */
-const PHOTO_TONE: Record<ConcreteKind, [number, number, number]> = { cast: [0.2, 0.197, 0.186], formed: [0.185, 0.182, 0.172], shotcrete: [0.14, 0.136, 0.125], block: [0, 0, 0] };
+const PHOTO_TONE: Record<ConcreteKind, [number, number, number]> = { cast: [0.21, 0.196, 0.168], formed: [0.195, 0.182, 0.156], shotcrete: [0.148, 0.136, 0.115], block: [0, 0, 0] };
 
 export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolean; brightness?: number; uvScale?: number } = {}): MeshStandardNodeMaterial {
   const L = LAYER[kind];

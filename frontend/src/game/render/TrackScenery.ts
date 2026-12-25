@@ -160,6 +160,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
   const roadMaterial = layersLoaded()
     ? (roadSurface({
         markings: 'touge',
+        bare: terrain.landform === RIDGE,
         roofs,
         townFrom: town < 0 ? undefined : town * DS,
         entries: town < 0 ? undefined : [{ ...KIRIFURI_TOWN.access, street: true }, KIRIFURI_F1.access],

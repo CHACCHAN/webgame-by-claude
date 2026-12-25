@@ -232,7 +232,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     // stones: crushed ones by the road, what came down at the foot of a slope, and the rock itself
     const cliff = step(gravelW.add(0.02), rockW.add(loose)) as Float;
     const crag = look.ridge ? either(over_(zone.r as Float, 0.55), kind('strata', 0.088, 0.082, 0.071), kind('crag', 0.15, 0.13, 0.105)) : either(over_(zone.r as Float, 0.5), kind('rockMossy', 0.12, 0.122, 0.088), kind('rock', 0.125, 0.117, 0.098));
-    const grit = either(over_(zone.g as Float, 0.56), kind('stony', 0.11, 0.098, 0.077), kind('gravel', 0.135, 0.127, 0.108));
+    const grit = either(over_(zone.g as Float, 0.56), kind('stony', 0.11, 0.098, 0.077), kind('gravel', 0.118, 0.106, 0.088));
     stoneKind = look.fields ? grit : wide(either(cliff, crag, grit), look.ridge ? 'farCrags' : 'farRocks', [0.1, 0.1, 0.08], 7);
     stone = photoOnLand(P, N, stoneKind.index, stoneKind.metres, { bend, k: 2, turn: 0.12, cells: 1.1 });
     grassC = floorC = vec4(cover.colour, cover.height.mul(1 - HEIGHT_FLOOR).add(HEIGHT_FLOOR)) as unknown as Vec4;
