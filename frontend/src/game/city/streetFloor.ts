@@ -432,8 +432,8 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       const gx: N = vec2(0, 0).toVar(), gy: N = vec2(0, 0).toVar(), R: N = mix(float(0.19), float(0.31), step(0.5, shade)), is: N = mark.equal(MARK.cover);
       gx.assign(select(is, uvx.div(R).mul(0.155 / 0.66), vec2(0, 0))), gy.assign(select(is, uvy.div(R).mul(0.155 / 0.66), vec2(0, 0)));
       const c: N = read(set.colour, of('covers'), ironAt, gx, gy).toVar(), s: N = read(set.surface, of('covers'), ironAt, gx, gy).toVar();
-      const metalCol: N = select(is, c.rgb.mul(1.25), vec3(0.085, 0.08, 0.074).mul(ironBy).mul(wear.mul(0.4).add(0.8)));
-      col.assign(mix(col, metalCol.mul(mix(float(1), s.w, 0.6)), iron)), rough.assign(mix(rough, select(is, s.z, float(0.5)), iron)), metal.assign(iron.mul(0.7));
+      const metalCol: N = select(is, mix(vec3(0.07, 0.066, 0.061), c.rgb, 0.6).mul(1.2), vec3(0.085, 0.08, 0.074).mul(ironBy).mul(wear.mul(0.4).add(0.8)));
+      col.assign(mix(col, metalCol.mul(mix(float(1), s.w, 0.45)), iron)), rough.assign(mix(rough, select(is, s.z, float(0.5)), iron)), metal.assign(iron.mul(0.7));
       slope.assign(mix(slope, select(is, world(s.xy.mul(2).sub(1).mul(1.2), turnOf), vec2(0, 0)), iron)), basin.mulAssign(float(1).sub(iron)), tall.assign(mix(tall, float(1), iron));
     });
     // leaves lie on top of all of it
